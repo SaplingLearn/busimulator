@@ -699,7 +699,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   /**
    * THREE.LineSegments of the collision outlines, for a debug toggle. Red / orange: blocks walking
    * (volume / footprint outline; the wall is WALL_OUT outside it). Magenta: wall segment read from
-   * the glb. Blue: raised volume, walk under it. Cyan: river. Green: the bounds at the time of the
+   * the glb. Blue: raised volume, walk under it. Cyan: river. Yellow: walls
+   * added with addWalls(). Green: the bounds at the time of the
    * call. Needs three.js: loadCollision() passes it; under node pass opts.THREE.
    */
   function debugGroup() {
@@ -707,9 +708,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     if (!THREE) throw new Error('debugGroup() needs three.js: buildCollision(data, { THREE })');
     const pos = [], col = [];
     const seg = (ax, ay, az, bx, by, bz, c) => { pos.push(ax, ay, az, bx, by, bz); col.push(c[0], c[1], c[2], c[0], c[1], c[2]); };
-    const COLORS = { volume: [1, 0.2, 0.2], footprint: [1, 0.6, 0.1], glb: [1, 0.2, 1], raised: [0.3, 0.5, 1], river: [0.1, 0.9, 0.9] };
+    const COLORS = { volume: [1, 0.2, 0.2], footprint: [1, 0.6, 0.1], glb: [1, 0.2, 1], raised: [0.3, 0.5, 1], river: [0.1, 0.9, 0.9], wall: [1, 0.9, 0.1] };
     for (const s of solids) {
-      const c = COLORS[s.base >= DEFAULT_HEAD ? 'raised' : s.kind];
+      const c = COLORS[s.base >= DEFAULT_HEAD ? 'raised' : s.kind] ?? COLORS.wall;
       const y0 = (Number.isFinite(s.base) ? Math.max(s.base, 0) : 0) + 0.15;
       const y1 = s.walkOnly ? y0 : Math.max(y0, Math.min(s.top, y0 + 2));
       for (const r of s.rings) {
@@ -736,9 +737,25 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     return lines;
   }
 
+  /**
+   * Thin walls added after the build, e.g. src/transit.js's shelter windscreens and platform back
+   * fences: [{ ax, az, bx, bz, base?, top, name? }] in world metres. They stop the player and are
+   * not baked (they come from ground.json, not from the bake inputs). Returns how many were added.
+   */
+  function addWalls(walls, kind = 'wall') {
+    let n = 0;
+    for (const w of walls) {
+      if (addSolid(Float64Array.of(w.ax, w.az, w.bx, w.bz), w.base ?? 0, w.top, null, w.name ?? null, kind, { open: true })) n++;
+    }
+    indexNew();
+    stats.walls = (stats.walls ?? 0) + n;
+    return n;
+  }
+
   return {
     resolve,
     bounds,
+    addWalls,
     /** main.js passes the ground's rectangle here; the player is clamped inside it. */
     setBounds(b) {
       bounds.minX = b.minX; bounds.maxX = b.maxX; bounds.minZ = b.minZ; bounds.maxZ = b.maxZ;

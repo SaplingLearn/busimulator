@@ -301,7 +301,7 @@ class FlatBuilder {
 
 // ---------------------------------------------------------------------------------------------
 
-function buildFlat(data, river) {
+function buildFlat(data, river, omitRails = null) {
   const b = new FlatBuilder();
   const P = PALETTE, Y = LAYER_Y, O = GROUND_OPTIONS;
   const { minX, maxX, minZ, maxZ } = data.bounds;
@@ -383,8 +383,8 @@ function buildFlat(data, river) {
     }
     b.flushCaps(caps, Y.road + lift, cur, 10, done);
 
-    for (const r of data.rails ?? []) {
-      if (layerOf(r) !== L) continue;
+    for (const [i, r] of (data.rails ?? []).entries()) {
+      if (layerOf(r) !== L || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
       b.ribbon(r.pts, r.w / 2, r.w / 2, Y.rail + lift, col.railBed, caps, 6);
       if (O.railTies) b.dashes(r.pts, r.w / 2 - 0.3, Y.rail + lift + 0.002, col.railTie, 0.35, 1.05);
     }
@@ -457,13 +457,14 @@ function buildTrees(trees) {
  * Build the ground from already loaded data (no fetch, no DOM: also runs under node).
  * @param data  parsed ground.json
  * @param river parsed river.json, or null
+ * @param options.omitRails (data) => Set of indices into data.rails not to draw here
  */
-export function buildGround(data, river = null) {
+export function buildGround(data, river = null, options = {}) {
   const group = new THREE.Group();
   group.name = 'ground';
   const O = GROUND_OPTIONS;
 
-  const geometry = buildFlat(data, river);
+  const geometry = buildFlat(data, river, options.omitRails?.(data) ?? null);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !O.painterOrder });
   const flat = new THREE.Mesh(geometry, material);
   flat.name = 'ground-flat';
@@ -502,15 +503,17 @@ export function buildGround(data, river = null) {
     bounds: { ...data.bounds },
     stats: { drawCalls, triangles, trees: trees.count },
     attribution: data.attribution,
+    data,
   };
 }
 
 /**
  * Fetch the baked data and build the ground.
  * @returns {Promise<{ group: THREE.Group, bounds: {minX:number,maxX:number,minZ:number,maxZ:number},
- *   stats: {drawCalls:number, triangles:number, trees:number}, attribution: string }>}
+ *   stats: {drawCalls:number, triangles:number, trees:number}, attribution: string, data: object }>}
+ * @param options see buildGround()
  */
-export async function loadGround() {
+export async function loadGround(options = {}) {
   const base = import.meta.env?.BASE_URL ?? '/';
   const getJson = async (path, optional = false) => {
     const res = await fetch(base + path);
@@ -521,5 +524,5 @@ export async function loadGround() {
     return res.json();
   };
   const [data, river] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true)]);
-  return buildGround(data, river);
+  return buildGround(data, river, options);
 }

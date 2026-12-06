@@ -6,6 +6,7 @@ import { loadGround } from './ground.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
+import { buildTransit, transitRailIds, transitClock } from './transit.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
@@ -89,9 +90,12 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround(), loadCollision(), loadProps()]);
-scene.add(ground.group, buildings.group, props.group);
+const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
+const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
+scene.add(ground.group, buildings.group, props.group, transit.group);
 collision.setBounds(ground.bounds);
+collision.addWalls(transit.walls, 'transit');
+const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 const player = createPlayer({ scene, camera, domElement: canvas, collision });
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
@@ -108,7 +112,8 @@ window.addEventListener('keydown', (e) => {
 if (params.has('stats')) statsEl.hidden = false;
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
-// ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left).
+// ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
+// optional &eye= metres and &pitch= degrees, negative looks down).
 const view = params.get('view');
 function applyFixedView() {
   if (view === 'top') {
@@ -121,7 +126,8 @@ function applyFixedView() {
     const [x, z] = toWorld(Number(params.get('lng')), Number(params.get('lat')));
     const yaw = (Number(params.get('yaw')) || 0) * Math.PI / 180;
     camera.position.set(x, Number(params.get('eye')) || 1.7, z);
-    camera.lookAt(x - Math.sin(yaw) * 10, Number(params.get('eye')) || 1.7, z - Math.cos(yaw) * 10);
+    const pitch = (Number(params.get('pitch')) || 0) * Math.PI / 180; // degrees, negative looks down
+    camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
   }
 }
 
@@ -134,6 +140,7 @@ function tick(now) {
   if (acc >= 500) { frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0; }
 
   player.update(dt);
+  transit.update(transitTime());
   if (view) applyFixedView();
   sky.position.copy(camera.position);
 
@@ -159,4 +166,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, frame, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, get target() { return target; } };
