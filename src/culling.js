@@ -22,6 +22,8 @@
 //   ctx.culling.occluded(x, y, z, radius)       only the occlusion part (false when it is off)
 //   ctx.culling.distance(x, y, z)               metres from the camera
 //   ctx.culling.tunables                        TUNABLES below (live)
+//   ctx.culling.manage(group, ...)              cull the ChunkedBatches under these roots too:
+//                                               for systems created after culling (markings.js)
 // They use the state of this frame's culling.update(), which runs just before the render; a
 // system updated earlier in the frame gets last frame's occlusion buffer (one frame old, same
 // camera unless it moved). Call it with a radius that bounds the whole object.
@@ -82,16 +84,18 @@ export async function createCulling(ctx) {
   let wires = null;
   ctx.transit?.group?.traverse((o) => { if (o.isLineSegments && o.userData.chunks) wires = o; });
 
-  let total = 0;
-  for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
-  const band = new Uint8Array(total);      // inside its distance band (with hysteresis)
-  const hiddenRun = new Uint8Array(total); // frames in a row the occlusion test said hidden
-  const occludedNow = new Uint8Array(total);
-  // kinds, resolved to numbers so the per-frame loop reads typed arrays only
-  const kinds = [];
-  const kindOf = new Uint8Array(total), isLod = new Uint8Array(total);
-  const defNear = [], defFar = [];
-  {
+  // per-instance state, flattened over every batch; rebuilt when a system created later hands
+  // its own batches over (api.manage)
+  let total = 0, band, hiddenRun, occludedNow, kindOf, isLod, kNear, kFar;
+  const kinds = [], defNear = [], defFar = [];
+  function rebuild() {
+    total = 0;
+    for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
+    band = new Uint8Array(total);        // inside its distance band (with hysteresis)
+    hiddenRun = new Uint8Array(total);   // frames in a row the occlusion test said hidden
+    occludedNow = new Uint8Array(total);
+    // kinds, resolved to numbers so the per-frame loop reads typed arrays only
+    kindOf = new Uint8Array(total); isLod = new Uint8Array(total);
     let s = 0;
     for (const b of batches) {
       const ch = b.chunks;
@@ -102,9 +106,11 @@ export async function createCulling(ctx) {
         isLod[s] = ch.near[i] > 0 ? 1 : 0;
       }
     }
+    kNear = new Float64Array(kinds.length); kFar = new Float64Array(kinds.length);
+    inited = false;
   }
-  const kNear = new Float64Array(kinds.length), kFar = new Float64Array(kinds.length);
   let inited = false;
+  rebuild();
 
   const occ = await createOccluders(ctx);
 
@@ -253,6 +259,13 @@ export async function createCulling(ctx) {
       return !(T.occlusion && occ.enabled && occ.sphereHidden(x, y, z, r));
     },
     pointVisible(x, y, z, maxDist = Infinity) { return api.sphereVisible(x, y, z, 0, maxDist); },
+    /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
+    manage(...roots) {
+      let added = 0;
+      for (const b of findChunkedBatches(...roots)) if (!batches.includes(b)) { batches.push(b); added++; }
+      if (added) rebuild();
+      return added;
+    },
   };
   ctx.culling = api;
 
