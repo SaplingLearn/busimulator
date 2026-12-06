@@ -26,6 +26,8 @@ import { createTrafficSim, trainBoxes, REASON, TYPES, ARTIC, ARTIC_FRONT } from 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 const MINUTES = Number(process.argv[2]) || 10;
+const SEED = Number((process.argv.find((a) => a.startsWith('seed=')) ?? 'seed=7').slice(5));
+const ONLY = (process.argv.find((a) => a.startsWith('site=')) ?? '').slice(5);   // a name fragment
 const HZ = 30, YELLOW_GRACE = 4.5, STILL_LIMIT = 120;
 
 const net = buildRoadnet(readJson('public/data/roadnet.json'));
@@ -80,8 +82,9 @@ function boxOnTracks(sim, i, c) { // box i over the two tracks where road crossi
 }
 
 function run(name, lng, lat, hours, t0) {
+  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return;
   const [fx, fz] = toWorld(lng, lat);
-  const sim = createTrafficSim({ net, signals, seed: 7 });
+  const sim = createTrafficSim({ net, signals, seed: SEED });
   const env = { people: null, trains: boxes, visible: () => false };
   trainBoxes(trainsAt(t0 - 75), layout, boxes);
   const w0 = performance.now();
@@ -163,17 +166,26 @@ if (!process.argv.includes('walkers')) run('Kenmore', -71.0952, 42.3489, 18, 900
 if (process.argv[3] !== 'quick') run('Marsh Plaza night', -71.1056, 42.35, 2, 3000);
 
 // ---- scripted walkers ------------------------------------------------------------------------
-// One walker per crosswalk: waits 1.2 m back from the kerb end, then crosses at 1.3 m/s (on a signalized crossing
-// when it shows walk, on an unsignalized one every `period` s, without looking: the cars must give
-// way), waits at the far kerb, crosses back. Fails when a vehicle body touches a walker on the
+// One walker per crosswalk: waits off the carriageway beyond a kerb end, then crosses at 1.3 m/s (on a signalized crossing
+// when it shows walk, on an unsignalized one every `period` s, without waiting for a gap: the cars
+// must give way; it only holds back from a car alongside or one too close to stop), waits at the far kerb, crosses back. Fails when a vehicle body touches a walker on the
 // roadway, or when a vehicle is held for people for more than 15 s while every walker merely stands
 // at a kerb.
 function walkersTest(name, lng, lat, hours, t0, crossIds, period = 45) {
+  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return;
   const [fx, fz] = toWorld(lng, lat);
-  const sim = createTrafficSim({ net, signals, seed: 11 });
+  const sim = createTrafficSim({ net, signals, seed: SEED + 4 });
   const W = crossIds.map((id, k) => {
     const c = net.crossings[id], L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
-    return { id, c, L, ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L, u: -1.2, dir: 1, walking: false, next: t0 + 20 + k * 7 };
+    const ux = (c.b[0] - c.a[0]) / L, uz = (c.b[1] - c.a[1]) / L;
+    // waiting spots: on the walk nodes at the two kerbs (the network's own sidewalk ends), 0.6 m back
+    // waiting spots: 1.2 m beyond each end, further out if that is still on a roadway (a short
+    // crosswalk across a service road mouth): people waiting stand off the carriageway
+    const onRoad = (u) => { const px = c.a[0] + ux * u, pz = c.a[1] + uz * u; const r = net.nearestLane(px, pz, {}); return r && r.dist < net.lanes[r.lane].width / 2 + 1.2; };
+    let uA = -1.2, uB = L + 1.2;
+    while (onRoad(uA) && uA > -5) uA -= 0.5;
+    while (onRoad(uB) && uB < L + 5) uB += 0.5;
+    return { id, c, L, ux, uz, uA, uB, u: uA, dir: 1, walking: false, next: t0 + 20 + k * 7 };
   });
   const ob = { count: W.length, kind: new Uint8Array(W.length).fill(1), x: new Float32Array(W.length), z: new Float32Array(W.length), r: new Float32Array(W.length).fill(0.3), vx: new Float32Array(W.length), vz: new Float32Array(W.length) };
   const env = { people: ob, trains: null, visible: () => false };
@@ -190,11 +202,24 @@ function walkersTest(name, lng, lat, hours, t0, crossIds, period = 45) {
     for (const w of W) {
       if (!w.walking && t >= w.next) {
         const sig = signals.crossingAt(w.id, t);
-        if (sig === null || sig === 'walk') w.walking = true;
+        // it does not wait for a gap, but it does not step into the side of a car passing right there
+        const ex = w.c.a[0] + w.ux * (w.dir > 0 ? 0.3 : w.L - 0.3), ez = w.c.a[1] + w.uz * (w.dir > 0 ? 0.3 : w.L - 0.3);
+        let blocked = false;
+        for (let q = 0; q < sim.count && !blocked; q++) {
+          const i = sim.act[q], dx = ex - sim.x[i], dz = ez - sim.z[i], h = sim.heading[i];
+          const f = -dx * Math.sin(h) - dz * Math.cos(h), r = dx * Math.cos(h) - dz * Math.sin(h);
+          // (f > 0: the point is ahead of the car's centre) a car alongside, or one too close to stop
+          const reach = sim.len[i] / 2 + 0.6 + sim.speed[i] * sim.speed[i] / (2 * 5) + sim.speed[i] * 0.6;
+          if (Math.abs(r) < sim.wid[i] / 2 + 1.5 && (Math.abs(f) < sim.len[i] / 2 + 0.2 || (sim.speed[i] > 0.5 && f > 0 && f < reach))) blocked = true;
+          // a turning car comes at the crossing from the side: measure from its front, straight line
+          const fxp = sim.x[i] - Math.sin(h) * sim.len[i] / 2, fzp = sim.z[i] - Math.cos(h) * sim.len[i] / 2;
+          if (sim.speed[i] > 0.5 && f > 0 && Math.hypot(ex - fxp, ez - fzp) < reach - sim.len[i] / 2 + 2) blocked = true;
+        }
+        if ((sig === null || sig === 'walk') && !blocked) w.walking = true;
       }
       if (w.walking) {
         w.u += w.dir * 1.3 * dt;
-        if ((w.dir > 0 && w.u >= w.L + 1.2) || (w.dir < 0 && w.u <= -1.2)) { w.walking = false; w.dir = -w.dir; w.next = t + period; crossingsDone++; }
+        if ((w.dir > 0 && w.u >= w.uB) || (w.dir < 0 && w.u <= w.uA)) { w.walking = false; w.dir = -w.dir; w.next = t + period; crossingsDone++; }
       }
     }
     place();

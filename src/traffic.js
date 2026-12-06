@@ -107,8 +107,37 @@ export async function createTraffic(ctx) {
       L.at(s, q); const off = q.h + 2.4, nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
       barrierPts.push(q.x + nx * off * b.side, q.z + nz * off * b.side);
     }
+    const addCar = (x, z, h) => {
+      const t = pickW(P.types);
+      park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = h + (rnd() - 0.5) * 0.03; park.type[park.n] = t;
+      let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
+      let r = rnd() * tot; for (let k = 0; k < PAINT.length; k++) { r -= PAINT[k][1]; if (r <= 0) { ci = k; break; } }
+      park.color[park.n] = ci; park.n++;
+    };
+    // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
+    // crossings, bus stops and driveways): cars centred on the strip, one slot every P.spacing
+    const stripLanes = new Set();
+    for (const st of net.parking ?? []) {
+      const l = net.lanes[st.lane];
+      if (!l) continue;
+      stripLanes.add(st.lane);
+      const n = Math.floor((st.s1 - st.s0) / P.spacing);
+      const pad = ((st.s1 - st.s0) - n * P.spacing) / 2;
+      for (let k = 0; k < n && park.n < PARK_CAP; k++) {
+        if (rnd() > P.fill) continue;
+        const s = st.s0 + pad + (k + 0.5) * P.spacing;
+        net.sampleLane(l, s, o);
+        const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
+        const x = o.x + rx * st.offset, z = o.z + rz * st.offset;
+        let skip = false;
+        for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
+        if (!skip) addCar(x, z, o.heading);
+      }
+    }
+    // streets with no baked strips (residential side streets): the old rule
     for (const l of net.lanes) {
-      if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0) continue;
+      if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0 || stripLanes.has(l.id)) continue;
+      if ((net.parking ?? []).length && l.main) continue; // Comm Ave parks only where the strips are
       const main = l.main && (l.cls === 'primary');
       const side = P.sideStreets && P.sideClasses.includes(l.cls) && l.width >= P.sideMinWidth && l.dir > 0;
       if (!main && !side) continue;
