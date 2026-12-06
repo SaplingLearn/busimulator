@@ -1147,20 +1147,20 @@ def paint_cds_bands(cv, rng):
     russet, russet_dk, russet_lt = (154, 90, 60), (118, 66, 44), (176, 108, 76)
     trim = (110, 122, 128)
 
-    # B_CDS_1: typical tower storey. Slab edge, a tall band of reflective glass behind closely
-    # spaced russet fins (the fine vertical grain), then a russet metal spandrel with seams.
+    # B_CDS_1: typical tower storey: glass behind closely spaced copper fins that run the full
+    # storey, so the block reads as one russet-and-glass box with a vertical grain. The slab
+    # edge is a thin, quiet line and the spandrel is dark glass, not a russet stripe.
     oy = B_CDS_1 * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 3, trim, rng, 2)
-    paint_glass(cv, oy, 0, 3, TEX_W, 46, (128, 150, 164), (72, 88, 102), rng)
-    for x0 in range(0, TEX_W, 10):
-        cv.rect(x0, oy + 3, x0 + 3, oy + 46, russet_lt, rng, 3)
-        cv.rect(x0 + 3, oy + 3, x0 + 4, oy + 46, russet_dk)
-    cv.rect(0, oy + 46, TEX_W, oy + 64, russet, rng, 4)
-    for x0 in range(0, TEX_W, 10):
-        cv.rect(x0 + 3, oy + 46, x0 + 4, oy + 64, russet_dk)
-    cv.rect(0, oy + 46, TEX_W, oy + 47, russet_dk)
-    cv.shade(0, oy + 3, TEX_W, oy + 5, 0.7)
-    register_window(oy, 0, 5, TEX_W, 44)
+    copper, copper_lt, copper_dk = (184, 106, 60), (206, 130, 80), (128, 70, 42)
+    paint_glass(cv, oy, 0, 2, TEX_W, 56, (118, 138, 150), (84, 100, 112), rng)
+    paint_glass(cv, oy, 0, 56, TEX_W, 64, (78, 86, 92), (70, 76, 82), rng, streak=False)
+    cv.rect(0, oy, TEX_W, oy + 2, (126, 116, 108))
+    for x0 in range(0, TEX_W, 8):
+        cv.rect(x0, oy + 2, x0 + 1, oy + 64, copper_lt)
+        cv.rect(x0 + 1, oy + 2, x0 + 4, oy + 64, copper, rng, 3)
+        cv.rect(x0 + 4, oy + 2, x0 + 5, oy + 64, copper_dk)
+    cv.shade(0, oy + 2, TEX_W, oy + 3, 0.8)
+    register_window(oy, 0, 3, TEX_W, 55)
 
     # B_CDS_2: mechanical crown storey: russet louvre screen over a dark plenum
     oy = B_CDS_2 * BAND_H
@@ -1783,6 +1783,7 @@ PLAIN.update({
     "cds_terrace": (100, 136, 70),   # planted terrace
     "cds_shrub": (62, 106, 54),
     "cds_pent": (196, 198, 196),     # rounded rooftop penthouse
+    "cds_doorframe": (40, 44, 48),   # entrance door frames
 })
 
 # ---- Marsh Chapel, arcades and School of Theology flat colours ----
@@ -4784,11 +4785,40 @@ def cds_strip_shrubs(strip, n=3):
     return out
 
 
+def cds_entrance(mesh, ctx, to_xy, eu, uc, vw, pairs, revolving):
+    """A door group in the ground-floor glazing of the south wall (v = vw, outside is -v): dark
+    framed glass leaves in pairs, a revolving drum in the middle of the main one, a slim canopy."""
+    lw, h = 1.0, 2.8                         # leaf width, door height
+    gw = pairs * 2 * lw + (pairs - 1) * 0.6 + (3.0 if revolving else 0.0)
+    u = uc - gw / 2
+    # dark surround the whole group sits in
+    mesh.box("cds_doorframe", to_xy(uc, vw - 0.04), eu, gw / 2 + 0.25, 0.04, 0.0, h + 0.35, top_mat="cds_doorframe")
+    for k in range(pairs):
+        if revolving and k == pairs // 2:
+            # revolving door: a glass drum standing half out of the wall, with a dark roof disc
+            c = (uc, vw)
+            ring = [to_xy(c[0] + 1.35 * math.cos(a), c[1] + 1.35 * math.sin(a))
+                    for a in (math.pi + math.pi * j / 6 for j in range(7))]
+            ring = oriented(ring, True)
+            mesh.prism("glass_dark", ring, 0.0, h, top_mat="cds_doorframe")
+            mesh.prism("cds_doorframe", ring, h, h + 0.3, top_mat="cds_doorframe")
+            ctx.record(ring, 0.0, h + 0.3)
+            u += 3.0
+        for j in range(2):
+            lc = to_xy(u + lw / 2, vw - 0.1)
+            mesh.box("cds_doorframe", lc, eu, lw / 2, 0.05, 0.0, h, top_mat="cds_doorframe")
+            mesh.box("glass_dark", to_xy(u + lw / 2, vw - 0.16), eu, lw / 2 - 0.09, 0.02, 0.09, h - 0.12)
+            u += lw
+        u += 0.6
+    # slim canopy over the group, well above head height
+    mesh.box("cds_trim", to_xy(uc, vw - 1.2), eu, gw / 2 + 1.0, 1.2, 3.35, 3.7, top_mat="cds_trim", bottom=True)
+
+
 def landmark_cds(mesh, b, ctx, rng, vols):
     """CDS (KPMB, 2022), the 'stack of books'. A recessed glazed ground floor and a 5-storey glass
     podium on OSM's footprint, the podium running east along Comm Ave; above it, 5 x 5-bay floor
     plates on a 7.01 m bay that shift one bay counterclockwise round the core every three storeys
-    (SE, NE, NW, SW, then the SE mechanical crown), so every face shows cantilevers. Russet metal
+    (SE 6-8, NE 9-11, NW 12-14, SW 15-16, then SE 17 plus the mechanical crown), so every face shows cantilevers. Russet metal
     with closely spaced fins between bands of glass, a shadow gap and soffit under each block,
     planted terraces with low parapets on the step-backs, and a rounded penthouse on top.
     OSM's own building:part stack (clockwise) is used only for the footprints of the podium,
@@ -4809,8 +4839,12 @@ def landmark_cds(mesh, b, ctx, rng, vols):
     # floors 6-17 at ~4.93 m (floor 17 at 75.4 m, CTBUH); two mechanical storeys; penthouse to 93.
     y_g, y_pod = 5.5, 21.2
     fl = (75.4 - y_pod) / 11
-    plate_y = [y_pod + fl * 3 * k for k in range(5)]  # 21.2, 36.0, 50.8, 65.5, 80.3
-    y_crown = plate_y[4] + 9.2
+    # blocks start at floors 6, 9, 12, 15 and 17 (the L12 plan has its terrace east, the L17 plan
+    # west): 3 + 3 + 3 + 2 storeys, then the crown block: floor 17 plus two mechanical storeys
+    starts = (6, 9, 12, 15, 17)
+    plate_y = [y_pod + fl * (f - 6) for f in starts]  # 21.2, 36.0, 50.8, 65.5, 75.4
+    y_mech = plate_y[4] + fl                           # floor 17 is the top occupied floor
+    y_crown = 89.5                                     # two mechanical storeys
     y_top = 93.0
 
     # plate positions in the tower grid (u east, v north), from OSM's own plate extents
@@ -4828,6 +4862,15 @@ def landmark_cds(mesh, b, ctx, rng, vols):
         g_ring = oriented(gnd.rings[0], True)
         cds_storeys(mesh, ctx, lv, g_ring, [0.0, y_g], B_CDS_4, "glassfacade_0")
         ctx.record(g_ring, 0.0, y_g)
+        # entrances on the Comm Ave (south) wall: the main one near the tower/podium junction,
+        # a second door group further east along the podium
+        g_uv = [to_uv(p) for p in g_ring]
+        south = [(min(p[0], q[0]), max(p[0], q[0]), p[1]) for p, q in zip(g_uv, g_uv[1:] + g_uv[:1])
+                 if abs(p[1] - q[1]) < 0.3 and abs(p[1]) < 0.6 and abs(p[0] - q[0]) > 20]
+        if south:
+            u0, u1, vw = south[0]
+            cds_entrance(mesh, ctx, to_xy, eu, max(u0 + 6.0, min(36.0, u1 - 6.0)), vw, 2, True)
+            cds_entrance(mesh, ctx, to_xy, eu, max(u0 + 6.0, min(66.0, u1 - 6.0)), vw, 3, False)
     # ---- podium: 4 glass storeys over the ground floor, soffit where it overhangs the lobby
     p_ring = oriented(pod.rings[0], True)
     p_uv = [to_uv(p) for p in p_ring]
@@ -4859,10 +4902,11 @@ def landmark_cds(mesh, b, ctx, rng, vols):
         y1 = y_crown if crown else plate_y[k + 1]
         ring = cds_rect(to_xy, r)
         if crown:
-            ys = [y0 + CDS_GAP, y0 + (y1 - y0) / 2, y1]
-            cds_storeys(mesh, ctx, lv, ring, ys, B_CDS_2, "facade_0", lit=False)
+            cds_storeys(mesh, ctx, lv, ring, [y0 + CDS_GAP, y_mech], B_CDS_1, "facade_0")
+            cds_storeys(mesh, ctx, lv, ring, [y_mech, (y_mech + y1) / 2, y1], B_CDS_2, "facade_0", lit=False)
         else:
-            ys = [y0 + CDS_GAP] + [y0 + fl * j for j in (1, 2)] + [y1]
+            n = round((y1 - y0) / fl)
+            ys = [y0 + CDS_GAP] + [y0 + fl * j for j in range(1, n)] + [y1]
             cds_storeys(mesh, ctx, lv, ring, ys, B_CDS_1, "facade_0")
         # shadow gap: a dark band where the block sits on the one below
         mesh.prism("cds_gap", ring, y0, y0 + CDS_GAP)
