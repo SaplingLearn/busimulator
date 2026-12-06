@@ -1,0 +1,281 @@
+// Street and path lamp positions, placed by rule from the ground data (there is no lamp data).
+// Pure maths, no three.js: runs once at load (and under node for checks). Deterministic: the same
+// ground data always gives the same lamps.
+//
+//   placeLamps(groundData, footprints, T) -> { lamps: [ { x, z, kind, cls, dx, dz, ax, az, layer } ] }
+//     kind 0  street lamp at the kerb, its arm reaching over the road along (dx, dz); cls = road
+//             class; (ax, az) runs along the street
+//     kind 1  pedestrian post-top lantern (footpaths, plazas, the river path)
+//
+// Rules (tunables in citylights.js LAMPS):
+//   streets of class primary .. residential: at the kerb line (half the road width + kerbOffset),
+//   every spacing m (per street, seeded; main streets closer than side streets), staggered on both sides of wide streets, one side of
+//   narrow ones (the side that has a sidewalk). Footpaths and cycle paths that are not a street's
+//   sidewalk, plazas (on a grid) and the river path get lanterns, sparser.
+//   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
+//   the roadway of another street, on a road crossing, or too close to another lamp.
+import { toWorld } from './frame.js';
+
+/** Small deterministic hash -> [0, 1). */
+export function hash01(a, b = 0, c = 0) {
+  let h = Math.imul((a | 0) ^ 0x9e3779b9, 374761393) ^ Math.imul((b | 0) + 0x632be5ab, 668265263) ^ Math.imul((c | 0) + 1, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = Math.imul(h ^ (h >>> 15), 2654435761);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---- spatial helpers ---------------------------------------------------------------------------
+
+class SegGrid {
+  constructor(cell = 24) { this.cell = cell; this.map = new Map(); }
+  key(i, j) { return i * 100003 + j; }
+  add(ax, az, bx, bz, r, data) {
+    const c = this.cell, s = { ax, az, bx, bz, r, data };
+    const i0 = Math.floor((Math.min(ax, bx) - r) / c), i1 = Math.floor((Math.max(ax, bx) + r) / c);
+    const j0 = Math.floor((Math.min(az, bz) - r) / c), j1 = Math.floor((Math.max(az, bz) + r) / c);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = this.key(i, j);
+      let l = this.map.get(k);
+      if (!l) this.map.set(k, (l = []));
+      l.push(s);
+    }
+  }
+  addLine(pts, r, data) {
+    for (let i = 0; i + 3 < pts.length; i += 2) this.add(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], r, data);
+  }
+  /** true when (x, z) is within some segment's r (+ pad), skipping segments whose data === skip */
+  hit(x, z, pad = 0, skip = undefined) {
+    const l = this.map.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    if (!l) return false;
+    for (const s of l) {
+      if (skip !== undefined && s.data === skip) continue;
+      const rr = s.r + pad;
+      if (segDist2(x, z, s.ax, s.az, s.bx, s.bz) < rr * rr) return true;
+    }
+    return false;
+  }
+}
+
+function segDist2(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const L = dx * dx + dz * dz;
+  let t = L > 0 ? ((px - ax) * dx + (pz - az) * dz) / L : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const ex = ax + dx * t - px, ez = az + dz * t - pz;
+  return ex * ex + ez * ez;
+}
+
+class PolyIndex {
+  constructor(cell = 60) { this.cell = cell; this.map = new Map(); }
+  /** rings: array of flat [x,z,...] rings (outer + holes), even-odd */
+  add(rings, edgePad = 0) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const r of rings) for (let i = 0; i < r.length; i += 2) {
+      minX = Math.min(minX, r[i]); maxX = Math.max(maxX, r[i]); minZ = Math.min(minZ, r[i + 1]); maxZ = Math.max(maxZ, r[i + 1]);
+    }
+    const p = { rings, minX: minX - edgePad, maxX: maxX + edgePad, minZ: minZ - edgePad, maxZ: maxZ + edgePad, pad: edgePad };
+    const c = this.cell;
+    for (let i = Math.floor(p.minX / c); i <= Math.floor(p.maxX / c); i++) for (let j = Math.floor(p.minZ / c); j <= Math.floor(p.maxZ / c); j++) {
+      const k = i * 100003 + j;
+      let l = this.map.get(k);
+      if (!l) this.map.set(k, (l = []));
+      l.push(p);
+    }
+  }
+  /** inside any polygon, or within its edgePad of an edge */
+  hit(x, z) {
+    const l = this.map.get(Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell));
+    if (!l) return false;
+    for (const p of l) {
+      if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
+      let inside = false;
+      for (const r of p.rings) {
+        const n = r.length >> 1;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const xi = r[2 * i], zi = r[2 * i + 1], xj = r[2 * j], zj = r[2 * j + 1];
+          if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+          if (p.pad > 0 && segDist2(x, z, xi, zi, xj, zj) < p.pad * p.pad) return true;
+        }
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+}
+
+class PointGrid {
+  constructor(cell = 16) { this.cell = cell; this.map = new Map(); }
+  add(x, z) {
+    const k = Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell);
+    let l = this.map.get(k);
+    if (!l) this.map.set(k, (l = []));
+    l.push(x, z);
+  }
+  near(x, z, r) {
+    const c = this.cell, n = Math.ceil(r / c);
+    const i0 = Math.floor(x / c), j0 = Math.floor(z / c);
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) {
+      const l = this.map.get(i * 100003 + j);
+      if (!l) continue;
+      for (let k = 0; k < l.length; k += 2) if ((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < r * r) return true;
+    }
+    return false;
+  }
+}
+
+function polyLength(p) {
+  let L = 0;
+  for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+  return L;
+}
+
+/** point and unit direction at arc length s along a flat polyline */
+function sampleAt(p, s, out) {
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1];
+    const L = Math.hypot(dx, dz);
+    if (s <= L || i + 4 >= p.length) {
+      const t = L > 0 ? Math.min(1, s / L) : 0;
+      out.x = p[i] + dx * t; out.z = p[i + 1] + dz * t;
+      out.dx = L > 0 ? dx / L : 1; out.dz = L > 0 ? dz / L : 0;
+      return out;
+    }
+    s -= L;
+  }
+  return null;
+}
+
+// ---- placement ---------------------------------------------------------------------------------
+
+/**
+ * @param data      public/data/ground.json (parsed)
+ * @param footprints public/data/building-footprints.json (parsed): [ { osm, rings: [[[lng,lat],..],..] } ]
+ * @param T         the LAMPS tunables (citylights.js)
+ */
+export function placeLamps(data, footprints, T) {
+  const B = data.bounds;
+  const roads = data.roads ?? [], paths = data.paths ?? [];
+
+  const buildings = new PolyIndex(60);
+  for (const f of footprints ?? []) {
+    for (const ring of f.rings) {
+      const flat = [];
+      for (const [lng, lat] of ring) { const [x, z] = toWorld(lng, lat); flat.push(x, z); }
+      buildings.add([flat], T.buildingClear);
+    }
+  }
+  const water = new PolyIndex(80);
+  for (const poly of data.areas?.water ?? []) water.add(poly, 0.5);
+
+  const roadGrid = new SegGrid(24);
+  roads.forEach((r, i) => roadGrid.addLine(r.pts, r.w / 2, i));
+  const railGrid = new SegGrid(24);
+  for (const r of data.rails ?? []) railGrid.addLine(r.pts, T.railClear, -1);
+  const crossGrid = new SegGrid(24);
+  for (const p of paths) if (p.k === 'x') crossGrid.addLine(p.pts, p.w / 2 + 0.4, -1);
+  // street kerbs for the "is this footpath a street's sidewalk?" test
+  const streetGrid = new SegGrid(24);
+  roads.forEach((r, i) => { if (T.streetClasses.includes(r.k)) streetGrid.addLine(r.pts, r.w / 2, i); });
+
+  const placed = new PointGrid(16);
+  const lamps = [];
+  const inMap = (x, z) => x > B.minX + 2 && x < B.maxX - 2 && z > B.minZ + 2 && z < B.maxZ - 2;
+
+  const ok = (x, z, gap, ownRoad, onBridge) =>
+    inMap(x, z) &&
+    !placed.near(x, z, gap) &&
+    !buildings.hit(x, z) &&
+    (onBridge || !water.hit(x, z)) &&
+    !railGrid.hit(x, z) &&
+    !roadGrid.hit(x, z, T.roadClear, ownRoad) &&
+    !crossGrid.hit(x, z);
+
+  const q = { x: 0, z: 0, dx: 1, dz: 0 };
+  const S = T.street;
+
+  // streets, the busiest first so they claim the kerbs where two ways meet
+  const order = roads.map((r, i) => i).filter((i) => S.classes.includes(roads[i].k));
+  order.sort((a, b) => S.classes.indexOf(roads[a].k) - S.classes.indexOf(roads[b].k) || a - b);
+  for (const ri of order) {
+    const r = roads[ri];
+    const L = polyLength(r.pts);
+    if (L < 6) continue;
+    const major = S.mainClasses.includes(r.k);
+    const spacing = major ? S.spacingMin + (S.spacingMax - S.spacingMin) * hash01(ri, 1)
+      : S.sideSpacingMin + (S.sideSpacingMax - S.sideSpacingMin) * hash01(ri, 1);
+    const wide = r.w >= (major ? S.wideWidthMajor : S.wideWidth);
+    // side +1 = left of the way's direction, -1 = right. ns: 1 no sidewalk, 2 none left, 3 none right
+    let sides;
+    if (wide) sides = [1, -1];
+    else if (r.ns === 2) sides = [-1];
+    else if (r.ns === 3) sides = [1];
+    else sides = [hash01(ri, 2) < 0.5 ? 1 : -1];
+    const onBridge = (r.l ?? 0) > 0;
+    const off = r.w / 2 + S.kerbOffset;
+    const phase = spacing * hash01(ri, 3);
+    sides.forEach((side, si) => {
+      for (let s = phase + (si ? spacing / 2 : 0); s < L - 2; s += spacing) {
+        // try the spot, then a little either way (driveways, crossings)
+        for (const nudge of [0, 4, -4, 8, -8]) {
+          const ss = s + nudge;
+          if (ss < 1 || ss > L - 1) continue;
+          sampleAt(r.pts, ss, q);
+          const nx = q.dz * side, nz = -q.dx * side; // left normal times side
+          const x = q.x + nx * off, z = q.z + nz * off;
+          if (!ok(x, z, S.minGap, ri, onBridge)) continue;
+          placed.add(x, z);
+          // the arm reaches back over the road: toward the centre line
+          lamps.push({ x, z, kind: 0, cls: r.k, dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: r.l ?? 0 });
+          break;
+        }
+      }
+    });
+  }
+
+  // footpaths, cycle paths and footbridges that are not a street's sidewalk
+  const P = T.path;
+  paths.forEach((p, pi) => {
+    if (!P.kinds.includes(p.k) || (p.l ?? 0) < 0) return;
+    const L = polyLength(p.pts);
+    if (L < P.minLength) return;
+    const spacing = P.spacingMin + (P.spacingMax - P.spacingMin) * hash01(pi, 11);
+    const side = hash01(pi, 12) < 0.5 ? 1 : -1;
+    const off = p.w / 2 + P.edgeOffset;
+    const onBridge = p.k === 'b' || (p.l ?? 0) > 0;
+    for (let s = spacing * (0.3 + 0.4 * hash01(pi, 13)); s < L - 2; s += spacing) {
+      for (const nudge of [0, 5, -5]) {
+        const ss = s + nudge;
+        if (ss < 1 || ss > L - 1) continue;
+        sampleAt(p.pts, ss, q);
+        // a street's sidewalk: its street lamps light it already
+        if (streetGrid.hit(q.x, q.z, P.sidewalkClear)) break;
+        const nx = q.dz * side, nz = -q.dx * side;
+        const x = q.x + nx * off, z = q.z + nz * off;
+        if (!ok(x, z, P.minGap, -1, onBridge)) continue;
+        placed.add(x, z);
+        lamps.push({ x, z, kind: 1, cls: 'path', dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: 0 });
+        break;
+      }
+    }
+  });
+
+  // plazas: lanterns on a loose grid
+  (data.areas?.plaza ?? []).forEach((poly, ai) => {
+    const plaza = new PolyIndex(1000);
+    plaza.add(poly, 0);
+    const edges = new SegGrid(24);
+    for (const r of poly) edges.addLine([...r, r[0], r[1]], P.plazaEdge, -1);
+    const o = poly[0];
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < o.length; i += 2) { minX = Math.min(minX, o[i]); maxX = Math.max(maxX, o[i]); minZ = Math.min(minZ, o[i + 1]); maxZ = Math.max(maxZ, o[i + 1]); }
+    const g = P.plazaGrid, jx = g * hash01(ai, 21), jz = g * hash01(ai, 22);
+    for (let x = minX + jx; x <= maxX; x += g) for (let z = minZ + jz; z <= maxZ; z += g) {
+      if (!plaza.hit(x, z) || edges.hit(x, z)) continue;
+      if (!ok(x, z, P.minGap, -1, false)) continue;
+      placed.add(x, z);
+      lamps.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
+    }
+  });
+
+  return { lamps };
+}
