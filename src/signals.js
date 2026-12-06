@@ -1,7 +1,177 @@
-// Traffic-signal logic: which approaches and crossings have green at simulation time t.
-// STUB: no signals. Contract (see docs/plan-life-and-light.md):
-// createSignals(ctx) -> { update(seconds), ... } with state as a pure function of seconds.
+// Traffic signals, pedestrian signals and train holds. Every state is a PURE function of
+// simulation seconds (ctx.clock.seconds), so every client and every screenshot agrees.
+//
+//   const signals = createSignals(ctx)        ctx.roadnet must be loaded (src/roadnet.js)
+//   signals.update(seconds)                   once per frame (main.js does it); caches the state
+//
+// signals = {
+//   update(seconds),
+//   list: [ { id, x, z, intersection,          // first node of the group (intersection id)
+//             intersections: [ids],            // a divided-road junction is ONE group of nodes
+//             cycle, offset,                   // s; phase 0 starts at (t - offset) mod cycle = 0
+//             phases: [ { green, yellow, allRed, start } ],
+//             pedPhase,                        // index of the exclusive walk phase, or -1
+//             main, busy } ],                  // on Comm Ave (green wave); the busiest crossing
+//   lane(laneId)       -> 'g' | 'y' | 'r' | null   // null: no signal and no train hold at this
+//                                                  //   lane's stop (look at lane.stop.control)
+//   crossing(crossId)  -> 'walk' | 'flash' | 'stop' | null   // null: unsignalized (walkers
+//                                                  //   look and cross; cars yield)
+//   trainHold(crossId) -> bool                      // a train is on, or within LEAD s of, the
+//                                                  //   rail crossing (or cleared < CLEAR s ago)
+//   heads:    [ { signal, x, z, heading, lane, poleX, poleZ } ]  // vehicle heads: one over each
+//             // approach lane on the far side (mast arm from the pole at the kerb to x,z);
+//             // heading faces the approaching traffic (yaw convention of src/roadnet.js)
+//   pedHeads: [ { signal, x, z, heading, crossing } ]  // one at each end of a signalized
+//             // crosswalk, facing the people waiting at the other end
+//   phase(signalId) -> { index, part: 0 green | 1 yellow | 2 all red, t }   (cached, shared)
+//   laneAt(laneId, t), crossingAt(crossId, t), holdAt(crossId, t)   // pure, for tests/tools
+//   stats() -> one line
+// }
+//
+// Rail crossings (crossing.rail): the hold comes from the B branch schedule (src/transit-
+// schedule.js trainsAt, read once over one headway into a bitmap). Trains never wait: road and
+// walk movements across the reservation are held from LEAD s before a train reaches the
+// crossing until CLEAR s after it has left; vehicle lanes show yellow YELLOW_BEFORE s before
+// the hold, walkers 'flash' FLASH_BEFORE s before.
+
+import { trainsAt, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
+
+export const RAIL = { LEAD: 10, CLEAR: 2, YELLOW_BEFORE: 4, FLASH_BEFORE: 8, TRAIN_HALF: 23.6, BIN: 0.25 };
+
+const mod = (a, n) => ((a % n) + n) % n;
 
 export function createSignals(ctx) {
-  return { update() {} };
+  const net = ctx.roadnet;
+  const list = (net?.signalData ?? []).map((s, id) => {
+    let t = 0;
+    const phases = s.p.map(([green, yellow, allRed]) => { const p = { green, yellow, allRed, start: t }; t += green + yellow + allRed; return p; });
+    return { id, x: s.x, z: s.z, intersection: s.n[0] ?? -1, intersections: s.n, cycle: s.c, offset: s.o, phases, pedPhase: s.pp, main: !!s.m, busy: !!s.busy };
+  });
+  const lanes = net?.lanes ?? [], crossings = net?.crossings ?? [];
+
+  // ---- train holds: one bitmap per rail crossing over one headway --------------------------------
+  const H = SERVICE.headway, NB = Math.round(H / RAIL.BIN);
+  const railIdx = new Int32Array(crossings.length).fill(-1);
+  const rails = crossings.filter((c) => c.rail);
+  rails.forEach((c, i) => { railIdx[c.id] = i; });
+  const hold = rails.map(() => new Uint8Array(NB));
+  if (rails.length) {
+    const occ = rails.map(() => new Uint8Array(NB));
+    for (let k = 0; k < NB; k++) {
+      for (const tr of trainsAt(k * RAIL.BIN, B_BRANCH_LINE, SERVICE)) {
+        rails.forEach((c, i) => { if (Math.abs(tr.s - c.railS) < RAIL.TRAIN_HALF + c.railHalf) occ[i][k] = 1; });
+      }
+    }
+    const lead = Math.ceil(RAIL.LEAD / RAIL.BIN), clear = Math.ceil(RAIL.CLEAR / RAIL.BIN);
+    rails.forEach((c, i) => {
+      for (let k = 0; k < NB; k++) if (occ[i][k]) for (let d = -lead; d <= clear; d++) hold[i][mod(k + d, NB)] = 1;
+    });
+  }
+  const holdAt = (crossId, t) => { const i = railIdx[crossId]; return i >= 0 && hold[i][Math.floor(mod(t, H) / RAIL.BIN) % NB] === 1; };
+
+  // the rail crossing (if any) each lane's stop protects
+  const laneRail = new Int32Array(lanes.length).fill(-1);
+  for (const l of lanes) if (l.stop) for (const c of l.stop.crossings) if (crossings[c]?.rail && crossings[c].road) laneRail[l.id] = c;
+  const crossRail = new Int32Array(crossings.length).fill(-1);
+  for (const c of crossings) if (c.rail) crossRail[c.id] = c.id;
+
+  // ---- pure state functions ----------------------------------------------------------------------
+  function phaseAt(sig, t, out) {
+    const u = mod(t - sig.offset, sig.cycle);
+    let i = sig.phases.length - 1;
+    while (i > 0 && sig.phases[i].start > u) i--;
+    const p = sig.phases[i], v = u - p.start;
+    out.index = i; out.part = v < p.green ? 0 : v < p.green + p.yellow ? 1 : 2; out.t = u;
+    return out;
+  }
+  const tmp = { index: 0, part: 0, t: 0 };
+  function baseLane(l, ph) {
+    if (ph.index !== l.stop.phase) return 'r';
+    return ph.part === 0 ? 'g' : ph.part === 1 ? 'y' : 'r';
+  }
+  function railLane(rc, base, t) {
+    if (holdAt(rc, t)) return 'r';
+    if (base === 'g' && holdAt(rc, t + RAIL.YELLOW_BEFORE)) return 'y';
+    return base;
+  }
+  function laneAt(laneId, t) {
+    const l = lanes[laneId];
+    if (!l?.stop) return null;
+    const rc = laneRail[laneId];
+    if (l.stop.signal >= 0 && l.stop.phase >= 0) {
+      const base = baseLane(l, phaseAt(list[l.stop.signal], t, tmp));
+      return rc >= 0 ? railLane(rc, base, t) : base;
+    }
+    return rc >= 0 ? railLane(rc, 'g', t) : null;
+  }
+  function walkState(c, u) {
+    for (const [s0, w1, f1] of c.walkTimes) { if (u >= s0 && u < w1) return 'walk'; if (u >= w1 && u < f1) return 'flash'; }
+    return 'stop';
+  }
+  function railWalk(c, base, t) {
+    if (holdAt(c.id, t)) return 'stop';
+    if (base === 'walk' && holdAt(c.id, t + RAIL.FLASH_BEFORE)) return 'flash';
+    return base;
+  }
+  function crossingAt(crossId, t) {
+    const c = crossings[crossId];
+    if (!c) return null;
+    let base = null;
+    if (c.signal >= 0 && c.walkTimes) base = walkState(c, mod(t - list[c.signal].offset, list[c.signal].cycle));
+    if (c.rail) return railWalk(c, base ?? 'walk', t);
+    return base;
+  }
+
+  // ---- cached per frame -----------------------------------------------------------------------
+  const cache = list.map(() => ({ index: 0, part: 0, t: 0 }));
+  let T = 0;
+  const holdNow = new Uint8Array(crossings.length), holdSoonCar = new Uint8Array(crossings.length), holdSoonWalk = new Uint8Array(crossings.length);
+  let ms = 0;
+  function update(seconds) {
+    const t0 = performance.now();
+    T = seconds;
+    for (let i = 0; i < list.length; i++) phaseAt(list[i], seconds, cache[i]);
+    for (const c of rails) { holdNow[c.id] = holdAt(c.id, seconds) ? 1 : 0; holdSoonCar[c.id] = holdAt(c.id, seconds + RAIL.YELLOW_BEFORE) ? 1 : 0; holdSoonWalk[c.id] = holdAt(c.id, seconds + RAIL.FLASH_BEFORE) ? 1 : 0; }
+    debug?.update(api);
+    ms = ms * 0.95 + (performance.now() - t0) * 0.05;
+  }
+  function lane(laneId) {
+    const l = lanes[laneId];
+    if (!l?.stop) return null;
+    const rc = laneRail[laneId];
+    let base = null;
+    if (l.stop.signal >= 0 && l.stop.phase >= 0) base = baseLane(l, cache[l.stop.signal]);
+    if (rc < 0) return base;
+    if (holdNow[rc]) return 'r';
+    base ??= 'g';
+    return base === 'g' && holdSoonCar[rc] ? 'y' : base;
+  }
+  function crossing(crossId) {
+    const c = crossings[crossId];
+    if (!c) return null;
+    let base = null;
+    if (c.signal >= 0 && c.walkTimes) base = walkState(c, cache[c.signal].t);
+    if (!c.rail) return base;
+    if (holdNow[c.id]) return 'stop';
+    base ??= 'walk';
+    return base === 'walk' && holdSoonWalk[c.id] ? 'flash' : base;
+  }
+  const trainHold = (crossId) => holdNow[crossId] === 1;
+
+  const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ]) => ({ signal, x, z, heading, lane, poleX, poleZ }));
+  const pedHeads = (net?.pedHeadData ?? []).map(([signal, x, z, heading, crossing]) => ({ signal, x, z, heading, crossing }));
+
+  let debug = null;
+  const api = {
+    update, list, lane, crossing, trainHold, heads, pedHeads,
+    phase: (id) => cache[id],
+    laneAt, crossingAt, holdAt,
+    get seconds() { return T; },
+    stats: () => `signals ${list.length} groups, ${heads.length} heads, ${rails.length} rail crossings, ${ms.toFixed(3)} ms`,
+  };
+  if (ctx?.params?.get?.('debug') === 'roadnet' && ctx.THREE && ctx.scene) {
+    import('./roadnet-debug.js').then(({ buildSignalDebug }) => { debug = buildSignalDebug(ctx.THREE, net, api); ctx.scene.add(debug.object); });
+  }
+  update(ctx?.clock?.seconds ?? 0);
+  return api;
 }
