@@ -16,6 +16,7 @@ import { createCityLights } from './citylights.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
+import { createMarkings } from './markings.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
@@ -100,10 +101,11 @@ const dayNight = createDayNight(ctx);
 const culling = await createCulling(ctx);
 ctx.roadnet = await loadRoadnet(ctx);
 ctx.signals = createSignals(ctx);
+const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
-const systems = { dayNight, culling, signals: ctx.signals, cityLights, traffic, people };
+const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people };
 
 let debugLines = null;
 window.addEventListener('keydown', (e) => {
@@ -159,6 +161,7 @@ function tick(now) {
   traffic.update(dt, ctx);
   people.update(dt, ctx);
   dayNight.update(dt, ctx);
+  markings.update(dt, ctx);
   cityLights.update(dt, ctx);
   culling.update(dt, ctx);
 
