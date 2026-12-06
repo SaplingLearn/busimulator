@@ -1433,10 +1433,17 @@ GSU_CONC, GSU_REVEAL, GSU_FRAME = (168, 164, 156), (142, 138, 130), (42, 44, 46)
 
 
 def gsu_concrete(cv, oy, rng, x0=0, y0=0, x1=TEX_W, y1=BAND_H, col=GSU_CONC):
+    """Coarse exposed-aggregate concrete (survey): grey matrix speckled with darker and lighter
+    stones, subtle, in the same colour family."""
     for y in range(y0, y1):
         for x in range(x0, x1):
             j = rng.uniform(-3, 3)
-            cv.put(x, oy + y, (col[0] + j, col[1] + j, col[2] + j))
+            r = rng.random()
+            if r < 0.13:
+                j -= rng.uniform(9, 20)       # dark stone
+            elif r < 0.22:
+                j += rng.uniform(7, 14)       # pale stone
+            cv.put(x, oy + y, (col[0] + j, col[1] + j * 0.98, col[2] + j * 0.95))
 
 
 def paint_gsu_bands(cv, rng):
@@ -1454,22 +1461,12 @@ def paint_gsu_bands(cv, rng):
     cv.shade(4, oy + 6, 10, oy + 49, 0.75)           # and down one jamb
     gsu_concrete(cv, oy, rng, 0, 0, 4, BAND_H, GSU_REVEAL)
     gsu_concrete(cv, oy, rng, 124, 0, 128, BAND_H, GSU_REVEAL)
-    # 2: faceted precast relief for the floor bands: a row of folded triangular facets, lit from
-    #    above (upper facets light, lower ones in shade)
+    # 2: the face of the projecting concrete bands: plain exposed aggregate, a lit top arris and a
+    #    shadowed drip at the bottom
     oy = B_GSU_2 * BAND_H
-    for y in range(BAND_H):
-        for x in range(TEX_W):
-            px = x % 32
-            half = abs(px - 16) / 16.0            # 0 at a facet's apex column, 1 at its edges
-            edge = y / (BAND_H - 1)                # 0 top, 1 bottom
-            if edge < 1 - half:                    # downward-pointing triangle
-                f = 1.06 if px < 16 else 0.92
-            else:
-                f = 0.84 if px < 16 else 0.76
-            j = rng.uniform(-2.5, 2.5)
-            cv.put(x, oy + y, (GSU_CONC[0] * f + j, GSU_CONC[1] * f + j, GSU_CONC[2] * f + j))
-    cv.rect(0, oy, TEX_W, oy + 2, (186, 182, 174))
-    cv.shade(0, oy + BAND_H - 3, TEX_W, oy + BAND_H, 0.7)
+    gsu_concrete(cv, oy, rng)
+    cv.shade(0, oy, TEX_W, oy + 2, 1.1)
+    cv.shade(0, oy + BAND_H - 4, TEX_W, oy + BAND_H, 0.8)
     # 3: recessed ground storey: full-height glazing in dark frames, a transom, shadowed head
     oy = B_GSU_3 * BAND_H
     cv.rect(0, oy, TEX_W, oy + BAND_H, GSU_FRAME)
@@ -4654,13 +4651,29 @@ def landmark_modern(mesh, b, ctx, rng, vols, glass_ground=True):
 #                                       lower block adjoining Mugar")
 #   north wedge w 64.1..80.6           one storey toward Bay State Road and the river, its roof a
 #                                       terrace (the river-facing terrace of the 2nd-floor lounges)
-# The Comm Ave front: the three upper storeys oversail a glazed ground storey recessed 4.5 m behind
-# a row of square concrete columns, one per structural bay (7 bays, survey); heavy faceted precast
-# floor bands at every floor, expressed piers, deep-set ribbon windows; plain parapet.
+# The Comm Ave front (7 structural bays, survey) is stepped (survey, medium confidence): a LOWER
+# west wing (bays 1-2, three storeys), the entrance zone (bays 3-5, four storeys) whose upper floors
+# oversail a glazed ground floor recessed 4.5 m behind a colonnade, and a TALLER east block (bays
+# 6-7, four tall storeys). The flanking blocks come forward to the building line at ground level;
+# behind them (from w = GSU_FLANK_W) the main block runs back at four storeys. Projecting concrete
+# floor bands and piers over deep-set ribbon windows; coarse exposed-aggregate concrete.
+# The signature feature is a deep concrete brise-soleil: vertical fins about a metre deep with one
+# diagonal slab per storey running from the foot of one fin to the head of the next, a field of
+# dark triangular voids in front of the recessed glazing. Which elevation carries it and how much
+# is not resolved (survey); it is placed by the GSU_BRISE_* constants below.
 GSU_LINK_U, GSU_BACK_W, GSU_RECESS = 61.35, 64.1, 4.5
+GSU_WEST_BAYS, GSU_EAST_BAYS = 2, 2      # bays of the west wing and the east block on the front
+GSU_FLANK_W = 26.0                       # depth of the stepped front blocks (m back from the front)
+GSU_WEST_TOP, GSU_WEST_LEVELS = 11.1, 3  # west wing: eave 11.6, parapet to 12.4
+GSU_EAST_TOP, GSU_EAST_LEVELS = 17.2, 4  # east block: eave 17.7, parapet to 18.6
+GSU_BRISE_FACE = "south"                 # elevation carrying the brise-soleil: south/north/east/west
+GSU_BRISE_BLOCKS = ("entrance", "east")  # which of the front blocks (west, entrance, east, back)
+GSU_BRISE_FINS_PER_BAY = 5               # fin spacing = bay / 5, about 1.7 m
+GSU_BRISE_DEPTH = 1.0                    # how far the fins and slabs stand off the wall (m)
 GSU_Y_GROUND = 4.8          # top of the tall ground storey (model y, metres)
 GSU_TOP = 14.9              # Volume.top of the upper block: eave 15.4, parapet to 16.2
 GSU_PARAPET = 0.8
+GSU_FACES = {"south": (0, -1), "north": (0, 1), "east": (1, 0), "west": (-1, 0)}  # (u, w) normals
 
 
 def gsu_frame(ring):
@@ -4710,9 +4723,8 @@ def gsu_edges(ring, ctx, exclude):
     return out
 
 
-def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None, relief=False):
-    """A projecting concrete band round a whole ring, corners mitred so it wraps without gaps.
-    relief=True faces it with the faceted precast pattern (only the fascia over the entrance)."""
+def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None):
+    """A projecting concrete band round a whole ring, corners mitred so it wraps without gaps."""
     pts = [e[0] for e in edges]
     outer = offset_ring(pts, d)
     n = len(edges)
@@ -4721,11 +4733,8 @@ def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None, relief=False):
         if party or L < 0.3 or (skip and skip(edges[i])):
             continue
         a2, b2 = outer[i], outer[(i + 1) % n]
-        if relief:
-            vb, vt = band_v(B_GSU_2)
-            mesh.wall("facade_0", a2, b2, y0, y1, (0.0, max(1.0, round(dist(a2, b2) / 2.8)), vb, vt))
-        else:
-            mesh.wall("gsu_concrete", a2, b2, y0, y1)
+        vb, vt = band_v(B_GSU_2)
+        mesh.wall("facade_0", a2, b2, y0, y1, (0.0, max(1.0, round(dist(a2, b2) / 2.8)), vb, vt))
         _face_toward(mesh, "gsu_concrete", [(a2[0], y1, -a2[1]), (b2[0], y1, -b2[1]), (b[0], y1, -b[1]), (a[0], y1, -a[1])], (0, 1, 0))
         _face_toward(mesh, "gsu_reveal", [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (b2[0], y0, -b2[1]), (a2[0], y0, -a2[1])], (0, -1, 0))
 
@@ -4744,19 +4753,55 @@ def gsu_piers(mesh, edges, y0, y1, bay, depth=0.5, width=0.75, ends=True, skip=N
             mesh.box("gsu_concrete", c, eu, width / 2, depth / 2, y0, y1, top_mat="gsu_concrete")
 
 
-def gsu_fins(mesh, edges, y0, y1, spacing, depth=0.7, width=0.16, skip=None):
-    """Thin vertical sunshade blades between the piers on the east and west faces."""
-    for a, b, nrm, L, party in edges:
-        if party or L < spacing * 1.5 or (skip and skip((a, b, nrm, L, party))):
-            continue
-        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-        k = 3 * max(1, int(round(L / (spacing * 3))))
-        for m in range(1, k):
-            if m % 3 == 0:
-                continue  # a pier stands there
-            t = m / k
-            c = (a[0] + (b[0] - a[0]) * t + nrm[0] * depth / 2, a[1] + (b[1] - a[1]) * t + nrm[1] * depth / 2)
-            mesh.box("gsu_concrete", c, eu, width / 2, depth / 2, y0, y1, top_mat="gsu_concrete")
+def gsu_brise(mesh, a, b, nrm, L, ys, depth, nfins):
+    """Deep brise-soleil on wall a->b over the storeys ys (storey lines, bottom to top): vertical
+    fins, a horizontal plate at each storey line, and in every cell a diagonal slab from the foot
+    of one fin to the head of the next, leaving dark triangular voids."""
+    e2 = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    hw, th = 0.15, 0.32
+    gn = (nrm[0], 0.0, -nrm[1])
+
+    def at(s, d, y):
+        return (a[0] + e2[0] * s + nrm[0] * d, y, -(a[1] + e2[1] * s + nrm[1] * d))
+    k = max(1, nfins)
+    ss = [min(max(L * i / k, hw), L - hw) for i in range(k + 1)]
+    for s_ in ss:
+        c = (a[0] + e2[0] * s_ + nrm[0] * depth / 2, a[1] + e2[1] * s_ + nrm[1] * depth / 2)
+        mesh.box("gsu_concrete", c, e2, hw, depth / 2, ys[0], ys[-1], top_mat="gsu_concrete")
+    for y in ys[1:-1]:
+        _face_toward(mesh, "gsu_concrete", [at(0, 0, y + 0.1), at(L, 0, y + 0.1), at(L, depth, y + 0.1), at(0, depth, y + 0.1)], (0, 1, 0))
+        _face_toward(mesh, "gsu_reveal", [at(0, 0, y - 0.1), at(L, 0, y - 0.1), at(L, depth, y - 0.1), at(0, depth, y - 0.1)], (0, -1, 0))
+        _face_toward(mesh, "gsu_concrete", [at(0, depth, y - 0.1), at(L, depth, y - 0.1), at(L, depth, y + 0.1), at(0, depth, y + 0.1)], gn)
+    for ya, yb in zip(ys, ys[1:]):
+        ya2, yb2 = ya + (0.1 if ya > ys[0] else 0.0), yb - (0.1 if yb < ys[-1] else 0.0)
+        for s0, s1 in zip(ss, ss[1:]):
+            s0, s1 = s0 + hw, s1 - hw
+            ds, dy = s1 - s0, yb2 - ya2
+            up = (-dy * e2[0], ds, dy * e2[1])
+            dn = (-up[0], -up[1], -up[2])
+            for d0, d1 in ((0.0, depth),):
+                _face_toward(mesh, "gsu_concrete", [at(s0, d0, ya2 + th), at(s1, d0, yb2), at(s1, d1, yb2), at(s0, d1, ya2 + th)], up)
+                _face_toward(mesh, "gsu_reveal", [at(s0, d0, ya2), at(s1, d0, yb2 - th), at(s1, d1, yb2 - th), at(s0, d1, ya2)], dn)
+                _face_toward(mesh, "gsu_concrete", [at(s0, d1, ya2), at(s1, d1, yb2 - th), at(s1, d1, yb2), at(s0, d1, ya2 + th)], gn)
+
+
+def gsu_ladder(mesh, p, eu, nrm, y0, y1):
+    """A caged access ladder on a wall at plan point p (outward normal nrm): two stiles, rungs
+    implied, and hoops of a safety cage every 0.9 m."""
+    for sx in (-0.25, 0.25):
+        c = (p[0] + eu[0] * sx + nrm[0] * 0.2, p[1] + eu[1] * sx + nrm[1] * 0.2)
+        mesh.box("trim_metal", c, eu, 0.03, 0.03, y0, y1 + 1.0, top_mat="trim_metal")
+    y = y0 + 2.4
+    while y < y1 + 0.8:
+        for sx in (-0.4, 0.4):
+            c = (p[0] + eu[0] * sx + nrm[0] * 0.55, p[1] + eu[1] * sx + nrm[1] * 0.55)
+            mesh.box("trim_metal", c, eu, 0.025, 0.35, y, y + 0.05)
+        c = (p[0] + nrm[0] * 0.9, p[1] + nrm[1] * 0.9)
+        mesh.box("trim_metal", c, eu, 0.42, 0.025, y, y + 0.05)
+        y += 0.9
+    for sx in (-0.4, 0.4):  # cage straps
+        c = (p[0] + eu[0] * sx + nrm[0] * 0.9, p[1] + eu[1] * sx + nrm[1] * 0.9)
+        mesh.box("trim_metal", c, eu, 0.025, 0.025, y0 + 2.4, y - 0.85)
 
 
 def gsu_scoop(mesh, P, D, u0, u1, w0, w1, y0, rise):
@@ -4776,7 +4821,8 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
     of heavy faceted precast floor bands and expressed piers over deep-set ribbon windows; the upper
     storeys oversail a recessed, glazed ground floor behind a colonnade on the Comm Ave plaza; a
     lower link steps down to Mugar; a one-storey terrace wing on the river side; light scoops,
-    a clerestory over the ballroom and plant set well back on the roof (invisible from the plaza)."""
+    a clerestory over the ballroom and plant on the roof. Stepped front and deep brise-soleil per
+    the batch 2 survey (refs/survey/landmark-corrections.md)."""
     v0 = vols[0]
     raw = oriented(v0.rings[0], True)
     O, eu, en, front_len = gsu_frame(raw)
@@ -4796,17 +4842,23 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
         return (eu[0] * du + en[0] * dw, dy, -(eu[1] * du + en[1] * dw))
 
     ruw = [UW(p) for p in raw]
+    bay = front_len / 7.0          # seven structural bays across the plaza front (survey)
+    module = bay / 3.0             # window modules per bay
+    uw_, ue_ = GSU_WEST_BAYS * bay, front_len - GSU_EAST_BAYS * bay
     main = gsu_clip(ruw, [(1, 0, -GSU_LINK_U), (0, 1, -GSU_BACK_W)])
     link = gsu_clip(ruw, [(-1, 0, GSU_LINK_U)])
     wedge = gsu_clip(ruw, [(0, -1, GSU_BACK_W), (1, 0, -GSU_LINK_U)])
-    ground = gsu_clip(main, [(0, -1, GSU_RECESS)]) if main else None
-    if not (main and ground) or len(vols) != 1 or front_len < 40:
+    blocks = {}
+    if main:
+        blocks = {"west": gsu_clip(main, [(1, 0, -uw_), (0, 1, -GSU_FLANK_W)]),
+                  "entrance": gsu_clip(main, [(-1, 0, uw_), (1, 0, -ue_), (0, 1, -GSU_FLANK_W)]),
+                  "east": gsu_clip(main, [(-1, 0, ue_), (0, 1, -GSU_FLANK_W)]),
+                  "back": gsu_clip(main, [(0, -1, GSU_FLANK_W)])}
+    ground = gsu_clip(blocks["entrance"], [(0, -1, GSU_RECESS)]) if blocks.get("entrance") else None
+    if not (main and ground and all(blocks.values())) or len(vols) != 1 or front_len < 40:
         return landmark_modern(mesh, b, ctx, rng, vols)
     to_xy = lambda r: oriented([XY(u, w) for u, w in r], True)
-    main_r, ground_r = to_xy(main), to_xy(ground)
     exclude = {b.ref}
-    bay = front_len / 7.0          # seven structural bays across the plaza front (survey)
-    module = bay / 3.0             # window modules per bay
     yg = GSU_Y_GROUND
     eave = GSU_TOP + ROOF_UP
     top_all = eave + GSU_PARAPET
@@ -4828,15 +4880,56 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
         v.roof_mat = "roof_dark"
         return v
 
+    fn = GSU_FACES[GSU_BRISE_FACE]
+
+    def facing(e, f):
+        return e[2][0] * (eu[0] * f[0] + en[0] * f[1]) + e[2][1] * (eu[1] * f[0] + en[1] * f[1]) > 0.95
+
+    def on_front(e):
+        m = ((e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2)
+        return facing(e, (0, -1)) and UW(m)[1] < 1.0
+
+    def dress(v, name, y_from, front_fascia=False):
+        """Bands, piers and (where placed) the brise-soleil on one block, from y_from up."""
+        y_e = v.top + ROOF_UP
+        ys_ = [y for y in storey_lines(v, v.base - 0.3 if v.base > 0.5 else -0.2, y_e) if y > y_from + 0.5]
+        edges = gsu_edges(v.rings[0], ctx, exclude)
+        brise = (lambda e: facing(e, fn) and e[3] > 6.0) if name in GSU_BRISE_BLOCKS else (lambda e: False)
+        if front_fascia:  # the deep plain fascia over the colonnade
+            gsu_slab_ring(mesh, edges, yg - 0.75, yg + 0.95, 0.65, skip=lambda e: not on_front(e))
+            gsu_slab_ring(mesh, edges, yg - 0.35, yg + 0.55, 0.55, skip=on_front)
+        for y in ys_[:-1]:
+            gsu_slab_ring(mesh, edges, y - 0.1, y + 0.8, 0.55, skip=lambda e: brise(e) or (front_fascia and abs(y - yg) < 1.0))
+        gsu_slab_ring(mesh, edges, y_e - 0.1, y_e + v.parapet, 0.6)
+        gsu_piers(mesh, edges, max(-0.2, y_from), y_e + v.parapet, bay, depth=0.45, width=0.8,
+                  skip=lambda e: brise(e) or (front_fascia and on_front(e)))
+        if front_fascia:
+            gsu_piers(mesh, edges, yg - 0.3, y_e + v.parapet, bay, depth=0.45, width=0.8, skip=lambda e: not on_front(e) or brise(e))
+        for e in edges:
+            if not e[4] and brise(e):
+                lo = yg + 0.95 if front_fascia else ys_[0] + 0.8
+                yb = [lo] + [y for y in ys_ if y > lo + 1.5 and y < y_e - 1.0] + [y_e - 0.1]
+                gsu_brise(mesh, e[0], e[1], e[2], e[3], yb, GSU_BRISE_DEPTH,
+                          max(1, int(round(e[3] / bay * GSU_BRISE_FINS_PER_BAY))))
+
     top = 0.0
-    # ground storey of the main block, recessed behind the colonnade on the front
-    vg = vol(v0.key + "#g", ground_r, 0.0, yg - ROOF_UP, 1, (B_GSU_3, B_GSU_3, module), facing=(B_GSU_3, B_GSU_4))
+    # the stepped front: lower west wing, taller east block (both come forward to the building
+    # line at ground level), and the main block running back behind them
+    vwest = vol(v0.key + "#west", to_xy(blocks["west"]), 0.0, GSU_WEST_TOP, GSU_WEST_LEVELS, (B_GSU_1, B_GSU_4, module), facing=(B_GSU_1, B_GSU_4))
+    veast = vol(v0.key + "#east", to_xy(blocks["east"]), 0.0, GSU_EAST_TOP, GSU_EAST_LEVELS, (B_GSU_1, B_GSU_4, module), facing=(B_GSU_1, B_GSU_4))
+    veast.parapet = 0.9
+    vback = vol(v0.key, to_xy(blocks["back"]), 0.0, GSU_TOP, 4, (B_GSU_1, B_GSU_4, module), facing=(B_GSU_1, B_GSU_4))
+    for v, name in ((vwest, "west"), (veast, "east"), (vback, "back")):
+        top = max(top, build_volume(mesh, v, ctx, exclude, rng))
+        dress(v, name, -0.2)
+    # the entrance zone: glazed ground storey recessed behind the colonnade, three storeys over it
+    vg = vol(v0.key + "#g", to_xy(ground), 0.0, yg - ROOF_UP, 1, (B_GSU_3, B_GSU_3, module), facing=(B_GSU_3, B_GSU_4))
     vg.ground = False  # one storey: facing_bands pick glass N/S, concrete E/W
     vg.parapet = 0.0
     top = max(top, build_volume(mesh, vg, ctx, exclude, rng))
-    # the three upper storeys over the full outline (the front oversails the recess)
-    vu = vol(v0.key, main_r, yg, GSU_TOP, 3, (B_GSU_1, B_GSU_1, module), ground_flag=False, facing=(B_GSU_1, B_GSU_4))
+    vu = vol(v0.key + "#entrance", to_xy(blocks["entrance"]), yg, GSU_TOP, 3, (B_GSU_1, B_GSU_1, module), ground_flag=False, facing=(B_GSU_1, B_GSU_4))
     top = max(top, build_volume(mesh, vu, ctx, exclude, rng))
+    dress(vu, "entrance", yg - 0.3, front_fascia=True)
     # the east link to Mugar, two storeys
     if link:
         vl = vol(v0.key + "#link", to_xy(link), 0.0, 2 * 3.6 + 0.7, 2, (B_GSU_1, B_GSU_3, module), facing=(B_GSU_1, B_GSU_4))
@@ -4856,43 +4949,37 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
         gsu_slab_ring(mesh, we, yg - 0.5, yg + 1.0, 0.45)
         gsu_piers(mesh, we, -0.2, yg - 0.5, bay, depth=0.4)
 
-    # ---- the concrete frame on the main block --------------------------------------------------
-    ue = gsu_edges(main_r, ctx, exclude)
-    is_front = lambda e: e[2][0] * en[0] + e[2][1] * en[1] < -0.95 and e[3] > front_len * 0.8
-    is_side = lambda e: abs(e[2][0] * eu[0] + e[2][1] * eu[1]) > 0.9
-    ys = storey_lines(vu, yg - 0.3, eave)
-    # floor bands: the deep fascia over the colonnade (the name band of the real building, left
-    # plain here), the sill bands of the upper floors, and a coping band round the parapet
-    gsu_slab_ring(mesh, ue, yg - 0.75, yg + 0.95, 0.65, skip=lambda e: not is_front(e), relief=True)
-    gsu_slab_ring(mesh, ue, yg - 0.35, yg + 0.55, 0.55, skip=is_front)
-    for y in ys[1:-1]:
-        gsu_slab_ring(mesh, ue, y - 0.1, y + 0.8, 0.55)
-    gsu_slab_ring(mesh, ue, eave - 0.1, top_all, 0.6)
-    # piers: on the front they come down to the plaza as the colonnade
-    gsu_piers(mesh, ue, yg - 0.3, top_all, bay, depth=0.45, width=0.8, skip=lambda e: not is_front(e))
-    gsu_piers(mesh, ue, -0.2, top_all, bay, depth=0.45, width=0.75, skip=is_front)
-    gsu_fins(mesh, ue, yg + 0.55, eave - 0.1, module, skip=lambda e: not is_side(e))
-    # the colonnade: square columns under the front piers, on the same positions
-    for a, bb, nrm, L, party in ue:
-        if not is_front((a, bb, nrm, L, party)):
+    # the colonnade: square columns under the entrance zone's front, between the flanking blocks
+    for a, bb, nrm, L, party in gsu_edges(vu.rings[0], ctx, exclude):
+        if not on_front((a, bb, nrm, L, party)):
             continue
         e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
         k = max(1, int(round(L / bay)))
-        for m in range(k + 1):
-            t = min(max(m / k, 0.4 / L), 1 - 0.4 / L)
+        for m in range(1, k):
+            t = m / k
             c = (a[0] + (bb[0] - a[0]) * t - nrm[0] * 0.1, a[1] + (bb[1] - a[1]) * t - nrm[1] * 0.1)
             col = oriented([(c[0] + sx * 0.4 * e2[0] + sy * 0.55 * nrm[0], c[1] + sx * 0.4 * e2[1] + sy * 0.55 * nrm[1])
                             for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
             mesh.prism("gsu_concrete", col, -0.2, yg - 0.3)
             ctx.record(col, 0.0, yg - 0.3)
-    # entrance: three pairs of glass doors in dark frames in the middle bay of the recessed wall
+    # entrance: three pairs of glass doors in dark frames in the middle of the recessed wall, level
+    # with the plaza
     wd = GSU_RECESS - WALL_OUT - 0.08
-    uc = front_len / 2
+    uc = (uw_ + ue_) / 2
     for du in (-2.6, 0.0, 2.6):
         c = XY(uc + du, wd)
         mesh.box("gsu_frame", c, eu, 1.15, 0.12, 0.0, 3.0, top_mat="gsu_frame")
         mesh.box("glass_dark", XY(uc + du, wd - 0.1), eu, 1.0, 0.04, 0.05, 2.85, top_mat="glass_dark")
     mesh.box("gsu_frame", XY(uc, wd - 0.05), eu, 4.0, 0.15, 3.0, 3.3, top_mat="gsu_frame")
+
+    # plant seen from Comm Ave (survey): grey boxes on the west wing roof and near the front of the
+    # entrance zone's roof, and a caged ladder from the west wing roof up the entrance block
+    yw = GSU_WEST_TOP + ROOF_UP
+    mesh.box("mech", XY(6.5, 5.0), eu, 3.0, 1.8, yw, yw + 2.8, top_mat="roof_metal")
+    mesh.box("mech", XY(12.5, 9.0), eu, 1.8, 1.6, yw, yw + 2.0, top_mat="roof_metal")
+    mesh.box("mech", XY(uw_ + 5.0, 4.5), eu, 2.6, 1.8, eave, eave + 3.0, top_mat="roof_metal")
+    mesh.box("mech", XY(ue_ - 6.0, 5.0), eu, 2.0, 2.0, eave, eave + 2.6, top_mat="roof_metal")
+    gsu_ladder(mesh, XY(uw_ - WALL_OUT, 14.0), en, (-eu[0], -eu[1]), yw, top_all)
 
     # ---- roof: ballroom clerestory, light scoops and plant, all well back from the front ------
     yr = eave
