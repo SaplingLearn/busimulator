@@ -4813,7 +4813,12 @@ def landmark_stuvi(mesh, b, ctx, rng, vols):
 # Ave front outside the entrance pavilion. Plain colour fields, no emblems or text.
 ARENA_FLAG = (9.6, 4.0, 30.0, 0.9, 3.6)    # foot height on the wall, pole length, rake above level (deg), banner width, drop
 ARENA_FLAG_COLOURS = ("west_crimson", "west_blue", "west_green")
-ARENA_ENTRANCE_ON = (16.0, 23.5)           # the glazed entrance pavilion after dark
+ARENA_ENTRANCE_ON = (16.0, 23.5)
+# Height: filed 67 ft (20.4 m) above grade (researcher's second pass). Eave 15.5 m (wall top under
+# the cornice) and a 3.7 m barrel rise over its 0.8 m curb put the crown at 20.3 m; the glazed
+# entrance pavilion (eave + 3 m, cap 1.2 m) stays under it at 19.7 m.
+ARENA_EAVE = 15.0
+ARENA_RISE = 3.7           # the glazed entrance pavilion after dark
 
 
 def _arena_flags(mesh, info, bay, avoid):
@@ -4861,7 +4866,7 @@ def landmark_arena(mesh, b, ctx, rng, vols):
     and an AGGANIS ARENA sign band, and loading docks further up Harry Agganis Way."""
     v = vols[0]
     ring = v.rings[0]
-    eave = 17.5
+    eave = ARENA_EAVE
     v.top = eave
     v.style = "brick"
     v.bands = (B_PHOTONICS, B_HOTEL_BASE, 4.2)
@@ -4903,7 +4908,7 @@ def landmark_arena(mesh, b, ctx, rng, vols):
     mesh.flat("roof_dark", [rc], y_eave + 0.3, True)
     ctx.record(ring, 0.0, y_eave + 0.3)  # the cornice, under the barrel roof
     # long shallow barrel roof over the bowl, ridge along the long axis, standing seams across it
-    rise = 7.5
+    rise = ARENA_RISE
     inset = 3.0
     hu_r, hv_r = hu - inset, hv - inset
     K = 10
