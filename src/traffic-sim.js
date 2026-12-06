@@ -337,6 +337,35 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const o = net.sampleLane(lanes[Q.next[0]], ss - Q.length, {}); return [o.x, o.z];
   }
 
+  // crosswalk bands lying on each lane and connector: [s0, s1] pairs (keep them clear in a queue)
+  const xwStart = new Int32Array(NL + 1), xwS = [];
+  {
+    const per = Array.from({ length: NL }, () => []);
+    const q = { lane: -1, s: 0, dist: 0 };
+    for (const c of crossings) {
+      if (!c.walk || c.rail) continue;
+      const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+      const hits = new Map();
+      const near = lanesNear(Math.min(c.a[0], c.b[0]), Math.min(c.a[1], c.b[1]), Math.max(c.a[0], c.b[0]), Math.max(c.a[1], c.b[1]));
+      for (let u = 0; u <= L; u += 0.75) {
+        const px = c.a[0] + (c.b[0] - c.a[0]) * u / L, pz = c.a[1] + (c.b[1] - c.a[1]) * u / L;
+        for (const id of near) {
+          const r = net.nearestLane(px, pz, q, (o) => o.id === id);
+          if (!r || r.dist > lanes[id].width / 2) continue;
+          const h = hits.get(id); if (!h) hits.set(id, [r.s, r.s]); else { h[0] = Math.min(h[0], r.s); h[1] = Math.max(h[1], r.s); }
+        }
+      }
+      for (const [id, [a, b]] of hits) per[id].push(Math.max(0, a - c.width / 2 - 0.3), Math.min(lanes[id].length, b + c.width / 2 + 0.3), c.id);
+    }
+    for (let i = 0; i < NL; i++) { xwStart[i] = xwS.length; for (const v of per[i]) xwS.push(v); }
+    xwStart[NL] = xwS.length;
+  }
+  function lanesNear(x0, z0, x1, z1) { // lane ids whose bbox comes within 3 m of a box (build time only)
+    const out = [];
+    for (let id = 0; id < NL; id++) { const b = id * 4; if (x1 > bbox[b] - 3 && x0 < bbox[b + 2] + 3 && z1 > bbox[b + 1] - 3 && z0 < bbox[b + 3] + 3) out.push(id); }
+    return out;
+  }
+
   // neighbouring lanes of the same road and direction between the same two nodes (lane changes)
   const leftOf = new Int32Array(NL).fill(-1), rightOf = new Int32Array(NL).fill(-1);
   {
@@ -766,7 +795,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         if (g < LG) { LG = g; LV = v[j]; LJ = j; }
         break;
       }
-      if (k >= 1 && D < 70 && stuckT[i] <= T.impatient) {
+      if (k >= 1 && D < 70) {
         const L = lanes[id];
         // merging from another lane into this one: whoever is nearer the merge point goes first
         for (const p of L.prev) {
@@ -796,7 +825,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         }
       }
       D += lanes[id].length;
-      if (LG < D - 13) break;
+      if (LG < D - 13 && !(k + 1 < plen[i] && lanes[path[o + k + 1]].prev.length > 1)) break; // (a merge ahead can still be nearer)
     }
   }
 
@@ -844,7 +873,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       }
     }
     // long vehicles turning: the body sweeps inside the curve; check the whole body a few metres on
-    if (len[i] > 6 && nn) {
+    if ((len[i] > 6 || lanes[lane[i]].width < 2.6) && nn) { // (and on narrow two-way roads, which pinch at the mouths)
       for (let d = 1.5; d <= Math.min(12, look) && d < CG + 1.5; d += 1.5) {
         pathPoint(i, d, tmp); pathPoint(i, d - len[i], tmp2);
         const bx = (tmp.x + tmp2.x) / 2, bz = (tmp.z + tmp2.z) / 2, bh = Math.atan2(-(tmp.x - tmp2.x), -(tmp.z - tmp2.z));
@@ -877,6 +906,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
             let dx = sX[k] - px, dz = sZ[k] - pz;
             let hit = dx * dx + dz * dz < R * R;
             if (!hit) { dx = sX[k] - pX[p]; dz = sZ[k] - pZ[p]; hit = dx * dx + dz * dz < R * R; }
+            // someone walking toward the path: where they will be when the car gets there
+            if (!hit && moving) { const tk = Math.min(2.5, sD[k] / Math.max(v[i], 2)); dx = sX[k] - (pX[p] + pVX[p] * tk); dz = sZ[k] - (pZ[p] + pVZ[p] * tk); hit = dx * dx + dz * dz < R * R; }
             if (hit) { const g = Math.max(0, sD[k] - 1.8); if (g < CG) { CG = g; CV = 0; CKIND = 2; } break; }
           }
         }
@@ -1083,7 +1114,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     // corridor near the focus
     const dfx = x[i] - FX, dfz = z[i] - FZ;
     near[i] = dfx * dfx + dfz * dfz < T.detailRadius * T.detailRadius ? 1 : 0;
-    let watch = near[i] || stuckT[i] > 20 || wid[i] > 2.2 ? 1 : 0;
+    let watch = near[i] || stuckT[i] > 20 || wid[i] > 2.2 || cur.width < 2.6 ? 1 : 0;
     if (!watch) {
       // always in and near junctions, and on lanes that meet others without a node
       if (isConn[lane[i]] || (plen[i] > 1 && isConn[path[o + 1]] && cur.length - s[i] < 25)) watch = 1;
@@ -1133,6 +1164,29 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         }
       }
       D += lanes[c].length;
+    }
+    // crosswalk bands on the path (from the geometry, whatever the network lists for the stop
+    // lines): give way to people on them, and do not roll onto one unless there is room past it
+    {
+      let Dx = -s[i];
+      const reachX = Math.max(25, v[i] * v[i] / (2 * T.comfortDecel) + 10);
+      for (let k = 0; k < plen[i] && k < 4 && Dx < reachX; k++) {
+        const id = path[o + k];
+        for (let q = xwStart[id]; q < xwStart[id + 1]; q += 3) {
+          const a0 = Dx + xwS[q], a1 = Dx + xwS[q + 1];
+          if (a0 < 0.3) continue; // already on it (or past): carry on
+          let hold = LG < 40 && LG < a1 + len[i] + 1 && LV < 2; // the queue would leave us standing on it
+          let ped = false;
+          if (!hold && pN && a0 < reachX && v[i] * v[i] / (2 * 7.5) < a0 + 0.2 && crossingBlocks(xwS[q + 2])) hold = ped = true;
+          if (hold) {
+            const g = a0 - 0.3;
+            const ax = idm(v[i], v0, g, 0, 0.3, amax[i], T.comfortDecel);
+            if (ax < a) { a = ax; why = ped ? R_.ped : R_.lead; }
+            gapMin = Math.min(gapMin, g + 0.2);
+          }
+        }
+        Dx += lanes[id].length;
+      }
     }
     // stop lines ahead
     let commitIdx = -1;
@@ -1241,7 +1295,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const LC = T.laneChange, l = lane[i], L1 = lanes[l];
     const toStop = (stopPos[l] >= 0 ? stopPos[l] : L1.length) - s[i];
     const obstacle = LJ >= 0 && LG < 45 && (dpark[LJ] > 0 || (type[LJ] >= BUS && dwell[LJ] > 0) || (stuckT[LJ] > 20 && reason[LJ] === R_.dwell));
-    if (toStop < (obstacle ? 14 : LC.endClear) + v[i] * LC.duration) return; // finish the move well before the junction
+    if (toStop < (obstacle ? 14 : LC.endClear) + Math.max(v[i], 6) * LC.duration) return; // finish the move well before the junction
     const slow = !obstacle && LJ >= 0 && LG < 25 && LV < 2 && L1.speed * drv[i] > 6 && toStop > 70 && reason[i] === R_.lead;
     const keepRight = !obstacle && !slow && type[i] >= BUS && rightOf[l] >= 0;
     if (!obstacle && !slow && !keepRight) return;
@@ -1302,7 +1356,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     extendPath(i);
     if (lcOn[i]) {
       const D = T.laneChange.duration;
-      lcT[i] += dt * Math.min(1, 0.35 + v[i] / 4); // slower slide when crawling
+      lcT[i] += dt * (gLane[i] >= 0 ? 1 : 3); // (no ghost to cover it any more: finish quickly)
       const u = Math.min(1, lcT[i] / D), sm = u * u * (3 - 2 * u), prev = latOff[i];
       latOff[i] = lat0[i] * (1 - sm);
       latVel[i] = (latOff[i] - prev) / dt;
@@ -1429,6 +1483,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       for (let k = 0; k < plen[i]; k++) { const L = lanes[path[o + k]]; if (stopPos[L.id] >= 0 && D + stopPos[L.id] >= -0.05) { out.stopLane = L.id; out.D = D + stopPos[L.id]; out.go = mayGo(i, k, D + stopPos[L.id]); out.why = WHY; out.exit = EXIT; out.blk = BLK; break; } D += L.length; }
       return out;
     },
+    crosswalksOn: (id) => Array.from(xwS.slice(xwStart[id], xwStart[id + 1])),
     conflicts: (id) => { const r = []; for (let q = confStart[id]; q < confStart[id + 1]; q++) r.push([confList[q], +confSA[q].toFixed(1), +confSB[q].toFixed(1), confMerge[q]]); return r; },
   };
 }
