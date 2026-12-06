@@ -5,18 +5,21 @@
 //
 //   1. the B branch is found in ground.json: two main tracks from the portal to the west edge of
 //      the map, the portal between Kenmore and Blandford Street, every stop on the line
-//   2. stops and platforms: in order, long enough, clear of every crossing and of the open cut
-//   3. the schedule's built-in line (B_BRANCH_LINE) matches what the layout measures
-//   4. the schedule: deterministic, headway, speed and acceleration limits, dwell, no overtaking
-//   5. collision: windscreens and platform back fences stop the player; crossings and the
-//      reservation fence between stops do not
+//   2. stops and platforms: in order, long enough, clear of every crossing and of the open cut;
+//      each stop built to its own design (STOP_DESIGN); the barrier stretches
+//   3. the schedule's built-in line (B_BRANCH_LINE) matches what the layout measures, slow
+//      zones included
+//   4. the schedule: deterministic, headway, speed limits (cruise between stops, the restricted
+//      speed through crossings and along platforms), acceleration, dwell, no overtaking
+//   5. collision: windscreens, platform back fences / railings / barriers and the reservation
+//      fence or barrier stop the player; every crossing is open
 //   6. ground.js leaves the B branch rails to transit.js and still draws every other rail line
 // Exit code 1 if any check fails.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTransitLayout, identifyBBranch, STOPS, KENMORE_LNGLAT, DIMS } from '../src/transit-data.js';
+import { buildTransitLayout, identifyBBranch, STOPS, STOP_DESIGN, KENMORE_LNGLAT, DIMS } from '../src/transit-data.js';
 import { trainsAt, stopTimes, planTrip, B_BRANCH_LINE, SERVICE } from '../src/transit-schedule.js';
 import { buildCollision, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld } from '../src/frame.js';
@@ -54,7 +57,7 @@ console.log('\n2. stops and platforms');
   let prev = -Infinity, ok = true;
   for (const st of L.stops) {
     const inGap = L.gaps.some((g) => g.s0 < st.s1 && g.s1 > st.s0);
-    check(!inGap && st.s0 > DIMS.cutLength && st.s1 - st.s0 >= 50 && st.s0 > prev && st.offLine < 8,
+    check(!inGap && st.s0 > DIMS.cutLength && st.s1 - st.s0 >= (st.id === 'packards' ? 30 : 50) && st.s0 > prev && st.offLine < 8,
       `${st.name}: platform clear of crossings and the cut`, `published stop ${f1(st.offLine)} m off the centre line; platforms s ${f1(st.s0)}..${f1(st.s1)} (${f1(st.s1 - st.s0)} m)`);
     ok &&= st.s0 > prev;
     prev = st.s1;
@@ -62,13 +65,30 @@ console.log('\n2. stops and platforms');
   check(ok, 'stops are in order east to west, not overlapping');
   check(L.gaps.length >= 10, 'crossings found (roads and mapped paths)', `${L.gaps.length} gaps`);
   check(L.fences.every(([a, b]) => !L.gaps.some((g) => g.s0 < b - 1e-6 && g.s1 > a + 1e-6)), 'the reservation fence opens at every crossing');
+  check(L.barriers.every((r) => !L.gaps.some((g) => g.s0 < r.s1 - 1e-6 && g.s1 > r.s0 + 1e-6) && !L.stops.some((st) => st.s0 < r.s1 - 1e-6 && st.s1 > r.s0 + 1e-6)), 'every barrier run opens at crossings and stops at platforms');
+  check(L.stops.length === 6 && L.stops[5].id === 'packards' && L.stops[5].s0 > L.fenceEnd, "Packard's Corner is the sixth stop, west of the chain link", `s ${f1(L.stops[5].s0)}..${f1(L.stops[5].s1)}, chain link ends ${f1(L.fenceEnd)}`);
+  const chain = L.barriers.filter((r) => r.kind === 'chain'), jersey = L.barriers.filter((r) => r.kind === 'jersey');
+  check(chain.every((r) => r.s1 <= L.fenceEnd + 1e-6) && chain.filter((r) => r.side === 1).length === chain.filter((r) => r.side === -1).length, 'chain link both sides from the cut to the crossover', `${chain.length} runs`);
+  check(jersey.length > 0 && jersey.every((r) => r.side === -1 && r.s0 >= L.fenceEnd - 1e-6), "Packard's Corner: jersey barrier on the inbound side only", `${jersey.length} runs, ${f1(jersey.reduce((a, r) => a + r.s1 - r.s0, 0))} m`);
+  const lenOk = L.stops.every((st) => { const want = STOP_DESIGN[st.id].length; return st.s1 - st.s0 <= want + 1e-6 && (st.id === 'blandford' || st.id === 'packards' || Math.abs(st.s1 - st.s0 - want) < 1e-6); });
+  check(lenOk, 'platform lengths per stop (Amory and Babcock 68.6 m)', L.stops.map((st) => `${st.id} ${f1(st.s1 - st.s0)}`).join(', '));
+  const hi = L.stops.filter((st) => Math.abs(st.height - (DIMS.railTop + 0.2)) < 1e-9).map((st) => st.id), low = L.stops.filter((st) => st.height <= DIMS.railTop).map((st) => st.id);
+  check(hi.join() === 'bu-east,bu-central,amory,babcock' && low.join() === 'blandford,packards', 'platform heights: top of rail + 8 in, Blandford and Packard\'s low', `raised ${hi.join(' ')}; low ${low.join(' ')}`);
+  const count = (id, kind, side) => L.stops.find((x) => x.id === id).shelters.filter((sh) => sh.kind === kind && sh.side === side).length;
+  check(count('bu-central', 'redgreen', 1) === 2 && count('bu-central', 'redgreen', -1) === 2 && count('bu-east', 'canopy', 1) === 2 && count('blandford', 'bus', -1) === 1 && count('amory', 'wavy', 1) === 1 && count('packards', 'dome', -1) === 1 && count('packards', 'dome', 1) === 0,
+    'shelters per stop as surveyed');
+  const shOk = L.stops.every((st) => st.shelters.every((sh) => sh.s0 >= st.s0 + st.ramp - 1e-6 && sh.s1 <= st.s1 - st.ramp + 1e-6));
+  check(shOk, 'every shelter stands on the level part of its platform');
 }
 
 console.log('\n3. the schedule\'s line matches the layout');
 {
   check(Math.abs(B_BRANCH_LINE.length - L.length) < 0.5, 'length', `${B_BRANCH_LINE.length} vs ${f1(L.length)}`);
   const worst = Math.max(...L.stops.map((st, i) => Math.abs(st.s - B_BRANCH_LINE.stops[i].s) + (st.id === B_BRANCH_LINE.stops[i].id ? 0 : 1e9)));
-  check(worst < 0.5, 'stopping points (platform middles)', `largest difference ${worst.toFixed(2)} m`);
+  check(worst < 0.5 && L.stops.length === B_BRANCH_LINE.stops.length, 'stopping points (platform middles)', `largest difference ${worst.toFixed(2)} m`);
+  const zs = B_BRANCH_LINE.slow;
+  const zWorst = zs.length === L.slow.length ? Math.max(...L.slow.map(([a, b], i) => Math.max(Math.abs(a - zs[i][0]), Math.abs(b - zs[i][1])))) : Infinity;
+  check(zWorst < 0.5, 'slow zones (crossings and platforms)', `${L.slow.length} zones, largest difference ${zWorst.toFixed(2)} m`);
 }
 
 console.log('\n4. schedule');
@@ -76,16 +96,20 @@ console.log('\n4. schedule');
   const a = JSON.stringify(trainsAt(1765000123.25)), b = JSON.stringify(trainsAt(1765000123.25));
   check(a === b, 'same clock value, same answer');
   const st = stopTimes();
-  check(st.outbound.stops.length === 5 && st.inbound.stops.length === 5, 'every trip stops five times', `trip ${f1(st.outbound.duration)} s each way`);
+  check(st.outbound.stops.length === 6 && st.inbound.stops.length === 6, 'every trip stops six times', `trip ${f1(st.outbound.duration)} s each way`);
   check(st.outbound.stops.every((x) => Math.abs(x.depart - x.arrive - SERVICE.dwell) < 1e-9), 'dwell 20 s');
   // sample a long stretch of time at a fine step and follow each train
   const dt = 0.25, T0 = 1765000000;
   const seen = new Map();
   let maxV = 0, maxA = 0, overtakes = 0, jumps = 0, minGap = Infinity, starts = { 1: new Set(), [-1]: new Set() };
+  let maxSlowV = 0, slowSamples = 0;
+  const pad = SERVICE.trainHalf;
+  const inSlow = (s) => B_BRANCH_LINE.slow.some(([a, b]) => s > a - pad && s < b + pad);
   for (let t = T0; t < T0 + 3600; t += dt) {
     const trains = trainsAt(t);
     for (const tr of trains) {
       maxV = Math.max(maxV, tr.v);
+      if (inSlow(tr.s)) { maxSlowV = Math.max(maxSlowV, tr.v); slowSamples++; }
       const p = seen.get(tr.id);
       if (p) {
         const v = (tr.s - p.s) / dt * tr.dir;
@@ -106,11 +130,12 @@ console.log('\n4. schedule');
       for (let i = 1; i < ss.length; i++) minGap = Math.min(minGap, ss[i] - ss[i - 1]);
     }
   }
-  check(maxV <= SERVICE.cruise + 1e-9 && jumps === 0, 'never faster than cruise, never backwards', `top speed ${maxV.toFixed(2)} m/s`);
+  check(maxV <= SERVICE.cruise + 1e-9 && maxV > SERVICE.cruise - 0.5 && jumps === 0, 'never faster than 25 mph (and reaches it), never backwards', `top speed ${maxV.toFixed(2)} m/s`);
+  check(slowSamples > 0 && maxSlowV <= SERVICE.slow + 1e-9, 'never faster than 10 mph with any part of the train on a crossing or platform', `${maxSlowV.toFixed(2)} m/s at most, ${slowSamples} samples`);
   check(maxA <= Math.max(SERVICE.accel, SERVICE.decel) + 0.3, 'acceleration and braking about 1 m/s2 (finite differences)', `largest ${maxA.toFixed(2)} m/s2`);
   check(overtakes === 0, 'a dwelling train stands exactly at its stop');
   check(minGap > 600, 'trains in the same direction stay far apart', `closest ${f1(minGap)} m`);
-  check(starts[1].size >= 9 && starts[1].size <= 12 && starts[-1].size >= 9 && starts[-1].size <= 12, 'about one train every 6 minutes each way', `in an hour: ${starts[1].size} outbound, ${starts[-1].size} inbound seen`);
+  check(SERVICE.headway === 480 && starts[1].size >= 7 && starts[1].size <= 9 && starts[-1].size >= 7 && starts[-1].size <= 9, 'one train every 8 minutes each way', `in an hour: ${starts[1].size} outbound, ${starts[-1].size} inbound seen`);
   const trip = planTrip([100, 200], 400);
   const end = trip.pieces[trip.pieces.length - 1];
   check(Math.abs(end.d0 + end.v0 * end.dur + 0.5 * end.a * end.dur * end.dur - 400) < 1e-6, 'a planned trip ends exactly at its end');
@@ -127,24 +152,32 @@ console.log('\n5. collision');
   const R = 0.35;
   const q = {};
   const pt = (s, lat) => { L.at(s, q); const k = 1 / (q.h || 1); return [q.x + q.ox * k * lat, q.z + q.oz * k * lat]; };
-  const backD = DIMS.platformEdge + DIMS.platformWidth;
-  let blockedScreens = 0, blockedFences = 0, freeGaps = 0, freeFence = 0, total = 0;
+  let blockedScreens = 0, screens = 0, blockedFences = 0, fenced = 0, openBacks = 0, openTried = 0, freeGaps = 0;
   for (const st of L.stops) {
-    for (const side of [1, -1]) {
-      total++;
-      const H = L.at(st.s).h;
+    const backD = DIMS.platformEdge + st.width;
+    for (const sh of st.shelters) {
+      if (sh.kind !== 'redgreen' && sh.kind !== 'bus') continue;
+      screens++;
+      const s = (sh.s0 + sh.s1) / 2 + 0.7, H = L.at(s).h;
       // from the road behind the shelter toward the track, through the middle of the shelter
-      const [ax, az] = pt(st.s + 1.3, side * (H + backD + 2)), [bx, bz] = pt(st.s + 1.3, side * (H + backD - 1.2));
+      const [ax, az] = pt(s, sh.side * (H + backD + 2)), [bx, bz] = pt(s, sh.side * (H + backD - 1.2));
       if (col.move(ax, az, bx, bz, R).hit) blockedScreens++;
-      // through the back fence away from the shelter
-      const sf = st.s0 + (st.shelter.s0 - st.s0) / 2;
-      const [cx, cz] = pt(sf, side * (H + backD + 2)), [dx, dz] = pt(sf, side * (H + 2.5));
-      if (col.move(cx, cz, dx, dz, R).hit) blockedFences++;
+    }
+    for (const side of [1, -1]) {
+      // through the platform back, away from any shelter, from the road to the track
+      const free = [];
+      for (let s = st.s0 + st.ramp + 1; s < st.s1 - st.ramp - 1; s += 1) if (!st.shelters.some((sh) => s > sh.s0 - 1.5 && s < sh.s1 + 1.5)) free.push(s);
+      const sf = free[Math.floor(free.length / 2)] ?? st.s;
+      const H = L.at(sf).h;
+      const [cx, cz] = pt(sf, side * (H + backD + 2)), [dx, dz] = pt(sf, side * (H + DIMS.platformEdge + 0.6));
+      const hit = col.move(cx, cz, dx, dz, R).hit;
+      if (st.back[side]) { fenced++; if (hit) blockedFences++; } else { openTried++; if (!hit) openBacks++; }
     }
   }
-  check(blockedScreens === total, 'shelter windscreens stop the player', `${blockedScreens}/${total}`);
-  check(blockedFences === total, 'platform back fences stop the player', `${blockedFences}/${total}`);
-  // straight across the whole reservation at every crossing gap, and between stops
+  check(screens > 0 && blockedScreens === screens, 'shelter windscreens stop the player', `${blockedScreens}/${screens}`);
+  check(blockedFences === fenced, 'platform back fences, railings and barriers stop the player', `${blockedFences}/${fenced}`);
+  check(openTried === 1 && openBacks === openTried, "Packard's Corner outbound platform is open at the back", `${openBacks}/${openTried}`);
+  // straight across the whole reservation at every crossing gap
   let gapsTried = 0;
   for (const g of L.gaps) {
     if (g.s0 < DIMS.cutLength || g.s1 > L.length - 5) continue;
@@ -154,15 +187,17 @@ console.log('\n5. collision');
     if (!col.move(ax, az, bx, bz, R).hit) freeGaps++;
   }
   check(freeGaps === gapsTried, 'every crossing is walkable across the tracks', `${freeGaps}/${gapsTried}`);
-  let fenceTried = 0;
-  for (const [a, b] of L.fences) {
-    if (b - a < 20) continue;
-    fenceTried++;
-    const s = (a + b) / 2, H = L.at(s).h;
-    const [ax, az] = pt(s, H + 5), [bx, bz] = pt(s, -(H + 5));
-    if (!col.move(ax, az, bx, bz, R).hit) freeFence++;
+  // into the reservation from the road through every fenced or barriered run, on its side
+  let runsTried = 0, runsClosed = 0;
+  const leaks = [];
+  for (const r of L.barriers) {
+    if (r.s1 - r.s0 < 2) continue;
+    runsTried++;
+    const s = (r.s0 + r.s1) / 2, H = L.at(s).h;
+    const [ax, az] = pt(s, r.side * (H + DIMS.fenceOffset + 2)), [bx, bz] = pt(s, r.side * (H - 0.5));
+    if (col.move(ax, az, bx, bz, R).hit) runsClosed++; else if (leaks.length < 6) leaks.push(`${r.kind} ${f1(r.s0)}..${f1(r.s1)} side ${r.side}`);
   }
-  check(freeFence === fenceTried, 'the reservation fence between stops does not collide', `${freeFence}/${fenceTried}`);
+  check(runsTried > 30 && runsClosed === runsTried, 'every fenced or barriered run stops the player', `${runsClosed}/${runsTried} ${leaks.join('; ')}`);
   const [sx, sz] = toWorld(...SPAWN_LNGLAT);
   check(col.isFree(sx, sz, R), 'the spawn is still free');
 }

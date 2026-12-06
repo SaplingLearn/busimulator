@@ -1,7 +1,8 @@
 // The Green Line B branch on Commonwealth Avenue, as plain data: which ground.json rail lines it
-// is, its centre line and chainage, the open cut at the tunnel portal, the five surface stops and
-// their platforms, where the reservation fence runs and where it opens for a crossing, the
-// overhead poles, and the thin walls the player cannot walk through. No three.js import, so the
+// is, its centre line and chainage, the open cut at the tunnel portal, the six surface stops and
+// their platforms (each built to its own survey, STOP_DESIGN), where the reservation fence or
+// barrier runs and where it opens for a crossing, the overhead poles, and the thin walls the
+// player cannot walk through. No three.js import, so the
 // tools/ scripts (and a server, later) can run it under node.
 //
 // World frame (src/frame.js): metres, +x east, +y up, north is -z.
@@ -27,14 +28,93 @@
 
 import { toWorld, fromWorld } from './frame.js';
 
-/** Published MBTA stop positions, east to west. `sign` is the plain-text name board. */
+/**
+ * Published MBTA stop positions, east to west. `sign` is the plain-text name board. `seed`:
+ * whether the stop's position helps find the line in ground.json (identifyBBranch); Packard's
+ * Corner sits on the curve west of the Brighton Avenue junction, where a straight chord from
+ * Babcock Street would leave the rails, so it does not.
+ */
 export const STOPS = [
   { id: 'blandford', name: 'Blandford Street', sign: 'Blandford Street', lnglat: [-71.100258, 42.349293] },
   { id: 'bu-east', name: 'Boston University East', sign: 'BU East', lnglat: [-71.103889, 42.349735] },
   { id: 'bu-central', name: 'Boston University Central', sign: 'BU Central', lnglat: [-71.106865, 42.350082] },
   { id: 'amory', name: 'Amory Street', sign: 'Amory Street', lnglat: [-71.114748, 42.350992] },
   { id: 'babcock', name: 'Babcock Street', sign: 'Babcock Street', lnglat: [-71.119924, 42.351616] },
+  { id: 'packards', name: "Packard's Corner", sign: "Packard's Corner", lnglat: [-71.125031, 42.351967], seed: false },
 ];
+
+/**
+ * How each stop is built (refs/survey/b5/06-transit.md with its #58 correction, and
+ * refs/survey/transit.json, which wins where they differ). Sides: +1 the outbound (north)
+ * platform, -1 the inbound (south) one.
+ *   length   wanted platform length, m (capped by the crossings either side)
+ *   height   platform top above the street, m. MBTA standard: top of rail + 8 in (railTop + 0.20);
+ *            Blandford and Packard's Corner are "at or below top of rail"
+ *   width    platform depth, m; ramp: length of the slope at each end (0: a kerb step, no ramp)
+ *   back     what stands along the back of each platform: 'bar' black vertical-bar fence,
+ *            'pipe' pipe railing, 'jersey' concrete barrier, null nothing
+ *   shelters [{ kind, side, at (m from the platform middle) | east (m from the top of the east
+ *            ramp), length }]. kind: 'redgreen' the red-frame green-screen shelter, 'bus' a small
+ *            bus-stop shelter, 'canopy' a simple open canopy, 'wavy' the long canopy with wavy
+ *            panels, 'dome' the narrow black frame with two white domed roof sections
+ *   sign     name board on the shelter at mid height, facing the track
+ * Unsurveyed details (colours at BU East, Amory, Babcock, Packard's; their fences) keep what was
+ * built or use a neutral.
+ */
+export const STOP_DESIGN = {
+  blandford: {
+    // ~62.5 / 65.8 m (ESTIMATE): the cut and the Blandford St crossing leave about 57 m
+    length: 62.5, height: 0.22, width: 3.0, ramp: 2.5, back: { 1: 'pipe', [-1]: 'pipe' },
+    shelters: [{ kind: 'bus', side: 1, at: 4, length: 4.2 }, { kind: 'bus', side: -1, at: 4, length: 4.2 }],
+    endBarrier: true,  // concrete jersey barrier across the east (portal) end of each platform
+    cabinet: true,     // tall stainless equipment cabinet at the east end of the outbound platform
+    sign: false,       // "no signage showing the station name"
+  },
+  'bu-east': {
+    length: 62, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    shelters: [-9, 9].flatMap((at) => [1, -1].map((side) => ({ kind: 'canopy', side, at, length: 6 }))),
+    lifts: true,       // a stored mobile lift (0.97 m) on each platform
+    sign: true,
+  },
+  'bu-central': {
+    length: 62, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    shelters: [-10, 10].flatMap((at) => [1, -1].map((side) => ({ kind: 'redgreen', side, at, length: 9 }))),
+    // wooden mini-high on the inbound platform, one car door long (3-4.5 m ESTIMATE: 3 m), deck at
+    // the old high-floor door height, ramp up from the west
+    miniHigh: { side: -1, east: 4.5, deck: 3, deckHeight: 1.12, ramp: 6 },
+    sign: true,
+  },
+  amory: {
+    length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
+    sign: true,
+  },
+  babcock: {
+    length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
+    sign: true,
+  },
+  packards: {
+    // two narrow low platforms (length NOT RESOLVED: what fits between the crossing and the map
+    // edge); one shelter, inbound only; the only entrance from the south sidewalk at the east end
+    length: 45, height: 0.22, width: 1.8, ramp: 0, back: { 1: null, [-1]: 'jersey' },
+    shelters: [{ kind: 'dome', side: -1, east: 2.5, length: 7 }],
+    sign: false,       // NOT RESOLVED
+  },
+};
+
+/**
+ * What separates the reservation from the roadway, by stretch (refs/survey/b5 CHANGE-PLAN (c) 1):
+ * chain link both sides from the top of the cut to `fenceEnd` (Kenmore to the BU Bridge READ;
+ * BU Bridge to Babcock is "kerb-separated, no fence" in the NTSB report but "continuously fenced"
+ * in the repo survey: NOT RESOLVED, so the built chain link stays), then at Packard's Corner a
+ * concrete jersey barrier on the inbound side only, nothing on the outbound side.
+ */
+export const BARRIER_STRETCHES = [
+  { from: 'cut', to: 'fenceEnd', kind: 'chain', sides: [1, -1] },
+  { from: 'fenceEnd', to: 'end', kind: 'jersey', sides: [-1] },
+];
+
 /** Kenmore (underground): only used to check the portal lies between it and Blandford Street. */
 export const KENMORE_LNGLAT = [-71.095169, 42.348949];
 
@@ -69,13 +149,18 @@ export const DIMS = {
   wireHeight: 5.4,        // contact wire above the rail
   messengerHeight: 6.2,
   // stops
+  // (defaults: the standard raised platform; each stop's own numbers are in STOP_DESIGN and on
+  // the layout's stops as st.length, st.height, st.width, st.ramp)
   platformLength: 62,
   platformEdge: 1.45,     // platform face, from the track centre
   platformWidth: 3.0,
-  platformHeight: 0.25,
-  rampLength: 2.5,
-  shelterLength: 9,       // three 3 m bays
+  platformHeight: 0.44,   // top of rail + 8 in
+  rampLength: 5,
+  shelterLength: 9,       // three 3 m bays (the red / green shelter)
   shelterDepth: 2.3,
+  jerseyHeight: 0.81,     // 32 in
+  jerseyBase: 0.61,       // 24 in
+  pipeRailHeight: 1.07,
   // collision
   fenceWallTop: 1.3,
   screenWallTop: 2.4,
@@ -152,8 +237,9 @@ function inward(p, which) {
  */
 export function identifyBBranch(ground) {
   const rails = ground.rails ?? [];
+  const SEEDS = STOPS.filter((st) => st.seed !== false);
   const P = [];
-  for (const st of STOPS) P.push(...toWorld(st.lnglat[0], st.lnglat[1]));
+  for (const st of SEEDS) P.push(...toWorld(st.lnglat[0], st.lnglat[1]));
   // the stop polyline, east to west
   const pDir = (i) => { const L = Math.hypot(P[i * 2 + 2] - P[i * 2], P[i * 2 + 3] - P[i * 2 + 1]); return [(P[i * 2 + 2] - P[i * 2]) / L, (P[i * 2 + 3] - P[i * 2 + 1]) / L]; };
 
@@ -165,7 +251,7 @@ export function identifyBBranch(ground) {
       const x = pts[k], z = pts[k + 1];
       // alongside: the projection onto the stop polyline is not clamped to its ends
       let best = null;
-      for (let j = 0; j + 1 < STOPS.length; j++) {
+      for (let j = 0; j + 1 < SEEDS.length; j++) {
         const ax = P[j * 2], az = P[j * 2 + 1];
         const [ux, uz] = pDir(j);
         const L = Math.hypot(P[j * 2 + 2] - ax, P[j * 2 + 3] - az);
@@ -273,6 +359,22 @@ export function identifyBBranch(ground) {
 
 // ---------------------------------------------------------------------------------------------
 // 2. the layout
+
+/**
+ * Where trains must run at the restricted speed (src/transit-schedule.js SERVICE.slow): every
+ * crossing gap and the full length of every platform, merged, rounded to 0.1 m. The schedule
+ * widens them by half a train so the whole train is slow while any part of it is inside.
+ */
+export function slowZones(gaps, stops) {
+  const z = [...gaps.map((g) => [g.s0, g.s1]), ...stops.map((st) => [st.s0, st.s1])].sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of z) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 0.5) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out.map(([a, b]) => [Math.round(a * 10) / 10, Math.round(b * 10) / 10]);
+}
 
 /** Track bed height offset at chainage s: 0 on the street, down the open cut, level in the tunnel. */
 export function profileY(s, D = DIMS) {
@@ -410,8 +512,10 @@ export function buildTransitLayout(ground, D = DIMS) {
   const stops = STOPS.map((st) => {
     const [x, z] = toWorld(st.lnglat[0], st.lnglat[1]);
     const { s: sc, d } = project(x, z);
-    // the free stretch around the published position: between the nearest gaps and clear of the cut
-    let lo = D.cutLength + 5, hi = length - 5;
+    const des = STOP_DESIGN[st.id] ?? {};
+    // the free stretch around the published position: between the nearest gaps and clear of the
+    // cut; at the west map edge the platform may run to within 2 m of it
+    let lo = D.cutLength + 5, hi = length - 2;
     for (const g of gapList) {
       if (g.s1 <= sc) lo = Math.max(lo, g.s1 + PLATFORM_CLEAR);
       else if (g.s0 >= sc) hi = Math.min(hi, g.s0 - PLATFORM_CLEAR);
@@ -419,45 +523,73 @@ export function buildTransitLayout(ground, D = DIMS) {
         if (sc - g.s0 > g.s1 - sc) hi = Math.min(hi, g.s0 - PLATFORM_CLEAR); else lo = Math.max(lo, g.s1 + PLATFORM_CLEAR);
       }
     }
-    const len = Math.min(D.platformLength, hi - lo);
+    const len = Math.min(des.length ?? D.platformLength, hi - lo);
     let s0 = sc - len / 2;
     s0 = Math.max(lo, Math.min(hi - len, s0));
     const s1 = s0 + len;
     const mid = (s0 + s1) / 2;
+    const ramp = des.ramp ?? D.rampLength;
+    const shelters = (des.shelters ?? []).map((sh) => {
+      const c = sh.east != null ? s0 + ramp + sh.east + sh.length / 2 : mid + (sh.at ?? 0);
+      return { kind: sh.kind, side: sh.side, s0: c - sh.length / 2, s1: c + sh.length / 2 };
+    });
+    const shelter = shelters.length
+      ? { s0: Math.min(...shelters.map((x) => x.s0)), s1: Math.max(...shelters.map((x) => x.s1)) }
+      : { s0: mid, s1: mid };
+    const mh = des.miniHigh;
     return {
       ...st, sPublished: sc, offLine: d, s0, s1, s: mid,
-      shelter: { s0: mid - D.shelterLength / 2, s1: mid + D.shelterLength / 2 },
+      height: des.height ?? D.platformHeight, width: des.width ?? D.platformWidth, ramp,
+      back: des.back ? { 1: des.back[1] ?? null, [-1]: des.back[-1] ?? null } : { 1: 'bar', [-1]: 'bar' },
+      shelter, shelters,
+      miniHigh: mh ? { side: mh.side, s0: s0 + ramp + mh.east, s1: s0 + ramp + mh.east + mh.deck, rampEnd: s0 + ramp + mh.east + mh.deck + mh.ramp, deckHeight: mh.deckHeight } : null,
+      endBarrier: !!des.endBarrier, cabinet: !!des.cabinet, lifts: !!des.lifts, sign: des.sign !== false,
     };
   });
 
-  // ---- fences between stops -------------------------------------------------------------------
-  // from the top of the cut to where the line leaves the reservation in the west (the crossover
-  // at Packard's Corner, where the tracks start running in the street), minus crossings and
-  // platforms
+  // ---- what separates the reservation from the roadway ----------------------------------------
+  // chain link from the top of the cut to where the line leaves the straight reservation in the
+  // west (the crossover east of Packard's Corner), then the jersey barrier (BARRIER_STRETCHES);
+  // both open at every crossing and stop at the platforms, whose own back treatment takes over
+  // (at Packard's Corner the inbound platform's back is the same jersey barrier).
   const lastStop = stops[stops.length - 1];
   let fenceEnd = length;
+  const prevStop = stops.filter((st) => st.s1 < lastStop.s0 - 50).pop() ?? lastStop;
   for (const e of id.extras) {
     const p = ground.rails[e].pts;
     for (let k = 0; k + 1 < p.length; k += 2) {
       const s = project(p[k], p[k + 1]).s;
-      if (s > lastStop.s1 + 20) fenceEnd = Math.min(fenceEnd, s - 5);
+      if (s > prevStop.s1 + 20) fenceEnd = Math.min(fenceEnd, s - 5);
     }
   }
-  const blocked = [...gapList.map((g) => [g.s0, g.s1]), ...stops.map((st) => [st.s0, st.s1])].sort((a, b) => a[0] - b[0]);
-  const fenceRuns = [];
-  let cur = D.cutLength;
-  for (const [a, b] of blocked) {
-    if (a > cur && a < fenceEnd) fenceRuns.push([cur, Math.min(a, fenceEnd)]);
-    cur = Math.max(cur, b);
+  const runsBetween = (from, to, blocks) => {
+    const sorted = [...blocks].sort((p, r) => p[0] - r[0]);
+    const out = [];
+    let cur = from;
+    for (const [a, b] of sorted) {
+      if (a > cur && a < to) out.push([cur, Math.min(a, to)]);
+      cur = Math.max(cur, b);
+    }
+    if (cur < to) out.push([cur, to]);
+    return out.filter(([a, b]) => b - a > 1);
+  };
+  const gapBlocks = gapList.map((g) => [g.s0, g.s1]);
+  const where = { cut: D.cutLength, fenceEnd, end: length };
+  const barriers = [];
+  for (const st of BARRIER_STRETCHES) {
+    for (const side of st.sides) {
+      const blocks = [...gapBlocks, ...stops.map((x) => [x.s0, x.s1])];
+      for (const [s0, s1] of runsBetween(where[st.from], where[st.to], blocks)) barriers.push({ s0, s1, kind: st.kind, side });
+    }
   }
-  if (cur < fenceEnd) fenceRuns.push([cur, fenceEnd]);
-  const fences = fenceRuns.filter(([a, b]) => b - a > 1);
+  // chain link runs (both sides alike), as before
+  const fences = barriers.filter((b) => b.kind === 'chain' && b.side === 1).map((b) => [b.s0, b.s1]);
 
   // ---- overhead poles -------------------------------------------------------------------------
   // one on each side every poleSpacing, nudged out of crossings and shelters. side +1: outbound
   // (north) track, -1: inbound.
   const inRanges = (s, ranges, pad) => ranges.some(([a, b]) => s > a - pad && s < b + pad);
-  const avoid = [...gapList.map((g) => [g.s0, g.s1]), ...stops.map((st) => [st.shelter.s0, st.shelter.s1])];
+  const avoid = [...gapList.map((g) => [g.s0, g.s1]), ...stops.flatMap((st) => st.shelters.map((x) => [x.s0, x.s1]))];
   const poleS = [];
   for (let s = 8; s < length - 2; s += D.poleSpacing) {
     let best = null;
@@ -474,14 +606,15 @@ export function buildTransitLayout(ground, D = DIMS) {
     for (const side of [1, -1]) {
       const pl = onPlatform(s);
       // on a platform the pole stands at its back edge
-      const off = pl ? D.platformEdge + D.platformWidth - 0.25 : D.poleOffset;
-      poles.push({ s, side, off, base: pl ? D.platformHeight : 0 });
+      const off = pl ? D.platformEdge + pl.width - 0.25 : D.poleOffset;
+      poles.push({ s, side, off, base: pl ? pl.height : 0 });
     }
   }
 
-  // ---- collision: platform back fences and shelter windscreens --------------------------------
-  // Thin walls (world x/z segments). Nothing else on the line blocks walking: not the reservation
-  // fence, not the poles, not the trains.
+  // ---- collision ------------------------------------------------------------------------------
+  // Thin walls (world x/z segments): the reservation fence and barrier (open at every crossing),
+  // platform back fences / railings / barriers, the jersey barrier across Blandford's platform
+  // ends, and shelter windscreens. Not the poles, not the trains.
   const walls = [];
   const q = {};
   const sideAt = (s, side, off) => { at(s, q); return [q.x + (q.ox / (q.h || 1)) * side * (q.h + off), q.z + (q.oz / (q.h || 1)) * side * (q.h + off)]; };
@@ -493,17 +626,35 @@ export function buildTransitLayout(ground, D = DIMS) {
       walls.push({ ax, az, bx, bz, base: 0, top, name });
     }
   };
-  const backOff = D.platformEdge + D.platformWidth - 0.08;
-  const screenOff = D.platformEdge + D.platformWidth - 0.45;
+  const wallAcross = (s, side, off0, off1, top, name) => {
+    const [ax, az] = sideAt(s, side, off0), [bx, bz] = sideAt(s, side, off1);
+    walls.push({ ax, az, bx, bz, base: 0, top, name });
+  };
+  for (const b of barriers) {
+    const top = b.kind === 'jersey' ? D.jerseyHeight : D.fenceWallTop;
+    wallAlong(b.s0, b.s1, b.side, D.fenceOffset, top, b.kind === 'jersey' ? 'jersey barrier' : 'reservation fence');
+  }
+  const backTop = { bar: D.fenceWallTop, pipe: D.pipeRailHeight + 0.1, jersey: D.jerseyHeight };
   for (const st of stops) {
+    const backOff = D.platformEdge + st.width - 0.08;
+    const screenOff = D.platformEdge + st.width - 0.45;
     for (const side of [1, -1]) {
-      wallAlong(st.s0 + D.rampLength, st.s1 - D.rampLength, side, backOff, D.fenceWallTop, `${st.id} back fence`);
-      wallAlong(st.shelter.s0, st.shelter.s1, side, screenOff, D.screenWallTop, `${st.id} windscreen`);
-      // end screens: from the back screen 1.4 m toward the track
-      for (const s of [st.shelter.s0, st.shelter.s1]) {
-        const [ax, az] = sideAt(s, side, screenOff), [bx, bz] = sideAt(s, side, screenOff - 1.4);
-        walls.push({ ax, az, bx, bz, base: 0, top: D.screenWallTop, name: `${st.id} end screen` });
+      const kind = st.back[side];
+      if (kind) {
+        // fences and railings leave the ramps open; a jersey barrier (no ramps there) runs the
+        // whole length
+        const r = kind === 'jersey' ? 0 : st.ramp;
+        const off = kind === 'jersey' ? D.platformEdge + st.width + D.jerseyBase / 2 : backOff; // on the street behind
+        wallAlong(st.s0 + r, st.s1 - r, side, off, backTop[kind] + (kind === 'jersey' ? 0 : st.height), `${st.id} back ${kind === 'bar' ? 'fence' : kind}`);
       }
+      if (st.endBarrier) wallAcross(st.s0 - 0.4, side, D.platformEdge, D.platformEdge + st.width, D.jerseyHeight, `${st.id} end barrier`);
+    }
+    for (const sh of st.shelters) {
+      if (sh.kind !== 'redgreen' && sh.kind !== 'bus') continue; // the others have no windscreens
+      const off = sh.kind === 'bus' ? D.platformEdge + st.width - 0.3 : screenOff;
+      const depth = sh.kind === 'bus' ? 1.3 : 1.4;
+      wallAlong(sh.s0, sh.s1, sh.side, off, D.screenWallTop + st.height, `${st.id} windscreen`);
+      for (const s of [sh.s0, sh.s1]) wallAcross(s, sh.side, off, off - depth, D.screenWallTop + st.height, `${st.id} end screen`);
     }
   }
 
@@ -519,7 +670,9 @@ export function buildTransitLayout(ground, D = DIMS) {
     gaps: gapList,
     stops,
     fences,
+    barriers,
     fenceEnd,
+    slow: slowZones(gapList, stops),
     poles,
     walls,
   };
