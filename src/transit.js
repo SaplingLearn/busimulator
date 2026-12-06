@@ -2,7 +2,7 @@
 //
 //   const transit = buildTransit(groundData);  // the parsed ground.json (loadGround() returns it)
 //   scene.add(transit.group);
-//   collision.addWalls(transit.walls);          // windscreens + platform back fences only
+//   collision.addWalls(transit.walls);          // reservation fence / barrier, platform backs, windscreens
 //   every frame: transit.update(clockSeconds)
 //
 // Where things go comes from src/transit-data.js (pure); where the trains are comes from
@@ -12,7 +12,7 @@
 //
 // Draw calls (7):
 //   transit-static       every fixed opaque part: ballast, ties, rails, platforms, shelters,
-//                        fences, poles, portal cut, tunnel mouth. A ChunkedBatch (src/chunks.js):
+//                        fences, barriers, poles, portal cut, tunnel mouth. A ChunkedBatch (src/chunks.js):
 //                        one geometry per grid cell and distance class, one multi-draw call
 //   transit-cut-mask     resets the depth buffer over the open cut so it can be seen below y = 0
 //   transit-glass        windscreen glass and chain-link fabric (vertex alpha)
@@ -64,6 +64,18 @@ export const TRANSIT_COLORS = {
   shelterRib: 0xa2a7aa,
   screenFrame: 0x3e6b4f,   // dark green
   bench: 0x2f6a45,
+  pipeRail: 0x9a9fa2,      // galvanised (colour not surveyed)
+  busShelter: 0x3b3f42,    // Blandford's small shelters: material NOT RESOLVED, a neutral dark frame
+  busShelterRoof: 0x6e7377,
+  canopyFrame: 0x7d8387,   // BU East / Amory / Babcock canopies: colours NOT RESOLVED, neutral steel
+  canopyRoof: 0xa9adb0,
+  wavyPanel: 0xc9cbc8,     // panel colours NOT RESOLVED: a neutral
+  domeFrame: 0x1e1f21,     // Packard's Corner: black frame
+  domeRoof: 0xf1f1ec,      //   white domed roof sections
+  lift: 0x8e9396,
+  liftBase: 0x3a3d40,
+  wood: 0x9a7a55,          // BU Central mini-high
+  woodSide: 0x7a5d3e,
   signBoard: 0x1f4d36,
   cabinet: 0xb4b9bc,
   cabinetVent: 0x5a5e61,
@@ -365,134 +377,296 @@ export function buildTransit(groundData) {
     S.quad(P(deep, -M, yF, 0), P(deep, M, yF, 0), P(deep, M, yTop, 0), P(deep, -M, yTop, 0), col.tunnelDeep);
   }
 
-  // ---- reservation fence (visual only) ---------------------------------------------------------
-  for (const [f0, f1] of L.fences) {
-    const ss = samplesBetween(f0, f1);
-    for (const side of [1, -1]) {
-      const lat = (s) => side * (H(s) + D.fenceOffset);
-      const n = Math.max(1, Math.round((f1 - f0) / D.fencePostSpacing));
-      for (let k = 0; k <= n; k++) {
-        const s = f0 + ((f1 - f0) * k) / n;
-        const [x, y, z] = P(s, lat(s));
-        const tx = q.tx * 0.03, tz = q.tz * 0.03, nx = -q.tz * 0.03, nz = q.tx * 0.03;
-        Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + D.fenceHeight, z + tz], [x - tx, y + D.fenceHeight, z - tz], col.fence);
-        Sd.quad([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + D.fenceHeight, z + nz], [x - nx, y + D.fenceHeight, z - nz], col.fence);
+  // ---- jersey barriers: a concrete New Jersey profile between two points on the ground ---------
+  // profile across the barrier: [half width, height], from the foot up
+  const JERSEY = [[D.jerseyBase / 2, 0], [D.jerseyBase / 2 - 0.01, 0.08], [0.16, 0.33], [0.075, D.jerseyHeight]];
+  const jersey = (B, A, Bp, y0, capA = true, capB = true) => {
+    const dx = Bp[0] - A[0], dz = Bp[2] - A[2], l = Math.hypot(dx, dz);
+    if (l < 1e-6) return;
+    const nx = -dz / l, nz = dx / l;
+    const pt = (P0, k, sgn) => [P0[0] + nx * JERSEY[k][0] * sgn, y0 + JERSEY[k][1], P0[2] + nz * JERSEY[k][0] * sgn];
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k + 1 < JERSEY.length; k++) {
+        const shade = k === 0 ? col.concreteShade : col.concrete;
+        B.quad(pt(A, k, sgn), pt(Bp, k, sgn), pt(Bp, k + 1, sgn), pt(A, k + 1, sgn), shade, shade, col.concrete, col.concrete);
       }
-      strip(Sd, ss, (s) => [[lat(s), D.fenceHeight - 0.05], [lat(s), D.fenceHeight]], col.fence);
-      strip(Sd, ss, (s) => [[lat(s), 0.08], [lat(s), 0.12]], col.fence);
-      const cl = rgb(C.chainLink, CHAINLINK_ALPHA);
-      strip(G, ss, (s) => [[lat(s), 0.05], [lat(s), D.fenceHeight - 0.05]], cl);
     }
+    const top = JERSEY.length - 1;
+    B.quad(pt(A, top, -1), pt(Bp, top, -1), pt(Bp, top, 1), pt(A, top, 1), col.concrete);
+    for (const [P0, cap] of [[A, capA], [Bp, capB]]) {
+      if (!cap) continue;
+      for (let k = 0; k + 1 < JERSEY.length; k++) B.quad(pt(P0, k, -1), pt(P0, k, 1), pt(P0, k + 1, 1), pt(P0, k + 1, -1), col.concrete);
+    }
+  };
+  /** A jersey barrier along the line, `lat` across (signed), on the street. */
+  const jerseyAlong = (B, s0, s1, lat) => {
+    const ss = [];
+    for (const s of samplesBetween(s0, s1)) ss.push(s);
+    // break long straight pieces into 6 m sections, like the real precast units
+    const out = [ss[0]];
+    for (let i = 1; i < ss.length; i++) { const n = Math.ceil((ss[i] - ss[i - 1]) / 6); for (let k = 1; k <= n; k++) out.push(ss[i - 1] + ((ss[i] - ss[i - 1]) * k) / n); }
+    for (let i = 0; i + 1 < out.length; i++) jersey(B, P(out[i], lat(out[i]), 0, 0), P(out[i + 1], lat(out[i + 1]), 0, 0), 0, i === 0, i === out.length - 2);
+  };
+
+  // ---- reservation fence and barriers (collision: transit-data.js walls) ------------------------
+  for (const run of L.barriers) {
+    const { s0: f0, s1: f1, side } = run;
+    const lat = (s) => side * (H(s) + D.fenceOffset);
+    if (run.kind === 'jersey') { jerseyAlong(Ssh, f0, f1, lat); continue; }
+    // chain link: posts, top and bottom rail, translucent fabric
+    const ss = samplesBetween(f0, f1);
+    const n = Math.max(1, Math.round((f1 - f0) / D.fencePostSpacing));
+    for (let k = 0; k <= n; k++) {
+      const s = f0 + ((f1 - f0) * k) / n;
+      const [x, y, z] = P(s, lat(s));
+      const tx = q.tx * 0.03, tz = q.tz * 0.03, nx = -q.tz * 0.03, nz = q.tx * 0.03;
+      Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + D.fenceHeight, z + tz], [x - tx, y + D.fenceHeight, z - tz], col.fence);
+      Sd.quad([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + D.fenceHeight, z + nz], [x - nx, y + D.fenceHeight, z - nz], col.fence);
+    }
+    strip(Sd, ss, (s) => [[lat(s), D.fenceHeight - 0.05], [lat(s), D.fenceHeight]], col.fence);
+    strip(Sd, ss, (s) => [[lat(s), 0.08], [lat(s), 0.12]], col.fence);
+    const cl = rgb(C.chainLink, CHAINLINK_ALPHA);
+    strip(G, ss, (s) => [[lat(s), 0.05], [lat(s), D.fenceHeight - 0.05]], cl);
   }
 
   // ---- stops -----------------------------------------------------------------------------------
-  const backD = D.platformEdge + D.platformWidth;
   const signs = []; // collected while the shelters are built
+  const glass = rgb(C.glass, GLASS_ALPHA);
   for (const st of L.stops) {
-    const ph = (s) => D.platformHeight * Math.max(0, Math.min(1, Math.min(s - st.s0, st.s1 - s) / D.rampLength));
+    const backD = D.platformEdge + st.width;
+    const ph = (s) => (st.ramp > 0 ? st.height * Math.max(0, Math.min(1, Math.min(s - st.s0, st.s1 - s) / st.ramp)) : st.height);
     const ss = [];
     for (let s = st.s0; s < st.s1; s += 2) ss.push(s);
     ss.push(st.s1);
-    for (const r of [st.s0 + D.rampLength, st.s1 - D.rampLength]) if (!ss.includes(r)) ss.push(r);
+    if (st.ramp > 0) for (const r of [st.s0 + st.ramp, st.s1 - st.ramp]) if (!ss.includes(r)) ss.push(r);
     ss.sort((a, b) => a - b);
+
     for (const side of [1, -1]) {
       const lat = (s, d) => side * (H(s) + d);
+      // deck: pale lip, yellow band, asphalt; faces at the track and at the back
       const band = (d0, d1, c) => strip(S, ss, (s) => [[lat(s, d0), ph(s) + 0.002], [lat(s, d1), ph(s) + 0.002]], c);
       band(D.platformEdge, D.platformEdge + 0.25, col.platformLip);
       band(D.platformEdge + 0.25, D.platformEdge + 0.85, col.platformBand);
       band(D.platformEdge + 0.85, backD, col.platform);
       strip(S, ss, (s) => [[lat(s, D.platformEdge), 0], [lat(s, D.platformEdge), ph(s) + 0.002]], col.platformFace);
       strip(S, ss, (s) => [[lat(s, backD), 0], [lat(s, backD), ph(s) + 0.002]], col.platformFace);
+      if (st.ramp === 0) {
+        // no ramps: a kerb step at each end
+        for (const s of [st.s0, st.s1]) S.quad(P(s, lat(s, D.platformEdge), 0), P(s, lat(s, backD), 0), P(s, lat(s, backD), st.height + 0.002), P(s, lat(s, D.platformEdge), st.height + 0.002), col.platformFace);
+      }
 
-      // black vertical-bar fence along the back
-      const fd = backD - 0.08;
-      const fs0 = st.s0 + D.rampLength, fs1 = st.s1 - D.rampLength;
+      // along the back: black vertical-bar fence, pipe railing, jersey barrier, or nothing
+      const kind = st.back[side];
+      const fs0 = st.s0 + st.ramp, fs1 = st.s1 - st.ramp;
       const fss = [fs0, ...ss.filter((s) => s > fs0 && s < fs1), fs1];
-      const fh = 1.1;
-      strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + fh - 0.05], [lat(s, fd), ph(s) + fh]], col.backFence);
-      strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + 0.1], [lat(s, fd), ph(s) + 0.15]], col.backFence);
-      for (let s = fs0; s <= fs1 + 1e-6; s += 0.2) {
-        const [x, y, z] = P(s, lat(s, fd), ph(s));
-        const tx = q.tx * 0.012, tz = q.tz * 0.012;
-        const top = Math.abs((s - fs0) % 2.4) < 0.1 ? fh + 0.08 : fh;
-        Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + top, z + tz], [x - tx, y + top, z - tz], col.backFence);
+      if (kind === 'bar') {
+        const fd = backD - 0.08, fh = 1.1;
+        strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + fh - 0.05], [lat(s, fd), ph(s) + fh]], col.backFence);
+        strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + 0.1], [lat(s, fd), ph(s) + 0.15]], col.backFence);
+        for (let s = fs0; s <= fs1 + 1e-6; s += 0.2) {
+          const [x, y, z] = P(s, lat(s, fd), ph(s));
+          const tx = q.tx * 0.012, tz = q.tz * 0.012;
+          const top = Math.abs((s - fs0) % 2.4) < 0.1 ? fh + 0.08 : fh;
+          Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + top, z + tz], [x - tx, y + top, z - tz], col.backFence);
+        }
+      } else if (kind === 'pipe') {
+        const fd = backD - 0.1, fh = D.pipeRailHeight;
+        const n = Math.max(1, Math.round((fs1 - fs0) / 1.8));
+        for (let k = 0; k <= n; k++) {
+          const s = fs0 + ((fs1 - fs0) * k) / n;
+          Sd.beam(P(s, lat(s, fd), ph(s)), P(s, lat(s, fd), ph(s) + fh), 0.05, 0.05, col.pipeRail, false);
+        }
+        for (const y of [fh, fh * 0.5]) {
+          for (let i = 0; i + 1 < fss.length; i++) Sd.beam(P(fss[i], lat(fss[i], fd), ph(fss[i]) + y), P(fss[i + 1], lat(fss[i + 1], fd), ph(fss[i + 1]) + y), 0.05, 0.05, col.pipeRail, false);
+        }
+      } else if (kind === 'jersey') {
+        jerseyAlong(Ssh, st.s0, st.s1, (s) => lat(s, backD + D.jerseyBase / 2));
       }
 
-      // the shelter, built in a local frame at its middle: a along the line, d across from the
-      // track centre (toward the back of the platform), y up from the platform
-      const sm = st.s;
-      L.at(sm, q);
-      const ux = q.tx, uz = q.tz, nx = (q.ox / q.h) * side, nz = (q.oz / q.h) * side, h0 = q.h;
-      const base = q.y + D.platformHeight;
-      const W = (a, d, y) => [q.x + ux * a + nx * (h0 + d), base + y, q.z + uz * a + nz * (h0 + d)];
-      const Wl = (a, d, y) => { const p = W(a, d, y); return p; };
-      const half = D.shelterLength / 2;
-      const postD = backD - 0.5, frontD = postD - D.shelterDepth;
-      const roofY = (d) => { const u = (postD + 0.35 - d) / (postD + 0.35 - (frontD - 0.25)); return 2.95 + 0.25 * u + 0.16 * Math.sin(Math.PI * u); };
-      const bays = [-half, -half / 3, half / 3, half];
-      for (const a of bays) {
-        Ssh.beam(Wl(a, postD, 0), Wl(a, postD, roofY(postD) - 0.02), 0.16, 0.16, col.shelterFrame);
-        // cantilever bracket and knee brace toward the track
-        Ssh.beam(Wl(a, postD + 0.1, roofY(postD) - 0.08), Wl(a, frontD, roofY(frontD) - 0.08), 0.1, 0.16, col.shelterFrame);
-        Ssh.beam(Wl(a, postD, 2.2), Wl(a, postD - 0.9, roofY(postD - 0.9) - 0.1), 0.08, 0.08, col.shelterFrame);
-      }
-      // roof: curved ribbed sheet, light on top, darker underneath, ribs across
-      const rd = [];
-      for (let k = 0; k <= 6; k++) rd.push(postD + 0.35 - ((postD + 0.35 - (frontD - 0.25)) * k) / 6);
-      for (let k = 0; k < 6; k++) {
-        const d0 = rd[k], d1 = rd[k + 1];
-        Ssh.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
-        Ssh.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
-      }
-      for (let a = -half - 0.15; a <= half + 0.15 + 1e-6; a += 0.45) {
-        for (let k = 0; k < 6; k++) {
-          const d0 = rd[k], d1 = rd[k + 1];
-          Sd.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib);
+      // Blandford: a jersey barrier across the east end of the platform
+      if (st.endBarrier) jersey(Ssh, P(st.s0 - 0.4, lat(st.s0 - 0.4, D.platformEdge + 0.1), 0, 0), P(st.s0 - 0.4, lat(st.s0 - 0.4, backD), 0, 0), 0);
+
+      // local frame at chainage sm on this side: a along the line, d across from the track
+      // centre (toward the back of the platform), y up from the platform top
+      const frame = (sm) => {
+        L.at(sm, q);
+        const f = { x: q.x, z: q.z, ux: q.tx, uz: q.tz, nx: (q.ox / q.h) * side, nz: (q.oz / q.h) * side, h0: q.h, base: q.y + st.height };
+        f.W = (a, d, y) => [f.x + f.ux * a + f.nx * (f.h0 + d), f.base + y, f.z + f.uz * a + f.nz * (f.h0 + d)];
+        return f;
+      };
+      const addSign = (f, a0, a1, d, y0, y1, frameCol) => {
+        if (!st.sign) return;
+        const Wl = f.W;
+        Sd.beam(Wl(a0 - 0.05, d, y0 - 0.04), Wl(a1 + 0.05, d, y0 - 0.04), 0.07, 0.04, frameCol);
+        Sd.beam(Wl(a0 - 0.05, d, y1 + 0.04), Wl(a1 + 0.05, d, y1 + 0.04), 0.07, 0.04, frameCol);
+        for (const a of [a0 - 0.05, a1 + 0.05]) Sd.beam(Wl(a, d, y0 - 0.06), Wl(a, d, y1 + 0.06), 0.07, 0.04, frameCol);
+        signs.push({ stop: st, corners: [Wl(a0, d, y0), Wl(a1, d, y0), Wl(a1, d, y1), Wl(a0, d, y1)], n: [f.nx, f.nz] });
+      };
+      const bench = (Wl, a0, a1, bd, backD2) => {
+        Ssh.beam(Wl(a0, bd, 0.45), Wl(a1, bd, 0.45), 0.42, 0.06, col.bench);
+        if (backD2 != null) Ssh.beam(Wl(a0, backD2, 0.62), Wl(a1, backD2, 0.62), 0.05, 0.3, col.bench);
+        const n = Math.max(1, Math.round((a1 - a0) / 1.8));
+        for (let k = 0; k <= n; k++) Ssh.beam(Wl(a0 + 0.2 + ((a1 - a0 - 0.4) * k) / n, bd, 0), Wl(a0 + 0.2 + ((a1 - a0 - 0.4) * k) / n, bd, 0.42), 0.06, 0.3, col.bench);
+      };
+
+      for (const sh of st.shelters) {
+        if (sh.side !== side) continue;
+        const f = frame((sh.s0 + sh.s1) / 2), Wl = f.W;
+        const half = (sh.s1 - sh.s0) / 2;
+
+        if (sh.kind === 'redgreen') {
+          // open steel shelter: red posts and cantilever brackets, curved light grey ribbed roof,
+          // green-framed windscreens with near-square lights, a green bench
+          const postD = backD - 0.5, frontD = postD - D.shelterDepth;
+          const roofY = (d) => { const u = (postD + 0.35 - d) / (postD + 0.35 - (frontD - 0.25)); return 2.95 + 0.25 * u + 0.16 * Math.sin(Math.PI * u); };
+          for (const a of [-half, -half / 3, half / 3, half]) {
+            Ssh.beam(Wl(a, postD, 0), Wl(a, postD, roofY(postD) - 0.02), 0.16, 0.16, col.shelterFrame);
+            Ssh.beam(Wl(a, postD + 0.1, roofY(postD) - 0.08), Wl(a, frontD, roofY(frontD) - 0.08), 0.1, 0.16, col.shelterFrame);
+            Ssh.beam(Wl(a, postD, 2.2), Wl(a, postD - 0.9, roofY(postD - 0.9) - 0.1), 0.08, 0.08, col.shelterFrame);
+          }
+          const rd = [];
+          for (let k = 0; k <= 6; k++) rd.push(postD + 0.35 - ((postD + 0.35 - (frontD - 0.25)) * k) / 6);
+          for (let k = 0; k < 6; k++) {
+            const d0 = rd[k], d1 = rd[k + 1];
+            Ssh.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
+            Ssh.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
+          }
+          for (let a = -half - 0.15; a <= half + 0.15 + 1e-6; a += 0.45) {
+            for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; Sd.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib); }
+          }
+          for (const d of [rd[0], rd[6]]) Ssh.quad(Wl(-half - 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) + 0.02), Wl(-half - 0.3, d, roofY(d) + 0.02), col.shelterRoof);
+          for (const a of [-half - 0.3, half + 0.3]) {
+            for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; Ssh.quad(Wl(a, d0, roofY(d0) - 0.05), Wl(a, d1, roofY(d1) - 0.05), Wl(a, d1, roofY(d1)), Wl(a, d0, roofY(d0)), col.shelterRoof); }
+          }
+          const sd = postD + 0.12, y0 = 0.12, y1 = 2.25, ym = 1.18;
+          const fr = (A, B) => Sd.beam(A, B, 0.07, 0.07, col.screenFrame);
+          for (const y of [y0, ym, y1]) fr(Wl(-half, sd, y), Wl(half, sd, y));
+          for (let a = -half; a <= half + 1e-6; a += (2 * half) / 9) fr(Wl(a, sd, y0), Wl(a, sd, y1));
+          G.quad(Wl(-half, sd, y0), Wl(half, sd, y0), Wl(half, sd, y1), Wl(-half, sd, y1), glass);
+          for (const a of [-half, half]) {
+            const e0 = sd, e1 = sd - 1.4;
+            for (const y of [y0, ym, y1]) fr(Wl(a, e0, y), Wl(a, e1, y));
+            fr(Wl(a, e1, y0), Wl(a, e1, y1));
+            fr(Wl(a, (e0 + e1) / 2, y0), Wl(a, (e0 + e1) / 2, y1));
+            G.quad(Wl(a, e0, y0), Wl(a, e1, y0), Wl(a, e1, y1), Wl(a, e0, y1), glass);
+          }
+          bench(Wl, -2, 2, sd - 0.35, sd - 0.12);
+          // name board on the windscreen at mid height, facing the track, over the bench
+          addSign(f, -1.3, 1.3, sd - 0.06, 1.32, 1.76, col.signBoard);
+        } else if (sh.kind === 'bus') {
+          // a small bus-stop shelter: dark frame, glass back and ends, flat roof, small bench
+          const bk = backD - 0.3, fr0 = bk - 1.3, top = 2.3;
+          for (const a of [-half, half]) for (const d of [bk, fr0]) Ssh.beam(Wl(a, d, 0), Wl(a, d, top), 0.08, 0.08, col.busShelter);
+          Ssh.beam(Wl(-half - 0.1, bk - 0.65, top + 0.04), Wl(half + 0.1, bk - 0.65, top + 0.04), 1.55, 0.08, col.busShelterRoof);
+          for (const y of [0.1, top - 0.05]) Sd.beam(Wl(-half, bk, y), Wl(half, bk, y), 0.05, 0.05, col.busShelter);
+          G.quad(Wl(-half, bk, 0.1), Wl(half, bk, 0.1), Wl(half, bk, top - 0.05), Wl(-half, bk, top - 0.05), glass);
+          for (const a of [-half, half]) {
+            for (const y of [0.1, top - 0.05]) Sd.beam(Wl(a, bk, y), Wl(a, fr0 + 0.4, y), 0.05, 0.05, col.busShelter);
+            G.quad(Wl(a, bk, 0.1), Wl(a, fr0 + 0.4, 0.1), Wl(a, fr0 + 0.4, top - 0.05), Wl(a, bk, top - 0.05), glass);
+          }
+          bench(Wl, -1.1, 1.1, bk - 0.3, null);
+        } else if (sh.kind === 'canopy') {
+          // a simple open canopy: two back posts, cantilever arms, a flat roof, bench under
+          const postD = backD - 0.4, frontD = postD - 2.2, y0 = 2.9, y1 = 3.05;
+          for (const a of [-half + 0.4, half - 0.4]) {
+            Ssh.beam(Wl(a, postD, 0), Wl(a, postD, y1), 0.14, 0.14, col.canopyFrame);
+            Ssh.beam(Wl(a, postD, y0 - 0.08), Wl(a, frontD, y0 - 0.08), 0.1, 0.14, col.canopyFrame);
+          }
+          const roofA = [-half, half];
+          Ssh.quad(Wl(roofA[0], postD + 0.25, y1), Wl(roofA[1], postD + 0.25, y1), Wl(roofA[1], frontD - 0.15, y0), Wl(roofA[0], frontD - 0.15, y0), col.canopyRoof);
+          Ssh.quad(Wl(roofA[0], postD + 0.25, y1 - 0.08), Wl(roofA[1], postD + 0.25, y1 - 0.08), Wl(roofA[1], frontD - 0.15, y0 - 0.08), Wl(roofA[0], frontD - 0.15, y0 - 0.08), col.shelterRoofUnder);
+          for (const [d, y] of [[postD + 0.25, y1], [frontD - 0.15, y0]]) Ssh.quad(Wl(roofA[0], d, y - 0.08), Wl(roofA[1], d, y - 0.08), Wl(roofA[1], d, y), Wl(roofA[0], d, y), col.canopyRoof);
+          bench(Wl, -1.6, 1.6, postD - 0.35, postD - 0.1);
+          addSign(f, -1.2, 1.2, postD - 0.1, 1.45, 1.89, col.signBoard);
+          Sd.beam(Wl(-1.25, postD - 0.06, 1.66), Wl(-half + 0.4, postD, 1.66), 0.04, 0.04, col.canopyFrame);
+          Sd.beam(Wl(1.25, postD - 0.06, 1.66), Wl(half - 0.4, postD, 1.66), 0.04, 0.04, col.canopyFrame);
+        } else if (sh.kind === 'wavy') {
+          // one long steel canopy: posts along the back every ~5.7 m, a flat roof, wavy panels on
+          // both long sides (colours NOT RESOLVED: neutral), a bench, name boards
+          const postD = backD - 0.4, frontD = D.platformEdge + 0.35, yT = 3.25;
+          const nb = Math.max(2, Math.round((2 * half) / 5.7));
+          for (let k = 0; k <= nb; k++) {
+            const a = -half + 0.3 + ((2 * half - 0.6) * k) / nb;
+            Ssh.beam(Wl(a, postD, 0), Wl(a, postD, yT), 0.16, 0.16, col.canopyFrame);
+            Ssh.beam(Wl(a, postD + 0.15, yT - 0.15), Wl(a, frontD + 0.1, yT - 0.15), 0.1, 0.18, col.canopyFrame);
+          }
+          Ssh.quad(Wl(-half, postD + 0.3, yT), Wl(half, postD + 0.3, yT), Wl(half, frontD, yT), Wl(-half, frontD, yT), col.canopyRoof);
+          Ssh.quad(Wl(-half, postD + 0.3, yT - 0.06), Wl(half, postD + 0.3, yT - 0.06), Wl(half, frontD, yT - 0.06), Wl(-half, frontD, yT - 0.06), col.shelterRoofUnder);
+          const wave = (a) => yT - 0.55 - 0.2 * Math.sin((2 * Math.PI * (a + half)) / 3.8);
+          for (const d of [postD + 0.3, frontD]) {
+            for (let a = -half; a < half - 1e-6; a += 0.475) {
+              const b2 = Math.min(half, a + 0.475);
+              Ssh.quad(Wl(a, d, wave(a)), Wl(b2, d, wave(b2)), Wl(b2, d, yT + 0.12), Wl(a, d, yT + 0.12), col.wavyPanel);
+            }
+          }
+          for (const a of [-half, half]) Ssh.quad(Wl(a, postD + 0.3, yT - 0.3), Wl(a, frontD, yT - 0.3), Wl(a, frontD, yT + 0.12), Wl(a, postD + 0.3, yT + 0.12), col.wavyPanel);
+          bench(Wl, -2, 2, postD - 0.35, postD - 0.1);
+          const pitch = (2 * half - 0.6) / nb;
+          for (const k of [Math.floor(nb / 2) - 2, Math.floor(nb / 2) + 1]) {
+            const a0 = -half + 0.3 + pitch * k;
+            addSign(f, a0 + 0.9, a0 + pitch - 0.9, postD - 0.1, 1.45, 1.89, col.signBoard);
+            Sd.beam(Wl(a0, postD, 1.66), Wl(a0 + 0.85, postD - 0.06, 1.66), 0.04, 0.04, col.canopyFrame);
+            Sd.beam(Wl(a0 + pitch - 0.85, postD - 0.06, 1.66), Wl(a0 + pitch, postD, 1.66), 0.04, 0.04, col.canopyFrame);
+          }
+        } else if (sh.kind === 'dome') {
+          // narrow black frame carrying two separate white domed roof sections
+          const bk = backD - 0.25, fr0 = Math.max(D.platformEdge + 0.45, bk - 1.15), yT = 2.4, secL = (2 * half - 1) / 2;
+          for (const c of [-half + secL / 2, half - secL / 2]) {
+            for (const a of [c - secL / 2 + 0.1, c + secL / 2 - 0.1]) for (const d of [bk, fr0]) Ssh.beam(Wl(a, d, 0), Wl(a, d, yT), 0.07, 0.07, col.domeFrame);
+            for (const d of [bk, fr0]) Ssh.beam(Wl(c - secL / 2, d, yT), Wl(c + secL / 2, d, yT), 0.07, 0.09, col.domeFrame);
+            // dome: a low pillow over the frame
+            const NA = 6, ND = 4, dA = secL / 2 + 0.1, d0 = fr0 - 0.2, d1 = bk + 0.2;
+            const yy = (u, v) => yT + 0.05 + 0.45 * Math.sqrt(Math.max(0, (1 - u * u) * (1 - v * v)));
+            for (let i = 0; i < NA; i++) for (let j = 0; j < ND; j++) {
+              const u0 = -1 + (2 * i) / NA, u1 = -1 + (2 * (i + 1)) / NA, v0 = -1 + (2 * j) / ND, v1 = -1 + (2 * (j + 1)) / ND;
+              const pt = (u, v) => Wl(c + u * dA, (d0 + d1) / 2 + (v * (d1 - d0)) / 2, yy(u, v));
+              Ssh.quad(pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1), col.domeRoof);
+            }
+          }
         }
       }
-      for (const d of [rd[0], rd[6]]) Ssh.quad(Wl(-half - 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) + 0.02), Wl(-half - 0.3, d, roofY(d) + 0.02), col.shelterRoof);
-      for (const a of [-half - 0.3, half + 0.3]) {
-        for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; Ssh.quad(Wl(a, d0, roofY(d0) - 0.05), Wl(a, d1, roofY(d1) - 0.05), Wl(a, d1, roofY(d1)), Wl(a, d0, roofY(d0)), col.shelterRoof); }
-      }
-      // windscreens: green frames in a grid of near-square lights, glass in the glass mesh
-      const sd = postD + 0.12, y0 = 0.12, y1 = 2.25, ym = 1.18;
-      const glass = rgb(C.glass, GLASS_ALPHA);
-      const frame = (A, B) => Sd.beam(A, B, 0.07, 0.07, col.screenFrame);
-      for (const y of [y0, ym, y1]) frame(Wl(-half, sd, y), Wl(half, sd, y));
-      for (let a = -half; a <= half + 1e-6; a += D.shelterLength / 9) frame(Wl(a, sd, y0), Wl(a, sd, y1));
-      G.quad(Wl(-half, sd, y0), Wl(half, sd, y0), Wl(half, sd, y1), Wl(-half, sd, y1), glass);
-      for (const a of [-half, half]) {
-        const e0 = sd, e1 = sd - 1.4;
-        for (const y of [y0, ym, y1]) frame(Wl(a, e0, y), Wl(a, e1, y));
-        frame(Wl(a, e1, y0), Wl(a, e1, y1));
-        frame(Wl(a, (e0 + e1) / 2, y0), Wl(a, (e0 + e1) / 2, y1));
-        G.quad(Wl(a, e0, y0), Wl(a, e1, y0), Wl(a, e1, y1), Wl(a, e0, y1), glass);
-      }
-      // bench
-      const bd = sd - 0.35;
-      Ssh.beam(Wl(-2, bd, 0.45), Wl(2, bd, 0.45), 0.42, 0.06, col.bench);
-      Ssh.beam(Wl(-2, sd - 0.12, 0.62), Wl(2, sd - 0.12, 0.62), 0.05, 0.3, col.bench);
-      for (const a of [-1.8, 0, 1.8]) Ssh.beam(Wl(a, bd, 0), Wl(a, bd, 0.42), 0.06, 0.3, col.bench);
 
-      // name board hung under the roof front, facing the track (text in the sign mesh)
-      const sgD = frontD + 0.25, sgY0 = 2.42, sgY1 = 2.86, sgW = 1.45;
-      Sd.beam(Wl(-sgW - 0.05, sgD, sgY0 - 0.04), Wl(sgW + 0.05, sgD, sgY0 - 0.04), 0.07, 0.04, col.signBoard);
-      Sd.beam(Wl(-sgW - 0.05, sgD, sgY1 + 0.04), Wl(sgW + 0.05, sgD, sgY1 + 0.04), 0.07, 0.04, col.signBoard);
-      for (const a of [-sgW - 0.05, sgW + 0.05]) Sd.beam(Wl(a, sgD, sgY0 - 0.06), Wl(a, sgD, sgY1 + 0.06), 0.07, 0.04, col.signBoard);
-      for (const a of [-sgW + 0.3, sgW - 0.3]) Sd.beam(Wl(a, sgD, sgY1 + 0.06), Wl(a, sgD, roofY(sgD) - 0.05), 0.03, 0.03, col.shelterFrame);
-      signs.push({ stop: st, corners: [Wl(-sgW, sgD, sgY0), Wl(sgW, sgD, sgY0), Wl(sgW, sgD, sgY1), Wl(-sgW, sgD, sgY1)], n: [nx, nz] });
-
-      // tall brushed-steel equipment cabinet at the west end of the outbound platform
-      if (side === 1) {
-        L.at(st.s1 - D.rampLength - 1.2, q);
-        const cx = q.x + (q.ox / q.h) * (q.h + backD - 0.55), cz = q.z + (q.oz / q.h) * (q.h + backD - 0.55);
-        const tx = q.tx, tz = q.tz, cnx = q.ox / q.h, cnz = q.oz / q.h;
-        const cy = q.y + D.platformHeight;
-        const cab = (a, d, y) => [cx + tx * a + cnx * d, cy + y, cz + tz * a + cnz * d];
+      // tall brushed-steel equipment cabinet at the east end of the outbound platform
+      if (st.cabinet && side === 1) {
+        const f = frame(st.s0 + st.ramp + 1.2), cab = (a, d, y) => f.W(a, backD - 0.55 + d, y);
         Ssh.beam(cab(0, 0, 0), cab(0, 0, 2.1), 0.9, 0.6, col.cabinet);
         Ssh.beam(cab(0, 0, 2.1), cab(0, 0, 2.16), 1.0, 0.7, col.cabinet);
         for (const y of [0.18, 0.3, 0.42]) Ssh.quad(cab(-0.35, -0.31, y), cab(0.35, -0.31, y), cab(0.35, -0.31, y + 0.06), cab(-0.35, -0.31, y + 0.06), col.cabinetVent);
         Ssh.quad(cab(-0.4, -0.305, 0.8), cab(0.4, -0.305, 0.8), cab(0.4, -0.305, 0.81), cab(-0.4, -0.305, 0.81), col.cabinetVent);
+      }
+
+      // BU East: a stored mobile lift (a 0.97 m obstruction) near the west end of each platform
+      if (st.lifts) {
+        const f = frame(st.s1 - st.ramp - 2.5), Wl = f.W, d = backD - 0.75;
+        Ssh.beam(Wl(-0.65, d, 0), Wl(0.65, d, 0), 0.9, 0.12, col.liftBase);
+        Ssh.beam(Wl(-0.6, d, 0.12), Wl(-0.6, d, 0.97), 0.9, 0.08, col.lift);
+        Ssh.beam(Wl(0.6, d, 0.12), Wl(0.6, d, 0.97), 0.9, 0.08, col.lift);
+        Ssh.beam(Wl(-0.6, d, 0.9), Wl(0.6, d, 0.9), 0.9, 0.08, col.lift);
+        Ssh.beam(Wl(-0.55, d, 0.2), Wl(0.55, d, 0.2), 0.8, 0.06, col.lift);
+      }
+
+      // BU Central: wooden mini-high at the platform edge, ramp up from the west
+      const mh = st.miniHigh;
+      if (mh && mh.side === side) {
+        const dIn = D.platformEdge + 0.05, dOut = D.platformEdge + 1.5, top = mh.deckHeight - st.height;
+        const f = frame(mh.s0), Wl = (s, d, y) => { L.at(s, q); return [q.x + (q.ox / q.h) * side * (q.h + d), q.y + st.height + y, q.z + (q.oz / q.h) * side * (q.h + d)]; };
+        void f;
+        const box = (s0, s1, d0, d1, y0a, y1a, y0b = y0a, y1b = y1a) => {
+          Ssh.quad(Wl(s0, d0, y1a), Wl(s1, d0, y1b), Wl(s1, d1, y1b), Wl(s0, d1, y1a), col.wood);
+          for (const d of [d0, d1]) Ssh.quad(Wl(s0, d, y0a), Wl(s1, d, y0b), Wl(s1, d, y1b), Wl(s0, d, y1a), col.woodSide);
+          Ssh.quad(Wl(s0, d0, y0a), Wl(s0, d1, y0a), Wl(s0, d1, y1a), Wl(s0, d0, y1a), col.woodSide);
+          Ssh.quad(Wl(s1, d0, y0b), Wl(s1, d1, y0b), Wl(s1, d1, y1b), Wl(s1, d0, y1b), col.woodSide);
+        };
+        box(mh.s0, mh.s1, dIn, dOut, 0, top);
+        box(mh.s1, mh.rampEnd, dIn + 0.15, dOut - 0.15, 0, top, 0, 0.01);
+        // railings: back of the deck and the ramp, and the east end of the deck
+        const rail = (A, B) => Sd.beam(A, B, 0.06, 0.06, col.woodSide);
+        const yr = (s) => (s <= mh.s1 ? top : top * (1 - (s - mh.s1) / (mh.rampEnd - mh.s1)));
+        for (let s = mh.s0; s <= mh.rampEnd + 1e-6; s += 1.5) rail(Wl(s, dOut - 0.05, yr(s)), Wl(s, dOut - 0.05, yr(s) + 1.0));
+        rail(Wl(mh.s0, dOut - 0.05, top + 1.0), Wl(mh.s1, dOut - 0.05, top + 1.0));
+        rail(Wl(mh.s1, dOut - 0.05, top + 1.0), Wl(mh.rampEnd, dOut - 0.05, 1.0));
+        rail(Wl(mh.s0, dIn + 0.3, top), Wl(mh.s0, dIn + 0.3, top + 1.0));
+        rail(Wl(mh.s0, dIn + 0.3, top + 1.0), Wl(mh.s0, dOut - 0.05, top + 1.0));
       }
     }
   }

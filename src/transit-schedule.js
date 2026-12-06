@@ -13,11 +13,26 @@
 // cruise speed, stop at each stop, and run off the west edge of the map; inbound trains come in
 // from the west edge at cruise speed, stop at each stop and run into the tunnel. Between stops a
 // train accelerates at `accel` to `cruise` (or as fast as the distance allows), then brakes at
-// `decel` to stop exactly at the platform middle, and waits `dwell` seconds.
+// `decel` to stop exactly at the platform middle, and waits `dwell` seconds. Through every
+// crossing and along the full length of every platform (B_BRANCH_LINE.slow, widened by half a
+// train so the whole train is slow while any part of it is inside) it runs at no more than
+// `slow` (NTSB RIR-22-15: 25 mph line speed, 10 mph through intersections, walkways and
+// platforms).
+
+// [s0, s1]: the crossing gaps and the platforms, east to west (layout.slow)
+const SLOW_ZONES = [
+  [110, 167.4], [169.4, 173.7], [179.1, 188.9], [192.5, 196.7], [422.4, 426.6], [436.4, 442.9],
+  [448.4, 452.6], [454.6, 516.6], [542, 546.2], [550.7, 555.9], [667.6, 672.1], [677.3, 687.1],
+  [694.2, 698.4], [700.4, 762.4], [910.9, 916], [922.6, 933.9], [1030.6, 1034.8], [1041, 1052],
+  [1063.3, 1067.5], [1283.7, 1287.9], [1328.5, 1397.1], [1434.8, 1439], [1444.4, 1454.2], [1458, 1462.2],
+  [1644.7, 1648.9], [1651.7, 1661.6], [1672.5, 1682.3], [1687.5, 1691.7], [1759.5, 1828.1], [1893.1, 1897.3],
+  [1902.1, 1911.9], [1913.9, 1918.1], [2175.5, 2193.5], [2196.8, 2211], [2215.7, 2223.6], [2225.6, 2262.3],
+];
 
 /**
- * The line as the schedule sees it: chainages of the stopping points (platform middles) and of
- * where trains appear and disappear. Measured from ground.json by src/transit-data.js;
+ * The line as the schedule sees it: chainages of the stopping points (platform middles), of
+ * where trains appear and disappear, and of the restricted-speed zones (crossings and platforms,
+ * src/transit-data.js slowZones). Measured from ground.json by src/transit-data.js;
  * tools/test_transit.mjs fails if these drift from what buildTransitLayout() computes.
  */
 export const B_BRANCH_LINE = Object.freeze({
@@ -30,54 +45,67 @@ export const B_BRANCH_LINE = Object.freeze({
     Object.freeze({ id: 'bu-central', s: 731.4 }),
     Object.freeze({ id: 'amory', s: 1362.8 }),
     Object.freeze({ id: 'babcock', s: 1793.8 }),
+    Object.freeze({ id: 'packards', s: 2244.0 }),
   ]),
+  slow: Object.freeze(SLOW_ZONES.map((z) => Object.freeze(z))),
 });
 
 export const SERVICE = Object.freeze({
-  headway: 360,       // s between trains, each way
-  cruise: 9,          // m/s
+  headway: 480,       // s between trains, each way (8 min, the weekday peak; 8-12 min otherwise)
+  cruise: 11.2,       // m/s (25 mph) between stops
+  slow: 4.5,          // m/s (10 mph) through crossings and along platforms
+  trainHalf: 23.4,    // half a two-car train (src/transit.js TRAIN_LENGTH / 2)
   accel: 1,           // m/s^2
   decel: 1,           // m/s^2
   dwell: 20,          // s at each stop
   outboundPhase: 0,   // an outbound train leaves `enter` when (t - phase) is a multiple of headway
-  inboundPhase: 180,  // inbound trains leave `exit` half a headway later
+  inboundPhase: 240,  // inbound trains leave `exit` half a headway later
 });
+
+const PLAN_STEP = 0.5; // m: the speed profile is worked out on this grid
 
 /**
  * A trip as a list of pieces of constant acceleration along the distance travelled from its
- * start: { t0, d0, v0, a, dur, stop? }. Starts and ends at cruise speed.
+ * start: { t0, d0, v0, a, dur, stop? }. Starts and ends at cruise speed (or the restricted speed
+ * if it starts or ends in a slow zone).
  * @param {number[]} stopDist distances from the start to each stopping point, ascending
  * @param {number} total distance from the start to the end
+ * @param {number[][]} slow [d0, d1] distances from the start where the train must not exceed svc.slow
  */
-export function planTrip(stopDist, total, svc = SERVICE) {
+export function planTrip(stopDist, total, svc = SERVICE, slow = []) {
   const { cruise: vmax, accel: a, decel: b, dwell } = svc;
+  const vSlow = svc.slow ?? vmax;
+  // grid nodes: every PLAN_STEP, plus the stops and the zone ends exactly
+  const set = new Set();
+  for (let d = 0; d < total; d += PLAN_STEP) set.add(d);
+  set.add(total);
+  for (const d of stopDist) set.add(d);
+  for (const [z0, z1] of slow) { if (z0 > 0 && z0 < total) set.add(z0); if (z1 > 0 && z1 < total) set.add(z1); }
+  const node = [...set].sort((p, q) => p - q);
+  const n = node.length;
+  const cap = new Float64Array(n).fill(vmax);
+  const isStop = new Int32Array(n).fill(-1);
+  for (let i = 0, z = 0; i < n; i++) {
+    while (z < slow.length && slow[z][1] < node[i]) z++;
+    for (let k = z; k < slow.length && slow[k][0] <= node[i]; k++) if (node[i] <= slow[k][1]) { cap[i] = Math.min(cap[i], vSlow); break; }
+  }
+  stopDist.forEach((d, k) => { const i = node.indexOf(d); cap[i] = 0; isStop[i] = k; });
+  // fastest profile under the caps: accelerate forward, brake backward
+  const v = Float64Array.from(cap);
+  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * a * (node[i] - node[i - 1])));
+  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * b * (node[i + 1] - node[i])));
+  // pieces of constant acceleration between nodes (exact for v^2 linear in distance), merged
   const pieces = [];
-  let t = 0, d = 0, v = vmax;
-  const push = (acc, dur, extra) => {
-    if (dur <= 0) return;
-    pieces.push({ t0: t, d0: d, v0: v, a: acc, dur, ...extra });
-    d += v * dur + 0.5 * acc * dur * dur;
-    v += acc * dur;
+  let t = 0;
+  for (let i = 1; i < n; i++) {
+    const dx = node[i] - node[i - 1], v0 = v[i - 1], v1 = v[i];
+    const acc = (v1 * v1 - v0 * v0) / (2 * dx), dur = (2 * dx) / (v0 + v1);
+    const last = pieces[pieces.length - 1];
+    if (last && last.stop == null && Math.abs(last.a - acc) < 1e-9) last.dur += dur;
+    else pieces.push({ t0: t, d0: node[i - 1], v0, a: acc, dur });
     t += dur;
-  };
-  stopDist.forEach((target, i) => {
-    const dist = target - d;
-    // fastest speed reachable while still stopping in `dist`
-    let vp = Math.sqrt((dist + (v * v) / (2 * a)) / (1 / (2 * a) + 1 / (2 * b)));
-    if (vp < v) vp = v; // cannot happen with these numbers unless a stop is too close to the entry
-    vp = Math.min(vp, vmax);
-    const dAcc = (vp * vp - v * v) / (2 * a), dDec = (vp * vp) / (2 * b);
-    push(a, (vp - v) / a);
-    push(0, Math.max(0, dist - dAcc - dDec) / vp);
-    push(-b, vp / b);
-    d = target; v = 0; // pin out rounding
-    push(0, dwell, { stop: i });
-  });
-  // away: accelerate to cruise, then cruise to the end
-  const dAcc = Math.min(total - d, (vmax * vmax - v * v) / (2 * a));
-  const vEnd = Math.sqrt(v * v + 2 * a * dAcc);
-  push(a, (vEnd - v) / a);
-  push(0, (total - d) / vEnd);
+    if (isStop[i] >= 0) { pieces.push({ t0: t, d0: node[i], v0: 0, a: 0, dur: dwell, stop: isStop[i] }); t += dwell; }
+  }
   return { pieces, duration: t, total };
 }
 
@@ -99,7 +127,10 @@ function trips(line, svc) {
     const total = line.exit - line.enter;
     const sOut = line.stops.map((st) => st.s - line.enter);
     const sIn = line.stops.map((st) => line.exit - st.s).reverse();
-    tr = { out: planTrip(sOut, total, svc), in: planTrip(sIn, total, svc) };
+    const pad = svc.trainHalf ?? 0;
+    const zOut = (line.slow ?? []).map(([a, b]) => [a - pad - line.enter, b + pad - line.enter]);
+    const zIn = (line.slow ?? []).map(([a, b]) => [line.exit - b - pad, line.exit - a + pad]).reverse();
+    tr = { out: planTrip(sOut, total, svc, zOut), in: planTrip(sIn, total, svc, zIn) };
     byLine.set(svc, tr);
   }
   return tr;
