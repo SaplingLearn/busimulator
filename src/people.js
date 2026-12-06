@@ -1,6 +1,256 @@
-// Pedestrians, cyclists and parked bikes. STUB: does nothing yet.
-// Contract (see docs/plan-life-and-light.md): createPeople(ctx) -> { update(dt, ctx), stats?() }.
+// Pedestrians, cyclists and parked bikes: what src/people-sim.js decides, drawn with the crowd
+// renderer (src/crowd.js), cyclists and bikes (src/bicycle.js), plus the street furniture they
+// use (benches at the student union plaza, the dock row outside the dorm towers, bike racks).
+//
+// Contract (docs/plan-life-and-light.md): createPeople(ctx) -> { update(dt, ctx), stats() }.
+//
+//   - Simulated within PEOPLE.radius of ctx.focus; warm-started (streets full, queues at red
+//     lights formed) on the first frame and after any jump of the focus or the clock.
+//   - ?t= freezes ctx.clock.seconds: the street is warm-started at that moment and then held
+//     still (no animation either), so screenshots come out the same. ?seed= varies the crowd.
+//   - Every walker (KIND.person, circle) and cyclist (KIND.bike, box) is added to ctx.obstacles
+//     every frame; cars, buses, trains and the player are read from it (last frame).
+//   - Real shadows when the sun's shadow map is on, blob shadows when it is off (checked twice a
+//     second: the O key flips it).
+//
+// Draw calls: crowd near / far / blob shadows (3), cyclists riders 3 + bikes 2, parked bikes 2,
+// racks 1, benches and docks 1: at most 12.
+
+import * as THREE from 'three';
+import { createCrowd } from './crowd.js';
+import { createCyclists, createBicycleCrowd, createBikeRacks } from './bicycle.js';
+import { randomLook, compileLook } from './character.js';
+import { KIND } from './obstacles.js';
+import { buildPlaces } from './people-places.js';
+import { createPeopleSim, PEOPLE } from './people-sim.js';
+
+// ---- tunables -----------------------------------------------------------------------------
+const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (3,900 triangles, far 560)
+const MAX_DISTANCE = 140;         // m: people beyond this are not drawn
+const BIKE_LOD = 14, BIKE_MAX = 150;
+const PARKED_LOD = 16, PARKED_MAX = 90;
+const RACK_MAX = 110;             // m: racks beyond this are not drawn
+const JUMP = 60;                  // m: a focus jump this big warm-starts the street again
+const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
 
 export async function createPeople(ctx) {
-  return { update() {} };
+  const t0 = performance.now();
+  const { scene, roadnet: net, signals, collision, params } = ctx;
+  const layout = ctx.transit?.layout ?? null;
+  const seed = Number(params?.get('seed')) || 1;
+  const places = buildPlaces({ net, collision, layout });
+  const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
+  const N = sim.N, NB = sim.NB;
+
+  const group = new THREE.Group();
+  group.name = 'people';
+  scene.add(group);
+
+  // ---- the crowd -------------------------------------------------------------------------
+  let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
+  const crowd = createCrowd({ capacity: N, lodDistance: LOD_DISTANCE, maxDistance: MAX_DISTANCE, castShadow: shadowsOn, blobShadows: true });
+  crowd.setCount(N);
+  group.add(crowd.object);
+  const looks = [];
+  for (let k = 0; k < LOOK_POOL; k++) looks.push(compileLook(randomLook(seed * 7919 + k * 104729 + 11)));
+  const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
+  for (let i = 0; i < N; i++) crowd.setVisible(i, false);
+
+  const cyclists = createCyclists({ capacity: NB, lodDistance: BIKE_LOD, castShadow: shadowsOn });
+  cyclists.setCount(NB);
+  group.add(cyclists.object);
+  const bShown = new Uint8Array(NB);
+  for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
+
+  // ---- parked bikes, racks, benches, docks ----------------------------------------------
+  const parkedList = places.parked;
+  const parked = createBicycleCrowd({ capacity: Math.max(1, parkedList.length), lodDistance: PARKED_LOD, maxDistance: PARKED_MAX, castShadow: shadowsOn });
+  parkedList.forEach((b, i) => {
+    parked.setScale(i, 0.95 + ((i * 37) % 11) / 100);
+    parked.park(i, b.x, places.groundY(b.x, b.z), b.z, b.h, b.color, b.dock ? 0 : 0.18 + ((i * 13) % 7) / 30);
+  });
+  parked.setCount(parkedList.length);
+  group.add(parked.object);
+
+  const racks = createBikeRacks({ capacity: Math.max(1, places.racks.length) });
+  racks.object.castShadow = shadowsOn; racks.object.receiveShadow = true;
+  racks.object.frustumCulled = false;
+  group.add(racks.object);
+  const rackM = new THREE.Matrix4(), rackQ = new THREE.Quaternion(), rackP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
+
+  const furniture = buildFurniture(places);
+  furniture.castShadow = shadowsOn; furniture.receiveShadow = true;
+  group.add(furniture);
+
+  // ---- what the camera can see (people appear and vanish only where it cannot) ----------
+  const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  sim.visible = (x, z) => {
+    const cv = ctx.culling?.sphereVisible;
+    if (cv) return cv(x, 1, z, 1.2, MAX_DISTANCE + 10);
+    const dx = x - camPos.x, dz = z - camPos.z;
+    if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
+    sphere.center.set(x, 1, z);
+    return ctx.frustum.intersectsSphere(sphere);
+  };
+
+  // ---- state ------------------------------------------------------------------------------
+  let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, rackCheck = 1e9, rackX = 1e9, rackZ = 1e9;
+  let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0, nRacks = 0;
+
+  function applyShadows(on) {
+    shadowsOn = on;
+    for (const obj of [crowd.object, cyclists.object, parked.object]) obj.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.name.endsWith('shadows')) return;
+      o.castShadow = on;
+    });
+    racks.object.castShadow = on; furniture.castShadow = on;
+  }
+  function hideBlobs(obj) { obj.traverse((o) => { if (o.isInstancedMesh && o.name.endsWith('shadows') && shadowsOn) o.visible = false; }); }
+
+  function updateRacks() {
+    let n = 0;
+    for (const r of places.racks) {
+      const dx = r.x - camPos.x, dz = r.z - camPos.z;
+      if (dx * dx + dz * dz > RACK_MAX * RACK_MAX) continue;
+      racks.object.setMatrixAt(n++, rackM.compose(rackP.set(r.x, places.groundY(r.x, r.z), r.z), rackQ.setFromAxisAngle(UP, r.h), ONE));
+    }
+    racks.object.count = n; racks.object.visible = n > 0;
+    racks.object.instanceMatrix.needsUpdate = true;
+    nRacks = n; rackX = camPos.x; rackZ = camPos.z;
+  }
+
+  function update(dt, c = ctx) {
+    const tStart = performance.now();
+    c.camera.getWorldPosition(camPos);
+    const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
+    const jumped = Math.hypot(fx - lastFx, fz - lastFz) > JUMP || Math.abs(T - lastT) > 5;
+    let animDt = 0;
+    if (!started || jumped) {
+      sim.reset(T, hours, fx, fz, seed);
+      started = true;
+      for (let i = 0; i < N; i++) shownLook[i] = -1;
+    } else if (T !== lastT) {
+      const step = Math.min(0.1, Math.max(0, T - lastT));
+      sim.step(step, T, hours, fx, fz, c.obstacles);
+      animDt = step;
+    }
+    lastT = T; lastFx = fx; lastFz = fz;
+    sim.writeObstacles(c.obstacles, KIND.person, KIND.bike);
+
+    // ---- walkers to the crowd ----
+    // ctx.culling (src/culling.js, when present): also hide people behind buildings
+    const cv = c.culling?.sphereVisible ?? null;
+    const st = sim.state;
+    nDrawn = 0;
+    for (let i = 0; i < N; i++) {
+      const on = st[i] !== 0 && (!cv || cv(sim.x[i], sim.y[i] + 0.9, sim.z[i], 1.0, MAX_DISTANCE));
+      if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
+      const lk = sim.look[i] % LOOK_POOL;
+      if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
+      if (!shown[i]) { crowd.setVisible(i, true); shown[i] = 1; }
+      crowd.setTransform(i, sim.x[i], sim.y[i], sim.z[i], sim.hd[i]);
+      crowd.setSpeed(i, sim.speed[i]);
+      crowd.setPose(i, sim.pose[i]);
+      nDrawn++;
+    }
+    crowd.update(animDt, c);
+
+    // ---- cyclists (culled by hand: the bikes have no distance limit of their own) ----
+    for (let i = 0; i < NB; i++) {
+      const on = sim.bAlive[i] === 1;
+      let vis = on;
+      if (on) {
+        if (cv) vis = cv(sim.bx[i], 0.9, sim.bz[i], 1.3, BIKE_MAX);
+        else { const dx = sim.bx[i] - camPos.x, dz = sim.bz[i] - camPos.z; vis = dx * dx + dz * dz < BIKE_MAX * BIKE_MAX; }
+      }
+      if (vis !== !!bShown[i]) { cyclists.setVisible(i, vis); bShown[i] = vis ? 1 : 0; }
+      if (!vis) continue;
+      cyclists.setTransform(i, sim.bx[i], places.groundY(sim.bx[i], sim.bz[i]), sim.bz[i], sim.bh[i]);
+      cyclists.setSpeed(i, sim.bv[i]);
+    }
+    cyclists.update(animDt, c);
+    parked.update(0, c);
+    if (Math.hypot(camPos.x - rackX, camPos.z - rackZ) > 8) updateRacks();
+
+    // ---- shadows: the sun's when the shadow map is on, blobs when it is off ----
+    if ((shadowCheck -= dt) <= 0) {
+      shadowCheck = 0.5;
+      const on = !!c.renderer?.shadowMap?.enabled;
+      if (on !== shadowsOn) applyShadows(on);
+    }
+    if (shadowsOn) { hideBlobs(crowd.object); hideBlobs(cyclists.object); }
+
+    // ---- stats ----
+    const ci = crowd.info, ri = cyclists.riders.info, bi = cyclists.bikes.info, pi = parked.info;
+    nTris = ci.near * ci.trianglesNear + ci.far * ci.trianglesFar + ri.near * ri.trianglesNear + ri.far * ri.trianglesFar
+      + bi.near * bi.trianglesNear + bi.far * bi.trianglesFar + pi.near * pi.trianglesNear + pi.far * pi.trianglesFar
+      + (nRacks ? nRacks * racks.object.geometry.index.count / 3 : 0);
+    nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.shadows && !shadowsOn ? 1 : 0) + (ri.near ? 1 : 0) + (ri.far ? 1 : 0) + (ri.shadows && !shadowsOn ? 1 : 0)
+      + (bi.near ? 1 : 0) + (bi.far ? 1 : 0) + (pi.near ? 1 : 0) + (pi.far ? 1 : 0) + (nRacks ? 1 : 0) + 1;
+    msAcc += performance.now() - tStart;
+    if (++msN >= 30) { ms = msAcc / msN; msAcc = 0; msN = 0; }
+  }
+
+  console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks, ${places.docks.length} docks, ${parkedList.length} parked bikes`);
+
+  return {
+    update,
+    sim, places, crowd, cyclists, parked, racks, object: group,
+    stats() {
+      return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;
+    },
+    get info() { return { walkers: sim.alive, cyclists: sim.cyclists, waiting: sim.waiting, calls: nCalls, triangles: nTris, ms, simMs: sim.ms }; },
+  };
+}
+
+/** Benches and the dock row as one merged, flat-coloured mesh (they never move). */
+function buildFurniture(places) {
+  const pos = [], nor = [], col = [];
+  const c = new THREE.Color();
+  const box = (cx, cy, cz, sx, sy, sz, h, hex, tilt = 0) => {
+    const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
+    if (tilt) g.rotateX(tilt);
+    g.rotateY(h).translate(cx, cy, cz);
+    const p = g.getAttribute('position'), n = g.getAttribute('normal');
+    c.setHex(hex);
+    for (let k = 0; k < p.count; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(n.getX(k), n.getY(k), n.getZ(k)); col.push(c.r, c.g, c.b); }
+    g.dispose();
+  };
+  // a point `along` (right) and `out` (forward) of (x, z) facing h: forward = (-sin h, -cos h)
+  const at = (x, z, h, along, out) => [x + Math.cos(h) * along - Math.sin(h) * out, z - Math.sin(h) * along - Math.cos(h) * out];
+  const METAL = 0x2c3034, WOOD = 0x6b5040, LEG = 0x26292c;
+  for (const b of places.benches) {
+    const y0 = places.groundY(b.x, b.z);
+    // seat (slats as one slab), back rest, two end frames
+    let [x, z] = at(b.x, b.z, b.h, 0, 0);
+    box(x, y0 + 0.425, z, 1.8, 0.05, 0.44, b.h, WOOD);
+    [x, z] = at(b.x, b.z, b.h, 0, -0.24);
+    box(x, y0 + 0.72, z, 1.8, 0.32, 0.04, b.h, WOOD, -0.15);
+    for (const s of [-0.8, 0.8]) {
+      [x, z] = at(b.x, b.z, b.h, s, 0);
+      box(x, y0 + 0.2, z, 0.06, 0.4, 0.42, b.h, LEG);
+      [x, z] = at(b.x, b.z, b.h, s, -0.24);
+      box(x, y0 + 0.55, z, 0.05, 0.4, 0.05, b.h, METAL, -0.15);
+    }
+  }
+  if (places.docks.length) {
+    const d0 = places.docks[0], d1 = places.docks[places.docks.length - 1];
+    const mx = (d0.x + d1.x) / 2, mz = (d0.z + d1.z) / 2, len = Math.hypot(d1.x - d0.x, d1.z - d0.z) + 1.2;
+    const rowH = d0.h; // a box's x axis turned by h runs along right(h): along the street
+    const y0 = places.groundY(mx, mz);
+    box(mx, y0 + 0.04, mz, len, 0.08, 0.32, rowH, 0x3c4146);
+    for (const d of places.docks) box(d.x, y0 + 0.42, d.z, 0.16, 0.76, 0.2, rowH, 0x4a5058);
+    // a plain pay kiosk at one end
+    const [kx, kz] = at(d1.x, d1.z, rowH, 1.1, 0);
+    box(kx, y0 + 1.0, kz, 0.45, 2.0, 0.3, rowH, 0x40474f);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.name = 'people-furniture';
+  return mesh;
 }

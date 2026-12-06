@@ -1,0 +1,209 @@
+// Pedestrian and cyclist behaviour tests (src/people-sim.js on src/people-places.js). Plain node,
+// no browser: the simulation core has no rendering.
+//
+//   node tools/test_people.mjs            ten minutes at 30 Hz around each of three places
+//   node tools/test_people.mjs --minutes 2
+//
+// Around Marsh Plaza, the busiest crossing and a train stop, from a warm start at 13:00, with a
+// stub obstacle list (the walkers and cyclists themselves, no cars). Fails on:
+//   1. a walker inside a building, on the tracks away from a crossing, or on the road away from
+//      a crossing
+//   2. a walker starting across a signalized crossing on 'stop' (jaywalkers, who only go when the
+//      road is empty, are counted and reported, not failed)
+//   3. a walker starting across the rail reservation during a train hold
+//   4. two walkers overlapping for more than 3 s
+//   5. a walker not moving for more than 90 s while not waiting, standing or sitting
+//   6. no walkers at a hotspot (plaza, busy crossing, platform) within the area at 13:00
+// Exit code 1 if any check fails. Prints a summary.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildRoadnet } from '../src/roadnet.js';
+import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
+import { buildTransitLayout } from '../src/transit-data.js';
+import { createSignals } from '../src/signals.js';
+import { createObstacles, KIND } from '../src/obstacles.js';
+import { buildPlaces, SPOT } from '../src/people-places.js';
+import { createPeopleSim, ST } from '../src/people-sim.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+const argMin = process.argv.indexOf('--minutes');
+const MINUTES = argMin > 0 ? Number(process.argv[argMin + 1]) : 10;
+const HZ = 30, DT = 1 / HZ;
+
+let failures = 0;
+function check(ok, label, detail = '') {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `  (${detail})` : ''}`);
+  if (!ok) failures++;
+}
+
+// ---- the world, as the browser builds it -----------------------------------------------------
+const t0 = performance.now();
+const ground = readJson('public/data/ground.json');
+const net = buildRoadnet(readJson('public/data/roadnet.json'));
+const collision = buildCollision({
+  models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'),
+  river: readJson('public/data/river.json'), glbSegments: decodeGlbSegments(fs.readFileSync(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments,
+});
+collision.setBounds(ground.bounds);
+const layout = buildTransitLayout(ground);
+collision.addWalls(layout.walls, 'transit');
+const signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
+const t1 = performance.now();
+const places = buildPlaces({ net, collision, layout });
+const placesMs = performance.now() - t1;
+console.log(`world ${(t1 - t0).toFixed(0)} ms, places ${placesMs.toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks, ${places.docks.length} docks, ${places.parked.length} parked bikes`);
+
+// ---- where the tracks are (1.25 m either side of each track centre: rails and ties), 0.25 m raster -------------
+const TR = 0.25, B = ground.bounds;
+const tw = Math.ceil((B.maxX - B.minX) / TR) + 1, th = Math.ceil((B.maxZ - B.minZ) / TR) + 1;
+const track = new Uint8Array(tw * th);
+const ti = (x, z) => Math.floor((x - B.minX) / TR) + tw * Math.floor((z - B.minZ) / TR);
+{
+  const q = {};
+  for (let s = 0; s <= layout.length; s += 0.25) {
+    layout.at(s, q);
+    if (q.y < -0.5) continue; // the open cut: fenced off anyway
+    for (const side of [1, -1]) for (let d = -1.25; d <= 1.25; d += 0.125) {
+      const off = side * q.h + d;
+      track[ti(q.x + (q.ox / q.h) * off, q.z + (q.oz / q.h) * off)] = 1;
+    }
+  }
+}
+const railX = net.crossings.filter((c) => c.rail);
+const walkX = net.crossings.filter((c) => c.walk);
+function nearCrossing(x, z, list, margin) {
+  for (const c of list) {
+    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+    if (Math.hypot(ax + ex * t - x, az + ez * t - z) < c.width / 2 + margin) return true;
+  }
+  return false;
+}
+function nearRailCrossing(x, z) {
+  for (const c of railX) {
+    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+    if (Math.hypot(ax + ex * t - x, az + ez * t - z) < c.width / 2 + 1.0) return true;
+  }
+  return false;
+}
+
+// ---- run ---------------------------------------------------------------------------------------
+const SITES = [
+  { name: 'Marsh Plaza', x: 87, z: -30 },
+  { name: 'busy crossing', x: 75.6, z: -1.2 },
+  { name: 'BU East stop', x: 271, z: 31 },
+];
+const T0 = 1_780_000_000; // any clock value
+const summary = [];
+for (const site of SITES) {
+  console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00`);
+  const obstacles = createObstacles();
+  const sim = createPeopleSim({ net, signals, collision, layout, places, seed: 7 });
+  const tr0 = performance.now();
+  sim.reset(T0, 13, site.x, site.z);
+  const resetMs = performance.now() - tr0;
+  const N = sim.N;
+
+  // 6. hotspots populated at 13:00
+  const hotEmpty = [];
+  for (const h of places.hotspots) {
+    if (!['plaza', 'busy', 'platform'].includes(h.kind)) continue;
+    if (Math.hypot(h.x - site.x, h.z - site.z) > sim.P.radius - 30) continue;
+    let n = 0;
+    for (let i = 0; i < N; i++) if (sim.state[i] && Math.hypot(sim.x[i] - h.x, sim.z[i] - h.z) < h.r + 6) n++;
+    if (!n) hotEmpty.push(h.name);
+  }
+  const startAlive = sim.alive;
+
+  let inside = 0, onRoad = 0, onTrack = 0, redStart = 0, holdStart = 0, jay = 0, entries = 0, stuckLong = 0;
+  const roadRun = new Float32Array(N);
+  const insideRun = new Float32Array(N), trackRun = new Float32Array(N);
+  const overlap = new Map(); let overlapFail = 0, worstOverlap = 0;
+  let msSum = 0, msMax = 0, steps = 0, aliveSum = 0, bikeSum = 0, waitSum = 0;
+  const detail = [];
+  const lastEntered = new Float64Array(N).fill(-1);
+  const STEPS = Math.round(MINUTES * 60 * HZ);
+  for (let k = 0; k < STEPS; k++) {
+    const T = T0 + (k + 1) * DT, hours = 13 + ((k + 1) * DT) / 3600;
+    obstacles.swap();
+    sim.step(DT, T, hours, site.x, site.z, obstacles);
+    sim.writeObstacles(obstacles, KIND.person, KIND.bike);
+    const ms = sim.ms; msSum += ms; msMax = Math.max(msMax, k > 30 ? ms : 0); steps++;
+    aliveSum += sim.alive; bikeSum += sim.cyclists; waitSum += sim.waiting;
+
+    for (let i = 0; i < N; i++) {
+      if (!sim.state[i]) { insideRun[i] = trackRun[i] = roadRun[i] = 0; lastEntered[i] = -1; continue; }
+      // 2, 3: starting across a crossing
+      if (sim.enteredX[i] >= 0 && sim.enteredAt[i] === T && lastEntered[i] !== T) {
+        lastEntered[i] = T; entries++;
+        const c = net.crossings[sim.enteredX[i]];
+        const s = signals.crossingAt(c.id, T);
+        if (sim.enteredJay[i]) jay++;
+        else if (s === 'stop') { redStart++; if (detail.length < 6) detail.push(`walker ${i} started across crossing ${c.id} on stop at t+${(k * DT).toFixed(1)}`); }
+        if (c.rail && signals.holdAt(c.id, T)) { holdStart++; if (detail.length < 6) detail.push(`walker ${i} started across rail crossing ${c.id} during a hold`); }
+      }
+      // 5: stuck
+      if ((sim.state[i] === ST.walk || sim.state[i] === ST.goto || sim.state[i] === ST.follow) && sim.still[i] > 90) { stuckLong++; if (detail.length < 6) detail.push(`walker ${i} still for 90 s at ${sim.x[i].toFixed(1)}, ${sim.z[i].toFixed(1)} state ${sim.state[i]}`); sim.still[i] = -1e9; }
+    }
+    // 1: buildings and tracks, every 10 steps (a third of a second)
+    if (k % 10 === 0) {
+      for (let i = 0; i < N; i++) {
+        if (!sim.state[i]) continue;
+        const x = sim.x[i], z = sim.z[i];
+        const sp = sim.spotOf[i];
+        const seated = sim.state[i] === ST.idle && sp >= 0 && places.spots.kind[sp] === SPOT.sit; // on a planter rim
+        if (seated) { insideRun[i] = 0; continue; }
+        if (!collision.isFree(x, z, 0.05)) { insideRun[i] += 10 * DT; if (insideRun[i] > 1.0) { inside++; insideRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} inside a building at ${x.toFixed(1)}, ${z.toFixed(1)}`); } } else if (insideRun[i] > 0) insideRun[i] = 0;
+        const L = sim.leader[i] >= 0 ? sim.leader[i] : i;
+        const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2; // a path that crosses a road in the data
+        if (places.roadClear(x, z) < -0.4 && !onUnmarked && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
+        const c = ti(x, z);
+        if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
+      }
+    }
+    // 4: overlaps, every 3 steps
+    if (k % 3 === 0) {
+      const seen = new Set();
+      for (let i = 0; i < N; i++) {
+        if (!sim.state[i]) continue;
+        const gi = sim.leader[i] >= 0 ? sim.leader[i] : i;
+        for (let j = i + 1; j < N; j++) {
+          if (!sim.state[j]) continue;
+          const dx = sim.x[j] - sim.x[i], dz = sim.z[j] - sim.z[i];
+          if (dx * dx + dz * dz > 0.35 * 0.35) continue;
+          const gj = sim.leader[j] >= 0 ? sim.leader[j] : j;
+          if (gi === gj) continue;
+          const key = i * N + j; seen.add(key);
+          const t = (overlap.get(key) ?? 0) + 3 * DT;
+          overlap.set(key, t); worstOverlap = Math.max(worstOverlap, t);
+          if (t > 3 && t - 3 * DT <= 3) { overlapFail++; if (detail.length < 6) detail.push(`walkers ${i} and ${j} overlap at ${sim.x[i].toFixed(1)}, ${sim.z[i].toFixed(1)} states ${sim.state[i]} ${sim.state[j]}`); }
+        }
+      }
+      for (const key of overlap.keys()) if (!seen.has(key)) overlap.delete(key);
+    }
+  }
+  const s = {
+    site: site.name, resetMs, startAlive, alive: aliveSum / steps, bikes: bikeSum / steps, waiting: waitSum / steps,
+    ms: msSum / steps, msMax, entries, jay,
+  };
+  summary.push(s);
+  console.log(`  warm start ${resetMs.toFixed(0)} ms, ${startAlive} people; average ${s.alive.toFixed(0)} people, ${s.bikes.toFixed(1)} cyclists, ${s.waiting.toFixed(0)} waiting; step ${s.ms.toFixed(2)} ms (max ${msMax.toFixed(1)}); ${entries} crossings started, ${jay} jaywalks`);
+  for (const d of detail) console.log(`    ${d}`);
+  check(!inside, 'nobody inside a building', `${inside}`);
+  check(!onRoad, 'nobody on the road away from a crossing', `${onRoad}`);
+  check(!onTrack, 'nobody on the tracks away from a crossing', `${onTrack}`);
+  check(!redStart, 'nobody starts across a signalized crossing on stop (jaywalks aside)', `${redStart}`);
+  check(!holdStart, 'nobody starts across the rail reservation during a train hold', `${holdStart}`);
+  check(!overlapFail, 'no two walkers overlap for more than 3 s', `${overlapFail}, longest ${worstOverlap.toFixed(1)} s`);
+  check(!stuckLong, 'nobody stands still for 90 s unless waiting, standing or sitting', `${stuckLong}`);
+  check(!hotEmpty.length, 'every hotspot in the area has people at 13:00', hotEmpty.join(', '));
+}
+
+console.log('\nsummary');
+for (const s of summary) console.log(`  ${s.site.padEnd(14)} people ${s.alive.toFixed(0).padStart(4)}  cyclists ${s.bikes.toFixed(1).padStart(5)}  waiting ${s.waiting.toFixed(0).padStart(3)}  step ${s.ms.toFixed(2)} ms  warm start ${s.resetMs.toFixed(0)} ms  jaywalks ${s.jay}/${s.entries}`);
+console.log(failures ? `\n${failures} check(s) FAILED` : '\nall people checks passed');
+process.exit(failures ? 1 : 0);

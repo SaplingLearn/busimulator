@@ -114,6 +114,9 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const shadow = createBlobShadow();
   object.add(visual, shadow.mesh);
   scene.add(object);
+  // With the sun's shadow map on, the character casts a real shadow: fade the blob out just before
+  // it is drawn (setLift() puts the opacity back every frame, so turning shadows off restores it).
+  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled) shadow.mesh.material.opacity = 0; };
 
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
@@ -424,6 +427,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     characterReady: null,
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
+    /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
+    displace(dx, dz) { moveBy(dx, dz); },
   };
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);
