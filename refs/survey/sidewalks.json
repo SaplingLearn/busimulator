@@ -1,0 +1,377 @@
+{
+  "schema_version": "2.0",
+  "generated": "2026-12-05",
+  "notes": {
+    "scope": "One block, both sides, covering rows 1-10. Commonwealth Avenue between Massachusetts Avenue and Charlesgate East, Back Bay.",
+    "critical_difference_from_bu_stretch": "There is NO Green Line reservation on this block. The Green Line is in tunnel east of Kenmore Square. The central strip is the Commonwealth Avenue Mall, a landscaped pedestrian park with lawn, mature trees and a central walking path, bounded by granite kerbs and low iron fencing. Comm Ave here is a divided boulevard with a park median, not a transit median. If your generator assumes a T reservation down the middle of every Comm Ave block, this stretch will come out wrong.",
+    "measurement_caveat": "Widths are eyeballed against doors, parked cars and people in Street View. Treat them as proportions to tune, not survey figures.",
+    "cross_street_correction": "Correcting batch 0. This block is Commonwealth Avenue between KENMORE SQUARE at the west end and CHARLESGATE WEST at the east end. I previously wrote Massachusetts Avenue to Charlesgate East, which was wrong by two blocks. Verified on the Google Maps base layer: Bab Al-Yemen, the restaurant at 468, is the last storefront before Charlesgate West, and no cross street interrupts the north side of Comm Ave between the square and Charlesgate West."
+  },
+  "blocks": [
+    {
+      "block_id": "comm-ave_kenmoresq_to_charlesgatew_south",
+      "street": "Commonwealth Avenue",
+      "side": "south",
+      "from_cross_street": "Kenmore Square",
+      "to_cross_street": "Charlesgate West",
+      "covers_rows": [
+        1,
+        3,
+        5,
+        8
+      ],
+      "sidewalk_width_m": 4.5,
+      "sidewalk_width_basis": "Roughly three door-widths from building face to kerb, narrowed to about 2.5 m clear where outdoor dining platforms are installed",
+      "surface": {
+        "material": "concrete",
+        "score_line_pattern": "Square to slightly rectangular panels, scored roughly every 1.2 to 1.5 m across the walk, with a longitudinal joint near the building line",
+        "banding": "No brick or paver banding on this side. Plain concrete throughout."
+      },
+      "kerb": {
+        "material": "granite",
+        "approx_height_mm": 150,
+        "ramps": "Corner ramps at the cross streets",
+        "tactile_strip_color_hex": "#B8470F",
+        "tactile_strip_note": "Standard brick-red cast panels at the corner ramps. Not present mid-block."
+      },
+      "trees": {
+        "spacing_m": 9,
+        "pit_type": "open pit with low planting",
+        "approx_canopy_m": 6,
+        "note": "Street trees sit close to the kerb line, leaving the building-side walk clear"
+      },
+      "furniture_in_order_walking_west": [
+        "Tall black decorative lamp post, fluted shaft, single lantern head on a short arm",
+        "Black iron areaway railings along the building line, near continuous",
+        "A-frame pavement sign boards outside shopfronts",
+        "Planters with seasonal flowers at the dining platforms",
+        "Outdoor dining platforms at the kerb, enclosed by white jersey barriers, with green market umbrellas",
+        "Projecting blade signs and fabric awnings overhead",
+        "Parking meters and signposts at the kerb"
+      ],
+      "crosswalks": {
+        "stripe_style": "Transverse ladder bars at the cross streets",
+        "stripe_color_hex": "#E8E8E4",
+        "signals": "Mast-arm traffic signals at Massachusetts Avenue. Pedestrian signals with countdown heads at the corners.",
+        "mid_block": "No marked mid-block crossing on this block face"
+      },
+      "other_features": [
+        "Sunken basement areaways in front of most buildings, railed",
+        "Short entrance stoops of two to six steps projecting into the walk",
+        "No driveways or loading docks on this block face"
+      ],
+      "cross_section_north_to_south": [
+        {
+          "element": "north sidewalk",
+          "approx_width_m": 4.0,
+          "notes": "Concrete, tree pits, residential frontage"
+        },
+        {
+          "element": "north carriageway",
+          "approx_width_m": 10.0,
+          "notes": "Two lanes westbound plus kerbside parking both sides. No bike lane marked on this block."
+        },
+        {
+          "element": "Commonwealth Avenue Mall",
+          "approx_width_m": 30.0,
+          "notes": "Landscaped park median. Granite kerbs, low black iron fence at the edge, lawn, mature shade trees, central paved walking path, benches, tall black lamp posts. No tracks, no overhead wire, no catenary."
+        },
+        {
+          "element": "south carriageway",
+          "approx_width_m": 10.0,
+          "notes": "Two lanes eastbound plus kerbside parking. Pavement marked with route shield lettering."
+        },
+        {
+          "element": "south sidewalk",
+          "approx_width_m": 4.5,
+          "notes": "Concrete, retail frontage, dining platforms at the kerb"
+        }
+      ],
+      "cross_section_changes": "The dining platforms are seasonal and occupy parking bays, so the kerbside use changes through the year. Everything else holds across the block.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34878,-71.09362,3a,90y,262h,92t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Looking west along the south carriageway, showing sidewalk, dining platforms, carriageway and the mall edge",
+          "capture_date": "2026-09"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Exact widths, all estimated",
+          "Kerb ramp detail at the corners, not visited",
+          "Bin, bench, bike rack and hydrant positions, since the Street View frames I opened were mid-block and the kerb was partly screened by parked cars and dining platforms"
+        ]
+      }
+    },
+    {
+      "block_id": "comm-ave_kenmoresq_to_charlesgatew_north",
+      "street": "Commonwealth Avenue",
+      "side": "north",
+      "from_cross_street": "Kenmore Square",
+      "to_cross_street": "Charlesgate West",
+      "covers_rows": [
+        2,
+        4,
+        7,
+        10
+      ],
+      "sidewalk_width_m": 4.0,
+      "sidewalk_width_basis": "Estimated against entrance steps and parked cars",
+      "surface": {
+        "material": "concrete",
+        "score_line_pattern": "Panel joints at roughly 1.2 to 1.5 m",
+        "banding": "None seen"
+      },
+      "kerb": {
+        "material": "granite",
+        "approx_height_mm": 150,
+        "ramps": "At the cross streets only",
+        "tactile_strip_color_hex": "#B8470F",
+        "tactile_strip_note": "Not confirmed on this side, assumed to match the south side"
+      },
+      "trees": {
+        "spacing_m": 8,
+        "pit_type": "open pit",
+        "approx_canopy_m": 7,
+        "note": "Noticeably denser and larger canopy than the south side. In the August imagery the trees obscure most of the building facades above the second floor."
+      },
+      "furniture_in_order_walking_west": [
+        "Tall black lamp posts with lantern heads",
+        "Black iron areaway railings, near continuous along the building line",
+        "Low planted forecourts with shrubs in front of most entrances",
+        "Bicycle parked against railings, no formal bike rack seen on this block face",
+        "Kerbside parking signs and meters"
+      ],
+      "crosswalks": {
+        "stripe_style": "Transverse ladder bars at the cross streets",
+        "stripe_color_hex": "#E8E8E4",
+        "signals": "At the cross streets. None mid-block.",
+        "mid_block": "None"
+      },
+      "other_features": [
+        "Entrance stoops of five or six steps projecting into the walk at most buildings",
+        "Sunken areaways with iron guards",
+        "Purely residential frontage. No shopfronts, no awnings, no sign bands, no dining platforms. This is the clearest visual difference between the two sides of the street."
+      ],
+      "cross_section_north_to_south": {
+        "same_as": "comm-ave_kenmoresq_to_charlesgatew_south"
+      },
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34920,-71.09370,3a,80y,355h,105t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "From the north carriageway looking north at the terrace and its forecourts",
+          "capture_date": "2026-08"
+        }
+      ],
+      "confidence": {
+        "level": "low",
+        "not_visible": [
+          "Most of the sidewalk furniture, hidden by parked cars and foliage",
+          "Surface detail close up",
+          "Whether any bike racks or bins exist on this block face"
+        ]
+      },
+      "cross_section_changes": "See comm-ave_kenmoresq_to_charlesgatew_south"
+    },
+    {
+      "block_id": "newbury_kenmoresq_to_charlesgatew_north",
+      "street": "Newbury Street",
+      "side": "north",
+      "from_cross_street": "Kenmore Square",
+      "to_cross_street": "Charlesgate West",
+      "covers_rows": [
+        6,
+        9
+      ],
+      "sidewalk_width_m": 2.0,
+      "sidewalk_width_basis": "Roughly one and a half door-widths. Clearly narrower than either Comm Ave side.",
+      "surface": {
+        "material": "concrete",
+        "score_line_pattern": "Panel joints roughly every 1.2 m",
+        "banding": "None"
+      },
+      "kerb": {
+        "material": "granite",
+        "approx_height_mm": 150,
+        "ramps": "Not visible in the frame opened",
+        "tactile_strip_color_hex": null,
+        "tactile_strip_note": "Not observed"
+      },
+      "trees": {
+        "spacing_m": null,
+        "pit_type": "No street trees on this block face. Low shrubs planted directly against the building instead.",
+        "approx_canopy_m": null,
+        "note": "This is the back-of-block condition. Much barer than the Comm Ave frontages."
+      },
+      "furniture_in_order_walking_west": [
+        "Low shrub planting against the building line",
+        "Kerbside parking, heavily occupied",
+        "No lamp posts, benches, bins or racks seen in the frame opened"
+      ],
+      "crosswalks": {
+        "stripe_style": null,
+        "stripe_color_hex": null,
+        "signals": null,
+        "mid_block": "None"
+      },
+      "other_features": [
+        "Two-step service stoops",
+        "Black security grilles over basement and ground-floor windows, a defining feature of this block face"
+      ],
+      "cross_section_north_to_south": [
+        {
+          "element": "north sidewalk",
+          "approx_width_m": 2.0,
+          "notes": "Narrow concrete walk against the building"
+        },
+        {
+          "element": "parking",
+          "approx_width_m": 2.4,
+          "notes": "Kerbside parallel parking"
+        },
+        {
+          "element": "travel lanes",
+          "approx_width_m": 6.5,
+          "notes": "Two-way, narrow"
+        },
+        {
+          "element": "south sidewalk",
+          "approx_width_m": null,
+          "notes": "Not surveyed, outside the rows covered"
+        }
+      ],
+      "cross_section_changes": "Not assessed beyond the single frame opened.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34806,-71.09378,3a,80y,10h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Looking north at the Newbury Street elevation",
+          "capture_date": "2026-08"
+        }
+      ],
+      "confidence": {
+        "level": "low",
+        "not_visible": [
+          "Everything at the kerb, screened by parked cars",
+          "Crosswalks and signals, outside the frame",
+          "Full block extent, only one pano position opened"
+        ]
+      }
+    },
+    {
+      "block_id": "comm-ave_bu_central_stretch_north",
+      "street": "Commonwealth Avenue",
+      "side": "north",
+      "from_cross_street": "St Mary's Street",
+      "to_cross_street": "Hinsdale Street",
+      "covers_rows": [
+        170,
+        172
+      ],
+      "sidewalk_width_m": 4.0,
+      "sidewalk_width_basis": "Estimated against the bike racks and bench lengths on the GSU plaza",
+      "surface": {
+        "material": "brick pavers at the GSU plaza, concrete on the running walk either side",
+        "score_line_pattern": "Running-bond brick paving across the plaza. Concrete panels elsewhere, jointed at roughly 1.5 m.",
+        "banding": "The brick plaza itself is the banding. It reads as a large paved forecourt rather than a widened pavement, and it is the main thing that distinguishes this block from the Back Bay ones."
+      },
+      "kerb": {
+        "material": "granite",
+        "approx_height_mm": 150,
+        "ramps": "At the crossings",
+        "tactile_strip_color_hex": "#B8470F",
+        "tactile_strip_note": "Not confirmed close up on this block"
+      },
+      "trees": {
+        "spacing_m": 8,
+        "pit_type": "open pit set within the brick paving, edged by low brick retaining walls and planted with shrubs",
+        "approx_canopy_m": 8,
+        "note": "Canopy is dense enough in leaf to hide the GSU facade entirely. Use a winter capture for the buildings."
+      },
+      "furniture_in_order_walking_west": [
+        "Tall black lamp posts, modern luminaire head on a curved arm, carrying paired crimson BU banners",
+        "Dark metal slat benches, backless and backed, set on the brick",
+        "Inverted-U bike racks in black, in long runs, heavily used",
+        "Low brick planter walls with shrub planting",
+        "Yellow fire hydrant",
+        "Speed limit signs, 30 and 20, stacked on a single post",
+        "Pedestrian and parking signs on the same posts"
+      ],
+      "crosswalks": {
+        "stripe_style": "Ladder bars",
+        "stripe_color_hex": "#E8E8E4",
+        "signals": "At the reservation crossings",
+        "mid_block": "Pedestrian crossings of the Green Line reservation occur mid-block here, which has no equivalent in the Back Bay sections"
+      },
+      "other_features": [
+        "Crimson BU banners on the lamp posts, paired, portrait format",
+        "A green-painted bike lane runs along the kerbside of the carriageway on this stretch, which the Back Bay blocks do not have",
+        "The GSU plaza is a genuine forecourt, several times the depth of a normal pavement"
+      ],
+      "cross_section_north_to_south": [
+        {
+          "element": "north sidewalk and GSU plaza",
+          "approx_width_m": 4.0,
+          "notes": "Brick paving at the plaza, concrete elsewhere, planters and bike racks"
+        },
+        {
+          "element": "green bike lane",
+          "approx_width_m": 1.6,
+          "notes": "Painted green, kerbside, no flex posts or separating kerb seen on this block"
+        },
+        {
+          "element": "parking",
+          "approx_width_m": 2.4,
+          "notes": "Kerbside parallel parking"
+        },
+        {
+          "element": "westbound travel lanes",
+          "approx_width_m": 6.5,
+          "notes": "Two lanes"
+        },
+        {
+          "element": "Green Line reservation",
+          "approx_width_m": 9.0,
+          "notes": "Ballasted double track, timber ties, chain link fence each side, side-mounted catenary poles with a single bracket arm, overhead contact and messenger wires. Station platforms widen it further. THIS is the Comm Ave median on the BU stretch, as opposed to the park mall in Back Bay."
+        },
+        {
+          "element": "eastbound travel lanes",
+          "approx_width_m": 6.5,
+          "notes": "Two lanes"
+        },
+        {
+          "element": "parking",
+          "approx_width_m": 2.4,
+          "notes": "Kerbside"
+        },
+        {
+          "element": "south sidewalk",
+          "approx_width_m": 3.5,
+          "notes": "Concrete, not surveyed in detail on this block"
+        }
+      ],
+      "cross_section_changes": "The reservation widens at each station to carry the platforms. The bike lane is present on this stretch but was not continuous in every frame I opened.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.35035,-71.10850,3a,80y,350h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "GSU plaza: brick paving, bike racks, banners, lamp type, green bike lane",
+          "capture_date": "2026-09"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Exact widths",
+          "Bins",
+          "Bus stop furniture",
+          "South sidewalk of this block",
+          "Whether the bike lane runs the full block"
+        ]
+      }
+    }
+  ]
+}

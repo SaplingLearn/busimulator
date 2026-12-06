@@ -1,0 +1,118 @@
+{
+  "schema_version": "2.0",
+  "generated": "2026-12-05",
+  "scope": "Green Line B branch, Kenmore to StuVi",
+  "status": "PARTIAL. Portal approach, Blandford Street and BU Central surveyed. BU East, Amory Street, car front views and the Kenmore bus canopy are not yet surveyed.",
+  "surveyed": ["portal_approach", "blandford_street", "bu_central", "reservation", "catenary", "fencing", "one_car_type_side_view"],
+  "not_surveyed": ["portal_mouth_itself", "bu_east", "amory_street", "car_front_views", "car_coupling", "kenmore_bus_canopy", "kenmore_station_entrances"],
+  "portal": {
+    "location_free_text": "The B branch runs in tunnel through Kenmore Square and surfaces west of it, in an open cut on the north side of Commonwealth Avenue, approaching Blandford Street. I surveyed the approach from Comm Ave at about 42.34905, -71.09955 looking east. I did not get a frame of the tunnel mouth itself.",
+    "approach_description": "The track sits in an open cut below roadway level, separated from the Comm Ave carriageway by a low concrete parapet wall topped with a metal guard railing. Shrub planting runs along the outside of the parapet. The cut descends eastward toward the tunnel mouth.",
+    "parapet": {"material": "concrete", "approx_height_mm": 1000, "topped_with": "metal guard railing, horizontal rail type, grey"},
+    "fence_style": "Low concrete parapet with a metal rail above, not chain link, on the roadway side",
+    "portal_mouth": "NOT SURVEYED",
+    "links": [
+      {"url": "https://www.google.com/maps/@42.34905,-71.09955,3a,80y,80h,98t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192", "tier": "LOOK ONLY", "view": "Looking east along Comm Ave at the open cut and parapet. US-20 painted on the roadway.", "capture_date": "2026-06"}
+    ],
+    "confidence": {"level": "low", "not_visible": ["The tunnel mouth itself", "Fencing detail at the portal", "Any signal or signage at the portal"]}
+  },
+  "stops": [
+    {
+      "name": "Blandford Street",
+      "cross_street": "Blandford Street",
+      "platform_arrangement": "side platforms",
+      "staggered_or_facing": "NOT CONFIRMED. Only one platform was in frame.",
+      "platform_length_m": null,
+      "platform_width_m": 3.0,
+      "platform_width_basis": "Estimated against the jersey barrier and track gauge in frame",
+      "platform_surface": "dark grey asphalt",
+      "platform_edge_treatment": "A wide painted warning band along the edge, then a pale concrete edge lip at the platform face. NOT a bumpy tactile dome panel. This matters for modelling: it is paint plus a concrete lip, not a truncated-dome strip.",
+      "tactile_strip_color_hex": "#E8B23A",
+      "tactile_strip_free_text": "Broad yellow painted band, roughly 600 mm wide, with a white or pale concrete strip outboard of it at the platform lip",
+      "shelter_design": "NOT SURVEYED at this stop",
+      "railings_and_fences": "Pipe railing along the back of the platform. A concrete jersey barrier at the platform end.",
+      "ramps": "NOT SURVEYED",
+      "sign_positions": "NOT SURVEYED",
+      "pedestrian_crossing_points": "NOT SURVEYED",
+      "other_equipment": "A tall stainless steel equipment cabinet stands at the platform end, brushed finish, louvred vents at the bottom. Distinctive and worth modelling.",
+      "rebuilt_2021": "Consistent with the post-2021 rebuild, but not confirmed against a before image",
+      "photo_date_checked": "2026-06",
+      "links": [
+        {"url": "https://www.google.com/maps/@42.34910,-71.09970,3a,80y,350h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192", "tier": "LOOK ONLY", "view": "Platform edge, track and the Questrom elevation behind", "capture_date": "2026-06"}
+      ],
+      "confidence": {"level": "low", "not_visible": ["Shelter", "Signs", "Ramps", "Opposite platform", "Platform length"]}
+    },
+    {
+      "name": "Boston University Central",
+      "cross_street": "Near St Mary's Street",
+      "platform_arrangement": "side platforms",
+      "staggered_or_facing": "NOT CONFIRMED",
+      "platform_length_m": null,
+      "platform_width_m": 3.0,
+      "platform_width_basis": "Estimated against the shelter bay spacing",
+      "platform_surface": "NOT CLEARLY VISIBLE, screened by the shelter windscreen",
+      "platform_edge_treatment": "NOT SURVEYED at this stop. Assume the Blandford treatment until checked.",
+      "tactile_strip_color_hex": null,
+      "shelter_design": "Open steel shelter. Bright red or vermilion steel posts and cantilever brackets. Roof is a ribbed standing-seam metal canopy, light grey, slightly curved in section, cantilevered off the red brackets. Windscreens are dark green painted steel frames holding large glass panels, divided into a regular grid of roughly square lights. A green bench sits inside. The colour pairing, red frame against green screens, is the single most recognisable thing about these stops.",
+      "shelter_colors": {"frame_hex": "#C0392B", "screen_frame_hex": "#3E6B4F", "roof_hex": "#B8BCBE"},
+      "railings_and_fences": "Black vertical-bar metal fence runs along the back of the platform, separating it from the roadway. Chain link is used along the reservation elsewhere, but at the platform itself it is the black bar fence.",
+      "ramps": "NOT SURVEYED",
+      "sign_positions": "A green station sign reading BU CENTRAL is mounted at mid-height on the shelter, facing the track, with GREEN LINE and branch text beneath it in smaller type.",
+      "pedestrian_crossing_points": "NOT SURVEYED",
+      "rebuilt_2021": "Yes, consistent with the post-2021 rebuild. The red-and-green steel shelter is the new design.",
+      "photo_date_checked": "2026-09",
+      "links": [
+        {"url": "https://www.google.com/maps/@42.34995,-71.10740,3a,80y,355h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192", "tier": "LOOK ONLY", "view": "Shelter, station sign, a train at the platform, catenary and the Gothic group behind", "capture_date": "2026-09"}
+      ],
+      "confidence": {"level": "medium", "not_visible": ["Platform surface and edge", "Ramps", "Platform length", "Opposite platform"]}
+    }
+  ],
+  "expected_stops_to_verify": ["Blandford Street", "Boston University East", "Boston University Central", "Amory Street"],
+  "verification_note": "Blandford Street and BU Central are confirmed present and in service as of the 2026 captures. BU East and Amory Street are not yet checked. Note that BU West and Saint Paul Street sit further west and may fall inside the Kenmore-to-StuVi stretch depending on where you end it.",
+  "reservation_between_stops": {
+    "surface": "Ballasted track. Grey crushed stone ballast, timber crossties with tie plates and spikes, running rail. Not paved, not grassed, on the stretch I surveyed.",
+    "surface_hex": "#8E8C86",
+    "tie_hex": "#6B5A46",
+    "fence_style": "Chain link along the reservation edge between stops, dark coated, roughly 1.2 m, on concrete or set directly in the ground. At stations this changes to a black vertical-bar fence. Low concrete kerbs separate the reservation from the carriageway in places.",
+    "catenary_poles": {
+      "position": "side, set along the reservation edge rather than between the tracks on the stretch surveyed",
+      "shape": "Plain cylindrical or slightly tapered poles, grey galvanised, with a single bracket arm reaching over the track. Some older timber poles remain further east.",
+      "spacing_m": null,
+      "spacing_note": "Not measured. Count pole-to-pole in the panos listed.",
+      "color_hex": "#8A8F92"
+    },
+    "wires": "Two-wire arrangement: a messenger wire above and a contact wire below, with droppers between. Additional span wires cross the roadway diagonally at intersections and are anchored to poles on the far side, which makes the overhead read as a web rather than a single line over the track.",
+    "links": [
+      {"url": "https://www.google.com/maps/@42.34990,-71.10640,3a,80y,352h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192", "tier": "LOOK ONLY", "view": "Ballast, ties, chain link fence, catenary pole and the wire web, with Marsh Chapel behind", "capture_date": "2026-09"}
+    ]
+  },
+  "trains": [
+    {
+      "car_type": "Low-floor articulated car, Type 8 or Type 9. I did not get close enough to the number boards to tell which.",
+      "side_profile": "Articulated, two body sections over an articulation joint. Low-floor centre section. Body sides are mostly flat with a slight tumblehome. Large side windows in a continuous band.",
+      "front_profile": "NOT SURVEYED",
+      "shape": "Long, low, articulated. Pantograph on the roof toward one end.",
+      "colors": [
+        {"element": "body", "hex": "#C9CDD0", "note": "Brushed silver or pale grey"},
+        {"element": "lower band", "hex": "#2E8B57", "note": "Green band below the window line, the MBTA Green Line identity colour"},
+        {"element": "end accent", "hex": "#C0392B", "note": "Red or orange accent at the car end"},
+        {"element": "window surround", "hex": "#2A2C2E", "note": "Dark surrounds"}
+      ],
+      "door_layout": "Multiple double-leaf doors per side, spaced along the body, with a wider door at the low-floor section",
+      "coupling": "NOT SURVEYED",
+      "roof_equipment": "Single-arm pantograph, roof-mounted HVAC boxes",
+      "links": [
+        {"url": "https://www.google.com/maps/@42.34995,-71.10740,3a,80y,355h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192", "tier": "LOOK ONLY", "view": "Full side profile at BU Central", "capture_date": "2026-09"},
+        {"url": "https://commons.wikimedia.org/wiki/File:MBTA_Green_Line_Pride_train_near_BU_East_June_2025.jpg", "tier": "OPEN", "author": "4300streetcar", "license": "CC BY 4.0", "view": "Type 7 in service on Comm Ave, current. Different car class from the one I saw, so the B branch runs a mixed fleet.", "capture_date": "2025-06-21"},
+        {"url": "https://commons.wikimedia.org/wiki/File:Inbound_train_at_BU_East,_July_2019.JPG", "tier": "OPEN", "author": "Pi.1415926535", "license": "CC BY-SA 3.0", "view": "Pre-2021 station layout. Outdated for platform work, fine for the car.", "capture_date": "2019-07-28"},
+        {"url": "https://commons.wikimedia.org/wiki/File:Outbound_train_at_BU_East,_July_2019.JPG", "tier": "OPEN", "author": "Pi.1415926535", "license": "CC BY-SA 3.0", "view": "Pre-2021 station layout", "capture_date": "2019-07-28"}
+      ],
+      "confidence": {"level": "medium", "not_visible": ["Exact car class", "Front end", "Coupling arrangement", "Interior"]}
+    }
+  ],
+  "kenmore": {
+    "bus_canopy": "NOT SURVEYED",
+    "station_entrances": "NOT SURVEYED",
+    "links": []
+  }
+}

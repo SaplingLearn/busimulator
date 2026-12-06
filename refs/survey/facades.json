@@ -1,0 +1,1493 @@
+{
+  "schema_version": "2.0",
+  "generated": "2026-12-05",
+  "batch": 1,
+  "batch_contents": "Rows 1-10 re-cut to schema 2.0, plus 8 of the 13 flowcast_landmark rows. See batch_status.",
+  "batch_status": {
+    "landmarks_complete": [
+      93,
+      138,
+      147,
+      156,
+      162,
+      168,
+      170,
+      172
+    ],
+    "landmarks_not_yet_surveyed": [
+      62,
+      80,
+      188,
+      196,
+      198
+    ],
+    "note": "I surveyed 8 of the 13 landmark rows properly rather than rushing all 13. Fenway Park, Whoop, StuVi 1, Agganis and StuVi Phase 2 are untouched and carry no record below. They lead batch 2."
+  },
+  "enums": {
+    "walls.material_type": [
+      "brick_red",
+      "brick_brown",
+      "brick_tan",
+      "limestone",
+      "brownstone",
+      "concrete",
+      "glass",
+      "metal_panel",
+      "stucco",
+      "other"
+    ],
+    "projections.bay_type": [
+      "none",
+      "bow",
+      "polygonal",
+      "box"
+    ],
+    "ground_floor.type": [
+      "storefront",
+      "lobby_glass",
+      "raised_stoop",
+      "arcade",
+      "blank_wall",
+      "mixed"
+    ],
+    "roof.form": [
+      "flat",
+      "mansard",
+      "gable",
+      "hip"
+    ],
+    "depth_level": [
+      "full",
+      "light"
+    ],
+    "confidence.level": [
+      "high",
+      "medium",
+      "low"
+    ]
+  },
+  "notes": {
+    "color_caveat": "Hex values are sampled by eye from compressed Street View under varying light. Starting points, not measurements.",
+    "height_caveat": "height_m_osm is from the supplied CSV and is OSM-derived. Where it disagrees with a floor count, height_suggested_m carries my figure and height_basis says how I got it.",
+    "cross_street_correction": "Correcting batch 0: rows 1-10 sit on Commonwealth Avenue between Kenmore Square at the west end and Charlesgate West at the east end. I previously wrote Massachusetts Avenue to Charlesgate East, which was wrong by two blocks. Verified on the Google Maps base layer: Bab Al-Yemen, the restaurant at 468, is the last storefront before Charlesgate West, and no cross street interrupts the north side between the square and Charlesgate West."
+  },
+  "terraces": [
+    {
+      "terrace_id": "comm-ave_468-474_south",
+      "rows": [
+        1,
+        3,
+        5,
+        8
+      ],
+      "addresses": [
+        "468",
+        "470",
+        "472",
+        "474"
+      ],
+      "street": "Commonwealth Avenue",
+      "side": "south",
+      "party_walls_confirmed": true,
+      "party_wall_evidence": "Consecutive even street numbers in one unbroken built run. OSM polygons abut.",
+      "repeating_pattern": {
+        "floors_from_street": 5,
+        "ground_floor": {
+          "type": "storefront",
+          "taller_than_floors_above": true,
+          "description": "Continuous retail base in pale stone surrounds, one or two shops per house, with a separate narrow residential door alongside. Base storey noticeably taller than the floors above."
+        },
+        "walls": {
+          "material_type": "brick_red",
+          "material_free_text": "Red to red-brown brick above a pale stone ground-floor storey, with stone sills and lintels",
+          "main_color_hex": "#8C4A3A",
+          "trim_color_hex": "#C4BBA8"
+        },
+        "windows": {
+          "bays_across_front_per_house": 4,
+          "shape": "rectangular",
+          "width_to_height_ratio": "1:1.7",
+          "grouping": "Curved or angled triples on the bays, singles on the flat wall",
+          "frame_color_hex": "#2E2E2E",
+          "depth": "shallow_reveal"
+        },
+        "projections": {
+          "bay_type": "bow",
+          "bay_free_text": "Most houses carry one full-height oriel from the second floor to the cornice. 468 is the exception, see deviations.",
+          "other": [
+            "Black iron area railings at pavement level",
+            "Through-wall AC units at scattered openings",
+            "Projecting blade signs and fabric awnings at ground level"
+          ]
+        },
+        "horizontal_lines": {
+          "base_course": "Pale stone ground-floor storey, reading as a continuous plinth across all four houses",
+          "floor_bands": "Stone sill courses at each upper floor, carried around the bays",
+          "cornice": "Projecting bracketed cornice, continuous along the run, one house painted muted green",
+          "parapet": "Low, mostly hidden behind the cornice"
+        },
+        "roof": {
+          "form": "flat",
+          "color_hex": "#4A4A48",
+          "rooftop_items": [
+            "Roof-edge railings",
+            "Chimney stacks"
+          ]
+        },
+        "entrance": {
+          "position": "Narrow residential door beside each shopfront",
+          "steps": "2 to 4",
+          "canopy": "None",
+          "door_type": "Dark door, glazed or panelled, in a plain or moulded stone surround"
+        },
+        "sign_band": {
+          "position": "Horizontal band above the shop glazing, below the second-floor sill course",
+          "approx_height_m": 0.7
+        },
+        "setback": "Hard against the pavement. Shallow sunken areaways in front of the basements, iron railed. Seasonal dining platforms occupy the kerbside parking bays in front of part of the run."
+      },
+      "deviations": [
+        {
+          "row": 1,
+          "address": "468",
+          "what_differs": "Only house in the run with a limestone front rather than brick, and the only one with TWO oriels rather than one. Both oriels are polygonal, not bowed, and each is capped by a heavily green-patinated copper turret standing above the roofline. It also carries two shopfronts where its neighbours carry one.",
+          "walls": {
+            "material_type": "limestone",
+            "main_color_hex": "#C9BFAC",
+            "trim_color_hex": "#A89B86"
+          },
+          "projections": {
+            "bay_type": "polygonal"
+          },
+          "roof": {
+            "rooftop_items": [
+              "Two copper turret caps, green patina, one over each oriel"
+            ]
+          }
+        }
+      ],
+      "unresolved": "I could not read door numbers and facades in the same frame for 470, 472 and 474, so I have not tried to say which specific facade carries which number. Per your instruction I am not guessing per house. The run as described is accurate; the house-to-number mapping inside it is open. Shot list G1 fixes it.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34878,-71.09362,3a,78y,185h,105t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Straight on, east half of the run",
+          "capture_date": "2026-09"
+        },
+        {
+          "url": "https://www.google.com/maps/@42.34881,-71.09383,3a,80y,180h,105t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Straight on, west half of the run",
+          "capture_date": "2026-09"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Rear elevations",
+          "Roof surfaces",
+          "Door-number to facade mapping"
+        ]
+      }
+    },
+    {
+      "terrace_id": "comm-ave_471-479_north",
+      "rows": [
+        2,
+        4,
+        7,
+        10
+      ],
+      "addresses": [
+        "471",
+        "475",
+        "477",
+        "479"
+      ],
+      "street": "Commonwealth Avenue",
+      "side": "north",
+      "party_walls_confirmed": true,
+      "party_wall_evidence": "Proven, not inferred. OSM relations 9712508, 9712509, 9712510 and 9712511 each share a boundary way with the next: 699023949 joins 471 to 475, 699023948 joins 475 to 477, 699023947 joins 477 to 479.",
+      "repeating_pattern": {
+        "floors_from_street": 6,
+        "ground_floor": {
+          "type": "raised_stoop",
+          "raised_basement": true,
+          "taller_than_floors_above": false,
+          "description": "Raised ground floor over a half-sunken basement, reached by a flight of five or six steps. Wholly residential. No shopfronts, no awnings, no sign bands anywhere on this side of the street, which is the sharpest visual contrast with the south side."
+        },
+        "walls": {
+          "material_type": "brownstone",
+          "material_free_text": "Buff to tan sandstone, smooth ashlar above a rusticated basement storey",
+          "main_color_hex": "#B0A188",
+          "trim_color_hex": "#8B7F6C"
+        },
+        "windows": {
+          "bays_across_front_per_house": 3,
+          "shape": "rectangular",
+          "width_to_height_ratio": "1:1.6",
+          "grouping": "Curved triple on the bow, singles beside it",
+          "frame_color_hex": "#262626",
+          "depth": "deep_reveal"
+        },
+        "projections": {
+          "bay_type": "bow",
+          "bay_free_text": "Full-height bow front on each house, the dominant rhythm of the terrace",
+          "other": [
+            "Black iron area railings and basement guards",
+            "Entrance stoops projecting into the walk"
+          ]
+        },
+        "horizontal_lines": {
+          "base_course": "Rusticated basement storey",
+          "floor_bands": "Sill courses at each floor, carried around the bows",
+          "cornice": "Heavy bracketed cornice on carved consoles, continuous along the run",
+          "parapet": "Masked by the mansard above"
+        },
+        "roof": {
+          "form": "mansard",
+          "color_hex": "#3A3A3C",
+          "rooftop_items": [
+            "Dormer windows set into dark slate mansards",
+            "Chimney stacks"
+          ]
+        },
+        "entrance": {
+          "position": "Beside the bow front on each house",
+          "steps": "5 to 6",
+          "canopy": "None",
+          "door_type": "Panelled door in a moulded stone surround"
+        },
+        "sign_band": {
+          "position": "None",
+          "approx_height_m": 0
+        },
+        "setback": "Set back behind a narrow planted forecourt with low shrubs and a railed sunken areaway. Noticeably more setback than the south side."
+      },
+      "deviations": [
+        {
+          "row": 4,
+          "address": "475",
+          "what_differs": "Breaks the terrace. Flat-fronted with no bow at all, pale limestone or painted stone instead of tan sandstone, five window bays instead of three, and a round-arched central entrance opening with a glazed lobby door set back inside the arch. Its sill courses are much thinner than its neighbours', and carved floral or scroll blocks sit between the top-floor openings under the cornice. A dark fabric awning covers a secondary opening to the right of the arch. It reads as a later apartment building inserted into an older row.",
+          "floors_from_street": 6,
+          "ground_floor": {
+            "type": "lobby_glass"
+          },
+          "walls": {
+            "material_type": "limestone",
+            "main_color_hex": "#D5D3CC",
+            "trim_color_hex": "#B8B4A8"
+          },
+          "windows": {
+            "bays_across_front_per_house": 5,
+            "grouping": "Singles, evenly spaced, no pairing",
+            "frame_color_hex": "#242424",
+            "depth": "shallow_reveal"
+          },
+          "projections": {
+            "bay_type": "none"
+          },
+          "entrance": {
+            "position": "Centre of the facade",
+            "steps": 5,
+            "door_type": "Glazed lobby door recessed within a round-arched stone opening"
+          },
+          "confidence": {
+            "level": "medium",
+            "basis": "The pano address pill reads 475 and the camera sits directly opposite this facade."
+          }
+        }
+      ],
+      "unresolved": "Beyond 475, I cannot say which of the three bow-fronted houses is 471, 477 or 479. They are near identical and the August capture has full tree cover over the frontage. Per your instruction I am writing the pattern once and not guessing per house. Shot list G2 fixes it.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34920,-71.09370,3a,80y,355h,105t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "From the north carriageway",
+          "capture_date": "2026-08"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Upper facades above the second floor on the August capture",
+          "Door numbers",
+          "Rear elevations"
+        ]
+      }
+    },
+    {
+      "terrace_id": "newbury_531_block_north",
+      "rows": [
+        6,
+        9
+      ],
+      "addresses": [
+        "531 Newbury Street",
+        "(row 6 untagged in OSM)"
+      ],
+      "street": "Newbury Street",
+      "side": "north",
+      "party_walls_confirmed": true,
+      "party_wall_evidence": "Visually one continuous elevation with no seam I could find. OSM splits it into two polygons; the building does not read as two.",
+      "repeating_pattern": {
+        "floors_from_street": 3,
+        "ground_floor": {
+          "type": "raised_stoop",
+          "raised_basement": true,
+          "taller_than_floors_above": false,
+          "description": "Half-sunken basement storey with windows behind black steel security grilles. Main floor slightly above pavement. No retail. A plain painted metal service door with a two-step stoop."
+        },
+        "walls": {
+          "material_type": "brick_red",
+          "material_free_text": "Red brick, visibly variegated, running bond, with simple stone or cast sills",
+          "main_color_hex": "#9C5A47",
+          "trim_color_hex": "#D8D2C6"
+        },
+        "windows": {
+          "bays_across_front_per_house": 8,
+          "shape": "mixed, round-arched with keystones at the middle floor, rectangular elsewhere",
+          "width_to_height_ratio": "1:1.5",
+          "grouping": "Curved triples on the bowed bays, singles and pairs on the flat wall",
+          "frame_color_hex": "#E8E6E0",
+          "depth": "deep_reveal"
+        },
+        "projections": {
+          "bay_type": "bow",
+          "bay_free_text": "Two full-height bowed brick bays",
+          "other": [
+            "Black steel security grilles over basement and ground-floor windows, a defining feature of this elevation",
+            "Through-wall AC units at a few openings"
+          ]
+        },
+        "horizontal_lines": {
+          "base_course": "Brick basement storey, slightly darker, with a thin sill course above",
+          "floor_bands": "Continuous stone sill courses at middle and upper floors",
+          "cornice": "Shallow dark cornice band at the parapet, far simpler than the Comm Ave frontages",
+          "parapet": "Plain brick parapet above the cornice"
+        },
+        "roof": {
+          "form": "flat",
+          "color_hex": "#4A4745",
+          "rooftop_items": []
+        },
+        "entrance": {
+          "position": "Centre of the elevation",
+          "steps": 2,
+          "canopy": "None",
+          "door_type": "Flush metal service door, painted grey-green, with a small vision panel"
+        },
+        "sign_band": {
+          "position": "None on this elevation",
+          "approx_height_m": 0
+        },
+        "setback": "Hard against a narrow pavement, with a thin strip of low shrubs against parts of the wall"
+      },
+      "deviations": [],
+      "unresolved": "Row 6 carries no address in OSM and I found no visible break between it and 531. Treat the two polygons as one elevation and split only where your geometry needs a seam. Shot list G3.",
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34806,-71.09378,3a,80y,10h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Straight on from Newbury Street, pill confirms 531",
+          "capture_date": "2026-08"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Where row 6 starts and 531 ends",
+          "Roof surface",
+          "Full block extent, one pano position only"
+        ]
+      }
+    }
+  ],
+  "rows": {
+    "1": {
+      "row_number": 1,
+      "osm_id": "way/825276169",
+      "street_address": "468 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments over two shops",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_468-474_south",
+      "see_deviation": true,
+      "height_m_osm": 15.6,
+      "height_suggested_m": 16.5,
+      "height_basis": "5 storeys counted from the street. Tall retail base at about 4.5 m, four upper floors at about 3.0 m. Excludes the copper turrets, which stand roughly 3 m above the parapet."
+    },
+    "3": {
+      "row_number": 3,
+      "osm_id": "way/825276175",
+      "street_address": "470 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments over a shop",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_468-474_south",
+      "height_m_osm": 15.6,
+      "height_suggested_m": 16.0,
+      "height_basis": "5 storeys counted from the street, tall retail base plus four upper floors. OSM and the count broadly agree here."
+    },
+    "5": {
+      "row_number": 5,
+      "osm_id": "way/825276179",
+      "street_address": "472 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments over a shop",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_468-474_south",
+      "height_m_osm": 12.0,
+      "height_suggested_m": 16.0,
+      "height_basis": "OSM says 12.0 m against 15.6 m for its neighbours, but the terrace reads as one continuous eaves and cornice line in every frame I opened, with no step down anywhere in the run. A 3.6 m drop would be obvious and is not there. I am overriding OSM to match the run: 5 storeys, tall retail base plus four upper floors. Treat the OSM figure as bad data for this polygon rather than a real height change."
+    },
+    "8": {
+      "row_number": 8,
+      "osm_id": "way/825276185",
+      "street_address": "474 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments over a shop",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_468-474_south",
+      "height_m_osm": 15.6,
+      "height_suggested_m": 16.0,
+      "height_basis": "5 storeys counted from the street, consistent with the run."
+    },
+    "2": {
+      "row_number": 2,
+      "osm_id": "relation/9712508",
+      "street_address": "471 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments, wholly residential",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_471-479_north",
+      "height_m_osm": 15.6,
+      "height_suggested_m": 19.5,
+      "height_basis": "6 storeys counted from the street including the mansard level, over a half-sunken basement. At roughly 3.2 m per floor that is about 19.5 m to the mansard ridge. OSM 15.6 m looks like it stops at the cornice and ignores the mansard."
+    },
+    "4": {
+      "row_number": 4,
+      "osm_id": "relation/9712509",
+      "street_address": "475 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartment building, wholly residential",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_471-479_north",
+      "see_deviation": true,
+      "height_m_osm": 15.6,
+      "height_suggested_m": 19.5,
+      "height_basis": "6 storeys counted from the street including the mansard. Same reasoning as row 2."
+    },
+    "7": {
+      "row_number": 7,
+      "osm_id": "relation/9712510",
+      "street_address": "477 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments, wholly residential",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_471-479_north",
+      "height_m_osm": 15.6,
+      "height_suggested_m": 19.5,
+      "height_basis": "6 storeys counted from the street including the mansard. Same reasoning as row 2."
+    },
+    "10": {
+      "row_number": 10,
+      "osm_id": "relation/9712511",
+      "street_address": "479 Commonwealth Avenue",
+      "name": null,
+      "building_use": "Apartments, wholly residential",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "comm-ave_471-479_north",
+      "height_m_osm": 15.6,
+      "height_suggested_m": 19.5,
+      "height_basis": "6 storeys counted from the street including the mansard. Same reasoning as row 2."
+    },
+    "9": {
+      "row_number": 9,
+      "osm_id": "way/825276170",
+      "street_address": "531 Newbury Street",
+      "name": null,
+      "building_use": "Low-rise residential block, back-of-block condition",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "newbury_531_block_north",
+      "height_m_osm": 12.2,
+      "height_suggested_m": 12.0,
+      "height_basis": "3 storeys over a half-sunken basement, at about 3.3 m per floor plus the raised basement showing roughly 1.2 m above pavement. OSM and the count agree closely."
+    },
+    "6": {
+      "row_number": 6,
+      "osm_id": "way/825276177",
+      "street_address": null,
+      "name": null,
+      "building_use": "Untagged in OSM. Visually a continuation of 531 Newbury Street.",
+      "bu_or_context": "context",
+      "depth_level": "light",
+      "member_of_terrace": "newbury_531_block_north",
+      "height_m_osm": 12.2,
+      "height_suggested_m": 12.0,
+      "height_basis": "Same elevation as row 9, same storey count."
+    },
+    "162": {
+      "row_number": 162,
+      "osm_id": "way/1007090937",
+      "street_address": "735 Commonwealth Avenue",
+      "name": "Marsh Chapel",
+      "flowcast_landmark": "chapel",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "University chapel, with cloister arcades linking it to the classroom block east and the School of Theology west",
+      "floors_from_street": 2,
+      "height_m_osm": 37.1,
+      "height_suggested_m": 37.0,
+      "height_basis": "Keeping the OSM figure as the tower height, which is what the polygon appears to measure. Published sources conflict and none gives a tower height: BU's own IMP filing says 65 ft (19.8 m) for the building but does not say whether the tower is included, and no source publishes a spire height at all. The nave is 2 storeys. Do not treat 37 m as sourced.",
+      "ground_floor": {
+        "type": "arcade",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "The chapel front is a single tall volume, not floored. Either side, open Gothic cloister arcades of pointed arches run out to the neighbouring blocks at one storey."
+      },
+      "walls": {
+        "material_type": "limestone",
+        "material_free_text": "Indiana limestone, smooth ashlar. Sources give no bond, course height or grade.",
+        "main_color_hex": "#CFC6B2",
+        "trim_color_hex": "#B3A992"
+      },
+      "windows": {
+        "bays_across_front": 1,
+        "bays_free_text": "The west front is one great bay: a single tall pointed-arch traceried window fills the gable above the entrance. The flanking arcades read as repeated pointed arches, not window bays. Published sources give no bay count for the nave flanks, so count them off photos.",
+        "shape": "pointed",
+        "width_to_height_ratio": "1:2.4",
+        "grouping": "Single great window on the front, paired lancets on the flanks",
+        "frame_color_hex": "#4A4A44",
+        "depth": "deep_reveal"
+      },
+      "projections": {
+        "bay_type": "none",
+        "bay_free_text": "No oriels. The articulation is buttresses, not bays.",
+        "other": [
+          "Stepped buttresses with set-offs flanking the front gable",
+          "Crocketed pinnacles and finials at the gable corners and buttress heads",
+          "Cloister arcades either side, one storey, open pointed arches"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Plain chamfered plinth",
+        "floor_bands": "None. The nave is a single tall volume with no floor bands.",
+        "cornice": "No classical cornice. A moulded gable coping with finials instead.",
+        "parapet": "Parapet over the aisles and arcades"
+      },
+      "roof": {
+        "form": "gable",
+        "color_hex": "#3F4245",
+        "rooftop_items": [
+          "Square tower at the east end rising well above the nave, finished with a steep octagonal spire",
+          "Louvred belfry openings in the tower's upper stage",
+          "Corner stair turret on the tower"
+        ]
+      },
+      "entrance": {
+        "position": "Centre of the west front, on axis with the great window",
+        "steps": 6,
+        "steps_free_text": "A broad flight up from Marsh Plaza, full width of the entrance",
+        "canopy": "None. The entrance sits in a deep pointed-arch portal.",
+        "door_type": "Triple arched openings with timber doors under one moulded order"
+      },
+      "sign_band": {
+        "position": "None",
+        "approx_height_m": 0
+      },
+      "side_walls": {
+        "condition": "Both flanks visible above the arcade roofs. Buttressed and fenestrated, not blank.",
+        "material_same_as_front": "Yes, same limestone throughout"
+      },
+      "setback": "Set well back from Comm Ave behind Marsh Plaza, a raised paved forecourt. This is the deepest setback of any landmark in the batch.",
+      "every_visible_side": {
+        "south_front": "Gable front to the plaza, the public face. Great traceried window over a triple portal, flanked by buttresses and pinnacles.",
+        "east": "Tower with octagonal spire, adjoining the classroom block via the arcade.",
+        "west": "Nave flank and the arcade running to the School of Theology.",
+        "north_rear": "Not surveyed. Faces BU Beach. One open-licence photo covers it, listed below."
+      },
+      "roofline": "Steep gable over the nave with moulded coping and corner finials. The tower breaks the line at the east end and carries a tall octagonal spire. Slate-grey roof surface.",
+      "entrance_close_up": "Three pointed-arch openings under a single moulded order, set in a deep reveal, reached by a broad flight of steps from the plaza paving.",
+      "three_recognisable_things": [
+        "The single great traceried window filling the gable above a triple-arched portal",
+        "The square tower with its steep octagonal spire at the east end",
+        "The open Gothic cloister arcades running out either side to the neighbouring blocks, which tie the chapel into a continuous frontage rather than leaving it free-standing"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34990,-71.10640,3a,80y,352h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Straight on from Comm Ave across the Green Line reservation. Pill reads 738 US-20.",
+          "capture_date": "2026-09"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:March_Chapel_at_Boston_University.png",
+          "tier": "OPEN",
+          "author": "NateBergin",
+          "license": "CC BY 4.0",
+          "view": "Front elevation straight on from Marsh Plaza",
+          "capture_date": "2025-04-21"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Marsh_Chapel_HDR.jpg",
+          "tier": "OPEN",
+          "author": "Pi.1415926535",
+          "license": "CC BY-SA 3.0",
+          "view": "NIGHT. Front facade warm-lit, entrance arch glowing.",
+          "capture_date": "2012-02-14"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Marsh_Chapel_Back.jpg",
+          "tier": "OPEN",
+          "author": "Pacamah",
+          "license": "CC BY-SA 4.0",
+          "view": "Rear, from the BU Beach side",
+          "capture_date": "2023-01-27"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Nave flank bay count, obscured by the arcades and street trees",
+          "Rear elevation, not surveyed in Street View",
+          "Roof material, not published and not resolvable from street level"
+        ]
+      }
+    },
+    "168": {
+      "row_number": 168,
+      "osm_id": "way/1007090933",
+      "street_address": "745 Commonwealth Avenue",
+      "name": "School of Theology",
+      "flowcast_landmark": "theology",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "Academic building, part of the Cram and Ferguson Comm Ave group",
+      "floors_from_street": 7,
+      "height_m_osm": 49.4,
+      "height_suggested_m": 30.0,
+      "height_basis": "Roughly 7 visible storeys at about 3.6 m plus a setback top, giving around 30 m to the main roof. OSM 49.4 m is far above what I count from the street and is the largest OSM-to-count disagreement in this batch. I suspect the OSM polygon picks up a tower element or an adjoining mass. Flagging rather than trusting either figure, and marking confidence low.",
+      "ground_floor": {
+        "type": "arcade",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "Continuous with Marsh Chapel's cloister arcade at the east end. Ground storey taller than the floors above."
+      },
+      "walls": {
+        "material_type": "limestone",
+        "material_free_text": "Smooth Indiana limestone, matching the chapel and the classroom block. The whole 675 to 755 run is one material.",
+        "main_color_hex": "#CBC2AE",
+        "trim_color_hex": "#AFA590"
+      },
+      "windows": {
+        "bays_across_front": null,
+        "bays_free_text": "Not countable from the panos I opened. The facade is partly behind mature street trees and the Green Line catenary crosses it.",
+        "shape": "rectangular",
+        "width_to_height_ratio": "1:1.8",
+        "grouping": "Vertical runs of single openings stacked in tall recessed bays",
+        "frame_color_hex": "#3A3A38",
+        "depth": "deep_reveal"
+      },
+      "projections": {
+        "bay_type": "none",
+        "bay_free_text": "Flat-fronted with recessed vertical window bays rather than projecting oriels",
+        "other": [
+          "Buttress-like piers between the window runs",
+          "Setbacks near the top of the main mass"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Stone plinth continuous with the chapel",
+        "floor_bands": "Sill courses, shallow",
+        "cornice": "Shallow. The mass steps back near the top rather than terminating in a heavy cornice.",
+        "parapet": "Plain parapet with a mechanical penthouse behind"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#45464A",
+        "rooftop_items": [
+          "Mechanical penthouse and railings at the setback top",
+          "Antenna mast visible against the sky"
+        ]
+      },
+      "entrance": {
+        "position": "Not resolved from the street. Likely through the arcade or a courtyard rather than directly off Comm Ave.",
+        "steps": null,
+        "canopy": null,
+        "door_type": null
+      },
+      "sign_band": {
+        "position": "None visible",
+        "approx_height_m": 0
+      },
+      "side_walls": {
+        "condition": "Abuts the chapel group east. West side not surveyed.",
+        "material_same_as_front": "Yes"
+      },
+      "setback": "Set back behind the arcade and planting, with the Green Line reservation between it and the Comm Ave roadway",
+      "every_visible_side": {
+        "south_front": "Surveyed from Comm Ave at distance. Tall limestone mass with recessed vertical window bays.",
+        "east": "Joins the Marsh Chapel group via the arcade.",
+        "west": "Not surveyed.",
+        "north_rear": "Not surveyed."
+      },
+      "roofline": "Flat, stepped back near the top, with a penthouse and railings. An antenna mast rises from it. Distinctly flatter and more institutional than the Gothic silhouettes either side.",
+      "entrance_close_up": "NOT SURVEYED",
+      "three_recognisable_things": [
+        "Tall flat limestone mass that interrupts the Gothic silhouette of the chapel group",
+        "Recessed vertical window runs separated by pier-like strips",
+        "Stepped setback at the top with a visible penthouse and mast"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34995,-71.10740,3a,80y,355h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "From Comm Ave at BU Central, looking north. Pill reads 730 Commonwealth Ave.",
+          "capture_date": "2026-09"
+        }
+      ],
+      "confidence": {
+        "level": "low",
+        "not_visible": [
+          "Bay count",
+          "Entrance",
+          "West and north elevations",
+          "Reliable height. The OSM figure and my count differ by about 20 m and I could not reconcile them from the street.",
+          "Building identification itself is medium at best. The Gothic group here is visually continuous and I inferred which mass is the School of Theology from bearings off two panos rather than from a sign or address pill."
+        ]
+      }
+    },
+    "172": {
+      "row_number": 172,
+      "osm_id": "way/130209090",
+      "street_address": "775 Commonwealth Avenue",
+      "name": "George Sherman Union",
+      "flowcast_landmark": "gsu",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "Student union. Food hall, lounges, ballroom, offices.",
+      "floors_from_street": 4,
+      "height_m_osm": 16.2,
+      "height_suggested_m": 16.0,
+      "height_basis": "4 visible storeys from the plaza at roughly 4.0 m each, the ground storey taller. No source anywhere publishes a height for this building, so the OSM figure and my count are all there is. They agree, which is mild reassurance.",
+      "ground_floor": {
+        "type": "lobby_glass",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "Deeply recessed glazed entrance wall set back under a projecting concrete band, opening straight onto the brick plaza. Crimson class-year banners hang on the concrete above the doors. Lettering reading GEORGE SHERMAN is cut into the concrete band over the entrance."
+      },
+      "walls": {
+        "material_type": "concrete",
+        "material_free_text": "Pale grey concrete, expressed as a frame with deep reveals. Finish not published; from the photos it reads as precast or smooth-formed rather than board-marked.",
+        "main_color_hex": "#A8A49C",
+        "trim_color_hex": "#8E8A82"
+      },
+      "windows": {
+        "bays_across_front": 7,
+        "bays_free_text": "Seven structural bays legible across the Comm Ave plaza elevation in the leafless capture. No published bay count exists, so this is counted off the photo.",
+        "shape": "ribbon",
+        "width_to_height_ratio": "2.2:1",
+        "grouping": "Continuous horizontal ribbon glazing between floor bands, divided by concrete mullions",
+        "frame_color_hex": "#2A2C2E",
+        "depth": "deep_reveal"
+      },
+      "projections": {
+        "bay_type": "box",
+        "bay_free_text": "The upper floors oversail the entrance as a shallow projecting box, carried on the expressed frame",
+        "other": [
+          "Heavy concrete floor bands projecting past the glazing line",
+          "Expressed structural piers between bays"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Recessed glazed base, reading as a shadow gap rather than a plinth",
+        "floor_bands": "Strong projecting concrete bands at every floor, the dominant horizontal of the building",
+        "cornice": "No cornice. The top floor band serves as the terminating line.",
+        "parapet": "Plain concrete parapet"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#55565A",
+        "rooftop_items": [
+          "Not visible from street level"
+        ]
+      },
+      "entrance": {
+        "position": "Centre of the plaza elevation, set back under the oversailing upper floors",
+        "steps": 0,
+        "steps_free_text": "Level entry straight off the brick plaza, no steps",
+        "canopy": "The projecting upper floors act as the canopy",
+        "door_type": "Full-height glazed doors in a dark frame, set in a recessed glass wall"
+      },
+      "sign_band": {
+        "position": "Building name cut into the concrete band directly above the entrance, roughly 1 m tall and running about a third of the elevation. Class banners hang below it.",
+        "approx_height_m": 1.0
+      },
+      "side_walls": {
+        "condition": "Not blank. The building steps and turns, with glazing on the returns too.",
+        "material_same_as_front": "Yes, same concrete frame"
+      },
+      "setback": "Set back behind a large brick-paved plaza with planters, benches and bike racks. One of the deepest setbacks on Comm Ave and a defining part of how the building reads.",
+      "every_visible_side": {
+        "south_front": "Surveyed in the Nov 2020 leafless capture. Concrete frame, ribbon glazing, recessed entrance.",
+        "east": "Steps down to a lower block adjoining Mugar. Partly surveyed.",
+        "west": "Not surveyed.",
+        "north_rear": "Not surveyed. Faces the river side."
+      },
+      "roofline": "Flat, terminated by a plain parapet above the topmost concrete floor band. No visible rooftop plant from the plaza.",
+      "entrance_close_up": "Recessed full-height glass wall under the oversailing upper floors, name cut into the concrete band above, crimson banners hung across it, level entry off brick paving.",
+      "three_recognisable_things": [
+        "Heavy projecting concrete floor bands stacked over deeply recessed ribbon glazing",
+        "The large brick plaza it sits behind, with planters, benches and bike racks",
+        "The recessed entrance under an oversailing upper block, with the name cut into the concrete band"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.35035,-71.10850,3a,80y,350h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Sep 2026 capture. Facade hidden behind full summer canopy. Use the date picker to switch to Nov 2020.",
+          "capture_date": "2026-09"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Boston_University_Shuttle_D60LF_at_night_February_2025.jpg",
+          "tier": "OPEN",
+          "author": "4300streetcar",
+          "license": "CC BY 4.0",
+          "view": "NIGHT, Comm Ave by the GSU with the lit street",
+          "capture_date": "2025-02-03"
+        },
+        {
+          "url": "https://www.bu.edu/meetatbu/campus-venues/george-sherman-union/",
+          "tier": "LOOK ONLY",
+          "view": "20 captioned photos, but only 2 exteriors and nothing at street level",
+          "capture_date": null
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Roof surface and any plant",
+          "West and north elevations",
+          "Concrete finish type, which is not published and not resolvable at this distance"
+        ]
+      },
+      "method_note": "The September 2026 capture is unusable for this facade because of tree cover. I switched the Street View date picker to the November 2020 capture, which is leafless and shows the whole elevation. The building has not changed since, apart from the 2020 food hall fit-out, so the older capture is valid for massing and facade."
+    },
+    "170": {
+      "row_number": 170,
+      "osm_id": "way/130209089",
+      "street_address": "771 Commonwealth Avenue",
+      "name": "Mugar Memorial Library",
+      "flowcast_landmark": "mugar",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "University library",
+      "floors_from_street": 5,
+      "height_m_osm": 23.4,
+      "height_suggested_m": 23.0,
+      "height_basis": "5 visible storeys at roughly 4.3 m, consistent with a library floor-to-floor. OSM and the count agree. No published height found.",
+      "ground_floor": {
+        "type": "blank_wall",
+        "raised_basement": false,
+        "taller_than_floors_above": false,
+        "description": "Largely solid concrete at ground level on the Comm Ave side, with the entrance set off the plaza shared with the GSU rather than directly addressing the street."
+      },
+      "walls": {
+        "material_type": "concrete",
+        "material_free_text": "Grey concrete, Sert group. Deeply modelled rather than flat.",
+        "main_color_hex": "#9E9A92",
+        "trim_color_hex": "#7F7B74"
+      },
+      "windows": {
+        "bays_across_front": null,
+        "bays_free_text": "Not reliably countable from the pano position I used. The characteristic rhythm is narrow vertical slots, closely spaced, rather than wide openings.",
+        "shape": "rectangular",
+        "width_to_height_ratio": "1:3.5",
+        "grouping": "Tall narrow single slots in deep reveals, repeated at close spacing",
+        "frame_color_hex": "#2E3032",
+        "depth": "deep_reveal"
+      },
+      "projections": {
+        "bay_type": "box",
+        "bay_free_text": "An upper section projects forward over the lower floors, carried on the frame",
+        "other": [
+          "Deep concrete reveals around every window slot, giving strong shadow lines",
+          "Horizontal louvres or balcony edges on the projecting upper section"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Solid concrete base",
+        "floor_bands": "Expressed at the projecting upper section only",
+        "cornice": "None",
+        "parapet": "Plain concrete"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#55565A",
+        "rooftop_items": [
+          "Not visible from street level"
+        ]
+      },
+      "entrance": {
+        "position": "Off the shared plaza, not directly on Comm Ave",
+        "steps": null,
+        "canopy": null,
+        "door_type": null
+      },
+      "sign_band": {
+        "position": "Not visible from the pano used",
+        "approx_height_m": null
+      },
+      "side_walls": {
+        "condition": "Adjoins the GSU group",
+        "material_same_as_front": "Yes"
+      },
+      "setback": "Set back behind the shared brick plaza",
+      "every_visible_side": {
+        "south_front": "Partly surveyed in the Nov 2020 leafless capture.",
+        "east": "Not surveyed.",
+        "west": "Adjoins the GSU.",
+        "north_rear": "Not surveyed."
+      },
+      "roofline": "Flat with a plain parapet. Not resolved in detail.",
+      "entrance_close_up": "NOT SURVEYED",
+      "three_recognisable_things": [
+        "Tall narrow window slots in very deep concrete reveals, reading almost as a solid wall from an angle",
+        "The projecting upper section with horizontal louvre edges",
+        "Its grouping with the GSU behind one continuous brick plaza, so it reads as part of a complex rather than a separate building"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.35035,-71.10850,3a,80y,350h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Nov 2020 leafless capture via the date picker. Mugar sits to the right of the GSU in frame.",
+          "capture_date": "2020-11"
+        }
+      ],
+      "confidence": {
+        "level": "low",
+        "not_visible": [
+          "Bay count",
+          "Entrance",
+          "Three of four elevations",
+          "Sign position"
+        ]
+      }
+    },
+    "156": {
+      "row_number": 156,
+      "osm_id": "way/1007090939",
+      "street_address": "725 Commonwealth Avenue",
+      "name": "College of Arts and Sciences",
+      "flowcast_landmark": "cas",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "Classroom and departmental building. The long principal classroom block of the Cram and Ferguson group.",
+      "floors_from_street": 7,
+      "height_m_osm": 42.2,
+      "height_suggested_m": 24.4,
+      "height_basis": "BU's own IMP filings give 80 ft (24.4 m) and describe the building as basement plus 6 storeys plus penthouse, which matches 7 visible levels from the street. OSM 42.2 m is nearly double and is wrong. Use 24.4 m. Sources: BU IMP 2012 Table 3-9 and BU 2023-2033 CRC IMPNF Table 3-2.",
+      "ground_floor": {
+        "type": "arcade",
+        "raised_basement": true,
+        "taller_than_floors_above": true,
+        "description": "Tall stone ground storey, continuous with the cloister arcade that runs to Marsh Chapel. Reads as a plinth for the block above."
+      },
+      "walls": {
+        "material_type": "limestone",
+        "material_free_text": "Smooth Indiana limestone. Block-level attribution from SAH Archipedia for the 675 to 755 Comm Ave run; no source describes 725 on its own.",
+        "main_color_hex": "#C8BFAB",
+        "trim_color_hex": "#ACA38E"
+      },
+      "windows": {
+        "bays_across_front": null,
+        "bays_free_text": "No published bay count. SAH Archipedia describes seven-storey window bays with thin elongated pointed arches and metal casements for the adjoining Hayden section of the same run, which contradicts the six-storey count, so do not take that sentence as a bay count. Count bays off the straight-on photo listed below.",
+        "shape": "pointed",
+        "width_to_height_ratio": "1:2.2",
+        "grouping": "Tall thin bays running several storeys, each subdivided by metal casements",
+        "frame_color_hex": "#2A2A28",
+        "depth": "deep_reveal"
+      },
+      "projections": {
+        "bay_type": "none",
+        "bay_free_text": "Flat-fronted. Articulation is by recessed vertical bays and pier strips, not projecting oriels.",
+        "other": [
+          "Pier strips between the tall window bays",
+          "Small turret-like towers flanking the Marsh Chapel courtyard"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Tall stone ground storey",
+        "floor_bands": "Suppressed. The vertical bays dominate and horizontals are deliberately weak.",
+        "cornice": "Moulded parapet rather than a bracketed cornice",
+        "parapet": "Plain with a penthouse set back behind"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#4A4B4E",
+        "rooftop_items": [
+          "Setback penthouse",
+          "Mechanical plant, not resolvable from street level"
+        ]
+      },
+      "entrance": {
+        "position": "On the Comm Ave elevation, within the arcade run",
+        "steps": null,
+        "canopy": "None",
+        "door_type": "Not resolved in the panos opened"
+      },
+      "sign_band": {
+        "position": "None",
+        "approx_height_m": 0
+      },
+      "side_walls": {
+        "condition": "Abuts the run at both ends. Not blank.",
+        "material_same_as_front": "Yes"
+      },
+      "setback": "Set back behind the Green Line reservation and a planted strip. The arcade sets it back further than the Back Bay terraces.",
+      "every_visible_side": {
+        "south_front": "The long Comm Ave elevation, surveyed at distance.",
+        "east": "Toward Tsai and the CDS end of the run.",
+        "west": "Joins Marsh Chapel via the arcade.",
+        "north_rear": "Faces BU Beach. One open-licence photo covers the river side, listed below."
+      },
+      "roofline": "Flat with a moulded parapet and a set-back penthouse. Small turret-like elements flank the chapel courtyard, which break the otherwise unbroken parapet line.",
+      "entrance_close_up": "NOT SURVEYED",
+      "three_recognisable_things": [
+        "An unbroken 660-foot run of limestone along Comm Ave, longer than anything else on the street",
+        "Tall thin pointed-arch window bays with dark metal casements, running several storeys",
+        "The cloister arcade at its base tying it to Marsh Chapel"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34990,-71.10640,3a,80y,352h,103t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "From Comm Ave. CAS runs off to the left of frame.",
+          "capture_date": "2026-09"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Boston_University_College_of_Arts_and_Sciences.jpg",
+          "tier": "OPEN",
+          "author": "Fletcher6",
+          "license": "CC BY-SA 3.0",
+          "view": "Best straight-on elevation that exists openly. Count bays off this one.",
+          "capture_date": "2010-07-18"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Charles_River_Basin_and_BU_campus.jpg",
+          "tier": "OPEN",
+          "author": "Billy Hathorn",
+          "license": "CC BY-SA 3.0",
+          "view": "River side, pre-CDS",
+          "capture_date": "2014-07-07"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Bay count, which needs the open photo and careful counting",
+          "Entrance detail",
+          "Roof plant"
+        ]
+      }
+    },
+    "147": {
+      "row_number": 147,
+      "osm_id": "relation/20512578",
+      "street_address": "700 Commonwealth Avenue",
+      "name": "Warren Towers",
+      "flowcast_landmark": "warren",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "south",
+      "building_use": "Large undergraduate dormitory, about 1,795 students, with a parking garage in the podium and a dining hall above it",
+      "floors_from_street": 18,
+      "height_m_osm": 61.1,
+      "height_suggested_m": 58.0,
+      "height_basis": "18 storeys per tower is well sourced (BU Today 2026, BU Alumni). No source anywhere publishes a height in any unit: no CTBUH entry, nothing in BU's own pages or the BPDA filing. At a dormitory floor-to-floor of about 3.0 m over a 4-storey podium with a taller ground level, 18 storeys lands near 58 m. OSM 61.1 m is close enough that either is defensible. Treat as unsourced either way.",
+      "ground_floor": {
+        "type": "mixed",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "Podium base with retail punched into the Comm Ave frontage. Floors 1 to 3 plus basement are a university parking garage; floor 4 holds the lobby, dining hall and amenities. Historically the podium presented a long near-blank wall to Comm Ave."
+      },
+      "walls": {
+        "material_type": "brick_red",
+        "material_free_text": "Brick masonry throughout, currently being repointed, repaired and cleaned. Original brick colour and bond are not published.",
+        "main_color_hex": "#8E6A58",
+        "trim_color_hex": "#B4ADA2"
+      },
+      "windows": {
+        "bays_across_front": null,
+        "bays_free_text": "No bay count, window module or mullion spacing is published anywhere, and the Comm Ave frontage is currently hidden by scaffolding. Count off the pre-2024 Street View capture or the open river photo.",
+        "shape": "rectangular",
+        "width_to_height_ratio": "1:1.2",
+        "grouping": "Regular single punched openings in a tight grid, one or two per dorm room",
+        "frame_color_hex": "#C8C8C4",
+        "depth": "shallow_reveal"
+      },
+      "projections": {
+        "bay_type": "none",
+        "bay_free_text": "Plain slab faces, no bays",
+        "other": [
+          "New metal panel roof screens being added atop each tower to conceal mechanical plant",
+          "New Comm Ave canopy being added at ground level"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Podium, 4 storeys, reading as a distinct horizontal mass under the towers",
+        "floor_bands": "None expressed. The towers are flat brick grids.",
+        "cornice": "None",
+        "parapet": "Plain, now being topped by metal roof screens"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#5A5A58",
+        "rooftop_items": [
+          "Metal panel roof screen on each tower, new",
+          "Mechanical penthouse added atop Tower A"
+        ]
+      },
+      "entrance": {
+        "position": "Main entrance on Comm Ave at the podium, being rebuilt",
+        "steps": 0,
+        "canopy": "New canopy being installed as part of the renovation",
+        "door_type": "New storefront glazing"
+      },
+      "sign_band": {
+        "position": "At the retail units in the podium base",
+        "approx_height_m": 0.8
+      },
+      "side_walls": {
+        "condition": "Free-standing on all sides. The north flank faces the rail corridor and is fully visible from the Worcester Line.",
+        "material_same_as_front": "Yes, brick throughout"
+      },
+      "setback": "Podium hard against the Comm Ave pavement. Towers set back on top of it.",
+      "every_visible_side": {
+        "south_comm_ave": "Currently scaffolded. Use historical Street View.",
+        "north_rail_side": "Fully visible from the Worcester Line. Two recent open photos cover it, listed below.",
+        "east_and_west": "Tower ends visible from the river and the BU Bridge.",
+        "from_the_river": "All three towers read together above the tree line."
+      },
+      "roofline": "Three flat-topped slabs, now each gaining a metal panel roof screen. Before the renovation the parapets were plain and unbroken.",
+      "entrance_close_up": "NOT SURVEYABLE at present. The entrance is inside the works.",
+      "three_recognisable_things": [
+        "Three identical brick slabs riding one long low podium",
+        "The podium's near-blank Comm Ave wall with retail punched into the base",
+        "The staggered plan of the three towers, which reads as a zigzag from the river rather than a straight row"
+      ],
+      "renovation_warning": {
+        "status": "Under a 550 million dollar phased gut renovation, January 2025 to summer 2028",
+        "what_changes": [
+          "Windows replaced with triple-glazed operable units in aluminium surrounds",
+          "Suite windows enlarged",
+          "New ground-floor storefronts and a new Comm Ave canopy",
+          "New street-level wall treatments",
+          "Metal panel roof screens added to each tower",
+          "All roofs replaced"
+        ],
+        "phasing": "Tower A turned over August 2026. Tower B due August 2027. Tower C due August 2028. Comm Ave ground-level work may run into summer 2029.",
+        "modelling_decision_required": "Decide whether you are building pre- or post-renovation Warren Towers. If post-, the only references that exist are the August 2026 rail-side photo and whatever you shoot yourself. Current Street View shows scaffolding and a sidewalk shed across the whole Comm Ave frontage.",
+        "sources": [
+          "https://www.bu.edu/articles/2025/what-to-know-about-warren-towers-renovation",
+          "https://www.bu.edu/cpo/project/warren-towers-renovation/"
+        ]
+      },
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34955,-71.10385,3a,75y,195h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Jul 2026. Shows the scaffolding and sidewalk shed. Use the date picker to step back before Dec 2024 for a clean facade.",
+          "capture_date": "2026-07"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Warren_Towers_viewed_from_Worcester_Line_train,_August_2026.jpg",
+          "tier": "OPEN",
+          "license": "see file page",
+          "view": "Most current reference that exists. Rear and podium flank.",
+          "capture_date": "2026-08"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Warren_Towers.jpg",
+          "tier": "OPEN",
+          "author": "Brian Chang-Yun Hsu",
+          "license": "CC BY-SA 3.0",
+          "view": "Pre-renovation, best general three-quarter from the Comm Ave pavement",
+          "capture_date": "2008-07-13"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:WarrenTowersOverCharles.jpg",
+          "tier": "OPEN",
+          "author": "Pjorg",
+          "license": "CC BY-SA 2.5",
+          "view": "All three towers from the Cambridge bank. Only view that resolves the three-tower arrangement.",
+          "capture_date": "2006-09-30"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Current Comm Ave facade, behind scaffolding",
+          "Bay count and window module, unpublished",
+          "Any published height",
+          "Original architect. A single BU marketing blog names Von Storch and Burkavage; nothing else corroborates it. Do not treat as established."
+        ]
+      }
+    },
+    "138": {
+      "row_number": 138,
+      "osm_id": "way/277434241",
+      "street_address": "665 Commonwealth Avenue",
+      "name": "Center for Computing & Data Sciences",
+      "flowcast_landmark": "cds",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "Academic tower. Full name Duan Family Center for Computing & Data Sciences.",
+      "floors_from_street": 19,
+      "height_m_osm": 94.0,
+      "height_suggested_m": 93.0,
+      "height_basis": "305 ft is consistent across every source. The metric conversion splits: 93 m per CTBUH and Wikipedia, 92 m per Dezeen and SAH Archipedia. OSM 94.0 m is close. Use 93 m. Highest occupied floor is 75.4 m (248 ft) per CTBUH. Floor count conflicts: BU and most sources say 19 storeys as 17 occupied plus 2 mechanical; CTBUH says 18 above ground. The disagreement is over whether the mechanical levels count.",
+      "ground_floor": {
+        "type": "lobby_glass",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "Fully glazed podium base with a tall transparent lobby, set behind a planted forecourt. The podium is 5 storeys with a 1-storey basement per the structural engineer's account, though Dezeen calls it four. Podium plan is 70 by 170 ft."
+      },
+      "walls": {
+        "material_type": "metal_panel",
+        "material_free_text": "Arconic Reynobond 4mm FR aluminium composite rainscreen, Brite Mirror finish, custom Colorweld 500 in Russet Pearl, 88,291 sq ft of it. Combined with triple-glazed curtain wall and diagonal exterior louvres. Exposed steel is fireproofed with intumescent paint so it reads as a finish surface.",
+        "main_color_hex": "#9A5A3C",
+        "trim_color_hex": "#6E7A80"
+      },
+      "windows": {
+        "bays_across_front": 5,
+        "bays_free_text": "Five 23-ft structural bays across a typical floor plate, six across the overall footprint. Curtain wall module and mullion spacing are NOT published by any source.",
+        "shape": "full glass wall",
+        "width_to_height_ratio": "1:1",
+        "grouping": "Continuous curtain wall, subdivided visually by diagonal exterior sun louvres rather than by mullion rhythm",
+        "frame_color_hex": "#8A8F92",
+        "depth": "flush"
+      },
+      "projections": {
+        "bay_type": "box",
+        "bay_free_text": "The whole building is projections. Floor plates shift one structural bay counterclockwise around the core every two or three storeys, producing cantilevers on every face.",
+        "other": [
+          "Cantilevers project one bay, about 23 ft, carried on two-storey-deep perimeter steel trusses",
+          "Diagonal exterior louvres across the glazed faces",
+          "Eight green terraces formed by the setbacks"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Glazed podium, visually separate from the tower",
+        "floor_bands": "Expressed at each cantilever edge",
+        "cornice": "None",
+        "parapet": "Each stacked volume terminates in its own parapet, so there are many, not one"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#6A6E70",
+        "rooftop_items": [
+          "Two mechanical levels above the 17 occupied floors",
+          "A pavilion and event space at the top",
+          "Eight green terraces on the setbacks, used for outdoor space and rainwater retention"
+        ]
+      },
+      "entrance": {
+        "position": "At the glazed podium on the Comm Ave side",
+        "steps": 0,
+        "canopy": "The podium overhang",
+        "door_type": "Full-height glazed doors in the curtain wall"
+      },
+      "sign_band": {
+        "position": "Minimal. Lettering at the podium rather than a retail-style band.",
+        "approx_height_m": 0.5
+      },
+      "side_walls": {
+        "condition": "Free-standing on all four sides",
+        "material_same_as_front": "Yes, the cladding wraps all faces"
+      },
+      "setback": "Set back behind a planted forecourt, with the Green Line reservation and rail corridor in front",
+      "every_visible_side": {
+        "all_four": "The rotation means every face shows cantilevers. No elevation reads as a flat front.",
+        "south_comm_ave": "Surveyed in Street View, Jul 2026.",
+        "north_bay_state_road": "Covered by an open photo, listed below.",
+        "from_bu_bridge": "The cleanest read of the stack silhouette anywhere."
+      },
+      "roofline": "Stepped and terraced. Each stacked volume has its own parapet and green terrace. Two mechanical levels and a top pavilion cap the stack.",
+      "entrance_close_up": "Glazed podium lobby, level entry, diagonal louvres starting above the podium line.",
+      "three_recognisable_things": [
+        "The counterclockwise one-bay rotation every two to three storeys, producing cantilevers on every face",
+        "Russet metal fins and panels against mirror glass",
+        "Green terraces on each setback"
+      ],
+      "geometry_payload": {
+        "source": "https://www.structuremag.org/wp-content/uploads/2021/12/292201-F-Boston.pdf",
+        "note": "Enough to generate the massing procedurally rather than eyeballing it",
+        "structural_bay_ft": 23,
+        "typical_floor_plate_ft": "115 x 115, five 23-ft bays each way",
+        "tower_plan_envelope_ft": "140 x 140, with 138 x 138 also given in the same article",
+        "rotation_rule": "Floor plates shift one structural bay counterclockwise around the core every two or three storeys",
+        "cantilever_ft": 23,
+        "core_ft": "52 x 30.5, 14-inch walls",
+        "podium_plan_ft": "70 x 170",
+        "stacked_volume_count": "NOT PUBLISHED. Derive it from the rotation rule."
+      },
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34945,-71.10255,3a,75y,350h,115t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Verified. Full stack from below, glass podium, diagonal louvres, rail corridor in front.",
+          "capture_date": "2026-07"
+        },
+        {
+          "url": "https://www.archdaily.com/1005192/boston-university-center-for-computing-and-data-sciences-kpmb-architects",
+          "tier": "LOOK ONLY",
+          "view": "THE geometry reference. 11 drawings including north and south elevations, a section, and five floor plans at L1, 2, 5, 12 and 17.",
+          "capture_date": null
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:BU_Center_for_Computing_and_Data_Sciences_from_BU_Bridge_June_2025.jpeg",
+          "tier": "OPEN",
+          "author": "4300streetcar",
+          "license": "CC BY 4.0",
+          "view": "Tower isolated against sky. Cleanest stack silhouette.",
+          "capture_date": "2025-06-25"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Boston_University_Center_for_Computing_and_Data_Sciences_June_2025_1.jpg",
+          "tier": "OPEN",
+          "author": "4300streetcar",
+          "license": "CC BY 4.0",
+          "view": "Looking up from below, cantilever undersides",
+          "capture_date": "2025-06-21"
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "not_visible": [
+          "Curtain wall module and mullion spacing, not published",
+          "Roof membrane material, not published",
+          "Night view, no open-licence night photo found"
+        ]
+      }
+    },
+    "93": {
+      "row_number": 93,
+      "osm_id": "way/256604722",
+      "street_address": "595 Commonwealth Avenue",
+      "name": "Questrom School of Business",
+      "flowcast_landmark": "questrom",
+      "bu_or_context": "bu",
+      "depth_level": "full",
+      "side_of_comm_ave": "north",
+      "building_use": "Business school. Classrooms, offices, atrium.",
+      "floors_from_street": 8,
+      "height_m_osm": 41.6,
+      "height_suggested_m": 33.0,
+      "height_basis": "8 visible storeys counted from the street at roughly 4.0 m each, with a taller stone base storey, giving about 33 m to the main parapet. OSM 41.6 m is higher than I count. No published height found. Marking the disagreement rather than resolving it.",
+      "ground_floor": {
+        "type": "mixed",
+        "raised_basement": false,
+        "taller_than_floors_above": true,
+        "description": "Pale stone base storey running the full length, with large glazed openings and the main entrance. Clearly taller than the floors above and visually separate from the brick."
+      },
+      "walls": {
+        "material_type": "brick_red",
+        "material_free_text": "Red to red-brown brick above a pale stone or precast base, with pale banding at the base and at the top storey",
+        "main_color_hex": "#8E5340",
+        "trim_color_hex": "#CFC8BA"
+      },
+      "windows": {
+        "bays_across_front": 14,
+        "bays_free_text": "Roughly 14 punched bays legible across the Comm Ave elevation, interrupted by the glazed atrium bay. Counted from the Jun 2026 capture; the elevation is long and partly oblique, so treat as approximate.",
+        "shape": "rectangular",
+        "width_to_height_ratio": "1:1.3",
+        "grouping": "Regular single punched openings, evenly spaced, with occasional pairs",
+        "frame_color_hex": "#3A3C3E",
+        "depth": "shallow_reveal"
+      },
+      "projections": {
+        "bay_type": "box",
+        "bay_free_text": "A projecting glazed atrium bay breaks the brick elevation at centre-right, angled slightly out from the wall plane, in blue-green curtain wall",
+        "other": [
+          "Pale stone banding at base and top",
+          "Set-back top storey"
+        ]
+      },
+      "horizontal_lines": {
+        "base_course": "Pale stone base storey, strong and continuous",
+        "floor_bands": "Thin stone sill courses",
+        "cornice": "Pale banded band at the top storey acting as a cornice",
+        "parapet": "Plain, with the top storey set back behind it"
+      },
+      "roof": {
+        "form": "flat",
+        "color_hex": "#5A5B5E",
+        "rooftop_items": [
+          "Set-back top storey",
+          "Mechanical plant, not resolvable from street level"
+        ]
+      },
+      "entrance": {
+        "position": "In the stone base, near the glazed atrium bay",
+        "steps": 0,
+        "canopy": "Recessed within the base rather than a projecting canopy",
+        "door_type": "Glazed doors within the stone base"
+      },
+      "sign_band": {
+        "position": "On the stone base beside the entrance, modest",
+        "approx_height_m": 0.6
+      },
+      "side_walls": {
+        "condition": "Returns visible at the Blandford Street end. Not blank, same brick.",
+        "material_same_as_front": "Yes"
+      },
+      "setback": "Set back behind a narrow planted strip and the pavement, with the Green Line reservation in front. Blandford Street station platform sits directly opposite.",
+      "every_visible_side": {
+        "south_comm_ave": "Surveyed, Jun 2026.",
+        "east_blandford_street": "Partly visible in the same frame.",
+        "west_and_north": "Not surveyed."
+      },
+      "roofline": "Flat, with a pale banded top storey set back behind a plain parapet. Reads as a clean horizontal against the sky.",
+      "entrance_close_up": "Set within the tall pale stone base, glazed, level entry, beside the projecting glazed atrium bay.",
+      "three_recognisable_things": [
+        "A long red brick elevation on a tall pale stone base, much longer than it is tall",
+        "The angled blue-green glazed atrium bay breaking the brick at centre-right",
+        "Blandford Street station sitting right in front of it, so the platform and the building read together from Comm Ave"
+      ],
+      "links": [
+        {
+          "url": "https://www.google.com/maps/@42.34910,-71.09970,3a,80y,350h,100t/data=!3m7!1e1!3m5!1s!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail!7i16384!8i8192",
+          "tier": "LOOK ONLY",
+          "view": "Straight on from Comm Ave across the Blandford Street platform. Pill reads 580 US-20.",
+          "capture_date": "2026-06"
+        }
+      ],
+      "confidence": {
+        "level": "medium",
+        "not_visible": [
+          "Exact bay count, elevation is long and viewed obliquely",
+          "West and north elevations",
+          "Roof plant",
+          "Any published height"
+        ]
+      }
+    }
+  }
+}
