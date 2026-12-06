@@ -148,7 +148,9 @@ HEIGHT_OVERRIDES = {
     "way/155291470": 80.0,      # StuVi II: 26 storeys (Cannon Design)
     "way/29927783": 57.0,       # StuVi I: 18 storeys
     "way/485223499": 80.8,      # Law Tower: 265 ft, 18 storeys (SkyscraperPage b22471; BU Law history)
-    "way/29889456": 40.5, "way/813732836": 40.5, "way/29680668": 40.5,  # West Campus: 13 storeys
+    # West Campus, B+13 each; BU filings (b5 chunk 4): Claflin 125 ft, Sleeper and Rich 136 ft to
+    # the parapet top (the model adds 1.4 m of roof and parapet above these)
+    "way/29889456": 38.1 - 1.4, "way/813732836": 41.5 - 1.4, "way/29680668": 41.5 - 1.4,
 }
 PART_SKIP = {"balcony", "roof", "bleachers"}
 
@@ -807,7 +809,7 @@ def triangulate(rings):
 # A wall quad samples one band, with u repeating once per window bay along the wall.
 # ------------------------------------------------------------------------------------------------
 
-TEX_W, BAND_H, NBANDS = 128, 64, 55
+TEX_W, BAND_H, NBANDS = 128, 64, 62
 B_BRICK, B_BRICK_GROUND, B_BROWNSTONE, B_LIME, B_LIME_GROUND, B_GLASS, B_LOBBY, B_CONCRETE, \
     B_MODERN, B_SHOP, B_WOOD, B_METAL, B_BUFF, B_CONCRETE_GROUND, B_CDS, B_LANCET = range(16)
 # Building-specific storeys, painted from reference photos (see BUILDING_NOTES).
@@ -827,6 +829,11 @@ B_WARREN_1, B_WARREN_2, B_WARREN_3, B_WARREN_4 = 43, 44, 45, 46
 B_CAS_1, B_CAS_2, B_CAS_3, B_CAS_4 = 47, 48, 49, 50
 
 B_GSU_1, B_GSU_2, B_GSU_3, B_GSU_4 = 51, 52, 53, 54
+
+# Ordinary (non-landmark) street types, painted in paint_ordinary_bands: a row house's raised
+# basement, the auto row's showroom storey and its upper storeys in red and in buff brick.
+# (55-57 are left to the west landmarks' bands, B_WEST_1..3, painted on their branch.)
+B_ORD_BASE, B_ORD_SHOW, B_ORD_UPPER, B_ORD_UPPER_BUFF = 58, 59, 60, 61
 BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall pieces
 
 
@@ -1138,6 +1145,7 @@ def make_atlas():
     paint_warren_bands(cv, random.Random("warren-bands"))
     paint_cas_bands(cv, random.Random("cas-bands"))
     paint_gsu_bands(cv, random.Random("gsu-bands"))
+    paint_ordinary_bands(cv, random.Random("ordinary-bands"))
     return cv
 
 
@@ -1720,6 +1728,63 @@ def paint_specific_bands(cv, rng):
     cv.rect(0, oy + 56, TEX_W, oy + 60, (120, 140, 150))
 
 
+# ---- Ordinary street types: atlas bands B_ORD_* ---------------------------------------------
+ORD_CREAM = (224, 216, 196)   # auto-row trim, coping and piers, #E0D8C4 (b5 8b)
+ORD_STEEL = (58, 58, 56)      # showroom piers' steel, mullions, bulkheads, #3A3A38
+
+
+def paint_ordinary_bands(cv, rng):
+    """The raised basement of the Back Bay West row house and the Brookline auto row's storeys
+    (survey b5 chunks 8a and 8b; colours inferred from material names there)."""
+    glass_t, glass_b = (66, 80, 96), (34, 42, 54)
+
+    # raised basement, half above the pavement: rock-faced brownstone (#6E5341), a squat window
+    # behind a plain iron grille, a smooth water table on top where the parlour floor starts
+    oy = B_ORD_BASE * BAND_H
+    paint_stone(cv, oy, (112, 84, 66), (86, 64, 50), rng, course=11, block=26, var=8)
+    cv.rect(0, oy, TEX_W, oy + 6, (140, 110, 90), rng, 2)
+    cv.rect(0, oy + 6, TEX_W, oy + 7, (78, 58, 46))
+    paint_window(cv, oy, 36, 18, 92, 48, (44, 38, 34), glass_t, glass_b, rng, fw=3, cols=0, rows=0)
+    for x in range(42, 88, 7):
+        cv.rect(x, oy + 18, x + 2, oy + 48, (26, 24, 22))
+    cv.rect(34, oy + 48, 94, oy + 51, (140, 110, 90), rng, 2)
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (92, 70, 56), rng, 3)
+
+    # showroom storey: cream piers and a blank fascia, a transom of small lites over tall display
+    # glass on a low dark bulkhead (one 128 px cell = one 7-10 m bay)
+    oy = B_ORD_SHOW * BAND_H
+    cv.rect(0, oy, TEX_W, oy + 64, ORD_CREAM, rng, 3)
+    cv.rect(0, oy + 9, TEX_W, oy + 10, (176, 168, 150))
+    cv.rect(11, oy + 11, 117, oy + 58, ORD_STEEL)
+    paint_glass(cv, oy, 13, 13, 115, 20, (84, 96, 108), (70, 80, 92), rng, streak=False)
+    for x in range(13, 115, 13):
+        cv.rect(x, oy + 13, x + 2, oy + 20, ORD_STEEL)
+    for y in range(22, 56):
+        t = (y - 22) / 34
+        for x in range(13, 115):
+            c = mix((128, 138, 146), (184, 158, 118), t)
+            if (x + y * 0.6) % 58 < 9:
+                c = mix(c, (176, 186, 194), 0.5)
+            cv.put(x, oy + y, (c[0] + rng.uniform(-1.5, 1.5), c[1], c[2]))
+    register_window(oy, 15, 30, 113, 55)   # after dark only the lower display glass glows
+    for x in (45, 82):
+        cv.rect(x, oy + 22, x + 2, oy + 56, ORD_STEEL)
+    cv.rect(13, oy + 56, 115, oy + 58, (40, 40, 40))
+    cv.rect(0, oy + 60, TEX_W, oy + 64, (176, 170, 158), rng, 2)
+    cv.shade(10, oy, 11, oy + 60, 0.8)
+    cv.shade(117, oy, 118, oy + 60, 0.8)
+
+    # upper storeys: a wide steel industrial window between brick piers, cream lintel and sill
+    for band, brick, mortar in ((B_ORD_UPPER, (148, 80, 62), (170, 152, 138)),          # #94503E
+                                (B_ORD_UPPER_BUFF, (180, 154, 120), (202, 190, 172))):   # #B49A78
+        oy = band * BAND_H
+        paint_brick(cv, oy, brick, mortar, rng, var=7)
+        cv.rect(10, oy + 6, 118, oy + 10, ORD_CREAM, rng, 2)
+        paint_window(cv, oy, 13, 10, 115, 50, ORD_STEEL, glass_t, glass_b, rng, fw=3, cols=5, rows=2)
+        cv.rect(10, oy + 50, 118, oy + 54, ORD_CREAM, rng, 2)
+        cv.shade(10, oy + 54, 118, oy + 56, 0.8)
+
+
 ATLAS = make_atlas()
 
 
@@ -1838,6 +1903,17 @@ PLAIN.update({
 PLAIN.update({
     "gsu_concrete": (168, 164, 156), "gsu_reveal": (142, 138, 130), "gsu_frame": (42, 44, 46),
     "gsu_paving": (176, 150, 132), "gsu_crimson": (152, 28, 40),
+})
+
+# ---- Ordinary street types flat colours (survey b5 8a / 8b, inferred from material names) ----
+PLAIN.update({
+    "ord_cream": ORD_CREAM,            # auto-row coping, pilasters, panels, #E0D8C4
+    "ord_steel": ORD_STEEL,            # roller doors, #3A3A38
+    "ord_iron": (30, 28, 26),          # area railings, flat black (#1A1A1A to #241E1A)
+    "ord_brownstone": (110, 83, 65),   # stoops, bow bases, #6E5341
+    "ord_fascia_red": (140, 47, 40),   # blank shop fascias as colour fields, no names
+    "ord_fascia_blue": (31, 58, 95),
+    "ord_fascia_char": (46, 46, 46),
 })
 
 CORNICE_MAT = {"stone": "trim_stone", "brown": "trim_brown", "white": "trim_white", "metal": "trim_metal",
@@ -2170,8 +2246,9 @@ STYLE_BY_ID = {
     "way/1007090939": "gothic", "way/1007090937": "gothic", "way/1007090933": "gothic",
     "way/1007090940": "limestone", "way/1007090941": "limestone", "way/29922737": "limestone",
     "way/337210330": "limestone", "way/29680728": "limestone", "way/822625894": "limestone",
-    "way/29887049": "gothic", "way/485223500": "limestone", "way/29631663": "limestone",
-    "way/822626746": "limestone",
+    "way/29887049": "gothic", "way/485223500": "limestone",
+    # School of Social Work, 264-270 Bay State Rd: two brick terrace houses (b5 8b Type B), not limestone
+    "way/29631663": "rowbrick", "way/822626746": "rowbrick",
     # Glass and steel
     "way/277434241": "cds", "way/29927783": "glass", "way/155291470": "glass", "way/337489367": "glass",
     "way/697017104": "glass", "way/697017102": "glass", "way/697017103": "glass", "way/825285416": "glass",
@@ -2597,10 +2674,10 @@ def _lit_quad(ctx, a, b, nrm, out, t0, t1, ya, yb, mat, spans):
 def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
     """Parapet, cornice lip and roof slab."""
     upper, ground, bay, family, cornice, mat = facade_mats(v)
-    trim = CORNICE_MAT[cornice]
+    trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
     p = v.parapet
-    lip = 0.15 if family == "glass" else 0.4
-    ch = 0.35 if family == "glass" else 0.55
+    lip = getattr(v, "lip", None) or (0.15 if family == "glass" else 0.4)
+    ch = getattr(v, "cornice_h", None) or (0.35 if family == "glass" else 0.55)
     top = y_roof + p
     edges = getattr(v, "edges", None) or [[(False, 0, False)] * len(r) for r in rings_o]
     rings_c = [offset_ring_var(r, [0.0 if f[2] else lip for f in fl]) for r, fl in zip(rings_o, edges)]
@@ -2983,6 +3060,8 @@ def party_edges(v, ctx, exclude):
 
 def build_volume(mesh, v, ctx, exclude, rng):
     """Walls, ground floor, doors and roof for one volume. Returns the top of the model (m)."""
+    if getattr(v, "otype", None):
+        return build_ordinary(mesh, v, ctx, exclude, rng)  # one of the street types (ordinary_configure)
     v.edges = party_edges(v, ctx, exclude)
     rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for r, fl in zip(v.rings, v.edges)]
@@ -6629,6 +6708,7 @@ def configure(b, v, area):
         v.fascia = True
     if b.context:
         configure_context(b, v, area)
+    ordinary_configure(b, v, area)
 
 
 # Context buildings on these streets with no residential tag have shops at street level.
@@ -6676,6 +6756,537 @@ def build_canopy(mesh, v):
             t = m / k
             c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
             mesh.box("trim_stone", c, (1.0, 0.0), 0.22, 0.22, -0.1, top - 0.45)
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
+# Ordinary buildings: a few repeatable street types (survey b5, chunks 8a, 8b, 8c and 4;
+# refs/survey/b5/CHANGE-PLAN.md groups (h) and (i)). Each typed volume is built by build_ordinary
+# instead of the generic storeys; landmarks and SPECIAL buildings are never typed.
+#   row   Back Bay West row house (8a Types A, C, D; 8b Type B second rank; 8c east of Kenmore):
+#         raised basement, masonry stoop and black area railing, bow front (three windows in the
+#         bow) or flat front, flat roof behind a projecting cornice, Flemish gables on some low
+#         fronts, shops cut into basement and parlour floor on a share of the Comm Ave houses
+#   apt   Kenmore-end apartment house (8a Type B): continuous glazed commercial base under a sharp
+#         band course, two-window rhythm, stacked bows, heavy entablature
+#   shop  one tall retail storey (8a Type E): glazed bays, blank fascia colour field, plain parapet
+#   auto  the auto row (8b Types A, D, E; chunk 4): showroom storey between cream piers, steel
+#         industrial windows above, parapet with a light coping, one vehicle opening
+# ------------------------------------------------------------------------------------------------
+
+ORD_TOWN_LNG = -71.10675    # St Mary's St: the south side is the Town of Brookline west of here (b5 #60)
+ORD_WEST_LNG = -71.1240     # Packard's Corner
+ORD_KENMORE_LNG = -71.0957  # east of Kenmore Square (rows 11-28, chunk 8c): flat fronts by default
+
+
+def ord_comm_offset(lng, lat):
+    """Metres north (+) or south (-) of Comm Ave's centreline west of Kenmore (the 8b linear fit)."""
+    return (lat - (42.34992 - 0.1233 * (lng + 71.10555))) * 109500
+
+
+# Assignments by OSM id (checklist rows in brackets). Everything else is assigned by rule in
+# ordinary_configure: row-house styles become "row", and non-residential buildings on the SOUTH
+# side between St Mary's St and Packard's Corner become "auto".
+ORD_TYPE_BY_ID = {
+    # 8a Type B, 23 m apartment houses at the Kenmore end of the north side [69, 73, 74, 75, 76]
+    "way/485216314": "apt", "way/485216313": "apt", "way/485216311": "apt", "way/485216309": "apt",
+    "way/29559484": "apt",
+    # 8a Type E, one tall retail storey [118 Noodle Street, 120; Kenmore south 83, 87, 88]
+    "relation/9686032": "shop", "relation/9686033": "shop", "way/485214631": "shop", "way/29802508": "shop",
+    "way/485214628": "shop",
+    # 8a Types C and D that OSM does not tag as houses [77, 81 Comm Ave south at Kenmore; 91; 103; 82]
+    "way/29745294": "row", "way/485214630": "row", "way/29802915": "row", "way/836247399": "row",
+    "way/29627896": "row",
+    # 8b Type B, the Bay State Road second rank behind Marsh Chapel [165]; it carries a Comm Ave
+    # address but stands 88 m north of the street, so it is fronted on Bay State Road
+    "way/29936567": "row",
+    # 8b Type D, the north-side auto blocks [183 CGS, 185 881] (CFA keeps its own treatment), and
+    # Type E / chunk 4, the low north-side strip from Harry Agganis Way to Babcock St [200, 202,
+    # 203, 205; 971-975, 985, 989 by their OSM addresses]
+    "way/29939094": "auto", "way/29822911": "auto",
+    "way/408045401": "auto", "way/29630322": "auto", "way/408045393": "auto", "way/408045310": "auto",
+    "way/408045354": "auto", "way/29930124": "auto", "way/29828853": "auto",
+    # 8b named Brookline auto-row buildings the rule would miss [171 EPIC (styled glass), 174 Fuller]
+    "way/29513001": "auto", "relation/65269": "auto",
+}
+# Second-rank rows that must face the street they really stand on, not their address.
+ORD_FRONT_STREET = {"way/29936567": "Bay State Road"}
+# Rear service and garage ranges of the auto row [167, 178, 179, 192, 194]: no showroom glass.
+ORD_REAR = {"way/1235201681", "way/29889824", "way/1189678830", "way/1189678824", "way/1189678823"}
+# The widest auto-row frontages get a stepped centre panel in the parapet [195 SHA, 199, 201].
+ORD_WIDE = {"way/1189678822", "way/1189678827", "way/29827118"}
+# Fuller Building: pale limestone Classical Revival over the showroom frame, fluted pilasters.
+ORD_LIMESTONE = {"relation/65269"}
+# East of Kenmore, 471-479 Comm Ave north keep their mansard storey (facades.json rows 2, 4, 7, 10).
+ORD_MANSARD = {"relation/9712508", "relation/9712509", "relation/9712510", "relation/9712511"}
+# 461-471-style rough round-arched fronts offered for rows 11-16 (8c Type E, a variant only).
+ORD_ARCHED = {"way/825276176", "relation/9712512", "way/825276174", "relation/9712513"}
+# Jacobethan fronts with Dutch / Flemish gables: Phi Sig Kappa (485-487, 8c) [20].
+# The south-side brick terrace from Cummington Mall to St Mary's St (8b Type C): a continuous
+# storefront base under flat roofs, wide C1 blocks [150, 158, 160, 163] and narrow C2 units
+# [151, 154, 155, 157] standing forward of them in a saw-tooth (the footprints already step).
+ORD_TERRACE_SHOPS = {"way/1189253166", "way/1189253165", "way/1189253164", "way/1189253163",
+                     "way/1189253162", "way/1189253161", "way/1189253160", "way/1189253159"}
+ORD_GABLED = {"relation/9712515"}
+
+# Heights to the parapet top, as the manifest's `height` reports them; the overrides below are
+# 1.4 m lower (the model adds 0.5 m of roof and a 0.9 m parapet). Survey b5 second pass (file 10,
+# section 2): F = filed by BU (always wins), E = the survey's estimate. Rows are matched by OSM's own
+# address tags where those disagree with the survey's fitted addresses (830-846, 888, 971-975, 985).
+# Buildings without an entry take their height from their OSM level count (ordinary_configure);
+# the checklist's height column is a level count, not metres, and is never used as a height.
+ORD_HEIGHTS = {
+    "way/29680728": 24.7,     # F [180] CFA, 855: B+5, 81 ft
+    "way/29579939": 22.9,     # F [125] Sargent, 635: B+7, 75 ft
+    "relation/65269": 23.5,   # F [174] Peter Fuller Building, 808: B+6+P, 77 ft
+    "way/825285416": 17.4,    # F [175] Booth Theatre, 820: the architect's 57 ft
+    "way/1189678822": 12.2,   # F [195] School of Hospitality Administration, 928: 3 storeys, 40 ft
+    "way/1189678820": 15.2,   # F [186] 888 (OSM address): B+3, 50 ft
+    "way/1189678819": 13.7,   # F [187] 890 (OSM address): B+3, 45 ft
+    "way/1189678825": 12.2,   # F [189] 900: B+3, 40 ft
+    "way/29932285": 13.7,     # F [191] 910: B+3, 45 ft
+    "way/29823830": 12.2,     # F [193] 916-922: 2 storeys, 40 ft
+    "way/300843497": 18.6,    # F [197] 930-940 front block: B+3, 61 ft (the rear wing [199] stays low)
+    "way/1189678829": 6.7,    # F [176] 830-846 (OSM address): B+2, 22 ft (low for a showroom; flagged)
+    "way/1235201680": 11.0,   # F [166] 730: B+3, 36 ft
+    "way/1235201681": 4.6,    # F [167] 736-738: B+1, 15 ft
+    "way/468538536": 11.0,    # E [169] 742: 3 OSM levels (its filed "15 ft" is impossible)
+    "way/29513001": 7.9,      # F [171] EPIC, 750: B+2, 26 ft
+    "way/29827118": 14.6,     # E [201] ~950: 4 OSM levels of service floors
+    "way/29941560": 11.0,     # E [204] ~966: 3 OSM levels
+    "way/29939094": 17.0,     # E [183] CGS, 871: 17-20 m (its filed 43 ft is impossible), the lower figure
+    "way/29822911": 29.0,     # F [185] 881: B+7, 95 ft
+    "way/408045401": 8.5,     # F [200] 949: B+2, 28 ft
+    "way/408045354": 13.1,    # F 971-975 (OSM address): B+3, 43 ft
+    "way/29930124": 9.1,      # F 985 (OSM address): 2 storeys, 30 ft
+    "way/300840086": 21.3,    # F 1019 residence hall: B+6, 70 ft (chunk 4)
+    "relation/9686031": 14.6,  # F [115] 625 Comm Ave: B+4, 48 ft
+    "relation/9686027": 15.6, "relation/9686028": 15.6, "relation/9686029": 15.6,  # F [107, 110, 111] 617-621: B+4, 51 ft 4 in
+    "way/1189253161": 16.5,   # F [158] 704 Alden Hall: B+5, 54 ft
+    "way/1189253159": 17.7,   # F [163] 718: B+5, 58 ft
+    "way/29952155": 35.4,     # F [92] 580 Comm Ave: B+11, 116 ft
+    "way/29638497": 18.3,     # F [95] Metcalf, 590: B+5, 60 ft (plus its rooftop plant)
+    "way/29581513": 49.5,     # F [159] Photonics Center: 162 ft 6 in
+    "way/29922737": 14.0,     # F [173] BU Academy, 1 University Rd: 3 storeys, 46 ft
+    "way/29557600": 24.4,     # F [26] Myles Standish Hall: B+9, 80 ft
+    "way/814006894": 24.1, "way/814006896": 24.1,  # F [94] The Towers (its two 9-level parts): 79 ft 2 in
+    "way/814309584": 24.0,    # E [89] HoJo's 8-level block: 24-26 m (the filed 60 ft is an error), the lower figure
+}
+HEIGHT_OVERRIDES.update({k: h - 1.4 for k, h in ORD_HEIGHTS.items()})
+CURTAIN_BANDS.add(B_ORD_SHOW)
+ORD_SEEN = {}  # OSM id -> type, for reporting
+
+
+def ord_housenumber(tags):
+    m = re.match(r"\s*(\d+)", tags.get("addr:housenumber", "") or "")
+    return int(m.group(1)) if m else None
+
+
+def ordinary_configure(b, v, area):
+    """Give the volume one of the street types (v.otype, its settings in v.ord), or leave it generic."""
+    v.otype = None
+    if (b.campus != "charles-river" or b.ref in LANDMARKS or b.ref in SPECIAL or b.parts or v.base > 0.5
+            or v.roof not in ("flat", "mansard") or not v.ground):
+        return
+    c = ring_centroid(b.rings_ll[0][0])
+    btype = b.tags.get("building", "")
+    kind = ORD_TYPE_BY_ID.get(b.ref)
+    if kind is None:
+        if ORD_WEST_LNG < c[0] < ORD_TOWN_LNG and -110 < ord_comm_offset(*c) < -8 and btype not in HOUSING:
+            kind = "auto"    # the Brookline side of the west end (b5 chunk 4, 8b Type A)
+        elif v.style in ("brownstone", "rowbrick", "rowlime") and is_rowhouse(b, area, v.levels):
+            kind = "row"
+    if not kind:
+        return
+    r = random.Random(h32(b.ref + "|ord"))
+    v.otype, v.ord = kind, {}
+    ORD_SEEN[b.ref] = kind
+    v.front_street = ORD_FRONT_STREET.get(b.ref)
+    v.mech = False
+    {"row": ord_conf_row, "apt": ord_conf_apt, "shop": ord_conf_shop, "auto": ord_conf_auto}[kind](b, v, r, c)
+
+
+def ord_conf_row(b, v, r, c):
+    o, tags = v.ord, b.tags
+    street = tags.get("addr:street", "")
+    num = ord_housenumber(tags)
+    east = c[0] > ORD_KENMORE_LNG
+    comm = "Commonwealth Avenue" in street
+    if v.style not in ("brownstone", "rowbrick", "rowlime"):
+        v.style = "rowbrick"
+    # Storeys above the raised basement: OSM's level count (b5 second pass: the checklist's 17.7 /
+    # 15.6 m are 4 levels, 12.0 / 12.2 m are 3). A filed or real tagged height keeps its metres;
+    # otherwise 1.4 m of basement, a 3.6 m parlour floor and 3.2 m floors, cornice included.
+    o["levels"] = max(2, int(round(v.levels)))
+    if b.ref not in HEIGHT_OVERRIDES and not tags.get("height"):
+        v.top = 3.6 + 3.2 * (o["levels"] - 1) + 0.6
+    elif not tags.get("building:levels"):
+        o["levels"] = max(2, round((v.top - 0.6) / 3.3))
+    shop = bool(v.bands and len(v.bands) > 1 and v.bands[1] == B_SHOP)   # context shops (configure_context)
+    if comm and not east:
+        shop = shop or r.random() < 0.4     # "shopfronts cut into basement and first floor on a substantial minority"
+    if comm and east and num is not None and num % 2 == 0:
+        shop = r.random() < 0.7             # 468-484 south: storefront base (facades.json terrace)
+    if b.ref in ("way/29745294", "way/485214630", "way/29802915") or b.ref in ORD_TERRACE_SHOPS:
+        shop = True                          # Kenmore Square's mixed use; the student retail terrace
+    o["shop"] = shop
+    o["bow_share"] = 0.25 if east else 0.6   # bows a minority east of Kenmore (8c), the norm west of it
+    if east and comm and num is not None and num % 2 == 0:
+        o["bow_share"] = 0.8                 # the south terrace's oriels (facades.json)
+    if v.style == "brownstone":
+        body = B_BROWNSTONE
+    elif v.style == "rowlime":
+        body = B_LIME_STRIP
+    else:
+        body = B_HARIRI if (b.ref in ORD_ARCHED or r.random() < 0.1) else B_BRICK
+    o["body"] = body
+    o["top"] = B_HARIRI if (body == B_BRICK and r.random() < 0.3) else body
+    mansard = b.ref in ORD_MANSARD or ("Bay State Road" in street and num is not None and num % 2 == 1 and r.random() < 0.2)
+    v.roof = "mansard" if mansard else "flat"
+    o["gable"] = not mansard and b.ref not in ORD_TERRACE_SHOPS and (b.ref in ORD_GABLED or (o["levels"] <= 3 and r.random() < 0.45))
+    o["gable_rise"] = r.uniform(2.5, 3.4)
+    v.parapet = 0.6
+    v.lip, v.cornice_h = 0.5, 0.6
+    v.chimneys = True
+
+
+def ord_conf_apt(b, v, r, c):
+    v.style = "brick"
+    n = max(3, int(round(v.levels)))          # 23.0 m in the checklist = 6 OSM levels
+    v.ord["floors"] = n - 1
+    if b.ref not in HEIGHT_OVERRIDES and not b.tags.get("height"):
+        v.top = 4.6 + 3.2 * (n - 1) + 1.0 - 1.4  # tall shop floor, 3.2 m flats, the entablature
+    v.parapet = 1.0
+    v.lip, v.cornice_h, v.trim_mat = 0.8, 1.0, "trim_stone"
+    v.chimneys = False
+
+
+def ord_conf_shop(b, v, r, c):
+    v.style = "brick"
+    v.ord["fascia"] = ("ord_fascia_red", "ord_fascia_blue", "ord_fascia_char")[r.randrange(3)]
+    v.parapet = 1.0
+    v.lip, v.cornice_h, v.trim_mat = 0.12, 0.3, "trim_stone"
+    v.use = "retail"
+
+
+def ord_conf_auto(b, v, r, c):
+    o = v.ord
+    v.style = "limestone" if b.ref in ORD_LIMESTONE else ("buff" if r.random() < 0.4 else "brick")
+    o["upper"] = {"limestone": B_LIME_STRIP, "buff": B_ORD_UPPER_BUFF, "brick": B_ORD_UPPER}[v.style]
+    north = ord_comm_offset(*c) > 0
+    o["bay"] = r.uniform(6.0, 7.2) if north else r.uniform(7.5, 10.0)   # the north strip is 2.5x narrower
+    o["rear"] = b.ref in ORD_REAR
+    o["wide"] = b.ref in ORD_WIDE
+    o["door_t"] = 0.1 if r.random() < 0.5 else 0.9
+    o["n_up"] = 5 if b.ref == "relation/65269" else None   # Fuller: six storeys under the penthouse
+    if b.ref not in HEIGHT_OVERRIDES and not b.tags.get("height"):
+        # no filing: OSM's level count at showroom storeys of ~4.2 m (8.6 m in the checklist = 2 levels)
+        v.top = 4.2 * max(1, int(round(v.levels))) + 1.3 - 1.4
+    v.tint = None
+    v.parapet = 1.3
+    v.lip, v.cornice_h, v.trim_mat = 0.12, 0.32, "ord_cream"
+    v.mech = v.top > 10
+    if b.tags.get("building", "") in ("retail", "commercial", "industrial"):
+        v.use = "retail"
+
+
+def ord_storeys(v, y_eave):
+    """(storey lines, bands on the street front, bands elsewhere, bay width per band). A band is an
+    atlas band, or a flat material name for a plain storey."""
+    o, t = v.ord, v.otype
+    if t == "row":
+        n = o["levels"]
+        base = 1.4                                   # the raised basement, half above the pavement
+        parl = min(3.6, (y_eave - base) / n * 1.15)  # the taller parlour floor
+        rest = (y_eave - base - parl) / max(1, n - 1)
+        ys = [-0.2, base] + [base + parl + rest * k for k in range(n)]
+        ys[-1] = y_eave
+        body = [o["body"]] * n
+        body[-1] = o["top"]
+        front, other = [B_ORD_BASE] + body, [B_ORD_BASE] + [o["body"]] * n
+        if o["shop"]:
+            ys = [ys[0]] + ys[2:]
+            front, other = [B_SHOP] + body[1:], [o["body"]] * n
+        bays = {o["body"]: 2.4, o["top"]: 2.4, B_ORD_BASE: 2.4, B_SHOP: 3.5}
+    elif t == "apt":
+        n = o["floors"]
+        ys = [-0.2, 4.6] + [4.6 + (y_eave - 4.6) * k / n for k in range(1, n + 1)]
+        front, other = [B_SHOP] + [B_HOTEL] * n, [B_BRICK_GROUND] + [B_BRICK] * n
+        bays = {B_SHOP: 3.4, B_HOTEL: 3.1, B_BRICK_GROUND: 2.9, B_BRICK: 2.9}
+    elif t == "shop":
+        g = min(4.4, y_eave - 1.0)
+        f = min(g + 1.1, y_eave)
+        ys = [-0.2, g, f] + ([y_eave] if y_eave - f > 0.3 else [])
+        front = [B_SHOP, o["fascia"], "wall_brick"][:len(ys) - 1]
+        other = ["wall_brick"] * (len(ys) - 1)
+        bays = {B_SHOP: 3.2}
+    else:  # auto
+        up = o["upper"]
+        if y_eave < 7.0:
+            ys = [-0.2, y_eave]
+            front, other = [B_ORD_SHOW], [up]
+        else:
+            g = max(4.4, min(5.6, y_eave * 0.42))
+            n = o["n_up"] or max(1, round((y_eave - g) / 4.2))
+            ys = [-0.2, g] + [g + (y_eave - g) * k / n for k in range(1, n + 1)]
+            front, other = [B_ORD_SHOW] + [up] * n, [up] * (n + 1)
+        if o["rear"]:
+            front = other
+        bays = {B_ORD_SHOW: o["bay"], B_ORD_UPPER: o["bay"] / 2, B_ORD_UPPER_BUFF: o["bay"] / 2, B_LIME_STRIP: o["bay"] / 3}
+    return ys, front, other, bays
+
+
+def ord_box_strip(mesh, mat, a, b, nrm, y0, y1, d):
+    """A horizontal moulding d metres proud of the wall a->b, between heights y0 and y1."""
+    a2 = (a[0] + nrm[0] * d, a[1] + nrm[1] * d)
+    b2 = (b[0] + nrm[0] * d, b[1] + nrm[1] * d)
+    mesh.wall(mat, a2, b2, y0, y1)
+    mesh.face(mat, [(a2[0], y1, -a2[1]), (b2[0], y1, -b2[1]), (b[0], y1, -b[1]), (a[0], y1, -a[1])])
+    mesh.face(mat, [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (b2[0], y0, -b2[1]), (a2[0], y0, -a2[1])])
+
+
+def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_stone"):
+    """A bow (three facets, one window each) standing on the wall between p0 and p3, from storey k0
+    up to the eaves; corbelled out over the storey below when it does not start at the ground."""
+    w = dist(p0, p3)
+    eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
+    s = min(depth, w * 0.28)
+    p1 = (p0[0] + eu[0] * s + nrm[0] * depth, p0[1] + eu[1] * s + nrm[1] * depth)
+    p2 = (p3[0] - eu[0] * s + nrm[0] * depth, p3[1] - eu[1] * s + nrm[1] * depth)
+    facets = [(p0, p1), (p1, p2), (p2, p3)]
+    for k in range(k0, len(ys) - 1):
+        vb, vt = band_v(bands[k])
+        for s0, s1 in facets:
+            mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (0.0, 1.0, vb, vt))
+            light_windows(ctx, v, bands[k], s0, s1, ys[k], ys[k + 1], 1, right_normal(s0, s1), floor=k)
+    ring = oriented([p0, p1, p2, p3], True)
+    yt = ys[-1]
+    for s0, s1 in facets:
+        mesh.wall(trim, s0, s1, yt, yt + 0.3)
+    mesh.flat(trim, [ring], yt + 0.3, True)
+    if k0 > 0:
+        mesh.flat(trim, [ring], ys[k0], False)
+
+
+def ord_door(mesh, c, eu, nrm, yf, hw, h, leaf="door", trim="trim_stone"):
+    mesh.box(trim, (c[0] + nrm[0] * 0.08, c[1] + nrm[1] * 0.08), eu, hw + 0.18, 0.12, yf, yf + h + 0.35, top_mat=trim)
+    mesh.box(leaf, (c[0] + nrm[0] * 0.18, c[1] + nrm[1] * 0.18), eu, hw, 0.06, yf, yf + h, top_mat=leaf)
+
+
+def ord_stoop(mesh, c, eu, nrm, yf, hw, mat="ord_brownstone"):
+    """Masonry stoop: a landing at the parlour floor and three steps down to the pavement."""
+    n = 4
+    for k in range(n):
+        d = 0.6 + 0.32 * k
+        cc = (c[0] + nrm[0] * d / 2, c[1] + nrm[1] * d / 2)
+        mesh.box(mat, cc, eu, hw + 0.3, d / 2, -0.1, yf * (n - k) / n, top_mat=mat)
+
+
+def ord_rail(mesh, p, q, h=0.95):
+    """Flat-black iron area railing: top and bottom rails and posts, drawn two-sided."""
+    L = dist(p, q)
+    if L < 0.4:
+        return
+    eu = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    for y0, y1 in ((h - 0.06, h), (0.1, 0.16)):
+        mesh.wall("ord_iron", p, q, y0, y1)
+        mesh.wall("ord_iron", q, p, y0, y1)
+    k = max(1, int(L / 1.1))
+    for m in range(k + 1):
+        t = L * m / k
+        a = (p[0] + eu[0] * (t - 0.03), p[1] + eu[1] * (t - 0.03))
+        b = (p[0] + eu[0] * (t + 0.03), p[1] + eu[1] * (t + 0.03))
+        mesh.wall("ord_iron", a, b, 0.0, h)
+        mesh.wall("ord_iron", b, a, 0.0, h)
+
+
+def ord_gable(mesh, c, eu, nrm, y, w, rise, mat, band, cap="trim_stone"):
+    """Stepped (Flemish) gable over one house front: three coped steps on the parapet."""
+    vb, vt = band_v(band)
+    steps = 3
+    for k in range(steps):
+        hw = w / 2 * (1 - 0.27 * k)
+        y0, y1 = y + rise * k / steps, y + rise * (k + 1) / steps
+        p = (c[0] - eu[0] * hw + nrm[0] * 0.05, c[1] - eu[1] * hw + nrm[1] * 0.05)
+        q = (c[0] + eu[0] * hw + nrm[0] * 0.05, c[1] + eu[1] * hw + nrm[1] * 0.05)
+        pb = (p[0] - nrm[0] * 0.35, p[1] - nrm[1] * 0.35)
+        qb = (q[0] - nrm[0] * 0.35, q[1] - nrm[1] * 0.35)
+        mesh.wall(mat, p, q, y0, y1, (BLANK_U[0], BLANK_U[1], vb, vt))
+        mesh.wall("wall_brick", qb, pb, y0, y1)
+        mesh.wall("wall_brick", pb, p, y0, y1)
+        mesh.wall("wall_brick", q, qb, y0, y1)
+        cc = (c[0] - nrm[0] * 0.12, c[1] - nrm[1] * 0.12)
+        mesh.box(cap, cc, eu, hw + 0.08, 0.26, y1, y1 + 0.14, top_mat=cap)
+    return y + rise + 0.14
+
+
+def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
+    """Houses along the row's street front: per house a door bay with stoop and railing, and a bow
+    or two flat windows; Flemish gables on some low fronts. Returns the top of the gables."""
+    o = v.ord
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    nh = o["nh"]
+    nwin = 3 * nh
+
+    def at(t, off=0.0):
+        return (a[0] + eu[0] * L * t + nrm[0] * off, a[1] + eu[1] * L * t + nrm[1] * off)
+    unit = L / nwin
+    top = rim
+    shop = o["shop"]
+    for h in range(nh):
+        left = rng.random() < 0.5
+        du = 3 * h if left else 3 * h + 2          # the entrance bay
+        bu = 3 * h + 1 if left else 3 * h          # the first of the two window bays
+        if rng.random() < o["bow_share"] and unit > 1.5:
+            ord_bow(mesh, ctx, v, at((bu + 0.12) / nwin), at((bu + 1.88) / nwin), nrm, ys, bands, 1 if shop else 0,
+                    mat, min(1.0, unit * 0.42))
+        if not shop:
+            tc = (du + 0.5) / nwin
+            hw = min(0.55, unit * 0.3)
+            ord_door(mesh, at(tc), eu, nrm, ys[1], hw, 2.7)
+            ord_stoop(mesh, at(tc), eu, nrm, ys[1], hw)
+            sw = (hw + 0.45) / L
+            for t0, t1 in ((3 * h / nwin, tc - sw), (tc + sw, (3 * h + 3) / nwin)):
+                if (t1 - t0) * L > 0.6:
+                    ord_rail(mesh, at(t0 + 0.08 / L, 1.6), at(t1 - 0.08 / L, 1.6))
+        if o["gable"] and unit * 3 > 4.0:
+            top = max(top, ord_gable(mesh, at((3 * h + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
+                                     mat, o["top"]))
+    return top
+
+
+def build_ordinary(mesh, v, ctx, exclude, rng):
+    """Walls, street front and roof of a typed volume (see ordinary_configure). Returns its top (m)."""
+    o, t = v.ord, v.otype
+    r = random.Random(h32(v.key + "|front"))
+    v.edges = party_edges(v, ctx, exclude)
+    rings_o = [offset_ring_var(rr, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+               for rr, fl in zip(v.rings, v.edges)]
+    rim = v.top + ROOF_UP + 0.9              # where the generic parapet would top out
+    y_eave = rim - v.parapet
+    ys, fbands, obands, bays = ord_storeys(v, y_eave)
+    _, _, _, family, cornice, mat = facade_mats(v)
+    info = []
+    for ri, (raw, out) in enumerate(zip(v.rings, rings_o)):
+        n = len(raw)
+        for i in range(n):
+            a, b = out[i], out[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.05:
+                continue
+            ra, rb = raw[i], raw[(i + 1) % n]
+            party, nh, _ = v.edges[ri][i]
+            info.append({"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": right_normal(ra, rb),
+                         "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2), "party": party, "nh": nh, "outer": ri == 0})
+    tags = {**v.tags, "addr:street": v.front_street} if getattr(v, "front_street", None) else v.tags
+    fronts = street_edges(v, info, ctx, tags)
+    main = fronts[0] if fronts else None
+    if t == "row":
+        front_ids = {id(main)} if main else set()
+        if main:
+            o["nh"] = max(1, round(main["L"] / 7.0))
+    elif t == "apt":
+        front_ids = {id(e) for e in fronts[:2]}
+    else:
+        front_ids = {id(e) for e in fronts if e["L"] > 2.5}
+    for e in info:
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        bands = fbands if id(e) in front_ids else obands
+        first = 0
+        if e["party"]:
+            above = [k for k in range(len(ys) - 1) if ys[k] >= e["nh"] + 0.5]
+            if not above or y_eave - e["nh"] < 4.0:
+                mesh.wall("wall_" + family, a, b, ys[0], y_eave)
+                continue
+            first = above[0]
+            mesh.wall("wall_" + family, a, b, ys[0], ys[first])
+        for k in range(first, len(ys) - 1):
+            band = bands[k]
+            if isinstance(band, str):
+                mesh.wall(band, a, b, ys[k], ys[k + 1])
+                continue
+            if t == "row" and e is main and L >= 4.0 and band != B_SHOP:
+                nb = 3 * o["nh"]
+            else:
+                bay = bays.get(band, 2.9)
+                nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
+            vb, vt = band_v(band)
+            if nb:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
+                light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, nrm, floor=k)
+            else:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+    if fbands[0] == B_SHOP and main and ctx.storefront is None:
+        ctx.storefront = {"top": ys[1], "canopy": None}
+    # roof
+    top = rim
+    flat = True
+    if v.roof == "mansard" and len(v.rings) == 1:
+        tm = mansard_top(mesh, v, rings_o, y_eave, fronts[:1])
+        if tm is not None:
+            top, rim, flat = tm, y_eave, False
+    if flat:
+        build_flat_top(mesh, v, rings_o, y_eave, info, rng)
+        if v.mech:
+            add_mech(mesh, v, v.rings, y_eave, rng)
+        if v.chimneys:
+            for e in info:
+                if e["party"] and e["L"] > 6 and r.random() < 0.6:
+                    c = (e["mid"][0] - e["n"][0] * 0.6, e["mid"][1] - e["n"][1] * 0.6)
+                    eu = ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"])
+                    mesh.box("chimney", c, eu, 0.9, 0.35, y_eave, rim + 1.3, top_mat="roof_dark")
+    # the type's street front
+    if main and t == "row" and main["L"] >= 4.0:
+        top = max(top, ord_row_front(mesh, ctx, v, main, ys, fbands, mat, r, rim))
+    elif main and t == "apt":
+        for e in fronts[:2]:
+            ord_box_strip(mesh, "trim_stone", e["a"], e["b"], e["n"], ys[1] - 0.4, ys[1], 0.3)   # band course
+        a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
+        nb = max(1, round(L / 3.1))
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        bow_bands = [B_SHOP] + [B_BRICK] * (len(ys) - 2)
+        for i in range(nb):
+            if i % 10 in (1, 4, 6, 9) and L / nb > 2.2:   # bow stacks at irregular bays (the Buckminster rhythm)
+                p0 = (a[0] + eu[0] * L * (i + 0.1) / nb, a[1] + eu[1] * L * (i + 0.1) / nb)
+                p3 = (a[0] + eu[0] * L * (i + 0.9) / nb, a[1] + eu[1] * L * (i + 0.9) / nb)
+                ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bow_bands, 1, mat, 0.75)
+        ord_door(mesh, (a[0] + eu[0] * L * 0.5, a[1] + eu[1] * L * 0.5), eu, nrm, 0.0, 0.9, 3.0, leaf="glass_dark")
+    elif main and t == "auto":
+        a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        if L > 7.0:
+            # the one vehicle-width opening, flush with the sidewalk
+            dc = (a[0] + eu[0] * L * o["door_t"], a[1] + eu[1] * L * o["door_t"])
+            hw = 1.8
+            dh = min(4.0, ys[1] - 0.7)
+            p = (dc[0] - eu[0] * hw + nrm[0] * 0.17, dc[1] - eu[1] * hw + nrm[1] * 0.17)
+            q = (dc[0] + eu[0] * hw + nrm[0] * 0.17, dc[1] + eu[1] * hw + nrm[1] * 0.17)
+            mesh.wall("ord_steel", p, q, -0.2, dh)
+            mesh.box("ord_cream", (dc[0] + nrm[0] * 0.2, dc[1] + nrm[1] * 0.2), eu, hw + 0.3, 0.12, dh, dh + 0.45, top_mat="ord_cream")
+            for s in (-1, 1):
+                mesh.box("ord_cream", (dc[0] + eu[0] * s * (hw + 0.15) + nrm[0] * 0.2, dc[1] + eu[1] * s * (hw + 0.15) + nrm[1] * 0.2),
+                         eu, 0.15, 0.12, -0.2, dh, top_mat="ord_cream")
+        if o["wide"] and L > 30:
+            # stepped, panelled centre of the parapet on the widest frontages
+            mc = (a[0] + eu[0] * L / 2 + nrm[0] * 0.1, a[1] + eu[1] * L / 2 + nrm[1] * 0.1)
+            hu = min(7.0, L * 0.14)
+            mesh.box("ord_cream", mc, eu, hu, 0.3, rim - 0.3, rim + 0.9, top_mat="ord_cream")
+            mesh.box("ord_cream", mc, eu, hu * 0.45, 0.3, rim + 0.9, rim + 1.5, top_mat="ord_cream")
+            top = max(top, rim + 1.5)
+        if v.style == "limestone":
+            # shallow fluted pilasters with square capitals, one per showroom bay (Fuller)
+            for e in fronts[:2]:
+                if e["L"] < 8:
+                    continue
+                ea, eb, eL, en = e["a"], e["b"], e["L"], e["n"]
+                ev = ((eb[0] - ea[0]) / eL, (eb[1] - ea[1]) / eL)
+                k = max(1, round(eL / o["bay"]))
+                for m in range(k + 1):
+                    pc = (ea[0] + ev[0] * eL * m / k + en[0] * 0.16, ea[1] + ev[1] * eL * m / k + en[1] * 0.16)
+                    mesh.box("stone_cream", pc, ev, 0.42, 0.16, -0.2, y_eave - 0.6, top_mat="stone_cream")
+                    mesh.box("stone_cream", pc, ev, 0.6, 0.24, y_eave - 0.6, y_eave, top_mat="stone_cream")
+    ctx.record(v.rings[0], v.base, rim)
     return top
 
 
