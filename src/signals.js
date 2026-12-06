@@ -23,6 +23,10 @@
 //             // heading faces the approaching traffic (yaw convention of src/roadnet.js)
 //   pedHeads: [ { signal, x, z, heading, crossing } ]  // one at each end of a signalized
 //             // crosswalk, facing the people waiting at the other end
+//   bike(bikewayId)    -> 'g' | 'y' | 'r' | null       // bikeway.stop: the cyclist signal (the
+//             // phase of the car lane beside it; where bikeway.stop.lead > 0 the riders get a head
+//             // start: that car lane's stop.delay keeps it red the first `delay` s of its green)
+//   bikeHeads: [ { signal, x, z, heading, bikeway } ]   // small cyclist heads at bike stop lines
 //   phase(signalId) -> { index, part: 0 green | 1 yellow | 2 all red, t }   (cached, shared)
 //   laneAt(laneId, t), crossingAt(crossId, t), holdAt(crossId, t)   // pure, for tests/tools
 //   stats() -> one line
@@ -87,6 +91,11 @@ export function createSignals(ctx) {
   const tmp = { index: 0, part: 0, t: 0 };
   function baseLane(l, ph) {
     if (ph.index !== l.stop.phase) return 'r';
+    if (ph.part === 0 && l.stop.delay && ph.t - list[l.stop.signal].phases[ph.index].start < l.stop.delay) return 'r'; // bikes go first
+    return ph.part === 0 ? 'g' : ph.part === 1 ? 'y' : 'r';
+  }
+  function bikeState(b, ph) {
+    if (ph.index !== b.stop.phase) return 'r';
     return ph.part === 0 ? 'g' : ph.part === 1 ? 'y' : 'r';
   }
   function railLane(rc, base, t) {
@@ -157,15 +166,27 @@ export function createSignals(ctx) {
     return base === 'walk' && holdSoonWalk[c.id] ? 'flash' : base;
   }
   const trainHold = (crossId) => holdNow[crossId] === 1;
+  const bikeways = net?.bikeways ?? [];
+  function bike(bikewayId) {
+    const b = bikeways[bikewayId];
+    if (!b?.stop || b.stop.signal < 0) return null;
+    return bikeState(b, cache[b.stop.signal]);
+  }
+  function bikeAt(bikewayId, t) {
+    const b = bikeways[bikewayId];
+    if (!b?.stop || b.stop.signal < 0) return null;
+    return bikeState(b, phaseAt(list[b.stop.signal], t, tmp));
+  }
 
   const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ]) => ({ signal, x, z, heading, lane, poleX, poleZ }));
   const pedHeads = (net?.pedHeadData ?? []).map(([signal, x, z, heading, crossing]) => ({ signal, x, z, heading, crossing }));
+  const bikeHeads = (net?.bikeHeadData ?? []).map(([signal, x, z, heading, bikeway]) => ({ signal, x, z, heading, bikeway }));
 
   let debug = null;
   const api = {
-    update, list, lane, crossing, trainHold, heads, pedHeads,
+    update, list, lane, crossing, bike, trainHold, heads, pedHeads, bikeHeads,
     phase: (id) => cache[id],
-    laneAt, crossingAt, holdAt,
+    laneAt, crossingAt, bikeAt, holdAt,
     get seconds() { return T; },
     stats: () => `signals ${list.length} groups, ${heads.length} heads, ${rails.length} rail crossings, ${ms.toFixed(3)} ms`,
   };

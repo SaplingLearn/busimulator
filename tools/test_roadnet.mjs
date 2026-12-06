@@ -147,31 +147,44 @@ console.log('\n5. signals');
     }
     return false;
   };
+  // a stopless lane inside a signal group: vehicles on it were let in at the outer stop line
+  const internal = (l) => l.kind === 'lane' && !l.stop && net.intersections[l.from].signal >= 0 && net.intersections[l.from].signal === net.intersections[l.to].signal && l.length < 15;
+  const branches = (l) => {
+    const out = [];
+    const walk = (id, path, depth) => {
+      const k = L(id), p2 = [...path, id];
+      if (depth > 8) { out.push(p2); return; }
+      if (k.kind === 'connector' || internal(k)) { if (!k.next.length) { out.push(p2); return; } for (const n2 of k.next) walk(n2, p2, depth + 1); }
+      else out.push(p2);
+    };
+    for (const id of l.next) walk(id, [], 0);
+    return out;
+  };
+  const turnOf = (br) => { const cs = br.map(L).filter((k) => k.kind === 'connector'); const t = cs.find((k) => k.turn !== 's'); return t ? t.turn : 's'; };
   const conflict = (l1, l2) => {
     if (l1.road === l2.road && l1.dir === l2.dir) return false;
     const d1 = endDir(l1), d2 = endDir(l2), opposing = d1[0] * d2[0] + d1[1] * d2[1] < -0.77;
-    for (const a of l1.next) for (const b of l2.next) {
-      const k1 = L(a), k2 = L(b);
-      if (k1.kind !== 'connector' || k2.kind !== 'connector') continue;
-      if (k1.next[0] === k2.next[0]) { if (!opposing) return true; continue; }
-      if (!crossesP(k1.pts, k2.pts)) continue;
-      if (opposing && (k1.turn !== 's' || k2.turn !== 's')) continue;
-      return true;
+    for (const b1 of branches(l1)) for (const b2 of branches(l2)) {
+      if (opposing && (turnOf(b1) !== 's' || turnOf(b2) !== 's')) continue; // permissive turn
+      if (b1.some((id) => b2.includes(id))) return true;
+      for (const i1 of b1) for (const i2 of b2) {
+        const k1 = L(i1), k2 = L(i2);
+        if ((k1.kind === 'lane' && !internal(k1)) || (k2.kind === 'lane' && !internal(k2))) continue;
+        if (crossesP(k1.pts, k2.pts)) return true;
+      }
     }
     return false;
   };
   let pairs = 0; const bad = [];
   for (const s of sig.list) {
-    for (const ni of s.intersections) {
-      const appr = net.intersections[ni].approaches.map(L).filter((l) => l.stop?.signal === s.id);
-      const conf = [];
-      for (let i = 0; i < appr.length; i++) for (let j = i + 1; j < appr.length; j++) if (conflict(appr[i], appr[j])) conf.push([appr[i].id, appr[j].id]);
-      pairs += conf.length;
-      for (let t = 0; t < s.cycle; t += 0.5) {
-        for (const [a, b] of conf) {
-          const sa = sig.laneAt(a, t + s.offset), sb = sig.laneAt(b, t + s.offset);
-          if (sa !== 'r' && sb !== 'r') { bad.push(`signal ${s.id} lanes ${a}/${b} at ${t}s`); break; }
-        }
+    const appr = s.intersections.flatMap((ni) => net.intersections[ni].approaches).map(L).filter((l) => l.stop?.signal === s.id);
+    const conf = [];
+    for (let i = 0; i < appr.length; i++) for (let j = i + 1; j < appr.length; j++) if (conflict(appr[i], appr[j])) conf.push([appr[i].id, appr[j].id]);
+    pairs += conf.length;
+    for (let t = 0; t < s.cycle; t += 0.5) {
+      for (const [a, b] of conf) {
+        const sa = sig.laneAt(a, t + s.offset), sb = sig.laneAt(b, t + s.offset);
+        if (sa !== 'r' && sb !== 'r') { bad.push(`signal ${s.id} lanes ${a}/${b} at ${t}s`); break; }
       }
     }
   }
@@ -194,7 +207,7 @@ console.log('\n5. signals');
   const neverWalk = crossings.filter((c) => c.walk && c.signal >= 0 && !c.rail).filter((c) => { const s = sig.list[c.signal]; for (let t = 0; t < s.cycle; t += 1) if (sig.crossingAt(c.id, t + s.offset) === 'walk') return false; return true; });
   check(!neverWalk.length, 'every signalized crosswalk gets a walk phase', show(neverWalk.map((c) => `crossing ${c.id}`)));
   const busy = sig.list.filter((s) => s.busy);
-  check(busy.length >= 1 && busy.every((s) => s.pedPhase >= 0), 'the busiest crossing has an exclusive pedestrian phase', `${busy.length} group(s)`);
+  check(busy.length === 1 && busy.every((s) => s.pedPhase >= 0), 'the busiest crossing has an exclusive pedestrian phase', `${busy.length} group(s)`);
 }
 
 console.log('\n6. rail crossings');
@@ -212,13 +225,13 @@ console.log('\n6. rail crossings');
     }
   }
   check(rails.length > 0 && samples > 0 && !bad.length, 'every rail crossing is held while a train is on it (one hour)', `${rails.length} rail crossings, ${samples} train-on-crossing samples, ${held} held; ${show(bad)}`);
-  const railLanes = lanes.filter((l) => l.stop?.control === 'rail');
+  const railLanes = lanes.filter((l) => l.stop && l.stop.crossings.some((c) => crossings[c].rail && crossings[c].road));
   const badL = [];
   for (const l of railLanes) for (let t = 0; t < 900; t += 0.5) {
-    const rc = l.stop.crossings.find((c) => crossings[c].rail);
+    const rc = l.stop.crossings.find((c) => crossings[c].rail && crossings[c].road);
     if (sig.holdAt(rc, 1.7e9 + t) && sig.laneAt(l.id, 1.7e9 + t) !== 'r') { badL.push(`lane ${l.id}`); break; }
   }
-  check(railLanes.length > 0 && !badL.length, 'lanes stopping at the rail show red while it is held', `${railLanes.length} lanes; ${show(badL)}`);
+  check(railLanes.length > 0 && !badL.length, 'lanes holding for a reservation crossing show red while it is held', `${railLanes.length} lanes; ${show(badL)}`);
   const share = (() => { let h = 0, n = 0; for (const c of rails) for (let t = 0; t < 360; t += 1) { n++; if (sig.holdAt(c.id, t)) h++; } return h / n; })();
   check(share < 0.5, 'crossings are not held most of the time', `${(share * 100).toFixed(0)}% of the time on average`);
 }
@@ -234,11 +247,100 @@ console.log('\n7. API');
   const p = net.walkPath(a, b);
   check(a >= 0 && b >= 0 && p && p.length > 10, 'walkPath from Marsh Plaza to Kenmore', p ? `${p.length} nodes` : 'no path');
   const src = lanes.find((x) => x.isSource && x.main);
-  check(!!src && net.busRoutes.length === 2 && net.busRoutes.every((r) => r.stops.length >= 4 && r.stops.length <= 6), 'two bus routes along Comm Ave with 4 to 6 stops', net.busRoutes.map((r) => `${r.dir}: ${r.lanes.length} lanes, ${r.stops.length} stops`).join(', '));
+  // route 57 (survey b5): 8 stops westbound, 7 eastbound, in route order, at least 100 m apart
+  const spacingOk = (r) => { let prev = null, acc = 0, ok = true; const pos = new Map(); for (const li of r.lanes) { pos.set(li, acc); acc += lanes[li].length; } for (const st of r.stops) { const d = pos.get(st.lane) + st.s; if (prev != null && d - prev < 100) ok = false; prev = d; } return ok; };
+  const main = net.busRoutes.filter((r) => r.line === 'main'), shut = net.busRoutes.filter((r) => r.line === 'shuttle');
+  check(!!src && main.length === 2 && main.every((r) => r.stops.length === (r.dir === 'west' ? 8 : 7) && spacingOk(r)), 'route 57 both ways along Comm Ave, stops in order and at least 100 m apart (8 west, 7 east)', main.map((r) => `${r.dir}: ${r.lanes.length} lanes, ${r.stops.length} stops`).join(', '));
+  check(shut.length === 2 && shut.every((r) => r.stops.length === (r.dir === 'west' ? 6 : 1) && spacingOk(r)), 'the shuttle: 6 stops westbound, 1 eastbound', shut.map((r) => `${r.dir}: ${r.stops.length} stops`).join(', '));
+  check(net.places.filter((p) => p.kind === 'bus-stop' && p.line === 'crosstown').length === 1, 'one cross-town bus stop (University Rd)');
   const brBad = net.busRoutes.filter((r) => r.lanes.some((li, i) => i && !lanes[r.lanes[i - 1]].next.includes(li)));
   check(!brBad.length, 'bus routes are connected lane sequences');
   const bw = bikeways.filter((x) => !x.next.length && !x.exits.length && !x.isSink);
   check(bw.length <= bikeways.length * 0.05, 'bikeways lead on (next, a car lane, or the map edge)', `${bw.length} of ${bikeways.length} stop dead`);
+}
+
+console.log('\n8. network faults (each was a workaround in the traffic module once)');
+{
+  const L = (i) => lanes[i];
+  const segX = (a, b, c, d) => { const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1]; const den = rx * sz - rz * sx; if (Math.abs(den) < 1e-12) return null; const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [t, u] : null; };
+  const hitS = (l, a, b) => { let acc = 0; for (let i = 0; i + 3 < l.pts.length; i += 2) { const p = [l.pts[i], l.pts[i + 1]], q = [l.pts[i + 2], l.pts[i + 3]], sl = Math.hypot(q[0] - p[0], q[1] - p[1]); const h = segX(p, q, a, b); if (h) return acc + h[0] * sl; acc += sl; } return null; };
+  // a. every vehicle crossing of the reservation is signalized, and every way onto it holds for trains
+  const roadX = crossings.filter((c) => c.road);
+  const badA = [];
+  for (const c of roadX) {
+    if (c.signal < 0) { badA.push(`crossing ${c.id} has no signal`); continue; }
+    for (const li of c.lanes) {
+      // walk back to the stop lines vehicles pass before reaching this lane
+      const seen = new Set(), st = [li];
+      let ok = true, found = 0;
+      while (st.length) {
+        const k = L(st.pop());
+        if (seen.has(k.id)) continue; seen.add(k.id);
+        if (k.stop && k.id !== li) { found++; if (!k.stop.crossings.includes(c.id) || k.stop.signal < 0) ok = false; continue; }
+        if (k.stop && k.id === li) { if (!k.stop.crossings.includes(c.id)) ok = false; found++; continue; }
+        if (k.isSource) { ok = false; continue; }
+        for (const p of k.prev) st.push(p);
+      }
+      if (!ok || !found) { badA.push(`crossing ${c.id} lane ${li}: a way onto it without a signal holding for trains`); break; }
+    }
+  }
+  check(roadX.length > 0 && !badA.length, 'vehicle crossings of the reservation are signalized and held at every way in', `${roadX.length} crossings; ${show(badA)}`);
+  // b. no stop line inside a crossing band (walk crossings and the reservation), 0.5 m margin
+  const badB = [];
+  for (const l of lanes) {
+    if (!l.stop) continue;
+    for (const c of crossings) {
+      if (c.walk && !c.lanes.includes(l.id)) continue;
+      let cs, half;
+      if (c.walk) { cs = hitS(l, c.a, c.b); half = c.width / 2; }
+      else { if (!c.lanes.includes(l.id)) continue; const m = [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2]; const q = net.nearestLane(m[0], m[1], {}, (o) => o.id === l.id); cs = q?.s; half = Math.hypot(c.a[0] - c.b[0], c.a[1] - c.b[1]) / 2; }
+      if (cs == null) continue;
+      if (l.stop.s > cs - half - 0.5 && l.stop.s < cs + half) badB.push(`lane ${l.id} stop ${l.stop.s.toFixed(1)} in crossing ${c.id} band ${(cs - half).toFixed(1)}..${(cs + half).toFixed(1)}`);
+    }
+  }
+  check(!badB.length, 'no stop line inside a crossing band', show(badB));
+  // c. no stub lanes out of a junction
+  const badC = lanes.filter((l) => l.kind === 'lane' && net.intersections[l.from].kind === 'junction' && net.intersections[l.to].kind === 'junction' && l.length < 2.5).map((l) => `lane ${l.id} ${l.length.toFixed(1)} m at ${xy(l, 0).map((v) => v.toFixed(0))}`);
+  check(!badC.length, 'no lane between two junctions is shorter than 2.5 m', show(badC));
+  // d. lanes of one approach never cross each other inside a junction
+  const badD = [];
+  const conns = lanes.filter((l) => l.kind === 'connector' && l.turn !== 'u');
+  const byApp = new Map();
+  for (const k of conns) { const s0 = L(k.source); const key = `${s0.road}:${s0.dir}:${k.from}`; if (!byApp.has(key)) byApp.set(key, []); byApp.get(key).push(k); }
+  for (const [, ks] of byApp) for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+    const a = ks[i], b = ks[j];
+    if (a.source === b.source || a.next[0] === b.next[0]) continue;
+    let crossed = false;
+    for (let p = 0; p + 3 < a.pts.length && !crossed; p += 2) for (let q = 0; q + 3 < b.pts.length; q += 2) {
+      const h = segX([a.pts[p], a.pts[p + 1]], [a.pts[p + 2], a.pts[p + 3]], [b.pts[q], b.pts[q + 1]], [b.pts[q + 2], b.pts[q + 3]]);
+      if (h) { const tp = (p / 2 + h[0]) / ((a.pts.length >> 1) - 1), tq = (q / 2 + h[1]) / ((b.pts.length >> 1) - 1); if (tp > 0.03 && tp < 0.97 && tq > 0.03 && tq < 0.97) { crossed = true; break; } }
+    }
+    if (crossed) badD.push(`connectors ${a.id}/${b.id}`);
+  }
+  check(!badD.length, 'connectors from lanes of one approach never cross each other', show(badD));
+  // e. a lane never runs over another road without a node between them
+  const badE = [];
+  for (const l of lanes) {
+    if (l.kind !== 'lane') continue;
+    let run = 0, worst = 0;
+    for (let s0 = 0; s0 <= l.length; s0 += 1) {
+      const q = at(l, s0);
+      const r = net.nearestLane(q.x, q.z, {}, (o) => o.kind === 'lane' && o.road !== l.road && o.layer === l.layer && o.from !== l.from && o.to !== l.to && o.from !== l.to && o.to !== l.from);
+      const par = r && (() => { const p = at(L(r.lane), r.s); return Math.abs(Math.cos(p.heading - q.heading)) > 0.9; })(); // lying along it, not crossing it
+      if (r && par && r.dist < Math.max(l.width, L(r.lane).width) / 2) { run++; worst = Math.max(worst, run); } else run = 0; // centre lines within half a lane: on top of each other
+    }
+    if (worst >= 5) badE.push(`lane ${l.id} (${l.cls}) over another road for ${worst} m at ${xy(l, 0).map((v) => v.toFixed(0))}`);
+  }
+  check(!badE.length, 'no lane runs over another road without a node', show(badE));
+  // f. a dead end turns around on one path
+  const badF = [];
+  for (const n of net.intersections) {
+    if (n.kind !== 'end') continue;
+    const us = lanes.filter((l) => l.kind === 'connector' && l.from === n.id && l.turn === 'u');
+    const targets = new Set(us.map((u) => u.next[0]));
+    if (targets.size > 1) badF.push(`node ${n.id}: ${us.length} U-turns into ${targets.size} lanes`);
+  }
+  check(!badF.length, 'dead ends turn around into one lane (no nested U-turns)', show(badF));
 }
 
 // ---- summary -----------------------------------------------------------------------------------
