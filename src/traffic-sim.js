@@ -1049,9 +1049,10 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     }
     if (st.control === 'stop' && !(waitLane[i] === id && waitT[i] >= T.stopSignWait)) { WHY = R_.stopsign; return false; }
     // the chain across the junction (connector, then short lanes with their own stops)
-    let chain = 0, j = k + 1;
+    let chain = 0, j = k + 1, overRails = false;
     for (; j < plen[i]; j++) {
       const q = lanes[path[o + j]];
+      if (railLane[q.id]) overRails = true;
       if (q.kind === 'connector') { chain += q.length; continue; }
       if (q.length < 15 && stopPos[q.id] >= 0) {
         // a median stop line of another phase (a divided junction): drive up to it and wait
@@ -1076,8 +1077,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const impatient = stuckT[i] > 25;
     // (a leader that is under way and still gaining speed is leaving, not stopping in the way:
     // waiting for it to reach 3 m/s or clear the whole chain made a queue at a green light
-    // discharge one car every six or seven seconds)
-    const leaving = T.boxLeaving && LJ >= 0 && v[LJ] > 0.8 && acc[LJ] > 0.2 && (reason[LJ] === R_.none || reason[LJ] === R_.lead);
+    // discharge one car every six or seven seconds. Not across the tracks: if the leader stops
+    // again, the one behind it is left standing on the rails.)
+    const leaving = T.boxLeaving && !overRails && LJ >= 0 && v[LJ] > 0.8 && acc[LJ] > 0.2 && (reason[LJ] === R_.none || reason[LJ] === R_.lead);
     if (LG < Infinity && room < len[i] + 1.0 && LV < 3 && !leaving && !(impatient && room > len[i] * 0.5)) { WHY = R_.box; BLK = LJ; return false; }
     // people on the crosswalks this movement crosses
     for (const c of st.crossings) if (crossingBlocks(c)) { WHY = R_.ped; return false; }

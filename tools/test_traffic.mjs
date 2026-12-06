@@ -140,7 +140,8 @@ function run(name, lng, lat, hours, t0) {
       // rail
       for (const c of railX) {
         if (!signals.holdAt(c.id, t)) continue;
-        for (let q = 0; q < n; q++) { const i = sim.act[q]; if (sim.speed[i] < 0.5 && boxOnTracks(sim, i, c)) { rails++; if (firsts.length < 20) firsts.push(`rail: crossing ${c.id} lane ${sim.lane[i]}`); } }
+        const deck = layout.at(c.railS, trackAt).layer ?? 0; // (the turnpike passes under the tracks at the bridge junction)
+        for (let q = 0; q < n; q++) { const i = sim.act[q]; if (sim.speed[i] < 0.5 && sim.layerOf[sim.lane[i]] === deck && boxOnTracks(sim, i, c)) { rails++; if (firsts.length < 20) firsts.push(`rail: crossing ${c.id} lane ${sim.lane[i]}`); } }
       }
       // queues: stationary vehicles per lane
       const q2 = new Map();

@@ -893,9 +893,8 @@ const kerbOff = (e) => e.attrs.w / 2 + (e.attrs.kerbAdd ?? 0);
 //    (section 6), and the train hold is applied at their stop lines. An edge whose end does not
 //    reach a junction is dropped: every vehicle crossing of the reservation is signalized or absent.
 // =================================================================================================
-function railHits(pts, layer) {
+function railHits(pts, layer, minSin = 0.42) {
   const out = [];
-  if (layer !== 0) return out;
   const X = T.centre.X, Z = T.centre.Z, N = T.centre.N;
   let acc = 0;
   for (let k = 0; k + 1 < pts.length; k++) {
@@ -908,16 +907,21 @@ function railHits(pts, layer) {
       const s = (i + h[1]) * T.step;
       if (s < T.D.cutLength) continue;
       const q = T.at(s);
+      // same level only: the tracks are on the deck over the turnpike (layer 1) through the bridge
+      // junction, and so are the roads that cross them there
+      if ((q.layer ?? 0) !== layer) continue;
       const sx = (b[0] - a[0]) / L, sz = (b[1] - a[1]) / L;
       const sin = Math.abs(sx * q.tz - sz * q.tx);
-      if (sin < 0.42) continue;
-      out.push({ pos: acc + h[0] * L, s, sin, half: (q.h + T.D.fenceOffset) / sin, x: a[0] + (b[0] - a[0]) * h[0], z: a[1] + (b[1] - a[1]) * h[0], tx: q.tx, tz: q.tz });
+      if (sin < minSin) continue;
+      out.push({ pos: acc + h[0] * L, s, sin, layer, half: (q.h + T.D.fenceOffset) / sin, x: a[0] + (b[0] - a[0]) * h[0], z: a[1] + (b[1] - a[1]) * h[0], tx: q.tx, tz: q.tz });
     }
     acc += L;
   }
   return out;
 }
-const railEdgeHits = (e) => (e._rail ??= (RANK[e.attrs.cls] ?? 0) >= 9 ? [] : railHits(e.pts, e.attrs.layer));
+// (Structure comes from ground-level crossings only. On the deck over the turnpike the roads
+// meet in one junction and cross the tracks inside it: see "tracks inside a junction" below.)
+const railEdgeHits = (e) => (e._rail ??= (RANK[e.attrs.cls] ?? 0) >= 9 || e.attrs.layer !== 0 ? [] : railHits(e.pts, e.attrs.layer));
 /** Split edge e at the given positions (ascending, metres from e.a); returns the new node ids. */
 function splitEdge(e, positions, kind) {
   const c = cumOf(e.pts), L = c[c.length - 1];
@@ -1612,7 +1616,7 @@ for (const e of edges) {
     const id = crossings.length;
     const d = dirAt(e.pts, r.pos);
     const ja = junctionBeyond(e, e.a), jb = junctionBeyond(e, e.b);
-    crossings.push({ id, walk: false, rail: r, x: r.x, z: r.z, ax: r.x - d[0] * r.half, az: r.z - d[1] * r.half, bx: r.x + d[0] * r.half, bz: r.z + d[1] * r.half, w: e.attrs.w, nodes: [ja, jb].filter((n) => n != null), hits: [], layer: 0 });
+    crossings.push({ id, walk: false, rail: r, x: r.x, z: r.z, ax: r.x - d[0] * r.half, az: r.z - d[1] * r.half, bx: r.x + d[0] * r.half, bz: r.z + d[1] * r.half, w: e.attrs.w, nodes: [ja, jb].filter((n) => n != null), hits: [], layer: r.layer });
   }
 }
 
@@ -1669,10 +1673,63 @@ function laneOffsets(e) {
     lw = clamp((w - bike) / n, 2.3, 3.4);
     const c = -bike / 2;
     const arr = F ? fwd : bwd;
-    for (let i = 0; i < n; i++) arr.push(c + ((n - 1) / 2) * lw - i * lw);
+    if (a.fit) { lw = a.fit.lw; for (let i = 0; i < n; i++) arr.push(a.fit.kerb - (i + 0.5) * lw); } // (see fitBesideReservation)
+    else for (let i = 0; i < n; i++) arr.push(c + ((n - 1) / 2) * lw - i * lw);
   }
   return { fwd, bwd, lw };
 }
+/**
+ * A one-way carriageway beside the reservation: its lanes are laid out about the mapped centre
+ * line, and where the road flares into turn lanes that put the inside lane on the track bed. A
+ * queue stood on the rails, through the fence, on the approach to the bridge junction. Keep the
+ * kerb-side edge where it is and fit the lanes between it and the fence: narrower lanes first (to
+ * 2.6 m), then fewer. A lane given up comes out of the largest group of lanes marked alike.
+ */
+function fitBesideReservation() {
+  const CLEAR = 0.9, MIN_W = 2.6; // half a car between a lane's centre line and the fence
+  const o = {};
+  for (const e of edges) {
+    const a = e.attrs;
+    if (e.dead || a.fit || (a.F > 0) === (a.B > 0) || (RANK[a.cls] ?? 0) >= 9) continue;
+    const n = a.F || a.B;
+    const { fwd, bwd, lw } = laneOffsets(e);
+    const arr = a.F ? fwd : bwd, kerb = arr[0] + lw / 2;
+    const pts = a.F ? e.pts : e.pts.slice().reverse();
+    const c = cumOf(pts), L = c[c.length - 1];
+    let lim = -Infinity;
+    for (let d = 0; d <= L; d += 3) {
+      const p = pointAt(pts, d, c), dir = dirAt(pts, d), s = T.project(p[0], p[1]).s;
+      if (s < T.D.cutLength || s > T.length - 1) continue;
+      const q = T.at(s, o);
+      // (beside the tracks, within 6 degrees: a road swinging in to cross them is not this case)
+      if ((q.layer ?? 0) !== a.layer || Math.abs(dir[0] * q.tz - dir[1] * q.tx) > 0.1) continue;
+      const r = right(dir), off = (q.x - p[0]) * r[0] + (q.z - p[1]) * r[1]; // the track centre, to the right of travel
+      if (off > 0 || off < -14) continue;
+      lim = Math.max(lim, off + q.h + T.D.fenceOffset + CLEAR);
+    }
+    if (arr[n - 1] >= lim - 0.05) continue;
+    let n2 = n, lw2 = lw;
+    for (; n2 >= 1; n2--) { lw2 = Math.min(lw, (kerb - lim) / (n2 - 0.5)); if (lw2 >= MIN_W || n2 === 1) break; }
+    lw2 = Math.max(lw2, 2.5);
+    const trim = (t) => {
+      if (!t || t.length !== n) return t;
+      t = t.slice();
+      while (t.length > n2) {
+        const key = (x) => [...x].sort().join(''), count = new Map();
+        for (const x of t) count.set(key(x), (count.get(key(x)) ?? 0) + 1);
+        let best = null; // the largest group; of two alike, the one that is not the through lanes
+        for (const [k, v] of count) if (!best || v > best[1] || (v === best[1] && best[0] === 's')) best = [k, v];
+        t.splice(t.map(key).lastIndexOf(best[0]), 1);
+      }
+      return t;
+    };
+    e.attrs = { ...a, [a.F ? 'F' : 'B']: n2, fit: { lw: lw2, kerb }, turnA: trim(a.turnA), turnB: trim(a.turnB) };
+    const m = pointAt(pts, L / 2, c);
+    console.log(`reservation: ${a.cls} @${m[0].toFixed(0)},${m[1].toFixed(0)} (${L.toFixed(0)} m) had its inside lane ${(lim - CLEAR - (arr[n - 1] - lw / 2)).toFixed(1)} m into the track bed: ${n} lanes of ${lw.toFixed(2)} m -> ${n2} of ${lw2.toFixed(2)} m`);
+  }
+}
+fitBesideReservation();
+
 const edgeLanes = new Map(); // edge id -> { fwd: [laneId by idx], bwd: [...] }
 for (const e of edges) {
   const L = polyLen(e.pts), c = cumOf(e.pts);
@@ -1725,7 +1782,7 @@ function exitSplit(ex) {
   if (!ix.length || ix.length === far.length || ix[ix.length - 1] - ix[0] !== ix.length - 1) return null;
   return { thru: ix.map((j) => ex.lanes[j]), right: ex.lanes.slice(0, ix[0]), left: ex.lanes.slice(ix[ix.length - 1] + 1) };
 }
-const noteTurns = { junctions: 0, flares: 0 };
+const noteTurns = { junctions: 0, flares: 0, noLeft: 0 };
 function moveOverride(n, dIn, nIn) {
   for (const o of MOVE_OVERRIDES) {
     const [x, z] = toWorld(o.at[0], o.at[1]);
@@ -1858,6 +1915,9 @@ for (const n of nodes) {
     if (tlR) { for (const m of rights) tlR.forEach((j, q) => addConnector(ap.lanes[j], m.ex.lanes[Math.min(q, m.ex.lanes.length - 1)], n.id, 'r')); }
     else for (const m of rights) for (let j = 0; j < Math.min(nRight, nIn); j++) addConnector(ap.lanes[j], m.ex.lanes[Math.min(j, m.ex.lanes.length - 1)], n.id, 'r');
     if (tlL) { for (const m of lefts) tlL.slice().reverse().forEach((j, q) => addConnector(ap.lanes[j], m.ex.lanes[Math.max(0, m.ex.lanes.length - 1 - q)], n.id, m.turn)); }
+    // (every lane marked and none of them for the left: there is no left turn here. Not where the
+    // survey reads a left the map does not show: eastbound onto the bridge.)
+    else if (tl && lefts.length && tl.every((t) => t.size > 0) && !leftAcrossOk(n)) noteTurns.noLeft += lefts.length;
     else if (!ov?.noLeft) for (const m of lefts) addConnector(ap.lanes[nIn - 1], m.ex.lanes[m.ex.lanes.length - 1], n.id, m.turn);
     // straight lanes: all, unless an override or turn:lanes reserves lanes for turning
     let lo = ov ? ov.straightFrom(nIn) : tlS ? tlS[0] : 0;
@@ -1916,7 +1976,7 @@ let droppedSqueeze = 0;
     }
   }
 }
-console.log(`turn lanes: used at ${noteTurns.junctions} junction approaches, ${noteTurns.flares} exits ending in turn pockets`);
+console.log(`turn lanes: used at ${noteTurns.junctions} junction approaches, ${noteTurns.flares} exits ending in turn pockets, ${noteTurns.noLeft} lefts not generated where every lane is marked otherwise`);
 console.log(`connectors: ${nConnectors}; ${droppedLefts} left/U-turns from Comm Ave across the reservation not generated; ${droppedSqueeze} side-by-side merges dropped`);
 
 // ---- prune lanes: no way on (not a map-edge sink), or unreachable from any source ---------------
@@ -2005,6 +2065,29 @@ lanes.forEach((l) => {
   }
   W.edges = W.edges.filter((e) => e.a !== e.b);
   console.log(`walk: ${added} more crossings over lanes and connectors`);
+}
+// Tracks inside a junction: where no road edge crosses the reservation but a junction's turning
+// paths do (the bridge junction, on the deck), nothing told traffic the tracks were there. No
+// stop line held for a train and nothing kept a queue from standing on the rails. One crossing
+// record per such junction, as wide as the paths that cross.
+{
+  const covered = (x, z, layer) => crossings.some((c) => !c.walk && c.layer === layer && Math.hypot(c.x - x, c.z - z) < c.w / 2 / Math.max(0.42, c.rail.sin) + 4);
+  const byNode = new Map();
+  for (const l of lanes) {
+    if (l.kind !== 'connector' || l.dead) continue;
+    for (const h of railHits(l.pts, l.layer, 0.1)) { if (covered(h.x, h.z, l.layer)) continue; if (!byNode.has(l.from)) byNode.set(l.from, []); byNode.get(l.from).push({ ...h, width: l.width }); }
+  }
+  for (const [ni, hs] of byNode) {
+    const s0 = Math.min(...hs.map((h) => h.s)), s1 = Math.max(...hs.map((h) => h.s)), sc = (s0 + s1) / 2;
+    const q = T.at(sc), nx = q.tz, nz = -q.tx, half = q.h + T.D.fenceOffset;
+    const x = q.x, z = q.z;
+    crossings.push({
+      id: crossings.length, walk: false, rail: { pos: 0, s: sc, sin: 1, half, x, z, tx: q.tx, tz: q.tz, layer: hs[0].layer }, x, z,
+      ax: x - nx * half, az: z - nz * half, bx: x + nx * half, bz: z + nz * half, w: s1 - s0 + Math.max(...hs.map((h) => h.width)) + 1, nodes: [ni], hits: [], layer: hs[0].layer,
+    });
+    nodes[ni].forceSignal = true;
+    console.log(`rail: tracks inside junction ${ni} @${nodes[ni].x.toFixed(0)},${nodes[ni].z.toFixed(0)}: ${hs.length} turning paths cross them over ${(s1 - s0).toFixed(0)} m`);
+  }
 }
 // which lanes each crossing physically crosses, and where
 for (const c of crossings) {
@@ -2183,7 +2266,7 @@ const firstTurn = (br) => lanes[br[0]].turn ?? 's';
 const branchTurn = (br) => (br.map((i) => lanes[i]).filter((k) => k.kind === 'connector').every((k) => k.turn === 's') ? 's' : firstTurn(br) === 's' ? br.map((i) => lanes[i]).find((k) => k.kind === 'connector' && k.turn !== 's').turn : firstTurn(br));
 // stop line position, crossings beyond it, train holds
 const BRIDGE = LEFT_ACROSS_OK[0];
-const stopNote = { inBand: 0, besideRoad: 0, railUp: 0 };
+const stopNote = { inBand: 0, besideRoad: 0, railUp: 0, onBed: 0 };
 for (const [ni, list] of approachesOf) {
   const n = nodes[ni];
   for (const li of list) {
@@ -2208,6 +2291,15 @@ for (const [ni, list] of approachesOf) {
         }
       }
       if (!moved) break;
+    }
+    // nor on the reservation, where the lane itself ends on the track bed and only its turning
+    // path goes on across the rails (Packard's Corner: the queue at the red light stood on the
+    // tracks, with trains passing through it)
+    if (l.next.some((k) => (laneCross.get(k) ?? []).some(({ c }) => !c.walk))) {
+      const onBed = (ss) => { const q = pointAt(l.pts, ss), ts = T.project(q[0], q[1]).s; if (ts < T.D.cutLength || ts > T.length - 1) return false; const t = T.at(ts); return (t.layer ?? 0) === l.layer && Math.hypot(q[0] - t.x, q[1] - t.z) < t.h + T.D.fenceOffset + 0.5; };
+      let back = 0;
+      while (s - back > 0.3 && onBed(s - back)) back += 0.5;
+      if (back) { s -= back; stopNote.onBed++; }
     }
     // a lane that still runs beside another road (a ramp joining it): stop where it has come apart
     const clearOf = (ss) => {
@@ -2243,7 +2335,7 @@ for (const [ni, list] of approachesOf) {
     l.stop = { s, signal: gid.get(ni) ?? null, crossings: [...strict].sort((a, b) => a - b), yieldCrossings: [...yieldTo].sort((a, b) => a - b), control: null, phase: -1, node: ni, branches: brs };
   }
 }
-console.log(`stop lines: ${stopNote.inBand} moved out of a crossing band, ${stopNote.besideRoad} moved back from a road alongside`);
+console.log(`stop lines: ${stopNote.inBand} moved out of a crossing band, ${stopNote.besideRoad} moved back from a road alongside, ${stopNote.onBed} moved back off the track bed`);
 // non-signal control
 for (const [ni, list] of approachesOf) {
   const n = nodes[ni];
