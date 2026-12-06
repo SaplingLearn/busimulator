@@ -1,0 +1,82 @@
+# BU campus simulator
+
+A walkable, stylized, low-poly 1:1 model of Boston University's Charles River Campus along
+Commonwealth Ave, in the browser. Plain three.js 0.187 + vite, vanilla JS modules, no physics
+engine, no other dependencies.
+
+## Commands
+
+    npm run dev          start the game (vite)
+    npm run build        production build
+    npm test             collision, transit, road network, people (3 seeds), traffic; about 3 minutes
+
+Bakes, in dependency order. Run the ones downstream of whatever you changed:
+
+    npm run ground        fetch map data -> public/data/ground.json   (needs the internet: Overpass)
+    npm run ground:patch  widen Commonwealth Ave in ground.json       (always after `ground`; idempotent)
+    npm run buildings     tools/make_building_models.py --lights -> buildings glb, building json, lit-windows.bin
+    npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
+    npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
+
+`npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
+On Windows or macOS the regenerated glb differs by a few bytes from another machine's (PNG
+compression); that is fine, but always re-run `npm run collision` after regenerating.
+
+## Rules that are not negotiable
+
+- No BU logos, seal, mascot or wordmarks. No real business, brand, agency or vehicle-maker names
+  or logos, and no lettering of real organisations, on anything. (The arena's existing painted
+  name is the one exception the owner allowed.) No roof sign at Kenmore.
+- Reference photos, Street View and maps are for looking only. Nothing from them ships as a
+  texture, and no measurements or geometry are taken from Google's 3D view.
+- The page keeps "© OpenStreetMap contributors" and "Independent fan project, not affiliated with
+  Boston University".
+- The scene shows the campus finished: Warren Towers has no scaffolding.
+- Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
+
+## How the code is organised
+
+`docs/plan-life-and-light.md` is the contract: the shared `ctx`, the frame order, and the
+interface of each system. `src/main.js` builds `ctx` and runs the systems; a system is
+`create<Name>(ctx) -> { update(dt, ctx), stats?() }`.
+
+| Area | Files |
+|---|---|
+| Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark |
+| Static world, culling | `src/buildings.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
+| Ground markings | `src/markings.js` |
+| Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
+| Lamps, lit windows | `src/citylights*.js` |
+| Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
+| Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
+| Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
+| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
+
+Budgets for a busy street view: about 60 draw calls and 450,000 triangles (currently about 59 and
+370,000). No per-frame allocation in update loops.
+
+## Reference material
+
+`refs/survey/` holds the researcher's notes. Start with `refs/survey/b5/CHANGE-PLAN.md` (what to
+change, by module, with confidence marks; its last section is a list of things only a person with
+a phone can settle), then `refs/survey/landmark-corrections.md` and
+`refs/survey/street-life-and-night.md`. Items marked NOT RESOLVED are not to be guessed at.
+
+## Looking at the game without playing it
+
+Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 north, positive
+turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
+of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
+`&seed=`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`. In the game: `[` `]` step the hour,
+`\` day speed, `O` shadows, `C` character, F3 stats.
+
+## Known problems
+
+- Kenmore Square and the BU Bridge junction jam at rush hour (several lanes merge into one; stuck
+  cars are removed out of sight).
+- Nobody sits on the chapel steps (the sit pose needs a 0.45 m seat).
+- The Packard's Corner stop position, the fence type west of the bridge and the extent of the
+  brick cycle track are unconfirmed.
+- Amory and Babcock platforms have no walking route in the road data.
+- Draw calls stay low only where the browser supports WEBGL_multi_draw (Chrome does).
