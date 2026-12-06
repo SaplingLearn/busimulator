@@ -1142,7 +1142,54 @@ def make_atlas():
 
 # ---- CDS: reserved atlas bands B_CDS_1..4 ----------------------------------------------------
 def paint_cds_bands(cv, rng):
-    pass
+    """Four CDS storeys. Colours from the survey row (russet #9A5A3C cladding, blue-grey #6E7A80
+    trim) and the June 2025 photo notes. One band = one storey of one 7.01 m structural bay."""
+    russet, russet_dk, russet_lt = (154, 90, 60), (118, 66, 44), (176, 108, 76)
+    trim = (110, 122, 128)
+
+    # B_CDS_1: typical tower storey. Slab edge, a tall band of reflective glass behind closely
+    # spaced russet fins (the fine vertical grain), then a russet metal spandrel with seams.
+    oy = B_CDS_1 * BAND_H
+    cv.rect(0, oy, TEX_W, oy + 3, trim, rng, 2)
+    paint_glass(cv, oy, 0, 3, TEX_W, 46, (128, 150, 164), (72, 88, 102), rng)
+    for x0 in range(0, TEX_W, 10):
+        cv.rect(x0, oy + 3, x0 + 3, oy + 46, russet_lt, rng, 3)
+        cv.rect(x0 + 3, oy + 3, x0 + 4, oy + 46, russet_dk)
+    cv.rect(0, oy + 46, TEX_W, oy + 64, russet, rng, 4)
+    for x0 in range(0, TEX_W, 10):
+        cv.rect(x0 + 3, oy + 46, x0 + 4, oy + 64, russet_dk)
+    cv.rect(0, oy + 46, TEX_W, oy + 47, russet_dk)
+    cv.shade(0, oy + 3, TEX_W, oy + 5, 0.7)
+    register_window(oy, 0, 5, TEX_W, 44)
+
+    # B_CDS_2: mechanical crown storey: russet louvre screen over a dark plenum
+    oy = B_CDS_2 * BAND_H
+    cv.rect(0, oy, TEX_W, oy + 64, (58, 44, 40))
+    for x0 in range(0, TEX_W, 6):
+        cv.rect(x0, oy + 3, x0 + 4, oy + 64, russet, rng, 4)
+    cv.rect(0, oy, TEX_W, oy + 3, trim, rng, 2)
+    cv.rect(0, oy + 61, TEX_W, oy + 64, russet_dk)
+
+    # B_CDS_3: podium storey: open curtain wall, slim blue-grey mullions, thin slab edge
+    oy = B_CDS_3 * BAND_H
+    paint_glass(cv, oy, 0, 4, TEX_W, 64, (142, 166, 178), (92, 112, 124), rng)
+    cv.rect(0, oy, TEX_W, oy + 4, trim, rng, 2)
+    for x0 in (0, 32, 64, 96):
+        cv.rect(x0, oy + 4, x0 + 2, oy + 64, trim)
+    cv.rect(0, oy + 50, TEX_W, oy + 52, trim)
+    cv.shade(0, oy + 4, TEX_W, oy + 6, 0.7)
+    register_window(oy, 2, 6, TEX_W, 50)
+
+    # B_CDS_4: tall glazed ground floor: lobby glass, mullions, dark base, warm interior below
+    oy = B_CDS_4 * BAND_H
+    paint_glass(cv, oy, 0, 6, TEX_W, 60, (112, 134, 146), (84, 82, 76), rng)
+    cv.rect(0, oy, TEX_W, oy + 6, trim, rng, 2)
+    for x0 in (0, 21, 42, 64, 85, 106):
+        cv.rect(x0, oy + 6, x0 + 2, oy + 60, trim)
+    cv.rect(0, oy + 22, TEX_W, oy + 23, trim)
+    cv.rect(0, oy + 60, TEX_W, oy + 64, (66, 70, 74))
+    cv.shade(0, oy + 6, TEX_W, oy + 9, 0.6)
+    register_window(oy, 2, 23, TEX_W, 60)
 
 
 # ---- Marsh Chapel, the arcades and the School of Theology: bands B_CHAPEL_1..4 ---------------
@@ -1446,6 +1493,13 @@ PLAIN["board_black"] = (22, 26, 30)
 
 # ---- CDS flat colours ----
 PLAIN.update({
+    "cds_russet": (154, 90, 60),     # Russet Pearl metal panel (~#9A5A3C)
+    "cds_trim": (110, 122, 128),     # blue-grey trim (~#6E7A80)
+    "cds_soffit": (150, 146, 140),   # cantilever undersides (pale, but always in shade)
+    "cds_gap": (34, 32, 32),         # the shadow gap where each block sits on the one below
+    "cds_terrace": (100, 136, 70),   # planted terrace
+    "cds_shrub": (62, 106, 54),
+    "cds_pent": (196, 198, 196),     # rounded rooftop penthouse
 })
 
 # ---- Marsh Chapel, arcades and School of Theology flat colours ----
@@ -3288,32 +3342,267 @@ def landmark_lawtower(mesh, b, ctx, rng, vols):
     return top
 
 
+CDS_BAY = 7.01        # 23 ft structural bay (STRUCTURE, 2021)
+CDS_GAP = 1.1         # shadow gap at the foot of each stacked block
+CDS_PARAPET = 1.0
+CDS_PODIUM_KEY = "way/1323777974"   # OSM building:part, 5-storey podium (4.5-21.2 m)
+CDS_GROUND_KEY = "way/1323777973"   # OSM building:part, recessed glazed ground floor
+CDS_PAVILION_KEY = "way/1323777975"  # OSM building:part, one-storey pavilion on the podium roof
+CDS_PENT_KEY = "way/1323777972"     # OSM building:part, rooftop penthouse
+
+
+def cds_frame(podium_ring):
+    """The tower's own grid: origin at the podium's south-west corner, u along the Comm Ave face
+    (west to east), v at right angles (north). Returns (to_xy, to_uv)."""
+    r = podium_ring
+    best = max(range(len(r)), key=lambda i: dist(r[i], r[(i + 1) % len(r)]))
+    a, b = r[best], r[(best + 1) % len(r)]
+    if b[0] < a[0]:
+        a, b = b, a
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    ev = (-eu[1], eu[0])
+    cx = sum(p[0] for p in r) / len(r)
+    cy = sum(p[1] for p in r) / len(r)
+    if (cx - a[0]) * ev[0] + (cy - a[1]) * ev[1] < 0:  # the long edge was the north one
+        ev = (-ev[0], -ev[1])
+        eu = (-eu[0], -eu[1])
+        a = b
+    us = [(p[0] - a[0]) * eu[0] + (p[1] - a[1]) * eu[1] for p in r]
+    vs = [(p[0] - a[0]) * ev[0] + (p[1] - a[1]) * ev[1] for p in r]
+    o = (a[0] + min(us) * eu[0] + min(vs) * ev[0], a[1] + min(us) * eu[1] + min(vs) * ev[1])
+
+    def to_xy(u, v):
+        return (o[0] + u * eu[0] + v * ev[0], o[1] + u * eu[1] + v * ev[1])
+
+    def to_uv(p):
+        d = (p[0] - o[0], p[1] - o[1])
+        return (d[0] * eu[0] + d[1] * eu[1], d[0] * ev[0] + d[1] * ev[1])
+    return to_xy, to_uv, eu
+
+
+def cds_rect(to_xy, r):
+    u0, v0, u1, v1 = r
+    return [to_xy(u0, v0), to_xy(u1, v0), to_xy(u1, v1), to_xy(u0, v1)]  # CCW
+
+
+def cds_storeys(mesh, ctx, lv, ring, ys, band, mat, lit=True):
+    """Textured walls round a CCW ring, one quad per storey per edge, one tile per bay."""
+    vb, vt = band_v(band)
+    n = len(ring)
+    for i in range(n):
+        a, bb = ring[i], ring[(i + 1) % n]
+        L = dist(a, bb)
+        if L < 0.05:
+            continue
+        reps = max(1, round(L / CDS_BAY))
+        nrm = right_normal(a, bb)
+        for y0, y1 in zip(ys, ys[1:]):
+            mesh.wall(mat, a, bb, y0, y1, (0.0, float(reps), vb, vt))
+            if lit:
+                light_windows(ctx, lv, band, a, bb, y0, y1, reps, nrm)
+
+
+def cds_seg_outside(p, q, rects, eps=0.05):
+    """Parts of segment p-q (uv) outside every rect (u0, v0, u1, v1): list of (t0, t1)."""
+    cuts = []
+    for (u0, v0, u1, v1) in rects:
+        u0, v0, u1, v1 = u0 - eps, v0 - eps, u1 + eps, v1 + eps
+        t0, t1 = 0.0, 1.0
+        d = (q[0] - p[0], q[1] - p[1])
+        ok = True
+        for pk, qk in ((-d[0], p[0] - u0), (d[0], u1 - p[0]), (-d[1], p[1] - v0), (d[1], v1 - p[1])):
+            if abs(pk) < 1e-9:
+                if qk < 0:
+                    ok = False
+                    break
+            else:
+                t = qk / pk
+                if pk < 0:
+                    t0 = max(t0, t)
+                else:
+                    t1 = min(t1, t)
+        if ok and t1 > t0:
+            cuts.append((t0, t1))
+    out, t = [], 0.0
+    for c0, c1 in sorted(cuts):
+        if c0 > t:
+            out.append((t, c0))
+        t = max(t, c1)
+    if t < 1.0:
+        out.append((t, 1.0))
+    return [(a, b) for a, b in out if b - a > 1e-3]
+
+
+def cds_parapet(mesh, to_xy, ring_uv, covers, y, h=CDS_PARAPET, w=0.3, mat="cds_trim"):
+    """A low parapet just inside the edges of a roof (uv ring, CCW), left out where a block above
+    stands on the edge."""
+    n = len(ring_uv)
+    for i in range(n):
+        p, q = ring_uv[i], ring_uv[(i + 1) % n]
+        L = dist(p, q)
+        if L < 0.5:
+            continue
+        nu = ((q[1] - p[1]) / L, -(q[0] - p[0]) / L)  # outward in uv
+        for t0, t1 in cds_seg_outside(p, q, covers):
+            a = (p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0)
+            c = (p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1)
+            ring = [a, c, (c[0] - nu[0] * w, c[1] - nu[1] * w), (a[0] - nu[0] * w, a[1] - nu[1] * w)]
+            mesh.prism(mat, [to_xy(*pt) for pt in ring], y, y + h, top_mat=mat)
+
+
+def cds_shrubs(mesh, to_xy, eu, pts, y):
+    for k, (u, v) in enumerate(pts):
+        s = 0.7 + 0.25 * (k % 3)
+        mesh.box("cds_shrub", to_xy(u, v), eu, s, s * 0.8, y, y + 0.5 + 0.2 * (k % 2), top_mat="cds_shrub")
+
+
+def cds_strip(lower, upper):
+    """The part of rect `lower` not under rect `upper` when they differ by one bay along one axis."""
+    u0, v0, u1, v1 = lower
+    U0, V0, U1, V1 = upper
+    if U0 > u0 + 0.5:
+        return (u0, v0, U0, v1)
+    if U1 < u1 - 0.5:
+        return (U1, v0, u1, v1)
+    if V0 > v0 + 0.5:
+        return (u0, v0, u1, V0)
+    if V1 < v1 - 0.5:
+        return (u0, V1, u1, v1)
+    return None
+
+
+def cds_strip_shrubs(strip, n=3):
+    u0, v0, u1, v1 = strip
+    long_u = (u1 - u0) >= (v1 - v0)
+    out = []
+    for k in range(n):
+        t = (k + 0.5) / n + (0.06 if k % 2 else -0.04)
+        if long_u:
+            out.append((u0 + (u1 - u0) * t, (v0 + v1) / 2 + (0.8 if k % 2 else -0.6)))
+        else:
+            out.append(((u0 + u1) / 2 + (0.8 if k % 2 else -0.6), v0 + (v1 - v0) * t))
+    return out
+
+
 def landmark_cds(mesh, b, ctx, rng, vols):
-    """CDS (KPMB, 2022): stacked, offset 'Jenga' volumes (OSM's building:part pieces) in patterned
-    grey-blue glass with angled rust-coloured aluminium fins, glazed lobby podium, eight green
-    terraces with glass railings, and a white rooftop pavilion."""
-    top = 0
-    for v in vols:
-        v.style = "cds"
-        v.bands = (B_CDS_FRIT, B_LOBBY, 3.0)
-        v.party = False
-        v.cornice = True
-        v.parapet = 0.5
-        v.rail = v.top < 85
-        v.terrace = v.top < 85
-        v.roof_mat = "roof_light"
-        v.mech = False
-        v.lit_share = 0.4
-        if v.top > 4.6:
-            v.fins = (3.0, 0.35, 0.12, "fin_rust", None, None)
-        if v.top > 90:  # white mechanical crown
-            v.style = "metal"
-            v.bands = None
-            v.fins = None
-            v.levels = 2
-            v.door = False
-        top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
-    return top
+    """CDS (KPMB, 2022), the 'stack of books'. A recessed glazed ground floor and a 5-storey glass
+    podium on OSM's footprint, the podium running east along Comm Ave; above it, 5 x 5-bay floor
+    plates on a 7.01 m bay that shift one bay counterclockwise round the core every three storeys
+    (SE, NE, NW, SW, then the SE mechanical crown), so every face shows cantilevers. Russet metal
+    with closely spaced fins between bands of glass, a shadow gap and soffit under each block,
+    planted terraces with low parapets on the step-backs, and a rounded penthouse on top.
+    OSM's own building:part stack (clockwise) is used only for the footprints of the podium,
+    ground floor, podium pavilion and penthouse."""
+    by_key = {v.key: v for v in vols}
+    pod = by_key.get(CDS_PODIUM_KEY)
+    if pod is None:  # snapshot changed: fall back to OSM's volumes as plain glass
+        top = 0
+        for v in vols:
+            v.style = "cds"
+            top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
+        return top
+    to_xy, to_uv, eu = cds_frame(oriented(pod.rings[0], True))
+    lv = pod
+    lv.use = "office"
+
+    # heights: 19 storeys, 93 m. Ground floor (tall lobby) + 4 podium floors to 21.2 m (OSM);
+    # floors 6-17 at ~4.93 m (floor 17 at 75.4 m, CTBUH); two mechanical storeys; penthouse to 93.
+    y_g, y_pod = 5.5, 21.2
+    fl = (75.4 - y_pod) / 11
+    plate_y = [y_pod + fl * 3 * k for k in range(5)]  # 21.2, 36.0, 50.8, 65.5, 80.3
+    y_crown = plate_y[4] + 9.2
+    y_top = 93.0
+
+    # plate positions in the tower grid (u east, v north), from OSM's own plate extents
+    W, E = (0.0, 36.0), (7.3, 43.3)
+    S, N = (0.0, 36.2), (6.8, 43.0)
+
+    def plate(uu, vv):
+        return (uu[0], vv[0], uu[1], vv[1])
+    # counterclockwise seen from above: SE -> NE -> NW -> SW -> SE (crown)
+    plates = [plate(E, S), plate(E, N), plate(W, N), plate(W, S), plate(E, S)]
+
+    # ---- ground floor: OSM's recessed glazed ring, tall lobby
+    gnd = by_key.get(CDS_GROUND_KEY)
+    if gnd is not None:
+        g_ring = oriented(gnd.rings[0], True)
+        cds_storeys(mesh, ctx, lv, g_ring, [0.0, y_g], B_CDS_4, "glassfacade_0")
+        ctx.record(g_ring, 0.0, y_g)
+    # ---- podium: 4 glass storeys over the ground floor, soffit where it overhangs the lobby
+    p_ring = oriented(pod.rings[0], True)
+    p_uv = [to_uv(p) for p in p_ring]
+    ys = [y_g + (y_pod - y_g) * k / 4 for k in range(5)]
+    cds_storeys(mesh, ctx, lv, p_ring, ys, B_CDS_3, "glassfacade_0")
+    mesh.flat("cds_soffit", [p_ring], y_g, False)
+    mesh.flat("cds_terrace", [p_ring], y_pod, True)
+    covers = [plates[0]]
+    pav = by_key.get(CDS_PAVILION_KEY)
+    if pav is not None:
+        pv_ring = oriented(pav.rings[0], True)
+        pv_uv = [to_uv(p) for p in pv_ring]
+        us, vs = [p[0] for p in pv_uv], [p[1] for p in pv_uv]
+        covers.append((min(us) - 0.3, min(vs) - 0.3, max(us) + 0.3, max(vs) + 0.3))
+        cds_storeys(mesh, ctx, lv, pv_ring, [y_pod, y_pod + 4.8], B_CDS_3, "glassfacade_0")
+        mesh.flat("cds_terrace", [pv_ring], y_pod + 4.8, True)
+        cds_parapet(mesh, to_xy, pv_uv, [], y_pod + 4.8, h=0.6)
+        ctx.record(pv_ring, y_pod, y_pod + 5.4)
+    cds_parapet(mesh, to_xy, p_uv, covers, y_pod)
+    ctx.record(p_ring, y_g, y_pod + CDS_PARAPET)
+    # planted podium roof: the west strip beside the tower and the east wing south of the pavilion
+    cds_shrubs(mesh, to_xy, eu, [(3.4, 6.0), (3.0, 17.5), (3.6, 29.0), (50.0, 3.2), (61.0, 2.8),
+                                 (72.0, 3.4), (84.0, 11.0)], y_pod)
+
+    # ---- the stacked tower blocks
+    for k, r in enumerate(plates):
+        y0 = plate_y[k]
+        crown = k == len(plates) - 1
+        y1 = y_crown if crown else plate_y[k + 1]
+        ring = cds_rect(to_xy, r)
+        if crown:
+            ys = [y0 + CDS_GAP, y0 + (y1 - y0) / 2, y1]
+            cds_storeys(mesh, ctx, lv, ring, ys, B_CDS_2, "facade_0", lit=False)
+        else:
+            ys = [y0 + CDS_GAP] + [y0 + fl * j for j in (1, 2)] + [y1]
+            cds_storeys(mesh, ctx, lv, ring, ys, B_CDS_1, "facade_0")
+        # shadow gap: a dark band where the block sits on the one below
+        mesh.prism("cds_gap", ring, y0, y0 + CDS_GAP)
+        # soffit under the whole block (only the cantilevered strip is ever seen)
+        mesh.flat("cds_soffit", [ring], y0, False)
+        if crown:
+            mesh.flat("roof_light", [ring], y1, True)
+            cds_parapet(mesh, to_xy, [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])], [], y1, mat="cds_russet")
+            ctx.record(ring, y0, y1 + CDS_PARAPET)
+            continue
+        above = plates[k + 1]
+        mesh.flat("cds_terrace", [ring], y1, True)
+        cds_parapet(mesh, to_xy, [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])], [above], y1)
+        strip = cds_strip(r, above)
+        if strip:
+            cds_shrubs(mesh, to_xy, eu, cds_strip_shrubs(strip), y1)
+        ctx.record(ring, y0, y1)
+
+    # ---- rounded mechanical penthouse on the crown, on OSM's penthouse footprint
+    pen = by_key.get(CDS_PENT_KEY)
+    if pen is not None:
+        pu = [to_uv(p) for p in pen.rings[0]]
+        u0, u1 = min(p[0] for p in pu), max(p[0] for p in pu)
+        v0, v1 = min(p[1] for p in pu), max(p[1] for p in pu)
+    else:
+        u0, u1, v0, v1 = 19.5, 30.0, 13.3, 29.7
+    cu, rad = (u0 + u1) / 2, (u1 - u0) / 2
+    stad = []
+    for j in range(7):  # south end, then north end: a stadium
+        a = math.pi + math.pi * j / 6
+        stad.append((cu + rad * math.cos(a), v0 + rad + rad * math.sin(a)))
+    for j in range(7):
+        a = math.pi * j / 6
+        stad.append((cu + rad * math.cos(a), v1 - rad + rad * math.sin(a)))
+    pen_ring = [to_xy(*p) for p in stad]
+    mesh.prism("cds_pent", pen_ring, y_crown + CDS_PARAPET * 0, y_top - 0.6, top_mat="roof_light")
+    mesh.prism("cds_trim", pen_ring, y_top - 0.6, y_top, top_mat="roof_light")
+    ctx.record(oriented(pen_ring, True), y_crown, y_top)
+    return y_top
 
 
 # 5 x 7 pixel letters for building signage, built as small boxes.
