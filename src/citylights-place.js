@@ -234,6 +234,11 @@ export function placeLamps(data, footprints, T) {
 
   // footpaths, cycle paths and footbridges that are not a street's sidewalk
   const P = T.path;
+  // lawns kept dark on purpose: only a share of the path lamps there (P.thin boxes)
+  const thinned = (x, z, seed) => {
+    for (const b of P.thin ?? []) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return hash01(seed, 51) > b.keep;
+    return false;
+  };
   paths.forEach((p, pi) => {
     if (!P.kinds.includes(p.k) || (p.l ?? 0) < 0) return;
     const L = polyLength(p.pts);
@@ -252,6 +257,7 @@ export function placeLamps(data, footprints, T) {
         const nx = q.dz * side, nz = -q.dx * side;
         const x = q.x + nx * off, z = q.z + nz * off;
         if (!ok(x, z, P.minGap, -1, onBridge)) continue;
+        if (thinned(x, z, pi * 31 + Math.round(s))) break;
         placed.add(x, z);
         lamps.push({ x, z, kind: 1, cls: 'path', dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: 0 });
         break;
@@ -272,6 +278,7 @@ export function placeLamps(data, footprints, T) {
     for (let x = minX + jx; x <= maxX; x += g) for (let z = minZ + jz; z <= maxZ; z += g) {
       if (!plaza.hit(x, z) || edges.hit(x, z)) continue;
       if (!ok(x, z, P.minGap, -1, false)) continue;
+      if (thinned(x, z, Math.round(x * 7 + z * 13))) continue;
       placed.add(x, z);
       lamps.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
     }

@@ -10,6 +10,12 @@
 //   cityLights.lampDirs   Float32Array [dx, dz, ...] unit vector the lamp's arm points (toward
 //                         the roadway); the street runs perpendicular to it.
 //   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + colour index into LAMPS.bannerColors
+//                         (Comm Ave on the BU stretch only: see LAMPS.street.banner*)
+//
+// Night looks follow refs/survey/b5/07-night.md (and street-life-and-night.md): interiors lit,
+// surfaces unlit, Marsh Chapel the only floodlit facade; per-landmark window looks in
+// WINDOWS.looks; BU Beach kept dark (LAMPS.path.thin). Far glows hidden behind buildings with
+// ctx.culling's occlusion test when it is there.
 //
 // Draw calls with everything on: windows 1, poles 2 + banners 1, lenses 1, pools 1, glows 1,
 // chapel front 1. Lamp placement is static (citylights-place.js); per frame only the instances
@@ -39,7 +45,11 @@ export const LAMPS = {
     height: 8.6,           // lantern (bowl) height of the full-size lamp
     sideScale: 0.8,        // side-street lamps: the same lamp scaled down
     armReach: 1.35,        // the lantern hangs this far out from the pole, over the kerb
-    bannerShare: 0.8,      // main-street lamps carrying a pair of banners
+    bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners, on the BU stretch only:
+    bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
+    bannerEastLng: -71.0952,   // ... not east of Kenmore Square,
+    bannerBrooklineS: 682,     // ... and not on the south side from St Mary's St (chainage) west,
+    bannerBrooklineLng: -71.1058, // (fallback when the transit layout is missing) which is Brookline
   },
   path: {
     kinds: ['f', 'c', 'b'], // footpath, cycle path, footbridge
@@ -51,6 +61,8 @@ export const LAMPS = {
     plazaGrid: 20,         // plaza lanterns on a grid this coarse
     plazaEdge: 3,
     height: 3.2,           // short pedestrian lamp with a flared conical shade
+    // BU Beach is a dark lawn with little permanent lighting: keep only this share of lamps there
+    thin: [{ x0: 60, x1: 270, z0: -180, z1: -100, keep: 0.34 }],
   },
   buildingClear: 0.8, railClear: 5.2, roadClear: 0.3,
   // roads whose carriageway counts for the sidewalk test
@@ -77,11 +89,12 @@ export const GLOW = {
   poolSize: { main: [12, 8.5], side: [9.5, 7], path: [6.5, 6.5], platform: [5.5, 1.9] }, // half-axes: along, across
   poolY: 0.12,             // above the ground (roads at 0.045); bridges add 0.03 per layer
   lens: { street: 2.2, path: 2.4, platform: 1.6 },
-  glow: { street: 1.6, path: 1.1, platform: 0.7, flood: 7, chapel: 4 },     // world size (m)
+  glow: { street: 0.75, path: 0.45, platform: 0.45, flood: 7, chapel: 4 }, // world half-size (m): just around the lantern
   glowGain: { street: 0.55, path: 0.55, platform: 0.45, flood: 0.9, chapel: 0.5 },
   glowMinAngle: 0.0075,    // radians: far glows never get smaller than this on screen ...
   glowFarGain: 0.55,       // ... and get dimmer as they are held at that size
   drawDistance: { pole: 380, lens: 420, pool: 450, glow: 1600 },
+  occludeFrom: 60,         // glows farther than this are hidden when ctx.culling says buildings cover them
   floodlights: [15.0, 23.5],   // ballpark lamps (manifest `floodlights` overrides)
 };
 
@@ -100,8 +113,57 @@ export const WINDOWS = {
   dimShare: 0.18,        // ... some are only a soft glow, the rest warm yellow
   officeGain: 0.8,       // offices and classrooms (cool), a little dimmer
   shopMinWidth: 2.2,     // a ground-floor lit pane at least this wide is a shopfront ...
-  shopColor: 0xffe4bc,   // ... warm white
-  shopBoost: 1.45,       // ... clearly brighter than the windows above
+  shopColor: 0xffcf98,   // ... a warm interior (about 3000 K) ...
+  shopBoost: 0.72,       // ... a little brighter than the windows above, not a white light box
+  // Per-building night looks (survey b5 chunk 7; every colour temperature there is an estimate).
+  // Keyed by OSM id; fields are documented at applyLook() in citylights-windows.js. Buildings not
+  // listed get the material's ordinary look above. No facade washes anywhere: only interiors glow.
+  looks: {
+    // CDS: lit from inside, banded by block (rotated volumes: a block shows a full glazed face or
+    // stays dark), floors 1-2 brightest, the upper floors a looser scatter thinning upward; soft
+    // and even across a floor rather than bay-sized patches. 3500-4000 K, warm pockets low.
+    'way/277434241': {
+      groups: 'block', blockHeight: 12, share: 0.72, within: 0.97, thinUp: 0.35,
+      colors: [[0xf6eee0, 4], [0xffe6c8, 1]], gain: 0.25, jitter: 0.1,
+      brightShare: 0.18, brightGain: 1.9,
+      low: [9, 2.4, 1, 0xffe2b8], on: [16.5, 17.5], off: [22.0, 24.5],
+    },
+    // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
+    // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads).
+    'relation/20512578': {
+      share: 0.56, colors: [[0xf2efe6, 3], [0xc8d6ec, 3], [0xecaa68, 2], [0xf0cc96, 1]],
+      leds: 0.05, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], dim: 0.18,
+      zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 12, y1: 15.5, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 }],
+    },
+    // CAS and Theology (the limestone range): spill banded by bay (pointed-arch bays), lower two
+    // floors brighter, thinning after about 10 pm. 3500-4000 K, older bays about 3000 K.
+    'way/1007090939': { groups: 'bay', bayWidth: 7, share: 0.42, within: 0.85, gain: 0.8,
+      colors: [[0xfff0dc, 3], [0xffd9a8, 1]], low: [8, 1.35, 0.6], off: [21.3, 23.2] },
+    'way/1007090933': { groups: 'bay', bayWidth: 7, share: 0.38, within: 0.85, gain: 0.8,
+      colors: [[0xfff0dc, 3], [0xffd9a8, 1]], low: [8, 1.35, 0.55], off: [21.3, 23.2] },
+    // GSU: the brightest, whitest interior after CDS, even strips through the dark frame (~4000 K),
+    // stays lit late, a small coloured note from stained glass.
+    'way/130209090': { groups: 'floor', share: 0.92, within: 0.97, color: 0xfff4e6, gain: 1.0, jitter: 0.03,
+      offMin: 24.2, leds: 0.025, ledColors: [0xc0392b, 0x2e5fd0, 0xe0a020] },
+    // StuVi 1 and 2: apartments, larger softer warmer patches (2700-3000 K), more of them late;
+    // StuVi 2's top (event / lounge) level a bright warm crown band.
+    'way/29927783': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5 },
+    'way/155291470': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5,
+      crown: [4.5, 0xffd8a0, 1.15, 23.5] },
+    // Agganis Arena on an ordinary night: the darkest large object on the corridor. Only the glazed
+    // entrance pavilion at the Comm Ave corner glows, even and bright (3000-3500 K).
+    'way/102384832': { share: 0, shops: false,
+      zones: [{ x0: -870, x1: -800, z0: -205, z1: -150, share: 1, color: 0xffdcb0, gain: 1.05, jitter: 0, off: 23.5 }] },
+    // FitRec: gym windows as offices; the glazed rotunda at the junction with the arena brighter (~4000 K).
+    'way/102385045': { share: 0.45, color: 0xe8eefa, gain: 0.7,
+      zones: [{ x0: -810, x1: -778, z0: -210, z1: -150, share: 1, color: 0xf6f4ee, gain: 1.25, jitter: 0, off: 23.5 }] },
+    // One Kenmore Square: an even continuous warm base band behind the ground-floor glass, brighter
+    // than the shopfronts either side; offices above a sparse scatter, mostly dark after hours.
+    'way/1188211556': { share: 0.15, color: 0xe6ecf6, gain: 0.7, shops: false, off: [19.5, 21.5],
+      low: [6, 1.6, 1, 0xffd6a0] },
+  },
 };
 
 // Marsh Chapel floodlighting: warm amber uplight on the plaza front, strongest low, falling off to
@@ -395,6 +457,29 @@ export async function createCityLights(ctx) {
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), vpos = new THREE.Vector3(), vscl = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
 
+  // banners: Comm Ave on the BU stretch only (survey: none east of Kenmore Square; the south side
+  // from St Mary's St west is the Town of Brookline). Read from the transit layout at load.
+  const lay = ctx.transit?.layout;
+  const [eastX] = toWorld(S.bannerEastLng, 42.349);
+  const p0 = lay?.at ? lay.at(0, {}) : null;
+  const bq = {};
+  let brooklineX = toWorld(S.bannerBrooklineLng, 42.35)[0];
+  if (lay?.at) brooklineX = lay.at(S.bannerBrooklineS, {}).x;
+  function bannerAllowed(x, z) {
+    if (x > eastX) return false;
+    if (!lay?.project) return true;
+    let s, cx, cz;
+    if (p0 && (x - p0.x) * p0.tx + (z - p0.z) * p0.tz < 0) { // east of the portal: the line runs on straight
+      const t = (x - p0.x) * p0.tx + (z - p0.z) * p0.tz;
+      cx = p0.x + p0.tx * t; cz = p0.z + p0.tz * t; s = t;
+    } else {
+      s = lay.project(x, z).s; lay.at(s, bq); cx = bq.x; cz = bq.z;
+    }
+    if (Math.hypot(x - cx, z - cz) > S.bannerReach) return false;
+    if (x < brooklineX && z > cz) return false;   // south side, west of St Mary's St
+    return true;
+  }
+
   // light sources ("heads"): every lamp's lantern, then the extras (platforms, floodlights, chapel)
   const heads = []; // init-time only: { x, y, z, ang, kind, thr, lamp, pool:[a,b]|null, lens:[s,h]|null, glow:size|null }
   placed.forEach((L, i) => {
@@ -409,7 +494,7 @@ export async function createCityLights(ctx) {
     // ripple: mostly random, a little wave along x so neighbourhoods tend to go together
     const wave = 0.5 + 0.5 * Math.sin(L.x / 180 + L.z / 260);
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
-    if (kind === KIND_MAIN && hash01(i, 41) < S.bannerShare) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
+    if (kind === KIND_MAIN && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
     quat.setFromAxisAngle(UP, Math.atan2(-L.dz, L.dx));
     m4.compose(vpos.set(L.x, y0, L.z), quat, vscl.setScalar(sc)).toArray(poleMatrix, i * 16);
     const reach = kind === KIND_PATH ? 0 : S.armReach * sc;
@@ -596,7 +681,8 @@ export async function createCityLights(ctx) {
         nLe++;
       }
       if ((f & 4) && lightsVisible) {
-        sphere.radius = Math.max(2, hGlow[j]);
+        // far glows: skip the ones the culling's occlusion buffer says are behind buildings
+        if (d2 > GLOW.occludeFrom * GLOW.occludeFrom && ctx.culling?.occluded && ctx.culling.occluded(x, y, z, 0.5)) continue;
         const o = nG * 4;
         gA[o] = x; gA[o + 1] = y; gA[o + 2] = z; gA[o + 3] = 0;
         gB[o] = kind; gB[o + 1] = thr; gB[o + 2] = hGlow[j]; gB[o + 3] = 0;
