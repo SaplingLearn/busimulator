@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { loadGround } from './ground.js';
+import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 
@@ -88,8 +89,8 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision] = await Promise.all([loadBuildings(), loadGround(), loadCollision()]);
-scene.add(ground.group, buildings.group);
+const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround(), loadCollision(), loadProps()]);
+scene.add(ground.group, buildings.group, props.group);
 collision.setBounds(ground.bounds);
 
 const player = createPlayer({ scene, camera, domElement: canvas, collision });
@@ -158,4 +159,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, frame, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, frame, get target() { return target; } };

@@ -519,7 +519,7 @@ if (USE_GLB && glb) {
     key('keydown', 'KeyD'); key('keydown', 'ShiftLeft');
     run(1);
     const d2 = new THREE.Vector2(player.position.x - sp.x, player.position.z - sp.z);
-    check(Math.abs(player.speed - RUN_SPEED) < 1e-6 && d2.x > 6 && Math.abs(d2.x / d2.length() - Math.cos(sp.yaw)) < 1e-3, 'Shift+D runs to the camera\'s right (east) at RUN_SPEED', `${f2(d2.length())} m in 1 s`);
+    check(Math.abs(player.speed - RUN_SPEED) < 1e-6 && d2.x > RUN_SPEED * 0.85 && Math.abs(d2.x / d2.length() - Math.cos(sp.yaw)) < 1e-3, 'Shift+D runs to the camera\'s right (east) at RUN_SPEED', `${f2(d2.length())} m in 1 s`);
     check(Math.abs(Math.atan2(-d2.x, -d2.y) - player.yaw) < 0.01 && player.yaw < -1.3, 'the body has turned to face its motion (yaw ~ -90 deg + camera yaw)', `yaw ${f1(player.yaw * 180 / Math.PI)} deg`);
     on.blur({});
     run(0.6);

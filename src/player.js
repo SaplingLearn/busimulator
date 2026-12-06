@@ -1,5 +1,8 @@
-// The player: a third-person character (a capsule for now), WASD + mouse-orbit camera, moved
-// through src/collision.js. Flat ground at y = 0, no jumping, no physics engine.
+// The player: a third-person character, WASD + mouse-orbit camera, moved through
+// src/collision.js. Flat ground at y = 0, no jumping, no physics engine.
+//
+// What is drawn is an animated model from src/character.js (C cycles through the twelve of them;
+// the choice is remembered). Until it has loaded, and if it cannot be loaded, a capsule stands in.
 //
 // World frame (src/frame.js): metres, +x east, +y up, north is -z.
 //
@@ -7,7 +10,8 @@
 // would put in Object3D.rotation.y. yaw 0 looks toward -z (north). Positive yaw turns left,
 // counter-clockwise seen from above (north -> west -> south -> east). So
 //     forward(yaw) = (-sin yaw, 0, -cos yaw)      yaw toward a direction (dx, dz) = atan2(-dx, -dz)
-// The character model must therefore face -z in its own space (the capsule's visor does).
+// Whatever is drawn must therefore face -z in its own space (the capsule's visor does, and
+// src/character.js turns its models to).
 //
 // CAMERA: it orbits a focus point at the player's chest. camYaw is the direction the camera
 // LOOKS, same convention as above, so the camera sits behind the focus at -forward(camYaw).
@@ -15,15 +19,18 @@
 // 0 = level behind the player, positive = higher and looking down, negative = lower, looking up.
 // Mouse right turns the view right (camYaw decreases); mouse up looks up (camPitch decreases).
 //
-// Controls: WASD / arrow keys move relative to the camera, Shift runs, click the canvas to
-// capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag when the
-// lock is not available, wheel zooms.
+// Controls: WASD / arrow keys move relative to the camera, Shift runs, C changes character, click
+// the canvas to capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag
+// when the lock is not available, wheel zooms.
 
 import * as THREE from 'three';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, characterUrl, createBlobShadow, createCharacter } from './character.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
+// The two speeds are chosen with the character's clips (src/character.js WALK_STRIDE,
+// SPRINT_STRIDE): 3 m/s is the walk clip at 0.88 of its own pace, 6 m/s the sprint clip at 0.86.
 export const WALK_SPEED = 3;       // m/s
-export const RUN_SPEED = 8;        // m/s, with Shift
+export const RUN_SPEED = 6;        // m/s, with Shift
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
@@ -48,7 +55,8 @@ const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
 const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
 const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
 const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
-const HIDE_BODY_WITHIN = 0.9;      // hide the character when the camera is this close to the focus
+const HIDE_BODY_WITHIN = 1.3;      // hide the character when the camera is this close to the focus (its head is 1.2 m wide and fills the view from nearer)
+const CHARACTER_STORAGE_KEY = 'busimulator.character';
 // --------------------------------------------------------------------------------------------
 
 const KEY_FORWARD = ['KeyW', 'ArrowUp'];
@@ -56,6 +64,7 @@ const KEY_BACK = ['KeyS', 'ArrowDown'];
 const KEY_LEFT = ['KeyA', 'ArrowLeft'];
 const KEY_RIGHT = ['KeyD', 'ArrowRight'];
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
+const KEY_NEXT_CHARACTER = 'KeyC';
 const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN]);
 
 const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -84,23 +93,29 @@ function buildCapsule() {
  * @param {{ scene: THREE.Scene, camera: THREE.PerspectiveCamera, domElement: HTMLElement,
  *           collision: { resolve: Function, pointInSolid?: Function, bounds: object } }} options
  * @returns {{ object: THREE.Group, visual: THREE.Object3D, position: THREE.Vector3, yaw: number,
- *             update(dt: number): void, teleport(x: number, z: number, yaw?: number): void }}
+ *             update(dt: number): void, teleport(x: number, z: number, yaw?: number): void,
+ *             setCharacter(name: string): Promise<boolean>, nextCharacter(): Promise<boolean>,
+ *             characterReady: Promise<boolean> }}
  */
 export function createPlayer({ scene, camera, domElement, collision }) {
   const doc = domElement.ownerDocument;
   const win = doc.defaultView;
 
-  // object: position and facing only. Whatever is drawn lives in object.children (the visual),
-  // so a rigged model can replace the capsule with setVisual() without touching anything else.
+  // object: position and facing only. What is drawn is its child `visual` (the capsule, then a
+  // character's model: setVisual() swaps them) plus the blob shadow, which stays flat on the
+  // ground while the visual leans and hops.
   const object = new THREE.Group();
   object.name = 'player';
-  let visual = buildCapsule();
-  object.add(visual);
+  const capsule = buildCapsule();
+  let visual = capsule;
+  const shadow = createBlobShadow();
+  object.add(visual, shadow.mesh);
   scene.add(object);
 
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
+  let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
   let lookYaw = 0, lookPitch = CAM_PITCH;        // where the mouse has put them
@@ -117,10 +132,11 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const typingIn = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''));
 
   function onKeyDown(e) {
-    if (!GAME_KEYS.has(e.code)) return;
+    if (!GAME_KEYS.has(e.code) && e.code !== KEY_NEXT_CHARACTER) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
     if (e.code.startsWith('Arrow')) e.preventDefault(); // would scroll the page
     if (!e.repeat) keys.add(e.code);
   }
@@ -217,11 +233,57 @@ export function createPlayer({ scene, camera, domElement, collision }) {
       }
     }
     // face the direction of travel
+    const yaw0 = yaw;
     if (vel.lengthSq() > 0.09) {
       const target = Math.atan2(-vel.x, -vel.y);
       yaw = wrapAngle(yaw + wrapAngle(target - yaw) * damp(TURN_RATE, dt));
     }
     object.rotation.y = yaw;
+    turnRate = wrapAngle(yaw - yaw0) / dt;
+  }
+
+  // ---- character -------------------------------------------------------------------------------
+  // One model at a time: the next one is fetched when it is asked for, takes the place of what is
+  // shown once it is ready, and only then is the old one freed. If it cannot be loaded, whatever
+  // is shown now (the capsule at first) stays, and moving about never depended on it anyway.
+  let character = null;            // the one shown: { object, update, lift, dispose } or null
+  let characterName = null;        // its name
+  let wantedName = null;           // the one asked for last (shown, or still loading)
+  let loadId = 0;                  // only the latest request may take the stage
+  let disposed = false;
+  const storage = (() => { try { return win.localStorage ?? null; } catch { return null; } })();
+  const stored = (() => { try { return storage?.getItem(CHARACTER_STORAGE_KEY) ?? null; } catch { return null; } })();
+
+  /** Show the character called `name` (see CHARACTER_NAMES). Resolves true once it is on screen. */
+  async function setCharacter(name) {
+    if (!CHARACTER_NAMES.includes(name)) return false;
+    wantedName = name;
+    try { storage?.setItem(CHARACTER_STORAGE_KEY, name); } catch { /* private mode, full, ... */ }
+    if (name === characterName) { loadId++; return true; } // back to the one on screen: drop any load in flight
+    const id = ++loadId;
+    let next = null;
+    try { next = await createCharacter(characterUrl(name)); } catch (err) {
+      console.warn(`character ${name} could not be loaded:`, err);
+      if (id === loadId) wantedName = characterName;
+      return false;
+    }
+    if (id !== loadId || disposed) { next.dispose(); return false; } // overtaken while loading
+    const old = character;
+    character = next;
+    characterName = name;
+    character.update(1e-3, { speed: vel.length(), turnRate: 0 }); // in pose before it is first drawn
+    setVisual(character.object);
+    old?.dispose();
+    return true;
+  }
+  /** C: the next of the twelve, counted from the one asked for last so that quick taps skip ahead. */
+  function nextCharacter() {
+    const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
+    return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
+  }
+  function updateCharacter(dt) {
+    character?.update(dt, { speed: vel.length(), turnRate });
+    shadow.setLift(character?.lift ?? 0);
   }
 
   // ---- camera ----------------------------------------------------------------------------------
@@ -289,6 +351,7 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
     updateMovement(dt);
+    updateCharacter(dt);
     updateCamera(dt);
   }
 
@@ -298,13 +361,16 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     pos.set(r.x, pos.y, r.z);
     vel.set(0, 0);
     yaw = wrapAngle(newYaw);
+    turnRate = 0;
     object.rotation.y = yaw;
     lookYaw = camYaw = yaw;
     updateCamera(0, true);
   }
 
-  /** Swap the capsule for another model (it must face -z, feet at y = 0). */
+  /** Swap what is drawn for another model (it must face -z, feet at y = 0). */
   function setVisual(model) {
+    if (model === visual) return;
+    model.visible = visual.visible; // hidden while the camera is inside it, whichever it is
     object.remove(visual);
     visual = model;
     object.add(visual);
@@ -322,6 +388,12 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     domElement.removeEventListener('wheel', onWheel);
     domElement.removeEventListener('contextmenu', onContextMenu);
     scene.remove(object);
+    disposed = true;
+    loadId++;
+    character?.dispose();
+    character = null;
+    shadow.dispose();
+    capsule.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
 
   const api = {
@@ -341,7 +413,18 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },
+    /** The animated character on screen (src/character.js), or null while the capsule stands in. */
+    get character() { return character; },
+    get characterName() { return characterName; },
+    setCharacter,
+    nextCharacter,
+    /** Resolves true when the first character is on screen, false if the capsule stays. */
+    characterReady: null,
   };
   updateCamera(0, true);
+  // A real page only: the node tests drive this file with a stand-in document and no server.
+  api.characterReady = typeof doc.createElement === 'function'
+    ? setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER)
+    : Promise.resolve(false);
   return api;
 }

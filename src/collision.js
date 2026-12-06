@@ -35,6 +35,7 @@
 //   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
 //     the camera.
 
+import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
 
 /** Treat the Charles River polygons (public/data/river.json) as not walkable. */
@@ -71,7 +72,9 @@ const GLB_MIN_LENGTH = 0.08;
 // out (then Comm Ave's westbound lanes and the Green Line tracks). This point is 15 m out on the
 // axis, the middle of the square: world x 81.5, z -41.5. tools/test_collision.mjs checks it is
 // clear of every solid. The yaw faces the chapel's centre.
-export const SPAWN_LNGLAT = [-71.106508, 42.350373];
+// Later moved 9 m further south along the same axis (24 m out from the front), so the dove
+// sculpture stands between the spawn and the chapel in the opening view.
+export const SPAWN_LNGLAT = [-71.106527, 42.350293];
 const MARSH_CHAPEL_LNGLAT = [-71.106437, 42.35067]; // manifest centre of Marsh Chapel
 
 // ------------------------------------------------------------------------------------------------
@@ -323,6 +326,20 @@ export function buildCollision({ models, footprints, river = null, glb = null },
   }
   bounds.minX -= BOUNDS_MARGIN; bounds.maxX += BOUNDS_MARGIN;
   bounds.minZ -= BOUNDS_MARGIN; bounds.maxZ += BOUNDS_MARGIN;
+
+  // Props (props-data.js): a square around each one, turned to its bearing.
+  stats.props = 0;
+  for (const prop of PROPS) {
+    if (!prop.solid) continue;
+    const [px, pz] = toWorld(prop.lnglat[0], prop.lnglat[1]);
+    const a = bearingToRotationY(prop.bearing), c = Math.cos(a), sn = Math.sin(a), h = prop.solid.half;
+    const ring = new Float64Array(8);
+    [[-h, -h], [h, -h], [h, h], [-h, h]].forEach(([lx, lz], i) => {
+      ring[i * 2] = px + lx * c + lz * sn;
+      ring[i * 2 + 1] = pz - lx * sn + lz * c;
+    });
+    if (addSolid(ring, 0, prop.solid.top, null, prop.id, 'prop')) stats.props++;
+  }
 
   // ---- uniform grid ----------------------------------------------------------------------------
   // Sized over the building solids (+ margin) before the glb segments and the river are added;
