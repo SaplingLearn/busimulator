@@ -24,6 +24,8 @@
 // HEADING: as everywhere (src/roadnet.js), forward = (-sin h, -cos h).
 
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
+/** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
+const hyp = (a, b) => Math.sqrt(a * a + b * b);
 export const SEAT_HEIGHT = 0.45;
 export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4 };
 /** Sitting on the grass: the sit pose lowered so the seat is the ground (legs folded under). */
@@ -33,7 +35,7 @@ export const GRASS_SIT_Y = -0.36;
 // 0.1 and 0.8 m near the chapel's south front). Steps: three 0.13 m risers, 0.6 m treads, along
 // the line from STEP_A to STEP_B; a narrower stair of three more between u 4.2 and 11.8 m.
 const STEP_A = [75.95, -55.36], STEP_B = [91.75, -52.87];
-const STEP_LEN = Math.hypot(STEP_B[0] - STEP_A[0], STEP_B[1] - STEP_A[1]);
+const STEP_LEN = hyp(STEP_B[0] - STEP_A[0], STEP_B[1] - STEP_A[1]);
 const STEP_U = [(STEP_B[0] - STEP_A[0]) / STEP_LEN, (STEP_B[1] - STEP_A[1]) / STEP_LEN];
 const STEP_N = [-STEP_U[1], STEP_U[0]];          // outward (south, toward the plaza)
 const STEP_NARROW = [4.2, 11.8];
@@ -93,7 +95,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     for (const e of list) {
       const ax = nX[e.a], az = nZ[e.a], ex = nX[e.b] - ax, ez = nZ[e.b] - az, L2 = ex * ex + ez * ez;
       let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
+      const d = hyp(ax + ex * t - x, az + ez * t - z);
       if (d < best) best = d;
     }
     return best;
@@ -116,7 +118,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
       const id = segHW.length;
       segA.push(p[k], p[k + 1], p[k + 2], p[k + 3]); segHW.push(hw);
       // split long segments into pieces for bucketing only
-      const L = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]), n = Math.max(1, Math.ceil(L / RC));
+      const L = hyp(p[k + 2] - p[k], p[k + 3] - p[k + 1]), n = Math.max(1, Math.ceil(L / RC));
       const seen = new Set();
       for (let m = 0; m <= n; m++) {
         const x = p[k] + (p[k + 2] - p[k]) * (m / n), z = p[k + 1] + (p[k + 3] - p[k + 1]) * (m / n);
@@ -136,6 +138,22 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
   const rcItems = new Int32Array(rcStart[rcw * rch]);
   for (const [c, a] of buckets) rcItems.set(a, rcStart[c]);
   const segF = Float32Array.from(segA), segW = Float32Array.from(segHW);
+  // a vehicle on the motorway in its cutting (nothing to people on the street above) against
+  // one on a street lane, bridge decks included (Commonwealth Ave crosses the motorway on one):
+  // filled lazily on a 2 m grid from the nearest lane
+  const MG = 2, mgw = Math.ceil((B.maxX - B.minX) / MG) + 1, mgh = Math.ceil((B.maxZ - B.minZ) / MG) + 1;
+  const mway = new Uint8Array(mgw * mgh), mo = { lane: -1, s: 0, dist: 0 }; // 0 unknown, 1 street, 2 motorway
+  function onMotorway(x, z) {
+    const i = Math.floor((x - B.minX) / MG), j = Math.floor((z - B.minZ) / MG);
+    if (i < 0 || j < 0 || i >= mgw || j >= mgh) return false;
+    const c = j * mgw + i;
+    if (!mway[c]) {
+      const r = net.nearestLane(B.minX + (i + 0.5) * MG, B.minZ + (j + 0.5) * MG, mo);
+      const l = r ? net.lanes[r.lane] : null;
+      mway[c] = l && (l.cls === 'motorway' || l.cls === 'motorway_link') ? 2 : 1;
+    }
+    return mway[c] === 2;
+  }
   /** Metres from (x, z) to the edge of the nearest car lane (negative: on it), at most ROAD_CAP. */
   function roadClear(x, z) {
     const i = Math.floor((x - B.minX) / RC), j = Math.floor((z - B.minZ) / RC);
@@ -146,7 +164,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
       const id = rcItems[k], o = id * 4;
       const ax = segF[o], az = segF[o + 1], ex = segF[o + 2] - ax, ez = segF[o + 3] - az, L2 = ex * ex + ez * ez;
       let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(ax + ex * t - x, az + ez * t - z) - segW[id];
+      const d = hyp(ax + ex * t - x, az + ez * t - z) - segW[id];
       if (d < best) best = d;
     }
     return best;
@@ -170,7 +188,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     for (let i = Math.max(0, Math.floor(s0 / st)); i < Math.min(C.N - 1, Math.ceil(s1 / st)); i++) {
       const ax = C.X[i], az = C.Z[i], ex = C.X[i + 1] - ax, ez = C.Z[i + 1] - az, L2 = ex * ex + ez * ez;
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
-      const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
+      const d = hyp(ax + ex * t - x, az + ez * t - z);
       if (d < best) { best = d; bs = (i + t) * st; }
     }
     out.s = bs; out.d = best;
@@ -194,12 +212,12 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     if (p.kind === 'busy-crossing') {
       // the kerb ends of the busy crosswalks: people head for the far side
       const pairs = [];
-      for (const c of net.crossings) if (c.walk && c.busy && Math.hypot((c.a[0] + c.b[0]) / 2 - p.x, (c.a[1] + c.b[1]) / 2 - p.z) < p.r + 10) pairs.push(c.walkA, c.walkB);
+      for (const c of net.crossings) if (c.walk && c.busy && hyp((c.a[0] + c.b[0]) / 2 - p.x, (c.a[1] + c.b[1]) / 2 - p.z) < p.r + 10) pairs.push(c.walkA, c.walkB);
       hotspots.push({ kind: 'busy', name: 'busy', x: p.x, z: p.z, r: p.r, day: 18, night: 1.2, nodes: nodesWithin(p.x, p.z, p.r), pairs: Int32Array.from(pairs) });
     }
     if (p.kind === 'bus-stop') {
       // one stop may serve several lines (the route bus and the shuttle stop at the same kerb)
-      const same = hotspots.find((h) => h.kind === 'bus' && Math.hypot(h.x - p.x, h.z - p.z) < 3);
+      const same = hotspots.find((h) => h.kind === 'bus' && hyp(h.x - p.x, h.z - p.z) < 3);
       if (same) { same.lines.push(p.line ?? 'main'); same.day += 0.6; continue; }
       const n = net.nearestWalkNode(p.x, p.z, 25);
       hotspots.push({ kind: 'bus', name: `bus-${p.line ?? 'main'}`, lines: [p.line ?? 'main'], far: !!p.far, x: p.x, z: p.z, r: p.r, heading: p.heading, day: p.line === 'shuttle' ? 1.6 : 1.2, night: 0.15, nodes: Int32Array.of(n).filter((v) => v >= 0) });
@@ -245,7 +263,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     if (p.kind !== 'lawn') continue;
     const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading), L = p.length ?? 2 * p.r;
     const test = (x, z) => { const u = (x - p.x) * fx + (z - p.z) * fz, v = (x - p.x) * -fz + (z - p.z) * fx; return Math.abs(u) <= L / 2 && Math.abs(v) <= p.r; };
-    const ext = Math.hypot(L / 2, p.r);
+    const ext = hyp(L / 2, p.r);
     const raw = lawnPts({ x0: p.x - ext, x1: p.x + ext, z0: p.z - ext, z1: p.z + ext, test });
     if (raw.length < 6) continue;
     const pts = lawnEdgeOk(raw);
@@ -303,7 +321,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
           for (let n = 0; n < nN; n++) {
             if (!deg(n) || (onCrossing[n] && !railEnd[n])) continue;
             // the end of a rail crossing at the platform ramp will do, a node off it is better
-            const dd = Math.hypot(nX[n] - px, nZ[n] - pz) + (railEnd[n] ? 4 : 0);
+            const dd = hyp(nX[n] - px, nZ[n] - pz) + (railEnd[n] ? 4 : 0);
             if (dd < bd && dd < 40) {
               // must be on this side of the centre line, not across the tracks
               const lat = ((nX[n] - q.x) * q.ox + (nZ[n] - q.z) * q.oz) / q.h * side;
@@ -323,7 +341,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
           layout.at(bEnd < 0 ? st.s0 + 0.5 : st.s1 - 0.5, q);
           const d = q.h + D.platformEdge + st.width / 2;
           const ax = q.x + (q.ox / q.h) * side * d, az = q.z + (q.oz / q.h) * side * d;
-          const L = Math.hypot(nX[best] - ax, nZ[best] - az);
+          const L = hyp(nX[best] - ax, nZ[best] - az);
           for (let t = 0; t <= L; t += 0.75) if (roadClear(ax + (nX[best] - ax) * t / L, az + (nZ[best] - az) * t / L) < -0.3) { best = -1; break; }
         }
         hotspots[hot].nodes = best >= 0 ? Int32Array.of(best) : new Int32Array(0);
@@ -369,6 +387,51 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     if (n > -2.5) return 0.65;
     return 0.78;
   }
+  // ---- the platforms as polygons: each stop's own extent (s0..s1) and depth (st.width) ----------
+  // platformAt(x, z, out) -> platform index (places.platforms) or -1, with out.s, out.lat (metres
+  //   from the platform edge into the platform: 0 the edge over the track, st.width the back),
+  //   out.inside (within the polygon), out.end (within a metre of either end: where people come
+  //   and go), out.lane (where to walk past a shelter: lat of a lane clear of its end screens, or
+  //   -1 when not beside one)
+  // platformPoint(pk, s, lat, out) -> the world point at chainage s, lat from the edge
+  const ppq = {}, ppw = { s: 0, d: 0 };
+  const platformIndex = new Int32Array((layout?.stops.length ?? 0) * 2).fill(-1);
+  platforms.forEach((pl, k) => { platformIndex[pl.stop * 2 + (pl.side > 0 ? 0 : 1)] = k; });
+  function platformAt(x, z, out) {
+    out.inside = false; out.end = false; out.lane = -1;
+    for (let k = 0; k < rasters.length; k++) {
+      const r = rasters[k];
+      if (x < r.x0 - 3 || x > r.x1 + 3 || z < r.z0 - 3 || z > r.z1 + 3) continue;
+      const st = r.st;
+      projectWin(x, z, st.s0 - 8, st.s1 + 8, ppw);
+      if (ppw.s < st.s0 - 3 || ppw.s > st.s1 + 3) return -1;
+      layout.at(ppw.s, ppq);
+      const latC = ((x - ppq.x) * ppq.ox + (z - ppq.z) * ppq.oz) / ppq.h;  // from the centre line
+      const side = latC >= 0 ? 1 : -1, a = Math.abs(latC);
+      if (a < ppq.h + 0.2) return -1;                                       // between the tracks
+      const pk = platformIndex[k * 2 + (side > 0 ? 0 : 1)];
+      if (pk < 0) return -1;
+      out.s = ppw.s; out.lat = a - ppq.h - D.platformEdge; out.side = side; out.width = st.width;
+      out.inside = ppw.s >= st.s0 && ppw.s <= st.s1 && out.lat >= 0 && out.lat <= st.width;
+      out.end = ppw.s < st.s0 + 1.2 || ppw.s > st.s1 - 1.2;
+      for (const sh of st.shelters) {
+        if (sh.side !== side || (sh.kind !== 'redgreen' && sh.kind !== 'bus') || ppw.s < sh.s0 - 1.5 || ppw.s > sh.s1 + 1.5) continue;
+        // the end screens reach in from the back to `tip` (src/transit-data.js): walk in front
+        const tip = sh.kind === 'bus' ? st.width - 0.3 - 1.3 : st.width - 0.45 - 1.4;
+        out.lane = Math.max(0.55, Math.min(tip - 0.5, st.width / 2));
+      }
+      return pk;
+    }
+    return -1;
+  }
+  function platformPoint(pk, s, lat, out) {
+    const pl = platforms[pk];
+    layout.at(s, ppq);
+    const d = (ppq.h + D.platformEdge + lat) * pl.side / ppq.h;
+    out.x = ppq.x + ppq.ox * d; out.z = ppq.z + ppq.oz * d;
+    return out;
+  }
+
   /** Keep (x, z) off the track side of a platform edge: moves out.x/out.z, true if it moved. */
   const pq = {}, pp = { s: 0, d: 0 };
   function keepOffTracks(x, z, out, minEdge = 0.25) {
@@ -461,7 +524,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     let d = main ? 1.3 : 0.22, ni = main ? 0.25 : 0.06;
     for (const h of hotspots) {
       if (h.kind === 'lawn') continue; // long and thin: weighted by their own nodes below
-      const dd = Math.hypot(x - h.x, z - h.z), rr = h.r * 1.6 + 10;
+      const dd = hyp(x - h.x, z - h.z), rr = h.r * 1.6 + 10;
       if (dd < rr) { const k = 1 - dd / rr; d += h.day * k; ni += h.night * k; }
     }
     nodeDay[n] = d; nodeNight[n] = ni;
@@ -496,7 +559,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
         // a node off the road and not a kerb end of a crossing: a route from it starts on the
         // sidewalk, so a crossing on it is decided at its kerb like any other
         if (!deg(n) || roadClear(nX[n], nZ[n]) < 0.5 || kerbNode[n]) continue;
-        const d = Math.hypot(nX[n] - x, nZ[n] - z);
+        const d = hyp(nX[n] - x, nZ[n] - z);
         if (d >= bd || !straightClear(x, z, nX[n], nZ[n])) continue;
         best = n; bd = d;
       }
@@ -504,7 +567,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     return best >= 0 || strict ? best : net.nearestWalkNode(x, z, maxD);
   }
   function straightClear(ax, az, bx, bz) {
-    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 1.0));
+    const L = hyp(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 1.0));
     for (let k = 1; k <= n; k++) {
       const t = k / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
       if (roadClear(px, pz) < 0.1 || !collision.isFree(px, pz, 0.15) || railSlack(px, pz) < -0.2) return false;
@@ -527,7 +590,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     // so a sitter's feet would sink into the tread below. People stand on them instead (below),
     // and sit on all four sides of the two planters.
     for (const [a, b] of PLANTER_EDGES) {
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+      const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
       const nx = uz, nz = -ux; // outward (south): rotate (ux, uz) to the right... check below
       const sgn = nz > 0 ? 1 : -1; // the plaza is south (+z)
       for (let u = 0.6; u < L - 0.4; u += 1.0) {
@@ -537,7 +600,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     }
     // the planters' short ends (the long north sides face the chapel wall)
     for (const [a, b] of PLANTER_EDGES) {
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+      const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
       for (const [p0, sg] of [[a, -1], [b, 1]]) {
         const x = p0[0] + ux * sg * 0.04 + uz * 0.65, z = p0[1] + uz * sg * 0.04 - ux * 0.65; // half the depth in
         addSpot(x, z, PLANTER_RIM - SEAT_HEIGHT, headingTo(ux * sg, uz * sg), SPOT.sit, mh, nearestClearNode(x + ux * sg * 0.8, z + uz * sg * 0.8));
@@ -557,10 +620,10 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     const pts = [];
     for (const e of edgesNear(hs.x, hs.z, hs.r)) {
       if (e.kind === 'crossing') continue;
-      const ax = nX[e.a], az = nZ[e.a], ex = nX[e.b] - ax, ez = nZ[e.b] - az, L = Math.hypot(ex, ez);
+      const ax = nX[e.a], az = nZ[e.a], ex = nX[e.b] - ax, ez = nZ[e.b] - az, L = hyp(ex, ez);
       for (let d = 2; d < L - 2; d += 5) {
         const x0 = ax + ex * d / L, z0 = az + ez * d / L;
-        if (Math.hypot(x0 - hs.x, z0 - hs.z) > hs.r || collision.clearance(x0, z0, 0, 1.8, 8) > 6) continue;
+        if (hyp(x0 - hs.x, z0 - hs.z) > hs.r || collision.clearance(x0, z0, 0, 1.8, 8) > 6) continue;
         for (const side of [1, -1]) {
           const x = x0 - ez / L * side * 1.3, z = z0 + ex / L * side * 1.3;
           if (collision.clearance(x, z, 0, 1.8, 8) < collision.clearance(x0, z0, 0, 1.8, 8) && collision.isFree(x, z, 0.4) && laneClear(x, z) > 1 && bikeClear(x, z) > 1.2) { pts.push([x, z, e.a]); break; }
@@ -570,7 +633,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     const chosen = [];
     for (let k = 0; k < pts.length && chosen.length < 8; k++) {
       const p = pts[Math.floor(hashU(hi, k) * pts.length)];
-      if (chosen.some((c) => Math.hypot(c[0] - p[0], c[1] - p[1]) < 5)) continue;
+      if (chosen.some((c) => hyp(c[0] - p[0], c[1] - p[1]) < 5)) continue;
       chosen.push(p);
       addSpot(p[0], p[1], groundY(p[0], p[1]), hashU(k, hi) * 6.28, SPOT.stand, hi, nearestClearNode(p[0], p[1]));
     }
@@ -605,7 +668,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     // racks: two runs along the east face, hoops across the run so bikes stand east-west
     for (const x of [-71.4, -74.0]) for (let z = -83.6; z <= -72.4; z += 0.9) if (collision.isFree(x, z, 0.95)) racks.push({ x, z, h: EAST, union: true });
     for (const [x, z] of [[-70.6, -85.0], [-71.0, -84.4], [-76.6, -83.8], [-76.6, -82.8], [-72.7, -71.2]]) {
-      if (!collision.isFree(x, z, 0.35) || racks.some((r) => Math.hypot(r.x - x, r.z - z) < 1.3)) continue;
+      if (!collision.isFree(x, z, 0.35) || racks.some((r) => hyp(r.x - x, r.z - z) < 1.3)) continue;
       stations.push({ x, z, h: WEST }); break;
     }
   }
@@ -697,7 +760,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     for (let k = 0; k < hs.pts.length / 2 && chosen.length < want; k++) {
       const j = Math.floor(hashU(hi * 131 + k, 17) * (hs.pts.length >> 1)) * 2;
       const x = hs.pts[j], z = hs.pts[j + 1];
-      if (chosen.some((c) => Math.hypot(c[0] - x, c[1] - z) < 3.5)) continue;
+      if (chosen.some((c) => hyp(c[0] - x, c[1] - z) < 3.5)) continue;
       chosen.push([x, z]);
       const n = nearestClearNode(x, z, 40);
       // a friend beside some of them, facing the same way or turned in
@@ -765,9 +828,9 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
       const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
       if (!collision.isFree(x, z, 1.1) || laneClear(x, z) < 2.9 || bikeClear(x, z) < 2.5 || railClear(x, z) < 8 || edgeDist(x, z, near) < 1.6) continue;
       let clash = false;
-      for (const a of AVOID) if (Math.hypot(a.x - x, a.z - z) < a.r + 1.4) clash = true;
-      for (const b of benches) if (Math.hypot(b.x - x, b.z - z) < 2.2) clash = true;
-      for (const r2 of racks) if (Math.hypot(r2.x - x, r2.z - z) < 1.8) clash = true;
+      for (const a of AVOID) if (hyp(a.x - x, a.z - z) < a.r + 1.4) clash = true;
+      for (const b of benches) if (hyp(b.x - x, b.z - z) < 2.2) clash = true;
+      for (const r2 of racks) if (hyp(r2.x - x, r2.z - z) < 1.8) clash = true;
       if (clash) continue;
       out.x = x; out.z = z;
       return out;
@@ -775,5 +838,5 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     return null;
   }
 
-  return { riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, docks, parked, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, docks, parked, plazaPoint, isNearMain };
 }
