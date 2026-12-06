@@ -25,6 +25,9 @@
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
 
+/** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
+const hyp = (a, b) => Math.sqrt(a * a + b * b);
+
 export const ST = { dead: 0, walk: 1, waitX: 2, goto: 3, idle: 4, follow: 5 };
 const ACT = { none: 0, spot: 1, vanish: 2, route: 3, wander: 4, groupStand: 5 };
 const GOAL = { edge: 0, front: 1, spot: 2, wander: 3, through: 4 };
@@ -78,8 +81,8 @@ export function lawnFactor(hours) {
 const nightness = (h) => { h = ((h % 24) + 24) % 24; return h >= 21 || h < 6 ? 1 : h >= 18.5 ? smooth(18.5, 21, h) : h < 7 ? 1 - smooth(6, 7, h) : 0; };
 
 function mulberry(seed) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const st = new Uint32Array(1); st[0] = seed >>> 0; // state in a typed array: no boxed number per draw
+  return () => { st[0] += 0x6d2b79f5; let t = st[0] | 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
 export function createPeopleSim({ net, signals, collision, layout, places, seed = 1, options = {} }) {
@@ -130,14 +133,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       let best = -1, bd = 14;
       for (const l of stopLanes) {
         net.sampleLane(l, l.stop.s, o);
-        const d = Math.hypot(o.x - e.x, o.z - e.z);
+        const d = hyp(o.x - e.x, o.z - e.z);
         if (d < bd && Math.abs(wrap(o.heading - e.heading)) < 0.6) { bd = d; best = l.id; }
       }
       if (best >= 0) {
         net.sampleLane(best, net.lanes[best].stop.s, o);
         // nearest s on the bikeway to the stop line, a metre short of it
         let bsBest = b.length, bdd = 1e9;
-        for (let s = Math.max(0, b.length - 30); s <= b.length; s += 0.5) { net.sampleLane(b, s, e); const d = Math.hypot(e.x - o.x, e.z - o.z); if (d < bdd) { bdd = d; bsBest = s; } }
+        for (let s = Math.max(0, b.length - 30); s <= b.length; s += 0.5) { net.sampleLane(b, s, e); const d = hyp(e.x - o.x, e.z - o.z); if (d < bdd) { bdd = d; bsBest = s; } }
         bStopLane[b.id] = best; bStopS[b.id] = Math.max(0, bsBest - 1.2);
       }
     }
@@ -186,7 +189,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     areaFactor = clamp(wsum / AREA_REF, 0.3, 1);
     hotSum = 0;
     for (let k = 0; k < hot.length; k++) {
-      const h = hot[k], d = Math.hypot(h.x - fx, h.z - fz);
+      const h = hot[k], d = hyp(h.x - fx, h.z - fz);
       hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? lawnFactor(hours) / 0.5 : 1) : 0;
       hotSum += hotW[k];
     }
@@ -209,7 +212,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   // ---- route planning: A* on preallocated arrays ---------------------------------------------
   const gS = new Float32Array(nN), parE = new Int32Array(nN), stamp = new Uint32Array(nN), closed = new Uint32Array(nN);
   const heapN = new Int32Array(edges.length * 2 + 16), heapF = new Float32Array(edges.length * 2 + 16);
-  let stampNow = 0, hs = 0;
+  let stampNow = 0, hs = 0, planCalls = 0, planIters = 0;
+  const PLAN_BUDGET = 12000; // node expansions per step (about 2-3 ms)
   const tmpRoute = new Int32Array(4096), tmpEdge = new Int32Array(4096);
   function heapPush(n, f) { let i = hs++; heapN[i] = n; heapF[i] = f; while (i > 0) { const p = (i - 1) >> 1; if (heapF[p] <= heapF[i]) break; const tn = heapN[p], tf = heapF[p]; heapN[p] = heapN[i]; heapF[p] = heapF[i]; heapN[i] = tn; heapF[i] = tf; i = p; } }
   function heapPop() { const top = heapN[0]; hs--; if (hs > 0) { heapN[0] = heapN[hs]; heapF[0] = heapF[hs]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hs && heapF[l] < heapF[m]) m = l; if (r < hs && heapF[r] < heapF[m]) m = r; if (m === i) break; const tn = heapN[m], tf = heapF[m]; heapN[m] = heapN[i]; heapF[m] = heapF[i]; heapN[i] = tn; heapF[i] = tf; i = m; } } return top; }
@@ -219,9 +223,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     stampNow++; hs = 0;
     const hx = nX[b], hz = nZ[b], lim2 = (R + 60) ** 2;
     gS[a] = 0; stamp[a] = stampNow; parE[a] = -1;
-    heapPush(a, Math.hypot(nX[a] - hx, nZ[a] - hz));
+    heapPush(a, hyp(nX[a] - hx, nZ[a] - hz));
     let found = false, it = 0;
-    while (hs > 0 && it++ < 6000) {
+    planCalls++;
+    // a cap per search and a budget per step: one frame never spends more than a few ms on routes
+    // (a walker who gets no route this frame tries again later)
+    if (!warming && planIters > PLAN_BUDGET) return false;
+    const cap = warming ? 6000 : Math.min(4000, PLAN_BUDGET - planIters + 200);
+    while (hs > 0 && it++ < cap) {
       const v = heapPop();
       if (closed[v] === stampNow) continue;
       closed[v] = stampNow;
@@ -233,9 +242,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         if (ox * ox + oz * oz > lim2) continue;
         const c = e.kind === 'crossing' ? e.length * 1.4 + 7 : roadEdge[e.id] ? e.length * 1.4 + 5 : e.kind === 'steps' ? e.length * 1.3 : e.length;
         const g = gS[v] + c;
-        if (stamp[o] !== stampNow || g < gS[o]) { stamp[o] = stampNow; gS[o] = g; parE[o] = e.id; heapPush(o, g + Math.hypot(nX[o] - hx, nZ[o] - hz)); }
+        if (stamp[o] !== stampNow || g < gS[o]) { stamp[o] = stampNow; gS[o] = g; parE[o] = e.id; heapPush(o, g + hyp(nX[o] - hx, nZ[o] - hz)); }
       }
     }
+    planIters += it;
     if (!found) return false;
     let n = 0, v = b;
     while (v !== a && n < 4095) { const e = edges[parE[v]]; tmpRoute[n] = v; tmpEdge[n] = e.id; n++; v = e.a === v ? e.b : e.a; }
@@ -342,14 +352,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         if (b < 0 && h.pairs?.length) {
           // across a busy crosswalk: to whichever end is farther from here
           const k = ((rng() * (h.pairs.length >> 1)) | 0) * 2, p0 = h.pairs[k], p1 = h.pairs[k + 1];
-          b = Math.hypot(nX[p0] - nX[from], nZ[p0] - nZ[from]) > Math.hypot(nX[p1] - nX[from], nZ[p1] - nZ[from]) ? p0 : p1;
+          b = hyp(nX[p0] - nX[from], nZ[p0] - nZ[from]) > hyp(nX[p1] - nX[from], nZ[p1] - nZ[from]) ? p0 : p1;
           g = GOAL.through;
         }
         if (b < 0 && h.nodes.length) { b = h.nodes[(rng() * h.nodes.length) | 0]; g = GOAL.through; }
       } else if (r < pHot + pFront && nFront) { b = frontN[(rng() * nFront) | 0]; g = GOAL.front; }
       else if (nEdge) { b = edgeN[(rng() * nEdge) | 0]; g = GOAL.edge; }
       if (b < 0 || b === from) continue;
-      if (Math.hypot(nX[b] - nX[from], nZ[b] - nZ[from]) < 20 && g !== GOAL.spot && g !== GOAL.wander) continue;
+      if (hyp(nX[b] - nX[from], nZ[b] - nZ[from]) < 20 && g !== GOAL.spot && g !== GOAL.wander) continue;
       if (!plan(i, from, b)) continue;
       goal[i] = g;
       if (g === GOAL.spot) { spotOf[i] = sp; spotOcc[sp] = i; }
@@ -362,7 +372,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const pt = { x: 0, z: 0 };
   /** A straight walk from a to b stays off roads and out of buildings. */
   function straightClear(ax, az, bx, bz) {
-    const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 1.5);
+    const L = hyp(bx - ax, bz - az), n = Math.ceil(L / 1.5);
     for (let k = 1; k <= n; k++) {
       const t = k / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
       if (places.roadClear(px, pz) < 0.2 || !collision.isFree(px, pz, 0.2)) return false;
@@ -411,10 +421,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function placeAlong(i, frac) {
     const base = i * MR, n = rLen[i];
     let total = 0;
-    for (let k = 0; k < n - 1; k++) total += Math.hypot(nX[rN[base + k + 1]] - nX[rN[base + k]], nZ[rN[base + k + 1]] - nZ[rN[base + k]]);
+    for (let k = 0; k < n - 1; k++) total += hyp(nX[rN[base + k + 1]] - nX[rN[base + k]], nZ[rN[base + k + 1]] - nZ[rN[base + k]]);
     let d = total * frac;
     for (let k = 0; k < n - 1; k++) {
-      const a = rN[base + k], b = rN[base + k + 1], L = Math.hypot(nX[b] - nX[a], nZ[b] - nZ[a]);
+      const a = rN[base + k], b = rN[base + k + 1], L = hyp(nX[b] - nX[a], nZ[b] - nZ[a]);
       if (d <= L || k === n - 2) {
         // never start in the middle of a crossing: move to its far end
         const e = rE[base + k];
@@ -507,21 +517,21 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function gatherVehicles(ob) {
     OB = ob; nV = 0; player = -1;
     if (!ob) return;
-    const r2 = (R + 40) ** 2;
+    const r2 = (Math.max(R, RB + 10) + 12) ** 2; // as far as the farthest cyclist rides
     for (let k = 0; k < ob.count; k++) {
       const kind = ob.kind[k];
       if (kind === K.player) { player = k; continue; }
       if (kind === K.person) continue;
       const dx = ob.x[k] - fx, dz = ob.z[k] - fz;
       if (dx * dx + dz * dz > r2 || nV >= vList.length) continue;
-      // vehicles below or above the street (the motorway in its cutting, under the footbridges)
-      // are nothing to walkers: only those on a street lane count
-      if ((kind === K.car || kind === K.bus) && places.roadClear(ob.x[k], ob.z[k]) > 0.8) continue;
+      // vehicles on the motorway in its cutting (under the footbridges and the bridge decks) are
+      // nothing to people on the street
+      if ((kind === K.car || kind === K.bus) && places.onMotorway(ob.x[k], ob.z[k])) continue;
       vList[nV++] = k;
     }
     // bucket them (16 m cells round the focus) so a walker looks only at the vehicles near it
     vgHead.fill(-1);
-    vgx0 = fx - (R + 48); vgz0 = fz - (R + 48);
+    vgx0 = fx - (R + 48); vgz0 = fz - (R + 48); // walkers stay within R (the grid serves them)
     for (let q = 0; q < nV; q++) {
       const k = vList[q];
       const cx = Math.floor((ob.x[k] - vgx0) / VC), cz = Math.floor((ob.z[k] - vgz0) / VC);
@@ -542,13 +552,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const ox = OB.x[k], oz = OB.z[k];
       let t = L2 > 0 ? ((ox - ax) * ex + (oz - az) * ez) / L2 : 0; t = clamp(t, 0, 1);
       const cx = ax + ex * t, cz = az + ez * t, dx = cx - ox, dz = cz - oz;
-      const d = Math.hypot(dx, dz) - OB.hl[k];
+      const d = hyp(dx, dz) - OB.hl[k];
       if (d > 80) continue;
-      const sp = Math.hypot(OB.vx[k], OB.vz[k]);
+      const sp = hyp(OB.vx[k], OB.vz[k]);
       // a parked or queued vehicle only matters if it stands on the crossing itself
       if (sp < 0.3) { if (insideBox(k, cx, cz, 0.6)) return false; continue; }
       if (d < 2.5) return false;
-      const closing = (OB.vx[k] * dx + OB.vz[k] * dz) / (Math.hypot(dx, dz) || 1);
+      const closing = (OB.vx[k] * dx + OB.vz[k] * dz) / (hyp(dx, dz) || 1);
       if (closing > 0.3 && d / closing < horizon) return false;
     }
     return true;
@@ -559,7 +569,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function canCross(i, e) {
     goJay = 0;
     const ed = edges[e], c = ed.crossing != null ? crossings[ed.crossing] : null;
-    if (!c) return roadClearSeg(nX[ed.a], nZ[ed.a], nX[ed.b], nZ[ed.b], 4.5); // unmarked: look both ways
+    // the gap a walker waits for shrinks the longer they have waited (drivers yield to people
+    // on a crossing): nobody stands at an unsignalized kerb for minutes in steady traffic
+    const gapS = waited[i] > 40 ? 1.8 : waited[i] > 20 ? 3 : 4.5;
+    if (!c) return roadClearSeg(nX[ed.a], nZ[ed.a], nX[ed.b], nZ[ed.b], gapS); // unmarked: look both ways
     const s = walkState(c.id);
     if (s === 'walk') return roadClear(c, 0.8);
     if (s === 'flash' || s === 'stop') {
@@ -568,7 +581,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (roadClear(c, 9)) { goJay = 1; return true; }
       return false;
     }
-    return roadClear(c, 4.5);
+    return roadClear(c, gapS);
   }
   function releaseWait(i) {
     if (waitKey[i] >= 0 && waitBit[i] >= 0) waitMask[waitKey[i]] &= ~(1 << waitBit[i]);
@@ -586,7 +599,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (bit < 0) bit = 14 + ((rng() * 2) | 0);
       waitMask[key] |= 1 << bit; waitKey[i] = key; waitBit[i] = bit;
     } else bit = (rng() * 3) | 0;
-    const wx = nX[far] - nX[kerb], wz = nZ[far] - nZ[kerb], wl = Math.hypot(wx, wz) || 1;
+    const wx = nX[far] - nX[kerb], wz = nZ[far] - nZ[kerb], wl = hyp(wx, wz) || 1;
     const ux = wx / wl, uz = wz / wl, px = -uz, pz = ux;
     const cols = [0, 1, -1, 2, -2];
     const col = cols[bit % 5] * 0.72 + (rng() - 0.5) * 0.3, row = Math.floor(bit / 5);
@@ -598,7 +611,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if (!collision.isFree(wx2, wz2, BODY)) { cc *= 0.4; back = Math.min(back, 0.6); wx2 = nX[kerb] - ux * back + px * cc; wz2 = nZ[kerb] - uz * back + pz * cc; }
     // never wait in the road: pull the place in toward the line of approach, else wait where we are
     if (places.roadClear(wx2, wz2) < 0.15 && places.roadClear(nX[kerb], nZ[kerb]) >= -0.2) {
-      const a = rN[base + k], ax = nX[a] - nX[kerb], az = nZ[a] - nZ[kerb], al = Math.hypot(ax, az) || 1;
+      const a = rN[base + k], ax = nX[a] - nX[kerb], az = nZ[a] - nZ[kerb], al = hyp(ax, az) || 1;
       let ok = false;
       for (let t = 0.6; t <= Math.min(4, al) && !ok; t += 0.6) {
         const cx = nX[kerb] + ax / al * t + px * cc * 0.3, cz = nZ[kerb] + az / al * t + pz * cc * 0.3;
@@ -647,8 +660,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
             const ux = d2 > 1e-8 ? dx / d : ((i * 7 + j) & 1 ? 1 : -1), uz = d2 > 1e-8 ? dz / d : 0;
             const fi = idlePose[i] === POSE.sit && state[i] === ST.idle, fj = idlePose[j] === POSE.sit && state[j] === ST.idle;
             const wi = fi ? 0 : fj ? 1 : 0.5, wj = fj ? 0 : fi ? 1 : 0.5;
-            x[i] -= ux * push * wi; z[i] -= uz * push * wi;
-            x[j] += ux * push * wj; z[j] += uz * push * wj;
+            // never pushed through a fence, a screen or a wall: a push that would end against one is dropped
+            const nix = x[i] - ux * push * wi, niz = z[i] - uz * push * wi, njx = x[j] + ux * push * wj, njz = z[j] + uz * push * wj;
+            if (wi && collision.isFree(nix, niz, 0.15)) { x[i] = nix; z[i] = niz; }
+            if (wj && collision.isFree(njx, njz, 0.15)) { x[j] = njx; z[j] = njz; }
           }
         }
       }
@@ -657,13 +672,30 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
 
   // ---- per-walker step ------------------------------------------------------------------------
   const carrot = { x: 0, z: 0, k: 0, ux: 0, uz: 0, hw: 0, end: 0 };
+  const pa = { s: 0, lat: 0, side: 0, width: 0, inside: false, end: false, lane: -1 }, pp2 = { x: 0, z: 0 };
+  // which platform each walker is on (places.platforms index) or -1: once on, it stays within
+  // the platform's polygon and leaves only by an end
+  const onPlat = new Int16Array(N).fill(-1);
+  function keepOnPlatform(i) {
+    const pk = places.platformAt(x[i], z[i], pa);
+    if (onPlat[i] < 0) { if (pk >= 0 && pa.inside) onPlat[i] = pk; return; }
+    if (pk !== onPlat[i]) { onPlat[i] = pk >= 0 && pa.inside ? pk : -1; return; }
+    if (pa.inside) return;
+    // outside the polygon: through an end is leaving; anywhere else it is put back
+    if (pa.end && pa.lat > -0.2 && pa.lat < pa.width + 0.2) { onPlat[i] = -1; return; }
+    const minLat = act[i] === ACT.vanish ? 0.2 : 0.3; // walking up to a train door
+    const l = clamp(pa.lat, minLat, pa.width - 0.3);
+    const sMin = places.platforms[pk].s0, sMax = places.platforms[pk].s1;
+    places.platformPoint(pk, clamp(pa.s, sMin, sMax), l, pp2);
+    x[i] = pp2.x; z[i] = pp2.z; vx[i] *= 0.3; vz[i] *= 0.3;
+  }
   /** The point LOOK ahead of i on its route, offset to its lane. */
   function computeCarrot(i, along, k, lookAhead) {
     const base = i * MR, n = rLen[i];
     let rem = along + lookAhead, kk = k;
     for (;;) {
       const a = rN[base + kk], b = rN[base + kk + 1];
-      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = Math.hypot(ex, ez) || 1e-3;
+      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = hyp(ex, ez) || 1e-3;
       // stop the carrot at a kerb this walker has not been cleared to cross
       const nextIsCross = kk + 1 < n - 1 && roadEdge[rE[base + kk + 1]] !== 0 && cleared[i] !== kk + 1;
       const last = kk >= n - 2;
@@ -675,6 +707,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         carrot.x = nX[a] + ux * t - uz * off; carrot.z = nZ[a] + uz * t + ux * off;
         carrot.ux = ux; carrot.uz = uz; carrot.hw = hw; carrot.k = kk;
         carrot.end = (last || nextIsCross) && rem >= L ? 1 : 0;
+        // on a platform beside a shelter: the mapped walkway runs into the shelter's end screens;
+        // walk the lane in front of them instead
+        if (onPlat[i] >= 0 && places.platformAt(carrot.x, carrot.z, pa) >= 0 && pa.inside && pa.lane >= 0) {
+          const lane = pa.lane + clamp(lat[i] * 0.25, -0.2, 0.2);
+          places.platformPoint(onPlat[i], pa.s, lane, pp2); carrot.x = pp2.x; carrot.z = pp2.z;
+        }
         return carrot;
       }
       rem -= L; kk++;
@@ -728,7 +766,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     // the player: step aside, never through
     if (player >= 0 && OB) {
-      const dx = OB.x[player] - px, dz = OB.z[player] - pz, d = Math.hypot(dx, dz) || 1e-3, minD = BODY + OB.r[player] + 0.1;
+      const dx = OB.x[player] - px, dz = OB.z[player] - pz, d = hyp(dx, dz) || 1e-3, minD = BODY + OB.r[player] + 0.1;
       if (d < minD) { const k = (minD - d) / minD * 3; sepX -= dx / d * k; sepZ -= dz / d * k; }
       if (mode !== 2 && d < 4) {
         const ahead = dx * fwdX + dz * fwdZ, side = -dx * fwdZ + dz * fwdX;
@@ -753,13 +791,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           if (!vStill) blocked = 1;
           else {
             // a parked car in the way: step round it on the side the push points to
-            const side = -boxPushX * fwdZ + boxPushZ * fwdX;
+            const side = -BP[0] * fwdZ + BP[1] * fwdX;
             dodge += side >= 0 ? 0.9 : -0.9;
-            sepX += boxPushX * 0.8; sepZ += boxPushZ * 0.8;
+            sepX += BP[0] * 0.8; sepZ += BP[1] * 0.8;
           }
         }
         if (insideBox(k, px, pz, 0.2)) {
-          if (vStill) { sepX += boxPushX * 2; sepZ += boxPushZ * 2; }
+          if (vStill) { sepX += BP[0] * 2; sepZ += BP[1] * 2; }
           else {
             // out of a moving vehicle's path sideways, never along it (it would carry us)
             const h = OB.heading[k], sn = Math.sin(h), cs = Math.cos(h), rt = (px - OB.x[k]) * cs - (pz - OB.z[k]) * sn;
@@ -790,20 +828,21 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const k = (clear - Math.abs(side)) / clear * (1.4 - Math.min(1, ahead / 5));
       const sg = side > 0 ? -1 : 1;                // step left of a disc on the right, and back
       let nx = dx + -dz * sg * k, nz = dz + dx * sg * k;
-      const l = Math.hypot(nx, nz) || 1; AVD.x = nx / l; AVD.z = nz / l;
+      const l = hyp(nx, nz) || 1; AVD.x = nx / l; AVD.z = nz / l;
     }
     return AVD;
   }
-  let boxPushX = 0, boxPushZ = 0;
+  // the push direction out of the last box hit (a typed array: a captured number would be boxed)
+  const BP = new Float64Array(2);
   function insideBox(k, px, pz, pad) {
     const dx = px - OB.x[k], dz = pz - OB.z[k];
-    if (!OB.box[k]) { const d = Math.hypot(dx, dz), r = OB.r[k] + pad; if (d < r) { boxPushX = dx / (d || 1); boxPushZ = dz / (d || 1); return true; } return false; }
+    if (!OB.box[k]) { const d = hyp(dx, dz), r = OB.r[k] + pad; if (d < r) { BP[0] = dx / (d || 1); BP[1] = dz / (d || 1); return true; } return false; }
     const h = OB.heading[k], s = Math.sin(h), c = Math.cos(h);
     const f = -dx * s - dz * c, rt = dx * c - dz * s;
     const hl = OB.hl[k] + pad, hw = OB.hw[k] + pad;
     if (Math.abs(f) < hl && Math.abs(rt) < hw) {
-      if (hl - Math.abs(f) < hw - Math.abs(rt)) { const sg = Math.sign(f) || 1; boxPushX = -s * sg; boxPushZ = -c * sg; }
-      else { const sg = Math.sign(rt) || 1; boxPushX = c * sg; boxPushZ = -s * sg; }
+      if (hl - Math.abs(f) < hw - Math.abs(rt)) { const sg = Math.sign(f) || 1; BP[0] = -s * sg; BP[1] = -c * sg; }
+      else { const sg = Math.sign(rt) || 1; BP[0] = c * sg; BP[1] = -s * sg; }
       return true;
     }
     return false;
@@ -812,13 +851,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function integrate(i, dt, dvx, dvz, accel) {
     const k = Math.min(1, dt * accel);
     vx[i] += (dvx - vx[i]) * k; vz[i] += (dvz - vz[i]) * k;
-    const sp = Math.hypot(vx[i], vz[i]);
+    const sp = hyp(vx[i], vz[i]);
     speed[i] = sp;
     const x0 = x[i], z0 = z[i];
     x[i] += vx[i] * dt; z[i] += vz[i] * dt;
     // the seal in the Marsh Plaza paving and any other disc nobody steps on
     for (let a = 0; a < AV.length; a++) {
-      const d = AV[a], ex = x[i] - d.x, ez = z[i] - d.z, dd = Math.hypot(ex, ez), lim = d.r + 0.25;
+      const d = AV[a], ex = x[i] - d.x, ez = z[i] - d.z, dd = hyp(ex, ez), lim = d.r + 0.25;
       if (dd < lim) { const k = (lim - dd) / (dd || 1e-3); x[i] += ex * k; z[i] += ez * k; }
     }
     if (sp > 0.15) {
@@ -830,16 +869,34 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if ((i + frame) % 3 === 0 && !collision.isFree(x[i], z[i], BODY - 0.04)) {
       const r = collision.resolve(x[i], z[i], BODY);
       // a big jump means the wall was thin (a fence) and the way out is the far side: stay put
-      if (Math.hypot(r.x - x0, r.z - z0) > 0.6 && collision.isFree(x0, z0, BODY - 0.08)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = 0; }
+      if (hyp(r.x - x0, r.z - z0) > 0.6) {
+        // a big jump goes over a fence or a screen: stay, or step to the nearest free spot close by
+        vx[i] = vz[i] = 0;
+        if (collision.isFree(x0, z0, BODY - 0.08)) { x[i] = x0; z[i] = z0; }
+        else if (nearFree(x0, z0)) { x[i] = nf.x; z[i] = nf.z; }
+        else { x[i] = r.x; z[i] = r.z; }
+      }
       else { x[i] = r.x; z[i] = r.z; }
       lat[i] *= 0.7; dyn[i] *= 0.5;
     }
     // platforms: never over the edge onto the tracks
     if ((i + frame) % 2 === 0 && onEdgeCrossing[i] === -1 && places.keepOffTracks(x[i], z[i], kot, act[i] === ACT.vanish ? 0.25 : 0.3)) { x[i] = kot.x; z[i] = kot.z; }
-    still[i] = sp < 0.08 ? still[i] + dt : 0;
+    // standing at a kerb for the walk signal is not standing still (a 100 s cycle can hold
+    // someone 90 s)
+    const atKerb = state[i] === ST.waitX || (state[i] === ST.follow && leader[i] >= 0 && state[leader[i]] === ST.waitX);
+    still[i] = sp < 0.08 && !atKerb ? still[i] + dt : 0;
   }
   const kot = { x: 0, z: 0 };
 
+  const nf = { x: 0, z: 0 };
+  /** The nearest free spot within a metre of (px, pz), searched in rings; false if none. */
+  function nearFree(px, pz) {
+    for (let r = 0.15; r <= 1.0; r += 0.15) for (let a = 0; a < 12; a++) {
+      const qx = px + Math.cos(a * 0.5236) * r, qz = pz + Math.sin(a * 0.5236) * r;
+      if (collision.isFree(qx, qz, BODY - 0.04)) { nf.x = qx; nf.z = qz; return true; }
+    }
+    return false;
+  }
   function turnTo(i, dt, yaw) { const d = wrap(yaw - hd[i]), mx = 3 * dt; hd[i] = wrap(hd[i] + clamp(d, -mx, mx)); }
 
   function stepRoute(i, dt) {
@@ -849,9 +906,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     let along = 0;
     for (let guard = 0; guard < 6; guard++) {
       const a = rN[base + k], b = rN[base + k + 1];
-      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = Math.hypot(ex, ez) || 1e-3;
+      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = hyp(ex, ez) || 1e-3;
       along = ((x[i] - nX[a]) * ex + (z[i] - nZ[a]) * ez) / L;
-      const db = Math.hypot(x[i] - nX[b], z[i] - nZ[b]);
+      const db = hyp(x[i] - nX[b], z[i] - nZ[b]);
       const nextCross = k + 1 < n - 1 && roadEdge[rE[base + k + 1]] !== 0;
       if (k < n - 2 && (along >= L - 0.15 || (db < 1.4 && !nextCross))) {
         if (nextCross && cleared[i] !== k + 1) break; // decided at the kerb below
@@ -869,7 +926,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // the kerb: decide before stepping onto a crossing
     if (k + 1 < n - 1 && cleared[i] !== k + 1 && roadEdge[rE[base + k + 1]] !== 0) {
       const b = rN[base + k + 1];
-      const db = Math.hypot(x[i] - nX[b], z[i] - nZ[b]);
+      const db = hyp(x[i] - nX[b], z[i] - nZ[b]);
       if (db < 3.2) {
         if (canCross(i, rE[base + k + 1])) { cleared[i] = k + 1; goJayOf[i] = goJay; }
         else { startWaiting(i, k); return; }
@@ -877,12 +934,18 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     // the end of the route
     const aE = rN[base + n - 1];
-    const dEnd = Math.hypot(x[i] - nX[aE], z[i] - nZ[aE]);
+    const dEnd = hyp(x[i] - nX[aE], z[i] - nZ[aE]);
     if ((k >= n - 2 && dEnd < 1.3) || n < 2) { arrive(i); return; }
 
     const c = computeCarrot(i, along, k, P.look);
     let dx = c.x - x[i], dz = c.z - z[i];
-    const dl = Math.hypot(dx, dz) || 1e-3;
+    const dl = hyp(dx, dz) || 1e-3;
+    // pushed well off the route (by a crowd, a car, a wall): if the way back crosses a fence, a
+    // kerb or a wall, set off again from a node on this side instead of cutting across
+    if (dl > c.hw + 3 && (i + frame) % 15 === 0 && !places.straightClear(x[i], z[i], c.x, c.z)) {
+      if (!walkOn(i)) kill(i);
+      return;
+    }
     dx /= dl; dz /= dl;
     if (AV.length) { aroundDiscs(i, dx, dz); dx = AVD.x; dz = AVD.z; }
     const onX = onEdgeCrossing[i] >= 0;
@@ -936,7 +999,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   function stepGoto(i, dt) {
-    let dx = tx[i] - x[i], dz = tz[i] - z[i], d = Math.hypot(dx, dz);
+    let dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz);
     if (still[i] > 5) {
       // cannot get there (someone or something in the way)
       if (d < 1.0 && act[i] !== ACT.vanish) { tx[i] = x[i]; tz[i] = z[i]; dx = dz = d = 0; }
@@ -1023,7 +1086,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       return;
     }
     // drift into the waiting place, then stand
-    const dx = tx[i] - x[i], dz = tz[i] - z[i], d = Math.hypot(dx, dz);
+    const dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz);
     if (d > 0.1) {
       const v = Math.min(1.1, d * 1.5);
       const s = steer(i, dt, dx / d * v, dz / d * v, v, 1);
@@ -1045,7 +1108,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     let gx = x[L] + c * off + Math.sin(hd[L]) * 0.15, gz = z[L] - s * off + Math.cos(hd[L]) * 0.15;
     // no room beside the leader (the kerb, a wall): fall in behind
     if (onEdgeCrossing[L] === -1 && (places.roadClear(gx, gz) < 0.15 || !collision.isFree(gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
-    const dx = gx - x[i], dz = gz - z[i], d = Math.hypot(dx, dz);
+    const dx = gx - x[i], dz = gz - z[i], d = hyp(dx, dz);
     const lv = speed[L];
     const fwdX = -s, fwdZ = -c;
     const leaderStill = state[L] === ST.waitX || state[L] === ST.idle || lv < 0.15;
@@ -1065,7 +1128,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     // velocity: the leader's, plus a correction toward the slot
     let wx = (leaderStill ? 0 : vx[L]) + dx * 1.4, wz = (leaderStill ? 0 : vz[L]) + dz * 1.4;
-    const wl = Math.hypot(wx, wz), vmax = Math.max(lv * 1.25, 1.0) + 0.3;
+    const wl = hyp(wx, wz), vmax = Math.max(lv * 1.25, 1.0) + 0.3;
     if (wl > vmax) { wx *= vmax / wl; wz *= vmax / wl; }
     const st = steer(i, dt, wx, wz, vmax, 1);
     const k = st.capV < vmax ? st.capV / vmax : 1;
@@ -1092,7 +1155,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const u = dwellState[key];
       if (u < 0) { dwellDone[key] = 0; continue; }
       const h = hot[pl.hot];
-      if (Math.hypot(h.x - fx, h.z - fz) > R) continue;
+      if (hyp(h.x - fx, h.z - fz) > R) continue;
       // boarding: waiting people walk to the nearest door and are gone
       if (u > 1.5 && u < 16) {
         for (let i = 0; i < N; i++) {
@@ -1130,10 +1193,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if (!OB) return;
     for (let q = 0; q < nV; q++) {
       const k = vList[q];
-      if (OB.kind[k] !== K.bus || Math.hypot(OB.vx[k], OB.vz[k]) > 0.3) continue;
+      if (OB.kind[k] !== K.bus || hyp(OB.vx[k], OB.vz[k]) > 0.3) continue;
       for (let hi = 0; hi < hot.length; hi++) {
         const h = hot[hi];
-        if (h.kind !== 'bus' || Math.hypot(OB.x[k] - h.x, OB.z[k] - h.z) > 12 || busCool[hi] > T) continue;
+        if (h.kind !== 'bus' || hyp(OB.x[k] - h.x, OB.z[k] - h.z) > 12 || busCool[hi] > T) continue;
         busCool[hi] = T + 30; // one bus at a time
         const s = Math.sin(OB.heading[k]), c = Math.cos(OB.heading[k]);
         // the front door: the bus's front right corner (right = (cos h, -sin h))
@@ -1174,7 +1237,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (const pl of places.platforms) {
       if (pl.access >= 0) continue;
       const h = hot[pl.hot];
-      if (Math.hypot(h.x - fx, h.z - fz) > R - 10) continue;
+      if (hyp(h.x - fx, h.z - fz) > R - 10) continue;
       const want = Math.round(2 + 9 * busy * (1 - 0.6 * night));
       let have = 0;
       for (let s = 0; s < spots.n; s++) if (spots.hot[s] === pl.hot && spotOcc[s] >= 0) have++;
@@ -1208,8 +1271,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (!warm) {
         // appear where nobody sees it
         net.sampleLane(bw0, s, bq);
-        if (isVisible(bq.x, bq.z) || Math.hypot(bq.x - fx, bq.z - fz) < 60) continue;
+        if (isVisible(bq.x, bq.z) || hyp(bq.x - fx, bq.z - fz) < 60) continue;
       }
+      // never on top of (or right beside) a vehicle sharing the lane
+      if (OB) { net.sampleLane(bw0, s, bq); if (nearVehicle(bq.x, bq.z, 2.5)) continue; }
       bAlive[i] = 1; bw[i] = b; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
@@ -1218,11 +1283,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       return;
     }
   }
+  function nearVehicle(px, pz, pad) {
+    for (let q = 0; q < nV; q++) { const k = vList[q]; if (OB.kind[k] >= K.car && insideBox(k, px, pz, pad)) return true; }
+    return false;
+  }
+  const bikeInVehicle = (i) => nearVehicle(bx[i], bz[i], 0.3);
   function stepBikes(dt) {
     for (let i = 0; i < NB; i++) {
       if (!bAlive[i]) continue;
       const b = bikes[bw[i]];
       let vT = bPref[i];
+      // the warm start placed this rider inside a vehicle (the two warm starts are independent):
+      // gone within the first second, before anyone has looked
+      if (frame - resetFrame < 60 && OB && bikeInVehicle(i)) { bAlive[i] = 0; continue; }
       const fwdX = -Math.sin(bh[i]), fwdZ = -Math.cos(bh[i]);
       // red at the junction ahead: the cyclist signal where the bikeway has one (with its head
       // start), else the signal of the car lane beside it
@@ -1264,12 +1337,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           // a vehicle about to cross the path ahead (across a junction): where will it be when we
           // get there? Give way if that is about where we will be.
           const cvx = OB.vx[k], cvz = OB.vz[k];
+          // a moving vehicle sweeping across right in front: hold until it has gone by
+          if (cvx * cvx + cvz * cvz > 1 && (insideBox(k, bx[i] + fwdX * 0.8, bz[i] + fwdZ * 0.8, 0.9) || insideBox(k, bx[i] + fwdX * 2, bz[i] + fwdZ * 2, 0.6))) vT = 0;
           if (cvx * cvx + cvz * cvz > 1) {
-            for (let a = 1.5; a <= 7.5; a += 1.5) {
+            // (wide margin: a car yielding to the rider can still stop with its nose in the lane)
+            for (let a = 1.5; a <= 9; a += 1.5) {
               const tb = a / Math.max(bv[i], 1.5);
               const px = bx[i] + fwdX * a, pz = bz[i] + fwdZ * a;
               const qx = OB.x[k] + cvx * tb, qz = OB.z[k] + cvz * tb;
-              if (Math.hypot(px - qx, pz - qz) < OB.hl[k] + 1.2) { vT = Math.min(vT, Math.max(0, a - 2) * 0.7); break; }
+              if (hyp(px - qx, pz - qz) < OB.hl[k] + 1.8) { vT = Math.min(vT, Math.max(0, a - 2.5) * 0.7); break; }
             }
           }
         }
@@ -1281,7 +1357,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         if (ahead > 0 && ahead < 6 && side < 0.8) vT = Math.min(vT, bv[j] + (ahead - 2.5) * 0.8);
       }
       vT = Math.max(0, vT);
-      const acc = vT > bv[i] ? 1.4 : 3.5;
+      // a hard stop when something is right in the way (a car nosing out of a side street)
+      const acc = vT > bv[i] ? 1.4 : vT < bv[i] * 0.4 ? 7 : 3.5;
       bv[i] += clamp(vT - bv[i], -acc * dt, acc * dt);
       bs[i] += bv[i] * dt;
       // on to the next bikeway: the straightest, sometimes another
@@ -1313,7 +1390,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         bh[i] = wrap(bh[i] + clamp(d, -mx, mx));
       }
       bvx[i] = dt > 0 ? (bx[i] - ox) / dt : 0; bvz[i] = dt > 0 ? (bz[i] - oz) / dt : 0;
-      if (Math.hypot(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
+      if (hyp(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
     }
     let n = 0; for (let i = 0; i < NB; i++) n += bAlive[i];
     const target = Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor));
@@ -1322,13 +1399,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   // ---- the step ------------------------------------------------------------------------------
-  let lastMs = 0, nWaiting = 0, nBikes = 0;
+  let lastMs = 0, nWaiting = 0, nBikes = 0, resetFrame = 0;
   function step(dt, tNow, h, focusX, focusZ, ob = null) {
     const t0 = performance.now();
-    T = tNow; hours = h; frame++;
+    T = tNow; hours = h; frame++; planCalls = 0; planIters = 0;
     fx = focusX; fz = focusZ;
     night = nightness(h); busy = busyness(h);
-    if (Math.hypot(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
+    if (hyp(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
     gatherVehicles(ob);
     buildGrid();
     stepTransit(dt);
@@ -1349,6 +1426,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (dx * dx + dz * dz > (R + 8) ** 2 && leader[i] < 0) kill(i);
     }
     relaxOverlaps();
+    for (let i = 0; i < N; i++) if (state[i]) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
     // keep the streets populated: new walkers where nobody can see them appear
     const want = targets();
@@ -1376,7 +1454,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // sitting, standing and waiting at their spots
     for (let s = 0; s < spots.n; s++) {
       const hs = hot[spots.hot[s]];
-      if (Math.hypot(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
+      if (hyp(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
         : k === SPOT.grass ? lawnFactor(h) : hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6);
@@ -1402,7 +1480,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // let it settle: queues at red lights form, groups line up
     for (let t = 0; t < P.WARM_SECONDS; t += P.WARM_DT) step(P.WARM_DT, tNow - P.WARM_SECONDS + t + P.WARM_DT, h, focusX, focusZ, null);
     warming = false;
-    T = tNow;
+    T = tNow; resetFrame = frame;
   }
 
   function writeObstacles(ob, kindPerson = K.person, kindBike = K.bike) {
@@ -1420,6 +1498,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     get waiting() { return nWaiting; },
     get cyclists() { return nBikes; },
     get ms() { return lastMs; },
+    /** Route searches and their node expansions in the last step (for profiling). */
+    get plans() { return planCalls; }, get planIters() { return planIters; },
     get busy() { return busy; },
     get areaFactor() { return areaFactor; },
     /** People who have walked to a train's or a bus's door since the start. */

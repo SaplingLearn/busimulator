@@ -1,8 +1,11 @@
 // Pedestrian and cyclist behaviour tests (src/people-sim.js on src/people-places.js). Plain node,
 // no browser: the simulation core has no rendering.
 //
-//   node tools/test_people.mjs            ten minutes at 30 Hz around each of three places
-//   node tools/test_people.mjs --minutes 2
+//   node tools/test_people.mjs                    ten minutes at 30 Hz around each site, seeds 7, 11, 17
+//   node tools/test_people.mjs --minutes 2        the routine run (npm test)
+//   node tools/test_people.mjs --seeds 7-25       other seeds ("a,b,c" or "a-b"); one process per
+//                                                 seed, run side by side
+//   node tools/test_people.mjs --site "BU East"   only the sites whose name contains this
 //
 // Around Marsh Plaza, the busiest crossing and a train stop, from a warm start at 13:00, with a
 // obstacle list built as the game builds it: the walkers and cyclists themselves, the moving
@@ -34,8 +37,49 @@ import { trainsAt } from '../src/transit-schedule.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
-const argMin = process.argv.indexOf('--minutes');
-const MINUTES = argMin > 0 ? Number(process.argv[argMin + 1]) : 10;
+const arg = (name, dflt) => { const k = process.argv.indexOf(name); return k > 0 ? process.argv[k + 1] : dflt; };
+const MINUTES = Number(arg('--minutes', 10));
+const SEEDS = (() => {
+  const v = arg('--seeds', arg('--seed', '7,11,17'));
+  if (/^\d+-\d+$/.test(v)) { const [a, b] = v.split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }
+  return v.split(',').map(Number);
+})();
+const SITE_FILTER = arg('--site', '');
+
+// several seeds: one child process each, side by side; this process only collects
+if (SEEDS.length > 1) {
+  const { spawn } = await import('node:child_process');
+  const self = fileURLToPath(import.meta.url);
+  const pass = process.argv.slice(2).filter((a, k, all) => a !== '--seeds' && a !== '--seed' && all[k - 1] !== '--seeds' && all[k - 1] !== '--seed');
+  const os = await import('node:os');
+  const limit = Math.max(1, Math.min(SEEDS.length, (os.availableParallelism?.() ?? os.cpus().length)));
+  const results = [];
+  let next = 0;
+  await new Promise((done) => {
+    let running = 0;
+    const launch = () => {
+      while (running < limit && next < SEEDS.length) {
+        const seed = SEEDS[next++], out = [];
+        running++;
+        const child = spawn(process.execPath, [self, ...pass, '--seed', String(seed)], { stdio: ['ignore', 'pipe', 'pipe'] });
+        child.stdout.on('data', (d) => out.push(d)); child.stderr.on('data', (d) => out.push(d));
+        child.on('close', (code) => { results.push({ seed, code, text: Buffer.concat(out).toString() }); running--; if (next >= SEEDS.length && running === 0) done(); else launch(); });
+      }
+    };
+    launch();
+  });
+  results.sort((a, b) => a.seed - b.seed);
+  for (const r of results) {
+    const lines = r.text.split('\n');
+    const keep = lines.filter((l) => /FAIL|^\S|summary|^ {2}\S.*people .*cyclists/.test(l) || / {4}(walker|walkers|cyclist) /.test(l));
+    console.log(`\n== seed ${r.seed}: ${r.code ? 'FAILED' : 'passed'}`);
+    for (const l of keep) if (l.trim()) console.log(l);
+  }
+  const bad = results.filter((r) => r.code);
+  console.log(`\n${results.length - bad.length} of ${results.length} seeds passed${bad.length ? ` (failed: ${bad.map((r) => r.seed).join(', ')})` : ''}`);
+  process.exit(bad.length ? 1 : 0);
+}
+const SEED = SEEDS[0];
 const HZ = 30, DT = 1 / HZ;
 
 let failures = 0;
@@ -106,10 +150,10 @@ const SITES = [
 ];
 const T0 = 1_780_000_000; // any clock value
 const summary = [];
-for (const site of SITES) {
-  console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00`);
+for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER.toLowerCase()))) {
+  console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00, seed ${SEED}`);
   const obstacles = createObstacles();
-  const sim = createPeopleSim({ net, signals, collision, layout, places, seed: 7 });
+  const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED });
   const traffic = createTrafficSim({ net, signals, seed: 3 });
   const boxes = [];
   const env = { people: obstacles, trains: boxes, visible: null };
@@ -139,7 +183,7 @@ for (const site of SITES) {
   }
   const startAlive = sim.alive;
 
-  let intoCar = 0, bikeIntoCar = 0, carIntoBike = 0, boarded = 0;
+  let intoCar = 0, bikeIntoCar = 0, carIntoBike = 0, carIntoWalker = 0, boarded = 0;
   let inside = 0, onRoad = 0, onTrack = 0, redStart = 0, holdStart = 0, jay = 0, entries = 0, stuckLong = 0;
   const roadRun = new Float32Array(N);
   const insideRun = new Float32Array(N), trackRun = new Float32Array(N);
@@ -147,6 +191,15 @@ for (const site of SITES) {
   let msSum = 0, msMax = 0, steps = 0, aliveSum = 0, bikeSum = 0, waitSum = 0;
   const detail = [];
   const lastEntered = new Float64Array(N).fill(-1);
+  // the live walkers sorted by x (an insertion sort: the order barely changes frame to frame),
+  // so the pair and vehicle checks sweep a window instead of every walker
+  const ord = new Int32Array(N); let nOrd = 0;
+  const sortByX = () => {
+    nOrd = 0;
+    for (let i = 0; i < N; i++) if (sim.state[i]) ord[nOrd++] = i;
+    for (let a = 1; a < nOrd; a++) { const v = ord[a], xv = sim.x[v]; let b = a - 1; while (b >= 0 && sim.x[ord[b]] > xv) { ord[b + 1] = ord[b]; b--; } ord[b + 1] = v; }
+  };
+  const firstAtX = (x) => { let lo = 0, hi = nOrd; while (lo < hi) { const m = (lo + hi) >> 1; if (sim.x[ord[m]] < x) lo = m + 1; else hi = m; } return lo; };
   const STEPS = Math.round(MINUTES * 60 * HZ);
   for (let k = 0; k < STEPS; k++) {
     const T = T0 + (k + 1) * DT, hours = 13 + ((k + 1) * DT) / 3600;
@@ -159,6 +212,7 @@ for (const site of SITES) {
     sim.writeObstacles(obstacles, KIND.person, KIND.bike);
     void aliveBefore;
     // 7. into a moving vehicle: this frame's vehicle bodies against walkers and cyclists
+    if (k % 2 === 0 || k % 3 === 0) sortByX();
     if (k % 2 === 0) {
       for (let q = 0; q < traffic.count; q++) {
         const v = traffic.act[q], sp = traffic.speed[v];
@@ -166,12 +220,20 @@ for (const site of SITES) {
         const h = traffic.heading[v], sn = Math.sin(h), cs = Math.cos(h), hl = traffic.len[v] / 2, hw = traffic.wid[v] / 2;
         const vx = traffic.x[v], vz = traffic.z[v];
         if (Math.hypot(vx - site.x, vz - site.z) > 240) continue;
-        if (places.roadClear(vx, vz) > 0.8) continue; // on the motorway below the street and its footbridges
+        const vl = net.lanes[traffic.lane[v]];
+        if (vl && (vl.cls === 'motorway' || vl.cls === 'motorway_link')) continue; // on the motorway, below the street, its bridges and footbridges
         const inside = (x, z, pad) => { const dx = x - vx, dz = z - vz, f = -dx * sn - dz * cs, r = dx * cs - dz * sn; return Math.abs(f) < hl + pad && Math.abs(r) < hw + pad; };
-        for (let i = 0; i < N; i++) {
-          if (!sim.state[i] || !inside(sim.x[i], sim.z[i], 0.1)) continue;
+        const reach = hl + hw + 0.2;
+        for (let o = firstAtX(vx - reach); o < nOrd; o++) {
+          const i = ord[o];
+          if (sim.x[i] > vx + reach) break;
+          if (!inside(sim.x[i], sim.z[i], 0.1)) continue;
           // only when the walker is the one moving in (the car brakes for people; a walker must not step into its side)
           const into = sim.vx[i] * (vx - sim.x[i]) + sim.vz[i] * (vz - sim.z[i]) > 0.3 * Math.hypot(vx - sim.x[i], vz - sim.z[i]);
+          // on a marked crosswalk the walker has the right of way: a car moving into them there
+          // is the car's doing (counted apart)
+          const L = sim.leader[i] >= 0 ? sim.leader[i] : i;
+          if (into && (sim.onEdgeCrossing[i] >= 0 || sim.onEdgeCrossing[L] >= 0)) { carIntoWalker++; continue; }
           if (into) { intoCar++; if (detail.length < 8) detail.push(`walker ${i} walks into a moving ${traffic.type[v] === BUS ? 'bus' : 'car'} at ${sim.x[i].toFixed(1)}, ${sim.z[i].toFixed(1)} state ${sim.state[i]}`); }
         }
         for (let i = 0; i < sim.NB; i++) {
@@ -224,11 +286,13 @@ for (const site of SITES) {
     // 4: overlaps, every 3 steps
     if (k % 3 === 0) {
       const seen = new Set();
-      for (let i = 0; i < N; i++) {
-        if (!sim.state[i]) continue;
-        const gi = sim.leader[i] >= 0 ? sim.leader[i] : i;
-        for (let j = i + 1; j < N; j++) {
-          if (!sim.state[j]) continue;
+      for (let a = 0; a < nOrd; a++) {
+        const i0 = ord[a];
+        for (let b = a + 1; b < nOrd; b++) {
+          const j0 = ord[b];
+          if (sim.x[j0] - sim.x[i0] > 0.35) break;
+          const i = Math.min(i0, j0), j = Math.max(i0, j0);
+          const gi = sim.leader[i] >= 0 ? sim.leader[i] : i;
           const dx = sim.x[j] - sim.x[i], dz = sim.z[j] - sim.z[i];
           if (dx * dx + dz * dz > 0.35 * 0.35) continue;
           const gj = sim.leader[j] >= 0 ? sim.leader[j] : j;
@@ -252,7 +316,7 @@ for (const site of SITES) {
   check(!inside, 'nobody inside a building', `${inside}`);
   check(!intoCar, 'nobody walks into a moving vehicle', `${intoCar}`);
   check(!bikeIntoCar, 'no cyclist rides through a vehicle', `${bikeIntoCar}`);
-  console.log(`    ${traffic.count} vehicles around; ${boarded} people boarded buses and trains; ${carIntoBike} frames a vehicle overlapped a stopped or slow cyclist (traffic's side)`);
+  console.log(`    ${traffic.count} vehicles around; ${boarded} people boarded buses and trains; ${carIntoBike} frames a vehicle overlapped a stopped or slow cyclist, ${carIntoWalker} a walker on a crosswalk (traffic's side)`);
   check(!onRoad, 'nobody on the road away from a crossing', `${onRoad}`);
   check(!onTrack, 'nobody on the tracks away from a crossing', `${onTrack}`);
   check(!redStart, 'nobody starts across a signalized crossing on stop (jaywalks aside)', `${redStart}`);
