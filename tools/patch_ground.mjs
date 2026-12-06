@@ -1,0 +1,297 @@
+#!/usr/bin/env node
+// Widen Commonwealth Ave's two one-way carriageways in public/data/ground.json so they hold what
+// the street really has, per direction: the travel lanes, the painted bike lane where the bike
+// plan has one, and a strip of kerbside parking (survey: refs/survey/street-life-and-night.md
+// "Comm Ave cross-section", refs/survey/b5/01-junctions-and-bike-facility.md).
+//
+//   node tools/patch_ground.mjs            patch public/data/ground.json in place
+//   node tools/patch_ground.mjs --check    report what it would do, write nothing
+//
+// The drawn carriageway (tools/fetch_ground.mjs: lanes * 3.3 + 2 m) is about 1.5 m too narrow for
+// that. Each carriageway is widened toward its KERB only: the edge along the rail reservation does
+// not move. So the centre line shifts out (to the right of the direction of travel, which is the
+// kerb side under right-hand traffic) by half the added width, and `w` grows by the added width.
+//
+// Idempotent: the unpatched values stay on each patched object and every run starts from them.
+//   road:  w0 (original width), pts0 (original centre line), shift (m the centre moved right)
+//   path:  pts0 (a mapped crossing lengthened to the new kerb, or a footway pushed out of the
+//          widened carriageway)
+//   trees0 (top level): the original tree list, when a tree had to move out of the carriageway
+//   patch (top level): { version, comment, roads: [{ i, w0, w, shift, tight }] }
+// Re-running tools/fetch_ground.mjs writes a fresh unpatched file; run this again after it.
+//
+// Where a building is too close for the widened carriageway plus the 2.4 m sidewalk ribbon that
+// src/ground.js draws beyond it, the carriageway is widened less (the report lists those).
+//
+// Also exports the bike plan and the kerb-strip widths, which tools/bake_roadnet.mjs imports, so
+// the two tools agree on what goes beside the travel lanes.
+
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { toWorld } from '../src/frame.js';
+import { buildTransitLayout } from '../src/transit-data.js';
+import { buildCollision } from '../src/collision.js';
+
+// Comm Ave bike facility, by stretch AND by side (survey b5 chunk 1 after corrections #55/#56,
+// change plan (a)1-2, second pass #64). s = chainage, metres along the B branch west of the tunnel
+// portal (src/transit-data.js); points east of the portal count as s = 0, west of the layout's end
+// as its length. side: 'N' the north (westbound) carriageway, 'S' the south (eastbound) one.
+// kind 'lane': painted, in the roadway between the parked cars and the travel lanes; 'track':
+// raised, behind the kerb, `out` m from the kerb to its centre; 'none'. surface is data for the
+// ground painter. The first matching row wins. Edit here to switch a stretch.
+export const BIKE_PLAN = [
+  { side: 'NS', s0: -Infinity, s1: 760, kind: 'lane' },                    // Kenmore to 755: painted (READ)
+  { side: 'N', s0: 760, s1: 810, kind: 'lane' },                           // NOT RESOLVED: default painted
+  { side: 'N', s0: 810, s1: 872, kind: 'track', out: 0.9, surface: 'brick' }, // GSU block: red brick (repo)
+  { side: 'S', s0: 760, s1: 872, kind: 'lane' },                           // NOT RESOLVED: default painted
+  { side: 'NS', s0: 872, s1: 1048, kind: 'track', out: 0.9 },              // Carlton to the bridge: kerb-separated (READ)
+  // bridge to Alcorn St (Phase 2A, second pass #64): parking-protected, 0.91 m buffer + 1.52-1.98 m
+  // track: centre 0.91 + 0.76 = 1.7 m beyond the parking lane's kerb (the modest end of the range)
+  { side: 'NS', s0: 1048, s1: 2068, kind: 'track', out: 1.7 },
+  { side: 'NS', s0: 2068, s1: 2200, kind: 'lane' },                        // painted (READ)
+  { side: 'NS', s0: 2200, s1: Infinity, kind: 'none' },                    // nothing (READ)
+];
+export const BIKE_LANE_W = 1.52;   // m, painted lane (5 ft)
+export const PARKING_W = 2.4;      // m, kerbside parking strip
+export const TRAVEL_LANE_MIN = 2.9; // m, the narrowest travel lane the bake lays (as tuned with traffic)
+export const MAIN_NAME = 'Commonwealth Avenue';
+const SIDEWALK_RIBBON = 2.4;       // src/ground.js GROUND_OPTIONS.sidewalkWidth
+const TREE_OUT = 0.9;              // a tree pushed out of the carriageway stands this far beyond the kerb
+const VERSION = 1;
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const GROUND = path.join(ROOT, 'public/data/ground.json');
+const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+
+// ---- small geometry ---------------------------------------------------------------------------
+const r1 = (v) => Math.round(v * 10) / 10;
+const toPairs = (f) => { const o = []; for (let i = 0; i + 1 < f.length; i += 2) o.push([f[i], f[i + 1]]); return o; };
+const flat = (p) => p.flatMap((q) => [r1(q[0]), r1(q[1])]);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function cumOf(p) { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + dist(p[i - 1], p[i])); return c; }
+function pointAt(p, s, c = cumOf(p)) {
+  const L = c[c.length - 1]; s = Math.max(0, Math.min(L, s));
+  let i = 1; while (i < p.length - 1 && c[i] < s) i++;
+  const t = (s - c[i - 1]) / ((c[i] - c[i - 1]) || 1);
+  return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t];
+}
+function dirAt(p, s, c = cumOf(p)) {
+  const L = c[c.length - 1];
+  const a = pointAt(p, Math.max(0, s - 1), c), b = pointAt(p, Math.min(L, s + 1), c), d = dist(a, b) || 1;
+  return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+}
+const right = (d) => [-d[1], d[0]];
+/** Offset a polyline to the right by `off` (mitred, limited): the same as tools/bake_roadnet.mjs. */
+export function offsetPoly(p, off) {
+  if (!off) return p.map((q) => [q[0], q[1]]);
+  const n = p.length, out = [], segN = [];
+  for (let i = 0; i + 1 < n; i++) { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], L = Math.hypot(dx, dz) || 1; segN.push(right([dx / L, dz / L])); }
+  for (let i = 0; i < n; i++) {
+    const a = segN[Math.max(0, i - 1)], b = segN[Math.min(n - 2, i)];
+    let nx = a[0] + b[0], nz = a[1] + b[1];
+    const l = Math.hypot(nx, nz);
+    if (l < 1e-6) { nx = b[0]; nz = b[1]; } else { nx /= l; nz /= l; }
+    const cos = Math.max(0.5, nx * b[0] + nz * b[1]);
+    out.push([p[i][0] + (nx * off) / cos, p[i][1] + (nz * off) / cos]);
+  }
+  return out;
+}
+function projSeg(p, a, b) {
+  const ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / L2)) : 0;
+  const x = a[0] + ex * t, z = a[1] + ez * t;
+  return { t, x, z, d: Math.hypot(x - p[0], z - p[1]) };
+}
+/** nearest point on a polyline: { d, x, z, s, side } (side: signed lateral, + right of its direction) */
+function nearestOn(p, q) {
+  let best = null, acc = 0;
+  for (let i = 0; i + 1 < p.length; i++) {
+    const r = projSeg(q, p[i], p[i + 1]), L = dist(p[i], p[i + 1]);
+    if (!best || r.d < best.d) {
+      const ux = (p[i + 1][0] - p[i][0]) / (L || 1), uz = (p[i + 1][1] - p[i][1]) / (L || 1);
+      best = { d: r.d, x: r.x, z: r.z, s: acc + r.t * L, side: (q[0] - r.x) * -uz + (q[1] - r.z) * ux, ux, uz };
+    }
+    acc += L;
+  }
+  return best;
+}
+
+/**
+ * The patch, pure: takes parsed ground.json (+ the snapshot, footprints and models) and returns a
+ * new ground object and a report. Starts from the original values on every object.
+ */
+export function patchGround(ground, { snapshot, models, footprints }) {
+  const g = structuredClone(ground);
+  const T = buildTransitLayout(unpatched(ground));
+  const collision = buildCollision({ models, footprints });
+  const inBuilding = (x, z) => { const s = collision.solidAt(x, z, 0.2, 2); return !!s && s.kind !== 'river'; };
+
+  // restore originals first (idempotent)
+  for (const r of g.roads) if (r.w0 != null) { r.w = r.w0; r.pts = r.pts0; delete r.w0; delete r.pts0; delete r.shift; }
+  for (const p of g.paths) if (p.pts0) { p.pts = p.pts0; delete p.pts0; }
+  if (g.trees0) { g.trees = g.trees0; delete g.trees0; }
+  delete g.patch;
+
+  // the named Comm Ave carriageways of the snapshot (one-way primaries)
+  const mainWays = snapshot.filter((el) => el.type === 'way' && el.tags?.name === MAIN_NAME && el.tags.highway === 'primary' && el.tags.oneway === 'yes' && el.geometry)
+    .map((el) => ({ lanes: parseInt(el.tags.lanes, 10) || 2, p: el.geometry.map((q) => toWorld(q.lon, q.lat)) }));
+  const planAt = (q) => {
+    const { s } = T.project(q[0], q[1]);
+    const c = T.at(s);
+    const side = (q[0] - c.x) * c.ox + (q[1] - c.z) * c.oz > 0 ? 'N' : 'S';
+    return BIKE_PLAN.find((row) => row.side.includes(side) && s >= row.s0 && s < row.s1) ?? null;
+  };
+  const report = [];
+  const patched = [];
+  const X = T.centre.X, Z = T.centre.Z;
+  const crossesLine = (p) => {
+    for (let k = 0; k + 1 < p.length; k++) for (let i = 0; i + 1 < T.centre.N; i++) {
+      const a = p[k], b = p[k + 1], c0 = [X[i], Z[i]], d0 = [X[i + 1], Z[i + 1]];
+      const rx = b[0] - a[0], rz = b[1] - a[1], sx = d0[0] - c0[0], sz = d0[1] - c0[1], den = rx * sz - rz * sx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((c0[0] - a[0]) * sz - (c0[1] - a[1]) * sx) / den, u = ((c0[0] - a[0]) * rz - (c0[1] - a[1]) * rx) / den;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
+    }
+    return false;
+  };
+  g.roads.forEach((r, i) => {
+    if (r.k !== 'primary' || (r.l ?? 0) !== 0) return;
+    const p = toPairs(r.pts), c = cumOf(p), L = c[c.length - 1];
+    if (L < 2) return;
+    // on a Comm Ave carriageway, running its direction (its points follow the one-way traffic)?
+    let way = null;
+    for (const w of mainWays) {
+      let ok = 0, n = 0;
+      for (let s = 0; s <= L; s += Math.max(1, L / 8)) { n++; const q = pointAt(p, s, c); const nr = nearestOn(w.p, q); const d = dirAt(p, s, c); if (nr.d < 1.5 && nr.ux * d[0] + nr.uz * d[1] > 0.9) ok++; }
+      if (n && ok / n >= 0.8) { way = w; break; }
+    }
+    if (!way) return;
+    // a carriageway the tracks cross (the west end, where the line leaves the reservation) is left
+    // alone: its width sets the train's crossing gaps and slow zones (src/transit-data.js)
+    if (crossesLine(p)) { report.push({ i, w0: r.w, w: r.w, shift: 0, skipped: 'crossed by the tracks' }); return; }
+    const w0 = r.w, n = way.lanes;
+    // what goes beside the travel lanes along this piece
+    let painted = false, any = false;
+    for (let s = 0; s <= L; s += Math.max(1, L / 10)) { const row = planAt(pointAt(p, s, c)); if (row) any = true; if (row?.kind === 'lane') painted = true; }
+    if (!any) return;
+    // the travel lanes as the bake lays them (tools/bake_roadnet.mjs laneOffsets for a one-way
+    // Comm Ave edge): their outer edge, metres right of the original centre line. The bake
+    // reserves this much at the kerb before laying them; take the larger travel band of the two
+    // possible reserves (with / without a painted lane at the edge's middle)
+    const outer = (pt) => { const res = Math.max(0, Math.min(w0 - n * TRAVEL_LANE_MIN, 2.2 + (pt ? BIKE_LANE_W : 0))); const lw = Math.max(2.3, Math.min(3.4, (w0 - res) / n)); return -res / 2 + (n * lw) / 2; };
+    const travelOuter = Math.max(outer(false), outer(true));
+    const kerbWanted = travelOuter + (painted ? BIKE_LANE_W : 0) + PARKING_W;
+    let add = Math.max(0, Math.ceil((kerbWanted - w0 / 2) * 10) / 10);
+    // room before the buildings: the new kerb plus the sidewalk ribbon must stay out of them
+    let room = Infinity, tightAt = null;
+    for (let s = 0; s <= L; s += 2) {
+      const q = pointAt(p, s, c), d = right(dirAt(p, s, c));
+      for (let x = 0; x <= add + SIDEWALK_RIBBON + 1e-6; x += 0.25) {
+        const off = w0 / 2 + x;
+        if (inBuilding(q[0] + d[0] * off, q[1] + d[1] * off)) { const free = x - SIDEWALK_RIBBON; if (free < room) { room = free; tightAt = q; } break; }
+      }
+    }
+    let tight = false;
+    if (room < add) { add = Math.max(0, Math.floor(room * 10) / 10); tight = true; }
+    if (add <= 0) { report.push({ i, w0, w: w0, shift: 0, tight, at: tightAt }); return; }
+    const shift = add / 2;
+    r.w0 = w0; r.pts0 = r.pts;
+    r.w = r1(w0 + add);
+    r.pts = flat(offsetPoly(p, shift));
+    r.shift = shift;
+    patched.push({ i, p0: p, w0, w: w0 + add, shift, pNew: toPairs(r.pts) });
+    report.push({ i, w0, w: r.w, shift, tight, at: tight ? tightAt : null, painted, n, length: L });
+  });
+
+  // mapped footways inside the widened carriageway: pushed out to the new sidewalk; mapped
+  // crossings ending inside it: lengthened to the new kerb
+  const roadsNew = patched.map((x) => ({ ...x, cNew: cumOf(x.pNew) }));
+  const insideAt = (q) => {
+    for (const rd of roadsNew) {
+      const nr = nearestOn(rd.pNew, q);
+      if (nr.d > rd.w / 2 + 0.5) continue;
+      // only the kerb side (the reservation side did not move)
+      if (nr.side > -rd.w / 2 + 0.3) return { rd, nr };
+    }
+    return null;
+  };
+  let pushed = 0, lengthened = 0;
+  for (const pth of g.paths) {
+    if ((pth.l ?? 0) !== 0) continue;
+    const p = toPairs(pth.pts);
+    let changed = false;
+    if (pth.k === 'x') {
+      for (const end of [0, p.length - 1]) {
+        const hit = insideAt(p[end]); if (!hit) continue;
+        const other = p[end === 0 ? 1 : p.length - 2];
+        const ux = p[end][0] - other[0], uz = p[end][1] - other[1], ul = Math.hypot(ux, uz) || 1;
+        // walk outward along the crossing until past the new kerb (+0.3)
+        for (let k = 0.2; k < 6; k += 0.2) {
+          const q = [p[end][0] + (ux / ul) * k, p[end][1] + (uz / ul) * k];
+          const nr = nearestOn(hit.rd.pNew, q);
+          if (nr.d >= hit.rd.w / 2 + 0.3) { p[end] = q; changed = true; break; }
+        }
+      }
+      if (changed) lengthened++;
+    } else if (pth.k === 'f' || pth.k === 'c') {
+      for (let k = 0; k < p.length; k++) {
+        const hit = insideAt(p[k]); if (!hit) continue;
+        // a footway along the road (not across it): out to the new sidewalk centre
+        const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)];
+        const dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        if (Math.abs(((b[0] - a[0]) * hit.nr.ux + (b[1] - a[1]) * hit.nr.uz) / dl) < 0.85) continue;
+        const want = hit.rd.w / 2 + 1.2, rx = -hit.nr.uz, rz = hit.nr.ux;
+        p[k] = [hit.nr.x + rx * want, hit.nr.z + rz * want];
+        changed = true;
+      }
+      if (changed) pushed++;
+    }
+    if (changed) { pth.pts0 = pth.pts; pth.pts = flat(p); }
+  }
+  // trees standing in the widened carriageway: out to just beyond the new kerb
+  let moved = 0;
+  const trees = g.trees.slice();
+  for (let i = 0; i + 1 < trees.length; i += 2) {
+    const q = [trees[i], trees[i + 1]];
+    const hit = insideAt(q); if (!hit) continue;
+    const want = hit.rd.w / 2 + TREE_OUT, rx = -hit.nr.uz, rz = hit.nr.ux;
+    trees[i] = r1(hit.nr.x + rx * want); trees[i + 1] = r1(hit.nr.z + rz * want);
+    moved++;
+  }
+  if (moved) { g.trees0 = g.trees; g.trees = trees; }
+  g.patch = {
+    version: VERSION,
+    comment: 'tools/patch_ground.mjs: Comm Ave carriageways widened toward the kerb (w0/pts0/shift keep the originals)',
+    roads: report.filter((x) => x.w !== x.w0).map((x) => ({ i: x.i, w0: x.w0, w: x.w, shift: r1(x.shift * 100) / 100, ...(x.tight ? { tight: 1 } : {}) })),
+  };
+  return { ground: g, report, pushed, lengthened, moved };
+}
+
+/** ground.json with every patched value put back (what tools/fetch_ground.mjs wrote). */
+export function unpatched(ground) {
+  return {
+    ...ground,
+    roads: ground.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
+    paths: ground.paths.map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
+    trees: ground.trees0 ?? ground.trees,
+  };
+}
+
+// ---- command line ------------------------------------------------------------------------------
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const check = process.argv.includes('--check');
+  const ground = JSON.parse(fs.readFileSync(GROUND, 'utf8'));
+  const snapshot = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))));
+  const { ground: out, report, pushed, lengthened, moved } = patchGround(ground, { snapshot, models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
+  const T = buildTransitLayout(unpatched(out));
+  console.log('Comm Ave carriageways (road index, chainage, lanes, painted lane, width before -> after, centre shift):');
+  for (const x of report) {
+    const r = out.roads[x.i], p = toPairs(r.pts0 ?? r.pts), m = pointAt(p, cumOf(p).at(-1) / 2);
+    const { s } = T.project(m[0], m[1]);
+    console.log(`  road ${x.i}  s ${s.toFixed(0).padStart(5)}  ${x.n ?? '?'} lanes${x.painted ? ' + painted lane' : ''}  w ${x.w0} -> ${x.w}  shift ${(x.shift ?? 0).toFixed(2)}${x.tight ? `  TIGHT (building at ${x.at.map((v) => v.toFixed(0)).join(',')})` : ''}${x.skipped ? `  not widened: ${x.skipped}` : ''}`);
+  }
+  console.log(`footways pushed out: ${pushed}, crossings lengthened: ${lengthened}, trees moved: ${moved}`);
+  if (!check) { fs.writeFileSync(GROUND, JSON.stringify(out)); console.log(`wrote ${path.relative(ROOT, GROUND)}`); }
+}

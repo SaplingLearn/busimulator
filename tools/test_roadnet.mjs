@@ -358,7 +358,7 @@ console.log('\n9. Comm Ave bike facility (survey b5: per stretch and per side)')
   const segs = [];
   for (const r of ground.roads) if (r.k === 'primary') for (let i = 0; i + 3 < r.pts.length; i += 2) segs.push([r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.w]);
   const near = (x, z) => { let best = null; for (const sg of segs) { const ex = sg[2] - sg[0], ez = sg[3] - sg[1], L2 = ex * ex + ez * ez; let t = L2 ? ((x - sg[0]) * ex + (z - sg[1]) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t)); const px = sg[0] + ex * t, pz = sg[1] + ez * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, px, pz, w: sg[4] }; } return best; };
-  const MIN_PARK = 0.6; // m left between the painted lane and the kerb (see the bake's report: the drawn carriageway is narrow)
+  const MIN_PARK = 2.2; // m left between the painted lane and the kerb for the parked cars (tools/patch_ground.mjs widened the kerb side)
   let n = 0, worstPark = Infinity, worstLane = Infinity;
   const bad = [];
   for (const b of bikeways) {
@@ -373,9 +373,53 @@ console.log('\n9. Comm Ave bike facility (survey b5: per stretch and per side)')
     const c = near(q.x, q.z), kerb = c.w / 2 - ((q.x - c.px) * rx + (q.z - c.pz) * rz);
     const toLane = lat - 0.76 - L.width / 2, toKerb = kerb - (lat + 0.76);
     worstLane = Math.min(worstLane, toLane); worstPark = Math.min(worstPark, toKerb);
-    if (toLane < -0.15 || toKerb < MIN_PARK) bad.push(`bikeway ${b.id}: ${toLane.toFixed(2)} m from the travel lane, ${toKerb.toFixed(2)} m of parking strip`);
+    const parked = (raw.parking ?? []).some((pk) => pk.lane === L.id && ln.s >= pk.s0 && ln.s <= pk.s1);
+    if (toLane < -0.15 || (parked && toKerb < MIN_PARK)) bad.push(`bikeway ${b.id}: ${toLane.toFixed(2)} m from the travel lane, ${toKerb.toFixed(2)} m of parking strip`);
   }
-  check(n > 10 && !bad.length, 'painted lanes on Comm Ave lie between the travel lanes and the parked cars', `${n} checked; least clearance to the travel lane ${worstLane.toFixed(2)} m, least parking strip ${worstPark.toFixed(2)} m; ${show(bad)}`);
+  // (only where the parking list says cars park: elsewhere the strip may be cut short by a junction)
+  check(n > 10 && !bad.length, 'painted lanes on Comm Ave lie between the travel lanes and a 2.2 m parking strip', `${n} checked; least clearance to the travel lane ${worstLane.toFixed(2)} m, least parking strip ${worstPark.toFixed(2)} m; ${show(bad)}`);
+}
+
+console.log('\n10. kerbside parking and the widened carriageways (tools/patch_ground.mjs)');
+{
+  const ground = readJson('public/data/ground.json');
+  const pk = raw.parking ?? [];
+  check(pk.length > 10, 'kerbside parking strips listed', `${pk.length} strips, ${(pk.reduce((a, p) => a + p.s1 - p.s0, 0) / 1000).toFixed(2)} km`);
+  const o = {}, bad = { lane: [], bike: [], cross: [], bus: [], width: [] };
+  const busStops = net.busRoutes.flatMap((r) => r.stops);
+  for (const p of pk) {
+    const L = lanes[p.lane];
+    if (p.width < 2.2) bad.width.push(`lane ${p.lane} ${p.width}`);
+    for (let s0 = p.s0; s0 <= p.s1; s0 += 2) {
+      net.sampleLane(L, s0, o);
+      const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
+      const cx = o.x + rx * p.offset, cz = o.z + rz * p.offset, half = p.width / 2;
+      // travel lanes (any lane or connector) whose centre comes within half a lane of the strip
+      const tl = net.nearestLane(cx, cz, {}, (x) => x.layer === 0);
+      if (tl && tl.dist < half + lanes[tl.lane].width / 2 - 0.15) { bad.lane.push(`strip on lane ${p.lane} at s ${s0} over lane ${tl.lane}`); break; }
+      const bw = net.nearestBikeway(cx, cz, {});
+      if (bw && net.bikeways[bw.bikeway].kind !== 'path' && bw.dist < half + 0.7) { bad.bike.push(`strip on lane ${p.lane} at s ${s0} over bikeway ${bw.bikeway}`); break; }
+      const cr = crossings.find((c) => { const ex = c.b[0] - c.a[0], ez = c.b[1] - c.a[1], L2 = ex * ex + ez * ez; let t = L2 ? ((cx - c.a[0]) * ex + (cz - c.a[1]) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(c.a[0] + ex * t - cx, c.a[1] + ez * t - cz) < half + c.width / 2 - 0.2; });
+      if (cr) { bad.cross.push(`strip on lane ${p.lane} at s ${s0} over crossing ${cr.id}`); break; }
+    }
+    for (const st of busStops) if (st.lane === p.lane && st.s >= p.s0 - 5 && st.s <= p.s1 + 5) bad.bus.push(`strip on lane ${p.lane} ${p.s0}..${p.s1} at the bus stop at ${st.s}`);
+  }
+  check(!bad.width.length, 'every strip is at least 2.2 m wide', show(bad.width));
+  check(!bad.lane.length, 'no parking strip overlaps a travel lane', show(bad.lane));
+  check(!bad.bike.length, 'no parking strip overlaps a bikeway', show(bad.bike));
+  check(!bad.cross.length, 'no parking strip overlaps a crossing', show(bad.cross));
+  check(!bad.bus.length, 'no parking strip runs through a bus stop', show(bad.bus));
+  // the patched carriageways: the edge along the reservation did not move
+  const pairs = (f) => { const o2 = []; for (let i = 0; i + 1 < f.length; i += 2) o2.push([f[i], f[i + 1]]); return o2; };
+  const offs = (p, off) => { const n = p.length, out = [], N = []; for (let i = 0; i + 1 < n; i++) { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], l = Math.hypot(dx, dz) || 1; N.push([-dz / l, dx / l]); } for (let i = 0; i < n; i++) { const a = N[Math.max(0, i - 1)], b = N[Math.min(n - 2, i)]; let nx = a[0] + b[0], nz = a[1] + b[1]; const l = Math.hypot(nx, nz); if (l < 1e-6) { nx = b[0]; nz = b[1]; } else { nx /= l; nz /= l; } const cos = Math.max(0.5, nx * b[0] + nz * b[1]); out.push([p[i][0] + (nx * off) / cos, p[i][1] + (nz * off) / cos]); } return out; };
+  const patched = ground.roads.filter((r) => r.w0 != null);
+  let worst = 0;
+  for (const r of patched) {
+    const a = offs(pairs(r.pts0), -r.w0 / 2), b = offs(pairs(r.pts), -r.w / 2);
+    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.hypot(a[i][0] - b[i][0], a[i][1] - b[i][1]));
+  }
+  check(patched.length > 10 && worst < 0.15, 'widened carriageways keep their reservation-side edge', `${patched.length} roads, largest move ${worst.toFixed(2)} m`);
+  check(patched.every((r) => r.w > r.w0 && Math.abs(r.shift - (r.w - r.w0) / 2) < 0.06), 'each widened carriageway shifts out by half the added width');
 }
 
 // ---- summary -----------------------------------------------------------------------------------
