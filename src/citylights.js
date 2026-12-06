@@ -117,11 +117,6 @@ export const CHAPEL = {
   stepLamps: [[-7.2, -4.5], [7.2, -4.5]],   // short warm lamps flanking the steps: (u, metres out from the front)
 };
 
-// TEMPORARY dev aid, default off: ?fakenight=1 dims the daytime lights, sky and fog with
-// clock.night so this layer can be judged before the real night (src/daynight.js) exists.
-// Remove once daynight.js does night.
-const FAKE_NIGHT = new URLSearchParams(globalThis.location?.search ?? '').get('fakenight') === '1';
-
 // --------------------------------------------------------------------------------------------
 
 const KIND_MAIN = 0, KIND_PATH = 1, KIND_SIDE = 2, KIND_PLATFORM = 3, KIND_FLOOD = 4, KIND_CHAPEL = 5;
@@ -538,7 +533,6 @@ export async function createCityLights(ctx) {
   const sphere = new THREE.Sphere();
   const lastCam = new Float32Array(16).fill(NaN);
   let lastLit = -1, lightsOn = false, poleTris = 0, ms = 0, litCount = 0, winLit = 0, winT = -1;
-  const fake = FAKE_NIGHT ? makeFakeNight(scene) : null;
   const dPole2 = GLOW.drawDistance.pole ** 2, dLens2 = GLOW.drawDistance.lens ** 2, dPool2 = GLOW.drawDistance.pool ** 2, dGlow2 = GLOW.drawDistance.glow ** 2;
   const allMats = [pools, lenses, glows].map((l) => l.mesh.material);
   if (chapelMesh) allMats.push(chapelMesh.material);
@@ -639,7 +633,6 @@ export async function createCityLights(ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;
       const tAxis = hours < 12 ? hours + 24 : hours;
-      if (fake) fake(night);
       const flood = smooth(0.05, 0.4, night) * smooth(floodOn[0], floodOn[0] + 0.1, tAxis) * (1 - smooth(floodOn[1] - 0.1, floodOn[1], tAxis));
       const chapelOn = smooth(0.05, CHAPEL.onAt, night);
       for (const m of allMats) {
@@ -751,22 +744,3 @@ function buildChapelFront(ring) {
   return { mesh, glows, at: W };
 }
 
-/** TEMPORARY (see FAKE_NIGHT): dim the stub's daytime lights, sky and fog with night. */
-function makeFakeNight(scene) {
-  const darkSky = new THREE.Color(0x0b1224);
-  let lights = null, sky = null, fog0 = null;
-  return (night) => {
-    if (!lights) {
-      lights = [];
-      scene.traverse((o) => {
-        if (o.isLight) lights.push([o, o.intensity]);
-        if (o.material?.uniforms?.top && o.material.uniforms.horizon) sky = [o.material.uniforms, o.material.uniforms.top.value.clone(), o.material.uniforms.horizon.value.clone()];
-      });
-      if (scene.fog) fog0 = scene.fog.color.clone();
-    }
-    const k = 1 - 0.85 * night;
-    for (const [o, i0] of lights) o.intensity = i0 * k;
-    if (sky) { sky[0].top.value.copy(sky[1]).lerp(darkSky, night * 0.97); sky[0].horizon.value.copy(sky[2]).lerp(darkSky, night * 0.93); }
-    if (fog0) scene.fog.color.copy(fog0).lerp(darkSky, night * 0.93);
-  };
-}
