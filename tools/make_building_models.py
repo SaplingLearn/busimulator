@@ -1147,7 +1147,112 @@ def paint_cds_bands(cv, rng):
 
 # ---- Marsh Chapel, the arcades and the School of Theology: bands B_CHAPEL_1..4 ---------------
 def paint_chapel_bands(cv, rng):
-    pass
+    """1: one nave bay (4.6 m x 11 m) with a tall two-light lancet. 2: the back of the great
+    front arch (7.6 m x 16.2 m): a five-light traceried window over one doorway with gold doors.
+    3: the carved band across the front (a run of quatrefoils). 4: the back of the river-side
+    arch (6 m x 14.5 m): rose window, three small lancets and a door."""
+    stone, joint = (207, 198, 178), (188, 179, 160)
+    shade = (184, 175, 156)       # limestone in the shadow of a deep arch
+    glass_t, glass_b = (74, 76, 98), (44, 46, 64)
+    gold, gold_d = (204, 164, 72), (160, 122, 48)
+
+    def lancet_px(oy, cx, top, spring, bottom, half, x, y):
+        return top <= y < bottom and abs(x + 0.5 - cx) < pointed_halfwidth(y, top, spring, half)
+
+    # 1 nave bay
+    oy = B_CHAPEL_1 * BAND_H
+    paint_stone(cv, oy, stone, joint, rng, course=8, block=24)
+    paint_lancet(cv, oy, 64, 7, 22, 56, 21, stone, glass_t, glass_b, rng, mullion=True, transoms=(36,))
+
+    # 2 the great arch: window rows 4..39, door rows 44..64 (row = (16.2 - h) * 3.95)
+    oy = B_CHAPEL_2 * BAND_H
+    paint_stone(cv, oy, shade, (168, 160, 142), rng, course=6, block=40)
+    wt, ws, wb, wh = 4, 19, 39, 50          # window top, springing, bottom rows; half width (px)
+    for y in range(wt - 1, wb + 2):
+        for x in range(TEX_W):
+            if lancet_px(oy, 64, wt - 1, ws, wb + 2, wh + 3, x, y):
+                cv.put(x, oy + y, (150, 142, 124))
+    for y in range(wt, wb):
+        t = (y - wt) / (wb - wt)
+        for x in range(TEX_W):
+            if lancet_px(oy, 64, wt, ws, wb, wh, x, y):
+                c = mix(glass_t, glass_b, t)
+                j = rng.uniform(-3, 3)
+                cv.put(x, oy + y, (c[0] + j, c[1] + j + 2 * ((x // 5 + y // 3) % 2), c[2] + j))
+    for k in range(1, 5):                   # four mullions: five lights
+        mx = 64 - wh + 2 * wh * k // 5
+        cv.rect(mx - 1, oy + ws - 2, mx + 2, oy + wb, shade)
+    cv.rect(64 - wh, oy + 28, 64 + wh, oy + 30, shade)          # transom
+    for y in range(wt + 2, ws + 1):         # tracery in the head: a big circle and two lobes
+        for x in range(TEX_W):
+            dx, dy = (x - 64) / 17.0, (y - 11.5) / 4.6
+            r = math.hypot(dx, dy)
+            if lancet_px(oy, 64, wt, ws, wb, wh, x, y) and (0.78 < r < 1.0 or abs(dx) < 0.06 and r < 1.0):
+                cv.put(x, oy + y, shade)
+            for sx in (-1, 1):
+                dx2 = (x - 64 - sx * 31) / 10.0
+                r2 = math.hypot(dx2, (y - 16.5) / 2.8)
+                if lancet_px(oy, 64, wt, ws, wb, wh, x, y) and 0.7 < r2 < 1.0:
+                    cv.put(x, oy + y, shade)
+    cv.rect(64 - wh - 4, oy + wb, 64 + wh + 4, oy + wb + 2, (214, 206, 188))  # sill
+    # carved panel over the door
+    cv.rect(64 - 34, oy + 40, 64 + 34, oy + 43, (170, 161, 142))
+    for x in range(64 - 32, 64 + 32, 6):
+        cv.rect(x, oy + 41, x + 3, oy + 42, (146, 138, 120))
+    # one doorway: a pointed opening with a pair of gold doors
+    dt, ds, dh = 44, 48, 25
+    for y in range(dt - 1, BAND_H):
+        for x in range(TEX_W):
+            if lancet_px(oy, 64, dt - 1, ds, BAND_H, dh + 3, x, y):
+                cv.put(x, oy + y, (160, 151, 132))
+    for y in range(dt, BAND_H):
+        for x in range(TEX_W):
+            if lancet_px(oy, 64, dt, ds, BAND_H, dh, x, y):
+                j = rng.uniform(-4, 4)
+                c = gold_d if (abs(x - 64) < 1 or (x - 64) % 8 in (0,) or y in (52, 58)) else gold
+                cv.put(x, oy + y, (c[0] + j, c[1] + j, c[2] + j * 0.5))
+
+    # 3 carved band: quatrefoils in a sunk panel
+    oy = B_CHAPEL_3 * BAND_H
+    trim = (186, 176, 154)
+    cv.rect(0, oy, TEX_W, oy + BAND_H, trim, rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 6, (204, 195, 174))
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (204, 195, 174))
+    for cx in range(8, TEX_W, 16):
+        for y in range(8, 56):
+            for x in range(cx - 8, cx + 8):
+                dx, dy = (x + 0.5 - cx) / 7.0, (y + 0.5 - 32) / 24.0
+                lobes = min(math.hypot(dx - 0.45, dy), math.hypot(dx + 0.45, dy), math.hypot(dx, dy - 0.45), math.hypot(dx, dy + 0.45))
+                if lobes < 0.5:
+                    cv.put(x, oy + y, (138, 130, 110))
+
+    # 4 the river front's arch: rose (centre row 14, ~2.3 m radius), three lancets, a door
+    oy = B_CHAPEL_4 * BAND_H
+    paint_stone(cv, oy, shade, (168, 160, 142), rng, course=6, block=40)
+    rcx, rcy, rx, ry = 64, 14, 49, 10.2
+    for y in range(2, 27):
+        for x in range(TEX_W):
+            dx, dy = (x + 0.5 - rcx) / rx, (y + 0.5 - rcy) / ry
+            r = math.hypot(dx, dy)
+            if r < 1.08:
+                c = (150, 142, 124)
+                if r < 0.92:
+                    c = mix(glass_t, glass_b, (y - 3) / 22)
+                    ang = math.atan2(dy, dx)
+                    if r < 0.2 or (0.2 < r < 0.27) or abs(math.sin(ang * 6)) < 0.12 or 0.62 < r < 0.68:
+                        c = shade
+                cv.put(x, oy + y, c)
+    for cx in (34, 64, 94):
+        paint_lancet(cv, oy, cx, 28, 31, 40, 7, shade, glass_t, glass_b, rng, mullion=False)
+    dt, ds, dh = 51, 54, 19
+    for y in range(dt, BAND_H):
+        for x in range(TEX_W):
+            if lancet_px(oy, 64, dt - 1, ds, BAND_H, dh + 3, x, y):
+                cv.put(x, oy + y, (150, 142, 124))
+            if lancet_px(oy, 64, dt, ds, BAND_H, dh, x, y):
+                j = rng.uniform(-3, 3)
+                c = (84, 62, 44) if abs(x - 64) > 0 else (60, 44, 32)
+                cv.put(x, oy + y, (c[0] + j, c[1] + j, c[2] + j))
 
 
 # ---- Warren Towers: bands B_WARREN_1..4 ------------------------------------------------------
@@ -1450,6 +1555,11 @@ PLAIN.update({
 
 # ---- Marsh Chapel, arcades and School of Theology flat colours ----
 PLAIN.update({
+    "chapel_stone": (207, 198, 178),   # smooth Indiana limestone, ~#CFC6B2 (facades.json row 162)
+    "chapel_trim": (179, 169, 146),    # darker carved trim, ~#B3A992
+    "chapel_slate": (63, 66, 69),      # steep slate roof, ~#3F4245
+    "chapel_step": (196, 191, 180),    # granite steps
+    "chapel_roof": (112, 112, 110),    # the arcades' flat roofs, seen from above
 })
 
 # ---- Warren Towers flat colours ----
@@ -2753,77 +2863,451 @@ def tower(mesh, ring, y0, y1, storeys, spacing, key, roof="pyramid", band=B_LANC
     return top
 
 
+# ---- Marsh Chapel and the two plaza arcades ------------------------------------------------------
+# Heights. BU's own filing gives 65 ft (19.8 m) for the chapel, which has no tower, so that is the
+# ridge of the nave. The eave and the arcades' 4.1 m parapet are from refs/survey/landmark-corrections.md.
+CHAPEL_EAVE = 11.0
+CHAPEL_RIDGE = 19.8
+CHAPEL_ARCADE_TOP = 4.1
+
+
+def chapel_xy(F, u, v):
+    c, e, n = F
+    return (c[0] + u * e[0] + v * n[0], c[1] + u * e[1] + v * n[1])
+
+
+def chapel_p(F, u, v, h):
+    x, y = chapel_xy(F, u, v)
+    return (x, h, -y)
+
+
+def chapel_dir(F, du, dv, dh=0.0):
+    c, e, n = F
+    return (du * e[0] + dv * n[0], dh, -(du * e[1] + dv * n[1]))
+
+
+def chapel_face(mesh, mat, pts, want, uvs=None):
+    """mesh.face, turned so its normal points along `want` (a 3D direction)."""
+    nx = ny = nz = 0.0
+    k = len(pts)
+    for i in range(k):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % k]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    if nx * want[0] + ny * want[1] + nz * want[2] < 0:
+        pts = pts[::-1]
+        uvs = uvs[::-1] if uvs else None
+    mesh.face(mat, pts, uvs)
+
+
+def chapel_box(mesh, mat, F, u0, u1, v0, v1, h0, h1, top=True):
+    ring = [chapel_xy(F, u0, v0), chapel_xy(F, u1, v0), chapel_xy(F, u1, v1), chapel_xy(F, u0, v1)]
+    mesh.prism(mat, ring, h0, h1, mat if top else None)
+    return ring
+
+
+def chapel_arch_y(o, s):
+    """Height of the intrados of pointed arch o = (centre, half width, spring, rise) at s. A rise
+    below the half width gives a drop (four-centred looking) arch, still pointed at the crown."""
+    c, half, ys, rise = o
+    cc = (rise * rise - half * half) / (2.0 * half)
+    R = half + cc
+    d = min(abs(s - c), half)
+    return ys + math.sqrt(max(0.0, R * R - (d + cc) ** 2))
+
+
+def chapel_arch_breaks(o, k=6):
+    c, half = o[0], o[1]
+    return [c - half + half * i / k for i in range(k)] + [c] + [c + half * i / k for i in range(1, k + 1)]
+
+
+def chapel_pierced(mesh, mat, pt, want, s0, s1, top, kinks=(), openings=(), bottom=0.0, uvmap=None):
+    """A wall from s0 to s1 (pt(s, h) -> 3D point on its plane), from `bottom` up to top(s), with
+    pointed-arch openings cut out of it. Drawn as vertical strips (each a convex quad)."""
+    br = [s0, s1] + [k for k in kinks]
+    for o in openings:
+        br += chapel_arch_breaks(o)
+    br = sorted(set(round(s, 5) for s in br if s0 - 1e-6 <= s <= s1 + 1e-6))
+    for sa, sb in zip(br, br[1:]):
+        if sb - sa < 1e-3:
+            continue
+        m = (sa + sb) / 2
+        o = next((o for o in openings if abs(m - o[0]) < o[1]), None)
+        ta, tb = top(sa), top(sb)
+        if o:
+            ya, yb = min(chapel_arch_y(o, sa), ta), min(chapel_arch_y(o, sb), tb)
+        else:
+            ya = yb = bottom
+        if ta - ya < 1e-3 and tb - yb < 1e-3:
+            continue
+        q = [(sa, ya), (sb, yb), (sb, tb), (sa, ta)]
+        chapel_face(mesh, mat, [pt(s, h) for s, h in q], want, [uvmap(s, h) for s, h in q] if uvmap else None)
+
+
+def chapel_arch_fill(mesh, mat, pt, want, o, s0, s1, bottom, uvmap=None):
+    """The back of a recessed pointed arch: strips from `bottom` up to the arch curve."""
+    br = sorted(set(round(s, 5) for s in chapel_arch_breaks(o) if s0 - 1e-6 <= s <= s1 + 1e-6) | {s0, s1})
+    for sa, sb in zip(br, br[1:]):
+        if sb - sa < 1e-3:
+            continue
+        q = [(sa, bottom), (sb, bottom), (sb, chapel_arch_y(o, sb)), (sa, chapel_arch_y(o, sa))]
+        chapel_face(mesh, mat, [pt(s, h) for s, h in q], want, [uvmap(s, h) for s, h in q] if uvmap else None)
+
+
+def chapel_reveal(mesh, mat, pt_out, pt_in, o, s0, s1, bottom):
+    """Jambs and soffit of a pointed opening through a wall between planes pt_out and pt_in,
+    clipped to [s0, s1] (a partial arch meets a wall at one side)."""
+    c, half, ys, rise = o
+    lo, hi = max(c - half, s0), min(c + half, s1)
+    if hi - lo < 1e-3:
+        return
+    along = tuple(b - a for a, b in zip(pt_out(c - 1.0, 0.0), pt_out(c + 1.0, 0.0)))
+    if c - half >= s0 - 1e-6:
+        s = c - half
+        chapel_face(mesh, mat, [pt_out(s, bottom), pt_in(s, bottom), pt_in(s, ys), pt_out(s, ys)], along)
+    if c + half <= s1 + 1e-6:
+        s = c + half
+        chapel_face(mesh, mat, [pt_out(s, bottom), pt_in(s, bottom), pt_in(s, ys), pt_out(s, ys)],
+                    (-along[0], -along[1], -along[2]))
+    br = sorted(set(round(s, 5) for s in chapel_arch_breaks(o) if lo - 1e-6 <= s <= hi + 1e-6) | {lo, hi})
+    mid = pt_out(c, ys)
+    for sa, sb in zip(br, br[1:]):
+        if sb - sa < 1e-3:
+            continue
+        ya, yb = chapel_arch_y(o, sa), chapel_arch_y(o, sb)
+        p0, p1 = pt_out(sa, ya), pt_out(sb, yb)
+        want = (mid[0] - (p0[0] + p1[0]) / 2, mid[1] - (p0[1] + p1[1]) / 2, mid[2] - (p0[2] + p1[2]) / 2)
+        chapel_face(mesh, mat, [p0, p1, pt_in(sb, yb), pt_in(sa, ya)], want)
+
+
+def chapel_band_uv(band, s0, s1, h0, h1):
+    """uv map for a face that shows the whole of atlas band `band` stretched over s0..s1, h0..h1."""
+    vb, vt = band_v(band)
+    return lambda s, h: ((s - s0) / (s1 - s0), vb + (vt - vb) * (h - h0) / (h1 - h0))
+
+
+def chapel_rake(mesh, mat, F, u0, h0, u1, h1, v0, v1, t=0.35):
+    """Sloped coping on a gable edge from (u0, h0) to (u1, h1), running back from its outer face
+    at v0 to v1."""
+    up = (0.0, 1.0, 0.0)
+    chapel_face(mesh, mat, [chapel_p(F, u0, v0, h0 + t), chapel_p(F, u1, v0, h1 + t), chapel_p(F, u1, v1, h1 + t),
+                            chapel_p(F, u0, v1, h0 + t)], up)
+    chapel_face(mesh, mat, [chapel_p(F, u0, v0, h0), chapel_p(F, u1, v0, h1), chapel_p(F, u1, v0, h1 + t),
+                            chapel_p(F, u0, v0, h0 + t)], chapel_dir(F, 0, v0 - v1))
+
+
+def chapel_pinnacle(mesh, F, u, v, base_top, shaft_top, spire_top, r=0.5):
+    """Slender octagonal pinnacle with a stone spirelet, standing on a buttress at (u, v)."""
+    c = chapel_xy(F, u, v)
+    oct_ = [(c[0] + r * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + r * math.sin(math.pi / 8 + k * math.pi / 4))
+            for k in range(8)]
+    mesh.prism("chapel_trim", oct_, base_top, shaft_top)
+    ring = [(c[0] + (r + 0.12) * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + (r + 0.12) * math.sin(math.pi / 8 + k * math.pi / 4))
+            for k in range(8)]
+    mesh.prism("chapel_trim", ring, shaft_top, shaft_top + 0.25, "chapel_trim")
+    mesh.pyramid("chapel_stone", ring, shaft_top + 0.25, spire_top)
+
+
 def landmark_chapel(mesh, b, ctx, rng, vols):
-    """Marsh Chapel (Cram & Ferguson, 1950): Indiana-limestone collegiate Gothic nave with
-    buttresses and pinnacles, a steep slate roof, a great traceried window in the gable facing
-    Marsh Plaza, flanked by two slender pinnacles (checked against photos). (The 350 ft bell tower planned
-    behind it was never built, so there is no big tower.)"""
+    """Marsh Chapel (Cram & Ferguson, dedicated 1950), per refs/survey/landmark-corrections.md:
+    a tower-less Indiana-limestone nave with a steep slate roof, buttresses and tall lancets on
+    the long walls. The plaza (south) front is ONE steep gable: a single huge recessed pointed
+    arch holding one doorway with gold doors under a large traceried window, a carved band at
+    the springing, two slender corner pinnacles and a cross on the apex, reached by a broad
+    flight of steps. The back (BU Beach side) is a plain gable with a rose window, three small
+    lancets and a door in a shallow recessed arch. The spired octagonal towers seen beside it
+    belong to CAS and the School of Theology, not to the chapel. (The 350 ft bell tower once
+    planned behind it was never built.)"""
     v = vols[0]
     ring = v.rings[0]
-    ring_o = offset_ring(ring, wall_out(v.top))
-    centre, eu, ev, hu, hv = obb(ring_o)
-    eave = max(v.top, 12.1) + roof_up(v.top)
-    nave_eave = eave + 2.0
-    vb, vt = band_v(B_LANCET)
-    mat = "facade_0"
-    n = len(ring_o)
-    south_edge = None
+    W = WALL_OUT
+    centre, eu, ev, hu, hv = obb(ring)
+    nax = max((eu, ev, (-eu[0], -eu[1]), (-ev[0], -ev[1])), key=lambda a: a[1])  # towards the river
+    F = (centre, (nax[1], -nax[0]), nax)
+    uv = [((p[0] - centre[0]) * F[1][0] + (p[1] - centre[1]) * F[1][1],
+           (p[0] - centre[0]) * nax[0] + (p[1] - centre[1]) * nax[1]) for p in ring]
+    vf = min(q[1] for q in uv)
+    proj = [q for q in uv if q[1] < vf + 0.6]               # the frontispiece's plaza face
+    pu0, pu1 = min(q[0] for q in proj), max(q[0] for q in proj)
+    near = [q for q in uv if q[1] < vf + 4.5]
+    bu0, bu1 = min(q[0] for q in near), max(q[0] for q in near)
+    body = [q for q in near if q[0] < pu0 - 0.3 or q[0] > pu1 + 0.3]
+    vb = sum(q[1] for q in body) / len(body) if body else vf + 2.5
+    vk = max(q[1] for q in uv)
+    uc = (pu0 + pu1) / 2
+    FU0, FU1, VF = pu0 - W, pu1 + W, vf - W                 # frontispiece (drawn)
+    U0, U1, VB, VK = bu0 - W, bu1 + W, vb - W, vk + W       # nave (drawn)
+    hn = max(uc - U0, U1 - uc)
+    eave, ridge = CHAPEL_EAVE, CHAPEL_RIDGE
+    slope = (ridge - eave) / hn
+    S, T = "chapel_stone", "chapel_trim"
+    south, north = chapel_dir(F, 0, -1), chapel_dir(F, 0, 1)
+    west, east = chapel_dir(F, -1, 0), chapel_dir(F, 1, 0)
+
+    def gable_top(u, apex=ridge):
+        return apex - slope * abs(u - uc)
+
+    # -- nave: long walls of buttressed bays with one tall lancet each ---------------------------
+    nb = max(3, int(round((VK - VB) / 4.6)))
+    bay = (VK - VB) / nb
+    vb1, vt1 = band_v(B_CHAPEL_1)
+    for uw, want, sgn in ((U0, west, -1), (U1, east, 1)):
+        for k in range(nb):
+            va, vb_ = VB + k * bay, VB + (k + 1) * bay
+            q = [(va, 0.0), (vb_, 0.0), (vb_, eave), (va, eave)]
+            chapel_face(mesh, "facade_0", [chapel_p(F, uw, vv, h) for vv, h in q], want,
+                        [((vv - va) / bay, vb1 + (vt1 - vb1) * h / eave) for vv, h in q])
+        # stepped buttresses between the bays (the front corner is the frontispiece's)
+        for k in range(1, nb):
+            vv = VB + k * bay
+            o0 = uw if sgn > 0 else uw - 1.0
+            chapel_box(mesh, S, F, o0, o0 + 1.0, vv - 0.45, vv + 0.45, -0.2, eave - 3.2)
+            o1 = uw if sgn > 0 else uw - 0.6
+            chapel_box(mesh, S, F, o1, o1 + 0.6, vv - 0.4, vv + 0.4, eave - 3.2, eave + 0.4)
+            cap = [chapel_xy(F, o1, vv - 0.4), chapel_xy(F, o1 + 0.6, vv - 0.4), chapel_xy(F, o1 + 0.6, vv + 0.4), chapel_xy(F, o1, vv + 0.4)]
+            mesh.pyramid(T, cap, eave + 0.4, eave + 1.5)
+        # where the nave is narrower on this side than the roof's half span, close the gap
+        if gable_top(uw) > eave + 0.01:
+            q = [(VB, eave), (VK, eave), (VK, gable_top(uw)), (VB, gable_top(uw))]
+            chapel_face(mesh, S, [chapel_p(F, uw, vv, h) for vv, h in q], want)
+        # moulded eave course
+        o2 = uw if sgn > 0 else uw - 0.3
+        chapel_box(mesh, T, F, o2, o2 + 0.3, VB, VK, eave - 0.45, eave)
+
+    # -- the roof: steep slate, gabled at both ends -------------------------------------------------
+    ov = 0.45
+    for us in (-1, 1):
+        ue = uc + us * (hn + ov)
+        he = eave - ov * slope
+        pts = [chapel_p(F, ue, VB, he), chapel_p(F, ue, VK + 0.35, he), chapel_p(F, uc, VK + 0.35, ridge), chapel_p(F, uc, VB, ridge)]
+        chapel_face(mesh, "chapel_slate", pts, (0.0, 1.0, 0.0))
+    chapel_box(mesh, T, F, uc - 0.18, uc + 0.18, VB, VK, ridge - 0.1, ridge + 0.18)  # ridge roll
+
+    # -- the back (river) front: plain gable, rose window over three lancets and a door, all in a
+    #    shallow recessed pointed arch --------------------------------------------------------
+    back = (uc, 3.0, 10.6, 3.9)
+    bd = 0.5
+    chapel_pierced(mesh, S, lambda s, h: chapel_p(F, s, VK, h), north, U0, U1, gable_top, kinks=(uc,), openings=(back,))
+    chapel_reveal(mesh, T, lambda s, h: chapel_p(F, s, VK, h), lambda s, h: chapel_p(F, s, VK - bd, h), back, U0, U1, 0.0)
+    apex_b = back[2] + back[3]
+    chapel_arch_fill(mesh, "facade_0", lambda s, h: chapel_p(F, s, VK - bd, h), north, back, uc - 3.0, uc + 3.0, 0.0,
+                     chapel_band_uv(B_CHAPEL_4, uc - 3.0, uc + 3.0, 0.0, apex_b))
+    for us in (-1, 1):
+        chapel_rake(mesh, T, F, uc + us * (hn + 0.2), gable_top(uc + us * hn) - 0.2 * slope, uc, ridge, VK + 0.2, VK - 0.6)
+        o0 = U1 - 0.7 if us > 0 else U0 - 0.5
+        chapel_box(mesh, S, F, o0, o0 + 1.2, VK - 0.7, VK + 0.9, -0.2, eave - 2.5)
+        chapel_box(mesh, S, F, o0 + 0.15, o0 + 1.05, VK - 0.55, VK + 0.6, eave - 2.5, eave + 0.8)
+        c4 = [chapel_xy(F, o0 + 0.15, VK - 0.55), chapel_xy(F, o0 + 1.05, VK - 0.55), chapel_xy(F, o0 + 1.05, VK + 0.6), chapel_xy(F, o0 + 0.15, VK + 0.6)]
+        mesh.pyramid(T, c4, eave + 0.8, eave + 2.2)
+    cx_ = [chapel_xy(F, uc - 0.25, VK - 0.1), chapel_xy(F, uc + 0.25, VK - 0.1), chapel_xy(F, uc + 0.25, VK + 0.35), chapel_xy(F, uc - 0.25, VK + 0.35)]
+    mesh.prism(T, cx_, ridge, ridge + 0.9)
+    mesh.pyramid(T, cx_, ridge + 0.9, ridge + 1.6)
+
+    # -- the nave's own south wall, mostly behind the frontispiece ---------------------------------
+    chapel_pierced(mesh, S, lambda s, h: chapel_p(F, s, VB, h), south, U0, U1, gable_top, kinks=(uc,))
+
+    # -- the plaza front: one steep gable with ONE great recessed pointed arch ---------------------
+    apex = ridge + 0.5
+    ftop = lambda u: gable_top(u, apex)
+    AH, AS, AR = 3.8, 11.4, 4.8      # half width, springing, rise: the arch peaks at 16.2 m
+    RD = 1.4                          # how deep the arch is recessed
+    arch = (uc, AH, AS, AR)
+    a_apex = AS + AR
+    front = lambda s, h: chapel_p(F, s, VF, h)
+    recess = lambda s, h: chapel_p(F, s, VF + RD, h)
+    chapel_pierced(mesh, S, front, south, FU0, FU1, ftop, kinks=(uc,), openings=(arch,))
+    chapel_reveal(mesh, S, front, recess, arch, FU0, FU1, 0.0)
+    # the back of the arch: the traceried window over one doorway with gold doors (B_CHAPEL_2)
+    chapel_arch_fill(mesh, "facade_0", recess, south, arch, uc - AH, uc + AH, 0.0,
+                     chapel_band_uv(B_CHAPEL_2, uc - AH, uc + AH, 0.0, a_apex))
+    # hood mould round the arch
+    hood = (uc, AH + 0.4, AS, AR + 0.4)
+    br = chapel_arch_breaks(hood)
+    for sa, sb in zip(br, br[1:]):
+        q = [chapel_p(F, sa, VF - 0.16, chapel_arch_y(arch, min(max(sa, uc - AH), uc + AH)) if abs(sa - uc) < AH else AS),
+             chapel_p(F, sb, VF - 0.16, chapel_arch_y(arch, min(max(sb, uc - AH), uc + AH)) if abs(sb - uc) < AH else AS),
+             chapel_p(F, sb, VF - 0.16, chapel_arch_y(hood, sb)), chapel_p(F, sa, VF - 0.16, chapel_arch_y(hood, sa))]
+        chapel_face(mesh, T, q, south)
+    # side walls of the frontispiece, back to the nave
+    for uw, want in ((FU0, west), (FU1, east)):
+        q = [(VF, 0.0), (VB, 0.0), (VB, ftop(uw)), (VF, ftop(uw))]
+        chapel_face(mesh, S, [chapel_p(F, uw, vv, h) for vv, h in q], want)
+    # the gable coping, running back into the nave roof, and the cross on the apex
+    for us in (-1, 1):
+        chapel_rake(mesh, T, F, uc + us * (FU1 - uc + 0.15), ftop(FU1) - 0.15 * slope, uc, apex, VF - 0.15, VB + 0.6, t=0.45)
+    chapel_box(mesh, T, F, uc - 0.4, uc + 0.4, VF - 0.1, VF + 0.6, apex, apex + 0.6)
+    chapel_box(mesh, T, F, uc - 0.1, uc + 0.1, VF + 0.15, VF + 0.35, apex + 0.6, apex + 3.0)
+    chapel_box(mesh, T, F, uc - 0.6, uc + 0.6, VF + 0.15, VF + 0.35, apex + 2.0, apex + 2.25)
+    # the carved band across the front at the springing of the arch (B_CHAPEL_3 frieze)
+    vb3, vt3 = band_v(B_CHAPEL_3)
+    hb0, hb1 = AS - 0.6, AS
+    for s0, s1, dv in ((FU0 + 0.65, uc - AH, 0.2), (uc + AH, FU1 - 0.65, 0.2),
+                       (FU0 - 1.05, FU0 + 0.75, 1.05), (FU1 - 0.75, FU1 + 1.05, 1.05)):
+        q = [(s0, hb0), (s1, hb0), (s1, hb1), (s0, hb1)]
+        chapel_face(mesh, "facade_0", [chapel_p(F, s, VF - dv, h) for s, h in q], south,
+                    [((s - s0) / (s1 - s0), vb3 + (vt3 - vb3) * (h - hb0) / (hb1 - hb0)) for s, h in q])
+        for h, want in ((hb1, (0.0, 1.0, 0.0)), (hb0, (0.0, -1.0, 0.0))):
+            chapel_face(mesh, T, [chapel_p(F, s0, VF - dv, h), chapel_p(F, s1, VF - dv, h),
+                                  chapel_p(F, s1, VF - dv + 0.25, h), chapel_p(F, s0, VF - dv + 0.25, h)], want)
+    # two corner buttresses rising into slender pinnacles that flank the gable
+    top = apex + 3.0
+    shoulder = ftop(FU1)
+    for us, uw in ((-1, FU0), (1, FU1)):
+        o0 = uw - 0.95 if us < 0 else uw - 0.65
+        chapel_box(mesh, S, F, o0, o0 + 1.6, VF - 0.95, VF + 0.85, -0.2, 7.5)
+        chapel_box(mesh, S, F, o0 + 0.15, o0 + 1.45, VF - 0.8, VF + 0.75, 7.5, shoulder + 1.3)
+        mesh.prism(T, [chapel_xy(F, o0 + 0.05, VF - 0.9), chapel_xy(F, o0 + 1.55, VF - 0.9), chapel_xy(F, o0 + 1.55, VF + 0.8),
+                       chapel_xy(F, o0 + 0.05, VF + 0.8)], shoulder + 1.3, shoulder + 1.6, T)
+        chapel_pinnacle(mesh, F, o0 + 0.8, VF - 0.05, shoulder + 1.6, shoulder + 5.0, shoulder + 9.4, r=0.5)
+        top = max(top, shoulder + 9.4)
+    # the broad flight of steps: three on the plaza (kept under 0.4 m, the height the walk code
+    # treats as a kerb), three more inside the arch up to the doors
+    for k in range(3):
+        chapel_box(mesh, "chapel_step", F, uc - 6.2 + 0.0 * k, uc + 6.2, VF - 1.35 + 0.45 * k, VF, 0.0, 0.13 * (k + 1))
+    for k in range(3):
+        chapel_box(mesh, "chapel_step", F, uc - AH, uc + AH, VF + 0.35 * k, VF + RD, 0.0, 0.39 + 0.13 * (k + 1))
+
+    v.style = "gothic"
+    v.roof_mat = "chapel_slate"
+    ctx.record(ring, 0.0, eave)  # first: tools/test_collision.mjs walks into this front
+    return max(top, apex + 3.0)
+
+
+def arcade_layout(L, ref):
+    """Arch openings (centre, half width, springing, rise) along an arcade's plaza face, from the
+    chapel end (s = 0). East arcade: 3 large pointed arches between solid end piers. West arcade:
+    4 arches plus a partial one cut off where it meets the chapel."""
+    if ref == "way/1007090934":
+        n, p, pe = 4, 1.2, 1.5
+        o = (L - n * p - pe) / (n + 0.45)
+        ys = 2.0
+        ops = [(0.45 * o - o / 2, o / 2, ys, 3.35 - ys)]
+        ops += [(0.45 * o + p + o / 2 + k * (o + p), o / 2, ys, 3.35 - ys) for k in range(n)]
+        return ops
+    n, p, pe = 3, 2.0, 1.8
+    o = (L - 2 * pe - (n - 1) * p) / n
+    ys = 1.7
+    return [(pe + o / 2 + k * (o + p), o / 2, ys, 3.4 - ys) for k in range(n)]
+
+
+def landmark_arcade(mesh, b, ctx, rng, vols):
+    """The two one-storey limestone arcades that tie Marsh Chapel to CAS (east) and the School of
+    Theology (west): square piers with simple imposts carrying pointed arches on both long faces,
+    a flat roof behind a parapet with a stepped coping, 4.1 m high. Open: from Marsh Plaza you walk
+    north through the arches to BU Beach, so only the piers and the end walls are solid."""
+    v = vols[0]
+    ring = oriented(v.rings[0], True)
+    W, T = WALL_OUT, 0.9
+    ringo = offset_ring(ring, W)
+    n = len(ring)
+    cx = sum(p[0] for p in ring) / n
+    cy = sum(p[1] for p in ring) / n
+    edges = []
     for i in range(n):
-        a, bb = ring_o[i], ring_o[(i + 1) % n]
+        a, bb = ringo[i], ringo[(i + 1) % n]
         L = dist(a, bb)
         if L < 0.05:
             continue
-        nrm = right_normal(a, bb)
-        u = (0.0, float(max(1, round(L / 4.4)))) if L > 2.5 else BLANK_U
-        mesh.wall(mat, a, bb, -0.2, nave_eave, (u[0], u[1], vb, vt))
-        if L > 6 and (south_edge is None or nrm[1] < south_edge[2][1]):
-            south_edge = (a, bb, nrm, L)
-        # buttresses with pinnacles between the windows on the long walls
-        if L > 8:
-            k = int(round(L / 4.4))
-            e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-            for m in range(k + 1):
-                t = m / k
-                c = (a[0] + (bb[0] - a[0]) * t + nrm[0] * 0.55, a[1] + (bb[1] - a[1]) * t + nrm[1] * 0.55)
-                mesh.box("trim_stone", c, e2, 0.42, 0.55, -0.2, nave_eave - 1.6, top_mat="trim_stone")
-                c2 = (c[0] - nrm[0] * 0.25, c[1] - nrm[1] * 0.25)
-                sq = [(c2[0] + sx * 0.32 * e2[0] + sy * 0.32 * nrm[0], c2[1] + sx * 0.32 * e2[1] + sy * 0.32 * nrm[1])
-                      for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                mesh.prism("trim_stone", sq, nave_eave - 1.6, nave_eave + 1.2)
-                mesh.pyramid("trim_stone", sq, nave_eave + 1.2, nave_eave + 3.4)
-    v.style = "gothic"
-    v.roof_mat = "slate"
-    ctx.record(ring, 0.0, nave_eave)
-    rise = min(hv * 1.25, 12.0)
-    ridge = pitched_top(mesh, v, ring_o, nave_eave, "gabled", rise=rise)
-    # great traceried window on the plaza end
-    if south_edge:
-        a, bb, nrm, L = south_edge
-        w = min(L * 0.5, 9.0)
-        mid = ((a[0] + bb[0]) / 2 + nrm[0] * 0.08, (a[1] + bb[1]) / 2 + nrm[1] * 0.08)
-        e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-        p0 = (mid[0] - e2[0] * w / 2, mid[1] - e2[1] * w / 2)
-        p1 = (mid[0] + e2[0] * w / 2, mid[1] + e2[1] * w / 2)
-        tvb, tvt = band_v(B_TRACERY)
-        mesh.wall("facade_0", p0, p1, 3.0, nave_eave + rise * 0.42, (0.0, 1.0, tvb, tvt))
-        light_windows(ctx, v, B_TRACERY, p0, p1, 3.0, nave_eave + rise * 0.42, 1, nrm, out=0.1)
-    # photos: two slender octagonal pinnacles flank the plaza gable and rise well above it; the
-    # gable has a carved stone coping with a cross; lower flat-roofed aisles at the sides
-    top = ridge
-    if south_edge:
-        a, bb, nrm, L = south_edge
-        e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-        mid = ((a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2)
-        for sx in (-1, 1):
-            c = (mid[0] + e2[0] * sx * (L / 2 - 1.6) - nrm[0] * 0.6, mid[1] + e2[1] * sx * (L / 2 - 1.6) - nrm[1] * 0.6)
-            oct_ = [(c[0] + 0.95 * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + 0.95 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
-            mesh.prism("trim_stone", oct_, -0.2, ridge + 1.5)
-            mesh.pyramid("trim_stone", oct_, ridge + 1.5, ridge + 8.5)
-            top = max(top, ridge + 8.5)
-        cross = (mid[0] - nrm[0] * 0.3, mid[1] - nrm[1] * 0.3)
-        mesh.box("trim_stone", cross, e2, 0.12, 0.12, ridge, ridge + 2.2)
-        mesh.box("trim_stone", (cross[0], cross[1]), e2, 0.55, 0.12, ridge + 1.3, ridge + 1.55)
-    return max(top, ridge + 2.2)
+        nrm = (-(bb[1] - a[1]) / L, (bb[0] - a[0]) / L)
+        m = ((a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2)
+        if nrm[0] * (m[0] - cx) + nrm[1] * (m[1] - cy) < 0:
+            nrm = (-nrm[0], -nrm[1])
+        edges.append((L, i, a, bb, nrm))
+    south = max((e for e in edges if e[4][1] < -0.5), key=lambda e: e[0])
+    north = max((e for e in edges if e[4][1] > 0.5), key=lambda e: e[0])
+    # chapel end: the end of the plaza face nearer Marsh Chapel
+    chap = None
+    for cell in ctx.grid.values():
+        for key, rr in cell:
+            if key == "way/1007090937":
+                chap = ring_centroid(rr[0])
+    _, _, sa, sb, snrm = south
+    if chap is None:
+        chap = (cx + (1 if b.ref == "way/1007090934" else -1) * 50.0, cy)
+    if dist(sb, chap) < dist(sa, chap):
+        sa, sb = sb, sa
+    Ls = dist(sa, sb)
+    ax = ((sb[0] - sa[0]) / Ls, (sb[1] - sa[1]) / Ls)
+    ops = arcade_layout(Ls, b.ref)
+    top_wall, h_top = 3.75, CHAPEL_ARCADE_TOP
+    S, Tm = "chapel_stone", "chapel_trim"
+    up = (0.0, 1.0, 0.0)
+    for (_, _, a, bb, nrm) in (south, north):
+        d = dist(a, bb)
+        du = ((bb[0] - a[0]) / d, (bb[1] - a[1]) / d)
+        k = du[0] * ax[0] + du[1] * ax[1]
+        s_a = (a[0] - sa[0]) * ax[0] + (a[1] - sa[1]) * ax[1]
+
+        def onl(s, a=a, du=du, k=k, s_a=s_a):
+            t = (s - s_a) / k
+            return (a[0] + du[0] * t, a[1] + du[1] * t)
+
+        def pout(s, h, onl=onl):
+            p = onl(s)
+            return (p[0], h, -p[1])
+
+        def pin(s, h, onl=onl, nrm=nrm):
+            p = onl(s)
+            return (p[0] - nrm[0] * T, h, -(p[1] - nrm[1] * T))
+
+        s_b = (bb[0] - sa[0]) * ax[0] + (bb[1] - sa[1]) * ax[1]
+        s0, s1 = min(s_a, s_b), max(s_a, s_b)
+        mine = [o for o in ops if o[0] + o[1] > s0 + 0.3 and o[0] - o[1] < s1 - 0.3]
+        out3 = (nrm[0], 0.0, -nrm[1])
+        in3 = (-nrm[0], 0.0, nrm[1])
+        flat_top = lambda s: top_wall
+        chapel_pierced(mesh, S, pout, out3, s0, s1, flat_top, openings=mine)
+        chapel_pierced(mesh, S, pin, in3, s0, s1, flat_top, openings=mine)
+        for o in mine:
+            chapel_reveal(mesh, S, pout, pin, o, s0, s1, 0.0)
+        # end caps
+        for s, sg in ((s0, -1), (s1, 1)):
+            along = tuple(q - p for p, q in zip(pout(s0, 0), pout(s1, 0)))
+            chapel_face(mesh, S, [pout(s, 0.0), pin(s, 0.0), pin(s, top_wall), pout(s, top_wall)],
+                        tuple(sg * c for c in along))
+        # stepped coping on the parapet
+        def strip(sa_, sb_, d0, d1, h0, h1, mat):
+            p0, p1 = onl(sa_), onl(sb_)
+            rr = [(p0[0] + nrm[0] * d0, p0[1] + nrm[1] * d0), (p1[0] + nrm[0] * d0, p1[1] + nrm[1] * d0),
+                  (p1[0] + nrm[0] * d1, p1[1] + nrm[1] * d1), (p0[0] + nrm[0] * d1, p0[1] + nrm[1] * d1)]
+            mesh.prism(mat, rr, h0, h1, mat)
+            return rr
+        strip(s0, s1, 0.12, -T - 0.12, top_wall, top_wall + 0.15, Tm)
+        strip(s0, s1, 0.0, -T, top_wall + 0.15, h_top, Tm)
+        # piers: imposts at the springing; the solid stretches are what the walk code blocks
+        solid, cur = [], s0
+        for o in sorted(mine):
+            lo, hi = max(s0, o[0] - o[1]), min(s1, o[0] + o[1])
+            if lo - cur > 0.05:
+                solid.append((cur, lo))
+            cur = max(cur, hi)
+        if s1 - cur > 0.05:
+            solid.append((cur, s1))
+        for p_lo, p_hi in solid:
+            ys = min(o[2] for o in mine) if mine else 2.0
+            if p_hi - p_lo < 4.0:
+                strip(p_lo - 0.08, p_hi + 0.08, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
+            p0, p1 = onl(p_lo + W), onl(max(p_lo + W + 0.1, p_hi - W))
+            rec = [(p0[0] - nrm[0] * W, p0[1] - nrm[1] * W), (p1[0] - nrm[0] * W, p1[1] - nrm[1] * W),
+                   (p1[0] - nrm[0] * (T - W), p1[1] - nrm[1] * (T - W)), (p0[0] - nrm[0] * (T - W), p0[1] - nrm[1] * (T - W))]
+            ctx.record(oriented(rec, True), 0.0, h_top)
+    # the other edges: solid walls where the arcade meets the chapel and the classroom blocks
+    for (L, i, a, bb, nrm) in edges:
+        if i in (south[1], north[1]):
+            continue
+        mesh.wall(S, a, bb, 0.0, top_wall)
+        mesh.prism(Tm, [a, bb, (bb[0] - nrm[0] * 0.5, bb[1] - nrm[1] * 0.5), (a[0] - nrm[0] * 0.5, a[1] - nrm[1] * 0.5)],
+                   top_wall, h_top, Tm)
+        if L > 0.8:
+            ra, rb = ring[i], ring[(i + 1) % n]
+            ctx.record(oriented([ra, rb, (rb[0] - nrm[0] * 0.2, rb[1] - nrm[1] * 0.2), (ra[0] - nrm[0] * 0.2, ra[1] - nrm[1] * 0.2)], True), 0.0, h_top)
+    # flat roof over the walk: ceiling below, lead-grey roof above
+    mesh.flat("chapel_stone", [ring], 3.45, up=False)
+    mesh.flat("chapel_roof", [ring], top_wall + 0.1, up=True)
+    ctx.record(ring, 3.45, h_top)  # overhead only: never blocks walking
+    return h_top
 
 
 def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
@@ -4288,10 +4772,16 @@ LANDMARK_FN.update({
 
 # ---- Marsh Chapel, the two arcades and the School of Theology ----
 LANDMARKS.update({
+    "way/1007090938": "arcade",   # east arcade, chapel to CAS (3 arches)
+    "way/1007090934": "arcade",   # west arcade, chapel to the School of Theology (4 + a partial)
 })
 HEIGHT_OVERRIDES.update({
+    "way/1007090937": CHAPEL_RIDGE,       # BU filing: 65 ft; no tower (OSM's 37.1 m is wrong)
+    "way/1007090938": CHAPEL_ARCADE_TOP,
+    "way/1007090934": CHAPEL_ARCADE_TOP,
 })
 LANDMARK_FN.update({
+    "arcade": landmark_arcade,
 })
 
 # ---- Warren Towers ----
