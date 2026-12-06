@@ -806,13 +806,26 @@ def triangulate(rings):
 # A wall quad samples one band, with u repeating once per window bay along the wall.
 # ------------------------------------------------------------------------------------------------
 
-TEX_W, BAND_H, NBANDS = 128, 64, 35
+TEX_W, BAND_H, NBANDS = 128, 64, 55
 B_BRICK, B_BRICK_GROUND, B_BROWNSTONE, B_LIME, B_LIME_GROUND, B_GLASS, B_LOBBY, B_CONCRETE, \
     B_MODERN, B_SHOP, B_WOOD, B_METAL, B_BUFF, B_CONCRETE_GROUND, B_CDS, B_LANCET = range(16)
 # Building-specific storeys, painted from reference photos (see BUILDING_NOTES).
 B_WARREN, B_GARAGE, B_CDS_FRIT, B_SERT, B_SERT_TOWER, B_HARIRI, B_HOTEL, B_HOTEL_BASE, \
     B_TERRA, B_TRACERY, B_TERRACOTTA, B_MED_BRICK, B_PHOTONICS, B_SERT_TOWER_G, B_LIME_STRIP, B_BLUEGLASS = range(16, 32)
 B_QUESTROM, B_QUESTROM_BASE, B_TUDOR = 32, 33, 34
+# Atlas bands reserved for the landmark work, four each, so the landmarks can be developed in
+# parallel without two of them claiming the same band. Paint them in the landmark's own
+# paint_<landmark>_bands function below; rename a slot when you use it, never renumber it.
+# An unused slot stays blank. The atlas has room for 64 bands (4096 px) in total.
+B_CDS_1, B_CDS_2, B_CDS_3, B_CDS_4 = 35, 36, 37, 38
+
+B_CHAPEL_1, B_CHAPEL_2, B_CHAPEL_3, B_CHAPEL_4 = 39, 40, 41, 42
+
+B_WARREN_1, B_WARREN_2, B_WARREN_3, B_WARREN_4 = 43, 44, 45, 46
+
+B_CAS_1, B_CAS_2, B_CAS_3, B_CAS_4 = 47, 48, 49, 50
+
+B_GSU_1, B_GSU_2, B_GSU_3, B_GSU_4 = 51, 52, 53, 54
 BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall pieces
 
 
@@ -1118,7 +1131,38 @@ def make_atlas():
     paint_lancet(cv, oy, 64, 3, 20, 58, 15, stone, (66, 72, 92), (40, 44, 60), rng, transoms=(30, 44))
 
     paint_specific_bands(cv, rng)
+    # Per-landmark bands. Each uses its own random stream so painting one never changes another.
+    paint_cds_bands(cv, random.Random("cds-bands"))
+    paint_chapel_bands(cv, random.Random("chapel-bands"))
+    paint_warren_bands(cv, random.Random("warren-bands"))
+    paint_cas_bands(cv, random.Random("cas-bands"))
+    paint_gsu_bands(cv, random.Random("gsu-bands"))
     return cv
+
+
+# ---- CDS: reserved atlas bands B_CDS_1..4 ----------------------------------------------------
+def paint_cds_bands(cv, rng):
+    pass
+
+
+# ---- Marsh Chapel, the arcades and the School of Theology: bands B_CHAPEL_1..4 ---------------
+def paint_chapel_bands(cv, rng):
+    pass
+
+
+# ---- Warren Towers: bands B_WARREN_1..4 ------------------------------------------------------
+def paint_warren_bands(cv, rng):
+    pass
+
+
+# ---- CAS and the Charles Hayden Memorial: bands B_CAS_1..4 -----------------------------------
+def paint_cas_bands(cv, rng):
+    pass
+
+
+# ---- George Sherman Union: bands B_GSU_1..4 --------------------------------------------------
+def paint_gsu_bands(cv, rng):
+    pass
 
 
 def paint_specific_bands(cv, rng):
@@ -1397,6 +1441,29 @@ PLAIN["grass"] = (92, 150, 66)  # ballpark turf (last, so the existing materials
 PLAIN["seat_green"] = (34, 88, 60)
 PLAIN["pole_yellow"] = (230, 192, 46)
 PLAIN["board_black"] = (22, 26, 30)
+# Per-landmark flat colours. Each landmark adds only to its own block, so parallel edits never
+# touch the same lines. A colour that is not used by any face costs nothing.
+
+# ---- CDS flat colours ----
+PLAIN.update({
+})
+
+# ---- Marsh Chapel, arcades and School of Theology flat colours ----
+PLAIN.update({
+})
+
+# ---- Warren Towers flat colours ----
+PLAIN.update({
+})
+
+# ---- CAS and Charles Hayden Memorial flat colours ----
+PLAIN.update({
+})
+
+# ---- George Sherman Union flat colours ----
+PLAIN.update({
+})
+
 CORNICE_MAT = {"stone": "trim_stone", "brown": "trim_brown", "white": "trim_white", "metal": "trim_metal",
                "concrete": "trim_concrete"}
 # Textured facade materials share the atlas; small tints vary neighbouring buildings.
@@ -4189,6 +4256,67 @@ def landmark_whoop(mesh, b, ctx, rng, vols):
 LANDMARK_FN = {"whoop": landmark_whoop, "castle": landmark_castle, "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren, "stuvi": landmark_stuvi,
                "arena": landmark_arena, "mugar": landmark_modern, "gsu": landmark_modern, "lawtower": landmark_lawtower,
                "cds": landmark_cds, "ballpark": landmark_ballpark}
+
+
+def landmark_default(mesh, b, ctx, rng, vols):
+    """What a building with no landmark function gets. Landmark functions that only change some
+    volumes can call this for the rest."""
+    top = 0
+    for v in vols:
+        if v.roof == "canopy":
+            t = build_canopy(mesh, v)
+            ctx.record(v.rings[0], 0.0, t)
+            top = max(top, t)
+        else:
+            top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
+# Per-landmark registrations. Each landmark edits ONLY its own block: which OSM ids it claims
+# (LANDMARKS), any height it pins (HEIGHT_OVERRIDES) and which function builds it (LANDMARK_FN).
+# Keeping these apart is what lets the landmarks be worked on in parallel.
+# ------------------------------------------------------------------------------------------------
+
+# ---- CDS ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+})
+
+# ---- Marsh Chapel, the two arcades and the School of Theology ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+})
+
+# ---- Warren Towers ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+})
+
+# ---- CAS and the Charles Hayden Memorial ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+})
+
+# ---- George Sherman Union ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+})
 
 
 # ------------------------------------------------------------------------------------------------
