@@ -1,0 +1,1256 @@
+// The behaviour of pedestrians and cyclists: who is where, going where, waiting for what. No
+// rendering (no three.js): src/people.js draws it, tools/test_people.mjs runs it headless.
+//
+//   const sim = createPeopleSim({ net, signals, collision, layout, places, obstacles, seed })
+//   sim.reset(T, hours, fx, fz)          warm start around focus (fx, fz) at clock seconds T:
+//                                        spots filled, walkers spread along their routes, then
+//                                        WARM_SECONDS simulated so queues at reds have formed
+//   sim.step(dt, T, hours, fx, fz)       advance; T = clock seconds after the step
+//   sim.writeObstacles(obstacles)        add every walker and cyclist (ctx.obstacles)
+//   sim.visible = (x, y, z) => bool      set by the renderer: can the camera see this point?
+//                                        (people appear and vanish only where it cannot)
+//
+// State is kept in typed arrays indexed by walker (0..capacity-1) and cyclist; see the fields
+// returned at the bottom. Nothing is allocated per step except when collision.resolve() has to
+// push someone out of a wall (rare).
+//
+// Walkers follow routes on the walk graph (src/roadnet.js walk) with a carrot a little ahead on
+// the route, offset sideways by a personal lane (keep right, spread over the sidewalk), so corners
+// are cut and nobody walks the centre line. At a crossing they decide at the kerb: signal 'walk',
+// or a gap in the traffic for an unsignalized one, or (a few) a jaywalk when the road is empty;
+// otherwise they wait in a loose cluster. Once on a crossing they finish it. They steer around
+// each other, the player and vehicles (ctx.obstacles, last frame), and stop rather than walk into
+// a moving vehicle.
+
+import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
+import { SPOT, SEAT_HEIGHT } from './people-places.js';
+
+export const ST = { dead: 0, walk: 1, waitX: 2, goto: 3, idle: 4, follow: 5 };
+const ACT = { none: 0, spot: 1, vanish: 2, route: 3, wander: 4, groupStand: 5 };
+const GOAL = { edge: 0, front: 1, spot: 2, wander: 3, through: 4 };
+/** Same numbers as src/crowd.js POSE. */
+export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6 };
+const K = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 }; // src/obstacles.js KIND
+
+export const PEOPLE = {
+  capacity: 250,
+  bikeCapacity: 30,
+  radius: 220,             // m: walkers are simulated within this of the focus
+  bikeRadius: 240,
+  WARM_SECONDS: 36,
+  WARM_DT: 0.2,
+  maxRoute: 160,           // nodes per stored route
+  radiusBody: 0.28,
+  look: 2.0,               // m: carrot ahead on the route
+  jayShare: 0.07,          // walkers who cross on red when the road is empty
+};
+
+const TAU = Math.PI * 2;
+const wrap = (a) => a - Math.round(a / TAU) * TAU;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** How busy the street is at `hours` (0..1): classes on the hour, quiet at night. */
+export function busyness(hours) {
+  const h = ((hours % 24) + 24) % 24;
+  let f;
+  if (h < 5) f = 0.17 - 0.08 * smooth(0, 3, h);
+  else if (h < 7.5) f = 0.09 + 0.53 * smooth(5, 7.5, h);
+  else if (h < 18) f = 0.62;
+  else if (h < 23) f = 0.62 - 0.32 * smooth(18, 23, h);
+  else f = 0.3 - 0.13 * smooth(23, 24, h);
+  if (h > 7.8 && h < 18.4) { // between classes: everyone is out
+    const m = h - Math.round(h);
+    f += 0.3 * Math.exp(-(((m + 0.02) / 0.09) ** 2));
+  }
+  return clamp(f, 0.05, 1);
+}
+/** 0 day .. 1 night, for the destination mix. */
+const nightness = (h) => { h = ((h % 24) + 24) % 24; return h >= 21 || h < 6 ? 1 : h >= 18.5 ? smooth(18.5, 21, h) : h < 7 ? 1 - smooth(6, 7, h) : 0; };
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+export function createPeopleSim({ net, signals, collision, layout, places, seed = 1, options = {} }) {
+  const P = { ...PEOPLE, ...options };
+  const N = P.capacity, NB = P.bikeCapacity, MR = P.maxRoute;
+  const W = net.walk, nX = W.nodeX, nZ = W.nodeZ, nN = W.nodes.length;
+  const edges = W.edges, crossings = net.crossings;
+  const spots = places.spots, hot = places.hotspots, roadEdge = places.roadEdge;
+  const R = P.radius, RB = P.bikeRadius, BODY = P.radiusBody;
+
+  // ---- walker state ------------------------------------------------------------------------
+  const state = new Uint8Array(N), act = new Uint8Array(N), goal = new Uint8Array(N), pose = new Uint8Array(N), idlePose = new Uint8Array(N);
+  const x = new Float32Array(N), z = new Float32Array(N), y = new Float32Array(N), hd = new Float32Array(N);
+  const vx = new Float32Array(N), vz = new Float32Array(N), speed = new Float32Array(N), pref = new Float32Array(N);
+  const lat = new Float32Array(N), dyn = new Float32Array(N), dynT = new Float32Array(N);
+  const tx = new Float32Array(N), tz = new Float32Array(N), tYaw = new Float32Array(N), ty = new Float32Array(N);
+  const timer = new Float32Array(N), still = new Float32Array(N), stuck = new Float32Array(N), waited = new Float32Array(N);
+  const look = new Uint16Array(N), trait = new Float32Array(N), jay = new Uint8Array(N), phoneWait = new Uint8Array(N);
+  const leader = new Int16Array(N).fill(-1), gslot = new Float32Array(N), gsize = new Uint8Array(N);
+  const spotOf = new Int32Array(N).fill(-1), dest = new Int32Array(N).fill(-1);
+  const rN = new Int32Array(N * MR), rE = new Int32Array(N * MR), rLen = new Int16Array(N), rK = new Int16Array(N);
+  const cleared = new Int16Array(N).fill(-1);   // route segment index of a crossing this walker may enter
+  const waitKey = new Int32Array(N).fill(-1), waitBit = new Int8Array(N).fill(-1);
+  const enteredX = new Int32Array(N).fill(-1);  // crossing id entered (events for tests)
+  const enteredAt = new Float64Array(N), enteredState = new Uint8Array(N), enteredJay = new Uint8Array(N);
+  const onEdgeCrossing = new Int32Array(N).fill(-1);
+  const spotOcc = new Int32Array(spots.n).fill(-1);
+  const spotsPerHot = new Float32Array(hot.length);
+  for (let s = 0; s < spots.n; s++) spotsPerHot[spots.hot[s]]++;
+  const waitMask = new Uint32Array(crossings.length * 2);
+  const hwCache = new Float32Array(edges.length).fill(NaN);
+  let alive = 0;
+
+  // ---- cyclist state ----------------------------------------------------------------------
+  const bAlive = new Uint8Array(NB), bw = new Int32Array(NB).fill(-1), bs = new Float32Array(NB), bv = new Float32Array(NB), bPref = new Float32Array(NB);
+  const bx = new Float32Array(NB), bz = new Float32Array(NB), bh = new Float32Array(NB), bLat = new Float32Array(NB), bObey = new Uint8Array(NB);
+  const bvx = new Float32Array(NB), bvz = new Float32Array(NB), bFresh = new Uint8Array(NB), bLook = new Uint16Array(NB);
+  const bikes = net.bikeways;
+  // per bikeway: the signalized car lane whose stop line it waits at, and where (s) to wait
+  const bStopLane = new Int32Array(bikes.length).fill(-1), bStopS = new Float32Array(bikes.length);
+  {
+    const o = { x: 0, z: 0, heading: 0 }, e = { x: 0, z: 0, heading: 0 };
+    const stopLanes = net.lanes.filter((l) => l.stop && (l.stop.control === 'signal' || l.stop.control === 'rail'));
+    for (const b of bikes) {
+      if (b.kind === 'connector' || b.length < 4) continue;
+      net.sampleLane(b, b.length, e);
+      let best = -1, bd = 14;
+      for (const l of stopLanes) {
+        net.sampleLane(l, l.stop.s, o);
+        const d = Math.hypot(o.x - e.x, o.z - e.z);
+        if (d < bd && Math.abs(wrap(o.heading - e.heading)) < 0.6) { bd = d; best = l.id; }
+      }
+      if (best >= 0) {
+        net.sampleLane(best, net.lanes[best].stop.s, o);
+        // nearest s on the bikeway to the stop line, a metre short of it
+        let bsBest = b.length, bdd = 1e9;
+        for (let s = Math.max(0, b.length - 30); s <= b.length; s += 0.5) { net.sampleLane(b, s, e); const d = Math.hypot(e.x - o.x, e.z - o.z); if (d < bdd) { bdd = d; bsBest = s; } }
+        bStopLane[b.id] = best; bStopS[b.id] = Math.max(0, bsBest - 1.2);
+      }
+    }
+  }
+  const bikeMid = new Float32Array(bikes.length * 2);
+  { const o = { x: 0, z: 0, heading: 0 }; for (const b of bikes) { net.sampleLane(b, b.length / 2, o); bikeMid[2 * b.id] = o.x; bikeMid[2 * b.id + 1] = o.z; } }
+
+  // ---- transit: when a train stands at which platform ---------------------------------------
+  const times = stopTimes(B_BRANCH_LINE, SERVICE);
+  const stopIndex = new Map((layout?.stops ?? []).map((s, i) => [s.id, i]));
+  // [stopIdx, side, arrive, depart, phase]
+  const dwells = [];
+  for (const [dirName, side] of [['outbound', 1], ['inbound', -1]]) for (const st of times[dirName].stops) if (stopIndex.has(st.id)) dwells.push([stopIndex.get(st.id), side, st.arrive, st.depart, st.phase]);
+  const platformOf = new Int32Array(Math.max(1, (layout?.stops.length ?? 0) * 2)).fill(-1);
+  places.platforms.forEach((p, k) => { platformOf[p.stop * 2 + (p.side > 0 ? 0 : 1)] = k; });
+  const dwellState = new Float32Array(platformOf.length).fill(-1); // seconds into the dwell, or -1
+  const dwellDone = new Uint8Array(platformOf.length);
+  const mod = (a, n) => ((a % n) + n) % n;
+
+  // ---- RNG, local node lists ------------------------------------------------------------------
+  let rng = mulberry(seed);
+  const localN = new Int32Array(nN), localW = new Float32Array(nN); let nLocal = 0, wLocal = 0;
+  const edgeN = new Int32Array(nN); let nEdge = 0;
+  const frontN = new Int32Array(nN); let nFront = 0;
+  const hotW = new Float32Array(hot.length); let hotSum = 0;
+  const localB = new Int32Array(bikes.length), localBW = new Float32Array(bikes.length); let nLocalB = 0, wLocalB = 0;
+  let fx = 0, fz = 0, hours = 12, night = 0, busy = 0.6, T = 0, frame = 0, warming = false, areaFactor = 1;
+  let lfx = 1e9, lfz = 1e9, lastListH = -1, areaWeight = 0;
+  const AREA_REF = options.areaRef ?? 330; // the summed node weight of a busy stretch of Comm Ave (Marsh Plaza: about 390)
+
+  function refreshLists() {
+    nLocal = 0; wLocal = 0; nEdge = 0; nFront = 0;
+    const R2 = R * R, Re = (R * 0.8) ** 2;
+    let wsum = 0;
+    for (let n = 0; n < nN; n++) {
+      const dx = nX[n] - fx, dz = nZ[n] - fz, d2 = dx * dx + dz * dz;
+      if (d2 > R2) continue;
+      const w = places.nodeDay[n] * (1 - night) + places.nodeNight[n] * night;
+      if (w <= 0) continue;
+      wsum += w;
+      if (!places.onCrossing[n]) { localN[nLocal] = n; wLocal += w; localW[nLocal++] = wLocal; }
+      if (d2 > Re && d2 < (R * 0.97) ** 2 && !places.onCrossing[n]) edgeN[nEdge++] = n;
+      if (places.frontage[n]) frontN[nFront++] = n;
+    }
+    areaWeight = wsum;
+    areaFactor = clamp(wsum / AREA_REF, 0.3, 1);
+    hotSum = 0;
+    for (let k = 0; k < hot.length; k++) {
+      const h = hot[k], d = Math.hypot(h.x - fx, h.z - fz);
+      hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) : 0;
+      hotSum += hotW[k];
+    }
+    nLocalB = 0; wLocalB = 0;
+    for (const b of bikes) {
+      const dx = bikeMid[2 * b.id] - fx, dz = bikeMid[2 * b.id + 1] - fz;
+      if (dx * dx + dz * dz > RB * RB || b.kind === 'connector') continue;
+      const w = b.length * (b.kind === 'track' ? 3 : b.kind === 'lane' ? 2 : 0.6);
+      wLocalB += w; localB[nLocalB] = b.id; localBW[nLocalB++] = wLocalB;
+    }
+    lfx = fx; lfz = fz; lastListH = hours;
+  }
+  function pickWeighted(cum, n, total) {
+    const r = rng() * total;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; }
+    return lo;
+  }
+
+  // ---- route planning: A* on preallocated arrays ---------------------------------------------
+  const gS = new Float32Array(nN), parE = new Int32Array(nN), stamp = new Uint32Array(nN), closed = new Uint32Array(nN);
+  const heapN = new Int32Array(edges.length * 2 + 16), heapF = new Float32Array(edges.length * 2 + 16);
+  let stampNow = 0, hs = 0;
+  const tmpRoute = new Int32Array(4096), tmpEdge = new Int32Array(4096);
+  function heapPush(n, f) { let i = hs++; heapN[i] = n; heapF[i] = f; while (i > 0) { const p = (i - 1) >> 1; if (heapF[p] <= heapF[i]) break; const tn = heapN[p], tf = heapF[p]; heapN[p] = heapN[i]; heapF[p] = heapF[i]; heapN[i] = tn; heapF[i] = tf; i = p; } }
+  function heapPop() { const top = heapN[0]; hs--; if (hs > 0) { heapN[0] = heapN[hs]; heapF[0] = heapF[hs]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hs && heapF[l] < heapF[m]) m = l; if (r < hs && heapF[r] < heapF[m]) m = r; if (m === i) break; const tn = heapN[m], tf = heapF[m]; heapN[m] = heapN[i]; heapF[m] = heapF[i]; heapN[i] = tn; heapF[i] = tf; i = m; } } return top; }
+  /** Plan i's route from node a to node b. false if there is none (within the area). */
+  function plan(i, a, b) {
+    if (a < 0 || b < 0 || a === b) return false;
+    stampNow++; hs = 0;
+    const hx = nX[b], hz = nZ[b], lim2 = (R + 60) ** 2;
+    gS[a] = 0; stamp[a] = stampNow; parE[a] = -1;
+    heapPush(a, Math.hypot(nX[a] - hx, nZ[a] - hz));
+    let found = false, it = 0;
+    while (hs > 0 && it++ < 6000) {
+      const v = heapPop();
+      if (closed[v] === stampNow) continue;
+      closed[v] = stampNow;
+      if (v === b) { found = true; break; }
+      for (let k = W.adjStart[v]; k < W.adjStart[v + 1]; k++) {
+        const e = edges[W.adjEdge[k]], o = e.a === v ? e.b : e.a;
+        if (closed[o] === stampNow || places.banned[e.id]) continue;
+        const ox = nX[o] - fx, oz = nZ[o] - fz;
+        if (ox * ox + oz * oz > lim2) continue;
+        const c = e.kind === 'crossing' ? e.length * 1.4 + 7 : roadEdge[e.id] ? e.length * 1.4 + 5 : e.kind === 'steps' ? e.length * 1.3 : e.length;
+        const g = gS[v] + c;
+        if (stamp[o] !== stampNow || g < gS[o]) { stamp[o] = stampNow; gS[o] = g; parE[o] = e.id; heapPush(o, g + Math.hypot(nX[o] - hx, nZ[o] - hz)); }
+      }
+    }
+    if (!found) return false;
+    let n = 0, v = b;
+    while (v !== a && n < 4095) { const e = edges[parE[v]]; tmpRoute[n] = v; tmpEdge[n] = e.id; n++; v = e.a === v ? e.b : e.a; }
+    tmpRoute[n++] = a;
+    // reverse into the walker's route (truncated: it replans at the end)
+    const len = Math.min(n, MR), base = i * MR;
+    for (let k = 0; k < len; k++) { rN[base + k] = tmpRoute[n - 1 - k]; rE[base + k] = k < n - 1 ? tmpEdge[n - 2 - k] : -1; }
+    rLen[i] = len; rK[i] = 0; cleared[i] = -1;
+    dest[i] = b;
+    return true;
+  }
+
+  /** Half the usable width of walk edge e (how far a walker may stray from its line). */
+  function halfWidth(e) {
+    let v = hwCache[e];
+    if (v === v) return v;
+    const ed = edges[e];
+    if (ed.kind === 'crossing') { const c = crossings[ed.crossing]; v = c ? Math.max(0.3, c.width / 2 - 0.45) : 0.8; }
+    else if (roadEdge[e]) v = 0.3; // an unmarked crossing: keep to the line
+    else {
+      v = ed.kind === 'plaza' ? 3 : ed.kind === 'steps' ? 0.8 : 1.6;
+      for (let k = 0; k <= 2; k++) {
+        const t = ed.length < 3 ? 0.5 : k / 2;
+        const px = nX[ed.a] + (nX[ed.b] - nX[ed.a]) * t, pz = nZ[ed.a] + (nZ[ed.b] - nZ[ed.a]) * t;
+        const c = collision.clearance(px, pz, 0, 1.8, 4);
+        v = Math.min(v, c - 0.4);
+        v = Math.min(v, places.roadClear(px, pz) - 0.55);
+        const rs = places.railSlack(px, pz);
+        if (rs < 5) v = Math.min(v, Math.max(0, rs + 0.1));
+      }
+      v = clamp(v, 0, 3);
+    }
+    hwCache[e] = v;
+    return v;
+  }
+
+  // ---- spawning ---------------------------------------------------------------------------
+  function freeSlot() { for (let i = 0; i < N; i++) if (!state[i]) return i; return -1; }
+  function initWalker(i) {
+    state[i] = ST.walk; act[i] = ACT.none; leader[i] = -1; gsize[i] = 1; gslot[i] = 0;
+    spotOf[i] = -1; waitKey[i] = -1; waitBit[i] = -1; enteredX[i] = -1; onEdgeCrossing[i] = -1;
+    trait[i] = rng();
+    pref[i] = 1.12 + rng() * 0.5 + (rng() < 0.08 ? 0.45 : 0);
+    lat[i] = (rng() + rng() - 1) * 0.75;
+    dyn[i] = 0; dynT[i] = 0; still[i] = 0; stuck[i] = 0; waited[i] = 0; timer[i] = 0;
+    jay[i] = rng() < P.jayShare ? 1 : 0;
+    phoneWait[i] = rng() < 0.4 ? 1 : 0;
+    look[i] = (rng() * 65535) | 0;
+    vx[i] = vz[i] = speed[i] = 0; y[i] = 0;
+    pose[i] = POSE.walk; idlePose[i] = POSE.stand;
+    alive++;
+  }
+  function kill(i) {
+    if (!state[i]) return;
+    releaseWait(i);
+    if (spotOf[i] >= 0 && spotOcc[spotOf[i]] === i) spotOcc[spotOf[i]] = -1;
+    spotOf[i] = -1;
+    state[i] = ST.dead; alive--;
+    // followers of a leader that leaves: go with it when unseen, else walk on alone
+    for (let j = 0; j < N; j++) {
+      if (state[j] && leader[j] === i) {
+        if (!isVisible(x[j], z[j]) || warming) kill(j);
+        else { leader[j] = -1; gsize[j] = 1; state[j] = ST.walk; newDestination(j, nearestNode(j)); }
+      }
+    }
+  }
+  /** The nearest walk node i can walk to in a straight line (not across a road or a fence). */
+  const nearestNode = (i) => places.nearestClearNode(x[i], z[i], 40);
+  let viewFn = () => false;
+  /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
+  const isVisible = (px, pz) => !warming && viewFn(px, pz);
+
+  /** Choose where i goes from node `from` and plan it. */
+  function newDestination(i, from) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const r = rng();
+      let b = -1, g = GOAL.edge, sp = -1;
+      const pHot = 0.5 * (1 - 0.5 * night), pFront = 0.28;
+      if (r < pHot && hotSum > 0) {
+        let pick = rng() * hotSum, hi = 0;
+        for (; hi < hot.length - 1; hi++) { pick -= hotW[hi]; if (pick <= 0 && hotW[hi] > 0) break; }
+        const h = hot[hi];
+        if (hotW[hi] <= 0) continue;
+        if (h.kind === 'platform' || h.kind === 'bus' || (h.kind === 'plaza' && rng() < 0.3) || (h.kind === 'dorm' && rng() < 0.35)) {
+          sp = freeSpotAt(hi, h.kind === 'plaza' ? SPOT.sit : h.kind === 'dorm' ? SPOT.stand : -1);
+          if (sp >= 0) { b = spots.node[sp]; g = GOAL.spot; }
+        }
+        if (b < 0 && h.kind === 'plaza') {
+          if (places.plazaPoint(hi, rng, pt)) {
+            b = net.nearestWalkNode(pt.x, pt.z, 40); g = GOAL.wander;
+            if (b >= 0 && !straightClear(nX[b], nZ[b], pt.x, pt.z)) b = -1;
+          }
+        }
+        if (b < 0 && h.pairs?.length) {
+          // across a busy crosswalk: to whichever end is farther from here
+          const k = ((rng() * (h.pairs.length >> 1)) | 0) * 2, p0 = h.pairs[k], p1 = h.pairs[k + 1];
+          b = Math.hypot(nX[p0] - nX[from], nZ[p0] - nZ[from]) > Math.hypot(nX[p1] - nX[from], nZ[p1] - nZ[from]) ? p0 : p1;
+          g = GOAL.through;
+        }
+        if (b < 0 && h.nodes.length) { b = h.nodes[(rng() * h.nodes.length) | 0]; g = GOAL.through; }
+      } else if (r < pHot + pFront && nFront) { b = frontN[(rng() * nFront) | 0]; g = GOAL.front; }
+      else if (nEdge) { b = edgeN[(rng() * nEdge) | 0]; g = GOAL.edge; }
+      if (b < 0 || b === from) continue;
+      if (Math.hypot(nX[b] - nX[from], nZ[b] - nZ[from]) < 20 && g !== GOAL.spot && g !== GOAL.wander) continue;
+      if (!plan(i, from, b)) continue;
+      goal[i] = g;
+      if (g === GOAL.spot) { spotOf[i] = sp; spotOcc[sp] = i; }
+      if (g === GOAL.wander) { tx[i] = pt.x; tz[i] = pt.z; }
+      state[i] = ST.walk;
+      return true;
+    }
+    return false;
+  }
+  const pt = { x: 0, z: 0 };
+  /** A straight walk from a to b stays off roads and out of buildings. */
+  function straightClear(ax, az, bx, bz) {
+    const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 1.5);
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      if (places.roadClear(px, pz) < 0.2 || !collision.isFree(px, pz, 0.2)) return false;
+    }
+    return true;
+  }
+  function freeSpotAt(hi, kind) {
+    let n = 0, pick = -1;
+    for (let s = 0; s < spots.n; s++) {
+      if (spots.hot[s] !== hi || spotOcc[s] >= 0 || (kind >= 0 && spots.kind[s] !== kind)) continue;
+      n++; if (rng() * n < 1) pick = s;
+    }
+    return pick;
+  }
+
+  /** A walker on a route, warm: placed `frac` of the way along. Optionally with companions. */
+  function spawnWalking(from, frac, allowGroup) {
+    const i = freeSlot(); if (i < 0) return -1;
+    initWalker(i);
+    x[i] = nX[from]; z[i] = nZ[from];
+    if (!newDestination(i, from)) { state[i] = ST.dead; alive--; return -1; }
+    if (frac > 0) placeAlong(i, frac);
+    else { const base = i * MR; const a = rN[base], b2 = rN[base + 1]; hd[i] = Math.atan2(-(nX[b2] - nX[a]), -(nZ[b2] - nZ[a])); }
+    // companions: pairs and threes walk side by side
+    if (allowGroup && goal[i] !== GOAL.spot) {
+      const r = rng(), size = r < 0.16 ? 2 : r < 0.21 ? 3 : 1;
+      if (size > 1) {
+        gsize[i] = size; gslot[i] = size === 2 ? -0.38 : 0;
+        for (let m = 1; m < size; m++) {
+          const j = freeSlot(); if (j < 0) break;
+          initWalker(j);
+          leader[j] = i; gsize[j] = size; state[j] = ST.follow;
+          gslot[j] = size === 2 ? 0.38 : m === 1 ? -0.72 : 0.72;
+          const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
+          x[j] = x[i] + c * (gslot[j] - gslot[i]) * 1; z[j] = z[i] - s * (gslot[j] - gslot[i]);
+          hd[j] = hd[i]; pref[j] = pref[i];
+        }
+        // groups amble
+        pref[i] = Math.min(pref[i], 1.3);
+      }
+    }
+    return i;
+  }
+  function placeAlong(i, frac) {
+    const base = i * MR, n = rLen[i];
+    let total = 0;
+    for (let k = 0; k < n - 1; k++) total += Math.hypot(nX[rN[base + k + 1]] - nX[rN[base + k]], nZ[rN[base + k + 1]] - nZ[rN[base + k]]);
+    let d = total * frac;
+    for (let k = 0; k < n - 1; k++) {
+      const a = rN[base + k], b = rN[base + k + 1], L = Math.hypot(nX[b] - nX[a], nZ[b] - nZ[a]);
+      if (d <= L || k === n - 2) {
+        // never start in the middle of a crossing: move to its far end
+        const e = rE[base + k];
+        let t = L > 0 ? Math.min(1, d / L) : 0;
+        if (roadEdge[e]) t = 1;
+        const ex = (nX[b] - nX[a]) / (L || 1), ez = (nZ[b] - nZ[a]) / (L || 1);
+        const hw = halfWidth(e), off = clamp(lat[i] * hw + 0.25 * hw, -hw, hw);
+        x[i] = nX[a] + ex * L * t - ez * off; z[i] = nZ[a] + ez * L * t + ex * off;
+        hd[i] = Math.atan2(-ex, -ez);
+        rK[i] = t >= 1 && k < n - 2 ? k + 1 : k;
+        if (!collision.isFree(x[i], z[i], BODY)) { x[i] = nX[a] + ex * L * t; z[i] = nZ[a] + ez * L * t; }
+        vx[i] = ex * pref[i]; vz[i] = ez * pref[i]; speed[i] = pref[i];
+        return;
+      }
+      d -= L;
+    }
+  }
+
+  /** Someone sitting, standing or waiting at spot s (warm start). */
+  function spawnAtSpot(s, remaining) {
+    const i = freeSlot(); if (i < 0) return -1;
+    initWalker(i);
+    x[i] = spots.x[s]; z[i] = spots.z[s]; hd[i] = spots.h[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s]; y[i] = spots.y[s];
+    settleAtSpot(i, s);
+    timer[i] = remaining;
+    return i;
+  }
+  function settleAtSpot(i, s) {
+    spotOf[i] = s; spotOcc[s] = i;
+    state[i] = ST.idle; act[i] = ACT.spot;
+    tx[i] = spots.x[s]; tz[i] = spots.z[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s];
+    const k = spots.kind[s];
+    idlePose[i] = k === SPOT.sit ? POSE.sit : k === SPOT.stand ? (rng() < 0.5 ? POSE.stand : POSE.phone) : (rng() < 0.45 ? POSE.phone : POSE.wait);
+    timer[i] = k === SPOT.sit ? 60 + rng() * 360 : k === SPOT.stand ? 30 + rng() * 120 : 1e9; // platforms and stops: until the ride comes
+    if (k === SPOT.bus) timer[i] = 120 + rng() * 400; // some give up and walk
+  }
+
+  /** A standing group on a plaza (warm start, or a walking group that stops to talk). */
+  function formStandingGroup(i, cx, cz, duration) {
+    const size = gsize[i];
+    const a0 = rng() * TAU;
+    const members = [i];
+    for (let j = 0; j < N; j++) if (state[j] && leader[j] === i) members.push(j);
+    const rad = size === 2 ? 0.42 : 0.55;
+    members.forEach((m, k) => {
+      const a = a0 + (k / members.length) * TAU;
+      tx[m] = cx + Math.cos(a) * rad; tz[m] = cz + Math.sin(a) * rad;
+      tYaw[m] = Math.atan2(-(cx - tx[m]), -(cz - tz[m])) + (rng() - 0.5) * 0.5;
+      ty[m] = places.groundY(tx[m], tz[m]);
+      state[m] = ST.goto; act[m] = ACT.groupStand;
+      idlePose[m] = rng() < 0.25 ? POSE.phone : POSE.stand;
+      timer[m] = duration;
+    });
+  }
+  function spawnStandingGroup(hi) {
+    if (!places.plazaPoint(hi, rng, pt)) return;
+    const size = rng() < 0.55 ? 2 : rng() < 0.7 ? 3 : 4;
+    const i = freeSlot(); if (i < 0) return;
+    initWalker(i);
+    gsize[i] = size;
+    x[i] = pt.x; z[i] = pt.z;
+    for (let m = 1; m < size; m++) {
+      const j = freeSlot(); if (j < 0) break;
+      initWalker(j); leader[j] = i; gsize[j] = size; state[j] = ST.follow; gslot[j] = m % 2 ? 0.6 : -0.6;
+      x[j] = pt.x; z[j] = pt.z;
+    }
+    formStandingGroup(i, pt.x, pt.z, 20 + rng() * 200);
+    // already standing
+    for (let j = 0; j < N; j++) if (state[j] && (j === i || leader[j] === i)) { x[j] = tx[j]; z[j] = tz[j]; hd[j] = tYaw[j]; y[j] = ty[j]; state[j] = ST.idle; }
+  }
+
+  // ---- population targets -------------------------------------------------------------------
+  function targets() {
+    const walking = Math.round(P.capacity * 0.68 * busy * areaFactor);
+    return walking;
+  }
+  function countWalking() { let n = 0; for (let i = 0; i < N; i++) if (state[i] && act[i] !== ACT.spot && act[i] !== ACT.groupStand) n++; return n; }
+
+  // ---- crossings ----------------------------------------------------------------------------
+  // vehicles near the focus, from last frame's obstacles
+  const vList = new Int32Array(1024); let nV = 0, player = -1;
+  let OB = null;
+  function gatherVehicles(ob) {
+    OB = ob; nV = 0; player = -1;
+    if (!ob) return;
+    const r2 = (R + 40) ** 2;
+    for (let k = 0; k < ob.count; k++) {
+      const kind = ob.kind[k];
+      if (kind === K.player) { player = k; continue; }
+      if (kind === K.person) continue;
+      const dx = ob.x[k] - fx, dz = ob.z[k] - fz;
+      if (dx * dx + dz * dz > r2 || nV >= vList.length) continue;
+      vList[nV++] = k;
+    }
+  }
+  /** No vehicle on, or reaching within `horizon` s, the crossing c. */
+  function roadClear(c, horizon) { return roadClearSeg(c.a[0], c.a[1], c.b[0], c.b[1], horizon); }
+  function roadClearSeg(ax, az, bx, bz, horizon) {
+    if (!OB) return true;
+    const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez;
+    for (let q = 0; q < nV; q++) {
+      const k = vList[q], kind = OB.kind[k];
+      if (kind !== K.car && kind !== K.bus && kind !== K.train && kind !== K.bike) continue;
+      const ox = OB.x[k], oz = OB.z[k];
+      let t = L2 > 0 ? ((ox - ax) * ex + (oz - az) * ez) / L2 : 0; t = clamp(t, 0, 1);
+      const cx = ax + ex * t, cz = az + ez * t, dx = cx - ox, dz = cz - oz;
+      const d = Math.hypot(dx, dz) - OB.hl[k];
+      if (d > 80) continue;
+      if (d < 2.5) return false;
+      const sp = Math.hypot(OB.vx[k], OB.vz[k]);
+      if (sp < 0.3) continue;
+      const closing = (OB.vx[k] * dx + OB.vz[k] * dz) / (Math.hypot(dx, dz) || 1);
+      if (closing > 0.3 && d / closing < horizon) return false;
+    }
+    return true;
+  }
+  function walkState(cid) { return signals ? signals.crossingAt(cid, T) : null; }
+  /** May i start across crossing edge e from node `from`? sets jay flag in `goJay`. */
+  let goJay = 0;
+  function canCross(i, e) {
+    goJay = 0;
+    const ed = edges[e], c = ed.crossing != null ? crossings[ed.crossing] : null;
+    if (!c) return roadClearSeg(nX[ed.a], nZ[ed.a], nX[ed.b], nZ[ed.b], 4.5); // unmarked: look both ways
+    const s = walkState(c.id);
+    if (s === 'walk') return roadClear(c, 0.8);
+    if (s === 'flash' || s === 'stop') {
+      if (c.rail || !jay[i] || waited[i] < 2.5 || warming) return false;
+      if (signals.holdAt && c.rail) return false;
+      if (roadClear(c, 9)) { goJay = 1; return true; }
+      return false;
+    }
+    return roadClear(c, 4.5);
+  }
+  function releaseWait(i) {
+    if (waitKey[i] >= 0 && waitBit[i] >= 0) waitMask[waitKey[i]] &= ~(1 << waitBit[i]);
+    waitKey[i] = -1; waitBit[i] = -1;
+  }
+  /** Stand in a loose cluster at the kerb before route segment k+1 (a crossing). */
+  function startWaiting(i, k) {
+    const base = i * MR, kerb = rN[base + k + 1], far = rN[base + k + 2], e = rE[base + k + 1];
+    const c = edges[e].crossing != null ? crossings[edges[e].crossing] : null;
+    let bit = -1;
+    if (c) {
+      const key = c.id * 2 + (kerb === c.walkA ? 0 : 1);
+      const m = waitMask[key];
+      for (let b = 0; b < 15; b++) if (!(m & (1 << b))) { bit = b; break; }
+      if (bit < 0) bit = 14 + ((rng() * 2) | 0);
+      waitMask[key] |= 1 << bit; waitKey[i] = key; waitBit[i] = bit;
+    } else bit = (rng() * 3) | 0;
+    const wx = nX[far] - nX[kerb], wz = nZ[far] - nZ[kerb], wl = Math.hypot(wx, wz) || 1;
+    const ux = wx / wl, uz = wz / wl, px = -uz, pz = ux;
+    const cols = [0, 1, -1, 2, -2];
+    const col = cols[bit % 5] * 0.72 + (rng() - 0.5) * 0.3, row = Math.floor(bit / 5);
+    const maxCol = c ? Math.max(0.6, c.width / 2 + 0.6) : 0.6;
+    const prevCross = rE[base + k] >= 0 && roadEdge[rE[base + k]] !== 0;
+    let back = prevCross ? 0.15 : 0.55 + row * 0.75 + rng() * 0.25;
+    let cc = clamp(col, -maxCol, maxCol);
+    let wx2 = nX[kerb] - ux * back + px * cc, wz2 = nZ[kerb] - uz * back + pz * cc;
+    if (!collision.isFree(wx2, wz2, BODY)) { cc *= 0.4; back = Math.min(back, 0.6); wx2 = nX[kerb] - ux * back + px * cc; wz2 = nZ[kerb] - uz * back + pz * cc; }
+    tx[i] = wx2; tz[i] = wz2; tYaw[i] = Math.atan2(-ux, -uz) + (rng() - 0.5) * 0.5;
+    state[i] = ST.waitX; waited[i] = 0;
+    idlePose[i] = phoneWait[i] ? POSE.phone : POSE.wait;
+  }
+
+  // ---- neighbour grid ---------------------------------------------------------------------------
+  const CELL = 2.5, GH = Math.ceil((2 * (R + 20)) / CELL), gHead = new Int32Array(GH * GH), gNext = new Int32Array(N);
+  let gx0 = 0, gz0 = 0;
+  function buildGrid() {
+    gHead.fill(-1);
+    gx0 = fx - (R + 20); gz0 = fz - (R + 20);
+    for (let i = 0; i < N; i++) {
+      if (!state[i]) continue;
+      const cx = Math.floor((x[i] - gx0) / CELL), cz = Math.floor((z[i] - gz0) / CELL);
+      if (cx < 0 || cz < 0 || cx >= GH || cz >= GH) { gNext[i] = -1; continue; }
+      const c = cz * GH + cx; gNext[i] = gHead[c]; gHead[c] = i;
+    }
+  }
+
+  /** Bodies never stay inside one another: pairs closer than MIN_GAP are pushed apart (sitters do not move). */
+  const MIN_GAP = 2 * BODY - 0.12;
+  function relaxOverlaps() {
+    for (let i = 0; i < N; i++) {
+      if (!state[i]) continue;
+      const cx = Math.floor((x[i] - gx0) / CELL), cz = Math.floor((z[i] - gz0) / CELL);
+      const gi = leader[i] >= 0 ? leader[i] : i;
+      for (let gzI = cz - 1; gzI <= cz + 1; gzI++) {
+        if (gzI < 0 || gzI >= GH) continue;
+        for (let gxI = cx - 1; gxI <= cx + 1; gxI++) {
+          if (gxI < 0 || gxI >= GH) continue;
+          for (let j = gHead[gzI * GH + gxI]; j >= 0; j = gNext[j]) {
+            if (j <= i || !state[j]) continue;
+            const dx = x[j] - x[i], dz = z[j] - z[i], d2 = dx * dx + dz * dz;
+            if (d2 >= MIN_GAP * MIN_GAP) continue;
+            const gj = leader[j] >= 0 ? leader[j] : j;
+            const gap = gi === gj ? 0.42 : MIN_GAP;
+            if (d2 >= gap * gap) continue;
+            const d = Math.sqrt(d2) || 1e-3, push = gap - d;
+            const ux = d2 > 1e-8 ? dx / d : ((i * 7 + j) & 1 ? 1 : -1), uz = d2 > 1e-8 ? dz / d : 0;
+            const fi = idlePose[i] === POSE.sit && state[i] === ST.idle, fj = idlePose[j] === POSE.sit && state[j] === ST.idle;
+            const wi = fi ? 0 : fj ? 1 : 0.5, wj = fj ? 0 : fi ? 1 : 0.5;
+            x[i] -= ux * push * wi; z[i] -= uz * push * wi;
+            x[j] += ux * push * wj; z[j] += uz * push * wj;
+          }
+        }
+      }
+    }
+  }
+
+  // ---- per-walker step ------------------------------------------------------------------------
+  const carrot = { x: 0, z: 0, k: 0, ux: 0, uz: 0, hw: 0, end: 0 };
+  /** The point LOOK ahead of i on its route, offset to its lane. */
+  function computeCarrot(i, along, k, lookAhead) {
+    const base = i * MR, n = rLen[i];
+    let rem = along + lookAhead, kk = k;
+    for (;;) {
+      const a = rN[base + kk], b = rN[base + kk + 1];
+      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = Math.hypot(ex, ez) || 1e-3;
+      // stop the carrot at a kerb this walker has not been cleared to cross
+      const nextIsCross = kk + 1 < n - 1 && roadEdge[rE[base + kk + 1]] !== 0 && cleared[i] !== kk + 1;
+      const last = kk >= n - 2;
+      if (rem <= L || last || nextIsCross) {
+        const t = Math.min(rem, L);
+        const hw = halfWidth(rE[base + kk]);
+        const ux = ex / L, uz = ez / L;
+        const off = clamp(lat[i] * hw + 0.3 * hw + dyn[i], -hw - 0.15, hw + 0.15);
+        carrot.x = nX[a] + ux * t - uz * off; carrot.z = nZ[a] + uz * t + ux * off;
+        carrot.ux = ux; carrot.uz = uz; carrot.hw = hw; carrot.k = kk;
+        carrot.end = (last || nextIsCross) && rem >= L ? 1 : 0;
+        return carrot;
+      }
+      rem -= L; kk++;
+    }
+  }
+
+  function steer(i, dt, desX, desZ, vmax, mode) {
+    // mode 0 route walker, 1 goto/follow, 2 idle (only pushed)
+    let sepX = 0, sepZ = 0, capV = vmax, dodge = 0;
+    const px = x[i], pz = z[i];
+    const fwdX = speed[i] > 0.2 ? vx[i] / speed[i] : -Math.sin(hd[i]), fwdZ = speed[i] > 0.2 ? vz[i] / speed[i] : -Math.cos(hd[i]);
+    const cx = Math.floor((px - gx0) / CELL), cz = Math.floor((pz - gz0) / CELL);
+    const myLeader = leader[i] >= 0 ? leader[i] : i;
+    for (let gzI = cz - 1; gzI <= cz + 1; gzI++) {
+      if (gzI < 0 || gzI >= GH) continue;
+      for (let gxI = cx - 1; gxI <= cx + 1; gxI++) {
+        if (gxI < 0 || gxI >= GH) continue;
+        for (let j = gHead[gzI * GH + gxI]; j >= 0; j = gNext[j]) {
+          if (j === i) continue;
+          const dx = x[j] - px, dz = z[j] - pz, d2 = dx * dx + dz * dz;
+          if (d2 > 9) continue;
+          const d = Math.sqrt(d2) || 1e-3;
+          const same = (leader[j] >= 0 ? leader[j] : j) === myLeader;
+          const minD = same ? 0.5 : 2 * BODY + 0.16;
+          if (d < minD) { const k = (minD - d) / minD * (same ? 1.2 : 2.6); sepX -= dx / d * k; sepZ -= dz / d * k; }
+          if (same || mode === 2) continue;
+          const ahead = dx * fwdX + dz * fwdZ;
+          if (ahead <= 0.05) continue;
+          const side = -dx * fwdZ + dz * fwdX; // > 0: j is to my right... (right = (-fz, fx))
+          const ovx = vx[j], ovz = vz[j];
+          const towards = ovx * fwdX + ovz * fwdZ;
+          if (Math.abs(side) < 0.75 && ahead < 3.2) {
+            if (towards < -0.25) {
+              // head on: both keep right
+              dodge = Math.max(dodge, 0.75 - Math.abs(side) * 0.3);
+            } else {
+              // same way and slower: follow, or pass on the left
+              const vj = Math.max(0, towards);
+              if (ahead < 1.6) capV = Math.min(capV, vj + Math.max(0, ahead - 0.75) * 1.2);
+              if (vj < vmax - 0.25 && ahead < 2.5) dodge = Math.min(dodge, -0.6);
+              if (state[j] === ST.idle || state[j] === ST.waitX) dodge += side > 0 ? -0.9 : 0.9;
+            }
+          }
+        }
+      }
+    }
+    // the player: step aside, never through
+    if (player >= 0 && OB) {
+      const dx = OB.x[player] - px, dz = OB.z[player] - pz, d = Math.hypot(dx, dz) || 1e-3, minD = BODY + OB.r[player] + 0.1;
+      if (d < minD) { const k = (minD - d) / minD * 3; sepX -= dx / d * k; sepZ -= dz / d * k; }
+      if (mode !== 2 && d < 4) {
+        const ahead = dx * fwdX + dz * fwdZ, side = -dx * fwdZ + dz * fwdX;
+        if (ahead > 0 && Math.abs(side) < 1.1) {
+          dodge += side >= 0 ? -1.1 : 1.1;
+          if (ahead < 1.2) capV = Math.min(capV, 0.5);
+        }
+      }
+    }
+    // vehicles: never into one
+    let blocked = 0;
+    if (OB && mode !== 2) {
+      const lx = px + desX * 0.9, lz = pz + desZ * 0.9;
+      for (let q = 0; q < nV; q++) {
+        const k = vList[q];
+        const ddx = OB.x[k] - px, ddz = OB.z[k] - pz, rr = OB.r[k] + 3;
+        if (ddx * ddx + ddz * ddz > rr * rr) continue;
+        if (OB.kind[k] === K.bike && state[i] !== ST.walk) continue;
+        if (insideBox(k, lx, lz, 0.45) || insideBox(k, px + desX * 0.35, pz + desZ * 0.35, 0.35)) blocked = 1;
+        if (insideBox(k, px, pz, 0.2)) { sepX += boxPushX * 2; sepZ += boxPushZ * 2; }
+      }
+    }
+    if (blocked) capV = 0;
+    SV.sepX = sepX; SV.sepZ = sepZ; SV.capV = capV; SV.dodge = dodge;
+    return SV;
+  }
+  const SV = { sepX: 0, sepZ: 0, capV: 0, dodge: 0 };
+  let boxPushX = 0, boxPushZ = 0;
+  function insideBox(k, px, pz, pad) {
+    const dx = px - OB.x[k], dz = pz - OB.z[k];
+    if (!OB.box[k]) { const d = Math.hypot(dx, dz), r = OB.r[k] + pad; if (d < r) { boxPushX = dx / (d || 1); boxPushZ = dz / (d || 1); return true; } return false; }
+    const h = OB.heading[k], s = Math.sin(h), c = Math.cos(h);
+    const f = -dx * s - dz * c, rt = dx * c - dz * s;
+    const hl = OB.hl[k] + pad, hw = OB.hw[k] + pad;
+    if (Math.abs(f) < hl && Math.abs(rt) < hw) {
+      if (hl - Math.abs(f) < hw - Math.abs(rt)) { const sg = Math.sign(f) || 1; boxPushX = -s * sg; boxPushZ = -c * sg; }
+      else { const sg = Math.sign(rt) || 1; boxPushX = c * sg; boxPushZ = -s * sg; }
+      return true;
+    }
+    return false;
+  }
+
+  function integrate(i, dt, dvx, dvz, accel) {
+    const k = Math.min(1, dt * accel);
+    vx[i] += (dvx - vx[i]) * k; vz[i] += (dvz - vz[i]) * k;
+    const sp = Math.hypot(vx[i], vz[i]);
+    speed[i] = sp;
+    const x0 = x[i], z0 = z[i];
+    x[i] += vx[i] * dt; z[i] += vz[i] * dt;
+    if (sp > 0.15) {
+      const target = Math.atan2(-vx[i], -vz[i]);
+      const d = wrap(target - hd[i]), mx = 5 * dt;
+      hd[i] = wrap(hd[i] + clamp(d, -mx, mx));
+    }
+    // walls: checked a third of the frames each, staggered
+    if ((i + frame) % 3 === 0 && !collision.isFree(x[i], z[i], BODY - 0.04)) {
+      const r = collision.resolve(x[i], z[i], BODY);
+      // a big jump means the wall was thin (a fence) and the way out is the far side: stay put
+      if (Math.hypot(r.x - x0, r.z - z0) > 0.6 && collision.isFree(x0, z0, BODY - 0.08)) { x[i] = x0; z[i] = z0; vx[i] = vz[i] = 0; }
+      else { x[i] = r.x; z[i] = r.z; }
+      lat[i] *= 0.7; dyn[i] *= 0.5;
+    }
+    // platforms: never over the edge onto the tracks
+    if ((i + frame) % 2 === 0 && onEdgeCrossing[i] === -1 && places.keepOffTracks(x[i], z[i], kot, act[i] === ACT.vanish ? 0.25 : 0.3)) { x[i] = kot.x; z[i] = kot.z; }
+    still[i] = sp < 0.08 ? still[i] + dt : 0;
+  }
+  const kot = { x: 0, z: 0 };
+
+  function turnTo(i, dt, yaw) { const d = wrap(yaw - hd[i]), mx = 3 * dt; hd[i] = wrap(hd[i] + clamp(d, -mx, mx)); }
+
+  function stepRoute(i, dt) {
+    const base = i * MR, n = rLen[i];
+    let k = rK[i];
+    // progress along the route: advance past nodes we have reached or passed
+    let along = 0;
+    for (let guard = 0; guard < 6; guard++) {
+      const a = rN[base + k], b = rN[base + k + 1];
+      const ex = nX[b] - nX[a], ez = nZ[b] - nZ[a], L = Math.hypot(ex, ez) || 1e-3;
+      along = ((x[i] - nX[a]) * ex + (z[i] - nZ[a]) * ez) / L;
+      const db = Math.hypot(x[i] - nX[b], z[i] - nZ[b]);
+      const nextCross = k + 1 < n - 1 && roadEdge[rE[base + k + 1]] !== 0;
+      if (k < n - 2 && (along >= L - 0.15 || (db < 1.4 && !nextCross))) {
+        if (nextCross && cleared[i] !== k + 1) break; // decided at the kerb below
+        // cleared on 'walk' but held up since, and now it shows stop: wait for the next one
+        if (nextCross && !goJayOf[i] && walkState(edges[rE[base + k + 1]].crossing) === 'stop') { rK[i] = k; cleared[i] = -1; startWaiting(i, k); return; }
+        k++;
+        const e = rE[base + k];
+        if (edges[e].kind === 'crossing') { onEdgeCrossing[i] = edges[e].crossing; enteredX[i] = edges[e].crossing; enteredAt[i] = T; enteredJay[i] = goJayOf[i]; }
+        else onEdgeCrossing[i] = roadEdge[e] ? -2 : -1; // -2: an unmarked crossing
+        continue;
+      }
+      break;
+    }
+    rK[i] = k;
+    // the kerb: decide before stepping onto a crossing
+    if (k + 1 < n - 1 && cleared[i] !== k + 1 && roadEdge[rE[base + k + 1]] !== 0) {
+      const b = rN[base + k + 1];
+      const db = Math.hypot(x[i] - nX[b], z[i] - nZ[b]);
+      if (db < 3.2) {
+        if (canCross(i, rE[base + k + 1])) { cleared[i] = k + 1; goJayOf[i] = goJay; }
+        else { startWaiting(i, k); return; }
+      }
+    }
+    // the end of the route
+    const aE = rN[base + n - 1];
+    const dEnd = Math.hypot(x[i] - nX[aE], z[i] - nZ[aE]);
+    if ((k >= n - 2 && dEnd < 1.3) || n < 2) { arrive(i); return; }
+
+    const c = computeCarrot(i, along, k, P.look);
+    let dx = c.x - x[i], dz = c.z - z[i];
+    const dl = Math.hypot(dx, dz) || 1e-3;
+    dx /= dl; dz /= dl;
+    const onX = onEdgeCrossing[i] >= 0;
+    let v = pref[i] * (onX ? 1.15 : 1);
+    if (c.end) v = Math.min(v, 0.4 + dl * 0.8);
+    const s = steer(i, dt, dx * v, dz * v, v, 0);
+    // lane changes: dodge toward the target lateral offset, slowly
+    const tgt = s.dodge;
+    dynT[i] = tgt;
+    const rate = 1.1 * dt;
+    dyn[i] += clamp(tgt - dyn[i], -rate, rate);
+    if (Math.abs(tgt) < 0.05) dyn[i] *= 1 - 0.4 * dt;
+    let sp = Math.min(v, s.capV);
+    integrate(i, dt, dx * sp + s.sepX, dz * sp + s.sepZ, 3.5);
+    // stuck: yield by index, then reroute, then (unseen) vanish
+    if (speed[i] < 0.15) {
+      stuck[i] += dt;
+      if (stuck[i] > 2.5 && (i & 1)) dyn[i] += (i & 2 ? 1 : -1) * 0.8 * dt;
+      if (stuck[i] > 25) { stuck[i] = 0; if (!isVisible(x[i], z[i])) kill(i); else newDestination(i, nearestNode(i)); }
+    } else stuck[i] = Math.max(0, stuck[i] - dt * 2);
+    pose[i] = POSE.walk;
+  }
+  const goJayOf = new Uint8Array(N);
+
+  function arrive(i) {
+    const g = goal[i];
+    onEdgeCrossing[i] = -1;
+    if (g === GOAL.spot && spotOf[i] >= 0) {
+      const s = spotOf[i];
+      state[i] = ST.goto; act[i] = ACT.spot; tx[i] = spots.x[s]; tz[i] = spots.z[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s];
+      return;
+    }
+    if (g === GOAL.wander) {
+      if (gsize[i] > 1 && leader[i] < 0) { formStandingGroup(i, tx[i], tz[i], 30 + rng() * 150); return; }
+      state[i] = ST.goto; act[i] = ACT.wander; tYaw[i] = hd[i] + (rng() - 0.5) * 2; ty[i] = places.groundY(tx[i], tz[i]);
+      idlePose[i] = rng() < 0.5 ? POSE.phone : POSE.stand; timer[i] = 4 + rng() * 25;
+      return;
+    }
+    if ((g === GOAL.front || g === GOAL.edge) && !isVisible(x[i], z[i])) { kill(i); return; }
+    // in view, or passing through: carry on somewhere else
+    if (!newDestination(i, rN[i * MR + rLen[i] - 1])) { if (!isVisible(x[i], z[i])) kill(i); else { state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 10; idlePose[i] = POSE.phone; tYaw[i] = hd[i]; } }
+  }
+
+  function stepGoto(i, dt) {
+    let dx = tx[i] - x[i], dz = tz[i] - z[i], d = Math.hypot(dx, dz);
+    if (still[i] > 5) {
+      // cannot get there (someone or something in the way)
+      if (d < 1.0 && act[i] !== ACT.vanish) { tx[i] = x[i]; tz[i] = z[i]; dx = dz = d = 0; }
+      else {
+        still[i] = 0;
+        if (act[i] === ACT.vanish && !isVisible(x[i], z[i])) { kill(i); return; }
+        if (spotOf[i] >= 0 && spotOcc[spotOf[i]] === i) spotOcc[spotOf[i]] = -1;
+        spotOf[i] = -1; act[i] = ACT.none;
+        if (!newDestination(i, nearestNode(i))) kill(i);
+        return;
+      }
+    }
+    if (d < 0.12 || (d < 0.6 && still[i] > 1.5) || (act[i] === ACT.spot && d < 1.0 && still[i] > 0.8)) {
+      vx[i] = vz[i] = speed[i] = 0; still[i] = 0;
+      if (act[i] === ACT.vanish) { kill(i); return; }
+      if (act[i] === ACT.route) { act[i] = ACT.none; if (!newDestination(i, nearestNode(i))) kill(i); return; }
+      if (d < 0.12 || act[i] === ACT.spot) { x[i] = tx[i]; z[i] = tz[i]; } // sit down where the seat is
+      state[i] = ST.idle;
+      if (act[i] === ACT.spot && spotOf[i] >= 0) settleAtSpot(i, spotOf[i]);
+      return;
+    }
+    let v = Math.min(pref[i] * 0.9, 0.25 + d * 0.9);
+    const ux = dx / d, uz = dz / d;
+    // never step off the kerb on the way (the road is crossed only on a route, at a crossing)
+    if (places.roadClear(x[i] + ux * 0.6, z[i] + uz * 0.6) < 0 && places.roadClear(x[i], z[i]) >= 0) v = 0;
+    const s = steer(i, dt, ux * v, uz * v, v, 1);
+    const sp = Math.min(v, s.capV);
+    // a dodge sideways from the straight line
+    const rx = -uz, rz = ux;
+    integrate(i, dt, ux * sp + rx * s.dodge * 0.5 + s.sepX * (d < 0.8 ? 0.3 : 1), uz * sp + rz * s.dodge * 0.5 + s.sepZ * (d < 0.8 ? 0.3 : 1), 4);
+    y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+    pose[i] = POSE.walk;
+  }
+
+  function leaveSpot(i) {
+    const s = spotOf[i];
+    if (s >= 0 && spotOcc[s] === i) spotOcc[s] = -1;
+    spotOf[i] = -1;
+    const n = s >= 0 ? spots.node[s] : nearestNode(i);
+    if (n < 0) { kill(i); return; }
+    // walk to the node first (off a platform, off a bench), then a route
+    state[i] = ST.goto; act[i] = ACT.route; tx[i] = nX[n]; tz[i] = nZ[n];
+  }
+
+  function stepIdle(i, dt) {
+    // stay put, face the way the spot faces; the player can nudge
+    const s = steer(i, dt, 0, 0, 0, 2);
+    vx[i] = vz[i] = 0;
+    if ((s.sepX || s.sepZ) && idlePose[i] !== POSE.sit) {
+      // make room: step apart (people standing never stay inside one another)
+      const nx = x[i] + clamp(s.sepX, -0.6, 0.6) * dt, nz = z[i] + clamp(s.sepZ, -0.6, 0.6) * dt;
+      if (places.roadClear(nx, nz) >= 0 && collision.isFree(nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
+    }
+    speed[i] = 0;
+    turnTo(i, dt, tYaw[i]);
+    y[i] = ty[i];
+    pose[i] = idlePose[i];
+    if (leader[i] >= 0) return; // a follower waits for its leader
+    timer[i] -= dt;
+    if (timer[i] <= 0) {
+      if (act[i] === ACT.groupStand) {
+        // the group walks on together
+        for (let j = 0; j < N; j++) if (state[j] && leader[j] === i) { state[j] = ST.follow; act[j] = ACT.none; }
+        act[i] = ACT.none;
+        if (!newDestination(i, nearestNode(i))) kill(i);
+        return;
+      }
+      if (act[i] === ACT.spot) { leaveSpot(i); return; }
+      act[i] = ACT.none;
+      if (!newDestination(i, nearestNode(i))) kill(i);
+    }
+  }
+
+  function stepWaitX(i, dt) {
+    waited[i] += dt;
+    const base = i * MR, k = rK[i];
+    const e = rE[base + k + 1];
+    if (canCross(i, e)) {
+      releaseWait(i);
+      cleared[i] = k + 1; goJayOf[i] = goJay; state[i] = ST.walk;
+      stepRoute(i, dt);
+      return;
+    }
+    // drift into the waiting place, then stand
+    const dx = tx[i] - x[i], dz = tz[i] - z[i], d = Math.hypot(dx, dz);
+    if (d > 0.1) {
+      const v = Math.min(1.1, d * 1.5);
+      const s = steer(i, dt, dx / d * v, dz / d * v, v, 1);
+      integrate(i, dt, dx / d * Math.min(v, s.capV) + s.sepX * 0.5, dz / d * Math.min(v, s.capV) + s.sepZ * 0.5, 4);
+      if (d < 0.5) turnTo(i, dt, tYaw[i]);
+      pose[i] = d < 0.35 ? idlePose[i] : POSE.walk;
+      if (d < 0.35) still[i] = 0;
+    } else { vx[i] = vz[i] = speed[i] = 0; turnTo(i, dt, tYaw[i]); pose[i] = idlePose[i]; still[i] = 0; }
+  }
+
+  function stepFollow(i, dt) {
+    const L = leader[i];
+    if (L < 0 || !state[L]) { leader[i] = -1; state[i] = ST.walk; if (!newDestination(i, nearestNode(i))) kill(i); return; }
+    if (state[L] === ST.goto && act[L] === ACT.groupStand) return; // set up by formStandingGroup
+    // formation beside the leader, at the leader's pace
+    const c = Math.cos(hd[L]), s = Math.sin(hd[L]);
+    // on a crossing the group closes up (crossings are narrow; a rail crossing is 3 m wide)
+    const off = (gslot[i] - gslot[L]) * (onEdgeCrossing[L] !== -1 ? 0.45 : 1);
+    let gx = x[L] + c * off + Math.sin(hd[L]) * 0.15, gz = z[L] - s * off + Math.cos(hd[L]) * 0.15;
+    // no room beside the leader (the kerb, a wall): fall in behind
+    if (onEdgeCrossing[L] === -1 && (places.roadClear(gx, gz) < 0.15 || !collision.isFree(gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
+    const dx = gx - x[i], dz = gz - z[i], d = Math.hypot(dx, dz);
+    const lv = speed[L];
+    const fwdX = -s, fwdZ = -c;
+    const leaderStill = state[L] === ST.waitX || state[L] === ST.idle || lv < 0.15;
+    if (d > 7 || (still[i] > 6 && !leaderStill)) {
+      // lost the group: carry on alone to the same place
+      leader[i] = -1; gsize[i] = 1; still[i] = 0; state[i] = ST.walk;
+      const from = nearestNode(i);
+      if (dest[L] < 0 || !plan(i, from, dest[L])) { if (!newDestination(i, from)) kill(i); } else goal[i] = GOAL.through;
+      return;
+    }
+    if (leaderStill && d < 0.3) {
+      vx[i] = vz[i] = speed[i] = 0; still[i] = 0;
+      turnTo(i, dt, hd[L] + (gslot[i] > 0 ? 0.4 : -0.4) * (state[L] === ST.idle ? 1 : 0.3));
+      pose[i] = state[L] === ST.waitX ? idlePose[L] : state[L] === ST.idle ? POSE.stand : POSE.stand;
+      y[i] = y[L];
+      return;
+    }
+    // velocity: the leader's, plus a correction toward the slot
+    let wx = (leaderStill ? 0 : vx[L]) + dx * 1.4, wz = (leaderStill ? 0 : vz[L]) + dz * 1.4;
+    const wl = Math.hypot(wx, wz), vmax = Math.max(lv * 1.25, 1.0) + 0.3;
+    if (wl > vmax) { wx *= vmax / wl; wz *= vmax / wl; }
+    const st = steer(i, dt, wx, wz, vmax, 1);
+    const k = st.capV < vmax ? st.capV / vmax : 1;
+    integrate(i, dt, wx * k + st.sepX * 0.6, wz * k + st.sepZ * 0.6, 5);
+    y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+    // so the test does not count a follower standing beside a waiting leader as stuck
+    if (leaderStill) still[i] = 0;
+    pose[i] = POSE.walk;
+    void fwdX; void fwdZ;
+  }
+
+  // ---- trains and buses: boarding and alighting --------------------------------------------
+  function stepTransit(dt) {
+    if (!layout) return;
+    for (let p = 0; p < platformOf.length; p++) dwellState[p] = -1;
+    for (const [si, side, arrive, depart, phase] of dwells) {
+      const u = mod(T - phase - arrive, SERVICE.headway);
+      const key = si * 2 + (side > 0 ? 0 : 1);
+      if (u < depart - arrive) dwellState[key] = u;
+    }
+    for (let key = 0; key < platformOf.length; key++) {
+      const pk = platformOf[key]; if (pk < 0) continue;
+      const pl = places.platforms[pk];
+      const u = dwellState[key];
+      if (u < 0) { dwellDone[key] = 0; continue; }
+      const h = hot[pl.hot];
+      if (Math.hypot(h.x - fx, h.z - fz) > R) continue;
+      // boarding: waiting people walk to the nearest door and are gone
+      if (u > 1.5 && u < 16) {
+        for (let i = 0; i < N; i++) {
+          if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0) continue;
+          const s = spotOf[i];
+          if (spots.kind[s] !== SPOT.platform || spots.hot[s] !== pl.hot) continue;
+          if (((i * 7 + key) % 10) / 10 > (u - 1.5) / 6) continue; // not all at once
+          spotOcc[s] = -1; spotOf[i] = -1;
+          doorPoint(pl, x[i], z[i]);
+          state[i] = ST.goto; act[i] = ACT.vanish; tx[i] = dp.x; tz[i] = dp.z;
+        }
+      }
+      // alighting: a few step out and walk off (once per dwell)
+      if (u > 2 && !dwellDone[key]) {
+        dwellDone[key] = 1;
+        const nOut = Math.round((1 + rng() * 5) * (0.4 + busy));
+        for (let m = 0; m < nOut; m++) {
+          const i = freeSlot(); if (i < 0) break;
+          if (pl.access < 0) break;
+          initWalker(i);
+          const st = layout.stops[pl.stop];
+          const s = st.s + (rng() - 0.5) * 40;
+          layout.at(s, lq);
+          const nx = lq.ox / lq.h * pl.side, nz = lq.oz / lq.h * pl.side;
+          x[i] = lq.x + nx * (lq.h + layout.D.platformEdge + 0.35); z[i] = lq.z + nz * (lq.h + layout.D.platformEdge + 0.35);
+          y[i] = places.groundY(x[i], z[i]);
+          hd[i] = Math.atan2(nx, nz);
+          state[i] = ST.goto; act[i] = ACT.route; tx[i] = nX[pl.access]; tz[i] = nZ[pl.access];
+          // first a step away from the doors
+          x[i] += nx * rng() * 0.6; z[i] += nz * rng() * 0.6;
+        }
+      }
+    }
+    // buses: a bus standing at a stop takes its queue
+    if (!OB) return;
+    for (let q = 0; q < nV; q++) {
+      const k = vList[q];
+      if (OB.kind[k] !== K.bus || Math.hypot(OB.vx[k], OB.vz[k]) > 0.3) continue;
+      for (let hi = 0; hi < hot.length; hi++) {
+        const h = hot[hi];
+        if (h.kind !== 'bus' || Math.hypot(OB.x[k] - h.x, OB.z[k] - h.z) > 12) continue;
+        for (let i = 0; i < N; i++) {
+          if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0 || spots.hot[spotOf[i]] !== hi) continue;
+          spotOcc[spotOf[i]] = -1; spotOf[i] = -1;
+          // the front door: the bus's front right corner
+          const s = Math.sin(OB.heading[k]), c = Math.cos(OB.heading[k]);
+          state[i] = ST.goto; act[i] = ACT.vanish;
+          tx[i] = OB.x[k] - s * (OB.hl[k] - 1.2) + c * (OB.hw[k] + 0.2); tz[i] = OB.z[k] - c * (OB.hl[k] - 1.2) - s * (OB.hw[k] + 0.2);
+        }
+      }
+    }
+  }
+  const lq = {}, dp = { x: 0, z: 0 };
+  function doorPoint(pl, px, pz) {
+    const st = layout.stops[pl.stop];
+    // doors every 6.5 m along the train standing at the platform middle
+    const p = layout.project(px, pz);
+    const k = Math.round((p.s - st.s) / 6.5);
+    const s = st.s + clamp(k, -3, 3) * 6.5;
+    layout.at(s, lq);
+    const nx = lq.ox / lq.h * pl.side, nz = lq.oz / lq.h * pl.side;
+    dp.x = lq.x + nx * (lq.h + layout.D.platformEdge + 0.3); dp.z = lq.z + nz * (lq.h + layout.D.platformEdge + 0.3);
+  }
+
+  // ---- cyclists ----------------------------------------------------------------------------
+  const bq = { x: 0, z: 0, heading: 0 };
+  function spawnBike(warm) {
+    let i = -1; for (let k = 0; k < NB; k++) if (!bAlive[k]) { i = k; break; }
+    if (i < 0 || !nLocalB) return;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const b = localB[pickWeighted(localBW, nLocalB, wLocalB)];
+      const bw0 = bikes[b];
+      let s = rng() * bw0.length;
+      if (!warm) {
+        // appear where nobody sees it
+        net.sampleLane(bw0, s, bq);
+        if (isVisible(bq.x, bq.z) || Math.hypot(bq.x - fx, bq.z - fz) < 60) continue;
+      }
+      bAlive[i] = 1; bw[i] = b; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
+      bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
+      bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
+      net.sampleLane(bw0, s, bq);
+      bh[i] = bq.heading; bx[i] = bq.x; bz[i] = bq.z;
+      return;
+    }
+  }
+  function stepBikes(dt) {
+    for (let i = 0; i < NB; i++) {
+      if (!bAlive[i]) continue;
+      const b = bikes[bw[i]];
+      let vT = bPref[i];
+      const fwdX = -Math.sin(bh[i]), fwdZ = -Math.cos(bh[i]);
+      // red at the junction ahead
+      const sl = bStopLane[b.id];
+      if (sl >= 0 && bObey[i] && signals) {
+        const gap = bStopS[b.id] - bs[i];
+        if (gap > -0.5 && gap < 30) {
+          const st = signals.laneAt(sl, T);
+          if (st === 'r' || (st === 'y' && gap > bv[i] * 1.2)) vT = Math.min(vT, Math.sqrt(Math.max(0, gap) * 2 * 2.2));
+        }
+      }
+      // people ahead (on or crossing the track)
+      const lx = bx[i] + fwdX * 3, lz = bz[i] + fwdZ * 3;
+      const cx = Math.floor((lx - gx0) / CELL), cz = Math.floor((lz - gz0) / CELL);
+      for (let gzI = cz - 2; gzI <= cz + 2; gzI++) for (let gxI = cx - 2; gxI <= cx + 2; gxI++) {
+        if (gzI < 0 || gxI < 0 || gzI >= GH || gxI >= GH) continue;
+        for (let j = gHead[gzI * GH + gxI]; j >= 0; j = gNext[j]) {
+          const dx = x[j] - bx[i], dz = z[j] - bz[i];
+          const ahead = dx * fwdX + dz * fwdZ, side = Math.abs(-dx * fwdZ + dz * fwdX);
+          if (ahead > 0.3 && ahead < 7 && side < 1.1) vT = Math.min(vT, Math.max(0, ahead - 1.6) * 0.9);
+        }
+      }
+      // vehicles and other bikes ahead
+      if (OB) {
+        for (let q = 0; q < nV; q++) {
+          const k = vList[q];
+          const ddx = OB.x[k] - bx[i], ddz = OB.z[k] - bz[i];
+          if (ddx * ddx + ddz * ddz > (OB.r[k] + 9) ** 2) continue;
+          if (OB.kind[k] === K.bike) continue; // bikes: below, from this frame
+          for (let a = 1.2; a <= 6; a += 1.6) {
+            if (insideBox(k, bx[i] + fwdX * a, bz[i] + fwdZ * a, 0.35)) { vT = Math.min(vT, Math.max(0, a - 1.4) * 0.8); break; }
+          }
+        }
+      }
+      for (let j = 0; j < NB; j++) {
+        if (j === i || !bAlive[j]) continue;
+        const dx = bx[j] - bx[i], dz = bz[j] - bz[i];
+        const ahead = dx * fwdX + dz * fwdZ, side = Math.abs(-dx * fwdZ + dz * fwdX);
+        if (ahead > 0 && ahead < 6 && side < 0.8) vT = Math.min(vT, bv[j] + (ahead - 2.5) * 0.8);
+      }
+      vT = Math.max(0, vT);
+      const acc = vT > bv[i] ? 1.4 : 3.5;
+      bv[i] += clamp(vT - bv[i], -acc * dt, acc * dt);
+      bs[i] += bv[i] * dt;
+      // on to the next bikeway: the straightest, sometimes another
+      let guard = 0;
+      while (bs[i] > bikes[bw[i]].length && guard++ < 4) {
+        const cur = bikes[bw[i]];
+        if (!cur.next.length) { bAlive[i] = 0; break; }
+        let pick = cur.next[0];
+        if (cur.next.length > 1) {
+          if (rng() < 0.75) {
+            let best = 9;
+            for (const nb of cur.next) { net.sampleLane(nb, 1, bq); const d = Math.abs(wrap(bq.heading - bh[i])); if (d < best) { best = d; pick = nb; } }
+          } else pick = cur.next[(rng() * cur.next.length) | 0];
+        }
+        bs[i] -= cur.length; bw[i] = pick;
+        bLat[i] = bikes[pick].kind === 'lane' ? 0.25 : bikes[pick].kind === 'path' ? 0.5 : bLat[i];
+      }
+      if (!bAlive[i]) continue;
+      net.sampleLane(bikes[bw[i]], bs[i], bq);
+      const ox = bx[i], oz = bz[i];
+      const c = Math.cos(bq.heading), s = Math.sin(bq.heading);
+      const nxp = bq.x + c * bLat[i], nzp = bq.z - s * bLat[i];
+      if (bFresh[i]) { bh[i] = bq.heading; bFresh[i] = 0; bx[i] = nxp; bz[i] = nzp; }
+      else {
+        // smooth the polyline corners
+        const k = Math.min(1, dt * 8);
+        bx[i] += (nxp - bx[i]) * k + (bv[i] * dt) * 0; bz[i] += (nzp - bz[i]) * k;
+        const d = wrap(bq.heading - bh[i]), mx = (1.2 + bv[i] * 0.4) * dt;
+        bh[i] = wrap(bh[i] + clamp(d, -mx, mx));
+      }
+      bvx[i] = dt > 0 ? (bx[i] - ox) / dt : 0; bvz[i] = dt > 0 ? (bz[i] - oz) / dt : 0;
+      if (Math.hypot(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
+    }
+    let n = 0; for (let i = 0; i < NB; i++) n += bAlive[i];
+    const target = Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor));
+    if (n < target && !warming) spawnBike(false);
+    return n;
+  }
+
+  // ---- the step ------------------------------------------------------------------------------
+  let lastMs = 0, nWaiting = 0, nBikes = 0;
+  function step(dt, tNow, h, focusX, focusZ, ob = null) {
+    const t0 = performance.now();
+    T = tNow; hours = h; frame++;
+    fx = focusX; fz = focusZ;
+    night = nightness(h); busy = busyness(h);
+    if (Math.hypot(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
+    gatherVehicles(ob);
+    buildGrid();
+    stepTransit(dt);
+    nWaiting = 0;
+    for (let i = 0; i < N; i++) {
+      switch (state[i]) {
+        case ST.walk: stepRoute(i, dt); break;
+        case ST.waitX: stepWaitX(i, dt); nWaiting++; break;
+        case ST.goto: stepGoto(i, dt); break;
+        case ST.idle: stepIdle(i, dt); if (act[i] === ACT.spot && spotOf[i] >= 0 && spots.kind[spotOf[i]] >= SPOT.platform) nWaiting++; break;
+        case ST.follow: stepFollow(i, dt); break;
+        default: continue;
+      }
+      if (!state[i]) continue;
+      if (state[i] === ST.walk || state[i] === ST.waitX) y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+      // out of the area: gone
+      const dx = x[i] - fx, dz = z[i] - fz;
+      if (dx * dx + dz * dz > (R + 8) ** 2 && leader[i] < 0) kill(i);
+    }
+    relaxOverlaps();
+    // keep the streets populated: new walkers where nobody can see them appear
+    const want = targets();
+    let walking = countWalking();
+    for (let tries = 0; walking < want && tries < (warming ? 6 : 2); tries++) {
+      const useEdge = rng() < 0.6 || !nFront;
+      const from = useEdge ? (nEdge ? edgeN[(rng() * nEdge) | 0] : -1) : frontN[(rng() * nFront) | 0];
+      if (from < 0) break;
+      if (!warming && isVisible(nX[from], nZ[from])) continue;
+      const i = spawnWalking(from, 0, true);
+      if (i >= 0) walking += gsize[i];
+    }
+    nBikes = stepBikes(dt);
+    lastMs = performance.now() - t0;
+  }
+
+  /** Warm start: a settled street around (focusX, focusZ) at seconds T. */
+  function reset(tNow, h, focusX, focusZ, s = seed) {
+    rng = mulberry((s * 2654435761) ^ Math.floor(tNow * 10) ^ (Math.round(focusX) * 73856093) ^ (Math.round(focusZ) * 19349663));
+    state.fill(0); alive = 0; spotOcc.fill(-1); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
+    fx = focusX; fz = focusZ; hours = h; T = tNow - P.WARM_SECONDS;
+    night = nightness(h); busy = busyness(h);
+    refreshLists();
+    warming = true;
+    // sitting, standing and waiting at their spots
+    for (let s = 0; s < spots.n; s++) {
+      const hs = hot[spots.hot[s]];
+      if (Math.hypot(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
+      const k = spots.kind[s];
+      const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
+        : hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6);
+      if (rng() < p) spawnAtSpot(s, k === SPOT.sit || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : 1e9);
+    }
+    // groups talking on the plazas
+    for (let hi = 0; hi < hot.length; hi++) {
+      if (hot[hi].kind !== 'plaza' || !hotW[hi]) continue;
+      const n = Math.round((1 + 4 * busy) * (1 - 0.7 * night));
+      for (let g = 0; g < n; g++) spawnStandingGroup(hi);
+    }
+    // walkers on their way, spread along their routes
+    const want = targets();
+    let walking = countWalking(), guard = 0;
+    while (walking < want && guard++ < want * 3) {
+      const from = localN[pickWeighted(localW, nLocal, wLocal)];
+      const i = spawnWalking(from, rng(), true);
+      if (i >= 0) walking += gsize[i];
+    }
+    // cyclists
+    const bt = Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor));
+    for (let k = 0; k < bt; k++) spawnBike(true);
+    // let it settle: queues at red lights form, groups line up
+    for (let t = 0; t < P.WARM_SECONDS; t += P.WARM_DT) step(P.WARM_DT, tNow - P.WARM_SECONDS + t + P.WARM_DT, h, focusX, focusZ, null);
+    warming = false;
+    T = tNow;
+  }
+
+  function writeObstacles(ob, kindPerson = K.person, kindBike = K.bike) {
+    for (let i = 0; i < N; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson);
+    for (let i = 0; i < NB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike);
+  }
+
+  return {
+    N, NB, P,
+    state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rK, spotOf,
+    bAlive, bx, bz, bh, bv, bLook, bw,
+    step, reset, writeObstacles,
+    set visible(fn) { viewFn = fn; },
+    get alive() { return alive; },
+    get waiting() { return nWaiting; },
+    get cyclists() { return nBikes; },
+    get ms() { return lastMs; },
+    get busy() { return busy; },
+    get areaFactor() { return areaFactor; },
+    get areaWeight() { return areaWeight; },
+    get target() { return targets(); },
+  };
+}
