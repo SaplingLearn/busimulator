@@ -2,6 +2,14 @@
 //
 //   node tools/test_collision.mjs            everything, including the audit against the glb
 //   node tools/test_collision.mjs --no-glb   build from the JSON only and skip the glb audit
+//   node tools/test_collision.mjs --baked    sections 1-8 on collision built from the baked
+//                                            segments (public/data/collision-glb-segments.bin,
+//                                            what the browser loads) instead of the raw glb
+//
+// The plain run builds from the raw glb, then (section 9) checks the baked file: its fingerprint
+// matches the current glb / manifest / footprints / props, it holds the same segments the raw glb
+// gives (to its millimetre quantization) and the same stats, and finally runs itself again with
+// --baked so every check below also passes on what the browser actually loads.
 //
 // It first checks the resolver on a made-up world (one square building, one raised slab), then
 // builds the collision world the way the game does (src/collision.js buildCollision, with the
@@ -23,11 +31,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCollision, readGlbTriangles, BLOCK_RIVER, WALL_OUT, GLB_COVER, SPAWN_LNGLAT } from '../src/collision.js';
+import { spawnSync } from 'node:child_process';
+import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
+import { BAKED_PATH, fingerprint, staleInputs } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const USE_GLB = !process.argv.includes('--no-glb');
+const BAKED = process.argv.includes('--baked');
 const RADIUS = 0.35;   // the player's radius (src/player.js PLAYER_RADIUS)
 const HEAD = 1.8;
 
@@ -116,8 +127,15 @@ const ground = exists('public/data/ground.json') ? readJson('public/data/ground.
 const glbPath = 'public/models/buildings-charles-river.glb';
 const glb = USE_GLB && exists(glbPath) ? fs.readFileSync(path.join(ROOT, glbPath)) : null;
 
+// --baked: the glb detail comes from the baked file (as in the browser); the glb is still read
+// for the audit in section 7, which then checks the baked segments against what is drawn.
+const readBaked = () => decodeGlbSegments(fs.readFileSync(path.join(ROOT, BAKED_PATH)));
+if (BAKED && !exists(BAKED_PATH)) { console.log(`\nFAIL ${BAKED_PATH} is missing: run npm run collision`); process.exit(1); }
+const glbSegments = BAKED && USE_GLB ? readBaked().segments : null;
+if (BAKED) console.log(`\n(collision built from the baked segments in ${BAKED_PATH})`);
+
 let t0 = performance.now();
-const col = buildCollision({ models, footprints, river, glb });
+const col = buildCollision(BAKED ? { models, footprints, river, glbSegments } : { models, footprints, river, glb });
 const buildMs = performance.now() - t0;
 if (ground?.bounds) col.setBounds(ground.bounds);
 const B = col.bounds;
@@ -599,6 +617,37 @@ if (USE_GLB && glb) {
     check(bodyIn === 0 && out === 0, 'the player never ends a frame inside a building, the river or outside the map', `${bodyIn} / ${out}`);
     check(camIn === 0 && camLow === 0, 'the camera never ends a frame inside a building or under the ground', `${camIn} / ${camLow}`);
     check(maxStep <= RUN_SPEED + 1e-6, 'never faster than RUN_SPEED, even when pushed along walls');
+  }
+}
+
+// ---- 9. the baked segments (what the browser loads instead of the glb) ----------------------------
+if (USE_GLB && glb && !BAKED) {
+  console.log(`\n9. baked glb segments (${BAKED_PATH})`);
+  if (!exists(BAKED_PATH)) {
+    check(false, `${BAKED_PATH} exists`, 'missing: run npm run collision');
+  } else {
+    const { header, segments } = readBaked();
+    const stale = staleInputs(header.inputs, fingerprint());
+    check(stale.length === 0, 'baked file fingerprint matches the current inputs',
+      stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
+    // the same segments, in the same order, as the raw glb gives today
+    const raw = col.solids.filter((s) => s.kind === 'glb');
+    let worst = 0;
+    if (raw.length === segments.length) {
+      for (let i = 0; i < raw.length; i++) {
+        const r = raw[i].rings[0], b = segments[i];
+        worst = Math.max(worst, Math.abs(r[0] - b.ax), Math.abs(r[1] - b.az), Math.abs(r[2] - b.bx), Math.abs(r[3] - b.bz), Math.abs(raw[i].base - b.base), Math.abs(raw[i].top - b.top));
+      }
+    }
+    check(raw.length === segments.length, 'baked segment count = segments derived from the raw glb', `${segments.length} baked, ${raw.length} from the glb`);
+    check(raw.length === segments.length && worst <= 0.0005 + 1e-9, 'every baked segment is the raw one to within its 1 mm quantization', `largest difference ${(worst * 1000).toFixed(3)} mm`);
+    const baked = buildCollision({ models, footprints, river, glbSegments: segments });
+    check(JSON.stringify(baked.stats) === JSON.stringify(col.stats), 'collision built from the baked file has the same stats', JSON.stringify(baked.stats));
+    check(baked.spawn.x === col.spawn.x && baked.spawn.z === col.spawn.z && baked.spawn.yaw === col.spawn.yaw, 'and the same spawn');
+    // sections 1-8 again, on the baked build (a child process: they are written against one world)
+    console.log('\n  running sections 0-8 again with --baked:');
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--baked'], { stdio: 'inherit' });
+    check(child.status === 0, 'every check passes on collision built from the baked file', `exit code ${child.status}`);
   }
 }
 
