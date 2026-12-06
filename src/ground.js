@@ -89,6 +89,10 @@ export const GROUND_OPTIONS = {
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
+  // Road crossing bars come from src/markings.js now, driven by the road network's crossings
+  // (mapped ones and the ones the network added), so they are not drawn here twice. true: draw
+  // the base map's mapped crossings here again (for a build without markings.js).
+  crossingBars: false,
   railTies: true,
   painterOrder: true, // see the header comment
 };
@@ -119,7 +123,7 @@ function hash01(x, z, salt = 0) {
 // ---------------------------------------------------------------------------------------------
 // flat geometry builder: indexed triangles with a colour per vertex, all facing up
 
-class FlatBuilder {
+export class FlatBuilder {
   constructor() {
     this.pos = [];
     this.col = [];
@@ -531,7 +535,7 @@ export function buildFlat(data, river, omitRails = null) {
     b.flushCaps(caps, Y.rail + lift, col.railBed, 6);
 
     for (const p of L === 0 ? groundPaths : raisedPaths) {
-      if (p.k !== 'x' || (L !== 0 && layerOf(p) !== L)) continue;
+      if (!O.crossingBars || p.k !== 'x' || (L !== 0 && layerOf(p) !== L)) continue;
       if (O.zebra) b.dashes(p.pts, p.w / 2, Y.crossing + lift, col.crossing, 0.55, 0.55, 1.2);
       else b.ribbon(p.pts, p.w / 2, p.w / 2, Y.crossing + lift, col.crossing);
     }
