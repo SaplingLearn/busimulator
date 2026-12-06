@@ -38,12 +38,16 @@ Standard library only (like make_demo_routes.py):
     npm run buildings            (python tools/make_building_models.py)
     npm run buildings -- --lights   also writes the lit-window glb (not used by the simulator yet)
 
-OpenStreetMap answers are cached in tools/cache/overpass (git-ignored), or in the directory named
-by the BUSIM_OSM_CACHE environment variable, so a second run needs no network. After regenerating,
-re-bake the collision detail (npm run collision) and run the tests (npm test).
+OpenStreetMap answers are saved gzipped in tools/osm-snapshot (or the directory named by the
+BUSIM_OSM_CACHE environment variable) and that folder is committed: it pins the exact map data the
+models were built from, so every machine and every later run produces the same buildings without
+the network. To pick up newer OpenStreetMap edits on purpose, delete the snapshot files and run
+again. After regenerating, re-bake the collision detail (npm run collision) and run npm test.
+Data (c) OpenStreetMap contributors, ODbL.
 """
 
 import array
+import gzip
 import hashlib
 import json
 import math
@@ -60,7 +64,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "cache" / "overpass"
+CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "osm-snapshot"
 MODELS_DIR = ROOT / "public" / "models"
 MANIFEST = ROOT / "public" / "data" / "building-models.json"
 FOOTPRINTS = ROOT / "public" / "data" / "building-footprints.json"
@@ -150,9 +154,9 @@ PART_SKIP = {"balcony", "roof", "bleachers"}
 
 def overpass(query):
     """Run an Overpass query, cached on disk. The public server is shared: be gentle."""
-    cached = CACHE / f"{hashlib.sha1(query.encode()).hexdigest()[:16]}.json"
+    cached = CACHE / f"{hashlib.sha1(query.encode()).hexdigest()[:16]}.json.gz"
     if cached.exists():
-        return json.loads(cached.read_text())
+        return json.loads(gzip.decompress(cached.read_bytes()))
     req = urllib.request.Request(
         OVERPASS,
         data=urllib.parse.urlencode({"data": query}).encode(),
@@ -172,7 +176,8 @@ def overpass(query):
             sys.exit(f"Could not reach {OVERPASS} ({err.reason}) and {cached} is not cached.\n"
                      "Run this once on a machine with internet access; later runs use the cache.")
     CACHE.mkdir(parents=True, exist_ok=True)
-    cached.write_text(json.dumps(elements))
+    # mtime=0 and sorted keys: the same answer always gives the same bytes
+    cached.write_bytes(gzip.compress(json.dumps(elements, separators=(",", ":"), sort_keys=True).encode(), 9, mtime=0))
     time.sleep(2)
     return elements
 
