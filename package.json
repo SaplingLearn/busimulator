@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "ground": "node tools/fetch_ground.mjs",
     "buildings": "python tools/make_building_models.py --lights",
+    "ground:patch": "node tools/patch_ground.mjs",
     "roadnet": "node tools/bake_roadnet.mjs",
     "collision": "node tools/bake_collision.mjs",
     "test": "node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5"

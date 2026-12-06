@@ -313,6 +313,8 @@ export function buildRoadnet(raw) {
 
   return {
     bounds, lanes, intersections, walk, crossings, bikeways, busRoutes, places,
+    // kerbside parking strips: { lane, s0, s1, offset (m right of the lane centre), width }
+    parking: raw.parking ?? [],
     signalData: raw.signals, headData: raw.heads, pedHeadData: raw.pedHeads, bikeHeadData: raw.bikeHeads ?? [],
     sampleLane, nearestLane, nearestBikeway, nearestWalkNode, walkPath, lanePath,
   };
