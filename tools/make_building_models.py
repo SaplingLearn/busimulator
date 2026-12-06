@@ -6834,15 +6834,17 @@ LIT_BIN = ROOT / "public" / "data" / "lit-windows.bin"
 LIT_SKIP_SCHEDULE = (15.0, 24.5)
 
 
-def write_lit_bin(path, lit):
+def write_lit_bin(path, lit, owner, refs):
     """Every lit quad of `lit` as a parallelogram P0 + s*U + t*V (P0, P1 = P0 + U, P3 = P0 + V of
     the face as built, so the winding is kept), sorted by x, structure-of-arrays, little endian:
 
-        'LIT1', uint32 count, float32 minX, float32 minZ
+        'LIT2', uint32 count, float32 minX, float32 minZ
+        uint32 table length, the building table (OSM ids, UTF-8, '\\n'-separated), padded to 4
         uint16 x0[n], z0[n]   (metres * 20 above minX / minZ: 5 cm steps)
         uint16 y0[n]          (metres * 500: 2 mm steps)
         int16  ux[n], uy[n], uz[n], vx[n], vy[n], vz[n]   (metres * 100)
         uint8  on[n], off[n]  ((hour - 12) * 10 on the 12..36 h axis, 26 = 2 AM)
+        uint16 bld[n]         (the quad's building: index into the table; inside the 2-byte block)
         uint8  mat[n]         (index into LIT_MATERIALS)
 
     A quad with a second span (the morning lights of a dorm room) is simply two records."""
@@ -6851,6 +6853,7 @@ def write_lit_bin(path, lit):
     for name, p in lit.prims.items():
         mi = names.index(name)
         pos, uv = p.pos, p.uv
+        own = owner.get(name, array.array("H"))
         for b in range(0, p.n, 4):
             on, off = uv[2 * b], uv[2 * b + 1]
             if abs(on - LIT_SKIP_SCHEDULE[0]) < 1e-4 and abs(off - LIT_SKIP_SCHEDULE[1]) < 1e-4:
@@ -6859,19 +6862,23 @@ def write_lit_bin(path, lit):
             P1 = pos[3 * b + 3:3 * b + 6]
             P3 = pos[3 * b + 9:3 * b + 12]
             recs.append((P0[0], P0[1], P0[2], P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2],
-                         P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2], on, off, mi))
+                         P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2], on, off, mi, own[b // 4] if b // 4 < len(own) else 0))
     recs.sort(key=lambda r: r[0])
     n = len(recs)
     min_x = math.floor(min(r[0] for r in recs))
     min_z = math.floor(min(r[2] for r in recs))
     q16 = lambda v: max(-32768, min(32767, round(v * 100)))
     qh = lambda h: max(0, min(255, round((h - 12.0) * 10)))
-    out = bytearray(b"LIT1") + struct.pack("<Iff", n, min_x, min_z)
+    out = bytearray(b"LIT2") + struct.pack("<Iff", n, min_x, min_z)
+    table = "\n".join(refs).encode()
+    table += b" " * (-len(table) % 4)
+    out += struct.pack("<I", len(table)) + table
     out += array.array("H", [round((r[0] - min_x) * 20) for r in recs]).tobytes()
     out += array.array("H", [round((r[2] - min_z) * 20) for r in recs]).tobytes()
     out += array.array("H", [max(0, round(r[1] * 500)) for r in recs]).tobytes()
     for k in range(3, 9):
         out += array.array("h", [q16(r[k]) for r in recs]).tobytes()
+    out += array.array("H", [r[12] for r in recs]).tobytes()
     out += bytes(qh(r[9]) for r in recs) + bytes(qh(r[10]) for r in recs) + bytes(r[11] for r in recs)
     if sys.byteorder != "little":
         raise SystemExit("write_lit_bin: little-endian host expected")
@@ -6932,6 +6939,7 @@ def main():
             if "building" in el.get("tags", {}):
                 ctx.heights[f"{el['type']}/{el['id']}"] = tag_height(el["tags"])[0]
         ctx.lit = Mesh()
+        ctx.lit_owner, ctx.lit_refs = {}, []  # per material: the building index of every lit quad
         ctx.floor_plans = {}
         mesh = Mesh()
         entries = []
@@ -6944,6 +6952,7 @@ def main():
             vols = volumes_for(b, frame, floors)
             if not vols:
                 continue
+            lit_before = {m: q.n for m, q in ctx.lit.prims.items()}  # lit quads -> building (write_lit_bin)
             for v in vols:
                 configure(b, v, abs(signed_area(v.rings[0])))
             kind = LANDMARKS.get(b.ref)
@@ -6960,6 +6969,9 @@ def main():
                         top = max(top, t)
                     else:
                         top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
+            for m, q in ctx.lit.prims.items():
+                ctx.lit_owner.setdefault(m, array.array("H")).extend([len(ctx.lit_refs)] * ((q.n - lit_before.get(m, 0)) // 4))
+            ctx.lit_refs.append(b.ref)
             outer = b.rings_ll[0][0]
             c = ring_centroid(outer)
             # Outer rings of every modelled building (and its parts), for the app to hide the base
@@ -7024,7 +7036,7 @@ def main():
             # binary (write_lit_bin) instead of the 3.7 MB glb Flowcast used. It is loaded by a
             # fixed path, so the manifest stays exactly as without --lights (the collision bake
             # fingerprints it). Without --lights the existing file is left alone.
-            size += write_lit_bin(LIT_BIN, ctx.lit)
+            size += write_lit_bin(LIT_BIN, ctx.lit, ctx.lit_owner, ctx.lit_refs)
         total += size
         manifest["campuses"].append({
             "id": cid, "name": campus["name"], "origin": [campus["origin"][0], campus["origin"][1]],
