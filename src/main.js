@@ -15,6 +15,7 @@ import { createSignals } from './signals.js';
 import { createCityLights } from './citylights.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
+import { createObstacles, KIND } from './obstacles.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
@@ -91,6 +92,7 @@ const ctx = {
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
+  obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
 const dayNight = createDayNight(ctx);
@@ -100,7 +102,7 @@ ctx.signals = createSignals(ctx);
 const cityLights = await createCityLights(ctx);
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
-const systems = { dayNight, culling, cityLights, traffic, people };
+const systems = { dayNight, culling, signals: ctx.signals, cityLights, traffic, people };
 
 let debugLines = null;
 window.addEventListener('keydown', (e) => {
@@ -146,6 +148,8 @@ function tick(now) {
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
+  ctx.obstacles.swap();
+  ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
   ctx.signals.update(ctx.clock.seconds);
   transit.update(ctx.clock.seconds);
   traffic.update(dt, ctx);

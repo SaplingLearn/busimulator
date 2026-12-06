@@ -1,0 +1,114 @@
+// Moving things that other moving things must not run into: cars, buses, trains, people, bikes
+// and the player. Rebuilt every frame, read one frame late.
+//
+// Each system ADDS its own bodies during its update and READS everyone's bodies from the frame
+// before (double buffered, so update order does not matter and nobody sees a half-built list).
+// main.js calls swap() once per frame before the systems run, then adds the player.
+//
+//   obstacles.addCircle(x, z, r, vx, vz, kind)
+//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind)   heading as in collision.js:
+//                                                                           forward = (-sin h, -cos h)
+//   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind (typed arrays of LAST frame's bodies;
+//       for a circle hl = hw = r; r of a box is its bounding radius)
+//   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
+//   obstacles.blocked(x, z, r, ignoreKind?) -> index of a body overlapping the circle, or -1
+//   obstacles.pushOut(x, z, r, out, ignoreKind?) -> out {x, z, hit}: the circle moved out of every body
+//
+// No allocation after construction.
+
+export const KIND = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 };
+const CAPACITY = 2048;
+
+function makeBuffer() {
+  return {
+    count: 0,
+    x: new Float32Array(CAPACITY), z: new Float32Array(CAPACITY), r: new Float32Array(CAPACITY),
+    hl: new Float32Array(CAPACITY), hw: new Float32Array(CAPACITY), heading: new Float32Array(CAPACITY),
+    vx: new Float32Array(CAPACITY), vz: new Float32Array(CAPACITY), kind: new Uint8Array(CAPACITY),
+    box: new Uint8Array(CAPACITY),
+  };
+}
+
+export function createObstacles() {
+  let read = makeBuffer(), write = makeBuffer();
+  const o = {
+    KIND,
+    get count() { return read.count; },
+    get x() { return read.x; }, get z() { return read.z; }, get r() { return read.r; },
+    get hl() { return read.hl; }, get hw() { return read.hw; }, get heading() { return read.heading; },
+    get vx() { return read.vx; }, get vz() { return read.vz; }, get kind() { return read.kind; },
+    get box() { return read.box; },
+
+    /** main.js only: last frame's writes become this frame's reads. */
+    swap() { const t = read; read = write; write = t; write.count = 0; },
+
+    addCircle(x, z, r, vx = 0, vz = 0, kind = KIND.other) {
+      const i = write.count; if (i >= CAPACITY) return -1;
+      write.x[i] = x; write.z[i] = z; write.r[i] = r; write.hl[i] = r; write.hw[i] = r; write.heading[i] = 0;
+      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.count = i + 1; return i;
+    },
+    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other) {
+      const i = write.count; if (i >= CAPACITY) return -1;
+      write.x[i] = x; write.z[i] = z; write.r[i] = Math.hypot(halfLength, halfWidth); write.hl[i] = halfLength; write.hw[i] = halfWidth;
+      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.count = i + 1; return i;
+    },
+
+    forNear(x, z, radius, fn) {
+      for (let i = 0; i < read.count; i++) {
+        const dx = read.x[i] - x, dz = read.z[i] - z, rr = radius + read.r[i];
+        if (dx * dx + dz * dz <= rr * rr) fn(i);
+      }
+    },
+
+    /** Signed penetration of circle (x,z,r) into body i; > 0 means overlapping. Writes the push
+     *  direction (unit, away from the body) into nx/nz on `tmp`. */
+    blocked(x, z, r, ignoreKind = -1) {
+      for (let i = 0; i < read.count; i++) {
+        if (read.kind[i] === ignoreKind) continue;
+        if (depth(i, x, z, r) > 0) return i;
+      }
+      return -1;
+    },
+
+    pushOut(x, z, r, out, ignoreKind = -1) {
+      out.x = x; out.z = z; out.hit = -1;
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (let i = 0; i < read.count; i++) {
+          if (read.kind[i] === ignoreKind) continue;
+          const d = depth(i, out.x, out.z, r);
+          if (d > 0) { out.x += tmp.nx * d; out.z += tmp.nz * d; out.hit = i; moved = true; }
+        }
+        if (!moved) break;
+      }
+      return out;
+    },
+  };
+
+  const tmp = { nx: 0, nz: 0 };
+  function depth(i, x, z, r) {
+    const dx = x - read.x[i], dz = z - read.z[i];
+    const reach = r + read.r[i];
+    if (dx * dx + dz * dz > reach * reach) return 0;
+    if (!read.box[i]) {
+      const d = Math.hypot(dx, dz) || 1e-6;
+      tmp.nx = dx / d; tmp.nz = dz / d;
+      return reach - d;
+    }
+    // box: into its own frame (forward = (-sin h, -cos h), right = (cos h, -sin h))
+    const h = read.heading[i], s = Math.sin(h), c = Math.cos(h);
+    const f = -dx * s - dz * c, rt = dx * c - dz * s;
+    const hl = read.hl[i], hw = read.hw[i];
+    const cf = Math.max(-hl, Math.min(hl, f)), cr = Math.max(-hw, Math.min(hw, rt));
+    let ef = f - cf, er = rt - cr;
+    let d = Math.hypot(ef, er), pen;
+    if (d > 1e-6) { if (d >= r) return 0; pen = r - d; ef /= d; er /= d; }
+    else { // centre inside the box: leave by the nearest side
+      const pf = hl - Math.abs(f), pr = hw - Math.abs(rt);
+      if (pf < pr) { ef = Math.sign(f) || 1; er = 0; pen = pf + r; } else { ef = 0; er = Math.sign(rt) || 1; pen = pr + r; }
+    }
+    tmp.nx = -ef * s + er * c; tmp.nz = -ef * c - er * s;
+    return pen;
+  }
+  return o;
+}
