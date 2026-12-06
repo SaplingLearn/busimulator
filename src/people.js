@@ -14,7 +14,10 @@
 //     second: the O key flips it).
 //
 // Draw calls: crowd near / far / blob shadows (3), cyclists riders 3 + bikes 2, parked bikes 2,
-// racks 1, benches and docks 1: at most 12.
+// racks 1, benches, planters, dock rows and the repair station 1: at most 12.
+//
+// It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
+// stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
@@ -38,7 +41,7 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ net, collision, layout });
+  const places = buildPlaces({ net, collision, layout, ground: ctx.ground?.data ?? null });
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
   const N = sim.N, NB = sim.NB;
 
@@ -79,6 +82,8 @@ export async function createPeople(ctx) {
   const rackM = new THREE.Matrix4(), rackQ = new THREE.Quaternion(), rackP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 
   const furniture = buildFurniture(places);
+  // the player walks on the same raised ground (platforms, the chapel steps)
+  ctx.player?.setGround?.(places.groundY);
   furniture.castShadow = shadowsOn; furniture.receiveShadow = true;
   group.add(furniture);
 
@@ -234,16 +239,35 @@ function buildFurniture(places) {
       box(x, y0 + 0.55, z, 0.05, 0.4, 0.05, b.h, METAL, -0.15);
     }
   }
-  if (places.docks.length) {
-    const d0 = places.docks[0], d1 = places.docks[places.docks.length - 1];
+  // bike-share dock rows: base rail, a post per dock, a pay pillar and a plain sign panel at one end
+  for (const row of places.dockRows ?? []) {
+    const d0 = row[0], d1 = row[row.length - 1];
     const mx = (d0.x + d1.x) / 2, mz = (d0.z + d1.z) / 2, len = Math.hypot(d1.x - d0.x, d1.z - d0.z) + 1.2;
     const rowH = d0.h; // a box's x axis turned by h runs along right(h): along the street
     const y0 = places.groundY(mx, mz);
-    box(mx, y0 + 0.04, mz, len, 0.08, 0.32, rowH, 0x3c4146);
-    for (const d of places.docks) box(d.x, y0 + 0.42, d.z, 0.16, 0.76, 0.2, rowH, 0x4a5058);
-    // a plain pay kiosk at one end
-    const [kx, kz] = at(d1.x, d1.z, rowH, 1.1, 0);
-    box(kx, y0 + 1.0, kz, 0.45, 2.0, 0.3, rowH, 0x40474f);
+    box(mx, y0 + 0.04, mz, len, 0.08, 0.32, rowH, 0x2c3035);
+    for (const d of row) box(d.x, y0 + 0.42, d.z, 0.16, 0.76, 0.2, rowH, 0x30353b);
+    let [kx, kz] = at(d1.x, d1.z, rowH, 1.1, 0);
+    box(kx, y0 + 1.0, kz, 0.45, 2.0, 0.3, rowH, 0x2a2f35);          // pay pillar
+    [kx, kz] = at(d1.x, d1.z, rowH, 1.9, 0);
+    box(kx, y0 + 1.25, kz, 0.9, 1.3, 0.06, rowH, 0x3a4048);          // sign panel (blank)
+    box(kx, y0 + 0.3, kz, 0.08, 0.6, 0.08, rowH, 0x2a2f35);
+  }
+  // low planters with a sittable rim (the student union's west flank)
+  for (const p of places.planters ?? []) {
+    const y0 = places.groundY(p.x, p.z);
+    box(p.x, y0 + p.top / 2, p.z, p.w, p.top, p.l, 0, 0x8a5a48);       // brick
+    box(p.x, y0 + p.top - 0.02, p.z, p.w - 0.3, 0.05, p.l - 0.3, 0, 0x4f6b3a); // shrubs' soil and green
+    box(p.x, y0 + p.top + 0.25, p.z, p.w - 0.5, 0.5, p.l - 0.6, 0, 0x5a7a44);
+  }
+  // bike repair station: a slim dark post with a hanging arm
+  for (const st of places.stations ?? []) {
+    const y0 = places.groundY(st.x, st.z);
+    box(st.x, y0 + 0.68, st.z, 0.12, 1.36, 0.12, st.h, 0x23272b);
+    const [ax, az] = at(st.x, st.z, st.h, 0, 0.25);
+    box(ax, y0 + 1.3, az, 0.06, 0.06, 0.5, st.h, 0x23272b);
+    const [hx, hz] = at(st.x, st.z, st.h, 0, 0.48);
+    box(hx, y0 + 1.15, hz, 0.05, 0.3, 0.05, st.h, 0x23272b);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

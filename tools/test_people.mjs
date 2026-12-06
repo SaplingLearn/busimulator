@@ -5,7 +5,9 @@
 //   node tools/test_people.mjs --minutes 2
 //
 // Around Marsh Plaza, the busiest crossing and a train stop, from a warm start at 13:00, with a
-// stub obstacle list (the walkers and cyclists themselves, no cars). Fails on:
+// obstacle list built as the game builds it: the walkers and cyclists themselves, the moving
+// traffic of src/traffic-sim.js (cars and buses, which brake for people) and the trains (parked
+// cars are drawn by src/traffic.js and are not in this test). Fails on:
 //   1. a walker inside a building, on the tracks away from a crossing, or on the road away from
 //      a crossing
 //   2. a walker starting across a signalized crossing on 'stop' (jaywalkers, who only go when the
@@ -14,6 +16,7 @@
 //   4. two walkers overlapping for more than 3 s
 //   5. a walker not moving for more than 90 s while not waiting, standing or sitting
 //   6. no walkers at a hotspot (plaza, busy crossing, platform) within the area at 13:00
+//   7. a walker or cyclist moving into the body of a moving vehicle (overlap while heading into it)
 // Exit code 1 if any check fails. Prints a summary.
 
 import fs from 'node:fs';
@@ -26,6 +29,8 @@ import { createSignals } from '../src/signals.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildPlaces, SPOT } from '../src/people-places.js';
 import { createPeopleSim, ST } from '../src/people-sim.js';
+import { createTrafficSim, trainBoxes, BUS } from '../src/traffic-sim.js';
+import { trainsAt } from '../src/transit-schedule.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -52,7 +57,7 @@ const layout = buildTransitLayout(ground);
 collision.addWalls(layout.walls, 'transit');
 const signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
 const t1 = performance.now();
-const places = buildPlaces({ net, collision, layout });
+const places = buildPlaces({ net, collision, layout, ground });
 const placesMs = performance.now() - t1;
 console.log(`world ${(t1 - t0).toFixed(0)} ms, places ${placesMs.toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks, ${places.docks.length} docks, ${places.parked.length} parked bikes`);
 
@@ -96,6 +101,8 @@ const SITES = [
   { name: 'Marsh Plaza', x: 87, z: -30 },
   { name: 'busy crossing', x: 75.6, z: -1.2 },
   { name: 'BU East stop', x: 271, z: 31 },
+  { name: 'west-end stop', x: -1453, z: -205 },
+  { name: 'bus stop', x: 104, z: -16 },
 ];
 const T0 = 1_780_000_000; // any clock value
 const summary = [];
@@ -103,6 +110,19 @@ for (const site of SITES) {
   console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00`);
   const obstacles = createObstacles();
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed: 7 });
+  const traffic = createTrafficSim({ net, signals, seed: 3 });
+  const boxes = [];
+  const env = { people: obstacles, trains: boxes, visible: null };
+  trainBoxes(trainsAt(T0), layout, boxes);
+  traffic.reset(T0, site.x, site.z, 13, env);
+  const addTraffic = (ob) => {
+    for (let q = 0; q < traffic.count; q++) {
+      const i = traffic.act[q], h = traffic.heading[i], v = traffic.speed[i];
+      ob.addBox(traffic.x[i], traffic.z[i], h, traffic.len[i] / 2, traffic.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, traffic.type[i] === BUS ? KIND.bus : KIND.car);
+    }
+    for (let k = 0; k < boxes.count; k++) { const b = boxes[k]; ob.addBox(b.x, b.z, b.heading, b.hl, b.hw, -Math.sin(b.heading) * b.v, -Math.cos(b.heading) * b.v, KIND.train); }
+  };
+  obstacles.swap(); addTraffic(obstacles); obstacles.swap(); addTraffic(obstacles);
   const tr0 = performance.now();
   sim.reset(T0, 13, site.x, site.z);
   const resetMs = performance.now() - tr0;
@@ -119,6 +139,7 @@ for (const site of SITES) {
   }
   const startAlive = sim.alive;
 
+  let intoCar = 0, bikeIntoCar = 0, carIntoBike = 0, boarded = 0;
   let inside = 0, onRoad = 0, onTrack = 0, redStart = 0, holdStart = 0, jay = 0, entries = 0, stuckLong = 0;
   const roadRun = new Float32Array(N);
   const insideRun = new Float32Array(N), trackRun = new Float32Array(N);
@@ -130,8 +151,39 @@ for (const site of SITES) {
   for (let k = 0; k < STEPS; k++) {
     const T = T0 + (k + 1) * DT, hours = 13 + ((k + 1) * DT) / 3600;
     obstacles.swap();
+    trainBoxes(trainsAt(T), layout, boxes);
+    traffic.step(DT, T, site.x, site.z, hours, env);
+    addTraffic(obstacles);
+    const aliveBefore = sim.alive;
     sim.step(DT, T, hours, site.x, site.z, obstacles);
     sim.writeObstacles(obstacles, KIND.person, KIND.bike);
+    void aliveBefore;
+    // 7. into a moving vehicle: this frame's vehicle bodies against walkers and cyclists
+    if (k % 2 === 0) {
+      for (let q = 0; q < traffic.count; q++) {
+        const v = traffic.act[q], sp = traffic.speed[v];
+        if (sp < 0.5) continue;
+        const h = traffic.heading[v], sn = Math.sin(h), cs = Math.cos(h), hl = traffic.len[v] / 2, hw = traffic.wid[v] / 2;
+        const vx = traffic.x[v], vz = traffic.z[v];
+        if (Math.hypot(vx - site.x, vz - site.z) > 240) continue;
+        if (places.roadClear(vx, vz) > 0.8) continue; // on the motorway below the street and its footbridges
+        const inside = (x, z, pad) => { const dx = x - vx, dz = z - vz, f = -dx * sn - dz * cs, r = dx * cs - dz * sn; return Math.abs(f) < hl + pad && Math.abs(r) < hw + pad; };
+        for (let i = 0; i < N; i++) {
+          if (!sim.state[i] || !inside(sim.x[i], sim.z[i], 0.1)) continue;
+          // only when the walker is the one moving in (the car brakes for people; a walker must not step into its side)
+          const into = sim.vx[i] * (vx - sim.x[i]) + sim.vz[i] * (vz - sim.z[i]) > 0.3 * Math.hypot(vx - sim.x[i], vz - sim.z[i]);
+          if (into) { intoCar++; if (detail.length < 8) detail.push(`walker ${i} walks into a moving ${traffic.type[v] === BUS ? 'bus' : 'car'} at ${sim.x[i].toFixed(1)}, ${sim.z[i].toFixed(1)} state ${sim.state[i]}`); }
+        }
+        for (let i = 0; i < sim.NB; i++) {
+          if (!sim.bAlive[i] || !inside(sim.bx[i], sim.bz[i], -0.1)) continue;
+          // the cyclist riding in (a stopped rider hit by a turning car is the car's doing: counted apart)
+          const fx = -Math.sin(sim.bh[i]), fz = -Math.cos(sim.bh[i]);
+          if (sim.bv[i] < 1 || fx * (vx - sim.bx[i]) + fz * (vz - sim.bz[i]) <= 0) { carIntoBike++; continue; }
+          bikeIntoCar++; if (detail.length < 8) detail.push(`cyclist ${i} inside a moving vehicle at ${sim.bx[i].toFixed(1)}, ${sim.bz[i].toFixed(1)}`);
+        }
+      }
+    }
+    boarded = `${sim.boarded} (${sim.boardedBus} to buses)`;
     const ms = sim.ms; msSum += ms; msMax = Math.max(msMax, k > 30 ? ms : 0); steps++;
     aliveSum += sim.alive; bikeSum += sim.cyclists; waitSum += sim.waiting;
 
@@ -159,8 +211,12 @@ for (const site of SITES) {
         if (seated) { insideRun[i] = 0; continue; }
         if (!collision.isFree(x, z, 0.05)) { insideRun[i] += 10 * DT; if (insideRun[i] > 1.0) { inside++; insideRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} inside a building at ${x.toFixed(1)}, ${z.toFixed(1)}`); } } else if (insideRun[i] > 0) insideRun[i] = 0;
         const L = sim.leader[i] >= 0 ? sim.leader[i] : i;
-        const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2; // a path that crosses a road in the data
-        if (places.roadClear(x, z) < -0.4 && !onUnmarked && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
+        // a path that crosses (or runs in) a road in the data: on it, or at its kerb waiting for a gap
+        const MR = sim.P.maxRoute, eNext = sim.rE[L * MR + sim.rK[L] + 1];
+        const eNow = sim.rE[L * MR + sim.rK[L]];
+        const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2 || (eNow >= 0 && places.roadEdge[eNow] === 2 && sim.state[L] === ST.walk) || (eNext >= 0 && places.roadEdge[eNext] === 2 && sim.state[L] !== ST.idle);
+        const boarding = sim.act[i] === sim.ACT.vanish && sim.state[i] === ST.goto; // stepping up into a bus at the kerb
+        if (places.roadClear(x, z) < -0.4 && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
         const c = ti(x, z);
         if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
       }
@@ -194,6 +250,9 @@ for (const site of SITES) {
   console.log(`  warm start ${resetMs.toFixed(0)} ms, ${startAlive} people; average ${s.alive.toFixed(0)} people, ${s.bikes.toFixed(1)} cyclists, ${s.waiting.toFixed(0)} waiting; step ${s.ms.toFixed(2)} ms (max ${msMax.toFixed(1)}); ${entries} crossings started, ${jay} jaywalks`);
   for (const d of detail) console.log(`    ${d}`);
   check(!inside, 'nobody inside a building', `${inside}`);
+  check(!intoCar, 'nobody walks into a moving vehicle', `${intoCar}`);
+  check(!bikeIntoCar, 'no cyclist rides through a vehicle', `${bikeIntoCar}`);
+  console.log(`    ${traffic.count} vehicles around; ${boarded} people boarded buses and trains; ${carIntoBike} frames a vehicle overlapped a stopped or slow cyclist (traffic's side)`);
   check(!onRoad, 'nobody on the road away from a crossing', `${onRoad}`);
   check(!onTrack, 'nobody on the tracks away from a crossing', `${onTrack}`);
   check(!redStart, 'nobody starts across a signalized crossing on stop (jaywalks aside)', `${redStart}`);

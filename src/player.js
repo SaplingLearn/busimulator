@@ -199,7 +199,7 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     const steps = Math.min(200, Math.max(1, Math.ceil(dist / (PLAYER_RADIUS * 0.5))));
     let hit = false;
     for (let i = 0; i < steps; i++) {
-      const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, pos.y, pos.y + PLAYER_HEIGHT);
+      const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, 0, PLAYER_HEIGHT); // 2D: as from the street
       pos.x = r.x; pos.z = r.z;
       if (r.hit) hit = true;
     }
@@ -352,18 +352,29 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   }
 
   // ---- api -------------------------------------------------------------------------------------
+  // The height of the ground under the player (platforms, steps), from setGround(); eased so a
+  // kerb or a ramp never pops.
+  let groundAt = null;
+  const GROUND_RATE = 14;          // 1/s
+  function followGround(dt) {
+    if (!groundAt) return;
+    const g = groundAt(pos.x, pos.z), d = g - pos.y;
+    pos.y = Math.abs(d) < 0.002 ? g : pos.y + d * (1 - Math.exp(-GROUND_RATE * dt));
+  }
+
   function update(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
     updateMovement(dt);
+    followGround(dt);
     updateCharacter(dt);
     updateCamera(dt);
   }
 
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
-    const r = collision.resolve(x, z, PLAYER_RADIUS, pos.y, pos.y + PLAYER_HEIGHT);
-    pos.set(r.x, pos.y, r.z);
+    const r = collision.resolve(x, z, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+    pos.set(r.x, groundAt ? groundAt(r.x, r.z) : pos.y, r.z);
     vel.set(0, 0);
     yaw = wrapAngle(newYaw);
     turnRate = 0;
@@ -427,6 +438,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     characterReady: null,
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
+    /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
+    setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) { moveBy(dx, dz); },
   };
