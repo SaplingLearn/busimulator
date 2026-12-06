@@ -1,0 +1,1215 @@
+// The traffic simulation core: cars, vans, trucks and buses driving the lane network. Pure: no
+// three.js, no DOM, so tools/test_traffic.mjs runs it under node. src/traffic.js draws it.
+//
+//   const sim = createTrafficSim({ net, signals, seed })
+//   sim.reset(t, fx, fz, hours, env)       warm start around the focus (fx, fz): streets full and
+//                                          consistent with the signals at time t (queues included)
+//   sim.step(dt, t, fx, fz, hours, env)    advance; t is the simulation clock (signals are read
+//                                          with signals.laneAt(lane, t), so they agree with what
+//                                          src/signals.js shows at that moment)
+//   env = { people: obstacles reader (ctx.obstacles) | null, trains: [{ x, z, heading, hl, hw, v }]
+//           (boxes, see trainBoxes()), visible(x, z, r) -> bool | null }
+//
+//   sim.count, sim.act (Int32Array of slots, first `count` are live), and per slot:
+//   sim.x, z, heading, speed, type, color, brake, len, wid, reason, still (seconds stationary)
+//
+// Model: each vehicle follows a path of lanes and connectors picked ahead of it (weighted turns,
+// buses follow their route). Longitudinal control is an intelligent-driver model against the
+// nearest of: the vehicle ahead on its path (also merging from another connector, or the rear of
+// one that just turned off), anything inside the swept corridor ahead (other vehicles, people,
+// bikes, the player, trains; only near the focus), and a stop line it may not pass yet. Stop
+// lines decide go / no go from the signal, the stop or yield control, conflicting movements
+// (gap acceptance by rank: protected > permissive left > yield > stop; first come first served
+// between equals), people on the crosswalks, the train hold, and whether the junction can be left
+// (no blocking the box; a short chain of lanes across the rail reservation is decided as one).
+//
+// HEADING: direction = (-sin h, -cos h), as everywhere else (src/roadnet.js).
+
+// ---- Tunables ------------------------------------------------------------------------------
+// The mix, colours, densities and bus look are guesses until the street survey has numbers.
+export const TRAFFIC = {
+  radius: 330,            // m around the focus: vehicles are simulated and spawned inside this
+  keepMargin: 60,         // ... and removed this far beyond it
+  detailRadius: 240,      // corridor checks (people, crossing traffic) only this near the focus
+  throughRadius: 520,     // the turnpike and the river parkway: simulated this far out
+  throughClasses: ['motorway', 'motorway_link', 'trunk', 'trunk_link'],
+  spawnInner: 0.62,       // steady state: new vehicles appear beyond this share of the radius ...
+  spawnHidden: 260,       // ... and out of the camera's view (or beyond this distance)
+  // vehicles per km per lane at the busiest hour, by road class
+  density: {
+    primary: 28, secondary: 22, tertiary: 18, unclassified: 12, residential: 14, living_street: 4,
+    service: 2.5, busway: 0, trunk: 8, trunk_link: 4, motorway: 6, motorway_link: 3, primary_link: 8,
+    secondary_link: 8, tertiary_link: 6, default: 5,
+  },
+  // share of the peak by hour of day (0..23, interpolated): rush hours around 8 and 17:30
+  hourly: [0.12, 0.08, 0.06, 0.06, 0.08, 0.18, 0.42, 0.8, 1.0, 0.85, 0.66, 0.66, 0.72, 0.7, 0.68,
+    0.74, 0.9, 1.0, 0.92, 0.7, 0.52, 0.42, 0.3, 0.2],
+  mainFloor: 0.22,        // Commonwealth Ave never drops below this share of its peak
+  // route choice: weight of each turn and of the class of the road it leads onto
+  turnWeight: { s: 1, r: 0.32, l: 0.26, u: 0.015 },
+  classWeight: {
+    motorway: 1, trunk: 1, primary: 1, secondary: 0.85, tertiary: 0.6, unclassified: 0.4,
+    residential: 0.3, living_street: 0.1, service: 0.07, busway: 0, default: 0.3,
+    motorway_link: 0.5, trunk_link: 0.5, primary_link: 0.5, secondary_link: 0.5, tertiary_link: 0.5,
+  },
+  // driving
+  timeGap: 1.2, minGap: 2.0, comfortDecel: 2.2, maxDecel: 8, stopGap: 0.35,
+  gapAccept: 4.5,         // s: a lower-ranked movement waits if a higher one arrives within this
+  stopSignWait: 1.0,      // s: full stop at a stop sign
+  stuckRemove: 75,        // s stationary for no legal reason: removed (out of sight)
+  warmSeconds: 75,
+  impatient: 40,
+  wideOnly: 3.0,          // vans, trucks and buses keep off lanes narrower than this
+  ghostAfter: 90,         // s: two vehicles blocking each other for this long: one squeezes past          // s stationary (not at a red light): yield rules give way to the corridor check        // warm start: seconds of signal history driven before the first frame
+  busSpacing: 520,        // m between buses along each route
+  busDwell: [15, 25],     // s at each stop
+  closedRailLanes: [1611, 1612, 1613, 1614], // cross the fenced reservation with no signal: closed
+  closedLanes: [1586],    // a ramp drawn over the parkway with no merge node (network defect)
+};
+
+// Vehicle types. share: of ordinary traffic (buses come from the routes). colors: palette
+// indices drawn from with these weights (see PAINT).
+export const TYPES = [
+  { name: 'sedan', len: 4.8, wid: 1.84, hei: 1.45, amax: 1.7, share: 0.33, v0: 1.0 },
+  { name: 'hatchback', len: 4.2, wid: 1.78, hei: 1.5, amax: 1.7, share: 0.13, v0: 1.0 },
+  { name: 'suv', len: 4.8, wid: 1.95, hei: 1.78, amax: 1.6, share: 0.31, v0: 1.0 },
+  { name: 'pickup', len: 5.7, wid: 2.0, hei: 1.9, amax: 1.5, share: 0.08, v0: 0.98 },
+  { name: 'van', len: 5.6, wid: 2.0, hei: 2.45, amax: 1.3, share: 0.08, v0: 0.95 },
+  { name: 'boxtruck', len: 7.6, wid: 2.4, hei: 3.3, amax: 1.0, share: 0.07, v0: 0.88 },
+  { name: 'bus', len: 12.2, wid: 2.55, hei: 3.1, amax: 1.0, share: 0, v0: 0.85 },
+];
+export const BUS = 6;
+
+// Car paint: [sRGB hex, weight]. Mostly white, black, grey and silver, some blue and red.
+export const PAINT = [
+  [0xeeeeec, 24], [0x17181a, 19], [0x6d7073, 15], [0xb4b8bc, 15], [0x274a86, 8], [0x16243f, 3],
+  [0x9b1b1e, 7], [0x5a1418, 2], [0x2f4b38, 2], [0xb7a789, 2], [0x55402f, 1], [0xc9b23a, 0.5],
+  [0x3b8bc4, 1],
+];
+// vans and box trucks: mostly white
+export const PAINT_WORK = [[0xeeeeec, 70], [0xb4b8bc, 12], [0x6d7073, 6], [0x274a86, 6], [0x9b1b1e, 3], [0x17181a, 3]];
+// buses: a plain two-colour body (the upper body and roof take `body`, the skirt and window
+// band are baked into the model in `band`)
+export const BUS_COLORS = { body: 0xe9e9e4, band: 0xe2a72e };
+
+// --------------------------------------------------------------------------------------------
+
+const CAP = 640;          // vehicle slots
+const P = 8;              // lanes kept in each vehicle's path
+const LOOK = 90;          // m: path planned at least this far ahead
+const PCAP = 1024;        // people read per step
+const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9 };
+export const REASON = R_;
+export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c).concat([BUS_COLORS.body]);
+const WORK_OFF = PAINT.length, BUS_COLOR = PALETTE.length - 1;
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+/** Train bodies as boxes from the B branch schedule: two per train (one per car). */
+export function trainBoxes(trains, layout, out, cutoff = 40) {
+  let n = 0;
+  const q = trainBoxes.q || (trainBoxes.q = {});
+  for (let k = 0; k < trains.length && n + 2 <= out.length; k++) {
+    const tr = trains[k];
+    for (let c = 0; c < 2; c++) {
+      const s = tr.s + tr.dir * (c === 0 ? 11.85 : -11.85);
+      if (s < cutoff) continue; // in the tunnel or the cut: below the street
+      layout.at(s, q);
+      const side = tr.dir > 0 ? 1 : -1;
+      const b = out[n++];
+      b.x = q.x + q.ox * side; b.z = q.z + q.oz * side;
+      const tx = q.tx * tr.dir, tz = q.tz * tr.dir;
+      b.heading = Math.atan2(-tx, -tz); b.hl = 11.9; b.hw = 1.35; b.v = tr.v;
+    }
+  }
+  out.count = n;
+  return out;
+}
+
+export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC }) {
+  const T = tunables;
+  const lanes = net.lanes, NL = lanes.length;
+  const crossings = net.crossings;
+  let rand = mulberry(seed);
+
+  // ---- static lane data ------------------------------------------------------------------------
+  const throughSet = new Set(T.throughClasses);
+  const layerOf = new Int8Array(NL);
+  for (const l of lanes) layerOf[l.id] = l.layer;
+  const isThrough = new Uint8Array(NL), closed = new Uint8Array(NL), isConn = new Uint8Array(NL);
+  const bbox = new Float32Array(NL * 4);
+  for (const l of lanes) {
+    isConn[l.id] = l.kind === 'connector' ? 1 : 0;
+    isThrough[l.id] = throughSet.has(l.cls) ? 1 : 0;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < l.pts.length; k += 2) { x0 = Math.min(x0, l.pts[k]); x1 = Math.max(x1, l.pts[k]); z0 = Math.min(z0, l.pts[k + 1]); z1 = Math.max(z1, l.pts[k + 1]); }
+    bbox.set([x0, z0, x1, z1], l.id * 4);
+  }
+  for (const id of [...T.closedRailLanes, ...T.closedLanes]) if (lanes[id]) closed[id] = 1;
+  // a connector leading only into closed lanes is closed too
+  for (let pass = 0; pass < 6; pass++) for (const l of lanes) if (!closed[l.id] && l.next.length && l.next.every((n) => closed[n])) closed[l.id] = 1;
+
+  // phase-mismatched U-turns through the reservation: a connector whose next short lanes end at a
+  // signal stop of another phase than the approach would leave cars waiting on the tracks
+  const badTurn = new Uint8Array(NL);
+  for (const c of lanes) {
+    if (c.kind !== 'connector' || c.source < 0) continue;
+    const src = lanes[c.source];
+    if (!src.stop || src.stop.signal < 0) continue;
+    let cur = c.next[0], hops = 0;
+    while (cur != null && hops < 3) {
+      const l = lanes[cur];
+      if (l.kind === 'lane' && l.length > 15) break;
+      if (l.stop && l.stop.signal >= 0 && l.stop.control === 'signal' && (l.stop.signal !== src.stop.signal || l.stop.phase !== src.stop.phase)) { badTurn[c.id] = 1; break; }
+      cur = l.next.length === 1 ? l.next[0] : null; hops++;
+    }
+  }
+
+  // connector conflicts (same node, different source lanes): crossing paths and merges
+  const railLane = new Uint8Array(NL);
+  for (const c of crossings) if (c.rail && c.road) for (const l of c.lanes) railLane[l] = 1;
+  for (const l of lanes) if (l.stop && l.stop.control === 'rail') railLane[l.id] = 1;
+  // rail-controlled lanes: how far before the lane's start the reservation crossing begins
+  const railPre = new Float32Array(NL);
+  for (const l of lanes) {
+    if (!l.stop || l.stop.control !== 'rail') continue;
+    const c = crossings[l.stop.crossings.find((cc) => crossings[cc]?.rail && crossings[cc]?.road) ?? -1];
+    if (!c) continue;
+    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, LL = Math.hypot(ex, ez) || 1;
+    const al = (px, pz) => ((px - ax) * ex + (pz - az) * ez) / LL;
+    const a0 = al(l.pts[0], l.pts[1]), a1 = al(l.pts[l.pts.length - 2], l.pts[l.pts.length - 1]);
+    railPre[l.id] = Math.max(0.01, (a1 >= a0 ? a0 : LL - a0) + 0.8);
+  }
+  const risky = new Uint8Array(NL), sepSet = new Set();
+  const separated = (a, b) => sepSet.size > 0 && sepSet.has(a * NL + b);
+  const tangent = (l, ss) => { const o = net.sampleLane(l, ss, {}); return [-Math.sin(o.heading), -Math.cos(o.heading)]; };
+  const confK = [], confX = [];
+  const confStart = new Int32Array(NL + 1), confList = [], confSA = [], confSB = [], confMerge = [];
+  {
+    // candidate pairs: lanes whose segments share a 10 m cell, same layer
+    const G = new Map();
+    for (const l of lanes) {
+      const p = l.pts;
+      for (let k = 0; k + 3 < p.length; k += 2) {
+        const n = Math.max(1, Math.ceil(Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]) / 4));
+        for (let u = 0; u <= n; u++) {
+          const px = p[k] + (p[k + 2] - p[k]) * u / n, pz = p[k + 1] + (p[k + 3] - p[k + 1]) * u / n;
+          for (const ox of [-3.5, 3.5]) for (const oz of [-3.5, 3.5]) {
+            const key = Math.floor((px + ox) / 10) * 65536 + Math.floor((pz + oz) / 10);
+            let set = G.get(key); if (!set) G.set(key, (set = new Set())); set.add(l.id);
+          }
+        }
+      }
+    }
+    const pairSeen = new Set(), cand = [];
+    for (const set of G.values()) {
+      if (set.size < 2) continue;
+      const arr = [...set];
+      for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
+        const a = Math.min(arr[i], arr[j]), b = Math.max(arr[i], arr[j]), key = a * NL + b;
+        if (pairSeen.has(key)) continue; pairSeen.add(key);
+        if (lanes[a].layer !== lanes[b].layer) continue;
+        cand.push(a, b);
+      }
+    }
+    const per = Array.from({ length: NL }, () => []);
+    const segX = (a, b, near = 3.0) => { // first intersection of two polylines -> [sA, sB] or null; else closest approach
+      let best = null, bd = near;
+      const pa = a.pts, pb = b.pts;
+      for (let i = 0; i + 3 < pa.length; i += 2) for (let j = 0; j + 3 < pb.length; j += 2) {
+        const ax = pa[i], az = pa[i + 1], bx = pa[i + 2], bz = pa[i + 3], cx = pb[j], cz = pb[j + 1], dx = pb[j + 2], dz = pb[j + 3];
+        const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
+        if (Math.abs(den) > 1e-9) {
+          const u = ((cx - ax) * sz - (cz - az) * sx) / den, w = ((cx - ax) * rz - (cz - az) * rx) / den;
+          if (u >= 0 && u <= 1 && w >= 0 && w <= 1) return [a.cum[i >> 1] + u * Math.hypot(rx, rz), b.cum[j >> 1] + w * Math.hypot(sx, sz), 0];
+        }
+        // closest approach of the segment ends
+        for (const [px, pz, onA, sOwn] of [[ax, az, true, a.cum[i >> 1]], [bx, bz, true, a.cum[(i >> 1) + 1]], [cx, cz, false, b.cum[j >> 1]], [dx, dz, false, b.cum[(j >> 1) + 1]]]) {
+          const [ex, ez, fx, fz, s0] = onA ? [cx, cz, dx, dz, b.cum[j >> 1]] : [ax, az, bx, bz, a.cum[i >> 1]];
+          const gx = fx - ex, gz = fz - ez, L2 = gx * gx + gz * gz;
+          let tt = L2 > 0 ? ((px - ex) * gx + (pz - ez) * gz) / L2 : 0; tt = Math.max(0, Math.min(1, tt));
+          const d = Math.hypot(ex + gx * tt - px, ez + gz * tt - pz);
+          if (d < bd) { bd = d; best = onA ? [sOwn, s0 + tt * Math.sqrt(L2), d] : [s0 + tt * Math.sqrt(L2), sOwn, d]; }
+        }
+      }
+      return best;
+    };
+    for (let k = 0; k < cand.length; k += 2) {
+      const a = lanes[cand[k]], b = lanes[cand[k + 1]];
+      const linked = a.from === b.from || a.from === b.to || a.to === b.from || a.to === b.to;
+      if (a.kind === 'connector' && b.kind === 'connector') {
+        if (a.source === b.source) continue;
+        // a merge: both lead into the same lane
+        if (a.next[0] === b.next[0]) { per[a.id].push([b.id, a.length, b.length, 1]); per[b.id].push([a.id, b.length, a.length, 1]); continue; }
+        const x = segX(a, b);
+        if (!x) continue;
+        const ta = tangent(a, x[0]), tb = tangent(b, x[1]);
+        const sn = Math.abs(ta[0] * tb[1] - ta[1] * tb[0]), K = 1 / Math.max(0.3, sn); // shallow crossings reach further
+        per[a.id].push([b.id, x[0], x[1], 0, K, x[2]]); per[b.id].push([a.id, x[1], x[0], 0, K, x[2]]);
+        if (!linked) { risky[a.id] = 1; risky[b.id] = 1; }
+        continue;
+      }
+      // lanes meeting without a node (unmarked bridges, slip lanes): watch them with the corridor
+      if (linked || (a.road >= 0 && a.road === b.road)) continue;
+      const xx = segX(a, b, a.cls.startsWith('motorway') !== b.cls.startsWith('motorway') ? 4.0 : 3.0);
+      if (!xx) continue;
+      // crossing at an angle without a node, or the turnpike (in its trench) beside anything:
+      // an unmarked grade separation; they ignore each other
+      const ha = tangent(a, xx[0]), hb = tangent(b, xx[1]);
+      const cosang = Math.abs(ha[0] * hb[0] + ha[1] * hb[1]);
+      if (true || cosang < 0.87 || a.cls.startsWith('motorway') !== b.cls.startsWith('motorway')) { sepSet.add(a.id * NL + b.id); sepSet.add(b.id * NL + a.id); continue; }
+      risky[a.id] = 1; risky[b.id] = 1;
+    }
+    // a separation holds for the lanes and connectors either side too (bodies span them)
+    for (const key of [...sepSet]) {
+      const a = Math.floor(key / NL), b = key % NL;
+      for (const a2 of [a, ...lanes[a].prev, ...lanes[a].next]) for (const b2 of [b, ...lanes[b].prev, ...lanes[b].next]) {
+        const A2 = lanes[a2], B2 = lanes[b2];
+        if (a2 === b2 || A2.layer !== B2.layer || (A2.kind === 'connector' && B2.kind === 'connector')) continue;
+        if (A2.from === B2.from || A2.from === B2.to || A2.to === B2.from || A2.to === B2.to) continue;
+        sepSet.add(a2 * NL + b2); sepSet.add(b2 * NL + a2);
+      }    }
+    for (let i = 0; i < NL; i++) {
+      confStart[i] = confList.length;
+      for (const [o, sa, sb, m, K, dd] of per[i]) { confList.push(o); confSA.push(sa); confSB.push(sb); confMerge.push(m); confK.push(K ?? 1); confX.push(dd === 0 ? 1 : 0); }
+    }
+    confStart[NL] = confList.length;
+  }
+
+  // lanes of one road whose connectors cross each other right after the stop line (a lane swap
+  // inside the junction): neither movement is used, the other connectors of those lanes are
+  for (let c = 0; c < NL; c++) {
+    if (!isConn[c]) continue;
+    const sa = lanes[c].source;
+    for (let q = confStart[c]; q < confStart[c + 1]; q++) {
+      if (confMerge[q] || !confX[q] || confSA[q] > 8) continue;
+      const sb = lanes[confList[q]].source;
+      if (sa >= 0 && sb >= 0 && sa !== sb && lanes[sa].road >= 0 && lanes[sa].road === lanes[sb].road) badTurn[c] = 1;
+    }
+  }
+  // where each lane's vehicles must decide: its stop line, or (no stop line but the connectors after
+  // it cross or merge with others) its end, treated as an implicit priority junction
+  const stopPos = new Float32Array(NL).fill(-1);
+  const NO_STOP = { s: 0, control: 'priority', signal: -1, phase: -1, crossings: [], yieldCrossings: [] };
+  for (const l of lanes) {
+    if (l.stop) {
+      // a stop line drawn where the lane already runs beside another (a ramp ending at the
+      // road it joins): stop earlier, clear of the other lane
+      let sp = l.stop.s;
+      const ok = (ss) => {
+        const q = net.sampleLane(l, ss, {});
+        const r = net.nearestLane(q.x, q.z, {}, (o) => o.id !== l.id && o.kind === 'lane' && o.layer === l.layer && o.road !== l.road && !l.next.includes(o.id) && !l.prev.includes(o.id) && o.from !== l.to && o.to !== l.to);
+        return !r || r.dist > 2.6;
+      };
+      if (!ok(sp)) { for (let back = 0.5; back <= 8; back += 0.5) if (sp - back > 1 && ok(sp - back)) { sp -= back; break; } }
+      stopPos[l.id] = sp; continue;
+    }
+    if (l.kind === 'lane' && l.next.some((n) => confStart[n + 1] > confStart[n])) stopPos[l.id] = l.length;
+  }
+
+  // diverging siblings (connectors leaving the same lane): how far along before they are a car's
+  // width apart; until then a vehicle on one is in the way of the other
+  const divLen = new Float32Array(NL);
+  for (const l of lanes) {
+    if (l.next.length < 2) continue;
+    for (const q of l.next) {
+      const Q = lanes[q];
+      let dv = 0;
+      for (const r of l.next) {
+        if (r === q) continue;
+        const R = lanes[r];
+        let ss = 0;
+        for (; ss <= Q.length + 12; ss += 1) {
+          const a = pointAhead(Q, ss);
+          const near = R.pts; let best = Infinity;
+          for (let k = 0; k + 3 < near.length; k += 2) {
+            const ax = near[k], az = near[k + 1], ex = near[k + 2] - ax, ez = near[k + 3] - az, L2 = ex * ex + ez * ez;
+            let tt = L2 > 0 ? ((a[0] - ax) * ex + (a[1] - az) * ez) / L2 : 0; tt = Math.max(0, Math.min(1, tt));
+            best = Math.min(best, Math.hypot(ax + ex * tt - a[0], az + ez * tt - a[1]));
+          }
+          if (R.next.length) { const R2 = lanes[R.next[0]], p2 = R2.pts; for (let k = 0; k + 3 < p2.length && k < 8; k += 2) { const ax = p2[k], az = p2[k + 1], ex = p2[k + 2] - ax, ez = p2[k + 3] - az, L2 = ex * ex + ez * ez; let tt = L2 > 0 ? ((a[0] - ax) * ex + (a[1] - az) * ez) / L2 : 0; tt = Math.max(0, Math.min(1, tt)); best = Math.min(best, Math.hypot(ax + ex * tt - a[0], az + ez * tt - a[1])); } }
+          if (best > 2.4) break;
+        }
+        dv = Math.max(dv, ss);
+      }
+      divLen[q] = Math.max(divLen[q], dv);
+    }
+  }
+  function pointAhead(Q, ss) {
+    if (ss <= Q.length || !Q.next.length) { const o = net.sampleLane(Q, ss, {}); return [o.x, o.z]; }
+    const o = net.sampleLane(lanes[Q.next[0]], ss - Q.length, {}); return [o.x, o.z];
+  }
+
+  // bus routes: lane -> index along the route
+  const routes = net.busRoutes.map((r) => {
+    const idx = new Map(); r.lanes.forEach((l, i) => { if (!idx.has(l)) idx.set(l, i); });
+    let len = 0; for (const l of r.lanes) len += lanes[l].length;
+    return { ...r, idx, len, stopIdx: r.stops.map((s) => idx.get(s.lane) ?? -1) };
+  });
+
+  // ---- vehicle state ---------------------------------------------------------------------------
+  const alive = new Uint8Array(CAP), act = new Int32Array(CAP), slotOf = new Int32Array(CAP);
+  let count = 0;
+  const lane = new Int32Array(CAP), s = new Float64Array(CAP), v = new Float32Array(CAP), acc = new Float32Array(CAP);
+  const type = new Uint8Array(CAP), color = new Uint8Array(CAP), len = new Float32Array(CAP), wid = new Float32Array(CAP);
+  const drv = new Float32Array(CAP), amax = new Float32Array(CAP);
+  const path = new Int32Array(CAP * P), plen = new Uint8Array(CAP), hist0 = new Int32Array(CAP), hist1 = new Int32Array(CAP);
+  const route = new Int16Array(CAP), busRoute = new Int16Array(CAP), rpos = new Int16Array(CAP), rstop = new Int16Array(CAP), dwell = new Float32Array(CAP);
+  const waitLane = new Int32Array(CAP), waitT = new Float32Array(CAP), commit = new Int32Array(CAP), goLane = new Int32Array(CAP), goExit = new Int32Array(CAP);
+  const still = new Float32Array(CAP), reason = new Uint8Array(CAP), brake = new Uint8Array(CAP), near = new Uint8Array(CAP);
+  const x = new Float32Array(CAP), z = new Float32Array(CAP), heading = new Float32Array(CAP), fx_ = new Float32Array(CAP), fz_ = new Float32Array(CAP);
+  const stuckT = new Float32Array(CAP), odo = new Float32Array(CAP);
+  const enterT = new Float64Array(CAP), blockBy = new Int32Array(CAP).fill(-1); let BLK = -1;
+  const gapOut = new Float32Array(CAP), nextV = new Float32Array(CAP), serial = new Uint32Array(CAP);
+  const stuckLog = new Float32Array(64 * 3);
+  let serialN = 0, spawned = 0, removedStuck = 0;
+
+  // per-lane occupancy lists (ascending s)
+  const laneHead = new Int32Array(NL).fill(-1), nextIn = new Int32Array(CAP), laneCount = new Uint16Array(NL);
+  const touched = new Int32Array(CAP); let nTouched = 0;
+  // spatial grid of vehicle centres
+  const B = net.bounds, CELL = 16;
+  const gw = Math.ceil((B.maxX - B.minX) / CELL) + 3, gh = Math.ceil((B.maxZ - B.minZ) / CELL) + 3;
+  const cellHead = new Int32Array(gw * gh).fill(-1), cellNext = new Int32Array(CAP), cellOfV = new Int32Array(CAP);
+  const cellIdx = (px, pz) => { const i = Math.max(0, Math.min(gw - 1, Math.floor((px - B.minX) / CELL) + 1)); const j = Math.max(0, Math.min(gh - 1, Math.floor((pz - B.minZ) / CELL) + 1)); return j * gw + i; };
+  // people from the obstacles list
+  const pX = new Float32Array(PCAP), pZ = new Float32Array(PCAP), pR = new Float32Array(PCAP), pVX = new Float32Array(PCAP), pVZ = new Float32Array(PCAP);
+  let pN = 0;
+  const pCellHead = new Int32Array(gw * gh).fill(-1), pNext = new Int32Array(PCAP), pCell = new Int32Array(PCAP);
+
+  const tmp = { x: 0, z: 0, heading: 0 }, tmp2 = { x: 0, z: 0, heading: 0 };
+  let T_ = 0, FX = 0, FZ = 0, HOURS = 12, env = null;
+
+  // ---- helpers ---------------------------------------------------------------------------------
+  function hourly(h) {
+    const a = T.hourly, i = Math.floor(h) % 24, f = h - Math.floor(h);
+    return a[i] * (1 - f) + a[(i + 1) % 24] * f;
+  }
+  function densityOf(l) {
+    if (closed[l.id] || l.cls === 'busway') return 0;
+    const d = (T.density[l.cls] ?? T.density.default) / 1000;
+    let k = hourly(HOURS);
+    if (l.main) k = Math.max(k, T.mainFloor);
+    return d * k;
+  }
+  function pickWeighted(list, wfn) {
+    let tot = 0; for (let k = 0; k < list.length; k++) tot += wfn(list[k]);
+    if (tot <= 0) return list[Math.floor(rand() * list.length)];
+    let r = rand() * tot;
+    for (let k = 0; k < list.length; k++) { r -= wfn(list[k]); if (r <= 0) return list[k]; }
+    return list[list.length - 1];
+  }
+  function laneWeight(id) {
+    const c = lanes[id];
+    if (closed[id] || badTurn[id]) return 0;
+    let w = c.kind === 'connector' ? (T.turnWeight[c.turn] ?? 0.5) : 1;
+    const tgt = c.kind === 'connector' ? lanes[c.next[0]] : c;
+    if (!tgt) return w * 0.01;
+    w *= T.classWeight[tgt.cls] ?? T.classWeight.default;
+    if (tgt.next.length === 0 && !tgt.isSink) w *= 0.05;
+    return w;
+  }
+  let W_TYPE = 0;
+  function typedWeight(id) {
+    const w = laneWeight(id), narrow = lanes[id].width < T.wideOnly ? 0 : 1;
+    if (W_TYPE === BUS) return (lanes[id].bus ? 1 : 0.02) * Math.max(0.001, w) * narrow;
+    return W_TYPE >= 4 ? w * narrow : w;
+  }
+  function chooseNext(i, from) {
+    const nx = lanes[from].next;
+    if (nx.length === 0) return -1;
+    if (nx.length === 1) return nx[0];
+    W_TYPE = type[i];
+    return pickWeighted(nx, typedWeight);
+  }
+  function extendPath(i) {
+    const o = i * P;
+    let ahead = lanes[path[o]].length - s[i];
+    for (let k = 1; k < plen[i]; k++) ahead += lanes[path[o + k]].length;
+    while (plen[i] < P && ahead < LOOK) {
+      const last = path[o + plen[i] - 1];
+      let nx = -1;
+      if (route[i] >= 0) {
+        const r = routes[route[i]];
+        if (rpos[i] + 1 < r.lanes.length && lanes[last].next.includes(r.lanes[rpos[i] + 1])) { nx = r.lanes[rpos[i] + 1]; rpos[i]++; }
+        else route[i] = -1;
+      }
+      if (nx < 0) nx = chooseNext(i, last);
+      if (nx < 0) break;
+      path[o + plen[i]++] = nx;
+      ahead += lanes[nx].length;
+    }
+  }
+  function shiftPath(i) {
+    const o = i * P;
+    for (let k = 1; k < plen[i]; k++) path[o + k - 1] = path[o + k];
+    plen[i]--;
+  }
+  /** Point at distance d along vehicle i's path from its front (d may be negative: behind). */
+  function pathPoint(i, d, out) {
+    const o = i * P;
+    let ss = s[i] + d, k = 0;
+    if (ss < 0) {
+      // behind: the lanes it came from
+      let h = hist0[i];
+      if (h >= 0) { ss += lanes[h].length; if (ss >= 0) return net.sampleLane(lanes[h], ss, out); h = hist1[i]; if (h >= 0) { ss += lanes[h].length; return net.sampleLane(lanes[h], Math.max(0, ss), out); } }
+      // no history: extend the first segment straight back
+      net.sampleLane(lanes[path[o]], 0, out);
+      const dx = -Math.sin(out.heading), dz = -Math.cos(out.heading);
+      out.x += dx * ss; out.z += dz * ss;
+      return out;
+    }
+    while (k < plen[i] - 1 && ss > lanes[path[o + k]].length) { ss -= lanes[path[o + k]].length; k++; }
+    return net.sampleLane(lanes[path[o + k]], ss, out);
+  }
+  function place(i) {
+    pathPoint(i, 0, tmp); fx_[i] = tmp.x; fz_[i] = tmp.z;
+    const fh = tmp.heading;
+    pathPoint(i, -len[i], tmp2);
+    let dx = tmp.x - tmp2.x, dz = tmp.z - tmp2.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.5) { dx = -Math.sin(fh); dz = -Math.cos(fh); x[i] = tmp.x - dx * len[i] / 2; z[i] = tmp.z - dz * len[i] / 2; heading[i] = fh; return; }
+    x[i] = (tmp.x + tmp2.x) / 2; z[i] = (tmp.z + tmp2.z) / 2;
+    heading[i] = Math.atan2(-dx, -dz);
+  }
+
+  // oriented box overlap (SAT) between vehicle i and a box
+  function boxOverlap(ax, az, ah, ahl, ahw, bx, bz, bh, bhl, bhw, margin = 0) {
+    const ca = Math.cos(ah), sa = Math.sin(ah), cb = Math.cos(bh), sb = Math.sin(bh);
+    const axes = [-sa, -ca, ca, -sa, -sb, -cb, cb, -sb];
+    const dx = bx - ax, dz = bz - az;
+    for (let k = 0; k < 8; k += 2) {
+      const ux = axes[k], uz = axes[k + 1];
+      const ra = Math.abs(ahl * (-sa * ux - ca * uz)) + Math.abs(ahw * (ca * ux - sa * uz));
+      const rb = Math.abs(bhl * (-sb * ux - cb * uz)) + Math.abs(bhw * (cb * ux - sb * uz));
+      if (Math.abs(dx * ux + dz * uz) > ra + rb + margin) return false;
+    }
+    return true;
+  }
+
+  // ---- spawning --------------------------------------------------------------------------------
+  function pickType() {
+    let r = rand(), k = 0;
+    for (; k < TYPES.length - 1; k++) { r -= TYPES[k].share; if (r <= 0) break; }
+    return Math.min(k, BUS - 1);
+  }
+  function pickPaint(t) {
+    const tbl = t === 4 || t === 5 ? PAINT_WORK : PAINT, off = tbl === PAINT_WORK ? WORK_OFF : 0;
+    let tot = 0; for (const [, w] of tbl) tot += w;
+    let r = rand() * tot;
+    for (let k = 0; k < tbl.length; k++) { r -= tbl[k][1]; if (r <= 0) return off + k; }
+    return off;
+  }
+  /** Is there room for a vehicle of length L with its front at (laneId, ss)? */
+  function free(laneId, ss, L, W) {
+    net.sampleLane(lanes[laneId], ss, tmp);
+    const h = tmp.heading, cx = tmp.x + Math.sin(h) * L / 2, cz = tmp.z + Math.cos(h) * L / 2;
+    const c = cellIdx(cx, cz);
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const cc = c + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
+      for (let j = cellHead[cc]; j >= 0; j = cellNext[j]) {
+        if (layerOf[lane[j]] !== layerOf[laneId]) continue;
+        if (boxOverlap(cx, cz, h, L / 2 + 2.5, W / 2, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.15)) return false;
+      }
+    }
+    // also vehicles spawned this step (not in the grid yet): check the lane list
+    for (let j = laneHead[laneId]; j >= 0; j = nextIn[j]) if (Math.abs(s[j] - ss) < L + len[j] + 4) return false;
+    return true;
+  }
+  function addToGrid(i) { const c = cellIdx(x[i], z[i]); cellOfV[i] = c; cellNext[i] = cellHead[c]; cellHead[c] = i; }
+  function laneInsert(i) {
+    const l = lane[i];
+    if (laneHead[l] === -1 && laneCount[l] === 0) touched[nTouched++] = l;
+    laneCount[l]++;
+    let p = -1, q = laneHead[l];
+    while (q >= 0 && s[q] < s[i]) { p = q; q = nextIn[q]; }
+    nextIn[i] = q; if (p < 0) laneHead[l] = i; else nextIn[p] = i;
+  }
+  function spawn(laneId, ss, t, routeId, rIdx, speed) {
+    if (count >= CAP - 1) return -1;
+    if (t >= 4 && t !== BUS && lanes[laneId].width < T.wideOnly) t = 0;
+    const L = TYPES[t].len, W = TYPES[t].wid;
+    if (ss < L + 0.5 || ss > lanes[laneId].length - 0.5) return -1;
+    if (stopPos[laneId] >= 0 && ss > stopPos[laneId] - 1.5) return -1; // never past a stop line undecided
+    if (!free(laneId, ss, L, W)) return -1;
+    let i = 0; while (alive[i]) i++;
+    alive[i] = 1; slotOf[i] = count; act[count++] = i;
+    lane[i] = laneId; s[i] = ss; type[i] = t; len[i] = L; wid[i] = W;
+    color[i] = t === BUS ? BUS_COLOR : pickPaint(t);
+    drv[i] = TYPES[t].v0 * (0.9 + rand() * 0.18); amax[i] = TYPES[t].amax * (0.85 + rand() * 0.3);
+    path[i * P] = laneId; plen[i] = 1; hist0[i] = -1; hist1[i] = -1;
+    route[i] = routeId; busRoute[i] = routeId; rpos[i] = rIdx; dwell[i] = 0; rstop[i] = -1;
+    if (routeId >= 0) {
+      const r = routes[routeId];
+      rstop[i] = r.stops.length;
+      for (let k = 0; k < r.stops.length; k++) if (r.stopIdx[k] > rIdx || (r.stopIdx[k] === rIdx && r.stops[k].s > ss + 1)) { rstop[i] = k; break; }
+    }
+    waitLane[i] = -1; waitT[i] = 0; commit[i] = -1; enterT[i] = T_; goLane[i] = -1; goExit[i] = -1;
+    still[i] = 0; stuckT[i] = 0; odo[i] = 0; reason[i] = 0; brake[i] = 0; acc[i] = 0;
+    serial[i] = serialN++;
+    extendPath(i);
+    const stop = lanes[laneId].stop;
+    v[i] = Math.min(speed, lanes[laneId].speed * drv[i]);
+    if (stop && stop.s > ss) v[i] = Math.min(v[i], Math.sqrt(2 * T.comfortDecel * (stop.s - ss)) * 0.7);
+    place(i); addToGrid(i); laneInsert(i);
+    pathLeader(i);
+    if (LG < Infinity) v[i] = Math.min(v[i], Math.sqrt(2 * 2.5 * Math.max(0, LG - T.minGap)));
+    spawned++;
+    return i;
+  }
+  function remove(i) {
+    alive[i] = 0;
+    const k = slotOf[i], last = act[--count];
+    act[k] = last; slotOf[last] = k;
+  }
+
+  // spawn candidates: lanes with part of them inside the radius, with their target counts
+  const candLane = new Int32Array(NL), candTarget = new Float32Array(NL), candS0 = new Float32Array(NL), candS1 = new Float32Array(NL), candCum = new Float64Array(NL);
+  let nCand = 0, candFX = 1e9, candFZ = 1e9, candHours = -1;
+  const routeTarget = new Float32Array(routes.length);
+  function radiusOf(id) { return isThrough[id] ? T.throughRadius : T.radius; }
+  function buildCandidates() {
+    nCand = 0;
+    const R0 = T.radius, R1 = T.throughRadius;
+    for (let id = 0; id < NL; id++) {
+      const l = lanes[id];
+      if (l.kind !== 'lane' || closed[id]) continue;
+      const R = isThrough[id] ? R1 : R0;
+      const b = id * 4;
+      const dx = Math.max(bbox[b] - FX, 0, FX - bbox[b + 2]), dz = Math.max(bbox[b + 1] - FZ, 0, FZ - bbox[b + 3]);
+      if (dx * dx + dz * dz > R * R) continue;
+      // the stretch inside the radius
+      let s0 = -1, s1 = -1;
+      const p = l.pts, c = l.cum;
+      for (let k = 0; k < c.length; k++) {
+        const ddx = p[2 * k] - FX, ddz = p[2 * k + 1] - FZ;
+        if (ddx * ddx + ddz * ddz <= R * R) { if (s0 < 0) s0 = c[k]; s1 = c[k]; }
+      }
+      if (s0 < 0) { s0 = 0; s1 = l.length; } // passes through between points
+      s0 = Math.max(0, s0 - 20); s1 = Math.min(l.length, s1 + 20);
+      const dens = densityOf(l);
+      if (dens <= 0 || s1 - s0 < 6) continue;
+      candLane[nCand] = id; candS0[nCand] = s0; candS1[nCand] = s1;
+      candTarget[nCand] = dens * (s1 - s0);
+      candCum[nCand] = (nCand ? candCum[nCand - 1] : 0) + candTarget[nCand];
+      nCand++;
+    }
+    // buses: route length inside the radius / spacing
+    routes.forEach((r, k) => {
+      let L = 0;
+      for (const id of r.lanes) { const l = lanes[id], b = id * 4; const cx = (bbox[b] + bbox[b + 2]) / 2 - FX, cz = (bbox[b + 1] + bbox[b + 3]) / 2 - FZ; if (cx * cx + cz * cz < R0 * R0) L += l.length; }
+      routeTarget[k] = L / T.busSpacing * Math.max(0.35, Math.min(1, hourly(HOURS) * 1.4));
+    });
+    candFX = FX; candFZ = FZ; candHours = HOURS;
+  }
+  function trySpawn(warm) {
+    if (!nCand) return;
+    const r = rand() * candCum[nCand - 1];
+    let lo = 0, hi = nCand - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (candCum[m] < r) lo = m + 1; else hi = m; }
+    const id = candLane[lo], l = lanes[id];
+    if (count >= candCum[nCand - 1] + 4) return;
+    if (laneCount[id] >= Math.ceil(candTarget[lo] * 1.3)) return;
+    const R = radiusOf(id);
+    let ss;
+    if (!warm && l.isSource && rand() < 0.5) ss = 8 + rand() * 12;
+    else ss = candS0[lo] + rand() * (candS1[lo] - candS0[lo]);
+    net.sampleLane(l, ss, tmp);
+    const dx = tmp.x - FX, dz = tmp.z - FZ, d = Math.hypot(dx, dz);
+    if (d > R) return;
+    if (!warm) {
+      if (d < R * T.spawnInner && !(l.isSource && ss < 25)) return;
+      if (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, 8)) return;
+    }
+    // speed: free flow, slower close to a stop line
+    spawn(id, ss, pickType(), -1, -1, l.speed * 0.8);
+  }
+  function trySpawnBus(warm) {
+    for (let k = 0; k < routes.length; k++) {
+      if (routeTarget[k] <= 0) continue;
+      let n = 0; for (let q = 0; q < count; q++) if (busRoute[act[q]] === k) n++;
+      if (n >= Math.ceil(routeTarget[k] - 0.3)) continue;
+      const r = routes[k];
+      const ri = Math.floor(rand() * r.lanes.length), id = r.lanes[ri], l = lanes[id];
+      if (l.kind !== 'lane') continue;
+      const ss = TYPES[BUS].len + 1 + rand() * Math.max(0, l.length - TYPES[BUS].len - 3);
+      net.sampleLane(l, ss, tmp);
+      const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
+      if (d > T.radius) continue;
+      if (!warm && (d < T.radius * T.spawnInner || (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, 12)))) continue;
+      spawn(id, ss, BUS, k, ri, l.speed * 0.7);
+    }
+  }
+
+  // ---- per-step structures ---------------------------------------------------------------------
+  function rebuildLists() {
+    for (let k = 0; k < nTouched; k++) { laneHead[touched[k]] = -1; laneCount[touched[k]] = 0; }
+    nTouched = 0;
+    for (let q = 0; q < count; q++) laneInsert(act[q]);
+    cellHead.fill(-1);
+    for (let q = 0; q < count; q++) addToGrid(act[q]);
+  }
+  function readPeople() {
+    for (let k = 0; k < pN; k++) pCellHead[pCell[k]] = -1;
+    pN = 0;
+    const ob = env?.people;
+    if (!ob) return;
+    const R = T.detailRadius + 40;
+    const n = ob.count, K = ob.kind, X = ob.x, Z = ob.z;
+    for (let k = 0; k < n && pN < PCAP; k++) {
+      const kd = K[k];
+      if (kd > 2) continue; // player 0, person 1, bike 2
+      const dx = X[k] - FX, dz = Z[k] - FZ;
+      if (dx * dx + dz * dz > R * R) continue;
+      pX[pN] = X[k]; pZ[pN] = Z[k]; pR[pN] = ob.r[k]; pVX[pN] = ob.vx[k]; pVZ[pN] = ob.vz[k];
+      const c = cellIdx(X[k], Z[k]); pCell[pN] = c; pNext[pN] = pCellHead[c]; pCellHead[c] = pN; pN++;
+    }
+  }
+
+  // ---- leaders ---------------------------------------------------------------------------------
+  let LG = Infinity, LV = 0, LJ = -1;
+  function behind(j, l, sI) { const o = j * P; let D = lanes[lane[j]].length - s[j]; for (let k = 1; k < plen[j]; k++) { if (path[o + k] === l) return D + sI; D += lanes[path[o + k]].length; } return Infinity; }
+  /** Nearest vehicle ahead along i's path: sets LG (bumper gap), LV (its speed), LJ. */
+  function pathLeader(i) {
+    LG = Infinity; LV = 0; LJ = -1;
+    const o = i * P;
+    let D = -s[i];
+    for (let k = 0; k < plen[i] && D < LOOK; k++) {
+      const id = path[o + k];
+      for (let j = laneHead[id]; j >= 0; j = nextIn[j]) {
+        if (j === i || (k === 0 && (s[j] < s[i] || (s[j] === s[i] && j < i)))) continue;
+        const g = D + s[j] - len[j];
+        if (k > 0 && behind(j, lane[i], s[i]) < g) continue; // a short loop in the path: it is coming up behind
+        if (g < LG) { LG = g; LV = v[j]; LJ = j; }
+        break;
+      }
+      if (k >= 1 && D < 70 && stuckT[i] <= T.impatient) {
+        const L = lanes[id];
+        // merging from another lane into this one: whoever is nearer the merge point goes first
+        for (const p of L.prev) {
+          if (p === path[o + k - 1]) continue;
+          for (let j = laneHead[p]; j >= 0; j = nextIn[j]) {
+            if (plen[j] < 2 || path[j * P + 1] !== id) continue;
+            const rem = lanes[p].length - s[j];
+            if (rem < D || (rem === D && j < i)) { const g = D - rem - len[j]; if (g < LG) { LG = g; LV = v[j]; LJ = j; } }
+          }
+        }
+        // the rear of a vehicle that just turned off onto a sibling lane
+        const prevL = lanes[path[o + k - 1]];
+        // (until the two lanes have drawn apart: divLen)
+        for (const q of prevL.next) {
+          if (q === id) continue;
+          const dv = divLen[q], Lq = lanes[q].length;
+          for (let j = laneHead[q]; j >= 0; j = nextIn[j]) {
+            const rp = s[j] - len[j];
+            if (rp >= dv) break;
+            if (D + rp < LG) { LG = D + rp; LV = 0; LJ = j; }
+          }
+          if (dv > Lq) for (const q2 of lanes[q].next) for (let j = laneHead[q2]; j >= 0; j = nextIn[j]) {
+            const rp = Lq + s[j] - len[j];
+            if (rp >= dv) break;
+            if (D + rp < LG) { LG = D + rp; LV = 0; LJ = j; }
+          }
+        }
+      }
+      D += lanes[id].length;
+      if (LG < D - 13) break;
+    }
+  }
+
+  // corridor: sampled points ahead along the path against nearby bodies
+  const SAMPLES = 24, sX = new Float32Array(SAMPLES), sZ = new Float32Array(SAMPLES), sD = new Float32Array(SAMPLES);
+  const nb = new Int32Array(64);
+  let CG = Infinity, CV = 0, CKIND = 0, CJ = -1;
+  function onPath(i, laneId) { const o = i * P; for (let k = 0; k < plen[i]; k++) if (path[o + k] === laneId) return true; return false; }
+  function corridor(i, look) {
+    CG = Infinity; CV = 0; CKIND = 0; CJ = -1;
+    const step = 1.5;
+    let n = 0;
+    for (let d = 0.5; d <= look && n < SAMPLES; d += step) { pathPoint(i, d, tmp); sX[n] = tmp.x; sZ[n] = tmp.z; sD[n] = d; n++; }
+    if (!n) return;
+    const rr = wid[i] * 0.45;
+    const midx = (fx_[i] + sX[n - 1]) / 2, midz = (fz_[i] + sZ[n - 1]) / 2;
+    const reach = look / 2 + 10, cr = Math.ceil(reach / CELL);
+    const c0 = cellIdx(midx, midz);
+    // vehicles
+    let nn = 0;
+    for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
+      const cc = c0 + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
+      for (let j = cellHead[cc]; j >= 0 && nn < 64; j = cellNext[j]) {
+        if (j === i || layerOf[lane[j]] !== layerOf[lane[i]] || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
+        // a standoff (each in the other's way) that has lasted: the older one squeezes past
+        if ((stuckT[i] > T.ghostAfter || stuckT[j] > T.ghostAfter) && blockBy[j] === i && serial[i] < serial[j]) continue;
+        // sibling-lane rear and merges are handled exactly in pathLeader
+        if (plen[j] >= 2 && onPath(i, path[j * P + 1]) && isConn[lane[j]]) continue;
+        nb[nn++] = j;
+      }
+    }
+    for (let q = 0; q < nn; q++) {
+      const j = nb[q];
+      const sh = Math.sin(heading[j]), ch = Math.cos(heading[j]), hl = len[j] / 2 + rr, hw = wid[j] / 2 + rr;
+      for (let k = 0; k < n; k++) {
+        if (sD[k] - 1.5 >= CG) break;
+        const dx = sX[k] - x[j], dz = sZ[k] - z[j];
+        const f = -dx * sh - dz * ch, r = dx * ch - dz * sh;
+        if (Math.abs(f) < hl && Math.abs(r) < hw) {
+          const g = Math.max(0, sD[k] - step);
+          if (g < CG) { CG = g; CV = Math.max(0, v[j] * Math.cos(heading[j] - heading[i])); CKIND = 1; CJ = j; }
+          break;
+        }
+      }
+    }
+    // trains
+    const tr = env?.trains;
+    if (tr) for (let q = 0; q < tr.count; q++) {
+      const b = tr[q];
+      const dxc = b.x - midx, dzc = b.z - midz; if (dxc * dxc + dzc * dzc > (reach + 14) * (reach + 14)) continue;
+      const sh = Math.sin(b.heading), ch = Math.cos(b.heading);
+      for (let k = 0; k < n; k++) {
+        if (sD[k] - 1.5 >= CG) break;
+        const dx = sX[k] - b.x, dz = sZ[k] - b.z, f = -dx * sh - dz * ch, r = dx * ch - dz * sh;
+        if (Math.abs(f) < b.hl + rr + 1 && Math.abs(r) < b.hw + rr + 0.5) { const g = Math.max(0, sD[k] - 2.5); if (g < CG) { CG = g; CV = 0; CKIND = 3; } break; }
+      }
+    }
+    // people, bikes and the player: where they will be in a moment
+    if (pN) {
+      for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
+        const cc = c0 + dj * gw + di; if (cc < 0 || cc >= pCellHead.length) continue;
+        for (let p = pCellHead[cc]; p >= 0; p = pNext[p]) {
+          const px = pX[p] + pVX[p] * 0.6, pz = pZ[p] + pVZ[p] * 0.6, R = wid[i] / 2 + pR[p] + 0.35;
+          for (let k = 0; k < n; k++) {
+            if (sD[k] - 1 >= CG) break;
+            let dx = sX[k] - px, dz = sZ[k] - pz;
+            let hit = dx * dx + dz * dz < R * R;
+            if (!hit) { dx = sX[k] - pX[p]; dz = sZ[k] - pZ[p]; hit = dx * dx + dz * dz < R * R; }
+            if (hit) { const g = Math.max(0, sD[k] - 1.8); if (g < CG) { CG = g; CV = 0; CKIND = 2; } break; }
+          }
+        }
+      }
+    }
+  }
+
+  // ---- stop lines ------------------------------------------------------------------------------
+  function sigAt(id) { return signals.laneAt(id, T_); }
+  function rankOf(srcLane, conn, st) {
+    const stop = lanes[srcLane].stop;
+    const turnLow = conn >= 0 && (lanes[conn].turn === 'l' || lanes[conn].turn === 'u');
+    if (!stop) return turnLow ? 2 : 3;
+    const c = stop.control;
+    if (c === 'signal' || c === 'rail' || c === 'priority') {
+      if (st === 'r') return -1;
+      return turnLow ? 2 : 3;
+    }
+    if (c === 'yield') return 1;
+    return 0;
+  }
+  function peopleOn(crossId) {
+    if (!pN) return false;
+    const c = crossings[crossId];
+    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L = Math.hypot(ex, ez) || 1, ux = ex / L, uz = ez / L;
+    const half = c.width / 2 + 0.6;
+    const c0 = cellIdx(ax + ex / 2, az + ez / 2), cr = Math.ceil((L / 2 + 4) / CELL);
+    for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
+      const cc = c0 + dj * gw + di; if (cc < 0 || cc >= pCellHead.length) continue;
+      for (let p = pCellHead[cc]; p >= 0; p = pNext[p]) {
+        const dx = pX[p] - ax, dz = pZ[p] - az;
+        const along = dx * ux + dz * uz, across = Math.abs(dx * uz - dz * ux);
+        if (across < half && along > -0.8 && along < L + 0.8) {
+          // standing at the kerb but walking away from the road does not count
+          if (along < 0.3 || along > L - 0.3) { const va = pVX[p] * ux + pVZ[p] * uz; if ((along < 0.3 && va < 0.2) || (along > L - 0.3 && va > -0.2)) { if (Math.hypot(pVX[p], pVZ[p]) > 0.3) continue; } }
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function crossingBlocks(crossId) {
+    const c = crossings[crossId];
+    if (!c || !c.walk || c.rail) return false;
+    const st = signals.crossingAt(crossId, T_);
+    if (st === 'stop') return false;
+    return peopleOn(crossId);
+  }
+  let EXIT = -1, WHY = 0;
+  const apJ = new Int32Array(64), apD = new Float32Array(64);
+  let nAp = 0;
+  /** Collect vehicles whose path reaches connector c (via lane l) within `depth` lanes back. */
+  function approach(l, c, dist, depth) {
+    // dist: distance from the start of lane l to the decision point
+    for (let jj = laneHead[l]; jj >= 0 && nAp < 64; jj = nextIn[jj]) {
+      const o = jj * P;
+      let hit = false;
+      for (let k = 1; k < plen[jj] && k <= 5; k++) if (path[o + k] === c) { hit = true; break; }
+      if (hit) { apJ[nAp] = jj; apD[nAp] = dist - s[jj]; nAp++; }
+    }
+    if (depth > 0 && dist < 50) for (const p of lanes[l].prev) approach(p, c, dist + lanes[p].length, depth - 1);
+  }
+  /** May vehicle i pass the stop line at the end of path[k] (D m ahead)? Sets EXIT, WHY. */
+  /** Conflicting movements for vehicle i leaving lane `id` (decision point D m ahead) by `conn`. */
+  function conflictBlock(i, id, conn, sig, D) {
+    if (conn < 0 || !isConn[conn]) return false;
+      const myRank = rankOf(id, conn, sig);
+      for (let q = confStart[conn]; q < confStart[conn + 1]; q++) {
+        const c2 = confList[q], merge = confMerge[q];
+        const c2s = lanes[c2].source;
+        // on the conflicting connector, short of the conflict point
+        for (let jj = laneHead[c2]; jj >= 0; jj = nextIn[jj]) {
+          if (jj === i || s[jj] - len[jj] > confSB[q] + 1.6 * confK[q]) continue;
+          if (merge) { // a merge: the follower logic handles equals; lower ranks wait for traffic on it
+            const r2 = rankOf(c2s, c2, sigAt(c2s));
+            if (r2 <= myRank) continue;
+          }
+          WHY = R_.yield; BLK = jj; return true;
+        }
+        // ... or already past it with its rear still across the conflict point
+        if (!merge) for (const n2 of lanes[c2].next) for (let jj = laneHead[n2]; jj >= 0; jj = nextIn[jj]) {
+          if (s[jj] >= len[jj]) break;
+          if (lanes[c2].length + s[jj] - len[jj] < confSB[q] + 1.6 * confK[q] && hist0[jj] === c2) { WHY = R_.yield; BLK = jj; return true; }
+        }
+        if (c2s < 0) continue;
+        const sig2 = sigAt(c2s);
+        const r2 = rankOf(c2s, c2, sig2);
+        if (r2 < 0 || r2 < myRank) continue;
+        const L2 = lanes[c2s], stop2 = stopPos[c2s] >= 0 ? stopPos[c2s] : L2.length;
+        // vehicles heading for c2: on its source lane, or up to two lanes before it
+        nAp = 0; approach(c2s, c2, stop2, 3);
+        for (let a = 0; a < nAp; a++) {
+          const jj = apJ[a], Dj = apD[a];
+          if (jj === i) continue;
+          if (stuckT[i] > T.impatient && Dj > 3 * Math.max(v[jj], 1) + 3) continue; // a long wait: only give way to traffic about to arrive
+          if (Dj < -0.5) continue;
+          if (stuckT[i] > 25 && Dj > 12) continue; // waited long enough: take a shorter gap
+          if (r2 > myRank) {
+            if (sig2 === 'y' && v[jj] * v[jj] / 6 < Dj - 0.3) continue; // it will stop
+            if (Dj < 3 && v[jj] < 0.5 && commit[jj] < 0 && goLane[jj] !== c2s) {
+              // waiting at its own line for something else: only blocks if it could go now
+              if (reason[jj] !== R_.none) continue;
+            }
+            // time to clear the conflict point from here (from standing, at worst)
+            const clear = Math.sqrt(2 * (confSA[q] + D + len[i]) / amax[i]) + 1.0;
+            if (Dj / Math.max(v[jj], 1.0) < Math.max(T.gapAccept, clear) || Dj < 4) { WHY = R_.yield; BLK = jj; return true; }
+          } else if (!merge) {
+            // equal rank: first come first served (both waiting at the line: who waited longer)
+            const jWait = Dj < 3 && v[jj] < 0.5, iWait = D < 3 && v[i] < 0.5;
+            if (jWait && iWait) {
+              if (waitT[jj] > waitT[i] + 0.05 || (Math.abs(waitT[jj] - waitT[i]) <= 0.05 && serial[jj] < serial[i])) { WHY = R_.yield; BLK = jj; return true; }
+            } else {
+              const zK = 1.6 * confK[q];
+              const tI = (D + confSA[q] - zK) / Math.max(v[i], 2), tJ = (Dj + confSB[q] - zK) / Math.max(v[jj], 2);
+              if (tJ < 8 && (tJ < tI - 0.2 || (Math.abs(tJ - tI) <= 0.2 && serial[jj] < serial[i]))) { WHY = R_.yield; BLK = jj; return true; }
+            }
+          }
+        }
+      }
+        return false;
+  }
+  function mayGo(i, k, D) {
+    const o = i * P, id = path[o + k], L = lanes[id], st = L.stop || NO_STOP;
+    const conn = k + 1 < plen[i] ? path[o + k + 1] : -1;
+    WHY = 0; EXIT = -1;
+    const sig = sigAt(id);
+    let dilemma = false, yellow = false;
+    if (sig === 'r') { WHY = st.control === 'rail' ? R_.rail : R_.red; return false; }
+    if (sig === 'y') {
+      if (v[i] * v[i] / (2 * 3.0) > D - 0.3 && goLane[i] === id) dilemma = true;
+      // a permissive left waiting at the line clears on the yellow
+      else if (D < 3 && waitT[i] > 2 && conn >= 0 && (lanes[conn].turn === 'l') && st.control === 'signal') yellow = true;
+      else { WHY = R_.red; return false; }
+    }
+    if (st.control === 'stop' && !(waitLane[i] === id && waitT[i] >= T.stopSignWait)) { WHY = R_.stopsign; return false; }
+    // the chain across the junction (connector, then short lanes with their own stops)
+    let chain = 0, j = k + 1;
+    for (; j < plen[i]; j++) {
+      const q = lanes[path[o + j]];
+      if (q.kind === 'connector') { chain += q.length; continue; }
+      if (q.length < 15 && stopPos[q.id] >= 0) {
+        // a median stop line of another phase (a divided junction): drive up to it and wait
+        // there, unless it guards the tracks
+        const qs0 = q.stop;
+        if (!railLane[q.id] && qs0 && qs0.signal >= 0 && (qs0.signal !== st.signal || qs0.phase !== st.phase)) break;
+        if (!dilemma) {
+          const s2 = sigAt(q.id), qs = q.stop || NO_STOP;
+          if (railLane[q.id] && sigAt(q.id) === 'g' && signals.laneAt(q.id, T_ + (D + chain) / Math.max(v[i], 2.5) + 2) !== 'g') { WHY = R_.rail; return false; }
+          if (s2 === 'r' || (s2 === 'y' && !yellow)) { WHY = qs.control === 'rail' ? R_.rail : R_.red; return false; }
+          for (const c of qs.crossings) if (crossingBlocks(c)) { WHY = R_.ped; return false; }
+          if (j + 1 < plen[i] && conflictBlock(i, q.id, path[o + j + 1], s2, D + chain + stopPos[q.id])) return false;
+        }
+        chain += q.length; continue;
+      }
+      break;
+    }
+    EXIT = j < plen[i] ? path[o + j] : -1;
+    if (dilemma) return true;
+    // the box: room to leave the junction
+    const room = LG - (D + chain);
+    const impatient = stuckT[i] > 25;
+    if (LG < Infinity && room < len[i] + 1.0 && LV < 3 && !(impatient && room > len[i] * 0.5)) { WHY = R_.box; BLK = LJ; return false; }
+    // people on the crosswalks this movement crosses
+    for (const c of st.crossings) if (crossingBlocks(c)) { WHY = R_.ped; return false; }
+    if (conn >= 0) for (const c of st.yieldCrossings) if (crossings[c].lanes.includes(conn) && crossingBlocks(c)) { WHY = R_.ped; return false; }
+    if (conflictBlock(i, id, conn, sig, D)) return false;
+    return true;
+  }
+
+  // ---- the step ----------------------------------------------------------------------------------
+  function idm(vi, v0, gap, vl, s0, a, b) {
+    let r = a * (1 - Math.pow(vi / Math.max(v0, 0.1), 4));
+    if (gap < Infinity) {
+      const ss = s0 + Math.max(0, vi * T.timeGap + vi * (vi - vl) / (2 * Math.sqrt(a * b)));
+      r -= a * (ss / Math.max(gap, 0.05)) ** 2;
+    }
+    return r;
+  }
+  function think(i, dt) {
+    const o = i * P;
+    const cur = lanes[lane[i]];
+    pathLeader(i);
+    blockBy[i] = LJ; BLK = -1;
+    let gapMin = LG, a, why = LG < 60 ? R_.lead : R_.none;
+    // desired speed with the speed limits ahead
+    let v0 = cur.speed * drv[i];
+    let D = cur.length - s[i];
+    for (let k = 1; k < plen[i] && D < 80; k++) {
+      const vl = lanes[path[o + k]].speed * drv[i];
+      v0 = Math.min(v0, Math.sqrt(vl * vl + 2 * 1.6 * D));
+      D += lanes[path[o + k]].length;
+    }
+    a = idm(v[i], v0, LG, LV, T.minGap, amax[i], T.comfortDecel);
+    // corridor near the focus
+    const dfx = x[i] - FX, dfz = z[i] - FZ;
+    near[i] = dfx * dfx + dfz * dfz < T.detailRadius * T.detailRadius ? 1 : 0;
+    let watch = near[i] || stuckT[i] > 20 ? 1 : 0;
+    if (!watch) {
+      // always in and near junctions, and on lanes that meet others without a node
+      if (isConn[lane[i]] || (plen[i] > 1 && isConn[path[o + 1]] && cur.length - s[i] < 25)) watch = 1;
+      else for (let k = 0; k < plen[i] && k < 3; k++) if (risky[path[o + k]]) { watch = 1; break; }
+    }
+    if (watch) {
+      corridor(i, Math.min(34, 7 + v[i] * v[i] / (2 * T.comfortDecel) + v[i] * 1.2));
+      if (CG < Infinity) {
+        const ac = idm(v[i], v0, CG, CV, CKIND === 2 ? 1.0 : 1.2, amax[i], T.comfortDecel);
+        if (ac < a) { a = ac; why = CKIND === 2 ? R_.ped : R_.corridor; blockBy[i] = CKIND === 1 ? CJ : -2 - CKIND; }
+        gapMin = Math.min(gapMin, CG + 0.3);
+      }
+    }
+    // inside junctions: whoever entered a crossing connector first goes first; the others hold
+    // short of the conflict point (also when committed)
+    // (not on or at the tracks: clear them first, the corridor still keeps it from hitting anyone)
+    let onTracks = railLane[lane[i]] === 1;
+    if (!onTracks && plen[i] > 1 && railPre[path[o + 1]] > 0 && cur.length - s[i] < railPre[path[o + 1]]) onTracks = true;
+    D = onTracks ? 1e9 : -s[i];
+    for (let k = 0; k < plen[i] && k < 3 && D < 40; k++) {
+      const c = path[o + k];
+      if (isConn[c]) {
+        for (let q = confStart[c]; q < confStart[c + 1]; q++) {
+          if (confMerge[q]) continue;
+          const c2 = confList[q];
+          const K = confK[q];
+          const hold = D + confSA[q] - 1.6 * K;
+          if (hold < -0.5 || stuckT[i] > 30) continue; // in the conflict zone already, or waited long enough: the corridor still keeps it clear
+          for (let jj = laneHead[c2]; jj >= 0; jj = nextIn[jj]) {
+            if (jj === i || s[jj] - len[jj] > confSB[q] + 1.6 * K) continue; // cleared it
+            const inZone = s[jj] > confSB[q] - (1.6 + wid[i] / 2) * K;
+            const first = k > 0 || enterT[jj] < enterT[i] - 1e-6 || (enterT[jj] <= enterT[i] + 1e-6 && serial[jj] < serial[i]);
+            if (!(first || inZone)) continue;
+            const g = Math.max(0, hold - (wid[jj] / 2 + 0.6) * K - (len[jj] > 6 ? 1.6 : 0));
+            const ac = idm(v[i], v0, g, 0, 0.3, amax[i], T.comfortDecel);
+            if (ac < a) { a = ac; why = R_.yield; blockBy[i] = jj; }
+            gapMin = Math.min(gapMin, g + 0.2);
+          }
+          for (const n2 of lanes[c2].next) for (let jj = laneHead[n2]; jj >= 0; jj = nextIn[jj]) {
+            if (s[jj] >= len[jj]) break;
+            if (hist0[jj] !== c2 || lanes[c2].length + s[jj] - len[jj] > confSB[q] + 1.6 * K) continue;
+            const g = Math.max(0, hold - (wid[jj] / 2 + 0.6) * K);
+            const ac = idm(v[i], v0, g, 0, 0.3, amax[i], T.comfortDecel);
+            if (ac < a) { a = ac; why = R_.yield; blockBy[i] = jj; }
+            gapMin = Math.min(gapMin, g + 0.2);
+          }
+        }
+      }
+      D += lanes[c].length;
+    }
+    // stop lines ahead
+    let commitIdx = -1;
+    if (commit[i] >= 0) for (let k = 0; k < plen[i]; k++) if (path[o + k] === commit[i]) { commitIdx = k; break; }
+    if (commit[i] >= 0 && commitIdx < 0) commit[i] = -1;
+    D = -s[i];
+    for (let k = 0; k < plen[i] && D < 110; k++) {
+      const L = lanes[path[o + k]];
+      if (k < commitIdx && railPre[L.id] > 0 && k > 0) {
+        // committed toward the tracks but the train hold is coming: wait short of the reservation
+        // crossing if that can still be done comfortably (the rail stop lines are drawn on it)
+        const Dh = D - railPre[L.id];
+        const sg = sigAt(L.id);
+        if ((sg === 'r' || sg === 'y') && Dh > -0.05 && v[i] * v[i] / (2 * 4) < Dh) {
+          const as = idm(v[i], v0, Math.max(0, Dh - T.stopGap), 0, 0.25, amax[i], T.comfortDecel);
+          if (as < a) { a = as; why = R_.rail; }
+          gapMin = Math.min(gapMin, Math.max(0, Dh));
+          break;
+        }
+      }
+      if (stopPos[L.id] >= 0 && k < commitIdx && D + stopPos[L.id] >= -0.05 && !railLane[L.id]) {
+        // committed through a divided junction, but its median stop line turned red: wait there
+        // if that can be done comfortably (never on the tracks)
+        const Ds = D + stopPos[L.id];
+        if (sigAt(L.id) === 'r' && v[i] * v[i] / (2 * 3.5) < Ds - 0.2) {
+          const as = idm(v[i], v0, Math.max(0, Ds - T.stopGap), 0, 0.25, amax[i], T.comfortDecel);
+          if (as < a) { a = as; why = R_.red; }
+          gapMin = Math.min(gapMin, Math.max(0, Ds));
+          break;
+        }
+      }
+      if (stopPos[L.id] >= 0 && k >= commitIdx) {
+        const Ds = D + stopPos[L.id];
+        if (Ds >= -0.05) {
+          if (Ds < 6 + v[i] * v[i] / (2 * T.comfortDecel) + v[i] * 2.5 || Ds < 45) {
+            const go = mayGo(i, k, Ds);
+            if (go) { goLane[i] = L.id; goExit[i] = EXIT; }
+            else {
+              if (goLane[i] === L.id) goLane[i] = -1;
+              const g = Math.max(0, Ds - T.stopGap);
+              const as = idm(v[i], v0, g, 0, 0.25, amax[i], T.comfortDecel);
+              if (as < a) { a = as; why = WHY; blockBy[i] = BLK; }
+              gapMin = Math.min(gapMin, Math.max(0, Ds));
+              // stop sign / waiting at the line bookkeeping
+              if (Ds < 3.5 && v[i] < 0.4) { if (waitLane[i] !== L.id) { waitLane[i] = L.id; waitT[i] = 0; } waitT[i] += dt; }
+              break;
+            }
+            if (Ds < 3.5 && v[i] < 0.4) { if (waitLane[i] !== L.id) { waitLane[i] = L.id; waitT[i] = 0; } waitT[i] += dt; }
+          }
+          break;
+        }
+      }
+      D += L.length;
+    }
+    // bus stops
+    if (type[i] === BUS && route[i] >= 0 && rstop[i] < routes[route[i]].stops.length) {
+      const st = routes[route[i]].stops[rstop[i]];
+      let Db = -s[i], found = false;
+      for (let k = 0; k < plen[i]; k++) { if (path[o + k] === st.lane) { Db += st.s; found = true; break; } Db += lanes[path[o + k]].length; }
+      if (found) {
+        if (Db < -1.5) rstop[i]++;
+        else if (dwell[i] > 0) {
+          dwell[i] -= dt; a = Math.min(a, -3); why = R_.dwell; gapMin = 0;
+          if (dwell[i] <= 0) { dwell[i] = 0; rstop[i]++; }
+        } else if (Db < 0.8 && v[i] < 0.3) {
+          dwell[i] = T.busDwell[0] + rand() * (T.busDwell[1] - T.busDwell[0]); why = R_.dwell; gapMin = 0;
+        } else {
+          const ab = idm(v[i], v0, Math.max(0, Db), 0, 0.2, amax[i], T.comfortDecel);
+          if (ab < a) { a = ab; why = R_.dwell; }
+          gapMin = Math.min(gapMin, Math.max(0, Db + 0.3));
+        }
+      } else if (route[i] >= 0 && routes[route[i]].stopIdx[rstop[i]] >= 0 && routes[route[i]].stopIdx[rstop[i]] < rpos[i] - plen[i] + 1) rstop[i]++;
+    }
+    acc[i] = Math.max(-T.maxDecel, Math.min(amax[i], a));
+    gapOut[i] = gapMin;
+    reason[i] = why;
+  }
+  function move(i, dt) {
+    let vn = Math.max(0, v[i] + acc[i] * dt);
+    let ds = (v[i] + vn) / 2 * dt;
+    const lim = Math.max(0, gapOut[i] - 0.05);
+    if (ds > lim) { ds = lim; vn = Math.min(vn, ds / dt); }
+    brake[i] = acc[i] < -0.9 || (vn < 0.3 && reason[i] !== R_.none) ? 1 : 0;
+    const prevS = s[i];
+    v[i] = vn; s[i] += ds;
+    // passing a stop line that was cleared: commit through the junction chain
+    const sp = stopPos[lane[i]];
+    if (sp >= 0 && prevS < sp && s[i] >= sp && goLane[i] === lane[i]) commit[i] = goExit[i] >= 0 ? goExit[i] : -1;
+    while (s[i] >= lanes[lane[i]].length) {
+      const old = lane[i];
+      if (plen[i] < 2) extendPath(i);
+      if (plen[i] < 2) { remove(i); return; } // the end of a sink
+      s[i] -= lanes[old].length;
+      shiftPath(i);
+      hist1[i] = hist0[i]; hist0[i] = old;
+      lane[i] = path[i * P];
+      if (isConn[lane[i]]) enterT[i] = T_;
+      if (commit[i] === lane[i]) commit[i] = -1;
+      const sp2 = stopPos[lane[i]];
+      if (sp2 >= 0 && s[i] >= sp2 && goLane[i] === lane[i]) commit[i] = goExit[i];
+    }
+    extendPath(i);
+    if (vn < 0.1) still[i] += dt; else still[i] = 0;
+    odo[i] += ds;
+    if (odo[i] > 3) { odo[i] = 0; stuckT[i] = 0; } else stuckT[i] += dt;
+  }
+
+  function cleanup(warm) {
+    for (let q = count - 1; q >= 0; q--) {
+      const i = act[q];
+      const dx = x[i] - FX, dz = z[i] - FZ, d = Math.hypot(dx, dz);
+      const R = radiusOf(lane[i]) + T.keepMargin;
+      const hidden = warm || !env?.visible || d > 420 || !env.visible(x[i], z[i], len[i]);
+      if (d > R && hidden) { remove(i); continue; }
+      const legal = reason[i] === R_.red || reason[i] === R_.rail || reason[i] === R_.dwell;
+      if (!legal && stuckT[i] > T.stuckRemove && (hidden || d > 140)) {
+        const r = (removedStuck % 64) * 3; stuckLog[r] = lane[i]; stuckLog[r + 1] = reason[i]; stuckLog[r + 2] = s[i];
+        remove(i); removedStuck++;
+      }
+    }
+  }
+
+  function step(dt, t, fx, fz, hours, e, warm = false) {
+    T_ = t; FX = fx; FZ = fz; HOURS = hours; env = e;
+    if (Math.hypot(FX - candFX, FZ - candFZ) > 25 || Math.abs(HOURS - candHours) > 0.05) buildCandidates();
+    if (dt <= 0) return;
+    rebuildLists();
+    readPeople();
+    for (let q = 0; q < count; q++) think(act[q], dt);
+    for (let q = count - 1; q >= 0; q--) move(act[q], dt);
+    for (let q = 0; q < count; q++) place(act[q]);
+    cleanup(warm);
+    rebuildLists();
+    const tries = warm ? 30 : 4;
+    for (let k = 0; k < tries; k++) trySpawn(warm);
+    trySpawnBus(warm);
+  }
+
+  /** Warm start: fill the streets around the focus and settle them against the signals. */
+  function reset(t, fx, fz, hours, e, settle = T.warmSeconds) {
+    rand = mulberry(hashStr(`${seed}:${Math.floor(t)}:${Math.round(fx)}:${Math.round(fz)}`));
+    for (let q = 0; q < count; q++) alive[act[q]] = 0;
+    count = 0; spawned = 0; removedStuck = 0;
+    FX = fx; FZ = fz; HOURS = hours; env = e; T_ = t - settle;
+    buildCandidates();
+    rebuildLists();
+    // fill every candidate lane to its target, evenly spaced with jitter
+    for (let c = 0; c < nCand; c++) {
+      const id = candLane[c], l = lanes[id];
+      const n = Math.floor(candTarget[c] + rand());
+      const span = candS1[c] - candS0[c];
+      for (let k = 0; k < n; k++) {
+        const ss = candS0[c] + (k + 0.2 + rand() * 0.6) * span / n;
+        net.sampleLane(l, ss, tmp);
+        if (Math.hypot(tmp.x - fx, tmp.z - fz) > radiusOf(id)) continue;
+        spawn(id, ss, pickType(), -1, -1, l.speed * 0.7);
+      }
+    }
+    for (let k = 0; k < 6; k++) trySpawnBus(true);
+    // settle: drive the last `settle` seconds of signal history
+    const h = 0.25;
+    for (let tt = t - settle; tt < t - 1e-6; tt += h) step(h, tt, fx, fz, hours, { people: null, trains: e?.trains ?? null, visible: null }, true);
+    T_ = t;
+  }
+
+  return {
+    TYPES, PALETTE, routes,
+    get count() { return count; }, act,
+    x, z, heading, speed: v, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
+    reset, step, trainBoxes,
+    get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
+    closed, badTurn, risky, separated, stopPos, stuckLog,
+    explain(i) {
+      pathLeader(i);
+      const o = i * P; let D = -s[i]; const out = { path: Array.from(path.subarray(o, o + plen[i])), commit: commit[i], LG, LJ };
+      for (let k = 0; k < plen[i]; k++) { const L = lanes[path[o + k]]; if (stopPos[L.id] >= 0 && D + stopPos[L.id] >= -0.05) { out.stopLane = L.id; out.D = D + stopPos[L.id]; out.go = mayGo(i, k, D + stopPos[L.id]); out.why = WHY; out.exit = EXIT; out.blk = BLK; break; } D += L.length; }
+      return out;
+    },
+    conflicts: (id) => { const r = []; for (let q = confStart[id]; q < confStart[id + 1]; q++) r.push([confList[q], +confSA[q].toFixed(1), +confSB[q].toFixed(1), confMerge[q]]); return r; },
+  };
+}
