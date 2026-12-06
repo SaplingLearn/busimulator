@@ -37,14 +37,23 @@
 //                                  //   right of way (still give way to people on crossings);
 //                                  //   rail: obey signals.lane(id) (train hold)
 //       signal: signalId|-1, phase,  //   the signal group and its phase index (-1: none)
-//       crossings: [crossingId ...], //  crossings directly ahead: every movement crosses them
+//       crossings: [crossingId ...], //  crossings ahead (to the next stop line): every movement
+//                                  //   crosses them; a crossing with road: true in this list is a
+//                                  //   reservation crossing: this stop line holds for trains
 //       yieldCrossings: [crossingId ...], // crossed only by some turns (yield to walkers)
+//       delay,                     //   s at the start of each green this lane stays red (bikes go
+//                                  //   first: cyclist head start), usually 0
 //     } } ],
+//   A lane with no stop that runs between two nodes of one signal group (the link across the
+//   reservation, short links inside a big junction) is driven straight through: vehicles were let
+//   in at the group's outer stop line. Vehicles never stop on the reservation.
+//   Lefts and U-turns from Comm Ave across the reservation exist only where the survey reads one
+//   (eastbound onto the BU Bridge).
 //   intersections: [ { id, x, z,   // every network node
 //       kind: 'junction' | 'joint' | 'end' | 'edge' | 'xing' | 'rail',
 //            // junction: 3+ roads; joint: a road changes lanes/width; end: dead end (U-turn);
-//            // edge: map edge or tunnel portal; xing: mid-block crosswalk; rail: the road
-//            // crosses the B branch reservation
+//            // edge: map edge or tunnel portal; xing: mid-block crosswalk; ('rail' is no longer
+//            // baked: the reservation is crossed inside a signal group, see crossings)
 //       signalized, signal: signalId|-1, approaches: [laneId ...] (lanes with a stop here) } ],
 //   walk: {
 //     nodes: [ { id, x, z, layer } ],
@@ -61,18 +70,28 @@
 //       signal: signalId|-1, lanes: [laneId ...] (lanes and connectors physically crossed),
 //       intersections: [id ...],   // the node(s) whose stop lines protect it
 //       rail: bool, railS, railHalf, // B branch chainage and half-span along the line
+//                                  //   (road crossings are held at the stop lines of the lanes that
+//                                  //   lead onto them; their `signal` is that group)
 //       busy, minor } ],           // busy: the busiest crosswalks; minor: only service roads
 //   bikeways: [ { id, kind: 'lane'|'track'|'path'|'connector',
 //       // lane: painted, in the roadway; track: raised, outside the kerb (Comm Ave);
 //       // path: mapped cycle path; connector: across a junction
+//       // Comm Ave: by stretch and side per the survey (tools/bake_roadnet.mjs BIKE_PLAN); the
+//       // painted lane lies between the parked cars and the travel lanes
+//       surface: null | 'brick',   // the raised red brick track at the student union block
+//       stop: null | { s, signal, phase, lead },  // cyclist signal (signals.bike(id)); lead: s
+//                                  //   head start given to riders over the car lane beside them
 //       pts, cum, length, next: [bikewayId ...],
 //       exits: [ { lane, s } ],    // or join this car lane / connector at s (cyclists may ride
 //                                  //   any lane with bikeOk)
 //       isSource, isSink } ],
-//   busRoutes: [ { id, dir: 'east'|'west', lanes: [laneId ...] (in order, incl. connectors),
-//       stops: [ { lane, s } ] } ],
-//   places: [ { kind: 'plaza'|'platform'|'busy-crossing'|'bus-stop', x, z, r, heading? } ],
-//   signalData: [...], headData: [...], pedHeadData: [...]   // raw, for src/signals.js
+//   busRoutes: [ { id, dir: 'east'|'west', line: 'main'|'shuttle', lanes: [laneId ...] (in order,
+//       incl. connectors), stops: [ { lane, s } ] } ],  // main = route 57: 8 stops westbound, 7
+//       // eastbound, offset per side; shuttle = the university shuttle on the same lanes (6 / 1)
+//   places: [ { kind: 'plaza'|'lawn'|'platform'|'busy-crossing'|'bus-stop', x, z, r,
+//       heading?, length?, far?, line? } ],  // bus-stop line: 'main' | 'shuttle' | 'crosstown'   // lawn: a long hotspot, `length` m along `heading`, r is
+//                                  //   half its depth; bus-stop far: a far-side stop (island)
+//   signalData: [...], headData: [...], pedHeadData: [...], bikeHeadData: [...] // for signals.js
 //
 //   sampleLane(laneOrBikeway, s, out) -> out { x, z, heading }   (lane id, lane or bikeway
 //                                  //   object; s clamped to [0, length]; no allocation)
@@ -90,18 +109,19 @@
 //              n: [next], f: from node, t: to node, y?: layer, b?: 1 bus, bk?: 1 bikeOk,
 //              m?: 1 main, e/d/i/o: road, dir, index, offset (k 0), tn/sl: turn 0 s 1 l 2 r 3 u,
 //              source lane (k 1), st?: [s, signal|-1, control 0 signal 1 stop 2 yield
-//              3 priority 4 rail, phase, [crossings], [yieldCrossings]] } ],
+//              3 priority 4 rail, phase, [crossings], [yieldCrossings], delay?] } ],
 //   nodes: [ { x, z, k: 0 junction 1 joint 2 end 3 edge 4 xing 5 rail, s?: signal, a?: [lanes] } ],
 //   walk: { n: [x,z,...], y?: [layer per node], e: [a, b, kind 0 sidewalk 1 path 2 crossing
 //           3 plaza 4 steps, crossing|-1, ...] },
 //   crossings: [ { a, b, w, s: signal|-1, l: [lanes], n: [nodes], wa?, wb? (walk) | road: 1,
 //                  r?: [railS, railHalf], wt?: [[start, walkEnd, flashEnd] cycle seconds],
 //                  busy?, minor? } ],
-//   bikeways: [ { k, p, n, x?: [[lane, s]], src?, snk? } ],
+//   bikeways: [ { k, p, n, x?: [[lane, s]], src?, snk?, sf?: surface, st?: [s, signal, phase, lead] } ],
 //   signals: [ { x, z, n: [nodes], c: cycle, o: offset, p: [[green, yellow, allRed]],
 //                pp: ped phase|-1, m?: main, busy?, ped? } ],
 //   heads: [[signal, x, z, heading, lane, poleX, poleZ]], pedHeads: [[signal, x, z, heading, crossing]],
-//   busRoutes: [ { dir, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h? } ] }
+//   bikeHeads: [[signal, x, z, heading, bikeway]],
+//   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
 const LANE_KIND = ['lane', 'connector'];
 const CONTROL = ['signal', 'stop', 'yield', 'priority', 'rail'];
@@ -127,7 +147,7 @@ export function buildRoadnet(raw) {
       layer: r.y ?? 0, bus: !!r.b, bikeOk: !!r.bk, main: !!r.m,
       road: r.k === 0 ? r.e : -1, dir: r.d ?? 0, index: r.i ?? 0, offset: r.o ?? 0,
       turn: r.k === 1 ? TURN[r.tn] : null, source: r.k === 1 ? r.sl : -1,
-      stop: r.st ? { s: r.st[0], signal: r.st[1], control: CONTROL[r.st[2]], phase: r.st[3], crossings: r.st[4], yieldCrossings: r.st[5] } : null,
+      stop: r.st ? { s: r.st[0], signal: r.st[1], control: CONTROL[r.st[2]], phase: r.st[3], crossings: r.st[4], yieldCrossings: r.st[5], delay: r.st[6] ?? 0 } : null,
     };
     return l;
   });
@@ -168,10 +188,13 @@ export function buildRoadnet(raw) {
   }));
   const bikeways = raw.bikeways.map((b, id) => {
     const pts = Float32Array.from(b.p), cum = cumulative(pts);
-    return { id, kind: b.k, pts, cum, length: cum[cum.length - 1], next: b.n, exits: (b.x ?? []).map(([lane, s]) => ({ lane, s })), isSource: !!b.src, isSink: !!b.snk };
+    return {
+      id, kind: b.k, pts, cum, length: cum[cum.length - 1], next: b.n, exits: (b.x ?? []).map(([lane, s]) => ({ lane, s })), isSource: !!b.src, isSink: !!b.snk,
+      surface: b.sf ?? null, stop: b.st ? { s: b.st[0], signal: b.st[1], phase: b.st[2], lead: b.st[3] } : null,
+    };
   });
-  const busRoutes = raw.busRoutes.map((r, id) => ({ id, dir: r.dir, lanes: r.l, stops: r.s.map(([lane, s]) => ({ lane, s })) }));
-  const places = raw.places.map((p) => ({ kind: p.kind, x: p.x, z: p.z, r: p.r, ...(p.h != null ? { heading: p.h } : {}) }));
+  const busRoutes = raw.busRoutes.map((r, id) => ({ id, dir: r.dir, line: r.line ?? 'main', lanes: r.l, stops: r.s.map(([lane, s]) => ({ lane, s })) }));
+  const places = raw.places.map((p) => ({ kind: p.kind, x: p.x, z: p.z, r: p.r, ...(p.h != null ? { heading: p.h } : {}), ...(p.len ? { length: p.len } : {}), ...(p.far ? { far: true } : {}), ...(p.line ? { line: p.line } : {}) }));
 
   // ---- spatial grids: lane segments, walk nodes, bikeway segments (CSR, built once) -----------
   const gw = Math.ceil((bounds.maxX - bounds.minX) / CELL) + 1, gh = Math.ceil((bounds.maxZ - bounds.minZ) / CELL) + 1;
@@ -290,7 +313,7 @@ export function buildRoadnet(raw) {
 
   return {
     bounds, lanes, intersections, walk, crossings, bikeways, busRoutes, places,
-    signalData: raw.signals, headData: raw.heads, pedHeadData: raw.pedHeads,
+    signalData: raw.signals, headData: raw.heads, pedHeadData: raw.pedHeads, bikeHeadData: raw.bikeHeads ?? [],
     sampleLane, nearestLane, nearestBikeway, nearestWalkNode, walkPath, lanePath,
   };
 }

@@ -25,7 +25,8 @@
 //      the unnamed ground roads (service roads, ramps) whose ends are snapped onto the network;
 //      very short edges collapsed, same-attribute chains joined, dead-end service stubs and
 //      service clusters with a single way in dropped, islands dropped
-//   2. edges split where they cross the B branch reservation at grade (node kind 'rail')
+//   2. edges crossing the B branch reservation at grade: both ends must reach a junction (else the
+//      edge is dropped); those junctions are signalized as one group and hold for trains
 //   3. walk graph: mapped paths + sidewalks generated along streets that have none mapped +
 //      crosswalks at junctions without a mapped one; noded (intersections split, loose ends
 //      snapped), pieces over a roadway or the reservation become crossings, plazas filled in,
@@ -44,7 +45,7 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toWorld } from '../src/frame.js';
-import { buildTransitLayout, STOPS, KENMORE_LNGLAT } from '../src/transit-data.js';
+import { buildTransitLayout, KENMORE_LNGLAT } from '../src/transit-data.js';
 import { buildCollision } from '../src/collision.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,7 +57,6 @@ const MAIN_NAME = 'Commonwealth Avenue';   // the divided avenue with the rail r
 const SNAP_ROAD = 3.0;          // unnamed road ends snap onto the network within this
 const MERGE_EDGE = 4.0;         // edges shorter than this between two junctions collapse
 const SIDEWALK_OUT = 1.2;       // generated sidewalk centre beyond the kerb (ground ribbon is 2.4)
-const TRACK_OUT = 0.9;          // Comm Ave raised cycle track centre beyond the kerb
 const WALK_SNAP = 2.5;          // loose path ends snap onto the walk graph within this
 const WALK_MERGE = 0.4;         // walk vertices closer than this merge
 const SIGNAL_GROUP_REACH = 50;  // signalized junctions this close along a road form one group
@@ -64,17 +64,81 @@ const XING_ZONE = 12;           // a crossing this far beyond a junction's box b
 const GREEN_WAVE_SPEED = 11;    // m/s, progression along Comm Ave (eastbound)
 const MAIN_CYCLE = 100;         // s, every Comm Ave signal (same cycle for the green wave)
 const WIDE_CROSSING_W = 5;      // m, the busy crossing's crosswalks
+// Lefts from Comm Ave across the reservation exist only where the survey reads them: eastbound Comm
+// Ave onto the BU Bridge (survey b5 chunk 1). [lng, lat, radius m] around the junction.
+const LEFT_ACROSS_OK = [[-71.1109, 42.3505, 45]];
+// Lane use overrides (survey b5 chunk 1): southbound off the BU Bridge, two right-turn lanes and
+// one straight lane. at: [lng, lat, radius]; dir: travel direction (x, z) the approach must match.
+const MOVE_OVERRIDES = [
+  // (three lanes: two right + one straight as restriped; two lanes: one right-only + one straight-only)
+  { at: [-71.1109, 42.3508, 45], dir: [0, 1], minLanes: 2, rights: (n) => (n >= 3 ? 2 : 1), straightFrom: (n) => n - 1, noLeft: true },
+];
 // The busy pedestrian crossing (Comm Ave at the cross street by Marsh Chapel): always signalized,
 // with an exclusive pedestrian phase and wide crosswalks.
-const BUSY_CROSSING_LNGLAT = [-71.1056, 42.3500];
-// Comm Ave raised cycle track: on everywhere by default. Add [s0, s1] chainage ranges (metres
-// along the B branch, west of the portal; see src/transit-data.js) where there is none, e.g.
-// [[300, 420]]. Edges whose middle falls in a range get no track.
-const TRACK_OFF = [];
+const BUSY_CROSSING_LNGLAT = [-71.10655, 42.3500]; // St Mary's St (the junction it has always snapped to)
+// Comm Ave bike facility, by stretch AND by side (survey b5 chunk 1 after corrections #55/#56;
+// change plan (a)1-2). s = chainage, metres along the B branch west of the tunnel portal
+// (src/transit-data.js); points east of the portal count as s = 0, west of the layout's end as
+// its length. side: 'N' the north (westbound) carriageway, 'S' the south (eastbound) one.
+// kind 'lane': painted, in the roadway between the parked cars and the travel lanes; 'track':
+// raised, behind the kerb, `out` m from the carriageway edge to its centre; 'none'. surface is
+// data for the ground painter. The first matching row wins. Edit here to switch a stretch.
+const BIKE_PLAN = [
+  { side: 'NS', s0: -Infinity, s1: 760, kind: 'lane' },                    // Kenmore to 755: painted (READ)
+  { side: 'N', s0: 760, s1: 810, kind: 'lane' },                           // NOT RESOLVED: default painted
+  { side: 'N', s0: 810, s1: 872, kind: 'track', out: 0.9, surface: 'brick' }, // GSU block: red brick (repo)
+  { side: 'S', s0: 760, s1: 872, kind: 'lane' },                           // NOT RESOLVED: default painted
+  { side: 'NS', s0: 872, s1: 1048, kind: 'track', out: 0.9 },              // Carlton to the bridge: kerb-separated (READ)
+  // bridge to Packard's: parking-protected, 0.91 m buffer + 1.52-1.98 m track: centre 0.91 + 0.76
+  // = 1.7 m beyond the parking lane's kerb (the modest end of the range)
+  // Phase 2A ends at Alcorn St (s ~2068, second pass #64)
+  { side: 'NS', s0: 1048, s1: 2068, kind: 'track', out: 1.7 },
+  { side: 'NS', s0: 2068, s1: 2200, kind: 'lane' },                        // painted (READ)
+  { side: 'NS', s0: 2200, s1: Infinity, kind: 'none' },                    // nothing (READ)
+];
+// Reservation crossings closed to vehicles (second pass #64: Cummington Mall is a pedestrian mall):
+// chainage +- 25 m. An edge crossing the reservation there is not built.
+const CLOSED_RESERVATION_S = [553];
+// Junctions signalized beyond the general rule (second pass: Brighton Ave at Packard's Corner),
+// by chainage +- 45 m: the Comm Ave junctions there with a street.
+const FORCE_SIGNAL_S = [2101];
+// Pedestrian-only signals on Comm Ave (second pass: the Amory St platform-end crossing): the side
+// street there keeps its stop sign; Comm Ave stops for the walk phase only.
+const PED_ONLY_S = [1284];
+// cyclist-only signals with a head start: eastbound (south side) at Carlton St and at the BU Bridge
+const BIKE_LEAD = [{ s: 926, r: 40, side: 'S' }, { s: 1048, r: 40, side: 'S' }];
+const BIKE_LEAD_S = 5;
+const MAIN_PARKING = 2.2;       // m of parked cars along the kerb (src/traffic.js parks at kerbGap 1.25: car centre 1.25 m in)
+const BIKE_LANE_W = 1.52;       // m, painted lane (5 ft)
+// Route 57 stops (survey b5 chunk 1, change plan (a)6), offset between the two sides. s = the
+// cross street's chainage; far: a far-side stop (Phase 2A, boarding islands) placed at s itself,
+// otherwise a kerbside stop NEAR_SIDE m before the cross street. Kenmore is the busway end (its
+// position on Comm Ave is an ESTIMATE). The route's start off Comm Ave (Brighton Ave) is not modelled.
+const BUS_STOPS = {
+  west: [ // westbound, north side (+s): Kenmore, Silber Way, Granby, St Mary's, University Rd, Buick (far), Babcock (far), 1079 Comm Ave (ESTIMATE)
+    { kenmore: true }, { s: 184 }, { s: 440 }, { s: 682 }, { s: 936 }, { s: 1460, far: true }, { s: 1920, far: true }, { s: 2090 },
+  ],
+  east: [ // eastbound, south side (-s): Babcock (far), Pleasant (far), Carlton, St Mary's, Hinsdale, Blandford, Kenmore
+    { s: 1890, far: true }, { s: 1640, far: true }, { s: 926 }, { s: 682 }, { s: 372 }, { s: 184 }, { kenmore: true },
+  ],
+};
+const NEAR_SIDE = 15;
+// The university shuttle on Comm Ave (second pass #64, READ names and order; sides ESTIMATE):
+// westbound on the north kerb at Silber Way, Granby, Marsh Plaza, the student union, Buick St and
+// Harry Agganis Way; eastbound on the south kerb at Amory St.
+const SHUTTLE_STOPS = {
+  west: [{ s: 184 }, { s: 440 }, { s: 682 }, { s: 830 }, { s: 1460, far: true }, { s: 1677 }],
+  east: [{ s: 1284 }],
+};
+// Routes 47 and 85: one Comm Ave stop, University Rd, north kerb (ESTIMATE side)
+const CROSSTOWN_STOPS = [{ s: 936 }];
 // places for behaviour code (role only, no names)
 const PLACES = [
-  { kind: 'plaza', lnglat: [-71.10644, 42.3502], r: 28 },
-  { kind: 'plaza', lnglat: [-71.1090, 42.3506], r: 20 },
+  { kind: 'plaza', lnglat: [-71.10656, 42.35054], r: 25 },       // Marsh Plaza, centre (survey b5 chunk 3)
+  { kind: 'plaza', lnglat: [-71.10833, 42.35073], r: 18 },       // the student union's front plaza (chunk 3)
+  // the river lawn behind the chapel (ESTIMATE extent -71.1090..-71.1035, 42.3511..42.3525; the
+  // modest 300 m by 75 m): a long east-west hotspot. heading 0 = the long axis east-west
+  { kind: 'lawn', lnglat: [-71.10625, 42.3518], r: 37, length: 300, alongLngLat: [-71.1035, 42.3518] },
 ];
 
 const ROAD_CLASSES = new Set([
@@ -238,18 +302,37 @@ class Grid {
     return [...out].sort((a, b) => a - b);
   }
 }
+function maxKink(pts) {
+  let worst = 0;
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]), b = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+    let d = Math.abs(b - a); if (d > Math.PI) d = 2 * Math.PI - d;
+    worst = Math.max(worst, d);
+  }
+  return worst;
+}
 function bezier(p0, d0, p3, d3) {
+  let best = null;
+  for (const mode of [0, 1, 2]) {
+    const pts = bezierTry(p0, d0, p3, d3, mode);
+    const k = maxKink(pts);
+    if (!best || k < best.k) best = { pts, k };
+    if (k < 0.9) break;
+  }
+  return best.pts;
+}
+function bezierTry(p0, d0, p3, d3, mode) {
   const L = dist(p0, p3);
-  let k0 = L / 3, k3 = L / 3;
+  let k0 = L / (mode === 2 ? 5 : 3), k3 = k0;
   // where the two tangent rays meet: a circular-ish turn
   const den = d0[0] * d3[1] - d0[1] * d3[0];
   if (Math.abs(den) > 0.2) {
     const t = ((p3[0] - p0[0]) * d3[1] - (p3[1] - p0[1]) * d3[0]) / den;
     const u = ((p3[0] - p0[0]) * d0[1] - (p3[1] - p0[1]) * d0[0]) / den;
-    if (t > 0 && u > 0) { k0 = t * 0.55; k3 = u * 0.55; }
+    if (mode === 0 && t > 0 && u > 0) { k0 = t * 0.55; k3 = u * 0.55; }
   }
   const p1 = [p0[0] + d0[0] * k0, p0[1] + d0[1] * k0], p2 = [p3[0] - d3[0] * k3, p3[1] - d3[1] * k3];
-  const n = clamp(Math.ceil(L / 2), 3, 14);
+  const n = clamp(Math.ceil(L / 2), 3, 20);
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n, s = 1 - t;
@@ -331,7 +414,7 @@ for (const el of snapshot) {
   const P = el.geometry.map((g) => toWorld(g.lon, g.lat));
   for (let i = 0; i + 1 < P.length; i++) {
     const id = snapSegs.length; snapSegs.push([P[i], P[i + 1]]);
-    snapSegGrid.add(id, P[i][0] - 1, P[i][1] - 1, P[i][0] + 1, P[i][1] + 1); snapSegGrid.add(id, P[i + 1][0], P[i + 1][1], P[i + 1][0], P[i + 1][1]);
+    snapSegGrid.add(id, Math.min(P[i][0], P[i + 1][0]) - 1, Math.min(P[i][1], P[i + 1][1]) - 1, Math.max(P[i][0], P[i + 1][0]) + 1, Math.max(P[i][1], P[i + 1][1]) + 1);
   }
   for (const pc of clipKeyed(P, el.nodes.map((n) => `n${n}`))) {
     if ((t.highway === 'service' || t.covered === 'yes') && throughBuilding(pc.pts)) continue; // through a building
@@ -342,13 +425,16 @@ for (const el of snapshot) {
 let groundUnnamed = 0;
 ground.roads.forEach((r, ri) => {
   const p = []; for (let i = 0; i < r.pts.length; i += 2) p.push([r.pts[i], r.pts[i + 1]]);
-  let named = true;
-  for (const q of p) {
-    let best = Infinity;
-    for (const id of snapSegGrid.query(q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2)) best = Math.min(best, projSeg(q, snapSegs[id][0], snapSegs[id][1]).d);
-    if (best > 0.6) { named = false; break; }
-  }
-  if (named) return;
+  // on a snapshot way (sampled every 2 m, at least 80% within 1.5 m): it is that named street
+  let on = 0, n = 0;
+  { const c = cumOf(p), L = c[c.length - 1];
+    for (let s0 = 0; s0 <= L; s0 += Math.min(2, Math.max(L / 2, 0.1))) {
+      const q = pointAt(p, s0, c); n++;
+      let best = Infinity;
+      for (const id of snapSegGrid.query(q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2)) best = Math.min(best, projSeg(q, snapSegs[id][0], snapSegs[id][1]).d);
+      if (best <= 1.5) on++;
+    } }
+  if (n && on / n >= 0.8) return;
   if (r.k === 'service' && throughBuilding(p)) return; // through a building (garage ramps, covered drives)
   groundUnnamed++;
   ways.push({ pts: p, keys: p.map((q, i) => (onEdgeOfMap(q) && (i === 0 || i === p.length - 1) ? `e${r1(q[0])},${r1(q[1])}` : `g${ri}_${i}`)), tags: {}, cls: r.k, name: null, layer: r.l ?? 0, w: r.w, ns: r.ns ?? 0, osm: false });
@@ -476,38 +562,202 @@ function rebuildIncidence() {
   edges.forEach((e, i) => { e.id = i; nodes[e.a].edges.push(i); if (e.b !== e.a) nodes[e.b].edges.push(i); });
 }
 function compact() {
-  // drop dead edges, renumber
-  const keep = edges.filter((e) => !e.dead);
+  // drop dead edges (and loops from a node back to itself), renumber
+  const keep = edges.filter((e) => !e.dead && !(e.a === e.b && nodes[e.a] && edges.length && e.pts.length && polyLen(e.pts) < 400 && e.attrs.cls === 'service'));
   edges.length = 0; edges.push(...keep);
   rebuildIncidence();
 }
 const flipEdge = (e) => { e.pts = e.pts.slice().reverse(); [e.a, e.b] = [e.b, e.a]; e.attrs = { ...e.attrs }; reverseAttrs(e.attrs); };
 rebuildIncidence();
 
-// collapse very short edges between junctions
-{
+/**
+ * Merge groups of nodes into one: `pairs` are [nodeA, nodeB] to unite. The merged node sits at the
+ * mean position; edges between merged nodes disappear, the others are re-attached.
+ */
+function mergeNodes(pairs) {
   const parent = nodes.map((n) => n.id);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
-  for (const e of edges) {
-    if (polyLen(e.pts) >= MERGE_EDGE || nodes[e.a].edge || nodes[e.b].edge) continue;
-    if (nodes[e.a].edges.length < 3 && nodes[e.b].edges.length < 3) continue;
-    const ra = find(e.a), rb = find(e.b);
-    if (ra !== rb) { parent[rb] = ra; e.dead = true; }
-  }
+  for (const [a, b] of pairs) { const ra = find(a), rb = find(b); if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); }
   const groups = new Map();
   nodes.forEach((n) => { const r = find(n.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(n); });
   for (const [r, list] of groups) {
     if (list.length < 2) continue;
-    const x = list.reduce((s, n) => s + n.x, 0) / list.length, z = list.reduce((s, n) => s + n.z, 0) / list.length;
-    nodes[r].x = x; nodes[r].z = z;
+    const edgeNode = list.find((n) => n.edge);
+    const x = edgeNode ? edgeNode.x : list.reduce((s, n) => s + n.x, 0) / list.length, z = edgeNode ? edgeNode.z : list.reduce((s, n) => s + n.z, 0) / list.length;
+    nodes[r].x = x; nodes[r].z = z; nodes[r].edge = list.some((n) => n.edge);
+    if (list.some((n) => n.forceSignal)) nodes[r].forceSignal = true;
   }
   for (const e of edges) {
     if (e.dead) continue;
-    e.a = find(e.a); e.b = find(e.b);
-    e.pts = e.pts.slice(); e.pts[0] = [nodes[e.a].x, nodes[e.a].z]; e.pts[e.pts.length - 1] = [nodes[e.b].x, nodes[e.b].z];
+    const a = find(e.a), b = find(e.b);
+    if (a === b && (e.a !== e.b) && polyLen(e.pts) < 30) { e.dead = true; continue; }
+    if (a !== e.a || b !== e.b) {
+      // move the ends; drop the old points the moved end has passed (no hooks)
+      let p = e.pts.slice();
+      if (a !== e.a) {
+        const na = [nodes[a].x, nodes[a].z], moved = dist(na, p[0]) + 1;
+        p[0] = na;
+        // drop only points that now lie behind the new end (a hook), not the road's own bends
+        while (p.length > 2 && dist(p[1], na) < moved && (p[1][0] - na[0]) * (p[2][0] - p[1][0]) + (p[1][1] - na[1]) * (p[2][1] - p[1][1]) < 0) p.splice(1, 1);
+      }
+      if (b !== e.b) {
+        const nb = [nodes[b].x, nodes[b].z], moved = dist(nb, p[p.length - 1]) + 1;
+        p[p.length - 1] = nb;
+        while (p.length > 2 && dist(p[p.length - 2], nb) < moved && (nb[0] - p[p.length - 2][0]) * (p[p.length - 2][0] - p[p.length - 3][0]) + (nb[1] - p[p.length - 2][1]) * (p[p.length - 2][1] - p[p.length - 3][1]) < 0) p.splice(p.length - 2, 1);
+      }
+      e.pts = p; e.a = a; e.b = b;
+      delete e._rail;
+    }
     if (e.a === e.b && polyLen(e.pts) < 30) e.dead = true;
   }
   compact();
+  return find;
+}
+// collapse very short edges between junctions, and dead ends lying on another node (a topology gap:
+// two ways that end at the same spot without sharing a node)
+{
+  const pairs = [];
+  const ng = new Grid(5);
+  nodes.forEach((n) => ng.add(n.id, n.x, n.z, n.x, n.z));
+  for (const n of nodes) {
+    if (n.edge || n.edges.length !== 1) continue;
+    for (const o of ng.query(n.x - 1, n.z - 1, n.x + 1, n.z + 1)) if (o !== n.id && nodes[o].edges.length && Math.hypot(nodes[o].x - n.x, nodes[o].z - n.z) < 1) pairs.push([n.id, o]);
+  }
+  for (const e of edges) {
+    if (polyLen(e.pts) >= MERGE_EDGE || nodes[e.a].edge || nodes[e.b].edge) continue;
+    if (nodes[e.a].edges.length < 3 && nodes[e.b].edges.length < 3) continue;
+    pairs.push([e.a, e.b]);
+  }
+  mergeNodes(pairs);
+}
+
+// duplicate ways: two edges between the same nodes along the same line (OSM draws some streets
+// twice, or a ground road duplicates a named one): keep one
+function dropDuplicates() {
+  const byPair = new Map();
+  let n = 0;
+  for (const e of edges) {
+    if (e.dead || e.a === e.b) continue;
+    const k = e.a < e.b ? `${e.a},${e.b}` : `${e.b},${e.a}`;
+    const list = byPair.get(k) ?? []; byPair.set(k, list);
+    const L = polyLen(e.pts), c = cumOf(e.pts);
+    const dup = list.find((o) => {
+      const Lo = polyLen(o.pts); if (Math.abs(Lo - L) > Math.max(3, L * 0.15)) return false;
+      for (let f = 0.25; f < 0.8; f += 0.25) if (nearestOnPoly(o.pts, pointAt(e.pts, L * f, c)).d > 2.5) return false;
+      return true;
+    });
+    if (dup) {
+      // keep the named one, else the wider one
+      const keepE = (e.attrs.osm && !dup.attrs.osm) || (e.attrs.osm === dup.attrs.osm && e.attrs.rank > dup.attrs.rank);
+      if (keepE) { dup.dead = true; list.splice(list.indexOf(dup), 1, e); } else e.dead = true;
+      n++;
+    } else list.push(e);
+  }
+  if (n) { compact(); console.log(`edges: ${n} duplicates dropped`); }
+}
+dropDuplicates();
+
+/**
+ * One street mapped twice with separate nodes (two OSM ways on the same line): drop the copy that
+ * lies along another edge for most of its length, and tie its ends onto the edge it duplicates.
+ */
+function dropOverlaps() {
+  let dropped = 0;
+  for (let guard = 0; guard < 60; guard++) {
+    rebuildIncidence();
+    const g = new Grid(30), segs = [];
+    for (const e of edges) for (let i = 0; i + 1 < e.pts.length; i++) { const a = e.pts[i], b = e.pts[i + 1]; const id = segs.length; segs.push({ e, a, b }); g.add(id, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); }
+    const order = [...edges].sort((p, q) => polyLen(p.pts) - polyLen(q.pts) || p.id - q.id);
+    let hit = null;
+    for (const e of order) {
+      const L = polyLen(e.pts), c = cumOf(e.pts);
+      if (L < 8) continue;
+      const cover = new Map();
+      let n = 0;
+      for (let s0 = 1; s0 < L - 1; s0 += 3) {
+        n++;
+        const q = pointAt(e.pts, s0, c), d = dirAt(e.pts, s0, c);
+        const seen = new Set();
+        for (const id of g.query(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3)) {
+          const sg = segs[id], o = sg.e;
+          if (o === e || seen.has(o) || o.attrs.layer !== e.attrs.layer || o.a === e.a || o.a === e.b || o.b === e.a || o.b === e.b) continue;
+          const r = projSeg(q, sg.a, sg.b);
+          const sl = dist(sg.a, sg.b) || 1;
+          if (r.d < 2 && Math.abs(((sg.b[0] - sg.a[0]) * d[0] + (sg.b[1] - sg.a[1]) * d[1]) / sl) > 0.9) { seen.add(o); cover.set(o, (cover.get(o) ?? 0) + 1); }
+        }
+      }
+      for (const [o, k] of cover) if (n >= 3 && k / n > 0.7 && (o.attrs.rank >= e.attrs.rank)) { hit = { e, o }; break; }
+      if (hit) break;
+    }
+    if (!hit) break;
+    const { e, o } = hit;
+    e.dead = true; dropped++;
+    if (process.env.RN_DEBUG) console.log('overlap', e.attrs.cls, e.attrs.name, e.attrs.osm, polyLen(e.pts).toFixed(0), '|', o.attrs.cls, o.attrs.name, o.attrs.osm, e.pts[0].map(Math.round).join(','));
+    // tie the copy's ends onto the kept edge
+    const pairs = [];
+    for (const ni of [e.a, e.b]) {
+      const nd = nodes[ni];
+      if (nd.edges.length <= 1 || nd.edge) continue;
+      const r = nearestOnPoly(o.pts, [nd.x, nd.z]);
+      const Lo = polyLen(o.pts);
+      if (r.s < 6) pairs.push([ni, o.a]);
+      else if (r.s > Lo - 6) pairs.push([ni, o.b]);
+      else { const [m] = splitEdge(o, [r.s]); if (m != null) { nodes[m].kind = undefined; pairs.push([ni, m]); } }
+    }
+    compact();
+    if (pairs.length) mergeNodes(pairs);
+  }
+  rebuildIncidence();
+  if (dropped) console.log(`edges: ${dropped} copies of another edge dropped`);
+  // a service road or a ramp drawn on top of another road for 5 m or more without a node there
+  // (e.g. a ramp laid over the parkway it never joins): dropped
+  const g = new Grid(30), segs = [];
+  for (const e of edges) for (let i = 0; i + 1 < e.pts.length; i++) { const a = e.pts[i], b = e.pts[i + 1]; const id = segs.length; segs.push({ e, a, b }); g.add(id, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); }
+  let over = 0;
+  for (const e of edges) {
+    if (!(e.attrs.cls === 'service' || /_link$/.test(e.attrs.cls)) || e.attrs.main) continue;
+    const L = polyLen(e.pts), c = cumOf(e.pts);
+    let run = 0, worst = 0;
+    for (let s0 = 0; s0 <= L; s0 += 1) {
+      const q = pointAt(e.pts, s0, c);
+      let on = false;
+      for (const id of g.query(q[0] - 8, q[1] - 8, q[0] + 8, q[1] + 8)) {
+        const sg = segs[id], o = sg.e;
+        if (o === e || o.dead || o.attrs.layer !== e.attrs.layer || o.attrs.rank < e.attrs.rank) continue;
+        const shared = [o.a, o.b].filter((x) => x === e.a || x === e.b);
+        if (shared.some((x) => Math.hypot(nodes[x].x - q[0], nodes[x].z - q[1]) < 10)) continue; // merging at their node
+        const sl = dist(sg.a, sg.b) || 1, d = dirAt(e.pts, s0, c);
+        if (Math.abs(((sg.b[0] - sg.a[0]) * d[0] + (sg.b[1] - sg.a[1]) * d[1]) / sl) < 0.9) continue; // crossing, not lying along
+        if (projSeg(q, sg.a, sg.b).d < Math.max(2, o.attrs.w / 2)) { on = true; break; }
+      }
+      if (on) { run++; worst = Math.max(worst, run); } else run = 0;
+    }
+    if (worst >= 5) { e.dead = true; over++; }
+  }
+  if (over) { compact(); console.log(`edges: ${over} service roads or ramps lying over another road dropped`); }
+  // a service road with a mapped footway running on it (a shared alley): walkers own it, no cars
+  const fg = new Grid(20), fsegs = [];
+  for (const p of ground.paths) {
+    if (p.k !== 'f') continue;
+    for (let i = 0; i + 3 < p.pts.length; i += 2) { const a = [p.pts[i], p.pts[i + 1]], b = [p.pts[i + 2], p.pts[i + 3]]; const id = fsegs.length; fsegs.push([a, b]); fg.add(id, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); }
+  }
+  let shared = 0;
+  for (const e of edges) {
+    if (e.attrs.cls !== 'service') continue;
+    const L = polyLen(e.pts), c = cumOf(e.pts);
+    let n = 0, on = 0;
+    for (let s0 = 1; s0 < L - 1; s0 += 2) {
+      n++;
+      const q = pointAt(e.pts, s0, c), d = dirAt(e.pts, s0, c);
+      for (const id of fg.query(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3)) {
+        const [a, b] = fsegs[id], sl = dist(a, b) || 1;
+        if (Math.abs(((b[0] - a[0]) * d[0] + (b[1] - a[1]) * d[1]) / sl) < 0.9) continue;
+        if (projSeg(q, a, b).d < e.attrs.w / 2 + 0.3) { on++; break; }
+      }
+    }
+    if (n >= 3 && on / n >= 0.5) { e.dead = true; shared++; }
+  }
+  if (shared) { compact(); console.log(`edges: ${shared} service roads with a footway on them dropped`); }
 }
 
 const sig = (a) => [a.cls, a.name, a.layer, a.w, a.F, a.B, Math.round(a.speed), a.swL, a.swR, a.cycL, a.cycR, a.main, a.service].join('|');
@@ -612,9 +862,12 @@ joinChains();
 }
 
 // =================================================================================================
-// 2. rail crossings: split edges where they cross the B branch at grade
+// 2. rail crossings. An edge that crosses the B branch at grade is NOT split: vehicles never stop
+//    on the reservation (it is only a few metres wide; there is no room to wait). Both ends of
+//    such an edge must reach a junction; those junctions are signalized and form one signal group
+//    (section 6), and the train hold is applied at their stop lines. An edge whose end does not
+//    reach a junction is dropped: every vehicle crossing of the reservation is signalized or absent.
 // =================================================================================================
-const railCrossings = []; // { edge, pos, s, half, x, z }
 function railHits(pts, layer) {
   const out = [];
   if (layer !== 0) return out;
@@ -622,7 +875,6 @@ function railHits(pts, layer) {
   let acc = 0;
   for (let k = 0; k + 1 < pts.length; k++) {
     const a = pts[k], b = pts[k + 1], L = dist(a, b);
-    if (Math.max(a[0], b[0]) < -1e9) continue;
     for (let i = 0; i + 1 < N; i++) {
       if (Math.max(X[i], X[i + 1]) < Math.min(a[0], b[0]) - 1 || Math.min(X[i], X[i + 1]) > Math.max(a[0], b[0]) + 1) continue;
       if (Math.max(Z[i], Z[i + 1]) < Math.min(a[1], b[1]) - 1 || Math.min(Z[i], Z[i + 1]) > Math.max(a[1], b[1]) + 1) continue;
@@ -634,12 +886,13 @@ function railHits(pts, layer) {
       const sx = (b[0] - a[0]) / L, sz = (b[1] - a[1]) / L;
       const sin = Math.abs(sx * q.tz - sz * q.tx);
       if (sin < 0.42) continue;
-      out.push({ pos: acc + h[0] * L, s, sin, half: (q.h + T.D.fenceOffset) / sin, x: a[0] + (b[0] - a[0]) * h[0], z: a[1] + (b[1] - a[1]) * h[0] });
+      out.push({ pos: acc + h[0] * L, s, sin, half: (q.h + T.D.fenceOffset) / sin, x: a[0] + (b[0] - a[0]) * h[0], z: a[1] + (b[1] - a[1]) * h[0], tx: q.tx, tz: q.tz });
     }
     acc += L;
   }
   return out;
 }
+const railEdgeHits = (e) => (e._rail ??= (RANK[e.attrs.cls] ?? 0) >= 9 ? [] : railHits(e.pts, e.attrs.layer));
 /** Split edge e at the given positions (ascending, metres from e.a); returns the new node ids. */
 function splitEdge(e, positions, kind) {
   const c = cumOf(e.pts), L = c[c.length - 1];
@@ -660,24 +913,41 @@ function splitEdge(e, positions, kind) {
   edges.push(...pieces);
   return ids;
 }
-{
-  const n0 = edges.length;
-  for (let i = 0; i < n0; i++) {
-    const e = edges[i];
-    if (RANK[e.attrs.cls] >= 9) continue;
-    const hits = railHits(e.pts, e.attrs.layer);
-    if (!hits.length) continue;
-    hits.sort((a, b) => a.pos - b.pos);
-    const ids = splitEdge(e, hits.map((h) => h.pos), 'rail');
-    ids.forEach((nid, k) => { nodes[nid].rail = hits[k]; });
+/** The junction reached from node n along edge e, through joints, within `max` m (or null). */
+function junctionBeyond(e, n, max = 90) {
+  let cur = n, prev = e, d = 0;
+  for (let k = 0; k < 20; k++) {
+    const node = nodes[cur];
+    if (node.edge || node.edges.length === 1) return null;
+    if (node.edges.length >= 3) return cur;
+    const nx = node.edges.map((i) => edges[i]).find((f) => f !== prev);
+    if (!nx) return null;
+    d += polyLen(nx.pts); if (d > max) return null;
+    cur = nx.a === cur ? nx.b : nx.a; prev = nx;
   }
-  compact();
+  return null;
 }
+const railPairs = []; // [junctionA, junctionB]: one signal group each
+function findRailEdges() {
+  railPairs.length = 0;
+  let dropped = 0;
+  for (const e of edges) {
+    if (e.dead || !railEdgeHits(e).length) continue;
+    if (railEdgeHits(e).some((h) => CLOSED_RESERVATION_S.some((c) => Math.abs(h.s - c) < 25))) { e.dead = true; dropped++; continue; }
+    const ja = junctionBeyond(e, e.a), jb = junctionBeyond(e, e.b);
+    if (ja == null || jb == null) { e.dead = true; dropped++; continue; }
+    nodes[ja].forceSignal = nodes[jb].forceSignal = true;
+    railPairs.push([ja, jb]);
+  }
+  if (dropped) { compact(); console.log(`rail: ${dropped} reservation crossings without a junction at each end dropped`); }
+}
+rebuildIncidence();
+findRailEdges();
 
 // node kinds
 function classifyNodes() {
   for (const n of nodes) {
-    if (n.kind === 'rail' || n.kind === 'xing') continue;
+    if (n.kind === 'xing') continue;
     n.kind = n.edge ? 'edge' : n.edges.length >= 3 ? 'junction' : n.edges.length === 2 ? 'joint' : n.edges.length === 1 ? 'end' : 'none';
   }
 }
@@ -697,7 +967,24 @@ function outDir(e, n) {
 function computeSetbacks() {
   for (const e of edges) { e.sa = 0; e.sb = 0; }
   for (const n of nodes) {
-    if (n.kind === 'joint') { for (const ei of n.edges) { const e = edges[ei]; const v = Math.min(3, polyLen(e.pts) * 0.25); if (e.a === n.id) e.sa = v; if (e.b === n.id) e.sb = v; } continue; }
+    if (n.kind === 'joint') {
+      // where the lane count changes, a longer transition: lanes split or merge over several metres
+      const [e1, e2] = n.edges.map((ei) => edges[ei]);
+      // lanes arriving / leaving in each direction of travel; a split (more lanes after the joint)
+      // gets a long transition, a merge a short one (cars zip in at a point, not side by side)
+      let dn = 0;
+      if (e2) {
+        const inOut = (e) => (e.b === n.id ? [e.attrs.F, e.attrs.B] : [e.attrs.B, e.attrs.F]); // [arriving, leaving]
+        const [a1, l1] = inOut(e1), [a2, l2] = inOut(e2);
+        dn = Math.max(0, l2 - a1, l1 - a2);
+      }
+      // a sharp bend at the joint: room for the lanes to turn without crossing
+      let bend = 0;
+      if (e2) { const d1 = outDir(e1, n.id), d2 = outDir(e2, n.id); bend = Math.PI - Math.acos(clamp(d1[0] * d2[0] + d1[1] * d2[1], -1, 1)); }
+      const want = Math.max(3 + 5 * dn, bend > 0.8 ? 7 : 0);
+      for (const ei of n.edges) { const e = edges[ei]; const v = Math.min(want, polyLen(e.pts) * (dn || bend > 0.8 ? 0.35 : 0.25)); if (e.a === n.id) e.sa = v; if (e.b === n.id) e.sb = v; }
+      continue;
+    }
     if (n.kind !== 'junction') continue;
     const list = n.edges.map((ei) => ({ e: edges[ei], d: outDir(edges[ei], n.id) })).map((o) => ({ ...o, ang: angOf(o.d) })).sort((a, b) => a.ang - b.ang);
     for (let i = 0; i < list.length; i++) {
@@ -710,12 +997,46 @@ function computeSetbacks() {
         const sin = Math.max(0.35, Math.sin(th));
         t = Math.max(t, (nb.e.attrs.w / 2 + (me.e.attrs.w / 2) * cos) / sin);
       }
-      const v = clamp(t + 1.5, 2, 30);
+      let v = clamp(t + 1.5, 2, 30);
+      // roads meeting at a small angle (a ramp joining, a fork): stop where the two carriageways
+      // have come apart, not while one still runs over the other
+      const L = polyLen(me.e.pts), c = cumOf(me.e.pts);
+      for (const o of list) {
+        if (o === me) continue;
+        const cos = clamp(me.d[0] * o.d[0] + me.d[1] * o.d[1], -1, 1);
+        if (Math.acos(cos) > 0.7) continue;
+        const need = me.e.attrs.w / 2 + o.e.attrs.w / 2 + 0.3;
+        let sep = L * 0.8;
+        for (let t2 = 0; t2 <= L * 0.8; t2 += 1) {
+          const q = pointAt(me.e.pts, me.e.a === n.id ? t2 : L - t2, c);
+          if (nearestOnPoly(o.e.pts, q).d >= need) { sep = t2; break; }
+        }
+        v = Math.max(v, Math.min(sep + 1, 60));
+      }
       if (me.e.a === n.id) me.e.sa = Math.max(me.e.sa, v);
       if (me.e.b === n.id) me.e.sb = Math.max(me.e.sb, v);
     }
   }
 }
+// junction-to-junction edges too short for their two setbacks: one junction, not two joined by a
+// one-metre lane
+for (let round = 0; round < 8; round++) {
+  computeSetbacks();
+  const pairs = [];
+  for (const e of edges) {
+    if (railEdgeHits(e).length || e.a === e.b) continue;
+    if (nodes[e.a].kind !== 'junction' || nodes[e.b].kind !== 'junction') continue;
+    if (polyLen(e.pts) - e.sa - e.sb < 3) pairs.push([e.a, e.b]);
+  }
+  if (!pairs.length) break;
+  console.log(`junctions: ${pairs.length} short links collapsed (round ${round + 1})`, round > 2 ? pairs.map(([a, b]) => `${a}@${nodes[a].x.toFixed(0)},${nodes[a].z.toFixed(0)}-${b}@${nodes[b].x.toFixed(0)},${nodes[b].z.toFixed(0)}`).join(' ') : '');
+  mergeNodes(pairs);
+  classifyNodes();
+}
+dropOverlaps();
+dropDuplicates();
+findRailEdges();
+classifyNodes();
 computeSetbacks();
 
 // =================================================================================================
@@ -1151,8 +1472,10 @@ function walkComponents() {
       const L = polyLen(e.pts);
       const halfW = c.w / 2 + 0.8;
       const na = nodes[e.a], nb = nodes[e.b];
-      if (na.kind === 'junction' && h.pos < e.sa + XING_ZONE && h.pos + halfW < L * 0.6) { e.sa = Math.max(e.sa, h.pos + halfW); h.node = e.a; continue; }
-      if (nb.kind === 'junction' && L - h.pos < e.sb + XING_ZONE && L - h.pos + halfW < L * 0.6) { e.sb = Math.max(e.sb, L - h.pos + halfW); h.node = e.b; continue; }
+      // near a junction: the stop line goes before the crosswalk, or (no room for that) the
+      // crosswalk lies inside the junction box and its stop lines protect it
+      if (na.kind === 'junction' && h.pos < e.sa + XING_ZONE) { if (h.pos + halfW < L * 0.6) e.sa = Math.max(e.sa, h.pos + halfW); h.node = e.a; continue; }
+      if (nb.kind === 'junction' && L - h.pos < e.sb + XING_ZONE) { if (L - h.pos + halfW < L * 0.6) e.sb = Math.max(e.sb, L - h.pos + halfW); h.node = e.b; continue; }
       if (!splits.has(e)) splits.set(e, []);
       splits.get(e).push({ pos: h.pos, c, h });
     }
@@ -1184,36 +1507,59 @@ function walkComponents() {
   for (const e of edges) { e.sa ??= 0; e.sb ??= 0; if (nodes[e.a].kind !== 'junction' && nodes[e.a].kind !== 'joint') e.sa = 0; if (nodes[e.b].kind !== 'junction' && nodes[e.b].kind !== 'joint') e.sb = 0; }
   for (const c of crossings) c.nodes = [...new Set(c.hits.map((h) => h.node).filter((n) => n != null))];
 }
-// road-rail crossings (vehicles crossing the reservation) as crossing records too
-for (const n of nodes) {
-  if (n.kind !== 'rail') continue;
-  const r = n.rail;
-  const q = T.at(r.s);
-  const id = crossings.length;
-  // the span across the reservation, along the road
-  const e = edges[n.edges[0]]; const d = outDir(e, n.id);
-  crossings.push({ id, walk: false, rail: r, x: n.x, z: n.z, ax: n.x - d[0] * r.half, az: n.z - d[1] * r.half, bx: n.x + d[0] * r.half, bz: n.z + d[1] * r.half, w: e.attrs.w, nodes: [n.id], hits: [], layer: 0 });
-  n.railCrossing = id;
-  void q;
+// road-rail crossings (vehicles crossing the reservation) as crossing records too: the band across
+// the reservation along the road, and the junctions whose stop lines hold traffic for trains
+for (const e of edges) {
+  for (const r of railEdgeHits(e)) {
+    const id = crossings.length;
+    const d = dirAt(e.pts, r.pos);
+    const ja = junctionBeyond(e, e.a), jb = junctionBeyond(e, e.b);
+    crossings.push({ id, walk: false, rail: r, x: r.x, z: r.z, ax: r.x - d[0] * r.half, az: r.z - d[1] * r.half, bx: r.x + d[0] * r.half, bz: r.z + d[1] * r.half, w: e.attrs.w, nodes: [ja, jb].filter((n) => n != null), hits: [], layer: 0 });
+  }
 }
 
-// clamp setbacks so every lane keeps some length
+// clamp setbacks so every lane keeps some length (3 m where the edge allows it)
 for (const e of edges) {
-  const L = polyLen(e.pts);
-  if (e.sa + e.sb > L - 1) { const k = Math.max(0, L - 1) / (e.sa + e.sb); e.sa *= k; e.sb *= k; }
+  const L = polyLen(e.pts), keep = L > 6 ? 3 : 1;
+  if (e.sa + e.sb > L - keep) { const k = Math.max(0, L - keep) / (e.sa + e.sb); e.sa *= k; e.sb *= k; }
 }
 
 // =================================================================================================
 // 5. lanes
 // =================================================================================================
 const lanes = []; // { id, kind, pts, from, to, speed, width, cls, layer, edge, dir, idx, off, next:[], ... }
+/** The Comm Ave bike facility row for a main edge (see BIKE_PLAN), or null. */
+function bikePlanFor(e) {
+  if (!e.attrs.main) return null;
+  if (e._plan !== undefined) return e._plan;
+  const L = polyLen(e.pts), m = pointAt(e.pts, L / 2);
+  const { s } = T.project(m[0], m[1]);
+  const q = T.at(s);
+  const side = (m[0] - q.x) * q.ox + (m[1] - q.z) * q.oz > 0 ? 'N' : 'S';
+  return (e._plan = BIKE_PLAN.find((r) => r.side.includes(side) && s >= r.s0 && s < r.s1) ?? null);
+}
+/**
+ * Comm Ave: metres kept free of travel lanes at the kerb for the parked cars and (painted lane) the
+ * bike lane, as far as the carriageway is wide enough to keep travel lanes 2.9 m wide.
+ */
+function mainReserve(e) {
+  const plan = bikePlanFor(e);
+  if (!plan) return 0;
+  const n = (e.attrs.F && e.attrs.B) ? Math.max(e.attrs.F, e.attrs.B) : e.attrs.F + e.attrs.B;
+  const half = e.attrs.F && e.attrs.B ? e.attrs.w / 2 : e.attrs.w;
+  return clamp(half - n * 2.9, 0, MAIN_PARKING + (plan.kind === 'lane' ? BIKE_LANE_W : 0));
+}
 function laneOffsets(e) {
   const a = e.attrs, w = a.w, F = a.F, Bk = a.B;
-  const bikeR = a.cycR === 'lane' ? 1.6 : 0, bikeL = a.cycL === 'lane' ? 1.6 : 0;
+  let bikeR = a.cycR === 'lane' ? 1.6 : 0, bikeL = a.cycL === 'lane' ? 1.6 : 0;
+  const plan = bikePlanFor(e);
+  if (plan) bikeR = bikeL = mainReserve(e); // parked cars (+ the painted lane) at the kerb
   const fwd = [], bwd = [];
   let lw;
   if (F > 0 && Bk > 0) {
-    const lwF = clamp((w / 2 - bikeR) / F, 2.3, 3.3), lwB = clamp((w / 2 - bikeL) / Bk, 2.3, 3.3);
+    // a narrow two-way street still keeps opposing traffic apart: lanes at least 2.8 m (service 2.4)
+    const minW = a.cls === 'service' ? 2.4 : 2.8;
+    const lwF = clamp((w / 2 - bikeR) / F, minW, 3.3), lwB = clamp((w / 2 - bikeL) / Bk, minW, 3.3);
     for (let i = 0; i < F; i++) fwd.push((F - 1 - i + 0.5) * lwF);
     for (let i = 0; i < Bk; i++) bwd.push((Bk - 1 - i + 0.5) * lwB);
     lw = Math.min(lwF, lwB);
@@ -1259,6 +1605,15 @@ for (const e of edges) {
   push(arrivals, e.a, r.bwd); push(departures, e.b, r.bwd);
 }
 let nConnectors = 0;
+function moveOverride(n, dIn, nIn) {
+  for (const o of MOVE_OVERRIDES) {
+    const [x, z] = toWorld(o.at[0], o.at[1]);
+    if (Math.hypot(n.x - x, n.z - z) > o.at[2] || nIn < o.minLanes) continue;
+    if (dIn[0] * o.dir[0] + dIn[1] * o.dir[1] < 0.8) continue;
+    return o;
+  }
+  return null;
+}
 function addConnector(inId, outId, node, turn) {
   const li = lanes[inId], lo = lanes[outId];
   const p0 = li.pts[li.pts.length - 1], p3 = lo.pts[0];
@@ -1273,6 +1628,38 @@ function addConnector(inId, outId, node, turn) {
   });
   li.next.push(id); nConnectors++;
 }
+/** Connectors of one approach whose paths cross: swap their exits (lane i must not cross lane j). */
+function untangle(apLanes, node) {
+  for (let it = 0; it < 12; it++) {
+    const cs = apLanes.flatMap((li) => lanes[li].next.filter((k) => lanes[k].kind === 'connector'));
+    let fixed = false;
+    for (let i = 0; i < cs.length && !fixed; i++) for (let j = i + 1; j < cs.length && !fixed; j++) {
+      const A = lanes[cs[i]], Bc = lanes[cs[j]];
+      if (A.src === Bc.src || A.dst === Bc.dst) continue;
+      let crossing = false;
+      for (let p = 0; p + 1 < A.pts.length && !crossing; p++) for (let q = 0; q + 1 < Bc.pts.length; q++) {
+        const h = segX(A.pts[p], A.pts[p + 1], Bc.pts[q], Bc.pts[q + 1]);
+        if (h) { const tp = (p + h[0]) / (A.pts.length - 1), tq = (q + h[1]) / (Bc.pts.length - 1); if (tp > 0.03 && tp < 0.97 && tq > 0.03 && tq < 0.97) { crossing = true; break; } }
+      }
+      if (!crossing) continue;
+      // swap the exits and rebuild both curves
+      for (const [K, dst] of [[A, Bc.dst], [Bc, A.dst]]) {
+        const li = lanes[K.src], lo = lanes[dst];
+        K.dst = dst; K.next = [dst];
+        const d0 = endDir(li), d3 = startDir(lo);
+        const a = turnAngle(d0, d3);
+        K.turn = Math.abs(a) > 2.6 ? 'u' : Math.abs(a) < 0.6 ? 's' : a > 0 ? 'l' : 'r';
+        K.pts = K.turn === 'u' ? uturn(li.pts[li.pts.length - 1], d0, lo.pts[0]) : bezier(li.pts[li.pts.length - 1], d0, lo.pts[0], d3);
+      }
+      fixed = true;
+    }
+    if (!fixed) return;
+  }
+}
+/** a left or U-turn from Comm Ave across the reservation is generated only where the survey reads one */
+const leftAcrossOk = (n) => LEFT_ACROSS_OK.some(([lng, lat, r]) => { const [x, z] = toWorld(lng, lat); return Math.hypot(n.x - x, n.z - z) < r; });
+const isMedianEdge = (e) => railEdgeHits(e).length > 0;
+let droppedLefts = 0;
 for (const n of nodes) {
   const ins = arrivals.get(n.id) ?? [], outs = departures.get(n.id) ?? [];
   if (n.kind === 'edge') continue;
@@ -1288,41 +1675,91 @@ for (const n of nodes) {
       if (sameEdge || Math.abs(a) > 2.6) turn = 'u';
       moves.push({ ex, turn, a });
     }
-    let usable = moves.filter((m) => m.turn !== 'u');
-    if (!usable.length) usable = moves; // a dead end or nothing else: turn around
+    // no left or U-turn from Comm Ave into a crossing of the reservation: there is no room to
+    // wait there for the cross street's green (except where the survey reads the movement)
+    const isMain = lIn[0].main;
+    const kept = moves.filter((m) => {
+      if (isMain && (m.turn === 'l' || m.turn === 'u') && isMedianEdge(m.ex.edge) && n.kind === 'junction' && !leftAcrossOk(n)) { droppedLefts++; return false; }
+      return true;
+    });
+    let usable = kept.filter((m) => m.turn !== 'u');
+    if (!usable.length) usable = kept; // a dead end or nothing else: turn around
+    if (!usable.length) continue;
     const nIn = lIn.length;
-    const done = new Set();
-    if (n.kind === 'joint' || n.kind === 'xing' || n.kind === 'rail') {
+    if (usable.every((m) => m.turn === 'u')) {
+      // turning around: every lane into the leftmost lane back (one path, no nested U-turns)
+      for (const m of usable) for (let i = 0; i < nIn; i++) addConnector(ap.lanes[i], m.ex.lanes[m.ex.lanes.length - 1], n.id, 'u');
+      continue;
+    }
+    if (n.kind === 'joint' || n.kind === 'xing') {
       // the same road continues: lane i -> lane i from the right, merge or split the extras
       for (const m of usable) {
         const nOut = m.ex.lanes.length;
         for (let i = 0; i < Math.max(nIn, nOut); i++) addConnector(ap.lanes[Math.min(i, nIn - 1)], m.ex.lanes[Math.min(i, nOut - 1)], n.id, m.turn === 'u' ? 'u' : 's');
       }
+      untangle(ap.lanes, n.id);
       continue;
     }
-    for (const m of usable) {
+    // junction. Movements from the sharpest right to the sharpest left get lanes from the right to
+    // the left, each a contiguous run, and inside a movement lane i feeds exit lane i from the
+    // right: no two lanes of one approach ever cross inside the junction.
+    usable.sort((p, q) => p.a - q.a);
+    const ov = moveOverride(n, dIn, nIn);
+    const rights = usable.filter((m) => m.turn === 'r'), lefts = usable.filter((m) => m.turn === 'l' || m.turn === 'u'), straights = usable.filter((m) => m.turn === 's');
+    const nRight = ov ? ov.rights(nIn) : 1;
+    for (const m of rights) for (let j = 0; j < Math.min(nRight, nIn); j++) addConnector(ap.lanes[j], m.ex.lanes[Math.min(j, m.ex.lanes.length - 1)], n.id, 'r');
+    if (!ov?.noLeft) for (const m of lefts) addConnector(ap.lanes[nIn - 1], m.ex.lanes[m.ex.lanes.length - 1], n.id, m.turn);
+    // straight lanes: all, unless an override reserves the right lanes for turning
+    let lo = ov ? ov.straightFrom(nIn) : 0;
+    if (lo > nIn - 1) lo = nIn - 1;
+    const k = straights.length;
+    straights.forEach((m, j) => {
       const nOut = m.ex.lanes.length;
-      if (m.turn === 's') {
-        for (let i = 0; i < Math.max(nIn, nOut); i++) {
-          const ii = Math.min(i, nIn - 1), oo = Math.min(i, nOut - 1);
-          if (i >= nIn && nIn > 1) continue; // extra exit lanes are fed by the rightmost through lanes only
-          addConnector(ap.lanes[ii], m.ex.lanes[oo], n.id, 's'); done.add(ii);
-        }
-      } else if (m.turn === 'r') { addConnector(ap.lanes[0], m.ex.lanes[0], n.id, 'r'); done.add(0); }
-      else { addConnector(ap.lanes[nIn - 1], m.ex.lanes[nOut - 1], n.id, m.turn); done.add(nIn - 1); }
-    }
-    // a lane with no movement: give it the movement of its nearest neighbour lane
+      let g0, g1;
+      if (k === 1) { g0 = lo; g1 = nIn - 1; }
+      else { g0 = lo + Math.floor((j * (nIn - lo)) / k); g1 = Math.max(g0, lo + Math.floor(((j + 1) * (nIn - lo)) / k) - 1); if (nIn - lo < k) g0 = g1 = lo + Math.round((j * (nIn - 1 - lo)) / Math.max(1, k - 1)); }
+      const nG = g1 - g0 + 1;
+      for (let t = 0; t < Math.max(nG, nOut); t++) {
+        if (t >= nG && nG > 1) break; // extra exit lanes are fed by a single lane only when there is one
+        addConnector(ap.lanes[g0 + Math.min(t, nG - 1)], m.ex.lanes[Math.min(t, nOut - 1)], n.id, 's');
+      }
+    });
+    untangle(ap.lanes, n.id);
+    // a lane left without a movement: the nearest movement in lane order
     for (let i = 0; i < nIn; i++) {
-      if (done.has(i) || !usable.length) continue;
-      const m = usable.reduce((best, mv) => (Math.abs(mv.a) < Math.abs(best.a) ? mv : best));
+      const l = lanes[ap.lanes[i]];
+      if (l.next.length) continue;
+      const m = straights[0] ?? (i < nIn / 2 ? rights[0] : lefts[0]) ?? usable[0];
       addConnector(ap.lanes[i], m.ex.lanes[Math.min(i, m.ex.lanes.length - 1)], n.id, m.turn);
     }
   }
 }
+// two approaches side by side at a small angle (a driveway beside a street mouth) whose turns merge
+// into one exit lane: the minor one gives that movement up (no slow side-by-side squeeze)
+let droppedSqueeze = 0;
+{
+  const byDst = new Map();
+  for (const k of lanes) if (k.kind === 'connector') { if (!byDst.has(k.dst)) byDst.set(k.dst, []); byDst.get(k.dst).push(k); }
+  for (const [, ks] of byDst) {
+    for (let i = 0; i < ks.length; i++) for (let j = 0; j < ks.length; j++) {
+      const a = ks[i], b = ks[j];
+      if (a === b || a.dead || b.dead) continue;
+      const la = lanes[a.src], lb = lanes[b.src];
+      if (la.edge === lb.edge) continue;
+      const da = endDir(la), db = endDir(lb);
+      if (da[0] * db[0] + da[1] * db[1] < Math.cos(0.6)) continue;
+      if (la.rank > lb.rank || (la.rank === lb.rank && la.id < lb.id)) continue; // a is the minor one
+      if (la.next.filter((x) => !lanes[x].dead).length < 2) continue; // its only way on: keep
+      a.dead = true; la.next = la.next.filter((x) => x !== a.id); droppedSqueeze++;
+    }
+  }
+}
+console.log(`connectors: ${nConnectors}; ${droppedLefts} left/U-turns from Comm Ave across the reservation not generated; ${droppedSqueeze} side-by-side merges dropped`);
 
 // ---- prune lanes: no way on (not a map-edge sink), or unreachable from any source ---------------
 function pruneLanes() {
   let alive = new Uint8Array(lanes.length).fill(1);
+  for (const l of lanes) if (l.dead) alive[l.id] = 0;
   for (let round = 0; round < 50; round++) {
     let changed = false;
     for (const l of lanes) {
@@ -1358,22 +1795,68 @@ lanes.forEach((l) => {
     acc += L;
   }
 });
+// walk edges that cross a lane or a connector the road-centre test missed (a turn bulging over the
+// corner of a footway, a lane offset over a path): those pieces are crossings too (unsignalized)
+{
+  let added = 0;
+  const N0 = W.edges.length;
+  for (let k = 0; k < N0; k++) {
+    const we = W.edges[k];
+    if (we.kind === 'crossing') continue;
+    const A = W.nodes[we.a], Bn = W.nodes[we.b];
+    const a = [A.x, A.z], b = [Bn.x, Bn.z], L = dist(a, b);
+    if (L < 0.3) continue;
+    const ivs = [];
+    for (const id of laneSegGrid.query(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
+      const ls = laneSegs[id];
+      if (ls.l.layer !== we.layer) continue;
+      const h = segX(a, b, ls.a, ls.b);
+      if (!h) continue;
+      const sin = Math.max(0.3, Math.abs(((b[0] - a[0]) * (ls.b[1] - ls.a[1]) - (b[1] - a[1]) * (ls.b[0] - ls.a[0])) / (L * (ls.L || 1))));
+      const half = (ls.l.width / 2 + 0.3) / sin / L;
+      ivs.push([h[0] - half, h[0] + half, ls.l]);
+    }
+    if (!ivs.length) continue;
+    ivs.sort((p, q) => p[0] - q[0]);
+    const merged = [];
+    for (const iv of ivs) { const m = merged[merged.length - 1]; if (m && iv[0] <= m[1]) { m[1] = Math.max(m[1], iv[1]); m[2].push(iv[2]); } else merged.push([iv[0], iv[1], [iv[2]]]); }
+    const pieces = [];
+    let prevT = 0, prevN = we.a;
+    const nodeAt = (t) => { if (t <= 0.3 / L) return we.a; if (t >= 1 - 0.3 / L) return we.b; const id = W.nodes.length; W.nodes.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, layer: we.layer }); return id; };
+    for (const [t0r, t1r, ls] of merged) {
+      const t0 = clamp(t0r, 0, 1), t1 = clamp(t1r, 0, 1);
+      const n0 = t0 <= prevT + 1e-9 ? prevN : nodeAt(t0);
+      if (n0 !== prevN) pieces.push({ ...we, a: prevN, b: n0 });
+      const n1 = nodeAt(t1);
+      if (n1 !== n0) {
+        const cid = crossings.length;
+        const x = (W.nodes[n0].x + W.nodes[n1].x) / 2, z = (W.nodes[n0].z + W.nodes[n1].z) / 2;
+        crossings.push({ id: cid, wa: n0, wb: n1, hits: [], rail: null, w: 2.5, walk: true, layer: we.layer, x, z, nodes: [...new Set(ls.map((l) => (l.kind === 'connector' ? l.from : l.to)))], late: true });
+        pieces.push({ ...we, a: n0, b: n1, kind: 'crossing', crossing: cid });
+        added++;
+      }
+      prevN = n1; prevT = t1;
+    }
+    if (prevN !== we.b) pieces.push({ ...we, a: prevN, b: we.b });
+    W.edges[k] = pieces[0]; for (let i = 1; i < pieces.length; i++) W.edges.push(pieces[i]);
+  }
+  W.edges = W.edges.filter((e) => e.a !== e.b);
+  console.log(`walk: ${added} more crossings over lanes and connectors`);
+}
 // which lanes each crossing physically crosses, and where
 for (const c of crossings) {
   let a, b;
   if (c.walk) { const A = W.nodes[c.wa], Bn = W.nodes[c.wb]; a = [A.x, A.z]; b = [Bn.x, Bn.z]; } else { a = [c.ax, c.az]; b = [c.bx, c.bz]; }
   c.a = a; c.b = b;
   c.hitLanes = new Map(); // lane id -> s along the lane
-  if (c.walk) {
-    for (const id of laneSegGrid.query(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) {
-      const ls = laneSegs[id];
-      if (ls.l.layer !== c.layer) continue;
-      const h = segX(a, b, ls.a, ls.b);
-      if (h && !c.hitLanes.has(ls.l.id)) c.hitLanes.set(ls.l.id, ls.s0 + h[1] * ls.L);
-    }
-  } else {
-    const n = nodes[c.nodes[0]];
-    for (const l of lanes) if (alive[l.id] && l.kind === 'lane' && (l.to === n.id || l.from === n.id)) c.hitLanes.set(l.id, l.to === n.id ? lenOf(l) : 0);
+  // walk crossings: their own centre line; road-rail crossings: the rail centre line through the band
+  let p = a, q = b;
+  if (!c.walk) { const r = c.rail, h = c.w / 2 / Math.max(0.42, r.sin) + 4; p = [r.x - r.tx * h, r.z - r.tz * h]; q = [r.x + r.tx * h, r.z + r.tz * h]; }
+  for (const id of laneSegGrid.query(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]))) {
+    const ls = laneSegs[id];
+    if (ls.l.layer !== c.layer) continue;
+    const h = segX(p, q, ls.a, ls.b);
+    if (h && !c.hitLanes.has(ls.l.id)) c.hitLanes.set(ls.l.id, ls.s0 + h[1] * ls.L);
   }
 }
 // per lane: crossings it meets (s)
@@ -1390,6 +1873,7 @@ const isMergeNode = (n) => {
   return ins === 1 || outs === 1;
 };
 const roadId = (e) => e.attrs.name ?? `#${e.id}`;
+const near = (n, [lng, lat, r]) => { const [x, z] = toWorld(lng, lat); return Math.hypot(n.x - x, n.z - z) < r; };
 /** a cross street that runs from this Comm Ave carriageway across the median to the other one */
 function crossesMedian(n0) {
   const own = new Set(nodes[n0].edges.filter((ei) => edges[ei].attrs.main));
@@ -1407,42 +1891,30 @@ function crossesMedian(n0) {
   }
   return false;
 }
-/** a rail crossing node within d metres along the roads */
-function railWithin(n0, dmax) {
-  const dd = new Map([[n0, 0]]), st = [n0];
-  while (st.length) {
-    const ni = st.shift();
-    for (const ei of nodes[ni].edges) {
-      const e = edges[ei], o = e.a === ni ? e.b : e.a, d = dd.get(ni) + polyLen(e.pts);
-      if (d > dmax || dd.has(o)) continue;
-      if (nodes[o].kind === 'rail') return true;
-      dd.set(o, d); st.push(o);
-    }
-  }
-  return false;
-}
 for (const n of nodes) {
   n.signal = null;
+  n.signalized = false;
   if (n.kind !== 'junction') continue;
   const es = n.edges.map((i) => edges[i]).filter((e) => e.attrs.cls !== 'service');
   const byRoad = new Map();
   for (const e of es) byRoad.set(roadId(e), Math.max(byRoad.get(roadId(e)) ?? 0, e.attrs.rank));
   const ranks = [...byRoad.values()].sort((a, b) => b - a);
   const main = es.some((e) => e.attrs.main), other = es.some((e) => !e.attrs.main && e.attrs.rank >= 2 && e.attrs.rank < 9);
-  n.signalized = false;
+  if (n.forceSignal) { n.signalized = true; continue; } // either end of a crossing of the reservation
   if (ranks[0] >= 9 || isMergeNode(n)) continue;
   if (main && es.some((e) => !e.attrs.main && e.attrs.rank >= 5 && e.attrs.rank < 9)) n.signalized = true;
-  if (main && other && (railWithin(n.id, 50) || crossesMedian(n.id))) n.signalized = true;
+  if (main && other && crossesMedian(n.id)) n.signalized = true;
+  if (main && other && FORCE_SIGNAL_S.some((c) => { const q = T.at(c); return Math.hypot(n.x - q.x, n.z - q.z) < 45; })) n.signalized = true;
   if (n.busy) n.signalized = true;
   else if (ranks.length >= 2 && ranks[0] >= 6 && ranks[1] >= 4) n.signalized = true;
   else if (ranks.length >= 2 && ranks[0] >= 5 && ranks[1] >= 5) n.signalized = true;
 }
 // signal groups
 const groups = [];
+const gid = new Map();
 {
-  const gid = new Map();
   const reachFrom = (n0) => {
-    // other signalized junctions, xing and rail nodes within reach along roads, passing only through xing/rail/joint nodes
+    // signalized junctions and xing nodes within reach along roads, through joints and xing nodes
     const out = [n0], dist0 = new Map([[n0, 0]]), st = [n0];
     while (st.length) {
       const ni = st.shift();
@@ -1452,16 +1924,17 @@ const groups = [];
         const k = nodes[o].kind;
         if (k === 'junction' && !nodes[o].signalized) continue;
         if (k === 'edge' || k === 'end') continue;
-        dist0.set(o, d); out.push(o);
-        if (k !== 'junction') st.push(o);
-        else st.push(o);
+        dist0.set(o, d); out.push(o); st.push(o);
       }
     }
     return out;
   };
+  const parent = [];
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   for (const n of nodes) {
     if (!n.signalized || gid.has(n.id)) continue;
     const g = { id: groups.length, nodes: new Set() };
+    parent.push(g.id);
     const st = [n.id];
     while (st.length) {
       const ni = st.pop(); if (gid.has(ni)) continue;
@@ -1469,76 +1942,156 @@ const groups = [];
       for (const o of reachFrom(ni)) {
         if (gid.has(o)) continue;
         if (nodes[o].kind === 'junction') st.push(o);
-        else if (nodes[o].kind === 'rail' || (nodes[o].kind === 'xing' && edges[nodes[o].edges[0]].attrs.rank >= 5)) { gid.set(o, g.id); g.nodes.add(o); }
+        else if (nodes[o].kind === 'xing' && edges[nodes[o].edges[0]].attrs.rank >= 5) { gid.set(o, g.id); g.nodes.add(o); }
       }
     }
     groups.push(g);
   }
-  // mid-block crossings across Comm Ave not in a group: pedestrian signals (+ the rail between)
+  // the two ends of a crossing of the reservation are one group, however far apart
+  for (const [a, b] of railPairs) {
+    if (!gid.has(a) || !gid.has(b)) continue;
+    const ra = find(gid.get(a)), rb = find(gid.get(b));
+    if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+  }
+  for (const g of groups) { const r = find(g.id); if (r !== g.id) { for (const ni of g.nodes) groups[r].nodes.add(ni); g.dead = true; } }
+  const live = groups.filter((g) => !g.dead);
+  groups.length = 0; groups.push(...live);
+  // mid-block crossings across Comm Ave not in a group: pedestrian signals
   for (const n of nodes) {
-    if (n.kind !== 'xing' || gid.has(n.id)) continue;
+    if (n.kind !== 'xing' || [...groups].some((g) => g.nodes.has(n.id))) continue;
     if (!n.edges.some((ei) => edges[ei].attrs.main)) continue;
     const g = { id: groups.length, nodes: new Set(), ped: true };
     const st = [n.id];
+    const taken = new Set(groups.flatMap((x) => [...x.nodes]));
     while (st.length) {
-      const ni = st.pop(); if (gid.has(ni)) continue;
-      gid.set(ni, g.id); g.nodes.add(ni);
-      // the matching crossing on the other carriageway and the reservation between: walk graph
+      const ni = st.pop(); if (taken.has(ni)) continue;
+      taken.add(ni); g.nodes.add(ni);
       for (const c of crossings) {
         if (!c.walk || !c.nodes.includes(ni)) continue;
         for (const c2 of crossings) {
           if (c2 === c || Math.hypot(c2.x - c.x, c2.z - c.z) > 45) continue;
-          for (const o of c2.nodes) if (!gid.has(o) && (nodes[o].kind === 'xing') && nodes[o].edges.some((ei) => edges[ei].attrs.main)) st.push(o);
+          for (const o of c2.nodes) if (!taken.has(o) && nodes[o].kind === 'xing' && nodes[o].edges.some((ei) => edges[ei].attrs.main)) st.push(o);
         }
       }
     }
     groups.push(g);
   }
-  for (const g of groups) for (const ni of g.nodes) nodes[ni].signal = g.id;
+  gid.clear();
+  groups.forEach((g, i) => { g.id = i; for (const ni of g.nodes) gid.set(ni, i); });
+  for (const g of groups) {
+    let cx = 0, cz = 0; for (const ni of g.nodes) { cx += nodes[ni].x; cz += nodes[ni].z; } cx /= g.nodes.size; cz /= g.nodes.size;
+    const pr = T.project(cx, cz);
+    if (pr.d < 40 && PED_ONLY_S.some((c) => Math.abs(pr.s - c) < 30)) g.pedOnly = true;
+  }
 }
 
-// approaches: live lanes ending at a junction / xing / rail node
+// approaches: live lanes ending at a junction or a mid-block crosswalk. A short lane inside a signal
+// group (a link across a median, a short link inside a big junction) is not an approach: it has no
+// stop line, the vehicles on it were let in at the group's outer stop line and drive on through.
 const liveLane = (i) => alive[i];
+const INTERNAL_STOPLESS = 15;
+const isInternal = (l) => l.kind === 'lane' && gid.has(l.from) && gid.get(l.from) === gid.get(l.to) && lenOf(l) < INTERNAL_STOPLESS;
 const approachesOf = new Map(); // node -> [lane ids]
 for (const l of lanes) {
-  if (!liveLane(l.id) || l.kind !== 'lane') continue;
+  if (!liveLane(l.id) || l.kind !== 'lane' || isInternal(l)) continue;
   const k = nodes[l.to].kind;
-  if (k === 'junction' || k === 'xing' || k === 'rail') { if (!approachesOf.has(l.to)) approachesOf.set(l.to, []); approachesOf.get(l.to).push(l.id); }
+  if (k === 'junction' || k === 'xing') { if (!approachesOf.has(l.to)) approachesOf.set(l.to, []); approachesOf.get(l.to).push(l.id); }
 }
-// stop line position and crossings beyond it
+/**
+ * Where a vehicle from approach lane `l` can go before it reaches another stop line or leaves the
+ * junction: branches of lane ids (connectors, stopless internal lanes, and the exit lane last).
+ */
+function branchesFrom(l) {
+  const out = [];
+  const walk = (id, path, depth) => {
+    const k = lanes[id];
+    const p2 = [...path, id];
+    if (depth > 8) { out.push(p2); return; }
+    if (k.kind === 'connector' || isInternal(k)) {
+      const nx = k.next.filter(liveLane);
+      if (!nx.length) { out.push(p2); return; }
+      for (const n2 of nx) walk(n2, p2, depth + 1);
+    } else out.push(p2); // an exit lane (or another approach): the branch ends here
+  };
+  for (const id of l.next) if (liveLane(id)) walk(id, [], 0);
+  return out;
+}
+const firstTurn = (br) => lanes[br[0]].turn ?? 's';
+const branchTurn = (br) => (br.map((i) => lanes[i]).filter((k) => k.kind === 'connector').every((k) => k.turn === 's') ? 's' : firstTurn(br) === 's' ? br.map((i) => lanes[i]).find((k) => k.kind === 'connector' && k.turn !== 's').turn : firstTurn(br));
+// stop line position, crossings beyond it, train holds
+const BRIDGE = LEFT_ACROSS_OK[0];
+const stopNote = { inBand: 0, besideRoad: 0, railUp: 0 };
 for (const [ni, list] of approachesOf) {
   const n = nodes[ni];
   for (const li of list) {
     const l = lanes[li], L = lenOf(l);
     let s;
     if (n.kind === 'junction') s = L - 0.8;
-    else if (n.kind === 'rail') s = L - (n.rail.half + 1.5);
     else { // xing: before the widest crossing at this node
       let w = 3; for (const { c } of laneCross.get(li) ?? []) if (c.nodes.includes(ni)) w = Math.max(w, c.w);
       s = L - (w / 2 + 1.5);
     }
-    s = clamp(s, Math.min(0.5, L / 2), L);
+    // never inside a crossing band on this lane: walk crossings and the reservation
+    for (let it = 0; it < 6; it++) {
+      let moved = false;
+      for (const { c, s: cs } of laneCross.get(li) ?? []) {
+        const half = c.walk ? c.w / 2 + 1.0 : c.rail.half + 1.5;
+        if (cs + half > s && cs - half < s + 0.5) {
+          // before the band; or, when the band covers the start of a short lane (it belongs to
+          // the junction behind), just after it
+          const before = cs - half, after = cs + (c.walk ? c.w / 2 : c.rail.half) + 0.6;
+          const ns = before >= 0.3 ? before : after <= L ? after : after - 0.6 <= L ? L : 0.3;
+          if (Math.abs(ns - s) > 1e-6) { s = ns; moved = true; stopNote.inBand++; }
+        }
+      }
+      if (!moved) break;
+    }
+    // a lane that still runs beside another road (a ramp joining it): stop where it has come apart
+    const clearOf = (ss) => {
+      const q = pointAt(l.pts, ss);
+      for (const id of laneSegGrid.query(q[0] - 6, q[1] - 6, q[0] + 6, q[1] + 6)) {
+        const o = laneSegs[id].l;
+        if (o.kind !== 'lane' || o.edge === l.edge || o.layer !== l.layer || !liveLane(o.id) || o.from === l.to || o.to === l.to) continue;
+        if (projSeg(q, laneSegs[id].a, laneSegs[id].b).d < (l.width + o.width) / 2 + 0.2) return false;
+      }
+      return true;
+    };
+    if (!clearOf(s)) { for (let back = 0.5; back <= 12; back += 0.5) if (s - back > 1 && clearOf(s - back)) { s -= back; stopNote.besideRoad++; break; } }
+    s = clamp(s, Math.min(0.3, L / 2), L);
     const strict = new Set(), yieldTo = new Set();
     for (const { c, s: cs } of laneCross.get(li) ?? []) if (cs >= s - 0.5) strict.add(c.id);
-    for (const ci of l.next) {
-      const k = lanes[ci];
-      if (!liveLane(ci)) continue;
-      if (k.kind === 'connector') {
-        const KL = lenOf(k);
-        for (const { c, s: cs } of laneCross.get(ci) ?? []) ((k.turn === 's' || cs < KL * 0.5) ? strict : yieldTo).add(c.id);
-        for (const { c, s: cs } of laneCross.get(k.next[0]) ?? []) if (cs < 10) (k.turn === 's' ? strict : yieldTo).add(c.id);
-      } else for (const { c, s: cs } of laneCross.get(ci) ?? []) if (cs < 4) strict.add(c.id);
+    const brs = branchesFrom(l);
+    for (const br of brs) {
+      const turn = branchTurn(br);
+      br.forEach((id, k) => {
+        const K = lanes[id], KL = lenOf(K);
+        const exit = k === br.length - 1 && K.kind === 'lane' && !isInternal(K);
+        for (const { c, s: cs } of laneCross.get(id) ?? []) {
+          if (!c.walk) { strict.add(c.id); continue; } // the reservation: a train hold on this stop line
+          if (exit) { if (cs < 10) (turn === 's' ? strict : yieldTo).add(c.id); continue; }
+          if (k === 0 && K.kind === 'connector') ((K.turn === 's' || cs < KL * 0.5) ? strict : yieldTo).add(c.id);
+          else (turn === 's' ? strict : yieldTo).add(c.id);
+        }
+      });
     }
-    if (n.kind === 'rail') strict.add(n.railCrossing);
+    // the bridge's right turn has its own green, separate from the walk (survey b5 chunk 1)
+    if (near(n, BRIDGE)) for (const x of yieldTo) strict.add(x);
     for (const x of strict) yieldTo.delete(x);
-    l.stop = { s, signal: n.signal, crossings: [...strict].sort((a, b) => a - b), yieldCrossings: [...yieldTo].sort((a, b) => a - b), control: null, phase: -1, node: ni };
+    l.stop = { s, signal: gid.get(ni) ?? null, crossings: [...strict].sort((a, b) => a - b), yieldCrossings: [...yieldTo].sort((a, b) => a - b), control: null, phase: -1, node: ni, branches: brs };
   }
 }
+console.log(`stop lines: ${stopNote.inBand} moved out of a crossing band, ${stopNote.besideRoad} moved back from a road alongside`);
 // non-signal control
 for (const [ni, list] of approachesOf) {
   const n = nodes[ni];
-  if (n.signal != null) { for (const li of list) lanes[li].stop.control = nodes[ni].kind === 'rail' ? 'rail' : 'signal'; continue; }
-  if (n.kind === 'rail') { for (const li of list) lanes[li].stop.control = 'rail'; continue; }
+  if (gid.has(ni)) {
+    const g = groups[gid.get(ni)];
+    for (const li of list) {
+      if (g.pedOnly && !lanes[li].main) { lanes[li].stop.control = 'stop'; lanes[li].stop.signal = null; lanes[li].stop.pedOnlySkip = true; } // the side street keeps its stop sign
+      else lanes[li].stop.control = 'signal';
+    }
+    continue;
+  }
   if (n.kind === 'xing') { for (const li of list) lanes[li].stop.control = 'yield'; continue; }
   // junction: the through road has priority, the rest stop (or yield at a merge)
   const es = n.edges.map((i) => edges[i]);
@@ -1574,7 +2127,7 @@ const mainAxisOf = (g) => {
   const a = Math.atan2(sz, sx) / 2;
   return [Math.cos(a), Math.sin(a)];
 };
-/** two connector polylines cross (not at shared ends)? */
+/** two polylines cross (not at shared ends)? */
 function polysCross(p, q) {
   for (let i = 0; i + 1 < p.length; i++) for (let j = 0; j + 1 < q.length; j++) {
     const h = segX(p[i], p[i + 1], q[j], q[j + 1]);
@@ -1584,63 +2137,52 @@ function polysCross(p, q) {
   }
   return false;
 }
-/** Do two approach lanes at one junction conflict (some pair of their movements must not run together)? */
+/**
+ * Do two approach lanes conflict (some pair of their paths through the group must not run
+ * together)? Paths cross or merge, unless the approaches are head-on and one of the two paths
+ * turns (a permissive turn yields). tools/test_roadnet.mjs checks the same rule.
+ */
 function approachesConflict(l1, l2) {
-  if (l1.edge === l2.edge) return false;
+  if (l1.edge === l2.edge && l1.dir === l2.dir) return false;
   const d1 = endDir(l1), d2 = endDir(l2);
-  const opposing = d1[0] * d2[0] + d1[1] * d2[1] < -0.77; // head-on: permissive lefts yield
-  for (const c1 of l1.next) for (const c2 of l2.next) {
-    const k1 = lanes[c1], k2 = lanes[c2];
-    if (!liveLane(c1) || !liveLane(c2) || k1.kind !== 'connector' || k2.kind !== 'connector') continue;
-    if (k1.dst === k2.dst) { if (!opposing) return true; continue; } // merging into one lane
-    if (!polysCross(k1.pts, k2.pts)) continue;
-    if (opposing && (k1.turn !== 's' || k2.turn !== 's')) continue;
-    return true;
+  const opposing = d1[0] * d2[0] + d1[1] * d2[1] < -0.77;
+  for (const b1 of l1.stop.branches) for (const b2 of l2.stop.branches) {
+    const t1 = branchTurn(b1), t2 = branchTurn(b2);
+    const permissive = opposing && (t1 !== 's' || t2 !== 's');
+    if (permissive) continue;
+    if (b1.some((id) => b2.includes(id))) return true; // merging
+    for (const i1 of b1) for (const i2 of b2) {
+      const k1 = lanes[i1], k2 = lanes[i2];
+      if (k1.kind === 'lane' && !isInternal(k1)) continue;
+      if (k2.kind === 'lane' && !isInternal(k2)) continue;
+      if (polysCross(k1.pts, k2.pts)) return true;
+    }
   }
   return false;
 }
+const RANK_W = (l) => (l.main ? 1.2 : { 9: 1.2, 8: 1.1, 7: 1, 6: 0.9, 5: 0.8, 4: 0.9, 3: 0.5, 2: 0.4, 1: 0.3 }[l.rank] ?? 0.5);
 const signals = [];
-// group ids become signal ids below; anything left unassigned has no signal
 for (const l of lanes) if (l.stop) l.stop.signal = null;
 for (const n of nodes) n.signal = null;
 for (const g of groups) {
   const axis = mainAxisOf(g);
   const appr = [];
-  for (const ni of g.nodes) for (const li of approachesOf.get(ni) ?? []) appr.push(lanes[li]);
+  for (const ni of [...g.nodes].sort((a, b) => a - b)) for (const li of approachesOf.get(ni) ?? []) if (!lanes[li].stop.pedOnlySkip) appr.push(lanes[li]);
+  if (!appr.length) continue;
   const phaseOf = new Map();
-  // junction and xing approaches by axis; rail approaches later
-  const byEdgeDir = new Map();
-  for (const l of appr) {
-    if (nodes[l.to].kind === 'rail') continue;
-    const d = endDir(l);
-    const along = Math.abs(d[0] * axis[0] + d[1] * axis[1]) > 0.72;
-    const k = `${l.edge}:${l.dir}`;
-    if (!byEdgeDir.has(k)) byEdgeDir.set(k, { lanes: [], along, rank: l.main ? 100 : l.rank, node: l.to });
-    byEdgeDir.get(k).lanes.push(l);
-  }
-  const phases = [[], []]; // lists of approach groups
-  const order = [...byEdgeDir.values()].sort((a, b) => (b.along - a.along) || (b.rank - a.rank) || (a.lanes[0].id - b.lanes[0].id));
-  const conflict = (A, Bp) => A.node === Bp.node && A.lanes.some((x) => Bp.lanes.some((y) => approachesConflict(x, y)));
-  for (const ap of order) {
-    let p = ap.along ? 0 : 1;
-    while (phases[p] && phases[p].some((o) => conflict(o, ap))) p++;
+  // one unit per approach lane. Lanes along the main axis first, the busiest roads first, and
+  // a lane with a left across the reservation after the through lanes.
+  const crossesRes = (l) => l.stop.branches.some((br) => br.some((id) => (laneCross.get(id) ?? []).some(({ c }) => !c.walk)) && branchTurn(br) === 'l');
+  const units = appr.map((l) => { const d = endDir(l); return { l, along: Math.abs(d[0] * axis[0] + d[1] * axis[1]) > 0.72, rank: l.main ? 100 : l.rank, late: crossesRes(l) && l.main }; });
+  units.sort((a, b) => (b.along - a.along) || (a.late - b.late) || (b.rank - a.rank) || (a.l.id - b.l.id));
+  const phases = [[], []];
+  for (const u of units) {
+    let p = u.along ? 0 : 1;
+    while (phases[p] && phases[p].some((o) => approachesConflict(o.l, u.l))) p++;
     if (!phases[p]) phases[p] = [];
-    phases[p].push(ap);
-    for (const l of ap.lanes) phaseOf.set(l.id, p);
+    phases[p].push(u);
+    phaseOf.set(u.l.id, p);
   }
-  // rail-stop lanes: the phase of the approach they lead to
-  for (const l of appr) {
-    if (nodes[l.to].kind !== 'rail') continue;
-    let cur = l, p = null;
-    for (let k = 0; k < 6 && p == null; k++) {
-      const nx = cur.next.find((i) => liveLane(i)); if (nx == null) break;
-      cur = lanes[nx];
-      if (cur.kind === 'lane' && phaseOf.has(cur.id)) p = phaseOf.get(cur.id);
-    }
-    if (p == null) { const d = endDir(l); p = Math.abs(d[0] * axis[0] + d[1] * axis[1]) > 0.72 ? 0 : 1; }
-    phaseOf.set(l.id, p);
-  }
-  // drop empty phases (renumber)
   const used = [...new Set(phaseOf.values())].sort((a, b) => a - b);
   const remap = new Map(used.map((p, i) => [p, i]));
   for (const [li, p] of phaseOf) { phaseOf.set(li, remap.get(p)); lanes[li].stop.phase = remap.get(p); }
@@ -1650,25 +2192,37 @@ for (const g of groups) {
   const strictApproaches = new Map(gCross.map((c) => [c.id, new Set()]));
   for (const l of appr) for (const ci of l.stop.crossings) if (strictApproaches.has(ci)) strictApproaches.get(ci).add(phaseOf.get(l.id));
   const busy = gCross.some((c) => c.busy) || g.ped;
+  const pedOnly = !!g.pedOnly;
   let pedPhase = -1;
-  const needPed = busy || gCross.some((c) => { const bad = strictApproaches.get(c.id); return bad.size && [...Array(nPh).keys()].every((p) => bad.has(p)); });
-  if (needPed) { pedPhase = nPh++; }
-  // timings
+  const needPed = busy || pedOnly || gCross.some((c) => { const bad = strictApproaches.get(c.id); return bad.size && [...Array(nPh).keys()].every((p) => bad.has(p)); });
+  if (needPed) pedPhase = nPh++;
+  // timings: one cycle for every Comm Ave signal (the green wave), greens shared by demand
   const isMain = [...g.nodes].some((ni) => nodes[ni].edges.some((ei) => edges[ei].attrs.main));
-  const ph = [];
+  const hasThrough = appr.some((l) => l.stop.branches.some((br) => br.some((id) => isInternal(lanes[id]))));
+  const demand = [], ph = [];
   for (let p = 0; p < nPh; p++) {
     const ls = appr.filter((l) => phaseOf.get(l.id) === p);
+    const byApp = new Map();
+    for (const l of ls) { const k = `${l.edge}:${l.dir}`; byApp.set(k, (byApp.get(k) ?? 0) + RANK_W(l)); }
+    // demand: the busiest approach counts fully, the others in the phase half (lanes x class weight)
+    const vals = [...byApp.values()].sort((a, b) => b - a);
+    demand.push(p === pedPhase ? 0 : Math.max(0.3, (vals[0] ?? 0) + 0.5 * vals.slice(1).reduce((a, b) => a + b, 0)));
     const rank = ls.length ? Math.max(...ls.map((l) => l.rank)) : 0;
-    const green = p === pedPhase ? (busy ? 22 : 16) : rank >= 7 ? 34 : rank >= 5 ? 26 : 20;
-    ph.push({ green, yellow: p === pedPhase ? 0 : rank >= 6 ? 4 : 3, allRed: 2 });
+    ph.push({ green: 0, yellow: p === pedPhase ? 0 : rank >= 6 ? 4 : 3, allRed: hasThrough ? 3 : 2 });
   }
-  if (!ph.length) continue;
+  const cycleTarget = isMain ? MAIN_CYCLE : clamp(55 + 15 * (nPh - 2), 55, 100);
+  const pedGreen = pedPhase >= 0 ? (busy ? 20 : 14) : 0;
+  void pedOnly;
+  const lost = ph.reduce((s, p) => s + p.yellow + p.allRed, 0);
+  const avail = Math.max(nPh * 10, cycleTarget - lost - pedGreen);
+  const dsum = demand.reduce((a, b) => a + b, 0) || 1;
+  // a phase serving a primary road or bigger gets at least 15 s
+  const minG = (i) => (i === 0 && isMain ? 24 : appr.some((l) => phaseOf.get(l.id) === i && l.rank >= 7) ? 15 : 10);
+  ph.forEach((p, i) => { p.green = i === pedPhase ? pedGreen : Math.max(minG(i), Math.round((avail * demand[i]) / dsum)); });
   let cycle = ph.reduce((s, p) => s + p.green + p.yellow + p.allRed, 0);
-  if (isMain) {
-    // every Comm Ave signal runs the same cycle (the green wave needs it): stretch phase 0 or
-    // squeeze every green toward 10 s
+  if (isMain && cycle !== MAIN_CYCLE) {
     let extra = MAIN_CYCLE - cycle;
-    for (let k = ph.length - 1; k >= 0 && extra < 0; k--) { const p = ph[k]; const cut = Math.max(0, Math.min(p.green - (k === 0 ? 24 : k === pedPhase ? 18 : 12), -extra)); p.green -= cut; extra += cut; }
+    for (let k = ph.length - 1; k >= 0 && extra < 0; k--) { if (k === pedPhase) continue; const p = ph[k]; const cut = Math.max(0, Math.min(p.green - minG(k), -extra)); p.green -= cut; extra += cut; }
     if (extra > 0) ph[0].green += extra;
     cycle = ph.reduce((s, p) => s + p.green + p.yellow + p.allRed, 0);
   }
@@ -1676,13 +2230,12 @@ for (const g of groups) {
   let cx = 0, cz = 0; for (const ni of g.nodes) { cx += nodes[ni].x; cz += nodes[ni].z; } cx /= g.nodes.size; cz /= g.nodes.size;
   let offset = (g.id * 29) % cycle;
   if (isMain) { const { s } = T.project(cx, cz); offset = (((-s / GREEN_WAVE_SPEED) % cycle) + cycle) % cycle; }
-  // phase start times
   let t = 0; for (const p of ph) { p.start = t; t += p.green + p.yellow + p.allRed; }
   // crossings: walk where no strictly conflicting approach has green
   for (const c of gCross) {
     const bad = strictApproaches.get(c.id);
     let okPh = [...Array(nPh).keys()].filter((p) => !bad.has(p));
-    if (busy && pedPhase >= 0 && c.hits.length) okPh = okPh.filter((p) => p === pedPhase || !bad.size); // busy junction: the ped phase only
+    if ((busy || pedOnly) && pedPhase >= 0 && c.hits.length) okPh = okPh.filter((p) => p === pedPhase || !bad.size); // busy junction: the ped phase only
     if (!c.hits.length && c.rail) okPh = [...Array(nPh).keys()]; // reservation only: always (but trains)
     const len = dist(c.a, c.b);
     const flash = clamp(len / 1.2 + 2, 5, 14);
@@ -1692,16 +2245,21 @@ for (const g of groups) {
       const walkEnd = Math.max(P.start + 4, end - flash);
       return [P.start, walkEnd, end];
     });
-    c.always = okPh.length === nPh;
   }
   const sigId = signals.length;
   for (const l of appr) l.stop.signal = sigId;
   for (const ni of g.nodes) nodes[ni].signal = sigId;
-  signals.push({ id: sigId, x: cx, z: cz, nodes: [...g.nodes].sort((a, b) => a - b), cycle, offset, phases: ph, pedPhase, main: isMain, busy, axis, ped: !!g.ped });
+  signals.push({ id: sigId, x: cx, z: cz, nodes: [...g.nodes].sort((a, b) => a - b), cycle, offset, phases: ph, pedPhase, main: isMain, busy: gCross.some((c) => c.busy), axis, ped: !!g.ped || pedOnly });
 }
 // crossings outside any group: no signal (yield); rail ones still get a train hold
 for (const c of crossings) { c.signal ??= null; }
 for (const l of lanes) if (l.stop && l.stop.signal == null && l.stop.control === 'signal') { l.stop.control = 'stop'; l.stop.phase = -1; }
+// road-rail crossings that no live lane uses are not kept (see the output: unused crossings dropped)
+for (const c of crossings) if (!c.walk && ![...c.hitLanes.keys()].some((i) => alive[i])) c.unused = true;
+// road-rail crossings: the signal of the stop lines that hold for them
+for (const c of crossings) if (!c.walk) {
+  for (const l of lanes) if (l.stop && l.stop.signal != null && l.stop.crossings.includes(c.id)) { c.signal = l.stop.signal; break; }
+}
 
 // ---- heads ---------------------------------------------------------------------------------------
 const heads = [], pedHeads = [];
@@ -1718,7 +2276,17 @@ for (const s of signals) {
     for (const l of ls) {
       const st = l.next.map((i) => lanes[i]).find((k) => k.kind === 'connector' && k.turn === 's');
       let p;
-      if (st) p = lanes[st.dst].pts[0];
+      if (st) {
+        // the far side of the whole crossing: follow the straight path through stopless links
+        let k = lanes[st.dst];
+        for (let hop = 0; hop < 6 && isInternal(k); hop++) {
+          const nx = k.next.map((i) => lanes[i]).filter((x) => liveLane(x.id));
+          const sc = nx.find((x) => x.kind === 'connector' && x.turn === 's') ?? nx[0];
+          if (!sc) break;
+          k = sc.kind === 'connector' ? lanes[sc.dst] : sc;
+        }
+        p = k.pts[0];
+      }
       else { const q = l.pts[l.pts.length - 1]; p = [q[0] + d[0] * 2, q[1] + d[1] * 2]; }
       const kerb = l.off != null ? (e.attrs.F && e.attrs.B ? e.attrs.w / 2 : e.attrs.w / 2 - (l.dir > 0 ? 0 : 0)) - l.off + 0.6 : 2;
       heads.push({ signal: s.id, x: p[0] + d[0] * 1.5, z: p[1] + d[1] * 1.5, heading: yawOf([-d[0], -d[1]]), lane: l.id, poleX: p[0] + d[0] * 1.5 + rgt[0] * Math.max(1, kerb), poleZ: p[1] + d[1] * 1.5 + rgt[1] * Math.max(1, kerb) });
@@ -1739,25 +2307,28 @@ for (const c of crossings) {
 // 7. bikeways
 // =================================================================================================
 const bikeways = []; // { id, kind, pts, next:[], exits:[{lane,s}], source, sink, edge, dir }
-const trackOn = (e) => { if (!e.attrs.main) return false; const L = polyLen(e.pts); const m = pointAt(e.pts, L / 2); const { s } = T.project(m[0], m[1]); return !TRACK_OFF.some(([a, b]) => s >= a && s <= b); };
 const edgeBikes = new Map(); // edge -> { fwd, bwd } bikeway ids
 for (const e of edges) {
   const L = polyLen(e.pts), c = cumOf(e.pts);
   const centre = subPoly(e.pts, e.sa, L - e.sb, c);
   const rec = {};
-  const track = trackOn(e);
+  const plan = bikePlanFor(e);
   for (const dir of [1, -1]) {
     const nLanes = dir > 0 ? e.attrs.F : e.attrs.B;
     if (!nLanes) continue;
     const tag = dir > 0 ? (e.attrs.F && !e.attrs.B ? e.attrs.cycR ?? e.attrs.cycL : e.attrs.cycR) : (!e.attrs.F ? e.attrs.cycL ?? e.attrs.cycR : e.attrs.cycL);
-    let kind = null, off;
-    if (track) { kind = 'track'; off = e.attrs.w / 2 + TRACK_OUT; }
-    else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; }
+    let kind = null, off, surface;
+    if (plan) {
+      kind = plan.kind === 'none' ? null : plan.kind;
+      // painted: right beside the travel lanes, the parked cars (if there is room for them) outside it
+      off = plan.kind === 'track' ? e.attrs.w / 2 + plan.out : Math.min(e.attrs.w / 2 - BIKE_LANE_W / 2, e.attrs.w / 2 - mainReserve(e) + BIKE_LANE_W / 2);
+      surface = plan.surface;
+    } else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; }
     if (!kind) continue;
     if (!e.attrs.F || !e.attrs.B) { /* one-way: offset from the centre of the carriageway */ }
     const base = dir > 0 ? centre : centre.slice().reverse();
     const id = bikeways.length;
-    bikeways.push({ id, kind, pts: offsetPoly(base, off), next: [], exits: [], from: dir > 0 ? e.a : e.b, to: dir > 0 ? e.b : e.a, edge: e.id, dir });
+    bikeways.push({ id, kind, pts: offsetPoly(base, off), next: [], exits: [], from: dir > 0 ? e.a : e.b, to: dir > 0 ? e.b : e.a, edge: e.id, dir, surface });
     rec[dir > 0 ? 'fwd' : 'bwd'] = id;
   }
   edgeBikes.set(e.id, rec);
@@ -1795,6 +2366,29 @@ for (const n of nodes) {
     void any;
   }
 }
+// bike signals: a street bikeway arriving at a signalized junction shows the phase of the car lane
+// beside it. Eastbound at Carlton St and at the BU Bridge the riders get a head start (cyclist-only
+// signals, survey b5 chunk 1): the car lane beside them waits BIKE_LEAD s into its green.
+let bikeStops = 0;
+for (const b of bikeways) {
+  if (b.edge < 0 || nodes[b.to].kind !== 'junction') continue;
+  const e = edges[b.edge], r = edgeLanes.get(e.id), lane0 = (b.dir > 0 ? r.fwd : r.bwd)[0];
+  const l = lanes[lane0];
+  if (!l?.stop || l.stop.signal == null || l.stop.phase < 0 || !liveLane(lane0)) continue;
+  const sig = signals[l.stop.signal];
+  const { s: sc } = T.project(sig.x, sig.z);
+  const plan = bikePlanFor(e);
+  const lead = plan && BIKE_LEAD.some((x) => Math.abs(sc - x.s) < x.r && (() => { const q = T.at(sc); const m = pointAt(b.pts, polyLen(b.pts)); return ((m[0] - q.x) * q.ox + (m[1] - q.z) * q.oz > 0 ? 'N' : 'S') === x.side; })()) ? BIKE_LEAD_S : 0;
+  b.stop = { s: Math.max(0.3, polyLen(b.pts) - 0.5), signal: l.stop.signal, phase: l.stop.phase, lead };
+  if (lead) l.stop.delay = lead;
+  bikeStops++;
+}
+const bikeHeads = [];
+for (const b of bikeways) if (b.stop) {
+  const L = polyLen(b.pts), q = pointAt(b.pts, L), d = dirAt(b.pts, L - 0.5), rg = right(d);
+  bikeHeads.push([b.stop.signal, q[0] + d[0] * 1.0 + rg[0] * 1.0, q[1] + d[1] * 1.0 + rg[1] * 1.0, yawOf([-d[0], -d[1]]), b.id]);
+}
+console.log(`bike signals: ${bikeStops} bikeway stop lines, ${bikeways.filter((b) => b.stop?.lead).length} with a head start`);
 // mapped cycle paths ('c'): one-way where the snapshot says so, else both ways
 {
   const cyc = snapshot.filter((el) => el.type === 'way' && el.tags?.highway === 'cycleway' && el.geometry).map((el) => ({ t: el.tags, p: el.geometry.map((g) => toWorld(g.lon, g.lat)) }));
@@ -1873,7 +2467,7 @@ for (const b of bikeways) {
 // =================================================================================================
 // 8. bus routes along Comm Ave, both ways, kerb lane
 // =================================================================================================
-const busRoutes = [];
+const busRoutes = [], shuttle = [], crosstown = [];
 {
   const mainSources = lanes.filter((l) => liveLane(l.id) && l.kind === 'lane' && l.main && nodes[l.from].kind === 'edge');
   const mainSinks = lanes.filter((l) => liveLane(l.id) && l.kind === 'lane' && l.main && nodes[l.to].kind === 'edge');
@@ -1895,7 +2489,8 @@ const busRoutes = [];
     }
     return null;
   };
-  const stopPts = [...STOPS.map((s) => toWorld(s.lnglat[0], s.lnglat[1])), toWorld(KENMORE_LNGLAT[0], KENMORE_LNGLAT[1])];
+  // a stop at chainage s: the point on the line there (Kenmore: its own position)
+  const stopPoint = (st) => { if (st.kenmore) return toWorld(KENMORE_LNGLAT[0], KENMORE_LNGLAT[1]); const q = T.at(st.s); return [q.x, q.z]; };
   for (const eastbound of [true, false]) {
     // west edge -> east edge (eastbound), and back
     const srcs = mainSources.filter((l) => l.idx === 0).sort((a, b) => (eastbound ? a.pts[0][0] - b.pts[0][0] : b.pts[0][0] - a.pts[0][0]));
@@ -1905,8 +2500,11 @@ const busRoutes = [];
     const farSink = sinks.sort((a, b) => (eastbound ? b.pts[b.pts.length - 1][0] - a.pts[a.pts.length - 1][0] : a.pts[a.pts.length - 1][0] - b.pts[b.pts.length - 1][0]));
     const r = route(src, new Set(farSink.slice(0, 3).map((l) => l.id)));
     if (!r) continue;
-    const stops = [];
-    for (const sp of stopPts) {
+    const placeStops = (list) => { const stops = [];
+    for (const st of list) {
+      // near-side stops sit NEAR_SIDE m before the cross street in the direction of travel
+      const sAdj = st.kenmore || st.far ? st.s : st.s + (eastbound ? NEAR_SIDE : -NEAR_SIDE);
+      const sp = stopPoint({ ...st, s: sAdj });
       let best = null;
       for (const li of r) {
         const l = lanes[li]; if (l.kind !== 'lane') continue;
@@ -1918,19 +2516,34 @@ const busRoutes = [];
         if (sMax < 8) continue;
         if (!best || nr.d < best.d) best = { lane: li, s, d: nr.d };
       }
-      if (best) stops.push({ lane: best.lane, s: best.s });
+      if (best) stops.push({ lane: best.lane, s: best.s, far: !!st.far });
     }
     stops.sort((a, b) => r.indexOf(a.lane) - r.indexOf(b.lane) || a.s - b.s);
-    busRoutes.push({ id: busRoutes.length, dir: eastbound ? 'east' : 'west', lanes: r, stops });
+    return stops; };
+    const stops = placeStops(eastbound ? BUS_STOPS.east : BUS_STOPS.west);
+    busRoutes.push({ id: busRoutes.length, dir: eastbound ? 'east' : 'west', line: 'main', lanes: r, stops });
+    // the university shuttle runs the same lanes with its own stops (second pass #64)
+    const sh = placeStops(eastbound ? SHUTTLE_STOPS.east : SHUTTLE_STOPS.west);
+    if (sh.length) shuttle.push({ dir: eastbound ? 'east' : 'west', line: 'shuttle', lanes: r, stops: sh });
+    // the cross-town routes' one Comm Ave stop (University Rd, north kerb): a place only, their
+    // route turns off over the bridge
+    if (!eastbound) for (const st of placeStops(CROSSTOWN_STOPS)) crosstown.push(st);
     for (const li of r) lanes[li].bus = true;
   }
 }
+
+for (const sr of shuttle) busRoutes.push({ id: busRoutes.length, ...sr });
 
 // =================================================================================================
 // 9. places
 // =================================================================================================
 const places = [];
-for (const p of PLACES) { const [x, z] = toWorld(...p.lnglat); places.push({ kind: p.kind, x, z, r: p.r }); }
+for (const p of PLACES) {
+  const [x, z] = toWorld(...p.lnglat);
+  const o = { kind: p.kind, x, z, r: p.r };
+  if (p.length) { const [ax, az] = toWorld(...p.alongLngLat); o.length = p.length; o.heading = yawOf([ax - x, az - z]); }
+  places.push(o);
+}
 for (const st of T.stops) {
   for (const side of [1, -1]) {
     const q = T.at(st.s);
@@ -1943,11 +2556,11 @@ for (const st of T.stops) {
   if (busy.length) { const x = busy.reduce((s, c) => s + c.x, 0) / busy.length, z = busy.reduce((s, c) => s + c.z, 0) / busy.length; places.push({ kind: 'busy-crossing', x, z, r: 25 }); }
   else places.push({ kind: 'busy-crossing', x: busyXY[0], z: busyXY[1], r: 25 });
 }
-for (const r of busRoutes) for (const st of r.stops) {
+for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (const st of r.stops) {
   const l = lanes[st.lane], q = pointAt(l.pts, st.s), d = dirAt(l.pts, st.s), rg = right(d);
   const e = edges[l.edge];
   const kerb = (e.attrs.F && e.attrs.B ? e.attrs.w / 2 : e.attrs.w / 2) - l.off + 1.5;
-  places.push({ kind: 'bus-stop', x: q[0] + rg[0] * kerb, z: q[1] + rg[1] * kerb, r: 6, heading: yawOf(d) });
+  places.push({ kind: 'bus-stop', x: q[0] + rg[0] * kerb, z: q[1] + rg[1] * kerb, r: 6, heading: yawOf(d), far: st.far, line: r.line });
 }
 
 // =================================================================================================
@@ -1962,6 +2575,10 @@ for (const c of crossings) for (const n of c.nodes) usedNodes.add(n);
 const nodeList = nodes.filter((n) => usedNodes.has(n.id));
 const nodeMap = new Map(nodeList.map((n, i) => [n.id, i]));
 const flat = (pts) => { const o = []; for (const q of pts) o.push(r1(q[0]), r1(q[1])); return o; };
+// crossing ids: unused road-rail crossings are dropped (walk crossings come first and keep theirs)
+const xMap = new Int32Array(crossings.length).fill(-1);
+{ let k = 0; crossings.forEach((c, i) => { if (!c.unused) xMap[i] = k++; }); }
+const xs = (list) => list.map((i) => xMap[i]).filter((i) => i >= 0);
 const KIND_L = { lane: 0, connector: 1 };
 const CONTROL = { signal: 0, stop: 1, yield: 2, priority: 3, rail: 4 };
 const TURN = { s: 0, l: 1, r: 2, u: 3 };
@@ -1976,7 +2593,7 @@ const outLanes = liveList.map((l) => {
   if (l.bus) o.b = 1;
   if (l.bikeOk) o.bk = 1;
   if (l.main) o.m = 1;
-  if (l.stop) o.st = [r1(l.stop.s), l.stop.signal ?? -1, CONTROL[l.stop.control] ?? 1, l.stop.phase, l.stop.crossings, l.stop.yieldCrossings];
+  if (l.stop) o.st = [r1(l.stop.s), l.stop.signal ?? -1, CONTROL[l.stop.control] ?? 1, l.stop.phase, xs(l.stop.crossings), xs(l.stop.yieldCrossings), ...(l.stop.delay ? [l.stop.delay] : [])];
   return o;
 });
 const KIND_N = { junction: 0, joint: 1, end: 2, edge: 3, xing: 4, rail: 5 };
@@ -1994,9 +2611,9 @@ const walkOut = {
   n: [], e: [], y: [],
 };
 for (const n of W.nodes) { walkOut.n.push(r1(n.x), r1(n.z)); walkOut.y.push(n.layer); }
-for (const e of W.edges) { walkOut.e.push(e.a, e.b, WK[e.kind] ?? 1, e.kind === 'crossing' ? e.crossing : -1); }
+for (const e of W.edges) { walkOut.e.push(e.a, e.b, WK[e.kind] ?? 1, e.kind === 'crossing' ? xMap[e.crossing] : -1); }
 if (walkOut.y.every((v) => v === 0)) delete walkOut.y;
-const outCross = crossings.map((c) => {
+const outCross = crossings.filter((c) => !c.unused).map((c) => {
   const o = {
     a: [r1(c.a[0]), r1(c.a[1])], b: [r1(c.b[0]), r1(c.b[1])], w: r1(c.w),
     s: c.signal ?? -1, l: [...c.hitLanes.keys()].map((i) => laneMap[i]).filter((i) => i >= 0).sort((a, b) => a - b),
@@ -2017,6 +2634,8 @@ const outBikes = (() => {
   const keep = bikeways; // all; ids are their index
   return keep.map((b) => {
     const o = { k: b.kind, p: flat(b.pts), n: [...new Set(b.next)] };
+    if (b.surface) o.sf = b.surface;
+    if (b.stop) o.st = [r1(b.stop.s), b.stop.signal, b.stop.phase, b.stop.lead];
     const ex = b.exits.map((x) => [laneMap[x.lane], r1(x.s)]).filter((x) => x[0] >= 0);
     if (ex.length) o.x = ex;
     if (b.source) o.src = 1;
@@ -2024,17 +2643,17 @@ const outBikes = (() => {
     return o;
   });
 })();
-const outBus = busRoutes.map((r) => ({ dir: r.dir, l: r.lanes.map((i) => laneMap[i]), s: r.stops.map((s) => [laneMap[s.lane], r1(s.s)]) }));
-const outPlaces = places.map((p) => ({ kind: p.kind, x: r1(p.x), z: r1(p.z), r: r1(p.r), ...(p.heading != null ? { h: Math.round(p.heading * 1000) / 1000 } : {}) }));
+const outBus = busRoutes.map((r) => ({ dir: r.dir, line: r.line, l: r.lanes.map((i) => laneMap[i]), s: r.stops.map((s) => [laneMap[s.lane], r1(s.s)]) }));
+const outPlaces = places.map((p) => ({ kind: p.kind, x: r1(p.x), z: r1(p.z), r: r1(p.r), ...(p.heading != null ? { h: Math.round(p.heading * 1000) / 1000 } : {}), ...(p.length ? { len: p.length } : {}), ...(p.far ? { far: 1 } : {}), ...(p.line ? { line: p.line } : {}) }));
 const outHeads = heads.filter((h) => laneMap[h.lane] >= 0).map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, laneMap[h.lane], r1(h.poleX), r1(h.poleZ)]);
-const outPedHeads = pedHeads.map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, h.crossing]);
+const outPedHeads = pedHeads.map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, xMap[h.crossing]]);
 
 const json = {
   version: 1,
   attribution: ground.attribution ?? '© OpenStreetMap contributors, ODbL 1.0',
   bounds: B,
   lanes: outLanes, nodes: outNodes, walk: walkOut, crossings: outCross, bikeways: outBikes,
-  signals: outSignals, heads: outHeads, pedHeads: outPedHeads, busRoutes: outBus, places: outPlaces,
+  signals: outSignals, heads: outHeads, pedHeads: outPedHeads, bikeHeads: bikeHeads.map((h) => [h[0], r1(h[1]), r1(h[2]), Math.round(h[3] * 1000) / 1000, h[4]]), busRoutes: outBus, places: outPlaces,
 };
 const text = JSON.stringify(json);
 fs.writeFileSync(OUT, text);

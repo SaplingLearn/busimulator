@@ -37,7 +37,7 @@ export function buildRoadnetDebug(THREE, net) {
     seg(W.nodeX[e.a], W.nodeZ[e.a], W.nodeX[e.b], W.nodeZ[e.b], c, Y + 0.04);
   }
   for (const x of net.crossings) if (x.road) { c.setHex(0x9020ff); seg(x.a[0], x.a[1], x.b[0], x.b[1], c, Y + 0.05); }
-  for (const b of net.bikeways) { c.setHex(b.kind === 'track' ? 0x00b000 : b.kind === 'lane' ? 0x60e060 : b.kind === 'path' ? 0x00c890 : 0xa0e0a0); poly(b.pts, c, Y + 0.03); }
+  for (const b of net.bikeways) { c.setHex(b.surface === 'brick' ? 0xc04030 : b.kind === 'track' ? 0x00b000 : b.kind === 'lane' ? 0x60e060 : b.kind === 'path' ? 0x00c890 : 0xa0e0a0); poly(b.pts, c, Y + 0.03); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
