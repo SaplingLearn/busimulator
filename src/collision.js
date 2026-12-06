@@ -1,0 +1,687 @@
+// Walk collision for the campus: every building drawn in buildings-charles-river.glb as a 2D
+// polygon (world x, z) with a vertical span [base, top], a uniform grid over them, and a
+// circle-vs-polygon resolver. No physics engine.
+//
+// World frame (src/frame.js): metres, +x east, +y up, north is -z.
+//
+// YAW CONVENTION (shared with src/player.js): yaw is a rotation about +y, the same number you
+// would put in Object3D.rotation.y. yaw 0 looks toward -z (north). Positive yaw turns left,
+// counter-clockwise seen from above (north -> west -> south -> east). So
+//     forward(yaw) = (-sin yaw, 0, -cos yaw)      yaw toward a direction (dx, dz) = atan2(-dx, -dz)
+//
+// The geometry and index are pure (no fetch, no three.js) so tools/test_collision.mjs can run
+// them under node: buildCollision({ models, footprints, river, glb }). loadCollision() is the
+// browser entry: it fetches the files and calls buildCollision.
+//
+// Where the solids come from (see tools/make_building_models.py, which wrote the manifest):
+//   * manifest entries with `partOf` are NOT buildings: they are extra OSM ids (building:part
+//     ways, relation member ways) of a parent whose geometry already covers them. Skipped.
+//   * `volumes` (ring + base + top) where the generator recorded a massing: one solid each.
+//     A volume whose base is above the player's head (CDS's cantilevers, Questrom's roof boxes)
+//     is kept, with its span, but never blocks walking: only the camera test can meet it.
+//   * otherwise the building's outer ring(s) from building-footprints.json, base 0, top `height`.
+//   * `context` buildings are scenery, but they are drawn in the same glb: they collide the same.
+//   * `deck` (Langsam Garage, a 3.5 m roof deck behind a parapet) is a normal one-storey solid.
+//   * `clip` (Fenway Park) is the outline used to hide the base map's own model: not geometry.
+//   * The generator draws every wall WALL_OUT (0.3 m) outside these outlines, so each building
+//     solid carries pad = WALL_OUT: the circle is stopped at radius + pad from the outline, which
+//     is where the drawn wall is.
+//   * What the glb draws outside those outlines (rowhouse stoops and bay windows, arcade piers,
+//     the Castle's tower and terrace, Agganis Arena's glass pavilion, Fenway's dugouts ...) is
+//     in no JSON file. It is read from the glb itself: every near-vertical face at body height
+//     that no outline covers becomes a thin wall segment (kind 'glb'). See glbWallSegments().
+//   * Neither JSON file carries inner rings, so enclosed courtyards are solid here. They have no
+//     way in, so nothing is lost on foot (node tools/test_collision.mjs lists them: two).
+//   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
+//     the camera.
+
+import { toWorld } from './frame.js';
+
+/** Treat the Charles River polygons (public/data/river.json) as not walkable. */
+export const BLOCK_RIVER = true;
+/** Add wall segments for what the glb draws outside the building outlines. */
+export const USE_GLB_DETAIL = true;
+
+const CAMPUS_ID = 'charles-river';
+const MODEL_PATH = 'models/buildings-charles-river.glb';
+/** make_building_models.py WALL_OUT: model walls sit this far outside the OSM footprint. */
+export const WALL_OUT = 0.3;
+const CELL = 24;             // grid cell (m)
+const BOUNDS_MARGIN = 40;    // default bounds = bbox of the building solids + this
+const MAX_ITERS = 8;         // push-out passes per resolve()
+const SKIN = 1e-4;           // the circle is left this far clear of a wall after a push
+const DEFAULT_HEAD = 1.8;
+
+// glb detail: a face counts as an obstacle when it is steeper than GLB_MIN_SLOPE and reaches
+// into [GLB_STEP_UP, GLB_HEAD]: lower things (kerbs, the first step of a stoop, the pitcher's
+// mound) are walked over. Faces within WALL_OUT + GLB_COVER of an outline are the building's own
+// wall and its thin trim, which the padded outline already stops; 0.15 m keeps door surrounds
+// and door leaves (0.20 and 0.24 m proud of the wall) as obstacles and lets the rest go, so the
+// most the capsule can sink into anything drawn is GLB_COVER.
+const GLB_STEP_UP = 0.4;
+const GLB_HEAD = 1.6;
+const GLB_MIN_SLOPE = 0.97;  // |horizontal part of the unit normal|: within ~14 deg of vertical
+export const GLB_COVER = 0.15;
+const GLB_MIN_LENGTH = 0.08;
+
+// Spawn: Marsh Plaza, the open square between Marsh Chapel's south front and the Commonwealth
+// Avenue sidewalk. Picked by measuring: the chapel's volume ring (way/1007090937) has its south
+// front at world z = -56 and its long axis running 10 deg east of north; going south along that
+// axis from the middle of the front, ground.json shows nothing until the sidewalk footway 28 m
+// out (then Comm Ave's westbound lanes and the Green Line tracks). This point is 15 m out on the
+// axis, the middle of the square: world x 81.5, z -41.5. tools/test_collision.mjs checks it is
+// clear of every solid. The yaw faces the chapel's centre.
+export const SPAWN_LNGLAT = [-71.106508, 42.350373];
+const MARSH_CHAPEL_LNGLAT = [-71.106437, 42.35067]; // manifest centre of Marsh Chapel
+
+// ------------------------------------------------------------------------------------------------
+// Geometry
+// ------------------------------------------------------------------------------------------------
+
+/** [[lng, lat], ...] -> flat Float64Array [x0, z0, x1, z1, ...], open ring, or null if degenerate. */
+function ringToWorld(ringLL) {
+  const out = [];
+  for (const [lng, lat] of ringLL) {
+    const [x, z] = toWorld(lng, lat);
+    const n = out.length;
+    if (n >= 2 && Math.abs(out[n - 2] - x) < 1e-6 && Math.abs(out[n - 1] - z) < 1e-6) continue;
+    out.push(x, z);
+  }
+  let n = out.length;
+  if (n >= 4 && Math.abs(out[0] - out[n - 2]) < 1e-6 && Math.abs(out[1] - out[n - 1]) < 1e-6) {
+    out.length = n -= 2;
+  }
+  if (n < 6) return null;
+  let a = 0;
+  for (let i = 0, j = n - 2; i < n; j = i, i += 2) a += out[j] * out[i + 1] - out[i] * out[j + 1];
+  if (Math.abs(a) * 0.5 < 0.01) return null;
+  return Float64Array.from(out);
+}
+
+function ringContains(r, x, z) {
+  let inside = false;
+  const n = r.length;
+  for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+    const zi = r[i + 1], zj = r[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((r[j] - r[i]) * (z - zi)) / (zj - zi) + r[i]) inside = !inside;
+  }
+  return inside;
+}
+
+/** Even-odd over the solid's rings: inside the outer ring and not inside a hole. */
+function solidContains(s, x, z) {
+  if (s.open || x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return false;
+  let inside = false;
+  for (const r of s.rings) if (ringContains(r, x, z)) inside = !inside;
+  return inside;
+}
+
+// scratch for closestOnSolid (no allocation in the hot path)
+const hitC = { x: 0, z: 0, d2: 0, ex: 0, ez: 0 };
+
+/** Closest point on the solid's edges (outer ring and holes) to (x, z). Fills hitC. */
+function closestOnSolid(s, x, z) {
+  let best = Infinity;
+  for (const r of s.rings) {
+    const n = r.length;
+    // a wall segment is an open 2-point "ring": one edge, not two
+    for (let i = s.open ? 2 : 0, j = s.open ? 0 : n - 2; i < n; j = i, i += 2) {
+      const ax = r[j], az = r[j + 1];
+      const ex = r[i] - ax, ez = r[i + 1] - az;
+      const len2 = ex * ex + ez * ez;
+      let t = len2 > 0 ? ((x - ax) * ex + (z - az) * ez) / len2 : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const cx = ax + ex * t, cz = az + ez * t;
+      const dx = x - cx, dz = z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < best) {
+        best = d2;
+        hitC.x = cx; hitC.z = cz; hitC.ex = ex; hitC.ez = ez;
+      }
+    }
+  }
+  hitC.d2 = best;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Reading the glb (no three.js): positions and indices of every primitive
+// ------------------------------------------------------------------------------------------------
+
+/** @param {ArrayBuffer|Uint8Array} data  a binary glTF. Returns [{ pos: Float32Array, idx }]. */
+export function readGlbTriangles(data) {
+  const u8 = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
+  const jsonLen = dv.getUint32(12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + jsonLen)));
+  const binStart = 20 + jsonLen + 8;
+  const read = (index, Type, width) => {
+    const a = gltf.accessors[index], v = gltf.bufferViews[a.bufferView];
+    const start = binStart + (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const bytes = Type.BYTES_PER_ELEMENT * width;
+    const stride = v.byteStride ?? bytes;
+    const out = new Type(a.count * width);
+    if (stride === bytes) {
+      new Uint8Array(out.buffer).set(u8.subarray(start, start + out.byteLength)); // copy: any alignment
+    } else {
+      const get = Type === Float32Array ? 'getFloat32' : Type === Uint32Array ? 'getUint32' : 'getUint16';
+      for (let i = 0; i < a.count; i++) for (let k = 0; k < width; k++) out[i * width + k] = dv[get](start + i * stride + k * Type.BYTES_PER_ELEMENT, true);
+    }
+    return out;
+  };
+  const out = [];
+  for (const node of gltf.nodes ?? []) {
+    if (node.mesh === undefined) continue;
+    // The generator writes one untransformed node. Anything else would need the node matrix.
+    if (node.matrix || node.translation || node.rotation || node.scale) throw new Error('glb node has a transform');
+    for (const p of gltf.meshes[node.mesh].primitives) {
+      if ((p.mode ?? 4) !== 4 || p.indices === undefined) continue;
+      const pa = gltf.accessors[p.attributes.POSITION], ia = gltf.accessors[p.indices];
+      if (pa.componentType !== 5126) continue;
+      const idx = ia.componentType === 5125 ? read(p.indices, Uint32Array, 1) : ia.componentType === 5123 ? read(p.indices, Uint16Array, 1) : null;
+      if (idx) out.push({ pos: read(p.attributes.POSITION, Float32Array, 3), idx });
+    }
+  }
+  return out;
+}
+
+/**
+ * Wall segments for what the glb draws at body height: each near-vertical triangle, cut to the
+ * slab GLB_STEP_UP..GLB_HEAD and flattened onto the ground, is a segment. Duplicates (the two
+ * triangles of a quad, stacked quads) merge. `covered(x, z)` says a point is already handled by a
+ * building outline; a segment is dropped when every sample along it is covered.
+ * Returns [{ ax, az, bx, bz, base, top }].
+ */
+function glbWallSegments(data, covered) {
+  const segs = new Map();
+  const P = new Float64Array(9), poly = [], tmp = [];
+  const clip = (src, dst, y, keepAbove) => {
+    dst.length = 0;
+    for (let i = 0; i < src.length; i += 3) {
+      const j = (i + 3) % src.length;
+      const ya = src[i + 1], yb = src[j + 1];
+      const ina = keepAbove ? ya >= y : ya <= y, inb = keepAbove ? yb >= y : yb <= y;
+      if (ina) dst.push(src[i], ya, src[i + 2]);
+      if (ina !== inb) {
+        const t = (y - ya) / (yb - ya);
+        dst.push(src[i] + (src[j] - src[i]) * t, y, src[i + 2] + (src[j + 2] - src[i + 2]) * t);
+      }
+    }
+  };
+  for (const { pos, idx } of readGlbTriangles(data)) {
+    for (let t = 0; t < idx.length; t += 3) {
+      for (let k = 0; k < 3; k++) { const o = idx[t + k] * 3; P[k * 3] = pos[o]; P[k * 3 + 1] = pos[o + 1]; P[k * 3 + 2] = pos[o + 2]; }
+      const yMin = Math.min(P[1], P[4], P[7]), yMax = Math.max(P[1], P[4], P[7]);
+      if (yMax <= GLB_STEP_UP || yMin >= GLB_HEAD) continue;
+      const ux = P[3] - P[0], uy = P[4] - P[1], uz = P[5] - P[2];
+      const vx = P[6] - P[0], vy = P[7] - P[1], vz = P[8] - P[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nh = Math.hypot(nx, nz), nl = Math.hypot(nh, ny);
+      if (nl < 1e-9 || nh / nl < GLB_MIN_SLOPE) continue;
+      clip(P, tmp, GLB_STEP_UP, true);
+      clip(tmp, poly, GLB_HEAD, false);
+      if (poly.length < 6) continue;
+      // extent of the cut face along the wall's horizontal direction
+      const dx = -nz / nh, dz = nx / nh;
+      let lo = Infinity, hi = -Infinity, ax = 0, az = 0, bx = 0, bz = 0;
+      for (let i = 0; i < poly.length; i += 3) {
+        const s = poly[i] * dx + poly[i + 2] * dz;
+        if (s < lo) { lo = s; ax = poly[i]; az = poly[i + 2]; }
+        if (s > hi) { hi = s; bx = poly[i]; bz = poly[i + 2]; }
+      }
+      if (hi - lo < GLB_MIN_LENGTH) continue;
+      const q = (v) => Math.round(v * 50); // 2 cm
+      let ka = `${q(ax)},${q(az)}`, kb = `${q(bx)},${q(bz)}`;
+      if (ka > kb) [ka, kb] = [kb, ka];
+      const key = `${ka};${kb}`;
+      const seen = segs.get(key);
+      if (seen) { seen.base = Math.min(seen.base, yMin); seen.top = Math.max(seen.top, yMax); }
+      else segs.set(key, { ax, az, bx, bz, base: yMin, top: yMax });
+    }
+  }
+  const out = [];
+  for (const s of segs.values()) {
+    const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
+    const n = Math.max(2, Math.ceil(len / 0.5));
+    let all = true;
+    for (let i = 0; i <= n && all; i++) all = covered(s.ax + ((s.bx - s.ax) * i) / n, s.az + ((s.bz - s.az) * i) / n);
+    if (!all) out.push(s);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Builder (pure: runs under node)
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * @param {{ models: object, footprints: object[], river?: object|null, glb?: ArrayBuffer|Uint8Array|null }} data
+ *   the parsed JSON files, and optionally the bytes of buildings-charles-river.glb
+ * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
+ */
+export function buildCollision({ models, footprints, river = null, glb = null }, opts = {}) {
+  const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
+  const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
+
+  /**
+   * rings: flat [x, z, ...] arrays, ring 0 the outline, further rings holes (even-odd).
+   * base/top: vertical span. pad: extra clearance (the drawn wall's offset from the outline).
+   * open: a 2-point wall segment, no inside. walkOnly: stops the player but not the camera.
+   * @type {{rings: Float64Array[], base: number, top: number, pad: number, open: boolean, walkOnly: boolean, minX: number, maxX: number, minZ: number, maxZ: number, osm: string|null, name: string|null, kind: 'volume'|'footprint'|'glb'|'river'}[]}
+   */
+  const solids = [];
+  const stats = {
+    volumes: 0,      // buildings whose collision comes from manifest volumes
+    footprints: 0,   // buildings whose collision comes from building-footprints.json
+    none: 0,         // drawn buildings with no collision at all
+    total: 0,        // buildings drawn in the glb (manifest entries without partOf)
+    polygons: 0,     // building solids (one per volume / footprint outer ring)
+    aliases: 0,      // manifest entries with partOf: extra OSM ids of a parent, no geometry of their own
+    raised: 0,       // of the polygons: base above head height, never block walking
+    glbSegments: 0,  // wall segments read from the glb (stoops, bays, piers, landmark extras)
+    river: 0,        // river polygons (walk-only barriers), when BLOCK_RIVER
+  };
+  const noneList = [];
+
+  function addSolid(ring, base, top, osm, name, kind, extra) {
+    if (!ring) return null;
+    const s = { rings: [ring], base, top, pad: 0, open: false, walkOnly: false, minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, osm, name, kind, ...extra };
+    for (let i = 0; i < ring.length; i += 2) {
+      if (ring[i] < s.minX) s.minX = ring[i];
+      if (ring[i] > s.maxX) s.maxX = ring[i];
+      if (ring[i + 1] < s.minZ) s.minZ = ring[i + 1];
+      if (ring[i + 1] > s.maxZ) s.maxZ = ring[i + 1];
+    }
+    solids.push(s);
+    return s;
+  }
+
+  for (const b of campus.buildings) {
+    if (b.partOf) { stats.aliases++; continue; }
+    stats.total++;
+    let made = 0;
+    if (b.volumes?.length) {
+      for (const v of b.volumes) if (addSolid(ringToWorld(v.ring), v.base, v.top, b.osm, b.name, 'volume', { pad: WALL_OUT })) made++;
+      if (made) stats.volumes++;
+    } else if (fpById.has(b.osm)) {
+      for (const ring of fpById.get(b.osm)) if (addSolid(ringToWorld(ring), 0, b.height, b.osm, b.name, 'footprint', { pad: WALL_OUT })) made++;
+      if (made) stats.footprints++;
+    }
+    if (!made) {
+      stats.none++;
+      noneList.push({ osm: b.osm, name: b.name, center: b.center });
+    }
+  }
+  stats.polygons = solids.length;
+  stats.raised = solids.filter((s) => s.base >= DEFAULT_HEAD).length;
+
+  // Default bounds: the buildings' bbox plus a margin. main.js replaces it with the ground's.
+  const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (const s of solids) {
+    bounds.minX = Math.min(bounds.minX, s.minX); bounds.maxX = Math.max(bounds.maxX, s.maxX);
+    bounds.minZ = Math.min(bounds.minZ, s.minZ); bounds.maxZ = Math.max(bounds.maxZ, s.maxZ);
+  }
+  bounds.minX -= BOUNDS_MARGIN; bounds.maxX += BOUNDS_MARGIN;
+  bounds.minZ -= BOUNDS_MARGIN; bounds.maxZ += BOUNDS_MARGIN;
+
+  // ---- uniform grid ----------------------------------------------------------------------------
+  // Sized over the building solids (+ margin) before the glb segments and the river are added;
+  // anything beyond it is clamped into the edge cells.
+  const gx0 = bounds.minX, gz0 = bounds.minZ;
+  const nx = Math.max(1, Math.ceil((bounds.maxX - gx0) / CELL));
+  const nz = Math.max(1, Math.ceil((bounds.maxZ - gz0) / CELL));
+  /** @type {(number[]|null)[]} */
+  const cells = new Array(nx * nz).fill(null);
+  const cellX = (x) => Math.min(nx - 1, Math.max(0, Math.floor((x - gx0) / CELL)));
+  const cellZ = (z) => Math.min(nz - 1, Math.max(0, Math.floor((z - gz0) / CELL)));
+  let indexed = 0;
+  function indexNew() {
+    for (; indexed < solids.length; indexed++) {
+      const s = solids[indexed];
+      const x0 = cellX(s.minX - s.pad), x1 = cellX(s.maxX + s.pad);
+      const z0 = cellZ(s.minZ - s.pad), z1 = cellZ(s.maxZ + s.pad);
+      for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) (cells[cz * nx + cx] ??= []).push(indexed);
+    }
+    if (stamp.length < solids.length) stamp = new Int32Array(solids.length);
+  }
+
+  let stamp = new Int32Array(0);
+  let stampNow = 0;
+  const cand = [];
+
+  /** Ids of the solids whose grid cells touch the box, into `cand` (deduplicated). */
+  function query(minX, minZ, maxX, maxZ) {
+    cand.length = 0;
+    const x0 = cellX(minX), x1 = cellX(maxX), z0 = cellZ(minZ), z1 = cellZ(maxZ);
+    if (x0 === x1 && z0 === z1) {
+      const c = cells[z0 * nx + x0];
+      if (c) for (let k = 0; k < c.length; k++) cand.push(c[k]);
+      return cand;
+    }
+    stampNow++;
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const c = cells[cz * nx + cx];
+        if (!c) continue;
+        for (let k = 0; k < c.length; k++) {
+          const id = c[k];
+          if (stamp[id] !== stampNow) { stamp[id] = stampNow; cand.push(id); }
+        }
+      }
+    }
+    return cand;
+  }
+  indexNew();
+
+  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY;
+
+  /**
+   * Signed distance from (x, z) to the nearest blocking surface within `reach`: the padded
+   * outline of a solid (negative inside it) or a wall segment. Infinity when nothing is that near.
+   */
+  function clearance(x, z, feetY = 0, headY = DEFAULT_HEAD, reach = 3) {
+    let best = Infinity;
+    const ids = query(x - reach, z - reach, x + reach, z + reach);
+    for (let k = 0; k < ids.length; k++) {
+      const s = solids[ids[k]];
+      if (!blocks(s, feetY, headY)) continue;
+      const m = reach + s.pad;
+      if (x + m <= s.minX || x - m >= s.maxX || z + m <= s.minZ || z - m >= s.maxZ) continue;
+      closestOnSolid(s, x, z);
+      const d = Math.sqrt(hitC.d2);
+      const signed = (solidContains(s, x, z) ? -d : d) - s.pad;
+      if (signed < best) best = signed;
+    }
+    return best <= reach ? best : Infinity;
+  }
+
+  // ---- what the glb draws outside the outlines ---------------------------------------------------
+  if (USE_GLB_DETAIL && glb) {
+    const cover = WALL_OUT + GLB_COVER;
+    const covered = (x, z) => {
+      const ids = query(x - cover, z - cover, x + cover, z + cover);
+      for (let k = 0; k < ids.length; k++) {
+        const s = solids[ids[k]];
+        if (!blocks(s, 0, DEFAULT_HEAD)) continue;
+        if (x + cover <= s.minX || x - cover >= s.maxX || z + cover <= s.minZ || z - cover >= s.maxZ) continue;
+        if (solidContains(s, x, z)) return true;
+        closestOnSolid(s, x, z);
+        if (hitC.d2 <= cover * cover) return true;
+      }
+      return false;
+    };
+    for (const g of glbWallSegments(glb, covered)) {
+      addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
+      stats.glbSegments++;
+    }
+    indexNew();
+  }
+
+  if (BLOCK_RIVER && river?.polygons) {
+    for (const p of river.polygons) {
+      // Water: blocks walking at any height, never the camera.
+      const s = addSolid(ringToWorld(p.polygon), -Infinity, Infinity, 'river', p.name, 'river', { walkOnly: true });
+      if (!s) continue;
+      for (const h of p.holes ?? []) { const r = ringToWorld(h); if (r) s.rings.push(r); }
+      stats.river++;
+    }
+    indexNew();
+  }
+
+  /** The solid whose polygon holds (x, z) and whose span overlaps [feetY, headY], or null. */
+  function solidAt(x, z, feetY = 0, headY = DEFAULT_HEAD) {
+    const ids = query(x, z, x, z);
+    for (let k = 0; k < ids.length; k++) {
+      const s = solids[ids[k]];
+      if (blocks(s, feetY, headY) && solidContains(s, x, z)) return s;
+    }
+    return null;
+  }
+
+  /**
+   * Is the point (x, y, z) inside a building as drawn (its outline grown by the wall offset)?
+   * For the camera boom: water and thin glb segments don't count.
+   */
+  function pointInSolid(x, y, z) {
+    const ids = query(x - WALL_OUT, z - WALL_OUT, x + WALL_OUT, z + WALL_OUT);
+    for (let k = 0; k < ids.length; k++) {
+      const s = solids[ids[k]];
+      if (s.walkOnly || s.open || y < s.base || y > s.top) continue;
+      if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
+      if (solidContains(s, x, z)) return true;
+      closestOnSolid(s, x, z);
+      if (hitC.d2 < s.pad * s.pad) return true;
+    }
+    return false;
+  }
+
+  /** One pass: clamp to bounds, then push the circle out of every nearby blocking solid. */
+  function pass(p, radius, feetY, headY) {
+    let pushed = false;
+    const loX = bounds.minX + radius, hiX = bounds.maxX - radius;
+    const loZ = bounds.minZ + radius, hiZ = bounds.maxZ - radius;
+    if (p.x < loX) { p.x = loX; pushed = true; } else if (p.x > hiX) { p.x = hiX; pushed = true; }
+    if (p.z < loZ) { p.z = loZ; pushed = true; } else if (p.z > hiZ) { p.z = hiZ; pushed = true; }
+
+    const q = radius + WALL_OUT;
+    const ids = query(p.x - q, p.z - q, p.x + q, p.z + q);
+    for (let k = 0; k < ids.length; k++) {
+      const s = solids[ids[k]];
+      if (!blocks(s, feetY, headY)) continue;
+      const r = radius + s.pad;
+      if (p.x + r <= s.minX || p.x - r >= s.maxX || p.z + r <= s.minZ || p.z - r >= s.maxZ) continue;
+      const inside = solidContains(s, p.x, p.z);
+      closestOnSolid(s, p.x, p.z);
+      if (!inside && hitC.d2 >= r * r) continue;
+      const d = Math.sqrt(hitC.d2);
+      const out = r + SKIN;
+      if (d > 1e-9) {
+        // Outside: back along the normal. Inside: out through the nearest edge and on by r.
+        const k2 = (inside ? -out : out) / d;
+        p.x = hitC.x + (p.x - hitC.x) * k2;
+        p.z = hitC.z + (p.z - hitC.z) * k2;
+      } else {
+        // Exactly on an edge: take the side of the edge that is outside the solid.
+        const len = Math.hypot(hitC.ex, hitC.ez) || 1;
+        const nxn = -hitC.ez / len, nzn = hitC.ex / len;
+        const cx = hitC.x, cz = hitC.z;
+        const sign = solidContains(s, cx + nxn * 0.01, cz + nzn * 0.01) ? -1 : 1;
+        p.x = cx + nxn * out * sign;
+        p.z = cz + nzn * out * sign;
+      }
+      pushed = true;
+    }
+    return pushed;
+  }
+
+  /** Is a circle at (x, z) inside the bounds and clear of every blocking solid? */
+  function isFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
+    if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
+    return isClear(x, z, radius, feetY, headY);
+  }
+
+  /** Is a circle at (x, z) clear of every blocking solid (the bounds aside)? */
+  function isClear(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
+    const q = radius + WALL_OUT;
+    const ids = query(x - q, z - q, x + q, z + q);
+    for (let k = 0; k < ids.length; k++) {
+      const s = solids[ids[k]];
+      if (!blocks(s, feetY, headY)) continue;
+      const r = radius + s.pad;
+      if (x + r <= s.minX || x - r >= s.maxX || z + r <= s.minZ || z - r >= s.maxZ) continue;
+      if (solidContains(s, x, z)) return false;
+      closestOnSolid(s, x, z);
+      if (hitC.d2 < r * r - 1e-9) return false;
+    }
+    return true;
+  }
+
+  /** Nearest free spot to (x, z), searching outward in rings. Last resort (teleports, bad spawns). */
+  function findFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
+    const cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
+    const cz = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, z));
+    if (isFree(cx, cz, radius, feetY, headY)) return { x: cx, z: cz };
+    for (let d = 0.5; d < 400; d += 0.5) {
+      const n = Math.max(8, Math.ceil((2 * Math.PI * d) / 0.75));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 2 * Math.PI;
+        const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+        if (isFree(px, pz, radius, feetY, headY)) return { x: px, z: pz };
+      }
+    }
+    return { x: cx, z: cz };
+  }
+
+  const P = { x: 0, z: 0 };
+
+  /**
+   * Push a circle out of all solids whose vertical span overlaps [feetY, headY], and keep it
+   * inside the bounds. Sliding comes for free: only the part of a move that goes into a wall is
+   * removed. `hit` says whether anything (a wall or the map edge) moved it.
+   * Stateless, so it cannot know where the circle came from: callers that move more than ~radius
+   * in one go should use move(), which sub-steps.
+   */
+  function resolve(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
+    P.x = x; P.z = z;
+    let hit = false;
+    let settled = false;
+    for (let i = 0; i < MAX_ITERS; i++) {
+      if (!pass(P, radius, feetY, headY)) { settled = true; break; }
+      hit = true;
+    }
+    if (!settled) {
+      // Wedged where two solids (or a solid and the map edge) leave less than a diameter: that
+      // converges, slowly. Or dropped deep inside touching buildings, where pushes can ping-pong
+      // between them. The map edge wins, and the result is never inside a solid or a drawn wall.
+      P.x = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, P.x));
+      P.z = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, P.z));
+      if (!isFree(P.x, P.z, Math.min(radius, 0.05), feetY, headY)) {
+        const f = findFree(P.x, P.z, radius, feetY, headY);
+        P.x = f.x; P.z = f.z;
+      }
+    }
+    return { x: P.x, z: P.z, hit };
+  }
+
+  /**
+   * Move a circle from (x0, z0) toward (x1, z1) in steps of at most half a radius, resolving after
+   * each, so a long frame (dt spike) cannot tunnel through a wall. Slides along what it meets.
+   */
+  function move(x0, z0, x1, z1, radius, feetY = 0, headY = DEFAULT_HEAD) {
+    const dx = x1 - x0, dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    const maxStep = Math.max(0.02, radius * 0.5);
+    const steps = Math.min(400, Math.max(1, Math.ceil(dist / maxStep)));
+    let x = x0, z = z0, hit = false;
+    for (let i = 0; i < steps; i++) {
+      const r = resolve(x + dx / steps, z + dz / steps, radius, feetY, headY);
+      x = r.x; z = r.z;
+      if (r.hit) hit = true;
+    }
+    return { x, z, hit };
+  }
+
+  // ---- spawn (see SPAWN_LNGLAT) ------------------------------------------------------------------
+  const spawn = { x: 0, z: 0, yaw: 0 };
+  {
+    const [sx, sz] = toWorld(SPAWN_LNGLAT[0], SPAWN_LNGLAT[1]);
+    const [cx, cz] = toWorld(MARSH_CHAPEL_LNGLAT[0], MARSH_CHAPEL_LNGLAT[1]);
+    let x = sx, z = sz;
+    if (!isClear(x, z, 0.5)) { // the data changed under the constant: take the nearest open spot
+      const f = findFree(x, z, 0.5);
+      console.warn(`[collision] spawn ${SPAWN_LNGLAT} is not free, moved ${Math.hypot(f.x - x, f.z - z).toFixed(1)} m`);
+      x = f.x; z = f.z;
+    }
+    spawn.x = x; spawn.z = z;
+    spawn.yaw = Math.atan2(-(cx - x), -(cz - z));
+  }
+
+  /**
+   * THREE.LineSegments of the collision outlines, for a debug toggle. Red / orange: blocks walking
+   * (volume / footprint outline; the wall is WALL_OUT outside it). Magenta: wall segment read from
+   * the glb. Blue: raised volume, walk under it. Cyan: river. Green: the bounds at the time of the
+   * call. Needs three.js: loadCollision() passes it; under node pass opts.THREE.
+   */
+  function debugGroup() {
+    const THREE = opts.THREE;
+    if (!THREE) throw new Error('debugGroup() needs three.js: buildCollision(data, { THREE })');
+    const pos = [], col = [];
+    const seg = (ax, ay, az, bx, by, bz, c) => { pos.push(ax, ay, az, bx, by, bz); col.push(c[0], c[1], c[2], c[0], c[1], c[2]); };
+    const COLORS = { volume: [1, 0.2, 0.2], footprint: [1, 0.6, 0.1], glb: [1, 0.2, 1], raised: [0.3, 0.5, 1], river: [0.1, 0.9, 0.9] };
+    for (const s of solids) {
+      const c = COLORS[s.base >= DEFAULT_HEAD ? 'raised' : s.kind];
+      const y0 = (Number.isFinite(s.base) ? Math.max(s.base, 0) : 0) + 0.15;
+      const y1 = s.walkOnly ? y0 : Math.max(y0, Math.min(s.top, y0 + 2));
+      for (const r of s.rings) {
+        for (let i = s.open ? 2 : 0, j = s.open ? 0 : r.length - 2; i < r.length; j = i, i += 2) {
+          seg(r[j], y0, r[j + 1], r[i], y0, r[i + 1], c);
+          if (y1 > y0) {
+            seg(r[j], y1, r[j + 1], r[i], y1, r[i + 1], c);
+            seg(r[i], y0, r[i + 1], r[i], y1, r[i + 1], c);
+          }
+        }
+      }
+    }
+    const g = [0.2, 1, 0.3];
+    const { minX, maxX, minZ, maxZ } = bounds;
+    seg(minX, 0.2, minZ, maxX, 0.2, minZ, g); seg(maxX, 0.2, minZ, maxX, 0.2, maxZ, g);
+    seg(maxX, 0.2, maxZ, minX, 0.2, maxZ, g); seg(minX, 0.2, maxZ, minX, 0.2, minZ, g);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, fog: false }));
+    lines.name = 'collision-debug';
+    lines.renderOrder = 999;
+    lines.frustumCulled = false;
+    return lines;
+  }
+
+  return {
+    resolve,
+    bounds,
+    /** main.js passes the ground's rectangle here; the player is clamped inside it. */
+    setBounds(b) {
+      bounds.minX = b.minX; bounds.maxX = b.maxX; bounds.minZ = b.minZ; bounds.maxZ = b.maxZ;
+    },
+    spawn,
+    stats,
+    debugGroup,
+    // helpers beyond the basic contract
+    move,           // sub-stepped resolve along a segment: what the player uses
+    pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
+    solidAt,        // the solid whose outline holds (x, z), or null
+    clearance,      // signed distance to the nearest blocking surface
+    isFree,         // circle clear of everything and inside the bounds
+    findFree,       // nearest free spot
+    none: noneList, // the buildings counted in stats.none
+    solids,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Browser entry
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * Fetch the data files (and the building glb, for its detail) and build the collision world.
+ * @param {{ glb?: ArrayBuffer|Promise<ArrayBuffer> }} [given]  the bytes of the building glb, if the
+ *   caller already has them; otherwise it is fetched here (the same URL buildings.js loads, so
+ *   normally a cache hit or a revalidation).
+ */
+export async function loadCollision(given = {}) {
+  const base = import.meta.env?.BASE_URL ?? '/';
+  const get = async (path, kind = 'json') => {
+    const res = await fetch(base + path);
+    if (!res.ok) throw new Error(`collision: ${path} -> HTTP ${res.status}`);
+    return res[kind]();
+  };
+  const optional = (promise, what) => Promise.resolve(promise).catch((err) => { console.warn(`[collision] ${what} unavailable:`, err); return null; });
+  const [models, footprints, river, glb, THREE] = await Promise.all([
+    get('data/building-models.json'),
+    get('data/building-footprints.json'),
+    BLOCK_RIVER ? optional(get('data/river.json'), 'river') : null,
+    USE_GLB_DETAIL ? optional(given.glb ?? get(MODEL_PATH, 'arrayBuffer'), 'glb detail (stoops, bays, landmark extras)') : null,
+    import('three'),
+  ]);
+  return buildCollision({ models, footprints, river, glb }, { THREE });
+}
