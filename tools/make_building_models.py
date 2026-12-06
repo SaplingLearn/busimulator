@@ -1247,21 +1247,29 @@ def paint_chapel_bands(cv, rng):
                 if lancet_px(oy, 64, wt, ws, wb, wh, x, y) and 0.7 < r2 < 1.0:
                     cv.put(x, oy + y, shade)
     cv.rect(64 - wh - 4, oy + wb, 64 + wh + 4, oy + wb + 2, (214, 206, 188))  # sill
-    # carved panel over the door
-    cv.rect(64 - 34, oy + 40, 64 + 34, oy + 43, (170, 161, 142))
-    for x in range(64 - 32, 64 + 32, 6):
-        cv.rect(x, oy + 41, x + 3, oy + 42, (146, 138, 120))
-    # one doorway: a pointed opening with a pair of gold doors
-    dt, ds, dh = 44, 48, 25
-    for y in range(dt - 1, BAND_H):
-        for x in range(TEX_W):
-            if lancet_px(oy, 64, dt - 1, ds, BAND_H, dh + 3, x, y):
-                cv.put(x, oy + y, (160, 151, 132))
-    for y in range(dt, BAND_H):
-        for x in range(TEX_W):
-            if lancet_px(oy, 64, dt, ds, BAND_H, dh, x, y):
-                j = rng.uniform(-4, 4)
-                c = gold_d if (abs(x - 64) < 1 or (x - 64) % 8 in (0,) or y in (52, 58)) else gold
+    # two pointed doorways side by side, split by a stone pier (rows 42..64 = h 5.6 m down to the
+    # ground): each has a carved roundel in its tympanum over a pair of panelled gold doors
+    tymp = (172, 163, 144)
+    for dcx in (64 - 20, 64 + 20):
+        for y in range(42, BAND_H):            # moulded surround
+            for x in range(TEX_W):
+                if lancet_px(oy, dcx, 42, 50, BAND_H, 17, x, y):
+                    cv.put(x, oy + y, (154, 145, 126))
+        for y in range(43, BAND_H):            # tympanum, then the leaves below the lintel
+            for x in range(TEX_W):
+                if not lancet_px(oy, dcx, 43, 50, BAND_H, 15, x, y):
+                    continue
+                j = rng.uniform(-3, 3)
+                if y < 50:
+                    c = tymp
+                    if 0.6 < math.hypot((x + 0.5 - dcx) / 5.5, (y + 0.5 - 46.5) / 2.4) < 1.0:
+                        c = (140, 132, 114)    # the roundel
+                elif y == 50:
+                    c = (150, 141, 122)        # lintel
+                else:
+                    dx = x - dcx
+                    edge = dx in (-15, -8, -1, 0, 7, 14) or y in (56, 62)
+                    c = gold_d if edge else gold
                 cv.put(x, oy + y, (c[0] + j, c[1] + j, c[2] + j * 0.5))
 
     # 3 carved band: quatrefoils in a sunk panel
@@ -3267,7 +3275,8 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
     a tower-less Indiana-limestone nave with a steep slate roof. Each long side is a lower aisle
     with its own lean-to roof, and above it the nave wall as a clerestory of tall traceried
     windows with buttresses between (survey batch 2; CHAPEL_BAYS bays, count unconfirmed). The plaza (south) front is ONE steep gable: a single huge recessed pointed
-    arch holding one doorway with gold doors under a large traceried window, a carved band at
+    arch holding two pointed doorways (a pair of gold doors each, a roundel in each
+    tympanum, a stone pier between) under a large traceried window, a carved band at
     the springing, two slender corner pinnacles and a cross on the apex, reached by a broad
     flight of steps. The back (BU Beach side) is a plain gable with a rose window, three small
     lancets and a door in a shallow recessed arch. The spired octagonal towers seen beside it
@@ -3393,7 +3402,8 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
     recess = lambda s, h: chapel_p(F, s, VF + RD, h)
     chapel_pierced(mesh, S, front, south, FU0, FU1, ftop, kinks=(uc,), openings=(arch,))
     chapel_reveal(mesh, S, front, recess, arch, FU0, FU1, 0.0)
-    # the back of the arch: the traceried window over one doorway with gold doors (B_CHAPEL_2)
+    # the back of the arch: the traceried window over two pointed doorways, each with a pair of
+    # gold doors (B_CHAPEL_2)
     chapel_arch_fill(mesh, "facade_0", recess, south, arch, uc - AH, uc + AH, 0.0,
                      chapel_band_uv(B_CHAPEL_2, uc - AH, uc + AH, 0.0, a_apex))
     # hood mould round the arch
