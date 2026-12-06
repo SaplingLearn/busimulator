@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "ground": "node tools/fetch_ground.mjs"
+    "ground": "node tools/fetch_ground.mjs",
+    "buildings": "python tools/make_building_models.py",
+    "test": "node tools/test_collision.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

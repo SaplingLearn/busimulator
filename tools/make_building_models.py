@@ -14,8 +14,14 @@ Field, the Kenmore Square blocks, Lansdowne Street and Fenway Park (landmark_bal
 same campus GLBs, so they add vertices but no draws. The app never gives them crowd data.
 
 Output (one draw-friendly GLB per campus, geometry merged per material):
-    map-client/public/models/buildings-<campus>.glb
-    map-client/public/data/building-models.json   (manifest; see map-client/src/layers/buildings.ts)
+    public/models/buildings-<campus>.glb
+    public/data/building-models.json     (manifest: per-building osm id, height, landmark, volumes;
+                                          src/collision.js builds the walk collision from it)
+    public/data/building-footprints.json (outer rings; collision fallback where there are no volumes)
+
+This file started as Flowcast's data-pipeline/make_building_models.py and is now owned by the
+simulator. Only the Charles River campus is built here (BUILD_CAMPUSES). The Fenway and Medical
+campus code paths are kept so the selection logic is unchanged, but nothing is written for them.
 
 Coordinate frame of every GLB: metres, glTF's usual axes. +x = east, +y = up, +z = SOUTH
 (so north is -z), relative to the campus origin [lng, lat] in the manifest. Horizontal metres are
@@ -29,13 +35,19 @@ At Dusk and Night the layer adds lit windows: buildings-<campus>-lights-dusk.glb
 of windows, warm emissive) and -lights-night.glb (more of them).
 
 Standard library only (like make_demo_routes.py):
-    python3 data-pipeline/make_building_models.py
+    npm run buildings            (python tools/make_building_models.py)
+    npm run buildings -- --lights   also writes the lit-window glb (not used by the simulator yet)
+
+OpenStreetMap answers are cached in tools/cache/overpass (git-ignored), or in the directory named
+by the BUSIM_OSM_CACHE environment variable, so a second run needs no network. After regenerating,
+re-bake the collision detail (npm run collision) and run the tests (npm test).
 """
 
 import array
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import struct
@@ -48,10 +60,10 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / "data-pipeline" / ".cache" / "overpass"
-MODELS_DIR = ROOT / "map-client" / "public" / "models"
-MANIFEST = ROOT / "map-client" / "public" / "data" / "building-models.json"
-FOOTPRINTS = ROOT / "map-client" / "public" / "data" / "building-footprints.json"
+CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "cache" / "overpass"
+MODELS_DIR = ROOT / "public" / "models"
+MANIFEST = ROOT / "public" / "data" / "building-models.json"
+FOOTPRINTS = ROOT / "public" / "data" / "building-footprints.json"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "Flowcast-DSX-hackathon/0.1"
 
@@ -81,6 +93,8 @@ CAMPUSES = [
     {"id": "fenway", "name": "Fenway Campus", "origin": (-71.1060, 42.3425)},
     {"id": "medical", "name": "Medical Campus", "origin": (-71.0715, 42.3355)},
 ]
+# The campuses this repo actually builds and ships. The simulator covers Charles River only.
+BUILD_CAMPUSES = ("charles-river",)
 
 BU_NAME = re.compile(r"boston univ|\bB\.?U\.?\b|wheelock", re.I)
 SKIP_TYPES = {"garage", "garages", "shed", "hut", "gatehouse", "carport", "construction", "kiosk", "service",
@@ -154,6 +168,9 @@ def overpass(query):
                 raise
             print(f"  Overpass busy ({err.code}), retrying...", file=sys.stderr)
             time.sleep(10 * (attempt + 1))
+        except urllib.error.URLError as err:
+            sys.exit(f"Could not reach {OVERPASS} ({err.reason}) and {cached} is not cached.\n"
+                     "Run this once on a machine with internet access; later runs use the cache.")
     CACHE.mkdir(parents=True, exist_ok=True)
     cached.write_text(json.dumps(elements))
     time.sleep(2)
@@ -4518,9 +4535,10 @@ def write_glb(path, mesh, png=None, materials=None, normals=True):
 # ------------------------------------------------------------------------------------------------
 
 def main():
-    print("Fetching OpenStreetMap buildings (cached in data-pipeline/.cache/)...")
+    write_lights = "--lights" in sys.argv[1:]
+    print(f"Fetching OpenStreetMap buildings (cached in {CACHE})...")
     charles = overpass(Q_CHARLES)
-    medical = overpass(Q_MEDICAL)
+    medical = overpass(Q_MEDICAL) if "medical" in BUILD_CAMPUSES else []
     area_els = overpass(Q_CAMPUS)
     streets_raw = overpass(Q_STREETS)
     areas = {f"{e['type']}/{e['id']}": element_rings(e) for e in area_els}
@@ -4541,6 +4559,8 @@ def main():
     model_footprints = []
     for campus in CAMPUSES:
         cid = campus["id"]
+        if cid not in BUILD_CAMPUSES:
+            continue
         frame = frames[cid]
         # BU's buildings first, then the context ones: BU's geometry comes out exactly as without them.
         mine = sorted((b for b in buildings if b.campus == cid), key=lambda b: (b.context, b.ref))
@@ -4646,13 +4666,21 @@ def main():
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"
-        size += write_glb(lp, ctx.lit, None, LIT_MATERIALS, normals=False)
-        lights = {"scheduled": f"/models/{lp.name}"}
+        lights = None
+        if write_lights:
+            # Lit windows for dusk and night. The simulator has no night yet, so by default the
+            # 3.7 MB file is not written and would not be shipped in the build.
+            size += write_glb(lp, ctx.lit, None, LIT_MATERIALS, normals=False)
+            lights = {"scheduled": f"/models/{lp.name}"}
+        elif lp.exists():
+            lp.unlink()
         total += size
         manifest["campuses"].append({
             "id": cid, "name": campus["name"], "origin": [campus["origin"][0], campus["origin"][1]],
-            "model": f"/models/{out.name}", "lights": lights, "buildings": entries,
+            "model": f"/models/{out.name}", **({"lights": lights} if lights else {}), "buildings": entries,
         })
+        triangles = sum(len(p.idx) // 3 for p in mesh.prims.values())
+        print(f"  {out.name}: {triangles:,} triangles in {len(mesh.prims)} primitives")
         nlit = ctx.lit.vert_count() // 4
         print(f"  {campus['name']}: {sum(1 for e in entries if 'partOf' not in e)} buildings ({len(entries)} OSM ids), {mesh.vert_count():,} vertices, {nlit:,} lit windows, {size / 1e6:.2f} MB")
         if bu_verts is not None:
