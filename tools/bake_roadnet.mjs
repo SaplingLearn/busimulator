@@ -110,6 +110,9 @@ const BIKE_LEAD = [{ s: 926, r: 40, side: 'S' }, { s: 1048, r: 40, side: 'S' }];
 const BIKE_LEAD_S = 5;
 const MAIN_PARKING = 2.2;       // m of parked cars along the kerb (src/traffic.js parks at kerbGap 1.25: car centre 1.25 m in)
 const BIKE_LANE_W = 1.52;       // m, painted lane (5 ft)
+const TRAVEL_MIN_PAINTED = 2.9;  // m, travel lanes beside a painted bike lane (narrower ones jam the traffic sim)
+// NOTE: ground.json draws a Comm Ave carriageway lanes * 3.3 + 2 m wide, about 1.5 m short of
+// travel lanes + painted lane + parked cars; what is left at the kerb for parking is 0.7-1.3 m.
 // Route 57 stops (survey b5 chunk 1, change plan (a)6), offset between the two sides. s = the
 // cross street's chainage; far: a far-side stop (Phase 2A, boarding islands) placed at s itself,
 // otherwise a kerbside stop NEAR_SIDE m before the cross street. Kenmore is the busway end (its
@@ -1547,7 +1550,10 @@ function mainReserve(e) {
   if (!plan) return 0;
   const n = (e.attrs.F && e.attrs.B) ? Math.max(e.attrs.F, e.attrs.B) : e.attrs.F + e.attrs.B;
   const half = e.attrs.F && e.attrs.B ? e.attrs.w / 2 : e.attrs.w;
-  return clamp(half - n * 2.9, 0, MAIN_PARKING + (plan.kind === 'lane' ? BIKE_LANE_W : 0));
+  // with a painted lane the kerb strip holds the painted lane and the parked cars
+  // (by the row at the edge's middle: the travel lanes stay as the traffic agent tuned them)
+  const painted = plan.kind === 'lane';
+  return clamp(half - n * (painted ? TRAVEL_MIN_PAINTED : 2.9), 0, MAIN_PARKING + (painted ? BIKE_LANE_W : 0));
 }
 function laneOffsets(e) {
   const a = e.attrs, w = a.w, F = a.F, Bk = a.B;
@@ -2307,29 +2313,73 @@ for (const c of crossings) {
 // 7. bikeways
 // =================================================================================================
 const bikeways = []; // { id, kind, pts, next:[], exits:[{lane,s}], source, sink, edge, dir }
-const edgeBikes = new Map(); // edge -> { fwd, bwd } bikeway ids
+const edgeBikes = new Map(); // edge -> { fwd: { first, last }, bwd: { first, last } } bikeway ids
+/** The BIKE_PLAN row at a point on Comm Ave (chainage and side there), or null. */
+function planAtPoint(q) {
+  const { s } = T.project(q[0], q[1]);
+  const c = T.at(s);
+  const side = (q[0] - c.x) * c.ox + (q[1] - c.z) * c.oz > 0 ? 'N' : 'S';
+  return BIKE_PLAN.find((r) => r.side.includes(side) && s >= r.s0 && s < r.s1) ?? null;
+}
 for (const e of edges) {
   const L = polyLen(e.pts), c = cumOf(e.pts);
   const centre = subPoly(e.pts, e.sa, L - e.sb, c);
   const rec = {};
-  const plan = bikePlanFor(e);
+  const { fwd: offF, bwd: offB, lw } = laneOffsets(e);
   for (const dir of [1, -1]) {
     const nLanes = dir > 0 ? e.attrs.F : e.attrs.B;
     if (!nLanes) continue;
     const tag = dir > 0 ? (e.attrs.F && !e.attrs.B ? e.attrs.cycR ?? e.attrs.cycL : e.attrs.cycR) : (!e.attrs.F ? e.attrs.cycL ?? e.attrs.cycR : e.attrs.cycL);
-    let kind = null, off, surface;
-    if (plan) {
-      kind = plan.kind === 'none' ? null : plan.kind;
-      // painted: right beside the travel lanes, the parked cars (if there is room for them) outside it
-      off = plan.kind === 'track' ? e.attrs.w / 2 + plan.out : Math.min(e.attrs.w / 2 - BIKE_LANE_W / 2, e.attrs.w / 2 - mainReserve(e) + BIKE_LANE_W / 2);
-      surface = plan.surface;
-    } else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; }
-    if (!kind) continue;
-    if (!e.attrs.F || !e.attrs.B) { /* one-way: offset from the centre of the carriageway */ }
     const base = dir > 0 ? centre : centre.slice().reverse();
-    const id = bikeways.length;
-    bikeways.push({ id, kind, pts: offsetPoly(base, off), next: [], exits: [], from: dir > 0 ? e.a : e.b, to: dir > 0 ? e.b : e.a, edge: e.id, dir, surface });
-    rec[dir > 0 ? 'fwd' : 'bwd'] = id;
+    const bc = cumOf(base), BL = bc[bc.length - 1];
+    // pieces along the edge: Comm Ave changes facility by chainage and side (BIKE_PLAN), so the
+    // edge is cut wherever the plan row changes; other streets are one piece
+    const pieces = [];
+    if (e.attrs.main) {
+      let cur = null;
+      for (let s0 = 0; s0 <= BL + 1e-6; s0 = s0 >= BL ? BL + 1 : Math.min(BL, s0 + 1)) {
+        const row = planAtPoint(pointAt(base, s0, bc));
+        if (!cur || cur.row !== row) { if (cur) cur.s1 = s0; cur = { row, s0, s1: BL }; pieces.push(cur); }
+      }
+      // drop slivers under 2 m into their neighbour
+      for (let i = pieces.length - 1; i > 0; i--) if (pieces[i].s1 - pieces[i].s0 < 2) { pieces[i - 1].s1 = pieces[i].s1; pieces.splice(i, 1); }
+    } else pieces.push({ row: null, s0: 0, s1: BL });
+    const ids = [];
+    const rightLane = (dir > 0 ? offF : offB)[0];
+    for (const pc of pieces) {
+      let kind = null, off, surface;
+      if (e.attrs.main) {
+        const row = pc.row;
+        if (row && row.kind === 'track') { kind = 'track'; off = e.attrs.w / 2 + row.out; surface = row.surface; }
+        // painted: just right of the kerb-side travel lane, between it and the parked cars
+        else if (row && row.kind === 'lane') { kind = 'lane'; off = rightLane + lw / 2 + BIKE_LANE_W / 2; }
+      } else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; }
+      if (!kind || pc.s1 - pc.s0 < 1) { ids.push(null); continue; }
+      const id = bikeways.length;
+      bikeways.push({ id, kind, pts: offsetPoly(subPoly(base, pc.s0, pc.s1, bc), off), next: [], exits: [], from: -1, to: -1, edge: e.id, dir, surface });
+      ids.push(id);
+    }
+    // link the pieces (a short connector where the facility steps sideways)
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const A = ids[i] != null ? bikeways[ids[i]] : null, Bn = ids[i + 1] != null ? bikeways[ids[i + 1]] : null;
+      if (!A || !Bn) continue;
+      const p0 = A.pts[A.pts.length - 1], p3 = Bn.pts[0];
+      if (dist(p0, p3) < 0.3) { A.next.push(Bn.id); continue; }
+      // the step: back the end and the start off a few metres so the transition is gradual
+      const cut = Math.min(4, polyLen(A.pts) / 3, polyLen(Bn.pts) / 3);
+      A.pts = subPoly(A.pts, 0, polyLen(A.pts) - cut); Bn.pts = subPoly(Bn.pts, cut, polyLen(Bn.pts));
+      const q0 = A.pts[A.pts.length - 1], q3 = Bn.pts[0];
+      const cid = bikeways.length;
+      bikeways.push({ id: cid, kind: 'connector', pts: bezier(q0, dirAt(A.pts, polyLen(A.pts) - 0.3), q3, dirAt(Bn.pts, 0.3)), next: [Bn.id], exits: [], from: -1, to: -1, edge: -1, dir: 0 });
+      A.next.push(cid);
+    }
+    const live = ids.filter((x) => x != null);
+    if (!live.length) continue;
+    // only the first and last pieces touch the nodes (and only when they reach the edge's ends)
+    const first = bikeways[live[0]], last = bikeways[live[live.length - 1]];
+    if (ids[0] != null) first.from = dir > 0 ? e.a : e.b;
+    if (ids[ids.length - 1] != null) last.to = dir > 0 ? e.b : e.a;
+    rec[dir > 0 ? 'fwd' : 'bwd'] = { first: ids[0], last: ids[ids.length - 1] };
   }
   edgeBikes.set(e.id, rec);
 }
@@ -2343,8 +2393,11 @@ for (const n of nodes) {
   const ins = [], outs = [];
   for (const ei of n.edges) {
     const e = edges[ei], r = edgeBikes.get(e.id) ?? {};
-    if (r.fwd != null) (bikeways[r.fwd].to === n.id ? ins : outs).push(r.fwd);
-    if (r.bwd != null) (bikeways[r.bwd].to === n.id ? ins : outs).push(r.bwd);
+    for (const d of [r.fwd, r.bwd]) {
+      if (!d) continue;
+      if (d.last != null && bikeways[d.last].to === n.id) ins.push(d.last);
+      if (d.first != null && bikeways[d.first].from === n.id) outs.push(d.first);
+    }
   }
   for (const bi of ins) {
     const b = bikeways[bi], p0 = b.pts[b.pts.length - 1], d0 = dirAt(b.pts, polyLen(b.pts) - 0.5);
@@ -2371,7 +2424,7 @@ for (const n of nodes) {
 // signals, survey b5 chunk 1): the car lane beside them waits BIKE_LEAD s into its green.
 let bikeStops = 0;
 for (const b of bikeways) {
-  if (b.edge < 0 || nodes[b.to].kind !== 'junction') continue;
+  if (b.edge < 0 || b.to < 0 || nodes[b.to].kind !== 'junction') continue;
   const e = edges[b.edge], r = edgeLanes.get(e.id), lane0 = (b.dir > 0 ? r.fwd : r.bwd)[0];
   const l = lanes[lane0];
   if (!l?.stop || l.stop.signal == null || l.stop.phase < 0 || !liveLane(lane0)) continue;

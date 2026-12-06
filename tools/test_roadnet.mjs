@@ -343,6 +343,41 @@ console.log('\n8. network faults (each was a workaround in the traffic module on
   check(!badF.length, 'dead ends turn around into one lane (no nested U-turns)', show(badF));
 }
 
+console.log('\n9. Comm Ave bike facility (survey b5: per stretch and per side)');
+{
+  const ground = readJson('public/data/ground.json');
+  const T = buildTransitLayout(ground);
+  const o = {};
+  const sideAt = (x, z) => { const p = T.project(x, z), q = T.at(p.s); return { s: p.s, side: (x - q.x) * q.ox + (z - q.z) * q.oz > 0 ? 'N' : 'S' }; };
+  const brick = bikeways.filter((b) => b.surface === 'brick').filter((b) => { net.sampleLane(b, b.length / 2, o); const a = sideAt(o.x, o.z); return a.side === 'N' && a.s > 810 && a.s < 872; });
+  check(brick.length >= 1 && brick.every((b) => b.kind === 'track'), 'a raised brick track on the north side between chainage 810 and 872', `${brick.length} piece(s), ${brick.map((b) => b.length.toFixed(0) + ' m').join(', ')}`);
+  const southPainted = bikeways.filter((b) => b.kind === 'lane').filter((b) => { net.sampleLane(b, b.length / 2, o); const a = sideAt(o.x, o.z); return a.side === 'S' && a.s > 780 && a.s < 860 && T.project(o.x, o.z).d < 30; });
+  check(southPainted.length >= 1, 'opposite it, the south side has the painted lane', `${southPainted.length} piece(s)`);
+  // painted lanes on Comm Ave: right of the kerb-side travel lane (not on it), and short of the
+  // kerb by a parking strip (not on the parked cars). The kerb comes from ground.json's width.
+  const segs = [];
+  for (const r of ground.roads) if (r.k === 'primary') for (let i = 0; i + 3 < r.pts.length; i += 2) segs.push([r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.w]);
+  const near = (x, z) => { let best = null; for (const sg of segs) { const ex = sg[2] - sg[0], ez = sg[3] - sg[1], L2 = ex * ex + ez * ez; let t = L2 ? ((x - sg[0]) * ex + (z - sg[1]) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t)); const px = sg[0] + ex * t, pz = sg[1] + ez * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, px, pz, w: sg[4] }; } return best; };
+  const MIN_PARK = 0.6; // m left between the painted lane and the kerb (see the bake's report: the drawn carriageway is narrow)
+  let n = 0, worstPark = Infinity, worstLane = Infinity;
+  const bad = [];
+  for (const b of bikeways) {
+    if (b.kind !== 'lane') continue;
+    net.sampleLane(b, b.length / 2, o);
+    const ln = net.nearestLane(o.x, o.z, {}, (l) => l.kind === 'lane' && l.main && l.index === 0);
+    if (!ln || ln.dist > 6) continue;
+    n++;
+    const L = lanes[ln.lane], q = {}; net.sampleLane(L, ln.s, q);
+    const rx = Math.cos(q.heading), rz = -Math.sin(q.heading);
+    const lat = (o.x - q.x) * rx + (o.z - q.z) * rz;           // bike centre, right of the lane centre
+    const c = near(q.x, q.z), kerb = c.w / 2 - ((q.x - c.px) * rx + (q.z - c.pz) * rz);
+    const toLane = lat - 0.76 - L.width / 2, toKerb = kerb - (lat + 0.76);
+    worstLane = Math.min(worstLane, toLane); worstPark = Math.min(worstPark, toKerb);
+    if (toLane < -0.15 || toKerb < MIN_PARK) bad.push(`bikeway ${b.id}: ${toLane.toFixed(2)} m from the travel lane, ${toKerb.toFixed(2)} m of parking strip`);
+  }
+  check(n > 10 && !bad.length, 'painted lanes on Comm Ave lie between the travel lanes and the parked cars', `${n} checked; least clearance to the travel lane ${worstLane.toFixed(2)} m, least parking strip ${worstPark.toFixed(2)} m; ${show(bad)}`);
+}
+
 // ---- summary -----------------------------------------------------------------------------------
 const km = (arr) => (arr.reduce((s, x) => s + x, 0) / 1000).toFixed(1);
 const roadLanes = lanes.filter((l) => l.kind === 'lane');
