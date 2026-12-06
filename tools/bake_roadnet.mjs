@@ -527,10 +527,23 @@ function edgeAttrs(w) {
     const v = t[`cycleway:${side}`] ?? t['cycleway:both'] ?? t.cycleway;
     return v === 'lane' ? 'lane' : v === 'track' || v === 'separate' ? 'sep' : null;
   };
+  // turn:lanes, per lane from the RIGHT (OSM lists them left to right): a Set of 's' 'l' 'r', empty
+  // for a lane without a restriction. turnB: the lanes arriving at the edge's b end, turnA: at a.
+  const turns = (v) => (v ? String(v).split('|').map((x) => {
+    const set = new Set();
+    for (const q of x.split(';')) {
+      if (q === 'through' || q.startsWith('merge') || q.startsWith('slight')) set.add('s');
+      if (!q.startsWith('merge') && (q.includes('left') || q === 'reverse')) set.add('l');
+      if (!q.startsWith('merge') && q.includes('right')) set.add('r');
+    }
+    return set;
+  }).reverse() : null);
   const a = {
     cls, rank: RANK[cls] ?? 1, name: w.name, main: w.name === MAIN_NAME && cls !== 'service', layer: w.layer, w: w.w,
     F, B: Bk, speed, swL: sw('left'), swR: sw('right'), cycL: cyc('left'), cycR: cyc('right'), osm: w.osm,
     service: t.service ?? null, bus: t.highway === 'busway',
+    turnB: turns(oneway ? t['turn:lanes'] ?? t['turn:lanes:forward'] : t['turn:lanes:forward']),
+    turnA: oneway ? null : turns(t['turn:lanes:backward']),
   };
   if (rev) reverseAttrs(a);
   a.rev = rev;
@@ -538,6 +551,7 @@ function edgeAttrs(w) {
 }
 function reverseAttrs(a) {
   [a.F, a.B] = [a.B, a.F]; [a.swL, a.swR] = [a.swR, a.swL]; [a.cycL, a.cycR] = [a.cycR, a.cycL];
+  [a.turnA, a.turnB] = [a.turnB, a.turnA];
 }
 // apply oneway=-1: the way runs against traffic, so flip the geometry and keep F as the direction
 for (const e of edges) {
@@ -761,6 +775,7 @@ function joinChains() {
       if (e1.b !== n.id || e2.a !== n.id || sig(e1.attrs) !== sig(e2.attrs)) continue;
       if (e1.a === e2.b) continue; // would make a loop
       e1.pts = [...e1.pts, ...e2.pts.slice(1)]; e1.b = e2.b; e2.dead = true;
+      e1.attrs = { ...e1.attrs, turnB: e2.attrs.turnB }; // (turn lanes are not part of sig: they belong to an end)
       n.edges = [];
       nodes[e2.b].edges = nodes[e2.b].edges.map((i) => (i === e2.id ? e1.id : i));
       changed = true;
@@ -1691,6 +1706,26 @@ for (const e of edges) {
   push(arrivals, e.a, r.bwd); push(departures, e.b, r.bwd);
 }
 let nConnectors = 0;
+/** turn:lanes of the lanes of `rec` (an arrivals/departures entry) where they reach `nodeId`, or null. */
+function turnLanesAt(rec, nodeId) {
+  const e = rec.edge, fwd = lanes[rec.lanes[0]].dir > 0;
+  if ((fwd ? e.b : e.a) !== nodeId) return null;
+  const t = fwd ? e.attrs.turnB : e.attrs.turnA;
+  return t && t.length === rec.lanes.length ? t : null;
+}
+/**
+ * An exit that ends in turn lanes (turn:lanes at its far end): which of its lanes carry on
+ * (`thru`, lane ids from the right) and which are turn pockets to the right / left of them.
+ * null when it has none, or they are not one run.
+ */
+function exitSplit(ex) {
+  const far = turnLanesAt(ex, lanes[ex.lanes[0]].to);
+  if (!far) return null;
+  const ix = far.map((t, j) => (t.size === 0 || t.has('s') ? j : -1)).filter((j) => j >= 0);
+  if (!ix.length || ix.length === far.length || ix[ix.length - 1] - ix[0] !== ix.length - 1) return null;
+  return { thru: ix.map((j) => ex.lanes[j]), right: ex.lanes.slice(0, ix[0]), left: ex.lanes.slice(ix[ix.length - 1] + 1) };
+}
+const noteTurns = { junctions: 0, flares: 0 };
 function moveOverride(n, dIn, nIn) {
   for (const o of MOVE_OVERRIDES) {
     const [x, z] = toWorld(o.at[0], o.at[1]);
@@ -1781,6 +1816,18 @@ for (const n of nodes) {
       // the same road continues: lane i -> lane i from the right, merge or split the extras
       for (const m of usable) {
         const nOut = m.ex.lanes.length;
+        // The road widens into turn lanes before a junction (turn:lanes on the far end of the
+        // exit): the lanes carry on into its THROUGH lanes, and the turn lanes branch off the
+        // lane beside them. Lane i -> lane i sent a whole lane of through traffic into a
+        // right-turn-only lane.
+        const sp = nOut > nIn ? exitSplit(m.ex) : null;
+        if (sp) {
+          for (let i = 0; i < Math.max(nIn, sp.thru.length); i++) addConnector(ap.lanes[Math.min(i, nIn - 1)], sp.thru[Math.min(i, sp.thru.length - 1)], n.id, 's');
+          for (const lo of sp.right) addConnector(ap.lanes[0], lo, n.id, 's');
+          for (const lo of sp.left) addConnector(ap.lanes[nIn - 1], lo, n.id, 's');
+          noteTurns.flares++;
+          continue;
+        }
         for (let i = 0; i < Math.max(nIn, nOut); i++) addConnector(ap.lanes[Math.min(i, nIn - 1)], m.ex.lanes[Math.min(i, nOut - 1)], n.id, m.turn === 'u' ? 'u' : 's');
       }
       untangle(ap.lanes, n.id);
@@ -1790,25 +1837,48 @@ for (const n of nodes) {
     // the left, each a contiguous run, and inside a movement lane i feeds exit lane i from the
     // right: no two lanes of one approach ever cross inside the junction.
     usable.sort((p, q) => p.a - q.a);
+    // A bus-only exit (the busway) takes no share of a general road's lanes: counted as one more
+    // straight movement it left two of the three eastbound lanes at Kenmore with the busway as
+    // their only way on. It gets one connector per busway lane from the approach lane on its
+    // side, after the general movements have their lanes.
+    let busExits = [];
+    if (!ap.edge.attrs.bus && usable.some((m) => !m.ex.edge.attrs.bus)) {
+      busExits = usable.filter((m) => m.ex.edge.attrs.bus);
+      usable = usable.filter((m) => !m.ex.edge.attrs.bus);
+    }
     const ov = moveOverride(n, dIn, nIn);
     const rights = usable.filter((m) => m.turn === 'r'), lefts = usable.filter((m) => m.turn === 'l' || m.turn === 'u'), straights = usable.filter((m) => m.turn === 's');
+    // turn:lanes on the approach (no survey override here): which lanes may turn right, go
+    // straight, turn left. Used for a movement only when some lane is marked for it, in one run.
+    const tl = ov ? null : turnLanesAt(ap, n.id);
+    const run = (c) => { if (!tl) return null; const ix = tl.map((t, j) => (t.has(c) || (c === 's' && t.size === 0) ? j : -1)).filter((j) => j >= 0); return ix.length && ix[ix.length - 1] - ix[0] === ix.length - 1 ? ix : null; };
+    const tlR = rights.length ? run('r') : null, tlS = straights.length ? run('s') : null, tlL = lefts.length ? run('l') : null;
+    if (tlR || tlS || tlL) noteTurns.junctions++;
     const nRight = ov ? ov.rights(nIn) : 1;
-    for (const m of rights) for (let j = 0; j < Math.min(nRight, nIn); j++) addConnector(ap.lanes[j], m.ex.lanes[Math.min(j, m.ex.lanes.length - 1)], n.id, 'r');
-    if (!ov?.noLeft) for (const m of lefts) addConnector(ap.lanes[nIn - 1], m.ex.lanes[m.ex.lanes.length - 1], n.id, m.turn);
-    // straight lanes: all, unless an override reserves the right lanes for turning
-    let lo = ov ? ov.straightFrom(nIn) : 0;
+    if (tlR) { for (const m of rights) tlR.forEach((j, q) => addConnector(ap.lanes[j], m.ex.lanes[Math.min(q, m.ex.lanes.length - 1)], n.id, 'r')); }
+    else for (const m of rights) for (let j = 0; j < Math.min(nRight, nIn); j++) addConnector(ap.lanes[j], m.ex.lanes[Math.min(j, m.ex.lanes.length - 1)], n.id, 'r');
+    if (tlL) { for (const m of lefts) tlL.slice().reverse().forEach((j, q) => addConnector(ap.lanes[j], m.ex.lanes[Math.max(0, m.ex.lanes.length - 1 - q)], n.id, m.turn)); }
+    else if (!ov?.noLeft) for (const m of lefts) addConnector(ap.lanes[nIn - 1], m.ex.lanes[m.ex.lanes.length - 1], n.id, m.turn);
+    // straight lanes: all, unless an override or turn:lanes reserves lanes for turning
+    let lo = ov ? ov.straightFrom(nIn) : tlS ? tlS[0] : 0;
     if (lo > nIn - 1) lo = nIn - 1;
+    const hi = tlS ? tlS[tlS.length - 1] : nIn - 1, nS = hi - lo + 1;
     const k = straights.length;
     straights.forEach((m, j) => {
-      const nOut = m.ex.lanes.length;
+      // an exit that ends in turn pockets: the straight lanes feed its through lanes, and the
+      // pockets branch off the straight lane beside them
+      const sp = exitSplit(m.ex);
+      const outL = sp ? sp.thru : m.ex.lanes, nOut = outL.length;
+      if (sp) noteTurns.flares++;
       let g0, g1;
-      if (k === 1) { g0 = lo; g1 = nIn - 1; }
-      else { g0 = lo + Math.floor((j * (nIn - lo)) / k); g1 = Math.max(g0, lo + Math.floor(((j + 1) * (nIn - lo)) / k) - 1); if (nIn - lo < k) g0 = g1 = lo + Math.round((j * (nIn - 1 - lo)) / Math.max(1, k - 1)); }
+      if (k === 1) { g0 = lo; g1 = hi; }
+      else { g0 = lo + Math.floor((j * nS) / k); g1 = Math.max(g0, lo + Math.floor(((j + 1) * nS) / k) - 1); if (nS < k) g0 = g1 = lo + Math.round((j * (nS - 1)) / Math.max(1, k - 1)); }
       const nG = g1 - g0 + 1;
       for (let t = 0; t < Math.max(nG, nOut); t++) {
         if (t >= nG && nG > 1) break; // extra exit lanes are fed by a single lane only when there is one
-        addConnector(ap.lanes[g0 + Math.min(t, nG - 1)], m.ex.lanes[Math.min(t, nOut - 1)], n.id, 's');
+        addConnector(ap.lanes[g0 + Math.min(t, nG - 1)], outL[Math.min(t, nOut - 1)], n.id, 's');
       }
+      if (sp) { for (const lo2 of sp.right) addConnector(ap.lanes[g0], lo2, n.id, 's'); for (const lo2 of sp.left) addConnector(ap.lanes[g1], lo2, n.id, 's'); }
     });
     untangle(ap.lanes, n.id);
     // a lane left without a movement: the nearest movement in lane order
@@ -1818,8 +1888,14 @@ for (const n of nodes) {
       const m = straights[0] ?? (i < nIn / 2 ? rights[0] : lefts[0]) ?? usable[0];
       addConnector(ap.lanes[i], m.ex.lanes[Math.min(i, m.ex.lanes.length - 1)], n.id, m.turn);
     }
+    if (busExits.length) {
+      const mid = usable.reduce((s, m) => s + m.a, 0) / usable.length;
+      for (const m of busExits) for (const lo of m.ex.lanes) addConnector(ap.lanes[m.a > mid ? nIn - 1 : 0], lo, n.id, m.turn);
+    }
   }
 }
+// DEBUG_AT=x,z,r node tools/bake_roadnet.mjs: print the lane-to-lane mapping of every node within r m of (x, z)
+if (process.env.DEBUG_AT) { const [dx, dz, dr] = process.env.DEBUG_AT.split(',').map(Number); for (const n of nodes) { if (Math.hypot(n.x - dx, n.z - dz) > dr) continue; console.log(`DEBUG node ${n.id} ${n.kind} @${n.x.toFixed(0)},${n.z.toFixed(0)}`); for (const ap of arrivals.get(n.id) ?? []) { const t = turnLanesAt(ap, n.id); console.log(`  approach edge ${ap.edge.id} ${ap.edge.attrs.cls} lanes ${ap.lanes.length} turn ${t ? t.map((x) => [...x].join('') || '*').join('|') : '-'} raw B=${ap.edge.attrs.turnB?.length} A=${ap.edge.attrs.turnA?.length}`); for (const li of ap.lanes) console.log(`    lane idx${lanes[li].idx}: ` + lanes[li].next.map((c) => (lanes[c].kind === 'connector' ? `${lanes[c].turn}>e${lanes[lanes[c].dst].edge}.idx${lanes[lanes[c].dst].idx}` : `direct>e${lanes[c].edge}.idx${lanes[c].idx}`)).join(' ')); } } }
 // two approaches side by side at a small angle (a driveway beside a street mouth) whose turns merge
 // into one exit lane: the minor one gives that movement up (no slow side-by-side squeeze)
 let droppedSqueeze = 0;
@@ -1840,6 +1916,7 @@ let droppedSqueeze = 0;
     }
   }
 }
+console.log(`turn lanes: used at ${noteTurns.junctions} junction approaches, ${noteTurns.flares} exits ending in turn pockets`);
 console.log(`connectors: ${nConnectors}; ${droppedLefts} left/U-turns from Comm Ave across the reservation not generated; ${droppedSqueeze} side-by-side merges dropped`);
 
 // ---- prune lanes: no way on (not a map-edge sink), or unreachable from any source ---------------
