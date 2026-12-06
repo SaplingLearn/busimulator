@@ -56,3 +56,53 @@ Researcher's confidence words: READ = seen, ESTIMATE = partly obscured or eyebal
 Two pointed-arch door openings side by side, separated by a stone pier, each with a pair of
 panelled doors (four leaves), each arch with a carved roundel above its doors. Neither the
 earlier "three arches" nor "one doorway" was right.
+
+# Sidewalk details and leftover counts (Trov artifacts 164 and 165, 2026-12-06)
+
+## Landmark counts
+- Hayden: 7 tall arched bays on the main block (READ). After them a plain wall section about
+  2 bays wide with small punched rectangular windows stacked vertically, no arches, then a wing
+  with 3 to 4 tall arched bays. 4 to 5 glazed levels inside each arch. Above the arches: frieze
+  band, attic storey of small rectangular windows (about 6 across the main block), flat parapet.
+- CAS: at least 11 ground arcade arches counted, run continues. Arcade plus 3 to 4 storeys of
+  plain windows, a frieze band above the top row, parapet. Use 5 visible levels.
+- The CAS to Hayden seam is a visible height step (Hayden taller) where the arch type changes.
+- Marsh Chapel: buttress count and aisle windows still unresolved (trees). The flank parapet
+  carries a carved arcaded band under the roofline.
+
+## Marsh Plaza
+- A continuous row of about thirty square tapered pale grey granite bollards, 0.8 to 0.9 m high,
+  every 2 to 2.5 m, along the south edge. Paving meets a red brick band, then the bollards, then
+  the concrete sidewalk.
+- An illuminated notice board near the chapel steps: flat upright backlit case on a post, about
+  head high, dark frame. A free-standing flagpole toward the east side.
+- Paving: large square pale stone pavers, warm grey-pink, with a darker banding course.
+
+## Banners
+- Lamp posts: two per pole on a bracket at about 3.5 to 4 m, tall narrow rectangles about 1:3,
+  crimson mostly, also blue and multicolour. On the BU stretch only, not east of Kenmore.
+- GSU entrance: a row of four or more large crimson rectangular banners flat on the concrete
+  band above the doors.
+- Agganis: flagpoles projecting at an angle from the facade between window bays with narrow
+  vertical banners in crimson, blue and green. A different prop from the lamp-post pairs.
+
+## Furniture and signs
+- Signal and utility cabinets at corners, head high, grey or stainless.
+- Traffic signals on black mast arms over the road, 2 to 3 heads per arm, sometimes on the lamp
+  pole. Pedestrian heads at corners with countdowns. Green street-name blades on the mast arms.
+- Speed limit signs stacked two to a post. A green stop sign at mid height on each train shelter.
+- Not resolved (parked for Andres to photograph): posters and flyers, bins, newspaper boxes,
+  mailboxes, parking meters, fire call boxes, blue light phones, bus shelters.
+
+## Ground
+- North side, building outward: concrete sidewalk (joints every 1.2 to 1.5 m), red brick band
+  with tree pits, concrete strip, red brick cycle track with charcoal bike symbols, pale grey
+  granite kerb about 150 mm, asphalt. In places just sidewalk, grass verge with trees, kerb.
+- GSU plaza: running-bond brick paving with brick-edged planting beds.
+- Crossings: white ladder bars normally; at St Mary's Street a red brick-pattern surface edged
+  with white stripes. Brick-red tactile panels at corner ramps.
+- Roadway: patched asphalt with visible seams; cast-iron drain grates in a dished gutter.
+
+## What a daily walker would notice
+The sculpture on Marsh Plaza, the bollard row, the dense field of parked bikes at the GSU plaza,
+the Warren Towers construction site, the lit notice board.
