@@ -131,6 +131,11 @@ class Builder {
     const l = Math.hypot(nx, ny, nz);
     if (l < 1e-12) return;
     nx /= l; ny /= l; nz /= l;
+    // Everything built here is drawn double-sided, so lighting never depended on the winding, but
+    // the shadow lookup is pushed along THIS normal (normalBias). A top face wound the other way
+    // was pushed down into itself: moire on the track bed and wall caps on a real GPU. Faces that
+    // are not near vertical always get the upward normal.
+    if (ny < -0.3) { nx = -nx; ny = -ny; nz = -nz; [b, c] = [c, b]; [cb, cc] = [cc, cb]; }
     for (const [p, col] of [[a, ca], [b, cb], [c, cc]]) {
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(nx, ny, nz);
