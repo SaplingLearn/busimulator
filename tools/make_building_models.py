@@ -807,7 +807,7 @@ def triangulate(rings):
 # A wall quad samples one band, with u repeating once per window bay along the wall.
 # ------------------------------------------------------------------------------------------------
 
-TEX_W, BAND_H, NBANDS = 128, 64, 55
+TEX_W, BAND_H, NBANDS = 128, 64, 58
 B_BRICK, B_BRICK_GROUND, B_BROWNSTONE, B_LIME, B_LIME_GROUND, B_GLASS, B_LOBBY, B_CONCRETE, \
     B_MODERN, B_SHOP, B_WOOD, B_METAL, B_BUFF, B_CONCRETE_GROUND, B_CDS, B_LANCET = range(16)
 # Building-specific storeys, painted from reference photos (see BUILDING_NOTES).
@@ -827,6 +827,9 @@ B_WARREN_1, B_WARREN_2, B_WARREN_3, B_WARREN_4 = 43, 44, 45, 46
 B_CAS_1, B_CAS_2, B_CAS_3, B_CAS_4 = 47, 48, 49, 50
 
 B_GSU_1, B_GSU_2, B_GSU_3, B_GSU_4 = 51, 52, 53, 54
+# West-end landmarks (StuVi II's darker south tower, Fenway's Lansdowne Street base and its
+# metal-clad upper level), added at the end so no earlier band moves. Painted in paint_west_bands.
+B_WEST_1, B_WEST_2, B_WEST_3 = 55, 56, 57
 BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall pieces
 
 
@@ -1138,6 +1141,7 @@ def make_atlas():
     paint_warren_bands(cv, random.Random("warren-bands"))
     paint_cas_bands(cv, random.Random("cas-bands"))
     paint_gsu_bands(cv, random.Random("gsu-bands"))
+    paint_west_bands(cv, random.Random("west-bands"))
     return cv
 
 
@@ -1509,6 +1513,47 @@ def paint_gsu_bands(cv, rng):
     gsu_concrete(cv, oy, rng, 36, 48, 92, 51)         # concrete sill
 
 
+# ---- West-end landmarks: atlas bands B_WEST_1..3 --------------------------------------------
+def paint_west_bands(cv, rng):
+    # 1 StuVi II, the shorter south tower: the same terracotta rainscreen and window layout as
+    # B_TERRA but a darker, redder terracotta (b5 chunk 4: the two towers read as different colours;
+    # the exact colours are not resolved)
+    oy = B_WEST_1 * BAND_H
+    for y in range(BAND_H):
+        for x in range(TEX_W):
+            j = rng.uniform(-4, 4) + (3 if (y // 8) % 2 else -3)
+            cv.put(x, oy + y, (124 + j, 58 + j * 0.7, 44 + j * 0.5))
+    for y in range(BAND_H):
+        if y % 8 == 7:
+            cv.rect(0, oy + y, TEX_W, oy + y + 1, (96, 46, 34))
+    paint_window(cv, oy, 18, 4, 50, 60, (150, 152, 156), (96, 115, 128), (60, 74, 88), rng, fw=3, cols=0, rows=0)
+    cv.rect(70, oy, 106, oy + 64, (150, 152, 156), rng, 2)
+    paint_window(cv, oy, 76, 4, 100, 60, (138, 140, 144), (96, 115, 128), (60, 74, 88), rng, fw=2, cols=0, rows=0)
+
+    # 2 Fenway Park, Lansdowne Street at the sidewalk: red tapestry brick with tall louvred openings
+    # (no windows: nothing here lights up), a cast-stone sill course and a granite base
+    oy = B_WEST_2 * BAND_H
+    paint_brick(cv, oy, (138, 70, 52), (160, 142, 128), rng, var=12)
+    for x0 in (14, 78):
+        cv.rect(x0 - 3, oy + 6, x0 + 39, oy + 50, (196, 186, 166), rng, 2)   # cast-stone surround
+        cv.rect(x0, oy + 9, x0 + 36, oy + 47, (40, 44, 42))
+        for y in range(11, 46, 4):                                          # louvre blades
+            cv.rect(x0 + 1, oy + y, x0 + 35, oy + y + 2, (74, 92, 78))
+    cv.rect(0, oy + 52, TEX_W, oy + 55, (196, 186, 166), rng, 2)
+    cv.rect(0, oy + 55, TEX_W, oy + 64, (122, 118, 112), rng, 3)
+
+    # 3 Fenway Park's metal-clad upper level (2003-09): light grey ribbed panels and one wide glass
+    # bay per module, the suites behind it lit after dark
+    oy = B_WEST_3 * BAND_H
+    for x in range(TEX_W):
+        m = x % 6
+        c = (150, 154, 158) if m == 0 else (176, 180, 184) if m < 3 else (166, 170, 174)
+        cv.rect(x, oy, x + 1, oy + 64, c)
+    paint_window(cv, oy, 18, 12, 110, 50, (70, 74, 80), (92, 110, 124), (58, 70, 84), rng, fw=3, cols=3, rows=0)
+    cv.rect(0, oy, TEX_W, oy + 4, (96, 100, 106))
+    cv.rect(0, oy + 60, TEX_W, oy + 64, (96, 100, 106))
+
+
 def paint_specific_bands(cv, rng):
     """Storeys of particular BU buildings. Colours and rhythms from reference photos and
     descriptions (sources in the module notes / report); hex values are estimates."""
@@ -1838,6 +1883,14 @@ PLAIN.update({
 PLAIN.update({
     "gsu_concrete": (168, 164, 156), "gsu_reveal": (142, 138, 130), "gsu_frame": (42, 44, 46),
     "gsu_paving": (176, 150, 132), "gsu_crimson": (152, 28, 40),
+})
+
+# ---- West-end landmarks (StuVi, Agganis, Fenway, One Kenmore) flat colours ----
+PLAIN.update({
+    "west_crimson": (150, 30, 42), "west_blue": (38, 72, 140), "west_green": (36, 112, 72),  # Agganis banners
+    "west_pole": (78, 80, 84),       # their angled flagpoles
+    "west_panel": (226, 226, 220),   # Fenway's blank advertising panels
+    "west_steel": (62, 66, 72),      # Fenway's open steel on Lansdowne Street
 })
 
 CORNICE_MAT = {"stone": "trim_stone", "brown": "trim_brown", "white": "trim_white", "metal": "trim_metal",
@@ -4596,20 +4649,206 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
     return y_scr
 
 
+# ---- Student Village (b5 chunks 4 and 5, CHANGE-PLAN (g)) ----------------------------------------
+# StuVi I (10 Buick St, 2000) is three interconnected towers of 18, 15 and 9 storeys on a common
+# base with two courtyards (BU Bridge 1998, READ): the OSM outline is an H of two north-south slabs
+# joined by a cross block, so the pieces are the east slab (on Buick St, nearest Comm Ave), the
+# cross block and the west slab, the roofline stepping down twice away from Comm Ave. 195 ft
+# (59.4 m) to the top (BU IMP 2012, READ). Cladding is not resolved: it keeps the buff brick.
+# StuVi II (33 Harry Agganis Way, 2009) is two towers on one core: 26 storeys north, 19 south
+# (READ), the shorter one in a darker terracotta (READ; colours not resolved). Height: the plan
+# gives 86.6 m (BU IMP, 284 ft) or 99 m (CTBUH, architectural); the more modest 86.6 m is used.
+# Each cut is a line through two (lng, lat) points, drawn so the piece listed first is on its left.
+STUVI_FLOOR = 3.2              # m per storey, StuVi I (18 storeys to the 57.4 m roof)
+STUVI1_TOP = 56.9              # Volume.top of the 18-storey tower: eave 57.4, parapet to 59.4 (195 ft)
+STUVI1_PARAPET = 2.0
+STUVI1_CUTS = (((-71.1158624, 42.3522986), (-71.1159111, 42.3520711)),   # east slab | cross block
+               ((-71.1160607, 42.3527699), (-71.1161398, 42.3524155)))   # cross block | west slab
+STUVI1_STOREYS = (18, 15, 9)   # east slab, cross block, west slab
+STUVI2_CUT = ((-71.1176342, 42.3532438), (-71.1179944, 42.3532869))      # south tower | north tower
+STUVI2_TOP = 84.1              # Volume.top of the 26-storey north tower: eave 84.6, parapet to 86.6 m (284 ft)
+STUVI2_PARAPET = 2.0
+STUVI2_STOREYS = (19, 26)      # south, north
+STUVI_CROWN_ON = (16.5, 23.5)  # StuVi II level 26 (lounge / event floor): a bright crown band
+STUVI_LOBBY_ON = (15.0, 25.5)  # the glazed lobby and study levels
+
+
+class _WestCtx:
+    """The real ctx, except that the other pieces of a building split into towers count as
+    neighbours, so where two pieces touch the lower one's wall is a blank shared wall and the
+    taller one's has windows only above the lower roof."""
+
+    def __init__(self, ctx, pieces):
+        self._ctx = ctx
+        self._pieces = pieces  # [(key, ring, top)]
+        self.heights = dict(ctx.heights)
+        self.heights.update({k: t for k, _, t in pieces})
+
+    def footprint_at(self, p, exclude=()):
+        for key, ring, _ in self._pieces:
+            if key not in exclude and point_in_ring(p, ring):
+                return key
+        return self._ctx.footprint_at(p, exclude)
+
+    def __getattr__(self, name):
+        return getattr(self._ctx, name)
+
+
+def _west_split(ctx, ring, cuts):
+    """ring cut by the lines `cuts` (each two (lng, lat) points) into len(cuts) + 1 pieces: what
+    lies left of the first cut (looking from its first point to its second), then what of the rest
+    lies left of the second, and so on, and last what is left over."""
+    pieces, rest = [], ring
+    for P, Q in cuts:
+        p, q = ctx.frame.to_local(*P), ctx.frame.to_local(*Q)
+        a, b = q[1] - p[1], -(q[0] - p[0])
+        c = -(a * p[0] + b * p[1])
+        pieces.append(clean_ring(clip_halfplane(rest, a, b, c)))      # left: a*x + b*y + c <= 0
+        rest = clean_ring(clip_halfplane(rest, -a, -b, -c))
+    pieces.append(rest)
+    pieces = [oriented(r, True) for r in pieces if len(r) >= 3 and abs(signed_area(r)) > 20]
+    # Split each edge where a corner of another piece lies on it, so a wall only part of which
+    # touches a neighbouring piece becomes a shared stretch and a free (windowed) stretch.
+    out = []
+    for k, r in enumerate(pieces):
+        others = [p for j, o in enumerate(pieces) if j != k for p in o]
+        nr = []
+        for i in range(len(r)):
+            a, c = r[i], r[(i + 1) % len(r)]
+            L = dist(a, c)
+            nr.append(a)
+            if L < 1.0:
+                continue
+            on = []
+            for p in others:
+                t = ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / (L * L)
+                if 0.02 < t < 0.98 and point_seg_dist(p, a, c)[0] < 0.1:
+                    on.append((t, (a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)))
+            nr += [q for _, q in sorted(on)]
+        out.append(nr)
+    return out
+
+
+# src/citylights-windows.js keeps only a seeded share of the lit quads (about half of each
+# material; low shopfront panes always). A band that must read as one even plane is therefore laid
+# as WEST_LIT_COPIES stacked copies a centimetre apart, so nearly every wall shows it.
+WEST_LIT_COPIES = 4
+
+
+def _west_plate(ctx, a, b, nrm, out, y0, y1, mat, on, copies=WEST_LIT_COPIES):
+    for k in range(copies):
+        _lit_quad(ctx, a, b, nrm, out + 0.01 * k, 0.02, 0.98, y0, y1, mat, [on])
+
+
+def _west_lit_band(ctx, v, rings_o, y0, y1, mat, on, out=0.2, copies=WEST_LIT_COPIES, above=False):
+    """An even lit band (one plate per wall) round a volume's walls between y0 and y1, except
+    party walls (or with `above`, only walls against a neighbour reaching that high)."""
+    if ctx.lit is None:
+        return
+    for ro, fl in zip(rings_o, v.edges):
+        n = len(ro)
+        for i in range(n):
+            a, b = ro[i], ro[(i + 1) % n]
+            if (fl[i][0] and (not above or fl[i][1] > y0)) or dist(a, b) < 1.0:
+                continue
+            _west_plate(ctx, a, b, right_normal(a, b), out, y0, y1, mat, on, copies)
+
+
 def landmark_stuvi(mesh, b, ctx, rng, vols):
-    """StuVi I (2000) and StuVi II (Cannon Design, 2009: terracotta rainscreen and metal panels,
-    full-height bedroom windows, glazed lobby and top activity floor)."""
-    top = 0
+    """StuVi I as three towers and StuVi II as two (see the constants above)."""
+    v0 = vols[0]
+    ring = v0.rings[0]
     stuvi2 = b.ref == "way/155291470"
-    for v in vols:
-        v.style = "buff"
-        v.bands = (B_TERRA, B_LOBBY, 2.6) if stuvi2 else (B_BUFF, B_LOBBY, 3.0)
-        v.top_band = B_GLASS
-        v.parapet = 1.6
+    if stuvi2:
+        rings = _west_split(ctx, ring, (STUVI2_CUT,))
+        storeys = STUVI2_STOREYS
+        floor = (STUVI2_TOP + roof_up(STUVI2_TOP) + 0.2) / STUVI2_STOREYS[1]
+        tops = [STUVI2_TOP - (STUVI2_STOREYS[1] - n) * floor for n in storeys]
+    else:
+        rings = _west_split(ctx, ring, STUVI1_CUTS)
+        storeys = STUVI1_STOREYS
+        tops = [STUVI1_TOP - (STUVI1_STOREYS[0] - n) * STUVI_FLOOR for n in storeys]
+    if len(rings) != len(storeys):  # the outline changed: one prism, as before
+        rings, storeys, tops = [ring], storeys[-1:] if stuvi2 else storeys[:1], tops[-1:] if stuvi2 else tops[:1]
+    tint = v0.tint or f"facade_{h32(v0.key) % len(FACADE_TINTS)}"
+    pieces = []
+    for k, (r, n, t) in enumerate(zip(rings, storeys, tops)):
+        v = Volume(f"{v0.key}#w{k}", [r], 0.0, t, n, "buff")
+        v.tags, v.use = v0.tags, v0.use
+        v.tint = tint
+        v.top_band = None
         v.mech = True
-        v.lit_share = 0.5
-        top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
+        if stuvi2:
+            north = n == STUVI2_STOREYS[1]
+            v.bands = (B_TERRA if north else B_WEST_1, B_LOBBY, 2.6)
+            v.parapet = STUVI2_PARAPET
+            if north:
+                v.top_band = B_GLASS        # level 26, glazed
+                v.rail = True               # its railed roof terrace
+                v.roof_mat = "trim_stone"   # precast pavers
+        else:
+            v.bands = (B_BUFF, B_LOBBY, 3.0)
+            v.parapet = STUVI1_PARAPET
+            if n == STUVI1_STOREYS[0]:
+                v.top_band = B_GLASS        # floor 18: the multipurpose room over the river
+        v.door = n == max(storeys)
+        pieces.append(v)
+    wctx = _WestCtx(ctx, [(v.key, v.rings[0], v.top) for v in pieces])
+    top = 0
+    for v in pieces:
+        top = max(top, build_volume(mesh, v, wctx, {b.ref}, rng))
+        if ctx.lit is not None:
+            rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+                       for r, fl in zip(v.rings, v.edges)]
+            ys = storey_lines(v, -0.2, v.top + roof_up(v.top))
+            _west_lit_band(ctx, v, rings_o, 0.3, ys[1] - 0.4, "lit_soft", STUVI_LOBBY_ON, copies=1)  # a shopfront: always kept
+            if v.top_band == B_GLASS and stuvi2:
+                _west_lit_band(ctx, v, rings_o, ys[-2] + 0.3, ys[-1] - 0.3, "lit_soft", STUVI_CROWN_ON, above=True)
     return top
+
+
+# Agganis Arena's frontage (repo survey, street-life-and-night.md: flagpoles projecting at an angle
+# from the facade between window bays, narrow vertical banners in crimson, blue and green; the b5
+# count and spacing are not resolved): one pole on the middle pier of each segment of the curved Comm
+# Ave front outside the entrance pavilion. Plain colour fields, no emblems or text.
+ARENA_FLAG = (9.6, 4.0, 30.0, 0.9, 3.6)    # foot height on the wall, pole length, rake above level (deg), banner width, drop
+ARENA_FLAG_COLOURS = ("west_crimson", "west_blue", "west_green")
+ARENA_ENTRANCE_ON = (16.0, 23.5)           # the glazed entrance pavilion after dark
+
+
+def _arena_flags(mesh, info, bay, avoid):
+    yb, length, rake, bw, drop = ARENA_FLAG
+    ca, sa = math.cos(math.radians(rake)), math.sin(math.radians(rake))
+    k = 0
+    for e in info:
+        if e["party"] or not e["outer"] or e["n"][1] > -0.35:
+            continue
+        nb = int(round(e["L"] / bay))
+        if nb < 2:
+            continue
+        a, c, n = e["a"], e["b"], e["n"]
+        t = (nb // 2) / nb
+        foot = (a[0] + (c[0] - a[0]) * t + n[0] * 0.05, a[1] + (c[1] - a[1]) * t + n[1] * 0.05)
+        if avoid(foot):
+            continue
+        d = (n[0] * ca, sa, n[1] * ca)          # (east, up, north)
+        side = (-n[1], 0.0, n[0])
+        up2 = (d[1] * side[2] - d[2] * side[1], d[2] * side[0] - d[0] * side[2], d[0] * side[1] - d[1] * side[0])
+
+        def P(s, u=0.0, w=0.0):
+            return (foot[0] + d[0] * s + side[0] * u + up2[0] * w, yb + d[1] * s + up2[1] * w,
+                    -(foot[1] + d[2] * s + side[2] * u + up2[2] * w))
+        r = 0.06
+        for (u0, w0), (u1, w1) in (((-r, -r), (r, -r)), ((r, -r), (r, r)), ((r, r), (-r, r)), ((-r, r), (-r, -r))):
+            want = ((u0 + u1) * side[0] + (w0 + w1) * up2[0], (w0 + w1) * up2[1], -((u0 + u1) * side[2] + (w0 + w1) * up2[2]))
+            _face_toward(mesh, "west_pole", [P(0, u0, w0), P(0, u1, w1), P(length, u1, w1), P(length, u0, w0)], want)
+        s0, s1 = length - 0.25 - bw / ca, length - 0.25
+        q0, q1 = P(s0, 0, -0.08), P(s1, 0, -0.08)
+        quad = [q0, q1, (q1[0], q1[1] - drop, q1[2]), (q0[0], q0[1] - drop, q0[2])]
+        mat = ARENA_FLAG_COLOURS[k % len(ARENA_FLAG_COLOURS)]
+        _face_toward(mesh, mat, quad, (side[0], 0.0, -side[2]))
+        _face_toward(mesh, mat, quad, (-side[0], 0.0, side[2]))
+        k += 1
 
 
 def landmark_arena(mesh, b, ctx, rng, vols):
@@ -4635,6 +4874,9 @@ def landmark_arena(mesh, b, ctx, rng, vols):
     v.parapet = 0.6
     v.cornice = True
     v.lit_share = 0.35
+    # After dark the bowl's brick wall and roof stay dark (b5 chunk 7: on a non-event night the
+    # darkest large object on the corridor); only the glazed entrance pavilion glows (below).
+    v.use = "none"
     rings_o = [offset_ring(r, wall_out(eave)) for r in v.rings]
     y_eave = eave + roof_up(eave)
     info, ys = build_walls(mesh, v, ctx, rings_o, -0.2, y_eave, {b.ref})
@@ -4719,10 +4961,11 @@ def landmark_arena(mesh, b, ctx, rng, vols):
         nb = float(max(1, round(dist(a, bb) / 3.0)))
         nrm = right_normal(a, bb)
         mesh.wall("glassfacade_0", a, bb, -0.2, 5.5, (0.0, nb, lvb, lvt))
-        light_windows(ctx, v, B_LOBBY, a, bb, -0.2, 5.5, int(nb), nrm)
         for y0, y1 in ((5.5, 10.0), (10.0, 14.5), (14.5, ptop)):
             mesh.wall("glassfacade_0", a, bb, y0, y1, (0.0, nb, vb, vt))
-            light_windows(ctx, v, B_GLASS, a, bb, y0, y1, int(nb), nrm)
+        if ctx.lit is not None:  # lobby and box office: one even, bright plane per side, no floor banding
+            _lit_quad(ctx, a, bb, nrm, 0.12, 0.01, 0.99, 0.2, 4.9, "lit_soft", [ARENA_ENTRANCE_ON])
+            _west_plate(ctx, a, bb, nrm, 0.12, 4.9, ptop - 0.5, "lit_soft", ARENA_ENTRANCE_ON)
     mesh.box("trim_metal", pc, east, pw / 2 + 0.6, pd / 2 + 0.6, ptop, ptop + 1.2, top_mat="roof_light")
     # canopy over the Comm Ave doors and the sign band above it
     cc = (pc[0] + south[0] * (pd / 2 + 2.0), pc[1] + south[1] * (pd / 2 + 2.0))
@@ -4732,6 +4975,9 @@ def landmark_arena(mesh, b, ctx, rng, vols):
     mesh.box("glass_dark", band_c, east, pw / 2 - 0.5, 0.25, 15.2, 18.0, top_mat="glass_dark")
     sign_text(mesh, ctx.lit, "AGGANIS ARENA",
               (band_c[0] + south[0] * 0.25, band_c[1] + south[1] * 0.25), east, south, 15.6, 2.0)
+    # angled flagpoles with plain banners on the piers of the curved Comm Ave front, either side of
+    # the pavilion
+    _arena_flags(mesh, info, v.bands[2], lambda p: abs((p[0] - pc[0]) * east[0] + (p[1] - pc[1]) * east[1]) < pw / 2 + 1.5)
     # loading docks on Harry Agganis Way: the west wall, up towards the back, away from the corner
     east_edges = [e for e in info if e["n"][0] < -0.7 and e["L"] > 15]
     for e in east_edges[:1]:
@@ -5876,19 +6122,29 @@ FT = 0.3048
 FENWAY_HOME = (-71.097761, 42.346236)
 FENWAY_CF_BEARING = 43.8
 # The light towers: (lng, lat of the mast, top of its lamp bank in metres, lamp heads across,
-# rows). Three atop the Green Monster, one behind the centre-field bleachers, one over the
-# right-field grandstand and three on the grandstand roof down the lines (none straight behind
-# home plate, where it would stand in the view from behind the plate).
+# rows, foot of the mast or None for the stand's roof). SEVEN (NRHP 12000069, READ; b5 chunk 5),
+# with four or five rows of lamps: two heavy stanchions standing in the Lansdowne Street sidewalk
+# under the overhang behind the Green Monster, rising above the left-field seats (READ; lower than
+# the rest, ESTIMATE), one behind the centre-field bleachers (it carries the pitch clock), one over
+# the right-field grandstand and three on the grandstand roof down the lines (positions ESTIMATE;
+# none straight behind home plate, where it would stand in the view from behind the plate).
 FENWAY_LIGHTS = [
-    (-71.097668, 42.347118, 44.0, 8, 4),  # Monster, left field
-    (-71.097351, 42.347118, 46.0, 8, 4),  # Monster, left-centre
-    (-71.097035, 42.347118, 44.0, 8, 4),  # Monster, at the centre-field end
-    (-71.096098, 42.346879, 42.0, 8, 4),  # behind the bleachers
-    (-71.096366, 42.346151, 36.0, 6, 3),  # right-field grandstand
-    (-71.097400, 42.345808, 40.0, 8, 4),  # roof, first-base side
-    (-71.098410, 42.346313, 40.0, 8, 4),  # roof, third-base side
-    (-71.098300, 42.346807, 40.0, 8, 4),  # roof, third base towards left field
+    (-71.0975094, 42.3471401, 38.0, 8, 4, 0.0),   # Lansdowne St sidewalk, left field
+    (-71.0971809, 42.3471401, 38.0, 8, 4, 0.0),   # Lansdowne St sidewalk, left-centre
+    (-71.096098, 42.346879, 42.0, 8, 4, None),    # behind the bleachers
+    (-71.096366, 42.346151, 36.0, 6, 4, None),    # right-field grandstand
+    (-71.097400, 42.345808, 40.0, 8, 5, None),    # roof, first-base side
+    (-71.098410, 42.346313, 40.0, 8, 5, None),    # roof, third-base side
+    (-71.098300, 42.346807, 40.0, 8, 4, None),    # roof, third base towards left field
 ]
+# Lansdowne Street (b5 chunk 5, READ): at the sidewalk a brick wall with louvred openings, a
+# metal-framed wall above, and behind the Monster a steel seating structure cantilevered over the
+# sidewalk (the OSM outline's strip north of the wall line); no green wall shows from outside, only
+# blank (backlit) advertising panels on top of the left-field seats.
+FENWAY_LANSDOWNE = "Lansdowne Street"
+FENWAY_OVERHANG = 8.0           # underside of the cantilevered seating structure (m), ESTIMATE
+FENWAY_POST = 3.3               # steel posts of the metal-framed wall
+FENWAY_PANELS = (1.6, 5.2, 7.5, 1.0)   # ad panels on the Monster seats: bottom and top over the stand roof, width, gap
 # When the floodlights burn, on the lit mesh's 12..36 h axis: from late afternoon (the layer's
 # daylight fade keeps them dark until dusk) to 11:30 PM, when a night game has let out.
 FENWAY_LIGHTS_ON = (15.0, 23.5)
@@ -6084,6 +6340,103 @@ def _complement(gaps):
     return out
 
 
+def _ballpark_lansdowne(ctx, outline, outline_o):
+    """Edges of the outline on Lansdowne Street (facing it, within 15 m of it), and of those the
+    overhang fronts: a long edge whose neighbours are short jogs back from the street, so the
+    strip between it and the wall line behind is the sidewalk under the cantilevered seats."""
+    on = len(outline)
+    lans, over = set(), set()
+    for i in range(on):
+        a, c = outline[i], outline[(i + 1) % on]
+        if dist(a, c) < 0.5:
+            continue
+        n = right_normal(a, c)
+        mid = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
+        if n[1] > 0.7 and ctx.nearest_street(mid, FENWAY_LANSDOWNE)[0] < 15.0:
+            lans.add(i)
+    for i in sorted(lans):
+        p, nx = (i - 1) % on, (i + 1) % on
+        a, c = outline[i], outline[nx]
+        if dist(a, c) < 20.0 or dist(outline[p], a) > 6.0 or dist(c, outline[(i + 2) % on]) > 6.0:
+            continue
+        n = right_normal(a, c)
+        back0 = (outline[p][0] - a[0]) * n[0] + (outline[p][1] - a[1]) * n[1]
+        back1 = (outline[(i + 2) % on][0] - c[0]) * n[0] + (outline[(i + 2) % on][1] - c[1]) * n[1]
+        if back0 < -1.5 and back1 < -1.5:
+            over.add(i)
+            lans.update((p, nx))
+    return lans, over
+
+
+def _ballpark_lansdowne_walls(mesh, ctx, outline_o, lans, over, ys, H, facade):
+    """Lansdowne Street: brick and louvres at the sidewalk, a metal-framed wall above (dark steel
+    behind light posts), and the overhang: its jogs and front from FENWAY_OVERHANG up, a steel
+    underside over the sidewalk, and blank advertising panels on the seats over it (lit after dark,
+    facing the field)."""
+    on = len(outline_o)
+    Y_O = FENWAY_OVERHANG
+    jogs = {j for i in over for j in ((i - 1) % on, (i + 1) % on)}
+    bv0, bv1 = band_v(B_WEST_2)
+
+    def framed(a, c, y0, y1):  # the metal-framed wall: dark steel, light posts
+        L = dist(a, c)
+        mesh.wall("west_steel", a, c, y0, y1)
+        if L < 2.0:
+            return
+        eu = ((c[0] - a[0]) / L, (c[1] - a[1]) / L)
+        n = right_normal(a, c)
+        k = max(1, round(L / FENWAY_POST))
+        for m in range(k + 1):
+            t = m / k
+            p = (a[0] + (c[0] - a[0]) * t + n[0] * 0.12, a[1] + (c[1] - a[1]) * t + n[1] * 0.12)
+            mesh.box("trim_metal", p, eu, 0.14, 0.12, y0, y1)
+        mesh.box("trim_metal", ((a[0] + c[0]) / 2 + n[0] * 0.12, (a[1] + c[1]) / 2 + n[1] * 0.12), eu, L / 2, 0.12, y1 - 0.3, y1)
+
+    def base(a, c, y1):  # brick with louvred openings
+        L = dist(a, c)
+        uv = (0.0, float(max(1, round(L / 3.3))), bv0, bv1) if L > 1.8 else (BLANK_U[0], BLANK_U[1], bv0, bv1)
+        mesh.wall(facade, a, c, ys[0], y1, uv)
+        mesh.wall("trim_stone", a, c, y1 - 0.25, y1 + 0.05)
+
+    for i in sorted(lans):
+        a, c = outline_o[i], outline_o[(i + 1) % on]
+        if dist(a, c) < 0.05:
+            continue
+        if i in jogs:
+            mesh.wall("west_steel", a, c, Y_O, H)
+        elif i in over:
+            mesh.wall("west_steel", a, c, Y_O, H + 1.1)
+        else:
+            base(a, c, ys[1])
+            framed(a, c, ys[1], H - 0.7)
+            mesh.wall("trim_metal", a, c, H - 0.7, H)
+    for i in sorted(over):
+        p0, a, c, p3 = outline_o[(i - 1) % on], outline_o[i], outline_o[(i + 1) % on], outline_o[(i + 2) % on]
+        # the wall line behind the sidewalk, under the overhang
+        base(p0, p3, ys[1])
+        framed(p0, p3, ys[1], Y_O)
+        mesh.flat("west_steel", [oriented([p0, a, c, p3], True)], Y_O, False)
+        # blank advertising panels on posts along the back of the Monster seats
+        L = dist(a, c)
+        eu = ((c[0] - a[0]) / L, (c[1] - a[1]) / L)
+        n = right_normal(a, c)
+        y0, y1, w, gap = H + FENWAY_PANELS[0], H + FENWAY_PANELS[1], FENWAY_PANELS[2], FENWAY_PANELS[3]
+        k = int((L - 2.0 + gap) // (w + gap))
+        if k < 1:
+            continue
+        s0 = (L - k * w - (k - 1) * gap) / 2
+        for m in range(k):
+            t0, t1 = s0 + m * (w + gap), s0 + m * (w + gap) + w
+            q0 = (a[0] + eu[0] * t0 - n[0] * 0.6, a[1] + eu[1] * t0 - n[1] * 0.6)
+            q1 = (a[0] + eu[0] * t1 - n[0] * 0.6, a[1] + eu[1] * t1 - n[1] * 0.6)
+            mesh.wall("west_panel", q0, q1, y0, y1)
+            mesh.wall("west_panel", q1, q0, y0, y1)
+            for q in (q0, q1):
+                mesh.box("trim_metal", q, eu, 0.1, 0.1, H + 1.1, y0)
+            if ctx.lit is not None:  # backlit, facing the field
+                _lit_quad(ctx, q1, q0, (-n[0], -n[1]), 0.06, 0.02, 0.98, y0 + 0.1, y1 - 0.1, "lit_neutral", [FENWAY_LIGHTS_ON])
+
+
 def landmark_ballpark(mesh, b, ctx, rng, vols):
     """Fenway Park (1912), modest. OSM maps the stands as one ring wrapped round the field (open to
     the outside through a narrow gap in right-centre). From the field's edge a raked seating bowl
@@ -6091,9 +6444,10 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     where the stand is too thin for seats (left field, along Lansdowne Street) the bowl is a sheer
     wall instead: the Green Monster, 37 ft (11.3 m). The deep grandstands behind home plate and down
     the lines carry a roofed upper deck (suites and press box under an overhanging metal roof).
-    Eight light towers (FENWAY_LIGHTS) stand on that roof, atop the Monster and behind the
-    bleachers, their floodlights lit after dark. Outside: red brick, three storeys, the ground
-    floor arcaded. The field is a real-size diamond from home plate (FENWAY_HOME) in the south-west
+    Seven light towers (FENWAY_LIGHTS) stand on that roof, behind the bleachers and in the Lansdowne
+    Street sidewalk, their floodlights lit after dark. Outside: red brick, three storeys, the ground
+    floor arcaded; on Lansdowne Street brick and louvres, open steel and the seats cantilevered over
+    the sidewalk (_ballpark_lansdowne_walls); the upper deck metal-clad with glass bays. The field is a real-size diamond from home plate (FENWAY_HOME) in the south-west
     corner, centre field to the north-east (_ballpark_field).
     Mapbox Standard draws its own (white) Fenway Park; the manifest's `clip` hides it. The
     manifest's `floodlights` give the app the lamps' glow points, their schedule and the field."""
@@ -6173,8 +6527,9 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     on = len(outline)
     outline_o = offset_ring_var(outline, [0.0 if {outline[i], outline[(i + 1) % on]} == set(chord) else WALL_OUT
                                           for i in range(on)])
+    lans, over = _ballpark_lansdowne(ctx, outline, outline_o)
     for i in range(on):
-        if {outline[i], outline[(i + 1) % on]} == set(chord):
+        if {outline[i], outline[(i + 1) % on]} == set(chord) or i in lans:
             continue
         a, c = outline_o[i], outline_o[(i + 1) % on]
         L = dist(a, c)
@@ -6185,6 +6540,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
             vb, vt = band_v(band)
             mesh.wall(facade, a, c, ys[k], ys[k + 1], (u0, u1, vb, vt))
         mesh.wall("trim_stone", a, c, H - 0.7, H)
+    _ballpark_lansdowne_walls(mesh, ctx, outline_o, lans, over, ys, H, facade)
     # 4. The bowl: padded wall, then NROWS rows of green seats on stepped terraces up to the
     #    concourse roof, with a concrete cross-aisle walkway part way up and
     #    stair aisles every AISLE_EVERY metres along the field. Where the stand is too thin for seats
@@ -6253,16 +6609,23 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
                 tm = (r + 0.55) / NROWS  # where people sit
                 seat_runs(lerp(a, sa, tm), lerp(c, sc, tm), gaps, y1, facing, 0)
     mesh.flat("roof_gravel", [oriented(outline_o, True), oriented(back, False)], H, True)
-    # 5. Upper deck: glazed suites and press box facing the field, brick behind, a metal roof
-    #    overhanging the upper rows.
+    # 5. Upper deck: glazed suites and press box facing the field, the metal-clad upper level behind,
+    #    a metal roof overhanging the upper rows.
     vb, vt = band_v(B_BRICK)
+    suites = Volume(f"{b.ref}#suites", [ring], 0.0, H_UP, 4, "metal")
+    suites.use = "glass"
     for k in range(m - 1):
         if not (width[k] and width[k + 1]):
             continue
         fa, fc, ba, bc = back[k], back[k + 1], rear[k], rear[k + 1]
         mesh.wall("glass_dark", fa, fc, H, H + 3.6)
         mesh.wall("trim_concrete", fa, fc, H + 3.6, H_UP)
-        mesh.wall(facade, bc, ba, H, H_UP, (0.0, float(max(1, round(dist(ba, bc) / 3.3))), vb, vt))
+        # the metal-clad upper level with glass bays (2003-09) on the outside of the deck
+        nbu = max(1, round(dist(ba, bc) / 4.0))
+        wb, wt = band_v(B_WEST_3)
+        mesh.wall(facade, bc, ba, H, H + 0.4)
+        mesh.wall(facade, bc, ba, H + 0.4, H_UP, (0.0, float(nbu), wb, wt))
+        light_windows(ctx, suites, B_WEST_3, bc, ba, H + 0.4, H_UP, nbu, right_normal(bc, ba), floor=3)
         _face_up(mesh, "roof_metal", [(fa[0], H_UP, -fa[1]), (fc[0], H_UP, -fc[1]), (bc[0], H_UP, -bc[1]), (ba[0], H_UP, -ba[1])])
         oa = (fa[0] + rn[k][0] * 4.0, fa[1] + rn[k][1] * 4.0)
         oc = (fc[0] + rn[k][0] * 4.0, fc[1] + rn[k][1] * 4.0)
@@ -6296,12 +6659,14 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     deck = [[back[k], back[k + 1], rear[k + 1], rear[k]] for k in range(m - 1) if width[k] and width[k + 1]]
     top = H_UP
     lamps = []
-    for lng, lat, mast_top, cols, rows in FENWAY_LIGHTS:
+    for lng, lat, mast_top, cols, rows, foot in FENWAY_LIGHTS:
         q = ctx.frame.to_local(lng, lat)
         if not poly_contains([outline], q):
             continue
-        base = H_UP if any(point_in_ring(q, quad) for quad in deck) else H
+        base = foot if foot is not None else H_UP if any(point_in_ring(q, quad) for quad in deck) else H
         lamps.append(_floodlight(mesh, ctx.lit, q, base, mast_top, aim, cols, rows))
+        if base < 1.0:  # a stanchion standing in the sidewalk
+            ctx.record([(q[0] + sx * 0.5, q[1] + sy * 0.5) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 0.0, mast_top)
         top = max(top, mast_top)
     # 7. The field: a real-size diamond (see _ballpark_field).
     _ballpark_field(mesh, F, hp, ax)
@@ -6359,13 +6724,16 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     ctx.seating = {"rows": [(*ctx.frame.to_lnglat(x0, y0), *ctx.frame.to_lnglat(x1, y1), y, n,
                              round(math.degrees(math.atan2(fx, fy)), 1), sec) for x0, y0, x1, y1, y, n, (fx, fy), sec in seat_rows],
                    "total": sum(r[5] for r in seat_rows)}
-    ctx.record(ring, 0.0, H)
+    # Collision: the whole bowl, except the sidewalk under the Lansdowne Street overhang.
+    cut = {p for i in over for p in (outline[i], outline[(i + 1) % on])}
+    ctx.record([p for p in ring if p not in cut] if cut else ring, 0.0, H)
     ctx.clip = offset_ring(convex_hull(ring), 3.0)
     return top
 
 
 WHOOP_BRICK_TOP = 26.0   # six brick storeys (a tall shopfront floor and five office floors)
 WHOOP_TOP = 33.5         # two glass storeys set back on top
+WHOOP_BASE_ON = (15.0, 24.0)  # the luminous ground-floor band, dusk to midnight
 
 
 def landmark_whoop(mesh, b, ctx, rng, vols):
@@ -6402,6 +6770,14 @@ def landmark_whoop(mesh, b, ctx, rng, vols):
             v.cornice = False
             v.parapet = 0.6
         top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
+        if k == 0 and ctx.lit is not None:
+            # After dark an even, continuous warm band behind the ground-floor glass, brighter
+            # than the shopfronts either side (b5 chunk 7, ESTIMATE): one plate per street wall,
+            # just in front of the shop windows' own lights, under the sign band.
+            rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+                       for r, fl in zip(v.rings, v.edges)]
+            ys = storey_lines(v, -0.2, v.top + roof_up(v.top))
+            _west_lit_band(ctx, v, rings_o, 0.4, ys[1] - (ys[1] + 0.2) * 12 / BAND_H - 0.2, "lit_soft", WHOOP_BASE_ON, out=0.16, copies=1)
     return top
 
 
@@ -6482,6 +6858,16 @@ LANDMARKS.update({
 HEIGHT_OVERRIDES.update({
 })
 LANDMARK_FN.update({"gsu": landmark_gsu})
+
+# ---- West-end landmarks: StuVi I and II, Agganis Arena, Fenway Park, One Kenmore Square ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+    "way/29927783": STUVI1_TOP,    # StuVi I: B+18, 195 ft (59.4 m) to the top (BU IMP 2012); landmark_stuvi steps it
+    "way/155291470": STUVI2_TOP,   # StuVi II: B+26, 284 ft (86.6 m) (BU IMP 2012), the more modest of two READ figures
+})
+LANDMARK_FN.update({
+})
 
 
 # ------------------------------------------------------------------------------------------------
