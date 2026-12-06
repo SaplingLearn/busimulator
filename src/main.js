@@ -95,6 +95,7 @@ const ctx = {
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
+const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 const culling = await createCulling(ctx);
 ctx.roadnet = await loadRoadnet(ctx);
@@ -143,6 +144,9 @@ function tick(now) {
 
   ctx.clock.update(dt);
   player.update(dt);
+  // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
+  ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
+  if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
