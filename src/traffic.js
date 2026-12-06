@@ -195,6 +195,16 @@ export async function createTraffic(ctx) {
     sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
   const env = { people: ctx.obstacles ?? null, trains: boxes, visible };
+  // Under a bridge deck (lane.under): the ground is flat and the deck is painted over the road
+  // below, so a vehicle down there is neither drawn nor in anyone's way on the deck.
+  const netLanes = net.lanes;
+  const underDeck = (i) => {
+    const u = netLanes[sim.lane[i]].under;
+    if (!u) return false;
+    const s = sim.s[i];
+    for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
+    return false;
+  };
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, snapped = false, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');
   const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
@@ -237,7 +247,7 @@ export async function createTraffic(ctx) {
       const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       if (d2 > D2) continue;
       const t = sim.type[i];
-      if (!visible(x, z, sim.len[i] / 2 + 1)) continue;
+      if (!visible(x, z, sim.len[i] / 2 + 1) || underDeck(i)) continue;
       if (t === ARTIC) {
         put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i], ARTIC_FRONT / TYPES[BUS].len);
         put(ARTIC, sim.x2[i], sim.z2[i], sim.h2[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i]);
@@ -282,7 +292,7 @@ export async function createTraffic(ctx) {
         vehicles.x[nv] = x; vehicles.z[nv] = z; vehicles.heading[nv] = h; vehicles.speed[nv] = v; vehicles.kind[nv] = sim.type[i]; nv++;
       }
       const dx = x - fx, dz = z - fz;
-      if (dx * dx + dz * dz > R2) continue;
+      if (dx * dx + dz * dz > R2 || underDeck(i)) continue;
       if (sim.type[i] === ARTIC) {
         ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus);
         const g = sim.h2[i];

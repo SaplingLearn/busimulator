@@ -2919,6 +2919,44 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
 // =================================================================================================
 // output: renumber live lanes, pack
 // =================================================================================================
+// Under a deck: the ground is drawn flat, layer over layer, so a bridge's surface hides the road
+// beneath it but not the vehicles on that road. The turnpike's traffic drove across the Comm Ave
+// deck, through the tracks. Per lane, the stretches (s0, s1 pairs) that lie under a higher road or
+// under the tracks where those are higher; the renderer leaves vehicles out there.
+{
+  const o = {};
+  const prevOf = new Map();
+  for (const l of lanes) if (alive[l.id]) for (const j of l.next) { if (!prevOf.has(j)) prevOf.set(j, []); prevOf.get(j).push(l.id); }
+  let nUnder = 0, mUnder = 0;
+  for (const l of lanes) {
+    if (!alive[l.id]) continue;
+    const c = cumOf(l.pts), L = c[c.length - 1], runs = [];
+    // (a road that carries on to the deck, or meets it at a junction, is not under it: nothing
+    // within two lanes of this one counts)
+    const own = new Set([l.from, l.to]);
+    for (const a of [...l.next, ...(prevOf.get(l.id) ?? [])]) { own.add(lanes[a].from); own.add(lanes[a].to); for (const b of [...lanes[a].next, ...(prevOf.get(a) ?? [])]) { own.add(lanes[b].from); own.add(lanes[b].to); } }
+    for (let d = 0; d <= L; d += 2) {
+      const p = pointAt(l.pts, d, c);
+      let hit = false;
+      for (const id of laneSegGrid.query(p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10)) {
+        const ls = laneSegs[id];
+        if (ls.l.layer <= l.layer || !alive[ls.l.id] || own.has(ls.l.from) || own.has(ls.l.to)) continue;
+        const ax = ls.b[0] - ls.a[0], az = ls.b[1] - ls.a[1], t = clamp(((p[0] - ls.a[0]) * ax + (p[1] - ls.a[1]) * az) / (ax * ax + az * az || 1), 0, 1);
+        if (Math.hypot(p[0] - ls.a[0] - ax * t, p[1] - ls.a[1] - az * t) < ls.l.width / 2 + 5) { hit = true; break; } // (+ the kerb strip and the sidewalk)
+      }
+      if (!hit) {
+        const s = T.project(p[0], p[1]).s;
+        if (s > T.D.cutLength && s < T.length - 1) { const q = T.at(s, o); hit = (q.layer ?? 0) > l.layer && Math.hypot(p[0] - q.x, p[1] - q.z) < q.h + T.D.fenceOffset + 1; }
+      }
+      if (!hit) continue;
+      if (runs.length && d - runs[runs.length - 1] <= 14) runs[runs.length - 1] = d; else runs.push(d, d); // (gaps between two carriageways close)
+    }
+    if (!runs.length) continue;
+    for (let k = 0; k < runs.length; k += 2) { runs[k] = Math.max(0, runs[k] - 5); runs[k + 1] = Math.min(L, runs[k + 1] + 5); mUnder += runs[k + 1] - runs[k]; }
+    l.under = runs; nUnder++;
+  }
+  console.log(`under a deck: ${nUnder} lanes, ${mUnder.toFixed(0)} m`);
+}
 const laneMap = new Int32Array(lanes.length).fill(-1);
 const liveList = lanes.filter((l) => alive[l.id]);
 liveList.forEach((l, i) => { laneMap[l.id] = i; });
@@ -2941,6 +2979,7 @@ const outLanes = liveList.map((l) => {
     n: l.next.map((i) => laneMap[i]).filter((i) => i >= 0), f: nodeMap.get(l.from), t: nodeMap.get(l.to),
   };
   if (l.layer) o.y = l.layer;
+  if (l.under) o.u = l.under.map(r1);
   if (l.kind === 'lane') { o.e = l.edge; o.d = l.dir; o.i = l.idx; o.o = r1(l.off); }
   else { o.tn = TURN[l.turn]; o.sl = laneMap[l.src]; }
   if (l.bus) o.b = 1;
