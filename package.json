@@ -10,7 +10,7 @@
     "ground": "node tools/fetch_ground.mjs",
     "buildings": "python tools/make_building_models.py",
     "collision": "node tools/bake_collision.mjs",
-    "test": "node tools/test_collision.mjs"
+    "test": "node tools/test_collision.mjs && node tools/test_transit.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

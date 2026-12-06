@@ -1,0 +1,749 @@
+// Draws the Green Line B branch on Commonwealth Avenue and runs its trains.
+//
+//   const transit = buildTransit(groundData);  // the parsed ground.json (loadGround() returns it)
+//   scene.add(transit.group);
+//   collision.addWalls(transit.walls);          // windscreens + platform back fences only
+//   every frame: transit.update(clockSeconds)
+//
+// Where things go comes from src/transit-data.js (pure); where the trains are comes from
+// src/transit-schedule.js (pure). This file only builds meshes. Flat colours, no textures except
+// the station name boards, which are plain text drawn into a small canvas (white on dark green,
+// no roundel, no agency name).
+//
+// Draw calls (7):
+//   transit-static       every fixed opaque part, merged: ballast, ties, rails, platforms,
+//                        shelters, fences, poles, portal cut, tunnel mouth
+//   transit-cut-mask     resets the depth buffer over the open cut so it can be seen below y = 0
+//   transit-glass        windscreen glass and chain-link fabric (vertex alpha)
+//   transit-signs        the station name boards
+//   transit-wires        contact and messenger wires, droppers, stays (1-pixel lines, which read
+//                        at the low render resolution where thin geometry would vanish)
+//   transit-trains-a/b   instanced train sections (cab section with pantograph / without)
+//
+// The open cut: the world's ground is one flat plane that writes depth at y = 0 (ground.js), so
+// nothing below it shows. The cut mask is drawn right after that plane (renderOrder) and pushes
+// the depth back to the far plane over the cut's opening only; the cut's walls, floor and the
+// tunnel mouth are drawn next, then trains descend into it like anything else.
+//
+// Trains do not collide: they pass through the player without pushing (collision.js knows
+// nothing about them), the same as any other moving scenery here.
+
+import * as THREE from 'three';
+import { buildTransitLayout, DIMS, STOPS } from './transit-data.js';
+import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
+
+/** Flat colours (sRGB hex). Survey values from refs/survey/transit.json where it gives them. */
+export const TRANSIT_COLORS = {
+  ballast: 0x8e8c86,
+  ballastShoulder: 0x84827c,
+  tie: 0x6b5a46,
+  railTop: 0xb9bec2,
+  railSide: 0x6e6258,
+  cutFloor: 0x6d6c68,
+  concrete: 0xbab5ab,
+  concreteShade: 0x8a867e,
+  parapetRail: 0x8d9295,
+  tunnelMouth: 0x2a2b2c,
+  tunnelDeep: 0x050506,
+  platform: 0x505356,      // dark asphalt
+  platformBand: 0xe8b23a,  // broad yellow painted band
+  platformLip: 0xd6d1c6,   // pale concrete lip
+  platformFace: 0xb3aea4,
+  backFence: 0x1c1d1f,
+  shelterFrame: 0xc0392b,  // red posts and brackets
+  shelterRoof: 0xb8bcbe,
+  shelterRoofUnder: 0x9da2a5,
+  shelterRib: 0xa2a7aa,
+  screenFrame: 0x3e6b4f,   // dark green
+  bench: 0x2f6a45,
+  signBoard: 0x1f4d36,
+  cabinet: 0xb4b9bc,
+  cabinetVent: 0x5a5e61,
+  pole: 0x8a8f92,
+  fence: 0x2b2f30,
+  wire: 0x2a2a2a,
+  glass: 0xa9c6c0,
+  chainLink: 0x2b2f30,
+  // train
+  body: 0xc9cdd0,
+  band: 0x2e8b57,
+  windows: 0x2a2c2e,
+  door: 0x6f777c,
+  roofGear: 0x9ea3a6,
+  under: 0x2f3133,
+  bellows: 0x26282a,
+  pantograph: 0x3a3d40,
+  dest: 0xfff6d0,          // lit, blank
+  endAccent: 0xc0392b,
+  headlight: 0xf4f1e6,
+};
+
+const GLASS_ALPHA = 0.32;
+const CHAINLINK_ALPHA = 0.45;
+
+// train dimensions (one section; a car is two sections over an articulation, a train two cars)
+const SL = 11.2;            // section length
+const SW = 2.65;            // body width
+const ART = 0.5;            // articulation gap between the two sections of a car
+const COUPLE = 0.9;         // gap between the two cars
+const TRAIN_LENGTH = 4 * SL + 2 * ART + COUPLE;
+const MAX_TRAINS = 8;
+
+// ---------------------------------------------------------------------------------------------
+// geometry builder: non-indexed triangles, a flat normal per triangle, a colour per vertex
+
+const _c = new THREE.Color();
+function rgb(hex, a = null) {
+  _c.setHex(hex);
+  return a === null ? [_c.r, _c.g, _c.b] : [_c.r, _c.g, _c.b, a];
+}
+
+class Builder {
+  constructor(alpha = false) {
+    this.alpha = alpha;
+    this.pos = []; this.nor = []; this.col = []; this.uv = null;
+  }
+
+  tri(a, b, c, ca, cb = ca, cc = ca) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-12) return;
+    nx /= l; ny /= l; nz /= l;
+    for (const [p, col] of [[a, ca], [b, cb], [c, cc]]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.nor.push(nx, ny, nz);
+      this.col.push(...col);
+    }
+  }
+
+  /** a b c d in order round the quad. Optional per-corner colours. */
+  quad(a, b, c, d, ca, cb = ca, cc = ca, cd = ca) {
+    this.tri(a, b, c, ca, cb, cc);
+    this.tri(a, c, d, ca, cc, cd);
+  }
+
+  /** A box between two points with a w x h cross-section (w horizontal, h at right angles). */
+  beam(A, B, w, h, col, caps = true) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2];
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-6) return;
+    const d = [dx / L, dy / L, dz / L];
+    let s = [d[2], 0, -d[0]]; // horizontal, at right angles to d
+    let sl = Math.hypot(s[0], s[2]);
+    if (sl < 1e-6) { s = [1, 0, 0]; sl = 1; }
+    s = [s[0] / sl, 0, s[2] / sl];
+    const u = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]];
+    const corner = (P, i, j) => [P[0] + s[0] * w * i / 2 + u[0] * h * j / 2, P[1] + s[1] * w * i / 2 + u[1] * h * j / 2, P[2] + s[2] * w * i / 2 + u[2] * h * j / 2];
+    const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const a = ring.map(([i, j]) => corner(A, i, j)), b = ring.map(([i, j]) => corner(B, i, j));
+    for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; this.quad(a[k], a[m], b[m], b[k], col); }
+    if (caps) { this.quad(a[0], a[1], a[2], a[3], col); this.quad(b[0], b[1], b[2], b[3], col); }
+  }
+
+  /** Upright prism (sides only, plus a top cap), `sides` faces. */
+  post(x, y0, z, y1, r, sides, col) {
+    const ring = [];
+    for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2 + Math.PI / sides; ring.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
+    for (let i = 0; i < sides; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % sides];
+      this.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], col);
+    }
+    for (let i = 1; i + 1 < sides; i++) this.tri([ring[0][0], y1, ring[0][1]], [ring[i][0], y1, ring[i][1]], [ring[i + 1][0], y1, ring[i + 1][1]], col);
+  }
+
+  get triangles() { return this.pos.length / 9; }
+
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, this.alpha ? 4 : 3));
+    if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+const layoutCache = new WeakMap();
+/** The layout for a parsed ground.json, computed once. */
+export function transitLayout(groundData) {
+  let l = layoutCache.get(groundData);
+  if (!l) layoutCache.set(groundData, (l = buildTransitLayout(groundData)));
+  return l;
+}
+
+/** For loadGround({ omitRails }): the ground.json rail indices drawn here instead of by ground.js. */
+export function transitRailIds(groundData) {
+  return transitLayout(groundData).rails.ids;
+}
+
+/**
+ * The transit clock: `?t=<seconds>` freezes it (screenshots); otherwise Unix time in seconds,
+ * so every browser with a correct clock shows each train in the same place.
+ */
+export function transitClock(params = new URLSearchParams(globalThis.location?.search ?? '')) {
+  const t = params.get('t');
+  if (t !== null && t !== '' && Number.isFinite(Number(t))) {
+    const frozen = Number(t);
+    return () => frozen;
+  }
+  return () => Date.now() / 1000;
+}
+
+export function buildTransit(groundData) {
+  const L = transitLayout(groundData);
+  const D = DIMS, C = TRANSIT_COLORS;
+  const col = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, rgb(v)]));
+  const group = new THREE.Group();
+  group.name = 'transit';
+
+  const S = new Builder();           // static opaque
+  const G = new Builder(true);       // glass + chain link (vertex alpha)
+
+  // point at chainage s, `lat` metres across (+ toward the outbound / north track), `dy` above
+  // the track bed's level there
+  const q = {};
+  const P = (s, lat, dy = 0, yBase = null) => {
+    L.at(s, q);
+    const nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
+    return [q.x + nx * lat, (yBase ?? q.y) + dy, q.z + nz * lat];
+  };
+  const H = (s) => L.at(s, q).h;
+  const Y = (s) => L.profileY(s);
+
+  // chainages to build strips on: every sample in the cut, elsewhere only where the line bends,
+  // the track spacing changes, or every 30 m
+  const samplesBetween = (s0, s1, fine = false) => {
+    const out = [s0];
+    const step = L.step;
+    let last = L.at(s0, {});
+    for (let s = Math.ceil(s0 / step) * step; s < s1; s += step) {
+      if (s <= s0 + 1e-6) continue;
+      const cur = L.at(s, {});
+      const turn = Math.abs(cur.tx * last.tz - cur.tz * last.tx);
+      if (fine || s < D.cutLength + 2 || turn > 0.004 || Math.abs(cur.h - last.h) > 0.03 || s - out[out.length - 1] >= 30) {
+        out.push(s); last = cur;
+      }
+    }
+    out.push(s1);
+    return out;
+  };
+  /**
+   * A strip between two cross-section points, along the chainages ss. f(s) -> [[lat, dy], [lat, dy]],
+   * dy above the track bed there, or above `yBase` when given.
+   */
+  const strip = (B, ss, f, ca, cb = ca, yBase = null) => {
+    for (let i = 0; i + 1 < ss.length; i++) {
+      const [a0, a1] = f(ss[i]), [b0, b1] = f(ss[i + 1]);
+      B.quad(P(ss[i], a0[0], a0[1], yBase), P(ss[i + 1], b0[0], b0[1], yBase), P(ss[i + 1], b1[0], b1[1], yBase), P(ss[i], a1[0], a1[1], yBase), ca, ca, cb, cb);
+    }
+  };
+
+  // ---- track bed: ballast, ties, rails ---------------------------------------------------------
+  const sTrack0 = -40, sTrack1 = L.length;
+  const bedS = samplesBetween(sTrack0, sTrack1);
+  const toe = (s) => H(s) + (s < D.cutLength ? D.cutWall : D.ballastToe);
+  strip(S, bedS, (s) => [[-toe(s), 0.03], [-(H(s) + D.ballastHalf), D.ballastTop]], col.ballastShoulder, col.ballast);
+  strip(S, bedS, (s) => [[-(H(s) + D.ballastHalf), D.ballastTop], [H(s) + D.ballastHalf, D.ballastTop]], col.ballast);
+  strip(S, bedS, (s) => [[H(s) + D.ballastHalf, D.ballastTop], [toe(s), 0.03]], col.ballast, col.ballastShoulder);
+
+  const tie = (cx, cy, cz, tx, tz, len, lift = 0) => {
+    const nx = -tz, nz = tx, hl = len / 2, hw = D.tieWidth / 2, y = cy + D.tieTop + lift;
+    S.quad(
+      [cx - nx * hl - tx * hw, y, cz - nz * hl - tz * hw], [cx + nx * hl - tx * hw, y, cz + nz * hl - tz * hw],
+      [cx + nx * hl + tx * hw, y, cz + nz * hl + tz * hw], [cx - nx * hl + tx * hw, y, cz - nz * hl + tz * hw], col.tie);
+  };
+  for (const side of [1, -1]) {
+    for (let s = sTrack0 + 0.3; s < sTrack1; s += D.tieSpacing) {
+      const [x, y, z] = P(s, side * H(s));
+      tie(x, y, z, q.tx, q.tz, D.tieLength);
+    }
+    for (const r of [-1, 1]) {
+      const lat = (s) => side * H(s) + r * (D.gauge / 2 + D.railHead / 2);
+      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, D.railTop], [lat(s) + D.railHead / 2, D.railTop]], col.railTop);
+      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, D.tieTop], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, D.tieTop], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+    }
+  }
+  // extra track (the centre pocket track, the crossover): ties and rails along its own line, a
+  // hair above the main ties where they overlap
+  for (const pts of L.extras) {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-6) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len, nx = -tz, nz = tx;
+      for (let d = 0.3; d < len; d += D.tieSpacing) tie(ax + tx * d, 0, az + tz * d, tx, tz, D.tieLength, 0.004);
+      for (const r of [-1, 1]) {
+        const o = r * (D.gauge / 2 + D.railHead / 2);
+        for (const e of [-1, 0, 1]) {
+          const w = e * D.railHead / 2;
+          const A = [ax + nx * (o + w), 0, az + nz * (o + w)], B = [bx + nx * (o + w), 0, bz + nz * (o + w)];
+          const lo = e === 0 ? D.railTop + 0.004 : D.tieTop, hi = D.railTop + 0.004;
+          if (e === 0) {
+            const hw = D.railHead / 2;
+            S.quad([A[0] - nx * hw, hi, A[2] - nz * hw], [B[0] - nx * hw, hi, B[2] - nz * hw], [B[0] + nx * hw, hi, B[2] + nz * hw], [A[0] + nx * hw, hi, A[2] + nz * hw], col.railTop);
+          } else {
+            S.quad([A[0], lo, A[2]], [B[0], lo, B[2]], [B[0], hi, B[2]], [A[0], hi, A[2]], col.railSide);
+          }
+        }
+      }
+    }
+  }
+
+  // ---- portal: open cut, parapets, tunnel mouth ------------------------------------------------
+  const cutS = samplesBetween(0, D.cutLength, true);
+  const wallLat = (s) => H(s) + D.cutWall;
+  strip(S, cutS, (s) => [[-wallLat(s), -0.02], [wallLat(s), -0.02]], col.cutFloor);
+  for (const side of [1, -1]) {
+    // inner face of the retaining wall: from below the floor up to the parapet top, shaded low down
+    for (let i = 0; i + 1 < cutS.length; i++) {
+      const s0 = cutS[i], s1 = cutS[i + 1];
+      const l0 = side * wallLat(s0), l1 = side * wallLat(s1);
+      const top = D.parapetHeight;
+      S.quad(P(s0, l0, -0.3), P(s1, l1, -0.3), P(s1, l1, top, 0), P(s0, l0, top, 0), col.concreteShade, col.concreteShade, col.concrete, col.concrete);
+      // parapet top and street-side face
+      const o0 = side * (wallLat(s0) + 0.35), o1 = side * (wallLat(s1) + 0.35);
+      S.quad(P(s0, l0, top, 0), P(s1, l1, top, 0), P(s1, o1, top, 0), P(s0, o0, top, 0), col.concrete);
+      S.quad(P(s0, o0, 0, 0), P(s1, o1, 0, 0), P(s1, o1, top, 0), P(s0, o0, top, 0), col.concrete);
+    }
+    // grey rail on the parapet, roadway side
+    const railLat = (s) => side * (wallLat(s) + 0.2);
+    for (let s = 0; s <= D.cutLength + 1e-6; s += 2.5) {
+      S.beam(P(s, railLat(s), D.parapetHeight, 0), P(s, railLat(s), D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
+    }
+    for (let i = 0; i + 1 < cutS.length; i++) {
+      const s0 = cutS[i], s1 = cutS[i + 1];
+      S.beam(P(s0, railLat(s0), D.parapetHeight + 0.42, 0), P(s1, railLat(s1), D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
+      S.beam(P(s0, railLat(s0), D.parapetHeight + 0.2, 0), P(s1, railLat(s1), D.parapetHeight + 0.2, 0), 0.04, 0.04, col.parapetRail, false);
+    }
+    // west end of each parapet
+    const sE = D.cutLength;
+    S.quad(P(sE, side * wallLat(sE), 0, 0), P(sE, side * (wallLat(sE) + 0.35), 0, 0), P(sE, side * (wallLat(sE) + 0.35), D.parapetHeight, 0), P(sE, side * wallLat(sE), D.parapetHeight, 0), col.concrete);
+  }
+  {
+    // headwall at s = 0, facing west, with the mouth cut out of it
+    const W = wallLat(0), M = H(0) + D.tunnelHalfWidth, yFloor = -D.cutDepth - 0.3, yTop = -D.cutDepth + D.tunnelHeight;
+    const hw = (l0, l1, y0, y1, c0 = col.concrete, c1 = col.concrete) => S.quad(P(0, l0, y0, 0), P(0, l1, y0, 0), P(0, l1, y1, 0), P(0, l0, y1, 0), c0, c0, c1, c1);
+    hw(-W, -M, yFloor, D.parapetHeight, col.concreteShade, col.concrete);
+    hw(M, W, yFloor, D.parapetHeight, col.concreteShade, col.concrete);
+    hw(-M, M, yTop, D.parapetHeight, col.concreteShade, col.concrete);
+    // parapet across the top of the headwall, and its rail
+    const back = -0.4;
+    S.quad(P(0, -W - 0.35, D.parapetHeight, 0), P(0, W + 0.35, D.parapetHeight, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
+    S.quad(P(back, -W - 0.35, 0, 0), P(back, W + 0.35, 0, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
+    for (const side of [1, -1]) S.quad(P(0, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), D.parapetHeight, 0), P(0, side * (W + 0.35), D.parapetHeight, 0), col.concrete);
+    S.beam(P(-0.2, -W - 0.15, D.parapetHeight + 0.42, 0), P(-0.2, W + 0.15, D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
+    for (let l = -W; l <= W + 1e-6; l += (2 * W) / 4) S.beam(P(-0.2, l, D.parapetHeight, 0), P(-0.2, l, D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
+    // the tunnel: dark box behind the mouth, darker with depth
+    const deep = -40;
+    const tunS = [0, -4, -10, -20, deep];
+    const shade = (s) => { const k = Math.min(1, -s / 18); return col.tunnelMouth.map((v, i) => v + (col.tunnelDeep[i] - v) * k); };
+    const yF = -D.cutDepth - 0.05;
+    for (let i = 0; i + 1 < tunS.length; i++) {
+      const a = tunS[i], b = tunS[i + 1], ca = shade(a), cb = shade(b);
+      for (const side of [1, -1]) S.quad(P(a, side * M, yF, 0), P(b, side * M, yF, 0), P(b, side * M, yTop, 0), P(a, side * M, yTop, 0), ca, cb, cb, ca);
+      S.quad(P(a, -M, yTop, 0), P(b, -M, yTop, 0), P(b, M, yTop, 0), P(a, M, yTop, 0), ca, cb, cb, ca);
+      S.quad(P(a, -M, yF, 0), P(b, -M, yF, 0), P(b, M, yF, 0), P(a, M, yF, 0), ca, cb, cb, ca);
+    }
+    S.quad(P(deep, -M, yF, 0), P(deep, M, yF, 0), P(deep, M, yTop, 0), P(deep, -M, yTop, 0), col.tunnelDeep);
+  }
+
+  // ---- reservation fence (visual only) ---------------------------------------------------------
+  for (const [f0, f1] of L.fences) {
+    const ss = samplesBetween(f0, f1);
+    for (const side of [1, -1]) {
+      const lat = (s) => side * (H(s) + D.fenceOffset);
+      const n = Math.max(1, Math.round((f1 - f0) / D.fencePostSpacing));
+      for (let k = 0; k <= n; k++) {
+        const s = f0 + ((f1 - f0) * k) / n;
+        const [x, y, z] = P(s, lat(s));
+        const tx = q.tx * 0.03, tz = q.tz * 0.03, nx = -q.tz * 0.03, nz = q.tx * 0.03;
+        S.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + D.fenceHeight, z + tz], [x - tx, y + D.fenceHeight, z - tz], col.fence);
+        S.quad([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + D.fenceHeight, z + nz], [x - nx, y + D.fenceHeight, z - nz], col.fence);
+      }
+      strip(S, ss, (s) => [[lat(s), D.fenceHeight - 0.05], [lat(s), D.fenceHeight]], col.fence);
+      strip(S, ss, (s) => [[lat(s), 0.08], [lat(s), 0.12]], col.fence);
+      const cl = rgb(C.chainLink, CHAINLINK_ALPHA);
+      strip(G, ss, (s) => [[lat(s), 0.05], [lat(s), D.fenceHeight - 0.05]], cl);
+    }
+  }
+
+  // ---- stops -----------------------------------------------------------------------------------
+  const backD = D.platformEdge + D.platformWidth;
+  const signs = []; // collected while the shelters are built
+  for (const st of L.stops) {
+    const ph = (s) => D.platformHeight * Math.max(0, Math.min(1, Math.min(s - st.s0, st.s1 - s) / D.rampLength));
+    const ss = [];
+    for (let s = st.s0; s < st.s1; s += 2) ss.push(s);
+    ss.push(st.s1);
+    for (const r of [st.s0 + D.rampLength, st.s1 - D.rampLength]) if (!ss.includes(r)) ss.push(r);
+    ss.sort((a, b) => a - b);
+    for (const side of [1, -1]) {
+      const lat = (s, d) => side * (H(s) + d);
+      const band = (d0, d1, c) => strip(S, ss, (s) => [[lat(s, d0), ph(s) + 0.002], [lat(s, d1), ph(s) + 0.002]], c);
+      band(D.platformEdge, D.platformEdge + 0.25, col.platformLip);
+      band(D.platformEdge + 0.25, D.platformEdge + 0.85, col.platformBand);
+      band(D.platformEdge + 0.85, backD, col.platform);
+      strip(S, ss, (s) => [[lat(s, D.platformEdge), 0], [lat(s, D.platformEdge), ph(s) + 0.002]], col.platformFace);
+      strip(S, ss, (s) => [[lat(s, backD), 0], [lat(s, backD), ph(s) + 0.002]], col.platformFace);
+
+      // black vertical-bar fence along the back
+      const fd = backD - 0.08;
+      const fs0 = st.s0 + D.rampLength, fs1 = st.s1 - D.rampLength;
+      const fss = [fs0, ...ss.filter((s) => s > fs0 && s < fs1), fs1];
+      const fh = 1.1;
+      strip(S, fss, (s) => [[lat(s, fd), ph(s) + fh - 0.05], [lat(s, fd), ph(s) + fh]], col.backFence);
+      strip(S, fss, (s) => [[lat(s, fd), ph(s) + 0.1], [lat(s, fd), ph(s) + 0.15]], col.backFence);
+      for (let s = fs0; s <= fs1 + 1e-6; s += 0.2) {
+        const [x, y, z] = P(s, lat(s, fd), ph(s));
+        const tx = q.tx * 0.012, tz = q.tz * 0.012;
+        const top = Math.abs((s - fs0) % 2.4) < 0.1 ? fh + 0.08 : fh;
+        S.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + top, z + tz], [x - tx, y + top, z - tz], col.backFence);
+      }
+
+      // the shelter, built in a local frame at its middle: a along the line, d across from the
+      // track centre (toward the back of the platform), y up from the platform
+      const sm = st.s;
+      L.at(sm, q);
+      const ux = q.tx, uz = q.tz, nx = (q.ox / q.h) * side, nz = (q.oz / q.h) * side, h0 = q.h;
+      const base = q.y + D.platformHeight;
+      const W = (a, d, y) => [q.x + ux * a + nx * (h0 + d), base + y, q.z + uz * a + nz * (h0 + d)];
+      const Wl = (a, d, y) => { const p = W(a, d, y); return p; };
+      const half = D.shelterLength / 2;
+      const postD = backD - 0.5, frontD = postD - D.shelterDepth;
+      const roofY = (d) => { const u = (postD + 0.35 - d) / (postD + 0.35 - (frontD - 0.25)); return 2.95 + 0.25 * u + 0.16 * Math.sin(Math.PI * u); };
+      const bays = [-half, -half / 3, half / 3, half];
+      for (const a of bays) {
+        S.beam(Wl(a, postD, 0), Wl(a, postD, roofY(postD) - 0.02), 0.16, 0.16, col.shelterFrame);
+        // cantilever bracket and knee brace toward the track
+        S.beam(Wl(a, postD + 0.1, roofY(postD) - 0.08), Wl(a, frontD, roofY(frontD) - 0.08), 0.1, 0.16, col.shelterFrame);
+        S.beam(Wl(a, postD, 2.2), Wl(a, postD - 0.9, roofY(postD - 0.9) - 0.1), 0.08, 0.08, col.shelterFrame);
+      }
+      // roof: curved ribbed sheet, light on top, darker underneath, ribs across
+      const rd = [];
+      for (let k = 0; k <= 6; k++) rd.push(postD + 0.35 - ((postD + 0.35 - (frontD - 0.25)) * k) / 6);
+      for (let k = 0; k < 6; k++) {
+        const d0 = rd[k], d1 = rd[k + 1];
+        S.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
+        S.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
+      }
+      for (let a = -half - 0.15; a <= half + 0.15 + 1e-6; a += 0.45) {
+        for (let k = 0; k < 6; k++) {
+          const d0 = rd[k], d1 = rd[k + 1];
+          S.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib);
+        }
+      }
+      for (const d of [rd[0], rd[6]]) S.quad(Wl(-half - 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) + 0.02), Wl(-half - 0.3, d, roofY(d) + 0.02), col.shelterRoof);
+      for (const a of [-half - 0.3, half + 0.3]) {
+        for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; S.quad(Wl(a, d0, roofY(d0) - 0.05), Wl(a, d1, roofY(d1) - 0.05), Wl(a, d1, roofY(d1)), Wl(a, d0, roofY(d0)), col.shelterRoof); }
+      }
+      // windscreens: green frames in a grid of near-square lights, glass in the glass mesh
+      const sd = postD + 0.12, y0 = 0.12, y1 = 2.25, ym = 1.18;
+      const glass = rgb(C.glass, GLASS_ALPHA);
+      const frame = (A, B) => S.beam(A, B, 0.07, 0.07, col.screenFrame);
+      for (const y of [y0, ym, y1]) frame(Wl(-half, sd, y), Wl(half, sd, y));
+      for (let a = -half; a <= half + 1e-6; a += D.shelterLength / 9) frame(Wl(a, sd, y0), Wl(a, sd, y1));
+      G.quad(Wl(-half, sd, y0), Wl(half, sd, y0), Wl(half, sd, y1), Wl(-half, sd, y1), glass);
+      for (const a of [-half, half]) {
+        const e0 = sd, e1 = sd - 1.4;
+        for (const y of [y0, ym, y1]) frame(Wl(a, e0, y), Wl(a, e1, y));
+        frame(Wl(a, e1, y0), Wl(a, e1, y1));
+        frame(Wl(a, (e0 + e1) / 2, y0), Wl(a, (e0 + e1) / 2, y1));
+        G.quad(Wl(a, e0, y0), Wl(a, e1, y0), Wl(a, e1, y1), Wl(a, e0, y1), glass);
+      }
+      // bench
+      const bd = sd - 0.35;
+      S.beam(Wl(-2, bd, 0.45), Wl(2, bd, 0.45), 0.42, 0.06, col.bench);
+      S.beam(Wl(-2, sd - 0.12, 0.62), Wl(2, sd - 0.12, 0.62), 0.05, 0.3, col.bench);
+      for (const a of [-1.8, 0, 1.8]) S.beam(Wl(a, bd, 0), Wl(a, bd, 0.42), 0.06, 0.3, col.bench);
+
+      // name board hung under the roof front, facing the track (text in the sign mesh)
+      const sgD = frontD + 0.25, sgY0 = 2.42, sgY1 = 2.86, sgW = 1.45;
+      S.beam(Wl(-sgW - 0.05, sgD, sgY0 - 0.04), Wl(sgW + 0.05, sgD, sgY0 - 0.04), 0.07, 0.04, col.signBoard);
+      S.beam(Wl(-sgW - 0.05, sgD, sgY1 + 0.04), Wl(sgW + 0.05, sgD, sgY1 + 0.04), 0.07, 0.04, col.signBoard);
+      for (const a of [-sgW - 0.05, sgW + 0.05]) S.beam(Wl(a, sgD, sgY0 - 0.06), Wl(a, sgD, sgY1 + 0.06), 0.07, 0.04, col.signBoard);
+      for (const a of [-sgW + 0.3, sgW - 0.3]) S.beam(Wl(a, sgD, sgY1 + 0.06), Wl(a, sgD, roofY(sgD) - 0.05), 0.03, 0.03, col.shelterFrame);
+      signs.push({ stop: st, corners: [Wl(-sgW, sgD, sgY0), Wl(sgW, sgD, sgY0), Wl(sgW, sgD, sgY1), Wl(-sgW, sgD, sgY1)], n: [nx, nz] });
+
+      // tall brushed-steel equipment cabinet at the west end of the outbound platform
+      if (side === 1) {
+        L.at(st.s1 - D.rampLength - 1.2, q);
+        const cx = q.x + (q.ox / q.h) * (q.h + backD - 0.55), cz = q.z + (q.oz / q.h) * (q.h + backD - 0.55);
+        const tx = q.tx, tz = q.tz, cnx = q.ox / q.h, cnz = q.oz / q.h;
+        const cy = q.y + D.platformHeight;
+        const cab = (a, d, y) => [cx + tx * a + cnx * d, cy + y, cz + tz * a + cnz * d];
+        S.beam(cab(0, 0, 0), cab(0, 0, 2.1), 0.9, 0.6, col.cabinet);
+        S.beam(cab(0, 0, 2.1), cab(0, 0, 2.16), 1.0, 0.7, col.cabinet);
+        for (const y of [0.18, 0.3, 0.42]) S.quad(cab(-0.35, -0.31, y), cab(0.35, -0.31, y), cab(0.35, -0.31, y + 0.06), cab(-0.35, -0.31, y + 0.06), col.cabinetVent);
+        S.quad(cab(-0.4, -0.305, 0.8), cab(0.4, -0.305, 0.8), cab(0.4, -0.305, 0.81), cab(-0.4, -0.305, 0.81), col.cabinetVent);
+      }
+    }
+  }
+
+  // ---- overhead: poles with one bracket arm each, wires as lines -------------------------------
+  const wirePos = [];
+  const line = (A, B) => wirePos.push(A[0], A[1], A[2], B[0], B[1], B[2]);
+  const railY = (s) => Y(s) + D.railTop;
+  const polesBySide = { 1: [], [-1]: [] };
+  for (const p of L.poles) {
+    const lat = p.side * (H(p.s) + p.off);
+    const [x, y, z] = P(p.s, lat, p.base);
+    const topY = Math.max(railY(p.s) + D.messengerHeight + 0.35, y + 2.5);
+    S.post(x, y, z, topY, 0.13, 6, col.pole);
+    const armY = topY - 0.2;
+    const armEnd = P(p.s, p.side * (H(p.s) - 0.7), 0, armY);
+    S.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
+    line([x, armY - 1.0, z], P(p.s, p.side * (H(p.s) + 0.4), 0, armY));
+    polesBySide[p.side].push({ s: p.s, armY });
+  }
+  for (const side of [1, -1]) {
+    const list = [{ s: 0, armY: null }, ...polesBySide[side], { s: L.length, armY: null }];
+    const lat = (s) => side * H(s);
+    list.forEach((p, i) => { p.stagger = (i % 2 ? 1 : -1) * 0.2; });
+    for (let i = 0; i + 1 < list.length; i++) {
+      const a = list[i], b = list[i + 1];
+      const n = Math.max(2, Math.ceil((b.s - a.s) / 6));
+      const sag = Math.min(0.35, (b.s - a.s) * 0.01);
+      let prevC = null, prevM = null;
+      for (let k = 0; k <= n; k++) {
+        const u = k / n, s = a.s + (b.s - a.s) * u;
+        const st = a.stagger + (b.stagger - a.stagger) * u;
+        const C2 = P(s, lat(s) + side * st, 0, railY(s) + D.wireHeight);
+        const M2 = P(s, lat(s) + side * st, 0, railY(s) + D.messengerHeight - sag * 4 * u * (1 - u));
+        if (prevC) { line(prevC, C2); line(prevM, M2); }
+        if (k > 0 && k < n) line(C2, M2);
+        prevC = C2; prevM = M2;
+      }
+    }
+  }
+
+  // ---- cut mask: the opening of the cut at street level ----------------------------------------
+  const maskB = new Builder();
+  strip(maskB, cutS, (s) => [[-(wallLat(s) + 0.01), 0.07], [wallLat(s) + 0.01, 0.07]], col.cutFloor, col.cutFloor, 0);
+
+  // ---- sign boards: plain text on a canvas atlas -----------------------------------------------
+  const signGeo = buildSignGeometry(signs);
+
+  // ---- meshes ----------------------------------------------------------------------------------
+  const staticMesh = new THREE.Mesh(S.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  staticMesh.name = 'transit-static';
+  staticMesh.renderOrder = -8; // after the cut mask, see the header comment
+  staticMesh.matrixAutoUpdate = false;
+
+  const maskMesh = new THREE.Mesh(maskB.geometry(), new THREE.ShaderMaterial({
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragDepth = 1.0; gl_FragColor = vec4(0.0); }',
+    colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
+  }));
+  maskMesh.name = 'transit-cut-mask';
+  maskMesh.renderOrder = -8.5; // after ground.js's depth plate (-9)
+  maskMesh.matrixAutoUpdate = false;
+
+  const glassMesh = new THREE.Mesh(G.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  glassMesh.name = 'transit-glass';
+  glassMesh.material.forceSinglePass = true; // one draw call, not a back pass plus a front pass
+  glassMesh.matrixAutoUpdate = false;
+
+  const signMesh = new THREE.Mesh(signGeo.geometry, new THREE.MeshLambertMaterial({ map: signGeo.texture, side: THREE.FrontSide }));
+  signMesh.name = 'transit-signs';
+  signMesh.matrixAutoUpdate = false;
+
+  const wireGeo = new THREE.BufferGeometry();
+  wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wirePos, 3));
+  wireGeo.computeBoundingSphere();
+  const wires = new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: C.wire }));
+  wires.name = 'transit-wires';
+  wires.matrixAutoUpdate = false;
+
+  // ---- trains ----------------------------------------------------------------------------------
+  const trainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const secA = buildSection(true, col), secB = buildSection(false, col);
+  const meshA = new THREE.InstancedMesh(secA.geometry(), trainMat, MAX_TRAINS * 2);
+  const meshB = new THREE.InstancedMesh(secB.geometry(), trainMat, MAX_TRAINS * 2);
+  meshA.name = 'transit-trains-a';
+  meshB.name = 'transit-trains-b';
+  for (const m of [meshA, meshB]) {
+    m.count = 0;
+    m.frustumCulled = false; // instances move every frame; the default bounds would be stale
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.setColorAt(0, new THREE.Color(1, 1, 1));
+  }
+
+  group.add(maskMesh, staticMesh, glassMesh, signMesh, wires, meshA, meshB);
+
+  // place one section: chainage of its middle, direction of travel, and whether its cab faces
+  // forward (A sections) or back (B sections)
+  const m4 = new THREE.Matrix4(), vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const tc = new THREE.Color();
+  const trackPoint = (s, dir) => { const lat = dir * H(s); return P(s, lat, D.railTop); };
+  function placeSection(mesh, i, sc, dir, facing) {
+    const f = trackPoint(sc + (dir * SL) / 2, dir), b = trackPoint(sc - (dir * SL) / 2, dir);
+    vx.set(f[0] - b[0], f[1] - b[1], f[2] - b[2]).normalize().multiplyScalar(facing);
+    vy.copy(up).addScaledVector(vx, -vx.dot(up)).normalize();
+    vz.crossVectors(vx, vy);
+    m4.makeBasis(vx, vy, vz).setPosition((f[0] + b[0]) / 2, (f[1] + b[1]) / 2, (f[2] + b[2]) / 2);
+    mesh.setMatrixAt(i, m4);
+    // darker in the cut and the tunnel
+    const k = sc < 0 ? Math.max(0.08, 0.7 + sc / 30) : 0.7 + 0.3 * Math.min(1, sc / D.cutLength);
+    mesh.setColorAt(i, tc.setRGB(k, k, k));
+  }
+
+  const state = { trains: [] };
+  function update(t) {
+    const trains = trainsAt(t, B_BRANCH_LINE);
+    state.trains = trains;
+    let na = 0, nb = 0;
+    for (const tr of trains.slice(0, MAX_TRAINS)) {
+      // section middles, front to back, as distances behind the train's front
+      const offs = [SL / 2, SL + ART + SL / 2, 2 * SL + ART + COUPLE + SL / 2, 3 * SL + 2 * ART + COUPLE + SL / 2];
+      offs.forEach((o, k) => {
+        const sc = tr.s + tr.dir * (TRAIN_LENGTH / 2 - o);
+        if (sc < -55 || sc > L.length + 40) return; // deep in the tunnel or off the map
+        if (k % 2 === 0) placeSection(meshA, na++, sc, tr.dir, 1);
+        else placeSection(meshB, nb++, sc, tr.dir, -1);
+      });
+    }
+    meshA.count = na; meshB.count = nb;
+    meshA.instanceMatrix.needsUpdate = true; meshB.instanceMatrix.needsUpdate = true;
+    if (meshA.instanceColor) meshA.instanceColor.needsUpdate = true;
+    if (meshB.instanceColor) meshB.instanceColor.needsUpdate = true;
+  }
+
+  const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  const stats = {
+    drawCalls: 7,
+    triangles: {
+      static: S.triangles, glass: G.triangles, signs: tris(signGeo.geometry), mask: maskB.triangles,
+      trainSectionA: secA.triangles, trainSectionB: secB.triangles,
+      trainsMax: MAX_TRAINS * 2 * (secA.triangles + secB.triangles),
+    },
+    wireSegments: wirePos.length / 6,
+    poles: L.poles.length,
+    fenceRuns: L.fences.length,
+  };
+  return { group, walls: L.walls, update, layout: L, stats, state };
+}
+
+/** Plain-text station name boards: one canvas atlas, one row per stop, white on dark green. */
+function buildSignGeometry(list) {
+  const rows = STOPS.length, RW = 1024, RH = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = RW; canvas.height = RH * rows;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#' + TRANSIT_COLORS.signBoard.toString(16).padStart(6, '0');
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  STOPS.forEach((st, i) => {
+    let size = 104;
+    g.font = `700 ${size}px Helvetica, Arial, sans-serif`;
+    while (g.measureText(st.sign).width > RW * 0.9 && size > 40) { size -= 4; g.font = `700 ${size}px Helvetica, Arial, sans-serif`; }
+    g.fillText(st.sign, RW / 2, RH * i + RH / 2 + 4);
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  const pos = [], nor = [], uv = [];
+  for (const sg of list) {
+    const row = STOPS.findIndex((s) => s.id === sg.stop.id);
+    const v0 = 1 - (row + 1) / rows, v1 = 1 - row / rows;
+    const [a, b, c, d] = sg.corners; // a, b along the bottom edge; c, d along the top
+    // two faces: one read from the track, one from behind. Each is wound counter-clockwise as its
+    // viewer sees it, so the u = 0 corner is on that viewer's left and the text is not mirrored.
+    for (const toward of [[-sg.n[0], -sg.n[1]], [sg.n[0], sg.n[1]]]) {
+      const cross = (p, q2, r) => {
+        const e1 = [q2[0] - p[0], q2[1] - p[1], q2[2] - p[2]], e2 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+        return [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      };
+      const n0 = cross(a, b, c);
+      const ccw = n0[0] * toward[0] + n0[2] * toward[1] > 0;
+      const order = ccw ? [a, b, c, d] : [b, a, d, c];
+      const quad = order.map((p) => [p[0] + toward[0] * 0.04, p[1], p[2] + toward[1] * 0.04]);
+      const uvs = [[0, v0], [1, v0], [1, v1], [0, v1]];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...quad[k]); uv.push(...uvs[k]); }
+      let n = cross(quad[0], quad[1], quad[2]);
+      const l = Math.hypot(...n); n = n.map((v) => v / l);
+      for (let k = 0; k < 6; k++) nor.push(...n);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.computeBoundingSphere();
+  return { geometry, texture };
+}
+
+/**
+ * One train section in its own frame: x along (cab at +x, articulation at -x), y up from the top
+ * of the rail, z across. `pantograph`: the section that carries the car's pantograph.
+ */
+function buildSection(pantograph, col) {
+  const B = new Builder();
+  const x0 = -SL / 2, x1 = SL / 2, hw = SW / 2;
+  const box = (xa, xb, ya, yb, za, zb, c, cFront = c) => {
+    const p = (x, y, z) => [x, y, z];
+    B.quad(p(xa, ya, za), p(xb, ya, za), p(xb, yb, za), p(xa, yb, za), c); // -z side
+    B.quad(p(xa, ya, zb), p(xb, ya, zb), p(xb, yb, zb), p(xa, yb, zb), c); // +z side
+    B.quad(p(xa, yb, za), p(xb, yb, za), p(xb, yb, zb), p(xa, yb, zb), c); // top
+    B.quad(p(xa, ya, za), p(xb, ya, za), p(xb, ya, zb), p(xa, ya, zb), c); // bottom
+    B.quad(p(xb, ya, za), p(xb, ya, zb), p(xb, yb, zb), p(xb, yb, za), cFront); // +x end
+    B.quad(p(xa, ya, za), p(xa, ya, zb), p(xa, yb, zb), p(xa, yb, za), c); // -x end
+  };
+  // running gear and skirt
+  box(x0 + 0.6, x1 - 0.9, 0.05, 0.45, -hw + 0.18, hw - 0.18, col.under);
+  // body in colour bands; the cab end tapers in plan over its last metre
+  const xc = x1 - 1.0;
+  const bands = [[0.45, 1.0, col.body], [1.0, 1.32, col.band], [1.32, 1.45, col.body], [1.45, 2.55, col.windows], [2.55, 3.25, col.body]];
+  for (const [ya, yb, c] of bands) box(x0, xc, ya, yb, -hw, hw, c);
+  // nose: sides taper from full width to 80%, front face per band
+  const nw = hw * 0.8, xf = x1;
+  for (const [ya, yb, c] of bands) {
+    const front = c === col.windows ? col.windows : c;
+    const lean = (y) => (y > 1.45 ? (y - 1.45) * 0.18 : 0); // windscreen leans back
+    for (const sgn of [-1, 1]) {
+      B.quad([xc, ya, sgn * hw], [xf - lean(ya), ya, sgn * nw], [xf - lean(yb), yb, sgn * nw], [xc, yb, sgn * hw], c);
+    }
+    B.quad([xf - lean(ya), ya, -nw], [xf - lean(ya), ya, nw], [xf - lean(yb), yb, nw], [xf - lean(yb), yb, -nw], front);
+  }
+  // nose roof
+  const lt = (3.25 - 1.45) * 0.18;
+  B.quad([xc, 3.25, -hw], [xf - lt, 3.25, -nw], [xf - lt, 3.25, nw], [xc, 3.25, hw], col.body);
+  B.quad([xc, 0.45, -hw], [xf, 0.45, -nw], [xf, 0.45, nw], [xc, 0.45, hw], col.under);
+  // blank lit destination panel above the windscreen, red accent and lamps low on the front
+  const ld = (2.62 - 1.45) * 0.18;
+  B.quad([xf - ld + 0.02, 2.62, -0.75], [xf - ld + 0.02, 2.62, 0.75], [xf - ld - 0.03, 2.9, 0.75], [xf - ld - 0.03, 2.9, -0.75], col.dest);
+  B.quad([xf + 0.01, 0.55, -nw + 0.1], [xf + 0.01, 0.55, nw - 0.1], [xf + 0.01, 0.78, nw - 0.1], [xf + 0.01, 0.78, -nw + 0.1], col.endAccent);
+  for (const z of [-nw + 0.35, nw - 0.35]) B.quad([xf + 0.012, 0.84, z - 0.16], [xf + 0.012, 0.84, z + 0.16], [xf + 0.012, 0.96, z + 0.16], [xf + 0.012, 0.96, z - 0.16], col.headlight);
+  // coupler
+  box(xf, xf + 0.4, 0.5, 0.75, -0.15, 0.15, col.under);
+  // doors: two double doors each side
+  for (const xd of [x0 + SL * 0.28, x0 + SL * 0.68]) {
+    for (const sgn of [-1, 1]) {
+      const z = sgn * (hw + 0.012);
+      B.quad([xd - 0.65, 0.47, z], [xd + 0.65, 0.47, z], [xd + 0.65, 2.5, z], [xd - 0.65, 2.5, z], col.door);
+    }
+  }
+  // roof: air-conditioning box
+  box(x0 + 1.2, x0 + 5.6, 3.25, 3.55, -0.8, 0.8, col.roofGear);
+  // articulation bellows (half; the other section brings the other half)
+  box(x0 - ART / 2, x0, 0.5, 3.1, -hw + 0.15, hw - 0.15, col.bellows);
+  if (pantograph) {
+    const px = x1 - 3.2, base = 3.25;
+    box(px - 0.8, px + 0.8, base, base + 0.18, -0.6, 0.6, col.pantograph);
+    const knee = [px - 0.9, base + 1.15], head = [px + 0.1, 5.4];
+    for (const z of [-0.35, 0.35]) {
+      B.beam([px + 0.5, base + 0.18, z], [knee[0], knee[1], z * 0.4], 0.06, 0.06, col.pantograph);
+      B.beam([knee[0], knee[1], z * 0.4], [head[0], head[1], z * 0.15], 0.05, 0.05, col.pantograph);
+    }
+    B.beam([head[0], head[1], -0.85], [head[0], head[1], 0.85], 0.08, 0.06, col.pantograph);
+  }
+  return B;
+}
