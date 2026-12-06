@@ -1,6 +1,269 @@
-// Cars, buses and the traffic-signal hardware. STUB: does nothing yet.
-// Contract (see docs/plan-life-and-light.md): createTraffic(ctx) -> { update(dt, ctx), stats?() }.
+// Cars, vans, trucks and buses on the lane network, the traffic-signal hardware, and the trains
+// as obstacles. The simulation is src/traffic-sim.js (pure, tested by tools/test_traffic.mjs);
+// this file draws it and connects it to the frame.
+//
+// Contract (docs/plan-life-and-light.md): createTraffic(ctx) -> { update(dt, ctx), stats() }.
+// Also exposes:
+//   traffic.vehicles   { count, x, z, heading, speed, kind }  flat typed arrays, refreshed every
+//                      frame (kind = index into TYPES: 0 sedan 1 hatchback 2 suv 3 pickup 4 van
+//                      5 box truck 6 bus)
+//   traffic.reset()    warm start again around ctx.focus
+//   traffic.sim        the simulation (src/traffic-sim.js)
+//
+// Every frame it adds to ctx.obstacles: one box per vehicle within OBSTACLE_RADIUS of the focus
+// (KIND.car, KIND.bus; heading, half length, half width, velocity), one box per Green Line car
+// (KIND.train, two per train, from the transit schedule), and the parked cars near the focus
+// (KIND.car, velocity 0).
+//
+// Draw calls: 7 vehicle types (instanced, per-instance paint, lamps in the shader) + 1 headlight
+// pools + 3 signal hardware = 11 at most. Parked cars reuse the vehicle meshes.
+import * as THREE from 'three';
+import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, PALETTE, BUS } from './traffic-sim.js';
+import { buildVehicleGeometry, createVehicleMaterial, createPoolMesh } from './vehicles.js';
+import { createSignalHardware, HARDWARE } from './signal-hardware.js';
+import { KIND } from './obstacles.js';
+import { enableShadows } from './daynight.js';
+
+export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, HARDWARE };
+
+// ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
+export const DRAW = {
+  vehicleDistance: 620,     // m from the camera
+  poolDistance: 170,        // headlight pools this near
+  obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
+  teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
+  parked: {
+    enabled: true,
+    spacing: 6.4, fill: 0.86, kerbGap: 1.25,   // m between slots, share of slots used, beyond the lane edge
+    endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
+    sideStreets: true, sideClasses: ['residential'], sideFill: 0.55, sideMinWidth: 3.0,
+    types: [[0, 40], [1, 18], [2, 34], [3, 4], [4, 4]],
+  },
+};
+
+const MAXV = 640, PARK_CAP = 1400;
 
 export async function createTraffic(ctx) {
-  return { update() {} };
+  const net = ctx.roadnet, signals = ctx.signals;
+  if (!net || !signals) return { update() {}, stats: () => 'traffic: no road network' };
+  const seed = Number(ctx.params?.get?.('seed') ?? 1) || 1;
+  const sim = createTrafficSim({ net, signals, seed });
+
+  // ---- meshes -------------------------------------------------------------------------------------
+  const group = new THREE.Group();
+  group.name = 'traffic';
+  const mat = createVehicleMaterial();
+  const meshes = TYPES.map((T, k) => {
+    const cap = k === BUS ? 48 : MAXV + PARK_CAP / 2;
+    const m = new THREE.InstancedMesh(buildVehicleGeometry(k), mat, cap);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    const brake = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    brake.setUsage(THREE.DynamicDrawUsage);
+    m.geometry.setAttribute('iBrake', brake);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false; m.count = 0; m.name = `traffic-${T.name}`;
+    m.userData.brake = brake;
+    m.userData.tris = m.geometry.attributes.position.count / 3;
+    group.add(m);
+    return m;
+  });
+  enableShadows(group, { cast: true, receive: true });
+  const pools = createPoolMesh(320);
+  group.add(pools.mesh);
+  const hardware = createSignalHardware(ctx);
+  enableShadows(hardware.group, { cast: true, receive: true });
+  group.add(hardware.group);
+  ctx.scene.add(group);
+  const paint = PALETTE.map((h) => new THREE.Color(h));
+
+  // ---- parked cars (static) -------------------------------------------------------------------
+  const P = DRAW.parked;
+  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
+  if (P.enabled) buildParked();
+  function buildParked() {
+    let st = seed * 9301 + 49297;
+    const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
+    const pickW = (tbl) => { let tot = 0; for (const [, w] of tbl) tot += w; let r = rnd() * tot; for (const [k, w] of tbl) { r -= w; if (r <= 0) return k; } return tbl[0][0]; };
+    const busStops = [];
+    for (const r of net.busRoutes) for (const s of r.stops) busStops.push(s);
+    const o = { x: 0, z: 0, heading: 0 };
+    for (const l of net.lanes) {
+      if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0) continue;
+      const main = l.main && (l.cls === 'primary');
+      const side = P.sideStreets && P.sideClasses.includes(l.cls) && l.width >= P.sideMinWidth && l.dir > 0;
+      if (!main && !side) continue;
+      if (sim.closed[l.id]) continue;
+      const fill = main ? P.fill : P.sideFill;
+      const stopS = l.stop ? l.stop.s : l.length;
+      for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += P.spacing) {
+        if (rnd() > fill) continue;
+        let skip = false;
+        for (const b of busStops) if (b.lane === l.id && s > b.s - P.busStopClear[0] && s < b.s + P.busStopClear[1]) { skip = true; break; }
+        if (skip) continue;
+        net.sampleLane(l, s, o);
+        const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
+        const off = l.width / 2 + P.kerbGap;
+        const x = o.x + rx * off, z = o.z + rz * off;
+        // clear of crossings and of every other lane
+        for (const c of net.crossings) {
+          const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
+          let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t));
+          if (Math.hypot(ax + ex * t - x, az + ez * t - z) < P.crossingClear) { skip = true; break; }
+        }
+        if (skip) continue;
+        const near = net.nearestLane(x, z, {}, (q) => q.id !== l.id && q.layer === 0);
+        if (near && near.dist < 2.9) continue;
+        const t = pickW(P.types);
+        park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = o.heading + (rnd() - 0.5) * 0.03;
+        park.type[park.n] = t;
+        // paint index into PALETTE
+        let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
+        let r = rnd() * tot; for (let k = 0; k < PAINT.length; k++) { r -= PAINT[k][1]; if (r <= 0) { ci = k; break; } }
+        park.color[park.n] = ci;
+        park.n++;
+      }
+    }
+  }
+
+  // ---- per-frame state ----------------------------------------------------------------------------
+  const vehicles = { count: 0, x: new Float32Array(MAXV), z: new Float32Array(MAXV), heading: new Float32Array(MAXV), speed: new Float32Array(MAXV), kind: new Uint8Array(MAXV) };
+  const boxes = Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 }));
+  boxes.count = 0;
+  const sphere = new THREE.Sphere();
+  // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
+  const visible = (x, z, r) => {
+    const sv = ctx.culling?.sphereVisible;
+    if (sv) return sv(x, 1.2, z, r);
+    sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
+  };
+  const env = { people: ctx.obstacles ?? null, trains: boxes, visible };
+  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, snapped = false, drawCalls = 0, tris = 0;
+  const frozen = ctx.params?.has?.('t');
+  const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
+
+  function readTrains() {
+    const tr = ctx.transit?.state?.trains, layout = ctx.transit?.layout;
+    if (tr && layout) trainBoxes(tr, layout, boxes); else boxes.count = 0;
+  }
+  function reset() {
+    readTrains();
+    sim.reset(ctx.clock.seconds, ctx.focus.x, ctx.focus.z, ctx.clock.hours, env, warmSeconds);
+    lastSeconds = ctx.clock.seconds; lastFX = ctx.focus.x; lastFZ = ctx.focus.z; started = true;
+  }
+
+  const counts = new Int32Array(TYPES.length);
+  function put(t, x, z, h, ci, br) {
+    const m = meshes[t], k = counts[t]++;
+    const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
+    a[o] = c; a[o + 1] = 0; a[o + 2] = -s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
+    a[o + 8] = s; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
+    const col = paint[ci], ca = m.instanceColor.array;
+    ca[k * 3] = col.r; ca[k * 3 + 1] = col.g; ca[k * 3 + 2] = col.b;
+    m.userData.brake.array[k] = br;
+  }
+  function draw() {
+    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2;
+    const night = ctx.clock.night;
+    mat.userData.uniforms.uNight.value = night;
+    pools.material.uniforms.uNight.value = night;
+    counts.fill(0);
+    let np = 0;
+    const pa = pools.iA.array, pb = pools.iB.array;
+    const n = sim.count;
+    for (let q = 0; q < n; q++) {
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i];
+      const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      if (d2 > D2) continue;
+      const t = sim.type[i];
+      if (counts[t] >= meshes[t].instanceMatrix.count) continue;
+      if (!visible(x, z, sim.len[i] / 2 + 1)) continue;
+      put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i]);
+      if (night > 0.02 && d2 < PD2 && np < 320) {
+        const o = np * 4;
+        pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
+        pb[o] = sim.len[i] / 2; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = sim.len[i] / 2; pb[o + 3] = t === BUS ? 1.15 : 1;
+        np++;
+      }
+    }
+    const PK2 = P.drawDistance ** 2;
+    for (let k = 0; k < park.n; k++) {
+      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z;
+      if (dx * dx + dz * dz > PK2) continue;
+      const t = park.type[k];
+      if (counts[t] >= meshes[t].instanceMatrix.count || !visible(x, z, 3)) continue;
+      put(t, x, z, park.h[k], park.color[k], -1);
+    }
+    drawCalls = 0; tris = 0;
+    for (let t = 0; t < TYPES.length; t++) {
+      const m = meshes[t];
+      m.count = counts[t];
+      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.userData.brake.needsUpdate = true;
+      if (counts[t]) { drawCalls++; tris += counts[t] * m.userData.tris; }
+    }
+    pools.geometry.instanceCount = np;
+    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true;
+    if (np) { drawCalls++; tris += np * 4; }
+  }
+
+  function obstacles() {
+    const ob = ctx.obstacles;
+    if (!ob) return;
+    const R2 = DRAW.obstacleRadius ** 2, fx = ctx.focus.x, fz = ctx.focus.z;
+    const n = sim.count;
+    let nv = 0;
+    for (let q = 0; q < n; q++) {
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i];
+      if (nv < MAXV) {
+        vehicles.x[nv] = x; vehicles.z[nv] = z; vehicles.heading[nv] = h; vehicles.speed[nv] = v; vehicles.kind[nv] = sim.type[i]; nv++;
+      }
+      const dx = x - fx, dz = z - fz;
+      if (dx * dx + dz * dz > R2) continue;
+      ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] === BUS ? KIND.bus : KIND.car);
+    }
+    vehicles.count = nv;
+    for (let k = 0; k < boxes.count; k++) {
+      const b = boxes[k];
+      ob.addBox(b.x, b.z, b.heading, b.hl, b.hw, -Math.sin(b.heading) * b.v, -Math.cos(b.heading) * b.v, KIND.train);
+    }
+    for (let k = 0; k < park.n; k++) {
+      const dx = park.x[k] - fx, dz = park.z[k] - fz;
+      if (dx * dx + dz * dz > 80 * 80) continue;
+      const T = TYPES[park.type[k]];
+      ob.addBox(park.x[k], park.z[k], park.h[k], T.len / 2, T.wid / 2, 0, 0, KIND.car);
+    }
+  }
+
+  function update(dt) {
+    const t0 = performance.now();
+    if (!snapped) {
+      // signal poles and street lamps share a pole where they stand together
+      const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps;
+      if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
+    }
+    readTrains();
+    const secs = ctx.clock.seconds;
+    const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;
+    if (!started || jumped || secs - lastSeconds < -0.5 || secs - lastSeconds > 20) reset();
+    else {
+      // follow the simulation clock: frozen by ?t= means the streets hold still
+      const sdt = Math.min(0.1, Math.max(0, secs - lastSeconds));
+      lastSeconds = secs;
+      if (sdt > 0 || !frozen) sim.step(sdt, secs, ctx.focus.x, ctx.focus.z, ctx.clock.hours, env);
+    }
+    lastFX = ctx.focus.x; lastFZ = ctx.focus.z;
+    obstacles();
+    draw();
+    hardware.update(ctx);
+    frames++;
+    const el = performance.now() - t0;
+    ms = frames < 10 ? el : ms * 0.97 + el * 0.03;
+  }
+
+  return {
+    update, reset, sim, vehicles, group, hardware,
+    get parked() { return park.n; },
+    stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
+    info: () => ({ vehicles: sim.count, parked: park.n, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
+  };
 }
