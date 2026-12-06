@@ -1,0 +1,334 @@
+// Many people in very few draw calls.
+//
+// One InstancedBufferGeometry per level of detail (near: the player's own body, far: about a
+// sixth of the triangles), one blob-shadow InstancedMesh: three draw calls for any number of
+// people. Each person is one 32-float record (position, heading, animation, lean, look mask,
+// build, 16 colours) in an interleaved instance buffer; the vertex shader (src/character.js)
+// skins the body from a baked animation texture: every clip of CLIPS sampled at a few dozen
+// frames, 15 bones x 3 rows of an affine matrix per frame, half floats, linearly filtered so
+// that frames interpolate for free. Two clips are blended per person (stride blend inside a
+// gait, or the cross-fade from one pose to the next).
+//
+// The caller (src/people.js) owns behaviour: where each person is, which way they face, how
+// fast they move and what they are doing. This file turns that into animation: walk and run
+// phases advance from speed so the feet stay planted, idle loops advance with time, pose
+// changes cross-fade, and people lean into turns and speed changes. update() culls against the
+// frustum, picks the level of detail by distance and packs the visible people into the two
+// instance buffers. No allocation per frame.
+
+import * as THREE from 'three';
+import {
+  CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
+  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART,
+} from './character.js';
+
+/** What a person is doing. walk and run pick their gait from the speed; 'walk' at 0 m/s stands. */
+export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6 };
+const POSE_NAMES = Object.keys(POSE);
+
+const BLEND_TIME = 0.3;          // s, cross-fade between poses
+const STOP_SPEED = 0.12;         // m/s: a walker slower than this stands
+const RUN_FROM = 2.4;            // m/s: a 'walk' faster than this runs (hysteresis 0.2)
+const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycle, reference size)
+const RUN_STRIDES = [2.1, 3.4];
+const LEAN_RATE = 6;
+const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
+
+// ---- the animation texture -------------------------------------------------------------------
+let _anim = null;
+/** Bake every clip once: { texture, rows, start[clip], frames[clip] }. */
+export function animationTexture() {
+  if (_anim) return _anim;
+  const start = [], frames = [];
+  let rows = 0;
+  for (const c of CLIPS) { start.push(rows); frames.push(c.frames); rows += c.frames + 1; }
+  const f32 = new Float32Array(rows * SKIN_ROWS * 4);
+  const pose = new Pose();
+  CLIPS.forEach((c, ci) => {
+    for (let f = 0; f <= c.frames; f++) {
+      pose.reset();
+      c.pose(pose, (f % c.frames) / c.frames);
+      writeSkinRows(pose, f32, (start[ci] + f) * SKIN_ROWS * 4);
+    }
+  });
+  const half = new Uint16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) half[i] = THREE.DataUtils.toHalfFloat(f32[i]);
+  const texture = new THREE.DataTexture(half, SKIN_ROWS, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+  texture.name = 'crowd-animation';
+  _anim = { texture, rows, start, frames, f32 };
+  return _anim;
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+const hash = (i, k) => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35); x ^= x >>> 15; x = Math.imul(x, 0x27d4eb2d); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
+
+let _sharedMaterials = null;
+function sharedMaterials() {
+  if (!_sharedMaterials) _sharedMaterials = createPersonMaterials({ texture: animationTexture().texture });
+  return _sharedMaterials;
+}
+
+/**
+ * @param {{ capacity?: number, lodDistance?: number, maxDistance?: number, castShadow?: boolean,
+ *           receiveShadow?: boolean, blobShadows?: boolean, riders?: boolean, camera?: THREE.Camera }} options
+ *   lodDistance: people nearer than this (m) get the detailed body.
+ *   riders: blob shadows stretched along a bicycle, lean like a bicycle in turns.
+ */
+export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null } = {}) {
+  const anim = animationTexture();
+  const { material, depth } = sharedMaterials();
+  const near = createPersonInstanceGeometry(personGeometry(0), capacity);
+  const far = createPersonInstanceGeometry(personGeometry(1), capacity);
+  const nearMesh = new THREE.Mesh(near.geometry, material);
+  const farMesh = new THREE.Mesh(far.geometry, material);
+  for (const m of [nearMesh, farMesh]) {
+    m.frustumCulled = false;
+    m.castShadow = castShadow; m.receiveShadow = receiveShadow;
+    m.customDepthMaterial = depth;
+  }
+  nearMesh.name = 'crowd-near'; farMesh.name = 'crowd-far';
+  const object = new THREE.Group();
+  object.name = riders ? 'riders' : 'crowd';
+  object.add(nearMesh, farMesh);
+
+  let shadowMesh = null;
+  if (blobShadows) {
+    shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobMaterial(riders ? 0.5 : 0.55), capacity);
+    shadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shadowMesh.frustumCulled = false;
+    shadowMesh.count = 0;
+    shadowMesh.renderOrder = -1;
+    shadowMesh.name = 'crowd-shadows';
+    object.add(shadowMesh);
+  }
+
+  // ---- per person state ----
+  const N = capacity;
+  const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N), hd = new Float32Array(N);
+  const speed = new Float32Array(N), lastHd = new Float32Array(N), lastSpeed = new Float32Array(N);
+  const want = new Uint8Array(N), eff = new Uint8Array(N), prev = new Uint8Array(N);
+  const blend = new Float32Array(N).fill(1);
+  const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
+  const roll = new Float32Array(N), pitch = new Float32Array(N);
+  const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
+  const runGait = new Uint8Array(N);
+  const LOOK = 22; // mask, inflate, build x4, colours x16
+  const looks = new Float32Array(N * LOOK);
+  const lookObj = new Array(N).fill(null);
+  for (let i = 0; i < N; i++) {
+    gait[i] = hash(i, 1); idleT[i] = hash(i, 2) * 24; ride[i] = hash(i, 3);
+    want[i] = eff[i] = prev[i] = riders ? POSE.ride : POSE.walk;
+    setLookData(i, compileLook(randomLook(i * 7919 + 17)));
+  }
+  let count = 0;
+  const animOut = new Float32Array(5);
+
+  function setLookData(i, c) {
+    const o = i * LOOK;
+    looks[o] = c.mask; looks[o + 1] = c.inflate;
+    for (let k = 0; k < 4; k++) looks[o + 2 + k] = c.build[k];
+    for (let k = 0; k < 16; k++) looks[o + 6 + k] = c.colors[k];
+  }
+
+  /** Texture v of clip `ci` at `phase`. */
+  const vOf = (ci, phase) => (anim.start[ci] + (phase - Math.floor(phase)) * anim.frames[ci] + 0.5) / anim.rows;
+  const idlePhase = (ci, i) => idleT[i] / CLIPS[ci].duration;
+
+  /** The one clip that best stands for pose p of person i, and its phase (into animOut[0..1]). */
+  function dominant(p, i, out, o) {
+    switch (p) {
+      case POSE.walk: { const w = strideWeight(i, false); out[o] = w < 0.5 ? CLIP.walkShort : CLIP.walkLong; out[o + 1] = gait[i]; break; }
+      case POSE.run: { const w = strideWeight(i, true); out[o] = w < 0.5 ? CLIP.runShort : CLIP.runLong; out[o + 1] = gait[i]; break; }
+      case POSE.wait: out[o] = CLIP.wait; out[o + 1] = idlePhase(CLIP.wait, i); break;
+      case POSE.phone: out[o] = CLIP.phone; out[o + 1] = idlePhase(CLIP.phone, i); break;
+      case POSE.sit: out[o] = CLIP.sit; out[o + 1] = idlePhase(CLIP.sit, i); break;
+      case POSE.ride: out[o] = CLIP.ride; out[o + 1] = ride[i]; break;
+      default: out[o] = CLIP.stand; out[o + 1] = idlePhase(CLIP.stand, i);
+    }
+  }
+  /** 0..1 between the short and the long baked stride for person i at its speed. */
+  function strideWeight(i, run) {
+    const v = speed[i], h = looks[i * LOOK + 2];
+    const [s0, s1] = run ? RUN_STRIDES : WALK_STRIDES;
+    const natural = run ? 1.2 + 0.05 * v : 0.74 + 0.2 * v;
+    return clamp((v / (natural * h) - s0) / (s1 - s0), 0, 1);
+  }
+  function cadence(i, run) {
+    const [s0, s1] = run ? RUN_STRIDES : WALK_STRIDES;
+    const stride = s0 + (s1 - s0) * strideWeight(i, run);
+    return speed[i] / (stride * looks[i * LOOK + 2]);
+  }
+
+  function effectivePose(i) {
+    const w = want[i];
+    if (w !== POSE.walk && w !== POSE.run) return w;
+    const v = speed[i];
+    if (v < STOP_SPEED) return POSE.stand;
+    if (w === POSE.run) return v > 1.2 ? POSE.run : POSE.walk;
+    const run = eff[i] === POSE.run ? v > RUN_FROM - 0.2 : v > RUN_FROM;
+    return run ? POSE.run : POSE.walk;
+  }
+
+  const sphere = new THREE.Sphere();
+  const upload = (g, n) => { if (!n) return; g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true; };
+  const camPos = new THREE.Vector3();
+  let nNear = 0, nFar = 0, nShadow = 0, lastMs = 0;
+
+  function writeRecord(dst, slot, i) {
+    const o = slot * INSTANCE_FLOATS, l = i * LOOK;
+    dst[o] = px[i]; dst[o + 1] = py[i]; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
+    dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4]; dst[o + 7] = 0;
+    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = eff[i] === POSE.phone ? (looks[l] | PART.phone) : looks[l]; dst[o + 11] = looks[l + 1];
+    for (let k = 0; k < 20; k++) dst[o + 12 + k] = looks[l + 2 + k];
+  }
+
+  /**
+   * Advance animation, cull, choose detail and upload.
+   * @param {number} dt seconds
+   * @param {{ camera?: THREE.Camera, frustum?: THREE.Frustum }} [view] e.g. the shared ctx
+   */
+  function update(dt, view = null) {
+    const t0 = performance.now();
+    dt = Math.min(Math.max(dt, 0), 0.1);
+    const cam = view?.camera ?? camera;
+    const frustum = view?.frustum ?? null;
+    if (cam) cam.getWorldPosition(camPos);
+    const nd = near.data, fd = far.data;
+    const sm = shadowMesh?.instanceMatrix.array;
+    nNear = nFar = nShadow = 0;
+    const kLean = 1 - Math.exp(-LEAN_RATE * dt);
+    for (let i = 0; i < count; i++) {
+      if (!visible[i]) continue;
+      const h = looks[i * LOOK + 2];
+      // ---- animation state ----
+      const p = effectivePose(i);
+      if (fresh[i]) { eff[i] = prev[i] = p; blend[i] = 1; lastHd[i] = hd[i]; lastSpeed[i] = speed[i]; fresh[i] = 0; }
+      else if (p !== eff[i]) { prev[i] = eff[i]; eff[i] = p; blend[i] = 0; }
+      if (blend[i] < 1) blend[i] = Math.min(1, blend[i] + dt / BLEND_TIME);
+      const e = eff[i], pr = blend[i] < 1 ? prev[i] : e;
+      const gaitOn = e === POSE.walk || e === POSE.run || pr === POSE.walk || pr === POSE.run;
+      if (gaitOn && speed[i] > 1e-3) gait[i] = (gait[i] + cadence(i, e === POSE.run || (e !== POSE.walk && pr === POSE.run)) * dt) % 1;
+      idleT[i] += dt;
+      if (e === POSE.ride || pr === POSE.ride) ride[i] = (ride[i] + speed[i] / (RIDE.metresPerCrank * h) * dt) % 1;
+
+      // lean into turns and speed changes
+      const turn = dt > 0 ? wrapAngle(hd[i] - lastHd[i]) / dt : 0;
+      const accel = dt > 0 ? (speed[i] - lastSpeed[i]) / dt : 0;
+      lastHd[i] = hd[i]; lastSpeed[i] = speed[i];
+      const lat = turn * speed[i];
+      const rollT = e === POSE.ride ? clamp(Math.atan(lat / 9.81), -0.45, 0.45) : clamp(lat * 0.02, -0.14, 0.14);
+      roll[i] += (rollT - roll[i]) * kLean;
+      pitch[i] += (clamp(-accel * 0.006, -0.1, 0.1) * (e === POSE.ride ? 0.3 : 1) - pitch[i]) * kLean;
+
+      // ---- cull ----
+      let d = 0;
+      if (cam) {
+        const dx = px[i] - camPos.x, dy = py[i] + 0.9 * h - camPos.y, dz = pz[i] - camPos.z;
+        d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > maxDistance) continue;
+      }
+      if (frustum) {
+        sphere.center.set(px[i], py[i] + 0.9 * h, pz[i]);
+        sphere.radius = (riders ? 1.3 : 1.05) * h;
+        if (!frustum.intersectsSphere(sphere)) continue;
+      }
+
+      // ---- clips ----
+      if (blend[i] >= 1) {
+        if (e === POSE.walk || e === POSE.run) {
+          const run = e === POSE.run;
+          animOut[0] = run ? CLIP.runShort : CLIP.walkShort; animOut[1] = run ? CLIP.runLong : CLIP.walkLong;
+          animOut[2] = vOf(animOut[0], gait[i]); animOut[3] = vOf(animOut[1], gait[i]); animOut[4] = strideWeight(i, run);
+        } else {
+          dominant(e, i, animOut, 0);
+          animOut[2] = vOf(animOut[0], animOut[1]); animOut[3] = animOut[2]; animOut[4] = 0;
+        }
+      } else {
+        dominant(pr, i, animOut, 0);
+        const va = vOf(animOut[0], animOut[1]);
+        dominant(e, i, animOut, 0);
+        animOut[3] = vOf(animOut[0], animOut[1]); animOut[2] = va;
+        const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
+      }
+
+      if (!cam || d < lodDistance) writeRecord(nd, nNear++, i);
+      else writeRecord(fd, nFar++, i);
+
+      if (sm && d < SHADOW_DISTANCE) {
+        const o = nShadow++ * 16;
+        const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
+        const sx = (riders ? 0.42 : 0.5) * h, sz = (riders ? 1.05 : 0.5) * h;
+        sm[o] = c * sx; sm[o + 1] = 0; sm[o + 2] = -s * sx; sm[o + 3] = 0;
+        sm[o + 4] = 0; sm[o + 5] = 1; sm[o + 6] = 0; sm[o + 7] = 0;
+        sm[o + 8] = s * sz; sm[o + 9] = 0; sm[o + 10] = c * sz; sm[o + 11] = 0;
+        sm[o + 12] = px[i] + (riders ? s * -0.08 : 0); sm[o + 13] = py[i] + BLOB_SHADOW_Y; sm[o + 14] = pz[i] + (riders ? c * -0.08 : 0); sm[o + 15] = 1;
+      }
+    }
+    near.geometry.instanceCount = nNear; far.geometry.instanceCount = nFar;
+    nearMesh.visible = nNear > 0; farMesh.visible = nFar > 0;
+    upload(near, nNear); upload(far, nFar);
+    if (shadowMesh) {
+      shadowMesh.count = nShadow; shadowMesh.visible = nShadow > 0;
+      shadowMesh.instanceMatrix.clearUpdateRanges(); shadowMesh.instanceMatrix.addUpdateRange(0, nShadow * 16);
+      shadowMesh.instanceMatrix.needsUpdate = true;
+    }
+    lastMs = performance.now() - t0;
+  }
+
+  const poseIndex = (p) => (typeof p === 'number' ? p : POSE[p] ?? POSE.stand);
+  const api = {
+    object, capacity,
+    get count() { return count; },
+    /** Number of people in use (0..capacity); those beyond are not drawn. */
+    setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
+    setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
+    setPosition(i, x, y, z) { px[i] = x; py[i] = y; pz[i] = z; },
+    setHeading(i, heading) { hd[i] = heading; },
+    /** Speed over the ground, m/s: drives the walk / run cycle and the pedalling. */
+    setSpeed(i, v) { speed[i] = v; },
+    /** POSE.* or its name. Cross-fades unless `instant`. */
+    setPose(i, pose, instant = false) { want[i] = poseIndex(pose); if (instant) fresh[i] = 1; },
+    /** Gait phase (walk/run, 0 = left heel strike), or crank turn when riding, 0..1. */
+    setPhase(i, phase) { if (want[i] === POSE.ride) ride[i] = phase; else gait[i] = phase; },
+    getPhase(i) { return eff[i] === POSE.ride ? ride[i] : gait[i]; },
+    /** Seconds into the idle loops (stand / wait / phone / sit), to desynchronise or sync people. */
+    setIdleTime(i, t) { idleT[i] = t; },
+    /** A look object (LOOKS, randomLook) or a compiled one (compileLook). */
+    setLook(i, look) { lookObj[i] = look; setLookData(i, look.colors ? look : compileLook(look)); },
+    getLook(i) { return lookObj[i]; },
+    setVisible(i, v) { visible[i] = v ? 1 : 0; if (v) fresh[i] = 1; },
+    /** Convenience for the plan's sketch: any of { x, y, z, heading, speed, phase, look, pose }. */
+    set(i, o) {
+      if (o.x !== undefined) px[i] = o.x;
+      if (o.y !== undefined) py[i] = o.y;
+      if (o.z !== undefined) pz[i] = o.z;
+      if (o.heading !== undefined) hd[i] = o.heading;
+      if (o.speed !== undefined) speed[i] = o.speed;
+      if (o.pose !== undefined) want[i] = poseIndex(o.pose);
+      if (o.phase !== undefined) api.setPhase(i, o.phase);
+      if (o.look !== undefined) api.setLook(i, o.look);
+    },
+    /** Height of person i (m), from its look. */
+    height(i) { return 1.76 * looks[i * LOOK + 2]; },
+    poseOf(i) { return POSE_NAMES[eff[i]]; },
+    update,
+    stats() {
+      const tn = near.geometry.index.count / 3, tf = far.geometry.index.count / 3;
+      return `${riders ? 'riders' : 'crowd'} ${count}: ${nNear} near ${nFar} far, ${(nNear ? 1 : 0) + (nFar ? 1 : 0) + (nShadow ? 1 : 0)} calls, ${((tn * nNear + tf * nFar) / 1000).toFixed(0)}k tris, ${lastMs.toFixed(2)} ms`;
+    },
+    get info() {
+      return { count, near: nNear, far: nFar, shadows: nShadow, ms: lastMs, trianglesNear: near.geometry.index.count / 3, trianglesFar: far.geometry.index.count / 3 };
+    },
+    dispose() {
+      object.removeFromParent();
+      near.geometry.dispose(); far.geometry.dispose();
+      if (shadowMesh) { shadowMesh.geometry.dispose(); shadowMesh.material.dispose(); shadowMesh.dispose(); }
+    },
+  };
+  return api;
+}

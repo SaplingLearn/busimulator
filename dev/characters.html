@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Characters (dev)</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd9ee; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #1d2733; }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.8); border-radius: 6px; white-space: pre; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="stats"></div>
+    <script type="module" src="./characters.js"></script>
+  </body>
+</html>
