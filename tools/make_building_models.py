@@ -1484,16 +1484,15 @@ def paint_gsu_bands(cv, rng):
     register_window(oy, 3, 21, 41, 61)
     register_window(oy, 44, 21, 83, 61)
     register_window(oy, 86, 21, 125, 61)
-    # 4: side and back storeys: a narrower deep-set window beside a coloured infill panel
+    # 4: side and back storeys: a narrower deep-set window in plain concrete (the survey found no
+    #    coloured cladding; the crimson on the real front is hanging banners, not modelled)
     oy = B_GSU_4 * BAND_H
     gsu_concrete(cv, oy, rng)
-    cv.rect(6, oy + 6, 84, oy + 49, GSU_FRAME)
-    paint_glass(cv, oy, 8, 10, 82, 47, glass_t, glass_b, rng)
-    register_window(oy, 8, 10, 82, 47)
-    cv.rect(94, oy + 8, 118, oy + 47, (138, 80, 64), rng, 3)
-    for y in range(12, 46, 5):
-        cv.rect(96, oy + y, 116, oy + y + 1, (112, 66, 54))
-    cv.shade(6, oy + 6, 120, oy + 12, 0.65)
+    cv.rect(14, oy + 6, 114, oy + 49, GSU_FRAME)
+    paint_glass(cv, oy, 16, 10, 112, 47, glass_t, glass_b, rng)
+    register_window(oy, 16, 10, 112, 47)
+    cv.shade(14, oy + 6, 114, oy + 13, 0.62)
+    cv.shade(14, oy + 6, 20, oy + 49, 0.75)
 
 
 def paint_specific_bands(cv, rng):
@@ -4412,8 +4411,9 @@ def gsu_edges(ring, ctx, exclude):
     return out
 
 
-def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None):
-    """gsu_slab round a whole ring, with the corners mitred so the bands wrap without gaps."""
+def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None, relief=False):
+    """A projecting concrete band round a whole ring, corners mitred so it wraps without gaps.
+    relief=True faces it with the faceted precast pattern (only the fascia over the entrance)."""
     pts = [e[0] for e in edges]
     outer = offset_ring(pts, d)
     n = len(edges)
@@ -4422,8 +4422,11 @@ def gsu_slab_ring(mesh, edges, y0, y1, d, skip=None):
         if party or L < 0.3 or (skip and skip(edges[i])):
             continue
         a2, b2 = outer[i], outer[(i + 1) % n]
-        vb, vt = band_v(B_GSU_2)
-        mesh.wall("facade_0", a2, b2, y0, y1, (0.0, max(1.0, round(dist(a2, b2) / 2.8)), vb, vt))
+        if relief:
+            vb, vt = band_v(B_GSU_2)
+            mesh.wall("facade_0", a2, b2, y0, y1, (0.0, max(1.0, round(dist(a2, b2) / 2.8)), vb, vt))
+        else:
+            mesh.wall("gsu_concrete", a2, b2, y0, y1)
         _face_toward(mesh, "gsu_concrete", [(a2[0], y1, -a2[1]), (b2[0], y1, -b2[1]), (b[0], y1, -b[1]), (a[0], y1, -a[1])], (0, 1, 0))
         _face_toward(mesh, "gsu_reveal", [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (b2[0], y0, -b2[1]), (a2[0], y0, -a2[1])], (0, -1, 0))
 
@@ -4561,7 +4564,7 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
     ys = storey_lines(vu, yg - 0.3, eave)
     # floor bands: the deep fascia over the colonnade (the name band of the real building, left
     # plain here), the sill bands of the upper floors, and a coping band round the parapet
-    gsu_slab_ring(mesh, ue, yg - 0.75, yg + 0.95, 0.65, skip=lambda e: not is_front(e))
+    gsu_slab_ring(mesh, ue, yg - 0.75, yg + 0.95, 0.65, skip=lambda e: not is_front(e), relief=True)
     gsu_slab_ring(mesh, ue, yg - 0.35, yg + 0.55, 0.55, skip=is_front)
     for y in ys[1:-1]:
         gsu_slab_ring(mesh, ue, y - 0.1, y + 0.8, 0.55)
