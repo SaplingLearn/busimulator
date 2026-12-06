@@ -11,8 +11,9 @@
 // no roundel, no agency name).
 //
 // Draw calls (7):
-//   transit-static       every fixed opaque part, merged: ballast, ties, rails, platforms,
-//                        shelters, fences, poles, portal cut, tunnel mouth
+//   transit-static       every fixed opaque part: ballast, ties, rails, platforms, shelters,
+//                        fences, poles, portal cut, tunnel mouth. A ChunkedBatch (src/chunks.js):
+//                        one geometry per grid cell and distance class, one multi-draw call
 //   transit-cut-mask     resets the depth buffer over the open cut so it can be seen below y = 0
 //   transit-glass        windscreen glass and chain-link fabric (vertex alpha)
 //   transit-signs        the station name boards
@@ -31,6 +32,13 @@
 import * as THREE from 'three';
 import { buildTransitLayout, DIMS, STOPS } from './transit-data.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
+import { ChunkedBatch, splitByCell, cellIndex, cellKey } from './chunks.js';
+
+/**
+ * Distance classes of the static parts, metres to the nearest point of a grid cell's box
+ * (src/chunks.js). culling.js applies them and can override them from its own tunables.
+ */
+export const TRANSIT_LOD = { shelterFar: 900, detailFar: 450, poleFar: 800, wireFar: Infinity };
 
 /** Flat colours (sRGB hex). Survey values from refs/survey/transit.json where it gives them. */
 export const TRANSIT_COLORS = {
@@ -201,7 +209,11 @@ export function buildTransit(groundData) {
   const group = new THREE.Group();
   group.name = 'transit';
 
-  const S = new Builder();           // static opaque
+  // static opaque, one builder per distance class (see src/culling.js for the distances):
+  const S = new Builder();           // track bed, ties, rails, platforms, cut, tunnel: always
+  const Ssh = new Builder();         // shelters, benches, cabinets: to SHELTER_FAR
+  const Sd = new Builder();          // fences, railings, back fence bars, ribs, frames: to DETAIL_FAR
+  const Sp = new Builder();          // overhead poles and arms: to POLE_FAR
   const G = new Builder(true);       // glass + chain link (vertex alpha)
 
   // point at chainage s, `lat` metres across (+ toward the outbound / north track), `dy` above
@@ -314,12 +326,12 @@ export function buildTransit(groundData) {
     // grey rail on the parapet, roadway side
     const railLat = (s) => side * (wallLat(s) + 0.2);
     for (let s = 0; s <= D.cutLength + 1e-6; s += 2.5) {
-      S.beam(P(s, railLat(s), D.parapetHeight, 0), P(s, railLat(s), D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
+      Sd.beam(P(s, railLat(s), D.parapetHeight, 0), P(s, railLat(s), D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
     }
     for (let i = 0; i + 1 < cutS.length; i++) {
       const s0 = cutS[i], s1 = cutS[i + 1];
-      S.beam(P(s0, railLat(s0), D.parapetHeight + 0.42, 0), P(s1, railLat(s1), D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
-      S.beam(P(s0, railLat(s0), D.parapetHeight + 0.2, 0), P(s1, railLat(s1), D.parapetHeight + 0.2, 0), 0.04, 0.04, col.parapetRail, false);
+      Sd.beam(P(s0, railLat(s0), D.parapetHeight + 0.42, 0), P(s1, railLat(s1), D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
+      Sd.beam(P(s0, railLat(s0), D.parapetHeight + 0.2, 0), P(s1, railLat(s1), D.parapetHeight + 0.2, 0), 0.04, 0.04, col.parapetRail, false);
     }
     // west end of each parapet
     const sE = D.cutLength;
@@ -337,8 +349,8 @@ export function buildTransit(groundData) {
     S.quad(P(0, -W - 0.35, D.parapetHeight, 0), P(0, W + 0.35, D.parapetHeight, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
     S.quad(P(back, -W - 0.35, 0, 0), P(back, W + 0.35, 0, 0), P(back, W + 0.35, D.parapetHeight, 0), P(back, -W - 0.35, D.parapetHeight, 0), col.concrete);
     for (const side of [1, -1]) S.quad(P(0, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), 0, 0), P(back, side * (W + 0.35), D.parapetHeight, 0), P(0, side * (W + 0.35), D.parapetHeight, 0), col.concrete);
-    S.beam(P(-0.2, -W - 0.15, D.parapetHeight + 0.42, 0), P(-0.2, W + 0.15, D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
-    for (let l = -W; l <= W + 1e-6; l += (2 * W) / 4) S.beam(P(-0.2, l, D.parapetHeight, 0), P(-0.2, l, D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
+    Sd.beam(P(-0.2, -W - 0.15, D.parapetHeight + 0.42, 0), P(-0.2, W + 0.15, D.parapetHeight + 0.42, 0), 0.06, 0.06, col.parapetRail, false);
+    for (let l = -W; l <= W + 1e-6; l += (2 * W) / 4) Sd.beam(P(-0.2, l, D.parapetHeight, 0), P(-0.2, l, D.parapetHeight + 0.42, 0), 0.05, 0.05, col.parapetRail, false);
     // the tunnel: dark box behind the mouth, darker with depth
     const deep = -40;
     const tunS = [0, -4, -10, -20, deep];
@@ -363,11 +375,11 @@ export function buildTransit(groundData) {
         const s = f0 + ((f1 - f0) * k) / n;
         const [x, y, z] = P(s, lat(s));
         const tx = q.tx * 0.03, tz = q.tz * 0.03, nx = -q.tz * 0.03, nz = q.tx * 0.03;
-        S.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + D.fenceHeight, z + tz], [x - tx, y + D.fenceHeight, z - tz], col.fence);
-        S.quad([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + D.fenceHeight, z + nz], [x - nx, y + D.fenceHeight, z - nz], col.fence);
+        Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + D.fenceHeight, z + tz], [x - tx, y + D.fenceHeight, z - tz], col.fence);
+        Sd.quad([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + D.fenceHeight, z + nz], [x - nx, y + D.fenceHeight, z - nz], col.fence);
       }
-      strip(S, ss, (s) => [[lat(s), D.fenceHeight - 0.05], [lat(s), D.fenceHeight]], col.fence);
-      strip(S, ss, (s) => [[lat(s), 0.08], [lat(s), 0.12]], col.fence);
+      strip(Sd, ss, (s) => [[lat(s), D.fenceHeight - 0.05], [lat(s), D.fenceHeight]], col.fence);
+      strip(Sd, ss, (s) => [[lat(s), 0.08], [lat(s), 0.12]], col.fence);
       const cl = rgb(C.chainLink, CHAINLINK_ALPHA);
       strip(G, ss, (s) => [[lat(s), 0.05], [lat(s), D.fenceHeight - 0.05]], cl);
     }
@@ -397,13 +409,13 @@ export function buildTransit(groundData) {
       const fs0 = st.s0 + D.rampLength, fs1 = st.s1 - D.rampLength;
       const fss = [fs0, ...ss.filter((s) => s > fs0 && s < fs1), fs1];
       const fh = 1.1;
-      strip(S, fss, (s) => [[lat(s, fd), ph(s) + fh - 0.05], [lat(s, fd), ph(s) + fh]], col.backFence);
-      strip(S, fss, (s) => [[lat(s, fd), ph(s) + 0.1], [lat(s, fd), ph(s) + 0.15]], col.backFence);
+      strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + fh - 0.05], [lat(s, fd), ph(s) + fh]], col.backFence);
+      strip(Sd, fss, (s) => [[lat(s, fd), ph(s) + 0.1], [lat(s, fd), ph(s) + 0.15]], col.backFence);
       for (let s = fs0; s <= fs1 + 1e-6; s += 0.2) {
         const [x, y, z] = P(s, lat(s, fd), ph(s));
         const tx = q.tx * 0.012, tz = q.tz * 0.012;
         const top = Math.abs((s - fs0) % 2.4) < 0.1 ? fh + 0.08 : fh;
-        S.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + top, z + tz], [x - tx, y + top, z - tz], col.backFence);
+        Sd.quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + top, z + tz], [x - tx, y + top, z - tz], col.backFence);
       }
 
       // the shelter, built in a local frame at its middle: a along the line, d across from the
@@ -419,33 +431,33 @@ export function buildTransit(groundData) {
       const roofY = (d) => { const u = (postD + 0.35 - d) / (postD + 0.35 - (frontD - 0.25)); return 2.95 + 0.25 * u + 0.16 * Math.sin(Math.PI * u); };
       const bays = [-half, -half / 3, half / 3, half];
       for (const a of bays) {
-        S.beam(Wl(a, postD, 0), Wl(a, postD, roofY(postD) - 0.02), 0.16, 0.16, col.shelterFrame);
+        Ssh.beam(Wl(a, postD, 0), Wl(a, postD, roofY(postD) - 0.02), 0.16, 0.16, col.shelterFrame);
         // cantilever bracket and knee brace toward the track
-        S.beam(Wl(a, postD + 0.1, roofY(postD) - 0.08), Wl(a, frontD, roofY(frontD) - 0.08), 0.1, 0.16, col.shelterFrame);
-        S.beam(Wl(a, postD, 2.2), Wl(a, postD - 0.9, roofY(postD - 0.9) - 0.1), 0.08, 0.08, col.shelterFrame);
+        Ssh.beam(Wl(a, postD + 0.1, roofY(postD) - 0.08), Wl(a, frontD, roofY(frontD) - 0.08), 0.1, 0.16, col.shelterFrame);
+        Ssh.beam(Wl(a, postD, 2.2), Wl(a, postD - 0.9, roofY(postD - 0.9) - 0.1), 0.08, 0.08, col.shelterFrame);
       }
       // roof: curved ribbed sheet, light on top, darker underneath, ribs across
       const rd = [];
       for (let k = 0; k <= 6; k++) rd.push(postD + 0.35 - ((postD + 0.35 - (frontD - 0.25)) * k) / 6);
       for (let k = 0; k < 6; k++) {
         const d0 = rd[k], d1 = rd[k + 1];
-        S.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
-        S.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
+        Ssh.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
+        Ssh.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
       }
       for (let a = -half - 0.15; a <= half + 0.15 + 1e-6; a += 0.45) {
         for (let k = 0; k < 6; k++) {
           const d0 = rd[k], d1 = rd[k + 1];
-          S.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib);
+          Sd.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib);
         }
       }
-      for (const d of [rd[0], rd[6]]) S.quad(Wl(-half - 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) + 0.02), Wl(-half - 0.3, d, roofY(d) + 0.02), col.shelterRoof);
+      for (const d of [rd[0], rd[6]]) Ssh.quad(Wl(-half - 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) - 0.07), Wl(half + 0.3, d, roofY(d) + 0.02), Wl(-half - 0.3, d, roofY(d) + 0.02), col.shelterRoof);
       for (const a of [-half - 0.3, half + 0.3]) {
-        for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; S.quad(Wl(a, d0, roofY(d0) - 0.05), Wl(a, d1, roofY(d1) - 0.05), Wl(a, d1, roofY(d1)), Wl(a, d0, roofY(d0)), col.shelterRoof); }
+        for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; Ssh.quad(Wl(a, d0, roofY(d0) - 0.05), Wl(a, d1, roofY(d1) - 0.05), Wl(a, d1, roofY(d1)), Wl(a, d0, roofY(d0)), col.shelterRoof); }
       }
       // windscreens: green frames in a grid of near-square lights, glass in the glass mesh
       const sd = postD + 0.12, y0 = 0.12, y1 = 2.25, ym = 1.18;
       const glass = rgb(C.glass, GLASS_ALPHA);
-      const frame = (A, B) => S.beam(A, B, 0.07, 0.07, col.screenFrame);
+      const frame = (A, B) => Sd.beam(A, B, 0.07, 0.07, col.screenFrame);
       for (const y of [y0, ym, y1]) frame(Wl(-half, sd, y), Wl(half, sd, y));
       for (let a = -half; a <= half + 1e-6; a += D.shelterLength / 9) frame(Wl(a, sd, y0), Wl(a, sd, y1));
       G.quad(Wl(-half, sd, y0), Wl(half, sd, y0), Wl(half, sd, y1), Wl(-half, sd, y1), glass);
@@ -458,16 +470,16 @@ export function buildTransit(groundData) {
       }
       // bench
       const bd = sd - 0.35;
-      S.beam(Wl(-2, bd, 0.45), Wl(2, bd, 0.45), 0.42, 0.06, col.bench);
-      S.beam(Wl(-2, sd - 0.12, 0.62), Wl(2, sd - 0.12, 0.62), 0.05, 0.3, col.bench);
-      for (const a of [-1.8, 0, 1.8]) S.beam(Wl(a, bd, 0), Wl(a, bd, 0.42), 0.06, 0.3, col.bench);
+      Ssh.beam(Wl(-2, bd, 0.45), Wl(2, bd, 0.45), 0.42, 0.06, col.bench);
+      Ssh.beam(Wl(-2, sd - 0.12, 0.62), Wl(2, sd - 0.12, 0.62), 0.05, 0.3, col.bench);
+      for (const a of [-1.8, 0, 1.8]) Ssh.beam(Wl(a, bd, 0), Wl(a, bd, 0.42), 0.06, 0.3, col.bench);
 
       // name board hung under the roof front, facing the track (text in the sign mesh)
       const sgD = frontD + 0.25, sgY0 = 2.42, sgY1 = 2.86, sgW = 1.45;
-      S.beam(Wl(-sgW - 0.05, sgD, sgY0 - 0.04), Wl(sgW + 0.05, sgD, sgY0 - 0.04), 0.07, 0.04, col.signBoard);
-      S.beam(Wl(-sgW - 0.05, sgD, sgY1 + 0.04), Wl(sgW + 0.05, sgD, sgY1 + 0.04), 0.07, 0.04, col.signBoard);
-      for (const a of [-sgW - 0.05, sgW + 0.05]) S.beam(Wl(a, sgD, sgY0 - 0.06), Wl(a, sgD, sgY1 + 0.06), 0.07, 0.04, col.signBoard);
-      for (const a of [-sgW + 0.3, sgW - 0.3]) S.beam(Wl(a, sgD, sgY1 + 0.06), Wl(a, sgD, roofY(sgD) - 0.05), 0.03, 0.03, col.shelterFrame);
+      Sd.beam(Wl(-sgW - 0.05, sgD, sgY0 - 0.04), Wl(sgW + 0.05, sgD, sgY0 - 0.04), 0.07, 0.04, col.signBoard);
+      Sd.beam(Wl(-sgW - 0.05, sgD, sgY1 + 0.04), Wl(sgW + 0.05, sgD, sgY1 + 0.04), 0.07, 0.04, col.signBoard);
+      for (const a of [-sgW - 0.05, sgW + 0.05]) Sd.beam(Wl(a, sgD, sgY0 - 0.06), Wl(a, sgD, sgY1 + 0.06), 0.07, 0.04, col.signBoard);
+      for (const a of [-sgW + 0.3, sgW - 0.3]) Sd.beam(Wl(a, sgD, sgY1 + 0.06), Wl(a, sgD, roofY(sgD) - 0.05), 0.03, 0.03, col.shelterFrame);
       signs.push({ stop: st, corners: [Wl(-sgW, sgD, sgY0), Wl(sgW, sgD, sgY0), Wl(sgW, sgD, sgY1), Wl(-sgW, sgD, sgY1)], n: [nx, nz] });
 
       // tall brushed-steel equipment cabinet at the west end of the outbound platform
@@ -477,10 +489,10 @@ export function buildTransit(groundData) {
         const tx = q.tx, tz = q.tz, cnx = q.ox / q.h, cnz = q.oz / q.h;
         const cy = q.y + D.platformHeight;
         const cab = (a, d, y) => [cx + tx * a + cnx * d, cy + y, cz + tz * a + cnz * d];
-        S.beam(cab(0, 0, 0), cab(0, 0, 2.1), 0.9, 0.6, col.cabinet);
-        S.beam(cab(0, 0, 2.1), cab(0, 0, 2.16), 1.0, 0.7, col.cabinet);
-        for (const y of [0.18, 0.3, 0.42]) S.quad(cab(-0.35, -0.31, y), cab(0.35, -0.31, y), cab(0.35, -0.31, y + 0.06), cab(-0.35, -0.31, y + 0.06), col.cabinetVent);
-        S.quad(cab(-0.4, -0.305, 0.8), cab(0.4, -0.305, 0.8), cab(0.4, -0.305, 0.81), cab(-0.4, -0.305, 0.81), col.cabinetVent);
+        Ssh.beam(cab(0, 0, 0), cab(0, 0, 2.1), 0.9, 0.6, col.cabinet);
+        Ssh.beam(cab(0, 0, 2.1), cab(0, 0, 2.16), 1.0, 0.7, col.cabinet);
+        for (const y of [0.18, 0.3, 0.42]) Ssh.quad(cab(-0.35, -0.31, y), cab(0.35, -0.31, y), cab(0.35, -0.31, y + 0.06), cab(-0.35, -0.31, y + 0.06), col.cabinetVent);
+        Ssh.quad(cab(-0.4, -0.305, 0.8), cab(0.4, -0.305, 0.8), cab(0.4, -0.305, 0.81), cab(-0.4, -0.305, 0.81), col.cabinetVent);
       }
     }
   }
@@ -494,10 +506,10 @@ export function buildTransit(groundData) {
     const lat = p.side * (H(p.s) + p.off);
     const [x, y, z] = P(p.s, lat, p.base);
     const topY = Math.max(railY(p.s) + D.messengerHeight + 0.35, y + 2.5);
-    S.post(x, y, z, topY, 0.13, 6, col.pole);
+    Sp.post(x, y, z, topY, 0.13, 6, col.pole);
     const armY = topY - 0.2;
     const armEnd = P(p.s, p.side * (H(p.s) - 0.7), 0, armY);
-    S.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
+    Sp.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
     line([x, armY - 1.0, z], P(p.s, p.side * (H(p.s) + 0.4), 0, armY));
     polesBySide[p.side].push({ s: p.s, armY });
   }
@@ -530,10 +542,16 @@ export function buildTransit(groundData) {
   const signGeo = buildSignGeometry(signs);
 
   // ---- meshes ----------------------------------------------------------------------------------
-  const staticMesh = new THREE.Mesh(S.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  staticMesh.name = 'transit-static';
+  // the static parts, cut into grid cells and batched: one draw call, culled cell by cell
+  const staticParts = [];
+  for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
+    if (B.triangles === 0) continue;
+    const g = B.geometry();
+    for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far });
+    g.dispose();
+  }
+  const staticMesh = new ChunkedBatch(staticParts, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-static');
   staticMesh.renderOrder = -8; // after the cut mask, see the header comment
-  staticMesh.matrixAutoUpdate = false;
 
   const maskMesh = new THREE.Mesh(maskB.geometry(), new THREE.ShaderMaterial({
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -553,12 +571,41 @@ export function buildTransit(groundData) {
   signMesh.name = 'transit-signs';
   signMesh.matrixAutoUpdate = false;
 
+  // wires: segments sorted by grid cell (west to east), one range per cell; culling.js draws the
+  // one contiguous span of ranges that covers every cell in view and within wireFar
+  const wireCells = new Map();
+  for (let i = 0; i < wirePos.length; i += 6) {
+    const key = cellKey(cellIndex((wirePos[i] + wirePos[i + 3]) / 2), cellIndex((wirePos[i + 2] + wirePos[i + 5]) / 2));
+    let list = wireCells.get(key);
+    if (!list) wireCells.set(key, (list = []));
+    list.push(i);
+  }
+  const wireKeys = [...wireCells.keys()].sort((a, b) => a - b); // keys order by x cell, then z cell
+  const sortedWire = new Float32Array(wirePos.length);
+  const wireChunks = { count: wireKeys.length, start: new Uint32Array(wireKeys.length), size: new Uint32Array(wireKeys.length), box: new Float32Array(wireKeys.length * 6), far: TRANSIT_LOD.wireFar };
+  let wo = 0;
+  wireKeys.forEach((key, c) => {
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    wireChunks.start[c] = wo / 3;
+    for (const i of wireCells.get(key)) {
+      for (let k = 0; k < 6; k++) {
+        const v = wirePos[i + k];
+        sortedWire[wo++] = v;
+        const a = k % 3;
+        if (v < b[a]) b[a] = v;
+        if (v > b[a + 3]) b[a + 3] = v;
+      }
+    }
+    wireChunks.size[c] = wo / 3 - wireChunks.start[c];
+    wireChunks.box.set(b, c * 6);
+  });
   const wireGeo = new THREE.BufferGeometry();
-  wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wirePos, 3));
+  wireGeo.setAttribute('position', new THREE.BufferAttribute(sortedWire, 3));
   wireGeo.computeBoundingSphere();
   const wires = new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: C.wire }));
   wires.name = 'transit-wires';
   wires.matrixAutoUpdate = false;
+  wires.userData.chunks = wireChunks;
 
   // ---- trains ----------------------------------------------------------------------------------
   const trainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -618,7 +665,7 @@ export function buildTransit(groundData) {
   const stats = {
     drawCalls: 7,
     triangles: {
-      static: S.triangles, glass: G.triangles, signs: tris(signGeo.geometry), mask: maskB.triangles,
+      static: S.triangles + Ssh.triangles + Sd.triangles + Sp.triangles, glass: G.triangles, signs: tris(signGeo.geometry), mask: maskB.triangles,
       trainSectionA: secA.triangles, trainSectionB: secB.triangles,
       trainsMax: MAX_TRAINS * 2 * (secA.triangles + secB.triangles),
     },

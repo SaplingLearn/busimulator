@@ -1,0 +1,484 @@
+// Conservative occlusion for the static world: a small software depth buffer of building walls.
+//
+// Occluders are the walls of the building solids collision.js already builds from
+// public/data/building-models.json (volumes) and building-footprints.json (outlines with the
+// manifest height): the outlines the glb's walls are drawn 0.3 m outside of. Each outline is
+// pulled OCC.inset inward (mitred, so neighbouring walls keep sharing their corners), and each
+// edge becomes a vertical quad from below the ground (OCC.below) up to under the solid's top
+// (footprints: OCC.topFootprint under the manifest height, which the generator matches within
+// 1.5 m; volumes: the recorded top of the walls). So every occluder lies inside a drawn, opaque
+// building or under the ground. Only walls, never roofs: enclosed courtyards are solid in the
+// data but open from above. Landmarks with see-through parts (arcades, the chapel, the stadium,
+// the garage deck) are left out; other landmarks count only through their recorded volumes.
+//
+// Each frame the camera-facing walls within OCC.range are rasterised into a W x H buffer with
+// INNER coverage: a buffer pixel takes a wall (or a pair of neighbouring walls, so the seam
+// between them is covered too) only if the pixel lies wholly inside it, and stores the FARTHEST
+// depth the wall reaches over the pixel (as 1/depth). So a value d means "everything in this
+// pixel beyond d is certainly hidden", whatever the real render resolution or sample positions.
+// A pyramid keeping the farthest value of each 2x2 answers box tests in a few lookups: a box is
+// hidden when its nearest corner is beyond the buffer over every pixel its projection touches.
+// A box reaching behind the near plane is never hidden. Conservative throughout: a hidden chunk
+// can never have been visible. tools/measure_culling.cjs --occlusion checks that by rendering
+// with occlusion on and off and comparing the pictures pixel by pixel.
+
+export const OCC = {
+  width: 80,               // buffer width in pixels; height follows the camera's aspect
+  range: 200,              // buildings farther than this (metres) are not drawn into the buffer
+  minEdge: 0.6,            // outline edges shorter than this are skipped (leaves a gap: safe)
+  minHeight: 3,            // solids lower than this are skipped
+  inset: 0.5,              // outline pulled this far inward (the drawn wall is 0.3 m outward)
+  topFootprint: 1.6,       // footprint solids: below the manifest height by this much
+  topVolume: 0.2,          // volume solids: below the recorded top of the walls by this much
+  baseRaised: 0.5,         // a raised volume (base > 0.5 m) starts this much above its base
+  below: 20,               // walls standing on the ground reach this far below it: nothing under
+                           // the ground can be seen (the ground writes depth at y = 0; the rail cut,
+                           // the one opening, has no building in it), and from eye height a
+                           // building 100 m away meets the ground inside the horizon's pixel row,
+                           // so without this no far wall would ever cover that row
+  hideAfter: 2,            // frames a chunk must test hidden in a row before it is hidden
+  maxEye: 150,             // camera higher than this (m): walls seen from above hide little, skip
+  // landmarks with see-through or open parts, never occluders. Other landmarks only through
+  // their recorded volumes, never through their outline at full height.
+  skipLandmarks: ['arcade', 'chapel', 'garage', 'ballpark'],
+};
+
+export async function createOccluders(ctx) {
+  const solids = ctx.collision?.solids;
+  if (!solids || !ctx.camera) return disabled();
+
+  const skip = new Set(), landmark = new Set();
+  try {
+    const base = import.meta.env?.BASE_URL ?? '/';
+    const models = await (await fetch(base + 'data/building-models.json')).json();
+    for (const c of models.campuses) for (const b of c.buildings) {
+      if (b.landmark) landmark.add(b.osm);
+      if (OCC.skipLandmarks.includes(b.landmark) || b.deck || b.clip || b.seating) skip.add(b.osm);
+    }
+  } catch (err) {
+    console.warn('[occlusion] no building manifest, occlusion off:', err);
+    return disabled();
+  }
+
+  // ---- occluder solids: inset outline (mitred, so neighbouring walls share corners) ------------
+  const occ = []; // { x: Float64Array, z, nx, nz, ok: Uint8Array, n, y0, y1, minX, minZ, maxX, maxZ }
+  for (const s of solids) {
+    if (s.kind !== 'volume' && s.kind !== 'footprint') continue;
+    if (s.open || s.walkOnly || skip.has(s.osm)) continue;
+    if (s.kind === 'footprint' && landmark.has(s.osm)) continue;
+    const y0 = s.base > 0.5 ? s.base + OCC.baseRaised : -OCC.below;
+    const y1 = s.top - (s.kind === 'footprint' ? OCC.topFootprint : OCC.topVolume);
+    if (y1 - Math.max(0, y0) < OCC.minHeight) continue;
+    const r = s.rings[0];
+    // drop repeated points
+    const px = [], pz = [];
+    for (let i = 0; i < r.length; i += 2) {
+      const k = px.length - 1;
+      if (k >= 0 && Math.hypot(r[i] - px[k], r[i + 1] - pz[k]) < 0.05) continue;
+      px.push(r[i]); pz.push(r[i + 1]);
+    }
+    if (px.length > 2 && Math.hypot(px[0] - px[px.length - 1], pz[0] - pz[px.length - 1]) < 0.05) { px.pop(); pz.pop(); }
+    const n = px.length;
+    if (n < 3) continue;
+    let area = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += px[i] * pz[j] - px[j] * pz[i]; }
+    const sign = area > 0 ? 1 : -1;
+    const enx = new Float64Array(n), enz = new Float64Array(n), len = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, L = Math.hypot(px[j] - px[i], pz[j] - pz[i]);
+      len[i] = L;
+      enx[i] = ((pz[j] - pz[i]) / L) * sign; // outward normal of edge i
+      enz[i] = (-(px[j] - px[i]) / L) * sign;
+    }
+    const x = new Float64Array(n), z = new Float64Array(n);
+    let bad = false;
+    for (let i = 0; i < n; i++) {
+      const h = (i + n - 1) % n;
+      const dot = enx[h] * enx[i] + enz[h] * enz[i];
+      if (1 + dot < 0.1) { bad = true; break; } // hairpin: the mitre would leave the outline
+      const k = OCC.inset / (1 + dot);
+      x[i] = px[i] - (enx[h] + enx[i]) * k;
+      z[i] = pz[i] - (enz[h] + enz[i]) * k;
+    }
+    if (bad) continue;
+    const ok = new Uint8Array(n);
+    for (let i = 0; i < n; i++) ok[i] = len[i] >= OCC.minEdge ? 1 : 0;
+    occ.push({ x, z, nx: enx, nz: enz, ok, n, y0, y1, minX: s.minX, minZ: s.minZ, maxX: s.maxX, maxZ: s.maxZ });
+  }
+  const wallCount = occ.reduce((a, o) => a + o.n, 0);
+
+  // ---- buffer -----------------------------------------------------------------------------------
+  const MAXW = 256, MAXH = 256;
+  const levels = [];
+  for (let w = MAXW, h = MAXH; w >= 1 && h >= 1; w >>= 1, h >>= 1) levels.push({ d: new Float32Array(w * h) });
+  let W = 0, H = 0, nLevels = 0;
+  const lw = new Int32Array(levels.length), lh = new Int32Array(levels.length);
+
+  const V = new Float64Array(16), P = new Float64Array(16);
+  // per-frame numbers live in typed arrays: no boxed doubles, no allocation in the frame loop
+  const F = new Float64Array(4); // camera x y z, near plane
+  const I = new Int32Array(4);   // rowRange result lo, hi; excluded-vertex count
+  const msBox = new Float64Array(1);
+  const stats = { walls: 0, get ms() { return msBox[0]; } };
+  let empty = true; // nothing drawn into the buffer this frame
+
+  // two projected-quad slots (the current wall and the next one), fixed size
+  const slot = [0, 1].map(() => ({
+    n: 0, sx: new Float64Array(8), sy: new Float64Array(8),
+    m: new Float64Array(8), // 1/depth = m0 x + m1 y + m2; orientation m3; bounds minX maxX minY maxY
+    ea: new Float64Array(8), eb: new Float64Array(8), ec: new Float64Array(8), // e = ea x + eb y + ec > 0 inside
+  }));
+  const vx = new Float64Array(4), vy = new Float64Array(4), vz = new Float64Array(4);
+  const cx = new Float64Array(8), cy = new Float64Array(8), cz = new Float64Array(8), sw = new Float64Array(8);
+  const R1l = new Int32Array(MAXH + 1), R1h = new Int32Array(MAXH + 1), R2l = new Int32Array(MAXH + 1), R2h = new Int32Array(MAXH + 1);
+
+  // corner `i` of the view-space quad from point k of solid o's outline at height y0 or y1 (passed
+  // as arrays and indices, not as numbers: a double argument to a call that is not inlined would
+  // be boxed on the heap every time)
+  function toViewAt(o, k, top, i) {
+    const x = o.x[k], y = top ? o.y1 : o.y0, z = o.z[k];
+    vx[i] = V[0] * x + V[4] * y + V[8] * z + V[12];
+    vy[i] = V[1] * x + V[5] * y + V[9] * z + V[13];
+    vz[i] = -(V[2] * x + V[6] * y + V[10] * z + V[14]); // depth, positive in front
+  }
+
+  /** Project the view-space quad (vx, vy, vz) into slot s: near-clipped polygon in buffer pixels
+   *  and the affine 1/depth over the screen. Returns false when nothing is left. */
+  function project(s) {
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) & 3;
+      const di = vz[i] - F[3], dj = vz[j] - F[3];
+      if (di >= 0) { cx[n] = vx[i]; cy[n] = vy[i]; cz[n] = vz[i]; n++; }
+      if ((di >= 0) !== (dj >= 0)) {
+        const t = di / (di - dj);
+        cx[n] = vx[i] + (vx[j] - vx[i]) * t; cy[n] = vy[i] + (vy[j] - vy[i]) * t; cz[n] = F[3]; n++;
+      }
+    }
+    s.n = 0;
+    if (n < 3) return false;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const sx = s.sx, sy = s.sy;
+    for (let i = 0; i < n; i++) {
+      const X = P[0] * cx[i] + P[4] * cy[i] - P[8] * cz[i] + P[12];
+      const Y = P[1] * cx[i] + P[5] * cy[i] - P[9] * cz[i] + P[13];
+      const w = P[3] * cx[i] + P[7] * cy[i] - P[11] * cz[i] + P[15];
+      sx[i] = (X / w * 0.5 + 0.5) * W;
+      sy[i] = (0.5 - Y / w * 0.5) * H;
+      sw[i] = 1 / cz[i];
+      if (sx[i] < minX) minX = sx[i];
+      if (sx[i] > maxX) maxX = sx[i];
+      if (sy[i] < minY) minY = sy[i];
+      if (sy[i] > maxY) maxY = sy[i];
+    }
+    let best = 0, ib = 1;
+    for (let k = 1; k + 1 < n; k++) {
+      const a2 = Math.abs((sx[k] - sx[0]) * (sy[k + 1] - sy[0]) - (sx[k + 1] - sx[0]) * (sy[k] - sy[0]));
+      if (a2 > best) { best = a2; ib = k; }
+    }
+    if (best < 1e-6) return false;
+    const ic = ib + 1;
+    const det = (sx[ib] - sx[0]) * (sy[ic] - sy[0]) - (sx[ic] - sx[0]) * (sy[ib] - sy[0]);
+    s.m[0] = ((sw[ib] - sw[0]) * (sy[ic] - sy[0]) - (sw[ic] - sw[0]) * (sy[ib] - sy[0])) / det;
+    s.m[1] = ((sx[ib] - sx[0]) * (sw[ic] - sw[0]) - (sx[ic] - sx[0]) * (sw[ib] - sw[0])) / det;
+    s.m[2] = sw[0] - s.m[0] * sx[0] - s.m[1] * sy[0];
+    let area = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += sx[i] * sy[j] - sx[j] * sy[i]; }
+    s.m[3] = area > 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      const j = i + 1 === n ? 0 : i + 1;
+      const ex = sx[j] - sx[i], ey = sy[j] - sy[i];
+      // (ex * (y - sy[i]) - ey * (x - sx[i])) * o, minus a margin so rounding never claims a corner
+      s.ea[i] = -ey * s.m[3];
+      s.eb[i] = ex * s.m[3];
+      s.ec[i] = (ey * sx[i] - ex * sy[i]) * s.m[3] - 1e-4 * (Math.abs(ex) + Math.abs(ey) + 1);
+    }
+    s.n = n; s.m[4] = minX; s.m[5] = maxX; s.m[6] = minY; s.m[7] = maxY;
+    return true;
+  }
+
+  // the pixels of row y whose closed square holds a vertex of slot s, appended to exX
+  const exX = new Int32Array(64); // count in I[2]
+  function rowVertices(s, y) {
+    for (let i = 0; i < s.n; i++) {
+      const vy = s.sy[i];
+      if (vy < y - 1e-3 || vy > y + 1 + 1e-3) continue;
+      const vx = s.sx[i];
+      const x0 = Math.floor(vx - 1e-3), x1 = Math.floor(vx + 1e-3);
+      for (let x = x0; x <= x1 && I[2] < 64; x++) exX[I[2]++] = x;
+    }
+  }
+  function excluded(x) {
+    for (let i = 0, n = I[2]; i < n; i++) if (exX[i] === x) return true;
+    return false;
+  }
+
+  /**
+   * Draw a wall (slot a), or two neighbouring walls that share a vertical edge (a and b), into the
+   * buffer. A pixel takes them only if it lies wholly inside their union: each corner inside one
+   * of the two, and no vertex of either inside the pixel (two convex quads sharing a full edge
+   * make a simple polygon whose only bends are those vertices, so a straight boundary can't cross
+   * the pixel then). Its value is the farthest depth either plane reaches over the pixel.
+   */
+  function draw(a, b) {
+    const two = b !== null && b.n > 0;
+    const minY = two ? Math.min(a.m[6], b.m[6]) : a.m[6], maxY = two ? Math.max(a.m[7], b.m[7]) : a.m[7];
+    const py0 = Math.max(0, Math.ceil(minY)), py1 = Math.min(H, Math.floor(maxY));
+    if (py1 - py0 < 1) return;
+    // per corner row: the corners inside the union, as up to two integer ranges
+    for (let y = py0; y <= py1; y++) {
+      rowRange(a, y);
+      let l1 = I[0], h1 = I[1], l2 = 1, h2 = 0;
+      if (two) {
+        rowRange(b, y);
+        const rlo = I[0], rhi = I[1];
+        if (rlo <= rhi) {
+          if (l1 > h1) { l1 = rlo; h1 = rhi; }
+          else if (rlo <= h1 + 1 && l1 <= rhi + 1) { l1 = Math.min(l1, rlo); h1 = Math.max(h1, rhi); }
+          else { l2 = rlo; h2 = rhi; }
+        }
+      }
+      const k = y - py0;
+      R1l[k] = l1; R1h[k] = h1; R2l[k] = l2; R2h[k] = h2;
+    }
+    const d = levels[0].d;
+    // the corner of a pixel where each plane's 1/depth is smallest (it is affine)
+    const aox = a.m[0] < 0 ? 1 : 0, aoy = a.m[1] < 0 ? 1 : 0;
+    const box = two && b.m[0] < 0 ? 1 : 0, boy = two && b.m[1] < 0 ? 1 : 0;
+    for (let y = py0; y < py1; y++) {
+      const k = y - py0;
+      // pixels of this row that hold a vertex of either polygon: never taken
+      I[2] = 0;
+      rowVertices(a, y);
+      if (two) rowVertices(b, y);
+      for (let c = 0; c < 4; c++) {
+        // pixel columns x with [x, x+1] inside a range of corner row y and one of row y + 1
+        const lo = Math.max(c & 1 ? R2l[k] : R1l[k], c & 2 ? R2l[k + 1] : R1l[k + 1]);
+        const hi = Math.min(c & 1 ? R2h[k] : R1h[k], c & 2 ? R2h[k + 1] : R1h[k + 1]) - 1;
+        for (let x = Math.max(0, lo); x <= hi && x < W; x++) {
+          let m = a.m[2] + a.m[0] * (x + aox) + a.m[1] * (y + aoy);
+          if (two) { const mb = b.m[2] + b.m[0] * (x + box) + b.m[1] * (y + boy); if (mb < m) m = mb; }
+          if (!(m > 0)) continue;
+          if (I[2] && excluded(x)) continue;
+          // stored as 1 / (farthest depth), a hair smaller so float rounding stays on the safe side
+          const v = m * 0.999;
+          const p = y * W + x;
+          if (v > d[p]) d[p] = v;
+        }
+      }
+    }
+  }
+
+  // the integer x of the corners of row y inside slot s: [I[0], I[1]] (empty when I[0] > I[1])
+  function rowRange(s, y) {
+    let lo = -Infinity, hi = Infinity;
+    const ea = s.ea, eb = s.eb, ec = s.ec;
+    for (let i = 0, n = s.n; i < n; i++) {
+      const r = eb[i] * y + ec[i]; // need ea * x + r >= 0
+      if (ea[i] > 1e-12) { const t = -r / ea[i]; if (t > lo) lo = t; }
+      else if (ea[i] < -1e-12) { const t = -r / ea[i]; if (t < hi) hi = t; }
+      else if (r < 0) { I[0] = 1; I[1] = 0; return; }
+    }
+    I[0] = Math.max(0, Math.ceil(lo));
+    I[1] = Math.min(W, Math.floor(hi));
+  }
+
+  // does edge i of solid o face the camera (both ends strictly in front of its plane)?
+  function facing(o, i) {
+    if (!o.ok[i]) return false;
+    const j = i + 1 === o.n ? 0 : i + 1;
+    return (F[0] - o.x[i]) * o.nx[i] + (F[2] - o.z[i]) * o.nz[i] > 0.05 &&
+           (F[0] - o.x[j]) * o.nx[i] + (F[2] - o.z[j]) * o.nz[i] > 0.05;
+  }
+
+  // project the wall on edge i of solid o into slot s
+  function proj(o, i, s) {
+    const j = i + 1 === o.n ? 0 : i + 1;
+    toViewAt(o, i, false, 0); toViewAt(o, j, false, 1);
+    toViewAt(o, j, true, 2); toViewAt(o, i, true, 3);
+    return project(s);
+  }
+
+  // the camera frustum's planes (n . p + d >= 0 inside), copied each update
+  const FP = new Float64Array(24);
+  function outsideFrustum(b, q) {
+    for (let i = 0; i < 24; i += 4) {
+      const nx = FP[i], ny = FP[i + 1], nz = FP[i + 2];
+      // the box corner farthest along the plane normal
+      const x = nx > 0 ? b[q + 3] : b[q], y = ny > 0 ? b[q + 4] : b[q + 1], z = nz > 0 ? b[q + 5] : b[q + 2];
+      if (nx * x + ny * y + nz * z + FP[i + 3] < 0) return true;
+    }
+    return false;
+  }
+
+  function update(camera, frustum) {
+    const t0 = performance.now();
+    for (let i = 0; i < 6; i++) {
+      const pl = frustum.planes[i];
+      FP[i * 4] = pl.normal.x; FP[i * 4 + 1] = pl.normal.y; FP[i * 4 + 2] = pl.normal.z; FP[i * 4 + 3] = pl.constant;
+    }
+    const ve = camera.matrixWorldInverse.elements, pe = camera.projectionMatrix.elements;
+    for (let i = 0; i < 16; i++) { V[i] = ve[i]; P[i] = pe[i]; }
+    F[3] = Math.max(camera.near, 0.05);
+    const me = camera.matrixWorld.elements;
+    F[0] = me[12]; F[1] = me[13]; F[2] = me[14];
+    W = Math.min(MAXW, OCC.width);
+    H = Math.max(8, Math.min(MAXH, Math.round(W / (camera.aspect || 1))));
+    nLevels = 0;
+    for (let w = W, h = H; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
+      lw[nLevels] = w; lh[nLevels] = h; nLevels++;
+      if ((w === 1 && h === 1) || nLevels === levels.length) break;
+    }
+    levels[0].d.fill(0, 0, W * H); // 1 / farthest depth; 0 = nothing hides anything
+    stats.walls = 0;
+    const R2 = OCC.range * OCC.range;
+
+    // a camera at or under the ground could see the walls' underground part: no occluders then;
+    // nor from high above, where walls hide little and the buffer would cost for nothing
+    for (let si = F[1] < 0.3 || F[1] > OCC.maxEye ? occ.length : 0; si < occ.length; si++) {
+      const o = occ[si];
+      // range (to the outline's box) and not a building the camera is in or right next to
+      const dx = Math.max(o.minX - F[0], 0, F[0] - o.maxX), dz = Math.max(o.minZ - F[2], 0, F[2] - o.maxZ);
+      if (dx * dx + dz * dz > R2) continue;
+      if (dx < 1 && dz < 1 && F[1] > o.y0 - 2 && F[1] < o.y1 + 2) continue;
+      const n = o.n;
+      // walk the ring once; slot `cur` holds edge i, `nxt` edge i+1, reused for the next step
+      let cur = slot[0], nxt = slot[1];
+      let curOk = false, first = -1;
+      // start the walk on an edge that does not face the camera if there is one, so pairs
+      // never wrap past the start
+      for (let i = 0; i < n; i++) if (!facing(o, i)) { first = i; break; }
+      if (first < 0) first = 0;
+      curOk = facing(o, first) && proj(o, first, cur);
+      for (let step = 1; step <= n; step++) {
+        const i = (first + step) % n;
+        const nOk = step < n && facing(o, i) && proj(o, i, nxt);
+        if (curOk) {
+          draw(cur, nOk ? nxt : null);
+          stats.walls++;
+        }
+        const t = cur; cur = nxt; nxt = t;
+        curOk = nOk;
+      }
+    }
+
+    // pyramid: each cell keeps the smallest 1/depth (the farthest bound) of its four
+    for (let l = 1; l < nLevels; l++) {
+      const src = levels[l - 1].d, dst = levels[l].d, sw2 = lw[l - 1], sh2 = lh[l - 1], w = lw[l], h = lh[l];
+      for (let y = 0; y < h; y++) {
+        const y0 = y * 2, y1 = Math.min(sh2 - 1, y0 + 1);
+        for (let x = 0; x < w; x++) {
+          const x0 = x * 2, x1 = Math.min(sw2 - 1, x0 + 1);
+          let m = src[y0 * sw2 + x0];
+          const a = src[y0 * sw2 + x1], b = src[y1 * sw2 + x0], c = src[y1 * sw2 + x1];
+          if (a < m) m = a;
+          if (b < m) m = b;
+          if (c < m) m = c;
+          dst[y * w + x] = m;
+        }
+      }
+    }
+    empty = stats.walls === 0;
+    msBox[0] = performance.now() - t0;
+  }
+
+  /** Box in world space (6 floats at bx[o]): certainly hidden behind the occluders? */
+  function boxHidden(bx, o) {
+    return rectHidden(bx, o);
+  }
+
+  /** count boxes (6 floats each from sub[o]; empty ones have min > max): each one either
+   *  outside the camera frustum or hidden? */
+  function boxesHidden(sub, o, count) {
+    for (let k = 0; k < count; k++) {
+      const q = o + k * 6;
+      if (sub[q] > sub[q + 3]) continue;
+      if (outsideFrustum(sub, q)) continue;
+      if (!rectHidden(sub, q)) return false;
+    }
+    return true;
+  }
+
+  // box: 6 numbers at b[o] (min x y z, max x y z)
+  function rectHidden(b, o) {
+    if (W === 0 || empty) return false;
+    const x0 = b[o], y0 = b[o + 1], z0 = b[o + 2], x1 = b[o + 3], y1 = b[o + 4], z1 = b[o + 5];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, zmin = Infinity;
+    for (let i = 0; i < 8; i++) {
+      const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
+      const ex = V[0] * x + V[4] * y + V[8] * z + V[12];
+      const ey = V[1] * x + V[5] * y + V[9] * z + V[13];
+      const dz = -(V[2] * x + V[6] * y + V[10] * z + V[14]);
+      if (dz < F[3]) return false; // reaches the camera: never hidden
+      const X = P[0] * ex + P[4] * ey - P[8] * dz + P[12];
+      const Y = P[1] * ex + P[5] * ey - P[9] * dz + P[13];
+      const w = P[3] * ex + P[7] * ey - P[11] * dz + P[15];
+      const px = (X / w * 0.5 + 0.5) * W, py = (0.5 - Y / w * 0.5) * H;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+      if (dz < zmin) zmin = dz;
+    }
+    // pixels the projected box can touch, clamped to the buffer
+    let ax = Math.floor(minX), bxp = Math.floor(maxX), ay = Math.floor(minY), byp = Math.floor(maxY);
+    if (bxp < 0 || byp < 0 || ax >= W || ay >= H) return false; // off screen: frustum's business
+    if (ax < 0) ax = 0;
+    if (ay < 0) ay = 0;
+    if (bxp > W - 1) bxp = W - 1;
+    if (byp > H - 1) byp = H - 1;
+    // pick a pyramid level where the rect is at most ~4 cells across
+    let l = 0;
+    while (l + 1 < nLevels && ((bxp >> l) - (ax >> l) > 3 || (byp >> l) - (ay >> l) > 3)) l++;
+    const d = levels[l].d, w = lw[l], iz = 1 / zmin;
+    for (let y = ay >> l; y <= byp >> l; y++) {
+      for (let x = ax >> l; x <= bxp >> l; x++) {
+        if (!(d[y * w + x] > iz)) return false;
+      }
+    }
+    return true;
+  }
+
+  const sphereBox = new Float64Array(6);
+  function sphereHidden(x, y, z, r) {
+    sphereBox[0] = x - r; sphereBox[1] = y - r; sphereBox[2] = z - r;
+    sphereBox[3] = x + r; sphereBox[4] = y + r; sphereBox[5] = z + r;
+    return rectHidden(sphereBox, 0);
+  }
+
+  return {
+    enabled: wallCount > 0,
+    params: OCC,
+    wallCount,
+    solidCount: occ.length,
+    update,
+    boxHidden,
+    boxesHidden,
+    sphereHidden,
+    stats,
+    /** for debugging: why a box is not hidden: [rect x0 y0 x1 y1, zmin, worst buffer value] */
+    explain(x0, y0, z0, x1, y1, z1) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, zmin = Infinity;
+      for (let i = 0; i < 8; i++) {
+        const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
+        const ex = V[0] * x + V[4] * y + V[8] * z + V[12], ey = V[1] * x + V[5] * y + V[9] * z + V[13];
+        const dz = -(V[2] * x + V[6] * y + V[10] * z + V[14]);
+        if (dz < F[3]) return ['near'];
+        const X = P[0] * ex + P[4] * ey - P[8] * dz + P[12], Y = P[1] * ex + P[5] * ey - P[9] * dz + P[13], w = P[3] * ex + P[7] * ey - P[11] * dz + P[15];
+        const px = (X / w * 0.5 + 0.5) * W, py = (0.5 - Y / w * 0.5) * H;
+        minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py); zmin = Math.min(zmin, dz);
+      }
+      let worst = 0;
+      const d = levels[0].d;
+      for (let y = Math.max(0, Math.floor(minY)); y <= Math.min(H - 1, Math.floor(maxY)); y++)
+        for (let x = Math.max(0, Math.floor(minX)); x <= Math.min(W - 1, Math.floor(maxX)); x++) worst = Math.max(worst, 1 / d[y * W + x]);
+      return [minX, minY, maxX, maxY, zmin, worst];
+    },
+    /** for debugging: the level-0 buffer (1 / farthest depth, 0 = empty) and its size */
+    buffer: () => ({ w: W, h: H, d: levels[0].d }),
+  };
+}
+
+function disabled() {
+  return { enabled: false, wallCount: 0, update() {}, boxHidden() { return false; }, boxesHidden() { return false; }, sphereHidden() { return false; }, stats: { walls: 0, ms: 0 }, buffer: () => null };
+}

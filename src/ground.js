@@ -27,9 +27,10 @@
 //                here with frame.js. It overlaps areas.water (same colour, same layer) and
 //                carries the river on past the north edge of the map.
 //
-// Everything flat goes into ONE mesh with vertex colours. Its triangles are emitted bottom layer
-// first and the material does not write depth, so the layers are painted in order and can never
-// z-fight, whatever the camera's near/far planes are. The small y offsets in LAYER_Y follow the
+// Everything flat goes into ONE material with vertex colours, cut into grid cells for culling
+// (see chunkFlat below: one geometry per cell in a ChunkedBatch, one draw call). Its triangles are
+// emitted bottom layer first and the material does not write depth, so the layers are painted in
+// order and can never z-fight, whatever the camera's near/far planes are. The small y offsets in LAYER_Y follow the
 // same order, so setting GROUND_OPTIONS.painterOrder = false (ordinary depth-tested layers)
 // also works. A second, colourless mesh then writes the ground plane into the depth buffer so
 // later objects (sky domes, things below y = 0) are still hidden by the ground.
@@ -39,6 +40,7 @@
 
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
+import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -300,8 +302,146 @@ class FlatBuilder {
 }
 
 // ---------------------------------------------------------------------------------------------
+// chunking the flat mesh
+//
+// The flat mesh is painted in triangle order without depth writes, so it cannot just be split by
+// triangle centroid: a road triangle in one cell would overlap a grass triangle filed under the
+// next cell, and the order the two cells are drawn in would decide which one shows. Instead every
+// triangle is CLIPPED to the cells it covers, and each cell keeps the original order inside it.
+// The pieces of different cells never overlap on the map, but the layers sit at slightly
+// different heights, so on screen a raised layer of one cell can overlap a lower layer of the
+// next by a pixel or two along their border: the cells are drawn far to near
+// (ChunkedBatch.orderBackToFront, called by culling.js), so the nearer cell wins. Cut points are
+// computed from the edge's endpoints in a fixed order, so the pieces on both sides of a cut line
+// share bit-identical vertices (no cracks). Everything outside the map rectangle (the skirt, the
+// river beyond the north edge) goes to one 'outside' chunk.
 
-function buildFlat(data, river, omitRails = null) {
+const OUTSIDE = -1;
+
+/** Clip the polygon (flat array, STRIDE floats per vertex) to axis value >= v (sign 1) or <= v (sign -1). */
+const STRIDE = 6; // x y z r g b
+function clipPoly(poly, axis, v, sign) {
+  const out = [];
+  const n = poly.length / STRIDE;
+  for (let i = 0; i < n; i++) {
+    const a = i * STRIDE, b = ((i + 1) % n) * STRIDE;
+    const da = (poly[a + axis] - v) * sign, db = (poly[b + axis] - v) * sign;
+    if (da >= 0) for (let k = 0; k < STRIDE; k++) out.push(poly[a + k]);
+    if ((da >= 0) !== (db >= 0) && da !== 0 && db !== 0) {
+      // canonical direction: from the endpoint with the smaller (x, z), so both neighbours agree
+      let p = a, q = b;
+      if (poly[b] < poly[a] || (poly[b] === poly[a] && poly[b + 2] < poly[a + 2])) { p = b; q = a; }
+      const t = (v - poly[p + axis]) / (poly[q + axis] - poly[p + axis]);
+      for (let k = 0; k < STRIDE; k++) out.push(k === axis ? v : poly[p + k] + (poly[q + k] - poly[p + k]) * t);
+    }
+  }
+  return out;
+}
+
+export function chunkFlat(b, bounds) {
+  const { minX, maxX, minZ, maxZ } = bounds;
+  // slab edges: the map edges plus the grid lines inside the map; slab i spans edges[i-1]..edges[i]
+  const edges = (lo, hi) => {
+    const e = [lo];
+    for (let k = cellIndex(lo) + 1; k * CELL_SIZE < hi; k++) if (k * CELL_SIZE > lo) e.push(k * CELL_SIZE);
+    e.push(hi);
+    return e;
+  };
+  const xe = edges(minX, maxX), ze = edges(minZ, maxZ);
+  // slab index: 0 = before the map, 1..len-1 inside, len = after
+  const slab = (e, v) => { let i = 0; while (i < e.length && v >= e[i]) i++; return i; };
+  const keyOf = (ix, iz) => (ix === 0 || iz === 0 || ix === xe.length || iz === ze.length
+    ? OUTSIDE : cellKey(cellIndex(xe[ix - 1]), cellIndex(ze[iz - 1])));
+
+  const chunks = new Map();
+  const get = (key) => {
+    let c = chunks.get(key);
+    if (!c) chunks.set(key, (c = { key, pos: [], col: [], idx: [], shared: new Map(), cut: new Map() }));
+    return c;
+  };
+  const P = b.pos, C = b.col;
+  const addShared = (c, v) => {
+    let i = c.shared.get(v);
+    if (i === undefined) {
+      i = c.pos.length / 3;
+      c.pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+      c.col.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+      c.shared.set(v, i);
+    }
+    return i;
+  };
+  const addCut = (c, poly, o) => {
+    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5];
+    let i = c.cut.get(k);
+    if (i === undefined) {
+      i = c.pos.length / 3;
+      c.pos.push(poly[o], poly[o + 1], poly[o + 2]);
+      c.col.push(poly[o + 3], poly[o + 4], poly[o + 5]);
+      c.cut.set(k, i);
+    }
+    return i;
+  };
+
+  const I = b.idx;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], bb = I[t + 1], cc = I[t + 2];
+    const xs = [P[a * 3], P[bb * 3], P[cc * 3]], zs = [P[a * 3 + 2], P[bb * 3 + 2], P[cc * 3 + 2]];
+    const ix0 = slab(xe, Math.min(...xs)), ix1 = slab(xe, Math.max(...xs));
+    const iz0 = slab(ze, Math.min(...zs)), iz1 = slab(ze, Math.max(...zs));
+    if (ix0 === ix1 && iz0 === iz1) {
+      const c = get(keyOf(ix0, iz0));
+      c.idx.push(addShared(c, a), addShared(c, bb), addShared(c, cc));
+      continue;
+    }
+    const tri = [];
+    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+    for (let ix = ix0; ix <= ix1; ix++) {
+      let px = tri;
+      if (ix > 0) px = clipPoly(px, 0, xe[ix - 1], 1);
+      if (ix < xe.length) px = clipPoly(px, 0, xe[ix], -1);
+      if (px.length < STRIDE * 3) continue;
+      for (let iz = iz0; iz <= iz1; iz++) {
+        let pz = px;
+        if (iz > 0) pz = clipPoly(pz, 2, ze[iz - 1], 1);
+        if (iz < ze.length) pz = clipPoly(pz, 2, ze[iz], -1);
+        const n = pz.length / STRIDE;
+        if (n < 3) continue;
+        const c = get(keyOf(ix, iz));
+        const v0 = addCut(c, pz, 0);
+        for (let k = 1; k + 1 < n; k++) {
+          const p1 = k * STRIDE, p2 = (k + 1) * STRIDE;
+          // skip slivers with no area
+          const ar = (pz[p1] - pz[0]) * (pz[p2 + 2] - pz[2]) - (pz[p2] - pz[0]) * (pz[p1 + 2] - pz[2]);
+          if (Math.abs(ar) < 1e-10) continue;
+          c.idx.push(v0, addCut(c, pz, p1), addCut(c, pz, p2));
+        }
+      }
+    }
+  }
+
+  const out = [];
+  for (const c of chunks.values()) {
+    if (c.idx.length === 0) continue;
+    const g = new THREE.BufferGeometry();
+    const count = c.pos.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
+    const normals = new Float32Array(count * 3);
+    for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    g.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(c.idx, 1) : new THREE.Uint16BufferAttribute(c.idx, 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    out.push({ key: c.key, geometry: g, cell: c.key === OUTSIDE ? null : keyCell(c.key) });
+  }
+  // the outside first (it holds the skirt, the very bottom layer), then the cells in grid order
+  out.sort((p, q) => (p.key === OUTSIDE ? -1 : q.key === OUTSIDE ? 1 : p.key - q.key));
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function buildFlat(data, river, omitRails = null) {
   const b = new FlatBuilder();
   const P = PALETTE, Y = LAYER_Y, O = GROUND_OPTIONS;
   const { minX, maxX, minZ, maxZ } = data.bounds;
@@ -404,25 +544,41 @@ function buildFlat(data, river, omitRails = null) {
     b.flushCaps(caps, Y.bridgePath + lift, col.path, 8);
   }
 
-  return b.geometry();
+  return b;
 }
+
+/**
+ * Distance bands for the trees, in metres to the nearest point of a cell's box. culling.js reads
+ * them from the batch (chunks.near / chunks.far) and may override them with its own tunables.
+ *   trunkFar       trunks are not drawn beyond this (under 1 px wide by then at the game's
+ *                  render size, and half hidden by the canopy)
+ *   canopyLod      beyond this the 20-face canopies switch to an 8-face one of the same size
+ */
+export const TREE_LOD = { trunkFar: 900, canopyLod: 900 };
+
+/** The far canopy: an octahedron scaled to cover the same area seen from the side as the
+ *  unit icosahedron (about 2.53 vs 2 for a unit octahedron). */
+const FAR_CANOPY_SCALE = 1.12;
 
 function buildTrees(trees) {
   const count = trees.length >> 1;
   // unit trunk: base on y = 0, 1 m tall, tapering; unit canopy: a 20-face ball of radius 1
-  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1, 6, 1, true).translate(0, 0.5, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1, 6, 1, true).translate(0, 0.5, 0).toNonIndexed();
   const canopyGeo = new THREE.IcosahedronGeometry(1, 0);
-  const trunkMat = new THREE.MeshLambertMaterial({ color: PALETTE.trunk, flatShading: true });
-  const canopyMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, count);
-  trunks.name = 'tree-trunks';
-  canopies.name = 'tree-canopies';
+  const farGeo = new THREE.OctahedronGeometry(FAR_CANOPY_SCALE, 0);
+  // Trunks, canopies and far canopies of each cell are merged into one geometry each, with the
+  // tree's colour in the vertices, and all go into one batch: one draw call for every tree.
+  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
 
+  const cells = new Map(); // key -> { trunk: [], canopy: [], far: [] } of { m, c }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), t = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), c = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 };
+  const up = new THREE.Vector3(0, 1, 0), hsl = { h: 0, s: 0, l: 0 };
+  const trunkColor = new THREE.Color(PALETTE.trunk);
   for (let i = 0; i < count; i++) {
     const x = trees[i * 2], z = trees[i * 2 + 1];
+    const key = cellKey(cellIndex(x), cellIndex(z));
+    let cell = cells.get(key);
+    if (!cell) cells.set(key, (cell = { trunk: [], canopy: [] }));
     const height = 5.5 + hash01(x, z, 1) * 5; // total, metres
     const trunkH = height * (0.34 + hash01(x, z, 2) * 0.1);
     const radius = height * (0.28 + hash01(x, z, 3) * 0.1);
@@ -431,26 +587,54 @@ function buildTrees(trees) {
 
     q.setFromAxisAngle(up, yaw);
     m.compose(t.set(x, 0, z), q, s.set(girth, trunkH + radius * 0.4, girth));
-    trunks.setMatrixAt(i, m);
+    cell.trunk.push({ m: m.clone(), c: trunkColor });
 
     const squash = 0.95 + hash01(x, z, 5) * 0.35;
     m.compose(t.set(x, trunkH + radius * squash * 0.8, z), q, s.set(radius, radius * squash, radius));
-    canopies.setMatrixAt(i, m);
-
-    c.setHex(PALETTE.canopy[Math.floor(hash01(x, z, 6) * PALETTE.canopy.length) % PALETTE.canopy.length]);
+    const c = new THREE.Color(PALETTE.canopy[Math.floor(hash01(x, z, 6) * PALETTE.canopy.length) % PALETTE.canopy.length]);
     c.getHSL(hsl);
     c.setHSL(hsl.h + (hash01(x, z, 7) - 0.5) * 0.03, hsl.s, THREE.MathUtils.clamp(hsl.l + (hash01(x, z, 8) - 0.5) * 0.08, 0, 1));
-    canopies.setColorAt(i, c);
+    cell.canopy.push({ m: m.clone(), c });
   }
-  trunks.instanceMatrix.needsUpdate = true;
-  canopies.instanceMatrix.needsUpdate = true;
-  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-  trunks.computeBoundingSphere();
-  canopies.computeBoundingSphere();
-  trunks.castShadow = canopies.castShadow = true;
+
+  const merge = (unit, list) => {
+    const src = unit.attributes.position, nrm = unit.attributes.normal, n = src.count;
+    const pos = new Float32Array(list.length * n * 3), nor = new Float32Array(list.length * n * 3), col = new Float32Array(list.length * n * 3);
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    list.forEach(({ m: mat, c }, k) => {
+      nm.getNormalMatrix(mat);
+      for (let i = 0; i < n; i++) {
+        const o = (k * n + i) * 3;
+        v.fromBufferAttribute(src, i).applyMatrix4(mat);
+        pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+        v.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
+        nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
+        col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  };
+
+  const parts = [];
+  for (const key of [...cells.keys()].sort((a, b) => a - b)) {
+    const cell = cells.get(key);
+    parts.push({ geometry: merge(trunkGeo, cell.trunk), kind: 'tree-trunk', far: TREE_LOD.trunkFar });
+    parts.push({ geometry: merge(canopyGeo, cell.canopy), kind: 'tree-canopy', far: TREE_LOD.canopyLod });
+    parts.push({ geometry: merge(farGeo, cell.canopy), kind: 'tree-canopy-far', near: TREE_LOD.canopyLod });
+  }
+  const batch = new ChunkedBatch(parts, material, 'trees');
+  batch.castShadow = true;
 
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  return { trunks, canopies, count, triangles: count * (tris(trunkGeo) + tris(canopyGeo)) };
+  const triangles = count * (tris(trunkGeo) + tris(canopyGeo));
+  trunkGeo.dispose(); canopyGeo.dispose(); farGeo.dispose();
+  return { batch, count, triangles };
 }
 
 /**
@@ -464,15 +648,16 @@ export function buildGround(data, river = null, options = {}) {
   group.name = 'ground';
   const O = GROUND_OPTIONS;
 
-  const geometry = buildFlat(data, river, options.omitRails?.(data) ?? null);
+  const builder = buildFlat(data, river, options.omitRails?.(data) ?? null);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !O.painterOrder });
-  const flat = new THREE.Mesh(geometry, material);
-  flat.name = 'ground-flat';
+  // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
+  const pieces = chunkFlat(builder, data.bounds);
+  const flat = new ChunkedBatch(pieces.map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell })), material, 'ground-flat');
+  flat.painter = true; // culling.js calls orderBackToFront every frame
   flat.receiveShadow = true;
-  flat.matrixAutoUpdate = false;
   group.add(flat);
   let drawCalls = 1;
-  let triangles = geometry.index.count / 3;
+  let triangles = builder.idx.length / 3; // before clipping: what is drawn when nothing is culled
 
   if (O.painterOrder) {
     // the flat mesh must be drawn before anything that should appear on top of it
@@ -493,8 +678,8 @@ export function buildGround(data, river = null, options = {}) {
 
   const trees = buildTrees(data.trees ?? []);
   if (trees.count > 0) {
-    group.add(trees.trunks, trees.canopies);
-    drawCalls += 2;
+    group.add(trees.batch);
+    drawCalls += 1;
     triangles += trees.triangles;
   }
 

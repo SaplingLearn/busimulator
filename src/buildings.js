@@ -7,9 +7,15 @@
 // primitives are concatenated into one geometry per bucket that really can't share a draw:
 // atlas-textured vs plain (plus, for any other glb, blended / alpha-tested / double-sided /
 // emissive ones, see bucketKey). Roughness and metalness are dropped: the look is flat Lambert.
+//
+// loadBuildings() then cuts each bucket into grid cells (src/chunks.js): each bucket becomes a
+// ChunkedBatch (a THREE.BatchedMesh, one geometry per cell), still one draw call, but culled cell
+// by cell (src/culling.js). The group's children are those batches; their `geometry` holds every
+// cell's vertices (position, normal, color, uv) one after another.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ChunkedBatch, splitByCell } from './chunks.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 
@@ -18,14 +24,17 @@ const MODEL_URL = '/models/buildings-charles-river.glb';
  */
 export async function loadBuildings(url = MODEL_URL) {
   const gltf = await new GLTFLoader().loadAsync(url);
-  return mergeBuildings(gltf.scene);
+  return mergeBuildings(gltf.scene, { chunked: true });
 }
 
 /**
  * Merge every mesh under `root` into one mesh per bucket. The source geometries and materials are
  * disposed; the atlas texture is kept and reused. Exported so it can be checked under node.
+ *
+ * options.chunked: cut each bucket into grid cells (src/chunks.js) and return one ChunkedBatch per
+ * bucket instead of one Mesh: still one draw call per bucket, but each cell is culled on its own.
  */
-export function mergeBuildings(root) {
+export function mergeBuildings(root, options = {}) {
   root.updateMatrixWorld(true);
 
   const buckets = new Map();
@@ -72,11 +81,17 @@ export function mergeBuildings(root) {
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
 
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = material.name;
-    // One mesh covers the whole campus, so its bounding sphere is ~2 km across and the camera is
-    // nearly always inside it. Culling stays on: it is one sphere test, and it still drops the
-    // draw when the player stands at the edge of the map looking away.
+    let mesh;
+    if (options.chunked) {
+      // one instance per cell; the triangles go to the cell of their centroid, so a building on a
+      // cell edge is split between two cells, each with its own (correct) box
+      const parts = [...splitByCell(geometry).values()].map((g) => ({ geometry: g, kind: 'building', occluder: true }));
+      geometry.dispose();
+      mesh = new ChunkedBatch(parts, material, material.name);
+    } else {
+      mesh = new THREE.Mesh(geometry, material);
+      mesh.name = material.name;
+    }
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false; // vertices are already in world space; move `group` if needed
     group.add(mesh);
