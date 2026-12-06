@@ -3654,11 +3654,12 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
 # survey counts. Counts that are still estimates are named here so they are one-line fixes.
 CAS_FRONT_BAYS = (20, 8)        # CAS arcade arches / window columns: 725 wing (60 m), 705 wing (25 m)
 CAS_BAY_PITCH = 3.0             # m: CAS and Theology walls without a count (sides, back, Theology front)
-# Hayden front, west to east: HAYDEN_WEST_BAYS arches, a wider plain pier, a recessed stretch with
-# HAYDEN_RECESS_BAYS arches, then a projecting wing with HAYDEN_WING_BAYS arches. OSM draws the
+# Hayden front, west to east: HAYDEN_WEST_BAYS arches, a wider plain pier, a recessed stretch of
+# PLAIN wall (about 2 bays wide, no arches) with HAYDEN_RECESS_COLS columns of small punched
+# windows, one per floor, then a projecting wing with HAYDEN_WING_BAYS arches. OSM draws the
 # front as one straight 91 m line, so the recess is cut into it here; its width and depth are
 # estimates, and the arch pitch falls out of the 91 m.
-HAYDEN_WEST_BAYS, HAYDEN_RECESS_BAYS, HAYDEN_WING_BAYS = 7, 2, 4
+HAYDEN_WEST_BAYS, HAYDEN_RECESS_COLS, HAYDEN_WING_BAYS = 7, 2, 4
 HAYDEN_PIER_W = 3.0             # m, the wider plain pier after the 7th arch
 HAYDEN_RECESS_W, HAYDEN_RECESS_D = 12.0, 2.4
 HAYDEN_BAY_PITCH = 6.9          # m: Hayden's sides and back
@@ -4063,13 +4064,19 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
         y_top = v.top
         y_roof = y_top - CAS_PARAPET
         y_arc = 4.6 if theology else 5.2
-        rows = cas_rows(y_roof, y_arc, THEOLOGY_LEVELS if theology else 5)
+        # CAS: a plain frieze band (no lettering) between the top window row and the parapet
+        y_fr = y_roof if theology else y_roof - 1.2
+        rows = cas_rows(y_fr, y_arc, THEOLOGY_LEVELS if theology else 5)
+        if not theology:
+            rows.append((y_fr, y_roof, None))
         cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
         cas_plinth(mesh, rings_o, flags)
         cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
         for e in edges:
             if not (e["party"] or e["shared"]) and e["L"] >= 2.0:
                 cas_course(mesh, e, y_arc - 0.05, 0.3, 0.14)
+                if not theology:
+                    cas_course(mesh, e, y_fr, 0.22, 0.12)
         ctx.record(v.rings[0], 0.0, y_top)
         top = max(top, y_top)
         if vi:
@@ -4134,7 +4141,7 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
         y_arch, y_frieze = 18.4, 20.0  # top of the arched bays; top of the blank frieze
         rows = [(-0.2, 4.6, B_CAS_3), (4.6, 8.6, B_CAS_3), (8.6, 12.6, B_CAS_3), (12.6, y_arch, B_CAS_4),
                 (y_arch, y_roof, None)]
-        bays = cas_walls(mesh, v, ctx, edges, rows, (HAYDEN_WEST_BAYS, HAYDEN_RECESS_BAYS, HAYDEN_WING_BAYS),
+        bays = cas_walls(mesh, v, ctx, edges, rows, (HAYDEN_WEST_BAYS, 0, HAYDEN_WING_BAYS),
                          HAYDEN_BAY_PITCH, (1.1, 0.45, y_arch + 0.2))
         cas_plinth(mesh, rings_o, flags)
         cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
@@ -4151,6 +4158,15 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
                 mesh.wall("glass_dark", cas_at(e, t0, 0.03), cas_at(e, t1, 0.03), y_frieze + 0.9, y_frieze + 2.4)
                 mesh.wall("cas_trim", cas_at(e, t0 - 0.12 / e["L"], 0.06), cas_at(e, t1 + 0.12 / e["L"], 0.06),
                           y_frieze + 0.75, y_frieze + 0.9)
+            # the recess: plain wall, small punched windows stacked one per floor level
+            if nb == 0 and e["front"]:
+                for k in range(HAYDEN_RECESS_COLS):
+                    t = (k + 1) / (HAYDEN_RECESS_COLS + 1)
+                    t0, t1 = t - 0.55 / e["L"], t + 0.55 / e["L"]
+                    for yb in (1.4, 5.6, 9.6, 13.6, y_frieze + 0.9):
+                        mesh.wall("glass_dark", cas_at(e, t0, 0.03), cas_at(e, t1, 0.03), yb, yb + 1.6)
+                        mesh.wall("cas_trim", cas_at(e, t0 - 0.12 / e["L"], 0.06), cas_at(e, t1 + 0.12 / e["L"], 0.06),
+                                  yb - 0.15, yb)
             # the wider plain pier between the 7th arch and the recess
             if nb == 0 and e["n"][1] < -0.85 and 2.0 < e["L"] < 5.0:
                 mesh.box("cas_lime", cas_at(e, 0.5, 0.3), e["eu"], e["L"] / 2, 0.3, -0.2, y_frieze, top_mat="cas_trim")
