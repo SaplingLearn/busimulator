@@ -18,6 +18,7 @@ export const HARDWARE = {
   poleHeight: 6.7, armHeight: 6.35, headY: 5.45, poleColor: 0x17181a, housing: 0x141516,
   bladeGreen: 0x1d6b3a, bladeWhite: 0xeeeeea,
   pedY: 2.75, postHeight: 3.05,
+  bikeY: 2.45, bikePost: 2.75, bikeScale: 0.5,   // cyclist signal heads: a small three-lamp head
   drawDistance: 330,
   sharePole: 2.0,           // snap a signal pole onto a street lamp this close
   lamps: { r: 0xff2a1a, y: 0xffae1f, g: 0x2bffb0, hand: 0xff8a26, walk: 0xf2f6ff },
@@ -94,7 +95,7 @@ totalEmissiveRadiance += vLampE;`);
 
 export function createSignalHardware(ctx) {
   const H = HARDWARE, signals = ctx.signals;
-  const heads = signals?.heads ?? [], peds = signals?.pedHeads ?? [];
+  const heads = signals?.heads ?? [], peds = signals?.pedHeads ?? [], bikes = signals?.bikeHeads ?? [];
   const group = new THREE.Group();
   group.name = 'signal-hardware';
 
@@ -140,6 +141,8 @@ export function createSignalHardware(ctx) {
       }
     }
     peds.forEach((ph, k) => { if (!pedPost[k]) B(ph.x, H.postHeight / 2, ph.z, 0.12, H.postHeight, 0.12, 0, 0); });
+    // the small cyclist heads stand on their own short posts at the bike stop lines
+    for (const bh of bikes) B(bh.x, H.bikePost / 2, bh.z, 0.1, H.bikePost, 0.1, 0, 0);
   }
   buildBoxes();
 
@@ -149,8 +152,9 @@ export function createSignalHardware(ctx) {
   boxMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(boxCap * 3), 3);
   boxMesh.name = 'signal-boxes';
   const headMat = lampMaterial([H.lamps.r, H.lamps.y, H.lamps.g], false);
-  const headMesh = new THREE.InstancedMesh(headGeometry(), headMat, Math.max(1, heads.length));
-  const headState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, heads.length)), 1);
+  const nHead = Math.max(1, heads.length + bikes.length);
+  const headMesh = new THREE.InstancedMesh(headGeometry(), headMat, nHead);
+  const headState = new THREE.InstancedBufferAttribute(new Float32Array(nHead), 1);
   headMesh.geometry.setAttribute('iState', headState);
   headMesh.name = 'signal-heads';
   const pedMat = lampMaterial([H.lamps.hand, H.lamps.walk], true);
@@ -212,6 +216,14 @@ export function createSignalHardware(ctx) {
       if (!visible(h.x, H.headY, h.z, 0.8, cam, D2)) continue;
       writeM(hm, n * 16, h.x, H.headY, h.z, 1, 1, 1, h.heading);
       const st = signals.lane(h.lane);
+      headState.array[n] = st ? SIG[st] : -1;
+      n++;
+    }
+    for (let k = 0; k < bikes.length; k++) {
+      const b = bikes[k], fx = -Math.sin(b.heading), fz = -Math.cos(b.heading);
+      if (!visible(b.x, H.bikeY, b.z, 0.5, cam, D2)) continue;
+      writeM(hm, n * 16, b.x + fx * 0.1, H.bikeY, b.z + fz * 0.1, H.bikeScale, H.bikeScale, H.bikeScale, b.heading);
+      const st = signals.bike ? signals.bike(b.bikeway) : null;
       headState.array[n] = st ? SIG[st] : -1;
       n++;
     }

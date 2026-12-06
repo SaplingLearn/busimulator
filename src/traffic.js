@@ -18,13 +18,13 @@
 // Draw calls: 7 vehicle types (instanced, per-instance paint, lamps in the shader) + 1 headlight
 // pools + 3 signal hardware = 11 at most. Parked cars reuse the vehicle meshes.
 import * as THREE from 'three';
-import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, PALETTE, BUS } from './traffic-sim.js';
-import { buildVehicleGeometry, createVehicleMaterial, createPoolMesh } from './vehicles.js';
+import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT } from './traffic-sim.js';
+import { buildVehicleGeometry, buildArticRearGeometry, createVehicleMaterial, createPoolMesh } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { KIND } from './obstacles.js';
 import { enableShadows } from './daynight.js';
 
-export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, HARDWARE };
+export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
 // ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
 export const DRAW = {
@@ -34,7 +34,11 @@ export const DRAW = {
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
   parked: {
     enabled: true,
-    spacing: 6.4, fill: 0.86, kerbGap: 1.25,   // m between slots, share of slots used, beyond the lane edge
+    spacing: 6.4, fill: 0.95, kerbGap: 1.25,   // m between slots, share of slots used (survey b5: 90-100 %
+                                               // on the campus stretch), beyond the lane edge
+    bikeLaneHalf: 0.76,       // a painted bike lane beside the travel lane (1.52 m): park outside it ...
+    doorGap: 0.5,             // ... leaving this door zone
+    barrierClear: 2.0,        // and this far from the Green Line's barriers
     endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
     sideStreets: true, sideClasses: ['residential'], sideFill: 0.55, sideMinWidth: 3.0,
     types: [[0, 40], [1, 18], [2, 34], [3, 4], [4, 4]],
@@ -47,15 +51,24 @@ export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
   if (!net || !signals) return { update() {}, stats: () => 'traffic: no road network' };
   const seed = Number(ctx.params?.get?.('seed') ?? 1) || 1;
-  const sim = createTrafficSim({ net, signals, seed });
+  // debugging / screenshots: ?busspacing=<m> puts the buses closer together
+  const bs = Number(ctx.params?.get?.('busspacing'));
+  const tunables = bs > 0 ? { ...TRAFFIC, busSpacing: { main: bs, shuttle: bs } } : TRAFFIC;
+  const sim = createTrafficSim({ net, signals, seed, tunables });
 
   // ---- meshes -------------------------------------------------------------------------------------
   const group = new THREE.Group();
   group.name = 'traffic';
   const mat = createVehicleMaterial();
+  // one mesh per type; the articulated shuttle is the bus mesh (front section, shortened) plus
+  // its own trailing-section mesh (slot ARTIC)
   const meshes = TYPES.map((T, k) => {
-    const cap = k === BUS ? 48 : MAXV + PARK_CAP / 2;
-    const m = new THREE.InstancedMesh(buildVehicleGeometry(k), mat, cap);
+    const cap = k >= BUS ? 48 : MAXV + PARK_CAP / 2;
+    const m = new THREE.InstancedMesh(k === ARTIC ? buildArticRearGeometry() : buildVehicleGeometry(k), mat, cap);
+    const extra = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); // band rgb, roof variant
+    extra.setUsage(THREE.DynamicDrawUsage);
+    m.geometry.setAttribute('iExtra', extra);
+    m.userData.extra = extra;
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     const brake = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
     brake.setUsage(THREE.DynamicDrawUsage);
@@ -87,13 +100,18 @@ export async function createTraffic(ctx) {
     const pickW = (tbl) => { let tot = 0; for (const [, w] of tbl) tot += w; let r = rnd() * tot; for (const [k, w] of tbl) { r -= w; if (r <= 0) return k; } return tbl[0][0]; };
     const busStops = [];
     for (const r of net.busRoutes) for (const s of r.stops) busStops.push(s);
-    const o = { x: 0, z: 0, heading: 0 };
+    const o = { x: 0, z: 0, heading: 0 }, bwq = { bikeway: -1, s: 0, dist: 0 }, bwo = { x: 0, z: 0, heading: 0 };
+    // the Green Line's barriers (jersey barrier, fences, railings) as points every 2 m
+    const barrierPts = [], L = ctx.transit?.layout, q = {};
+    if (L?.barriers) for (const b of L.barriers) for (let s = b.s0; s <= b.s1; s += 2) {
+      L.at(s, q); const off = q.h + 2.4, nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
+      barrierPts.push(q.x + nx * off * b.side, q.z + nz * off * b.side);
+    }
     for (const l of net.lanes) {
       if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0) continue;
       const main = l.main && (l.cls === 'primary');
       const side = P.sideStreets && P.sideClasses.includes(l.cls) && l.width >= P.sideMinWidth && l.dir > 0;
       if (!main && !side) continue;
-      if (sim.closed[l.id]) continue;
       const fill = main ? P.fill : P.sideFill;
       const stopS = l.stop ? l.stop.s : l.length;
       for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += P.spacing) {
@@ -103,8 +121,18 @@ export async function createTraffic(ctx) {
         if (skip) continue;
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
-        const off = l.width / 2 + P.kerbGap;
+        let off = l.width / 2 + P.kerbGap;
+        // a painted bike lane between the travel lane and the kerb (read from the network): park
+        // outside it, clear of the door zone. A raised track, or none: the plain placement.
+        const nbw = net.nearestBikeway(o.x + rx * (l.width / 2 + 0.76), o.z + rz * (l.width / 2 + 0.76), bwq);
+        if (nbw && nbw.dist < 1.2 && net.bikeways[nbw.bikeway].kind === 'lane') {
+          net.sampleLane(net.bikeways[nbw.bikeway], nbw.s, bwo);
+          const lat = (bwo.x - o.x) * rx + (bwo.z - o.z) * rz; // bike lane centre, right of the travel lane centre
+          if (lat > 0) off = Math.max(off, lat + P.bikeLaneHalf + P.doorGap + 0.95);
+        }
         const x = o.x + rx * off, z = o.z + rz * off;
+        for (let k = 0; k < barrierPts.length; k += 2) if (Math.hypot(barrierPts[k] - x, barrierPts[k + 1] - z) < P.barrierClear + 1) { skip = true; break; }
+        if (skip) continue;
         // clear of crossings and of every other lane
         for (const c of net.crossings) {
           const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
@@ -153,19 +181,23 @@ export async function createTraffic(ctx) {
   }
 
   const counts = new Int32Array(TYPES.length);
-  function put(t, x, z, h, ci, br) {
+  function put(t, x, z, h, ci, br, bi = 0, vr = 0, sz = 1) {
+    if (counts[t] >= meshes[t].instanceMatrix.count) return;
     const m = meshes[t], k = counts[t]++;
     const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
     a[o] = c; a[o + 1] = 0; a[o + 2] = -s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = s; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
+    a[o + 8] = s * sz; a[o + 9] = 0; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
     const col = paint[ci], ca = m.instanceColor.array;
     ca[k * 3] = col.r; ca[k * 3 + 1] = col.g; ca[k * 3 + 2] = col.b;
     m.userData.brake.array[k] = br;
+    const bc = paint[bi], ea = m.userData.extra.array;
+    ea[k * 4] = bc.r; ea[k * 4 + 1] = bc.g; ea[k * 4 + 2] = bc.b; ea[k * 4 + 3] = vr;
   }
   function draw() {
     const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2;
     const night = ctx.clock.night;
     mat.userData.uniforms.uNight.value = night;
+    mat.userData.uniforms.uBlink.value = (ctx.clock.seconds % 0.9) < 0.45 ? 1 : 0; // hazard lights
     pools.material.uniforms.uNight.value = night;
     counts.fill(0);
     let np = 0;
@@ -176,13 +208,16 @@ export async function createTraffic(ctx) {
       const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       if (d2 > D2) continue;
       const t = sim.type[i];
-      if (counts[t] >= meshes[t].instanceMatrix.count) continue;
       if (!visible(x, z, sim.len[i] / 2 + 1)) continue;
-      put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i]);
+      if (t === ARTIC) {
+        put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i], ARTIC_FRONT / TYPES[BUS].len);
+        put(ARTIC, sim.x2[i], sim.z2[i], sim.h2[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i]);
+      } else put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i]);
       if (night > 0.02 && d2 < PD2 && np < 320) {
         const o = np * 4;
         pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
-        pb[o] = sim.len[i] / 2; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = sim.len[i] / 2; pb[o + 3] = t === BUS ? 1.15 : 1;
+        const hl = t === ARTIC ? ARTIC_FRONT / 2 : sim.len[i] / 2;
+        pb[o] = hl; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = hl; pb[o + 3] = t >= BUS ? 1.15 : 1;
         np++;
       }
     }
@@ -198,7 +233,7 @@ export async function createTraffic(ctx) {
     for (let t = 0; t < TYPES.length; t++) {
       const m = meshes[t];
       m.count = counts[t];
-      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.userData.brake.needsUpdate = true;
+      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.userData.brake.needsUpdate = true; m.userData.extra.needsUpdate = true;
       if (counts[t]) { drawCalls++; tris += counts[t] * m.userData.tris; }
     }
     pools.geometry.instanceCount = np;
@@ -219,7 +254,11 @@ export async function createTraffic(ctx) {
       }
       const dx = x - fx, dz = z - fz;
       if (dx * dx + dz * dz > R2) continue;
-      ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] === BUS ? KIND.bus : KIND.car);
+      if (sim.type[i] === ARTIC) {
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus);
+        const g = sim.h2[i];
+        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus);
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car);
     }
     vehicles.count = nv;
     for (let k = 0; k < boxes.count; k++) {
