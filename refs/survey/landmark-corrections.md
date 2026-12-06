@@ -98,3 +98,35 @@ Confidence words are the researcher's: READ = seen, ESTIMATE = partly obscured c
 - 7 structural bays on the Comm Ave front, projecting concrete floor bands over recessed ribbon
   glazing, 4 levels, flat roof. NO coloured cladding panels: the crimson elements are hanging
   banners. Do not model coloured panels. Link to Mugar not surveyed.
+
+## Batch 2 chunk A: Warren and GSU (Trov artifact busim-survey-b2-warren-and-gsu, 2026-12-06)
+
+### Warren Towers
+- Each tower is a plain rectangle. The zig-zag seen from the river is the three towers being
+  staggered in plan relative to each other, not a jog inside a tower.
+- Brick is tan/buff, about #A89070, NOT red-brown (this corrects facades.json row 147).
+- Long faces: 10 to 11 bays. The piers are PALE precast/concrete verticals against darker
+  recessed window strips, not brick.
+- End walls: brick, with about 2 columns of paired windows, not one, not blank.
+- Comm Ave frontage (last clean capture is pre-renovation, Sep 2024; the finished look is still
+  unseen): double-height recessed glazed main entrance, roughly central, about 6 door leaves,
+  with a two-storey glazed panel above. SLOPED ribbed metal awnings, pale, in segments over dark
+  glazed storefronts either side of the entrance. Above the storefronts a CONTINUOUS RIBBON OF
+  WINDOWS (the dining level), divided by brick piers into about 7 to 8 wide bays, each with 2 or
+  3 lights: the most visible podium element from the street. NO open garage decks on the Comm
+  Ave front; the garage is behind solid wall. Other elevations unchecked.
+- Roofs: each tower has a set-back brick penthouse box, about one storey, toward one end of the
+  roof, plus parapet railings. The ribbed metal screens are new renovation work (keep them).
+
+### GSU
+- The triangular "relief" is a DEEP CONCRETE BRISE-SOLEIL over a large wall area: vertical
+  concrete fins at regular spacing projecting well off the wall; between each pair a diagonal
+  sloping slab from the bottom of one fin to the top of the next; triangular voids dark in
+  shadow; glazing recessed well behind. It is 3D, not a surface pattern, and not only one band.
+  Which elevation and how much of it: not resolved.
+- Concrete is coarse exposed aggregate.
+- The front is stepped: a lower wing to the west, the entrance zone in the centre, a taller
+  block to the east. The recess reads as centred on the entrance zone with the flanking blocks
+  coming forward (medium confidence). Level entry off a brick plaza, no steps.
+- Roof: several grey mechanical boxes and a caged ladder ARE visible from Comm Ave.
+- Thin side fins on east/west: unchecked and doubtful. Mugar link and north wing: not resolved.
