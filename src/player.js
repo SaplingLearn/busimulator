@@ -1,8 +1,9 @@
 // The player: a third-person character, WASD + mouse-orbit camera, moved through
 // src/collision.js. Flat ground at y = 0, no jumping, no physics engine.
 //
-// What is drawn is an animated model from src/character.js (C cycles through the twelve of them;
-// the choice is remembered). Until it has loaded, and if it cannot be loaded, a capsule stands in.
+// What is drawn is a procedural person from src/character.js (C cycles through the preset looks in
+// LOOKS; the choice is remembered). It is built in code, so it is there from the first frame; the
+// capsule below only stands in if building it ever fails.
 //
 // World frame (src/frame.js): metres, +x east, +y up, north is -z.
 //
@@ -24,11 +25,13 @@
 // when the lock is not available, wheel zooms.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, characterUrl, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, createBlobShadow, createCharacter } from './character.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
-// The two speeds are chosen with the character's clips (src/character.js WALK_STRIDE,
-// SPRINT_STRIDE): 3 m/s is the walk clip at 0.88 of its own pace, 6 m/s the sprint clip at 0.86.
+// The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
+// the stride and cadence of a real person at each speed, so any speed animates correctly. At
+// 3 m/s (W) that is a light jog; a visible walk needs WALK_SPEED <= 2 (tools/test_collision.mjs
+// expects W to reach the chapel within 8 s, which 2 m/s does not).
 export const WALK_SPEED = 3;       // m/s
 export const RUN_SPEED = 6;        // m/s, with Shift
 export const PLAYER_HEIGHT = 1.75; // m
@@ -40,7 +43,7 @@ const BODY_COLOR = 0xcc0000;
 const TRIM_COLOR = 0x2b2f36;
 
 const CAM_FOCUS_HEIGHT = 1.45;     // the orbit centre, above the feet
-const CAM_DISTANCE = 7;            // boom length at start
+const CAM_DISTANCE = 5;            // boom length at start (a person of real proportions reads well from here)
 const CAM_MIN_DISTANCE = 2;
 const CAM_MAX_DISTANCE = 40;
 const CAM_PITCH = 0.3;             // radians at start
@@ -55,7 +58,7 @@ const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
 const CAM_BOOM_OUT_RATE = 5;       // 1/s: how fast the boom grows back after a wall let go
 const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings test
 const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
-const HIDE_BODY_WITHIN = 1.3;      // hide the character when the camera is this close to the focus (its head is 1.2 m wide and fills the view from nearer)
+const HIDE_BODY_WITHIN = 0.8;      // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
 const CHARACTER_STORAGE_KEY = 'busimulator.character';
 // --------------------------------------------------------------------------------------------
 
@@ -243,9 +246,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   }
 
   // ---- character -------------------------------------------------------------------------------
-  // One model at a time: the next one is fetched when it is asked for, takes the place of what is
-  // shown once it is ready, and only then is the old one freed. If it cannot be loaded, whatever
-  // is shown now (the capsule at first) stays, and moving about never depended on it anyway.
+  // One body at a time; switching looks rebuilds nothing but the look (colours, build, overlays).
+  // If the character cannot be built, whatever is shown (the capsule at first) stays.
   let character = null;            // the one shown: { object, update, lift, dispose } or null
   let characterName = null;        // its name
   let wantedName = null;           // the one asked for last (shown, or still loading)
@@ -254,29 +256,29 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const storage = (() => { try { return win.localStorage ?? null; } catch { return null; } })();
   const stored = (() => { try { return storage?.getItem(CHARACTER_STORAGE_KEY) ?? null; } catch { return null; } })();
 
-  /** Show the character called `name` (see CHARACTER_NAMES). Resolves true once it is on screen. */
+  /** Show the preset look called `name` (see CHARACTER_NAMES). Resolves true once it is on screen. */
   async function setCharacter(name) {
-    if (!CHARACTER_NAMES.includes(name)) return false;
+    if (!CHARACTER_NAMES.includes(name) || disposed) return false;
     wantedName = name;
     try { storage?.setItem(CHARACTER_STORAGE_KEY, name); } catch { /* private mode, full, ... */ }
-    if (name === characterName) { loadId++; return true; } // back to the one on screen: drop any load in flight
-    const id = ++loadId;
-    let next = null;
-    try { next = await createCharacter(characterUrl(name)); } catch (err) {
-      console.warn(`character ${name} could not be loaded:`, err);
-      if (id === loadId) wantedName = characterName;
+    if (name === characterName) return true;
+    loadId++;
+    try {
+      if (character) character.setLook(name);
+      else {
+        character = createCharacter(name);
+        character.update(1e-3, { speed: vel.length(), turnRate: 0 }); // in pose before it is first drawn
+        setVisual(character.object);
+      }
+    } catch (err) {
+      console.warn(`character ${name} could not be built:`, err);
+      wantedName = characterName;
       return false;
     }
-    if (id !== loadId || disposed) { next.dispose(); return false; } // overtaken while loading
-    const old = character;
-    character = next;
     characterName = name;
-    character.update(1e-3, { speed: vel.length(), turnRate: 0 }); // in pose before it is first drawn
-    setVisual(character.object);
-    old?.dispose();
     return true;
   }
-  /** C: the next of the twelve, counted from the one asked for last so that quick taps skip ahead. */
+  /** C: the next preset, counted from the one asked for last. */
   function nextCharacter() {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
@@ -420,11 +422,10 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     nextCharacter,
     /** Resolves true when the first character is on screen, false if the capsule stays. */
     characterReady: null,
+    /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
+    setPose(name) { character?.setPose(name); },
   };
   updateCamera(0, true);
-  // A real page only: the node tests drive this file with a stand-in document and no server.
-  api.characterReady = typeof doc.createElement === 'function'
-    ? setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER)
-    : Promise.resolve(false);
+  api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);
   return api;
 }
