@@ -106,3 +106,47 @@ earlier "three arches" nor "one doorway" was right.
 ## What a daily walker would notice
 The sculpture on Marsh Plaza, the bollard row, the dense field of parked bikes at the GSU plaza,
 the Warren Towers construction site, the lit notice board.
+
+# Chunk B and junctions (Trov artifacts 162 and 166, 2026-12-06)
+
+## Plaza towers (ESTIMATE)
+- On both towers the spire is a little SHORTER than the belfry stage: about 0.75 (east, CAS side)
+  and 0.85 (west, Theology side). Two stages above the roofline plus the spire, roughly
+  lower stage : belfry : spire = 1 : 1 : 0.8.
+- The tower rises above its building's parapet by roughly half the wall height (low confidence).
+- The model already sits near these ratios (rise about 13 m over a 21.6 m parapet).
+
+## Warren Towers, finished design (from the university's project rendering)
+- Canopy: long, thin, flat, full length of the Comm Ave frontage, on slender posts, open slatted
+  underside. (The sloped awnings are the pre-renovation building.)
+- Storefronts: continuous floor-to-ceiling glazing under the canopy.
+- Dining band: punched windows with warm orange/terracotta surrounds, not a ribbon.
+- Podium above the canopy: tan brick with groups of vertical terracotta fins, punched windows
+  with orange-brown surrounds, crimson accent panels near the entrance.
+- Tower roofs: a terracotta band wrapping the full tower width at the parapet, 1 to 1.5 storeys.
+- Palette: body #C9B48E, long-face piers #DCCBA8, roof band and fins #C1663A, accents #B33A3A.
+- Entrance not clearly visible in the rendering.
+
+## GSU
+- Sunscreen extent still not resolved. The hanging banners are bracketed off the sunscreen wall
+  and face the plaza, consistent with the Comm Ave face.
+- A third wall type: concrete frame with dark brick infill panels, deep reveals, punched windows,
+  on a block toward the west/centre. The rooftop plant and caged ladder sit on that block.
+
+## Comm Ave cross-section
+- East of Kenmore: no rail; a landscaped park mall about 30 m wide in the middle, carriageways
+  about 10 m each with parking both sides.
+- Campus stretch: sidewalk, brick band with tree pits, concrete strip, raised brick cycle track
+  (discontinuous), kerbside parking, two travel lanes, the rail reservation, two travel lanes,
+  kerbside parking, south sidewalk.
+- West of the BU Bridge: wider, more open, yellow dashed edge lines, fewer trees.
+- The reservation is continuously fenced (chain link between stops, black bar fence at
+  platforms). Vehicles and people cross only where the fence breaks, at signalized junctions
+  and at the stops.
+
+## Signals
+- Mast arm over the road, black pole and housings, 2 to 3 heads per arm. At several corners the
+  signal mast and the street lamp share one pole. Street-name blades hang on the mast arm.
+- Confirmed with lights: St Mary's Street, Kenmore Square, the west-end junction at Agganis.
+  Every other junction is unchecked, as are left-turn pockets, bus stop positions, the BU Bridge
+  junction and the pedestrian signals at the train stops.
