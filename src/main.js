@@ -7,6 +7,14 @@ import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
 import { buildTransit, transitRailIds, transitClock } from './transit.js';
+import { createClock } from './clock.js';
+import { createDayNight } from './daynight.js';
+import { createCulling } from './culling.js';
+import { loadRoadnet } from './roadnet.js';
+import { createSignals } from './signals.js';
+import { createCityLights } from './citylights.js';
+import { createTraffic } from './traffic.js';
+import { createPeople } from './people.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
@@ -16,15 +24,6 @@ const UPSCALE_SMOOTH = true;   // true: bilinear upscale, false: hard pixels
 const TARGET_SAMPLES = 4;      // MSAA on the offscreen target (0 = off)
 const MAX_CANVAS_DPR = 2;
 
-const SKY_TOP = 0x6fa8dc;
-const SKY_HORIZON = 0xdcebf5;
-const FOG_NEAR = 500;
-const FOG_FAR = 2600;
-const SUN_COLOR = 0xfff3dc;
-const SUN_INTENSITY = 1.6;
-const SKY_LIGHT = 0xdfefff;
-const GROUND_LIGHT = 0xb9b3a4;
-const HEMI_INTENSITY = 1.5;
 // --------------------------------------------------------------------------------------------
 
 const canvas = document.getElementById('view');
@@ -35,29 +34,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(SKY_HORIZON, FOG_NEAR, FOG_FAR);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
 
-// Soft light: a bright sky/ground fill and one gentle sun, no shadows.
-scene.add(new THREE.HemisphereLight(SKY_LIGHT, GROUND_LIGHT, HEMI_INTENSITY));
-const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
-sun.position.set(-0.45, 0.8, 0.4); // from the south-west, fairly high
-scene.add(sun);
-
-// Simple sky: a vertical gradient on a dome that follows the camera.
-const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 24, 12),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(SKY_TOP) }, horizon: { value: new THREE.Color(SKY_HORIZON) } },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 horizon; varying vec3 d; void main(){ float h = clamp(normalize(d).y, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.55)), 1.0); }',
-  }),
-);
-sky.scale.setScalar(5000);
-sky.renderOrder = -1000;
-sky.frustumCulled = false;
-scene.add(sky);
 
 // ---- Offscreen low-res target + upscale pass -------------------------------------------------
 let target = null;
@@ -100,6 +78,30 @@ const transitTime = transitClock(params); // ?t=<seconds> freezes it
 const player = createPlayer({ scene, camera, domElement: canvas, collision });
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 
+// ---- Systems ---------------------------------------------------------------------------------
+// Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
+//   ctx.focus    where the simulation is centred this frame: the player, or the camera of a fixed
+//                ?view=. Spawn traffic and people around THIS, not around the player.
+//   ctx.frustum  the camera frustum this frame, for culling instances by hand.
+const view = params.get('view');
+const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
+const ctx = {
+  THREE, renderer, scene, camera, canvas, params, frame,
+  ground, buildings, props, collision, transit, player,
+  clock: createClock(params, transitTime),
+  focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
+  roadnet: null, signals: null,
+};
+const viewProj = new THREE.Matrix4();
+const dayNight = createDayNight(ctx);
+const culling = await createCulling(ctx);
+ctx.roadnet = await loadRoadnet(ctx);
+ctx.signals = createSignals(ctx);
+const cityLights = await createCityLights(ctx);
+const traffic = await createTraffic(ctx);
+const people = await createPeople(ctx);
+const systems = { dayNight, culling, cityLights, traffic, people };
+
 let debugLines = null;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'F3') { e.preventDefault(); statsEl.hidden = !statsEl.hidden; }
@@ -114,7 +116,6 @@ if (params.has('stats')) statsEl.hidden = false;
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
 // optional &eye= metres and &pitch= degrees, negative looks down).
-const view = params.get('view');
 function applyFixedView() {
   if (view === 'top') {
     scene.fog = null; // the whole campus from 1 km up would be all haze
@@ -132,17 +133,26 @@ function applyFixedView() {
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
-const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 let last = performance.now(), acc = 0, n = 0;
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) { frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0; }
 
+  ctx.clock.update(dt);
   player.update(dt);
-  transit.update(transitTime());
   if (view) applyFixedView();
-  sky.position.copy(camera.position);
+  camera.updateMatrixWorld();
+  ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+
+  ctx.signals.update(ctx.clock.seconds);
+  transit.update(ctx.clock.seconds);
+  traffic.update(dt, ctx);
+  people.update(dt, ctx);
+  dayNight.update(dt, ctx);
+  cityLights.update(dt, ctx);
+  culling.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);
@@ -158,7 +168,8 @@ function tick(now) {
       `${frame.fps.toFixed(0)} fps  ${frame.ms.toFixed(1)} ms\n` +
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px)\n` +
-      `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}`;
+      `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
+      Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
   requestAnimationFrame(tick);
 }
@@ -166,4 +177,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, ctx, systems, get clock() { return ctx.clock; }, get target() { return target; } };

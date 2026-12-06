@@ -1,0 +1,69 @@
+// The world clock: one source of time for everything that moves or changes with the day.
+//
+//   clock.seconds   simulation seconds. Drives the train schedule, traffic signals and anything
+//                   else that must be a pure function of time. Same value as before this file
+//                   existed (wall-clock seconds, or frozen by ?t=<seconds>).
+//   clock.hours     time of day, 0..24 (10.5 = 10:30). Advances at clock.rate game hours per real
+//                   second. ?hour=<h> starts there AND freezes it (add &dayrate=<game hours per
+//                   real second> to keep it moving).
+//   clock.sunDir    unit vector from the ground toward the sun (world frame: +x east, +y up,
+//                   north is -z). Below the horizon at night (y < 0).
+//   clock.moonDir   the same for the moon (roughly opposite the sun).
+//   clock.sunElevation  radians above the horizon (negative at night).
+//   clock.night     0 in full daylight .. 1 in full night, smooth through dusk and dawn. Use it
+//                   to fade in lamps, lit windows, headlights and stars.
+//   clock.twilight  0..1, peaks when the sun is at the horizon (sunrise/sunset colour).
+//
+// Pure maths, no rendering. Every system reads the clock; only main.js calls update().
+import * as THREE from 'three';
+
+export const DEFAULT_HOUR = 10;          // a new session starts mid-morning
+export const DEFAULT_RATE = 1 / 60;      // game hours per real second: a full day in 24 minutes
+const LATITUDE = 42.35 * Math.PI / 180;  // Boston
+const SUN_DECLINATION = 12 * Math.PI / 180;   // a fixed late-spring sun: ~60 deg up at noon, sets ~18:50
+const MOON_DECLINATION = -6 * Math.PI / 180;
+const NIGHT_FROM = 4 * Math.PI / 180;    // sun this high: night = 0 ...
+const NIGHT_TO = -8 * Math.PI / 180;     // ... this far below the horizon: night = 1
+const TWILIGHT_HALF = 12 * Math.PI / 180;
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Direction toward a body at local solar time `hours` with declination `decl`. */
+export function skyDir(hours, decl, out = new THREE.Vector3()) {
+  const H = (hours - 12) * 15 * Math.PI / 180; // hour angle, positive in the afternoon
+  const east = -Math.cos(decl) * Math.sin(H);
+  const north = Math.cos(LATITUDE) * Math.sin(decl) - Math.sin(LATITUDE) * Math.cos(decl) * Math.cos(H);
+  const up = Math.sin(LATITUDE) * Math.sin(decl) + Math.cos(LATITUDE) * Math.cos(decl) * Math.cos(H);
+  return out.set(east, up, -north).normalize();
+}
+
+/**
+ * @param {URLSearchParams} params
+ * @param {() => number} secondsFn  the simulation-seconds source (src/transit.js transitClock)
+ */
+export function createClock(params, secondsFn) {
+  const fixedHour = params.has('hour') ? Number(params.get('hour')) : null;
+  const clock = {
+    seconds: secondsFn(),
+    hours: ((fixedHour ?? DEFAULT_HOUR) % 24 + 24) % 24,
+    rate: params.has('dayrate') ? Number(params.get('dayrate')) : (fixedHour != null ? 0 : DEFAULT_RATE),
+    sunDir: new THREE.Vector3(), moonDir: new THREE.Vector3(),
+    sunElevation: 0, night: 0, twilight: 0,
+    setHours(h) { clock.hours = ((h % 24) + 24) % 24; refresh(); },
+    addHours(d) { clock.setHours(clock.hours + d); },
+    update(dt) {
+      clock.seconds = secondsFn();
+      if (clock.rate) clock.hours = (((clock.hours + clock.rate * dt) % 24) + 24) % 24;
+      refresh();
+    },
+  };
+  function refresh() {
+    skyDir(clock.hours, SUN_DECLINATION, clock.sunDir);
+    skyDir(clock.hours + 12, MOON_DECLINATION, clock.moonDir);
+    clock.sunElevation = Math.asin(clock.sunDir.y);
+    clock.night = smooth(NIGHT_FROM, NIGHT_TO, clock.sunElevation);
+    clock.twilight = 1 - Math.min(1, Math.abs(clock.sunElevation) / TWILIGHT_HALF);
+  }
+  refresh();
+  return clock;
+}
