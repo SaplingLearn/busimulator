@@ -1798,6 +1798,9 @@ PLAIN.update({
     "chapel_shrub": (74, 116, 60),     # shrubs in the plaza planters
     "chapel_soil": (92, 78, 62),
     "chapel_pole": (196, 198, 202),    # plain metal flagpole
+    "chapel_granite": (176, 176, 172), # the plaza bollards, pale grey granite
+    "chapel_frame": (48, 50, 54),      # notice board case
+    "chapel_panel": (232, 230, 220),   # its blank panel
 })
 
 # ---- Warren Towers flat colours ----
@@ -3129,6 +3132,16 @@ CHAPEL_AISLE_LO = 5.4     # top of the outer aisle wall
 CHAPEL_AISLE_HI = 7.2     # where the aisle's lean-to roof meets the clerestory wall
 # Marsh Plaza details the chapel places: the flagpole toward the plaza's east side (lng, lat).
 CHAPEL_FLAGPOLE = (-71.1062101, 42.3503597)
+# The bollard row along the plaza's south edge, where the paving meets the Comm Ave sidewalk.
+# ground.json has no plaza polygon in front of the chapel, so the row follows the north Comm Ave
+# sidewalk footway (its centreline runs through the two points below, local metres) and spans
+# the plaza between the Theology and CAS building lines (local x).
+CHAPEL_BOLLARD_LINE = ((87.1, 23.2), (216.2, 2.7))
+CHAPEL_BOLLARD_OFFSET = 2.0       # north of the sidewalk centreline (m)
+CHAPEL_BOLLARD_SPAN = (50.0, 113.0)
+CHAPEL_BOLLARD_SPACING = 2.2      # every 2 to 2.5 m
+CHAPEL_BOLLARD_HEIGHT = 0.85      # waist high
+CHAPEL_PARAPET_H = 0.8            # the carved arcaded parapet along the top of each clerestory wall
 
 
 def chapel_xy(F, u, v):
@@ -3345,6 +3358,21 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
                         [((vv - va) / bay, vb1 + (vt1 - vb1) * (h - ahi) / (eave - ahi)) for vv, h in q])
         o4 = uq if sgn > 0 else uq - 0.3
         chapel_box(mesh, T, F, o4, o4 + 0.3, VB, VK, eave - 0.4, eave)               # eave course
+        # the carved parapet over it: a run of quatrefoils (the front's carved band, B_CHAPEL_3,
+        # repeated every ~3 m) standing on the eave course, the roof's gutter behind it
+        po, pi_ = uq + sgn * 0.25, uq - sgn * 0.05
+        ph = eave + CHAPEL_PARAPET_H
+        np_ = max(1, int(round((VK - VB) / 3.0)))
+        vb3, vt3 = band_v(B_CHAPEL_3)
+        for k in range(np_):
+            va, vb_ = VB + (VK - VB) * k / np_, VB + (VK - VB) * (k + 1) / np_
+            q = [(va, eave), (vb_, eave), (vb_, ph), (va, ph)]
+            chapel_face(mesh, "facade_0", [chapel_p(F, po, vv, h) for vv, h in q], want,
+                        [((vv - va) / (vb_ - va), vb3 + (vt3 - vb3) * (h - eave) / (ph - eave)) for vv, h in q])
+        chapel_face(mesh, T, [chapel_p(F, pi_, VB, eave), chapel_p(F, pi_, VK, eave), chapel_p(F, pi_, VK, ph),
+                              chapel_p(F, pi_, VB, ph)], chapel_dir(F, -sgn, 0))
+        chapel_face(mesh, T, [chapel_p(F, pi_, VB, ph), chapel_p(F, po, VB, ph), chapel_p(F, po, VK, ph),
+                              chapel_p(F, pi_, VK, ph)], up)
         for k in range(1, nb):
             vv = VB + k * bay
             # aisle buttress, then the clerestory buttress above the lean-to
@@ -3367,8 +3395,8 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
 
     # -- the nave roof: steep slate, gabled at both ends -------------------------------------------
     for us in (-1, 1):
-        ue = uc + us * (hc + ov)
-        he = eave - ov * slope
+        ue = uc + us * hc        # no overhang: the eave sits behind the carved parapet
+        he = eave
         pts = [chapel_p(F, ue, VB, he), chapel_p(F, ue, VK + 0.35, he), chapel_p(F, uc, VK + 0.35, ridge), chapel_p(F, uc, VB, ridge)]
         chapel_face(mesh, "chapel_slate", pts, up)
     chapel_box(mesh, T, F, uc - 0.18, uc + 0.18, VB, VK, ridge - 0.1, ridge + 0.18)  # ridge roll
@@ -3469,7 +3497,8 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
 def chapel_plaza(mesh, ctx, F, uc, VF):
     """Marsh Plaza details that belong to the chapel (survey batch 2): low bench-height stone
     planters with shrubs on the chapel side of the plaza, one each side of the steps and clear of
-    the arcade arches, and a plain flagpole (no flag) toward the plaza's east side. The paving and
+    the arcade arches, a plain flagpole (no flag) toward the plaza's east side, a notice board by
+    the steps, and the row of granite bollards along the plaza's south edge. The paving and
     the sculpture are not drawn here."""
     for sgn in (-1, 1):
         u0, u1 = (uc + 9.0, uc + 14.0) if sgn > 0 else (uc - 14.0, uc - 9.0)
@@ -3512,6 +3541,38 @@ def chapel_plaza(mesh, ctx, F, uc, VF):
                     ((pa[0] + pb[0]) / 2 - c[0], -0.3, -((pa[1] + pb[1]) / 2 - c[1])))
     rec = [(c[0] + sx * 0.25, c[1] + sy * 0.25) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     ctx.record(rec, 0.0, 14.5)
+    # a notice board to the west side of the steps: dark case on a post, pale blank panel
+    pc = chapel_xy(F, uc - 6.6, VF - 3.0)
+    chapel_box(mesh, "chapel_frame", F, uc - 6.66, uc - 6.54, VF - 3.06, VF - 2.94, 0.0, 1.0)
+    chapel_box(mesh, "chapel_frame", F, uc - 7.15, uc - 6.05, VF - 3.08, VF - 2.92, 1.0, 2.05)
+    chapel_face(mesh, "chapel_panel", [chapel_p(F, uc - 7.07, VF - 3.09, 1.08), chapel_p(F, uc - 6.13, VF - 3.09, 1.08),
+                                       chapel_p(F, uc - 6.13, VF - 3.09, 1.97), chapel_p(F, uc - 7.07, VF - 3.09, 1.97)],
+                chapel_dir(F, 0, -1))
+    rec = [chapel_xy(F, uc - 6.85, VF - 3.02), chapel_xy(F, uc - 6.35, VF - 3.02), chapel_xy(F, uc - 6.35, VF - 2.98),
+           chapel_xy(F, uc - 6.85, VF - 2.98)]
+    ctx.record(oriented(rec, True), 0.0, 2.05)
+    # the bollard row: square, tapered, pale grey granite, along the plaza's south edge
+    (ax, ay), (bx, by) = CHAPEL_BOLLARD_LINE
+    L = math.hypot(bx - ax, by - ay)
+    d = ((bx - ax) / L, (by - ay) / L)
+    nrm = (-d[1], d[0])
+    t0, t1 = ((x - ax) / d[0] for x in CHAPEL_BOLLARD_SPAN)
+    nb = int((t1 - t0) // CHAPEL_BOLLARD_SPACING)
+    off = (t1 - t0 - nb * CHAPEL_BOLLARD_SPACING) / 2
+    hgt = CHAPEL_BOLLARD_HEIGHT
+    for k in range(nb + 1):
+        t = t0 + off + k * CHAPEL_BOLLARD_SPACING
+        c = (ax + d[0] * t + nrm[0] * CHAPEL_BOLLARD_OFFSET, ay + d[1] * t + nrm[1] * CHAPEL_BOLLARD_OFFSET)
+        sq = lambda r: [(c[0] + sx * r * d[0] + sy * r * nrm[0], c[1] + sx * r * d[1] + sy * r * nrm[1])
+                        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        lo, hi = sq(0.17), sq(0.135)
+        for i in range(4):
+            a0, a1, b1, b0 = lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]
+            mid = ((a0[0] + a1[0]) / 2 - c[0], 0.0, -((a0[1] + a1[1]) / 2 - c[1]))
+            chapel_face(mesh, "chapel_granite", [(a0[0], 0.0, -a0[1]), (a1[0], 0.0, -a1[1]), (b1[0], hgt, -b1[1]),
+                                                 (b0[0], hgt, -b0[1])], mid)
+        mesh.pyramid("chapel_granite", hi, hgt, hgt + 0.06)
+        ctx.record(oriented(sq(0.02), True), 0.0, hgt)
 
 
 def arcade_layout(L, ref):
