@@ -570,3 +570,319 @@ Kenmore to StuVi 1; BU East, Amory, Babcock, Packard's fence / sign / edge / she
 16. The south side west of St Mary's: Brookline lamp posts and street signs; the auto-row parapets;
     996 Comm Ave's triangle.
 17. CDS at night: are the cantilever soffits lit.
+
+---
+
+# Second pass (handoffs 62 to 64)
+
+Intake 2, 2026-12-06. Sources: handoff #62 / artifact 177 (`09-second-pass-unresolved.md`), #63 /
+artifacts 178 and 180 (`10-second-pass-buildings.md`), #64 / artifact 179
+(`11-second-pass-transit-and-street.md`). Handoff #66 is addressed to the researcher and was not
+touched; #30 not touched.
+
+"Contradicts built" is judged against what is merged now: night round 2 and Green Line round 2
+(`src/transit-data.js` `STOP_DESIGN`, `BARRIER_STRETCHES`; Packard's Corner at -71.125031 /
+42.351967). Items marked **URGENT** change something the road network, west landmarks or ordinary
+buildings agents are building right now from the first part of this plan.
+
+Format for changed items: **Old** (what this plan said before) / **New** / **Wins**.
+
+## Intake corrections to the second-pass artifacts themselves
+
+1. Artifact 177 says Mugar (771) and the Law Tower (765) are WEST of the GSU, so the brick-infill
+   wall "is probably not the GSU". Wrong direction: they are EAST (odd numbers fall going east;
+   checklist GSU -71.108966, Mugar -71.10801). The inference is unsupported. **Keep the built GSU
+   west block** until a photo says otherwise.
+2. Artifact 177 says the BU Bridge meets Comm Ave from the south. It meets it from the NORTH (chunk 1).
+3. Artifact 177's 46 m lamp / tree spacing assumes a 1-mile run. The Phase 2A run is 1,042 m: 70 over
+   two sides = **~30 m per side**, which agrees with the repo's 25-30 m lamp estimate.
+4. Artifact 179 puts Marsh Plaza and the GSU on the SOUTH side and calls BU's "Marsh Plaza
+   westbound" a conflict. They are on the NORTH side; the shuttle labelling is consistent.
+5. Artifact 180's list of real-height rows omits **row 83 (9.2 m)**; there are 31.
+
+## (a) Road network and signals: URGENT
+
+1. **Cummington Mall (s 553).** Old: (a)5 "signalise it and open `closedRailLanes [1611-1614]`; move
+   `BUSY_CROSSING_LNGLAT`" (chunk 1, ESTIMATE from OSM N:Y S:Y). New: second pass ESTIMATE
+   "Cummington Mall is a pedestrian mall, **not a signalised vehicular intersection**, shared lanes,
+   no pocket" (#64). **Wins: withdraw old (a)5. Keep the crossing closed and unsignalised as
+   built**, and leave `BUSY_CROSSING_LNGLAT` alone (it snaps correctly to St Mary's today). Both are
+   estimates; the built state plus the name "Mall" tips it. On the phone list.
+2. **Signals.** Old: keep the built set, add Brighton Ave (ESTIMATE). New: READ rule "every
+   vehicular intersection on the corridor is signalised, audible pedestrian signals at all
+   intersections, TSP for Green Line and route 57"; ESTIMATE list = Kenmore / Beacon, Brookline Ave,
+   Blandford / Silber, Granby, St Mary's, BU Bridge / Carlton, St Paul / Buick, Pleasant / Harry
+   Agganis Way, Babcock, **Brighton Ave**; Amory St = a signalised **pedestrian** crossing at the
+   platform end; Crowninshield = not signalised for vehicles (train grade crossing only).
+   **Wins: new; it confirms the old plan.** Built signals at 184, 440, 682, 928, 1047, 1280, 1449,
+   1669, 1907 stand; add Brighton Ave (s ~2101).
+3. **Turn pockets.** Old: (a)11 "do not add pockets by guess". New: ESTIMATE set (low per junction,
+   medium as a set): **left pockets at Kenmore Busway / Beacon, Blandford / Silber, St Mary's,
+   BU Bridge / Carlton, St Paul / Buick, Pleasant / Harry Agganis Way, Babcock, Brighton Ave; none at
+   Granby and Cummington**; width = lane width **3.2 m (10 ft 6 in)**; lengths NOT RESOLVED.
+   **Wins: new, as an optional estimate.** If you add pockets, use this list and no others.
+4. **BU Bridge junction.** New (READ): City-operated signals; dominant movement right turns off the
+   bridge; proposed two right-turn-only lanes with a short clearing phase then a longer ped / bike /
+   through phase (as old (a)4); **the bridge's own bike lane is an unprotected centre "pocket" lane
+   between traffic lanes**; bridge ~40 ft wide. **Wins: adds to (a)4.**
+5. **Bike facility.** Old (a)1: per-side `TRACK_OFF` with painted lane east of ~760, red brick at the
+   GSU block north (~810-872), kerb-separated 872-1048, raised track 1048-~2085, painted ~2085-2200.
+   New: phase explanation (Phase 1 east of the bridge = conventional lanes; Phase 2A = raised track,
+   **BU Bridge to ALCORN ST**). Alcorn is s ~2068. **Wins: old (a)1 stands, with the west end of the
+   raised track moved from ~2085 to ~2068** (painted lane 2068-2200). Termini still NOT RESOLVED.
+6. **Phase 2A features are west of the bridge only** (READ): protected intersections, raised
+   crosswalks, bike signals, **audible signals with tactile ramps at every intersection**, far-side
+   stops with boarding islands, TSP. East of the bridge (Phase 1): none of these established. Old
+   (a)3 put a cyclist signal at Carlton (s ~926, east of the bridge, READ BU Today 2017): **keep it**;
+   it belongs to the bridge junction.
+7. **Bus stops.** Old (a)6: route 57 offset stops. New: **routes 47 and 85 make exactly one Comm Ave
+   stop, at University Rd (s ~936), north kerb (ESTIMATE), then turn north over the bridge**; they come
+   up Mountfort St / Carlton St; the inbound stop NOT RESOLVED. **Wins: old (a)6 stands; add one 47/85
+   stop at University Rd.**
+8. **BU Shuttle stops (new)**: westbound, north kerb: **Silber Way (~184), Granby (~440), Marsh
+   Plaza (~682), GSU (~830), Buick St (~1460)**; **Agganis Way** (Harry Agganis Way, north); eastbound,
+   south kerb: **Amory St (~1284)**; Commencement extras eastbound at Pleasant, St Mary's, Blandford.
+   READ names and order; sides ESTIMATE (intake: the route order plus odd-north settles them).
+9. Turn and lane widths: travel and pocket lanes **10 ft 6 in (3.2 m)** (READ policy, Phase 3/4 and
+   WalkBoston; ESTIMATE that it applies here).
+
+## (b) Ground painting
+
+1. **Kenmore Square**: intersection paving **Hanover Prest Brick pavers**, sidewalks **wire-cut
+   brick**, **steel fencing with granite piers** round the centre island (READ). Adds to old (b)4.
+2. West of the bridge: **tactile ramps at every intersection** (READ); east of the bridge not
+   established.
+3. Old (b)1 bike surfaces: unchanged, except the raised-track west end at Alcorn (s ~2068).
+
+## (c) Transit (against the merged Green Line round 2)
+
+1. **THE REVERSAL OF #53: Blandford is being upgraded, not closed.** Old: chunk 1 "scheduled to
+   close"; #53 "status in doubt, build it as existing". New (#64, READ): the closure was a dropped
+   2024 option; Blandford is on the 2027-28 upgrade list. **Against what is built: undo nothing.**
+   The merged `STOP_DESIGN.blandford` (existing low stop, 0.22 m, pipe railing, jersey end barrier,
+   cabinet, small shelters, no name sign) is the right "now" state. **Keep it; do not remove or mark
+   Blandford as closing anywhere; keep the pocket track.** Only if the scene is set after autumn
+   2028: raise it to 8 in above TOR, widen to 7 ft 6 in (2.29 m), add a canopy, real-time signs, a
+   road-side barrier, lighting, benches and call boxes (same for Packard's Corner).
+2. **BU East look (contract generation).** Built: `kind: 'canopy'` (simple open canopy), `back:
+   'bar'`, sign on, lifts. New ESTIMATE (medium): BU East shares BU Central's 2002-03 contract, so
+   **BU Central's colourway** (red frame `#C0392B`, dark green screens `#3E6B4F`, light grey roof
+   `#B8BCBE`, green bench), smaller footprint, sign at mid height on the canopy, painted band +
+   concrete lip. **Wins: new, as an estimate**: keep the two-per-platform open canopies and lifts,
+   recolour them to the red / green family.
+3. **Amory / Babcock.** Built: `back: 'bar'`, `wavy` 45.7 m canopies, 68.6 m. New: barrier is
+   **fence-class** (READ), pattern unknown: keep `bar`. **Edge may be a real truncated-dome strip**
+   (ESTIMATE): leave the painted band until seen. Canopy frame and roof **white / near-white**
+   (ESTIMATE, weak), colour only in the wavy side panels (still NOT RESOLVED). Sign on the canopy
+   fascia; a countdown screen under the canopy (ESTIMATE). **Wins: keep built; optional white frame.**
+4. **Packard's Corner.** Built: 45 m, 1.8 m wide, 0.22 m, inbound jersey only, one `dome` shelter
+   inbound, no sign. New: length **at least 140 ft (42.7 m)**, ESTIMATE 140-180 ft (42.7-54.9 m):
+   45 m is inside that. Outbound **no fence and no amenities at all** (READ): matches. Sign ESTIMATE
+   a freestanding post (low): optional. **Placement check (not new evidence):** chunk 1 / 6 put the
+   station at Brighton Ave around -71.1236 with its only entrance on the south sidewalk of that
+   intersection; the build sits ~110 m further west at -71.125031. Confirm against the OSM platform
+   ways.
+5. **Overhead.** Built: side poles, 2.05 m offset, 30 m spacing, single bracket, cylindrical. New
+   (READ for GLX design standards, ESTIMATE for the B branch): never between mainline tracks
+   (matches); setback 2.59 m preferred / 1.98 m absolute from track centreline (2.05 m is legal);
+   **foundation piers at least 0.46 m above grade** (new detail); spacing ESTIMATE 30-46 m tangent,
+   18-30 m at curves and junctions (30 m is fine). GLX says I-beam; the repo saw cylindrical on the
+   B branch: **keep cylindrical** (repo observation wins).
+6. **Kenmore canopy (not built).** Old (c)5 numbers stand. New: the conic geometry means **the nine
+   half-arches differ in profile along the length**, and (strong ESTIMATE) **all spring from one
+   line of bases along one edge and cantilever over the waiting area**, far edge open.
+7. Platform edge: track centreline to platform edge **1.45 m (4 ft 9 in)** READ: matches
+   `DIMS.platformEdge 1.45`.
+8. BU East / BU Central lengths: ESTIMATE 140-200 ft (42.7-61 m); built 62 m: leave until the OSM
+   extents are taken (method: OSM length minus 3 %).
+
+## (d) Traffic
+
+1. Routes 47 and 85: one stop each at University Rd, then over the bridge: they **cross** the
+   corridor; if modelled, they enter from Carlton St / Mountfort and leave north on the bridge.
+   Route 57 alone runs the corridor (unchanged).
+2. Warren garage: **one entrance, one separate exit, one loading dock**; the podium parking is out of
+   renovation scope (READ). Vehicles enter / leave at those points only.
+
+## (e) People and places
+
+1. **Warren frontage, now**: a **temporary covered walkway, illuminated, over the full Comm Ave
+   sidewalk out to the planter kerbs, with cross bracing removed at retail entrances, crosswalks and
+   exits, until 7 Aug 2028** (READ). Walkers pass under it; replaces old (e)7's "route walkers round
+   the hoarding".
+2. **Public art props** (READ, positions from the register): *Untitled 775* on the GSU plaza;
+   *Explosions* on the plaza in front of 590 (Metcalf); the Rhett Bench at BU Beach's east end
+   (already in (e)4); *Armillary Sphere* outside COM; murals as flat fields on BU Academy's west wall,
+   the 855 lot (survival unknown) and a turf piece at the west end of the 820 Booth plaza. No clock,
+   no fountain anywhere on the campus.
+3. Free at Last: **50 doves, ~20 ft (6.1 m)** (READ) on the plinth at the plaza's east edge (old (g)).
+4. Shuttle stops: see (a)8.
+
+## (f) Night (against night round 2)
+
+1. **Warren, now**: add the **illuminated covered walkway** along the whole Comm Ave frontage (READ).
+   The merged night build shows the towers "finished, lit alike": still the scene-date decision.
+2. **Street lamps**: City Comm Ave posts **24 ft 10 in (7.57 m) with a 5 ft 1 in (1.55 m) single
+   arm** (READ, from the Kenmore / Mall area source). Built `LAMPS.street.height 8.6`, `armReach
+   1.35`. **Wins: new for the Kenmore end; ESTIMATE elsewhere.** Lamp spacing 25-30 m per side is
+   confirmed by the Phase 2A count (~30 m per side over 1,042 m; intake arithmetic).
+3. CDS crown: an **open-air three-storey pavilion over an event space** (see (g)): at night a lit
+   framed void at the top, not a dark penthouse box (ESTIMATE).
+4. Banners: the merged rule (BU stretch only, none on the south side from St Mary's west, none east
+   of Kenmore) matches old (i)1. No change.
+
+## (g) Landmark buildings
+
+### West landmarks: URGENT
+
+1. **StuVi 2** (`way/155291470`). Old: decision "86.6 m or 99 m". New: rule "filed wins": **86.6 m
+   (284 ft, B+26)**. **Wins: 86.6 m.** Two towers 26 N / 19 S, darker terracotta on the shorter one,
+   level-26 terrace: unchanged.
+2. **StuVi 1** (`way/29927783`): **59.4 m (195 ft, B+18)** confirmed by the IMPNF. Three stepped
+   towers 18 / 15 / 9 (chunk 5): unchanged.
+3. **Agganis Arena** (`way/102384832`). Old: "crown 21-27 m ESTIMATE, roughly consistent with the
+   built eave 17.5 m + barrel"; the CSV's 26.7 m is a real OSM tag. New: filed **2L+3, 67 ft =
+   20.4 m** (READ IMPNF). **Wins: 20.4 m to the top of the roof above grade**; bring the barrel crown
+   down to about 20.4 m (eave lower accordingly). Curved long walls, the rotunda on the FitRec
+   junction, SE entrance: unchanged.
+4. **Fenway Park**: no new facts. Old (g) items stand (7 stanchions, two in the Lansdowne sidewalk).
+5. **One Kenmore Square / Commonwealth Building** (`way/1188211556`): no new facts on the building.
+   Do not confuse it with **One Kenmore Square by Studio Gang**, a 29-storey 299 ft hotel tower filed
+   2019 for 560-574 Comm Ave and **still pending**: not built, do not model.
+
+### Already built landmarks
+
+6. **Warren Towers** (`relation/20512578`). Built: "18-storey slab towers on one long **4-storey**
+   podium", terracotta roof band ~1-1.5 storeys. New (READ): **podium B+3 (3 storeys above grade)**;
+   towers 18 + P at **184 ft (56.1 m)**; the roof element is a **mechanical penthouse up to 25 ft
+   (7.6 m)** per tower, total to **215 ft (65.5 m)**; podium parking and retail **outside the
+   renovation: the garage stays as it is**; one garage entry, one exit, one dock. CONTRADICTS BUILT
+   (podium storeys, penthouse height). **Wins: new.**
+7. **CDS** (`way/277434241`). Built (`landmark_cds`): 5-storey podium; plates shifting in four
+   groups (SE 6-8, NE 9-11, NW 12-14, SW 15-16) then SE 17 + a **rounded mechanical penthouse**;
+   "russet metal with closely spaced fins"; terraces on the step-backs. New (READ):
+   - **CONTRADICTS BUILT: five vertical neighbourhoods**, one per department (~3.8 floors each);
+   - **CONTRADICTS BUILT: crown = an event space under a three-storey OPEN-AIR PAVILION** (a framed
+     void), not a solid rounded penthouse;
+   - **CONTRADICTS BUILT: podium 4 storeys above grade** (+ basement), raised ground floor, a plaza
+     with a bike shelter in front;
+   - **CONTRADICTS BUILT: one shading system, diagonal louvres**, no vertical fins; do not split
+     blocks at a fin / louvre change;
+   - **terraces (8) at the CORNERS** of the step-backs, one facing the city;
+   - triple-glazed transparent and mirroring glass, exposed steel, **rust-coloured painted aluminium**
+     (`#9C4A2E` inferred).
+   Height 305 ft / 93.0 m: matches. Note the repo's `landmark-corrections.md` ("Podium 5 storeys",
+   rotation rule, penthouse) is superseded on these points.
+8. **CAS / Hayden / Theology (the limestone range)**: filed CAS B+6+P 80 ft, Hayden B+6+P 79 ft,
+   Theology body B+6+P 80 ft, Stone B+5 62 ft (READ). Built: CAS 21.6 m + set-back top storey to
+   24.4, Hayden 24.1, Theology 24.4: **matches; no change.** The rule behind it: the 80 ft limit,
+   one height band and one cornice for 685-755; Hayden + CAS one 660 ft block. CAS facade reads 5
+   levels, mass is 6 + P (as built).
+9. **Marsh Chapel**: B+2, 65 ft confirmed; eave vs ridge still NOT RESOLVED. No change.
+10. **GSU** (`way/130209090`, `landmark_gsu`). New (READ): **B+5 at 60 ft (18.3 m)**, not 4 storeys:
+    CONTRADICTS BUILT (built storeys follow the 4-level reading; `facades.json` 4 floors / 16.0 m).
+    **Wins: filed 60 ft / 5 storeys above a basement.** Also: "GSU abuts Mugar directly, no link"
+    (INFERRED from silence): the built **two-storey east link to Mugar** is low-confidence either way:
+    keep until a photo. The brick-infill **west** block: keep (intake correction 1).
+11. **West Campus dorm towers** (Claflin, Sleeper, Rich): no new filings; old (h) heights stand
+    (38.1, 41.5, 41.5 m).
+12. **Law Tower** (765, if shown): ventilation panels **red on north and south faces, green on east
+    and west** (READ).
+13. **Photonics** (`way/29581513`, ordinary, but a silhouette): **nine storeys on a three-storey base,
+    162 ft 6 in (49.5 m), four symmetrical corner towers each with a crown** (READ). See (h).
+
+## (h) Ordinary buildings: URGENT
+
+### The height rule (replaces the "h / 3.0" ladder)
+
+1. **A filed figure exists** (table in `10-second-pass-buildings.md` section 2) -> use it. Always.
+2. **The CSV value is a series value** -> it is an OSM level count, not metres:
+   - series A (5.0, 8.6, 12.2, 15.8, 19.4, 23.0, 26.6, 30.2, 33.8, 37.4): L = (h - 1.4) / 3.6
+   - series B (10.5, 14.1, 17.7): L = (h - 3.3) / 3.6
+   - series C (12.0, 15.6, 19.2): L = (h - 1.2) / 3.6
+   Build L above-ground storeys (plus a raised basement where the type has one) at the type's floor
+   height. **Never use the metres, and never divide by 3.0** (that overstates by 1-2 levels).
+3. **The CSV value is unique** (31 rows, listed in file 10) -> a real OSM height tag; use it unless
+   a filed figure exists (168, 170, 172, 156 are known wrong).
+
+Consequences for the type scheme (old (h) table):
+- **Type A (17.7, series B) = 4 OSM levels, not B+5.** Old: "B+5 at 17.7 m". New: 4 storeys over a
+  raised basement, about **14.6-15.6 m to the cornice** (BU's filed 617-629 Comm Ave: B+4 at 48-51 ft).
+  **Wins: new.**
+- **Type C (15.6 / 15.8) = 4 OSM levels**: same as Type A. The A / C height split was an encoding
+  artefact; keep A vs C differences only in facade (bows vs flat), not in height.
+- **Type B (23.0) = 6 levels**; **Type D (12.0 / 12.2) = 3 levels** (+ the Flemish gable on gabled
+  fronts, chunk 8c); **Type E (8.6) = 2 levels**.
+- **Bay State Rd second rank** (139-142, 146, 149, 153 at 17.7; 144 at 15.6) = **4 levels**, not 5;
+  row 165 (12.2) = 3.
+- **8c east of Kenmore**: A-east 17.7 = 4, C-east 15.6 = 4, D-east 12.0 / 12.2 = 3; one filed
+  exception known by address only: 481-483 Comm Ave = 5 + basement.
+- **8b south terrace**: C1 rows 150 (19.2), 160 (19.4), 158, 163 (19.2) = **5 levels**; filed 704
+  (row 158) **16.5 m**, 718 (row 163) **17.7 m** (old: "trust OSM 19.2": **withdrawn**). C2 rows 151,
+  154, 157 (10.5) = **2 levels**, not 3 (old 8b said 3); row 155 is a real 10.4 m tag. The 4 m
+  forward step of C2 stands.
+- **Auto row 8.6 rows = 2 levels**; showroom floors are tall, so where no filing exists use ~4.6 m
+  per storey (8b's READ mean): ~9-10 m.
+
+### Height overrides: changes to the old (h) table
+
+| Row | OSM id | Old plan | New | Wins |
+|---|---|---|---|---|
+| 89 HoJo | `way/316156067` | keep 30.2 | **24-26 m ESTIMATE** (B+8; filed 60 ft is an error; 30.2 = 8 levels) | new |
+| 92 (580 Comm) | `way/29952155` | (none) | **35.4 m** (116 ft) | new |
+| 94 The Towers | `way/242272535` | (none) | **24.1 m** (79 ft 2 in; CSV 33.8 is 10 m too tall) | new |
+| 95 Metcalf | `way/29638497` | keep 20.7 | **18.3 m** (60 ft) + the rooftop HVAC box | new |
+| 125 Sargent | `way/29579939` | 22.9 | 22.9; the OSM way is probably only the low front wing: model the main block separately | both |
+| 158 (704) | `way/1189253161` | 19.2 (8b) | **16.5 m** | new |
+| 163 (718) | `way/1189253159` | 19.2 (8b) | **17.7 m** | new |
+| 159 Photonics | `way/29581513` | (none; 33.8) | **49.5 m** (162 ft 6 in), 9 over a 3-storey base, **four crowned corner towers** | new |
+| 166 (730) | `way/1235201680` | 12.2 | **11.0 m** (36 ft) | new |
+| 167 (736-738) | `way/1235201681` | 8.6 | **4.6 m** (15 ft, B+1) | new |
+| 170 Mugar | `way/130209089` | NOT RESOLVED | **34.7 m (114 ft) from the Bay State Rd grade**; ~6 + P above the Comm Ave plaza | new |
+| 173 BU Academy | `way/29922737` | (8.6) | **14.0 m** (3 storeys, 46 ft), on the University Rd line; former oil-company HQ with carved shell / aquatic relief (blank relief panels) | new |
+| 174 Peter Fuller | `relation/65269` | 23.5, storeys 5 vs 6 unresolved | **23.5 m, 6 storeys + penthouse** (the interior ramp serves floor 5) | new |
+| 177 (830-846) | `way/985664753` | 8.6 | **6.7 m** by the rule (22 ft filed; flag as low for a showroom) | new (flagged) |
+| 183 CGS | `way/29939094` | keep 15.8 | **17-20 m ESTIMATE**, 4-5 levels (filed 43 ft impossible in three filings) | new |
+| 185 (881) | `way/29822911` | keep 23.0 | **29.0 m** (B+7, 95 ft; 23.0 = 6 levels) | new |
+| 195 SHA | `way/1189678822` | 12.2 | 12.2 confirmed (3 storeys, 40 ft) | both |
+| 200 (949) | `way/408045401` | 8.6 | 8.5 m | same |
+| 203 (985) | `way/408045393` | 8.6 | 9.1 m | same |
+| 201 | `way/29827118` | 15.8, NOT RESOLVED | **4 levels, ~14.6 m ESTIMATE** (~950 Comm, a tire dealership) | new |
+| 204 | `way/29941560` | 12.2, NOT RESOLVED | **3 levels, ~11.0 m ESTIMATE** | new |
+| 26 Myles Standish | `way/29557600` | (33.8) | **24.4 m** (80 ft, B+9) + roof penthouses to ~27.4 m; no cornice; granite base levels 1-2; **black window frames on 1-2, white on 3-9** | new |
+| 90 Kenmore Tower | `way/29613388` | (38.4) | the existing building at 560-574 is a **~1954 commercial block or a one-storey bank**: row 90's 38.4 m may be on the wrong building. **Check before modelling** | NOT RESOLVED |
+| 180 CFA, 175 Booth, 187, 189, 191, 193, 197, 202 | | as in the old table | unchanged (filed) | old |
+
+Other building facts: Metcalf = a 1910s loft converted 1983 by **John Carl Warnecke**; 497 Comm Ave
+= **Walker and Kimball, 1895** (settled); Wheelock (605 / Two Silber Way) still NOT RESOLVED
+(absent from all filings); 580 Comm Ave has no name in BU's filings: label by address.
+
+## (i) West end
+
+1. Phase 2A ends at **Alcorn St** (s ~2068), not Packard's Corner (READ, BETA).
+2. Phase 2A trees: **120+** (BETA) vs **70** (BU Today): unresolved.
+3. South-side auto row heights: use the filed figures and the decode rule above (auto row 8.6 rows =
+   2 levels of tall showroom floors).
+4. Agganis frontage: 20.4 m filed (see (g)3). Banner poles: 18 attempts, stop; City banner standard
+   is a labelled placeholder only.
+
+## Decisions (updated)
+
+- Old decision 3 (StuVi 2 height): **settled, 86.6 m** by the filed-wins rule.
+- Old decision 4 (Mugar): **settled, 34.7 m from the Bay State Rd grade**.
+- Old decision 5 (row 177): by the rule **6.7 m**, flagged.
+- Old decision 7 (Blandford): **settled, open; existing state now, upgraded 2027-28.**
+- Still open: scene date (Warren walkway and penthouse works, the Kenmore sign, Type 10s, the
+  Blandford / Packard's rebuilds); Kenmore after midnight; One Kenmore Square's look.
+
+## Needs a person with a phone (additions)
+
+18. Cummington Mall: can cars cross the reservation, and is there a signal?
+19. GSU: storey count from the plaza, the east link to Mugar (exists or not), whose wall the dark
+    brick infill is on.
+20. Packard's Corner: where the platforms actually are relative to the Brighton Ave junction.
+21. Row 90 at 560-574 Comm Ave: what building is there and how tall.
+22. Photonics: the four tower crowns and the main cladding.
+23. CDS: the open-air crown pavilion and the corner terraces from Comm Ave.
+24. Amory / Babcock: platform edge (tactile domes or paint), fence pattern, canopy panel colours.
+25. Lamp and tree spacing paced on one block each side of the BU Bridge.
