@@ -1352,8 +1352,81 @@ def paint_warren_bands(cv, rng):
 
 
 # ---- CAS and the Charles Hayden Memorial: bands B_CAS_1..4 -----------------------------------
+def _cas_pointed(cv, oy, cx, top, spring, bottom, half, col, rng=None, jit=0.0, grad=None):
+    """Fill a pointed-arch shape (apex at `top`, straight sides below `spring`)."""
+    for y in range(top, bottom):
+        hw = pointed_halfwidth(y, top, spring, half)
+        c = mix(grad[0], grad[1], (y - top) / max(1, bottom - top - 1)) if grad else col
+        for x in range(int(round(cx - hw)), int(round(cx + hw))):
+            j = rng.uniform(-jit, jit) if jit else 0.0
+            cv.put(x, oy + y, (c[0] + j, c[1] + j, c[2] + j))
+
+
 def paint_cas_bands(cv, rng):
-    pass
+    """Smooth Indiana limestone (#C8BFAB, trim #ACA38E) with near-black metal casements.
+    1: CAS storey, a narrow casement strip in a deep reveal over a dark spandrel, piers either side.
+    2: the same strip closing in a narrow pointed arch (CAS top storey, ground storey, tower belfry).
+    3: Hayden storey inside a tall arched bay: wide steel-framed glazing over a teal spandrel panel.
+    4: Hayden arch head: the same glazing closing in a broad pointed arch, stone above it."""
+    lime, joint, trim = (200, 191, 171), (186, 177, 157), (172, 163, 142)
+    frame, gt, gb = (42, 42, 40), (70, 80, 96), (44, 52, 64)
+    span = (66, 63, 58)
+    teal, teal_dk = (64, 124, 121), (46, 96, 94)
+
+    # 1 CAS storey
+    oy = B_CAS_1 * BAND_H
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
+    cv.rect(33, oy, 95, oy + 64, trim, rng, 2)
+    cv.shade(33, oy, 37, oy + 64, 0.82)
+    cv.rect(39, oy + 50, 89, oy + 64, span, rng, 2)
+    cv.rect(39, oy + 50, 89, oy + 51, (90, 86, 80))
+    paint_window(cv, oy, 39, 2, 89, 50, frame, gt, gb, rng, fw=2, cols=1, rows=1)
+
+    # 2 CAS pointed head
+    oy = B_CAS_2 * BAND_H
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
+    _cas_pointed(cv, oy, 64, 1, 26, 64, 31, trim, rng, 2)
+    _cas_pointed(cv, oy, 64, 6, 28, 50, 25, frame)
+    _cas_pointed(cv, oy, 64, 9, 29, 48, 23, None, rng, 1.5, grad=(gt, gb))
+    register_window(oy, 41, 29, 87, 48)
+    for y in range(9, 50):
+        if pointed_halfwidth(y, 9, 29, 23) > 1:
+            cv.rect(63, oy + y, 65, oy + y + 1, frame)
+    hw = int(pointed_halfwidth(32, 9, 29, 23))
+    cv.rect(64 - hw, oy + 32, 64 + hw, oy + 34, frame)
+    cv.rect(39, oy + 50, 89, oy + 64, span, rng, 2)
+    cv.rect(39, oy + 50, 89, oy + 51, (90, 86, 80))
+    cv.shade(33, oy + 26, 37, oy + 64, 0.82)
+
+    # 3 Hayden storey in the tall arched bay
+    oy = B_CAS_3 * BAND_H
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
+    cv.rect(12, oy, 116, oy + 64, trim, rng, 2)
+    cv.shade(12, oy, 17, oy + 64, 0.8)
+    cv.rect(18, oy, 110, oy + 64, frame)
+    paint_glass(cv, oy, 20, 0, 108, 45, gt, gb, rng)
+    register_window(oy, 20, 0, 108, 45)
+    cv.rect(20, oy + 47, 108, oy + 63, teal, rng, 3)
+    cv.rect(20, oy + 47, 108, oy + 49, teal_dk)
+    cv.rect(20, oy + 22, 108, oy + 23, frame)
+    for mx in (42, 64, 86):
+        cv.rect(mx - 1, oy, mx + 1, oy + 64, frame)
+
+    # 4 Hayden arch head
+    oy = B_CAS_4 * BAND_H
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
+    _cas_pointed(cv, oy, 64, 0, 36, 64, 52, trim, rng, 2)
+    _cas_pointed(cv, oy, 64, 3, 37, 64, 46, frame)
+    _cas_pointed(cv, oy, 64, 6, 38, 49, 44, None, rng, 1.5, grad=(gt, gb))
+    register_window(oy, 22, 38, 106, 49)
+    cv.rect(20, oy + 51, 108, oy + 63, teal, rng, 3)
+    cv.rect(20, oy + 51, 108, oy + 53, teal_dk)
+    for mx in (42, 64, 86):
+        for y in range(6, 64):
+            if abs(mx - 64) + 1 < pointed_halfwidth(y, 6, 38, 44):
+                cv.rect(mx - 1, oy + y, mx + 1, oy + y + 1, frame)
+    hw = int(pointed_halfwidth(26, 6, 38, 44))
+    cv.rect(64 - hw, oy + 26, 64 + hw, oy + 27, frame)
 
 
 # ---- George Sherman Union: bands B_GSU_1..4 --------------------------------------------------
@@ -1731,6 +1804,10 @@ PLAIN.update({
 
 # ---- CAS and Charles Hayden Memorial flat colours ----
 PLAIN.update({
+    "cas_lime": (200, 191, 171),   # smooth Indiana limestone, #C8BFAB
+    "cas_trim": (172, 163, 142),   # copings, mouldings, base course, #ACA38E
+    "cas_metal": (42, 42, 40),     # metal casements and doors, #2A2A28
+    "cas_roof": (74, 75, 78),      # flat roofs, #4A4B4E
 })
 
 # ---- George Sherman Union flat colours ----
@@ -3475,38 +3552,368 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
     return h_top
 
 
+# ---- CAS, the Charles Hayden Memorial and the School of Theology ------------------------------
+# The Cram & Ferguson limestone row on the north side of Comm Ave (1938-1950). Bay counts are not
+# published; these are counted from memory of the facades and are meant to be one-line fixes.
+CAS_FRONT_BAYS = (17, 7)        # Comm Ave bays of CAS: 725 wing (60 m, west), 705 wing (25 m, east)
+HAYDEN_FRONT_BAYS = 17          # tall arched bays across the 91 m Charles Hayden Memorial front (685)
+CAS_BAY_PITCH = 3.5             # m: CAS and Theology walls without a count (sides, back, Theology front)
+HAYDEN_BAY_PITCH = 5.3          # m: Hayden's sides and back
+CAS_ROW_REFS = ("way/1007090939", "way/1007090940", "way/1007090933")
+# Heights: BU's filings (IMP 2012 Table 3-9, IMPNF 2023 Table 3-2) give 80 ft for 725 and for
+# 745-755 and 79 ft for 685, each basement + 6 storeys + penthouse. Used as the parapet top.
+CAS_PARAPET = 1.0               # m of parapet above the roof slab
+# The two spired octagonal towers that frame Marsh Plaza (landmark-corrections.md): centre
+# [lng, lat], across the flats of the shaft (m), spire tip (m). The Theology one is a little
+# taller and bulkier. Tips are 1.7-1.8 x the chapel's 19.8 m gable.
+# `above`: how far the belfry stage rises over the parapet (it starts at the top storey).
+CAS_TOWER = dict(ll=(-71.106108, 42.350346), flats=6.4, above=2.4, tip=34.0)
+THEOLOGY_TOWER = dict(ll=(-71.106860, 42.350444), flats=7.2, above=3.0, tip=35.6)
+
+
+def cas_edges(v, ctx, b):
+    """The volume's walls: offset rings plus, per edge, its normal, party / shared flags and whether
+    it is a Comm Ave front. A wall against another block of this row counts as shared (hidden)."""
+    flags = []
+    for ring in v.rings:
+        fl = []
+        n = len(ring)
+        for i in range(n):
+            ra, rb = ring[i], ring[(i + 1) % n]
+            party = shared = False
+            if dist(ra, rb) > 0.05:
+                nrm = right_normal(ra, rb)
+                for t in (0.5, 0.2, 0.8):
+                    probe = (ra[0] + (rb[0] - ra[0]) * t + nrm[0] * 1.2, ra[1] + (rb[1] - ra[1]) * t + nrm[1] * 1.2)
+                    key = ctx.footprint_at(probe, {b.ref})
+                    if key:
+                        party = True
+                        shared = shared or key in CAS_ROW_REFS or ctx.heights.get(key, 0.0) >= v.top - 0.6
+            fl.append((party, shared))
+        flags.append(fl)
+    rings_o = [offset_ring_var(r, [-SHARED_INSET if f[1] else wall_out(v.top) for f in fl])
+               for r, fl in zip(v.rings, flags)]
+    edges = []
+    for ri, (raw, ro, fl) in enumerate(zip(v.rings, rings_o, flags)):
+        n = len(raw)
+        for i in range(n):
+            a, bb = ro[i], ro[(i + 1) % n]
+            L = dist(a, bb)
+            if L < 0.05:
+                continue
+            nrm = right_normal(raw[i], raw[(i + 1) % n])
+            edges.append({"a": a, "b": bb, "L": L, "n": nrm, "eu": ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L),
+                          "party": fl[i][0], "shared": fl[i][1], "outer": ri == 0,
+                          "front": ri == 0 and nrm[1] < -0.85 and L >= 8.0 and not fl[i][0]})
+    return rings_o, flags, edges
+
+
+def cas_at(e, t, off=0.0):
+    """Point at fraction t along edge e, pushed `off` metres out from the wall."""
+    a, bb, nrm = e["a"], e["b"], e["n"]
+    return (a[0] + (bb[0] - a[0]) * t + nrm[0] * off, a[1] + (bb[1] - a[1]) * t + nrm[1] * off)
+
+
+def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
+    """Storey bands on every wall, one band repeat per bay, with projecting limestone piers between
+    the bays. rows: [(y0, y1, band or None for plain stone)]. pier: (width, depth, top y).
+    Returns {id(edge): bays}."""
+    fronts = sorted((e for e in edges if e["front"]), key=lambda e: (e["a"][0] + e["b"][0]))
+    counts = {}
+    if front_bays and len(fronts) == len(front_bays):
+        for e, k in zip(fronts, front_bays):
+            counts[id(e)] = k
+    out = {}
+    for e in edges:
+        a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        if e["shared"]:
+            continue
+        if e["party"]:
+            mesh.wall("cas_lime", a, bb, rows[0][0], rows[-1][1])
+            continue
+        nb = counts.get(id(e), int(round(L / pitch)) if L >= pitch * 0.55 else 0)
+        out[id(e)] = nb
+        for k, (y0, y1, band) in enumerate(rows):
+            if band is None:
+                mesh.wall("cas_lime", a, bb, y0, y1)
+                continue
+            vb, vt = band_v(band)
+            u0, u1 = (0.0, float(nb)) if nb else BLANK_U
+            mesh.wall("facade_0", a, bb, y0, y1, (u0, u1, vb, vt))
+            if nb:
+                light_windows(ctx, v, band, a, bb, y0, y1, nb, nrm, floor=k)
+        # piers between the bays (and at the ends of the wall), with a sloped weathering on top
+        pw, pd, ptop = pier
+        if nb >= 1 and L > 2.0:
+            for m in range(nb + 1):
+                c = cas_at(e, m / nb, pd / 2)
+                mesh.box("cas_lime", c, e["eu"], pw / 2, pd / 2, rows[0][0], ptop - 0.35)
+                q = [cas_at(e, m / nb, 0.0), cas_at(e, m / nb, pd)]
+                ev = e["eu"]
+                lo = [(p[0] + ev[0] * s * pw / 2, p[1] + ev[1] * s * pw / 2) for p in q for s in (-1, 1)]
+                # lo: wall-left, wall-right, out-left, out-right
+                y_lo, y_hi = ptop - 0.35, ptop
+                _face_toward(mesh, "cas_trim", [(lo[2][0], y_lo, -lo[2][1]), (lo[3][0], y_lo, -lo[3][1]),
+                                                (lo[1][0], y_hi, -lo[1][1]), (lo[0][0], y_hi, -lo[0][1])],
+                             (nrm[0], 1.0, -nrm[1]))
+                for s0, s1 in ((0, 2), (1, 3)):
+                    side = (ev[0] * (1 if s0 else -1), -ev[1] * (1 if s0 else -1))
+                    _face_toward(mesh, "cas_lime", [(lo[s0][0], y_lo, -lo[s0][1]), (lo[s1][0], y_lo, -lo[s1][1]),
+                                                    (lo[s0][0], y_hi, -lo[s0][1])], (side[0], 0.0, side[1]))
+    return out
+
+
+def cas_roof(mesh, v, rings_o, flags, y_roof, top, roof_mat="cas_roof"):
+    """Plain limestone parapet with a projecting coping, and the roof slab."""
+    lip, coping = 0.15, 0.3
+    for ro, ri, fl in zip(rings_o, v.rings, flags):
+        rc = offset_ring_var(ro, [0.0 if f[1] else lip for f in fl])
+        n = len(ro)
+        for i in range(n):
+            j = (i + 1) % n
+            if fl[i][1] or dist(ro[i], ro[j]) < 0.05:
+                continue
+            mesh.wall("cas_lime", ro[i], ro[j], y_roof, top - coping)
+            mesh.wall("cas_trim", rc[i], rc[j], top - coping, top)
+            mesh.face("cas_trim", [(ro[i][0], top - coping, -ro[i][1]), (ro[j][0], top - coping, -ro[j][1]),
+                                   (rc[j][0], top - coping, -rc[j][1]), (rc[i][0], top - coping, -rc[i][1])])
+            mesh.face("cas_trim", [(rc[i][0], top, -rc[i][1]), (rc[j][0], top, -rc[j][1]),
+                                   (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
+            mesh.wall("cas_lime", ri[j], ri[i], y_roof, top)
+        for i in range(n):
+            j = (i + 1) % n
+            if fl[i][1] and dist(ro[i], ro[j]) > 0.05:
+                mesh.wall("cas_lime", ro[i], ro[j], y_roof - 1.0, top)  # closes the step to a neighbour
+    slab = [offset_ring_var(r, [-SHARED_INSET if f[1] else 0.0 for f in fl]) for r, fl in zip(v.rings, flags)]
+    mesh.flat(roof_mat, slab, y_roof, True)
+
+
+def cas_plinth(mesh, rings_o, flags, h=0.9, d=0.14):
+    """The stone base course along the foot of every exposed wall."""
+    for ro, fl in zip(rings_o, flags):
+        r2 = offset_ring_var(ro, [0.0 if f[0] else d for f in fl])
+        n = len(ro)
+        for i in range(n):
+            j = (i + 1) % n
+            if fl[i][0] or dist(ro[i], ro[j]) < 0.05:
+                continue
+            mesh.wall("cas_trim", r2[i], r2[j], -0.2, h)
+            _face_toward(mesh, "cas_trim", [(ro[i][0], h, -ro[i][1]), (ro[j][0], h, -ro[j][1]),
+                                            (r2[j][0], h, -r2[j][1]), (r2[i][0], h, -r2[i][1])], (0.0, 1.0, 0.0))
+
+
+def cas_course(mesh, e, y, h=0.3, d=0.18, mat="cas_trim"):
+    """A projecting string course along one wall."""
+    a2, b2 = cas_at(e, 0.0, d), cas_at(e, 1.0, d)
+    a, bb = e["a"], e["b"]
+    mesh.wall(mat, a2, b2, y, y + h)
+    mesh.face(mat, [(a2[0], y + h, -a2[1]), (b2[0], y + h, -b2[1]), (bb[0], y + h, -bb[1]), (a[0], y + h, -a[1])])
+    mesh.face(mat, [(a[0], y, -a[1]), (bb[0], y, -bb[1]), (b2[0], y, -b2[1]), (a2[0], y, -a2[1])])
+
+
+def cas_arch_pts(half, y0, spring, apex, n=5):
+    """A pointed (two-centred) arch outline in the wall's plane, as (s, y) counter-clockwise seen
+    from outside: s runs along the wall, y up. Convex, so mesh.face can fan it."""
+    H = max(apex - spring, half * 1.05)
+    R = (half * half + H * H) / (2 * half)
+    th = math.asin(min(1.0, H / R))
+    pts = [(-half, y0), (half, y0)]
+    for k in range(n + 1):
+        f = th * k / n
+        pts.append((half - R + R * math.cos(f), spring + R * math.sin(f)))
+    pts[-1] = (0.0, spring + H)
+    for k in range(n - 1, -1, -1):
+        f = th * k / n
+        pts.append((-(half - R + R * math.cos(f)), spring + R * math.sin(f)))
+    return pts
+
+
+def cas_portal(mesh, e, t, half, spring, apex, depth=0.4, frame=0.45, steps=2):
+    """A pointed-arch doorway in a projecting limestone surround, doors closed, with a few steps."""
+    eu, nrm = e["eu"], e["n"]
+    c = cas_at(e, t)
+
+    def P(s, y, off):
+        return (c[0] + eu[0] * s + nrm[0] * off, y, -(c[1] + eu[1] * s + nrm[1] * off))
+    outer = cas_arch_pts(half + frame, -0.2, spring, apex + frame * 1.2)
+    _face_toward(mesh, "cas_trim", [P(s, y, depth) for s, y in outer], (nrm[0], 0.0, -nrm[1]))
+    for k in range(1, len(outer)):
+        (s0, y0), (s1, y1) = outer[k], outer[(k + 1) % len(outer)]
+        ns, ny = y1 - y0, -(s1 - s0)  # outward normal of a counter-clockwise outline
+        q = [P(s0, y0, 0.0), P(s1, y1, 0.0), P(s1, y1, depth), P(s0, y0, depth)]
+        _face_toward(mesh, "cas_lime", q, (eu[0] * ns, ny, -eu[1] * ns))
+    inner = cas_arch_pts(half, -0.2, spring, apex)
+    _face_toward(mesh, "cas_metal", [P(s, y, depth + 0.02) for s, y in inner], (nrm[0], 0.0, -nrm[1]))
+    for k in range(steps):
+        dd = 0.45 * (steps - k)
+        mesh.box("cas_trim", cas_at(e, t, depth + dd / 2), eu, half + frame + 0.4, dd / 2, -0.2, 0.16 * (k + 1), top_mat="cas_trim")
+
+
+def cas_penthouse(mesh, edges, y_roof, length, width, h, setback):
+    """The set-back penthouse on the roof, behind the longest Comm Ave wall."""
+    fronts = [e for e in edges if e["front"]]
+    if not fronts:
+        return y_roof
+    e = max(fronts, key=lambda e: e["L"])
+    c = cas_at(e, 0.5, -(setback + width / 2))
+    mesh.box("cas_lime", c, e["eu"], min(length, e["L"] * 0.8) / 2, width / 2, y_roof, y_roof + h, top_mat="cas_roof")
+    mesh.box("cas_trim", c, e["eu"], min(length, e["L"] * 0.8) / 2 + 0.12, width / 2 + 0.12, y_roof + h - 0.3, y_roof + h + 0.05,
+             top_mat="cas_roof")
+    return y_roof + h + 0.05
+
+
+def cas_tower(mesh, ctx, spec, axis, rows, body_top, key):
+    """One of the matched pair of octagonal towers on Marsh Plaza: a limestone shaft carrying the
+    building's storeys, a string course just over the roofline, a belfry stage with a tall pointed
+    opening in each face, a pierced parapet stage with a pinnacle on each angle, and a stone spire."""
+    c = ctx.frame.to_local(*spec["ll"])
+    rot = math.atan2(axis[1], axis[0])
+
+    def octo(r):
+        R = r / math.cos(math.pi / 8)
+        return [(c[0] + R * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + R * math.sin(rot + math.pi / 8 + k * math.pi / 4))
+                for k in range(8)]
+    half = spec["flats"] / 2
+    shaft = octo(half)
+    # shaft: one window strip per face, storey for storey with the building, up to its top storey,
+    # where the belfry stage starts (so it shows on the tower's free faces below the roofline too)
+    y_shaft = rows[-1][0]
+    for i in range(8):
+        a, bb = shaft[i], shaft[(i + 1) % 8]
+        for y0, y1, band in rows[:-1]:
+            vb, vt = band_v(band)
+            mesh.wall("facade_0", a, bb, y0, y1, (0.0, 1.0, vb, vt))
+    mesh.prism("cas_trim", octo(half + 0.16), -0.2, 0.9, top_mat="cas_trim")
+    mesh.prism("cas_trim", octo(half + 0.22), y_shaft - 0.45, y_shaft, top_mat="cas_trim", bottom=True)
+    # belfry: one tall pointed opening per face, rising clear of the parapet
+    rb = half * 0.84
+    bel = octo(rb)
+    y_bel = body_top + spec["above"]
+    vb, vt = band_v(B_CAS_2)
+    for i in range(8):
+        mesh.wall("facade_0", bel[i], bel[(i + 1) % 8], y_shaft, y_bel, (0.0, 1.0, vb, vt))
+    # angle buttresses on the belfry
+    for p in octo(rb + 0.05):
+        q = (p[0] + (c[0] - p[0]) * 0.02, p[1] + (c[1] - p[1]) * 0.02)
+        d = (p[0] - c[0], p[1] - c[1])
+        Ld = math.hypot(*d)
+        eu = (-d[1] / Ld, d[0] / Ld)
+        mesh.box("cas_lime", q, eu, 0.22, 0.22, y_shaft, y_bel)
+    # parapet stage and pinnacles
+    y_par = y_bel + 0.9
+    mesh.prism("cas_trim", octo(rb + 0.28), y_bel, y_par, top_mat="cas_trim", bottom=True)
+    for p in octo(rb + 0.12):
+        d = (p[0] - c[0], p[1] - c[1])
+        Ld = math.hypot(*d)
+        eu = (-d[1] / Ld, d[0] / Ld)
+        sq = [(p[0] + sx * 0.24 * eu[0] + sy * 0.24 * d[0] / Ld, p[1] + sx * 0.24 * eu[1] + sy * 0.24 * d[1] / Ld)
+              for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        mesh.prism("cas_lime", sq, y_par, y_par + 0.9)
+        mesh.pyramid("cas_trim", sq, y_par + 0.9, y_par + 2.4)
+    # spire with a small finial
+    tip = spec["tip"]
+    mesh.pyramid("cas_lime", octo(rb * 0.9), y_par - 0.05, tip)
+    mesh.box("cas_trim", c, (math.cos(rot), math.sin(rot)), 0.09, 0.09, tip - 0.6, tip + 0.7)
+    ctx.record(oriented(shaft, True), 0.0, y_par)
+    return tip + 0.7
+
+
+def cas_rows_cas(y_roof):
+    """CAS and Theology: a tall ground storey with pointed windows, then five storeys of casement
+    strips between piers, the top one closing in a narrow pointed arch."""
+    ys = [5.0 + (y_roof - 5.0) * k / 5 for k in range(6)]
+    rows = [(-0.2, 5.0, B_CAS_2)]
+    for k in range(5):
+        rows.append((ys[k], ys[k + 1], B_CAS_2 if k == 4 else B_CAS_1))
+    return rows
+
+
 def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
-    """CAS (and the School of Theology): long Indiana-limestone blocks in sleek collegiate Gothic
-    (Cram & Ferguson, 1939-50): tall vertical bays of pointed casements and a battlemented roof.
-    Photos show a square stone tower with tall lancets and a steep pyramidal stone spire at the end
-    of each block facing Marsh Plaza, so the plaza is framed by two spires with the chapel between."""
-    v = vols[0]
-    v.style = "gothic"
-    v.roof = "flat"
-    v.bands = (B_LIME_STRIP, B_LIME_GROUND, 2.6)
-    v.top_band = B_LIME
-    v.levels = max(v.levels, 5)
-    v.merlons = True
-    top = build_volume(mesh, v, ctx, {b.ref}, rng)
-    ring = v.rings[0]
-    centre, eu, ev, hu, hv = obb(ring)
-    long_ax = eu if abs(eu[0]) > abs(eu[1]) else ev
-    toward = long_ax if (long_ax[0] > 0) == (plaza_side == "east") else (-long_ax[0], -long_ax[1])
-    across = (-toward[1], toward[0])
-    half_long = hu if long_ax is eu else hv
-    s = 10.5
-    tc = (centre[0] + toward[0] * (half_long - s / 2 - 1.0), centre[1] + toward[1] * (half_long - s / 2 - 1.0))
-    sq = [(tc[0] + sx * s / 2 * toward[0] + sy * s / 2 * across[0], tc[1] + sx * s / 2 * toward[1] + sy * s / 2 * across[1])
-          for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    y1 = v.top + ROOF_UP + 10.0
-    t = tower(mesh, sq, -0.2, y1, 4, 2.6, b.ref + "t", roof="pyramid", band=B_LANCET, pinnacles=True,
-              cap="trim_stone", cap_ratio=1.25)
-    ctx.record(oriented(sq, True), 0.0, y1 + 1.4)  # the battlements, under the spire
-    return max(top, t)
+    """College of Arts and Sciences (705-725 Comm Ave, 1947) and, with plaza_side="east", the School
+    of Theology (745, 1949): long smooth Indiana-limestone blocks in Cram & Ferguson's sleek
+    collegiate Gothic. A tall ground storey with pointed windows and doors, then a regular rhythm of
+    narrow casement strips that close in pointed arches, between buttress-like piers; a plain
+    limestone parapet, flat roof and set-back penthouse. Each block carries one of the two spired
+    octagonal towers that frame Marsh Plaza: on CAS's west end and Theology's east end."""
+    theology = plaza_side == "east"
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.style = "gothic"
+        rings_o, flags, edges = cas_edges(v, ctx, b)
+        y_top = v.top
+        y_roof = y_top - CAS_PARAPET
+        rows = cas_rows_cas(y_roof)
+        bays = cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH,
+                         (0.6, 0.38, y_top))
+        cas_plinth(mesh, rings_o, flags)
+        cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
+        ctx.record(v.rings[0], 0.0, y_top)
+        top = max(top, y_top)
+        if vi:
+            continue
+        # entrances: the middle bay of each Comm Ave wing (CAS). Theology's is not surveyed (likely
+        # off the arcade or courtyard), so none is drawn there.
+        fronts = [] if theology else [e for e in edges if e["front"]]
+        for e in fronts:
+            nb = bays.get(id(e), 0)
+            if nb >= 3:
+                cas_portal(mesh, e, (nb // 2 + 0.5) / nb, 1.05, 3.0, 4.5)
+        top = max(top, cas_penthouse(mesh, edges, y_roof, 26.0, 8.0, 3.2, 7.0))
+        centre, eu, ev, hu, hv = obb(v.rings[0])
+        top = max(top, cas_tower(mesh, ctx, THEOLOGY_TOWER if theology else CAS_TOWER, eu, rows, y_top, b.ref))
+        if theology:
+            # the antenna mast on the penthouse (survey)
+            fr = max((e for e in edges if e["front"]), key=lambda e: e["L"], default=None)
+            if fr:
+                mesh.box("trim_metal", cas_at(fr, 0.62, -9.5), fr["eu"], 0.12, 0.12, y_roof, y_roof + 9.5)
+                top = max(top, y_roof + 9.5)
+    return top
 
 
 def landmark_theology(mesh, b, ctx, rng, vols):
     return landmark_cas(mesh, b, ctx, rng, vols, plaza_side="east")
+
+
+def landmark_hayden(mesh, b, ctx, rng, vols):
+    """Charles Hayden Memorial (685 Comm Ave, 1938, the Tsai Performance Center inside), the first
+    section of the row: a ground storey, then tall pointed-arch bays three floors of glazing high
+    with teal metal spandrel panels between the floors inside each arch and limestone piers between
+    the arches, then a plain attic storey with small windows under the parapet. A larger pointed
+    doorway in the middle bay. Its carved frieze is left plain (no lettering)."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.style = "gothic"
+        rings_o, flags, edges = cas_edges(v, ctx, b)
+        y_top = v.top
+        y_roof = y_top - 0.9
+        y_arch = 18.8  # top of the arched bays: three floors of glazing and the arch head
+        rows = [(-0.2, 5.0, B_CAS_1), (5.0, 9.0, B_CAS_3), (9.0, 13.0, B_CAS_3), (13.0, y_arch, B_CAS_4),
+                (y_arch, y_roof, None)]
+        bays = cas_walls(mesh, v, ctx, edges, rows, (HAYDEN_FRONT_BAYS,), HAYDEN_BAY_PITCH, (0.75, 0.45, y_arch + 0.2))
+        cas_plinth(mesh, rings_o, flags)
+        cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
+        ctx.record(v.rings[0], 0.0, y_top)
+        top = max(top, y_top)
+        # attic: a sill course over the arches, one small window per bay, a frieze course above
+        for e in edges:
+            nb = bays.get(id(e), 0)
+            if e["party"] or e["shared"] or e["L"] < 2.0:
+                continue
+            cas_course(mesh, e, y_arch + 0.15, 0.35, 0.2)
+            cas_course(mesh, e, y_roof - 1.0, 0.25, 0.12)
+            for m in range(nb):
+                t0, t1 = (m + 0.5) / nb - 0.7 / e["L"], (m + 0.5) / nb + 0.7 / e["L"]
+                mesh.wall("glass_dark", cas_at(e, t0, 0.03), cas_at(e, t1, 0.03), y_arch + 1.1, y_arch + 2.6)
+                mesh.wall("cas_trim", cas_at(e, t0 - 0.12 / e["L"], 0.06), cas_at(e, t1 + 0.12 / e["L"], 0.06),
+                          y_arch + 0.95, y_arch + 1.1)
+        if vi:
+            continue
+        for e in (e for e in edges if e["front"]):
+            nb = bays.get(id(e), 0)
+            if nb >= 3:
+                cas_portal(mesh, e, (nb // 2 + 0.5) / nb, 1.6, 3.4, 5.0, depth=0.55, frame=0.5, steps=3)
+        top = max(top, cas_penthouse(mesh, edges, y_roof, 30.0, 8.0, 3.0, 8.0))
+    return top
 
 
 def landmark_warren(mesh, b, ctx, rng, vols):
@@ -5488,10 +5895,16 @@ LANDMARK_FN.update({
 
 # ---- CAS and the Charles Hayden Memorial ----
 LANDMARKS.update({
+    "way/1007090940": "hayden",   # Charles Hayden Memorial (OSM names it after the Tsai Performance Center inside)
 })
 HEIGHT_OVERRIDES.update({
+    # BU IMP 2012 Table 3-9 / IMPNF 2023 Table 3-2: basement + 6 + penthouse each; to the parapet top
+    "way/1007090939": 24.4,       # CAS, 80 ft (OSM's 42.2 m is wrong)
+    "way/1007090933": 24.4,       # School of Theology, 745-755, 80 ft (OSM's 49.4 m is not the body)
+    "way/1007090940": 24.1,       # Charles Hayden Memorial, 685, 79 ft
 })
 LANDMARK_FN.update({
+    "hayden": landmark_hayden,
 })
 
 # ---- George Sherman Union ----
