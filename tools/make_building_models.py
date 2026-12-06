@@ -1309,48 +1309,39 @@ def paint_chapel_bands(cv, rng):
 
 # ---- Warren Towers: bands B_WARREN_1..4 ------------------------------------------------------
 def paint_warren_bands(cv, rng):
-    """Warren Towers after the renovation. Brick ~#8E6A58 with concrete trim ~#B4ADA2 and new
-    light aluminium windows (facades.json row 147)."""
-    brick, mortar = (142, 106, 88), (172, 162, 150)
-    trim = (180, 173, 162)
+    """Warren Towers: tan/buff brick ~#A89070 (refs/survey/landmark-corrections.md, batch 2 chunk A),
+    concrete trim ~#B4ADA2, light aluminium windows, dark glazing."""
+    brick, mortar = (168, 144, 112), (192, 182, 166)
     frame = (200, 200, 196)
-    glass_t, glass_b = (78, 92, 108), (40, 48, 60)
+    glass_t, glass_b = (74, 86, 100), (38, 46, 58)
 
-    # 1 tower bay (3.2 m x one 2.85 m storey): one dorm-room window between the (modelled) piers,
-    # concrete lintel and sill, the slab edge along the bottom
+    # 1 tower long-face bay (3.2 m x one 2.85 m storey) between the pale precast ribs (modelled):
+    # a dark recessed strip, a wide window over a dark spandrel panel
     oy = B_WARREN_1 * BAND_H
-    paint_brick(cv, oy, brick, mortar, rng, var=6)
-    cv.rect(29, oy + 4, 99, oy + 7, trim, rng, 2)
-    paint_window(cv, oy, 33, 7, 95, 49, frame, glass_t, glass_b, rng, fw=3, cols=1, rows=0)
-    cv.rect(29, oy + 49, 99, oy + 53, trim, rng, 2)
-    cv.shade(29, oy + 53, 99, oy + 55, 0.8)
-    cv.rect(0, oy + 60, TEX_W, oy + 64, trim, rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 64, (66, 64, 62), rng, 2)
+    paint_window(cv, oy, 16, 4, 112, 46, frame, glass_t, glass_b, rng, fw=3, cols=1, rows=0)
+    cv.rect(10, oy + 50, 118, oy + 62, (84, 80, 76), rng, 2)
+    cv.shade(10, oy + 46, 118, oy + 49, 0.7)
 
-    # 2 solid brick (tower end walls, parapets, podium spandrels), a slab-edge line at the floor
+    # 2 plain tan brick (end walls, podium, parapets, penthouses)
     oy = B_WARREN_2 * BAND_H
     paint_brick(cv, oy, brick, mortar, rng, var=6)
-    cv.rect(0, oy + 60, TEX_W, oy + 64, trim, rng, 2)
 
-    # 3 podium garage deck (6 m bay): a long opening with a metal screen, concrete spandrel below
+    # 3 tower end-wall bay: tan brick with a pair of windows
     oy = B_WARREN_3 * BAND_H
     paint_brick(cv, oy, brick, mortar, rng, var=6)
-    cv.rect(8, oy + 14, 120, oy + 44, (34, 35, 37))
-    cv.rect(8, oy + 38, 120, oy + 44, (52, 52, 54))
-    for x in range(8, 120, 4):
-        cv.rect(x, oy + 14, x + 1, oy + 44, (88, 92, 96))
-    cv.rect(8, oy + 14, 120, oy + 16, (96, 100, 104))
-    cv.shade(8, oy + 16, 120, oy + 19, 0.7)
-    cv.rect(0, oy + 46, TEX_W, oy + 58, trim, rng, 2)
-    cv.shade(0, oy + 58, TEX_W, oy + 59, 0.85)
+    paint_window(cv, oy, 28, 10, 62, 48, frame, glass_t, glass_b, rng, fw=3, cols=0, rows=0)
+    paint_window(cv, oy, 66, 10, 100, 48, frame, glass_t, glass_b, rng, fw=3, cols=0, rows=0)
+    cv.rect(26, oy + 48, 102, oy + 51, (180, 173, 162), rng, 2)
 
-    # 4 storefront (3 m bay, 4.9 m storey): blank dark metal fascia (no signs), clear glass in
-    # dark frames with a transom, low stone base
+    # 4 storefront (3 m bay, 4.9 m storey): dark glazing in dark frames with a transom, a blank
+    # dark fascia (no signs) and a low stone base
     oy = B_WARREN_4 * BAND_H
-    dark = (54, 56, 60)
+    dark = (48, 50, 54)
     cv.rect(0, oy, TEX_W, oy + 64, dark)
-    cv.rect(0, oy, TEX_W, oy + 11, (66, 68, 72), rng, 1)
+    cv.rect(0, oy, TEX_W, oy + 11, (60, 62, 66), rng, 1)
     register_window(oy, 4, 14, 124, 57)
-    paint_glass(cv, oy, 3, 14, 125, 57, (112, 128, 140), (64, 74, 86), rng)
+    paint_glass(cv, oy, 3, 14, 125, 57, (88, 100, 112), (44, 52, 62), rng)
     cv.rect(0, oy + 23, TEX_W, oy + 25, dark)
     cv.rect(62, oy + 14, 66, oy + 57, dark)
     cv.rect(0, oy + 57, TEX_W, oy + 64, (118, 116, 112), rng, 3)
@@ -1808,7 +1799,9 @@ PLAIN.update({
 PLAIN.update({
     "warren_pier": band_average(B_WARREN_2, 0, 128), "warren_trim": (180, 173, 162),
     "warren_roof": (90, 90, 88), "warren_screen": (138, 143, 146), "warren_rib": (112, 117, 121),
-    "warren_canopy": (62, 66, 72), "warren_soffit": (200, 202, 202), "warren_frame": (54, 56, 60),
+    "warren_soffit": (200, 202, 202), "warren_frame": (54, 56, 60),
+    "warren_rib_pale": (204, 198, 186), "warren_rail": (96, 100, 104),
+    "warren_awning_under": (150, 154, 156), "warren_awning_edge": (176, 180, 182),
 })
 
 # ---- CAS and Charles Hayden Memorial flat colours ----
@@ -4170,14 +4163,16 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
 
 def landmark_warren(mesh, b, ctx, rng, vols):
     """Warren Towers (1965; renovated 2025-2028 by Miller Dyer Spears), shown finished, with no
-    scaffolding. Three identical 18-storey slab towers (Shields, Marshall, Fairfield, west to east)
-    set perpendicular to Comm Ave on one long 4-storey podium. Towers: residential floors 5-18,
-    brick piers framing one dorm-room window per bay on the long faces, concrete floor ledges;
-    narrow, nearly solid end walls with one column of windows down the middle; flat roofs behind
-    a parapet with a metal panel screen round the plant (and a penthouse on Tower A). Podium:
-    storefronts under a long flat canopy along Comm Ave, a double-height glazed entrance in front of
-    the middle tower, two garage decks with long screened openings, and a ribbon of windows on the
-    lobby and dining floor."""
+    scaffolding. Three identical 18-storey rectangular slab towers (Shields, Marshall, Fairfield,
+    west to east, staggered as OSM places them) set perpendicular to Comm Ave on one long 4-storey
+    podium in tan brick. Towers: residential floors 5-18; the long faces are pale precast ribs with
+    dark recessed window strips between (11 bays); the narrow end walls are tan brick with two
+    columns of paired windows; on the roof a parapet railing, a set-back brick penthouse toward the
+    back end and the renovation's ribbed metal plant screen. Podium front (as last seen before the
+    works, refs/survey/landmark-corrections.md): dark glazed storefronts under segments of sloped
+    pale ribbed awnings, a recessed central entrance (six door leaves under a two-storey glazed
+    panel), solid brick over the garage, and a continuous ribbon of windows on the dining floor
+    divided by brick piers into wide bays of three lights."""
     # The towers are the relation pieces under OSM's named tower parts; the rest is podium.
     tower_rings = []
     for el in b.parts:
@@ -4203,21 +4198,26 @@ def landmark_warren(mesh, b, ctx, rng, vols):
     vp = Volume(b.ref + "#podium", [ring], 0.0, WARREN_POD_YS[-1], 4, "buff")
     vp.use = "retail"
     top = warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u)
-    for k, v in enumerate(towers):
+    for v in towers:
         v.use = "dorm"
-        top = max(top, warren_tower(mesh, ctx, v, n_ax, WARREN_POD_YS[-1], penthouse=(k == len(towers) - 1)))
+        top = max(top, warren_tower(mesh, ctx, v, n_ax, WARREN_POD_YS[-1]))
     return top
 
 
+# All the Warren dimensions in one place, so the finished (post-renovation) look is easy to adjust.
 WARREN_POD_YS = (0.0, 4.9, 8.4, 11.9, 15.5)  # podium storey lines: shops, two garage decks, lobby and dining floor
-WARREN_FLOOR = 2.85      # residential floor to floor (floors 5 to 18): 18 storeys reach 55.4 m, the roof screens ~60 m
+WARREN_FLOOR = 2.85       # residential floor to floor (floors 5 to 18): roof at 55.4 m, screens ~59.5 m
 WARREN_FLOORS = 14
-WARREN_BAY = 3.2         # one dorm room per bay on the long tower faces (11 a side)
+WARREN_BAY = 3.2          # one dorm room per bay on the long tower faces (11 a side)
 WARREN_SHOP_BAY = 3.0
-WARREN_GARAGE_BAY = 6.0
-WARREN_END_SET = 0.5     # tower end walls stand this far inside the OSM line, so the podium parapet runs past them
-WARREN_BRICK_ROWS = (2, 56)   # plain brick rows of B_WARREN_2
-WARREN_GLASS_ROWS = (14, 57)  # glazing rows of B_WARREN_4 (storefront glass, reused for the ribbon windows)
+WARREN_RIBBON_LIGHT = 3.0  # one light of the dining-floor ribbon ...
+WARREN_RIBBON_LIGHTS = 3   # ... and lights per bay between brick piers
+WARREN_END_SET = 0.5      # tower end walls stand this far inside the OSM line, so the podium parapet runs past them
+WARREN_ENTRANCE_W = 11.0  # the recessed main entrance, centred on the middle tower
+WARREN_ENTRANCE_RECESS = 1.2
+WARREN_AWNING = (9.0, 0.8, 2.4, 4.6, 3.7)  # segment length, gap, depth, height at the wall, height at the edge
+WARREN_GLASS_ROWS = (14, 57)  # glazing rows of B_WARREN_4 (storefront glass, reused for the ribbon and entrance)
+WARREN_METAL_ROWS = (36, 63)  # rib-only rows of the shared standing-seam band B_METAL (the awnings)
 
 
 def warren_v(band, r0, r1):
@@ -4226,17 +4226,24 @@ def warren_v(band, r0, r1):
     return ((band * BAND_H + r1 - 0.4) / tot, (band * BAND_H + r0 + 0.4) / tot)
 
 
-def warren_wall(mesh, a, b, y0, y1, band, bay, rows=None, ctx=None, v=None, floor=None):
+def warren_wall(mesh, a, b, y0, y1, band, bay, rows=None, ctx=None, v=None, floor=None, n=None):
     """One textured storey (or strip) of wall a->b, a whole number of bays wide; lit windows if asked."""
     L = dist(a, b)
     if L < 0.05:
         return 0
-    n = max(1, int(round(L / bay)))
+    n = n or max(1, int(round(L / bay)))
     vb, vt = band_v(band) if rows is None else warren_v(band, *rows)
     mesh.wall("facade_0", a, b, y0, y1, (0.0, float(n), vb, vt))
     if ctx is not None:
         light_windows(ctx, v, band, a, b, y0, y1, n, right_normal(a, b), floor=floor)
     return n
+
+
+def warren_brick(mesh, a, b, y0, y1):
+    """Plain tan brick from y0 to y1, one atlas storey per ~3.2 m of height."""
+    k = max(1, int(round((y1 - y0) / 3.2)))
+    for i in range(k):
+        warren_wall(mesh, a, b, y0 + (y1 - y0) * i / k, y0 + (y1 - y0) * (i + 1) / k, B_WARREN_2, WARREN_BAY)
 
 
 def warren_lerp(a, b, t):
@@ -4258,6 +4265,34 @@ def warren_podium_ring(vols, n_ax, s_ax):
     return oriented(clean_ring(back + front), True)
 
 
+def warren_awnings(mesh, p, q, nrm):
+    """Segments of sloped, pale, ribbed metal awning over the storefronts from p to q."""
+    seg, gap, d, y_wall, y_edge = WARREN_AWNING
+    L = dist(p, q)
+    k = int((L + gap) // (seg + gap))
+    if k < 1:
+        return
+    eu = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    pad = (L - k * seg - (k - 1) * gap) / 2
+    vb, vt = warren_v(B_METAL, *WARREN_METAL_ROWS)
+    for i in range(k):
+        s0 = pad + i * (seg + gap)
+        a0 = (p[0] + eu[0] * s0, p[1] + eu[1] * s0)
+        a1 = (a0[0] + eu[0] * seg, a0[1] + eu[1] * seg)
+        o0 = (a0[0] + nrm[0] * d, a0[1] + nrm[1] * d)
+        o1 = (a1[0] + nrm[0] * d, a1[1] + nrm[1] * d)
+        top = [(a0[0], y_wall, -a0[1]), (o0[0], y_edge, -o0[1]), (o1[0], y_edge, -o1[1]), (a1[0], y_wall, -a1[1])]
+        u = seg / 1.2  # a rib every ~0.15 m (8 per texture repeat)
+        uvs = [(0.0, vt), (0.0, vb), (u, vb), (u, vt)]
+        mesh.face("facade_0", top, uvs)
+        mesh.face("warren_awning_under", top[::-1])
+        for a_, o_ in ((a0, o0), (a1, o1)):  # triangular end plates, both faces
+            tri = [(a_[0], y_wall, -a_[1]), (o_[0], y_edge, -o_[1]), (a_[0], y_edge - 0.25, -a_[1])]
+            mesh.face("warren_awning_under", tri)
+            mesh.face("warren_awning_under", tri[::-1])
+        mesh.wall("warren_awning_edge", o0, o1, y_edge - 0.18, y_edge)
+
+
 def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
     ys = WARREN_POD_YS
     wo = wall_out(ys[-1])
@@ -4267,91 +4302,86 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
     y_roof = ys[-1] + roof_up(ys[-1])
     y_par = y_roof + 0.8
     y_cap = y_par + 0.3
-    y_can0, y_can1 = 4.25, 4.6          # canopy underside / top, in the shop storey's fascia
-    canopy = []                          # (a, b, nrm, deep?) runs along the front
+    y_sill, y_head = ys[3] + 0.9, ys[4] - 0.55
     for i in range(n):
         j = (i + 1) % n
         a, bb = ro[i], ro[j]
         nrm = right_normal(ring[i], ring[j])
+        L = dist(a, bb)
+        eu = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
         front = nrm[0] * n_ax[0] + nrm[1] * n_ax[1] > 0.7
         segs = [(a, bb, False)]
         if front:
             ua, ub = (a[0] * s_ax[0] + a[1] * s_ax[1]), (bb[0] * s_ax[0] + bb[1] * s_ax[1])
             if abs(ub - ua) > 1e-6:
-                t0 = (entrance_u - 5.5 - ua) / (ub - ua)
-                t1 = (entrance_u + 5.5 - ua) / (ub - ua)
+                h = WARREN_ENTRANCE_W / 2
+                t0 = (entrance_u - h - ua) / (ub - ua)
+                t1 = (entrance_u + h - ua) / (ub - ua)
                 t0, t1 = max(0.0, min(t0, t1)), min(1.0, max(t0, t1))
                 if t1 - t0 > 1e-3:
                     p0, p1 = warren_lerp(a, bb, t0), warren_lerp(a, bb, t1)
                     segs = [s for s in ((a, p0, False), (p0, p1, True), (p1, bb, False)) if dist(s[0], s[1]) > 0.05]
         for p, q, ent in segs:
             if ent:
-                # the main entrance: a double-height glass wall (escalators up to the 4th-floor lobby)
-                warren_wall(mesh, p, q, ys[0] - 0.2, ys[2], B_WARREN_4, 1.5, rows=WARREN_GLASS_ROWS)
-                _lit_quad(ctx, p, q, nrm, 0.12, 0.0, 1.0, 0.3, ys[2] - 0.3, "lit_neutral", [(15.0, 35.9)])
-                L = dist(p, q)
-                eu = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
-                for t in (0.0, 1.0):   # concrete jambs either side and a transom bar at the shop line
-                    c = warren_lerp(p, q, t)
-                    mesh.box("warren_trim", (c[0] + nrm[0] * 0.15, c[1] + nrm[1] * 0.15), eu, 0.4, 0.2, -0.2, ys[2] + 0.4, top_mat="warren_trim")
-                c = warren_lerp(p, q, 0.5)
-                mesh.box("warren_frame", (c[0] + nrm[0] * 0.06, c[1] + nrm[1] * 0.06), eu, L / 2, 0.06, ys[1] - 0.15, ys[1] + 0.1, top_mat="warren_frame")
-                mesh.box("warren_trim", (c[0] + nrm[0] * 0.15, c[1] + nrm[1] * 0.15), eu, L / 2 + 0.4, 0.2, ys[2], ys[2] + 0.4, top_mat="warren_trim")
-                canopy.append((p, q, nrm, True))
+                warren_entrance(mesh, ctx, p, q, nrm, eu)
             elif front:
+                # dark glazed storefronts under the awnings, solid brick over the garage behind
                 warren_wall(mesh, p, q, ys[0] - 0.2, ys[1], B_WARREN_4, WARREN_SHOP_BAY, ctx=ctx, v=vp, floor=0)
-                canopy.append((p, q, nrm, False))
+                warren_awnings(mesh, p, q, nrm)
+                warren_brick(mesh, p, q, ys[1], ys[3])
             else:
-                warren_wall(mesh, p, q, ys[0] - 0.2, ys[1], B_WARREN_3, WARREN_GARAGE_BAY)
-            for k in (1, 2):
-                if not (ent and k == 1):
-                    warren_wall(mesh, p, q, ys[k], ys[k + 1], B_WARREN_3, WARREN_GARAGE_BAY)
-        # lobby and dining floor: a ribbon of windows between brick sill and head
-        y_sill, y_head = ys[3] + 0.9, ys[4] - 0.55
-        warren_wall(mesh, a, bb, ys[3], y_sill, B_WARREN_2, WARREN_BAY, rows=WARREN_BRICK_ROWS)
-        warren_wall(mesh, a, bb, y_sill, y_head, B_WARREN_4, WARREN_SHOP_BAY, rows=WARREN_GLASS_ROWS)
-        warren_wall(mesh, a, bb, y_head, y_par, B_WARREN_2, WARREN_BAY, rows=WARREN_BRICK_ROWS)
+                # back and ends (not checked against photos): plain brick
+                warren_brick(mesh, p, q, ys[0] - 0.2, ys[3])
+        # the dining floor: a continuous ribbon of windows, brick piers every few lights
+        warren_wall(mesh, a, bb, ys[3], y_sill, B_WARREN_2, WARREN_BAY, rows=(36, 62))
+        nl = max(1, int(round(L / WARREN_RIBBON_LIGHT)))
+        warren_wall(mesh, a, bb, y_sill, y_head, B_WARREN_4, 0, rows=WARREN_GLASS_ROWS, n=nl)
+        warren_wall(mesh, a, bb, y_head, y_par, B_WARREN_2, WARREN_BAY, rows=(2, 40))
         _lit_quad(ctx, a, bb, nrm, 0.12, 0.0, 1.0, y_sill + 0.1, y_head - 0.1, "lit_warm", [(16.6, 21.3)])
-        # concrete belt courses at the garage decks and under the ribbon, coping on the parapet,
-        # the parapet's inner face
+        for m in range(0, nl + 1, WARREN_RIBBON_LIGHTS):
+            c = warren_lerp(a, bb, m / nl)
+            mesh.box("warren_pier", (c[0] + nrm[0] * 0.12, c[1] + nrm[1] * 0.12), eu, 0.45, 0.14, y_sill - 0.05, y_head + 0.05, top_mat="warren_pier")
+        # concrete belt under the ribbon, coping on the parapet, the parapet's inner face
         ba, bq = rb[i], rb[j]
-        for y in ys[1:4]:
-            mesh.wall("warren_trim", ba, bq, y - 0.25, y + 0.05)
-            mesh.flat("warren_trim", [oriented([a, bb, bq, ba])], y + 0.05, True)
+        mesh.wall("warren_trim", ba, bq, ys[3] - 0.25, ys[3] + 0.05)
+        mesh.flat("warren_trim", [oriented([a, bb, bq, ba])], ys[3] + 0.05, True)
         mesh.wall("warren_trim", ba, bq, y_par, y_cap)
-        mesh.wall("facade_0", ring[j], ring[i], y_roof, y_par, (0.0, 1.0) + warren_v(B_WARREN_2, *WARREN_BRICK_ROWS))
+        mesh.wall("facade_0", ring[j], ring[i], y_roof, y_par, (0.0, 1.0) + warren_v(B_WARREN_2, 2, 40))
     mesh.flat("warren_trim", [rb, oriented(ring, False)], y_cap, True)
     mesh.flat("warren_roof", [ring], y_roof, True)
-    # the canopy: a thin flat metal canopy the length of the shops, deeper over the entrance on two posts
-    for p, q, nrm, deep in canopy:
-        L = dist(p, q)
-        eu = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
-        trim = 0.0 if deep else 0.8
-        if L - 2 * trim < 1.0:
-            continue
-        d = 4.4 if deep else 2.8
-        y1 = y_can1 + (0.15 if deep else 0.0)
-        c = warren_lerp(p, q, 0.5)
-        c = (c[0] + nrm[0] * d / 2, c[1] + nrm[1] * d / 2)
-        mesh.box("warren_canopy", c, eu, L / 2 - trim, d / 2, y_can0, y1, top_mat="warren_canopy")
-        hu, hv = L / 2 - trim, d / 2
-        ev = (-eu[1], eu[0])
-        soffit = [(c[0] + sx * hu * eu[0] + sy * hv * ev[0], c[1] + sx * hu * eu[1] + sy * hv * ev[1])
-                  for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        mesh.flat("warren_soffit", [oriented(soffit)], y_can0 - 0.01, False)
-        if deep:
-            for t in (0.12, 0.88):
-                pc = warren_lerp(p, q, t)
-                pc = (pc[0] + nrm[0] * (d - 0.35), pc[1] + nrm[1] * (d - 0.35))
-                mesh.box("warren_canopy", pc, eu, 0.14, 0.14, -0.1, y_can0, top_mat="warren_canopy")
-                post = [(pc[0] + sx * 0.14 * eu[0] + sy * 0.14 * ev[0], pc[1] + sx * 0.14 * eu[1] + sy * 0.14 * ev[1])
-                        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                ctx.record(oriented(post), 0.0, y_can0)
     ctx.record(ring, 0.0, y_cap)
     return y_cap
 
 
-def warren_tower(mesh, ctx, v, n_ax, y0, penthouse=False):
+def warren_entrance(mesh, ctx, p, q, nrm, eu):
+    """The main entrance, recessed into the podium: a row of six glass door leaves under a two-storey
+    glazed panel, brick reveals either side and a concrete head. No lettering."""
+    ys = WARREN_POD_YS
+    r = WARREN_ENTRANCE_RECESS
+    pi = (p[0] - nrm[0] * r, p[1] - nrm[1] * r)
+    qi = (q[0] - nrm[0] * r, q[1] - nrm[1] * r)
+    y_door, y_top = 3.0, ys[3] - 0.6
+    warren_wall(mesh, pi, qi, ys[0] - 0.2, y_door, B_WARREN_4, 0, rows=WARREN_GLASS_ROWS, n=3)  # 6 leaves
+    warren_wall(mesh, pi, qi, y_door + 0.3, y_top, B_WARREN_4, 0, rows=WARREN_GLASS_ROWS, n=5)
+    L = dist(pi, qi)
+    c = warren_lerp(pi, qi, 0.5)
+    for y0, y1 in ((y_door, y_door + 0.3), ((y_door + y_top) / 2 - 0.08, (y_door + y_top) / 2 + 0.08)):
+        mesh.box("warren_frame", (c[0] + nrm[0] * 0.06, c[1] + nrm[1] * 0.06), eu, L / 2, 0.06, y0, y1, top_mat="warren_frame")
+    _lit_quad(ctx, pi, qi, nrm, 0.12, 0.0, 1.0, 0.3, y_top - 0.3, "lit_neutral", [(15.0, 35.9)])
+    warren_brick(mesh, pi, qi, y_top, ys[3])
+    # reveals (facing into the recess), soffit, and the concrete frame round the opening
+    warren_wall(mesh, pi, p, ys[0] - 0.2, ys[3], B_WARREN_2, WARREN_BAY, rows=(2, 40))
+    warren_wall(mesh, q, qi, ys[0] - 0.2, ys[3], B_WARREN_2, WARREN_BAY, rows=(2, 40))
+    mesh.flat("warren_soffit", [oriented([p, q, qi, pi])], ys[3] - 0.01, False)
+    mesh.flat("warren_trim", [oriented([p, q, qi, pi])], -0.15, True)
+    for t in (0.0, 1.0):
+        cc = warren_lerp(p, q, t)
+        mesh.box("warren_trim", (cc[0] + nrm[0] * 0.15, cc[1] + nrm[1] * 0.15), eu, 0.35, 0.2, -0.2, ys[3], top_mat="warren_trim")
+    cc = warren_lerp(p, q, 0.5)
+    mesh.box("warren_trim", (cc[0] + nrm[0] * 0.15, cc[1] + nrm[1] * 0.15), eu, dist(p, q) / 2 + 0.35, 0.2, ys[3] - 0.6, ys[3], top_mat="warren_trim")
+
+
+def warren_tower(mesh, ctx, v, n_ax, y0):
     """One residential slab from the podium roof (y0) up. Returns its top (m)."""
     R = oriented(v.rings[0], True)
     n = len(R)
@@ -4373,66 +4403,82 @@ def warren_tower(mesh, ctx, v, n_ax, y0, penthouse=False):
         eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         nrm = right_normal(a, b)
         if not ends[i]:
-            # long face: one dorm-room window per bay, brick piers between, a concrete ledge per floor
+            # long face: pale precast ribs with a dark recessed window strip in every bay
             nb = 1
             for k in range(WARREN_FLOORS):
                 nb = warren_wall(mesh, a, b, ys[k], ys[k + 1], B_WARREN_1, WARREN_BAY, ctx=ctx, v=v, floor=k + 4)
-            warren_wall(mesh, a, b, y_roof, y_par, B_WARREN_2, WARREN_BAY, rows=WARREN_BRICK_ROWS)
+            warren_wall(mesh, a, b, y_roof, y_par, B_WARREN_2, WARREN_BAY, rows=(2, 40))
             for m in range(nb + 1):
                 c = warren_lerp(a, b, m / nb)
-                mesh.box("warren_pier", (c[0] + nrm[0] * 0.2, c[1] + nrm[1] * 0.2), eu, 0.3, 0.2, y0, y_par, top_mat="warren_trim")
-            c = warren_lerp(a, b, 0.5)
-            for k in range(1, WARREN_FLOORS):
-                mesh.box("warren_trim", (c[0] + nrm[0] * 0.1, c[1] + nrm[1] * 0.1), eu, L / 2, 0.1, ys[k] - 0.22, ys[k], top_mat="warren_trim")
+                mesh.box("warren_rib_pale", (c[0] + nrm[0] * 0.22, c[1] + nrm[1] * 0.22), eu, 0.36, 0.22, y0, y_cap,
+                         top_mat="warren_rib_pale")
         else:
-            # end wall: solid brick, one column of windows (the corridor end) down the middle
-            h = WARREN_BAY / 2 / L
-            p0, p1 = warren_lerp(a, b, 0.5 - h), warren_lerp(a, b, 0.5 + h)
+            # end wall: tan brick with two columns of paired windows
+            w = WARREN_BAY / L
+            cuts = [0.0, 0.3 - w / 2, 0.3 + w / 2, 0.7 - w / 2, 0.7 + w / 2, 1.0]
+            pts = [warren_lerp(a, b, t) for t in cuts]
             for k in range(WARREN_FLOORS):
-                warren_wall(mesh, a, p0, ys[k], ys[k + 1], B_WARREN_2, WARREN_BAY)
-                warren_wall(mesh, p0, p1, ys[k], ys[k + 1], B_WARREN_1, WARREN_BAY * 2, ctx=ctx, v=v, floor=k + 4)
-                warren_wall(mesh, p1, b, ys[k], ys[k + 1], B_WARREN_2, WARREN_BAY)
-            warren_wall(mesh, a, b, y_roof, y_par, B_WARREN_2, WARREN_BAY, rows=WARREN_BRICK_ROWS)
-            for c in (p0, p1):
-                mesh.box("warren_pier", (c[0] + nrm[0] * 0.2, c[1] + nrm[1] * 0.2), eu, 0.3, 0.2, y0, y_par, top_mat="warren_trim")
-    # parapet coping and inner face, roof
+                for s in range(5):
+                    if s in (1, 3):
+                        warren_wall(mesh, pts[s], pts[s + 1], ys[k], ys[k + 1], B_WARREN_3, WARREN_BAY, ctx=ctx, v=v, floor=k + 4)
+                    else:
+                        warren_wall(mesh, pts[s], pts[s + 1], ys[k], ys[k + 1], B_WARREN_2, WARREN_BAY)
+            warren_wall(mesh, a, b, y_roof, y_par, B_WARREN_2, WARREN_BAY, rows=(2, 40))
+    # parapet coping and inner face, roof, and a thin railing on the parapet
     inner = offset_ring(T, -0.3)
     capr = offset_ring(T, 0.1)
+    railr = offset_ring(T, -0.1)
     for i in range(n):
         j = (i + 1) % n
         mesh.wall("warren_trim", capr[i], capr[j], y_par, y_cap)
-        mesh.wall("facade_0", inner[j], inner[i], y_roof, y_par, (0.0, 1.0) + warren_v(B_WARREN_2, *WARREN_BRICK_ROWS))
+        mesh.wall("facade_0", inner[j], inner[i], y_roof, y_par, (0.0, 1.0) + warren_v(B_WARREN_2, 2, 40))
+        a, b = railr[i], railr[j]
+        L = dist(a, b)
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        c = warren_lerp(a, b, 0.5)
+        mesh.box("warren_rail", c, eu, L / 2, 0.03, y_cap + 0.95, y_cap + 1.05, top_mat="warren_rail")
+        k = max(1, int(round(L / 3.0)))
+        for m in range(k):
+            pc = warren_lerp(a, b, m / k)
+            mesh.box("warren_rail", pc, eu, 0.03, 0.03, y_cap, y_cap + 0.95)
     mesh.flat("warren_trim", [capr, oriented(inner, False)], y_cap, True)
     mesh.flat("warren_roof", [inner], y_roof, True)
-    # the new metal panel screen round the rooftop plant: ribbed outside, open on top
-    S = offset_ring(R, -2.2)
+    # a set-back, one-storey brick penthouse toward the back (south) end, and the renovation's
+    # ribbed metal screen round the plant on the rest of the roof
+    centre, eu, ev, hu, hv = obb(R)
+    if eu[0] * n_ax[0] + eu[1] * n_ax[1] < 0:
+        eu = (-eu[0], -eu[1])
+    ev = (-eu[1], eu[0])
+
+    def rect(u0, u1, w):
+        return oriented([(centre[0] + eu[0] * u + ev[0] * s * w, centre[1] + eu[1] * u + ev[1] * s * w)
+                         for u, s in ((u0, -1), (u1, -1), (u1, 1), (u0, 1))])
+    ph = rect(-hu + 3.0, -hu + 11.0, hv - 3.5)
+    y_ph = y_roof + 3.3
+    for i in range(4):
+        a, b = ph[i], ph[(i + 1) % 4]
+        warren_wall(mesh, a, b, y_roof, y_ph, B_WARREN_2, WARREN_BAY)
+    mesh.prism("warren_trim", offset_ring(ph, 0.08), y_ph, y_ph + 0.25, top_mat="warren_roof")
+    S = rect(-hu + 12.5, hu - 2.5, hv - 2.2)
     Si = offset_ring(S, -0.2)
-    y_scr = y_roof + 4.6
-    for i in range(n):
-        j = (i + 1) % n
+    y_scr = y_roof + 4.1
+    for i in range(4):
+        j = (i + 1) % 4
         a, b = S[i], S[j]
         L = dist(a, b)
         mesh.wall("warren_screen", a, b, y_roof, y_scr)
         mesh.wall("warren_screen", Si[j], Si[i], y_roof, y_scr)
-        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        e2 = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         nrm = right_normal(a, b)
         k = max(1, int(round(L / 2.0)))
         for m in range(1, k):
             c = warren_lerp(a, b, m / k)
-            mesh.box("warren_rib", (c[0] + nrm[0] * 0.05, c[1] + nrm[1] * 0.05), eu, 0.07, 0.05, y_cap, y_scr, top_mat="warren_rib")
+            mesh.box("warren_rib", (c[0] + nrm[0] * 0.05, c[1] + nrm[1] * 0.05), e2, 0.07, 0.05, y_cap, y_scr, top_mat="warren_rib")
     mesh.flat("warren_rib", [S, oriented(Si, False)], y_scr, True)
-    centre, eu, ev, hu, hv = obb(R)
-    top = y_scr
-    for sgn in ((-1, 1) if not penthouse else (-1,)):
-        c = (centre[0] + eu[0] * hu * 0.45 * sgn, centre[1] + eu[1] * hu * 0.45 * sgn)
-        mesh.box("mech", c, eu, hu * 0.28, hv * 0.45, y_roof, y_roof + 2.6, top_mat="roof_metal")
-    if penthouse:
-        # Tower A's new mechanical penthouse, rising just above its screen
-        c = (centre[0] + eu[0] * hu * 0.25, centre[1] + eu[1] * hu * 0.25)
-        mesh.box("warren_screen", c, eu, hu * 0.3, hv * 0.55, y_roof, y_roof + 5.6, top_mat="roof_metal")
-        top = y_roof + 5.6
+    mc = (centre[0] + eu[0] * hu * 0.35, centre[1] + eu[1] * hu * 0.35)
+    mesh.box("mech", mc, eu, hu * 0.3, hv * 0.45, y_roof, y_roof + 2.6, top_mat="roof_metal")
     ctx.record(R, 0.0, y_cap)
-    return top
+    return y_scr
 
 
 def landmark_stuvi(mesh, b, ctx, rng, vols):
