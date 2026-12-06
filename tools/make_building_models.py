@@ -31,12 +31,13 @@ Every model sits ~0.3 m outside its OSM footprint and its roof ~0.5 m above its 
 removes these buildings (and their building:part / relation member ids, also listed in the
 manifest) from its city-buildings layer, so nothing else is drawn underneath them.
 
-At Dusk and Night the layer adds lit windows: buildings-<campus>-lights-dusk.glb (a random share
-of windows, warm emissive) and -lights-night.glb (more of them).
+Lit windows: with --lights every window quad also goes into public/data/lit-windows.bin (see
+write_lit_bin), with its own switch-on / switch-off times; src/citylights.js draws them at night.
 
 Standard library only (like make_demo_routes.py):
     npm run buildings            (python tools/make_building_models.py)
-    npm run buildings -- --lights   also writes the lit-window glb (not used by the simulator yet)
+    npm run buildings -- --lights   also writes public/data/lit-windows.bin (the night windows);
+                                    run it with --lights whenever the buildings change
 
 OpenStreetMap answers are saved gzipped in tools/osm-snapshot (or the directory named by the
 BUSIM_OSM_CACHE environment variable) and that folder is committed: it pins the exact map data the
@@ -6703,6 +6704,58 @@ def write_glb(path, mesh, png=None, materials=None, normals=True):
     return len(out)
 
 
+LIT_BIN = ROOT / "public" / "data" / "lit-windows.bin"
+# Lit quads that are lettering (sign_text's glowing letters, the only quads on this schedule):
+# never written, no lettering of real organisations glows in the simulator.
+LIT_SKIP_SCHEDULE = (15.0, 24.5)
+
+
+def write_lit_bin(path, lit):
+    """Every lit quad of `lit` as a parallelogram P0 + s*U + t*V (P0, P1 = P0 + U, P3 = P0 + V of
+    the face as built, so the winding is kept), sorted by x, structure-of-arrays, little endian:
+
+        'LIT1', uint32 count, float32 minX, float32 minZ
+        uint16 x0[n], z0[n]   (metres * 20 above minX / minZ: 5 cm steps)
+        uint16 y0[n]          (metres * 500: 2 mm steps)
+        int16  ux[n], uy[n], uz[n], vx[n], vy[n], vz[n]   (metres * 100)
+        uint8  on[n], off[n]  ((hour - 12) * 10 on the 12..36 h axis, 26 = 2 AM)
+        uint8  mat[n]         (index into LIT_MATERIALS)
+
+    A quad with a second span (the morning lights of a dorm room) is simply two records."""
+    recs = []
+    names = [m["name"] for m in LIT_MATERIALS]
+    for name, p in lit.prims.items():
+        mi = names.index(name)
+        pos, uv = p.pos, p.uv
+        for b in range(0, p.n, 4):
+            on, off = uv[2 * b], uv[2 * b + 1]
+            if abs(on - LIT_SKIP_SCHEDULE[0]) < 1e-4 and abs(off - LIT_SKIP_SCHEDULE[1]) < 1e-4:
+                continue
+            P0 = pos[3 * b:3 * b + 3]
+            P1 = pos[3 * b + 3:3 * b + 6]
+            P3 = pos[3 * b + 9:3 * b + 12]
+            recs.append((P0[0], P0[1], P0[2], P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2],
+                         P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2], on, off, mi))
+    recs.sort(key=lambda r: r[0])
+    n = len(recs)
+    min_x = math.floor(min(r[0] for r in recs))
+    min_z = math.floor(min(r[2] for r in recs))
+    q16 = lambda v: max(-32768, min(32767, round(v * 100)))
+    qh = lambda h: max(0, min(255, round((h - 12.0) * 10)))
+    out = bytearray(b"LIT1") + struct.pack("<Iff", n, min_x, min_z)
+    out += array.array("H", [round((r[0] - min_x) * 20) for r in recs]).tobytes()
+    out += array.array("H", [round((r[2] - min_z) * 20) for r in recs]).tobytes()
+    out += array.array("H", [max(0, round(r[1] * 500)) for r in recs]).tobytes()
+    for k in range(3, 9):
+        out += array.array("h", [q16(r[k]) for r in recs]).tobytes()
+    out += bytes(qh(r[9]) for r in recs) + bytes(qh(r[10]) for r in recs) + bytes(r[11] for r in recs)
+    if sys.byteorder != "little":
+        raise SystemExit("write_lit_bin: little-endian host expected")
+    path.write_bytes(out)
+    print(f"  {path.name}: {n:,} lit quads, {len(out) / 1e6:.2f} MB")
+    return len(out)
+
+
 # ------------------------------------------------------------------------------------------------
 # Main
 # ------------------------------------------------------------------------------------------------
@@ -6840,13 +6893,14 @@ def main():
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"
         lights = None
-        if write_lights:
-            # Lit windows for dusk and night. The simulator has no night yet, so by default the
-            # 3.7 MB file is not written and would not be shipped in the build.
-            size += write_glb(lp, ctx.lit, None, LIT_MATERIALS, normals=False)
-            lights = {"scheduled": f"/models/{lp.name}"}
-        elif lp.exists():
+        if lp.exists():
             lp.unlink()
+        if write_lights:
+            # Lit windows for dusk and night, for the simulator's src/citylights.js: a compact
+            # binary (write_lit_bin) instead of the 3.7 MB glb Flowcast used. It is loaded by a
+            # fixed path, so the manifest stays exactly as without --lights (the collision bake
+            # fingerprints it). Without --lights the existing file is left alone.
+            size += write_lit_bin(LIT_BIN, ctx.lit)
         total += size
         manifest["campuses"].append({
             "id": cid, "name": campus["name"], "origin": [campus["origin"][0], campus["origin"][1]],
