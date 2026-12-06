@@ -337,8 +337,9 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
         const hx = q.x + (q.ox / q.h) * side * mid, hz = q.z + (q.oz / q.h) * side * mid;
         hotspots.push({ kind: 'platform', name: `${st.id}${side > 0 ? '+' : '-'}`, x: hx, z: hz, r: (st.s1 - st.s0) / 2, day: 2.5, night: 0.3, nodes: best >= 0 ? Int32Array.of(best) : new Int32Array(0), stop: si, side });
         // the access node must be reachable on foot from the platform end without stepping into
-        // the road (Amory and Babcock have no walk links to their platforms in the data): if not,
-        // nobody walks on or off there (people come and go with the trains, refilled out of sight)
+        // the road: if not, nobody walks on or off there (people come and go with the trains,
+        // refilled out of sight). Every stop has one today; Amory and Babcock are reached along
+        // the mapped paths that run the length of their platforms between the crossings.
         if (best >= 0) {
           layout.at(bEnd < 0 ? st.s0 + 0.5 : st.s1 - 0.5, q);
           const d = q.h + D.platformEdge + st.width / 2;

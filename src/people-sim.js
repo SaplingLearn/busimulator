@@ -1232,8 +1232,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const lq = {}, dp = { x: 0, z: 0 };
   let toTrain = 0, toBus = 0;
   const busCool = new Float64Array(hot.length);
-  /** Platforms the walk graph does not reach (Amory, Babcock): new riders appear on them out of
-   *  sight between trains, to about the number a reachable platform holds. */
+  /** Platforms the walk graph does not reach (none in today's data): new riders appear on them
+   *  out of sight between trains, to about the number a reachable platform holds. */
   function refillPlatforms() {
     for (const pl of places.platforms) {
       if (pl.access >= 0) continue;

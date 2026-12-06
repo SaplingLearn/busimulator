@@ -73,9 +73,15 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 
 ## Known problems
 
-- Kenmore Square and the BU Bridge junction jam at rush hour (several lanes merge into one; stuck
-  cars are removed out of sight).
+- Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
+  are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
+  8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
+- Measured on a real GPU, a busy view goes over budget: 460,000 to 510,000 triangles at Kenmore at
+  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The update loops allocate
+  about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
+  30 KB); no frame time is lost to it on a fast machine.
+- On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
+  cars overlap there.
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the
   brick cycle track are unconfirmed.
-- Amory and Babcock platforms have no walking route in the road data.
 - Draw calls stay low only where the browser supports WEBGL_multi_draw (Chrome does).
