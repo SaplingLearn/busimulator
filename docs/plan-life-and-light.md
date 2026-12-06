@@ -45,6 +45,9 @@ ctx = {
   frustum,     // THREE.Frustum of the camera this frame
   roadnet,     // src/roadnet.js (set before signals, citylights, traffic, people are created)
   signals,     // src/signals.js
+  obstacles,   // src/obstacles.js: moving bodies, add yours each frame, read last frame's
+  culling,     // set by src/culling.js: sphereVisible(x, y, z, r, maxDist), pointVisible(x, y, z, maxDist),
+               // occluded(x, y, z, r), distance(x, y, z). Uses last frame's state.
 }
 ```
 
