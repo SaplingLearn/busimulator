@@ -1288,6 +1288,17 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     return false;
   }
   const bikeInVehicle = (i) => nearVehicle(bx[i], bz[i], 0.3);
+  /** Is (px, pz) inside a vehicle, or so close ahead of a moving one that it cannot stop? */
+  function inVehiclePath(px, pz) {
+    for (let q = 0; q < nV; q++) {
+      const k = vList[q];
+      if (OB.kind[k] < K.car || !OB.box[k]) continue;
+      const dx = px - OB.x[k], dz = pz - OB.z[k], h = OB.heading[k], sn = Math.sin(h), cs = Math.cos(h);
+      const f = -dx * sn - dz * cs, rt = dx * cs - dz * sn, v = hyp(OB.vx[k], OB.vz[k]);
+      if (Math.abs(rt) < OB.hw[k] + 0.4 && f > -OB.hl[k] - 0.3 && f < OB.hl[k] + 0.3 + v * 0.3 + v * v / 8) return true;
+    }
+    return false;
+  }
   function stepBikes(dt) {
     for (let i = 0; i < NB; i++) {
       if (!bAlive[i]) continue;
@@ -1407,6 +1418,17 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     night = nightness(h); busy = busyness(h);
     if (hyp(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
     gatherVehicles(ob);
+    // The warm start put this walker on a crossing where a vehicle is, or right in front of one
+    // that cannot stop any more (the two warm starts are independent; the first frames showed a
+    // car driving through someone on a crosswalk). Gone in the first frames, before anyone has
+    // looked: the same as the cyclists in stepBikes.
+    if (OB && nV && !warming && frame - resetFrame <= 6) {
+      for (let i = 0; i < N; i++) {
+        if (!state[i]) continue;
+        const L = leader[i] >= 0 ? leader[i] : i;
+        if ((onEdgeCrossing[i] !== -1 || onEdgeCrossing[L] !== -1) && inVehiclePath(x[i], z[i])) kill(i);
+      }
+    }
     buildGrid();
     stepTransit(dt);
     nWaiting = 0;
