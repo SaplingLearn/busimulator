@@ -23,7 +23,7 @@ import {
 } from './character.js';
 
 /** What a person is doing. walk and run pick their gait from the speed; 'walk' at 0 m/s stands. */
-export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6 };
+export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6, sitStep: 7 };
 const POSE_NAMES = Object.keys(POSE);
 
 const BLEND_TIME = 0.3;          // s, cross-fade between poses
@@ -147,6 +147,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
       case POSE.wait: out[o] = CLIP.wait; out[o + 1] = idlePhase(CLIP.wait, i); break;
       case POSE.phone: out[o] = CLIP.phone; out[o + 1] = idlePhase(CLIP.phone, i); break;
       case POSE.sit: out[o] = CLIP.sit; out[o + 1] = idlePhase(CLIP.sit, i); break;
+      case POSE.sitStep: out[o] = CLIP.sitStep; out[o + 1] = idlePhase(CLIP.sitStep, i); break;
       case POSE.ride: out[o] = CLIP.ride; out[o + 1] = ride[i]; break;
       default: out[o] = CLIP.stand; out[o + 1] = idlePhase(CLIP.stand, i);
     }

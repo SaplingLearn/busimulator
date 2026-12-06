@@ -391,6 +391,30 @@ export function poseSit(pose, t) {
   return pose;
 }
 
+/**
+ * Sitting on a step, low: the seat is only SIT_STEP_DROP above the feet (two 0.13 m risers), so
+ * the knees come up above the hips. The right foot rests on the tread between (one riser up, close
+ * in), the left is stretched down to the tread below; the body leans forward, the right forearm on
+ * the raised knee. The instance origin is at the level of the lower foot, below the front edge of
+ * the seat; that foot is 0.69 m in front (clear of the tread between, 0.6 m deep). Loop 4 s.
+ */
+export const SIT_STEP_DROP = 0.26;
+export function poseSitStep(pose, t) {
+  const br = wave(t, 4);
+  pose.root.set(0, SIT_STEP_DROP + 0.095, 0.06);
+  setE(pose.q[BONE.pelvis], 0.2, 0, 0);
+  setE(pose.q[BONE.chest], -0.5 - 0.015 * br, -0.06, 0);
+  setE(pose.q[BONE.head], 0.26, 0.12 * wave(t, 4, 0.2) + 0.06, 0);
+  legTo(pose, -1, _a.set(-0.14, ANKLE_H, -0.69), 0, 0.16);
+  legTo(pose, 1, _a.set(0.13, SIT_STEP_DROP / 2 + ANKLE_H, -0.36), 0, 0.1);
+  // right forearm across the raised knee (the hand that holds a cup or a phone), left hand on the
+  // left thigh (a tote hangs from it beside the leg)
+  armTo(pose, 1, _a.set(0.10, 0.66, -0.25), _v.set(0.8, -0.2, 0.5));
+  armTo(pose, -1, _a.set(-0.15, 0.43, -0.20), _v.set(-0.8, 0, 0.6));
+  setE(pose.q[BONE.handR], 0.5, -0.5, -0.2); setE(pose.q[BONE.handL], 0.9, 0.3, 0.2);
+  return pose;
+}
+
 /** On the bicycle of RIDE, crank turned `phase` of a turn from the right pedal forward. */
 export function poseRide(pose, phase) {
   const a = TAU * phase;
@@ -431,6 +455,7 @@ export const CLIPS = [
   { name: 'phone', frames: 48, duration: 6, pose: (p, ph) => posePhone(p, ph * 6) },
   { name: 'sit', frames: 16, duration: 4, pose: (p, ph) => poseSit(p, ph * 4) },
   { name: 'ride', frames: 24, pose: (p, ph) => poseRide(p, ph) },
+  { name: 'sitStep', frames: 16, duration: 4, pose: (p, ph) => poseSitStep(p, ph * 4) },
 ];
 for (const c of CLIPS) if (c.gait) c.pose = (p, ph) => poseGait(p, ph, c.gait);
 export const CLIP = Object.fromEntries(CLIPS.map((c, i) => [c.name, i]));
@@ -1484,8 +1509,8 @@ const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Idle poses the player character can be put in (setPose). */
-export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride'];
-const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4) };
+export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride', 'sitStep'];
+const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4) };
 
 /**
  * One detailed, CPU-animated person (the player). Synchronous; no files.

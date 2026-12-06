@@ -75,7 +75,6 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 
 - Kenmore Square and the BU Bridge junction jam at rush hour (several lanes merge into one; stuck
   cars are removed out of sight).
-- Nobody sits on the chapel steps (the sit pose needs a 0.45 m seat).
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the
   brick cycle track are unconfirmed.
 - Amory and Babcock platforms have no walking route in the road data.

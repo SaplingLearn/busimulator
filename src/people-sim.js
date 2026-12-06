@@ -32,7 +32,8 @@ export const ST = { dead: 0, walk: 1, waitX: 2, goto: 3, idle: 4, follow: 5 };
 const ACT = { none: 0, spot: 1, vanish: 2, route: 3, wander: 4, groupStand: 5 };
 const GOAL = { edge: 0, front: 1, spot: 2, wander: 3, through: 4 };
 /** Same numbers as src/crowd.js POSE. */
-export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6 };
+export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6, sitStep: 7 };
+const seated = (p) => p === POSE.sit || p === POSE.sitStep;
 const K = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 }; // src/obstacles.js KIND
 
 export const PEOPLE = {
@@ -340,7 +341,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         const h = hot[hi];
         if (hotW[hi] <= 0) continue;
         if (h.kind === 'platform' || h.kind === 'bus' || (h.kind === 'plaza' && rng() < 0.3) || (h.kind === 'dorm' && rng() < 0.35) || (h.kind === 'lawn' && rng() < 0.6)) {
-          sp = freeSpotAt(hi, h.kind === 'plaza' ? SPOT.sit : h.kind === 'dorm' ? SPOT.stand : h.kind === 'lawn' ? SPOT.grass : -1);
+          sp = freeSpotAt(hi, h.kind === 'plaza' ? SPOT.sit : h.kind === 'dorm' ? SPOT.stand : h.kind === 'lawn' ? SPOT.grass : -1, h.kind === 'plaza' ? SPOT.step : -2);
           if (sp >= 0) { b = spots.node[sp]; g = GOAL.spot; }
         }
         if (b < 0 && (h.kind === 'plaza' || h.kind === 'lawn')) {
@@ -379,10 +380,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     return true;
   }
-  function freeSpotAt(hi, kind) {
+  function freeSpotAt(hi, kind, kind2 = -2) {
     let n = 0, pick = -1;
     for (let s = 0; s < spots.n; s++) {
-      if (spots.hot[s] !== hi || spotOcc[s] >= 0 || (kind >= 0 && spots.kind[s] !== kind)) continue;
+      if (spots.hot[s] !== hi || spotOcc[s] >= 0 || (kind >= 0 && spots.kind[s] !== kind && spots.kind[s] !== kind2)) continue;
       n++; if (rng() * n < 1) pick = s;
     }
     return pick;
@@ -457,8 +458,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     state[i] = ST.idle; act[i] = ACT.spot;
     tx[i] = spots.x[s]; tz[i] = spots.z[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s];
     const k = spots.kind[s];
-    idlePose[i] = k === SPOT.sit || k === SPOT.grass ? POSE.sit : k === SPOT.stand ? (rng() < 0.5 ? POSE.stand : POSE.phone) : (rng() < 0.45 ? POSE.phone : POSE.wait);
-    timer[i] = k === SPOT.sit ? 60 + rng() * 360 : k === SPOT.stand ? 30 + rng() * 120 : 1e9; // platforms and stops: until the ride comes
+    idlePose[i] = k === SPOT.step ? POSE.sitStep : k === SPOT.sit || k === SPOT.grass ? POSE.sit : k === SPOT.stand ? (rng() < 0.5 ? POSE.stand : POSE.phone) : (rng() < 0.45 ? POSE.phone : POSE.wait);
+    timer[i] = k === SPOT.sit || k === SPOT.step ? 60 + rng() * 360 : k === SPOT.stand ? 30 + rng() * 120 : 1e9; // platforms and stops: until the ride comes
     if (k === SPOT.bus) timer[i] = 120 + rng() * 400; // some give up and walk
     if (k === SPOT.grass) timer[i] = 180 + rng() * 1200;
   }
@@ -658,7 +659,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
             if (d2 >= gap * gap) continue;
             const d = Math.sqrt(d2) || 1e-3, push = gap - d;
             const ux = d2 > 1e-8 ? dx / d : ((i * 7 + j) & 1 ? 1 : -1), uz = d2 > 1e-8 ? dz / d : 0;
-            const fi = idlePose[i] === POSE.sit && state[i] === ST.idle, fj = idlePose[j] === POSE.sit && state[j] === ST.idle;
+            const fi = seated(idlePose[i]) && state[i] === ST.idle, fj = seated(idlePose[j]) && state[j] === ST.idle;
             const wi = fi ? 0 : fj ? 1 : 0.5, wj = fj ? 0 : fi ? 1 : 0.5;
             // never pushed through a fence, a screen or a wall: a push that would end against one is dropped
             const nix = x[i] - ux * push * wi, niz = z[i] - uz * push * wi, njx = x[j] + ux * push * wj, njz = z[j] + uz * push * wj;
@@ -1049,7 +1050,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // stay put, face the way the spot faces; the player can nudge
     const s = steer(i, dt, 0, 0, 0, 2);
     vx[i] = vz[i] = 0;
-    if ((s.sepX || s.sepZ) && idlePose[i] !== POSE.sit) {
+    if ((s.sepX || s.sepZ) && !seated(idlePose[i])) {
       // make room: step apart (people standing never stay inside one another)
       const nx = x[i] + clamp(s.sepX, -0.6, 0.6) * dt, nz = z[i] + clamp(s.sepZ, -0.6, 0.6) * dt;
       if (places.roadClear(nx, nz) >= 0 && collision.isFree(nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
@@ -1480,7 +1481,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
         : k === SPOT.grass ? lawnFactor(h) : hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6);
-      if (rng() < p) spawnAtSpot(s, k === SPOT.sit || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
+      if (rng() < p) spawnAtSpot(s, k === SPOT.sit || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {

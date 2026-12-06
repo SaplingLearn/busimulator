@@ -27,7 +27,9 @@
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
 export const SEAT_HEIGHT = 0.45;
-export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4 };
+export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5 };
+/** Seat above the feet in the 'sitStep' pose: two risers (src/character.js SIT_STEP_DROP). */
+const STEP_SEAT_DROP = 0.26;
 /** Sitting on the grass: the sit pose lowered so the seat is the ground (legs folded under). */
 export const GRASS_SIT_Y = -0.36;
 
@@ -586,9 +588,17 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
   const mh = hotOf('marsh');
   if (mh >= 0) {
     const out = headingTo(STEP_N[0], STEP_N[1]);
-    // Nobody sits on the steps themselves: their 0.13 m risers are a third of the sit pose's drop,
-    // so a sitter's feet would sink into the tread below. People stand on them instead (below),
-    // and sit on all four sides of the two planters.
+    // On the steps people sit low (SPOT.step, the 'sitStep' pose): on the front edge of a tread
+    // with their feet two risers down, in two groups either side of the middle. The upper row
+    // sits on the edge of the third tread with their feet on the first, the lower row (staggered,
+    // out of the way of those legs) on the second tread with their feet on the plaza. (The ordinary sit pose needs a 0.45 m seat: it
+    // is used on the planter rims.)
+    for (const [u, edge] of [[3.3, -1.2], [4.4, -1.2], [11.6, -1.2], [12.7, -1.2], [5.5, -0.6], [6.5, -0.6], [9.5, -0.6], [10.5, -0.6]]) {
+      const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * edge, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * edge;
+      const seatY = stepY(x - STEP_N[0] * 0.2, z - STEP_N[1] * 0.2);
+      if (Math.abs(seatY - STEP_SEAT_DROP - stepY(x + STEP_N[0] * 0.69, z + STEP_N[1] * 0.69)) > 0.02 || !collision.isFree(x, z, 0.25)) continue; // (the glb's steps, not these numbers, have the last word)
+      addSpot(x, z, seatY - STEP_SEAT_DROP, out + (hashU(u * 10, 5) - 0.5) * 0.3, SPOT.step, mh, nearestClearNode(x + STEP_N[0] * 2, z + STEP_N[1] * 2));
+    }
     for (const [a, b] of PLANTER_EDGES) {
       const L = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
       const nx = uz, nz = -ux; // outward (south): rotate (ux, uz) to the right... check below
@@ -607,7 +617,9 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
       }
     }
     // standing on the steps, on the treads (heights from stepY)
-    for (const [u, n] of [[1.6, -0.9], [2.6, -0.35], [3.3, -1.5], [12.6, -1.5], [13.4, -0.35], [14.6, -0.9]]) {
+    // (in the middle, between the two groups of sitters; the plinths either side of the steps and
+    // the stair up to the doors are solid in the collision data)
+    for (const [u, n] of [[7.3, -1.5], [8.7, -0.9], [7.8, -0.3], [8.4, -1.55]]) {
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * n, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * n;
       if (collision.isFree(x, z, 0.25)) addSpot(x, z, stepY(x - 0, z), out + (hashU(u * 10, 3) - 0.5) * 1.2, SPOT.stand, mh, nearestClearNode(x - STEP_N[0] * 2, z - STEP_N[1] * 2));
     }
