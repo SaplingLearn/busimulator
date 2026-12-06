@@ -30,6 +30,9 @@
 //     the Castle's tower and terrace, Agganis Arena's glass pavilion, Fenway's dugouts ...) is
 //     in no JSON file. It is read from the glb itself: every near-vertical face at body height
 //     that no outline covers becomes a thin wall segment (kind 'glb'). See glbWallSegments().
+//     Deriving them needs the whole 7 MB glb, so tools/bake_collision.mjs does it once at build
+//     time and writes them to BAKED_SEGMENTS_PATH (see encodeGlbSegments()); the browser loads
+//     that file instead of fetching the glb a second time. buildCollision() takes either.
 //   * Neither JSON file carries inner rings, so enclosed courtyards are solid here. They have no
 //     way in, so nothing is lost on foot (node tools/test_collision.mjs lists them: two).
 //   * The river (river.json) is a walk-only barrier when BLOCK_RIVER: it stops the player, not
@@ -45,6 +48,8 @@ export const USE_GLB_DETAIL = true;
 
 const CAMPUS_ID = 'charles-river';
 const MODEL_PATH = 'models/buildings-charles-river.glb';
+/** The glb wall segments, baked by tools/bake_collision.mjs (npm run collision). */
+export const BAKED_SEGMENTS_PATH = 'data/collision-glb-segments.bin';
 /** make_building_models.py WALL_OUT: model walls sit this far outside the OSM footprint. */
 export const WALL_OUT = 0.3;
 const CELL = 24;             // grid cell (m)
@@ -254,15 +259,91 @@ function glbWallSegments(data, covered) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Baked glb segments (written by tools/bake_collision.mjs, read by loadCollision())
+// ------------------------------------------------------------------------------------------------
+//
+// Little-endian binary:
+//   0  'BUCS' magic          4  u32 version (1)       8  u32 header length H
+//   12 header: H bytes of UTF-8 JSON ({ version, count, units, inputs: fingerprint, ... }),
+//      space-padded so the records start on a 4-byte boundary
+//   then `count` records of 20 bytes: i32 ax, az, bx, bz (world x / z, millimetres),
+//      u16 base, top (metres above ground, millimetres)
+//
+// Millimetres: each coordinate moves at most 0.5 mm. That is 300 times smaller than GLB_COVER
+// (0.15 m, how far the derivation already lets a wall sit inside the drawn face) and 40 times
+// smaller than the 2 cm grid glbWallSegments() merges duplicate faces on. The resolver itself
+// (SKIN, push-out) works on whatever segments it is given, so it is unaffected. Heights only feed
+// blocks() (top > feet, base < head); every segment has top > GLB_STEP_UP and base < GLB_HEAD, far
+// from the 0 / 1.8 m the player queries with, so a 0.5 mm rounding cannot flip one.
+const BAKED_MAGIC = 0x53435542; // 'BUCS' read as a little-endian u32
+const BAKED_VERSION = 1;
+const BAKED_RECORD = 20;
+const MM = 1000;
+
+/**
+ * Pack glb wall segments ([{ ax, az, bx, bz, base, top }], metres) and a header object into the
+ * baked binary. Throws if a value does not fit its field.
+ * @returns {Uint8Array}
+ */
+export function encodeGlbSegments(segs, header = {}) {
+  let json = JSON.stringify({ ...header, version: BAKED_VERSION, count: segs.length, units: 'mm' });
+  while ((12 + new TextEncoder().encode(json).length) % 4) json += ' ';
+  const head = new TextEncoder().encode(json);
+  const out = new Uint8Array(12 + head.length + segs.length * BAKED_RECORD);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, BAKED_MAGIC, true);
+  dv.setUint32(4, BAKED_VERSION, true);
+  dv.setUint32(8, head.length, true);
+  out.set(head, 12);
+  const i32 = (v) => { const q = Math.round(v * MM); if (!(q >= -0x80000000 && q <= 0x7fffffff)) throw new Error(`baked segment coordinate out of range: ${v}`); return q; };
+  const u16 = (v) => { const q = Math.round(v * MM); if (!(q >= 0 && q <= 0xffff)) throw new Error(`baked segment height out of range: ${v}`); return q; };
+  let o = 12 + head.length;
+  for (const s of segs) {
+    dv.setInt32(o, i32(s.ax), true); dv.setInt32(o + 4, i32(s.az), true);
+    dv.setInt32(o + 8, i32(s.bx), true); dv.setInt32(o + 12, i32(s.bz), true);
+    dv.setUint16(o + 16, u16(s.base), true); dv.setUint16(o + 18, u16(s.top), true);
+    o += BAKED_RECORD;
+  }
+  return out;
+}
+
+/**
+ * Read the baked binary back. @param {ArrayBuffer|Uint8Array} data
+ * @returns {{ header: object, segments: { ax: number, az: number, bx: number, bz: number, base: number, top: number }[] }}
+ */
+export function decodeGlbSegments(data) {
+  const u8 = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.byteLength < 12 || dv.getUint32(0, true) !== BAKED_MAGIC) throw new Error('not a baked collision file');
+  const version = dv.getUint32(4, true);
+  if (version !== BAKED_VERSION) throw new Error(`baked collision file version ${version}, expected ${BAKED_VERSION}: run npm run collision`);
+  const headLen = dv.getUint32(8, true);
+  const header = JSON.parse(new TextDecoder().decode(u8.subarray(12, 12 + headLen)));
+  const start = 12 + headLen;
+  if (u8.byteLength !== start + header.count * BAKED_RECORD) throw new Error('baked collision file is truncated');
+  const segments = new Array(header.count);
+  for (let i = 0, o = start; i < header.count; i++, o += BAKED_RECORD) {
+    segments[i] = {
+      ax: dv.getInt32(o, true) / MM, az: dv.getInt32(o + 4, true) / MM,
+      bx: dv.getInt32(o + 8, true) / MM, bz: dv.getInt32(o + 12, true) / MM,
+      base: dv.getUint16(o + 16, true) / MM, top: dv.getUint16(o + 18, true) / MM,
+    };
+  }
+  return { header, segments };
+}
+
+// ------------------------------------------------------------------------------------------------
 // Builder (pure: runs under node)
 // ------------------------------------------------------------------------------------------------
 
 /**
- * @param {{ models: object, footprints: object[], river?: object|null, glb?: ArrayBuffer|Uint8Array|null }} data
- *   the parsed JSON files, and optionally the bytes of buildings-charles-river.glb
+ * @param {{ models: object, footprints: object[], river?: object|null, glb?: ArrayBuffer|Uint8Array|null, glbSegments?: object[]|null }} data
+ *   the parsed JSON files, and for the glb detail either the bytes of buildings-charles-river.glb
+ *   (the segments are derived from it here) or `glbSegments`, segments already derived from it
+ *   (decodeGlbSegments(...).segments of the baked file). `glb` wins when both are given.
  * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
  */
-export function buildCollision({ models, footprints, river = null, glb = null }, opts = {}) {
+export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
 
@@ -413,7 +494,9 @@ export function buildCollision({ models, footprints, river = null, glb = null },
   }
 
   // ---- what the glb draws outside the outlines ---------------------------------------------------
-  if (USE_GLB_DETAIL && glb) {
+  // (Baked segments went through this same code at bake time, against the same solids, so they
+  // are added as they are.)
+  if (USE_GLB_DETAIL && (glb || glbSegments)) {
     const cover = WALL_OUT + GLB_COVER;
     const covered = (x, z) => {
       const ids = query(x - cover, z - cover, x + cover, z + cover);
@@ -427,7 +510,7 @@ export function buildCollision({ models, footprints, river = null, glb = null },
       }
       return false;
     };
-    for (const g of glbWallSegments(glb, covered)) {
+    for (const g of glb ? glbWallSegments(glb, covered) : glbSegments) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;
     }
@@ -680,10 +763,12 @@ export function buildCollision({ models, footprints, river = null, glb = null },
 // ------------------------------------------------------------------------------------------------
 
 /**
- * Fetch the data files (and the building glb, for its detail) and build the collision world.
+ * Fetch the data files and build the collision world. The glb detail comes from the baked
+ * segments (BAKED_SEGMENTS_PATH, ~220 kB), not from the 7 MB building glb.
  * @param {{ glb?: ArrayBuffer|Promise<ArrayBuffer> }} [given]  the bytes of the building glb, if the
- *   caller already has them; otherwise it is fetched here (the same URL buildings.js loads, so
- *   normally a cache hit or a revalidation).
+ *   caller already has them: the segments are then derived from it here instead. Also the
+ *   fallback when the baked file is missing or unreadable (the glb is then fetched: the same URL
+ *   buildings.js loads).
  */
 export async function loadCollision(given = {}) {
   const base = import.meta.env?.BASE_URL ?? '/';
@@ -693,12 +778,21 @@ export async function loadCollision(given = {}) {
     return res[kind]();
   };
   const optional = (promise, what) => Promise.resolve(promise).catch((err) => { console.warn(`[collision] ${what} unavailable:`, err); return null; });
-  const [models, footprints, river, glb, THREE] = await Promise.all([
+  const detail = async () => {
+    if (given.glb) return { glb: await given.glb };
+    try {
+      return { glbSegments: decodeGlbSegments(await get(BAKED_SEGMENTS_PATH, 'arrayBuffer')).segments };
+    } catch (err) {
+      console.warn('[collision] baked glb segments unavailable, reading the building glb instead (run npm run collision):', err);
+      return { glb: await get(MODEL_PATH, 'arrayBuffer') };
+    }
+  };
+  const [models, footprints, river, glbDetail, THREE] = await Promise.all([
     get('data/building-models.json'),
     get('data/building-footprints.json'),
     BLOCK_RIVER ? optional(get('data/river.json'), 'river') : null,
-    USE_GLB_DETAIL ? optional(given.glb ?? get(MODEL_PATH, 'arrayBuffer'), 'glb detail (stoops, bays, landmark extras)') : null,
+    USE_GLB_DETAIL ? optional(detail(), 'glb detail (stoops, bays, landmark extras)') : null,
     import('three'),
   ]);
-  return buildCollision({ models, footprints, river, glb }, { THREE });
+  return buildCollision({ models, footprints, river, ...glbDetail }, { THREE });
 }
