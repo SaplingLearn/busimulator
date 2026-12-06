@@ -59,6 +59,7 @@ export const TRAFFIC = {
   stuckRemove: 75,        // s stationary for no legal reason: removed (out of sight)
   warmSeconds: 75,        // warm start: seconds of signal history driven before the first frame
   impatient: 40,          // s without progress (not at a red light): stop giving way to traffic still approaching
+  boxLeaving: true,       // enter a junction behind a leader that is under way and gaining speed
   wideOnly: 3.0,          // vans, trucks and buses keep off lanes narrower than this
   ghostAfter: 90,         // s: two vehicles blocking each other for this long: one squeezes past
   // buses (survey b5): route 57 every 6 min at the peak, 8 min midday; at about 4 m/s with stops
@@ -1073,7 +1074,11 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     // the box: room to leave the junction
     const room = LG - (D + chain);
     const impatient = stuckT[i] > 25;
-    if (LG < Infinity && room < len[i] + 1.0 && LV < 3 && !(impatient && room > len[i] * 0.5)) { WHY = R_.box; BLK = LJ; return false; }
+    // (a leader that is under way and still gaining speed is leaving, not stopping in the way:
+    // waiting for it to reach 3 m/s or clear the whole chain made a queue at a green light
+    // discharge one car every six or seven seconds)
+    const leaving = T.boxLeaving && LJ >= 0 && v[LJ] > 0.8 && acc[LJ] > 0.2 && (reason[LJ] === R_.none || reason[LJ] === R_.lead);
+    if (LG < Infinity && room < len[i] + 1.0 && LV < 3 && !leaving && !(impatient && room > len[i] * 0.5)) { WHY = R_.box; BLK = LJ; return false; }
     // people on the crosswalks this movement crosses
     for (const c of st.crossings) if (crossingBlocks(c)) { WHY = R_.ped; return false; }
     if (conn >= 0) for (const c of st.yieldCrossings) if (crossings[c].lanes.includes(conn) && crossingBlocks(c)) { WHY = R_.ped; return false; }
