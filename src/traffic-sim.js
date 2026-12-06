@@ -57,40 +57,53 @@ export const TRAFFIC = {
   gapAccept: 4.5,         // s: a lower-ranked movement waits if a higher one arrives within this
   stopSignWait: 1.0,      // s: full stop at a stop sign
   stuckRemove: 75,        // s stationary for no legal reason: removed (out of sight)
-  warmSeconds: 75,
-  impatient: 40,
+  warmSeconds: 75,        // warm start: seconds of signal history driven before the first frame
+  impatient: 40,          // s without progress (not at a red light): stop giving way to traffic still approaching
   wideOnly: 3.0,          // vans, trucks and buses keep off lanes narrower than this
-  ghostAfter: 90,         // s: two vehicles blocking each other for this long: one squeezes past          // s stationary (not at a red light): yield rules give way to the corridor check        // warm start: seconds of signal history driven before the first frame
-  busSpacing: 520,        // m between buses along each route
+  ghostAfter: 90,         // s: two vehicles blocking each other for this long: one squeezes past
+  // buses (survey b5): route 57 every 6 min at the peak, 8 min midday; at about 4 m/s with stops
+  // that is ~1400 m between buses (~1900 midday). The university shuttle loop runs less often.
+  busSpacing: { main: 1400, shuttle: 2400 },
+  articShare: 0.3,        // shuttles on Comm Ave that are the 60 ft articulated ones (2 of the fleet)
+  wrapShare: 0.2,         // shuttles in a full-flank one-colour wrap (2 or 3 of 13)
+  cngShare: 0.5,          // city buses with the full-length CNG roof fairing (else the hybrid pack)
+  // double-parked vehicles (survey: one or two per block in the right travel lane, daytime)
+  doublePark: { perBlock: [1, 2], minLength: 80, endClear: 50, busStopClear: 30, stay: [120, 360], hours: [7, 21],
+    types: [[4, 45], [0, 15], [2, 20], [5, 20]] },
+  laneChange: { duration: 3.0, cooldown: 6, endClear: 30, minGapAhead: 5, minGapBehind: 6, queueGain: 20 },
   busDwell: [15, 25],     // s at each stop
-  closedRailLanes: [1611, 1612, 1613, 1614], // cross the fenced reservation with no signal: closed
-  closedLanes: [1586],    // a ramp drawn over the parkway with no merge node (network defect)
 };
 
 // Vehicle types. share: of ordinary traffic (buses come from the routes). colors: palette
 // indices drawn from with these weights (see PAINT).
+// Shares from the b5 vehicle survey (02-vehicles.md, ride-hail folded into sedans and SUVs).
 export const TYPES = [
   { name: 'sedan', len: 4.8, wid: 1.84, hei: 1.45, amax: 1.7, share: 0.33, v0: 1.0 },
   { name: 'hatchback', len: 4.2, wid: 1.78, hei: 1.5, amax: 1.7, share: 0.13, v0: 1.0 },
-  { name: 'suv', len: 4.8, wid: 1.95, hei: 1.78, amax: 1.6, share: 0.31, v0: 1.0 },
-  { name: 'pickup', len: 5.7, wid: 2.0, hei: 1.9, amax: 1.5, share: 0.08, v0: 0.98 },
-  { name: 'van', len: 5.6, wid: 2.0, hei: 2.45, amax: 1.3, share: 0.08, v0: 0.95 },
-  { name: 'boxtruck', len: 7.6, wid: 2.4, hei: 3.3, amax: 1.0, share: 0.07, v0: 0.88 },
-  { name: 'bus', len: 12.2, wid: 2.55, hei: 3.1, amax: 1.0, share: 0, v0: 0.85 },
+  { name: 'suv', len: 4.8, wid: 1.95, hei: 1.78, amax: 1.6, share: 0.43, v0: 1.0 },
+  { name: 'pickup', len: 5.7, wid: 2.0, hei: 1.9, amax: 1.5, share: 0.04, v0: 0.98 },
+  { name: 'van', len: 5.6, wid: 2.0, hei: 2.45, amax: 1.3, share: 0.05, v0: 0.95 },
+  { name: 'boxtruck', len: 7.6, wid: 2.4, hei: 3.3, amax: 1.0, share: 0.02, v0: 0.88 },
+  { name: 'bus', len: 12.2, wid: 2.59, hei: 3.1, amax: 1.0, share: 0, v0: 0.85 },     // 40 ft, city bus or shuttle
+  { name: 'artic', len: 18.3, wid: 2.59, hei: 3.1, amax: 0.9, share: 0, v0: 0.82 },   // 60 ft articulated shuttle
 ];
-export const BUS = 6;
+export const BUS = 6, ARTIC = 7;
+export const ARTIC_FRONT = 11.0;  // m: front section length (pivot behind it), the rest trails
 
 // Car paint: [sRGB hex, weight]. Mostly white, black, grey and silver, some blue and red.
+// Weights from the b5 survey (greyscale ~78 %; winter skew white -1.5, blue +1.5).
 export const PAINT = [
-  [0xeeeeec, 24], [0x17181a, 19], [0x6d7073, 15], [0xb4b8bc, 15], [0x274a86, 8], [0x16243f, 3],
-  [0x9b1b1e, 7], [0x5a1418, 2], [0x2f4b38, 2], [0xb7a789, 2], [0x55402f, 1], [0xc9b23a, 0.5],
-  [0x3b8bc4, 1],
+  [0xeeeeec, 22.5], [0x17181a, 23], [0x6d7073, 23], [0xb4b8bc, 8], [0x274a86, 9.5], [0x16243f, 3],
+  [0x9b1b1e, 5.5], [0x5a1418, 1.5], [0x2f4b38, 2], [0xb7a789, 0.5], [0x55402f, 0.5], [0xc9b23a, 0.3],
+  [0xc8642a, 0.5],
 ];
 // vans and box trucks: mostly white
 export const PAINT_WORK = [[0xeeeeec, 70], [0xb4b8bc, 12], [0x6d7073, 6], [0x274a86, 6], [0x9b1b1e, 3], [0x17181a, 3]];
 // buses: a plain two-colour body (the upper body and roof take `body`, the skirt and window
 // band are baked into the model in `band`)
-export const BUS_COLORS = { body: 0xe9e9e4, band: 0xe2a72e };
+export const BUS_COLORS = { body: 0xe9e9e4, band: 0xe2a72e };  // city bus: off-white, yellow sill band
+// university shuttle: white with a deep scarlet sill band; a few in a one-colour full-flank wrap
+export const SHUTTLE_COLORS = { body: 0xf4f4f1, band: 0x8e1820, wraps: [0x1f5fbf, 0xc8322a, 0x23935a, 0x6a3cb5, 0xe8a10e, 0x0f8c9a] };
 
 // --------------------------------------------------------------------------------------------
 
@@ -100,8 +113,10 @@ const LOOK = 90;          // m: path planned at least this far ahead
 const PCAP = 1024;        // people read per step
 const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9 };
 export const REASON = R_;
-export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c).concat([BUS_COLORS.body]);
-const WORK_OFF = PAINT.length, BUS_COLOR = PALETTE.length - 1;
+export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c)
+  .concat([BUS_COLORS.body, BUS_COLORS.band, SHUTTLE_COLORS.body, SHUTTLE_COLORS.band], SHUTTLE_COLORS.wraps);
+const WORK_OFF = PAINT.length, BUS_COLOR = WORK_OFF + PAINT_WORK.length, BUS_BAND = BUS_COLOR + 1;
+const SH_COLOR = BUS_COLOR + 2, SH_BAND = BUS_COLOR + 3, WRAP0 = BUS_COLOR + 4;
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -149,25 +164,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     for (let k = 0; k < l.pts.length; k += 2) { x0 = Math.min(x0, l.pts[k]); x1 = Math.max(x1, l.pts[k]); z0 = Math.min(z0, l.pts[k + 1]); z1 = Math.max(z1, l.pts[k + 1]); }
     bbox.set([x0, z0, x1, z1], l.id * 4);
   }
-  for (const id of [...T.closedRailLanes, ...T.closedLanes]) if (lanes[id]) closed[id] = 1;
-  // a connector leading only into closed lanes is closed too
-  for (let pass = 0; pass < 6; pass++) for (const l of lanes) if (!closed[l.id] && l.next.length && l.next.every((n) => closed[n])) closed[l.id] = 1;
 
-  // phase-mismatched U-turns through the reservation: a connector whose next short lanes end at a
-  // signal stop of another phase than the approach would leave cars waiting on the tracks
-  const badTurn = new Uint8Array(NL);
-  for (const c of lanes) {
-    if (c.kind !== 'connector' || c.source < 0) continue;
-    const src = lanes[c.source];
-    if (!src.stop || src.stop.signal < 0) continue;
-    let cur = c.next[0], hops = 0;
-    while (cur != null && hops < 3) {
-      const l = lanes[cur];
-      if (l.kind === 'lane' && l.length > 15) break;
-      if (l.stop && l.stop.signal >= 0 && l.stop.control === 'signal' && (l.stop.signal !== src.stop.signal || l.stop.phase !== src.stop.phase)) { badTurn[c.id] = 1; break; }
-      cur = l.next.length === 1 ? l.next[0] : null; hops++;
-    }
-  }
+  const badTurn = new Uint8Array(NL); // (kept for route weights; the re-baked network needs no filters)
 
   // connector conflicts (same node, different source lanes): crossing paths and merges
   const railLane = new Uint8Array(NL);
@@ -245,8 +243,12 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         if (a.source === b.source) continue;
         // a merge: both lead into the same lane
         if (a.next[0] === b.next[0]) { per[a.id].push([b.id, a.length, b.length, 1]); per[b.id].push([a.id, b.length, a.length, 1]); continue; }
-        const x = segX(a, b);
+        const x = segX(a, b, 2.4);
         if (!x) continue;
+        if (x[2] > 0) { // a near miss, not a crossing: side by side lanes are no conflict
+          const ta0 = tangent(a, x[0]), tb0 = tangent(b, x[1]);
+          if (Math.abs(ta0[0] * tb0[0] + ta0[1] * tb0[1]) > 0.97 && x[2] > 1.9) continue;
+        }
         const ta = tangent(a, x[0]), tb = tangent(b, x[1]);
         const sn = Math.abs(ta[0] * tb[1] - ta[1] * tb[0]), K = 1 / Math.max(0.3, sn); // shallow crossings reach further
         per[a.id].push([b.id, x[0], x[1], 0, K, x[2]]); per[b.id].push([a.id, x[1], x[0], 0, K, x[2]]);
@@ -280,17 +282,6 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     confStart[NL] = confList.length;
   }
 
-  // lanes of one road whose connectors cross each other right after the stop line (a lane swap
-  // inside the junction): neither movement is used, the other connectors of those lanes are
-  for (let c = 0; c < NL; c++) {
-    if (!isConn[c]) continue;
-    const sa = lanes[c].source;
-    for (let q = confStart[c]; q < confStart[c + 1]; q++) {
-      if (confMerge[q] || !confX[q] || confSA[q] > 8) continue;
-      const sb = lanes[confList[q]].source;
-      if (sa >= 0 && sb >= 0 && sa !== sb && lanes[sa].road >= 0 && lanes[sa].road === lanes[sb].road) badTurn[c] = 1;
-    }
-  }
   // where each lane's vehicles must decide: its stop line, or (no stop line but the connectors after
   // it cross or merge with others) its end, treated as an implicit priority junction
   const stopPos = new Float32Array(NL).fill(-1);
@@ -303,7 +294,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       const ok = (ss) => {
         const q = net.sampleLane(l, ss, {});
         const r = net.nearestLane(q.x, q.z, {}, (o) => o.id !== l.id && o.kind === 'lane' && o.layer === l.layer && o.road !== l.road && !l.next.includes(o.id) && !l.prev.includes(o.id) && o.from !== l.to && o.to !== l.to);
-        return !r || r.dist > 2.6;
+        // (and the opposite lane of a narrow two-way road where the two pinch together at the mouth)
+        const r2 = net.nearestLane(q.x, q.z, {}, (o) => o.road === l.road && o.dir !== l.dir && o.kind === 'lane');
+        return (!r || r.dist > 2.6) && (!r2 || r2.dist > 2.1);
       };
       if (!ok(sp)) { for (let back = 0.5; back <= 8; back += 0.5) if (sp - back > 1 && ok(sp - back)) { sp -= back; break; } }
       stopPos[l.id] = sp; continue;
@@ -344,6 +337,24 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const o = net.sampleLane(lanes[Q.next[0]], ss - Q.length, {}); return [o.x, o.z];
   }
 
+  // neighbouring lanes of the same road and direction between the same two nodes (lane changes)
+  const leftOf = new Int32Array(NL).fill(-1), rightOf = new Int32Array(NL).fill(-1);
+  {
+    const key = new Map();
+    for (const l of lanes) if (l.kind === 'lane' && l.road >= 0) key.set(`${l.road}:${l.dir}:${l.from}:${l.to}:${l.index}`, l.id);
+    for (const l of lanes) {
+      if (l.kind !== 'lane' || l.road < 0 || l.length < 40) continue;
+      const L = key.get(`${l.road}:${l.dir}:${l.from}:${l.to}:${l.index + 1}`), R = key.get(`${l.road}:${l.dir}:${l.from}:${l.to}:${l.index - 1}`);
+      if (L != null && Math.abs(lanes[L].length - l.length) < 0.15 * l.length) leftOf[l.id] = L;
+      if (R != null && Math.abs(lanes[R].length - l.length) < 0.15 * l.length) rightOf[l.id] = R;
+    }
+  }
+  // double-parking blocks: the kerb-side travel lane of Comm Ave between junctions
+  const dpBlocks = [];
+  for (const l of lanes) if (l.kind === 'lane' && l.main && l.index === 0 && l.length >= T.doublePark.minLength && leftOf[l.id] >= 0) dpBlocks.push(l.id);
+  const dpTarget = new Uint8Array(NL);
+  for (const id of dpBlocks) { const h = Math.imul(id + 7, 2654435761) >>> 0; dpTarget[id] = lanes[id].length > 140 ? T.doublePark.perBlock[1] - ((h >>> 3) % 2) : T.doublePark.perBlock[0] - ((h >>> 5) % 3 === 0 ? 1 : 0); }
+
   // bus routes: lane -> index along the route
   const routes = net.busRoutes.map((r) => {
     const idx = new Map(); r.lanes.forEach((l, i) => { if (!idx.has(l)) idx.set(l, i); });
@@ -365,7 +376,18 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   const stuckT = new Float32Array(CAP), odo = new Float32Array(CAP);
   const enterT = new Float64Array(CAP), blockBy = new Int32Array(CAP).fill(-1); let BLK = -1;
   const gapOut = new Float32Array(CAP), nextV = new Float32Array(CAP), serial = new Uint32Array(CAP);
+  // liveries (buses), double parking, lane changes, the articulated bus's trailing section
+  const band = new Uint8Array(CAP), variant = new Uint8Array(CAP), dpark = new Float32Array(CAP);
+  const latOff = new Float32Array(CAP), lat0 = new Float32Array(CAP), latVel = new Float32Array(CAP), lcT = new Float32Array(CAP);
+  const lcOn = new Uint8Array(CAP);
+  const gLane = new Int32Array(CAP).fill(-1), gRatio = new Float32Array(CAP), lcCool = new Float32Array(CAP);
+  const x2 = new Float32Array(CAP), z2 = new Float32Array(CAP), h2 = new Float32Array(CAP);
+  const ghostHead = new Int32Array(NL).fill(-1), ghostNext = new Int32Array(CAP), ghostTouched = new Int32Array(CAP);
+  let nGhostTouched = 0;
+  const gSof = (j) => s[j] * gRatio[j];
   const stuckLog = new Float32Array(64 * 3);
+  let lcCount = 0, stepN = 0;
+  const lcInto = new Int32Array(NL).fill(-1);
   let serialN = 0, spawned = 0, removedStuck = 0;
 
   // per-lane occupancy lists (ascending s)
@@ -416,7 +438,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   let W_TYPE = 0;
   function typedWeight(id) {
     const w = laneWeight(id), narrow = lanes[id].width < T.wideOnly ? 0 : 1;
-    if (W_TYPE === BUS) return (lanes[id].bus ? 1 : 0.02) * Math.max(0.001, w) * narrow;
+    if (W_TYPE >= BUS) return (lanes[id].bus ? 1 : 0.02) * Math.max(0.001, w) * (narrow || 1e-6);
     return W_TYPE >= 4 ? w * narrow : w;
   }
   function chooseNext(i, from) {
@@ -438,7 +460,11 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         if (rpos[i] + 1 < r.lanes.length && lanes[last].next.includes(r.lanes[rpos[i] + 1])) { nx = r.lanes[rpos[i] + 1]; rpos[i]++; }
         else route[i] = -1;
       }
-      if (nx < 0) nx = chooseNext(i, last);
+      if (nx < 0) {
+        nx = chooseNext(i, last);
+        // a bus that left its route lane (a lane change) picks it up again where they meet
+        if (nx >= 0 && route[i] < 0 && busRoute[i] >= 0) { const ix = routes[busRoute[i]].idx.get(nx); if (ix != null) { route[i] = busRoute[i]; rpos[i] = ix; } }
+      }
       if (nx < 0) break;
       path[o + plen[i]++] = nx;
       ahead += lanes[nx].length;
@@ -475,6 +501,21 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     if (d < 0.5) { dx = -Math.sin(fh); dz = -Math.cos(fh); x[i] = tmp.x - dx * len[i] / 2; z[i] = tmp.z - dz * len[i] / 2; heading[i] = fh; return; }
     x[i] = (tmp.x + tmp2.x) / 2; z[i] = (tmp.z + tmp2.z) / 2;
     heading[i] = Math.atan2(-dx, -dz);
+    if (type[i] === ARTIC) {
+      // two sections: the front one ends at the pivot, the trailing one follows the path behind it
+      pathPoint(i, -ARTIC_FRONT, tmp2);
+      const px = tmp2.x, pz = tmp2.z;
+      x[i] = (tmp.x + px) / 2; z[i] = (tmp.z + pz) / 2; heading[i] = Math.atan2(-(tmp.x - px), -(tmp.z - pz));
+      pathPoint(i, -len[i], tmp);
+      x2[i] = (px + tmp.x) / 2; z2[i] = (pz + tmp.z) / 2; h2[i] = Math.atan2(-(px - tmp.x), -(pz - tmp.z));
+    }
+    if (latOff[i] !== 0) {
+      const c = Math.cos(heading[i]), sn = Math.sin(heading[i]);
+      x[i] += c * latOff[i]; z[i] -= sn * latOff[i]; fx_[i] += c * latOff[i]; fz_[i] -= sn * latOff[i];
+      if (type[i] === ARTIC) { x2[i] += c * latOff[i]; z2[i] -= sn * latOff[i]; }
+      const yaw = Math.atan2(-latVel[i], Math.max(v[i], 3)) * 0.8, ymax = len[i] > 6 ? 0.05 : 0.1;
+      heading[i] += yaw > ymax ? ymax : yaw < -ymax ? -ymax : yaw;
+    }
   }
 
   // oriented box overlap (SAT) between vehicle i and a box
@@ -531,7 +572,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   }
   function spawn(laneId, ss, t, routeId, rIdx, speed) {
     if (count >= CAP - 1) return -1;
-    if (t >= 4 && t !== BUS && lanes[laneId].width < T.wideOnly) t = 0;
+    if (t >= 4 && t < BUS && lanes[laneId].width < T.wideOnly) t = 0;
     const L = TYPES[t].len, W = TYPES[t].wid;
     if (ss < L + 0.5 || ss > lanes[laneId].length - 0.5) return -1;
     if (stopPos[laneId] >= 0 && ss > stopPos[laneId] - 1.5) return -1; // never past a stop line undecided
@@ -539,7 +580,15 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     let i = 0; while (alive[i]) i++;
     alive[i] = 1; slotOf[i] = count; act[count++] = i;
     lane[i] = laneId; s[i] = ss; type[i] = t; len[i] = L; wid[i] = W;
-    color[i] = t === BUS ? BUS_COLOR : pickPaint(t);
+    color[i] = pickPaint(t); band[i] = 0; variant[i] = 0;
+    if (t >= BUS) {
+      const shuttle = routeId >= 0 && routes[routeId].line === 'shuttle';
+      if (shuttle && rand() < T.wrapShare) { color[i] = band[i] = WRAP0 + Math.floor(rand() * SHUTTLE_COLORS.wraps.length); }
+      else if (shuttle) { color[i] = SH_COLOR; band[i] = SH_BAND; }
+      else { color[i] = BUS_COLOR; band[i] = BUS_BAND; }
+      variant[i] = shuttle ? 1 : (rand() < T.cngShare ? 0 : 1);
+    }
+    dpark[i] = 0; latOff[i] = 0; lat0[i] = 0; latVel[i] = 0; lcT[i] = 0; gLane[i] = -1; lcOn[i] = 0; lcCool[i] = 0;
     drv[i] = TYPES[t].v0 * (0.9 + rand() * 0.18); amax[i] = TYPES[t].amax * (0.85 + rand() * 0.3);
     path[i * P] = laneId; plen[i] = 1; hist0[i] = -1; hist1[i] = -1;
     route[i] = routeId; busRoute[i] = routeId; rpos[i] = rIdx; dwell[i] = 0; rstop[i] = -1;
@@ -602,7 +651,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     routes.forEach((r, k) => {
       let L = 0;
       for (const id of r.lanes) { const l = lanes[id], b = id * 4; const cx = (bbox[b] + bbox[b + 2]) / 2 - FX, cz = (bbox[b + 1] + bbox[b + 3]) / 2 - FZ; if (cx * cx + cz * cz < R0 * R0) L += l.length; }
-      routeTarget[k] = L / T.busSpacing * Math.max(0.35, Math.min(1, hourly(HOURS) * 1.4));
+      routeTarget[k] = L / (T.busSpacing[r.line] ?? T.busSpacing.main) * Math.max(0.35, Math.min(1, hourly(HOURS) * 1.4));
     });
     candFX = FX; candFZ = FZ; candHours = HOURS;
   }
@@ -634,14 +683,15 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       let n = 0; for (let q = 0; q < count; q++) if (busRoute[act[q]] === k) n++;
       if (n >= Math.ceil(routeTarget[k] - 0.3)) continue;
       const r = routes[k];
+      const bt = r.line === 'shuttle' && rand() < T.articShare ? ARTIC : BUS;
       const ri = Math.floor(rand() * r.lanes.length), id = r.lanes[ri], l = lanes[id];
       if (l.kind !== 'lane') continue;
-      const ss = TYPES[BUS].len + 1 + rand() * Math.max(0, l.length - TYPES[BUS].len - 3);
+      const ss = TYPES[bt].len + 1 + rand() * Math.max(0, l.length - TYPES[bt].len - 3);
       net.sampleLane(l, ss, tmp);
       const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
       if (d > T.radius) continue;
       if (!warm && (d < T.radius * T.spawnInner || (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, 12)))) continue;
-      spawn(id, ss, BUS, k, ri, l.speed * 0.7);
+      spawn(id, ss, bt, k, ri, l.speed * 0.7);
     }
   }
 
@@ -650,6 +700,18 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     for (let k = 0; k < nTouched; k++) { laneHead[touched[k]] = -1; laneCount[touched[k]] = 0; }
     nTouched = 0;
     for (let q = 0; q < count; q++) laneInsert(act[q]);
+    // vehicles still partly in the lane they are leaving: a ghost entry there (ascending s)
+    for (let k = 0; k < nGhostTouched; k++) ghostHead[ghostTouched[k]] = -1;
+    nGhostTouched = 0;
+    for (let q = 0; q < count; q++) {
+      const i = act[q], g = gLane[i];
+      if (g < 0 || lcT[i] / T.laneChange.duration > 0.95) continue;
+      if (ghostHead[g] === -1) ghostTouched[nGhostTouched++] = g;
+      const si = gSof(i);
+      let p = -1, c = ghostHead[g];
+      while (c >= 0 && gSof(c) < si) { p = c; c = ghostNext[c]; }
+      ghostNext[i] = c; if (p < 0) ghostHead[g] = i; else ghostNext[p] = i;
+    }
     cellHead.fill(-1);
     for (let q = 0; q < count; q++) addToGrid(act[q]);
   }
@@ -677,6 +739,16 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   function pathLeader(i) {
     LG = Infinity; LV = 0; LJ = -1;
     const o = i * P;
+    // half way through a lane change: what is still ahead in the lane being left
+    if (gLane[i] >= 0 && lcT[i] < T.laneChange.duration * 0.6) {
+      const gs = gSof(i);
+      for (let j = laneHead[gLane[i]]; j >= 0; j = nextIn[j]) {
+        if (j === i || s[j] <= gs) continue;
+        const g = s[j] - len[j] - gs;
+        if (g < LG) { LG = g; LV = v[j]; LJ = j; }
+        break;
+      }
+    }
     let D = -s[i];
     for (let k = 0; k < plen[i] && D < LOOK; k++) {
       const id = path[o + k];
@@ -684,6 +756,13 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         if (j === i || (k === 0 && (s[j] < s[i] || (s[j] === s[i] && j < i)))) continue;
         const g = D + s[j] - len[j];
         if (k > 0 && behind(j, lane[i], s[i]) < g) continue; // a short loop in the path: it is coming up behind
+        if (g < LG) { LG = g; LV = v[j]; LJ = j; }
+        break;
+      }
+      for (let j = ghostHead[id]; j >= 0; j = ghostNext[j]) {
+        const sj = gSof(j);
+        if (j === i || (k === 0 && sj <= s[i])) continue;
+        const g = D + sj - len[j];
         if (g < LG) { LG = g; LV = v[j]; LJ = j; }
         break;
       }
@@ -709,7 +788,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
             if (rp >= dv) break;
             if (D + rp < LG) { LG = D + rp; LV = 0; LJ = j; }
           }
-          if (dv > Lq) for (const q2 of lanes[q].next) for (let j = laneHead[q2]; j >= 0; j = nextIn[j]) {
+          for (const q2 of lanes[q].next) for (let j = laneHead[q2]; j >= 0; j = nextIn[j]) { // front past it, rear still on it
             const rp = Lq + s[j] - len[j];
             if (rp >= dv) break;
             if (D + rp < LG) { LG = D + rp; LV = 0; LJ = j; }
@@ -732,7 +811,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     let n = 0;
     for (let d = 0.5; d <= look && n < SAMPLES; d += step) { pathPoint(i, d, tmp); sX[n] = tmp.x; sZ[n] = tmp.z; sD[n] = d; n++; }
     if (!n) return;
-    const rr = wid[i] * 0.45;
+    let rr = wid[i] * 0.45;
+    for (let k = 0; k < 2 && k < plen[i]; k++) { const tn = lanes[path[i * P + k]].turn; if (tn === 'l' || tn === 'r' || tn === 'u') { rr = wid[i] * 0.5 + 0.35 + (len[i] > 6 ? 0.4 : 0); break; } }
     const midx = (fx_[i] + sX[n - 1]) / 2, midz = (fz_[i] + sZ[n - 1]) / 2;
     const reach = look / 2 + 10, cr = Math.ceil(reach / CELL);
     const c0 = cellIdx(midx, midz);
@@ -763,6 +843,16 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         }
       }
     }
+    // long vehicles turning: the body sweeps inside the curve; check the whole body a few metres on
+    if (len[i] > 6 && nn) {
+      for (let d = 1.5; d <= Math.min(12, look) && d < CG + 1.5; d += 1.5) {
+        pathPoint(i, d, tmp); pathPoint(i, d - len[i], tmp2);
+        const bx = (tmp.x + tmp2.x) / 2, bz = (tmp.z + tmp2.z) / 2, bh = Math.atan2(-(tmp.x - tmp2.x), -(tmp.z - tmp2.z));
+        let hit = -1;
+        for (let q = 0; q < nn; q++) { const j = nb[q]; if (boxOverlap(bx, bz, bh, len[i] / 2, wid[i] / 2 + 0.15, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.05)) { hit = j; break; } }
+        if (hit >= 0) { const g = Math.max(0, d - 1.5); if (g < CG) { CG = g; CV = 0; CKIND = 1; CJ = hit; } break; }
+      }
+    }
     // trains
     const tr = env?.trains;
     if (tr) for (let q = 0; q < tr.count; q++) {
@@ -780,7 +870,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
         const cc = c0 + dj * gw + di; if (cc < 0 || cc >= pCellHead.length) continue;
         for (let p = pCellHead[cc]; p >= 0; p = pNext[p]) {
-          const px = pX[p] + pVX[p] * 0.6, pz = pZ[p] + pVZ[p] * 0.6, R = wid[i] / 2 + pR[p] + 0.35;
+          const moving = pVX[p] * pVX[p] + pVZ[p] * pVZ[p] > 0.04;
+          const px = pX[p] + pVX[p] * 0.6, pz = pZ[p] + pVZ[p] * 0.6, R = wid[i] / 2 + pR[p] + (moving ? 0.35 : 0.12);
           for (let k = 0; k < n; k++) {
             if (sD[k] - 1 >= CG) break;
             let dx = sX[k] - px, dz = sZ[k] - pz;
@@ -819,8 +910,12 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         const dx = pX[p] - ax, dz = pZ[p] - az;
         const along = dx * ux + dz * uz, across = Math.abs(dx * uz - dz * ux);
         if (across < half && along > -0.8 && along < L + 0.8) {
-          // standing at the kerb but walking away from the road does not count
-          if (along < 0.3 || along > L - 0.3) { const va = pVX[p] * ux + pVZ[p] * uz; if ((along < 0.3 && va < 0.2) || (along > L - 0.3 && va > -0.2)) { if (Math.hypot(pVX[p], pVZ[p]) > 0.3) continue; } }
+          // at either kerb: only someone stepping out counts; people standing there waiting (or
+          // walking away) do not hold the traffic, or both would wait for ever
+          if (along < 0.6 || along > L - 0.6) {
+            const va = (pVX[p] * ux + pVZ[p] * uz) * (along < 0.6 ? 1 : -1);
+            if (va < 0.35) continue;
+          }
           return true;
         }
       }
@@ -967,6 +1062,12 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   function think(i, dt) {
     const o = i * P;
     const cur = lanes[lane[i]];
+    if (dpark[i] > 0) { // double-parked, hazards on; drives off when the time is up
+      dpark[i] -= dt; acc[i] = -9; gapOut[i] = 0; reason[i] = R_.dwell; blockBy[i] = -1;
+      if (dpark[i] <= 0) dpark[i] = 0;
+      return;
+    }
+    if (lcCool[i] > 0) lcCool[i] -= dt;
     pathLeader(i);
     blockBy[i] = LJ; BLK = -1;
     let gapMin = LG, a, why = LG < 60 ? R_.lead : R_.none;
@@ -982,7 +1083,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     // corridor near the focus
     const dfx = x[i] - FX, dfz = z[i] - FZ;
     near[i] = dfx * dfx + dfz * dfz < T.detailRadius * T.detailRadius ? 1 : 0;
-    let watch = near[i] || stuckT[i] > 20 ? 1 : 0;
+    let watch = near[i] || stuckT[i] > 20 || wid[i] > 2.2 ? 1 : 0;
     if (!watch) {
       // always in and near junctions, and on lanes that meet others without a node
       if (isConn[lane[i]] || (plen[i] > 1 && isConn[path[o + 1]] && cur.length - s[i] < 25)) watch = 1;
@@ -1087,7 +1188,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       D += L.length;
     }
     // bus stops
-    if (type[i] === BUS && route[i] >= 0 && rstop[i] < routes[route[i]].stops.length) {
+    if (type[i] >= BUS && route[i] >= 0 && rstop[i] < routes[route[i]].stops.length) {
       const st = routes[route[i]].stops[rstop[i]];
       let Db = -s[i], found = false;
       for (let k = 0; k < plen[i]; k++) { if (path[o + k] === st.lane) { Db += st.s; found = true; break; } Db += lanes[path[o + k]].length; }
@@ -1108,8 +1209,69 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     acc[i] = Math.max(-T.maxDecel, Math.min(amax[i], a));
     gapOut[i] = gapMin;
     reason[i] = why;
+    if (lcCool[i] <= 0 && !lcOn[i] && !isConn[lane[i]] && (leftOf[lane[i]] >= 0 || rightOf[lane[i]] >= 0)) considerLaneChange(i);
+  }
+
+  // ---- lane changes ----------------------------------------------------------------------------
+  /** Room for vehicle i at sT in lane l2 (and on the lanes leading into it)? */
+  function roomIn(i, l2, sT) {
+    const LC = T.laneChange;
+    const ahead = Math.max(LC.minGapAhead, v[i] * 0.7), rear = sT - len[i];
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = pass ? ghostHead[l2] : laneHead[l2]; j >= 0; j = pass ? ghostNext[j] : nextIn[j]) {
+        if (j === i) continue;
+        const sj = pass ? gSof(j) : s[j];
+        if (sj >= sT) { if (sj - len[j] - sT < ahead) return false; }
+        else if (rear - sj < Math.max(LC.minGapBehind, v[j] * 1.4 + (v[j] - v[i]) * 1.2)) return false;
+      }
+    }
+    for (const p of lanes[l2].prev) for (let j = laneHead[p]; j >= 0; j = nextIn[j]) {
+      const gap = rear + lanes[p].length - s[j];
+      if (gap < Math.max(LC.minGapBehind, v[j] * 1.4 + (v[j] - v[i]) * 1.2)) return false;
+    }
+    return true;
+  }
+  /** First vehicle ahead of sT in lane l2: sets LG2 / LJ2. */
+  let LG2 = Infinity, LJ2 = -1;
+  function leaderIn(l2, sT) {
+    LG2 = Infinity; LJ2 = -1;
+    for (let j = laneHead[l2]; j >= 0; j = nextIn[j]) if (s[j] > sT) { LG2 = s[j] - len[j] - sT; LJ2 = j; return; }
+  }
+  function considerLaneChange(i) {
+    const LC = T.laneChange, l = lane[i], L1 = lanes[l];
+    const toStop = (stopPos[l] >= 0 ? stopPos[l] : L1.length) - s[i];
+    const obstacle = LJ >= 0 && LG < 45 && (dpark[LJ] > 0 || (type[LJ] >= BUS && dwell[LJ] > 0) || (stuckT[LJ] > 20 && reason[LJ] === R_.dwell));
+    if (toStop < (obstacle ? 14 : LC.endClear) + v[i] * LC.duration) return; // finish the move well before the junction
+    const slow = !obstacle && LJ >= 0 && LG < 25 && LV < 2 && L1.speed * drv[i] > 6 && toStop > 70 && reason[i] === R_.lead;
+    const keepRight = !obstacle && !slow && type[i] >= BUS && rightOf[l] >= 0;
+    if (!obstacle && !slow && !keepRight) return;
+    lcCool[i] = 0.4 + (serial[i] % 5) * 0.05; // look again in a moment, not every step
+    for (let side = 0; side < 2; side++) {
+      const l2 = keepRight ? (side ? -1 : rightOf[l]) : (side ? rightOf[l] : leftOf[l]);
+      if (l2 < 0 || lanes[l2].layer !== L1.layer || lcInto[l2] === stepN || lcInto[l] === stepN) continue;
+      const ratio = lanes[l2].length / L1.length, sT = s[i] * ratio;
+      if (sT < len[i] + 0.5) continue;
+      leaderIn(l2, sT);
+      if (LJ2 >= 0 && LG2 < 45 && (dpark[LJ2] > 0 || (type[LJ2] >= BUS && dwell[LJ2] > 0))) continue; // no better there
+      if (slow && LG2 < LG + LC.queueGain) continue;
+      if (keepRight && LG2 < 30) continue;
+      if (!roomIn(i, l2, sT)) continue;
+      // go: the vehicle belongs to the new lane now and slides across over LC.duration
+      net.sampleLane(L1, s[i], tmp); net.sampleLane(lanes[l2], sT, tmp2);
+      const rx = Math.cos(tmp2.heading), rz = -Math.sin(tmp2.heading);
+      lat0[i] = latOff[i] = (tmp.x - tmp2.x) * rx + (tmp.z - tmp2.z) * rz;
+      lcT[i] = 0; latVel[i] = 0; gLane[i] = l; lcOn[i] = 1; gRatio[i] = 1 / ratio;
+      lane[i] = l2; s[i] = sT; path[i * P] = l2; plen[i] = 1;
+      if (route[i] >= 0) route[i] = -1; // re-joined in extendPath where the route continues
+      extendPath(i);
+      commit[i] = -1; goLane[i] = -1; waitLane[i] = -1; lcCool[i] = LC.cooldown + LC.duration;
+      lcInto[l2] = stepN; lcInto[l] = stepN; // one change per lane per step (the lists are rebuilt next step)
+      lcCount++;
+      return;
+    }
   }
   function move(i, dt) {
+    if (dpark[i] > 0) { v[i] = 0; brake[i] = 2; still[i] += dt; return; }
     let vn = Math.max(0, v[i] + acc[i] * dt);
     let ds = (v[i] + vn) / 2 * dt;
     const lim = Math.max(0, gapOut[i] - 0.05);
@@ -1126,6 +1288,10 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       if (plen[i] < 2) { remove(i); return; } // the end of a sink
       s[i] -= lanes[old].length;
       shiftPath(i);
+      if (lcOn[i]) { // still sliding across: the ghost moves on to the matching neighbour of the new lane
+        const nl = path[i * P], nb2 = latOff[i] > 0 ? rightOf[nl] : leftOf[nl];
+        gLane[i] = nb2; gRatio[i] = nb2 >= 0 ? lanes[nb2].length / lanes[nl].length : 1;
+      } else gLane[i] = -1;
       hist1[i] = hist0[i]; hist0[i] = old;
       lane[i] = path[i * P];
       if (isConn[lane[i]]) enterT[i] = T_;
@@ -1134,11 +1300,32 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       if (sp2 >= 0 && s[i] >= sp2 && goLane[i] === lane[i]) commit[i] = goExit[i];
     }
     extendPath(i);
+    if (lcOn[i]) {
+      const D = T.laneChange.duration;
+      lcT[i] += dt * Math.min(1, 0.35 + v[i] / 4); // slower slide when crawling
+      const u = Math.min(1, lcT[i] / D), sm = u * u * (3 - 2 * u), prev = latOff[i];
+      latOff[i] = lat0[i] * (1 - sm);
+      latVel[i] = (latOff[i] - prev) / dt;
+      if (u >= 1) { gLane[i] = -1; lcOn[i] = 0; latOff[i] = 0; latVel[i] = 0; }
+    }
     if (vn < 0.1) still[i] += dt; else still[i] = 0;
     odo[i] += ds;
     if (odo[i] > 3) { odo[i] = 0; stuckT[i] = 0; } else stuckT[i] += dt;
   }
 
+  /** Is i (or the vehicle at the head of the queue it waits in) held by a red light, a train hold,
+   *  a bus stop or a double-parked vehicle? Then its wait is legitimate, however long. */
+  function waitingLegally(i) {
+    let j = i;
+    for (let n = 0; n < 40; n++) {
+      const r = reason[j];
+      if (r === R_.red || r === R_.rail || r === R_.dwell || r === R_.stopsign || r === R_.ped) return true;
+      const b = blockBy[j];
+      if (b < 0 || b === i || !alive[b]) return false;
+      j = b;
+    }
+    return false;
+  }
   function cleanup(warm) {
     for (let q = count - 1; q >= 0; q--) {
       const i = act[q];
@@ -1146,7 +1333,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       const R = radiusOf(lane[i]) + T.keepMargin;
       const hidden = warm || !env?.visible || d > 420 || !env.visible(x[i], z[i], len[i]);
       if (d > R && hidden) { remove(i); continue; }
-      const legal = reason[i] === R_.red || reason[i] === R_.rail || reason[i] === R_.dwell;
+      const legal = waitingLegally(i);
       if (!legal && stuckT[i] > T.stuckRemove && (hidden || d > 140)) {
         const r = (removedStuck % 64) * 3; stuckLog[r] = lane[i]; stuckLog[r + 1] = reason[i]; stuckLog[r + 2] = s[i];
         remove(i); removedStuck++;
@@ -1154,10 +1341,40 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     }
   }
 
+  /** Keep one or two double-parked vehicles per Comm Ave block by day (new ones out of sight). */
+  const dpCount = new Uint8Array(NL);
+  function tryDoublePark(warm) {
+    const DP = T.doublePark;
+    if (HOURS < DP.hours[0] || HOURS > DP.hours[1]) return;
+    for (const id of dpBlocks) dpCount[id] = 0;
+    for (let q = 0; q < count; q++) { const i = act[q]; if (dpark[i] > 0) dpCount[lane[i]]++; }
+    for (const id of dpBlocks) {
+      if (dpCount[id] >= dpTarget[id]) continue;
+      const l = lanes[id], b = id * 4;
+      const cx = Math.max(bbox[b] - FX, 0, FX - bbox[b + 2]), cz = Math.max(bbox[b + 1] - FZ, 0, FZ - bbox[b + 3]);
+      if (cx * cx + cz * cz > T.radius * T.radius) continue;
+      if (!warm && rand() > 0.02) continue; // not all at once
+      const end = (stopPos[id] >= 0 ? stopPos[id] : l.length) - DP.endClear;
+      const ss = 20 + rand() * (end - 20);
+      if (end < 25) continue;
+      let clear = true;
+      for (const r of routes) for (const st of r.stops) if (st.lane === id && Math.abs(st.s - ss) < DP.busStopClear) clear = false;
+      if (!clear) continue;
+      net.sampleLane(l, ss, tmp);
+      const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
+      if (!warm && (d < T.radius * T.spawnInner && env?.visible && env.visible(tmp.x, tmp.z, 8))) continue;
+      let tt = 0, tot = 0; for (const [, w] of DP.types) tot += w;
+      let r = rand() * tot; for (const [k, w] of DP.types) { r -= w; if (r <= 0) { tt = k; break; } }
+      const i = spawn(id, ss, tt, -1, -1, 0);
+      if (i >= 0) { dpark[i] = DP.stay[0] + rand() * (DP.stay[1] - DP.stay[0]); v[i] = 0; brake[i] = 2; }
+    }
+  }
+
   function step(dt, t, fx, fz, hours, e, warm = false) {
     T_ = t; FX = fx; FZ = fz; HOURS = hours; env = e;
     if (Math.hypot(FX - candFX, FZ - candFZ) > 25 || Math.abs(HOURS - candHours) > 0.05) buildCandidates();
     if (dt <= 0) return;
+    stepN++;
     rebuildLists();
     readPeople();
     for (let q = 0; q < count; q++) think(act[q], dt);
@@ -1168,6 +1385,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const tries = warm ? 30 : 4;
     for (let k = 0; k < tries; k++) trySpawn(warm);
     trySpawnBus(warm);
+    tryDoublePark(warm);
   }
 
   /** Warm start: fill the streets around the focus and settle them against the signals. */
@@ -1191,6 +1409,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       }
     }
     for (let k = 0; k < 6; k++) trySpawnBus(true);
+    tryDoublePark(true);
     // settle: drive the last `settle` seconds of signal history
     const h = 0.25;
     for (let tt = t - settle; tt < t - 1e-6; tt += h) step(h, tt, fx, fz, hours, { people: null, trains: e?.trains ?? null, visible: null }, true);
@@ -1200,10 +1419,10 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   return {
     TYPES, PALETTE, routes,
     get count() { return count; }, act,
-    x, z, heading, speed: v, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
+    x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
     reset, step, trainBoxes,
     get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
-    closed, badTurn, risky, separated, stopPos, stuckLog,
+    closed, badTurn, risky, separated, stopPos, stuckLog, waitingLegally,
     explain(i) {
       pathLeader(i);
       const o = i * P; let D = -s[i]; const out = { path: Array.from(path.subarray(o, o + plen[i])), commit: commit[i], LG, LJ };

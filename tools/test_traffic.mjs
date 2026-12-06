@@ -8,7 +8,8 @@
 //   - a vehicle crossing a stop line while its lane shows red (a lane that turned red less than
 //     YELLOW_GRACE s ago is the yellow dilemma zone and allowed)
 //   - a vehicle standing on a rail crossing while the train hold is on
-//   - a vehicle stationary for more than 120 s with no red light, train hold or bus stop to wait for
+//   - a vehicle stationary for more than 120 s with no red light, train hold, bus stop or
+//     double-parked vehicle to wait for (itself or at the head of the queue it is in)
 //   - no vehicle on Commonwealth Ave by day
 // Prints a summary: vehicles spawned, mean speed, longest queue, update ms.
 
@@ -20,7 +21,7 @@ import { createSignals } from '../src/signals.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
 import { toWorld } from '../src/frame.js';
-import { createTrafficSim, trainBoxes, REASON, TYPES } from '../src/traffic-sim.js';
+import { createTrafficSim, trainBoxes, REASON, TYPES, ARTIC, ARTIC_FRONT } from '../src/traffic-sim.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -37,18 +38,31 @@ let failures = 0;
 const fail = [];
 function check(ok, label, detail = '') { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; }
 
-function overlap(sim, i, j, shrink = 0.08) {
-  const ah = sim.heading[i], bh = sim.heading[j];
-  const ahl = sim.len[i] / 2 - shrink, ahw = sim.wid[i] / 2 - shrink, bhl = sim.len[j] / 2 - shrink, bhw = sim.wid[j] / 2 - shrink;
+// a vehicle's body as boxes: one, or two for the articulated bus (front section, trailing section)
+function boxesOf(sim, i, out) {
+  out.length = 0;
+  if (sim.type[i] === ARTIC) {
+    out.push([sim.x[i], sim.z[i], sim.heading[i], ARTIC_FRONT / 2, sim.wid[i] / 2]);
+    out.push([sim.x2[i], sim.z2[i], sim.h2[i], (sim.len[i] - ARTIC_FRONT) / 2 - 0.3, sim.wid[i] / 2]);
+  } else out.push([sim.x[i], sim.z[i], sim.heading[i], sim.len[i] / 2, sim.wid[i] / 2]);
+  return out;
+}
+function obb([ax, az, ah, ahl0, ahw0], [bx, bz, bh, bhl0, bhw0], shrink) {
+  const ahl = ahl0 - shrink, ahw = ahw0 - shrink, bhl = bhl0 - shrink, bhw = bhw0 - shrink;
   const ca = Math.cos(ah), sa = Math.sin(ah), cb = Math.cos(bh), sb = Math.sin(bh);
-  const axes = [[-sa, -ca], [ca, -sa], [-sb, -cb], [cb, -sb]];
-  const dx = sim.x[j] - sim.x[i], dz = sim.z[j] - sim.z[i];
-  for (const [ux, uz] of axes) {
+  const dx = bx - ax, dz = bz - az;
+  for (const [ux, uz] of [[-sa, -ca], [ca, -sa], [-sb, -cb], [cb, -sb]]) {
     const ra = Math.abs(ahl * (-sa * ux - ca * uz)) + Math.abs(ahw * (ca * ux - sa * uz));
     const rb = Math.abs(bhl * (-sb * ux - cb * uz)) + Math.abs(bhw * (cb * ux - sb * uz));
     if (Math.abs(dx * ux + dz * uz) > ra + rb) return false;
   }
   return true;
+}
+const BA = [], BB = [];
+function overlap(sim, i, j, shrink = 0.08) {
+  boxesOf(sim, i, BA); boxesOf(sim, j, BB);
+  for (const a of BA) for (const b of BB) if (obb(a, b, shrink)) return true;
+  return false;
 }
 const trackAt = {};
 function boxOnTracks(sim, i, c) { // box i over the two tracks where road crossing c crosses them?
@@ -94,7 +108,7 @@ function run(name, lng, lat, hours, t0) {
       seen.add(id);
       const l = sim.lane[i], ss = sim.s[i];
       const pl = prevLane.get(id), ps = prevS.get(id);
-      if (pl !== undefined) {
+      if (pl !== undefined && sim.gLane[i] !== pl) { // (a lane change moves sideways, it crosses no stop line)
         const crossed = (lane, from, to) => { const st = net.lanes[lane].stop; return st && from < st.s && to >= st.s ? st : null; };
         const st = pl === l ? crossed(l, ps, ss) : crossed(pl, ps, Infinity) || crossed(l, -1, ss);
         const stLane = pl === l ? l : (crossed(pl, ps, Infinity) ? pl : l);
@@ -106,7 +120,7 @@ function run(name, lng, lat, hours, t0) {
       }
       prevLane.set(id, l); prevS.set(id, ss);
       sumV += sim.speed[i]; nV++;
-      if (sim.still[i] > STILL_LIMIT && sim.reason[i] !== REASON.red && sim.reason[i] !== REASON.rail && sim.reason[i] !== REASON.dwell) {
+      if (sim.still[i] > STILL_LIMIT && !sim.waitingLegally(i)) {
         if (sim.still[i] < STILL_LIMIT + dt * 1.5) { stuck++; if (firsts.length < 12) firsts.push(`stuck: lane ${l} s ${ss.toFixed(1)} reason ${sim.reason[i]} at ${sim.x[i].toFixed(0)},${sim.z[i].toFixed(0)}`); }
       }
     }
@@ -134,7 +148,7 @@ function run(name, lng, lat, hours, t0) {
     }
   }
   console.log(`\n${name}  (hour ${hours}, ${MINUTES} min at ${HZ} Hz)`);
-  console.log(`  vehicles ${minCount}..${maxCount}, spawned ${sim.spawned - startSpawned} after the warm start, removed stuck ${sim.removedStuck}, mean speed ${(sumV / nV).toFixed(2)} m/s, longest queue ${maxQueue}, warm start ${warmMs.toFixed(0)} ms, step ${(ms / msN).toFixed(3)} ms`);
+  console.log(`  vehicles ${minCount}..${maxCount}, spawned ${sim.spawned - startSpawned} after the warm start, removed stuck ${sim.removedStuck}, lane changes ${sim.laneChanges}, mean speed ${(sumV / nV).toFixed(2)} m/s, longest queue ${maxQueue}, warm start ${warmMs.toFixed(0)} ms, step ${(ms / msN).toFixed(3)} ms`);
   for (const f of firsts) console.log('    ' + f);
   check(overlaps === 0, `${name}: no overlapping vehicles`, `${overlaps}`);
   check(reds === 0, `${name}: no stop line crossed on red`, `${reds}`);
@@ -143,9 +157,73 @@ function run(name, lng, lat, hours, t0) {
   check(emptyMain === 0, `${name}: Commonwealth Ave never empty by day`, `${emptyMain}`);
 }
 
-run('Marsh Plaza', -71.1056, 42.35, 13, 1000);
-run('BU Bridge', -71.1105, 42.3508, 8.5, 5000);
-run('Kenmore', -71.0952, 42.3489, 18, 9000);
+if (!process.argv.includes('walkers')) run('Marsh Plaza', -71.1056, 42.35, 13, 1000);
+if (!process.argv.includes('walkers')) run('BU Bridge', -71.1105, 42.3508, 8.5, 5000);
+if (!process.argv.includes('walkers')) run('Kenmore', -71.0952, 42.3489, 18, 9000);
 if (process.argv[3] !== 'quick') run('Marsh Plaza night', -71.1056, 42.35, 2, 3000);
+
+// ---- scripted walkers ------------------------------------------------------------------------
+// One walker per crosswalk: waits 1.2 m back from the kerb end, then crosses at 1.3 m/s (on a signalized crossing
+// when it shows walk, on an unsignalized one every `period` s, without looking: the cars must give
+// way), waits at the far kerb, crosses back. Fails when a vehicle body touches a walker on the
+// roadway, or when a vehicle is held for people for more than 15 s while every walker merely stands
+// at a kerb.
+function walkersTest(name, lng, lat, hours, t0, crossIds, period = 45) {
+  const [fx, fz] = toWorld(lng, lat);
+  const sim = createTrafficSim({ net, signals, seed: 11 });
+  const W = crossIds.map((id, k) => {
+    const c = net.crossings[id], L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+    return { id, c, L, ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L, u: -1.2, dir: 1, walking: false, next: t0 + 20 + k * 7 };
+  });
+  const ob = { count: W.length, kind: new Uint8Array(W.length).fill(1), x: new Float32Array(W.length), z: new Float32Array(W.length), r: new Float32Array(W.length).fill(0.3), vx: new Float32Array(W.length), vz: new Float32Array(W.length) };
+  const env = { people: ob, trains: null, visible: () => false };
+  const place = () => W.forEach((w, k) => {
+    ob.x[k] = w.c.a[0] + w.ux * w.u; ob.z[k] = w.c.a[1] + w.uz * w.u;
+    ob.vx[k] = w.walking ? w.ux * 1.3 * w.dir : 0; ob.vz[k] = w.walking ? w.uz * 1.3 * w.dir : 0;
+  });
+  place();
+  sim.reset(t0, fx, fz, hours, env);
+  const dt = 1 / 30, steps = Math.min(MINUTES, 4) * 60 * 30;
+  let hits = 0, crossingsDone = 0, held = 0; const pedT = new Map(), notes = [];
+  for (let k = 0; k < steps; k++) {
+    const t = t0 + k * dt;
+    for (const w of W) {
+      if (!w.walking && t >= w.next) {
+        const sig = signals.crossingAt(w.id, t);
+        if (sig === null || sig === 'walk') w.walking = true;
+      }
+      if (w.walking) {
+        w.u += w.dir * 1.3 * dt;
+        if ((w.dir > 0 && w.u >= w.L + 1.2) || (w.dir < 0 && w.u <= -1.2)) { w.walking = false; w.dir = -w.dir; w.next = t + period; crossingsDone++; }
+      }
+    }
+    place();
+    sim.step(dt, t, fx, fz, hours, env);
+    const anyWalking = W.some((w) => w.walking && w.u > 0 && w.u < w.L);
+    for (let q = 0; q < sim.count; q++) {
+      const i = sim.act[q];
+      for (let p = 0; p < W.length; p++) {
+        const w = W[p];
+        if (w.u < 0.3 || w.u > w.L - 0.3) continue;
+        const dx = ob.x[p] - sim.x[i], dz = ob.z[p] - sim.z[i];
+        if (dx * dx + dz * dz > 100) continue;
+        const h = sim.heading[i], f = -dx * Math.sin(h) - dz * Math.cos(h), r = dx * Math.cos(h) - dz * Math.sin(h);
+        // (the scripted walker does not look: it walks into a vehicle that is standing still; only a
+        // vehicle moving into a walker counts)
+        if (sim.speed[i] > 0.3 && Math.abs(f) < sim.len[i] / 2 + 0.25 && Math.abs(r) < sim.wid[i] / 2 + 0.25) { hits++; if (notes.length < 4) notes.push(`hit: ${TYPES[sim.type[i]].name} on lane ${sim.lane[i]} v ${sim.speed[i].toFixed(1)} walker on crossing ${w.id}`); }
+      }
+      const id = sim.serial[i];
+      if (sim.reason[i] === REASON.ped && !anyWalking) { const v = (pedT.get(id) || 0) + dt; pedT.set(id, v); if (v > 15 && v < 15 + dt * 1.5) { held++; if (notes.length < 8) notes.push(`held: lane ${sim.lane[i]} for people only standing at the kerb`); } }
+      else pedT.delete(id);
+    }
+  }
+  console.log(`\n${name}  walkers on crossings ${crossIds.join(', ')}: ${crossingsDone} crossings walked, lane changes ${sim.laneChanges}`);
+  for (const n of notes) console.log('    ' + n);
+  check(hits === 0, `${name}: no vehicle touches a walker on the roadway`, `${hits}`);
+  check(held === 0, `${name}: nobody held more than 15 s by people only waiting at the kerb`, `${held}`);
+}
+// the busy signalized crossing at St Mary's St (and its neighbours), and an unsignalized crosswalk
+walkersTest('Walkers, St Mary\'s St', -71.1056, 42.35, 13, 2000, net.crossings.filter((c) => c.busy && c.walk).map((c) => c.id));
+walkersTest('Walkers, unsignalized', -71.1049, 42.3497, 13, 2600, net.crossings.filter((c) => c.walk && c.signal < 0 && !c.rail && !c.minor && net.lanes.some((l) => l.stop?.crossings.includes(c.id))).filter((c) => Math.hypot(c.a[0] - toWorld(-71.1049, 42.3497)[0], c.a[1] - toWorld(-71.1049, 42.3497)[1]) < 150).slice(0, 3).map((c) => c.id), 30);
 console.log(failures ? `\n${failures} check(s) failed` : '\nall traffic checks passed');
 process.exit(failures ? 1 : 0);
