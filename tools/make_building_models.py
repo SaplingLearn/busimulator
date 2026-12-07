@@ -2001,6 +2001,26 @@ PLAIN.update({
 # Plain materials of the blocks agent, names prefixed blk_ (docs/plan-facade-pass.md).
 # Only that agent edits between this line and the closing brace.
 PLAIN.update({
+    "blk_granite": (138, 138, 134),     # base courses, plinths, steps (granite #8A8C8A / #8E9093, b5 8a, 8c)
+    "blk_frame": (46, 46, 46),          # storefront frames and mullions, dark slim (#2E2E2E, facades.json terrace)
+    "blk_frame_white": (238, 236, 230), # white-painted window frames (Myles Standish floors 3-9, b5 10)
+    "blk_bulkhead": (58, 58, 56),       # storefront bulkheads (#3A3A38, b5 8a Type E)
+    "blk_sign": (50, 50, 48),           # blank sign bands, as flat colour fields: never lettered
+    "blk_sign_red": (140, 47, 40),
+    "blk_sign_blue": (31, 58, 95),
+    "blk_sign_green": (46, 72, 60),
+    "blk_leaf": (60, 44, 36),           # panelled door leaves
+    "blk_panel": (78, 60, 50),          # their raised panels
+    "blk_service": (96, 108, 100),      # flush painted metal service doors, grey-green (facades.json row 9)
+    "blk_slat": (72, 72, 70),           # roller-door slats
+    "blk_iron": (28, 28, 28),           # security grilles and tie rods (#1C1C1C)
+    "blk_vent": (150, 152, 154),        # roof vents and hoods
+    "blk_unit": (184, 186, 184),        # condensing units
+    "blk_copper": (94, 127, 110),       # patinated copper lanterns (#5E7F6E, CFA, b5 8b)
+    "blk_relief": (214, 207, 192),      # blank relief panels (BU Academy #D6CFC0, b5 10)
+    "blk_gfrc": (142, 142, 139),        # CILSE's grey floor-line cuts (#8E8E8B, b5 8a)
+    "blk_band": (216, 210, 196),        # Myles Standish's limestone band (#D8D2C4, b5 10)
+    "blk_cornice_dark": (78, 70, 64),   # shallow dark cornice band (facades.json Newbury terrace)
 })
 
 
@@ -2624,7 +2644,8 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude):
                         if key:
                             party = True
                             neighbour_h = max(neighbour_h, ctx.heights.get(key, y1))
-            info.append({"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": nrm, "mid": mid, "party": party, "outer": ri == 0})
+            info.append({"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": nrm, "mid": mid, "party": party, "outer": ri == 0,
+                         "st": []})  # st: the windowed storeys (k, band, y0, y1, bays), for blk_facade
             first = 0
             if party:
                 # Blank party wall up to the neighbour's roof; windows again where we rise above it.
@@ -2649,6 +2670,7 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude):
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], (u0, u1, vb, vt))
                 if u0 == 0.0:
                     light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], int(u1), nrm, floor=k)
+                    info[-1]["st"].append((k, band, ys[k], ys[k + 1], int(u1)))
     return info, ys
 
 
@@ -2799,6 +2821,9 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
             if top - ch > y_roof:
                 mesh.wall("wall_" + family, ro[i], ro[j], y_roof, top - ch)
             if v.cornice:
+                if lip >= 0.3 and family != "glass" and not getattr(v, "blk_off", False):   # blocks: a bed moulding under the cornice
+                    blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - ch - 0.2, top - ch, lip * 0.45,
+                             ends=False, top=False, bottom=True)
                 mesh.wall(trim, rc[i], rc[j], top - ch, top)
                 # soffit under the lip (faces down)
                 mesh.face(trim, [(ro[i][0], top - ch, -ro[i][1]), (ro[j][0], top - ch, -ro[j][1]),
@@ -2808,6 +2833,8 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
             else:
                 mesh.wall("wall_" + family, ro[i], ro[j], top - ch, top)
+                if not getattr(v, "blk_off", False):   # blocks: a coping on the plain parapet
+                    blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - 0.14, top, 0.06, ends=False, bottom=True)
                 mesh.face(trim, [(ro[i][0], top, -ro[i][1]), (ro[j][0], top, -ro[j][1]),
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
             # inner face of the parapet (faces into the roof)
@@ -2837,6 +2864,8 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
 
 def add_mech(mesh, v, rings, y_roof, rng):
     """Rooftop plant on tall flat roofs: boxes at the most interior points of the roof."""
+    if not getattr(v, "blk_off", False):
+        blk_roof(mesh, v, rings, y_roof, rng)
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(h)) for h in rings[1:])
     if v.top < 14 or area < 150:
         return
@@ -3013,7 +3042,7 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges):
     return y0 + r
 
 
-def add_door(mesh, v, e, y_floor, kind, rng):
+def add_door(mesh, v, e, y_floor, kind, rng, canopy=None):
     a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     t = 0.5 if kind != "row" else (0.78 if h32(v.key + "d") % 2 else 0.22)
@@ -3027,19 +3056,30 @@ def add_door(mesh, v, e, y_floor, kind, rng):
     w = min(w, L * 0.3)
     _, _, _, family, cornice, _ = facade_mats(v)
     trim = CORNICE_MAT[cornice] if family != "glass" else "trim_metal"
-    # surround, then the door leaf in front of it
-    mesh.box(trim, (c[0] + nrm[0] * 0.08, c[1] + nrm[1] * 0.08), eu, w + 0.3, 0.12, y_floor, y_floor + hgt + 0.35, top_mat=trim)
-    leaf = "glass_dark" if kind == "big" or family in ("glass", "modern", "concrete") else "door"
-    mesh.box(leaf, (c[0] + nrm[0] * 0.18, c[1] + nrm[1] * 0.18), eu, w, 0.06, y_floor, y_floor + hgt, top_mat=leaf)
-    if kind == "big" or family in ("glass", "modern", "concrete"):
-        mesh.box("trim_metal", (c[0] + nrm[0] * 0.9, c[1] + nrm[1] * 0.9), eu, w + 1.0, 0.85,
-                 y_floor + hgt + 0.4, y_floor + hgt + 0.7, top_mat="trim_metal", bottom=True)
     if kind == "row":
+        # surround, then the door leaf in front of it
+        mesh.box(trim, (c[0] + nrm[0] * 0.08, c[1] + nrm[1] * 0.08), eu, w + 0.3, 0.12, y_floor, y_floor + hgt + 0.35, top_mat=trim)
+        mesh.box("door", (c[0] + nrm[0] * 0.18, c[1] + nrm[1] * 0.18), eu, w, 0.06, y_floor, y_floor + hgt, top_mat="door")
         # stoop: three stone steps up to the raised parlour floor
         for k in range(4):
             depth = 0.35 * (4 - k)
             cc = (c[0] + nrm[0] * (0.2 + depth / 2), c[1] + nrm[1] * (0.2 + depth / 2))
             mesh.box("stone", cc, eu, w + 0.35, depth / 2, -0.1, y_floor * (k + 1) / 4, top_mat="stone")
+        return c
+    # blocks: a surround of two jambs and a head with a cornice, the leaf set back between them with
+    # raised panels (or glazed on the big, glass and concrete buildings), a transom light, a step,
+    # and a flat canopy on tie rods where the building has one
+    glazed = kind == "big" or family in ("glass", "modern", "concrete")
+    hw = w * 0.72
+    door_h = min(2.4, hgt - 0.45)
+    blk_doorway(mesh, a, b, nrm, t, hw, y_floor, door_h, "blk_leaf", trim, glazed=glazed, transom=y_floor + hgt)
+    p = (c[0] - eu[0] * (hw + 0.42), c[1] - eu[1] * (hw + 0.42))
+    q = (c[0] + eu[0] * (hw + 0.42), c[1] + eu[1] * (hw + 0.42))
+    if family != "glass":
+        blk_slab(mesh, trim, p, q, nrm, y_floor + hgt + 0.22, y_floor + hgt + 0.36, 0.26, bottom=True)
+    blk_steps(mesh, a, b, nrm, t, hw + 0.3, 1, rise=0.14, tread=0.4)
+    if canopy or (canopy is None and glazed):
+        blk_canopy(mesh, a, b, nrm, t, hw + 1.0, y_floor + hgt + 0.45, depth=1.7)
     return c
 
 
@@ -3106,6 +3146,15 @@ def add_fins(mesh, v, info, ys, y_eave):
     spacing, depth, width, mat, fy0, fy1 = v.fins
     y0 = (ys[1] if v.ground else ys[0]) if fy0 is None else fy0
     y1 = y_eave if fy1 is None else fy1
+    nf = blk_note(v).get("fins")
+    if nf:
+        # the survey's U-channel fins (CILSE) and the grey cuts at each floor line
+        width, depth = nf
+        for e in info:
+            if e["party"] or e["L"] < spacing:
+                continue
+            for y in ys[1:-1]:
+                blk_slab(mesh, "blk_gfrc", e["a"], e["b"], e["n"], y - 0.18, y + 0.12, 0.03, ends=False, top=True)
     for e in info:
         if e["party"] or e["L"] < spacing:
             continue
@@ -3137,6 +3186,571 @@ def add_arcade(mesh, v, info, fronts, ys):
         b2 = (b[0] + nrm[0] * 0.8, b[1] + nrm[1] * 0.8)
         mesh.wall(trim, a2, b2, h, h + 0.6)
         mesh.face(trim, [(a[0], h, -a[1]), (b[0], h, -b[1]), (b2[0], h, -b2[1]), (a2[0], h, -a2[1])])
+
+
+# ------------------------------------------------------------------------------------------------
+# Facade pass, blocks: depth for every generic building (build_volume) and the apt, shop and auto
+# street types. Small pieces go on mesh.detail, pieces that shape the outline on the mesh itself.
+# Ground-level pieces stay within BLK_PROUD of the wall, so the collision outline (the footprint
+# padded by WALL_OUT + 0.15 m) still covers them and nothing narrows a sidewalk; only steps under
+# 0.4 m, and things above head height, reach further out.
+# ------------------------------------------------------------------------------------------------
+
+BLK_PROUD = 0.14      # m: the most a piece between 0.4 and 1.6 m stands off the wall
+BLK_FRAME_D = 0.135   # storefront mullions and frames: in front of the lit quads (0.12)
+BLK_SIGNS = ("blk_sign", "blk_sign_red", "blk_sign_blue", "blk_sign_green")
+# Bands whose windows have round or pointed heads (their registered rectangle stops at the spring).
+BLK_ARCHED = {B_LIME, B_LIME_GROUND, B_HOTEL_BASE, B_LANCET, B_TUDOR, B_TRACERY}
+
+# What the survey says about particular buildings, by OSM id [checklist row]. Anything a building
+# here does not list gets the generic treatment of its type. Keys:
+#   granite   height (m) of a granite base course, or "two" for floors 1-2
+#   courses   "front": a string course at every storey line of the street fronts
+#   sills     True: continuous sill courses at the upper storey lines
+#   band      a stone band at the top storey line
+#   cornice   False: no cornice (a plain parapet with a coping)
+#   cornice_mat, lip: a different cornice
+#   consoles  brackets under the cornice on the street fronts
+#   frames    (lower floors material, upper floors material, first upper floor)
+#   canopies  a flat canopy over the entrance on this many street fronts
+#   arcade    the ground storey's display arcade: piers with capital blocks, four-centred heads, lanterns
+#   ground    replace a storefront ground storey with this band (no shop there)
+#   grilles   iron bars over the ground-storey windows
+#   service   a flush metal service door with a two-step stoop, centred
+#   plant     (width, depth, height): one big rooftop plant box
+#   relief    blank relief panels in the frieze of the street fronts
+#   fins      (width, depth) of the fins, and grey floor-line strips
+#   nameband  a blank name band over the entrance
+BLK_NOTES = {
+    # [26] Myles Standish Hall, 610 Beacon St (b5 10, 8c): granite base on floors 1-2, black frames
+    # on 1-2 and white on 3-9, restored storefronts with a canopy at both entrances (Beacon St and
+    # Bay State Rd), no cornice, a stone band as the crowning element.
+    "way/29557600": dict(granite="two", frames=("blk_frame", "blk_frame_white", 2), canopies=2, cornice=False, band=True),
+    # [84] Hotel Buckminster (b5 8a): granite base, entablature with consoles.
+    "way/286531247": dict(granite=1.0, consoles=True),
+    # [78] 536 Comm Ave "Charlesview" (b5 8a): string courses and a parapet, a stone entrance surround.
+    "way/29806578": dict(courses="front"),
+    # [180] CFA, the Admiral Building (b5 8b, 10; OPEN-ITEMS h5): a Tudor-arch display arcade along
+    # the ground floor, capitals as plain blocks, copper lanterns.
+    "way/29680728": dict(arcade=True),
+    # [9, 6] 531 Newbury St (facades.json terrace newbury_531_block_north): no retail; stone sill
+    # courses at the middle and upper floors, a shallow dark cornice band and a plain brick parapet,
+    # black steel grilles over the ground-floor windows, a centred grey-green service door on a
+    # two-step stoop.
+    "way/825276170": dict(ground="brick", sills=True, cornice_mat="blk_cornice_dark", lip=0.18, grilles=True, service=True),
+    "way/825276177": dict(ground="brick", sills=True, cornice_mat="blk_cornice_dark", lip=0.18, grilles=True),
+    # [95] Metcalf (b5 8a, 10; OPEN-ITEMS h3): a two-storey HVAC box on the roof (size ESTIMATE).
+    "way/29638497": dict(plant=(16.0, 10.0, 6.5)),
+    # [173] BU Academy (b5 10; OPEN-ITEMS h8): carved shells and aquatic relief, as blank panels.
+    "way/29922737": dict(relief=True),
+    # [116] CILSE (b5 8a; OPEN-ITEMS h10): U-channel fins ~0.10 m wide projecting 0.36 m, grey cuts at
+    # each floor.
+    "way/337489367": dict(fins=(0.10, 0.36)),
+    # [195] SHA, 928 Comm Ave (b5 8b): a blank name band over the entrance.
+    "way/1189678822": dict(nameband=True),
+}
+
+
+def blk_note(v):
+    return BLK_NOTES.get(v.key.split("#")[0], {})
+
+
+def blk_at(a, b, t, nrm, off=0.0):
+    return (a[0] + (b[0] - a[0]) * t + nrm[0] * off, a[1] + (b[1] - a[1]) * t + nrm[1] * off)
+
+
+def blk_slab(mesh, mat, p, q, nrm, y0, y1, d, back=0.0, ends=True, top=True, bottom=False, front=True):
+    """A moulding or post standing on the wall line p -> q: its face d m proud, its back `back` m
+    proud (outward normal nrm, to the right of p -> q). Only the faces asked for."""
+    if dist(p, q) < 0.01 or y1 - y0 < 0.005:
+        return
+    p0 = (p[0] + nrm[0] * back, p[1] + nrm[1] * back)
+    q0 = (q[0] + nrm[0] * back, q[1] + nrm[1] * back)
+    p1 = (p[0] + nrm[0] * d, p[1] + nrm[1] * d)
+    q1 = (q[0] + nrm[0] * d, q[1] + nrm[1] * d)
+    if front:
+        mesh.wall(mat, p1, q1, y0, y1)
+    if top:
+        mesh.face(mat, [(p1[0], y1, -p1[1]), (q1[0], y1, -q1[1]), (q0[0], y1, -q0[1]), (p0[0], y1, -p0[1])])
+    if bottom:
+        mesh.face(mat, [(p0[0], y0, -p0[1]), (q0[0], y0, -q0[1]), (q1[0], y0, -q1[1]), (p1[0], y0, -p1[1])])
+    if ends:
+        mesh.wall(mat, p0, p1, y0, y1)
+        mesh.wall(mat, q1, q0, y0, y1)
+
+
+def blk_post(mesh, mat, a, b, t, nrm, hw, y0, y1, d, top=False):
+    """A vertical post (mullion, pier, jamb) centred at t along a -> b, half width hw (m)."""
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    blk_slab(mesh, mat, (c[0] - eu[0] * hw, c[1] - eu[1] * hw), (c[0] + eu[0] * hw, c[1] + eu[1] * hw), nrm, y0, y1, d, top=top)
+
+
+def blk_trim(v):
+    _, _, _, family, cornice, _ = facade_mats(v)
+    return "trim_metal" if family == "glass" else CORNICE_MAT[cornice]
+
+
+def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=None):
+    """Sills and lintels (and optionally a proud frame) around every painted window of one storey of
+    one wall, at the rectangles the band registered (the window rule of docs/plan-facade-pass.md):
+    the sill under the painted frame, the lintel over it, the frame on the painted frame itself."""
+    rects = WINDOWS.get(band)
+    if not rects or band in CURTAIN_BANDS or nb < 1:
+        return
+    if band in BLK_ARCHED:   # round or pointed heads: a flat lintel or frame head would cut the arch
+        lintel = False
+    a, b, nrm = e["a"], e["b"], e["n"]
+    h = y1 - y0
+    for i in range(nb):
+        for (x0, py0, x1, py1) in rects:
+            fw = 3
+            ys0 = y1 - h * (py1 + fw) / BAND_H          # bottom of the painted frame
+            ys1 = y1 - h * (py0 - fw) / BAND_H          # top of the painted frame
+            if sill:
+                p = blk_at(a, b, (i + (x0 - fw - 4) / TEX_W) / nb, nrm)
+                q = blk_at(a, b, (i + (x1 + fw + 4) / TEX_W) / nb, nrm)
+                blk_slab(mesh, trim, p, q, nrm, ys0 - h * 4 / BAND_H, ys0, 0.09, bottom=True, ends=False)
+            if lintel:
+                p = blk_at(a, b, (i + (x0 - fw - 3) / TEX_W) / nb, nrm)
+                q = blk_at(a, b, (i + (x1 + fw + 3) / TEX_W) / nb, nrm)
+                blk_slab(mesh, trim, p, q, nrm, ys1, ys1 + h * 5 / BAND_H, 0.05, top=False, bottom=True, ends=False)
+            if frame:
+                # jambs and head on the painted frame, 6 cm proud: they never cover the lit glass
+                fx = fw / TEX_W / nb
+                for x in (x0, x1):
+                    t = (i + x / TEX_W) / nb
+                    t0, t1 = (t - fx, t) if x == x0 else (t, t + fx)
+                    blk_slab(mesh, frame, blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm), nrm, ys0, ys1, 0.06, top=False)
+                if band in BLK_ARCHED:
+                    continue
+                blk_slab(mesh, frame, blk_at(a, b, (i + (x0 - fw) / TEX_W) / nb, nrm), blk_at(a, b, (i + (x1 + fw) / TEX_W) / nb, nrm),
+                         nrm, ys1 - h * fw / BAND_H, ys1, 0.06, top=False, bottom=True, ends=False)
+
+
+def blk_grilles(mesh, band, e, y0, y1, nb):
+    """Plain black steel bars over the painted ground-storey windows (in front of the lit quad)."""
+    rects = WINDOWS.get(band)
+    if not rects:
+        return
+    a, b, nrm = e["a"], e["b"], e["n"]
+    h = y1 - y0
+    for i in range(nb):
+        for (x0, py0, x1, py1) in rects:
+            yb, yt = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
+            k = max(3, int((x1 - x0) / 8))
+            for m in range(1, k):
+                blk_post(mesh, "blk_iron", a, b, (i + (x0 + (x1 - x0) * m / k) / TEX_W) / nb, nrm, 0.012, yb, yt, 0.13)
+            for y in (yb + 0.05, yt - 0.05):
+                blk_slab(mesh, "blk_iron", blk_at(a, b, (i + x0 / TEX_W) / nb, nrm), blk_at(a, b, (i + x1 / TEX_W) / nb, nrm),
+                         nrm, y - 0.02, y + 0.02, 0.13, ends=False, top=False)
+
+
+def blk_doorway(mesh, a, b, nrm, t, hw, y_floor, hgt, leaf, trim, glazed=False, transom=None, panels=True):
+    """A door: two jambs and a head on the wall, a leaf set back between them (so the opening reads
+    recessed), raised panels or a glazed leaf with a mid rail, and a transom light above."""
+    L = dist(a, b)
+    dm = mesh.detail
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    jw = 0.18
+    top = y_floor + hgt
+    head = top if transom is None else transom
+    for s in (-1, 1):
+        cc = (c[0] + eu[0] * s * (hw + jw / 2), c[1] + eu[1] * s * (hw + jw / 2))
+        blk_slab(dm, trim, (cc[0] - eu[0] * jw / 2, cc[1] - eu[1] * jw / 2), (cc[0] + eu[0] * jw / 2, cc[1] + eu[1] * jw / 2),
+                 nrm, y_floor, head, BLK_PROUD, top=False)
+    p = (c[0] - eu[0] * (hw + jw), c[1] - eu[1] * (hw + jw))
+    q = (c[0] + eu[0] * (hw + jw), c[1] + eu[1] * (hw + jw))
+    blk_slab(dm, trim, p, q, nrm, head, head + 0.22, BLK_PROUD + 0.02, bottom=True)
+    # the opening's reveal: a soffit under the head and the leaf 2 cm off the wall
+    p = (c[0] - eu[0] * hw, c[1] - eu[1] * hw)
+    q = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
+    blk_slab(dm, "blk_frame" if glazed else leaf, p, q, nrm, y_floor, top, 0.02, ends=False, top=False)
+    if transom is not None and transom - top > 0.25:
+        blk_slab(dm, "blk_frame", p, q, nrm, top, top + 0.08, 0.05, ends=False, bottom=True)
+        blk_slab(dm, "glass_dark", p, q, nrm, top + 0.08, transom, 0.025, ends=False, top=False)
+    if glazed:
+        # a glazed pair: dark glass with a frame, a meeting stile and a push bar rail
+        blk_slab(dm, "glass_dark", (p[0] + eu[0] * 0.08, p[1] + eu[1] * 0.08), (q[0] - eu[0] * 0.08, q[1] - eu[1] * 0.08),
+                 nrm, y_floor + 0.25, top - 0.1, 0.03, ends=False, top=False)
+        blk_post(dm, "blk_frame", p, q, 0.5, nrm, 0.04, y_floor, top, 0.05)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_floor + 0.95, y_floor + 1.05, 0.05, ends=False, bottom=True)
+    elif panels:
+        # four raised panels (two for a narrow leaf) and a muntin
+        cols = 2 if hw > 0.45 else 1
+        for ci in range(cols):
+            for (f0, f1) in ((0.1, 0.42), (0.52, 0.9)):
+                u0 = ci / cols + 0.12 / cols
+                u1 = (ci + 1) / cols - 0.12 / cols
+                pp = (p[0] + (q[0] - p[0]) * u0, p[1] + (q[1] - p[1]) * u0)
+                qq = (p[0] + (q[0] - p[0]) * u1, p[1] + (q[1] - p[1]) * u1)
+                blk_slab(dm, "blk_panel", pp, qq, nrm, y_floor + (top - y_floor) * f0, y_floor + (top - y_floor) * f1, 0.05, back=0.02)
+    return c
+
+
+def blk_steps(mesh, a, b, nrm, t, hw, n, rise=0.16, tread=0.32, mat="blk_granite"):
+    """n low steps up to a door (the top one at n * rise), standing on the pavement."""
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    for k in range(n):
+        d = tread * (n - k) + 0.02
+        p = (c[0] - eu[0] * hw, c[1] - eu[1] * hw)
+        q = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
+        blk_slab(mesh, mat, p, q, nrm, -0.2, rise * (k + 1), d)
+
+
+def blk_canopy(mesh, a, b, nrm, t, hw, y, depth=1.6, mat="trim_metal"):
+    """A flat entrance canopy on two tie rods to the wall above (no lettering)."""
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    p = (c[0] - eu[0] * hw, c[1] - eu[1] * hw)
+    q = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
+    blk_slab(mesh, mat, p, q, nrm, y, y + 0.22, depth, bottom=True)
+    for s in (-1, 1):
+        base = (c[0] + eu[0] * s * hw * 0.8, c[1] + eu[1] * s * hw * 0.8)
+        tip = (base[0] + nrm[0] * (depth - 0.15), base[1] + nrm[1] * (depth - 0.15))
+        y0, y1 = y + 0.22, y + 0.22 + depth * 0.7
+        pts = [(tip[0] - eu[0] * 0.02, y0, -(tip[1] - eu[1] * 0.02)), (tip[0] + eu[0] * 0.02, y0, -(tip[1] + eu[1] * 0.02)),
+               (base[0] + eu[0] * 0.02, y1, -(base[1] + eu[1] * 0.02)), (base[0] - eu[0] * 0.02, y1, -(base[1] - eu[1] * 0.02))]
+        mesh.detail.face("blk_iron", pts)
+        mesh.detail.face("blk_iron", pts[::-1])
+
+
+def blk_shopfront(mesh, v, e, y0, y1, nb, door, sign, trim, gaps=None, cap=True):
+    """Storefront kit over a painted B_SHOP storey (sign band rows 0-12, glass 12-58, kick plate
+    58-64, a mullion at x 0 and 64 of every bay): a blank sign board with a cornice cap, slim dark
+    mullions and a transom bar, a bulkhead, pilasters at the ends, and the entry (door: bay index or
+    None) with its frame set back between the mullions."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    h = y1 - y0
+    y_sign = y1 - h * 12 / BAND_H
+    y_kick = y1 - h * 58 / BAND_H
+    y_tr = y_sign - min(0.7, h * 0.16)
+    # sign board (blank colour field) and the cornice over it, on the main mesh: seen from afar
+    blk_slab(mesh, sign, a, b, nrm, y_sign + 0.04, y1 - 0.06, 0.1, bottom=True)
+    if cap:
+        blk_slab(mesh, trim, a, b, nrm, y1 - 0.06, y1 + 0.14, 0.24, bottom=True)
+    blk_slab(dm, "blk_frame", a, b, nrm, y_sign - 0.04, y_sign + 0.04, BLK_FRAME_D, ends=False, bottom=True)
+    blk_slab(dm, "blk_frame", a, b, nrm, y_tr - 0.035, y_tr + 0.035, BLK_FRAME_D, ends=False, bottom=True)
+    dt = None
+    if door is not None:
+        dt = ((door + 3 / TEX_W) / nb, (door + 61 / TEX_W) / nb)   # the left lite of that bay
+    # bulkhead, broken at the door
+    cuts = sorted(([dt] if dt else []) + list(gaps or []))
+    spans, s0 = [], 0.0
+    for c0, c1 in cuts:
+        spans.append((s0, c0))
+        s0 = c1
+    spans.append((s0, 1.0))
+    for s0, s1 in spans:
+        if (s1 - s0) * L > 0.1:
+            blk_slab(mesh, "blk_bulkhead", blk_at(a, b, s0, nrm), blk_at(a, b, s1, nrm), nrm, y0, y_kick + 0.04, 0.1)
+    for i in range(nb):
+        for x in (0, 64):
+            t = (i + (x + 1.5) / TEX_W) / nb
+            if (i == 0 and x == 0) or any(c0 - 0.1 / L < t < c1 + 0.1 / L for c0, c1 in cuts):
+                continue
+            blk_post(dm, "blk_frame", a, b, t, nrm, 0.04, y_kick, y_sign, BLK_FRAME_D)
+    for t in (0.0, 1.0):   # pilasters at the ends of the front
+        tt = min(max(t, 0.3 / L), 1 - 0.3 / L)
+        blk_post(mesh, trim, a, b, tt, nrm, 0.3, y0, y1 - 0.06, BLK_PROUD, top=False)
+    if dt:
+        hw = (dt[1] - dt[0]) * L / 2
+        blk_doorway(mesh, a, b, nrm, (dt[0] + dt[1]) / 2, min(hw - 0.12, 0.55), -0.05, 2.25, "blk_frame", "blk_frame",
+                    glazed=True, transom=y_tr - 0.035)
+        blk_steps(mesh, a, b, nrm, (dt[0] + dt[1]) / 2, hw, 1, rise=0.1, tread=0.35)
+
+
+def blk_arcade(mesh, v, e, y0, y1, nb, trim):
+    """CFA's ground-storey display arcade (survey b5 8b): a pier at every bay line with a plain
+    capital block, a four-centred (Tudor) head over each bay as flat spandrels, and a copper lantern
+    on every other pier. No carving: the capitals are plain blocks (OPEN-ITEMS h5)."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    h = y1 - y0
+    w = L / nb
+    hw = min(0.45, w * 0.08)
+    ycap = y1 - h * 22 / BAND_H
+
+    def y_of(row):
+        return y1 - h * row / BAND_H
+    for i in range(nb + 1):
+        t = min(max(i / nb, (hw + 0.02) / L), 1 - (hw + 0.02) / L)
+        blk_post(mesh, trim, a, b, t, nrm, hw, y0, ycap, BLK_PROUD, top=False)
+        blk_post(mesh, trim, a, b, t, nrm, hw + 0.1, ycap, ycap + 0.38, BLK_PROUD + 0.08, top=True)
+        if i % 2 == 1 and i < nb:
+            blk_post(dm, "blk_copper", a, b, t, nrm, 0.13, ycap - 1.0, ycap - 0.45, BLK_PROUD + 0.34, top=True)
+    # spandrels: the bay's opening is a low four-centred arch from pier to pier
+    xs = hw / w * TEX_W
+    for i in range(nb):
+        for side in (-1, 1):
+            # counter-clockwise seen from the street, starting at the bay's top corner (a fan from there)
+            # (the arch clears the painted round head, which rises to row 4 between x 42 and 86)
+            pts2 = [(xs, 2), (xs, 32), (26, 19), (38, 10), (52, 6.2), (64, 5.4), (64, 2)]
+            if side == 1:
+                pts2 = [(TEX_W - xs, 2), (64, 2), (64, 5.4), (76, 6.2), (90, 10), (102, 19), (TEX_W - xs, 32)]
+            pts = []
+            for x, r in pts2:
+                p = blk_at(a, b, (i + x / TEX_W) / nb, nrm, 0.08)
+                pts.append((p[0], y_of(r), -p[1]))
+            mesh.face(trim, pts)
+        blk_slab(mesh, trim, blk_at(a, b, i / nb, nrm), blk_at(a, b, (i + 1) / nb, nrm), nrm, y_of(2), y_of(2) + 0.12, 0.12, ends=False)
+
+
+def blk_showroom(mesh, e, y0, y1, nb, trim, door=None, gaps=None):
+    """The auto row's showroom storey over the painted B_ORD_SHOW band (cream piers at the bay ends,
+    a fascia over rows 0-9, a steel frame with a transom of small lites at rows 13-20, display glass
+    22-56 with mullions at x 45 and 82, a dark bulkhead line, a cream base): the piers stand proud,
+    the glass reads set behind them (b5 8b Type A)."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    h = y1 - y0
+    w = L / nb
+
+    def y_of(row):
+        return y1 - h * row / BAND_H
+    hw = w * 11 / TEX_W
+    gaps = gaps or []
+    for i in range(nb + 1):
+        t = min(max(i / nb, (hw + 0.02) / L), 1 - (hw + 0.02) / L)
+        if any(g0 - hw / L < t < g1 + hw / L for g0, g1 in gaps):
+            continue
+        blk_post(mesh, trim, a, b, t, nrm, hw, y0, y_of(9), 0.12, top=False)
+    blk_slab(mesh, trim, a, b, nrm, y_of(10), y_of(10) + 0.2, 0.2, bottom=True)
+    for i in range(nb):
+        if any(g0 < (i + 1) / nb and g1 > i / nb for g0, g1 in gaps):
+            continue
+        p = blk_at(a, b, (i + 11 / TEX_W) / nb, nrm)
+        q = blk_at(a, b, (i + 117 / TEX_W) / nb, nrm)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_of(22), y_of(20), BLK_FRAME_D, ends=False, bottom=True)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_of(13), y_of(11), BLK_FRAME_D, ends=False, bottom=True)
+        if i == door:
+            dt = ((i + 14 / TEX_W) / nb, (i + 44 / TEX_W) / nb)
+            blk_slab(dm, "blk_bulkhead", blk_at(a, b, dt[1], nrm), q, nrm, y_of(58.5), y_of(55.5), 0.08, bottom=True)
+            blk_slab(dm, trim, blk_at(a, b, dt[1], nrm), q, nrm, y0, y_of(58.5), 0.05)
+            blk_doorway(mesh, a, b, nrm, (dt[0] + dt[1]) / 2, min(0.55, (dt[1] - dt[0]) * L / 2 - 0.15), -0.05, 2.4,
+                        "blk_frame", "blk_frame", glazed=True, transom=y_of(22) - 0.05)
+        else:
+            blk_slab(dm, "blk_bulkhead", p, q, nrm, y_of(58.5), y_of(55.5), 0.08, bottom=True)
+            blk_slab(dm, trim, p, q, nrm, y0, y_of(58.5), 0.05)
+        for x in (45, 82):
+            if i == door and x == 45:
+                continue
+            blk_post(dm, "blk_frame", a, b, (i + (x + 1) / TEX_W) / nb, nrm, 0.03, y_of(56), y_of(22), BLK_FRAME_D)
+        for x in range(13 + 13, 115, 13):
+            tt = (i + (x + 1) / TEX_W) / nb
+            blk_slab(dm, "blk_frame", blk_at(a, b, tt - 0.02 / L, nrm), blk_at(a, b, tt + 0.02 / L, nrm), nrm, y_of(20), y_of(13),
+                     BLK_FRAME_D, ends=False, top=False)
+
+
+def blk_storey_policy(front, k):
+    """(sills?, lintels?) for storey k: a street front gets sills up to the eighth storey and
+    lintels on the lowest three; the other open walls only on the ground storey; party walls
+    nothing (the detail allowance of docs/plan-facade-pass.md, spent where a walking player looks)."""
+    if front:
+        return k <= 7, k <= 2
+    return k == 0, k == 0
+
+
+def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
+    """Depth for a generic building's walls (build_volume): base course, string course, sills and
+    lintels, storefronts, entrances' neighbours, and what BLK_NOTES says about this building."""
+    note = blk_note(v)
+    _, _, _, family, cornice, _ = facade_mats(v)
+    trim = blk_trim(v)
+    dm = mesh.detail
+    front_ids = {id(e) for e in fronts[:2]}
+    masonry = family in ("brick", "brownstone", "limestone", "buff")
+    sign = BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
+    top = y_eave + v.parapet
+    ch = getattr(v, "cornice_h", None) or (0.35 if family == "glass" else 0.55)
+    lip = getattr(v, "lip", None) or (0.15 if family == "glass" else 0.4)
+    shop_front = None
+    for e in info:
+        if e["party"] or not e["outer"] or e["L"] < 1.0:
+            continue
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        front = id(e) in front_ids
+        st = e.get("st", [])
+        shop = bool(v.ground and st and st[0][0] == 0 and st[0][1] == B_SHOP)
+        if v.ground and not shop and family not in ("glass", "metal"):
+            gh = 0.95 if note.get("granite") == "two" else note.get("granite", 0.38)
+            blk_slab(dm, "blk_granite" if family != "concrete" else trim, a, b, nrm, -0.2, gh, 0.06, ends=False)
+            blk_slab(dm, "blk_granite" if family != "concrete" else trim, a, b, nrm, gh - 0.06, gh, 0.09, ends=False)
+            if note.get("granite") == "two" and len(ys) > 3:
+                blk_slab(mesh, "blk_granite", a, b, nrm, ys[2] - 0.14, ys[2] + 0.14, 0.1, ends=False, bottom=True)
+        if v.ground and masonry and len(ys) > 3 and not shop:
+            blk_slab(dm, trim, a, b, nrm, ys[1] - 0.1, ys[1] + 0.12, 0.08, ends=False, bottom=True)
+        if note.get("courses") == "front" and front:
+            for y in ys[2:-1]:
+                blk_slab(dm, trim, a, b, nrm, y - 0.08, y + 0.1, 0.07, ends=False, bottom=True)
+        if note.get("band") and len(ys) > 3:
+            blk_slab(mesh, "blk_band", a, b, nrm, ys[-2] - 0.25, ys[-2] + 0.25, 0.1, bottom=True)
+        for (k, band, y0, y1, nb) in st:
+            if shop and k == 0:
+                continue
+            if note.get("arcade") and k == 0 and front:
+                blk_arcade(mesh, v, e, y0, y1, nb, trim)
+                continue
+            if note.get("sills") and k >= 1 and WINDOWS.get(band):
+                py1 = max(r[3] for r in WINDOWS[band])
+                ysl = y1 - (y1 - y0) * (py1 + 3) / BAND_H
+                blk_slab(dm, trim, a, b, nrm, ysl - 0.12, ysl, 0.07, ends=False, bottom=True)
+            sill, lintel = blk_storey_policy(front, k)
+            if not sill:
+                continue
+            frame = None
+            if note.get("frames") and front:
+                lo, hi, first = note["frames"]
+                frame = lo if k < first else hi
+            blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, sill=not note.get("sills") or k == 0, frame=frame)
+            if note.get("grilles") and k == 0:
+                blk_grilles(dm, band, e, y0, y1, nb)
+        if shop and st[0][4] >= 1:
+            door = None
+            if fronts and e is fronts[0] and v.door:
+                door = st[0][4] // 2
+                shop_front = e
+            blk_shopfront(mesh, v, e, st[0][2], st[0][3], st[0][4], door, sign, trim)
+        if front and note.get("relief") and st:
+            k, band, y0, y1, nb = st[-1]
+            h = y1 - y0
+            for i in range(nb):
+                p = blk_at(a, b, (i + 36 / TEX_W) / nb, nrm)
+                q = blk_at(a, b, (i + 92 / TEX_W) / nb, nrm)
+                blk_slab(dm, "blk_relief", p, q, nrm, y1 - h * 16 / BAND_H, y1 - h * 4 / BAND_H, 0.06)
+        if front and (note.get("consoles") or getattr(v, "otype", None) == "apt") and v.cornice:
+            n = max(2, int(L / 1.4))
+            for m in range(n + 1):
+                t = min(max(m / n, 0.15 / L), 1 - 0.15 / L)
+                blk_post(dm, trim, a, b, t, nrm, 0.09, top - ch - 0.5, top - ch, lip * 0.85, top=False)
+    return shop_front
+
+
+def blk_roof(mesh, v, rings, y_roof, rng):
+    """Roof furniture on flat roofs, set back from every edge: a stair bulkhead with its door, a
+    lift overrun on the taller ones, a few vents and condensing units (no water tanks: Boston roofs
+    carry hatches and plant, not New York tanks)."""
+    area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
+    if area < 80 or v.top < 6:
+        return
+    note = blk_note(v)
+    centre, eu, ev, hu, hv = obb(rings[0])
+    r = random.Random(h32(v.key + "|blkroof"))
+    family = facade_mats(v)[3]
+    taken = []
+
+    def spot(mind, sep, tries=60):
+        for _ in range(tries):
+            su, sv = r.uniform(-0.85, 0.85), r.uniform(-0.85, 0.85)
+            p = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
+            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken):
+                return p
+        return None
+    if note.get("plant"):
+        pw, pd, ph = note["plant"]
+        pw, pd = min(pw, hu * 1.2), min(pd, hv * 1.2)
+        mesh.box("blk_unit", centre, eu, pw / 2, pd / 2, y_roof, y_roof + ph, top_mat="roof_metal")
+        for k in range(4):   # louvre bands
+            yy = y_roof + 1.2 + k * 1.3
+            blk_slab(mesh.detail, "blk_vent", (centre[0] - eu[0] * pw / 2 - ev[0] * pd / 2, centre[1] - eu[1] * pw / 2 - ev[1] * pd / 2),
+                     (centre[0] + eu[0] * pw / 2 - ev[0] * pd / 2, centre[1] + eu[1] * pw / 2 - ev[1] * pd / 2),
+                     (-ev[0], -ev[1]), yy, yy + 0.12, 0.06, ends=False)
+        taken.append((centre, max(pw, pd) / 2 + 1.0))
+    if v.top >= 9.5 and area >= 140:
+        p = spot(3.0, 2.5)
+        if p:
+            mat = "wall_" + family if family not in ("glass",) else "mech"
+            mesh.box(mat, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
+            door_c = (p[0] + eu[0] * 1.31, p[1] + eu[1] * 1.31)
+            n = eu
+            dl = (door_c[0] - ev[0] * 0.45, door_c[1] - ev[1] * 0.45)
+            dr = (door_c[0] + ev[0] * 0.45, door_c[1] + ev[1] * 0.45)
+            # the door on the bulkhead's +eu face (outward normal eu: right of dl -> dr is +eu? pick the order that faces out)
+            if right_normal(dl, dr)[0] * n[0] + right_normal(dl, dr)[1] * n[1] < 0:
+                dl, dr = dr, dl
+            mesh.detail.wall("blk_service", dl, dr, y_roof, y_roof + 2.1)
+            taken.append((p, 2.2))
+            if v.top >= 16 and area >= 300:
+                p2 = (p[0] - eu[0] * 2.5, p[1] - eu[1] * 2.5)
+                if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6:
+                    mesh.box(mat, p2, eu, 1.2, 1.3, y_roof, y_roof + 3.5, top_mat="roof_dark")
+                    taken.append((p2, 1.8))
+    dm = mesh.detail
+    for _ in range(min(6, 1 + int(area // 260))):
+        p = spot(1.2, 0.8, 30)
+        if p:
+            hgt = r.uniform(0.45, 0.9)
+            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
+            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
+            taken.append((p, 0.4))
+    if area >= 180 and v.top >= 8:
+        for _ in range(min(3, 1 + int(area // 900))):
+            p = spot(2.0, 1.0, 30)
+            if p:
+                dm.box("blk_unit", p, eu, 0.55, 0.4, y_roof, y_roof + 0.95, top_mat="blk_vent")
+                dm.box("blk_iron", (p[0] + ev[0] * 0.41, p[1] + ev[1] * 0.41), eu, 0.3, 0.005, y_roof + 0.25, y_roof + 0.8)
+                taken.append((p, 0.9))
+
+
+def blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors=None, gaps=None, cap=True):
+    """Depth for the apt, shop and auto types: storefront and showroom kits on their ground storeys,
+    fascia mouldings, base course, and sills and lintels by blk_storey_policy. doors: {id(edge):
+    bay} for the shop or showroom door; gaps: spans of `main` (0..1) kept clear for another door."""
+    trim = getattr(v, "trim_mat", None) or blk_trim(v)
+    dm = mesh.detail
+    family = facade_mats(v)[3]
+    sign = v.ord.get("fascia") or BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
+    doors = doors or {}
+    for e in info:
+        if e["party"] or not e["outer"] or e["L"] < 1.0:
+            continue
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        front = id(e) in front_ids
+        bands = fbands if front else obands
+        if bands[0] not in (B_SHOP, B_ORD_SHOW) and family in ("brick", "buff", "limestone"):
+            blk_slab(dm, "blk_granite", a, b, nrm, -0.2, 0.38, 0.06, ends=False)
+        for k in range(len(ys) - 1):
+            band, y0, y1 = bands[k], ys[k], ys[k + 1]
+            if isinstance(band, str):
+                if front and k > 0:    # the shop type's blank fascia storey: a cap and a base fillet
+                    blk_slab(mesh, trim, a, b, nrm, y1 - 0.12, y1 + 0.06, 0.18, bottom=True)
+                    blk_slab(dm, trim, a, b, nrm, y0, y0 + 0.1, 0.07, ends=False)
+                continue
+            bay = bays.get(band, 2.9)
+            nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
+            if not nb:
+                continue
+            if band == B_SHOP and k == 0:
+                blk_shopfront(mesh, v, e, y0, y1, nb, doors.get(id(e)), sign, trim, gaps=gaps if e is main else None, cap=cap)
+            elif band == B_ORD_SHOW and k == 0:
+                blk_showroom(mesh, e, y0, y1, nb, "ord_cream", door=doors.get(id(e)), gaps=gaps if e is main else None)
+            else:
+                sill, lintel = blk_storey_policy(front, k)
+                if sill:
+                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel)
+
+
+def blk_service_door(mesh, a, b, nrm, t, y0=-0.05):
+    """A flush painted metal service door with a small vision panel, in a plain frame."""
+    dm = mesh.detail
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    p = (c[0] - eu[0] * 0.48, c[1] - eu[1] * 0.48)
+    q = (c[0] + eu[0] * 0.48, c[1] + eu[1] * 0.48)
+    blk_slab(dm, "blk_frame", p, q, nrm, y0, y0 + 2.25, 0.05, top=True)
+    p2 = (c[0] - eu[0] * 0.42, c[1] - eu[1] * 0.42)
+    q2 = (c[0] + eu[0] * 0.42, c[1] + eu[1] * 0.42)
+    blk_slab(dm, "blk_service", p2, q2, nrm, y0, y0 + 2.18, 0.07, ends=False, top=False)
+    p3 = (c[0] - eu[0] * 0.1 + eu[0] * 0.15, c[1] - eu[1] * 0.1 + eu[1] * 0.15)
+    q3 = (c[0] + eu[0] * 0.1 + eu[0] * 0.15, c[1] + eu[1] * 0.1 + eu[1] * 0.15)
+    blk_slab(dm, "glass_dark", p3, q3, nrm, y0 + 1.4, y0 + 1.75, 0.075, ends=False, top=False)
 
 
 SHARED_INSET = 0.04  # shared party walls sit just inside the footprint, so neighbours never overlap
@@ -3172,6 +3786,19 @@ def build_volume(mesh, v, ctx, exclude, rng):
     v.edges = party_edges(v, ctx, exclude)
     rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for r, fl in zip(v.rings, v.edges)]
+    # blocks: what the survey says about this building (BLK_NOTES) and whether it is a landmark's
+    # piece (the landmark agents own those: they get no facade pass here)
+    blk_on = not any(LANDMARKS.get(k) for k in exclude)
+    note = blk_note(v) if blk_on else {}
+    v.blk_off = not blk_on
+    if note.get("ground") == "brick" and v.bands and v.bands[1] == B_SHOP:
+        v.bands = (v.bands[0], B_BRICK_GROUND) + tuple(v.bands[2:])
+    if "cornice" in note:
+        v.cornice = note["cornice"]
+    if note.get("cornice_mat"):
+        v.trim_mat = note["cornice_mat"]
+    if note.get("lip"):
+        v.lip = note["lip"]
     y0 = v.base - 0.3 if v.base > 0.5 else -0.2
     y_eave = v.top + roof_up(v.top)
     info, ys = build_walls(mesh, v, ctx, rings_o, y0, y_eave, exclude)
@@ -3200,6 +3827,7 @@ def build_volume(mesh, v, ctx, exclude, rng):
         add_fins(mesh, v, info, ys, y_eave)
     if v.arcade and fronts:
         add_arcade(mesh, v, info, fronts, ys)
+    shop_front = blk_facade(mesh, v, ctx, info, fronts, ys, y_eave) if blk_on else None
     if v.canopy and fronts:
         for e in fronts[:1]:
             a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
@@ -3222,6 +3850,18 @@ def build_volume(mesh, v, ctx, exclude, rng):
             else:
                 c = ((a[0] + b[0]) / 2 + nrm[0] * 0.9, (a[1] + b[1]) / 2 + nrm[1] * 0.9)
                 mesh.box("trim_metal", c, eu, L / 2 * 0.9, 0.9, ys[1] - 0.6, ys[1] - 0.3, top_mat="trim_metal", bottom=True)
+                if blk_on:   # its fascia lip and tie rods back to the wall
+                    blk_slab(mesh, "trim_metal", blk_at(a, b, 0.05, nrm, 1.8), blk_at(a, b, 0.95, nrm, 1.8), nrm,
+                             ys[1] - 0.72, ys[1] - 0.3, 0.04, bottom=True)
+                    k = max(2, int(L * 0.9 / 3.5))
+                    for m in range(k + 1):
+                        tt = 0.05 + 0.9 * m / k
+                        base = blk_at(a, b, tt, nrm, 0.0)
+                        tip = blk_at(a, b, tt, nrm, 1.65)
+                        pts = [(tip[0] - eu[0] * 0.02, ys[1] - 0.3, -(tip[1] - eu[1] * 0.02)), (tip[0] + eu[0] * 0.02, ys[1] - 0.3, -(tip[1] + eu[1] * 0.02)),
+                               (base[0] + eu[0] * 0.02, ys[1] + 0.8, -(base[1] + eu[1] * 0.02)), (base[0] - eu[0] * 0.02, ys[1] + 0.8, -(base[1] - eu[1] * 0.02))]
+                        mesh.detail.face("blk_iron", pts)
+                        mesh.detail.face("blk_iron", pts[::-1])
     top = rim = y_eave  # rim: where a pitched or mansard roof starts
     if v.roof == "mansard" and len(v.rings) == 1:
         t = mansard_top(mesh, v, rings_o, y_eave, fronts[:1])
@@ -3256,9 +3896,15 @@ def build_volume(mesh, v, ctx, exclude, rng):
         if v.bays:
             avoid = 0.78 if h32(v.key + "d") % 2 else 0.22
             add_bay(mesh, v, fronts[0], 1.1, ys[-2] if len(ys) > 2 else ys[-1], avoid)
-        if v.door:
+        if v.door and shop_front is None:
             kind = "row" if v.stoop else ("big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
-            add_door(mesh, v, fronts[0], 1.1 if v.stoop else 0.0, kind, rng)
+            if note.get("service"):
+                blk_service_door(mesh, fronts[0]["a"], fronts[0]["b"], fronts[0]["n"], 0.5, y0=0.28)
+                blk_steps(mesh, fronts[0]["a"], fronts[0]["b"], fronts[0]["n"], 0.5, 0.75, 2, rise=0.15, tread=0.3)
+            else:
+                n_doors = note.get("canopies", 1)
+                for e in fronts[:n_doors]:
+                    add_door(mesh, v, e, 1.1 if v.stoop else 0.0, kind, rng, canopy=True if note.get("canopies") else None)
     ctx.record(v.rings[0], v.base, rim)
     return top
 
@@ -7445,6 +8091,7 @@ def ord_conf_apt(b, v, r, c):
     v.parapet = 1.0
     v.lip, v.cornice_h, v.trim_mat = 0.8, 1.0, "trim_stone"
     v.chimneys = False
+    v.mech = True   # blocks: stair bulkhead, lift overrun and vents (blk_roof)
 
 
 def ord_conf_shop(b, v, r, c):
@@ -7453,6 +8100,7 @@ def ord_conf_shop(b, v, r, c):
     v.parapet = 1.0
     v.lip, v.cornice_h, v.trim_mat = 0.12, 0.3, "trim_stone"
     v.use = "retail"
+    v.mech = True   # blocks: vents and units (blk_roof)
 
 
 def ord_conf_auto(b, v, r, c):
@@ -7737,7 +8385,17 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 p0 = (a[0] + eu[0] * L * (i + 0.1) / nb, a[1] + eu[1] * L * (i + 0.1) / nb)
                 p3 = (a[0] + eu[0] * L * (i + 0.9) / nb, a[1] + eu[1] * L * (i + 0.9) / nb)
                 ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bow_bands, 1, mat, 0.75)
-        ord_door(mesh, (a[0] + eu[0] * L * 0.5, a[1] + eu[1] * L * 0.5), eu, nrm, 0.0, 0.9, 3.0, leaf="glass_dark")
+        # blocks: the residential entrance in the middle of the glazed base, a shop door off to one
+        # side, and the storefront, sills and lintels by blk_ord_front
+        blk_doorway(mesh, a, b, nrm, 0.5, 0.9, -0.05, 2.6, "blk_leaf", "trim_stone", glazed=True, transom=3.5)
+        blk_steps(mesh, a, b, nrm, 0.5, 1.2, 1, rise=0.12, tread=0.4)
+        gap = (0.5 - 1.35 / L, 0.5 + 1.35 / L)
+        nbs = max(1, round(L / 3.4))
+        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main,
+                      doors={id(main): max(0, nbs // 2 - 2)} if nbs >= 5 else None, gaps=[gap], cap=False)
+    elif main and t == "shop":
+        nbs = max(1, round(main["L"] / 3.2))
+        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors={id(main): nbs // 2})
     elif main and t == "auto":
         a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
         eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
@@ -7753,6 +8411,30 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             for s in (-1, 1):
                 mesh.box("ord_cream", (dc[0] + eu[0] * s * (hw + 0.15) + nrm[0] * 0.2, dc[1] + eu[1] * s * (hw + 0.15) + nrm[1] * 0.2),
                          eu, 0.15, 0.12, -0.2, dh, top_mat="ord_cream")
+            # blocks: the roller door's slats and its hood
+            for k in range(int((dh - 0.1) / 0.3)):
+                yy = 0.1 + k * 0.3
+                blk_slab(mesh.detail, "blk_slat", p, q, nrm, yy, yy + 0.05, 0.02, ends=False, top=True)
+            blk_slab(mesh.detail, "blk_slat", p, q, nrm, dh - 0.35, dh, 0.1, ends=False, bottom=True)
+            vgap = (o["door_t"] - (hw + 0.5) / L, o["door_t"] + (hw + 0.5) / L)
+            if o["rear"] or fbands[0] != B_ORD_SHOW:
+                # a flush service door beside the vehicle opening
+                ts = o["door_t"] + (1 if o["door_t"] < 0.5 else -1) * (hw + 1.2) / L
+                if 0.6 / L < ts < 1 - 0.6 / L:
+                    blk_service_door(mesh, a, b, nrm, ts)
+        else:
+            vgap = None
+        sdoor = None
+        if fbands[0] == B_ORD_SHOW and not o["rear"]:
+            nbs = max(1, round(L / o["bay"]))
+            if nbs >= 2:
+                sdoor = nbs - 1 if o["door_t"] < 0.5 else 0
+                if blk_note(v).get("nameband"):
+                    h0 = ys[1] - ys[0]
+                    blk_slab(mesh, "stone_cream", blk_at(a, b, (sdoor + 14 / TEX_W) / nbs, nrm), blk_at(a, b, (sdoor + 114 / TEX_W) / nbs, nrm),
+                             nrm, ys[1] - h0 * 7 / BAND_H, ys[1] - h0 * 0.8 / BAND_H, 0.1, bottom=True)
+        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main,
+                      doors={id(main): sdoor} if sdoor is not None else None, gaps=[vgap] if vgap else None)
         if o["wide"] and L > 30:
             # stepped, panelled centre of the parapet on the widest frontages
             mc = (a[0] + eu[0] * L / 2 + nrm[0] * 0.1, a[1] + eu[1] * L / 2 + nrm[1] * 0.1)
