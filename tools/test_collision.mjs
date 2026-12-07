@@ -590,6 +590,7 @@ if (USE_GLB && glb) {
     // a long random session: keys, mouse, wheel, frame spikes
     const rand = rng(99);
     const B2 = col.bounds;
+    const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
     const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ShiftLeft'];
     let frames = 0, bodyIn = 0, camIn = 0, camLow = 0, out = 0, maxStep = 0;
     doc.pointerLockElement = canvas;
@@ -617,6 +618,101 @@ if (USE_GLB && glb) {
     check(bodyIn === 0 && out === 0, 'the player never ends a frame inside a building, the river or outside the map', `${bodyIn} / ${out}`);
     check(camIn === 0 && camLow === 0, 'the camera never ends a frame inside a building or under the ground', `${camIn} / ${camLow}`);
     check(maxStep <= RUN_SPEED + 1e-6, 'never faster than RUN_SPEED, even when pushed along walls');
+
+    // the bicycle: E next to a parked bike gets on (walk to its side, swing a leg over), E again gets off
+    const { BIKE_SPEED, BIKE_SPRINT } = mod;
+    const built = await player.characterReady;
+    check(built === true, 'the character is built without a browser (the bike needs its poses)');
+    if (built) {
+      // a stand-in for the parked bikes' instances (src/bicycle.js createBicycleCrowd): it remembers what it is told
+      const made = () => ({ x: 0, y: 0, z: 0, h: 0, wheel: 0, crank: 1.3, steer: 0.2, lean: 0, scale: 1 });
+      const inst = [made(), made()];
+      const crowd = {
+        setTransform(i, x, y, z, h) { Object.assign(inst[i], { x, y, z, h }); }, setScale(i, v) { inst[i].scale = v; },
+        setWheel(i, v) { inst[i].wheel = v; }, setCrank(i, v) { inst[i].crank = v; }, setSteer(i, v) { inst[i].steer = v; }, setLean(i, v) { inst[i].lean = v; },
+        getWheel: (i) => inst[i].wheel, getCrank: (i) => inst[i].crank, getSteer: (i) => inst[i].steer, getLean: (i) => inst[i].lean,
+      };
+      const fx = -Math.sin(sp.yaw), fz = -Math.cos(sp.yaw);
+      const bikesList = [{ x: sp.x + 1.3, z: sp.z, h: sp.yaw }, { x: sp.x + 300, z: sp.z, h: 0 }];
+      inst.forEach((o, i) => Object.assign(o, { x: bikesList[i].x, z: bikesList[i].z, h: bikesList[i].h }));
+      player.setBikes({ crowd, list: bikesList });
+      const tap = (code) => { key('keydown', code); key('keyup', code); };
+      const clear = () => !col.solidAt(player.position.x, player.position.z) && col.clearance(player.position.x, player.position.z) > 0.3;
+      on.blur({});
+      player.teleport(sp.x, sp.z, sp.yaw);
+      check(player.rideState === 0 && !player.riding, 'on foot to begin with');
+      tap('KeyE');
+      check(player.rideState === 1, 'E within reach of a parked bike: the player walks to its side');
+      let states = '1', top = 0;
+      run(4, 1 / 60, () => { if (!states.endsWith(String(player.rideState))) states += player.rideState; top = Math.max(top, player.speed); });
+      check(states === '123' && player.riding && player.character.poseName === 'ride', 'then swings a leg over and is on it', `states ${states}`);
+      check(player.speed === 0 && top < 4 && Math.hypot(inst[0].x - player.position.x, inst[0].z - player.position.z) < 1e-9 && Math.abs(wrap(inst[0].h - player.yaw)) < 1e-9 && inst[0].lean === 0 && Math.abs(inst[0].steer) < 1e-9,
+        'astride and still, the bike upright under the rider, bars straight', `walked up at up to ${f2(top)} m/s`);
+      check(Math.hypot(inst[0].x - (sp.x + 1.3), inst[0].z - sp.z) < 1.3 && Math.abs((inst[0].x - sp.x - 1.3) * fz - (inst[0].z - sp.z) * fx) < 1e-6, 'the bike was only rolled along its own line, at most 1.25 m');
+      key('keydown', 'KeyW');
+      run(0.5);
+      check(player.speed > 1 && player.speed < 2, 'W pedals away gently', `${f2(player.speed)} m/s after 0.5 s`);
+      const p0 = player.position.clone();
+      run(2.3);
+      const d2 = new THREE.Vector2(player.position.x - p0.x, player.position.z - p0.z);
+      check(Math.abs(player.speed - BIKE_SPEED) < 1e-6 && d2.x / d2.length() * fx + d2.y / d2.length() * fz > 0.999, 'up to BIKE_SPEED, straight ahead', `${f2(player.speed)} m/s`);
+      const cr0 = inst[0].crank; run(0.1);
+      check(inst[0].crank !== cr0 && Math.abs(inst[0].lean) < 0.01, 'cranks turning, no lean on the straight');
+      key('keyup', 'KeyW'); key('keydown', 'KeyA');
+      const yawA = player.yaw; let leanMax = 0, steerMax = 0, wallHit = 0;
+      run(1.2, 1 / 60, () => { leanMax = Math.max(leanMax, inst[0].lean); steerMax = Math.max(steerMax, inst[0].steer); if (!clear()) wallHit++; });
+      check(wrap(player.yaw - yawA) > 0.8 && leanMax > 0.15 && steerMax > 0.05 && wallHit === 0, 'A swings it round to the left, leaning into the turn', `turned ${f2(wrap(player.yaw - yawA))} rad, lean ${f2(leanMax)}, steering ${f2(steerMax)}`);
+      key('keydown', 'ShiftLeft');
+      let fastest = 0;
+      run(3, 1 / 60, () => { fastest = Math.max(fastest, player.speed); if (!clear()) wallHit++; });
+      check(fastest <= BIKE_SPRINT + 1e-6 && fastest > BIKE_SPEED && wallHit === 0, 'Shift sprints, never past BIKE_SPRINT, never into a wall', `${f2(fastest)} m/s`);
+      on.blur({});
+      run(8);
+      check(player.speed === 0 && player.riding, 'with no key held it rolls to a stop, a foot down');
+      const at = player.position.clone();
+      tap('KeyE');
+      states = '3';
+      run(3, 1 / 60, () => { if (!states.endsWith(String(player.rideState))) states += player.rideState; });
+      const off = Math.hypot(player.position.x - bikesList[0].x, player.position.z - bikesList[0].z);
+      check(states === '340' && player.character.poseName === 'auto' && Math.hypot(bikesList[0].x - at.x, bikesList[0].z - at.z) < 1e-9 && off > 0.2 && off < 0.6 && clear(),
+        'E gets off: the bike stays where it stopped, the rider stands beside it', `states ${states}, ${f2(off)} m from the bike`);
+      check(Math.abs(inst[0].lean - 0.12) < 1e-6, 'the bike is left leaning on its stand');
+      tap('KeyE'); run(4);
+      check(player.riding, 'and it can be taken again from there');
+      // E while moving: it brakes first
+      key('keydown', 'KeyW'); run(3); tap('KeyE');
+      states = '3'; let braking = 0;
+      run(5, 1 / 60, () => { if (!states.endsWith(String(player.rideState))) states += player.rideState; if (player.rideState === 4 && player.speed > 0) braking++; });
+      check(states === '340' && braking === 0, 'E at speed brakes to a stop before the leg comes over');
+      key('keyup', 'KeyW');
+
+      // random play with the bike
+      let bikeIn = 0, bikeOut = 0, bikeFast = 0, rides = 0, nBike = 0;
+      for (let session = 0; session < 24; session++) {
+        const s0 = col.findFree(sp.x + (rand() - 0.5) * 500, sp.z + (rand() - 0.5) * 240, 1.2);
+        on.blur({});
+        player.teleport(s0.x, s0.z, rand() * 6.28);
+        if (!player.riding) { bikesList[1].x = s0.x + 0.8; bikesList[1].z = s0.z + 0.6; bikesList[1].h = rand() * 6.28; tap('KeyE'); }
+        for (let i = 0; i < 1500; i++) {
+          if (rand() < 0.03) key(rand() < 0.6 ? 'keydown' : 'keyup', codes[Math.floor(rand() * codes.length)]);
+          if (rand() < 0.004) tap('KeyE');
+          if (rand() < 0.3) on.mousemove({ movementX: (rand() - 0.5) * 60, movementY: (rand() - 0.5) * 30 });
+          const dt = rand() < 0.03 ? 0.1 : 1 / 60;
+          const px = player.position.x, pz = player.position.z, was = player.rideState;
+          player.update(dt);
+          nBike++;
+          if (player.riding) rides++;
+          // (the origin steps between the rider's feet and the bike when the leg goes over or comes back)
+          if (was === player.rideState && Math.hypot(player.position.x - px, player.position.z - pz) / dt > BIKE_SPRINT + 1e-6) bikeFast++;
+          if (player.rideState !== 1 && (col.solidAt(player.position.x, player.position.z) || !(col.clearance(player.position.x, player.position.z) > 0))) bikeIn++;
+          if (player.position.x < B2.minX || player.position.x > B2.maxX || player.position.z < B2.minZ || player.position.z > B2.maxZ) bikeOut++;
+        }
+      }
+      console.log(`  random play with the bike: 24 sessions, ${nBike} frames, ${rides} of them riding`);
+      check(rides > nBike * 0.2, 'the sessions do get onto the bike');
+      check(bikeIn === 0 && bikeOut === 0, 'on or off the bike the player never ends a frame inside a building or outside the map', `${bikeIn} / ${bikeOut}`);
+      check(bikeFast === 0, 'never faster than BIKE_SPRINT');
+    }
   }
 }
 

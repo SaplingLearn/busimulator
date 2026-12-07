@@ -139,6 +139,12 @@ LOOKS: list of looks (body build, skin, hair, top, bottom, shoes, bag ...), seed
 createBicycle / bicycle crowd     -> same idea, rider pose 'ride'
 ```
 
+The player rides the parked bikes: people hands them over with
+`ctx.player.setBikes({ crowd, list })` (the parked bikes' instances and where each stands), and
+`src/player.js` moves the one taken (E) through the crowd's setters and writes back to `list`
+where it is left. `poseMount(pose, u, crankTurn)` in `src/character.js` is the getting-on
+animation; `createCharacter().update` takes `{ mount, pedal, crank, lean }` while in 'ride'.
+
 Poses at least: stand, walk, run, wait (idle with small shifts), sit, ride.
 
 ### dynamic obstacles (phase 2, added by the integrator)

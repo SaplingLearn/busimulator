@@ -286,6 +286,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
     setWheel(i, a) { wheelA[i] = a; },
     setSteer(i, a) { steer[i] = a; },
     setLean(i, r, p = 0) { roll[i] = r; pitch[i] = p; },
+    getCrank(i) { return crankA[i]; }, getWheel(i) { return wheelA[i]; }, getSteer(i) { return steer[i]; }, getLean(i) { return roll[i]; }, getScale(i) { return scale[i]; },
     /** false: a parked bike: nothing is derived from speed or heading; set the angles yourself. */
     setAuto(i, on) { auto[i] = on ? 1 : 0; },
     setVisible(i, v) { visible[i] = v ? 1 : 0; },
@@ -380,8 +381,9 @@ export function createBikeRacks({ capacity = 32, style = 'hoop' } = {}) {
 }
 
 /**
- * One bike as an ordinary Object3D (e.g. a bike the player rides later): object, update(dt,
- * { speed, steer, lean, crank? }). One draw call.
+ * One bike as an ordinary Object3D: object, update(dt, { speed, steer, lean, crank? }). One draw
+ * call. (The player's bike is not one of these: it is an instance of the parked bikes' crowd,
+ * moved through setTransform / setWheel / setCrank / setSteer / setLean; see src/player.js.)
  */
 export function createBicycle({ color = BIKE_COLORS[1], scale = 1 } = {}) {
   const bikes = createBicycleCrowd({ capacity: 1 });

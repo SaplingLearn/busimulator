@@ -71,7 +71,8 @@ Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 nor
 turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
 of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
 `&seed=`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`. In the game: `[` `]` step the hour,
-`\` day speed, `O` shadows, `C` character, F3 stats.
+`\` day speed, `O` shadows, `C` character, F3 stats, `E` gets on the parked bike within reach
+and off again (the bike is left where the player gets off).
 
 ## Known problems
 
