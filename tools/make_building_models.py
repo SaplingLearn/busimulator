@@ -2681,6 +2681,10 @@ PLAIN.update({
 # Plain materials of the landmarks-a agent, names prefixed lma_ (docs/plan-facade-pass.md).
 # Only that agent edits between this line and the closing brace.
 PLAIN.update({
+    "lma_gold": (204, 164, 72),      # Marsh Chapel's gold doors (the B_CHAPEL_2 paint)
+    "lma_gold_dk": (160, 122, 48),   # their rails, stiles and mouldings
+    "lma_metal": (44, 46, 50),       # door pulls, handrails, glazing bars (dark bronze / steel)
+    "lma_wood_dk": (58, 42, 30),     # rails of dark timber doors
 })
 
 
@@ -4816,6 +4820,312 @@ def chapel_pinnacle(mesh, F, u, v, base_top, shaft_top, spire_top, r=0.5):
     mesh.pyramid("chapel_stone", ring, shaft_top + 0.25, spire_top)
 
 
+# ---- facade pass, landmarks-a: close-up helpers (docs/plan-facade-pass.md) ----------------------
+# Small pieces go on mesh.detail. A wall frame F = (L, eu, nrm, P) maps (s metres along the wall
+# from a, y up, d metres out along the outward normal) to a glTF point. Every frame, mullion and
+# sill around a painted window stands at least 0.16 m proud, so the night-time lit quad (0.12 m
+# proud of the wall) always sits inside it.
+
+def lma_wall(a, b, nrm=None):
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    if nrm is None:
+        nrm = right_normal(a, b)
+
+    def P(s, y, d):
+        return (a[0] + eu[0] * s + nrm[0] * d, y, -(a[1] + eu[1] * s + nrm[1] * d))
+    return L, eu, nrm, P
+
+
+def lma_bar(mesh, mat, F, s0, s1, y0, y1, d0, d1, top=True, bottom=True, ends=True):
+    """A rectangular moulding standing on the wall plane: front, top, bottom and end faces (the
+    back is in the wall)."""
+    L, eu, nrm, P = F
+    if s1 - s0 < 1e-3 or y1 - y0 < 1e-3:
+        return
+    out3, al = (nrm[0], 0.0, -nrm[1]), (eu[0], 0.0, -eu[1])
+    _face_toward(mesh, mat, [P(s0, y0, d1), P(s1, y0, d1), P(s1, y1, d1), P(s0, y1, d1)], out3)
+    if top:
+        _face_toward(mesh, mat, [P(s0, y1, d0), P(s1, y1, d0), P(s1, y1, d1), P(s0, y1, d1)], (0.0, 1.0, 0.0))
+    if bottom:
+        _face_toward(mesh, mat, [P(s0, y0, d0), P(s1, y0, d0), P(s1, y0, d1), P(s0, y0, d1)], (0.0, -1.0, 0.0))
+    if ends:
+        _face_toward(mesh, mat, [P(s0, y0, d0), P(s0, y0, d1), P(s0, y1, d1), P(s0, y1, d0)], (-al[0], 0.0, -al[2]))
+        _face_toward(mesh, mat, [P(s1, y0, d0), P(s1, y0, d1), P(s1, y1, d1), P(s1, y1, d0)], al)
+
+
+def lma_window(mesh, F, s0, s1, y0, y1, frame="cas_trim", mull="cas_metal", w=0.1, d=0.2, sill=0.08,
+               cols=(), rows=(), head=True, md=0.16):
+    """Moulded surround round the glass rectangle s0..s1 x y0..y1 (wall metres): jambs, a head and
+    a projecting sill, plus slim mullions at s in `cols` and transoms at y in `rows`."""
+    lma_bar(mesh, frame, F, s0 - w, s0, y0, y1, 0.0, d, top=False, bottom=False)
+    lma_bar(mesh, frame, F, s1, s1 + w, y0, y1, 0.0, d, top=False, bottom=False)
+    if head:
+        lma_bar(mesh, frame, F, s0 - w, s1 + w, y1, y1 + w, 0.0, d)
+    if sill:
+        lma_bar(mesh, frame, F, s0 - w - 0.06, s1 + w + 0.06, y0 - sill, y0, 0.0, d + 0.06)
+    for s in cols:
+        lma_bar(mesh, mull, F, s - 0.035, s + 0.035, y0, y1, 0.0, md, top=False, bottom=False)
+    for y in rows:
+        lma_bar(mesh, mull, F, s0, s1, y - 0.03, y + 0.03, 0.0, md, ends=False)
+
+
+def lma_pointed(top, spring, bottom, half):
+    """Half width at height y of the painted pointed arch (pointed_halfwidth, in metres): apex at
+    `top`, straight sides below `spring`, down to `bottom`."""
+    def hw(y):
+        if y <= spring:
+            return half
+        t = min(1.0, (y - spring) / max(1e-6, top - spring))
+        return half * max(0.0, math.sqrt(max(0.0, 1 - t * t)) * (1 - 0.35 * t))
+    return hw
+
+
+def lma_arch_levels(top, spring, k=7):
+    return [spring + (top - spring) * (1 - math.cos(math.pi / 2 * i / k)) for i in range(k + 1)]
+
+
+def lma_pierced(mesh, mat, F, d, s0, s1, y0, y1, holes, want=None, uv=None, k=7):
+    """A wall face at depth d from s0 to s1, y0 to y1, with pointed openings cut out of it. holes:
+    [(centre s, bottom y, spring y, top y, hw(y))]. Drawn as convex quads, textured through uv(s, y)."""
+    L, eu, nrm, P = F
+    want = want or (nrm[0], 0.0, -nrm[1])
+
+    def quad(q):
+        _face_toward(mesh, mat, [P(s, y, d) for s, y in q], want, [uv(s, y) for s, y in q] if uv else None)
+    cur = s0
+    for c, yb, ys, yt, hw in sorted(holes, key=lambda h: h[0]):
+        h0 = hw(yb)
+        lo, hi = c - h0, c + h0
+        if lo > cur + 1e-3:
+            quad([(cur, y0), (lo, y0), (lo, y1), (cur, y1)])
+        lv = lma_arch_levels(min(yt, y1), ys, k)
+        for sg in (-1, 1):
+            for ya, yb_ in zip(lv, lv[1:]):
+                quad([(c + sg * hw(ya), ya), (c + sg * hw(yb_), yb_), (c + sg * h0, yb_), (c + sg * h0, ya)])
+        if yb > y0 + 1e-3:
+            quad([(lo, y0), (hi, y0), (hi, yb), (lo, yb)])
+        if y1 > yt + 1e-3:
+            quad([(lo, yt), (hi, yt), (hi, y1), (lo, y1)])
+        cur = hi
+    if s1 > cur + 1e-3:
+        quad([(cur, y0), (s1, y0), (s1, y1), (cur, y1)])
+
+
+def lma_reveal(mesh, mat, F, d0, d1, c, yb, ys, yt, hw, k=7):
+    """The jambs and pointed soffit of an opening cut through a wall from depth d0 back to d1."""
+    L, eu, nrm, P = F
+    lv = [yb] + lma_arch_levels(yt, ys, k)
+    for sg in (-1, 1):
+        for ya, yb_ in zip(lv, lv[1:]):
+            sa, sb = c + sg * hw(ya), c + sg * hw(yb_)
+            down = -1.0 if ya >= ys - 1e-6 else 0.0
+            want3 = (-sg * eu[0], down, sg * eu[1])
+            _face_toward(mesh, mat, [P(sa, ya, d0), P(sb, yb_, d0), P(sb, yb_, d1), P(sa, ya, d1)], want3)
+
+
+def lma_ring(mesh, mat, F, d, c, ys, yt, hw_out, hw_in, y_foot=None, side=0.0):
+    """A pointed moulding (hood mould, arch order, door surround) on the wall plane at depth d:
+    the band between the outlines hw_out and hw_in from the springing ys to the apex, standing
+    `side` metres proud (its inner edge is drawn as well), with jambs down to y_foot."""
+    L, eu, nrm, P = F
+    out3 = (nrm[0], 0.0, -nrm[1])
+    lv = lma_arch_levels(yt, ys)
+    for sg in (-1, 1):
+        for ya, yb in zip(lv, lv[1:]):
+            q = [(c + sg * hw_in(ya), ya), (c + sg * hw_in(yb), yb), (c + sg * hw_out(yb), yb), (c + sg * hw_out(ya), ya)]
+            _face_toward(mesh, mat, [P(s, y, d + side) for s, y in q], out3)
+            if side > 0:
+                _face_toward(mesh, mat, [P(q[0][0], ya, d), P(q[1][0], yb, d), P(q[1][0], yb, d + side), P(q[0][0], ya, d + side)],
+                             (-sg * eu[0], -1.0, sg * eu[1]))
+        if y_foot is not None:
+            so, si = c + sg * hw_out(ys), c + sg * hw_in(ys)
+            lo_, hi_ = min(so, si), max(so, si)
+            lma_bar(mesh, mat, F, lo_, hi_, y_foot, ys, d, d + max(side, 0.02), top=False, bottom=False)
+
+
+def lma_ellipse(mesh, mat, F, d0, d1, cs, cy, rx_o, ry_o, rx_i, ry_i, n=20):
+    """An elliptical tracery ring (rose, oculus) standing from depth d0 to d1: its face and its
+    inner edge. rx_i = 0 gives a solid disc."""
+    L, eu, nrm, P = F
+    out3 = (nrm[0], 0.0, -nrm[1])
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        o0 = (cs + rx_o * math.cos(a0), cy + ry_o * math.sin(a0))
+        o1 = (cs + rx_o * math.cos(a1), cy + ry_o * math.sin(a1))
+        i0 = (cs + rx_i * math.cos(a0), cy + ry_i * math.sin(a0))
+        i1 = (cs + rx_i * math.cos(a1), cy + ry_i * math.sin(a1))
+        if rx_i > 1e-3:
+            _face_toward(mesh, mat, [P(i0[0], i0[1], d1), P(i1[0], i1[1], d1), P(o1[0], o1[1], d1), P(o0[0], o0[1], d1)], out3)
+            am = (a0 + a1) / 2
+            _face_toward(mesh, mat, [P(i0[0], i0[1], d0), P(i1[0], i1[1], d0), P(i1[0], i1[1], d1), P(i0[0], i0[1], d1)],
+                         (-math.cos(am) * eu[0], -math.sin(am), math.cos(am) * eu[1]))
+        else:
+            _face_toward(mesh, mat, [P(cs, cy, d1), P(o0[0], o0[1], d1), P(o1[0], o1[1], d1)], out3)
+
+
+def lma_radial(mesh, mat, F, d0, d1, cs, cy, ang, r0, r1, w):
+    """A straight tracery bar from radius r0 to r1 at angle ang round (cs, cy), w wide."""
+    L, eu, nrm, P = F
+    c, s_ = math.cos(ang), math.sin(ang)
+    px, py = -s_ * w / 2, c * w / 2
+    q = [(cs + c * r0 - px, cy + s_ * r0 - py), (cs + c * r1 - px, cy + s_ * r1 - py),
+         (cs + c * r1 + px, cy + s_ * r1 + py), (cs + c * r0 + px, cy + s_ * r0 + py)]
+    _face_toward(mesh, mat, [P(x, y, d1) for x, y in q], (nrm[0], 0.0, -nrm[1]))
+    for (x0, y0), (x1, y1), sg in ((q[0], q[1], -1), (q[3], q[2], 1)):
+        _face_toward(mesh, mat, [P(x0, y0, d0), P(x1, y1, d0), P(x1, y1, d1), P(x0, y0, d1)],
+                     (sg * -s_ * eu[0], sg * c, -sg * -s_ * eu[1]))
+
+
+def lma_leaves(mesh, F, d, c, hw, y0, y1, leaf="lma_gold", rail="lma_gold_dk", rails=(), handles=True):
+    """A pair of door leaves filling c-hw..c+hw, y0..y1 on the plane at depth d: flat leaves, a
+    meeting stile, raised rails and stiles, and two pulls."""
+    lma_bar(mesh, leaf, F, c - hw, c + hw, y0, y1, d, d + 0.04, ends=False)
+    lma_bar(mesh, rail, F, c - 0.025, c + 0.025, y0, y1, d + 0.04, d + 0.07, top=False, bottom=False)
+    for s0, s1 in ((c - hw, c - hw + 0.09), (c + hw - 0.09, c + hw), (c - hw / 2 - 0.03, c - hw / 2 + 0.03),
+                   (c + hw / 2 - 0.03, c + hw / 2 + 0.03)):
+        lma_bar(mesh, rail, F, s0, s1, y0, y1, d + 0.04, d + 0.07, top=False, bottom=False)
+    for y in (y0 + 0.12,) + tuple(rails) + (y1 - 0.08,):
+        lma_bar(mesh, rail, F, c - hw, c + hw, y - 0.045, y + 0.045, d + 0.04, d + 0.07, ends=False)
+    if handles:
+        for sg in (-1, 1):
+            lma_bar(mesh, "lma_metal", F, c + sg * 0.06 - 0.015, c + sg * 0.06 + 0.015, y0 + 0.95, y0 + 1.35, d + 0.07, d + 0.13)
+
+
+def chapel_detail_front(mesh, F, uc, VF, FU0, FU1, AH, AS, AR, RD):
+    """Close-up depth on the plaza front (detail tier): the stepped orders of the great arch with
+    their caps, stone mullions, transom, sill and head tracery on the great window, the two
+    doorways' moulded surrounds, central pier, lintels and gold leaves, a chamfered base course,
+    and the weathered set-offs of the corner buttresses. Every piece lines up with the painted
+    B_CHAPEL_2 fill (h = 16.2 m * (1 - row / 64), s = 7.6 m * (px / 128 - 0.5))."""
+    D = mesh.detail
+    south = (-F[2][0], -F[2][1])
+    Ff = lma_wall(chapel_xy(F, uc, VF), chapel_xy(F, uc + 1.0, VF), south)
+    a_apex = AS + AR
+    px = 2 * AH / 128.0
+    row = lambda r: a_apex * (1 - r / 64.0)
+    sx = lambda x: -AH + px * x
+    dr = -RD
+    T, S = "chapel_trim", "chapel_stone"
+    # the great window: four stone mullions to the springing, a transom, a deep sill, and the
+    # head tracery (a big circle on the axis over two smaller ones)
+    w_bot, w_spr = row(39), row(19)
+    for k in range(1, 5):
+        xm = 14 + 20 * k + 0.5
+        lma_bar(D, S, Ff, sx(xm) - 0.08, sx(xm) + 0.08, w_bot, w_spr + 0.25, dr, dr + 0.18, bottom=False)
+    lma_bar(D, S, Ff, sx(14), sx(114), row(30) + 0.06, row(28) - 0.06, dr, dr + 0.16)
+    lma_bar(D, T, Ff, sx(10), sx(118), row(41), w_bot, dr, dr + 0.3)
+    lma_ellipse(D, S, Ff, dr, dr + 0.16, 0.0, row(11.5), 17 * px, 4.6 * a_apex / 64, 17 * px * 0.78, 4.6 * a_apex / 64 * 0.78)
+    lma_bar(D, S, Ff, -0.07, 0.07, w_spr + 0.25, row(11.5) - 4.6 * a_apex / 64 * 0.78, dr, dr + 0.16, bottom=False)
+    for sg in (-1, 1):
+        lma_ellipse(D, S, Ff, dr, dr + 0.14, sg * 31 * px, row(16.5), 10 * px, 2.8 * a_apex / 64, 10 * px * 0.7,
+                    2.8 * a_apex / 64 * 0.7, n=14)
+    # two pointed doorways split by a stone pier, each with a moulded surround, a lintel under
+    # the tympanum and a pair of panelled gold leaves; the landing inside the arch is at 0.78 m
+    land = 0.78
+    d_top, d_spr = row(42), row(50)
+    for sg in (-1, 1):
+        dc = sg * 20 * px
+        hw_out = lma_pointed(d_top + 0.08, d_spr, 0.0, 17 * px + 0.04)
+        hw_in = lma_pointed(row(43), d_spr, 0.0, 15 * px)
+        lma_ring(D, T, Ff, dr, dc, d_spr, d_top + 0.08, hw_out, hw_in, y_foot=land, side=0.14)
+        lma_bar(D, T, Ff, dc - 15 * px, dc + 15 * px, d_spr - 0.22, d_spr, dr, dr + 0.1)
+        lma_leaves(D, Ff, dr, dc, 15 * px - 0.02, land, d_spr - 0.22, rails=(row(56),))
+    lma_bar(D, S, Ff, -10 * px / 2 - 0.02, 10 * px / 2 + 0.02, land, d_top - 0.1, dr, dr + 0.26)
+    lma_bar(D, T, Ff, -10 * px / 2 - 0.08, 10 * px / 2 + 0.08, d_spr - 0.3, d_spr, dr, dr + 0.32)
+    # chamfered base course along the front, between the corner buttresses and the arch
+    for s0, s1 in ((FU0 + 0.65 - uc, -AH), (AH, FU1 - 0.65 - uc)):
+        lma_bar(D, T, Ff, s0, s1, -0.2, 0.55, 0.0, 0.14, ends=False)   # within collision's GLB_COVER
+        _face_toward(D, T, [Ff[3](s0, 0.55, 0.14), Ff[3](s1, 0.55, 0.14), Ff[3](s1, 0.75, 0.0), Ff[3](s0, 0.75, 0.0)],
+                     (south[0], 1.0, -south[1]))
+    # caps (imposts) at the springing on the arch's jambs and orders
+    for sg in (-1, 1):
+        for d0, w in ((0.0, AH), (-0.45, AH - 0.3), (-0.9, AH - 0.6)):
+            lo, hi = sorted((sg * w, sg * (w + 0.3)))
+            lma_bar(D, T, Ff, lo, hi, AS - 0.32, AS, d0, d0 + 0.1)
+    # the corner buttresses: plinth and a sloped weathering on the set-off at 7.5 m
+    for us, uw in ((-1, FU0), (1, FU1)):
+        o0 = uw - 0.95 if us < 0 else uw - 0.65
+        chapel_box(D, T, F, o0 - 0.12, o0 + 1.72, VF - 1.07, VF + 0.85, -0.2, 0.55)
+        lo = [chapel_p(F, o0, VF - 0.95, 7.5), chapel_p(F, o0 + 1.6, VF - 0.95, 7.5),
+              chapel_p(F, o0 + 1.6, VF + 0.85, 7.5), chapel_p(F, o0, VF + 0.85, 7.5)]
+        hi = [chapel_p(F, o0 + 0.25, VF - 0.7, 7.9), chapel_p(F, o0 + 1.35, VF - 0.7, 7.9),
+              chapel_p(F, o0 + 1.35, VF + 0.65, 7.9), chapel_p(F, o0 + 0.25, VF + 0.65, 7.9)]
+        for i, w3 in ((0, chapel_dir(F, 0, -1, 1)), (1, chapel_dir(F, 1, 0, 1)), (3, chapel_dir(F, -1, 0, 1))):
+            j = (i + 1) % 4
+            chapel_face(D, T, [lo[i], lo[j], hi[j], hi[i]], w3)
+
+
+def chapel_orders(mesh, F, uc, VF, arch, RD):
+    """The great arch as three stepped orders: the outer reveal to 0.45 m, a face at 0.45 m
+    stepping in 0.3 m, its reveal to 0.9 m, a second step, and the last reveal back to the recess
+    plane. Replaces the single plain reveal; drawn on the main mesh (it is the arch's depth)."""
+    c, AH, AS, AR = arch
+    R = AH + (AR * AR - AH * AH) / (2 * AH)
+    cc = R - AH
+
+    def inset(t):
+        return (c, AH - t, AS, math.sqrt(max(0.0, (R - t) ** 2 - cc * cc)))
+    o1, o2 = inset(0.3), inset(0.6)
+    S = "chapel_stone"
+    south = chapel_dir(F, 0, -1)
+    plane = lambda d: (lambda s, h: chapel_p(F, s, VF + d, h))
+    chapel_reveal(mesh, S, plane(0.0), plane(0.45), arch, c - AH, c + AH, 0.0)
+    for o_out, o_in, d in ((arch, o1, 0.45), (o1, o2, 0.9)):
+        chapel_pierced(mesh, S, plane(d), south, c - o_out[1], c + o_out[1], lambda s, o=o_out: chapel_arch_y(o, s),
+                       kinks=chapel_arch_breaks(o_out), openings=(o_in,))
+    chapel_reveal(mesh, S, plane(0.45), plane(0.9), o1, c - o1[1], c + o1[1], 0.0)
+    chapel_reveal(mesh, S, plane(0.9), plane(RD), o2, c - o2[1], c + o2[1], 0.0)
+
+
+def chapel_detail_clerestory(mesh, F, uq, nrm2, VB, nb, bay, h_bot, h_top):
+    """Hood moulds with label stops, a stone mullion, a transom and a sill on each clerestory
+    window, lined up with the painted B_CHAPEL_1 lancet (cx 64, top 4, spring 24, bottom 58,
+    half 21 px of a 128 x 64 bay)."""
+    D = mesh.detail
+    Fw = lma_wall(chapel_xy(F, uq, VB), chapel_xy(F, uq, VB + 1.0), nrm2)
+    row = lambda r: h_top - (h_top - h_bot) * r / 64.0
+    T, S = "chapel_trim", "chapel_stone"
+    half = 21 * bay / 128
+    top, spr, bot = row(4), row(24), row(58)
+    for k in range(nb):
+        c = (k + 0.5) * bay
+        lma_ring(D, T, Fw, 0.0, c, spr, top + 0.32, lma_pointed(top + 0.32, spr, bot, half + 0.26),
+                 lma_pointed(top + 0.14, spr, bot, half + 0.1), side=0.12)
+        for sg in (-1, 1):   # label stops
+            lma_bar(D, T, Fw, min(c + sg * (half + 0.1), c + sg * (half + 0.42)), max(c + sg * (half + 0.1), c + sg * (half + 0.42)),
+                    spr - 0.14, spr, 0.0, 0.12)
+        lma_bar(D, S, Fw, c - 0.06, c + 0.06, bot, spr + 0.5, 0.0, 0.16, bottom=False)
+        lma_bar(D, S, Fw, c - half * 0.98, c + half * 0.98, row(41), row(39), 0.0, 0.14)
+        lma_bar(D, T, Fw, c - half - 0.18, c + half + 0.18, bot - 0.14, bot, 0.0, 0.24)
+
+
+def chapel_detail_back(mesh, F, uc, VK, bd):
+    """The river front's recessed arch (B_CHAPEL_4, 6 m x 14.5 m): the rose window's moulded rim,
+    middle ring, hub and twelve spokes in stone; sills under the three lancets; the door's
+    moulded surround and a pair of dark timber leaves."""
+    D = mesh.detail
+    north = F[2]
+    Fb = lma_wall(chapel_xy(F, uc, VK - bd), chapel_xy(F, uc - 1.0, VK - bd), north)
+    px, py = 6.0 / 128, 14.5 / 64
+    row = lambda r: 14.5 - py * r
+    S, T = "chapel_stone", "chapel_trim"
+    cy = row(14)
+    R = 49 * px
+    lma_ellipse(D, T, Fb, 0.0, 0.22, 0.0, cy, R * 1.08, R * 1.08, R * 0.92, R * 0.92, n=28)
+    lma_ellipse(D, S, Fb, 0.0, 0.15, 0.0, cy, R * 0.68, R * 0.68, R * 0.62, R * 0.62, n=24)
+    lma_ellipse(D, S, Fb, 0.0, 0.17, 0.0, cy, R * 0.27, R * 0.27, 0.0, 0.0, n=12)
+    for k in range(12):
+        lma_radial(D, S, Fb, 0.0, 0.14, 0.0, cy, math.pi * k / 6, R * 0.26, R * 0.93, 0.11)
+    for x in (34, 64, 94):
+        s = (x - 64) * px
+        lma_bar(D, T, Fb, s - 10 * px, s + 10 * px, row(40) - 0.12, row(40), 0.0, 0.2)
+    dtop, dspr = row(50), row(54)
+    lma_ring(D, T, Fb, 0.0, 0.0, dspr, dtop + 0.1, lma_pointed(dtop + 0.1, dspr, 0.0, 22 * px + 0.05),
+             lma_pointed(row(51), dspr, 0.0, 19 * px), y_foot=0.0, side=0.14)
+    lma_leaves(D, Fb, 0.0, 0.0, 19 * px - 0.02, 0.0, dspr - 0.05, leaf="door", rail="lma_wood_dk", rails=(1.1,))
+
+
 def landmark_chapel(mesh, b, ctx, rng, vols):
     """Marsh Chapel (Cram & Ferguson, dedicated 1950), per refs/survey/landmark-corrections.md:
     a tower-less Indiana-limestone nave with a steep slate roof. Each long side is a lower aisle
@@ -4889,6 +5199,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
             q = [(va, ahi - 0.4), (vb_, ahi - 0.4), (vb_, eave), (va, eave)]
             chapel_face(mesh, "facade_0", [chapel_p(F, uq, vv, h) for vv, h in q], want,
                         [((vv - va) / bay, vb1 + (vt1 - vb1) * (h - ahi) / (eave - ahi)) for vv, h in q])
+        chapel_detail_clerestory(mesh, F, uq, (sgn * F[1][0], sgn * F[1][1]), VB, nb, bay, ahi - 0.4, eave)
         o4 = uq if sgn > 0 else uq - 0.3
         chapel_box(mesh, T, F, o4, o4 + 0.3, VB, VK, eave - 0.4, eave)               # eave course
         # the carved parapet over it: a run of quatrefoils (the front's carved band, B_CHAPEL_3,
@@ -4943,6 +5254,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
     apex_b = back[2] + back[3]
     chapel_arch_fill(mesh, "facade_0", lambda s, h: chapel_p(F, s, VK - bd, h), north, back, uc - 3.0, uc + 3.0, 0.0,
                      chapel_band_uv(B_CHAPEL_4, uc - 3.0, uc + 3.0, 0.0, apex_b))
+    chapel_detail_back(mesh, F, uc, VK, bd)
     for us in (-1, 1):
         chapel_rake(mesh, T, F, uc + us * (hc + 0.2), eave - 0.2 * slope, uc, ridge, VK + 0.2, VK - 0.6)
     cx_ = [chapel_xy(F, uc - 0.25, VK - 0.1), chapel_xy(F, uc + 0.25, VK - 0.1), chapel_xy(F, uc + 0.25, VK + 0.35), chapel_xy(F, uc - 0.25, VK + 0.35)]
@@ -4962,7 +5274,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
     front = lambda s, h: chapel_p(F, s, VF, h)
     recess = lambda s, h: chapel_p(F, s, VF + RD, h)
     chapel_pierced(mesh, S, front, south, FU0, FU1, ftop, kinks=(uc,), openings=(arch,))
-    chapel_reveal(mesh, S, front, recess, arch, FU0, FU1, 0.0)
+    chapel_orders(mesh, F, uc, VF, arch, RD)
     # the back of the arch: the traceried window over two pointed doorways, each with a pair of
     # gold doors (B_CHAPEL_2)
     chapel_arch_fill(mesh, "facade_0", recess, south, arch, uc - AH, uc + AH, 0.0,
@@ -5018,6 +5330,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
         chapel_box(mesh, "chapel_step", F, uc - 8.0 + 0.4 * k, uc + 8.0 - 0.4 * k, VF - 1.8 + 0.6 * k, VF, 0.0, 0.13 * (k + 1))
     for k in range(3):
         chapel_box(mesh, "chapel_step", F, uc - AH, uc + AH, VF + 0.35 * k, VF + RD, 0.0, 0.39 + 0.13 * (k + 1))
+    chapel_detail_front(mesh, F, uc, VF, FU0, FU1, AH, AS, AR, RD)
     v.style = "gothic"
     v.roof_mat = "chapel_slate"
     ctx.record(ring, 0.0, CHAPEL_AISLE_LO)  # first: tools/test_collision.mjs walks into this front
@@ -5125,6 +5438,55 @@ def arcade_layout(L, ref):
     return [(pe + o / 2 + k * (o + p), o / 2, ys, 3.4 - ys) for k in range(n)]
 
 
+def chapel_hood(mesh, mat, pt, out3, o, t, proud, stop=0.3, y_stop=0.18):
+    """A hood mould over the pointed arch o (chapel_arch_y form) on the plane pt(s, h): a band t
+    wide following the extrados, `proud` off the wall, ending in short horizontal label stops."""
+    c, half, ys, rise = o
+    R = half + (rise * rise - half * half) / (2 * half)
+    cc = R - half
+    oo = (c, half + t, ys, math.sqrt(max(0.0, (R + t) ** 2 - cc * cc)))
+    off = lambda p, k=proud: (p[0] + out3[0] * k, p[1], p[2] + out3[2] * k)
+    br = chapel_arch_breaks(oo)
+    yin = lambda s: chapel_arch_y(o, s) if abs(s - c) < half else ys
+    for sa, sb in zip(br, br[1:]):
+        if sb - sa < 1e-4:
+            continue
+        a0, b0 = (sa, yin(sa)), (sb, yin(sb))
+        a1, b1 = (sa, chapel_arch_y(oo, sa)), (sb, chapel_arch_y(oo, sb))
+        chapel_face(mesh, mat, [off(pt(*a0)), off(pt(*b0)), off(pt(*b1)), off(pt(*a1))], out3)
+        chapel_face(mesh, mat, [pt(*a1), pt(*b1), off(pt(*b1)), off(pt(*a1))], (out3[0], 1.0, out3[2]))
+        chapel_face(mesh, mat, [pt(*a0), pt(*b0), off(pt(*b0)), off(pt(*a0))], (out3[0], -1.0, out3[2]))
+    for sg in (-1, 1):
+        s_in, s_out = c + sg * half, c + sg * (half + t + stop)
+        q = [pt(s_in, ys - y_stop), pt(s_out, ys - y_stop), pt(s_out, ys), pt(s_in, ys)]
+        chapel_face(mesh, mat, [off(p) for p in q], out3)
+        chapel_face(mesh, mat, [q[0], q[1], off(q[1]), off(q[0])], (0.0, -1.0, 0.0))
+        chapel_face(mesh, mat, [q[1], q[2], off(q[2]), off(q[1])],
+                    tuple(sg * (b_ - a_) for a_, b_ in zip(pt(c, 0.0), pt(c + 1.0, 0.0))))
+
+
+def arcade_detail(mesh, onl, pout, pin, nrm, T, ops, solid, s0, s1, ys, top_wall):
+    """Close-up depth on one long face of an arcade (detail tier): hood moulds over the arches on
+    both faces and a base course round every pier."""
+    D = mesh.detail
+    Tm = "chapel_trim"
+    out3, in3 = (nrm[0], 0.0, -nrm[1]), (-nrm[0], 0.0, nrm[1])
+    for o in ops:
+        if o[0] - o[1] < s0 - 0.05 or o[0] + o[1] > s1 + 0.05:
+            continue   # the partial arch where the west arcade meets the chapel
+        chapel_hood(D, Tm, pout, out3, o, 0.15, 0.09)
+        chapel_hood(D, Tm, pin, in3, o, 0.15, 0.09)
+
+    def ring(sa, sb, d_out, d_in):
+        p0, p1 = onl(sa), onl(sb)
+        return [(p0[0] + nrm[0] * d_out, p0[1] + nrm[1] * d_out), (p1[0] + nrm[0] * d_out, p1[1] + nrm[1] * d_out),
+                (p1[0] - nrm[0] * (T + d_in), p1[1] - nrm[1] * (T + d_in)), (p0[0] - nrm[0] * (T + d_in), p0[1] - nrm[1] * (T + d_in))]
+    for p_lo, p_hi in solid:
+        lo = p_lo - (0.08 if p_lo > s0 + 0.05 else 0.0)
+        hi = p_hi + (0.08 if p_hi < s1 - 0.05 else 0.0)
+        D.prism(Tm, ring(lo, hi, 0.08, 0.08), -0.2, 0.42, Tm)
+
+
 def landmark_arcade(mesh, b, ctx, rng, vols):
     """The two one-storey limestone arcades that tie Marsh Chapel to CAS (east) and the School of
     Theology (west): square piers with simple imposts carrying pointed arches on both long faces,
@@ -5164,6 +5526,7 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
     Ls = dist(sa, sb)
     ax = ((sb[0] - sa[0]) / Ls, (sb[1] - sa[1]) / Ls)
     ops = arcade_layout(Ls, b.ref)
+    ribs = []
     top_wall, h_top = 3.75, CHAPEL_ARCADE_TOP
     S, Tm = "chapel_stone", "chapel_trim"
     up = (0.0, 1.0, 0.0)
@@ -5218,14 +5581,38 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
             cur = max(cur, hi)
         if s1 - cur > 0.05:
             solid.append((cur, s1))
+        ys = min(o[2] for o in mine) if mine else 2.0
         for p_lo, p_hi in solid:
-            ys = min(o[2] for o in mine) if mine else 2.0
             if p_hi - p_lo < 4.0:
                 strip(p_lo - 0.08, p_hi + 0.08, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
+            else:   # the end piers: the impost only where an arch springs from them
+                if p_lo > s0 + 0.05:
+                    strip(p_lo - 0.08, p_lo + 0.5, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
+                if p_hi < s1 - 0.05:
+                    strip(p_hi - 0.5, p_hi + 0.08, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
             p0, p1 = onl(p_lo + W), onl(max(p_lo + W + 0.1, p_hi - W))
             rec = [(p0[0] - nrm[0] * W, p0[1] - nrm[1] * W), (p1[0] - nrm[0] * W, p1[1] - nrm[1] * W),
                    (p1[0] - nrm[0] * (T - W), p1[1] - nrm[1] * (T - W)), (p0[0] - nrm[0] * (T - W), p0[1] - nrm[1] * (T - W))]
             ctx.record(oriented(rec, True), 0.0, h_top)
+        arcade_detail(mesh, onl, pout, pin, nrm, T, mine, solid, s0, s1, ys, top_wall)
+        if nrm[1] < 0:
+            ribs = [(onl((lo_ + hi_) / 2), nrm) for lo_, hi_ in solid if lo_ > s0 + 0.05 and hi_ < s1 - 0.05]
+    # transverse ribs under the walk's ceiling, one over each free-standing pier (detail)
+    _, _, na, nb_, nn = north
+    du_n = ((nb_[0] - na[0]) / dist(na, nb_), (nb_[1] - na[1]) / dist(na, nb_))
+    A_n = (na[0] - nn[0] * T, na[1] - nn[1] * T)
+    for p, sn in ribs:
+        ps = (p[0] - sn[0] * T, p[1] - sn[1] * T)
+        dv = (-sn[0], -sn[1])
+        det = dv[0] * (-du_n[1]) - dv[1] * (-du_n[0])
+        if abs(det) < 1e-6:
+            continue
+        rx, ry = A_n[0] - ps[0], A_n[1] - ps[1]
+        lam = (rx * (-du_n[1]) - ry * (-du_n[0])) / det
+        if not 0.5 < lam < 8.0:
+            continue
+        c = (ps[0] + dv[0] * lam / 2, ps[1] + dv[1] * lam / 2)
+        mesh.detail.box(Tm, c, dv, lam / 2, 0.17, 3.18, 3.45, bottom=True)
     # the other edges: solid walls where the arcade meets the chapel and the classroom blocks
     for (L, i, a, bb, nrm) in edges:
         if i in (south[1], north[1]):
@@ -5300,7 +5687,7 @@ def cas_edges(v, ctx, b):
             if L < 0.05:
                 continue
             nrm = right_normal(raw[i], raw[(i + 1) % n])
-            edges.append({"a": a, "b": bb, "L": L, "n": nrm, "eu": ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L),
+            edges.append({"a": a, "b": bb, "L": L, "n": nrm, "eu": ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L), "ri": ri, "i": i,
                           "party": fl[i][0], "shared": fl[i][1], "outer": ri == 0,
                           "front": ri == 0 and nrm[1] < -0.85 and L >= 8.0 and not fl[i][0]})
     return rings_o, flags, edges
@@ -5335,11 +5722,23 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
             if band is None or nb == 0:
                 mesh.wall("cas_lime", a, bb, y0, y1)
                 continue
+            if band == B_CAS_2 and L / nb > 1.6:
+                cas_arcade_recess(mesh, ctx, v, e, nb, y0, y1, k)
+                continue
             vb, vt = band_v(band)
             u0, u1 = (0.0, float(nb)) if nb else BLANK_U
             mesh.wall("facade_0", a, bb, y0, y1, (u0, u1, vb, vt))
             if nb:
                 light_windows(ctx, v, band, a, bb, y0, y1, nb, nrm, floor=k)
+                if band == B_CAS_1:
+                    cas_window_frames(mesh, e, nb, y0, y1)
+        if nb >= 2 and any(r[2] == B_CAS_1 for r in rows):
+            # pier strips between the window columns (facades.json rows 156 and 168)
+            ys_ = [r for r in rows if r[2] == B_CAS_1]
+            F = lma_wall(a, bb, nrm)
+            for m in range(1, nb):
+                sm = L * m / nb
+                lma_bar(mesh, "cas_lime", F, sm - 0.21, sm + 0.21, ys_[0][0] + 0.32, ys_[-1][1], 0.0, 0.16, bottom=False)
         # piers between the bays (and at the ends of the wall), with a sloped weathering on top
         if not pier:
             continue
@@ -5361,6 +5760,64 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
                     _face_toward(mesh, "cas_lime", [(lo[s0][0], y_lo, -lo[s0][1]), (lo[s1][0], y_lo, -lo[s1][1]),
                                                     (lo[s0][0], y_hi, -lo[s0][1])], (side[0], 0.0, side[1]))
     return out
+
+
+CAS_RECESS = 0.45   # m: how deep the ground arcade's pointed openings are cut into the wall
+CAS_SILL = 0.35     # m: the stone sill wall under each opening
+
+
+def cas_arcade_recess(mesh, ctx, v, e, nb, y0, y1, floor):
+    """The CAS / Theology ground arcade with real depth: the wall face is cut along the painted
+    dark arch of B_CAS_2 (half 30 px, apex row 9, springing row 32), the painted band is repeated
+    CAS_RECESS behind it (so the glass, its mullion and the dark head line up), the jambs and the
+    pointed soffit are drawn in stone, and the lit quads move back with the glass."""
+    a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    F = lma_wall(a, bb, nrm)
+    bw = L / nb
+    vb, vt = band_v(B_CAS_2)
+    h = lambda r: y1 - (y1 - y0) * r / 64.0
+    uv = lambda s_, y: (s_ / bw, vb + (vt - vb) * (y - y0) / (y1 - y0))
+    top, spr = h(9), h(32)
+    hw = lma_pointed(top, spr, CAS_SILL, 30 / 128 * bw)
+    holes = [((m + 0.5) * bw, CAS_SILL, spr, top, hw) for m in range(nb)]
+    lma_pierced(mesh, "facade_0", F, 0.0, 0.0, L, y0, y1, holes, uv=uv, k=4)
+    D = CAS_RECESS
+    a2 = (a[0] - nrm[0] * D, a[1] - nrm[1] * D)
+    b2 = (bb[0] - nrm[0] * D, bb[1] - nrm[1] * D)
+    mesh.wall("facade_0", a2, b2, y0, y1, (0.0, float(nb), vb, vt))
+    if ctx is not None:
+        light_windows(ctx, v, B_CAS_2, a2, b2, y0, y1, nb, nrm, floor=floor)
+    P = F[3]
+    half = hw(CAS_SILL)
+    for c, yb, ys, yt, f in holes:
+        lma_reveal(mesh, "cas_lime", F, 0.0, -D, c, yb, ys, yt, f, k=4)
+        _face_toward(mesh, "cas_trim", [P(c - half, yb, 0.0), P(c + half, yb, 0.0), P(c + half, yb, -D), P(c - half, yb, -D)],
+                     (0.0, 1.0, 0.0))
+        # close-up: the glazing's sill and mullion on the back plane, a base course on each pier
+        g0, g1 = c - 18 / 128 * bw, c + 18 / 128 * bw
+        lma_bar(mesh.detail, "cas_trim", F, g0 - 0.05, g1 + 0.05, max(yb, h(58) - 0.1), h(58) + 0.04, -D, -D + 0.18)
+        lma_bar(mesh.detail, "cas_metal", F, c - 0.035, c + 0.035, h(58), h(20), -D, -D + 0.17, bottom=False)
+        lma_bar(mesh.detail, "cas_metal", F, g0, g1, h(38) - 0.03, h(38) + 0.03, -D, -D + 0.17, ends=False)
+    for m in range(nb + 1):
+        s0_ = max(0.0, m * bw - (bw / 2 - half))
+        s1_ = min(L, m * bw + (bw / 2 - half))
+        lma_bar(mesh, "cas_trim", F, s0_, s1_, -0.2, 0.9, 0.0, 0.14, bottom=False)
+    e["recessed"] = True
+
+
+def cas_window_frames(mesh, e, nb, y0, y1):
+    """Close-up surround of each B_CAS_1 casement (detail tier): stone jambs, head and a projecting
+    sill on the painted trim (px 36-92, rows 9-55), a slim metal mullion and transom on the
+    painted ones (px 64, row 31). All stand 0.16-0.24 m proud, so the lit quad sits inside."""
+    a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    F = lma_wall(a, bb, nrm)
+    bw = L / nb
+    h = lambda r: y1 - (y1 - y0) * r / 64.0
+    w = 5 / 128 * bw
+    for m in range(nb):
+        x = lambda px, m=m: (m + px / 128) * bw
+        lma_window(mesh.detail, F, x(41), x(87), h(49), h(13), frame="cas_trim", mull="cas_metal", w=w, d=0.2,
+                   sill=h(49) - h(54), cols=(x(64),), rows=(h(31),))
 
 
 def cas_roof(mesh, v, rings_o, flags, y_roof, top, roof_mat="cas_roof"):
@@ -5388,14 +5845,15 @@ def cas_roof(mesh, v, rings_o, flags, y_roof, top, roof_mat="cas_roof"):
     mesh.flat(roof_mat, slab, y_roof, True)
 
 
-def cas_plinth(mesh, rings_o, flags, h=0.9, d=0.14):
-    """The stone base course along the foot of every exposed wall."""
-    for ro, fl in zip(rings_o, flags):
+def cas_plinth(mesh, rings_o, flags, h=0.9, d=0.14, skip=()):
+    """The stone base course along the foot of every exposed wall (skip: (ring, edge) pairs whose
+    base course cas_arcade_recess has drawn between its openings)."""
+    for ri, (ro, fl) in enumerate(zip(rings_o, flags)):
         r2 = offset_ring_var(ro, [0.0 if f[0] else d for f in fl])
         n = len(ro)
         for i in range(n):
             j = (i + 1) % n
-            if fl[i][0] or dist(ro[i], ro[j]) < 0.05:
+            if fl[i][0] or dist(ro[i], ro[j]) < 0.05 or (ri, i) in skip:
                 continue
             mesh.wall("cas_trim", r2[i], r2[j], -0.2, h)
             _face_toward(mesh, "cas_trim", [(ro[i][0], h, -ro[i][1]), (ro[j][0], h, -ro[j][1]),
@@ -5483,12 +5941,18 @@ def cas_shaft(mesh, ring, rows, y_top, nb):
     """Tower shaft walls: the building's storeys on each face (nb bays), plain stone above."""
     for i in range(len(ring)):
         a, bb = ring[i], ring[(i + 1) % len(ring)]
+        L = dist(a, bb)
+        e = {"a": a, "b": bb, "L": L, "n": right_normal(a, bb)}
         for y0, y1, band in rows:
             if band is None:
                 mesh.wall("cas_lime", a, bb, y0, y1)
+            elif band == B_CAS_2 and L / nb > 1.6:
+                cas_arcade_recess(mesh, None, None, e, nb, y0, y1, 0)
             else:
                 vb, vt = band_v(band)
                 mesh.wall("facade_0", a, bb, y0, y1, (0.0, float(nb), vb, vt))
+                if band == B_CAS_1:
+                    cas_window_frames(mesh, e, nb, y0, y1)
         mesh.wall("cas_lime", a, bb, rows[-1][1], y_top)
 
 
@@ -5508,8 +5972,7 @@ def cas_tower_east(mesh, ctx, spec, axis, rows, body_top):
     h = spec["width"] / 2
     shaft = sq(h)
     y_s1 = body_top + spec["stage"]
-    cas_shaft(mesh, shaft, rows, y_s1, 2)
-    mesh.prism("cas_trim", sq(h + 0.16), -0.2, 0.9, top_mat="cas_trim")
+    cas_shaft(mesh, shaft, rows, y_s1, 2)  # its base course is drawn between the openings
     mesh.prism("cas_trim", sq(h + 0.2), body_top - 0.35, body_top, top_mat="cas_trim", bottom=True)
     # stage 1: a narrow slit per face
     for i in range(4):
@@ -5585,7 +6048,6 @@ def cas_tower_west(mesh, ctx, spec, axis, rows, body_top):
     shaft = octo(half)
     y_s1 = body_top + spec["stage"]
     cas_shaft(mesh, shaft, rows, y_s1, 1)
-    mesh.prism("cas_trim", octo(half + 0.16), -0.2, 0.9, top_mat="cas_trim")
     mesh.prism("cas_trim", octo(half + 0.2), body_top - 0.35, body_top, top_mat="cas_trim", bottom=True)
     y_b0 = y_s1 + 0.3
     mesh.prism("cas_trim", octo(half + 0.22), y_s1, y_b0, top_mat="cas_trim", bottom=True)
@@ -5664,7 +6126,7 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
         if not theology:
             rows.append((y_fr, y_roof, None))
         cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
-        cas_plinth(mesh, rings_o, flags)
+        cas_plinth(mesh, rings_o, flags, skip={(e["ri"], e["i"]) for e in edges if e.get("recessed")})
         cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
         for e in edges:
             if not (e["party"] or e["shared"]) and e["L"] >= 2.0:
@@ -5716,6 +6178,56 @@ def hayden_notch(ring):
     return ring[:i + 1] + new + ring[i + 1:]
 
 
+def hayden_bays(mesh, e, nb, rows, y_arch, pier):
+    """Depth in Hayden's tall arched bays. Main mesh: a stone spandrel on the face of the piers
+    fills each bay's head round the painted pointed arch (B_CAS_4: trim apex row 0, springing
+    row 36), with the arch soffit cut back to the glazing, so every bay reads as a real pointed
+    opening. Detail tier: the steel mullions (px 42, 64, 86) and the transoms at the lattice
+    spandrels and mid-light (B_CAS_3 rows 22 and 46, B_CAS_4 rows 26 and 50), 0.16 m proud."""
+    pw, pd = pier
+    L = e["L"]
+    F = lma_wall(e["a"], e["b"], e["n"])
+    bw = L / nb
+    D = mesh.detail
+    for y0, y1, band in rows:
+        if band not in (B_CAS_3, B_CAS_4):
+            continue
+        h = lambda r, y0=y0, y1=y1: y1 - (y1 - y0) * r / 64.0
+        for m in range(nb):
+            x = lambda px, m=m: (m + px / 128) * bw
+            if band == B_CAS_3:
+                yf = max(y0, 0.9)   # above the base course
+                for px in (42, 64, 86):
+                    lma_bar(D, "cas_metal", F, x(px) - 0.04, x(px) + 0.04, yf, y1, 0.0, 0.16, top=False, bottom=False)
+                for r in (22.5, 46):
+                    if h(r) > yf:
+                        lma_bar(D, "cas_metal", F, x(20), x(108), h(r) - 0.04, h(r) + 0.04, 0.0, 0.16, ends=False)
+                if y0 > 0.9:
+                    lma_bar(D, "cas_metal", F, x(20), x(108), y0, y0 + 0.07, 0.0, 0.16, ends=False)
+                continue
+            glass = lma_pointed(h(6), h(38), y0, 44 / 128 * bw)
+            for px in (42, 64, 86):
+                off = abs(px - 64) / 128 * bw
+                yt = h(6)
+                while yt > y0 and glass(yt) < off + 0.05:
+                    yt -= 0.05
+                lma_bar(D, "cas_metal", F, x(px) - 0.04, x(px) + 0.04, y0, yt, 0.0, 0.16, top=False, bottom=False)
+            for r in (26.5, 50):
+                gw = glass(h(r)) - 0.02
+                lma_bar(D, "cas_metal", F, x(64) - gw, x(64) + gw, h(r) - 0.04, h(r) + 0.04, 0.0, 0.16, ends=False)
+            lma_bar(D, "cas_metal", F, x(20), x(108), y0, y0 + 0.07, 0.0, 0.16, ends=False)
+            # the arch head: stone on the piers' face plane, cut round the painted trim arch
+            spr = h(36)
+            s0, s1 = m * bw + pw / 2, (m + 1) * bw - pw / 2
+            c = (m + 0.5) * bw
+            hw = lma_pointed(y_arch, spr, spr, (s1 - s0) / 2)
+            lma_pierced(mesh, "cas_lime", F, pd, s0, s1, spr, y_arch + 0.1, [(c, spr, spr, y_arch, hw)], k=6)
+            lma_reveal(mesh, "cas_lime", F, pd, 0.0, c, spr, spr, y_arch, hw, k=6)
+            P = F[3]
+            _face_toward(mesh, "cas_lime", [P(s0, y_arch + 0.1, 0.0), P(s1, y_arch + 0.1, 0.0), P(s1, y_arch + 0.1, pd),
+                                            P(s0, y_arch + 0.1, pd)], (0.0, 1.0, 0.0))
+
+
 def landmark_hayden(mesh, b, ctx, rng, vols):
     """Charles Hayden Memorial (685 Comm Ave, 1938, the Tsai Performance Center inside), per the
     batch 2 survey: the tall pointed arches ARE the facade and start at the ground. West to east:
@@ -5747,8 +6259,13 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
                 continue
             cas_course(mesh, e, y_arch + 0.1, 0.35, 0.2)
             cas_course(mesh, e, y_frieze, 0.3, 0.16)
+            if nb:
+                hayden_bays(mesh, e, nb, rows, y_arch, (1.1, 0.45))
+            Fw = lma_wall(e["a"], e["b"], e["n"])
             for m in range(nb):
                 t0, t1 = (m + 0.5) / nb - 0.7 / e["L"], (m + 0.5) / nb + 0.7 / e["L"]
+                lma_window(mesh.detail, Fw, t0 * e["L"], t1 * e["L"], y_frieze + 0.9, y_frieze + 2.4, w=0.12, d=0.18,
+                           sill=0.0, cols=((m + 0.5) / nb * e["L"],))
                 mesh.wall("glass_dark", cas_at(e, t0, 0.03), cas_at(e, t1, 0.03), y_frieze + 0.9, y_frieze + 2.4)
                 mesh.wall("cas_trim", cas_at(e, t0 - 0.12 / e["L"], 0.06), cas_at(e, t1 + 0.12 / e["L"], 0.06),
                           y_frieze + 0.75, y_frieze + 0.9)
@@ -5758,6 +6275,7 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
                     t = (k + 1) / (HAYDEN_RECESS_COLS + 1)
                     t0, t1 = t - 0.55 / e["L"], t + 0.55 / e["L"]
                     for yb in (1.4, 5.6, 9.6, 13.6, y_frieze + 0.9):
+                        lma_window(mesh.detail, Fw, t0 * e["L"], t1 * e["L"], yb, yb + 1.6, w=0.12, d=0.18, sill=0.0)
                         mesh.wall("glass_dark", cas_at(e, t0, 0.03), cas_at(e, t1, 0.03), yb, yb + 1.6)
                         mesh.wall("cas_trim", cas_at(e, t0 - 0.12 / e["L"], 0.06), cas_at(e, t1 + 0.12 / e["L"], 0.06),
                                   yb - 0.15, yb)
@@ -6758,6 +7276,83 @@ def gsu_scoop(mesh, P, D, u0, u1, w0, w1, y0, rise):
     _face_toward(mesh, "glass_dark", [P(u1, w1, y0), P(u0, w1, y0), P(u0, w1, lo), P(u1, w1, lo)], D(0, 1, 0))
 
 
+def lma_rings_o(v):
+    """The drawn (offset) rings of a volume after build_volume, as build_volume makes them."""
+    return [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+            for r, fl in zip(v.rings, v.edges)]
+
+
+def lma_tiles(v, y0=None):
+    """Yield (frame, s0, tile width, storey y0, y1, band, storey index) for every textured tile
+    build_walls drew on a volume's non-party walls (same bands, same tiling)."""
+    upper, ground, bay, _, _, _ = facade_mats(v)
+    yb = (v.base - 0.3 if v.base > 0.5 else -0.2) if y0 is None else y0
+    ys = storey_lines(v, yb, v.top + roof_up(v.top))
+    for raw, ro, fl in zip(v.rings, lma_rings_o(v), v.edges):
+        n = len(raw)
+        for i in range(n):
+            a, b = ro[i], ro[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.05 or fl[i][0] or L < bay * 0.55:
+                continue
+            nrm = right_normal(raw[i], raw[(i + 1) % n])
+            up = upper
+            if v.facing_bands:
+                up = v.facing_bands[0] if abs(nrm[1]) >= abs(nrm[0]) else v.facing_bands[1]
+            F = lma_wall(a, b, nrm)
+            nt = max(1, round(L / bay))
+            for k in range(len(ys) - 1):
+                band = ground if (k == 0 and v.ground) else up
+                for m in range(nt):
+                    yield F, m * L / nt, L / nt, ys[k], ys[k + 1], band, k
+
+
+def gsu_glazing(mesh, v):
+    """Close-up glazing on a GSU block (detail tier), lined up with its painted bands: on the
+    ribbon windows (B_GSU_1) a slim concrete mullion at each module edge, the dark centre
+    mullion, head and sill frames; on the recessed ground glazing (B_GSU_3) the mullions, the
+    transom and the bottom rail; on the west wing's brick panels (B_GSU_4) a dark window frame
+    with a mullion and a concrete sill. Mullions stand 0.16-0.3 m proud, round the lit quads."""
+    D = mesh.detail
+    for F, s0, tw, y0, y1, band, k in lma_tiles(v):
+        x = lambda px: s0 + px / 128 * tw
+        h = lambda r: y1 - (y1 - y0) * r / 64.0
+        if band == B_GSU_1:
+            if s0 > 0.05:
+                lma_bar(D, "gsu_concrete", F, s0 - 0.09, s0 + 0.09, h(49), h(6), 0.0, 0.3)
+            lma_bar(D, "gsu_frame", F, x(62), x(66), h(47), h(10), 0.0, 0.17, top=False, bottom=False)
+            lma_bar(D, "gsu_frame", F, x(4), x(124), h(10), h(6), 0.0, 0.17, ends=False)
+            lma_bar(D, "gsu_frame", F, x(4), x(124), h(49), h(47), 0.0, 0.2, ends=False)
+        elif band == B_GSU_3:
+            for px in (1.5, 43, 85):
+                if s0 + px / 128 * tw > 0.1:
+                    lma_bar(D, "gsu_frame", F, x(px) - 0.045, x(px) + 0.045, max(h(61), 0.0), h(8), 0.0, 0.17,
+                            top=False, bottom=False)
+            lma_bar(D, "gsu_frame", F, x(0), x(128), h(21), h(19), 0.0, 0.17, ends=False)
+            lma_bar(D, "gsu_frame", F, x(0), x(128), max(h(64), 0.0), max(h(61), 0.12), 0.0, 0.17, ends=False)
+        elif band == B_GSU_4:
+            lma_window(D, F, x(41), x(87), h(45), h(15), frame="gsu_frame", mull="gsu_frame", w=3 / 128 * tw,
+                       d=0.17, sill=0.0, cols=(x(64),))
+            lma_bar(D, "gsu_concrete", F, x(36), x(92), h(51), h(45), 0.0, 0.26)
+
+
+def gsu_doors(mesh, F, u, hw=1.15, ht=3.0):
+    """One GSU door set on the recessed glass wall (detail tier): a dark frame, two glass leaves
+    with stiles and rails, and push bars."""
+    D = mesh.detail
+    lma_bar(D, "gsu_frame", F, u - hw, u - hw + 0.1, 0.0, ht, 0.0, 0.22, bottom=False)
+    lma_bar(D, "gsu_frame", F, u + hw - 0.1, u + hw, 0.0, ht, 0.0, 0.22, bottom=False)
+    lma_bar(D, "gsu_frame", F, u - hw, u + hw, ht - 0.12, ht, 0.0, 0.22)
+    lma_bar(D, "glass_dark", F, u - hw + 0.1, u + hw - 0.1, 0.0, ht - 0.12, 0.0, 0.08, ends=False, top=False)
+    for s0, s1 in ((u - hw + 0.1, u - hw + 0.18), (u - 0.05, u + 0.05), (u + hw - 0.18, u + hw - 0.1)):
+        lma_bar(D, "gsu_frame", F, s0, s1, 0.0, ht - 0.12, 0.08, 0.13, top=False, bottom=False)
+    lma_bar(D, "gsu_frame", F, u - hw + 0.1, u + hw - 0.1, 0.0, 0.22, 0.08, 0.13, ends=False)
+    lma_bar(D, "gsu_frame", F, u - hw + 0.1, u + hw - 0.1, ht - 0.22, ht - 0.12, 0.08, 0.13, ends=False, top=False)
+    for sg in (-1, 1):
+        lma_bar(D, "lma_metal", F, min(u + sg * 0.12, u + sg * (hw - 0.22)), max(u + sg * 0.12, u + sg * (hw - 0.22)),
+                1.0, 1.05, 0.16, 0.2)
+
+
 def landmark_gsu(mesh, b, ctx, rng, vols):
     """George Sherman Union (Josep Lluis Sert, 1963), 775 Commonwealth Ave: pale grey concrete frame
     of heavy faceted precast floor bands and expressed piers over deep-set ribbon windows; the upper
@@ -6914,15 +7509,22 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
                             for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
             mesh.prism("gsu_concrete", col, -0.2, yg - 0.3)
             ctx.record(col, 0.0, yg - 0.3)
+            # a downstand beam across the soffit from each column back to the glass wall
+            dn = (-nrm[0], -nrm[1])
+            ln = GSU_RECESS + 0.2
+            mesh.detail.box("gsu_concrete", (c[0] + dn[0] * (ln / 2 - 0.4), c[1] + dn[1] * (ln / 2 - 0.4)), dn, ln / 2, 0.22,
+                            yg - 0.68, yg - 0.3, bottom=True)
     # entrance: three pairs of glass doors in dark frames in the middle of the recessed wall, level
     # with the plaza
     wd = GSU_RECESS - WALL_OUT - 0.08
     uc = (uw_ + ue_) / 2
+    Fd = lma_wall(XY(0.0, wd + 0.08), XY(1.0, wd + 0.08), (-en[0], -en[1]))
     for du in (-2.6, 0.0, 2.6):
-        c = XY(uc + du, wd)
-        mesh.box("gsu_frame", c, eu, 1.15, 0.12, 0.0, 3.0, top_mat="gsu_frame")
-        mesh.box("glass_dark", XY(uc + du, wd - 0.1), eu, 1.0, 0.04, 0.05, 2.85, top_mat="glass_dark")
+        gsu_doors(mesh, Fd, uc + du)
     mesh.box("gsu_frame", XY(uc, wd - 0.05), eu, 4.0, 0.15, 3.0, 3.3, top_mat="gsu_frame")
+    # close-up glazing on every block
+    for v in (vwest, veast, vback, vg, vu) + ((vl,) if link else ()) + ((vw,) if wedge else ()):
+        gsu_glazing(mesh, v)
     # plain crimson banners hung flat on the fascia over the doors, facing the plaza (no text)
     for k in range(GSU_BANNERS):
         ub = uc + (k - (GSU_BANNERS - 1) / 2) * GSU_BANNER_PITCH
@@ -6959,6 +7561,77 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
     return max(top, top_all, yc + 2.4 + 0.2)
 
 
+LAWTOWER_DETAIL_TO = 15.0   # m: window frames on the storeys a walking player sees close up
+
+
+def lawtower_detail(mesh, v, ctx):
+    """The tower's base and lower storeys up close, after build_volume (survey: exposed concrete,
+    precast fins, red / green ventilation panels; nothing published on the base, so its glazed
+    lobby keeps the generic treatment). Main mesh: a projecting concrete band over the lobby.
+    Detail tier: on the lobby glass (B_LOBBY) its mullions and transom; on the tower storeys up
+    to LAWTOWER_DETAIL_TO a dark frame and mullion round each painted window (px 14-66, rows
+    16-46), a concrete sill, and a concrete surround on each coloured panel (px 80-104); on the
+    generic entrance build_volume placed, stiles, rails and push bars on its glass leaf."""
+    D = mesh.detail
+    yb = -0.2
+    ys = storey_lines(v, yb, v.top + roof_up(v.top))
+    for F, s0, tw, y0, y1, band, k in lma_tiles(v):
+        x = lambda px: s0 + px / 128 * tw
+        h = lambda r: y1 - (y1 - y0) * r / 64.0
+        if band == B_LOBBY:
+            for px in (1.5, 43.5, 86.5):
+                if s0 + px / 128 * tw > 0.1:
+                    lma_bar(D, "lma_metal", F, x(px) - 0.04, x(px) + 0.04, 0.0, h(6), 0.0, 0.17, top=False, bottom=False)
+            lma_bar(D, "lma_metal", F, x(0), x(128), h(32), h(30), 0.0, 0.17, ends=False)
+            lma_bar(D, "lma_metal", F, x(0), x(128), 0.0, 0.12, 0.0, 0.17, ends=False)
+        elif band in (B_SERT_TOWER, B_SERT_TOWER_G) and y0 < LAWTOWER_DETAIL_TO:
+            lma_window(D, F, x(14), x(66), h(46), h(16), frame="lma_metal", mull="lma_metal", w=4 / 128 * tw, d=0.17,
+                       sill=0.0, cols=(x(40),))
+            lma_bar(D, "trim_concrete", F, x(8), x(72), h(54), h(50), 0.0, 0.24)
+            lma_bar(D, "trim_concrete", F, x(78), x(80), h(50), h(12), 0.0, 0.14, top=False, bottom=False)
+            lma_bar(D, "trim_concrete", F, x(104), x(106), h(50), h(12), 0.0, 0.14, top=False, bottom=False)
+            lma_bar(D, "trim_concrete", F, x(78), x(106), h(12), h(10), 0.0, 0.14, ends=False)
+    if v.ground and len(ys) > 2:
+        # the concrete band over the glazed lobby, wrapping every exposed wall
+        for raw, ro, fl in zip(v.rings, lma_rings_o(v), v.edges):
+            n = len(raw)
+            out = offset_ring_var(ro, [0.0 if f[0] else 0.4 for f in fl])
+            for i in range(n):
+                j = (i + 1) % n
+                if fl[i][0] or dist(ro[i], ro[j]) < 0.05:
+                    continue
+                mesh.wall("trim_concrete", out[i], out[j], ys[1] - 0.25, ys[1] + 0.35)
+                _face_toward(mesh, "trim_concrete", [(ro[i][0], ys[1] + 0.35, -ro[i][1]), (ro[j][0], ys[1] + 0.35, -ro[j][1]),
+                                                     (out[j][0], ys[1] + 0.35, -out[j][1]), (out[i][0], ys[1] + 0.35, -out[i][1])], (0, 1, 0))
+                _face_toward(mesh, "trim_concrete", [(ro[i][0], ys[1] - 0.25, -ro[i][1]), (ro[j][0], ys[1] - 0.25, -ro[j][1]),
+                                                     (out[j][0], ys[1] - 0.25, -out[j][1]), (out[i][0], ys[1] - 0.25, -out[i][1])], (0, -1, 0))
+    if v.door and v.ground:
+        # stiles, rails and push bars on the glass leaf of the entrance build_volume placed
+        # (add_door: "big", centred on the first street edge, leaf face 0.24 m out)
+        info = []
+        for ri, (raw, ro, fl) in enumerate(zip(v.rings, lma_rings_o(v), v.edges)):
+            n = len(raw)
+            for i in range(n):
+                a, bb = ro[i], ro[(i + 1) % n]
+                if dist(a, bb) < 0.05:
+                    continue
+                info.append({"a": a, "b": bb, "L": dist(a, bb), "n": right_normal(raw[i], raw[(i + 1) % n]),
+                             "mid": ((raw[i][0] + raw[(i + 1) % n][0]) / 2, (raw[i][1] + raw[(i + 1) % n][1]) / 2),
+                             "party": fl[i][0], "outer": ri == 0})
+        fronts = street_edges(v, info, ctx, v.tags)
+        if fronts:
+            e = fronts[0]
+            F = lma_wall(e["a"], e["b"], e["n"])
+            c, w, hgt, d = e["L"] / 2, min(1.8, e["L"] * 0.3), 3.4, 0.24
+            for s0_, s1_ in ((c - w, c - w + 0.1), (c - 0.05, c + 0.05), (c + w - 0.1, c + w)):
+                lma_bar(D, "lma_metal", F, s0_, s1_, 0.0, hgt, d, d + 0.05, top=False, bottom=False)
+            for y_ in (0.0, hgt - 0.12, 2.5):
+                lma_bar(D, "lma_metal", F, c - w, c + w, y_, y_ + 0.12, d, d + 0.05, ends=False)
+            for sg in (-1, 1):
+                lma_bar(D, "trim_metal", F, min(c + sg * 0.15, c + sg * (w - 0.25)), max(c + sg * 0.15, c + sg * (w - 0.25)),
+                        1.0, 1.06, d + 0.05, d + 0.1)
+
+
 def landmark_lawtower(mesh, b, ctx, rng, vols):
     """Sert's Law Tower (1964): exposed concrete with precast fins, red ventilation panels on the
     north and south faces and green ones on the east and west, and a stepped rooftop crown."""
@@ -6971,6 +7644,7 @@ def landmark_lawtower(mesh, b, ctx, rng, vols):
         v.parapet = 1.4
         v.mech = False
         t = build_volume(mesh, v, ctx, {b.ref}, rng)
+        lawtower_detail(mesh, v, ctx)
         centre, eu, ev, hu, hv = obb(v.rings[0])
         y = v.top + ROOF_UP + 1.4
         mesh.box("trim_concrete", centre, eu, hu * 0.7, hv * 0.62, y - 1.4, y + 3.2, top_mat="roof_light")
