@@ -2634,6 +2634,19 @@ def srgb_to_linear(c):
 # Plain materials of the rows agent, names prefixed row_ (docs/plan-facade-pass.md).
 # Only that agent edits between this line and the closing brace.
 PLAIN.update({
+    "row_trim_brown": (132, 100, 82),   # sills, lintels, cornices on brownstone fronts
+    "row_trim_lime": (188, 180, 162),   # the same on limestone fronts
+    "row_trim_s": (196, 187, 168),      # 468-474 Comm Ave south: pale stone trim, #C4BBA8 (facades.json)
+    "row_trim_n": (139, 127, 108),      # 471-479 Comm Ave north: sandstone trim, #8B7F6C (facades.json)
+    "row_trim_468": (168, 155, 134),    # 468's limestone trim, #A89B86 (facades.json deviation)
+    "row_trim_475": (184, 180, 168),    # 475's pale stone trim, #B8B4A8 (facades.json deviation)
+    "row_door_black": (32, 32, 34), "row_door_green": (38, 60, 48), "row_door_red": (94, 36, 32),
+    "row_panel": (66, 58, 52),          # raised door panels, a shade off the leaf
+    "row_area": (92, 88, 82),           # the areaway floor between the house and its railing
+    "row_shrub": (70, 104, 58),         # low shrubs in the planted strip / forecourt
+    "row_copper": (95, 140, 123),       # green-patinated copper turret caps, #5F8C7B (8c)
+    "row_awning": (40, 40, 44),         # 475's dark fabric awning
+    "row_pot": (150, 96, 72),           # chimney pots
 })
 
 
@@ -3631,8 +3644,10 @@ def pitched_top(mesh, v, ring_o, y_eave, shape, rise=None):
     return max(roof_h(p) for p in ring_o + [centre])
 
 
-def mansard_top(mesh, v, rings_o, y_eave, front_edges):
-    """Brownstone mansard: steep slate slopes up to a flat top, dormers on the street side."""
+def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
+    """Brownstone mansard: steep slate slopes up to a flat top, dormers on the street side. On a
+    row house the dormers stand over its window bays (no wider than a window, b5 8a), each with a
+    small pediment, a sill and, given ctx, a window lit in the evening."""
     _, _, _, family, cornice, _ = facade_mats(v)
     ring = rings_o[0]
     centre, eu, ev, hu, hv = obb(ring)
@@ -3642,7 +3657,7 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges):
     inset = offset_ring_var(ring, [0.0 if sh else -d for sh in shared])
     if not inset_ok(ring, offset_ring(ring, -d)):
         return None
-    trim = CORNICE_MAT[cornice]
+    trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
     # cornice at the eave (not on shared party walls: the neighbour's cornice continues it)
     ring_c = offset_ring_var(ring, [0.0 if sh else 0.35 for sh in shared])
     n = len(ring)
@@ -3665,10 +3680,17 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges):
                             (inset[j][0], y0 + r, -inset[j][1]), (inset[i][0], y0 + r, -inset[i][1])])
     mesh.flat("roof_dark", [inset], y0 + r, True)
     # dormers
+    o = getattr(v, "ord", None) or {}
+    lrng = random.Random(h32(v.key + "|dormers"))
     for e in front_edges:
         a, b = e["a"], e["b"]
         L = e["L"]
-        k = min(3, int(L // 3.2))
+        if o.get("nwin") and getattr(v, "otype", None) == "row":
+            k = o["nwin"]
+            hw = min(0.7, L / k * 0.32)
+        else:
+            k = min(3, int(L // 3.2))
+            hw = 0.7
         if k < 1:
             continue
         eu2 = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
@@ -3681,12 +3703,29 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges):
             cc = ((front[0] + back[0]) / 2, (front[1] + back[1]) / 2)
             hd = (dist(front, back)) / 2
             yb, yt = y0 + 0.2, y0 + r * 0.85
-            # box oriented along the edge; hv = half depth
-            mesh.box("trim_white", cc, eu2, 0.7, hd, yb, yt, top_mat="slate")
-            # dark window on the front face
-            wa = (front[0] - eu2[0] * 0.45 + nrm[0] * 0.03, front[1] - eu2[1] * 0.45 + nrm[1] * 0.03)
-            wb = (front[0] + eu2[0] * 0.45 + nrm[0] * 0.03, front[1] + eu2[1] * 0.45 + nrm[1] * 0.03)
-            mesh.wall("glass_dark", wa, wb, yb + 0.25, yt - 0.25)
+            # cheeks and front, then a small pediment roofed in slate
+            mesh.box("trim_white", cc, eu2, hw, hd, yb, yt, top_mat="slate")
+            fl, fr = row_off(front, eu2, -hw - 0.06), row_off(front, eu2, hw + 0.06)
+            bl, br = row_off(back, eu2, -hw - 0.06), row_off(back, eu2, hw + 0.06)
+            fa, ba = row_off(front, nrm, 0.04), back
+            pk = yt + 0.42
+            row_face(mesh, "trim_white", [row_p3(row_off(fl, nrm, 0.04), yt), row_p3(row_off(fr, nrm, 0.04), yt), row_p3(fa, pk)], row_d3(nrm))
+            row_face(mesh, "slate", [row_p3(row_off(fl, nrm, 0.06), yt - 0.02), row_p3(fa, pk + 0.02), row_p3(ba, pk + 0.02), row_p3(bl, yt - 0.02)],
+                     row_d3((-eu2[0], -eu2[1]), 1.0))
+            row_face(mesh, "slate", [row_p3(row_off(fr, nrm, 0.06), yt - 0.02), row_p3(fa, pk + 0.02), row_p3(ba, pk + 0.02), row_p3(br, yt - 0.02)],
+                     row_d3(eu2, 1.0))
+            # the window: glass, a sill, and its evening light
+            gy0, gy1 = y0 + r * 0.42, yt - 0.14
+            wa = (front[0] - eu2[0] * hw * 0.68 + nrm[0] * 0.03, front[1] - eu2[1] * hw * 0.68 + nrm[1] * 0.03)
+            wb = (front[0] + eu2[0] * hw * 0.68 + nrm[0] * 0.03, front[1] + eu2[1] * hw * 0.68 + nrm[1] * 0.03)
+            mesh.wall("glass_dark", wa, wb, gy0, gy1)
+            row_ledge(mesh.detail, "trim_white", row_off(wa, eu2, -0.06), row_off(wb, eu2, 0.06), nrm, gy0 - 0.07, gy0, 0.06, top=False)
+            row_bar(mesh.detail, "trim_white", row_p3(row_off(front, nrm, 0.05), gy0), row_p3(row_off(front, nrm, 0.05), gy1), 0.025)
+            if ctx is not None and ctx.lit is not None and v.use != "none":
+                room = _room_schedule(lrng, v.use)
+                if room:
+                    _lit_quad(ctx, wa, wb, nrm, 0.01, 0.0, 1.0, gy0, gy1, "lit_warm" if lrng.random() < 0.6 else "lit_soft",
+                              [(room[0], room[1])])
     return y0 + r
 
 
@@ -3751,11 +3790,13 @@ def add_bay(mesh, v, e, y0, y1, avoid):
         ys = [y0, y1]
     ys[0] = y0
     vb, vt = band_v(upper)
+    trim = CORNICE_MAT[cornice]
     for s, t2 in ((p0, p1), (p1, p2), (p2, p3)):
         for k in range(len(ys) - 1):
             mesh.wall(mat, s, t2, ys[k], ys[k + 1], (0.0, 1.0, vb, vt))
+            # stone sill and lintel round each bay window (detail tier; the band's own rectangle)
+            row_win_trim(mesh.detail, upper, s, t2, right_normal(s, t2), ys[k], ys[k + 1], 1, (0,), trim)
     ring = [p0, p1, p2, p3]
-    trim = CORNICE_MAT[cornice]
     mesh.flat(trim, [oriented(ring)], ys[-1] + 0.25, True)
     for s, t2 in ((p0, p1), (p1, p2), (p2, p3)):
         mesh.wall(trim, s, t2, ys[-1], ys[-1] + 0.25)
@@ -9118,6 +9159,46 @@ ORD_TERRACE_SHOPS = {"way/1189253166", "way/1189253165", "way/1189253164", "way/
                      "way/1189253162", "way/1189253161", "way/1189253160", "way/1189253159"}
 ORD_GABLED = {"relation/9712515"}
 
+# Row houses the survey describes facade by facade (refs/survey/facades.json, terraces east of
+# Kenmore; checklist rows in brackets). Every other row house gets the generic Back Bay West
+# treatment of its type (b5 8a Type A, 8c A/C/D-east): stoop over a railed areaway, a door case,
+# stone sills and lintels, a bracketed cornice.
+ROW_SURVEY = {
+    # comm-ave_468-474_south [1, 3, 5, 8]: storefront base, one oriel from the 2nd floor per house
+    "way/825276169": "s468", "way/825276175": "s47x", "way/825276179": "s47x", "way/825276185": "s47x",
+    # comm-ave_471-479_north [2, 7, 10]: raised stoop of 5-6 steps, full-height bow, mansard
+    "relation/9712508": "n47x", "relation/9712510": "n47x", "relation/9712511": "n47x",
+    # [4] 475, the deviation: flat limestone front, five bays, round-arched centre entrance
+    "relation/9712509": "n475",
+}
+_ROW_S = dict(shop=True, bow="curved", bow_from=1, nwin=3, course=True, cornice="bracket", roof_rail=True,
+              steps=3, area=False, door="case", trim="row_trim_s")
+_ROW_N = dict(shop=False, bow="curved", bow_from=0, nwin=3, course=True, cornice="console", steps=6, area=True,
+              shrubs=True, door="case", trim="row_trim_n")
+ROW_PATTERNS = {
+    # Red brick over a pale stone shop storey; stone sill courses carried round the oriels; a
+    # projecting bracketed cornice; roof-edge railings; a narrow house door with 2-4 steps beside
+    # the shop; dark door in a stone surround. Which number is which facade is unresolved, so the
+    # three get the pattern alike.
+    "s47x": _ROW_S,
+    # 468: limestone, TWO polygonal oriels, each under a green copper turret cap about 3 m above
+    # the parapet, and two shopfronts.
+    "s468": {**_ROW_S, "bow": "poly", "oriels": 2, "nwin": 5, "turrets": True, "style": "rowlime",
+             "trim": "row_trim_468"},
+    # Tan sandstone over a rusticated basement, a full-height bow with a curved triple, the door
+    # beside it up a stoop, sill courses round the bows, a heavy cornice on consoles, a slate
+    # mansard with dormers, a planted forecourt with a railed areaway.
+    "n47x": _ROW_N,
+    # 475: flat pale-stone front, five single bays, a round-arched centre entrance with a glazed
+    # lobby door set back in it up five steps, much thinner sill courses, carved blocks between the
+    # top-floor openings under the cornice, a dark awning over the opening right of the arch.
+    "n475": {**_ROW_N, "bow": None, "nwin": 5, "door": "arch", "door_unit": 2, "steps": 5, "course": "thin",
+             "blocks": True, "awning_unit": 3, "style": "rowlime", "trim": "row_trim_475"},
+}
+# Painted window pieces each row band carries (from its paint function): which get a stone sill
+# and which a lintel ("flat") or a keystone over a round head ("key").
+ROW_TRIM = {B_BRICK: ("flat",), B_BROWNSTONE: ("flat",), B_HARIRI: ("key",), B_LIME_STRIP: (), B_ORD_BASE: ()}
+
 # Heights to the parapet top, as the manifest's `height` reports them; the overrides below are
 # 1.4 m lower (the model adds 0.5 m of roof and a 0.9 m parapet). Survey b5 second pass (file 10,
 # section 2): F = filed by BU (always wins), E = the survey's estimate. Rows are matched by OSM's own
@@ -9218,6 +9299,11 @@ def ord_conf_row(b, v, r, c):
         shop = r.random() < 0.7             # 468-484 south: storefront base (facades.json terrace)
     if b.ref in ("way/29745294", "way/485214630", "way/29802915") or b.ref in ORD_TERRACE_SHOPS:
         shop = True                          # Kenmore Square's mixed use; the student retail terrace
+    pat = ROW_PATTERNS.get(ROW_SURVEY.get(b.ref))
+    o["pat"] = pat
+    if pat:                                  # a house the survey describes (facades.json)
+        shop = pat["shop"]
+        v.style = pat.get("style", v.style)
     o["shop"] = shop
     o["bow_share"] = 0.25 if east else 0.6   # bows a minority east of Kenmore (8c), the norm west of it
     if east and comm and num is not None and num % 2 == 0:
@@ -9236,6 +9322,10 @@ def ord_conf_row(b, v, r, c):
     o["gable_rise"] = r.uniform(2.5, 3.4)
     v.parapet = 0.6
     v.lip, v.cornice_h = 0.5, 0.6
+    if pat:
+        v.trim_mat = pat["trim"]
+        if pat.get("cornice") == "console":
+            v.lip, v.cornice_h = 0.6, 0.75       # "heavy bracketed cornice on carved consoles"
     v.chimneys = True
 
 
@@ -9336,27 +9426,242 @@ def ord_box_strip(mesh, mat, a, b, nrm, y0, y1, d):
     mesh.face(mat, [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (b2[0], y0, -b2[1]), (a2[0], y0, -a2[1])])
 
 
-def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_stone"):
-    """A bow (three facets, one window each) standing on the wall between p0 and p3, from storey k0
-    up to the eaves; corbelled out over the storey below when it does not start at the ground."""
+def row_face(m, mat, pts, want):
+    """A planar convex polygon of 3D points, wound so it faces `want` (a 3D vector)."""
+    nx = ny = nz = 0.0
+    n = len(pts)
+    for i in range(n):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % n]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    if nx * want[0] + ny * want[1] + nz * want[2] < 0:
+        pts = pts[::-1]
+    m.face(mat, pts)
+
+
+def row_p3(p, y):
+    return (p[0], y, -p[1])
+
+
+def row_d3(d, y=0.0):
+    """A 2D direction (east, north) as a 3D vector, with an optional vertical part."""
+    return (d[0], y, -d[1])
+
+
+def row_off(p, d, k):
+    return (p[0] + d[0] * k, p[1] + d[1] * k)
+
+
+def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True):
+    """A moulding d metres proud of the wall a->b between y0 and y1: front, ends, and the top and
+    underside where they can be seen (no back: it sits on the wall)."""
+    a2, b2 = row_off(a, nrm, d), row_off(b, nrm, d)
+    m.wall(mat, a2, b2, y0, y1)
+    if ends:
+        m.wall(mat, a, a2, y0, y1)
+        m.wall(mat, b2, b, y0, y1)
+    if top:
+        row_face(m, mat, [row_p3(a, y1), row_p3(b, y1), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
+    if bottom:
+        row_face(m, mat, [row_p3(a, y0), row_p3(b, y0), row_p3(b2, y0), row_p3(a2, y0)], (0, -1, 0))
+
+
+def row_block(m, mat, c, eu, nrm, hw, d, y0, y1, top=True, bottom=False):
+    """A block standing on the wall at c: 2*hw wide, d deep."""
+    row_ledge(m, mat, row_off(c, eu, -hw), row_off(c, eu, hw), nrm, y0, y1, d, top, bottom)
+
+
+def row_console(m, mat, c, eu, nrm, hw, d, ytop, h):
+    """A cornice bracket under a soffit at ytop: deep at the top, tapering back to the wall."""
+    l, r = row_off(c, eu, -hw), row_off(c, eu, hw)
+    lo, ro = row_off(l, nrm, d), row_off(r, nrm, d)
+    yo = ytop - h * 0.4
+    row_face(m, mat, [row_p3(l, ytop), row_p3(l, ytop - h), row_p3(lo, yo), row_p3(lo, ytop)], row_d3((-eu[0], -eu[1])))
+    row_face(m, mat, [row_p3(r, ytop), row_p3(r, ytop - h), row_p3(ro, yo), row_p3(ro, ytop)], row_d3(eu))
+    m.wall(mat, lo, ro, yo, ytop)
+    row_face(m, mat, [row_p3(l, ytop - h), row_p3(r, ytop - h), row_p3(ro, yo), row_p3(lo, yo)], row_d3(nrm, -1.0))
+
+
+def row_bar(m, mat, P, Q, w):
+    """A square bar between two 3D points, half-width w (railings, posts, handrails)."""
+    t = (Q[0] - P[0], Q[1] - P[1], Q[2] - P[2])
+    L = math.sqrt(t[0] ** 2 + t[1] ** 2 + t[2] ** 2) or 1.0
+    t = (t[0] / L, t[1] / L, t[2] / L)
+    s = (t[2], 0.0, -t[0]) if abs(t[1]) < 0.95 else (1.0, 0.0, 0.0)
+    ls = math.sqrt(s[0] ** 2 + s[2] ** 2) or 1.0
+    s = (s[0] / ls, 0.0, s[2] / ls)
+    u = (t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0])
+    for a, b in ((s, u), (u, s)):
+        for sg in (1, -1):
+            o = (a[0] * w * sg, a[1] * w * sg, a[2] * w * sg)
+            q = (b[0] * w, b[1] * w, b[2] * w)
+            pts = [(P[0] + o[0] - q[0], P[1] + o[1] - q[1], P[2] + o[2] - q[2]),
+                   (Q[0] + o[0] - q[0], Q[1] + o[1] - q[1], Q[2] + o[2] - q[2]),
+                   (Q[0] + o[0] + q[0], Q[1] + o[1] + q[1], Q[2] + o[2] + q[2]),
+                   (P[0] + o[0] + q[0], P[1] + o[1] + q[1], P[2] + o[2] + q[2])]
+            row_face(m, mat, pts, (a[0] * sg, a[1] * sg, a[2] * sg))
+
+
+def row_window_px(band):
+    """The painted window's frame (x0, y0, x1, y1, logical pixels) of a band, or None."""
+    rects = WINDOWS.get(band)
+    if not rects or band not in ROW_TRIM:
+        return None
+    x0, y0, x1, y1 = rects[0]
+    return x0 - 3, y0 - 3, x1 + 3, y1 + 3
+
+
+def row_sill_y(band, y0, y1, thin=False):
+    """(bottom, top) of the stone sill under a band's painted window, in metres."""
+    f = row_window_px(band)
+    if f is None:
+        return None
+    h = y1 - y0
+    top = y1 - h * f[3] / BAND_H
+    return top - max(0.08 if thin else 0.12, h * (2 if thin else 4) / BAND_H), top
+
+
+def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=False):
+    """Sills and lintels (or a keystone) round the painted windows of the listed bays of one storey
+    of the wall a->b, tiled nb bays across: exactly on the band's own window rectangle."""
+    f = row_window_px(band)
+    if f is None:
+        return
+    fx0, fy0, fx1, fy1 = f
+    h = y1 - y0
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    kinds = ROW_TRIM[band]
+    s0, s1 = row_sill_y(band, y0, y1)
+    lt = y1 - h * max(0, fy0 - 5) / BAND_H
+    lb = y1 - h * fy0 / BAND_H
+    for i in bays:
+        def at(px):
+            return row_off(a, eu, L * (i + px / TEX_W) / nb)
+        if sill:
+            row_ledge(m, mat, at(fx0 - 4), at(fx1 + 4), nrm, s0, s1, 0.09, top=s1 < 2.2, bottom=s0 > 1.2, ends=s1 < 2.2)
+        if "flat" in kinds:
+            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=True,
+                      ends=deep)
+        elif "key" in kinds:
+            row_ledge(m, mat, at(60), at(68), nrm, y1 - h * 13 / BAND_H, y1 - h * 4 / BAND_H, 0.08, top=False)
+
+
+def row_trim_mat(v, pat):
+    if pat:
+        return pat["trim"]
+    return {"brownstone": "row_trim_brown", "rowlime": "row_trim_lime"}.get(v.style, "trim_stone")
+
+
+def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_stone", spec=None):
+    """A bow standing on the wall between p0 and p3, from storey k0 up to the eaves; corbelled out
+    over the storey below when it does not start at the ground. Without `spec` (the apartment
+    houses): three facets, one window each, and a plain cap. With `spec` (row houses): "curved"
+    is five facets with the three middle ones glazed (a bowfront's curved triple), "poly" three;
+    stone sills and lintels or sill courses round it, its own cornice and brackets at the house's
+    cornice line, and a copper turret cap above the roof if asked."""
     w = dist(p0, p3)
     eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
-    s = min(depth, w * 0.28)
-    p1 = (p0[0] + eu[0] * s + nrm[0] * depth, p0[1] + eu[1] * s + nrm[1] * depth)
-    p2 = (p3[0] - eu[0] * s + nrm[0] * depth, p3[1] - eu[1] * s + nrm[1] * depth)
-    facets = [(p0, p1), (p1, p2), (p2, p3)]
+    if spec and spec.get("shape") == "curved":
+        s = min(depth, w * 0.45)
+        R = (w * w / 4 + s * s) / (2 * s)
+        th = math.asin(min(1.0, w / 2 / R))
+        mid = row_off(row_off(p0, eu, w / 2), nrm, s - R)
+        pts = []
+        for f in (0.0, 0.13, 0.38, 0.62, 0.87, 1.0):
+            ang = -th + 2 * th * f
+            pts.append(row_off(row_off(mid, eu, R * math.sin(ang)), nrm, R * math.cos(ang)))
+        pts[0], pts[-1] = p0, p3
+        glazed = {1, 2, 3}
+    else:
+        s = min(depth, w * 0.28)
+        pts = [p0, row_off(row_off(p0, eu, s), nrm, depth), row_off(row_off(p3, eu, -s), nrm, depth), p3]
+        glazed = {0, 1, 2}
+    facets = list(zip(pts, pts[1:]))
     for k in range(k0, len(ys) - 1):
         vb, vt = band_v(bands[k])
+        for fi, (s0, s1) in enumerate(facets):
+            if fi in glazed:
+                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (0.0, 1.0, vb, vt))
+                light_windows(ctx, v, bands[k], s0, s1, ys[k], ys[k + 1], 1, right_normal(s0, s1), floor=k)
+            else:
+                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+    ring = oriented(list(pts), True)
+    if spec is None:
+        yt = ys[-1]
         for s0, s1 in facets:
-            mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (0.0, 1.0, vb, vt))
-            light_windows(ctx, v, bands[k], s0, s1, ys[k], ys[k + 1], 1, right_normal(s0, s1), floor=k)
-    ring = oriented([p0, p1, p2, p3], True)
-    yt = ys[-1]
-    for s0, s1 in facets:
-        mesh.wall(trim, s0, s1, yt, yt + 0.3)
-    mesh.flat(trim, [ring], yt + 0.3, True)
+            mesh.wall(trim, s0, s1, yt, yt + 0.3)
+        mesh.flat(trim, [ring], yt + 0.3, True)
+        if k0 > 0:
+            mesh.flat(trim, [ring], ys[k0], False)
+        return
+    det = mesh.detail
+    tm = spec["trim"]
+    # sills and lintels on the glazed facets, or sill courses carried round every facet
+    for k in range(max(k0, 0), len(ys) - 1):
+        band = bands[k]
+        sy = row_sill_y(band, ys[k], ys[k + 1], thin=spec.get("course") == "thin")
+        for fi, (s0, s1) in enumerate(facets):
+            fn = right_normal(s0, s1)
+            if fi in glazed:
+                row_win_trim(det, band, s0, s1, fn, ys[k], ys[k + 1], 1, (0,), tm, sill=not spec.get("course"))
+            if spec.get("course") and sy and k > 0:
+                row_ledge(det, tm, s0, s1, fn, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
     if k0 > 0:
-        mesh.flat(trim, [ring], ys[k0], False)
+        # corbel: a sloped stone underside from the oriel's floor back into the wall
+        yb = ys[k0]
+        drop = min(1.0, (yb - ys[k0 - 1]) * 0.3)
+
+        def chord(p):
+            t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
+            return row_off(p0, eu, t)
+        for s0, s1 in facets:
+            row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb), row_p3(chord(s1), yb - drop), row_p3(chord(s0), yb - drop)],
+                     row_d3(right_normal(s0, s1), -1.0))
+        row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
+    # the oriel's own cornice, continuing the house's: front at `lip` from every facet
+    cb, ct, lip = spec["cornice"]
+    lines = [(row_off(s0, right_normal(s0, s1), lip), row_off(s1, right_normal(s0, s1), lip)) for s0, s1 in facets]
+    wl = (row_off(p0, nrm, lip), row_off(p3, nrm, lip))
+
+    def meet(l1, l2):
+        (a1, b1), (a2, b2) = l1, l2
+        d1 = (b1[0] - a1[0], b1[1] - a1[1])
+        d2 = (b2[0] - a2[0], b2[1] - a2[1])
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-9:
+            return b1
+        t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den
+        return (a1[0] + d1[0] * t, a1[1] + d1[1] * t)
+    q = [meet(wl, lines[0])] + [meet(lines[i], lines[i + 1]) for i in range(len(lines) - 1)] + [meet(lines[-1], wl)]
+    for i in range(len(q) - 1):
+        mesh.wall(spec["cmat"], q[i], q[i + 1], cb, ct)
+        quad = [pts[i], pts[i + 1], q[i + 1], q[i]]
+        row_face(mesh, spec["cmat"], [row_p3(p, cb) for p in quad], (0, -1, 0))
+        row_face(mesh, spec["cmat"], [row_p3(p, ct) for p in quad], (0, 1, 0))
+    if cb > ys[-1] + 0.01:
+        for s0, s1 in facets:
+            mesh.wall(mat, s0, s1, ys[-1], cb, (BLANK_U[0], BLANK_U[1]) + band_v(bands[-1]))
+    mesh.flat(spec["cmat"], [ring], ct, True)
+    for s0, s1 in facets:
+        L = dist(s0, s1)
+        fe = ((s1[0] - s0[0]) / L, (s1[1] - s0[1]) / L)
+        n = max(1, int(L / 0.8))
+        for j in range(n):
+            row_console(det, spec["cmat"], row_off(s0, fe, L * (j + 0.5) / n), fe, right_normal(s0, s1),
+                        spec["bw"], lip - 0.06, cb, spec["bh"])
+    if spec.get("turret"):
+        # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
+        drum = ct + 0.9
+        mesh.prism(spec["cmat"], ring, ct, drum)
+        cap = offset_ring(ring, 0.12)
+        mesh.flat("row_copper", [cap], drum, False)
+        mesh.pyramid("row_copper", cap, drum, drum + 2.1)
+        cx = sum(p[0] for p in ring) / len(ring)
+        cy = sum(p[1] for p in ring) / len(ring)
+        row_bar(det, "row_copper", (cx, drum + 2.0, -cy), (cx, drum + 2.6, -cy), 0.04)
 
 
 def ord_door(mesh, c, eu, nrm, yf, hw, h, leaf="door", trim="trim_stone"):
@@ -9364,31 +9669,157 @@ def ord_door(mesh, c, eu, nrm, yf, hw, h, leaf="door", trim="trim_stone"):
     mesh.box(leaf, (c[0] + nrm[0] * 0.18, c[1] + nrm[1] * 0.18), eu, hw, 0.06, yf, yf + h, top_mat=leaf)
 
 
-def ord_stoop(mesh, c, eu, nrm, yf, hw, mat="ord_brownstone"):
-    """Masonry stoop: a landing at the parlour floor and three steps down to the pavement."""
-    n = 4
+ROW_LEAF = 0.17   # door leaves and transoms stand this far proud of the wall, in front of the lit quads (0.12)
+
+
+def row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, kind, leaf, trim, rng, head=None):
+    """A row-house entrance: panelled leaf and a glazed transom in a stone door case of pilasters
+    and an entablature, or a hood on consoles ("hood"), or a round-arched opening with a glazed
+    lobby door set back in it ("arch"). The leaf is on the main mesh, the case on the detail tier."""
+    det = mesh.detail
+    top = yf + h + tr
+    if kind == "arch":
+        span = hw + 0.18
+        spring = yf + h * 0.72
+        for sg in (-1, 1):
+            row_block(det, trim, row_off(c, eu, sg * (span + 0.2)), eu, nrm, 0.2, 0.34, yf - 0.02, spring, top=False)
+        K = 7
+        for k in range(K):
+            a0, a1 = math.pi * k / K, math.pi * (k + 1) / K
+            pi0 = row_off(c, eu, span * math.cos(a0))
+            pi1 = row_off(c, eu, span * math.cos(a1))
+            po0 = row_off(c, eu, (span + 0.4) * math.cos(a0))
+            po1 = row_off(c, eu, (span + 0.4) * math.cos(a1))
+            yi0, yi1 = spring + span * math.sin(a0), spring + span * math.sin(a1)
+            yo0, yo1 = spring + (span + 0.4) * math.sin(a0), spring + (span + 0.4) * math.sin(a1)
+            f = [row_p3(row_off(p, nrm, 0.34), y) for p, y in ((pi0, yi0), (po0, yo0), (po1, yo1), (pi1, yi1))]
+            row_face(det, trim, f, row_d3(nrm))
+            # the soffit of the arch, back to the glass
+            ins = [row_p3(row_off(pi0, nrm, 0.34), yi0), row_p3(row_off(pi1, nrm, 0.34), yi1),
+                   row_p3(row_off(pi1, nrm, ROW_LEAF), yi1), row_p3(row_off(pi0, nrm, ROW_LEAF), yi0)]
+            row_face(det, trim, ins, (-(math.cos(a0) + math.cos(a1)) * eu[0] / 2, -1.0, (math.cos(a0) + math.cos(a1)) * eu[1] / 2))
+        for sg in (-1, 1):
+            p = row_off(c, eu, sg * span)
+            q2 = row_off(p, nrm, 0.34)
+            row_face(det, trim, [row_p3(row_off(p, nrm, ROW_LEAF), yf), row_p3(q2, yf), row_p3(q2, spring), row_p3(row_off(p, nrm, ROW_LEAF), spring)],
+                     row_d3((-eu[0] * sg, -eu[1] * sg)))
+        # glazed lobby door and the fanlight in the arch, set back at the leaf plane
+        g = [row_off(row_off(c, eu, span * math.cos(math.pi * k / 8)), nrm, ROW_LEAF) for k in range(9)]
+        row_face(mesh, "glass_dark", [row_p3(p, spring + span * math.sin(math.pi * k / 8)) for k, p in enumerate(g)], row_d3(nrm))
+        ga, gb = row_off(row_off(c, eu, -span), nrm, ROW_LEAF), row_off(row_off(c, eu, span), nrm, ROW_LEAF)
+        mesh.wall("glass_dark", ga, gb, yf, spring)
+        row_bar(det, "row_door_black", row_p3(row_off(c, nrm, ROW_LEAF + 0.02), yf), row_p3(row_off(c, nrm, ROW_LEAF + 0.02), spring), 0.04)
+        row_bar(det, "row_door_black", row_p3(row_off(ga, nrm, 0.02), yf + h * 0.55), row_p3(row_off(gb, nrm, 0.02), yf + h * 0.55), 0.03)
+        if ctx.lit is not None:
+            _lit_quad(ctx, ga, gb, nrm, 0.01, 0.1, 0.9, yf + 0.3, spring - 0.1, "lit_warm", [(16.3, 30.5)])
+        if head is not None and head > spring + 0.3:
+            # a plain stone field round the arch, over the window painted in the door's bay
+            row_block(mesh, trim, c, eu, nrm, span + 0.6, 0.05, spring, head - 0.08, top=False)
+        return spring + span + 0.4
+    # pilasters and the head
+    pw = 0.13
+    for sg in (-1, 1):
+        row_block(det, trim, row_off(c, eu, sg * (hw + pw + 0.02)), eu, nrm, pw, 0.3, yf - 0.02, top, top=False)
+    if kind == "hood":
+        row_block(det, trim, c, eu, nrm, hw + 0.42, 0.62, top + 0.12, top + 0.34, top=True, bottom=True)
+        for sg in (-1, 1):
+            row_console(det, trim, row_off(c, eu, sg * (hw + 0.2)), eu, nrm, 0.07, 0.56, top + 0.12, 0.42)
+    else:
+        row_block(det, trim, c, eu, nrm, hw + 0.36, 0.36, top, top + 0.22, top=top + 0.22 < 1.7, bottom=True)
+        row_block(det, trim, c, eu, nrm, hw + 0.44, 0.44, top + 0.22, top + 0.36, top=True, bottom=True)
+    # reveals, leaf, panels, transom
+    for sg in (-1, 1):
+        p = row_off(row_off(c, eu, sg * hw), nrm, ROW_LEAF)
+        q2 = row_off(row_off(c, eu, sg * hw), nrm, 0.3)
+        row_face(det, trim, [row_p3(p, yf), row_p3(q2, yf), row_p3(q2, top), row_p3(p, top)], row_d3((-eu[0] * sg, -eu[1] * sg)))
+    a = row_off(row_off(c, eu, -hw), nrm, ROW_LEAF)
+    b = row_off(row_off(c, eu, hw), nrm, ROW_LEAF)
+    mesh.wall(leaf, a, b, yf, yf + h)
+    row_face(det, trim, [row_p3(row_off(a, nrm, 0.13), top), row_p3(row_off(b, nrm, 0.13), top), row_p3(b, top), row_p3(a, top)], (0, -1, 0))
+    for cx in (-0.5, 0.5):
+        for y0, y1 in ((0.12, 0.42), (0.52, 0.92)):
+            pc = row_off(row_off(c, eu, cx * hw), nrm, ROW_LEAF + 0.02)
+            det.wall("row_panel", row_off(pc, eu, -hw * 0.36), row_off(pc, eu, hw * 0.36), yf + h * y0, yf + h * y1)
+    if tr > 0.15:
+        mesh.wall("glass_dark", a, b, yf + h + 0.07, top - 0.02)
+        row_ledge(det, trim, a, b, nrm, yf + h, yf + h + 0.07, 0.03, top=True, bottom=True)
+        if ctx.lit is not None and rng.random() < 0.8:
+            _lit_quad(ctx, a, b, nrm, 0.01, 0.06, 0.94, yf + h + 0.1, top - 0.05, "lit_warm", [(16.0 + rng.random(), 30.0)])
+    return top + 0.36
+
+
+def ord_stoop(mesh, c, eu, nrm, yf, hw, mat="ord_brownstone", steps=None, rail=True, depth=1.65):
+    """Masonry stoop: a landing at the parlour floor and a flight of steps down to the pavement,
+    between stone cheeks carrying black iron handrails (rails on the detail tier)."""
+    n = steps or max(3, min(7, round(yf / 0.22)))
+    r = yf / n
+    land = min(0.7, depth * 0.42)
+    t = (depth - land) / max(1, n - 1)
+    sw = hw + 0.3
+    l, rr = row_off(c, eu, -sw), row_off(c, eu, sw)
     for k in range(n):
-        d = 0.6 + 0.32 * k
-        cc = (c[0] + nrm[0] * d / 2, c[1] + nrm[1] * d / 2)
-        mesh.box(mat, cc, eu, hw + 0.3, d / 2, -0.1, yf * (n - k) / n, top_mat=mat)
+        y = yf - k * r
+        d0 = 0.0 if k == 0 else land + (k - 1) * t
+        d1 = land + k * t
+        row_face(mesh, mat, [row_p3(row_off(l, nrm, d0), y), row_p3(row_off(rr, nrm, d0), y),
+                             row_p3(row_off(rr, nrm, d1), y), row_p3(row_off(l, nrm, d1), y)], (0, 1, 0))
+        mesh.wall(mat, row_off(l, nrm, d1), row_off(rr, nrm, d1), -0.1 if k == n - 1 else y - r, y)
+    D = land + (n - 1) * t
+    ch = 0.14   # cheek top above the nosings
+    cw = 0.17
+    for sg in (-1, 1):
+        i0 = row_off(c, eu, sg * sw)
+        o0 = row_off(c, eu, sg * (sw + cw))
+        prof = [(0.0, -0.1), (D, -0.1), (D, r + ch), (land, yf + ch), (0.0, yf + ch)]
+        for base, want in ((o0, (eu[0] * sg, eu[1] * sg)), (i0, (-eu[0] * sg, -eu[1] * sg))):
+            row_face(mesh, mat, [row_p3(row_off(base, nrm, dd), yy) for dd, yy in prof], row_d3(want))
+        row_face(mesh, mat, [row_p3(row_off(i0, nrm, 0), yf + ch), row_p3(row_off(o0, nrm, 0), yf + ch),
+                             row_p3(row_off(o0, nrm, land), yf + ch), row_p3(row_off(i0, nrm, land), yf + ch)], (0, 1, 0))
+        row_face(mesh, mat, [row_p3(row_off(i0, nrm, land), yf + ch), row_p3(row_off(o0, nrm, land), yf + ch),
+                             row_p3(row_off(o0, nrm, D), r + ch), row_p3(row_off(i0, nrm, D), r + ch)], row_d3(nrm, 1.0))
+        e0, e1 = (o0, i0) if sg < 0 else (i0, o0)
+        mesh.wall(mat, row_off(e0, nrm, D), row_off(e1, nrm, D), -0.1, r + ch)
+        if rail:
+            m = row_off(c, eu, sg * (sw + cw / 2))
+            rh = 0.86
+            top_in = row_p3(row_off(m, nrm, 0.05), yf + ch + rh)
+            top_out = row_p3(row_off(m, nrm, land), yf + ch + rh)
+            foot = row_p3(row_off(m, nrm, D - 0.08), r + ch + rh)
+            det = mesh.detail
+            row_bar(det, "ord_iron", top_in, top_out, 0.025)
+            row_bar(det, "ord_iron", top_out, foot, 0.025)
+            row_bar(det, "ord_iron", row_p3(row_off(m, nrm, D - 0.08), r + ch), (foot[0], foot[1] + 0.1, foot[2]), 0.035)
+            k = max(2, int((D - land) / 0.28))
+            for j in range(1, k):
+                dd = land + (D - 0.08 - land) * j / k
+                yy = yf + ch + (r - yf) * (dd - land) / (D - 0.08 - land)
+                pb = row_off(m, nrm, dd)
+                det.wall("ord_iron", row_off(pb, nrm, 0.014 * sg), row_off(pb, nrm, -0.014 * sg), yy, yy + rh)
+    return D
 
 
-def ord_rail(mesh, p, q, h=0.95):
-    """Flat-black iron area railing: top and bottom rails and posts, drawn two-sided."""
+def ord_rail(mesh, p, q, h=0.95, base=0.0, curb=True, mat="ord_iron"):
+    """Flat-black iron area railing on a low stone curb: top and bottom rails, posts at the ends and
+    close-set pickets facing the street (the right of p->q). All on the detail tier."""
     L = dist(p, q)
     if L < 0.4:
         return
+    det = mesh.detail
     eu = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
-    for y0, y1 in ((h - 0.06, h), (0.1, 0.16)):
-        mesh.wall("ord_iron", p, q, y0, y1)
-        mesh.wall("ord_iron", q, p, y0, y1)
-    k = max(1, int(L / 1.1))
-    for m in range(k + 1):
-        t = L * m / k
-        a = (p[0] + eu[0] * (t - 0.03), p[1] + eu[1] * (t - 0.03))
-        b = (p[0] + eu[0] * (t + 0.03), p[1] + eu[1] * (t + 0.03))
-        mesh.wall("ord_iron", a, b, 0.0, h)
-        mesh.wall("ord_iron", b, a, 0.0, h)
+    nrm = right_normal(p, q)
+    y0 = base
+    if curb:
+        row_ledge(det, "row_trim_brown", row_off(p, nrm, -0.12), row_off(q, nrm, -0.12), nrm, base - 0.05, base + 0.18, 0.24,
+                  top=True, bottom=False)
+        y0 = base + 0.18
+    row_bar(det, mat, row_p3(p, base + h - 0.03), row_p3(q, base + h - 0.03), 0.022)
+    det.wall(mat, row_off(p, nrm, 0.02), row_off(q, nrm, 0.02), y0 + 0.06, y0 + 0.1)
+    for pp in (p, q):
+        row_bar(det, mat, row_p3(pp, y0), row_p3(pp, base + h + 0.08), 0.035)
+    k = int(L / 0.15)
+    for j in range(1, k):
+        c = row_off(p, eu, L * j / k)
+        det.wall(mat, row_off(row_off(c, eu, -0.011), nrm, 0.015), row_off(row_off(c, eu, 0.011), nrm, 0.015), y0, base + h)
 
 
 def ord_gable(mesh, c, eu, nrm, y, w, rise, mat, band, cap="trim_stone"):
@@ -9411,38 +9842,182 @@ def ord_gable(mesh, c, eu, nrm, y, w, rise, mat, band, cap="trim_stone"):
     return y + rise + 0.14
 
 
-def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
-    """Houses along the row's street front: per house a door bay with stoop and railing, and a bow
-    or two flat windows; Flemish gables on some low fronts. Returns the top of the gables."""
+def row_layout(v, e):
+    """The houses along a row's street front, in window units (bays) of equal width: per house
+    its units, its door unit, its bows or oriels (unit spans), and its kinds. Survey-described houses
+    take their facades.json pattern; the rest the generic type with seeded variation."""
     o = v.ord
+    pat = o.get("pat")
+    rng = random.Random(h32(v.key + "|rows"))
+    houses = []
+    if pat:
+        n = pat["nwin"]
+        left = rng.random() < 0.5
+        hs = {"u0": 0, "n": n, "shape": pat["bow"], "k0": pat["bow_from"], "kind": pat["door"],
+              "leaf": "row_door_black", "steps": pat["steps"], "area": pat["area"]}
+        if pat.get("oriels") == 2:
+            hs["door"], hs["bows"] = 2, [(0, 2), (3, 5)]
+        elif pat["bow"]:
+            hs["door"], hs["bows"] = (0, [(1, 3)]) if left else (2, [(0, 2)])
+        else:
+            hs["door"], hs["bows"] = pat["door_unit"], []
+        houses.append(hs)
+        o["nwin"] = n
+        return houses
+    nh = o["nh"]
+    unit = e["L"] / (3 * nh)
+    for h in range(nh):
+        left = rng.random() < 0.5
+        u0 = 3 * h
+        hs = {"u0": u0, "n": 3, "door": u0 if left else u0 + 2, "k0": 1 if o["shop"] else 0,
+              "kind": "hood" if rng.random() < 0.35 else "case",
+              "leaf": ("door", "row_door_black", "row_door_green", "row_door_red")[rng.randrange(4)],
+              "steps": None, "area": True, "bows": [], "shape": "curved" if rng.random() < 0.6 else "poly"}
+        if rng.random() < o["bow_share"] and unit > 1.5:
+            hs["bows"] = [(u0 + 1, u0 + 3) if left else (u0, u0 + 2)]
+        houses.append(hs)
+    o["nwin"] = 3 * nh
+    return houses
+
+
+def row_lit_runs(units, skip):
+    """Contiguous runs [i0, i1) of window units not in `skip`."""
+    runs, i0 = [], None
+    for i in range(units + 1):
+        if i < units and i not in skip:
+            if i0 is None:
+                i0 = i
+        elif i0 is not None:
+            runs.append((i0, i))
+            i0 = None
+    return runs
+
+
+def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
+    """Houses along the row's street front (row_layout): stoops with iron railings over a railed
+    areaway, door cases, bows and oriels, sills and lintels round the painted windows, cornice
+    brackets, roof railings and turrets where the survey has them; Flemish gables on some low
+    fronts. Returns the top of the gables and turrets."""
+    o = v.ord
+    pat = o.get("pat") or {}
+    det = mesh.detail
     a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    nh = o["nh"]
-    nwin = 3 * nh
+    nwin = o["nwin"]
+    unit = L / nwin
+    tm = row_trim_mat(v, pat)
+    cmat = getattr(v, "trim_mat", None) or CORNICE_MAT[STYLES[v.style][4]]
 
     def at(t, off=0.0):
         return (a[0] + eu[0] * L * t + nrm[0] * off, a[1] + eu[1] * L * t + nrm[1] * off)
-    unit = L / nwin
+
     top = rim
     shop = o["shop"]
-    for h in range(nh):
-        left = rng.random() < 0.5
-        du = 3 * h if left else 3 * h + 2          # the entrance bay
-        bu = 3 * h + 1 if left else 3 * h          # the first of the two window bays
-        if rng.random() < o["bow_share"] and unit > 1.5:
-            ord_bow(mesh, ctx, v, at((bu + 0.12) / nwin), at((bu + 1.88) / nwin), nrm, ys, bands, 1 if shop else 0,
-                    mat, min(1.0, unit * 0.42))
-        if not shop:
-            tc = (du + 0.5) / nwin
+    mansard = v.roof == "mansard" and o.get("mansard_done")
+    if mansard:
+        cb, ct, lip = ys[-1] - 0.45, ys[-1] + 0.15, 0.35
+    else:
+        cb, ct, lip = rim - v.cornice_h, rim, v.lip
+    heavy = pat.get("cornice") == "console"
+    bw, bh = (0.1, 0.62) if heavy else (0.07, 0.42)
+    covered = set()
+    for hs in o["houses"]:
+        for u0, u1 in hs["bows"]:
+            covered.update(range(u0, u1))
+    course = pat.get("course")
+    # sills and lintels round the flat wall's windows (or sill courses), floor by floor
+    for k in range(len(ys) - 1):
+        band = bands[k]
+        if isinstance(band, str) or band == B_SHOP:
+            continue
+        skip = set(covered)
+        if k <= 1 and not shop:
+            skip.update(hs["door"] for hs in o["houses"])
+        bays = [i for i in range(nwin) if i not in skip]
+        row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
+        sy = row_sill_y(band, ys[k], ys[k + 1], thin=course == "thin")
+        if course and sy and k > 0:
+            row_ledge(det, tm, a, b, nrm, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
+    if shop:
+        # the shop storey: a stone band course on top (the sign band sits under it) and stone piers
+        # at the house ends, covering the shop glass where the house door stands
+        row_ledge(mesh, tm, a, b, nrm, ys[1] - 0.12, ys[1] + 0.18, 0.2, top=False, bottom=True)
+        for t in (0.3 / L, 1.0 - 0.3 / L):
+            row_block(det, tm, at(t), eu, nrm, 0.28, 0.2, -0.1, ys[1] - 0.12, top=False)
+    # cornice brackets and a bed moulding under the soffit, clear of the bows
+    for i in range(nwin):
+        if i in covered:
+            continue
+        nb = max(1, round(unit / (0.8 if heavy else 1.05)))
+        for j in range(nb):
+            t = (i + (j + 0.5) / nb) / nwin
+            row_console(det, cmat, at(t), eu, nrm, bw, lip - 0.06, cb, bh)
+    row_ledge(det, cmat, a, b, nrm, cb - 0.1, cb, 0.1, top=False, bottom=True)
+    if pat.get("blocks"):
+        # 475: carved blocks between the top-floor openings, under the cornice (plain blocks here)
+        for i in range(1, nwin):
+            row_block(det, tm, at(i / nwin), eu, nrm, 0.16, 0.08, cb - 0.55, cb - 0.12, top=False, bottom=True)
+    if pat.get("roof_rail"):
+        ord_rail(mesh, at(0.0, lip - 0.15), at(1.0, lip - 0.15), h=0.95, base=ct, curb=False)
+    bspec = {"trim": tm, "course": course, "cornice": (cb, ct, lip), "cmat": cmat, "bw": bw, "bh": bh,
+             "turret": pat.get("turrets")}
+    for hs in o["houses"]:
+        u0, n = hs["u0"], hs["n"]
+        # bows and oriels
+        for b0, b1 in hs["bows"]:
+            p0, p3 = at((b0 + 0.12) / nwin), at((b1 - 0.12) / nwin)
+            depth = min(1.0, unit * 0.42)
+            ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, hs["k0"], mat, depth, spec={**bspec, "shape": hs["shape"]})
+            if pat.get("turrets"):
+                top = max(top, ct + 3.0)
+        # the entrance
+        du = hs["door"]
+        tc = (du + 0.5) / nwin
+        c = at(tc)
+        if hs["kind"] == "arch":
+            hw, yf = min(0.75, unit * 0.27), ys[1]
+        else:
             hw = min(0.55, unit * 0.3)
-            ord_door(mesh, at(tc), eu, nrm, ys[1], hw, 2.7)
-            ord_stoop(mesh, at(tc), eu, nrm, ys[1], hw)
-            sw = (hw + 0.45) / L
-            for t0, t1 in ((3 * h / nwin, tc - sw), (tc + sw, (3 * h + 3) / nwin)):
-                if (t1 - t0) * L > 0.6:
-                    ord_rail(mesh, at(t0 + 0.08 / L, 1.6), at(t1 - 0.08 / L, 1.6))
-        if o["gable"] and unit * 3 > 4.0:
-            top = max(top, ord_gable(mesh, at((3 * h + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
+            yf = 0.45 if shop else ys[1]
+        ytop = ys[1] if shop else ys[2]
+        avail = ytop - yf - 0.45
+        h = min(2.6, avail * 0.8)
+        tr = max(0.0, min(0.55, avail - h))
+        row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, hs["kind"], hs["leaf"], tm, rng, head=ytop)
+        sh = hw + 0.32
+        if shop:
+            D = ord_stoop(mesh, c, eu, nrm, yf, hw, steps=3, rail=False, depth=0.9)
+        else:
+            D = ord_stoop(mesh, c, eu, nrm, yf, hw, steps=hs["steps"], depth=1.65)
+        if pat.get("awning_unit") is not None and not shop:
+            # 475: a dark fabric awning over the opening right of the arch
+            ac = at((pat["awning_unit"] + 0.5) / nwin)
+            aw = unit * 0.36
+            y1 = ys[2] - 0.35
+            l, r2 = row_off(ac, eu, -aw), row_off(ac, eu, aw)
+            lo, ro = row_off(l, nrm, 0.75), row_off(r2, nrm, 0.75)
+            row_face(mesh, "row_awning", [row_p3(l, y1), row_p3(r2, y1), row_p3(ro, y1 - 0.6), row_p3(lo, y1 - 0.6)], row_d3(nrm, 1.0))
+            mesh.wall("row_awning", lo, ro, y1 - 0.85, y1 - 0.6)
+            row_face(mesh, "row_awning", [row_p3(l, y1), row_p3(lo, y1 - 0.6), row_p3(lo, y1 - 0.85)], row_d3((-eu[0], -eu[1])))
+            row_face(mesh, "row_awning", [row_p3(r2, y1), row_p3(ro, y1 - 0.6), row_p3(ro, y1 - 0.85)], row_d3(eu))
+        if hs["area"] and not shop:
+            # railed areaway on both sides of the stoop, its floor a step below the pavement
+            ra = 1.6
+            sw = (sh + 0.2) / L
+            for t0, t1 in ((u0 / nwin, tc - sw), (tc + sw, (u0 + n) / nwin)):
+                if (t1 - t0) * L < 0.6:
+                    continue
+                p, q = at(t0 + 0.04 / L, ra), at(t1 - 0.04 / L, ra)
+                ord_rail(mesh, p, q)
+                row_face(mesh, "row_area", [row_p3(at(t0), 0.07), row_p3(at(t1), 0.07),
+                                             row_p3(at(t1, ra - 0.1), 0.07), row_p3(at(t0, ra - 0.1), 0.07)], (0, 1, 0))
+                if pat.get("shrubs"):
+                    for f in (0.25, 0.75):
+                        sc = at(t0 + (t1 - t0) * f, ra - 0.45)
+                        mesh.box("row_shrub", sc, eu, min(0.45, (t1 - t0) * L * 0.18), 0.28, 0.0, 0.62, top_mat="row_shrub")
+    if o["gable"] and unit * 3 > 4.0 and not pat:
+        for hs in o["houses"]:
+            top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
                                      mat, o["top"]))
     return top
 
@@ -9477,6 +10052,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
         front_ids = {id(main)} if main else set()
         if main:
             o["nh"] = max(1, round(main["L"] / 7.0))
+            o["houses"] = row_layout(v, main)
     elif t == "apt":
         front_ids = {id(e) for e in fronts[:2]}
     else:
@@ -9498,7 +10074,18 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 mesh.wall(band, a, b, ys[k], ys[k + 1])
                 continue
             if t == "row" and e is main and L >= 4.0 and band != B_SHOP:
-                nb = 3 * o["nh"]
+                nb = o["nwin"]
+                # no lit quads behind the bows and the door (they would glow inside them)
+                dark = {u for hs in o["houses"] for u0, u1 in hs["bows"] for u in range(u0, u1)}
+                if k <= 1 and not o["shop"]:
+                    dark |= {hs["door"] for hs in o["houses"]}
+                vb, vt = band_v(band)
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
+                eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+                for i0, i1 in row_lit_runs(nb, dark):
+                    light_windows(ctx, v, band, row_off(a, eu, L * i0 / nb), row_off(a, eu, L * i1 / nb), ys[k], ys[k + 1],
+                                  i1 - i0, nrm, floor=k)
+                continue
             else:
                 bay = bays.get(band, 2.9)
                 nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
@@ -9514,9 +10101,10 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     top = rim
     flat = True
     if v.roof == "mansard" and len(v.rings) == 1:
-        tm = mansard_top(mesh, v, rings_o, y_eave, fronts[:1])
+        tm = mansard_top(mesh, v, rings_o, y_eave, fronts[:1], ctx=ctx)
         if tm is not None:
             top, rim, flat = tm, y_eave, False
+            o["mansard_done"] = True
     if flat:
         build_flat_top(mesh, v, rings_o, y_eave, info, rng)
         if v.mech:
@@ -9527,6 +10115,11 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                     c = (e["mid"][0] - e["n"][0] * 0.6, e["mid"][1] - e["n"][1] * 0.6)
                     eu = ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"])
                     mesh.box("chimney", c, eu, 0.9, 0.35, y_eave, rim + 1.3, top_mat="roof_dark")
+                    if t == "row":
+                        # a corbelled cap and two pots
+                        mesh.detail.box("chimney", c, eu, 1.0, 0.43, rim + 1.15, rim + 1.35, top_mat="roof_dark", bottom=True)
+                        for sg in (-1, 1):
+                            mesh.detail.box("row_pot", row_off(c, eu, sg * 0.42), eu, 0.12, 0.12, rim + 1.35, rim + 1.75, top_mat="roof_dark")
     # the type's street front
     if main and t == "row" and main["L"] >= 4.0:
         top = max(top, ord_row_front(mesh, ctx, v, main, ys, fbands, mat, r, rim))
