@@ -131,6 +131,7 @@ collision.setBounds(ground.bounds);
 collision.addWalls(transit.walls, 'transit');
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
+if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = createPlayer({ scene, camera, domElement: canvas, collision });
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 

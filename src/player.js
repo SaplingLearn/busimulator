@@ -22,10 +22,18 @@
 //
 // Controls: WASD / arrow keys move relative to the camera, Shift runs, C changes character, click
 // the canvas to capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag
-// when the lock is not available, wheel zooms.
+// when the lock is not available, wheel zooms. E next to a parked bike gets on it, E again gets off.
+//
+// THE BICYCLE: the player rides one of the parked bikes that src/people.js draws (setBikes()), so
+// it costs no draw call: the same instance is rolled out of its rack, ridden, and left on its
+// stand wherever the player gets off (and can be taken again). Getting on is animated
+// (src/character.js poseMount): walk to the bike's left side while it is rolled out, swing the
+// right leg over, and wait astride with a foot down until the first pedal stroke. On the bike the
+// keys still mean "go that way, as the camera sees it": the bike steers toward it as fast as its
+// speed allows, pedals up to speed while a key is held and rolls to a stop when none is.
 
 import * as THREE from 'three';
-import { CHARACTER_NAMES, DEFAULT_CHARACTER, createBlobShadow, createCharacter } from './character.js';
+import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -60,6 +68,25 @@ const CAM_BOOM_STEP = 0.25;        // m: sampling step of the boom-vs-buildings 
 const CAM_WALL_GAP = 0.45;         // m kept between the camera and the wall that shortened it
 const HIDE_BODY_WITHIN = 0.8;      // hide the character when the camera is this close to the focus (it would be inside the head and shoulders)
 const CHARACTER_STORAGE_KEY = 'busimulator.character';
+
+export const BIKE_SPEED = 6.5;     // m/s on a bike with a direction key held
+export const BIKE_SPRINT = 9.5;    // m/s with Shift
+const BIKE_REACH = 2.4;            // m: a parked bike this close can be taken
+const BIKE_ACCEL = 2.6;            // m/s^2 pedalling up to speed
+const BIKE_COAST = 1.5;            // m/s^2 lost with no key held
+const BIKE_BRAKE = 6.5;            // m/s^2 braking: to get off, or when asked to go back the other way
+const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
+const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
+const BIKE_STEER_RATE = 7;         // 1/s
+const BIKE_LEAN_RATE = 6;          // 1/s
+const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
+const BIKE_APPROACH_SPEED = 2.2;   // m/s walking round to its left side
+const BIKE_MOUNT_TIME = 1.1;       // s to swing the leg over
+const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
+const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (to its left)
+const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
+const HINT_ON = 'E · get on the bike', HINT_OFF = 'E · get off';
+const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
 // --------------------------------------------------------------------------------------------
 
 const KEY_FORWARD = ['KeyW', 'ArrowUp'];
@@ -68,6 +95,7 @@ const KEY_LEFT = ['KeyA', 'ArrowLeft'];
 const KEY_RIGHT = ['KeyD', 'ArrowRight'];
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
 const KEY_NEXT_CHARACTER = 'KeyC';
+const KEY_BIKE = 'KeyE';
 const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN]);
 
 const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -138,11 +166,12 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const typingIn = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''));
 
   function onKeyDown(e) {
-    if (!GAME_KEYS.has(e.code) && e.code !== KEY_NEXT_CHARACTER) return;
+    if (!GAME_KEYS.has(e.code) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat) toggleBike(); return; }
     if (e.code.startsWith('Arrow')) e.preventDefault(); // would scroll the page
     if (!e.repeat) keys.add(e.code);
   }
@@ -286,9 +315,191 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
   }
+  const motion = { speed: 0, turnRate: 0, mount: 1, pedal: 1, crank: null, lean: null };
   function updateCharacter(dt) {
-    character?.update(dt, { speed: vel.length(), turnRate });
+    motion.speed = vel.length(); motion.turnRate = turnRate;
+    const on = ride >= RIDE_MOUNT;
+    motion.mount = on ? mountU : 1; motion.pedal = on ? pedalW : 1;
+    motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null;
+    character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
+  }
+
+  // ---- bicycle ---------------------------------------------------------------------------------
+  // bikes: { crowd, list } from setBikes(): the parked bikes' instances (src/bicycle.js
+  // createBicycleCrowd) and where each stands ({ x, z, h }, kept up to date here).
+  let bikes = null;
+  let ride = RIDE_NONE, bikeK = -1, wantOff = false;
+  let rideT = 0, rideDur = 1, mountU = 1, pedalW = 0;
+  let bSpeed = 0, bSteer = 0, bLean = 0, bWheel = 0, bCrank = 0;   // bCrank in turns
+  let bX = 0, bZ = 0, bH = 0;                                       // where the bike is while the rider walks up to it
+  let aPX0 = 0, aPZ0 = 0, aPX1 = 0, aPZ1 = 0, aBX0 = 0, aBZ0 = 0, aBX1 = 0, aBZ1 = 0, aRoll = 0, aLean0 = 0, aSteer0 = 0, aWheel0 = 0, aCrank0 = 0;
+  let settleK = -1, settleT = 0, settleSteer0 = 0;
+  const hintEl = doc.getElementById?.('hint') ?? null, hintText = hintEl?.firstElementChild ?? hintEl;
+  let hintShown = '';
+  const bodyScale = () => (character ? character.height / REFERENCE_HEIGHT : 1);
+  const ease = (u) => u * u * (3 - 2 * u);
+  function setHint(text) {
+    if (text === hintShown || !hintEl) return;
+    hintShown = text;
+    hintEl.hidden = !text;
+    if (text) hintText.textContent = text;
+  }
+
+  /** The parked bike within reach, or -1. */
+  function nearestBike() {
+    if (!bikes || !character) return -1;
+    const L = bikes.list;
+    let best = -1, bd = BIKE_REACH * BIKE_REACH;
+    for (let k = 0; k < L.length; k++) {
+      const dx = L[k].x - pos.x, dz = L[k].z - pos.z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }
+
+  /** E: get on the bike within reach, or get off the one being ridden (it brakes to a stop first). */
+  function toggleBike() {
+    if (ride === RIDE_ON) { wantOff = !wantOff; return; }
+    if (ride !== RIDE_NONE) return;
+    const k = nearestBike();
+    if (k < 0) return;
+    const b = bikes.list[k], c = bikes.crowd, h = bodyScale();
+    const fx = -Math.sin(b.h), fz = -Math.cos(b.h);      // the way the bike points
+    const lx = -Math.cos(b.h), lz = Math.sin(b.h);       // its left
+    // roll it out of the rack toward the rider (forwards or backwards), if there is room
+    const out = (pos.x - b.x) * fx + (pos.z - b.z) * fz >= 0 ? BIKE_PULL_OUT : -BIKE_PULL_OUT;
+    aRoll = !collision.isFree || collision.isFree(b.x + fx * out, b.z + fz * out, 0.3) ? out : 0;
+    aBX0 = b.x; aBZ0 = b.z; aBX1 = b.x + fx * aRoll; aBZ1 = b.z + fz * aRoll;
+    bX = aBX0; bZ = aBZ0; bH = b.h;
+    aLean0 = c.getLean(k); aSteer0 = c.getSteer(k); aWheel0 = c.getWheel(k);
+    aCrank0 = c.getCrank(k) / (2 * Math.PI); aCrank0 -= Math.round(aCrank0);   // turns from level, -0.5 .. 0.5
+    // the rider stands at its left, a little behind the cranks
+    aPX0 = pos.x; aPZ0 = pos.z;
+    aPX1 = aBX1 + (lx * MOUNT_SIDE - fx * MOUNT_BACK) * h; aPZ1 = aBZ1 + (lz * MOUNT_SIDE - fz * MOUNT_BACK) * h;
+    rideDur = Math.max(0.55, Math.hypot(aPX1 - aPX0, aPZ1 - aPZ0) / BIKE_APPROACH_SPEED);
+    c.setScale(k, h);
+    ride = RIDE_APPROACH; bikeK = k; rideT = 0; wantOff = false;
+    if (settleK === k) settleK = -1;
+  }
+
+  function updateBike(dt) {
+    const h = bodyScale();
+    const yaw0 = yaw;
+    if (ride === RIDE_APPROACH) {
+      rideT += dt;
+      const u = Math.min(1, rideT / rideDur), e = ease(u);
+      const x0 = pos.x, z0 = pos.z;
+      pos.x = aPX0 + (aPX1 - aPX0) * e; pos.z = aPZ0 + (aPZ1 - aPZ0) * e;
+      vel.set((pos.x - x0) / dt, (pos.z - z0) / dt);
+      // look where the walk goes, then the way the bike points
+      const face = u > 0.55 || vel.lengthSq() < 0.09 ? bH : Math.atan2(-vel.x, -vel.y);
+      yaw = wrapAngle(yaw + wrapAngle(face - yaw) * damp(TURN_RATE * 0.7, dt));
+      // the bike rolls out, stands up straight, cranks level
+      bX = aBX0 + (aBX1 - aBX0) * e; bZ = aBZ0 + (aBZ1 - aBZ0) * e;
+      bWheel = aWheel0 + aRoll * e / (RIDE.wheelRadius * h); bSteer = aSteer0 * (1 - e); bLean = aLean0 * (1 - e); bCrank = aCrank0 * (1 - e);
+      if (u >= 1) {
+        // from here on the body is placed from the bike: the origin steps across to it
+        pos.x = aBX1; pos.z = aBZ1; yaw = bH;
+        vel.set(0, 0);
+        character.setPose('ride', MOUNT_SIDE, -MOUNT_BACK);
+        ride = RIDE_MOUNT; rideT = 0; mountU = 0; pedalW = 0; bSpeed = 0; bSteer = 0; bLean = 0; bCrank = 0;
+      }
+    } else if (ride === RIDE_MOUNT) {
+      rideT += dt;
+      const u = Math.min(1, rideT / BIKE_MOUNT_TIME);
+      mountU = 0.5 * (u + ease(u));
+      if (u >= 1) { ride = RIDE_ON; mountU = 1; }
+    } else if (ride === RIDE_OFF) {
+      rideT += dt;
+      const u = Math.min(1, rideT / BIKE_DISMOUNT_TIME);
+      mountU = 1 - 0.5 * (u + ease(u));
+      if (u >= 1) leaveBike(h);
+    } else rideBike(dt, h);
+    object.rotation.y = yaw;
+    turnRate = wrapAngle(yaw - yaw0) / dt;
+  }
+
+  function rideBike(dt, h) {
+    const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
+    const iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
+    const has = (ix !== 0 || iz !== 0) && !wantOff;
+    const wb = (RIDE.rearAxleZ - RIDE.frontAxleZ) * h;
+    let diff = 0;                    // from the bike's heading to where the keys point
+    if (has) {
+      const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
+      diff = wrapAngle(Math.atan2(s * iz - c * ix, c * iz + s * ix) - yaw);
+    }
+    // speed: pedal up to it, slower into a sharp turn, roll down with no key, brake to get off
+    let target = 0, rate = wantOff ? BIKE_BRAKE : BIKE_COAST;
+    if (has) {
+      target = (held(KEY_RUN) ? BIKE_SPRINT : BIKE_SPEED) * (0.4 + 0.6 * Math.max(0, Math.cos(diff)));
+      rate = bSpeed < target ? BIKE_ACCEL : Math.abs(diff) > 2 ? BIKE_BRAKE : 3;
+    }
+    const pedalling = has && bSpeed <= target;
+    bSpeed = bSpeed < target ? Math.min(target, bSpeed + rate * dt) : Math.max(target, bSpeed - rate * dt);
+    // steering toward it, with less lock the faster the bike goes
+    const lock = Math.min(BIKE_STEER_MAX, Math.atan(BIKE_LATERAL * wb / Math.max(0.01, bSpeed * bSpeed)));
+    bSteer += ((has ? clamp(diff * 1.4, -lock, lock) : 0) - bSteer) * damp(BIKE_STEER_RATE, dt);
+    let omega = bSpeed / wb * Math.tan(bSteer);
+    if (has && bSpeed < 2) omega += clamp(diff, -1, 1) * 2.2 * (1 - bSpeed / 2); // at a crawl: scoot it round
+    let turn = omega * dt;
+    if (has && turn * diff > 0 && Math.abs(turn) > Math.abs(diff)) turn = diff;
+    yaw = wrapAngle(yaw + turn);
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (bSpeed > 1e-4) {
+      const x0 = pos.x, z0 = pos.z;
+      // against a wall only the part of the speed that went forward is kept
+      if (moveBy(fx * bSpeed * dt, fz * bSpeed * dt)) bSpeed = clamp(((pos.x - x0) * fx + (pos.z - z0) * fz) / dt, 0, bSpeed);
+    }
+    vel.set(fx * bSpeed, fz * bSpeed);
+    bLean += (clamp(Math.atan(omega * bSpeed / 9.81), -0.45, 0.45) - bLean) * damp(BIKE_LEAN_RATE, dt);
+    bWheel = (bWheel + bSpeed / (RIDE.wheelRadius * h) * dt) % (2 * Math.PI);
+    // cranks: turning while pedalling, else brought level (right pedal forward when about to stop)
+    if (pedalling) bCrank = (bCrank + bSpeed / (RIDE.metresPerCrank * h) * dt) % 1;
+    else {
+      const rest = bSpeed < 2.5 ? Math.round(bCrank) : Math.round(bCrank * 2) / 2;
+      const d = rest - bCrank, step = 1.1 * dt;
+      bCrank = Math.abs(d) <= step ? rest % 1 : bCrank + Math.sign(d) * step;
+    }
+    // a foot goes down as the bike stops and comes up with the first stroke
+    const up = bSpeed > 0.8 || (has && bSpeed > 0.1);
+    pedalW = up ? Math.min(1, pedalW + dt / 0.35) : Math.max(0, pedalW - dt / 0.45);
+    if (wantOff && bSpeed === 0 && pedalW === 0) { wantOff = false; ride = RIDE_OFF; rideT = 0; bSteer = 0; }
+  }
+
+  /** The leg is back over: the bike stays here on its stand, the rider stands at its left. */
+  function leaveBike(h) {
+    const b = bikes.list[bikeK];
+    b.x = pos.x; b.z = pos.z; b.h = yaw;
+    settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
+    const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
+    const r = collision.resolve(x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+    pos.x = r.x; pos.z = r.z;
+    const dx = pos.x - x0, dz = pos.z - z0;
+    character.setPose('auto', (dx * c - dz * s) / h, (dx * s + dz * c) / h);
+    ride = RIDE_NONE; bikeK = -1; mountU = 1; bSpeed = 0; bLean = 0;
+    vel.set(0, 0);
+  }
+
+  /** Put the bike's instance where the bike is now (after the ground height is known). */
+  function placeBike(dt) {
+    if (!bikes) return;
+    const c = bikes.crowd;
+    if (ride !== RIDE_NONE) {
+      const k = bikeK, held_ = ride !== RIDE_APPROACH;
+      const x = held_ ? pos.x : bX, z = held_ ? pos.z : bZ;
+      c.setScale(k, bodyScale());
+      c.setTransform(k, x, held_ ? pos.y : groundAt ? groundAt(x, z) : 0, z, held_ ? yaw : bH);
+      c.setWheel(k, bWheel); c.setCrank(k, bCrank * 2 * Math.PI); c.setSteer(k, bSteer); c.setLean(k, bLean, 0);
+    }
+    if (settleK >= 0) { // a bike just left: it tips onto its stand
+      settleT += dt;
+      const e = ease(Math.min(1, settleT / 0.5));
+      c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
+      if (settleT >= 0.5) settleK = -1;
+    }
+    setHint(ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
 
   // ---- camera ----------------------------------------------------------------------------------
@@ -365,8 +576,9 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   function update(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
-    updateMovement(dt);
+    if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
     followGround(dt);
+    placeBike(dt);
     updateCharacter(dt);
     updateCamera(dt);
   }
@@ -379,6 +591,10 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     yaw = wrapAngle(newYaw);
     turnRate = 0;
     object.rotation.y = yaw;
+    if (ride !== RIDE_NONE) { // the bike comes along, rider astride
+      if (ride === RIDE_APPROACH) character.setPose('ride');
+      ride = RIDE_ON; mountU = 1; pedalW = 0; bSpeed = 0; bSteer = 0; bLean = 0; wantOff = false;
+    }
     lookYaw = camYaw = yaw;
     updateCamera(0, true);
   }
@@ -434,6 +650,13 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     get characterName() { return characterName; },
     setCharacter,
     nextCharacter,
+    /** The parked bikes the player may take: { crowd: createBicycleCrowd(), list: [{ x, z, h }] } (src/people.js). */
+    setBikes(b) { bikes = b; },
+    /** What E does: get on the bike within reach, or off the one being ridden. */
+    toggleBike,
+    /** 0 on foot, 1 walking to a bike, 2 getting on, 3 riding, 4 getting off. */
+    get rideState() { return ride; },
+    get riding() { return ride === RIDE_ON; },
     /** Resolves true when the first character is on screen, false if the capsule stays. */
     characterReady: null,
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */

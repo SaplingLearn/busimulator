@@ -74,6 +74,9 @@ export async function createPeople(ctx) {
   });
   parked.setCount(parkedList.length);
   group.add(parked.object);
+  // the player can take any of them (E): it is this instance that is ridden, and left where the
+  // player gets off (src/player.js)
+  ctx.player?.setBikes?.({ crowd: parked, list: parkedList });
 
   const racks = createBikeRacks({ capacity: Math.max(1, places.racks.length) });
   racks.object.castShadow = shadowsOn; racks.object.receiveShadow = true;

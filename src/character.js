@@ -124,9 +124,10 @@ export function bonePoint(pose, bone, bindPoint, out = new THREE.Vector3()) {
   return out.subVectors(bindPoint, JOINTS[bone]).applyQuaternion(_wq[bone]).add(_wp[bone]);
 }
 
-/** out = a blended toward b by w (slerp per bone, lerp of the pelvis). out may be a. */
+/** out = a blended toward b by w (slerp per bone, lerp of the pelvis). out may be a or b. */
 export function blendPose(out, a, b, w) {
-  for (let i = 0; i < BONE_COUNT; i++) out.q[i].slerpQuaternions(a.q[i], b.q[i], w);
+  if (out === b) for (let i = 0; i < BONE_COUNT; i++) out.q[i].slerp(a.q[i], 1 - w); // (slerpQuaternions would overwrite b first)
+  else for (let i = 0; i < BONE_COUNT; i++) out.q[i].slerpQuaternions(a.q[i], b.q[i], w);
   out.root.lerpVectors(a.root, b.root, w);
   return out;
 }
@@ -433,6 +434,56 @@ export function poseRide(pose, phase) {
       pz + ANKLE_H * Math.sin(pitch) + 0.13 * Math.cos(pitch));
     legTo(pose, side, _a, pitch, 0.02);
   }
+  const [gx, gy, gz] = RIDE.grip;
+  armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
+  armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
+  setE(pose.q[BONE.handL], 0.9, 0.2, 0.1); setE(pose.q[BONE.handR], 0.9, -0.2, -0.1);
+  return pose;
+}
+
+/**
+ * Getting on the bicycle of RIDE from its left side, in the bike's frame like 'ride'. u = 0:
+ * standing beside it (MOUNT_SIDE to the left, MOUNT_BACK behind the bottom bracket), both hands on
+ * the grips. The right leg then swings back and over the rear wheel and the saddle and comes down
+ * on the right pedal. u = 1: astride in front of the saddle, left foot on the ground, right foot
+ * on its pedal (crank turned `phase`), the way a rider waits at a light. Run u backwards to get
+ * off. The hands stay on the grips throughout.
+ */
+export const MOUNT_SIDE = 0.34, MOUNT_BACK = 0.10;
+// per key: root x y z | pelvis pitch yaw roll | chest pitch | head pitch | left ankle x y z, foot
+// pitch | right ankle x y z, foot pitch (the last key's right ankle is put on the pedal)
+const MOUNT_U = [0, 0.22, 0.48, 0.72, 1];
+const MOUNT_KEYS = [
+  [-0.34, 0.945, 0.10, -0.20, 0.00, 0.00, -0.30, 0.42, -0.455, ANKLE_H, 0.10, 0.00, -0.225, ANKLE_H, 0.13, 0.00],
+  [-0.32, 0.950, 0.10, -0.40, 0.10, 0.05, -0.32, 0.58, -0.445, ANKLE_H, 0.10, 0.00, -0.240, 0.40, 0.60, -0.70],
+  [-0.25, 0.965, 0.10, -0.62, 0.20, 0.12, -0.26, 0.76, -0.420, 0.130, 0.10, -0.30, 0.020, 1.10, 0.86, -0.50],
+  [-0.13, 0.950, 0.05, -0.42, 0.08, 0.05, -0.26, 0.60, -0.380, 0.100, 0.07, -0.10, 0.200, 0.72, 0.40, -0.40],
+  [-0.06, 0.900, -0.06, -0.12, 0.00, 0.00, -0.20, 0.30, -0.330, ANKLE_H, 0.03, 0.00, 0, 0, 0, -0.2],
+].map((k) => Float64Array.from(k));
+const _mk = new Float64Array(16), _mEnd = new Float64Array(16);
+const mountKey = (j) => (j >= 4 ? _mEnd : MOUNT_KEYS[j < 0 ? 0 : j]);
+export function poseMount(pose, u, phase = 0) {
+  // the right foot ends on its pedal, wherever the crank is
+  const a = TAU * phase, pitch = -0.2;
+  _mEnd.set(MOUNT_KEYS[4]);
+  _mEnd[12] = RIDE.pedalX - 0.01;
+  _mEnd[13] = RIDE.bb[1] - RIDE.crank * Math.sin(a) + ANKLE_H * Math.cos(pitch) - 0.13 * Math.sin(pitch) + 0.012;
+  _mEnd[14] = RIDE.bb[2] - RIDE.crank * Math.cos(a) + ANKLE_H * Math.sin(pitch) + 0.13 * Math.cos(pitch);
+  u = clamp(u, 0, 1);
+  let i = 0;
+  while (i < 3 && u > MOUNT_U[i + 1]) i++;
+  const t = (u - MOUNT_U[i]) / (MOUNT_U[i + 1] - MOUNT_U[i]), t2 = t * t, t3 = t2 * t;
+  const k0 = mountKey(i - 1), k1 = mountKey(i), k2 = mountKey(i + 1), k3 = mountKey(i + 2);
+  for (let n = 0; n < 16; n++) { // Catmull-Rom through the keys
+    _mk[n] = 0.5 * (2 * k1[n] + (k2[n] - k0[n]) * t + (2 * k0[n] - 5 * k1[n] + 4 * k2[n] - k3[n]) * t2 + (3 * k1[n] - k0[n] - 3 * k2[n] + k3[n]) * t3);
+  }
+  const m = _mk;
+  pose.root.set(m[0], m[1], m[2]);
+  setE(pose.q[BONE.pelvis], m[3], m[4], m[5]);
+  setE(pose.q[BONE.chest], m[6], -0.7 * m[4], -0.6 * m[5]); // the shoulders stay square to the bars
+  setE(pose.q[BONE.head], m[7], -0.3 * m[4], 0);
+  legTo(pose, -1, _a.set(m[8], Math.max(ANKLE_H, m[9]), m[10]), m[11], 0.08);
+  legTo(pose, 1, _a.set(m[12], Math.max(ANKLE_H, m[13]), m[14]), m[15], 0.04);
   const [gx, gy, gz] = RIDE.grip;
   armTo(pose, -1, _a.set(-gx + 0.015, gy + 0.03, gz + 0.06), _v.set(-0.5, -0.3, 0.8));
   armTo(pose, 1, _a.set(gx - 0.015, gy + 0.03, gz + 0.06), _v.set(0.5, -0.3, 0.8));
@@ -1505,6 +1556,8 @@ const LEAN_RATE = 9;
 const LEAN_FOOT_SIDE = 0.14;           // m: the lean lifts the body so the outer sole edge stays down
 const LEAN_FOOT_FRONT = 0.2;
 const IDLE_FADE = 0.25;                // s to blend between moving and an idle pose
+const RIDE_FADE = 0.3;                 // s to blend into and out of the 'ride' pose
+const NO_MOTION = {};
 const POSE_FADE = 0.35;                // s to blend between idle poses
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
@@ -1518,9 +1571,16 @@ const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait
  * @returns {{
  *   object: THREE.Group,  faces -z, feet at y = 0; the lean is applied to it
  *   mesh: THREE.Mesh,     castShadow / receiveShadow set
- *   update(dt, motion: { speed, turnRate? }): void,
+ *   update(dt, motion: { speed, turnRate?, mount?, pedal?, crank?, lean? }): void,
+ *                         the last four only matter in the 'ride' pose: mount 0..1 runs poseMount
+ *                         (1, the default: on the bike), pedal 0..1 blends from astride with a
+ *                         foot down to pedalling (default 1), crank sets the crank turn instead
+ *                         of advancing it from speed, lean sets the roll instead of deriving it
  *   setLook(look): void, look,
- *   setPose(name): void   'auto' (stand / walk / run from speed), 'stand', 'wait', 'phone', 'sit', 'ride'
+ *   setPose(name, shiftX?, shiftZ?): void   'auto' (stand / walk / run from speed), 'stand',
+ *                         'wait', 'phone', 'sit', 'ride'. Into and out of 'ride' the body blends
+ *                         from where it was; shiftX / shiftZ (model metres) say how far the object
+ *                         itself was moved at that moment, so the blend starts where the body stood
  *   ridePhase: number     crank turns, read/write while pose is 'ride' (advanced from speed otherwise)
  *   lift, height, state, pose (the current Pose), dispose()
  * }}
@@ -1552,20 +1612,26 @@ export function createCharacter(look = LOOKS[0]) {
   setLook(look);
 
   const gait = { ...WALK }, rate = { cadence: 0, stride: 0, run: 0, amp: 0 };
-  const moving = new Pose(), idle = new Pose(), idlePrev = new Pose(), pose = new Pose();
+  const moving = new Pose(), idle = new Pose(), idlePrev = new Pose(), pose = new Pose(), from = new Pose();
+  let fromT = 1;                   // 0..1 through the blend into or out of 'ride'
   let phase = 0, idleT = 0, moveW = 0, lastSpeed = 0, pitch = 0, roll = 0, ridePhase = 0;
   let poseName = 'auto', prevIdle = 'stand', idleBlend = 1;
   const rows = uniforms.uBones.value;
 
   function idleName() { return poseName === 'auto' ? 'stand' : poseName; }
 
-  function update(dt, { speed = 0, turnRate = 0 } = {}) {
+  function update(dt, motion = NO_MOTION) {
     if (!(dt > 0)) return;
+    const speed = motion.speed ?? 0, turnRate = motion.turnRate ?? 0;
     const h = compiled.build[0];
     gaitRate(speed, h, rate);
     if (poseName === 'ride') {
-      ridePhase = (ridePhase + speed / (RIDE.metresPerCrank * h) * dt) % 1;
-      poseRide(pose, ridePhase);
+      const mount = motion.mount ?? 1, pedal = motion.pedal ?? 1;
+      if (motion.crank != null) ridePhase = ((motion.crank % 1) + 1) % 1;
+      else ridePhase = (ridePhase + speed / (RIDE.metresPerCrank * h) * dt) % 1;
+      if (mount < 1 || pedal <= 0) poseMount(pose, mount, ridePhase);
+      else if (pedal >= 1) poseRide(pose, ridePhase);
+      else { poseMount(idle, 1, ridePhase); poseRide(moving, ridePhase); blendPose(pose, idle, moving, smoothstep(pedal, 0, 1)); }
       moveW = 0;
     } else {
       // moving: the generated gait at this speed
@@ -1587,6 +1653,10 @@ export function createCharacter(look = LOOKS[0]) {
       else if (moveW <= 0) { pose.copy(idle); phase = 0; }
       else blendPose(pose, idle, moving, smoothstep(moveW, 0, 1));
     }
+    if (fromT < 1) {
+      fromT = Math.min(1, fromT + dt / RIDE_FADE);
+      blendPose(pose, from, pose, smoothstep(fromT, 0, 1));
+    }
     writeSkinRows(pose, rows, 0);
     const mask = poseName === 'phone' ? compiled.mask | PART.phone : compiled.mask;
     if (data[10] !== mask) { data[10] = mask; buffer.needsUpdate = true; }
@@ -1599,17 +1669,23 @@ export function createCharacter(look = LOOKS[0]) {
     pitch += (clamp(-accel * LEAN_PER_ACCEL, -MAX_LEAN_ACCEL, MAX_LEAN_ACCEL) * (riding ? 0.3 : 1) - pitch) * k;
     const lat = turnRate * speed;
     const rollTarget = riding ? clamp(Math.atan(lat / 9.81), -0.5, 0.5) : clamp(lat * LEAN_PER_LATERAL, -MAX_LEAN_TURN, MAX_LEAN_TURN);
-    roll += (rollTarget - roll) * k;
+    if (riding && motion.lean != null) roll = motion.lean; // the bike's own lean, so the two never part
+    else roll += (rollTarget - roll) * k;
     object.rotation.set(pitch, 0, roll);
     object.position.y = riding ? 0 : Math.abs(Math.sin(roll)) * LEAN_FOOT_SIDE + Math.abs(Math.sin(pitch)) * LEAN_FOOT_FRONT;
     object.scale.setScalar(h);
   }
 
-  function setPose(name) {
+  function setPose(name, shiftX = 0, shiftZ = 0) {
     if (!CHARACTER_POSES.includes(name) || name === poseName) return;
-    prevIdle = idleName();
+    if (name === 'ride' || poseName === 'ride') {
+      from.copy(pose); from.root.x -= shiftX; from.root.z -= shiftZ;
+      fromT = 0;
+      if (name !== 'ride') { prevIdle = 'stand'; idleBlend = 1; moveW = 0; }
+    }
+    prevIdle = poseName === 'ride' ? 'stand' : idleName();
     poseName = name;
-    if (idleName() !== prevIdle) idleBlend = 0;
+    if (idleName() !== prevIdle && name !== 'ride') idleBlend = 0;
   }
 
   // the instance itself is at the origin; the group carries position, yaw, lean and height
