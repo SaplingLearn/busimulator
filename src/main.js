@@ -19,13 +19,34 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
-// The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
-// to the canvas. Raise it for a sharper picture, lower it for speed and a chunkier look.
-// ?pixels=2000000 overrides it for one page load (used for close-up screenshots of facade detail).
-export const PIXEL_CAP = Math.max(50_000, Number(new URLSearchParams(location.search).get('pixels')) || 420_000);
+// The 3D scene is drawn into an offscreen target with at most `pixels` pixels (the preset's), then
+// stretched to the canvas. ?pixels=2000000 overrides the preset's cap for one page load (used for
+// close-up screenshots of facade detail).
 const UPSCALE_SMOOTH = true;   // true: bilinear upscale, false: hard pixels
-const TARGET_SAMPLES = 4;      // MSAA on the offscreen target (0 = off)
 const MAX_CANVAS_DPR = 2;
+
+// Quality presets: ?quality=low|medium|high|ultra, the Q key cycles them (remembered in
+// localStorage), shown in the F3 overlay.
+//   pixels      cap on the offscreen target (Infinity: the canvas size, at up to MAX_CANVAS_DPR)
+//   samples     MSAA samples on the offscreen target (ultra: 2, at native size 4 is a lot of memory)
+//   detailFar   metres: the buildings' detail tier (frames, sills, door surrounds) is drawn up to
+//               this distance (src/buildings.js, band 'building-detail' in src/culling.js)
+//   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
+// Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
+// report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
+export const QUALITY = {
+  low: { pixels: 420_000, samples: 4, detailFar: 90, shadowMap: 2048 },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, shadowMap: 2048 },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 220, shadowMap: 4096 },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 320, shadowMap: 4096 },
+};
+const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
+const QUALITY_KEY = 'KeyQ';
+const QUALITY_STORAGE_KEY = 'busimulator.quality';
+// Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
+// one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
+// windows in a row. The first AUTO_SETTLE windows after loading or after a change don't count.
+const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
 
@@ -35,6 +56,38 @@ const params = new URLSearchParams(location.search);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
+
+// ---- Quality ---------------------------------------------------------------------------------
+const store = {
+  get() { try { return globalThis.localStorage?.getItem(QUALITY_STORAGE_KEY) ?? null; } catch { return null; } },
+  set(v) { try { globalThis.localStorage?.setItem(QUALITY_STORAGE_KEY, v); } catch { /* private window, blocked storage */ } },
+};
+/** high on a desktop-class device, medium on others, low on a software renderer. */
+function defaultQuality() {
+  let gpu = '';
+  try {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  } catch { /* unknown */ }
+  if (/swiftshader|llvmpipe|softpipe|software/i.test(gpu)) return 'low';
+  const fine = globalThis.matchMedia?.('(pointer: fine)').matches ?? true;
+  const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? '');
+  const cores = navigator.hardwareConcurrency ?? 4, memory = navigator.deviceMemory ?? 8;
+  return fine && !mobile && cores >= 4 && memory >= 4 ? 'high' : 'medium';
+}
+const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
+const savedQuality = QUALITY[store.get()] ? store.get() : null;
+const quality = {
+  name: urlQuality ?? savedQuality ?? defaultQuality(),
+  source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
+  pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
+  note: '',             // last automatic change, for F3
+  slow: 0, settle: AUTO_SETTLE,
+  get preset() { return QUALITY[this.name]; },
+  get pixels() { return this.pixelOverride || this.preset.pixels; },
+};
+// the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
+const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
@@ -52,12 +105,12 @@ function resize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR));
   renderer.setSize(w, h, false);
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
-  const scale = Math.min(1, Math.sqrt(PIXEL_CAP / (bw * bh)));
+  const scale = Math.min(1, Math.sqrt(quality.pixels / (bw * bh)));
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
   target?.dispose();
   target = new THREE.WebGLRenderTarget(tw, th, {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
-    samples: TARGET_SAMPLES,
+    samples: quality.preset.samples,
     depthBuffer: true,
     minFilter: THREE.LinearFilter,
     magFilter: UPSCALE_SMOOTH ? THREE.LinearFilter : THREE.NearestFilter,
@@ -108,9 +161,49 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people };
 
+// The parts of a preset that live in other systems: the detail tier's band and the shadow map.
+const keyLight = scene.getObjectByName('daynight-key');
+const detailBandFromUrl = /(^|,)building-detail:/.test(params.get('cullBands') ?? '');
+function applyQuality() {
+  const q = quality.preset;
+  if (!detailBandFromUrl) culling.api.tunables.bands['building-detail'].far = q.detailFar;
+  if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
+    keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
+    keyLight.shadow.map = null;
+  }
+  if (target && target.samples !== q.samples) resize();
+}
+/** Switch preset. explicit: the player chose it (remembered, and no more automatic changes). */
+function setQuality(name, explicit) {
+  if (!QUALITY[name]) return;
+  quality.name = name;
+  if (explicit) { quality.source = 'chosen'; store.set(name); }
+  quality.slow = 0; quality.settle = AUTO_SETTLE;
+  resize();
+  applyQuality();
+}
+applyQuality();
+const detailBatches = buildings.detail ?? [];
+/** Detail-tier triangles drawn in the camera pass this frame (for F3). */
+function countDetail() {
+  let t = 0;
+  for (const b of detailBatches) {
+    const c = b.chunks;
+    if (!c) { t += b.visible ? b.geometry.index.count / 3 : 0; continue; }
+    for (let i = 0; i < c.count; i++) if (c.main[i]) t += c.tris[i];
+  }
+  return t;
+}
+
 let debugLines = null;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'F3') { e.preventDefault(); statsEl.hidden = !statsEl.hidden; }
+  if (e.code === QUALITY_KEY && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    setQuality(QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality.name) + 1) % QUALITY_ORDER.length], true);
+    quality.note = '';
+  }
   if (e.code === 'F4' && collision.debugGroup) {
     e.preventDefault();
     if (!debugLines) { debugLines = collision.debugGroup(); debugLines.visible = false; scene.add(debugLines); }
@@ -118,6 +211,8 @@ window.addEventListener('keydown', (e) => {
   }
 });
 if (params.has('stats')) statsEl.hidden = false;
+const help = document.getElementById('help');
+if (help) help.textContent += ' · Q quality';
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
@@ -143,7 +238,10 @@ let last = performance.now(), acc = 0, n = 0;
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
-  if (acc >= 500) { frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0; }
+  if (acc >= 500) {
+    frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0;
+    if (autoQuality && quality.source === 'auto') autoStep();
+  }
 
   ctx.clock.update(dt);
   player.update(dt);
@@ -179,14 +277,28 @@ function tick(now) {
     statsEl.textContent =
       `${frame.fps.toFixed(0)} fps  ${frame.ms.toFixed(1)} ms\n` +
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
-      `target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px)\n` +
+      `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
+      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}` +
+      (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
   requestAnimationFrame(tick);
 }
+// One preset down when frames stay slow (only while nobody chose a preset).
+function autoStep() {
+  if (document.hidden) { quality.slow = 0; return; }
+  if (quality.settle > 0) { quality.settle--; return; }
+  quality.slow = frame.ms > AUTO_MS ? quality.slow + 1 : 0;
+  if (quality.slow < AUTO_WINDOWS) return;
+  const i = QUALITY_ORDER.indexOf(quality.name);
+  if (i <= 0) { quality.slow = 0; return; }
+  quality.note = `auto: ${quality.name} -> ${QUALITY_ORDER[i - 1]} (frames ${frame.ms.toFixed(0)} ms, over ${AUTO_MS} ms for ${AUTO_WINDOWS / 2} s)`;
+  setQuality(QUALITY_ORDER[i - 1], false);
+}
+
 document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, ctx, systems, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, ctx, systems, quality, setQuality, get clock() { return ctx.clock; }, get target() { return target; } };

@@ -17,6 +17,11 @@
 // The header carries a fingerprint of the inputs (byte length + SHA-256 of each file that can
 // change the segments): the glb, the manifest and footprints (they decide which faces are
 // already covered by a building outline) and props-data.js (props count as covering too).
+// The glb's detail tier (the node named `detail`: frames, sills, door surrounds) is never
+// collision, so it is not fingerprinted either: for a glb with a detail node the glb entry is
+// the triangles collision reads (positions and indices of every other node, see
+// readGlbTriangles), so new detail or a repainted atlas does not make the bake stale. A glb
+// without a detail node is fingerprinted whole, as before.
 // river.json is read, as the game does, but the river is added after the segments and cannot
 // change them, so it is not fingerprinted. Node 22, no dependencies.
 
@@ -24,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildCollision, encodeGlbSegments, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
+import { buildCollision, encodeGlbSegments, decodeGlbSegments, readGlbTriangles, BAKED_SEGMENTS_PATH, GLB_DETAIL_NODE } from '../src/collision.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const GLB_PATH = 'public/models/buildings-charles-river.glb';
@@ -37,11 +42,28 @@ export const INPUTS = {
   props: 'src/props-data.js',
 };
 
+/** The glb's detail node, if any (by name, see GLB_DETAIL_NODE). */
+function hasDetailNode(buf) {
+  if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67) return false;
+  const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  return (gltf.nodes ?? []).some((n) => n.name === GLB_DETAIL_NODE);
+}
+
 /** { role: { path, bytes, sha256 } } for the current INPUTS on disk. */
 export function fingerprint(root = ROOT) {
   const out = {};
   for (const [role, rel] of Object.entries(INPUTS)) {
     const buf = fs.readFileSync(path.join(root, rel));
+    if (role === 'glb' && hasDetailNode(buf)) {
+      // only what collision reads: the triangles of every node but the detail tier
+      const hash = crypto.createHash('sha256');
+      let bytes = 0;
+      for (const { pos, idx } of readGlbTriangles(buf)) {
+        for (const a of [pos, idx]) { hash.update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)); bytes += a.byteLength; }
+      }
+      out[role] = { path: `${rel}#main`, bytes, sha256: hash.digest('hex') };
+      continue;
+    }
     out[role] = { path: rel, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') };
   }
   return out;

@@ -41,6 +41,7 @@ import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
 import { TREE_LOD } from './ground.js';
 import { TRANSIT_LOD } from './transit.js';
+import { DETAIL_FAR } from './buildings.js';
 import { createOccluders, OCC } from './occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -58,6 +59,10 @@ export const TUNABLES = {
     'transit-detail': { far: TRANSIT_LOD.detailFar },    // 450: fence bars, railings, roof ribs
     'transit-pole': { far: TRANSIT_LOD.poleFar },        // 800: 0.26 m overhead poles
     'transit-wire': { far: TRANSIT_LOD.wireFar },        // never: 1-pixel lines, cost nothing
+    // the buildings' detail tier (frames, sills, door surrounds; src/buildings.js). `far` is set
+    // by the quality preset (src/main.js QUALITY); `always`: applies without fog too, so the
+    // fog-free ?view=top overview does not draw every sill on campus
+    'building-detail': { far: DETAIL_FAR, always: true },
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free
@@ -159,8 +164,9 @@ export async function createCulling(ctx) {
     const noBands = T.bandsNeedFog && !fog;
     for (let k = 0; k < kinds.length; k++) {
       const o = T.bands[kinds[k]];
-      kNear[k] = noBands ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
-      kFar[k] = noBands ? Infinity : Math.min(o && o.far !== undefined ? o.far : defFar[k], fogFar);
+      const off = noBands && !(o && o.always);
+      kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
+      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far : defFar[k], fogFar);
     }
     const doOcc = T.occlusion && occ.enabled;
     if (doOcc) occ.update(camera, frustum);
