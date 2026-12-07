@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitByCell } from './chunks.js';
+import { prepareAtlas, patchAtlasMaterial } from './atlas.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 
@@ -62,8 +63,8 @@ export function mergeBuildings(root, options = {}) {
     const src = bucket.material;
     const map = bucket.textured ? src.map : null;
     if (map) {
-      map.colorSpace = THREE.SRGBColorSpace; // GLTFLoader sets this already; the atlas is painted in sRGB
-      map.anisotropy = 8; // walls are seen at grazing angles from the street
+      // band-safe mip chain, sized for the device, trilinear + anisotropic (src/atlas.js)
+      if (!keptMaps.has(map)) prepareAtlas(map);
       keptMaps.add(map);
     }
     const blended = isBlended(src);
@@ -80,6 +81,7 @@ export function mergeBuildings(root, options = {}) {
       material.emissiveIntensity = src.emissiveIntensity ?? 1;
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
+    if (map) patchAtlasMaterial(material); // keep lookups inside their atlas band
 
     let mesh;
     if (options.chunked) {
