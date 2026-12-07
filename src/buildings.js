@@ -13,12 +13,17 @@
 // by cell (src/culling.js). The group's children are those batches; their `geometry` holds every
 // cell's vertices (position, normal, color, uv) one after another.
 //
+// The glb carries no normals: every face is flat and has vertices of its own, so mergeBucket's
+// computeVertexNormals() rebuilds exactly the generator's normals.
+//
 // The detail tier: the generator writes small facade pieces (frames, sills, door surrounds,
-// railings) as a second mesh node named `detail` over the same materials. Its primitives go into
-// buckets of their own, cut into DETAIL_CELL cells, kind 'building-detail': drawn only within the
-// far distance the quality setting gives culling.js (TUNABLES.bands['building-detail']), never an
-// occluder, receives light and shadow but casts none. Collision ignores that node (collision.js).
-// A glb without a detail node loads as before.
+// railings) to a compact file of their own, buildings-<campus>-detail.bin (gzip-wrapped,
+// quantised, fans without indices; format in make_building_models.py write_detail_bin).
+// decodeDetail() expands it into one mesh per material under a node named `detail`, the same
+// shape an older glb with a `detail` node had. Its primitives go into buckets of their own, cut
+// into DETAIL_CELL cells, kind 'building-detail': drawn only within the far distance the quality
+// setting gives culling.js (TUNABLES.bands['building-detail']), never an occluder, receives light
+// and shadow but casts none. Collision never reads it. Without the file the buildings load as before.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -37,8 +42,161 @@ export const DETAIL_FAR = 140;
  * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
+  const detailBytes = fetchDetail(url.replace(/\.glb$/, '-detail.bin'));
   const gltf = await new GLTFLoader().loadAsync(url);
-  return mergeBuildings(gltf.scene, { chunked: true });
+  const bytes = await detailBytes;
+  if (bytes) {
+    try {
+      const t0 = performance.now();
+      gltf.scene.add(decodeDetail(bytes, findAtlas(gltf.scene)));
+      detailStats.decodeMs = performance.now() - t0;
+    } catch (err) {
+      console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
+    }
+  }
+  const out = mergeBuildings(gltf.scene, { chunked: true });
+  out.stats.detailBytes = detailStats.bytes;
+  out.stats.detailDecodeMs = detailStats.decodeMs;
+  return out;
+}
+
+const detailStats = { bytes: 0, decodeMs: 0 };
+
+/** The detail file's bytes (inflated), or null when there is none. */
+async function fetchDetail(url) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    let buf = new Uint8Array(await res.arrayBuffer());
+    detailStats.bytes = buf.length;
+    if (buf[0] === 0x1f && buf[1] === 0x8b) {
+      // gzip-wrapped by the generator (a host that already inflated it hands over 'BDT1' directly)
+      buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    }
+    return isDetail(buf) ? buf : null; // a dev server answers a missing file with index.html
+  } catch {
+    return null;
+  }
+}
+
+const isDetail = (b) => b.length > 8 && b[0] === 0x42 && b[1] === 0x44 && b[2] === 0x54 && b[3] === 0x31; // 'BDT1'
+
+function findAtlas(root) {
+  let map = null;
+  root.traverse((o) => { if (!map && o.isMesh && o.material?.map) map = o.material.map; });
+  return map;
+}
+
+/**
+ * Expand a detail file (make_building_models.py write_detail_bin) into a Group named DETAIL_NODE
+ * with one indexed mesh per material: positions, per-face normals, uvs for textured materials,
+ * and a glTF-like material (linear colour factor, the atlas, emissive), which mergeBuildings
+ * treats exactly like the glb's own. Exported so it can be checked under node.
+ * @param {Uint8Array} bytes  the inflated file
+ * @param {THREE.Texture|null} atlas  the glb's atlas texture, for textured materials
+ */
+export function decodeDetail(bytes, atlas) {
+  if (!isDetail(bytes)) throw new Error('not a detail file');
+  const ab = bytes.byteOffset % 4 === 0 ? bytes.buffer : bytes.slice().buffer;
+  const base = bytes.byteOffset % 4 === 0 ? bytes.byteOffset : 0;
+  const dv = new DataView(ab, base);
+  const jl = dv.getUint32(4, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, base + 8, jl)));
+  const pad = (o) => (o + 3) & ~3;
+
+  // pass 1: where each group's sections are, and the vertex and index count of each material
+  const nm = head.materials.length;
+  const vCount = new Uint32Array(nm), iCount = new Uint32Array(nm);
+  const at = [];
+  let o = base + 8 + jl;
+  for (const g of head.groups) {
+    const m = head.materials[g.m];
+    const s = { g, x: o, y: 0, z: 0, uv: 0, code: 0, nrm: 0, ex: 0 };
+    o = pad(o + g.nv * 2); s.y = o; o = pad(o + g.nv * 2); s.z = o; o = pad(o + g.nv * 2);
+    if (m.textured) { s.uv = o; o += g.nv * 8; } // textured groups have no parallelograms: one uv per stored vertex
+    s.code = o; o = pad(o + g.np);
+    s.nrm = o; o = pad(o + g.np * 3);
+    s.ex = o;
+    const code = new Uint8Array(ab, s.code, g.np);
+    let verts = 0, tris = 0;
+    for (let k = 0; k < g.np; k++) {
+      const c = code[k];
+      if (c === 255) {
+        const n = dv.getUint32(o - base, true), t = dv.getUint32(o - base + 4, true);
+        verts += n; tris += t; o += 8 + t * 12;
+      } else if (c === 254) { verts += 4; tris += 2; } else { verts += c; tris += c - 2; }
+    }
+    at.push(s);
+    vCount[g.m] += verts; iCount[g.m] += tris * 3;
+  }
+
+  // pass 2: fill one geometry per material
+  const pos = [], nrm = [], uvs = [], idx = [], vo = new Uint32Array(nm), io = new Uint32Array(nm);
+  for (let m = 0; m < nm; m++) {
+    pos.push(new Float32Array(vCount[m] * 3));
+    nrm.push(new Float32Array(vCount[m] * 3));
+    uvs.push(head.materials[m].textured ? new Float32Array(vCount[m] * 2) : null);
+    idx.push(vCount[m] > 65535 ? new Uint32Array(iCount[m]) : new Uint16Array(iCount[m]));
+  }
+  for (const s of at) {
+    const g = s.g, m = g.m;
+    const X = new Uint16Array(ab, s.x, g.nv), Y = new Uint16Array(ab, s.y, g.nv), Z = new Uint16Array(ab, s.z, g.nv);
+    const UV = s.uv ? new Float32Array(ab, s.uv, g.nv * 2) : null;
+    const code = new Uint8Array(ab, s.code, g.np), N = new Int8Array(ab, s.nrm, g.np * 3);
+    const [x0, y0, z0] = g.min, [sx, sy, sz] = g.step;
+    const P = pos[m], Nn = nrm[m], U = uvs[m], I = idx[m];
+    let v = vo[m], ii = io[m], r = 0, e = s.ex - base; // r: next stored vertex
+    const put = (qx, qy, qz) => { P[v * 3] = x0 + qx * sx; P[v * 3 + 1] = y0 + qy * sy; P[v * 3 + 2] = z0 + qz * sz; };
+    for (let k = 0; k < g.np; k++) {
+      let nx = N[k * 3] / 127, ny = N[k * 3 + 1] / 127, nz = N[k * 3 + 2] / 127;
+      const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+      const c = code[k], first = v;
+      let n;
+      if (c === 254) {
+        // parallelogram: stored v0 v1 v3, v2 = v1 + v3 - v0
+        n = 4;
+        put(X[r], Y[r], Z[r]); v++;
+        put(X[r + 1], Y[r + 1], Z[r + 1]); v++;
+        put(X[r + 1] + X[r + 2] - X[r], Y[r + 1] + Y[r + 2] - Y[r], Z[r + 1] + Z[r + 2] - Z[r]); v++;
+        put(X[r + 2], Y[r + 2], Z[r + 2]); v++;
+        r += 3;
+      } else {
+        n = c === 255 ? dv.getUint32(e, true) : c;
+        for (let j = 0; j < n; j++, r++, v++) {
+          put(X[r], Y[r], Z[r]);
+          if (UV) { U[v * 2] = UV[r * 2]; U[v * 2 + 1] = UV[r * 2 + 1]; }
+        }
+      }
+      for (let j = first; j < v; j++) { Nn[j * 3] = nx; Nn[j * 3 + 1] = ny; Nn[j * 3 + 2] = nz; }
+      if (c === 255) {
+        const t = dv.getUint32(e + 4, true);
+        for (let j = 0; j < t * 3; j++) I[ii++] = first + dv.getUint32(e + 8 + j * 4, true);
+        e += 8 + t * 12;
+      } else {
+        for (let j = 1; j < n - 1; j++) { I[ii++] = first; I[ii++] = first + j; I[ii++] = first + j + 1; }
+      }
+    }
+    vo[m] = v; io[m] = ii;
+  }
+
+  const group = new THREE.Group();
+  group.name = DETAIL_NODE;
+  head.materials.forEach((mm, m) => {
+    if (!vCount[m]) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos[m], 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm[m], 3));
+    if (uvs[m]) geo.setAttribute('uv', new THREE.BufferAttribute(uvs[m], 2));
+    geo.setIndex(new THREE.BufferAttribute(idx[m], 1));
+    const mat = new THREE.MeshStandardMaterial({ map: mm.textured ? atlas : null });
+    mat.name = mm.name;
+    mat.color.setRGB(mm.color[0], mm.color[1], mm.color[2]); // linear, like glTF baseColorFactor
+    if (mm.emissive) mat.emissive.setRGB(mm.emissive[0], mm.emissive[1], mm.emissive[2]);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = `${DETAIL_NODE}-${mm.name}`;
+    group.add(mesh);
+  });
+  return group;
 }
 
 /**

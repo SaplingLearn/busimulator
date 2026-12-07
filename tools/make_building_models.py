@@ -2751,15 +2751,19 @@ class Prim:
         self.uv = array.array("f") if textured else None
         self.idx = array.array("I")
         self.n = 0
+        # vertex count of each block face() / flat() appended, in order: lets write_detail_bin
+        # store a fan as its vertex count alone (a block nothing recorded is written as triangles)
+        self.polys = array.array("I")
 
 
 class Mesh:
     """Geometry by material. `mesh.detail` is a second Mesh with the same methods, for small facade
     pieces that only matter up close (window frames and reveals, sills, lintels, door surrounds,
     railings, brackets). Big shapes that make the silhouette (cornices, bays, stoops, canopies)
-    stay on the mesh itself. write_glb() writes the detail as a second mesh node named `detail`
-    (same materials, same atlas); the runtime draws it only near the camera (the distance comes
-    from the quality setting), never uses it for collision or occlusion, and it casts no shadow."""
+    stay on the mesh itself. main() writes the detail to its own compact file (write_detail_bin,
+    public/models/buildings-<campus>-detail.bin; same materials, same atlas); the runtime draws it
+    only near the camera (the distance comes from the quality setting), never uses it for
+    collision or occlusion, and it casts no shadow."""
 
     def __init__(self, detail=True):
         self.prims = {}
@@ -2778,6 +2782,7 @@ class Mesh:
                 p.uv.extend(q.uv)
             p.idx.extend(i + base for i in q.idx)
             p.n += q.n
+            p.polys.extend(q.polys)
 
     def prim(self, mat):
         p = self.prims.get(mat)
@@ -2809,6 +2814,7 @@ class Mesh:
         for k in range(1, n - 1):
             p.idx.extend((base, base + k, base + k + 1))
         p.n += n
+        p.polys.append(n)
 
     def wall(self, mat, a, b, y0, y1, uv=None):
         """Vertical quad over 2D edge a->b (outside is to the right of a->b)."""
@@ -2842,6 +2848,7 @@ class Mesh:
                 b, c = c, b
             p.idx.extend((base + a, base + b, base + c))
         p.n += len(pts)
+        p.polys.append(len(pts))
 
     def sloped(self, mat, poly, height_fn):
         """Triangulated 2D polygon lifted onto a plane (height_fn linear), facing up."""
@@ -11045,6 +11052,106 @@ def write_glb(path, mesh, png=None, materials=None, normals=True, detail=None):
     return len(out)
 
 
+DETAIL_CELL = 50.0  # metres: a group of the detail file is one material in one cell this size
+
+
+def write_detail_bin(path, mesh, materials=None):
+    """The detail tier as a compact gzip-wrapped binary (src/buildings.js loadDetail), instead of a
+    second glb node: about a sixth of the bytes. Most detail is small quads, so each block that
+    face() or flat() appended (Prim.polys) is kept whole: a fan is stored as its vertex count, its
+    normal once (int8 x 3) and its vertices quantised to uint16 within its group's box (a group:
+    one material, the blocks whose first vertex lies in one DETAIL_CELL cell; ~1 mm steps).
+    No indices for fans, no per-vertex normals; uvs (float32) only for textured materials.
+
+        'BDT1', uint32 J, J bytes of JSON (padded with spaces to 4):
+            { version, cell, materials: [{ name, color, emissive, textured }],
+              groups: [{ m, nv, np, min: [x,y,z], step: [x,y,z] }] }      (glb axes: z south)
+        then for every group, each section padded to 4 bytes:
+            uint16 x[nv], y[nv], z[nv]
+            float32 uv[2 nv]                 (textured materials only)
+            uint8 code[np]                   (3..253: a fan of that many vertices; 254: a
+                                              parallelogram quad, 3 vertices stored, the fourth
+                                              is v1 + v3 - v0 (exact in quantised units);
+                                              255: a block with explicit triangles)
+            int8 normal[3 np]                (round(n * 127))
+            for every code 255, in order: uint32 n, uint32 t, uint32 idx[3 t] (block-local)
+
+    Vertices of a group are its blocks' vertices in block order. Returns the byte count, or 0
+    (and removes the file) when there is no detail."""
+    mats = {m["name"]: m for m in (materials or MATERIALS)}
+    out_mats, groups = [], {}
+    for name, p in mesh.prims.items():
+        if not p.n:
+            continue
+        m = mats[name]
+        mi = len(out_mats)
+        out_mats.append({"name": name, "color": [round(srgb_to_linear(c), 5) for c in m["color"]],
+                         "emissive": [round(srgb_to_linear(c), 5) for c in m["emissive"]] if m.get("emissive") else None,
+                         "textured": p.uv is not None})
+        blocks = list(p.polys) if sum(p.polys) == p.n else [p.n]  # unrecorded writes: one block
+        idx, t, b = p.idx, 0, 0
+        ntri = len(idx) // 3
+        for n in blocks:
+            t0 = t
+            while t < ntri and b <= min(idx[3 * t:3 * t + 3]) and max(idx[3 * t:3 * t + 3]) < b + n:
+                t += 1
+            fan = 3 <= n <= 253 and t - t0 == n - 2 and all(
+                idx[3 * k] == b and idx[3 * k + 1] == b + 1 + k - t0 and idx[3 * k + 2] == b + 2 + k - t0 for k in range(t0, t))
+            key = (mi, math.floor(p.pos[3 * b] / DETAIL_CELL), math.floor(p.pos[3 * b + 2] / DETAIL_CELL))
+            groups.setdefault(key, []).append((p, b, n, fan, idx[3 * t0:3 * t]))
+            b += n
+    body = bytearray()
+    pad = lambda: body.extend(b"\0" * (-len(body) % 4))
+    gjson = []
+    for (mi, _, _), blocks in sorted(groups.items()):
+        allv = [(p, v) for p, b, n, _, _ in blocks for v in range(b, b + n)]
+        lo = [min(p.pos[3 * v + a] for p, v in allv) for a in range(3)]
+        hi = [max(p.pos[3 * v + a] for p, v in allv) for a in range(3)]
+        step = [max(hi[a] - lo[a], 1e-6) / 65535 for a in range(3)]
+        q = lambda p, v: tuple(round((p.pos[3 * v + a] - lo[a]) / step[a]) for a in range(3))
+        textured = out_mats[mi]["textured"]
+        verts, codes = [], []
+        for p, b, n, fan, _ in blocks:
+            if fan and n == 4 and not textured:
+                P0, P1, P2, P3 = (q(p, b + k) for k in range(4))
+                if all(P1[a] + P3[a] - P0[a] == P2[a] for a in range(3)):
+                    # a parallelogram (most quads): the fourth corner is implied
+                    verts += [P0, P1, P3]
+                    codes.append(254)
+                    continue
+            verts += [q(p, v) for v in range(b, b + n)]
+            codes.append(n if fan else 255)
+        for a in range(3):
+            body += array.array("H", [v[a] for v in verts]).tobytes()
+            pad()
+        if textured:
+            body += array.array("f", [x for p, b, n, _, _ in blocks for v in range(b, b + n) for x in p.uv[2 * v:2 * v + 2]]).tobytes()
+        body += bytes(codes)
+        pad()
+        body += array.array("b", [max(-127, min(127, round(p.nrm[3 * b + a] * 127)))
+                                  for p, b, _, _, _ in blocks for a in range(3)]).tobytes()
+        pad()
+        for p, b, n, fan, tris in blocks:
+            if not fan:
+                body += array.array("I", [n, len(tris) // 3] + [i - b for i in tris]).tobytes()
+        gjson.append({"m": mi, "nv": len(verts), "np": len(blocks),  # nv: vertices stored
+                      "min": [round(x, 6) for x in lo], "step": [float(f"{x:.9g}") for x in step]})
+    if not gjson:
+        if path.exists():
+            path.unlink()
+        return 0
+    js = json.dumps({"version": 1, "cell": DETAIL_CELL, "materials": out_mats, "groups": gjson}, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    raw = b"BDT1" + struct.pack("<I", len(js)) + js + bytes(body)
+    # gzip-wrapped (mtime 0: the same input gives the same bytes); the browser inflates it with
+    # DecompressionStream. The quantised streams shrink about 3.5x, so the file is small even
+    # where the host does not compress
+    data = gzip.compress(raw, compresslevel=9, mtime=0)
+    path.write_bytes(data)
+    print(f"  {path.name}: {len(raw) / 1e6:.2f} MB, {len(data) / 1e6:.2f} MB gzip-wrapped")
+    return len(data)
+
+
 LIT_BIN = ROOT / "public" / "data" / "lit-windows.bin"
 # Lit quads that are lettering (sign_text's glowing letters, the only quads on this schedule):
 # never written, no lettering of real organisations glows in the simulator.
@@ -11242,7 +11349,9 @@ def main():
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
         out = MODELS_DIR / f"buildings-{cid}.glb"
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
-        size = write_glb(out, mesh, png, detail=mesh.detail)  # the detail as its own node, see Mesh
+        # flat normals are rebuilt at load (src/buildings.js), so the glb carries none
+        size = write_glb(out, mesh, png, normals=False)
+        size += write_detail_bin(MODELS_DIR / f"buildings-{cid}-detail.bin", mesh.detail)
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"
@@ -11263,7 +11372,7 @@ def main():
         triangles = sum(len(p.idx) // 3 for p in mesh.prims.values())
         detail_prims = sum(1 for q in mesh.detail.prims.values() if q.n)
         print(f"  {out.name}: {triangles:,} main triangles in {len(mesh.prims)} primitives, "
-              f"{detail_triangles:,} detail triangles in {detail_prims} primitives (node 'detail')")
+              f"{detail_triangles:,} detail triangles in {detail_prims} primitives (buildings-{cid}-detail.bin)")
         nlit = ctx.lit.vert_count() // 4
         print(f"  {campus['name']}: {sum(1 for e in entries if 'partOf' not in e)} buildings ({len(entries)} OSM ids), {mesh.vert_count():,} vertices, {nlit:,} lit windows, {size / 1e6:.2f} MB")
         if bu_verts is not None:
