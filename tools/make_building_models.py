@@ -2073,8 +2073,9 @@ class Mesh:
     """Geometry by material. `mesh.detail` is a second Mesh with the same methods, for small facade
     pieces that only matter up close (window frames and reveals, sills, lintels, door surrounds,
     railings, brackets). Big shapes that make the silhouette (cornices, bays, stoops, canopies)
-    stay on the mesh itself. Today main() folds the detail into the main mesh before writing; the
-    detail tier of the runtime will draw it only near the camera."""
+    stay on the mesh itself. write_glb() writes the detail as a second mesh node named `detail`
+    (same materials, same atlas); the runtime draws it only near the camera (the distance comes
+    from the quality setting), never uses it for collision or occlusion, and it casts no shadow."""
 
     def __init__(self, detail=True):
         self.prims = {}
@@ -7824,7 +7825,10 @@ def manifest_json(manifest):
     return text + "\n"
 
 
-def write_glb(path, mesh, png=None, materials=None, normals=True):
+def write_glb(path, mesh, png=None, materials=None, normals=True, detail=None):
+    """One glb: `mesh` as node 0 (named after the file), and `detail`, when it has any triangles,
+    as node 1 named `detail` with its own primitives over the same materials list and atlas. A
+    glb without detail is byte for byte what it was before the detail tier existed."""
     blob = bytearray()
     views, accessors = [], []
 
@@ -7846,7 +7850,10 @@ def write_glb(path, mesh, png=None, materials=None, normals=True):
         accessors.append(a)
         return len(accessors) - 1
 
-    used = [m for m in (materials or MATERIALS) if m["name"] in mesh.prims and mesh.prims[m["name"]].n]
+    has = lambda ms, name: ms is not None and name in ms.prims and ms.prims[name].n
+    if detail is not None and not any(q.n for q in detail.prims.values()):
+        detail = None
+    used = [m for m in (materials or MATERIALS) if has(mesh, m["name"]) or has(detail, m["name"])]
     mat_ids = {m["name"]: i for i, m in enumerate(used)}
     gl_materials = []
     for m in used:
@@ -7859,51 +7866,59 @@ def write_glb(path, mesh, png=None, materials=None, normals=True):
             gm["emissiveFactor"] = [round(srgb_to_linear(c), 5) for c in m["emissive"]]
         gl_materials.append(gm)
 
-    primitives = []
-    for m in used:
-        p = mesh.prims[m["name"]]
-        # split into chunks of < 65536 vertices so indices fit in uint16
-        tri_idx = p.idx
-        start = 0
-        while start < len(tri_idx):
-            remap = {}
-            idx = array.array("H")
-            k = start
-            while k < len(tri_idx) and (len(remap) < 65530 or all(t in remap for t in tri_idx[k:k + 3])):
-                for t in tri_idx[k:k + 3]:
-                    if t not in remap:
-                        remap[t] = len(remap)
-                    idx.append(remap[t])
-                k += 3
-            start = k
-            order = sorted(remap, key=remap.get)
-            pos = array.array("f")
-            nrm = array.array("f")
-            uv = array.array("f") if p.uv is not None else None
-            for o in order:
-                pos.extend(p.pos[o * 3:o * 3 + 3])
-                nrm.extend(p.nrm[o * 3:o * 3 + 3])
+    def emit(src):
+        primitives = []
+        for m in used:
+            if not has(src, m["name"]):
+                continue
+            p = src.prims[m["name"]]
+            # split into chunks of < 65536 vertices so indices fit in uint16
+            tri_idx = p.idx
+            start = 0
+            while start < len(tri_idx):
+                remap = {}
+                idx = array.array("H")
+                k = start
+                while k < len(tri_idx) and (len(remap) < 65530 or all(t in remap for t in tri_idx[k:k + 3])):
+                    for t in tri_idx[k:k + 3]:
+                        if t not in remap:
+                            remap[t] = len(remap)
+                        idx.append(remap[t])
+                    k += 3
+                start = k
+                order = sorted(remap, key=remap.get)
+                pos = array.array("f")
+                nrm = array.array("f")
+                uv = array.array("f") if p.uv is not None else None
+                for o in order:
+                    pos.extend(p.pos[o * 3:o * 3 + 3])
+                    nrm.extend(p.nrm[o * 3:o * 3 + 3])
+                    if uv is not None:
+                        uv.extend(p.uv[o * 2:o * 2 + 2])
+                count = len(order)
+                mn = [min(pos[i::3]) for i in range(3)]
+                mx = [max(pos[i::3]) for i in range(3)]
+                attrs = {"POSITION": accessor(view(pos.tobytes(), 34962), 5126, count, "VEC3", mn, mx)}
+                if normals:
+                    attrs["NORMAL"] = accessor(view(nrm.tobytes(), 34962), 5126, count, "VEC3")
                 if uv is not None:
-                    uv.extend(p.uv[o * 2:o * 2 + 2])
-            count = len(order)
-            mn = [min(pos[i::3]) for i in range(3)]
-            mx = [max(pos[i::3]) for i in range(3)]
-            attrs = {"POSITION": accessor(view(pos.tobytes(), 34962), 5126, count, "VEC3", mn, mx)}
-            if normals:
-                attrs["NORMAL"] = accessor(view(nrm.tobytes(), 34962), 5126, count, "VEC3")
-            if uv is not None:
-                attrs["TEXCOORD_0"] = accessor(view(uv.tobytes(), 34962), 5126, count, "VEC2")
-            ind = accessor(view(idx.tobytes(), 34963), 5123, len(idx), "SCALAR")
-            primitives.append({"attributes": attrs, "indices": ind, "material": mat_ids[m["name"]], "mode": 4})
+                    attrs["TEXCOORD_0"] = accessor(view(uv.tobytes(), 34962), 5126, count, "VEC2")
+                ind = accessor(view(idx.tobytes(), 34963), 5123, len(idx), "SCALAR")
+                primitives.append({"attributes": attrs, "indices": ind, "material": mat_ids[m["name"]], "mode": 4})
+        return primitives
+
+    primitives = emit(mesh)
+    detail_primitives = emit(detail) if detail is not None else []
 
     textured = any(m["texture"] for m in used)
     img_view = view(png) if textured else None
     gltf = {
         "asset": {"version": "2.0", "generator": "Flowcast make_building_models.py"},
         "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": path.stem}],
-        "meshes": [{"name": path.stem, "primitives": primitives}],
+        "scenes": [{"nodes": [0, 1] if detail_primitives else [0]}],
+        "nodes": [{"mesh": 0, "name": path.stem}] + ([{"mesh": 1, "name": "detail"}] if detail_primitives else []),
+        "meshes": [{"name": path.stem, "primitives": primitives}]
+                  + ([{"name": "detail", "primitives": detail_primitives}] if detail_primitives else []),
         "materials": gl_materials,
         "accessors": accessors,
         "bufferViews": views,
@@ -8122,8 +8137,7 @@ def main():
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
         out = MODELS_DIR / f"buildings-{cid}.glb"
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
-        mesh.absorb(mesh.detail)  # until the runtime has a detail tier: one mesh, as before
-        size = write_glb(out, mesh, png)
+        size = write_glb(out, mesh, png, detail=mesh.detail)  # the detail as its own node, see Mesh
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"
@@ -8142,7 +8156,9 @@ def main():
             "model": f"/models/{out.name}", **({"lights": lights} if lights else {}), "buildings": entries,
         })
         triangles = sum(len(p.idx) // 3 for p in mesh.prims.values())
-        print(f"  {out.name}: {triangles:,} triangles in {len(mesh.prims)} primitives ({detail_triangles:,} of them detail)")
+        detail_prims = sum(1 for q in mesh.detail.prims.values() if q.n)
+        print(f"  {out.name}: {triangles:,} main triangles in {len(mesh.prims)} primitives, "
+              f"{detail_triangles:,} detail triangles in {detail_prims} primitives (node 'detail')")
         nlit = ctx.lit.vert_count() // 4
         print(f"  {campus['name']}: {sum(1 for e in entries if 'partOf' not in e)} buildings ({len(entries)} OSM ids), {mesh.vert_count():,} vertices, {nlit:,} lit windows, {size / 1e6:.2f} MB")
         if bu_verts is not None:

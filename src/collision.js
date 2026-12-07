@@ -155,8 +155,15 @@ function closestOnSolid(s, x, z) {
 // Reading the glb (no three.js): positions and indices of every primitive
 // ------------------------------------------------------------------------------------------------
 
-/** @param {ArrayBuffer|Uint8Array} data  a binary glTF. Returns [{ pos: Float32Array, idx }]. */
-export function readGlbTriangles(data) {
+/** Name of the glb node with the buildings' detail tier (frames, sills, door surrounds). Never
+ *  collision: readGlbTriangles() leaves it out, so a sill or a door surround never becomes a wall. */
+export const GLB_DETAIL_NODE = 'detail';
+
+/**
+ * @param {ArrayBuffer|Uint8Array} data  a binary glTF. Returns [{ pos: Float32Array, idx }] for
+ *   every node except the detail tier (GLB_DETAIL_NODE), unless opts.detail is true.
+ */
+export function readGlbTriangles(data, opts = {}) {
   const u8 = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
@@ -180,6 +187,7 @@ export function readGlbTriangles(data) {
   const out = [];
   for (const node of gltf.nodes ?? []) {
     if (node.mesh === undefined) continue;
+    if (node.name === GLB_DETAIL_NODE && !opts.detail) continue;
     // The generator writes one untransformed node. Anything else would need the node matrix.
     if (node.matrix || node.translation || node.rotation || node.scale) throw new Error('glb node has a transform');
     for (const p of gltf.meshes[node.mesh].primitives) {

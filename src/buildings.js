@@ -12,15 +12,28 @@
 // ChunkedBatch (a THREE.BatchedMesh, one geometry per cell), still one draw call, but culled cell
 // by cell (src/culling.js). The group's children are those batches; their `geometry` holds every
 // cell's vertices (position, normal, color, uv) one after another.
+//
+// The detail tier: the generator writes small facade pieces (frames, sills, door surrounds,
+// railings) as a second mesh node named `detail` over the same materials. Its primitives go into
+// buckets of their own, cut into DETAIL_CELL cells, kind 'building-detail': drawn only within the
+// far distance the quality setting gives culling.js (TUNABLES.bands['building-detail']), never an
+// occluder, receives light and shadow but casts none. Collision ignores that node (collision.js).
+// A glb without a detail node loads as before.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ChunkedBatch, splitByCell } from './chunks.js';
+import { ChunkedBatch, splitByCell, splitGeometry, cellKey } from './chunks.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
+/** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
+export const DETAIL_NODE = 'detail';
+/** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
+export const DETAIL_CELL = 50;
+/** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
+export const DETAIL_FAR = 140;
 
 /**
- * @returns {Promise<{ group: THREE.Group, stats: { sourcePrimitives: number, drawCalls: number, triangles: number } }>}
+ * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
   const gltf = await new GLTFLoader().loadAsync(url);
@@ -37,6 +50,10 @@ export async function loadBuildings(url = MODEL_URL) {
 export function mergeBuildings(root, options = {}) {
   root.updateMatrixWorld(true);
 
+  // everything under the node named DETAIL_NODE is the detail tier
+  const inDetail = new Set();
+  root.traverse((o) => { if (o.name === DETAIL_NODE) o.traverse((d) => inDetail.add(d)); });
+
   const buckets = new Map();
   const sources = [];
   root.traverse((o) => {
@@ -45,20 +62,18 @@ export function mergeBuildings(root, options = {}) {
     const textured = Boolean(material.map && o.geometry.attributes.uv);
     const key = bucketKey(material, textured);
     let bucket = buckets.get(key);
-    if (!bucket) buckets.set(key, (bucket = { material, textured, parts: [] }));
-    bucket.parts.push({ mesh: o, material });
+    if (!bucket) buckets.set(key, (bucket = { material, textured, parts: [], detailParts: [] }));
+    (inDetail.has(o) ? bucket.detailParts : bucket.parts).push({ mesh: o, material });
     sources.push({ mesh: o, material });
   });
 
   const group = new THREE.Group();
   group.name = 'buildings';
-  let triangles = 0;
+  let triangles = 0, detailTriangles = 0;
   const keptMaps = new Set();
+  const detail = [];
 
   for (const bucket of buckets.values()) {
-    const geometry = mergeBucket(bucket);
-    triangles += geometry.index.count / 3;
-
     const src = bucket.material;
     const map = bucket.textured ? src.map : null;
     if (map) {
@@ -80,6 +95,33 @@ export function mergeBuildings(root, options = {}) {
       material.emissiveIntensity = src.emissiveIntensity ?? 1;
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
+
+    if (bucket.detailParts.length) {
+      // the detail tier: same material (same program, same atlas), its own batch and band
+      const dg = mergeBucket({ ...bucket, parts: bucket.detailParts });
+      detailTriangles += dg.index.count / 3;
+      let dm;
+      if (options.chunked) {
+        const parts = [...splitGeometry(dg, detailCellKey).values()]
+          .map((g) => ({ geometry: g, kind: 'building-detail', far: DETAIL_FAR, occluder: false }));
+        dm = new ChunkedBatch(parts, material, `${material.name}-detail`);
+      } else {
+        dm = new THREE.Mesh(dg.clone(), material);
+        dm.name = `${material.name}-detail`;
+      }
+      dg.dispose();
+      dm.castShadow = false;            // too small to matter, and it would double the shadow pass
+      dm.receiveShadow = true;
+      dm.userData.shadowSeen = true;    // daynight.js enableShadows: leave this choice alone
+      dm.userData.tier = 'detail';
+      dm.frustumCulled = true;
+      dm.matrixAutoUpdate = false;
+      group.add(dm);
+      detail.push(dm);
+    }
+    if (!bucket.parts.length) continue;
+    const geometry = mergeBucket(bucket);
+    triangles += geometry.index.count / 3;
 
     let mesh;
     if (options.chunked) {
@@ -106,8 +148,10 @@ export function mergeBuildings(root, options = {}) {
     material.dispose();
   }
 
-  return { group, stats: { sourcePrimitives: sources.length, drawCalls: group.children.length, triangles } };
+  return { group, detail, stats: { sourcePrimitives: sources.length, drawCalls: group.children.length, triangles, detailTriangles } };
 }
+
+const detailCellKey = (x, z) => cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
 
 function isBlended(material) {
   return material.transparent === true || material.opacity < 1;
