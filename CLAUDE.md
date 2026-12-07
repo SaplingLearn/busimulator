@@ -58,9 +58,11 @@ Budgets for a busy street view: about 60 draw calls and 450,000 triangles (curre
 
 ## Reference material
 
-`refs/survey/` holds the researcher's notes. Start with `refs/survey/b5/CHANGE-PLAN.md` (what to
-change, by module, with confidence marks; its last section is a list of things only a person with
-a phone can settle), then `refs/survey/landmark-corrections.md` and
+`refs/survey/` holds the researcher's notes. Start with `refs/survey/b5/OPEN-ITEMS.md`: the work
+list of what from the survey is NOT in the code yet (69 items by module, each with the file and
+constant it touches and a status; doable-today items first; it ends with the list only a person
+with a phone can settle). `refs/survey/b5/CHANGE-PLAN.md` is the full plan it was audited against.
+Then `refs/survey/landmark-corrections.md` and
 `refs/survey/street-life-and-night.md`. Items marked NOT RESOLVED are not to be guessed at.
 
 ## Looking at the game without playing it
