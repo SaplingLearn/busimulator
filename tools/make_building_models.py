@@ -1990,6 +1990,34 @@ def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
+# ---- facade pass, rows ---------------------------------------------------------------------
+# Plain materials of the rows agent, names prefixed row_ (docs/plan-facade-pass.md).
+# Only that agent edits between this line and the closing brace.
+PLAIN.update({
+})
+
+
+# ---- facade pass, blocks ---------------------------------------------------------------------
+# Plain materials of the blocks agent, names prefixed blk_ (docs/plan-facade-pass.md).
+# Only that agent edits between this line and the closing brace.
+PLAIN.update({
+})
+
+
+# ---- facade pass, landmarks-a ---------------------------------------------------------------------
+# Plain materials of the landmarks-a agent, names prefixed lma_ (docs/plan-facade-pass.md).
+# Only that agent edits between this line and the closing brace.
+PLAIN.update({
+})
+
+
+# ---- facade pass, landmarks-b ---------------------------------------------------------------------
+# Plain materials of the landmarks-b agent, names prefixed lmb_ (docs/plan-facade-pass.md).
+# Only that agent edits between this line and the closing brace.
+PLAIN.update({
+})
+
+
 def material_defs():
     mats = []
     for i, t in enumerate(FACADE_TINTS):

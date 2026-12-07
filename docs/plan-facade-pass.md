@@ -82,9 +82,10 @@ Rules that keep the merge clean:
 - The atlas agent keeps the logical layout: 128 x 64 logical pixels per band, the same band
   numbers, the same window rectangles from `register_window` (in logical units), the same `v` for
   each band. Geometry and lit windows are placed from those, so they must not move.
-- New plain materials: add them with a `PLAIN.update({...})` block of your own, placed directly
-  above your own functions, with material names prefixed by your area (`row_`, `blk_`, `lma_`,
-  `lmb_`). Do not edit the shared material tables.
+- New plain materials: each geometry agent has its own empty `PLAIN.update({})` block, labelled
+  with its name, just above `material_defs()` in the generator. Add materials only inside your
+  block, with names prefixed by your area (`row_`, `blk_`, `lma_`, `lmb_`). Do not edit the other
+  blocks or the shared material tables.
 - New helpers go next to your own functions with your prefix. Do not change the signature of a
   helper someone else calls (`ord_storeys`, `ord_box_strip`, `light_windows`, `storey_lines`,
   `facade_mats`, the `Mesh` methods).
