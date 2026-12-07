@@ -124,7 +124,7 @@ export function bonePoint(pose, bone, bindPoint, out = new THREE.Vector3()) {
   return out.subVectors(bindPoint, JOINTS[bone]).applyQuaternion(_wq[bone]).add(_wp[bone]);
 }
 
-/** out = a blended toward b by w (slerp per bone, lerp of the pelvis). out may be a. */
+/** out = a blended toward b by w (slerp per bone, lerp of the pelvis). out may be a or b. */
 export function blendPose(out, a, b, w) {
   for (let i = 0; i < BONE_COUNT; i++) out.q[i].slerpQuaternions(a.q[i], b.q[i], w);
   out.root.lerpVectors(a.root, b.root, w);
