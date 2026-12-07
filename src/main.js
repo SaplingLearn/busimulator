@@ -21,7 +21,8 @@ import { createMarkings } from './markings.js';
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most this many pixels, then stretched
 // to the canvas. Raise it for a sharper picture, lower it for speed and a chunkier look.
-export const PIXEL_CAP = 420_000;
+// ?pixels=2000000 overrides it for one page load (used for close-up screenshots of facade detail).
+export const PIXEL_CAP = Math.max(50_000, Number(new URLSearchParams(location.search).get('pixels')) || 420_000);
 const UPSCALE_SMOOTH = true;   // true: bilinear upscale, false: hard pixels
 const TARGET_SAMPLES = 4;      // MSAA on the offscreen target (0 = off)
 const MAX_CANVAS_DPR = 2;

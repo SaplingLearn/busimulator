@@ -2042,8 +2042,29 @@ class Prim:
 
 
 class Mesh:
-    def __init__(self):
+    """Geometry by material. `mesh.detail` is a second Mesh with the same methods, for small facade
+    pieces that only matter up close (window frames and reveals, sills, lintels, door surrounds,
+    railings, brackets). Big shapes that make the silhouette (cornices, bays, stoops, canopies)
+    stay on the mesh itself. Today main() folds the detail into the main mesh before writing; the
+    detail tier of the runtime will draw it only near the camera."""
+
+    def __init__(self, detail=True):
         self.prims = {}
+        self.detail = Mesh(detail=False) if detail else None
+
+    def absorb(self, other):
+        """Append every primitive of another Mesh."""
+        for mat, q in other.prims.items():
+            if not q.n:
+                continue
+            p = self.prim(mat)
+            base = p.n
+            p.pos.extend(q.pos)
+            p.nrm.extend(q.nrm)
+            if p.uv is not None:
+                p.uv.extend(q.uv)
+            p.idx.extend(i + base for i in q.idx)
+            p.n += q.n
 
     def prim(self, mat):
         p = self.prims.get(mat)
@@ -8072,6 +8093,8 @@ def main():
                     entries.append({"osm": ref, "name": None, "center": [round(c[0], 6), round(c[1], 6)],
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
         out = MODELS_DIR / f"buildings-{cid}.glb"
+        detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
+        mesh.absorb(mesh.detail)  # until the runtime has a detail tier: one mesh, as before
         size = write_glb(out, mesh, png)
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
@@ -8091,7 +8114,7 @@ def main():
             "model": f"/models/{out.name}", **({"lights": lights} if lights else {}), "buildings": entries,
         })
         triangles = sum(len(p.idx) // 3 for p in mesh.prims.values())
-        print(f"  {out.name}: {triangles:,} triangles in {len(mesh.prims)} primitives")
+        print(f"  {out.name}: {triangles:,} triangles in {len(mesh.prims)} primitives ({detail_triangles:,} of them detail)")
         nlit = ctx.lit.vert_count() // 4
         print(f"  {campus['name']}: {sum(1 for e in entries if 'partOf' not in e)} buildings ({len(entries)} OSM ids), {mesh.vert_count():,} vertices, {nlit:,} lit windows, {size / 1e6:.2f} MB")
         if bu_verts is not None:
