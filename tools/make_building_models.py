@@ -14180,15 +14180,265 @@ def ord_conf_row(b, v, r, c):
 
 
 def ord_conf_apt(b, v, r, c):
+    o = v.ord
     v.style = "brick"
     n = max(3, int(round(v.levels)))          # 23.0 m in the checklist = 6 OSM levels
-    v.ord["floors"] = n - 1
+    o["floors"] = n - 1
     if b.ref not in HEIGHT_OVERRIDES and not b.tags.get("height"):
-        v.top = 4.6 + 3.2 * (n - 1) + 1.0 - 1.4  # tall shop floor, 3.2 m flats, the entablature
-    v.parapet = 1.0
-    v.lip, v.cornice_h, v.trim_mat = 0.8, 1.0, "trim_stone"
+        # tall shop floor, 3.2 m flats, the entablature (ESTIMATE: 22.1 m to the cornice top, in
+        # the survey's 23.0 m class; the checklist's metres are a level count, b5 10 section 1)
+        v.top = 4.6 + 3.2 * (n - 1) + APARTMENTS_ENTABLATURE - 1.4
+    v.parapet = APARTMENTS_ENTABLATURE
+    look = APARTMENTS_LOOK.get(b.ref, {})
+    o["cornice"] = look.get("cornice", "trim_stone")
+    o["cresting"] = look.get("cresting", False)
+    o["hood"] = look.get("hood", "stone")
+    v.lip, v.cornice_h, v.trim_mat = 0.8, 0.75, o["cornice"]
     v.chimneys = False
     v.mech = True   # blocks: stair bulkhead, lift overrun and vents (blk_roof)
+
+
+# ---- apartments: the Kenmore-end apartment houses (b5 8a Type B) ----------------------------------
+# Rows 69, 73, 74, 75, 76: post-1900 apartment houses on through lots between Comm Ave and Beacon St
+# (READ, 8a). What the type is built from: a continuous glazed commercial base under a sharp band
+# course; the residential wall from the 2nd floor in a two-window-per-flat rhythm; stacked bows at
+# irregular bays (the Buckminster rhythm, bays 1, 4, 6, 9); a heavy crowning entablature with
+# cresting on some and not on others; red brick with pale stone ornament, a terracotta cornice
+# (#C2A188) on some. Which house has which of these is not in the survey: APARTMENTS_LOOK spreads
+# them over the five (ESTIMATE). Not built: the U-shaped / light-court plans (OSM's footprints are
+# plain rectangles here), the white-painted brick variant with balconies and a red tile roof (the
+# atlas has no painted-brick band), fire escapes (nothing in the survey).
+APARTMENTS_ENTABLATURE = 1.5   # m above the top storey: architrave, frieze, cornice (ESTIMATE)
+# Per house: the cornice's colour (pale stone, or the terracotta #C2A188 drawn in the existing
+# wall_buff, the nearest flat colour already in the file, so no material and no draw call is
+# added), whether the cresting survives, and a stone or a metal entry hood. All ESTIMATE.
+APARTMENTS_LOOK = {
+    "way/29559484": dict(cornice="trim_stone", cresting=True, hood="stone"),    # [76] 660 Beacon St, the square end
+    "way/485216309": dict(cornice="wall_buff", cresting=False, hood="metal"),    # [75]
+    "way/485216311": dict(cornice="trim_stone", cresting=False, hood="stone"),  # [74]
+    "way/485216313": dict(cornice="wall_buff", cresting=True, hood="stone"),     # [73]
+    "way/485216314": dict(cornice="trim_stone", cresting=False, hood="metal"),  # [69]
+}
+APARTMENTS_BOW_BAYS = (1, 4, 6, 9)   # of every ten bays along the street (8a, from the Buckminster)
+APARTMENTS_BOW_D = 0.75              # m a bow stands out from the wall (ESTIMATE)
+
+
+def apartments_sub(e, t0, t1):
+    """The piece t0..t1 of a wall edge, as an edge dict the blk_* helpers take."""
+    a, b, n = e["a"], e["b"], e["n"]
+    p, q = blk_at(a, b, t0, n), blk_at(a, b, t1, n)
+    return {"a": p, "b": q, "L": dist(p, q), "n": n}
+
+
+def apartments_bows(e):
+    """Bay indices of the front edge e that carry a bow stack: bays counted along the wall's line
+    from the local origin, so the rhythm runs on from one house to the next instead of restarting
+    at every party wall."""
+    L = e["L"]
+    nb = max(1, round(L / 3.1))
+    if L / nb < 2.2 or L < 8.0:
+        return nb, set()
+    a, b = e["a"], e["b"]
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    off = int(round((a[0] * eu[0] + a[1] * eu[1]) / (L / nb)))
+    return nb, {i for i in range(nb) if (i + off) % 10 in APARTMENTS_BOW_BAYS}
+
+
+def apartments_bow_pts(p0, p3, nrm, depth):
+    """The four corners of ord_bow's three-facet bow (its own construction, repeated here)."""
+    w = dist(p0, p3)
+    eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
+    s = min(depth, w * 0.28)
+    return [p0, row_off(row_off(p0, eu, s), nrm, depth), row_off(row_off(p3, eu, -s), nrm, depth), p3]
+
+
+def apartments_windows(dm, band, e, y0, y1, nb, trim, skip=(), sill="pair", lintel=True, frame=None):
+    """Window trim of one storey of a front: a lintel on every painted window, a proud frame on
+    the lowest flats, and either one sill shared by the bay's pair of windows (the two-window
+    flat) or a continuous sill course along the whole front (sill="course"), broken at the bows."""
+    rects = WINDOWS.get(band)
+    if not rects or nb < 1:
+        return
+    a, b, n = e["a"], e["b"], e["n"]
+    h = y1 - y0
+    fw = 3
+    py1 = max(r[3] for r in rects)
+    ys0 = y1 - h * (py1 + fw) / BAND_H
+    x0 = min(r[0] for r in rects) - fw - 4
+    x1 = max(r[2] for r in rects) + fw + 4
+    for i in range(nb):
+        if i in skip:
+            continue
+        blk_windows(dm, band, apartments_sub(e, i / nb, (i + 1) / nb), y0, y1, 1, trim, lintel=lintel, sill=False, frame=frame)
+        if sill == "pair":
+            blk_slab(dm, trim, blk_at(a, b, (i + x0 / TEX_W) / nb, n), blk_at(a, b, (i + x1 / TEX_W) / nb, n), n,
+                     ys0 - h * 4 / BAND_H, ys0, 0.09, bottom=True)
+    if sill == "course":
+        cuts = sorted(skip)
+        s0 = 0
+        for i in cuts + [nb]:
+            t0 = s0 / nb if s0 == 0 else (s0 - 0.1) / nb
+            t1 = 1.0 if i == nb else (i + 0.1) / nb
+            if t1 - t0 > 0.02:
+                blk_slab(dm, trim, blk_at(a, b, t0, n), blk_at(a, b, t1, n), n, ys0 - 0.13, ys0, 0.08, ends=False, bottom=True)
+            s0 = i + 1
+
+
+def apartments_entrance(mesh, e, t0, t1, y_band, hood):
+    """The residential entrance in one bay of the glazed base (t0..t1 along e): stone backing over
+    the painted shop glass, a glazed double door with a transom light, a granite step, and over
+    it a stone entablature with a projecting cornice, or a flat metal hood on tie rods (the small
+    projecting entry hoods the district standards describe, 8a)."""
+    a, b, n = e["a"], e["b"], e["n"]
+    dm = mesh.detail
+    blk_slab(mesh, "trim_stone", blk_at(a, b, t0, n), blk_at(a, b, t1, n), n, -0.2, y_band, 0.02, ends=False, top=False)
+    tc = (t0 + t1) / 2
+    w = (t1 - t0) * e["L"]
+    hw = min(0.8, w / 2 - 0.55)
+    blk_doorway(mesh, a, b, n, tc, hw, -0.05, 2.45, "blk_leaf", "trim_stone", glazed=True, transom=3.05)
+    blk_steps(mesh, a, b, n, tc, hw + 0.25, 1, rise=0.12, tread=0.4)
+    L = e["L"]
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, tc, n)
+    ew = hw + 0.45
+    p = (c[0] - eu[0] * ew, c[1] - eu[1] * ew)
+    q = (c[0] + eu[0] * ew, c[1] + eu[1] * ew)
+    # pilaster strips either side of the jambs, on plinth blocks
+    for s in (-1, 1):
+        cc = (c[0] + eu[0] * s * (hw + 0.3), c[1] + eu[1] * s * (hw + 0.3))
+        pp = (cc[0] - eu[0] * 0.12, cc[1] - eu[1] * 0.12)
+        qq = (cc[0] + eu[0] * 0.12, cc[1] + eu[1] * 0.12)
+        blk_slab(dm, "trim_stone", pp, qq, n, -0.2, 3.27, 0.1, top=False)
+        blk_slab(dm, "blk_granite", (pp[0] - eu[0] * 0.03, pp[1] - eu[1] * 0.03), (qq[0] + eu[0] * 0.03, qq[1] + eu[1] * 0.03),
+                 n, -0.2, 0.45, BLK_PROUD)
+    if hood == "metal":
+        blk_canopy(mesh, a, b, n, tc, ew + 0.1, 3.4, depth=1.1, mat="trim_metal")
+        return
+    blk_slab(dm, "trim_stone", p, q, n, 3.27, 3.62, 0.16, bottom=True)                 # frieze
+    blk_slab(mesh, "trim_stone", (p[0] - eu[0] * 0.12, p[1] - eu[1] * 0.12), (q[0] + eu[0] * 0.12, q[1] + eu[1] * 0.12),
+             n, 3.62, 3.82, 0.36, bottom=True)                                         # cornice hood
+    for s in (-1, 1):   # a console under each end of the hood
+        cc = (c[0] + eu[0] * s * (ew - 0.08), c[1] + eu[1] * s * (ew - 0.08))
+        blk_slab(dm, "trim_stone", (cc[0] - eu[0] * 0.07, cc[1] - eu[1] * 0.07), (cc[0] + eu[0] * 0.07, cc[1] + eu[1] * 0.07),
+                 n, 3.3, 3.62, 0.3, back=0.16, top=False, bottom=True)
+
+
+def apartments_entablature(mesh, e, y_eave, top, ch, lip, mat, cresting):
+    """The crowning entablature on a street front, over build_flat_top's cornice: an architrave
+    fillet and a flat frieze above the top storey, modillions under the cornice's soffit, and on
+    some houses a light iron cresting along the cornice top (8a: cresting kept on some, removed on
+    others)."""
+    a, b, n, L = e["a"], e["b"], e["n"], e["L"]
+    dm = mesh.detail
+    yc = top - ch                       # soffit of the cornice
+    blk_slab(mesh, mat, a, b, n, y_eave + 0.16, yc - 0.2, 0.04, ends=False, top=False)          # frieze
+    blk_slab(dm, mat, a, b, n, y_eave, y_eave + 0.16, 0.09, ends=False, top=False, bottom=True)  # architrave
+    k = max(1, int(L / 0.62))
+    for m in range(k):
+        t = (m + 0.5) / k
+        c = blk_at(a, b, t, n)
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        blk_slab(dm, mat, (c[0] - eu[0] * 0.07, c[1] - eu[1] * 0.07), (c[0] + eu[0] * 0.07, c[1] + eu[1] * 0.07), n,
+                 yc - 0.24, yc, lip - 0.12, back=0.3, top=False, bottom=True)
+    if cresting:
+        a2, b2 = blk_at(a, b, 0.0, n, lip - 0.16), blk_at(a, b, 1.0, n, lip - 0.16)
+        k = max(2, int(L / 0.3))
+        for m in range(k + 1):
+            t = min(max(m / k, 0.03 / L), 1 - 0.03 / L)
+            blk_post(dm, "ord_iron", a2, b2, t, n, 0.014, top, top + (0.55 if m % 4 == 0 else 0.42), 0.03, top=True)
+        for y in (top + 0.06, top + 0.36):
+            blk_slab(dm, "ord_iron", a2, b2, n, y, y + 0.03, 0.03, ends=False)
+
+
+def apartments_front(mesh, ctx, v, info, fronts, front_ids, ys, fbands, obands, bays, mat, y_eave, rim):
+    """Everything an apartment house adds to its walls (the apt branch of build_ordinary): bows,
+    band course, the glazed base with its shop doors and the residential entrance, window trim by
+    floor, the entablature; the granite base and ground-storey sills on its other open walls."""
+    o = v.ord
+    dm = mesh.detail
+    trim = "trim_stone"
+    sign = BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
+    nflo = len(ys) - 1
+    fr = [e for e in fronts if id(e) in front_ids]
+    # the residential entrance: on the address street's front, else on the Comm Ave front
+    door_e = fr[0] if fr else None
+    if not v.tags.get("addr:street") and fr:
+        best = None
+        for e in fr:
+            d, q = ctx.nearest_street(e["mid"], "Commonwealth Avenue")
+            if q is not None and (best is None or d < best[0]):
+                best = (d, e)
+        door_e = best[1] if best else fr[0]
+    bow_bands = [B_SHOP] + [B_BRICK] * (nflo - 1)
+    for e in info:
+        if e["party"] or not e["outer"] or e["L"] < 1.0:
+            continue
+        a, b, L, n = e["a"], e["b"], e["L"], e["n"]
+        if id(e) not in front_ids:
+            if obands[0] not in (B_SHOP, B_ORD_SHOW):
+                blk_slab(dm, "blk_granite", a, b, n, -0.2, 0.38, 0.06, ends=False)
+            nb = round(L / bays.get(obands[0], 2.9))
+            if nb >= 1 and L >= bays.get(obands[0], 2.9) * 0.55:
+                blk_windows(dm, obands[0], e, ys[0], ys[1], nb, trim)
+            continue
+        # bows, stacked from the 2nd floor to the entablature
+        nbw, bows = apartments_bows(e)
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        for i in sorted(bows):
+            p0 = row_off(a, eu, L * (i + 0.1) / nbw)
+            p3 = row_off(a, eu, L * (i + 0.9) / nbw)
+            ord_bow(mesh, ctx, v, p0, p3, n, ys, bow_bands, 1, mat, APARTMENTS_BOW_D)
+            pts = apartments_bow_pts(p0, p3, n, APARTMENTS_BOW_D)
+            for k in range(1, nflo):
+                for s0, s1 in zip(pts, pts[1:]):
+                    fe = {"a": s0, "b": s1, "L": dist(s0, s1), "n": right_normal(s0, s1)}
+                    if k in (1, nflo - 1):     # the sill courses carried round the bow
+                        blk_windows(dm, bow_bands[k], fe, ys[k], ys[k + 1], 1, trim, sill=False)
+                        h = ys[k + 1] - ys[k]
+                        ysl = ys[k + 1] - h * (max(r[3] for r in WINDOWS[bow_bands[k]]) + 3) / BAND_H
+                        blk_slab(dm, trim, s0, s1, fe["n"], ysl - 0.13, ysl, 0.08, ends=False, bottom=True)
+                    else:
+                        blk_windows(dm, bow_bands[k], fe, ys[k], ys[k + 1], 1, trim)
+        # the band course over the glazed base
+        ord_box_strip(mesh, trim, a, b, n, ys[1] - 0.4, ys[1], 0.3)
+        # the glazed base, split round the entrance bay so the shop kit stays on its painted bays
+        nbs = 0 if L < 3.4 * 0.55 else max(1, round(L / 3.4))
+        if fbands[0] == B_SHOP and nbs >= 1:
+            ent = nbs // 2 if (e is door_e and nbs >= 2) else None
+            parts = [(0, nbs)] if ent is None else [(0, ent), (ent + 1, nbs)]
+            for i0, i1 in parts:
+                if i1 - i0 < 1:
+                    continue
+                sub = apartments_sub(e, i0 / nbs, i1 / nbs)
+                blk_shopfront(mesh, v, sub, ys[0], ys[1], i1 - i0, (i1 - i0) // 2 if i1 - i0 >= 3 else None, sign, trim,
+                              cap=False)
+            if ent is not None:
+                apartments_entrance(mesh, e, ent / nbs, (ent + 1) / nbs, ys[1] - 0.4, o["hood"])
+        # the flats: a sill course under the 2nd floor and under the top floor, paired sills
+        # between; lintels on every window; proud frames on the two lowest floors
+        for k in range(1, nflo):
+            band = fbands[k]
+            if isinstance(band, str):
+                continue
+            nb = 0 if L < bays.get(band, 2.9) * 0.55 else max(1, round(L / bays.get(band, 2.9)))
+            if nb < 1:
+                continue
+            skip = {i for i in range(nb) if any(abs((i + 0.5) / nb - (j + 0.5) / nbw) < 0.5 / nb for j in bows)}
+            apartments_windows(dm, band, e, ys[k], ys[k + 1], nb, trim, skip=skip,
+                               sill="course" if k in (1, nflo - 1) else "pair",
+                               frame="blk_frame_white" if k <= 2 else None)
+        apartments_entablature(mesh, e, y_eave, rim, v.cornice_h, v.lip, o["cornice"], o["cresting"])
+        # the slot to an equally tall neighbour: party walls stand SHARED_INSET back on both sides,
+        # so the cornices stop 8 cm apart and the sky shows through; fill it with the profile
+        nxt = [f for f in info if f["outer"] and f["ra"] == e["rb"]]
+        if nxt and nxt[0]["party"] and nxt[0]["nh"] >= v.top - 0.6:
+            f = nxt[0]
+            fu = ((f["b"][0] - f["a"][0]) / f["L"], (f["b"][1] - f["a"][1]) / f["L"])
+            g = min(0.2, 2 * SHARED_INSET / max(0.3, abs(eu[0] * fu[1] - eu[1] * fu[0])))
+            q = row_off(b, eu, g)
+            yc = rim - v.cornice_h
+            for y0, y1, d in ((y_eave, yc - 0.2, 0.04), (yc - 0.2, yc, v.lip * 0.45), (yc, rim, v.lip)):
+                blk_slab(mesh, o["cornice"], b, q, n, y0, y1, d, back=-0.3, ends=False, bottom=True)
 
 
 def ord_conf_shop(b, v, r, c):
@@ -14903,8 +15153,6 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
         if main:
             o["nh"] = max(1, round(main["L"] / 7.0))
             o["houses"] = row_layout(v, main)
-    elif t == "apt":
-        front_ids = {id(e) for e in fronts[:2]}
     else:
         front_ids = {id(e) for e in fronts if e["L"] > 2.5}
     for e in info:
@@ -14974,25 +15222,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     if main and t == "row" and main["L"] >= 4.0:
         top = max(top, ord_row_front(mesh, ctx, v, main, ys, fbands, mat, r, rim))
     elif main and t == "apt":
-        for e in fronts[:2]:
-            ord_box_strip(mesh, "trim_stone", e["a"], e["b"], e["n"], ys[1] - 0.4, ys[1], 0.3)   # band course
-        a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
-        nb = max(1, round(L / 3.1))
-        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-        bow_bands = [B_SHOP] + [B_BRICK] * (len(ys) - 2)
-        for i in range(nb):
-            if i % 10 in (1, 4, 6, 9) and L / nb > 2.2:   # bow stacks at irregular bays (the Buckminster rhythm)
-                p0 = (a[0] + eu[0] * L * (i + 0.1) / nb, a[1] + eu[1] * L * (i + 0.1) / nb)
-                p3 = (a[0] + eu[0] * L * (i + 0.9) / nb, a[1] + eu[1] * L * (i + 0.9) / nb)
-                ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bow_bands, 1, mat, 0.75)
-        # blocks: the residential entrance in the middle of the glazed base, a shop door off to one
-        # side, and the storefront, sills and lintels by blk_ord_front
-        blk_doorway(mesh, a, b, nrm, 0.5, 0.9, -0.05, 2.6, "blk_leaf", "trim_stone", glazed=True, transom=3.5)
-        blk_steps(mesh, a, b, nrm, 0.5, 1.2, 1, rise=0.12, tread=0.4)
-        gap = (0.5 - 1.35 / L, 0.5 + 1.35 / L)
-        nbs = max(1, round(L / 3.4))
-        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main,
-                      doors={id(main): max(0, nbs // 2 - 2)} if nbs >= 5 else None, gaps=[gap], cap=False)
+        apartments_front(mesh, ctx, v, info, fronts, front_ids, ys, fbands, obands, bays, mat, y_eave, rim)
     elif main and t == "shop":
         nbs = max(1, round(main["L"] / 3.2))
         blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors={id(main): nbs // 2})
