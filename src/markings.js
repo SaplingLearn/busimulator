@@ -81,6 +81,9 @@ export const MARKING_COLORS = {
   // "Grow Your Future" (2022), interwoven turf strips at the west end of the Booth Theatre plaza
   turfA: 0x6fa25a,
   turfB: 0x4f8446,
+
+  patioPaver: 0xd0c8ba,     // Fox Fountain Patio: concrete pavers (material ESTIMATE: "hard terrace")
+  patioJoint: 0xb1a898,
 };
 
 const Y = 0.08;                  // above every ground layer (crossings 0.055, raised paths 0.06)
@@ -129,6 +132,12 @@ const KENMORE = {
 // plaza): a square of woven strips at the plaza's west end, square to the building's north face.
 // Size, strip width and greens ESTIMATE.
 const BOOTH_TURF = { c: [-414, -47.5], angle: 0.17, half: [3.2, 2.4], strip: 0.8, gap: 0.08 };
+
+// The Fox Fountain Patio: the student union's rear room, facing BU Beach (b5 (b)4, chunk 3 READ:
+// three separate rooms). Its floor is the base map's plaza polygon behind the union's low wing,
+// found by the room's centre in src/people-places.js (UNION_ROOMS 'patio').
+const PATIO_PLACE = [-74.5, -104];
+const PATIO_JOINT = 1.5;             // paver joint grid, m (ESTIMATE)
 // --------------------------------------------------------------------------------------------
 
 export async function createMarkings(ctx) {
@@ -309,6 +318,13 @@ export async function createMarkings(ctx) {
       }
     }
   }
+
+  {
+    // the Fox Fountain Patio as its own paved surface: concrete pavers on a joint grid square
+    // to the avenue, over the plain plaza tint the base map gives the whole terrace
+    const poly = (ground.data.areas?.plaza ?? []).find((rings) => insideRing(rings[0], PATIO_PLACE[0], PATIO_PLACE[1]));
+    if (poly) transit_ground_patio(P, L, poly[0], layout ? layout.at(chain(PATIO_PLACE[0], PATIO_PLACE[1]), {}) : null, col);
+  }
   if (layout) {
     // the north sidewalk along the student union block: brick band, tree pits at its trees
     const trees = ground.data.trees ?? [];
@@ -395,6 +411,26 @@ function dashed(B, pts, off, w, c, on, gap) {
 
 /** Rectangle in the frame at (x, z) with unit direction (ux, uz): a0..a1 along it, r0..r1 to
  *  its LEFT. */
+/** A paved polygon r (flat x, z list) with a square joint grid along (q.tx, q.tz). */
+function transit_ground_patio(P, L, r, q, col) {
+  P.polygon([r], Y, col.patioPaver);
+  const ex = q ? q.tx : 1, ez = q ? q.tz : 0, nx = ez, nz = -ex;
+  let t0 = Infinity, t1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < r.length; i += 2) {
+    const t = r[i] * ex + r[i + 1] * ez, v = r[i] * nx + r[i + 1] * nz;
+    t0 = Math.min(t0, t); t1 = Math.max(t1, t); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const J = PATIO_JOINT, hw = 0.025;
+  // joints along the avenue (constant v), then across it (constant t)
+  for (const [a0, a1, b0, b1, ux, uz, wx, wz] of [[v0, v1, t0, t1, ex, ez, nx, nz], [t0, t1, v0, v1, nx, nz, ex, ez]]) {
+    for (let w = Math.ceil(a0 / J) * J; w < a1; w += J) {
+      const ax = ux * b0 + wx * w, az = uz * b0 + wz * w, bx = ux * b1 + wx * w, bz = uz * b1 + wz * w;
+      const len = Math.hypot(bx - ax, bz - az);
+      for (const [s0, s1] of segmentInside(r, ax, az, bx, bz)) rect(L, ax, az, ux, uz, s0 * len, s1 * len, -hw, hw, col.patioJoint);
+    }
+  }
+}
+
 function rect(B, x, z, ux, uz, a0, a1, r0, r1, c) {
   const lx = uz, lz = -ux;
   const p = (a, r) => B.vert(x + ux * a + lx * r, Y, z + uz * a + lz * r, c);
