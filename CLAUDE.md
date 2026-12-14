@@ -95,7 +95,10 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
   rush hour and in the top view, and 66 or 67 draw calls at the peaks. The building-detail pass
   (OPEN-ITEMS g, h, i) added about 19,000 main and 135,000 detail triangles campus-wide; headless at
   the high preset Kenmore at 18:00 went from 431,000 to 499,000 triangles and the top view from
-  520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views). The update loops allocate
+  520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views). The second wave
+  (row, apartment and shop types, the east-of-Kenmore sheets, named buildings) added another 12,000
+  main and 96,000 detail triangles: Kenmore at 18:00 is now 519,000 triangles and 49 draw calls, the
+  top view 561,000 and 41, the bridge looking east 464,000 and 55. The update loops allocate
   about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
   30 KB); no frame time is lost to it on a fast machine.
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
