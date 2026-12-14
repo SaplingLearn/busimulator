@@ -2843,6 +2843,20 @@ PLAIN.update({
     "shops_fan": (54, 56, 58),           # their fan openings and louvres
 })
 
+# ---- east-sheets flat colours ----
+# The facade sheets east of Kenmore (refs/survey/facades.json: eye-sampled hex values, "starting
+# points, not measurements"). Colours the sheets do not give are marked ESTIMATE.
+PLAIN.update({
+    "east_sandstone": (176, 161, 136),   # 471-479 Comm Ave north: buff to tan sandstone ashlar, #B0A188
+    "east_sandstone_dk": (150, 136, 113),  # its rusticated basement's joints, a shade darker (ESTIMATE)
+    "east_lime_468": (201, 191, 172),    # 468 Comm Ave: limestone front, #C9BFAC
+    "east_lime_475": (213, 211, 204),    # 475 Comm Ave: pale limestone or painted stone, #D5D3CC
+    "east_frame_n": (38, 38, 38),        # 471-479 window frames, #262626 (475's #242424 alike)
+    "east_frame_white": (232, 230, 224),  # 531 Newbury St window frames, #E8E6E0
+    "east_roof": (74, 74, 72),           # flat roofs, #4A4A48 (468-474) and #4A4745 (531 Newbury)
+    "east_ac": (168, 170, 166),          # through-wall AC units (no colour in the sheets: ESTIMATE)
+})
+
 
 def material_defs():
     mats = []
@@ -13817,6 +13831,795 @@ LANDMARK_FN.update({
     "west_end_1065": landmark_west_end_1065,
     "west_end_packard": landmark_west_end_packard,
 })
+
+# ---- east-sheets ----
+# The buildings refs/survey/facades.json describes facade by facade: checklist rows 1-10 and its
+# three terraces east of Kenmore (468-474 Comm Ave south, 471-479 Comm Ave north, 531 Newbury St).
+# One builder (landmark_east_sheets), driven by EAST_SHEETS and EAST_TERRACES. The sheets'
+# hex values, storey counts, bay counts, window ratios, reveals, entrances, cornices and trim are
+# eye-sampled from Street View ("starting points, not measurements"); every size the sheets do not
+# give is marked ESTIMATE. What the sheets leave open is not guessed: which of 470/472/474 and of
+# 471/477/479 is which facade (so the three of each get the pattern alike; the side of each oriel or
+# bow is seeded, as before), and which south house carries the muted green cornice (none is green).
+#
+# Brick fronts lay the facade atlas bay by bay, one painted window per bay centred on the window
+# the sheet asks for; the pale stone fronts (468, 471-479) are flat colour with real openings, the
+# glass set back by the sheet's reveal depth. Frames, sills, lintels, grilles, brackets and
+# railings go on the detail tier; walls, oriels, cornices, stoops and awnings on the main mesh.
+
+EAST_SHEETS = {
+    # comm-ave_468-474_south [1, 3, 5, 8]: storefront base, one oriel from the second floor
+    "way/825276169": dict(row=1, terrace="s", lime="east_lime_468", trim="row_trim_468", oriels=2, turrets=True),
+    "way/825276175": dict(row=3, terrace="s"),
+    "way/825276179": dict(row=5, terrace="s"),    # OSM's 12.0 m overridden: one cornice line (sheet)
+    "way/825276185": dict(row=8, terrace="s"),
+    # comm-ave_471-479_north [2, 7, 10]: sandstone bow fronts, raised stoops, mansards
+    "relation/9712508": dict(row=2, terrace="n"),
+    "relation/9712510": dict(row=7, terrace="n"),
+    "relation/9712511": dict(row=10, terrace="n"),
+    # [4] 475, the deviation: flat pale stone front, five single bays, a round-arched centre entrance
+    "relation/9712509": dict(row=4, terrace="n", lime="east_lime_475", trim="row_trim_475", flat_front=True),
+    # newbury_531_block_north [9, 6]: one elevation over two OSM polygons, split at their seam
+    "way/825276170": dict(row=9, terrace="nb", partner="way/825276177"),
+    "way/825276177": dict(row=6, terrace="nb", partner="way/825276170"),
+}
+
+# Per terrace: storey lines (m above the pavement; the first is the wall's foot), the masonry top,
+# the cornice (soffit, top, projection), the roof, and window sizes (width, height, sill above the
+# storey line) for flat-colour fronts. Heights from each sheet's height_basis.
+EAST_TERRACES = {
+    # "5 storeys from the street: tall retail base at about 4.5 m, four upper floors at about 3.0 m",
+    # one continuous bracketed cornice; height_suggested 16.0-16.5 m. Low parapet hidden behind it.
+    "s": dict(ys=(-0.2, 4.4, 7.3, 10.2, 13.1, 16.0), cornice=(16.0, 16.5, 0.55), brackets=(0.07, 0.42, 0.85),
+              parapet=0.7, roof="flat", wall="brick", trim="row_trim_s", frame="blk_frame", reveal=0.08,
+              win=(0.85, 1.45, 0.75)),   # 1:1.7 windows (flat-colour 468 only)
+    # "6 storeys from the street including the mansard, over a half-sunken basement", 19.5 m to the
+    # mansard ridge; OSM's 15.6 m "stops at the cornice". Basement 1.4 m above the walk (ESTIMATE),
+    # parlour floor 3.6 m, three floors of 3.3 m (ESTIMATE), heavy cornice on consoles to 15.6 m,
+    # a 3.9 m slate mansard with dormers.
+    "n": dict(ys=(-0.2, 1.4, 5.0, 8.3, 11.6, 14.9), cornice=(15.0, 15.62, 0.6), brackets=(0.1, 0.62, 0.8),
+              roof="mansard", mansard=3.9, wall="sandstone", trim="row_trim_n", frame="east_frame_n", reveal=0.22,
+              win=(0.95, 1.55, 0.75), parlour_win=(1.0, 2.3, 0.55), base_win=(0.9, 0.62, 0.42)),   # 1:1.6
+    # "3 storeys over a half-sunken basement, about 3.3 m per floor plus the raised basement showing
+    # roughly 1.2 m": 12.0 m with the plain brick parapet. Shallow dark cornice band.
+    "nb": dict(ys=(-0.2, 1.2, 4.5, 7.8, 11.1), cornice=(11.1, 11.38, 0.18), parapet=0.8, roof="flat", wall="brick",
+               trim="row_trim_s", frame="east_frame_white", reveal=0.16),
+}
+EAST_S_ORIEL = (4.0, 0.85)     # south oriel: chord and projection (m, ESTIMATE); 468's two: (2.45, 0.62)
+EAST_N_BOW = (4.0, 0.9)        # north bow front: chord (at most) and projection (m, ESTIMATE)
+EAST_NB_BOW = (3.7, 0.7)       # Newbury bowed bays (m, ESTIMATE)
+EAST_SHOP_LIT = (16.5, 22.0)   # shop windows lit from dusk to 10 PM (hours on the 12..36 axis)
+
+
+def east_sheets_seg(p, q):
+    L = dist(p, q)
+    return {"p": p, "q": q, "L": L, "eu": ((q[0] - p[0]) / L, (q[1] - p[1]) / L), "n": right_normal(p, q)}
+
+
+def east_sheets_bow_pts(p0, p3, nrm, depth, shape):
+    """Plan points of a bow ("curved": five facets, the middle three glazed) or a polygonal oriel
+    ("poly": three facets, all glazed) standing on the wall between p0 and p3. As ord_bow draws them."""
+    w = dist(p0, p3)
+    eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
+    if shape == "curved":
+        s = min(depth, w * 0.45)
+        R = (w * w / 4 + s * s) / (2 * s)
+        th = math.asin(min(1.0, w / 2 / R))
+        mid = row_off(row_off(p0, eu, w / 2), nrm, s - R)
+        pts = []
+        for f in (0.0, 0.13, 0.38, 0.62, 0.87, 1.0):
+            ang = -th + 2 * th * f
+            pts.append(row_off(row_off(mid, eu, R * math.sin(ang)), nrm, R * math.cos(ang)))
+        pts[0], pts[-1] = p0, p3
+        return pts, {1, 2, 3}
+    s = min(depth, w * 0.28)
+    return [p0, row_off(row_off(p0, eu, s), nrm, depth), row_off(row_off(p3, eu, -s), nrm, depth), p3], {0, 1, 2}
+
+
+def east_sheets_line(front, bows, k):
+    """The street front's plan line at storey k: the wall, with the facets of every bow standing at
+    that storey. Returns [(segment, bow index or None, facet index, glazed?)]."""
+    a, eu, L = front["a"], front["eu"], front["L"]
+    out = []
+    s = 0.0
+    for bi, bw in enumerate(sorted(bows, key=lambda x: x["s0"])):
+        if k < bw["k0"]:
+            continue
+        if bw["s0"] - s > 0.02:
+            out.append((east_sheets_seg(row_off(a, eu, s), row_off(a, eu, bw["s0"])), None, 0, False))
+        for fi, (p, q) in enumerate(zip(bw["pts"], bw["pts"][1:])):
+            out.append((east_sheets_seg(p, q), bw, fi, fi in bw["glazed"]))
+        s = bw["s1"]
+    if L - s > 0.02:
+        out.append((east_sheets_seg(row_off(a, eu, s), row_off(a, eu, L)), None, 0, False))
+    return out
+
+
+def east_sheets_lit_spans(rng, use):
+    room = _room_schedule(rng, use)
+    if room is None:
+        return None, None
+    on, off, morning = room
+    spans = [(on, off)] + ([(29.3 + rng.random() * 0.8, 31.0 + rng.random() * 0.6)] if morning and off < 29 else [])
+    return ("lit_warm" if rng.random() < 0.6 else "lit_soft"), spans
+
+
+def east_sheets_band_wall(mesh, ctx, v, sg, y0, y1, band, tint, wins, k, T, lights=True, grille=False):
+    """One storey of a brick front segment, laid bay by bay: each window (centre c along the
+    segment, width w) gets one tile of `band` scaled so its painted window is w wide; the wall
+    between is the band's window-free strip. Frames and sills round each painted window, on the
+    detail tier, and its lit quad."""
+    det = mesh.detail
+    p, eu, L, nrm = sg["p"], sg["eu"], sg["L"], sg["n"]
+    x0, py0, x1, py1 = WINDOWS[band][0]
+    vb, vt = band_v(band)
+    h = y1 - y0
+    tiles = []
+    for c, w in sorted(wins):
+        wb = w * TEX_W / (x1 - x0)
+        tiles.append([c - wb * ((x0 + x1) / 2) / TEX_W, c + wb * (1 - (x0 + x1) / 2 / TEX_W), c, wb, w])
+    for i in range(len(tiles) - 1):           # neighbouring tiles meet half way
+        if tiles[i][1] > tiles[i + 1][0]:
+            m = (tiles[i][1] + tiles[i + 1][0]) / 2
+            tiles[i][1], tiles[i + 1][0] = m, m
+    cuts = []
+    s = 0.0
+    for t0, t1, c, wb, w in tiles:
+        u0, u1 = max(0.0, t0), min(L, t1)
+        if u0 > s + 0.01:
+            cuts.append((s, u0, None))
+        cuts.append((u0, u1, (c, wb)))
+        s = max(s, u1)
+    if L > s + 0.01:
+        cuts.append((s, L, None))
+    for u0, u1, tile in cuts:
+        if u1 - u0 < 0.005:
+            continue
+        if tile is None:
+            n = max(1, int(math.ceil((u1 - u0) / 0.6)))
+            for j in range(n):
+                a0, a1 = u0 + (u1 - u0) * j / n, u0 + (u1 - u0) * (j + 1) / n
+                mesh.wall(tint, row_off(p, eu, a0), row_off(p, eu, a1), y0, y1, (BLANK_U[0], BLANK_U[1], vb, vt))
+        else:
+            c, wb = tile
+            ua, ub = (u0 - c) / wb + ((x0 + x1) / 2) / TEX_W, (u1 - c) / wb + ((x0 + x1) / 2) / TEX_W
+            mesh.wall(tint, row_off(p, eu, u0), row_off(p, eu, u1), y0, y1, (ua, ub, vb, vt))
+    W = LmbWall(p, q_of(sg), nrm)
+    for t0, t1, c, wb, w in tiles:
+        a0, a1 = c - wb * ((x0 + x1) / 2) / TEX_W, c - wb * ((x0 + x1) / 2) / TEX_W + wb
+        wa, wbx = a0 + wb * x0 / TEX_W, a0 + wb * x1 / TEX_W
+        gy0, gy1 = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
+        if lights:
+            light_windows(ctx, v, band, row_off(p, eu, a0), row_off(p, eu, a1), y0, y1, 1, nrm, floor=k)
+        W.frame(det, T["frame"], wa, wbx, gy0, gy1, 0.06, T["frame_d"])
+        if band in BLK_ARCHED_EAST:
+            # keystone at the head of the round arch, as ROW_TRIM's "key"
+            row_ledge(det, T["trim"], row_off(p, eu, c - 0.09), row_off(p, eu, c + 0.09), nrm,
+                      y1 - h * 13 / BAND_H, y1 - h * 4 / BAND_H, 0.08, top=False)
+        else:
+            # the stone lintel, over the band's painted one (8 px above its window to 13 px)
+            row_ledge(det, T["trim"], row_off(p, eu, wa - wb * 8 / TEX_W), row_off(p, eu, wbx + wb * 8 / TEX_W), nrm,
+                      gy1 + 0.06, max(gy1 + 0.16, y1 - h * 8 / BAND_H), 0.07, top=True, bottom=True, ends=True)
+        if k not in T["courses"]:
+            row_ledge(det, T["trim"], row_off(p, eu, wa - 0.08), row_off(p, eu, wbx + 0.08), nrm, gy0 - 0.12, gy0, 0.09,
+                      top=gy0 < 2.2, bottom=True, ends=True)
+        if grille:
+            east_sheets_grille(det, W, wa, wbx, gy0, gy1, T["frame_d"] + 0.02)
+
+
+def q_of(sg):
+    return row_off(sg["p"], sg["eu"], sg["L"])
+
+
+BLK_ARCHED_EAST = {B_HARIRI}
+
+
+def east_sheets_flat_wall(mesh, ctx, v, sg, y0, y1, mat, wins, k, T, lights=True, grille=False, rng=None):
+    """One storey of a flat-colour stone front segment with real openings: wins = [(c, w, gy0,
+    gy1)]; the glass set back T["reveal"], reveals in the wall's colour, a dark frame at the glass,
+    a stone sill and lintel, and a lit quad just in front of the glass."""
+    det = mesh.detail
+    p, eu, L, nrm = sg["p"], sg["eu"], sg["L"], sg["n"]
+    rev = T["reveal"]
+    W = LmbWall(p, q_of(sg), nrm)
+    s = 0.0
+    for c, w, gy0, gy1 in sorted(wins):
+        u0, u1 = c - w / 2, c + w / 2
+        if u0 > s + 0.005:
+            mesh.wall(mat, row_off(p, eu, s), row_off(p, eu, u0), y0, y1)
+        mesh.wall(mat, row_off(p, eu, u0), row_off(p, eu, u1), y0, gy0)
+        mesh.wall(mat, row_off(p, eu, u0), row_off(p, eu, u1), gy1, y1)
+        s = u1
+        # reveals and the glass
+        W.block(mesh, mat, u0, u1, gy0, gy1, -rev, 0.0, "ud")
+        W.block(mesh, mat, u0, u0, gy0, gy1, -rev, 0.0, "r")
+        W.block(mesh, mat, u1, u1, gy0, gy1, -rev, 0.0, "l")
+        mesh.wall("glass_dark", row_off(row_off(p, eu, u0), nrm, -rev), row_off(row_off(p, eu, u1), nrm, -rev), gy0, gy1)
+        W.frame(det, T["frame"], u0 + 0.06, u1 - 0.06, gy0 + 0.06, gy1 - 0.06, 0.06, 0.05, outer=False, o0=-rev)
+        W.bar(det, T["frame"], u0 + 0.06, u1 - 0.06, (gy0 + gy1) / 2 - 0.03, (gy0 + gy1) / 2 + 0.03, 0.04, o0=-rev)
+        if k not in T["courses"]:
+            row_ledge(det, T["trim"], row_off(p, eu, u0 - 0.1), row_off(p, eu, u1 + 0.1), nrm, gy0 - 0.13, gy0, 0.1,
+                      top=gy0 < 2.2, bottom=True, ends=True)
+        if not T.get("no_lintel"):
+            row_ledge(det, T["trim"], row_off(p, eu, u0 - 0.12), row_off(p, eu, u1 + 0.12), nrm, gy1, gy1 + 0.18, 0.06,
+                      top=gy1 + 0.18 < 1.7, bottom=False, ends=True)
+        if grille:
+            east_sheets_grille(det, W, u0, u1, gy0, gy1, 0.04)
+        if lights and ctx.lit is not None and v.use != "none" and rng is not None:
+            mat_l, spans = east_sheets_lit_spans(rng, v.use)
+            if spans:
+                _lit_quad(ctx, p, q_of(sg), nrm, -rev + 0.02, (u0 + 0.06) / L, (u1 - 0.06) / L, gy0 + 0.06, gy1 - 0.06, mat_l, spans)
+    if L > s + 0.005:
+        mesh.wall(mat, row_off(p, eu, s), row_off(p, eu, L), y0, y1)
+
+
+def east_sheets_grille(det, W, u0, u1, gy0, gy1, o):
+    """Black steel security grille over a window: two rails and vertical bars (detail tier)."""
+    n = max(3, int((u1 - u0) / 0.13))
+    for j in range(1, n):
+        u = u0 + (u1 - u0) * j / n
+        W.block(det, "ord_iron", u - 0.012, u + 0.012, gy0, gy1, o, o + 0.025, "f")
+    for y in (gy0 + 0.08, gy1 - 0.1):
+        W.block(det, "ord_iron", u0, u1, y, y + 0.03, o, o + 0.03, "fu")
+
+
+def east_sheets_moulding(m, mat, line, y0, y1, d, top=True, bottom=True, ends=True):
+    """A moulding d m proud of a plan polyline (the front with its bows), mitred at the corners."""
+    segs = [sg for sg, *_ in line]
+    offs = [(row_off(sg["p"], sg["n"], d), row_off(q_of(sg), sg["n"], d)) for sg in segs]
+
+    def meet(l1, l2):
+        (a1, b1), (a2, b2) = l1, l2
+        d1 = (b1[0] - a1[0], b1[1] - a1[1])
+        d2 = (b2[0] - a2[0], b2[1] - a2[1])
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-9:
+            return b1
+        t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den
+        return (a1[0] + d1[0] * t, a1[1] + d1[1] * t)
+    pts = [offs[0][0]] + [meet(offs[i], offs[i + 1]) for i in range(len(offs) - 1)] + [offs[-1][1]]
+    base = [segs[0]["p"]] + [sg["p"] for sg in segs[1:]] + [q_of(segs[-1])]
+    for i, sg in enumerate(segs):
+        m.wall(mat, pts[i], pts[i + 1], y0, y1)
+        quad = [base[i], base[i + 1], pts[i + 1], pts[i]]
+        if bottom:
+            row_face(m, mat, [row_p3(x, y0) for x in quad], (0, -1, 0))
+        if top:
+            row_face(m, mat, [row_p3(x, y1) for x in quad], (0, 1, 0))
+    if ends:
+        m.wall(mat, base[0], pts[0], y0, y1)
+        m.wall(mat, pts[-1], base[-1], y0, y1)
+    return pts
+
+
+def east_sheets_party(v, ctx, exclude):
+    """party_edges, with the neighbours' heights as this builder draws them where it draws them."""
+    out = []
+    for ring in v.rings:
+        flags = []
+        n = len(ring)
+        for i in range(n):
+            ra, rb = ring[i], ring[(i + 1) % n]
+            party, nh = False, 0.0
+            if dist(ra, rb) > 0.05:
+                nrm = right_normal(ra, rb)
+                for t in (0.5, 0.2, 0.8):
+                    probe = (ra[0] + (rb[0] - ra[0]) * t + nrm[0] * 1.2, ra[1] + (rb[1] - ra[1]) * t + nrm[1] * 1.2)
+                    key = ctx.footprint_at(probe, exclude)
+                    if key:
+                        party = True
+                        sh = EAST_SHEETS.get(key)
+                        nh = max(nh, EAST_TERRACES[sh["terrace"]]["ys"][-1] if sh else ctx.heights.get(key, v.top))
+            flags.append((party, nh, party and nh >= v.top - 0.6))
+        out.append(flags)
+    return out
+
+
+def east_sheets_front(v, ctx, info):
+    """The street edge (the longest edge that faces a street)."""
+    fronts = street_edges(v, info, ctx, v.tags)
+    e = fronts[0]
+    return {"a": e["a"], "b": e["b"], "L": e["L"], "eu": ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"]),
+            "n": e["n"], "info": e}
+
+
+def east_sheets_ring(ctx, key):
+    for cell in ctx.grid.values():
+        for k, rings in cell:
+            if k == key:
+                return rings
+    return None
+
+
+def east_sheets_layout(b, sp, T, front, ctx):
+    """Where the bows, window columns, doors and shopfronts stand along the front (metres from
+    its start). Window columns: (centre, width). Doors: (centre, half width)."""
+    L, eu = front["L"], front["eu"]
+    r = random.Random(h32(b.ref + "|east"))
+    lay = {"bows": [], "cols": [], "door": None, "shops": [], "bowcols": []}
+    t = sp["terrace"]
+    if t == "s":
+        if sp.get("oriels") == 2:
+            # 468: two polygonal oriels over two shopfronts, the house door between them
+            ch, dp = 2.45, 0.62
+            m = (L - 2 * ch) / 3
+            for s0 in (m, L - m - ch):
+                lay["bows"].append({"s0": s0, "s1": s0 + ch, "shape": "poly", "depth": dp, "k0": 1})
+            lay["door"] = (L / 2, 0.42)
+            lay["cols"] = [(L / 2, 0.62)]                    # a narrow single over the door (ESTIMATE)
+            lay["shops"] = [(0.3, L / 2 - 0.62), (L / 2 + 0.62, L - 0.3)]
+        else:
+            ch, dp = EAST_S_ORIEL
+            ch = min(ch, L * 0.52)
+            left = r.random() < 0.5                          # which side: not in the sheet, seeded
+            door_w = 1.5
+            if left:
+                s0 = 0.45
+                lay["door"] = (L - 0.3 - door_w / 2, 0.45)
+                lay["shops"] = [(0.3, L - 0.3 - door_w - 0.15)]
+            else:
+                s0 = L - 0.45 - ch
+                lay["door"] = (0.3 + door_w / 2, 0.45)
+                lay["shops"] = [(0.3 + door_w + 0.15, L - 0.3)]
+            lay["bows"].append({"s0": s0, "s1": s0 + ch, "shape": "curved", "depth": dp, "k0": 1})
+            free = (s0 + ch, L) if left else (0.0, s0)
+            lay["cols"] = [((free[0] + free[1]) / 2, 0.88)]  # the single on the flat wall
+    elif t == "n":
+        if sp.get("flat_front"):
+            # 475: five single bays, evenly spaced; the arch in the middle one
+            n = 5
+            lay["cols"] = [((i + 0.5) * L / n, 1.0) for i in range(n)]
+            lay["door"] = (L / 2, 0.75)
+            lay["arch"] = True
+        else:
+            ch, dp = EAST_N_BOW
+            ch = min(ch, L * 0.6)
+            left = r.random() < 0.5
+            s0 = 0.35 if left else L - 0.35 - ch
+            lay["bows"].append({"s0": s0, "s1": s0 + ch, "shape": "curved", "depth": dp, "k0": 0})
+            free = (s0 + ch, L) if left else (0.0, s0)
+            c = (free[0] + free[1]) / 2
+            lay["door"] = (c, 0.55)
+            lay["cols"] = [(c, 0.95)]
+    else:
+        # 531 Newbury: one elevation over both polygons. Elevation coordinates run from its start
+        # along this front's direction; bows at both ends, a single beside each, the door central.
+        ring2 = east_sheets_ring(ctx, sp["partner"])
+        lo, hi = 0.0, L
+        if ring2:
+            ax = front["a"]
+            for p in ring2[0]:
+                d = (p[0] - ax[0]) * eu[0] + (p[1] - ax[1]) * eu[1]
+                lo, hi = min(lo, d), max(hi, d)
+            lo, hi = lo - WALL_OUT, hi + WALL_OUT
+        E = hi - lo
+        ch, dp = EAST_NB_BOW
+        items = [("bow", 0.3), ("col", 0.3 + ch + (E / 2 - 0.3 - ch) * 0.45), ("door", E / 2 - 0.9),
+                 ("col", E - 0.3 - ch - (E / 2 - 0.3 - ch) * 0.45), ("bow", E - 0.3 - ch)]
+        for kind, x in items:
+            s = x + lo
+            if kind == "bow" and s > -0.01 and s + ch < L + 0.01:
+                lay["bows"].append({"s0": s, "s1": s + ch, "shape": "curved", "depth": dp, "k0": 0})
+            elif kind == "col" and 0.6 < s < L - 0.6:
+                lay["cols"].append((s, 1.05))
+            elif kind == "door" and 0.6 < s < L - 0.6:
+                lay["door"] = (s, 0.5)
+    for bw in lay["bows"]:
+        p0, p3 = row_off(front["a"], eu, bw["s0"]), row_off(front["a"], eu, bw["s1"])
+        bw["pts"], bw["glazed"] = east_sheets_bow_pts(p0, p3, front["n"], bw["depth"], bw["shape"])
+    return lay
+
+
+def east_sheets_storey_band(t, k, nk):
+    """The atlas band of storey k on a brick front, or None for the shop storey."""
+    if t == "s":
+        return None if k == 0 else B_BRICK
+    if t == "nb":
+        return B_HARIRI if k == 2 else B_BRICK     # round-arched heads with keystones at the middle floor
+    return B_BRICK
+
+
+def landmark_east_sheets(mesh, b, ctx, rng, vols):
+    sp = EAST_SHEETS[b.ref]
+    t = sp["terrace"]
+    T = dict(EAST_TERRACES[t])
+    T["trim"] = sp.get("trim", T["trim"])
+    T["frame_d"] = 0.15 if T["reveal"] > 0.12 else 0.135   # band fronts: in front of the lit quads (0.12)
+    T["tkey"] = t
+    # storeys with a continuous sill course (the windows there get no sill of their own)
+    T["courses"] = {2, 3} if t == "nb" else set(range(1, len(T["ys"]) - 1))
+    stone = sp.get("lime") or ("east_sandstone" if t == "n" else None)
+    det = mesh.detail
+    v = vols[0]
+    for extra in vols[1:]:
+        landmark_default(mesh, b, ctx, rng, [extra])
+    ys = T["ys"]
+    yt = ys[-1]
+    v.top = yt
+    v.use = "apartment"
+    v.style = "rowlime" if sp.get("lime") else ("brownstone" if t == "n" else "rowbrick")
+    exclude = {b.ref}
+    v.edges = east_sheets_party(v, ctx, exclude)
+    rings_o = [offset_ring_var(rr, [-SHARED_INSET if f[2] else wall_out(yt) for f in fl]) for rr, fl in zip(v.rings, v.edges)]
+    info = []
+    for ri, (raw, out) in enumerate(zip(v.rings, rings_o)):
+        n = len(raw)
+        for i in range(n):
+            a, bb = out[i], out[(i + 1) % n]
+            L = dist(a, bb)
+            if L < 0.05:
+                continue
+            party, nh, shared = v.edges[ri][i]
+            info.append({"a": a, "b": bb, "L": L, "n": right_normal(raw[i], raw[(i + 1) % n]),
+                         "mid": ((raw[i][0] + raw[(i + 1) % n][0]) / 2, (raw[i][1] + raw[(i + 1) % n][1]) / 2),
+                         "party": party, "nh": nh, "outer": ri == 0})
+    front = east_sheets_front(v, ctx, info)
+    lay = east_sheets_layout(b, sp, T, front, ctx)
+    tint = "facade_0"
+    lr = random.Random(h32(b.ref + "|east-lit"))
+    # ---- side and rear walls: plain brick on party walls, the brick band where exposed ----
+    for e in info:
+        if e is front["info"]:
+            continue
+        if e["party"]:
+            mesh.wall("wall_brick", e["a"], e["b"], ys[0], yt)
+            continue
+        nb_ = 0 if e["L"] < 1.6 else max(1, round(e["L"] / 2.6))
+        for k in range(len(ys) - 1):
+            band = B_BRICK if k > 0 or t != "s" else B_BRICK_GROUND
+            vb, vt = band_v(band)
+            if nb_:
+                mesh.wall(tint, e["a"], e["b"], ys[k], ys[k + 1], (0.0, float(nb_), vb, vt))
+                light_windows(ctx, v, band, e["a"], e["b"], ys[k], ys[k + 1], nb_, e["n"], floor=k)
+            else:
+                mesh.wall(tint, e["a"], e["b"], ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+    # ---- the street front, storey by storey ----
+    fa, feu, fL, fn = front["a"], front["eu"], front["L"], front["n"]
+    door_c, door_hw = lay["door"] if lay["door"] else (None, 0)
+    nk = len(ys) - 1
+    sill_lines = []
+    for k in range(nk):
+        y0, y1 = ys[k], ys[k + 1]
+        line = east_sheets_line(front, lay["bows"], k)
+        for sg, bw, fi, glazed in line:
+            s_base = None if bw else ((sg["p"][0] - fa[0]) * feu[0] + (sg["p"][1] - fa[1]) * feu[1])
+            if t == "s" and k == 0 and bw is None:
+                east_sheets_shop_storey(mesh, ctx, v, sg, s_base, y0, y1, lay, T, stone, lr)
+                continue
+            wins = []
+            if bw is not None:
+                if glazed:
+                    w = min(T["win"][0] if stone else 0.88, sg["L"] * 0.72)
+                    if t == "nb":
+                        w = min(1.0, sg["L"] * 0.78)
+                    wins.append((sg["L"] / 2, w))
+            else:
+                for c, w in lay["cols"]:
+                    u = c - s_base
+                    if not (w / 2 < u + 0.01 and u < sg["L"] - w / 2 + 0.01):
+                        continue
+                    if t == "n" and k == 1 and door_c is not None and abs(c - door_c) < 0.3:
+                        continue                                     # the door takes this bay
+                    if t == "n" and k == 0 and door_c is not None and abs(c - door_c) < 1.2:
+                        continue                                     # under the stoop
+                    wins.append((u, w))
+            if stone and not (t == "s" and k == 0):
+                ww = []
+                for u, w in wins:
+                    if k == 0 and t == "n":
+                        bw_, bh, bs = T["base_win"]
+                    elif k == 1 and t == "n":
+                        bw_, bh, bs = T["parlour_win"]
+                    else:
+                        bw_, bh, bs = T["win"]
+                    w2 = min(w, bw_)
+                    ww.append((u, w2, y0 + bs, min(y0 + bs + bh, y1 - 0.35)))
+                if k == 0 and t == "n":
+                    east_sheets_rustic(mesh, sg, y0 + 0.15, y1, stone)
+                east_sheets_flat_wall(mesh, ctx, v, sg, y0 + (0.0 if k else 0.0), y1, stone, ww, k, T,
+                                      grille=(k == 0), rng=lr)
+                for u, w2, gy0, gy1 in ww:
+                    sill_lines.append(gy0)
+            else:
+                band = east_sheets_storey_band(t, k, nk)
+                mat = "facade_deep" if (t == "nb" and k == 0) else tint
+                east_sheets_band_wall(mesh, ctx, v, sg, y0, y1, band, mat, wins, k, T,
+                                      grille=(t == "nb" and k <= 1))
+        # bow floors and soffits where a bow starts above the ground
+        for bw in lay["bows"]:
+            if k == bw["k0"] and k > 0:
+                east_sheets_corbel(mesh, bw, y0, T, fn)
+    # ---- party-line strips: close the slot between two fronts, where the party walls showed ----
+    for end, sgn in ((fa, -1.0), (row_off(fa, feu, fL), 1.0)):
+        if any(e["party"] and (dist(e["a"], end) < 0.02 or dist(e["b"], end) < 0.02) for e in info if e is not front["info"]):
+            p0 = row_off(end, fn, 0.006)
+            p1 = row_off(p0, feu, sgn * (SHARED_INSET + 0.05))
+            pa, pb = (p1, p0) if sgn < 0 else (p0, p1)
+            mesh.wall(stone or "wall_brick", pa, pb, ys[0], T["cornice"][0])
+    # ---- courses: a sill course at every upper storey, carried round the bows ----
+    for k in sorted(T["courses"]):
+        y0, y1 = ys[k], ys[k + 1]
+        line = east_sheets_line(front, lay["bows"], k)
+        if stone:
+            if t == "s":
+                sy = y0 + T["win"][2]
+            elif k == 1:
+                sy = y0 + T["parlour_win"][2]
+            else:
+                sy = y0 + T["win"][2]
+        else:
+            band = east_sheets_storey_band(t, k, nk)
+            sy = y1 - (y1 - y0) * WINDOWS[band][0][3] / BAND_H
+        thin = sp.get("flat_front")          # 475: "much thinner sill courses"
+        east_sheets_moulding(det, T["trim"], line, sy - (0.07 if thin else 0.13), sy, 0.04 if thin else 0.09)
+    if t == "nb":
+        # thin sill course over the basement storey
+        line = east_sheets_line(front, lay["bows"], 0)
+        east_sheets_moulding(det, T["trim"], line, ys[1] - 0.1, ys[1], 0.07)
+    if t == "n":
+        # the water table over the rusticated basement
+        line = east_sheets_line(front, lay["bows"], 0)
+        east_sheets_moulding(mesh, T["trim"], line, ys[1] - 0.18, ys[1] + 0.02, 0.12, bottom=False)
+    # ---- cornice ----
+    cb, ct, lip = T["cornice"]
+    top_line = east_sheets_line(front, lay["bows"], nk - 1)
+    cmat = "blk_cornice_dark" if t == "nb" else T["trim"]
+    if cb > yt + 0.01:
+        for sg, *_ in top_line:
+            mesh.wall(stone or "wall_brick", sg["p"], q_of(sg), yt, cb)
+    east_sheets_moulding(mesh, cmat, top_line, cb, ct, lip)
+    if t != "nb":
+        bw_, bh, step = T["brackets"]
+        east_sheets_moulding(det, cmat, top_line, cb - 0.12, cb, 0.12, top=False)   # bed moulding
+        for sg, *_ in top_line:
+            nbk = max(1, int(round(sg["L"] / step)))
+            for j in range(nbk):
+                row_console(det, cmat, row_off(sg["p"], sg["eu"], sg["L"] * (j + 0.5) / nbk), sg["eu"], sg["n"],
+                            bw_, lip - 0.06, cb, bh)
+        if sp.get("flat_front"):
+            # 475: carved blocks between the top-floor openings, under the cornice (plain blocks)
+            cols = sorted(c for c, w in lay["cols"])
+            for c0, c1 in zip(cols, cols[1:]):
+                row_block(det, T["trim"], row_off(fa, feu, (c0 + c1) / 2), feu, fn, 0.18, 0.1, cb - 0.62, cb - 0.12,
+                          top=False, bottom=True)
+    # ---- roof ----
+    top = ct
+    v.parapet = T.get("parapet", 0.6)
+    v.cornice = False
+    v.blk_off = True
+    v.roof_mat = "east_roof"
+    if T["roof"] == "mansard" and len(v.rings) == 1:
+        v.mansard = T["mansard"]
+        v.otype, v.ord = "row", {"nwin": 2 if not sp.get("flat_front") else 5}
+        tm = mansard_top(mesh, v, rings_o, ct - 0.15, [front["info"]], ctx=ctx)
+        v.otype = None
+        if tm is not None:
+            top = tm
+            east_sheets_chimneys(mesh, v, info, ct, tm + 1.1, r=random.Random(h32(b.ref + "|ch")))
+        else:
+            build_flat_top(mesh, v, rings_o, yt, info, rng)
+    else:
+        build_flat_top(mesh, v, rings_o, yt, info, rng)
+        top = max(top, yt + v.parapet)
+        east_sheets_chimneys(mesh, v, info, yt, yt + v.parapet + 1.3, r=random.Random(h32(b.ref + "|ch")))
+    if t == "s":
+        # roof-edge railings along the front, behind the cornice
+        ord_rail(mesh, row_off(fa, fn, lip - 0.2), row_off(row_off(fa, feu, fL), fn, lip - 0.2), h=0.95, base=ct, curb=False)
+        top = max(top, ct + 0.95)
+    # ---- bows: their caps under the cornice line, turrets on 468 ----
+    for bw in lay["bows"]:
+        ring = oriented(list(bw["pts"]), True)
+        mesh.flat(cmat, [ring], ct, True)
+        if sp.get("turrets"):
+            # copper turret cap over each oriel, about 3 m above the parapet (facades.json 468)
+            drum = ct + 0.9
+            mesh.prism(cmat, ring, ct, drum)
+            cap = offset_ring(ring, 0.12)
+            mesh.flat("row_copper", [cap], drum, False)
+            mesh.pyramid("row_copper", cap, drum, drum + 2.1)
+            cx = sum(p[0] for p in ring) / len(ring)
+            cy = sum(p[1] for p in ring) / len(ring)
+            row_bar(det, "row_copper", (cx, drum + 2.0, -cy), (cx, drum + 2.6, -cy), 0.04)
+            top = max(top, drum + 2.6)
+    # ---- the entrance ----
+    if lay["door"]:
+        east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr)
+    if t == "s":
+        east_sheets_ac(mesh, b, front, lay, ys, T)
+    if t == "nb":
+        east_sheets_ac(mesh, b, front, lay, ys, T)
+    ctx.record(v.rings[0], 0.0, ct)
+    return top
+
+
+def east_sheets_rustic(mesh, sg, y0, y1, stone):
+    """Rusticated basement: dark joints between the courses of the sandstone (detail tier)."""
+    det = mesh.detail
+    y = y0 + 0.3
+    while y < y1 - 0.15:
+        det.wall("east_sandstone_dk", row_off(sg["p"], sg["n"], 0.012), row_off(q_of(sg), sg["n"], 0.012), y, y + 0.035)
+        y += 0.32
+
+
+def east_sheets_corbel(mesh, bw, yb, T, nrm):
+    """The sloped stone underside of an oriel that starts above the shop storey."""
+    pts = bw["pts"]
+    p0, p3 = pts[0], pts[-1]
+    w = dist(p0, p3)
+    eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
+    drop = 0.7
+
+    def chord(p):
+        tt = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
+        return row_off(p0, eu, tt)
+    for s0, s1 in zip(pts, pts[1:]):
+        row_face(mesh, T["trim"], [row_p3(s0, yb), row_p3(s1, yb), row_p3(chord(s1), yb - drop), row_p3(chord(s0), yb - drop)],
+                 row_d3(right_normal(s0, s1), -1.0))
+
+
+def east_sheets_shop_storey(mesh, ctx, v, sg, s_base, y0, y1, lay, T, stone, lr):
+    """468-474's pale stone ground storey: shopfront glazing (the atlas storefront, its painted
+    blank sign panel as the sign band), stone piers and a stone band course over it, the house
+    door's bay in plain stone; a fabric awning or a blank blade sign on some shops."""
+    det = mesh.detail
+    p, eu, L, nrm = sg["p"], sg["eu"], sg["L"], sg["n"]
+    pale = stone or T["trim"]
+    vb, vt = band_v(B_SHOP)
+    s = 0.0
+    shops = []
+    for a0, a1 in lay["shops"]:
+        u0, u1 = max(0.0, a0 - s_base), min(L, a1 - s_base)
+        if u1 - u0 < 1.0:
+            continue
+        shops.append((u0, u1))
+    for u0, u1 in shops:
+        if u0 > s + 0.005:
+            mesh.wall(pale, row_off(p, eu, s), row_off(p, eu, u0), y0, y1)
+        nb = max(1, round((u1 - u0) / 2.8))
+        gt = y1 - 0.35
+        mesh.wall("facade_0", row_off(p, eu, u0), row_off(p, eu, u1), y0, gt, (0.0, float(nb), vb, vt))
+        mesh.wall(pale, row_off(p, eu, u0), row_off(p, eu, u1), gt, y1)
+        s = u1
+        # stone piers at either side
+        for uu in (u0, u1):
+            row_block(mesh, T["trim"], row_off(p, eu, uu), eu, nrm, 0.22, 0.14, y0, gt, top=False)
+        # the lit shop interior behind the glass
+        if ctx.lit is not None:
+            on = EAST_SHOP_LIT[0] + lr.random() * 0.8
+            _lit_quad(ctx, p, q_of(sg), nrm, 0.11, (u0 + 0.25) / L, (u1 - 0.25) / L, 0.5, gt - (gt - y0) * 11 / BAND_H - 0.05,
+                      "lit_soft", [(on, EAST_SHOP_LIT[1] + lr.random() * 1.0)])
+        # dark slim frames over the painted mullions (#2E2E2E), the transom and a kick plate
+        W = LmbWall(p, q_of(sg), nrm)
+        ytr = gt - (gt - y0) * 11 / BAND_H
+        W.block(det, "blk_frame", u0 + 0.2, u1 - 0.2, ytr - 0.05, ytr + 0.03, 0.0, 0.135, "fud")
+        W.block(det, "blk_frame", u0 + 0.2, u1 - 0.2, y0, 0.45, 0.0, 0.1, "fu")
+        for j in range(1, nb * 2):
+            uu = u0 + (u1 - u0) * j / (nb * 2)
+            W.block(det, "blk_frame", uu - 0.03, uu + 0.03, 0.45, ytr - 0.05, 0.0, 0.135, "flr")
+        kind = lr.random()
+        if kind < 0.55:
+            east_sheets_awning(mesh, p, eu, nrm, u0 + 0.25, u1 - 0.25, ytr + 0.1, lr)
+        if kind > 0.35:
+            # a blank blade sign on a bracket at the shop's end (no lettering)
+            uu = u1 - 0.35 if lr.random() < 0.5 else u0 + 0.35
+            sm = BLK_SIGNS[lr.randrange(len(BLK_SIGNS))]
+            W.block(det, "ord_iron", uu - 0.02, uu + 0.02, ytr + 0.55, ytr + 0.6, 0.0, 0.8, "fud")
+            W.block(mesh, sm, uu - 0.025, uu + 0.025, ytr - 0.35, ytr + 0.5, 0.2, 0.78, "fudlr")
+    # stone band course over the storey (the second-floor sill course sits on it)
+    if L > s + 0.005:
+        mesh.wall(pale, row_off(p, eu, s), row_off(p, eu, L), y0, y1)
+    row_ledge(mesh, T["trim"], p, q_of(sg), nrm, y1 - 0.12, y1 + 0.16, 0.2, top=False, bottom=True, ends=True)
+
+
+def east_sheets_awning(mesh, p, eu, nrm, u0, u1, y1, lr):
+    """A fabric shop awning (flat colour, no lettering): a sloped face and a valance."""
+    mat = ("row_awning", "blk_sign_green", "blk_sign_red", "blk_sign_blue")[lr.randrange(4)]
+    d, drop = 1.1, 0.55
+    l, r = row_off(p, eu, u0), row_off(p, eu, u1)
+    lo, ro = row_off(l, nrm, d), row_off(r, nrm, d)
+    row_face(mesh, mat, [row_p3(l, y1), row_p3(r, y1), row_p3(ro, y1 - drop), row_p3(lo, y1 - drop)], row_d3(nrm, 1.0))
+    row_face(mesh, mat, [row_p3(l, y1), row_p3(r, y1), row_p3(ro, y1 - drop), row_p3(lo, y1 - drop)], row_d3(nrm, -1.0))
+    mesh.wall(mat, lo, ro, y1 - drop - 0.25, y1 - drop)
+    row_face(mesh, mat, [row_p3(l, y1), row_p3(lo, y1 - drop), row_p3(lo, y1 - drop - 0.25)], row_d3((-eu[0], -eu[1])))
+    row_face(mesh, mat, [row_p3(r, y1), row_p3(ro, y1 - drop), row_p3(ro, y1 - drop - 0.25)], row_d3(eu))
+
+
+def east_sheets_entrance(mesh, ctx, v, b, sp, T, front, lay, ys, stone, lr):
+    det = mesh.detail
+    t = sp["terrace"]
+    fa, feu, fn = front["a"], front["eu"], front["n"]
+    dc, hw = lay["door"]
+    c = row_off(fa, feu, dc)
+    if t == "s":
+        # the narrow house door beside the shop: dark leaf in a stone case, 2-4 steps (3 drawn)
+        yf = 0.45
+        h = 2.45
+        tr = min(0.55, ys[1] - 0.6 - yf - h)
+        row_door(mesh, ctx, v, c, feu, fn, yf, hw, h, tr, "case", "row_door_black", T["trim"], lr, head=ys[1])
+        ord_stoop(mesh, c, feu, fn, yf, hw, mat=T["trim"], steps=3, rail=False, depth=0.9)
+    elif t == "n":
+        yf = ys[1]
+        if lay.get("arch"):
+            # 475: glazed lobby door set back in a round-arched stone opening, five steps
+            h = 2.6
+            row_door(mesh, ctx, v, c, feu, fn, yf, hw, h, 0.0, "arch", "glass_dark", T["trim"], lr, head=ys[2])
+            D = ord_stoop(mesh, c, feu, fn, yf, hw, mat=T["trim"], steps=5, depth=1.65)
+            # a dark fabric awning over the opening right of the arch (as seen from the street)
+            right = (-fn[1], fn[0])
+            cols = sorted(cc for cc, w in lay["cols"])
+            i = cols.index(min(cols, key=lambda x: abs(x - dc)))
+            j = i + (1 if right[0] * feu[0] + right[1] * feu[1] > 0 else -1)
+            if 0 <= j < len(cols):
+                ac = row_off(fa, feu, cols[j])
+                y1 = ys[1] + T["parlour_win"][2] + T["parlour_win"][1] + 0.35
+                east_sheets_awning(mesh, row_off(ac, feu, -0.75), feu, fn, 0.0, 1.5, y1, random.Random(1))
+        else:
+            h = 2.55
+            tr = 0.5
+            row_door(mesh, ctx, v, c, feu, fn, yf, hw, h, tr, "case", "blk_leaf", T["trim"], lr, head=ys[2])
+            D = ord_stoop(mesh, c, feu, fn, yf, hw, mat=T["trim"], steps=6, depth=1.65)
+        # planted forecourt: a railed sunken areaway on both sides of the stoop, low shrubs
+        ra = 1.65
+        L = front["L"]
+        sw = hw + 0.32 + 0.25
+        for t0, t1 in ((0.15, dc - sw), (dc + sw, L - 0.15)):
+            if t1 - t0 < 0.6:
+                continue
+            pp, qq = row_off(row_off(fa, feu, t0), fn, ra), row_off(row_off(fa, feu, t1), fn, ra)
+            ord_rail(mesh, pp, qq)
+            row_face(mesh, "row_area", [row_p3(row_off(fa, feu, t0), 0.07), row_p3(row_off(fa, feu, t1), 0.07),
+                                         row_p3(row_off(qq, fn, -0.1), 0.07), row_p3(row_off(pp, fn, -0.1), 0.07)], (0, 1, 0))
+            for f in (0.25, 0.75):
+                sc = row_off(row_off(fa, feu, t0 + (t1 - t0) * f), fn, ra - 0.4)
+                mesh.box("row_shrub", sc, feu, min(0.45, (t1 - t0) * 0.18), 0.26, 0.0, 0.6, top_mat="row_shrub")
+    else:
+        # 531 Newbury: a flush grey-green metal service door with a small vision panel, two steps
+        yf = 0.3
+        W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
+        W.block(mesh, "wall_brick", dc - hw - 0.05, dc + hw + 0.05, -0.2, yf + 2.25, 0.0, 0.02, "f")
+        W.block(mesh, "blk_service", dc - hw, dc + hw, yf, yf + 2.15, 0.0, 0.06, "fudlr")
+        W.block(mesh, "glass_dark", dc - 0.12, dc + 0.12, yf + 1.35, yf + 1.75, 0.06, 0.07, "f")
+        W.frame(det, "east_frame_white", dc - hw, dc + hw, yf, yf + 2.15, 0.07, 0.1)
+        for k, (d0, d1) in enumerate(((0.0, 0.7), (0.0, 0.35))):
+            yy = yf * (k + 1) / 2
+            W.block(mesh, T["trim"], dc - hw - 0.15, dc + hw + 0.15, -0.1, yy, d0, d1 if k == 0 else 0.35, "fulr")
+
+
+def east_sheets_chimneys(mesh, v, info, y0, y1, r):
+    """Chimney stacks on the party walls, with a cap and two pots (detail)."""
+    for e in info:
+        if not e["party"] or e["L"] < 6 or r.random() > 0.7:
+            continue
+        c = (e["mid"][0] - e["n"][0] * 0.6, e["mid"][1] - e["n"][1] * 0.6)
+        c = row_off(c, ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"]), (r.random() - 0.5) * e["L"] * 0.4)
+        eu = ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"])
+        mesh.box("chimney", c, eu, 0.9, 0.35, y0, y1, top_mat="roof_dark")
+        mesh.detail.box("chimney", c, eu, 1.0, 0.43, y1 - 0.2, y1, top_mat="roof_dark", bottom=True)
+        for sg in (-1, 1):
+            mesh.detail.box("row_pot", row_off(c, eu, sg * 0.42), eu, 0.12, 0.12, y1, y1 + 0.4, top_mat="roof_dark")
+
+
+def east_sheets_ac(mesh, b, front, lay, ys, T):
+    """Through-wall AC units at a few openings (the sheets: "at scattered openings"), seeded."""
+    r = random.Random(h32(b.ref + "|ac"))
+    fa, feu, fn = front["a"], front["eu"], front["n"]
+    for c, w in lay["cols"]:
+        for k in range(1, len(ys) - 1):
+            if r.random() > 0.3:
+                continue
+            band = east_sheets_storey_band(T.get("tkey", "s"), k, 0) or B_BRICK
+            sy = ys[k + 1] - (ys[k + 1] - ys[k]) * WINDOWS[band][0][3] / BAND_H
+            W = LmbWall(fa, row_off(fa, feu, front["L"]), fn)
+            W.block(mesh.detail, "east_ac", c - 0.32, c + 0.32, sy - 0.6, sy - 0.18, 0.0, 0.32, "fudlr")
+
+
+# ---- east-sheets: registrations ----
+LANDMARKS.update({k: "east_sheets" for k in EAST_SHEETS})
+HEIGHT_OVERRIDES.update({
+    "relation/9712512": 17.7 - 1.4,   # [13] 481 Comm Ave: 481-483 filed 5 floors + basement, 17.7 m (b5 8c, 8a #61; READ)
+    "relation/9712513": 17.7 - 1.4,   # [15] 483 Comm Ave, the same filing
+})
+LANDMARK_FN.update({"east_sheets": landmark_east_sheets})
 
 
 # ------------------------------------------------------------------------------------------------
