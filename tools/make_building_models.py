@@ -2754,6 +2754,17 @@ PLAIN.update({
 })
 
 
+# ---- myles-academy-sargent-cilse flat colours ----
+PLAIN.update({
+    "myles_roof_white": (228, 228, 222),  # Myles Standish's flat white roof (2016-18 heat-island measure, b5 8c; READ)
+    "myles_copper": (166, 96, 60),        # CILSE's copper panel soffit, #A6603C (b5 8a; colour ESTIMATE)
+    "myles_gfrc": (207, 203, 194),        # CILSE's GFRC fins and courtyard panels, #CFCBC2 (b5 8a; ESTIMATE)
+    "myles_gfrc_cut": (142, 142, 139),    # their grey floor-line cuts, #8E8E8B (b5 8a; ESTIMATE)
+    "myles_relief": (214, 207, 192),      # BU Academy's carved limestone panels, #D6CFC0 (b5 10; ESTIMATE)
+    "myles_relief_dk": (188, 180, 164),   # the shade behind and in its relief, #BCB4A4 (b5 10; ESTIMATE)
+})
+
+
 def material_defs():
     mats = []
     for i, t in enumerate(FACADE_TINTS):
@@ -3988,11 +3999,6 @@ BLK_NOTES = {
     # two-step stoop.
     "way/825276170": dict(ground="brick", sills=True, cornice_mat="blk_cornice_dark", lip=0.18, grilles=True, service=True),
     "way/825276177": dict(ground="brick", sills=True, cornice_mat="blk_cornice_dark", lip=0.18, grilles=True),
-    # [173] BU Academy (b5 10; OPEN-ITEMS h8): carved shells and aquatic relief, as blank panels.
-    "way/29922737": dict(relief=True),
-    # [116] CILSE (b5 8a; OPEN-ITEMS h10): U-channel fins ~0.10 m wide projecting 0.36 m, grey cuts at
-    # each floor.
-    "way/337489367": dict(fins=(0.10, 0.36)),
     # [195] SHA, 928 Comm Ave (b5 8b): a blank name band over the entrance.
     "way/1189678822": dict(nameband=True),
 }
@@ -11689,6 +11695,637 @@ def landmark_booth(mesh, b, ctx, rng, vols):
 
 
 # ------------------------------------------------------------------------------------------------
+
+# Myles Standish Hall [26], BU Academy [173], Sargent College [125] and CILSE [116]
+# (refs/survey/b5/OPEN-ITEMS.md (h) 7-10; b5 8a, 8c, 10). Each one keeps the generic block pass
+# (build_volume, BLK_NOTES: granite base, frames, sills, canopies) and adds what the survey reads
+# for it. Sizes the survey does not give are marked ESTIMATE.
+# ------------------------------------------------------------------------------------------------
+
+MYLES_LEVELS = 9                # [26] nine storeys, B+9 at 80 ft (b5 8c, 10; READ)
+MYLES_PENTHOUSE_TOP = 27.4      # roof penthouses to ~90 ft, the post-renovation maximum (b5 10; READ)
+MYLES_PENTHOUSE = (7.0, 4.5)    # m, plan of each penthouse (ESTIMATE)
+MYLES_PENTHOUSE_SET = 7.0       # m, kept back from every outer wall, out of view from the street (ESTIMATE)
+MYLES_NOSE_WINDOWS = 3          # windows a storey round the rounded east nose, one per ~3 m of arc (ESTIMATE)
+MYLES_STOREFRONT_BAYS = 2       # storefront bays each side of an entrance (ESTIMATE; READ that they are two storeys)
+ACADEMY_LEVELS = 3              # [173] three storeys, 46 ft (b5 10; READ)
+ACADEMY_TOP = 14.0              # m to the top of the frieze parapet (b5 10, 46 ft; READ)
+ACADEMY_FRIEZE = 1.6            # m: the parapet that carries the relief frieze (ESTIMATE)
+SARGENT_WING_TOP = 15.8         # [125] the low front wing: OSM's own height, 4 levels (checklist; READ)
+SARGENT_WING_LEVELS = 4
+SARGENT_LEVELS = 7              # the main block, B+7 at 75 ft (BU filing; READ); 22.9 m (ORD_HEIGHTS)
+SARGENT_WING_DEPTH = 10.0       # m of the footprint, from the Comm Ave face, that is the low wing (ESTIMATE)
+SARGENT_SIDE_SET = 1.0          # m: the main block stands in from the wing's side walls (ESTIMATE)
+CILSE_LEVELS = 6                # ~6 tall levels above the Comm Ave kerb (b5 8a correction 3; ESTIMATE)
+CILSE_CORNER_R = 4.0            # m: the rounded north-west corner (READ that it is rounded; the radius is
+                                # ESTIMATE: the survey's "8 mm visible radius" is not a building-scale figure)
+CILSE_FIN = (1.3, 0.36, 0.10)   # spacing (as before), U-channel fins projecting 14 in, 4 in wide (b5 8a; READ)
+CILSE_RECESS = 2.0              # m: the Comm Ave ground storey set back under the copper soffit (ESTIMATE)
+CILSE_CUT_RUN = 8.5             # m along the face over which a floor-line cut climbs one storey (ESTIMATE)
+CILSE_CUT_H = 0.3               # m, height of a grey cut on a fin (ESTIMATE)
+CILSE_PANEL = (2.4, 0.9)        # courtyard faces: GFRC panel width, fritted window band width (ESTIMATE)
+
+
+def myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng):
+    """build_volume for one of these four with the generic block pass still on: build_volume
+    leaves that pass out for any landmark's volume, so the claim is lifted for the call."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    kind = LANDMARKS.pop(b.ref, None)
+    try:
+        return build_volume(mesh, v, ctx, exclude, rng)
+    finally:
+        if kind is not None:
+            LANDMARKS[b.ref] = kind
+
+
+def myles_academy_sargent_cilse_clone(v, **kw):
+    """A copy of a configured Volume with some fields changed."""
+    nv = Volume.__new__(Volume)
+    nv.__dict__.update(v.__dict__)
+    nv.__dict__.update(kw)
+    return nv
+
+
+def myles_academy_sargent_cilse_walls(v):
+    """After build_volume: the walls it drew for v as build_walls' edges (a, b on the wall face,
+    outward n, unit eu, length L, raw midpoint, party, outer, painted bays nb), the storey lines and
+    the eave."""
+    _, _, bay, _, _, _ = facade_mats(v)
+    y0 = v.base - 0.3 if v.base > 0.5 else -0.2
+    y_eave = v.top + roof_up(v.top)
+    ys = storey_lines(v, y0, y_eave)
+    out = []
+    for ri, (raw, fl) in enumerate(zip(v.rings, v.edges)):
+        ro = offset_ring_var(raw, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+        n = len(raw)
+        for i in range(n):
+            a, b = ro[i], ro[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.05:
+                continue
+            ra, rb = raw[i], raw[(i + 1) % n]
+            out.append({"a": a, "b": b, "L": L, "n": right_normal(ra, rb), "eu": ((b[0] - a[0]) / L, (b[1] - a[1]) / L),
+                        "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2), "party": fl[i][0], "outer": ri == 0,
+                        "nb": 0 if L < bay * 0.55 else max(1, round(L / bay))})
+    return out, ys, y_eave
+
+
+def myles_academy_sargent_cilse_bands(v, ys):
+    upper, ground, _, _, _, _ = facade_mats(v)
+    return [ground if (k == 0 and v.ground) else upper for k in range(len(ys) - 1)]
+
+
+def myles_academy_sargent_cilse_clip(ring, o, nrm, d):
+    """The part of a ring where (p - o) . nrm >= d (one half-plane, Sutherland-Hodgman)."""
+    def f(p):
+        return (p[0] - o[0]) * nrm[0] + (p[1] - o[1]) * nrm[1] - d
+    out = []
+    n = len(ring)
+    for i in range(n):
+        p, q = ring[i], ring[(i + 1) % n]
+        fp, fq = f(p), f(q)
+        if fp >= 0:
+            out.append(p)
+        if (fp >= 0) != (fq >= 0):
+            t = fp / (fp - fq)
+            out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+    return out
+
+
+def myles_academy_sargent_cilse_face(mesh, mat, pts, want):
+    """A planar polygon of 3D points facing the 3D direction `want` (either winding given)."""
+    nx = ny = nz = 0.0
+    for i in range(len(pts)):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % len(pts)]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    mesh.face(mat, pts if nx * want[0] + ny * want[1] + nz * want[2] >= 0 else pts[::-1])
+
+
+def myles_academy_sargent_cilse_relief(mesh, mat, e, poly, d0, d1):
+    """A shallow relief piece on wall e: the polygon `poly` in wall coordinates (s along a -> b from
+    a, y up), standing from d0 to d1 off the wall face: its front and its sides."""
+    a, eu, n = e["a"], e["eu"], e["n"]
+
+    def p3(s, y, d):
+        return (a[0] + eu[0] * s + n[0] * d, y, -(a[1] + eu[1] * s + n[1] * d))
+    out3 = (n[0], 0.0, -n[1])
+    myles_academy_sargent_cilse_face(mesh, mat, [p3(s, y, d1) for s, y in poly], out3)
+    m = len(poly)
+    cs = sum(s for s, _ in poly) / m
+    cy = sum(y for _, y in poly) / m
+    for i in range(m):
+        (s0, y0), (s1, y1) = poly[i], poly[(i + 1) % m]
+        ds, dy = s1 - s0, y1 - y0
+        L = math.hypot(ds, dy)
+        if L < 1e-4:
+            continue
+        side = (dy / L, -ds / L)   # one of the two in-plane normals of this edge: point it away from the centre
+        if side[0] * ((s0 + s1) / 2 - cs) + side[1] * ((y0 + y1) / 2 - cy) < 0:
+            side = (-side[0], -side[1])
+        want = (eu[0] * side[0], side[1], -eu[1] * side[0])
+        myles_academy_sargent_cilse_face(mesh, mat, [p3(s0, y0, d0), p3(s1, y1, d0), p3(s1, y1, d1), p3(s0, y0, d1)], want)
+
+
+def myles_academy_sargent_cilse_bar(mesh, mat, e, s0, y0, s1, y1, w, d0, d1):
+    """A straight relief bar of width w from (s0, y0) to (s1, y1) on wall e."""
+    L = math.hypot(s1 - s0, y1 - y0)
+    if L < 1e-4:
+        return
+    ps, py = -(y1 - y0) / L * w / 2, (s1 - s0) / L * w / 2
+    myles_academy_sargent_cilse_relief(mesh, mat, e, [(s0 - ps, y0 - py), (s1 - ps, y1 - py), (s1 + ps, y1 + py),
+                                                      (s0 + ps, y0 + py)], d0, d1)
+
+
+def myles_academy_sargent_cilse_shell(mesh, mat, e, sc, yc, r, ribs, d0, d1):
+    """A scallop shell in shallow relief (no figure, no lettering): ribs fanning up from a hinge at
+    (sc, yc), the scalloped rim on their tips and the hinge's two ears."""
+    for k in range(ribs):
+        ang = math.pi * (0.08 + 0.84 * k / (ribs - 1))
+        tip = (sc + math.cos(ang) * r * 0.92, yc + math.sin(ang) * r * 0.92)
+        w1 = r * 0.36 / ribs * 2.2
+        c, s = math.cos(ang), math.sin(ang)
+        poly = [(sc - s * 0.012, yc + c * 0.012), (tip[0] - s * w1, tip[1] + c * w1),
+                (tip[0] + s * w1, tip[1] - c * w1), (sc + s * 0.012, yc - c * 0.012)]
+        if (poly[1][0] - poly[0][0]) * (poly[2][1] - poly[0][1]) - (poly[1][1] - poly[0][1]) * (poly[2][0] - poly[0][0]) < 0:
+            poly = poly[::-1]
+        myles_academy_sargent_cilse_relief(mesh, mat, e, poly, d0, d1)
+    K = 9
+    for k in range(K):
+        a0, a1 = math.pi * k / K, math.pi * (k + 1) / K
+        myles_academy_sargent_cilse_bar(mesh, mat, e, sc + math.cos(a0) * r, yc + math.sin(a0) * r,
+                                        sc + math.cos(a1) * r, yc + math.sin(a1) * r, r * 0.09, d0, d1 * 0.8)
+    myles_academy_sargent_cilse_relief(mesh, mat, e, [(sc - r * 0.34, yc - r * 0.16), (sc + r * 0.34, yc - r * 0.16),
+                                                      (sc + r * 0.2, yc + r * 0.08), (sc - r * 0.2, yc + r * 0.08)], d0, d1)
+
+
+def myles_academy_sargent_cilse_waves(mesh, mat, e, s0, s1, yb, h, d0, d1):
+    """Aquatic relief: a run of curling wave crests over a sea line, in shallow relief."""
+    n = 3
+    w = (s1 - s0) / n
+    myles_academy_sargent_cilse_bar(mesh, mat, e, s0, yb + h * 0.08, s1, yb + h * 0.08, h * 0.1, d0, d1)
+    for k in range(n):
+        cx, cy, r = s0 + w * (k + 0.5), yb + h * 0.42, min(w * 0.38, h * 0.36)
+        pts = [(cx - r * math.cos(math.pi * j / 4), cy + r * math.sin(math.pi * j / 4)) for j in range(5)]
+        pts += [(cx + r * 0.55 * math.cos(math.pi * j / 2), cy - r * 0.55 * math.sin(math.pi * j / 2)) for j in range(1, 3)]
+        for p, q in zip(pts, pts[1:]):
+            myles_academy_sargent_cilse_bar(mesh, mat, e, p[0], p[1], q[0], q[1], h * 0.09, d0, d1)
+        myles_academy_sargent_cilse_bar(mesh, mat, e, cx - w * 0.5, yb + h * 0.08, cx - r, cy, h * 0.08, d0, d1 * 0.85)
+
+
+def myles_academy_sargent_cilse_panel(mesh, e, s0, s1, y0, y1, kind):
+    """One blank relief panel of BU Academy's frieze: a moulded border round a sunk field carrying a
+    scallop shell or a run of waves (b5 10: carved shells and aquatic relief, as blank panels)."""
+    dm = mesh.detail
+    a, nrm = e["a"], e["n"]
+    p = blk_at(a, e["b"], s0 / e["L"], nrm)
+    q = blk_at(a, e["b"], s1 / e["L"], nrm)
+    bw = 0.07
+    blk_slab(dm, "myles_relief_dk", p, q, nrm, y0, y1, 0.012, ends=False, top=False)          # sunk field
+    blk_slab(dm, "myles_relief", p, q, nrm, y1 - bw, y1, 0.06, ends=True, bottom=True)        # border
+    blk_slab(dm, "myles_relief", p, q, nrm, y0, y0 + bw, 0.06, ends=True, top=True)
+    for s in (s0, s1 - bw):
+        blk_slab(dm, "myles_relief", blk_at(a, e["b"], s / e["L"], nrm), blk_at(a, e["b"], (s + bw) / e["L"], nrm),
+                 nrm, y0 + bw, y1 - bw, 0.06, top=False)
+    h = y1 - y0 - 2 * bw
+    if kind == "shell":
+        r = min(h * 0.78, (s1 - s0) * 0.3)
+        myles_academy_sargent_cilse_shell(dm, "myles_relief", e, (s0 + s1) / 2, y0 + bw + h * 0.1, r, 7, 0.012, 0.05)
+    else:
+        myles_academy_sargent_cilse_waves(dm, "myles_relief", e, s0 + bw + 0.08, s1 - bw - 0.08, y0 + bw, h, 0.012, 0.045)
+
+
+def myles_academy_sargent_cilse_lit(ctx, p, q, nrm, out, ya, yb, mat, spans):
+    for on, off in spans:
+        ctx.lit.wall(mat, (p[0] + nrm[0] * out, p[1] + nrm[1] * out), (q[0] + nrm[0] * out, q[1] + nrm[1] * out),
+                     ya, yb, (on, on, off, off))
+
+
+def myles_academy_sargent_cilse_floors(ctx, v, walls, ys, rows):
+    """Lit floor plates for the storeys whose bands register no windows (curtain glass, ribbon
+    windows): one plate a wall a floor at the band's glass rows (`rows`: band -> (py0, py1)), on the
+    floor's schedule (_floor_plan), as light_windows does for curtain walls."""
+    if ctx.lit is None or v.use == "none":
+        return
+    bands = myles_academy_sargent_cilse_bands(v, ys)
+    for k in range(len(ys) - 1):
+        spec = rows.get(bands[k])
+        plan = _floor_plan(ctx, v, k)
+        if not spec or not plan or not plan[0]:
+            continue
+        h = ys[k + 1] - ys[k]
+        ya, yb = ys[k + 1] - h * spec[1] / BAND_H, ys[k + 1] - h * spec[0] / BAND_H
+        r = random.Random(h32(f"{v.key}|floor|{k}"))
+        for e in walls:
+            if e["party"] or e["L"] < 1.0:
+                continue
+            spans = [(plan[1] + r.random() * 0.3, plan[2] + r.random() * 0.25)]
+            _lit_quad(ctx, e["a"], e["b"], e["n"], 0.12, 0.0, 1.0, ya, yb, "lit_cool", spans)
+
+
+def myles_academy_sargent_cilse_along(pts, s0, s1):
+    """The piece of polyline pts between arc lengths s0 and s1."""
+    out, s = [], 0.0
+    for p, q in zip(pts, pts[1:]):
+        L = dist(p, q)
+        if L < 1e-9:
+            continue
+        lo, hi = max(s0, s), min(s1, s + L)
+        if lo < hi:
+            a = (p[0] + (q[0] - p[0]) * (lo - s) / L, p[1] + (q[1] - p[1]) * (lo - s) / L)
+            b = (p[0] + (q[0] - p[0]) * (hi - s) / L, p[1] + (q[1] - p[1]) * (hi - s) / L)
+            if not out or dist(out[-1], a) > 1e-6:
+                out.append(a)
+            out.append(b)
+        s += L
+    return out
+
+
+def myles_nose(mesh, ctx, v, walls, ys, frames):
+    """Myles Standish's rounded east nose, where Beacon St and Bay State Rd meet (the prow of the
+    wedge, b5 8c): its 0.4 m facets are too short for the painted bays, so each storey gets windows
+    wrapped round the curve, framed as the rest (black on floors 1-2, white above), with sills and
+    their own lit rooms after dark; the painted strips between them are laid over with plain brick."""
+    best, run = [], []
+    for e in walls + walls:
+        if e["outer"] and not e["party"] and e["L"] < 1.2:
+            run.append(e)
+            if len(run) > len(best):
+                best = list(run)
+        else:
+            run = []
+    best = best[:len([e for e in walls if e["outer"]])]
+    if len(best) < 6:
+        return
+    pts = [best[0]["a"]] + [e["b"] for e in best]
+    S = sum(dist(p, q) for p, q in zip(pts, pts[1:]))
+    upper, _, _, _, _, mat = facade_mats(v)
+    rects = WINDOWS.get(upper)
+    if not rects:
+        return
+    vb, vt = band_v(upper)
+    dm = mesh.detail
+    w = (rects[0][2] - rects[0][0]) / TEX_W * 3.4    # the painted window's width at the 3.4 m bay
+    r = random.Random(h32(v.key + "|nose"))
+    for k in range(1, len(ys) - 1):
+        y0, y1 = ys[k], ys[k + 1]
+        h = y1 - y0
+        for p, q in zip(pts, pts[1:]):   # plain brick over the painted strips (a window-free run of the band)
+            mesh.wall(mat, blk_at(p, q, 0, right_normal(p, q), 0.03), blk_at(p, q, 1, right_normal(p, q), 0.03),
+                      y0, y1, (0.88, 0.99, vb, vt))
+        py0, py1 = rects[0][1], rects[0][3]
+        yb, yt = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
+        frame = frames[0] if k < frames[2] else frames[1]
+        for j in range(MYLES_NOSE_WINDOWS):
+            sc = S * (j + 0.5) / MYLES_NOSE_WINDOWS
+            span = myles_academy_sargent_cilse_along(pts, sc - w / 2, sc + w / 2)
+            room = _room_schedule(r, v.use)
+            for p, q in zip(span, span[1:]):
+                nrm = right_normal(p, q)
+                mesh.wall("glass_dark", blk_at(p, q, 0, nrm, 0.05), blk_at(p, q, 1, nrm, 0.05), yb, yt)
+                blk_slab(dm, frame, p, q, nrm, yt, yt + 0.07, 0.11, back=0.03, ends=False, bottom=True)     # head
+                blk_slab(dm, "trim_stone", p, q, nrm, yb - 0.12, yb, 0.12, back=0.03, ends=False, bottom=True)  # sill
+                blk_slab(dm, frame, p, q, nrm, yb, yb + 0.05, 0.09, back=0.03, ends=False)                  # bottom rail
+                if room:
+                    on, off, morning = room
+                    spans = [(on, off)] + ([(29.5, 31.0)] if morning and off < 29 else [])
+                    myles_academy_sargent_cilse_lit(ctx, p, q, nrm, 0.07, yb + 0.05, yt, "lit_warm", spans)
+            for s in (sc - w / 2, sc + w / 2):   # jambs and a centre mullion
+                jam = myles_academy_sargent_cilse_along(pts, s - 0.04, s + 0.04)
+                if len(jam) >= 2:
+                    blk_slab(dm, frame, jam[0], jam[-1], right_normal(jam[0], jam[-1]), yb, yt, 0.11, back=0.03, top=False)
+            mid = myles_academy_sargent_cilse_along(pts, sc - 0.025, sc + 0.025)
+            if len(mid) >= 2:
+                blk_slab(dm, frame, mid[0], mid[-1], right_normal(mid[0], mid[-1]), yb, yt, 0.09, back=0.03, ends=False, top=False)
+
+
+def myles_storefront(mesh, ctx, v, e, ys, door_hw, frame="blk_frame"):
+    """Myles Standish's restored two-storey storefronts each side of an entrance (b5 8c, 10: rebuilt
+    to the original design at floors 1-2 with a canopy; READ): stone piers between tall glazed bays
+    with a transom at the mezzanine line, black frames (floors 1-2), lit in the evening. Returns the
+    bays they cover, so their painted windows get no other frames."""
+    L, nb, nrm = e["L"], e["nb"], e["n"]
+    if nb < 3:
+        return set()
+    lo, hi = 0.5 - (door_hw + 0.15) / L, 0.5 + (door_hw + 0.15) / L
+    bays = [i for i in range(nb) if (i + 1) / nb <= lo or i / nb >= hi]
+    bays = sorted(bays, key=lambda i: abs((i + 0.5) / nb - 0.5))[:2 * MYLES_STOREFRONT_BAYS]
+    dm = mesh.detail
+    y0, ym, y1 = 0.95, ys[1], ys[2] - 0.32
+    for i in bays:
+        pier = 0.32 / L
+        t0, t1 = i / nb + pier, (i + 1) / nb - pier
+        p, q = blk_at(e["a"], e["b"], t0, nrm), blk_at(e["a"], e["b"], t1, nrm)
+        mesh.wall("glass_dark", blk_at(e["a"], e["b"], t0, nrm, 0.16), blk_at(e["a"], e["b"], t1, nrm, 0.16), y0, y1)
+        blk_slab(mesh, "blk_granite", blk_at(e["a"], e["b"], t0 - 0.06 / L, nrm), blk_at(e["a"], e["b"], t1 + 0.06 / L, nrm),
+                 nrm, -0.2, y0, 0.2, bottom=False)                                         # stall riser
+        blk_slab(dm, frame, p, q, nrm, ym - 0.22, ym + 0.12, 0.21, back=0.16, bottom=True)  # transom panel
+        blk_slab(dm, frame, p, q, nrm, y1 - 0.08, y1, 0.21, back=0.16, ends=False, bottom=True)
+        blk_slab(dm, frame, p, q, nrm, y0, y0 + 0.06, 0.21, back=0.16, ends=False)
+        for t in (t0, t1):
+            blk_post(dm, frame, e["a"], e["b"], t, nrm, 0.05, y0, y1, 0.21)
+        for f in (1 / 3, 2 / 3):
+            blk_post(dm, frame, e["a"], e["b"], t0 + (t1 - t0) * f, nrm, 0.03, y0, y1, 0.2)
+        blk_slab(dm, frame, p, q, nrm, 2.55, 2.61, 0.2, back=0.16, ends=False, bottom=True)   # rail at the door head
+        myles_academy_sargent_cilse_lit(ctx, p, q, nrm, 0.18, y0 + 0.08, ym - 0.24, "lit_soft", [(15.6, 23.8)])
+        myles_academy_sargent_cilse_lit(ctx, p, q, nrm, 0.18, ym + 0.14, y1 - 0.1, "lit_soft", [(16.0, 22.9)])
+    return set(bays)
+
+
+def myles_penthouses(mesh, v, y_roof):
+    """Two roof penthouses to ~27.4 m (b5 10), set well back from every outer wall so the street
+    does not see them, and their louvres."""
+    rings = v.rings
+    centre, eu, ev, hu, hv = obb(rings[0])
+    pw, pd = MYLES_PENTHOUSE
+    cands = []
+    for i in range(40):
+        for j in range(24):
+            p = (centre[0] + eu[0] * hu * (i / 19.5 - 1) + ev[0] * hv * (j / 11.5 - 1),
+                 centre[1] + eu[1] * hu * (i / 19.5 - 1) + ev[1] * hv * (j / 11.5 - 1))
+            if not poly_contains(rings, p):
+                continue
+            corners = [(p[0] + eu[0] * sx * pw / 2 + ev[0] * sy * pd / 2, p[1] + eu[1] * sx * pw / 2 + ev[1] * sy * pd / 2)
+                       for sx in (-1, 1) for sy in (-1, 1)]
+            if all(poly_contains(rings, c) and min_edge_dist(rings, c) >= MYLES_PENTHOUSE_SET - 3.5 for c in corners) \
+                    and min_edge_dist(rings, p) >= MYLES_PENTHOUSE_SET:
+                cands.append((min_edge_dist(rings, p), p))
+    cands.sort(reverse=True)
+    placed = []
+    for _, p in cands:
+        if len(placed) == 2:
+            break
+        if all(dist(p, q) > 20.0 for q in placed):
+            placed.append(p)
+    for p in placed:
+        mesh.box("penthouse", p, eu, pw / 2, pd / 2, y_roof, MYLES_PENTHOUSE_TOP, top_mat="roof_light")
+        for s in (-1, 1):
+            f = (p[0] + ev[0] * s * pd / 2, p[1] + ev[1] * s * pd / 2)
+            a, b = (f[0] - eu[0] * pw * 0.4, f[1] - eu[1] * pw * 0.4), (f[0] + eu[0] * pw * 0.4, f[1] + eu[1] * pw * 0.4)
+            nrm = (ev[0] * s, ev[1] * s)
+            if right_normal(a, b)[0] * nrm[0] + right_normal(a, b)[1] * nrm[1] < 0:
+                a, b = b, a
+            for k in range(3):
+                yy = y_roof + 1.0 + k * 0.7
+                blk_slab(mesh.detail, "blk_vent", a, b, nrm, yy, yy + 0.4, 0.05, ends=False, bottom=True)
+    return MYLES_PENTHOUSE_TOP if placed else y_roof
+
+
+def landmark_myles(mesh, b, ctx, rng, vols):
+    """Myles Standish Hall, 610 Beacon St (Arthur H. Bowditch, 1926; row 26, b5 8c and 10). The
+    OSM footprint already is the wedge: its E-plan's three light courts open to Bay State Rd and it
+    narrows east to a rounded prow where Beacon St and Bay State Rd meet, so the massing is kept.
+    Added here: nine storeys (READ), the flat white roof and set-back penthouses, the main entrance
+    on Beacon St and the secondary on Bay State Rd with canopies and the restored two-storey
+    storefronts each side (positions along those faces ESTIMATE), black frames on floors 1-2 and
+    white above on every street face (lower floors on the courts and the Raleigh St end), and
+    windows round the rounded prow. BLK_NOTES keeps the granite base, the ninth-floor stone band
+    and no cornice."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.levels = MYLES_LEVELS
+        v.roof_mat = "myles_roof_white"
+        v.mech = False
+        v.door = False
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng))
+        if vi:
+            continue
+        walls, ys, y_eave = myles_academy_sargent_cilse_walls(v)
+        frames = blk_note(v).get("frames") or ("blk_frame", "blk_frame_white", 2)
+        outer = [e for e in walls if e["outer"] and not e["party"]]
+        beacon = max((e for e in outer if e["n"][1] < -0.3), key=lambda e: e["L"], default=None)
+        bay_state = max((e for e in outer if e["n"][1] > 0.7), key=lambda e: e["L"], default=None)
+        covered = {}
+        for e in (beacon, bay_state):
+            if e is None:
+                continue
+            add_door(mesh, v, e, 0.0, "big", rng, canopy=True)
+            covered[id(e)] = myles_storefront(mesh, ctx, v, e, ys, 1.6, frames[0])
+        bands = myles_academy_sargent_cilse_bands(v, ys)
+        trim = blk_trim(v)
+        dm = mesh.detail
+        north = max((e["mid"][1] for e in outer if e["n"][1] > 0.7), default=0.0)
+        for e in outer:
+            if e["nb"] < 1:
+                continue
+            # every storey on the street fronts (Beacon St, the Bay State Rd line, the Raleigh St end);
+            # the light courts' and the short returns' lower floors only
+            street = e is beacon or e["L"] > 30 or (e["n"][1] > 0.7 and e["mid"][1] > north - 3.0)
+            for k in range(1, len(ys) - 1):
+                if not street and k > 2:
+                    break
+                frame = frames[0] if k < frames[2] else frames[1]
+                for i in range(e["nb"]):
+                    if k < 2 and i in covered.get(id(e), ()):
+                        continue
+                    sub = {"a": blk_at(e["a"], e["b"], i / e["nb"], e["n"]), "b": blk_at(e["a"], e["b"], (i + 1) / e["nb"], e["n"]),
+                           "n": e["n"]}
+                    blk_windows(dm, bands[k], sub, ys[k], ys[k + 1], 1, trim, lintel=False, sill=True, frame=frame)
+        myles_nose(mesh, ctx, v, walls, ys, frames)
+        top = max(top, myles_penthouses(mesh, v, y_eave))
+    return top
+
+
+def landmark_academy(mesh, b, ctx, rng, vols):
+    """BU Academy, 1 University Rd (the former oil-company headquarters, Gilbert Miles Ramsey, 1930s;
+    row 173, b5 10): three storeys and 46 ft (READ) in limestone, its mass on the University Rd
+    line (the OSM footprint), the entrance facing it. The carved shells and aquatic relief are
+    modelled as shallow blank relief panels (READ): a frieze round the top of the walls with a
+    panel over every bay, scallop shells and runs of waves by turns, and a large shell over the
+    entrance. No sign (the old roof sign was a brand)."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.levels = ACADEMY_LEVELS
+        v.parapet = ACADEMY_FRIEZE
+        v.top = ACADEMY_TOP - ACADEMY_FRIEZE - roof_up(ACADEMY_TOP)
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng))
+        if vi:
+            continue
+        walls, ys, y_eave = myles_academy_sargent_cilse_walls(v)
+        ch = getattr(v, "cornice_h", None) or 0.55
+        f0, f1 = y_eave + 0.14, y_eave + v.parapet - ch - 0.1    # the plain frieze under the cornice
+        n_panel = 0
+        for e in walls:
+            if not e["outer"] or e["party"] or e["nb"] < 1 or e["L"] < 4.0:
+                continue
+            for i in range(e["nb"]):
+                s0, s1 = e["L"] * (i + 0.2) / e["nb"], e["L"] * (i + 0.8) / e["nb"]
+                myles_academy_sargent_cilse_panel(mesh, e, s0, s1, f0, f1, "shell" if n_panel % 2 == 0 else "waves")
+                n_panel += 1
+        fronts = street_edges(v, walls, ctx, v.tags)
+        if fronts:
+            e = fronts[0]                   # the entrance (build_volume's door at the middle of this face)
+            sc, yb = e["L"] * 0.5, 3.4 + 0.75
+            p, q = blk_at(e["a"], e["b"], (sc - 1.1) / e["L"], e["n"]), blk_at(e["a"], e["b"], (sc + 1.1) / e["L"], e["n"])
+            blk_slab(mesh, "myles_relief", p, q, e["n"], yb, yb + 1.05, 0.08, bottom=True)
+            myles_academy_sargent_cilse_shell(mesh.detail, "myles_relief_dk", e, sc, yb + 0.1, 0.85, 11, 0.08, 0.14)
+    return top
+
+
+def landmark_sargent(mesh, b, ctx, rng, vols):
+    """Sargent College, 635 Comm Ave (1957; row 125, b5 8a and 10). The OSM way is probably only the
+    low front wing, with the B+7, 75 ft main block behind it (ESTIMATE): here the front of the
+    footprint is the wing at OSM's own 15.8 m (4 levels) and the main block rises at the filed
+    22.9 m behind it, set back from Comm Ave and a little in from the side walls, all inside the
+    footprint. Architect and materials are NOT RESOLVED, so both keep the generic style."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        if vi or len(v.rings) != 1:
+            top = max(top, myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng))
+            continue
+        ring = v.rings[0]
+        n = len(ring)
+        edges = [(ring[i], ring[(i + 1) % n]) for i in range(n)]
+        fa, fb = max((ed for ed in edges if right_normal(*ed)[1] < -0.7), key=lambda ed: dist(*ed))   # the Comm Ave face
+        ni = (-right_normal(fa, fb)[0], -right_normal(fa, fb)[1])
+        eu = ((fb[0] - fa[0]) / dist(fa, fb), (fb[1] - fa[1]) / dist(fa, fb))
+        wing = clean_ring(myles_academy_sargent_cilse_clip(ring, fa, (-ni[0], -ni[1]), -SARGENT_WING_DEPTH))
+        main = clean_ring(myles_academy_sargent_cilse_clip(ring, fa, ni, SARGENT_WING_DEPTH))
+        if len(wing) < 3 or len(main) < 3:
+            return max(top, myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng))
+        main = oriented(main, True)
+        main = offset_ring_var(main, [-SARGENT_SIDE_SET if abs(right_normal(main[i], main[(i + 1) % len(main)])[0] * eu[0]
+                                                               + right_normal(main[i], main[(i + 1) % len(main)])[1] * eu[1]) > 0.7 else 0.0
+                                      for i in range(len(main))])
+        vm = myles_academy_sargent_cilse_clone(v, key=v.key + "#main", rings=[main], levels=SARGENT_LEVELS, door=False)
+        vw = myles_academy_sargent_cilse_clone(v, rings=[oriented(wing, True)], top=SARGENT_WING_TOP - 1.4,
+                                               levels=SARGENT_WING_LEVELS)
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, vm, ctx, rng))
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, vw, ctx, rng))
+        for vv in (vm, vw):   # the ribbon windows and the lobby after dark (their bands register no windows)
+            walls, ys, _ = myles_academy_sargent_cilse_walls(vv)
+            myles_academy_sargent_cilse_floors(ctx, vv, walls, ys, {B_MODERN: (13, 44), B_LOBBY: (8, 63)})
+    return top
+
+
+def myles_academy_sargent_cilse_round(ring, corner, r, k=3):
+    """ring with the vertex nearest `corner` replaced by an arc of radius r (k chords) inside it."""
+    n = len(ring)
+    i = min(range(n), key=lambda j: dist(ring[j], corner))
+    C, P, N = ring[i], ring[i - 1], ring[(i + 1) % n]
+    u1 = ((P[0] - C[0]) / dist(P, C), (P[1] - C[1]) / dist(P, C))
+    u2 = ((N[0] - C[0]) / dist(N, C), (N[1] - C[1]) / dist(N, C))
+    th = math.acos(max(-1.0, min(1.0, u1[0] * u2[0] + u1[1] * u2[1])))
+    t = r / math.tan(th / 2)
+    if t > 0.45 * min(dist(P, C), dist(N, C)):
+        return ring, None
+    bis = (u1[0] + u2[0], u1[1] + u2[1])
+    bl = math.hypot(*bis)
+    O = (C[0] + bis[0] / bl * r / math.sin(th / 2), C[1] + bis[1] / bl * r / math.sin(th / 2))
+    T1 = (C[0] + u1[0] * t, C[1] + u1[1] * t)
+    T2 = (C[0] + u2[0] * t, C[1] + u2[1] * t)
+    a1 = math.atan2(T1[1] - O[1], T1[0] - O[0])
+    a2 = math.atan2(T2[1] - O[1], T2[0] - O[0])
+    da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+    arc = [(O[0] + r * math.cos(a1 + da * j / k), O[1] + r * math.sin(a1 + da * j / k)) for j in range(k + 1)]
+    return ring[:i] + arc + ring[i + 1:], (T1, T2)
+
+
+def landmark_cilse(mesh, b, ctx, rng, vols):
+    """CILSE, the Rajen Kilachand Center, 610 Comm Ave (Payette, 2017; row 116, b5 8a): on its
+    public faces (north to Comm Ave, west to the open space) a glass wall behind U-channel GFRC
+    fins whose grey floor-line cuts read as diagonals at street level, a rounded north-west corner
+    where the fin spacing changes, and a copper soffit over the Comm Ave ground storey (set back
+    under the floors above). The courtyard faces are large GFRC panels with fritted vertical
+    window bands. Six tall levels (ESTIMATE)."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        if vi or len(v.rings) != 1:
+            top = max(top, myles_academy_sargent_cilse_build(mesh, b, v, ctx, rng))
+            continue
+        v.levels = CILSE_LEVELS
+        v.fins = None
+        ring = v.rings[0]
+        nw = min(ring, key=lambda p: p[0] - p[1])
+        rounded, tang = myles_academy_sargent_cilse_round(ring, nw, CILSE_CORNER_R)
+        y0 = -0.2
+        yg = storey_lines(v, y0, v.top + roof_up(v.top))[1]
+        vu = myles_academy_sargent_cilse_clone(v, key=v.key + "#upper", rings=[rounded], base=yg, levels=CILSE_LEVELS - 1,
+                                               ground=False, door=False)
+        # the ground storey: the Comm Ave face set back CILSE_RECESS from the arc to 2 m short of the east end
+        gring = list(rounded)
+        soffit = None
+        if tang:
+            T1 = tang[0]
+            j = gring.index(T1)
+            NE = gring[j - 1]
+            d = dist(NE, T1)
+            if d > 8.0:
+                fu = ((T1[0] - NE[0]) / d, (T1[1] - NE[1]) / d)
+                ni = (-fu[1], fu[0])          # into the building (the ring runs counter-clockwise)
+                E = (NE[0] + fu[0] * 2.0, NE[1] + fu[1] * 2.0)
+                Ei = (E[0] + ni[0] * CILSE_RECESS, E[1] + ni[1] * CILSE_RECESS)
+                Ti = (T1[0] + ni[0] * CILSE_RECESS, T1[1] + ni[1] * CILSE_RECESS)
+                gring = gring[:j] + [E, Ei, Ti] + gring[j:]
+                soffit = (E, T1, ni)
+        vg = myles_academy_sargent_cilse_clone(v, rings=[gring], levels=1, mech=False, cornice=False, parapet=0.4,
+                                               top=yg - 0.3 - 0.4 - roof_up(yg), door=False)
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, vg, ctx, rng))
+        top = max(top, myles_academy_sargent_cilse_build(mesh, b, vu, ctx, rng))
+        gw, _, _ = myles_academy_sargent_cilse_walls(vg)
+        door = max((e for e in gw if e["outer"] and e["n"][1] > 0.8), key=lambda e: e["L"], default=None)
+        if door:
+            add_door(mesh, vg, door, 0.0, "big", rng, canopy=False)
+        if soffit:
+            E, T1, ni = soffit
+            w = wall_out(vu.top)
+            ys_ = yg - 0.3 - 0.01
+            quad = [(E[0] - ni[0] * w, E[1] - ni[1] * w), (T1[0] - ni[0] * w, T1[1] - ni[1] * w),
+                    (T1[0] + ni[0] * (CILSE_RECESS - w), T1[1] + ni[1] * (CILSE_RECESS - w)),
+                    (E[0] + ni[0] * (CILSE_RECESS - w), E[1] + ni[1] * (CILSE_RECESS - w))]
+            mesh.flat("myles_copper", [oriented(quad, True)], ys_, False)
+            # the copper's joints, close up
+            L = dist(E, T1)
+            for m in range(1, int(L / 1.3)):
+                t = m / int(L / 1.3)
+                p = (E[0] + (T1[0] - E[0]) * t, E[1] + (T1[1] - E[1]) * t)
+                c = (p[0] + ni[0] * (CILSE_RECESS / 2 - w), p[1] + ni[1] * (CILSE_RECESS / 2 - w))
+                mesh.detail.box("blk_frame", c, ni, CILSE_RECESS / 2 - 0.05, 0.012, ys_ - 0.025, ys_ - 0.002, bottom=True)
+        # fins on the public faces, grey cuts on them, panels on the courtyard faces
+        uw, ys, y_eave = myles_academy_sargent_cilse_walls(vu)
+        myles_academy_sargent_cilse_floors(ctx, vu, uw, ys, {B_GLASS: (1, 47)})
+        myles_academy_sargent_cilse_floors(ctx, vg, gw, myles_academy_sargent_cilse_walls(vg)[1], {B_LOBBY: (8, 63)})
+        sp, depth, width = CILSE_FIN
+        ring_w = [e for e in uw if e["outer"]]
+
+        def public(e):
+            return not e["party"] and (e["n"][1] > 0.4 or e["n"][0] < -0.4)
+        start = next((i for i in range(len(ring_w)) if public(ring_w[i]) and not public(ring_w[i - 1])), 0)
+        s_run = 0.0
+        for idx in range(len(ring_w)):
+            e = ring_w[(start + idx) % len(ring_w)]
+            nxt = ring_w[(start + idx + 1) % len(ring_w)]
+            if not public(e):
+                if e["party"]:
+                    continue
+                pw, gap = CILSE_PANEL
+                k = max(1, int((e["L"] - gap) // (pw + gap)))
+                pad = (e["L"] - k * pw - (k - 1) * gap) / 2
+                for m in range(k):
+                    s0 = pad + m * (pw + gap)
+                    blk_slab(mesh, "myles_gfrc", blk_at(e["a"], e["b"], s0 / e["L"], e["n"]),
+                             blk_at(e["a"], e["b"], (s0 + pw) / e["L"], e["n"]), e["n"], ys[0], y_eave, 0.16)
+                continue
+            k = max(1, int(round(e["L"] / sp)))
+            for m in range(k + (0 if public(nxt) else 1)):
+                t = m / k
+                c = blk_at(e["a"], e["b"], t, e["n"], depth / 2)
+                mesh.box("myles_gfrc", c, e["eu"], width / 2, depth / 2, ys[0], y_eave, top_mat="myles_gfrc")
+                s = s_run + t * e["L"]
+                frac = (s / CILSE_CUT_RUN) % 1.0
+                for kk in range(len(ys) - 1):
+                    yc = ys[kk] + frac * (ys[kk + 1] - ys[kk])
+                    if yc - CILSE_CUT_H / 2 < ys[0] + 0.1 or yc + CILSE_CUT_H / 2 > y_eave - 0.1:
+                        continue
+                    mesh.detail.box("myles_gfrc_cut", c, e["eu"], width / 2 + 0.012, depth / 2 + 0.012,
+                                    yc - CILSE_CUT_H / 2, yc + CILSE_CUT_H / 2, top_mat="myles_gfrc_cut")
+            s_run += e["L"]
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
 # Per-landmark registrations. Each landmark edits ONLY its own block: which OSM ids it claims
 # (LANDMARKS), any height it pins (HEIGHT_OVERRIDES) and which function builds it (LANDMARK_FN).
 # Keeping these apart is what lets the landmarks be worked on in parallel.
@@ -11805,6 +12442,22 @@ LANDMARK_FN.update({
     "morse": landmark_morse,
     "cfa": landmark_cfa,
     "booth": landmark_booth,
+})
+
+# ---- myles-academy-sargent-cilse ----
+LANDMARKS.update({
+    "way/29557600": "myles",      # [26] Myles Standish Hall, 610 Beacon St
+    "way/29922737": "academy",    # [173] BU Academy, 1 University Rd
+    "way/29579939": "sargent",    # [125] Sargent College, 635 Comm Ave
+    "way/337489367": "cilse",     # [116] CILSE, 610 Comm Ave
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+    "myles": landmark_myles,
+    "academy": landmark_academy,
+    "sargent": landmark_sargent,
+    "cilse": landmark_cilse,
 })
 
 
