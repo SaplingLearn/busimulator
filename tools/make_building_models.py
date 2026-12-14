@@ -2834,6 +2834,16 @@ PLAIN.update({
 })
 
 
+# ---- shops-auto flat colours ----
+# Plain materials of the shops / auto-row agent (detail wave 2), names prefixed shops_.
+PLAIN.update({
+    "shops_soffit": (82, 80, 76),        # the ceiling of a recessed shop or showroom entry (ESTIMATE)
+    "shops_floor": (150, 148, 142),      # the recess floor, a pale concrete threshold (ESTIMATE)
+    "shops_rtu": (176, 178, 174),        # packaged rooftop units, galvanised grey (ESTIMATE)
+    "shops_fan": (54, 56, 58),           # their fan openings and louvres
+})
+
+
 def material_defs():
     mats = []
     for i, t in enumerate(FACADE_TINTS):
@@ -3666,8 +3676,12 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
                     mesh.box(trim, c, eu, 0.5, 0.32, top, top + 0.75)
 
 
-def add_mech(mesh, v, rings, y_roof, rng):
-    """Rooftop plant on tall flat roofs: boxes at the most interior points of the roof."""
+def add_mech(mesh, v, rings, y_roof, rng, kit=None):
+    """Rooftop plant on tall flat roofs: boxes at the most interior points of the roof. `kit`, when
+    given, is a type's own roof kit and replaces all of it (shops_auto_roof)."""
+    if kit is not None:
+        kit(mesh, v, rings, y_roof, rng)
+        return
     if not getattr(v, "blk_off", False):
         blk_roof(mesh, v, rings, y_roof, rng)
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(h)) for h in rings[1:])
@@ -14611,7 +14625,7 @@ def ord_conf_auto(b, v, r, c):
     v.tint = None
     v.parapet = 1.3
     v.lip, v.cornice_h, v.trim_mat = 0.12, 0.32, "ord_cream"
-    v.mech = v.top > 10
+    v.mech = True   # shops-auto: rooftop units on every roof of the row (shops_auto_roof)
     if b.tags.get("building", "") in ("retail", "commercial", "industrial"):
         v.use = "retail"
 
@@ -15530,6 +15544,369 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     return top
 
 
+# ---- shops-auto: storefront and showroom detail (detail wave 2) -------------------------------------
+# The shop type (b5 8a Type E) and the auto row (8b Types A, D, E; chunk 4): a recessed entry cut
+# into the glazed storey, mullion patterns and per-lite night light in the shopfront, the showroom
+# kit with its entry recessed between the piers, steel frames on the upper industrial windows of the
+# street fronts, and packaged rooftop units. No awnings and no roll-down grilles: the survey reads
+# neither on these buildings. No lettering anywhere: sign bands stay flat colour fields.
+SHOPS_RECESS_D = 1.0        # m: a shop's recessed entry (b5 8a Type E "a recessed entry"; depth ESTIMATE)
+SHOPS_SHOW_RECESS_D = 1.2   # m: a showroom's entry, set back between its piers (ESTIMATE)
+SHOPS_FLOOR_Y = 0.02        # the recess floor, just above the pavement
+SHOPS_LIT_OUT = 0.06        # m: storefront lit quads, behind the mullions (BLK_FRAME_D) and frames
+SHOPS_SHOP_LITES = ((3, 13, 62, 57), (67, 13, 126, 57))   # B_SHOP's two display lites per bay (its paint)
+SHOPS_SHOW_LITE = (15, 30, 113, 55)                       # B_ORD_SHOW's registered display glass
+
+
+def shops_auto_entry(v, t, main, fbands, ys, bays):
+    """The recessed entry on the main front of a shop or showroom: {bay, nb, x0, x1 (its span in the
+    bay, band pixels), t0, t1 (0..1 along the edge), yh (head), kick (bulkhead top), d (depth)}, or
+    None. The bay is the one blk_shopfront / blk_showroom put the door in; the span is that door's,
+    moved clear of a pier or pilaster that the end of the front pulls inwards."""
+    o = v.ord
+    if not main or fbands[0] not in (B_SHOP, B_ORD_SHOW):
+        return None
+    L = main["L"]
+    y0, y1 = ys[0], ys[1]
+    h = y1 - y0
+    if t == "shop":
+        bay_w = bays[B_SHOP]
+        if L < bay_w * 0.55:
+            return None
+        nb = max(1, round(L / bay_w))
+        bay = nb // 2
+        x0, x1 = 3, 61                                 # the left lite of the middle bay
+        if nb == 1:
+            x0, x1 = 22, 61                            # clear of the end pilaster (0.6 m)
+        y_sign = y1 - h * 12 / BAND_H
+        yh = y_sign - min(0.7, h * 0.16)               # under the transom bar
+        kick = y1 - h * 58 / BAND_H + 0.04
+        d = SHOPS_RECESS_D
+    else:
+        if o["rear"]:
+            return None
+        nb = max(1, round(L / o["bay"]))
+        if nb < 2:
+            return None
+        bay = nb - 1 if o["door_t"] < 0.5 else 0      # the bay at the far end from the vehicle door
+        x0, x1 = 14, 44
+        if bay == 0:
+            x0, x1 = 26, 56                            # clear of the end pier, pulled inwards
+        yh = y1 - h * 22 / BAND_H                      # under the transom of small lites
+        kick = y1 - h * 55.5 / BAND_H
+        d = SHOPS_SHOW_RECESS_D
+    t0, t1 = (bay + x0 / TEX_W) / nb, (bay + x1 / TEX_W) / nb
+    if (t1 - t0) * L < 1.2 or yh < 2.6 or t0 * L < 0.65 or (1 - t1) * L < 0.65:
+        return None
+    return {"bay": bay, "nb": nb, "x0": x0, "x1": x1, "t0": t0, "t1": t1, "yh": yh, "kick": kick, "d": d}
+
+
+def shops_auto_pair(p, q, want):
+    """p, q ordered so a wall p -> q faces `want` (2D)."""
+    n = right_normal(p, q)
+    return (p, q) if n[0] * want[0] + n[1] * want[1] >= 0 else (q, p)
+
+
+def shops_auto_storey(mesh, ctx, v, e, band, y0, y1, nb, mat, ent):
+    """The glazed street storey of a shop or showroom: the painted wall (with the entry cut out of
+    it when `ent`) and its night light, one quad per display lite behind the mullions (the merged
+    curtain-wall plate would run across the piers and the entry)."""
+    a, b, nrm = e["a"], e["b"], e["n"]
+    vb, vt = band_v(band)
+    if ent:
+        t0, t1, yf, yh = ent["t0"], ent["t1"], SHOPS_FLOOR_Y, ent["yh"]
+
+        def vv(y):
+            return vb + (vt - vb) * (y - y0) / (y1 - y0)
+        pa, pb = blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm)
+        mesh.wall(mat, a, pa, y0, y1, (0.0, nb * t0, vb, vt))
+        mesh.wall(mat, pb, b, y0, y1, (nb * t1, float(nb), vb, vt))
+        mesh.wall(mat, pa, pb, y0, yf, (nb * t0, nb * t1, vb, vv(yf)))
+        mesh.wall(mat, pa, pb, yh, y1, (nb * t0, nb * t1, vv(yh), vt))
+        shops_auto_recess(mesh, ctx, v, e, ent, band)
+    else:
+        mesh.wall(mat, a, b, y0, y1, (0.0, float(nb), vb, vt))
+    lit = shops_auto_schedule(ctx, v)
+    if lit is None:
+        return
+    mat_l, on, off = lit
+    r = random.Random(h32(f"{v.key}|shopslit|{a[0]:.1f},{a[1]:.1f}"))
+    h = y1 - y0
+    for i in range(nb):
+        spans = [(on + r.random() * 0.3, off + r.random() * 0.25)]
+        if r.random() < 0.1:
+            continue                                   # a dark unit now and then
+        if band == B_SHOP:
+            rects = SHOPS_SHOP_LITES
+        else:
+            rects = (SHOPS_SHOW_LITE,)
+        if ent and i == ent["bay"]:     # the lit glass either side of the entry
+            cut = []
+            for x0, r0, x1, r1 in rects:
+                for u0, u1 in ((x0, min(x1, ent["x0"] - 3)), (max(x0, ent["x1"] + 3), x1)):
+                    if u1 - u0 >= 10:
+                        cut.append((u0, r0, u1, r1))
+            rects = cut
+        for x0, r0, x1, r1 in rects:
+            _lit_quad(ctx, a, b, nrm, SHOPS_LIT_OUT, (i + x0 / TEX_W) / nb, (i + x1 / TEX_W) / nb,
+                      y1 - h * r1 / BAND_H, y1 - h * r0 / BAND_H, mat_l, spans)
+
+
+def shops_auto_schedule(ctx, v):
+    """(lit material, on hour, off hour) of a shop or showroom floor, or None when it stays dark."""
+    if ctx.lit is None or v.use == "none":
+        return None
+    plan = _floor_plan(ctx, v, 0)
+    if plan is not None and not plan[0]:
+        return None
+    on, off = (plan[1], plan[2]) if plan else (15.0, 21.5)
+    mat = {"office": "lit_cool", "glass": "lit_cool", "medical": "lit_cool", "library": "lit_neutral",
+           "venue": "lit_warm"}.get(v.use, "lit_soft")
+    return mat, on, off
+
+
+def shops_auto_recess(mesh, ctx, v, e, ent, band):
+    """The entry recess behind the cut: a floor and a soffit, display-glass returns over a bulkhead
+    on both sides (the window wraps into the entry), and a back wall with a glazed door pair and a
+    transom light. The returns' glass glows at night with the shop."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    d, yh, yf, kick = ent["d"], ent["yh"], SHOPS_FLOOR_Y, ent["kick"]
+    p0, p1 = blk_at(a, b, ent["t0"], nrm), blk_at(a, b, ent["t1"], nrm)
+    q0 = (p0[0] - nrm[0] * d, p0[1] - nrm[1] * d)
+    q1 = (p1[0] - nrm[0] * d, p1[1] - nrm[1] * d)
+    mesh.flat("shops_floor", [[p0, p1, q1, q0]], yf, True)
+    mesh.flat("shops_soffit", [[p0, p1, q1, q0]], yh, False)
+    lit = shops_auto_schedule(ctx, v)
+    neg = (-eu[0], -eu[1])
+    for p, q, want in ((p0, q0, eu), (p1, q1, neg)):
+        s, t = shops_auto_pair(p, q, want)
+        mesh.wall("blk_bulkhead", s, t, yf, kick)
+        mesh.wall("glass_dark", s, t, kick, yh)
+        # the return's frame: a sill bar on the bulkhead and a post at the back corner
+        blk_slab(dm, "blk_frame", s, t, want, kick - 0.02, kick + 0.06, 0.04, ends=False, top=True)
+        u, w = shops_auto_pair(q, (q[0] + nrm[0] * 0.07, q[1] + nrm[1] * 0.07), want)
+        blk_slab(dm, "blk_frame", u, w, want, kick + 0.06, yh, 0.04, top=False)
+        if lit:
+            mat_l, on, off = lit
+            r = random.Random(h32(f"{v.key}|shopsret|{p[0]:.1f}"))
+            _lit_quad(ctx, s, t, want, 0.03, 0.06, 0.94, kick + 0.1, yh - 0.08, mat_l,
+                      [(on + r.random() * 0.3, off + r.random() * 0.25)])
+    # the back wall and its door
+    s, t = shops_auto_pair(q0, q1, nrm)
+    mesh.wall("blk_frame", s, t, yf, yh)
+    W = (ent["t1"] - ent["t0"]) * L
+    hw = min(0.55, W / 2 - 0.24)
+    hgt = min(2.4, yh - yf - 0.4)
+    blk_doorway(mesh, s, t, nrm, 0.5, hw, yf, hgt, "blk_frame", "blk_frame", glazed=True)
+    top = yf + hgt + 0.22
+    if yh - top > 0.2:
+        blk_slab(dm, "glass_dark", blk_at(s, t, 0.5 - (hw + 0.18) / W, nrm), blk_at(s, t, 0.5 + (hw + 0.18) / W, nrm), nrm,
+                 top + 0.06, yh - 0.06, 0.02, ends=False, top=False)
+    # corner posts where the returns meet the front (the shop's right one is its painted x 64 mullion)
+    for tt, sg in ((ent["t0"], -1), (ent["t1"], 1)):
+        if sg > 0 and band == B_SHOP and ent["x1"] == 61:
+            continue
+        blk_post(dm, "blk_frame", a, b, tt + sg * 0.05 / L, nrm, 0.05, yf, yh, BLK_FRAME_D)
+
+
+def shops_auto_shopfront(mesh, v, e, y0, y1, nb, ent, sign, trim, gaps=None, cap=True):
+    """blk_shopfront for the shop type: the same sign board, cap, bulkhead, mullions, transom and
+    end pilasters over the painted B_SHOP storey, with the entry recessed (shops_auto_recess) instead
+    of a door in the glass line, and one of three transom patterns per building (plain, halves,
+    quarters: the small lites of a 1910s-20s storefront transom; b5 8a Type E "dark slim frames")."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    h = y1 - y0
+    y_sign = y1 - h * 12 / BAND_H
+    y_kick = y1 - h * 58 / BAND_H
+    y_tr = y_sign - min(0.7, h * 0.16)
+    blk_slab(mesh, sign, a, b, nrm, y_sign + 0.04, y1 - 0.06, 0.1, bottom=True)
+    if cap:
+        blk_slab(mesh, trim, a, b, nrm, y1 - 0.06, y1 + 0.14, 0.24, bottom=True)
+    blk_slab(dm, "blk_frame", a, b, nrm, y_sign - 0.04, y_sign + 0.04, BLK_FRAME_D, ends=False, bottom=True)
+    blk_slab(dm, "blk_frame", a, b, nrm, y_tr - 0.035, y_tr + 0.035, BLK_FRAME_D, ends=False, bottom=True)   # also the entry's head
+    cuts = sorted(([(ent["t0"], ent["t1"])] if ent else []) + list(gaps or []))
+    spans, s0 = [], 0.0
+    for c0, c1 in cuts:
+        spans.append((s0, c0))
+        s0 = c1
+    spans.append((s0, 1.0))
+    for s0, s1 in spans:
+        if (s1 - s0) * L > 0.1:
+            blk_slab(mesh, "blk_bulkhead", blk_at(a, b, s0, nrm), blk_at(a, b, s1, nrm), nrm, y0, y_kick + 0.04, 0.1)
+    pattern = h32(v.key + "|shopsmull") % 3      # 0 plain transom, 1 halves, 2 quarters
+    xs_tr = {0: (), 1: (32, 96), 2: (16, 32, 48, 80, 96, 112)}[pattern]
+    for i in range(nb):
+        for x in (0, 64):
+            t = (i + (x + 1.5) / TEX_W) / nb
+            if (i == 0 and x == 0) or any(c0 - 0.1 / L < t < c1 + 0.1 / L for c0, c1 in cuts):
+                continue
+            blk_post(dm, "blk_frame", a, b, t, nrm, 0.04, y_kick, y_sign, BLK_FRAME_D)
+        for x in xs_tr:
+            t = (i + x / TEX_W) / nb
+            blk_post(dm, "blk_frame", a, b, t, nrm, 0.025, y_tr + 0.035, y_sign - 0.04, BLK_FRAME_D, top=False)
+    for t in (0.0, 1.0):   # pilasters at the ends of the front
+        tt = min(max(t, 0.3 / L), 1 - 0.3 / L)
+        blk_post(mesh, trim, a, b, tt, nrm, 0.3, y0, y1 - 0.06, BLK_PROUD, top=False)
+
+
+def shops_auto_showroom(mesh, e, y0, y1, nb, trim, door=None, gaps=None, ent=None):
+    """blk_showroom with the entry recessed between the piers (shops_auto_recess) when `ent`; the
+    rest as there: cream piers proud of the glass, the fascia moulding, the transom of small lites,
+    the display glass's mullions, a dark bulkhead line over a cream base (b5 8b Type A)."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm = mesh.detail
+    h = y1 - y0
+    w = L / nb
+
+    def y_of(row):
+        return y1 - h * row / BAND_H
+    hw = w * 11 / TEX_W
+    gaps = gaps or []
+    for i in range(nb + 1):
+        t = min(max(i / nb, (hw + 0.02) / L), 1 - (hw + 0.02) / L)
+        if any(g0 - hw / L < t < g1 + hw / L for g0, g1 in gaps):
+            continue
+        blk_post(mesh, trim, a, b, t, nrm, hw, y0, y_of(9), 0.12, top=False)
+    blk_slab(mesh, trim, a, b, nrm, y_of(10), y_of(10) + 0.2, 0.2, bottom=True)
+    for i in range(nb):
+        if any(g0 < (i + 1) / nb and g1 > i / nb for g0, g1 in gaps):
+            continue
+        # the glass between the piers; the end piers stand pulled inwards, so it starts behind them
+        lo, hi = (2 * hw + 0.04) / L, 1 - (2 * hw + 0.04) / L
+        pt, qt = max((i + 11 / TEX_W) / nb, lo), min((i + 117 / TEX_W) / nb, hi)
+        p, q = blk_at(a, b, pt, nrm), blk_at(a, b, qt, nrm)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_of(22), y_of(20), BLK_FRAME_D, ends=False, bottom=True)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_of(13), y_of(11), BLK_FRAME_D, ends=False, bottom=True)
+        if i == door:
+            dt = ((i + (ent["x0"] if ent else 14) / TEX_W) / nb, (i + (ent["x1"] if ent else 44) / TEX_W) / nb)
+            for s0, s1 in ((p, blk_at(a, b, dt[0], nrm)), (blk_at(a, b, dt[1], nrm), q)):
+                if dist(s0, s1) > 0.1:
+                    blk_slab(dm, "blk_bulkhead", s0, s1, nrm, y_of(58.5), y_of(55.5), 0.08, bottom=True)
+                    blk_slab(dm, trim, s0, s1, nrm, y0, y_of(58.5), 0.05)
+            if ent is None:
+                blk_doorway(mesh, a, b, nrm, (dt[0] + dt[1]) / 2, min(0.55, (dt[1] - dt[0]) * L / 2 - 0.15), -0.05, 2.4,
+                            "blk_frame", "blk_frame", glazed=True, transom=y_of(22) - 0.05)
+        else:
+            blk_slab(dm, "blk_bulkhead", p, q, nrm, y_of(58.5), y_of(55.5), 0.08, bottom=True)
+            blk_slab(dm, trim, p, q, nrm, y0, y_of(58.5), 0.05)
+        for x in (45, 82):
+            if i == door and (ent["x0"] - 4 if ent else 14) <= x <= (ent["x1"] + 4 if ent else 46):
+                continue
+            blk_post(dm, "blk_frame", a, b, (i + (x + 1) / TEX_W) / nb, nrm, 0.03, y_of(56), y_of(22), BLK_FRAME_D)
+        for x in range(13 + 13, 115, 13):
+            tt = (i + (x + 1) / TEX_W) / nb
+            if not pt < tt < qt:
+                continue
+            blk_slab(dm, "blk_frame", blk_at(a, b, tt - 0.02 / L, nrm), blk_at(a, b, tt + 0.02 / L, nrm), nrm, y_of(20), y_of(13),
+                     BLK_FRAME_D, ends=False, top=False)
+
+
+SHOPS_STEEL_SASH = {B_ORD_UPPER, B_ORD_UPPER_BUFF}   # the auto row's painted steel industrial windows
+
+
+def shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors=None, gaps=None, ent=None):
+    """blk_ord_front for the shop and auto types: the shopfront and showroom kits above (with the
+    recessed entry `ent` on `main`), the fascia storey's mouldings, the base course, sills and
+    lintels by blk_storey_policy, and a steel frame on the auto row's upper industrial windows of the
+    street fronts' two lowest upper storeys."""
+    trim = getattr(v, "trim_mat", None) or blk_trim(v)
+    dm = mesh.detail
+    family = facade_mats(v)[3]
+    sign = v.ord.get("fascia") or BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
+    doors = doors or {}
+    for e in info:
+        if e["party"] or not e["outer"] or e["L"] < 1.0:
+            continue
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        front = id(e) in front_ids
+        bands = fbands if front else obands
+        if bands[0] not in (B_SHOP, B_ORD_SHOW) and family in ("brick", "buff", "limestone"):
+            blk_slab(dm, "blk_granite", a, b, nrm, -0.2, 0.38, 0.06, ends=False)
+        for k in range(len(ys) - 1):
+            band, y0, y1 = bands[k], ys[k], ys[k + 1]
+            if isinstance(band, str):
+                if front and k > 0:    # the shop type's blank fascia storey: a cap and a base fillet
+                    blk_slab(mesh, trim, a, b, nrm, y1 - 0.12, y1 + 0.06, 0.18, bottom=True)
+                    blk_slab(dm, trim, a, b, nrm, y0, y0 + 0.1, 0.07, ends=False)
+                continue
+            bay = bays.get(band, 2.9)
+            nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
+            if not nb:
+                continue
+            here = ent if e is main else None
+            if band == B_SHOP and k == 0:
+                shops_auto_shopfront(mesh, v, e, y0, y1, nb, here, sign, trim, gaps=gaps if e is main else None)
+            elif band == B_ORD_SHOW and k == 0:
+                shops_auto_showroom(mesh, e, y0, y1, nb, "ord_cream", door=doors.get(id(e)), gaps=gaps if e is main else None,
+                                    ent=here)
+            else:
+                sill, lintel = blk_storey_policy(front, k)
+                frame = "ord_steel" if front and band in SHOPS_STEEL_SASH and k <= 2 else None
+                if sill:
+                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, frame=frame)
+
+
+def shops_auto_roof(mesh, v, rings, y_roof, rng):
+    """Roof kit of the shop and auto types (replaces blk_roof and the generic plant boxes there, so
+    nothing lands on top of anything): on the tall blocks one plant box, a stair bulkhead with its
+    door on those of two storeys or more, packaged rooftop units (ESTIMATE ~2.2 x 1.4 x 1.1 m, a fan
+    opening on top and a louvred side) spread along the roof, a few vents and hoods."""
+    area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
+    if area < 60 or v.top < 4:
+        return
+    centre, eu, ev, hu, hv = obb(rings[0])
+    r = random.Random(h32(v.key + "|shopsroof"))
+    family = facade_mats(v)[3]
+    dm = mesh.detail
+    taken = []
+
+    def spot(mind, sep, tries=60):
+        for _ in range(tries):
+            su, sv = r.uniform(-0.85, 0.85), r.uniform(-0.85, 0.85)
+            p = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
+            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken):
+                return p
+        return None
+    if v.top >= 14 and area >= 150:
+        p = spot(4.0, 0.0, 80)
+        if p:
+            s = min(min_edge_dist(rings, p) * 0.6, math.sqrt(area) * 0.14)
+            mesh.box("mech", p, eu, s, s * 0.7, y_roof, y_roof + 1.6, top_mat="roof_metal")
+            taken.append((p, s + 0.8))
+    if v.top >= 9.5 and area >= 140:
+        p = spot(3.0, 2.5)
+        if p:
+            mesh.box("wall_" + family, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
+            dl = (p[0] + eu[0] * 1.31 - ev[0] * 0.45, p[1] + eu[1] * 1.31 - ev[1] * 0.45)
+            dr = (p[0] + eu[0] * 1.31 + ev[0] * 0.45, p[1] + eu[1] * 1.31 + ev[1] * 0.45)
+            dl, dr = shops_auto_pair(dl, dr, eu)
+            dm.wall("blk_service", dl, dr, y_roof, y_roof + 2.1)
+            taken.append((p, 2.2))
+    for _ in range(max(1, min(4, int(area // 350)))):
+        p = spot(2.2, 1.4, 40)
+        if not p:
+            break
+        mesh.box("shops_rtu", p, eu, 1.1, 0.7, y_roof + 0.15, y_roof + 1.25, top_mat="shops_rtu")
+        mesh.box("shops_fan", p, eu, 1.15, 0.75, y_roof, y_roof + 0.15, top_mat=None)   # the curb
+        dm.box("shops_fan", (p[0] + eu[0] * 0.45, p[1] + eu[1] * 0.45), eu, 0.4, 0.4, y_roof + 1.25, y_roof + 1.33,
+               top_mat="shops_fan")
+        lo, hi = shops_auto_pair((p[0] - eu[0] * 0.9 + ev[0] * 0.71, p[1] - eu[1] * 0.9 + ev[1] * 0.71),
+                                 (p[0] - eu[0] * 0.1 + ev[0] * 0.71, p[1] - eu[1] * 0.1 + ev[1] * 0.71), ev)
+        dm.wall("shops_fan", (lo[0] + ev[0] * 0.01, lo[1] + ev[1] * 0.01), (hi[0] + ev[0] * 0.01, hi[1] + ev[1] * 0.01),
+                y_roof + 0.4, y_roof + 1.0)
+        taken.append((p, 1.5))
+    for _ in range(min(5, 1 + int(area // 300))):
+        p = spot(1.2, 0.8, 30)
+        if p:
+            hgt = r.uniform(0.45, 0.9)
+            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
+            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
+            taken.append((p, 0.4))
+
+
 def build_ordinary(mesh, v, ctx, exclude, rng):
     """Walls, street front and roof of a typed volume (see ordinary_configure). Returns its top (m)."""
     o, t = v.ord, v.otype
@@ -15563,6 +15940,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             o["houses"] = row_layout(v, main)
     else:
         front_ids = {id(e) for e in fronts if e["L"] > 2.5}
+    ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t in ("shop", "auto") else None   # shops-auto
     for e in info:
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
         bands = fbands if id(e) in front_ids else obands
@@ -15595,6 +15973,9 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             else:
                 bay = bays.get(band, 2.9)
                 nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
+            if t in ("shop", "auto") and k == 0 and band in (B_SHOP, B_ORD_SHOW) and nb:
+                shops_auto_storey(mesh, ctx, v, e, band, ys[k], ys[k + 1], nb, mat, ent if e is main else None)
+                continue
             vb, vt = band_v(band)
             if nb:
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
@@ -15614,7 +15995,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     if flat:
         build_flat_top(mesh, v, rings_o, y_eave, info, rng)
         if v.mech:
-            add_mech(mesh, v, v.rings, y_eave, rng)
+            add_mech(mesh, v, v.rings, y_eave, rng, kit=shops_auto_roof if t in ("shop", "auto") else None)
         if v.chimneys:
             for e in info:
                 if e["party"] and e["L"] > 6 and r.random() < 0.6:
@@ -15633,7 +16014,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
         apartments_front(mesh, ctx, v, info, fronts, front_ids, ys, fbands, obands, bays, mat, y_eave, rim)
     elif main and t == "shop":
         nbs = max(1, round(main["L"] / 3.2))
-        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors={id(main): nbs // 2})
+        shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, ent=ent)
     elif main and t == "auto":
         a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
         eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
@@ -15671,8 +16052,8 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                     h0 = ys[1] - ys[0]
                     blk_slab(mesh, "stone_cream", blk_at(a, b, (sdoor + 14 / TEX_W) / nbs, nrm), blk_at(a, b, (sdoor + 114 / TEX_W) / nbs, nrm),
                              nrm, ys[1] - h0 * 7 / BAND_H, ys[1] - h0 * 0.8 / BAND_H, 0.1, bottom=True)
-        blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main,
-                      doors={id(main): sdoor} if sdoor is not None else None, gaps=[vgap] if vgap else None)
+        shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main,
+                         doors={id(main): sdoor} if sdoor is not None else None, gaps=[vgap] if vgap else None, ent=ent)
         if o["wide"] and L > 30:
             # stepped, panelled centre of the parapet on the widest frontages
             mc = (a[0] + eu[0] * L / 2 + nrm[0] * 0.1, a[1] + eu[1] * L / 2 + nrm[1] * 0.1)
