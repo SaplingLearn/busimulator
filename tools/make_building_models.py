@@ -12115,13 +12115,13 @@ def landmark_myles(mesh, b, ctx, rng, vols):
         bands = myles_academy_sargent_cilse_bands(v, ys)
         trim = blk_trim(v)
         dm = mesh.detail
-        north = max((e["mid"][1] for e in outer if e["n"][1] > 0.7), default=0.0)
         for e in outer:
             if e["nb"] < 1:
                 continue
-            # every storey on the street fronts (Beacon St, the Bay State Rd line, the Raleigh St end);
-            # the light courts' and the short returns' lower floors only
-            street = e is beacon or e["L"] > 30 or (e["n"][1] > 0.7 and e["mid"][1] > north - 3.0)
+            # every storey on the two street fronts (Beacon St, the Bay State Rd line); every other
+            # face (the Raleigh St end, the light courts, the short returns) its lower floors only,
+            # which keeps the detail tier inside the Kenmore view's triangle budget
+            street = e is beacon or e is bay_state
             for k in range(1, len(ys) - 1):
                 if not street and k > 2:
                     break

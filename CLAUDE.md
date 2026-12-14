@@ -88,7 +88,12 @@ and off again (the bike is left where the player gets off).
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
 - Measured on a real GPU, a busy view goes over budget: 460,000 to 510,000 triangles at Kenmore at
-  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The update loops allocate
+  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The building-detail pass
+  (OPEN-ITEMS g, h, i) added about 19,000 main and 135,000 detail triangles campus-wide; headless at
+  the high preset Kenmore at 18:00 went from 431,000 to 499,000 triangles and the top view from
+  520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views).
+- `landmark_theology` draws some detail-tier window frames floating in the courtyard between Mugar
+  and the Redstone Building (about 6 to 30 m up); it predates the building-detail pass. The update loops allocate
   about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
   30 KB); no frame time is lost to it on a fast machine.
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
