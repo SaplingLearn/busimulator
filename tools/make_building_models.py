@@ -2702,6 +2702,37 @@ PLAIN.update({
 })
 
 
+# ---- morse-cfa-booth flat colours ----
+# Morse Auditorium, College of Fine Arts and Booth Theatre (landmark_morse, landmark_cfa,
+# landmark_booth). Colours from the survey (b5 8a row 102, 8b Type D and row 175), names prefixed morse_.
+PLAIN.update({
+    "morse_marble": (216, 213, 204),     # Morse: salvaged white marble, #D8D5CC (b5 8a, ESTIMATE colour)
+    "morse_marble_dk": (190, 186, 176),  # its base course and the shade side of mouldings
+    "morse_reveal": (172, 168, 158),     # window reveals and soffits in marble, in shade
+    "morse_vine": (78, 107, 60),         # heavy vine, #4E6B3C (b5 8a)
+    "morse_vine_dk": (58, 84, 46),       # the vine's darker, deeper clumps
+    "morse_copper": (111, 143, 122),     # patinated copper dome, #6F8F7A (b5 8a)
+    "morse_copper_dk": (88, 118, 100),   # its ribs and the drum cornice
+    "morse_glass": (40, 48, 58),         # window glass in the deep marble openings
+    "morse_frame": (56, 54, 50),         # dark bronze window frames and door frames
+    "morse_cfa_buff": (191, 174, 146),   # CFA: buff masonry, #BFAE92 (b5 8b Type D)
+    "morse_cfa_trim": (220, 211, 191),   # its cast-stone / terracotta Gothic trim, #DCD3BF
+    "morse_cfa_copper": (94, 127, 110),  # patinated copper lanterns, #5E7F6E
+    "morse_cfa_steel": (58, 58, 56),     # steel window frames and mullions, #3A3A38 (b5 8b auto row)
+    "morse_cfa_lamp": (226, 214, 176),   # lantern glass by day
+    "morse_booth_uhpc": (203, 184, 154), # Booth: UHPC scrim frame, #CBB89A (b5 8b row 175)
+    "morse_booth_uhpc_dk": (122, 110, 94),  # the shade behind its scrim ribs
+    "morse_booth_alu": (138, 143, 147),  # colour-shifting aluminium, base tone #8A8F93
+    "morse_booth_alu_warm": (168, 154, 134),  # its warm shift, #A89A86
+    "morse_booth_alu_cool": (118, 131, 140),  # its cool shift, #76838C
+    "morse_booth_ipe": (107, 74, 50),    # Ipe wood on the south side, fresh #6B4A32
+    "morse_booth_ipe_dk": (82, 56, 38),  # the shadow lines between its boards
+    "morse_booth_ipe_old": (138, 131, 120),  # weathered Ipe, #8A8378 (the louvres)
+    "morse_booth_glass": (69, 85, 92),   # the leaning north glass wall, #45555C
+    "morse_booth_mullion": (52, 56, 60), # its mullions and transoms
+})
+
+
 def material_defs():
     mats = []
     for i, t in enumerate(FACADE_TINTS):
@@ -3930,9 +3961,6 @@ BLK_NOTES = {
     "way/286531247": dict(granite=1.0, consoles=True),
     # [78] 536 Comm Ave "Charlesview" (b5 8a): string courses and a parapet, a stone entrance surround.
     "way/29806578": dict(courses="front"),
-    # [180] CFA, the Admiral Building (b5 8b, 10; OPEN-ITEMS h5): a Tudor-arch display arcade along
-    # the ground floor, capitals as plain blocks, copper lanterns.
-    "way/29680728": dict(arcade=True),
     # [9, 6] 531 Newbury St (facades.json terrace newbury_531_block_north): no retail; stone sill
     # courses at the middle and upper floors, a shallow dark cornice band and a plain brick parapet,
     # black steel grilles over the ground-floor windows, a centred grey-green service door on a
@@ -9505,6 +9533,963 @@ def lmb_curtain(det, storeys, mat, full=4, d=0.14, mw=0.07, upper=True, edge_cap
 
 
 # ------------------------------------------------------------------------------------------------
+# Morse Auditorium, the College of Fine Arts and the Booth Theatre (morse-cfa-booth). Shared small
+# helpers first (prefix morse_cfa_booth_), then one landmark function per building. A wall frame W
+# maps (u metres along the wall from a, y up, o metres out along the outward normal) to a glTF
+# point, W["P"](u, y, o). Close-up pieces go on mesh.detail; anything that makes the outline or is
+# read from across the street stays on the mesh.
+# ------------------------------------------------------------------------------------------------
+
+def morse_cfa_booth_wall(a, b, nrm=None):
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / max(L, 1e-9), (b[1] - a[1]) / max(L, 1e-9))
+    n = nrm or right_normal(a, b)
+
+    def P(u, y, o=0.0):
+        return (a[0] + eu[0] * u + n[0] * o, y, -(a[1] + eu[1] * u + n[1] * o))
+
+    def xy(u, o=0.0):
+        return (a[0] + eu[0] * u + n[0] * o, a[1] + eu[1] * u + n[1] * o)
+    return {"a": a, "b": b, "L": L, "eu": eu, "n": n, "P": P, "xy": xy,
+            "N": (n[0], 0.0, -n[1]), "E": (eu[0], 0.0, -eu[1])}
+
+
+def morse_cfa_booth_face(m, mat, pts, want):
+    """A planar polygon (glTF points) wound to face `want`. The fan starts at pts[0], which stays
+    first, so a star-shaped polygon seen from pts[0] triangulates correctly."""
+    nx = ny = nz = 0.0
+    k = len(pts)
+    for i in range(k):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % k]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    if nx * want[0] + ny * want[1] + nz * want[2] < 0:
+        pts = [pts[0]] + pts[1:][::-1]
+    m.face(mat, pts)
+
+
+def morse_cfa_booth_dir(W, du, dy, do=0.0):
+    """A glTF direction from wall-space components."""
+    E, N = W["E"], W["N"]
+    return (E[0] * du + N[0] * do, dy, E[2] * du + N[2] * do)
+
+
+def morse_cfa_booth_block(m, W, mat, u0, u1, y0, y1, o0, o1, faces="fudlr", void=False):
+    """An axis-aligned block in wall space; `faces` picks front, up, down, left and right. A void
+    (an opening's reveals) has its faces turned inward."""
+    if u1 - u0 < 1e-4 or y1 - y0 < 1e-4 or o1 - o0 < 1e-4:
+        return
+    P, N, E = W["P"], W["N"], W["E"]
+    sg = -1.0 if void else 1.0
+
+    def f(m_, mat_, pts, want):
+        morse_cfa_booth_face(m_, mat_, pts, (want[0] * sg, want[1] * sg, want[2] * sg))
+    if "f" in faces:
+        f(m, mat, [P(u0, y0, o1), P(u1, y0, o1), P(u1, y1, o1), P(u0, y1, o1)], N)
+    if "u" in faces:
+        f(m, mat, [P(u0, y1, o0), P(u1, y1, o0), P(u1, y1, o1), P(u0, y1, o1)], (0.0, 1.0, 0.0))
+    if "d" in faces:
+        f(m, mat, [P(u0, y0, o0), P(u1, y0, o0), P(u1, y0, o1), P(u0, y0, o1)], (0.0, -1.0, 0.0))
+    if "l" in faces:
+        f(m, mat, [P(u0, y0, o0), P(u0, y1, o0), P(u0, y1, o1), P(u0, y0, o1)], (-E[0], 0.0, -E[2]))
+    if "r" in faces:
+        f(m, mat, [P(u1, y0, o0), P(u1, y1, o0), P(u1, y1, o1), P(u1, y0, o1)], E)
+
+
+def morse_cfa_booth_plate(m, W, mat, uy, o):
+    """A flat polygon given in (u, y) on the plane o, facing out."""
+    morse_cfa_booth_face(m, mat, [W["P"](u, y, o) for u, y in uy], W["N"])
+
+
+def morse_cfa_booth_curve_face(m, W, mat, pts, o0, o1, inward):
+    """The faces swept by a (u, y) polyline from plane o0 to plane o1 (an arch's soffit, a moulding's
+    edge): each segment faces its left normal if `inward`, else its right normal."""
+    P = W["P"]
+    for (u0, y0), (u1, y1) in zip(pts, pts[1:]):
+        du, dy = u1 - u0, y1 - y0
+        want = morse_cfa_booth_dir(W, dy, -du) if inward else morse_cfa_booth_dir(W, -dy, du)
+        morse_cfa_booth_face(m, mat, [P(u0, y0, o0), P(u1, y1, o0), P(u1, y1, o1), P(u0, y0, o1)], want)
+
+
+def morse_cfa_booth_band(m, W, mat, inner, outer, o):
+    """A flat band between two (u, y) polylines of equal length (an arch ring), on the plane o."""
+    for i in range(len(inner) - 1):
+        morse_cfa_booth_plate(m, W, mat, [inner[i], inner[i + 1], outer[i + 1], outer[i]], o)
+
+
+def morse_cfa_booth_round(uc, hw, spring, k=6):
+    """A round (semicircular) head over uc +- hw from `spring`: (u, y) left spring to right spring."""
+    return [(uc - hw * math.cos(math.pi * j / k), spring + hw * math.sin(math.pi * j / k)) for j in range(k + 1)]
+
+
+def morse_cfa_booth_tudor(uc, hw, spring, rise, r1=0.32, alpha=58.0, k1=2, k2=3):
+    """A four-centred (Tudor) arch over uc +- hw from `spring`, `rise` m high at its point: small
+    arcs of radius r1 * hw at the springs turning alpha degrees, then two flat arcs meeting at the
+    apex. (u, y) points from the left spring to the right one."""
+    r = r1 * hw
+    al = math.radians(alpha)
+    c1 = (uc - hw + r, spring)
+    J = (c1[0] - r * math.cos(al), spring + r * math.sin(al))
+    A = (uc, spring + rise)
+    d = (math.cos(al), -math.sin(al))
+    ax, ay = A[0] - J[0], A[1] - J[1]
+    dot = ax * d[0] + ay * d[1]
+    left = [(c1[0] - r * math.cos(al * j / k1), spring + r * math.sin(al * j / k1)) for j in range(k1 + 1)]
+    if dot > 1e-6:
+        R = (ax * ax + ay * ay) / (2 * dot)
+        c2 = (J[0] + R * d[0], J[1] + R * d[1])
+        t0 = math.atan2(J[1] - c2[1], J[0] - c2[0])
+        t1 = math.atan2(A[1] - c2[1], A[0] - c2[0])
+        left += [(c2[0] + R * math.cos(t0 + (t1 - t0) * j / k2), c2[1] + R * math.sin(t0 + (t1 - t0) * j / k2))
+                 for j in range(1, k2 + 1)]
+    else:
+        left.append(A)
+    right = [(2 * uc - u, y) for u, y in reversed(left[:-1])]
+    return left + right
+
+
+def morse_cfa_booth_offset_curve(pts, d):
+    """A (u, y) polyline moved d to its left (outward for an arch drawn left to right)."""
+    out = []
+    n = len(pts)
+    for i in range(n):
+        p0, p1 = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
+        du, dy = p1[0] - p0[0], p1[1] - p0[1]
+        L = math.hypot(du, dy) or 1.0
+        out.append((pts[i][0] - dy / L * d, pts[i][1] + du / L * d))
+    return out
+
+
+def morse_cfa_booth_lit(ctx, pts, mat, spans):
+    """A lit-window quad (4 glTF points, wound to face out) with its schedule (on, off) spans."""
+    if ctx.lit is None:
+        return
+    for on, off in spans:
+        ctx.lit.face(mat, pts, [(on, off)] * 4)
+
+
+def morse_cfa_booth_lit_plate(ctx, W, uy, o, mat, spans):
+    """A lit quad on a wall plane, given as four (u, y) points counter-clockwise seen from outside."""
+    morse_cfa_booth_lit(ctx, [W["P"](u, y, o) for u, y in uy], mat, spans)
+
+
+def morse_cfa_booth_rings(v, ctx, exclude, out=None):
+    """Party flags per edge (party_edges) and the rings moved out to the model's wall line (shared
+    walls stay just inside the footprint, as build_volume does)."""
+    v.party = True
+    flags = party_edges(v, ctx, exclude)
+    d = wall_out(v.top) if out is None else out
+    rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else d for f in fl]) for r, fl in zip(v.rings, flags)]
+    return flags, rings_o
+
+
+def morse_cfa_booth_cornice(m, ring_o, flags, y0, y1, proj, mat):
+    """A projecting cornice or string course round a ring: front, soffit and top; none on shared walls."""
+    ring_c = offset_ring_var(ring_o, [0.0 if f[2] else proj for f in flags])
+    n = len(ring_o)
+    for i in range(n):
+        j = (i + 1) % n
+        if flags[i][2] or dist(ring_o[i], ring_o[j]) < 0.05:
+            continue
+        a, b, ca, cb = ring_o[i], ring_o[j], ring_c[i], ring_c[j]
+        m.wall(mat, ca, cb, y0, y1)
+        m.face(mat, [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (cb[0], y0, -cb[1]), (ca[0], y0, -ca[1])])
+        m.face(mat, [(ca[0], y1, -ca[1]), (cb[0], y1, -cb[1]), (b[0], y1, -b[1]), (a[0], y1, -a[1])])
+
+
+def morse_cfa_booth_parapet(m, ring_raw, ring_o, flags, y_roof, top, wall_mat, cap_mat, roof_mat, cap=0.08, cap_h=0.16):
+    """A parapet from y_roof to top on the wall line, a coping cap_h deep standing cap m proud, its
+    inner face back at the footprint, and the roof slab."""
+    n = len(ring_o)
+    ring_cap = offset_ring_var(ring_o, [0.0 if f[2] else cap for f in flags])
+    for i in range(n):
+        j = (i + 1) % n
+        if dist(ring_o[i], ring_o[j]) < 0.05:
+            continue
+        a, b, ia, ib = ring_o[i], ring_o[j], ring_raw[i], ring_raw[j]
+        if not flags[i][2]:
+            m.wall(wall_mat, a, b, y_roof, top - cap_h)
+            ca, cb = ring_cap[i], ring_cap[j]
+            m.wall(cap_mat, ca, cb, top - cap_h, top)
+            m.face(cap_mat, [(a[0], top - cap_h, -a[1]), (b[0], top - cap_h, -b[1]), (cb[0], top - cap_h, -cb[1]), (ca[0], top - cap_h, -ca[1])])
+            m.face(cap_mat, [(ca[0], top, -ca[1]), (cb[0], top, -cb[1]), (ib[0], top, -ib[1]), (ia[0], top, -ia[1])])
+            m.wall(wall_mat, ib, ia, y_roof, top)
+    m.flat(roof_mat, [offset_ring_var(ring_raw, [-SHARED_INSET if f[2] else 0.0 for f in flags])], y_roof, True)
+
+
+# ---- Morse Auditorium (602 Comm Ave at the Blandford St corner; b5 8a row 102, OPEN-ITEMS h4) ------
+# Built as Temple Israel (Clarence H. Blackall, 1906): a three-level mass of salvaged white marble
+# under heavy vine, with a green copper dome, the only dome on the stretch. Portico, window
+# pattern and bay count are NOT RESOLVED: the openings follow the generic limestone bay (3.3 m) as
+# round-headed windows, and no portico is drawn.
+MORSE_BAY = 3.3              # generic limestone bay (STYLES); the survey gives no bay count
+MORSE_CORNER = 1.2           # plain corner piers (ESTIMATE)
+MORSE_RECESS = 0.32          # how deep the glass sits behind the marble face (ESTIMATE)
+# Per level: (sill, spring of the round head, half width), all ESTIMATE within B+3 ~12 m (b5 8a).
+MORSE_WINDOWS = ((0.9, 3.15, 0.62), (5.35, 6.95, 0.55), (8.45, 9.9, 0.5))
+MORSE_LINES = (4.55, 7.95)   # string courses between the levels (ESTIMATE)
+MORSE_CORNICE = (10.95, 11.45, 0.42)   # bottom, top, projection (ESTIMATE)
+MORSE_TOP = 12.0             # parapet top: the survey's "B+3 ~12 m" mass
+# Dome on a drum, centred on the mass: radius, drum top, dome springing, apex. The apex is the
+# survey's 15.8 m ("B+3 ~12 m vs OSM 15.8: the dome and drum"); the radius and drum are ESTIMATE.
+MORSE_DOME = (5.6, 12.75, 13.0, 15.8)
+MORSE_DOOR = (0.95, 2.75)    # Comm Ave door: half width, spring of its round head (ESTIMATE)
+MORSE_VINE = {"north": 0.85, "east": 0.85}  # share of piers carrying vine on the two street faces
+MORSE_VINE_REST = 0.45       # elsewhere
+
+
+def morse_cfa_booth_morse_openings(L, front, floor):
+    """The openings of one level of one wall: [(u centre, half width, sill, spring)]."""
+    span = L - 2 * MORSE_CORNER
+    if span < 2.0:
+        return []
+    nb = max(1, int(round(span / MORSE_BAY)))
+    sill, spring, hw = MORSE_WINDOWS[floor]
+    out = []
+    for i in range(nb):
+        uc = MORSE_CORNER + (i + 0.5) * span / nb
+        out.append((uc, hw, sill, spring))
+    if front and floor == 0 and out:
+        k = min(range(len(out)), key=lambda i: abs(out[i][0] - L / 2))
+        out[k] = (out[k][0], MORSE_DOOR[0], 0.0, MORSE_DOOR[1])
+    return out
+
+
+def morse_cfa_booth_morse_wall(mesh, ctx, v, W, front, rng, face_name):
+    """One marble wall with deep round-headed openings, their surrounds (close up), glass, lit
+    quads and vine on the piers and between the levels."""
+    P, L = W["P"], W["L"]
+    dm = mesh.detail
+    R = MORSE_RECESS
+    levels = [morse_cfa_booth_morse_openings(L, front, f) for f in range(3)]
+    # the wall face, level by level: full strips between the levels, piers and arch corners beside
+    # the openings
+    y = -0.2
+    for f, ops in enumerate(levels):
+        if not ops:
+            continue
+        z0 = min(o[2] for o in ops)
+        z1 = max(o[3] + o[1] for o in ops)
+        if z0 > y:
+            morse_cfa_booth_plate(mesh, W, "morse_marble", [(0, y), (L, y), (L, z0), (0, z0)], 0.0)
+        u = 0.0
+        for uc, hw, sill, spring in ops:
+            u0, u1, top = uc - hw, uc + hw, spring + hw
+            morse_cfa_booth_plate(mesh, W, "morse_marble", [(u, z0), (u0, z0), (u0, z1), (u, z1)], 0.0)
+            if sill > z0:
+                morse_cfa_booth_plate(mesh, W, "morse_marble", [(u0, z0), (u1, z0), (u1, sill), (u0, sill)], 0.0)
+            if top < z1:
+                morse_cfa_booth_plate(mesh, W, "morse_marble", [(u0, top), (u1, top), (u1, z1), (u0, z1)], 0.0)
+            head = morse_cfa_booth_round(uc, hw, spring)
+            half = len(head) // 2
+            morse_cfa_booth_plate(mesh, W, "morse_marble", [(u0, top)] + head[:half + 1], 0.0)
+            morse_cfa_booth_plate(mesh, W, "morse_marble", [(u1, top)] + head[half:][::-1], 0.0)
+            # reveals: jambs, sill, the round head's soffit; the glass at the back
+            morse_cfa_booth_block(mesh, W, "morse_reveal", u0, u1, sill, spring, -R, 0.0, faces="lrd" if sill > 0.05 else "lr", void=True)
+            morse_cfa_booth_curve_face(mesh, W, "morse_reveal", head, -R, 0.0, True)
+            glass = [(u0, sill), (u1, sill)] + head[::-1]
+            morse_cfa_booth_plate(mesh, W, "morse_glass", glass, -R)
+            u = u1
+        morse_cfa_booth_plate(mesh, W, "morse_marble", [(u, z0), (L, z0), (L, z1), (u, z1)], 0.0)
+        y = z1
+    morse_cfa_booth_plate(mesh, W, "morse_marble", [(0, y), (L, y), (L, MORSE_CORNICE[0]), (0, MORSE_CORNICE[0])], 0.0)
+    # close up: an architrave round each opening, a projecting sill, a keystone, the glazing bars;
+    # the Comm Ave door gets two leaves under a glazed fanlight
+    for f, ops in enumerate(levels):
+        for uc, hw, sill, spring in ops:
+            u0, u1 = uc - hw, uc + hw
+            door = sill < 0.05
+            w = 0.2 if door else 0.15
+            head = morse_cfa_booth_round(uc, hw, spring)
+            ring = morse_cfa_booth_round(uc, hw + w, spring)
+            morse_cfa_booth_block(dm, W, "morse_marble", u0 - w, u0, sill if not door else -0.2, spring, 0.0, 0.09, faces="flr")
+            morse_cfa_booth_block(dm, W, "morse_marble", u1, u1 + w, sill if not door else -0.2, spring, 0.0, 0.09, faces="flr")
+            morse_cfa_booth_band(dm, W, "morse_marble", head, ring, 0.09)
+            morse_cfa_booth_curve_face(dm, W, "morse_marble_dk", ring, 0.0, 0.09, False)
+            morse_cfa_booth_block(dm, W, "morse_marble_dk", uc - 0.13, uc + 0.13, spring + hw - 0.05, spring + hw + w + 0.08, 0.0, 0.13, faces="fud")
+            if not door:
+                morse_cfa_booth_block(dm, W, "morse_marble", u0 - w - 0.08, u1 + w + 0.08, sill - 0.14, sill, 0.0, 0.13)
+                morse_cfa_booth_block(dm, W, "morse_frame", uc - 0.035, uc + 0.035, sill, spring + hw, -R, -R + 0.06, faces="flr")
+                morse_cfa_booth_block(dm, W, "morse_frame", u0, u1, spring - 0.03, spring + 0.03, -R, -R + 0.06, faces="fud")
+            else:
+                for s in (-1, 1):
+                    morse_cfa_booth_block(dm, W, "door", min(uc, uc + s * (hw - 0.06)), max(uc, uc + s * (hw - 0.06)), 0.0,
+                                          spring - 0.05, -R, -R + 0.05, faces="f")
+                    morse_cfa_booth_block(dm, W, "morse_frame", uc + s * hw * 0.5 - 0.05, uc + s * hw * 0.5 + 0.05, 1.05, 1.15,
+                                          -R + 0.05, -R + 0.08, faces="fud")
+                morse_cfa_booth_block(dm, W, "morse_frame", u0, u1, spring - 0.05, spring + 0.05, -R, -R + 0.08, faces="fud")
+                morse_cfa_booth_block(dm, W, "morse_frame", uc - 0.03, uc + 0.03, 0.0, spring, -R + 0.05, -R + 0.08, faces="f")
+            # lit after dark (an auditorium: most windows lit for an evening event), at the glass plane
+            if rng.random() < 0.7:
+                on, off = 16.4 + rng.random() * 0.8, 21.5 + rng.random() * 1.5
+                o = -R + 0.07
+                lo = 0.05
+                if not door:
+                    morse_cfa_booth_lit_plate(ctx, W, [(u0 + 0.04, sill + lo), (u1 - 0.04, sill + lo), (u1 - 0.04, spring), (u0 + 0.04, spring)],
+                                              o, "lit_warm", [(on, off)])
+                morse_cfa_booth_lit_plate(ctx, W, [(u0 + 0.04, spring), (u1 - 0.04, spring), (uc + hw * 0.5, spring + hw * 0.82),
+                                                   (uc - hw * 0.5, spring + hw * 0.82)], o, "lit_warm", [(on, off)])
+    # string courses between the levels (close up) and a base course of darker marble
+    for y in MORSE_LINES:
+        morse_cfa_booth_block(dm, W, "morse_marble", 0.0, L, y - 0.1, y + 0.12, 0.0, 0.1, faces="fud")
+    door_ops = [o for o in levels[0] if o[2] < 0.05]
+    u = 0.0
+    for uc, hw, _, _ in sorted(door_ops) + [(L + 10.0, 0.0, 0, 0)]:
+        e = min(L, uc - hw - 0.2)
+        if e > u:
+            morse_cfa_booth_block(mesh, W, "morse_marble_dk", u, e, -0.2, 0.62, 0.0, 0.08, faces="fu")
+        u = uc + hw + 0.2
+    # vine: irregular green masses climbing the piers from the ground and spreading along the strips
+    # between the levels, built from overlapping blobs kept clear of the openings, darker clumps on
+    # top (flat colour patches on the wall)
+    share = MORSE_VINE.get(face_name, MORSE_VINE_REST)
+    cols = []
+    u = 0.0
+    centres = [o[0] for o in levels[0]]
+    for i, uc in enumerate(centres):
+        hw = max(lv[i][1] for lv in levels if len(lv) > i)
+        cols.append((u + 0.04 if u > 0 else 0.12, uc - hw - 0.24))
+        u = uc + hw + 0.24
+    cols.append((u + 0.04, L - 0.12))
+    strips = [(MORSE_WINDOWS[0][1] + MORSE_WINDOWS[0][2] + 0.26, MORSE_WINDOWS[1][0] - 0.18),
+              (MORSE_WINDOWS[1][1] + MORSE_WINDOWS[1][2] + 0.26, MORSE_WINDOWS[2][0] - 0.18),
+              (MORSE_WINDOWS[2][1] + MORSE_WINDOWS[2][2] + 0.26, MORSE_CORNICE[0] - 0.05)]
+    for ci, (c0, c1) in enumerate(cols):
+        if c1 - c0 < 0.4 or rng.random() > share:
+            continue
+        hgt = 2.5 + rng.random() * 8.5
+        cu, half = (c0 + c1) / 2, (c1 - c0) / 2
+        y = 0.25
+        while y < hgt:
+            # wider low down, narrowing as it climbs
+            rx = half * (1.0 - 0.3 * y / 11.0) * rng.uniform(0.75, 1.0)
+            ry = rng.uniform(0.35, 0.6)
+            morse_cfa_booth_morse_blob(mesh, W, "morse_vine", cu + rng.uniform(-0.1, 0.1) * half, y, rx, ry,
+                                       (c0, c1), None, 0.11, rng)
+            if rng.random() < 0.3:
+                morse_cfa_booth_morse_blob(mesh, W, "morse_vine_dk", cu + rng.uniform(-0.4, 0.4) * half, y + 0.1,
+                                           rx * 0.45, ry * 0.6, (c0, c1), None, 0.125, rng)
+            y += ry * 1.1
+        # spreading along the strips it reaches, both ways, thinning out
+        for s0, s1 in strips:
+            if hgt < s0 + 0.1 or rng.random() > 0.7:
+                continue
+            sm, sh = (s0 + s1) / 2, (s1 - s0) / 2
+            for dirn in (-1, 1):
+                ext = rng.uniform(0.6, 3.5)
+                uu = cu
+                while abs(uu - cu) < ext:
+                    k = 1.0 - abs(uu - cu) / (ext + 0.5)
+                    rx = rng.uniform(0.35, 0.6)
+                    morse_cfa_booth_morse_blob(mesh, W, "morse_vine", uu, sm + rng.uniform(-0.2, 0.2) * sh, rx,
+                                               sh * (0.6 + 0.4 * k), (0.12, L - 0.12), (s0, s1), 0.112, rng)
+                    uu += dirn * rx * 1.2
+
+
+def morse_cfa_booth_morse_blob(mesh, W, mat, uc, yc, rx, ry, ulim, ylim, o, rng, k=7):
+    """One irregular leafy blob (a star-shaped polygon) at (uc, yc), clipped to the u range ulim
+    and the y range ylim (the clear wall between the openings)."""
+    pts = [(uc, yc)]
+    for j in range(k + 1):
+        t = 2 * math.pi * (j % k) / k + 0.3
+        r = rng.uniform(0.7, 1.15)
+        u = uc + rx * r * math.cos(t)
+        y = yc + ry * r * math.sin(t)
+        u = min(max(u, ulim[0]), ulim[1])
+        if ylim:
+            y = min(max(y, ylim[0]), ylim[1])
+        pts.append((u, max(0.0, y)))
+    pts[-1] = pts[1]       # closes the fan round the centre
+    morse_cfa_booth_plate(mesh, W, mat, pts, o)
+
+
+def landmark_morse(mesh, b, ctx, rng, vols):
+    """Morse Auditorium (b5 8a row 102; OPEN-ITEMS h4): a three-level mass of white marble
+    (#D8D5CC) to ~12 m, deep round-headed openings with marble architraves, heavy vine (#4E6B3C)
+    on the two street faces of the Blandford St corner, a marble cornice and parapet, and a green
+    copper dome (#6F8F7A) on a drum rising to 15.8 m."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.top = MORSE_TOP
+        v.rings = [oriented(clean_ring(r, 0.3, 0.06), ri == 0) for ri, r in enumerate(v.rings)]
+        flags, rings_o = morse_cfa_booth_rings(v, ctx, exclude)
+        y_roof = MORSE_CORNICE[1]
+        for ri, (raw, ro, fl) in enumerate(zip(v.rings, rings_o, flags)):
+            n = len(ro)
+            # the street fronts: Comm Ave (north) carries the door
+            fronts = []
+            for i in range(n):
+                a, bb = ro[i], ro[(i + 1) % n]
+                if dist(a, bb) < 0.3:
+                    continue
+                nrm = right_normal(raw[i], raw[(i + 1) % n])
+                W = morse_cfa_booth_wall(a, bb, nrm)
+                if fl[i][0] or ri:
+                    mesh.wall("morse_marble", a, bb, -0.2, MORSE_CORNICE[0])
+                    continue
+                name = "north" if nrm[1] > 0.7 else "east" if nrm[0] > 0.7 else "other"
+                fronts.append((name, W))
+            front = max((W for nm, W in fronts if nm == "north"), key=lambda W: W["L"], default=None) if vi == 0 else None
+            for name, W in fronts:
+                morse_cfa_booth_morse_wall(mesh, ctx, v, W, W is front, rng, name)
+            # corner piers standing a little proud on the open corners (the outline from across the street)
+            for i in range(n):
+                if fl[i][0] or fl[i - 1][0] or ri:
+                    continue
+                p = ro[i]
+                n0 = right_normal(raw[i - 1], raw[i])
+                n1 = right_normal(raw[i], raw[(i + 1) % n])
+                if n0[0] * n1[0] + n0[1] * n1[1] > 0.5:
+                    continue
+                for nn, (q0, q1) in ((n0, (ro[i - 1], p)), (n1, (p, ro[(i + 1) % n]))):
+                    W = morse_cfa_booth_wall(q0, q1, nn)
+                    if W["L"] < 2 * MORSE_CORNER:
+                        continue
+                    u0, u1 = (W["L"] - MORSE_CORNER * 0.75, W["L"]) if q1 is p else (0.0, MORSE_CORNER * 0.75)
+                    morse_cfa_booth_block(mesh, W, "morse_marble", u0, u1, 0.62, MORSE_CORNICE[0], 0.0, 0.07, faces="flr")
+            morse_cfa_booth_cornice(mesh, ro, fl, MORSE_CORNICE[0], MORSE_CORNICE[1], MORSE_CORNICE[2], "morse_marble")
+            morse_cfa_booth_cornice(mesh, ro, fl, MORSE_CORNICE[0] - 0.3, MORSE_CORNICE[0], MORSE_CORNICE[2] * 0.45, "morse_marble_dk")
+            morse_cfa_booth_parapet(mesh, raw, ro, fl, y_roof, MORSE_TOP, "morse_marble", "morse_marble", "roof_gravel")
+        ctx.record(v.rings[0], 0.0, MORSE_TOP)
+        top = max(top, MORSE_TOP)
+        if vi:
+            continue
+        # the dome: a drum with small windows, a copper cornice, a shallow copper dome with ribs
+        R, y_drum, y_dome, y_apex = MORSE_DOME
+        c = ring_centroid(v.rings[0])
+        K = 20
+        ang = [2 * math.pi * k / K for k in range(K)]
+        drum = [(c[0] + R * math.cos(t), c[1] + R * math.sin(t)) for t in ang]
+        for k in range(K):
+            p, q = drum[k], drum[(k + 1) % K]
+            mesh.wall("morse_marble", p, q, y_roof - 0.1, y_drum)
+            if k % 2 == 0:
+                W = morse_cfa_booth_wall(p, q)
+                morse_cfa_booth_block(mesh, W, "morse_glass", W["L"] * 0.3, W["L"] * 0.7, y_roof + 0.25, y_drum - 0.25, 0.0, 0.03, faces="f")
+                if rng.random() < 0.6:
+                    morse_cfa_booth_lit_plate(ctx, W, [(W["L"] * 0.3, y_roof + 0.25), (W["L"] * 0.7, y_roof + 0.25),
+                                                       (W["L"] * 0.7, y_drum - 0.25), (W["L"] * 0.3, y_drum - 0.25)], 0.05,
+                                              "lit_warm", [(16.6, 22.0)])
+        ring_c = [(c[0] + (R + 0.28) * math.cos(t), c[1] + (R + 0.28) * math.sin(t)) for t in ang]
+        mesh.prism("morse_copper_dk", ring_c, y_drum, y_dome, top_mat="morse_copper_dk", bottom=True)
+        J = 6
+        prof = [(R * math.cos(math.pi / 2 * j / J), y_dome + (y_apex - y_dome) * math.sin(math.pi / 2 * j / J)) for j in range(J + 1)]
+        apex = (c[0], y_apex, -c[1])
+        for k in range(K):
+            t0, t1 = ang[k], ang[(k + 1) % K] if k + 1 < K else 2 * math.pi
+            for j in range(J):
+                (r0, h0), (r1, h1) = prof[j], prof[j + 1]
+                p00 = (c[0] + r0 * math.cos(t0), h0, -(c[1] + r0 * math.sin(t0)))
+                p01 = (c[0] + r0 * math.cos(t1), h0, -(c[1] + r0 * math.sin(t1)))
+                if j == J - 1:
+                    morse_cfa_booth_face(mesh, "morse_copper", [p00, p01, apex], (math.cos((t0 + t1) / 2), 1.0, -math.sin((t0 + t1) / 2)))
+                    continue
+                p11 = (c[0] + r1 * math.cos(t1), h1, -(c[1] + r1 * math.sin(t1)))
+                p10 = (c[0] + r1 * math.cos(t0), h1, -(c[1] + r1 * math.sin(t0)))
+                morse_cfa_booth_face(mesh, "morse_copper", [p00, p01, p11, p10], (math.cos((t0 + t1) / 2), 0.5, -math.sin((t0 + t1) / 2)))
+        # ribs: a low ridge up every other seam
+        for k in range(0, K, 2):
+            t = ang[k]
+            pts = []
+            for j in range(J):
+                rr, hh = prof[j]
+                phi = math.pi / 2 * j / J
+                dt = 0.07 / max(rr, 0.4)
+                pts.append([(c[0] + rr * math.cos(t + s_ * dt) + (0.09 * math.cos(phi) * math.cos(t) if s_ == 0 else 0.0),
+                             hh + (0.09 * math.sin(phi) if s_ == 0 else 0.0),
+                             -(c[1] + rr * math.sin(t + s_ * dt) + (0.09 * math.cos(phi) * math.sin(t) if s_ == 0 else 0.0)))
+                            for s_ in (-1, 0, 1)])
+            for j in range(J - 1):
+                for s_ in (0, 1):
+                    q = [pts[j][s_], pts[j][s_ + 1], pts[j + 1][s_ + 1], pts[j + 1][s_]]
+                    morse_cfa_booth_face(mesh, "morse_copper_dk", q, (math.cos(t), 0.6, -math.sin(t)))
+        ctx.record(drum, y_roof, y_apex)
+        top = max(top, y_apex)
+    return top
+
+
+# ---- College of Fine Arts, the Admiral Building (855 Comm Ave; b5 8b Type D, row 180, OPEN-ITEMS h5) --
+# Built for Noyes Buick (Arthur Bowditch, 1919), "industrialized English Perpendicular Gothic"
+# (SAH): a ground-floor Tudor-arch display arcade with carved capitals, rosettes and shields and
+# copper lanterns, very large studio windows above, buff masonry #BFAE92 with cast-stone trim
+# #DCD3BF (b5 8b). The carving is drawn as plain blocks; no figures. Bay widths are NOT RESOLVED,
+# so the arcade keeps the generic bay the building already had (one arch per 3.6 m bay).
+CFA_BAY = 3.6            # the generic pass's bay (bay widths NOT RESOLVED)
+CFA_LEVELS = 5           # B+5, 81 ft (READ): five storeys above grade, "4.9 m showroom floors"
+CFA_RECESS = 0.5         # the display glass set behind the arcade's pier faces (ESTIMATE)
+CFA_PIER = 0.36          # half width of an arcade pier (ESTIMATE)
+CFA_ARCH = (3.15, 1.0)   # arches spring at 3.15 m and rise 1.0 m to their point (ESTIMATE)
+CFA_UPPER_PIER = 0.3     # half width of the pier strips between the upper bays (ESTIMATE)
+CFA_LANTERN = (2.15, 2.75, 0.52)  # lantern body bottom, top, and how far out from the pier (ESTIMATE)
+
+
+def morse_cfa_booth_cfa_frames(dm, W, y0, y1, nb, trim, steel):
+    """Close up, round each painted B_TERRACOTTA studio window of one storey (frame 24..104 x
+    10..52 px, glass 28..100 x 14..48, mullions at 50 and 77, a transom at 31, a drip mould at rows
+    4..9 and a sill at 52): steel frame and bars proud of the lit quad, a cast-stone hood and sill."""
+    h = y1 - y0
+    w = W["L"] / nb
+
+    def U(j, x):
+        return (j + x / TEX_W) * w
+
+    def Y(row):
+        return y1 - h * row / BAND_H
+    B = morse_cfa_booth_block
+    for j in range(nb):
+        B(dm, W, steel, U(j, 24), U(j, 28), Y(48), Y(14), 0.0, 0.16, faces="flr")
+        B(dm, W, steel, U(j, 100), U(j, 104), Y(48), Y(14), 0.0, 0.16, faces="flr")
+        B(dm, W, steel, U(j, 24), U(j, 104), Y(14), Y(10), 0.0, 0.16, faces="fd")
+        B(dm, W, steel, U(j, 24), U(j, 104), Y(52), Y(48), 0.0, 0.16, faces="fu")
+        for x in (50, 77):
+            B(dm, W, steel, U(j, x - 1), U(j, x + 1), Y(48), Y(14), 0.0, 0.145, faces="flr")
+        B(dm, W, steel, U(j, 28), U(j, 100), Y(31.75), Y(30.25), 0.0, 0.145, faces="fud")
+        B(dm, W, trim, U(j, 18), U(j, 110), Y(9), Y(4), 0.0, 0.13, faces="fudlr")
+        for x0, x1 in ((18, 20.5), (107.5, 110)):
+            B(dm, W, trim, U(j, x0), U(j, x1), Y(13), Y(9), 0.0, 0.11, faces="fdlr")
+        B(dm, W, trim, U(j, 20), U(j, 108), Y(54.5), Y(52), 0.0, 0.13, faces="fudlr")
+
+
+def morse_cfa_booth_lantern(dm, ctx, W, u, rng):
+    """A copper lantern on a bracket off an arcade pier (patinated copper #5E7F6E, b5 8b), lit after
+    dark: corner posts, glass sides, a base and a pyramid cap."""
+    y0, y1, out = CFA_LANTERN
+    o0 = 0.1
+    B = morse_cfa_booth_block
+    cu = "morse_cfa_copper"
+    hs = 0.15
+    # the bracket: an arm from the pier to over the lantern, a short drop rod
+    B(dm, W, cu, u - 0.03, u + 0.03, y1 + 0.24, y1 + 0.3, o0, out + 0.03, faces="fudlr")
+    B(dm, W, cu, u - 0.03, u + 0.03, y1 + 0.2, y1 + 0.24, out - 0.03, out + 0.03, faces="flr")
+    B(dm, W, cu, u - 0.05, u + 0.05, y1 - 0.15, y1 + 0.3, o0, o0 + 0.04, faces="flr")
+    # base, posts, glass, cap
+    B(dm, W, cu, u - hs - 0.03, u + hs + 0.03, y0 - 0.06, y0, out - hs - 0.03, out + hs + 0.03, faces="fudlr")
+    for su in (-1, 1):
+        for so in (-1, 1):
+            B(dm, W, cu, u + su * hs - 0.025, u + su * hs + 0.025, y0, y1, out + so * hs - 0.025, out + so * hs + 0.025, faces="fudlr")
+    B(dm, W, "morse_cfa_lamp", u - hs, u + hs, y0, y1, out - hs, out + hs, faces="flr")
+    P = W["P"]
+    apex = P(u, y1 + 0.2, out)
+    c = [P(u - hs - 0.05, y1, out - hs - 0.05), P(u + hs + 0.05, y1, out - hs - 0.05),
+         P(u + hs + 0.05, y1, out + hs + 0.05), P(u - hs - 0.05, y1, out + hs + 0.05)]
+    for k in range(4):
+        mx = ((c[k][0] + c[(k + 1) % 4][0]) / 2 - apex[0], 0.4, (c[k][2] + c[(k + 1) % 4][2]) / 2 - apex[2])
+        morse_cfa_booth_face(dm, cu, [c[k], c[(k + 1) % 4], apex], mx)
+    morse_cfa_booth_face(dm, cu, c, (0.0, -1.0, 0.0))
+    # lit from dusk (the glass sides, a hair outside them)
+    on = 16.4 + rng.random() * 0.3
+    e = 0.006
+    sides = [((u - hs, out + hs + e), (u + hs, out + hs + e)), ((u + hs + e, out + hs), (u + hs + e, out - hs)),
+             ((u - hs - e, out - hs), (u - hs - e, out + hs))]
+    for (ua, oa), (ub, ob) in sides:
+        morse_cfa_booth_lit(ctx, [P(ua, y0 + 0.03, oa), P(ub, y0 + 0.03, ob), P(ub, y1 - 0.03, ob), P(ua, y1 - 0.03, oa)],
+                            "lit_warm", [(on, 30.5)])
+
+
+def morse_cfa_booth_cfa_arcade(mesh, ctx, v, W, y_g, nb, rng):
+    """The Tudor-arch display arcade along the Comm Ave front: display glass set back behind piers
+    with plain capital blocks, four-centred arches with a cast-stone ring and soffit, buff
+    spandrels with plain rosettes, a copper lantern on every other pier, a door in the middle bay."""
+    P, L = W["P"], W["L"]
+    dm = mesh.detail
+    R = CFA_RECESS
+    w = L / nb
+    spring, rise = CFA_ARCH
+    B = morse_cfa_booth_block
+    trim, buff = "morse_cfa_trim", "morse_cfa_buff"
+    # the display storey set back: the painted showroom glass (B_ORD_SHOW) and its lit quads
+    a_r, b_r = W["xy"](0.0, -R), W["xy"](L, -R)
+    vb, vt = band_v(B_ORD_SHOW)
+    mesh.wall("facade_0", a_r, b_r, -0.2, y_g, (0.0, float(nb), vb, vt))
+    light_windows(ctx, v, B_ORD_SHOW, a_r, b_r, -0.2, y_g, nb, W["n"], out=0.12, floor=0)
+    piers = []
+    for i in range(nb + 1):
+        u = i * w
+        u0, u1 = max(0.0, u - CFA_PIER), min(L, u + CFA_PIER)
+        if i == 0:
+            u1 = 2 * CFA_PIER
+        if i == nb:
+            u0 = L - 2 * CFA_PIER
+        piers.append((u0, u1))
+        faces = "f" + ("l" if i else "") + ("r" if i < nb else "")
+        B(mesh, W, trim, u0, u1, 0.42, spring - 0.34, -R, 0.1, faces=faces)
+        # plinth and the plain capital block (the carved driver and mechanic capitals, uncarved)
+        B(mesh, W, trim, u0 - (0.05 if i else 0.0), u1 + (0.05 if i < nb else 0.0), -0.2, 0.42, -R, 0.16, faces="fulr")
+        B(mesh, W, trim, u0 - (0.1 if i else 0.0), u1 + (0.1 if i < nb else 0.0), spring - 0.34, spring, -R, 0.22, faces="fudlr")
+        if i in (0, nb):
+            # the corner pier's end, where it stands proud of the side wall
+            side = "l" if i == 0 else "r"
+            B(mesh, W, trim, u0, u1, 0.42, spring - 0.34, 0.0, 0.1, faces=side)
+            B(mesh, W, trim, u0, u1, -0.2, 0.42, 0.0, 0.16, faces=side)
+            B(mesh, W, trim, u0, u1, spring - 0.34, spring, 0.0, 0.22, faces=side)
+        # above the capital the pier is the spandrel wall
+        morse_cfa_booth_plate(mesh, W, buff, [(u0, spring), (u1, spring), (u1, y_g), (u0, y_g)], 0.0)
+        if 0 < i < nb:
+            # a plain rosette block in the spandrel over the pier
+            B(dm, W, trim, u - 0.17, u + 0.17, y_g - 0.78, y_g - 0.44, 0.0, 0.09, faces="fudlr")
+            if i % 2 == 1:
+                morse_cfa_booth_lantern(dm, ctx, W, u, rng)
+    for i in range(nb):
+        uL, uR = piers[i][1], piers[i + 1][0]
+        uc, hw = (uL + uR) / 2, (uR - uL) / 2
+        arch = morse_cfa_booth_tudor(uc, hw, spring, rise)
+        mid = len(arch) // 2
+        morse_cfa_booth_plate(mesh, W, buff, [(uL, y_g)] + arch[:mid + 1] + [(uc, y_g)], 0.0)
+        morse_cfa_booth_plate(mesh, W, buff, [(uR, y_g), (uc, y_g)] + arch[mid:], 0.0)
+        ring = morse_cfa_booth_offset_curve(arch, 0.22)
+        morse_cfa_booth_band(mesh, W, trim, arch, ring, 0.06)
+        morse_cfa_booth_curve_face(mesh, W, trim, ring, 0.0, 0.06, False)
+        morse_cfa_booth_curve_face(mesh, W, trim, arch, -R, 0.06, True)
+        if i == nb // 2:
+            # the entrance: a dark steel door frame with two glazed leaves in the display glass
+            d0, d1 = uc - 0.95, uc + 0.95
+            for uu in (d0, uc, d1):
+                B(dm, W, "morse_cfa_steel", uu - 0.05, uu + 0.05, -0.2, 2.55, -R, -R + 0.16, faces="flr")
+            B(dm, W, "morse_cfa_steel", d0 - 0.05, d1 + 0.05, 2.45, 2.6, -R, -R + 0.16, faces="fud")
+            for uu in (uc - 0.55, uc + 0.55):
+                B(dm, W, "morse_cfa_steel", uu - 0.18, uu + 0.18, 1.0, 1.05, -R + 0.13, -R + 0.17, faces="fud")
+            morse_cfa_booth_plate(dm, W, "glass_dark", [(d0, -0.2), (d1, -0.2), (d1, 2.45), (d0, 2.45)], -R + 0.13)
+
+
+def landmark_cfa(mesh, b, ctx, rng, vols):
+    """College of Fine Arts (b5 8b Type D and row 180; OPEN-ITEMS h5): 24.7 m, five storeys. The
+    ground storey is the Tudor-arch display arcade (morse_cfa_booth_cfa_arcade) on the Comm Ave
+    front; above it the painted studio windows (B_TERRACOTTA) between buff pier strips that run up
+    through the parapet, with steel frames, hoods and sills close up, plain shields on the piers,
+    cast-stone courses and coping."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.style = "limestone"
+        v.bands = (B_TERRACOTTA, B_HOTEL_BASE, CFA_BAY)
+        v.tint = "facade_deep"      # the painted cream stone toned to the survey's buff #BFAE92
+        v.top_band = v.facing_bands = None
+        v.levels = CFA_LEVELS
+        v.ground = True
+        v.rings = [oriented(clean_ring(r, 0.3, 0.06), ri == 0) for ri, r in enumerate(v.rings)]
+        flags, rings_o = morse_cfa_booth_rings(v, ctx, exclude)
+        v.edges = flags
+        y_eave = v.top + roof_up(v.top)
+        y_top = y_eave + 0.9
+        y_g = storey_lines(v, -0.2, y_eave)[1]
+        # the upper storeys (studio windows; blank party walls up to the rear wing's roof)
+        v.ground, v.levels = False, CFA_LEVELS - 1
+        info, ys = build_walls(mesh, v, ctx, rings_o, y_g, y_eave, exclude)
+        v.ground, v.levels = True, CFA_LEVELS
+        mat = facade_mats(v)[5]
+        fronts = street_edges(v, info, ctx, v.tags)
+        front = fronts[0] if fronts and vi == 0 else None
+        vb, vt = band_v(B_HOTEL_BASE)
+        dm = mesh.detail
+        for e in info:
+            a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+            W = morse_cfa_booth_wall(a, bb, nrm)
+            if e["party"] or not e["outer"]:
+                mesh.wall("morse_cfa_buff", a, bb, -0.2, y_g)
+            elif e is front:
+                morse_cfa_booth_cfa_arcade(mesh, ctx, v, W, y_g, max(1, int(round(L / CFA_BAY))), rng)
+            elif L < CFA_BAY * 0.55:
+                mesh.wall(mat, a, bb, -0.2, y_g, (BLANK_U[0], BLANK_U[1], vb, vt))
+            else:
+                nb = max(1, int(round(L / CFA_BAY)))
+                mesh.wall(mat, a, bb, -0.2, y_g, (0.0, float(nb), vb, vt))
+                light_windows(ctx, v, B_HOTEL_BASE, a, bb, -0.2, y_g, nb, nrm, floor=0)
+                morse_cfa_booth_block(dm, W, "morse_cfa_trim", 0.0, L, -0.2, 0.42, 0.0, 0.06, faces="fu")
+            if e["party"] or not e["outer"] or L < 2.0:
+                continue
+            # the cast-stone course over the arcade storey
+            morse_cfa_booth_block(mesh, W, "morse_cfa_trim", 0.0, L, y_g - 0.05, y_g + 0.32, 0.0, 0.2, faces="fud")
+            # close up: the studio windows' frames, hoods and sills (B_TERRACOTTA storeys)
+            for (k, band, sy0, sy1, nbb) in e["st"]:
+                if band == B_TERRACOTTA:
+                    morse_cfa_booth_cfa_frames(dm, W, sy0, sy1, nbb, "morse_cfa_trim", "morse_cfa_steel")
+            # pier strips: every bay line on the front, the two ends elsewhere, up through the parapet
+            nb = max(1, int(round(L / CFA_BAY)))
+            lines = range(nb + 1) if e is front else (0, nb)
+            for i in lines:
+                u = L * i / nb
+                u0, u1 = max(0.0, u - CFA_UPPER_PIER), min(L, u + CFA_UPPER_PIER)
+                faces = "f" + ("l" if i else "") + ("r" if i < nb else "")
+                corner = front is not None and (e["a"] is front["b"] if i == 0 else e["b"] is front["a"])
+                if i == 0:
+                    u1 = 0.55
+                    if e is front:
+                        u0, faces = -0.22, faces + "l"     # round the corner over the side's strip
+                    elif not corner:
+                        faces += "l"
+                if i == nb:
+                    u0 = L - 0.55
+                    if e is front:
+                        u1, faces = L + 0.22, faces + "r"
+                    elif not corner:
+                        faces += "r"
+                morse_cfa_booth_block(mesh, W, "morse_cfa_buff", u0, u1, y_g + 0.32, y_top, 0.0, 0.22, faces=faces)
+                morse_cfa_booth_block(mesh, W, "morse_cfa_trim", u0 - 0.06, u1 + 0.06, y_top, y_top + 0.2, -0.3, 0.28, faces="fudlr")
+                if e is front and 0 < i < nb:
+                    # a plain shield on each pier under the cornice line (the carved shields, uncarved)
+                    yc = y_eave - 0.75
+                    sh = [(u - 0.2, yc + 0.32), (u + 0.2, yc + 0.32), (u + 0.2, yc - 0.05), (u, yc - 0.34), (u - 0.2, yc - 0.05)]
+                    morse_cfa_booth_plate(dm, W, "morse_cfa_trim", sh, 0.28)
+                    morse_cfa_booth_curve_face(dm, W, "morse_cfa_trim", sh + sh[:1], 0.22, 0.28, False)
+        ro, raw, fl = rings_o[0], v.rings[0], flags[0]
+        morse_cfa_booth_cornice(mesh, ro, fl, y_eave - 0.3, y_eave, 0.16, "morse_cfa_trim")
+        morse_cfa_booth_parapet(mesh, raw, ro, fl, y_eave, y_top, "morse_cfa_buff", "morse_cfa_trim", "roof_dark", cap=0.1, cap_h=0.2)
+        ctx.record(v.rings[0], 0.0, y_top)
+        top = max(top, y_top + 0.2)
+    return top
+
+
+# ---- Joan & Edgar Booth Theatre (820 Comm Ave; b5 8b row 175, OPEN-ITEMS h6) ---------------------
+# Elkus Manfredi, 2017: 17.4 m (the architect's 57 ft). A 12.8 m north glass wall facing Comm Ave,
+# leaning back 14 degrees, behind a UHPC scrim frame #CBB89A that wraps the north face and folds
+# onto the east and west; colour-shifting aluminium set diagonally on the north corners of the east
+# and west elevations (flat alternating tones #8A8F93 / #A89A86 / #76838C); Ipe wood #6B4A32 with
+# louvred windows on the south side; very few windows elsewhere (all READ). Sizes not given are
+# ESTIMATE.
+BOOTH_GLASS_H = 12.8      # the north glass wall, 42 ft (READ)
+BOOTH_LEAN = 14.0         # degrees it leans back (READ)
+BOOTH_FRAME = (1.3, 0.9, 0.2)   # UHPC frame: jamb width, glass foot behind the frame face, frame proud (ESTIMATE)
+BOOTH_RETURN = 3.0        # how far the frame folds round onto the east and west walls (ESTIMATE)
+BOOTH_DIAG = (9.0, 1.1)   # the diagonal aluminium at the north corners: zone length, stripe width (ESTIMATE)
+BOOTH_FLOORS = 4          # storeys on the south side (IMPNF SB+B+4: four above grade)
+BOOTH_IPE_BAY = 3.0       # one louvred window per bay (ESTIMATE; the generic glass bay)
+BOOTH_IPE_WIN = (1.0, 2.4, 0.75)  # sill above the floor, window height, half width (ESTIMATE)
+BOOTH_MULLION = 1.6       # lobby glass mullion spacing (ESTIMATE)
+BOOTH_PANEL = 1.5          # aluminium panel width on the plain walls (ESTIMATE)
+BOOTH_SCRIM = 0.6         # spacing of the slender UHPC ribs over the frame's head (ESTIMATE)
+
+
+def morse_cfa_booth_clip(poly, a, b, c):
+    """The part of a convex (u, y) polygon where a * u + b * y + c >= 0."""
+    out = []
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        fp, fq = a * p[0] + b * p[1] + c, a * q[0] + b * q[1] + c
+        if fp >= 0:
+            out.append(p)
+        if (fp >= 0) != (fq >= 0):
+            t = fp / (fp - fq)
+            out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+    return out
+
+
+def morse_cfa_booth_booth_diag(mesh, W, u0, u1, y0, y1, flip):
+    """Colour-shifting aluminium set diagonally: 45-degree stripes in three alternating tones."""
+    sw = BOOTH_DIAG[1] * math.sqrt(2.0)
+    tones = ("morse_booth_alu", "morse_booth_alu_warm", "morse_booth_alu_cool")
+    rect = [(u0, y0), (u1, y0), (u1, y1), (u0, y1)]
+    sg = -1.0 if flip else 1.0
+    lo = min(sg * u0 + y0, sg * u1 + y0, sg * u0 + y1, sg * u1 + y1)
+    hi = max(sg * u0 + y0, sg * u1 + y0, sg * u0 + y1, sg * u1 + y1)
+    k0 = int(math.floor(lo / sw))
+    for k in range(k0, int(math.ceil(hi / sw)) + 1):
+        poly = morse_cfa_booth_clip(rect, sg, 1.0, -k * sw)
+        poly = morse_cfa_booth_clip(poly, -sg, -1.0, (k + 1) * sw)
+        if len(poly) >= 3:
+            morse_cfa_booth_plate(mesh, W, tones[k % 3], poly, 0.0)
+
+
+def morse_cfa_booth_booth_lobby(mesh, ctx, W, y_eave, y_top, rng):
+    """The north face: a UHPC frame (jambs, a head band with slender scrim ribs) round a glass wall
+    12.8 m high leaning back 14 degrees from just behind the frame, with its cheeks and soffit,
+    mullions and transoms close up, and the lobby lit after dark."""
+    P, L = W["P"], W["L"]
+    FJ, FD, FP = BOOTH_FRAME
+    yt = BOOTH_GLASS_H
+    tl = math.tan(math.radians(BOOTH_LEAN))
+    B = morse_cfa_booth_block
+    U = "morse_booth_uhpc"
+
+    def og(y):
+        return -FD - max(0.0, y) * tl
+    yc = y_top + 0.05
+    B(mesh, W, U, 0.0, FJ, -0.2, yt, 0.0, FP, faces="fl")
+    B(mesh, W, U, L - FJ, L, -0.2, yt, 0.0, FP, faces="fr")
+    B(mesh, W, U, 0.0, L, yt, yc, -0.35, FP, faces="fulr")
+    # the inner face of the head band above the roof (seen from the roof only)
+    morse_cfa_booth_face(mesh, U, [P(0.0, y_eave, -0.35), P(L, y_eave, -0.35), P(L, yc, -0.35), P(0.0, yc, -0.35)],
+                         morse_cfa_booth_dir(W, 0.0, 0.0, -1.0))
+    # cheeks and soffit of the recess
+    for u, sgn in ((FJ, 1.0), (L - FJ, -1.0)):
+        morse_cfa_booth_face(mesh, U, [P(u, -0.2, FP), P(u, -0.2, og(0.0)), P(u, yt, og(yt)), P(u, yt, FP)],
+                             morse_cfa_booth_dir(W, sgn, 0.0))
+    morse_cfa_booth_face(mesh, U, [P(FJ, yt, og(yt)), P(L - FJ, yt, og(yt)), P(L - FJ, yt, FP), P(FJ, yt, FP)], (0.0, -1.0, 0.0))
+    # the leaning glass
+    gn = morse_cfa_booth_dir(W, 0.0, tl, 1.0)
+    morse_cfa_booth_face(mesh, "morse_booth_glass", [P(FJ, -0.2, og(0.0)), P(L - FJ, -0.2, og(0.0)), P(L - FJ, yt, og(yt)), P(FJ, yt, og(yt))], gn)
+    # scrim ribs over the head band, and a rail top and bottom
+    nr = max(2, int(round((L - 2 * FJ) / BOOTH_SCRIM)))
+    # the band behind the ribs in shade, so the open scrim reads from the street
+    morse_cfa_booth_plate(mesh, W, "morse_booth_uhpc_dk", [(FJ, yt + 0.4), (L - FJ, yt + 0.4), (L - FJ, y_top - 0.4),
+                                                           (FJ, y_top - 0.4)], FP + 0.04)
+    for j in range(1, nr):
+        u = FJ + (L - 2 * FJ) * j / nr
+        B(mesh, W, U, u - 0.09, u + 0.09, yt + 0.4, y_top - 0.4, FP, FP + 0.3, faces="flr")
+    for y in (yt + 0.4, y_top - 0.4):
+        B(mesh, W, U, FJ, L - FJ, y - 0.12, y, FP, FP + 0.3, faces="fud")
+
+    # close up: mullions and transoms on the glass (a point d metres off the glass)
+    def G(u, y, d):
+        return P(u, y, og(y) + d)
+    dm = mesh.detail
+    nm = max(2, int(round((L - 2 * FJ) / BOOTH_MULLION)))
+    us = [FJ + (L - 2 * FJ) * j / nm for j in range(nm + 1)]
+    levels = (0.0, yt / 3, 2 * yt / 3, yt)
+    for u in us[1:-1]:
+        for s in (-1, 1):
+            morse_cfa_booth_face(dm, "morse_booth_mullion", [G(u + s * 0.04, -0.2, 0.0), G(u + s * 0.04, -0.2, 0.14),
+                                                             G(u + s * 0.04, yt, 0.14), G(u + s * 0.04, yt, 0.0)], morse_cfa_booth_dir(W, s, 0.0))
+        morse_cfa_booth_face(dm, "morse_booth_mullion", [G(u - 0.04, -0.2, 0.14), G(u + 0.04, -0.2, 0.14), G(u + 0.04, yt, 0.14),
+                                                         G(u - 0.04, yt, 0.14)], gn)
+    for y in levels[1:-1]:
+        morse_cfa_booth_face(dm, "morse_booth_mullion", [G(FJ, y - 0.05, 0.12), G(L - FJ, y - 0.05, 0.12), G(L - FJ, y + 0.05, 0.12),
+                                                         G(FJ, y + 0.05, 0.12)], gn)
+        morse_cfa_booth_face(dm, "morse_booth_mullion", [G(FJ, y + 0.05, 0.0), G(L - FJ, y + 0.05, 0.0), G(L - FJ, y + 0.05, 0.12),
+                                                         G(FJ, y + 0.05, 0.12)], (0.0, 1.0, 0.0))
+    morse_cfa_booth_face(dm, "morse_booth_mullion", [G(FJ, -0.2, 0.0), G(L - FJ, -0.2, 0.0), G(L - FJ, 0.3, 0.0), G(FJ, 0.3, 0.0)], gn)
+    # the lobby after dark: most bays of each level lit through the evening, a few late
+    for j in range(nm):
+        for k in range(3):
+            r = rng.random()
+            if r > 0.88:
+                continue
+            spans = [(16.2 + rng.random() * 0.5, 23.0 + rng.random() * 0.8 if r < 0.8 else 26.0)]
+            u0, u1 = us[j] + 0.05, us[j + 1] - 0.05
+            y0, y1 = levels[k] + 0.08, levels[k + 1] - 0.08
+            morse_cfa_booth_lit(ctx, [G(u0, y0, 0.05), G(u1, y0, 0.05), G(u1, y1, 0.05), G(u0, y1, 0.05)],
+                                "lit_warm" if k == 0 else "lit_soft", spans)
+
+
+def morse_cfa_booth_booth_ipe(mesh, ctx, W, y_eave, rng):
+    """The south side in Ipe: board courses close up, louvred windows (glass, a frame and horizontal
+    louvres in weathered Ipe), lit after dark behind the louvres."""
+    P, L = W["P"], W["L"]
+    dm = mesh.detail
+    B = morse_cfa_booth_block
+    morse_cfa_booth_plate(mesh, W, "morse_booth_ipe", [(0.0, -0.2), (L, -0.2), (L, y_eave), (0.0, y_eave)], 0.0)
+    nb = max(1, int(round(L / BOOTH_IPE_BAY)))
+    fh = y_eave / BOOTH_FLOORS
+    sill, wh, hw = BOOTH_IPE_WIN
+    wins = []
+    for f in range(BOOTH_FLOORS):
+        for i in range(nb):
+            uc = (i + 0.5) * L / nb
+            wins.append((uc - hw, uc + hw, f * fh + sill, f * fh + sill + wh, f))
+    for u0, u1, y0, y1, f in wins:
+        morse_cfa_booth_plate(mesh, W, "morse_booth_glass", [(u0, y0), (u1, y0), (u1, y1), (u0, y1)], 0.03)
+        B(dm, W, "morse_booth_mullion", u0 - 0.06, u0, y0, y1, 0.0, 0.16, faces="flr")
+        B(dm, W, "morse_booth_mullion", u1, u1 + 0.06, y0, y1, 0.0, 0.16, faces="flr")
+        B(dm, W, "morse_booth_mullion", u0 - 0.06, u1 + 0.06, y1, y1 + 0.06, 0.0, 0.16, faces="fud")
+        B(dm, W, "morse_booth_mullion", u0 - 0.06, u1 + 0.06, y0 - 0.08, y0, 0.0, 0.18, faces="fud")
+        ns = 7
+        for s in range(ns):
+            y = y0 + (y1 - y0) * (s + 0.75) / ns
+            B(dm, W, "morse_booth_ipe_old", u0, u1, y - 0.07, y, 0.07, 0.17, faces="fud")
+        if rng.random() < 0.55:
+            on = 16.3 + rng.random() * 2.0
+            morse_cfa_booth_lit_plate(ctx, W, [(u0 + 0.03, y0 + 0.03), (u1 - 0.03, y0 + 0.03), (u1 - 0.03, y1 - 0.03), (u0 + 0.03, y1 - 0.03)],
+                                      0.05, "lit_soft", [(on, 21.0 + rng.random() * 2.5)])
+    # board courses: thin shadow lines every 0.45 m, broken at the windows
+    y = 0.25
+    while y < y_eave - 0.1:
+        cuts = sorted((u0 - 0.06, u1 + 0.06) for u0, u1, y0, y1, _ in wins if y0 - 0.08 <= y <= y1 + 0.06)
+        u = 0.0
+        for c0, c1 in cuts + [(L, L)]:
+            if c0 - u > 0.05:
+                morse_cfa_booth_plate(dm, W, "morse_booth_ipe_dk", [(u, y), (min(c0, L), y), (min(c0, L), y + 0.025), (u, y + 0.025)], 0.012)
+            u = max(u, c1)
+        y += 0.45
+
+
+def landmark_booth(mesh, b, ctx, rng, vols):
+    """Joan & Edgar Booth Theatre (b5 8b row 175; OPEN-ITEMS h6): the lobby (morse_cfa_booth_booth_lobby)
+    on the north face, the UHPC frame folding round onto the east and west walls, diagonal
+    colour-shifting aluminium beyond it at the north corners, Ipe with louvred windows on the south
+    (morse_cfa_booth_booth_ipe), plain aluminium elsewhere, a parapet and a flat roof."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.rings = [oriented(clean_ring(r, 0.3, 0.06), ri == 0) for ri, r in enumerate(v.rings)]
+        flags, rings_o = morse_cfa_booth_rings(v, ctx, exclude)
+        y_eave = v.top + roof_up(v.top)
+        y_top = y_eave + 0.9
+        raw, ro, fl = v.rings[0], rings_o[0], flags[0]
+        n = len(raw)
+        edges = []
+        for i in range(n):
+            a, bb = ro[i], ro[(i + 1) % n]
+            if dist(a, bb) < 0.05:
+                continue
+            nrm = right_normal(raw[i], raw[(i + 1) % n])
+            mid = ((raw[i][0] + raw[(i + 1) % n][0]) / 2, (raw[i][1] + raw[(i + 1) % n][1]) / 2)
+            edges.append({"i": i, "W": morse_cfa_booth_wall(a, bb, nrm), "n": nrm, "mid": mid, "party": fl[i][0]})
+        norths = [e for e in edges if e["n"][1] > 0.8 and e["W"]["L"] > 12 and not e["party"]]
+        souths = [e for e in edges if e["n"][1] < -0.8 and e["W"]["L"] > 12 and not e["party"]]
+        north = max(norths, key=lambda e: e["mid"][1]) if norths and vi == 0 else None
+        south = min(souths, key=lambda e: e["mid"][1]) if souths and vi == 0 else None
+        west_side = east_side = None
+        if north:
+            k = edges.index(north)
+            west_side, east_side = edges[(k + 1) % len(edges)], edges[k - 1]
+        RET, (Z, _) = BOOTH_RETURN, BOOTH_DIAG
+        for e in edges:
+            W = e["W"]
+            L = W["L"]
+            if e is north:
+                morse_cfa_booth_booth_lobby(mesh, ctx, W, y_eave, y_top, rng)
+                continue
+            if e is south:
+                morse_cfa_booth_booth_ipe(mesh, ctx, W, y_eave, rng)
+                continue
+            parts = [(0.0, L, "alu")]
+            if not e["party"] and e is west_side:
+                parts = [(0.0, min(L, RET), "uhpc"), (min(L, RET), min(L, RET + Z), "diag"), (min(L, RET + Z), L, "alu")]
+            elif not e["party"] and e is east_side:
+                parts = [(0.0, max(0.0, L - RET - Z), "alu"), (max(0.0, L - RET - Z), max(0.0, L - RET), "diag"), (max(0.0, L - RET), L, "uhpc")]
+            for u0, u1, kind in parts:
+                if u1 - u0 < 0.01:
+                    continue
+                if kind == "alu":
+                    morse_cfa_booth_plate(mesh, W, "morse_booth_alu", [(u0, -0.2), (u1, -0.2), (u1, y_eave), (u0, y_eave)], 0.0)
+                    # close up: the panel joints, a vertical every BOOTH_PANEL and a horizontal at each floor
+                    nj = int((u1 - u0) / BOOTH_PANEL)
+                    for j in range(1, nj + 1):
+                        u = u0 + (u1 - u0) * j / (nj + 1)
+                        morse_cfa_booth_plate(mesh.detail, W, "morse_booth_alu_cool", [(u - 0.025, -0.2), (u + 0.025, -0.2),
+                                                                                    (u + 0.025, y_eave), (u - 0.025, y_eave)], 0.03)
+                    for f in range(1, BOOTH_FLOORS):
+                        y = y_eave * f / BOOTH_FLOORS
+                        morse_cfa_booth_plate(mesh.detail, W, "morse_booth_alu_cool", [(u0, y - 0.03), (u1, y - 0.03),
+                                                                                    (u1, y + 0.03), (u0, y + 0.03)], 0.03)
+                elif kind == "diag":
+                    morse_cfa_booth_booth_diag(mesh, W, u0, u1, -0.2, y_eave, e is east_side)
+                else:
+                    # the UHPC frame folding round the corner, up through the parapet; it reaches past
+                    # the corner by the frame's depth, so the two meet without a notch
+                    FP = BOOTH_FRAME[2]
+                    morse_cfa_booth_block(mesh, W, "morse_booth_uhpc", u0 - (FP if u0 < 0.01 else 0.0), u1 + (FP if u1 > L - 0.01 else 0.0),
+                                          -0.2, y_top + 0.05, 0.0, FP, faces="fulr")
+        # parapet and roof (the north edge's parapet is the frame's head band)
+        pfl = [(f[0], f[1], f[2] or (north is not None and i == north["i"])) for i, f in enumerate(fl)]
+        morse_cfa_booth_parapet(mesh, raw, ro, pfl, y_eave, y_top, "morse_booth_alu", "morse_booth_alu", "roof_gravel")
+        # the massing for the app (crowd glow, occlusion): the lobby's face pulled back behind the
+        # leaning glass, so nothing counts the open recess as solid
+        rec = list(raw)
+        if north is not None:
+            i, back = north["i"], BOOTH_FRAME[1] + BOOTH_GLASS_H * math.tan(math.radians(BOOTH_LEAN)) + 0.3
+            nn = north["n"]
+            for j in (i, (i + 1) % n):
+                rec[j] = (rec[j][0] - nn[0] * back, rec[j][1] - nn[1] * back)
+        ctx.record(rec, 0.0, y_top)
+        top = max(top, y_top + 0.05)
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
 # Per-landmark registrations. Each landmark edits ONLY its own block: which OSM ids it claims
 # (LANDMARKS), any height it pins (HEIGHT_OVERRIDES) and which function builds it (LANDMARK_FN).
 # Keeping these apart is what lets the landmarks be worked on in parallel.
@@ -9571,6 +10556,21 @@ HEIGHT_OVERRIDES.update({
     "way/155291470": STUVI2_TOP,   # StuVi II: B+26, 284 ft (86.6 m) (BU IMP 2012), the more modest of two READ figures
 })
 LANDMARK_FN.update({
+})
+
+# ---- morse-cfa-booth ----
+LANDMARKS.update({
+    "way/337210330": "morse",     # Morse Auditorium, 602 Comm Ave (b5 8a row 102)
+    "way/29680728": "cfa",        # College of Fine Arts, 855 Comm Ave (b5 8b row 180)
+    "way/825285416": "booth",     # Booth Theatre, 820 Comm Ave (b5 8b row 175)
+})
+HEIGHT_OVERRIDES.update({
+    # CFA (24.7 m) and Booth (17.4 m) keep their ORD_HEIGHTS entries; Morse's heights are MORSE_*.
+})
+LANDMARK_FN.update({
+    "morse": landmark_morse,
+    "cfa": landmark_cfa,
+    "booth": landmark_booth,
 })
 
 
@@ -9640,8 +10640,6 @@ SPECIAL = {
     "way/697017102": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),
     "way/697017103": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),
     "way/337489367": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),   # CILSE
-    "way/825285416": dict(style="glass", fins=(3.0, 0.6, 0.6, "concrete_fin", None, None)),  # Booth Theatre
-    "way/29680728": dict(style="limestone", bands=(B_TERRACOTTA, B_HOTEL_BASE, 3.6)),     # College of Fine Arts
     "way/212128584": dict(style="glass", bands=(B_BLUEGLASS, B_LOBBY, 3.0)),               # 150 Riverway
     "way/212124942": dict(style="limestone", bands=(B_LIME_STRIP, B_LIME_GROUND, 3.0), tint="facade_grey"),  # NEIDL
     "way/1160558564": dict(style="concrete"),                                               # Instructional Bldg
