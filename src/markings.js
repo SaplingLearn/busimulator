@@ -73,7 +73,6 @@ export const MARKING_COLORS = {
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
   kenmorePaver: 0x8c5646,
-  kenmorePaverB: 0x7f4d3f,
   kenmoreBrick: 0xa8604a,
   kenmoreSoldier: 0x8e4d3b,
   kenmoreCross: 0xcdc2aa,
@@ -126,7 +125,6 @@ const KENMORE = {
   zone: [[805, 60], [1036, 60], [1036, 168], [805, 168]],
   box: [[831, 102], [865, 104.5], [865, 145.5], [856, 151.5], [842, 151.5], [819, 141], [813, 128]],
   soldier: 0.3,              // the darker brick course along the kerb
-  paverBand: 0.9,            // the pavers laid in diagonal bands this wide, two tones
 };
 // "Grow Your Future" (b5 09 item 29, READ: interwoven turf strips, west end of the 820 Booth
 // plaza): a square of woven strips at the plaza's west end, square to the building's north face.
@@ -636,22 +634,15 @@ function kenmorePaving(P, L, col, data, crossings) {
     K.flushCaps(caps, Y, cur, 10, done);
   }
   let tris = clipInto(K, P, zone);
-  // 4. the junction in pavers: its carriageways inside the box, in diagonal bands of two tones
+  // 4. the junction in pavers: its carriageways inside the box, in one tone (two-tone bands read
+  //    as a fan of stripes from street level)
   const J = new FlatBuilder();
   {
     const caps = new Map();
     for (const r of roads) if (r.k !== 'service') J.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.kenmorePaver, caps);
     J.flushCaps(caps, Y, col.kenmorePaver, 10);
   }
-  let bx0 = Infinity, bx1 = -Infinity;
-  for (const [x, z] of box) { bx0 = Math.min(bx0, x + z); bx1 = Math.max(bx1, x + z); }
-  const bw = KENMORE.paverBand;
-  for (let d = bx0, k = 0; d < bx1; d += bw, k++) {
-    // a band x + z in [d, d + bw), cut out of the box (both convex)
-    const band = clipPolygon(box.map((p) => p.slice()), [[d - 1000, 1000], [d + 1000, -1000], [d + bw + 1000, -1000], [d + bw - 1000, 1000]].map(([x, z]) => [x, z - 0]));
-    if (band.length < 3) continue;
-    tris += clipInto(J, P, band, k % 2 ? col.kenmorePaverB : col.kenmorePaver);
-  }
+  tris += clipInto(J, P, box);
   // 5. the crossings: paver paths in a pale contrasting colour, edged in white
   for (const c of crossings) {
     const step = 0.5;
