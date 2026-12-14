@@ -2701,6 +2701,17 @@ PLAIN.update({
     "lmb_iron": (34, 32, 30),            # door ironwork
 })
 
+# ---- kenmore flat colours ----
+# Kenmore Square (the Buckminster, 497 Comm Ave, the busway canopy). Colours from the survey's hex
+# values (b5 8a row 84: all ESTIMATE from material names) where it gives them.
+PLAIN.update({
+    "kenmore_lime": (220, 213, 198),     # the Buckminster's limestone ornament, #DCD5C6
+    "kenmore_stucco": (207, 201, 188),   # imitation-stucco panels on its plain back face, #CFC9BC
+    "kenmore_board": (112, 104, 94),     # the boarded Beacon St entrance (a blank panel)
+    "kenmore_steel": (188, 192, 196),    # the canopy's stainless ribs (no colour in the survey)
+    "kenmore_glass_under": (200, 216, 222),  # the canopy glass seen from below: pale, as the sky through it
+})
+
 
 def material_defs():
     mats = []
@@ -3926,8 +3937,6 @@ BLK_NOTES = {
     # on 1-2 and white on 3-9, restored storefronts with a canopy at both entrances (Beacon St and
     # Bay State Rd), no cornice, a stone band as the crowning element.
     "way/29557600": dict(granite="two", frames=("blk_frame", "blk_frame_white", 2), canopies=2, cornice=False, band=True),
-    # [84] Hotel Buckminster (b5 8a): granite base, entablature with consoles.
-    "way/286531247": dict(granite=1.0, consoles=True),
     # [78] 536 Comm Ave "Charlesview" (b5 8a): string courses and a parapet, a stone entrance surround.
     "way/29806578": dict(courses="front"),
     # [180] CFA, the Admiral Building (b5 8b, 10; OPEN-ITEMS h5): a Tudor-arch display arcade along
@@ -9571,6 +9580,650 @@ HEIGHT_OVERRIDES.update({
     "way/155291470": STUVI2_TOP,   # StuVi II: B+26, 284 ft (86.6 m) (BU IMP 2012), the more modest of two READ figures
 })
 LANDMARK_FN.update({
+})
+
+
+# ---- kenmore ----
+# Kenmore Square (survey b5 8a row 84, 8c, 10, 11 #5; OPEN-ITEMS (h)11, (h)12 and (c)3): the Hotel
+# Buckminster and 497 Commonwealth Ave, the two rounded corners that face each other across the
+# square, and the busway canopy. No lettering, no names and no roof sign anywhere here. Helpers
+# are kenmore_*; the walls are drawn bay by bay so each bay can carry its own storeys, and a bay
+# on a curve is cut into five facets with the window on the flat middle one (KENMORE_ARC_T).
+
+KENMORE_ARC_T = (0.0, 0.135, 0.27, 0.73, 0.865, 1.0)
+KENMORE_TEX = "facade_0"
+
+
+def kenmore_cum(pts):
+    c = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        c.append(c[-1] + dist(a, b))
+    return c
+
+
+def kenmore_at(pts, cum, s):
+    """The point s metres along the polyline pts (cum: kenmore_cum(pts))."""
+    s = max(0.0, min(cum[-1], s))
+    for i in range(len(pts) - 1):
+        if s <= cum[i + 1] + 1e-9 or i == len(pts) - 2:
+            L = cum[i + 1] - cum[i]
+            t = 0.0 if L < 1e-9 else (s - cum[i]) / L
+            return (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t)
+    return pts[-1]
+
+
+def kenmore_off(p, n, d):
+    return (p[0] + n[0] * d, p[1] + n[1] * d)
+
+
+def kenmore_p3(p, y):
+    return (p[0], y, -p[1])
+
+
+def kenmore_vline(a, b, u0, u1):
+    """The whole-bay line through a facet a -> b that carries band u0..u1: light_windows() and the
+    frames assume a bay spans u 0..1, so this puts their windows where the paint has them."""
+    k = u1 - u0
+    dx, dy = (b[0] - a[0]) / k, (b[1] - a[1]) / k
+    A = (a[0] - dx * u0, a[1] - dy * u0)
+    return A, (A[0] + dx, A[1] + dy)
+
+
+def kenmore_split(raw):
+    """Edge indices (first, last; last may exceed len(raw)) of the rounded corner: the longest run
+    of at least four short (< 3 m) edges of the ring."""
+    n = len(raw)
+    short = [dist(raw[i], raw[(i + 1) % n]) < 3.0 for i in range(n)]
+    best = None
+    for i in range(n):
+        if short[i] and not short[i - 1]:
+            j = i
+            while short[(j + 1) % n] and j - i < n:
+                j += 1
+            if j - i + 1 >= 4 and (best is None or j - i > best[1] - best[0]):
+                best = (i, j)
+    return best
+
+
+def kenmore_bays(pts, spans, curved):
+    """Bays along a polyline: spans [(s0, s1, kind, number)] -> [{p: facet points, u, kind, j}]."""
+    cum = kenmore_cum(pts)
+    ts = KENMORE_ARC_T if curved else (0.0, 1.0)
+    return [{"p": [kenmore_at(pts, cum, s0 + (s1 - s0) * t) for t in ts], "u": list(ts), "kind": kind, "j": j}
+            for s0, s1, kind, j in spans]
+
+
+def kenmore_bay_line(bay, off=0.0):
+    """(facet points, window line A, B) of a bay, its wall moved `off` m out."""
+    p, u = bay["p"], bay["u"]
+    if off:
+        nrm = right_normal(p[0], p[-1])
+        p = [kenmore_off(q, nrm, off) for q in p]
+    m = len(p) // 2 - 1 if len(p) > 2 else 0
+    A, B = kenmore_vline(p[m], p[m + 1], u[m], u[m + 1])
+    return p, A, B
+
+
+def kenmore_storey(mesh, ctx, v, bay, y0, y1, what, k, off=0.0, lights=True, recs=None):
+    """One storey of one bay: a painted band (textured, lit, its windows listed in recs for the
+    frames) or a plain material. Returns the bay's window line."""
+    p, A, B = kenmore_bay_line(bay, off)
+    u = bay["u"]
+    if isinstance(what, str):
+        for a, b in zip(p, p[1:]):
+            mesh.wall(what, a, b, y0, y1)
+        return A, B
+    vb, vt = band_v(what)
+    for i in range(len(p) - 1):
+        mesh.wall(KENMORE_TEX, p[i], p[i + 1], y0, y1, (u[i], u[i + 1], vb, vt))
+    if lights:
+        light_windows(ctx, v, what, A, B, y0, y1, 1, right_normal(A, B), floor=k)
+    if recs is not None and WINDOWS.get(what):
+        recs.append((LmbWall(A, B), y0, y1, what, 1, k))
+    return A, B
+
+
+def kenmore_bow(mesh, ctx, v, p0, p3, stack, recs, depth=0.6, side=0.5, cap="kenmore_lime"):
+    """A three-sided bow stacked from the first storey of `stack` to the eaves, on a stone corbel:
+    each facet carries the middle of its band (u 0.25-0.75 on the sides, 0.15-0.85 in front) so
+    its window fills it."""
+    w = dist(p0, p3)
+    eu = ((p3[0] - p0[0]) / w, (p3[1] - p0[1]) / w)
+    nrm = right_normal(p0, p3)
+    pts = [p0, kenmore_off(kenmore_off(p0, eu, side), nrm, depth), kenmore_off(kenmore_off(p3, eu, -side), nrm, depth), p3]
+    uw = [(0.25, 0.75), (0.15, 0.85), (0.25, 0.75)]
+    for (y0, y1, band, k) in stack:
+        vb, vt = band_v(band)
+        for (a, b), (u0, u1) in zip(zip(pts, pts[1:]), uw):
+            mesh.wall(KENMORE_TEX, a, b, y0, y1, (u0, u1, vb, vt))
+            A, B = kenmore_vline(a, b, u0, u1)
+            light_windows(ctx, v, band, A, B, y0, y1, 1, right_normal(A, B), floor=k)
+            recs.append((LmbWall(A, B), y0, y1, band, 1, k))
+    yb, yt = stack[0][0], stack[-1][1]
+    for a, b in zip(pts, pts[1:]):
+        mesh.wall(cap, a, b, yb - 0.3, yb)
+    ring = oriented(pts, True)
+    mesh.flat(cap, [ring], yb - 0.3, False)
+    mesh.flat(cap, [ring], yt, True)
+
+
+def kenmore_course(mesh, mat, ro, rd, idxs, y0, y1, top=True, bottom=True):
+    """A band standing out from the wall line ro to the offset line rd along ring edges idxs
+    (mitred at the corners; a run of edges gets end caps)."""
+    n = len(ro)
+    S = set(idxs)
+    for i in idxs:
+        j = (i + 1) % n
+        mesh.wall(mat, rd[i], rd[j], y0, y1)
+        q = [ro[i], ro[j], rd[j], rd[i]]
+        if top:
+            lmb_quad(mesh, mat, [kenmore_p3(p, y1) for p in q], (0, 1, 0))
+        if bottom:
+            lmb_quad(mesh, mat, [kenmore_p3(p, y0) for p in q], (0, -1, 0))
+        if (i - 1) % n not in S:
+            mesh.wall(mat, ro[i], rd[i], y0, y1)
+        if j not in S:
+            mesh.wall(mat, rd[j], ro[j], y0, y1)
+
+
+def kenmore_parapet(mesh, ro, ri, mats, y0, y1, cap):
+    """A parapet between the wall line ro and the inner line ri on the edges in mats (edge ->
+    material), with a coping."""
+    n = len(ro)
+    for i, mat in mats.items():
+        j = (i + 1) % n
+        mesh.wall(mat, ro[i], ro[j], y0, y1)
+        mesh.wall(mat, ri[j], ri[i], y0, y1)
+        lmb_quad(mesh, cap, [kenmore_p3(p, y1) for p in (ro[i], ro[j], ri[j], ri[i])], (0, 1, 0))
+        if (i - 1) % n not in mats:
+            mesh.wall(mat, ri[i], ro[i], y0, y1)
+        if j not in mats:
+            mesh.wall(mat, ro[j], ri[j], y0, y1)
+
+
+def kenmore_consoles(det, mat, ro, idxs, y0, y1, depth, pitch, o0=0.0):
+    """Paired-block consoles under a cornice: y0..y1 on the wall line ro, every `pitch` m."""
+    n = len(ro)
+    for i in idxs:
+        a, b = ro[i], ro[(i + 1) % n]
+        L = dist(a, b)
+        if L < 0.4:
+            continue
+        w = LmbWall(a, b)
+        k = max(1, int(round(L / pitch)))
+        for m in range(k):
+            u = (m + 0.5) * L / k
+            w.block(det, mat, u - 0.09, u + 0.09, y1 - 0.2, y1, o0, depth, "fdlr")
+            w.block(det, mat, u - 0.07, u + 0.07, y0, y1 - 0.2, o0, o0 + (depth - o0) * 0.45, "fdlr")
+
+
+def kenmore_door_canopy(mesh, w, uc, hw, y, depth, mat="trim_metal"):
+    """A flat suspended canopy over a door (wall frame w, centre uc, half width hw) with two tie
+    rods back to the wall."""
+    w.block(mesh, mat, uc - hw, uc + hw, y, y + 0.15, 0.0, depth, "fudlr")
+    for s in (-1, 1):
+        u = uc + s * (hw - 0.15)
+        q = [w.P(u - 0.02, y + 0.15, depth - 0.1), w.P(u + 0.02, y + 0.15, depth - 0.1),
+             w.P(u + 0.02, y + 1.0, 0.0), w.P(u - 0.02, y + 1.0, 0.0)]
+        mesh.detail.face("blk_iron", q)
+        mesh.detail.face("blk_iron", q[::-1])
+
+
+# ---- Hotel Buckminster, 645 Beacon St (row 84, way/286531247; b5 8a, 10; OPEN-ITEMS (h)11) ----
+# Storey lines (ESTIMATE from the 23.7 m OSM top: a raised basement, six storeys, the entablature).
+# The ground is flat in the model, so the stepping the survey describes (6 storeys on a raised
+# basement at Beacon St, 6 at Kenmore, 5 on a raised basement at Brookline Ave) is shown in the
+# base: Beacon St has the granite basement and a first floor; the Kenmore elevation one tall
+# shopfront storey; Brookline Ave one tall painted base (the storey hidden by the raised grade)
+# under the same five storeys, its bow stacks five storeys tall. One level cornice all round.
+BUCK_YS = (-0.2, 1.5, 5.3, 8.9, 12.7, 15.8, 18.9, 22.0)
+BUCK_SHOP = 4.2                 # the Kenmore shopfronts; a limestone fascia above them (ESTIMATE)
+BUCK_FRIEZE, BUCK_CORONA, BUCK_TOP = 22.55, 23.0, 23.7
+BUCK_RET = 3.6                  # Kenmore elevation: 5 bays round the corner + 4 on each return (READ); pitch ESTIMATE
+BUCK_BOWS = (1, 4, 6, 9)        # Brookline Ave bays with bow stacks (READ)
+BUCK_PAVILIONS = (1, 9)         # Beacon St bays on projecting pavilions with quoins (which bays: ESTIMATE)
+
+
+def landmark_kenmore_buckminster(mesh, b, ctx, rng, vols):
+    """Hotel Buckminster (Winslow and Wetherell, 1897-1902; BLC study report 2023, as read in the
+    survey): a wedge built to the sidewalk with a rounded corner to Kenmore Square, red Roman brick
+    over a granite base, limestone trim, arched second-storey openings, tall three-part third-storey
+    windows, an entablature with consoles (no cresting: removed in 1938). Beacon St: nine bays with
+    projecting end pavilions and quoins, a boarded entrance under a canopy. Kenmore: five bays round
+    the corner and four on each return, shopfronts and a centre entrance with pilasters, columns and
+    a suspended awning. Brookline Ave: a painted base, bow stacks in bays 1, 4, 6 and 9. The back
+    (south-west) face is plain brick with imitation-stucco panels."""
+    v = vols[0]
+    raw = v.rings[0]
+    n = len(raw)
+    sp = kenmore_split(raw)
+    if sp is None:
+        return landmark_default(mesh, b, ctx, rng, vols)
+    arc = [k % n for k in range(sp[0], sp[1] + 1)]
+    brook, beacon = (sp[0] - 1) % n, (sp[1] + 1) % n   # counter-clockwise: Brookline Ave, the corner, Beacon St
+    if right_normal(raw[beacon], raw[(beacon + 1) % n])[1] < right_normal(raw[brook], raw[(brook + 1) % n])[1]:
+        return landmark_default(mesh, b, ctx, rng, vols)
+    v.use = "hotel"
+    v.top = BUCK_CORONA
+    v.party = True
+    flags = party_edges(v, ctx, {b.ref})[0]
+    ro = offset_ring_var(raw, [-SHARED_INSET if f[2] else WALL_OUT for f in flags])
+    rd = lambda d: offset_ring_var(raw, [-SHARED_INSET if f[2] else WALL_OUT + d for f in flags])
+    street = [brook] + arc + [beacon]
+    back = [i for i in range(n) if i not in street]
+    ys = BUCK_YS
+    det = mesh.detail
+
+    # ---- the bays ----
+    bp = [ro[brook], ro[(brook + 1) % n]]       # from the south end to the corner
+    pb = (dist(*bp) - 4 * BUCK_RET) / 9
+    spans = [(j * pb, (j + 1) * pb, "bow" if j + 1 in BUCK_BOWS else "brook", j + 1) for j in range(9)]
+    spans += [(9 * pb + j * BUCK_RET, 9 * pb + (j + 1) * BUCK_RET, "shop", j) for j in range(4)]
+    bays = kenmore_bays(bp, spans, False)
+    ap = [ro[k] for k in arc] + [ro[(arc[-1] + 1) % n]]
+    La = kenmore_cum(ap)[-1]
+    bays += kenmore_bays(ap, [(j * La / 5, (j + 1) * La / 5, "door" if j == 2 else "shop", j) for j in range(5)], True)
+    kp = [ro[beacon], ro[(beacon + 1) % n]]     # from the corner west along Beacon St
+    pk = (dist(*kp) - 4 * BUCK_RET) / 9
+    spans = [(j * BUCK_RET, (j + 1) * BUCK_RET, "shop", j) for j in range(4)]
+    spans += [(4 * BUCK_RET + j * pk, 4 * BUCK_RET + (j + 1) * pk,
+               "pav" if j + 1 in BUCK_PAVILIONS else "entry" if j == 4 else "beacon", j + 1) for j in range(9)]
+    bays += kenmore_bays(kp, spans, False)
+
+    upper = [(ys[2], ys[3], B_HARIRI, 2), (ys[3], ys[4], B_BRICK_GROUND, 3)] + [(ys[k], ys[k + 1], B_BRICK, k) for k in (4, 5, 6)]
+    recs, arched, shops = [], [], []
+    r_shop = random.Random(h32(b.ref + "|shop"))
+    for bay in bays:
+        kind = bay["kind"]
+        off = 0.25 if kind == "pav" else 0.0
+        if kind in ("shop", "door"):
+            lower = [(ys[0], BUCK_SHOP, B_SHOP, 0), (BUCK_SHOP, ys[2], "kenmore_lime", 1)]
+        elif kind in ("brook", "bow"):
+            lower = [(ys[0], ys[2], B_LIME_GROUND, 0)]
+        else:
+            lower = [(ys[0], ys[1], "blk_granite", 0), (ys[1], ys[2], B_BRICK, 1)]
+        for (y0, y1, what, k) in lower + upper:
+            hidden = kind == "bow" and k >= 2
+            A, B = kenmore_storey(mesh, ctx, v, bay, y0, y1, what, k, off, lights=not hidden and what != B_SHOP,
+                                  recs=None if hidden else (arched if what == B_HARIRI else recs))
+            if what == B_SHOP:
+                if len(bay["p"]) == 2:
+                    shops.append((LmbWall(A, B), y0, y1, B_SHOP, 1, 0))
+                # one warm plate behind the shop glass, on the window line (on a curve it stands a
+                # little further out at its ends, never behind the facets)
+                h = y1 - y0
+                on, off_h = 15.0 + r_shop.random() * 1.5, 22.0 + r_shop.random() * 1.5
+                _lit_quad(ctx, A, B, right_normal(A, B), 0.12, 0.04, 0.96, y0 + h * 5 / BAND_H, y1 - h * 13 / BAND_H,
+                          "lit_soft", [(on, off_h)])
+        p0, p1 = bay["p"][0], bay["p"][-1]
+        nrm = right_normal(p0, p1)
+        if kind == "bow":
+            wb = dist(p0, p1)
+            m = (wb - 3.4) / 2
+            eu = ((p1[0] - p0[0]) / wb, (p1[1] - p0[1]) / wb)
+            stack = [(y0, y1, B_BRICK if band == B_BRICK_GROUND else band, k) for (y0, y1, band, k) in upper]
+            kenmore_bow(mesh, ctx, v, kenmore_off(p0, eu, m), kenmore_off(p1, eu, -m), stack, recs)
+        if kind == "pav":
+            # the pavilion's sides and top, and paired quoins at its two corners
+            q0, q1 = kenmore_off(p0, nrm, off), kenmore_off(p1, nrm, off)
+            for (a, c) in ((p0, q0), (q1, p1)):
+                mesh.wall("blk_granite", a, c, ys[0], ys[1])
+                mesh.wall("wall_brick", a, c, ys[1], ys[-1])
+            lmb_quad(mesh, "kenmore_lime", [kenmore_p3(p, ys[-1]) for p in (p0, p1, q1, q0)], (0, 1, 0))
+            w = LmbWall(q0, q1)
+            # the courses carried across the pavilion's face
+            for (y0, y1, d) in ((ys[2] - 0.3, ys[2], 0.14), (ys[3] - 0.05, ys[3] + 0.66, 0.05), (ys[4] - 0.18, ys[4], 0.08)):
+                w.block(mesh, "kenmore_lime", -0.02, w.L + 0.02, y0, y1, 0.0, d, "fudlr")
+            y, c = ys[1], 0
+            while y + 0.4 < ys[-1]:
+                lw = 0.6 if c % 2 == 0 else 0.35
+                w.block(det, "kenmore_lime", 0.0, lw, y, y + 0.4, 0.0, 0.04, "fudr")
+                w.block(det, "kenmore_lime", w.L - lw, w.L, y, y + 0.4, 0.0, 0.04, "fudl")
+                y, c = y + 0.44, c + 1
+        if kind in ("beacon", "pav"):
+            # a barred basement window in the granite
+            w = LmbWall(*kenmore_bay_line(bay, off)[1:])
+            uc = w.L / 2
+            w.block(mesh, "glass_dark", uc - 0.5, uc + 0.5, 0.35, 1.15, 0.0, 0.05, "f")
+            w.frame(det, "blk_granite", uc - 0.5, uc + 0.5, 0.35, 1.15, 0.07, 0.1)
+            for t in range(1, 6):
+                u = uc - 0.5 + t / 6
+                w.bar(det, "blk_iron", u - 0.015, u + 0.015, 0.35, 1.15, 0.08)
+        if kind == "entry":
+            # the boarded Beacon St entrance under its canopy; the first-floor window is its transom
+            w = LmbWall(p0, p1)
+            uc = w.L / 2
+            w.block(mesh, "kenmore_board", uc - 0.75, uc + 0.75, 0.0, 2.25, 0.0, 0.04, "f")
+            w.frame(det, "kenmore_lime", uc - 0.75, uc + 0.75, 0.0, 2.25, 0.16, 0.12)
+            kenmore_door_canopy(mesh, w, uc, 1.3, 2.45, 1.5)
+        if kind in ("shop", "door"):
+            # stone pilasters between the shopfronts
+            fa, fb = LmbWall(bay["p"][0], bay["p"][1]), LmbWall(bay["p"][-2], bay["p"][-1])
+            fa.block(mesh, "kenmore_lime", 0.0, 0.22, ys[0], BUCK_SHOP, 0.0, 0.12, "fulr")
+            fb.block(mesh, "kenmore_lime", fb.L - 0.22, fb.L, ys[0], BUCK_SHOP, 0.0, 0.12, "fulr")
+        if kind == "door":
+            # the Kenmore centre entrance: engaged columns either side, glazed doors, a suspended awning
+            p, A, B = kenmore_bay_line(bay)
+            w = LmbWall(A, B)
+            uc = w.L / 2
+            for u in (uc - 0.68, uc + 0.68):
+                w.block(mesh, "kenmore_lime", u - 0.16, u + 0.16, ys[0], BUCK_SHOP - 0.3, 0.0, 0.13, "flr")
+                w.block(mesh, "kenmore_lime", u - 0.22, u + 0.22, BUCK_SHOP - 0.3, BUCK_SHOP, 0.0, 0.22, "fudlr")
+            w.frame(det, "blk_frame", uc - 0.48, uc + 0.48, 0.0, 2.6, 0.07, 0.15)
+            w.bar(det, "blk_frame", uc - 0.03, uc + 0.03, 0.0, 2.6, 0.14)
+            kenmore_door_canopy(mesh, w, uc, 1.1, 3.05, 1.6)
+
+    # ---- courses, the entablature, parapet and roof ----
+    kenmore_course(mesh, "blk_granite", ro, rd(0.1), street, ys[0], 0.45)                  # granite plinth
+    kenmore_course(mesh, "blk_granite", ro, rd(0.1), [beacon], ys[1] - 0.15, ys[1])          # basement cap
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.14), street, ys[2] - 0.3, ys[2])           # belt over the base
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.05), street, ys[3] - 0.05, ys[3] + 0.66, top=True, bottom=False)  # third-storey sill band
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.08), street, ys[4] - 0.18, ys[4])          # sill course
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.06), street, ys[-1], BUCK_FRIEZE, top=False)  # frieze
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.65), street, BUCK_FRIEZE, BUCK_CORONA)         # corona
+    kenmore_consoles(det, "kenmore_lime", ro, street, ys[-1] + 0.05, BUCK_FRIEZE, 0.6, 1.1, o0=0.06)
+    for i in back:
+        if flags[i][2]:
+            continue
+        a, c = ro[i], ro[(i + 1) % n]
+        mesh.wall("wall_brick", a, c, ys[0], BUCK_CORONA)
+        L = dist(a, c)
+        k = int(L // 4.5)
+        if flags[i][0] or k < 1:
+            continue
+        w = LmbWall(a, c)
+        for s in range(1, len(ys) - 1):          # imitation-stucco panels, storey by storey
+            for m in range(k):
+                u = (m + 0.5) * L / k
+                w.block(mesh, "kenmore_stucco", u - 1.0, u + 1.0, ys[s] + 0.6, ys[s + 1] - 0.6, 0.0, 0.04, "f")
+    ri = offset_ring_var(raw, [-SHARED_INSET - 0.3 if f[2] else 0.0 for f in flags])
+    kenmore_parapet(mesh, ro, ri, {i: ("kenmore_lime" if i in street else "wall_brick")
+                                   for i in range(n) if not flags[i][2]}, BUCK_CORONA, BUCK_TOP, "kenmore_lime")
+    mesh.flat("roof_dark", [ri], BUCK_CORONA, True)
+
+    # ---- frames and sills ----
+    lmb_windows(det, recs, "trim_white", "kenmore_lime", full=4, upper="sill", head_mat="kenmore_lime")
+    lmb_windows(det, arched, "trim_white", "kenmore_lime", full=4, upper="sill")
+    lmb_curtain(det, shops, "blk_frame", full=1)
+
+    # ---- roof plant (sizes ESTIMATE; the survey's rooftop radio gear is not drawn) ----
+    ctx.record(raw, 0.0, BUCK_CORONA)
+    c = ring_centroid(raw)
+    if poly_contains([raw], c):
+        eu = ((kp[1][0] - kp[0][0]) / dist(*kp), (kp[1][1] - kp[0][1]) / dist(*kp))
+        mesh.box("mech", c, eu, 3.0, 2.0, BUCK_CORONA, BUCK_CORONA + 2.4, top_mat="roof_metal")
+        ev = (-eu[1], eu[0])
+        ctx.record([kenmore_off(kenmore_off(c, eu, sx * 3.0), ev, sy * 2.0) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+                   BUCK_CORONA, BUCK_CORONA + 2.4)
+    return BUCK_TOP
+
+
+# ---- 497 Commonwealth Ave, the Charles Rollins House (1895; row 33, relation/9712520; b5 8c, 10;
+# OPEN-ITEMS (h)12) ----
+# The rounded corner is READ; the conical roofs are not confirmed by the BLC report, so the corner
+# is drawn flat-topped under the cornice. Otherwise the 8c Type C-east treatment (B+4, 15.6 m):
+# red brick, limestone trim, a raised basement, a stoop, a projecting cornice on consoles, a flat
+# roof. Storey lines, bay counts and the stoop's place (the bay by the party wall) are ESTIMATE.
+C497_YS = (-0.2, 1.4, 5.0, 8.2, 11.4, 14.6)
+C497_FRIEZE, C497_CORONA, C497_TOP = 14.9, 15.2, 15.6
+
+
+def landmark_kenmore_497(mesh, b, ctx, rng, vols):
+    """497 Commonwealth Ave: the round corner at the west end of the Comm Ave / Beacon St wedge,
+    answering the Buckminster's across Kenmore Square."""
+    v = vols[0]
+    raw = v.rings[0]
+    n = len(raw)
+    sp = kenmore_split(raw)
+    if sp is None:
+        return landmark_default(mesh, b, ctx, rng, vols)
+    arc = [k % n for k in range(sp[0], sp[1] + 1)]
+    e0, e1 = (sp[0] - 1) % n, (sp[1] + 1) % n
+    ny = lambda i: right_normal(raw[i], raw[(i + 1) % n])[1]
+    comm = e0 if ny(e0) < ny(e1) else e1
+    v.use = "apartment"
+    v.top = C497_CORONA
+    v.party = True
+    flags = party_edges(v, ctx, {b.ref})[0]
+    ro = offset_ring_var(raw, [-SHARED_INSET if f[2] else WALL_OUT for f in flags])
+    rd = lambda d: offset_ring_var(raw, [-SHARED_INSET if f[2] else WALL_OUT + d for f in flags])
+    street = [e0] + arc + [e1]
+    ys = C497_YS
+    det = mesh.detail
+    bays = []
+    for e in (e0, e1):
+        pts = [ro[e], ro[(e + 1) % n]]
+        L = dist(*pts)
+        nb = max(1, int(round(L / 2.5)))
+        # the door: the Comm Ave bay furthest from the corner
+        door = (nb - 1 if e == e1 else 0) if e == comm else -1
+        bays += kenmore_bays(pts, [(j * L / nb, (j + 1) * L / nb, "door" if j == door else "flat", j) for j in range(nb)], False)
+    ap = [ro[k] for k in arc] + [ro[(arc[-1] + 1) % n]]
+    La = kenmore_cum(ap)[-1]
+    bays += kenmore_bays(ap, [(j * La / 3, (j + 1) * La / 3, "flat", j) for j in range(3)], True)
+    recs = []
+    stoop = None
+    for bay in bays:
+        door = bay["kind"] == "door"
+        for k in range(len(ys) - 1):
+            band = B_ORD_BASE if k == 0 else B_BRICK
+            quiet = door and k <= 1
+            kenmore_storey(mesh, ctx, v, bay, ys[k], ys[k + 1], band, k, lights=not quiet, recs=None if quiet else recs)
+        if door:
+            p0, p1 = bay["p"][0], bay["p"][-1]
+            w = LmbWall(p0, p1)
+            uc = w.L / 2
+            w.block(mesh, "row_door_black", uc - 0.6, uc + 0.6, ys[1], ys[1] + 2.3, 0.0, 0.05, "f")
+            w.block(mesh, "glass_dark", uc - 0.6, uc + 0.6, ys[1] + 2.4, ys[2] - 0.75, 0.0, 0.05, "f")
+            w.frame(det, "kenmore_lime", uc - 0.6, uc + 0.6, ys[1], ys[2] - 0.75, 0.16, 0.12)
+            # the stoop: six risers up to the raised first floor
+            nr, rise, tread, land = 6, (ys[1] + 0.2) / 6, 0.3, 1.1
+            for r in range(nr):
+                depth = land + (nr - 1 - r) * tread
+                w.block(mesh, "ord_brownstone", uc - 0.85, uc + 0.85, -0.2, -0.2 + (r + 1) * rise, 0.0, depth, "fulr")
+            depth = land + (nr - 1) * tread
+            for s in (-1, 1):
+                u = uc + s * 0.8
+                hand = [w.P(u, ys[1] + 0.9, 0.05), w.P(u, ys[1] + 0.9, land), w.P(u, 0.9, depth),
+                        w.P(u, 0.84, depth), w.P(u, ys[1] + 0.84, land), w.P(u, ys[1] + 0.84, 0.05)]
+                for q in (hand[:2] + hand[4:], hand[1:5]):
+                    det.face("ord_iron", q)
+                    det.face("ord_iron", q[::-1])
+                for t in (0.0, 0.5, 1.0):
+                    o = land + (depth - land) * t
+                    yb = ys[1] - (ys[1] + 0.2) * t + 0.05
+                    w.bar(det, "ord_iron", u - 0.02, u + 0.02, yb, yb + 0.85, 0.04, o0=o - 0.02)
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.1), street, ys[1] - 0.15, ys[1])           # water table
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.08), street, ys[2] - 0.2, ys[2])           # belt course
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.05), street, ys[-1], C497_FRIEZE, top=False)  # frieze
+    kenmore_course(mesh, "kenmore_lime", ro, rd(0.5), street, C497_FRIEZE, C497_CORONA)          # cornice
+    kenmore_consoles(det, "kenmore_lime", ro, street, ys[-1] + 0.03, C497_FRIEZE, 0.45, 0.9, o0=0.05)
+    for i in range(n):
+        if i not in street and not flags[i][2]:
+            mesh.wall("wall_brick", ro[i], ro[(i + 1) % n], ys[0], C497_CORONA)
+    ri = offset_ring_var(raw, [-SHARED_INSET - 0.3 if f[2] else 0.0 for f in flags])
+    kenmore_parapet(mesh, ro, ri, {i: "wall_brick" for i in range(n) if not flags[i][2]}, C497_CORONA, C497_TOP, "kenmore_lime")
+    mesh.flat("roof_dark", [ri], C497_CORONA, True)
+    lmb_windows(det, recs, "trim_white", "kenmore_lime", full=3, upper="sill", head_mat="kenmore_lime")
+    ctx.record(raw, 0.0, C497_CORONA)
+    # a roof hatch (also gives the manifest a second volume, so the house stays an occluder)
+    c = ring_centroid(raw)
+    if poly_contains([raw], c):
+        mesh.box("hatch", c, (1.0, 0.0), 0.45, 0.45, C497_CORONA, C497_CORONA + 0.6, top_mat="hatch")
+        ctx.record([(c[0] - 0.45, c[1] - 0.45), (c[0] + 0.45, c[1] - 0.45), (c[0] + 0.45, c[1] + 0.45), (c[0] - 0.45, c[1] + 0.45)],
+                   C497_CORONA, C497_CORONA + 0.6)
+    return C497_TOP
+
+
+# ---- Kenmore busway canopy (b5 06, 11 #5; CHANGE-PLAN (c)5; OPEN-ITEMS (c)3) ----
+# Nine stainless trusses formed into elliptical half arches at 4.88 m (16 ft) centres, structural
+# glass on glass purlins, ~7.9 m by ~39.6 m (READ, SGH). The geometry is a section of a cone, so
+# each arch differs along the length (READ): here span and rise grow linearly from the west end to
+# the east (similar curves, as sections of one cone; the direction follows OSM's outline, which
+# widens to the east). Every truss springs from one line of bases and cantilevers (strong
+# ESTIMATE). WHICH EDGE is NOT RESOLVED: chosen here, the south edge (the platform by Comm Ave's
+# south carriageway, OSM's straight edge), cantilevering north over the platform and the busway's
+# near lane. How the arches meet the ground is NOT RESOLVED: a plain base plate. The glass is drawn
+# opaque (the building materials have no transparency), pale, from 2.7 m up, so under it only the
+# rib feet block walking. Its outline is OSM's building=roof way/308329579 ("transparent roof for
+# Kenmore Station bus stop"), added through FILL_IN_IDS.
+CANOPY_PITCH, CANOPY_RIBS = 4.88, 9
+CANOPY_START = 1.4               # m from the west end of the outline to the first rib
+CANOPY_IN = 0.5                  # the springing line, m inside OSM's south edge
+CANOPY_SPAN = (6.0, 9.8)         # west and east rib: mean 7.9 m (READ ~26 ft); the spread is ESTIMATE
+CANOPY_RISE = (5.4, 8.4)         # crown heights above the base plate, ESTIMATE (clear of buses)
+CANOPY_BASE = 0.15               # base plate
+CANOPY_GLASS_FROM = 2.7          # the glass starts at this height (ESTIMATE)
+CANOPY_OVERHANG = 0.9            # glass beyond the end ribs (ESTIMATE)
+
+
+def kenmore_canopy_frame(a, c):
+    L = dist(a, c)
+    d = ((c[0] - a[0]) / L, (c[1] - a[1]) / L)
+    nn = (-d[1], d[0])   # north: the way the arches reach
+    sp0, sp1 = CANOPY_SPAN
+    h0, h1 = CANOPY_RISE
+
+    def rib(i):
+        """(foot (x, y), span, rise) of rib i (fractional i extrapolates)."""
+        t = i / (CANOPY_RIBS - 1)
+        s = CANOPY_START + CANOPY_PITCH * i
+        return kenmore_off(kenmore_off(a, d, s), nn, CANOPY_IN), sp0 + (sp1 - sp0) * t, h0 + (h1 - h0) * t
+
+    def P(i, th, off=0.0):
+        """glTF point on rib i at angle th (0 at the foot, pi/2 at the crown), `off` m along the
+        outward normal of the arch (negative: inward, under it)."""
+        f, W, H = rib(i)
+        nx, ny = -H * math.cos(th), W * math.sin(th)       # outward normal in (north, up)
+        nl = math.hypot(nx, ny) or 1.0
+        s = W * (1 - math.cos(th)) + off * nx / nl
+        h = CANOPY_BASE + H * math.sin(th) + off * ny / nl
+        p = kenmore_off(f, nn, s)
+        return (p[0], h, -p[1])
+
+    def R(i, th):
+        """Unit outward normal of the arch at (i, th), glTF."""
+        f, W, H = rib(i)
+        nx, ny = -H * math.cos(th), W * math.sin(th)
+        nl = math.hypot(nx, ny) or 1.0
+        return (nn[0] * nx / nl, ny / nl, -nn[1] * nx / nl)
+
+    return d, nn, rib, P, R
+
+
+def kenmore_tube(mesh, mat, i, ths, P, R, D, hw, hr, off):
+    """A chord of square section (half sizes hw across, hr radial) along rib i at radial `off`."""
+    for t0, t1 in zip(ths, ths[1:]):
+        c0, c1 = P(i, t0, off), P(i, t1, off)
+        r0, r1 = R(i, t0), R(i, t1)
+
+        def q(c, r, sa, sr):
+            return (c[0] + D[0] * hw * sa + r[0] * hr * sr, c[1] + r[1] * hr * sr, c[2] + D[2] * hw * sa + r[2] * hr * sr)
+        for sa, sr, want in ((None, 1, r0), (None, -1, (-r0[0], -r0[1], -r0[2])), (1, None, D), (-1, None, (-D[0], 0, -D[2]))):
+            if sa is None:
+                pts = [q(c0, r0, -1, sr), q(c0, r0, 1, sr), q(c1, r1, 1, sr), q(c1, r1, -1, sr)]
+            else:
+                pts = [q(c0, r0, sa, -1), q(c0, r0, sa, 1), q(c1, r1, sa, 1), q(c1, r1, sa, -1)]
+            lmb_quad(mesh, mat, pts, want)
+
+
+def landmark_kenmore_canopy(mesh, b, ctx, rng, vols):
+    """The Kenmore busway canopy (DiMella Shaffer, completed 2008): see the notes above."""
+    raw = vols[0].rings[0]
+    n = len(raw)
+    best = None
+    for i in range(n):
+        p, q = raw[i], raw[(i + 1) % n]
+        if right_normal(p, q)[1] < -0.9 and (best is None or dist(p, q) > dist(*best)):
+            best = (p, q)
+    if best is None:
+        return 0.0
+    a, c = sorted(best)
+    d, nn, rib, P, R = kenmore_canopy_frame(a, c)
+    D = (d[0], 0.0, -d[1])
+    det = mesh.detail
+    K = 14
+    ths = [math.pi / 2 * k / K for k in range(K + 1)]
+    top = 0.0
+    for i in range(CANOPY_RIBS):
+        f, W, H = rib(i)
+        # base plate and the truss: an outer chord under the glass, an inner chord that meets it at
+        # the foot and the tip, and a zigzag of webs between them
+        mesh.box("kenmore_steel", kenmore_off(f, nn, 0.1), d, 0.25, 0.35, -0.05, CANOPY_BASE, top_mat="kenmore_steel")
+        depth = lambda th: 0.06 + 0.42 * math.sin(2 * th) ** 0.8 + 0.12 * th / (math.pi / 2)
+        kenmore_tube(mesh, "kenmore_steel", i, ths, P, R, D, 0.07, 0.07, 0.0)
+        inner = [(th, -depth(th)) for th in ths]
+        for (t0, o0), (t1, o1) in zip(inner, inner[1:]):
+            c0, c1 = P(i, t0, o0), P(i, t1, o1)
+            r0 = R(i, t0)
+            for sa, want in ((1, D), (-1, (-D[0], 0, -D[2]))):
+                pts = [(c0[0] + D[0] * 0.05 * sa - r0[0] * 0.05, c0[1] - r0[1] * 0.05, c0[2] + D[2] * 0.05 * sa - r0[2] * 0.05),
+                       (c0[0] + D[0] * 0.05 * sa + r0[0] * 0.05, c0[1] + r0[1] * 0.05, c0[2] + D[2] * 0.05 * sa + r0[2] * 0.05),
+                       (c1[0] + D[0] * 0.05 * sa + r0[0] * 0.05, c1[1] + r0[1] * 0.05, c1[2] + D[2] * 0.05 * sa + r0[2] * 0.05),
+                       (c1[0] + D[0] * 0.05 * sa - r0[0] * 0.05, c1[1] - r0[1] * 0.05, c1[2] + D[2] * 0.05 * sa - r0[2] * 0.05)]
+                lmb_quad(mesh, "kenmore_steel", pts, want)
+            lmb_quad(mesh, "kenmore_steel", [(c0[0] - D[0] * 0.05, c0[1] - 0.05 * r0[1] - 0.0, c0[2] - D[2] * 0.05),
+                                             (c0[0] + D[0] * 0.05, c0[1] - 0.05 * r0[1], c0[2] + D[2] * 0.05),
+                                             (c1[0] + D[0] * 0.05, c1[1] - 0.05 * r0[1], c1[2] + D[2] * 0.05),
+                                             (c1[0] - D[0] * 0.05, c1[1] - 0.05 * r0[1], c1[2] - D[2] * 0.05)],
+                     (-r0[0], -r0[1], -r0[2]))
+        for k in range(1, K):
+            # webs: outer chord at k to inner chord at k + 1 and back, a flat strip seen from the side
+            ta, tb = ths[k], ths[k + 1] if k % 2 else ths[k - 1]
+            pa, pb = P(i, ta, -0.06), P(i, tb, -depth(tb) + 0.04)
+            for s in (1, -1):
+                q = [(pa[0] - D[0] * 0.015 * s, pa[1] - 0.03, pa[2] - D[2] * 0.015 * s),
+                     (pa[0] - D[0] * 0.015 * s, pa[1] + 0.03, pa[2] - D[2] * 0.015 * s),
+                     (pb[0] - D[0] * 0.015 * s, pb[1] + 0.03, pb[2] - D[2] * 0.015 * s),
+                     (pb[0] - D[0] * 0.015 * s, pb[1] - 0.03, pb[2] - D[2] * 0.015 * s)]
+                lmb_quad(det, "kenmore_steel", q, (D[0] * s, 0, D[2] * s))
+        # the foot blocks walking (a small ring: the collision pads it by WALL_OUT)
+        fc = kenmore_off(f, nn, 0.1)
+        ctx.record([kenmore_off(kenmore_off(fc, d, sx * 0.08), nn, sy * 0.08) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+                   0.0, 2.5)
+        top = max(top, CANOPY_BASE + H + 0.1)
+    # the glass: between neighbouring ribs, from CANOPY_GLASS_FROM up to the free edge, both faces;
+    # glass purlins under it, along the length
+    G = 10
+    ov = CANOPY_OVERHANG / CANOPY_PITCH
+    stops = [-ov] + list(range(CANOPY_RIBS)) + [CANOPY_RIBS - 1 + ov]
+
+    def gth(i, g):
+        H = rib(i)[2]
+        t0 = math.asin(min(1.0, (CANOPY_GLASS_FROM - CANOPY_BASE) / H))
+        return t0 + (math.pi / 2 - t0) * g / G
+
+    for i0, i1 in zip(stops, stops[1:]):
+        for g in range(G):
+            q = [P(i0, gth(i0, g), 0.09), P(i1, gth(i1, g), 0.09), P(i1, gth(i1, g + 1), 0.09), P(i0, gth(i0, g + 1), 0.09)]
+            r = R((i0 + i1) / 2, (gth(i0, g) + gth(i0, g + 1)) / 2)
+            lmb_quad(mesh, "glass_rail", q, r)
+            lmb_quad(mesh, "kenmore_glass_under", q, (-r[0], -r[1], -r[2]))
+        if i0 < 0 or i1 > CANOPY_RIBS - 1:
+            continue
+        for g in (2, 5, 8):
+            p0, p1 = P(i0, gth(i0, g), 0.07), P(i1, gth(i1, g), 0.07)
+            r = R((i0 + i1) / 2, gth(i0, g))
+            fin = [p0, p1, (p1[0] - r[0] * 0.22, p1[1] - r[1] * 0.22, p1[2] - r[2] * 0.22),
+                   (p0[0] - r[0] * 0.22, p0[1] - r[1] * 0.22, p0[2] - r[2] * 0.22)]
+            det.face("glass_rail", fin)
+            det.face("glass_rail", fin[::-1])
+    return top
+
+
+# ---- kenmore: registrations ----
+FILL_IN_IDS.add("way/308329579")   # OSM's building=roof outline of the busway canopy
+LANDMARKS.update({
+    "way/286531247": "kenmore_buckminster",
+    "relation/9712520": "kenmore_497",
+    "way/308329579": "kenmore_canopy",
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+    "kenmore_buckminster": landmark_kenmore_buckminster,
+    "kenmore_497": landmark_kenmore_497,
+    "kenmore_canopy": landmark_kenmore_canopy,
 })
 
 
