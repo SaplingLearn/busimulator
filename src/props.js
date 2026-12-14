@@ -1,10 +1,12 @@
 // Draws the props listed in props-data.js. Each model's per-material primitives are merged into
-// one flat-shaded draw call with the same helper the buildings use.
+// one flat-shaded draw call with the same helper the buildings use. Entries with a `shape` (and
+// the fence runs) are built in code by props-art.js into one chunked batch.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toWorld } from './frame.js';
 import { mergeBuildings } from './buildings.js';
 import { PROPS, bearingToRotationY } from './props-data.js';
+import { buildArtProps } from './props-art.js';
 
 /** @returns {Promise<{ group: THREE.Group, stats: { props: number, drawCalls: number, triangles: number } }>} */
 export async function loadProps() {
@@ -12,7 +14,7 @@ export async function loadProps() {
   group.name = 'props';
   const stats = { props: 0, drawCalls: 0, triangles: 0 };
   const loader = new GLTFLoader();
-  await Promise.all(PROPS.map(async (prop) => {
+  await Promise.all(PROPS.filter((p) => p.model).map(async (prop) => {
     let gltf;
     try {
       gltf = await loader.loadAsync(prop.model);
@@ -30,5 +32,12 @@ export async function loadProps() {
     stats.drawCalls += merged.stats.drawCalls;
     stats.triangles += merged.stats.triangles;
   }));
+  const art = buildArtProps(PROPS);
+  if (art.batch) {
+    group.add(art.batch);
+    stats.props += art.count;
+    stats.drawCalls += 1;
+    stats.triangles += art.triangles;
+  }
   return { group, stats };
 }

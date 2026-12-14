@@ -82,13 +82,23 @@ cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `C` character, F3 stats, `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
 
+Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are
+one-sided, so from inside a building they vanish and the backs of its detail-tier window frames
+seem to hang in mid-air (that was the "floating frames" once reported at Theology's north wing).
+
 ## Known problems
 
 - Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
 - Measured on a real GPU, a busy view goes over budget: 460,000 to 510,000 triangles at Kenmore at
-  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The update loops allocate
+  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The building-detail pass
+  (OPEN-ITEMS g, h, i) added about 19,000 main and 135,000 detail triangles campus-wide; headless at
+  the high preset Kenmore at 18:00 went from 431,000 to 499,000 triangles and the top view from
+  520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views). The second wave
+  (row, apartment and shop types, the east-of-Kenmore sheets, named buildings) added another 12,000
+  main and 96,000 detail triangles: Kenmore at 18:00 is now 519,000 triangles and 49 draw calls, the
+  top view 561,000 and 41, the bridge looking east 464,000 and 55. The update loops allocate
   about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
   30 KB); no frame time is lost to it on a fast machine.
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and

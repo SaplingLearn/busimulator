@@ -12,6 +12,14 @@ import { hash01 } from './citylights-place.js';
 /** Emissive colours of the generator's LIT_MATERIALS (sRGB), in its order: warm, soft, neutral, cool. */
 const LIT_COLORS = [0xecaa68, 0xf0cc96, 0xe8e4d2, 0xc8d6ec];
 
+/** Ground-floor shopfronts close between these hours (12..36 h axis: 22:00 to 00:30) unless they are
+ * one of the late ones (SHOP_LATE_SHARE): a shop storey in a housing block carries its flats' room
+ * schedule in the file, which would keep it lit to 2 or 4 AM. */
+const SHOP_CLOSE = [22, 24.5], SHOP_LATE_SHARE = 0.12;
+function shopHours(out, s) {
+  if (out.off > SHOP_CLOSE[1] && hash01(s, 98) >= SHOP_LATE_SHARE) out.off = SHOP_CLOSE[0] + (SHOP_CLOSE[1] - SHOP_CLOSE[0]) * hash01(s, 99);
+}
+
 /** Parse lit-windows.bin (see write_lit_bin in tools/make_building_models.py). */
 export function decodeLitWindows(buf) {
   const dv = new DataView(buf);
@@ -86,14 +94,14 @@ void main() {
  *   shops: false   ground-floor shopfront panes follow this look too (default: the common shop look)
  *   zones may also give y0 and jitter; low may give a fourth value, its own colour
  */
-function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
+function applyLook(L, d, i, s, salt, top, r1, r2, rk, out, c, col3, shop, T) {
   const x = d.minX + d.x0[i] / 20 + d.ux[i] / 200, z = d.minZ + d.z0[i] / 20 + d.uz[i] / 200;
   const y = d.y0[i] / 500 + d.vy[i] / 200;
   if (shop && L.shops !== false) { // ground-floor shopfronts keep the common shopfront look
-    out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; return;
+    out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; shopHours(out, s); return;
   }
   let share = L.share ?? 0.5, gain = L.gain ?? 1, jit = L.jitter ?? 0.15;
-  let colors = L.colors ?? null, color = L.color ?? null;
+  let colors = L.colors ?? null, color = L.color ?? null, leds = L.leds ?? 0;
   // zones first: a box with its own look
   if (L.zones) {
     for (const Z of L.zones) {
@@ -101,11 +109,12 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
       share = Z.share; gain = Z.gain ?? gain; color = Z.color ?? color; colors = Z.color ? null : (Z.colors ?? colors);
       if (Z.jitter != null) jit = Z.jitter;
       if (Z.off) out.off = Z.off;
+      leds = 0; // a zone is one even look: no coloured LED windows in it
       break;
     }
   }
   // which group decides: the face's direction plus a floor, bay or block index
-  let key = i;
+  let key = s;
   if (L.groups) {
     const face = Math.round(Math.atan2(d.uz[i], d.ux[i]) / (Math.PI / 6));
     if (L.groups === 'floor') key = face * 1000 + Math.floor(y / 3.6);
@@ -116,7 +125,6 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
       key = face * 100000 + Math.floor(along / (L.bayWidth ?? 6) + 5000);
     }
   }
-  const salt = d.bld[i] * 7919;
   const rg = L.groups ? hash01(key, salt, 1) : rk;
   const rb = L.groups ? hash01(key, salt, 2) : r2;
   if (L.low && y < L.low[0]) {
@@ -127,8 +135,8 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
   if (L.brightShare && rb < L.brightShare) gain *= L.brightGain ?? 1.6;
   if (L.crown && y > top - L.crown[0]) { share = 1; color = L.crown[1]; gain = L.crown[2]; colors = null; out.off = L.crown[3]; }
   // a group lit as a whole, then a little per-window scatter inside it
-  out.keep = rg < share && (L.groups ? hash01(i, 95) < (L.within ?? 0.92) : true);
-  if (L.leds && r1 < L.leds) {
+  out.keep = rg < share && (L.groups ? hash01(s, 95) < (L.within ?? 0.92) : true);
+  if (leds && r1 < leds) {
     c.copy(col3(L.ledColors[Math.floor(r2 * L.ledColors.length)]));
   } else if (colors) {
     let acc = 0, pick = colors[0][0];
@@ -137,8 +145,8 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
     c.copy(col3(pick));
   } else c.copy(col3(color ?? 0xf2efe6));
   out.k = gain * (1 - jit + jit * (L.groups ? rb : r2) * 2);
-  if (L.dim && hash01(i, 97) < L.dim) out.k *= 0.35;
-  if (L.offMin) out.off = Math.max(out.off, L.offMin + hash01(i, 96) * 1.2);
+  if (L.dim && hash01(s, 97) < L.dim) out.k *= 0.35;
+  if (L.offMin) out.off = Math.max(out.off, L.offMin + hash01(s, 96) * 1.2);
   if (L.off) out.off = L.off[0] + (L.off[1] - L.off[0]) * hash01(key, salt, 3);
   if (L.lateShare && hash01(key, salt, 4) < L.lateShare) out.off = Math.max(out.off, L.lateOff ?? 27);
   if (L.on) out.on = L.on[0] + (L.on[1] - L.on[0]) * hash01(key, salt, 5);
@@ -146,10 +154,79 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
 }
 
 /**
- * @param buf ArrayBuffer of lit-windows.bin
- * @param T   WINDOWS tunables (citylights.js)
+ * Facade washes (WINDOWS.washes in citylights.js): light that falls on a wall from outside, as
+ * vertical gradient quads a little in front of the building's footprint edges. They go into the
+ * windows mesh (same additive shader, no extra draw call), on all night and faded with it.
+ * Each wash:
+ *   osm            the building (its footprint's outer ring)
+ *   facing: [x, z] walls whose outward normal points this way (within `within`, a cosine, 0.8)
+ *   source         or: a light (key into `sources`, an [x, z]); walls facing it, brightness falls
+ *                  to 0 at `reach` metres from it
+ *   y              top of the wash (m); profile: rows at 0, 0.45 y and y with these weights
+ *   color, gain    sRGB hex, brightness;  out: metres in front of the footprint (0.45)
+ * @param footprints building-footprints.json entries (osm, rings in lng/lat)
+ * @param toWorld    (lng, lat) -> [x, z]
+ * @returns [{ pos: number[12], col: number[12] (linear rgb * k), x0 }]
  */
-export function buildWindows(buf, T) {
+export function washQuads(footprints, washes, toWorld, sources = {}) {
+  const quads = [];
+  const ROWS = [[0, 0.75], [0.45, 1], [1, 0]];
+  const SEG = 3; // metres per segment along the wall, so a light source's falloff stays smooth
+  for (const W of washes ?? []) {
+    const fp = footprints.find((f) => f.osm === W.osm);
+    const src = typeof W.source === 'string' ? sources[W.source] : W.source;
+    if (!fp || (W.source && !src)) continue;
+    const pts = fp.rings[0].map(([lng, lat]) => toWorld(lng, lat));
+    const nP = pts.length;
+    let area = 0;
+    for (let i = 0; i < nP; i++) { const q = pts[(i + 1) % nP]; area += pts[i][0] * q[1] - q[0] * pts[i][1]; }
+    const sgn = area > 0 ? 1 : -1;
+    const col = new THREE.Color(W.color);
+    const out = W.out ?? 0.45, within = W.within ?? 0.8, y = W.y;
+    const k = (x, z) => {
+      if (!src) return W.gain;
+      const t = Math.max(0, 1 - Math.hypot(x - src[0], z - src[1]) / W.reach);
+      return W.gain * t * t;
+    };
+    for (let i = 0; i < nP; i++) {  // the ring may or may not repeat its first point
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % nP];
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 1.5) continue;
+      const nx = sgn * (bz - az) / L, nz = -sgn * (bx - ax) / L;  // outward
+      if (W.facing && nx * W.facing[0] + nz * W.facing[1] < within) continue;
+      if (src) {
+        const mx = (ax + bx) / 2 - src[0], mz = (az + bz) / 2 - src[1], d = Math.hypot(mx, mz);
+        if (d > W.reach + L / 2 || -(mx * nx + mz * nz) < 0.5 * d) continue;
+      }
+      // u runs so that (u, up) winds front-facing outward: u = up x n
+      let ux = nz, uz = -nx;
+      let sx = ax + nx * out, sz = az + nz * out, ex = bx + nx * out, ez = bz + nz * out;
+      if ((bx - ax) * ux + (bz - az) * uz < 0) { [sx, sz, ex, ez] = [ex, ez, sx, sz]; }
+      const nSeg = Math.max(1, Math.ceil(L / SEG));
+      for (let sI = 0; sI < nSeg; sI++) {
+        const x0 = sx + (ex - sx) * sI / nSeg, z0 = sz + (ez - sz) * sI / nSeg;
+        const x1 = sx + (ex - sx) * (sI + 1) / nSeg, z1 = sz + (ez - sz) * (sI + 1) / nSeg;
+        const k0 = k(x0, z0), k1 = k(x1, z1);
+        if (k0 < 0.002 && k1 < 0.002) continue;
+        for (let r = 0; r < ROWS.length - 1; r++) {
+          const ya = ROWS[r][0] * y, yb = ROWS[r + 1][0] * y, wa = ROWS[r][1], wb = ROWS[r + 1][1];
+          const pos = [x0, ya, z0, x1, ya, z1, x1, yb, z1, x0, yb, z0];
+          const kk = [k0 * wa, k1 * wa, k1 * wb, k0 * wb], c = [];
+          for (const v of kk) c.push(col.r * v, col.g * v, col.b * v);
+          quads.push({ pos, col: c, x0: Math.min(x0, x1) });
+        }
+      }
+    }
+  }
+  return quads;
+}
+
+/**
+ * @param buf    ArrayBuffer of lit-windows.bin
+ * @param T      WINDOWS tunables (citylights.js)
+ * @param extras facade wash quads (washQuads), merged in x order
+ */
+export function buildWindows(buf, T, extras = []) {
   const d = decodeLitWindows(buf);
   const c = new THREE.Color();
   const palette = LIT_COLORS.map((h) => new THREE.Color(h));
@@ -160,6 +237,12 @@ export function buildWindows(buf, T) {
 
   // per-building looks (T.looks, keyed by OSM id): resolve the building table once
   const lookOf = d.refs.map((r) => T.looks[r] ?? null);
+  // every random choice is seeded from the quad itself (where it is) and its building's id, never
+  // from its index in the file or the building table: adding windows anywhere (a new band, a new
+  // building) then leaves every other window's on/off, colour and brightness as they were
+  const saltOf = d.refs.map((r) => { let h = 7919; for (let k = 0; k < r.length; k++) h = Math.imul(h ^ r.charCodeAt(k), 16777619); return h; });
+  const seedOf = (i) => Math.imul(d.x0[i], 73856093) ^ Math.imul(d.z0[i], 19349663) ^ Math.imul(d.y0[i], 83492791)
+    ^ Math.imul(d.ux[i] & 0xffff, 2246822519) ^ Math.imul(d.uz[i] & 0xffff, 3266489917);
   const topOf = new Float32Array(d.refs.length);
   for (let i = 0; i < d.n; i++) topOf[d.bld[i]] = Math.max(topOf[d.bld[i]], d.y0[i] / 500 + d.vy[i] / 100);
 
@@ -169,19 +252,20 @@ export function buildWindows(buf, T) {
   for (let i = 0; i < d.n; i++) {
     const m = d.mat[i];
     const w = Math.hypot(d.ux[i], d.uz[i]) / 100, y0 = d.y0[i] / 500, h = Math.abs(d.vy[i]) / 100;
-    const r1 = hash01(i, 92), r2 = hash01(i, 93), rk = hash01(i, 91);
+    const s = seedOf(i);
+    const r1 = hash01(s, 92), r2 = hash01(s, 93), rk = hash01(s, 91);
     out.keep = false; out.grow = 1;
     out.on = 12 + d.on[i] / 10; out.off = 12 + d.off[i] / 10;
-    if (out.on < T.lateOn) out.on = Math.min(T.lateOn, out.on + T.onSpread * hash01(i, 77));
+    if (out.on < T.lateOn) out.on = Math.min(T.lateOn, out.on + T.onSpread * hash01(s, 77));
     const L = lookOf[d.bld[i]];
     // a ground-floor shopfront: a wide pane (or merged run) starting low
     const shop = (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5 && w >= T.shopMinWidth;
     if (L) {
-      applyLook(L, d, i, topOf[d.bld[i]], r1, r2, rk, out, c, col3, shop, T);
+      applyLook(L, d, i, s, saltOf[d.bld[i]], topOf[d.bld[i]], r1, r2, rk, out, c, col3, shop, T);
     } else {
       out.keep = shop || rk < T.keep[m];
       out.k = 0.62 + 0.38 * r2;
-      if (shop) { c.copy(shopCol); out.k = T.shopBoost; }
+      if (shop) { c.copy(shopCol); out.k = T.shopBoost; shopHours(out, s); }
       else if (m === 0 || m === 1) { // homes: mostly white, some warm, a few LED colours, some dim
         if (r1 < T.colourShare) { c.copy(leds[Math.floor(r2 * leds.length)]); out.k = 0.9; }
         else if (r1 < T.colourShare + T.dimShare) { c.copy(palette[1]); out.k = 0.28 + 0.12 * r2; }
@@ -195,7 +279,19 @@ export function buildWindows(buf, T) {
     colArr.push(c.r, c.g, c.b);
   }
 
-  const n = keepIdx.length;
+  // the kept file quads are in x order; merge the wash quads in (an index >= nFile is a wash)
+  const nFile = keepIdx.length;
+  const order = new Int32Array(nFile + extras.length);
+  {
+    const ex = extras.map((e, j) => j).sort((a, b) => extras[a].x0 - extras[b].x0);
+    let a = 0, b = 0, o = 0;
+    while (a < nFile || b < ex.length) {
+      const xa = a < nFile ? d.minX + d.x0[keepIdx[a]] / 20 : Infinity;
+      const xb = b < ex.length ? extras[ex[b]].x0 : Infinity;
+      order[o++] = xa <= xb ? a++ : nFile + ex[b++];
+    }
+  }
+  const n = order.length;
   const pos = new Float32Array(n * 12);
   const sched = new Uint8Array(n * 8);
   const col = new Uint8Array(n * 12);
@@ -203,11 +299,25 @@ export function buildWindows(buf, T) {
   const qx = new Float32Array(n); // each quad's smallest x, for the draw range
   const onT = new Float32Array(n), offT = new Float32Array(n);
   for (let qi = 0; qi < n; qi++) {
-    const i = keepIdx[qi];
+    const vv = qi * 4, t = qi * 6;
+    index[t] = vv; index[t + 1] = vv + 1; index[t + 2] = vv + 2;
+    index[t + 3] = vv; index[t + 4] = vv + 2; index[t + 5] = vv + 3;
+    if (order[qi] >= nFile) { // a facade wash: on all night (the layer's fade does the rest)
+      const e = extras[order[qi] - nFile], p = qi * 12;
+      for (let v = 0; v < 12; v++) {
+        pos[p + v] = e.pos[v];
+        col[p + v] = Math.min(255, Math.round((e.col[v] / 2) * 255));
+      }
+      qx[qi] = e.x0;
+      onT[qi] = 12; offT[qi] = 37.5;
+      for (let v = 0; v < 4; v++) { sched[qi * 8 + v * 2] = 0; sched[qi * 8 + v * 2 + 1] = 255; }
+      continue;
+    }
+    const fi = order[qi], i = keepIdx[fi];
     let x = d.minX + d.x0[i] / 20, z = d.minZ + d.z0[i] / 20, y = d.y0[i] / 500;
     let ux = d.ux[i] / 100, uy = d.uy[i] / 100, uz = d.uz[i] / 100;
     let vx = d.vx[i] / 100, vy = d.vy[i] / 100, vz = d.vz[i] / 100;
-    const g = growArr[qi];
+    const g = growArr[fi];
     if (g !== 1) { // a larger, softer patch about the same centre
       x -= (ux + vx) * (g - 1) / 2; y -= (uy + vy) * (g - 1) / 2; z -= (uz + vz) * (g - 1) / 2;
       ux *= g; uy *= g; uz *= g; vx *= g; vy *= g; vz *= g;
@@ -218,21 +328,18 @@ export function buildWindows(buf, T) {
     pos[p + 6] = x + ux + vx; pos[p + 7] = y + uy + vy; pos[p + 8] = z + uz + vz;
     pos[p + 9] = x + vx; pos[p + 10] = y + vy; pos[p + 11] = z + vz;
     qx[qi] = Math.min(x, x + ux, x + vx, x + ux + vx);
-    const k = kArr[qi], s = qi * 12;
+    const k = kArr[fi], s = qi * 12;
     for (let v = 0; v < 4; v++) {
-      col[s + v * 3] = Math.min(255, Math.round((colArr[qi * 3] * k / 2) * 255));
-      col[s + v * 3 + 1] = Math.min(255, Math.round((colArr[qi * 3 + 1] * k / 2) * 255));
-      col[s + v * 3 + 2] = Math.min(255, Math.round((colArr[qi * 3 + 2] * k / 2) * 255));
+      col[s + v * 3] = Math.min(255, Math.round((colArr[fi * 3] * k / 2) * 255));
+      col[s + v * 3 + 1] = Math.min(255, Math.round((colArr[fi * 3 + 1] * k / 2) * 255));
+      col[s + v * 3 + 2] = Math.min(255, Math.round((colArr[fi * 3 + 2] * k / 2) * 255));
     }
-    onT[qi] = onArr[qi]; offT[qi] = offArr[qi];
+    onT[qi] = onArr[fi]; offT[qi] = offArr[fi];
     for (let v = 0; v < 4; v++) {
       const o = qi * 8 + v * 2;
-      sched[o] = Math.max(0, Math.min(255, Math.round((onArr[qi] - 12) * 10)));
-      sched[o + 1] = Math.max(0, Math.min(255, Math.round((offArr[qi] - 12) * 10)));
+      sched[o] = Math.max(0, Math.min(255, Math.round((onArr[fi] - 12) * 10)));
+      sched[o + 1] = Math.max(0, Math.min(255, Math.round((offArr[fi] - 12) * 10)));
     }
-    const vv = qi * 4, t = qi * 6;
-    index[t] = vv; index[t + 1] = vv + 1; index[t + 2] = vv + 2;
-    index[t + 3] = vv; index[t + 4] = vv + 2; index[t + 5] = vv + 3;
   }
   // quads are sorted by P0.x; the running minimum keeps qx monotonic for the binary search
   for (let i = n - 2; i >= 0; i--) if (qx[i] > qx[i + 1]) qx[i] = qx[i + 1];
