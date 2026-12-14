@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toWorld } from './frame.js';
 import { placeLamps, hash01 } from './citylights-place.js';
-import { buildWindows } from './citylights-windows.js';
+import { buildWindows, washQuads } from './citylights-windows.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Shape and spacing follow a survey of the Comm Ave lamps (acorn lantern on one curved arm, black
@@ -45,6 +45,12 @@ export const LAMPS = {
     height: 8.6,           // lantern (bowl) height of the full-size lamp
     sideScale: 0.8,        // side-street lamps: the same lamp scaled down
     armReach: 1.35,        // the lantern hangs this far out from the pole, over the kerb
+    // The City's Comm Ave posts at the Kenmore end (survey b5 11-second-pass, READ from a Kenmore
+    // Square / Mall source): 24 ft 10 in (7.57 m) posts, top of the finial, with a 5 ft 1 in
+    // (1.55 m) single arm. Main-street lamps east of kenmoreX only (where the boundary falls is an
+    // ESTIMATE); the lamp above stays elsewhere. Same instanced mesh: the vertex shader lowers the
+    // head and lengthens the arm per instance (no extra draw call).
+    kenmoreX: 800, kenmorePost: 7.57, kenmoreArm: 1.55,
     bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners, on the BU stretch only:
     bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
     bannerEastLng: -71.0952,   // ... not east of Kenmore Square,
@@ -117,7 +123,8 @@ export const WINDOWS = {
   shopBoost: 0.72,       // ... a little brighter than the windows above, not a white light box
   // Per-building night looks (survey b5 chunk 7; every colour temperature there is an estimate).
   // Keyed by OSM id; fields are documented at applyLook() in citylights-windows.js. Buildings not
-  // listed get the material's ordinary look above. No facade washes anywhere: only interiors glow.
+  // listed get the material's ordinary look above. Only interiors glow, apart from the few walls
+  // in `washes` below.
   looks: {
     // CDS: lit from inside, banded by block (rotated volumes: a block shows a full glazed face or
     // stays dark), floors 1-2 brightest, the upper floors a looser scatter thinning upward; soft
@@ -127,6 +134,10 @@ export const WINDOWS = {
       colors: [[0xf6eee0, 4], [0xffe6c8, 1]], gain: 0.25, jitter: 0.1,
       brightShare: 0.18, brightGain: 1.9,
       low: [9, 2.4, 1, 0xffe2b8], on: [16.5, 17.5], off: [22.0, 24.5],
+      // the crown: the floor-17 event space under the open three-storey pavilion frame, lit
+      // whole and warm so the frame reads as a lit void, not a dark penthouse box (survey b5
+      // CHANGE-PLAN (f)2.3 / 09 #12; colour and switch-off ESTIMATE, 2700-3000 K)
+      crown: [4.0, 0xffdcb0, 1.25, 23.5],
     },
     // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
     // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
@@ -168,6 +179,17 @@ export const WINDOWS = {
     'way/1188211556': { share: 0.15, color: 0xe6ecf6, gain: 0.7, shops: false, off: [19.5, 21.5],
       low: [6, 1.6, 1, 0xffd6a0] },
   },
+  // Light falling on a facade from outside (survey b5 CHANGE-PLAN (f)1.7 and 07-night, the CAS
+  // row; every value an ESTIMATE, CAS floodlighting itself NOT RESOLVED so none is added): the pale
+  // limestone of CAS and Theology picks up a cool grey bounce from the roadway LEDs on its lower
+  // two to three storeys on the Comm Ave side (~5000 K apparent), and CAS's west end, across
+  // Marsh Plaza, an amber bleed from the chapel's floodlit front. The stone above stays dark.
+  // Fields at washQuads() in citylights-windows.js.
+  washes: [
+    { osm: 'way/1007090939', facing: [0, 1], y: 10.5, color: 0xc8d2e2, gain: 0.055, out: 0.8 },
+    { osm: 'way/1007090933', facing: [0, 1], y: 10.5, color: 0xc8d2e2, gain: 0.055, out: 0.8 },
+    { osm: 'way/1007090939', source: 'chapel', reach: 45, y: 15, color: 0xffc27a, gain: 0.32 },
+  ],
 };
 
 // Marsh Chapel floodlighting: warm amber uplight on the plaza front, strongest low, falling off to
@@ -456,7 +478,8 @@ export async function createCityLights(ctx) {
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);
-  const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL);
+  const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL), lampKen = new Uint8Array(nL);
+  const kenDrop = S.height + 0.85 - S.kenmorePost; // the full-size post is 0.85 m taller than its lantern height
   const poleMatrix = new Float32Array(nL * 16);
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), vpos = new THREE.Vector3(), vscl = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
@@ -490,7 +513,9 @@ export async function createCityLights(ctx) {
     const main = L.kind === 0 && S.mainClasses.includes(L.cls);
     const kind = L.kind === 1 ? KIND_PATH : main ? KIND_MAIN : KIND_SIDE;
     const sc = kind === KIND_SIDE ? S.sideScale : 1;
-    const H = kind === KIND_PATH ? P.height : S.height * sc;
+    const ken = kind === KIND_MAIN && L.x >= S.kenmoreX;
+    lampKen[i] = ken ? 1 : 0;
+    const H = kind === KIND_PATH ? P.height : S.height * sc - (ken ? kenDrop : 0);
     const y0 = 0.03 * Math.max(0, L.layer);
     lamps[i * 4] = L.x; lamps[i * 4 + 1] = L.z; lamps[i * 4 + 2] = H; lamps[i * 4 + 3] = kind;
     lampDirs[i * 2] = L.dx; lampDirs[i * 2 + 1] = L.dz;
@@ -501,7 +526,7 @@ export async function createCityLights(ctx) {
     if (kind === KIND_MAIN && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
     quat.setFromAxisAngle(UP, Math.atan2(-L.dz, L.dx));
     m4.compose(vpos.set(L.x, y0, L.z), quat, vscl.setScalar(sc)).toArray(poleMatrix, i * 16);
-    const reach = kind === KIND_PATH ? 0 : S.armReach * sc;
+    const reach = kind === KIND_PATH ? 0 : ken ? S.kenmoreArm : S.armReach * sc;
     const hy = kind === KIND_PATH ? H - 0.02 : H - 0.18 * sc;
     const ang = Math.atan2(L.az, L.ax);
     const ps = kind === KIND_MAIN ? GLOW.poolSize.main : kind === KIND_SIDE ? GLOW.poolSize.side : GLOW.poolSize.path;
@@ -573,7 +598,21 @@ export async function createCityLights(ctx) {
   const countKind = (k) => placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === k ? 1 : 0), 0);
   const nStreet = nL - countKind(KIND_PATH), nPath = countKind(KIND_PATH), nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
   const streetGeo = streetLampGeometry(S), pathGeo = pathLampGeometry(P);
-  const streetPoles = new THREE.InstancedMesh(streetGeo, poleMat, Math.max(1, nStreet));
+  // Kenmore-end posts (see LAMPS.street.kenmore*): per instance, everything above the base drops by
+  // kenDrop (a shorter shaft) and the arm and lantern move out to the longer reach
+  const kenFlag = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nStreet)), 1).setUsage(THREE.DynamicDrawUsage);
+  streetGeo.setAttribute('iKen', kenFlag);
+  const streetMat = new THREE.MeshLambertMaterial({ color: LAMPS.poleColor });
+  streetMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uKen = { value: new THREE.Vector4(kenDrop, S.kenmoreArm - S.armReach, S.armReach - 0.4, S.height - 0.7) };
+    sh.vertexShader = 'attribute float iKen;\nuniform vec4 uKen;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (iKen > 0.5 && position.y > 1.2) {
+        if (position.y > uKen.w) transformed.x += uKen.y * clamp(position.x / uKen.z, 0.0, 1.0);
+        transformed.y -= uKen.x;
+      }`);
+  };
+  streetMat.customProgramCacheKey = () => 'citylights-street-poles-kenmore';
+  const streetPoles = new THREE.InstancedMesh(streetGeo, streetMat, Math.max(1, nStreet));
   const pathPoles = new THREE.InstancedMesh(pathGeo, poleMat, Math.max(1, nPath));
   const bannerMesh = new THREE.InstancedMesh(bannerGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.max(1, nBanner));
   const bannerColor = new Float32Array(Math.max(1, nBanner) * 3);
@@ -615,7 +654,8 @@ export async function createCityLights(ctx) {
   group.add(pools.mesh, lenses.mesh, glows.mesh);
 
   // ---- windows ----
-  const windows = litBuf ? buildWindows(litBuf, WINDOWS) : null;
+  const washSources = chapel ? { chapel: [chapel.at(0, 0, -3)[0], chapel.at(0, 0, -3)[2]] } : {};
+  const windows = litBuf ? buildWindows(litBuf, WINDOWS, washQuads(footprints, WINDOWS.washes, toWorld, washSources)) : null;
   if (windows) group.add(windows.mesh);
 
   // ---- per-frame ----
@@ -642,7 +682,8 @@ export async function createCityLights(ctx) {
       const src = i * 16;
       if (kind === KIND_PATH) { const o = np * 16; for (let k = 0; k < 16; k++) pm[o + k] = poleMatrix[src + k]; np++; }
       else {
-        const o = ns * 16; for (let k = 0; k < 16; k++) sm[o + k] = poleMatrix[src + k]; ns++;
+        const o = ns * 16; for (let k = 0; k < 16; k++) sm[o + k] = poleMatrix[src + k];
+        kenFlag.array[ns] = lampKen[i]; ns++;
         if (banners[i]) {
           const ob = nb * 16; for (let k = 0; k < 16; k++) bm[ob + k] = poleMatrix[src + k];
           const c = bannerRGB[banners[i] - 1];
@@ -653,6 +694,7 @@ export async function createCityLights(ctx) {
     }
     streetPoles.count = ns; pathPoles.count = np; bannerMesh.count = nb;
     streetPoles.instanceMatrix.clearUpdateRanges(); streetPoles.instanceMatrix.addUpdateRange(0, ns * 16); streetPoles.instanceMatrix.needsUpdate = true;
+    kenFlag.clearUpdateRanges(); kenFlag.addUpdateRange(0, ns); kenFlag.needsUpdate = true;
     pathPoles.instanceMatrix.clearUpdateRanges(); pathPoles.instanceMatrix.addUpdateRange(0, np * 16); pathPoles.instanceMatrix.needsUpdate = true;
     bannerMesh.instanceMatrix.clearUpdateRanges(); bannerMesh.instanceMatrix.addUpdateRange(0, nb * 16); bannerMesh.instanceMatrix.needsUpdate = true;
     bannerMesh.instanceColor.clearUpdateRanges(); bannerMesh.instanceColor.addUpdateRange(0, nb * 3); bannerMesh.instanceColor.needsUpdate = true;

@@ -2,7 +2,10 @@
 // walking. Plain data with no three.js import, so collision.js can use it under node too.
 //
 // bearing: compass direction the model's front (+z in its file) faces. 180 = south.
-// solid:   a square around the origin that stops the player: half-width and height in metres.
+// solid:   a square around the origin that stops the player: half-width and height in metres;
+//          with `along`, a rectangle `along` long either side across the front (fence runs).
+// model:   a glb to load; shape: a flat-colour piece built in code (src/props-art.js). An entry
+//          with neither is collision only (the fence runs below are drawn from FENCES).
 
 export const PROPS = [
   {
@@ -18,7 +21,77 @@ export const PROPS = [
     bearing: 189,
     solid: { half: 0.84, top: 6.1 },
   },
+  // ---- public art on the corridor (refs/survey/b5/09-second-pass-unresolved.md item 29, BU arts
+  // register; OPEN-ITEMS (e)1). Which plaza each stands on is READ; the spot on it, the size and
+  // the colours are ESTIMATE (no source gives them), the forms are abstract and plain: no plaque,
+  // no lettering. Shapes in src/props-art.js.
+  {
+    // "Untitled 775" (epoxy over ferrocement), on the GSU plaza: on the open paving in front of
+    // the east wing, between the two walks that cross the plaza (ESTIMATE spot), off the clear
+    // spine to the doors and off the benches and racks of src/people-places.js.
+    id: 'untitled-775',
+    shape: 'untitled775',
+    lnglat: [-71.1082301, 42.3505989],
+    bearing: 190,
+    solid: { half: 0.75, top: 2.6 },
+  },
+  {
+    // "Explosions" (Sergio Castillo), on the plaza in front of 590 Comm Ave (Metcalf): at the
+    // centre of the ring walk OSM maps on that plaza (ESTIMATE that the ring is round the piece).
+    id: 'explosions',
+    shape: 'explosions',
+    lnglat: [-71.1003143, 42.3488489],
+    bearing: 10,
+    solid: { half: 0.8, top: 3.2 },
+  },
+  {
+    // "Armillary Sphere" (Carl Berkowitz), outside COM: on the College of Communication lawn, the
+    // open space west of CILSE (08a row 116 READ), in the east part of the lawn clear of its two
+    // diagonal walks (ESTIMATE spot). The polar axis points north, tilted to Boston's latitude.
+    id: 'armillary-sphere',
+    shape: 'armillary',
+    lnglat: [-71.1022674, 42.3491366],
+    bearing: 0,
+    solid: { half: 0.6, top: 2.7 },
+  },
+  // Not built: "Free at Last" stays where it is (its position is a CONFLICT, OPEN-ITEMS (e)3);
+  // the BU Academy mural (its place on the west wall and its extent are NOT RESOLVED, and the
+  // model's west walls are windowed on every storey); the 855 lot mural (survival unknown).
+  // "Grow Your Future", the turf piece at the west end of the Booth Theatre plaza, is flat and is
+  // painted on the ground in src/markings.js.
 ];
+
+// ---- Kenmore Square: steel fence on granite piers round the centre island -------------------
+// refs/survey/b5/11-second-pass-transit-and-street.md (READ: "steel fencing with granite piers
+// around the centre island"). The island is the strip between westbound and eastbound Comm Ave
+// that holds the busway and the station headhouse. Runs follow the kerbs 1.5 m inside (clear of
+// the street lamps at the kerb), from ground.json's carriageways; open at the west tip and the
+// east end (the crossings land there) and where the busway joins eastbound Comm Ave. The pier
+// spacing, heights and the picket pattern are ESTIMATE. [lng, lat] points, west to east or as run.
+export const FENCES = [
+  {
+    id: 'kenmore-island-north',
+    path: [[-71.0953677, 42.3490749], [-71.0957404, 42.3490675], [-71.0958417, 42.3490567], [-71.0960234, 42.3490251],
+      [-71.0961449, 42.3490015], [-71.096361, 42.3489685], [-71.0965526, 42.3489473], [-71.0967412, 42.3489334],
+      [-71.0969132, 42.3489334]],
+  },
+  { id: 'kenmore-island-south-west', path: [[-71.0969192, 42.3488328], [-71.0968036, 42.3488319]] },
+  { id: 'kenmore-island-south', path: [[-71.0960492, 42.3488482], [-71.0952947, 42.3488669]] },
+];
+/** Fence dimensions (ESTIMATE): granite piers every `pierEvery` m, steel pickets between. */
+export const FENCE_DIMS = { pierEvery: 2.6, pierHalf: 0.2, pierTop: 1.15, capHalf: 0.25, capH: 0.08, railTop: 1.0, railLow: 0.14, picketEvery: 0.16 };
+
+// one collision rectangle per straight piece of each run
+for (const f of FENCES) {
+  for (let i = 0; i + 1 < f.path.length; i++) {
+    const [a, b] = [f.path[i], f.path[i + 1]];
+    const k = Math.cos((a[1] * Math.PI) / 180);
+    const dx = (b[0] - a[0]) * k, dy = b[1] - a[1];               // east, north (degrees, equal scale)
+    const len = Math.hypot(dx, dy) * 111320 * 1.0;                 // close enough for a half-length
+    const bearing = (Math.atan2(dx, dy) * 180) / Math.PI + 90;      // front across the run
+    PROPS.push({ id: `${f.id}-${i}`, lnglat: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bearing, solid: { half: 0.12, along: len / 2 + 0.05, top: FENCE_DIMS.pierTop } });
+  }
+}
 
 /** Rotation about +y that turns a model whose front is +z (south) to a compass bearing. */
 export function bearingToRotationY(bearing) {

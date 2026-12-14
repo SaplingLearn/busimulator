@@ -422,8 +422,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     if (!prop.solid) continue;
     const [px, pz] = toWorld(prop.lnglat[0], prop.lnglat[1]);
     const a = bearingToRotationY(prop.bearing), c = Math.cos(a), sn = Math.sin(a), h = prop.solid.half;
+    const w = prop.solid.along ?? h; // a rectangle: `along` is the half-length across the prop's front (fence runs)
     const ring = new Float64Array(8);
-    [[-h, -h], [h, -h], [h, h], [-h, h]].forEach(([lx, lz], i) => {
+    [[-w, -h], [w, -h], [w, h], [-w, h]].forEach(([lx, lz], i) => {
       ring[i * 2] = px + lx * c + lz * sn;
       ring[i * 2 + 1] = pz - lx * sn + lz * c;
     });
