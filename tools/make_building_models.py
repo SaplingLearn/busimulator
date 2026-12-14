@@ -2701,6 +2701,19 @@ PLAIN.update({
     "lmb_iron": (34, 32, 30),            # door ironwork
 })
 
+# ---- named-west flat colours ----
+# Plain materials of the named buildings from Wheelock west (refs/survey/b5 8a, 8b, 10), prefixed
+# named_. Hex values as the survey gives them; it marks most of them ESTIMATE or inferred.
+PLAIN.update({
+    "named_whk_stone": (217, 210, 196),     # [100] Wheelock, Type A/C limestone trim #D9D2C4 (8a, ESTIMATE hex)
+    "named_whk_sash": (242, 239, 230),      # [100] painted window trim, white or light #F2EFE6 (8a Type A)
+    "named_pbr_screen": (154, 84, 64),      # [109] Physics / Biology rooftop screen #9A5440 (8a: unsourced)
+    "named_sto_casement": (74, 80, 72),     # [143] Stone Science metal casements #4A5048 (8b)
+    "named_sto_reveal": (168, 160, 144),    # [143] Stone Science reveals #A8A090 (8b)
+    "named_ful_flute": (175, 168, 150),     # [174] Peter Fuller Building, pilaster fluting #AFA896 (8b)
+    "named_cgs_trim": (201, 192, 176),      # [183] CGS cast-stone trim #C9C0B0 (b5 10, inferred from the type)
+})
+
 
 def material_defs():
     mats = []
@@ -9505,6 +9518,523 @@ def lmb_curtain(det, storeys, mat, full=4, d=0.14, mw=0.07, upper=True, edge_cap
 
 
 # ------------------------------------------------------------------------------------------------
+# Named buildings from Wheelock west (named-west): BU Wheelock [100], Physics / Biology Research
+# [109], Stone Science [143], EPIC [171], the Peter Fuller Building [174], CGS [183] and SHA [195]
+# (refs/survey/b5 8a and 8b "Named buildings", b5 10; checklist rows in brackets). Walls, lit
+# windows and roofs come from the shared builders (build_volume, build_ordinary for the auto-row
+# ones, the limestone range's cas_* pieces for Stone Science); these functions set them up and add
+# what the survey names, close-up pieces on the detail tier. Where the survey has nothing (most of
+# Wheelock, the entrances), the generic treatment of the type is used and the size is an ESTIMATE.
+# ------------------------------------------------------------------------------------------------
+
+NAMED_WEST_LEAF = 0.18   # m: door leaves and transoms stand this far proud, in front of the lit quads (0.12)
+
+
+NAMED_WEST_SPLIT = 4.0  # m: ground-storey volume recorded for a one-box landmark (see named_west_occluder)
+
+
+def named_west_occluder(ctx):
+    """A landmark that is one plain box up to its height gets no `volumes` in the manifest, and
+    then src/occlusion.js leaves it out (landmarks occlude only through their recorded volumes).
+    Record the ground storey once more as a volume of its own inside the whole box, so the box is
+    written out and still hides what is behind it, as it did as an ordinary building (one whole
+    wall per side: stacked halves would leave an uncovered row in the occlusion buffer)."""
+    if len(ctx.massing) == 1 and ctx.massing[0][1] < 0.5 and ctx.massing[0][2] > NAMED_WEST_SPLIT + 3.5:
+        ctx.massing.append((ctx.massing[0][0], 0.0, NAMED_WEST_SPLIT))
+
+
+def named_west_exclude(b):
+    return {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+
+
+def named_west_walls(v):
+    """After build_volume / build_ordinary (they set v.edges): the offset rings and every wall as
+    they drew them (a, b on the wall face, outward normal n, unit direction eu, party flag)."""
+    rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+               for r, fl in zip(v.rings, v.edges)]
+    info = []
+    for ri, (raw, out) in enumerate(zip(v.rings, rings_o)):
+        n = len(raw)
+        for i in range(n):
+            a, b = out[i], out[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.05:
+                continue
+            ra, rb = raw[i], raw[(i + 1) % n]
+            party, nh, _ = v.edges[ri][i]
+            info.append({"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": right_normal(ra, rb),
+                         "eu": ((b[0] - a[0]) / L, (b[1] - a[1]) / L), "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2),
+                         "party": party, "nh": nh, "outer": ri == 0})
+    return rings_o, info
+
+
+def named_west_facing(info, want, min_len=4.0, cos=0.7):
+    """Open outer walls whose normal is within ~45 degrees of `want` (2D, x east, y north), longest first."""
+    out = [e for e in info if e["outer"] and not e["party"] and e["L"] >= min_len
+           and e["n"][0] * want[0] + e["n"][1] * want[1] > cos]
+    return sorted(out, key=lambda e: -e["L"])
+
+
+def named_west_door(mesh, w, uc, hw, y0, yh, yt, surround, leaf, jw=0.3, d=0.3, head=0.42, glass="glass_dark"):
+    """An entrance on LmbWall w centred at uc: jambs and a head block in `surround` (main mesh, d
+    proud), and on the detail tier a glazed pair of leaves (floor y0 to yh) and a transom light (to
+    yt) NAMED_WEST_LEAF proud, so they hide the painted window and its lit quad behind them."""
+    dm = mesh.detail
+    w.block(mesh, surround, uc - hw - jw, uc - hw, y0 - 0.2, yt, 0.0, d, "flr")
+    w.block(mesh, surround, uc + hw, uc + hw + jw, y0 - 0.2, yt, 0.0, d, "flr")
+    w.block(mesh, surround, uc - hw - jw - 0.08, uc + hw + jw + 0.08, yt, yt + head, 0.0, d + 0.05, "fudlr")
+    lf = NAMED_WEST_LEAF
+    w.block(dm, leaf, uc - hw, uc + hw, y0, yt, 0.0, lf, "f")                      # leaves, stiles and transom bar
+    for s0 in (-1, 1):                                                              # a glass panel in each leaf
+        u0, u1 = (uc - hw + 0.1, uc - 0.07) if s0 < 0 else (uc + 0.07, uc + hw - 0.1)
+        w.block(dm, glass, u0, u1, y0 + 0.9, yh - 0.12, lf, lf + 0.01, "f")
+    w.block(dm, glass, uc - hw + 0.08, uc + hw - 0.08, yh + 0.08, yt - 0.08, lf, lf + 0.01, "f")
+    w.block(dm, leaf, uc - 0.025, uc + 0.025, y0, yh, lf, lf + 0.03, "flr")          # meeting stile
+    w.block(dm, leaf, uc - hw, uc + hw, yh, yh + 0.08, lf, lf + 0.03, "fud")         # transom bar
+
+
+def named_west_auto(b, v, style=None, n_up=None, parapet=None):
+    """Type a volume as the auto row (8b Type A / D) the way ordinary_configure would: a landmark is
+    never typed there, so the setup is repeated here, then the survey's numbers for this building."""
+    if v.base > 0.5 or not v.ground or v.roof not in ("flat", "mansard"):
+        return False
+    v.otype, v.ord = "auto", {}
+    ORD_SEEN[b.ref] = "auto"
+    v.front_street = ORD_FRONT_STREET.get(b.ref)
+    v.mech = False
+    ord_conf_auto(b, v, random.Random(h32(b.ref + "|ord")), ring_centroid(b.rings_ll[0][0]))
+    if style:
+        v.style = style
+        v.ord["upper"] = {"limestone": B_LIME_STRIP, "buff": B_ORD_UPPER_BUFF, "brick": B_ORD_UPPER}[style]
+    if n_up:
+        v.ord["n_up"] = n_up
+    if parapet is not None:
+        v.parapet = parapet
+    return True
+
+
+def named_west_auto_front(v, ctx, info):
+    """(street fronts, storey lines, front bands, bays, eave) of an auto-row volume, as build_ordinary
+    computed them."""
+    y_eave = v.top + ROOF_UP + 0.9 - v.parapet
+    ys, fbands, _, bays = ord_storeys(v, y_eave)
+    tags = {**v.tags, "addr:street": v.front_street} if getattr(v, "front_street", None) else v.tags
+    return street_edges(v, info, ctx, tags), ys, fbands, bays, y_eave
+
+
+def named_west_box_tex(mesh, mat, band, a, b, nrm, t, hw, d, ys, u=(0.01, 0.1)):
+    """A pier standing d proud at t along a -> b, faced storey by storey with a window-free slice
+    of `band` (so the brick matches the wall behind it)."""
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    c = blk_at(a, b, t, nrm)
+    p0 = (c[0] - eu[0] * hw, c[1] - eu[1] * hw)
+    q0 = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
+    p1 = (p0[0] + nrm[0] * d, p0[1] + nrm[1] * d)
+    q1 = (q0[0] + nrm[0] * d, q0[1] + nrm[1] * d)
+    vb, vt = band_v(band)
+    for y0, y1 in zip(ys, ys[1:]):
+        mesh.wall(mat, p1, q1, y0, y1, (u[0], u[1], vb, vt))
+        mesh.wall(mat, p0, p1, y0, y1, (u[0], u[0] + (u[1] - u[0]) * 0.3, vb, vt))
+        mesh.wall(mat, q1, q0, y0, y1, (u[0], u[0] + (u[1] - u[0]) * 0.3, vb, vt))
+
+
+# ---- [100] BU Wheelock, 605 Comm Ave / Two Silber Way ----
+# 8a: "build as Type C with an institutional ground floor"; date, architect, storeys and materials
+# NOT RESOLVED. Type C = Type A less a storey: basement + 4 under OSM's 15.8 m, red brick with pale
+# stone trim, flat roof behind a projecting cornice, painted sashes white or light (8a Type A).
+NAMED_WHK_BAY = 2.7        # m, ESTIMATE: windows per bay NOT RESOLVED for Type C (8a)
+
+
+def landmark_named_wheelock(mesh, b, ctx, rng, vols):
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        v.style, v.tint, v.top_band, v.fins, v.facing_bands = "brick", None, None, None, None
+        v.bands = (B_BRICK, B_BRICK_GROUND, NAMED_WHK_BAY)
+        v.levels = 5                                     # basement + 4
+        v.door = v.mech = v.chimneys = v.bays = v.stoop = v.canopy = False
+        v.cornice, v.parapet, v.lip, v.cornice_h, v.trim_mat = True, 0.9, 0.55, 0.7, "named_whk_stone"
+        top = max(top, build_volume(mesh, v, ctx, ex, rng))
+        if v.base > 0.5:
+            continue
+        _, info = named_west_walls(v)
+        y_eave = v.top + roof_up(v.top)
+        ys = storey_lines(v, -0.2, y_eave)
+        rim = y_eave + v.parapet
+        # street faces: Comm Ave (south), Silber Way (east) and the west flank; the rear stays plain
+        open_ = [e for e in info if e["outer"] and not e["party"] and e["L"] >= 3.0 and e["n"][1] < 0.6]
+        for e in open_:
+            a, bb, nrm = e["a"], e["b"], e["n"]
+            blk_slab(mesh, "named_whk_stone", a, bb, nrm, ys[1] - 0.1, ys[1] + 0.22, 0.12, bottom=True)   # belt course
+            blk_slab(mesh.detail, "blk_granite", a, bb, nrm, -0.2, 0.55, 0.06, ends=False)                   # water table
+            # modillions under the projecting cornice
+            k = int(e["L"] / 0.9)
+            for m in range(1, k):
+                blk_post(mesh.detail, "named_whk_stone", a, bb, m / k, nrm, 0.07, rim - v.cornice_h - 0.26,
+                         rim - v.cornice_h, v.lip * 0.85)
+        sts = [s for s in lmb_volume_storeys(v, ctx, ex) if s[0].n[1] < 0.6]
+        lmb_windows(mesh.detail, sts, "named_whk_sash", sill_mat="named_whk_stone", full=2, upper="sill", d=0.14)
+        # the institutional entrance: centred on the Comm Ave front, in its middle bay, up two steps
+        fr = named_west_facing(info, (0.0, -1.0), 8.0, 0.85)
+        if fr:
+            e = fr[0]
+            nb = max(1, round(e["L"] / NAMED_WHK_BAY))
+            t = (nb // 2 + 0.5) / nb
+            w = LmbWall(e["a"], e["b"], e["n"])
+            blk_steps(mesh, e["a"], e["b"], e["n"], t, 1.35, 2, rise=0.15, tread=0.33)
+            yt = min(ys[1] - 0.55, 3.15)
+            named_west_door(mesh, w, t * e["L"], 0.9, 0.3, yt - 0.6, yt, "named_whk_stone", "blk_leaf", jw=0.32)
+            for s in (-1, 1):       # a lamp each side of the door (detail)
+                uu = t * e["L"] + s * 1.55
+                w.block(mesh.detail, "blk_iron", uu - 0.09, uu + 0.09, 2.2, 2.7, 0.0, 0.2, "fudlr")
+    named_west_occluder(ctx)
+    return top
+
+
+# ---- [109] Physics and Biology Research, 3 and 5 Cummington Mall ----
+# 8a correction 9: set back on Cummington Mall, not a Comm Ave frontage (OSM merged two footprints);
+# seen over and between the Morse dome and the CILSE fins. ESTIMATE basement + 5 tall floors, a
+# plain brick-and-glass lab block, punched grid, rooftop screen #9A5440 (unsourced).
+NAMED_PBR_SCREEN = (0.55, 0.5, 3.0)   # ESTIMATE: screen half-extents as a share of the roof, and its height (m)
+
+
+def landmark_named_physbio(mesh, b, ctx, rng, vols):
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        v.style, v.tint, v.top_band, v.fins, v.facing_bands = "brick", None, None, None, None
+        v.bands = (B_PHOTONICS, B_LOBBY, 3.0)     # punched grid over a glazed ground floor
+        v.levels = 5
+        v.door = v.mech = v.chimneys = v.bays = v.canopy = False
+        v.cornice, v.parapet, v.trim_mat = False, 1.0, "lmb_precast"
+        t = build_volume(mesh, v, ctx, ex, rng)
+        top = max(top, t)
+        if v.base > 0.5:
+            continue
+        _, info = named_west_walls(v)
+        y_eave = v.top + roof_up(v.top)
+        for e in info:
+            if e["outer"] and not e["party"]:
+                blk_slab(mesh, "lmb_precast", e["a"], e["b"], e["n"], y_eave + v.parapet - 0.16, y_eave + v.parapet + 0.02, 0.07,
+                         ends=False, bottom=True)                                     # coping
+        # the rooftop screen, centred on the roof
+        c, eu, ev, hu, hv = obb(v.rings[0])
+        su, sv, sh = NAMED_PBR_SCREEN
+        mesh.box("named_pbr_screen", c, eu, hu * su, hv * sv, y_eave, y_eave + sh, top_mat="roof_dark")
+        ctx.record([(c[0] + eu[0] * x * hu * su + ev[0] * y * hv * sv, c[1] + eu[1] * x * hu * su + ev[1] * y * hv * sv)
+                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], y_eave, y_eave + sh)
+        top = max(top, y_eave + sh)
+        for (ax, half, other) in ((eu, hu * su, hv * sv), (ev, hv * sv, hu * su)):     # its vertical slats (detail)
+            k = int(2 * half / 1.4)
+            for sg in (-1, 1):
+                nrm = (ax[1] * -sg, -ax[0] * -sg) if ax is eu else (ax[1] * sg, -ax[0] * sg)
+                base = (c[0] + nrm[0] * other, c[1] + nrm[1] * other)
+                p = (base[0] - ax[0] * half, base[1] - ax[1] * half)
+                q = (base[0] + ax[0] * half, base[1] + ax[1] * half)
+                for m in range(1, k):
+                    blk_post(mesh.detail, "chimney_brick", p, q, m / k, nrm, 0.05, y_eave + 0.1, y_eave + sh - 0.1, 0.06)
+        # the two entrances on Cummington Mall (3 and 5; positions ESTIMATE) in the glazed ground floor
+        fr = named_west_facing(info, (0.0, -1.0), 20.0, 0.85)
+        sts = lmb_volume_storeys(v, ctx, ex)
+        keep = []
+        if fr:
+            e = fr[0]
+            w = LmbWall(e["a"], e["b"], e["n"])
+            ys = storey_lines(v, -0.2, y_eave)
+            for t in (1 / 3, 2 / 3):
+                named_west_door(mesh, w, t * e["L"], 0.9, -0.05, 2.45, min(3.1, ys[1] - 0.3), "lmb_frame_dark",
+                                "lmb_frame_dark", jw=0.14, d=0.22, head=0.2)
+                keep.append((*w.xy(t * e["L"]), 1.2))
+        lit = [s for s in sts if s[0].n[1] < 0.6]                     # the Mall and the west flank
+        lmb_curtain(mesh.detail, lit, "lmb_frame_dark", full=1, d=0.09, mw=0.04, upper=False, keep_clear=keep)
+        lmb_windows(mesh.detail, lit, "lmb_frame_dark", sill_mat="lmb_precast", full=1, upper="sill")
+    named_west_occluder(ctx)
+    return top
+
+
+# ---- [143] Stone Science, 675 Comm Ave ----
+# 8b: the lowest bay of the one limestone range (675-755), 19.4 m, ~5 m under Hayden; Indiana
+# limestone ashlar, metal casements #4A5048, reveals #A8A090; slender pointed-arch bays (the Avignon
+# motif). Built with the range's own pieces (cas_edges, cas_walls, cas_roof, cas_plinth,
+# cas_course) so it reads as part of it: stacked casement strips between projecting piers, each
+# bay closed at the top by a pointed arch, a plain parapet. Entrance not described: one plain
+# door in the middle bay (generic). The flanks against Hayden and CDS are hidden as shared walls.
+NAMED_STO_PITCH = 3.0      # m between pier centres (ESTIMATE: no bay count in the survey)
+NAMED_STO_PIER = (1.3, 0.35)   # pier width and depth (m), ESTIMATE
+
+
+def named_west_sto_arches(mesh, e, nb, pw, pd, spring, apex, ytop):
+    """Spandrels closing the top of each recessed bay into a pointed arch (main mesh, in the
+    piers' front plane) and the arch soffits back to the wall (detail)."""
+    w = LmbWall(e["a"], e["b"], e["n"])
+    bw = e["L"] / nb
+    hr = bw / 2 - pw / 2
+    if hr < 0.3:
+        return
+    arc = cas_arch_pts(hr, spring, spring, apex, n=5)[2:]
+    for m in range(nb):
+        uc = (m + 0.5) * bw
+        for (s0, y0), (s1, y1) in zip(arc, arc[1:]):
+            lmb_quad(mesh, "cas_lime", [w.P(uc + s0, y0, pd), w.P(uc + s1, y1, pd), w.P(uc + s1, ytop, pd), w.P(uc + s0, ytop, pd)], w.N)
+            ds, dy = s1 - s0, y1 - y0
+            want = (w.E[0] * -dy, ds, w.E[2] * -dy)
+            lmb_quad(mesh.detail, "named_sto_reveal", [w.P(uc + s0, y0, 0.0), w.P(uc + s1, y1, 0.0), w.P(uc + s1, y1, pd),
+                                                       w.P(uc + s0, y0, pd)], want)
+
+
+def landmark_named_stone(mesh, b, ctx, rng, vols):
+    top = 0.0
+    for v in vols:
+        v.style = "limestone"
+        rings_o, flags, edges = cas_edges(v, ctx, b)
+        y_top = v.top
+        y_roof = y_top - 0.9
+        ysl = [-0.2, 4.1, 7.7, 11.3, 14.9, y_roof]          # basement + 5 (8b, READ): a tall ground floor, four 3.6 m floors
+        rows = [(ysl[k], ysl[k + 1], B_LIME_STRIP) for k in range(4)] + [(ysl[4], y_roof, B_LANCET)]
+        pw, pd = NAMED_STO_PIER
+        bays = cas_walls(mesh, v, ctx, edges, rows, None, NAMED_STO_PITCH, (pw, pd, y_roof - 0.05))
+        cas_plinth(mesh, rings_o, flags)
+        cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
+        ctx.record(v.rings[0], 0.0, y_top)
+        top = max(top, y_top)
+        h4 = y_roof - ysl[4]
+        apex = y_roof - 0.75
+        for e in edges:
+            nb = bays.get(id(e), 0)
+            if e["party"] or e["shared"] or e["L"] < 2.0 or not nb:
+                continue
+            cas_course(mesh, e, y_roof - 0.4, 0.4, pd + 0.1)
+            cas_course(mesh, e, ysl[1] - 0.05, 0.22, 0.2)
+            named_west_sto_arches(mesh, e, nb, pw, pd, apex - min(1.6, h4 * 0.42), apex, y_roof - 0.4)
+            if not e["front"]:
+                continue
+            # close-up: metal casement frames, a mid transom and a stone sill on every strip window
+            w = LmbWall(e["a"], e["b"], e["n"])
+            for k, (y0, y1, band) in enumerate(rows):
+                for (u0, u1, ya, yb) in lmb_rects(w, y0, y1, band, nb):
+                    if band == B_LIME_STRIP:
+                        w.frame(mesh.detail, "named_sto_casement", u0, u1, ya, yb, 0.06, 0.1)
+                        ym = (ya + yb) / 2
+                        w.bar(mesh.detail, "named_sto_casement", u0, u1, ym - 0.03, ym + 0.03, 0.09)
+                        w.bar(mesh.detail, "named_sto_casement", (u0 + u1) / 2 - 0.025, (u0 + u1) / 2 + 0.025, ya, yb, 0.08)
+                    w.block(mesh.detail, "cas_trim", u0 - 0.1, u1 + 0.1, ya - 0.14, ya - 0.06 if band == B_LIME_STRIP else ya, 0.0, 0.16, "fud")
+        # one plain entrance in the middle bay of the longest front
+        fr = sorted((e for e in edges if e["front"] and bays.get(id(e))), key=lambda e: -e["L"])
+        if fr:
+            e = fr[0]
+            nb = bays[id(e)]
+            t = (nb // 2 + 0.5) / nb
+            w = LmbWall(e["a"], e["b"], e["n"])
+            blk_steps(mesh, e["a"], e["b"], e["n"], t, 0.95, 1, rise=0.15, tread=0.35)
+            named_west_door(mesh, w, t * e["L"], 0.6, 0.15, 2.75, 3.95, "cas_trim", "named_sto_casement", jw=0.12, d=0.2, head=0.15)
+    named_west_occluder(ctx)
+    return top
+
+
+# ---- auto-row named buildings: EPIC [171], Peter Fuller [174], CGS [183], SHA [195] ----
+
+def landmark_named_epic(mesh, b, ctx, rng, vols):
+    """[171] EPIC, 750 Comm Ave (8b): a 1929 auto-row building, B+2 (26 ft, 7.9 m), a wide deep
+    two-storey shed to the sidewalk, tall industrial ground-floor glazing, one vehicle-width roller
+    opening (ESTIMATE), Type A colours. A 0.9 m parapet leaves room for the second storey."""
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        typed = named_west_auto(b, v, parapet=0.9)
+        top = max(top, build_volume(mesh, v, ctx, ex, rng))
+        if not typed:
+            continue
+        _, info = named_west_walls(v)
+        fronts, ys, fbands, bays, y_eave = named_west_auto_front(v, ctx, info)
+        if not fronts or len(ys) < 3 or fbands[0] != B_ORD_SHOW:
+            continue
+        e = fronts[0]
+        a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        o = v.ord
+        nbs = max(1, round(L / o["bay"]))
+        nbu = max(1, round(L / (o["bay"] / 2)))
+        trim = v.trim_mat
+        # the showroom piers carried up through the upper storey where the window bays line up
+        if nbu == 2 * nbs:
+            hw = L / nbs * 11 / TEX_W
+            gap = (o["door_t"] - 2.3 / L, o["door_t"] + 2.3 / L)
+            for i in range(nbs + 1):
+                t = min(max(i / nbs, (hw + 0.02) / L), 1 - (hw + 0.02) / L)
+                if gap[0] < t < gap[1]:
+                    continue
+                blk_post(mesh, trim, a, bb, t, nrm, hw * 0.8, ys[1], y_eave + 0.25, 0.12, top=True)
+        # a cream band course between the storeys
+        blk_slab(mesh, trim, a, bb, nrm, ys[1] - 0.05, ys[1] + 0.18, 0.15, bottom=True)
+    named_west_occluder(ctx)
+    return top
+
+
+NAMED_FUL_WHEEL = (0.46, 0.34, 0.13, 6)   # wheel capital: rim outer / inner radius, hub radius (m), spokes (ESTIMATE)
+NAMED_FUL_PENTHOUSE = (0.4, 0.22, 3.0)    # ESTIMATE: penthouse half-extents as a share of the roof, height (m)
+
+
+def named_west_wheel(det, w, uc, yc, o0, ro, ri, rh, spokes, mat, n=12):
+    """A spoked wheel in relief on wall w: a rim (front and outer edge), a hub and its spokes."""
+    o1 = o0 + 0.06
+    ang = [2 * math.pi * k / n for k in range(n + 1)]
+    for a0, a1 in zip(ang, ang[1:]):
+        c0, s0, c1, s1 = math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)
+        lmb_quad(det, mat, [w.P(uc + ri * c0, yc + ri * s0, o1), w.P(uc + ro * c0, yc + ro * s0, o1),
+                            w.P(uc + ro * c1, yc + ro * s1, o1), w.P(uc + ri * c1, yc + ri * s1, o1)], w.N)
+        cm, sm = math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2)
+        lmb_quad(det, mat, [w.P(uc + ro * c0, yc + ro * s0, o0), w.P(uc + ro * c1, yc + ro * s1, o0),
+                            w.P(uc + ro * c1, yc + ro * s1, o1), w.P(uc + ro * c0, yc + ro * s0, o1)],
+                 (w.E[0] * cm, sm, w.E[2] * cm))
+    lmb_quad(det, mat, [w.P(uc + rh * math.cos(a), yc + rh * math.sin(a), o1 + 0.03) for a in ang[:-1]], w.N)
+    for k in range(spokes):
+        a = 2 * math.pi * (k + 0.5) / spokes
+        ca, sa = math.cos(a), math.sin(a)
+        px, py = -sa * 0.025, ca * 0.025
+        lmb_quad(det, mat, [w.P(uc + rh * ca - px, yc + rh * sa - py, o1), w.P(uc + ri * ca - px, yc + ri * sa - py, o1),
+                            w.P(uc + ri * ca + px, yc + ri * sa + py, o1), w.P(uc + rh * ca + px, yc + rh * sa + py, o1)], w.N)
+
+
+def named_west_penthouse_spot(v, front_n, setback=1.5):
+    """Centre, axes and half-extents of a roof box NAMED_FUL_PENTHOUSE's share of the roof's
+    bounding box, at the first candidate spot (middle, then the halves away from the street first)
+    that lies wholly on the roof, `setback` metres from every wall and clear of any light court."""
+    c, eu, ev, hu, hv = obb(v.rings[0])
+    su, sv, _ = NAMED_FUL_PENTHOUSE
+    pu, pv = hu * su, hv * sv
+    cands = [(0.0, 0.0), (0.0, -0.6), (0.0, 0.6), (-0.6, 0.0), (0.6, 0.0)]
+    if front_n is not None:
+        cands = cands[:1] + sorted(cands[1:], key=lambda o: (eu[0] * o[0] + ev[0] * o[1]) * front_n[0]
+                                   + (eu[1] * o[0] + ev[1] * o[1]) * front_n[1])
+    for ou, ov in cands:
+        pc = (c[0] + eu[0] * ou * hu + ev[0] * ov * hv, c[1] + eu[1] * ou * hu + ev[1] * ov * hv)
+        pts = [(pc[0] + eu[0] * x * pu + ev[0] * y * pv, pc[1] + eu[1] * x * pu + ev[1] * y * pv)
+               for x in (-1, -0.5, 0, 0.5, 1) for y in (-1, 0, 1)]
+        if not all(poly_contains(v.rings, q) and min_edge_dist(v.rings, q) >= setback for q in pts):
+            continue
+        box = [pts[0], pts[12], pts[14], pts[2]]
+        if any(point_in_ring(q, box) for h in v.rings[1:] for q in h):
+            continue
+        return pc, eu, ev, pu, pv
+    return None
+
+
+def landmark_named_fuller(mesh, b, ctx, rng, vols):
+    """[174] Peter Fuller Building, 808 Comm Ave (8b, b5 10): Albert Kahn's 1928 Cadillac showroom,
+    limestone Classical Revival over an industrial frame, 23.5 m, six storeys + penthouse (B+6+P).
+    Recognisable: shallow fluted pilasters with "wheel" capitals; the street-level showroom intact.
+    The pilasters and showroom come from the auto type (ORD_LIMESTONE); this adds the flutes, the
+    wheel capitals, an architrave and a heavier cornice, and the set-back penthouse (size ESTIMATE).
+    An exterior street ramp is NOT RESOLVED (b5 10: the ramp is inside), so none is drawn."""
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        typed = named_west_auto(b, v)
+        if typed:
+            v.lip, v.cornice_h = 0.45, 0.6
+            v.mech = False   # the penthouse below stands in for the auto type's rooftop plant
+        top = max(top, build_volume(mesh, v, ctx, ex, rng))
+        if not typed:
+            continue
+        _, info = named_west_walls(v)
+        fronts, ys, fbands, bays, y_eave = named_west_auto_front(v, ctx, info)
+        ro, ri, rh, nsp = NAMED_FUL_WHEEL
+        for e in fronts[:2]:
+            if e["L"] < 8:
+                continue
+            a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+            w = LmbWall(a, bb, nrm)
+            k = max(1, round(L / v.ord["bay"]))
+            blk_slab(mesh, "stone_cream", a, bb, nrm, y_eave, y_eave + 0.28, 0.3, bottom=True)          # architrave
+            for m in range(k + 1):
+                uc = L * m / k
+                # the capital: a deeper block over the auto type's square one, a wheel on its face
+                w.block(mesh, "stone_cream", uc - 0.62, uc + 0.62, y_eave - 1.3, y_eave + 0.02, 0.0, 0.47, "fudlr")
+                named_west_wheel(mesh.detail, w, uc, y_eave - 0.64, 0.47, ro, ri, rh, nsp, "named_ful_flute")
+                for du in (-0.24, 0.0, 0.24):                                                          # three flutes
+                    w.block(mesh.detail, "named_ful_flute", uc + du - 0.05, uc + du + 0.05, ys[1] + 0.2, y_eave - 1.3, 0.32, 0.345, "flr")
+        # the penthouse (B+6+P), set back on the roof, clear of the light court (position ESTIMATE)
+        pent = named_west_penthouse_spot(v, fronts[0]["n"] if typed and fronts else None)
+        if pent:
+            c, eu, ev, hu, hv = pent
+            sh = NAMED_FUL_PENTHOUSE[2]
+            y_roof = v.top + roof_up(v.top)
+            mesh.box("stone_cream", c, eu, hu, hv, y_roof, y_roof + sh, top_mat="roof_dark")
+            ring = [(c[0] + eu[0] * x * hu + ev[0] * y * hv, c[1] + eu[1] * x * hu + ev[1] * y * hv)
+                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            mesh.prism("trim_stone", offset_ring(ring, 0.1), y_roof + sh, y_roof + sh + 0.18, top_mat="trim_stone")
+            ctx.record(ring, y_roof, y_roof + sh)
+            top = max(top, y_roof + sh + 0.18)
+    named_west_occluder(ctx)
+    return top
+
+
+def landmark_named_cgs(mesh, b, ctx, rng, vols):
+    """[183] CGS, 871 Comm Ave (8b Type D, b5 10): 1924, facade probably intact; the north-side
+    continuation of the auto row: tall glazed ground floor, big piers, flat roof behind a parapet,
+    brick #96594A with cast-stone trim #C9C0B0. 17.0 m (ORD_HEIGHTS) = four levels (CSV 15.8 = 4)."""
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        typed = named_west_auto(b, v, style="brick", n_up=3)
+        if typed:
+            v.trim_mat = "named_cgs_trim"
+        top = max(top, build_volume(mesh, v, ctx, ex, rng))
+        if not typed:
+            continue
+        _, info = named_west_walls(v)
+        fronts, ys, fbands, bays, y_eave = named_west_auto_front(v, ctx, info)
+        _, _, _, _, _, mat = facade_mats(v)
+        for e in fronts[:1]:
+            a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+            blk_slab(mesh, "named_cgs_trim", a, bb, nrm, ys[1] - 0.05, ys[1] + 0.3, 0.26, bottom=True)   # belt course
+            # big brick piers between the window pairs of the upper storeys, cast-stone caps
+            nbu = max(1, round(L / bays[v.ord["upper"]]))
+            for j in range(0, nbu + 1, 2):
+                t = min(max(j / nbu, 0.36 / L), 1 - 0.36 / L)
+                named_west_box_tex(mesh, mat, v.ord["upper"], a, bb, nrm, t, 0.32, 0.24, [ys[1] + 0.3] + ys[2:-1] + [y_eave - 0.3])
+                blk_post(mesh, "named_cgs_trim", a, bb, t, nrm, 0.38, y_eave - 0.3, y_eave + 0.05, 0.3, top=True)
+    named_west_occluder(ctx)
+    return top
+
+
+def landmark_named_sha(mesh, b, ctx, rng, vols):
+    """[195] SHA, 928 Comm Ave (8b, b5 10): 1949, three storeys, 12.2 m; exterior NOT RESOLVED, so a
+    plainer Type A: brick #94503E, simple coping #E0D8C4, a wide glazed ground floor and a blank name
+    band over the entrance (BLK_NOTES nameband, no lettering). OSM's front is 17.8 m against the
+    survey's ~42 m frontage; the footprint is kept. Adds a cast-stone surround framing the
+    entrance bay and the name band."""
+    top = 0.0
+    ex = named_west_exclude(b)
+    for v in vols:
+        typed = named_west_auto(b, v, style="brick")
+        top = max(top, build_volume(mesh, v, ctx, ex, rng))
+        if not typed:
+            continue
+        _, info = named_west_walls(v)
+        fronts, ys, fbands, bays, y_eave = named_west_auto_front(v, ctx, info)
+        if not fronts or fbands[0] != B_ORD_SHOW:
+            continue
+        e = fronts[0]
+        a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        nbs = max(1, round(L / v.ord["bay"]))
+        if nbs < 2:
+            continue
+        sdoor = nbs - 1 if v.ord["door_t"] < 0.5 else 0
+        h0 = ys[1] - ys[0]
+        # a cast-stone frame round the blank name band build_ordinary puts over the entrance bay
+        t0, t1 = (sdoor + 14 / TEX_W) / nbs, (sdoor + 114 / TEX_W) / nbs
+        y0, y1 = ys[1] - h0 * 7 / BAND_H, ys[1] - h0 * 0.8 / BAND_H
+        p, q = blk_at(a, bb, t0 - 0.2 / L, nrm), blk_at(a, bb, t1 + 0.2 / L, nrm)
+        blk_slab(mesh, "ord_cream", p, q, nrm, y0 - 0.16, y0, 0.22, bottom=True)        # sill
+        blk_slab(mesh, "ord_cream", p, q, nrm, y1, y1 + 0.2, 0.26, bottom=True)         # cap
+        for t in (t0 - 0.1 / L, t1 + 0.1 / L):                                         # ends
+            blk_post(mesh, "ord_cream", a, bb, t, nrm, 0.1, y0, y1, 0.18)
+    named_west_occluder(ctx)
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
 # Per-landmark registrations. Each landmark edits ONLY its own block: which OSM ids it claims
 # (LANDMARKS), any height it pins (HEIGHT_OVERRIDES) and which function builds it (LANDMARK_FN).
 # Keeping these apart is what lets the landmarks be worked on in parallel.
@@ -9571,6 +10101,26 @@ HEIGHT_OVERRIDES.update({
     "way/155291470": STUVI2_TOP,   # StuVi II: B+26, 284 ft (86.6 m) (BU IMP 2012), the more modest of two READ figures
 })
 LANDMARK_FN.update({
+})
+
+# ---- named-west ----
+# Named buildings from Wheelock west (b5 8a / 8b "Named buildings", b5 10; checklist rows in
+# brackets). Heights stay where they were: OSM for [100], [109], [143]; ORD_HEIGHTS for the rest.
+LANDMARKS.update({
+    "way/277435862": "named_wheelock",    # [100] BU Wheelock, 605 Comm Ave / Two Silber Way
+    "way/29630569": "named_physbio",      # [109] Physics and Biology Research, 3-5 Cummington Mall
+    "way/1007090941": "named_stone",      # [143] Stone Science, 675 Comm Ave
+    "way/29513001": "named_epic",         # [171] EPIC, 750 Comm Ave
+    "relation/65269": "named_fuller",     # [174] Peter Fuller Building, 808 Comm Ave
+    "way/29939094": "named_cgs",          # [183] CGS, 871 Comm Ave
+    "way/1189678822": "named_sha",        # [195] SHA, 928 Comm Ave
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+    "named_wheelock": landmark_named_wheelock, "named_physbio": landmark_named_physbio,
+    "named_stone": landmark_named_stone, "named_epic": landmark_named_epic,
+    "named_fuller": landmark_named_fuller, "named_cgs": landmark_named_cgs, "named_sha": landmark_named_sha,
 })
 
 
