@@ -261,7 +261,7 @@ function tick(now) {
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
   ctx.signals.update(ctx.clock.seconds);
-  transit.update(ctx.clock.seconds);
+  transit.update(ctx.clock.seconds, ctx);
   traffic.update(dt, ctx);
   people.update(dt, ctx);
   dayNight.update(dt, ctx);
