@@ -43,7 +43,7 @@
 //     street trees that stand in it.
 
 import * as THREE from 'three';
-import { FlatBuilder, chunkFlat } from './ground.js';
+import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { ChunkedBatch } from './chunks.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -69,6 +69,18 @@ export const MARKING_COLORS = {
   sealRing: 0x9a958e,
   unionBrick: 0xa45b45,     // student union plaza, running bond
   unionCourse: 0x8b4a38,
+  // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
+  // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
+  // crossings as paver paths in a contrasting pale buff
+  kenmorePaver: 0x8c5646,
+  kenmorePaverB: 0x7f4d3f,
+  kenmoreBrick: 0xa8604a,
+  kenmoreSoldier: 0x8e4d3b,
+  kenmoreCross: 0xcdc2aa,
+  kenmoreCrossB: 0xbcb097,
+  // "Grow Your Future" (2022), interwoven turf strips at the west end of the Booth Theatre plaza
+  turfA: 0x6fa25a,
+  turfB: 0x4f8446,
 };
 
 const Y = 0.08;                  // above every ground layer (crossings 0.055, raised paths 0.06)
@@ -102,6 +114,21 @@ const MARSH = {
 };
 const UNION_PLACE = [-68.2, -81.2];   // roadnet place 'plaza' at the student union (-71.10833, 42.35073)
 const UNION_BAND_S = [780, 872];     // the student union block, north side (repo Street View)
+// Kenmore Square paving (refs/survey/b5/11-second-pass-transit-and-street.md, READ: "intersection
+// paving Hanover Prest Brick pavers; sidewalks wire-cut brick"; OPEN-ITEMS (b)1). World x, z.
+// zone: the square between its cross streets, Brookline Ave / Beacon St to the east cross street
+// (ESTIMATE extent); every sidewalk, footway and plaza inside it is brick and every crossing a
+// paver path. box: the main junction's carriageway inside its crosswalks (convex; ESTIMATE).
+const KENMORE = {
+  zone: [[805, 60], [1036, 60], [1036, 168], [805, 168]],
+  box: [[831, 102], [865, 104.5], [865, 145.5], [856, 151.5], [842, 151.5], [819, 141], [813, 128]],
+  soldier: 0.3,              // the darker brick course along the kerb
+  paverBand: 0.9,            // the pavers laid in diagonal bands this wide, two tones
+};
+// "Grow Your Future" (b5 09 item 29, READ: interwoven turf strips, west end of the 820 Booth
+// plaza): a square of woven strips at the plaza's west end, square to the building's north face.
+// Size, strip width and greens ESTIMATE.
+const BOOTH_TURF = { c: [-414, -47.5], angle: 0.17, half: [3.2, 2.4], strip: 0.8, gap: 0.08 };
 // --------------------------------------------------------------------------------------------
 
 export async function createMarkings(ctx) {
@@ -184,12 +211,15 @@ export async function createMarkings(ctx) {
   }
 
   // ---- 3. crossings ------------------------------------------------------------------------
+  const kenmoreZone = KENMORE.zone.flat(), kenmoreCrossings = [];
   for (const c of net.crossings) {
     if (!c.walk || c.rail || c.minor) continue;
     const ax = c.a[0], az = c.a[1], dx = c.b[0] - ax, dz = c.b[1] - az, len = Math.hypot(dx, dz);
     if (len < 2) continue;
     const ux = dx / len, uz = dz / len, w = c.width || 3;
-    if (c.busy) {
+    if (insideRing(kenmoreZone, (ax + c.b[0]) / 2, (az + c.b[1]) / 2)) {
+      kenmoreCrossings.push({ ax, az, ux, uz, len, w });
+    } else if (c.busy) {
       // terracotta brick pattern: alternating courses across the walk, white stripes along both edges
       const step = 0.5;
       for (let a = 0, k = 0; a < len; a += step, k++) rect(P, ax, az, ux, uz, a, Math.min(len, a + step), -w / 2, w / 2, k % 2 ? col.crossBrickB : col.crossBrickA);
@@ -254,6 +284,28 @@ export async function createMarkings(ctx) {
           const len = Math.hypot(bx - ax, bz - az);
           rect(L, ax, az, ex, ez, s0 * len, s1 * len, -0.03, 0.03, col.unionCourse);
         }
+      }
+    }
+  }
+  counts.kenmore = kenmorePaving(P, L, col, ground.data, kenmoreCrossings);
+  {
+    // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
+    const T = BOOTH_TURF, ca = Math.cos(T.angle), sa = Math.sin(T.angle);
+    const ux = ca, uz = sa;            // along the building face (east-ish)
+    const nU = Math.round((2 * T.half[0]) / T.strip), nV = Math.round((2 * T.half[1]) / T.strip);
+    for (let i = 0; i < nU; i++) for (let j = 0; j < nV; j++) {
+      const a0 = -T.half[0] + i * T.strip, b0 = -T.half[1] + j * T.strip;
+      const over = (i + j) % 2 === 0;   // which strip is on top in this cell
+      const g = T.gap;
+      // the strip on top runs through the cell; the one under shows as two short stubs at its ends
+      if (over) {
+        rect(P, T.c[0], T.c[1], ux, uz, a0, a0 + T.strip, -(b0 + g), -(b0 + T.strip - g), col.turfA);
+        rect(P, T.c[0], T.c[1], ux, uz, a0 + g, a0 + T.strip - g, -(b0), -(b0 + g), col.turfB);
+        rect(P, T.c[0], T.c[1], ux, uz, a0 + g, a0 + T.strip - g, -(b0 + T.strip - g), -(b0 + T.strip), col.turfB);
+      } else {
+        rect(P, T.c[0], T.c[1], ux, uz, a0 + g, a0 + T.strip - g, -b0, -(b0 + T.strip), col.turfB);
+        rect(P, T.c[0], T.c[1], ux, uz, a0, a0 + g, -(b0 + g), -(b0 + T.strip - g), col.turfA);
+        rect(P, T.c[0], T.c[1], ux, uz, a0 + T.strip - g, a0 + T.strip, -(b0 + g), -(b0 + T.strip - g), col.turfA);
       }
     }
   }
@@ -484,4 +536,128 @@ function subPolyline(l, s0, s1, net, o) {
   const n = Math.max(1, Math.ceil((s1 - s0) / 4));
   for (let i = 0; i <= n; i++) { net.sampleLane(l, s0 + ((s1 - s0) * i) / n, o); out.push(o.x, o.z); }
   return out;
+}
+
+// ---- Kenmore Square paving -------------------------------------------------------------------
+// The ground draws Kenmore like any other street: pale sidewalk ribbons, then the carriageways on
+// top. Here the same layer-0 pieces are drawn again inside KENMORE.zone, in the same order, so
+// whatever the ground shows as pavement becomes brick and the carriageways stay what they were:
+// footways and plazas, then the sidewalk ribbons with a soldier course along the kerb (brick),
+// then every carriageway in the ground's own road colours (covering the brick where a sidewalk
+// ribbon runs under another street), then the junction's carriageway inside KENMORE.box in
+// pavers, then the crossings as paver paths. Everything is clipped to the zone (and the pavers to
+// the box) triangle by triangle, so the edges are straight cuts across the streets.
+
+// streets with a sidewalk ribbon, and the carriageway draw order (as in src/ground.js buildFlat)
+const KM_SIDEWALK = new Set(['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road',
+  'primary_link', 'secondary_link', 'tertiary_link', 'busway']);
+const KM_RANK = { service: 0, living_street: 1, residential: 2, unclassified: 2, road: 2, busway: 2, tertiary_link: 3, tertiary: 3,
+  secondary_link: 4, secondary: 4, primary_link: 5, primary: 5, trunk_link: 6, trunk: 6, motorway_link: 7, motorway: 7 };
+
+function kenmorePaving(P, L, col, data, crossings) {
+  const O = GROUND_OPTIONS;
+  const zone = KENMORE.zone, box = KENMORE.box;
+  const near = (pts) => { for (let i = 0; i < pts.length; i += 2) if (pts[i] > zone[0][0] - 40 && pts[i] < zone[1][0] + 40 && pts[i + 1] > zone[0][1] - 40 && pts[i + 1] < zone[2][1] + 40) return true; return false; };
+  const roads = (data.roads ?? []).filter((r) => (r.l ?? 0) === 0 && near(r.pts));
+  roads.sort((p, q) => (KM_RANK[p.k] ?? 2) - (KM_RANK[q.k] ?? 2));
+  const K = new FlatBuilder();
+  const brick = col.kenmoreBrick, soldier = col.kenmoreSoldier;
+  const road = K.color(PALETTE.road), service = K.color(PALETTE.roadService);
+  // 1. plazas and footways
+  for (const rings of data.areas?.plaza ?? []) if (near(rings[0])) K.polygon(rings, Y, brick);
+  {
+    const caps = new Map();
+    for (const p of data.paths ?? []) if ((p.l ?? 0) === 0 && (p.k === 'f' || p.k === 'x') && near(p.pts)) K.ribbon(p.pts, p.w / 2, p.w / 2, Y, brick, caps, 8);
+    K.flushCaps(caps, Y, brick, 8);
+  }
+  // 2. sidewalk ribbons, then the soldier course at each kerb that has a sidewalk
+  {
+    const caps = new Map();
+    for (const r of roads) {
+      if (!KM_SIDEWALK.has(r.k)) continue;
+      const left = r.w / 2 + (r.ns === 1 || r.ns === 2 ? O.curbWidth : O.sidewalkWidth);
+      const right = r.w / 2 + (r.ns === 1 || r.ns === 3 ? O.curbWidth : O.sidewalkWidth);
+      K.ribbon(r.pts, left, right, Y, brick, caps);
+    }
+    K.flushCaps(caps, Y, brick);
+    for (const r of roads) {
+      if (!KM_SIDEWALK.has(r.k)) continue;
+      const hw = r.w / 2, s = KENMORE.soldier;
+      if (!(r.ns === 1 || r.ns === 2)) K.ribbon(offsetPolyline(r.pts, hw + s / 2), s / 2, s / 2, Y, soldier, null, 6);
+      if (!(r.ns === 1 || r.ns === 3)) K.ribbon(offsetPolyline(r.pts, -hw - s / 2), s / 2, s / 2, Y, soldier, null, 6);
+    }
+  }
+  // 3. the carriageways again, minor to major, rounded off at their ends like the ground's
+  {
+    const caps = new Map(), done = new Map();
+    let rank = -1, cur = road;
+    for (const r of roads) {
+      const k = KM_RANK[r.k] ?? 2;
+      if (k !== rank) { K.flushCaps(caps, Y, cur, 10, done); rank = k; }
+      cur = r.k === 'service' ? service : road;
+      K.ribbon(r.pts, r.w / 2, r.w / 2, Y, cur, caps);
+    }
+    K.flushCaps(caps, Y, cur, 10, done);
+  }
+  let tris = clipInto(K, P, zone);
+  // 4. the junction in pavers: its carriageways inside the box, in diagonal bands of two tones
+  const J = new FlatBuilder();
+  {
+    const caps = new Map();
+    for (const r of roads) if (r.k !== 'service') J.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.kenmorePaver, caps);
+    J.flushCaps(caps, Y, col.kenmorePaver, 10);
+  }
+  let bx0 = Infinity, bx1 = -Infinity;
+  for (const [x, z] of box) { bx0 = Math.min(bx0, x + z); bx1 = Math.max(bx1, x + z); }
+  const bw = KENMORE.paverBand;
+  for (let d = bx0, k = 0; d < bx1; d += bw, k++) {
+    // a band x + z in [d, d + bw), cut out of the box (both convex)
+    const band = clipPolygon(box.map((p) => p.slice()), [[d - 1000, 1000], [d + 1000, -1000], [d + bw + 1000, -1000], [d + bw - 1000, 1000]].map(([x, z]) => [x, z - 0]));
+    if (band.length < 3) continue;
+    tris += clipInto(J, P, band, k % 2 ? col.kenmorePaverB : col.kenmorePaver);
+  }
+  // 5. the crossings: paver paths in a pale contrasting colour, edged in white
+  for (const c of crossings) {
+    const step = 0.5;
+    for (let a = 0, k = 0; a < c.len; a += step, k++) rect(P, c.ax, c.az, c.ux, c.uz, a, Math.min(c.len, a + step), -c.w / 2, c.w / 2, k % 2 ? col.kenmoreCrossB : col.kenmoreCross);
+    for (const sgn of [-1, 1]) rect(L, c.ax, c.az, c.ux, c.uz, 0, c.len, sgn * c.w / 2 - RAIL_W / 2, sgn * c.w / 2 + RAIL_W / 2, col.white);
+  }
+  return { triangles: tris, crossings: crossings.length };
+}
+
+/** Sutherland-Hodgman: the polygon `poly` ([[x, z], ...]) cut to the convex polygon `clip`. */
+function clipPolygon(poly, clip) {
+  let area = 0;
+  for (let i = 0; i < clip.length; i++) { const a = clip[i], b = clip[(i + 1) % clip.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const sgn = area >= 0 ? 1 : -1;
+  let out = poly;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length];
+    const side = (p) => sgn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    const inp = out;
+    out = [];
+    for (let k = 0; k < inp.length; k++) {
+      const p = inp[k], q = inp[(k + 1) % inp.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return out;
+}
+
+/** Every triangle of `src` cut to the convex polygon `clip`, appended to `dst` at height Y (in
+ *  its own colour, or `c`). Returns the triangles added. */
+function clipInto(src, dst, clip, c = null) {
+  const P = src.pos, C = src.col, I = src.idx;
+  let n = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], d = I[t + 2];
+    const tri = [[P[a * 3], P[a * 3 + 2]], [P[b * 3], P[b * 3 + 2]], [P[d * 3], P[d * 3 + 2]]];
+    const out = clipPolygon(tri, clip);
+    if (out.length < 3) continue;
+    const cc = c ?? [C[a * 3], C[a * 3 + 1], C[a * 3 + 2]];
+    const v = out.map(([x, z]) => dst.vert(x, Y, z, cc));
+    for (let k = 1; k + 1 < v.length; k++) { dst.tri(v[0], v[k], v[k + 1]); n++; }
+  }
+  return n;
 }
