@@ -12,6 +12,14 @@ import { hash01 } from './citylights-place.js';
 /** Emissive colours of the generator's LIT_MATERIALS (sRGB), in its order: warm, soft, neutral, cool. */
 const LIT_COLORS = [0xecaa68, 0xf0cc96, 0xe8e4d2, 0xc8d6ec];
 
+/** Ground-floor shopfronts close between these hours (12..36 h axis: 22:00 to 00:30) unless they are
+ * one of the late ones (SHOP_LATE_SHARE): a shop storey in a housing block carries its flats' room
+ * schedule in the file, which would keep it lit to 2 or 4 AM. */
+const SHOP_CLOSE = [22, 24.5], SHOP_LATE_SHARE = 0.12;
+function shopHours(out, s) {
+  if (out.off > SHOP_CLOSE[1] && hash01(s, 98) >= SHOP_LATE_SHARE) out.off = SHOP_CLOSE[0] + (SHOP_CLOSE[1] - SHOP_CLOSE[0]) * hash01(s, 99);
+}
+
 /** Parse lit-windows.bin (see write_lit_bin in tools/make_building_models.py). */
 export function decodeLitWindows(buf) {
   const dv = new DataView(buf);
@@ -86,11 +94,11 @@ void main() {
  *   shops: false   ground-floor shopfront panes follow this look too (default: the common shop look)
  *   zones may also give y0 and jitter; low may give a fourth value, its own colour
  */
-function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
+function applyLook(L, d, i, s, salt, top, r1, r2, rk, out, c, col3, shop, T) {
   const x = d.minX + d.x0[i] / 20 + d.ux[i] / 200, z = d.minZ + d.z0[i] / 20 + d.uz[i] / 200;
   const y = d.y0[i] / 500 + d.vy[i] / 200;
   if (shop && L.shops !== false) { // ground-floor shopfronts keep the common shopfront look
-    out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; return;
+    out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; shopHours(out, s); return;
   }
   let share = L.share ?? 0.5, gain = L.gain ?? 1, jit = L.jitter ?? 0.15;
   let colors = L.colors ?? null, color = L.color ?? null, leds = L.leds ?? 0;
@@ -106,7 +114,7 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
     }
   }
   // which group decides: the face's direction plus a floor, bay or block index
-  let key = i;
+  let key = s;
   if (L.groups) {
     const face = Math.round(Math.atan2(d.uz[i], d.ux[i]) / (Math.PI / 6));
     if (L.groups === 'floor') key = face * 1000 + Math.floor(y / 3.6);
@@ -117,7 +125,6 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
       key = face * 100000 + Math.floor(along / (L.bayWidth ?? 6) + 5000);
     }
   }
-  const salt = d.bld[i] * 7919;
   const rg = L.groups ? hash01(key, salt, 1) : rk;
   const rb = L.groups ? hash01(key, salt, 2) : r2;
   if (L.low && y < L.low[0]) {
@@ -128,7 +135,7 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
   if (L.brightShare && rb < L.brightShare) gain *= L.brightGain ?? 1.6;
   if (L.crown && y > top - L.crown[0]) { share = 1; color = L.crown[1]; gain = L.crown[2]; colors = null; out.off = L.crown[3]; }
   // a group lit as a whole, then a little per-window scatter inside it
-  out.keep = rg < share && (L.groups ? hash01(i, 95) < (L.within ?? 0.92) : true);
+  out.keep = rg < share && (L.groups ? hash01(s, 95) < (L.within ?? 0.92) : true);
   if (leds && r1 < leds) {
     c.copy(col3(L.ledColors[Math.floor(r2 * L.ledColors.length)]));
   } else if (colors) {
@@ -138,8 +145,8 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
     c.copy(col3(pick));
   } else c.copy(col3(color ?? 0xf2efe6));
   out.k = gain * (1 - jit + jit * (L.groups ? rb : r2) * 2);
-  if (L.dim && hash01(i, 97) < L.dim) out.k *= 0.35;
-  if (L.offMin) out.off = Math.max(out.off, L.offMin + hash01(i, 96) * 1.2);
+  if (L.dim && hash01(s, 97) < L.dim) out.k *= 0.35;
+  if (L.offMin) out.off = Math.max(out.off, L.offMin + hash01(s, 96) * 1.2);
   if (L.off) out.off = L.off[0] + (L.off[1] - L.off[0]) * hash01(key, salt, 3);
   if (L.lateShare && hash01(key, salt, 4) < L.lateShare) out.off = Math.max(out.off, L.lateOff ?? 27);
   if (L.on) out.on = L.on[0] + (L.on[1] - L.on[0]) * hash01(key, salt, 5);
@@ -230,6 +237,12 @@ export function buildWindows(buf, T, extras = []) {
 
   // per-building looks (T.looks, keyed by OSM id): resolve the building table once
   const lookOf = d.refs.map((r) => T.looks[r] ?? null);
+  // every random choice is seeded from the quad itself (where it is) and its building's id, never
+  // from its index in the file or the building table: adding windows anywhere (a new band, a new
+  // building) then leaves every other window's on/off, colour and brightness as they were
+  const saltOf = d.refs.map((r) => { let h = 7919; for (let k = 0; k < r.length; k++) h = Math.imul(h ^ r.charCodeAt(k), 16777619); return h; });
+  const seedOf = (i) => Math.imul(d.x0[i], 73856093) ^ Math.imul(d.z0[i], 19349663) ^ Math.imul(d.y0[i], 83492791)
+    ^ Math.imul(d.ux[i] & 0xffff, 2246822519) ^ Math.imul(d.uz[i] & 0xffff, 3266489917);
   const topOf = new Float32Array(d.refs.length);
   for (let i = 0; i < d.n; i++) topOf[d.bld[i]] = Math.max(topOf[d.bld[i]], d.y0[i] / 500 + d.vy[i] / 100);
 
@@ -239,19 +252,20 @@ export function buildWindows(buf, T, extras = []) {
   for (let i = 0; i < d.n; i++) {
     const m = d.mat[i];
     const w = Math.hypot(d.ux[i], d.uz[i]) / 100, y0 = d.y0[i] / 500, h = Math.abs(d.vy[i]) / 100;
-    const r1 = hash01(i, 92), r2 = hash01(i, 93), rk = hash01(i, 91);
+    const s = seedOf(i);
+    const r1 = hash01(s, 92), r2 = hash01(s, 93), rk = hash01(s, 91);
     out.keep = false; out.grow = 1;
     out.on = 12 + d.on[i] / 10; out.off = 12 + d.off[i] / 10;
-    if (out.on < T.lateOn) out.on = Math.min(T.lateOn, out.on + T.onSpread * hash01(i, 77));
+    if (out.on < T.lateOn) out.on = Math.min(T.lateOn, out.on + T.onSpread * hash01(s, 77));
     const L = lookOf[d.bld[i]];
     // a ground-floor shopfront: a wide pane (or merged run) starting low
     const shop = (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5 && w >= T.shopMinWidth;
     if (L) {
-      applyLook(L, d, i, topOf[d.bld[i]], r1, r2, rk, out, c, col3, shop, T);
+      applyLook(L, d, i, s, saltOf[d.bld[i]], topOf[d.bld[i]], r1, r2, rk, out, c, col3, shop, T);
     } else {
       out.keep = shop || rk < T.keep[m];
       out.k = 0.62 + 0.38 * r2;
-      if (shop) { c.copy(shopCol); out.k = T.shopBoost; }
+      if (shop) { c.copy(shopCol); out.k = T.shopBoost; shopHours(out, s); }
       else if (m === 0 || m === 1) { // homes: mostly white, some warm, a few LED colours, some dim
         if (r1 < T.colourShare) { c.copy(leds[Math.floor(r2 * leds.length)]); out.k = 0.9; }
         else if (r1 < T.colourShare + T.dimShare) { c.copy(palette[1]); out.k = 0.28 + 0.12 * r2; }
