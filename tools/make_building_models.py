@@ -12335,6 +12335,624 @@ def landmark_cilse(mesh, b, ctx, rng, vols):
 
 
 # ------------------------------------------------------------------------------------------------
+
+# West end (survey b5 chunk 4, OPEN-ITEMS (i)): the Braves Field remnants at Nickerson Field and the
+# two auto-row corners at Packard's Corner. Flat colours from the shared PLAIN table only (no new
+# materials, so no new draw calls); sizes the survey does not give are marked ESTIMATE.
+#   - The Spanish Colonial Braves Field ticket and administration building on Harry Agganis Way,
+#     BU Police HQ today (way/212129920): offices on top, the ground-level ticket arches walled in
+#     since 1978 (READ). landmark_west_end_braves also builds what the OSM building layer does not
+#     carry: the 1915 outer wall round the field, its 2008 wrought-iron section along Harry Agganis
+#     Way (READ), the right-field pavilion (the grandstand, way/29680684, skipped as a building type)
+#     with its 1960 press box, and the blank billboard and press-box roof panels facing I-90 (READ).
+#   - 1065 Comm Ave (way/29680682; 1929 showroom, Art Deco centre, a grocery today, READ).
+#   - The Packard Building, 1079-1089 Comm Ave (relation/65401: the only building between 1065 and
+#     Brighton Ave on the north side; OSM gives it no address, so the id is matched by position,
+#     ESTIMATE): showroom with fluted columns and a barrel-vaulted skylight, condos above small
+#     shopfronts (READ).
+# ------------------------------------------------------------------------------------------------
+
+WEST_END_GROUND = 4.8   # ticket office: the arcaded ticket storey (ESTIMATE)
+WEST_END_EAVE = 8.6     # and its eaves: two storeys, "offices on top" (READ storeys, ESTIMATE height)
+WEST_END_BAY = 3.6      # arch spacing (ESTIMATE)
+WEST_END_PITCH = 0.40   # roof pitch, tan(22 deg) (ESTIMATE, a low Spanish Colonial tile roof)
+# The 1915 outer wall (ESTIMATE trace, [lng, lat]): from the grandstand's west corner round the
+# south-west end of the pitch and along its north-west side, 6-8 m off the pitch and clear of the
+# path south of the field, Case Center and the tennis courts; then the 2008 wrought-iron section on
+# the Harry Agganis Way side, ending short of the grandstand so the ramp path into the field stays
+# open as the gate. Where the real wall runs is not in the survey.
+WEST_END_WALL = [(-71.1194923, 42.3528373), (-71.1196165, 42.3528058), (-71.1201434, 42.3535459),
+                 (-71.1188608, 42.3540450)]
+WEST_END_FENCE = [(-71.1188608, 42.3540450), (-71.1183412, 42.3533157)]
+WEST_END_FIELD = (-71.11925, 42.35346)        # the pitch centre (ground.json), inside the wall
+WEST_END_WALL_H = 3.6                         # ESTIMATE
+WEST_END_FENCE_H = 2.4                        # ESTIMATE
+WEST_END_GRANDSTAND = "way/29680684"
+WEST_END_STAND_FRONT, WEST_END_STAND_TOP = 1.4, 10.4  # field wall and back promenade (ESTIMATE: "3 storeys", READ)
+WEST_END_BILLBOARD = (-71.1187561, 42.3542986)  # between the field and I-90 (READ: "behind the field along I-90"; spot ESTIMATE)
+WEST_END_PIKE = (0.958, 0.287)                # a panel facing both ways along the Pike here (unit, east/north)
+
+
+def west_end_ticket_side(mesh, ctx, w, rng, door, spans_all):
+    """One side of the ticket office: the arcade of walled-in round arches (main mesh), the upper
+    storey with recessed casements, their lights at night, frames and sills (detail tier)."""
+    det = mesh.detail
+    L, G, EAVE = w.L, WEST_END_GROUND, WEST_END_EAVE
+    F = 0.25                                  # arcade frame depth in front of the infill
+    nb = max(1, round(L / WEST_END_BAY))
+    bay = L / nb
+    hw = min(1.4, bay / 2 - 0.45)
+    ys = 2.5                                  # arch springing (ESTIMATE)
+    K = 8
+    N, E = w.N, w.E
+    # the walled-in infill behind the arches, one plane, a shade darker than the stucco frame
+    mesh.wall("sandstone", w.a, w.xy(L), -0.2, G)
+    # the arcade frame: piers full height, spandrels over each arch, soffits and jambs
+    opens = [((k + 0.5) * bay - hw, (k + 0.5) * bay + hw) for k in range(nb)]
+    edges = [-F] + [x for o in opens for x in o] + [L]
+    for i in range(0, len(edges), 2):
+        u0, u1 = edges[i], edges[i + 1]
+        lmb_quad(mesh, "sand_trim", [w.P(u0, -0.2, F), w.P(u1, -0.2, F), w.P(u1, G, F), w.P(u0, G, F)], N)
+    w.block(mesh, "sand_trim", -F, -F + 0.01, -0.2, G, 0.0, F, "l")   # the corner end
+    for k, (u0, u1) in enumerate(opens):
+        uc = (u0 + u1) / 2
+        for uu, want in ((u0, E), (u1, (-E[0], 0.0, -E[2]))):
+            lmb_quad(mesh, "sand_trim", [w.P(uu, -0.2, 0.0), w.P(uu, ys, 0.0), w.P(uu, ys, F), w.P(uu, -0.2, F)], want)
+        pts = [(uc + hw * math.cos(math.pi * (1 - j / K)), ys + hw * math.sin(math.pi * (1 - j / K))) for j in range(K + 1)]
+        for j in range(K):
+            (ua, ya), (ub, yb) = pts[j], pts[j + 1]
+            lmb_quad(mesh, "sand_trim", [w.P(ua, ya, F), w.P(ub, yb, F), w.P(ub, G, F), w.P(ua, G, F)], N)
+            th = math.pi * (1 - (j + 0.5) / K)
+            want = (-math.cos(th) * E[0], -math.sin(th), -math.cos(th) * E[2])
+            lmb_quad(mesh, "sand_trim", [w.P(ua, ya, 0.0), w.P(ub, yb, 0.0), w.P(ub, yb, F), w.P(ua, ya, F)], want)
+        # close up: a thin raised archivolt round each arch and a sill-height plinth in the infill
+        for j in range(K):
+            (ua, ya), (ub, yb) = pts[j], pts[j + 1]
+            th0, th1 = math.pi * (1 - j / K), math.pi * (1 - (j + 1) / K)
+            r2 = hw + 0.16
+            qa = (uc + r2 * math.cos(th0), ys + r2 * math.sin(th0))
+            qb = (uc + r2 * math.cos(th1), ys + r2 * math.sin(th1))
+            lmb_quad(det, "stone_cream", [w.P(ua, ya, F + 0.04), w.P(ub, yb, F + 0.04), w.P(qb[0], qb[1], F + 0.04), w.P(qa[0], qa[1], F + 0.04)], N)
+        w.block(det, "stone_cream", u0 - 0.2, u0 + 0.02, ys - 0.18, ys, F, F + 0.06, "fudl")
+        w.block(det, "stone_cream", u1 - 0.02, u1 + 0.2, ys - 0.18, ys, F, F + 0.06, "fudr")
+        if door and k == nb // 2:
+            # the one opened arch: a panelled double door under a glazed fanlight (police HQ entrance)
+            w.block(mesh, "door", uc - 0.95, uc + 0.95, 0.0, ys, 0.0, 0.07, "fudlr")
+            fan = [w.P(uc + (hw - 0.02) * math.cos(math.pi * (1 - j / K)), ys + (hw - 0.02) * math.sin(math.pi * (1 - j / K)), 0.03) for j in range(K + 1)]
+            lmb_quad(mesh, "glass_dark", fan, N)
+            w.bar(det, "door", uc - 0.03, uc + 0.03, ys, ys + hw * 0.95, 0.05, o0=0.03)
+            w.bar(det, "door", uc - 0.03, uc + 0.03, 0.0, ys, 0.04, o0=0.07)
+            for uu in (uc - 0.6, uc + 0.6):
+                w.block(det, "trim_brown", uu - 0.25, uu + 0.25, 0.5, 1.6, 0.07, 0.1, "fudlr")
+            w.block(mesh, "stone", uc - 1.3, uc + 1.3, -0.2, 0.0, 0.0, 0.8, "fulr")   # a stone step
+    # string course between the storeys, carried round the corner
+    w.block(mesh, "stone_cream", -(F + 0.12), L, G - 0.25, G + 0.1, 0.0, F + 0.12, "fudl")
+    # upper storey: stucco with one recessed casement over each arch
+    D = 0.2
+    ya, yb = 5.8, 7.6
+    wins = [((k + 0.5) * bay - 0.65, (k + 0.5) * bay + 0.65) for k in range(nb)]
+    mesh.wall("sand_trim", w.a, w.xy(L), G + 0.1, ya)
+    mesh.wall("sand_trim", w.a, w.xy(L), yb, EAVE)
+    cuts = [0.0] + [x for o in wins for x in o] + [L]
+    for i in range(0, len(cuts), 2):
+        mesh.wall("sand_trim", w.xy(cuts[i]), w.xy(cuts[i + 1]), ya, yb)
+    for (u0, u1) in wins:
+        lmb_quad(mesh, "glass_dark", [w.P(u0, ya, -D), w.P(u1, ya, -D), w.P(u1, yb, -D), w.P(u0, yb, -D)], N)
+        w.block(mesh, "sand_trim", u0, u1, ya, ya, -D, 0.0, "u")
+        w.block(mesh, "sand_trim", u0, u1, yb, yb, -D, 0.0, "d")
+        lmb_quad(mesh, "sand_trim", [w.P(u0, ya, -D), w.P(u0, yb, -D), w.P(u0, yb, 0.0), w.P(u0, ya, 0.0)], E)
+        lmb_quad(mesh, "sand_trim", [w.P(u1, ya, -D), w.P(u1, yb, -D), w.P(u1, yb, 0.0), w.P(u1, ya, 0.0)], (-E[0], 0.0, -E[2]))
+        # dark timber casement: perimeter, a centre mullion and a transom; a cast-stone sill
+        for (a0, a1, b0, b1) in ((u0, u0 + 0.07, ya, yb), (u1 - 0.07, u1, ya, yb), (u0, u1, ya, ya + 0.07), (u0, u1, yb - 0.07, yb),
+                                 ((u0 + u1) / 2 - 0.035, (u0 + u1) / 2 + 0.035, ya, yb), (u0, u1, yb - 0.5, yb - 0.44)):
+            w.bar(det, "door", a0, a1, b0, b1, 0.05, o0=-D)
+        w.block(det, "stone_cream", u0 - 0.12, u1 + 0.12, ya - 0.1, ya, -0.02, 0.1, "fudlr")
+        # the lit room behind the glass, on the glass plane
+        on, off = spans_all[rng.randrange(len(spans_all))]
+        if on is not None:
+            _lit_quad(ctx, w.a, w.xy(L), w.n, -D + 0.03, u0 / L, u1 / L, ya, yb, "lit_neutral", [(on, off)])
+
+
+def west_end_hip_roof(mesh, centre, eu, ev, hu, hv, y):
+    """A hipped clay-tile roof over the rectangle (centre, eu, ev, hu, hv) with its eaves at y:
+    fascia, stucco soffit, hips and ridge (main), tile ribs and rafter tails (detail)."""
+    det = mesh.detail
+    t = WEST_END_PITCH
+    ye = y + 0.16
+    yr = ye + hv * t
+
+    def p(su, sv, yy):
+        return (centre[0] + su * eu[0] + sv * ev[0], yy, -(centre[1] + su * eu[1] + sv * ev[1]))
+    up = lambda d: (d[0] * 0.5, 1.0, -d[1] * 0.5)
+    r = hu - hv
+    for s in (1, -1):
+        sv = (ev[0] * s, ev[1] * s)
+        lmb_quad(mesh, "chimney_brick", [p(-hu, s * hv, ye), p(hu, s * hv, ye), p(r, 0, yr), p(-r, 0, yr)], up(sv))
+        su = (eu[0] * s, eu[1] * s)
+        lmb_quad(mesh, "chimney_brick", [p(s * hu, -hv, ye), p(s * hu, hv, ye), p(s * r, 0, yr)], up(su))
+    rect = [(centre[0] + a * hu * eu[0] + c * hv * ev[0], centre[1] + a * hu * eu[1] + c * hv * ev[1]) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    rect = oriented(rect, True)
+    for i in range(4):
+        mesh.wall("door", rect[i], rect[(i + 1) % 4], y, ye)
+    mesh.box("chimney", centre, eu, r + 0.1, 0.13, yr - 0.06, yr + 0.12, top_mat="chimney")
+    # hips: a raised cap from each corner to the ridge end
+    for a in (-1, 1):
+        for c in (-1, 1):
+            A, B = p(a * hu, c * hv, ye), p(a * r, 0, yr)
+            for side in (-1, 1):
+                q = (eu[0] * a * side * 0.1 - ev[0] * c * side * 0.1, eu[1] * a * side * 0.1 - ev[1] * c * side * 0.1)
+                A2 = (A[0] + q[0], A[1] + 0.02, A[2] - q[1])
+                B2 = (B[0] + q[0], B[1] + 0.02, B[2] - q[1])
+                lmb_quad(mesh, "chimney", [A2, B2, (B[0], B[1] + 0.1, B[2]), (A[0], A[1] + 0.1, A[2])], (0.0, 1.0, 0.0))
+    # tile ribs down each slope (detail): every 0.45 m, from the eaves to the hip or ridge
+    step = 0.45
+    for s in (1, -1):
+        k = int((2 * hu - 0.5) / step)
+        for m in range(k + 1):
+            su = -hu + 0.25 + m * step
+            vt = max(0.0, abs(su) - r)              # where the rib meets the ridge or a hip
+            if hv - vt < 0.3:
+                continue
+            y0, y1 = ye, ye + (hv - vt) * t
+            for side in (-1, 1):
+                lmb_quad(det, "chimney", [p(su + side * 0.07, s * hv, y0 + 0.005), p(su + side * 0.07, s * vt, y1 + 0.005),
+                                          p(su, s * vt, y1 + 0.07), p(su, s * hv, y0 + 0.07)],
+                         (eu[0] * side, 1.0, -eu[1] * side))
+        k = int((2 * hv - 0.5) / step)
+        for m in range(k + 1):
+            sv = -hv + 0.25 + m * step
+            ut = r + abs(sv)                        # where the rib meets a hip
+            if hu - ut < 0.3:
+                continue
+            y0, y1 = ye, ye + (hu - ut) * t
+            for side in (-1, 1):
+                lmb_quad(det, "chimney", [p(s * hu, sv + side * 0.07, y0 + 0.005), p(s * ut, sv + side * 0.07, y1 + 0.005),
+                                          p(s * ut, sv, y1 + 0.07), p(s * hu, sv, y0 + 0.07)],
+                         (ev[0] * side, 1.0, -ev[1] * side))
+    return yr + 0.12, rect
+
+
+def west_end_wall_run(mesh, pts, inside, h, piers=True):
+    """The concrete outer wall along `pts` (local metres): a 0.4 m slab with a plinth, pilasters on
+    the outer face every ~6 m, a coping, and corner caps. Main mesh, so it blocks walking."""
+    det = mesh.detail
+    T = 0.4
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        n = right_normal(a, b)
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        if (inside[0] - mid[0]) * n[0] + (inside[1] - mid[1]) * n[1] > 0:
+            n = (-n[0], -n[1])
+        w = LmbWall(a, b, n)
+        L = w.L
+        u0, u1 = (-T / 2 if i else 0.0), L + T / 2
+        w.block(mesh, "stone", u0, u1, -0.1, h, T / 2, T / 2, "f")
+        lmb_quad(mesh, "stone", [w.P(u0, -0.1, -T / 2), w.P(u1, -0.1, -T / 2), w.P(u1, h, -T / 2), w.P(u0, h, -T / 2)], (-w.N[0], 0.0, -w.N[2]))
+        w.block(mesh, "trim_concrete", 0.0, L, h, h + 0.18, -T / 2 - 0.06, T / 2 + 0.06, "fud")
+        lmb_quad(mesh, "trim_concrete", [w.P(0.0, h, -T / 2 - 0.06), w.P(L, h, -T / 2 - 0.06), w.P(L, h + 0.18, -T / 2 - 0.06), w.P(0.0, h + 0.18, -T / 2 - 0.06)], (-w.N[0], 0.0, -w.N[2]))
+        w.block(mesh, "trim_concrete", 0.0, L, -0.1, 0.5, T / 2, T / 2 + 0.08, "fu")
+        if piers:
+            k = max(1, round(L / 6.0))
+            for m in range(1, k):
+                u = L * m / k
+                w.block(mesh, "stone", u - 0.35, u + 0.35, 0.5, h, T / 2, T / 2 + 0.2, "fulr")
+                w.block(det, "trim_concrete", u - 0.42, u + 0.42, h - 0.35, h - 0.2, T / 2, T / 2 + 0.26, "fudlr")
+        # close up: a weathered mid-height band on the outer face
+        w.block(det, "trim_concrete", 0.0, L, 2.3, 2.42, T / 2, T / 2 + 0.04, "fud")
+    for c in pts[1:-1]:
+        mesh.box("trim_concrete", c, (1.0, 0.0), 0.36, 0.36, h, h + 0.22, top_mat="trim_concrete")
+    return h + 0.22
+
+
+def west_end_fence(mesh, a, b, inside):
+    """The 2008 wrought-iron section: posts, rails (main: the low rail blocks walking) and close-set
+    pickets with spear tips (detail), between concrete gate piers."""
+    det = mesh.detail
+    H = WEST_END_FENCE_H
+    n = right_normal(a, b)
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    if (inside[0] - mid[0]) * n[0] + (inside[1] - mid[1]) * n[1] > 0:
+        n = (-n[0], -n[1])
+    w = LmbWall(a, b, n)
+    L = w.L
+    u0, u1 = 0.5, L - 0.4
+    k = max(1, round((u1 - u0) / 2.4))
+    for m in range(k + 1):
+        u = u0 + (u1 - u0) * m / k
+        w.block(mesh, "row_door_black", u - 0.06, u + 0.06, -0.05, H - 0.1, -0.06, 0.06, "fulr")
+        lmb_quad(mesh, "row_door_black", [w.P(u - 0.06, -0.05, -0.06), w.P(u + 0.06, -0.05, -0.06), w.P(u + 0.06, H - 0.1, -0.06), w.P(u - 0.06, H - 0.1, -0.06)], (-w.N[0], 0.0, -w.N[2]))
+        ring = [w.xy(u - 0.08, -0.08), w.xy(u + 0.08, -0.08), w.xy(u + 0.08, 0.08), w.xy(u - 0.08, 0.08)]
+        det.pyramid("row_door_black", ring, H - 0.1, H + 0.12)
+    for (y0, y1) in ((0.42, 0.5), (H - 0.32, H - 0.26), (H - 0.12, H - 0.06)):
+        w.block(mesh, "row_door_black", u0, u1, y0, y1, -0.025, 0.025, "fud")
+        lmb_quad(mesh, "row_door_black", [w.P(u0, y0, -0.025), w.P(u1, y0, -0.025), w.P(u1, y1, -0.025), w.P(u0, y1, -0.025)], (-w.N[0], 0.0, -w.N[2]))
+    m = int((u1 - u0) / 0.13)
+    for j in range(1, m):
+        u = u0 + (u1 - u0) * j / m
+        ring = [w.xy(u - 0.011, -0.011), w.xy(u + 0.011, -0.011), w.xy(u + 0.011, 0.011), w.xy(u - 0.011, 0.011)]
+        ring = oriented(ring, True)
+        for i in range(4):
+            det.wall("row_door_black", ring[i], ring[(i + 1) % 4], 0.1, H - 0.02)
+        tip = [w.xy(u - 0.03, 0.0), w.xy(u, -0.03), w.xy(u + 0.03, 0.0), w.xy(u, 0.03)]
+        det.pyramid("row_door_black", oriented(tip, True), H - 0.02, H + 0.1)
+    # concrete gate piers at both ends
+    for u in (0.0, L):
+        c = w.xy(u)
+        mesh.box("stone", c, w.eu, 0.35, 0.35, -0.1, 2.9, top_mat="trim_concrete")
+        mesh.box("trim_concrete", c, w.eu, 0.43, 0.43, 2.9, 3.1, top_mat="trim_concrete")
+    return 3.1
+
+
+def west_end_find_ring(ctx, key):
+    for cell in ctx.grid.values():
+        for k, rings in cell:
+            if k == key:
+                return rings
+    return None
+
+
+def west_end_grandstand(mesh, ctx):
+    """The right-field pavilion (READ: the only Braves grandstand standing; squared off on the west,
+    filled in on the east in 1955, press box on top 1960, seats 2001) on its OSM outline: a raked
+    concrete stand of stepped rows facing the field, a parapet round it, a plain back wall with
+    pilasters and entrances, the press box with a glazed front, and blank panels on its roof facing
+    I-90 both ways (READ; never lettered). Returns (raw ring, top of the stand, top of it all)."""
+    rings = west_end_find_ring(ctx, WEST_END_GRANDSTAND)
+    if not rings:
+        return None
+    det = mesh.detail
+    raw = oriented(rings[0], True)
+    ro = offset_ring(raw, WALL_OUT)
+    n_ = len(ro)
+    i_f = max(range(n_), key=lambda i: dist(ro[i], ro[(i + 1) % n_]))     # the field face: the longest side
+    A, B = ro[i_f], ro[(i_f + 1) % n_]
+    fw = LmbWall(A, B)                    # o > 0 is the field
+    nx, ny = fw.n
+    vof = lambda p: -((p[0] - A[0]) * nx + (p[1] - A[1]) * ny)     # depth behind the field face
+    uof = lambda p: (p[0] - A[0]) * fw.eu[0] + (p[1] - A[1]) * fw.eu[1]
+    D = max(vof(p) for p in ro)
+    VR = D - 4.5                          # the rake; behind it a flat back promenade (ESTIMATE)
+    NR = max(4, int(VR / 0.85))
+    dv = VR / NR
+    Y0, YT = WEST_END_STAND_FRONT, WEST_END_STAND_TOP
+    rise = (YT - Y0) / NR
+    height = lambda v: YT if v >= VR else Y0 + int(max(0.0, v) / dv) * rise
+
+    def strip(lo, hi):
+        poly = clip_halfplane(ro, nx, ny, lo - A[0] * nx - A[1] * ny)
+        return clip_halfplane(poly, -nx, -ny, A[0] * nx + A[1] * ny - hi) if poly else []
+    Nf = (nx, 0.0, -ny)
+    for k in range(NR + 1):
+        lo, hi = k * dv, (D + 1.0 if k == NR else (k + 1) * dv)
+        poly = strip(lo, hi)
+        if len(poly) < 3:
+            continue
+        y = height(lo + 1e-6)
+        mesh.flat("trim_concrete", [oriented(poly, True)], y, True)
+        on = [p for p in poly if abs(vof(p) - lo) < 1e-6]
+        if len(on) >= 2:
+            p0, p1 = min(on, key=uof), max(on, key=uof)
+            yb = 0.0 if k == 0 else height(lo - 1e-6)
+            lmb_quad(mesh, "hatch" if k else "stone", [(p0[0], yb, -p0[1]), (p1[0], yb, -p1[1]), (p1[0], y, -p1[1]), (p0[0], y, -p0[1])], Nf)
+            if 0 < k < NR:
+                # close up: a row of plain grey bench seats on the tread (2001 seats; colour not in the survey)
+                sw = LmbWall(p0, p1, (-nx, -ny))
+                if sw.L > 1.0:
+                    sw.block(det, "trim_metal", 0.3, sw.L - 0.3, y, y + 0.42, 0.15, 0.5, "udlr")
+                    lmb_quad(det, "trim_metal", [sw.P(0.3, y, 0.15), sw.P(sw.L - 0.3, y, 0.15), sw.P(sw.L - 0.3, y + 0.42, 0.15), sw.P(0.3, y + 0.42, 0.15)], Nf)
+    # perimeter: the outer walls follow the rake in steps, with a 1 m parapet round the top
+    for i in range(n_):
+        if i == i_f:
+            continue
+        a, b = ro[i], ro[(i + 1) % n_]
+        L = dist(a, b)
+        if L < 0.2:
+            continue
+        va, vb = vof(a), vof(b)
+        cuts = [0.0, 1.0]
+        for k in range(1, NR + 1):
+            lo = k * dv
+            if (va - lo) * (vb - lo) < 0:
+                cuts.append((lo - va) / (vb - va))
+        cuts.sort()
+        wl = LmbWall(a, b)
+        back = min(va, vb) > VR - 1.0
+        for t0, t1 in zip(cuts, cuts[1:]):
+            if (t1 - t0) * L < 0.02:
+                continue
+            h = height(va + (vb - va) * (t0 + t1) / 2)
+            u0, u1 = t0 * L, t1 * L
+            wl.block(mesh, "stone", u0, u1, -0.1, h + 1.0, 0.0, 0.0, "f")
+            wl.block(mesh, "stone", u0, u1, h, h + 1.0, -0.25, 0.0, "ulr")
+            lmb_quad(mesh, "stone", [wl.P(u0, h, -0.25), wl.P(u1, h, -0.25), wl.P(u1, h + 1.0, -0.25), wl.P(u0, h + 1.0, -0.25)], (-wl.N[0], 0.0, -wl.N[2]))
+        if back and L > 4.0:
+            # the back wall: pilasters every ~5 m and dark entrance portals at the ground
+            k = max(1, round(L / 5.0))
+            for m in range(1, k):
+                u = L * m / k
+                wl.block(mesh, "stone", u - 0.3, u + 0.3, -0.1, YT + 1.0, 0.0, 0.22, "fulr")
+            if L > 12.0:
+                for m in range(max(1, int(L // 22))):
+                    u = L * (m + 0.5) / max(1, int(L // 22))
+                    wl.block(mesh, "glass_dark", u - 1.5, u + 1.5, 0.0, 2.8, 0.0, 0.03, "f")
+                    wl.frame(det, "trim_concrete", u - 1.5, u + 1.5, 0.0, 2.8, 0.18, 0.12)
+    # press box (1960): on the back of the stand, centred along the field face
+    L_f = fw.L
+    uc = L_f / 2
+    vb = D
+    for u in (uc - 15.0, uc, uc + 15.0):
+        # depth of the outline along the line u: the furthest outline point near it
+        cand = [vof(p) for p in ro if abs(uof(p) - u) < 12.0]
+        if cand:
+            vb = min(vb, max(cand))
+    v0, v1 = max(VR - 8.0, vb - 10.0), vb - 2.0
+    yb0, yb1 = YT - 1.5, YT + 4.4
+    P2 = lambda u, v: (A[0] + fw.eu[0] * u - nx * v, A[1] + fw.eu[1] * u - ny * v)
+    box = oriented([P2(uc - 15.0, v0), P2(uc + 15.0, v0), P2(uc + 15.0, v1), P2(uc - 15.0, v1)], True)
+    pw = LmbWall(P2(uc - 15.0, v0), P2(uc + 15.0, v0), (nx, ny))     # its front, facing the field
+    for i in range(4):
+        a, b = box[i], box[(i + 1) % 4]
+        nn = right_normal(a, b)
+        if nn[0] * nx + nn[1] * ny > 0.9:
+            continue
+        mesh.wall("trim_concrete", a, b, yb0, yb1)
+    pw.block(mesh, "trim_concrete", 0.0, 30.0, yb0, YT + 1.2, 0.0, 0.0, "f")
+    pw.block(mesh, "glass_dark", 0.0, 30.0, YT + 1.2, YT + 3.6, -0.15, -0.15, "f")
+    pw.block(mesh, "trim_concrete", 0.0, 30.0, YT + 1.2, YT + 1.2, -0.15, 0.0, "u")
+    pw.block(mesh, "trim_concrete", 0.0, 30.0, YT + 3.6, YT + 3.6, -0.15, 0.0, "d")
+    pw.block(mesh, "trim_concrete", 0.0, 30.0, YT + 3.6, yb1, 0.0, 0.0, "f")
+    for u in [1.5 * m for m in range(1, 20)]:
+        pw.bar(det, "trim_metal", u - 0.04, u + 0.04, YT + 1.2, YT + 3.6, 0.05, o0=-0.15)
+    cbox = P2(uc, (v0 + v1) / 2)
+    mesh.box("trim_concrete", cbox, fw.eu, 15.4, (v1 - v0) / 2 + 0.4, yb1, yb1 + 0.3, top_mat="roof_gravel", bottom=True)
+    top = yb1 + 0.3
+    # blank panels on its roof, facing the Pike both ways (READ; no lettering)
+    pe = (WEST_END_PIKE[1], -WEST_END_PIKE[0])
+    mesh.box("west_panel", cbox, pe, 6.0, 0.15, top + 1.0, top + 3.4, top_mat="trim_metal", bottom=True)
+    for s in (-4.5, 0.0, 4.5):
+        mesh.box("trim_metal", (cbox[0] + pe[0] * s, cbox[1] + pe[1] * s), pe, 0.08, 0.08, top, top + 1.0)
+    return raw, YT + 1.0, top + 3.4
+
+
+def landmark_west_end_braves(mesh, b, ctx, rng, vols):
+    """The Braves Field ticket and administration building (1915, Spanish Colonial), BU Police HQ
+    since 1978, on Harry Agganis Way (READ): two storeys of stucco under a low hipped clay-tile roof
+    (ESTIMATE heights), the ticket storey an arcade of round arches walled in (READ) with one opened
+    as the entrance (ESTIMATE), offices above with timber casements. Plus the rest of the ballpark
+    that survives round Nickerson Field (see west_end_nickerson)."""
+    v = vols[0]
+    v.use = "office"
+    centre, eu, ev, hu, hv = obb(v.rings[0])
+    raw = oriented([(centre[0] + a * hu * eu[0] + c * hv * ev[0], centre[1] + a * hu * eu[1] + c * hv * ev[1])
+                    for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
+    ring_o = offset_ring(raw, WALL_OUT)
+    ctx.record(raw, 0.0, WEST_END_EAVE)
+    # a police HQ: some rooms lit all night, the rest office hours into the evening (ESTIMATE)
+    spans = [(17.2, 35.9), (17.4, 23.5), (17.0, 19.5), (None, None), (17.6, 22.0), (16.9, 35.9)]
+    door_side = max(range(4), key=lambda i: right_normal(ring_o[i], ring_o[(i + 1) % 4])[0])   # Harry Agganis Way
+    for i in range(4):
+        w = LmbWall(ring_o[i], ring_o[(i + 1) % 4])
+        west_end_ticket_side(mesh, ctx, w, rng, i == door_side, spans)
+    top, _ = west_end_hip_roof(mesh, centre, eu, ev, hu + WALL_OUT + 0.65, hv + WALL_OUT + 0.65, WEST_END_EAVE)
+    mesh.flat("sand_trim", [oriented([(centre[0] + a * (hu + WALL_OUT + 0.65) * eu[0] + c * (hv + WALL_OUT + 0.65) * ev[0],
+                                       centre[1] + a * (hu + WALL_OUT + 0.65) * eu[1] + c * (hv + WALL_OUT + 0.65) * ev[1])
+                                      for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True), oriented(ring_o, False)], WEST_END_EAVE, False)
+    # rafter tails under the eaves (detail)
+    for i in range(4):
+        w = LmbWall(ring_o[i], ring_o[(i + 1) % 4])
+        k = int(w.L / 0.9)
+        for m in range(k + 1):
+            u = w.L * m / max(1, k)
+            w.block(mesh.detail, "door", u - 0.06, u + 0.06, WEST_END_EAVE - 0.18, WEST_END_EAVE, 0.0, 0.6, "fdlr")
+    return max(top, west_end_nickerson(mesh, ctx))
+
+
+def west_end_nickerson(mesh, ctx):
+    """Nickerson Field's enclosure (READ: the original 1915 Braves Field outer wall round the field,
+    except a 2008 wrought-iron section along Harry Agganis Way), the right-field pavilion and the
+    blank billboard along I-90. All ESTIMATE in plan (see WEST_END_WALL)."""
+    fr = ctx.frame
+    loc = lambda ll: fr.to_local(*ll)
+    inside = loc(WEST_END_FIELD)
+    top = west_end_wall_run(mesh, [loc(p) for p in WEST_END_WALL], inside, WEST_END_WALL_H)
+    a, b = (loc(p) for p in WEST_END_FENCE)
+    top = max(top, west_end_fence(mesh, a, b, inside))
+    gs = west_end_grandstand(mesh, ctx)
+    if gs:
+        raw, stand_top, t = gs
+        ctx.record(raw, 0.0, stand_top)
+        top = max(top, t)
+    # the billboard behind the field along I-90 (READ): a blank double-faced panel on a steel column
+    c = loc(WEST_END_BILLBOARD)
+    pe = (WEST_END_PIKE[1], -WEST_END_PIKE[0])
+    mesh.box("trim_metal", c, pe, 0.35, 0.35, -0.1, 9.0, top_mat="trim_metal")
+    mesh.box("trim_metal", c, pe, 7.6, 0.7, 8.6, 9.0, top_mat="trim_metal", bottom=True)
+    mesh.box("west_panel", c, pe, 7.3, 0.2, 9.0, 13.3, top_mat="trim_metal", bottom=True)
+    return max(top, 13.3)
+
+
+def landmark_west_end_1065(mesh, b, ctx, rng, vols):
+    """1065 Comm Ave: a 1929 auto showroom (Commonwealth Chevrolet; Harold Field Kellogg), a grocery
+    today (READ). One tall showroom storey of display glass between cream piers on the Comm Ave
+    front (8b Type A), buff brick elsewhere, a parapet with a cream coping, and the Art Deco centre
+    (READ) as a raised cream pavilion over the entrance: stepped top, fluted pilasters, a stepped
+    relief over the glazed entrance (the ornament is the generic Art Deco grammar, ESTIMATE; which
+    part of the front is the centre is ESTIMATE: the middle of the forward, eastern block). No name
+    or brand anywhere."""
+    det = mesh.detail
+    v = vols[0]
+    v.use, v.blk_off = "retail", True
+    YE, YP = 6.6, 7.8          # ESTIMATE: one double-height showroom storey (8b: storeys 3.4-6.2 m) and its parapet
+    raw = v.rings[0]
+    n_ = len(raw)
+    norms = [right_normal(raw[i], raw[(i + 1) % n_]) for i in range(n_)]
+    # the east side is drawn on the OSM line: the Alcorn St sidewalk runs half a metre from it
+    east = [nn[0] > 0.8 for nn in norms]
+    ring_o = offset_ring_var(raw, [0.0 if e else WALL_OUT for e in east])
+    ctx.record(offset_ring_var(raw, [-WALL_OUT if e else 0.0 for e in east]), 0.0, YP)
+    mat = "facade_" + str(h32(v.key) % len(FACADE_TINTS))
+    vb, vt = band_v(B_ORD_SHOW)
+    fronts = []
+    for i in range(n_):
+        a, b2 = ring_o[i], ring_o[(i + 1) % n_]
+        L = dist(a, b2)
+        if L < 0.05:
+            continue
+        nn = norms[i]
+        if nn[1] < -0.8 and L > 6.0:
+            nb = max(1, round(L / 8.0))
+            mesh.wall(mat, a, b2, -0.2, YE, (0.0, float(nb), vb, vt))
+            light_windows(ctx, v, B_ORD_SHOW, a, b2, -0.2, YE, nb, nn, floor=0)
+            fronts.append((a, b2, nn, L, nb))
+        else:
+            mesh.wall("wall_buff", a, b2, -0.2, YE)
+        w = LmbWall(a, b2, nn)
+        mesh.wall("wall_buff", a, b2, YE, YP)
+        lmb_quad(mesh, "wall_buff", [w.P(0, YE, -0.3), w.P(L, YE, -0.3), w.P(L, YP, -0.3), w.P(0, YP, -0.3)], (-nn[0], 0.0, nn[1]))
+        w.block(mesh, "ord_cream", 0.0, L, YP, YP + 0.14, -0.36, 0.08, "fud")
+        if nn[1] < -0.8:
+            # close up: the cream base course and sill band of the display windows
+            w.block(det, "ord_cream", 0.0, L, -0.2, 0.35, 0.0, 0.08, "fu")
+            w.block(det, "ord_cream", 0.0, L, YE - 0.12, YE + 0.05, 0.0, 0.1, "fud")
+    mesh.flat("roof_gravel", [ring_o], YE, True)
+    # rooftop plant (a grocery's condensers), at interior points
+    centre, eu, ev, hu, hv = obb(raw)
+    for (su, sv, sx, sy, h) in ((0.3, 0.2, 2.2, 1.4, 1.6), (-0.25, 0.35, 1.6, 1.2, 1.3), (0.05, -0.3, 3.0, 1.0, 1.1)):
+        c = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
+        mesh.box("mech", c, eu, sx, sy, YE, YE + h, top_mat="mech")
+    top = YP + 0.14
+    if not fronts:
+        return top
+    # the Art Deco centre, on the forward (southernmost) front block
+    a, b2, nn, L, nb = min(fronts, key=lambda f: (f[0][1] + f[1][1]))
+    w = LmbWall(a, b2, nn)
+    uc, HW = L / 2, 5.0
+    Y1, Y2, Y3 = 9.0, 9.9, 10.8
+    O = 0.5
+    N, E = w.N, w.E
+    dw, dh = 2.2, 5.4          # the entrance opening, half width and height
+    for (u0, u1, y0, y1) in ((uc - HW, uc - dw, -0.2, Y1), (uc + dw, uc + HW, -0.2, Y1), (uc - dw, uc + dw, dh, Y1)):
+        lmb_quad(mesh, "ord_cream", [w.P(u0, y0, O), w.P(u1, y0, O), w.P(u1, y1, O), w.P(u0, y1, O)], N)
+    w.block(mesh, "ord_cream", uc - HW, uc + HW, -0.2, Y1, -1.0, O, "ulr")
+    w.block(mesh, "ord_cream", uc - 3.2, uc + 3.2, Y1, Y2, -0.8, O - 0.15, "fulr")
+    w.block(mesh, "ord_cream", uc - 1.4, uc + 1.4, Y2, Y3, -0.5, O - 0.3, "fulr")
+    # the entrance: reveals, recessed glass with steel bars, lit after dark while the store is open
+    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, dh, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc - dw, dh, O)], (0.0, -1.0, 0.0))
+    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, -0.2, 0.15), w.P(uc - dw, dh, 0.15), w.P(uc - dw, dh, O), w.P(uc - dw, -0.2, O)], E)
+    lmb_quad(mesh, "ord_cream", [w.P(uc + dw, -0.2, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc + dw, -0.2, O)], (-E[0], 0.0, -E[2]))
+    lmb_quad(mesh, "glass_dark", [w.P(uc - dw, 0.0, 0.15), w.P(uc + dw, 0.0, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc - dw, dh, 0.15)], N)
+    _lit_quad(ctx, a, b2, nn, 0.18, (uc - dw + 0.1) / L, (uc + dw - 0.1) / L, 0.1, dh - 0.1, "lit_soft", [(16.8, 23.1)])
+    for f in (-1.0, -0.33, 0.33, 1.0):
+        u = uc + f * (dw - 0.05)
+        w.bar(det, "cas_metal", u - 0.05, u + 0.05, 0.0, dh, 0.06, o0=0.15)
+    for y in (0.15, 2.6, 3.4):
+        w.bar(det, "cas_metal", uc - dw, uc + dw, y - 0.05, y + 0.05, 0.06, o0=0.15)
+    # fluted pilasters rising through the stepped top
+    for f in (-4.35, -2.75, 2.75, 4.35):
+        u = uc + f
+        w.block(mesh, "ord_cream", u - 0.35, u + 0.35, -0.2, Y1 + 0.5, O, O + 0.25, "fulr")
+        for df in (-0.2, 0.0, 0.2):
+            w.block(det, "row_trim_s", u + df - 0.045, u + df + 0.045, 0.5, Y1 - 0.2, O + 0.25, O + 0.27, "flr")
+        w.block(det, "ord_cream", u - 0.42, u + 0.42, -0.2, 0.5, O, O + 0.32, "fulr")
+    # a stepped relief over the entrance, and three incised lines on the outer bays
+    for j, (hw2, y0, y1) in enumerate(((1.9, 6.0, 6.5), (1.4, 6.5, 7.1), (0.9, 7.1, 7.8), (0.4, 7.8, 8.5))):
+        w.block(det, "trim_stone", uc - hw2, uc + hw2, y0, y1, O, O + 0.06 + 0.03 * j, "fudlr")
+    for su in (-1, 1):
+        for y in (6.3, 6.7, 7.1):
+            u0, u1 = sorted((uc + su * 3.15, uc + su * 3.95))
+            w.block(det, "row_trim_s", u0, u1, y, y + 0.08, O, O + 0.02, "fud")
+    return max(top, Y3)
+
+
+def landmark_west_end_packard(mesh, b, ctx, rng, vols):
+    """The Packard Building, 1079-1089 Comm Ave at Packard's Corner (Albert Kahn; READ): condos over
+    small shopfronts, the old showroom with its fluted columns and barrel-vaulted skylight (READ).
+    Five storeys on the OSM levels; auto-row red-brown brick with steel industrial windows and cream
+    trim (8b Type A palette; which colour this building is: NOT RESOLVED, so the type's default).
+    The fluted columns stand as cream piers between the shopfronts on the street faces; the
+    skylight closes the courtyard over the showroom storey (where it sits is ESTIMATE)."""
+    det = mesh.detail
+    for v in vols:
+        v.style = "brick"
+        v.bands = (B_ORD_UPPER, B_SHOP, 4.4)
+        v.levels = max(2, v.levels)
+        v.ground, v.door, v.bays, v.canopy = True, False, False, False
+    v = vols[0]
+    top = build_volume(mesh, v, ctx, {b.ref}, rng)
+    storeys = lmb_volume_storeys(v, ctx, {b.ref})
+    lmb_windows(det, storeys, "cas_metal", sill_mat="ord_cream", full=2, upper="frame")
+    ys = storey_lines(v, -0.2, v.top + roof_up(v.top))
+    y1 = ys[1]
+    door_done = False
+    for (wl, s0, s1, band, nb, k) in storeys:
+        if k != 0 or (wl.n[1] > -0.6 and wl.n[0] > -0.6):   # the shop storey of the south and west faces
+            continue
+        outer = any(dist(wl.a, p) < 0.5 for p in offset_ring(v.rings[0], wall_out(v.top)))
+        if not outer:
+            continue
+        # cream belt course over the shop storey
+        wl.block(mesh, "ord_cream", 0.0, wl.L, y1 - 0.05, y1 + 0.3, 0.0, 0.32, "fud")
+        tile = wl.L / nb
+        door_bay = nb // 2 if (wl.n[1] < -0.6 and not door_done) else -1
+        for i in range(nb + 1):
+            u = min(max(tile * i, 0.4), wl.L - 0.4)
+            # fluted pier (main) with its flutes, base and capital (detail)
+            wl.block(mesh, "ord_cream", u - 0.35, u + 0.35, -0.2, y1 - 0.05, 0.0, 0.28, "fulr")
+            for df in (-0.18, 0.0, 0.18):
+                wl.block(det, "row_trim_s", u + df - 0.04, u + df + 0.04, 0.55, y1 - 0.45, 0.28, 0.3, "flr")
+            wl.block(det, "ord_cream", u - 0.42, u + 0.42, -0.2, 0.45, 0.0, 0.34, "fulr")
+            wl.block(mesh, "ord_cream", u - 0.45, u + 0.45, y1 - 0.4, y1 - 0.05, 0.0, 0.36, "fudlr")
+        # the small shops lit in the evening behind their display glass (rows 12-58 of the B_SHOP band)
+        ga, gb = s1 - (s1 - s0) * 58 / 64, s1 - (s1 - s0) * 12 / 64
+        for i in range(nb):
+            if i != door_bay:
+                _lit_quad(ctx, wl.a, wl.xy(wl.L), wl.n, 0.12, (tile * i + 0.4) / wl.L, (tile * (i + 1) - 0.4) / wl.L, ga, gb,
+                          "lit_soft", [(16.8 + rng.random() * 0.6, 21.3 + rng.random() * 1.6)])
+        if door_bay >= 0:
+            # the condo entrance: a glazed door pair in the middle bay of the Comm Ave front
+            uc = tile * (door_bay + 0.5)
+            wl.block(mesh, "glass_dark", uc - 0.95, uc + 0.95, 0.0, 2.7, 0.0, 0.08, "fulr")
+            wl.frame(det, "cas_metal", uc - 0.95, uc + 0.95, 0.0, 2.7, 0.08, 0.1, o0=0.0)
+            wl.bar(det, "cas_metal", uc - 0.04, uc + 0.04, 0.0, 2.7, 0.06, o0=0.08)
+            wl.block(mesh, "ord_cream", uc - 1.5, uc + 1.5, 2.9, 3.15, 0.0, 0.5, "fudlr")
+            door_done = True
+    # the barrel-vaulted skylight over the showroom, in the courtyard (ESTIMATE: segmental, 3 m rise)
+    for hole in v.rings[1:]:
+        centre, eu, ev, hu, hv = obb(hole)
+        hu, hv = hu - WALL_OUT - 0.05, hv - WALL_OUT - 0.05
+        if hu < 2 or hv < 2:
+            continue
+        R = min(3.0, hv)
+        rr = (hv * hv + R * R) / (2 * R)
+        ph = math.asin(min(1.0, hv / rr))
+        K = 10
+        arc = [(rr * math.sin(-ph + 2 * ph * j / K), y1 + rr * math.cos(-ph + 2 * ph * j / K) - (rr - R)) for j in range(K + 1)]
+        P3 = lambda su, sv, yy: (centre[0] + su * eu[0] + sv * ev[0], yy, -(centre[1] + su * eu[1] + sv * ev[1]))
+        for j in range(K):
+            (va, ya), (vb2, yb2) = arc[j], arc[j + 1]
+            vm = (va + vb2) / 2
+            want = (ev[0] * vm, 1.0, -ev[1] * vm)
+            lmb_quad(mesh, "glass_dark", [P3(-hu, va, ya), P3(hu, va, ya), P3(hu, vb2, yb2), P3(-hu, vb2, yb2)], want)
+        for s in (-1, 1):
+            lmb_quad(mesh, "glass_dark", [P3(s * hu, va, ya) for (va, ya) in arc], (eu[0] * s, 0.0, -eu[1] * s))
+        # the curb round it, between the vault and the courtyard walls
+        vault = oriented([(centre[0] + a * hu * eu[0] + c * hv * ev[0], centre[1] + a * hu * eu[1] + c * hv * ev[1])
+                          for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], False)
+        mesh.flat("roof_gravel", [oriented(hole, True), vault], y1 - 0.02, True)
+        # steel ribs across the vault every ~2.4 m, and the ridge and purlins (detail)
+        nr = max(2, round(2 * hu / 2.4))
+        for m in range(nr + 1):
+            su = -hu + 2 * hu * m / nr
+            for j in range(K):
+                (va, ya), (vb2, yb2) = arc[j], arc[j + 1]
+                lmb_quad(det, "cas_metal", [P3(su - 0.05, va, ya + 0.01), P3(su + 0.05, va, ya + 0.01), P3(su + 0.05, vb2, yb2 + 0.01), P3(su - 0.05, vb2, yb2 + 0.01)],
+                         (ev[0] * (va + vb2), 1.0, -ev[1] * (va + vb2)))
+        for (va, ya) in arc[1:-1:2]:
+            lmb_quad(det, "cas_metal", [P3(-hu, va - 0.04, ya + 0.015), P3(hu, va - 0.04, ya + 0.015), P3(hu, va + 0.04, ya + 0.015), P3(-hu, va + 0.04, ya + 0.015)],
+                     (ev[0] * va, 1.0, -ev[1] * va))
+    return top
+
+
+# ------------------------------------------------------------------------------------------------
 # Per-landmark registrations. Each landmark edits ONLY its own block: which OSM ids it claims
 # (LANDMARKS), any height it pins (HEIGHT_OVERRIDES) and which function builds it (LANDMARK_FN).
 # Keeping these apart is what lets the landmarks be worked on in parallel.
@@ -13111,6 +13729,21 @@ LANDMARK_FN.update({
     "kenmore_buckminster": landmark_kenmore_buckminster,
     "kenmore_497": landmark_kenmore_497,
     "kenmore_canopy": landmark_kenmore_canopy,
+})
+
+# ---- west-end ----
+FILL_IN_IDS.update({"way/29680682", "relation/65401"})   # 1065 Comm Ave and the Packard Building (outside CONTEXT_AREAS)
+LANDMARKS.update({
+    "way/212129920": "west_end_braves",    # Braves Field ticket office (BU Police); also builds Nickerson's wall and stand
+    "way/29680682": "west_end_1065",
+    "relation/65401": "west_end_packard",
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+    "west_end_braves": landmark_west_end_braves,
+    "west_end_1065": landmark_west_end_1065,
+    "west_end_packard": landmark_west_end_packard,
 })
 
 
