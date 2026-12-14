@@ -1,9 +1,11 @@
 // Many people in very few draw calls.
 //
-// One InstancedBufferGeometry per level of detail (near: the player's own body, far: about a
-// sixth of the triangles), one blob-shadow InstancedMesh: three draw calls for any number of
-// people. Each person is one 32-float record (position, heading, animation, lean, look mask,
-// build, 16 colours) in an interleaved instance buffer; the vertex shader (src/character.js)
+// One InstancedBufferGeometry per level of detail (near: the player's own body; middle: about an
+// eighth of the triangles; distant, beyond `farDistance`: about half the middle one), one
+// blob-shadow InstancedMesh: four draw calls for any number of people (cyclists' riders can share
+// them: createCyclists({ crowd })). Each person is one 32-float record (position, heading,
+// animation and the second look mask, lean, look mask, build, 16 colours) in an interleaved
+// instance buffer; the vertex shader (src/character.js)
 // skins the body from a baked animation texture: every clip of CLIPS sampled at a few dozen
 // frames, 15 bones x 3 rows of an affine matrix per frame, half floats, linearly filtered so
 // that frames interpolate for free. Two clips are blended per person (stride blend inside a
@@ -13,13 +15,13 @@
 // fast they move and what they are doing. This file turns that into animation: walk and run
 // phases advance from speed so the feet stay planted, idle loops advance with time, pose
 // changes cross-fade, and people lean into turns and speed changes. update() culls against the
-// frustum, picks the level of detail by distance and packs the visible people into the two
+// frustum, picks the level of detail by distance and packs the visible people into the three
 // instance buffers. No allocation per frame.
 
 import * as THREE from 'three';
 import {
   CLIPS, CLIP, SKIN_ROWS, INSTANCE_FLOATS, RIDE, Pose, writeSkinRows, compileLook, personGeometry,
-  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART,
+  createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2,
 } from './character.js';
 
 /** What a person is doing. walk and run pick their gait from the speed; 'walk' at 0 m/s stands. */
@@ -73,28 +75,37 @@ function sharedMaterials() {
   return _sharedMaterials;
 }
 
+// What a person in these poses cannot be carrying (the hands are busy or the body is seated).
+const SEATED_OFF2 = PART2.suitcase;
+const PHONE_OFF2 = PART2.book;
+
 /**
- * @param {{ capacity?: number, lodDistance?: number, maxDistance?: number, castShadow?: boolean,
- *           receiveShadow?: boolean, blobShadows?: boolean, riders?: boolean, camera?: THREE.Camera }} options
- *   lodDistance: people nearer than this (m) get the detailed body.
- *   riders: blob shadows stretched along a bicycle, lean like a bicycle in turns.
+ * @param {{ capacity?: number, lodDistance?: number, farDistance?: number, maxDistance?: number,
+ *           castShadow?: boolean, receiveShadow?: boolean, blobShadows?: boolean, riders?: boolean,
+ *           camera?: THREE.Camera }} options
+ *   lodDistance: people nearer than this (m) get the detailed body; farDistance: people beyond
+ *   this get the distant one (Infinity: never).
+ *   riders: a crowd of cyclists only (bigger culling sphere). Whoever is in the 'ride' pose gets
+ *   a blob shadow stretched along the bicycle and leans like a bicycle, in any crowd.
  */
-export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null } = {}) {
+export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null } = {}) {
   const anim = animationTexture();
   const { material, depth } = sharedMaterials();
   const near = createPersonInstanceGeometry(personGeometry(0), capacity);
   const far = createPersonInstanceGeometry(personGeometry(1), capacity);
+  const dist = createPersonInstanceGeometry(personGeometry(2), capacity);
   const nearMesh = new THREE.Mesh(near.geometry, material);
   const farMesh = new THREE.Mesh(far.geometry, material);
-  for (const m of [nearMesh, farMesh]) {
+  const distMesh = new THREE.Mesh(dist.geometry, material);
+  for (const m of [nearMesh, farMesh, distMesh]) {
     m.frustumCulled = false;
     m.castShadow = castShadow; m.receiveShadow = receiveShadow;
     m.customDepthMaterial = depth;
   }
-  nearMesh.name = 'crowd-near'; farMesh.name = 'crowd-far';
+  nearMesh.name = 'crowd-near'; farMesh.name = 'crowd-far'; distMesh.name = 'crowd-distant';
   const object = new THREE.Group();
   object.name = riders ? 'riders' : 'crowd';
-  object.add(nearMesh, farMesh);
+  object.add(nearMesh, farMesh, distMesh);
 
   let shadowMesh = null;
   if (blobShadows) {
@@ -117,7 +128,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
   const roll = new Float32Array(N), pitch = new Float32Array(N);
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
-  const LOOK = 22; // mask, inflate, build x4, colours x16
+  const LOOK = 23; // mask, inflate, build x4, colours x16, mask2
   const looks = new Float32Array(N * LOOK);
   const lookObj = new Array(N).fill(null);
   for (let i = 0; i < N; i++) {
@@ -133,6 +144,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
     looks[o] = c.mask; looks[o + 1] = c.inflate;
     for (let k = 0; k < 4; k++) looks[o + 2 + k] = c.build[k];
     for (let k = 0; k < 16; k++) looks[o + 6 + k] = c.colors[k];
+    looks[o + 22] = c.mask2 ?? 0;
   }
 
   /** Texture v of clip `ci` at `phase`. */
@@ -178,13 +190,15 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
   const sphere = new THREE.Sphere();
   const upload = (g, n) => { if (!n) return; g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true; };
   const camPos = new THREE.Vector3();
-  let nNear = 0, nFar = 0, nShadow = 0, lastMs = 0;
+  let nNear = 0, nFar = 0, nDist = 0, nShadow = 0, lastMs = 0;
 
   function writeRecord(dst, slot, i) {
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
     dst[o] = px[i]; dst[o + 1] = py[i]; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
-    dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4]; dst[o + 7] = 0;
-    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = eff[i] === POSE.phone ? (looks[l] | PART.phone) : looks[l]; dst[o + 11] = looks[l + 1];
+    const e = eff[i], m2 = looks[l + 22];
+    dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
+    dst[o + 7] = m2 === 0 ? 0 : e === POSE.sit || e === POSE.sitStep ? m2 & ~SEATED_OFF2 : e === POSE.phone ? m2 & ~PHONE_OFF2 : m2;
+    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = e === POSE.phone ? (looks[l] | PART.phone) : looks[l]; dst[o + 11] = looks[l + 1];
     for (let k = 0; k < 20; k++) dst[o + 12 + k] = looks[l + 2 + k];
   }
 
@@ -199,9 +213,9 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
     const cam = view?.camera ?? camera;
     const frustum = view?.frustum ?? null;
     if (cam) cam.getWorldPosition(camPos);
-    const nd = near.data, fd = far.data;
+    const nd = near.data, fd = far.data, dd = dist.data;
     const sm = shadowMesh?.instanceMatrix.array;
-    nNear = nFar = nShadow = 0;
+    nNear = nFar = nDist = nShadow = 0;
     const kLean = 1 - Math.exp(-LEAN_RATE * dt);
     for (let i = 0; i < count; i++) {
       if (!visible[i]) continue;
@@ -235,7 +249,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
       }
       if (frustum) {
         sphere.center.set(px[i], py[i] + 0.9 * h, pz[i]);
-        sphere.radius = (riders ? 1.3 : 1.05) * h;
+        sphere.radius = (riders || eff[i] === POSE.ride ? 1.3 : 1.05) * h;
         if (!frustum.intersectsSphere(sphere)) continue;
       }
 
@@ -258,21 +272,23 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
       }
 
       if (!cam || d < lodDistance) writeRecord(nd, nNear++, i);
-      else writeRecord(fd, nFar++, i);
+      else if (d < farDistance) writeRecord(fd, nFar++, i);
+      else writeRecord(dd, nDist++, i);
 
       if (sm && d < SHADOW_DISTANCE) {
         const o = nShadow++ * 16;
         const c = Math.cos(hd[i]), s = Math.sin(hd[i]);
-        const sx = (riders ? 0.42 : 0.5) * h, sz = (riders ? 1.05 : 0.5) * h;
+        const rider = e === POSE.ride;
+        const sx = (rider ? 0.42 : 0.5) * h, sz = (rider ? 1.05 : 0.5) * h;
         sm[o] = c * sx; sm[o + 1] = 0; sm[o + 2] = -s * sx; sm[o + 3] = 0;
         sm[o + 4] = 0; sm[o + 5] = 1; sm[o + 6] = 0; sm[o + 7] = 0;
         sm[o + 8] = s * sz; sm[o + 9] = 0; sm[o + 10] = c * sz; sm[o + 11] = 0;
-        sm[o + 12] = px[i] + (riders ? s * -0.08 : 0); sm[o + 13] = py[i] + BLOB_SHADOW_Y; sm[o + 14] = pz[i] + (riders ? c * -0.08 : 0); sm[o + 15] = 1;
+        sm[o + 12] = px[i] + (rider ? s * -0.08 : 0); sm[o + 13] = py[i] + BLOB_SHADOW_Y; sm[o + 14] = pz[i] + (rider ? c * -0.08 : 0); sm[o + 15] = 1;
       }
     }
-    near.geometry.instanceCount = nNear; far.geometry.instanceCount = nFar;
-    nearMesh.visible = nNear > 0; farMesh.visible = nFar > 0;
-    upload(near, nNear); upload(far, nFar);
+    near.geometry.instanceCount = nNear; far.geometry.instanceCount = nFar; dist.geometry.instanceCount = nDist;
+    nearMesh.visible = nNear > 0; farMesh.visible = nFar > 0; distMesh.visible = nDist > 0;
+    upload(near, nNear); upload(far, nFar); upload(dist, nDist);
     if (shadowMesh) {
       shadowMesh.count = nShadow; shadowMesh.visible = nShadow > 0;
       shadowMesh.instanceMatrix.clearUpdateRanges(); shadowMesh.instanceMatrix.addUpdateRange(0, nShadow * 16);
@@ -319,15 +335,15 @@ export function createCrowd({ capacity = 256, lodDistance = 15, maxDistance = 45
     poseOf(i) { return POSE_NAMES[eff[i]]; },
     update,
     stats() {
-      const tn = near.geometry.index.count / 3, tf = far.geometry.index.count / 3;
-      return `${riders ? 'riders' : 'crowd'} ${count}: ${nNear} near ${nFar} far, ${(nNear ? 1 : 0) + (nFar ? 1 : 0) + (nShadow ? 1 : 0)} calls, ${((tn * nNear + tf * nFar) / 1000).toFixed(0)}k tris, ${lastMs.toFixed(2)} ms`;
+      const tn = near.geometry.index.count / 3, tf = far.geometry.index.count / 3, td = dist.geometry.index.count / 3;
+      return `${riders ? 'riders' : 'crowd'} ${count}: ${nNear} near ${nFar} mid ${nDist} distant, ${(nNear ? 1 : 0) + (nFar ? 1 : 0) + (nDist ? 1 : 0) + (nShadow ? 1 : 0)} calls, ${((tn * nNear + tf * nFar + td * nDist) / 1000).toFixed(0)}k tris, ${lastMs.toFixed(2)} ms`;
     },
     get info() {
-      return { count, near: nNear, far: nFar, shadows: nShadow, ms: lastMs, trianglesNear: near.geometry.index.count / 3, trianglesFar: far.geometry.index.count / 3 };
+      return { count, near: nNear, far: nFar, distant: nDist, shadows: nShadow, ms: lastMs, trianglesNear: near.geometry.index.count / 3, trianglesFar: far.geometry.index.count / 3, trianglesDistant: dist.geometry.index.count / 3 };
     },
     dispose() {
       object.removeFromParent();
-      near.geometry.dispose(); far.geometry.dispose();
+      near.geometry.dispose(); far.geometry.dispose(); dist.geometry.dispose();
       if (shadowMesh) { shadowMesh.geometry.dispose(); shadowMesh.material.dispose(); shadowMesh.dispose(); }
     },
   };

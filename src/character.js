@@ -18,7 +18,10 @@
 //   trousers, ...) chosen per triangle with a flat varying, so a t-shirt and a long-sleeved
 //   jumper are the same triangles with different slot colours.
 //   Build (height, shoulder width, hip width, girth) and a puffer-jacket "inflate" are applied
-//   in the shader before skinning.
+//   in the shader before skinning. There are two look-mask words (PART, PART2): coats, scarves,
+//   more bags and backpacks, helmets, bucket hats, bobs and afros, bottles, books and wheeled
+//   suitcases are in the second. Three levels of detail: near, middle and distant (lod 2, a
+//   coarse body whose few overlays use summary bits of PART2).
 //
 // ANIMATION: poses are local bone rotations + the pelvis position. Gaits are generated, not
 // keyed: the feet follow planted ground tracks (heel strike, flat, toe-off, then a swing arc)
@@ -519,11 +522,23 @@ export const PART = {
   skirt: 1 << 12, dress: 1 << 13, backpack: 1 << 14, messenger: 1 << 15, tote: 1 << 16, headphones: 1 << 17,
   cup: 1 << 18, phone: 1 << 19, glasses: 1 << 20, beard: 1 << 21, face: 1 << 22,
 };
+/**
+ * Second look-mask word (instance float 7, iAnim.w): more overlay parts. A geometry part of this
+ * word is tagged with the NEGATIVE bit value. The last few bits are summary flags that only the
+ * cheaper levels of detail use (any hat, any backpack, anything hanging below the waist), so one
+ * shell there can stand for several near parts.
+ */
+export const PART2 = {
+  coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
+  helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
+  bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15,
+  coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
+};
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
 export const SLOT = {
   skin: 0, hair: 1, top: 2, sleeve: 3, forearm: 4, hips: 5, thigh: 6, shin: 7,
   shoe: 8, sole: 9, bag: 10, strap: 11, accent: 12, headwear: 13, waist: 14, sock: 15,
-  dark: 16, white: 17,
+  dark: 16, white: 17, steel: 18, wheel: 19,
 };
 
 export const SKIN_TONES = [0xf5d9c6, 0xedc3a3, 0xe2b08c, 0xd29c74, 0xbd845c, 0xa26d48, 0x8a5838, 0x70452b, 0x5a3622, 0x45291b];
@@ -533,25 +548,35 @@ const CLOTH = {
   beige: 0xc2ad8a, khaki: 0xa99567, olive: 0x5b6240, forest: 0x2e4a38, navy: 0x27344f, royal: 0x34508f,
   sky: 0x86a8cc, teal: 0x2d6b70, maroon: 0x6a2430, red: 0xa8322d, rust: 0xa65a32, mustard: 0xc79a37,
   pink: 0xd89aa6, lavender: 0x9a8fbd, brown: 0x5e4334, tan: 0x9b7a55, sage: 0x8fa18a, plum: 0x5b3150,
+  camel: 0xa47c52,
 };
 const TOP_COLORS = ['black', 'charcoal', 'grey', 'heather', 'white', 'white', 'cream', 'beige', 'olive', 'forest', 'navy', 'navy', 'royal', 'sky', 'teal', 'maroon', 'red', 'rust', 'mustard', 'pink', 'lavender', 'brown', 'sage', 'plum'].map((k) => CLOTH[k]);
 const DENIM = [0x2e3c58, 0x3b5378, 0x4c6a92, 0x6f88a8, 0x23262d, 0x3d4047];
 const TROUSERS = ['black', 'charcoal', 'grey', 'khaki', 'beige', 'navy', 'olive', 'brown', 'cream'].map((k) => CLOTH[k]);
 const SHOES = [0xeeeeea, 0xeeeeea, 0xe3e1dc, 0x222327, 0x222327, 0x4a3426, 0x7b5a3c, 0x8a8f96, 0x2f3d57, 0xb24a3a, 0xd9cfb8];
 const BAGS = [0x222327, 0x222327, 0x3c3f45, 0x27344f, 0x2e4a38, 0x6a2430, 0x7b5a3c, 0x9b7a55, 0x5b6240, 0x86a8cc, 0xc2ad8a];
+const BOOTS = [0x2a2220, 0x4a3426, 0x6b4a30, 0x8a6a48];
+const DYED_HAIR = [0x6a3a7a, 0x2e5a7a, 0x8c3b4a, 0x9fb6c9, 0xc46a8a, 0x3f7a5a];
+const HELMETS = [0x222327, 0x222327, 0xe7e5e0, 0x7f8389, 0x27344f, 0xa8322d, 0x2d6b70, 0xc79a37, 0x9cc4b2];
+const BOOKS = [0x34508f, 0xa8322d, 0x2e4a38, 0xdcd2bd, 0x222327, 0xc79a37];
+const SUITCASES = [0x222327, 0x222327, 0x3c3f45, 0x27344f, 0x7f8389, 0xa7a9ad, 0x6a2430, 0x2d6b70];
 
 /**
  * A look, as plain data (all fields optional except that the generator fills them all):
  * {
  *   name, height (build scale 0.9..1.08), shoulders, hips, girth (0.85..1.2, 1 = average),
- *   skin, hair: { style: 'short'|'long'|'bun'|'curly'|'ponytail'|'buzz'|'none', color },
- *   beard, glasses,
- *   headwear: null | { kind: 'cap'|'beanie'|'hijab', color },
- *   top:    { kind: 'tshirt'|'hoodie'|'jacket'|'puffer'|'sweater'|'shirt'|'tank', color, accent },
- *   bottom: { kind: 'jeans'|'trousers'|'shorts'|'joggers'|'skirt'|'dress', color, legs? (tights/sock colour) },
- *   shoes:  { color, sole }, socks,
- *   bag: null | { kind: 'backpack'|'messenger'|'tote', color, strap },
- *   headphones: null | colour, hand: null | 'cup' | 'phone'
+ *   skin, hair: { style: 'short'|'long'|'bun'|'curly'|'ponytail'|'buzz'|'bob'|'afro'|'none', color },
+ *   beard, glasses: true | 'shades',
+ *   headwear: null | { kind: 'cap'|'beanie'|'hijab'|'helmet'|'bucket', color, pompom? },
+ *   top:    { kind: 'tshirt'|'longsleeve'|'raglan'|'polo'|'hoodie'|'jacket'|'puffer'|'vest'|'sweater'
+ *             |'cardigan'|'shirt'|'flannel'|'blazer'|'coat'|'tank', color, accent, under? (sleeves
+ *             of what is worn under a vest, the sleeves of a raglan, the shirt under a cardigan) },
+ *   bottom: { kind: 'jeans'|'trousers'|'chinos'|'cargo'|'leggings'|'shorts'|'joggers'|'skirt'|'dress',
+ *             color, legs? (tights/sock colour) },
+ *   shoes:  { color, sole }, socks, scarf: null | colour,
+ *   bag: null | { kind: 'backpack'|'daypack'|'rolltop'|'messenger'|'shoulder'|'sling'|'tote', color, strap },
+ *   headphones: null | colour, hand: null | 'cup' | 'phone' | 'bottle' | 'book', handColor?,
+ *   suitcase: null | colour (a wheeled case pulled in the right hand)
  * }
  */
 export const LOOKS = [
@@ -603,6 +628,31 @@ export const LOOKS = [
     bottom: { kind: 'dress', color: 0xa65a32 }, shoes: { color: 0xd9cfb8, sole: 0x9b7a55 },
     bag: { kind: 'messenger', color: 0x7b5a3c, strap: 0x7b5a3c },
   },
+  {
+    name: 'long-coat', height: 0.99, shoulders: 0.96, hips: 1.0, girth: 0.95, skin: 0xe2b08c,
+    hair: { style: 'bob', color: 0x2c2019 }, top: { kind: 'coat', color: 0x9b7a55, accent: 0x7e6244 },
+    bottom: { kind: 'leggings', color: 0x222327 }, shoes: { color: 0x2a2220, sole: 0x1b1918 },
+    scarf: 0x6a2430, bag: { kind: 'shoulder', color: 0x4a3426, strap: 0x4a3426 }, glasses: 'shades',
+  },
+  {
+    name: 'vest-afro', height: 1.04, shoulders: 1.05, hips: 0.99, girth: 1.02, skin: 0x5a3622,
+    hair: { style: 'afro', color: 0x1b1918 }, top: { kind: 'vest', color: 0xa65a32, under: 0x3c3f45 },
+    bottom: { kind: 'cargo', color: 0x5b6240 }, shoes: { color: 0xeeeeea, sole: 0xeeeeea },
+    bag: { kind: 'rolltop', color: 0x2e4a38, strap: 0x222327 }, hand: 'bottle',
+  },
+  {
+    name: 'bucket-hat', height: 0.93, shoulders: 0.9, hips: 1.04, girth: 0.93, skin: 0xbd845c,
+    hair: { style: 'ponytail', color: 0x3d2b1f }, headwear: { kind: 'bucket', color: 0xdcd2bd },
+    top: { kind: 'raglan', color: 0xe7e5e0, under: 0x27344f }, bottom: { kind: 'shorts', color: 0x6f88a8 },
+    shoes: { color: 0xd89aa6, sole: 0xeeeeea }, socks: 0xe7e5e0, bag: { kind: 'sling', color: 0x222327, strap: 0x222327 },
+    hand: 'book', handColor: 0x34508f, headphones: 0xe7e5e0,
+  },
+  {
+    name: 'cyclist', height: 1.02, shoulders: 1.02, hips: 0.98, girth: 0.94, skin: 0xedc3a3,
+    hair: { style: 'short', color: 0x8a6240 }, headwear: { kind: 'helmet', color: 0xa8322d },
+    top: { kind: 'longsleeve', color: 0x2d6b70 }, bottom: { kind: 'joggers', color: 0x222327 },
+    shoes: { color: 0x8a8f96, sole: 0x222327 }, bag: { kind: 'daypack', color: 0xc79a37, strap: 0x3c3f45 },
+  },
 ];
 export const CHARACTER_NAMES = LOOKS.map((l) => l.name);
 export const DEFAULT_CHARACTER = CHARACTER_NAMES[0];
@@ -626,9 +676,13 @@ const shade = (hex, k) => {
 
 /**
  * A random campus look. `seed` is a number or a function returning [0, 1).
- * `season` 0 (summer) .. 1 (winter) biases toward shorts and t-shirts or puffers and beanies.
+ * `season` 0 (summer) .. 1 (winter) biases toward shorts and t-shirts or coats, puffers, scarves
+ * and beanies. The clock has no date (a fixed late-spring sun), so callers keep the default: a
+ * mild day, most people in light layers, a few in coats. `rider`: a cyclist (helmet on about half,
+ * nothing carried in the hands, no tote or shoulder bag). All the mixes below are ESTIMATES (the
+ * survey says nothing about what people wear); plain colours, no prints, no lettering, no logos.
  */
-export function randomLook(seed = 1, { season = 0.45 } = {}) {
+export function randomLook(seed = 1, { season = 0.45, rider = false } = {}) {
   const r = typeof seed === 'function' ? seed : makeRng(seed);
   const fem = r() < 0.5;
   const look = { name: 'random' };
@@ -639,54 +693,102 @@ export function randomLook(seed = 1, { season = 0.45 } = {}) {
   look.girth = g(0.86, 1.2);
   look.skin = pick(r, SKIN_TONES);
 
-  const hairColor = r() < 0.05 ? pick(r, [0x6a3a7a, 0x2e5a7a, 0x8c3b4a, 0x9fb6c9]) : pick(r, HAIR_COLORS.slice(0, look.skin > 0xb00000 ? 12 : 7));
-  const styles = fem ? ['long', 'long', 'long', 'bun', 'ponytail', 'ponytail', 'curly', 'short'] : ['short', 'short', 'short', 'buzz', 'curly', 'long', 'bun'];
+  const dark = look.skin <= 0xa26d48;
+  const hairColor = r() < 0.06 ? pick(r, DYED_HAIR) : pick(r, HAIR_COLORS.slice(0, look.skin > 0xb00000 ? 12 : 7));
+  const styles = fem ? ['long', 'long', 'long', 'bun', 'ponytail', 'ponytail', 'curly', 'short', 'bob', 'bob', dark ? 'afro' : 'long']
+    : ['short', 'short', 'short', 'buzz', 'curly', 'long', 'bun', dark ? 'afro' : 'short', dark ? 'buzz' : 'curly'];
   look.hair = { style: pick(r, styles), color: hairColor };
   if (!fem && r() < 0.22) look.beard = true;
-  if (r() < 0.2) look.glasses = true;
+  const gl = r();
+  if (gl < 0.18) look.glasses = true;
+  else if (gl < 0.27 && !rider) look.glasses = 'shades';
 
   const winter = r() < season;
   const hw = r();
   if (fem && hw < 0.09) { look.headwear = { kind: 'hijab', color: pick(r, TOP_COLORS) }; look.hair.style = 'none'; }
   else if (hw < 0.2) look.headwear = { kind: 'cap', color: pick(r, TOP_COLORS) };
-  else if (winter && hw < 0.36) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS) };
+  else if (winter && hw < 0.36) look.headwear = { kind: 'beanie', color: pick(r, TOP_COLORS), pompom: r() < 0.3 };
+  else if (!winter && hw < 0.25) look.headwear = { kind: 'bucket', color: pick(r, [CLOTH.cream, CLOTH.beige, CLOTH.khaki, CLOTH.black, CLOTH.olive, CLOTH.navy, CLOTH.sage]) };
   if (look.headwear?.kind === 'cap' && look.hair.style === 'curly') look.hair.style = 'short';
+  if (look.headwear && look.headwear.kind !== 'hijab' && (look.hair.style === 'afro' || look.hair.style === 'bob')) look.hair.style = look.hair.style === 'afro' ? 'curly' : 'long';
+  if (rider && look.headwear?.kind !== 'hijab' && r() < 0.55) { // ESTIMATE: about half the riders wear one
+    look.headwear = { kind: 'helmet', color: pick(r, HELMETS) };
+    if (look.hair.style === 'afro' || look.hair.style === 'curly') look.hair.style = 'short';
+    if (look.hair.style === 'bob') look.hair.style = 'long';
+  }
 
-  const tops = winter ? ['hoodie', 'hoodie', 'jacket', 'puffer', 'puffer', 'sweater', 'sweater', 'shirt'] : ['tshirt', 'tshirt', 'tshirt', 'hoodie', 'shirt', 'sweater', 'jacket', fem ? 'tank' : 'tshirt'];
+  const tops = winter
+    ? ['hoodie', 'hoodie', 'jacket', 'puffer', 'vest', 'sweater', 'sweater', 'shirt', 'flannel', 'coat', 'coat', 'cardigan', 'longsleeve', 'blazer']
+    : ['tshirt', 'tshirt', 'tshirt', 'tshirt', 'longsleeve', 'raglan', 'polo', 'hoodie', 'shirt', 'sweater', 'jacket', 'flannel', fem ? 'tank' : 'tshirt', fem ? 'cardigan' : 'polo'];
   const topColor = pick(r, TOP_COLORS);
-  look.top = { kind: pick(r, tops), color: topColor };
-  if (look.top.kind === 'jacket') look.top.color = r() < 0.4 ? pick(r, DENIM.slice(0, 4)) : pick(r, [CLOTH.black, CLOTH.olive, CLOTH.khaki, CLOTH.navy, CLOTH.brown, CLOTH.tan]);
-  look.top.accent = look.top.kind === 'jacket' ? pick(r, TOP_COLORS) : look.top.kind === 'shirt' ? shade(look.top.color, 0.88) : look.top.color;
+  look.top = { kind: pick(r, rider && winter ? tops.filter((k) => k !== 'coat') : tops), color: topColor };
+  const k = look.top.kind;
+  if (k === 'jacket') look.top.color = r() < 0.4 ? pick(r, DENIM.slice(0, 4)) : pick(r, [CLOTH.black, CLOTH.olive, CLOTH.khaki, CLOTH.navy, CLOTH.brown, CLOTH.tan]);
+  if (k === 'coat') look.top.color = pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.camel, CLOTH.camel, CLOTH.navy, CLOTH.grey, CLOTH.olive, CLOTH.khaki, CLOTH.maroon]);
+  if (k === 'blazer') look.top.color = pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.navy, CLOTH.grey, CLOTH.brown, CLOTH.khaki]);
+  if (k === 'flannel') look.top.color = pick(r, [CLOTH.red, CLOTH.maroon, CLOTH.forest, CLOTH.navy, CLOTH.rust, CLOTH.charcoal]);
+  if (k === 'vest') look.top.color = pick(r, [CLOTH.black, CLOTH.navy, CLOTH.olive, CLOTH.forest, CLOTH.rust, CLOTH.maroon, CLOTH.royal]);
+  if (k === 'vest' || k === 'raglan' || k === 'cardigan') look.top.under = pick(r, TOP_COLORS.filter((c) => c !== look.top.color));
+  if (k === 'raglan') look.top.color = r() < 0.7 ? CLOTH.white : CLOTH.heather;
+  look.top.accent = k === 'jacket' ? pick(r, TOP_COLORS) : k === 'shirt' || k === 'flannel' || k === 'coat' || k === 'blazer' || k === 'polo' ? shade(look.top.color, 0.86)
+    : k === 'cardigan' ? look.top.under : look.top.color;
 
-  const bottoms = winter ? ['jeans', 'jeans', 'jeans', 'trousers', 'joggers', 'joggers', fem ? 'skirt' : 'jeans'] : ['jeans', 'jeans', 'shorts', 'shorts', 'trousers', 'joggers', fem ? 'skirt' : 'shorts', fem ? 'dress' : 'jeans'];
-  const bk = pick(r, bottoms);
-  look.bottom = { kind: bk, color: bk === 'jeans' ? pick(r, DENIM) : bk === 'joggers' ? pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.grey, CLOTH.heather, CLOTH.navy, CLOTH.olive]) : pick(r, TROUSERS) };
+  const bottoms = winter ? ['jeans', 'jeans', 'jeans', 'trousers', 'chinos', 'joggers', 'joggers', 'cargo', fem ? 'leggings' : 'jeans', fem ? 'skirt' : 'jeans']
+    : ['jeans', 'jeans', 'shorts', 'shorts', 'trousers', 'chinos', 'joggers', 'cargo', fem ? 'skirt' : 'shorts', fem ? 'dress' : 'jeans', fem ? 'leggings' : 'shorts'];
+  let bk = pick(r, bottoms);
+  if (k === 'coat' && (bk === 'shorts' || bk === 'dress')) bk = 'jeans';
+  if (rider && bk === 'dress') bk = 'skirt';
+  look.bottom = { kind: bk, color: bk === 'jeans' ? pick(r, DENIM) : bk === 'joggers' ? pick(r, [CLOTH.black, CLOTH.charcoal, CLOTH.grey, CLOTH.heather, CLOTH.navy, CLOTH.olive])
+    : bk === 'leggings' ? pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy, CLOTH.plum]) : bk === 'cargo' ? pick(r, [CLOTH.olive, CLOTH.khaki, CLOTH.black, CLOTH.beige, CLOTH.charcoal])
+      : bk === 'chinos' ? pick(r, [CLOTH.khaki, CLOTH.beige, CLOTH.navy, CLOTH.olive, CLOTH.cream, CLOTH.tan]) : pick(r, TROUSERS) };
   if (bk === 'dress') { look.top = { kind: 'dress', color: pick(r, TOP_COLORS) }; look.bottom.color = look.top.color; }
   if ((bk === 'skirt' || bk === 'dress') && winter) look.bottom.legs = pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.navy]);
   if (bk === 'skirt') look.bottom.color = pick(r, [...TROUSERS, CLOTH.plum, CLOTH.maroon, ...DENIM.slice(0, 3)]);
 
-  const shoe = pick(r, SHOES);
+  const shoe = winter && r() < 0.25 ? pick(r, BOOTS) : pick(r, SHOES);
   look.shoes = { color: shoe, sole: shoe === 0x222327 && r() < 0.5 ? 0xeeeeea : (shoe > 0xc00000 ? shade(shoe, 0.92) : r() < 0.6 ? 0xeeeeea : 0x2a2a2a) };
-  look.socks = r() < 0.6 ? 0xe7e5e0 : pick(r, [CLOTH.black, CLOTH.grey, CLOTH.navy]);
+  if (BOOTS.includes(shoe)) look.shoes.sole = 0x1e1a18;
+  look.socks = BOOTS.includes(shoe) ? shoe : r() < 0.6 ? 0xe7e5e0 : pick(r, [CLOTH.black, CLOTH.grey, CLOTH.navy]);
+  if (winter && r() < (k === 'coat' ? 0.55 : 0.18)) look.scarf = pick(r, [...TOP_COLORS, CLOTH.mustard, CLOTH.red, CLOTH.cream]);
 
   const b = r();
-  if (b < 0.42) look.bag = { kind: 'backpack', color: pick(r, BAGS), strap: CLOTH.black };
-  else if (b < 0.56) look.bag = { kind: 'messenger', color: pick(r, BAGS), strap: pick(r, [CLOTH.black, CLOTH.brown]) };
-  else if (b < 0.66) look.bag = { kind: 'tote', color: pick(r, [CLOTH.cream, CLOTH.beige, CLOTH.black, CLOTH.navy, CLOTH.sage]) };
+  if (b < 0.27) look.bag = { kind: 'backpack', color: pick(r, BAGS), strap: CLOTH.black };
+  else if (b < 0.36) look.bag = { kind: 'daypack', color: pick(r, [...BAGS, CLOTH.mustard, CLOTH.rust, CLOTH.teal, CLOTH.pink]), strap: pick(r, [CLOTH.black, CLOTH.charcoal]) };
+  else if (b < 0.42) look.bag = { kind: 'rolltop', color: pick(r, [CLOTH.black, CLOTH.olive, CLOTH.mustard, CLOTH.navy, CLOTH.forest, CLOTH.charcoal]), strap: CLOTH.black };
+  else if (b < 0.52) look.bag = { kind: 'messenger', color: pick(r, BAGS), strap: pick(r, [CLOTH.black, CLOTH.brown]) };
+  else if (b < 0.57) look.bag = { kind: 'sling', color: pick(r, [CLOTH.black, CLOTH.black, CLOTH.charcoal, CLOTH.olive, CLOTH.navy, CLOTH.beige]), strap: CLOTH.black };
+  else if (rider) { /* no bag */ }
+  else if (b < 0.64) look.bag = { kind: 'tote', color: pick(r, [CLOTH.cream, CLOTH.beige, CLOTH.black, CLOTH.navy, CLOTH.sage]) };
+  else if (b < 0.71 && fem) { const c = pick(r, [CLOTH.black, CLOTH.brown, CLOTH.tan, CLOTH.cream, CLOTH.maroon, CLOTH.camel]); look.bag = { kind: 'shoulder', color: c, strap: c }; }
   if (r() < 0.14) look.headphones = pick(r, [CLOTH.black, CLOTH.white, CLOTH.charcoal, CLOTH.beige]);
   const h = r();
-  if (h < 0.12) look.hand = 'cup';
-  else if (h < 0.2 && look.bag?.kind !== 'tote') look.hand = 'phone';
+  if (rider) { /* both hands on the bars */ }
+  else if (h < 0.11) look.hand = 'cup';
+  else if (h < 0.19 && look.bag?.kind !== 'tote') look.hand = 'phone';
+  else if (h < 0.24) look.hand = 'bottle';
+  else if (h < 0.28 && look.bag?.kind !== 'tote') { look.hand = 'book'; look.handColor = pick(r, BOOKS); }
   return look;
 }
 
-const HAIR_BITS = { short: PART.hairShort, long: PART.hairLong | PART.hairShort, bun: PART.hairBun, curly: PART.hairCurly, ponytail: PART.hairPony, buzz: PART.hairBuzz, none: 0 };
-const LONG_SLEEVES = new Set(['hoodie', 'jacket', 'puffer', 'sweater', 'shirt']);
-const LONG_TOPS = new Set(['hoodie', 'jacket', 'puffer', 'sweater']);
+/** The same look pulling a wheeled suitcase (a traveller near the hotels). Returns a new look. */
+export function withSuitcase(look, seed = 1) {
+  const r = makeRng(seed);
+  const l = { ...look, name: `${look.name}-suitcase`, suitcase: pick(r, SUITCASES) };
+  if (l.hand === 'cup' || l.hand === 'bottle') delete l.hand; // the right hand holds the handle
+  if (l.bag && l.bag.kind === 'tote') delete l.bag;
+  return l;
+}
+
+const HAIR_BITS = { short: PART.hairShort, long: PART.hairLong | PART.hairShort, bun: PART.hairBun, curly: PART.hairCurly, ponytail: PART.hairPony, buzz: PART.hairBuzz, bob: PART.hairShort, afro: PART.hairCurly, none: 0 };
+const LONG_SLEEVES = new Set(['hoodie', 'jacket', 'puffer', 'sweater', 'shirt', 'longsleeve', 'raglan', 'flannel', 'blazer', 'cardigan', 'coat', 'vest']);
+const LONG_TOPS = new Set(['hoodie', 'jacket', 'puffer', 'sweater', 'coat', 'blazer', 'cardigan', 'vest']);
+const INFLATE = { puffer: 1.16, vest: 1.07, coat: 1.05, hoodie: 1.04, jacket: 1.04, blazer: 1.03, sweater: 1.025, cardigan: 1.02, flannel: 1.01 };
+const BAG_BITS = { backpack: [PART.backpack, PART2.straps | PART2.packAny], daypack: [0, PART2.daypack | PART2.straps | PART2.packAny], rolltop: [0, PART2.rolltop | PART2.straps | PART2.packAny],
+  messenger: [PART.messenger, 0], tote: [PART.tote, 0], shoulder: [0, PART2.shoulderBag], sling: [0, PART2.sling] };
 const _compiled = new WeakMap();
 
 /**
- * Pack a look for the shader: { mask, inflate, build: [height, shoulders, hips, girth],
+ * Pack a look for the shader: { mask, mask2, inflate, build: [height, shoulders, hips, girth],
  * colors: Float32Array(16) of 0xRRGGBB }. Cached per look object.
  */
 export function compileLook(look) {
@@ -697,47 +799,62 @@ export function compileLook(look) {
   const skin = look.skin ?? SKIN_TONES[3];
   const hair = look.hair ?? { style: 'short', color: HAIR_COLORS[2] };
   let mask = PART.face | (HAIR_BITS[hair.style] ?? PART.hairShort);
+  let mask2 = 0;
+  if (hair.style === 'bob') mask2 |= PART2.bob;
+  if (hair.style === 'afro') mask2 |= PART2.afro;
   const hw = look.headwear?.kind;
   if (hw === 'cap') mask |= PART.cap | (mask & (PART.hairBuzz | PART.hairCurly) ? PART.hairShort : 0);
   if (hw === 'beanie') mask |= PART.beanie;
-  if (hw === 'hijab') mask = (mask & ~0x3f) | PART.hijab;
+  if (hw === 'beanie' && look.headwear.pompom) mask2 |= PART2.pompom;
+  if (hw === 'hijab') { mask = (mask & ~0x3f) | PART.hijab; mask2 &= ~(PART2.bob | PART2.afro); }
+  if (hw === 'helmet') mask2 |= PART2.helmet;
+  if (hw === 'bucket') mask2 |= PART2.bucket;
+  if (hw && hw !== 'hijab') mask2 |= PART2.hatAny;
   if (top.kind === 'hoodie') mask |= PART.hood;
-  if (top.kind === 'shirt' || top.kind === 'jacket') mask |= PART.collar;
-  if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'puffer') mask |= PART.placket;
+  if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'polo' || top.kind === 'flannel' || top.kind === 'blazer' || top.kind === 'coat') mask |= PART.collar;
+  if (top.kind === 'shirt' || top.kind === 'jacket' || top.kind === 'puffer' || top.kind === 'vest' || top.kind === 'flannel' || top.kind === 'blazer'
+    || top.kind === 'cardigan' || top.kind === 'coat') mask |= PART.placket;
+  if (top.kind === 'coat') mask2 |= PART2.coat | PART2.coatFar;
   if (bottom.kind === 'skirt') mask |= PART.skirt;
   if (bottom.kind === 'dress') mask |= PART.dress;
-  if (look.bag) mask |= PART[look.bag.kind] ?? 0;
+  if (bottom.kind === 'skirt' || bottom.kind === 'dress') mask2 |= PART2.hemAny;
+  if (look.bag) { const [b1, b2] = BAG_BITS[look.bag.kind] ?? [0, 0]; mask |= b1; mask2 |= b2; }
   if (look.headphones != null) mask |= PART.headphones;
   if (look.hand === 'cup') mask |= PART.cup;
   if (look.hand === 'phone') mask |= PART.phone;
+  if (look.hand === 'bottle') mask2 |= PART2.bottle;
+  if (look.hand === 'book') mask2 |= PART2.book;
+  if (look.suitcase != null) mask2 |= PART2.suitcase;
   if (look.glasses) mask |= PART.glasses;
+  if (look.glasses === 'shades') mask2 |= PART2.shades;
   if (look.beard) mask |= PART.beard;
+  if (look.scarf != null) mask2 |= PART2.scarf;
 
   const legsBare = bottom.kind === 'shorts' || bottom.kind === 'skirt' || bottom.kind === 'dress';
   const legs = bottom.legs ?? skin;
   const longPants = !legsBare;
+  const under = top.under ?? top.color;
   const colors = new Float32Array(16);
   colors[SLOT.skin] = skin;
   colors[SLOT.hair] = hair.color;
   colors[SLOT.top] = top.color;
-  colors[SLOT.sleeve] = top.kind === 'tank' ? skin : top.color;
-  colors[SLOT.forearm] = LONG_SLEEVES.has(top.kind) ? top.color : skin;
+  colors[SLOT.sleeve] = top.kind === 'tank' ? skin : top.kind === 'vest' || top.kind === 'raglan' ? under : top.color;
+  colors[SLOT.forearm] = LONG_SLEEVES.has(top.kind) ? (top.kind === 'vest' || top.kind === 'raglan' ? under : top.color) : skin;
   colors[SLOT.hips] = bottom.color;
   colors[SLOT.thigh] = bottom.kind === 'skirt' || bottom.kind === 'dress' ? legs : bottom.color;
   colors[SLOT.shin] = longPants ? bottom.color : legs;
   colors[SLOT.shoe] = look.shoes?.color ?? 0xeeeeea;
   colors[SLOT.sole] = look.shoes?.sole ?? 0xe3e1dc;
-  colors[SLOT.bag] = look.bag?.color ?? CLOTH.black;
+  colors[SLOT.bag] = look.bag?.color ?? (look.hand === 'book' ? look.handColor ?? BOOKS[0] : look.suitcase ?? CLOTH.black);
   colors[SLOT.strap] = look.bag?.strap ?? look.bag?.color ?? CLOTH.black;
   colors[SLOT.accent] = top.accent ?? top.color;
-  colors[SLOT.headwear] = look.headwear?.color ?? hair.color;
+  colors[SLOT.headwear] = look.headwear?.color ?? look.scarf ?? hair.color;
   colors[SLOT.waist] = LONG_TOPS.has(top.kind) || top.kind === 'dress' ? top.color : bottom.color;
-  colors[SLOT.sock] = longPants ? bottom.color : (bottom.legs ?? look.socks ?? CLOTH.white);
-  if (look.headphones != null && !look.bag) colors[SLOT.strap] = look.headphones;
-  else if (look.headphones != null) colors[SLOT.strap] = look.headphones;
+  colors[SLOT.sock] = longPants ? (BOOTS.includes(look.shoes?.color) ? look.shoes.color : bottom.color) : (bottom.legs ?? look.socks ?? CLOTH.white);
+  if (look.headphones != null) colors[SLOT.strap] = look.headphones;
   c = {
-    mask,
-    inflate: top.kind === 'puffer' ? 1.16 : top.kind === 'hoodie' || top.kind === 'jacket' ? 1.04 : top.kind === 'sweater' ? 1.025 : 1,
+    mask, mask2,
+    inflate: INFLATE[top.kind] ?? 1,
     build: [look.height ?? 1, look.shoulders ?? 1, look.hips ?? 1, look.girth ?? 1],
     colors,
   };
@@ -854,7 +971,7 @@ function tube(B, stations, { segs, exp = 2, caps = [true, true], axis = 'y', bin
 }
 
 /** An ellipsoid (or part of one). */
-function ellipsoid(B, c, r, bind, slot, { segs = 8, rings = 5, phi0 = 0, phi1 = Math.PI, rotX = 0 } = {}) {
+function ellipsoid(B, c, r, bind, slot, { segs = 8, rings = 5, phi0 = 0, phi1 = Math.PI, rotX = 0, ctr = c } = {}) {
   const verts = [];
   const cs = Math.cos(rotX), sn = Math.sin(rotX);
   for (let i = 0; i <= rings; i++) {
@@ -865,7 +982,7 @@ function ellipsoid(B, c, r, bind, slot, { segs = 8, rings = 5, phi0 = 0, phi1 = 
       const th = (k / segs) * TAU;
       let x = r[0] * Math.sin(ph) * Math.sin(th), y = r[1] * Math.cos(ph), z = -r[2] * Math.sin(ph) * Math.cos(th);
       const y2 = y * cs - z * sn, z2 = y * sn + z * cs;
-      row.push(B.v(c[0] + x, c[1] + y2, c[2] + z2, bind, slot, c[0], c[1], c[2]));
+      row.push(B.v(c[0] + x, c[1] + y2, c[2] + z2, bind, slot, ctr[0], ctr[1], ctr[2]));
     }
     verts.push(row);
   }
@@ -885,19 +1002,19 @@ function gridTris(B, verts, segs, inside, flip = false, closed = true) {
   }
 }
 
-function box(B, c, s, bind, slot, rotY = 0) {
+function box(B, c, s, bind, slot, rotY = 0, ctr = c) {
   const v = [];
   const cy = Math.cos(rotY), sy = Math.sin(rotY);
   for (let i = 0; i < 8; i++) {
     const x = (i & 1 ? 0.5 : -0.5) * s[0], y = (i & 2 ? 0.5 : -0.5) * s[1], z = (i & 4 ? 0.5 : -0.5) * s[2];
-    v.push(B.v(c[0] + x * cy + z * sy, c[1] + y, c[2] - x * sy + z * cy, bind, slot, c[0], c[1], c[2]));
+    v.push(B.v(c[0] + x * cy + z * sy, c[1] + y, c[2] - x * sy + z * cy, bind, slot, ctr[0], ctr[1], ctr[2]));
   }
   const f = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
   for (const [a, b, cc, d] of f) { B.tri(v[a], v[b], v[cc], ...c); B.tri(v[a], v[cc], v[d], ...c); }
 }
 
 /** A tube along a polyline (straps, headphone band, ponytail). Cross-section w x t (half sizes). */
-function pathTube(B, pts, { w, t = w, bindFn, slot, segs = 4, caps = true, up = [0, 1, 0], widths = null }) {
+function pathTube(B, pts, { w, t = w, bindFn, slot, segs = 4, caps = true, up = [0, 1, 0], widths = null, ctrFn = null }) {
   const rings = [];
   const P = pts.map((p) => new THREE.Vector3(...p));
   const tan = new THREE.Vector3(), side = new THREE.Vector3(), nrm = new THREE.Vector3(), U = new THREE.Vector3(...up);
@@ -911,7 +1028,8 @@ function pathTube(B, pts, { w, t = w, bindFn, slot, segs = 4, caps = true, up = 
       const th = ((j + 0.5) / segs) * TAU;
       const a = Math.cos(th) * w * k, b = Math.sin(th) * t * k;
       const x = P[i].x + side.x * a + nrm.x * b, y = P[i].y + side.y * a + nrm.y * b, z = P[i].z + side.z * a + nrm.z * b;
-      ring.push(B.v(x, y, z, bindFn(P[i]), slot, P[i].x, P[i].y, P[i].z));
+      const cc = ctrFn ? ctrFn(P[i]) : [P[i].x, P[i].y, P[i].z];
+      ring.push(B.v(x, y, z, bindFn(P[i]), slot, cc[0], cc[1], cc[2]));
     }
     rings.push(ring);
   }
@@ -972,8 +1090,12 @@ const edge = (front, side, back) => (th) => {
   return c >= 0 ? lerp(side, front, c) : lerp(side, back, -c);
 };
 
-/** Build the body geometry. lod 0: near (the player and people within ~25 m), 1: far. */
+/**
+ * Build the body geometry. lod 0: near (the player and people within ~11 m), 1: middle distance,
+ * 2: distant (beyond ~40 m, about half the triangles of 1; see people_distantGeometry).
+ */
 export function buildPersonGeometry(lod = 0) {
+  if (lod >= 2) return people_distantGeometry();
   const near = lod === 0;
   const B = new Builder();
   const S = near ? { torso: 12, limb: 8, hand: 6, shoe: 8, head: 12, headRings: 9, hair: 12, hairRings: 4 }
@@ -1274,13 +1396,17 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 10 : 4, exp: 3.5 });
   if (near) {
     box(B, [0, 1.17, 0.268], [0.19, 0.11, 0.03], [P_.chest], T.bag);
+  }
+  B.end();
+  if (near) { // shoulder straps, shared by every kind of backpack
+    B.begin({ region: REGION.torso, part: -PART2.straps });
     for (const side of [-1, 1]) {
       pathTube(B, [[side * 0.095, 1.17, 0.14], [side * 0.105, 1.21, torsoZ(1.21) - 0.008], [side * 0.11, 1.34, torsoZ(1.34) - 0.006],
         [side * 0.112, 1.44, -0.06], [side * 0.11, 1.47, 0.02], [side * 0.105, 1.44, 0.12], [side * 0.09, 1.38, 0.155]],
       { w: 0.02, t: 0.005, slot: T.strap, bindFn: () => [P_.chest], up: [1, 0, 0], segs: 4 });
     }
+    B.end();
   }
-  B.end();
   B.begin({ region: REGION.torso, part: PART.messenger });
   tube(B, [
     { y: 0.90, rx: 0.13, rz: 0.04, cx: -0.06, cz: 0.172, bind: [P_.pelvis], slot: T.bag },
@@ -1315,7 +1441,12 @@ export function buildPersonGeometry(lod = 0) {
   box(B, [-ARM_X + 0.03, 0.78, -0.012], [0.009, 0.145, 0.072], [P_.handL], SLOT.dark);
   B.end();
 
-  // ---- pack ----
+  people_moreParts(B, { near, S, keep, torsoZ, legBind, onHead });
+
+  return packGeometry(B, `person-lod${lod}`);
+}
+
+function packGeometry(B, name) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(B.normals, 3));
@@ -1323,8 +1454,288 @@ export function buildPersonGeometry(lod = 0) {
   geo.setAttribute('aInfo', new THREE.Float32BufferAttribute(B.info, 4));
   geo.setAttribute('aCenter', new THREE.Float32BufferAttribute(B.center, 3));
   geo.setIndex(B.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(B.index, 1) : new THREE.Uint16BufferAttribute(B.index, 1));
-  geo.name = `person-lod${lod}`;
+  geo.name = name;
   return geo;
+}
+// ---- third-wave overlay parts (PART2, the second look word) ------------------------------------
+// Sizes are ESTIMATES of the common objects (the survey describes no clothing or luggage). Plain
+// colours, no lettering, no logos. Near detail only, except the few shapes that still read from
+// the middle distance (coat, scarf, helmet / bucket hat, the other backpacks, the shoulder bag,
+// the suitcase), which get a few-triangle version in lod 1.
+function people_moreParts(B, { near, S, keep, torsoZ, legBind, onHead }) {
+  const T = SLOT;
+  const part = (bit, ctx = {}) => B.begin({ region: REGION.none, ...ctx, part: -bit });
+  const byY = (p) => (p.y < 1.12 ? [P_.pelvis, P_.chest, 0.5] : [P_.chest]);
+  const axis = (p) => [0, p.y, 0]; // girth scales about the body's own axis
+
+  // long coat: the skirt of a coat, waist to knee, in the top's colour (buttoned: the placket)
+  part(PART2.coat, { region: REGION.torso, infl: 1 });
+  tube(B, keep([
+    { y: 1.0, rx: 0.176, rz: 0.114, cz: 0.012, slot: T.top, far: 1 },
+    { y: 0.86, rx: 0.193, rz: 0.131, cz: 0.014, slot: T.top },
+    { y: 0.69, rx: 0.201, rz: 0.143, cz: 0.016, slot: T.top },
+    { y: 0.53, rx: 0.206, rz: 0.15, cz: 0.018, slot: T.top, far: 1 },
+  ]), { segs: near ? 14 : 6, exp: 2.3, caps: [false, false], bindFn: legBind });
+  if (near) { // the front edges of the coat, a shade darker (accent)
+    pathTube(B, [[0, 1.0, -0.104], [0, 0.86, -0.12], [0, 0.69, -0.13], [0, 0.535, -0.135]],
+      { w: 0.012, t: 0.004, slot: T.accent, segs: 4, up: [0, 0, -1], bindFn: (p) => legBind(0.01, p.y, p.z), ctrFn: axis });
+  }
+  B.end();
+
+  // scarf: a thick roll round the neck and one end hanging down the front
+  part(PART2.scarf, { region: REGION.torso, infl: 1 });
+  tube(B, keep([
+    { y: 1.425, rx: 0.12, rz: 0.092, cz: 0.012, bind: [P_.chest], slot: T.headwear, far: 1 },
+    { y: 1.462, rx: 0.108, rz: 0.088, cz: 0.014, bind: [P_.chest], slot: T.headwear },
+    { y: 1.515, rx: 0.08, rz: 0.075, cz: 0.018, bind: [P_.chest, P_.head, 0.45], slot: T.headwear, far: 1 },
+  ]), { segs: near ? 10 : 4, exp: 2.2, caps: [false, false] });
+  if (near) {
+    pathTube(B, [[0.05, 1.44, torsoZ(1.44) - 0.03], [0.058, 1.36, torsoZ(1.36) - 0.016], [0.062, 1.26, torsoZ(1.26) - 0.013], [0.064, 1.2, torsoZ(1.2) - 0.012]],
+      { w: 0.034, t: 0.008, slot: T.headwear, segs: 4, up: [0, 0, -1], bindFn: () => [P_.chest], ctrFn: axis });
+  }
+  B.end();
+
+  // shoulder bag: hangs at the left hip, strap over the left shoulder
+  part(PART2.shoulderBag, { region: REGION.legShift, side: -1 });
+  if (near) {
+    tube(B, [
+      { z: 0.03, rx: 0.032, top: 1.06, bot: 0.9 },
+      { z: 0.14, rx: 0.038, top: 1.075, bot: 0.895 },
+      { z: 0.25, rx: 0.032, top: 1.06, bot: 0.9 },
+    ].map((st) => ({ ...st, cx: -0.192, bind: [P_.pelvis], slot: T.bag })), { segs: 8, exp: 4, axis: 'z' });
+    pathTube(B, [[-0.188, 1.06, 0.035], [-0.15, 1.2, -0.08], [-0.125, 1.35, -0.095], [-0.115, 1.452, -0.045], [-0.112, 1.472, 0.02],
+      [-0.12, 1.43, 0.1], [-0.14, 1.27, 0.125], [-0.188, 1.06, 0.245]],
+    { w: 0.011, t: 0.004, slot: T.strap, segs: 4, up: [1, 0, 0], caps: false, bindFn: byY });
+  } else box(B, [-0.192, 0.985, 0.14], [0.07, 0.17, 0.22], [P_.pelvis], T.bag);
+  B.end();
+
+  // sling: a small bag across the chest, strap over the right shoulder
+  if (near) {
+    part(PART2.sling, { region: REGION.torso });
+    box(B, [-0.02, 1.235, torsoZ(1.235) - 0.03], [0.21, 0.1, 0.05], [P_.chest], T.bag, 0, [0, 1.235, 0]);
+    pathTube(B, [[0.08, 1.27, torsoZ(1.27) - 0.012], [0.118, 1.4, -0.085], [0.13, 1.468, 0.0], [0.118, 1.42, 0.075], [0.0, 1.27, torsoZ(1.27, true) + 0.006],
+      [-0.12, 1.14, torsoZ(1.14, true) + 0.008], [-0.165, 1.12, 0.03], [-0.15, 1.17, -0.06], [-0.11, 1.22, torsoZ(1.22) - 0.014]],
+    { w: 0.012, t: 0.004, slot: T.strap, segs: 4, up: [0, 0, 1], caps: false, bindFn: () => [P_.chest], ctrFn: axis });
+    B.end();
+  }
+
+  // daypack: a small rounded backpack with a front pocket
+  part(near ? PART2.daypack : PART2.daypack | PART2.rolltop, { region: REGION.torso });
+  if (near) {
+    ellipsoid(B, [0, 1.235, 0.19], [0.13, 0.155, 0.066], [P_.chest], T.bag, { segs: 10, rings: 5, ctr: [0, 1.235, 0] });
+    ellipsoid(B, [0, 1.16, 0.248], [0.085, 0.07, 0.025], [P_.chest], T.bag, { segs: 8, rings: 3, ctr: [0, 1.16, 0] });
+  } else {
+    // lod 1: one box-like tube stands for the daypack and the roll-top
+    tube(B, [
+      { y: 1.08, rx: 0.12, rz: 0.058, cz: 0.19, bind: [P_.chest, P_.pelvis, 0.2], slot: T.bag },
+      { y: 1.44, rx: 0.115, rz: 0.06, cz: 0.19, bind: [P_.chest], slot: T.bag },
+    ], { segs: 4, exp: 3.5 });
+  }
+  B.end();
+
+  // roll-top: a tall pack, its top rolled down over itself
+  if (near) {
+    part(PART2.rolltop, { region: REGION.torso });
+    tube(B, [
+      { y: 1.06, rx: 0.13, rz: 0.062, cz: 0.188, bind: [P_.chest, P_.pelvis, 0.2], slot: T.bag },
+      { y: 1.1, rx: 0.14, rz: 0.072, cz: 0.19, bind: [P_.chest], slot: T.bag },
+      { y: 1.42, rx: 0.136, rz: 0.07, cz: 0.19, bind: [P_.chest], slot: T.bag },
+      { y: 1.46, rx: 0.13, rz: 0.06, cz: 0.19, bind: [P_.chest], slot: T.bag },
+    ], { segs: 10, exp: 3.5 });
+    pathTube(B, [[-0.128, 1.47, 0.19], [0, 1.475, 0.19], [0.128, 1.47, 0.19]],
+      { w: 0.036, t: 0.03, slot: T.bag, segs: 6, up: [0, 0, 1], bindFn: () => [P_.chest], ctrFn: (p) => [p.x, p.y, 0] });
+    box(B, [0, 1.36, 0.262], [0.03, 0.15, 0.012], [P_.chest], T.strap, 0, [0, 1.36, 0]); // the buckle strap
+    B.end();
+  }
+
+  // bicycle helmet: a shell with ridges (vents), a short visor and a chin strap
+  if (near) {
+    part(PART2.helmet);
+    const ridges = (ph, th) => 0.028 * Math.abs(Math.sin(3.5 * th)) * smoothstep(1.3 - ph, 0, 0.8) + 0.07 * smoothstep(-Math.cos(th), 0.2, 1) * smoothstep(ph, 0.6, 1.4);
+    headShell(B, { s: 1.19, segs: 14, rings: 5, phiMax: edge(1.12, 1.42, 1.6), slot: T.headwear, bump: ridges });
+    ellipsoid(B, onHead(1.12, 0, 1.2).map((v, i) => v + [0, 0.004, -0.02][i]), [0.07, 0.006, 0.028], [P_.head], T.headwear, { segs: 8, rings: 2, rotX: -0.25 });
+    const strap = [[1.62, -1.5], [2.3, -1.0], [2.8, -0.35], [2.85, 0.35], [2.3, 1.0], [1.62, 1.5]].map(([ph, th]) => onHead(ph, th, 1.05));
+    pathTube(B, strap, { w: 0.006, t: 0.003, slot: SLOT.dark, segs: 3, caps: false, bindFn: () => [P_.head] });
+    B.end();
+    // bucket hat: crown and a sloping brim, both faces drawn
+    part(PART2.bucket);
+    headShell(B, { s: 1.15, segs: 12, rings: 3, phiMax: edge(1.25, 1.36, 1.42), slot: T.headwear, bump: (ph) => -0.04 * smoothstep(0.55 - ph, 0, 0.55) });
+    for (const flip of [false, true]) {
+      tube(B, [
+        { y: 1.676, rx: 0.094, rz: 0.118, cz: -0.004, bind: [P_.head], slot: T.headwear },
+        { y: 1.632, rx: 0.15, rz: 0.172, cz: -0.004, bind: [P_.head], slot: T.headwear },
+      ], { segs: 12, caps: [false, false], flip });
+    }
+    B.end();
+  } else {
+    part(PART2.helmet | PART2.bucket);
+    headShell(B, { s: 1.18, segs: 6, rings: 2, phiMax: edge(1.2, 1.4, 1.55), slot: T.headwear });
+    B.end();
+  }
+
+  if (near) {
+    // pompom on a beanie
+    part(PART2.pompom);
+    ellipsoid(B, [0, 1.8, 0.004], [0.036, 0.034, 0.036], [P_.head], T.headwear, { segs: 6, rings: 3 });
+    B.end();
+    // sunglasses: dark lenses in the frames of PART.glasses
+    part(PART2.shades);
+    for (const side of [-1, 1]) {
+      const e = onHead(Math.PI / 2 + 0.03, side * 0.42, 1.075);
+      box(B, [e[0], e[1] + 0.003, e[2]], [0.038, 0.026, 0.004], [P_.head], SLOT.dark, -side * 0.42);
+    }
+    B.end();
+    // bob: chin length all round, a fringe at the front, flaring a little at the ends
+    part(PART2.bob);
+    headShell(B, { s: 1.09, segs: 14, rings: 5, phiMax: edge(0.98, 2.08, 2.2), slot: T.hair, bump: (ph) => 0.07 * smoothstep(ph, 1.35, 2.15) });
+    B.end();
+    // afro: a big rounded shell over the curly one
+    part(PART2.afro);
+    // rounder than the head: full over the crown and back, closing in onto the hairline at its edge
+    const afroEdge = edge(0.92, 1.74, 2.05);
+    headShell(B, { s: 1.36, segs: 12, rings: 6, phiMax: afroEdge, slot: T.hair,
+      bump: (ph, th) => { const k = ph / afroEdge(th); return 0.16 * Math.sin(Math.PI * Math.min(1, 0.2 + k * 1.1)) - 0.3 * smoothstep(k, 0.62, 1) + 0.02 * Math.sin(5 * th) * Math.sin(4 * ph + 1); } });
+    B.end();
+    // water bottle (right hand) and a book or folder (left hand)
+    part(PART2.bottle, { region: REGION.armShift, side: 1 });
+    const bx = ARM_X + 0.004, bz = -0.05;
+    tube(B, [
+      { y: 0.64, rx: 0.031, rz: 0.031, slot: SLOT.steel },
+      { y: 0.84, rx: 0.031, rz: 0.031, slot: SLOT.steel },
+      { y: 0.862, rx: 0.019, rz: 0.019, slot: SLOT.dark },
+      { y: 0.895, rx: 0.019, rz: 0.019, slot: SLOT.dark },
+    ].map((st) => ({ ...st, cx: bx, cz: bz, bind: [P_.handR] })), { segs: 8, caps: [true, true] });
+    B.end();
+    part(PART2.book, { region: REGION.armShift, side: -1 });
+    box(B, [-ARM_X - 0.03, 0.77, -0.012], [0.024, 0.235, 0.175], [P_.handL], T.bag);
+    B.end();
+  }
+
+  // wheeled suitcase, pulled behind on the right: the case moves with the hips, the grip with the
+  // right hand, and the two handle rods stretch between them (a telescopic handle). ESTIMATE: a
+  // carry-on of 0.36 x 0.55 x 0.23 m, tilted about 50 degrees.
+  part(PART2.suitcase);
+  {
+    const G = new THREE.Vector3(0.19, 0.78, -0.02), W = new THREE.Vector3(0.3, 0.07, 0.6);
+    const A = new THREE.Vector3(0.0, G.y - W.y, G.z - W.z).normalize();           // case axis, wheels to top
+    const X = new THREE.Vector3(1, 0, 0), Nn = new THREE.Vector3().crossVectors(X, A).normalize(); // Nn: out of the case's back
+    const L = 0.55, HW = 0.18, HD = 0.115;
+    const C = W.clone().addScaledVector(A, L / 2).addScaledVector(Nn, -HD);
+    const corner = (sx, sa, sn) => C.clone().addScaledVector(X, sx * HW).addScaledVector(A, sa * L / 2).addScaledVector(Nn, sn * HD);
+    const v = [];
+    for (let i = 0; i < 8; i++) {
+      const p = corner(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1);
+      v.push(B.v(p.x, p.y, p.z, [P_.pelvis], T.bag, C.x, C.y, C.z));
+    }
+    for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) {
+      B.tri(v[a], v[b], v[c], C.x, C.y, C.z); B.tri(v[a], v[c], v[d], C.x, C.y, C.z);
+    }
+    if (near) {
+      const top = W.clone().addScaledVector(A, L);
+      for (const dx of [-0.045, 0.045]) {
+        pathTube(B, [[top.x + dx, top.y, top.z], [G.x + dx * 0.8, G.y, G.z]], { w: 0.007, slot: SLOT.steel, segs: 4, caps: false, bindFn: (p) => (p.y > 0.7 ? [P_.handR] : [P_.pelvis]) });
+      }
+      pathTube(B, [[G.x - 0.05, G.y + 0.005, G.z], [G.x + 0.05, G.y + 0.005, G.z]], { w: 0.012, slot: SLOT.dark, segs: 4, bindFn: () => [P_.handR] });
+      for (const sx of [-1, 1]) { // wheels at the bottom back corners
+        const p = W.clone().addScaledVector(X, sx * (HW - 0.03));
+        box(B, [p.x, 0.035, p.z + 0.01], [0.03, 0.07, 0.07], [P_.pelvis], SLOT.wheel);
+      }
+      // a seam round the middle of the case, a shade darker (the shell's two halves)
+      box(B, C.toArray(), [HW * 2 + 0.006, 0.012, 0.012], [P_.pelvis], SLOT.dark);
+    }
+  }
+  B.end();
+}
+
+/**
+ * The distant body (lod 2, people beyond ~40 m): the same skeleton, colour slots and skinning as
+ * the others, much coarser tubes, and only the overlays that change the silhouette, by summary
+ * flags (any hat, any backpack, anything hanging below the waist) and the hair / hijab shells.
+ * About 280 triangles (lod 1: about 640, lod 0: about 5,300; the player draws only what it wears).
+ */
+function people_distantGeometry() {
+  const B = new Builder();
+  const T = SLOT;
+  B.begin({ region: REGION.torso, part: 0 });
+  tube(B, [
+    { y: 0.815, rx: 0.075, rz: 0.065, cz: 0.0, bind: [P_.pelvis], slot: T.hips },
+    { y: 0.93, rx: 0.17, rz: 0.11, cz: 0.012, bind: [P_.pelvis], slot: T.waist },
+    { y: 1.04, rx: 0.158, rz: 0.1, cz: 0.006, bind: [P_.pelvis, P_.chest, 0.3], slot: T.top, infl: 1 },
+    { y: 1.38, rx: 0.176, rz: 0.108, cz: -0.004, bind: [P_.chest], slot: T.top, infl: 1 },
+    { y: 1.47, rx: 0.1, rz: 0.07, cz: 0.012, bind: [P_.chest], slot: T.skin, region: REGION.none },
+    { y: 1.59, rx: 0.049, rz: 0.05, cz: 0.022, bind: [P_.head], slot: T.skin, region: REGION.none },
+  ], { segs: 5, exp: 2.5, caps: [true, false] });
+  B.end();
+  for (const side of [-1, 1]) {
+    const [ua, fa, ha] = side < 0 ? [P_.uarmL, P_.farmL, P_.handL] : [P_.uarmR, P_.farmR, P_.handR];
+    const cx = side * ARM_X;
+    B.begin({ region: REGION.arm, side });
+    tube(B, [
+      { y: 1.462, rx: 0.03, rz: 0.035, bind: [P_.chest, ua, 0.5], slot: T.sleeve, infl: 1 },
+      { y: 1.39, rx: 0.058, rz: 0.058, bind: [ua], slot: T.sleeve, infl: 1 },
+      { y: 1.12, rx: 0.043, rz: 0.044, bind: [ua, fa, 0.5], slot: T.forearm, infl: 1 },
+      { y: 0.92, rx: 0.032, rz: 0.034, bind: [fa], slot: T.skin },
+      { y: 0.74, rx: 0.016, rz: 0.03, bind: [ha], slot: T.skin, region: REGION.armShift },
+    ].map((st) => ({ ...st, cx })), { segs: 3, caps: [true, true] });
+    B.end();
+  }
+  for (const side of [-1, 1]) {
+    const [th, sh, ft] = side < 0 ? [P_.thighL, P_.shinL, P_.footL] : [P_.thighR, P_.shinR, P_.footR];
+    const cx = side * HIP_X;
+    B.begin({ region: REGION.leg, side });
+    tube(B, [
+      { y: 1.0, rx: 0.06, rz: 0.06, bind: [P_.pelvis, th, 0.3], slot: T.thigh },
+      { y: 0.86, rx: 0.088, rz: 0.09, bind: [th], slot: T.thigh },
+      { y: 0.5, rx: 0.056, rz: 0.058, bind: [sh, th, 0.48], slot: T.shin },
+      { y: 0.155, rx: 0.037, rz: 0.039, bind: [sh], slot: T.sock },
+      { y: 0.075, rx: 0.033, rz: 0.035, bind: [ft, sh, 0.3], slot: T.sock },
+    ].map((st) => ({ ...st, cx })), { segs: 3, caps: [true, false] });
+    B.end();
+    B.begin({ region: REGION.legShift, side });
+    tube(B, [
+      { z: 0.072, rx: 0.034, top: 0.095, bot: 0.012 },
+      { z: -0.177, rx: 0.032, top: 0.055, bot: 0.014 },
+    ].map((st) => ({ ...st, cx: cx + side * 0.004, bind: [ft], slot: T.shoe })), { segs: 3, axis: 'z' });
+    B.end();
+  }
+  // head
+  B.begin({ region: REGION.none });
+  {
+    const verts = [], pt = [0, 0, 0];
+    for (let i = 0; i <= 2; i++) {
+      const row = [], n = i === 0 || i === 2 ? 1 : 5;
+      for (let k = 0; k < n; k++) { headPoint((i / 2) * Math.PI, (k / 5) * TAU + 0.3, 1, pt); row.push(B.v(pt[0], pt[1], pt[2], [P_.head], T.skin)); }
+      verts.push(row);
+    }
+    gridTris(B, verts, 5, HEAD_C);
+  }
+  B.end();
+  const shell = (part, opts) => { B.begin({ region: REGION.none, part }); headShell(B, { segs: 5, rings: 2, th0: -Math.PI + 0.3, th1: Math.PI + 0.3, ...opts }); B.end(); };
+  shell(0x3f, { s: 1.12, phiMax: edge(0.95, 1.72, 2.08), slot: T.hair }); // every hair style
+  shell(PART.hijab, { s: 1.14, rings: 2, phiMax: edge(1.1, 2.5, 2.75), slot: T.headwear });
+  B.begin({ region: REGION.none, part: PART.hijab }); // the drape over the neck and shoulders
+  tube(B, [
+    { y: 1.56, rx: 0.075, rz: 0.08, cz: 0.012, bind: [P_.head, P_.chest, 0.3], slot: T.headwear },
+    { y: 1.42, rx: 0.18, rz: 0.12, cz: 0.01, bind: [P_.chest], slot: T.headwear },
+  ], { segs: 5, caps: [false, false], exp: 2.3 });
+  B.end();
+  shell(-PART2.hatAny, { s: 1.2, rings: 1, phiMax: edge(1.3, 1.4, 1.5), slot: T.headwear });
+  B.begin({ region: REGION.torso, part: -PART2.packAny });
+  tube(B, [
+    { y: 1.08, rx: 0.13, rz: 0.06, cz: 0.19, bind: [P_.chest, P_.pelvis, 0.2], slot: T.bag },
+    { y: 1.42, rx: 0.13, rz: 0.06, cz: 0.19, bind: [P_.chest], slot: T.bag },
+  ], { segs: 4, exp: 3.5 });
+  B.end();
+  const legBind = (x, y) => [P_.pelvis, x < 0 ? P_.thighL : P_.thighR, 0.55 * smoothstep(1.0 - y, 0.0, 0.42) * Math.min(1, Math.abs(x) / 0.12)];
+  for (const [bit, slot] of [[PART2.hemAny, T.hips], [PART2.coatFar, T.top]]) { // skirt or dress; coat
+    B.begin({ region: REGION.torso, part: -bit, infl: slot === T.top ? 1 : 0 });
+    tube(B, [
+      { y: 1.02, rx: 0.17, rz: 0.11, cz: 0.008, slot },
+      { y: 0.55, rx: 0.212, rz: 0.16, cz: 0.014, slot },
+    ], { segs: 5, exp: 2.2, caps: [false, false], bindFn: legBind });
+    B.end();
+  }
+  return packGeometry(B, 'person-lod2');
 }
 
 const _geoCache = new Map();
@@ -1338,10 +1749,10 @@ export function personGeometry(lod = 0) {
  * Count the triangles that are actually drawn (not collapsed) for a given look mask.
  * For reports and tests.
  */
-export function visibleTriangles(geo, mask) {
+export function visibleTriangles(geo, mask, mask2 = 0) {
   const info = geo.getAttribute('aInfo').array, idx = geo.index.array;
   let n = 0;
-  for (let i = 0; i < idx.length; i += 3) { const pm = info[idx[i] * 4]; if (pm === 0 || (pm & mask)) n++; }
+  for (let i = 0; i < idx.length; i += 3) { const pm = info[idx[i] * 4]; if (pm === 0 || (pm > 0 ? pm & mask : -pm & mask2)) n++; }
   return n;
 }
 
@@ -1354,7 +1765,7 @@ attribute vec4 aSkin;   // bone 0, bone 1, weight of bone 1, colour slot
 attribute vec4 aInfo;   // part mask, side (-1 left, 1 right), region, inflatable
 attribute vec3 aCenter; // the limb or torso axis at this vertex, for girth
 attribute vec4 iPos;    // x, y, z, heading
-attribute vec4 iAnim;   // texture v of clip A, of clip B, weight of B
+attribute vec4 iAnim;   // texture v of clip A, of clip B, weight of B, second look mask
 attribute vec4 iMix;    // roll, pitch, look mask, inflate
 attribute vec4 iBuild;  // height, shoulders, hips, girth
 attribute vec4 iColA; attribute vec4 iColB; attribute vec4 iColC; attribute vec4 iColD;
@@ -1384,8 +1795,10 @@ void personBone(float b, out vec4 r0, out vec4 r1, out vec4 r2) {
 }
 #endif
 void personTransform(out vec3 P, out vec3 N) {
-  int pm = int(aInfo.x + 0.5);
-  if (pm != 0 && (int(iMix.z + 0.5) & pm) == 0) { P = vec3(0.0, -100.0, 0.0); N = vec3(0.0, 1.0, 0.0); return; }
+  // part mask: positive = a bit of the first look word (iMix.z), negative = of the second (iAnim.w)
+  bool partOff = aInfo.x > 0.5 ? (int(iMix.z + 0.5) & int(aInfo.x + 0.5)) == 0
+    : aInfo.x < -0.5 ? (int(iAnim.w + 0.5) & int(-aInfo.x + 0.5)) == 0 : false;
+  if (partOff) { P = vec3(0.0, -100.0, 0.0); N = vec3(0.0, 1.0, 0.0); return; }
   vec3 p = position;
   int region = int(aInfo.z + 0.5);
   float side = aInfo.y;
@@ -1426,7 +1839,7 @@ void personTransform(out vec3 P, out vec3 N) {
 #ifdef PERSON_COLOR
   float slot = aSkin.w;
   vec3 col;
-  if (slot > 15.5) col = slot > 16.5 ? vec3(0.80, 0.77, 0.71) : vec3(0.012, 0.013, 0.016);
+  if (slot > 15.5) col = slot > 18.5 ? vec3(0.018, 0.018, 0.02) : slot > 17.5 ? vec3(0.33, 0.35, 0.37) : slot > 16.5 ? vec3(0.80, 0.77, 0.71) : vec3(0.012, 0.013, 0.016);
   else {
     int s = int(slot + 0.5);
     vec4 cs = s < 4 ? iColA : s < 8 ? iColB : s < 12 ? iColC : iColD;
@@ -1489,7 +1902,7 @@ export function createPersonInstanceGeometry(geo, capacity) {
 /** Write a compiled look (compileLook) into instance `i` of an instance buffer. */
 export function writeLook(data, i, c) {
   const o = i * INSTANCE_FLOATS;
-  data[o + 10] = c.mask; data[o + 11] = c.inflate;
+  data[o + 7] = c.mask2 ?? 0; data[o + 10] = c.mask; data[o + 11] = c.inflate;
   data[o + 12] = c.build[0]; data[o + 13] = c.build[1]; data[o + 14] = c.build[2]; data[o + 15] = c.build[3];
   for (let k = 0; k < 16; k++) data[o + 16 + k] = c.colors[k];
 }
@@ -1566,6 +1979,20 @@ export const CHARACTER_POSES = ['auto', 'stand', 'wait', 'phone', 'sit', 'ride',
 const IDLE_FN = { stand: (p, t) => poseStand(p, t % 8), wait: (p, t) => poseWait(p, t % 8), phone: (p, t) => posePhone(p, t % 6), sit: (p, t) => poseSit(p, t % 4), sitStep: (p, t) => poseSitStep(p, t % 4) };
 
 /**
+ * The index of the near body with only the triangles of the parts a look wears (and the phone,
+ * which the 'phone' pose shows): the player draws less than half of the full geometry.
+ */
+function people_wornIndex(c) {
+  const base = personGeometry(0), info = base.getAttribute('aInfo').array, idx = base.index.array;
+  const m1 = c.mask | PART.phone, m2 = c.mask2 ?? 0, out = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const pm = info[idx[i] * 4];
+    if (pm === 0 || (pm > 0 ? pm & m1 : -pm & m2)) out.push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  return base.index.array instanceof Uint32Array ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1);
+}
+
+/**
  * One detailed, CPU-animated person (the player). Synchronous; no files.
  * @param {object|string} [look] a look object (LOOKS / randomLook) or a preset name
  * @returns {{
@@ -1608,6 +2035,7 @@ export function createCharacter(look = LOOKS[0]) {
     compiled = compileLook(l);
     writeLook(data, 0, compiled);
     buffer.needsUpdate = true;
+    geometry.setIndex(people_wornIndex(compiled));
   }
   setLook(look);
 
