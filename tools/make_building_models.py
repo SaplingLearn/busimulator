@@ -2485,6 +2485,53 @@ def paint_ordinary_bands(cv, rng):
 
 ATLAS = make_atlas()
 
+# ---- fixes-lights: window rectangles of the glazed bands ----------------------------------------
+# The storefront, curtain-wall, lobby and modernist ribbon bands paint their glass edge to edge and
+# registered no rectangles, so light_windows() gave storefronts and glass buildings no lit windows at
+# night. One rectangle per lite as the band paints it (logical px of the 128 x 64 cell, the atlas
+# agent's rule), inside the painted mullions, transoms, sign band, kick plate and spandrel. All four
+# are CURTAIN_BANDS, so a lit floor of one wall is drawn as one plate over the run of lit bays (from
+# the first lite's left edge to the last one's right edge), at light_windows()'s 0.12 m: behind the
+# storefront kit's mullions (BLK_FRAME_D) and the curtain walls' detail mullions (lmb_curtain).
+FIXES_LIGHTS_GLAZED = {
+    # B_SHOP: sign band rows 0-12, display glass 12-58, kick plate 58-64; mullions px 0-3 and 64-67
+    B_SHOP: ((3, 13, 64, 57), (67, 13, 128, 57)),
+    # B_GLASS: glass rows 0-49 under the slab line, transom 47-50, spandrel 49-64; mullions px 0-3, 63-66
+    B_GLASS: ((3, 1, 63, 47), (66, 1, 128, 47)),
+    # B_LOBBY: head rows 0-6, glazing 6-64 (to the floor), mid transom 30-32; mullions px 0, 42, 85 (3 wide)
+    B_LOBBY: ((3, 7, 42, 63), (45, 7, 85, 63), (88, 7, 128, 63)),
+    # B_MODERN: fascia rows 0-13, ribbon window 13-44, sill and brick spandrel 44-64; mullions every 32 px (2 wide)
+    B_MODERN: ((2, 14, 32, 44), (34, 14, 64, 44), (66, 14, 96, 44), (98, 14, 128, 44)),
+}
+
+
+def fixes_lights_register_glazed():
+    for band, rects in FIXES_LIGHTS_GLAZED.items():
+        if WINDOWS.get(band):
+            continue                     # already registered (by its paint): keep the painter's
+        for r in rects:
+            register_window(band * BAND_H, *r)
+
+
+fixes_lights_register_glazed()
+
+# Landmarks that already light these glazed storeys with plates of their own (found by diffing the
+# lit quads before and after the registration above: the generic quads landed on theirs). For these
+# light_windows() skips the generic quads of the listed bands, so their windows are not lit twice.
+FIXES_LIGHTS_OWN_LIT = {
+    "way/337489367": (B_LOBBY, B_GLASS),      # CILSE: its own lobby and curtain-wall plates
+    "way/29579939": (B_LOBBY, B_MODERN),      # Sargent: its own ribbon-window and lobby plates
+    "way/29927783": (B_LOBBY,),               # StuVi 1: its own ground-floor plates (the glazed level 26 keeps the generic)
+    "way/155291470": (B_LOBBY, B_GLASS),      # StuVi 2: its own ground-floor and multipurpose-room plates
+    "relation/65401": (B_SHOP,),              # Packard Building: its own shop lights (south and west fronts, not the condo door)
+    "way/1188211556": (B_SHOP,),              # Whoop: its own continuous warm band behind the ground-floor glass
+}
+
+
+def fixes_lights_own_lit(v, band):
+    """True when a landmark lights this glazed band itself (FIXES_LIGHTS_OWN_LIT)."""
+    return band in FIXES_LIGHTS_OWN_LIT.get(str(v.key).split("#")[0], ())
+
 
 def band_average(band, x0=3, x1=24):
     oy = band * BAND_H
@@ -3480,7 +3527,7 @@ def _room_schedule(r, use):
 def light_windows(ctx, v, band, a, b, y0, y1, nbays, nrm, out=0.12, floor=None):
     """Lit-window quads for one storey of one wall, grouped by floor and room, with schedules."""
     rects = WINDOWS.get(band)
-    if not rects or ctx.lit is None or v.use == "none":
+    if not rects or ctx.lit is None or v.use == "none" or fixes_lights_own_lit(v, band):
         return
     if floor is None:
         floor = int(max(0.0, y0) // 3.6)
