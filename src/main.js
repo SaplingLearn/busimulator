@@ -267,6 +267,7 @@ function tick(now) {
   dayNight.update(dt, ctx);
   markings.update(dt, ctx);
   cityLights.update(dt, ctx);
+  transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   culling.update(dt, ctx);
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
