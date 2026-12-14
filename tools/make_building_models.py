@@ -13747,6 +13747,595 @@ LANDMARK_FN.update({
 })
 
 
+# ---- named-east ----
+# Named buildings from Kenmore Square west to the Sert group that had no function of their own
+# (survey b5 8a "Named buildings" and its corrections 7 and 8, 8c, 10): Hotel Commonwealth [70,
+# 71], 536 Comm Ave "Charlesview" [78], the Yawkey Center [85], 580 Comm Ave [92], The Towers [94]
+# and Phi Sig Kappa, 485-487 Comm Ave [20]. Each is built by build_volume (or the row type) with
+# the generic facade pass left on, then given what the survey says it is recognised by. No name,
+# sign or lettering on any of them. The colours reuse shared flat materials (slate, stone_cream,
+# trim_stone, trim_white, trim_metal, roof_dark, wall_brick, roof_green), so nothing adds a draw call.
+# [90] "Kenmore Tower" is left as it is: the survey flags its geometry as maybe another building's.
+
+def named_east_build(mesh, b, v, ctx, rng):
+    """build_volume for one of these with the generic facade pass still on (build_volume leaves
+    that pass out for a landmark's volume, so the claim is lifted for the call)."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    kind = LANDMARKS.pop(b.ref, None)
+    try:
+        return build_volume(mesh, v, ctx, exclude, rng)
+    finally:
+        if kind is not None:
+            LANDMARKS[b.ref] = kind
+
+
+def named_east_clone(v, **kw):
+    nv = Volume.__new__(Volume)
+    nv.__dict__.update(v.__dict__)
+    nv.__dict__.update(kw)
+    return nv
+
+
+def named_east_walls(v):
+    """After build_volume: the walls it drew for v (a, b on the wall face, outward n, unit eu,
+    length L, raw midpoint, party, shared, outer, painted bays nb), its storey lines and eave."""
+    _, _, bay, _, _, _ = facade_mats(v)
+    y_eave = v.top + roof_up(v.top)
+    ys = storey_lines(v, v.base - 0.3 if v.base > 0.5 else -0.2, y_eave)
+    out = []
+    for ri, (raw, fl) in enumerate(zip(v.rings, v.edges)):
+        ro = offset_ring_var(raw, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
+        n = len(raw)
+        for i in range(n):
+            a, b = ro[i], ro[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.05:
+                continue
+            ra, rb = raw[i], raw[(i + 1) % n]
+            out.append({"a": a, "b": b, "L": L, "n": right_normal(ra, rb), "eu": ((b[0] - a[0]) / L, (b[1] - a[1]) / L),
+                        "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2), "party": fl[i][0], "shared": fl[i][2],
+                        "outer": ri == 0, "i": i, "nb": 0 if L < bay * 0.55 else max(1, round(L / bay))})
+    return out, ys, y_eave
+
+
+def named_east_open(ctx, b, e, d=4.0):
+    """True when nothing of another building stands within d m in front of wall e."""
+    exclude = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}
+    for t in (0.25, 0.5, 0.75):
+        p = (e["a"][0] + (e["b"][0] - e["a"][0]) * t + e["n"][0] * d, e["a"][1] + (e["b"][1] - e["a"][1]) * t + e["n"][1] * d)
+        if ctx.footprint_at(p, exclude):
+            return False
+    return True
+
+
+def named_east_face(mesh, mat, pts, want):
+    """A planar polygon of 3D points facing the 3D direction `want` (either winding given)."""
+    nx = ny = nz = 0.0
+    for i in range(len(pts)):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % len(pts)]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    mesh.face(mat, pts if nx * want[0] + ny * want[1] + nz * want[2] >= 0 else pts[::-1])
+
+
+def named_east_wp(e, u, y, d):
+    """3D point on wall e: u m along it from its middle, y up, d m out from the wall face."""
+    c = ((e["a"][0] + e["b"][0]) / 2, (e["a"][1] + e["b"][1]) / 2)
+    return (c[0] + e["eu"][0] * u + e["n"][0] * d, y, -(c[1] + e["eu"][1] * u + e["n"][1] * d))
+
+
+def named_east_profile(mesh, e, uc, y0, prof, d0, d1, mat, cap_mat=None, cap=0.0, lip=0.0, sides=True):
+    """A slab standing on wall e between depths d0 and d1 (d0 < d1, from the wall face), whose top
+    outline is the profile prof (a list of (u, h): u along the wall from uc, h above y0, u rising,
+    h = 0 at both ends). Drawn as vertical strips so the outline may be any single-valued shape.
+    With cap > 0 a coping `cap` thick (cap_mat) runs along the outline, `lip` proud front and back."""
+    out3 = (e["n"][0], 0.0, -e["n"][1])
+    back3 = (-out3[0], 0.0, -out3[2])
+    eu3 = (e["eu"][0], 0.0, -e["eu"][1])
+    P = lambda u, h, d: named_east_wp(e, uc + u, y0 + h, d)
+    for (u0, h0), (u1, h1) in zip(prof, prof[1:]):
+        if u1 - u0 > 1e-4:
+            named_east_face(mesh, mat, [P(u0, 0, d1), P(u1, 0, d1), P(u1, h1, d1), P(u0, h0, d1)], out3)
+            named_east_face(mesh, mat, [P(u0, 0, d0), P(u1, 0, d0), P(u1, h1, d0), P(u0, h0, d0)], back3)
+            if cap <= 0:
+                named_east_face(mesh, mat, [P(u0, h0, d0), P(u1, h1, d0), P(u1, h1, d1), P(u0, h0, d1)], (0.0, 1.0, 0.0))
+        elif sides and abs(h1 - h0) > 1e-4:
+            s = 1.0 if u0 > 0 else -1.0      # a vertical step of the outline faces away from the middle
+            named_east_face(mesh, mat, [P(u0, min(h0, h1), d0), P(u0, min(h0, h1), d1), P(u0, max(h0, h1), d1),
+                                        P(u0, max(h0, h1), d0)], (eu3[0] * s, 0.0, eu3[2] * s))
+    if cap <= 0:
+        return
+    for (u0, h0), (u1, h1) in zip(prof, prof[1:]):
+        L = math.hypot(u1 - u0, h1 - h0)
+        if L < 1e-4:
+            continue
+        nu, nh = (h0 - h1) / L, (u1 - u0) / L          # outward normal of the outline (left of travel, u rising)
+        q0, q1 = (u0 + nu * cap, h0 + nh * cap), (u1 + nu * cap, h1 + nh * cap)
+        a0, a1 = d0 - lip, d1 + lip
+        named_east_face(mesh, cap_mat, [P(u0, h0, a1), P(u1, h1, a1), P(q1[0], q1[1], a1), P(q0[0], q0[1], a1)], out3)
+        named_east_face(mesh, cap_mat, [P(u0, h0, a0), P(u1, h1, a0), P(q1[0], q1[1], a0), P(q0[0], q0[1], a0)], back3)
+        named_east_face(mesh, cap_mat, [P(q0[0], q0[1], a0), P(q1[0], q1[1], a0), P(q1[0], q1[1], a1), P(q0[0], q0[1], a1)],
+                        (eu3[0] * nu, nh, eu3[2] * nu))
+        if lip > 0:
+            named_east_face(mesh, cap_mat, [P(u0, h0, a0), P(u1, h1, a0), P(u1, h1, a1), P(u0, h0, a1)],
+                            (-eu3[0] * nu, -nh, -eu3[2] * nu))
+
+
+def named_east_arc(cu, ch, r, a0, a1, k):
+    """Points (u, h) on a circle round (cu, ch), angles a0 -> a1 (degrees), k chords."""
+    return [(cu + r * math.cos(math.radians(a0 + (a1 - a0) * j / k)), ch + r * math.sin(math.radians(a0 + (a1 - a0) * j / k)))
+            for j in range(k + 1)]
+
+
+def named_east_mirror(half):
+    """A symmetric outline from its left half ((u <= 0, h) points, left to right)."""
+    right = [(-u, h) for u, h in reversed(half)]
+    if abs(half[-1][0]) < 1e-6:
+        right = right[1:]
+    return half + right
+
+
+# ---- Hotel Commonwealth, 500 Comm Ave (rows 70 and 71) ----
+NAMED_EAST_HOTEL = {
+    # OSM id -> (eave m, mansard rise m, storeys under the eave), all ESTIMATE from the survey's
+    # ladder (b5 8a): [70] 22.0 m on the square = B+6: a tall glazed ground storey, four brick
+    # floors and the mansard; [71] the wing west, 15.8 m = B+4, steps down away from the square.
+    "way/29650741": (17.6, 3.7, 5),
+    "way/93458629": (11.6, 3.5, 3),
+}
+NAMED_EAST_HOTEL_BAY = 3.4     # m: one bay of B_HOTEL's paired sashes; one false dormer over each
+NAMED_EAST_HOTEL_SLOPE = 1.5   # m: how far the mansard's slopes lean in (ESTIMATE)
+
+
+def named_east_mansard(mesh, b, ctx, v, walls, y0, rise):
+    """A slate mansard on the cornice of v (its inner parapet line), with a FALSE dormer over every
+    window bay of the open street walls: a cast-stone box with a pediment and a blind slate panel
+    in a moulded frame, never glazed or lit (b5 8a). Returns the top."""
+    raw = v.rings[0]
+    flags = v.edges[0]
+    d = NAMED_EAST_HOTEL_SLOPE
+    if not inset_ok(raw, offset_ring(raw, -d)):
+        d = 0.8
+        if not inset_ok(raw, offset_ring(raw, -d)):
+            return y0
+    inset = offset_ring_var(raw, [0.0 if f[2] else -d for f in flags])
+    n = len(raw)
+    y1 = y0 + rise
+    for i in range(n):
+        j = (i + 1) % n
+        if dist(raw[i], raw[j]) < 0.05:
+            continue
+        if flags[i][2]:
+            mesh.wall("wall_brick", raw[i], raw[j], y0, y1)
+            continue
+        mesh.face("slate", [(raw[i][0], y0, -raw[i][1]), (raw[j][0], y0, -raw[j][1]),
+                            (inset[j][0], y1, -inset[j][1]), (inset[i][0], y1, -inset[i][1])])
+    mesh.flat("roof_dark", [oriented(inset, True)], y1, True)
+    for i in range(n):           # a thin metal cap along the top edge of every slope
+        j = (i + 1) % n
+        if not flags[i][2] and dist(inset[i], inset[j]) > 0.3:
+            nrm = right_normal(inset[i], inset[j])
+            blk_slab(mesh.detail, "trim_metal", inset[i], inset[j], nrm, y1 - 0.08, y1 + 0.06, 0.06, ends=False)
+    dm = mesh.detail
+    hw, yb, yt = 0.72, y0 + 0.2, y0 + rise * 0.74
+    f0 = 0.22                     # the dormer front, in from the cornice line (m)
+    for e in walls:
+        if not e["outer"] or e["party"] or e["nb"] < 2 or e["L"] < 6.0 or not named_east_open(ctx, b, e):
+            continue
+        ra, rb = raw[e["i"]], raw[(e["i"] + 1) % n]
+        L = dist(ra, rb)
+        eu = ((rb[0] - ra[0]) / L, (rb[1] - ra[1]) / L)
+        nrm = e["n"]
+        for k in range(e["nb"]):
+            t = (k + 0.5) / e["nb"]
+            base = (ra[0] + (rb[0] - ra[0]) * t, ra[1] + (rb[1] - ra[1]) * t)
+            if L * min(t, 1 - t) < hw + d + 0.3:
+                continue                                 # clear of the hips at the corners
+            fr = (base[0] - nrm[0] * f0, base[1] - nrm[1] * f0)
+            bk = (base[0] - nrm[0] * (d + 0.05), base[1] - nrm[1] * (d + 0.05))
+            cc = ((fr[0] + bk[0]) / 2, (fr[1] + bk[1]) / 2)
+            mesh.box("stone_cream", cc, eu, hw, dist(fr, bk) / 2, yb, yt, top_mat="slate")
+            # the pediment: a cast triangle on the front, slate slopes back into the mansard
+            pk = yt + 0.46
+            fl, frt = (fr[0] - eu[0] * (hw + 0.08), fr[1] - eu[1] * (hw + 0.08)), (fr[0] + eu[0] * (hw + 0.08), fr[1] + eu[1] * (hw + 0.08))
+            out3 = (nrm[0], 0.0, -nrm[1])
+            fo = lambda p, o=0.04: (p[0] + nrm[0] * o, p[1] + nrm[1] * o)
+            named_east_face(mesh, "stone_cream", [(fo(fl)[0], yt, -fo(fl)[1]), (fo(frt)[0], yt, -fo(frt)[1]), (fo(fr)[0], pk, -fo(fr)[1])], out3)
+            for s, side in ((-1, fl), (1, frt)):
+                sb = (side[0] - nrm[0] * (d - f0), side[1] - nrm[1] * (d - f0))
+                ab = (fr[0] - nrm[0] * (d - f0), fr[1] - nrm[1] * (d - f0))
+                named_east_face(mesh, "slate", [(fo(side, 0.08)[0], yt - 0.03, -fo(side, 0.08)[1]), (fo(fr, 0.08)[0], pk + 0.03, -fo(fr, 0.08)[1]),
+                                                (ab[0], pk + 0.03, -ab[1]), (sb[0], yt - 0.03, -sb[1])], (eu[0] * s, 1.0, -eu[1] * s))
+            # the blind panel in its frame (detail): a false dormer has no window behind it
+            pa, pb = (fr[0] - eu[0] * hw * 0.62, fr[1] - eu[1] * hw * 0.62), (fr[0] + eu[0] * hw * 0.62, fr[1] + eu[1] * hw * 0.62)
+            py0, py1 = yb + 0.35, yt - 0.22
+            blk_slab(dm, "roof_dark", pa, pb, nrm, py0, py1, 0.02, ends=False, top=False)
+            for (p, q, z0, z1) in ((pa, pb, py0 - 0.09, py0), (pa, pb, py1, py1 + 0.09)):
+                blk_slab(dm, "stone_cream", (p[0] - eu[0] * 0.09, p[1] - eu[1] * 0.09), (q[0] + eu[0] * 0.09, q[1] + eu[1] * 0.09),
+                         nrm, z0, z1, 0.06, ends=True, bottom=True)
+            for p in (pa, pb):
+                s = -1 if p is pa else 1
+                blk_slab(dm, "stone_cream", p, (p[0] + eu[0] * 0.09 * s, p[1] + eu[1] * 0.09 * s), nrm, py0, py1, 0.06, top=False)
+    return y1
+
+
+def named_east_modillions(dm, v, walls, y_soffit, lip):
+    """Cast modillions in one unbroken run of identical units under the cornice soffit of every
+    open outer wall (the hotel's cast-fibreglass ornament: crisp, repetitive, identical)."""
+    for e in walls:
+        if not e["outer"] or e["party"] or e["L"] < 2.0:
+            continue
+        m = max(2, int(e["L"] / 0.75))
+        for k in range(m):
+            t = (k + 0.5) / m
+            c = blk_at(e["a"], e["b"], t, e["n"])
+            p = (c[0] - e["eu"][0] * 0.07, c[1] - e["eu"][1] * 0.07)
+            q = (c[0] + e["eu"][0] * 0.07, c[1] + e["eu"][1] * 0.07)
+            blk_slab(dm, "stone_cream", p, q, e["n"], y_soffit - 0.2, y_soffit, lip * 0.8, top=False, bottom=True)
+
+
+def landmark_named_east_hotel(mesh, b, ctx, rng, vols):
+    """Hotel Commonwealth, 500 Comm Ave (Ahearn Schopfer, 2003-04; rows 70 and 71, b5 8a and 8c):
+    red brick with cast trim over a glazed retail and hotel base with a canopy, a slate mansard
+    with FALSE dormers, and its ornament in crisp identical cast units: a cornice on an unbroken run
+    of identical modillions and an identical blind dormer over every window bay. The block on the
+    square [70] and the lower wing [71] step down away from the square (storey counts are the
+    ladder's ESTIMATE). No name, sign or lettering anywhere."""
+    eave, rise, n = NAMED_EAST_HOTEL[b.ref]
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.style = "brick"
+        v.bands = (B_HOTEL, B_SHOP, NAMED_EAST_HOTEL_BAY)
+        v.levels = n
+        v.top = eave - roof_up(eave)
+        v.roof = "flat"
+        v.parapet = 0.6
+        v.cornice = True
+        v.lip, v.cornice_h = 0.45, 0.5
+        v.mech = v.chimneys = v.bays = v.stoop = False
+        v.canopy = True
+        top = max(top, named_east_build(mesh, b, v, ctx, rng))
+        if vi or len(v.rings) != 1:
+            continue
+        walls, ys, y_eave = named_east_walls(v)
+        y_top = y_eave + v.parapet
+        named_east_modillions(mesh.detail, v, walls, y_top - v.cornice_h, v.lip)
+        top = max(top, named_east_mansard(mesh, b, ctx, v, walls, y_top, rise))
+    return top
+
+
+# ---- 536 Comm Ave, "Charlesview" (row 78, b5 8a correction 7) ----
+NAMED_EAST_CV_LEVELS = 8       # B+8 (ESTIMATE: 26.2 m = 9 levels with the basement, b5 8a ladder)
+NAMED_EAST_CV_PARAPET = 1.1    # m: the plain parapet (no classical cornice on a Jacobethan front)
+# The shaped parapet's centre gable on the Comm Ave front (ESTIMATE from style): its left half
+# as (u, h) from the middle and the parapet top: a scrolled shoulder, a step, a neck and a round head.
+NAMED_EAST_CV_GABLE = named_east_mirror([(-2.8, 0.0), (-2.8, 0.45)] + named_east_arc(-2.05, 0.45, 0.75, 0, 90, 4)[1:]
+                                        + [(-1.3, 1.2), (-1.3, 1.5)] + named_east_arc(0.0, 1.5, 1.3, 180, 90, 6))
+NAMED_EAST_CV_GABLE = [(1.3 * u, 1.3 * h) for u, h in NAMED_EAST_CV_GABLE]   # 7.3 m wide, 3.6 m high (ESTIMATE)
+
+
+def named_east_tudor(hw, spring, rise):
+    """The head of a flattened Tudor (four-centred) arch: (u, h) from -hw to hw, its haunches
+    quarter-round (radius 0.35 hw) and its two flatter arms meeting in a point."""
+    r1 = 0.35 * hw
+    pts = [(-hw + r1 + r1 * math.cos(math.radians(a)), spring + r1 * math.sin(math.radians(a))) for a in (180, 165, 150, 135, 120)]
+    pts.append((0.0, spring + rise))
+    return pts + [(-u, h) for u, h in reversed(pts[:-1])]
+
+
+def named_east_tudor_door(mesh, e, y_floor, hw=0.8, spring=2.3, rise=0.55, ow=1.4, oh=3.45):
+    """One pale stone entrance surround (b5 8a: "one stone entrance surround") on wall e at its
+    middle: a plate round a flattened Tudor-arched opening, a square label over it with drops, the
+    panelled leaf in the opening and a granite step."""
+    dm = mesh.detail
+    head = named_east_tudor(hw, spring, rise)
+    P = lambda u, h, d: named_east_wp(e, u, y_floor + h, d)
+    out3 = (e["n"][0], 0.0, -e["n"][1])
+    eu3 = (e["eu"][0], 0.0, -e["eu"][1])
+    D, Dl = BLK_PROUD, 0.13
+    # the plate: full height beside the opening, over the arch above it (vertical strips)
+    for u0, u1 in ((-ow, -hw), (hw, ow)):
+        named_east_face(mesh, "trim_stone", [P(u0, -0.2, D), P(u1, -0.2, D), P(u1, oh, D), P(u0, oh, D)], out3)
+    for (u0, h0), (u1, h1) in zip(head, head[1:]):
+        named_east_face(mesh, "trim_stone", [P(u0, h0, D), P(u1, h1, D), P(u1, oh, D), P(u0, oh, D)], out3)
+    for s in (-1, 1):
+        named_east_face(mesh, "trim_stone", [P(s * ow, -0.2, 0), P(s * ow, -0.2, D), P(s * ow, oh, D), P(s * ow, oh, 0)],
+                        (eu3[0] * s, 0.0, eu3[2] * s))
+        named_east_face(mesh, "trim_stone", [P(s * hw, 0.0, Dl), P(s * hw, 0.0, D), P(s * hw, spring, D), P(s * hw, spring, Dl)],
+                        (-eu3[0] * s, 0.0, -eu3[2] * s))
+    named_east_face(mesh, "trim_stone", [P(-ow, oh, 0), P(ow, oh, 0), P(ow, oh, D), P(-ow, oh, D)], (0.0, 1.0, 0.0))
+    for (u0, h0), (u1, h1) in zip(head, head[1:]):     # the arch's soffit
+        named_east_face(mesh, "trim_stone", [P(u0, h0, Dl), P(u1, h1, Dl), P(u1, h1, D), P(u0, h0, D)], (0.0, -1.0, 0.0))
+    # the leaf in the opening, a pair of boards with a meeting stile
+    named_east_face(dm, "blk_leaf", [P(-hw, 0.0, Dl), P(hw, 0.0, Dl), P(hw, spring, Dl), P(-hw, spring, Dl)], out3)
+    for (u0, h0), (u1, h1) in zip(head, head[1:]):
+        named_east_face(dm, "blk_leaf", [P(u0, spring, Dl), P(u1, spring, Dl), P(u1, h1, Dl), P(u0, h0, Dl)], out3)
+    blk_post(dm, "trim_metal", e["a"], e["b"], 0.5, e["n"], 0.025, y_floor + 0.05, y_floor + spring + rise - 0.12, Dl + 0.006)
+    # the square label (hood mould) over the plate, its drops, and a step at the door
+    blk_slab(mesh, "trim_stone", blk_at(e["a"], e["b"], 0.5 - (ow + 0.12) / e["L"], e["n"]), blk_at(e["a"], e["b"], 0.5 + (ow + 0.12) / e["L"], e["n"]),
+             e["n"], y_floor + oh, y_floor + oh + 0.2, D + 0.08, bottom=True)
+    for s in (-1, 1):
+        u = s * (ow + 0.02)
+        p = blk_at(e["a"], e["b"], 0.5 + (u - 0.1) / e["L"], e["n"])
+        q = blk_at(e["a"], e["b"], 0.5 + (u + 0.1) / e["L"], e["n"])
+        blk_slab(dm, "trim_stone", p, q, e["n"], y_floor + oh - 0.45, y_floor + oh, D + 0.05, top=False, bottom=True)
+    blk_steps(mesh, e["a"], e["b"], e["n"], 0.5, hw + 0.35, 1, rise=0.14, tread=0.4)
+
+
+def named_east_labels(dm, e, ys, bands, k0=1):
+    """Jacobethan label moulds: a stone hood over every painted window of the storeys from k0 up,
+    with short drops at its ends, round the band's own window rectangles."""
+    a, b, nrm, nb = e["a"], e["b"], e["n"], e["nb"]
+    for k in range(k0, len(ys) - 1):
+        band = bands[k]
+        rects = WINDOWS.get(band)
+        if not rects or band in CURTAIN_BANDS or nb < 1:
+            continue
+        h = ys[k + 1] - ys[k]
+        for i in range(nb):
+            for (x0, py0, x1, py1) in rects:
+                fw = 3
+                yh = ys[k + 1] - h * (py0 - fw) / BAND_H
+                yl = yh + h * 5 / BAND_H + 0.03
+                p = blk_at(a, b, (i + (x0 - fw - 5) / TEX_W) / nb, nrm)
+                q = blk_at(a, b, (i + (x1 + fw + 5) / TEX_W) / nb, nrm)
+                blk_slab(dm, "trim_stone", p, q, nrm, yh, yl, 0.1, bottom=True)
+                for x in (x0 - fw - 5, x1 + fw + 1):
+                    p = blk_at(a, b, (i + x / TEX_W) / nb, nrm)
+                    q = blk_at(a, b, (i + (x + 4) / TEX_W) / nb, nrm)
+                    blk_slab(dm, "trim_stone", p, q, nrm, yh - 0.34, yh, 0.08, top=False, bottom=True)
+
+
+def landmark_named_east_charlesview(mesh, b, ctx, rng, vols):
+    """536 Comm Ave, "Charlesview" (c.1910 Jacobethan apartment house; row 78, b5 8a correction 7;
+    NOT the Charlesview at 534 Beacon St). Red brick with pale stone: string courses (BLK_NOTES), a
+    plain parapet with a shaped centre gable on the Comm Ave front instead of a cornice, square-
+    headed openings under stone label moulds, and one stone entrance surround with a flattened
+    Tudor arch. B+8 (ESTIMATE). Whether 536 Comm and 534 Beacon are one block is NOT RESOLVED and
+    not modelled."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.levels = NAMED_EAST_CV_LEVELS
+        v.cornice = False
+        v.parapet = NAMED_EAST_CV_PARAPET
+        top = max(top, named_east_build(mesh, b, v, ctx, rng))
+        if vi:
+            continue
+        walls, ys, y_eave = named_east_walls(v)
+        open_ = [e for e in walls if e["outer"] and not e["party"] and e["L"] > 6.0]
+        if not open_:
+            continue
+        front = max(open_, key=lambda e: e["n"][1])          # the north face, on Comm Ave
+        upper, ground, _, _, _, _ = facade_mats(v)
+        bands = [ground if k == 0 else upper for k in range(len(ys) - 1)]
+        named_east_labels(mesh.detail, front, ys, bands)
+        named_east_tudor_door(mesh, front, 0.0)
+        y_par = y_eave + v.parapet
+        named_east_profile(mesh, front, 0.0, y_par - 0.02, NAMED_EAST_CV_GABLE, -0.3, 0.0, "wall_brick",
+                           cap_mat="trim_stone", cap=0.16, lip=0.05)
+        top = max(top, y_par + max(h for _, h in NAMED_EAST_CV_GABLE) + 0.16)
+    return top
+
+
+# ---- Yawkey Center for Student Services, 100 Bay State Rd (row 85) ----
+NAMED_EAST_YAWKEY_WING = 9.0   # m: depth of the low Bay State Rd wing under the terrace (ESTIMATE)
+NAMED_EAST_YAWKEY_LEVELS = 6   # "6 + full basement" (BU), the survey's reconciliation
+
+
+def named_east_clip(ring, o, nrm, d):
+    """The part of a ring where (p - o) . nrm >= d (one half-plane, Sutherland-Hodgman)."""
+    def f(p):
+        return (p[0] - o[0]) * nrm[0] + (p[1] - o[1]) * nrm[1] - d
+    out = []
+    n = len(ring)
+    for i in range(n):
+        p, q = ring[i], ring[(i + 1) % n]
+        fp, fq = f(p), f(q)
+        if fp >= 0:
+            out.append(p)
+        if (fp >= 0) != (fq >= 0):
+            t = fp / (fp - fq)
+            out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+    return out
+
+
+def landmark_named_east_yawkey(mesh, b, ctx, rng, vols):
+    """Yawkey Center for Student Services (Bruner/Cott, 2012; row 85, b5 8a and 10): brick, cast
+    stone and zinc; a hinge between scales whose massing visibly steps: a low wing on the Bay State
+    Rd front carrying the green-roof terrace that faces the river, behind it the main block of six
+    storeys over the basement (the survey's reconciliation of BU's "6 + basement" and the
+    architect's "4 over a basement"), its top storey clad in zinc panels (ESTIMATE where). The
+    ground storey is cast stone and glass at pavement level, lit late for the late-night dining.
+    Which part is the wing, and its depth, are ESTIMATE."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        v.style = "brick"
+        v.bands = (B_PHOTONICS, B_QUESTROM_BASE, 3.0)
+        v.cornice = False
+        v.parapet = 0.9
+        v.library_floors = (0,)            # the ground storey's dining stays lit late
+        if vi or len(v.rings) != 1:
+            top = max(top, named_east_build(mesh, b, v, ctx, rng))
+            continue
+        ring = v.rings[0]
+        n = len(ring)
+        edges = [(ring[i], ring[(i + 1) % n]) for i in range(n)]
+        fa, fb = max((ed for ed in edges if right_normal(*ed)[1] > 0.7), key=lambda ed: dist(*ed))   # the Bay State Rd face
+        nn = right_normal(fa, fb)
+        wing = clean_ring(named_east_clip(ring, fa, nn, -NAMED_EAST_YAWKEY_WING))
+        main = clean_ring(named_east_clip(ring, fa, (-nn[0], -nn[1]), NAMED_EAST_YAWKEY_WING))
+        vm = named_east_clone(v, levels=NAMED_EAST_YAWKEY_LEVELS, top_band=B_METAL)
+        if len(wing) < 3 or len(main) < 3:
+            top = max(top, named_east_build(mesh, b, vm, ctx, rng))
+            continue
+        vm.rings = [oriented(main, True)]
+        ys = storey_lines(vm, -0.2, vm.top + roof_up(vm.top))
+        y_w = ys[2]                         # the terrace at the main block's third floor
+        vw = named_east_clone(v, rings=[oriented(wing, True)], levels=2, top=y_w - roof_up(y_w), top_band=None,
+                              terrace=True, rail=True, parapet=0.35, mech=False)
+        top = max(top, named_east_build(mesh, b, vm, ctx, rng))
+        top = max(top, named_east_build(mesh, b, vw, ctx, rng))
+        # zinc: a standing-seam rib at every bay of the top storey's open walls and a drip under it (detail)
+        walls, ys, y_eave = named_east_walls(vm)
+        for e in walls:
+            if not e["outer"] or e["party"] or e["nb"] < 1:
+                continue
+            for i in range(e["nb"] + 1):
+                blk_post(mesh.detail, "trim_metal", e["a"], e["b"], min(max(i / e["nb"], 0.03 / e["L"]), 1 - 0.03 / e["L"]),
+                         e["n"], 0.03, ys[-2], ys[-1], 0.07)
+            blk_slab(mesh.detail, "trim_metal", e["a"], e["b"], e["n"], ys[-2] - 0.12, ys[-2] + 0.04, 0.09, ends=False, bottom=True)
+    return top
+
+
+# ---- 580 Comm Ave (row 92, b5 8a correction 8) ----
+def landmark_named_east_580(mesh, b, ctx, rng, vols):
+    """580 Comm Ave (2004; B+11, 116 ft; graduate housing over retail; no name, no architect in
+    BU's filings; row 92, b5 8a correction 8 and 10): a modern mass, a glazed commercial ground
+    floor and ten repetitive floors, flat-topped with a plain coping, no classical cornice. Its
+    cladding is NOT RESOLVED, so the floors keep the generic brick of the type."""
+    top = 0.0
+    for v in vols:
+        v.style = "brick"
+        v.bands = (B_BRICK, B_SHOP, 2.9)
+        v.levels = 11
+        v.cornice = False
+        v.parapet = 0.9
+        v.canopy = False
+        top = max(top, named_east_build(mesh, b, v, ctx, rng))
+    return top
+
+
+# ---- The Towers, 140 Bay State Rd (row 94) ----
+NAMED_EAST_TOWERS_LEVELS = 9   # B+9 filed (1958), 79 ft 2 in: nine storeys over the basement
+
+
+def landmark_named_east_towers(mesh, b, ctx, rng, vols):
+    """The Towers, 140 Bay State Rd (1958, B+9, 79 ft 2 in; row 94, b5 8a and 10): literally
+    multiple towers on a shared base (READ): OSM's two nine-storey parts at one filed height
+    (ESTIMATE equal wings) and the one-storey part between them as the base, glazed, with the
+    entrance and a flat canopy on Bay State Rd. Flat roofs behind a plain coping (no mansard,
+    stoop or chimneys: the Bay State Rd row-house rule does not fit a 1958 slab). The buff brick
+    stays the existing style's; the towers' number, origin and materials are NOT RESOLVED."""
+    top = 0.0
+    for v in vols:
+        v.roof = "flat"
+        v.stoop = v.chimneys = v.bays = False
+        v.cornice = False
+        v.parapet = 0.7
+        tower = v.top > 8.0
+        if tower:
+            v.levels = NAMED_EAST_TOWERS_LEVELS
+            v.mech = True
+        else:
+            v.style = "buff"
+            v.bands = (B_BUFF, B_LOBBY, 3.0)
+            v.levels = 1
+            v.mech = False
+            v.door = False
+            v.parapet = 0.5
+        top = max(top, named_east_build(mesh, b, v, ctx, rng))
+        if tower:
+            continue
+        walls, ys, y_eave = named_east_walls(v)
+        north = [e for e in walls if e["outer"] and not e["party"] and e["n"][1] > 0.7 and e["L"] > 6.0]
+        if north:
+            e = max(north, key=lambda e: e["L"])
+            add_door(mesh, v, e, 0.0, "big", rng, canopy=True)
+    return top
+
+
+# ---- Phi Sig Kappa, 485-487 Comm Ave (row 20, b5 8c) ----
+# The Dutch gable over the front (left half, (u, h) from the middle and the cornice top): scrolled
+# shoulders, a step, a neck with a second smaller scroll and a pediment at the head. Its rise,
+# 3.4 m, is the survey's "2.5 to 4 m of gable above the tagged 12.0 m" (ESTIMATE).
+NAMED_EAST_PSK_GABLE = named_east_mirror([(-3.9, 0.0), (-3.9, 0.35)] + named_east_arc(-3.05, 0.35, 0.85, 0, 90, 4)[1:]
+                                         + [(-2.2, 1.2), (-2.2, 1.95)] + named_east_arc(-1.75, 1.95, 0.45, 0, 90, 3)[1:]
+                                         + [(-1.35, 2.4), (-1.35, 2.7), (0.0, 3.4)])
+
+
+def landmark_named_east_phisig(mesh, b, ctx, rng, vols):
+    """Phi Sig Kappa, 485-487 Comm Ave (MIT's chapter; R. Clipston Sturgis, 1897; row 20, b5 8c):
+    a paired dwelling reading as ONE grand house, Anglo-Dutch: a flat red brick front (no bow) with
+    white limestone trim and WHITE-painted sash, and a Dutch gable above the cornice at the tagged
+    12.0 m (the survey: trust 12.0 m for the cornice and add the gable above). The house itself is
+    the row type's (raised basement, stoop, railed areaway, door case, cornice); the storey count
+    is NOT RESOLVED and stays the row type's."""
+    top = 0.0
+    for vi, v in enumerate(vols):
+        r = random.Random(h32(b.ref + "|ord"))
+        v.otype, v.ord = "row", {}
+        v.front_street = None
+        v.mech = False
+        ord_conf_row(b, v, r, ring_centroid(b.rings_ll[0][0]))
+        o = v.ord
+        o["gable"] = False          # the Dutch gable below instead of the type's stepped one
+        o["shop"] = False
+        o["bow_share"] = 0.0        # a flat front
+        o["body"] = o["top"] = B_BRICK
+        v.roof = "flat"
+        top = max(top, named_east_build(mesh, b, v, ctx, rng))
+        if vi:
+            continue
+        rim = v.top + ROOF_UP + 0.9
+        y_eave = rim - v.parapet
+        ys, fbands, _, _ = ord_storeys(v, y_eave)
+        walls, _, _ = named_east_walls(v)
+        fronts = street_edges(v, walls, ctx, v.tags)
+        if not fronts or fronts[0]["L"] < 6.0:
+            continue
+        e = fronts[0]
+        prof = [(u * e["L"] / 9.1, h) for u, h in NAMED_EAST_PSK_GABLE] if e["L"] < 9.1 else NAMED_EAST_PSK_GABLE
+        named_east_profile(mesh, e, 0.0, rim - 0.02, prof, -0.3, 0.0, "wall_brick", cap_mat="trim_stone", cap=0.15, lip=0.05)
+        top = max(top, rim + 3.4 + 0.15)
+        # white-painted sash: a white frame and meeting rail on every front window (row windows:
+        # o["nwin"] equal units, the door unit left out on the two lowest storeys)
+        nwin = o.get("nwin")
+        if not nwin:
+            continue
+        doors = {hs.get("door") for hs in o.get("houses", ())}
+        dm = mesh.detail
+        for k in range(len(ys) - 1):
+            band = fbands[k]
+            if isinstance(band, str) or band in CURTAIN_BANDS or not WINDOWS.get(band):
+                continue
+            h = ys[k + 1] - ys[k]
+            for i in range(nwin):
+                if k <= 1 and i in doors:
+                    continue
+                sub = {"a": blk_at(e["a"], e["b"], i / nwin, e["n"]), "b": blk_at(e["a"], e["b"], (i + 1) / nwin, e["n"]), "n": e["n"]}
+                blk_windows(dm, band, sub, ys[k], ys[k + 1], 1, "trim_stone", lintel=False, sill=False, frame="trim_white")
+                for (x0, py0, x1, py1) in WINDOWS[band]:
+                    ym = ys[k + 1] - h * (py0 + py1) / 2 / BAND_H
+                    blk_slab(dm, "trim_white", blk_at(sub["a"], sub["b"], x0 / TEX_W, e["n"]), blk_at(sub["a"], sub["b"], x1 / TEX_W, e["n"]),
+                             e["n"], ym - 0.03, ym + 0.03, 0.05, ends=False, bottom=True)
+    return top
+
+
+LANDMARKS.update({
+    "way/29650741": "named_east_hotel",        # [70] Hotel Commonwealth, the block on Kenmore Square
+    "way/93458629": "named_east_hotel",        # [71] Hotel Commonwealth, the lower wing
+    "way/29806578": "named_east_charlesview",  # [78] 536 Comm Ave "Charlesview"
+    "way/316156069": "named_east_yawkey",      # [85] Yawkey Center, 100 Bay State Rd
+    "way/29952155": "named_east_580",          # [92] 580 Comm Ave
+    "way/242272535": "named_east_towers",      # [94] The Towers, 140 Bay State Rd
+    "relation/9712515": "named_east_phisig",   # [20] Phi Sig Kappa, 485-487 Comm Ave
+})
+HEIGHT_OVERRIDES.update({
+    # heights stay as they were: OSM's tags (Hotel 22.0 / 15.8 to the mansard top, Charlesview 26.2,
+    # Yawkey 23.0, Phi Sig 12.0 to the cornice) and the filed ones in ORD_HEIGHTS (580 35.4, The Towers 24.1)
+})
+LANDMARK_FN.update({
+    "named_east_hotel": landmark_named_east_hotel,
+    "named_east_charlesview": landmark_named_east_charlesview,
+    "named_east_yawkey": landmark_named_east_yawkey,
+    "named_east_580": landmark_named_east_580,
+    "named_east_towers": landmark_named_east_towers,
+    "named_east_phisig": landmark_named_east_phisig,
+})
+
+
 # ------------------------------------------------------------------------------------------------
 # Volumes for a building
 # ------------------------------------------------------------------------------------------------
