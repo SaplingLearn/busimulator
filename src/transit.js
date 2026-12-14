@@ -10,7 +10,7 @@
 // the station name boards, which are plain text drawn into a small canvas (white on dark green,
 // no roundel, no agency name).
 //
-// Draw calls (6):
+// Draw calls (7):
 //   transit-static       every fixed opaque part: ballast, ties, rails, platforms, shelters,
 //                        fences, barriers, poles, portal cut, tunnel mouth. A ChunkedBatch (src/chunks.js):
 //                        one geometry per grid cell and distance class, one multi-draw call
@@ -19,6 +19,10 @@
 //   transit-signs        the station name boards
 //   transit-wires        contact and messenger wires, droppers, stays (1-pixel lines, which read
 //                        at the low render resolution where thin geometry would vanish)
+//   transit-near         close-up track and overhead hardware within tens of metres of the camera
+//                        (rail feet, tie plates, spikes, switch parts, cantilevers, insulators,
+//                        wire tubes), one BatchedMesh (one multi-draw call, none when nothing is
+//                        near): track-wires wave 3, TrackWiresNear
 //   transit-trains       every train section, one BatchedMesh (one multi-draw call): the Type 8
 //                        style lead car's three sections and the Type 7 style trailer's two
 //
@@ -98,6 +102,16 @@ export const TRANSIT_COLORS = {
   crossingWalk: 0xd3cfc5,  // walkway crossings: concrete (surface ESTIMATE)
   flangeway: 0x2b2a28,
   flangewayWall: 0x5d5a55,
+  // track-wires wave 3 (close-up track and overhead hardware; colours ESTIMATE unless noted)
+  railWeb: 0x52483f,       // the rail's web, in the head's shade
+  tiePlate: 0x45413d,      // steel tie plates (survey READ: timber ties with tie plates and spikes)
+  spike: 0x34312e,
+  frog: 0x5f5953,          // the frog casting at a switch
+  switchMachine: 0x5a6064, // a plain grey box, no markings
+  poleBand: 0x7b8083,      // the clamp band where the arm meets the pole, the pole cap
+  basePlate: 0x7f8487,
+  insulator: 0x6e5a4c,     // brown glazed insulators
+  sectionInsulator: 0x3b3d3f,
   glass: 0xa9c6c0,
   chainLink: 0x2b2f30,
   // train
@@ -282,6 +296,547 @@ function transit_ground_pier(B, x, y, z, tx, tz, c) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// ---- track-wires wave 3
+// Close-up detail of the track and the overhead (refs/survey/b5/06-transit.md,
+// 11-second-pass-transit-and-street.md section 4, OPEN-ITEMS (c)4). The far shapes stay in transit-static and transit-wires; everything here
+// that costs many triangles is drawn only near the camera, by TrackWiresNear (one BatchedMesh, one
+// multi-draw call, no shadow pass): rail feet, tie plates and spikes, the sides of the ties, the
+// switch parts, the pole bases, bands and cantilevers with their insulators, section insulators and
+// the wires as thin tubes. Static additions (always drawn, about 2,500 triangles over the whole
+// line): the rails' web, the switch blades, the restraining rail on the sharp curve at Packard's.
+//
+// Survey: open ballasted track, timber ties with tie plates and spikes, restraining rail on curves
+// (READ); simple catenary, messenger and contact with droppers, side poles with a single bracket
+// arm (READ, repo observation); span wires crossing the roadway diagonally at intersections and
+// anchoring on far-side poles, "a web rather than a line" (transit.json). Not in the survey and
+// built as plain generic forms, sizes ESTIMATE: tie plates, spikes, the rail profile, the switch
+// parts and the switch machine box, the cantilever's drop tube and steady arm, insulators, section
+// insulators (their positions too). Trolley signal heads: the survey says operators wait for a
+// signal at St Paul St and Crowninshield Rd but not what it looks like, so none are drawn.
+//
+// The contact wire is DIMS.wireHeight (5.40 m) above the top of rail, the messenger
+// DIMS.messengerHeight (6.20 m): pantographs reach up to 5.40 m above the rail.
+
+const TRACK_WIRES = {
+  headDepth: 0.045,    // rail head below the top of rail (the rail is stylised, 0.11 m above the tie)
+  footHalf: 0.065,     // rail foot half width (about a 115 lb rail's)
+  footThick: 0.012,
+  footRise: 0.012,     // the foot's top slopes up toward the web
+  web: 0.008,          // where the foot's slope meets the web (half width)
+  plateLen: 0.36,      // tie plate, across the track
+  plateWid: 0.18,      //   along the track
+  plateThick: 0.016,
+  spike: 0.024,        // cut spike head, square
+  bladeLength: 3.5,    // switch blade: from its tip to where it is a full rail
+  bladeTip: 0.012,     // width of the blade at its tip
+  frogLength: 2.6, frogWidth: 0.34,
+  guardLength: 4.0, guardGap: 0.045, // guard rail opposite each frog, flangeway between the heads
+  machine: [1.1, 0.42, 0.36],        // switch machine box: along, across, high (a plain box)
+  tieBars: [0.5, 1.7],               // switch rods, metres from the switch point
+  contactTube: 0.014,  // the contact wire as a thin tube near the camera (real ~12 mm; fat enough to read)
+  messengerTube: 0.016,
+  restrainRadius: 150, // curves tighter than this get a restraining rail (READ: restraining rail on curves; threshold ESTIMATE)
+  restrainGap: 0.05,   // flangeway between the running rail and the restraining rail
+  sectionPad: 8,       // section insulators this far beyond the outermost switch of each extra track
+  // metres from the camera within which each kind of close-up part is drawn
+  near: { ties: 20, poles: 70, wires: 45, switches: 90 },
+};
+
+/** Box from x0..x1, y0..y1, z0..z1 in a local frame given by f(x, y, z) -> world point. */
+function track_wires_box(B, f, x0, x1, y0, y1, z0, z1, ctop, cside = ctop, bottom = false) {
+  const p = f;
+  B.quad(p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1), ctop);
+  B.quad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0), cside);
+  B.quad(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1), cside);
+  B.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), cside);
+  B.quad(p(x1, y0, z0), p(x1, y0, z1), p(x1, y1, z1), p(x1, y1, z0), cside);
+  if (bottom) B.quad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1), cside);
+}
+
+/** A local frame on the ground: origin (ox, y, oz), x along (ax, az), z at right angles. */
+function track_wires_frame(ox, oy, oz, ax, az) {
+  return (x, y, z) => [ox + ax * x - az * z, oy + y, oz + az * x + ax * z];
+}
+
+/** A plain rail (head top and sides, web plate) between two ground points, y the bed level. */
+function track_wires_rail(B, ax, az, bx, bz, y, webFrom, D, col, top = D.railTop + 0.004) {
+  const len = Math.hypot(bx - ax, bz - az);
+  if (len < 1e-6) return;
+  const nx = -(bz - az) / len, nz = (bx - ax) / len, hw = D.railHead / 2;
+  const yt = y + top, yh = yt - TRACK_WIRES.headDepth, yw = y + webFrom;
+  B.quad([ax - nx * hw, yt, az - nz * hw], [bx - nx * hw, yt, bz - nz * hw], [bx + nx * hw, yt, bz + nz * hw], [ax + nx * hw, yt, az + nz * hw], col.railTop);
+  for (const e of [-1, 1]) B.quad([ax + nx * hw * e, yh, az + nz * hw * e], [bx + nx * hw * e, yh, bz + nz * hw * e], [bx + nx * hw * e, yt, bz + nz * hw * e], [ax + nx * hw * e, yt, az + nz * hw * e], col.railSide);
+  B.quad([ax, yw, az], [bx, yw, bz], [bx, yh, bz], [ax, yh, az], col.railWeb);
+}
+
+/**
+ * Switches: every end of an extra track (the pocket track, the crossovers) that lies on a main
+ * track or on another extra track. For each: the end point, the direction into the extra track,
+ * the through track's centre and direction there, the side it diverges to, and the frogs (where
+ * a diverging rail crosses a through rail).
+ */
+function track_wires_turnouts(L, D) {
+  const out = [], q = {}, R = D.gauge / 2 + D.railHead / 2;
+  L.extras.forEach((pts, ei) => {
+    const last = pts.length - 2;
+    for (const end of [0, 1]) {
+      const i0 = end === 0 ? 0 : last, i1 = end === 0 ? 2 : last - 2;
+      const ex = pts[i0], ez = pts[i0 + 1];
+      let dx = pts[i1] - ex, dz = pts[i1 + 1] - ez;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 1e-6) continue;
+      dx /= segLen; dz /= segLen;
+      // the through track: a main track whose centre is within 0.45 m, else another extra track
+      let thr = null;
+      const pr = L.project(ex, ez);
+      L.at(pr.s, q);
+      const nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
+      const lat = (ex - q.x) * nx + (ez - q.z) * nz;
+      for (const side of [1, -1]) {
+        if (Math.abs(lat - side * q.h) < 0.45) thr = { cx: q.x + nx * side * q.h, cz: q.z + nz * side * q.h, tx: q.tx, tz: q.tz, y: L.profileY(pr.s), extraY: 0, mainSide: side };
+      }
+      if (!thr) {
+        L.extras.forEach((o, oi) => {
+          if (oi === ei || thr) return;
+          for (let k = 0; k + 3 < o.length; k += 2) {
+            const sx = o[k + 2] - o[k], sz = o[k + 3] - o[k + 1], sl = Math.hypot(sx, sz);
+            if (sl < 1e-6) continue;
+            const u = Math.max(0, Math.min(sl, ((ex - o[k]) * sx + (ez - o[k + 1]) * sz) / sl));
+            const cx = o[k] + sx / sl * u, cz = o[k + 1] + sz / sl * u;
+            if (Math.hypot(ex - cx, ez - cz) < 0.45) { thr = { cx, cz, tx: sx / sl, tz: sz / sl, y: 0, extraY: 0.004, mainSide: 0 }; return; }
+          }
+        });
+      }
+      if (!thr) continue;
+      if (thr.tx * dx + thr.tz * dz < 0) { thr.tx = -thr.tx; thr.tz = -thr.tz; }
+      // the side it diverges to (unit, at right angles to the through track)
+      let mx = dx - (dx * thr.tx + dz * thr.tz) * thr.tx, mz = dz - (dx * thr.tx + dz * thr.tz) * thr.tz;
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml; mz /= ml;
+      const sinA = Math.max(0.02, Math.abs(thr.tx * dz - thr.tz * dx));
+      // frogs: where a diverging rail line crosses a through rail line, within the first segment
+      const frogs = [];
+      const dnx = -dz, dnz = dx, tnx = -thr.tz, tnz = thr.tx;
+      for (const a of [-1, 1]) {
+        for (const b of [-1, 1]) {
+          const px = ex + dnx * R * a, pz = ez + dnz * R * a; // diverging rail line: p + d * u
+          const rx = thr.cx + tnx * R * b, rz = thr.cz + tnz * R * b; // through rail line: r + t * v
+          const den = dx * thr.tz - dz * thr.tx;
+          if (Math.abs(den) < 1e-6) continue;
+          const u = ((rx - px) * thr.tz - (rz - pz) * thr.tx) / den;
+          if (u < 1.5 || u > Math.min(40, segLen * 0.6)) continue;
+          frogs.push({ x: px + dx * u, z: pz + dz * u, u, divRail: a, thrRail: b });
+        }
+      }
+      out.push({ extra: ei, end, x: ex, z: ez, dx, dz, mx, mz, sinA, thr, frogs, y: thr.y });
+    }
+  });
+  return out;
+}
+
+/** Which rail (r = -1 / +1 along the extra's segment normal (nx, nz)) is a switch's inner rail. */
+function track_wires_inner_r(tw, nx, nz) {
+  return nx * tw.mx + nz * tw.mz > 0 ? -1 : 1;
+}
+
+/**
+ * The switch blade: the inner diverging rail's first bladeLength, starting as a thin tip on the
+ * gauge side of the stock rail and curving out to meet the extra track's rail.
+ */
+function track_wires_blade(B, tw, D, col) {
+  const T = TRACK_WIRES, R = D.gauge / 2 + D.railHead / 2, n = 8;
+  const { thr } = tw, y = 0.004;
+  const tnx = -thr.tz, tnz = thr.tx;
+  const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1; // through-track normal toward the diverging side
+  // where the blade ends: the extra track's inner rail, bladeLength along it, in the through
+  // track's frame (along, and across from the stock rail's centre toward the diverging side)
+  const dnx = -tw.dz, dnz = tw.dx, rin = dnx * tw.mx + dnz * tw.mz > 0 ? -1 : 1;
+  const ex = tw.x + tw.dx * T.bladeLength + dnx * rin * R - thr.cx, ez = tw.z + tw.dz * T.bladeLength + dnz * rin * R - thr.cz;
+  const len = ex * thr.tx + ez * thr.tz, end = (ex * tnx + ez * tnz) * sgn + R;
+  const pt = (d, off) => { // d along the through track, off from the stock rail's centre
+    const o = (off - R) * sgn;
+    return [thr.cx + thr.tx * d + tnx * o, thr.cz + thr.tz * d + tnz * o];
+  };
+  const yt = y + D.railTop + 0.002, yb = y + D.tieTop + T.plateThick;
+  const f0 = D.railHead / 2 + 0.002; // the tip lies on the stock rail's gauge face
+  let prev = null;
+  for (let k = 0; k <= n; k++) {
+    const u = k / n, d = u * len;
+    const w = T.bladeTip + (D.railHead - T.bladeTip) * Math.min(1, u * 1.4);
+    const field = f0 + (end - D.railHead / 2 - f0) * u * u;
+    const a = pt(d, field), b = pt(d, field + w);
+    if (prev) {
+      B.quad([prev[0][0], yt, prev[0][1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [prev[1][0], yt, prev[1][1]], col.railTop);
+      B.quad([prev[0][0], yb, prev[0][1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [prev[0][0], yt, prev[0][1]], col.railSide);
+      B.quad([prev[1][0], yb, prev[1][1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [prev[1][0], yt, prev[1][1]], col.railSide);
+    }
+    prev = [a, b];
+  }
+}
+
+/** Restraining rail inside the inner rail of each track where the line curves tightly (static). */
+function track_wires_restraining(B, { L, D, col, strip, H, inCrossing, s0, s1 }) {
+  const T = TRACK_WIRES, a = {}, b = {}, c = {}, w = 5;
+  const R = D.gauge / 2 + D.railHead / 2, inset = R - D.railHead - T.restrainGap;
+  const runs = [];
+  let cur = null;
+  for (let s = Math.max(s0, D.cutLength) + w; s < s1 - w; s += 1) {
+    L.at(s - w, a); L.at(s + w, b); L.at(s, c);
+    const cross = a.tx * b.tz - a.tz * b.tx;
+    const radius = (2 * w) / Math.max(1e-6, Math.abs(Math.asin(Math.max(-1, Math.min(1, cross)))));
+    // which way the centre of curvature lies, along the lateral axis (+ toward the outbound track)
+    const inner = ((b.tx - a.tx) * c.ox + (b.tz - a.tz) * c.oz) > 0 ? 1 : -1;
+    const ok = radius < T.restrainRadius && !inCrossing(s, 1);
+    if (ok && cur && cur.inner === inner) cur.s1 = s;
+    else if (ok) runs.push((cur = { s0: s, s1: s, inner }));
+    else cur = null;
+  }
+  const yHead = D.railTop + 0.01 - T.headDepth;
+  for (const run of runs) {
+    if (run.s1 - run.s0 < 6) continue;
+    const ss = [];
+    for (let s = run.s0; s < run.s1; s += 2) ss.push(s);
+    ss.push(run.s1);
+    for (const side of [1, -1]) {
+      const lat = (s) => side * H(s) + run.inner * inset;
+      strip(B, ss, (s) => [[lat(s) - D.railHead / 2, D.railTop + 0.01], [lat(s) + D.railHead / 2, D.railTop + 0.01]], col.railTop);
+      strip(B, ss, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop + 0.01]], col.railSide);
+      strip(B, ss, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop + 0.01]], col.railSide);
+      strip(B, ss, (s) => [[lat(s), D.tieTop], [lat(s), yHead]], col.railWeb);
+    }
+  }
+}
+
+/** A short prism (a disc) centred at C along the unit axis (ax, ay, az). */
+function track_wires_disc(B, C, ax, ay, az, r, h, sides, col) {
+  let ux = ay * 0 - az * 1, uy = az * 0 - ax * 0, uz = ax * 1 - ay * 0; // axis x up
+  let ul = Math.hypot(ux, uy, uz);
+  if (ul < 1e-4) { ux = 1; uy = 0; uz = 0; ul = 1; }
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
+  const ring = (t) => {
+    const out = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2, c = Math.cos(a) * r, s = Math.sin(a) * r;
+      out.push([C[0] + ax * t + ux * c + vx * s, C[1] + ay * t + uy * c + vy * s, C[2] + az * t + uz * c + vz * s]);
+    }
+    return out;
+  };
+  const r0 = ring(-h / 2), r1 = ring(h / 2);
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; B.quad(r0[i], r0[j], r1[j], r1[i], col); }
+  for (let i = 1; i + 1 < sides; i++) { B.tri(r0[0], r0[i], r0[i + 1], col); B.tri(r1[0], r1[i], r1[i + 1], col); }
+}
+
+/** An insulator between A and Bp: `n` sheds (discs), and a rod through them when `rod`. */
+function track_wires_insulator(B, A, Bp, n, r, col, rod = true) {
+  const dx = Bp[0] - A[0], dy = Bp[1] - A[1], dz = Bp[2] - A[2], l = Math.hypot(dx, dy, dz);
+  if (l < 1e-4) return;
+  if (rod) B.beam(A, Bp, 0.028, 0.028, col, false);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    track_wires_disc(B, [A[0] + dx * t, A[1] + dy * t, A[2] + dz * t], dx / l, dy / l, dz / l, r, Math.min(0.03, l / n * 0.55), 6, col);
+  }
+}
+
+/** The tie set: what one tie carries on one track, in the tie's own frame (x along the track). */
+function track_wires_tie_geometry(D, col) {
+  const T = TRACK_WIRES, B = new Builder(), f = (x, y, z) => [x, y, z];
+  const hl = D.tieLength / 2, hw = D.tieWidth / 2, R = D.gauge / 2 + D.railHead / 2;
+  const y0 = D.ballastTop - 0.01, y1 = D.tieTop, yP = y1 + T.plateThick, yF = yP + T.footThick;
+  // the tie's sides (transit-static draws only its top)
+  B.quad([-hw, y0, -hl], [hw, y0, -hl], [hw, y1, -hl], [-hw, y1, -hl], col.tie);
+  B.quad([-hw, y0, hl], [hw, y0, hl], [hw, y1, hl], [-hw, y1, hl], col.tie);
+  B.quad([-hw, y0, -hl], [-hw, y0, hl], [-hw, y1, hl], [-hw, y1, -hl], col.tie);
+  B.quad([hw, y0, -hl], [hw, y0, hl], [hw, y1, hl], [hw, y1, -hl], col.tie);
+  const half = D.tieSpacing / 2;
+  for (const r of [-1, 1]) {
+    const zc = r * R;
+    track_wires_box(B, f, -T.plateWid / 2, T.plateWid / 2, y1, yP, zc - T.plateLen / 2, zc + T.plateLen / 2, col.tiePlate);
+    for (const e of [-1, 1]) {
+      // the rail's foot, one tie spacing long (it meets the next tie's)
+      const zo = zc + e * T.footHalf, zi = zc + e * T.web;
+      B.quad([-half, yF, zo], [half, yF, zo], [half, yF + T.footRise, zi], [-half, yF + T.footRise, zi], col.railWeb);
+      B.quad([-half, yP, zo], [half, yP, zo], [half, yF, zo], [-half, yP + T.footThick, zo], col.railWeb);
+      // a spike each side of the foot, staggered: head top and its faces along the track
+      const zs = zc + e * (T.footHalf + T.spike / 2 + 0.006), xs = e * r * 0.05, h = T.spike / 2, yS = yP + 0.022;
+      B.quad([xs - h, yS, zs - h], [xs + h, yS, zs - h], [xs + h, yS, zs + h], [xs - h, yS, zs + h], col.spike);
+      B.quad([xs - h, yP, zs - h], [xs - h, yP, zs + h], [xs - h, yS, zs + h], [xs - h, yS, zs - h], col.spike);
+      B.quad([xs + h, yP, zs - h], [xs + h, yP, zs + h], [xs + h, yS, zs + h], [xs + h, yS, zs - h], col.spike);
+    }
+  }
+  return B.geometry();
+}
+
+/**
+ * Everything TrackWiresNear draws: [{ geometry, x, y, z, r, tx?, tz? }] (tx, tz: the instance's
+ * direction for shared geometry; without them the geometry is in world coordinates). Also adds
+ * line segments to the wire mesh: the far form of the cantilevers, the span-wire web over road
+ * crossings and the extra tracks' own wires.
+ */
+function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
+  const T = TRACK_WIRES, items = [], R = D.gauge / 2 + D.railHead / 2;
+
+  // ties: one shared tie set per tie per track
+  const tieGeo = track_wires_tie_geometry(D, col);
+  for (const side of [1, -1]) {
+    for (let s = sTrack0 + 0.3; s < sTrack1; s += D.tieSpacing) {
+      if (inCrossing(s, D.tieWidth / 2)) continue;
+      const [x, y, z] = P(s, side * H(s));
+      items.push({ geometry: tieGeo, x, y, z, r: T.near.ties, tx: q.tx, tz: q.tz });
+    }
+  }
+  // the extra tracks' ties, except where they lie under a main track's or another extra's
+  const nearOther = (x, z, ei) => {
+    const pr = L.project(x, z), c = L.at(pr.s, {});
+    const lat = (x - c.x) * (c.ox / (c.h || 1)) + (z - c.z) * (c.oz / (c.h || 1));
+    if (Math.abs(lat - c.h) < 1.7 || Math.abs(lat + c.h) < 1.7) return true;
+    return L.extras.some((o, oi) => {
+      if (oi === ei) return false;
+      for (let k = 0; k + 3 < o.length; k += 2) {
+        const sx = o[k + 2] - o[k], sz = o[k + 3] - o[k + 1], sl = Math.hypot(sx, sz);
+        if (sl < 1e-6) continue;
+        const u = Math.max(0, Math.min(sl, ((x - o[k]) * sx + (z - o[k + 1]) * sz) / sl));
+        if (Math.hypot(x - o[k] - sx / sl * u, z - o[k + 1] - sz / sl * u) < 1.7) return true;
+      }
+      return false;
+    });
+  };
+  L.extras.forEach((pts, ei) => {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-6) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len;
+      for (let d = 0.3; d < len; d += D.tieSpacing) {
+        const x = ax + tx * d, z = az + tz * d;
+        if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004, z, r: T.near.ties, tx, tz });
+      }
+    }
+  });
+
+  // switches: tie bars, the switch machine and its throw rod, the frogs, the guard rails
+  for (const tw of turnouts) {
+    const B = new Builder(), { thr } = tw, y = tw.y + thr.extraY;
+    const tnx = -thr.tz, tnz = thr.tx;
+    const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1;
+    const f = track_wires_frame(thr.cx, y, thr.cz, thr.tx, thr.tz); // z along the through track's normal
+    for (const d of T.tieBars) track_wires_box(B, f, d - 0.035, d + 0.035, D.tieTop + 0.026, D.tieTop + 0.05, -R - 0.06, R + 0.06, col.tiePlate);
+    // the machine on the field side away from the diverging track (a plain box with a lid)
+    const [mL, mW, mH] = T.machine, zm = -sgn * (R + 0.55 + mW / 2);
+    // clear of the pole piers: slide it along the track until no pole foot is within reach
+    let d0 = T.tieBars[0];
+    const poleNear = (d) => { const [mx, , mz] = f(d, 0, zm); return [...polesBySide[1], ...polesBySide[-1]].some((p) => Math.hypot(p.x - mx, p.z - mz) < 1.05); };
+    for (let k = 0; k < 4 && poleNear(d0); k++) d0 += 0.8;
+    track_wires_box(B, f, d0 - mL / 2, d0 + mL / 2, D.ballastTop - 0.02, D.ballastTop + mH, zm - mW / 2, zm + mW / 2, col.switchMachine);
+    track_wires_box(B, f, d0 - mL / 2 + 0.05, d0 + mL / 2 - 0.05, D.ballastTop + mH, D.ballastTop + mH + 0.03, zm - mW / 2 + 0.04, zm + mW / 2 - 0.04, col.poleBand);
+    const zr0 = zm + sgn * mW / 2, zr1 = -sgn * (R - 0.1);
+    track_wires_box(B, f, d0 - 0.02, d0 + 0.02, D.tieTop + 0.03, D.tieTop + 0.06, Math.min(zr0, zr1), Math.max(zr0, zr1), col.tiePlate);
+    for (const fr of tw.frogs) {
+      // the frog casting under the crossing rails, along the bisector of the two directions
+      let bx = thr.tx + tw.dx, bz = thr.tz + tw.dz;
+      const bl = Math.hypot(bx, bz) || 1;
+      bx /= bl; bz /= bl;
+      const ff = track_wires_frame(fr.x, y, fr.z, bx, bz);
+      track_wires_box(B, ff, -T.frogLength / 2, T.frogLength / 2, D.tieTop + T.plateThick, D.railTop - 0.006, -T.frogWidth / 2, T.frogWidth / 2, col.frog);
+      // guard rails: on the through track's other rail and on the diverging track's other rail
+      const v = (fr.x - thr.cx) * thr.tx + (fr.z - thr.cz) * thr.tz;
+      const zg = -fr.thrRail * (R - D.railHead - T.guardGap); // inside the gauge of the opposite rail
+      const g0 = [thr.cx + thr.tx * (v - T.guardLength / 2) + tnx * zg, thr.cz + thr.tz * (v - T.guardLength / 2) + tnz * zg];
+      const g1 = [thr.cx + thr.tx * (v + T.guardLength / 2) + tnx * zg, thr.cz + thr.tz * (v + T.guardLength / 2) + tnz * zg];
+      track_wires_rail(B, g0[0], g0[1], g1[0], g1[1], y, D.tieTop + T.plateThick, D, col, D.railTop);
+      const dnx = -tw.dz, dnz = tw.dx, zd = -fr.divRail * (R - D.railHead - T.guardGap);
+      const h0 = [tw.x + tw.dx * (fr.u - T.guardLength / 2) + dnx * zd, tw.z + tw.dz * (fr.u - T.guardLength / 2) + dnz * zd];
+      const h1 = [tw.x + tw.dx * (fr.u + T.guardLength / 2) + dnx * zd, tw.z + tw.dz * (fr.u + T.guardLength / 2) + dnz * zd];
+      track_wires_rail(B, h0[0], h0[1], h1[0], h1[1], 0, D.tieTop + T.plateThick, D, col, D.railTop + 0.004);
+    }
+    items.push({ geometry: B.geometry(), x: tw.x + tw.dx * 5, y, z: tw.z + tw.dz * 5, r: T.near.switches });
+  }
+
+  // poles: base plate and anchor nuts, clamp band and cap; the cantilever: insulators, the
+  // messenger's support, a drop tube and a steady arm holding the contact wire at its stagger
+  for (const side of [1, -1]) {
+    for (const p of polesBySide[side]) {
+      const B = new Builder(), s = p.s, h = H(s), st = p.stagger ?? 0, ry = railY(s);
+      L.at(s, q);
+      const tx = q.tx, tz = q.tz;
+      const yb = p.base ? p.y : p.y + TRANSIT_GROUND.pierHeight;
+      const fb = track_wires_frame(p.x, yb, p.z, tx, tz);
+      track_wires_box(B, fb, -0.21, 0.21, 0, 0.025, -0.21, 0.21, col.basePlate);
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) track_wires_box(B, fb, i * 0.15 - 0.022, i * 0.15 + 0.022, 0.025, 0.07, j * 0.15 - 0.022, j * 0.15 + 0.022, col.spike);
+      B.post(p.x, p.armY - 0.13, p.z, p.armY + 0.13, 0.155, 6, col.poleBand);
+      B.post(p.x, p.topY, p.z, p.topY + 0.05, 0.16, 6, col.poleBand);
+      const armY = p.armY, aBot = armY - 0.055;
+      const Mh = ry + D.messengerHeight, Ch = ry + D.wireHeight;
+      const wl = side * (h + st), dl = side * (h + st + 0.75);
+      // insulator in the arm near the pole
+      track_wires_insulator(B, P(s, side * (h + p.off - 0.45), 0, armY), P(s, side * (h + p.off - 0.8), 0, armY), 3, 0.075, col.insulator, false);
+      // the messenger hangs from the arm on a short insulator
+      if (aBot - Mh > 0.04) track_wires_insulator(B, P(s, wl, 0, aBot), P(s, wl, 0, Mh + 0.012), 2, 0.05, col.insulator);
+      // the drop tube from the arm, an insulator at its top, the steady arm out to the wire
+      const dTop = P(s, dl, 0, aBot), dIns = P(s, dl, 0, aBot - 0.3), dBot = P(s, dl, 0, Ch + 0.3);
+      track_wires_insulator(B, dTop, dIns, 3, 0.07, col.insulator);
+      B.beam(dIns, dBot, 0.042, 0.042, col.pole);
+      const wireAt = P(s, wl, 0, Ch + 0.02);
+      B.beam(dBot, wireAt, 0.034, 0.034, col.pole);
+      B.beam(P(s, wl, 0, Ch + 0.005), P(s, wl, 0, Ch + 0.045), 0.05, 0.03, col.sectionInsulator); // the clamp on the wire
+      // the arm's brace as a tube (its line stays for the far view)
+      B.beam([p.x, armY - 1.0, p.z], P(s, side * (h + 0.4), 0, aBot), 0.035, 0.035, col.pole);
+      items.push({ geometry: B.geometry(), x: p.x, y: (yb + p.topY) / 2, z: p.z, r: T.near.poles });
+      // far form: the drop and the steady arm as lines
+      line(dTop, dBot); line(dBot, wireAt);
+    }
+  }
+
+  // section insulators on both contact wires, beyond the outermost switch of each extra track
+  // (positions ESTIMATE: the survey does not place them)
+  const secS = [];
+  for (const pts of L.extras) {
+    let a = Infinity, b = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) { const s = L.project(pts[k], pts[k + 1]).s; a = Math.min(a, s); b = Math.max(b, s); }
+    for (const s of [a - T.sectionPad, b + T.sectionPad]) if (!secS.some((o) => Math.abs(o - s) < 15)) secS.push(s);
+  }
+
+  // the wires as thin tubes near the camera, one geometry per span
+  for (const sp of spans) {
+    const B = new Builder();
+    for (let k = 0; k + 1 < sp.C.length; k++) {
+      B.beam(sp.C[k], sp.C[k + 1], T.contactTube, T.contactTube, col.wire, false);
+      B.beam(sp.M[k], sp.M[k + 1], T.messengerTube, T.messengerTube, col.wire, false);
+    }
+    for (const s of secS) {
+      if (s <= sp.a.s || s > sp.b.s) continue;
+      const u = (s - sp.a.s) / (sp.b.s - sp.a.s), stg = sp.a.stagger + (sp.b.stagger - sp.a.stagger) * u;
+      const lat = sp.side * (H(s) + stg), Ch = railY(s) + D.wireHeight;
+      const A = P(s - 0.45, lat, 0, Ch), Bq = P(s + 0.45, lat, 0, Ch);
+      for (const e of [-1, 1]) B.beam(P(s - 0.45, lat + e * 0.06, 0, Ch - 0.01), P(s + 0.45, lat + e * 0.06, 0, Ch - 0.01), 0.022, 0.026, col.sectionInsulator);
+      B.beam(P(s - 0.15, lat, 0, Ch + 0.035), P(s + 0.15, lat, 0, Ch + 0.035), 0.07, 0.05, col.insulator);
+      B.beam(A, Bq, 0.03, 0.02, col.sectionInsulator);
+    }
+    if (B.triangles === 0) continue;
+    const a = sp.C[0], b = sp.C[sp.C.length - 1];
+    items.push({ geometry: B.geometry(), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2, r: T.near.wires + Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 });
+  }
+
+  // lines: the span-wire web over each road crossing, diagonally from the last pole before the
+  // road on one side to the first pole after it on the other, with a hanger down to each contact
+  // wire it passes over (transit.json: "a web rather than a line")
+  for (const g of L.gaps) {
+    if (!g.kinds.includes('road')) continue;
+    const before = {}, after = {};
+    for (const side of [1, -1]) {
+      before[side] = polesBySide[side].filter((p) => p.s < g.s0 && g.s0 - p.s < 25).pop();
+      after[side] = polesBySide[side].find((p) => p.s > g.s1 && p.s - g.s1 < 25);
+    }
+    for (const side of [1, -1]) {
+      const A = before[side], Bp = after[-side];
+      if (!A || !Bp) continue;
+      const a = [A.x, A.armY + 0.1, A.z], b = [Bp.x, Bp.armY + 0.1, Bp.z];
+      const n = 4, pts = [];
+      for (let k = 0; k <= n; k++) { const u = k / n; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 0.35 * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u]); }
+      for (let k = 0; k < n; k++) line(pts[k], pts[k + 1]);
+      // over each track centre: a hanger to the contact wire
+      for (const tr of [1, -1]) {
+        const offA = side * (H(A.s) + D.poleOffset), offB = -side * (H(Bp.s) + D.poleOffset);
+        const u = (tr * H((A.s + Bp.s) / 2) - offA) / (offB - offA);
+        if (u <= 0.05 || u >= 0.95) continue;
+        const px = a[0] + (b[0] - a[0]) * u, pz = a[2] + (b[2] - a[2]) * u, py = a[1] + (b[1] - a[1]) * u - 0.35 * 4 * u * (1 - u);
+        const sMid = A.s + (Bp.s - A.s) * u;
+        line([px, py, pz], [px, railY(sMid) + D.wireHeight, pz]);
+      }
+    }
+  }
+
+  // lines: the extra tracks' own contact and messenger wires (with droppers), held up by cross
+  // spans between the two poles of a pair where the extra track runs between the main tracks
+  L.extras.forEach((pts) => {
+    let prevC = null, prevM = null;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.ceil(len / 6));
+      for (let k = (i === 0 ? 0 : 1); k <= n; k++) {
+        const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+        const C = [x, 0.004 + D.railTop + D.wireHeight, z], M = [x, 0.004 + D.railTop + D.messengerHeight, z];
+        if (prevC) { line(prevC, C); line(prevM, M); line(C, M); }
+        prevC = C; prevM = M;
+      }
+    }
+    for (const p of polesBySide[1]) {
+      const o = polesBySide[-1].find((r) => Math.abs(r.s - p.s) < 0.5);
+      if (!o) continue;
+      // where the extra track crosses this pole pair's line, if it does, away from both mains
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const sa = L.project(pts[i], pts[i + 1]).s, sb = L.project(pts[i + 2], pts[i + 3]).s;
+        if ((p.s - sa) * (p.s - sb) > 0 || Math.abs(sb - sa) < 1e-3) continue;
+        const u = (p.s - sa) / (sb - sa);
+        const x = pts[i] + (pts[i + 2] - pts[i]) * u, z = pts[i + 1] + (pts[i + 3] - pts[i + 1]) * u;
+        const c = L.at(p.s, {}), lat = (x - c.x) * (c.ox / (c.h || 1)) + (z - c.z) * (c.oz / (c.h || 1));
+        if (Math.abs(lat - c.h) < 1.2 || Math.abs(lat + c.h) < 1.2) continue;
+        const yS = Math.min(p.armY, o.armY) + 0.15;
+        line([p.x, yS, p.z], [o.x, yS, o.z]);
+        line([x, yS, z], [x, 0.004 + D.railTop + D.messengerHeight, z]);
+      }
+    }
+  });
+  return items;
+}
+
+/**
+ * The close-up hardware: one BatchedMesh, one multi-draw call. Each part is shown only while the
+ * camera is within its radius (checked when the camera has moved, no allocation); three.js then
+ * frustum-culls what is shown, part by part. Never casts shadows (it would add a shadow-pass
+ * draw call), never used for collision.
+ */
+class TrackWiresNear extends THREE.BatchedMesh {
+  constructor(items, material) {
+    const geos = [...new Set(items.map((it) => it.geometry))];
+    let verts = 0;
+    for (const g of geos) verts += g.attributes.position.count;
+    super(Math.max(1, items.length), Math.max(3, verts), 0, material);
+    this.name = 'transit-near';
+    this.sortObjects = false;
+    this.perObjectFrustumCulled = true;
+    this.frustumCulled = false; // onBeforeRender must run every frame: it picks the near parts
+    this.matrixAutoUpdate = false;
+    this.castShadow = false;
+    this.receiveShadow = true;
+    this.userData.shadowSeen = true; // daynight.js: keep these choices
+    const ids = new Map(geos.map((g) => [g, this.addGeometry(g)]));
+    const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
+    this._c = new Float32Array(items.length * 4);
+    this._on = new Uint8Array(items.length);
+    this._cam = new Float64Array([Infinity, Infinity, Infinity]);
+    items.forEach((it, i) => {
+      const id = this.addInstance(ids.get(it.geometry));
+      if (it.tx !== undefined) m.makeBasis(X.set(it.tx, 0, it.tz), Y, Z.set(-it.tz, 0, it.tx)).setPosition(it.x, it.y, it.z);
+      else m.identity();
+      this.setMatrixAt(id, m);
+      this.setVisibleAt(id, false);
+      this._c[i * 4] = it.x; this._c[i * 4 + 1] = it.y; this._c[i * 4 + 2] = it.z; this._c[i * 4 + 3] = it.r * it.r;
+    });
+    let tris = 0;
+    for (const g of geos) { tris += g.attributes.position.count / 3; g.dispose(); }
+    this.stats = { parts: items.length, geometries: geos.length, triangles: tris };
+  }
+
+  onBeforeRender(renderer, scene, camera, geometry, material, group) {
+    const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], cam = this._cam;
+    const mx = x - cam[0], my = y - cam[1], mz = z - cam[2];
+    if (mx * mx + my * my + mz * mz > 0.04) {
+      cam[0] = x; cam[1] = y; cam[2] = z;
+      const c = this._c, on = this._on;
+      for (let i = 0, n = on.length; i < n; i++) {
+        const dx = c[i * 4] - x, dy = c[i * 4 + 1] - y, dz = c[i * 4 + 2] - z;
+        const v = dx * dx + dy * dy + dz * dz < c[i * 4 + 3] ? 1 : 0;
+        if (v !== on[i]) { on[i] = v; this.setVisibleAt(i, v === 1); }
+      }
+    }
+    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  }
+}
+// ---- end track-wires wave 3
+
+// ---------------------------------------------------------------------------------------------
 
 const layoutCache = new WeakMap();
 /** The layout for a parsed ground.json, computed once. */
@@ -395,15 +950,23 @@ export function buildTransit(groundData) {
     }
     for (const r of [-1, 1]) {
       const lat = (s) => side * H(s) + r * (D.gauge / 2 + D.railHead / 2);
+      // a head and a web (track-wires wave 3): the head's top and sides, then one thin plate for
+      // the web down into the bed, so it also lines the flangeway slots at the crossings. The foot,
+      // tie plates and spikes are close-up detail (TrackWiresNear).
+      const yHead = D.railTop - TRACK_WIRES.headDepth;
       strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, D.railTop], [lat(s) + D.railHead / 2, D.railTop]], col.railTop);
-      // sides down into the bed, so they also line the flangeway slots at the crossings
-      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, TRANSIT_GROUND.slotFloor], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
-      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, TRANSIT_GROUND.slotFloor], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s), TRANSIT_GROUND.slotFloor], [lat(s), yHead]], col.railWeb);
     }
   }
+  track_wires_restraining(S, { L, D, col, strip, H, inCrossing, s0: sTrack0, s1: sTrack1 });
   // extra track (the centre pocket track, the crossover): ties and rails along its own line, a
   // hair above the main ties where they overlap
-  for (const pts of L.extras) {
+  // (track-wires wave 3: the rails have the main rails' head and web; at a switch the inner rail
+  // starts as a tapered blade, see track_wires_blade)
+  const turnouts = track_wires_turnouts(L, D);
+  L.extras.forEach((pts, ei) => {
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
       const len = Math.hypot(bx - ax, bz - az);
@@ -412,20 +975,17 @@ export function buildTransit(groundData) {
       for (let d = 0.3; d < len; d += D.tieSpacing) tie(ax + tx * d, 0, az + tz * d, tx, tz, D.tieLength, 0.004);
       for (const r of [-1, 1]) {
         const o = r * (D.gauge / 2 + D.railHead / 2);
-        for (const e of [-1, 0, 1]) {
-          const w = e * D.railHead / 2;
-          const A = [ax + nx * (o + w), 0, az + nz * (o + w)], B = [bx + nx * (o + w), 0, bz + nz * (o + w)];
-          const lo = e === 0 ? D.railTop + 0.004 : D.tieTop, hi = D.railTop + 0.004;
-          if (e === 0) {
-            const hw = D.railHead / 2;
-            S.quad([A[0] - nx * hw, hi, A[2] - nz * hw], [B[0] - nx * hw, hi, B[2] - nz * hw], [B[0] + nx * hw, hi, B[2] + nz * hw], [A[0] + nx * hw, hi, A[2] + nz * hw], col.railTop);
-          } else {
-            S.quad([A[0], lo, A[2]], [B[0], lo, B[2]], [B[0], hi, B[2]], [A[0], hi, A[2]], col.railSide);
-          }
+        let u0 = 0, u1 = len;
+        for (const tw of turnouts) {
+          if (tw.extra !== ei || track_wires_inner_r(tw, nx, nz) !== r) continue;
+          if (tw.end === 0 && i === 0) u0 = Math.max(u0, TRACK_WIRES.bladeLength);
+          if (tw.end === 1 && i + 3 === pts.length - 1) u1 = Math.min(u1, len - TRACK_WIRES.bladeLength);
         }
+        if (u1 - u0 > 1e-3) track_wires_rail(S, ax + tx * u0 + nx * o, az + tz * u0 + nz * o, ax + tx * u1 + nx * o, az + tz * u1 + nz * o, 0, D.tieTop, D, col);
       }
     }
-  }
+  });
+  for (const tw of turnouts) track_wires_blade(S, tw, D, col);
 
   // ---- portal: open cut, parapets, tunnel mouth ------------------------------------------------
   const cutS = samplesBetween(0, D.cutLength, true);
@@ -797,8 +1357,9 @@ export function buildTransit(groundData) {
     const armEnd = P(p.s, p.side * (H(p.s) - 0.7), 0, armY);
     Sp.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
     line([x, armY - 1.0, z], P(p.s, p.side * (H(p.s) + 0.4), 0, armY));
-    polesBySide[p.side].push({ s: p.s, armY });
+    polesBySide[p.side].push({ s: p.s, armY, x, y, z, topY, base: p.base, side: p.side, off: p.off });
   }
+  const spans = []; // track-wires wave 3: the wire points of every span, for the close-up tubes
   for (const side of [1, -1]) {
     const list = [{ s: 0, armY: null }, ...polesBySide[side], { s: L.length, armY: null }];
     const lat = (s) => side * H(s);
@@ -808,6 +1369,8 @@ export function buildTransit(groundData) {
       const n = Math.max(2, Math.ceil((b.s - a.s) / 6));
       const sag = Math.min(0.35, (b.s - a.s) * 0.01);
       let prevC = null, prevM = null;
+      const span = { side, a, b, C: [], M: [] };
+      spans.push(span);
       for (let k = 0; k <= n; k++) {
         const u = k / n, s = a.s + (b.s - a.s) * u;
         const st = a.stagger + (b.stagger - a.stagger) * u;
@@ -816,9 +1379,13 @@ export function buildTransit(groundData) {
         if (prevC) { line(prevC, C2); line(prevM, M2); }
         if (k > 0 && k < n) line(C2, M2);
         prevC = C2; prevM = M2;
+        span.C.push(C2); span.M.push(M2);
       }
     }
   }
+
+  // ---- track-wires wave 3: close-up track and overhead hardware, one draw call -----------------
+  const nearItems = track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line });
 
   // ---- cut mask: the opening of the cut at street level ----------------------------------------
   const maskB = new Builder();
@@ -922,7 +1489,8 @@ export function buildTransit(groundData) {
     }
   }
 
-  group.add(maskMesh, staticMesh, glassMesh, signMesh, wires, trains);
+  const near = new TrackWiresNear(nearItems, staticMesh.material);
+  group.add(maskMesh, staticMesh, glassMesh, signMesh, wires, trains, near);
 
   // place one section: chainage of its middle, its length, direction of travel, and whether its
   // +x end (the cab of a cab section) faces forward or back
@@ -963,7 +1531,8 @@ export function buildTransit(groundData) {
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const trainTris = TRAIN_SECTIONS.reduce((a, sec) => a + secB[sec.geo].triangles, 0);
   const stats = {
-    drawCalls: 6,
+    drawCalls: 7,
+    near: near.stats,
     triangles: {
       static: S.triangles + Ssh.triangles + Sd.triangles + Sp.triangles, glass: G.triangles, signs: tris(signGeo.geometry), mask: maskB.triangles,
       trainSections: Object.fromEntries(Object.entries(secB).map(([k, b]) => [k, b.triangles])),
