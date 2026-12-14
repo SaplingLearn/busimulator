@@ -129,11 +129,14 @@ export const WINDOWS = {
       low: [9, 2.4, 1, 0xffe2b8], on: [16.5, 17.5], off: [22.0, 24.5],
     },
     // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
-    // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads).
+    // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
+    // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
     'relation/20512578': {
       share: 0.56, colors: [[0xf2efe6, 3], [0xc8d6ec, 3], [0xecaa68, 2], [0xf0cc96, 1]],
       leds: 0.05, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], dim: 0.18,
-      zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 12, y1: 15.5, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 }],
+      zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 8.75, y1: 12.6, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 },
+        // the glazed main entrance (warren_entrance): lit late, even, never an LED colour
+        { x0: 293, x1: 306, z0: 56, z1: 63, y1: 8.5, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 }],
     },
     // CAS and Theology (the limestone range): spill banded by bay (pointed-arch bays), lower two
     // floors brighter, thinning after about 10 pm. 3500-4000 K, older bays about 3000 K.
@@ -157,8 +160,9 @@ export const WINDOWS = {
     'way/102384832': { share: 0, shops: false,
       zones: [{ x0: -870, x1: -800, z0: -205, z1: -150, share: 1, color: 0xffdcb0, gain: 1.05, jitter: 0, off: 23.5 }] },
     // FitRec: gym windows as offices; the glazed rotunda at the junction with the arena brighter (~4000 K).
+    // The zone is the drum of landmark_fitrec (centre x -771.8, z -183.5, radius 17.9: its outside arc).
     'way/102385045': { share: 0.45, color: 0xe8eefa, gain: 0.7,
-      zones: [{ x0: -810, x1: -778, z0: -210, z1: -150, share: 1, color: 0xf6f4ee, gain: 1.25, jitter: 0, off: 23.5 }] },
+      zones: [{ x0: -790.5, x1: -773, z0: -187, z1: -163.5, share: 1, color: 0xf6f4ee, gain: 0.6, jitter: 0, off: 23.5 }] },
     // One Kenmore Square: an even continuous warm base band behind the ground-floor glass, brighter
     // than the shopfronts either side; offices above a sparse scatter, mostly dark after hours.
     'way/1188211556': { share: 0.15, color: 0xe6ecf6, gain: 0.7, shops: false, off: [19.5, 21.5],

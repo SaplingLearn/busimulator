@@ -93,7 +93,7 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
     out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; return;
   }
   let share = L.share ?? 0.5, gain = L.gain ?? 1, jit = L.jitter ?? 0.15;
-  let colors = L.colors ?? null, color = L.color ?? null;
+  let colors = L.colors ?? null, color = L.color ?? null, leds = L.leds ?? 0;
   // zones first: a box with its own look
   if (L.zones) {
     for (const Z of L.zones) {
@@ -101,6 +101,7 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
       share = Z.share; gain = Z.gain ?? gain; color = Z.color ?? color; colors = Z.color ? null : (Z.colors ?? colors);
       if (Z.jitter != null) jit = Z.jitter;
       if (Z.off) out.off = Z.off;
+      leds = 0; // a zone is one even look: no coloured LED windows in it
       break;
     }
   }
@@ -128,7 +129,7 @@ function applyLook(L, d, i, top, r1, r2, rk, out, c, col3, shop, T) {
   if (L.crown && y > top - L.crown[0]) { share = 1; color = L.crown[1]; gain = L.crown[2]; colors = null; out.off = L.crown[3]; }
   // a group lit as a whole, then a little per-window scatter inside it
   out.keep = rg < share && (L.groups ? hash01(i, 95) < (L.within ?? 0.92) : true);
-  if (L.leds && r1 < L.leds) {
+  if (leds && r1 < leds) {
     c.copy(col3(L.ledColors[Math.floor(r2 * L.ledColors.length)]));
   } else if (colors) {
     let acc = 0, pick = colors[0][0];

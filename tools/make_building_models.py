@@ -6307,10 +6307,11 @@ def landmark_warren(mesh, b, ctx, rng, vols):
     """Warren Towers (1965), shown as finished by the 2025-2028 renovation (Miller Dyer Spears),
     after BU's own rendering of the finished design. Three identical 18-storey rectangular slab
     towers (Shields, Marshall, Fairfield, west to east, staggered as OSM places them) set
-    perpendicular to Comm Ave on one long 4-storey podium. Towers: residential floors 5-18; the long
-    faces are pale cream piers with dark window strips between (11 bays); the narrow end walls are
-    warm tan brick with two columns of paired windows; a terracotta band (the new roof screen)
-    wraps each tower at the parapet. Podium: floor-to-ceiling glazing the length of the Comm Ave
+    perpendicular to Comm Ave on one long podium of B+3 (BU filings). Towers: 15 residential floors
+    over the podium; the long faces are pale cream piers with dark window strips between (11 bays);
+    the narrow end walls are warm tan brick with two columns of paired windows; a ribbed terracotta
+    roof screen about two storeys high wraps each tower at the parapet round a mechanical penthouse
+    up to 25 ft (IMPNF). Podium: floor-to-ceiling glazing the length of the Comm Ave
     front under a long thin flat canopy on slender posts, a recessed central entrance (six door
     leaves under a glazed panel) with crimson accent panels either side, tan brick above with
     groups of terracotta fins and punched windows in terracotta surrounds, and a row of punched
@@ -6350,7 +6351,7 @@ def landmark_warren(mesh, b, ctx, rng, vols):
 WARREN_POD_YS = (0.0, 4.9, 8.75, 12.6)  # podium B+3 (BU filings, b5 OPEN-ITEMS g2): shops, the level over them, the dining floor
 WARREN_FLOOR = 2.85       # residential floor to floor (floors 4 to 18): roof at 55.35 m (filed 184 ft = 56.1 m)
 WARREN_FLOORS = 15
-WARREN_PENTHOUSE = 6.0    # mechanical penthouse per tower, about two storeys ("up to 25 ft", IMPNF; b5 OPEN-ITEMS g2)
+WARREN_PENTHOUSE = 7.6    # mechanical penthouse per tower: "up to 25 ft" (7.6 m) above the 184 ft roof (IMPNF, READ; b5 OPEN-ITEMS g2)
 WARREN_BAY = 3.2          # one dorm room per bay on the long tower faces (11 a side)
 WARREN_SHOP_BAY = 3.0
 WARREN_DINING_WIN = (3.2, 2.2, 1.9, 0.85)  # dining-floor punched windows: spacing, width, height, sill above the floor
@@ -6358,7 +6359,10 @@ WARREN_POD_WIN = (4.8, 1.6, 1.5, 1.0)      # punched windows on the two floors o
 WARREN_SURROUND = 0.25    # terracotta surround round each punched window
 WARREN_FINS = (24.0, 4, 0.9, 0.22, 0.55)   # fin groups on the front: spacing, fins per group, fin pitch, width, depth
 WARREN_CANOPY = (4.2, 4.35, 0.25, 9.0)     # canopy depth, underside height, slab thickness, post spacing
-WARREN_ROOF_BAND = 3.6    # terracotta roof-screen band at the top of each tower (about 1.25 storeys)
+WARREN_ROOF_BAND = 2 * 2.85  # the terracotta roof screen round the penthouse: "about two residential storeys, not the
+                              # 1 to 1.5 read off the rendering" (b5 09 #6, READ); the penthouse box rises behind it
+WARREN_SCREEN_RIB = (1.5, 0.14, 0.1)  # the screen's ribbed metal panels (READ "ribbed metal screens"): rib spacing, width,
+                                      # depth (ESTIMATE)
 WARREN_END_SET = 0.5      # tower end walls stand this far inside the OSM line, so the podium parapet runs past them
 WARREN_ENTRANCE_W = 11.0  # the recessed main entrance, centred on the middle tower
 WARREN_ENTRANCE_RECESS = 1.2
@@ -6677,6 +6681,7 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
         mesh.wall("warren_terra", inner[j], inner[i], y_roof, y_band)
     mesh.flat("warren_terra_cap", [outer, oriented(inner, False)], y_band, True)
     mesh.flat("warren_terra", [oriented(outer), oriented(T, False)], y_roof - 0.4, False)
+    warren_screen_ribs(mesh, outer, y_roof - 0.4, y_band)
     mesh.flat("warren_roof", [inner], y_roof, True)
     # a low set-back brick penthouse toward the back (south) end, behind the band
     centre, eu, ev, hu, hv = obb(R)
@@ -6694,6 +6699,214 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
     ctx.record(R, 0.0, y_cap)
     ctx.record(ph, y_roof, y_ph)
     return max(y_band, y_ph)
+
+
+def warren_screen_ribs(mesh, ring, y0, y1):
+    """Vertical ribs standing off the roof screen's outer face (ring CCW, outside to the right),
+    one every WARREN_SCREEN_RIB[0] m, in a slightly darker terracotta so the panels read from afar."""
+    step, w, d = WARREN_SCREEN_RIB
+    n = len(ring)
+    for i in range(n):
+        a, b = ring[i], ring[(i + 1) % n]
+        wl = LmbWall(a, b)
+        k = int(wl.L // step)
+        if k < 2:
+            continue
+        pad = (wl.L - (k - 1) * step) / 2
+        for m in range(k):
+            u = pad + m * step
+            wl.block(mesh, "warren_terra_cap", u - w / 2, u + w / 2, y0 + 0.35, y1 - 0.05, 0.0, d, "flr")
+
+
+# ---- FitRec and its rotunda (b5 04-west-end, 05-landmarks, 07-night; CHANGE-PLAN (g); OPEN-ITEMS g3) --
+# The Fitness & Recreation Center (915 Comm Ave, 2004, B+4) keeps the generic brick treatment it had
+# as a SPECIAL entry (brick storeys over a glazed lobby floor, a glazed top floor). At its south-west
+# corner, the FitRec / arena junction, OSM draws a quarter-round corner: the rotunda, "a three-storey
+# drum glazed on its upper two floors, climbing wall visible inside" (READ, Athletic Business; built on
+# the FitRec side, CHANGE-PLAN (g)). The drum stands on that arc's circle: a brick-and-precast ground
+# storey ("red brick in patterns plus precast", READ) with the FitRec entrance (ESTIMATE, b5 04), two
+# storeys of mullioned glazing, open onto a dark interior with the climbing wall as one plain slab, and
+# a precast crown just above FitRec's parapet, so the drum reads as its own form ("broken into distinct
+# forms", READ). Storey heights, the crown and the entrance width are ESTIMATES; no lettering.
+FITREC_DRUM_C = (-71.1168925, 42.3516506)  # centre of OSM's corner arc (least-squares fit to its 8 points)
+FITREC_DRUM_R = 17.6                       # its radius (m)
+FITREC_DRUM_YS = (0.0, 5.0, 10.0, 15.0)    # ground storey, two glazed storeys, roof (ESTIMATE: gym storeys)
+FITREC_DRUM_CAP = 16.8                     # top of the crown: FitRec's filed 55 ft (b5 10, READ) given to the drum,
+                                           # 1 m over the OSM body's parapet (ESTIMATE where the 55 ft is measured)
+FITREC_DRUM_STEP = 7.5                     # degrees per facet (about 2.3 m of glazing)
+FITREC_DOORS = (2, 3.0, 4.4)               # entrance: facets wide (centred on the arc), door height, glass head (ESTIMATE)
+FITREC_CLIMB = (14.0, 5.5, 0.5, 1.8)       # climbing wall across the back of the drum: half its spread (degrees),
+                                           # height of the upright part, its depth, the overhang's reach (ESTIMATE)
+FITREC_NIGHT = [(16.0, 23.5)]              # the rotunda glows evenly through the evening (07-night: ~4000 K)
+
+
+class warren_fitrec_Ctx:
+    """The real ctx, except that FitRec's own footprint never counts as a neighbour (so its body can
+    be built under another key and keep the blocks agent's generic facade pass), and the rotunda
+    does: the body's walls round the drum are blank shared walls, with no windows, parapet or lights."""
+
+    def __init__(self, ctx, ref, C, R, top):
+        self._ctx = ctx
+        self._ref = ref
+        self._C, self._R = C, R
+        self.heights = dict(ctx.heights)
+        self.heights[ref + "#rotunda"] = top
+
+    def footprint_at(self, p, exclude=()):
+        if dist(p, self._C) < self._R:
+            return self._ref + "#rotunda"
+        return self._ctx.footprint_at(p, set(exclude) | {self._ref})
+
+    def __getattr__(self, name):
+        return getattr(self._ctx, name)
+
+
+def landmark_fitrec(mesh, b, ctx, rng, vols):
+    """FitRec: its generic brick body with the rotunda's circle cut out of it, and the drum."""
+    C = ctx.frame.to_local(*FITREC_DRUM_C)
+    R = FITREC_DRUM_R
+    top, drum = 0.0, None
+    wctx = warren_fitrec_Ctx(ctx, b.ref, C, R, FITREC_DRUM_CAP)
+    for v in vols:
+        # what FitRec's old SPECIAL entry gave it
+        v.style, v.bands, v.top_band, v.tint, v.fins = "brick", (B_BRICK, B_LOBBY, 3.2), B_GLASS, None, None
+        if drum is None:
+            cut = warren_fitrec_cut(v.rings[0], C, R)
+            if cut:
+                v.rings = [cut[0]] + v.rings[1:]
+                drum = cut[1:]
+        top = max(top, build_volume(mesh, v, wctx, {b.ref + "#body"}, rng))
+    if drum:
+        y_body = min(v.top + roof_up(v.top) for v in vols)
+        top = max(top, warren_fitrec_drum(mesh, ctx, C, R, *drum, y_body))
+    return top
+
+
+def warren_fitrec_cut(ring, C, R):
+    """The body ring with its run of arc vertices (on the circle C, R) replaced by the rest of the
+    circle, the long way round (a polygon just outside it, inside the drum's walls), so the body,
+    its roof plant included, keeps out of the whole drum; and the arc's end angles (degrees, CCW,
+    a < e). None if the ring has no such arc."""
+    n = len(ring)
+    on = [abs(dist(p, C) - R) < 0.6 for p in ring]
+    best = None
+    for s in range(n):
+        if on[s] and not on[s - 1]:
+            k = 0
+            while k < n and on[(s + k) % n]:
+                k += 1
+            if k >= 4 and (best is None or k > best[1]):
+                best = (s, k)
+    if best is None:
+        return None
+    s, k = best
+    A, E = ring[s], ring[(s + k - 1) % n]
+    ta = math.degrees(math.atan2(A[1] - C[1], A[0] - C[0]))
+    te = math.degrees(math.atan2(E[1] - C[1], E[0] - C[0]))
+    if te < ta:
+        te += 360.0
+    if not 30.0 < te - ta < 180.0:
+        return None
+    sweep = 360.0 - (te - ta)
+    m = max(4, int(math.ceil(sweep / 14.0)))
+    h = sweep / m
+    rr = R / math.cos(math.radians(h / 2))   # tangent polygon: never inside the circle
+    back = [(C[0] + rr * math.cos(math.radians(ta - h / 2 - h * j)), C[1] + rr * math.sin(math.radians(ta - h / 2 - h * j)))
+            for j in range(m)]               # A clockwise round the back to E
+    rest = [ring[(s + k - 1 + i) % n] for i in range(n - k + 2)]   # E ... A, the rest of the outline
+    body = clean_ring(rest + back)
+    return oriented(body, True), ta, te
+
+
+def warren_fitrec_drum(mesh, ctx, C, R, ta, te, y_body):
+    """The rotunda on circle (C, R) whose outside arc runs from ta to te degrees; FitRec's roof
+    round the rest of it is at y_body. Returns its top."""
+    ys = FITREC_DRUM_YS
+    y1, y2, y3, cap = ys[1], ys[2], ys[3], FITREC_DRUM_CAP
+    Rd = R + wall_out(cap)
+    det = mesh.detail
+    k = max(3, int(round((te - ta) / FITREC_DRUM_STEP)))
+    m = max(3, int(round((ta + 360.0 - te) / FITREC_DRUM_STEP)))
+    angs = [ta + (te - ta) * i / k for i in range(k + 1)] + [te + (ta + 360.0 - te) * i / m for i in range(1, m)]
+    at = lambda t, r: (C[0] + r * math.cos(math.radians(t)), C[1] + r * math.sin(math.radians(t)))
+    circ = [at(t, Rd) for t in angs]   # CCW; the first k + 1 points are the outside arc
+    n = len(circ)
+    d0 = k // 2 - FITREC_DOORS[0] // 2
+    doors = set(range(d0, d0 + FITREC_DOORS[0]))
+    for i in range(k):
+        a, q = circ[i], circ[i + 1]
+        wl = LmbWall(a, q)
+        L = wl.L
+        # ground storey: brick between precast bands, or the entrance
+        if i in doors:
+            wl.block(mesh, "glass_dark", 0.0, L, -0.2, FITREC_DOORS[2], -0.45, -0.45, "f")
+            wl.block(mesh, "wall_brick", 0.0, L, FITREC_DOORS[2], y1, 0.0, 0.0, "f")
+            wl.block(mesh, "trim_stone", 0.0, L, FITREC_DOORS[2], FITREC_DOORS[2] + 0.3, -0.45, 0.05, "fd")
+            if i == d0:   # reveals, facing into the opening
+                wl.block(mesh, "trim_stone", 0.0, 0.0, -0.2, FITREC_DOORS[2], -0.45, 0.0, "r")
+            if i == d0 + FITREC_DOORS[0] - 1:
+                wl.block(mesh, "trim_stone", L, L, -0.2, FITREC_DOORS[2], -0.45, 0.0, "l")
+            dl = LmbWall(wl.xy(0.0, -0.45), wl.xy(L, -0.45), wl.n)
+            warren_doors(det, dl, 0.12, L - 0.12, 2, FITREC_DOORS[1])
+            for x in (0.0, L / 2, L):   # glass head over the doors: its mullions
+                dl.bar(det, "lmb_frame_dark", max(0.0, x - 0.04), min(L, x + 0.04), FITREC_DOORS[1] + 0.14, FITREC_DOORS[2], 0.1)
+            _lit_quad(ctx, dl.xy(0.0), dl.xy(L), wl.n, 0.12, 0.03, 0.97, 0.1, FITREC_DOORS[2] - 0.1, "lit_neutral", FITREC_NIGHT)
+            wl.block(mesh, "trim_stone", 0.0, L, -0.2, 0.25, -0.45, -0.05, "u")   # threshold
+        else:
+            wl.block(mesh, "wall_brick", 0.0, L, -0.2, y1, 0.0, 0.0, "f")
+            wl.block(mesh, "trim_stone", 0.0, L, -0.2, 0.6, 0.0, 0.06, "fu")    # base course
+            wl.block(mesh, "trim_stone", 0.0, L, 2.9, 3.2, 0.0, 0.05, "fud")    # band at the door head
+        wl.block(mesh, "trim_stone", 0.0, L, y1 - 0.45, y1, 0.0, 0.1, "fud")   # sill band under the glass
+        # the floor spandrel between the two glazed storeys: a precast band, both faces
+        wl.block(mesh, "trim_stone", 0.0, L, y2 - 0.4, y2 + 0.4, -0.3, 0.06, "fud")
+        lmb_quad(mesh, "glass_dark", [wl.P(0.0, y2 - 0.4, -0.3), wl.P(L, y2 - 0.4, -0.3), wl.P(L, y2 + 0.4, -0.3),
+                                               wl.P(0.0, y2 + 0.4, -0.3)], (-wl.N[0], 0.0, -wl.N[2]))
+        # mullions: one at every facet edge (main mesh), one mid-facet and transoms up close
+        tq = wl.eu
+        if i == 0:
+            mesh.box("warren_frame", a, tq, 0.08, 0.13, y1, y3, top_mat=None)
+        mesh.box("warren_frame", q, tq, 0.08, 0.13, y1, y3, top_mat=None)
+        wl.bar(det, "lmb_frame_dark", L / 2 - 0.035, L / 2 + 0.035, y1, y3, 0.1, o0=-0.04)
+        for yy in (y1, y2 + 0.4):
+            h = (y2 - 0.4 - y1) if yy == y1 else (y3 - y2 - 0.4)
+            wl.bar(det, "lmb_frame_dark", 0.0, L, yy + h * 0.62 - 0.035, yy + h * 0.62 + 0.035, 0.1, o0=-0.04)
+        # night: each glazed storey of each facet one even plane just inside the glass
+        for ya, yb in ((y1 + 0.05, y2 - 0.4), (y2 + 0.4, y3 - 0.05)):
+            _lit_quad(ctx, a, q, wl.n, -0.12, 0.0, 1.0, ya, yb, "lit_cool", FITREC_NIGHT)
+    # the crown all round (where the drum stands inside FitRec only this part shows, over its roof,
+    # so there it starts under that roof), a coping and the roof
+    co = [at(t, Rd + 0.15) for t in angs]
+    for i in range(n):
+        j = (i + 1) % n
+        mesh.wall("trim_stone", circ[i], circ[j], y3 if i < k else min(y3, y_body - 0.3), cap - 0.3)
+        mesh.wall("trim_stone", co[i], co[j], cap - 0.3, cap)
+    mesh.flat("trim_stone", [oriented(co), oriented(circ, False)], cap - 0.3, False)
+    mesh.flat("roof_dark", [oriented(co)], cap, True)
+    # inside, one round room: the floor of the glazed storeys, the ceiling, a dark lining all round
+    # the back (in front of FitRec's blank walls) and the climbing wall facing the glass
+    mesh.flat("roof_gravel", [oriented(circ)], y1 + 0.01, True)
+    mesh.flat("trim_metal", [oriented(circ)], y3 - 0.01, False)
+    ri = R - 0.5
+    for i in range(k, n):
+        t0, t1 = angs[i], (angs[i + 1] if i + 1 < n else angs[0] + 360.0)
+        mesh.wall("glass_dark", at(t1, ri), at(t0, ri), y1, y3)
+    spread, hu, dd, reach = FITREC_CLIMB
+    tc = (ta + te) / 2 + 180.0
+    bw = LmbWall(at(tc + spread, R - 1.2), at(tc - spread, R - 1.2))   # a chord across the back, facing the glass
+    L = bw.L
+    yu = y1 + hu
+    bw.block(mesh, "fin_sand", 0.0, L, y1, yu, 0.0, dd, "flru")
+    # the overhang: a panel leaning out from the top of the upright part, with its two side faces
+    P = bw.P
+    yt = y3 - 0.9
+    lmb_quad(mesh, "fin_sand", [P(0.0, yu, dd), P(L, yu, dd), P(L, yt, dd + reach), P(0.0, yt, dd + reach)],
+             (bw.N[0], -0.6, bw.N[2]))
+    for u, sg in ((0.0, -1.0), (L, 1.0)):
+        lmb_quad(mesh, "fin_sand", [P(u, yu, 0.0), P(u, yu, dd), P(u, yt, dd + reach), P(u, yt, 0.0)],
+                 (bw.E[0] * sg, 0.0, bw.E[2] * sg))
+    bw.block(mesh, "fin_sand", 0.0, L, yt, yt + 0.1, 0.0, dd + reach, "fu")
+    ctx.record([at(t, R) for t in angs], 0.0, cap)
+    return cap
 
 
 # ---- Student Village (b5 chunks 4 and 5, CHANGE-PLAN (g)) ----------------------------------------
@@ -9896,6 +10109,16 @@ LANDMARK_FN.update({
     "mugar": landmark_mugar,
 })
 
+# ---- warren-fitrec ----
+LANDMARKS.update({
+    "way/102385045": "fitrec",     # FitRec: its generic brick body plus the rotunda (b5 OPEN-ITEMS g3)
+})
+HEIGHT_OVERRIDES.update({
+})
+LANDMARK_FN.update({
+    "fitrec": landmark_fitrec,
+})
+
 
 # ------------------------------------------------------------------------------------------------
 # Volumes for a building
@@ -9958,7 +10181,6 @@ SPECIAL = {
     "way/29557600": dict(style="brick", bands=(B_HOTEL, B_HOTEL_BASE, 3.4), lit=0.5),       # Myles Standish
     "way/29863053": dict(style="brick", bands=(B_HOTEL, B_HOTEL_BASE, 3.4), tint="facade_faded", lit=0.5),  # Kilachand
     "way/29581513": dict(style="brick", bands=(B_PHOTONICS, B_BRICK_GROUND, 3.0)),         # Photonics
-    "way/102385045": dict(style="brick", bands=(B_BRICK, B_LOBBY, 3.2), top_band=B_GLASS),  # FitRec
     "way/697017104": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),   # LSEB
     "way/697017102": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),
     "way/697017103": dict(style="glass", fins=(1.3, 0.7, 0.35, "fin_sand", None, None)),
