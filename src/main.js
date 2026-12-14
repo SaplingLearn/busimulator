@@ -17,6 +17,7 @@ import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
+import { createTreesLandscape } from './trees-landscape.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most `pixels` pixels (the preset's), then
@@ -160,7 +161,8 @@ const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people };
+const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
+const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape };
 
 // The parts of a preset that live in other systems: the detail tier's band and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
@@ -264,6 +266,7 @@ function tick(now) {
   markings.update(dt, ctx);
   cityLights.update(dt, ctx);
   culling.update(dt, ctx);
+  treesLandscape.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);
