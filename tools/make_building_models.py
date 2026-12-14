@@ -7088,8 +7088,9 @@ def landmark_arena(mesh, b, ctx, rng, vols):
 
 
 def landmark_modern(mesh, b, ctx, rng, vols, glass_ground=True):
-    """Sert's Mugar Library and George Sherman Union: exposed concrete frame, deep-set windows,
-    floor-edge slabs and precast sun-shading fins, glazed ground floor."""
+    """Sert's banded concrete box: exposed concrete frame, deep-set windows, floor-edge slabs and
+    precast sun-shading fins, glazed ground floor. What Mugar (landmark_mugar) and the GSU
+    (landmark_gsu) fall back to if their OSM outlines ever stop matching what those expect."""
     top = 0
     for v in vols:
         v.style = "concrete"
@@ -7107,11 +7108,314 @@ def landmark_modern(mesh, b, ctx, rng, vols, glass_ground=True):
     return top
 
 
+# ---- Mugar Memorial Library (Sert, Jackson & Gourley, 1966), 771 Commonwealth Ave ---------------
+# Sources: refs/survey/facades.json row 170, b5/08b row 170, b5/10-second-pass (Mugar, 771),
+# b5/OPEN-ITEMS (g)4. Massing from the OSM outline (way/130209089), in the frame of its Comm Ave
+# faces (u east, w north, origin at the outline's south-west corner, as for the GSU): a main block
+# (u ~1..46, w ~20..85) and a forward block (u 0..18.6, w 0..20) that comes out toward Comm Ave
+# beside the GSU's east link, with the Comm Ave entry courtyard east of it.
+#   Height (OPEN-ITEMS (g)4): filed B+6+P at 114 ft (34.7 m) from the Bay State Rd grade, where the
+#   basement stands above grade; it reads as about six storeys and a penthouse from the Comm Ave
+#   plaza (READ). OSM's 23.4 m is the facade survey's five visible storeys. The game's ground is
+#   flat, so: six storeys at the survey's ~4.3 m library floor-to-floor over a 5.0 m ground storey,
+#   26.5 m to the roof and a plain parapet to 27.4 m, and a set-back one-storey penthouse to 31.4 m:
+#   the filed 34.7 m less an exposed basement storey of about 3.3 m on the river side (ESTIMATE).
+#   Walls (facades.json, READ): grey exposed concrete (~#A8A49B, b5 10: the GSU's own gsu_concrete),
+#   "deeply modelled": tall narrow window slots (1:3.5) in very deep reveals at close spacing,
+#   "reading almost as a solid wall from an angle"; no cornice; a plain concrete parapet; nothing
+#   on the roof seen from the street. The slots are the four lights of the B_SERT tile (0.65 m x
+#   2.1 m at a 3.2 m bay, 1:3.2) between deep concrete piers (main mesh) and reveal fins, heads and
+#   sills (detail tier).
+#   The forward block (facades.json, READ): "an upper section projects forward over the lower
+#   floors, carried on the frame", with "horizontal louvres or balcony edges", floor bands
+#   "expressed at the projecting upper section only", and "largely solid concrete at ground level on
+#   the Comm Ave side". So its ground storey sits back behind the frame's piers, solid on the Comm
+#   Ave face, glazed on the courtyard and plaza faces (generic lobby), and deep floor-edge bands
+#   run round its upper storeys.
+#   Entrances (b5 10, READ): from the Comm Ave entry courtyard and from Campus Walk on the east.
+#   Where on those faces is not surveyed (facades.json: "entrance_close_up": NOT SURVEYED): the
+#   courtyard face gets generic glazed doors in the middle of its open part (ESTIMATE); the east
+#   one is left out (OSM puts the Redstone Building against most of the east face).
+#   Not modelled: the Bay State Rd basement storey (the ground is flat) and the shared courtyard's
+#   own features (not surveyed).
+MUGAR_TOP = 26.0           # Volume.top: roof (eave) at 26.5 m
+MUGAR_LEVELS = 6           # storeys above the plaza (READ, "~6 + P")
+MUGAR_PARAPET = 0.9        # plain concrete parapet, to 27.4 m (ESTIMATE height)
+MUGAR_BAY = 3.2            # one B_SERT tile per structural bay
+MUGAR_PIER_PX = 24         # pier width in tile pixels: the painted concrete between two tiles' glass
+MUGAR_PIER_D = 0.75        # ESTIMATE: how far the frame's piers stand off the wall ("very deep")
+MUGAR_REVEAL_D = 0.5       # ESTIMATE: depth of the slot reveals (fins, heads and sills)
+MUGAR_UNDERCUT = 2.4       # ESTIMATE: how far the forward block's ground storey sits back
+MUGAR_BAND_D = 1.0         # ESTIMATE: projection of the forward block's floor-edge bands
+MUGAR_PH_SET = 3.0         # ESTIMATE: penthouse set back from the main block's faces (so it shows
+                           # over the parapet from the plaza, 20 m or more away)
+MUGAR_PH_DEPTH = 30.0      # ESTIMATE: penthouse depth, back from its south face
+MUGAR_PH_TOP = 31.4        # top of the penthouse coping (see the height note above)
+MUGAR_DOORS = 2            # door pairs per entrance (ESTIMATE, generic)
+
+
+def gsu_mugar_span(ring, w):
+    """(u_min, u_max) where the line at w crosses a (u, w) ring, or None."""
+    xs = []
+    n = len(ring)
+    for i in range(n):
+        (u0, w0), (u1, w1) = ring[i], ring[(i + 1) % n]
+        if (w0 <= w < w1) or (w1 <= w < w0):
+            xs.append(u0 + (u1 - u0) * (w - w0) / (w1 - w0))
+    return (min(xs), max(xs)) if len(xs) >= 2 else None
+
+
+def gsu_mugar_restore(ring, keep):
+    """Put points of `keep` back on the edges of a clipped (u, w) ring that they lie on (clean_ring
+    merges nearly collinear edges), so a wall can turn from open to party where a neighbour starts."""
+    out = list(ring)
+    for p in keep:
+        n = len(out)
+        for i in range(n):
+            a, b = out[i], out[(i + 1) % n]
+            L = dist(a, b)
+            if L < 1.0 or dist(p, a) < 0.5 or dist(p, b) < 0.5:
+                continue
+            t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (L * L)
+            off = abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / L
+            if 0.0 < t < 1.0 and off < 0.25:
+                out.insert(i + 1, p)
+                break
+    return out
+
+
+def gsu_mugar_vol(v0, key, ring, base, top, levels, bands, ground=True, facing=None, parapet=MUGAR_PARAPET):
+    v = Volume(key, [ring], base, top, levels, "concrete", party=True, ground=ground)
+    v.tags = v0.tags
+    v.use = v0.use            # "library": lit late (LIBRARIES)
+    v.lit_share = 0.45
+    v.bands = bands
+    v.facing_bands = facing
+    v.tint = "facade_0"
+    v.door = False
+    v.mech = False
+    v.cornice = False
+    v.fascia = False
+    v.fins = None
+    v.parapet = parapet
+    v.roof_mat = "roof_dark"   # facades.json #55565A
+    return v
+
+
+def gsu_mugar_walls(v, hidden):
+    """The drawn, open walls of a volume after build_volume: [(F, nt, convex at start, convex at
+    end)], F = lma_wall frame; party walls and walls inside the building's other blocks left out."""
+    out = []
+    for raw, ro, fl in zip(v.rings, lma_rings_o(v), v.edges):
+        n = len(raw)
+        for i in range(n):
+            a, b = ro[i], ro[(i + 1) % n]
+            L = dist(a, b)
+            if L < 0.5 or fl[i][0]:
+                continue
+            nrm = right_normal(raw[i], raw[(i + 1) % n])
+            mid = ((a[0] + b[0]) / 2 + nrm[0] * 1.0, (a[1] + b[1]) / 2 + nrm[1] * 1.0)
+            if hidden(mid):
+                continue
+            pa, pb = ro[i - 1], ro[(i + 2) % n]
+            cross_a = (a[0] - pa[0]) * (b[1] - a[1]) - (a[1] - pa[1]) * (b[0] - a[0])
+            cross_b = (b[0] - a[0]) * (pb[1] - b[1]) - (b[1] - a[1]) * (pb[0] - b[0])
+            nt = max(1, round(L / MUGAR_BAY)) if L >= MUGAR_BAY * 0.55 else 0
+            out.append((lma_wall(a, b, nrm), nt, cross_a > 0, cross_b > 0))
+    return out
+
+
+def gsu_mugar_piers(mesh, walls, y0, y1, hidden):
+    """The exposed concrete frame: a deep pier on every tile edge of every open wall (main mesh),
+    as wide as the painted concrete between two tiles' glass. At a convex corner the pier of the
+    wall that ends there runs on across the corner, so the frame turns it solid."""
+    for F, nt, cvx0, cvx1 in walls:
+        L, eu, nrm, P = F
+        if nt == 0:
+            continue
+        hw = MUGAR_PIER_PX / 2 / TEX_W * L / nt
+        for m in range(nt + 1):
+            s = m * L / nt
+            s0, s1 = max(0.0, s - hw), min(L, s + hw)
+            if m == nt and cvx1:
+                s1 = L + MUGAR_PIER_D
+            c = P((s0 + s1) / 2, 0.0, MUGAR_PIER_D / 2)
+            if hidden((c[0], -c[2])):
+                continue
+            lma_bar(mesh, "gsu_concrete", F, s0, s1, y0, y1, 0.0, MUGAR_PIER_D, top=False, bottom=False)
+
+
+def gsu_mugar_reveals(mesh, v, hidden):
+    """Deep reveals round the slot windows of every B_SERT tile (detail tier): a fin on each of the
+    tile's three painted mullions, a deep head over the painted head shadow (px rows 8-15) and a
+    sill; the piers make the outer jambs. The lit plates (0.12 m out) sit inside them."""
+    D = mesh.detail
+    d = MUGAR_REVEAL_D
+    for F, s0, tw, y0, y1, band, k in lma_tiles(v):
+        if band != B_SERT:
+            continue
+        x = lambda px: s0 + px / TEX_W * tw
+        h = lambda r: y1 - (y1 - y0) * r / BAND_H
+        c = F[3](s0 + tw / 2, y0, 1.0)
+        if hidden((c[0], -c[2])):
+            continue
+        for px in (39, 65, 91):
+            lma_bar(D, "gsu_concrete", F, x(px) - 0.06, x(px) + 0.06, h(46), h(15), 0.0, d, top=False, bottom=False)
+        lma_bar(D, "gsu_concrete", F, x(12), x(116), h(15), h(8), 0.0, d, top=False)
+        lma_bar(D, "gsu_concrete", F, x(12), x(116), h(49), h(46), 0.0, d, bottom=False)
+
+
+def landmark_mugar(mesh, b, ctx, rng, vols):
+    """Mugar Memorial Library (see the note above): an exposed concrete frame of deep piers over
+    tall narrow window slots in deep reveals, a forward block whose upper storeys oversail a
+    recessed ground storey on the frame and carry deep floor-edge bands, six storeys and a plain
+    parapet, and a set-back penthouse."""
+    v0 = vols[0]
+    if len(vols) != 1:
+        return landmark_modern(mesh, b, ctx, rng, vols)
+    raw = oriented(v0.rings[0], True)
+    O, eu, en, _ = gsu_frame(raw)       # the main block's south face, west end
+    q0 = [((p[0] - O[0]) * eu[0] + (p[1] - O[1]) * eu[1], (p[0] - O[0]) * en[0] + (p[1] - O[1]) * en[1]) for p in raw]
+    du, dw = min(p[0] for p in q0), min(p[1] for p in q0)
+    wm = -dw                             # the main block's south face, in the shifted frame
+
+    def UW(p):
+        q = (p[0] - O[0], p[1] - O[1])
+        return (q[0] * eu[0] + q[1] * eu[1] - du, q[0] * en[0] + q[1] * en[1] - dw)
+
+    def XY(u, w):
+        u, w = u + du, w + dw
+        return (O[0] + eu[0] * u + en[0] * w, O[1] + eu[1] * u + en[1] * w)
+
+    exclude = {b.ref}
+    ruw = [UW(p) for p in raw]
+    # corners of the neighbours' outlines on this one (where the GSU's east link starts and ends),
+    # put back after clipping, so the walls turn from open to party there
+    keep, seen = [], set(exclude)
+    xs, ys_ = [p[0] for p in raw], [p[1] for p in raw]
+    for gx in range(int(math.floor(min(xs) / ctx.cell)), int(math.floor(max(xs) / ctx.cell)) + 1):
+        for gy in range(int(math.floor(min(ys_) / ctx.cell)), int(math.floor(max(ys_) / ctx.cell)) + 1):
+            for key, rings in ctx.grid.get((gx, gy), ()):
+                if key in seen:
+                    continue
+                seen.add(key)
+                keep += [UW(p) for p in rings[0] if min_edge_dist([raw], p) < 0.3]
+    main = gsu_clip(ruw, [(0, -1, wm)])
+    fwd = gsu_clip(ruw, [(0, 1, -wm)])
+    if not main or not fwd or wm < 8.0:
+        return landmark_modern(mesh, b, ctx, rng, vols)
+    main, fwd = gsu_mugar_restore(main, keep), gsu_mugar_restore(fwd, keep)
+    fe = gsu_mugar_span(fwd, wm * 0.5)
+    ground = gsu_clip(fwd, [(0, -1, min(p[1] for p in fwd) + MUGAR_UNDERCUT), (1, 0, -(fe[1] - MUGAR_UNDERCUT))]) if fe else None
+    if not ground:
+        return landmark_modern(mesh, b, ctx, rng, vols)
+    ground = gsu_mugar_restore(ground, keep)
+    to_xy = lambda r: oriented([XY(u, w) for u, w in r], True)
+    main_xy, fwd_xy = to_xy(main), to_xy(fwd)
+    in_main = lambda p: point_in_ring(p, main_xy)
+    in_fwd = lambda p: point_in_ring(p, fwd_xy)
+    eave = MUGAR_TOP + ROOF_UP
+    top = 0.0
+    # Mugar's west walls stand against the GSU's two-storey east link, not the GSU's full height
+    # (the tag's 16.2 m): blank up to the link's parapet, windows above it
+    gsu_ref = "way/130209090"
+    gsu_h = ctx.heights.get(gsu_ref)
+    if gsu_h is not None and LANDMARKS.get(gsu_ref) == "gsu":
+        ctx.heights[gsu_ref] = GSU_LINK_TOP + ROOF_UP + 0.9
+
+    # the main block: six storeys over a glazed ground storey
+    vm = gsu_mugar_vol(v0, v0.key, main_xy, 0.0, MUGAR_TOP, MUGAR_LEVELS, (B_SERT, B_LOBBY, MUGAR_BAY))
+    top = max(top, build_volume(mesh, vm, ctx, exclude, rng))
+    yg = storey_lines(vm, -0.2, eave)[1] + 0.3   # the forward block's upper walls start 0.3 below
+    # the forward block: five storeys on the frame over a recessed ground storey (solid on the Comm
+    # Ave face, glazed east and west)
+    vf = gsu_mugar_vol(v0, v0.key + "#fwd", fwd_xy, yg, MUGAR_TOP, MUGAR_LEVELS - 1, (B_SERT, B_SERT, MUGAR_BAY), ground=False)
+    top = max(top, build_volume(mesh, vf, ctx, exclude, rng))
+    vg = gsu_mugar_vol(v0, v0.key + "#g", to_xy(ground), 0.0, yg - ROOF_UP, 1, (B_GSU_2, B_GSU_2, MUGAR_BAY),
+                       ground=False, facing=(B_GSU_2, B_LOBBY), parapet=0.0)
+    build_volume(mesh, vg, ctx, exclude, rng)
+    # the set-back penthouse (filed "+P"; plain concrete, no plant seen from the street)
+    pw0, pw1 = wm + MUGAR_PH_SET, wm + MUGAR_PH_SET + MUGAR_PH_DEPTH
+    spans = [gsu_mugar_span(main, pw0 + (pw1 - pw0) * t / 8) for t in range(9)]
+    vp = None
+    if all(spans):
+        pu0, pu1 = max(s[0] for s in spans) + MUGAR_PH_SET, min(s[1] for s in spans) - MUGAR_PH_SET
+        if pu1 - pu0 > 8.0:
+            ph = [(pu0, pw0), (pu1, pw0), (pu1, pw1), (pu0, pw1)]
+            vp = gsu_mugar_vol(v0, v0.key + "#ph", to_xy(ph), eave, MUGAR_PH_TOP - 0.4 - ROOF_UP, 1,
+                               (B_GSU_2, B_GSU_2, MUGAR_BAY), ground=False, parapet=0.4)
+            vp.use = "none"
+            tp = build_volume(mesh, vp, ctx, exclude, rng)
+            top = max(top, tp)
+            gsu_slab_ring(mesh, gsu_edges(vp.rings[0], ctx, exclude), tp - 0.3, tp, 0.15)   # coping
+    if gsu_h is not None:
+        ctx.heights[gsu_ref] = gsu_h
+
+    # the frame: deep piers on every bay line of the open walls, from the ground to the parapet top
+    # (under the forward block they stand free, carrying it)
+    hid_m = lambda p: in_fwd(p)
+    hid_f = lambda p: in_main(p)
+    wm_walls = gsu_mugar_walls(vm, hid_m)
+    wf_walls = gsu_mugar_walls(vf, hid_f)
+    y_beam = eave + MUGAR_PARAPET - 0.35
+    gsu_mugar_piers(mesh, wm_walls, -0.2, y_beam, hid_m)
+    gsu_mugar_piers(mesh, wf_walls, -0.2, y_beam, hid_f)
+    for v in (vm, vf):   # and the frame's top beam along the parapet, flush with the piers' faces
+        ed = gsu_edges(v.rings[0], ctx, exclude)
+        hid = hid_m if v is vm else hid_f
+        gsu_slab_ring(mesh, ed, y_beam, eave + MUGAR_PARAPET, MUGAR_PIER_D,
+                      skip=lambda e, hid=hid: hid(((e[0][0] + e[1][0]) / 2 + e[2][0], (e[0][1] + e[1][1]) / 2 + e[2][1])))
+    # the forward block's floor-edge bands ("balcony edges"), the deepest at the soffit
+    ef = gsu_edges(vf.rings[0], ctx, exclude)
+    skip_f = lambda e: hid_f(((e[0][0] + e[1][0]) / 2 + e[2][0], (e[0][1] + e[1][1]) / 2 + e[2][1]))
+    ysf = storey_lines(vf, yg - 0.3, eave)
+    gsu_slab_ring(mesh, ef, ysf[0] - 0.6, ysf[0] + 0.35, MUGAR_BAND_D + 0.1, skip=skip_f)
+    for y in ysf[1:-1]:
+        gsu_slab_ring(mesh, ef, y - 0.12, y + 0.3, MUGAR_BAND_D, skip=skip_f)
+
+    # close up: slot reveals on every slot storey; mullions on the glazed lobby storeys
+    gsu_mugar_reveals(mesh, vm, hid_m)
+    gsu_mugar_reveals(mesh, vf, hid_f)
+    # the entrance from the Comm Ave entry courtyard (the main block's south face east of the
+    # forward block): door sets in the middle of its open part. (The east entry from Campus Walk
+    # is not placed: OSM has the Redstone Building against most of the east face, and where the
+    # door is is not surveyed.)
+    doors = []
+    for F, nt, _, _ in wm_walls:
+        L, e2, nrm, P = F
+        if nrm[0] * en[0] + nrm[1] * en[1] < -0.9:           # south-facing: the courtyard
+            a = P(0.0, 0.0, 0.0)
+            # the open part of the face starts at the forward block's east wall
+            s_open = 0.0
+            for k in range(1, 200):
+                c = P(L * k / 200, 0.0, 1.0)
+                if not in_fwd((c[0], -c[2])):
+                    s_open = L * k / 200
+                    break
+            doors.append((F, (s_open + L) / 2))
+    keep_clear = []
+    for F, sc in doors:
+        L, e2, nrm, P = F
+        nt = max(1, round(L / MUGAR_BAY))
+        tile = L / nt
+        b0 = max(0, min(nt - MUGAR_DOORS, int(round(sc / tile - MUGAR_DOORS / 2))))
+        for m in range(MUGAR_DOORS):   # one pair of glass doors in each bay, between the piers
+            uc = (b0 + m + 0.5) * tile
+            gsu_doors(mesh, F, uc, hw=tile / 2 * (1 - MUGAR_PIER_PX / TEX_W) - 0.25, ht=3.0)
+            c = P(uc, 0.0, 0.0)
+            keep_clear.append((c[0], -c[2], tile / 2))
+    for v in (vm, vg):
+        recs = lmb_volume_storeys(v, ctx, exclude)
+        lmb_curtain(mesh.detail, recs, "lmb_frame_dark", full=1, d=0.16, mw=0.05, upper=False, keep_clear=keep_clear)
+    return max(top, eave + MUGAR_PARAPET)
+
+
 # ---- George Sherman Union (Sert, Jackson & Gourley, 1963) -------------------------------------
 # Massing from the OSM outline (way/130209090), which is orthogonal in the frame of its Comm Ave
 # edge: u runs east along that edge from its west end, w runs north (into the building).
-#   main block  u 0..61.3, w 0..64.1   four storeys, 16.2 m to the parapet (OSM; the facade survey
-#                                       counts 4 storeys at ~4 m with a taller ground storey)
+#   main block  u 0..61.3, w 0..64.1   five storeys above grade, 18.3 m to the parapet: BU's filing
+#                                       is B+5 at 60 ft (READ, IMPNF; OPEN-ITEMS (g)1), which wins
+#                                       over OSM's 16.2 m and the facade survey's 4-level count
 #   east link   u 61.3..84.6           two storeys, stepping down to Mugar (survey: "steps down to a
 #                                       lower block adjoining Mugar")
 #   north wedge w 64.1..80.6           one storey toward Bay State Road and the river, its roof a
@@ -7119,27 +7423,35 @@ def landmark_modern(mesh, b, ctx, rng, vols, glass_ground=True):
 # The Comm Ave front (7 structural bays, survey) is stepped (survey, medium confidence): a LOWER
 # west wing (bays 1-2, three storeys), the entrance zone (bays 3-5, four storeys) whose upper floors
 # oversail a glazed ground floor recessed 4.5 m behind a colonnade, and a TALLER east block (bays
-# 6-7, four tall storeys). The flanking blocks come forward to the building line at ground level;
-# behind them (from w = GSU_FLANK_W) the main block runs back at four storeys. Projecting concrete
+# 6-7, five storeys). The flanking blocks come forward to the building line at ground level;
+# behind them (from w = GSU_FLANK_W) the main block runs back at five storeys. Projecting concrete
 # floor bands and piers over deep-set ribbon windows; coarse exposed-aggregate concrete.
 # The signature feature is a deep concrete brise-soleil: vertical fins about a metre deep with one
 # diagonal slab per storey running from the foot of one fin to the head of the next, a field of
 # dark triangular voids in front of the recessed glazing. Which elevation carries it and how much
 # is not resolved (survey); it is placed by the GSU_BRISE_* constants below.
 GSU_LINK_U, GSU_BACK_W, GSU_RECESS = 61.35, 64.1, 4.5
+GSU_LINK_TOP = 2 * 3.6 + 0.7             # Volume.top of the two-storey east link (as built, (g)7)
 GSU_WEST_BAYS, GSU_EAST_BAYS = 2, 2      # bays of the west wing and the east block on the front
 GSU_FLANK_W = 26.0                       # depth of the stepped front blocks (m back from the front)
 GSU_WEST_TOP, GSU_WEST_LEVELS = 11.1, 3  # west wing: eave 11.6, parapet to 12.4
-GSU_EAST_TOP, GSU_EAST_LEVELS = 17.2, 4  # east block: eave 17.7, parapet to 18.6
+# east block: eave 18.4, parapet to 19.3. ESTIMATE: the filed 60 ft is taken as the main body's
+# parapet; the survey's "taller block to the east" (medium confidence) is kept as a 1 m step.
+GSU_EAST_TOP, GSU_EAST_LEVELS = 17.9, 5
 GSU_BRISE_FACE = "south"                 # elevation carrying the brise-soleil: south/north/east/west
 GSU_BRISE_BLOCKS = ("entrance", "east")  # which of the front blocks (west, entrance, east, back)
 GSU_BRISE_FINS_PER_BAY = 5               # fin spacing = bay / 5, about 1.7 m
 GSU_BRISE_DEPTH = 1.0                    # how far the fins and slabs stand off the wall (m)
 GSU_BANNERS = 5                          # crimson banners over the doors; 0 removes them
 GSU_BANNER_W, GSU_BANNER_H, GSU_BANNER_PITCH = 1.3, 2.6, 2.3
-GSU_Y_GROUND = 4.8          # top of the tall ground storey (model y, metres)
-GSU_TOP = 14.9              # Volume.top of the upper block: eave 15.4, parapet to 16.2
+GSU_LEVELS = 5              # storeys above grade (filed B+5, READ)
+GSU_TOP = 17.0              # Volume.top of the main block: eave 17.5, parapet to 18.3 = 60 ft (filed)
 GSU_PARAPET = 0.8
+# Top of the tall ground storey (model y, metres): the back block's first storey line as
+# storey_lines() draws it (a ground storey 1.25 x the mean, from y = -0.2), plus the 0.3 m the
+# entrance block's walls start below their base, so the entrance zone's upper storeys and floor
+# bands line up with the main block's: 4.53 m for five storeys to the 17.5 m eave.
+GSU_Y_GROUND = 0.1 + min(5.0, (GSU_TOP + ROOF_UP + 0.2) / GSU_LEVELS * 1.25)
 GSU_FACES = {"south": (0, -1), "north": (0, 1), "east": (1, 0), "west": (-1, 0)}  # (u, w) normals
 
 
@@ -7462,7 +7774,7 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
     vwest = vol(v0.key + "#west", to_xy(blocks["west"]), 0.0, GSU_WEST_TOP, GSU_WEST_LEVELS, (B_GSU_4, B_GSU_4, module / 1.5))
     veast = vol(v0.key + "#east", to_xy(blocks["east"]), 0.0, GSU_EAST_TOP, GSU_EAST_LEVELS, (B_GSU_1, B_GSU_1, module), facing=(B_GSU_1, B_GSU_1))
     veast.parapet = 0.9
-    vback = vol(v0.key, to_xy(blocks["back"]), 0.0, GSU_TOP, 4, (B_GSU_1, B_GSU_1, module), facing=(B_GSU_1, B_GSU_1))
+    vback = vol(v0.key, to_xy(blocks["back"]), 0.0, GSU_TOP, GSU_LEVELS, (B_GSU_1, B_GSU_1, module), facing=(B_GSU_1, B_GSU_1))
     for v, name in ((vwest, "west"), (veast, "east"), (vback, "back")):
         top = max(top, build_volume(mesh, v, ctx, exclude, rng))
         if name != "west":
@@ -7481,16 +7793,17 @@ def landmark_gsu(mesh, b, ctx, rng, vols):
     vg.ground = False  # one storey: facing_bands pick glass N/S, concrete E/W
     vg.parapet = 0.0
     top = max(top, build_volume(mesh, vg, ctx, exclude, rng))
-    vu = vol(v0.key + "#entrance", to_xy(blocks["entrance"]), yg, GSU_TOP, 3, (B_GSU_1, B_GSU_1, module), ground_flag=False, facing=(B_GSU_1, B_GSU_1))
+    vu = vol(v0.key + "#entrance", to_xy(blocks["entrance"]), yg, GSU_TOP, GSU_LEVELS - 1, (B_GSU_1, B_GSU_1, module), ground_flag=False, facing=(B_GSU_1, B_GSU_1))
     top = max(top, build_volume(mesh, vu, ctx, exclude, rng))
     dress(vu, "entrance", yg - 0.3, front_fascia=True)
     # the east link to Mugar, two storeys
     if link:
-        vl = vol(v0.key + "#link", to_xy(link), 0.0, 2 * 3.6 + 0.7, 2, (B_GSU_1, B_GSU_3, module), facing=(B_GSU_1, B_GSU_1))
+        vl = vol(v0.key + "#link", to_xy(link), 0.0, GSU_LINK_TOP, 2, (B_GSU_1, B_GSU_3, module), facing=(B_GSU_1, B_GSU_1))
         vl.parapet = 0.9
         top = max(top, build_volume(mesh, vl, ctx, exclude, rng))
         le = gsu_edges(vl.rings[0], ctx, exclude)
-        gsu_slab_ring(mesh, le, yg - 0.45, yg + 0.5, 0.5)
+        yl = storey_lines(vl, -0.2, vl.top + ROOF_UP)[1]  # its own storey line (4.8 m, as built)
+        gsu_slab_ring(mesh, le, yl - 0.45, yl + 0.5, 0.5)
         gsu_slab_ring(mesh, le, vl.top + ROOF_UP, vl.top + ROOF_UP + vl.parapet, 0.5)
         gsu_piers(mesh, le, -0.2, vl.top + ROOF_UP + vl.parapet, bay, depth=0.45)
     # the river-side wing: one glazed storey, its roof a terrace off the second floor
@@ -9571,6 +9884,16 @@ HEIGHT_OVERRIDES.update({
     "way/155291470": STUVI2_TOP,   # StuVi II: B+26, 284 ft (86.6 m) (BU IMP 2012), the more modest of two READ figures
 })
 LANDMARK_FN.update({
+})
+
+# ---- gsu-mugar ----
+LANDMARKS.update({
+})
+HEIGHT_OVERRIDES.update({
+    "way/130209089": MUGAR_TOP,    # Mugar: B+6+P, 114 ft from the Bay State Rd grade; roof 26.5 m here (landmark_mugar)
+})
+LANDMARK_FN.update({
+    "mugar": landmark_mugar,
 })
 
 
