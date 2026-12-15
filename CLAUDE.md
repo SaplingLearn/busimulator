@@ -47,6 +47,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Ground markings | `src/markings.js` |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
+| Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
@@ -98,7 +99,10 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
   520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views). The second wave
   (row, apartment and shop types, the east-of-Kenmore sheets, named buildings) added another 12,000
   main and 96,000 detail triangles: Kenmore at 18:00 is now 519,000 triangles and 49 draw calls, the
-  top view 561,000 and 41, the bridge looking east 464,000 and 55. The update loops allocate
+  top view 561,000 and 41, the bridge looking east 464,000 and 55. The third wave (trains, stations,
+  track and wires, street furniture, vehicles, trees, building clutter, people) gave vehicles, people
+  and trains a near and a far version, so the views got lighter: Kenmore at 18:00 486,000 triangles
+  and 47 draw calls, the bridge looking east 431,000 and 53, the top view 539,000 and 37. The update loops allocate
   about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
   30 KB); no frame time is lost to it on a fast machine.
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and

@@ -41,6 +41,7 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
+import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -109,16 +110,6 @@ const ROAD_RANK = {
   tertiary_link: 3, tertiary: 3, secondary_link: 4, secondary: 4, primary_link: 5, primary: 5,
   trunk_link: 6, trunk: 6, motorway_link: 7, motorway: 7,
 };
-
-// ---------------------------------------------------------------------------------------------
-// deterministic per-position randomness (no Math.random: every load looks the same)
-
-function hash01(x, z, salt = 0) {
-  let h = Math.imul(Math.round(x * 10) | 0, 374761393) ^ Math.imul(Math.round(z * 10) | 0, 668265263) ^ Math.imul(salt + 1, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = Math.imul(h ^ (h >>> 15), 2654435761);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 // ---------------------------------------------------------------------------------------------
 // flat geometry builder: indexed triangles with a colour per vertex, all facing up
@@ -564,9 +555,12 @@ export const TREE_LOD = { trunkFar: 900, canopyLod: 900 };
  *  unit icosahedron (about 2.53 vs 2 for a unit octahedron). */
 const FAR_CANOPY_SCALE = 1.12;
 
-function buildTrees(trees) {
-  const count = trees.length >> 1;
-  // unit trunk: base on y = 0, 1 m tall, tapering; unit canopy: a 20-face ball of radius 1
+function buildTrees(data) {
+  // where each tree stands decides its form, size and colour (src/trees-landscape.js)
+  const plan = trees_landscape_plan(data, PALETTE);
+  const count = plan.n;
+  // unit trunk: base on y = 0, 1 m tall, tapering; unit canopy: a 20-face ball of radius 1, bent
+  // into the tree's form (same 20 faces: the forms cost no triangles)
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1, 6, 1, true).translate(0, 0.5, 0).toNonIndexed();
   const canopyGeo = new THREE.IcosahedronGeometry(1, 0);
   const farGeo = new THREE.OctahedronGeometry(FAR_CANOPY_SCALE, 0);
@@ -574,42 +568,37 @@ function buildTrees(trees) {
   // tree's colour in the vertices, and all go into one batch: one draw call for every tree.
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
 
-  const cells = new Map(); // key -> { trunk: [], canopy: [], far: [] } of { m, c }
+  const cells = new Map(); // key -> { trunk: [], canopy: [] } of { m, c, form?, sy? }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), t = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), hsl = { h: 0, s: 0, l: 0 };
+  const up = new THREE.Vector3(0, 1, 0);
   const trunkColor = new THREE.Color(PALETTE.trunk);
   for (let i = 0; i < count; i++) {
-    const x = trees[i * 2], z = trees[i * 2 + 1];
+    const x = plan.x[i], z = plan.z[i];
     const key = cellKey(cellIndex(x), cellIndex(z));
     let cell = cells.get(key);
     if (!cell) cells.set(key, (cell = { trunk: [], canopy: [] }));
-    const height = 5.5 + hash01(x, z, 1) * 5; // total, metres
-    const trunkH = height * (0.34 + hash01(x, z, 2) * 0.1);
-    const radius = height * (0.28 + hash01(x, z, 3) * 0.1);
-    const girth = 0.45 + height * 0.035;
-    const yaw = hash01(x, z, 4) * Math.PI * 2;
-
-    q.setFromAxisAngle(up, yaw);
-    m.compose(t.set(x, 0, z), q, s.set(girth, trunkH + radius * 0.4, girth));
+    const trunkH = plan.trunkH[i], radius = plan.radius[i], girth = plan.girth[i], sy = plan.sy[i];
+    q.setFromAxisAngle(up, plan.yaw[i]);
+    m.compose(t.set(x, 0, z), q, s.set(girth, trunkH + radius * Math.min(sy, 1.2) * 0.4, girth));
     cell.trunk.push({ m: m.clone(), c: trunkColor });
-
-    const squash = 0.95 + hash01(x, z, 5) * 0.35;
-    m.compose(t.set(x, trunkH + radius * squash * 0.8, z), q, s.set(radius, radius * squash, radius));
-    const c = new THREE.Color(PALETTE.canopy[Math.floor(hash01(x, z, 6) * PALETTE.canopy.length) % PALETTE.canopy.length]);
-    c.getHSL(hsl);
-    c.setHSL(hsl.h + (hash01(x, z, 7) - 0.5) * 0.03, hsl.s, THREE.MathUtils.clamp(hsl.l + (hash01(x, z, 8) - 0.5) * 0.08, 0, 1));
-    cell.canopy.push({ m: m.clone(), c });
+    // the canopy: radius scaled, the form's bend applied per vertex in merge()
+    m.compose(t.set(x, trees_landscape_canopyY(plan, i), z), q, s.set(radius, radius, radius));
+    const c = new THREE.Color(plan.color[i * 3], plan.color[i * 3 + 1], plan.color[i * 3 + 2]);
+    cell.canopy.push({ m: m.clone(), c, form: plan.form[i], sy });
   }
 
   const merge = (unit, list) => {
     const src = unit.attributes.position, nrm = unit.attributes.normal, n = src.count;
     const pos = new Float32Array(list.length * n * 3), nor = new Float32Array(list.length * n * 3), col = new Float32Array(list.length * n * 3);
     const v = new THREE.Vector3(), nm = new THREE.Matrix3();
-    list.forEach(({ m: mat, c }, k) => {
+    const bent = { x: 0, y: 0, z: 0 };
+    list.forEach(({ m: mat, c, form, sy }, k) => {
       nm.getNormalMatrix(mat);
       for (let i = 0; i < n; i++) {
         const o = (k * n + i) * 3;
-        v.fromBufferAttribute(src, i).applyMatrix4(mat);
+        v.fromBufferAttribute(src, i);
+        if (form !== undefined) { trees_landscape_canopyVertex(form, v.x, v.y, v.z, sy, bent); v.set(bent.x, bent.y, bent.z); }
+        v.applyMatrix4(mat);
         pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
         v.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
         nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
@@ -638,7 +627,7 @@ function buildTrees(trees) {
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const triangles = count * (tris(trunkGeo) + tris(canopyGeo));
   trunkGeo.dispose(); canopyGeo.dispose(); farGeo.dispose();
-  return { batch, count, triangles };
+  return { batch, count, triangles, plan };
 }
 
 /**
@@ -680,7 +669,7 @@ export function buildGround(data, river = null, options = {}) {
     triangles += 2;
   }
 
-  const trees = buildTrees(data.trees ?? []);
+  const trees = buildTrees(data);
   if (trees.count > 0) {
     group.add(trees.batch);
     drawCalls += 1;
@@ -693,6 +682,7 @@ export function buildGround(data, river = null, options = {}) {
     stats: { drawCalls, triangles, trees: trees.count },
     attribution: data.attribution,
     data,
+    treePlan: trees.plan, // per-tree form, size, colour and pit (src/trees-landscape.js reads it)
   };
 }
 

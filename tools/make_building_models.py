@@ -4753,6 +4753,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
                 ins = offset_ring(r, -2.0)
                 if inset_ok(r, ins):
                     mesh.flat("roof_green", [ins], y_eave + 0.08, True)
+        if blk_on:
+            building_clutter_generic(mesh, v, y_eave)   # building-clutter
     if v.ground and fronts:
         if v.bays:
             avoid = 0.78 if h32(v.key + "d") % 2 else 0.22
@@ -17850,6 +17852,283 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
             taken.append((p, 0.4))
 
 
+# ---- building-clutter: the small things on ordinary buildings (detail wave 3) ------------------------
+# What makes the plain row houses, apartment houses, shops and generic blocks read as lived-in, all on
+# the detail tier (drawn near the camera only) except the mansard chimney stacks, which make the
+# silhouette. Sources: b5 8a Types A-E and "Detail rules across all types", 8b Type B ("brick parapets
+# and chimneys above the limestone range"), facades.json (471-479 north: "Chimney stacks" over the
+# slate mansards); everything else is the plain generic version of a common object, sizes ESTIMATE.
+# Not built, because the survey does not read them on these types: fire escapes (nothing anywhere in
+# refs/survey), window AC units (the sheets read through-wall units only on the terraces east of
+# Kenmore, which landmark_east_sheets already draws), basement window wells (the raised basement's
+# windows stand 0.2 m above the pavement, so there is nothing to sink a well for; the front areaway is
+# the well). Only existing materials, so no draw call is added.
+BUILDING_CLUTTER_PIPE = "trim_metal"     # downspouts and leader heads, painted dark grey (ESTIMATE)
+BUILDING_CLUTTER_METER = "east_ac"       # gas and electric meter boxes, light grey (ESTIMATE)
+BUILDING_CLUTTER_COUNT = {}              # what was placed, by kind (for checking the triangle budget)
+
+
+def building_clutter_n(what, k=1):
+    BUILDING_CLUTTER_COUNT[what] = BUILDING_CLUTTER_COUNT.get(what, 0) + k
+
+
+def building_clutter_pipe(dm, p, eu, nrm, y0, y1, mat=BUILDING_CLUTTER_PIPE):
+    """A downspout on the wall at p (a point on the wall line, outside towards nrm) from a leader head
+    whose top is at y1 down to the pavement at y0. ESTIMATE: a 0.1 m square pipe, a 0.32 x 0.22 x 0.3 m
+    leader head. 16 triangles."""
+    yh = y1 - 0.3
+    if yh - y0 < 0.5:
+        return
+    row_ledge(dm, mat, row_off(p, eu, -0.05), row_off(p, eu, 0.05), nrm, y0, yh, 0.12, top=False, bottom=False)
+    row_ledge(dm, mat, row_off(p, eu, -0.16), row_off(p, eu, 0.16), nrm, yh, y1, 0.22)
+    building_clutter_n("downspouts")
+
+
+def building_clutter_meters(dm, p, eu, nrm, y0=0.0, two=True):
+    """A gas meter on its riser near the foot of a wall and, above it, an electric meter box (plain
+    grey boxes, no marks). ESTIMATE: 0.3 x 0.2 x 0.36 m and 0.3 x 0.14 x 0.4 m."""
+    row_ledge(dm, BUILDING_CLUTTER_METER, row_off(p, eu, -0.15), row_off(p, eu, 0.15), nrm, y0 + 0.3, y0 + 0.66, 0.2,
+              bottom=False)
+    row_ledge(dm, BUILDING_CLUTTER_PIPE, row_off(p, eu, -0.025), row_off(p, eu, 0.025), nrm, y0, y0 + 0.3, 0.11,
+              top=False, bottom=False)
+    if two:
+        row_ledge(dm, BUILDING_CLUTTER_METER, row_off(p, eu, -0.15), row_off(p, eu, 0.15), nrm, y0 + 0.86, y0 + 1.26, 0.14)
+    building_clutter_n("meters")
+
+
+def building_clutter_vent(dm, p, eu, y, h, r=0.06):
+    """A plumbing vent stack through a flat roof (ESTIMATE 0.12 m square, h tall)."""
+    dm.box(BUILDING_CLUTTER_PIPE, p, eu, r, r, y, y + h, top_mat="roof_dark")
+    building_clutter_n("vents")
+
+
+def building_clutter_hatch(dm, p, eu, y, hw=0.42):
+    """A roof hatch: a low curb with a metal lid (ESTIMATE 0.85 m square, 0.5 m tall)."""
+    dm.box("blk_vent", p, eu, hw, hw, y, y + 0.5, top_mat=BUILDING_CLUTTER_PIPE)
+    building_clutter_n("hatches")
+
+
+def building_clutter_skylight(dm, p, eu, y):
+    """A low flat skylight over a stair (ESTIMATE 1.1 x 0.8 m, 0.28 m tall)."""
+    dm.box(BUILDING_CLUTTER_PIPE, p, eu, 0.55, 0.4, y, y + 0.28, top_mat="glass_dark")
+    building_clutter_n("skylights")
+
+
+def building_clutter_spot(rings, p, clear):
+    return poly_contains(rings, p) and min_edge_dist(rings, p) >= clear
+
+
+def building_clutter_eave(v, rim):
+    """Top of a leader head under the eave of a flat-topped wall (build_flat_top's cornice, its bed
+    moulding, or a plain coped parapet)."""
+    if v.cornice:
+        ch = getattr(v, "cornice_h", None) or 0.55
+        lip = getattr(v, "lip", None) or 0.4
+        return rim - ch - (0.22 if lip >= 0.3 and not getattr(v, "blk_off", False) else 0.03)
+    return rim - 0.3
+
+
+def building_clutter_grilles(dm, band, a, b, nrm, y0, y1, nb, units, d=0.14, mat="ord_iron"):
+    """Black steel bars over the raised basement's painted windows (the band already paints a grille
+    behind the glass; these stand proud of the night light so the bars still read after dark): a
+    frame of two returned stiles and two rails, and a bar over each painted bar."""
+    rects = WINDOWS.get(band)
+    if not rects:
+        return
+    x0, py0, x1, py1 = rects[0]
+    h = y1 - y0
+    yb, yt = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    bars = list(range(43, 88, 7))   # the painted bars (paint_ordinary_bands: x = 42..84 step 7, 2 px wide)
+    for i in units:
+        def at(px):
+            return row_off(a, eu, L * (i + px / TEX_W) / nb)
+        for px in (x0 + 1, x1 - 1):
+            row_ledge(dm, mat, row_off(at(px), eu, -0.02), row_off(at(px), eu, 0.02), nrm, yb, yt, d, top=False, bottom=False)
+        for px in bars:
+            dm.wall(mat, row_off(at(px - 1), nrm, d), row_off(at(px + 1), nrm, d), yb, yt)   # a->b runs along eu: faces nrm
+        for y in (yb + 0.04, yt - 0.04):
+            row_ledge(dm, mat, at(x0 + 1), at(x1 - 1), nrm, y - 0.02, y + 0.02, d + 0.005, bottom=False, ends=False)
+        building_clutter_n("grilles")
+
+
+def building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat):
+    """Row houses (b5 8a Types A, C, D; 8b Type B; 8c): a downspout at the start of the street front
+    and of the longest exposed rear or side wall, meters at the foot of the rear, bars over the front
+    basement windows, and on the flat roofs a hatch, a vent stack and on some a skylight per house,
+    and low coped party walls between the houses and along the shared edges; chimney stacks on the
+    mansards."""
+    o = v.ord
+    dm = mesh.detail
+    pat = o.get("pat") or {}
+    r = random.Random(h32(v.key + "|clutter"))
+    rings = v.rings
+    mansard = not flat
+    nwin = o.get("nwin") or 0
+    covered = {u for hs in o.get("houses") or () for u0, u1 in hs["bows"] for u in range(u0, u1)}
+    # ---- walls: a downspout at the start of the street front (one per party line along the row),
+    # one on the longest other exposed wall, meters at the foot of that wall when it is the rear
+    if main is not None and 0 not in covered and nwin and main["L"] >= 4.0:
+        a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        y1 = (ys[-1] - 0.47) if mansard else (rim - v.cornice_h - 0.1)
+        building_clutter_pipe(dm, row_off(a, eu, 0.15), eu, nrm, (ys[1] + 0.18) if o["shop"] else 0.0, y1)
+    walls = [e for e in info if not e["party"] and e["outer"] and e is not main and e["L"] >= 3.0]
+    if walls:
+        e = max(walls, key=lambda x: x["L"])
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        building_clutter_pipe(dm, row_off(a, eu, 0.15), eu, nrm, 0.0, (y_eave - 0.47) if mansard else building_clutter_eave(v, rim))
+        rear = main is not None and nrm[0] * main["n"][0] + nrm[1] * main["n"][1] < -0.7
+        if rear and L >= 3.5:
+            building_clutter_meters(dm, row_off(b, eu, -0.42), eu, nrm, two=L >= 5.0)
+    # ---- the front basement windows' bars (not the shop fronts, not the houses the sheets describe)
+    if main is not None and not o["shop"] and not pat and nwin and main["L"] >= 4.0:
+        skip = covered | {hs["door"] for hs in o["houses"]}
+        units = [i for i in range(nwin) if i not in skip]
+        building_clutter_grilles(dm, B_ORD_BASE, main["a"], main["b"], main["n"], ys[0], ys[1], nwin, units)
+    # ---- roofs
+    if mansard:
+        # chimney stacks on the party walls, through the slate (facades.json 471-479: "Chimney stacks")
+        for e in info:
+            if e["party"] and e["L"] > 6 and e["outer"]:
+                c = (e["mid"][0] - e["n"][0] * 0.6, e["mid"][1] - e["n"][1] * 0.6)
+                eu = ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"])
+                mesh.box("chimney", c, eu, 0.9, 0.35, y_eave, top + 1.1, top_mat="roof_dark")
+                dm.box("chimney", c, eu, 1.0, 0.43, top + 0.95, top + 1.15, top_mat="roof_dark", bottom=True)
+                for sg in (-1, 1):
+                    dm.box("row_pot", row_off(c, eu, sg * 0.42), eu, 0.12, 0.12, top + 1.15, top + 1.5, top_mat="roof_dark")
+                building_clutter_n("mansard chimneys")
+        return
+    if main is None or not o.get("houses"):
+        return
+    ra, rb, n = main["ra"], main["rb"], main["n"]
+    Lr = dist(ra, rb)
+    eu = ((rb[0] - ra[0]) / Lr, (rb[1] - ra[1]) / Lr)
+    inward = (-n[0], -n[1])
+    yr = y_eave
+
+    def deep(t):
+        p = (ra[0] + (rb[0] - ra[0]) * t + inward[0] * 0.02, ra[1] + (rb[1] - ra[1]) * t + inward[1] * 0.02)
+        D = _ray_hit(rings[0], p, inward, 80.0)
+        return p, (D if D < 80.0 else 0.0)
+
+    def inside(p, D, f, s=0.0):
+        return (p[0] + inward[0] * D * f + eu[0] * s, p[1] + inward[1] * D * f + eu[1] * s)
+    for k, hs in enumerate(o["houses"]):
+        t0, t1 = hs["u0"] / nwin, (hs["u0"] + hs["n"]) / nwin
+        w = (t1 - t0) * Lr
+        tc = (t0 + t1) / 2
+        p, D = deep(tc)
+        if D < 4.0 or w < 3.0:
+            continue
+        # a hatch a little off the house's middle, a vent stack nearer the back, a skylight on some
+        h = inside(p, D, r.uniform(0.38, 0.5), r.uniform(-0.15, 0.15) * w)
+        if building_clutter_spot(rings, h, 1.1):
+            building_clutter_hatch(dm, h, eu, yr)
+        q = inside(p, D, r.uniform(0.65, 0.8), (0.28 if r.random() < 0.5 else -0.28) * w)
+        if building_clutter_spot(rings, q, 0.5):
+            building_clutter_vent(dm, q, eu, yr, r.uniform(0.6, 0.95))
+        if r.random() < 0.35:
+            s = inside(p, D, 0.25, (-0.2 if h[0] * eu[0] + h[1] * eu[1] > p[0] * eu[0] + p[1] * eu[1] else 0.2) * w)
+            if building_clutter_spot(rings, s, 1.0):
+                building_clutter_skylight(dm, s, eu, yr)
+        # the party wall to the previous house of the same building, coped in stone
+        if k > 0:
+            p0, D0 = deep(t0)
+            if D0 > 1.0:
+                c = inside(p0, D0, 0.5)
+                dm.box("chimney_brick", c, inward, D0 / 2 - 0.02, 0.12, yr, rim - 0.12, top_mat="trim_stone")
+                building_clutter_n("party walls")
+    # the half party walls along the shared edges: each house builds its own side, so neighbours of
+    # one height meet in one coped wall and a taller one shows its own above a lower one
+    for ri, (raw, fl) in enumerate(zip(rings, v.edges)):
+        if ri:
+            break
+        m = len(raw)
+        for i in range(m):
+            party, nh, shared = fl[i]
+            if not shared:
+                continue
+            pa, pb = raw[i], raw[(i + 1) % m]
+            L = dist(pa, pb)
+            if L < 2.0:
+                continue
+            ue = ((pb[0] - pa[0]) / L, (pb[1] - pa[1]) / L)
+            nn = right_normal(pa, pb)
+            o1, o2 = -SHARED_INSET, -SHARED_INSET - 0.2
+            a1 = (pa[0] + nn[0] * o1 + ue[0] * 0.02, pa[1] + nn[1] * o1 + ue[1] * 0.02)
+            b1 = (pb[0] + nn[0] * o1 - ue[0] * 0.02, pb[1] + nn[1] * o1 - ue[1] * 0.02)
+            a2 = (pa[0] + nn[0] * o2 + ue[0] * 0.02, pa[1] + nn[1] * o2 + ue[1] * 0.02)
+            b2 = (pb[0] + nn[0] * o2 - ue[0] * 0.02, pb[1] + nn[1] * o2 - ue[1] * 0.02)
+            yt = rim - 0.12
+            dm.wall("chimney_brick", b2, a2, yr, yt)                 # faces into this roof
+            if nh < v.top - 0.05:
+                dm.wall("chimney_brick", a1, b1, yr, yt)             # seen over a lower neighbour
+            row_face(dm, "trim_stone", [row_p3(a1, yt), row_p3(b1, yt), row_p3(b2, yt), row_p3(a2, yt)], (0, 1, 0))
+            building_clutter_n("shared party walls")
+
+
+def building_clutter_typed(mesh, v, info, main, rim, y_eave, front_ids):
+    """The apartment, shop and auto types: a downspout at the start of each of the (up to three)
+    longest exposed rear or side walls that are not street fronts (those carry the shopfronts and
+    showrooms), meters at the foot of the first rear one."""
+    dm = mesh.detail
+    y1 = building_clutter_eave(v, rim)
+    walls = sorted((e for e in info if not e["party"] and e["outer"] and id(e) not in front_ids and e["L"] >= 5.0),
+                   key=lambda x: -x["L"])[:3]
+    metered = False
+    for e in walls:
+        a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        building_clutter_pipe(dm, row_off(a, eu, 0.15), eu, nrm, 0.0, y1)
+        rear = main is not None and nrm[0] * main["n"][0] + nrm[1] * main["n"][1] < -0.7
+        if rear and not metered:
+            building_clutter_meters(dm, row_off(b, eu, -0.5), eu, nrm)
+            metered = True
+
+
+def building_clutter_ordinary(mesh, v, info, fronts, ys, y_eave, rim, top, flat):
+    """Entry point from build_ordinary (after its roof); fronts as street_edges gave them."""
+    main = fronts[0] if fronts else None
+    if v.otype == "row":
+        building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat)
+    else:
+        building_clutter_typed(mesh, v, info, main, rim, y_eave, {id(e) for e in fronts})
+
+
+def building_clutter_generic(mesh, v, y_roof):
+    """Flat roofs of generic blocks that carry nothing yet (no plant, no chimneys): a roof hatch and a
+    few vent stacks, set back from every edge so they stay below the parapet line from the street."""
+    if v.mech or v.chimneys or v.rail or v.terrace or facade_mats(v)[3] == "glass":
+        return
+    rings = v.rings
+    area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
+    if area < 60 or v.top < 4 or v.top > 45:
+        return
+    centre, eu, ev, hu, hv = obb(rings[0])
+    r = random.Random(h32(v.key + "|clutter"))
+    dm = mesh.detail
+    taken = []
+
+    def spot(clear, sep):
+        for _ in range(30):
+            p = (centre[0] + eu[0] * r.uniform(-0.8, 0.8) * hu + ev[0] * r.uniform(-0.8, 0.8) * hv,
+                 centre[1] + eu[1] * r.uniform(-0.8, 0.8) * hu + ev[1] * r.uniform(-0.8, 0.8) * hv)
+            if building_clutter_spot(rings, p, clear) and all(dist(p, q) >= sep for q in taken):
+                taken.append(p)
+                return p
+        return None
+    p = spot(1.6, 0.0)
+    if p:
+        building_clutter_hatch(dm, p, eu, y_roof)
+    for _ in range(min(3, 1 + int(area // 400))):
+        p = spot(1.0, 1.2)
+        if p:
+            building_clutter_vent(dm, p, eu, y_roof, r.uniform(0.55, 0.9))
+
+
 def build_ordinary(mesh, v, ctx, exclude, rng):
     """Walls, street front and roof of a typed volume (see ordinary_configure). Returns its top (m)."""
     o, t = v.ord, v.otype
@@ -17950,6 +18229,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                         mesh.detail.box("chimney", c, eu, 1.0, 0.43, rim + 1.15, rim + 1.35, top_mat="roof_dark", bottom=True)
                         for sg in (-1, 1):
                             mesh.detail.box("row_pot", row_off(c, eu, sg * 0.42), eu, 0.12, 0.12, rim + 1.35, rim + 1.75, top_mat="roof_dark")
+    building_clutter_ordinary(mesh, v, info, fronts, ys, y_eave, rim, top, flat)   # building-clutter
     # the type's street front
     if main and t == "row" and main["L"] >= 4.0:
         top = max(top, ord_row_front(mesh, ctx, v, main, ys, fbands, mat, r, rim))

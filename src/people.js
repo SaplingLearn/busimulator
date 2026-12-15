@@ -13,28 +13,39 @@
 //   - Real shadows when the sun's shadow map is on, blob shadows when it is off (checked twice a
 //     second: the O key flips it).
 //
-// Draw calls: crowd near / far / blob shadows (3), cyclists riders 3 + bikes 2, parked bikes 2,
-// racks 1, benches, planters, dock rows and the repair station 1: at most 12.
+// Draw calls: crowd near / middle / distant / blob shadows (4; the cyclists' riders are people of
+// the same crowd, so they add none), cyclists' bikes 2, parked bikes 2, racks 1, benches,
+// planters, dock rows and the repair station 1: at most 10.
+//
+// Looks: a pool of LOOK_POOL random looks (src/character.js randomLook) shared by slot; around
+// Kenmore Square, where both hotels are, some people pull a wheeled suitcase (withSuitcase). Ridden
+// bikes light their lamps at night (src/bicycle.js BIKE_OPT).
 //
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
-import { createCyclists, createBicycleCrowd, createBikeRacks } from './bicycle.js';
-import { randomLook, compileLook } from './character.js';
+import { createCyclists, createBicycleCrowd, createBikeRacks, people_bikeOptions } from './bicycle.js';
+import { randomLook, compileLook, withSuitcase } from './character.js';
+import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
 import { buildPlaces } from './people-places.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
 // ---- tunables -----------------------------------------------------------------------------
-const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (3,900 triangles, far 560)
+const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (5,200 triangles, middle 640)
+const FAR_DISTANCE = 40;          // m: people beyond this get the distant body (284 triangles)
 const MAX_DISTANCE = 140;         // m: people beyond this are not drawn
 const BIKE_LOD = 14, BIKE_MAX = 150;
 const PARKED_LOD = 16, PARKED_MAX = 90;
 const RACK_MAX = 110;             // m: racks beyond this are not drawn
 const JUMP = 60;                  // m: a focus jump this big warm-starts the street again
 const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
+// Travellers: within this circle (Kenmore Square, the two hotels on it) about this share of the
+// people pull a wheeled suitcase. ESTIMATES.
+const SUITCASE_AT = [-71.0953, 42.3488], SUITCASE_RADIUS = 170, SUITCASE_SHARE = 0.16;
+const NIGHT_LAMPS = 0.5;          // clock.night above which ridden bikes light their lamps
 
 export async function createPeople(ctx) {
   const t0 = performance.now();
@@ -51,16 +62,29 @@ export async function createPeople(ctx) {
 
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
-  const crowd = createCrowd({ capacity: N, lodDistance: LOD_DISTANCE, maxDistance: MAX_DISTANCE, castShadow: shadowsOn, blobShadows: true });
-  crowd.setCount(N);
+  // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1
+  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true });
+  crowd.setCount(N + NB);
   group.add(crowd.object);
-  const looks = [];
-  for (let k = 0; k < LOOK_POOL; k++) looks.push(compileLook(randomLook(seed * 7919 + k * 104729 + 11)));
+  const looks = [], travellers = [];
+  for (let k = 0; k < LOOK_POOL; k++) {
+    const l = randomLook(seed * 7919 + k * 104729 + 11);
+    looks.push(compileLook(l));
+    travellers.push(compileLook(withSuitcase(l, seed * 31 + k)));
+  }
+  const [sux, suz] = toWorld(SUITCASE_AT[0], SUITCASE_AT[1]);
+  const traveller = (i) => {
+    const dx = sim.x[i] - sux, dz = sim.z[i] - suz;
+    if (dx * dx + dz * dz > SUITCASE_RADIUS * SUITCASE_RADIUS) return false;
+    let h = Math.imul(sim.look[i] ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15;
+    return ((h >>> 0) % 1000) < SUITCASE_SHARE * 1000;
+  };
   const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
-  const cyclists = createCyclists({ capacity: NB, lodDistance: BIKE_LOD, castShadow: shadowsOn });
+  const cyclists = createCyclists({ capacity: NB, lodDistance: BIKE_LOD, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
+  let lampsOn = false;
   group.add(cyclists.object);
   const bShown = new Uint8Array(NB);
   for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
@@ -71,6 +95,7 @@ export async function createPeople(ctx) {
   parkedList.forEach((b, i) => {
     parked.setScale(i, 0.95 + ((i * 37) % 11) / 100);
     parked.park(i, b.x, places.groundY(b.x, b.z), b.z, b.h, b.color, b.dock ? 0 : 0.18 + ((i * 13) % 7) / 30);
+    parked.setOptions(i, people_bikeOptions(i + 7001, !!b.dock));
   });
   parked.setCount(parkedList.length);
   group.add(parked.object);
@@ -155,14 +180,13 @@ export async function createPeople(ctx) {
       const on = st[i] !== 0 && (!cv || cv(sim.x[i], sim.y[i] + 0.9, sim.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       const lk = sim.look[i] % LOOK_POOL;
-      if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
+      if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, traveller(i) ? travellers[lk] : looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
       if (!shown[i]) { crowd.setVisible(i, true); shown[i] = 1; }
       crowd.setTransform(i, sim.x[i], sim.y[i], sim.z[i], sim.hd[i]);
       crowd.setSpeed(i, sim.speed[i]);
       crowd.setPose(i, sim.pose[i]);
       nDrawn++;
     }
-    crowd.update(animDt, c);
 
     // ---- cyclists (culled by hand: the bikes have no distance limit of their own) ----
     for (let i = 0; i < NB; i++) {
@@ -177,7 +201,10 @@ export async function createPeople(ctx) {
       cyclists.setTransform(i, sim.bx[i], places.groundY(sim.bx[i], sim.bz[i]), sim.bz[i], sim.bh[i]);
       cyclists.setSpeed(i, sim.bv[i]);
     }
-    cyclists.update(animDt, c);
+    const lamps = (c.clock.night ?? 0) > NIGHT_LAMPS;
+    if (lamps !== lampsOn) { cyclists.setLights(lamps); lampsOn = lamps; }
+    crowd.update(animDt, c);      // walkers and riders
+    cyclists.update(animDt, c);   // the bikes, cranks in step with their riders
     parked.update(0, c);
     if (Math.hypot(camPos.x - rackX, camPos.z - rackZ) > 8) updateRacks();
 
@@ -190,11 +217,11 @@ export async function createPeople(ctx) {
     if (shadowsOn) { hideBlobs(crowd.object); hideBlobs(cyclists.object); }
 
     // ---- stats ----
-    const ci = crowd.info, ri = cyclists.riders.info, bi = cyclists.bikes.info, pi = parked.info;
-    nTris = ci.near * ci.trianglesNear + ci.far * ci.trianglesFar + ri.near * ri.trianglesNear + ri.far * ri.trianglesFar
+    const ci = crowd.info, bi = cyclists.bikes.info, pi = parked.info;
+    nTris = ci.near * ci.trianglesNear + ci.far * ci.trianglesFar + ci.distant * ci.trianglesDistant
       + bi.near * bi.trianglesNear + bi.far * bi.trianglesFar + pi.near * pi.trianglesNear + pi.far * pi.trianglesFar
       + (nRacks ? nRacks * racks.object.geometry.index.count / 3 : 0);
-    nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.shadows && !shadowsOn ? 1 : 0) + (ri.near ? 1 : 0) + (ri.far ? 1 : 0) + (ri.shadows && !shadowsOn ? 1 : 0)
+    nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.distant ? 1 : 0) + (ci.shadows && !shadowsOn ? 1 : 0)
       + (bi.near ? 1 : 0) + (bi.far ? 1 : 0) + (pi.near ? 1 : 0) + (pi.far ? 1 : 0) + (nRacks ? 1 : 0) + 1;
     msAcc += performance.now() - tStart;
     if (++msN >= 30) { ms = msAcc / msN; msAcc = 0; msN = 0; }

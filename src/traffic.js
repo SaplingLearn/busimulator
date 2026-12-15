@@ -15,11 +15,14 @@
 // (KIND.train, two per train, from the transit schedule), and the parked cars near the focus
 // (KIND.car, velocity 0).
 //
-// Draw calls: 7 vehicle types (instanced, per-instance paint, lamps in the shader) + 1 headlight
-// pools + 3 signal hardware = 11 at most. Parked cars reuse the vehicle meshes.
+// Draw calls: 1 vehicle batch (src/vehicles.js createVehicleBatch, one multi-draw call: the
+// detailed NEAR models of every vehicle within DRAW.nearShare of the building-detail distance, and
+// the FAR models of the rarer types) + the FAR sedans, hatchbacks and SUVs (instanced,
+// per-instance paint, lamps in the shader; the other types' meshes take only what overflows the
+// batch) + 1 headlight pools + 3 signal hardware. Parked cars use the same meshes.
 import * as THREE from 'three';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT } from './traffic-sim.js';
-import { buildVehicleGeometry, buildArticRearGeometry, createVehicleMaterial, createPoolMesh } from './vehicles.js';
+import { buildVehicleGeometry, buildArticRearGeometry, createVehicleMaterial, createPoolMesh, createVehicleBatch, vehicleVariantBits, NEAR_ARTIC_FRONT, BATCH_FAR_FROM, BATCH_FAR0 } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { KIND } from './obstacles.js';
 import { enableShadows } from './daynight.js';
@@ -29,6 +32,10 @@ export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE
 // ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
 export const DRAW = {
   vehicleDistance: 620,     // m from the camera
+  nearShare: 0.3,           // detailed (NEAR) models this near: share of the quality preset's
+                            // building-detail distance (low 27 m, medium 42, high 66, ultra 96)
+  batchCap: 260,            // vehicles in the batch at most (NEAR first come first served); the
+                            // rest are drawn by the per-type InstancedMeshes
   poolDistance: 170,        // headlight pools this near
   obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
@@ -81,6 +88,8 @@ export async function createTraffic(ctx) {
     group.add(m);
     return m;
   });
+  const vbatch = createVehicleBatch(mat.userData.uniforms, DRAW.batchCap);
+  group.add(vbatch.mesh);
   enableShadows(group, { cast: true, receive: true });
   const pools = createPoolMesh(320);
   group.add(pools.mesh);
@@ -220,7 +229,10 @@ export async function createTraffic(ctx) {
   }
 
   const counts = new Int32Array(TYPES.length);
+  let nearNow = false; // the vehicle being put is within the NEAR distance
   function put(t, x, z, h, ci, br, bi = 0, vr = 0, sz = 1) {
+    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, z, h, paint[ci], br, paint[bi], vr)) return; }
+    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, z, h, paint[ci], br, paint[bi], vr, sz)) return;
     if (counts[t] >= meshes[t].instanceMatrix.count) return;
     const m = meshes[t], k = counts[t]++;
     const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
@@ -239,6 +251,8 @@ export async function createTraffic(ctx) {
     mat.userData.uniforms.uBlink.value = (ctx.clock.seconds % 0.9) < 0.45 ? 1 : 0; // hazard lights
     pools.material.uniforms.uNight.value = night;
     counts.fill(0);
+    vbatch.begin();
+    const nd = (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare, N2 = nd * nd;
     let np = 0;
     const pa = pools.iA.array, pb = pools.iB.array;
     const n = sim.count;
@@ -248,10 +262,12 @@ export async function createTraffic(ctx) {
       if (d2 > D2) continue;
       const t = sim.type[i];
       if (!visible(x, z, sim.len[i] / 2 + 1) || underDeck(i)) continue;
+      nearNow = d2 < N2;
+      const vb = t >= BUS ? 1 << sim.variant[i] : vehicleVariantBits(t, i); // variant bits (src/vehicles.js)
       if (t === ARTIC) {
-        put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i], ARTIC_FRONT / TYPES[BUS].len);
-        put(ARTIC, sim.x2[i], sim.z2[i], sim.h2[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i]);
-      } else put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], sim.variant[i]);
+        put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], vb, ARTIC_FRONT / TYPES[BUS].len);
+        put(ARTIC, sim.x2[i], sim.z2[i], sim.h2[i], sim.color[i], sim.brake[i], sim.band[i], vb);
+      } else put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], vb);
       if (night > 0.02 && d2 < PD2 && np < 320) {
         const o = np * 4;
         pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
@@ -262,12 +278,14 @@ export async function createTraffic(ctx) {
     }
     const PK2 = P.drawDistance ** 2;
     for (let k = 0; k < park.n; k++) {
-      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z;
-      if (dx * dx + dz * dz > PK2) continue;
+      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      if (d2 > PK2) continue;
       const t = park.type[k];
-      if (counts[t] >= meshes[t].instanceMatrix.count || !visible(x, z, 3)) continue;
-      put(t, x, z, park.h[k], park.color[k], -1);
+      nearNow = d2 < N2;
+      if ((!nearNow && t < BATCH_FAR_FROM && counts[t] >= meshes[t].instanceMatrix.count) || !visible(x, z, 3)) continue;
+      put(t, x, z, park.h[k], park.color[k], -1, 0, vehicleVariantBits(t, k + 4096));
     }
+    vbatch.end();
     drawCalls = 0; tris = 0;
     for (let t = 0; t < TYPES.length; t++) {
       const m = meshes[t];
@@ -275,6 +293,7 @@ export async function createTraffic(ctx) {
       m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.userData.brake.needsUpdate = true; m.userData.extra.needsUpdate = true;
       if (counts[t]) { drawCalls++; tris += counts[t] * m.userData.tris; }
     }
+    if (vbatch.count) { drawCalls++; tris += vbatch.triangles; }
     pools.geometry.instanceCount = np;
     pools.iA.needsUpdate = true; pools.iB.needsUpdate = true;
     if (np) { drawCalls++; tris += np * 4; }
@@ -341,7 +360,7 @@ export async function createTraffic(ctx) {
   return {
     update, reset, sim, vehicles, group, hardware,
     get parked() { return park.n; },
-    stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
-    info: () => ({ vehicles: sim.count, parked: park.n, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
+    stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${vbatch.near} detailed, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
+    info: () => ({ vehicles: sim.count, parked: park.n, near: vbatch.near, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
   };
 }

@@ -41,6 +41,7 @@ import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
 import { TREE_LOD } from './ground.js';
 import { TRANSIT_LOD } from './transit.js';
+import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
 import { createOccluders, OCC } from './occlusion.js';
 
@@ -59,6 +60,8 @@ export const TUNABLES = {
     'transit-detail': { far: TRANSIT_LOD.detailFar },    // 450: fence bars, railings, roof ribs
     'transit-pole': { far: TRANSIT_LOD.poleFar },        // 800: 0.26 m overhead poles
     'transit-wire': { far: TRANSIT_LOD.wireFar },        // never: 1-pixel lines, cost nothing
+    'transit-station': { far: STATIONS_LOD.near, always: true },       // 130: platform furniture, close-up only
+    'transit-station-lamp': { far: STATIONS_LOD.lamps, always: true }, // 300: shelter lamp lenses, at night
     // the buildings' detail tier (frames, sills, door surrounds; src/buildings.js). `far` is set
     // by the quality preset (src/main.js QUALITY); `always`: applies without fog too, so the
     // fog-free ?view=top overview does not draw every sill on campus

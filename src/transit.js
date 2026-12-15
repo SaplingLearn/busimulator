@@ -10,7 +10,7 @@
 // the station name boards, which are plain text drawn into a small canvas (white on dark green,
 // no roundel, no agency name).
 //
-// Draw calls (6):
+// Draw calls (7):
 //   transit-static       every fixed opaque part: ballast, ties, rails, platforms, shelters,
 //                        fences, barriers, poles, portal cut, tunnel mouth. A ChunkedBatch (src/chunks.js):
 //                        one geometry per grid cell and distance class, one multi-draw call
@@ -19,8 +19,17 @@
 //   transit-signs        the station name boards
 //   transit-wires        contact and messenger wires, droppers, stays (1-pixel lines, which read
 //                        at the low render resolution where thin geometry would vanish)
+//   transit-station-lamps  the shelter lamps' lit lenses, at night and near the camera only
+//                        (the stations wave 3 block); not counted in the 6
+//   transit-near         close-up track and overhead hardware within tens of metres of the camera
+//                        (rail feet, tie plates, spikes, switch parts, cantilevers, insulators,
+//                        wire tubes), one BatchedMesh (one multi-draw call, none when nothing is
+//                        near): track-wires wave 3, TrackWiresNear
 //   transit-trains       every train section, one BatchedMesh (one multi-draw call): the Type 8
-//                        style lead car's three sections and the Type 7 style trailer's two
+//                        style lead car's three sections and the Type 7 style trailer's two;
+//                        each section far, near (within TRAINS_NEAR of the camera: trucks,
+//                        doors, lamps, pantograph...) or near with its doors open at a stop, and
+//                        lit at night by its own lamp codes (see "trains wave 3")
 //
 // The open cut: the world's ground is one flat plane that writes depth at y = 0 (ground.js), so
 // nothing below it shows. The cut mask is drawn right after that plane (renderOrder) and pushes
@@ -98,6 +107,16 @@ export const TRANSIT_COLORS = {
   crossingWalk: 0xd3cfc5,  // walkway crossings: concrete (surface ESTIMATE)
   flangeway: 0x2b2a28,
   flangewayWall: 0x5d5a55,
+  // track-wires wave 3 (close-up track and overhead hardware; colours ESTIMATE unless noted)
+  railWeb: 0x52483f,       // the rail's web, in the head's shade
+  tiePlate: 0x45413d,      // steel tie plates (survey READ: timber ties with tie plates and spikes)
+  spike: 0x34312e,
+  frog: 0x5f5953,          // the frog casting at a switch
+  switchMachine: 0x5a6064, // a plain grey box, no markings
+  poleBand: 0x7b8083,      // the clamp band where the arm meets the pole, the pole cap
+  basePlate: 0x7f8487,
+  insulator: 0x6e5a4c,     // brown glazed insulators
+  sectionInsulator: 0x3b3d3f,
   glass: 0xa9c6c0,
   chainLink: 0x2b2f30,
   // train
@@ -281,6 +300,907 @@ function transit_ground_pier(B, x, y, z, tx, tz, c) {
   B.quad(pt(-1, -1, y1), pt(1, -1, y1), pt(1, 1, y1), pt(-1, 1, y1), c);
 }
 
+// ---- stations wave 3 ------------------------------------------------------------------------
+// Close-up furniture and finish on the six surface stops, on top of what the stop loop in
+// buildTransit draws (refs/survey/b5/06-transit.md, 11-second-pass-transit-and-street.md section 1,
+// OPEN-ITEMS (c)): edge nosing and kerb joints, ramp handrails, bench arms and slats, leaning
+// rails, litter and recycling bins, blank information panels, blank sign blades, Amory and
+// Babcock's countdown screens and call boxes, shelter lamps, gutters, fascias and downpipes, and
+// mullions on Blandford's small shelters.
+//
+// Drawn only near the camera: everything is one distance class, 'transit-station', inside the
+// transit-static batch (no extra draw call), one piece per platform so each platform switches off
+// on its own. The lit lenses of the shelter lamps are a second small batch,
+// 'transit-station-lamps' (unlit, like citylights' lenses), shown only at night
+// (stationsNight(clock.night), from main.js); by day an unlit grey diffuser in the static batch
+// stands in for them. citylights.js already puts the platforms' pools of light on the deck.
+// Solid pieces (bins, panels, sign posts, call boxes, ramp handrails) are returned as thin
+// collision walls and added to transit.walls.
+//
+// Kept from the survey: BU East / BU Central's red frames, dark green screens and grey roofs,
+// Amory / Babcock's white frames and neutral panels, the painted band and pale lip with no
+// truncated domes, Blandford's "no signage showing the station name" (READ: no sign blade there),
+// Packard's Corner's outbound platform with "no fence, no amenities at all" (READ: nothing added
+// on it), benches one per 200 ft (READ: no extra benches). Not added: fare equipment (no source
+// has fares collected on these surface platforms) and any new fence (west of the BU Bridge the
+// fence is a CONFLICT: the built chain link stays as it is). Every size here is an ESTIMATE;
+// signs, screens and panels are blank, with no lettering or marks.
+
+/** Distance limits, metres to the nearest point of a platform's box (src/culling.js). */
+export const STATIONS_LOD = { near: 130, lamps: 300 };
+
+const STATIONS_COLORS = {
+  nosing: 0x9d9a92,     // precast edge nosing
+  joint: 0x7f7c75,      // joints between the kerb units of the platform face
+  steel: 0x3a3d40,      // bench arms, lamp housings, brackets: dark painted steel
+  lean: 0x5b6064,       // leaning rail
+  slat: 0x22502d,       // gaps between the bench slats (a darker bench green)
+  binTrash: 0x2e3133,   // generic litter bin, dark charcoal (bins are NOT RESOLVED in the survey)
+  binRecycle: 0x3d5f7c, // generic recycling bin, plain blue, no marks
+  binLid: 0x1c1e20,
+  binSlot: 0x0b0c0d,
+  panelFace: 0xe3e5e0,  // blank map / information panel
+  panelBack: 0x5f6468,
+  blade: 0x1f4d36,      // blank sign blade, the name boards' dark green
+  pylon: 0x2f3234,
+  screen: 0x121417,     // blank countdown screen
+  callBox: 0x80868a,
+  callFace: 0x2a2d30,
+  lensDay: 0xd5d8d2,    // lamp diffuser by day
+  lensNight: 0xeef3ff,  // and lit (citylights GLOW.colors.platform)
+  gutter: 0x8f9497,
+};
+
+/**
+ * What each stop gets, per platform side (+1 outbound, -1 inbound). nosing: a precast edge
+ * nosing (the rebuilt raised platforms only; Blandford and Packard's Corner are kerbs).
+ */
+const STATIONS_SIDE_FULL = { bins: 2, panel: true, pylon: true };
+const STATIONS_SIDE_2021 = { bins: 2, panel: true, pylon: true, callBox: true, screen: true };
+const STATIONS_STOPS = {
+  blandford: { nosing: false, sides: { 1: { bins: 1 }, [-1]: { bins: 1 } } },       // makeshift
+  'bu-east': { nosing: true, sides: { 1: STATIONS_SIDE_FULL, [-1]: STATIONS_SIDE_FULL } },
+  'bu-central': { nosing: true, sides: { 1: STATIONS_SIDE_FULL, [-1]: STATIONS_SIDE_FULL } },
+  // 2021: "countdown clocks, screens, call boxes, benches, lighting, maps, wayfinding" (READ)
+  amory: { nosing: true, sides: { 1: STATIONS_SIDE_2021, [-1]: STATIONS_SIDE_2021 } },
+  babcock: { nosing: true, sides: { 1: STATIONS_SIDE_2021, [-1]: STATIONS_SIDE_2021 } },
+  // inbound only: a freestanding sign post (ESTIMATE, low); the outbound platform has nothing
+  packards: { nosing: false, sides: { [-1]: { pylon: true } } },
+};
+
+/** A box in a stop's local frame W(a, d, y): a along the line, d across, y up. */
+function stations_box(B, W, a0, a1, d0, d1, y0, y1, c, bottom = false) {
+  const p000 = W(a0, d0, y0), p100 = W(a1, d0, y0), p110 = W(a1, d1, y0), p010 = W(a0, d1, y0);
+  const p001 = W(a0, d0, y1), p101 = W(a1, d0, y1), p111 = W(a1, d1, y1), p011 = W(a0, d1, y1);
+  B.quad(p000, p100, p101, p001, c); B.quad(p100, p110, p111, p101, c);
+  B.quad(p110, p010, p011, p111, c); B.quad(p010, p000, p001, p011, c);
+  B.quad(p001, p101, p111, p011, c);
+  if (bottom) B.quad(p000, p010, p110, p100, c);
+}
+
+/**
+ * Builds the wave-3 station pieces. env: the closures of buildTransit (L, D, P, H, strip, col).
+ * Returns { parts (for the transit-static ChunkedBatch), lampMesh, walls, setNight, stats }.
+ */
+function stations_build({ L, D, P, H, strip, col }) {
+  const C = Object.fromEntries(Object.entries(STATIONS_COLORS).map(([k, v]) => [k, rgb(v)]));
+  const parts = [], lampParts = [], walls = [];
+  const stats = { triangles: 0, lampTriangles: 0, walls: 0, bins: 0, panels: 0, pylons: 0, lamps: 0 };
+  const q = {};
+
+  for (const st of L.stops) {
+    const cfg = STATIONS_STOPS[st.id] ?? { nosing: false, sides: {} };
+    const E = D.platformEdge, backD = E + st.width;
+    const ph = (s) => (st.ramp > 0 ? st.height * Math.max(0, Math.min(1, Math.min(s - st.s0, st.s1 - s) / st.ramp)) : st.height);
+    const ss = [];
+    for (let s = st.s0; s < st.s1; s += 2) ss.push(s);
+    ss.push(st.s1);
+    if (st.ramp > 0) for (const r of [st.s0 + st.ramp, st.s1 - st.ramp]) if (!ss.includes(r)) ss.push(r);
+    ss.sort((a, b) => a - b);
+
+    for (const side of [1, -1]) {
+      const B = new Builder(), LB = new Builder();
+      const sc = cfg.sides[side] ?? null;
+      const lat = (s, d) => side * (H(s) + d);
+      const frame = (sm) => {
+        L.at(sm, q);
+        const f = { ux: q.tx, uz: q.tz, nx: (q.ox / q.h) * side, nz: (q.oz / q.h) * side, x: q.x, z: q.z, h0: q.h, base: q.y + st.height };
+        f.W = (a, d, y) => [f.x + f.ux * a + f.nx * (f.h0 + d), f.base + y, f.z + f.uz * a + f.nz * (f.h0 + d)];
+        return f;
+      };
+      // a solid footprint (a0..a1 x d0..d1 in frame f) as four thin walls, `top` above the deck
+      const solid = (f, a0, a1, d0, d1, top, name) => {
+        const c = [f.W(a0, d0, 0), f.W(a1, d0, 0), f.W(a1, d1, 0), f.W(a0, d1, 0)];
+        for (let k = 0; k < 4; k++) {
+          const A = c[k], Bp = c[(k + 1) % 4];
+          walls.push({ ax: A[0], az: A[2], bx: Bp[0], bz: Bp[2], base: 0, top: st.height + top, name: `${st.id} ${name}` });
+        }
+      };
+      // a lamp: dark housing under a roof whose underside is at `under`, a diffuser below it
+      const lamp = (W, a, d, under, len) => {
+        stations_box(B, W, a - len / 2, a + len / 2, d - 0.08, d + 0.08, under - 0.07, under, C.steel, true);
+        B.quad(W(a - len / 2 + 0.03, d - 0.055, under - 0.074), W(a + len / 2 - 0.03, d - 0.055, under - 0.074), W(a + len / 2 - 0.03, d + 0.055, under - 0.074), W(a - len / 2 + 0.03, d + 0.055, under - 0.074), C.lensDay);
+        LB.quad(W(a - len / 2 + 0.03, d - 0.055, under - 0.078), W(a + len / 2 - 0.03, d - 0.055, under - 0.078), W(a + len / 2 - 0.03, d + 0.055, under - 0.078), W(a - len / 2 + 0.03, d + 0.055, under - 0.078), C.lensNight);
+        stats.lamps++;
+      };
+      // bench arms (ends and every ~1 m, so nobody lies along it) and slat gaps on the seat
+      const benchDetail = (W, a0, a1, bd) => {
+        const n = Math.max(1, Math.round((a1 - a0) / 1.0));
+        for (let k = 0; k <= n; k++) {
+          const a = a0 + 0.06 + ((a1 - a0 - 0.12) * k) / n;
+          // an open loop: a front upright and a top bar running back
+          B.beam(W(a, bd - 0.16, 0.48), W(a, bd - 0.16, 0.665), 0.025, 0.025, C.steel, false);
+          B.beam(W(a, bd - 0.18, 0.665), W(a, bd + 0.1, 0.665), 0.035, 0.02, C.steel);
+          B.beam(W(a, bd + 0.08, 0.48), W(a, bd + 0.08, 0.665), 0.025, 0.025, C.steel, false);
+        }
+        for (const t of [-0.07, 0.07]) B.quad(W(a0 + 0.02, bd + t - 0.008, 0.483), W(a1 - 0.02, bd + t - 0.008, 0.483), W(a1 - 0.02, bd + t + 0.008, 0.483), W(a0 + 0.02, bd + t + 0.008, 0.483), C.slat);
+      };
+      // a U-section gutter along a, d0..d1 wide, y0 (bottom)..y1 (rim)
+      const gutter = (W, a0, a1, d0, d1, y0, y1) => {
+        B.quad(W(a0, d0, y0), W(a1, d0, y0), W(a1, d1, y0), W(a0, d1, y0), C.gutter);
+        for (const d of [d0, d1]) B.quad(W(a0, d, y0), W(a1, d, y0), W(a1, d, y1), W(a0, d, y1), C.gutter);
+        for (const a of [a0, a1]) B.quad(W(a, d0, y0), W(a, d1, y0), W(a, d1, y1), W(a, d0, y1), C.gutter);
+      };
+      const pipe = (A, Bp) => B.beam(A, Bp, 0.075, 0.075, C.gutter);
+
+      // ---- what stands at the back of the platform already: where new things must not go
+      const blocked = [];
+      for (const sh of st.shelters) {
+        if (sh.side !== side) continue;
+        if (sh.kind !== 'wavy') { blocked.push([sh.s0 - 0.4, sh.s1 + 0.4]); continue; }
+        const c = (sh.s0 + sh.s1) / 2, half = (sh.s1 - sh.s0) / 2, nb = Math.max(2, Math.round((2 * half) / 5.7));
+        for (let k = 0; k <= nb; k++) { const s = c - half + 0.3 + ((2 * half - 0.6) * k) / nb; blocked.push([s - 0.45, s + 0.45]); }
+        blocked.push([c - 2.4, c + 2.4]); // the bench
+      }
+      for (const p of L.poles) if (p.side === side && p.base > 0 && p.s > st.s0 - 1 && p.s < st.s1 + 1) blocked.push([p.s - 0.55, p.s + 0.55]);
+      if (st.cabinet && side === 1) blocked.push([st.s0 + st.ramp + 0.4, st.s0 + st.ramp + 2.0]);
+      if (st.lifts) blocked.push([st.s1 - st.ramp - 3.5, st.s1 - st.ramp - 1.5]);
+      if (st.miniHigh && st.miniHigh.side === side) blocked.push([st.miniHigh.s0 - 0.6, st.miniHigh.rampEnd + 0.6]);
+      const lo = st.s0 + st.ramp + 0.35, hi = st.s1 - st.ramp - 0.35;
+      // the nearest free chainage to `want` (searching toward `dir` first) for a thing `len` long
+      const place = (want, len, dir) => {
+        for (const dd of [dir, -dir]) {
+          for (let k = dd === dir ? 0 : 1; k < 160; k++) {
+            const s = want + dd * k * 0.25, a = s - len / 2, b = s + len / 2;
+            if (a < lo || b > hi) continue;
+            if (blocked.some(([x0, x1]) => b > x0 && a < x1)) continue;
+            blocked.push([a - 0.15, b + 0.15]);
+            return s;
+          }
+        }
+        return null;
+      };
+
+      // ---- platform edge: nosing (rebuilt stops) and kerb-unit joints on the face (all)
+      if (cfg.nosing) {
+        const n0 = E - 0.018, n1 = E + 0.06, yb = -0.05, yt = 0.009;
+        strip(B, ss, (s) => [[lat(s, n0), ph(s) + yb], [lat(s, n0), ph(s) + yt]], C.nosing);
+        strip(B, ss, (s) => [[lat(s, n0), ph(s) + yt], [lat(s, n1), ph(s) + yt]], C.nosing);
+        strip(B, ss, (s) => [[lat(s, n1), ph(s) + 0.002], [lat(s, n1), ph(s) + yt]], C.nosing);
+        strip(B, ss, (s) => [[lat(s, n0), ph(s) + yb], [lat(s, E), ph(s) + yb]], C.nosing);
+      }
+      for (let s = st.s0 + 1.5; s < st.s1 - 0.5; s += 1.5) {
+        const yTop = ph(s) - (cfg.nosing ? 0.055 : 0.012);
+        if (yTop < D.ballastTop + 0.03) continue;
+        const l = lat(s, E - 0.005);
+        B.quad(P(s - 0.007, l, D.ballastTop), P(s + 0.007, l, D.ballastTop), P(s + 0.007, l, yTop), P(s - 0.007, l, yTop), C.joint);
+      }
+
+      // ---- ramp handrails along the back, where the back fence or railing leaves the ramps open
+      if (st.ramp > 0 && (st.back[side] === 'bar' || st.back[side] === 'pipe')) {
+        const rd = backD - 0.1;
+        for (const [ra, rb] of [[st.s0 + 0.15, st.s0 + st.ramp - 0.1], [st.s1 - st.ramp + 0.1, st.s1 - 0.15]]) {
+          for (const s of [ra, (ra + rb) / 2, rb]) B.beam(P(s, lat(s, rd), ph(s)), P(s, lat(s, rd), ph(s) + 0.95), 0.05, 0.05, col.pipeRail, false);
+          for (const y of [0.92, 0.45]) B.beam(P(ra, lat(ra, rd), ph(ra) + y), P(rb, lat(rb, rd), ph(rb) + y), 0.048, 0.048, col.pipeRail);
+          const [ax, , az] = P(ra, lat(ra, rd), 0), [bx, , bz] = P(rb, lat(rb, rd), 0);
+          walls.push({ ax, az, bx, bz, base: 0, top: st.height + 1.0, name: `${st.id} ramp handrail` });
+        }
+      }
+
+      // ---- shelters: bench arms and slats, leaning rails, lamps, gutters, fascias, mullions
+      let firstShelter = null;
+      for (const sh of st.shelters) {
+        if (sh.side !== side) continue;
+        if (!firstShelter || sh.s0 < firstShelter.s0) firstShelter = sh;
+        const f = frame((sh.s0 + sh.s1) / 2), W = f.W, half = (sh.s1 - sh.s0) / 2;
+        if (sh.kind === 'redgreen') {
+          const postD = backD - 0.5, frontD = postD - D.shelterDepth, sd = postD + 0.12;
+          const roofY = (d) => { const u = (postD + 0.35 - d) / (postD + 0.35 - (frontD - 0.25)); return 2.95 + 0.25 * u + 0.16 * Math.sin(Math.PI * u); };
+          benchDetail(W, -2, 2, sd - 0.35);
+          // leaning rails on the back screen either side of the bench
+          for (const m of [-1, 1]) {
+            const a0 = m * 2.4, a1 = m * (half - 0.35);
+            B.beam(W(a0, sd - 0.2, 0.8), W(a1, sd - 0.2, 0.8), 0.08, 0.06, C.lean);
+            for (const a of [a0, a1]) B.beam(W(a, sd - 0.17, 0.8), W(a, sd - 0.04, 0.8), 0.03, 0.03, C.steel);
+          }
+          const dm = (postD + frontD) / 2;
+          for (const a of [-half / 2, half / 2]) lamp(W, a, dm, Math.min(roofY(dm - 0.08), roofY(dm + 0.08)) - 0.05, 1.2);
+          // gutter under the low (back) edge of the curved roof, a downpipe at the east end
+          const rd0 = postD + 0.35, yr = roofY(rd0);
+          gutter(W, -half - 0.3, half + 0.3, rd0 - 0.13, rd0 - 0.01, yr - 0.2, yr - 0.08);
+          pipe(W(-half - 0.15, rd0 - 0.07, yr - 0.2), W(-half - 0.15, rd0 - 0.07, 0.04));
+        } else if (sh.kind === 'canopy') {
+          const postD = backD - 0.4, frontD = postD - 2.2, y0 = 2.9, y1 = 3.05;
+          const dB = postD + 0.25, dF = frontD - 0.15;
+          const under = (d) => y1 - 0.08 + ((y0 - y1) * (dB - d)) / (dB - dF);
+          benchDetail(W, -1.6, 1.6, postD - 0.35);
+          for (const a of [-1.2, 1.2]) lamp(W, a, postD - 1.2, Math.min(under(postD - 1.12), under(postD - 1.28)), 1.0);
+          // a deeper fascia front and back (roof grey), the gutter behind the low front one, and
+          // its downpipe under an arm and down a post
+          for (const [d, y] of [[dF - 0.012, y0], [dB + 0.012, y1]]) B.quad(W(-half, d, y - 0.22), W(half, d, y - 0.22), W(half, d, y + 0.03), W(-half, d, y + 0.03), col.canopyRoof);
+          gutter(W, -half + 0.02, half - 0.02, dF + 0.005, dF + 0.13, y0 - 0.21, y0 - 0.11);
+          const ap = half - 0.4 - 0.13;
+          pipe(W(ap, dF + 0.07, y0 - 0.2), W(ap, postD, y0 - 0.2));
+          pipe(W(ap, postD, y0 - 0.2), W(ap, postD, 0.04));
+        } else if (sh.kind === 'wavy') {
+          const postD = backD - 0.4, frontD = E + 0.35, yT = 3.25;
+          const nb = Math.max(2, Math.round((2 * half) / 5.7)), pitch = (2 * half - 0.6) / nb;
+          const ak = (k) => -half + 0.3 + pitch * k;
+          benchDetail(W, -2, 2, postD - 0.35);
+          for (let k = 0; k < nb; k++) lamp(W, ak(k) + pitch / 2, (postD + frontD) / 2, yT - 0.06, 1.5);
+          // leaning rails between two pairs of posts, toward the ends
+          if (nb >= 4) {
+            for (const k of [1, nb - 2]) {
+              B.beam(W(ak(k) + 0.2, postD - 0.13, 0.8), W(ak(k + 1) - 0.2, postD - 0.13, 0.8), 0.08, 0.06, C.lean);
+              for (const [a, a2] of [[ak(k) + 0.08, ak(k) + 0.2], [ak(k + 1) - 0.08, ak(k + 1) - 0.2]]) B.beam(W(a, postD, 0.8), W(a2, postD - 0.13, 0.8), 0.03, 0.03, C.steel);
+              const sm = (sh.s0 + sh.s1) / 2 + (ak(k) + ak(k + 1)) / 2;
+              blocked.push([sm - pitch / 2, sm + pitch / 2]);
+            }
+          }
+          // downpipes on the back of the two end posts, with a hopper under the roof
+          for (const k of [0, nb]) {
+            stations_box(B, W, ak(k) - 0.09, ak(k) + 0.09, postD + 0.09, postD + 0.25, yT - 0.26, yT - 0.08, C.gutter, true);
+            pipe(W(ak(k), postD + 0.15, yT - 0.26), W(ak(k), postD + 0.15, 0.04));
+          }
+          // Amory / Babcock: a blank countdown screen hung from the roof, across the platform
+          if (sc?.screen) {
+            const a = ak(Math.floor(nb / 2)) + pitch * 0.25, dm = (postD + frontD) / 2;
+            stations_box(B, W, a - 0.06, a + 0.06, dm - 0.55, dm + 0.55, yT - 0.66, yT - 0.3, C.steel, true);
+            for (const s2 of [-1, 1]) B.quad(W(a + s2 * 0.064, dm - 0.5, yT - 0.62), W(a + s2 * 0.064, dm + 0.5, yT - 0.62), W(a + s2 * 0.064, dm + 0.5, yT - 0.34), W(a + s2 * 0.064, dm - 0.5, yT - 0.34), C.screen);
+            for (const d of [dm - 0.4, dm + 0.4]) B.beam(W(a, d, yT - 0.3), W(a, d, yT - 0.06), 0.03, 0.03, C.steel, false);
+          }
+        } else if (sh.kind === 'bus') {
+          const bk = backD - 0.3, fr0 = bk - 1.3, top = 2.3;
+          benchDetail(W, -1.1, 1.1, bk - 0.3);
+          // mullions in the back and end screens
+          for (let k = 1; k < 4; k++) { const a = -half + (2 * half * k) / 4; B.beam(W(a, bk, 0.1), W(a, bk, top - 0.05), 0.045, 0.045, col.busShelter, false); }
+          for (const a of [-half, half]) B.beam(W(a, (bk + fr0 + 0.4) / 2, 0.1), W(a, (bk + fr0 + 0.4) / 2, top - 0.05), 0.045, 0.045, col.busShelter, false);
+          // fascia round the flat roof
+          const r0 = bk - 1.425 - 0.012, r1 = bk + 0.125 + 0.012, ra = half + 0.112;
+          for (const d of [r0, r1]) B.quad(W(-ra, d, top - 0.04), W(ra, d, top - 0.04), W(ra, d, top + 0.12), W(-ra, d, top + 0.12), col.busShelter);
+          for (const a of [-ra, ra]) B.quad(W(a, r0, top - 0.04), W(a, r1, top - 0.04), W(a, r1, top + 0.12), W(a, r0, top + 0.12), col.busShelter);
+          lamp(W, 0, bk - 0.65, top - 0.002, 0.9);
+        } else if (sh.kind === 'dome') {
+          const bk = backD - 0.25, fr0 = Math.max(E + 0.45, bk - 1.15), yT = 2.4, secL = (2 * half - 1) / 2;
+          for (const c of [-half + secL / 2, half - secL / 2]) lamp(W, c, (bk + fr0) / 2, yT + 0.04, 0.8);
+        }
+      }
+
+      // ---- free-standing things along the back
+      if (sc) {
+        const dB = backD; // the back edge; the back fence or railing stands 0.08-0.1 in from it
+        if (sc.pylon) {
+          // a blank sign blade on a post at the entrance (east) end, the blade over the deck, 2.1 m clear
+          const s = place(st.s0 + st.ramp + 0.6, 0.5, 1);
+          if (s != null) {
+            const f = frame(s), W = f.W, dp = dB - 0.3;
+            B.beam(W(0, dp, 0), W(0, dp, 3.05), 0.1, 0.1, C.pylon);
+            stations_box(B, W, -0.035, 0.035, dp - 0.62, dp - 0.05, 2.12, 2.98, C.blade, true);
+            stations_box(B, W, -0.045, 0.045, dp - 0.64, dp + 0.05, 2.98, 3.02, C.pylon, true);
+            for (const d of [dp - 0.6, dp - 0.12]) B.beam(W(0, d, 2.98), W(0, d, 3.04), 0.02, 0.02, C.pylon, false);
+            solid(f, -0.08, 0.08, dp - 0.08, dp + 0.08, 3.0, 'sign post');
+            stats.pylons++;
+          }
+        }
+        if (sc.bins) {
+          const n = sc.bins, len = 0.6 * n;
+          const s = place(st.s0 + st.ramp + 2.2, len + 0.1, 1);
+          if (s != null) {
+            const f = frame(s), W = f.W, d0 = dB - 0.76, d1 = dB - 0.2;
+            for (let k = 0; k < n; k++) {
+              const a = -len / 2 + 0.3 + 0.6 * k;
+              stations_box(B, W, a - 0.26, a + 0.26, d0, d1, 0, 0.9, k === 1 ? C.binRecycle : C.binTrash);
+              stations_box(B, W, a - 0.28, a + 0.28, d0 - 0.02, d1 + 0.02, 0.9, 1.0, C.binLid);
+              B.quad(W(a - 0.17, d0 - 0.025, 0.925), W(a + 0.17, d0 - 0.025, 0.925), W(a + 0.17, d0 - 0.025, 0.975), W(a - 0.17, d0 - 0.025, 0.975), C.binSlot);
+              stats.bins++;
+            }
+            solid(f, -len / 2, len / 2, d0 - 0.02, d1 + 0.02, 1.0, 'bins');
+          }
+        }
+        if (sc.panel) {
+          // a blank map / information panel on two posts, its face to the track
+          const want = firstShelter ? (firstShelter.kind === 'wavy' ? firstShelter.s0 + 3 : firstShelter.s0 - 1.3) : st.s;
+          const s = place(want, 1.3, firstShelter && firstShelter.kind !== 'wavy' ? -1 : 1);
+          if (s != null) {
+            const f = frame(s), W = f.W, dp = dB - 0.24;
+            for (const a of [-0.5, 0.5]) B.beam(W(a, dp, 0), W(a, dp, 2.0), 0.06, 0.06, C.panelBack);
+            stations_box(B, W, -0.58, 0.58, dp - 0.05, dp + 0.05, 0.62, 1.92, C.panelBack, true);
+            B.quad(W(-0.52, dp - 0.054, 0.68), W(0.52, dp - 0.054, 0.68), W(0.52, dp - 0.054, 1.86), W(-0.52, dp - 0.054, 1.86), C.panelFace);
+            solid(f, -0.6, 0.6, dp - 0.07, dp + 0.07, 2.0, 'information panel');
+            stats.panels++;
+          }
+        }
+        if (sc.callBox) {
+          // a call box on a short post toward the west end (blank: no marks, no lamp)
+          const s = place(st.s1 - st.ramp - 1.0, 0.4, -1);
+          if (s != null) {
+            const f = frame(s), W = f.W, dp = dB - 0.3;
+            B.beam(W(0, dp, 0), W(0, dp, 1.12), 0.12, 0.12, C.callBox);
+            stations_box(B, W, -0.14, 0.14, dp - 0.12, dp + 0.1, 1.1, 1.55, C.callBox, true);
+            B.quad(W(-0.1, dp - 0.124, 1.18), W(0.1, dp - 0.124, 1.18), W(0.1, dp - 0.124, 1.46), W(-0.1, dp - 0.124, 1.46), C.callFace);
+            solid(f, -0.15, 0.15, dp - 0.13, dp + 0.11, 1.55, 'call box');
+          }
+        }
+      }
+
+      if (B.triangles) {
+        const g = B.geometry();
+        parts.push({ geometry: g, kind: 'transit-station', far: STATIONS_LOD.near });
+        stats.triangles += B.triangles;
+      }
+      if (LB.triangles) {
+        lampParts.push({ geometry: LB.geometry(), kind: 'transit-station-lamp', far: STATIONS_LOD.lamps });
+        stats.lampTriangles += LB.triangles;
+      }
+    }
+  }
+  stats.walls = walls.length;
+
+  // the lit lenses: unlit colour, drawn over the day diffusers (polygon offset), night only
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const lampMesh = new ChunkedBatch(lampParts, lampMat, 'transit-station-lamps');
+  lampMesh.userData.noShadow = true;
+  lampMesh.visible = false;
+  /** clock.night (0 day .. 1 night): the lenses light with the platform lamps' dusk ripple. */
+  const setNight = (night) => {
+    const on = night > 0.14;
+    lampMesh.visible = on;
+    if (on) lampMat.color.setScalar(Math.min(1, 0.35 + night));
+  };
+  return { parts, lampMesh, walls, setNight, stats };
+}
+
+// ---------------------------------------------------------------------------------------------
+// ---- track-wires wave 3
+// Close-up detail of the track and the overhead (refs/survey/b5/06-transit.md,
+// 11-second-pass-transit-and-street.md section 4, OPEN-ITEMS (c)4). The far shapes stay in transit-static and transit-wires; everything here
+// that costs many triangles is drawn only near the camera, by TrackWiresNear (one BatchedMesh, one
+// multi-draw call, no shadow pass): rail feet, tie plates and spikes, the sides of the ties, the
+// switch parts, the pole bases, bands and cantilevers with their insulators, section insulators and
+// the wires as thin tubes. Static additions (always drawn, about 2,500 triangles over the whole
+// line): the rails' web, the switch blades, the restraining rail on the sharp curve at Packard's.
+//
+// Survey: open ballasted track, timber ties with tie plates and spikes, restraining rail on curves
+// (READ); simple catenary, messenger and contact with droppers, side poles with a single bracket
+// arm (READ, repo observation); span wires crossing the roadway diagonally at intersections and
+// anchoring on far-side poles, "a web rather than a line" (transit.json). Not in the survey and
+// built as plain generic forms, sizes ESTIMATE: tie plates, spikes, the rail profile, the switch
+// parts and the switch machine box, the cantilever's drop tube and steady arm, insulators, section
+// insulators (their positions too). Trolley signal heads: the survey says operators wait for a
+// signal at St Paul St and Crowninshield Rd but not what it looks like, so none are drawn.
+//
+// The contact wire is DIMS.wireHeight (5.40 m) above the top of rail, the messenger
+// DIMS.messengerHeight (6.20 m): pantographs reach up to 5.40 m above the rail.
+
+const TRACK_WIRES = {
+  headDepth: 0.045,    // rail head below the top of rail (the rail is stylised, 0.11 m above the tie)
+  footHalf: 0.065,     // rail foot half width (about a 115 lb rail's)
+  footThick: 0.012,
+  footRise: 0.012,     // the foot's top slopes up toward the web
+  web: 0.008,          // where the foot's slope meets the web (half width)
+  plateLen: 0.36,      // tie plate, across the track
+  plateWid: 0.18,      //   along the track
+  plateThick: 0.016,
+  spike: 0.024,        // cut spike head, square
+  bladeLength: 3.5,    // switch blade: from its tip to where it is a full rail
+  bladeTip: 0.012,     // width of the blade at its tip
+  frogLength: 2.6, frogWidth: 0.34,
+  guardLength: 4.0, guardGap: 0.045, // guard rail opposite each frog, flangeway between the heads
+  machine: [1.1, 0.42, 0.36],        // switch machine box: along, across, high (a plain box)
+  tieBars: [0.5, 1.7],               // switch rods, metres from the switch point
+  contactTube: 0.014,  // the contact wire as a thin tube near the camera (real ~12 mm; fat enough to read)
+  messengerTube: 0.016,
+  restrainRadius: 150, // curves tighter than this get a restraining rail (READ: restraining rail on curves; threshold ESTIMATE)
+  restrainGap: 0.05,   // flangeway between the running rail and the restraining rail
+  sectionPad: 8,       // section insulators this far beyond the outermost switch of each extra track
+  // metres from the camera within which each kind of close-up part is drawn
+  near: { ties: 20, poles: 70, wires: 45, switches: 90 },
+};
+
+/** Box from x0..x1, y0..y1, z0..z1 in a local frame given by f(x, y, z) -> world point. */
+function track_wires_box(B, f, x0, x1, y0, y1, z0, z1, ctop, cside = ctop, bottom = false) {
+  const p = f;
+  B.quad(p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1), ctop);
+  B.quad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0), cside);
+  B.quad(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1), cside);
+  B.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), cside);
+  B.quad(p(x1, y0, z0), p(x1, y0, z1), p(x1, y1, z1), p(x1, y1, z0), cside);
+  if (bottom) B.quad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1), cside);
+}
+
+/** A local frame on the ground: origin (ox, y, oz), x along (ax, az), z at right angles. */
+function track_wires_frame(ox, oy, oz, ax, az) {
+  return (x, y, z) => [ox + ax * x - az * z, oy + y, oz + az * x + ax * z];
+}
+
+/** A plain rail (head top and sides, web plate) between two ground points, y the bed level. */
+function track_wires_rail(B, ax, az, bx, bz, y, webFrom, D, col, top = D.railTop + 0.004) {
+  const len = Math.hypot(bx - ax, bz - az);
+  if (len < 1e-6) return;
+  const nx = -(bz - az) / len, nz = (bx - ax) / len, hw = D.railHead / 2;
+  const yt = y + top, yh = yt - TRACK_WIRES.headDepth, yw = y + webFrom;
+  B.quad([ax - nx * hw, yt, az - nz * hw], [bx - nx * hw, yt, bz - nz * hw], [bx + nx * hw, yt, bz + nz * hw], [ax + nx * hw, yt, az + nz * hw], col.railTop);
+  for (const e of [-1, 1]) B.quad([ax + nx * hw * e, yh, az + nz * hw * e], [bx + nx * hw * e, yh, bz + nz * hw * e], [bx + nx * hw * e, yt, bz + nz * hw * e], [ax + nx * hw * e, yt, az + nz * hw * e], col.railSide);
+  B.quad([ax, yw, az], [bx, yw, bz], [bx, yh, bz], [ax, yh, az], col.railWeb);
+}
+
+/**
+ * Switches: every end of an extra track (the pocket track, the crossovers) that lies on a main
+ * track or on another extra track. For each: the end point, the direction into the extra track,
+ * the through track's centre and direction there, the side it diverges to, and the frogs (where
+ * a diverging rail crosses a through rail).
+ */
+function track_wires_turnouts(L, D) {
+  const out = [], q = {}, R = D.gauge / 2 + D.railHead / 2;
+  L.extras.forEach((pts, ei) => {
+    const last = pts.length - 2;
+    for (const end of [0, 1]) {
+      const i0 = end === 0 ? 0 : last, i1 = end === 0 ? 2 : last - 2;
+      const ex = pts[i0], ez = pts[i0 + 1];
+      let dx = pts[i1] - ex, dz = pts[i1 + 1] - ez;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 1e-6) continue;
+      dx /= segLen; dz /= segLen;
+      // the through track: a main track whose centre is within 0.45 m, else another extra track
+      let thr = null;
+      const pr = L.project(ex, ez);
+      L.at(pr.s, q);
+      const nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
+      const lat = (ex - q.x) * nx + (ez - q.z) * nz;
+      for (const side of [1, -1]) {
+        if (Math.abs(lat - side * q.h) < 0.45) thr = { cx: q.x + nx * side * q.h, cz: q.z + nz * side * q.h, tx: q.tx, tz: q.tz, y: L.profileY(pr.s), extraY: 0, mainSide: side };
+      }
+      if (!thr) {
+        L.extras.forEach((o, oi) => {
+          if (oi === ei || thr) return;
+          for (let k = 0; k + 3 < o.length; k += 2) {
+            const sx = o[k + 2] - o[k], sz = o[k + 3] - o[k + 1], sl = Math.hypot(sx, sz);
+            if (sl < 1e-6) continue;
+            const u = Math.max(0, Math.min(sl, ((ex - o[k]) * sx + (ez - o[k + 1]) * sz) / sl));
+            const cx = o[k] + sx / sl * u, cz = o[k + 1] + sz / sl * u;
+            if (Math.hypot(ex - cx, ez - cz) < 0.45) { thr = { cx, cz, tx: sx / sl, tz: sz / sl, y: 0, extraY: 0.004, mainSide: 0 }; return; }
+          }
+        });
+      }
+      if (!thr) continue;
+      if (thr.tx * dx + thr.tz * dz < 0) { thr.tx = -thr.tx; thr.tz = -thr.tz; }
+      // the side it diverges to (unit, at right angles to the through track)
+      let mx = dx - (dx * thr.tx + dz * thr.tz) * thr.tx, mz = dz - (dx * thr.tx + dz * thr.tz) * thr.tz;
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml; mz /= ml;
+      const sinA = Math.max(0.02, Math.abs(thr.tx * dz - thr.tz * dx));
+      // frogs: where a diverging rail line crosses a through rail line, within the first segment
+      const frogs = [];
+      const dnx = -dz, dnz = dx, tnx = -thr.tz, tnz = thr.tx;
+      for (const a of [-1, 1]) {
+        for (const b of [-1, 1]) {
+          const px = ex + dnx * R * a, pz = ez + dnz * R * a; // diverging rail line: p + d * u
+          const rx = thr.cx + tnx * R * b, rz = thr.cz + tnz * R * b; // through rail line: r + t * v
+          const den = dx * thr.tz - dz * thr.tx;
+          if (Math.abs(den) < 1e-6) continue;
+          const u = ((rx - px) * thr.tz - (rz - pz) * thr.tx) / den;
+          if (u < 1.5 || u > Math.min(40, segLen * 0.6)) continue;
+          frogs.push({ x: px + dx * u, z: pz + dz * u, u, divRail: a, thrRail: b });
+        }
+      }
+      out.push({ extra: ei, end, x: ex, z: ez, dx, dz, mx, mz, sinA, thr, frogs, y: thr.y });
+    }
+  });
+  return out;
+}
+
+/** Which rail (r = -1 / +1 along the extra's segment normal (nx, nz)) is a switch's inner rail. */
+function track_wires_inner_r(tw, nx, nz) {
+  return nx * tw.mx + nz * tw.mz > 0 ? -1 : 1;
+}
+
+/**
+ * The switch blade: the inner diverging rail's first bladeLength, starting as a thin tip on the
+ * gauge side of the stock rail and curving out to meet the extra track's rail.
+ */
+function track_wires_blade(B, tw, D, col) {
+  const T = TRACK_WIRES, R = D.gauge / 2 + D.railHead / 2, n = 8;
+  const { thr } = tw, y = 0.004;
+  const tnx = -thr.tz, tnz = thr.tx;
+  const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1; // through-track normal toward the diverging side
+  // where the blade ends: the extra track's inner rail, bladeLength along it, in the through
+  // track's frame (along, and across from the stock rail's centre toward the diverging side)
+  const dnx = -tw.dz, dnz = tw.dx, rin = dnx * tw.mx + dnz * tw.mz > 0 ? -1 : 1;
+  const ex = tw.x + tw.dx * T.bladeLength + dnx * rin * R - thr.cx, ez = tw.z + tw.dz * T.bladeLength + dnz * rin * R - thr.cz;
+  const len = ex * thr.tx + ez * thr.tz, end = (ex * tnx + ez * tnz) * sgn + R;
+  const pt = (d, off) => { // d along the through track, off from the stock rail's centre
+    const o = (off - R) * sgn;
+    return [thr.cx + thr.tx * d + tnx * o, thr.cz + thr.tz * d + tnz * o];
+  };
+  const yt = y + D.railTop + 0.002, yb = y + D.tieTop + T.plateThick;
+  const f0 = D.railHead / 2 + 0.002; // the tip lies on the stock rail's gauge face
+  let prev = null;
+  for (let k = 0; k <= n; k++) {
+    const u = k / n, d = u * len;
+    const w = T.bladeTip + (D.railHead - T.bladeTip) * Math.min(1, u * 1.4);
+    const field = f0 + (end - D.railHead / 2 - f0) * u * u;
+    const a = pt(d, field), b = pt(d, field + w);
+    if (prev) {
+      B.quad([prev[0][0], yt, prev[0][1]], [a[0], yt, a[1]], [b[0], yt, b[1]], [prev[1][0], yt, prev[1][1]], col.railTop);
+      B.quad([prev[0][0], yb, prev[0][1]], [a[0], yb, a[1]], [a[0], yt, a[1]], [prev[0][0], yt, prev[0][1]], col.railSide);
+      B.quad([prev[1][0], yb, prev[1][1]], [b[0], yb, b[1]], [b[0], yt, b[1]], [prev[1][0], yt, prev[1][1]], col.railSide);
+    }
+    prev = [a, b];
+  }
+}
+
+/** Restraining rail inside the inner rail of each track where the line curves tightly (static). */
+function track_wires_restraining(B, { L, D, col, strip, H, inCrossing, s0, s1 }) {
+  const T = TRACK_WIRES, a = {}, b = {}, c = {}, w = 5;
+  const R = D.gauge / 2 + D.railHead / 2, inset = R - D.railHead - T.restrainGap;
+  const runs = [];
+  let cur = null;
+  for (let s = Math.max(s0, D.cutLength) + w; s < s1 - w; s += 1) {
+    L.at(s - w, a); L.at(s + w, b); L.at(s, c);
+    const cross = a.tx * b.tz - a.tz * b.tx;
+    const radius = (2 * w) / Math.max(1e-6, Math.abs(Math.asin(Math.max(-1, Math.min(1, cross)))));
+    // which way the centre of curvature lies, along the lateral axis (+ toward the outbound track)
+    const inner = ((b.tx - a.tx) * c.ox + (b.tz - a.tz) * c.oz) > 0 ? 1 : -1;
+    const ok = radius < T.restrainRadius && !inCrossing(s, 1);
+    if (ok && cur && cur.inner === inner) cur.s1 = s;
+    else if (ok) runs.push((cur = { s0: s, s1: s, inner }));
+    else cur = null;
+  }
+  const yHead = D.railTop + 0.01 - T.headDepth;
+  for (const run of runs) {
+    if (run.s1 - run.s0 < 6) continue;
+    const ss = [];
+    for (let s = run.s0; s < run.s1; s += 2) ss.push(s);
+    ss.push(run.s1);
+    for (const side of [1, -1]) {
+      const lat = (s) => side * H(s) + run.inner * inset;
+      strip(B, ss, (s) => [[lat(s) - D.railHead / 2, D.railTop + 0.01], [lat(s) + D.railHead / 2, D.railTop + 0.01]], col.railTop);
+      strip(B, ss, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop + 0.01]], col.railSide);
+      strip(B, ss, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop + 0.01]], col.railSide);
+      strip(B, ss, (s) => [[lat(s), D.tieTop], [lat(s), yHead]], col.railWeb);
+    }
+  }
+}
+
+/** A short prism (a disc) centred at C along the unit axis (ax, ay, az). */
+function track_wires_disc(B, C, ax, ay, az, r, h, sides, col) {
+  let ux = ay * 0 - az * 1, uy = az * 0 - ax * 0, uz = ax * 1 - ay * 0; // axis x up
+  let ul = Math.hypot(ux, uy, uz);
+  if (ul < 1e-4) { ux = 1; uy = 0; uz = 0; ul = 1; }
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
+  const ring = (t) => {
+    const out = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2, c = Math.cos(a) * r, s = Math.sin(a) * r;
+      out.push([C[0] + ax * t + ux * c + vx * s, C[1] + ay * t + uy * c + vy * s, C[2] + az * t + uz * c + vz * s]);
+    }
+    return out;
+  };
+  const r0 = ring(-h / 2), r1 = ring(h / 2);
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; B.quad(r0[i], r0[j], r1[j], r1[i], col); }
+  for (let i = 1; i + 1 < sides; i++) { B.tri(r0[0], r0[i], r0[i + 1], col); B.tri(r1[0], r1[i], r1[i + 1], col); }
+}
+
+/** An insulator between A and Bp: `n` sheds (discs), and a rod through them when `rod`. */
+function track_wires_insulator(B, A, Bp, n, r, col, rod = true) {
+  const dx = Bp[0] - A[0], dy = Bp[1] - A[1], dz = Bp[2] - A[2], l = Math.hypot(dx, dy, dz);
+  if (l < 1e-4) return;
+  if (rod) B.beam(A, Bp, 0.028, 0.028, col, false);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    track_wires_disc(B, [A[0] + dx * t, A[1] + dy * t, A[2] + dz * t], dx / l, dy / l, dz / l, r, Math.min(0.03, l / n * 0.55), 6, col);
+  }
+}
+
+/** The tie set: what one tie carries on one track, in the tie's own frame (x along the track). */
+function track_wires_tie_geometry(D, col) {
+  const T = TRACK_WIRES, B = new Builder(), f = (x, y, z) => [x, y, z];
+  const hl = D.tieLength / 2, hw = D.tieWidth / 2, R = D.gauge / 2 + D.railHead / 2;
+  const y0 = D.ballastTop - 0.01, y1 = D.tieTop, yP = y1 + T.plateThick, yF = yP + T.footThick;
+  // the tie's sides (transit-static draws only its top)
+  B.quad([-hw, y0, -hl], [hw, y0, -hl], [hw, y1, -hl], [-hw, y1, -hl], col.tie);
+  B.quad([-hw, y0, hl], [hw, y0, hl], [hw, y1, hl], [-hw, y1, hl], col.tie);
+  B.quad([-hw, y0, -hl], [-hw, y0, hl], [-hw, y1, hl], [-hw, y1, -hl], col.tie);
+  B.quad([hw, y0, -hl], [hw, y0, hl], [hw, y1, hl], [hw, y1, -hl], col.tie);
+  const half = D.tieSpacing / 2;
+  for (const r of [-1, 1]) {
+    const zc = r * R;
+    track_wires_box(B, f, -T.plateWid / 2, T.plateWid / 2, y1, yP, zc - T.plateLen / 2, zc + T.plateLen / 2, col.tiePlate);
+    for (const e of [-1, 1]) {
+      // the rail's foot, one tie spacing long (it meets the next tie's)
+      const zo = zc + e * T.footHalf, zi = zc + e * T.web;
+      B.quad([-half, yF, zo], [half, yF, zo], [half, yF + T.footRise, zi], [-half, yF + T.footRise, zi], col.railWeb);
+      B.quad([-half, yP, zo], [half, yP, zo], [half, yF, zo], [-half, yP + T.footThick, zo], col.railWeb);
+      // a spike each side of the foot, staggered: head top and its faces along the track
+      const zs = zc + e * (T.footHalf + T.spike / 2 + 0.006), xs = e * r * 0.05, h = T.spike / 2, yS = yP + 0.022;
+      B.quad([xs - h, yS, zs - h], [xs + h, yS, zs - h], [xs + h, yS, zs + h], [xs - h, yS, zs + h], col.spike);
+      B.quad([xs - h, yP, zs - h], [xs - h, yP, zs + h], [xs - h, yS, zs + h], [xs - h, yS, zs - h], col.spike);
+      B.quad([xs + h, yP, zs - h], [xs + h, yP, zs + h], [xs + h, yS, zs + h], [xs + h, yS, zs - h], col.spike);
+    }
+  }
+  return B.geometry();
+}
+
+/**
+ * Everything TrackWiresNear draws: [{ geometry, x, y, z, r, tx?, tz? }] (tx, tz: the instance's
+ * direction for shared geometry; without them the geometry is in world coordinates). Also adds
+ * line segments to the wire mesh: the far form of the cantilevers, the span-wire web over road
+ * crossings and the extra tracks' own wires.
+ */
+function track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line }) {
+  const T = TRACK_WIRES, items = [], R = D.gauge / 2 + D.railHead / 2;
+
+  // ties: one shared tie set per tie per track
+  const tieGeo = track_wires_tie_geometry(D, col);
+  for (const side of [1, -1]) {
+    for (let s = sTrack0 + 0.3; s < sTrack1; s += D.tieSpacing) {
+      if (inCrossing(s, D.tieWidth / 2)) continue;
+      const [x, y, z] = P(s, side * H(s));
+      items.push({ geometry: tieGeo, x, y, z, r: T.near.ties, tx: q.tx, tz: q.tz });
+    }
+  }
+  // the extra tracks' ties, except where they lie under a main track's or another extra's
+  const nearOther = (x, z, ei) => {
+    const pr = L.project(x, z), c = L.at(pr.s, {});
+    const lat = (x - c.x) * (c.ox / (c.h || 1)) + (z - c.z) * (c.oz / (c.h || 1));
+    if (Math.abs(lat - c.h) < 1.7 || Math.abs(lat + c.h) < 1.7) return true;
+    return L.extras.some((o, oi) => {
+      if (oi === ei) return false;
+      for (let k = 0; k + 3 < o.length; k += 2) {
+        const sx = o[k + 2] - o[k], sz = o[k + 3] - o[k + 1], sl = Math.hypot(sx, sz);
+        if (sl < 1e-6) continue;
+        const u = Math.max(0, Math.min(sl, ((x - o[k]) * sx + (z - o[k + 1]) * sz) / sl));
+        if (Math.hypot(x - o[k] - sx / sl * u, z - o[k + 1] - sz / sl * u) < 1.7) return true;
+      }
+      return false;
+    });
+  };
+  L.extras.forEach((pts, ei) => {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-6) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len;
+      for (let d = 0.3; d < len; d += D.tieSpacing) {
+        const x = ax + tx * d, z = az + tz * d;
+        if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004, z, r: T.near.ties, tx, tz });
+      }
+    }
+  });
+
+  // switches: tie bars, the switch machine and its throw rod, the frogs, the guard rails
+  for (const tw of turnouts) {
+    const B = new Builder(), { thr } = tw, y = tw.y + thr.extraY;
+    const tnx = -thr.tz, tnz = thr.tx;
+    const sgn = tnx * tw.mx + tnz * tw.mz > 0 ? 1 : -1;
+    const f = track_wires_frame(thr.cx, y, thr.cz, thr.tx, thr.tz); // z along the through track's normal
+    for (const d of T.tieBars) track_wires_box(B, f, d - 0.035, d + 0.035, D.tieTop + 0.026, D.tieTop + 0.05, -R - 0.06, R + 0.06, col.tiePlate);
+    // the machine on the field side away from the diverging track (a plain box with a lid)
+    const [mL, mW, mH] = T.machine, zm = -sgn * (R + 0.55 + mW / 2);
+    // clear of the pole piers: slide it along the track until no pole foot is within reach
+    let d0 = T.tieBars[0];
+    const poleNear = (d) => { const [mx, , mz] = f(d, 0, zm); return [...polesBySide[1], ...polesBySide[-1]].some((p) => Math.hypot(p.x - mx, p.z - mz) < 1.05); };
+    for (let k = 0; k < 4 && poleNear(d0); k++) d0 += 0.8;
+    track_wires_box(B, f, d0 - mL / 2, d0 + mL / 2, D.ballastTop - 0.02, D.ballastTop + mH, zm - mW / 2, zm + mW / 2, col.switchMachine);
+    track_wires_box(B, f, d0 - mL / 2 + 0.05, d0 + mL / 2 - 0.05, D.ballastTop + mH, D.ballastTop + mH + 0.03, zm - mW / 2 + 0.04, zm + mW / 2 - 0.04, col.poleBand);
+    const zr0 = zm + sgn * mW / 2, zr1 = -sgn * (R - 0.1);
+    track_wires_box(B, f, d0 - 0.02, d0 + 0.02, D.tieTop + 0.03, D.tieTop + 0.06, Math.min(zr0, zr1), Math.max(zr0, zr1), col.tiePlate);
+    for (const fr of tw.frogs) {
+      // the frog casting under the crossing rails, along the bisector of the two directions
+      let bx = thr.tx + tw.dx, bz = thr.tz + tw.dz;
+      const bl = Math.hypot(bx, bz) || 1;
+      bx /= bl; bz /= bl;
+      const ff = track_wires_frame(fr.x, y, fr.z, bx, bz);
+      track_wires_box(B, ff, -T.frogLength / 2, T.frogLength / 2, D.tieTop + T.plateThick, D.railTop - 0.006, -T.frogWidth / 2, T.frogWidth / 2, col.frog);
+      // guard rails: on the through track's other rail and on the diverging track's other rail
+      const v = (fr.x - thr.cx) * thr.tx + (fr.z - thr.cz) * thr.tz;
+      const zg = -fr.thrRail * (R - D.railHead - T.guardGap); // inside the gauge of the opposite rail
+      const g0 = [thr.cx + thr.tx * (v - T.guardLength / 2) + tnx * zg, thr.cz + thr.tz * (v - T.guardLength / 2) + tnz * zg];
+      const g1 = [thr.cx + thr.tx * (v + T.guardLength / 2) + tnx * zg, thr.cz + thr.tz * (v + T.guardLength / 2) + tnz * zg];
+      track_wires_rail(B, g0[0], g0[1], g1[0], g1[1], y, D.tieTop + T.plateThick, D, col, D.railTop);
+      const dnx = -tw.dz, dnz = tw.dx, zd = -fr.divRail * (R - D.railHead - T.guardGap);
+      const h0 = [tw.x + tw.dx * (fr.u - T.guardLength / 2) + dnx * zd, tw.z + tw.dz * (fr.u - T.guardLength / 2) + dnz * zd];
+      const h1 = [tw.x + tw.dx * (fr.u + T.guardLength / 2) + dnx * zd, tw.z + tw.dz * (fr.u + T.guardLength / 2) + dnz * zd];
+      track_wires_rail(B, h0[0], h0[1], h1[0], h1[1], 0, D.tieTop + T.plateThick, D, col, D.railTop + 0.004);
+    }
+    items.push({ geometry: B.geometry(), x: tw.x + tw.dx * 5, y, z: tw.z + tw.dz * 5, r: T.near.switches });
+  }
+
+  // poles: base plate and anchor nuts, clamp band and cap; the cantilever: insulators, the
+  // messenger's support, a drop tube and a steady arm holding the contact wire at its stagger
+  for (const side of [1, -1]) {
+    for (const p of polesBySide[side]) {
+      const B = new Builder(), s = p.s, h = H(s), st = p.stagger ?? 0, ry = railY(s);
+      L.at(s, q);
+      const tx = q.tx, tz = q.tz;
+      const yb = p.base ? p.y : p.y + TRANSIT_GROUND.pierHeight;
+      const fb = track_wires_frame(p.x, yb, p.z, tx, tz);
+      track_wires_box(B, fb, -0.21, 0.21, 0, 0.025, -0.21, 0.21, col.basePlate);
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) track_wires_box(B, fb, i * 0.15 - 0.022, i * 0.15 + 0.022, 0.025, 0.07, j * 0.15 - 0.022, j * 0.15 + 0.022, col.spike);
+      B.post(p.x, p.armY - 0.13, p.z, p.armY + 0.13, 0.155, 6, col.poleBand);
+      B.post(p.x, p.topY, p.z, p.topY + 0.05, 0.16, 6, col.poleBand);
+      const armY = p.armY, aBot = armY - 0.055;
+      const Mh = ry + D.messengerHeight, Ch = ry + D.wireHeight;
+      const wl = side * (h + st), dl = side * (h + st + 0.75);
+      // insulator in the arm near the pole
+      track_wires_insulator(B, P(s, side * (h + p.off - 0.45), 0, armY), P(s, side * (h + p.off - 0.8), 0, armY), 3, 0.075, col.insulator, false);
+      // the messenger hangs from the arm on a short insulator
+      if (aBot - Mh > 0.04) track_wires_insulator(B, P(s, wl, 0, aBot), P(s, wl, 0, Mh + 0.012), 2, 0.05, col.insulator);
+      // the drop tube from the arm, an insulator at its top, the steady arm out to the wire
+      const dTop = P(s, dl, 0, aBot), dIns = P(s, dl, 0, aBot - 0.3), dBot = P(s, dl, 0, Ch + 0.3);
+      track_wires_insulator(B, dTop, dIns, 3, 0.07, col.insulator);
+      B.beam(dIns, dBot, 0.042, 0.042, col.pole);
+      const wireAt = P(s, wl, 0, Ch + 0.02);
+      B.beam(dBot, wireAt, 0.034, 0.034, col.pole);
+      B.beam(P(s, wl, 0, Ch + 0.005), P(s, wl, 0, Ch + 0.045), 0.05, 0.03, col.sectionInsulator); // the clamp on the wire
+      // the arm's brace as a tube (its line stays for the far view)
+      B.beam([p.x, armY - 1.0, p.z], P(s, side * (h + 0.4), 0, aBot), 0.035, 0.035, col.pole);
+      items.push({ geometry: B.geometry(), x: p.x, y: (yb + p.topY) / 2, z: p.z, r: T.near.poles });
+      // far form: the drop and the steady arm as lines
+      line(dTop, dBot); line(dBot, wireAt);
+    }
+  }
+
+  // section insulators on both contact wires, beyond the outermost switch of each extra track
+  // (positions ESTIMATE: the survey does not place them)
+  const secS = [];
+  for (const pts of L.extras) {
+    let a = Infinity, b = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) { const s = L.project(pts[k], pts[k + 1]).s; a = Math.min(a, s); b = Math.max(b, s); }
+    for (const s of [a - T.sectionPad, b + T.sectionPad]) if (!secS.some((o) => Math.abs(o - s) < 15)) secS.push(s);
+  }
+
+  // the wires as thin tubes near the camera, one geometry per span
+  for (const sp of spans) {
+    const B = new Builder();
+    for (let k = 0; k + 1 < sp.C.length; k++) {
+      B.beam(sp.C[k], sp.C[k + 1], T.contactTube, T.contactTube, col.wire, false);
+      B.beam(sp.M[k], sp.M[k + 1], T.messengerTube, T.messengerTube, col.wire, false);
+    }
+    for (const s of secS) {
+      if (s <= sp.a.s || s > sp.b.s) continue;
+      const u = (s - sp.a.s) / (sp.b.s - sp.a.s), stg = sp.a.stagger + (sp.b.stagger - sp.a.stagger) * u;
+      const lat = sp.side * (H(s) + stg), Ch = railY(s) + D.wireHeight;
+      const A = P(s - 0.45, lat, 0, Ch), Bq = P(s + 0.45, lat, 0, Ch);
+      for (const e of [-1, 1]) B.beam(P(s - 0.45, lat + e * 0.06, 0, Ch - 0.01), P(s + 0.45, lat + e * 0.06, 0, Ch - 0.01), 0.022, 0.026, col.sectionInsulator);
+      B.beam(P(s - 0.15, lat, 0, Ch + 0.035), P(s + 0.15, lat, 0, Ch + 0.035), 0.07, 0.05, col.insulator);
+      B.beam(A, Bq, 0.03, 0.02, col.sectionInsulator);
+    }
+    if (B.triangles === 0) continue;
+    const a = sp.C[0], b = sp.C[sp.C.length - 1];
+    items.push({ geometry: B.geometry(), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2, r: T.near.wires + Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 });
+  }
+
+  // lines: the span-wire web over each road crossing, diagonally from the last pole before the
+  // road on one side to the first pole after it on the other, with a hanger down to each contact
+  // wire it passes over (transit.json: "a web rather than a line")
+  for (const g of L.gaps) {
+    if (!g.kinds.includes('road')) continue;
+    const before = {}, after = {};
+    for (const side of [1, -1]) {
+      before[side] = polesBySide[side].filter((p) => p.s < g.s0 && g.s0 - p.s < 25).pop();
+      after[side] = polesBySide[side].find((p) => p.s > g.s1 && p.s - g.s1 < 25);
+    }
+    for (const side of [1, -1]) {
+      const A = before[side], Bp = after[-side];
+      if (!A || !Bp) continue;
+      const a = [A.x, A.armY + 0.1, A.z], b = [Bp.x, Bp.armY + 0.1, Bp.z];
+      const n = 4, pts = [];
+      for (let k = 0; k <= n; k++) { const u = k / n; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 0.35 * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u]); }
+      for (let k = 0; k < n; k++) line(pts[k], pts[k + 1]);
+      // over each track centre: a hanger to the contact wire
+      for (const tr of [1, -1]) {
+        const offA = side * (H(A.s) + D.poleOffset), offB = -side * (H(Bp.s) + D.poleOffset);
+        const u = (tr * H((A.s + Bp.s) / 2) - offA) / (offB - offA);
+        if (u <= 0.05 || u >= 0.95) continue;
+        const px = a[0] + (b[0] - a[0]) * u, pz = a[2] + (b[2] - a[2]) * u, py = a[1] + (b[1] - a[1]) * u - 0.35 * 4 * u * (1 - u);
+        const sMid = A.s + (Bp.s - A.s) * u;
+        line([px, py, pz], [px, railY(sMid) + D.wireHeight, pz]);
+      }
+    }
+  }
+
+  // lines: the extra tracks' own contact and messenger wires (with droppers), held up by cross
+  // spans between the two poles of a pair where the extra track runs between the main tracks
+  L.extras.forEach((pts) => {
+    let prevC = null, prevM = null;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.ceil(len / 6));
+      for (let k = (i === 0 ? 0 : 1); k <= n; k++) {
+        const u = k / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+        const C = [x, 0.004 + D.railTop + D.wireHeight, z], M = [x, 0.004 + D.railTop + D.messengerHeight, z];
+        if (prevC) { line(prevC, C); line(prevM, M); line(C, M); }
+        prevC = C; prevM = M;
+      }
+    }
+    for (const p of polesBySide[1]) {
+      const o = polesBySide[-1].find((r) => Math.abs(r.s - p.s) < 0.5);
+      if (!o) continue;
+      // where the extra track crosses this pole pair's line, if it does, away from both mains
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const sa = L.project(pts[i], pts[i + 1]).s, sb = L.project(pts[i + 2], pts[i + 3]).s;
+        if ((p.s - sa) * (p.s - sb) > 0 || Math.abs(sb - sa) < 1e-3) continue;
+        const u = (p.s - sa) / (sb - sa);
+        const x = pts[i] + (pts[i + 2] - pts[i]) * u, z = pts[i + 1] + (pts[i + 3] - pts[i + 1]) * u;
+        const c = L.at(p.s, {}), lat = (x - c.x) * (c.ox / (c.h || 1)) + (z - c.z) * (c.oz / (c.h || 1));
+        if (Math.abs(lat - c.h) < 1.2 || Math.abs(lat + c.h) < 1.2) continue;
+        const yS = Math.min(p.armY, o.armY) + 0.15;
+        line([p.x, yS, p.z], [o.x, yS, o.z]);
+        line([x, yS, z], [x, 0.004 + D.railTop + D.messengerHeight, z]);
+      }
+    }
+  });
+  return items;
+}
+
+/**
+ * The close-up hardware: one BatchedMesh, one multi-draw call. Each part is shown only while the
+ * camera is within its radius (checked when the camera has moved, no allocation); three.js then
+ * frustum-culls what is shown, part by part. Never casts shadows (it would add a shadow-pass
+ * draw call), never used for collision.
+ */
+class TrackWiresNear extends THREE.BatchedMesh {
+  constructor(items, material) {
+    const geos = [...new Set(items.map((it) => it.geometry))];
+    let verts = 0;
+    for (const g of geos) verts += g.attributes.position.count;
+    super(Math.max(1, items.length), Math.max(3, verts), 0, material);
+    this.name = 'transit-near';
+    this.sortObjects = false;
+    this.perObjectFrustumCulled = true;
+    this.frustumCulled = false; // onBeforeRender must run every frame: it picks the near parts
+    this.matrixAutoUpdate = false;
+    this.castShadow = false;
+    this.receiveShadow = true;
+    this.userData.shadowSeen = true; // daynight.js: keep these choices
+    const ids = new Map(geos.map((g) => [g, this.addGeometry(g)]));
+    const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
+    this._c = new Float32Array(items.length * 4);
+    this._on = new Uint8Array(items.length);
+    this._cam = new Float64Array([Infinity, Infinity, Infinity]);
+    items.forEach((it, i) => {
+      const id = this.addInstance(ids.get(it.geometry));
+      if (it.tx !== undefined) m.makeBasis(X.set(it.tx, 0, it.tz), Y, Z.set(-it.tz, 0, it.tx)).setPosition(it.x, it.y, it.z);
+      else m.identity();
+      this.setMatrixAt(id, m);
+      this.setVisibleAt(id, false);
+      this._c[i * 4] = it.x; this._c[i * 4 + 1] = it.y; this._c[i * 4 + 2] = it.z; this._c[i * 4 + 3] = it.r * it.r;
+    });
+    let tris = 0;
+    for (const g of geos) { tris += g.attributes.position.count / 3; g.dispose(); }
+    this.stats = { parts: items.length, geometries: geos.length, triangles: tris };
+  }
+
+  onBeforeRender(renderer, scene, camera, geometry, material, group) {
+    const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], cam = this._cam;
+    const mx = x - cam[0], my = y - cam[1], mz = z - cam[2];
+    if (mx * mx + my * my + mz * mz > 0.04) {
+      cam[0] = x; cam[1] = y; cam[2] = z;
+      const c = this._c, on = this._on;
+      for (let i = 0, n = on.length; i < n; i++) {
+        const dx = c[i * 4] - x, dy = c[i * 4 + 1] - y, dz = c[i * 4 + 2] - z;
+        const v = dx * dx + dy * dy + dz * dz < c[i * 4 + 3] ? 1 : 0;
+        if (v !== on[i]) { on[i] = v; this.setVisibleAt(i, v === 1); }
+      }
+    }
+    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  }
+}
+// ---- end track-wires wave 3
+
 // ---------------------------------------------------------------------------------------------
 
 const layoutCache = new WeakMap();
@@ -395,15 +1315,23 @@ export function buildTransit(groundData) {
     }
     for (const r of [-1, 1]) {
       const lat = (s) => side * H(s) + r * (D.gauge / 2 + D.railHead / 2);
+      // a head and a web (track-wires wave 3): the head's top and sides, then one thin plate for
+      // the web down into the bed, so it also lines the flangeway slots at the crossings. The foot,
+      // tie plates and spikes are close-up detail (TrackWiresNear).
+      const yHead = D.railTop - TRACK_WIRES.headDepth;
       strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, D.railTop], [lat(s) + D.railHead / 2, D.railTop]], col.railTop);
-      // sides down into the bed, so they also line the flangeway slots at the crossings
-      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, TRANSIT_GROUND.slotFloor], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
-      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, TRANSIT_GROUND.slotFloor], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+      strip(S, bedS, (s) => [[lat(s), TRANSIT_GROUND.slotFloor], [lat(s), yHead]], col.railWeb);
     }
   }
+  track_wires_restraining(S, { L, D, col, strip, H, inCrossing, s0: sTrack0, s1: sTrack1 });
   // extra track (the centre pocket track, the crossover): ties and rails along its own line, a
   // hair above the main ties where they overlap
-  for (const pts of L.extras) {
+  // (track-wires wave 3: the rails have the main rails' head and web; at a switch the inner rail
+  // starts as a tapered blade, see track_wires_blade)
+  const turnouts = track_wires_turnouts(L, D);
+  L.extras.forEach((pts, ei) => {
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
       const len = Math.hypot(bx - ax, bz - az);
@@ -412,20 +1340,17 @@ export function buildTransit(groundData) {
       for (let d = 0.3; d < len; d += D.tieSpacing) tie(ax + tx * d, 0, az + tz * d, tx, tz, D.tieLength, 0.004);
       for (const r of [-1, 1]) {
         const o = r * (D.gauge / 2 + D.railHead / 2);
-        for (const e of [-1, 0, 1]) {
-          const w = e * D.railHead / 2;
-          const A = [ax + nx * (o + w), 0, az + nz * (o + w)], B = [bx + nx * (o + w), 0, bz + nz * (o + w)];
-          const lo = e === 0 ? D.railTop + 0.004 : D.tieTop, hi = D.railTop + 0.004;
-          if (e === 0) {
-            const hw = D.railHead / 2;
-            S.quad([A[0] - nx * hw, hi, A[2] - nz * hw], [B[0] - nx * hw, hi, B[2] - nz * hw], [B[0] + nx * hw, hi, B[2] + nz * hw], [A[0] + nx * hw, hi, A[2] + nz * hw], col.railTop);
-          } else {
-            S.quad([A[0], lo, A[2]], [B[0], lo, B[2]], [B[0], hi, B[2]], [A[0], hi, A[2]], col.railSide);
-          }
+        let u0 = 0, u1 = len;
+        for (const tw of turnouts) {
+          if (tw.extra !== ei || track_wires_inner_r(tw, nx, nz) !== r) continue;
+          if (tw.end === 0 && i === 0) u0 = Math.max(u0, TRACK_WIRES.bladeLength);
+          if (tw.end === 1 && i + 3 === pts.length - 1) u1 = Math.min(u1, len - TRACK_WIRES.bladeLength);
         }
+        if (u1 - u0 > 1e-3) track_wires_rail(S, ax + tx * u0 + nx * o, az + tz * u0 + nz * o, ax + tx * u1 + nx * o, az + tz * u1 + nz * o, 0, D.tieTop, D, col);
       }
     }
-  }
+  });
+  for (const tw of turnouts) track_wires_blade(S, tw, D, col);
 
   // ---- portal: open cut, parapets, tunnel mouth ------------------------------------------------
   const cutS = samplesBetween(0, D.cutLength, true);
@@ -780,6 +1705,8 @@ export function buildTransit(groundData) {
     }
   }
 
+  const stations = stations_build({ L, D, P, H, strip, col }); // stations wave 3
+
   // ---- overhead: poles with one bracket arm each, wires as lines -------------------------------
   const wirePos = [];
   const line = (A, B) => wirePos.push(A[0], A[1], A[2], B[0], B[1], B[2]);
@@ -797,8 +1724,9 @@ export function buildTransit(groundData) {
     const armEnd = P(p.s, p.side * (H(p.s) - 0.7), 0, armY);
     Sp.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
     line([x, armY - 1.0, z], P(p.s, p.side * (H(p.s) + 0.4), 0, armY));
-    polesBySide[p.side].push({ s: p.s, armY });
+    polesBySide[p.side].push({ s: p.s, armY, x, y, z, topY, base: p.base, side: p.side, off: p.off });
   }
+  const spans = []; // track-wires wave 3: the wire points of every span, for the close-up tubes
   for (const side of [1, -1]) {
     const list = [{ s: 0, armY: null }, ...polesBySide[side], { s: L.length, armY: null }];
     const lat = (s) => side * H(s);
@@ -808,6 +1736,8 @@ export function buildTransit(groundData) {
       const n = Math.max(2, Math.ceil((b.s - a.s) / 6));
       const sag = Math.min(0.35, (b.s - a.s) * 0.01);
       let prevC = null, prevM = null;
+      const span = { side, a, b, C: [], M: [] };
+      spans.push(span);
       for (let k = 0; k <= n; k++) {
         const u = k / n, s = a.s + (b.s - a.s) * u;
         const st = a.stagger + (b.stagger - a.stagger) * u;
@@ -816,9 +1746,13 @@ export function buildTransit(groundData) {
         if (prevC) { line(prevC, C2); line(prevM, M2); }
         if (k > 0 && k < n) line(C2, M2);
         prevC = C2; prevM = M2;
+        span.C.push(C2); span.M.push(M2);
       }
     }
   }
+
+  // ---- track-wires wave 3: close-up track and overhead hardware, one draw call -----------------
+  const nearItems = track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line });
 
   // ---- cut mask: the opening of the cut at street level ----------------------------------------
   const maskB = new Builder();
@@ -836,6 +1770,7 @@ export function buildTransit(groundData) {
     for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far });
     g.dispose();
   }
+  staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
   const staticMesh = new ChunkedBatch(staticParts, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-static');
   staticMesh.renderOrder = -8; // after the cut mask, see the header comment
 
@@ -894,25 +1829,37 @@ export function buildTransit(groundData) {
   wires.userData.chunks = wireChunks;
 
   // ---- trains ----------------------------------------------------------------------------------
-  // every section of every train in one BatchedMesh (one multi-draw call): five geometries, five
-  // instances a train
-  const trainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const secB = {
-    t8a: buildSection({ len: T8_END, cab: 't8', pantograph: true, doors: [{ at: 0.42, w: 1.3, fold: false }] }, col),
-    t8m: buildSection({ len: T8_MID, cab: null, pantograph: false, doors: [{ at: 0.5, w: 1.6, fold: false }] }, col),
-    t8b: buildSection({ len: T8_END, cab: 't8', pantograph: false, doors: [{ at: 0.42, w: 1.3, fold: false }] }, col),
-    t7a: buildSection({ len: T7_SEC, cab: 't7', pantograph: true, doors: [{ at: 0.74, w: 1.25, fold: true }] }, col),
-    t7b: buildSection({ len: T7_SEC, cab: 't7', pantograph: false, doors: [{ at: 0.74, w: 1.25, fold: true }] }, col),
+  // every section of every train in one BatchedMesh (one multi-draw call): fifteen geometries (each
+  // of the five sections far, near, and near with the platform-side doors open; trains wave 3),
+  // five instances a train
+  const trainMat = trains_material();
+  const T8_DOOR = [{ at: 0.42, w: 1.3, fold: false }], T7_DOOR = [{ at: 0.74, w: 1.25, fold: true }];
+  const facingOf = Object.fromEntries(TRAIN_SECTIONS.map((sec) => [sec.geo, sec.facing]));
+  const secSpec = {
+    t8a: { len: T8_END, cab: 't8', pantograph: true, doors: T8_DOOR, role: 'head', trucks: [{ x: 0.5, motor: true }] },
+    t8m: { len: T8_MID, cab: null, pantograph: false, doors: [{ at: 0.5, w: 1.6, fold: false }], role: null, trucks: [{ x: 0, motor: false }] },
+    t8b: { len: T8_END, cab: 't8', pantograph: false, doors: T8_DOOR, role: 'coupled', trucks: [{ x: 0.5, motor: true }] },
+    t7a: { len: T7_SEC, cab: 't7', pantograph: true, doors: T7_DOOR, role: 'coupled', trucks: [{ x: T7_SEC / 2 - 3.0, motor: true }, { x: -T7_SEC / 2 - ART / 2, motor: false }] },
+    t7b: { len: T7_SEC, cab: 't7', pantograph: false, doors: T7_DOOR, role: 'tail', trucks: [{ x: T7_SEC / 2 - 3.0, motor: true }], clear: [-T7_SEC / 2 - ART / 2] },
   };
-  const secGeo = Object.fromEntries(Object.entries(secB).map(([k, b]) => [k, b.geometry()]));
+  for (const [k, sp] of Object.entries(secSpec)) sp.facing = facingOf[k];
+  const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
+  const secNearB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, false)]));
+  const secOpenB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, trains_buildSectionNear(sp, col, true)]));
+  const geoSets = [secB, secNearB, secOpenB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
   let maxVerts = 0;
-  for (const g of Object.values(secGeo)) maxVerts += g.attributes.position.count;
+  for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;
   const trains = new THREE.BatchedMesh(MAX_TRAINS * TRAIN_SECTIONS.length, maxVerts, 0, trainMat);
   trains.name = 'transit-trains';
   trains.frustumCulled = false;   // instances move every frame; per-section culling still runs
   trains.sortObjects = false;
   trains.perObjectFrustumCulled = true;
-  const geoId = Object.fromEntries(Object.entries(secGeo).map(([k, g]) => [k, trains.addGeometry(g)]));
+  // LOD 0 far, 1 near, 2 near with the doors open: geometry id per section and LOD
+  const lodGeo = geoSets.map((set) => Object.fromEntries(Object.entries(set).map(([k, g]) => [k, trains.addGeometry(g)])));
+  const geoId = lodGeo[0];
+  const NSEC = TRAIN_SECTIONS.length;
+  const secLodGeo = TRAIN_SECTIONS.map((sec) => [lodGeo[0][sec.geo], lodGeo[1][sec.geo], lodGeo[2][sec.geo]]);
+  const instLod = new Int8Array(MAX_TRAINS * NSEC);
   const white = new THREE.Color(1, 1, 1);
   for (let i = 0; i < MAX_TRAINS; i++) {
     for (const sec of TRAIN_SECTIONS) {
@@ -922,19 +1869,34 @@ export function buildTransit(groundData) {
     }
   }
 
-  group.add(maskMesh, staticMesh, glassMesh, signMesh, wires, trains);
+  // the shadow map draws every section far (half the near triangles; the near detail is small
+  // against the shadow map's texels): swap to the far geometry around the shadow pass
+  const trainsShadowBase = trains.onBeforeShadow;
+  trains.onBeforeShadow = function (...args) {
+    for (let id = 0; id < instLod.length; id++) if (instLod[id]) this.setGeometryIdAt(id, secLodGeo[id % NSEC][0]);
+    trainsShadowBase.apply(this, args);
+  };
+  trains.onAfterShadow = function () {
+    for (let id = 0; id < instLod.length; id++) if (instLod[id]) this.setGeometryIdAt(id, secLodGeo[id % NSEC][instLod[id]]);
+  };
+
+  const near = new TrackWiresNear(nearItems, staticMesh.material);
+  group.add(maskMesh, staticMesh, glassMesh, signMesh, wires, trains, near);
+  group.add(stations.lampMesh); // stations wave 3: shelter lamp lenses, night only
 
   // place one section: chainage of its middle, its length, direction of travel, and whether its
   // +x end (the cab of a cab section) faces forward or back
   const m4 = new THREE.Matrix4(), vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const tc = new THREE.Color();
   const trackPoint = (s, dir) => { const lat = dir * H(s); return P(s, lat, D.railTop); };
+  const secMid = new Float32Array(3);
   function placeSection(id, sc, len, dir, facing) {
     const f = trackPoint(sc + (dir * len) / 2, dir), b = trackPoint(sc - (dir * len) / 2, dir);
     vx.set(f[0] - b[0], f[1] - b[1], f[2] - b[2]).normalize().multiplyScalar(facing);
     vy.copy(up).addScaledVector(vx, -vx.dot(up)).normalize();
     vz.crossVectors(vx, vy);
-    m4.makeBasis(vx, vy, vz).setPosition((f[0] + b[0]) / 2, (f[1] + b[1]) / 2, (f[2] + b[2]) / 2);
+    secMid[0] = (f[0] + b[0]) / 2; secMid[1] = (f[1] + b[1]) / 2; secMid[2] = (f[2] + b[2]) / 2;
+    m4.makeBasis(vx, vy, vz).setPosition(secMid[0], secMid[1], secMid[2]);
     trains.setMatrixAt(id, m4);
     // darker in the cut and the tunnel
     const k = sc < 0 ? Math.max(0.08, 0.7 + sc / 30) : 0.7 + 0.3 * Math.min(1, sc / D.cutLength);
@@ -943,11 +1905,16 @@ export function buildTransit(groundData) {
   }
 
   const state = { trains: [] };
-  const NSEC = TRAIN_SECTIONS.length;
-  function update(t) {
+  // ctx (optional): ctx.camera picks near or far geometry per section, ctx.clock.night lights the
+  // lamps. Without it every section stays far and unlit, as before.
+  function update(t, ctx = null) {
     const list = trainsAt(t, B_BRANCH_LINE);
     state.trains = list;
     const n = Math.min(MAX_TRAINS, list.length);
+    const cam = ctx?.camera?.position;
+    const detailFar = globalThis.window?.__sim?.quality?.preset?.detailFar ?? TRAINS_NEAR.fallbackDetailFar;
+    const near2 = (detailFar * TRAINS_NEAR.share) ** 2;
+    trainMat.userData.uniforms.uNight.value = ctx?.clock?.night ?? 0;
     for (let j = 0; j < MAX_TRAINS; j++) {
       const tr = j < n ? list[j] : null;
       for (let k = 0; k < NSEC; k++) {
@@ -956,6 +1923,12 @@ export function buildTransit(groundData) {
         // deep in the tunnel or off the map: hidden
         if (!tr || sc < -55 || sc > L.length + 40) { if (trains.getVisibleAt(id)) trains.setVisibleAt(id, false); continue; }
         placeSection(id, sc, sec.len, tr.dir, sec.facing);
+        let lod = 0;
+        if (cam) {
+          const dx = secMid[0] - cam.x, dy = secMid[1] - cam.y, dz = secMid[2] - cam.z;
+          if (dx * dx + dy * dy + dz * dz < near2) lod = tr.dwelling ? 2 : 1;
+        }
+        if (instLod[id] !== lod) { instLod[id] = lod; trains.setGeometryIdAt(id, secLodGeo[k][lod]); }
       }
     }
   }
@@ -963,18 +1936,23 @@ export function buildTransit(groundData) {
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const trainTris = TRAIN_SECTIONS.reduce((a, sec) => a + secB[sec.geo].triangles, 0);
   const stats = {
-    drawCalls: 6,
+    drawCalls: 7,
+    near: near.stats,
     triangles: {
       static: S.triangles + Ssh.triangles + Sd.triangles + Sp.triangles, glass: G.triangles, signs: tris(signGeo.geometry), mask: maskB.triangles,
       trainSections: Object.fromEntries(Object.entries(secB).map(([k, b]) => [k, b.triangles])),
+      trainSectionsNear: Object.fromEntries(Object.entries(secNearB).map(([k, b]) => [k, b.triangles])),
       train: trainTris,
+      trainNear: TRAIN_SECTIONS.reduce((a, sec) => a + secNearB[sec.geo].triangles, 0),
+      trainNearOpen: TRAIN_SECTIONS.reduce((a, sec) => a + secOpenB[sec.geo].triangles, 0),
       trainsMax: MAX_TRAINS * trainTris,
     },
     wireSegments: wirePos.length / 6,
     poles: L.poles.length,
     fenceRuns: L.fences.length,
   };
-  return { group, walls: L.walls, update, layout: L, stats, state };
+  stats.stations = stations.stats; // stations wave 3
+  return { group, walls: L.walls.concat(stations.walls), update, layout: L, stats, state, stationsNight: stations.setNight };
 }
 
 /** Plain-text station name boards: one canvas atlas, one row per stop, white on dark green. */
@@ -1029,6 +2007,442 @@ function buildSignGeometry(list) {
   return { geometry, texture };
 }
 
+// ---- trains wave 3 ---------------------------------------------------------------------------
+// Close-up rolling stock and the trains' night lights. Every section has two geometries in the
+// trains' BatchedMesh: the plain far one (buildSection) and a near one (trains_buildSectionNear:
+// trucks and wheels, bellows, framed windows, door leaves with windows, cab lamps, wipers,
+// mirrors, coupler and anti-climber, roof boxes and a full pantograph whose head touches the
+// contact wire), plus a near one with the platform-side doors open, used while the train dwells.
+// update() picks one per section by its distance to the camera (TRAINS_NEAR), so the extra
+// triangles are spent only near the camera and the draw call count is unchanged.
+//
+// Night: the trains' MeshLambertMaterial reads a per-vertex lamp code (aLamp, TRAINS_LAMP) and
+// adds emission like the traffic's lamps (src/vehicles.js): headlights and marker lamps at the
+// leading cab, tail lamps at the rear, the blank destination panels at both outer ends, and a
+// warm interior glow through the passenger windows. uNight follows ctx.clock.night; a section in
+// the tunnel or the cut (darkened by its instance colour) keeps its lights on by day too.
+//
+// The survey leaves the fronts, the belt line and the door colour NOT RESOLVED (02-vehicles.md):
+// the fronts keep the plain forms and colour bands built before; every size added here is an
+// ESTIMATE of a generic light-rail part (truck, wheel, coupler, pantograph, mirror), no maker's
+// detail, no lettering, and the destination panel is blank.
+
+/** Lamp codes in the aLamp attribute. */
+const TRAINS_LAMP = { lamp: 1, tail: 2, sign: 3, interior: 4 };
+/** Near/far switch, metres from the camera to a section's middle, as a share of the quality
+ *  preset's building-detail distance (high 220 m -> 99 m; low 90 m -> 40 m). */
+const TRAINS_NEAR = { share: 0.45, fallbackDetailFar: 220 };
+const TRAINS_COLORS = {
+  frame: 0x1d1f21,       // window and door rubber / frames, wiper arms
+  pillar: 0xb7bbbe,      // window pillars, a shade under the body silver so they read
+  sill: 0xaeb2b5,        // belt line and rain gutter strips (belt height NOT RESOLVED: at the sill)
+  doorGlass: 0x30353a,
+  doorEdge: 0x4b5155,
+  interior: 0x6d6a63,    // seen through an open door
+  step: 0x8f9396,
+  stanchion: 0xc9cbca,
+  truck: 0x2a2c2e,
+  wheel: 0x66696c,       // steel tread
+  wheelFace: 0x3f4245,
+  motor: 0x202224,
+  equip: 0x34373a,
+  bellowsRib: 0x1a1b1c,
+  roofBox: 0xa9aeb1,
+  roofGrille: 0x55595c,
+  insulator: 0x7b2a22,   // generic glazed insulators, dark red-brown (ESTIMATE)
+  panHead: 0x2e3032,
+  carbon: 0x161617,
+  lensOff: 0x9a9b95,     // an unlit headlamp lens
+  tailOn: 0xff3322,
+  tailOff: 0x5e1a15,
+  signOff: 0x2c2e30,     // the coupled cabs' unlit destination panel
+  mirror: 0x2b2d2f,
+  coupler: 0x3a3c3e,
+  anticlimber: 0x3d4043,
+};
+const TRAINS_RGB = Object.fromEntries(Object.entries(TRAINS_COLORS).map(([k, v]) => [k, rgb(v)]));
+
+/** Builder with a per-vertex lamp code: set `lamp` before drawing a part. */
+class TrainsBuilder extends Builder {
+  constructor() { super(false); this.lampArr = []; this.lamp = 0; }
+  tri(a, b, c, ca, cb = ca, cc = ca) {
+    const n0 = this.pos.length;
+    super.tri(a, b, c, ca, cb, cc);
+    for (let i = (this.pos.length - n0) / 3; i > 0; i--) this.lampArr.push(this.lamp);
+  }
+  geometry() {
+    const g = super.geometry();
+    g.setAttribute('aLamp', new THREE.Float32BufferAttribute(this.lampArr, 1));
+    return g;
+  }
+}
+
+/** Axis-aligned box, all six faces. */
+function trains_box(B, xa, xb, ya, yb, za, zb, c) {
+  B.quad([xa, ya, za], [xb, ya, za], [xb, yb, za], [xa, yb, za], c);
+  B.quad([xa, ya, zb], [xb, ya, zb], [xb, yb, zb], [xa, yb, zb], c);
+  B.quad([xa, yb, za], [xb, yb, za], [xb, yb, zb], [xa, yb, zb], c);
+  B.quad([xa, ya, za], [xb, ya, za], [xb, ya, zb], [xa, ya, zb], c);
+  B.quad([xb, ya, za], [xb, ya, zb], [xb, yb, zb], [xb, yb, za], c);
+  B.quad([xa, ya, za], [xa, ya, zb], [xa, yb, zb], [xa, yb, za], c);
+}
+/** A strip raised `out` off the body side at z = sgn * zs: outer face, top, bottom (6 triangles). */
+function trains_strip(B, xa, xb, ya, yb, sgn, zs, out, c) {
+  const z0 = sgn * zs, z1 = sgn * (zs + out);
+  B.quad([xa, ya, z1], [xb, ya, z1], [xb, yb, z1], [xa, yb, z1], c);
+  B.quad([xa, yb, z0], [xb, yb, z0], [xb, yb, z1], [xa, yb, z1], c);
+  B.quad([xa, ya, z0], [xb, ya, z0], [xb, ya, z1], [xa, ya, z1], c);
+}
+/** An upright strip raised off the body side: outer face and its two edges (6 triangles). */
+function trains_post(B, xa, xb, ya, yb, sgn, zs, out, c) {
+  const z0 = sgn * zs, z1 = sgn * (zs + out);
+  B.quad([xa, ya, z1], [xb, ya, z1], [xb, yb, z1], [xa, yb, z1], c);
+  B.quad([xa, ya, z0], [xa, ya, z1], [xa, yb, z1], [xa, yb, z0], c);
+  B.quad([xb, ya, z0], [xb, ya, z1], [xb, yb, z1], [xb, yb, z0], c);
+}
+/** A lamp lens raised d off a front face at x: front, top and side faces (8 triangles). */
+function trains_lamp(B, x, ya, yb, za, zb, d, c) {
+  B.quad([x + d, ya, za], [x + d, ya, zb], [x + d, yb, zb], [x + d, yb, za], c);
+  B.quad([x, yb, za], [x + d, yb, za], [x + d, yb, zb], [x, yb, zb], c);
+  B.quad([x, ya, za], [x + d, ya, za], [x + d, yb, za], [x, yb, za], c);
+  B.quad([x, ya, zb], [x + d, ya, zb], [x + d, yb, zb], [x, yb, zb], c);
+}
+/** A wheel: a `sides`-gon prism along z from za to zb (zb the outer face, which is capped), a
+ *  flat edge at the bottom (y - r cos(PI / sides)) for an even `sides`. */
+function trains_wheel(B, x, y, r, za, zb, sides, cRim, cFace) {
+  const ring = [];
+  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
+  for (let i = 0; i < sides; i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % sides];
+    B.quad([ax, ay, za], [bx, by, za], [bx, by, zb], [ax, ay, zb], cRim);
+  }
+  for (let i = 1; i + 1 < sides; i++) B.tri([ring[0][0], ring[0][1], zb], [ring[i][0], ring[i][1], zb], [ring[i + 1][0], ring[i + 1][1], zb], cFace);
+}
+
+/**
+ * A truck (bogie) centred at x: two axles, four wheels on the rails, side frames with axle boxes
+ * outside the wheels, a motor block between the axles of a powered truck. Sizes ESTIMATE
+ * (generic light-rail truck: wheel 0.66 m, wheelbase 1.9 m powered / 1.8 m trailer).
+ */
+function trains_truck(B, x, motor) {
+  const R = TRAINS_RGB, r = 0.33, wb = motor ? 1.9 : 1.8, zw0 = 0.69, zw1 = 0.82;
+  for (const ax of [x - wb / 2, x + wb / 2]) {
+    for (const s of [-1, 1]) trains_wheel(B, ax, r * Math.cos(Math.PI / 6), r, s * zw0, s * zw1, 6, R.wheel, R.wheelFace); // flat edge on the rail
+  }
+  for (const s of [-1, 1]) {
+    trains_box(B, x - wb / 2 - 0.42, x + wb / 2 + 0.42, 0.3, 0.5, s * 0.86, s * 0.97, R.truck); // side frame
+    for (const ax of [x - wb / 2, x + wb / 2]) trains_post(B, ax - 0.14, ax + 0.14, 0.2, 0.46, s, 0.97, 0.05, R.equip); // axle boxes
+  }
+  if (motor) trains_box(B, x - 0.55, x + 0.55, 0.2, 0.44, -0.52, 0.52, R.motor);
+  else trains_box(B, x - 0.12, x + 0.12, 0.3, 0.44, -0.86, 0.86, R.truck); // transom
+}
+
+/** Half a set of articulation bellows at the -x end (`sx` -1) or the +x end (`sx` 1). */
+function trains_bellows(B, xe, sx, hw, col) {
+  const R = TRAINS_RGB, h = ART / 2;
+  const xa = sx < 0 ? xe - h : xe, xb = sx < 0 ? xe : xe + h;
+  trains_box(B, xa, xb, 0.5, 3.1, -hw + 0.15, hw - 0.15, col.bellows);
+  const xr = xe + sx * 0.12; // one fold ring proud of the core
+  for (const s of [-1, 1]) trains_post(B, xr - 0.025, xr + 0.025, 0.47, 3.14, s, hw - 0.15, 0.05, R.bellowsRib);
+  B.quad([xr - 0.025, 3.14, -hw + 0.1], [xr + 0.025, 3.14, -hw + 0.1], [xr + 0.025, 3.14, hw - 0.1], [xr - 0.025, 3.14, hw - 0.1], R.bellowsRib);
+}
+
+/**
+ * Single-arm pantograph on a base frame on four insulators, raised so the top of its collector
+ * head is at the contact wire (DIMS.wireHeight above the rail; the section's y = 0 is the rail).
+ * Sizes ESTIMATE.
+ */
+function trains_pantograph(B, px, col) {
+  const R = TRAINS_RGB, base = 3.25, top = DIMS.wireHeight;
+  for (const x of [px - 0.6, px + 0.6]) for (const z of [-0.45, 0.45]) B.post(x, base, z, base + 0.16, 0.06, 4, R.insulator);
+  const yf = base + 0.16;
+  for (const z of [-0.5, 0.5]) trains_box(B, px - 0.75, px + 0.75, yf, yf + 0.07, z - 0.04, z + 0.04, col.pantograph);
+  for (const x of [px - 0.7, px + 0.7]) trains_box(B, x - 0.04, x + 0.04, yf, yf + 0.07, -0.5, 0.5, col.pantograph);
+  // lower arm: a pivoting frame from the base to the knee, narrowing
+  const piv = [px + 0.55, yf + 0.1], knee = [px - 0.78, top - 0.92], head = [px + 0.05, top - 0.12];
+  for (const z of [-0.32, 0.32]) B.beam([piv[0], piv[1], z], [knee[0], knee[1], z * 0.3], 0.06, 0.06, col.pantograph);
+  B.beam([piv[0], piv[1], -0.34], [piv[0], piv[1], 0.34], 0.07, 0.07, col.pantograph);
+  // the damper / push rod beside it
+  B.beam([px + 0.25, yf + 0.08, 0], [px - 0.32, knee[1] - 0.45, 0], 0.035, 0.035, R.panHead);
+  // upper arm: knee to head
+  B.beam([knee[0], knee[1], -0.1], [head[0], head[1], -0.03], 0.05, 0.05, col.pantograph);
+  B.beam([knee[0], knee[1], 0.1], [head[0], head[1], 0.03], 0.05, 0.05, col.pantograph);
+  B.beam([knee[0], knee[1], -0.12], [knee[0], knee[1], 0.12], 0.08, 0.08, col.pantograph);
+  // head: two collector strips (carbon on top, top face at the wire), horns curving down at the
+  // ends, a cross frame down to the upper arm
+  for (const dx of [-0.13, 0.13]) {
+    const x = head[0] + dx;
+    trains_box(B, x - 0.03, x + 0.03, top - 0.07, top, -0.62, 0.62, R.carbon);
+    for (const s of [-1, 1]) B.beam([x, top - 0.045, s * 0.62], [x, top - 0.16, s * 0.92], 0.035, 0.035, R.panHead, false);
+  }
+  for (const z of [-0.35, 0.35]) B.beam([head[0] - 0.13, top - 0.07, z], [head[0] + 0.13, top - 0.07, z], 0.04, 0.04, R.panHead, false);
+  B.beam([head[0], head[1], 0], [head[0], top - 0.07, -0.35], 0.03, 0.03, R.panHead, false);
+  B.beam([head[0], head[1], 0], [head[0], top - 0.07, 0.35], 0.03, 0.03, R.panHead, false);
+}
+
+/**
+ * The near version of a section, same frame and arguments as buildSection, plus:
+ *   role      'head' (the train's leading cab: headlights), 'tail' (the rear cab: tail lamps),
+ *             'coupled' (a cab coupled to the other car: dark) or null (no cab)
+ *   facing    1 / -1 as in TRAIN_SECTIONS: the platform (right-hand) side is +z when 1, -z when -1
+ *   trucks    [{ x, motor }] in section metres
+ *   clear     [x]: keep the underframe clear here too (the next section's truck reaches under)
+ *   open      draw the platform-side doors open
+ */
+function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, facing = 1, trucks = [], clear = [] }, col, open = false) {
+  const B = new TrainsBuilder(), R = TRAINS_RGB, W = TRAINS_LAMP;
+  const x0 = -len / 2, x1 = len / 2, hw = SW / 2;
+  const t8 = cab === 't8';
+  const xc = cab ? x1 - (t8 ? 1.0 : 0.6) : x1;    // where the straight body ends
+  const rake = cab ? (t8 ? 0.18 : 0.06) : 0;
+  const nw = cab ? hw * (t8 ? 0.8 : 0.9) : hw;
+  const lean = (y) => (y > 1.45 ? (y - 1.45) * rake : 0);
+  const openSide = facing;
+  // the body profile, +z half, bottom to top: [z share 0, y0, z share 1, y1, colour, glass]
+  const PROF = [
+    [1, 0.45, 1, 1.0, col.body, 0], [1, 1.0, 1, 1.32, col.band, 0], [1, 1.32, 1, 1.45, col.body, 0],
+    [1, 1.45, 1, 2.55, col.windows, 1], [1, 2.55, 1, 3.07, col.body, 0], [1, 3.07, 0.86, 3.25, col.body, 0],
+    [0.86, 3.25, 0, 3.25, col.body, 0],
+  ];
+  const doorSpan = doors.map((d) => { const xd = x0 + len * d.at; return [xd - d.w / 2, xd + d.w / 2, d]; });
+
+  // ---- straight body: each side in runs that skip the open doorways
+  const ends = cab ? [x0, xc] : [x0, x1];
+  for (const sgn of [-1, 1]) {
+    const gaps = open && sgn === openSide ? doorSpan.map(([a, b]) => [a, b]) : [];
+    const runs = [];
+    let xa = ends[0];
+    for (const [a, b] of gaps) { runs.push([xa, a]); xa = b; }
+    runs.push([xa, ends[1]]);
+    for (const [z0, y0, z1, y1, c, glass] of PROF) {
+      B.lamp = glass ? W.interior : 0;
+      const pa = (x) => [x, y0, sgn * z0 * hw], pb = (x) => [x, y1, sgn * z1 * hw];
+      if (y0 >= 2.5 || z0 < 1) { B.quad(pa(ends[0]), pa(ends[1]), pb(ends[1]), pb(ends[0]), c); continue; }
+      for (const [ra, rb] of runs) B.quad(pa(ra), pa(rb), pb(rb), pb(ra), c);
+      if (y1 > 2.5) for (const [ga, gb] of gaps) B.quad([ga, 2.5, sgn * hw], [gb, 2.5, sgn * hw], [gb, y1, sgn * hw], [ga, y1, sgn * hw], c);
+    }
+    B.lamp = 0;
+  }
+  // floor underside
+  B.quad([ends[0], 0.45, -hw], [ends[1], 0.45, -hw], [ends[1], 0.45, hw], [ends[0], 0.45, hw], col.under);
+  // the articulated end(s): an end wall (the bellows cover most of it)
+  const endWall = (x) => {
+    B.quad([x, 0.45, -hw], [x, 0.45, hw], [x, 3.07, hw], [x, 3.07, -hw], col.body);
+    B.quad([x, 3.07, -hw], [x, 3.07, hw], [x, 3.25, 0.86 * hw], [x, 3.25, -0.86 * hw], col.body);
+  };
+  endWall(x0);
+  if (!cab) endWall(x1);
+
+  // ---- cab nose: lofted from the full profile at xc to the narrowed, raked one at the front
+  if (cab) {
+    const xf = x1;
+    for (const sgn of [-1, 1]) {
+      for (const [z0, y0, z1, y1, c] of PROF) {
+        B.quad([xc, y0, sgn * z0 * hw], [xf - lean(y0), y0, sgn * z0 * nw], [xf - lean(y1), y1, sgn * z1 * nw], [xc, y1, sgn * z1 * hw], c);
+      }
+    }
+    B.quad([xc, 0.45, -hw], [xf, 0.45, -nw], [xf, 0.45, nw], [xc, 0.45, hw], col.under);
+    // front face, band by band (the window band is the windscreen)
+    for (const [z0, y0, z1, y1, c] of PROF) {
+      if (z0 < 1) continue;
+      B.quad([xf - lean(y0), y0, -z0 * nw], [xf - lean(y0), y0, z0 * nw], [xf - lean(y1), y1, z1 * nw], [xf - lean(y1), y1, -z1 * nw], c);
+    }
+    const fx = (y, d = 0) => xf - lean(y) + d; // a point on the front face, d proud of it
+    const fq = (za, zb, ya, yb, d, c) => B.quad([fx(ya, d), ya, za], [fx(ya, d), ya, zb], [fx(yb, d), yb, zb], [fx(yb, d), yb, za], c);
+    // windscreen frame: corner posts in body colour, rubber surround, wipers parked low
+    for (const s of [-1, 1]) {
+      fq(s * nw, s * (nw - 0.13), 1.45, 2.55, 0.006, col.body);
+      fq(s * (nw - 0.13), s * (nw - 0.17), 1.5, 2.5, 0.008, R.frame);
+    }
+    fq(-nw + 0.13, nw - 0.13, 1.45, 1.5, 0.008, R.frame);
+    fq(-nw + 0.13, nw - 0.13, 2.5, 2.55, 0.008, R.frame);
+    if (!t8) fq(-0.06, 0.06, 1.45, 2.55, 0.01, col.body); // the two-piece screen's mullion
+    const outer = role === 'head' || role === 'tail';
+    if (outer) for (const zp of t8 ? [-0.55, 0.25] : [-0.6, 0.35]) {
+      const y0 = 1.56, y1 = 1.9, z1 = zp + 0.62;
+      B.beam([fx(y0, 0.02), y0, zp], [fx(y1, 0.02), y1, z1], 0.025, 0.02, R.frame, false);
+    }
+    // destination panel: blank, in a dark frame, lit at the outer ends
+    fq(-0.82, 0.82, 2.58, 2.94, 0.01, R.frame);
+    B.lamp = outer ? W.sign : 0;
+    fq(-0.75, 0.75, 2.62, 2.9, 0.02, outer ? col.dest : R.signOff);
+    B.lamp = 0;
+    // marker lamps either side of the panel: white at the head, red at the tail
+    if (outer) for (const s of [-1, 1]) {
+      B.lamp = role === 'head' ? W.lamp : W.tail;
+      const zm = s * Math.min(0.97, nw - 0.1), y = 2.76;
+      trains_lamp(B, fx(y), y - 0.055, y + 0.055, zm - 0.055, zm + 0.055, 0.03, role === 'head' ? col.headlight : R.tailOn);
+    }
+    B.lamp = 0;
+    // red accent low on the front; headlamps and, outboard of them, tail lamps
+    fq(-nw + 0.1, nw - 0.1, 0.55, 0.8, 0.008, col.endAccent);
+    for (const s of [-1, 1]) {
+      const zh = s * (nw - 0.38), zt = s * (nw - 0.1);
+      if (!outer) { fq(zh - 0.17, zh + 0.17, 0.84, 0.97, 0.012, R.lensOff); fq(zt - 0.07, zt + 0.07, 0.84, 0.97, 0.012, R.tailOff); continue; }
+      fq(zh - 0.2, zh + 0.2, 0.82, 0.99, 0.01, R.frame);
+      B.lamp = role === 'head' ? W.lamp : 0;
+      trains_lamp(B, xf, 0.84, 0.97, zh - 0.17, zh + 0.17, 0.04, role === 'head' ? col.headlight : R.lensOff);
+      B.lamp = role === 'tail' ? W.tail : 0;
+      trains_lamp(B, xf, 0.84, 0.97, zt - 0.07, zt + 0.07, 0.035, role === 'tail' ? R.tailOn : R.tailOff);
+      B.lamp = 0;
+    }
+    // anti-climber across the front over the accent, and the coupler under it: the coupled ends'
+    // couplers meet in the middle of the gap between the cars
+    trains_box(B, xf - 0.02, xf + 0.1, 0.6, 0.74, -nw + 0.2, nw - 0.2, R.anticlimber);
+    for (const y of [0.635, 0.67, 0.705]) B.quad([xf + 0.102, y - 0.007, -nw + 0.2], [xf + 0.102, y - 0.007, nw - 0.2], [xf + 0.102, y + 0.007, nw - 0.2], [xf + 0.102, y + 0.007, -nw + 0.2], R.frame);
+    const reach = role === 'coupled' ? COUPLE / 2 : 0.34;
+    trains_box(B, xf - 0.3, xf + reach - 0.14, 0.42, 0.54, -0.07, 0.07, R.coupler);
+    trains_box(B, xf + reach - 0.14, xf + reach, 0.38, 0.58, -0.15, 0.15, R.coupler);
+    // mirrors at the outer ends (folded away on the coupled cabs). ESTIMATE
+    if (outer) {
+      for (const s of [-1, 1]) {
+        const xm = xf - 0.5, zb = s * (hw + (nw - hw) * (xm - xc) / (xf - xc));
+        B.beam([xm, 2.25, zb], [xm + 0.12, 2.3, s * (hw + 0.24)], 0.04, 0.04, R.mirror, false);
+        trains_box(B, xm + 0.08, xm + 0.14, 2.12, 2.46, s * (hw + 0.16), s * (hw + 0.34), R.mirror);
+      }
+    }
+    // nose roof: a low cab-equipment hood
+    trains_box(B, xc - 1.0, xc - 0.1, 3.25, 3.36, -0.6, 0.6, R.roofBox);
+  }
+
+  // ---- side detail along the straight body: belt line, window pillars and frames, gutter
+  const sx0 = ends[0] + 0.12, sx1 = cab ? xc : ends[1] - 0.12;
+  const free = [];
+  let fa = sx0;
+  for (const [a, b] of doorSpan) { free.push([fa, a - 0.08]); fa = b + 0.08; }
+  free.push([fa, sx1]);
+  for (const sgn of [-1, 1]) {
+    for (const [a, b] of free) {
+      if (b - a < 0.2) continue;
+      trains_strip(B, a, b, 1.41, 1.47, sgn, hw, 0.025, R.sill);
+      trains_strip(B, a, b, 2.53, 2.58, sgn, hw, 0.012, R.frame);
+      const n = Math.max(1, Math.round((b - a) / 1.45));
+      for (let i = 0; i <= n; i++) {
+        const x = a + ((b - a) * i) / n, w = i === 0 || i === n ? 0.09 : 0.065;
+        trains_post(B, Math.max(a, x - w), Math.min(b, x + w), 1.47, 2.53, sgn, hw, 0.014, R.pillar);
+      }
+    }
+    trains_strip(B, ends[0] + 0.05, (cab ? xc : ends[1]) - 0.05, 3.02, 3.07, sgn, hw, 0.02, R.sill);
+  }
+
+  // ---- doors, both sides (positions ESTIMATE): frame, leaves with windows; open on the platform side
+  for (const [da, db, d] of doorSpan) {
+    const ya = 0.47, yb = 2.5, w = db - da;
+    for (const sgn of [-1, 1]) {
+      const isOpen = open && sgn === openSide, z = sgn * (hw + 0.012), zw = sgn * (hw + 0.018);
+      trains_post(B, da - 0.06, da, ya, yb + 0.05, sgn, hw, 0.02, R.frame);
+      trains_post(B, db, db + 0.06, ya, yb + 0.05, sgn, hw, 0.02, R.frame);
+      trains_strip(B, da, db, yb, yb + 0.05, sgn, hw, 0.02, R.frame);
+      const leaf = (xa, xb, zl, c) => {
+        B.quad([xa, ya, zl], [xb, ya, zl], [xb, yb, zl], [xa, yb, zl], c);
+        B.lamp = W.interior;
+        const zg = zl + sgn * 0.006;
+        B.quad([xa + 0.08, 1.2, zg], [xb - 0.08, 1.2, zg], [xb - 0.08, 2.32, zg], [xa + 0.08, 2.32, zg], R.doorGlass);
+        B.lamp = 0;
+      };
+      if (!isOpen) {
+        if (d.fold) for (let i = 0; i < 4; i++) leaf(da + (w * i) / 4, da + (w * (i + 1)) / 4, z, i % 2 ? col.doorFold : col.door);
+        else {
+          leaf(da, da + w / 2, z, col.door); leaf(da + w / 2, db, z, col.door);
+          B.quad([da + w / 2 - 0.015, ya, zw + sgn * 0.002], [da + w / 2 + 0.015, ya, zw + sgn * 0.002], [da + w / 2 + 0.015, yb, zw + sgn * 0.002], [da + w / 2 - 0.015, yb, zw + sgn * 0.002], R.frame);
+        }
+        continue;
+      }
+      // open: the lit vestibule behind the doorway, its reveals and the step
+      const zi = sgn * (hw - 0.2), zo = sgn * hw;
+      B.lamp = W.interior;
+      B.quad([da, ya, zi], [db, ya, zi], [db, yb, zi], [da, yb, zi], R.interior);
+      B.lamp = 0;
+      B.quad([da, ya, zi], [da, ya, zo], [da, yb, zo], [da, yb, zi], R.doorEdge);
+      B.quad([db, ya, zi], [db, ya, zo], [db, yb, zo], [db, yb, zi], R.doorEdge);
+      B.quad([da, yb, zi], [db, yb, zi], [db, yb, zo], [da, yb, zo], R.doorEdge);
+      B.quad([da, ya, zi], [db, ya, zi], [db, ya, zo + sgn * 0.02], [da, ya, zo + sgn * 0.02], R.step);
+      B.post((da + db) / 2, ya, sgn * (hw - 0.14), yb, 0.022, 4, R.stanchion); // grab pole in the doorway (ESTIMATE)
+      if (d.fold) {
+        // the leaves fold outward in pairs and stand at the jambs (kept short: 0.26 m out)
+        for (const [xj, k] of [[da, 1], [db, -1]]) {
+          const xm = xj + k * 0.09, zm = sgn * (hw + 0.26);
+          B.quad([xj + k * 0.015, ya + 0.08, zo], [xm, ya + 0.08, zm], [xm, yb - 0.04, zm], [xj + k * 0.015, yb - 0.04, zo], col.door);
+          B.quad([xm, ya + 0.08, zm], [xj + k * 0.17, ya + 0.08, zo], [xj + k * 0.17, yb - 0.04, zo], [xm, yb - 0.04, zm], col.doorFold);
+        }
+      } else {
+        // the plug leaves step out and slide back along the body, one each way
+        const zl = sgn * (hw + 0.07);
+        leaf(da - w / 2 + 0.02, da + 0.02, zl, col.door);
+        leaf(db - 0.02, db + w / 2 - 0.02, zl, col.door);
+      }
+    }
+  }
+
+  // ---- under the body: trucks, equipment boxes
+  for (const t of trucks) trains_truck(B, t.x, t.motor);
+  const kept = [...trucks.map((t) => t.x), ...clear].map((x) => [x - 1.45, x + 1.45]);
+  const eqA = ends[0] + 0.35, eqB = (cab ? xc : ends[1]) - 0.35;
+  let ea = eqA;
+  for (const [a, b] of [...kept].sort((p, q2) => p[0] - q2[0])) {
+    if (a - ea > 0.6) trains_box(B, ea, a, 0.24, 0.45, -0.85, 0.85, R.equip);
+    ea = Math.max(ea, b);
+  }
+  if (eqB - ea > 0.6) trains_box(B, ea, eqB, 0.24, 0.45, -0.85, 0.85, R.equip);
+
+  // ---- articulation bellows: half at each articulated end
+  trains_bellows(B, x0, -1, hw, col);
+  if (!cab) trains_bellows(B, x1, 1, hw, col);
+
+  // ---- roof: air-conditioning unit with grilles, an equipment box, the pantograph
+  const acA = x0 + 1.2, acB = x0 + 1.2 + Math.min(4.4, len * 0.42);
+  if (cab) {
+    trains_box(B, acA, acB, 3.25, 3.5, -0.8, 0.8, col.roofGear);
+    trains_box(B, acA + 0.15, acB - 0.15, 3.5, 3.58, -0.62, 0.62, R.roofBox);
+    for (const k of [0.25, 0.62]) {
+      const gx = acA + (acB - acA) * k;
+      B.quad([gx - 0.5, 3.585, -0.5], [gx + 0.5, 3.585, -0.5], [gx + 0.5, 3.585, 0.5], [gx - 0.5, 3.585, 0.5], R.roofGrille);
+    }
+    if (pantograph) trains_pantograph(B, x1 - 3.2, col);
+    else trains_box(B, x1 - 3.9, x1 - 2.3, 3.25, 3.45, -0.55, 0.55, R.roofBox);
+  } else {
+    trains_box(B, -1.0, 1.0, 3.25, 3.42, -0.55, 0.55, R.roofBox);
+  }
+  return B;
+}
+/**
+ * The trains' material: MeshLambertMaterial with vertex colours, double-sided as before, plus the
+ * lamp emission (see TRAINS_LAMP). uniforms.uNight: 0 day .. 1 night (ctx.clock.night).
+ */
+function trains_material() {
+  const uniforms = { uNight: { value: 0 } };
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = uniforms.uNight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float aLamp;
+uniform float uNight;
+varying vec3 vTrainE;`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+vTrainE = vec3(0.0);
+float tLit = uNight;
+#ifdef USE_BATCHING_COLOR
+  tLit = max(tLit, smoothstep(0.7, 0.45, getBatchingColor(getIndirectIndex(gl_DrawID)).r)); // tunnel, deep cut
+#endif
+#ifdef USE_COLOR
+if (aLamp > 0.5 && aLamp < 1.5) vTrainE = color.rgb * (0.18 + 1.9 * tLit);        // head and marker lamps
+else if (aLamp > 1.5 && aLamp < 2.5) vTrainE = color.rgb * (0.1 + 1.4 * tLit);    // tail lamps
+else if (aLamp > 2.5 && aLamp < 3.5) vTrainE = color.rgb * (0.12 + 0.8 * tLit);   // destination panel
+else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((position.y - 1.2) / 1.3, 0.0, 1.0)) * tLit; // interior glow, brighter toward the ceiling lights
+#endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vTrainE;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += vTrainE;`);
+  };
+  m.customProgramCacheKey = () => 'transit-train';
+  m.userData.uniforms = uniforms;
+  return m;
+}
+// ---- end trains wave 3
+
 /**
  * One train section in its own frame: x along, y up from the top of the rail, z across; the
  * section's middle at x = 0.
@@ -1041,8 +2455,9 @@ function buildSignGeometry(list) {
  *               fold: outward-folding leaves (Type 7), else a sliding pair (Type 8)
  * Fronts are ESTIMATE / NOT RESOLVED in the survey (02-vehicles.md): kept plain.
  */
-function buildSection({ len, cab, pantograph, doors }, col) {
-  const B = new Builder();
+function buildSection({ len, cab, pantograph, doors, role = null }, col) {
+  const B = new TrainsBuilder(); // far version: lamp codes only (see trains wave 3)
+  const W = TRAINS_LAMP;
   const x0 = -len / 2, x1 = len / 2, hw = SW / 2;
   const box = (xa, xb, ya, yb, za, zb, c, cFront = c) => {
     const p = (x, y, z) => [x, y, z];
@@ -1054,6 +2469,7 @@ function buildSection({ len, cab, pantograph, doors }, col) {
     B.quad(p(xa, ya, za), p(xa, ya, zb), p(xa, yb, zb), p(xa, yb, za), c); // -x end
   };
   const bands = [[0.45, 1.0, col.body], [1.0, 1.32, col.band], [1.32, 1.45, col.body], [1.45, 2.55, col.windows], [2.55, 3.25, col.body]];
+  const lampBand = (ya, fn) => { B.lamp = ya === 1.45 ? W.interior : 0; fn(); B.lamp = 0; }; // the window band glows at night
   if (cab) {
     // running gear and skirt
     box(x0 + 0.6, x1 - 0.9, 0.05, 0.45, -hw + 0.18, hw - 0.18, col.under);
@@ -1061,7 +2477,7 @@ function buildSection({ len, cab, pantograph, doors }, col) {
     // with a raked screen, the Type 7 over 0.6 m to 90 %, nearly upright
     const t8 = cab === 't8';
     const xc = x1 - (t8 ? 1.0 : 0.6), rake = t8 ? 0.18 : 0.06;
-    for (const [ya, yb, c] of bands) box(x0, xc, ya, yb, -hw, hw, c);
+    for (const [ya, yb, c] of bands) lampBand(ya, () => box(x0, xc, ya, yb, -hw, hw, c));
     const nw = hw * (t8 ? 0.8 : 0.9), xf = x1;
     const lean = (y) => (y > 1.45 ? (y - 1.45) * rake : 0); // windscreen leans back
     for (const [ya, yb, c] of bands) {
@@ -1079,9 +2495,16 @@ function buildSection({ len, cab, pantograph, doors }, col) {
     }
     // blank lit destination panel above the windscreen, red accent and lamps low on the front
     const ld = (2.62 - 1.45) * rake;
-    B.quad([xf - ld + 0.02, 2.62, -0.75], [xf - ld + 0.02, 2.62, 0.75], [xf - ld - 0.03, 2.9, 0.75], [xf - ld - 0.03, 2.9, -0.75], col.dest);
+    // (wave 3: lit only at the two outer ends; the coupled cabs' panel and lamps are dark)
+    const outer = role === 'head' || role === 'tail';
+    B.lamp = outer ? W.sign : 0;
+    B.quad([xf - ld + 0.02, 2.62, -0.75], [xf - ld + 0.02, 2.62, 0.75], [xf - ld - 0.03, 2.9, 0.75], [xf - ld - 0.03, 2.9, -0.75], outer ? col.dest : TRAINS_RGB.signOff);
+    B.lamp = 0;
     B.quad([xf + 0.01, 0.55, -nw + 0.1], [xf + 0.01, 0.55, nw - 0.1], [xf + 0.01, 0.78, nw - 0.1], [xf + 0.01, 0.78, -nw + 0.1], col.endAccent);
-    for (const z of [-nw + 0.35, nw - 0.35]) B.quad([xf + 0.012, 0.84, z - 0.16], [xf + 0.012, 0.84, z + 0.16], [xf + 0.012, 0.96, z + 0.16], [xf + 0.012, 0.96, z - 0.16], col.headlight);
+    B.lamp = role === 'head' ? W.lamp : role === 'tail' ? W.tail : 0;
+    const lampCol = role === 'head' ? col.headlight : role === 'tail' ? TRAINS_RGB.tailOn : TRAINS_RGB.lensOff;
+    for (const z of [-nw + 0.35, nw - 0.35]) B.quad([xf + 0.012, 0.84, z - 0.16], [xf + 0.012, 0.84, z + 0.16], [xf + 0.012, 0.96, z + 0.16], [xf + 0.012, 0.96, z - 0.16], lampCol);
+    B.lamp = 0;
     // coupler
     box(xf, xf + 0.4, 0.5, 0.75, -0.15, 0.15, col.under);
     // roof: air-conditioning box
@@ -1089,7 +2512,7 @@ function buildSection({ len, cab, pantograph, doors }, col) {
   } else {
     // the short centre section: unpowered truck under it, plain body, both ends articulated
     box(-1.2, 1.2, 0.05, 0.45, -hw + 0.18, hw - 0.18, col.under);
-    for (const [ya, yb, c] of bands) box(x0, x1, ya, yb, -hw, hw, c);
+    for (const [ya, yb, c] of bands) lampBand(ya, () => box(x0, x1, ya, yb, -hw, hw, c));
   }
   // articulation bellows: half at each articulated end (the next section brings the other half)
   box(x0 - ART / 2, x0, 0.5, 3.1, -hw + 0.15, hw - 0.15, col.bellows);
