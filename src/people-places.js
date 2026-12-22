@@ -16,8 +16,6 @@
 //                                                  the Marsh Chapel steps, else 0
 //   benches:  [ { x, z, h } ]                      plain benches at the student union plaza
 //   racks:    [ { x, z, h } ]                      inverted-U hoops (src/bicycle.js createBikeRacks)
-//   docks:    [ { x, z, h } ]                      the dock row outside the dorm towers
-//   parked:   [ { x, z, h, color } ]               parked bikes (in racks and docks)
 //   plazaPoint(hot, rng, out) -> out { x, z } | null   a free standing point on a plaza
 // }
 //
@@ -61,8 +59,6 @@ const UNION_ROOMS = [
 // grass inside this box. Busy on fine afternoons, sparse otherwise, empty at night.
 const BEACH_BOX = { x0: -62, x1: 250, z0: -162, z1: -100 };
 
-// the second dock row, 725 Comm Ave (the BU Central block, north side)
-const DOCK_725 = { x: 128, z: -17 };
 
 // dorms: never quite empty, busiest late at night (lng/lat of the street front)
 const DORMS = [
@@ -657,7 +653,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
   // planter (0.46 m sittable rim) on the west flank against the building return; long rack runs
   // parallel to the east face, near the east door, with a bike repair station; two benches on the
   // east flank by the sidewalk. Pieces that would not stand free are dropped.
-  const benches = [], racks = [], docks = [], parked = [], planters = [], stations = [];
+  const benches = [], racks = [], planters = [], stations = [];
   const uh = hotOf('union');
   if (uh >= 0) {
     const EAST = -Math.PI / 2, WEST = Math.PI / 2; // headings facing +x / -x
@@ -686,45 +682,6 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     }
   }
 
-  // bike-share dock rows (b5 (e)5): outside the dorm towers (700 Comm Ave) and in the BU Central
-  // block (725): 18 docks a metre apart in one straight row at the kerb (the furniture zone), each
-  // facing the road with its bike standing behind it; a pay pillar at one end
-  const dockRows = [];
-  function placeDockRow(cx, cz, n) {
-    const rh = mainHeading(cx, cz), c = Math.cos(rh), s = Math.sin(rh);
-    const near = edgesNear(cx, cz, 40);
-    let best = null;
-    for (let v = -12; v <= 12; v += 0.25) {      // across the street (right of the lane heading)
-      for (const u0 of [0, -5, 5, -10, 10]) {
-        let good = 0;
-        const x0 = cx + c * v - s * u0, z0 = cz - s * v - c * u0;
-        const lc = laneClear(x0, z0);
-        if (lc < 1.5 || lc > 7) continue;
-        const roadRight = laneClear(x0 + c, z0 - s) < laneClear(x0 - c, z0 + s);
-        const bx = roadRight ? -c : c, bz = roadRight ? s : -s; // toward the buildings
-        for (let k = 0; k < n; k++) {
-          const u = u0 + (k - (n - 1) / 2) * 1.0;
-          const x = cx + c * v - s * u, z = cz - s * v - c * u;
-          if (collision.isFree(x, z, 0.45) && collision.isFree(x + bx * 0.7, z + bz * 0.7, 0.45) && laneClear(x, z) > 0.8 && bikeClear(x, z) > 0.9 && bikeClear(x + bx * 0.7, z + bz * 0.7) > 0.9 && edgeDist(x + bx * 0.7, z + bz * 0.7, near) > 0.7 && edgeDist(x, z, near) < 3.2 && railClear(x, z) > 8) good++;
-        }
-        // on the sidewalk (within 3.2 m of its walking line, so never in the parking lane), and of
-        // those the row nearest the traffic: the kerbside furniture zone
-        if (good === n) { const sc = lc + Math.abs(u0) * 0.15; if (!best || sc < best.sc) best = { v, u0, sc, roadRight }; }
-      }
-    }
-    if (!best) return;
-    const h = best.roadRight ? rh - Math.PI / 2 : rh + Math.PI / 2;
-    const row = [];
-    for (let k = 0; k < n; k++) {
-      const u = best.u0 + (k - (n - 1) / 2) * 1.0;
-      const d = { x: cx + c * best.v - s * u, z: cz - s * best.v - c * u, h, row: dockRows.length };
-      docks.push(d); row.push(d);
-    }
-    dockRows.push(row);
-  }
-  placeDockRow(DORMS[0].x, DORMS[0].z, 18);
-  placeDockRow(DOCK_725.x, DOCK_725.z, 17);
-
   // small racks by building entrances along Comm Ave and on the plazas
   {
     const near = new Map();
@@ -744,26 +701,6 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
         }
       }
     }
-  }
-
-  // bikes: most hoops have one or two, docks about two in three
-  {
-    const COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
-    racks.forEach((r, k) => {
-      const c = Math.cos(r.h), s = Math.sin(r.h);
-      for (const off of [-0.22, 0.22]) {
-        if (hashU(k, off > 0 ? 1 : 2) > (r.union ? 0.78 : 0.5)) continue;
-        // a hoop's bikes stand parallel to it, either way round
-        const flip = hashU(k, off > 0 ? 3 : 4) < 0.5 ? 0 : Math.PI;
-        parked.push({ x: r.x + c * off, z: r.z - s * off, h: r.h + flip, color: COLORS[Math.floor(hashU(k, off > 0 ? 5 : 6) * COLORS.length)] });
-      }
-    });
-    docks.forEach((d, k) => {
-      if (hashU(k, 11) > 0.68) return;
-      // the bike stands across the row, front wheel in the dock; the shared fleet is one colour
-      const f = { x: -Math.sin(d.h), z: -Math.cos(d.h) };
-      parked.push({ x: d.x - f.x * 0.55, z: d.z - f.z * 0.55, h: d.h, color: 0x2e3640, dock: true }); // one dark colour, no marks
-    });
   }
 
   // the lawns: people sitting on the grass (singles and little clusters facing the sun or each other)
@@ -851,5 +788,5 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, docks, parked, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
 }

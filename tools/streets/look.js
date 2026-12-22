@@ -6,7 +6,7 @@ import { streetAttributes, streetMaterial } from '../../src/streets.js';
 import { createClock } from '../../src/clock.js';
 import { createDayNight } from '../../src/daynight.js';
 
-window.sheet = async ({ data, shots, cols, w, h, context = [], title }) => {
+window.sheet = async ({ data, shots, cols, w, h, context = [], title, others = null, mine = null }) => {
   const canvas = document.getElementById('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(w, h, false);
   const pack = parseClose(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
@@ -27,7 +27,10 @@ window.sheet = async ({ data, shots, cols, w, h, context = [], title }) => {
       const m = new THREE.Mesh(c.r ? new THREE.CylinderGeometry(c.top ?? c.r, c.r, c.h, 16) : new THREE.BoxGeometry(c.w, c.h, c.d), pale);
       m.position.set(c.x, c.y + c.h / 2, c.z); m.rotation.y = c.turn ?? 0; m.castShadow = m.receiveShadow = true; s.add(m);
     }
-    const e = { s, camera, dn, ctx, clock, ground, tier, lamp }; scenes.set(hour, e); return e;
+    const flat = (l) => { if (!l?.pos.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(l.nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(l.col, 3)); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = true; s.add(m); return m; };
+    flat(others); const afar = flat(mine);
+    if (!afar) tier.traverse((o) => { o.castShadow = false; });
+    const e = { s, camera, dn, ctx, clock, ground, tier, lamp, afar }; scenes.set(hour, e); return e;
   };
   const out = document.createElement('canvas'), top = title ? 26 : 0, rows = Math.ceil(shots.length / cols);
   out.width = cols * w; out.height = rows * h + top;
@@ -40,6 +43,7 @@ window.sheet = async ({ data, shots, cols, w, h, context = [], title }) => {
     e.ground.position.set(q.look[0], q.ground, q.look[2]); e.ground.material.color.setHex(q.color);
     e.lamp.position.set(q.look[0] + 1.5, q.ground + 6, q.look[2] + 1.5); e.lamp.intensity = q.lamp ? 90 : 0;
     e.dn.update(0, e.ctx); e.tier.last.set(Infinity, 0, 0); e.tier.update(0, camera, 1e4);
+    if (e.afar) { const show = !!q.far; e.afar.material.colorWrite = show; e.afar.material.depthWrite = show; e.tier.visible = !show; } // unseen, it still throws the shadow, as in the game
     e.s.updateMatrixWorld(); renderer.render(e.s, camera);
     const x = (i % cols) * w, y = Math.floor(i / cols) * h + top;
     g.drawImage(canvas, x, y);

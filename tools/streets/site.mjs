@@ -82,7 +82,8 @@ const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: t
 // ---- S --------------------------------------------------------------------------------------------------
 export async function createSite() {
   const S = { rand, facing, toWorld, fromWorld };
-  const ground = readJson('public/data/ground.json');
+  const { applyStreetRecords } = await import('../../src/street-records.js');
+  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson('public/data/street-records.json')); // recorded trees, lamps, furniture: as the game has them
   S.ground = ground; S.bounds = ground.bounds;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
@@ -183,8 +184,8 @@ export async function createSite() {
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw).placed.map((L) => {
-      const kind = L.kind === 1 ? 'path' : LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net).placed.map((L) => {
+      const kind = L.kind === 1 ? 'path' : /^(motorway|trunk)/.test(L.cls) || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
       return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
     }));
@@ -230,16 +231,16 @@ export async function createSite() {
   /** Benches, racks, docks, planters of src/people-places.js: S.places.benches, .racks, .docks ... */
   lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground }));
   const sf = await import('../../src/street-furniture-place.js');
-  /** Street furniture: { t, x, z, h, v } with t one of hydrant bin recycle pay bollard news cabinet postbox
-   *  rack blade bladeLamp sign; +z is the front. */
+  /** Street furniture: { t, x, z, h, v } with t a type of src/furniture (hydrant, compactor, bench ...) or one of pay
+   *  cabinet blade bladeLamp sign signpost; +z is the front. */
   lazy(S, 'furniture', () => {
     const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
     l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
-    return sf.placeStreetFurniture({ ground, net, collision: S.collision, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places });
   });
   /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
-  S.furnitureSize = (t) => sf.SF_SOLID[t] ?? null;
+  S.furnitureSize = (t, it = null) => { const own = sf.FURNITURE_TYPES[t]?.solid; return typeof own === 'function' ? (it ? own(it) : null) : sf.SF_SOLID[t] ?? null; };
   /** Building walls: { ax, az, bx, bz, h, nx, nz, length, osm }, n and +z away from the building; every wall
    *  over 2 m with a sidewalk, path or plaza in front of it. Going along +x keeps the building behind. */
   lazy(S, 'walls', () => {
@@ -262,10 +263,8 @@ export async function createSite() {
     for (const l of S.lamps) add(l.x, l.z, l.kind === 'path' ? 0.15 : 0.26, 'lamp');
     for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : t.half * 1.42, 'tree');
     for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
-    for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = sf.SF_SOLID[f.t]; add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : f.t === 'rack' ? 0.4 : 0.1, f.t); }
-    for (const b of S.places.benches ?? []) add(b.x, b.z, 0.9, 'bench');
-    for (const b of S.places.docks ?? []) add(b.x, b.z, 0.5, 'dock');
-    for (const b of S.places.racks ?? []) add(b.x, b.z, 0.4, 'rack');
+    for (const f of S.furniture) if (f.t !== 'bladeLamp' && !(f.t === 'signpost' && f.v === 1)) { const s = S.furnitureSize(f.t, f); if (!s || Math.max(s[0], s[1]) < 0.4) add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : 0.1, f.t); else { // a long thing: discs along it
+      const r = Math.min(s[0], s[1]), L = Math.max(s[0], s[1]) - r, n = Math.ceil(L / r), c = Math.cos(f.h), q = Math.sin(f.h); for (let k = -n; k <= n; k++) { const u = (k / n) * L; if (s[0] > s[1]) add(f.x + c * u, f.z - q * u, r, f.t); else add(f.x + q * u, f.z + c * u, r, f.t); } } }
     for (const p of S.places.planters ?? []) add(p.x, p.z, Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2, 'planter');
     return g;
   })());

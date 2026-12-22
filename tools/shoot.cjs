@@ -13,6 +13,7 @@
 //   --sides 2                    how many walls per building      --dist 14   metres for `front`
 //   --hour 13,21                 one picture per hour             --quality high
 //   --size 960x540               --sheet                          one contact sheet (needs montage)
+//   --also 'a=b&c=d'             more query parameters
 //   --mesa                       draw with Mesa instead of SwiftShader; run it under `xvfb-run -a`.
 //                                Closer than about 2 m to a long wall SwiftShader shifts the paint in
 //                                one of the wall's two triangles by up to half a metre: windows that
@@ -83,7 +84,7 @@ if (!port || !out || !targets.length) { console.error('usage: node tools/shoot.c
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) console.log(m.type(), m.text().slice(0, 300)); });
   const s0 = shots[0];
-  await page.goto(`http://localhost:${port}/?view=street&lng=${s0.lng}&lat=${s0.lat}&yaw=${s0.yaw}&hour=${s0.hour}&t=40&quality=${opt.quality}&pixels=${width * height}`);
+  await page.goto(`http://localhost:${port}/?view=street&lng=${s0.lng}&lat=${s0.lat}&yaw=${s0.yaw}&hour=${s0.hour}&t=40&quality=${opt.quality}&pixels=${width * height}${opt.also ? `&${opt.also}` : ""}`);
   await page.waitForFunction(() => document.getElementById('loading').hidden && window.__sim?.frame.calls > 0, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
   const files = [];

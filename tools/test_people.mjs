@@ -103,7 +103,7 @@ const signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
 const t1 = performance.now();
 const places = buildPlaces({ net, collision, layout, ground });
 const placesMs = performance.now() - t1;
-console.log(`world ${(t1 - t0).toFixed(0)} ms, places ${placesMs.toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks, ${places.docks.length} docks, ${places.parked.length} parked bikes`);
+console.log(`world ${(t1 - t0).toFixed(0)} ms, places ${placesMs.toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
 // ---- where the tracks are (1.25 m either side of each track centre: rails and ties), 0.25 m raster -------------
 const TR = 0.25, B = ground.bounds;

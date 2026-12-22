@@ -21,6 +21,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createParkedBikes } from './parked-bikes.js';
 import { createStreets } from './streets.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
@@ -180,7 +181,9 @@ const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
+const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places });
+const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -296,6 +299,7 @@ function tick(now) {
   streets?.update(dt, camera); // and so does the street's
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
+  parkedBikes.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);

@@ -426,12 +426,12 @@ function lightMesh(base, material, cap, name) {
 
 /** Every lamp the game stands on the ground: placeLamps() with this file's tunables, and the two at the
  *  chapel steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
-export function placeCityLamps(groundData, footprints) {
+export function placeCityLamps(groundData, footprints, net = null) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
   };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT, ctx.roadnet);
+  const { lamps: placed } = placeLamps(groundData, footprints, placeT, net);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
@@ -460,7 +460,7 @@ export async function createCityLights(ctx) {
   scene.add(group);
 
   // ---- lamps ----
-  const { placed, chapel } = placeCityLamps(groundData, footprints);
+  const { placed, chapel } = placeCityLamps(groundData, footprints, ctx.roadnet);
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);

@@ -72,7 +72,9 @@ export function solidWalls(solids) {
 
 async function fetchTier() {
   try {
-    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
+    // tools/look_street.mjs --game shows a file of its own (dev server only), so that several can look at once
+    const own = import.meta.env?.DEV ? new URLSearchParams(location.search).get('streetsFile') : null;
+    const res = await fetch(own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
     if (!res.ok) return null;
     let buf = new Uint8Array(await res.arrayBuffer());
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -103,6 +105,8 @@ export async function createStreets(ctx) {
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
     tier,
+    /** types of src/furniture whose close-up is in the file (parts say `replaces`) */
+    replaces: head.replaces ?? [],
     update(dt, camera) { tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats(),
   };
