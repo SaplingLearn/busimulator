@@ -190,14 +190,14 @@ export function trees_landscape_plan(data) {
     }
     const t = treeAt(x, z, where, info, kinds);
     t.pit = pit; t.yaw = near.seg ? segYaw(near.seg) : 0;
-    t.kerb = near.d;
+    t.kerb = near.d; t.where = where; t.away = away(near.seg, x, z);
     list.push(t);
   }
-  for (const t of reservationTrees(data, (x, z) => ix.roads.nearest(x, z, 6, null, near).d)) { t.pit = TL_PIT.none; t.yaw = 0; t.kerb = 9; list.push(t); }
+  for (const t of reservationTrees(data, (x, z) => ix.roads.nearest(x, z, 6, null, near).d)) { t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = 'track'; list.push(t); }
   // planting places that stand empty (city records)
   for (const { x, z } of data.records?.pits ?? []) {
     ix.roads.nearest(x, z, 15, isWay, near);
-    if (near.seg && polyHit(ix.lawn, x, z) < 0) pits.push({ x, z, yaw: segYaw(near.seg), kerb: near.d });
+    if (near.seg && polyHit(ix.lawn, x, z) < 0) pits.push({ x, z, away: away(near.seg, x, z), kerb: near.d });
   }
   const n = list.length, F = (f) => Float32Array.from(list, f);
   return {
@@ -208,6 +208,12 @@ export function trees_landscape_plan(data) {
   };
 }
 
+/** The turn that points +z from the street toward (x, z). */
+function away(s, x, z) {
+  if (!s) return 0;
+  const ex = s[2] - s[0], ez = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.atan2(x - s[0] - ex * t, z - s[1] - ez * t);
+}
 function segYaw(s) { return Math.atan2(s[2] - s[0], s[3] - s[1]); }
 
 // ---- templates: flat triangle lists in a unit frame ----------------------------------------

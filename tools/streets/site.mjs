@@ -82,7 +82,9 @@ const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: t
 // ---- S --------------------------------------------------------------------------------------------------
 export async function createSite() {
   const S = { rand, facing, toWorld, fromWorld };
-  const ground = readJson('public/data/ground.json');
+  const { applyStreetRecords, RECORDS_PATH } = await import('../../src/street-records.js');
+  // as the game loads it: recorded trees and lamps in place of the map's
+  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`));
   S.ground = ground; S.bounds = ground.bounds;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
@@ -182,14 +184,14 @@ export async function createSite() {
     const v = y / l.scale; return l.scale * (v < 1 ? mix(0.22, 0.17, v) : mix(0.12, 0.065, (v - 1) / 8.15));
   };
   /** Trees: { x, z, h, pit: 'none' | 'kerb' | 'plain', half (of the pit across), trunk (radius at the
-   *  ground), trunkH, radius (crown), kind, dbh, kerb (m from the trunk to the kerb line) }. h turns the pit
-   *  with its street. S.emptyPits: planting places without a tree { x, z, h, kerb }. */
+   *  ground), trunkH, radius (crown), kind, dbh, kerb (m from the trunk to the kerb line),
+   *  where ('avenue' 'side' 'plaza' 'lot' 'lawn' ... 'track') }. h: +z away from the street. S.emptyPits: planting places without a tree { x, z, h, kerb }. */
   const tl = await import('../../src/trees-landscape.js'), plan = () => tl.trees_landscape_plan(ground);
   lazy(S, 'treePlan', plan);
-  lazy(S, 'emptyPits', () => S.treePlan.emptyPits.map((p) => ({ x: p.x, z: p.z, h: p.yaw + Math.PI / 2, kerb: p.kerb })));
+  lazy(S, 'emptyPits', () => S.treePlan.emptyPits.map((p) => ({ x: p.x, z: p.z, h: p.away, kerb: p.kerb })));
   lazy(S, 'trees', () => {
     const p = S.treePlan, pit = Object.keys(tl.TL_PIT);
-    return p.trees.map((t, i) => ({ x: t.x, z: t.z, h: t.yaw + Math.PI / 2, pit: pit[t.pit], half: p.pitHalf[i], trunk: t.dbh * 0.8, trunkH: p.trunkH[i], radius: t.w / 2, kind: t.kind, dbh: t.dbh, kerb: t.kerb }));
+    return p.trees.map((t, i) => ({ x: t.x, z: t.z, h: t.away, where: t.where, row: !!t.row, pit: pit[t.pit], half: p.pitHalf[i], trunk: t.dbh * 0.8, trunkH: p.trunkH[i], radius: t.w / 2, kind: t.kind, dbh: t.dbh, kerb: t.kerb }));
   });
   const { createSignals } = await import('../../src/signals.js'), { HARDWARE } = await import('../../src/signal-hardware.js');
   /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the
@@ -248,7 +250,7 @@ export async function createSite() {
   const fixed = () => S._fixed ?? (S._fixed = (() => {
     const g = new Grid(4), add = (x, z, r, what) => g.add(x - r, z - r, x + r, z + r, { x, z, r, what });
     for (const l of S.lamps) add(l.x, l.z, l.kind === 'path' ? 0.15 : 0.26, 'lamp');
-    for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : t.half * 1.42, 'tree');
+    for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : 0.95, 'tree');
     for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
     for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = sf.SF_SOLID[f.t]; add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : f.t === 'rack' ? 0.4 : 0.1, f.t); }
     for (const b of S.places.benches ?? []) add(b.x, b.z, 0.9, 'bench');

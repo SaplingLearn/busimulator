@@ -1,7 +1,7 @@
 // Thornless honeylocust: open, flat layers of fine leaf, the sky shows through.
 export default {
   tiles: [0], card: [1.35, 1.2],
-  leaf: { summer: 0x8fae55, spring: 0xb5c765, autumn: [0xddb532, 0xe3c04a] }, winter: 0,
+  leaf: { summer: 0x7f9d4c, spring: 0xb5c765, autumn: [0xddb532, 0xe3c04a] }, winter: 0,
   bark: { hex: 0x5a5148, style: 'plates', step: 0.09 },
   form: {
     env: [[0, 0.35], [0.2, 0.8], [0.5, 1], [0.75, 0.88], [0.92, 0.55], [1, 0.2]],

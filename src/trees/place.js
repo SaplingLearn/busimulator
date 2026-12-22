@@ -105,6 +105,13 @@ export function reservationTrees(data, roadGap) {
     if (taken(px, pz)) continue;
     const j = hash01(px, pz, 70), dbh = 0.09 + h * 0.012;
     out.push({ x: px, z: pz, kind: x > 300 && x < 600 && side > 0 ? 'pinoak' : hash01(x, side, 71) < 0.7 ? 'maple' : 'pear', dbh, h: h * (0.86 + j * 0.28), w: w * (0.9 + hash01(px, pz, 72) * 0.2), tint: 0, row: true });
+    // the shrubs between this tree and the next, in a loose line under the crowns
+    if (i + 1 < n) for (let k = 1; k <= 4; k++) {
+      const u = k / 5 + (hash01(px, pz, 80 + k) - 0.5) * 0.1, v = (hash01(px, pz, 90 + k) - 0.5) * 0.3, step = (x1 - x0) / (n - 1);
+      const sx = px + at[3] * Math.sign(at[3]) * step * u + nx * v, sz = pz + at[4] * Math.sign(at[3]) * step * u + nz * v;
+      if (blocked(at[0] + step * u) || roadGap(sx, sz) < 0.65) continue;
+      out.push({ x: sx, z: sz, kind: 'shrub', dbh: 0.03, h: 1.1 + 0.5 * hash01(sx, sz, 73), w: 1.35 + 0.4 * hash01(sx, sz, 74), tint: 0, row: true });
+    }
   }
   return out;
 }
