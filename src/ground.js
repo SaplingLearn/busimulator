@@ -43,7 +43,7 @@
 //   -8.85                markings on the road
 //   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer
 //   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
-//   -8.4                 kerbs, ramps, aprons (src/streets.js): ordinary geometry from here on
+//   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
 //
 // The ground material is MeshLambertMaterial: the scene needs lights (a hemisphere or ambient
 // light plus a sun) or it renders black.

@@ -1,230 +1,109 @@
-// The step between road and sidewalk as real geometry: granite kerb faces and tops, kerb ramps with
-// their warning panels, driveway aprons, cycle track ramps, street ends, the raised crossing. Everything comes from the lists of
-// src/surface.js, so what is drawn is what surfaceY answers.
+// The street's close tier: covers, bolts, hinges, feet, plates, kerb stones - what a player sees within
+// a few tens of metres and what is no flat pattern (those are the ground shader's). Baked by
+// tools/bake_streets.mjs (`npm run streets`) from the parts in tools/streets/parts, one file each.
 //
-//   createStreets(ctx) -> { group, batch, stats() }      ctx.surface, ctx.scene, ctx.culling
+//   const streets = await createStreets(ctx)   null where the file has not been baked
+//   streets.update(dt, camera)                 once a frame, after culling.update(), before the render
 //
-// One ChunkedBatch (one draw call), Lambert, front faces only, drawn after the openings of
-// src/ground.js and the railway's (renderOrder -8.4; see the list at the top of ground.js). The joints
-// between the stones, their grain and the domes of the warning panels are worked out in the shader
-// from `aStreet` = (metres along, metres across, kind); they fade out before they are a pixel wide.
-//
-// Sizes: refs in src/surface.js. Kerb stones 0.15 m wide (Boston item 508.1, 6 in x 24 in), 1.8 to
-// 2.4 m long (ESTIMATE); warning panel 0.61 m deep and as wide as the ramp, brick red
-// (refs/survey/sidewalks.json), domes 60 mm apart.
-
+// It is the buildings' CloseTier (src/buildings-close.js) with its own numbers: 25 m cells streamed in
+// round the camera, one draw call, no shadows cast. What a part calls solid goes into the player's
+// collision here, from the same file, so the two cannot disagree.
 import * as THREE from 'three';
-import { ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
-import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
+import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 
-export const STREET_COLORS = {
-  granite: 0xbcbdbb,
-  graniteFace: 0xb2b3b1,
-  concrete: 0xdad5ca,     // ramps: a shade greyer than the sidewalk's 0xebe6db, poured later
-  apron: 0xcfcac0,
-  tactile: 0xb0523a,      // a little greyer than the survey's 0xb8470f, which goes black under the night's blue light
- 
-  track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
-  asphalt: 0x9aa0ad,      // PALETTE.road: the slopes of the raised crossing
-  table: 0xa2573f,        // its top: brick, as the other brick crossings
+// ---- Tunables ------------------------------------------------------------------------------
+export const STREETS = {
+  far: 40,            // m, until the quality preset sets it (src/main.js QUALITY streetFar)
+  capacity: 60_000,   // quads on the GPU at most
+  budgetMs: 1.5,      // decoding per frame while walking
+  budgetQuads: 4096,
 };
-/** Metres to a cell's box: beyond these the faces are a pixel high, and the flat pieces less. */
-export const STREETS_LOD = { face: 450, flat: 160 };
-const KIND = { plain: 0, granite: 1, domes: 2, concrete: 3, brick: 4 };
-const TOP_Y = 0.004;      // the flat top above the plane y = 0 it is tested against
-const FOOT = 0.03;        // faces reach this far under the road
-const BED_FOOT = 0.06;
-const STRAIGHT = 0.012;   // m: points of a kerb line nearer than this to a chord are left out
+const KIND = 'street-close';
+// --------------------------------------------------------------------------------------------
 
-class Mesh3 {
-  constructor() { this.cells = new Map(); this.c = new THREE.Color(); this.colors = new Map(); this.triangles = 0; }
-  rgb(hex) { let c = this.colors.get(hex); if (!c) { this.c.setHex(hex); this.colors.set(hex, (c = [this.c.r, this.c.g, this.c.b])); } return c; }
-  /** A flat convex polygon p: [[x, y, z], ...], uv: [[along, across], ...], seen from the side n points to. */
-  poly(p, n, hex, kind, uv) {
-    let cx = 0, cz = 0; for (const v of p) { cx += v[0] / p.length; cz += v[2] / p.length; }
-    const key = cellKey(cellIndex(cx), cellIndex(cz));
-    let g = this.cells.get(key); if (!g) this.cells.set(key, (g = { pos: [], nor: [], col: [], st: [], idx: [] }));
-    const base = g.pos.length / 3, c = this.rgb(hex);
-    p.forEach((v, i) => { g.pos.push(v[0], v[1], v[2]); g.nor.push(n[0], n[1], n[2]); g.col.push(c[0], c[1], c[2]); g.st.push(uv ? uv[i][0] : 0, uv ? uv[i][1] : 0, kind); });
-    // counter-clockwise seen from n
-    const a = p[0], b = p[1], d = p[p.length - 1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
-    const flip = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0;
-    for (let k = 1; k + 1 < p.length; k++) { if (flip) g.idx.push(base, base + k + 1, base + k); else g.idx.push(base, base + k, base + k + 1); this.triangles++; }
-  }
-  parts(kind, far) {
-    return [...this.cells.keys()].sort((a, b) => a - b).map((key) => {
-      const c = this.cells.get(key), g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
-      g.setAttribute('aStreet', new THREE.Float32BufferAttribute(c.st, 3));
-      g.setIndex(c.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(c.idx, 1) : new THREE.Uint16BufferAttribute(c.idx, 1));
-      return { geometry: g, kind, far, cell: keyCell(key) };
-    });
-  }
-}
-
-/** The geometry alone (no scene: also runs under node). Returns { parts, triangles }. */
-export function buildStreets(surface) {
-  const M = new Mesh3(), F = new Mesh3(), C = STREET_COLORS, S = surface, W = KERB_WIDTH;
-  // ---- kerbs ---------------------------------------------------------------------------------------
-  // The segments along each line, straight neighbours joined, faces and tops cut out at the mouths.
-  const segs = S.segs, done = new Uint8Array(segs.length);
-  const dir = (s) => [(s.bx - s.ax) / s.L, (s.bz - s.az) / s.L];
-  const footOf = (s) => (S.pieces[s.piece].kind === 'bed' ? RAIL_BED_Y - BED_FOOT : ROAD_Y - FOOT);
-  const isRail = (s) => { const k = S.pieces[s.piece].kind; return k === 'bed' || k === 'railkerb' || k === 'platform'; };
-  const runs = []; // { ax, az, bx, bz, nx, nz, foot, rail, u0, cuts: [[m0, m1]], prev, next } in metres
-  const runOf = new Int32Array(segs.length).fill(-1);
-  for (let i = 0; i < segs.length; i++) {
-    if (done[i]) continue;
-    // back to where the line begins or turns, then on as long as the points stay within STRAIGHT of the chord
-    const same = (a, b) => { const s = segs[a], t = segs[b], p = dir(s), q = dir(t); return p[0] * q[0] + p[1] * q[1] > 0.998 && footOf(s) === footOf(t) && isRail(s) === isRail(t) && Math.hypot(s.bx - t.ax, s.bz - t.az) < 0.02; };
-    let h = i; for (let g = 0; g < 4000 && segs[h].prev >= 0 && segs[h].prev !== i && !done[segs[h].prev] && same(segs[h].prev, h); g++) h = segs[h].prev;
-    const r = { ax: segs[h].ax, az: segs[h].az, bx: 0, bz: 0, nx: 0, nz: 0, foot: footOf(segs[h]), rail: isRail(segs[h]), u0: segs[h].c0, cuts: [], first: h, last: h, L: 0 };
-    const mids = [];
-    for (let k = h; ;) {
-      const s = segs[k]; done[k] = 1; runOf[k] = runs.length; r.last = k;
-      for (const [a, b] of s.cut ?? []) r.cuts.push([r.L + a * s.L, r.L + b * s.L]);
-      r.L += s.L; r.bx = s.bx; r.bz = s.bz; mids.push(s.bx, s.bz);
-      const n = s.next;
-      if (n < 0 || done[n] || r.L > 60 || !same(k, n)) break;
-      const ex = segs[n].bx - r.ax, ez = segs[n].bz - r.az, l = Math.hypot(ex, ez) || 1;
-      let off = 0; for (let m = 0; m < mids.length; m += 2) off = Math.max(off, Math.abs((mids[m] - r.ax) * ez - (mids[m + 1] - r.az) * ex) / l);
-      if (off > STRAIGHT) break;
-      k = n;
-    }
-    { const l = Math.hypot(r.bx - r.ax, r.bz - r.az) || 1; r.nx = (r.bz - r.az) / l; r.nz = -(r.bx - r.ax) / l; } // the sidewalk is on the left
-    runs.push(r);
-  }
-  /** The direction in which the top's back edge leaves the joint of two runs (the mitre). */
-  const mitre = (r, other) => {
-    if (!other) return [r.nx * W, r.nz * W];
-    let mx = r.nx + other.nx, mz = r.nz + other.nz; const l = Math.hypot(mx, mz); if (l < 0.5) return [r.nx * W, r.nz * W];
-    mx /= l; mz /= l; const k = Math.min(1.6, 1 / Math.max(0.4, mx * r.nx + mz * r.nz));
-    return [mx * W * k, mz * W * k];
-  };
-  for (const r of runs) {
-    const pv = segs[r.first].prev, nx = segs[r.last].next, L = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / L, uz = (r.bz - r.az) / L;
-    const m0 = mitre(r, pv >= 0 ? runs[runOf[pv]] : null), m1 = mitre(r, nx >= 0 ? runs[runOf[nx]] : null);
-    r.cuts.sort((a, b) => a[0] - b[0]);
-    let from = 0; const keep = [];
-    for (const [a, b] of r.cuts) { if (a > from + 0.01) keep.push([from, a]); from = Math.max(from, b); }
-    if (L > from + 0.01) keep.push([from, L]);
-    for (const [a, b] of keep) {
-      const ax = r.ax + ux * a, az = r.az + uz * a, bx = r.ax + ux * b, bz = r.az + uz * b, ua = r.u0 + a, ub = r.u0 + b;
-      M.poly([[ax, r.foot, az], [bx, r.foot, bz], [bx, TOP_Y, bz], [ax, TOP_Y, az]], [-r.nx, 0, -r.nz], C.graniteFace, KIND.granite, [[ua, r.foot], [ub, r.foot], [ub, 0], [ua, 0]]);
-      if (r.rail) continue; // the reservation's coping is one stone wide: below
-      const s0 = a > 0 ? [r.nx * W, r.nz * W] : m0, s1 = b < L ? [r.nx * W, r.nz * W] : m1;
-      F.poly([[ax, TOP_Y, az], [bx, TOP_Y, bz], [bx + s1[0], TOP_Y, bz + s1[1]], [ax + s0[0], TOP_Y, az + s0[1]]], [0, 1, 0], C.granite, KIND.granite, [[ua, 0.01], [ub, 0.01], [ub, W], [ua, W]]);
-    }
-  }
-  // the reservation's kerbs: one coping between the track bed and the road
-  for (const p of S.pieces) {
-    if (p.kind !== 'railkerb') continue;
-    const q = p.q, v = [], uv = [];
-    // the long way is the track's: along = chainage on the two ends
-    const mid = (i, j) => [(q[i] + q[j]) / 2, (q[i + 1] + q[j + 1]) / 2];
-    const e0 = Math.hypot(q[2] - q[0], q[3] - q[1]), e1 = Math.hypot(q[4] - q[2], q[5] - q[3]);
-    const [a, b] = e0 > e1 ? [mid(0, 6), mid(2, 4)] : [mid(0, 2), mid(4, 6)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    for (let i = 0; i < 8; i += 2) { v.push([q[i], TOP_Y, q[i + 1]]); uv.push([p.s0 + ((q[i] - a[0]) * (b[0] - a[0]) + (q[i + 1] - a[1]) * (b[1] - a[1])) / l, 0.05]); }
-    F.poly(v, [0, 1, 0], C.granite, KIND.granite, uv);
-  }
-
-  // ---- ramps and aprons -----------------------------------------------------------------------------
-  const up = (f) => { const l = Math.hypot(f.a, 1, f.b); return [-f.a / l, 1 / l, -f.b / l]; };
-  for (const m of [...S.ramps, ...S.aprons]) {
-    const ramp = m.kind === 'ramp', color = ramp ? C.concrete : C.apron, k = KIND.concrete;
-    const y0 = ROAD_Y + m.lip, slope = -y0 / m.depth, l = Math.hypot(slope, 1), n = [-m.nx * slope / l, 1 / l, -m.nz * slope / l];
-    const P = (u, v) => [m.x - m.nz * u + m.nx * v, y0 + slope * v + (v >= m.depth ? TOP_Y : 0), m.z + m.nx * u + m.nz * v];
-    const strip = (v0, v1, hex, kind) => M.poly([P(-m.half, v0), P(m.half, v0), P(m.half, v1), P(-m.half, v1)], n, hex, kind, [[-m.half, v0], [m.half, v0], [m.half, v1], [-m.half, v1]]);
-    // the kerb stone goes on through the mouth, laid flush
-    strip(0, W, C.granite, KIND.granite);
-    if (ramp) { strip(W, W + m.pad, C.tactile, KIND.domes); strip(W + m.pad, m.depth, color, k); } else strip(W, m.depth, color, k);
-    if (m.lip > 0.005) { const a = P(-m.half, 0), b = P(m.half, 0); M.poly([[a[0], ROAD_Y - FOOT, a[2]], [b[0], ROAD_Y - FOOT, b[2]], b, a], [-m.nx, 0, -m.nz], C.graniteFace, KIND.granite, [[-m.half, 0], [m.half, 0], [m.half, 0.1], [-m.half, 0.1]]); }
-    for (const [front, tip, back] of [[m.a, m.tl, m.d], [m.b, m.tr, m.c]]) {
-      const f = S.facets.find((x) => x.of === m && x.part === 'flare' && x.poly.includes(tip[0]));
-      const v3 = (q) => [q[0], q[2] + (q[2] > -0.001 ? TOP_Y : 0), q[1]];
-      if (f) M.poly([v3(front), v3(tip), v3(back)], up(f), color, k, [[0, 0], [1, 0], [0, 1]]);
-      // the stone that slopes from the kerb's height down to the mouth
-      M.poly([[front[0], ROAD_Y - FOOT, front[1]], [tip[0], ROAD_Y - FOOT, tip[1]], v3(tip), v3(front)], [-m.nx, 0, -m.nz], C.graniteFace, KIND.granite, [[0.05, 0], [0.9, 0], [0.9, 0.15], [0.05, 0.03]]);
-    }
-  }
-  // ---- streets that rise to a lane at their end: the slope, and the kerb that dies out either side
-  for (const e of [...S.ends, ...S.bikeRamps.map((b) => b.ramp).filter(Boolean)]) {
-    const v = (q) => [q[0], q[2] + (q[2] > -0.001 ? TOP_Y : 0), q[1]], l = Math.hypot(0.15 / e.depth, 1), n = [e.nx * ROAD_Y / e.depth / l, 1 / l, e.nz * ROAD_Y / e.depth / l];
-    F.poly([v(e.a), v(e.b), v(e.c), v(e.d)], n, e.kind === 'bike' ? C.track : C.asphalt, KIND.plain);
-    for (const [p, q, s] of [[e.a, e.d, 1], [e.b, e.c, -1]]) M.poly([[p[0], ROAD_Y - FOOT, p[1]], [q[0], TOP_Y, q[1]], [p[0], TOP_Y, p[1]]], [-e.nz * s, 0, e.nx * s], C.graniteFace, KIND.granite, [[0, 0], [e.depth, 0.15], [0, 0.15]]);
-  }
-  // ---- the raised crossing ----------------------------------------------------------------------------
-  for (const f of S.facets) {
-    if (f.kind !== 'table') continue;
-    const v = [], uv = [], T = S.tables[0], y = (x, z) => f.a * x + f.b * z + f.c;
-    for (let i = 0; i < f.poly.length; i += 2) { const x = f.poly[i], z = f.poly[i + 1]; v.push([x, y(x, z) + 0.004, z]); uv.push([(x - T.x) * -T.uz + (z - T.z) * T.ux, (x - T.x) * T.ux + (z - T.z) * T.uz]); }
-    M.poly(v, up(f), f.part === 'top' ? C.table : C.asphalt, f.part === 'top' ? KIND.brick : KIND.plain, uv);
-  }
-  return { parts: [...M.parts('street', STREETS_LOD.face), ...F.parts('street-flat', STREETS_LOD.flat)], triangles: M.triangles + F.triangles };
-}
-
-const PARS = /* glsl */ `
-varying vec3 vStreet;
-float stHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-float stHash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-// the share of a pixel w metres wide that lies within h metres of a line at distance d
-float stLine(float d, float h, float w) { return clamp((h - d) / max(w, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / max(w, 1e-4)); }`;
-const COLOR = /* glsl */ `
-{
-  int kind = int(vStreet.z + 0.5);
-  vec2 m = vStreet.xy, w = fwidth(m);
-  float px = max(w.x, w.y);
-  if (kind == 1) {
-    // granite: stones 1.8 to 2.4 m long, each its own tone, fine grain
-    float cell = floor(m.x / 2.1), a = cell * 2.1 + (stHash(cell) - 0.5) * 0.3, b = (cell + 1.0) * 2.1 + (stHash(cell + 1.0) - 0.5) * 0.3;
-    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell;
-    float d = min(abs(m.x - a), abs(m.x - b));
-    diffuseColor.rgb *= 0.93 + 0.13 * stHash(id + 7.0);
-    float grain = 1.0 - smoothstep(0.004, 0.012, px);
-    if (grain > 0.0) diffuseColor.rgb *= 1.0 + grain * 0.16 * (stHash2(floor(m * 160.0)) - 0.55);
-    diffuseColor.rgb *= 1.0 - 0.5 * stLine(d, 0.006, w.x);
-  } else if (kind == 2) {
-    // truncated domes, 60 mm apart: a lit crown and a shaded foot
-    float f = 1.0 - smoothstep(0.012, 0.035, px);
-    vec2 q = fract(m / 0.06) - 0.5; float r = length(q) * 0.06;
-    float dome = 1.0 - smoothstep(0.009, 0.014, r), foot = smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r));
-    diffuseColor.rgb *= 1.0 + f * (0.22 * dome - 0.34 * foot);
-  } else if (kind == 3) {
-    float f = 1.0 - smoothstep(0.004, 0.012, px);
-    if (f > 0.0) diffuseColor.rgb *= 1.0 + f * 0.07 * (stHash2(floor(m * 140.0)) - 0.5);
-  } else if (kind == 4) {
-    float row = floor(m.y / 0.1), u = m.x + (mod(row, 2.0)) * 0.1;
-    float joint = max(stLine(abs(fract(m.y / 0.1 + 0.5) - 0.5) * 0.1, 0.005, w.y), stLine(abs(fract(u / 0.2 + 0.5) - 0.5) * 0.2, 0.005, w.x));
-    float f = 1.0 - smoothstep(0.05, 0.12, px);
-    diffuseColor.rgb *= 1.0 + f * (0.16 * (stHash2(vec2(floor(u / 0.2), row)) - 0.5) - 0.3 * joint);
-  }
-}`;
-
-function streetMaterial() {
+/**
+ * The material of every piece. Crew `look` gives it the street shader (src/street-surface.js). A vertex has
+ *   color        the material's flat colour times the item's own tone
+ *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
+ *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
+ */
+export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.name = 'streets';
-  m.onBeforeCompile = (sh) => {
-    const swap = (src, chunk, text) => { if (!src.includes(chunk)) throw new Error(`streets: three.js no longer has ${chunk}`); return src.replace(chunk, text); };
-    sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aStreet;\nvarying vec3 vStreet;'), '#include <begin_vertex>', '#include <begin_vertex>\nvStreet = aStreet;');
-    sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <common>', `#include <common>\n${PARS}`), '#include <color_fragment>', `#include <color_fragment>\n${COLOR}`);
-  };
-  m.customProgramCacheKey = () => 'streets';
+  m.name = 'street';
   return m;
 }
 
-export function createStreets(ctx) {
-  const t0 = performance.now(), { parts, triangles } = buildStreets(ctx.surface);
-  const batch = new ChunkedBatch(parts, streetMaterial(), 'streets');
-  batch.renderOrder = -8.4;
-  batch.receiveShadow = true;
-  const group = new THREE.Group(); group.name = 'streets'; group.add(batch);
-  ctx.scene.add(group);
-  ctx.culling?.manage?.(group);
-  const ms = performance.now() - t0;
+/** Adds colour and streetKind to a page of quads (CloseTier's addAttributes). Exported for the look page. */
+export function streetAttributes(pack) {
+  const c = new THREE.Color();
+  const mats = pack.materials.map((m) => {
+    const t = STREET_MATERIALS[m.name]; // today's table wins over the baked colour
+    if (t) c.setHex(t.color); else c.setRGB(m.color[0], m.color[1], m.color[2]);
+    return { rgb: [c.r, c.g, c.b], kind: Math.max(0, STREET_KINDS.indexOf(t?.kind ?? m.kind)), vary: t?.vary ?? m.vary ?? 0 };
+  });
+  return (geometry, ranges) => {
+    const n = geometry.attributes.position.count, color = new Uint16Array(n * 3), kind = new Uint8Array(n * 4);
+    for (const [first, count, , , run] of ranges) {
+      const m = mats[run === undefined ? 0 : pack.runMat[run]], own = run === undefined ? 128 : pack.runTone[run];
+      const k = 65535 * (1 + m.vary * (own - 128) / 127), r = Math.min(65535, m.rgb[0] * k), g = Math.min(65535, m.rgb[1] * k), b = Math.min(65535, m.rgb[2] * k);
+      for (let i = first; i < first + count; i++) {
+        color[i * 3] = r; color[i * 3 + 1] = g; color[i * 3 + 2] = b;
+        kind[i * 4] = m.kind; kind[i * 4 + 1] = own;
+      }
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
+    geometry.setAttribute('streetKind', new THREE.BufferAttribute(kind, 4));
+  };
+}
+
+/** Thin walls closing each solid: { x, z, h, w, d, top } a box, or r > 0 an eight-sided post. */
+export function solidWalls(solids) {
+  const walls = [];
+  for (const s of solids ?? []) {
+    const C = Math.cos(s.h), N = Math.sin(s.h), pts = [];
+    if (s.r > 0) for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4, r = s.r / Math.cos(Math.PI / 8); pts.push([r * Math.cos(a), r * Math.sin(a)]); }
+    else pts.push([-s.w / 2, -s.d / 2], [s.w / 2, -s.d / 2], [s.w / 2, s.d / 2], [-s.w / 2, s.d / 2]);
+    const P = pts.map(([x, z]) => [s.x + x * C + z * N, s.z - x * N + z * C]);
+    P.forEach((a, i) => { const b = P[(i + 1) % P.length]; walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: 0, top: s.top, name: s.part }); });
+  }
+  return walls;
+}
+
+async function fetchTier() {
+  try {
+    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
+    if (!res.ok) return null;
+    let buf = new Uint8Array(await res.arrayBuffer());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    return isClose(buf) ? buf : null; // a dev server answers a missing file with index.html
+  } catch { return null; }
+}
+
+export async function createStreets(ctx) {
+  const bytes = await fetchTier();
+  if (!bytes) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
+  const { far, ...numbers } = STREETS;
+  let tier, head;
+  try {
+    head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true))));
+    const pack = parseClose(bytes);
+    if (!pack.cells) return null;
+    tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
+  } catch (err) {
+    console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err);
+    return null;
+  }
+  ctx.scene.add(tier);
+  const band = { far, always: true, pad: tier.tune.hysteresis + 12 }; // the tier keeps its own distance state
+  const bands = ctx.culling?.tunables?.bands;
+  if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
+  ctx.culling?.manage(tier);
+  const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
+  console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
-    group, batch, triangles, update() {},
-    stats() { const c = batch.chunks; let n = 0; for (let i = 0; i < c.count; i++) if (c.main[i]) n += c.tris[i]; return `streets: ${(n / 1000).toFixed(1)}k of ${(triangles / 1000).toFixed(1)}k tris, built in ${ms.toFixed(0)} ms`; },
+    tier,
+    update(dt, camera) { tier.update(dt, camera, bands?.[KIND].far ?? far); },
+    stats: () => tier.stats(),
   };
 }

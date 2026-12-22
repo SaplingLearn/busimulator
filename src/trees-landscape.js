@@ -638,7 +638,7 @@ export function createTreesLandscape(ctx) {
     // of the next ring goes on outside this one. The fence only along the carriageways.
     const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
     const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
-    // where the lawn runs up to the carriageway the street's own kerb is its edge (src/streets.js)
+    // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
     const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
     const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
     edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (ax, az, bx, bz) => {

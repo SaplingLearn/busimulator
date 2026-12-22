@@ -10,7 +10,7 @@
 // -9.5, before the openings) and the road's (y = ROAD_Y, -8.85, seen only through them: paint that runs
 // over a kerb ends there by itself; the list at the top of src/ground.js). Like the ground they do not write
 // depth: painted in triangle order inside a cell, so they can never z-fight with the ground or with
-// themselves. The warning panels at the ramps are in src/streets.js. The classes, bottom to top, each with its own distance band
+// themselves. The warning panels at the ramps are in src/street-kerbs.js. The classes, bottom to top, each with its own distance band
 // (MARKINGS_LOD; markings are small and stop well before the buildings do):
 //   paving   plaza fields and banding, the Marsh Plaza seal disc, brick bands, cycle track
 //            surfaces, the buffer strip, brick crossing surfaces
@@ -33,7 +33,7 @@
 //   - crosswalks (roadnet.crosswalks; the base map no longer draws its own bars, see
 //     GROUND_OPTIONS.crossingBars): white ladder, two plain lines, or nothing where none is mapped;
 //     the busy crossings at St Mary's St: red brick pattern edged with white stripes. The
-//     warning panels at the ramps are in src/streets.js.
+//     warning panels at the ramps are in src/street-kerbs.js.
 //   - Marsh Plaza: warm grey-pink granite field with darker banding courses, a plain dark seal
 //     disc with a pale ring on the chapel axis (no emblem, no lettering), the red brick band
 //     between the field and the bollard row.
