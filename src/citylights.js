@@ -80,7 +80,9 @@ export const LAMPS = {
 // warm paths, plazas and the chapel.
 export const GLOW = {
   colors: {
-    street: 0xe4ecff,      // cool white LED
+    street: 0xe4ecff,      // cool white LED: the pools on the ground
+    lantern: 0xfff3e4,     // the lit lantern itself and its halo: neutral white (the only figure the city gives is 4000 K)
+    globe: 0xffe3bd,       // clear acorn globes and path lanterns, a little warmer
     path: 0xffc580,        // warm
     platform: 0xeef3ff,
     flood: 0xf2f5ff,
@@ -91,6 +93,7 @@ export const GLOW = {
   poolY: 0.12,             // above the ground (roads at 0.045); bridges add 0.03 per layer
   lens: { street: 2.2, path: 2.4, platform: 1.6 },
   glow: { street: 0.75, path: 0.45, platform: 0.45, flood: 7, chapel: 4 }, // world half-size (m): just around the lantern
+  haloPerLens: { bell: 3.1, flat: 3.6, globe: 2.4 }, // halo half-size of a lamp, in lens half-sizes
   glowGain: { street: 0.55, path: 0.55, platform: 0.45, flood: 0.9, chapel: 0.5 },
   glowMinAngle: 0.0075,    // radians: far glows never get smaller than this on screen ...
   glowFarGain: 0.55,       // ... and get dimmer as they are held at that size
@@ -452,7 +455,7 @@ export async function createCityLights(ctx) {
       x: L.x + L.dx * reach, y: y0 + hy, z: L.z + L.dz * reach, ang, kind, thr: lampThr[i], lamp: i,
       poolY: y0 + GLOW.poolY, pool: ps,
       lens: [look.lens.r, look.lens.h],
-      glow: kind === KIND_PATH ? GLOW.glow.path : GLOW.glow.street * (kind === KIND_SIDE ? 0.8 : 1),
+      glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
   });
 
@@ -521,6 +524,8 @@ export async function createCityLights(ctx) {
   const C = GLOW.colors;
   const kindColors = [lin(C.street), lin(C.path), lin(C.street), lin(C.platform), lin(C.flood), lin(C.chapel)];
 
+  const lanternColors = [lin(C.lantern), lin(C.globe), lin(C.lantern), ...kindColors.slice(3)];
+
   const poolBase = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   // PlaneGeometry spans -1..1; rotateX(-90deg) maps its y to -z: position.xz is the unit disc
   const pools = lightMesh(poolBase, lightMaterial(POOL_VERT, POOL_FRAG, {}), nH, 'citylights-pools');
@@ -528,16 +533,16 @@ export async function createCityLights(ctx) {
   pools.mesh.material.uniforms.uGain.value = [GLOW.pool.street, GLOW.pool.path, GLOW.pool.street * 0.9, GLOW.pool.platform, 0, 0];
 
   const lensBase = new THREE.SphereGeometry(1, 8, 5);
-  const lenses = lightMesh(lensBase, lightMaterial(LENS_VERT, LENS_FRAG, { uOff: { value: new THREE.Color(0x6d7377) } }), nH, 'citylights-lenses');
+  const lenses = lightMesh(lensBase, lightMaterial(LENS_VERT, LENS_FRAG, { uOff: { value: new THREE.Color(0xc3c8c8) } }), nH, 'citylights-lenses');
   lenses.mesh.material.transparent = false; lenses.mesh.material.blending = THREE.NormalBlending; lenses.mesh.material.depthWrite = true;
-  lenses.mesh.material.uniforms.uColors.value = kindColors;
+  lenses.mesh.material.uniforms.uColors.value = lanternColors;
   lenses.mesh.material.uniforms.uGain.value = [GLOW.lens.street, GLOW.lens.path, GLOW.lens.street, GLOW.lens.platform, 0, 0];
 
   const glowBase = new THREE.PlaneGeometry(2, 2);
   const glows = lightMesh(glowBase, lightMaterial(GLOW_VERT, GLOW_FRAG, {
     uMinAngle: { value: GLOW.glowMinAngle }, uFarGain: { value: GLOW.glowFarGain },
   }), nH, 'citylights-glows');
-  glows.mesh.material.uniforms.uColors.value = kindColors;
+  glows.mesh.material.uniforms.uColors.value = lanternColors;
   const G = GLOW.glowGain;
   glows.mesh.material.uniforms.uGain.value = [G.street, G.path, G.street, G.platform, G.flood, G.chapel];
   group.add(pools.mesh, lenses.mesh, glows.mesh);

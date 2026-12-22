@@ -71,7 +71,7 @@ function build(look, near) {
   } else if (look === 'acorn') {
     // the leafy cup and the pointed cap; the globe itself is the lens of citylights.js
     s.lathe(near ? [[0.085, T.y0 - 0.12], [0.16, T.y0 - 0.02], [0.17, T.y0 + 0.08], [0.13, T.y0 + 0.1]] : [[0.08, T.y0 - 0.1], [0.16, T.y0 + 0.08]], near ? 8 : 4, L.color);
-    s.lathe(near ? [[0.19, T.y1 - 0.27], [0.12, T.y1 - 0.15], [0.03, T.y1 - 0.08], [0, T.y1]] : [[0.18, T.y1 - 0.27], [0, T.y1]], near ? 8 : 4, L.color);
+    s.lathe(near ? [[0.13, T.y1 - 0.275], [0.19, T.y1 - 0.27], [0.12, T.y1 - 0.15], [0.03, T.y1 - 0.08], [0, T.y1]] : [[0.12, T.y1 - 0.275], [0.18, T.y1 - 0.27], [0, T.y1]], near ? 8 : 4, L.color);
   } else {
     s.lathe(near ? [[T.r, T.y0 + 0.02], [0.05, T.y1], [0, T.y1 + 0.18]] : [[T.r, T.y0 + 0.02], [0, T.y1 + 0.1]], near ? 8 : 5, L.color);
   }
