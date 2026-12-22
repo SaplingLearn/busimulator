@@ -118,7 +118,7 @@ def fireplace_marble(P, stone="marble", hearth="slate", fire=True, w=1.5, h=1.2)
     with P.at(0, 0, D - .05):
         P.panel(stone, -a, a, .90, 1.10, .012, .03, .008, .01)
     P.run(stone, [(D - .05, 1.07), (D - .02, 1.10), (D, 1.115), (D + .03, 1.145), (D + .05, 1.155), (D + .06, 1.16), (D + .06, h), (0, h)], -w / 2 - .04, w / 2 + .04, "01")
-    zb = .012                                              # the firebox, drawn in front of the wall
+    zb = .020                                              # the firebox, drawn in front of the wall
     fb = (58, 48, 44)
     P.box(fb, -ow / 2, ow / 2, .035, oh, zb - .008, zb, only="f")
     for s in (-1, 1):

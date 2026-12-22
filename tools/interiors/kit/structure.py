@@ -376,17 +376,18 @@ def stair_spiral(P, metal="iron", tread="oak", r=.8, H=2.8, steps=14, turn=300):
 def lift_front(P, metal="stainless", frame="stainless", w=1.07, h=2.13):
     """Closed centre-opening lift doors in a deep steel frame, with call buttons and a floor indicator."""
     P.solid(-w / 2 - .12, w / 2 + .12, 0, 2, 0, .05)
+    z = .018                                               # in front of the wall's skirting
     for s in (-1, 1):
         a, b = sorted((s * .0015, s * w / 2))
-        P.box(metal, a, b, 0, h, 0, .012, only="f")
-        P.poly(shade(metal, .5), [(-.003, .01, .0128), (.003, .01, .0128), (.003, h, .0128), (-.003, h, .0128)]) if s > 0 else None
+        P.box(metal, a, b, 0, h, 0, z, only="f")
+        P.poly(shade(metal, .5), [(-.003, .01, z + .0008), (.003, .01, z + .0008), (.003, h, z + .0008), (-.003, h, z + .0008)]) if s > 0 else None
         for q in (.30, .62):
             x = s * w / 2 * q
-            P.poly(shade(metal, .9), [(x - .004, .01, .0126), (x + .004, .01, .0126), (x + .004, h, .0126), (x - .004, h, .0126)]) if P.near else None
+            P.poly(shade(metal, .9), [(x - .004, .01, z + .0006), (x + .004, .01, z + .0006), (x + .004, h, z + .0006), (x - .004, h, z + .0006)]) if P.near else None
     f = .085
     for x0, x1, y0, y1 in ((-w / 2 - f, -w / 2, 0, h + f), (w / 2, w / 2 + f, 0, h + f), (-w / 2, w / 2, h, h + f)):
         P.box(frame, x0, x1, y0, y1, 0, .055)
-    P.box(shade(metal, .6), -w / 2, w / 2, 0, .006, .012, .05, only="t")
+    P.box(shade(metal, .6), -w / 2, w / 2, 0, .006, z, .05, only="t")
     with P.at(w / 2 + f + .16, 0, 0):
         P.bev("stainless", -.045, .045, .95, 1.22, 0, .008, .003)
         for y, up in ((1.13, 1), (1.04, -1)):
@@ -401,16 +402,16 @@ def lift_front(P, metal="stainless", frame="stainless", w=1.07, h=2.13):
 def lift_front_old(P, metal="brass", frame="marble_dark", w=1.0, h=2.13):
     """Lift doors of the 1920s and 30s: brass leaves with fluted panels in a marble surround, a dial above."""
     P.solid(-w / 2 - .22, w / 2 + .22, 0, 2, 0, .06)
-    P.box(metal, -w / 2, w / 2, 0, h, 0, .014, only="f")
+    P.box(metal, -w / 2, w / 2, 0, h, 0, .018, only="f")
     for s in (-1, 1):
         a, b = sorted((s * .012, s * (w / 2 - .012)))
         for y0, y1 in ((.06, .72), (.78, h - .06)):
-            P.panel(metal, a, b, y0, y1, .0145, .035, -.006, .008)
+            P.panel(metal, a, b, y0, y1, .0185, .035, -.006, .008)
             n = 5
             for i in range(n if P.near else 0):
                 x = a + .06 + (b - a - .12) * (i + .5) / n
-                P.poly(shade(metal, .72), [(x - .009, y0 + .07, .0212), (x + .009, y0 + .07, .0212), (x + .009, y1 - .07, .0212), (x - .009, y1 - .07, .0212)])
-    P.poly("black", [(-.003, 0, .0225), (.003, 0, .0225), (.003, h, .0225), (-.003, h, .0225)])
+                P.poly(shade(metal, .72), [(x - .009, y0 + .07, .0252), (x + .009, y0 + .07, .0252), (x + .009, y1 - .07, .0252), (x - .009, y1 - .07, .0252)])
+    P.poly("black", [(-.003, 0, .0265), (.003, 0, .0265), (.003, h, .0265), (-.003, h, .0265)])
     f = .2
     for x0, x1, y0, y1 in ((-w / 2 - f, -w / 2, 0, h + f), (w / 2, w / 2 + f, 0, h + f), (-w / 2, w / 2, h, h + f)):
         P.box(frame, x0, x1, y0, y1, 0, .06)

@@ -120,7 +120,7 @@ def magazine_rack(P, wood="oak", w=.95, h=1.6):
     P.solid(-w / 2, w / 2, 0, h, 0, .36)
     for x in (-w / 2, w / 2 - .02):
         P.ext(wood, [(0, 0), (.36, 0), (.36, .12), (.16, h), (0, h)], x, x + .02, "x")
-    P.box(wood, -w / 2 + .02, w / 2 - .02, .0, h, 0, .01, only="fk")
+    P.box(wood, -w / 2 + .02, w / 2 - .02, .0, h, 0, .018, only="fk")
     R = rng("mags")
     n = 5
     for i in range(n):
@@ -315,11 +315,11 @@ def cubbies(P, wood="ply", w=1.2, h=1.2, d=.34, nx=4, ny=4):
     """Pigeonholes with a few bags, shoes and boxes in them."""
     P.solid(-w / 2, w / 2, 0, h, 0, d)
     t = .018
-    _case(P, wood, -w / 2, w / 2, 0, h, d, [h * i / ny + t / 2 for i in range(1, ny)], t=t, plinth=0)
+    _case(P, wood, -w / 2, w / 2, 0, h, d, [h * i / ny + t / 2 for i in range(1, ny)], t=t, plinth=0, z0=.014)
     P.box(wood, -w / 2 + t, w / 2 - t, 0, .02, .01, d - .004, only="tf")
     for i in range(1, nx):
         x = -w / 2 + w * i / nx
-        P.box(wood, x - t / 2, x + t / 2, .02, h - t, .012, d - .005, skip="tbk")
+        P.box(wood, x - t / 2, x + t / 2, .02, h - t, .019, d - .005, skip="tbk")
     R = rng("cubby")
     for i in range(nx):
         for j in range(ny):
