@@ -14,6 +14,17 @@ What was built and its limits: `core.md`. Its cost table is from before the merg
 - Ground: about 26,000 triangles fewer. At 18:00: Kenmore 463,000 and 60 calls, bridge 446,000 and 58, Comm Ave 414,000 and 62.
 - Warning panels in the city's yellow; overhead poles dark green.
 
+## A known fault on this branch, fixed in `realism/streets-next`
+
+`src/surface.js`, about line 270: since cdb5a15 the code that cuts a crossing through the strip of sidewalk between the
+reservation and the carriageway sits INSIDE the loop over the stops. That was a slip, not intended. Only crossings beside a platform get
+the cut (38 pieces of rank 880); the merge crew counts 373 with it moved back out. No test noticed, and pictures and crossing counts taken
+since then have the fault in them.
+
+**So go on from `realism/streets-next`, or merge it first**, and keep its version of that block. Then run `npm run roadnet`,
+because the bake reads this file. On that branch my kerb drawing is `src/street-kerbs.js` (`createStreetKerbs`); here it is `src/kerbs.js`
+(`createKerbs`), the same file plus the later changes (panel colour). Keep one of the two.
+
 ## Half done
 
 Nothing lies half done in the code. Three helpers were stopped early; two (tram fences, track bed) had changed no file. The third,
