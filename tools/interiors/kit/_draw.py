@@ -8,8 +8,9 @@ draws its parts, near and far, on the engine's kit K.
 Two more ways to use a part:
 
     build("sofa_3", lod=0, fabric="teal")          the Part itself: faces, size, solids, lamps, seats
-    fit(mesh, "door_leaf_panel", u, v, y, rot, w=.9)   drawn into an I.mesh(r) of an area's module, made to
-                                                   measure: any size or colour the function takes
+    fit(mesh, "bookcase_built", u, v, y, rot, w=1.6)   drawn into an I.mesh(r) of an area's module, made to
+                                                   measure: any size or colour the function takes. y from
+                                                   the pavement: r.y for a part that stands on the floor
 
 A Part has
     faces    [(points, colour, shades)]: convex flat polygons of 3 to 8 points, counter-clockwise seen
@@ -24,14 +25,22 @@ Coordinates: metres, x to the right, y up, z toward whoever faces the part's fro
 where the origin is: "floor" the middle of the footprint; "wall" the middle of its back edge, the
 wall being the plane z = 0, y = 0 the floor unless the note says otherwise; "ceiling" the point it
 hangs from, everything at y < 0; "top" the middle of its foot, for a table, a shelf or a counter.
+A room's skirting stands 0.014 out of its wall: what can be looked into near the floor has its back at
+z >= 0.018. Wall parts and what stands against a wall are open behind; the others are closed all round.
 
 Colours. A parameter that is a colour takes a name of COLOURS or an (r, g, b), sRGB 0..255. A name
 stands for a material too (wood, cloth, metal ...); "red/plain" is the same red as paint or plastic.
 At most two parameters can be recoloured in each placement: info(name).tint, the first by `tint`.
+A kit file holds 256 materials for all buildings together: settle() turns every colour into one of a few
+lists and a shade, so the whole kit takes 160 and leaves the rest to the areas.
 
 Levels of detail: 0 near, 1 far (beyond 12 m). The shapes below thin themselves out at level 1
 (fewer sides, no chamfers, bends straightened, whatever is under a pixel or two dropped); a part
 asks `if P.near` only for what the far one leaves out altogether.
+
+Look at parts with `python3 tools/interiors/kit/_gallery.py out --shoot --only sofa,chair --views front,rear`;
+magenta there is a face seen from behind. Drawn parts are kept in __pycache__ until a file here changes:
+the first run after a change takes about a minute, the others five seconds.
 """
 import collections
 import contextlib
