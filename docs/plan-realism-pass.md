@@ -134,6 +134,13 @@ from a hash of the id gives way to any published description. The area's owner a
 | Metcalf | The outside pipes are teal and about 1.3 m across |
 | CILSE, 96-100 Cummington Mall | Main doors on the walls that the inside dossier science.md gives (CILSE: the west wall) |
 | Rooms that are closed | Never named in code, comments or commit messages |
+| Marsh Chapel | Full-height side walls with four tall windows a side, no aisles, low roof (inside dossier chapel_cas.md, fit B); the river door stays shut |
+| Hayden and Tsai | Three pointed doorways side by side on the hall's axis (u 42.2, 45.5, 48.8) with narrower bays; the east door stays as the second one |
+| School of Theology | Main door near the plaza (u 80.0); west door at v 12.65 without steps |
+| Stone Science | The squat arched top windows and the row below are one library storey, 5.4 m high, under joined glass |
+| Kenmore group | Fronts, doors and floor lines as in the inside dossier shops_flats_kenmore.md, decisions D1 to D4; one table of fronts serves the generator and the insides |
+| 531 Newbury Street | One house in two outlines |
+| Arcades and the Kenmore bus canopy | Open structures: benches, lanterns, paving and soffits in the close tier; they have no inside |
 | Other storey counts that differ from published ones | Stay as built |
 | 560-574 Comm Ave (way/29802508) | Stays as mapped, in the generic treatment |
 
