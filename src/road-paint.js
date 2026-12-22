@@ -64,6 +64,9 @@ export function roadPaint(net, shape, chainageOf) {
   function joined(list) {
     const end = (p) => { const n = p.length, L = Math.hypot(p[n - 2] - p[n - 4], p[n - 1] - p[n - 3]) || 1; return [p[n - 2], p[n - 1], (p[n - 2] - p[n - 4]) / L, (p[n - 1] - p[n - 3]) / L]; };
     const back = (p) => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+    // junctions with another street (or a signal): no line runs on through these
+    const open = net.intersections.filter((n) => n.signal >= 0 || net.lanes.some((l) => l.kind === 'connector' && l.from === n.id && l.turn !== 's' && l.turn !== 'u' && !minor.has(l)));
+    const through = (x, z) => open.some((n) => Math.hypot(n.x - x, n.z - z) < 14);
     const live = list.map((l) => ({ k: l[0], p: l[1], layer: l[2] }));
     for (let i = 0; i < live.length; i++) {
       const A = live[i]; if (!A) continue;
@@ -74,7 +77,7 @@ export function roadPaint(net, shape, chainageOf) {
           for (const [pa, pc] of [[A.p, C.p], [A.p, back(C.p)], [back(A.p), C.p], [back(A.p), back(C.p)]]) {
             const [x, z, ux, uz] = end(pa), [, , vx, vz] = end(back(pc)), dx = pc[0] - x, dz = pc[1] - z, gap = Math.hypot(dx, dz);
             if (gap > 18 || (gap > 0.01 && ((dx * ux + dz * uz) / gap < 0.985 || (gap > 1 && -(dx * vx + dz * vz) / gap < 0.985)))) continue;
-            let ok = true;
+            let ok = gap < 1 || !through(x + dx / 2, z + dz / 2);
             for (let s = 0.2; s < gap && ok; s += 0.5) { const q = [x + (dx * s) / gap, z + (dz * s) / gap]; ok = shape.layer(q[0], q[1]) === A.layer && !crossed(q[0], q[1], ux, uz, -1, A.layer) && !onWalk(q[0], q[1]); }
             if (!ok) continue;
             A.p = [...pa, ...pc]; live[j] = null; again = true; break;
