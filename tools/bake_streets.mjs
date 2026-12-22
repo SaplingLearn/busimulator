@@ -13,6 +13,7 @@ import path from 'node:path';
 import { createSite, ROOT } from './streets/site.mjs';
 import { loadParts, bakeParts, cellCounts } from './streets/bake.mjs';
 import { encode } from './streets/builder.mjs';
+import { bakeFar, encodeFar } from './streets/far.mjs';
 
 const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : null; };
 const t0 = performance.now();
@@ -24,4 +25,11 @@ fs.writeFileSync(file, f.bytes);
 let full = { all: 0 }; for (const c of cellCounts(B).values()) if (c.all > full.all) full = c;
 console.log(`${path.relative(ROOT, file)}: ${(2 * B.n).toLocaleString()} triangles, ${f.cells} cells (fullest ${full.all.toLocaleString()}${full.x === undefined ? '' : ` at x ${full.x.toFixed(0)} z ${full.z.toFixed(0)}`}), ${f.shapes.toLocaleString()} shapes, ${solids.length} solids, ` +
   `${(f.raw.length / 1e6).toFixed(2)} MB, ${(f.bytes.length / 1e6).toFixed(2)} MB zipped, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+// hedges and beds seen from afar (src/planting.js); not with --only or --out, which are for trying one part
+if (!arg('--only') && !arg('--out')) {
+  const far = bakeFar(S, parts), b = encodeFar(far.B);
+  fs.writeFileSync(path.join(ROOT, 'public/models/planting-far.bin'), b);
+  console.log(`public/models/planting-far.bin: ${Object.entries(far.by).map(([id, n]) => `${id} ${(2 * n).toLocaleString()}`).join(', ')} triangles, ${(b.length / 1e3).toFixed(0)} KB zipped`);
+  B.problems.push(...far.B.problems);
+}
 if (B.problems.length) console.log(`${B.problems.length} problems: node tools/check_streets.mjs`);
