@@ -7,6 +7,7 @@
 export const STREET_KINDS = [
   'plain', 'iron', 'metal', 'paint', 'stone', 'concrete', 'brick', 'wood', 'rubber', 'glass',
   'plastic', 'soil', 'leaf', 'lid', 'tactile', 'dark',
+  'weave', 'tread', 'pebble',
 ];
 
 // color  sRGB, flat (no photo, no lettering)
@@ -23,6 +24,10 @@ export const STREET_MATERIALS = {
   aluminium: { color: 0xaeb3b6, kind: 'metal', vary: 0.03 },
   bronze: { color: 0x6b5638, kind: 'metal', vary: 0.05 },
   brass: { color: 0xa98a45, kind: 'metal', vary: 0.05 },
+  // tops whose pattern the shader draws (until it does they are plain): diamonds on cast_iron_lid above,
+  cast_iron_weave: { color: 0x56504a, kind: 'weave', vary: 0.12 },  // basket weave: covers in walks
+  tread_plate: { color: 0x6d7075, kind: 'tread', vary: 0.08 },      // steel hatches and road plates
+  polymer_concrete: { color: 0xa9a8a2, kind: 'pebble', vary: 0.05 }, // grey hand-hole lids
   // painted metal
   lamp_black: { color: 0x1b1e1e, kind: 'paint', vary: 0.02 },    // the lamp posts (src/citylights.js poleColor)
   black_paint: { color: 0x24272a, kind: 'paint', vary: 0.05 },
@@ -43,6 +48,7 @@ export const STREET_MATERIALS = {
   concrete: { color: 0xc9c5bb, kind: 'concrete', vary: 0.06 },
   grout: { color: 0xa9a59b, kind: 'concrete', vary: 0.06 },
   asphalt_patch: { color: 0x7c818b, kind: 'concrete', vary: 0.08 },
+  asphalt_dark: { color: 0x5f646d, kind: 'concrete', vary: 0.08 },   // a fresh collar or patch, against the model's pale road
   brick: { color: 0xa04c37, kind: 'brick', vary: 0.1 },
   soil: { color: 0x5b4a3a, kind: 'soil', vary: 0.1 },
   mulch: { color: 0x4a3b2e, kind: 'soil', vary: 0.12 },
