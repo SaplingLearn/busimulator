@@ -4896,9 +4896,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
         fronts.extend(street_edges(v, info, ctx, v.tags))
         shop = blk_on and fronts and fronts[0]["st"] and fronts[0]["st"][0][:2] == (0, B_SHOP)      # blk_shopfront has the door
         if fronts and v.door and not shop:
-            first = door_edge(fronts)
-            fronts.remove(first)
-            fronts.insert(0, first)
+            first = CLOSEUP.generic_walls.door_wall(v, info, door_edge(fronts))
+            fronts[:] = [first] + [e for e in fronts if e is not first]
             kind = ("service" if note.get("service") else "row" if v.stoop
                     else "big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
             for e in fronts[:1 if kind == "service" else note.get("canopies", 1)]:
