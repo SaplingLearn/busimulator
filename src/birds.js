@@ -360,16 +360,17 @@ const _col = new THREE.Color();
 const hex = (h) => { _col.setHex(h); return `vec3(${glf(_col.r)}, ${glf(_col.g)}, ${glf(_col.b)})`; };
 const table = (name, type, rows) => `const ${type} ${name}[${rows.length}] = ${type}[${rows.length}](${rows.map((r) => `${type}(${r.map(glf).join(', ')})`).join(', ')});`;
 
+const hipsTable = () => table('HIPS', 'vec4', SPECIES.map((s) => [s.hips[0], s.hips[1], s.hips[3], s.hips[4]]));
+// the body as an ellipsoid, for the shadow: centre f, y, half length, half width
+const shadeTable = () => table('SHB', 'vec4', SPECIES.map((s) => { const a = s.body[0], b = s.base, m = s.body[s.body.length - 2]; return [(a[0] * 0.75 + b[0]) / 2, m[1], (b[0] - a[0]) * 0.56, m[3]]; }));
 function rigTables() {
   const S = SPECIES, neckLen = (s) => Math.hypot(s.top[0] - s.base[0], s.top[1] - s.base[1]);
   return [
     table('NECK0', 'vec4', S.map((s) => [s.base[0], s.base[1], s.base[2] * D2R, neckLen(s)])),
     table('NECK1', 'vec4', S.map((s) => [s.top[0], s.top[1], s.top[2] * D2R, 0])),
-    table('HIPS', 'vec4', S.map((s) => [s.hips[0], s.hips[1], s.hips[3], s.hips[4]])),
+    hipsTable(), shadeTable(),
     table('LEGS', 'vec4', S.map((s) => [s.hips[2], s.hips[5], s.legBend, s.toe[0]])),
     table('WING', 'vec4', S.map((s) => (s.wing ? [s.wing.root[0], s.wing.root[1], s.wing.root[0] + s.wing.wrist, s.wing.span] : [0, 0, 1, 1]))),
-    // body ellipsoid of the shadow: centre f, y, half length; half width / height
-    table('SHB', 'vec4', S.map((s) => { const a = s.body[0], b = s.base; const m = s.body[s.body.length - 2]; return [(a[0] * 0.75 + b[0]) / 2, m[1], (b[0] - a[0]) * 0.56, m[3]]; })),
   ].join('\n');
 }
 
@@ -385,7 +386,6 @@ flat varying vec4 vKind;   // part, material, species, variant
 flat varying vec3 vRnd;    // random, height above ground, wet
 flat varying vec3 vLight;  // the sun in the animal's own frame (blob)
 flat varying vec4 vNeckS;  // head and neck base f, y (blob)
-${'' /* tables follow */}
 vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 vec4 tx(int k, int id) { return texelFetch(uPose, ivec2(k, id), 0); }
 `;
@@ -740,8 +740,8 @@ function createMaterial(uniforms) {
 varying vec3 vRest; varying vec4 vTex;
 flat varying vec4 vKind; flat varying vec3 vRnd; flat varying vec3 vLight; flat varying vec4 vNeckS;
 ${table('EYES', 'vec4', SPECIES.map((s) => s.eye))}
-${table('HIPS', 'vec4', SPECIES.map((s) => [s.hips[0], s.hips[1], s.hips[3], s.hips[4]]))}
-${table('SHB', 'vec4', SPECIES.map((s) => { const a = s.body[0], b = s.base, m = s.body[s.body.length - 2]; return [(a[0] * 0.75 + b[0]) / 2, m[1], (b[0] - a[0]) * 0.56, m[3]]; }))}
+${hipsTable()}
+${shadeTable()}
 ${table('HEAD', 'vec2', SPECIES.map((s) => [s.head[1][0] - s.top[0], s.head[0][3]]))}
 ${PAINT}`);
     rep('fragmentShader', '#include <normal_fragment_maps>', /* glsl */`
@@ -776,7 +776,6 @@ if (bPart == 7) {
   float near = 0.42 * exp(-2.2 * r * r) * exp(-gy / S.w * 1.5);
   float left = sun * (1.0 - direct) + sky * (1.0 - near);
   diffuseColor.a = 1.0 - left / max(sun + sky, 1e-5);
-  float rim = max(abs(vRest.x), abs(vRest.z)); // nothing at the quad's border
   if (diffuseColor.a < 0.012) discard;
   outgoingLight = vec3(0.0);
 } else {
@@ -784,7 +783,7 @@ if (bPart == 7) {
   if (bGloss > 0.0) { // a point of sky on eyes and bills
     vec3 R = reflect(-normalize(vViewPosition), normal);
     vec3 upV = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
-    outgoingLight += reflectedLight.indirectDiffuse * 0.0 + bGloss * smoothstep(0.80, 0.93, dot(R, normalize(upV + 0.45 * vec3(0.0, 0.0, 1.0)))) * 0.55 * irradianceSky();
+    outgoingLight += bGloss * smoothstep(0.80, 0.93, dot(R, normalize(upV + 0.45 * vec3(0.0, 0.0, 1.0)))) * 0.55 * irradianceSky();
   }
 }
 #include <opaque_fragment>`);
@@ -800,4 +799,568 @@ void main() {`);
   };
   material.customProgramCacheKey = () => 'birds';
   return material;
+}
+
+// ---- the ground: where an animal may stand -------------------------------------------------------
+const GROUND = { none: 0, pave: 1, grass: 2, water: 3 };
+const WALKED = new Set(['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'road', 'primary_link', 'secondary_link', 'tertiary_link', 'busway']);
+const SIDEWALK = 2.4, ROAD_GAP = 0.35, RAIL_GAP = 3.2, SHORE_GAP = 0.5;
+function inRing(r, x, z) {
+  let c = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
+  return c;
+}
+const inPoly = (p, x, z) => { if (!inRing(p[0], x, z)) return false; for (let h = 1; h < p.length; h++) if (inRing(p[h], x, z)) return false; return true; };
+const segDist = (s, x, z) => { const ex = s[2] - s[0], ez = s[3] - s[1], L = ex * ex + ez * ez, t = L ? clamp(((x - s[0]) * ex + (z - s[1]) * ez) / L, 0, 1) : 0; return Math.hypot(s[0] + ex * t - x, s[1] + ez * t - z); };
+const segSide = (s, x, z) => (s[2] - s[0]) * (z - s[1]) - (s[3] - s[1]) * (x - s[0]); // > 0: right of the direction
+
+/** What the ground is round (cx, cz), from the map: (x, z) -> GROUND. Only for load time. */
+function groundAround(data, cx, cz, R) {
+  const near = (list, pick) => {
+    const out = [];
+    for (const e of list) { const p = e.pts; for (let i = 0; i + 3 < p.length; i += 2) { const s = [p[i], p[i + 1], p[i + 2], p[i + 3], ...pick(e)]; if (segDist(s, cx, cz) < R + s[4] + 6) out.push(s); } }
+    return out;
+  };
+  const roads = near(data.roads, (e) => [e.w / 2, WALKED.has(e.k) ? e.ns ?? 0 : 1]);
+  const paths = near(data.paths, (e) => [e.w / 2, e.k]), rails = near(data.rails, (e) => [e.w / 2, 0]);
+  const polys = (k) => (data.areas[k] ?? []).filter((p) => { const r = p[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return x0 < cx + R && x1 > cx - R && z0 < cz + R && z1 > cz - R; });
+  const A = { water: polys('water'), parking: polys('parking'), plaza: polys('plaza'), grass: polys('grass') };
+  const inside = (k, x, z) => { for (const p of A[k]) if (inPoly(p, x, z)) return true; return false; };
+  return (x, z) => {
+    let walk = false;
+    for (const s of roads) {
+      const d = segDist(s, x, z) - s[4];
+      if (d < ROAD_GAP) return GROUND.none;
+      if (d < SIDEWALK - 0.2 && s[5] !== 1 && !(s[5] === 2 && segSide(s, x, z) < 0) && !(s[5] === 3 && segSide(s, x, z) > 0)) walk = true;
+    }
+    for (const s of rails) if (segDist(s, x, z) - s[4] < RAIL_GAP) return GROUND.none;
+    if (inside('water', x, z)) return GROUND.water;
+    if (inside('parking', x, z)) return GROUND.none;
+    for (const s of paths) { const d = segDist(s, x, z) - s[4]; if (s[5] === 'f') { if (d < -0.1) walk = true; } else if (d < 0.2) return GROUND.none; }
+    if (walk || inside('plaza', x, z)) return GROUND.pave;
+    return inside('grass', x, z) ? GROUND.grass : GROUND.none;
+  };
+}
+
+/** A flock's patch: a grid of the cells it may stand on, all connected, round (x, z). */
+function buildPatch(sp, x, z, R, env) {
+  const { data, collision, avoid, trees } = env;
+  const cell = R > 11 ? 0.8 : 0.5, n = Math.ceil((2 * R) / cell), x0 = x - (n * cell) / 2, z0 = z - (n * cell) / 2;
+  const at = groundAround(data, x, z, R + 1), water = sp.water, okKind = sp.ground, r = sp.room;
+  const cells = new Uint8Array(n * n), rough = new Uint8Array(n * n);
+  const tr = trees.filter((t) => Math.hypot(t.x - x, t.z - z) < R + 2), av = avoid.filter((a) => Math.hypot(a.x - x, a.z - z) < R + 3);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const px = x0 + (i + 0.5) * cell, pz = z0 + (j + 0.5) * cell;
+    if (Math.hypot(px - x, pz - z) > R) continue;
+    if (!okKind.includes(at(px, pz))) continue;
+    if (water) { if (at(px + 2, pz) !== GROUND.water || at(px - 2, pz) !== GROUND.water || at(px, pz + 2) !== GROUND.water || at(px, pz - 2) !== GROUND.water) continue; }
+    else {
+      if (tr.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + r) || av.some((a) => Math.hypot(a.x - px, a.z - pz) < a.r + r)) continue;
+      if (collision && !collision.isFree(px, pz, r + (sp.bank ? SHORE_GAP : 0))) continue;
+      if (env.raised && env.raised(px, pz) !== 0) continue;
+    }
+    rough[j * n + i] = 1;
+  }
+  // the connected part nearest the middle
+  let seed = -1, best = 1e9;
+  for (let c = 0; c < n * n; c++) if (rough[c]) { const d = Math.hypot((c % n) - n / 2, Math.floor(c / n) - n / 2); if (d < best) { best = d; seed = c; } }
+  const list = [];
+  if (seed >= 0) {
+    const todo = [seed]; cells[seed] = 1;
+    while (todo.length) {
+      const c = todo.pop(), i = c % n, j = (c - i) / n; list.push(c);
+      for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (a >= 0 && b >= 0 && a < n && b < n) { const k = b * n + a; if (rough[k] && !cells[k]) { cells[k] = 1; todo.push(k); } }
+    }
+  }
+  return { cells, list: Int32Array.from(list), n, cell, x0, z0, trees: tr };
+}
+
+// ---- the system ------------------------------------------------------------------------------------
+const S = { stand: 0, walk: 1, peck: 2, fly: 3, land: 4, sit: 5, soar: 6, climb: 7, hiss: 8 };
+const TAU = Math.PI * 2;
+const wrap = (a) => a - Math.round(a / TAU) * TAU;
+const deg = (a) => a * D2R;
+
+// How each species moves. step: metres a foot travels on the ground; head poses are [f, y, pitch,
+// neck angle at the head, body pitch] in the ground frame: f forward of the feet, angles in radians.
+const WAYS = [
+  { step: 0.095, walk: [0.22, 0.42], lift: 0.022, bob: 0.024, room: 0.18, ground: [GROUND.pave], apart: 0.20, scare: 1.5, spread: 3.0, fly: 8, climb: 5.5, beat: [8.5, 6],
+    up: [0.083, 0.196, 0, deg(66), 0], low: [0.112, 0.050, deg(-74), deg(-48), deg(-19)], shy: [0.080, 0.212, 0, deg(76), deg(5)], doze: [0.070, 0.168, deg(-12), deg(50), deg(4)] },
+  { step: 0.24, walk: [0.16, 0.34], lift: 0.05, bob: 0.012, room: 0.45, ground: [GROUND.grass], bank: true, apart: 0.85, scare: 3.2, spread: 6.5,
+    up: [0.255, 0.735, 0, deg(88), 0], low: [0.375, 0.120, deg(-64), deg(-74), deg(-9)], shy: [0.235, 0.775, deg(4), deg(92), deg(3)], hiss: [0.440, 0.430, deg(-6), deg(8), deg(-6)], doze: [0.200, 0.560, deg(-14), deg(70), 0] },
+  { step: 0.13, walk: [0.2, 0.4], lift: 0.03, bob: 0, room: 0.4, ground: [GROUND.grass, GROUND.pave], bank: true, apart: 0.6, scare: 2.4, spread: 5, fly: 9, climb: 7, beat: [4, 3.2],
+    up: [0.140, 0.318, 0, deg(66), 0], low: [0.205, 0.105, deg(-60), deg(-42), deg(-16)], shy: [0.135, 0.345, 0, deg(78), deg(4)], doze: [0.115, 0.290, deg(-8), deg(50), deg(2)] },
+  { step: 0.03, walk: [0.55, 0.8], lift: 0.004, bob: 0, room: 0.12, ground: [GROUND.pave, GROUND.grass], apart: 0.12, scare: 1.7, spread: 1.7, fly: 7.5, climb: 2.4, beat: [15, 12],
+    up: [0.0255, 0.0815, 0, deg(58), 0], low: [0.0360, 0.0345, deg(-62), deg(-40), deg(-34)], shy: [0.0230, 0.0880, deg(4), deg(66), deg(9)], doze: [0.0220, 0.0740, deg(-5), deg(50), deg(6)] },
+  { step: 0.12, walk: [0.9, 1.5], lift: 0.03, bob: 0, room: 0.25, ground: [GROUND.grass], apart: 0.8, scare: 4.5, spread: 8,
+    up: [0.066, 0.080, 0, deg(26), 0], low: [0.066, 0.054, deg(-34), deg(-14), deg(-5)], shy: [0.006, 0.205, deg(2), deg(68), deg(58)], doze: [0.066, 0.078, 0, deg(26), 0] },
+];
+const SWIM = { ...WAYS[GOOSE], ground: [GROUND.water], water: true, bank: false, room: 0.5, walk: [0.15, 0.35] };
+const SIT_DROP = [0.03, 0.205, 0.08, 0.012, 0]; // how far the body sinks when it rests on the ground
+const AFLOAT = 0.275;                           // m a floating goose sits lower than it stands
+
+const CH = 10; // eased pose channels: head f, y, pitch, neck angle, yaw, body pitch, wings open, tail fan, legs tucked, drop
+
+export function createBirds(ctx, extra = {}) {
+  const t0 = performance.now();
+  const data = ctx.ground.data, collision = ctx.collision, places = extra.places ?? null;
+  const groundY = (x, z) => ctx.surface?.surfaceY?.(x, z) ?? 0; // the one place a ground height comes from
+  const st32 = new Uint32Array(1); st32[0] = (Number(ctx.params?.get('seed')) || 1) * 2654435761;
+  const rnd = () => { let t = (st32[0] = (st32[0] + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+  let nightNow = ctx.clock.night;
+
+  // ---- the sites ----
+  const plan = ctx.ground.treePlan;
+  const trees = [];
+  for (let i = 0; i < (plan?.n ?? 0); i++) trees.push({ x: plan.x[i], z: plan.z[i], r: plan.girth[i] * 0.5, h: plan.trunkH[i] });
+  const avoid = [];
+  if (places) {
+    for (const [k, r] of [['racks', 0.6], ['benches', 0.55], ['docks', 0.8], ['stations', 0.5]]) for (const p of places[k] ?? []) avoid.push({ x: p.x, z: p.z, r });
+    for (const p of places.planters ?? []) avoid.push({ x: p.x, z: p.z, r: Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2 });
+  }
+  const env = { data, collision, trees, avoid, raised: places?.groundY ? (x, z) => places.groundY(x, z) : null };
+  const sites = [];
+  let total = 0;
+  for (const [kind, x, z, count, R, how] of extra.sites ?? SITES) {
+    const way = how === 'swim' ? SWIM : WAYS[kind];
+    const site = { kind, x, z, R, way, soar: how === 'soar', swim: how === 'swim', first: total, count, fx: x, fz: z, timer: 0, near: 0, on: false, vis: false, ax: x, az: z, ar: 5, p: null };
+    if (!site.soar) {
+      site.p = buildPatch(way, x, z, R, env);
+      if (site.p.list.length < 12) { console.warn(`[birds] no room at ${x}, ${z}`); continue; }
+      // the open air to circle in: the roomiest spot near by
+      let best = -1;
+      if (way.fly && !site.swim) for (let a = 0; a < 25; a++) {
+        const q = a ? (a - 1) / 8 * TAU : 0, d = a ? 4 * (1 + Math.floor((a - 1) / 8)) : 0, px = x + Math.cos(q) * d, pz = z + Math.sin(q) * d;
+        let c = collision?.clearance ? Math.min(14, collision.clearance(px, pz, 3, 9, 14)) : 14;
+        for (const t of trees) { const e = Math.hypot(t.x - px, t.z - pz) - 2; if (e < c) c = e; }
+        c -= d * 0.15;
+        if (c > best) { best = c; site.ax = px; site.az = pz; site.ar = clamp(c - 1.5, 2.5, 8); }
+      }
+    }
+    sites.push(site); total += count;
+  }
+  const N = total;
+  const F = () => new Float32Array(N);
+  const siteOf = new Uint8Array(N), px = F(), py = F(), pz = F(), hd = F(), vx = F(), vy = F(), vz = F(), sp = F(), state = new Uint8Array(N), left = F(), age = F(), tx = F(), tz = F();
+  const gait = F(), beat = F(), roll = F(), look = F(), lookT = F(), rand = F(), size = F(), variant = new Uint8Array(N), here = new Uint8Array(N), seen = new Uint8Array(N), stay = F(), spare = F(), speedWant = F(), tree = new Int16Array(N).fill(-1);
+  const ch = new Float32Array(N * CH), fresh = new Uint8Array(N).fill(1);
+
+  const cellAt = (p, x, z) => { const i = Math.floor((x - p.x0) / p.cell), j = Math.floor((z - p.z0) / p.cell); return i >= 0 && j >= 0 && i < p.n && j < p.n && p.cells[j * p.n + i] === 1; };
+  const pick = { x: 0, z: 0 };
+  /** A free cell within `spread` of (x, z) if there is one, else any; away from (ax, az) if given. */
+  function pickCell(s, x, z, spread, away) {
+    const p = s.p; let best = -1e9;
+    for (let k = 0; k < (away ? 10 : 14); k++) {
+      const c = p.list[Math.floor(rnd() * p.list.length)], i = c % p.n, j = (c - i) / p.n;
+      const cx = p.x0 + (i + 0.2 + 0.6 * rnd()) * p.cell, cz = p.z0 + (j + 0.2 + 0.6 * rnd()) * p.cell;
+      const d = Math.hypot(cx - x, cz - z);
+      const v = away ? d : -Math.max(0, d - spread) - rnd() * 0.3;
+      if (v > best) { best = v; pick.x = cx; pick.z = cz; if (!away && d < spread) return; }
+    }
+  }
+
+  // ---- everyone's first place and pose ----
+  sites.forEach((s, si) => {
+    if (s.p) { pickCell(s, s.x, s.z, 2.5, false); s.fx = pick.x; s.fz = pick.z; s.timer = 15 + rnd() * 25; }
+    for (let i = s.first; i < s.first + s.count; i++) {
+      const k = i - s.first;
+      siteOf[i] = si; rand[i] = rnd(); size[i] = 0.94 + 0.12 * rnd(); stay[i] = (k + 0.5) / s.count; here[i] = 1;
+      const v = rnd();
+      variant[i] = s.kind === PIGEON ? (v < 0.56 ? 0 : v < 0.75 ? 1 : v < 0.86 ? 2 : v < 0.94 ? 3 : 4) : s.kind === SPARROW ? (v < 0.5 ? 0 : 1) : s.kind === GULL ? (v < 0.7 ? 0 : 1) : 0;
+      hd[i] = rnd() * TAU; gait[i] = rnd(); beat[i] = rnd(); look[i] = (rnd() - 0.5) * 1.2; lookT[i] = rnd() * 2;
+      if (s.soar) { state[i] = S.soar; spare[i] = rnd() * TAU; continue; }
+      for (let q = 0; q < 12; q++) {
+        pickCell(s, s.fx, s.fz, s.way.spread * (0.6 + q * 0.12), false);
+        px[i] = pick.x; pz[i] = pick.z;
+        let clear = true;
+        for (let j = s.first; j < i; j++) if (Math.hypot(px[j] - px[i], pz[j] - pz[i]) < s.way.apart * 1.5) clear = false;
+        if (clear) break;
+      }
+      choose(i, s, true);
+      left[i] *= rnd();
+      if (state[i] === S.walk) { sp[i] = speedWant[i]; hd[i] = Math.atan2(-(tx[i] - px[i]), -(tz[i] - pz[i])); }
+      py[i] = groundY(px[i], pz[i]);
+    }
+  });
+
+  // ---- drawing: one batch -----------------------------------------------------------------------
+  const geos = [], triOf = new Uint16Array(20);
+  let nv = 0, ni = 0;
+  for (let k = 0; k < 5; k++) for (let l = 0; l < 4; l++) { const g = buildAnimal(k, l); geos.push(g); nv += g.attributes.position.count; ni += g.index.count; triOf[k * 4 + l] = g.index.count / 3; }
+  const pose = new Float32Array(BIRDS.slots * TEXELS * 4);
+  const poseTex = new THREE.DataTexture(pose, TEXELS, BIRDS.slots, THREE.RGBAFormat, THREE.FloatType);
+  poseTex.needsUpdate = true;
+  const uniforms = { uPose: { value: poseTex }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) } };
+  const batch = new THREE.BatchedMesh(BIRDS.slots, nv, ni, createMaterial(uniforms));
+  const ids = geos.map((g) => batch.addGeometry(g));
+  for (let i = 0; i < BIRDS.slots; i++) { batch.addInstance(ids[0]); batch.setVisibleAt(i, false); }
+  geos.forEach((g) => g.dispose());
+  const slotGeo = new Int16Array(BIRDS.slots).fill(0);
+  batch.name = 'birds';
+  batch.frustumCulled = false; batch.perObjectFrustumCulled = false; batch.sortObjects = false;
+  batch.castShadow = false; batch.receiveShadow = true;
+  batch.userData.shadowSeen = true;
+  batch.renderOrder = -1; // before glass and glows
+  ctx.scene.add(batch);
+
+  // ---- behaviour ----------------------------------------------------------------------------------
+  const threat = { level: 0, dx: 0, dz: 0, gap: 1e9 };
+  const nearIx = new Int16Array(48);
+  /** Bodies of last frame that could matter to this site. */
+  function gather(s) {
+    const o = ctx.obstacles; s.near = 0;
+    if (!o) return;
+    const X = o.x, Z = o.z, r = o.r, kind = o.kind, n = o.count, reach = (s.p ? s.R : 0) + 8;
+    for (let i = 0; i < n && s.near < 48; i++) {
+      if (kind[i] === KIND.train) continue;
+      const dx = X[i] - s.x, dz = Z[i] - s.z, d = reach + r[i];
+      if (dx * dx + dz * dz < d * d) nearIx[s.near++] = i;
+    }
+  }
+  /** The most worrying body near (x, z): level 1 walk away, 2 fly (or run). */
+  function worry(s, x, z) {
+    const o = ctx.obstacles; threat.level = 0; threat.gap = 1e9;
+    for (let k = 0; k < s.near; k++) {
+      const i = nearIx[k], kind = o.kind[i], v = Math.hypot(o.vx[i], o.vz[i]);
+      const dx = x - o.x[i], dz = z - o.z[i];
+      let gap;
+      if (o.box[i]) { const h = o.heading[i], sn = Math.sin(h), cs = Math.cos(h); gap = Math.hypot(Math.max(0, Math.abs(-dx * sn - dz * cs) - o.hl[i]), Math.max(0, Math.abs(dx * cs - dz * sn) - o.hw[i])); }
+      else gap = Math.hypot(dx, dz) - o.r[i];
+      let fly, wary;
+      const scare = s.way.scare;
+      if (kind === KIND.player) { fly = scare; wary = scare * 1.9; }
+      else if (kind === KIND.person) { fly = 0.25 * scare; wary = 0.75 * scare; }  // city animals know the passers-by
+      else if (kind === KIND.bike) { if (v < 0.5) continue; fly = scare * 1.1; wary = scale2(scare); }
+      else { if (v < 0.8) continue; fly = 0.55 * scare; wary = 0.8 * scare; }      // cars keep to their lane, a step away
+      if (gap < wary) {
+        const level = gap < fly ? 2 : 1;
+        if (level > threat.level || (level === threat.level && gap < threat.gap)) { const d = Math.hypot(dx, dz) || 1; threat.level = level; threat.gap = gap; threat.dx = dx / d; threat.dz = dz / d; }
+      }
+    }
+    return threat.level;
+  }
+  const scale2 = (v) => v * 1.5;
+
+  function walkTo(i, s, x, z) {
+    state[i] = S.walk; tx[i] = x; tz[i] = z; left[i] = 12;
+    speedWant[i] = lerp(s.way.walk[0], s.way.walk[1], rnd());
+  }
+  /** What next, for an animal nobody disturbs. */
+  function choose(i, s, start = false) {
+    const v = rnd(), asleep = nightNow > 0.55;
+    if (asleep) { state[i] = s.kind === GOOSE && !s.swim && rand[i] < 0.75 ? S.sit : S.stand; left[i] = 20 + rnd() * 40; return; }
+    const go = (spread) => { pickCell(s, s.fx, s.fz, spread, false); walkTo(i, s, pick.x, pick.z); };
+    if (s.kind === PIGEON) {
+      if (v < 0.42) { state[i] = S.peck; left[i] = 1 + rnd() * 2.6; } else if (v < 0.8) go(s.way.spread); else { state[i] = S.stand; left[i] = 0.6 + rnd() * 2.6; }
+    } else if (s.kind === GOOSE) {
+      if (s.swim) { if (v < 0.6) go(s.way.spread * 1.6); else { state[i] = S.stand; left[i] = 3 + rnd() * 8; } }
+      else if (v < 0.62) { state[i] = S.peck; left[i] = 5 + rnd() * 9; speedWant[i] = 0.07; } else if (v < 0.76) go(s.way.spread); else if (v < 0.88 || !start && rnd() < 0.5) { state[i] = S.stand; left[i] = 3 + rnd() * 6; } else { state[i] = S.sit; left[i] = 25 + rnd() * 40; }
+    } else if (s.kind === GULL) {
+      if (v < 0.25) go(s.way.spread); else if (v < 0.33) { state[i] = S.peck; left[i] = 1.2; } else { state[i] = S.stand; left[i] = 4 + rnd() * 12; }
+    } else if (s.kind === SPARROW) {
+      if (v < 0.4) { state[i] = S.peck; left[i] = 0.5 + rnd() * 1.4; } else if (v < 0.78) go(s.way.spread); else { state[i] = S.stand; left[i] = 0.2 + rnd() * 0.9; }
+    } else if (v < 0.38) { state[i] = S.sit; left[i] = 2.5 + rnd() * 6; } else if (v < 0.62) { state[i] = S.peck; left[i] = 1.5 + rnd() * 3; } else { go(s.way.spread); speedWant[i] = 1 + rnd() * 1.4; }
+  }
+
+  function takeOff(i, s) {
+    state[i] = S.fly; age[i] = 0; left[i] = (s.kind === SPARROW ? 0.5 : 3.2) + rnd() * (s.kind === SPARROW ? 0.8 : 3.5);
+    const a = Math.atan2(threat.dz, threat.dx) + (rnd() - 0.5) * 1.9, v = 1.6 + rnd() * 1.4;
+    vx[i] = Math.cos(a) * v; vz[i] = Math.sin(a) * v; vy[i] = 1.6 + rnd() * 1.2;
+    spare[i] = (rnd() - 0.5) * 2.2; // where in the flock it flies
+    pickCell(s, px[i], pz[i], 0, true); tx[i] = pick.x; tz[i] = pick.z;
+  }
+
+  function fly(i, s, dt) {
+    const W = s.way; age[i] += dt;
+    let wx, wy, wz, acc = 13;
+    if (state[i] === S.fly) {
+      const dx = px[i] - s.ax, dz = pz[i] - s.az, a = Math.atan2(dz, dx) + 0.75 * ((s.first & 1) ? 1 : -1), r = s.ar + spare[i] * 0.6;
+      const gx = s.ax + Math.cos(a) * r - px[i], gz = s.az + Math.sin(a) * r - pz[i], g = Math.hypot(gx, gz) || 1;
+      const v = W.fly * (0.75 + 0.05 * r / 2);
+      wx = (gx / g) * v; wz = (gz / g) * v; wy = clamp((groundY(px[i], pz[i]) + W.climb + spare[i] - py[i]) * 1.6, -2, 3.4);
+      if (age[i] > left[i]) {
+        const l = worry(s, tx[i], tz[i]);
+        if (l < 1 || age[i] > 40) { state[i] = S.land; age[i] = 0; }
+        else { left[i] = age[i] + 1.2; pickCell(s, px[i], pz[i], 0, true); tx[i] = pick.x; tz[i] = pick.z; }
+      }
+    } else {
+      const dx = tx[i] - px[i], dz = tz[i] - pz[i], d = Math.hypot(dx, dz) || 1e-3, gy = groundY(tx[i], tz[i]), v = Math.min(W.fly * 0.85, 0.35 + d * 1.5);
+      wx = (dx / d) * v; wz = (dz / d) * v; wy = clamp((gy + Math.min(W.climb, d * 0.42 + 0.02 * d * d) - py[i]) * 3, -3, 1.5); acc = 17;
+      if (d > 1.5 && worry(s, tx[i], tz[i]) === 2) { state[i] = S.fly; left[i] = age[i] + 1.5; }
+      if (d < 0.16 && py[i] - gy < 0.10) {
+        state[i] = S.stand; left[i] = 0.5 + rnd() * 1.5; px[i] = cellAt(s.p, px[i], pz[i]) ? px[i] : tx[i]; pz[i] = cellAt(s.p, px[i], pz[i]) ? pz[i] : tz[i];
+        py[i] = gy; vx[i] = vy[i] = vz[i] = 0; sp[i] = 0; return;
+      }
+    }
+    let ax = wx - vx[i], ay = wy - vy[i], az = wz - vz[i]; const al = Math.hypot(ax, ay, az), k = al * 4 > acc ? acc / (al || 1) : 4;
+    vx[i] += ax * k * dt; vy[i] += ay * k * dt; vz[i] += az * k * dt;
+    const nx = px[i] + vx[i] * dt, nz = pz[i] + vz[i] * dt;
+    if (collision?.pointInSolid && collision.pointInSolid(nx + vx[i] * 0.12, py[i], nz + vz[i] * 0.12)) { // a wall: back to the open
+      const bx = s.ax - px[i], bz = s.az - pz[i], b = Math.hypot(bx, bz) || 1; vx[i] = (bx / b) * 4; vz[i] = (bz / b) * 4;
+    } else { px[i] = nx; pz[i] = nz; }
+    py[i] = Math.max(groundY(px[i], pz[i]) + (state[i] === S.fly ? 0.02 : 0), py[i] + vy[i] * dt);
+    const h = Math.hypot(vx[i], vz[i]) > 0.4 ? Math.atan2(-vx[i], -vz[i]) : hd[i], turn = wrap(h - hd[i]), rate = clamp(turn * 9, -9, 9);
+    hd[i] = wrap(hd[i] + rate * dt);
+    roll[i] += (clamp(rate * 0.28, -0.9, 0.9) - roll[i]) * Math.min(1, dt * 7);
+    beat[i] += dt * (state[i] === S.land || age[i] < 1 ? W.beat[0] : W.beat[1]);
+  }
+
+  function soar(i, s, time) { // a pure function of time: round a slowly wandering centre
+    const k = i - s.first, w = 6.8 / (16 + 9 * rand[i]), dir = k & 1 ? 1 : -1, r = 16 + 9 * rand[i], a = spare[i] + dir * w * time;
+    const cx = s.x + Math.sin(time * 0.021 + rand[i] * 9) * s.R * 0.7, cz = s.z + Math.sin(time * 0.017 + rand[i] * 17) * s.R * 0.45;
+    px[i] = cx + Math.cos(a) * r; pz[i] = cz + Math.sin(a) * r * 0.8;
+    py[i] = groundY(px[i], pz[i]) + 7 + 8 * rand[i] + 1.5 * Math.sin(time * 0.11 + spare[i]);
+    hd[i] = Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir * 0.8);
+    roll[i] = -dir * 0.28; beat[i] = time * 2.6 + rand[i];
+  }
+
+  function ground(i, s, dt) {
+    const W = s.way, kind = s.kind, lvl = worry(s, px[i], pz[i]);
+    if (kind === SQUIRREL && state[i] === S.climb) return climbTree(i, s, dt, lvl);
+    if (lvl === 2 && W.fly) { if (rnd() < dt * 18 || threat.gap < W.scare * 0.6) { takeOff(i, s); return; } }
+    if (lvl > 0 && !s.swim) {
+      if (kind === GOOSE) {
+        const d = threat.gap;
+        if (d < 1.8 && state[i] !== S.hiss && rand[i] > 0.35) { state[i] = S.hiss; left[i] = 1.6 + rnd() * 1.5; }
+        else if (state[i] !== S.hiss && (state[i] !== S.walk || spare[i] !== 1)) { fleeTo(i, s, 5); speedWant[i] = 0.5 + 0.25 * rand[i]; spare[i] = 1; }
+      } else if (kind === SQUIRREL) { if (spare[i] !== 1) { toTree(i, s); } }
+      else if (state[i] !== S.walk || spare[i] !== 1) { fleeTo(i, s, 2.5); speedWant[i] = W.walk[1] * 1.35; spare[i] = 1; }
+    } else if (kind !== SQUIRREL && spare[i] === 1 && lvl === 0) spare[i] = 0;
+    left[i] -= dt;
+    if (left[i] <= 0) { spare[i] = 0; choose(i, s); }
+
+    let want = 0;
+    const st = state[i];
+    if (st === S.walk || (kind === GOOSE && st === S.peck)) {
+      let dx = tx[i] - px[i], dz = tz[i] - pz[i]; const d = Math.hypot(dx, dz);
+      if (st === S.peck) { dx = -Math.sin(hd[i]); dz = -Math.cos(hd[i]); want = Math.sin(age[i] * 0.9 + rand[i] * 9) > 0.2 ? 0.09 : 0; age[i] += dt; }
+      else if (d < 0.08 + 0.1 * speedWant[i]) { left[i] = 0; if (kind === SQUIRREL && spare[i] === 1) { startClimb(i, s); return; } } else want = Math.min(speedWant[i], 0.1 + d * 3);
+      const turn = wrap(Math.atan2(-dx, -dz) - hd[i]), rate = (kind === GOOSE ? 1.6 : kind === SQUIRREL ? 9 : kind === SPARROW ? 12 : 4) * (s.swim ? 0.5 : 1);
+      hd[i] = wrap(hd[i] + clamp(turn * 6, -rate, rate) * dt);
+      if (Math.abs(turn) > 1) want *= 0.25;
+      // not into a neighbour
+      for (let j = s.first; j < s.first + s.count; j++) {
+        if (j === i || !here[j] || state[j] === S.fly) continue;
+        const ex = px[j] - px[i], ez = pz[j] - pz[i], e = ex * ex + ez * ez;
+        if (e < W.apart * W.apart && ex * -Math.sin(hd[i]) + ez * -Math.cos(hd[i]) > 0) { want = 0; if (rnd() < dt * 1.5) left[i] = 0; }
+      }
+    }
+    sp[i] += (want - sp[i]) * Math.min(1, dt * (kind === SQUIRREL ? 9 : s.swim ? 1.2 : 7));
+    if (sp[i] > 0.004) {
+      const nx = px[i] - Math.sin(hd[i]) * sp[i] * dt, nz = pz[i] - Math.cos(hd[i]) * sp[i] * dt;
+      if (cellAt(s.p, nx, nz) || (!cellAt(s.p, px[i], pz[i])) || (kind === SQUIRREL && spare[i] === 1)) { px[i] = nx; pz[i] = nz; }
+      else { sp[i] = 0; pickCell(s, s.fx, s.fz, 1, false); tx[i] = pick.x; tz[i] = pick.z; if (st === S.peck) hd[i] = wrap(hd[i] + dt * 1.2); }
+      gait[i] += kind === SPARROW ? dt * 6.2 : kind === SQUIRREL ? dt * (1.2 + sp[i] * 1.75) : (sp[i] * dt * 0.6) / (W.step * strideOf(sp[i], kind));
+      gait[i] -= Math.floor(gait[i]);
+    } else if (kind === SPARROW) gait[i] = 0;
+    py[i] = groundY(px[i], pz[i]);
+    lookT[i] -= dt;
+    if (lookT[i] < 0) { lookT[i] = (kind === SPARROW ? 0.15 : kind === GOOSE ? 1.5 : 0.4) + rnd() * (kind === GOOSE ? 4 : 1.5); look[i] = (rnd() - 0.5) * (kind === GOOSE ? 1.6 : 1.9); }
+  }
+  const strideOf = (v, kind) => clamp(kind === GOOSE ? 0.45 + v * 1.2 : 0.55 + v * 1.2, 0.4, 1.15);
+  function fleeTo(i, s, d) {
+    let x = px[i] + threat.dx * d, z = pz[i] + threat.dz * d;
+    for (let k = 0; k < 5 && !cellAt(s.p, x, z); k++) { const a = Math.atan2(threat.dz, threat.dx) + (rnd() - 0.5) * 2.6; x = px[i] + Math.cos(a) * d * 0.7; z = pz[i] + Math.sin(a) * d * 0.7; }
+    if (!cellAt(s.p, x, z)) { pickCell(s, px[i] + threat.dx * d, pz[i] + threat.dz * d, 1.5, false); x = pick.x; z = pick.z; }
+    walkTo(i, s, x, z);
+  }
+  // ---- squirrels and their trees ----
+  function toTree(i, s) {
+    let best = 1e9, at = -1; const T = s.p.trees;
+    for (let k = 0; k < T.length; k++) { const dx = T[k].x - px[i], dz = T[k].z - pz[i], d = Math.hypot(dx, dz), v = d - 0.8 * ((dx * threat.dx + dz * threat.dz) / (d || 1)) * Math.min(d, 6); if (v < best) { best = v; at = k; } }
+    if (at < 0) { fleeTo(i, s, 6); speedWant[i] = 3; spare[i] = 0; return; }
+    const t = T[at], dx = px[i] - t.x, dz = pz[i] - t.z, d = Math.hypot(dx, dz) || 1;
+    tree[i] = at; walkTo(i, s, t.x + (dx / d) * (t.r + 0.10), t.z + (dz / d) * (t.r + 0.10)); speedWant[i] = 3.4; spare[i] = 1;
+  }
+  function startClimb(i, s) {
+    const t = s.p.trees[tree[i]], dx = px[i] - t.x, dz = pz[i] - t.z;
+    state[i] = S.climb; age[i] = 0; left[i] = 9 + rnd() * 12; vy[i] = 0; look[i] = Math.atan2(dz, dx); lookT[i] = 1;
+  }
+  function climbTree(i, s, dt, lvl) {
+    const t = s.p.trees[tree[i]], top = Math.max(1.8, t.h * 0.85); age[i] += dt;
+    if (lvl > 0 && py[i] < 2.5) age[i] = Math.min(age[i], left[i] - 4);
+    const up = age[i] < left[i], g = groundY(t.x, t.z);
+    const v = up ? (py[i] - g < top ? 1.9 : 0) : -0.9;
+    sp[i] = Math.abs(v) * 0.6; gait[i] = (gait[i] + dt * Math.abs(v) * 2.2) % 1;
+    vy[i] = clamp(vy[i] + v * dt, 0, top); // height on the trunk
+    const r = t.r * (1 - 0.35 * vy[i] / (t.h + 1)) + 0.005;
+    px[i] = t.x + Math.cos(look[i]) * r; pz[i] = t.z + Math.sin(look[i]) * r; py[i] = g + vy[i];
+    hd[i] = Math.atan2(Math.cos(look[i]), Math.sin(look[i])); // belly to the bark
+    if (!up && vy[i] <= 0.01) {
+      state[i] = S.stand; left[i] = 0.4; spare[i] = 0; sp[i] = 0; vy[i] = 0; py[i] = g;
+      px[i] = t.x + Math.cos(look[i]) * (t.r + 0.35); pz[i] = t.z + Math.sin(look[i]) * (t.r + 0.35); hd[i] = wrap(hd[i] + Math.PI); look[i] = 0; fresh[i] = 1;
+    }
+  }
+
+  // ---- the pose of one animal, into its slot -------------------------------------------------------
+  const HP = [0, 0, 0, 0, 0];
+  function mixPose(a, b, t) { for (let k = 0; k < 5; k++) HP[k] = a[k] + (b[k] - a[k]) * t; }
+  let base = 0;
+  function e(n, v, r) { ch[base + n] += (v - ch[base + n]) * r; return ch[base + n]; }
+  function write(i, s, slot, dt, time) {
+    const kind = s.kind, W = s.way, SPc = SPECIES[kind], st = state[i], o = slot * TEXELS * 4, c = i * CH;
+    const air = st === S.fly || st === S.land || st === S.soar, asleep = nightNow > 0.55 && !air;
+    let yaw = 0, open = 0, fan = 0, tuck = 0, drop = 0, quick = 11, y = py[i], a1 = 0, a2 = 0, gy = 0, climb = 0;
+    let lf = 0, ly = 0, rf = 0, ry = 0;
+    const mv = clamp(sp[i] / (W.walk[0] * 0.6), 0, 1);
+
+    if (air) {
+      const v = Math.hypot(vx[i], vz[i]), b = beat[i] - Math.floor(beat[i]);
+      mixPose(W.up, W.up, 0);
+      // stretched out level, legs under the tail
+      const gull = kind === GULL;
+      HP[0] = SPc.top[0] + (SPc.top[1] - SPc.base[1]) * 0.55; HP[1] = lerp(SPc.top[1], SPc.base[1], 0.62); HP[2] = deg(-4); HP[3] = deg(28); HP[4] = 0;
+      open = 1; tuck = 1; fan = 0.25; quick = 9;
+      if (st === S.soar) {
+        const f = smooth(0.55, 0.85, Math.sin(time * 0.35 + rand[i] * 40)), w = Math.sin(b * TAU) * f;
+        a1 = deg(9) + 0.42 * w; a2 = deg(-13) + 0.30 * Math.sin(b * TAU - 1.2) * f; yaw = 0.35 * Math.sin(time * 0.4 + rand[i] * 7); HP[2] = deg(-9);
+      } else {
+        const slow = st === S.land ? 1 - smooth(1.2, 4.5, v) : 0, glide = st === S.fly && age[i] > 1.4 ? smooth(0.6, 0.9, Math.sin(age[i] * 1.7 + rand[i] * 20)) : 0;
+        const w = Math.sin(b * TAU), amp = lerp(0.95, 0.16, glide);
+        a1 = 0.18 + 0.30 * glide + amp * w; a2 = -0.05 + amp * 0.75 * Math.sin(b * TAU - 1.15);
+        HP[4] = 0.10 + 0.95 * slow + (st === S.fly ? 0.5 * (1 - smooth(0, 0.6, age[i])) : 0);
+        HP[2] = -0.08; fan = 0.35 + 0.65 * Math.max(slow, st === S.fly ? 1 - smooth(0.2, 1, age[i]) : 0); tuck = (1 - smooth(0.2, 0.8, slow)) * smooth(0, 0.3, st === S.fly ? age[i] : 1);
+        if (gull) a1 *= 0.7;
+      }
+      gy = py[i] - groundY(px[i], pz[i]);
+      if (kind === GULL && st === S.soar) gy = 20;
+    } else {
+      yaw = look[i];
+      if (st === S.peck) {
+        // a run of quick pecks with the head low in between; geese and squirrels stay down and pull
+        const T = kind === PIGEON ? 0.62 : kind === SPARROW ? 0.36 : kind === GOOSE ? 1.1 : 0.9, q = ((left[i] + rand[i] * 7) / T) % 1;
+        const down = kind === GOOSE ? 0.90 + 0.10 * Math.sin(q * TAU) : kind === SQUIRREL ? 0.85 + 0.15 * Math.sin(q * TAU * 2) : q < 0.22 ? 1 : 0.55 + 0.25 * Math.sin(q * 9);
+        mixPose(W.up, W.low, down); yaw = kind === GOOSE ? 0.5 * Math.sin(left[i] * 0.8 + rand[i] * 9) : yaw * 0.12; quick = kind === GOOSE ? 5 : 26;
+        if (kind === GOOSE) HP[2] += 0.12 * Math.sin(q * TAU * 2);
+      } else if (st === S.hiss) { mixPose(W.up, W.hiss, 1); yaw = clamp(wrap(Math.atan2(threatX(i), threatZ(i)) - hd[i]), -1.2, 1.2); quick = 7; }
+      else if (st === S.sit && kind === SQUIRREL) { mixPose(W.up, W.shy, 1); HP[2] += 0.06 * Math.sin(time * 23) * (rand[i] > 0.4 ? 1 : 0); yaw *= 0.5; quick = 10; }
+      else {
+        const alert = threatNear(s, i) ? 1 : 0;
+        mixPose(W.up, alert ? W.shy : W.up, alert); quick = kind === GOOSE ? 6 : 16;
+        if (kind === PIGEON && st === S.walk) {
+          // the head stays where it is while the body walks on, then is thrown forward: twice a cycle
+          const q = (gait[i] * 2) % 1, b = q < 0.68 ? 1 - 2 * (q / 0.68) : -1 + 2 * smooth(0.68, 1, q);
+          HP[0] += b * W.bob * mv; HP[1] -= 0.004 * mv * (1 - b); yaw *= 1 - 0.8 * mv; quick = 60;
+        }
+        if (kind === GOOSE && st === S.walk) { HP[0] += W.bob * Math.sin(gait[i] * 2 * TAU) * mv; yaw *= 0.5; }
+      }
+      if (asleep) { mixPose(W.up, W.doze, 1); yaw = (rand[i] - 0.5) * 0.7; }
+      if (st === S.sit && kind !== SQUIRREL) { drop = SIT_DROP[kind]; tuck = 1; if (!asleep) { HP[0] -= 0.02; HP[1] -= 0.05; } }
+      if (asleep && kind !== GOOSE) drop = SIT_DROP[kind] * 0.35;
+      if (s.swim) { drop = AFLOAT - 0.012 * Math.sin(time * 1.3 + rand[i] * 20); tuck = 1; HP[4] += 0.02 * Math.sin(time * 1.1 + rand[i] * 9); }
+      roll[i] = 0;
+      // ---- feet ----
+      if (kind === SPARROW) {
+        if (sp[i] > 0.05) { const q = gait[i]; y += 0.020 * 4 * q * (1 - q); lf = rf = lerp(-0.010, 0.008, q); HP[4] += 0.16 * (0.5 - q); }
+      } else if (kind === SQUIRREL) {
+        const g = gait[i], run = st === S.walk || st === S.climb ? clamp(sp[i] / 0.5, 0, 1) : 0, a = 0.055 * clamp(sp[i] / 2, 0.35, 1);
+        lf = a * Math.cos(g * TAU) * run; ly = 0.022 * Math.max(0, -Math.sin(g * TAU)) * run;
+        rf = a * Math.cos(g * TAU + 2.3) * run; ry = 0.022 * Math.max(0, -Math.sin(g * TAU + 2.3)) * run;
+        if (st !== S.climb) y += 0.030 * Math.max(0, Math.sin(g * TAU + 0.6)) * run * clamp(sp[i], 0, 1);
+        HP[4] += 0.16 * Math.sin(g * TAU + 1.4) * run; HP[2] -= 0;
+        fan = clamp(run * 1.2, 0, 1); a1 = 0.03 * Math.sin(time * 2.1 + rand[i] * 9); a2 = -0.02 * Math.sin(time * 5) * (1 - run);
+        lf += SPc.foot; rf += SPc.four;
+        if (st === S.sit) { rf = lerp(rf, 0.018, smooth(0.5, 1, ch[c + 5])); ry = 0.128 * smooth(0.1, 0.95, ch[c + 5]); }
+        if (st === S.climb) { climb = vy[i] > 0.01 || age[i] < left[i] ? Math.PI / 2 : 0; if (age[i] >= left[i]) { climb = -Math.PI / 2; } HP[4] = 0; HP[2] = 0; drop = 0; }
+      } else if (tuck < 0.5) {
+        const A = W.step * strideOf(sp[i], kind) * mv;
+        for (let k = 0; k < 2; k++) {
+          const q = (gait[i] + k * 0.5) % 1; let f, l = 0;
+          if (q < 0.6) f = A * (0.5 - q / 0.6); else { const u = (q - 0.6) / 0.4; f = A * (-0.5 + smooth(0, 1, u)); l = W.lift * Math.sin(Math.PI * u) * mv; }
+          if (k) { rf = f; ry = l; } else { lf = f; ly = l; }
+        }
+        if (kind === GOOSE || kind === PIGEON) roll[i] = Math.sin(gait[i] * TAU) * (kind === GOOSE ? 0.055 : 0.04) * mv;
+      }
+      if (kind !== SQUIRREL) { lf += SPc.foot; rf += SPc.foot; }
+    }
+
+    // ease every channel toward its goal (a new animal starts there)
+    const k = fresh[i] ? 1 : 1 - Math.exp(-dt * quick), kw = fresh[i] ? 1 : 1 - Math.exp(-dt * 13);
+    base = c;
+    const pitch = e(5, HP[4], k), hf = e(0, HP[0], k), hy = e(1, HP[1], k), hp = e(2, HP[2], k), na = e(3, HP[3], k), yw = e(4, yaw, fresh[i] ? 1 : 1 - Math.exp(-dt * (kind === GOOSE ? 4 : 18)));
+    const op = e(6, open, kw), fn = e(7, fan, kw), tk = e(8, tuck, kw), dr = e(9, drop, fresh[i] ? 1 : 1 - Math.exp(-dt * 4));
+    fresh[i] = 0;
+    // the head's goal is given in the ground frame: into the body's
+    const qf = hf - SPc.hips[0], qy = hy - SPc.hips[1], cp = Math.cos(pitch), sn = Math.sin(pitch), z = size[i];
+    y -= dr * z;
+    pose[o] = px[i]; pose[o + 1] = y; pose[o + 2] = pz[i]; pose[o + 3] = hd[i];
+    pose[o + 4] = pitch; pose[o + 5] = roll[i]; pose[o + 6] = z; pose[o + 7] = kind + 8 * variant[i];
+    pose[o + 8] = air ? hf : SPc.hips[0] + qf * cp + qy * sn; pose[o + 9] = air ? hy : SPc.hips[1] - qf * sn + qy * cp; pose[o + 10] = hp - pitch; pose[o + 11] = yw;
+    pose[o + 12] = op; pose[o + 13] = a1; pose[o + 14] = a2; pose[o + 15] = fn;
+    pose[o + 16] = lf; pose[o + 17] = ly + (tk < 0.5 ? dr : 0); pose[o + 18] = rf; pose[o + 19] = ry + (tk < 0.5 ? dr : 0);
+    pose[o + 20] = s.swim ? 50 : air ? gy : climb ? 50 : y - groundY(px[i], pz[i]); pose[o + 21] = kind === SQUIRREL ? climb : tk; pose[o + 22] = rand[i]; pose[o + 23] = na - SPc.top[2] * D2R - (air ? 0 : pitch);
+  }
+  const threatX = (i) => ctx.obstacles ? px[i] - lastX : 0, threatZ = (i) => pz[i] - lastZ;
+  let lastX = 0, lastZ = 0;
+  const threatNear = (s, i) => s.near > 0 && spare[i] === 1 && s.kind !== SQUIRREL;
+
+  // ---- every frame ------------------------------------------------------------------------------------
+  let last = null, shown = 0, tris = 0, running = 0, ms = 0;
+  const cand = new Int16Array(N), candD = new Float32Array(N), candL = new Uint8Array(N);
+  function update(_dt, c = ctx) {
+    const t1 = performance.now();
+    const time = c.clock.seconds, dt = last === null ? 0 : clamp(time - last, 0, 0.1); last = time;
+    const night = c.clock.night, cam = c.camera.position, cull = c.culling, fx = c.focus.x, fz = c.focus.z;
+    nightNow = night;
+    lastX = c.player?.position.x ?? 0; lastZ = c.player?.position.z ?? 0;
+    const sun = night < 0.5 && c.clock.sunDir.y > 0 ? c.clock.sunDir : c.clock.moonDir; uniforms.uSun.value.copy(sun);
+    let n = 0; running = 0;
+    for (let q = 0; q < sites.length; q++) {
+      const s = sites[q], far = s.soar ? BIRDS.gullFar : BIRDS.far[s.kind], reach = s.R + (s.soar ? 25 : 12);
+      const dF = Math.hypot(s.x - fx, s.z - fz), dC = Math.hypot(s.x - cam.x, s.z - cam.z);
+      if (dF > s.R + (s.soar ? BIRDS.gullFar : BIRDS.active) && dC > far + reach) continue;
+      running++;
+      if (!s.soar) {
+        gather(s);
+        s.timer -= dt; if (s.timer < 0) { s.timer = 20 + rnd() * 30; pickCell(s, s.x, s.z, s.R * 0.7, false); s.fx = pick.x; s.fz = pick.z; }
+      }
+      const see = dC < far + reach && (cull ? cull.sphereVisible(s.x, 4, s.z, reach + 5, far + reach) : true);
+      for (let i = s.first; i < s.first + s.count; i++) {
+        // night: they leave one by one, unseen
+        const share = lerp(1, BIRDS.nightShare[s.kind], clamp((night - BIRDS.night[0]) / (BIRDS.night[1] - BIRDS.night[0]), 0, 1)), wantHere = stay[i] <= share ? 1 : 0;
+        if (wantHere !== here[i] && (!seen[i] || night > 0.97 || dt === 0)) { here[i] = wantHere; fresh[i] = 1; }
+        seen[i] = 0;
+        if (!here[i]) continue;
+        const st = state[i];
+        if (st === S.soar) soar(i, s, time);
+        else if (dt > 0) { if (st === S.fly || st === S.land) fly(i, s, dt); else ground(i, s, dt); }
+        if (!see) continue;
+        const d = Math.hypot(px[i] - cam.x, py[i] - cam.y, pz[i] - cam.z), r = SPECIES[s.kind].wing ? (state[i] === S.fly || state[i] === S.land || s.soar ? 0.9 : 0.5) : 0.3;
+        if (d > far || (cull && !(s.soar ? cull.sphereVisible(px[i], py[i], pz[i], r, far) : c.frustum.intersectsSphere(setBall(px[i], py[i] + 0.2, pz[i], r))))) continue;
+        seen[i] = 1;
+        if (n < N) { cand[n] = i; candD[n] = d / BIRDS.lodSize[s.kind]; n++; }
+      }
+    }
+    // detail: nearer ones finer, and all of it coarser until the triangles fit
+    let scale = 1, sum = 0;
+    for (let pass = 0; pass < 12; pass++) {
+      sum = 0;
+      for (let k = 0; k < n; k++) { const d = candD[k] / scale, l = d < BIRDS.lod[0] ? 0 : d < BIRDS.lod[1] ? 1 : d < BIRDS.lod[2] ? 2 : 3; candL[k] = l; sum += triOf[sites[siteOf[cand[k]]].kind * 4 + l]; }
+      if (sum <= BIRDS.maxTris) break;
+      scale *= 0.8;
+    }
+    n = Math.min(n, BIRDS.slots);
+    tris = 0;
+    for (let k = 0; k < n; k++) {
+      const i = cand[k], s = sites[siteOf[i]], g = s.kind * 4 + candL[k];
+      write(i, s, k, dt, time);
+      if (slotGeo[k] !== g) { slotGeo[k] = g; batch.setGeometryIdAt(k, ids[g]); }
+      tris += triOf[g];
+    }
+    for (let k = Math.min(n, shown); k < Math.max(n, shown); k++) batch.setVisibleAt(k, k < n);
+    shown = n;
+    batch.visible = n > 0;
+    if (n) poseTex.needsUpdate = true;
+    ms += (performance.now() - t1 - ms) * 0.05;
+  }
+  const ball = new THREE.Sphere();
+  const setBall = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return ball; };
+
+  console.info(`[birds] ${N} animals at ${sites.length} places, ready in ${(performance.now() - t0).toFixed(0)} ms`);
+  return {
+    update, sites, batch,
+    state: { px, py, pz, hd, state, left, age, vx, vy, vz, sp, tx, tz, look, spare, fresh, variant, gait, beat, rand, S }, // for tests
+    stats() { return `birds ${shown}/${N} at ${running} places, ${tris.toLocaleString()} tris, ${ms.toFixed(3)} ms`; },
+  };
 }
