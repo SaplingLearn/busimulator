@@ -197,7 +197,7 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -261,6 +261,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     if (!opts.walkOk && walkSegs.dist(x, z) < r + C.walk) return false;
     if (!opts.plazaOk && onPlaza(x, z)) return false;
     if (!collision.isFree(x, z, r + 0.12)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < Math.min(0.3, r + 0.1))) return false; // on the road, a ramp, an apron
     if (!opts.walkOk && collision.clearance(x, z, 0, 1.8, 3) < r + C.building) return false;
     return true;
   }
@@ -310,6 +311,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
   function stands(x, z, r, walkOk, apart = 0.35) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
       !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
   }

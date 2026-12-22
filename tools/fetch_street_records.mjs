@@ -21,6 +21,8 @@ import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/c
 import { buildRoadnet } from '../src/roadnet.js';
 import { trees_landscape_plan } from '../src/trees-landscape.js';
 import { inRing } from '../src/street-records.js';
+import { buildTransitLayout } from '../src/transit-data.js';
+import { createSurface } from '../src/surface.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -228,11 +230,11 @@ const pts = (id) => snap[id].rows.map(([lng, lat, ...a]) => { const [x, z] = toW
 const osm = pts('openstreetmap'), osmOf = (...k) => osm.filter((p) => k.includes(p.a[0])).map((p) => ({ x: p.x, z: p.z, t: p.a[1], k: p.a[0] }));
 
 // ---- the map the places are cleaned against ----------------------------------------------------
-const collision = buildCollision({
+const newCollision = () => buildCollision({
   models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), river: readJson('public/data/river.json'),
   glbSegments: decodeGlbSegments(fs.readFileSync(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments,
 });
-collision.setBounds(B);
+const collision = newCollision(); collision.setBounds(B);
 class Segs {
   constructor() { this.m = new Map(); }
   add(p, w, tag) {
@@ -262,6 +264,13 @@ for (const r of ground.rails) rails.add(r.pts, 0, r);
 const net = readJson('public/data/roadnet.json'), lanes = new Segs();
 for (const b of buildRoadnet(net).bikeways) if (b.kind !== 'connector') lanes.add(Array.from(b.pts), 0.75, 'bike');
 for (const c of buildRoadnet(net).crossings) if (!c.rail) lanes.add([c.a[0], c.a[1], c.b[0], c.b[1]], (c.width ?? 3) / 2, 'crossing');
+// the true kerbs, ramps, aprons and rounded corners, made as src/main.js makes them
+const surface = (() => {
+  const layout = buildTransitLayout(ground), world = newCollision();
+  world.setBounds(B); world.addWalls(layout.walls, 'transit');
+  return createSurface({ ground, layout, net: buildRoadnet(net), collision: world });
+})();
+const LEAN = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]];   // places are stored in steps of a tenth of a metre
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
@@ -271,6 +280,7 @@ function trouble(x, z, T) {
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
+  if (surface.surfaceY(x, z) < -0.005 || LEAN.some(([a, b]) => surface.surfaceY(x + a, z + b) < -0.005) || surface.kerbDist(x, z) < Math.min(T.road, 0.35)) return 'on a ramp or at a rounded corner';
   const lane = lanes.near(x, z);
   if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
   if (!collision.isFree(x, z, T.wall)) {

@@ -171,7 +171,7 @@ export async function createSite() {
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net).placed.map((L) => {
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net, S.lowered ? S.core : null).placed.map((L) => {
       const kind = L.kind === 1 ? 'path' : /^(motorway|trunk)/.test(L.cls) || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
       return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
@@ -216,7 +216,7 @@ export async function createSite() {
   });
   const { buildPlaces } = await import('../../src/people-places.js');
   /** Benches, racks, docks, planters of src/people-places.js: S.places.benches, .racks, .docks ... */
-  lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground }));
+  lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground, surface: S.lowered ? S.core : null }));
   const sf = await import('../../src/street-furniture-place.js');
   /** Street furniture: { t, x, z, h, v } with t one of hydrant bin recycle pay bollard news cabinet postbox
    *  rack blade bladeLamp sign; +z is the front. */
@@ -224,7 +224,7 @@ export async function createSite() {
     const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
     l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
-    return sf.placeStreetFurniture({ ground, net, collision: S.collision, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
   });
   /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
   S.furnitureSize = (t) => sf.SF_SOLID[t] ?? null;

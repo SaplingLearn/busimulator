@@ -288,13 +288,15 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const SF = STREET_FURNITURE, K = SF.colors;
   const lamps = extra.cityLights?.lamps ?? null;
   const sig = ctx.signals;
+  // where src/signal-hardware.js really stands them: off the road, behind the kerb
+  const off = (x, z, m) => { const p = { x, z }; ctx.surface?.offRoad(x, z, m, p); return p; };
   const poles = [
-    ...(sig?.heads ?? []).map((h) => ({ x: h.poleX, z: h.poleZ })),
-    ...(sig?.pedHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
-    ...(sig?.bikeHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
+    ...(sig?.heads ?? []).map((h) => off(h.poleX, h.poleZ, 0.6)),
+    ...(sig?.pedHeads ?? []).map((h) => off(h.x, h.z, 0.45)),
+    ...(sig?.bikeHeads ?? []).map((h) => off(h.x, h.z, 0.4)),
   ];
   const items = placeStreetFurniture({
-    ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, lamps, poles,
+    ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
     avoid: streetFurnitureAvoidList(extra.places),
   });
   const T = buildTemplates();

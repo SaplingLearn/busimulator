@@ -4,7 +4,9 @@ import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
 import { bindGlassSky } from './building-glass.js';
-import { loadGround } from './ground.js';
+import { fetchGround, buildGround } from './ground.js';
+import { createSurface } from './surface.js';
+import { createStreetKerbs } from './street-kerbs.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
@@ -140,11 +142,14 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
-const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
-scene.add(ground.group, buildings.group, props.group, transit.group);
-collision.setBounds(ground.bounds);
+const [buildings, base, collision, props, roadnet] = await Promise.all([loadBuildings(), fetchGround(), loadCollision(), loadProps(), loadRoadnet({ THREE, scene, params })]);
+const transit = buildTransit(base.data); // the Green Line B branch; its rails are omitted from the ground
+collision.setBounds(base.data.bounds);
 collision.addWalls(transit.walls, 'transit');
+// what is road, what is sidewalk, and the kerbs between them: everybody's ground height
+const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
+const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
+scene.add(ground.group, buildings.group, props.group, transit.group);
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
@@ -163,7 +168,7 @@ const ctx = {
   ground, buildings, props, collision, transit, player,
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
-  roadnet: null, signals: null,
+  surface, roadnet, signals: null,
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
@@ -171,8 +176,8 @@ const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 const culling = await createCulling(ctx);
-ctx.roadnet = await loadRoadnet(ctx);
 ctx.signals = createSignals(ctx);
+const streetKerbs = createStreetKerbs(ctx); // kerbs, ramps, aprons
 const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
 const traffic = await createTraffic(ctx);
@@ -180,7 +185,7 @@ const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -244,7 +249,8 @@ if (help) help.textContent += ' · Q quality';
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
-// optional &eye= metres and &pitch= degrees, negative looks down).
+// optional &eye= metres above the ground there and &pitch= degrees, negative looks down).
+const groundHeight = (x, z) => people.places.groundY(x, z); // eye heights are above the ground there
 function applyFixedView() {
   if (view === 'top') {
     scene.fog = null; // the whole campus from 1 km up would be all haze
@@ -255,7 +261,7 @@ function applyFixedView() {
   } else if (view === 'street') {
     const [x, z] = toWorld(Number(params.get('lng')), Number(params.get('lat')));
     const yaw = (Number(params.get('yaw')) || 0) * Math.PI / 180;
-    camera.position.set(x, Number(params.get('eye')) || 1.7, z);
+    camera.position.set(x, groundHeight(x, z) + (Number(params.get('eye')) || 1.7), z);
     const pitch = (Number(params.get('pitch')) || 0) * Math.PI / 180; // degrees, negative looks down
     camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
   }
@@ -337,4 +343,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };

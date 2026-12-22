@@ -101,8 +101,17 @@ export async function createTraffic(ctx) {
 
   // ---- parked cars (static) -------------------------------------------------------------------
   const P = DRAW.parked;
-  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
+  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
+  // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
+  const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
+  function standOn(x, z, h, half) {
+    if (!surface) return rest;
+    const fx = -Math.sin(h) * half, fz = -Math.cos(h) * half, a = surface.surfaceY(x + fx, z + fz), b = surface.surfaceY(x - fx, z - fz);
+    rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
+    return rest;
+  }
   if (P.enabled) buildParked();
+  for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   function buildParked() {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
@@ -230,14 +239,14 @@ export async function createTraffic(ctx) {
 
   const counts = new Int32Array(TYPES.length);
   let nearNow = false; // the vehicle being put is within the NEAR distance
-  function put(t, x, z, h, ci, br, bi = 0, vr = 0, sz = 1) {
-    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, z, h, paint[ci], br, paint[bi], vr)) return; }
-    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, z, h, paint[ci], br, paint[bi], vr, sz)) return;
+  function put(t, x, y, z, h, py, ci, br, bi = 0, vr = 0, sz = 1) {
+    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, y, z, h, py, paint[ci], br, paint[bi], vr)) return; }
+    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, y, z, h, py, paint[ci], br, paint[bi], vr, sz)) return;
     if (counts[t] >= meshes[t].instanceMatrix.count) return;
     const m = meshes[t], k = counts[t]++;
     const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
     a[o] = c; a[o + 1] = 0; a[o + 2] = -s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = s * sz; a[o + 9] = 0; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
+    a[o + 8] = s * sz; a[o + 9] = -py * sz; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
     const col = paint[ci], ca = m.instanceColor.array;
     ca[k * 3] = col.r; ca[k * 3 + 1] = col.g; ca[k * 3 + 2] = col.b;
     m.userData.brake.array[k] = br;
@@ -265,14 +274,17 @@ export async function createTraffic(ctx) {
       nearNow = d2 < N2;
       const vb = t >= BUS ? 1 << sim.variant[i] : vehicleVariantBits(t, i); // variant bits (src/vehicles.js)
       if (t === ARTIC) {
-        put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], vb, ARTIC_FRONT / TYPES[BUS].len);
-        put(ARTIC, sim.x2[i], sim.z2[i], sim.h2[i], sim.color[i], sim.brake[i], sim.band[i], vb);
-      } else put(t, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], vb);
+        let r = standOn(x, z, sim.heading[i], ARTIC_FRONT * 0.32);
+        put(BUS, x, r.y, z, sim.heading[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb, ARTIC_FRONT / TYPES[BUS].len);
+        r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
+        put(ARTIC, sim.x2[i], r.y, sim.z2[i], sim.h2[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb);
+      } else { const r = standOn(x, z, sim.heading[i], sim.len[i] * 0.3); put(t, x, r.y, z, sim.heading[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb); }
       if (night > 0.02 && d2 < PD2 && np < 320) {
         const o = np * 4;
         pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
         const hl = t === ARTIC ? ARTIC_FRONT / 2 : sim.len[i] / 2;
         pb[o] = hl; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = hl; pb[o + 3] = t >= BUS ? 1.15 : 1;
+        pools.iY.array[np] = standOn(x, z, sim.heading[i], hl).y;
         np++;
       }
     }
@@ -283,7 +295,7 @@ export async function createTraffic(ctx) {
       const t = park.type[k];
       nearNow = d2 < N2;
       if ((!nearNow && t < BATCH_FAR_FROM && counts[t] >= meshes[t].instanceMatrix.count) || !visible(x, z, 3)) continue;
-      put(t, x, z, park.h[k], park.color[k], -1, 0, vehicleVariantBits(t, k + 4096));
+      put(t, x, park.y[k], z, park.h[k], park.py[k], park.color[k], -1, 0, vehicleVariantBits(t, k + 4096));
     }
     vbatch.end();
     drawCalls = 0; tris = 0;
@@ -295,7 +307,7 @@ export async function createTraffic(ctx) {
     }
     if (vbatch.count) { drawCalls++; tris += vbatch.triangles; }
     pools.geometry.instanceCount = np;
-    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true;
+    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true; pools.iY.needsUpdate = true;
     if (np) { drawCalls++; tris += np * 4; }
   }
 
