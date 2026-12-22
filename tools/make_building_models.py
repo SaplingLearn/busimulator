@@ -19014,6 +19014,9 @@ def main():
             if not vols:
                 continue
             lit_before = {m: q.n for m, q in ctx.lit.prims.items()}  # lit quads -> building (write_lit_bin)
+            # where this building's geometry begins in each tier, by material: (vertices, faces, indices);
+            # for closeup/kit.py's painted() and take() and for check_closeup.py
+            ctx.start = {t: {m: (q.n, len(q.polys), len(q.idx)) for m, q in x.prims.items()} for t, x in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close))}
             for v in vols:
                 configure(b, v, abs(signed_area(v.rings[0])))
             kind = LANDMARKS.get(b.ref)
