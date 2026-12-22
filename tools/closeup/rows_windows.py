@@ -1,0 +1,412 @@
+"""Windows of the row houses: sashes, casings, sills and heads, bays and bows, shutters, balconies.
+
+All 262 row houses share this module; doors and basements are rows_entrances', cornices, gables, rears'
+pipes and porches rows_roofline's. The generator (ord_row_front, ord_bow) paints the walls and leaves
+three things to read: v.ord["front_walls"] (the flat pieces of the street front), v.ord["bays_built"] (its
+bays and bows) and the lists SHUTTERS and BALCONIES below. Everything above the basement that stands round a
+painted window is drawn here, with a plain copy on the detail tier for the distance.
+
+What is known of these houses is little: a published list of architects and styles, and photographs in the
+city's study report that were looked at (ROWS_KNOWN in the generator). Which house has which head, sash,
+shutter or balcony is otherwise seeded per house, after its style; none of it is a surveyed fact.
+"""
+from . import kit as K
+
+G = None
+
+
+def _span(kind, *parts):
+    """Ids "kind/n" from numbers and (first, last) runs."""
+    return {f"{kind}/{n}" for p in parts for n in (range(p[0], p[1] + 1) if isinstance(p, tuple) else (p,))}
+
+
+BUILDINGS = _span(
+    "relation", (9679543, 9679576), 9679640, (9679643, 9679662), (9685864, 9685877), (9685881, 9685888), (9685890, 9685912), 9685915, 9685916,
+    9685927, 9685930, (9685943, 9685953), (9685955, 9685971), (9685973, 9685994), (9685996, 9686031), (9712504, 9712507), 9712512, 9712513, 9712517,
+    9712519, (9712521, 9712525), (9811331, 9811333), 11268507) | _span(
+    "way", 29627896, 29629081, 29631663, 29635323, 29650727, 29650729, 29680758, 29680872, 29745294, 29786702, 29793868, 29802915, 29829063, 29904193,
+    228160352, 300854780, 316156070, 485214630, 495570628, 697017063, 697017309, 822626746, 822626748, 825276174, 825276176, 825276180, 825276182,
+    825276184, 836247399, 871988068, 1006629898, 1006629899, 1119478979, 1189253159, 1189253161, 1189253166, 1189270381, 1189270382, 1189270383,
+    1189420778, 1189420779, 1189420780, 1189420781, 1189420782, 1189420783, 1189420784, 1235203386, 1237917174, 1258740884, 1258740885, 1258740886,
+    1258740887, 1258740892, 1258740893, 1258740894, 1258740895, 1258740896)
+
+PLAIN = {
+    "rows_sash_brown": (58, 50, 44),      # the sash painted on the brownstone band
+    "rows_sash_white": (226, 222, 212),   # the sash painted on the brick bands
+}
+
+SHUTTERS = []      # (plan point under the window's middle, floor of the storey, material) from rows_shutters()
+BALCONIES = []     # what rows_balcony() was called with, bar the mesh
+
+# sashes per idiom: ((columns, rows) of the upper sash, of the lower one). The painted windows have a bar up the
+# middle, so every choice has an even number of columns; None is two over two, as painted.
+SASHES = {
+    "italianate": (None, None, ((2, 2), (2, 1))),
+    "federal": (((4, 2), (4, 2)), ((2, 2), (2, 2)), ((4, 2), (2, 1))),
+    "classical": (None, ((4, 2), (2, 1))),
+    "queen": (((4, 3), (2, 1)), None, ((4, 2), (2, 1))),
+    "jacobethan": (((4, 2), (4, 2)), ((4, 3), (2, 1))),
+    "terrace": (None, ((2, 2), (2, 1))),
+}
+# window heads per idiom (see _head): what the seed picks from
+HEADS = {
+    "italianate": ("cap", "bracketed", "cap", "segmental"),
+    "federal": ("key", "brick_key", "key"),
+    "classical": ("key", "cap", "pediment"),
+    "queen": ("splayed", "segmental", "lintel", "brick_splayed"),
+    "jacobethan": ("label", "label", "brick_splayed"),
+    "terrace": ("brick_splayed", "lintel", "soldier"),
+}
+
+
+def _near(p, q, d=0.05):
+    return abs(p[0] - q[0]) < d and abs(p[1] - q[1]) < d
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1]
+
+
+def design(b, v):
+    """The house's own choices, the same for all its windows."""
+    o = v.ord
+    rs = o.get("rows") or {}
+    known = G.ROWS_KNOWN.get(b.ref) or {}
+    r = K.rng(b, "rows_windows")
+    idiom = rs.get("idiom") or ("terrace" if o.get("shop") else "italianate")
+    d = {"idiom": idiom, "trim": G.row_trim_mat(v, o.get("pat")), "known": known, "base": bool(rs.get("base")), "course": rs.get("course")}
+    group = known if known.get("left") else None                    # rows built as one design: one choice for all
+    pick = (lambda opts: opts[0]) if group else (lambda opts: opts[r.randrange(len(opts))])
+    d["lights"], d["head"] = pick(SASHES[idiom]), pick(HEADS[idiom])
+    if b.ref in G.ROWS_FEDERAL_BOW:                                 # 59 and 61: brick flat arches with a pale keystone (looked at, study report p.53)
+        d["head"], d["lights"] = "brick_key", SASHES["federal"][0]
+    if known.get("idiom") == "queen" and known.get("bow"):          # 15 to 19, 39 to 45: rough brownstone lintels
+        d["head"] = "lintel"
+    if b.ref == "relation/9679553":                                 # 77: ornament held to windows, doors, cornice and panels (study report p.13)
+        d["head"] = "pediment"
+    stone = v.style != "rowbrick"
+    if stone and d["head"].startswith("brick") or stone and d["head"] == "soldier":
+        d["head"] = "splayed"
+    d["corbels"] = r.random() < {"italianate": 0.6, "classical": 0.4}.get(idiom, 0.0)      # little blocks under the sills
+    d["bay_course"] = group is not None or known.get("bow") or r.random() < (0.85 if idiom in ("queen", "classical", "jacobethan") else 0.5)
+    d["panel"] = "stone" if stone or known.get("bow") else ("stone", "frame", "brick")[r.randrange(3)]
+    d["rear_head"] = "flat" if stone or r.random() < 0.45 else "segmental" if r.random() < 0.6 else "brick_splayed"
+    d["rng"] = r
+    return d
+
+
+# ---- one window ------------------------------------------------------------------------------------
+
+def _head(c, w, s, r, d, kind, e, far=None, ears=0.1, parlour=False):
+    """The head over one window in one of the styles of HEADS."""
+    trim = d["trim"]
+    if kind == "cap":
+        K.head(c, w, r, "cap", trim, .2, .07, ears, effort=e, far=far)
+    elif kind == "bracketed":
+        K.head(c, w, r, "cap", trim, .2, .1, ears + .03, effort=e, far=far)
+        if parlour:                                                # the lintel stands on two small consoles beside the casing
+            op = r.opening
+            for u in (op.u0 - ears + .02, op.u1 + ears - .02):
+                K.console(c, w, u, op.y1 + .002, trim, .3, .085, .085, effort=min(e, 1))
+    elif kind == "key":
+        K.head(c, w, r, "key", trim, .26, .06, ears, key=trim, effort=e, far=far)
+    elif kind == "brick_key":
+        K.head(c, w, r, "key", s.brick(), .27, .04, ears, key=trim, effort=e, far=far)
+    elif kind == "brick_splayed":
+        K.head(c, w, r, "splayed", s.brick(), .27, .035, ears, effort=e, far=far)
+    elif kind == "splayed":
+        K.head(c, w, r, "splayed", trim, .26, .05, ears, effort=e, far=far)
+    elif kind == "soldier":
+        K.head(c, w, r, "soldier", s.brick(), .21, .03, ears, effort=e, far=far)
+    elif kind == "segmental":
+        K.head(c, w, r, "segmental", s.brick(), .2, .035, ears, rise=.1, fill=d["sash"], effort=e, far=far)
+    elif kind == "pediment" and parlour:
+        K.head(c, w, r, "pediment", trim, .2, .09, ears + .02, rise=.17, effort=e, far=far)
+    elif kind == "label":                                          # a flat lintel under a label mould with short drops
+        K.head(c, w, r, "flat", trim, .2, .04, ears, effort=e, far=far)
+        op = r.opening
+        K.mould(c, w, op.u0 - ears - .005, op.u1 + ears + .005, op.y1 + .2, "square", mat=trim, legs=.42 if e else .2, stops="block" if e == 2 else None, effort=min(e, 1))
+    else:                                                          # "lintel", and the plainer upper floors of the rest
+        K.head(c, w, r, "flat", trim, .23, .065, ears, effort=e, far=far)
+
+
+def _sill(c, w, r, d, e, far=None, corbels=False, trim=None, ears=0.06):
+    trim = trim or d["trim"]
+    K.sill(c, w, r, trim, .11, .075, ears, effort=e, far=far)
+    if corbels:
+        op = r.opening
+        for u in (op.u0 + .06, op.u1 - .06):
+            w.bracket(c, trim, [(0, op.y0 - .25), (.045, op.y0 - .2), (.06, op.y0 - .11)], u - .045, u + .045)
+
+
+def _sash(c, w, s, r, d, e, up=0.0):
+    """Casing and double-hung sash in the colour painted behind them."""
+    K.casing(c, w, r, d["sash"], effort=e)
+    lights = d["lights"]
+    if s.band in (G.B_BROWNSTONE, ):
+        lights = (1, 1)
+    elif r.w < .62 or e == 0:                                      # the narrow lights of a bay's cheeks
+        lights = None
+    K.hung(c, w, r, d["sash"], lights, up=up, effort=e)
+
+
+def _arched(c, w, s, r, d, e, up=0.0, trim=None):
+    """A window of the arched band: the fan and its ring are painted over the square light, 27 of 128
+    columns to each side and 12.7 of 64 rows high; frame, ring, keystone and glazing bars stand on them."""
+    row, col = (s.y1 - s.y0) / 64, r.w / 54
+    hw, y, rise = 27 * col, s.y1 - 22 * row, 12.7 * row
+    sash, trim = d["sash"], trim or d["trim"]
+    K.casing(c, w, r, sash, sides="rl", effort=e)
+    K.hung(c, w, r, sash, None, up=up, effort=e)
+    w.box(c, sash, r.u0, r.u1, r.y1 - .01, y + .3 * row, 0, .045, "fb" if e else "f")           # the transom bar at the springing
+    if e:
+        p = K.arch_points("elliptic", r.u - hw, r.u + hw, y, rise, 10 if e == 2 else 8)
+        K.trim(c, w, p, [(-.035, .008), (-.035, .036), (.012, .045)] if e == 2 else [(-.035, .036), (.012, .045)], sash, ends=False)
+        hub = K.arch_points("elliptic", r.u - 4.5 * col, r.u + 4.5 * col, y, 2.1 * row, 6)
+        K.trim(c, w, hub, [(-.011, .03), (.014, .03)], sash, ends=False)
+        for k in range(1, 6):
+            a = K.math.pi * k / 6
+            ca, sa = K.math.cos(a), K.math.sin(a)
+            q0, q1 = (r.u + 4.5 * col * ca, y + 2.1 * row * sa), (r.u + (hw - .02) * ca, y + (rise - .02) * sa)
+            t = K._unit((q1[0] - q0[0], q1[1] - q0[1], 0))
+            w.face(c, sash, [(q0[0] + t[1] * .012, q0[1] - t[0] * .012, .028), (q1[0] + t[1] * .012, q1[1] - t[0] * .012, .028),
+                             (q1[0] - t[1] * .012, q1[1] + t[0] * .012, .028), (q0[0] - t[1] * .012, q0[1] + t[0] * .012, .028)])
+    if e or s.y0 < 9:
+        K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row), d=.05, key=trim, effort=e)
+
+
+def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0):
+    """One painted window with everything round it. role: "front" (the street front), "bay" (a facet of a bay or
+    bow), "side" (another wall to a street) or "rear"; k: its storey, 1 the lowest above basement or shop."""
+    y = r.y0
+    front = role in ("front", "bay")
+    e = (2 if y < 4.6 else 1 if y < 10.5 else 0) if front else (2 if y < 3.2 else 1 if y < 7.0 else 0) if role == "side" else (1 if y < 4.6 else 0)
+    d["sash"] = {G.B_BROWNSTONE: "rows_sash_brown", G.B_CAS_1: "kit_black", G.B_LIME_STRIP: "kit_black"}.get(s.band, "rows_sash_white")
+    # on a narrow facet the head and the sill keep clear of the arris
+    room = min(r.u - w.L * 0, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
+    ears = max(.03, min(.1, room))
+    arched = s.band == G.B_HARIRI
+    if french:
+        return _french(c, w, s, r, d, french, e, far, ears)
+    if arched:
+        _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick())
+    else:
+        _sash(c, w, s, r, d, e, up)
+        kind = (d["head"] if k <= 2 or d["head"] in ("brick_key", "brick_splayed", "segmental", "soldier", "splayed", "key") else
+                "cap" if d["head"] in ("cap", "bracketed") and k == 3 else "lintel") if front else d["head"] if role == "side" and d["head"] in ("brick_key", "brick_splayed", "segmental", "splayed", "soldier") else \
+            {"flat": "lintel", "segmental": "segmental", "brick_splayed": "brick_splayed"}[d["rear_head"]]
+        if d["base"] and k == 1 and front:
+            kind = "splayed"
+        _head(c, w, s, r, d, kind, e, far, ears, parlour=k == 1 and front)
+    if course:
+        s.hide(c, r, "under", under=.12)
+    else:
+        _sill(c, w, r, d, e, far, corbels=front and d["corbels"] and k <= 2, trim=d["trim"] if front or role == "side" else None, ears=min(.06, ears))
+
+
+def _french(c, w, s, r, d, y, e, far, ears):
+    """The window behind a balcony (its floor at y): two glazed leaves down to a panelled foot and a
+    threshold, instead of a sash over a sill."""
+    op, sash = r.opening, d["sash"]
+    s.hide(c, r, "under", under=0)
+    tall = K.Rect(r.u0, r.u1, y + .06 + min(r.fy, K.SASH), r.y1, r.fx, r.fy, r.band, r.bay, r.lites, r.storey)
+    K.casing(c, w, tall, sash, effort=e)
+    w.rect(c, sash, op.u0, op.u1, y, op.y0 + .05, .012)
+    K.casement(c, w, r, sash, effort=max(1, e))
+    for a, b in ((op.u0 + .05, r.u - .03), (r.u + .03, op.u1 - .05)):
+        q = K.Rect(a, b, y + .1, op.y0 + .01)
+        if q.h > .16:
+            K.panel(c, w, q, sash, .03, .04, fielded=True, o=.012, effort=1)
+    K.lever(c, w, r.u + .035, op.y0 + .12, .03, "kit_brass", effort=0)
+    w.box(c, d["trim"], op.u0 - .05, op.u1 + .05, y, y + .06, 0, .09)
+    _head(c, w, s, r, d, d["head"], e, far, ears)
+
+
+# ---- bays and bows ----------------------------------------------------------------------------------
+
+def _bay(c, far, b, v, d, bay, sills):
+    """The mouldings of one bay: sill courses round it (sills: {storey: (their top, on the far copy too?)}),
+    panels between its windows, belts at the floor lines."""
+    pts, ys, k0 = bay["pts"], bay["ys"], bay["k0"]
+    trim, walls = d["trim"], K.bow(bay["pts"])
+    for k, y in sills.items():
+        K.sweep(c, pts, K.string_profile(.12, .085, 2 if k == 1 else 1), trim, y - .12)
+        K.sweep(far, pts, [(0, .012), (.062, .012), (.062, .1)], trim, y - .12, ends=False)
+    n = len(ys) - 1
+    for i, w in enumerate(walls):
+        # panels under the windows of every storey but the lowest, between a head and a sill
+        for k in range(max(k0 + 1, 2 if k0 == 0 else 1), n):
+            if i not in bay["glazed"] or w.L < .6:
+                continue
+            row0, row1 = (ys[k] - ys[k - 1]) / 64, (ys[k + 1] - ys[k]) / 64
+            top = (sills[k] - .12 if k in sills else ys[k + 1] - 52 * row1 - .1) - .11
+            low = ys[k] - (6.5 if k > 3 else 4.5) * row0
+            if d["course"]:                                         # a belt runs along the floor line
+                low = ys[k] + .12
+            half = min(w.L * .32, .62)
+            if bay["shape"] == "box" and i == 1:
+                m = 2
+                spots = [w.L * (j + .5) / m for j in range(m)]
+            else:
+                spots = [w.L / 2]
+            if top - low < .18:
+                continue
+            for u in spots:
+                q = K.Rect(u - half, u + half, low, top)
+                if d["panel"] == "stone":
+                    K.panel(c, w, q, trim, .028, .055, fielded=True, effort=1)
+                elif d["panel"] == "frame":
+                    K.trim(c, w, K.around(q.grow(-.05), "ring"), [(0, .004), (.015, .03), (.05, .03), (.05, 0)] if k <= 2 else [(0, .03), (.05, .03)], trim, closed=True)
+                else:                                               # brick: a sunk field in a raised border of headers
+                    K.trim(c, w, K.around(q.grow(-.1), "ring"), [(0, 0), (0, .03), (.1, .03), (.1, 0)], d["brick"], closed=True)
+
+
+def _belts(c, v, d, flats, bays):
+    """Belt and string courses: a moulding over the plain ledges the generator ran along the floor lines."""
+    if not d["course"] or not flats:
+        return
+    ys, shop = d["ys"], v.ord.get("shop")
+    k1 = 1 if shop else 2
+    if d["course"] == "string":
+        rows = [(ys[k] - .11, .17, .085) for k in range(k1, len(ys) - 1)]
+    else:
+        rows = [(ys[k] - .13, .21, .095) for k in sorted({k1, len(ys) - 2}) if k < len(ys) - 1]
+    for y, h, o in rows:
+        e = 2 if y < 6 else 1
+        for w, spans in flats:
+            for u0, u1 in spans:
+                K.sweep(c, w.part(u0, u1), K.string_profile(h, o, e), d["trim"], y, ends=(u0 < .01, u1 > w.L - .01))
+        for bay in bays:
+            if y > bay["ys"][bay["k0"]] - .2:
+                K.sweep(c, bay["pts"], K.string_profile(h, o, e), d["trim"], y, ends=False)
+
+
+# ---- balconies -------------------------------------------------------------------------------------
+
+def _balcony(c, b, d, spec):
+    """The close version of a wrought-iron balcony: moulded slab edge, top and bottom rail, pickets, corner posts."""
+    p, eu, nrm, y, hw, depth, slab, iron = spec
+    w = K.Wall(G.row_off(p, eu, -4), G.row_off(p, eu, 4), nrm)
+    u0, u1 = 4 - hw, 4 + hw
+    K.sweep(c, w.returns(u0 + .03, u1 - .03, depth - .03), K.stack(K.step(-.03), K.step(.03, .0), K.step(0, .05), K.ovolo(.04, .03, 2), K.step(0, .03)), slab, y - .12, ends=False)
+    path = [(u0 + .04, y, 0), (u0 + .04, y, depth - .04), (u1 - .04, y, depth - .04), (u1 - .04, y, 0)]
+    kind = d["rng"].randrange(3)
+    K.railing(c, w, path, h=.95, mat=iron, pitch=.115, newels="all" if kind != 1 else None, newel=.034, newel_top=("ball", None, "spear")[kind], effort=1)
+    K.tube(c, K.Wall(w.a, w.b, tops=True), [(u, yy + .95, o) for u, yy, o in path], K.flat_section(.046, .03), iron)
+    K.tube(c, w, [(u, yy + .78, o) for u, yy, o in path], K.flat_section(.024, .014), iron, caps=False)          # a second rail under the top one
+    if kind != 1:                                                  # rings between the two rails
+        n = round((2 * hw - .08) / .23)
+        for i in range(n):
+            K.trim(c, w, K.circle(u0 + .04 + (2 * hw - .08) * (i + .5) / n, y + .86, .055, 8), [(-.007, .0), (.007, .0)], iron, closed=True, o=depth - .032)
+
+
+# ---- the building -----------------------------------------------------------------------------------
+
+def _base(mesh, c, d, faces, front):
+    """A pale stone parlour storey under a brick front: the storey's brick painted over in stone, its windows left open."""
+    for f, role in front:
+        s = next((s for s in f.storeys if s.k == 1), None)
+        if s:
+            part = K.Face(f.w)
+            part.storeys = [s]
+            K.skin(mesh, part, "wall_limestone")
+
+
+def _covered(c, ctx, w, r):
+    """Does something deep already stand in the window r (a fire balcony, an air conditioner of another module)?"""
+    for mat, p in c.prims.items():
+        v, b0, _ = ctx.start["close"].get(mat, (0, 0, 0))
+        for cnt in p.polys[b0:]:
+            x, y, z = p.pos[3 * v:3 * v + 3]
+            v += cnt
+            if r.y0 - .1 < y < r.y1:
+                q = (x - w.a[0], -z - w.a[1])
+                if r.u0 < _dot(q, w.eu) < r.u1 and .12 < _dot(q, w.n) < 1.2:
+                    return True
+    return False
+
+
+def finish(mesh, b, ctx, vols, top):
+    c, far = mesh.close, mesh.detail
+    shut, balc = SHUTTERS[:], BALCONIES[:]
+    del SHUTTERS[:], BALCONIES[:]
+    v = vols[0]
+    o = getattr(v, "ord", None)
+    if not o or v.otype != "row":
+        return
+    d = design(b, v)
+    faces = K.painted(mesh, ctx)
+    bays, flat = o.get("bays_built") or [], o.get("front_walls") or []
+    facets = [(bay, i, p, q) for bay in bays for i, (p, q) in enumerate(zip(bay["pts"], bay["pts"][1:]))]
+    front, rest = [], []
+    for f in faces:
+        if any(_near(f.w.a, p) and _near(f.w.b, q) or _near(f.w.a, q) and _near(f.w.b, p) for _, _, p, q in facets):
+            front.append((f, "bay"))
+        elif any(_near(f.w.a, p) and _near(f.w.b, q) for p, q in flat):
+            front.append((f, "front"))
+        elif f.ahead >= 1.5 and f.y0 < 1.0 and f.w.L > .8:
+            q = f.w.at(f.w.L / 2)
+            dist, at = ctx.nearest_street(q, None)
+            street = at is not None and dist < 16 and _dot((at[0] - q[0], at[1] - q[1]), f.w.n) > .5 * dist
+            rest.append((f, "side" if street else "rear"))
+    if not front and rest:                                          # no street front was built: the best wall is it
+        best = K.street_faces([f for f, _ in rest], ctx, b)[0]
+        front, rest = [(best, "front")], [x for x in rest if x[0] is not best]
+    d["brick"] = next((s.brick() for f, _ in front for s in f.storeys if s.k), "wall_brick")
+    walls = [f for f, _ in front]
+    d["ys"] = max((f.ys for f in walls), key=len, default=[])
+    if not o.get("rows"):                                           # houses the generator dressed itself: take that off first
+        keep = {id(f): f.storeys for f in walls}
+        for f in walls:
+            f.storeys = [s for s in f.storeys if s.k]
+        K.clear_windows(mesh, ctx, [f for f in walls if f.storeys])
+        for f in walls:
+            f.storeys = keep[id(f)]
+    if d["base"]:
+        _base(mesh, c, d, faces, front)
+
+    # the street front
+    sills = [{} for _ in bays]
+    r = d["rng"]
+    for f, role in front:
+        bay = next((i for i, x in enumerate(bays) if any(_near(f.w.a, p) for p in x["pts"][:-1]) and any(_near(f.w.b, p) for p in x["pts"][1:])), None) if role == "bay" else None
+        for s in f.storeys:
+            if s.band in (G.B_ORD_BASE, G.B_SHOP) or not s.windows:
+                continue
+            k = s.k
+            course = bay is not None and d["bay_course"] and k <= 2
+            for q in s.windows:
+                p = f.w.at(q.u)
+                french = next((x[3] for x in balc if _near(x[0], p, .25) and x[3] - .3 < q.y0 < x[3] + 1.6), None)
+                pair = next((x for x in shut if _near(x[0], p, .2) and abs(x[1] - s.y0) < .1), None)
+                up = .1 if k <= 2 and not french and r.random() < .07 else 0.0
+                dress(c, f.w, s, q, d, role, k, far, course, french, up)
+                if pair:
+                    K.shutters(c, f.w, q, pair[2], dogs=k <= 2, effort=2 if k == 1 else 1 if k == 2 else 0)
+                if course:
+                    sills[bay][k] = q.opening.y0
+    for bay, tops in zip(bays, sills):
+        _bay(c, far, b, v, d, bay, tops)
+    flats = []
+    for f, role in front:
+        if role == "front":
+            gaps = []
+            for bay in bays:
+                u = [_dot((p[0] - f.w.a[0], p[1] - f.w.a[1]), f.w.eu) for p in (bay["pts"][0], bay["pts"][-1])]
+                if abs(_dot((bay["pts"][0][0] - f.w.a[0], bay["pts"][0][1] - f.w.a[1]), f.w.n)) < .1:
+                    gaps.append((min(u), max(u)))
+            flats.append((f.w, f.w.spans(gaps)))
+    _belts(c, v, d, flats, bays)
+    for x in balc:
+        _balcony(c, b, d, x)
+
+    # the other walls in reach
+    for f, role in rest:
+        for s in f.storeys:
+            if s.band in (G.B_ORD_BASE, G.B_SHOP):
+                continue
+            for i, q in enumerate(s.windows):
+                up = .1 if s.k == 1 and r.random() < .06 else 0.0
+                dress(c, f.w, s, q, d, role, s.k, up=up)
+                if s.k == 1 and role == "rear" and not up and s.band != G.B_HARIRI and r.random() < .06 and not _covered(c, ctx, f.w, q):
+                    K.ac_unit(c, f.w, q, d=.29, effort=1)
