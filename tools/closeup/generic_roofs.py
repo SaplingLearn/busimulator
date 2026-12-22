@@ -343,13 +343,14 @@ def services(mesh, ctx, b, f, tag, clear=(), low=True, gas=True):
 
 def base_and_course(mesh, ctx, faces, ys, gaps, base="blk_granite", trim="trim_stone", course=True, top=.44):
     """The generic code's granite and stone bands replaced by a water table and a moulded string course,
-    on the detail tier: a sweep costs no more than they did. Both stop at the gaps."""
+    on the detail tier: a sweep costs no more than they did. Both stop at the gaps, and at a party
+    wall that stands in the open, so their ends are shut."""
     K.clear_bands(mesh, ctx, faces, -1, ys[1] + .35)
     for line, closed in lines_between(faces, gaps):
-        K.sweep(mesh.detail, line, [(.07, -.2), (.07, top - .14), (.1, top - .12), (.1, top - .06), (0, top)], base, ends=False, closed=closed)
+        K.sweep(mesh.detail, line, [(.07, -.2), (.07, top - .14), (.1, top - .12), (.1, top - .06), (0, top)], base, ends=True, closed=closed)
     if course:
         for line, closed in K.runs(faces):
-            K.sweep(mesh.detail, line, K.string_profile(.24, .09, 1), trim, ys[1] - .12, ends=False, closed=closed)
+            K.sweep(mesh.detail, line, K.string_profile(.24, .09, 1), trim, ys[1] - .12, ends=True, closed=closed)
 
 
 def chimneys(mesh, v, mat, spots, stand=1.5):
@@ -693,8 +694,9 @@ def aberdeen_25(mesh, b, ctx, vols):
     K.sweep(m, front.w, K.stack(K.step(.05), K.step(0, .16), K.step(-.05)), "trim_stone", soffit - .4)
     K.dentils(m, front.w, soffit - .26, "trim_stone", h=.1, width=.075, d=.06, pitch=.15, out=.05, effort=1)
     K.sweep(m, front.w, K.string_profile(.12, .05, 1), "trim_stone", soffit - .78)
-    finish_edges(mesh, b, v)
     side = party_walls(v, 8)
+    open_party_wall(mesh, v, min(side, key=lambda w: w.n[1]))          # to the south: the map has a house there, the model none
+    finish_edges(mesh, b, v)
     chimneys(mesh, v, front.storeys[0].brick(), [(w, w.L * t, .5) for w in side for t in (.27, .7)])
 
 
@@ -702,6 +704,21 @@ def party_walls(v, least):
     """The walls of a volume that stand against a neighbour, at least so long."""
     r = v.rings[0]
     return [w for w in (K.Wall(r[i], r[(i + 1) % len(r)]) for i, e in enumerate(v.edges[0]) if e[2]) if w.L > least]
+
+
+def open_party_wall(mesh, v, w):
+    """The parapet of a party wall whose neighbour the model leaves out, so that it stands in the open: the
+    brick goes up between the parapets at its two ends, under the coping of the yard wall. The generator
+    stops such a wall at the roof. w: from party_walls(). Before finish_edges(), which finishes it too."""
+    e = next(e for e in v.top_edges if not e["cornice"])
+    y, top = e["y_roof"], e["top"]
+    w = K.Wall(w.at(-e["deep"], -G.SHARED_INSET), w.at(w.L + e["deep"], -G.SHARED_INSET))
+    back = w.out(-e["deep"])
+    w.rect(mesh, "wall_brick", 0, w.L, y, top - e["ch"], 0)
+    w.box(mesh, e["trim"], -e["lip"], w.L, top - e["ch"], top, 0, e["lip"], "flrb")
+    mesh.face(e["trim"], [(x, top, -n) for x, n in (w.at(-e["lip"], e["lip"]), w.at(w.L, e["lip"]), back.at(w.L), back.at(-e["lip"]))])
+    mesh.wall("wall_brick", back.b, back.a, y, top)
+    v.top_edges.append({**e, "a": w.a, "b": w.b, "ends": (0, 0), "party": (0, 0), "done": False})
 
 
 def back_of_house(mesh, b, ctx, v, f, tag, door=True, cellar=True):
