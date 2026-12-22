@@ -1,0 +1,425 @@
+// One building's inside on the graphics card, and what of it the camera sees.
+//
+// Everything opaque is one multi-draw call: the rooms' own faces ("runs" of the file, drawn with the
+// identity matrix) and the furniture and door leaves (parts of the kit, a matrix each). Whatever is
+// see-through is a second one. Each frame look() walks from the camera's room through the openings,
+// narrowing the view at each, and lists only the rooms that show.
+
+import * as THREE from 'three';
+import { createWorld } from './interiors-world.js';
+import { bakeMap, createLight, encode, soft } from './interiors-light.js';
+import { createInteriorMaterial, materialTexture } from './interiors-material.js';
+
+const FAR = 12;                 // m: beyond this a part is drawn in its simple form
+const TINY = 0.004;             // of the distance: smaller furniture is left out
+const DOOR_TURN = 88 * Math.PI / 180;
+const FULL = [-1, -1, 1, 1];
+
+class Batch extends THREE.BatchedMesh { // the draw list is written by look()
+  onBeforeRender() {}
+  onBeforeShadow() {}
+}
+
+export class Inside {
+  constructor(data, kit, uniforms) {
+    this.data = data; this.kit = kit;
+    this.ref = data.ref;
+    this.cos = Math.cos(data.yaw); this.sin = Math.sin(data.yaw);
+    this.matrix = new THREE.Matrix4().makeRotationY(data.yaw).setPosition(data.x, 0, data.z);
+    this.world = null; this.ready = false; this.time = 0;
+    this.uniforms = { ...uniforms, tMats: { value: null }, tInst: { value: null }, tLight: { value: null } };
+    for (const d of data.doors) { d.open = d.state === 'open' ? 1 : 0; d.want = d.open; d.hold = 0; }
+    this.group = new THREE.Group();
+    this.group.matrixAutoUpdate = false;
+    this.group.matrix.copy(this.matrix);
+    this.numbers = { rooms: 0, tris: 0, draws: 0 };
+  }
+
+  toLocal(x, z) { const dx = x - this.data.x, dz = z - this.data.z; return [dx * this.cos - dz * this.sin, dx * this.sin + dz * this.cos]; }
+  toWorld(x, z) { return [this.data.x + x * this.cos + z * this.sin, this.data.z - x * this.sin + z * this.cos]; }
+
+  /** Build it in pieces: call next() until done. */
+  * build() {
+    const { data: b, kit } = this;
+    this.world = createWorld(b, kit);
+    yield;
+    const light = this.light = createLight(b, kit);
+    yield;
+    const map = yield* bakeMap(b, light);
+    yield;
+
+    // ---- which quads: the building's own, then the parts it uses, near and far
+    const own = b.quads, runs = [], sheets = [];
+    const used = new Map();
+    let total = own.n;
+    const need = (name) => {
+      if (used.has(name)) return used.get(name);
+      const p = kit.parts.get(name);
+      if (!p) { console.warn(`interiors: ${this.ref} needs ${name}, which the kit does not have`); used.set(name, null); return null; }
+      const put = (r) => { const at = { first: total, opaque: r.opaque, glass: r.glass, from: r.first }; total += r.opaque + r.glass; return at; };
+      const near = put(p.near), u = { part: p, near, far: p.far === p.near ? near : put(p.far), r: 0, c: [0, 0, 0] };
+      const [x0, x1, y0, y1, z0, z1] = p.box;
+      u.c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+      u.r = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2;
+      used.set(name, u);
+      return u;
+    };
+    const P = b.placed;
+    this.items = []; // { u, id, room, x, y, z (its middle), r }
+    for (let i = 0; i < P.n; i++) {
+      const u = need(b.parts[P.part[i]]);
+      if (!u) continue;
+      const c = Math.cos(P.turn[i]), s = Math.sin(P.turn[i]);
+      this.items.push({ u, id: this.items.length + 1, room: P.room[i], ox: P.x[i], oy: P.y[i], oz: P.z[i], c, s, tint: P.tint[i], tint2: P.tint2[i], x: P.x[i] + u.c[0] * c + u.c[2] * s, y: P.y[i] + u.c[1], z: P.z[i] - u.c[0] * s + u.c[2] * c, door: null });
+    }
+    this.leaves = [];
+    for (const d of b.doors) for (const l of d.leaves) {
+      const u = need(l.part);
+      if (!u) continue;
+      const o = d.port;
+      const it = { u, id: this.items.length + 1 + this.leaves.length, room: o.a, x: (o.pa[0][0] + o.pb[1][0]) / 2, y: (o.y0 + o.y1) / 2, z: (o.pa[0][1] + o.pb[1][1]) / 2, door: d, leaf: l, at: -1, tint: 0, tint2: 0 };
+      this.leaves.push(it);
+    }
+    const pos = new Float32Array(total * 12), nrm = new Int8Array(total * 16), aM = new Uint8Array(total * 16), aL = new Uint8Array(total * 16);
+    const shift = b.mats.length;
+    const n = [0, 0, 0];
+    /** Copy quad i of `q` to place k; returns its normal in n. */
+    const copy = (q, i, k, mat, flags) => {
+      const a = i * 12, o = k * 12, p = q.pos;
+      for (let j = 0; j < 12; j++) pos[o + j] = p[a + j];
+      // diagonals: right for quads and for triangles whose last two corners are one
+      const ux = p[a + 6] - p[a], uy = p[a + 7] - p[a + 1], uz = p[a + 8] - p[a + 2];
+      const t = q.tri[i] ? 3 : 9, s = q.tri[i] ? 0 : 3;
+      const vx = p[a + t] - p[a + s], vy = p[a + t + 1] - p[a + s + 1], vz = p[a + t + 2] - p[a + s + 2];
+      n[0] = uy * vz - uz * vy; n[1] = uz * vx - ux * vz; n[2] = ux * vy - uy * vx;
+      if (q.tri[i]) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; }
+      const L = Math.hypot(n[0], n[1], n[2]) || 1;
+      n[0] /= L; n[1] /= L; n[2] /= L;
+      // does its longest side run along s, the horizontal axis of its pattern? (wood grain)
+      const e1 = Math.hypot(p[a + 3] - p[a], p[a + 4] - p[a + 1], p[a + 5] - p[a + 2]), e2 = Math.hypot(p[a + 6] - p[a + 3], p[a + 7] - p[a + 4], p[a + 8] - p[a + 5]);
+      const g = e1 >= e2 ? 0 : 3, dx = p[a + g + 3] - p[a + g], dy = p[a + g + 4] - p[a + g + 1], dz = p[a + g + 5] - p[a + g + 2];
+      const alongS = Math.abs(n[1]) > 0.7 ? Math.abs(dx) > Math.abs(dz) : Math.hypot(dx, dz) > Math.abs(dy);
+      for (let j = 0; j < 4; j++) {
+        const v = k * 16 + j * 4;
+        nrm[v] = Math.round(n[0] * 127); nrm[v + 1] = Math.round(n[1] * 127); nrm[v + 2] = Math.round(n[2] * 127);
+        aM[v] = mat & 255; aM[v + 1] = mat >> 8; aM[v + 2] = q.shade[i * 4 + j]; aM[v + 3] = flags | (alongS ? 2 : 0);
+      }
+    };
+    // ---- the building's own faces
+    const e = [0, 0, 0];
+    let work = 0;
+    const face = (i, a, c, port) => {
+      const s = own.surf[i], lit = s !== 65535, room = b.rooms[a];
+      copy(own, i, i, own.mat[i], (lit ? 1 : 0) | (room.always ? 4 : 0));
+      const o = i * 12;
+      if (lit) {
+        const q = map.list[s], [px, py, w, h] = map.place[s];
+        const ss = q.s[0] ** 2 + q.s[1] ** 2 + q.s[2] ** 2, tt = q.t[0] ** 2 + q.t[1] ** 2 + q.t[2] ** 2;
+        for (let j = 0; j < 4; j++) {
+          const x = pos[o + j * 3] - q.o[0], y = pos[o + j * 3 + 1] - q.o[1], z = pos[o + j * 3 + 2] - q.o[2];
+          const u = Math.min(1, Math.max(0, (x * q.s[0] + y * q.s[1] + z * q.s[2]) / ss)), v = Math.min(1, Math.max(0, (x * q.t[0] + y * q.t[1] + z * q.t[2]) / tt));
+          const U = Math.round((px + 0.5 + u * (w - 1)) / map.width * 65535), V = Math.round((py + 0.5 + v * (h - 1)) / map.height * 65535);
+          aL.set([U & 255, U >> 8, V & 255, V >> 8], i * 16 + j * 4);
+        }
+        return;
+      }
+      for (let j = 0; j < 4; j++) {
+        const x = pos[o + j * 3] + n[0] * 0.02, y = pos[o + j * 3 + 1] + n[1] * 0.02, z = pos[o + j * 3 + 2] + n[2] * 0.02;
+        let r = a;
+        if (c !== a) {
+          if (port) { // in the wall between two rooms: the light of the nearer side
+            const t = -((x - port.pa[0][0]) * port.n[0] + (z - port.pa[0][1]) * port.n[1]);
+            if (t > port.gap / 2) r = c;
+          } else { const hi = b.rooms[a].y > b.rooms[c].y ? a : c; r = y > b.rooms[hi].y - 0.15 ? hi : hi === a ? c : a; }
+        }
+        light.at(r, x, y, z, n[0], n[1], n[2], e);
+        if (port && port.b < 0 && port.kind !== 'shut') { // the reveal of a window stands in the light itself
+          const t = -((x - port.pa[0][0]) * port.n[0] + (z - port.pa[0][1]) * port.n[1]);
+          if (t > 0.01 && (port.kind === 'window' || port.door?.clear)) e[0] = Math.max(e[0], n[0] * port.n[0] + n[2] * port.n[1] > 0.5 ? 0.4 : 0.6 + 0.6 * t);
+        }
+        for (let k = 0; k < 3; k++) aL[i * 16 + j * 4 + k] = encode(soft(e[k]) * 0.94);
+      }
+    };
+    // which opening a run belongs to: runs of openings come right after the rooms, in the file's order
+    const portOf = (a, c, first) => {
+      let best = null, bd = 1;
+      const x = own.pos[first * 12], y = own.pos[first * 12 + 1], z = own.pos[first * 12 + 2];
+      for (const o of b.rooms[a].ports) {
+        if ((o.b < 0 ? o.a : o.b) !== c && o.a !== c) continue;
+        if (y < o.y0 - 0.2 || y > o.y1 + 0.2) continue;
+        const mx = (o.pa[0][0] + o.pb[1][0]) / 2, mz = (o.pa[0][1] + o.pb[1][1]) / 2, d = Math.hypot(x - mx, z - mz) - o.w / 2 - o.gap / 2;
+        if (d < bd) { bd = d; best = o; }
+      }
+      return bd < 0.35 ? best : null;
+    };
+    for (const [list, out] of [[b.runs, runs], [b.glass, sheets]]) {
+      for (let k = 0; k < list.length; k++) {
+        const [first, count, a, c] = list[k];
+        const port = list === b.runs && k < b.rooms.length ? null : portOf(a, c, first);
+        for (let i = first; i < first + count; i++) { face(i, a, c, port); if (++work % 1500 === 0) yield; }
+        out.push({ first, count, a, b: c });
+      }
+    }
+    // ---- the parts
+    for (const u of used.values()) {
+      if (!u) continue;
+      for (const r of u.near === u.far ? [u.near] : [u.near, u.far]) for (let i = 0; i < r.opaque + r.glass; i++) { copy(kit.quads, r.from + i, r.first + i, kit.quads.mat[r.from + i] + shift, 0); if (++work % 6000 === 0) yield; }
+    }
+    const idx = new Uint32Array(total * 6);
+    for (let q = 0, i = 0; q < total; q++) { const v = q * 4; idx[i++] = v; idx[i++] = v + 1; idx[i++] = v + 2; idx[i++] = v; idx[i++] = v + 2; idx[i++] = v + 3; }
+    yield;
+
+    // ---- instances: matrix, light, tints
+    const count = 1 + this.items.length + this.leaves.length;
+    const inst = new Uint8Array(4 * 4 * count), col = new THREE.Color();
+    const tint = (i, k, t) => { if (!t) return; col.set(b.tints[t - 1]); inst.set([col.r, col.g, col.b].map((x) => Math.round(Math.sqrt(x) * 255)).concat(255), i * 16 + k * 4); };
+    for (const it of [...this.items, ...this.leaves]) {
+      const m = it.u.part.mount, o = it.id * 16;
+      let { x, y, z } = it;
+      if (m === 'wall' && !it.door) { x += it.s * 0.12; z += it.c * 0.12; }
+      if (m === 'ceiling') y -= 0.1; else if (!it.door) y = Math.max(y, it.oy + 0.35);
+      const sum = [0, 0, 0], day = [0, 0, 0, 0];
+      const rooms = it.door ? [it.door.port.a, ...(it.door.port.b >= 0 ? [it.door.port.b] : [])] : [it.room];
+      for (const r of rooms) {
+        let px = x, pz = z;
+        if (it.door) { const g = r === it.door.port.a ? 0.3 : -0.3 - it.door.port.gap; px = x + it.door.port.n[0] * (it.door.port.gap / 2 + g); pz = z + it.door.port.n[1] * (it.door.port.gap / 2 + g); }
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, c], k) => { light.at(r, px, y, pz, a, 0, c, e); day[k] += e[0]; for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.17 / rooms.length; });
+        light.at(r, px, y, pz, 0, m === 'ceiling' ? -1 : 1, 0, e);
+        for (let j = 0; j < 3; j++) sum[j] += e[j] * 0.32 / rooms.length;
+      }
+      const all = day[0] + day[1] + day[2] + day[3] || 1;
+      inst.set([encode(soft(sum[0])), encode(soft(sum[1])), encode(soft(sum[2])), 255], o);
+      tint(it.id, 1, it.tint); tint(it.id, 2, it.tint2);
+      const w = (d) => Math.round(Math.min(1, Math.max(0, 0.5 + d / all)) * 255);
+      inst.set([w(day[0] - day[1]), w(day[2] - day[3]), b.rooms[it.room].always ? 255 : 0, 255], o + 12);
+      if (++work % 60 === 0) yield;
+    }
+
+    // ---- to the card
+    const U = this.uniforms;
+    U.tMats.value = materialTexture([...b.mats, ...kit.mats]);
+    U.tInst.value = new THREE.DataTexture(inst, 4, count, THREE.RGBAFormat);
+    U.tInst.value.needsUpdate = true;
+    const lm = U.tLight.value = new THREE.DataTexture(map.data, map.width, map.height, THREE.RGBAFormat);
+    lm.minFilter = lm.magFilter = THREE.LinearFilter;
+    lm.generateMipmaps = false;
+    lm.needsUpdate = true;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+    g.setAttribute('aM', new THREE.BufferAttribute(aM, 4));
+    g.setAttribute('aL', new THREE.BufferAttribute(aL, 4));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const most = Math.max(count, runs.length + sheets.length + this.items.length + this.leaves.length + 4);
+    const make = (glass) => {
+      const m = new Batch(most, 1, 1, createInteriorMaterial(U, glass));
+      m.geometry.dispose();
+      m.geometry = g;
+      m._multiDrawBytesPerElement = 4;
+      m._indirectTexture.needsUpdate = true; // even if every number in it stays 0
+      m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = false;
+      m.name = glass ? 'interior-glass' : 'interior';
+      this.group.add(m);
+      return m;
+    };
+    this.solid = make(false); this.sheet = make(true);
+    this.sheet._matricesTexture.dispose();
+    this.sheet._matricesTexture = this.solid._matricesTexture;
+    const M = this.solid._matricesTexture.image.data;
+    M[0] = M[5] = M[10] = M[15] = 1;
+    for (const it of this.items) this._matrix(it.id, it.ox, it.oy, it.oz, it.c, it.s);
+    for (const l of this.leaves) this._leaf(l);
+    this.runs = runs; this.sheets = sheets;
+    this.byRoom = b.rooms.map(() => []);
+    for (const it of this.items) this.byRoom[it.room].push(it);
+    this.seen = b.rooms.map(() => ({ on: false, rect: [0, 0, 0, 0] }));
+
+    // ---- what stands between the sun and the floor: the rooms' own faces, in the main scene's shadow pass
+    const hide = (mesh, all) => {
+      mesh.onBeforeRender = () => mesh.geometry.setDrawRange(0, 0);
+      mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, all());
+      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(this.matrix);
+      mesh.userData.shadowSeen = true;
+      return mesh;
+    };
+    const quiet = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', g.attributes.position);
+    cg.setIndex(g.index);
+    this.caster = hide(new THREE.Mesh(cg, quiet), () => b.opaque * 6);
+    // and the front doors while they are shut
+    const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), dp = [];
+    for (const { port: o } of fronts) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dp), 3));
+    this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? Infinity : 0));
+    this.casters = new THREE.Group();
+    this.casters.add(this.caster, this.shutters);
+    this.ready = true;
+  }
+
+  _matrix(id, x, y, z, c, s) {
+    const M = this.solid._matricesTexture.image.data, o = id * 16;
+    M[o] = c; M[o + 1] = 0; M[o + 2] = -s; M[o + 3] = 0;
+    M[o + 4] = 0; M[o + 5] = 1; M[o + 6] = 0; M[o + 7] = 0;
+    M[o + 8] = s; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0;
+    M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+    this.solid._matricesTexture.needsUpdate = true;
+  }
+  _leaf(it) {
+    const { leaf: l, door: d } = it;
+    if (it.at === d.open) return;
+    it.at = d.open;
+    const e = d.open * d.open * (3 - 2 * d.open);
+    const a = l.turn + (d.slides ? 0 : l.sign * DOOR_TURN * e);
+    this._matrix(it.id, l.x + l.dx * e, l.y, l.z + l.dz * e, Math.cos(a), Math.sin(a));
+  }
+
+  /** Swing the doors towards what is wanted. True when one of them moved. */
+  moveDoors(dt) {
+    let moved = false;
+    for (const d of this.data.doors) {
+      if (d.open === d.want) continue;
+      const v = dt / (d.slides ? 0.8 : 0.55);
+      d.open = d.open < d.want ? Math.min(d.want, d.open + v) : Math.max(d.want, d.open - v);
+      moved = true;
+    }
+    if (moved) for (const l of this.leaves) this._leaf(l);
+    return moved;
+  }
+
+  // ---- what the camera sees ----------------------------------------------------------------------
+
+  /**
+   * Find the rooms in view and write the draw lists. from: a room, or the opening the camera is in, or
+   * a front door seen from the street (`through`). Returns the part of the picture (left, bottom,
+   * right, top, -1..1) through which the outdoors show, or null.
+   */
+  look(camera, from, through = false) {
+    const b = this.data, V = this.view ??= { m: new THREE.Matrix4(), c: new THREE.Vector3(), inv: new THREE.Matrix4() };
+    V.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrix);
+    V.c.setFromMatrixPosition(camera.matrixWorld);
+    const [cx, cz] = this.toLocal(V.c.x, V.c.z), cy = V.c.y;
+    this.cam = [cx, cy, cz];
+    for (const s of this.seen) s.on = false;
+    this.out = null;
+    if (through) {
+      const rect = this._rect(from, 'b', FULL);
+      if (rect) this._visit(from.a, rect, 0, from);
+    } else if (typeof from === 'number') this._visit(from, FULL, 0, null);
+    else {
+      this._visit(from.a, FULL, 0, from);
+      if (from.b >= 0) this._visit(from.b, FULL, 0, from);
+      else this.out = [...FULL];
+    }
+    this._list(camera);
+    return this.out;
+  }
+
+  _visit(i, rect, depth, came) {
+    const s = this.seen[i];
+    if (s.on && rect[0] >= s.rect[0] && rect[1] >= s.rect[1] && rect[2] <= s.rect[2] && rect[3] <= s.rect[3]) return;
+    if (s.on) rect = [Math.min(rect[0], s.rect[0]), Math.min(rect[1], s.rect[1]), Math.max(rect[2], s.rect[2]), Math.max(rect[3], s.rect[3])];
+    s.on = true; s.rect = rect;
+    if (depth > 14) return;
+    const r = this.data.rooms[i], [cx, cy, cz] = this.cam;
+    for (const o of r.ports) {
+      if (o === came || o.kind === 'shut') continue;
+      if (o.door && o.door.open < 0.015 && !o.door.clear) continue;
+      const side = o.a === i ? 'a' : 'b', face = side === 'a' ? o.pa : o.pb, k = side === 'a' ? 1 : -1;
+      if (((cx - face[0][0]) * o.n[0] + (cz - face[0][1]) * o.n[1]) * k < -0.01 && this.world.portAt(cx, cy, cz) !== o) continue; // seen from behind
+      const q = this._rect(o, side, rect);
+      if (!q) continue;
+      if (o.b < 0) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q;
+      else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o);
+    }
+    for (const v of r.voids) {
+      const up = v.lo === i, y = up ? v.y0 : v.y1;
+      if (v === came || (up ? cy > y : cy < y)) continue;
+      const q = this._clip([[v.x0, y, v.z0], [v.x1, y, v.z0], [v.x1, y, v.z1], [v.x0, y, v.z1]], rect);
+      if (q) this._visit(up ? v.hi : v.lo, q, depth + 1, v);
+    }
+  }
+
+  /** The part of `rect` seen through an opening: through its near and its far edge. */
+  _rect(o, side, rect) {
+    const [p, q] = side === 'a' ? [o.pa, o.pb] : [o.pb, o.pa];
+    let r = rect;
+    for (const f of [p, q]) {
+      if (f === q && o.gap < 0.01) break;
+      r = this._clip([[f[0][0], o.y0, f[0][1]], [f[1][0], o.y0, f[1][1]], [f[1][0], o.y1, f[1][1]], [f[0][0], o.y1, f[0][1]]], r);
+      if (!r) return null;
+    }
+    return r;
+  }
+
+  _clip(pts, rect) {
+    const e = this.view.m.elements, near = 0.02;
+    const c = pts.map(([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[3] * x + e[7] * y + e[11] * z + e[15]]);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, some = false;
+    const add = (x, y, w) => { const u = x / w, v = y / w; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); some = true; };
+    for (let i = 0; i < 4; i++) {
+      const a = c[i], d = c[(i + 1) % 4];
+      if (a[2] > near) add(...a);
+      if (a[2] > near !== d[2] > near) { const t = (near - a[2]) / (d[2] - a[2]); add(a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t, near); }
+    }
+    if (!some) return null;
+    const r = [Math.max(rect[0], x0 - 0.002), Math.max(rect[1], y0 - 0.002), Math.min(rect[2], x1 + 0.002), Math.min(rect[3], y1 + 0.002)];
+    return r[0] < r[2] && r[1] < r[3] ? r : null;
+  }
+
+  _list(camera) {
+    const S = this.solid, G = this.sheet, e = this.view.m.elements, [cx, cy, cz] = this.cam;
+    const N = this.numbers;
+    N.tris = 0;
+    let end = -1;
+    const push = (m, first, count, id) => {
+      let k = m._multiDrawCount;
+      N.tris += count * 2;
+      if (id === 0 && m === S && first === end) m._multiDrawCounts[k - 1] += count * 6;
+      else {
+        m._multiDrawStarts[k] = first * 24; m._multiDrawCounts[k] = count * 6;
+        const ids = m._indirectTexture;
+        if (ids.image.data[k] !== id) { ids.image.data[k] = id; ids.needsUpdate = true; }
+        m._multiDrawCount = k + 1;
+      }
+      end = id === 0 && m === S ? first + count : -1;
+    };
+    S._multiDrawCount = G._multiDrawCount = 0;
+    for (const r of this.runs) if (this.seen[r.a].on || this.seen[r.b].on) push(S, r.first, r.count, 0);
+    const scale = camera.projectionMatrix.elements[5];
+    // a ball against a rectangle of the picture: conservative, by the four planes through the eye
+    const inView = (x, y, z, r, q) => {
+      const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], W = e[3] * x + e[7] * y + e[11] * z + e[15];
+      if (W < -r) return false;
+      const sx = r * camera.projectionMatrix.elements[0] + r, sy = r * scale + r;
+      return X + sx > q[0] * W && X - sx < q[2] * W && Y + sy > q[1] * W && Y - sy < q[3] * W;
+    };
+    const items = [];
+    const item = (it, q) => {
+      const d = Math.hypot(it.x - cx, it.y - cy, it.z - cz), u = it.u;
+      if (!inView(it.x, it.y, it.z, u.r, q) || u.r < TINY * d) return;
+      const l = d - u.r > FAR ? u.far : u.near;
+      if (l.opaque) push(S, l.first, l.opaque, it.id);
+      if (l.glass) items.push([l.first + l.opaque, l.glass, it.id]);
+    };
+    N.rooms = 0;
+    this.seen.forEach((s, i) => { if (!s.on) return; N.rooms++; for (const it of this.byRoom[i]) item(it, s.rect); });
+    for (const l of this.leaves) { const o = l.door.port, s = this.seen[o.a].on ? this.seen[o.a] : o.b >= 0 ? this.seen[o.b] : null; if (s?.on) item(l, FULL); }
+    for (const r of this.sheets) if (this.seen[r.a].on || this.seen[r.b].on) push(G, r.first, r.count, 0);
+    for (const [f, c, id] of items) push(G, f, c, id);
+    G.visible = G._multiDrawCount > 0;
+    N.draws = S._multiDrawCount + G._multiDrawCount;
+  }
+
+  dispose() {
+    this.casters?.removeFromParent();
+    this.group.removeFromParent();
+    if (!this.ready) return;
+    this.ready = false;
+    for (const m of [this.solid, this.sheet]) { m.material.dispose(); m.dispose(); }
+    this.solid.geometry.dispose(); this.caster.geometry.dispose(); this.shutters.geometry.dispose(); this.caster.material.dispose();
+    for (const k of ['tMats', 'tInst', 'tLight']) this.uniforms[k].value?.dispose();
+  }
+}

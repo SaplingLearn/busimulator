@@ -196,6 +196,8 @@ export class ChunkedBatch extends THREE.BatchedMesh {
   _shadowMask(camera, shadowCamera) {
     const c = this.chunks, bx = c.box, out = this._casts ??= new Uint8Array(c.count);
     planesOf(shadowCamera, lightPlanes, Infinity);
+    // indoors only the windows' part of the picture is drawn outside, but the sun comes in from all of it
+    camera = camera.userData.shadowView ?? camera;
     planesOf(camera, viewPlanes, SHADOW_VIEW + 3 * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;

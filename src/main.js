@@ -20,6 +20,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createInteriors } from './interiors.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most `pixels` pixels (the preset's), then
@@ -92,7 +93,7 @@ const quality = {
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
-const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
+const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
@@ -167,7 +168,8 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const interiors = createInteriors(ctx, () => target); // the insides of the buildings: docs/plan-interiors.md
+const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture, interiors };
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
@@ -258,15 +260,17 @@ function tick(now) {
   ctx.clock.update(dt);
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
-  ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
+  if (!interiors.inside) ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
+  else pushTmp.hit = -1;
   if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
   if (view) applyFixedView();
+  interiors.update(dt); // doors, and the camera's part of the picture when it is indoors
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || interiors.fixed) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
   ctx.obstacles.swap();
-  ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
+  if (!interiors.inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
   ctx.signals.update(ctx.clock.seconds);
   transit.update(ctx.clock.seconds, ctx);
   traffic.update(dt, ctx);
@@ -281,8 +285,10 @@ function tick(now) {
   streetFurniture.update(dt, ctx);
 
   renderer.info.reset();
+  interiors.before();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
+  interiors.render();
   frame.calls = renderer.info.render.calls;       // the 3D scene only, before the upscale pass
   frame.triangles = renderer.info.render.triangles;
   renderer.setRenderTarget(null);
@@ -314,8 +320,9 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
+await interiors.ready; // ?inside=
 document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, interiors, get clock() { return ctx.clock; }, get target() { return target; } };

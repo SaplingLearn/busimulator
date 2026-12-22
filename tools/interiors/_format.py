@@ -121,18 +121,17 @@ def kit_file(parts, names, mats):
     q, rows = Quads(table, KIT_UNIT), []
     for n in names:
         p = parts[n]
-        at = []
+        at = []                                          # near and far: first quad, how many, how many see-through ones after them
         for faces in (p.faces, p.far.faces):
-            a = len(q)
-            for glass in (False, True):                  # see-through faces last
-                at.append(len(q))
-                for f, m, s in faces:
-                    if table.glass(m) == glass:
-                        q.add(f, m, s)
-            at.append(len(q) - at[-1])
-            at[-2] -= a
-            at[-3] = a
-        # near: first, opaque count, glass count; far: the same
+            first = len(q)
+            for f, m, s in faces:
+                if not table.glass(m):
+                    q.add(f, m, s)
+            mid = len(q)
+            for f, m, s in faces:
+                if table.glass(m):
+                    q.add(f, m, s)
+            at += [first, mid - first, len(q) - mid]
         rows.append([n, ("floor", "wall", "ceiling").index(p.mount), *at, [r3(x) for x in p.box_], [[r3(x) for x in s] for s in p.solids], [[r3(x) for x in l] for l in p.lights]])
     return pack(b"BKT1", {"unit": KIT_UNIT, "mats": table.values(), "names": table.names, "parts": rows}, q.columns("q")), len(q)
 
@@ -306,6 +305,7 @@ def building_file(I, mats):
             "solids": [[r3(y0), r3(y1), ring(p)] for p, y0, y1, _ in I.solids],
             "lamps": [[r.i, r3(u), r3(y), r3(v), r3(w)] for r, u, y, v, w in I.lamps],
             "lifts": [[n, [[ks.index(k), c.i] for k, c in cars]] for n, cars in I.lifts],
+            "voids": [[lo.i, hi.i, *[r3(x) for x in v]] for lo, hi, v in I.voids],
             "extra": [[r.i, *[r3(x) for v in vs for x in v]] for r, *vs in I.extra]}
     entries = []
     for i, p in enumerate(ports):

@@ -1,0 +1,125 @@
+// Reads public/interiors/*.bin (written by tools/interiors/_format.py; docs/plan-interiors.md, "File
+// formats"). No DOM and no three.js: tools/test_interiors.mjs runs it under node.
+
+const KINDS = ['open', 'door', 'entry', 'window', 'lift', 'shut'];
+
+async function gunzip(buffer) {
+  const head = new Uint8Array(buffer, 0, 2);
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return buffer; // a server may have unpacked it already
+  return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+/** { json, cols: { name: Uint8Array } } of a file. */
+export async function unpack(buffer, magic) {
+  const raw = await gunzip(buffer);
+  const bytes = new Uint8Array(raw);
+  if (String.fromCharCode(...bytes.subarray(0, 4)) !== magic) throw new Error(`interiors: not a ${magic} file`);
+  const n = new DataView(raw).getUint32(4, true);
+  const json = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + n)));
+  const cols = {};
+  let at = 8 + n;
+  for (const [name, size] of json.cols) { cols[name] = bytes.subarray(at, at + size); at += size; }
+  return { json, cols };
+}
+
+const u16 = (b, n, i) => b[i] | b[n + i] << 8;
+const unzig = (x) => (x >> 1) ^ -(x & 1);
+
+/** The quads of a file: { n, pos: 12 metres a quad, mat, tri, shade: 4 a quad, surf (65535: none) }. */
+export function decodeQuads(cols, unit) {
+  const p = cols.qp, n = cols.qm.length, all = n * 12;
+  const pos = new Float32Array(all), shade = new Uint8Array(n * 4);
+  const i16 = (x) => x << 16 >> 16;
+  const q = new Int32Array(12);
+  let lx = 0, ly = 0, lz = 0;
+  for (let i = 0; i < n; i++) {
+    const g = (k) => unzig(u16(p, all, k * n + i));
+    q[0] = lx = i16(lx + g(0)); q[1] = ly = i16(ly + g(1)); q[2] = lz = i16(lz + g(2));
+    for (let k = 0; k < 3; k++) {
+      q[3 + k] = i16(q[k] + g(3 + k));
+      q[6 + k] = i16(q[3 + k] + g(6 + k));
+      q[9 + k] = cols.qf[i] ? q[6 + k] : i16(q[k] + q[6 + k] - q[3 + k] + g(9 + k));
+    }
+    for (let k = 0; k < 12; k++) pos[i * 12 + k] = q[k] * unit;
+    for (let k = 0; k < 4; k++) shade[i * 4 + k] = cols.qs[k * n + i];
+  }
+  const surf = new Uint16Array(n).fill(65535);
+  if (cols.qu) for (let i = 0; i < n; i++) surf[i] = u16(cols.qu, n, i);
+  return { n, pos, mat: cols.qm, tri: cols.qf, shade, surf };
+}
+
+/** kit.bin: { mats, parts: Map(name -> { name, mount, near, far, box, solids, lights }), quads }.
+ *  near / far: { first, opaque, glass } in quads, the see-through ones last. */
+export async function decodeKit(buffer) {
+  const { json, cols } = await unpack(buffer, 'BKT1');
+  const parts = new Map();
+  for (const [name, mount, a, ao, ag, b, bo, bg, box, solids, lights] of json.parts) {
+    const near = { first: a, opaque: ao, glass: ag };
+    parts.set(name, { name, mount: ['floor', 'wall', 'ceiling'][mount], near, far: bo + bg ? { first: b, opaque: bo, glass: bg } : near, box, solids, lights });
+  }
+  return { mats: json.mats, names: json.names, parts, quads: decodeQuads(cols, json.unit) };
+}
+
+/** One building. Plan coordinates: x = u, z = -v (model space), y up. */
+export async function decodeBuilding(buffer) {
+  const { json: j, cols } = await unpack(buffer, 'BIN1');
+  const n = j.placed;
+  const col = (k) => { const c = cols[k]; const out = new Float64Array(n); for (let i = 0; i < n; i++) out[i] = u16(c, n, i); return out; };
+  const s16 = (a) => a.map((x) => (x > 32767 ? x - 65536 : x) * j.unit);
+  const pairs = (r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i], -r[i + 1]]); return out; }; // plan u, v -> model x, z
+  const rect = (r) => ({ x0: r[0], x1: r[2], z0: -r[3], z1: -r[1] });
+  let surf = 0;
+  const rooms = j.rooms.map(([floor, name, use, y, h, always, ring, floorVoids, ceilVoids, rf, rw, rc], i) => {
+    const r = { i, floor, name, use, y, h, always: !!always, ring: pairs(ring), floorVoids: floorVoids.map(rect), ceilVoids: ceilVoids.map(rect), albedo: [rf, rw, rc], surf, ports: [], voids: [] };
+    surf += 2 + r.ring.length;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of r.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    r.box = { x0, x1, z0, z1 };
+    return r;
+  });
+  const ports = j.ports.map(([kind, a, b, ...p], i) => {
+    const q = pairs(p.slice(0, 8)), o = { i, kind: KINDS[kind], a, b, pa: [q[0], q[1]], pb: [q[2], q[3]], y0: p[8], y1: p[9], door: null };
+    o.w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+    const nx = q[0][0] - q[2][0], nz = q[0][1] - q[2][1], g = Math.hypot(nx, nz);
+    o.gap = g;
+    // the normal towards room a: a's left end and right end as seen from a
+    o.n = [-(q[1][1] - q[0][1]) / o.w, (q[1][0] - q[0][0]) / o.w];
+    if (g > 1e-3 && nx * o.n[0] + nz * o.n[1] < 0) o.n = [-o.n[0], -o.n[1]];
+    rooms[a].ports.push(o);
+    if (b >= 0) rooms[b].ports.push(o);
+    return o;
+  });
+  const doors = j.doors.map(([port, state, leaves], i) => {
+    const d = { i, port: ports[port], state: ['auto', 'open', 'shut'][state], leaves: leaves.map(([part, x, y, z, turn, sign, dx = 0, dz = 0]) => ({ part: j.parts[part], x, y, z, turn, sign, dx, dz })) };
+    d.slides = d.leaves[0].part.startsWith('~slide');
+    d.clear = /^~leaf\|(glass|half|vision)/.test(d.leaves[0].part);
+    ports[port].door = d;
+    return d;
+  });
+  const voids = j.voids.map(([lo, hi, ...r]) => {
+    const v = { lo, hi, ...rect(r), y0: rooms[lo].y + rooms[lo].h, y1: rooms[hi].y };
+    rooms[lo].voids.push(v); rooms[hi].voids.push(v);
+    return v;
+  });
+  return {
+    ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
+    floors: j.floors.map(([k, y, h, label]) => ({ k, y, h, label })),
+    rooms, ports, doors, voids, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
+    walks: j.walks.map(([kind, y0, y1, ring, dir]) => ({ kind: ['flight', 'landing', 'platform'][kind], y0, y1, ring: pairs(ring), dir: dir ? [dir[0], -dir[1]] : null })),
+    solids: j.solids.map(([y0, y1, ring]) => ({ y0, y1, ring: pairs(ring) })),
+    lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),
+    lifts: j.lifts.map(([name, cars]) => ({ name, stops: cars.map(([floor, room]) => ({ floor, room })) })),
+    extra: j.extra.map(([room, ...v]) => ({ room, o: v.slice(0, 3), s: v.slice(3, 6), t: v.slice(6, 9), n: v.slice(9, 12) })),
+    placed: { n, part: col('ii'), x: s16(col('ix')), y: s16(col('iy')), z: s16(col('iz')), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: cols.ic, tint2: cols.id },
+    quads: decodeQuads(cols, j.unit),
+  };
+}
+
+export function inRing(ring, x, z) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[j];
+    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c;
+  }
+  return c;
+}

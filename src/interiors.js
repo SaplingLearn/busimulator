@@ -1,0 +1,589 @@
+// The insides of the buildings: which one is loaded, its doors, and the drawing of it.
+// The contract, the file formats and the Python side are in docs/plan-interiors.md.
+//
+//   src/interiors-data.js       reads public/interiors/*.bin
+//   src/interiors-world.js      walls, furniture and floors to walk on
+//   src/interiors-light.js      the light, worked out when a building is loaded
+//   src/interiors-material.js   how surfaces are drawn
+//   src/interiors-building.js   one building on the graphics card, and what of it is in view
+//   src/interiors.js            this: streaming, doors, the player's way in and out, the pictures
+//
+// HOW IT IS DRAWN. The inside is a scene of its own, drawn after the outdoors into the same target.
+//   Camera inside: the depth is cleared and the inside drawn over the picture, so nothing of the
+//   building's own outer shell (walls, glass, the night panes) can show. What is left of the outdoors
+//   is what the holes of windows and doors let through. The outdoors is drawn only in the part of
+//   the picture that those holes cover.
+//   Camera outside, front door open: the door's rectangle is marked in the depth buffer and the inside
+//   drawn through it, clipped to it and squeezed into a thin slab of depth just before it, so that
+//   whatever stands in front of the door still covers it.
+// Nothing of the outdoors is cut, moved or changed, and without an open door nothing is drawn at all.
+//
+// THE SUN comes in through the same shadow map as outdoors: the faces of the rooms cast into it
+// (only there), with holes where the windows are.
+//
+// Keys: E opens a shut front door, and in a lift goes to the next floor. Doors open by themselves for
+// somebody who walks up to them.
+//
+// To look at a room:  ?inside=way/29936567  &floor=0  &room=hall (name or number)  &at=u,v (plan metres)
+//   &yaw= degrees on the plan: 0 looks away from the street, positive = left  &pitch=  &eye= metres
+//   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
+//   street, this many metres in front of it (&door=1: the second one)
+
+import * as THREE from 'three';
+import { decodeBuilding, decodeKit } from './interiors-data.js';
+import { RADIUS } from './interiors-world.js';
+import { Inside } from './interiors-building.js';
+
+// ---- Tunables ------------------------------------------------------------------------------
+const FETCH = 40;                 // m from a front door: its building is loaded
+const DROP = 70;                  // m: and dropped beyond this
+const KEEP = 3;                   // buildings on the graphics card at most
+const BUDGET = 3;                 // ms a frame for building one
+const NEAR = 0.04;                // m: the near plane indoors
+const BOOM = 2.7;                 // m: the longest boom indoors
+const GAP = 0.1;                  // m between the camera and a wall
+const WALK = 2.1, RUN = 4.2;      // m/s indoors
+const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
+const DOOR_AT = 1.2;              // the same for the doors inside
+const HOLD = 0.9;                 // s a door stays open behind you
+const LIFT_TIME = 1.5;            // s between the doors closing and opening
+const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
+const SLAB = 0.05;                // m of depth, about, into which the inside is squeezed behind an open door
+const DAY_GAIN = 1.75;            // what the eye makes of a room by day, against the light outdoors
+const LAMP_GAIN = 3.1;            // and of a room lit by lamps
+const LAMP_COLOR = 0xffdcb0;
+const LAMP_DAY = 0.75;            // lamps that burn all day look weaker by day
+// --------------------------------------------------------------------------------------------
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const D = Math.PI / 180;
+const BASE = 'interiors/';
+
+/** target: () => the render target the frame is drawn into. */
+export function createInteriors(ctx, target) {
+  const { renderer, scene, camera, params, player, collision, clock } = ctx;
+  const off = params.get('interiors') === '0';
+  let index = null, kit = null, kitWanted = null;
+  const doors = [];                // { ref, x, y, z, yaw, w, h, run, port }
+  const files = new Map();         // ref -> Promise of the decoded building
+  const houses = new Map();        // ref -> { inside, steps (generator) }
+  let here = null;                 // the Inside the player is in, or at the open door of
+  let feet = 0, room = -1;
+  let lift = null;                 // { stops, at, next, t }
+  let hint = '';
+  let mode = 'none', shown = null, gate = null, outRect = null;
+  let fixed = null;
+  let ready = Promise.resolve();   // of what ?inside= asks for
+  let opened = null;               // the front door the player asked for with E
+  const numbers = { calls: 0, tris: 0, ms: 0, build: 0 };
+
+  // ---- the scene of the inside -------------------------------------------------------------------
+  const inner = new THREE.Scene();
+  inner.name = 'interior';
+  inner.matrixWorldAutoUpdate = false;
+  const sun = new THREE.DirectionalLight(), sky = new THREE.HemisphereLight();
+  sky.position.set(0, 1, 0);
+  sky.updateMatrixWorld();
+  inner.add(sun, sun.target, sky);
+  const hemi = scene.getObjectByName('daynight-hemi'), key = scene.getObjectByName('daynight-key');
+  const uniforms = { uDay: { value: new THREE.Color() }, uEve: { value: new THREE.Color() }, uAlw: { value: new THREE.Color() }, uGlow: { value: new THREE.Vector3() } };
+  const eye = new THREE.PerspectiveCamera();
+  eye.matrixAutoUpdate = false; eye.matrixWorldAutoUpdate = false;
+  const whole = new THREE.PerspectiveCamera();
+  whole.matrixAutoUpdate = false; whole.matrixWorldAutoUpdate = false;
+  const lampColor = new THREE.Color(LAMP_COLOR), tmp = new THREE.Color();
+  const mark = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false }));
+  mark.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+  mark.geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  mark.frustumCulled = false; mark.matrixAutoUpdate = false;
+  const marks = new THREE.Scene();
+  marks.matrixWorldAutoUpdate = false;
+  marks.add(mark);
+  const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
+  const NONE = [];
+
+  // ---- files -------------------------------------------------------------------------------------
+  const get = async (name) => {
+    const r = await fetch(`${BASE}${name}`);
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return name.endsWith('.json') ? r.json() : r.arrayBuffer();
+  };
+  const loaded = off ? Promise.resolve() : get('index.json').then((j) => {
+    index = j;
+    for (const [ref, , list] of j.buildings) for (const [x, y, z, yaw, w, h, run, port] of list) doors.push({ ref, x, y, z, yaw, w, h, run, port });
+  }).catch((e) => console.warn('interiors: no index', e.message));
+
+  function file(ref) {
+    if (!files.has(ref)) {
+      kitWanted ??= get('kit.bin').then(decodeKit).then((k) => (kit = k));
+      files.set(ref, Promise.all([get(`${ref.replace('/', '-')}.bin`).then(decodeBuilding), kitWanted]).then(([b]) => b));
+    }
+    return files.get(ref);
+  }
+  /** Start on a building; it is ready some frames later. */
+  function want(ref) {
+    if (houses.has(ref)) return houses.get(ref);
+    const h = { ref, inside: null, steps: null, far: 0 };
+    houses.set(ref, h);
+    file(ref).then((b) => {
+      if (houses.get(ref) !== h) return;
+      h.inside = new Inside(b, kit, uniforms);
+      h.steps = h.inside.build();
+    }).catch((e) => { console.warn(`interiors: ${ref}: ${e.message}`); files.delete(ref); });
+    return h;
+  }
+  function drop(ref) {
+    const h = houses.get(ref);
+    if (!h || h.inside && h.inside === here) return;
+    h.inside?.dispose();
+    houses.delete(ref); files.delete(ref);
+  }
+  /** Work on a building that is being made; all: until it is done. */
+  function make(h, all = false) {
+    if (!h.steps) return;
+    const t0 = performance.now();
+    let r;
+    do r = h.steps.next(); while (!r.done && (all || performance.now() - t0 < BUDGET));
+    numbers.build += performance.now() - t0;
+    if (!r.done) return;
+    h.steps = null;
+    const I = h.inside;
+    I.fronts = I.world.entries.map((e) => prepare(I, e));
+    inner.add(I.group);
+    I.group.visible = false;
+    I.group.updateMatrixWorld(true);
+    scene.add(I.casters);
+    I.casters.updateMatrixWorld(true);
+    warm(I);
+  }
+  /** How far out from a front door the street begins, where the outdoors' own collision takes over. */
+  function prepare(I, e) {
+    const o = e.port, d = doors.find((q) => q.ref === I.ref && q.port === o.i);
+    e.door = o.door; e.steps = d?.run ?? 0; e.run = e.steps;
+    const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+    e.reach = Infinity;
+    for (let s = 0.1; s < 9; s += 0.1) {
+      const [x, z] = I.toWorld(mx - o.n[0] * s, mz - o.n[1] * s);
+      if (collision.isFree(x, z, player.radius ?? 0.35)) { e.reach = s; break; }
+    }
+    if (e.reach < 9) e.run = Math.max(e.run, e.reach - 0.3);
+    return e;
+  }
+  let warmed = false;
+  /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
+  function warm(I) {
+    if (warmed) return;
+    warmed = true;
+    I.group.visible = true;
+    lights(0);
+    inner.children.push(player.object);
+    renderer.clippingPlanes = planes;
+    renderer.compile(inner, camera);
+    renderer.clippingPlanes = NONE;
+    renderer.compile(inner, camera);
+    inner.children.pop();
+    I.group.visible = false;
+  }
+
+  // ---- walking ------------------------------------------------------------------------------------
+  // What the player asks instead of the outdoors' collision while he is inside, or in the way that
+  // belongs to an open front door (see setIndoors() in src/player.js).
+  const way = {
+    walk: WALK, run: RUN, boom: BOOM,
+    get feet() { return feet; },
+    resolve(x, z, px, pz) {
+      const I = here, W = I.world;
+      const [lx, lz] = I.toLocal(x, z), [ox, oz] = I.toLocal(px, pz);
+      const e = I.fronts.find((f) => W.atEntry(f.port, lx, lz).d > 0 && W.inFront(f, lx, lz, 0.4));
+      if (e && W.roomAt(lx, feet + 0.9, lz) < 0) { // on the steps outside
+        let { d, s } = W.atEntry(e.port, lx, lz);
+        const o = e.port, was = s, room2 = Math.max(0.1, o.w / 2 - RADIUS + (d < 0.35 ? 0.02 : 0.3));
+        if (d < e.run) s = clamp(s, -room2, room2);
+        if (e.door.open < 0.55) d = Math.max(d, RADIUS + 0.05);
+        if (d < e.run || d < RADIUS) {
+          const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+          const [wx, wz] = I.toWorld(mx - o.n[0] * d - o.n[1] * s, mz - o.n[1] * d + o.n[0] * s);
+          feet = W.approach(e, d);
+          return { x: wx, z: wz, hit: Math.abs(was - s) > 1e-6 };
+        }
+        const r = collision.resolve(x, z, player.radius ?? 0.35, 0, 1.75);
+        const [nx, nz] = I.toLocal(r.x, r.z);
+        if (W.inFront(e, nx, nz, 0.4)) { feet = W.approach(e, W.atEntry(o, nx, nz).d); return r; }
+        return r;
+      }
+      let r = W.resolve(lx, lz, feet, ox, oz);
+      let g = W.ground(r.x, r.z, feet);
+      if (g === null || feet - g > 1.2) { // no floor there: stay
+        const slide = [[r.x, oz], [ox, r.z]].map(([a, c]) => ({ x: a, z: c, hit: true, g: W.ground(a, c, feet) })).find((q) => q.g !== null && feet - q.g < 1.2 && !W.resolve(q.x, q.z, feet, ox, oz).hit);
+        if (slide) { r = slide; g = slide.g; } else { r = { x: ox, z: oz, hit: true }; g = W.ground(ox, oz, feet) ?? feet; }
+      }
+      feet = g;
+      const [wx, wz] = I.toWorld(r.x, r.z);
+      return { x: wx, z: wz, hit: r.hit };
+    },
+    /** How long the boom from the player's chest can be. */
+    reach(p, dir, wanted) {
+      const I = here, W = I.world, [x, z] = I.toLocal(p.x, p.z);
+      const dx = dir.x * I.cos - dir.z * I.sin, dz = dir.x * I.sin + dir.z * I.cos;
+      const len = Math.min(wanted, BOOM) + GAP * 2;
+      let t0 = 0;
+      if (W.roomAt(x, p.y, z) < 0 && !W.portAt(x, p.y, z)) { // the chest is outside: does the boom go in at the door?
+        const e = I.fronts.find((f) => W.inFront(f, x, z, 0.4));
+        if (!e) return outside(p, dir, 0, len);
+        const o = e.port, k = dx * o.n[0] + dz * o.n[1], { d } = W.atEntry(o, x, z);
+        const t = k > 1e-6 ? (d + 0.01) / k : Infinity;
+        const s = W.atEntry(o, x + dx * t, z + dz * t).s, y = p.y + dir.y * t;
+        if (!(t < len) || Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0 || e.door.open < 0.5) return outside(p, dir, 0, len);
+        t0 = t;
+      }
+      const hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
+      if (hit.out) return outside(p, dir, t0 + hit.t, len);
+      return Math.max(0, Math.min(len, t0 + hit.t) - GAP * 2);
+    },
+    solidAt() { return false; },
+  };
+  function outside(p, dir, from, len) {
+    let t = from;
+    while (t < len && !(collision.pointInSolid(p.x + dir.x * t, p.y + dir.y * t, p.z + dir.z * t) && t > from + 0.45)) t += 0.05;
+    let reach = Math.max(0, Math.min(t, len) - GAP * 2);
+    if (dir.y < -1e-4) reach = Math.min(reach, Math.max(0, (p.y - 0.35) / -dir.y));
+    return reach;
+  }
+
+  function enter(I) {
+    here = I;
+    player.setIndoors(way);
+  }
+  function leave() {
+    here = null; room = -1; lift = null;
+    player.setIndoors(null);
+  }
+
+  const push = new THREE.Vector2();
+  function movement(dt) {
+    const p = player.position;
+    hint = '';
+    if (player.rideState) { if (here) leave(); return; }
+    // ---- the front doors near by
+    let at = null;
+    for (const h of houses.values()) {
+      const I = h.inside;
+      if (!I?.ready || !I.fronts) continue;
+      const W = I.world, [x, z] = I.toLocal(p.x, p.z), inside = here === I;
+      push.set(player.velocity.x * I.cos - player.velocity.y * I.sin, player.velocity.x * I.sin + player.velocity.y * I.cos);
+      for (const d of I.data.doors) {
+        if (d.state !== 'auto') continue;
+        const o = d.port, front = o.kind === 'entry', e = front ? I.fronts.find((f) => f.port === o) : null;
+        const mx = (o.pa[0][0] + o.pb[1][0]) / 2, mz = (o.pa[0][1] + o.pb[1][1]) / 2;
+        const level = Math.abs((inside ? feet : p.y) - o.y0) < 1.3;
+        let near = false;
+        if (front) {
+          const { d: out, s } = W.atEntry(o, x, z);
+          const before = out > -0.05 && out < Math.max(FRONT_AT, e.run + 0.75) && Math.abs(s) < o.w / 2 + 0.45;
+          const to = push.length() > 0.4 && (push.x * o.n[0] + push.y * o.n[1]) / push.length() > 0.55;
+          if (before && !inside) at = { e, I, d };
+          near = before && (to || d.want > 0 || opened === d) || inside && level && out <= 0 && out > -o.gap - DOOR_AT && Math.abs(s) < o.w / 2 + 0.5;
+        } else if (inside && level) {
+          const q = W.inHole(o, x, z, DOOR_AT) || Math.hypot(x - mx, z - mz) < DOOR_AT;
+          near = q && !(lift && o.kind === 'lift');
+        }
+        if (near) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
+        if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
+      }
+      I.moveDoors(dt);
+      // ---- in or out
+      const on = I.fronts.find((e) => W.inFront(e, x, z, here === I ? 0.3 : 0) && e.door.want > 0 && e.reach < 9);
+      const r = W.roomAt(x, (here === I ? feet : p.y) + 0.9, z);
+      if (here === I) {
+        room = r >= 0 ? r : W.portAt(x, feet + 0.9, z)?.a ?? -1;
+        if (room < 0 && !on) leave();
+      } else if (!here && on) { feet = p.y; enter(I); }
+    }
+    if (!here && at && at.d.want === 0) hint = 'E · open the door';
+    ride(dt);
+  }
+
+  // ---- the lift ------------------------------------------------------------------------------------
+  function car() {
+    if (!here || room < 0) return null;
+    for (const l of here.data.lifts) { const i = l.stops.findIndex((s) => s.room === room); if (i >= 0) return { l, i }; }
+    return null;
+  }
+  const gates = (I, r) => I.data.doors.filter((d) => d.port.kind === 'lift' && (d.port.b === r || d.port.a === r));
+  function ride(dt) {
+    const c = car();
+    if (!c) { if (lift) lift = null; return; }
+    if (!lift) {
+      const next = c.l.stops[(c.i + 1) % c.l.stops.length];
+      if (c.l.stops.length > 1) hint = `E · lift to ${here.data.floors[next.floor].label}`;
+      return;
+    }
+    const I = here, from = gates(I, c.l.stops[lift.at].room), to = gates(I, c.l.stops[lift.next].room);
+    lift.t += dt;
+    if (!lift.moved) {
+      for (const d of from) { d.want = 0; d.hold = 0; }
+      if (from.every((d) => d.open === 0)) {
+        lift.wait ??= lift.t + LIFT_TIME;
+        if (lift.t < lift.wait) return;
+        const y0 = I.data.rooms[c.l.stops[lift.at].room].y, y1 = I.data.rooms[c.l.stops[lift.next].room].y;
+        feet += y1 - y0; player.lift(y1 - y0);
+        room = c.l.stops[lift.next].room; lift.moved = true;
+      }
+    } else {
+      for (const d of to) { d.want = 1; d.hold = HOLD; }
+      if (to.every((d) => d.open > 0.95)) lift = null;
+    }
+  }
+
+  /** E. True when it was meant for a door or a lift. */
+  function act() {
+    const c = car();
+    if (c && !lift && c.l.stops.length > 1) { lift = { at: c.i, next: (c.i + 1) % c.l.stops.length, t: 0, moved: false }; return true; }
+    if (!here && hint) {
+      for (const h of houses.values()) for (const e of h.inside?.fronts ?? []) {
+        const I = h.inside, [x, z] = I.toLocal(player.position.x, player.position.z), { d, s } = I.world.atEntry(e.port, x, z);
+        if (d > -0.05 && d < Math.max(FRONT_AT, e.run + 0.75) && Math.abs(s) < e.port.w / 2 + 0.45) { opened = e.door; e.door.want = 1; e.door.hold = HOLD; return true; }
+      }
+    }
+    return false;
+  }
+  if (!off) player.setInteract({ act, get hint() { return hint; } });
+
+  // ---- streaming ----------------------------------------------------------------------------------
+  let look = 0;
+  function stream(dt) {
+    if ((look -= dt) <= 0 && index) {
+      look = 0.25;
+      const p = fixed && !fixed.walk ? camera.position : player.position, near = new Map();
+      for (const d of doors) {
+        const g = Math.hypot(d.x - p.x, d.z - p.z);
+        if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
+      }
+      if (here) near.set(here.ref, 0);
+      if (fixed) near.set(fixed.ref, 0);
+      const order = [...near].sort((a, b) => a[1] - b[1]);
+      for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
+      const keep = new Set(order.slice(0, KEEP).map(([r]) => r));
+      for (const [ref, g] of order.slice(0, KEEP)) if (g < FETCH && !houses.has(ref)) { want(ref); break; }
+      for (const ref of [...houses.keys()]) if (!keep.has(ref)) drop(ref);
+    }
+    for (const h of houses.values()) if (h.steps) { make(h, h.now); break; }
+  }
+
+  // ---- the pictures ---------------------------------------------------------------------------------
+  function lights(night) {
+    const on = smooth(0.12, 0.5, night), U = uniforms;
+    U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN);
+    U.uEve.value.copy(lampColor).multiplyScalar(LAMP_GAIN * on);
+    U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(LAMP_GAIN * (LAMP_DAY + (1 - LAMP_DAY) * on));
+    U.uGlow.value.set(on, 1, 1);
+    sun.color.copy(key.color); sun.intensity = key.intensity; sun.visible = key.visible;
+    sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
+    sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);
+  }
+  const e0 = [0, 0, 0];
+  /** The light round the player, for his own materials. */
+  function lightPlayer(I) {
+    const [x, z] = I.toLocal(player.position.x, player.position.z), y = player.position.y + 1.1;
+    let r = I.world.roomAt(x, y, z);
+    if (r < 0) r = I.world.portAt(x, y, z)?.a ?? -1;
+    if (r < 0) { sky.color.copy(hemi.color); sky.groundColor.copy(hemi.groundColor); sky.intensity = hemi.intensity; return; }
+    const U = uniforms;
+    const mix = (c, e) => c.setRGB(0, 0, 0).add(tmp.copy(U.uDay.value).multiplyScalar(e[0])).add(tmp.copy(U.uEve.value).multiplyScalar(e[1])).add(tmp.copy(U.uAlw.value).multiplyScalar(e[2]));
+    mix(sky.color, I.light.at(r, x, y, z, 0, 1, 0, e0));
+    mix(sky.groundColor, I.light.at(r, x, y, z, 0, -1, 0, e0)).lerp(sky.color, 0.35);
+    sky.intensity = 1;
+  }
+
+  /** After the camera has been placed: what will be seen, and how much of the outdoors. */
+  function aim() {
+    mode = 'none'; shown = null; gate = null; outRect = null;
+    camera.userData.shadowView = null;
+    if (camera.view) camera.clearViewOffset();
+    const c = camera.position;
+    let best = Infinity;
+    for (const h of houses.values()) {
+      const I = h.inside;
+      if (!I?.ready || !I.fronts) continue;
+      const W = I.world, [x, z] = I.toLocal(c.x, c.z);
+      const o = W.portAt(x, c.y, z), r = o ? -1 : W.roomAt(x, c.y, z);
+      if (r >= 0 || o) { mode = 'inside'; shown = I; gate = o ?? r; break; }
+      for (const e of I.fronts) {
+        const { d, s } = W.atEntry(e.port, x, z);
+        if (e.door.open <= 0 || d < 0 || d > 60) continue;
+        const g = Math.hypot(d, s);
+        if (g < best) { best = g; mode = 'door'; shown = I; gate = e.port; }
+      }
+    }
+    for (const h of houses.values()) if (h.inside?.ready) h.inside.group.visible = h.inside === shown;
+    if (mode === 'none') return;
+    camera.updateMatrixWorld();
+    eye.copy(camera, false);
+    eye.near = mode === 'inside' ? NEAR : camera.near; eye.far = 900;
+    eye.updateProjectionMatrix();
+    eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    if (mode === 'door') {
+      shown.look(camera, gate, true);
+      if (!shown.numbers.rooms) { mode = 'none'; shown.group.visible = false; }
+      return;
+    }
+    const t = target();
+    const r = outRect = shown.look(eye, gate);
+    whole.copy(camera, false); whole.matrixWorld.copy(camera.matrixWorld); whole.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    whole.updateProjectionMatrix();
+    camera.userData.shadowView = whole;
+    const w = t.width, h = t.height;
+    let x0 = 0, y0 = 0, x1 = 1, y1 = 1; // nothing of the outdoors shows: one pixel, for the shadow map's sake
+    if (r) {
+      x0 = clamp(Math.floor((r[0] + 1) / 2 * w) - 1, 0, w - 1); x1 = clamp(Math.ceil((r[2] + 1) / 2 * w) + 1, x0 + 1, w);
+      y0 = clamp(Math.floor((r[1] + 1) / 2 * h) - 1, 0, h - 1); y1 = clamp(Math.ceil((r[3] + 1) / 2 * h) + 1, y0 + 1, h);
+    }
+    camera.setViewOffset(w, h, x0, h - y1, x1 - x0, y1 - y0);
+    port.set(x0, y0, x1 - x0, y1 - y0);
+  }
+  const port = new THREE.Vector4();
+
+  /** Just before the outdoors is drawn. */
+  function before() {
+    if (mode === 'inside') target().viewport.copy(port);
+  }
+
+  const v = [0, 1, 2, 3].map(() => new THREE.Vector3()), n = new THREE.Vector3(), q = new THREE.Vector3(), m4 = new THREE.Matrix4();
+  /** Just after it. */
+  function render() {
+    if (mode === 'none') return;
+    const t0 = performance.now(), into = target();
+    const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
+    if (mode === 'inside') {
+      into.viewport.set(0, 0, into.width, into.height);
+      camera.clearViewOffset();
+    }
+    lights(clock.night);
+    const I = shown, body = player.object;
+    const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+    inner.fog = scene.fog;
+    const p = player.position, [lx, lz] = I.toLocal(p.x, p.z);
+    const with_ = body.visible && (here === I || I.world.roomAt(lx, p.y + 1, lz) >= 0);
+    if (with_) { lightPlayer(I); inner.children.push(body); }
+    if (mode === 'inside') {
+      renderer.setRenderTarget(into);
+      renderer.clearDepth();
+      renderer.render(inner, eye);
+    } else {
+      // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
+      const o = gate, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), { d } = I.world.atEntry(o, cx, cz);
+      const k = Math.max(0.02, d - Math.min(FACE_OUT, d * 0.5)) / d;
+      [[o.pb[0], o.y0], [o.pb[1], o.y0], [o.pb[1], o.y1], [o.pb[0], o.y1]].forEach(([a, y], i) => { const [x, z] = I.toWorld(a[0], a[1]); v[i].set(x, y, z).sub(c).multiplyScalar(k).add(c); });
+      for (let i = 0; i < 4; i++) {
+        planes[i].setFromCoplanarPoints(c, v[i], v[(i + 1) % 4]);
+        if (planes[i].distanceToPoint(v[(i + 2) % 4]) < 0) planes[i].negate();
+      }
+      if (d < 0.45) { renderer.setRenderTarget(into); renderer.clearDepth(); eye.near = NEAR; eye.updateProjectionMatrix(); } else {
+        const a = mark.geometry.attributes.position;
+        v.forEach((x, i) => a.setXYZ(i, x.x, x.y, x.z));
+        a.needsUpdate = true;
+        renderer.render(marks, camera);
+        // depth of the marked plane as a straight function of the clip coordinates: z = A x + B y + C w
+        const [nx, nz] = [o.n[0] * I.cos + o.n[1] * I.sin, -o.n[0] * I.sin + o.n[1] * I.cos];
+        n.set(nx, 0, nz); q.copy(v[0]);
+        const V = camera.matrixWorldInverse.elements;
+        const vn = [V[0] * n.x + V[4] * n.y + V[8] * n.z, V[1] * n.x + V[5] * n.y + V[9] * n.z, V[2] * n.x + V[6] * n.y + V[10] * n.z];
+        q.applyMatrix4(camera.matrixWorldInverse);
+        const dist = vn[0] * q.x + vn[1] * q.y + vn[2] * q.z; // vn . p = dist in view space
+        const P = camera.projectionMatrix.elements;          // clip x = P0 x + P8 z, y = P5 y + P9 z, w = -z, z = P10 z + P14
+        // on the plane 1 = (vn . p) / dist, so P14 = P14 (vn . p) / dist, and x, y, z follow from clip x, y, w
+        const g = P[14] / dist, A = g * vn[0] / P[0], B = g * vn[1] / P[5], C = -P[10] - g * vn[2] + A * P[8] + B * P[9];
+        const s = SLAB / Math.max(0.5, d);
+        const E = eye.projectionMatrix.elements, R = m4.copy(eye.projectionMatrix).elements;
+        for (let i = 0; i < 4; i++) { const w = E[i * 4 + 3], z = E[i * 4 + 2]; R[i * 4 + 2] = A * E[i * 4] + B * E[i * 4 + 1] + C * w - s * (w - z); }
+        eye.projectionMatrix.copy(m4);
+      }
+      renderer.clippingPlanes = planes;
+      renderer.render(inner, eye);
+      renderer.clippingPlanes = NONE;
+    }
+    if (with_) inner.children.pop();
+    renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
+    numbers.calls = renderer.info.render.calls - calls; numbers.tris = renderer.info.render.triangles - tris;
+    numbers.ms += (performance.now() - t0 - numbers.ms) * 0.05;
+  }
+
+  // ---- a camera in a room, for pictures ------------------------------------------------------------
+  /**
+   * Look at a room. o: { ref, floor, room, at: [u, v], yaw, pitch, eye, walk, out, door } as in the
+   * query parameters at the top. Resolves when it is ready to be drawn.
+   */
+  async function visit(o) {
+    await loaded;
+    const h = want(o.ref);
+    h.now = true;
+    await file(o.ref);
+    while (!h.inside?.ready) { if (h.steps) make(h, true); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(o.ref) !== h) throw new Error(`no inside for ${o.ref}`); }
+    const I = h.inside, b = I.data;
+    if (o.out) {
+      const e = I.fronts[o.door ?? 0], { port: p } = e;
+      const mx = (p.pb[0][0] + p.pb[1][0]) / 2, mz = (p.pb[0][1] + p.pb[1][1]) / 2, [x, z] = I.toWorld(mx - p.n[0] * o.out, mz - p.n[1] * o.out);
+      fixed = { ...o, x, z, y: o.eye ?? 1.65, yaw: Math.atan2(-p.n[0], -p.n[1]) + b.yaw + (o.yaw ?? 0) * D, pitch: (o.pitch ?? 0) * D, I };
+      e.door.state = 'open'; e.door.want = e.door.open = 1;
+    } else {
+      const rooms = b.rooms.filter((r) => o.floor === undefined || b.floors[r.floor].k === o.floor || r.floor === o.floor);
+      const named = o.room !== undefined ? b.rooms.find((r) => String(r.i) === String(o.room) || r.name === o.room) : null;
+      let r = named ?? rooms.find((q) => q.use !== 'lift') ?? b.rooms[0];
+      let x = (r.box.x0 + r.box.x1) / 2, z = (r.box.z0 + r.box.z1) / 2;
+      if (o.at) { [x, z] = [o.at[0], -o.at[1]]; if (!named) r = rooms.find((q) => x > q.box.x0 && x < q.box.x1 && z > q.box.z0 && z < q.box.z1 && I.world.roomAt(x, q.y + 1, z) === q.i) ?? r; }
+      const [wx, wz] = I.toWorld(x, z);
+      fixed = { ...o, x: wx, z: wz, y: r.y + (o.eye ?? 1.6), yaw: (o.yaw ?? 0) * D + b.yaw, pitch: (o.pitch ?? 0) * D, I, floor: r.y };
+      if (o.walk) {
+        feet = r.y;
+        enter(I);
+        player.place(wx, r.y, wz, fixed.yaw);
+        room = r.i;
+        fixed = null;
+      }
+    }
+    if (o.open) for (const d of b.doors) { if (d.state === 'auto') { d.state = 'open'; d.want = d.open = 1; } }
+    if (o.open || o.out) for (const l of I.leaves) I._leaf(l);
+    return I;
+  }
+  if (params.get('inside') && !off) {
+    const num = (k) => (params.has(k) ? Number(params.get(k)) : undefined);
+    ready = visit({
+      ref: params.get('inside'), floor: num('floor'), room: params.get('room') ?? undefined, at: params.get('at')?.split(',').map(Number),
+      yaw: num('yaw'), pitch: num('pitch'), eye: num('eye'), walk: params.get('walk') === '1', out: num('out'), door: num('door'), open: params.get('open') === '1',
+    }).catch((e) => console.warn('interiors:', e));
+  }
+
+  return {
+    /** After the player moved, before the camera's frustum is worked out. */
+    update(dt) {
+      if (off) return;
+      stream(dt);
+      movement(dt);
+      if (fixed) {
+        camera.position.set(fixed.x, fixed.y, fixed.z);
+        camera.rotation.set(fixed.pitch, fixed.yaw, 0, 'YXZ');
+        if (fixed.fov) { camera.fov = fixed.fov; camera.updateProjectionMatrix(); }
+        for (const d of fixed.I.data.doors) if (d.state === 'open') d.want = 1;
+      }
+      aim();
+    },
+    before, render, visit,
+    get ready() { return ready; },
+    /** The camera whose depth is in the target after render(): with another near plane indoors. */
+    depthCamera: () => (mode === 'inside' ? eye : camera),
+    get fixed() { return !!fixed; },
+    set fixed(f) { if (!f) fixed = null; },
+    get inside() { return here && room >= 0 ? here : null; },
+    get room() { return here && room >= 0 ? here.data.rooms[room] : null; },
+    get mode() { return mode; },
+    get feet() { return feet; },
+    houses, doors, numbers, uniforms, act,
+    stats() {
+      const I = shown;
+      const list = [...houses.values()].map((h) => h.ref + (h.inside?.ready ? '' : ' (loading)')).join(', ');
+      return `inside: ${mode}${here && room >= 0 ? ` ${here.data.rooms[room].name}` : ''}${I ? `, ${I.numbers.rooms} rooms, ${numbers.calls} calls ${numbers.tris.toLocaleString()} tris, ${numbers.ms.toFixed(2)} ms` : ''}${list ? `  loaded ${list}` : ''}`;
+    },
+  };
+}
