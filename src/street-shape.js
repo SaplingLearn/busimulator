@@ -11,9 +11,21 @@
 //                       at most 4; negative on one
 //   G.span(x, z, ux, uz, from, to, at)   the stretch of street along a line around the distance `at`:
 //                       [s0, s1] to the centimetre, or null
-import { isLowered } from './surface.js';
+import { createSurface, isLowered } from './surface.js';
+import { buildCollision, decodeGlbSegments } from './collision.js';
 
 const CELL = 12, FAR = 4;
+
+/**
+ * The surface as src/main.js makes it, for bakes and tests: walls decide where a corner can be rounded
+ * and a ramp cut, so all of them have to hand it the same world. `read(path)` parses public/data/<path>,
+ * `segments` are the bytes of collision-glb-segments.bin. With net null there are no ramps yet.
+ */
+export function drawnSurface({ ground, layout, net = null, read, segments }) {
+  const world = buildCollision({ models: read('building-models.json'), footprints: read('building-footprints.json'), river: read('river.json'), glbSegments: decodeGlbSegments(segments).segments });
+  world.setBounds(ground.bounds); world.addWalls(layout.walls, 'transit');
+  return createSurface({ ground, layout, net, collision: world });
+}
 
 export function createStreetShape(ground, S) {
   // ways at sidewalk level: driveways, alleys, the motorway. Drawn as ribbons with round ends.

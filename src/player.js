@@ -44,6 +44,8 @@ export const WALK_SPEED = 3;       // m/s
 export const RUN_SPEED = 6;        // m/s, with Shift
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
+export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
+                                   // player from below and are hopped down from above
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
 const DECEL = 40;                  // m/s^2 back to rest once the keys are released
 const TURN_RATE = 14;              // 1/s: how fast the body swings round to face its motion
@@ -128,7 +130,8 @@ function buildCapsule() {
  *             setCharacter(name: string): Promise<boolean>, nextCharacter(): Promise<boolean>,
  *             characterReady: Promise<boolean> }}
  */
-export function createPlayer({ scene, camera, domElement, collision }) {
+export function createPlayer({ scene, camera, domElement, collision: world }) {
+  const collision = world.forPlayer ?? world; // with the trees, lamps, posts and railings (src/street-solids.js)
   const doc = domElement.ownerDocument;
   const win = doc.defaultView;
 
@@ -149,6 +152,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
+  let groundAt = null;             // (x, z, from) -> height of the ground (platforms, steps, decks), from setGround()
+  let roofBoom = null;             // from setRoof()
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
@@ -224,6 +229,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   // on a bridge deck its own parapets count and what stands below does not; platforms and steps keep
   // counting as the street
   const footing = () => (pos.y > 1.5 ? pos.y : 0);
+  /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
+  const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= STEP_UP;
   /** Move the collision circle by (dx, dz) in steps of at most half a radius, so a long frame cannot tunnel. */
   function moveBy(dx, dz) {
     const dist = Math.hypot(dx, dz);
@@ -231,7 +238,19 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     const steps = Math.min(200, Math.max(1, Math.ceil(dist / (PLAYER_RADIUS * 0.5))));
     let hit = false;
     for (let i = 0; i < steps; i++) {
-      const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT); // 2D: as from the street, or from a bridge
+      const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT); // 2D: as from the street
+      if (groundAt && !stepOk(r.x, r.z)) {
+        // the face of a platform: along it if there is a way, never up it
+        hit = true;
+        let bx = pos.x, bz = pos.z, bd = 1e-6;
+        for (let k = 0; k < 2; k++) {
+          const q = collision.resolve(k ? pos.x : r.x, k ? r.z : pos.z, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT);
+          const d = Math.abs(q.x - pos.x) + Math.abs(q.z - pos.z);
+          if (d > bd && d < PLAYER_RADIUS && stepOk(q.x, q.z)) { bd = d; bx = q.x; bz = q.z; }
+        }
+        pos.x = bx; pos.z = bz;
+        continue;
+      }
       pos.x = r.x; pos.z = r.z;
       if (r.hit) hit = true;
     }
@@ -477,8 +496,9 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     b.x = pos.x; b.z = pos.z; b.h = yaw;
     settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
     const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
-    const r = collision.resolve(x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT);
-    pos.x = r.x; pos.z = r.z;
+    // (moved there, not put there: with a fence on that side the rider stays on this side of it)
+    const r = collision.move(x0, z0, x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT);
+    if (!groundAt || stepOk(r.x, r.z)) { pos.x = r.x; pos.z = r.z; } // never up onto a platform beside the bike
     const dx = pos.x - x0, dz = pos.z - z0;
     character.setPose('auto', (dx * c - dz * s) / h, (dx * s + dz * c) / h);
     ride = RIDE_NONE; bikeK = -1; mountU = 1; bSpeed = 0; bLean = 0;
@@ -567,9 +587,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   }
 
   // ---- api -------------------------------------------------------------------------------------
-  // The height of the ground under the player (platforms, steps), from setGround(); eased so a
-  // kerb or a ramp never pops.
-  let groundAt = null, roofBoom = null;
+  // The height of the ground under the player (groundAt, from setGround()) is eased, so a kerb or a
+  // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
     if (!groundAt) return;
@@ -589,7 +608,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
 
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
-    const r = collision.resolve(x, z, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+    const g = groundAt ? groundAt(x, z) : 0, f = g > 1.5 ? g : 0; // put on a deck: what stands below it does not push
+    const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
     pos.set(r.x, groundAt ? groundAt(r.x, r.z) : pos.y, r.z);
     vel.set(0, 0);
     yaw = wrapAngle(newYaw);
@@ -669,6 +689,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
     /** fn(focus, dir, wanted, feetY) -> boom length that keeps the camera on the player's side of a deck. */
     setRoof(fn) { roofBoom = fn; },
+    /** The ground height the player follows (what setGround() was given), or null. */
+    get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) { moveBy(dx, dz); },
   };

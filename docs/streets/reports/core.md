@@ -8,7 +8,7 @@ corners, ramps, aprons and a lowered railway bed. Everything that moves asks one
 | File | What |
 |---|---|
 | `src/surface.js`, `src/surface-levels.js` | `surfaceY`, `kerbDist`, `slopeAt`, `nearestKerb`, `offRoad`, `cast`, and the lists `kerbs`, `ramps`, `aprons`, `tables`, `ends`, `bikeRamps`, `islands`, `facets`, `pieces`. Pure; built at load in about 0.6 s under node here; about 0.2 microseconds a question |
-| `src/streets.js` | kerb faces and tops, ramps with warning panels, aprons, street ends, the raised crossing. One draw call. Stone joints, grain and domes are in the shader |
+| `src/kerbs.js` | kerb faces and tops, ramps with warning panels, aprons, street ends, the raised crossing. One draw call. Stone joints, grain and domes are in the shader |
 | `src/ground.js` | two painted levels and the openings between them; the drawing order is listed at the top |
 | `src/markings.js` | one batch per level; crossings run to the true kerb; Kenmore no longer painted twice |
 | `src/transit*.js` | the line lies 0.34 m lower: rail heads 0.05 m above the road, bed in a trough between two kerbs, crossings paved almost flush, platform ramps end at the crossing's level |

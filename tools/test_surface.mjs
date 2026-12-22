@@ -93,14 +93,27 @@ const rail = (x, z, pad = 3.4) => { const p = layout.project(x, z); return p.d <
 }
 // 5. crossings: how many end at a ramp, a cut island or level ground; no jump on the way over but a kerb
 {
-  let n = 0, kerb = 0;
+  let n = 0, kerb = 0, unexplained = 0; const list = [];
   for (const c of net.crossings) {
     if (!c.walk || c.rail || c.minor) continue;
     const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = hyp(dx, dz); if (L < 2) continue;
     n++;
-    for (let t = -1, last = null; t <= L + 1; t += 0.05) { const y = S.surfaceY(c.a[0] + (dx / L) * t, c.a[1] + (dz / L) * t); if (last !== null && Math.abs(y - last) > 0.1) { kerb++; break; } last = y; }
+    for (let t = -1, last = null; t <= L + 1; t += 0.05) {
+      const x = c.a[0] + (dx / L) * t, z = c.a[1] + (dz / L) * t, y = S.surfaceY(x, z);
+      if (last !== null && Math.abs(y - last) > 0.1) {
+        kerb++;
+        const near = (a) => a.map((r) => ({ d: hyp(r.x - x, r.z - z), r })).sort((p, q) => p.d - q.d)[0], f = near(S.refused), r = near(S.ramps);
+        const why = r?.d < 3.6 ? `its ramp lies ${r.d.toFixed(1)} m aside` : f?.d < 2.5 ? f.r.why : null;
+        if (!why) unexplained++;
+        list.push(`${c.id} at ${x.toFixed(0)}, ${z.toFixed(0)}: ${why ?? 'NO REASON KNOWN'}`);
+        break;
+      }
+      last = y;
+    }
   }
-  check(kerb / n < 0.12, 'crossings without a kerb in the way', `${n - kerb} of ${n}`);
+  check(kerb / n < 0.07, 'crossings without a kerb in the way', `${n - kerb} of ${n}`);
+  check(unexplained <= 2, 'and a known reason for the others (-v lists them)', `${unexplained} without`);
+  if (process.argv.includes('-v')) for (const l of list) console.log('      ' + l);
 }
 // 6. no jump above a kerb anywhere on Commonwealth Avenue, and the speed of a question
 {

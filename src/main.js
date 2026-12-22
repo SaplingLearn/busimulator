@@ -6,7 +6,7 @@ import { setSurfaceQuality } from './building-surface.js';
 import { bindGlassSky } from './building-glass.js';
 import { fetchGround, buildGround } from './ground.js';
 import { createSurface } from './surface.js';
-import { createStreets } from './streets.js';
+import { createStreetKerbs } from './street-kerbs.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
@@ -24,6 +24,8 @@ import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createRiverBridges, markDecks } from './streets/river-bridges.js';
+import { createStreets } from './streets.js';
+import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -41,15 +43,17 @@ const MAX_CANVAS_DPR = 2;
 //               this distance (src/buildings.js, band 'building-detail' in src/culling.js)
 //   closeFar    metres: the close tier (recesses, mouldings, hardware) is streamed in and drawn up
 //               to this distance (src/buildings-close.js, band 'building-close')
+//   streetFar   metres: the street's close tier (covers, bolts, kerb stones; src/streets.js, band
+//               'street-close')
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
 //   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
 // Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, shadowMap: 2048, ao: false },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, shadowMap: 2048, ao: false },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, shadowMap: 4096, ao: true },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, shadowMap: 4096, ao: true },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, shadowMap: 2048, ao: false },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, shadowMap: 2048, ao: false },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, shadowMap: 4096, ao: true },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, shadowMap: 4096, ao: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -179,7 +183,7 @@ bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 riverBridges.bindSky(dayNight.sky.material.uniforms); // and the water
 const culling = await createCulling(ctx);
 ctx.signals = createSignals(ctx);
-const streets = createStreets(ctx); // kerbs, ramps, aprons
+const streetKerbs = createStreetKerbs(ctx); // kerbs, ramps, aprons
 const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
 ctx.cityLights = cityLights;
@@ -188,20 +192,23 @@ const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 riverBridges.attach(ctx);
-const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streets, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
+await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
+const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
 const bandFromUrl = (kind) => new RegExp(`(^|,)${kind}:`).test(params.get('cullBands') ?? '');
-const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close');
+const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close'), streetBandFromUrl = bandFromUrl('street-close');
 function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
+  if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
@@ -302,6 +309,7 @@ function tick(now) {
   riverBridges.update(dt, ctx);
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
+  streets?.update(dt, camera); // and so does the street's
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
 
@@ -322,7 +330,7 @@ function tick(now) {
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
       `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}` +
-      (buildings.close ? `\n${buildings.close.stats()}` : '') +
+      (buildings.close ? `\n${buildings.close.stats()}` : '') + (streets ? `\n${streets.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
@@ -345,4 +353,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };

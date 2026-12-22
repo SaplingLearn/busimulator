@@ -10,7 +10,7 @@
 // -9.5, before the openings) and the road's (y = ROAD_Y, -8.85, seen only through them: paint that runs
 // over a kerb ends there by itself; the list at the top of src/ground.js). Like the ground they do not write
 // depth: painted in triangle order inside a cell, so they can never z-fight with the ground or with
-// themselves. The warning panels at the ramps are in src/streets.js. The classes, bottom to top, each with its own distance band
+// themselves. The warning panels at the ramps are in src/street-kerbs.js. The classes, bottom to top, each with its own distance band
 // (MARKINGS_LOD; markings are small and stop well before the buildings do):
 //   paving   plaza fields and banding, the Marsh Plaza seal disc, brick bands, cycle track
 //            surfaces, the buffer strip, brick crossing surfaces
@@ -20,8 +20,8 @@
 //
 // What is drawn, and where it comes from (refs/survey/b5/CHANGE-PLAN.md (b), chunk 1, chunk 3,
 // refs/survey/street-life-and-night.md, refs/survey/sidewalks.json):
-//   - bikeways kind 'lane': two white lines 1.52 m apart and a white bike symbol every
-//     BIKE_SYMBOL_EVERY m. No green anywhere (the survey reads none).
+//   - arrows, words, bicycles, green paint, stalls, bus boxes, ghosts of old paint: src/road-marks.js,
+//     placed in the bake from the map's turn lanes and the city's plans (tools/street-marks.mjs).
 //   - bikeways kind 'track': the surface strip at sidewalk level with a pale granite kerb line on
 //     the roadway side; red brick with charcoal bike symbols where `surface` is 'brick', dark
 //     asphalt elsewhere (ESTIMATE in the survey). West of the BU Bridge also the outer kerb and
@@ -32,8 +32,8 @@
 //     worked out in the bake (src/road-paint.js), so that a test can check them.
 //   - crosswalks (roadnet.crosswalks; the base map no longer draws its own bars, see
 //     GROUND_OPTIONS.crossingBars): white ladder, two plain lines, or nothing where none is mapped;
-//     the busy crossings at St Mary's St: red brick pattern edged with white stripes. The
-//     warning panels at the ramps are in src/streets.js.
+//     the busy crossings at St Mary's St: red brick pattern edged with white stripes;
+//     The warning panels are part of the ramps (src/street-kerbs.js).
 //   - Marsh Plaza: warm grey-pink granite field with darker banding courses, a plain dark seal
 //     disc with a pale ring on the chapel axis (no emblem, no lettering), the red brick band
 //     between the field and the bollard row.
@@ -46,6 +46,8 @@ import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
 import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
+import { GLYPHS, MARK_COLORS } from './road-marks.js';
+import { glyph } from './road-glyphs.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -53,7 +55,13 @@ export const MARKINGS_LOD = { paving: 600, line: 300, symbol: 150 };
 
 export const MARKING_COLORS = {
   white: 0xe8e8e4,          // sidewalks.json crosswalk stripe
-  yellow: 0xd9ad3c,
+  yellow: 0xd6a83c,
+  green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
+  seaGreen: 0x3f7d6c,       // the older bluish one
+  blue: 0x2b62b8,           // accessible bays
+  ghost: 0xa7acb6,          // what is left of old paint
+  blackout: 0x868c98,       // old paint covered up
+  kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
   trackBrick: 0xa04c37,     // the red brick track at the student union block
@@ -75,8 +83,6 @@ export const MARKING_COLORS = {
   kenmorePaver: 0x8c5646,
   kenmoreBrick: 0xa8604a,
   kenmoreSoldier: 0x8e4d3b,
-  kenmoreCross: 0xcdc2aa,
-  kenmoreCrossB: 0xbcb097,
   // "Grow Your Future" (2022), interwoven turf strips at the west end of the Booth Theatre plaza
   turfA: 0x6fa25a,
   turfB: 0x4f8446,
@@ -85,9 +91,7 @@ export const MARKING_COLORS = {
   patioJoint: 0xb1a898,
 };
 
-const LINE_W = 0.12;             // the dashed lines of a cycle track across a street
-const BIKE_SYMBOL_EVERY = 40;    // m along a painted lane (not in the survey: a modest spacing)
-const BRICK_SYMBOL_EVERY = 25;
+const LINE_W = 0.12;             // painted line width
 const TRACK_W = 1.52;            // the modest end of 1.52-1.98 m (survey #56)
 const BUFFER_W = 0.91;           // raised buffer west of the bridge (READ)
 const BRIDGE_S = 1048;           // BU Bridge chainage
@@ -117,6 +121,7 @@ const UNION_BAND_S = [780, 872];     // the student union block, north side (rep
 const KENMORE = {
   zone: [[805, 60], [1036, 60], [1036, 168], [805, 168]],
   box: [[831, 102], [865, 104.5], [865, 145.5], [856, 151.5], [842, 151.5], [819, 141], [813, 128]],
+  banded: [[787, 136], [849, 101], [849, 153], [1026, 62]],   // the short crossings with red bands (photos)
   soldier: 0.3,              // the darker brick course along the kerb
 };
 // "Grow Your Future" (b5 09 item 29, READ: interwoven turf strips, west end of the 820 Booth
@@ -152,7 +157,6 @@ export async function createMarkings(ctx) {
   for (const b of net.bikeways) {
     if (b.length < 2) continue;
     if (b.kind === 'lane') {
-      for (let s = 8; s < b.length - 4; s += BIKE_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(Sr, o, 1, col.white); counts.bikeSymbols++; }
       counts.bikeLanes++;
     } else if (b.kind === 'track') {
       const brick = b.surface === 'brick';
@@ -160,16 +164,18 @@ export async function createMarkings(ctx) {
       const west = chain(o.x, o.z) >= BRIDGE_S;
       // on to where it comes down to the road (src/surface.js bikeRamps)
       const pts = Array.from(b.pts);
-      for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (r.last) pts.push(r.x, r.z); else pts.unshift(r.x, r.z); }
+      for (const r of surface.bikeRamps) if (r.bikeway === b.id) {
+        if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]);
+      }
       strip(P, pts, -TRACK_W / 2, TRACK_W / 2, brick ? col.trackBrick : col.trackAsphalt);
       if (west) strip(P, b.pts, TRACK_W / 2, TRACK_W / 2 + BUFFER_W, col.buffer);
-      line(L, b.pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
-      if (west) line(L, b.pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
-      if (brick) for (let s = 6; s < b.length - 3; s += BRICK_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(S, o, 0.8, col.charcoal); counts.bikeSymbols++; }
+      line(L, pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
+      if (west) line(L, pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
       counts.tracks++;
     }
   }
 
+  for (const l of surface.bikeLinks) { strip(P, l.pts, -TRACK_W / 2, TRACK_W / 2, col.trackAsphalt); line(L, l.pts, TRACK_W / 2 + 0.075, 0.15, col.granite); }
   // across a side street, from one track to the next: two dashed lines
   for (const b of net.bikeways) {
     if (b.kind !== 'connector' || b.length < 4) continue;
@@ -180,15 +186,36 @@ export async function createMarkings(ctx) {
   }
 
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
+  // no two pieces of paint are the same age: from fresh to four years old, by place
+  const worn = (c, x, z) => { const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
+  const grey = L.color(0x9aa0ad);
   // (worked out in the bake: src/road-paint.js)
   for (const [k, pts] of net.paint.lines) {
     const p = PAINT_LINES[k], c = col[p.color];
-    if (p.dash) Lr.dashes(pts, p.w / 2, Lr.y, c, p.dash[0], p.dash[1], 0.5); else line(Lr, pts, 0, p.w, c);
+    const sides = p.double ? [-(p.double + p.w) / 2, (p.double + p.w) / 2] : [0], w = worn(c, pts[0], pts[1]);
+    for (const at of sides) if (p.dash) Lr.dashes(at ? offsetPolyline(pts, at) : pts, p.w / 2, Lr.y, w, p.dash[0], p.dash[1], 0.5); else line(Lr, pts, at, p.w, w);
     counts.laneLines++;
   }
   for (const [x, z, ux, uz, left, right] of net.paint.stops) {
-    rect(Lr, x, z, ux, uz, -STOP_DEPTH / 2, STOP_DEPTH / 2, -right, left, col.white);
+    rect(Lr, x, z, ux, uz, -STOP_DEPTH / 2, STOP_DEPTH / 2, -right, left, worn(col.white, x, z));
     counts.stopLines++;
+  }
+  // arrows, words, bicycles, green paint, stalls, old paint (src/road-marks.js)
+  // (on the road, or on a raised track: at the level of the ground under their middle)
+  for (const [c, ...p] of net.marks.fields) {
+    let mx = 0, mz = 0; for (let i = 0; i < p.length; i += 2) { mx += (2 * p[i]) / p.length; mz += (2 * p[i + 1]) / p.length; }
+    const low = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (low ? Lr : L) : low ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1]), v = [];
+    for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
+    facing(B, v, p);
+  }
+  for (const [k, x, z, ux, uz, c] of net.marks.glyphs) {
+    const w = worn(col[MARK_COLORS[c]], x, z), B = surface.isRoad(x, z) ? Sr : S;
+    for (const q of glyph(GLYPHS[k]).polys) {
+      const p = []; for (let i = 0; i < q.length; i += 2) p.push(x - uz * q[i] + ux * q[i + 1], z + ux * q[i] + uz * q[i + 1]);
+      const v = []; for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
+      facing(B, v, p);
+    }
+    counts.bikeSymbols += GLYPHS[k] === 'bike' ? 1 : 0;
   }
 
   // ---- 3. crossings ------------------------------------------------------------------------
@@ -208,12 +235,13 @@ export async function createMarkings(ctx) {
       rails(w / 2 - RAIL_W / 2);
       counts.brickCrossings++;
     } else if (c.style !== 'none') {
-      if (c.style === 'ladder') {
+      const paintC = worn(col.white, ax, az);
+      if (c.style !== 'lines') {
         const trim = 0.35, period = BAR[0] + BAR[1], run = c.bars[1] - c.bars[0];
         const nBars = Math.max(1, Math.floor((run - 2 * trim + BAR[1]) / period)), start = c.bars[0] + (run - (nBars * period - BAR[1])) / 2;
-        for (let k = 0; k < nBars; k++) rect(Lr, ax, az, ux, uz, start + k * period, start + k * period + BAR[0], -w / 2 + RAIL_W, w / 2 - RAIL_W, col.white);
+        for (let k = 0; k < nBars; k++) rect(Lr, ax, az, ux, uz, start + k * period, start + k * period + BAR[0], -w / 2 + (c.style === 'bars' ? 0.05 : RAIL_W), w / 2 - (c.style === 'bars' ? 0.05 : RAIL_W), paintC);
       }
-      rails(w / 2 - RAIL_W / 2);
+      if (c.style !== 'bars') rails(w / 2 - RAIL_W / 2);
       counts.crossings++;
     }
   }
@@ -414,41 +442,10 @@ function ring(B, x, z, r0, r1, n, c) {
   }
 }
 
-/**
- * A plain bicycle (two wheels side by side across the lane, the frame pointing the way of
- * travel, as painted lane symbols read to an approaching rider), about 1.1 m across and 1.6 m
- * along. o: { x, z, heading } of the travel direction.
- */
-function bikeSymbol(B, o, k, c) {
-  const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading); // along (glyph up)
-  const rx = -uz, rz = ux;                                       // across, to the right
-  const at = (r, a) => [o.x + rx * r * k + ux * a * k, o.z + rz * r * k + uz * a * k];
-  const wheel = (cr) => {
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2;
-      const q = [[Math.cos(a), Math.sin(a)], [Math.cos(b), Math.sin(b)]];
-      const pt = (cs, ro, ao) => at(cr + cs[0] * ro, cs[1] * ao);
-      const p = [pt(q[0], 0.3, 0.45), pt(q[0], 0.23, 0.36), pt(q[1], 0.23, 0.36), pt(q[1], 0.3, 0.45)];
-      B.quad(...p.map(([x, z]) => B.vert(x, B.y, z, c)));
-    }
-  };
-  wheel(-0.42); wheel(0.42);
-  const bar = (r0, a0, r1, a1) => {
-    const [x0, z0] = at(r0, a0), [x1, z1] = at(r1, a1);
-    const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, hw = 0.04 * k;
-    const lx = dz / L * hw, lz = -dx / L * hw;
-    B.quad(B.vert(x0 + lx, B.y, z0 + lz, c), B.vert(x1 + lx, B.y, z1 + lz, c), B.vert(x1 - lx, B.y, z1 - lz, c), B.vert(x0 - lx, B.y, z0 - lz, c));
-  };
-  bar(-0.42, 0, -0.02, 0);       // chain stay
-  bar(-0.02, 0, -0.15, 0.7);     // seat tube
-  bar(-0.42, 0, -0.15, 0.7);     // seat stay
-  bar(-0.15, 0.7, 0.32, 0.65);   // top tube
-  bar(-0.02, 0, 0.32, 0.65);     // down tube
-  bar(0.32, 0.65, 0.42, 0);      // fork
-  bar(0.24, 0.85, 0.42, 0.85);   // handlebar
-  bar(0.32, 0.65, 0.33, 0.85);   // stem
-  bar(-0.27, 0.78, -0.03, 0.78); // saddle
+/** The flat convex polygon p (x, z, ...) of vertices v, turned to face up. */
+function facing(B, v, p) {
+  let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; }
+  for (let k = 1; k + 1 < v.length; k++) if (a < 0) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]);
 }
 
 /** The polyline moved `d` m to its left (mitred joints). */
@@ -579,10 +576,12 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
     for (let k = 1; k + 1 < v.length; k++) J.tri(v[0], v[k], v[k + 1]);
   }
   tris += clipInto(J, Pr, box);
-  // 4. the crossings: paver paths in a pale contrasting colour, edged in white
+  // 4. the crossings (docs/streets/kenmore.md 2.4): a strip of asphalt through the pavers between two white
+  //    lines; the short ones have two bands of red pavers along the walk, a dark band between them
   for (const c of crossings) {
-    const step = 0.5;
-    for (let a = c.a0, k = 0; a < c.a1; a += step, k++) rect(Pr, c.ax, c.az, c.ux, c.uz, a, Math.min(c.a1, a + step), -c.w / 2, c.w / 2, k % 2 ? col.kenmoreCrossB : col.kenmoreCross);
+    const lie = (a, b, k) => rect(Pr, c.ax, c.az, c.ux, c.uz, c.a0, c.a1, a, b, k), h = c.w / 2 - RAIL_W;
+    lie(-c.w / 2, c.w / 2, col.kenmoreAsphalt);
+    if (KENMORE.banded.some(([x, z]) => Math.hypot(c.ax + c.ux * (c.a0 + c.a1) / 2 - x, c.az + c.uz * (c.a0 + c.a1) / 2 - z) < 7)) for (const sg of [-1, 1]) { const a = sg * h * 0.36, b = sg * h * 0.98; lie(Math.min(a, b), Math.max(a, b), col.kenmoreBrick); }
     for (const [side, sg] of [[c.left, 1], [c.right, -1]]) { const m = sg * (c.w / 2 - RAIL_W / 2); rect(Lr, c.ax, c.az, c.ux, c.uz, side[0], side[1], m - RAIL_W / 2, m + RAIL_W / 2, col.white); }
   }
   return { triangles: tris, crossings: crossings.length };
