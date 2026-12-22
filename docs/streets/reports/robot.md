@@ -25,7 +25,7 @@ The same robot (quick run) on the code as it was and as it is now. "Explained" p
 
 | | before | after |
 |---|---|---|
-| all open places | 6,858 | 97 |
+| all open places | 6,858 | 106 |
 | drawn but not solid | 5,820 | 41 |
 | water one can walk on | 918 | 0 |
 | standing on air over the rail cut | 16 | 0 |
@@ -65,13 +65,13 @@ All are building faults, for the building crews; `robot-report.md` has the list 
 10. way/256604722, way/130209090 and way/316156067: cladding on the piers is only in the detail tier, so the
     player sinks a little into the pier.
 
-After those: 37 mapped paths where the robot gave up after 3.5 s. Most of those looked at are the bicycle in a
-narrow bend or a parked car at the kerb; they were not all looked at one by one.
+After those: 37 mapped paths where the robot gave up after 3.5 s. By what they touched, many are a
+parked car or a post at the kerb, often on the bicycle; only a handful were replayed, none of the rest was checked.
 
 ## Pictures and checks
 
-The thirty worst places were photographed three times (first findings, after the fixes, last run) and each
-sheet looked at. In the browser a player walked into a lamp and was stopped 0.42 m from its middle.
+Samples of the first findings were photographed, then the thirty worst places twice (after the first full run
+and after the last), and each sheet looked at. In the browser a player walked into a lamp and was stopped 0.42 m from its middle.
 `npm run build` and all six parts of `npm test` pass (run side by side, not as the one command).
 
 ## For the others
