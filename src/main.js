@@ -21,6 +21,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The 3D scene is drawn into an offscreen target with at most `pixels` pixels (the preset's), then
@@ -38,13 +39,14 @@ const MAX_CANVAS_DPR = 2;
 //   closeFar    metres: the close tier (recesses, mouldings, hardware) is streamed in and drawn up
 //               to this distance (src/buildings-close.js, band 'building-close')
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
+//   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
 // Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, shadowMap: 2048 },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, shadowMap: 2048 },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, shadowMap: 4096 },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, shadowMap: 4096 },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, shadowMap: 2048, ao: false },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, shadowMap: 2048, ao: false },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, shadowMap: 4096, ao: true },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, shadowMap: 4096, ao: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -105,6 +107,7 @@ const blitScene = new THREE.Scene();
 const blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false, fog: false });
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
+const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 
 function resize() {
   const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
@@ -113,16 +116,20 @@ function resize() {
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
   const scale = Math.min(1, Math.sqrt(quality.pixels / (bw * bh)));
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
+  const shaded = ao.wanted(quality.preset);
   target?.dispose();
   target = new THREE.WebGLRenderTarget(tw, th, {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
     samples: quality.preset.samples,
     depthBuffer: true,
+    depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
+    resolveDepthBuffer: shaded,
     minFilter: THREE.LinearFilter,
     magFilter: UPSCALE_SMOOTH ? THREE.LinearFilter : THREE.NearestFilter,
   });
   blitMaterial.map = target.texture;
   blitMaterial.needsUpdate = true;
+  ao.attach(shaded ? target : null);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -170,6 +177,8 @@ const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+
+keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
@@ -287,8 +296,10 @@ function tick(now) {
   renderer.render(scene, camera);
   frame.calls = renderer.info.render.calls;       // the 3D scene only, before the upscale pass
   frame.triangles = renderer.info.render.triangles;
-  renderer.setRenderTarget(null);
-  renderer.render(blitScene, blitCamera);
+  if (!ao.render(camera, scene.fog)) {
+    renderer.setRenderTarget(null);
+    renderer.render(blitScene, blitCamera);
+  }
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -296,7 +307,7 @@ function tick(now) {
       `${frame.fps.toFixed(0)} fps  ${frame.ms.toFixed(1)} ms\n` +
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
-      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}` +
+      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}` +
       (buildings.close ? `\n${buildings.close.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
@@ -320,4 +331,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
