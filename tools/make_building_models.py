@@ -68,6 +68,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 import closeup  # noqa: E402  (tools/closeup: one module of close-up geometry per area)
+from interiors import _facade as interiors_facade  # noqa: E402  (tools/interiors: the insides)
 
 CLOSEUP = closeup.load(globals())
 CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "osm-snapshot"
@@ -18963,6 +18964,8 @@ def write_lit_bin(path, lit, owner, refs):
 
 def main():
     write_lights = "--lights" in sys.argv[1:]
+    # interiors: doors, windows and storeys as really drawn, for tools/make_interiors.py (docs/plan-interiors.md)
+    facades = interiors_facade.Recorder(globals(), getattr(CLOSEUP, "kit", None)) if "--facades" in sys.argv[1:] else None
     print(f"Fetching OpenStreetMap buildings (cached in {CACHE})...")
     charles = overpass(Q_CHARLES)
     medical = overpass(Q_MEDICAL) if "medical" in BUILD_CAMPUSES else []
@@ -19032,6 +19035,8 @@ def main():
             kind = LANDMARKS.get(b.ref)
             ctx.massing = []
             ctx.storefront = None
+            if facades:
+                facades.begin()
             if kind:
                 top = LANDMARK_FN[kind](mesh, b, ctx, rng, vols)
             else:
@@ -19044,6 +19049,8 @@ def main():
                     else:
                         top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
             closeup.finish(CLOSEUP, mesh, b, ctx, vols, top)
+            if facades:
+                facades.end(mesh, b, ctx, vols, kind, top)
             for m, q in ctx.lit.prims.items():
                 ctx.lit_owner.setdefault(m, array.array("H")).extend([len(ctx.lit_refs)] * ((q.n - lit_before.get(m, 0)) // 4))
             ctx.lit_refs.append(b.ref)
@@ -19133,6 +19140,8 @@ def main():
                   f"{mesh.vert_count() - bu_verts:,} vertices, {(ctx.lit.vert_count() - bu_lit) // 4:,} lit windows")
     MANIFEST.write_text(manifest_json(manifest))
     FOOTPRINTS.write_text(json.dumps(model_footprints, separators=(",", ":")) + "\n")
+    if facades:
+        print(f"Facades for the interiors: {facades.write() / 1e6:.2f} MB -> tools/interiors/facades.json")
     print(f"Total {total / 1e6:.2f} MB. Manifest -> {MANIFEST.relative_to(ROOT)}, footprints -> {FOOTPRINTS.relative_to(ROOT)}")
 
 

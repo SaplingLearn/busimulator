@@ -1,0 +1,835 @@
+"""I: what an area's build(I, b) draws a building's inside with. The contract is docs/plan-interiors.md.
+
+Plan coordinates (u to the right along the front, v into the building, y up). Faces are kept in model
+space, X = u, Y = y, Z = -v, which src/interiors.js turns and moves into the world.
+"""
+import math
+
+from . import _facade
+from ._mesh import Mesh, convex
+
+FACES = {"front": (0, 1), "back": (0, -1), "left": (1, 0), "right": (-1, 0)}      # a wall's inward normal
+UP = {"back": (0, 1), "front": (0, -1), "right": (1, 0), "left": (-1, 0)}         # a direction on the plan
+REACH = 0.9              # m: walls of two rooms at most this far apart can have an opening through them
+WINDOW_REACH = 1.35      # m from an outer room's wall to the pane outside (bays and bows stand forward)
+PERSON = 0.27            # m: radius of somebody indoors
+CASE = 0.075             # m: width of a door case
+OUTDOORS = -1
+
+
+class PlanError(Exception):
+    pass
+
+
+def rot_of(n):
+    """The rot that faces along n."""
+    return math.degrees(math.atan2(n[0], -n[1])) % 360
+
+
+def holes_out(x0, x1, y0, y1, holes):
+    """The rectangle without the holes [(x0, x1, y0, y1)], as rectangles: strips as high as they go."""
+    xs = sorted({x0, x1, *(min(max(h[i], x0), x1) for h in holes for i in (0, 1))})
+    out = []
+    for a, b in zip(xs, xs[1:]):
+        if b - a < 1e-6:
+            continue
+        y = y0
+        spans = []
+        for h in sorted((h for h in holes if h[0] < (a + b) / 2 < h[1]), key=lambda h: h[2]):
+            if h[2] > y + 1e-6:
+                spans.append((y, h[2]))
+            y = max(y, h[3])
+        if y < y1 - 1e-6:
+            spans.append((y, y1))
+        if out and out[-1][1] == a and out[-1][2] == spans:
+            out[-1] = (out[-1][0], b, spans)
+        else:
+            out.append((a, b, spans))
+    return [(a, b, p, q) for a, b, spans in out for p, q in spans]
+
+
+def clip(poly, a, b, c):
+    """The part of a convex polygon where a*u + b*v <= c."""
+    out = []
+    for i in range(len(poly)):
+        p, q = poly[i - 1], poly[i]
+        dp, dq = a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c
+        if dp <= 1e-9 and dq <= 1e-9:
+            out.append(q)
+        elif dp <= 1e-9 or dq <= 1e-9:
+            t = dp / (dp - dq)
+            m = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+            out += [m, q] if dq <= 1e-9 else [m]
+    out = [p for i, p in enumerate(out) if math.dist(p, out[i - 1]) > 1e-6]
+    return out if len(out) > 2 and abs(area(out)) > 1e-6 else []
+
+
+def without(polys, rect):
+    """Convex polygons without a rectangle."""
+    u0, v0, u1, v1 = rect
+    out = []
+    for p in polys:
+        out += [clip(p, 1, 0, u0), clip(p, -1, 0, -u1)]
+        m = clip(clip(p, -1, 0, -u0), 1, 0, u1)
+        if m:
+            out += [clip(m, 0, 1, v0), clip(m, 0, -1, -v1)]
+    return [p for p in out if p]
+
+
+def area(r):
+    return sum(r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1] for i in range(len(r))) / 2
+
+
+def rect_ring(r):
+    u0, v0, u1, v1 = r
+    return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+
+class Room:
+    def __init__(self, i, name, k, ring, y, h, o):
+        self.i, self.name, self.k, self.y, self.h, self.o = i, name, k, y, h, o
+        self.ring = ring
+        self.openings = {e: [] for e in range(len(ring))}       # edge: [(t0, t1, y0, y1, opening)]
+        self.floor_voids, self.ceil_voids = [], []
+        self.mesh = Mesh(-1)          # I.mesh(room) and everything built in, plan coordinates
+        self.trim = Mesh()            # skirtings and the like, model space
+        self.shell = []               # (points, material, surface number or None)
+        self.reached = False
+
+    def __repr__(self):
+        return f"<room {self.name!r} on {self.k}>"
+
+    def edge(self, e):
+        """a, b, length, direction, inward normal of wall e (from ring[e] to the next corner)."""
+        a, b = self.ring[e], self.ring[(e + 1) % len(self.ring)]
+        L = math.dist(a, b)
+        d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        return a, b, L, d, (-d[1], d[0])
+
+    @property
+    def rect(self):
+        us, vs = [p[0] for p in self.ring], [p[1] for p in self.ring]
+        return min(us), min(vs), max(us), max(vs)
+
+    @property
+    def area(self):
+        return area(self.ring)
+
+    def holds(self, p):
+        return _facade._inside(self.ring, p)
+
+
+class Opening:
+    """A hole through the wall between two rooms, or to the outside (b None). As seen from room a: pa
+    the left and right end on a's wall, pb the same two on the other side."""
+
+    def __init__(self, kind, a, ea, ta, b, eb, tb, y0, y1, pa, pb, n):
+        self.kind, self.a, self.ea, self.ta, self.b, self.eb, self.tb = kind, a, ea, ta, b, eb, tb
+        self.y0, self.y1, self.pa, self.pb, self.n = y0, y1, pa, pb, n
+        self.gap = math.dist(pa[0], pb[0])
+        self.w = math.dist(pa[0], pa[1])
+        self.trim, self.leaves, self.state, self.swing, self.facade = Mesh(), [], "open", None, None
+
+    def model(self, p):
+        """From the opening's own frame (x right, y up, z towards room a) to model space."""
+        ex = ((self.pa[1][0] - self.pa[0][0]) / self.w, (self.pa[1][1] - self.pa[0][1]) / self.w)
+        u = self.pa[0][0] + ex[0] * p[0] + self.n[0] * p[2]
+        v = self.pa[0][1] + ex[1] * p[0] + self.n[1] * p[2]
+        return (u, p[1], -v)
+
+
+class Interior:
+    """The `I` of build(I, b)."""
+
+    def __init__(self, b, kit, mats):
+        self.b, self.kit, self.mats = b, kit, mats
+        self.floors, self.rooms, self.ports, self.placed = {}, [], [], []
+        self.stairs, self.walks, self.solids, self.lamps, self.lifts, self.extra = [], [], [], [], [], []
+        self.stair_runs = []          # (mesh, (rooms))
+        self.voids, self.skipped, self.errors, self.warnings = [], {}, [], []
+        self.zones = []               # (ring, y0, y1, what): where no furniture may stand
+        d = next((d for d in b.doors if d.main), None)
+        self.y0 = d.y if d else 0.0
+        self.k0 = min(range(len(b.storeys)), key=lambda i: abs(b.storeys[i] - self.y0))      # the storey of floor 0
+
+    def error(self, text):
+        self.errors.append(text)
+
+    def mat(self, m):
+        if m not in self.mats and not (isinstance(m, str) and m.startswith("#")):
+            raise PlanError(f"no material {m!r}")
+        return m
+
+    # ---- floors and rooms ------------------------------------------------------------------------
+
+    def floor(self, k, y=None, h=None, label=None):
+        s, i = self.b.storeys, self.k0 + k
+        if y is None:
+            y = self.y0 if k == 0 else s[i] if 0 <= i < len(s) - 1 else None
+            if y is None:
+                raise PlanError(f"floor {k}: the facade has no such storey, give y=")
+        if h is None:
+            over = s[i + 1] if 0 <= i < len(s) - 1 else y + 3.0
+            h = over - y - (0.35 if i + 2 < len(s) else 0.25)
+        self.floors[k] = (y, h, label if label is not None else ("G" if k == 0 else str(k)))
+        return y, h
+
+    def room(self, name, k=0, rect=None, poly=None, floor_mat="oak_boards", wall_mat="paint_white", ceil_mat="ceiling_white", h=None, y=None,
+             skirting="trim_white", crown=None, dado=None, lamps="evening", use=None, windows=True, walls=None, window_trim="trim_white"):
+        if k not in self.floors:
+            self.floor(k)
+        fy, fh, _ = self.floors[k]
+        ring = [(float(u), float(v)) for u, v in (rect_ring(rect) if rect else poly)]
+        ring = [p for i, p in enumerate(ring) if math.dist(p, ring[i - 1]) > 1e-4]
+        if area(ring) < 0:
+            ring.reverse()
+        y = fy if y is None else y
+        h = fy + fh - y if h is None else h
+        if any(r.name == name for r in self.rooms):
+            raise PlanError(f"two rooms are called {name!r}")
+        o = dict(floor=self.mat(floor_mat), wall=self.mat(wall_mat), ceil=self.mat(ceil_mat) if ceil_mat else None, skirting=skirting, crown=crown, dado=dado,
+                 lamps=lamps, use=use or name, windows=windows, walls=walls or {}, window_trim=window_trim)
+        if lamps not in ("evening", "always"):
+            raise PlanError(f"{name}: lamps is 'evening' or 'always'")
+        r = Room(len(self.rooms), name, k, ring, y, h, o)
+        self.rooms.append(r)
+        return r
+
+    def void(self, low, high, rect, rail="iron", rail_h=1.05, open_sides=()):
+        """A hole in low's ceiling and high's floor, with a guard rail round it."""
+        rect = tuple(map(float, rect))
+        low.ceil_voids.append(rect)
+        high.floor_voids.append(rect)
+        self.voids.append((low, high, rect))
+        u0, v0, u1, v1 = rect
+        y0, y1 = low.y + low.h, high.y
+        m = Mesh()
+        for (a, b) in (((u0, v0), (u1, v0)), ((u1, v0), (u1, v1)), ((u1, v1), (u0, v1)), ((u0, v1), (u0, v0))):
+            # the slab's edge, seen from inside the hole
+            m.quad(low.o["ceil"] or high.o["ceil"] or "ceiling_white", (b[0], y0, -b[1]), (a[0], y0, -a[1]), (a[0], y1, -a[1]), (b[0], y1, -b[1]))
+        self.stair_runs.append((m, (low, high)))
+        if rail:
+            r = Mesh()
+            for name, a, b in (("front", (u0, v0), (u1, v0)), ("right", (u1, v0), (u1, v1)), ("back", (u1, v1), (u0, v1)), ("left", (u0, v1), (u0, v0))):
+                mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                if name in open_sides or self._wall_gap(high, mid) < 0.12:
+                    continue
+                self._rail(r, a, b, high.y, high.y, rail, rail_h)
+                self._fence(a, b, high.y - 0.3, high.y + rail_h)
+            self.stair_runs.append((r, (high, low)))
+        return rect
+
+    def _fence(self, a, b, y0, y1, t=0.04):
+        d = math.dist(a, b)
+        n = (-(b[1] - a[1]) / d * t, (b[0] - a[0]) / d * t)
+        self.solids.append(([(a[0] - n[0], a[1] - n[1]), (b[0] - n[0], b[1] - n[1]), (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])], y0, y1, "rail"))
+
+    @staticmethod
+    def _wall_gap(room, p):
+        return min(seg_dist(p, *room.edge(e)[:2]) for e in range(len(room.ring)))
+
+    def _rail(self, m, a, b, ya, yb, kind, h=1.05):
+        """A guard rail from a to b on the plan, its foot rising from ya to yb."""
+        L = math.dist(a, b)
+        if L < 0.05:
+            return
+        P = lambda t, y: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + y, -(a[1] + (b[1] - a[1]) * t))
+        post, bar, top = {"wood": ("trim_white", "trim_white", "oak_dark"), "iron": ("iron_black", "iron_black", "oak_dark"), "steel": ("steel", "steel", "steel"),
+                          "glass": ("steel", "glass", "steel")}[kind]
+        m.rod(top, P(0, h), P(1, h), 0.028, 6, True)
+        if kind == "glass":
+            n = max(1, round(L / 1.2))
+            for k in range(n):
+                p, q = (k + 0.03) / n, (k + 0.97) / n
+                m.sheet("glass", P(p, 0.08), P(q, 0.08), P(q, h - 0.06), P(p, h - 0.06))
+        else:
+            n = max(1, round(L / (0.125 if kind != "steel" else 1.3)))
+            for k in range(1, n):
+                m.rod(bar, P(k / n, 0.0), P(k / n, h), 0.011 if kind == "iron" else 0.016, 4)
+            if kind == "steel":
+                for y in (0.25, 0.45, 0.65, 0.85):
+                    m.rod(bar, P(0, y), P(1, y), 0.008, 4)
+        for t in (0, 1):
+            m.rod(post, P(t, 0), P(t, h + 0.03), 0.035 if kind == "wood" else 0.02, 6, True)
+
+    # ---- openings --------------------------------------------------------------------------------
+
+    def _shared(self, r1, r2, at):
+        """The place where walls of r1 and r2 run along each other: (e1, e2, lo, hi) on e1, gap."""
+        best = None
+        for e1 in range(len(r1.ring)):
+            a, b, L, d, n = r1.edge(e1)
+            axis = 0 if abs(d[0]) >= abs(d[1]) else 1
+            t_at = None if at is None else (at - a[axis]) / d[axis]
+            for e2 in range(len(r2.ring)):
+                p, q, M, g, m = r2.edge(e2)
+                if d[0] * g[0] + d[1] * g[1] > -0.999:
+                    continue
+                gap = -((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1])
+                if not 0.0 <= gap <= REACH:
+                    continue
+                t = sorted((r[0] - a[0]) * d[0] + (r[1] - a[1]) * d[1] for r in (p, q))
+                lo, hi = max(0.0, t[0]), min(L, t[1])
+                if hi - lo < 0.3 or t_at is not None and not lo - 1e-6 <= t_at <= hi + 1e-6:
+                    continue
+                k = (hi - lo, -gap)
+                if best is None or k > best[0]:
+                    best = (k, e1, e2, lo, hi, gap, t_at)
+        if not best:
+            raise PlanError(f"{r1.name} and {r2.name} share no wall" + (f" at {at}" if at is not None else ""))
+        return best[1:]
+
+    def _cut(self, kind, r1, r2, at, w, h, y0=None):
+        if w is None and at is not None:
+            raise PlanError("w=None takes the whole shared wall: leave at out")
+        e1, e2, lo, hi, gap, t = self._shared(r1, r2, at)
+        if w is None:
+            lo, hi = lo + 1e-3, hi - 1e-3
+        else:
+            t = (lo + hi) / 2 if t is None else t
+            if t - w / 2 < lo - 1e-6 or t + w / 2 > hi + 1e-6:
+                raise PlanError(f"{kind} {r1.name} - {r2.name} at {at if at is not None else 'the middle'}: {w} m do not fit, the rooms share {hi - lo:.2f} m of wall")
+            lo, hi = t - w / 2, t + w / 2
+        a, b, L, d, n = r1.edge(e1)
+        c, _, _, g, _ = r2.edge(e2)
+        y0 = max(r1.y, r2.y) if y0 is None else y0
+        y1 = min(r1.y + r1.h, r2.y + r2.h) - 0.002 if h is None else y0 + h
+        if y1 > min(r1.y + r1.h, r2.y + r2.h) + 1e-6:
+            raise PlanError(f"{kind} {r1.name} - {r2.name}: higher than the ceiling")
+        P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+        pa = (P(hi), P(lo))                       # from inside r1 the wall's far end is on the left
+        pb = tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa)
+        tb = sorted((p[0] - c[0]) * g[0] + (p[1] - c[1]) * g[1] for p in pb)
+        o = Opening(kind, r1, e1, (lo, hi), r2, e2, tuple(tb), y0, y1, pa, pb, n)
+        self.ports.append(o)
+        r1.openings[e1].append((lo, hi, y0, y1, o))
+        r2.openings[e2].append((*tb, y0, y1, o))
+        return o
+
+    def _case(self, o, mat, sides=("a", "b"), w=CASE, d=0.018, foot=True, lining=None):
+        """The lining of the hole and the case round it, on the walls it goes through."""
+        m, W, g = o.trim, o.w, o.gap
+        lin = lining or mat
+        if g > 1e-3:
+            y0, y1 = o.y0, o.y1
+            m.quad(lin, (0, y0, 0), (0, y0, -g), (0, y1, -g), (0, y1, 0))
+            m.quad(lin, (W, y0, -g), (W, y0, 0), (W, y1, 0), (W, y1, -g))
+            m.quad(lin, (0, y1, -g), (W, y1, -g), (W, y1, 0), (0, y1, 0))
+        if not mat:
+            return
+        for s in sides:
+            r = o.a if s == "a" else o.b
+            z0, z1, skip = (0, d, "-z") if s == "a" else (-g - d, -g, "+z")
+            m.box(mat, -w, o.y0, z0, 0, o.y1 + w, z1, skip)
+            m.box(mat, W, o.y0, z0, W + w, o.y1 + w, z1, skip)
+            m.box(mat, 0, o.y1, z0, W, o.y1 + w, z1, skip + "-x+x")
+
+    def _sill(self, o, mat):
+        if o.gap > 1e-3:
+            o.trim.quad(mat, (0, o.y0, 0), (o.w, o.y0, 0), (o.w, o.y0, -o.gap), (0, o.y0, -o.gap))
+
+    def opening(self, r1, r2, at=None, w=1.2, h=2.2, frame="trim_white"):
+        o = self._cut("open", r1, r2, at, w, h)
+        self._case(o, frame if w is not None else None, lining=frame or r1.o["wall"])
+        self._sill(o, r1.o["floor"])
+        return o
+
+    def door(self, r1, r2, at=None, w=0.86, h=2.05, leaf="door_panel", leaves=1, hinge="left", into=None, glazed=0.0, frame="trim_white", state="auto", style=None):
+        if state not in ("auto", "open", "shut"):
+            raise PlanError(f"door state {state!r}")
+        o = self._cut("door", r1, r2, at, w, h)
+        self._case(o, frame)
+        self._sill(o, r2.o["floor"])
+        self._leaves(o, leaf, leaves, hinge, into is r1, glazed, state, style)
+        return o
+
+    def _leaves(self, o, leaf, leaves, hinge, to_a, glazed, state, style, plane=None):
+        """Door leaves in the hole: placements of kit parts made to measure, that turn about a hinge."""
+        o.state, W = state, o.w
+        w = W / leaves
+        z = (0.0 if to_a else -o.gap) if plane is None else plane
+        style = style or ("glass" if glazed > 0.8 else "half" if glazed > 0.2 else "panel" if leaf in ("door_panel", "door_oak", "door_dark") else "flush")
+        part = f"~leaf|{style}|{round((w - 0.006) * 1000)}|{round((o.y1 - o.y0 - 0.012) * 1000)}|{leaf}|{'bar' if style == 'glass' else 'knob' if style in ('panel', 'half') else 'lever'}"
+        for k in range(leaves):
+            left = hinge == "left" if leaves == 1 else k == 0
+            hx = (0.003 if left else W - 0.003) if leaves == 1 else (0.003 if k == 0 else W - 0.003)
+            # the leaf's part has its hinge at x = 0 and reaches to +x; a right-hand one is turned round
+            o.leaves.append((part, hx, z, left, to_a, 1 if left != to_a else -1))
+        swing = w + 0.05
+        room = o.a if to_a else o.b
+        if room is not None:
+            n = o.n if to_a else (-o.n[0], -o.n[1])
+            p = o.pa if to_a else o.pb
+            self.zones.append(([p[0], p[1], (p[1][0] + n[0] * swing, p[1][1] + n[1] * swing), (p[0][0] + n[0] * swing, p[0][1] + n[1] * swing)], o.y0 + 0.02, o.y1, f"the swing of the door {o.a.name} - {o.b.name if o.b else 'street'}"))
+
+    def shut_door(self, r, wall, at=None, w=0.86, h=2.05, leaf="door_panel", sign=None, frame="trim_white", style=None, glazed=0.0):
+        """A closed door on a wall with nothing behind it."""
+        e, t = self._on_wall(r, wall, at)
+        a, b, L, d, n = r.edge(e)
+        if t - w / 2 - CASE < 0 or t + w / 2 + CASE > L:
+            raise PlanError(f"shut door in {r.name}: does not fit on that wall")
+        P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+        pa = (P(t + w / 2), P(t - w / 2))
+        o = Opening("shut", r, e, (t - w / 2, t + w / 2), None, None, None, r.y, r.y + h, pa, tuple((p[0] - n[0] * 0.05, p[1] - n[1] * 0.05) for p in pa), n)
+        self.ports.append(o)
+        r.openings[e].append((t - w / 2, t + w / 2, r.y, r.y + h, o))
+        self._case(o, frame, ("a",))
+        self._leaves(o, leaf, 1, "left", False, glazed, "shut", style)
+        self.zones.pop() if o.b else None
+        if sign:
+            self._letters(o.trim, sign, w / 2, r.y + 1.55, 0.0, 0.16, 0.055, -0.04)
+        return o
+
+    def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame="trim_dark", glazed=None, leaf=None, style=None):
+        """Room r is joined to a facade door: the way in from the street."""
+        if wall is not None:
+            e, t = self._on_wall(r, wall, at)
+            a, b, L, d, n = r.edge(e)
+            p = (a[0] + d[0] * t, a[1] + d[1] * t)
+            k = self._outside(p, (-n[0], -n[1]))
+            D = _facade.Door(-1, p[0] - n[0] * k, p[1] - n[1] * k, w, h, r.y, rot_of((-n[0], -n[1])), leaf or "#4a3a30", False, "made", 0.0, 0.0)
+        else:
+            D = door if isinstance(door, _facade.Door) else self.b.doors[door]
+        f = math.radians(D.facing)
+        out = (math.sin(f), -math.cos(f))
+        best = None
+        for e in range(len(r.ring)):
+            a, b, L, d, n = r.edge(e)
+            if n[0] * out[0] + n[1] * out[1] > -0.97:
+                continue
+            gap = -((D.u - a[0]) * n[0] + (D.v - a[1]) * n[1])
+            t = (D.u - a[0]) * d[0] + (D.v - a[1]) * d[1]
+            if -0.1 < gap < 3.0 and -0.4 < t < L + 0.4 and (best is None or gap < best[0]):
+                best = (gap, e, t)
+        if not best:
+            raise PlanError(f"entry: no wall of {r.name} is behind {D!r}")
+        gap, e, t = best
+        a, b, L, d, n = r.edge(e)
+        gap = max(gap, 0.06)
+        W = min(D.w, L - 0.02)
+        t = min(max(t, W / 2 + 0.01), L - W / 2 - 0.01)
+        y0, y1 = max(D.y, r.y), min(D.y + D.h, r.y + r.h - 0.02)
+        if abs(D.y - r.y) > 0.25:
+            self.error(f"entry: the floor of {r.name} is {r.y - D.y:+.2f} m off the threshold")
+        P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+        pa = (P(t + W / 2), P(t - W / 2))
+        o = Opening("entry", r, e, (t - W / 2, t + W / 2), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
+        o.facade = D
+        self.ports.append(o)
+        r.openings[e].append((t - W / 2, t + W / 2, y0, y1, o))
+        self._case(o, frame, ("a",), lining=frame)
+        self._sill(o, r.o["floor"])
+        nl = leaves or (2 if W > 1.3 else 1)
+        gl = glazed if glazed is not None else 1.0 if D.glazed else 0.0
+        self._leaves(o, leaf or D.leaf, nl, "left", True, gl, "auto", style or (None if gl else "panel"), plane=-gap + 0.07)
+        return o
+
+    def _outside(self, p, n):
+        """Metres from p along n to the drawn face of the building's outer wall."""
+        best = None
+        for v in self.b.volumes:
+            r = v.ring
+            for i in range(len(r)):
+                a, b = r[i - 1], r[i]
+                k = n[0] * (b[1] - a[1]) - n[1] * (b[0] - a[0])
+                if abs(k) < 1e-9:
+                    continue
+                s = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / k
+                t = ((a[0] - p[0]) * n[1] - (a[1] - p[1]) * n[0]) / k
+                if s > -0.05 and 0 <= t <= 1 and (best is None or s > best):
+                    best = s
+        return (best or 0.0) + _facade.FACE
+
+    def skip_window(self, i, why):
+        self.skipped[i] = why
+
+    def _windows(self, r):
+        """Cut the facade's windows that this room's outer walls cover."""
+        kind = r.o["windows"]
+        for e in range(len(r.ring)):
+            a, b, L, d, n = r.edge(e)
+            facing = rot_of((-n[0], -n[1]))
+            for w in self.b.windows:
+                if w.i in self.skipped or getattr(w, "cut", None) or abs((w.facing - facing + 180) % 360 - 180) > 8:
+                    continue
+                gap = -((w.u - a[0]) * n[0] + (w.v - a[1]) * n[1])
+                t = (w.u - a[0]) * d[0] + (w.v - a[1]) * d[1]
+                if not 0.05 < gap < WINDOW_REACH or t < 0 or t > L:
+                    continue
+                t0, t1 = max(t - w.w / 2, 0.03), min(t + w.w / 2, L - 0.03)
+                y0, y1 = max(w.y0, r.y + 0.02), min(w.y1, r.y + r.h - 0.04)
+                if t1 - t0 < max(0.25, 0.4 * w.w) or y1 - y0 < max(0.3, 0.35 * (w.y1 - w.y0)):
+                    continue
+                if any(t0 < q1 + 0.04 and t1 > q0 - 0.04 and y0 < z1 + 0.04 and y1 > z0 - 0.04 for q0, q1, z0, z1, _ in r.openings[e]):
+                    continue
+                if any(o_.kind == "window" and o_.facade is w for o_ in self.ports):
+                    continue
+                P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+                pa = (P(t1), P(t0))
+                o = Opening("window", r, e, (t0, t1), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
+                o.facade, w.cut = w, r.name
+                self.ports.append(o)
+                r.openings[e].append((t0, t1, y0, y1, o))
+                self._window_unit(o, kind if isinstance(kind, str) else None, r)
+
+    def _window_unit(self, o, kind, r):
+        W, H, g, m, t = o.w, o.y1 - o.y0, o.gap, o.trim, r.o["window_trim"]
+        y0, y1 = o.y0, o.y1
+        kind = kind or ("shop" if W > 2.2 or H > 2.8 else "fixed" if o.facade.kind == "glass" and W > 1.3 else "sash" if self.b.kind in ("row", "apt") or H > 1.1 else "casement")
+        low = y0 - r.y < 0.3
+        lin = r.o["wall"] if kind in ("shop", "fixed") else t
+        m.quad(lin, (0, y0, 0), (0, y0, -g), (0, y1, -g), (0, y1, 0))
+        m.quad(lin, (W, y0, -g), (W, y0, 0), (W, y1, 0), (W, y1, -g))
+        m.quad(lin, (0, y1, -g), (W, y1, -g), (W, y1, 0), (0, y1, 0))
+        m.quad(t, (0, y0, 0), (W, y0, 0), (W, y0, -g), (0, y0, -g))
+        if t and kind != "shop":                                 # case and stool
+            c, d = CASE, 0.018
+            a0, a1 = max(-c, -(self._room_left(o))), min(W + c, W + self._room_right(o))
+            top = min(y1 + c, r.y + r.h - 0.002)
+            if a0 < -0.01:
+                m.box(t, a0, y0, 0, 0, top, d, "-z")
+            if a1 > W + 0.01:
+                m.box(t, W, y0, 0, a1, top, d, "-z")
+            m.box(t, 0, y1, 0, W, top, d, "-z-x+x")
+            if not low:
+                m.box(t, a0, y0 - 0.028, 0, a1, y0, 0.045, "-z")
+                m.box(t, a0 + 0.02, y0 - 0.1, 0, a1 - 0.02, y0 - 0.028, d, "-z+y")
+        fm = {"shop": "aluminium", "fixed": "aluminium"}.get(kind, t or "trim_white")
+        z1 = -g + min(0.14, g * 0.6)
+        z0, f = z1 - 0.045, 0.045 if kind in ("sash", "casement") else 0.05
+        m.box(fm, 0, y0, z0, f, y1, z1, "-x")
+        m.box(fm, W - f, y0, z0, W, y1, z1, "+x")
+        m.box(fm, f, y0, z0, W - f, y0 + f * 1.4, z1, "-x+x-y")
+        m.box(fm, f, y1 - f, z0, W - f, y1, z1, "-x+x+y")
+        bars = []
+        if kind == "sash":
+            bars = [(0, (y0 + y1) / 2 - 0.02, 1)]
+            n = 0
+        elif kind == "casement":
+            n = max(0, round(W / 0.75) - 1)
+        else:
+            n = max(0, math.ceil(W / 1.7) - 1)
+            if H > 2.6:
+                bars = [(0, y0 + 2.2, 1)]
+        for _, y, _ in bars:
+            m.box(fm, f, y, z0, W - f, y + 0.042, z1 + (0.012 if kind == "sash" else 0), "-x+x")
+        for k in range(1, n + 1):
+            x = W * k / (n + 1)
+            m.box(fm, x - 0.022, y0 + f, z0, x + 0.022, y1 - f, z1, "-y+y")
+        z = (z0 + z1) / 2
+        m.quad("glass", (f, y0 + f, z), (W - f, y0 + f, z), (W - f, y1 - f, z), (f, y1 - f, z))
+
+    def _room_left(self, o):
+        return o.a.edge(o.ea)[2] - o.ta[1] - 0.004        # left as seen from inside is towards the edge's end
+
+    def _room_right(self, o):
+        return o.ta[0] - 0.004
+
+    # ---- stairs, platforms, lifts ------------------------------------------------------------------
+
+    def stair(self, low, high, rect, up="back", kind="straight", turn="left", mat="stair_wood", rail="wood", under="closed", w=None, riser=None, gap=0.08):
+        u0, v0, u1, v1 = rect = tuple(map(float, rect))
+        for r in (low, high):
+            if not all(r.holds((u0 + (u1 - u0) * s, v0 + (v1 - v0) * t)) for s in (0.01, 0.99) for t in (0.01, 0.99)):
+                raise PlanError(f"stair: {rect} is not inside {r.name}")
+        H = high.y - low.y
+        n = max(2, round(H / 0.175))
+        if H / n > 0.195 or H <= 0:
+            raise PlanError("stair: the upper room is not above the lower one")
+        rise = riser or H / n
+        # a frame on the plan: along (s) the first flight, across (t) to its left
+        d = UP[up]
+        lft = (-d[1], d[0])
+        c0 = {"back": (u1, v0), "front": (u0, v1), "right": (u0, v0), "left": (u1, v1)}[up]     # the right-hand corner at the foot
+        S, T = (abs((u1 - u0) * d[0] + (v1 - v0) * d[1]), abs((u1 - u0) * lft[0] + (v1 - v0) * lft[1]))
+        P = lambda s, t: (c0[0] + d[0] * s + lft[0] * t, c0[1] + d[1] * s + lft[1] * t)
+        m = Mesh()
+        flights = []       # (s0, t0, s1, t1, direction in (s, t), first riser's foot, risers)
+        lands = []
+        if kind == "straight":
+            flights = [(0, 0, S, T, (1, 0), 0, n)]
+        elif kind == "dogleg":
+            fw = (T - gap) / 2
+            land = max(0.8, min(fw, 1.4))
+            na = n // 2
+            run = S - land
+            # turn left: the first flight on the right half, back on the left half
+            a, b = ((0, fw), (T - fw, T)) if turn == "left" else ((T - fw, T), (0, fw))
+            flights = [(0, a[0], run, a[1], (1, 0), 0, na), (0, b[0], run, b[1], (-1, 0), na, n - na)]
+            lands = [(run, 0, S, T, na)]
+        elif kind == "quarter":
+            fw = w or min(1.2, 0.45 * min(S, T))
+            r1, r2 = S - fw, T - fw
+            na = max(1, min(n - 1, round(n * r1 / (r1 + r2))))
+            if turn == "left":
+                flights = [(0, 0, r1, fw, (1, 0), 0, na), (r1, fw, S, T, (0, 1), na, n - na)]
+                lands = [(r1, 0, S, fw, na)]
+            else:
+                flights = [(0, T - fw, r1, T, (1, 0), 0, na), (r1, 0, S, T - fw, (0, -1), na, n - na)]
+                lands = [(r1, T - fw, S, T, na)]
+        else:
+            raise PlanError(f"stair kind {kind!r}")
+        for s0, t0, s1, t1, dr, k0, k in flights:
+            going = (s1 - s0 if dr[0] else t1 - t0) / k
+            if going < 0.2:
+                raise PlanError(f"stair {low.name} - {high.name}: only {going:.2f} m of going a step; make it longer")
+            self._flight(m, P, (s0, t0, s1, t1), dr, low.y + k0 * rise, rise, k, going, mat, under, low.y, rail, rect, high, last=k0 + k == n)
+        for s0, t0, s1, t1, k in lands:
+            y = low.y + k * rise
+            q = [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)]
+            self._block(m, q, (y if under == "closed" else y - 0.18) if False else (low.y if under == "closed" else y - 0.18), y, mat, r_=low)
+            self.walks.append((q, y, y, None, "landing"))
+            self.solids.append((q, low.y if under == "closed" else y - 0.18, y, "stair"))
+        self.stair_runs.append((m, (low, high)))
+        arrive = {"straight": up, "dogleg": {"back": "front", "front": "back", "left": "right", "right": "left"}[up],
+                  "quarter": {("back", "left"): "left", ("back", "right"): "right", ("front", "left"): "right", ("front", "right"): "left", ("right", "left"): "back",
+                              ("right", "right"): "front", ("left", "left"): "front", ("left", "right"): "back"}[up, turn]}[kind]
+        self.void(low, high, rect, rail=rail or "iron", open_sides=(arrive,))
+        if kind != "straight":                 # close the rest of the arrival side beside the last flight
+            s0, t0, s1, t1, dr, _, _ = flights[-1]
+            if kind == "dogleg":
+                o = flights[0]
+                a, b = P(0, o[1]), P(0, o[3] + (gap if o[1] < t0 else 0))
+                if o[1] > t0:
+                    a, b = P(0, o[1] - gap), P(0, o[3])
+                r = Mesh()
+                self._rail(r, a, b, high.y, high.y, rail or "iron")
+                self._fence(a, b, high.y - 0.3, high.y + 1.05)
+                self.stair_runs.append((r, (high, low)))
+        f0, fl = flights[0], flights[-1]
+        mid = lambda f, end: P((f[0] + f[2]) / 2 if not f[4][0] else ((f[2] if f[4][0] > 0 else f[0]) if end else (f[0] if f[4][0] > 0 else f[2])),
+                               (f[1] + f[3]) / 2 if f[4][0] else ((f[3] if f[4][1] > 0 else f[1]) if end else (f[1] if f[4][1] > 0 else f[3])))
+        dirp = lambda q: (d[0] * q[0] + lft[0] * q[1], d[1] * q[0] + lft[1] * q[1])
+        foot, head = mid(f0, False), mid(fl, True)
+        df, dh = dirp(f0[4]), dirp(fl[4])
+        self.stairs.append((low, high, (foot[0] - df[0] * 0.45, foot[1] - df[1] * 0.45), (head[0] + dh[0] * 0.45, head[1] + dh[1] * 0.45)))
+        wd = min(f0[3] - f0[1] if f0[4][0] else f0[2] - f0[0], 1.4) / 2
+        for r, q, e in ((low, foot, (-df[0], -df[1])), (high, head, dh)):
+            s = (-e[1] * wd, e[0] * wd)
+            self.zones.append(([(q[0] - s[0], q[1] - s[1]), (q[0] + s[0], q[1] + s[1]), (q[0] + s[0] + e[0] * 0.8, q[1] + s[1] + e[1] * 0.8), (q[0] - s[0] + e[0] * 0.8, q[1] - s[1] + e[1] * 0.8)], r.y + 0.02, r.y + 1.9, f"the way to the stair in {r.name}"))
+        self.zones.append((rect_ring(rect), low.y + 0.02, high.y + 1.9, f"the stair {low.name} - {high.name}"))
+        return rect
+
+    def _block(self, m, q, y0, y1, mat, r_=None, top=True):
+        """An upright prism over a plan polygon (counter-clockwise)."""
+        if area(q) < 0:
+            q = q[::-1]
+        z = lambda p, y: (p[0], y, -p[1])
+        for i in range(len(q)):
+            a, b = q[i - 1], q[i]
+            m.quad(mat, z(a, y0), z(b, y0), z(b, y1), z(a, y1))
+        if top:
+            m._fan(mat, [z(p, y1) for p in q])
+        if y0 > (r_.y if r_ else -99) + 0.01:
+            m._fan(mat, [z(p, y0) for p in q[::-1]])
+
+    def _flight(self, m, P, box, dr, y0, rise, n, going, mat, under, floor_y, rail, rect, high, last):
+        s0, t0, s1, t1 = box
+        along = (lambda k, x: P(s0 + k if dr[0] > 0 else s1 - k, x)) if dr[0] else (lambda k, x: P(x, t0 + k if dr[1] > 0 else t1 - k))
+        lo, hi = (t0, t1) if dr[0] else (s0, s1)
+        z = lambda p, y: (p[0], y, -p[1])
+        flip = area([along(0, lo), along(1, lo), along(1, hi), along(0, hi)]) < 0
+        A, B = (hi, lo) if flip else (lo, hi)          # A on the right going up
+        q = lambda c, *p: m.quad(c, *p)
+        nose, trim = 0.022, "trim_white" if mat == "stair_wood" else mat
+        for k in range(n):
+            a, b, y = k * going, (k + 1) * going, y0 + k * rise
+            t = y + rise
+            q(trim, z(along(a, B), y), z(along(a, A), y), z(along(a, A), t), z(along(a, B), t))                   # riser
+            f = a - nose
+            q(mat, z(along(f, B), t), z(along(f, A), t), z(along(b, A), t), z(along(b, B), t))                    # tread
+            q(mat, z(along(f, B), t - 0.03), z(along(f, A), t - 0.03), z(along(f, A), t), z(along(f, B), t))      # nosing
+            foot = (lambda x: floor_y) if under == "closed" else (lambda x: max(floor_y, y0 + (x / going - 1) * rise - 0.12))
+            q(trim, z(along(a, A), foot(a)), z(along(b, A), foot(b)), z(along(b, A), t), z(along(a, A), t))       # side strings
+            q(trim, z(along(b, B), foot(b)), z(along(a, B), foot(a)), z(along(a, B), t), z(along(b, B), t))
+            ring = [along(a, A), along(b, A), along(b, B), along(a, B)]
+            self.solids.append((ring, floor_y if under == "closed" else foot(a), t, "stair"))
+        L = n * going
+        if under != "closed":
+            q(trim, z(along(0, A), max(floor_y, y0 - rise - 0.12)), z(along(0, B), max(floor_y, y0 - rise - 0.12)), z(along(L, B), y0 + (n - 1) * rise - 0.12), z(along(L, A), y0 + (n - 1) * rise - 0.12))
+        ring = [along(0, A), along(L, A), along(L, B), along(0, B)]
+        top = y0 + n * rise
+        d = along(1, A), along(0, A)
+        self.walks.append((ring, y0, top, (d[0][0] - d[1][0], d[0][1] - d[1][1]), "flight"))
+        if rail:
+            for x, s in ((A, 1), (B, -1)):
+                e = 0.05 if (x < (lo + hi) / 2) else -0.05
+                if self._wall_gap(high, along(L / 2, x)) < 0.15:       # against a wall: a handrail on brackets
+                    p0, p1 = along(0, x + e * 1.2), along(L, x + e * 1.2)
+                    m.rod("oak_dark", z(p0, y0 + rise + 0.86), z(p1, top + 0.86), 0.022, 6, True)
+                    continue
+                p0, p1 = along(going / 2, x + e), along(L - going / 2, x + e)
+                self._rail(m, p0, p1, y0 + rise, top, rail, 0.95)
+                self._ramp_fence(along(0, x), along(L, x), y0, top)
+
+    def _ramp_fence(self, a, b, ya, yb):
+        n = max(1, round((yb - ya) / 0.5))
+        for k in range(n):
+            p, q = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (k / n, (k + 1) / n)]
+            y = ya + (yb - ya) * k / n
+            self._fence(p, q, y - 0.1, y + (yb - ya) / n + 1.0, 0.03)
+
+    def steps(self, r, rect, y0, y1, up="back", mat=None, rail=None):
+        """A few steps inside one room: up to a stage, between tiers."""
+        u0, v0, u1, v1 = map(float, rect)
+        n = max(1, math.ceil((y1 - y0) / 0.18 - 0.05))
+        d = UP[up]
+        lft = (-d[1], d[0])
+        c0 = {"back": (u1, v0), "front": (u0, v1), "right": (u0, v0), "left": (u1, v1)}[up]
+        S, T = (abs((u1 - u0) * d[0] + (v1 - v0) * d[1]), abs((u1 - u0) * lft[0] + (v1 - v0) * lft[1]))
+        P = lambda s, t: (c0[0] + d[0] * s + lft[0] * t, c0[1] + d[1] * s + lft[1] * t)
+        m = Mesh()
+        self._flight(m, P, (0, 0, S, T), (1, 0), y0, (y1 - y0) / n, n, S / n, mat or r.o["floor"], "closed", r.y, rail, rect, r, True)
+        self.stair_runs.append((m, (r,)))
+        self.zones.append((rect_ring((u0, v0, u1, v1)), y0 + 0.02, y1 + 1.9, f"steps in {r.name}"))
+
+    def platform(self, r, shape, y, mat, edge="oak_dark", solid=True, base=None):
+        ring = rect_ring(shape) if isinstance(shape[0], (int, float)) else [tuple(map(float, p)) for p in shape]
+        if area(ring) < 0:
+            ring = ring[::-1]
+        base = r.y if base is None else base
+        m = Mesh()
+        self._block(m, ring, base, y, self.mat(edge), r, top=False)
+        self.stair_runs.append((m, (r,)))
+        us, vs = [p[0] for p in ring], [p[1] for p in ring]
+        s = len(self.extra)
+        self.extra.append((r, (min(us), y, -min(vs)), (max(us) - min(us), 0, 0), (0, 0, -(max(vs) - min(vs))), (0, 1, 0)))
+        for c in convex(ring):
+            r.shell.append(([(p[0], y, -p[1]) for p in c], self.mat(mat), ("x", s)))
+        self.walks.append((ring, y, y, None, "platform"))
+        if solid:
+            self.solids.append((ring, base, y, "platform"))
+        return ring
+
+    def lift(self, rect, stops, name="A", w=0.95, h=2.1):
+        """A lift: the same car at every stop. stops: [(floor, room, wall of that room), ...] or [(floor, room), ...]."""
+        cars = []
+        for k, room, *_ in stops:
+            car = self.room(f"lift {name} {k}", k, rect=rect, y=room.y, h=2.35, floor_mat="vinyl_grey", wall_mat="stainless", ceil_mat="laminate_white", skirting="steel_dark", lamps="always",
+                            use="lift", windows=False)
+            o = self._cut("lift", room, car, None, w, h)
+            self._case(o, "stainless", ("a",), w=0.12)
+            self._sill(o, "steel_dark")
+            o.state = "auto"
+            part = f"~slide|{round(w * 500)}|{round(h * 1000)}|stainless"
+            o.leaves = [(part, 0.0, -o.gap * 0.5, True, False, -1), (part, w / 2, -o.gap * 0.5, True, False, 1)]
+            u0, v0, u1, v1 = car.rect
+            m = car.trim
+            m.box("lamp_always", u0 + 0.3, car.y + 2.33, -(v1 - 0.3), u1 - 0.3, car.y + 2.351, -(v0 + 0.3), "+y")
+            self.lamps.append((car, (u0 + u1) / 2, car.y + 2.2, (v0 + v1) / 2, 1.0))
+            for e in range(4):                               # a handrail on the walls without the door
+                if car.openings[e]:
+                    continue
+                a, b, L, d, n = car.edge(e)
+                q = lambda t, y: (a[0] + d[0] * t + n[0] * 0.05, y, -(a[1] + d[1] * t + n[1] * 0.05))
+                m.rod("chrome", q(0.12, car.y + 0.95), q(L - 0.12, car.y + 0.95), 0.018, 6, True)
+            # the call plate beside the doors
+            W = o.w
+            o.trim.box("steel_dark", W + 0.24, room.y + 1.0, 0, W + 0.33, room.y + 1.22, 0.012, "-z")
+            o.trim.box("exit_red", W + 0.27, room.y + 1.1, 0.012, W + 0.30, room.y + 1.13, 0.016, "-z")
+            self._letters(o.trim, self.floors[k][2], W / 2, room.y + h + 0.17, 0.0, 0.4, 0.09, 0.001, mat="lamp_always")
+            cars.append((k, car))
+        self.lifts.append((name, cars))
+        return [c for _, c in cars]
+
+    # ---- furniture ------------------------------------------------------------------------------
+
+    def _on_wall(self, r, wall, at):
+        """(edge, metres along it) of a place on a wall."""
+        if isinstance(wall, int):
+            cand = [wall % len(r.ring)]
+        else:
+            w = FACES[wall]
+            cand = [e for e in range(len(r.ring)) if (lambda n: n[0] * w[0] + n[1] * w[1] > 0.75)(r.edge(e)[4])]
+        best = None
+        for e in cand:
+            a, b, L, d, n = r.edge(e)
+            axis = 0 if abs(d[0]) >= abs(d[1]) else 1
+            t = L / 2 if at is None else (at - a[axis]) / d[axis]
+            if -1e-6 <= t <= L + 1e-6 and (best is None or L > best[0]):
+                best = (L, e, t)
+        if not best:
+            raise PlanError(f"{r.name} has no {wall} wall" + (f" at {at}" if at is not None else ""))
+        return best[1], best[2]
+
+    def put(self, r, part, u, v, rot=0.0, y=0.0, tint=None, tint2=None, loose=False):
+        return self._place(r, part, u, v, r.y + y, rot, tint, tint2, loose, "floor")
+
+    def _place(self, r, part, u, v, y, rot, tint, tint2, loose, how, wall=None):
+        if part not in self.kit.parts:
+            raise PlanError(f"no part {part!r} in the kit")
+        p = dict(part=part, room=r, u=float(u), v=float(v), y=float(y), rot=float(rot) % 360, tint=tint, tint2=tint2, loose=loose, how=how, wall=wall, i=len(self.placed))
+        self.placed.append(p)
+        return p
+
+    def wall_put(self, r, part, wall, at=None, y=0.0, tint=None, tint2=None, loose=False, off=0.0):
+        e, t = self._on_wall(r, wall, at)
+        a, b, L, d, n = r.edge(e)
+        return self._place(r, part, a[0] + d[0] * t + n[0] * off, a[1] + d[1] * t + n[1] * off, r.y + y, rot_of(n), tint, tint2, loose, "wall", (e, t))
+
+    def ceil_put(self, r, part, u, v, rot=0.0, drop=0.0, tint=None, tint2=None, loose=False):
+        return self._place(r, part, u, v, r.y + r.h - drop, rot, tint, tint2, loose, "ceiling")
+
+    def row(self, r, part, a, b, n, rot=0.0, **k):
+        return [self.put(r, part, a[0] + (b[0] - a[0]) * i / max(1, n - 1), a[1] + (b[1] - a[1]) * i / max(1, n - 1), rot, **k) for i in range(n)]
+
+    def light(self, r, u, v, y, power=1.0):
+        self.lamps.append((r, float(u), r.y + y, float(v), float(power)))
+
+    def item(self, r, box, mat, solid=True, skip=""):
+        u0, v0, y0, u1, v1, y1 = map(float, box)
+        r.mesh.box(self.mat(mat), u0, r.y + y0, v0, u1, r.y + y1, v1, skip + ("-y" if y0 <= 0 else ""))
+        if solid and y0 < 1.9:
+            self.solids.append((rect_ring((u0, v0, u1, v1)), r.y + y0, r.y + y1, "item"))
+
+    def mesh(self, r):
+        return r.mesh
+
+    def solid(self, r, shape, y0, y1):
+        ring = rect_ring(shape) if isinstance(shape[0], (int, float)) else [tuple(map(float, p)) for p in shape]
+        self.solids.append((ring if area(ring) > 0 else ring[::-1], r.y + y0, r.y + y1, "solid"))
+
+    def sign(self, r, wall, at, y, w, h, text, mat="trim_dark", board="laminate_white"):
+        """Plain lettering on a board: generic words and numbers only."""
+        e, t = self._on_wall(r, wall, at)
+        a, b, L, d, n = r.edge(e)
+        with_ = Opening("sign", r, e, (t, t), None, None, None, 0, 0, ((a[0] + d[0] * (t + w / 2), a[1] + d[1] * (t + w / 2)), (a[0] + d[0] * (t - w / 2), a[1] + d[1] * (t - w / 2))), ((0, 0), (0, 0)), n)
+        m = Mesh()
+        if board:
+            m.box(self.mat(board), 0, r.y + y, 0, w, r.y + y + h, 0.015, "-z")
+        self._letters(m, text, w / 2, r.y + y + h / 2, 0, w * 0.86, h * 0.6, 0.0155, mat=mat)
+        r.trim.faces += [(tuple(with_.model(p) for p in f), c, s) for f, c, s in m.faces]
+
+    def _letters(self, m, text, x, y, z, width, height, off=0.0, mat="trim_dark"):
+        """5 x 7 block letters, centred on (x, y) in the frame of m."""
+        text = str(text).upper()
+        px = min(height / 7, width / (6 * len(text) - 1))
+        x0, y0 = x - px * (6 * len(text) - 1) / 2, y - px * 3.5
+        for i, c in enumerate(text):
+            for j, bits in enumerate(FONT.get(c, FONT[" "])):
+                k = 0
+                while k < 5:
+                    if bits >> (4 - k) & 1:
+                        s = k
+                        while k < 5 and bits >> (4 - k) & 1:
+                            k += 1
+                        a, b, h = x0 + px * (6 * i + s), x0 + px * (6 * i + k), y0 + px * (6 - j)
+                        m.quad(mat, (a, h, z + off), (b, h, z + off), (b, h + px, z + off), (a, h + px, z + off))
+                    k += 1
+
+
+FONT = {c: [int(x, 16) for x in rows.split()] for c, rows in {
+    "A": "E 11 11 1F 11 11 11", "B": "1E 11 11 1E 11 11 1E", "C": "E 11 10 10 10 11 E", "D": "1E 11 11 11 11 11 1E", "E": "1F 10 10 1E 10 10 1F", "F": "1F 10 10 1E 10 10 10",
+    "G": "E 11 10 17 11 11 F", "H": "11 11 11 1F 11 11 11", "I": "E 4 4 4 4 4 E", "J": "7 2 2 2 2 12 C", "K": "11 12 14 18 14 12 11", "L": "10 10 10 10 10 10 1F",
+    "M": "11 1B 15 15 11 11 11", "N": "11 19 15 13 11 11 11", "O": "E 11 11 11 11 11 E", "P": "1E 11 11 1E 10 10 10", "Q": "E 11 11 11 15 12 D", "R": "1E 11 11 1E 14 12 11",
+    "S": "F 10 10 E 1 1 1E", "T": "1F 4 4 4 4 4 4", "U": "11 11 11 11 11 11 E", "V": "11 11 11 11 11 A 4", "W": "11 11 11 15 15 1B 11", "X": "11 11 A 4 A 11 11",
+    "Y": "11 11 A 4 4 4 4", "Z": "1F 1 2 4 8 10 1F", "0": "E 11 13 15 19 11 E", "1": "4 C 4 4 4 4 E", "2": "E 11 1 6 8 10 1F", "3": "E 11 1 6 1 11 E", "4": "2 6 A 12 1F 2 2",
+    "5": "1F 10 1E 1 1 11 E", "6": "6 8 10 1E 11 11 E", "7": "1F 1 2 4 8 8 8", "8": "E 11 11 E 11 11 E", "9": "E 11 11 F 1 2 C", "-": "0 0 0 1F 0 0 0", ".": "0 0 0 0 0 C C",
+    ":": "0 C C 0 C C 0", "/": "1 1 2 4 8 10 10", "&": "C 12 14 8 15 12 D", " ": "0 0 0 0 0 0 0", ">": "10 8 4 2 4 8 10", "<": "1 2 4 8 4 2 1", "+": "0 4 4 1F 4 4 0"}.items()}
+
+
+def seg_dist(p, a, b):
+    d = (b[0] - a[0], b[1] - a[1])
+    L = d[0] * d[0] + d[1] * d[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / L)) if L else 0.0
+    return math.dist(p, (a[0] + d[0] * t, a[1] + d[1] * t))

@@ -1,0 +1,497 @@
+"""Doors, windows, storeys and outline of every building, as the interiors need them.
+
+Two halves:
+
+- Recorder: used by tools/make_building_models.py --facades while it builds. It writes down what was
+  really drawn: every door function is wrapped (WRAP below), and windows are read off the finished
+  geometry (painted bays through the rectangles their atlas band registered, panes of plain glass as
+  they are). So nothing about a facade is typed in twice, and a change of a front reaches the inside
+  with the next `npm run buildings`.
+- load(): what tools/make_interiors.py reads back: one Facade a building (class Facade, the `b` of
+  docs/plan-interiors.md).
+
+File: tools/interiors/facades.json, one line per building. Metres in the generator's own local
+frame (x east, y NORTH; the game's z is -y), rounded to a millimetre for doors and a centimetre for
+windows.
+"""
+import json
+import math
+import pathlib
+import random
+
+FILE = pathlib.Path(__file__).with_name("facades.json")
+VERSION = 1
+FACE = 0.3                  # the walls are drawn this far outside the outline (WALL_OUT), a little more on tall ones
+
+# ---- recording (runs inside the generator) -------------------------------------------------------
+
+
+def _at(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+
+def _eu(a, b):
+    L = math.dist(a, b) or 1.0
+    return ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+
+def _wrappers(G, note):
+    """{function name: maker of its note()s}. Each gets the call's bound arguments (a dict) and its
+    result, and says where the clear opening is: centre on the wall, outward normal, half width,
+    foot, head, leaf material, glazed?, what kind of door."""
+    def add_door(p, c):
+        if p["kind"] == "row" and c:       # the other kinds go through blk_doorway
+            note(c, p["e"]["n"], min(0.75, p["e"]["L"] * 0.3), p["y_floor"], p["y_floor"] + 2.6, "door", False, "row")
+
+    def blk_doorway(p, c):
+        note(c, p["nrm"], p["hw"], p["y_floor"], p["y_floor"] + p["hgt"], p["leaf"], p["glazed"], "block")
+
+    def blk_service_door(p, _):
+        note(_at(p["a"], p["b"], p["t"]), p["nrm"], 0.42, p["y0"], p["y0"] + 2.18, "blk_service", False, "service")
+
+    def ord_door(p, _):
+        note(p["c"], p["nrm"], p["hw"], p["yf"], p["yf"] + p["h"], p["leaf"], False, "row")
+
+    def row_door(p, _):
+        arch = p["kind"] == "arch"
+        note(p["c"], p["nrm"], p["hw"] + (0.18 if arch else 0), p["yf"], p["yf"] + p["h"] * (0.72 if arch else 1), "glass_dark" if arch else p["leaf"], arch, "row")
+
+    def lma_leaves(p, _):
+        _L, _e, nrm, P = p["F"]
+        q = P(p["c"], 0, p["d"])
+        note((q[0], -q[2]), nrm, p["hw"], p["y0"], p["y1"], p["leaf"], False, "landmark")
+
+    def gsu_doors(p, _):
+        _L, _e, nrm, P = p["F"]
+        q = P(p["u"], 0, 0.0)
+        note((q[0], -q[2]), nrm, p["hw"] - 0.1, 0.0, p["ht"] - 0.12, "gsu_frame", True, "landmark")
+
+    def warren_doors(p, _):
+        wl = p["wl"]
+        for k in range(0, p["leaves"], 2):
+            lw = (p["u1"] - p["u0"]) / p["leaves"]
+            n = min(2, p["leaves"] - k)
+            note(wl.xy(p["u0"] + lw * (k + n / 2), p["o0"]), wl.n, lw * n / 2 - 0.05, 0.0, p["h"], "lmb_frame_dark", True, "landmark")
+
+    def named_west_door(p, _):
+        note(p["w"].xy(p["uc"]), p["w"].n, p["hw"], p["y0"], p["yh"], p["leaf"], True, "landmark")
+
+    def named_east_tudor_door(p, _):
+        e = p["e"]
+        note(_at(e["a"], e["b"], 0.5), e["n"], p["hw"], p["y_floor"], p["y_floor"] + p["spring"], "blk_leaf", False, "landmark")
+
+    # the close-up kit (tools/closeup/kit.py): w is a Wall, u the middle
+    def kit(width, glazed):
+        def f(p, _):
+            hw, y0, y1 = width(p)
+            note(p["w"].at(p["u"]), p["w"].n, hw, y0, y1, p.get("mat", "door"), glazed(p), "kit")
+        return f
+
+    glassy = lambda p: str(p.get("style", "")) in ("alum", "entrance", "frameless") or "glass" in str(p.get("style", ""))
+    here = {"add_door": add_door, "blk_doorway": blk_doorway, "blk_service_door": blk_service_door, "ord_door": ord_door, "row_door": row_door,
+            "lma_leaves": lma_leaves, "gsu_doors": gsu_doors, "warren_doors": warren_doors, "named_west_door": named_west_door,
+            "named_east_tudor_door": named_east_tudor_door}
+    there = {"door": kit(lambda p: (p["width"] * p["leaves"] / 2, p["y"], p["y"] + p["height"]), glassy),
+             "arched_door": kit(lambda p: (p["width"] / 2, p["y"], p["y"] + p["height"] * 0.8), lambda p: False),
+             "door_bank": kit(lambda p: (sum({"2": 2 * p["width"], "1": p["width"], "s": 0.0}[c] for c in p["plan"]) / 2, p["y"], p["y"] + p["height"]), glassy)}
+    return here, there
+
+
+class Recorder:
+    """begin() before a building is drawn, end() after it; write() at the end."""
+
+    def __init__(self, G, kit=None):
+        """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
+        import inspect
+        self.G, self.rows, self.doors, self.on = G, [], [], False
+        here, there = _wrappers(G, self._note)
+
+        def wrap(fn, tell):
+            sig = inspect.signature(fn)
+
+            def wrapped(*a, **k):
+                out = fn(*a, **k)
+                if self.on:
+                    p = sig.bind(*a, **k)
+                    p.apply_defaults()
+                    tell(p.arguments, out)
+                return out
+            wrapped.__doc__, wrapped.__name__ = fn.__doc__, fn.__name__
+            return wrapped
+        for name, tell in here.items():
+            if name in G:
+                G[name] = wrap(G[name], tell)
+        for name, tell in there.items():
+            if kit is not None and hasattr(kit, name):
+                setattr(kit, name, wrap(getattr(kit, name), tell))
+
+    def _note(self, c, n, hw, y0, y1, leaf, glazed, kind):
+        for d in self.doors:                         # a leaf drawn twice (near and far copies)
+            if math.dist(d[:2], c) < 0.5 and abs(d[5] - y0) < 0.6 and d[2] * n[0] + d[3] * n[1] > 0.7:
+                return
+        self.doors.append([c[0], c[1], n[0], n[1], hw, y0, y1, leaf, bool(glazed), kind])
+
+    def begin(self):
+        self.doors, self.on = [], True
+
+    # -- after the building is drawn ------------------------------------------------------------
+
+    def end(self, mesh, b, ctx, vols, kind, top):
+        self.on = False
+        G = self.G
+        walls, glass, front, ups = [], [], [], []
+        nb, tw, bh = G["NBANDS"], G["TEX_W"], G["BAND_H"]
+        for tier, x in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close)):
+            for m, q in x.prims.items():
+                v0, k0, _ = ctx.start[tier].get(m, (0, 0, 0))
+                pane = "glass" in m and "rail" not in m and "under" not in m
+                if tier != "main" and not pane:
+                    continue
+                v = v0
+                for n in q.polys[k0:]:
+                    P, N = q.pos[v * 3:(v + n) * 3], q.nrm[v * 3:v * 3 + 3]
+                    if N[1] > 0.9 and tier == "main" and n >= 3:
+                        ups.append((max(P[1::3]), [(P[i], -P[i + 2]) for i in range(0, 3 * n, 3)] if n <= 12 else None))
+                    elif abs(N[1]) < 0.1 and n >= 3:
+                        xs, ys = [(P[i], -P[i + 2]) for i in range(0, 3 * n, 3)], P[1::3]
+                        nx, ny = N[0], -N[2]
+                        L = math.hypot(nx, ny) or 1.0
+                        nx, ny = nx / L, ny / L
+                        t = (-ny, nx)                         # along the wall: outside is on the right of it
+                        s = [p[0] * t[0] + p[1] * t[1] for p in xs]
+                        i, j = s.index(min(s)), s.index(max(s))
+                        if s[j] - s[i] > 0.05 and max(ys) - min(ys) > 0.05:
+                            f = (xs[i], xs[j], min(ys), max(ys), nx, ny)
+                            if tier == "main":
+                                front.append(f)
+                            if pane and s[j] - s[i] > 0.25 and f[3] - f[2] > 0.3:
+                                glass.append(f)
+                            if q.uv is not None and n == 4 and tier == "main":
+                                uv = q.uv[v * 2:(v + 4) * 2]
+                                u0, u1, v0_, v1_ = min(uv[0::2]), max(uv[0::2]), min(uv[1::2]), max(uv[1::2])
+                                if u1 - u0 > 0.02 and v1_ > v0_:
+                                    if uv[2 * i] > uv[2 * j]:
+                                        u0, u1 = u1, u0
+                                    walls.append((*f, u0, u1, v0_, v1_))
+                    v += n
+        win = []
+        for a, bb, y0, y1, nx, ny, u0, u1, va, vb in walls:      # va: the top row, vb: the bottom row
+            band = int((va + vb) / 2 * nb)
+            for px0, py0, px1, py1 in G["WINDOWS"].get(band, ()):
+                r0, r1 = va * nb - band, vb * nb - band          # rows of the band this quad shows, 0..1 downwards
+                w0, w1 = py0 / bh, py1 / bh
+                w0, w1 = max(w0, r0), min(w1, r1)
+                if w1 - w0 < 0.08:
+                    continue
+                yt, yb = y1 - (y1 - y0) * (w0 - r0) / (r1 - r0), y1 - (y1 - y0) * (w1 - r0) / (r1 - r0)
+                lo, hi = min(u0, u1), max(u0, u1)
+                for i in range(int(math.floor(lo)), int(math.ceil(hi))):
+                    c0, c1 = max(lo, i + px0 / tw), min(hi, i + px1 / tw)
+                    if c1 - c0 < 0.5 * (px1 - px0) / tw:
+                        continue
+                    t0, t1 = sorted(((c0 - u0) / (u1 - u0), (c1 - u0) / (u1 - u0)))
+                    p, q = _at(a, bb, t0), _at(a, bb, t1)
+                    if math.dist(p, q) > 0.25:
+                        win.append((p, q, yb, yt, nx, ny, 0))
+        win += [(a, bb, y0, y1, nx, ny, 1) for a, bb, y0, y1, nx, ny in glass]
+        win = self._seen(win, front)
+        doors = [self._door(d, ups, front) for d in self.doors]
+        vs = []
+        for v in vols:
+            r = [[round(x, 3), round(y, 3)] for x, y in v.rings[0]]
+            vs.append({"ring": r, "holes": [[[round(x, 3), round(y, 3)] for x, y in h] for h in v.rings[1:]], "base": round(v.base, 2), "top": round(v.top, 2),
+                       "levels": v.levels, "use": v.use, "style": v.style, "ys": self._ys(v)})
+        cm = lambda x: round(x, 2)
+        self.rows.append({"ref": b.ref, "name": b.name, "kind": kind or getattr(vols[0], "otype", None) or "generic", "landmark": bool(kind),
+                          "context": bool(b.context), "street": b.tags.get("addr:street"), "height": round(top, 2), "volumes": vs,
+                          "doors": doors,
+                          # [x0, y0, x1, y1, foot, head, glass?]: left to right seen from inside, outside is on the right of 0 -> 1
+                          "windows": [[cm(p[0]), cm(p[1]), cm(q[0]), cm(q[1]), cm(y0), cm(y1), g] for p, q, y0, y1, nx, ny, g in win]})
+
+    def _ys(self, v):
+        G = self.G
+        try:
+            if getattr(v, "ord", None) is not None and hasattr(v, "otype"):
+                return [round(y, 2) for y in G["ord_storeys"](v, v.top + G["ROOF_UP"] + 0.9 - v.parapet)[0]]
+            return [round(y, 2) for y in G["storey_lines"](v, v.base, v.top)]
+        except Exception:                                  # a landmark's volume without what those need
+            n = max(1, int(v.levels or 1))
+            return [round(v.base + (v.top - v.base) * k / n, 2) for k in range(n + 1)]
+
+    @staticmethod
+    def _seen(win, front):
+        """Without the windows that something of the building stands in front of (a bow, an oriel, a door case)
+        and without repeats."""
+        cell, grid = 3.0, {}
+        for k, (a, b, y0, y1, nx, ny) in enumerate(front):
+            n = max(1, int(math.dist(a, b) / cell * 1.5))
+            for g in {(int(p[0] // cell), int(p[1] // cell)) for p in (_at(a, b, i / n) for i in range(n + 1))}:
+                grid.setdefault(g, []).append(k)
+        out, seen = [], set()
+        for w in win:
+            p, q, y0, y1, nx, ny, g = w
+            c, yc = _at(p, q, 0.5), (y0 + y1) / 2
+            key = (round(c[0] * 8), round(c[1] * 8), round(yc * 8), round(nx * 4), round(ny * 4))
+            if key in seen:
+                continue
+            seen.add(key)
+            hidden = False
+            near = set()
+            for d in (0.3, 1.4):
+                gx, gy = (c[0] + nx * d) // cell, (c[1] + ny * d) // cell
+                for i in (-1, 0, 1):
+                    for j in (-1, 0, 1):
+                        near.update(grid.get((int(gx) + i, int(gy) + j), ()))
+            for k in near:
+                a, b, f0, f1, mx, my = front[k]
+                along = nx * mx + ny * my
+                if not f0 < yc < f1 or along < 0.25:
+                    continue
+                d = ((a[0] - c[0]) * mx + (a[1] - c[1]) * my) / along      # how far in front
+                if not 0.2 < d < 1.8:
+                    continue
+                h = (c[0] + nx * d, c[1] + ny * d)
+                L = math.dist(a, b)
+                s = ((h[0] - a[0]) * (b[0] - a[0]) + (h[1] - a[1]) * (b[1] - a[1])) / L
+                if 0 < s < L:
+                    hidden = True
+                    break
+            if not hidden:
+                out.append(w)
+        return out
+
+    def _door(self, d, ups, front):
+        """The door with its steps: [distance from the wall, height] of what one walks up outside."""
+        x, y, nx, ny, hw, y0, y1, leaf, glazed, kind = d
+        steps = []
+        if y0 > 0.25:
+            near = [(h, r) for h, r in ups if r and 0.05 < h < y0 + 0.12 and any((p[0] - x) ** 2 + (p[1] - y) ** 2 < 36 for p in r)]
+            k = 0
+            while k < 60:
+                o = 0.25 + k * 0.1
+                p = (x + nx * o, y + ny * o)
+                h = max((h for h, r in near if _inside(r, p)), default=0.0)
+                steps.append(h)
+                if h == 0.0 and k > 3:
+                    break
+                k += 1
+        run = 0.25 + 0.1 * (len(steps) - 1) if steps else 0.0
+        if steps and max(steps) < 0.05:
+            run = 0.0
+        return [round(x, 3), round(y, 3), round(nx, 5), round(ny, 5), round(hw * 2, 3), round(y0, 3), round(y1, 3), self._hex(leaf), glazed, kind, round(run, 2),
+                round(self._recess(x, y, nx, ny, y0, front), 2)]
+
+    def _hex(self, m):
+        c = self.G["PLAIN"].get(m)
+        if not c:
+            return "#3a3432"
+        return "#" + "".join(f"{max(0, min(255, round(v if max(c) > 1 else v * 255))):02x}" for v in c[:3])
+
+    @staticmethod
+    def _recess(x, y, nx, ny, y0, front):
+        """How far the door stands back behind the front it is in: the nearest face beside it and in front of it."""
+        best = 0.0
+        for a, b, f0, f1, mx, my in front:
+            if nx * mx + ny * my < 0.95 or not f0 < y0 + 1.4 < f1 or math.dist(a, b) < 0.5:
+                continue
+            d = (a[0] - x) * nx + (a[1] - y) * ny
+            if 0.35 < d < 4.0 and min(math.dist(a, (x, y)), math.dist(b, (x, y))) < 4.5:
+                best = d if not best else min(best, d)
+        return best
+
+    def write(self, path=FILE):
+        with open(path, "w", newline="\n") as f:
+            f.write(json.dumps({"version": VERSION, "buildings": len(self.rows)}) + "\n")
+            for r in self.rows:
+                f.write(json.dumps(r, separators=(",", ":")) + "\n")
+        return pathlib.Path(path).stat().st_size
+
+
+def _inside(ring, p):
+    c, j = False, len(ring) - 1
+    for i in range(len(ring)):
+        (ax, ay), (bx, by) = ring[i], ring[j]
+        if (ay > p[1]) != (by > p[1]) and p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax:
+            c = not c
+        j = i
+    return c
+
+
+# ---- reading (runs in make_interiors.py): one building, in its own plan ------------------------------
+
+def h32(s):
+    h = 2166136261
+    for c in s.encode():
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+class Volume:
+    """One box of the massing: ring (plan, counter-clockwise), base, top, its storey lines and use."""
+
+    def __init__(self, ring, base, top, use, style, levels, storeys):
+        self.ring, self.base, self.top, self.use, self.style, self.levels, self.storeys = ring, base, top, use, style, levels, storeys
+
+
+class Door:
+    """A door of the facade: u, v the middle of its foot on the leaf's plane; w, h the clear opening;
+    y the threshold; facing the way out (rot); leaf its colour; glazed; run the depth of the steps
+    outside; recess how far it stands back behind the front; main: the front door."""
+
+    def __init__(self, i, u, v, w, h, y, facing, leaf, glazed, kind, run, recess):
+        self.i, self.u, self.v, self.w, self.h, self.y, self.facing = i, u, v, w, h, y, facing
+        self.leaf, self.glazed, self.kind, self.run, self.recess, self.main = leaf, glazed, kind, run, recess, False
+
+    def __repr__(self):
+        return f"Door({self.i}: u={self.u:.2f} v={self.v:.2f} w={self.w:.2f} h={self.h:.2f} y={self.y:.2f} facing={self.facing:.0f} {self.kind}{' main' if self.main else ''})"
+
+
+class Window:
+    """A pane of the facade: u, v the middle of its foot on the drawn wall face, w wide, y0 to y1."""
+
+    def __init__(self, i, u, v, w, y0, y1, facing, kind, storey):
+        self.i, self.u, self.v, self.w, self.y0, self.y1, self.facing, self.kind, self.storey = i, u, v, w, y0, y1, facing, kind, storey
+
+    def __repr__(self):
+        return f"Window({self.i}: u={self.u:.2f} v={self.v:.2f} w={self.w:.2f} y={self.y0:.2f}..{self.y1:.2f} facing={self.facing:.0f} storey={self.storey} {self.kind})"
+
+
+def _ring_area(r):
+    return sum(r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1] for i in range(len(r))) / 2
+
+
+class Facade:
+    """The `b` of a module's build(I, b): see docs/plan-interiors.md, "The building"."""
+
+    def __init__(self, row, front=None):
+        self.row = row
+        self.ref, self.name, self.kind, self.height = row["ref"], row["name"], row["kind"], row["height"]
+        self.landmark, self.context, self.street = row["landmark"], row["context"], row["street"]
+        self.use, self.style, self.levels = row["volumes"][0]["use"], row["volumes"][0]["style"], row["volumes"][0]["levels"]
+        ds = row["doors"]
+        ground = [v for v in row["volumes"] if v["base"] < 0.5] or row["volumes"]
+        big = max(ground, key=lambda v: abs(_ring_area(v["ring"])))
+        # the front: the main door's wall, or the longest edge when no door is drawn
+        if front is not None and not isinstance(front, int):
+            nx, ny = math.sin(math.radians(front)), math.cos(math.radians(front))      # a compass bearing the front looks to
+            main = None
+        else:
+            main = front if isinstance(front, int) else max(range(len(ds)), key=lambda i: (ds[i][9] != "service", round(ds[i][4] * (ds[i][6] - ds[i][5]), 1), -i), default=None)
+            if main is not None:
+                nx, ny = ds[main][2], ds[main][3]
+            else:
+                r = big["ring"]
+                if _ring_area(r) < 0:
+                    r = r[::-1]
+                i = max(range(len(r)), key=lambda i: math.dist(r[i - 1], r[i]))
+                ex, ey = _eu(r[i - 1], r[i])
+                nx, ny = ey, -ex
+        # the outline's own edge gives the direction exactly
+        best = None
+        for v in row["volumes"]:
+            r = v["ring"] if _ring_area(v["ring"]) > 0 else v["ring"][::-1]
+            for i in range(len(r)):
+                L = math.dist(r[i - 1], r[i])
+                ex, ey = _eu(r[i - 1], r[i])
+                if L > 1 and ey * nx - ex * ny > 0.995 and (best is None or L > best[0]):
+                    best = (L, ey, -ex)
+        if best:
+            nx, ny = best[1], best[2]
+        self._v, self._u = (-nx, -ny), (-ny, nx)           # into the building; to the right of somebody looking in
+        pts = [p for v in row["volumes"] for p in v["ring"]]
+        dot = lambda p, d: p[0] * d[0] + p[1] * d[1]
+        u0, v0 = min(dot(p, self._u) for p in pts), min(dot(p, self._v) for p in pts)
+        self._o = (self._u[0] * u0 + self._v[0] * v0, self._u[1] * u0 + self._v[1] * v0)
+        self.W, self.D = max(dot(p, self._u) for p in pts) - u0, max(dot(p, self._v) for p in pts) - v0
+        self.x, self.z = self._o[0], -self._o[1]
+        self.yaw = math.atan2(self._u[1], self._u[0])      # Object3D.rotation.y of the plan in the game
+        ccw = lambda r: r if _ring_area(r) > 0 else r[::-1]
+        self.volumes = [Volume(ccw([self._plan(p) for p in v["ring"]]), v["base"], v["top"], v["use"], v["style"], v["levels"], v["ys"]) for v in row["volumes"]]
+        self.outline = self.volumes[row["volumes"].index(big)].ring
+        self.storeys = [max(0.0, y) if k == 0 else y for k, y in enumerate(big["ys"])]
+        self.doors = [Door(i, *self._plan(d), d[4], d[6] - d[5], d[5], self._rot(d[2], d[3]), d[7], d[8], d[9], d[10], d[11]) for i, d in enumerate(ds)]
+        if main is not None:
+            self.doors[main].main = True
+            self.doors.sort(key=lambda d: (not d.main, d.i))
+        for i, d in enumerate(self.doors):
+            d.i = i
+        self.windows = []
+        for i, w in enumerate(row["windows"]):
+            a, c = self._plan(w[:2]), self._plan(w[2:4])
+            eu = _eu(w[:2], w[2:4])
+            yc = (w[4] + w[5]) / 2
+            k = next((k for k in range(len(self.storeys) - 1) if yc < self.storeys[k + 1]), len(self.storeys) - 1)
+            self.windows.append(Window(i, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, math.dist(a, c), w[4], w[5], self._rot(eu[1], -eu[0]), "glass" if w[6] else "window", k))
+
+    def _plan(self, p):
+        q = (p[0] - self._o[0], p[1] - self._o[1])
+        return (q[0] * self._u[0] + q[1] * self._u[1], q[0] * self._v[0] + q[1] * self._v[1])
+
+    def _rot(self, nx, ny):
+        """The rot (0 to the street, 90 to the right) of a direction in the generator's frame."""
+        u, v = nx * self._u[0] + ny * self._u[1], nx * self._v[0] + ny * self._v[1]
+        return round(math.degrees(math.atan2(u, -v)), 2) % 360
+
+    def world(self, u, v):
+        x, y = self._o[0] + self._u[0] * u + self._v[0] * v, self._o[1] + self._u[1] * u + self._v[1] * v
+        return (x, -y)
+
+    def local(self, x, z):
+        return self._plan((x, -z))
+
+    def rng(self, tag=""):
+        return random.Random(h32(f"{self.ref}|{tag}"))
+
+    def inset(self, d=0.35, ring=None):
+        """The outline moved d inwards, edge by edge."""
+        r = ring or self.outline
+        n, out = len(r), []
+        for i in range(n):
+            a, b, c = r[i - 1], r[i], r[(i + 1) % n]
+            e, f = _eu(a, b), _eu(b, c)
+            n0, n1 = (-e[1], e[0]), (-f[1], f[0])          # inwards of a counter-clockwise ring
+            k = 1 + n0[0] * n1[0] + n0[1] * n1[1]
+            if k < 0.05:
+                out.append((b[0] + n0[0] * d, b[1] + n0[1] * d))
+            else:
+                out.append((b[0] + (n0[0] + n1[0]) * d / k, b[1] + (n0[1] + n1[1]) * d / k))
+        return out
+
+    def area(self, floor=0, d=0.35):
+        """The largest rectangle in the plan's own directions that keeps d away from the outline."""
+        r = self.inset(d)
+        us, vs = sorted({round(p[0], 3) for p in r}), sorted({round(p[1], 3) for p in r})
+        us = sorted({*us, *(us[0] + (us[-1] - us[0]) * k / 12 for k in range(13))})
+        vs = sorted({*vs, *(vs[0] + (vs[-1] - vs[0]) * k / 12 for k in range(13))})
+        nu, nv = len(us) - 1, len(vs) - 1
+        full = [[self._cell(r, us[i], vs[j], us[i + 1], vs[j + 1]) for i in range(nu)] for j in range(nv)]
+        best, at, high = 0.0, None, [0] * nu
+        for j in range(nv):
+            for i in range(nu):
+                high[i] = high[i] + 1 if full[j][i] else 0
+            for i in range(nu):
+                h = high[i]
+                for k in range(i, nu):
+                    h = min(h, high[k])
+                    if not h:
+                        break
+                    a = (us[k + 1] - us[i]) * (vs[j + 1] - vs[j + 1 - h])
+                    if a > best + 1e-9:
+                        best, at = a, (us[i], vs[j + 1 - h], us[k + 1], vs[j + 1])
+        return at
+
+    @staticmethod
+    def _cell(r, u0, v0, u1, v1):
+        e = 1e-3
+        if not all(_inside(r, p) for p in ((u0 + e, v0 + e), (u1 - e, v0 + e), (u1 - e, v1 - e), (u0 + e, v1 - e))):
+            return False
+        return not any(u0 + e < p[0] < u1 - e and v0 + e < p[1] < v1 - e for p in r)
+
+
+def load(path=FILE):
+    """{ref: the building's row} of facades.json."""
+    with open(path) as f:
+        head = json.loads(f.readline())
+        if head.get("version") != VERSION:
+            raise SystemExit("facades.json is of another version: run npm run buildings")
+        return {r["ref"]: r for r in map(json.loads, f)}

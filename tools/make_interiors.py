@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""The insides of the buildings -> public/interiors/ (docs/plan-interiors.md).
+
+    python3 tools/make_interiors.py                              everything
+    python3 tools/make_interiors.py way/29936567 way/...         only these; the kit and the index are always rewritten
+    python3 tools/make_interiors.py --check [way/...]            build and check, write nothing
+    python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]
+    python3 tools/make_interiors.py --facade way/29936567        what the facade gives: doors, windows, storeys
+
+Standard library only; the same input always gives the same bytes. Reads tools/interiors/facades.json
+(written by npm run buildings) and the modules of tools/interiors/: every *.py without a leading
+underscore is one area. Stops with a list when a building breaks a rule of _checks.py.
+"""
+import argparse
+import gzip
+import importlib
+import json
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from interiors import _builder, _checks, _doors, _facade, _format, _materials, _mesh, _plan  # noqa: E402
+
+OUT = HERE.parent / "public" / "interiors"
+MOST_FILE, MOST_ALL, MOST_FLOOR = 400_000, 25_000_000, 250_000
+
+
+def file_of(ref):
+    return ref.replace("/", "-") + ".bin"
+
+
+def modules():
+    """The area modules and the kit's families, by name."""
+    areas = [importlib.import_module(f"interiors.{p.stem}") for p in sorted((HERE / "interiors").glob("*.py")) if not p.stem.startswith("_")]
+    kit = [importlib.import_module(f"interiors.kit.{p.stem}") for p in sorted((HERE / "interiors" / "kit").glob("*.py")) if p.stem != "__init__" and p.stem != "_gallery"]
+    return areas, kit
+
+
+class Kit(_mesh.Kit):
+    """All parts, door leaves made on demand."""
+
+    def get(self, name):
+        if name not in self.parts and name.startswith("~"):
+            self.parts[name] = _doors.make(name)
+        return self.parts[name]
+
+
+def load():
+    areas, families = modules()
+    kit, mats = Kit(), dict(_materials.MATERIALS)
+    for m in (*families, *areas):
+        if hasattr(m, "parts"):
+            m.parts(kit)
+    for m in (*families, *areas):
+        for name, value in getattr(m, "MATERIALS", {}).items():
+            if mats.get(name, value) != value:
+                raise SystemExit(f"{m.__name__}: a material called {name} exists already")
+            mats[name] = _materials.Mat(*value) if not isinstance(value, _materials.Mat) else value
+    return areas, kit, mats
+
+
+def module_for(areas, b):
+    listed = [m for m in areas if b.ref in getattr(m, "BUILDINGS", ())]
+    real = [m for m in listed if not getattr(m, "TEST", False)]
+    if len(real) > 1:
+        raise SystemExit(f"{b.ref} is drawn by {' and '.join(m.__name__ for m in real)}")
+    if real:
+        return real[0]
+    return next((m for m in areas if hasattr(m, "wants") and m.wants(b)), None) or (listed[0] if listed else None)
+
+
+def draw(mod, row, kit, mats):
+    b = _facade.Facade(row, getattr(mod, "FRONT", {}).get(row["ref"]))
+    I = _builder.Interior(b, kit, mats)
+    mod.build(I, b)
+    for r in I.rooms:
+        if r.o["windows"]:
+            I._windows(r)
+    _checks.check(I)
+    return I
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("refs", nargs="*")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--plan", action="store_true")
+    ap.add_argument("--facade", action="store_true")
+    ap.add_argument("--floor", type=int, default=0)
+    ap.add_argument("-v", action="store_true", help="one line a building")
+    a = ap.parse_args()
+    t0 = time.time()
+    rows = _facade.load()
+    if a.facade:
+        b = _facade.Facade(rows[a.refs[0]])
+        print(f"{b.ref} {b.name or ''} [{b.kind}] {b.W:.2f} x {b.D:.2f} m, storeys {b.storeys}\noutline {[(round(u, 2), round(v, 2)) for u, v in b.outline]}\narea {b.area()}")
+        for x in (*b.doors, *b.windows):
+            print(" ", x)
+        return 0
+    areas, kit, mats = load()
+    if a.plan:
+        ref, out = a.refs
+        I = draw(module_for(areas, _facade.Facade(rows[ref])), rows[ref], kit, mats)
+        pathlib.Path(out).write_text(_plan.svg(I, a.floor))
+        print("\n".join(["error: " + e for e in I.errors] + ["warning: " + w for w in I.warnings] + [f"-> {out}"]))
+        return 1 if I.errors else 0
+    unknown = [r for r in a.refs if r not in rows]
+    if unknown:
+        raise SystemExit(f"no such building: {', '.join(unknown)}")
+    old = {}
+    index = OUT / "index.json"
+    if a.refs and index.exists():
+        old = {r[0]: r for r in json.loads(index.read_text())["buildings"]}
+    used, files, entries, bad, warned = {}, {}, {}, 0, 0
+    for ref, row in rows.items():
+        if a.refs and ref not in a.refs:
+            continue
+        mod = module_for(areas, _facade.Facade(row))
+        if not mod:
+            if a.refs:
+                raise SystemExit(f"{ref}: no module draws it")
+            continue
+        try:
+            I = draw(mod, row, kit, mats)
+        except _builder.PlanError as e:
+            print(f"{ref} ({mod.__name__.split('.')[-1]}): {e}")
+            bad += 1
+            continue
+        data, doors, parts, st = _format.building_file(I, mats)
+        if len(data) > MOST_FILE:
+            I.error(f"the file has {len(data):,} bytes, at most {MOST_FILE:,}")
+        for k in I.floors:
+            t = sum(kit.get(p["part"]).triangles for p in I.placed if p["room"].k == k)
+            if t > MOST_FLOOR:
+                I.error(f"floor {k}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
+        for e in I.errors:
+            print(f"{ref} ({mod.__name__.split('.')[-1]}): {e}")
+        for w in I.warnings if a.refs or a.v else ():
+            print(f"{ref}: warning: {w}")
+        bad += bool(I.errors)
+        warned += bool(I.warnings)
+        if a.refs or a.v:
+            print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, {len(data) / 1000:.1f} kB")
+        files[ref], entries[ref] = data, doors
+        used.update(dict.fromkeys(parts))
+    if bad:
+        print(f"{bad} building(s) with errors, nothing written")
+        return 1
+    if a.check:
+        print(f"{len(files)} building(s) are fine ({warned} with warnings), {time.time() - t0:.1f} s")
+        return 0
+    OUT.mkdir(parents=True, exist_ok=True)
+    keep = [r for r in old if r not in files]
+    for ref in keep:                                     # the kit keeps what the other buildings use
+        raw = gzip.decompress((OUT / file_of(ref)).read_bytes())
+        used.update(dict.fromkeys(json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"]))
+    kitdata, quads = _format.kit_file({n: kit.get(n) for n in used}, sorted(used), mats)
+    if not a.refs:
+        for p in OUT.glob("*.bin"):
+            p.unlink()
+    for ref, data in files.items():
+        (OUT / file_of(ref)).write_bytes(data)
+    (OUT / "kit.bin").write_bytes(kitdata)
+    out = [[ref, len(files[ref]), entries[ref]] if ref in files else old[ref] for ref in rows if ref in files or ref in old]
+    index.write_text(json.dumps({"v": 1, "kit": len(kitdata), "buildings": out}, separators=(",", ":")) + "\n")
+    total = len(kitdata) + sum(r[1] for r in out)
+    print(f"{len(files)} building(s) built, {len(out)} in all; kit: {len(used)} parts, {quads:,} quads, {len(kitdata) / 1000:.0f} kB; {total / 1e6:.2f} MB of {MOST_ALL / 1e6:.0f}; {time.time() - t0:.1f} s")
+    return 1 if total > MOST_ALL else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
