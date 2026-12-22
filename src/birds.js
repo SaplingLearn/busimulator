@@ -34,7 +34,7 @@ export const BIRDS = {
   far: [80, 90, 80, 45, 70],        // m: nothing beyond, per species
   gullFar: 200,                     // m: gulls in the air
   lod: [1.3, 4.2, 12],              // m for a pigeon: detail levels 0 | 1 | 2 | 3
-  lodSize: [1, 2.3, 1.7, 0.55, 1.1],
+  lodSize: [1, 2.3, 1.7, 0.6, 1.3],
   active: 100,                      // m from the focus: sites that run
   night: [0.35, 0.85],              // clock.night: animals leave one by one between these
   nightShare: [0.4, 0.55, 0, 0.3, 0], // share that stays all night, asleep
@@ -42,7 +42,24 @@ export const BIRDS = {
 
 // Where they live: [species, world x, z, how many, radius m, extra]. Chosen with the grid below over
 // the real ground (tools are not kept); a site whose ground is not there any more is left out.
-export const SITES = [];
+export const SITES = [
+  // pigeons: Kenmore, then west along Commonwealth Ave
+  [PIGEON, 1080, 112, 14, 9], [PIGEON, 1130, 90, 9, 8], [PIGEON, 1184, 102, 8, 8], [PIGEON, 1000, 144, 9, 8], [PIGEON, 940, 145, 8, 8], [PIGEON, 880, 129, 10, 9],
+  [PIGEON, 760, 87, 7, 8], [PIGEON, 640, 116, 9, 8], [PIGEON, 572, 112, 12, 9], [PIGEON, 464, 84, 8, 8], [PIGEON, 350, 63, 9, 8], [PIGEON, 250, 47, 10, 9],
+  [PIGEON, 180, 36, 7, 8], [PIGEON, 80, -26, 12, 9], [PIGEON, 0, 6, 8, 8], [PIGEON, -64, -57, 13, 9], [PIGEON, -160, -65, 6, 8], [PIGEON, -360, -49, 6, 8],
+  [PIGEON, -460, -66, 7, 8], [PIGEON, -676, -96, 9, 8], [PIGEON, -860, -136, 7, 8], [PIGEON, -1000, -199, 8, 8], [PIGEON, -1252, -243, 9, 8],
+  // sparrows: by the seats and trees
+  [SPARROW, -82, -56, 7, 6], [SPARROW, 74, -22, 6, 6], [SPARROW, 262, 47, 5, 6], [SPARROW, 1066, 112, 7, 6], [SPARROW, 1130, 117, 5, 6], [SPARROW, 558, 108, 5, 6],
+  [SPARROW, 300, 56, 5, 6], [SPARROW, 820, 192, 5, 6], [SPARROW, -460, -112, 5, 6], [SPARROW, 262, -150, 6, 7], [SPARROW, 900, -106, 6, 7],
+  // Canada geese: on the south bank's grass and just off it
+  [GOOSE, 420, -154, 12, 15], [GOOSE, 325, -146, 9, 14], [GOOSE, 690, -142, 11, 15], [GOOSE, 980, -120, 13, 15], [GOOSE, -100, -216, 10, 14], [GOOSE, -280, -228, 6, 12],
+  [GOOSE, 416, -190, 5, 13, 'swim'], [GOOSE, 685, -178, 4, 13, 'swim'], [GOOSE, 980, -152, 5, 13, 'swim'], [GOOSE, -100, -250, 4, 13, 'swim'],
+  // herring gulls: standing on the bank, and over the river
+  [GULL, 442, -156, 2, 9], [GULL, 712, -134, 1, 9], [GULL, 955, -122, 2, 9], [GULL, -78, -212, 1, 9],
+  [GULL, 430, -230, 4, 45, 'soar'], [GULL, 700, -220, 3, 45, 'soar'], [GULL, 960, -200, 4, 45, 'soar'], [GULL, -130, -290, 4, 45, 'soar'],
+  // grey squirrels: lawns with trees
+  [SQUIRREL, 225, -150, 2, 14], [SQUIRREL, 500, -155, 2, 14], [SQUIRREL, 800, -100, 2, 14], [SQUIRREL, -20, -198, 1, 14], [SQUIRREL, -100, -60, 1, 12], [SQUIRREL, 1225, 36, 2, 14],
+];
 
 // ---- geometry --------------------------------------------------------------------------------
 const D2R = Math.PI / 180;
@@ -67,7 +84,7 @@ const SPECIES = [
   },
   { // Canada goose
     body: [[-0.345, 0.350, 0, 0.030, 0.020, 0.028, 3], [-0.285, 0.350, 2, 0.070, 0.048, 0.064, 1], [-0.195, 0.350, 4, 0.106, 0.082, 0.098, 2], [-0.080, 0.354, 6, 0.126, 0.104, 0.122, 1], [0.040, 0.366, 10, 0.124, 0.108, 0.124, 3], [0.135, 0.390, 24, 0.103, 0.094, 0.112, 1]],
-    base: [0.195, 0.440, 58, 0.072], neck: [[0.2, 0.056, 1], [0.4, 0.043, 2], [0.6, 0.036, 0], [0.8, 0.032, 1]], top: [0.255, 0.735, 88, 0.0300],
+    base: [0.195, 0.440, 58, 0.069], neck: [[0.2, 0.049, 1], [0.4, 0.037, 2], [0.6, 0.032, 0], [0.8, 0.0295, 1]], top: [0.255, 0.735, 88, 0.0285],
     head: [[0.264, 0.762, 52, 0.0300, 0.0320, 0.0270, 2], [0.286, 0.776, 20, 0.0295, 0.0280, 0.0280, 0], [0.311, 0.773, 0, 0.0245, 0.0235, 0.0235, 1], [0.330, 0.765, -8, 0.0170, 0.0170, 0.0160, 0], [0.350, 0.760, -8, 0.0125, 0.0110, 0.0110, 1], [0.372, 0.755, -8, 0.0110, 0.0065, 0.0075, 0], [0.386, 0.751, -14, 0.0030, 0.0025, 0.0030, 3]],
     bill: 0.336, eye: [0.300, 0.780, 0.0055, 0.0262],
     hips: [0.005, 0.250, 0.060, 0.005, 0.250, 0.060], legBend: 0.030, foot: 0.020, legR: [0.034, 0.0085], toe: [0.090, 0.010, 0.045], web: 1,
@@ -84,8 +101,8 @@ const SPECIES = [
     tail: { f: -0.180, y: 0.213, len: 0.130, w0: 0.034, w1: [0.032, 0.100], drop: 0.018 },
   },
   { // house sparrow
-    body: [[-0.0470, 0.0500, 4, 0.0060, 0.0045, 0.0055, 3], [-0.0360, 0.0510, 8, 0.0135, 0.0100, 0.0125, 0], [-0.0180, 0.0540, 14, 0.0215, 0.0185, 0.0215, 2], [0.0000, 0.0595, 22, 0.0245, 0.0220, 0.0245, 3]],
-    base: [0.0155, 0.0690, 44, 0.0215], neck: [[0.5, 0.0183, 0]], top: [0.0255, 0.0815, 58, 0.0163],
+    body: [[-0.0470, 0.0500, 4, 0.0060, 0.0045, 0.0055, 3], [-0.0360, 0.0510, 8, 0.0135, 0.0100, 0.0125, 0], [-0.0180, 0.0535, 14, 0.0235, 0.0195, 0.0240, 2], [0.0000, 0.0590, 22, 0.0265, 0.0230, 0.0275, 3]],
+    base: [0.0155, 0.0690, 44, 0.0228], neck: [[0.5, 0.0183, 0]], top: [0.0255, 0.0815, 58, 0.0163],
     head: [[0.0295, 0.0875, 38, 0.0158, 0.0155, 0.0142, 2], [0.0365, 0.0905, 12, 0.0147, 0.0132, 0.0137, 0], [0.0430, 0.0895, 0, 0.0110, 0.0098, 0.0105, 1], [0.0470, 0.0880, -4, 0.0066, 0.0062, 0.0064, 0], [0.0545, 0.0862, -6, 0.0034, 0.0030, 0.0034, 1], [0.0600, 0.0845, -10, 0.0004, 0.0005, 0.0005, 3]],
     bill: 0.0475, eye: [0.0400, 0.0915, 0.0023, 0.0122],
     hips: [-0.002, 0.040, 0.010, -0.002, 0.040, 0.010], legBend: 0.009, foot: 0.004, legR: [0.0065, 0.0013], toe: [0.013, 0.0015, 0.006], web: 0,
@@ -93,10 +110,10 @@ const SPECIES = [
     tail: { f: -0.040, y: 0.0530, len: 0.058, w0: 0.0075, w1: [0.0085, 0.024], drop: 0.003 },
   },
   { // grey squirrel
-    body: [[-0.128, 0.052, 25, 0.010, 0.010, 0.010, 3], [-0.112, 0.060, 20, 0.029, 0.026, 0.028, 1], [-0.080, 0.068, 10, 0.041, 0.041, 0.040, 2], [-0.038, 0.069, 0, 0.038, 0.040, 0.037, 1], [0.008, 0.065, 2, 0.030, 0.031, 0.032, 3]],
+    body: [[-0.128, 0.052, 25, 0.010, 0.010, 0.010, 3], [-0.112, 0.060, 20, 0.029, 0.026, 0.028, 1], [-0.080, 0.070, 12, 0.042, 0.044, 0.042, 2], [-0.038, 0.074, 0, 0.038, 0.043, 0.040, 1], [0.008, 0.065, 2, 0.030, 0.031, 0.032, 3]],
     base: [0.042, 0.068, 16, 0.0265], neck: [[0.5, 0.0232, 0]], top: [0.066, 0.078, 26, 0.0215],
-    head: [[0.076, 0.083, 16, 0.0215, 0.0215, 0.0200, 2], [0.091, 0.085, -4, 0.0205, 0.0190, 0.0180, 0], [0.106, 0.080, -14, 0.0150, 0.0135, 0.0130, 1], [0.119, 0.075, -16, 0.0092, 0.0082, 0.0080, 0], [0.127, 0.072, -20, 0.0020, 0.0020, 0.0020, 3]],
-    bill: 0.1225, eye: [0.0960, 0.0880, 0.0044, 0.0178], ears: [0.080, 0.100, 0.013],
+    head: [[0.076, 0.083, 16, 0.0215, 0.0215, 0.0200, 2], [0.089, 0.085, -4, 0.0212, 0.0200, 0.0185, 0], [0.102, 0.081, -14, 0.0165, 0.0155, 0.0145, 1], [0.1125, 0.076, -18, 0.0108, 0.0092, 0.0095, 0], [0.1185, 0.0735, -20, 0.0045, 0.0045, 0.0045, 3]],
+    bill: 9, eye: [0.0945, 0.0885, 0.0046, 0.0184], ears: [0.079, 0.1015, 0.0165],
     hips: [-0.074, 0.056, 0.030, 0.022, 0.054, 0.022], legBend: 0.016, foot: -0.074, legR: [0.024, 0.0065], toe: [0.036, 0.006, 0.010], web: 0, four: 0.026,
     brush: [[-0.120, 0.058, 0.010], [-0.150, 0.064, 0.022], [-0.176, 0.096, 0.034], [-0.176, 0.140, 0.040], [-0.156, 0.180, 0.041], [-0.152, 0.216, 0.036], [-0.172, 0.240, 0.022], [-0.190, 0.248, 0.004]],
   },
@@ -171,16 +188,16 @@ function buildAnimal(si, lod) {
   const st = [];
   const o = {};
   for (const b of sp.body) st.push([...b.slice(0, 6), 0, b[6]]);
-  st.push([sp.base[0], sp.base[1], sp.base[2], sp.base[3], sp.base[3], sp.base[3] * 1.06, 0.0001, 1]);
-  for (const [w, r, l] of sp.neck) { neckRest(sp, w, o); st.push([o.f, o.y, Math.atan2(o.cy, o.cf) / D2R, r, r, r * 1.04, w, l]); }
+  st.push([sp.base[0], sp.base[1], sp.base[2], sp.base[3] * 1.06, sp.base[3] * 0.96, sp.base[3] * 1.12, 0.0001, 1]);
+  for (const [w, r, l] of sp.neck) { neckRest(sp, w, o); st.push([o.f, o.y, Math.atan2(o.cy, o.cf) / D2R, r, r, r * (1.04 + 0.14 * (1 - w)), w, l]); }
   st.push([sp.top[0], sp.top[1], sp.top[2], sp.top[3], sp.top[3], sp.top[3], 1, 2]);
   for (const h of sp.head) st.push([...h.slice(0, 6), 2, h[6]]);
   const rings = [];
   const steps = [];
-  if (lod === 0) { for (let i = 0; i < st.length - 1; i++) { steps.push(i); if (i < sp.body.length || i > sp.body.length + 1) steps.push(i + 0.5); } steps.push(st.length - 1); }
-  else st.forEach((s, i) => { if (s[7] >= lod) steps.push(i); });
+  if (lod === 0) { for (let i = 0; i < st.length - 1; i++) { steps.push(i, i + 0.5); } steps.push(st.length - 1); }
+  else st.forEach((s, i) => { if (s[7] >= lod) steps.push(i); if (lod === 1 && (i === sp.body.length - 1 || i === sp.body.length)) steps.push(i + 0.5); });
   for (const s of steps) {
-    const v = between(st, s), i = Math.floor(s), w = s === i ? st[i][6] : (st[i][6] + st[Math.min(st.length - 1, i + 1)][6]) / 2;
+    const v = between(st, s), i = Math.floor(s), w = s === i ? st[i][6] : i < sp.body.length ? 0 : (st[i][6] + st[Math.min(st.length - 1, i + 1)][6]) / 2;
     const r = { f: v[0], y: v[1], a: v[2] * D2R, rx: v[3], rt: v[4], rb: v[5], w };
     if (w > 0 && w < 1) { neckRest(sp, w, o); r.f = o.f; r.y = o.y; r.a = Math.atan2(o.cy, o.cf); }
     rings.push(r);
@@ -192,7 +209,7 @@ function buildAnimal(si, lod) {
       if (r.w > 0 && r.w < 1) {
         const c = Math.cos(r.a), s = Math.sin(r.a), df = p[2] - r.f, dy = p[1] - r.y;
         vert([p[0], -df * s + dy * c, r.w], [nn[0], -nn[2] * s + nn[1] * c, nn[2] * c + nn[1] * s], p, nn, PART.neck, MAT.plume, 0, r.w);
-      } else vert(p, nn, p, Z3, r.w >= 1 ? PART.head : PART.body, r.w >= 1 && r.f > sp.bill - 1e-4 && si !== SQUIRREL ? MAT.bill : MAT.plume, 0, r.w >= 1 ? 1 : 0);
+      } else vert(p, nn, p, Z3, r.w >= 1 ? PART.head : PART.body, MAT.plume, 0, r.w >= 1 ? 1 : 0);
     });
     for (const f of faces) tris.push(f.map((k) => k + base));
   }
@@ -236,7 +253,8 @@ function buildAnimal(si, lod) {
         const edge = smooth(0, 0.16, s), off = W.off * (edge * (0.7 + 0.5 * Math.sin(Math.PI * clamp(t * 1.05, 0, 1))) - (1 - edge) * 0.9);
         const th = lerp(lerp(W.top[0], W.top[1], s), s < 0.5 ? lerp(W.bot[0], W.bot[1], s * 2) : lerp(W.bot[1], W.bot[2], s * 2 - 1), t) * D2R;
         const rx = Math.max(b.rx, W.off * 3.4 * (1 - 0.55 * s)) + off, rt = Math.max(b.rt, W.off * 2.4) + off, rb = b.rb + off;
-        fold.push([side * Math.cos(th) * rx, b.y + Math.sin(th) * (th > 0 ? rt : rb) + past * W.off * 0.6, f]);
+        const T = sp.tail, onTail = smooth(0.05, 0.75, past) , ty = T.y - T.drop * clamp((T.f - f) / T.len, 0, 1) + W.off * (0.5 + 0.7 * (1 - t));
+        fold.push([side * lerp(Math.cos(th) * rx, T.w0 * lerp(0.15, 0.95, t), onTail), lerp(b.y + Math.sin(th) * (th > 0 ? rt : rb), ty, onTail), f]);
         const lead = curve(W.le, s), ch = curve(W.chord, s), x = s * W.span;
         open.push([side * (W.root[0] + x), W.root[1] + ch * 0.16 * Math.sin(Math.PI * (0.25 + 0.75 * t)) + 0.05 * W.span * Math.sin(Math.PI * s), lead - ch * (1 - t)]);
         uv.push([s, t]);
@@ -299,7 +317,7 @@ function buildAnimal(si, lod) {
     rs.forEach(([t, w]) => {
       for (let k = 0; k < M; k++) {
         const th = (k / M) * 2 * Math.PI, r = lerp(thin, thick, w), c = Math.cos(th), s = Math.sin(th);
-        vert([c * r, s * r * 1.15, t], [c, s, 0], [c * r, 0, 0], [0, 0, 0], PART.leg, w > 0.3 || sp.four ? MAT.plume : MAT.skin, side * (pair ? 2 : 1), 3, t);
+        vert([c * r, s * r * 1.15, t], [c, s, 0], [c * r, 0, 0], [0, 0, 0], PART.leg, MAT.plume, side * (pair ? 2 : 1), 3, t);
       }
     });
     for (let i = 0; i + 1 < rs.length; i++) for (let k = 0; k < M; k++) { const a = base + i * M + k, b = base + i * M + (k + 1) % M; tris.push([a, a + M, b + M], [a, b + M, b]); }
@@ -408,7 +426,7 @@ if (part == 1) {                                 // neck: a Bezier curve from th
   vec2 a = NECK0[sp].xy, d = t2.xy, r0 = NECK1[sp].xy;
   float Lr = NECK0[sp].w, L = max(length(d - a), 0.3 * Lr), k = 0.36 * max(L, 0.75 * Lr);
   vec2 d0 = vec2(cos(NECK0[sp].z), sin(NECK0[sp].z));
-  d0 = normalize(d0 + 0.95 * ((d - a) / L - (r0 - a) / Lr));
+  d0 = normalize(d0 + 0.7 * ((d - a) / L - (r0 - a) / Lr));
   float a1 = NECK1[sp].z + t5.w;
   vec2 d1 = vec2(cos(a1), sin(a1)), b = a + d0 * k, c = d - d1 * k;
   float w = position.z, u = 1.0 - w;
@@ -445,8 +463,9 @@ if (part == 1) {                                 // neck: a Bezier curve from th
   h = hip + rot2(h - hip, t1.x);
   float toeUp = clamp((ft.y) * 9.0, 0.0, 0.9);
   vec2 tk = h + rot2(vec2(-LEGS[sp].w * 1.1 - 0.35 * hip.y, 0.12 * hip.y), t1.x);
+  if (t3.x < 0.5) tk = h + vec2(0.0, 0.15 * hip.y);
   ft = mix(ft, tk, tuck);
-  float bend = LEGS[sp].z * (1.0 + 2.2 * clamp(ft.y / hip.y, 0.0, 1.0)) * (1.0 - tuck) * (fore ? 0.8 : 1.0);
+  float bend = LEGS[sp].z * (1.0 + (fore ? 0.9 : 2.2) * clamp(ft.y / hip.y, 0.0, 1.0)) * (1.0 - tuck) * (fore ? 0.8 : 1.0);
   vec2 mid = mix(h, ft, 0.52) + vec2(fore ? -bend : (sp == 4 ? bend : -bend), 0.0);
   float t = part == 6 ? 1.0 : position.z;
   vec2 a = t < 0.5 ? h : mid, b = t < 0.5 ? mid : ft, dd = normalize(b - a + vec2(0.0, -1e-5)), nn = vec2(-dd.y, dd.x);
@@ -536,7 +555,7 @@ vec3 paint(int part, int mat, int sp, float va, vec3 q, vec4 tex, bool front, ve
       float turn = nv * 2.2 + (y - 0.165) * 46.0 + 0.5 * soft + 0.7 * N.y;
       vec3 shot = mix(${hex(0x3f8a68)}, ${hex(0x85537f)}, 0.5 + 0.5 * sin(turn * 2.1));
       col = mix(col, shot * (0.62 + 0.75 * pow(1.0 - nv, 1.5)), ring * (va == 3.0 ? 0.25 : 0.72));
-      if (va == 3.0) col = mix(${hex(0xe4e2dc)}, col, edge(0.60, vnoise(q * 17.0 + rnd * 40.0), 0.03) * (rnd > 0.35 ? 1.0 : 0.0));
+      if (va == 3.0) col = mix(${hex(0xe4e2dc)}, col, edge(0.60, vnoise(q * 17.0 + 0.5 * vnoise(q * 60.0) + rnd * 40.0), 0.03) * (rnd > 0.35 ? 1.0 : 0.0));
       col *= 0.95 + 0.1 * soft;
     } else if (mat == 4) {
       // folded: pale coverts, two slanting bars, dark tips crossing over the tail
@@ -559,7 +578,7 @@ vec3 paint(int part, int mat, int sp, float va, vec3 q, vec4 tex, bool front, ve
       wide *= 1.0 - 0.3 * vane;
       if (!front) wide = mix(${hex(0xd4d7da)}, wide, 0.25 + 0.35 * edge(0.72, c, 0.08));
       col = mix(fold, wide, smoothstep(0.25, 0.7, open));
-      if (va == 3.0) col = mix(${hex(0xe8e6e0)}, col, edge(0.66, vnoise(vec3(u * 3.0, v * 2.0, tex.x * 2.0 + rnd * 40.0)), 0.03) * (rnd > 0.35 ? 1.0 : 0.0));
+      if (va == 3.0) col = mix(${hex(0xe8e6e0)}, col, edge(0.58, vnoise(q * 17.0 + 0.5 * vnoise(q * 60.0) + rnd * 40.0), 0.03) * (rnd > 0.35 ? 1.0 : 0.0));
     } else if (mat == 5) {
       col = mix(grey, bar, band(0.72, 0.93, u, 0.015));
       col *= 1.0 - 0.2 * smoothstep(0.8, 1.0, abs(fract(v * 6.0) * 2.0 - 1.0));
@@ -585,7 +604,7 @@ vec3 paint(int part, int mat, int sp, float va, vec3 q, vec4 tex, bool front, ve
       col = mix(col, white, band(-0.335, -0.285, f, 0.008) * edge(0.36, y, 0.01));                      // rump
       float line = 0.448 + 0.30 * (0.2 - f);
       if (part == 1 || part == 2 || f > 0.15) col = mix(col, black, edge(line + 0.004 * soft, y, 0.004));
-      if (part == 2) {
+      if (y > 0.70) {
         float strap = 1.0 - edge(0.0, length((vec2(f, y) - vec2(0.274, 0.766)) * mat2(0.86, 0.5, -0.5, 0.86) / vec2(0.0155, 0.030)) - 1.0, 0.06);
         col = mix(col, white, strap);
       }
@@ -635,7 +654,7 @@ vec3 paint(int part, int mat, int sp, float va, vec3 q, vec4 tex, bool front, ve
   } else if (sp == 3) {
     // ---- house sparrow: 0 male, 1 female ----
     bool male = va == 0.0;
-    vec3 back = male ? ${hex(0x8a5a37)} : ${hex(0x96805f)}, under = male ? ${hex(0xa9a49b)} : ${hex(0xb3a48e)}, streak = ${hex(0x33281f)}, chest = ${hex(0x7c4526)};
+    vec3 back = male ? ${hex(0x7d5a3c)} : ${hex(0x96805f)}, under = male ? ${hex(0xa9a49b)} : ${hex(0xb3a48e)}, streak = ${hex(0x33281f)}, chest = ${hex(0x6c4129)};
     if (mat == 0 && part != 5) {
       float up = smoothstep(0.058, 0.066, y - f * 0.25);
       float st = smoothstep(0.35, 0.85, sin(q.x * 1500.0)) * up * (1.0 - smoothstep(0.012, 0.024, f)) * (1.0 - smoothstep(0.3, 1.2, fwidth(q.x * 1500.0)));
@@ -682,18 +701,17 @@ vec3 paint(int part, int mat, int sp, float va, vec3 q, vec4 tex, bool front, ve
       col = mix(col, rust * 0.9, 0.22 * (1.0 - rim));
     } else {
       col = grey * grain;
-      float under = 1.0 - smoothstep(0.044, 0.056, y + 0.25 * (abs(q.x) - 0.02) + 0.006 * (fur2 - 0.5));
+      float line = mix(0.050, 0.0735, smoothstep(0.015, 0.085, f)), under = 1.0 - smoothstep(line - 0.005, line + 0.005, y + 0.25 * (abs(q.x) - 0.018) + 0.004 * (fur2 - 0.5));
       if (part == 5) { col = mix(col, rust * grain, v > 0.55 ? 0.55 : 0.15); }
       else if (part == 6) col = ${hex(0x9b8f80)} * grain;
       else {
-        if (part == 2) under = 1.0 - smoothstep(0.069, 0.0775, y + 0.25 * (f - 0.09) + 0.004 * (fur2 - 0.5));
         col = mix(col, rust * grain, 0.35 * band(0.05, 0.075, y, 0.012));
         col = mix(col, belly, under);
         if (part == 2) {
           col = mix(col, rust * grain * 1.1, 0.45 * smoothstep(0.085, 0.105, f) * (1.0 - under));
-          float ring = length((vec2(f, y) - vec2(0.0960, 0.0880)) / vec2(0.0085, 0.0072));
+          float ring = length((vec2(f, y) - vec2(0.0945, 0.0885)) / vec2(0.0085, 0.0074));
           col = mix(col, belly * 0.95, band(0.6, 1.0, ring, 0.12) * 0.7);
-          col = mix(col, ${hex(0x4a3834)}, edge(0.1242, f, 0.0007));
+          col = mix(col, ${hex(0x4a3834)}, edge(0.1155, f, 0.0007));
           if (tex.y > 1.2) col = mix(rust, grey, 0.5) * grain;
         }
       }
@@ -740,12 +758,15 @@ function createMaterial(uniforms) {
 varying vec3 vRest; varying vec4 vTex;
 flat varying vec4 vKind; flat varying vec3 vRnd; flat varying vec3 vLight; flat varying vec4 vNeckS;
 ${table('EYES', 'vec4', SPECIES.map((s) => s.eye))}
+${table('BILL', 'float', SPECIES.map((s) => [s.bill]))}
 ${hipsTable()}
 ${shadeTable()}
 ${table('HEAD', 'vec2', SPECIES.map((s) => [s.head[1][0] - s.top[0], s.head[0][3]]))}
 ${PAINT}`);
     rep('fragmentShader', '#include <normal_fragment_maps>', /* glsl */`
 int bPart = int(vKind.x + 0.5), bMat = int(vKind.y + 0.5), bSp = int(vKind.z + 0.5);
+if (bPart == 2 && bMat == 0 && vRest.z > BILL[bSp]) bMat = 1;
+if (bPart == 5 && bSp != 4 && vTex.z > 0.43) bMat = 3;
 float bGloss = 0.0;
 if (bPart == 7) { normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); diffuseColor.rgb = vec3(1.0); }
 else {
@@ -765,6 +786,7 @@ if (bPart == 7) {
   vec4 S = SHB[bSp]; vec2 hip = HIPS[bSp].xy;
   float cp = cos(pt), spn = sin(pt);
   vec2 b = S.xy - hip; b = hip + vec2(b.x * cp - b.y * spn, b.x * spn + b.y * cp);
+  gy = max(gy, 0.0);
   float soft = 0.16 + 0.10 * gy / S.w;
   float body = ovalShade(vRest, vec3(0.0, b.y, b.x), vec3(S.w, S.w * 0.88, S.z), pt, vLight, min(soft, 0.9));
   vec2 hd = vNeckS.xy, nb = vNeckS.zw, ax = hd - nb; float al = length(ax);
@@ -818,7 +840,13 @@ const segSide = (s, x, z) => (s[2] - s[0]) * (z - s[1]) - (s[3] - s[1]) * (x - s
 function groundAround(data, cx, cz, R) {
   const near = (list, pick) => {
     const out = [];
-    for (const e of list) { const p = e.pts; for (let i = 0; i + 3 < p.length; i += 2) { const s = [p[i], p[i + 1], p[i + 2], p[i + 3], ...pick(e)]; if (segDist(s, cx, cz) < R + s[4] + 6) out.push(s); } }
+    for (const e of list) {
+      const p = e.pts, m = R + e.w / 2 + 6;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        if (Math.min(p[i], p[i + 2]) > cx + m || Math.max(p[i], p[i + 2]) < cx - m || Math.min(p[i + 1], p[i + 3]) > cz + m || Math.max(p[i + 1], p[i + 3]) < cz - m) continue;
+        out.push([p[i], p[i + 1], p[i + 2], p[i + 3], ...pick(e)]);
+      }
+    }
     return out;
   };
   const roads = near(data.roads, (e) => [e.w / 2, WALKED.has(e.k) ? e.ns ?? 0 : 1]);
@@ -856,7 +884,7 @@ function buildPatch(sp, x, z, R, env) {
     if (water) { if (at(px + 2, pz) !== GROUND.water || at(px - 2, pz) !== GROUND.water || at(px, pz + 2) !== GROUND.water || at(px, pz - 2) !== GROUND.water) continue; }
     else {
       if (tr.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + r) || av.some((a) => Math.hypot(a.x - px, a.z - pz) < a.r + r)) continue;
-      if (collision && !collision.isFree(px, pz, r + (sp.bank ? SHORE_GAP : 0))) continue;
+      if (collision && !collision.isFree(px, pz, r + 0.1 + (sp.bank ? SHORE_GAP : 0))) continue;
       if (env.raised && env.raised(px, pz) !== 0) continue;
     }
     rough[j * n + i] = 1;
@@ -885,18 +913,19 @@ const deg = (a) => a * D2R;
 // neck angle at the head, body pitch] in the ground frame: f forward of the feet, angles in radians.
 const WAYS = [
   { step: 0.095, walk: [0.22, 0.42], lift: 0.022, bob: 0.024, room: 0.18, ground: [GROUND.pave], apart: 0.20, scare: 1.5, spread: 3.0, fly: 8, climb: 5.5, beat: [8.5, 6],
-    up: [0.083, 0.196, 0, deg(66), 0], low: [0.112, 0.050, deg(-74), deg(-48), deg(-19)], shy: [0.080, 0.212, 0, deg(76), deg(5)], doze: [0.070, 0.168, deg(-12), deg(50), deg(4)] },
+    up: [0.083, 0.196, 0, deg(66), 0], low: [0.116, 0.055, deg(-72), deg(-52), deg(-33)], shy: [0.080, 0.212, 0, deg(76), deg(5)], doze: [0.070, 0.168, deg(-12), deg(50), deg(4)] },
   { step: 0.24, walk: [0.16, 0.34], lift: 0.05, bob: 0.012, room: 0.45, ground: [GROUND.grass], bank: true, apart: 0.85, scare: 3.2, spread: 6.5,
-    up: [0.255, 0.735, 0, deg(88), 0], low: [0.375, 0.120, deg(-64), deg(-74), deg(-9)], shy: [0.235, 0.775, deg(4), deg(92), deg(3)], hiss: [0.440, 0.430, deg(-6), deg(8), deg(-6)], doze: [0.200, 0.560, deg(-14), deg(70), 0] },
+    up: [0.255, 0.735, 0, deg(88), 0], low: [0.385, 0.122, deg(-62), deg(-72), deg(-15)], shy: [0.235, 0.775, deg(4), deg(92), deg(3)], hiss: [0.440, 0.430, deg(-6), deg(8), deg(-6)], doze: [0.200, 0.560, deg(-14), deg(70), 0] },
   { step: 0.13, walk: [0.2, 0.4], lift: 0.03, bob: 0, room: 0.4, ground: [GROUND.grass, GROUND.pave], bank: true, apart: 0.6, scare: 2.4, spread: 5, fly: 9, climb: 7, beat: [4, 3.2],
-    up: [0.140, 0.318, 0, deg(66), 0], low: [0.205, 0.105, deg(-60), deg(-42), deg(-16)], shy: [0.135, 0.345, 0, deg(78), deg(4)], doze: [0.115, 0.290, deg(-8), deg(50), deg(2)] },
+    up: [0.140, 0.318, 0, deg(66), 0], low: [0.205, 0.108, deg(-58), deg(-48), deg(-28)], shy: [0.135, 0.345, 0, deg(78), deg(4)], doze: [0.115, 0.290, deg(-8), deg(50), deg(2)] },
   { step: 0.03, walk: [0.55, 0.8], lift: 0.004, bob: 0, room: 0.12, ground: [GROUND.pave, GROUND.grass], apart: 0.12, scare: 1.7, spread: 1.7, fly: 7.5, climb: 2.4, beat: [15, 12],
-    up: [0.0255, 0.0815, 0, deg(58), 0], low: [0.0360, 0.0345, deg(-62), deg(-40), deg(-34)], shy: [0.0230, 0.0880, deg(4), deg(66), deg(9)], doze: [0.0220, 0.0740, deg(-5), deg(50), deg(6)] },
+    up: [0.0255, 0.0815, 0, deg(58), 0], low: [0.0370, 0.0365, deg(-60), deg(-44), deg(-42)], shy: [0.0230, 0.0880, deg(4), deg(66), deg(9)], doze: [0.0220, 0.0740, deg(-5), deg(50), deg(6)] },
   { step: 0.12, walk: [0.9, 1.5], lift: 0.03, bob: 0, room: 0.25, ground: [GROUND.grass], apart: 0.8, scare: 4.5, spread: 8,
     up: [0.066, 0.080, 0, deg(26), 0], low: [0.066, 0.054, deg(-34), deg(-14), deg(-5)], shy: [0.006, 0.205, deg(2), deg(68), deg(58)], doze: [0.066, 0.078, 0, deg(26), 0] },
 ];
 const SWIM = { ...WAYS[GOOSE], ground: [GROUND.water], water: true, bank: false, room: 0.5, walk: [0.15, 0.35] };
 const SIT_DROP = [0.03, 0.205, 0.08, 0.012, 0]; // how far the body sinks when it rests on the ground
+const STANCE = [0.012, 0.02, 0, 0.010, 0.006];    // and when it stands: knees bent
 const AFLOAT = 0.275;                           // m a floating goose sits lower than it stands
 
 const CH = 10; // eased pose channels: head f, y, pitch, neck angle, yaw, body pitch, wings open, tail fan, legs tucked, drop
@@ -1043,7 +1072,7 @@ export function createBirds(ctx, extra = {}) {
   const scale2 = (v) => v * 1.5;
 
   function walkTo(i, s, x, z) {
-    state[i] = S.walk; tx[i] = x; tz[i] = z; left[i] = 12;
+    state[i] = S.walk; tx[i] = x; tz[i] = z; left[i] = s.kind === PIGEON ? 1.5 + rnd() * 4 : 12;
     speedWant[i] = lerp(s.way.walk[0], s.way.walk[1], rnd());
   }
   /** What next, for an animal nobody disturbs. */
@@ -1247,7 +1276,7 @@ export function createBirds(ctx, extra = {}) {
       }
       if (asleep) { mixPose(W.up, W.doze, 1); yaw = (rand[i] - 0.5) * 0.7; }
       if (st === S.sit && kind !== SQUIRREL) { drop = SIT_DROP[kind]; tuck = 1; if (!asleep) { HP[0] -= 0.02; HP[1] -= 0.05; } }
-      if (asleep && kind !== GOOSE) drop = SIT_DROP[kind] * 0.35;
+      if (drop === 0) drop = STANCE[kind] + (asleep ? SIT_DROP[kind] * 0.35 : 0);
       if (s.swim) { drop = AFLOAT - 0.012 * Math.sin(time * 1.3 + rand[i] * 20); tuck = 1; HP[4] += 0.02 * Math.sin(time * 1.1 + rand[i] * 9); }
       roll[i] = 0;
       // ---- feet ----
@@ -1261,7 +1290,7 @@ export function createBirds(ctx, extra = {}) {
         HP[4] += 0.16 * Math.sin(g * TAU + 1.4) * run; HP[2] -= 0;
         fan = clamp(run * 1.2, 0, 1); a1 = 0.03 * Math.sin(time * 2.1 + rand[i] * 9); a2 = -0.02 * Math.sin(time * 5) * (1 - run);
         lf += SPc.foot; rf += SPc.four;
-        if (st === S.sit) { rf = lerp(rf, 0.018, smooth(0.5, 1, ch[c + 5])); ry = 0.128 * smooth(0.1, 0.95, ch[c + 5]); }
+        if (st === S.sit) { const up = fresh[i] ? HP[4] : ch[c + 5]; rf = lerp(rf, 0.026, smooth(0.4, 1, up)); ry = 0.158 * smooth(0.1, 0.95, up); }
         if (st === S.climb) { climb = vy[i] > 0.01 || age[i] < left[i] ? Math.PI / 2 : 0; if (age[i] >= left[i]) { climb = -Math.PI / 2; } HP[4] = 0; HP[2] = 0; drop = 0; }
       } else if (tuck < 0.5) {
         const A = W.step * strideOf(sp[i], kind) * mv;
