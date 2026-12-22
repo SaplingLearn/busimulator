@@ -273,7 +273,7 @@ export async function createSite() {
   /** Is a disc of radius r clear of claims and of what the game stands there? on: the surfaces it must lie on
    *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things; ground: true to ignore claims. */
   S.free = (x, z, r, { on = null, over = false, ground = false } = {}) => {
-    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
+    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
     return (ground || !clash(claimGrid, x, z, r)) && (over || !clash(fixed(), x, z, r));
   };
   /** Take a disc of ground for part `id`. false when it is not free. `item` is kept for S.claimed(id). */

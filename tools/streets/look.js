@@ -17,8 +17,8 @@ window.sheet = async ({ data, shots, cols, w, h, context = [], title }) => {
     const params = new URLSearchParams(`hour=${hour}&t=0&view=street`), clock = createClock(params, () => 0);
     const ctx = { scene: s, camera, renderer, params, clock, focus: new THREE.Vector3() };
     const dn = createDayNight(ctx); clock.update(0);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial());
-    ground.receiveShadow = true;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 100, 100).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial());
+    ground.receiveShadow = true; // (in small squares: software drawing misplaces the depth of large triangles)
     const tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'look', far: 1e4, capacity: 1e6 });
     const lamp = new THREE.PointLight(0xffd9a8, 0, 30, 2);
     s.add(ground, tier, lamp);
