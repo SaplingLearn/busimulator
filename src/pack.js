@@ -15,7 +15,7 @@
 //   'index'  a triangle list: how far each index is below the next vertex never used before
 //   'raw'    as it is
 
-const TYPES = { Float32Array, Uint32Array, Int32Array, Uint16Array, Int16Array, Uint8Array, Int8Array };
+const TYPES = { Float64Array, Float32Array, Uint32Array, Int32Array, Uint16Array, Int16Array, Uint8Array, Int8Array, Uint8ClampedArray };
 const WORDS = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array };
 
 function split(words, k) { // rows of k words -> columns, differences, byte planes
@@ -103,7 +103,8 @@ export function encodePack(meta, arrays) {
         if (array[i] === hi) hi++;
       }
       body = planes(d);
-    } else body = split(new WORDS[w](array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength)), k);
+    } else if (w === 8) body = split(new Uint32Array(array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength)), k * 2);
+    else body = split(new WORDS[w](array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength)), k);
     heads.push({ name, type: array.constructor.name, n: array.length, k, how, q, mesh, rows });
     bodies.push(body);
   }
@@ -117,6 +118,18 @@ export function encodePack(meta, arrays) {
   let o = 8 + head.length;
   for (const b of bodies) { out.set(b, o); o += b.length; }
   return out;
+}
+
+/** Several packs in one file: each with its length before it. */
+export function joinPacks(packs) {
+  const out = new Uint8Array(packs.reduce((n, p) => n + 4 + p.length, 0)), view = new DataView(out.buffer);
+  let o = 0;
+  for (const p of packs) { view.setUint32(o, p.length, true); out.set(p, o + 4); o += 4 + p.length; }
+  return out;
+}
+export function* packsOf(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  for (let o = 0; o < bytes.length;) { const n = view.getUint32(o, true); yield bytes.subarray(o + 4, o + 4 + n); o += 4 + n; }
 }
 
 export const isPack = (b) => b.length > 8 && b[0] === 0x57 && b[1] === 0x50 && b[2] === 0x4b && b[3] === 0x31;
@@ -166,7 +179,8 @@ export function decodePack(bytes) {
         if (d === 0) hi++;
       }
       out[name] = a;
-    } else out[name] = new T(join(body, WORDS[w], n, k).buffer);
+    } else if (w === 8) out[name] = new T(join(body, Uint32Array, n * 2, k * 2).buffer);
+    else out[name] = new T(join(body, WORDS[w], n, k).buffer);
   }
   return { meta, arrays: out };
 }

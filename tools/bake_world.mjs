@@ -2,27 +2,32 @@
 //
 //   node tools/bake_world.mjs <outdir>     (vite does this by itself: tools/vite-world.mjs)
 //
-// Runs the game's own loaders (src/buildings.js, src/ground.js) under node on the files of public/
-// and writes their results, cut into cells and ready for the graphics card:
-//   near.bin     the buildings' silhouettes, the flat ground, the trees, what the walls' numbers were
-//                worked out with (src/building-surface.js)
-//   detail.bin   the buildings' detail tier
-//   atlas.png    the facade atlas, taken out of the glb
-// Format: src/pack.js. Read by src/world-pack.js, which falls back to the loaders when a file is missing.
+// Writes, cut into cells and ready for the graphics card:
+//   first.bin, later.bin   what the systems wrapped in baked() (src/baked.js): this file runs the game's own
+//                start (src/world-start.js) under node and keeps every value. `first`: asked for before
+//                the player can walk. Nothing about any one system is written down here.
+//   near.bin     the buildings' silhouettes, and what the walls' numbers were worked out with
+//                (src/building-surface.js); detail.bin their detail tier; atlas.png the facade atlas,
+//                taken out of the glb. These have their own way because the glb is not needed at all then
+//   inputs.json  every file and every module this depended on, with its hash
+// Format: src/pack.js. Read by src/world-pack.js.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import { files, installShims, read as readPublic } from './world-shims.mjs';
 import { decodeDetail, mergeBuildings } from '../src/buildings.js';
 import { freezeWalls, indexWalls, setSurfaceTables } from '../src/building-surface.js';
-import { buildGround } from '../src/ground.js';
-import { transitRailIds } from '../src/transit.js';
-import { encodePack } from '../src/pack.js';
-import { mergeTrees } from '../src/trees-merge.js';
+import { encodePack, joinPacks } from '../src/pack.js';
+import { encodeValues } from '../src/values.js';
+import { recordBaked } from '../src/baked.js';
+import { startFirst, startRest } from '../src/world-start.js';
+import { loadCollision } from '../src/collision.js';
+import { createObstacles } from '../src/obstacles.js';
 
-const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const read = (f) => fs.readFileSync(path.join(PUBLIC, f));
+const read = (f) => readPublic(f) ?? (() => { throw new Error(`no public/${f}`); })();
 const inflate = (b) => new Uint8Array(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
 
 /** The glb as three.js's loader would hand it over (the generator's subset: one node, no extensions). */
@@ -75,7 +80,7 @@ function putBatch(batch, key, arrays, { wide = false } = {}) {
   const f = batch.freeze(), attributes = {};
   if (f.index) arrays.push({ name: `${key}.index`, array: f.index, how: 'index' }); // first: the positions are guessed from it
   for (let [k, a] of Object.entries(f.attributes)) {
-    if (k === 'normal' && !wide) { // four numbers, so that every vertex starts on four bytes
+    if (k === 'normal') { // four numbers, so that every vertex starts on four bytes
       const n = a.array.length / 3, four = new Int16Array(n * 4);
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) four[i * 4 + c] = Math.round(a.array[i * 3 + c] * 32767);
       a = { array: four, itemSize: 4, normalized: true };
@@ -91,8 +96,7 @@ function putBatch(batch, key, arrays, { wide = false } = {}) {
 }
 const pack = (out, name, meta, arrays) => fs.writeFileSync(path.join(out, name), zlib.gzipSync(encodePack(meta, arrays), { level: 9 }));
 
-export function bakeWorld(out) {
-  fs.mkdirSync(out, { recursive: true });
+function bakeBuildings(out) {
   // ---- buildings, in the order the game would: silhouette, then detail (the walls' angles depend on it)
   setSurfaceTables(inflate(read('models/facade-surface.bin')));
   indexWalls(JSON.parse(read('data/building-footprints.json')));
@@ -105,42 +109,91 @@ export function bakeWorld(out) {
   const putAngles = (list, to) => to.push({ name: 'angle.keys', array: Int32Array.from(list, (a) => a[0]) }, { name: 'angle.values', array: new Uint32Array(Float64Array.from(list, (a) => a[1]).buffer), k: 2 });
   putAngles(walls.angles, arrays);
 
-  // ---- the ground and its trees
-  const ground = buildGround(JSON.parse(read('data/ground.json')), JSON.parse(read('data/river.json')), { omitRails: transitRailIds });
-  meta.groundStats = ground.stats;
-  meta.ground = {};
-  for (const b of ground.group.children) if (b.freeze) meta.ground[b.name] = putBatch(b, b.name, arrays, { wide: true });
-  // the trees' vertices are made by the worker, from the plan: check that it makes the same ones
-  const { cells, units, trunkColor } = ground.group.getObjectByName('trees').userData.recipe;
-  const order = Uint16Array.from(cells.flat()), counts = Uint16Array.from(cells, (c) => c.length);
-  const made = mergeTrees(ground.treePlan, order, counts, units, trunkColor);
-  for (const k of ['position', 'normal', 'color']) {
-    const i = arrays.findIndex((a) => a.name === `trees.${k}`), was = arrays[i].array, w = was.length / 3, n = made[k].length / w, unit = k === 'normal' ? 32767 : 1;
-    if (made[k].length !== w * n) throw new Error('trees: wrong number of vertices');
-    for (let v = 0; v < w; v++) for (let c = 0; c < 3; c++) if (Math.abs(made[k][v * n + c] / unit - was[v * 3 + c]) > 2e-4) throw new Error(`trees: ${k} of vertex ${v} differs`);
-    arrays.splice(i, 1);
-  }
-  meta.ground.trees.attributes.normal = { itemSize: 4, normalized: true };
-  meta.trees = { trunkColor };
-  arrays.push({ name: 'trees.order', array: order }, { name: 'trees.cells', array: counts });
-  for (const [k, a] of Object.entries(units)) arrays.push({ name: `trees.unit.${k}`, array: a, how: 'raw' });
-  meta.plan = Object.keys(ground.treePlan).filter((k) => ArrayBuffer.isView(ground.treePlan[k]));
-  for (const k of meta.plan) arrays.push({ name: `plan.${k}`, array: ground.treePlan[k], k: k === 'color' ? 3 : 1 });
   pack(out, 'near.bin', meta, arrays);
   fs.writeFileSync(path.join(out, 'atlas.png'), image);
 
   // ---- the detail tier
-  const fine = [], file = path.join(PUBLIC, 'models/buildings-charles-river-detail.bin');
-  if (fs.existsSync(file)) {
-    const had = walls.angles.length, d = mergeBuildings(decodeDetail(inflate(fs.readFileSync(file)), atlas), { chunked: true, materials: near.materials });
+  const fine = [], file = readPublic('models/buildings-charles-river-detail.bin');
+  if (file) {
+    const had = walls.angles.length, d = mergeBuildings(decodeDetail(inflate(file), atlas), { chunked: true, materials: near.materials });
     const fineMeta = { stats: d.stats, buildings: d.detail.map((b, i) => putBatch(b, `d${i}`, fine)) };
     putAngles(freezeWalls().angles.slice(had), fine);
     pack(out, 'detail.bin', fineMeta, fine);
   }
 }
+
+// ---- the values of src/baked.js ------------------------------------------------------------------------
+const size = (b) => zlib.deflateRawSync(b, { level: 1 }).length;
+/** The way to store an array (src/pack.js) that zips best: tried, not guessed. */
+function cheapest(entry, arrays) {
+  const ways = [{ ...entry }];
+  if (!entry.k) ways.push({ ...entry, k: 2 });
+  if (entry.k > 1 && entry.array.BYTES_PER_ELEMENT <= 4) ways.push({ ...entry, how: 'rows' });
+  if (entry.mesh) ways.push({ ...entry, how: 'guess' });
+  if (entry.array instanceof Uint32Array && !entry.k) ways.push({ ...entry, how: 'index' });
+  let best = null, least = Infinity;
+  for (const w of ways) {
+    if ((w.array.length % (w.k ?? 1)) !== 0) continue;
+    let n;
+    try { n = size(encodePack({}, w.mesh && w.how === 'guess' ? [arrays.find((a) => a.name === w.mesh), w] : [w])); } catch { continue; } // not every way takes every array
+    if (w.how === 'guess') n -= size(encodePack({}, [arrays.find((a) => a.name === w.mesh)]));
+    if (n < least) { least = n; best = w; }
+  }
+  return best;
+}
+export function valuePack(name, value) {
+  const { tree, arrays } = encodeValues(value, name);
+  return encodePack({ name, tree }, arrays.map((a) => cheapest(a, arrays)));
+}
+
+/**
+ * The game's own start, with nobody watching. onValue(name, value, first) for each baked value.
+ * `vary`: another seed, hour and time, to see that no value depends on them (tools/test_world.mjs).
+ */
+export async function playStart(onValue, { vary = false, use = null } = {}) {
+  installShims();
+  const params = new URLSearchParams(vary ? 'seed=7&hour=22' : ''), group = () => new THREE.Group();
+  const ctx = {
+    THREE, params, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 6000), canvas: null, frame: {}, player: null,
+    renderer: { shadowMap: { enabled: true }, capabilities: { maxTextureSize: 4096 } },
+    clock: { seconds: vary ? 5000 : 40, hours: vary ? 22 : 13, night: vary ? 1 : 0 }, focus: new THREE.Vector3(), frustum: new THREE.Frustum(), obstacles: createObstacles(),
+    dayNight: { adopt() {} }, culling: { manage() {}, tunables: { bands: {} }, sphereVisible: () => true },
+  };
+  const inside = new AsyncLocalStorage(), names = new Set(); // inside: a value asked for while another is made
+  let first = true;
+  recordBaked((name, make) => {
+    if (names.has(name)) throw new Error(`baked '${name}': the name is used twice`);
+    names.add(name);
+    if (use) return use(name, make);
+    const now = first && !inside.getStore(), value = inside.run(true, make);
+    const keep = (v) => { onValue(name, v, now); return v; }; // at once: whoever asked may change it
+    return typeof value?.then === 'function' ? value.then(keep) : keep(value);
+  });
+  const info = console.info; console.info = () => {};
+  try {
+    await startFirst(ctx, { buildings: async () => ({ group: group(), detail: [], loadTiers: async () => {} }), collision: loadCollision, props: async () => ({ group: group() }) });
+    first = false;
+    for await (const [name, system] of startRest(ctx)) void name, void system;
+  } finally { console.info = info; recordBaked(null); }
+  return ctx;
+}
+
+export async function bakeWorld(out) {
+  fs.mkdirSync(out, { recursive: true });
+  bakeBuildings(out);
+  const packs = { first: [], later: [] }, sizes = [];
+  await playStart((name, value, first) => {
+    const p = valuePack(name, value);
+    packs[first ? 'first' : 'later'].push(p);
+    sizes.push(`${name} ${Math.round(zlib.gzipSync(p).length / 1024)}`);
+  });
+  for (const [name, list] of Object.entries(packs)) fs.writeFileSync(path.join(out, `${name}.bin`), zlib.gzipSync(joinPacks(list), { level: 9 }));
+  return { files, sizes };
+}
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const t0 = performance.now(), out = process.argv[2];
   if (!out) throw new Error('usage: node tools/bake_world.mjs <outdir>');
-  bakeWorld(out);
-  console.log(`world baked in ${Math.round(performance.now() - t0)} ms: ${fs.readdirSync(out).map((f) => `${f} ${Math.round(fs.statSync(path.join(out, f)).size / 1024)} KB`).join(', ')}`);
+  const { files: used, sizes } = await bakeWorld(out);
+  fs.writeFileSync(path.join(out, 'inputs.json'), JSON.stringify(used));
+  console.log(`world baked in ${Math.round(performance.now() - t0)} ms: ${fs.readdirSync(out).filter((f) => f !== 'inputs.json').map((f) => `${f} ${Math.round(fs.statSync(path.join(out, f)).size / 1024)} KB`).join(', ')}\n  values, KB: ${sizes.join(', ')}`);
 }

@@ -146,45 +146,26 @@ export function trainBoxes(trains, layout, out, cutoff = 40) {
   return out;
 }
 
-export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC }) {
-  const T = tunables;
-  const lanes = net.lanes, NL = lanes.length;
-  const crossings = net.crossings;
-  let rand = mulberry(seed);
-
-  // ---- static lane data ------------------------------------------------------------------------
-  const throughSet = new Set(T.throughClasses);
-  const layerOf = new Int8Array(NL);
-  for (const l of lanes) layerOf[l.id] = l.layer;
-  const isThrough = new Uint8Array(NL), closed = new Uint8Array(NL), isConn = new Uint8Array(NL);
-  const bbox = new Float32Array(NL * 4);
+const NO_STOP = { s: 0, control: 'priority', signal: -1, phase: -1, crossings: [], yieldCrossings: [] };
+function laneBoxes(lanes) {
+  const bbox = new Float32Array(lanes.length * 4);
   for (const l of lanes) {
-    isConn[l.id] = l.kind === 'connector' ? 1 : 0;
-    isThrough[l.id] = throughSet.has(l.cls) ? 1 : 0;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let k = 0; k < l.pts.length; k += 2) { x0 = Math.min(x0, l.pts[k]); x1 = Math.max(x1, l.pts[k]); z0 = Math.min(z0, l.pts[k + 1]); z1 = Math.max(z1, l.pts[k + 1]); }
     bbox.set([x0, z0, x1, z1], l.id * 4);
   }
+  return bbox;
+}
 
-  const badTurn = new Uint8Array(NL); // (kept for route weights; the re-baked network needs no filters)
-
-  // connector conflicts (same node, different source lanes): crossing paths and merges
-  const railLane = new Uint8Array(NL);
-  for (const c of crossings) if (c.rail && c.road) for (const l of c.lanes) railLane[l] = 1;
-  for (const l of lanes) if (l.stop && l.stop.control === 'rail') railLane[l.id] = 1;
-  // rail-controlled lanes: how far before the lane's start the reservation crossing begins
-  const railPre = new Float32Array(NL);
-  for (const l of lanes) {
-    if (!l.stop || l.stop.control !== 'rail') continue;
-    const c = crossings[l.stop.crossings.find((cc) => crossings[cc]?.rail && crossings[cc]?.road) ?? -1];
-    if (!c) continue;
-    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, LL = Math.hypot(ex, ez) || 1;
-    const al = (px, pz) => ((px - ax) * ex + (pz - az) * ez) / LL;
-    const a0 = al(l.pts[0], l.pts[1]), a1 = al(l.pts[l.pts.length - 2], l.pts[l.pts.length - 1]);
-    railPre[l.id] = Math.max(0.01, (a1 >= a0 ? a0 : LL - a0) + 0.8);
-  }
+/**
+ * What the lanes have to do with each other: which cross, merge or run side by side, where a vehicle
+ * must decide, where crosswalks lie on them. Depends on the road network alone; the slowest part of the
+ * start, so src/traffic.js has it baked (src/baked.js). Plain data.
+ */
+export function prepareLanes(net) {
+  const lanes = net.lanes, NL = lanes.length, crossings = net.crossings;
+  const bbox = laneBoxes(lanes);
   const risky = new Uint8Array(NL), sepSet = new Set();
-  const separated = (a, b) => sepSet.size > 0 && sepSet.has(a * NL + b);
   const tangent = (l, ss) => { const o = net.sampleLane(l, ss, {}); return [-Math.sin(o.heading), -Math.cos(o.heading)]; };
   const confK = [], confX = [];
   const confStart = new Int32Array(NL + 1), confList = [], confSA = [], confSB = [], confMerge = [];
@@ -286,7 +267,6 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   // where each lane's vehicles must decide: its stop line, or (no stop line but the connectors after
   // it cross or merge with others) its end, treated as an implicit priority junction
   const stopPos = new Float32Array(NL).fill(-1);
-  const NO_STOP = { s: 0, control: 'priority', signal: -1, phase: -1, crossings: [], yieldCrossings: [] };
   for (const l of lanes) {
     if (l.stop) {
       // a stop line drawn where the lane already runs beside another (a ramp ending at the
@@ -367,6 +347,45 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     return out;
   }
 
+  return { risky, sepSet, confK, confX, confStart, confList, confSA, confSB, confMerge, stopPos, divLen, xwStart, xwS };
+}
+
+export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, prepared = prepareLanes(net) }) {
+  const T = tunables;
+  const lanes = net.lanes, NL = lanes.length;
+  const crossings = net.crossings;
+  let rand = mulberry(seed);
+
+  // ---- static lane data ------------------------------------------------------------------------
+  const throughSet = new Set(T.throughClasses);
+  const layerOf = new Int8Array(NL);
+  for (const l of lanes) layerOf[l.id] = l.layer;
+  const isThrough = new Uint8Array(NL), closed = new Uint8Array(NL), isConn = new Uint8Array(NL);
+  const bbox = laneBoxes(lanes);
+  for (const l of lanes) {
+    isConn[l.id] = l.kind === 'connector' ? 1 : 0;
+    isThrough[l.id] = throughSet.has(l.cls) ? 1 : 0;
+  }
+
+  const badTurn = new Uint8Array(NL); // (kept for route weights; the re-baked network needs no filters)
+
+  // connector conflicts (same node, different source lanes): crossing paths and merges
+  const railLane = new Uint8Array(NL);
+  for (const c of crossings) if (c.rail && c.road) for (const l of c.lanes) railLane[l] = 1;
+  for (const l of lanes) if (l.stop && l.stop.control === 'rail') railLane[l.id] = 1;
+  // rail-controlled lanes: how far before the lane's start the reservation crossing begins
+  const railPre = new Float32Array(NL);
+  for (const l of lanes) {
+    if (!l.stop || l.stop.control !== 'rail') continue;
+    const c = crossings[l.stop.crossings.find((cc) => crossings[cc]?.rail && crossings[cc]?.road) ?? -1];
+    if (!c) continue;
+    const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, LL = Math.hypot(ex, ez) || 1;
+    const al = (px, pz) => ((px - ax) * ex + (pz - az) * ez) / LL;
+    const a0 = al(l.pts[0], l.pts[1]), a1 = al(l.pts[l.pts.length - 2], l.pts[l.pts.length - 1]);
+    railPre[l.id] = Math.max(0.01, (a1 >= a0 ? a0 : LL - a0) + 0.8);
+  }
+  const { risky, sepSet, confK, confX, confStart, confList, confSA, confSB, confMerge, stopPos, divLen, xwStart, xwS } = prepared;
+  const separated = (a, b) => sepSet.size > 0 && sepSet.has(a * NL + b);
   // neighbouring lanes of the same road and direction between the same two nodes (lane changes)
   const leftOf = new Int32Array(NL).fill(-1), rightOf = new Int32Array(NL).fill(-1);
   {

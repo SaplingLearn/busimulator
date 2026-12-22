@@ -224,19 +224,24 @@ export class CloseTier extends THREE.Group {
   /**
    * @param {ReturnType<typeof parseClose>} pack
    * @param {{ plain: THREE.Material, atlas: THREE.Material }} materials  those of the other tiers
-   * @param {(geometry, ranges) => void} addAttributes  addVertexAttributes of buildings.js
+   * @param {(geometry, ranges) => void} addAttributes  addVertexAttributes of buildings.js. A range is
+   *        [first vertex, count, source material, undefined, index of the run in the pack]
+   * @param {{ name?: string, kind?: string, far?: number } & Partial<typeof CLOSE>} options  another tier of
+   *        the same make (src/streets.js): its name, its band in culling.js, any of CLOSE's numbers
    */
-  constructor(pack, materials, addAttributes) {
+  constructor(pack, materials, addAttributes, options = {}) {
     super();
-    this.name = 'buildings-close';
+    const { name = 'buildings-close', kind = 'building-close', far = CLOSE_FAR, ...numbers } = options;
+    const T = this.tune = { ...CLOSE, ...numbers };
+    this.name = name;
     this.matrixAutoUpdate = false;
     this.pack = pack;
-    this.far = CLOSE_FAR;
+    this.far = far;
     const n = pack.cells;
     const total = pack.quads.map((q) => q.reduce((s, v) => s + Math.ceil(v / PAGE) * PAGE, 0));
     this.batches = [materials.plain, materials.atlas].map((m, t) => {
       if (!total[t] || !m) return null;
-      const b = new CloseBatch(Math.min(CLOSE.capacity, total[t]), n, m, t === 1, addAttributes, `${m.name}-close`);
+      const b = new CloseBatch(Math.min(T.capacity, total[t]), n, m, t === 1, addAttributes, `${m.name}-close`);
       this.add(b);
       return b;
     });
@@ -245,7 +250,7 @@ export class CloseTier extends THREE.Group {
     for (let c = 0; c < n; c++) tris[c] = 2 * (pack.quads[0][c] + pack.quads[1][c]);
     this.chunks = {
       count: n, box: pack.box, sub: null, tris,
-      near: new Float32Array(n), far: new Float32Array(n).fill(CLOSE_FAR), kind: new Array(n).fill('building-close'),
+      near: new Float32Array(n), far: new Float32Array(n).fill(far), kind: new Array(n).fill(kind),
       occluder: new Uint8Array(n), main: new Uint8Array(n).fill(1), shadow: new Uint8Array(n), managed: false, camera: null,
     };
     this.isCellTable = true; // findChunkedBatches (chunks.js)
@@ -268,12 +273,12 @@ export class CloseTier extends THREE.Group {
     this.far = far;
     const cam = this.cam.setFromMatrixPosition(camera.matrixWorld);
     const x = cam.x, y = cam.y, z = cam.z;
-    const jump = !(cam.distanceToSquared(this.last) < CLOSE.jump * CLOSE.jump);
+    const jump = !(cam.distanceToSquared(this.last) < this.tune.jump * this.tune.jump);
     this.last.copy(cam);
     if (jump) N.jumps++;
 
-    const on = jump ? far : far - CLOSE.hysteresis, off = jump ? far : far + CLOSE.hysteresis;
-    const keep = far + CLOSE.keep, load = far + CLOSE.preload;
+    const on = jump ? far : far - this.tune.hysteresis, off = jump ? far : far + this.tune.hysteresis;
+    const keep = far + this.tune.keep, load = far + this.tune.preload;
     let waiting = 0;
     for (let c = 0, o = 0; c < n; c++, o += 6) {
       const ex = Math.max(box[o] - x, 0, x - box[o + 3]);
@@ -285,7 +290,7 @@ export class CloseTier extends THREE.Group {
     }
 
     if (waiting || this.job.cell >= 0) {
-      const until = jump ? Infinity : t0 + CLOSE.budgetMs, most = N.decoded + (jump ? Infinity : CLOSE.budgetQuads);
+      const until = jump ? Infinity : t0 + this.tune.budgetMs, most = N.decoded + (jump ? Infinity : this.tune.budgetQuads);
       while (N.decoded < most && (this.job.cell >= 0 || this._next(jump ? far : load))) {
         this._decode(jump ? 1 << 30 : PAGE);
         if (performance.now() >= until) break;
@@ -293,7 +298,7 @@ export class CloseTier extends THREE.Group {
     }
 
     // fades, and what to draw
-    const step = jump || !(CLOSE.fadeS > 0) ? 1 : dt / CLOSE.fadeS, main = this.chunks.main;
+    const step = jump || !(this.tune.fadeS > 0) ? 1 : dt / this.tune.fadeS, main = this.chunks.main;
     for (const b of this.batches) if (b) b._multiDrawCount = 0;
     let drawn = 0, drawnCells = 0, loaded = 0, loadedCells = 0;
     for (let c = 0; c < n; c++) {
@@ -379,7 +384,7 @@ export class CloseTier extends THREE.Group {
         for (const e = o + 12; o < e; o += 3) { n4[o] = mx; n4[o + 1] = my; n4[o + 2] = mz; }
       }
       j.ax = ax; j.ay = ay; j.az = az;
-      page.ranges.push([page.quads * 4, take * 4, this.sources[mi]]);
+      page.ranges.push([page.quads * 4, take * 4, this.sources[mi], undefined, r]);
       if (t) {
         const { min, step } = P.uvScale, uv = P.uv, u4 = page.uv;
         for (let i = page.quads * 8, u = P.runUv[r] + j.quad * 8, e = i + take * 8; i < e; i += 2, u += 2) {
@@ -397,11 +402,11 @@ export class CloseTier extends THREE.Group {
     j.cell = -1;
   }
 
-  /** The matrix of a cell part way through its fade (see CLOSE.fadeS); the identity at f = 1. */
+  /** The matrix of a cell part way through its fade (see this.tune.fadeS); the identity at f = 1. */
   _push(c, f) {
     const cam = this.cam, box = this.pack.box, g = 1 - f;
     const dx = (box[c * 6] + box[c * 6 + 3]) / 2 - cam.x, dz = (box[c * 6 + 2] + box[c * 6 + 5]) / 2 - cam.z;
-    const s = 1 + (CLOSE.fadePush * g * g * g) / Math.max(5, Math.sqrt(dx * dx + dz * dz));
+    const s = 1 + (this.tune.fadePush * g * g * g) / Math.max(5, Math.sqrt(dx * dx + dz * dz));
     for (let t = 0; t < 2; t++) {
       const b = this.batches[t];
       if (!b || b.head[c] < 0) continue;
@@ -433,7 +438,7 @@ export class CloseTier extends THREE.Group {
   /** One line for the F3 overlay. */
   stats() {
     const N = this.numbers, room = this.batches.reduce((s, b) => s + (b ? b.pages * PAGE * 2 : 0), 0);
-    return `close tier ${this.far} m: ${N.drawn.toLocaleString()} tris in ${N.drawnCells} cells, ${N.loaded.toLocaleString()}/${room.toLocaleString()} loaded` +
+    return `${this.name === 'buildings-close' ? 'close tier' : this.name} ${this.far} m: ${N.drawn.toLocaleString()} tris in ${N.drawnCells} cells, ${N.loaded.toLocaleString()}/${room.toLocaleString()} loaded` +
       `${N.waiting ? `, ${N.waiting} cells to come` : ''}, ${N.ms.toFixed(2)} ms`;
   }
 }

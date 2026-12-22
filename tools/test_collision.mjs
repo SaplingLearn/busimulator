@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
-import { BAKED_PATH, INPUTS, fingerprint, staleInputs } from './bake_collision.mjs';
+import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const USE_GLB = !process.argv.includes('--no-glb');
@@ -135,7 +135,7 @@ const glbSegments = BAKED && USE_GLB ? readBaked().segments : null;
 if (BAKED) console.log(`\n(collision built from the baked segments in ${BAKED_PATH})`);
 
 let t0 = performance.now();
-const col = buildCollision(BAKED ? { models, footprints, river, glbSegments } : { models, footprints, river, glb });
+const col = buildCollision(BAKED ? { models, footprints, river, glbSegments } : { models, footprints, river, glb, openings: glb ? bakeOpenings({ models, footprints, glb }) : null });
 const buildMs = performance.now() - t0;
 if (ground?.bounds) col.setBounds(ground.bounds);
 const B = col.bounds;
@@ -727,6 +727,7 @@ if (USE_GLB && glb && !BAKED) {
     check(!Object.values(INPUTS).some((p) => /-(detail|close)\.bin$/.test(p)), 'the bake does not depend on the detail and close tiers');
     check(stale.length === 0, 'baked file fingerprint matches the current inputs',
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
+    check(JSON.stringify(header.openings) === JSON.stringify(bakeOpenings({ models, footprints, glb })), 'baked openings (recesses, passages) = those the raw glb gives', `${header.openings?.length} openings`);
     // the same segments, in the same order, as the raw glb gives today
     const raw = col.solids.filter((s) => s.kind === 'glb');
     let worst = 0;

@@ -18,6 +18,7 @@
 // No DOM use here: ground.js imports this under node (tools/test_transit.mjs).
 
 import * as THREE from 'three';
+import { baked } from './baked.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -335,4 +336,13 @@ export function findChunkedBatches(...roots) {
   const out = [];
   for (const r of roots) r?.traverse((o) => { if (o instanceof ChunkedBatch || o.isCellTable) out.push(o); });
   return out;
+}
+
+/**
+ * A batch that is worked out at build time (src/baked.js, whose rules hold for `parts`).
+ * @param name   of the baked value, and of the batch
+ * @param parts  () => [{ geometry, kind, near?, far?, cell? }], or a promise of it: what the constructor takes
+ */
+export async function bakedBatch(name, parts, material) {
+  return ChunkedBatch.thaw(await baked(name, async () => new ChunkedBatch(await parts(), material, name).freeze()), material);
 }

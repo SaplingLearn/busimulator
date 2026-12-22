@@ -1,6 +1,6 @@
 // Fetches and unpacks the baked world (tools/bake_world.mjs) off the main thread. No three.js here.
-import { decodePack } from './pack.js';
-import { mergeTrees } from './trees-merge.js';
+import { decodePack, packsOf } from './pack.js';
+import { decodeValues } from './values.js';
 import { atlasLevels, maskLevels, noisePixels, readPixels, readSurface } from './images.js';
 
 async function inflated(url) {
@@ -11,19 +11,6 @@ async function inflated(url) {
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   return buf;
 }
-async function get(url) {
-  const pack = decodePack(await inflated(url)), A = pack.arrays;
-  if (A['trees.order']) {
-    const plan = {}, units = {};
-    for (const k in A) {
-      if (k.startsWith('plan.')) plan[k.slice(5)] = A[k];
-      if (k.startsWith('trees.unit.')) units[k.slice(11)] = A[k];
-    }
-    const made = mergeTrees(plan, A['trees.order'], A['trees.cells'], units, pack.meta.trees.trunkColor);
-    for (const k in made) A[`trees.${k}`] = made[k];
-  }
-  return pack;
-}
 /** The atlas's mip chain; null where a worker has no canvas (then the main thread makes it). */
 async function atlas(url, limit) {
   if (typeof OffscreenCanvas === 'undefined') return null;
@@ -32,8 +19,16 @@ async function atlas(url, limit) {
   const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   return atlasLevels(readPixels(img, limit, () => new OffscreenCanvas(1, 1)));
 }
-self.onmessage = async ({ data: { url, atlasUrl, surfaceUrl, limit } }) => {
+self.onmessage = async ({ data: { url, valuesUrl, atlasUrl, surfaceUrl, limit } }) => {
   try {
+    if (valuesUrl) { // one message for each value: the main thread takes them in between frames
+      for (const bytes of packsOf(await inflated(valuesUrl))) {
+        const { meta, arrays } = decodePack(bytes), value = decodeValues({ tree: meta.tree, arrays });
+        self.postMessage({ name: meta.name, value }, Object.entries(arrays).filter(([k]) => k[0] === 'a').map(([, a]) => a.buffer));
+      }
+      self.postMessage({ pack: true });
+      return;
+    }
     if (atlasUrl) {
       const files = [atlas(atlasUrl, limit), inflated(surfaceUrl)];
       const noise = noisePixels();
@@ -41,7 +36,7 @@ self.onmessage = async ({ data: { url, atlasUrl, surfaceUrl, limit } }) => {
       self.postMessage({ pack: { levels, mask, noise } }, [noise.buffer, ...[...(levels ?? []), ...mask].map((l) => l.data.buffer)]);
       return;
     }
-    const pack = await get(url);
+    const pack = decodePack(await inflated(url));
     self.postMessage({ pack }, Object.values(pack.arrays).map((a) => a.buffer));
   } catch (err) {
     self.postMessage({ error: String(err) });

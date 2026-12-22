@@ -1,17 +1,22 @@
 // The static world as tools/bake_world.mjs left it: fetched and unpacked in workers, put together
-// here without touching a vertex. Every function gives null when the file is missing or unreadable
-// (then buildings.js and ground.js work it out themselves, slowly, as the bake does).
+// here without touching a vertex. A file that is missing or unreadable is no fault: the game then works
+// it out itself, slowly, as the bake does.
+//
+// The files lie in world/<key>/, and the key is made from everything they depend on (tools/vite-world.mjs)
+// and built into the script: a script can never meet the files of another version, not in a cache either.
+import { setBaked } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 
-const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/`;
+/* global __WORLD_KEY__ */
+const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
 const ATLAS_URL = `${DIR}atlas.png`;
 
-function ask(message, name) {
+function ask(message, name, onValue = null) {
   if (typeof Worker === 'undefined') return Promise.resolve(null);
   return new Promise((ok) => {
     const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
     const done = (pack, why) => { worker.terminate(); if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
-    worker.onmessage = ({ data }) => done(data.pack ?? null, data.error);
+    worker.onmessage = ({ data }) => { if (onValue && data.name) onValue(data.name, data.value); else done(data.pack ?? null, data.error); };
     worker.onerror = (e) => done(null, e.message);
     worker.postMessage(message);
   });
@@ -19,6 +24,9 @@ function ask(message, name) {
 const full = (url) => new URL(url, location.href).href;
 /** { levels: the facade atlas's mip chain, mask: the wall mask's, noise: the walls' grain } or null */
 export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(ATLAS_URL), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
+
+/** The values of src/baked.js: 'first' for the first picture, 'later' for the rest. */
+export const readBaked = (name) => ask({ valuesUrl: full(`${DIR}${name}.bin`) }, `${name}.bin`, setBaked);
 
 const cache = new Map();
 /** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
@@ -45,14 +53,4 @@ export const thawBatch = (pack, head, material) => ChunkedBatch.thaw(frozenBatch
 export function packedAngles({ arrays: A }) {
   const values = new Float64Array(A['angle.values'].buffer), keys = A['angle.keys'];
   return Array.from(keys, (k, i) => [k, values[i]]);
-}
-
-/** What buildGround() takes as options.baked. */
-export async function bakedGround() {
-  const pack = await loadPack('near');
-  if (!pack) return null;
-  const { meta, arrays } = pack;
-  const plan = { n: arrays['plan.x'].length };
-  for (const k of meta.plan) plan[k] = arrays[`plan.${k}`];
-  return { stats: meta.groundStats, flat: frozenBatch(pack, meta.ground['ground-flat']), trees: frozenBatch(pack, meta.ground.trees), plan };
 }
