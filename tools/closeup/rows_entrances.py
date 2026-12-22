@@ -152,8 +152,12 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
     if q.n:
         _flight(mesh, q)
     # until last() opens the wall: tells whoever reads the painted walls that no window is here
-    mesh.detail.face(COVER, [q.w.P(a, y, .03) for a, y in ((u - unit * .45, 0), (u + unit * .45, 0),
-                                                           (u + unit * .45, q.head), (u - unit * .45, q.head))])
+    top = q.head
+    for k in (0, 1) if not shop else ():                                      # nor the rest of one that _wall_over() walls up
+        if k < len(bands) and not isinstance(bands[k], str):
+            s = K.Storey(q.w, ys[k], ys[k + 1], (0.0, q.L / unit) + tuple(G.band_v(bands[k])), mat)
+            top = max([top] + [r.y1 for r in s.windows if r.bay == du and r.y0 < q.head])
+    mesh.detail.face(COVER, [q.w.P(a, y, .03) for a, y in ((u - unit * .45, 0), (u + unit * .45, 0), (u + unit * .45, top), (u - unit * .45, top))])
     c = q.half + .04
     return (u - c) / q.L, (u + c) / q.L
 
@@ -763,7 +767,7 @@ def _architrave(m, w, r, y0, width, d, mat, e):
     prof = [(0, 0), (0, d * .65), (width * .38, d * .65), (width * .42, d * .8), (width * .72, d * .8), (width * .84, d), (width, d), (width, 0)] if e else \
            [(.003, 0), (.003, d), (width - .006, d), (width - .006, 0)]
     K.trim(m, w, _legs(r, y0), prof, mat, ends=False)
-    for p, t in ((r.u0 - width - .012, r.u0), (r.u1, r.u1 + width + .012)) if e else ():
+    for p, t in ((r.u0 - width - .015, r.u0), (r.u1, r.u1 + width + .015)) if e else ():
         w.box(m, mat, p, t, y0, y0 + .20, 0, d + .015, "flrt")
 
 
@@ -1058,10 +1062,26 @@ def _tub(m, w, u, y, o, R):
     """A tub with a clipped evergreen: a ball or a cone."""
     pot = R.choice(("kit_pot", "kit_black", "kit_lead"))
     K.lathe(m, w, (u, y, o), [(.085, 0), (.12, .20), (.135, .20), (.135, .235), (.115, .235)], pot, sides=8, back=True, caps=False)
-    if R.random() < .5:
-        K.lathe(m, w, (u, y + .21, o), [(.11, 0), (.165, .10), (.17, .20), (.12, .31), (0, .36)], "row_shrub", sides=7, turn=R.random() * 50, back=True)
-    else:
-        K.lathe(m, w, (u, y + .21, o), [(.12, 0), (.15, .07), (.10, .34), (0, .62)], "row_shrub", sides=7, turn=R.random() * 50, back=True)
+    prof = [(.11, 0), (.165, .10), (.17, .20), (.12, .31), (0, .36)] if R.random() < .5 else [(.12, 0), (.15, .07), (.10, .34), (0, .62)]
+    K.lathe(m, w, (u, y + .21, o), prof, "row_shrub", sides=7, turn=R.random() * 50, back=True)
+    _leaves(m, w, (u, y + .21, o), prof, 30, random.Random(G.h32("leaves|%.2f|%.2f" % w.at(u, o))))
+
+
+def _leaves(m, w, c, prof, n, R):
+    """Leaves that stand off a clipped shrub, so that neither its outline nor its colour is that of the
+    turned body under them. One triangle each."""
+    size = [(r0 + r1) * math.hypot(r1 - r0, t1 - t0) for (r0, t0), (r1, t1) in zip(prof, prof[1:])]
+    for i in range(n):
+        j = R.choices(range(len(size)), size)[0]
+        (r0, t0), (r1, t1) = prof[j], prof[j + 1]
+        f, a, L = R.random(), 2.39996 * i + R.uniform(-.3, .3), math.hypot(r1 - r0, t1 - t0)
+        r, nr, nt = (r0 + (r1 - r0) * f) * .97, (t1 - t0) / L, (r0 - r1) / L
+        sa, ca, th, z = math.sin(a), math.cos(a), R.uniform(0, 6.283), R.uniform(.030, .050)
+        out, e1 = (sa * nr, nt, ca * nr), (ca, 0, -sa)                       # away from the shrub, round it,
+        e2 = (-sa * nt, nr, -ca * nt)                                        # and up it
+        p = (c[0] + sa * r, c[1] + t0 + (t1 - t0) * f, c[2] + ca * r)
+        at = lambda x, y_, z_: tuple(p[k] + (e1[k] * math.cos(th) + e2[k] * math.sin(th)) * x + (e2[k] * math.cos(th) - e1[k] * math.sin(th)) * y_ + out[k] * z_ for k in range(3))
+        w.face(m, R.choice(("kit_vine", "kit_vine", "row_shrub", "kit_vine_dark")), [at(-z * .5, -z * .45, .002), at(z, 0, .020), at(-z * .5, z * .45, .004)])
 
 
 # ---- the areaway --------------------------------------------------------------------------------
@@ -1245,7 +1265,7 @@ def _behind(mesh, q, a, b, s, R):
                 j = R.uniform(-.02, .02)
                 w.box(m, "row_shrub", x0 + .008, x1 - .008, .09, h + j, o1 - wide + .015 + j, o1 - .015 + j, "flrkt")
         else:
-            n = max(2, round((t - p) / R.uniform(.56, .75)))
+            n = max(2, round((t - p) / R.uniform(.64, .84)))
             for i in range(n):
                 x, r = p + (t - p) * (i + .5) / n, R.uniform(.13, .20)
                 h = R.uniform(.26, .55)
