@@ -144,7 +144,7 @@ def condenser(mesh, w, u, o, wide=.82, deep=.74, h=.86):
         c, z = math.cos(a) * r, math.sin(a) * r
         n = (-math.sin(a) * .008, math.cos(a) * .008)
         t.face(m, "kit_steel", [(-c - n[0], h + .034, -z - n[1]), (-c + n[0], h + .034, -z + n[1]), (c + n[0], h + .034, z + n[1]), (c - n[0], h + .034, z - n[1])])
-    w.box(m, "kit_black", u + wide / 2 - .25, u + wide / 2 - .19, .3, .36, 0.0, o, "flrt")      # the lines into the house
+    w.box(mesh, "kit_black", u + wide / 2 - .25, u + wide / 2 - .19, .3, .36, 0.0, o, "lrt")      # the lines into the house
 
 
 # ---- finishing what the generic code built ---------------------------------------------------------
@@ -159,15 +159,15 @@ def facing(faces, d):
 
 
 def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=None, side=("pipe", "meter", "tap", "louvre", "dryers"),
-          rear=("pipe", "pipe2", "gas", "conduit", "dryers"), street=("pipe",), number=True, rich=False, step=0.0):
+          rear=("pipe", "pipe2", "gas", "conduit", "dryers"), street=("pipe",), number=True, rich=False, step=0.0, back=False):
     """Finish a building of the generic code from the ground to the cornice, each its own way by its id.
 
     door: "house" (a panelled leaf in a stone surround), "pair" (two leaves), "service" (a steel leaf), None
     (leave the door alone). base: a moulded water table and string courses in place of the plain slabs.
     blocks: brackets under the cornice of the street fronts. head: the lintels of the ground storey,
     None picks one. street, side, rear: services() for the street front and the walls beside and behind it.
-    rich: full windows on the first upper storey as well. step: the height of one stone step before the
-    door. The detail tier never grows: check_closeup.py says so."""
+    rich: full windows on the upper storeys as well. step: the height of one stone step before the
+    door. back: a steel door in the wall opposite the front. The detail tier never grows: check_closeup.py says so."""
     m, far, v = mesh.close, mesh.detail, vols[0]
     faces = K.street_faces(K.painted(mesh, ctx), ctx, b)
     if not faces:
@@ -205,14 +205,20 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
                     K.window(m, f.w, q, "hung", lights=split, sill_d=.1, head_d=.07,
                              head_kind="flat" if s.k > 1 or kinds == "flat" else "splayed", head_h=.24, effort=e, far=copy,
                              up=.12 if shut < .1 and s.k == 1 else 0.0)
-    gap = None
+    gap, gaps = None, {}
     if door and front is not None:
-        gap = entrance(mesh, b, ctx, front, door_u, door, number, step)
+        gap = gaps[id(front)] = entrance(mesh, b, ctx, front, door_u, door, number, step)
+    if back and len(faces) > 1:
+        f = min(faces, key=lambda f: f.w.n[0] * first.w.n[0] + f.w.n[1] * first.w.n[1])
+        got = back_door(mesh, b, ctx, f)
+        if got:
+            gaps[id(f)] = got
     if base:
         foot = [(.07, -.2), (.07, .6), (.1, .63), (.1, .68), (0, .76)]
         for f in faces:
-            for u0, u1 in f.w.spans([gap] if gap and f is front else []):
-                ends = (bool(gap) and f is front and u0 > .1, bool(gap) and f is front and u1 < f.w.L - .1)
+            hole = gaps.get(id(f))
+            for u0, u1 in f.w.spans([hole] if hole else []):
+                ends = (bool(hole) and u0 > .1, bool(hole) and u1 < f.w.L - .1)
                 K.sweep(far, f.w.part(u0, u1), foot, "blk_granite", ends=ends)
     roof = K.roofline(v)
     for line, closed in K.runs(faces):
@@ -228,12 +234,30 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
     over = [(-.2, .76, .1), (ys[1] - .12, ys[1] + .12, .1)] + ([(ys[-2] - .06, ys[-2] + .06, .06)] if len(ys) > 3 else [])
     for i, f in enumerate(faces):
         room = rooms[id(f)] = Room(f.w, [q for _, q in f.windows()] + [q for s in f.storeys for q in s.hidden if f is not front])
-        if f is front and gap:
-            room.block(gap[0] - .5, gap[1] + .5, -.2, 4.2)
+        if id(f) in gaps:
+            a, c = gaps[id(f)]
+            room.block(a - .5, c + .5, -.2, 4.2) if f is front else room.block(a - .2, c + .2, -.2, 3.3)
         kit = street if i == 0 else side if i % 2 else rear
         if f.w.L > 3.0:
             services(m, ctx, b, room, kit, str(i), eave, over=over, pipe=K.pick(b, "pipe", "kit_steel", "kit_lead", "kit_bronze"))
     return {"faces": faces, "front": front, "u": door_u, "gap": gap, "rooms": rooms, "roof": roof, "ys": ys}
+
+
+def back_door(mesh, b, ctx, f):
+    """A steel service door between two windows of the wall f: frame, vision panel or louvre, closer, a slab before
+    it, a rain cap and a flood light. Returns the span it takes, None when no pier is wide enough."""
+    m, w = mesh.close, f.w
+    fit = K.fit_door(f.storeys[0], w.L * (.3 if K.rng(b, "back").random() < .5 else .7), .95, case=.08)
+    if not fit:
+        return None
+    u = fit["u"]
+    q = K.door(m, w, u, .1, fit["width"], style=K.pick(b, "back", "vision", "flush", "louvred"), mat=K.pick(b, "backdoor", "kit_grey", "kit_bronze", "kit_green"), frame_mat="kit_grey", handle="lever",
+               metal="kit_steel", kick=True, closed_by=True, far=mesh.detail)
+    w.box(mesh, "trim_concrete", u - .7, u + .7, -.2, .1, 0, .95, "flrt")
+    K.flashing(m, w.part(q.u0 - .08, q.u1 + .08), q.y1 + .02, .06, "kit_steel")
+    K.wall_pack(m, w, u, q.y1 + .5)
+    K.glow(ctx, w, K.Rect(u - .1, u + .1, q.y1 + .4, q.y1 + .5), o=.14, mat="lit_cool", on=17.0, off=30.8)
+    return q.u0 - .02, q.u1 + .02
 
 
 def crown(m, line, closed, roof, blocks=True, pitch=.62):
@@ -991,6 +1015,10 @@ def cottage(mesh, v, ctx, exclude, rng):
                shed_dormer(h, K.Wall(at(3, 0), at(3, ws[3].L)), 2.05, 2.3, -.45, 8.45, 10.35, 2.75, ((1.3, two),), "de", plaster, roof)]
     stack(mesh, at(6, 7.9, -7.2), ws[6].eu, 11.0, 13.6, .62, .42, 2)
 
+    # the slates of the steep lower slopes, each course lapping the one below
+    for i, half, rise, (k, t), u0, u1 in ((5, 6.2, 4.43, big[0], -.45, 16.88), (0, 5.07, 3.4, small[0], 0, 6.59), (2, 5.07, 3.4, small[0], -.45, 6.2)):
+        K.slate_rows(m, ws[i].out(.5), eave - .225, eave, .5, course=.19, u0=u0, u1=u1, effort=1)
+        K.slate_rows(m, ws[i], eave, eave + rise * t, half * k, course=.19, u0=u0, u1=u1, effort=1)
     # windows: stone sills and lintels in the stone storey, wood in the stucco
     for i, w in enumerate(ws):
         for r, k, kind in h.panes[i]:
@@ -1137,6 +1165,8 @@ def koch(mesh, v, ctx, exclude, rng):
             u = .05 + (ws[i].L - .1) * k / n
             ws[i].box(m, beam, u - .045, u + .045, z - .24, z, 0, over - .14, "flrb")
         K.sweep(m, ws[i].part(u0, u1).out(over), [(0, 0), (.02, 0), (.02, .035), (0, .05)], "kit_lead", H(y) - .045)      # the drip edge
+    for i, y, u0, u1 in ends:                              # courses of slate, each lapping the one below
+        K.slate_rows(m, ws[i].out(over), H(y), H(ridge), abs(ridge - y), course=.19, u0=u0, u1=u1 if i != 2 else 8.0, effort=1)
     K.ridge_cap(m, (*at(E, ridge), H(ridge)), (*at(Wt, ridge), H(ridge)), "kit_lead", .16, (1.0, 1.0), effort=2)
     for x, y in ((-5.2, -3.1), (-12.4, -4.6)):             # plumbing vents, and a small metal flue
         K.vent_stack(m, at(x, y), H(y) - .05, .5, effort=2)
@@ -1244,9 +1274,9 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
     w.box(m, "gw_gravel", u - .75, u + .75, -.05, .05, 0, .28, "flrt")
     K.numerals(m, w, u0 + BAY + .3, top + .12, "150", h=.13, mat="kit_plate", o=.075)
     at = u
-    w.box(m, "kit_black", at - .11, at + .11, top + .3, top + .34, 0, .16)
-    w.box(m, "kit_lamp", at - .09, at + .09, top + .16 + .1, top + .3, .02, .15, "flrb")
-    K.glow(ctx, w, K.Rect(at - .08, at + .08, top + .26, top + .3), o=.16)
+    w.box(m, "kit_black", at - .13, at + .13, top + .17, top + .2, .07, .2, "flrtb")
+    w.box(m, "kit_lamp", at - .115, at + .115, top + .06, top + .17, .07, .185, "flrb")
+    K.glow(ctx, w, K.Rect(at - .11, at + .11, top + .065, top + .165), o=.19)
     room = Room(ws[3], h.open[3])
     services(m, ctx, key, room, ("meter", "conduit", "tap"), "w")
     services(m, ctx, key, Room(ws[5], h.open[5] + [K.Rect(banks[5][0], banks[5][0] + 4 * BAY, 0, 9)]), ("dryer", "tap"), "e")
@@ -1430,7 +1460,7 @@ def boathouse(mesh, b, ctx, vols, top):
             ajar = .18 if r.random() < .12 else 0.0
             K.window(m, f.w, q, "hung", sill_mat=paint, sill_h=.05, sill_d=.07, head_kind="flat", head_mat=paint, head_h=.1, head_d=.035, effort=2, up=ajar)
             K.shutters(m, f.w, q, mat=green, dogs=True, effort=2)
-            op, x = q.opening, q.opening.w / 2 + .12          # the painted pair is taller: boards over its ends
+            op, x = q.opening, q.opening.w / 2 + .2          # the painted pair is taller: boards over its ends
             for y0, y1 in ((op.y1 - .02, op.y1 + .2), (op.y0 - .2, op.y0 + .03)):
                 for u0, u1 in ((op.u0 - x, op.u0 - .02), (op.u1 + .02, op.u1 + x)):
                     q.storey.masonry(far, u0, u1, y0, y1)
@@ -1503,7 +1533,7 @@ def hips(mesh, v, eave, top):
 def vedanta(mesh, b, ctx, vols, top):
     """A brick house of three storeys, a place of worship since 1941: a pair of leaves up one step, a handrail, and
     the things a place of assembly has: a sprinkler connection, an alarm bell. No emblem, no lettering."""
-    got = dress(mesh, b, ctx, vols, top, door="pair", step=.15, rich=True)
+    got = dress(mesh, b, ctx, vols, top, door="pair", step=.15, rich=True, back=True)
     if not got:
         return
     m, front, gap = mesh.close, got["front"], got["gap"]
@@ -1516,6 +1546,9 @@ def vedanta(mesh, b, ctx, vols, top):
     if u is not None:
         K.sign_panel(m, w, K.Rect(u - .19, u + .19, 1.3, 1.62), mat="kit_brass", d=.03)
     for f in got["faces"][1:]:
+        if f.w.n[1] < -.9:
+            condenser(mesh, f.w, f.w.L * .84, .45)
+            condenser(mesh, f.w, f.w.L * .84 + 1.15, .45)
         if f.w.n[1] > .9 or f.w.n[1] < -.9:
             services(m, ctx, b, got["rooms"][id(f)], ("pack", "camera"), "yard" + str(f.w.n[1] > 0), 9.0)
 
@@ -1554,11 +1587,11 @@ def terrace_back(mesh, b, ctx, vols, top):
     K.wall_pack(m, w, u, q.y1 + .52)
     K.glow(ctx, w, K.Rect(u - .1, u + .1, q.y1 + .42, q.y1 + .52), o=.14, mat="lit_warm", on=17.0, off=30.8)
     room.block(q.u0 - .12, q.u1 + .12, 0, 3.0)
-    # three courses of brick stepping out under the eave, and a gutter on them
+    # three courses of brick stepping out under the eave, and a gutter on them (its pipes stand on the party lines already)
     eave = roof["soffit"] - .34
     K.sweep(m, w, K.brick_eave_profile(3, .068, .045), brick, eave - .1, ends=True)
     K.gutter(m, w, eave + .2, "kit_lead", .13, out=.14, kind="half")
-    services(m, ctx, b, room, ("pipe", "meter", "gas", "dryers", "tap", "conduit"), "back", eave - .12, pipe="kit_lead", over=[(-.2, .1, .02), (1.3, 1.5, .08)])
+    services(m, ctx, b, room, ("meter", "gas", "dryers", "tap", "conduit"), "back", eave - .12, pipe="kit_lead", over=[(-.2, .1, .02), (1.3, 1.5, .08)])
     # cables along the back between two floors, as the whole terrace has them
     for y, sag in ((4.62, .03), (4.7, .05)):
         n = 8
@@ -1574,7 +1607,7 @@ def finish(mesh, b, ctx, vols, top):
     elif b.ref == BOATS:
         boathouse(mesh, b, ctx, vols, top)
     elif b.ref == ARUNDEL:
-        dress(mesh, b, ctx, vols, top, street=(), rich=True)
+        dress(mesh, b, ctx, vols, top, street=(), rich=True, back=True)
     elif b.ref == YARD:
         dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
 
