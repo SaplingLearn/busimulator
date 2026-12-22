@@ -271,11 +271,11 @@ export async function createTraffic(ctx) {
   const fade = (d, far, share) => (d >= far ? 0 : d <= far * share ? 1 : (far - d) / (far * (1 - share)));
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
   let np = 0;
-  function pool(x, y, z, h, brake, hl, hw, gain, dark) {
+  function pool(x, y, z, h, brake, hl, hw, gain, dark, lamps = 80.45) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
-    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = hl; pb[o + 3] = gain;
+    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = lamps; pb[o + 3] = gain;
     pools.iY.array[np] = y; pools.iC.array[np] = dark; np++;
   }
   function draw(dt) {
@@ -322,11 +322,11 @@ export async function createTraffic(ctx) {
         r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5), c2 = fade(e, cd, DRAW.fadeClose);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; fleet.put(c2, c2 >= 1 ? 0 : fade(e, nd, DRAW.fadeNear));
-        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0.75); pool(V.x, r.y, V.z, V.h, 0, B.len / 2, B.wid / 2, 0, 0.75); }
+        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0.75, B.lamps); pool(V.x, r.y, V.z, V.h, 0, B.len / 2, B.wid / 2, 0, 0.75); }
       } else {
         const r = standOn(x, z, h, sim.len[i] * 0.3), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; fleet.put(c, m);
-        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, 0.75);
+        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, 0.75, B.lamps);
       }
     }
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;

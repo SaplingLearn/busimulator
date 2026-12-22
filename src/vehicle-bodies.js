@@ -327,7 +327,7 @@ function car(spec, L) {
   // dark lower bumpers
   if (!far && !S.van) {
     const low = (f) => f.v[0][6] < 90 && (f.m === T.paint || f.m === T.clad), h = S.clad ? 0.22 : 0.135;
-    tub = cut(tub, VIEW.arcF, rect(-0.001, 0, 0.6 + (hl - S.axF), S.gc + h - 0.02), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][7] > 2.4 });
+    tub = cut(tub, VIEW.arcF, rect(-0.001, 0, 0.75 + (hl - S.axF), S.gc + h - 0.02), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][7] > 2.4 });
     tub = cut(tub, VIEW.arcR, rect(-0.001, 0, 0.6 + (hl + S.axR), S.gc + h + 0.03), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][6] > 2.4 });
   }
   if (S.bumper && !far) { // a pickup's chrome or painted step bumper

@@ -321,6 +321,9 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 } }, group = new THREE.Group();
   group.name = 'vehicles';
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
+  // where the lamps are, for their haloes: mean height of the lit faces of the middle model
+  const lampY = (faces, m) => { let y = 0, n = 0; for (const f of faces) if (m.includes(f.m)) for (const v of f.v) { y += v[1]; n++; } return n ? y / n : 0.8; };
+  BODIES.forEach((b, k) => { const f = built[k][1].faces; b.lamps = Math.round(lampY(f, [M.lampHead]) * 100) + Math.min(0.99, lampY(f, [M.tail]) / 2); });
   BODIES.forEach((b, k) => { b.wheels = built[k][0].wheels; if (!b.rims) b.rims = built[k][0].S.rim; });
 
   // ---- far: every body's points in one texture, one row each
@@ -459,7 +462,7 @@ export function createPoolMesh(capacity) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // x, z, heading, brake
-  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, front offset, gain
+  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, lamps (head in cm . tail in 2 m), gain
   iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage);
   const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // height of the road there
   iY.setUsage(THREE.DynamicDrawUsage);
@@ -496,7 +499,7 @@ void main() {
     vCol = vec3(0.0); vDark = iC;
   } else if (aKind < 0.5) {
     // ahead: from the bumper out to ~10 m, widening
-    float along = iB.z + 5.2 + position.z * -5.0;
+    float along = iB.x + 5.2 + position.z * -5.0;
     float across = position.x * (1.3 + 0.9 * (0.5 - position.z * 0.5)) * iB.y / 0.95;
     p = iA.xy + fwd * along + right * across;
     vCol = vec3(1.0, 0.9, 0.72) * 0.42 * uNight * iB.w;
@@ -510,7 +513,7 @@ void main() {
   if (aKind > 2.5) { // faces the camera, stands a little before the lamp, fades when seen from the side
     bool tail = aKind > 4.5; float sd = aKind > 5.5 || (aKind > 3.5 && aKind < 4.5) ? 1.0 : -1.0;
     vec2 dir = tail ? -fwd : fwd, at = iA.xy + dir * (iB.x + 0.06) + right * sd * (iB.y - 0.27);
-    vec3 lamp = vec3(at.x, iY + (iB.y > 1.15 ? 0.85 : 0.8) + (tail ? 0.1 : 0.0), at.y), to = cameraPosition - lamp; float dist = length(to);
+    vec3 lamp = vec3(at.x, iY + (tail ? fract(iB.z) * 2.0 : floor(iB.z) * 0.01), at.y), to = cameraPosition - lamp; float dist = length(to);
     float face = dot(normalize(to.xz), dir);
     vec4 mv = viewMatrix * vec4(lamp, 1.0); mv.xy += position.xz * (tail ? 0.26 : 0.45) * (1.0 + dist * 0.012); mv.xyz *= 1.0 - min(0.5, 0.25 / max(dist, 0.5));
     vHalo = 1.0; vCol = tail ? vec3(1.0, 0.05, 0.03) * (0.16 + 0.34 * iA.w) * smoothstep(0.05, 0.6, face) : vec3(1.0, 0.94, 0.82) * 0.62 * smoothstep(0.1, 0.95, face);
