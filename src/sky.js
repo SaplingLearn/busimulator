@@ -3,6 +3,7 @@
 // soft halo, a lit moon disc (its phase comes from the real sun direction), and procedural stars
 // that turn slowly around the celestial pole. daynight.js owns it and feeds the uniforms.
 import * as THREE from 'three';
+import { FANCY, LOOK_GLSL, lookUniforms } from './look.js';
 
 const LATITUDE = 42.35 * Math.PI / 180;
 const POLE = new THREE.Vector3(0, Math.sin(LATITUDE), -Math.cos(LATITUDE)); // north is -z
@@ -15,6 +16,7 @@ void main() {
 }`;
 
 const fragmentShader = /* glsl */`
+${FANCY ? LOOK_GLSL : ''}
 uniform vec3 zenith;
 uniform vec3 horizon;
 uniform vec3 below;
@@ -75,6 +77,7 @@ void main() {
   float anti = twilight * pow(1.0 - az, 2.0) * exp(-abs(h - 0.06) * 9.0) * 0.35;
   col = mix(col, antiColor, clamp(anti, 0.0, 1.0));
 
+${FANCY ? '  col = col * lookSkyMix.z + lookSky(vec3(d.x, max(d.y, 0.0), d.z), 0.0);' : ''}
   // ---- sun ------------------------------------------------------------------------------------
   float cs = dot(d, sunDir);
   float sAng = length(cross(d, sunDir));
@@ -143,6 +146,7 @@ export function createSky() {
     twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 },
     starRot: { value: new THREE.Matrix3() },
   };
+  if (FANCY) Object.assign(uniforms, lookUniforms);
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,

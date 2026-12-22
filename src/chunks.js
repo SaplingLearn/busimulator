@@ -18,6 +18,7 @@
 // No DOM use here: ground.js imports this under node (tools/test_transit.mjs).
 
 import * as THREE from 'three';
+import { FANCY } from './look.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -182,6 +183,10 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       let j = i - 1;
       while (j >= 0 && key[order[j]] < k) { order[j + 1] = order[j]; j--; }
       order[j + 1] = v;
+    }
+    if (FANCY) { // near to far, the outside last: the first to arrive keeps the pixel (stencil)
+      for (let i = 0; i < n; i++) key[i] = c.outside[i] ? 1 << 30 : key[i] * 1024 + i;
+      order.sort((a, b) => key[a] - key[b]);
     }
     for (let i = 0; i < n; i++) this.setGeometryIdAt(i, order[i]);
   }

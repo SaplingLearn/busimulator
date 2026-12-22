@@ -24,6 +24,8 @@ import * as THREE from 'three';
 import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
+import { FANCY, LAYER, LOOK, PHOTO } from './look.js';
+
 
 const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -146,6 +148,22 @@ export function surfaceClass(name = '') {
 }
 
 // ---- shared uniforms -------------------------------------------------------------------------------
+// ?look=photo: which photographed material a kind of wall takes, and how: [layer, size of the picture (m),
+// strength of its colour, strength of its relief]. Brick brings its own courses and mortar (20 courses
+// a picture, so 1.354 m keeps the model's 67.7 mm course); stone keeps the drawn joints and takes only
+// its grain, from another place of the picture for every block.
+const LOOK_WALL = {
+  brick: ['brick', 1.354, 1, 0.9], brick_old: ['brick_old', 1.354, 1, 0.9], trim_brick: ['brick', 1.354, 0.3, 0.3],
+  ashlar: ['limestone', 1.9, 0.75, 0.7], ashlar_large: ['limestone', 1.9, 0.75, 0.7], block: ['limestone', 1.9, 0.75, 0.7], sandstone: ['limestone', 1.7, 0.9, 0.8], rustic: ['limestone', 1.9, 0.8, 0.8], trim_stone: ['limestone', 1.5, 0.7, 0.6],
+  brownstone: ['brownstone', 1.7, 0.9, 0.7], rockface: ['brownstone', 1.3, 1, 1.4], trim_brown: ['brownstone', 1.7, 0.85, 0.6],
+  granite: ['granite', 0.7, 0.8, 0.3], trim_granite: ['granite', 0.7, 0.8, 0.3],
+  boards: ['concrete', 2.4, 0.9, 0.7], precast: ['concrete', 2.4, 0.8, 0.6], aggregate: ['asphalt', 1.2, 0.5, 0.7], stucco: ['concrete', 1.9, 0.6, 0.7], trim_concrete: ['concrete', 1.9, 0.8, 0.6], paving: ['concrete', 1.8, 0.9, 0.7],
+  slate: ['slate', 0, 0, 0], gravel: ['asphalt', 1.0, 1.2, 1], membrane: ['asphalt', 2.0, 0.5, 0.4],
+  painted: ['metal', 1.3, 0.5, 0.5], metal: ['metal', 1.3, 0.6, 0.5], panel: ['metal', 1.9, 0.6, 0.4], ribbed: ['metal', 1.7, 0.6, 0.3], seam: ['metal', 1.7, 0.7, 0.4], copper: ['metal', 1.5, 1, 0.5],
+};
+const lookWall = KIND_NAMES.map((n) => { const k = LOOK_WALL[n]; return k && k[1] ? new THREE.Vector4(LAYER[k[0]], k[1], k[2], k[3]) : new THREE.Vector4(0, 1, 0, 0); });
+const IS_BRICK = `(surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old})`;
+
 const kindTable = [];
 for (const n of KIND_NAMES) {
   const k = KINDS[n];
@@ -163,6 +181,7 @@ export const surfaceUniforms = {
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
   surfMask: { value: null },        // the class image: r glass, g frame, b trim, rest wall; a: 1 under a sill, falling to 0 LEDGE_ROWS lower
+  ...(PHOTO ? { lookWall: { value: lookWall } } : {}),
   surfNoise: { value: null },       // tiling grain, average 0.5: r fine, g mottling, b along u, a pits
 };
 /** Rectangles per band as painted, units of the 128 x 64 cell with y down: [x0, y0, x1, y1]. */
@@ -584,6 +603,7 @@ function stackWalls(list) {
 // float surfSun (direct light only).
 
 const pars = /* glsl */ `
+${PHOTO ? `uniform vec4 lookWall[${KIND_NAMES.length}];` : ''}
 uniform int surfLevel;
 uniform vec4 surfKind[${KIND_NAMES.length * 4}];
 uniform sampler2D surfNoise;
@@ -733,6 +753,7 @@ const body = /* glsl */ `
     vec4 unit = surfKind[surfK * 4];
     float stone = surfW.w + surfW.z;             // what weathers
     vec3 wall = vec3(1.0);
+${PHOTO ? '    vec4 pic = lookWall[surfK];' : ''}
     float id = 0.0;
     #ifdef USE_MAP
     if (surfK == ${SURFACE_KIND.precast}) { // panel joints on the bay and storey lines
@@ -746,7 +767,7 @@ const body = /* glsl */ `
       wall *= 1.0 + surfKind[surfK * 4 + 1].y * (2.0 * id - 1.0) * (1.0 - smoothstep(0.3, 0.9, surfF.x / surfDim.x));
     } else
     #endif
-    if (surfW.w > 0.01 && unit.z + unit.w > 0.0 && surfF.y < unit.x && (surfF.x < unit.y || unit.x < 100.0)) { // near enough to tell the units apart
+    if (${PHOTO ? `!${IS_BRICK} && ` : ''}surfW.w > 0.01 && unit.z + unit.w > 0.0 && surfF.y < unit.x && (surfF.x < unit.y || unit.x < 100.0)) { // near enough to tell the units apart
       vec2 slope;
       surfMasonry(surfK, surfJoint, surfP, surfF, surfL, surfSeed, full, wall, slope, surfSun, id);
       surfSlope.xy = slope * surfW.w;
@@ -763,11 +784,23 @@ const body = /* glsl */ `
 
     float grime = 0.5;
     vec3 trim = vec3(1.0);
+${PHOTO ? `
+    lookF0 = 0.03; lookRough = 0.9;
+    if (pic.z > 0.0) {
+      vec2 s; float r;
+      vec2 off = ${IS_BRICK} ? vec2(floor(surfSeed * 6.0) * 0.6, 0.0) : vec2(id * 7.0 + surfSeed * 3.0, id * 3.0);
+      vec3 k = lookMat(int(pic.x + 0.5), surfP / pic.y + off, surfPx / pic.y, surfPy / pic.y, s, r);
+      wall *= max(mix(vec3(1.0), k, pic.z), 0.0);
+      vec3 t = mix(vec3(1.0), ${IS_BRICK} ? lookMat(${LAYER.limestone}, surfP / 1.5, surfPx / 1.5, surfPy / 1.5, s, r) : k, 0.7);
+      trim *= t;
+      surfSlope.xy += s * pic.w * (stone + 0.5 * surfW.y);
+      lookRough = clamp(r, 0.35, 0.95) * (surfW.y > 0.5 ? 0.6 : 1.0);
+    }` : FANCY ? '    lookF0 = 0.03; lookRough = 0.88;' : ''}
     if (full && stone > 0.01 && max(surfF.x, surfF.y) < 0.3) { // beyond that its mipmaps are flat grey
       // each unit takes its grain from another place, so the tile never repeats across a wall
       float tile = surfKind[surfK * 4 + 1].w;
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
-      wall *= max(0.0, 1.0 + dot(n, kc));
+      wall *= max(0.0, 1.0 + dot(n, kc)${PHOTO ? ' * (1.0 - 0.8 * min(pic.z, 1.0))' : ''});
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
       grime += 0.5 * n.g;
     }
@@ -806,6 +839,10 @@ const body = /* glsl */ `
     } else if (surfN.y > 0.5) {
       dirt += 0.07 * grime; // dust and lichen on sills and copings
     }
+${FANCY ? `    { // long stains and patches of soot, larger than any one stone
+      float big = texture2D(surfNoise, vec2(surfP.x / 17.0 + surfSeed * 5.0, high / 31.0)).g - 0.5;
+      dirt += 0.16 * big + 0.05; tint *= 1.0 + 0.10 * big;
+    }` : ''}
     vec3 soil = 1.0 - kd.y * dirt * vec3(0.86, 0.94, 1.0);
     vec3 paint = 1.0 - 0.25 * dirt * vec3(0.9, 0.95, 1.0); // painted metal and wood stay cleaner
 
@@ -875,5 +912,5 @@ ${surfaceHooks.after}`);
     shader.vertexShader = v;
     shader.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => `surface-${ATLAS_BANDS}-${surfaceHooks.key}`;
+  material.customProgramCacheKey = () => `surface-${ATLAS_BANDS}-${surfaceHooks.key}-${LOOK}`;
 }

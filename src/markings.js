@@ -45,6 +45,8 @@
 import * as THREE from 'three';
 import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { ChunkedBatch } from './chunks.js';
+import { FANCY } from './look.js';
+import { KIND, groundMaterial } from './street-surface.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -146,7 +148,7 @@ export async function createMarkings(ctx) {
 
   const P = new FlatBuilder(), L = new FlatBuilder(), S = new FlatBuilder();
   const col = {};
-  for (const [k, v] of Object.entries(MARKING_COLORS)) col[k] = P.color(v);
+  for (const [k, v] of Object.entries(MARKING_COLORS)) col[k] = Object.assign(P.color(v), { kind: KIND[k] ?? 0 });
   const counts = { laneLines: 0, stopLines: 0, crossings: 0, brickCrossings: 0, tactile: 0, bikeLanes: 0, tracks: 0, bikeSymbols: 0 };
 
   const chain = (x, z) => (layout ? layout.project(x, z).s : -1);
@@ -356,11 +358,12 @@ export async function createMarkings(ctx) {
     if (!B.idx.length) continue;
     for (const piece of chunkFlat(B, ground.bounds)) parts.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
+  if (FANCY) parts.reverse(); // symbols, then lines, then paving: the top first, as in the ground
+  const material = FANCY ? groundMaterial('markings') : new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   material.name = 'markings';
   const batch = new ChunkedBatch(parts, material, 'markings');
   batch.painter = true;         // drawn far to near by culling.js (orderBackToFront)
-  batch.renderOrder = -9.5;     // after the ground (-10), before its depth plate (-9)
+  batch.renderOrder = FANCY ? -10.5 : -9.5;     // after the ground (-10), before its depth plate (-9)
   batch.receiveShadow = true;
   const group = new THREE.Group();
   group.name = 'markings';
@@ -432,7 +435,9 @@ function transit_ground_patio(P, L, r, q, col) {
 function rect(B, x, z, ux, uz, a0, a1, r0, r1, c) {
   const lx = uz, lz = -ux;
   const p = (a, r) => B.vert(x + ux * a + lx * r, Y, z + uz * a + lz * r, c);
+  B.frame = [ux, uz];
   B.quad(p(a0, r0), p(a1, r0), p(a1, r1), p(a0, r1));
+  B.frame = null;
 }
 
 function ring(B, x, z, r0, r1, n, c) {
@@ -596,7 +601,7 @@ function kenmorePaving(P, L, col, data, crossings) {
   roads.sort((p, q) => (KM_RANK[p.k] ?? 2) - (KM_RANK[q.k] ?? 2));
   const K = new FlatBuilder();
   const brick = col.kenmoreBrick, soldier = col.kenmoreSoldier;
-  const road = K.color(PALETTE.road), service = K.color(PALETTE.roadService);
+  const road = Object.assign(K.color(PALETTE.road), { kind: KIND.road }), service = Object.assign(K.color(PALETTE.roadService), { kind: KIND.roadService });
   // 1. plazas and footways
   for (const rings of data.areas?.plaza ?? []) if (near(rings[0])) K.polygon(rings, Y, brick);
   {
@@ -675,7 +680,7 @@ function clipPolygon(poly, clip) {
 /** Every triangle of `src` cut to the convex polygon `clip`, appended to `dst` at height Y (in
  *  its own colour, or `c`). Returns the triangles added. */
 function clipInto(src, dst, clip, c = null) {
-  const P = src.pos, C = src.col, I = src.idx;
+  const P = src.pos, C = src.col, I = src.idx, X = src.ext;
   let n = 0;
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t], b = I[t + 1], d = I[t + 2];
@@ -683,7 +688,16 @@ function clipInto(src, dst, clip, c = null) {
     const out = clipPolygon(tri, clip);
     if (out.length < 3) continue;
     const cc = c ?? [C[a * 3], C[a * 3 + 1], C[a * 3 + 2]];
-    const v = out.map(([x, z]) => dst.vert(x, Y, z, cc));
+    if (X && !c) cc.kind = X[a * 4];
+    const v = out.map(([x, z]) => {
+      if (X) { // where the point is on the source's own surface
+        const [[ax, az], [bx, bz], [qx, qz]] = tri, D = (bx - ax) * (qz - az) - (qx - ax) * (bz - az) || 1e-9;
+        const s = ((x - ax) * (qz - az) - (qx - ax) * (z - az)) / D, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / D;
+        const g = (k) => X[a * 4 + k] + s * (X[b * 4 + k] - X[a * 4 + k]) + r * (X[d * 4 + k] - X[a * 4 + k]);
+        dst.at = [g(2), g(3), X[a * 4 + 1]];
+      }
+      const i = dst.vert(x, Y, z, cc); dst.at = null; return i;
+    });
     for (let k = 1; k + 1 < v.length; k++) { dst.tri(v[0], v[k], v[k + 1]); n++; }
   }
   return n;

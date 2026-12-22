@@ -1,6 +1,10 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
+import { FANCY, LOOK, TONE_GLSL, applyLook, toneUniforms } from './look.js';
+import { loadLookMaterials } from './look-materials.js';
+import { bakeFields } from './look-fields.js';
+import { createLookSky } from './look-sky.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
 import { bindGlassSky } from './building-glass.js';
@@ -106,6 +110,10 @@ let target = null;
 const blitScene = new THREE.Scene();
 const blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false, fog: false });
+if (FANCY) blitMaterial.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, toneUniforms);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${TONE_GLSL}`).replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookTone(gl_FragColor.rgb);\n#include <colorspace_fragment>');
+};
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 
@@ -122,6 +130,7 @@ function resize() {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
     samples: quality.preset.samples,
     depthBuffer: true,
+    stencilBuffer: FANCY,      // each ground pixel is shaded once (src/street-surface.js)
     depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
     resolveDepthBuffer: shaded,
     minFilter: THREE.LinearFilter,
@@ -137,7 +146,7 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
+const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps(), loadLookMaterials(quality.name)]);
 const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
 scene.add(ground.group, buildings.group, props.group, transit.group);
 collision.setBounds(ground.bounds);
@@ -161,6 +170,7 @@ const ctx = {
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
+  lookSky: await createLookSky(renderer), // null unless ?look=
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
@@ -178,6 +188,8 @@ const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
+if (FANCY) bakeFields(ground.data, await (await fetch(`${import.meta.env.BASE_URL}data/building-footprints.json`)).json(), cityLights.heads);
+applyLook(scene);
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -331,4 +343,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { LOOK, THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };

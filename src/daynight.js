@@ -13,6 +13,7 @@
 // light in every lit shader. Colours below are sRGB hex; they are blended in linear space.
 import * as THREE from 'three';
 import { createSky } from './sky.js';
+import { FANCY } from './look.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const DEG = Math.PI / 180;
@@ -51,7 +52,8 @@ const SHADOW_AHEAD = 40;         // m: box centre is pushed this far ahead of th
 const SHADOW_DIST = 1200;        // m: light camera distance from the box centre
 const SHADOW_BIAS = -0.00003;
 const SHADOW_NORMAL_BIAS = 0.09;
-const SHADOW_RADIUS = 1.6;
+const SHADOW_RADIUS = FANCY ? 2.6 : 1.6;
+const LOOK_SUN = 3.0;             // ?look=: the sun over the game's own; the sky's light then comes from the picture of the sky
 
 const SPEED_FAST = 24 / 60;      // game hours per real second: a day a minute
 const KEY_EARLIER = 'BracketLeft', KEY_LATER = 'BracketRight', KEY_SPEED = 'Backslash', KEY_SHADOWS = 'KeyO';
@@ -116,6 +118,9 @@ export function createDayNight(ctx) {
   const hemi = new THREE.HemisphereLight(0xdfefff, 0xb9b3a4, 1.5);
   hemi.name = 'daynight-hemi';
   scene.add(hemi);
+
+  const probe = FANCY ? new THREE.LightProbe() : null; // which side the sky is brighter on
+  if (probe) scene.add(probe);
 
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
   key.name = 'daynight-key';
@@ -244,9 +249,11 @@ export function createDayNight(ctx) {
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
     sky.update(camera, clock.hours);
 
+    if (FANCY) lookLight(c);
     fog.color.copy(hor).lerp(tmp.copy(U.glowColor.value), FOG_GLOW * tw * 0.6);
     fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * night;
     fog.far = FOG_DAY[1] + (FOG_NIGHT[1] - FOG_DAY[1]) * night;
+    if (FANCY) { fog.color.copy(ctx.lookSky.light.horizon); fog.near = 60; fog.far = 2100; }
     if (!topView && scene.fog !== fog) scene.fog = fog;
 
     // meshes added later by other systems (chunks, LOD, the player's character model)
@@ -254,6 +261,19 @@ export function createDayNight(ctx) {
 
     msAcc += performance.now() - t0;
     if (++msN >= 30) { ms = msAcc / msN; msAcc = 0; msN = 0; }
+  }
+
+  // ?look=: the light of the sky as its picture has it, and what the ground throws back up
+  function lookLight(c) {
+    if (!keyIsMoon) key.intensity *= LOOK_SUN;
+    ctx.lookSky.update(clock, U, c.camera);
+    const { up, move } = ctx.lookSky.light, sin = Math.max(0, clock.sunDir.y), k = keyIsMoon ? 0 : key.intensity * sin * 0.6;
+    hemi.intensity = 1;
+    hemi.color.copy(up);
+    hemi.groundColor.setRGB((up.r + k * sunC.r) * 0.23, (up.g + k * sunC.g) * 0.215, (up.b + k * sunC.b) * 0.19);
+    const m = 0.5 / 1.023328, co = probe.sh.coefficients;
+    co[3].set(move[0].r * m, move[0].g * m, move[0].b * m);
+    co[2].set(move[1].r * m, move[1].g * m, move[1].b * m);
   }
 
   // never let the light come from below the horizon (it would light through the ground)

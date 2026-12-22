@@ -26,6 +26,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toWorld } from './frame.js';
+import { FANCY } from './look.js';
 import { placeLamps, hash01 } from './citylights-place.js';
 import { buildWindows } from './citylights-windows.js';
 import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
@@ -558,6 +559,8 @@ export async function createCityLights(ctx) {
   }
 
   const nH = heads.length;
+  const lookHeads = FANCY ? heads.map((h) => ({ x: h.x, y: h.y, z: h.z, pool: h.pool })) : null;
+  if (FANCY) for (const h of heads) h.pool = null; // the lamps' light is in the ground's shader (src/look-fields.js)
   const hA = new Float32Array(nH * 4), hFlags = new Uint8Array(nH), hLamp = new Int32Array(nH);
   const hPool = new Float32Array(nH * 3), hLens = new Float32Array(nH * 2), hGlow = new Float32Array(nH), hKind = new Uint8Array(nH), hThr = new Float32Array(nH);
   heads.forEach((h, j) => {
@@ -746,7 +749,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampDirs, banners, group,
+    lamps, lampDirs, banners, group, heads: lookHeads,
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

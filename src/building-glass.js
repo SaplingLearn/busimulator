@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import { ATLAS_BANDS } from './atlas.js';
+import { FANCY } from './look.js';
 import { surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
@@ -421,6 +422,7 @@ flat varying vec2 vGlass;
 
 /** The sky dome's colours (src/sky.js) without its stars and discs, with a few soft clouds. */
 vec3 glassSky(vec3 d, bool full) {
+${FANCY ? '  if (lookSkyMix.z < 0.004) return lookSky(d, 2.5);' : ''}
   float h = max(d.y, 0.0);
   vec3 c = mix(skyHorizon, skyZenith, sqrt(h));
   if (full) {
@@ -431,7 +433,7 @@ vec3 glassSky(vec3 d, bool full) {
     float az = dot(normalize(skySunDir.xz + 1e-5), normalize(d.xz + 1e-5)) * 0.5 + 0.5;
     c = mix(c, skyGlow, clamp(skyTwilight * az * az * az * exp(-h * 6.0), 0.0, 0.9));
   }
-  return c;
+  return c${FANCY ? ' * lookSkyMix.z + lookSky(d, 2.5)' : ''};
 }
 
 /**

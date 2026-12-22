@@ -41,6 +41,8 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
+import { FANCY } from './look.js';
+import { KIND, groundMaterial } from './street-surface.js';
 import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -114,12 +116,20 @@ const ROAD_RANK = {
 // ---------------------------------------------------------------------------------------------
 // flat geometry builder: indexed triangles with a colour per vertex, all facing up
 
+const CAMPUS_AXIS = [0.98795, 0.15689]; // along Commonwealth Avenue at Marsh Plaza
+const EXT = 4;
+
 export class FlatBuilder {
   constructor() {
     this.pos = [];
     this.col = [];
     this.idx = [];
     this._c = new THREE.Color();
+    // the look test (src/look.js): per vertex what it is made of and where on it one stands:
+    // kind, half width of the ribbon, direction of its axis is implied by along / across (metres)
+    this.ext = FANCY ? [] : null;
+    this.frame = null;      // [ux, uz]: axis of the pieces that follow; null: the campus's own
+    this.at = null;         // along, across, half width of the next vertex (ribbons)
   }
 
   /** hex (sRGB) -> [r,g,b] in the linear working space vertex colours are read in */
@@ -131,6 +141,10 @@ export class FlatBuilder {
   vert(x, y, z, c) {
     this.pos.push(x, y, z);
     this.col.push(c[0], c[1], c[2]);
+    if (this.ext) {
+      const a = this.at, [ux, uz] = this.frame ?? CAMPUS_AXIS;
+      if (a) this.ext.push(c.kind ?? 0, a[2], a[0], a[1]); else this.ext.push(c.kind ?? 0, 0, x * ux + z * uz, x * uz - z * ux);
+    }
     return this.pos.length / 3 - 1;
   }
 
@@ -164,18 +178,28 @@ export class FlatBuilder {
     // triangulateShape drops a repeated closing point from the arrays it is given, so the
     // indices it returns are into contour followed by the holes, as they are afterwards
     const faces = THREE.ShapeUtils.triangulateShape(contour, holes);
-    const base = this.pos.length / 3;
+    const base = this.pos.length / 3, frame = this.frame;
+    if (this.ext && !frame) {
+      let best = 0;
+      contour.forEach((v, i) => { const q = contour[(i + 1) % contour.length], L = v.distanceTo(q); if (L > best) { best = L; this.frame = [(q.x - v.x) / L, (q.y - v.y) / L]; } });
+    }
     for (const v of contour) this.vert(v.x, y, v.y, c);
     for (const h of holes) for (const v of h) this.vert(v.x, y, v.y, c);
     for (const f of faces) this.tri(base + f[0], base + f[1], base + f[2]);
+    this.frame = frame;
   }
 
   disc(x, z, r, y, c, sides = 10) {
-    const centre = this.vert(x, y, z, c);
+    const { shift, frame } = this;
+    const vert = (px, py, pz) => { // round ends go on with the ribbon's own metres
+      if (this.ext && shift) { const ax = px - x, az = pz - z; this.at = [shift[0] + ax * frame[0] + az * frame[1], ax * frame[1] - az * frame[0], shift[1]]; }
+      const v = this.vert(px, py, pz, c); this.at = null; return v;
+    };
+    const centre = vert(x, y, z);
     const first = this.pos.length / 3;
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2;
-      this.vert(x + Math.cos(a) * r, y, z + Math.sin(a) * r, c);
+      vert(x + Math.cos(a) * r, y, z + Math.sin(a) * r);
     }
     for (let i = 0; i < sides; i++) this.tri(centre, first + i, first + ((i + 1) % sides));
   }
@@ -199,10 +223,14 @@ export class FlatBuilder {
       else { dx[i] = 1; dz[i] = 0; }
     }
     // left of travel on the map (north up, +z south): direction east -> left is north (-z)
+    const run = new Float64Array(n);
+    for (let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+    const put = (x, z, a, b) => { if (this.ext) this.at = [a, b, Math.max(hl, hr)]; const v = this.vert(x, y, z, c); this.at = null; return v; };
     const edge = (i, nx, nz, s) => [
-      this.vert(pts[i * 2] + nx * hl * s, y, pts[i * 2 + 1] + nz * hl * s, c),
-      this.vert(pts[i * 2] - nx * hr * s, y, pts[i * 2 + 1] - nz * hr * s, c),
+      put(pts[i * 2] + nx * hl * s, pts[i * 2 + 1] + nz * hl * s, run[i], hl),
+      put(pts[i * 2] - nx * hr * s, pts[i * 2 + 1] - nz * hr * s, run[i], -hr),
     ];
+    const round = (x, z, r, k, i) => { if (this.ext) this.frame = [dx[k], dz[k]], this.shift = [run[i], Math.max(hl, hr)]; this.disc(x, z, r, y, c, sides); this.frame = this.shift = null; };
     let prev = edge(0, dz[0], -dx[0], 1);
     for (let i = 1; i < n; i++) {
       const n0x = dz[i - 1], n0z = -dx[i - 1];
@@ -224,7 +252,7 @@ export class FlatBuilder {
       } else {
         const e = edge(i, n0x, n0z, 1);
         this.quad(prev[0], e[0], e[1], prev[1]);
-        this.disc(pts[i * 2], pts[i * 2 + 1], Math.min(hl, hr), y, c, sides);
+        round(pts[i * 2], pts[i * 2 + 1], Math.min(hl, hr), i, i);
         prev = edge(i, n1x, n1z, 1);
       }
     }
@@ -233,7 +261,7 @@ export class FlatBuilder {
       for (const i of [0, n - 1]) {
         const key = pts[i * 2] + ',' + pts[i * 2 + 1];
         const have = caps.get(key);
-        if (!have || have.r < r) caps.set(key, { x: pts[i * 2], z: pts[i * 2 + 1], r });
+        if (!have || have.r < r) caps.set(key, { x: pts[i * 2], z: pts[i * 2 + 1], r, f: [dx[Math.min(i, n - 2)], dz[Math.min(i, n - 2)]], s: [run[i], Math.max(hl, hr)] });
       }
     }
   }
@@ -245,7 +273,9 @@ export class FlatBuilder {
         if (done.get(key) >= cap.r) continue;
         done.set(key, cap.r);
       }
+      this.frame = cap.f; this.shift = cap.s;
       this.disc(cap.x, cap.z, cap.r, y, c, sides);
+      this.frame = this.shift = null;
     }
     caps.clear();
   }
@@ -314,7 +344,7 @@ export class FlatBuilder {
 const OUTSIDE = -1;
 
 /** Clip the polygon (flat array, STRIDE floats per vertex) to axis value >= v (sign 1) or <= v (sign -1). */
-const STRIDE = 6; // x y z r g b
+const STRIDE = FANCY ? 6 + EXT : 6; // x y z r g b, and the look test's four
 function clipPoly(poly, axis, v, sign) {
   const out = [];
   const n = poly.length / STRIDE;
@@ -351,27 +381,29 @@ export function chunkFlat(b, bounds) {
   const chunks = new Map();
   const get = (key) => {
     let c = chunks.get(key);
-    if (!c) chunks.set(key, (c = { key, pos: [], col: [], idx: [], shared: new Map(), cut: new Map() }));
+    if (!c) chunks.set(key, (c = { key, pos: [], col: [], ext: b.ext ? [] : null, idx: [], shared: new Map(), cut: new Map() }));
     return c;
   };
-  const P = b.pos, C = b.col;
+  const P = b.pos, C = b.col, X = b.ext;
   const addShared = (c, v) => {
     let i = c.shared.get(v);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
       c.col.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+      if (X) for (let k = 0; k < EXT; k++) c.ext.push(X[v * EXT + k]);
       c.shared.set(v, i);
     }
     return i;
   };
   const addCut = (c, poly, o) => {
-    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5];
+    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5] + (X ? ',' + poly[o + 6] + ',' + poly[o + 8] + ',' + poly[o + 9] : '');
     let i = c.cut.get(k);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(poly[o], poly[o + 1], poly[o + 2]);
       c.col.push(poly[o + 3], poly[o + 4], poly[o + 5]);
+      if (X) for (let k = 0; k < EXT; k++) c.ext.push(poly[o + 6 + k]);
       c.cut.set(k, i);
     }
     return i;
@@ -389,7 +421,7 @@ export function chunkFlat(b, bounds) {
       continue;
     }
     const tri = [];
-    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+    for (const v of [a, bb, cc]) { tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2]); if (X) for (let k = 0; k < EXT; k++) tri.push(X[v * EXT + k]); }
     for (let ix = ix0; ix <= ix1; ix++) {
       let px = tri;
       if (ix > 0) px = clipPoly(px, 0, xe[ix - 1], 1);
@@ -417,10 +449,16 @@ export function chunkFlat(b, bounds) {
   const out = [];
   for (const c of chunks.values()) {
     if (c.idx.length === 0) continue;
+    if (FANCY) { // the top layer first; the stencil then keeps the lower ones from being shaded (code_drawing.md, 2)
+      const r = new Array(c.idx.length);
+      for (let t = 0, e = c.idx.length - 3; e >= 0; t += 3, e -= 3) { r[t] = c.idx[e]; r[t + 1] = c.idx[e + 1]; r[t + 2] = c.idx[e + 2]; }
+      c.idx = r;
+    }
     const g = new THREE.BufferGeometry();
     const count = c.pos.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
+    if (c.ext) g.setAttribute('ground', new THREE.Float32BufferAttribute(c.ext, EXT));
     const normals = new Float32Array(count * 3);
     for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
@@ -440,7 +478,7 @@ export function buildFlat(data, river, omitRails = null) {
   const b = new FlatBuilder();
   const P = PALETTE, Y = LAYER_Y, O = GROUND_OPTIONS;
   const { minX, maxX, minZ, maxZ } = data.bounds;
-  const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, b.color(v)]));
+  const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Object.assign(b.color(v), { kind: KIND[k] ?? 0 })]));
 
   // 1. base plane with its skirt
   b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y.base, col.base);
@@ -642,7 +680,7 @@ export function buildGround(data, river = null, options = {}) {
   const O = GROUND_OPTIONS;
 
   const builder = buildFlat(data, river, options.omitRails?.(data) ?? null);
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !O.painterOrder });
+  const material = FANCY ? groundMaterial('ground') : new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !O.painterOrder });
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const pieces = chunkFlat(builder, data.bounds);
   const flat = new ChunkedBatch(pieces.map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell })), material, 'ground-flat');
