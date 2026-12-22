@@ -37,6 +37,17 @@ export const STREET_MATERIALS = {
   signal_black: { color: 0x1b1d1f, kind: 'paint', vary: 0.03 },
   tactile_yellow: { color: 0xe3b02c, kind: 'tactile', vary: 0.06 },
   tactile_red: { color: 0x9c4433, kind: 'tactile', vary: 0.06 },
+  // street lamps other than the black ones, and sign sheeting (src/street-signs.js SIGN_COLORS)
+  lamp_steel: { color: 0xb9b8b6, kind: 'metal', vary: 0.04 },
+  lamp_stone: { color: 0x8d8a83, kind: 'concrete', vary: 0.05 },
+  sign_red: { color: 0xb3202c, kind: 'paint', vary: 0.03 },
+  sign_white: { color: 0xefefea, kind: 'paint', vary: 0.02 },
+  sign_black: { color: 0x1a1c1e, kind: 'paint', vary: 0.02 },
+  sign_green: { color: 0x0e7a5c, kind: 'paint', vary: 0.03 },
+  sign_blue: { color: 0x2a56a6, kind: 'paint', vary: 0.03 },
+  sign_yellow: { color: 0xf0b81c, kind: 'paint', vary: 0.03 },
+  sign_lime: { color: 0xc8e31f, kind: 'paint', vary: 0.03 },
+  sign_back: { color: 0x8f9598, kind: 'metal', vary: 0.04 },
   // stone and earth
   granite: { color: 0xbcbdbb, kind: 'stone', vary: 0.09 },
   granite_dark: { color: 0x8f918f, kind: 'stone', vary: 0.08 },

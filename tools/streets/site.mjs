@@ -166,23 +166,21 @@ export async function createSite() {
   };
 
   // ---- what the game places --------------------------------------------------------------------------------
-  /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
+  /** Lamp posts: { x, z, h, look, spec, kind: 'main' | 'side' | 'path', height, layer }; look and spec: src/lamp-looks.js. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */
+  let LAMP_LOOKS, lampPostRadius;
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
+    ({ LAMP_LOOKS, lampPostRadius } = await import('../../src/lamp-looks.js'));
     const raw = readJson('public/data/building-footprints.json');
     lazy(S, 'lamps', () => placeCityLamps(ground, raw, net).placed.map((L) => {
-      const kind = L.kind === 1 ? 'path' : LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
-      const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
-      return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
+      const kind = L.kind === 1 ? 'path' : L.look === 'highway' || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+      const spec = LAMP_LOOKS[L.look];
+      return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, look: L.look, spec, scale: 1, layer: L.layer, height: spec.lens.y };
     }));
   })();
-  /** The radius of a lamp post at height y (the plain post the game draws, src/citylights.js). */
-  S.lampRadius = (l, y) => {
-    const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
-    if (l.kind === 'path') return y < 0.4 ? mix(0.13, 0.1, y / 0.4) : mix(0.055, 0.04, (y - 0.4) / (l.height - 0.4));
-    const v = y / l.scale; return l.scale * (v < 1 ? mix(0.22, 0.17, v) : mix(0.12, 0.065, (v - 1) / 8.15));
-  };
+  /** The radius of a lamp post at height y (the post the game draws, src/lamp-looks.js). */
+  S.lampRadius = (l, y) => lampPostRadius(l.look, y);
   /** Trees: { x, z, h, pit: 'none' | 'grate' | 'open' | 'brick' | 'plain', half (of the square pit), trunk
    *  (radius at the ground), trunkH, radius (crown), form }. h turns the pit with its street. */
   const tl = await import('../../src/trees-landscape.js'), { PALETTE } = await import('../../src/ground.js');
@@ -226,6 +224,14 @@ export async function createSite() {
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
     return sf.placeStreetFurniture({ ground, net, collision: S.collision, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
   });
+  /** Recorded sign posts: { x, z, h, strapped, r, top, plates: [{ kind, w, h, y, z }] } in the item's own frame:
+   *  +z is the way the plates look, y the plate's middle, z its face (src/street-signs.js signLayout). strapped:
+   *  they hang on a lamp or signal pole of radius r at that height; else on their own 51 mm square tube. */
+  const { signLayout, SIGN_POST } = await import('../../src/street-signs.js');
+  lazy(S, 'signs', () => S.furniture.filter((f) => f.t === 'signpost').map((f) => {
+    const strapped = f.v === 1, lamp = strapped && S.lamps.find((l) => Math.hypot(l.x - f.x, l.z - f.z) < 0.05);
+    return { x: f.x, z: f.z, h: f.h, strapped, r: strapped ? (lamp ? S.lampRadius(lamp, 2.6) : 0.1) : SIGN_POST.half, on: strapped ? (lamp ? 'lamp' : 'signal') : 'post', ...signLayout(f.plates, strapped) };
+  }));
   /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
   S.furnitureSize = (t) => sf.SF_SOLID[t] ?? null;
   /** Building walls: { ax, az, bx, bz, h, nx, nz, length, osm }, n and +z away from the building; every wall

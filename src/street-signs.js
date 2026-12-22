@@ -1,0 +1,88 @@
+// Recorded sign posts (public/data/street-records.json signs): how the plates of one post are stacked, and
+// their middle and far shapes. The game draws these (src/street-furniture.js puts them in its batch); the
+// close-up parts tools/streets/parts/sign_*.mjs draw rims, symbols, straps and holes on the very same
+// plates, which they find in S.signs. Kinds, sizes and places are records; no wording is ever drawn.
+import * as THREE from 'three';
+
+/** Colours of sign sheeting and bare metal. */
+export const SIGN_COLORS = { red: 0xb3202c, white: 0xefefea, black: 0x1a1c1e, green: 0x0e7a5c, blue: 0x2a56a6, yellow: 0xf0b81c, lime: 0xc8e31f, back: 0x8f9598, galv: 0xa3a8aa };
+export const SIGN_POST = { half: 0.0255, front: 0.045, strapped: 0.13, low: 2.1, gap: 0.03 }; // m: half the 51 mm square tube; plate face in front of the post's centre, on its own post and strapped to a pole; lowest edge; between plates
+
+// ---- recorded sign posts: one flat plate per recorded sign, stacked, shapes and colours only ------------
+/** a flat polygon [[x, y], ...] (counter-clockwise seen from +z) at depth z, facing +z or -z */
+function flatPoly(pts, z, back = false) {
+  const pos = [], nz = back ? -1 : 1, nrm = [];
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const t = back ? [pts[0], pts[i + 1], pts[i]] : [pts[0], pts[i], pts[i + 1]];
+    for (const p of t) { pos.push(p[0], p[1], z); nrm.push(0, 0, nz); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return g;
+}
+const rectPts = (cx, cy, w, h) => [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]];
+const ringPts = (cx, cy, r, n, a0) => Array.from({ length: n }, (_, k) => [cx + r * Math.cos(a0 + (k / n) * 2 * Math.PI), cy + r * Math.sin(a0 + (k / n) * 2 * Math.PI)]);
+/** the painted pieces of one plate w x h centred at height y: [points, colour] from back to front */
+export function signFace(S, kind, y, w, h) {
+  const R = Math.min(w, h) / 2, box = (c) => [rectPts(0, y, w, h), c], inner = (k, c) => [rectPts(0, y, w * k, h * k), c];
+  const band = (at, share, c) => [rectPts(0, y + h * at, w * 0.92, h * share), c], disc = (r, c, n = 10) => [ringPts(0, y, R * r, n, 0), c];
+  const arrow = (s, c, len = w * 0.7, t = h * 0.22) => [[rectPts(-s * len * 0.12, y, len * 0.7, t), c], [s > 0 ? [[len * 0.2, y - t * 1.2], [len * 0.5, y], [len * 0.2, y + t * 1.2]] : [[-len * 0.2, y + t * 1.2], [-len * 0.5, y], [-len * 0.2, y - t * 1.2]], c]];
+  switch (kind) {
+    case 'stop': return [[ringPts(0, y, R * 1.08, 8, Math.PI / 8), S.white], [ringPts(0, y, R * 0.99, 8, Math.PI / 8), S.red]];
+    case 'yield': return [[[[-w / 2, y + h / 2], [0, y - h / 2], [w / 2, y + h / 2]], S.red], [[[-w * 0.26, y + h * 0.32], [0, y - h * 0.17], [w * 0.26, y + h * 0.32]], S.white]];
+    case 'all-way': return [box(S.red)];
+    case 'no-entry': return [box(S.white), disc(0.92, S.red, 12), [rectPts(0, y, R * 1.35, R * 0.3), S.white]];
+    case 'one-way-left': return [box(S.black), ...arrow(-1, S.white, w * 0.85, h * 0.3)];
+    case 'one-way-right': return [box(S.black), ...arrow(1, S.white, w * 0.85, h * 0.3)];
+    case 'no-turn': return [box(S.white), disc(0.9, S.red, 12), disc(0.7, S.white, 12), [rectPts(0, y, R * 0.24, R * 0.9), S.black]];
+    case 'lane-arrow': return [box(S.white), [rectPts(0, y - h * 0.08, w * 0.1, h * 0.5), S.black], [[[-w * 0.18, y + h * 0.15], [w * 0.18, y + h * 0.15], [0, y + h * 0.4]], S.black]];
+    case 'turn-yield': return [box(S.white), [rectPts(0, y + h * 0.25, w * 0.96, h * 0.46), S.yellow]];
+    case 'walker': case 'warning': { const c = kind === 'walker' ? S.lime : S.yellow, d = R * 1.35; return [[[[0, y - d], [d, y], [0, y + d], [-d, y]], c], [rectPts(0, y, R * 0.26, R * 0.95), S.black]]; }
+    case 'warning-plate': return [box(S.yellow), ...arrow(-1, S.black, w * 0.6, h * 0.16)];
+    case 'speed': return [box(S.black), inner(0.93, S.white), [rectPts(-w * 0.17, y - h * 0.12, w * 0.2, h * 0.36), S.black], [rectPts(w * 0.17, y - h * 0.12, w * 0.2, h * 0.36), S.black]];
+    case 'route': return [box(S.black), inner(0.8, S.white)];
+    case 'street-name': case 'guide': return [box(S.white), [rectPts(0, y, w - 0.04, h - 0.04), S.green]];
+    case 'bike': return [box(S.white), band(0.2, 0.5, S.black)];
+    case 'bus': return [box(S.white), band(0.36, 0.22, S.yellow), band(-0.4, 0.14, S.yellow)];
+    case 'no-stopping': return [box(S.white), band(0.33, 0.24, S.red)];
+    case 'no-parking': return [box(S.white), disc(0.7, S.red, 10), disc(0.48, S.white, 10)];
+    case 'cleaning': return [box(S.white), band(-0.36, 0.2, S.red)];
+    case 'parking': return [box(S.white), band(0.3, 0.3, S.green)];
+    case 'pay-here': return [box(S.blue), [[[-w * 0.2, y], [0, y - h * 0.28], [w * 0.2, y]], S.white]];
+    case 'accessible': return [box(S.white), band(0.22, 0.44, S.blue)];
+    case 'button': return [box(S.white)];
+    default: return [box(S.black), inner(0.9, S.white)];
+  }
+}
+const SIGN_HIGH = ['street-name', 'stop', 'all-way', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];
+const SIGN_SHINE = -0.3;   // glow < 0: reflective sheet, after dark it shows this share of its own colour
+const SIGN_FAR = new Set(['stop', 'no-entry', 'yield', 'walker', 'warning', 'pay-here', 'street-name', 'guide', 'route', 'no-turn', 'one-way-left', 'one-way-right']);
+
+/**
+ * Where each plate of a post hangs, top to bottom: { plates: [{ kind, w, h, y, z }], top }. y: the plate's
+ * middle; z: its face in front of the post's centre (+z is the way the plates look); top: the post's end.
+ */
+export function signLayout(plates, strapped) {
+  const order = plates.map((p, i) => ({ ...p, i, k: (SIGN_HIGH.indexOf(p.kind) + 1 || 99) })).sort((a, b) => a.k - b.k || b.w - a.w || a.i - b.i);
+  const low = order.filter((p) => p.kind === 'button'), high = order.filter((p) => p.kind !== 'button').slice(0, 5);
+  const z = strapped ? SIGN_POST.strapped : SIGN_POST.front, out = [];
+  let y = SIGN_POST.low + high.reduce((s, p) => s + p.h + SIGN_POST.gap, 0);
+  y = Math.max(y, high.length ? 2.75 : 1.3);
+  const top = y + 0.04;
+  for (const p of high) { out.push({ kind: p.kind, w: p.w, h: p.h, y: y - p.h / 2, z }); y -= p.h + SIGN_POST.gap; }
+  if (low.length) out.push({ kind: low[0].kind, w: low[0].w, h: low[0].h, y: 1.15, z });
+  return { plates: out, top };
+}
+/** [near, far] lists of [geometry, colour, glow] for one post; far is null where nothing big hangs on it */
+export function signpostParts(plates, strapped) {
+  const S = SIGN_COLORS, near = [], far = [], L = signLayout(plates, strapped);
+  for (const p of L.plates) {
+    const f = signFace(S, p.kind, p.y, p.w, p.h), outline = f[0][0];
+    f.forEach(([pts, c], k) => near.push([flatPoly(pts, p.z + k * 0.004), c, SIGN_SHINE]));
+    near.push([flatPoly(outline, p.z - 0.003, true), S.back]);
+    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, p.z), c, SIGN_SHINE], [flatPoly(outline, p.z - 0.003, true), S.back]); }
+  }
+  if (!strapped) near.unshift([new THREE.CylinderGeometry(SIGN_POST.half * Math.SQRT2, SIGN_POST.half * Math.SQRT2, L.top, 4, 1, true).rotateY(Math.PI / 4).translate(0, L.top / 2, 0), S.galv]);
+  return [near, far.length ? far : null];
+}
