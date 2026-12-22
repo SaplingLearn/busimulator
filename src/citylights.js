@@ -43,6 +43,7 @@ export const LAMPS = {
     sideSpacingMin: 28, sideSpacingMax: 35,
     kerbOffset: 0.7,       // beyond half the road width
     minGap: 9,             // no two lamps closer than this
+    recordGap: 20,         // no lamp by rule this close to a recorded one
     height: 8.6,           // lantern (bowl) height of the full-size lamp
     sideScale: 0.8,        // side-street lamps: the same lamp scaled down
     armReach: 1.35,        // the lantern hangs this far out from the pole, over the kerb
@@ -430,7 +431,7 @@ export function placeCityLamps(groundData, footprints) {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
   };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT);
+  const { lamps: placed } = placeLamps(groundData, footprints, placeT, ctx.roadnet);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
@@ -495,7 +496,8 @@ export async function createCityLights(ctx) {
   // light sources ("heads"): every lamp's lantern, then the extras (platforms, floodlights, chapel)
   const heads = []; // init-time only: { x, y, z, ang, kind, thr, lamp, pool:[a,b]|null, lens:[s,h]|null, glow:size|null }
   placed.forEach((L, i) => {
-    const main = L.kind === 0 && S.mainClasses.includes(L.cls);
+    const highway = /^(motorway|trunk)/.test(L.cls);   // recorded lamps of the parkway and the turnpike
+    const main = L.kind === 0 && (highway || S.mainClasses.includes(L.cls));
     const kind = L.kind === 1 ? KIND_PATH : main ? KIND_MAIN : KIND_SIDE;
     const sc = kind === KIND_SIDE ? S.sideScale : 1;
     const ken = kind === KIND_MAIN && L.x >= S.kenmoreX;
@@ -508,7 +510,7 @@ export async function createCityLights(ctx) {
     // ripple: mostly random, a little wave along x so neighbourhoods tend to go together
     const wave = 0.5 + 0.5 * Math.sin(L.x / 180 + L.z / 260);
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
-    if (kind === KIND_MAIN && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
+    if (kind === KIND_MAIN && !highway && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
     quat.setFromAxisAngle(UP, Math.atan2(-L.dz, L.dx));
     m4.compose(vpos.set(L.x, y0, L.z), quat, vscl.setScalar(sc)).toArray(poleMatrix, i * 16);
     const reach = kind === KIND_PATH ? 0 : ken ? S.kenmoreArm : S.armReach * sc;

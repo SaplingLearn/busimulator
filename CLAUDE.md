@@ -8,7 +8,7 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             collision, transit, road network, people (3 seeds), traffic; about 3 minutes
+    npm test             collision, transit, road network, people (3 seeds), traffic, street records; about 3 minutes
 
 Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
@@ -19,7 +19,12 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet or what places lamps, trees, furniture). npm run streets:check checks it
+    npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
+                          (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
+                          `-- --refresh` fetches the public records again)
 
+The road network reads the recorded signals from street-records.json, and the records are cleaned against
+its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
 `npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
 On Windows or macOS the regenerated glb differs by a few bytes from another machine's (PNG
 compression); that is fine, but always re-run `npm run collision` after regenerating.
@@ -31,7 +36,7 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   name is the one exception the owner allowed.) No roof sign at Kenmore.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
-- The page keeps "© OpenStreetMap contributors" and "Independent fan project, not affiliated with
+- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits and "Independent fan project, not affiliated with
   Boston University".
 - The scene shows the campus finished: Warren Towers has no scaffolding.
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
@@ -50,6 +55,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
+| Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |

@@ -41,6 +41,7 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
+import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -704,6 +705,7 @@ export async function loadGround(options = {}) {
     }
     return res.json();
   };
-  const [data, river] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true)]);
-  return buildGround(data, river, options);
+  const [data, river, records] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true)]);
+  // recorded trees replace the map's list; lamps and furniture read data.records
+  return buildGround(applyStreetRecords(data, records), river, options);
 }
