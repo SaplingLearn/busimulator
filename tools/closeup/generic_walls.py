@@ -1362,9 +1362,10 @@ def shops(mesh, v, ctx, exclude, rng):
             a0, a1 = max(0.0, ends[0] - starts[i]), min(w.L, ends[1] - starts[i])
             n = max(1, round((a1 - a0) / 1.5))
             bars = [a0 + (a1 - a0) * j / n for j in range(1, n)]              # where K.storefront_run() stands them
+            whole = K.Rect(a0, a1, .12, head)                                 # from the shop's floor, for the door's glass too
             for a, b in w.spans([(door[0] - starts[i], door[1] - starts[i])], a0, a1, .2):
                 # one sheet of glass a wall, so that one shop is seen through all of it; the bars stand before it
-                r = pane(h.mesh, w, a, b, foot, head, "shop", of=K.Rect(a0, a1, foot, head))
+                r = pane(h.mesh, w, a, b, foot, head, "shop", of=whole)
                 lit.append((w, r))
                 cuts = [a] + [z for z in bars if a + .01 < z < b - .01] + [b]
                 glass += [(w, part(r, p, q)) for p, q in zip(cuts, cuts[1:])]
@@ -1375,7 +1376,7 @@ def shops(mesh, v, ctx, exclude, rng):
             low = []
             if w is dw:                                     # its door stands in glass as well, between two posts
                 a, b = (0.0 if u - half < .2 else u - half), (w.L if w.L - u - half < .2 else u + half)
-                lit.append((w, pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .12, head, "shop", of=K.Rect(a0, a1, .12, head))))
+                lit.append((w, pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .12, head, "shop", of=whole)))
                 mesh.wall(paint if k in (2, 3) else frame, w.at(a), w.at(b), -.2, head)
                 holes.append(K.Rect(a, b, foot, head))
                 low.append(K.Rect(a, b, -.2, foot))
@@ -1661,7 +1662,7 @@ def finish(mesh, b, ctx, vols, top):
     elif b.ref == ARUNDEL:
         dress(mesh, b, ctx, vols, top, street=(), head="splayed", rich=True, back=True)
     elif b.ref == YARD:
-        dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
+        dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, street=(), side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
 
 
 OWN = {CC: lenox, STONE: cottage, KOCH: koch, SHOPS: shops}
