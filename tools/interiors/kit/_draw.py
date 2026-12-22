@@ -35,9 +35,14 @@ asks `if P.near` only for what the far one leaves out altogether.
 """
 import collections
 import contextlib
+import hashlib
 import importlib
 import inspect
+import itertools
+import json
 import math
+import operator
+import os
 import pathlib
 import random
 import zlib
@@ -369,7 +374,7 @@ class Part:
         """A block. skip / only: letters of faces: f front (+z), k back, l r sides, t top, b bottom.
         A bottom on the floor (y0 = 0 in the part's own frame) is left out. c may be a dict of
         colours by letter, "" for the rest."""
-        if x1 - x0 < 4e-4 or y1 - y0 < 4e-4 or z1 - z0 < 4e-4:
+        if not only and min(x1 - x0, y1 - y0, z1 - z0) < 4e-4:
             return
         if not self.near and max(x1 - x0, y1 - y0, z1 - z0) < 0.045:
             return
@@ -448,9 +453,17 @@ class Part:
     def lathe(self, c, prof, x=0.0, y=0.0, z=0.0, axis="y", n=8, turn=None, sweep=360.0, caps=""):
         """A turned piece. prof: (radius, distance along the axis) points, going up on the outside,
         in over a rim and down on the inside. caps: "0" closes its first end, "1" its last."""
+        if isinstance(c, list) and len(c) != len(prof) - 1:
+            raise ValueError(f"{len(c)} colours for the {len(prof) - 1} bands of a turned piece")
         if not self.near:
             n = min(max(4, (n + 1) // 2), 8 if max(p[0] for p in prof) < .3 else 12)
-            prof = _thin(prof, .018)
+            if isinstance(c, list):                        # thin each band of one colour by itself
+                cuts = [i for i in range(len(prof)) if i in (0, len(prof) - 1) or c[i - 1] != c[i]]
+                bands = [(c[a], _thin(prof[a:b + 1], .018)) for a, b in zip(cuts, cuts[1:])]
+                c = [q for q, p in bands for _ in p[1:]]
+                prof = prof[:1] + [q for _, p in bands for q in p[1:]]
+            else:
+                prof = _thin(prof, .018)
             if max(p[0] for p in prof) < .016:
                 return
         e = {"y": ((1, 0, 0), (0, 0, -1), (0, 1, 0)), "z": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "x": ((0, 1, 0), (0, 0, 1), (1, 0, 0))}[axis]
@@ -698,22 +711,24 @@ class Part:
             x += k + gap
         return L
 
-    def books(self, x0, x1, y, z0, z1, h, key, full=1.0, wide=(.018, .046), colours=None):
+    def books(self, x0, x1, y, z0, z1, h, key, full=1.0, wide=(.018, .046), colours=None, sets=0.0):
         """A row of books standing on y between x0 and x1, spines toward +z near z1, h the space
-        above the shelf. full: how much of the row is filled; the last one leans."""
+        above the shelf. full: how much of the row is filled. sets: how likely a book is the next volume
+        of the one before it."""
         R = rng("books", key)
         cs = [col(q) for q in (colours or BOOKS)]
         end = x0 + (x1 - x0) * full
         if not self.near:                     # a few blocks in the colours of many books
-            n = max(1, round((end - x0) / .42))
+            n = max(1, round((end - x0) / .6))
             for i in range(n):
                 c = mix(mix(R.choice(cs), R.choice(cs), .5), (112, 94, 78), .45)
-                self.box({"": c, "t": "paper"}, x0 + (end - x0) * i / n, x0 + (end - x0) * (i + 1) / n, y, y + h * R.uniform(.76, .84), z1 - .16, z1 - .01, skip="kb" + ("l" if i else "") + ("r" if i < n - 1 else ""))
+                self.box(c, x0 + (end - x0) * i / n, x0 + (end - x0) * (i + 1) / n, y, y + h * R.uniform(.76, .84), z1 - .16, z1 - .01, only="f")
             return
         row, x = [], x0
         while x < end - .012:
             w = min(R.uniform(*wide), end - x)
-            row.append((x, x + w - .0012, h * R.uniform(.66, .93), z1 - .004 - (R.uniform(.006, .02) if R.random() < .25 else 0), shade(R.choice(cs), R.choice((.8, .9, 1.0)))))
+            same = row and R.random() < sets
+            row.append((x, x + w - .0012, *(row[-1][2:] if same else (h * R.uniform(.66, .93), z1 - .004 - (R.uniform(.006, .02) if R.random() < .25 else 0), shade(R.choice(cs), R.choice((.8, .9, 1.0)))))))
             x += w
         eye = self._to((0, y, 0))[1]
         for i, (a, b, t, f, c) in enumerate(row):
@@ -770,30 +785,37 @@ def soften(P, strength=1.0):
         if c.kind == GLASS:
             continue
         n = normal(w)
-        for i in range(1, len(w) - 1):
+        for i in range(1, len(w) - 1):                     # points over the triangle, just behind its face
             a, u, v = w[0], _sub(w[i], w[0]), _sub(w[i + 1], w[0])
-            k = max(1, int(max(math.dist(w[0], w[i]), math.dist(w[0], w[i + 1]), math.dist(w[i], w[i + 1])) / (cell * .8)))
-            for s in range(k + 1):
-                for t in range(k + 1 - s):
-                    p = _add(_add(a, u, s / k), v, t / k)
-                    for back in (.4, 1.1):
-                        q = _add(p, n, -back * cell)
-                        full[(int((q[0] - ox) / cell) * ny + int((q[1] - oy) / cell)) * nz + int((q[2] - oz) / cell)] = 1
+            nu, nv = (max(1, math.ceil(math.dist(w[0], w[j]) / (cell * .8))) for j in (i, i + 1))
+            for back in (.4, 1.1):
+                X, Y, Z = (a[0] - ox) / cell - n[0] * back, (a[1] - oy) / cell - n[1] * back, (a[2] - oz) / cell - n[2] * back
+                ux, uy, uz, vx, vy, vz = (q / cell / m for d, m in ((u, nu), (v, nv)) for q in d)
+                for s in range(nu + 1):
+                    x, y, z = X + ux * s, Y + uy * s, Z + uz * s
+                    for _ in range(round((1 - s / nu) * nv) + 1):
+                        full[(int(x) * ny + int(y)) * nz + int(z)] = 1
+                        x += vx
+                        y += vy
+                        z += vz
     floor, wall = P.mount in ("floor", "wall") and -.01 < y0 < .3, P.mount == "wall"
-    sx = (ny + 1) * (nz + 1)
-    sums = [0] * ((nx + 1) * sx)                          # a table of sums: any box in eight look-ups
+    low = min(ny, max(0, math.ceil(-oy / cell - .5))) if floor else 0      # cells under the floor and in the wall are full
+    front = bytes([1]) * (min(nz, max(0, math.ceil(-oz / cell - .5))) if wall else 0)
+    none = [0] * (nz + 1)
+    sums = [[none] * (ny + 1)]                             # a table of sums: any box in eight look-ups
     for i in range(nx):
+        run, before, now = none, sums[-1], [none]
         for j in range(ny):
-            low = floor and oy + (j + .5) * cell < 0
-            row, base, at = 0, (i * ny + j) * nz, (i + 1) * sx + (j + 1) * (nz + 1)
-            for k in range(nz):
-                row += 1 if low or full[base + k] or (wall and oz + (k + .5) * cell < 0) else 0
-                sums[at + k + 1] = row + sums[at - (nz + 1) + k + 1] + sums[at - sx + k + 1] - sums[at - sx - (nz + 1) + k + 1]
+            at = (i * ny + j) * nz
+            row = bytes([1]) * nz if j < low else front + full[at + len(front):at + nz]
+            run = list(map(operator.add, run, itertools.accumulate(row, initial=0)))
+            now.append(list(map(operator.add, run, before[j + 1])))
+        sums.append(now)
 
     def share(p, r):
         a = [min(max(int(round((p[i] - r - (ox, oy, oz)[i]) / cell)), 0), (nx, ny, nz)[i]) for i in range(3)]
         b = [min(max(int(round((p[i] + r - (ox, oy, oz)[i]) / cell)), 0), (nx, ny, nz)[i]) for i in range(3)]
-        g = lambda i, j, k: sums[i * sx + j * (nz + 1) + k]
+        g = lambda i, j, k: sums[i][j][k]
         n = g(b[0], b[1], b[2]) - g(a[0], b[1], b[2]) - g(b[0], a[1], b[2]) - g(b[0], b[1], a[2]) + g(a[0], a[1], b[2]) + g(a[0], b[1], a[2]) + g(b[0], a[1], a[2]) - g(a[0], a[1], a[2])
         return n / max(1, round(2 * r / cell) ** 3)
     out = []
@@ -813,6 +835,24 @@ def soften(P, strength=1.0):
                 o += k * share(_add(q, n, r + cell * .3), r)
             sh.append(round(max(.42, 1 - strength * .95 * min(1.0, o * 1.25)), 3))
         out.append((w, c, tuple(sh)))
+    P.faces = out
+
+
+def _thin_out(P):
+    """Leave out of the far level what nobody sees from 12 m: undersides below the eye, whatever
+    looks at the wall the part stands against, and slips a pixel or so wide."""
+    out = []
+    for f in P.faces:
+        w = f[0]
+        v = (0.0, 0.0, 0.0)
+        for i in range(1, len(w) - 1):
+            v = _add(v, _cross(_sub(w[i], w[0]), _sub(w[i + 1], w[0])), .5)
+        area = math.sqrt(_dot(v, v))
+        if area < 4e-4 or area < .0155 * max(math.dist(p, q) for p, q in zip(w, w[1:] + w[:1])) and f[1].kind not in (LAMP, SIGN):
+            continue
+        if v[1] < -.5 * area and P.mount != "ceiling" and max(p[1] for p in w) < 1.3 or P.mount == "wall" and v[2] < -.5 * area:
+            continue
+        out.append(f)
     P.faces = out
 
 
@@ -872,6 +912,8 @@ def build(name, lod=0, soft=True, **params):
         p[t] = col(p[t])._replace(slot=s + 1)
     P = Part(lod, i.mount)
     i.fn(P, **p)
+    if lod:
+        _thin_out(P)
     if soft:
         soften(P, P.soft)
     return P
@@ -944,22 +986,67 @@ def emit(P, to, place=None, late=False):
             (to.quad if len(t) == 4 else to.tri)(m, *[w[j] for j in t], **more)
 
 
+class _Tape:
+    """Takes quads and triangles down as rows [material, corners, shades]."""
+
+    def __init__(self):
+        self.rows = []
+
+    def quad(self, m, *pts, shade=None):
+        self.rows.append([m, pts, shade])
+
+    tri = quad
+
+
+def _drawn(module):
+    """All parts of a family, drawn: a row for each, and the materials they use. Drawing the whole kit takes
+    a good while, so the rows are kept beside the compiled files until a file of the kit changes."""
+    here = pathlib.Path(__file__).parent
+    key = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(here.glob("*.py")) if p.stem != "_gallery")).hexdigest()[:16]
+    file = here / "__pycache__" / f"{module.rpartition('.')[2]}.{key}.json"
+    try:
+        return json.loads(file.read_text())
+    except (OSError, ValueError):
+        pass
+    rows = []
+    for n, i in list(_PARTS.items()):
+        if i.fn.__module__ != module:
+            continue
+        near, far = build(n, 0), build(n, 1)
+        tapes = _Tape(), _Tape()
+        for P, t in zip((near, far), tapes):
+            emit(P, t)
+        rows.append([n, "floor" if i.mount == "top" else i.mount, i.group, tapes[0].rows, tapes[1].rows if near.triangles > 24 else [],
+                     [[x0, z0, x1, z1, y1, y0] for x0, x1, y0, y1, z0, z1 in near.solids], [lamp[:4] for lamp in near.lamps],
+                     sorted({_keep(c) for _, c, _ in near.faces if c.slot})])
+    used = {f[0] for r in rows for f in r[3] + r[4]}
+    out = [rows, {m: list(MATERIALS[m]) for m in sorted(used)}]
+    file.parent.mkdir(exist_ok=True)
+    for old in file.parent.glob(f"{module.rpartition('.')[2]}.*.json"):
+        old.unlink(missing_ok=True)
+    part_way = file.with_suffix(f".{os.getpid()}")
+    part_way.write_text(json.dumps(out))
+    part_way.replace(file)
+    return json.loads(file.read_text())
+
+
 def family(module):
     """The hook of a family module: parts(K) draws all its parts on the engine's kit."""
     def parts(K):
-        for n, i in list(_PARTS.items()):
-            if i.fn.__module__ != module:
-                continue
-            near, far = build(n, 0), build(n, 1)
-            p = K.part(n, mount="floor" if i.mount == "top" else i.mount, tags=i.group)
-            emit(near, p)
-            if near.triangles > 24:
-                emit(far, p.far)
-            for x0, x1, y0, y1, z0, z1 in near.solids:
-                p.solid(x0, z0, x1, z1, y1, y0)
-            for x, y, z, power, _ in near.lamps:
-                p.light(x, y, z, power)
-            for m in sorted({_keep(c) for _, c, _ in near.faces if c.slot}):
+        rows, used = _drawn(module)
+        for m, (rgb_, *rest) in used.items():
+            MATERIALS.setdefault(m, _M(tuple(rgb_), *rest))
+        for name, mount, tags, near, far, solids, lights, tints in rows:
+            p = K.part(name, mount=mount, tags=tags)
+            for to, faces in ((p, near), (p.far, far)):
+                keeps = "shade" in inspect.signature(to.quad).parameters
+                for m, pts, sh in faces:
+                    (to.quad if len(pts) == 4 else to.tri)(m, *map(tuple, pts), **({"shade": tuple(sh)} if keeps else {}))
+            for s in solids:
+                p.solid(*s)
+            for q in lights:
+                p.light(*q)
+            for m in tints:
                 p.tint(m)
     return parts
 

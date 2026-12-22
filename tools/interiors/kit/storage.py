@@ -73,7 +73,7 @@ def _range(P, metal, w, h, d, side, end, key):
         for i in range(n):
             y = .10 + (h - .16) * i / n
             P.box(metal, -w / 2 + .01, w / 2 - .01, y - .02, y, .01, d, skip="k")
-            P.books(-w / 2 + .02, w / 2 - .02, y, .02, d - .03, (h - .16) / n - .035, f"{key}{i}", rng(key, i).uniform(.72, 1.0), wide=(.03, .062))
+            P.books(-w / 2 + .02, w / 2 - .02, y, .02, d - .03, (h - .16) / n - .035, f"{key}{i}", rng(key, i).uniform(.72, 1.0), wide=(.034, .07), sets=.45)
             if P.near:                                   # a label holder on the shelf's edge
                 P.box("paper", -.04, .04, y - .017, y - .003, d, d + .001, only="f")
         P.box(metal, -w / 2 + .01, w / 2 - .01, 0, .08, d - .03, d - .02, only="f")

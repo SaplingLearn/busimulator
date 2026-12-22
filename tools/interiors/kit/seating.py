@@ -177,8 +177,10 @@ def chair_task(P, fabric="cloth", frame="charcoal"):
         a = math.radians(90 + 72 * i)
         x, z = math.cos(a) * .30, math.sin(a) * .30
         P.leg(frame, (0, .10, 0), (x, .075, z), .024, .015)
+        if not P.near:
+            P.box("rubber", x - .02, x + .02, 0, .056, z - .028, z + .028, skip="kt")
         with P.at(x, 0, z, ry=35 * i):
-            for s in (-1, 1):
+            for s in (-1, 1) if P.near else ():
                 P.cyl("rubber", s * .017 - .009, .028, 0, .028, .018, 8, axis="x", caps="01")
             P.box(frame, -.007, .007, .03, .068, -.012, .012)
     P.lathe(frame, [(.035, .06), (.035, .12), (.024, .13), (.024, .24)], n=8)
@@ -211,7 +213,7 @@ def chair_executive(P, leather="hide", metal="aluminium"):
         a = math.radians(90 + 72 * i)
         x, z = math.cos(a) * .30, math.sin(a) * .30
         P.leg(metal, (0, .115, 0), (x, .07, z), .022, .012)
-        P.cyl("rubber", x - .017, .028, z, .028, .034, 8, axis="x", caps="01")
+        P.cyl("rubber", x - .017, .028, z, .028, .034, 8, axis="x", caps="01") if P.near else P.box("rubber", x - .02, x + .02, 0, .056, z - .028, z + .028, skip="kt")
     P.cyl("charcoal", 0, .08, 0, .026, .16, 8, caps="")
     P.cyl("chrome", 0, .24, 0, .014, .15, 8, caps="")
     P.box("charcoal", -.09, .09, .385, .42, -.12, .1)
