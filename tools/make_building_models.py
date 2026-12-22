@@ -3511,11 +3511,13 @@ def edge_list(ring):
     return [(ring[i], ring[(i + 1) % n]) for i in range(n)]
 
 
-def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude):
-    """Textured storeys on every edge; party walls (against a neighbouring building) stay blank."""
+def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
+    """Textured storeys on every edge; party walls (against a neighbouring building) stay blank.
+    `doors`, when given, is called as doors(info, ys) before anything is painted: it may set e["door"]
+    on an edge (door_plan), whose windows behind the doorway are then left out, with their light."""
     upper, ground, bay, family, _, mat = facade_mats(v)
     ys = storey_lines(v, y0, y1)
-    info = []
+    info, plan = [], []
     for ri, (raw, out) in enumerate(zip(v.rings, rings_o)):
         n = len(raw)
         for i in range(n):
@@ -3537,34 +3539,166 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude):
                         if key:
                             party = True
                             neighbour_h = max(neighbour_h, ctx.heights.get(key, y1))
-            info.append({"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": nrm, "mid": mid, "party": party, "outer": ri == 0,
-                         "st": []})  # st: the windowed storeys (k, band, y0, y1, bays), for blk_facade
+            e = {"a": a, "b": b, "ra": ra, "rb": rb, "L": L, "n": nrm, "mid": mid, "party": party, "outer": ri == 0,
+                 "st": []}  # st: the windowed storeys (k, band, y0, y1, bays), for blk_facade
+            info.append(e)
             first = 0
             if party:
                 # Blank party wall up to the neighbour's roof; windows again where we rise above it.
                 above = [k for k in range(len(ys) - 1) if ys[k] >= neighbour_h + 0.5]
                 if not above or y1 - neighbour_h < 4.0:
-                    mesh.wall("wall_" + family, a, b, y0, y1)
+                    plan.append((e, None, ()))
                     continue
                 first = above[0]
-                mesh.wall("wall_" + family, a, b, y0, ys[first])
-            if L < bay * 0.55:
-                u0, u1 = BLANK_U
-            else:
-                u0, u1 = 0.0, float(max(1, round(L / bay)))
             up = upper
             if v.facing_bands:
                 up = v.facing_bands[0] if abs(nrm[1]) >= abs(nrm[0]) else v.facing_bands[1]
+            nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
+            rows = []
             for k in range(first, len(ys) - 1):
                 band = ground if (k == 0 and v.ground) else up
                 if v.top_band is not None and k == len(ys) - 2 and len(ys) > 3:
                     band = v.top_band
-                vb, vt = band_v(band)
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], (u0, u1, vb, vt))
-                if u0 == 0.0:
-                    light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], int(u1), nrm, floor=k)
-                    info[-1]["st"].append((k, band, ys[k], ys[k + 1], int(u1)))
+                rows.append((k, band))
+                if nb:
+                    e["st"].append((k, band, ys[k], ys[k + 1], nb))
+            plan.append((e, first, rows))
+    if doors:
+        doors(info, ys)
+    for e, first, rows in plan:
+        a, b = e["a"], e["b"]
+        if first is None:
+            mesh.wall("wall_" + family, a, b, y0, y1)
+            continue
+        if e["party"]:
+            mesh.wall("wall_" + family, a, b, y0, ys[first])
+        nb = e["st"][0][4] if e["st"] else 0
+        hide = e["door"]["hide"] if e.get("door") else {}
+        for k, band in rows:
+            vb, vt = band_v(band)
+            if not nb:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], BLANK_U + (vb, vt))
+                continue
+            if hide.get(k):                     # plain wall in the bays behind the doorway
+                shown = row_lit_runs(nb, hide[k])
+                for i0, i1 in shown + row_lit_runs(nb, set(range(nb)) - hide[k]):
+                    mesh.wall(mat, blk_at(a, b, i0 / nb, e["n"]), blk_at(a, b, i1 / nb, e["n"]), ys[k], ys[k + 1],
+                              (float(i0), float(i1), vb, vt) if (i0, i1) in shown else BLANK_U + (vb, vt))
+            else:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
+            if e.get("door") and ctx.lit is not None:
+                lit, ctx.lit = ctx.lit, DoorDark(ctx.lit, e, hide.get(k, ()), nb)
+                light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, e["n"], floor=k)
+                ctx.lit = lit
+            else:
+                light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, e["n"], floor=k)
     return info, ys
+
+
+# ---- doors of the generic buildings (build_volume) ------------------------------------------------
+DOOR_JAMB = 0.18        # m: the width of a doorway's jambs (blk_doorway)
+DOOR_SIZE = {"row": (0.55, 2.6), "small": (0.864, 2.9), "big": (1.296, 3.4), "service": (0.48, 1.97)}   # half width, height of the head
+
+
+def door_edge(fronts):
+    """The front a generic building's door goes in: the one nearest the street, but not the 2 m facet of
+    a bay when a proper wall stands beside it."""
+    e = fronts[0]
+    if e["L"] >= 4.0:
+        return e
+    wide = [f for f in fronts[1:] if f["L"] >= 4.0 and f["n"][0] * e["n"][0] + f["n"][1] * e["n"][1] > 0.8
+            and abs((f["mid"][0] - e["mid"][0]) * e["n"][0] + (f["mid"][1] - e["mid"][1]) * e["n"][1]) < 2.5]
+    return wide[0] if wide else e
+
+
+def door_plan(v, e, kind, y_floor, ys):
+    """Where the door of a wall goes, before the wall is painted: {t (0..1 along it), hw (half the
+    opening), head (its top), hood (half the hood), half (half of all of it), hide {storey: bays left without a
+    window}}. A wall with an odd number of bays has its door in place of the middle window; with an even
+    number a small door stands on the pier between two windows, as wide as that allows, and a big
+    entrance takes both. The door of a stoop takes the window nearest to its place."""
+    L = e["L"]
+    hw, tall = DOOR_SIZE[kind]
+    hw = min(hw, L * 0.216)
+    jamb = 0.0 if kind == "service" else DOOR_JAMB
+    head = min(y_floor + tall, max(y_floor + 2.1, ys[1] - (0.4 if kind == "row" else 0.5)))
+    t = 0.5 if kind != "row" else (0.78 if h32(v.key + "d") % 2 else 0.22)
+    wins = []                                         # (storey, bay, start, end, foot, top) of every painted frame, m
+    for k, band, y0, y1, nb in e["st"]:
+        if band in CURTAIN_BANDS or y0 >= head + 0.36:
+            continue
+        for i in range(nb):
+            for x0, py0, x1, py1 in WINDOWS.get(band) or ((32, 12, 96, 56),):
+                wins.append((k, i, (i + (x0 - 3) / TEX_W) * L / nb, (i + (x1 + 3) / TEX_W) * L / nb,
+                             y1 - (y1 - y0) * (py1 + 3) / BAND_H, y1 - (y1 - y0) * (py0 - 3) / BAND_H))
+    low = [w for w in wins if w[4] < head and w[5] > y_floor]
+    nb = e["st"][0][4] if e["st"] else 0
+    hood = hw + 0.42
+    if low and nb:
+        if kind == "row":
+            t = (min(nb - 1, int(t * nb)) + 0.5) / nb
+        elif nb % 2 == 0 and kind != "big":
+            left = max(w[3] for w in low if w[1] == nb // 2 - 1)
+            right = min(w[2] for w in low if w[1] == nb // 2)
+            if right - left - 0.24 >= 1.2 or kind == "service":
+                hw = min(hw, (right - left - 0.24) / 2 - jamb)
+            else:
+                t = (nb // 2 + 0.5) / nb
+    c = t * L
+    half = hw + jamb
+    hide = {}
+    for k, i, s0, s1, _foot, _top in low:
+        if s1 > c - half - 0.1 and s0 < c + half + 0.1:
+            hide.setdefault(k, set()).add(i)
+    beside = [max(s0 - c, c - s1) for k, i, s0, s1, _foot, _top in low if i not in hide.get(k, ())]
+    if beside:
+        hood = min(hood, max(half + 0.04, min(beside) - 0.05))
+    return {"kind": kind, "t": t, "hw": hw, "floor": y_floor, "head": head, "hood": hood, "half": half, "hide": hide}
+
+
+def door_spans(e, y0, y1):
+    """The pieces (t0, t1) of a wall beside its doorway, for a course from y0 to y1 that must stop at
+    it; the whole wall where there is no door or the course runs under or over it."""
+    d = e.get("door")
+    if not d or y1 <= d["floor"] or y0 >= d["head"] + 0.36:
+        return [(0.0, 1.0)]
+    return rows_runs([(d["t"] - d["half"] / e["L"], d["t"] + d["half"] / e["L"])])
+
+
+def door_note(v, e, c, hw, y0, y1, kind):
+    """Remember a street door for the code that comes later: v.door_at = [{edge, c, n, hw, y0, y1, kind}]."""
+    v.__dict__.setdefault("door_at", []).append({"edge": e, "c": c, "n": e["n"], "hw": hw, "y0": y0, "y1": y1, "kind": kind})
+
+
+class DoorDark:
+    """Stands in for ctx.lit while a wall with a door gets its light: windows that made way for the door
+    stay dark, and a lit plate of curtain wall is cut round the doorway instead of glowing through it."""
+
+    def __init__(self, lit, e, hidden, nb):
+        d, L = e["door"], e["L"]
+        self.lit, self.a = lit, e["a"]
+        self.eu = ((e["b"][0] - e["a"][0]) / L, (e["b"][1] - e["a"][1]) / L)
+        self.hidden = [(i * L / nb, (i + 1) * L / nb) for i in hidden]
+        self.s0, self.s1, self.top = d["t"] * L - d["half"], d["t"] * L + d["half"], d["head"] + 0.24
+
+    def __getattr__(self, name):
+        return getattr(self.lit, name)
+
+    def wall(self, mat, p, q, ya, yb, uv=None):
+        s, t = ((r[0] - self.a[0]) * self.eu[0] + (r[1] - self.a[1]) * self.eu[1] for r in (p, q))
+        if any(lo < (s + t) / 2 < hi for lo, hi in self.hidden):
+            return
+        if t <= self.s0 or s >= self.s1 or ya >= self.top:
+            return self.lit.wall(mat, p, q, ya, yb, uv)
+
+        def at(x):
+            return p[0] + self.eu[0] * (x - s), p[1] + self.eu[1] * (x - s)
+        if self.s0 - s > 0.15:
+            self.lit.wall(mat, p, at(self.s0), ya, yb, uv)
+        if t - self.s1 > 0.15:
+            self.lit.wall(mat, at(self.s1), q, ya, yb, uv)
+        if yb - self.top > 0.3:
+            self.lit.wall(mat, at(max(s, self.s0)), at(min(t, self.s1)), self.top, yb, uv)
 
 
 # How BU's buildings are used after dark, by use class. Each entry builds schedules for whole floors
@@ -3966,43 +4100,42 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
 
 
 def add_door(mesh, v, e, y_floor, kind, rng, canopy=None):
+    """The street door of a generic building, where door_plan put it (e["door"]), or in the middle of the
+    wall: a surround of two jambs and a head with a cornice, the leaf set back between them with raised
+    panels (or glazed on the big, glass and concrete buildings), a transom light, a step or a stoop
+    of four, and a flat canopy on tie rods where the building has one."""
     a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
-    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    t = 0.5 if kind != "row" else (0.78 if h32(v.key + "d") % 2 else 0.22)
-    c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    if kind == "row":
-        w, hgt = 0.75, 2.6
-    elif kind == "big":
-        w, hgt = 1.8, 3.4
-    else:
-        w, hgt = 1.2, 2.9
-    w = min(w, L * 0.3)
+    d = e.get("door")
+    if d is None:
+        hw, tall = DOOR_SIZE[kind]
+        hw = min(hw, L * 0.216)
+        d = {"t": 0.5, "hw": hw, "head": y_floor + tall, "hood": hw + 0.42}
+    t, hw, head = d["t"], d["hw"], d["head"]
+    c = blk_at(a, b, t, nrm)
     _, _, _, family, cornice, _ = facade_mats(v)
     trim = CORNICE_MAT[cornice] if family != "glass" else "trim_metal"
-    if kind == "row":
-        # surround, then the door leaf in front of it
-        mesh.box(trim, (c[0] + nrm[0] * 0.08, c[1] + nrm[1] * 0.08), eu, w + 0.3, 0.12, y_floor, y_floor + hgt + 0.35, top_mat=trim)
-        mesh.box("door", (c[0] + nrm[0] * 0.18, c[1] + nrm[1] * 0.18), eu, w, 0.06, y_floor, y_floor + hgt, top_mat="door")
-        # stoop: three stone steps up to the raised parlour floor
-        for k in range(4):
-            depth = 0.35 * (4 - k)
-            cc = (c[0] + nrm[0] * (0.2 + depth / 2), c[1] + nrm[1] * (0.2 + depth / 2))
-            mesh.box("stone", cc, eu, w + 0.35, depth / 2, -0.1, y_floor * (k + 1) / 4, top_mat="stone")
+    if kind == "row":                                # seen from afar as well: on the main mesh
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        for mat, off, half, deep, y0, y1 in ((trim, 0.08, hw + DOOR_JAMB, 0.12, y_floor, head + 0.3), ("door", 0.18, hw, 0.06, y_floor, head)):
+            mesh.box(mat, blk_at(a, b, t, nrm, off), eu, half, deep, y0, y1, top_mat=mat)
+        for k in range(4):                           # the stoop: stone steps up to the raised parlour floor
+            deep = 0.175 * (4 - k)
+            mesh.box("stone", blk_at(a, b, t, nrm, 0.2 + deep), eu, hw + 0.4, deep, -0.1, y_floor * (k + 1) / 4, top_mat="stone")
+        door_note(v, e, c, hw, y_floor, head, kind)
         return c
-    # blocks: a surround of two jambs and a head with a cornice, the leaf set back between them with
-    # raised panels (or glazed on the big, glass and concrete buildings), a transom light, a step,
-    # and a flat canopy on tie rods where the building has one
     glazed = kind == "big" or family in ("glass", "modern", "concrete")
-    hw = w * 0.72
-    door_h = min(2.4, hgt - 0.45)
-    blk_doorway(mesh, a, b, nrm, t, hw, y_floor, door_h, "blk_leaf", trim, glazed=glazed, transom=y_floor + hgt)
-    p = (c[0] - eu[0] * (hw + 0.42), c[1] - eu[1] * (hw + 0.42))
-    q = (c[0] + eu[0] * (hw + 0.42), c[1] + eu[1] * (hw + 0.42))
+    leaf_h = min(2.4, head - y_floor - 0.45)
+    transom = head
+    if leaf_h < 2.0:                                  # no height for a light over the door
+        leaf_h, transom = min(2.4, head - y_floor), None
+        head = y_floor + leaf_h
+    blk_doorway(mesh, a, b, nrm, t, hw, y_floor, leaf_h, "blk_leaf", trim, glazed=glazed, transom=transom)
+    door_note(v, e, c, hw, y_floor, head, kind)
     if family != "glass":
-        blk_slab(mesh, trim, p, q, nrm, y_floor + hgt + 0.22, y_floor + hgt + 0.36, 0.26, bottom=True)
+        blk_slab(mesh, trim, blk_at(a, b, t - d["hood"] / L, nrm), blk_at(a, b, t + d["hood"] / L, nrm), nrm, head + 0.22, head + 0.36, 0.26, bottom=True)
     blk_steps(mesh, a, b, nrm, t, hw + 0.3, 1, rise=0.14, tread=0.4)
     if canopy or (canopy is None and glazed):
-        blk_canopy(mesh, a, b, nrm, t, hw + 1.0, y_floor + hgt + 0.45, depth=1.7)
+        blk_canopy(mesh, a, b, nrm, t, hw + 1.0, head + 0.45, depth=1.7)
     return c
 
 
@@ -4205,7 +4338,7 @@ def blk_trim(v):
     return "trim_metal" if family == "glass" else CORNICE_MAT[cornice]
 
 
-def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=None):
+def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=None, skip=()):
     """Sills and lintels (and optionally a proud frame) around every painted window of one storey of
     one wall, at the rectangles the band registered (the window rule of docs/plan-facade-pass.md):
     the sill under the painted frame, the lintel over it, the frame on the painted frame itself."""
@@ -4217,6 +4350,8 @@ def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=N
     a, b, nrm = e["a"], e["b"], e["n"]
     h = y1 - y0
     for i in range(nb):
+        if i in skip:                   # a bay without a window (a door stands there)
+            continue
         for (x0, py0, x1, py1) in rects:
             fw = 3
             ys0 = y1 - h * (py1 + fw) / BAND_H          # bottom of the painted frame
@@ -4242,7 +4377,7 @@ def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=N
                          nrm, ys1 - h * fw / BAND_H, ys1, 0.06, top=False, bottom=True, ends=False)
 
 
-def blk_grilles(mesh, band, e, y0, y1, nb):
+def blk_grilles(mesh, band, e, y0, y1, nb, skip=()):
     """Plain black steel bars over the painted ground-storey windows (in front of the lit quad)."""
     rects = WINDOWS.get(band)
     if not rects:
@@ -4250,6 +4385,8 @@ def blk_grilles(mesh, band, e, y0, y1, nb):
     a, b, nrm = e["a"], e["b"], e["n"]
     h = y1 - y0
     for i in range(nb):
+        if i in skip:
+            continue
         for (x0, py0, x1, py1) in rects:
             yb, yt = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
             k = max(3, int((x1 - x0) / 8))
@@ -4282,14 +4419,14 @@ def blk_doorway(mesh, a, b, nrm, t, hw, y_floor, hgt, leaf, trim, glazed=False, 
     q = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
     blk_slab(dm, "blk_frame" if glazed else leaf, p, q, nrm, y_floor, top, 0.02, ends=False, top=False)
     if transom is not None and transom - top > 0.25:
-        blk_slab(dm, "blk_frame", p, q, nrm, top, top + 0.08, 0.05, ends=False, bottom=True)
+        blk_slab(dm, "blk_frame", p, q, nrm, top, top + 0.08, 0.05, ends=False, top=False, bottom=True)
         blk_slab(dm, "glass_dark", p, q, nrm, top + 0.08, transom, 0.025, ends=False, top=False)
     if glazed:
         # a glazed pair: dark glass with a frame, a meeting stile and a push bar rail
         blk_slab(dm, "glass_dark", (p[0] + eu[0] * 0.08, p[1] + eu[1] * 0.08), (q[0] - eu[0] * 0.08, q[1] - eu[1] * 0.08),
                  nrm, y_floor + 0.25, top - 0.1, 0.03, ends=False, top=False)
         blk_post(dm, "blk_frame", p, q, 0.5, nrm, 0.04, y_floor, top, 0.05)
-        blk_slab(dm, "blk_frame", p, q, nrm, y_floor + 0.95, y_floor + 1.05, 0.05, ends=False, bottom=True)
+        blk_slab(dm, "blk_frame", p, q, nrm, y_floor + 0.95, y_floor + 1.05, 0.05, ends=False, bottom=y_floor > 0.8)
     elif panels:
         # four raised panels (two for a narrow leaf) and a muntin
         cols = 2 if hw > 0.45 else 1
@@ -4299,7 +4436,8 @@ def blk_doorway(mesh, a, b, nrm, t, hw, y_floor, hgt, leaf, trim, glazed=False, 
                 u1 = (ci + 1) / cols - 0.12 / cols
                 pp = (p[0] + (q[0] - p[0]) * u0, p[1] + (q[1] - p[1]) * u0)
                 qq = (p[0] + (q[0] - p[0]) * u1, p[1] + (q[1] - p[1]) * u1)
-                blk_slab(dm, "blk_panel", pp, qq, nrm, y_floor + (top - y_floor) * f0, y_floor + (top - y_floor) * f1, 0.05, back=0.02)
+                blk_slab(dm, "blk_panel", pp, qq, nrm, y_floor + (top - y_floor) * f0, y_floor + (top - y_floor) * f1, 0.05, back=0.02,
+                         top=y_floor + (top - y_floor) * f1 < 1.9)
     return c
 
 
@@ -4493,12 +4631,15 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
         shop = bool(v.ground and st and st[0][0] == 0 and st[0][1] == B_SHOP)
         if v.ground and not shop and family not in ("glass", "metal"):
             gh = 0.95 if note.get("granite") == "two" else note.get("granite", 0.38)
-            blk_slab(dm, "blk_granite" if family != "concrete" else trim, a, b, nrm, -0.2, gh, 0.06, ends=False)
-            blk_slab(dm, "blk_granite" if family != "concrete" else trim, a, b, nrm, gh - 0.06, gh, 0.09, ends=False)
+            for t0, t1 in door_spans(e, -0.2, gh):       # the base stops at the door
+                p, q = blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm)
+                blk_slab(dm, "blk_granite" if family != "concrete" else trim, p, q, nrm, -0.2, gh, 0.06, ends=False, top=False)
+                blk_slab(dm, "blk_granite" if family != "concrete" else trim, p, q, nrm, gh - 0.06, gh, 0.09, ends=False)
             if note.get("granite") == "two" and len(ys) > 3:
                 blk_slab(mesh, "blk_granite", a, b, nrm, ys[2] - 0.14, ys[2] + 0.14, 0.1, ends=False, bottom=True)
         if v.ground and masonry and len(ys) > 3 and not shop:
-            blk_slab(dm, trim, a, b, nrm, ys[1] - 0.1, ys[1] + 0.12, 0.08, ends=False, bottom=True)
+            for t0, t1 in door_spans(e, ys[1] - 0.1, ys[1] + 0.12):
+                blk_slab(dm, trim, blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm), nrm, ys[1] - 0.1, ys[1] + 0.12, 0.08, ends=False, bottom=True)
         if note.get("courses") == "front" and front:
             for y in ys[2:-1]:
                 blk_slab(dm, trim, a, b, nrm, y - 0.08, y + 0.1, 0.07, ends=False, bottom=True)
@@ -4521,9 +4662,10 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
             if note.get("frames") and front:
                 lo, hi, first = note["frames"]
                 frame = lo if k < first else hi
-            blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, sill=not note.get("sills") or k == 0, frame=frame)
+            gone = e["door"]["hide"].get(k, ()) if e.get("door") else ()
+            blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, sill=not note.get("sills") or k == 0, frame=frame, skip=gone)
             if note.get("grilles") and k == 0:
-                blk_grilles(dm, band, e, y0, y1, nb)
+                blk_grilles(dm, band, e, y0, y1, nb, skip=gone)
         if shop and st[0][4] >= 1:
             door = None
             if fronts and e is fronts[0] and v.door:
@@ -4714,11 +4856,28 @@ def build_volume(mesh, v, ctx, exclude, rng):
         v.lip = note["lip"]
     y0 = v.base - 0.3 if v.base > 0.5 else -0.2
     y_eave = v.top + roof_up(v.top)
-    info, ys = build_walls(mesh, v, ctx, rings_o, y0, y_eave, exclude)
+    fronts, kind = [], None
+
+    def doors(info, ys):
+        """Choose the street fronts and the place of the doors before the walls are painted."""
+        nonlocal kind
+        if not v.ground or not (v.door or v.bays or v.canopy or v.arcade):
+            return
+        fronts.extend(street_edges(v, info, ctx, v.tags))
+        shop = blk_on and fronts and fronts[0]["st"] and fronts[0]["st"][0][:2] == (0, B_SHOP)      # blk_shopfront has the door
+        if fronts and v.door and not shop:
+            first = door_edge(fronts)
+            fronts.remove(first)
+            fronts.insert(0, first)
+            kind = ("service" if note.get("service") else "row" if v.stoop
+                    else "big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
+            for e in fronts[:1 if kind == "service" else note.get("canopies", 1)]:
+                e["door"] = door_plan(v, e, kind, {"service": 0.28, "row": 1.1}.get(kind, 0.0), ys)
+    info, ys = build_walls(mesh, v, ctx, rings_o, y0, y_eave, exclude, doors)
+    v.closeup = (info, fronts, ys)
     _, _, _, family, cornice, _ = facade_mats(v)
     if v.base > 0.5:
         mesh.flat("trim_white" if v.style == "cds" else "wall_" + family, rings_o, y0, False)
-    fronts = street_edges(v, info, ctx, v.tags) if (v.door or v.bays or v.canopy or v.arcade) and v.ground else []
     if v.ground and v.bands and v.bands[1] == B_SHOP and ctx.storefront is None:
         # The shop storey's sign band is its top 12/64 (see the B_SHOP band); a canopy sits
         # 0.3-0.6 m under the storey line, 1.8 m deep, along fronts[0].
@@ -4740,7 +4899,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
         add_fins(mesh, v, info, ys, y_eave)
     if v.arcade and fronts:
         add_arcade(mesh, v, info, fronts, ys)
-    shop_front = blk_facade(mesh, v, ctx, info, fronts, ys, y_eave) if blk_on else None
+    if blk_on:
+        blk_facade(mesh, v, ctx, info, fronts, ys, y_eave)
     if v.canopy and fronts:
         for e in fronts[:1]:
             a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
@@ -4811,15 +4971,14 @@ def build_volume(mesh, v, ctx, exclude, rng):
         if v.bays:
             avoid = 0.78 if h32(v.key + "d") % 2 else 0.22
             add_bay(mesh, v, fronts[0], 1.1, ys[-2] if len(ys) > 2 else ys[-1], avoid)
-        if v.door and shop_front is None:
-            kind = "row" if v.stoop else ("big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
-            if note.get("service"):
-                blk_service_door(mesh, fronts[0]["a"], fronts[0]["b"], fronts[0]["n"], 0.5, y0=0.28)
-                blk_steps(mesh, fronts[0]["a"], fronts[0]["b"], fronts[0]["n"], 0.5, 0.75, 2, rise=0.15, tread=0.3)
-            else:
-                n_doors = note.get("canopies", 1)
-                for e in fronts[:n_doors]:
-                    add_door(mesh, v, e, 1.1 if v.stoop else 0.0, kind, rng, canopy=True if note.get("canopies") else None)
+        for e in fronts:
+            d = e.get("door")
+            if d and kind == "service":
+                blk_service_door(mesh, e["a"], e["b"], e["n"], d["t"], y0=0.28)
+                blk_steps(mesh, e["a"], e["b"], e["n"], d["t"], 0.75, 2, rise=0.15, tread=0.3)
+                door_note(v, e, blk_at(e["a"], e["b"], d["t"], e["n"]), 0.42, 0.28, 2.46, kind)
+            elif d:
+                add_door(mesh, v, e, d["floor"], kind, rng, canopy=True if note.get("canopies") else None)
     ctx.record(v.rings[0], v.base, rim)
     return top
 
