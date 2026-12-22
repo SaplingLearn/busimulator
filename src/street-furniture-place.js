@@ -177,7 +177,7 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -241,6 +241,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     if (!opts.walkOk && walkSegs.dist(x, z) < r + C.walk) return false;
     if (!opts.plazaOk && onPlaza(x, z)) return false;
     if (!collision.isFree(x, z, r + 0.12)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < Math.min(0.3, r + 0.1))) return false; // on the road, a ramp, an apron
     if (!opts.walkOk && collision.clearance(x, z, 0, 1.8, 3) < r + C.building) return false;
     return true;
   }

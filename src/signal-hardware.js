@@ -95,7 +95,10 @@ totalEmissiveRadiance += vLampE;`);
 
 export function createSignalHardware(ctx) {
   const H = HARDWARE, signals = ctx.signals;
-  const heads = signals?.heads ?? [], peds = signals?.pedHeads ?? [], bikes = signals?.bikeHeads ?? [];
+  // The bake stands a good many posts in the carriageway (it does not know the kerbs): each goes to the
+  // sidewalk, a step behind the kerb. The heads on the arms stay where they hang over the lanes.
+  const spot = {}, offRoad = (p, margin) => { if (ctx.surface) { ctx.surface.offRoad(p.x, p.z, margin, spot); p.x = spot.x; p.z = spot.z; } return p; };
+  const heads = signals?.heads ?? [], peds = (signals?.pedHeads ?? []).map((p) => offRoad({ ...p }, 0.45)), bikes = (signals?.bikeHeads ?? []).map((p) => offRoad({ ...p }, 0.4));
   const group = new THREE.Group();
   group.name = 'signal-hardware';
 
@@ -104,7 +107,7 @@ export function createSignalHardware(ctx) {
   for (const h of heads) {
     const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`;
     let p = poleKey.get(k);
-    if (!p) { p = { x: h.poleX, z: h.poleZ, heads: [] }; poleKey.set(k, p); poles.push(p); }
+    if (!p) { p = { x: h.poleX, z: h.poleZ, heads: [] }; offRoad(p, 0.6); poleKey.set(k, p); poles.push(p); }
     p.heads.push(h);
   }
   // ped heads mount on a signal pole when one is close, otherwise on their own post
