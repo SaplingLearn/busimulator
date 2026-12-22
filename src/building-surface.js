@@ -120,7 +120,7 @@ const RULES = [
   [/gravel/, 'gravel'],
   [/roof/, 'membrane'],
   [/paving|floor|step|kerb/, 'paving'],
-  [/wood|ipe|timber|plank/, 'wood'],
+  [/wood|_ipe|timber|plank/, 'wood'],
   [/iron|steel|metal|alu|bronze|brass|pipe|vent|duct|rail|hvac|rtu|louvre|gutter|spout|wire|pole|post|fan|unit/, 'metal'],
 ];
 const classCache = new Map();
@@ -156,6 +156,24 @@ export const surfaceUniforms = {
 };
 /** Rectangles per band as painted, units of the 128 x 64 cell with y down: [x0, y0, x1, y1]. */
 export const surfaceRects = { cell: [128, 64], windows: {}, openings: {}, glazing: {}, ledges: {} };
+/**
+ * The same as a flat list in atlas coordinates (v grows downwards: v0 is the head of the window).
+ * Kinds: 'window' (what the lit quads cover at night), 'opening' (the outer edge of a frame, where
+ * a reveal starts), 'glazing' (one sheet of glass; muntins and bars may cross it).
+ * @returns {Array<{band: number, u0: number, u1: number, v0: number, v1: number, kind: string}>}
+ */
+export function surfaceRectList() {
+  const [w, h] = surfaceRects.cell, out = [];
+  for (const [set, name] of [['windows', 'window'], ['openings', 'opening'], ['glazing', 'glazing']]) {
+    for (const [band, list] of Object.entries(surfaceRects[set])) {
+      for (const [x0, y0, x1, y1] of list) {
+        const b = Number(band);
+        out.push({ band: b, u0: x0 / w, u1: x1 / w, v0: (b + y0 / h) / ATLAS_BANDS, v1: (b + y1 / h) / ATLAS_BANDS, kind: name });
+      }
+    }
+  }
+  return out;
+}
 /**
  * GLSL for the glass: assign before the first frame is drawn. `pars` goes before main(), `glass`
  * right after the wall has been shaded and before the lights, with the names listed at SURFACE
@@ -245,7 +263,7 @@ export function setSurfaceTables(bytes) {
   mask.wrapS = THREE.RepeatWrapping; // u repeats once per bay, like the atlas
   mask.magFilter = THREE.LinearFilter;
   mask.minFilter = THREE.LinearMipmapLinearFilter;
-  mask.anisotropy = ANISOTROPY;
+  mask.anisotropy = ANISOTROPY; // as the atlas, or the two would part at a grazing angle
   mask.needsUpdate = true;
   surfaceUniforms.surfMask.value = mask;
 
@@ -403,14 +421,15 @@ export function addSurfaceAttributes(geometry, ranges) {
   const n = P.length / 3;
   const surf = new Uint8Array(n * 4), dim = uv ? new Uint16Array(n * 4) : null, done = new Uint8Array(n);
   if (!uv) for (const [first, count, c] of ranges) for (let v = first; v < first + count; v++) surf[v * 4] = c;
-  const walls = dim ? new Map() : null;
+  const walls = new Map(), faceOf = dim ? new Array(n).fill(null) : null; // walls by plane; vertex -> its wall face
 
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t], b = I[t + 1], c = I[t + 2];
     const from = done[a] ? a : done[b] ? b : done[c] ? c : -1;
     if (from >= 0) { // another triangle of a face that has its numbers already
       if (done[a] && done[b] && done[c]) continue;
-      for (const v of [a, b, c]) {
+      for (let i = t; i < t + 3; i++) {
+        const v = I[i];
         if (done[v]) continue;
         done[v] = 1;
         for (let k = uv ? 0 : 1; k < 4; k++) surf[v * 4 + k] = surf[from * 4 + k];
@@ -429,7 +448,8 @@ export function addSurfaceAttributes(geometry, ranges) {
     const q = Math.round((ang / (2 * Math.PI) + 0.5) * 65536) & 65535;
     const seed = bi >= 0 ? buildingIndex.seed[bi] : 1;
     const band = uv ? Math.max(0, Math.min(ATLAS_BANDS - 1, Math.floor(uv[a * 2 + 1] * ATLAS_BANDS))) : 0;
-    for (const v of [a, b, c]) {
+    for (let i = t; i < t + 3; i++) {
+      const v = I[i];
       done[v] = 1;
       if (uv) surf[v * 4] = band;
       surf[v * 4 + 1] = seed;
@@ -442,11 +462,17 @@ export function addSurfaceAttributes(geometry, ranges) {
     const det = u1 * v2 - u2 * v1;
     let bay = 3, storey = 3.4;
     if (Math.abs(det) > 1e-9) {
-      const e = [0, 1, 2].map((k) => P[b * 3 + k] - P[a * 3 + k]), f = [0, 1, 2].map((k) => P[c * 3 + k] - P[a * 3 + k]);
-      bay = Math.hypot(...e.map((x, k) => (x * v2 - f[k] * v1) / det));
-      storey = Math.hypot(...e.map((x, k) => (f[k] * u1 - x * u2) / det)) / ATLAS_BANDS;
+      bay = storey = 0;
+      for (let k = 0; k < 3; k++) {
+        const e = P[b * 3 + k] - P[a * 3 + k], f = P[c * 3 + k] - P[a * 3 + k];
+        bay += (e * v2 - f * v1) ** 2;
+        storey += (f * u1 - e * u2) ** 2;
+      }
+      bay = Math.sqrt(bay) / Math.abs(det);
+      storey = Math.sqrt(storey) / Math.abs(det) / ATLAS_BANDS;
     }
-    for (const v of [a, b, c]) {
+    for (let i = t; i < t + 3; i++) {
+      const v = I[i];
       dim[v * 4] = Math.min(65535, bay * DIM);
       dim[v * 4 + 1] = Math.min(65535, storey * DIM);
       dim[v * 4 + 2] = 0;
@@ -472,13 +498,11 @@ export function addSurfaceAttributes(geometry, ranges) {
         }
       }
     }
-    faceOf.length = 0;
     geometry.setAttribute('wallDim', new THREE.BufferAttribute(dim, 4, true));
   }
   geometry.setAttribute('surf', new THREE.BufferAttribute(surf, 4, false));
   return geometry;
 }
-const faceOf = []; // vertex -> its wall face, while addSurfaceAttributes runs
 
 function grow(w, P, v) {
   const u = P[v * 3] * w.tx + P[v * 3 + 2] * w.tz, y = P[v * 3 + 1];
@@ -490,16 +514,24 @@ function grow(w, P, v) {
 
 /** Storeys drawn one above the other are one wall: find where each stack starts and ends. */
 function stackWalls(list) {
-  const below = (p, q) => Math.abs(p.y1 - q.y0) < 0.3 && Math.min(p.u1, q.u1) - Math.max(p.u0, q.u0) > 0.3 * Math.min(p.u1 - p.u0, q.u1 - q.u0);
-  list.sort((p, q) => p.y0 - q.y0);
-  const byTop = [...list].sort((p, q) => q.y1 - p.y1);
-  for (const q of list) {
+  const over = (p, q) => Math.min(p.u1, q.u1) - Math.max(p.u0, q.u0) > 0.3 * Math.min(p.u1 - p.u0, q.u1 - q.u0);
+  // first of `sorted` whose `key` is at least y
+  const from = (sorted, key, y) => { let a = 0, b = sorted.length; while (a < b) { const m = (a + b) >> 1; if (sorted[m][key] < y) a = m + 1; else b = m; } return a; };
+  const byFoot = list.sort((p, q) => p.y0 - q.y0), byTop = [...list].sort((p, q) => p.y1 - q.y1);
+  for (const q of byFoot) { // upwards, so the face below has its foot already
     q.foot = q.y0;
-    for (const p of list) { if (p.y0 >= q.y0) break; if (below(p, q) && p.foot < q.foot) q.foot = p.foot; }
+    for (let i = from(byTop, 'y1', q.y0 - 0.3); i < byTop.length && byTop[i].y1 < q.y0 + 0.3; i++) {
+      const p = byTop[i];
+      if (p.y0 < q.y0 && p.foot < q.foot && over(p, q)) q.foot = p.foot;
+    }
   }
-  for (const p of byTop) {
+  for (let k = byTop.length - 1; k >= 0; k--) { // and down again for the top
+    const p = byTop[k];
     p.top = p.y1;
-    for (const q of byTop) { if (q.y1 <= p.y1) break; if (below(p, q) && q.top > p.top) p.top = q.top; }
+    for (let i = from(byFoot, 'y0', p.y1 - 0.3); i < byFoot.length && byFoot[i].y0 < p.y1 + 0.3; i++) {
+      const q = byFoot[i];
+      if (q.y1 > p.y1 && q.top > p.top && over(p, q)) p.top = q.top;
+    }
   }
 }
 
