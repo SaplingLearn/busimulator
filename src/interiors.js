@@ -86,7 +86,7 @@ export function createInteriors(ctx, target) {
   sky.updateMatrixWorld();
   inner.add(sun, sun.target, sky);
   const hemi = scene.getObjectByName('daynight-hemi'), key = scene.getObjectByName('daynight-key');
-  const uniforms = { uDay: { value: new THREE.Color() }, uEve: { value: new THREE.Color() }, uAlw: { value: new THREE.Color() }, uGlow: { value: new THREE.Vector3() } };
+  const uniforms = { uDay: { value: new THREE.Color() }, uEve: { value: new THREE.Color() }, uAlw: { value: new THREE.Color() }, uGlow: { value: new THREE.Vector4() } };
   const eye = new THREE.PerspectiveCamera();
   eye.matrixAutoUpdate = false; eye.matrixWorldAutoUpdate = false;
   const whole = new THREE.PerspectiveCamera();
@@ -373,7 +373,7 @@ export function createInteriors(ctx, target) {
     U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
     U.uEve.value.copy(lampColor).multiplyScalar(LAMP_GAIN * on);
     U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(LAMP_GAIN * (LAMP_DAY + (1 - LAMP_DAY) * on));
-    U.uGlow.value.set(on, 1, 1);
+    U.uGlow.value.set(on, 1, 1, 0.02 + 0.98 * (1 - smooth(0.05, 0.6, night)));
     sun.color.copy(key.color); sun.intensity = key.intensity; sun.visible = key.visible;
     sun.castShadow = key.castShadow; sun.shadow = key.shadow; // the shadow map of the outdoors
     sun.matrixWorld.setPosition(key.position); sun.target.matrixWorld.setPosition(key.target.position);

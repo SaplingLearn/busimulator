@@ -47,7 +47,7 @@ const VERT = /* glsl */`
 const FRAG_PARS = /* glsl */`
 uniform sampler2D tLight;
 uniform vec3 uDay, uEve, uAlw;     // what the clock makes of the three lights
-uniform vec3 uGlow;                // how strongly things glow: with the lamps, always, screens
+uniform vec4 uGlow;                // how strongly things glow: with the lamps, always, screens, with the day outside
 varying vec4 vLight;
 varying vec3 vP;
 flat varying vec3 vPN;
@@ -185,9 +185,10 @@ export function createInteriorMaterial(uniforms, glass) {
         vec3 room = uDay * lm.r + uEve * lm.g + uAlw * lm.b;
         reflectedLight.indirectDiffuse = room * BRDF_Lambert(diffuseColor.rgb);
         if (vMatB.w > 0.0) {                                     // lamps, signs, screens
-          float g = vWay.x < 0.5 ? (vWay.z > 0.5 ? uGlow.y : uGlow.x) : vWay.x < 1.5 ? uGlow.y : uGlow.z;
+          float g = vWay.x < 0.5 ? (vWay.z > 0.5 ? uGlow.y : uGlow.x) : vWay.x < 1.5 ? uGlow.y : vWay.x < 2.5 ? uGlow.z : uGlow.w;
           totalEmissiveRadiance += vMatA.rgb * vMatB.w * g;
           reflectedLight.indirectDiffuse *= 1.0 - 0.6 * min(1.0, vMatB.w * g);
+          if (vWay.x > 2.5) reflectedLight.indirectDiffuse *= 0.2;   // coloured glass is dark once the day behind it is gone
         }
         if (vMatB.z > 0.0) {                                     // polish: the room's light at a flat angle
           float f = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
@@ -196,7 +197,7 @@ export function createInteriorMaterial(uniforms, glass) {
         }
       `);
   };
-  m.customProgramCacheKey = () => (glass ? 'interior-glass-1' : 'interior-1');
+  m.customProgramCacheKey = () => (glass ? 'interior-glass-3' : 'interior-3');
   return m;
 }
 

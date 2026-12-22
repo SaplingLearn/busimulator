@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 from interiors import _builder, _checks, _doors, _facade, _format, _materials, _mesh, _plan  # noqa: E402
 
 OUT = HERE.parent / "public" / "interiors"
-MOST_FILE, MOST_ALL, MOST_FLOOR = 400_000, 25_000_000, 250_000
+MOST_ALL, MOST_FLOOR = 25_000_000, 250_000
 
 
 def file_of(ref):
@@ -132,8 +132,8 @@ def main():
             bad += 1
             continue
         data, doors, parts, st = _format.building_file(I, mats)
-        if len(data) > MOST_FILE:
-            I.error(f"the file has {len(data):,} bytes, at most {MOST_FILE:,}")
+        if len(data) > _format.most(ref):
+            I.error(f"the file has {len(data):,} bytes, at most {_format.most(ref):,}")
         for k in I.floors:
             t = sum(kit.get(p["part"]).triangles for p in I.placed if p["room"].k == k)
             if t > MOST_FLOOR:

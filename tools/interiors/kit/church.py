@@ -156,15 +156,20 @@ def candles_votive(P, w=1.0):
 
 
 @part("pulpit", "church", tint=("wood",))
-def pulpit(P, wood="oak_dark", y=.95):
-    """Six-sided raised pulpit on a stem, with a stair behind it and a cushion for the book; it faces +z."""
+@part("pulpit_side", "church", tint=("wood",), side=True)
+def pulpit(P, wood="oak_dark", y=.95, side=False):
+    """Six-sided raised pulpit on a stem, with a stair behind it (or behind and to its -x side) and a cushion for the book; it faces +z."""
     P.solid(-.65, .65, 0, 2, -.6, .65)
-    P.solid(-.45, .45, 0, 1.2, -1.9, -.6)
+    if side:
+        P.solid(-1.25, -.6, 0, 1.2, -1.0, 0)
+        P.solid(-1.9, -1.2, 0, .9, -1.35, -.3)
+    else:
+        P.solid(-.45, .45, 0, 1.2, -1.9, -.6)
     r = .72
     P.lathe(wood, [(.42, 0), (.42, .08), (.22, .16), (.20, .55), (.34, .72), (.66, y - .06), (.74, y - .02), (.74, y)], n=6, turn=0, caps="1")
     pt = lambda a, q: (q * math.cos(math.radians(a)), -q * math.sin(math.radians(a)))
     for i in range(6):
-        if i in (1,):                                      # the way in, at the back
+        if i == (2 if side else 1):                        # the way in, at the back
             continue
         a = 60 * i
         m = pt(a + 30, r * math.cos(math.pi / 6))
@@ -178,13 +183,14 @@ def pulpit(P, wood="oak_dark", y=.95):
         for s in (-1, 1):
             P.poly("paper", [(0, .062, .11), (s * .16, .072, .11), (s * .16, .072, -.12), (0, .062, -.12)][::s])
     k = 5
-    for i in range(k):
-        q = y * (k - i) / (k + 1)
-        P.box(wood, -.42, .42, 0, q, -.62 - .25 * (i + 1), -.62 - .25 * i, skip="b")
-    for x in (-.42, .42):
-        P.tube(wood, [(x, y * k / (k + 1) + .90, -.64), (x, y / (k + 1) + .85, -1.85)], .028, 6)
-        for z, q in ((-1.82, y / (k + 1)), (-1.24, y * .5)):
-            P.leg(wood, (x, q, z), (x, q + .86, z), .022)
+    with P.at(0, 0, 0, ry=60 if side else 0):
+        for i in range(k):
+            q = y * (k - i) / (k + 1)
+            P.box(wood, -.42, .42, 0, q, -.62 - .25 * (i + 1), -.62 - .25 * i, skip="b")
+        for x in (-.42, .42):
+            P.tube(wood, [(x, y * k / (k + 1) + .90, -.64), (x, y / (k + 1) + .85, -1.85)], .028, 6)
+            for z, q in ((-1.82, y / (k + 1)), (-1.24, y * .5)):
+                P.leg(wood, (x, q, z), (x, q + .86, z), .022)
 
 
 @part("lectern_eagle", "church", tint=("metal",))

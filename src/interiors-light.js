@@ -38,7 +38,7 @@ export function createLight(b, kit) {
   for (const o of b.ports) {
     if (o.kind === 'shut') continue;
     const outside = o.b < 0;
-    const clear = o.door ? (o.door.clear ? 0.8 : DOOR_LEAK) : 1;
+    const clear = (o.door ? (o.door.clear ? 0.8 : DOOR_LEAK) : 1) * o.light;
     const w = o.w * (o.y1 - o.y0);
     for (const [k, face, n] of [[o.a, o.pa, o.n], [o.b, o.pb, [-o.n[0], -o.n[1]]]]) {
       if (k < 0) continue;

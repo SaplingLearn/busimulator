@@ -55,6 +55,7 @@ import operator
 import os
 import pathlib
 import random
+import sys
 import zlib
 
 MATT, LAMP, GLASS, SCREEN, SIGN = 0, 1, 2, 3, 4
@@ -1044,7 +1045,11 @@ def _drawn(module):
     """All parts of a family, drawn: a row for each, and the materials they use. Drawing the whole kit takes
     a good while, so the rows are kept beside the compiled files until a file of the kit changes."""
     here = pathlib.Path(__file__).parent
-    key = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(here.glob("*.py")) if p.stem != "_gallery")).hexdigest()[:16]
+    files = [p for p in sorted(here.glob("*.py")) if p.stem != "_gallery"]
+    own = pathlib.Path(sys.modules[module].__file__)
+    if own.parent != here:                                # an area's own parts: they change with its file
+        files.append(own)
+    key = hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()[:16]
     file = here / "__pycache__" / f"{module.rpartition('.')[2]}.{key}.json"
     try:
         return json.loads(file.read_text())

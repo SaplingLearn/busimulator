@@ -29,7 +29,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), dirAt = args.indexOf('--dir');
 const DIR = dirAt < 0 ? path.join(ROOT, 'public/interiors') : path.resolve(args.splice(dirAt, 2)[1]);
 const only = args.filter((a) => !a.startsWith('-')), verbose = args.includes('-v');
-const MAX_ALL = 25e6, MAX_ONE = 400e3, MAX_TRIS = 250_000;
+const MAX_ALL = 25e6, MAX_ONE = (ref) => (LARGE.has(ref) ? 700e3 : 400e3), MAX_TRIS = 250_000;
+const LARGE = new Set(['way/1007090939', 'way/130209090', 'way/130209089', 'way/102384832', 'way/29650741', 'way/93458629']); // LARGE of tools/interiors/_format.py
 const GRID = 0.25, BODY = 0.35;
 
 let failures = 0, checks = 0;
@@ -68,7 +69,7 @@ for (const [ref, bytes, doors] of index.buildings) {
   if (!check(fs.existsSync(file), `${ref}: its file`)) continue;
   if (verbose) console.log(ref);
   const size = fs.statSync(file).size;
-  check(size === bytes && size <= MAX_ONE, `${ref}: size`, `${(size / 1000).toFixed(0)} kB`);
+  check(size === bytes && size <= MAX_ONE(ref), `${ref}: size`, `${(size / 1000).toFixed(0)} kB`);
   const b = await decodeBuilding(read(file));
   const missing = b.parts.filter((p) => !kit.parts.has(p));
   if (!check(!missing.length, `${ref}: its parts are in the kit`, missing.slice(0, 5).join(', '))) continue;
@@ -148,6 +149,8 @@ for (const [ref, bytes, doors] of index.buildings) {
     if (r >= 0) for (const l of b.lifts) { const here = l.stops.findIndex((s) => s.room === r); if (here >= 0) for (const s of l.stops) if (s.room !== r) visit(x, z, y + b.rooms[s.room].y - b.rooms[r].y); }
   };
   for (const s of starts) visit(...s);
+  const doorsOut = b.ports.filter((o) => o.b === -1);
+  const through = (q) => doorsOut.some((o) => { const at = W.atEntry(o, q.x, q.z); return at.d > -0.1 && at.d < 0.5 && Math.abs(at.s) < o.w / 2 && Math.abs(q.y - o.y0) < 0.6; });
   while (stack.length) {
     const [x, z, y] = stack.pop();
     for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -155,8 +158,7 @@ for (const [ref, bytes, doors] of index.buildings) {
       if (seen.has(id)) continue;
       let q = { x, z, y };
       for (let s = 0; s < 8 && Math.hypot(tx - q.x, tz - q.z) > 0.02; s++) { const g = Math.hypot(tx - q.x, tz - q.z), m = Math.min(g, 0.09); q = W.step(q.x + (tx - q.x) / g * m, q.z + (tz - q.z) / g * m, q.x, q.z, q.y); }
-      const o = W.portAt(q.x, q.y + 0.9, q.z);
-      if (Math.hypot(q.x - x, q.z - z) > 0.12 && !(o?.b === -1 && W.atEntry(o, q.x, q.z).d > -0.1)) visit(q.x, q.z, q.y);
+      if (Math.hypot(q.x - x, q.z - z) > 0.12 && !through(q)) visit(q.x, q.z, q.y);
     }
   }
   const lost = b.rooms.filter((r) => !reached.has(r.i));

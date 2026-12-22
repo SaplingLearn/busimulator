@@ -3,6 +3,7 @@
 Plan coordinates (u to the right along the front, v into the building, y up). Faces are kept in model
 space, X = u, Y = y, Z = -v, which src/interiors.js turns and moves into the world.
 """
+import contextlib
 import math
 
 from . import _facade
@@ -85,6 +86,53 @@ def rect_ring(r):
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 
+def arch_curve(kind, w, y, rise, n=6):
+    """The edge of an arch over a hole w wide that springs at height y: [(x, y), ...] from left to right."""
+    h = w / 2
+    if kind == "pointed":
+        if rise < h - 1e-9:
+            raise PlanError("a pointed arch rises at least half its width")
+        R = (rise * rise + h * h) / (2 * h)
+        t1 = math.acos((R - h) / R)
+        left = [(R - R * math.cos(t1 * k / n), y + R * math.sin(t1 * k / n)) for k in range(n + 1)]
+        left[-1] = (h, y + rise)
+        return left + [(w - a, b) for a, b in left[-2::-1]]
+    if kind == "round":
+        return [(h - h * math.cos(math.pi * k / (2 * n)), y + rise * math.sin(math.pi * k / (2 * n))) for k in range(2 * n + 1)]
+    if kind == "segment":
+        R = (h * h + rise * rise) / (2 * rise)
+        a = math.asin(min(1.0, h / R))
+        return [(h + R * math.sin(a * (k / n - 1)), y + rise - R + R * math.cos(a * (k / n - 1))) for k in range(2 * n + 1)]
+    raise PlanError(f"arch kind {kind!r}")
+
+
+def band(m, mat, pts, w, z0, z1, closed=False):
+    """A flat moulding of width w along the outside of a line [(x, y), ...] that runs clockwise round a
+    hole (up its left side, over, down its right), standing from z0 out to z1."""
+    n = len(pts)
+    out = []
+    for i in range(n):
+        a = pts[i - 1] if i or closed else pts[0]
+        b = pts[(i + 1) % n] if i < n - 1 or closed else pts[-1]
+        d1 = _unit(pts[i][0] - a[0], pts[i][1] - a[1]) or _unit(b[0] - pts[i][0], b[1] - pts[i][1])
+        d2 = _unit(b[0] - pts[i][0], b[1] - pts[i][1]) or d1
+        nx, ny = -(d1[1] + d2[1]), d1[0] + d2[0]           # to the left of the way: away from the hole
+        L = math.hypot(nx, ny) or 1.0
+        c = max(0.35, (nx * -d1[1] + ny * d1[0]) / L)
+        out.append((pts[i][0] + nx / L * w / c, pts[i][1] + ny / L * w / c))
+    front = z1 > z0
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        p, q, r, s = pts[i], pts[j], out[j], out[i]
+        for f in ([(*p, z1), (*q, z1), (*r, z1), (*s, z1)], [(*s, z1), (*r, z1), (*r, z0), (*s, z0)], [(*q, z1), (*p, z1), (*p, z0), (*q, z0)]):
+            m.quad(mat, *(f if front else f[::-1]))
+
+
+def _unit(x, y):
+    k = math.hypot(x, y)
+    return (x / k, y / k) if k > 1e-9 else None
+
+
 class Room:
     def __init__(self, i, name, k, ring, y, h, o):
         self.i, self.name, self.k, self.y, self.h, self.o = i, name, k, y, h, o
@@ -119,6 +167,11 @@ class Room:
         return _facade._inside(self.ring, p)
 
 
+# guard rails: newels, balusters, hand rail, how they are drawn
+RAILS = {"wood": ("trim_white", "trim_white", "oak_dark", "wood"), "oak": ("oak", "oak", "oak", "wood"), "dark": ("oak_dark", "oak_dark", "oak_dark", "wood"), "walnut": ("oak_dark", "trim_white", "oak_dark", "wood"),
+         "iron": ("iron_black", "iron_black", "oak_dark", "iron"), "steel": ("steel", "steel", "steel", "steel"), "glass": ("steel", "glass", "steel", "glass")}
+
+
 class Opening:
     """A hole through the wall between two rooms, or to the outside (b None). As seen from room a: pa
     the left and right end on a's wall, pb the same two on the other side."""
@@ -129,6 +182,7 @@ class Opening:
         self.gap = math.dist(pa[0], pb[0])
         self.w = math.dist(pa[0], pa[1])
         self.trim, self.leaves, self.state, self.swing, self.facade = Mesh(), [], "open", None, None
+        self.light = 1.0                       # the share of the light a window's glass lets by
 
     def model(self, p):
         """From the opening's own frame (x right, y up, z towards room a) to model space."""
@@ -148,6 +202,7 @@ class Interior:
         self.stair_runs = []          # (mesh, (rooms))
         self.rails, self.ends = [], []        # guard rails, drawn by finish(); foot and head of every stair: (room, a, b, way in, what)
         self.voids, self.skipped, self.errors, self.warnings = [], {}, [], []
+        self.window_as = {}           # window number: what I.window() said about it
         self.zones = []               # (ring, y0, y1, what): where no furniture may stand
         d = next((d for d in b.doors if d.main), None)
         self.y0 = d.y if d else 0.0
@@ -253,8 +308,7 @@ class Interior:
         if L < 0.05:
             return
         P = lambda t, y: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + y, -(a[1] + (b[1] - a[1]) * t))
-        post, bar, top = {"wood": ("trim_white", "trim_white", "oak_dark"), "iron": ("iron_black", "iron_black", "oak_dark"), "steel": ("steel", "steel", "steel"),
-                          "glass": ("steel", "glass", "steel")}[kind]
+        post, bar, top, kind = RAILS[kind] if isinstance(kind, str) else tuple(self.mat(c) for c in kind[:3]) + ("wood",)
         m.rod(top, P(0, h), P(1, h), 0.028, 6, True)
         if kind == "glass":
             n = max(1, round(L / 1.2))
@@ -269,7 +323,11 @@ class Interior:
                 for y in (0.25, 0.45, 0.65, 0.85):
                     m.rod(bar, P(0, y), P(1, y), 0.008, 4)
         for t in (0, 1):
-            m.rod(post, P(t, 0), P(t, h + 0.03), 0.035 if kind == "wood" else 0.02, 6, True)
+            if kind == "wood":                            # a turned newel
+                x, y, z = P(t, 0)
+                m.lathe(post, x, z, [(0.05, y), (0.05, y + 0.24), (0.03, y + 0.31), (0.042, y + 0.55), (0.03, y + h - 0.2), (0.05, y + h - 0.13), (0.05, y + h + 0.05), (0.062, y + h + 0.07), (0.04, y + h + 0.11), (0.0, y + h + 0.15)], 6)
+            else:
+                m.rod(post, P(t, 0), P(t, h + 0.03), 0.02, 6, True)
 
     # ---- openings --------------------------------------------------------------------------------
 
@@ -462,6 +520,50 @@ class Interior:
     def skip_window(self, i, why):
         self.skipped[i] = why
 
+    def window(self, i, kind=None, light=1.0, arch=None, draw=None, size=None):
+        """How facade window i looks from inside. kind: as windows= of a room. light: the share of the
+        daylight its glass lets by. arch: (kind, rise) of the head, see arch(). draw(m, o): draws the
+        frame and the glass itself, in the opening's frame (x 0..o.w to the right, y up, z 0 on the
+        room's wall and -o.gap at the pane). size: (w, y0, y1) of the hole instead of the facade's own
+        (which gives the largest upright rectangle of a pointed window)."""
+        self.window_as[i] = dict(kind=kind, light=light, arch=arch, draw=draw, size=size)
+
+    def arch(self, o, rise, kind="pointed", mat=None, case=None, w=0.12, d=0.04, n=6):
+        """Fill the top of an opening so that its head is an arch: kind pointed, round or segment, `rise`
+        metres from its springing to the top of the hole. case: a moulding of width w along its edge."""
+        m, g, top = o.trim, o.gap, o.y1
+        pts = arch_curve(kind, o.w, top - rise, rise, n)
+        sides = [(0.0, 1, mat or o.a.o["wall"])]
+        if o.b is not None:
+            sides.append((-g, -1, mat or o.b.o["wall"]))
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            for z, s, c in sides:
+                q = [(x0, y0, z), (x1, y1, z), (x1, top, z), (x0, top, z)]
+                m.quad(c, *(q if s > 0 else q[::-1]))
+            m.quad(mat or o.a.o["wall"], (x0, y0, -g), (x1, y1, -g), (x1, y1, 0), (x0, y0, 0))
+        if case:
+            band(m, case, [(0.0, o.y0)] + pts + [(o.w, o.y0)], w, 0.0, d)
+            if o.b is not None:
+                band(m, case, [(0.0, o.y0)] + pts + [(o.w, o.y0)], w, -g, -g - d)
+
+    def pane(self, r, wall, at, y, w, h, draw, light=0.3, arch=None, gap=0.4):
+        """A window the facade does not list (it is only painted there), or the light behind a pane in a
+        cellar: a hole of w x h, y metres up, with what draw(m, o) puts into it (see window()). Its glass
+        must not be clear: there is no view behind it."""
+        e, t = self._on_wall(r, wall, at)
+        a, b, L, d, n = r.edge(e)
+        if t - w / 2 < 0.02 or t + w / 2 > L - 0.02 or y + h > r.h - 0.02:
+            raise PlanError(f"pane in {r.name}: does not fit on that wall")
+        P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
+        pa = (P(t + w / 2), P(t - w / 2))
+        o = Opening("window", r, e, (t - w / 2, t + w / 2), None, None, None, r.y + y, r.y + y + h, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
+        o.facade = _facade.Window(-1, *o.pb[0], w, o.y0, o.y1, 0.0, "made", 0)
+        self.window_as[-1] = dict(light=light, arch=arch, draw=draw)
+        self.ports.append(o)
+        r.openings[e].append((t - w / 2, t + w / 2, o.y0, o.y1, o))
+        self._window_unit(o, None, r)
+        return o
+
     def _windows(self, r):
         """Cut the facade's windows that this room's outer walls cover."""
         kind = r.o["windows"]
@@ -475,9 +577,10 @@ class Interior:
                 t = (w.u - a[0]) * d[0] + (w.v - a[1]) * d[1]
                 if not 0.05 < gap < WINDOW_REACH or t < 0 or t > L:
                     continue
-                t0, t1 = max(t - w.w / 2, 0.03), min(t + w.w / 2, L - 0.03)
-                y0, y1 = max(w.y0, r.y + 0.02), min(w.y1, r.y + r.h - 0.04)
-                if t1 - t0 < max(0.25, 0.4 * w.w) or y1 - y0 < max(0.3, 0.35 * (w.y1 - w.y0)):
+                ww, wy0, wy1 = self.window_as.get(w.i, {}).get("size") or (w.w, w.y0, w.y1)
+                t0, t1 = max(t - ww / 2, 0.03), min(t + ww / 2, L - 0.03)
+                y0, y1 = max(wy0, r.y + 0.02), min(wy1, r.y + r.h - 0.04)
+                if t1 - t0 < max(0.25, 0.4 * ww) or y1 - y0 < max(0.3, 0.35 * (wy1 - wy0)):
                     continue
                 if any(t0 < q1 + 0.04 and t1 > q0 - 0.04 and y0 < z1 + 0.04 and y1 > z0 - 0.04 for q0, q1, z0, z1, _ in r.openings[e]):
                     continue
@@ -494,6 +597,19 @@ class Interior:
     def _window_unit(self, o, kind, r):
         W, H, g, m, t = o.w, o.y1 - o.y0, o.gap, o.trim, r.o["window_trim"]
         y0, y1 = o.y0, o.y1
+        own = self.window_as.get(o.facade.i, {})
+        o.light = own.get("light", 1.0)
+        kind = own.get("kind") or kind
+        if own.get("arch"):
+            self.arch(o, own["arch"][1], own["arch"][0])
+        if own.get("draw"):
+            lin = r.o["wall"]
+            m.quad(lin, (0, y0, 0), (0, y0, -g), (0, y1, -g), (0, y1, 0))
+            m.quad(lin, (W, y0, -g), (W, y0, 0), (W, y1, 0), (W, y1, -g))
+            m.quad(lin, (0, y1, -g), (W, y1, -g), (W, y1, 0), (0, y1, 0))
+            m.quad(lin, (0, y0, 0), (W, y0, 0), (W, y0, -g), (0, y0, -g))
+            own["draw"](m, o)
+            return
         kind = kind or ("shop" if W > 2.2 or H > 2.8 else "fixed" if o.facade.kind == "glass" and W > 1.3 else "sash" if self.b.kind in ("row", "apt") or H > 1.1 else "casement")
         low = y0 - r.y < 0.3
         lin = r.o["wall"] if kind in ("shop", "fixed") else t
@@ -546,7 +662,9 @@ class Interior:
 
     # ---- stairs, platforms, lifts ------------------------------------------------------------------
 
-    def stair(self, low, high, rect, up="back", kind="straight", turn="left", mat="stair_wood", rail="wood", under="closed", w=None, riser=None, gap=0.08):
+    def stair(self, low, high, rect, up="back", kind="straight", turn="left", mat="stair_wood", rail="wood", under="closed", w=None, riser=None, gap=0.08, side=None, runner=None):
+        """side: what the strings and the underside are made of; runner: a strip of carpet up the middle, or (carpet, its edges).
+        rail: a name of RAILS, or (newels, balusters, hand rail) as materials."""
         u0, v0, u1, v1 = rect = tuple(map(float, rect))
         for r in (low, high):
             if not all(r.holds((u0 + (u1 - u0) * s, v0 + (v1 - v0) * t)) for s in (0.01, 0.99) for t in (0.01, 0.99)):
@@ -565,6 +683,7 @@ class Interior:
         S, T = (abs((u1 - u0) * d[0] + (v1 - v0) * d[1]), abs((u1 - u0) * lft[0] + (v1 - v0) * lft[1]))
         P = lambda s, t: (c0[0] + d[0] * s + lft[0] * t, c0[1] + d[1] * s + lft[1] * t)
         m = Mesh()
+        mat, side = self.mat(mat), side and self.mat(side)
         flights = []       # (s0, t0, s1, t1, direction in (s, t), first riser's foot, risers)
         lands = []
         if kind == "straight":
@@ -594,11 +713,11 @@ class Interior:
             going = (s1 - s0 if dr[0] else t1 - t0) / k
             if going < 0.2:
                 raise PlanError(f"stair {low.name} - {high.name}: only {going:.2f} m of going a step; make it longer")
-            self._flight(m, P, (s0, t0, s1, t1), dr, low.y + k0 * rise, rise, k, going, mat, under, low.y, rail, rect, high, last=k0 + k == n)
+            self._flight(m, P, (s0, t0, s1, t1), dr, low.y + k0 * rise, rise, k, going, mat, under, low.y, rail, rect, high, last=k0 + k == n, side=side, runner=runner)
         for s0, t0, s1, t1, k in lands:
             y = low.y + k * rise
             q = [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)]
-            self._block(m, q, (y if under == "closed" else y - 0.18) if False else (low.y if under == "closed" else y - 0.18), y, mat, r_=low)
+            self._block(m, q, low.y if under == "closed" else y - 0.18, y, side or mat, r_=low, top=mat)
             self.walks.append((q, y, y, None, "landing"))
             self.solids.append((q, low.y if under == "closed" else y - 0.18, y, "stair"))
         self.stair_runs.append((m, (low, high)))
@@ -645,11 +764,11 @@ class Interior:
             a, b = q[i - 1], q[i]
             m.quad(mat, z(a, y0), z(b, y0), z(b, y1), z(a, y1))
         if top:
-            m._fan(mat, [z(p, y1) for p in q])
+            m._fan(mat if top is True else top, [z(p, y1) for p in q])
         if y0 > (r_.y if r_ else -99) + 0.01:
             m._fan(mat, [z(p, y0) for p in q[::-1]])
 
-    def _flight(self, m, P, box, dr, y0, rise, n, going, mat, under, floor_y, rail, rect, high, last):
+    def _flight(self, m, P, box, dr, y0, rise, n, going, mat, under, floor_y, rail, rect, high, last, side=None, runner=None):
         s0, t0, s1, t1 = box
         along = (lambda k, x: P(s0 + k if dr[0] > 0 else s1 - k, x)) if dr[0] else (lambda k, x: P(x, t0 + k if dr[1] > 0 else t1 - k))
         lo, hi = (t0, t1) if dr[0] else (s0, s1)
@@ -658,6 +777,7 @@ class Interior:
         A, B = (hi, lo) if flip else (lo, hi)          # A on the right going up
         q = lambda c, *p: m.quad(c, *p)
         nose, trim = 0.022, "trim_white" if mat == "stair_wood" else mat
+        side = side or trim
         for k in range(n):
             a, b, y = k * going, (k + 1) * going, y0 + k * rise
             t = y + rise
@@ -666,13 +786,21 @@ class Interior:
             q(mat, z(along(f, B), t), z(along(f, A), t), z(along(b, A), t), z(along(b, B), t))                    # tread
             q(mat, z(along(f, B), t - 0.03), z(along(f, A), t - 0.03), z(along(f, A), t), z(along(f, B), t))      # nosing
             foot = (lambda x: floor_y) if under == "closed" else (lambda x: max(floor_y, y0 + (x / going - 1) * rise - 0.12))
-            q(trim, z(along(a, A), foot(a)), z(along(b, A), foot(b)), z(along(b, A), t), z(along(a, A), t))       # side strings
-            q(trim, z(along(b, B), foot(b)), z(along(a, B), foot(a)), z(along(a, B), t), z(along(b, B), t))
+            q(side, z(along(a, A), foot(a)), z(along(b, A), foot(b)), z(along(b, A), t), z(along(a, A), t))       # side strings
+            q(side, z(along(b, B), foot(b)), z(along(a, B), foot(a)), z(along(a, B), t), z(along(b, B), t))
+            if runner:
+                strips = [(self.mat(runner), 0.0, 1.0)] if isinstance(runner, str) else [(self.mat(runner[1]), 0.0, 0.1), (self.mat(runner[0]), 0.1, 0.9), (self.mat(runner[1]), 0.9, 1.0)]
+                half = min(0.36, abs(A - B) / 2 - 0.1)
+                for c, e0, e1 in strips:
+                    X, Y = [(A + B) / 2 + (1 if A > B else -1) * half * (2 * e - 1) for e in (e0, e1)]
+                    q(c, z(along(a - 0.005, X), y), z(along(a - 0.005, Y), y), z(along(a - 0.005, Y), t - 0.03), z(along(a - 0.005, X), t - 0.03))
+                    q(c, z(along(f - 0.005, X), t - 0.03), z(along(f - 0.005, Y), t - 0.03), z(along(f - 0.005, Y), t + 0.005), z(along(f - 0.005, X), t + 0.005))
+                    q(c, z(along(f - 0.005, X), t + 0.005), z(along(f - 0.005, Y), t + 0.005), z(along(b, Y), t + 0.005), z(along(b, X), t + 0.005))
             ring = [along(a, A), along(b, A), along(b, B), along(a, B)]
             self.solids.append((ring, floor_y if under == "closed" else foot(a), t, "stair"))
         L = n * going
         if under != "closed":
-            q(trim, z(along(0, A), max(floor_y, y0 - rise - 0.12)), z(along(0, B), max(floor_y, y0 - rise - 0.12)), z(along(L, B), y0 + (n - 1) * rise - 0.12), z(along(L, A), y0 + (n - 1) * rise - 0.12))
+            q(side, z(along(0, A), max(floor_y, y0 - rise - 0.12)), z(along(0, B), max(floor_y, y0 - rise - 0.12)), z(along(L, B), y0 + (n - 1) * rise - 0.12), z(along(L, A), y0 + (n - 1) * rise - 0.12))
         ring = [along(0, A), along(L, A), along(L, B), along(0, B)]
         top = y0 + n * rise
         d = along(1, A), along(0, A)
@@ -810,6 +938,22 @@ class Interior:
 
     def mesh(self, r):
         return r.mesh
+
+    @contextlib.contextmanager
+    def frame(self, r, u, v, rot=0.0, y=0.0):
+        """Draw something of the room's own as a part of the kit is drawn: x to the right, y up, z out of
+        its front, the origin at (u, v) on the plan and turned as put() turns a part.
+        with I.frame(room, 3, 2, 90) as m: m.box("oak", -0.5, 0, -0.2, 0.5, 0.8, 0.2)"""
+        m = Mesh()
+        yield m
+        c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+        r.trim.faces += [(tuple((u + p[0] * c + p[2] * s, r.y + y + p[1], -v - p[0] * s + p[2] * c) for p in f), k, sh) for f, k, sh in m.faces]
+
+    def on_wall(self, r, wall, at=None, y=0.0):
+        """frame() on a wall: x along it to the right as one looks at it, z out into the room."""
+        e, t = self._on_wall(r, wall, at)
+        a, b, L, d, n = r.edge(e)
+        return self.frame(r, a[0] + d[0] * t, a[1] + d[1] * t, rot_of(n), y)
 
     def solid(self, r, shape, y0, y1):
         ring = rect_ring(shape) if isinstance(shape[0], (int, float)) else [tuple(map(float, p)) for p in shape]

@@ -9,6 +9,13 @@ from ._mesh import convex
 
 UNIT, KIT_UNIT = 0.002, 0.0005
 NONE = 0xFFFF
+MOST, MOST_LARGE = 400_000, 700_000          # bytes a file; the second for the largest buildings
+LARGE = {"way/1007090939", "way/130209090", "way/130209089", "way/102384832", "way/29650741", "way/93458629"}
+
+
+def most(ref):
+    """How many bytes the file of a building may have. tools/test_interiors.mjs has the same list."""
+    return MOST_LARGE if ref in LARGE else MOST
 
 
 class Table:
@@ -27,8 +34,6 @@ class Table:
                 self.mats[name] = M(hex_rgb(c), kind or "plain", gloss=0.12)
             i = self.at[name] = len(self.names)
             self.names.append(name)
-            if i > 255:
-                raise ValueError("more than 256 materials in one file")
         return i
 
     def values(self):
@@ -91,8 +96,10 @@ class Quads:
                 ds[6 + i].append(c[i] - b[i])
                 ds[9 + i].append(0 if c == d else d[i] - (a[i] + c[i] - b[i]))
             last = a
-        out = [(name + "p", split([zigzag(x) for d in ds for x in d])), (name + "m", bytes(self.mat)), (name + "f", bytes(1 if q[2] == q[3] else 0 for q in self.pos))]
+        out = [(name + "p", split([zigzag(x) for d in ds for x in d])), (name + "m", bytes(x & 255 for x in self.mat)), (name + "f", bytes(1 if q[2] == q[3] else 0 for q in self.pos))]
         out.append((name + "s", bytes(s[i] for i in range(4) for s in self.shade)))
+        if max(self.mat, default=0) > 255:
+            out.append((name + "h", bytes(x >> 8 for x in self.mat)))
         if any(x != NONE for x in self.surf):
             out.append((name + "u", split(self.surf)))
         return out
@@ -255,7 +262,7 @@ def building_file(I, mats):
         if o.kind in ("sign",):
             continue
         k = len(ports)
-        ports.append([("open", "door", "entry", "window", "lift", "shut").index(o.kind), a, c, *[r3(x) for p in (*o.pa, *o.pb) for x in p], r3(o.y0), r3(o.y1)])
+        ports.append([("open", "door", "entry", "window", "lift", "shut").index(o.kind), a, c, *[r3(x) for p in (*o.pa, *o.pb) for x in p], r3(o.y0), r3(o.y1)] + ([r3(o.light)] if o.light != 1 else []))
         if o.leaves:
             f = math.atan2(o.n[0], -o.n[1])          # the way the opening's frame faces
             L = []

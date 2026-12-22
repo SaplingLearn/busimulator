@@ -45,7 +45,9 @@ export function decodeQuads(cols, unit) {
   }
   const surf = new Uint16Array(n).fill(65535);
   if (cols.qu) for (let i = 0; i < n; i++) surf[i] = u16(cols.qu, n, i);
-  return { n, pos, mat: cols.qm, tri: cols.qf, shade, surf };
+  let mat = cols.qm;
+  if (cols.qh) mat = Uint16Array.from(mat, (m, i) => m | cols.qh[i] << 8); // more than 256 materials
+  return { n, pos, mat, tri: cols.qf, shade, surf };
 }
 
 /** kit.bin: { mats, parts: Map(name -> { name, mount, near, far, box, solids, lights }), quads }.
@@ -78,7 +80,7 @@ export async function decodeBuilding(buffer) {
     return r;
   });
   const ports = j.ports.map(([kind, a, b, ...p], i) => {
-    const q = pairs(p.slice(0, 8)), o = { i, kind: KINDS[kind], a, b, pa: [q[0], q[1]], pb: [q[2], q[3]], y0: p[8], y1: p[9], door: null };
+    const q = pairs(p.slice(0, 8)), o = { i, kind: KINDS[kind], a, b, pa: [q[0], q[1]], pb: [q[2], q[3]], y0: p[8], y1: p[9], light: p[10] ?? 1, door: null }; // light: the share a pane lets by
     o.w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
     const nx = q[0][0] - q[2][0], nz = q[0][1] - q[2][1], g = Math.hypot(nx, nz);
     o.gap = g;

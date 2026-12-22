@@ -5,6 +5,7 @@ from . import _facade
 from ._builder import PERSON, area, rot_of, seg_dist
 
 GRID = 0.14
+CLIMB = 0.5               # m: the highest step one takes (STEP of src/interiors-world.js, a little less)
 
 
 def overlap(a, b, slack=0.02):
@@ -183,88 +184,118 @@ def _furniture(I, err, warn):
                         err.append(f"{name}: stands in a built-in {what}")
 
 
-def _reach(I, err, warn):
-    """Walk through the building: a grid of free spots a room, joined by the openings and stairs."""
-    rooms = I.rooms
-    solids = [(r_, y0, y1) for r_, y0, y1, w in I.solids if w != "stair"]
-    for p in I.placed:
-        solids += footprints(I.kit, p)
-    free = []
-    for r in rooms:
-        u0, v0, u1, v1 = r.rect
-        g = GRID if r.area < 400 else 0.28
-        edges = [r.edge(e)[:2] for e in range(len(r.ring))]
-        near = [(q, y0, y1, (min(a for a, _ in q), min(b for _, b in q), max(a for a, _ in q), max(b for _, b in q))) for q, y0, y1 in solids if y0 < r.y + 1.7 and y1 > r.y + 0.35]
-        cells = set()
-        for i in range(int((u1 - u0) / g) + 1):
-            for j in range(int((v1 - v0) / g) + 1):
-                p = (u0 + g * (i + 0.5), v0 + g * (j + 0.5))
-                if not _facade._inside(r.ring, p) or min(seg_dist(p, *e) for e in edges) < PERSON - 0.01:
-                    continue
-                if any(a - 0.0 < p[0] < c and b_ < p[1] < d for a, b_, c, d in r.floor_voids):
-                    continue
-                if any(x0 - PERSON < p[0] < x1 + PERSON and z0 - PERSON < p[1] < z1 + PERSON and (_facade._inside(q, p) or min(seg_dist(p, q[k - 1], q[k]) for k in range(len(q))) < PERSON - 0.02) for q, _, _, (x0, z0, x1, z1) in near):
-                    continue
-                cells.add((i, j))
-        comp, k = {}, 0                       # connected pieces of the free floor
-        for c in sorted(cells):
-            if c in comp:
+def _standing(r, solids, walks):
+    """Where one can stand in a room: {(i, j, height): piece}, numbers of connected pieces. Heights are the
+    floor, platforms, steps and stairs; one gets from cell to cell where they differ by at most a high step."""
+    u0, v0, u1, v1 = r.rect
+    g = GRID if r.area < 400 else 0.28
+    edges = [r.edge(e)[:2] for e in range(len(r.ring))]
+    near = lambda q: (min(p[0] for p in q), min(p[1] for p in q), max(p[0] for p in q), max(p[1] for p in q))
+    ni, nj = int((u1 - u0) / g) + 1, int((v1 - v0) / g) + 1
+    span = lambda a, b, o, n: range(max(0, int((a - o) / g) - 1), min(n, int((b - o) / g) + 2))
+    at = {}
+    for i in range(ni):
+        for j in range(nj):
+            p = (u0 + g * (i + 0.5), v0 + g * (j + 0.5))
+            if _facade._inside(r.ring, p) and min(seg_dist(p, *e) for e in edges) >= PERSON - 0.01:
+                at[i, j] = (p, [] if any(a < p[0] < c and b < p[1] < d for a, b, c, d in r.floor_voids) else [r.y])
+    for ring, y0, y1, d, _ in walks:
+        if max(y0, y1) < r.y - 0.3 or min(y0, y1) > r.y + r.h - 1.7:
+            continue
+        a, b, c, e = near(ring)
+        ts = [q[0] * d[0] + q[1] * d[1] for q in ring] if d else None
+        for i in span(a, c, u0, ni):
+            for j in span(b, e, v0, nj):
+                if (i, j) in at and _facade._inside(ring, at[i, j][0]):
+                    p, hs = at[i, j]
+                    hs.append(y0 if not d else y0 + (y1 - y0) * (p[0] * d[0] + p[1] * d[1] - min(ts)) / (max(ts) - min(ts)))
+    shut = {}
+    for q, y0, y1 in solids:
+        if y0 > r.y + r.h or y1 < r.y:
+            continue
+        a, b, c, e = near(q)
+        if a > u1 or c < u0 or b > v1 or e < v0:
+            continue
+        for i in span(a - PERSON, c + PERSON, u0, ni):
+            for j in span(b - PERSON, e + PERSON, v0, nj):
+                if (i, j) in at:
+                    p = at[i, j][0]
+                    if _facade._inside(q, p) or min(seg_dist(p, q[k - 1], q[k]) for k in range(len(q))) < PERSON - 0.02:
+                        shut.setdefault((i, j), []).append((y0, y1))
+    cells = {}
+    for c, (p, hs) in at.items():
+        ok = [h for h in hs if not any(y0 < h + 1.62 and y1 > h + CLIMB for y0, y1 in shut.get(c, ()))]
+        if ok:
+            cells[c] = sorted(set(ok))
+    comp, k = {}, 0
+    for c in sorted(cells):
+        for h in cells[c]:
+            if (*c, h) in comp:
                 continue
             k += 1
-            todo = [c]
-            comp[c] = k
+            todo = [(*c, h)]
+            comp[todo[0]] = k
             while todo:
-                x, y = todo.pop()
-                for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    if n in cells and n not in comp:
-                        comp[n] = k
-                        todo.append(n)
-        free.append((g, u0, v0, comp))
+                x, y, z = todo.pop()
+                for n in ((x, y), (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    for w in cells.get(n, ()):
+                        if abs(w - z) <= CLIMB and (*n, w) not in comp:
+                            comp[(*n, w)] = k
+                            todo.append((*n, w))
+    return g, u0, v0, comp, cells
 
-    def spot(r, p, reach=0.75):
-        g, u0, v0, comp = free[r.i]
+
+def _reach(I, err, warn):
+    """Walk through the building: the places one can stand in every room, joined by the openings and stairs."""
+    rooms = I.rooms
+    solids = [(r_, y0, y1) for r_, y0, y1, w in I.solids]
+    for p in I.placed:
+        solids += footprints(I.kit, p)
+    free = [_standing(r, solids, I.walks) for r in rooms]
+
+    def spot(r, p, y, reach=0.75):
+        g, u0, v0, comp, cells = free[r.i]
         best = None
         n = int(reach / g) + 1
         ci, cj = int((p[0] - u0) / g), int((p[1] - v0) / g)
         for i in range(ci - n, ci + n + 1):
             for j in range(cj - n, cj + n + 1):
-                if (i, j) in comp:
-                    d = math.dist((u0 + g * (i + 0.5), v0 + g * (j + 0.5)), p)
-                    if d < reach and (best is None or d < best[0]):
-                        best = (d, comp[i, j])
+                for h in cells.get((i, j), ()):
+                    d = math.dist((u0 + g * (i + 0.5), v0 + g * (j + 0.5)), p) + abs(h - y) * 0.5
+                    if d < reach and abs(h - y) < CLIMB and (best is None or d < best[0]):
+                        best = (d, comp[i, j, h])
         return best and (r.i, best[1])
     links, start = [], []
     for o in I.ports:
         if o.kind in ("window", "sign", "shut") or o.y1 - o.y0 < 1.75:
             continue
         mid = lambda q: ((q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2)
-        a = mid(o.pa)
-        # high up in the wall of a tall hall, with no platform behind it: a view, not a way
-        if any(r and o.y0 - r.y > 0.6 and not any(k == "platform" and abs(y - o.y0) < 0.3 and min(seg_dist(mid(q), ring[i - 1], ring[i]) for i in range(len(ring))) < 0.6 for ring, y, _, _, k in I.walks)
-               for r, q in ((o.a, o.pa), (o.b, o.pb))):
-            continue
-        sa = spot(o.a, (a[0] + o.n[0] * 0.35, a[1] + o.n[1] * 0.35))
-        if not sa:
-            err.append(f"{o.a.name}: the {o.kind} at {a[0]:.2f}, {a[1]:.2f} is blocked")
-            continue
-        if o.b is None:
-            start.append(sa)
-            continue
-        c = mid(o.pb)
-        sb = spot(o.b, (c[0] - o.n[0] * 0.35, c[1] - o.n[1] * 0.35))
-        if not sb:
-            err.append(f"{o.b.name}: the {o.kind} at {c[0]:.2f}, {c[1]:.2f} is blocked")
-        elif o.state != "shut":
-            links.append((sa, sb))
+        ends = []
+        for r, q, s in ((o.a, o.pa, 0.35), (o.b, o.pb, -0.35)):
+            if r is None:
+                continue
+            m = mid(q)
+            at = spot(r, (m[0] + o.n[0] * s, m[1] + o.n[1] * s), o.y0)
+            if not at and o.y0 - r.y > 0.6:              # high up in the wall of a tall hall: a view, not a way
+                break
+            if not at:
+                err.append(f"{r.name}: the {o.kind} at {m[0]:.2f}, {m[1]:.2f} is blocked")
+                break
+            ends.append(at)
+        else:
+            if o.b is None:
+                start += ends
+            elif o.state != "shut":
+                links.append(tuple(ends))
     for low, high, p, q in I.stairs:
-        s, t = spot(low, p, 0.6), spot(high, q, 0.6)
+        s, t = spot(low, p, low.y, 0.6), spot(high, q, high.y, 0.6)
         if not s or not t:
             err.append(f"the stair {low.name} - {high.name} is blocked at its " + ("foot" if not s else "head"))
         else:
             links.append((s, t))
     for name, cars in I.lifts:
         for (_, c), (_, d) in zip(cars, cars[1:]):
-            s, t = [spot(x, ((x.rect[0] + x.rect[2]) / 2, (x.rect[1] + x.rect[3]) / 2)) for x in (c, d)]
+            s, t = [spot(x, ((x.rect[0] + x.rect[2]) / 2, (x.rect[1] + x.rect[3]) / 2), x.y) for x in (c, d)]
             if s and t:
                 links.append((s, t))
     seen = set(start)

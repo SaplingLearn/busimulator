@@ -8,7 +8,7 @@ import collections
 
 KINDS = ("plain", "plaster", "boards", "boards_u", "herringbone", "tile", "tile_brick", "checker", "carpet", "fabric", "terrazzo", "stone",
          "brick", "block", "concrete", "grid", "wood", "metal", "books", "glass")
-GLOW = ("lamp", "always", "screen")
+GLOW = ("lamp", "always", "screen", "day")       # day: with the light outdoors (coloured glass seen from inside)
 
 Mat = collections.namedtuple("Mat", "rgb kind scale tone gloss glow glow_on")
 
@@ -69,6 +69,11 @@ MATERIALS = {
     # things that shine
     "screen": M((40, 58, 78), glow=0.6, glow_on="screen", gloss=0.5), "lamp_warm": M((255, 240, 206), glow=1.0), "lamp_white": M((246, 248, 244), glow=1.0),
     "lamp_always": M((246, 248, 244), glow=1.0, glow_on="always"), "exit_green": M((30, 170, 96), glow=0.8, glow_on="always"), "exit_red": M((214, 40, 34), glow=0.8, glow_on="always"),
+    # coloured glass: shines with the daylight behind it, dark at night (tools/interiors/_glass.py)
+    "stained_blue": M((52, 92, 190), "glass", 0.6, glow=1.5, glow_on="day"), "stained_navy": M((34, 56, 128), "glass", 0.6, glow=1.5, glow_on="day"),
+    "stained_red": M((190, 44, 44), "glass", 0.6, glow=1.4, glow_on="day"), "stained_gold": M((226, 172, 66), "glass", 0.6, glow=1.1, glow_on="day"),
+    "stained_green": M((66, 138, 82), "glass", 0.6, glow=1.2, glow_on="day"), "stained_pale": M((222, 230, 226), "glass", 0.6, glow=0.8, glow_on="day"),
+    "stained_lead": M((26, 26, 30), "glass", 0.6),
     # plants
     "plant_green": M((72, 112, 58)), "soil": M((62, 46, 36)),
 }
