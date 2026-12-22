@@ -17,6 +17,7 @@ import { placeLamps } from '../src/citylights-place.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls } from '../src/street-furniture-place.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { knownKind } from '../src/trees/place.js';
+import { createSurface } from '../src/surface.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -31,14 +32,16 @@ const newCollision = () => {
   c.setBounds(B); c.addWalls(layout.walls, 'transit'); return c;
 };
 const layout = buildTransitLayout(plain), collision = newCollision(), signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
-const places = buildPlaces({ net, collision, layout, ground });
+const surface = createSurface({ ground: plain, layout, net, collision });
+const places = buildPlaces({ net, collision, layout, ground, surface });
 // the lamp tunables live beside three.js code: read the literal
 const LAMPS = (0, eval)(`(${fs.readFileSync(path.join(ROOT, 'src/citylights.js'), 'utf8').match(/export const LAMPS = (\{[\s\S]*?\n\});/)[1]})`);
-const lampsFor = (g) => placeLamps(g, fp, LAMPS).lamps;
+const LAMPS_T = { ...LAMPS, sunk: (x, z) => surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.25 };
+const lampsFor = (g) => placeLamps(g, fp, LAMPS_T, net).lamps;
 const poles = [...signals.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...signals.pedHeads, ...signals.bikeHeads];
 const furnitureFor = (g, lamps) => {
   const flat = new Float32Array(lamps.flatMap((l) => [l.x, l.z, 8, l.kind === 1 ? 1 : 0]));
-  return placeStreetFurniture({ ground: g, net, collision, lamps: flat, poles, avoid: streetFurnitureAvoidList(places) });
+  return placeStreetFurniture({ ground: g, net, collision, surface, lamps: flat, poles, avoid: streetFurnitureAvoidList(places) });
 };
 const edge = (x, z, ok) => { let b = 99; for (const r of plain.roads) { if (!ok(r)) continue; const p = r.pts; for (let i = 0; i + 3 < p.length; i += 2) { if (Math.min(p[i], p[i + 2]) > x + 20 || Math.max(p[i], p[i + 2]) < x - 20 || Math.min(p[i + 1], p[i + 3]) > z + 20 || Math.max(p[i + 1], p[i + 3]) < z - 20) continue; const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) - r.w / 2); } } return b; };
 const street = (r) => r.k !== 'service';
@@ -74,6 +77,31 @@ for (const [t, c] of Object.entries(items.records)) check(c.dropped <= 0.03 * c.
   const W = net.walk; let shut = 0, where = '';
   for (const e of W.edges) { const a = W.nodes[e.a], b = W.nodes[e.b], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 0.5)); for (let k = 0; k <= n; k++) { const x = a.x + ((b.x - a.x) * k) / n, z = a.z + ((b.z - a.z) * k) / n; if (collision.isFree(x, z, 0.2) && !c2.isFree(x, z, 0.2)) { shut++; where ||= `${x.toFixed(0)}, ${z.toFixed(0)}`; break; } } }
   check(shut === 0, 'no walking line runs into the furniture', shut ? `${shut}, first at ${where}` : W.edges.length);
+}
+
+console.log('4. everything placed, by record or by rule');
+{
+  // the audit's rule: nothing in a road, a cycle track, a crossing, a wall, another trunk or post
+  const seg = (list) => (x, z) => { let b = 99; for (const [p, w] of list) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) - w); } return b; };
+  const track = seg(net.bikeways.filter((b) => b.kind !== 'connector').map((b) => [b.pts, 0.75])), cross = seg(net.crossings.filter((c) => !c.rail).map((c) => [[...c.a, ...c.b], (c.width ?? 3) / 2]));
+  const own = items.filter((i) => i.t !== 'bladeLamp' && !(i.t === 'signpost' && i.v === 1));
+  const sets = { tree: R.trees, lamp: lamps, furniture: own };
+  for (const [name, list] of Object.entries(sets)) {
+    const bad = { road: [], ramp: [], track: [], crossing: [], wall: [] }, bridge = (p) => (p.layer ?? 0) > 0;
+    for (const p of list) {
+      if (!bridge(p) && edge(p.x, p.z, street) < 0.05) bad.road.push(p);
+      if (surface.surfaceY(p.x, p.z) < -0.005) bad.ramp.push(p);
+      if (track(p.x, p.z) < 0) bad.track.push(p);
+      if (cross(p.x, p.z) < 0) bad.crossing.push(p);
+      const s = collision.solidAt(p.x, p.z, 0.2, 2); if (s && s.kind !== 'river' && s.kind !== 'transit') bad.wall.push(p);
+    }
+    const n = Object.values(bad).reduce((a, l) => a + l.length, 0), first = Object.entries(bad).find((e) => e[1].length);
+    check(n === 0, `${name}: none in a road, on a ramp, in a cycle track, crossing or wall`, n ? `${Object.entries(bad).map(([k, l]) => `${k} ${l.length}`).join(', ')}; first ${first[1][0].t ?? ''} ${first[1][0].x.toFixed(1)}, ${first[1][0].z.toFixed(1)}` : list.length);
+  }
+  const touch = (a, b, r) => a.filter((p) => b.some((q) => q !== p && Math.abs(p.x - q.x) < r && Math.hypot(p.x - q.x, p.z - q.z) < r));
+  for (const [label, a, b, r] of [['lamps in a trunk', lamps, R.trees, 0.8], ['furniture in a trunk', own, R.trees, 0.3], ['signal poles in a trunk', poles, R.trees, 0.6], ['lamps in a signal pole', lamps, poles, 0.4], ['furniture in a lamp post', own, lamps, 0.25], ['two lamps in one place', lamps, lamps, 1.5], ['furniture in furniture', own, own, 0.15], ['hydrants right by a lamp', hyd, lamps, 0.5]]) {
+    const n = touch(a, b, r); check(n.length === 0, `no ${label}`, n.length ? `${n.length}, first ${n[0].t ?? ''} ${n[0].x.toFixed(1)}, ${n[0].z.toFixed(1)}` : a.length);
+  }
 }
 
 // ---- comparison: the rules alone against the records --------------------------------------------------

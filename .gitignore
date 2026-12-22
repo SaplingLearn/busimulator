@@ -3,5 +3,5 @@ dist
 .DS_Store
 tools/cache/
 __pycache__/
-docs/streets/reports/records-map.svg
 public/models/streets-close.bin
+docs/streets/reports/records-map.svg

@@ -3,12 +3,14 @@
 // and hands them out in world metres. Pure: no three.js, no DOM, runs under node.
 //
 //   const R = decodeStreetRecords(json)
-//   R.trees     [{ x, z, kind, dbh, room, src }]   kind = index into R.treeKinds (-1 not known);
+//   R.trees     [{ x, z, kind, dbh, room, src, pit }]  kind = index into R.treeKinds (-1 not known);
 //                                                  dbh = trunk, cm (0 not known); room = metres from
-//                                                  the trunk to the nearest building (max 9.9)
+//                                                  the trunk to the nearest building (max 9.9);
+//                                                  pit = trees-landscape.js TL_PIT (0 none, 1 at the
+//                                                  kerb, 2 plain), by its place
 //   R.treeKinds [{ name, latin }]
 //   R.pits      [{ x, z }]                         planting places that stand empty
-//   R.lamps     [{ x, z, type, dx, dz, cls, layer, height, src }]
+//   R.lamps     [{ x, z, type, look, dx, dz, cls, layer, height, src }]   look: src/lamp-looks.js (by street)
 //                 type 0 arm over a street, 1 post-top, 2 highway, 3 on a timber pole;
 //                 (dx, dz) unit vector of the arm; cls = class of the road it lights;
 //                 height = lamp height in m where the map gives one, else 0
@@ -58,9 +60,9 @@ export function decodeStreetRecords(J) {
   return {
     sources: J.sources, attribution: J.attribution, cover,
     treeKinds: J.trees.kinds.map(([name, latin]) => ({ name, latin })),
-    trees: rows(J.trees, (d, i, x, z) => ({ x, z, kind: d[i + 2], dbh: d[i + 3], room: d[i + 4] / 10, src: d[i + 5] })),
+    trees: rows(J.trees, (d, i, x, z) => ({ x, z, kind: d[i + 2], dbh: d[i + 3], room: d[i + 4] / 10, src: d[i + 5], pit: d[i + 6] })),
     pits: rows(J.pits, xz),
-    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7] })),
+    lamps: rows(J.lamps, (d, i, x, z) => ({ x, z, type: d[i + 2], dx: Math.sin(d[i + 3] * DEG), dz: Math.cos(d[i + 3] * DEG), cls: J.lamps.classes[d[i + 4]], layer: d[i + 5], height: d[i + 6] / 10, src: d[i + 7], look: J.lamps.looks[d[i + 8]] })),
     hydrants: rows(J.hydrants, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signals: rows(J.signals, (d, i, x, z) => ({ x, z, src: d[i + 2] })),
     signKinds: J.signs.kinds,

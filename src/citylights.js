@@ -17,16 +17,17 @@
 // WINDOWS.looks; BU Beach kept dark (LAMPS.path.thin). Far glows hidden behind buildings with
 // ctx.culling's occlusion test when it is there.
 //
-// Draw calls with everything on: windows 1, poles 2 + banners 1, lenses 1, pools 1, glows 1,
+// Draw calls with everything on: windows 1, posts and banners 1 (src/lamp-models.js), lenses 1, pools 1, glows 1,
 // the light on walls none (src/wall-lights.js). Lamp placement is static (citylights-place.js); per frame only the instances
 // near ctx.focus and inside ctx.frustum are copied into the instance buffers (no allocation).
 //
 // Files: citylights-place.js (lamp rules), citylights-windows.js (lit windows; data from
 // public/data/lit-windows.bin, written by `python3 tools/make_building_models.py --lights`).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toWorld } from './frame.js';
-import { placeLamps, hash01 } from './citylights-place.js';
+import { placeLamps, hash01, lampSunk } from './citylights-place.js';
+import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
+import { createLampPosts } from './lamp-models.js';
 import { buildWindows } from './citylights-windows.js';
 import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
@@ -44,15 +45,7 @@ export const LAMPS = {
     kerbOffset: 0.7,       // beyond half the road width
     minGap: 9,             // no two lamps closer than this
     recordGap: 20,         // no lamp by rule this close to a recorded one
-    height: 8.6,           // lantern (bowl) height of the full-size lamp
-    sideScale: 0.8,        // side-street lamps: the same lamp scaled down
-    armReach: 1.35,        // the lantern hangs this far out from the pole, over the kerb
-    // The City's Comm Ave posts at the Kenmore end (survey b5 11-second-pass, READ from a Kenmore
-    // Square / Mall source): 24 ft 10 in (7.57 m) posts, top of the finial, with a 5 ft 1 in
-    // (1.55 m) single arm. Main-street lamps east of kenmoreX only (where the boundary falls is an
-    // ESTIMATE); the lamp above stays elsewhere. Same instanced mesh: the vertex shader lowers the
-    // head and lengthens the arm per instance (no extra draw call).
-    kenmoreX: 800, kenmorePost: 7.57, kenmoreArm: 1.55,
+    // heights, arms and lanterns: src/lamp-looks.js
     bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners, on the BU stretch only:
     bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
     bannerEastLng: -71.0952,   // ... not east of Kenmore Square,
@@ -87,7 +80,9 @@ export const LAMPS = {
 // warm paths, plazas and the chapel.
 export const GLOW = {
   colors: {
-    street: 0xe4ecff,      // cool white LED
+    street: 0xe4ecff,      // cool white LED: the pools on the ground
+    lantern: 0xfff3e4,     // the lit lantern itself and its halo: neutral white (the only figure the city gives is 4000 K)
+    globe: 0xffe3bd,       // clear acorn globes and path lanterns, a little warmer
     path: 0xffc580,        // warm
     platform: 0xeef3ff,
     flood: 0xf2f5ff,
@@ -98,10 +93,11 @@ export const GLOW = {
   poolY: 0.12,             // above the ground (roads at 0.045); bridges add 0.03 per layer
   lens: { street: 2.2, path: 2.4, platform: 1.6 },
   glow: { street: 0.75, path: 0.45, platform: 0.45, flood: 7, chapel: 4 }, // world half-size (m): just around the lantern
+  haloPerLens: { bell: 3.1, flat: 3.6, globe: 2.4 }, // halo half-size of a lamp, in lens half-sizes
   glowGain: { street: 0.55, path: 0.55, platform: 0.45, flood: 0.9, chapel: 0.5 },
   glowMinAngle: 0.0075,    // radians: far glows never get smaller than this on screen ...
   glowFarGain: 0.55,       // ... and get dimmer as they are held at that size
-  drawDistance: { pole: 380, lens: 420, pool: 450, glow: 1600 },
+  drawDistance: { lens: 420, pool: 450, glow: 1600 },
   occludeFrom: 60,         // glows farther than this are hidden when ctx.culling says buildings cover them
   floodlights: [15.0, 23.5],   // ballpark lamps (manifest `floodlights` overrides)
 };
@@ -223,59 +219,6 @@ async function getBin(path) {
   const res = await fetch(base + path);
   if (!res.ok) return null;
   return res.arrayBuffer();
-}
-
-// ---- lamp models ---------------------------------------------------------------------------
-
-function at(g, x, y, z) { return g.translate(x, y, z); }
-function stripUv(g) { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; }
-
-/** Acorn lantern on a curved arm with a scroll; arm along +x, lantern bowl at (reach, H). */
-function streetLampGeometry(S) {
-  const H = S.height, R = S.armReach;
-  const top = H + 0.55;
-  const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, H + 0.15, 0), new THREE.Vector3(0.1, H + 1.2, 0), new THREE.Vector3(R, H + 1.0, 0));
-  const parts = [
-    at(new THREE.CylinderGeometry(0.17, 0.22, 1.0, 8), 0, 0.5, 0),                        // base
-    at(new THREE.CylinderGeometry(0.065, 0.12, top - 1.0, 6), 0, (top + 1.0) / 2, 0),     // tapered shaft
-    at(new THREE.ConeGeometry(0.09, 0.3, 6), 0, top + 0.15, 0),                            // finial
-    new THREE.TubeGeometry(arm, 6, 0.045, 4, false),                                      // curved arm
-    at(new THREE.TorusGeometry(0.16, 0.025, 4, 8), 0.36, H + 0.42, 0),                     // scroll
-    at(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 4), R, H + 0.78, 0),                    // drop
-    at(new THREE.ConeGeometry(0.36, 0.5, 8), R, H + 0.36, 0),                              // ribbed cap
-    at(new THREE.CylinderGeometry(0.31, 0.31, 0.07, 8), R, H + 0.1, 0),                    // band
-    at(new THREE.ConeGeometry(0.07, 0.2, 6), R, H + 0.68, 0),                              // cap finial
-    at(new THREE.ConeGeometry(0.1, 0.16, 6).rotateX(Math.PI), R, H - 0.56, 0),             // bowl tip
-  ];
-  return mergeGeometries(parts.map(stripUv));
-}
-
-/** Short pedestrian lamp: slender pole, flared conical shade with a pale underside at (0, H). */
-function pathLampGeometry(P) {
-  const H = P.height;
-  const parts = [
-    at(new THREE.CylinderGeometry(0.1, 0.13, 0.4, 6), 0, 0.2, 0),
-    at(new THREE.CylinderGeometry(0.04, 0.055, H - 0.4, 6), 0, 0.4 + (H - 0.4) / 2, 0),
-    at(new THREE.ConeGeometry(0.38, 0.34, 8, 1, true), 0, H + 0.17, 0),                    // flared shade
-    at(new THREE.ConeGeometry(0.05, 0.2, 6), 0, H + 0.42, 0),
-  ];
-  const g = mergeGeometries(parts.map(stripUv));
-  return g;
-}
-
-/** A pair of vertical banners on brackets either side of the shaft, in the plane of the arm. */
-function bannerGeometry() {
-  const parts = [];
-  const col = [];
-  const add = (g, c) => { g = stripUv(g); const n = g.attributes.position.count; for (let i = 0; i < n; i++) col.push(c, c, c); parts.push(g); };
-  for (const s of [-1, 1]) {
-    add(at(new THREE.PlaneGeometry(0.6, 1.8), s * 0.48, 5.1, 0), 1);
-    add(at(new THREE.BoxGeometry(0.8, 0.035, 0.035), s * 0.45, 6.03, 0), 0.06);
-    add(at(new THREE.BoxGeometry(0.8, 0.035, 0.035), s * 0.45, 4.18, 0), 0.06);
-  }
-  const g = mergeGeometries(parts);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
 }
 
 // ---- light shaders (instanced, additive) ----------------------------------------------------
@@ -426,12 +369,13 @@ function lightMesh(base, material, cap, name) {
 
 /** Every lamp the game stands on the ground: placeLamps() with this file's tunables, and the two at the
  *  chapel steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
-export function placeCityLamps(groundData, footprints) {
+export function placeCityLamps(groundData, footprints, net = null, surface = null) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
+    sunk: surface ? lampSunk(surface) : null, // surface: src/surface.js createSurface(...)
   };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT);
+  const { lamps: placed } = placeLamps(groundData, footprints, placeT, net);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
@@ -442,6 +386,7 @@ export function placeCityLamps(groundData, footprints) {
       placed.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
     }
   }
+  for (const l of placed) l.look ??= lampLookFor(l.kind, l.cls, LAMPS.street.mainClasses);
   return { placed, chapel };
 }
 
@@ -460,15 +405,11 @@ export async function createCityLights(ctx) {
   scene.add(group);
 
   // ---- lamps ----
-  const { placed, chapel } = placeCityLamps(groundData, footprints);
+  const { placed, chapel } = placeCityLamps(groundData, footprints, ctx.roadnet, ctx.surface);
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);
-  const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL), lampKen = new Uint8Array(nL);
-  const kenDrop = S.height + 0.85 - S.kenmorePost; // the full-size post is 0.85 m taller than its lantern height
-  const poleMatrix = new Float32Array(nL * 16);
-  const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), vpos = new THREE.Vector3(), vscl = new THREE.Vector3();
-  const UP = new THREE.Vector3(0, 1, 0);
+  const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL);
 
   // banners: Comm Ave on the BU stretch only (survey: none east of Kenmore Square; the south side
   // from St Mary's St west is the Town of Brookline). Read from the transit layout at load.
@@ -499,10 +440,7 @@ export async function createCityLights(ctx) {
     const highway = /^(motorway|trunk)/.test(L.cls);   // recorded lamps of the parkway and the turnpike
     const main = L.kind === 0 && (highway || S.mainClasses.includes(L.cls));
     const kind = L.kind === 1 ? KIND_PATH : main ? KIND_MAIN : KIND_SIDE;
-    const sc = kind === KIND_SIDE ? S.sideScale : 1;
-    const ken = kind === KIND_MAIN && L.x >= S.kenmoreX;
-    lampKen[i] = ken ? 1 : 0;
-    const H = kind === KIND_PATH ? P.height : S.height * sc - (ken ? kenDrop : 0);
+    const look = LAMP_LOOKS[L.look], H = look.lens.y;
     const y0 = 0.03 * Math.max(0, L.layer);
     lamps[i * 4] = L.x; lamps[i * 4 + 1] = L.z; lamps[i * 4 + 2] = H; lamps[i * 4 + 3] = kind;
     lampDirs[i * 2] = L.dx; lampDirs[i * 2 + 1] = L.dz;
@@ -511,17 +449,14 @@ export async function createCityLights(ctx) {
     const wave = 0.5 + 0.5 * Math.sin(L.x / 180 + L.z / 260);
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
     if (kind === KIND_MAIN && !highway && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
-    quat.setFromAxisAngle(UP, Math.atan2(-L.dz, L.dx));
-    m4.compose(vpos.set(L.x, y0, L.z), quat, vscl.setScalar(sc)).toArray(poleMatrix, i * 16);
-    const reach = kind === KIND_PATH ? 0 : ken ? S.kenmoreArm : S.armReach * sc;
-    const hy = kind === KIND_PATH ? H - 0.02 : H - 0.18 * sc;
+    const reach = look.arm ? look.arm.reach : 0, hy = look.lens.y;
     const ang = Math.atan2(L.az, L.ax);
     const ps = kind === KIND_MAIN ? GLOW.poolSize.main : kind === KIND_SIDE ? GLOW.poolSize.side : GLOW.poolSize.path;
     heads.push({
       x: L.x + L.dx * reach, y: y0 + hy, z: L.z + L.dz * reach, ang, kind, thr: lampThr[i], lamp: i,
       poolY: y0 + GLOW.poolY, pool: ps,
-      lens: kind === KIND_PATH ? [0.3, 0.045] : [0.27 * sc, 0.36 * sc],
-      glow: kind === KIND_PATH ? GLOW.glow.path : GLOW.glow.street * sc,
+      lens: [look.lens.r, look.lens.h],
+      glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
   });
 
@@ -578,43 +513,19 @@ export async function createCityLights(ctx) {
   });
 
   // ---- meshes ----
-  const poleMat = new THREE.MeshLambertMaterial({ color: LAMPS.poleColor });
-  const countKind = (k) => placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === k ? 1 : 0), 0);
-  const nStreet = nL - countKind(KIND_PATH), nPath = countKind(KIND_PATH), nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
-  const streetGeo = streetLampGeometry(S), pathGeo = pathLampGeometry(P);
-  // Kenmore-end posts (see LAMPS.street.kenmore*): per instance, everything above the base drops by
-  // kenDrop (a shorter shaft) and the arm and lantern move out to the longer reach
-  const kenFlag = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nStreet)), 1).setUsage(THREE.DynamicDrawUsage);
-  streetGeo.setAttribute('iKen', kenFlag);
-  const streetMat = new THREE.MeshLambertMaterial({ color: LAMPS.poleColor });
-  streetMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uKen = { value: new THREE.Vector4(kenDrop, S.kenmoreArm - S.armReach, S.armReach - 0.4, S.height - 0.7) };
-    sh.vertexShader = 'attribute float iKen;\nuniform vec4 uKen;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      if (iKen > 0.5 && position.y > 1.2) {
-        if (position.y > uKen.w) transformed.x += uKen.y * clamp(position.x / uKen.z, 0.0, 1.0);
-        transformed.y -= uKen.x;
-      }`);
-  };
-  streetMat.customProgramCacheKey = () => 'citylights-street-poles-kenmore';
-  const streetPoles = new THREE.InstancedMesh(streetGeo, streetMat, Math.max(1, nStreet));
-  const pathPoles = new THREE.InstancedMesh(pathGeo, poleMat, Math.max(1, nPath));
-  const bannerMesh = new THREE.InstancedMesh(bannerGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.max(1, nBanner));
-  const bannerColor = new Float32Array(Math.max(1, nBanner) * 3);
-  bannerMesh.instanceColor = new THREE.InstancedBufferAttribute(bannerColor, 3).setUsage(THREE.DynamicDrawUsage);
-  const bannerRGB = LAMPS.bannerColors.map((c) => new THREE.Color(c));
-  for (const m of [streetPoles, pathPoles, bannerMesh]) {
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false;
-    group.add(m);
-  }
-  streetPoles.name = 'citylights-street-poles'; pathPoles.name = 'citylights-path-poles'; bannerMesh.name = 'citylights-banners';
-  const streetTris = (streetGeo.index ? streetGeo.index.count : streetGeo.attributes.position.count) / 3;
-  const pathTris = pathGeo.attributes.position.count / 3;
-  const bannerTris = bannerMesh.geometry.attributes.position.count / 3;
+  const posts = createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? LAMPS.bannerColors[banners[i] - 1] : null })), ctx.culling);
+  const nPath = placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === KIND_PATH ? 1 : 0), 0), nStreet = nL - nPath, nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
+  const postGroup = new THREE.Group();
+  postGroup.name = 'citylights-posts';
+  postGroup.add(posts.batch);
+  scene.add(postGroup);
+  ctx.culling?.manage?.(postGroup);
 
   const lin = (hex) => new THREE.Color(hex);
   const C = GLOW.colors;
   const kindColors = [lin(C.street), lin(C.path), lin(C.street), lin(C.platform), lin(C.flood), lin(C.chapel)];
+
+  const lanternColors = [lin(C.lantern), lin(C.globe), lin(C.lantern), ...kindColors.slice(3)];
 
   const poolBase = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   // PlaneGeometry spans -1..1; rotateX(-90deg) maps its y to -z: position.xz is the unit disc
@@ -623,16 +534,16 @@ export async function createCityLights(ctx) {
   pools.mesh.material.uniforms.uGain.value = [GLOW.pool.street, GLOW.pool.path, GLOW.pool.street * 0.9, GLOW.pool.platform, 0, 0];
 
   const lensBase = new THREE.SphereGeometry(1, 8, 5);
-  const lenses = lightMesh(lensBase, lightMaterial(LENS_VERT, LENS_FRAG, { uOff: { value: new THREE.Color(0x6d7377) } }), nH, 'citylights-lenses');
+  const lenses = lightMesh(lensBase, lightMaterial(LENS_VERT, LENS_FRAG, { uOff: { value: new THREE.Color(0xc3c8c8) } }), nH, 'citylights-lenses');
   lenses.mesh.material.transparent = false; lenses.mesh.material.blending = THREE.NormalBlending; lenses.mesh.material.depthWrite = true;
-  lenses.mesh.material.uniforms.uColors.value = kindColors;
+  lenses.mesh.material.uniforms.uColors.value = lanternColors;
   lenses.mesh.material.uniforms.uGain.value = [GLOW.lens.street, GLOW.lens.path, GLOW.lens.street, GLOW.lens.platform, 0, 0];
 
   const glowBase = new THREE.PlaneGeometry(2, 2);
   const glows = lightMesh(glowBase, lightMaterial(GLOW_VERT, GLOW_FRAG, {
     uMinAngle: { value: GLOW.glowMinAngle }, uFarGain: { value: GLOW.glowFarGain },
   }), nH, 'citylights-glows');
-  glows.mesh.material.uniforms.uColors.value = kindColors;
+  glows.mesh.material.uniforms.uColors.value = lanternColors;
   const G = GLOW.glowGain;
   glows.mesh.material.uniforms.uGain.value = [G.street, G.path, G.street, G.platform, G.flood, G.chapel];
   group.add(pools.mesh, lenses.mesh, glows.mesh);
@@ -657,44 +568,13 @@ export async function createCityLights(ctx) {
   // ---- per-frame ----
   const sphere = new THREE.Sphere();
   const lastCam = new Float32Array(16).fill(NaN);
-  let lastLit = -1, lightsOn = false, poleTris = 0, ms = 0, litCount = 0, winLit = 0, winT = -1;
-  const dPole2 = GLOW.drawDistance.pole ** 2, dLens2 = GLOW.drawDistance.lens ** 2, dPool2 = GLOW.drawDistance.pool ** 2, dGlow2 = GLOW.drawDistance.glow ** 2;
+  let lastLit = -1, lightsOn = false, ms = 0, litCount = 0, winLit = 0, winT = -1;
+  const dLens2 = GLOW.drawDistance.lens ** 2, dPool2 = GLOW.drawDistance.pool ** 2, dGlow2 = GLOW.drawDistance.glow ** 2;
   const allMats = [pools, lenses, glows].map((l) => l.mesh.material);
   const e = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
 
   function cull(fx, fz, lightsVisible) {
     const fr = ctx.frustum;
-    let ns = 0, np = 0, nb = 0;
-    const sm = streetPoles.instanceMatrix.array, pm = pathPoles.instanceMatrix.array, bm = bannerMesh.instanceMatrix.array;
-    for (let i = 0; i < nL; i++) {
-      const x = lamps[i * 4], z = lamps[i * 4 + 1];
-      const dx = x - fx, dz = z - fz;
-      if (dx * dx + dz * dz > dPole2) continue;
-      const h = lamps[i * 4 + 2];
-      sphere.center.set(x, h / 2, z); sphere.radius = h / 2 + 2;
-      if (!fr.intersectsSphere(sphere)) continue;
-      const kind = lamps[i * 4 + 3];
-      const src = i * 16;
-      if (kind === KIND_PATH) { const o = np * 16; for (let k = 0; k < 16; k++) pm[o + k] = poleMatrix[src + k]; np++; }
-      else {
-        const o = ns * 16; for (let k = 0; k < 16; k++) sm[o + k] = poleMatrix[src + k];
-        kenFlag.array[ns] = lampKen[i]; ns++;
-        if (banners[i]) {
-          const ob = nb * 16; for (let k = 0; k < 16; k++) bm[ob + k] = poleMatrix[src + k];
-          const c = bannerRGB[banners[i] - 1];
-          bannerColor[nb * 3] = c.r; bannerColor[nb * 3 + 1] = c.g; bannerColor[nb * 3 + 2] = c.b;
-          nb++;
-        }
-      }
-    }
-    streetPoles.count = ns; pathPoles.count = np; bannerMesh.count = nb;
-    streetPoles.instanceMatrix.clearUpdateRanges(); streetPoles.instanceMatrix.addUpdateRange(0, ns * 16); streetPoles.instanceMatrix.needsUpdate = true;
-    kenFlag.clearUpdateRanges(); kenFlag.addUpdateRange(0, ns); kenFlag.needsUpdate = true;
-    pathPoles.instanceMatrix.clearUpdateRanges(); pathPoles.instanceMatrix.addUpdateRange(0, np * 16); pathPoles.instanceMatrix.needsUpdate = true;
-    bannerMesh.instanceMatrix.clearUpdateRanges(); bannerMesh.instanceMatrix.addUpdateRange(0, nb * 16); bannerMesh.instanceMatrix.needsUpdate = true;
-    bannerMesh.instanceColor.clearUpdateRanges(); bannerMesh.instanceColor.addUpdateRange(0, nb * 3); bannerMesh.instanceColor.needsUpdate = true;
-    poleTris = ns * streetTris + np * pathTris + nb * bannerTris;
-
     let nPo = 0, nLe = 0, nG = 0;
     const pA = pools.iA.array, pB = pools.iB.array, lA = lenses.iA.array, lB = lenses.iB.array, gA = glows.iA.array, gB = glows.iB.array;
     for (let j = 0; j < nH; j++) {
@@ -797,8 +677,7 @@ export async function createCityLights(ctx) {
     },
     stats() {
       let calls = 0, tris = 0;
-      for (const m of [streetPoles, pathPoles, bannerMesh]) if (m.count > 0) calls++;
-      tris += poleTris;
+      const post = posts.drawn(); if (post) { calls++; tris += post; }
       if (pools.mesh.visible && pools.n) { calls++; tris += pools.n * 2; }
       if (lenses.n) { calls++; tris += lenses.n * lenses.tris; }
       if (glows.mesh.visible && glows.n) { calls++; tris += glows.n * 2; }
@@ -814,7 +693,7 @@ export async function createCityLights(ctx) {
     /** numbers for checks and reports */
     info() {
       return { lamps: nL, street: nStreet, path: nPath, banners: nBanner, heads: nH, lit: litCount,
-        windows: windows?.count ?? 0, drawn: { street: streetPoles.count, path: pathPoles.count, banners: bannerMesh.count, pools: pools.n, lenses: lenses.n, glows: glows.n, windowQuads: windows?.range.count ?? 0 }, ms };
+        windows: windows?.count ?? 0, postTris: posts.tris, drawn: { posts: posts.drawn(), pools: pools.n, lenses: lenses.n, glows: glows.n, windowQuads: windows?.range.count ?? 0 }, ms };
     },
   };
   return api;

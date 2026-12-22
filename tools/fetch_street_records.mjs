@@ -19,7 +19,11 @@ import { fileURLToPath } from 'node:url';
 import { toWorld, fromWorld } from '../src/frame.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildRoadnet } from '../src/roadnet.js';
+import { trees_landscape_plan } from '../src/trees-landscape.js';
+import { LAMP_LOOK_NAMES } from '../src/lamp-looks.js';
 import { inRing } from '../src/street-records.js';
+import { buildTransitLayout } from '../src/transit-data.js';
+import { createSurface } from '../src/surface.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SNAP = path.join(ROOT, 'tools/city-snapshot'), OUT = path.join(ROOT, 'public/data/street-records.json');
@@ -48,10 +52,10 @@ export const SOURCES = [
     ['mutcd_code_field', 'width_field_amount', 'height_field_amount', 'sign_direction_field', 'support_field'], { kind: 'csv', key: 'oid', keep: (r) => !['Removed', 'Proposed'].includes(r.asset_status_field) && !r.retired_field }),
   boston('boston-compactors', 'Big Belly Locations', 'big-belly-locations', `${CITY}8ea35b68-534e-4ded-af07-c224cf4b71dc/resource/15e7fa44-b9a8-42da-82e1-304e43460095/download/big-belly-locations.csv`, '2014', [], { kind: 'csv', point: 'Location' }),
   boston('boston-contours', '2011 Contours, 1 ft', '2011-contours-1ft', `${GIS}/EnvironmentEnergy/Contours/MapServer/0`, '2011-04', ['elev'], { kind: 'contours' }),
-  boston('boston-boundary', 'City of Boston Boundary', 'https://bostonopendata-boston.opendata.arcgis.com/', `${GIS}/Planning/OpenData/MapServer/9`, '2023', [], { tol: 0.5, clip: true }),
   cambridge('cambridge-trees', 'Street Trees', '82zb-7qc9', '2026-12-16', ['commonname', 'scientific', 'diameter', 'sitetype']),
   cambridge('cambridge-hydrants', 'Hydrants', 'b3it-aidj', '2026-12-16', []),
   { id: 'openstreetmap', name: 'OpenStreetMap', holder: 'OpenStreetMap contributors', page: 'https://www.openstreetmap.org/copyright', licence: 'Open Database License (ODbL) 1.0', licenceUrl: 'https://opendatacommons.org/licenses/odbl/1-0/', updated: '2026-12-22', kind: 'overpass' },
+  { id: 'openstreetmap-boundary', name: 'OpenStreetMap, town line of Boston', holder: 'OpenStreetMap contributors', page: 'https://www.openstreetmap.org/copyright', licence: 'Open Database License (ODbL) 1.0', licenceUrl: 'https://opendatacommons.org/licenses/odbl/1-0/', updated: '2026-12-22', kind: 'boundary' },
 ];
 
 // ---- fetching (only with --refresh) -------------------------------------------------------------
@@ -109,7 +113,32 @@ async function arcgis(s) {
   return all;
 }
 const tidy = (v) => (typeof v === 'string' ? v.trim() : v ?? '');
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function overpass(query) {
+  let last;
+  for (const host of OVERPASS) { try { return JSON.parse(await get(host, { method: 'POST', body: new URLSearchParams({ data: query }) })); } catch (e) { last = e; } }
+  throw last;
+}
+/** outer ways of a boundary relation joined into rings, cut to the map box */
+function joinRings(rel) {
+  const parts = rel.members.filter((m) => m.type === 'way' && m.role === 'outer' && m.geometry).map((m) => m.geometry.map((p) => [p.lon, p.lat])), rings = [];
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  while (parts.length) {
+    let r = parts.shift();
+    while (!same(r[0], r.at(-1))) {
+      const i = parts.findIndex((p) => same(p[0], r.at(-1)) || same(p.at(-1), r.at(-1)));
+      if (i < 0) throw new Error('the boundary does not close');
+      const p = parts.splice(i, 1)[0]; r = r.concat((same(p[0], r.at(-1)) ? p : p.reverse()).slice(1));
+    }
+    rings.push(r);
+  }
+  return rings.map(clipRing).filter((r) => r.length > 2).map((r) => simplify(r, 0.5));
+}
 async function fetchSource(s) {
+  if (s.kind === 'boundary') {
+    const j = await overpass('[out:json][timeout:60];relation["boundary"="administrative"]["admin_level"="8"]["name"="Boston"](42.2,-71.2,42.4,-70.9);out geom;');
+    return joinRings(j.elements[0]).map((r) => [r.flat().map(r6)]);
+  }
   if (s.kind === 'arcgis') {
     const rows = [];
     for (const f of await arcgis(s)) {
@@ -117,8 +146,7 @@ async function fetchSource(s) {
       if (f.geometry?.x != null) { if (inBox(f.geometry.x, f.geometry.y)) rows.push([r7(f.geometry.x), r7(f.geometry.y), ...a]); }
       else if (s.rings) rows.push([...a, f.geometry.rings.map((p) => simplify(p, s.tol).flat().map(r6)).filter((p) => p.length > 6)]);
       else for (const p of f.geometry?.paths ?? f.geometry?.rings ?? []) {
-        if (s.clip && !p.some(([x, y]) => inBox(x, y)) && !inRing(p.flat(), (W0 + E0) / 2, (S0 + N0) / 2)) continue;
-        const pts = simplify(s.clip ? clipRing(p) : p, s.tol);
+        const pts = simplify(p, s.tol);
         if (pts.length > 1) rows.push([...a, pts.flat().map(r6)]);
       }
     }
@@ -144,17 +172,11 @@ async function fetchSource(s) {
   const sel = { highway: 'street_lamp|traffic_signals|bus_stop', amenity: 'bench|bicycle_parking|bicycle_rental|waste_basket|recycling|post_box|drinking_water', emergency: 'fire_hydrant', natural: 'tree', leisure: 'picnic_table' };
   const query = `[out:json][timeout:90];(${Object.entries(sel).map(([k, v]) => `node["${k}"~"^(${v})$"]${bb};`).join('')});out;`;
   const tags = ['lamp_mount', 'height', 'direction', 'material', 'support', 'capacity', 'backrest', 'shelter', 'bench', 'leaf_type', 'species', 'genus'];
-  let last;
-  for (const host of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try {
-      const j = JSON.parse(await get(host, { method: 'POST', body: new URLSearchParams({ data: query }) }));
-      return j.elements.sort((a, b) => a.id - b.id).map((e) => {
-        const k = Object.keys(sel).find((q) => new RegExp(`^(${sel[q]})$`).test(e.tags[q] ?? ''));
-        return [e.lon, e.lat, e.tags[k], Object.fromEntries(tags.filter((t) => e.tags[t]).map((t) => [t, e.tags[t]]))];
-      });
-    } catch (e) { last = e; }
-  }
-  throw last;
+  const j = await overpass(query);
+  return j.elements.sort((a, b) => a.id - b.id).map((e) => {
+    const k = Object.keys(sel).find((q) => new RegExp(`^(${sel[q]})$`).test(e.tags[q] ?? ''));
+    return [e.lon, e.lat, e.tags[k], Object.fromEntries(tags.filter((t) => e.tags[t]).map((t) => [t, e.tags[t]]))];
+  });
 }
 /** Sutherland-Hodgman against the map box */
 function clipRing(p) {
@@ -209,11 +231,11 @@ const pts = (id) => snap[id].rows.map(([lng, lat, ...a]) => { const [x, z] = toW
 const osm = pts('openstreetmap'), osmOf = (...k) => osm.filter((p) => k.includes(p.a[0])).map((p) => ({ x: p.x, z: p.z, t: p.a[1], k: p.a[0] }));
 
 // ---- the map the places are cleaned against ----------------------------------------------------
-const collision = buildCollision({
+const newCollision = () => buildCollision({
   models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), river: readJson('public/data/river.json'),
   glbSegments: decodeGlbSegments(fs.readFileSync(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments,
 });
-collision.setBounds(B);
+const collision = newCollision(); collision.setBounds(B);
 class Segs {
   constructor() { this.m = new Map(); }
   add(p, w, tag) {
@@ -243,17 +265,31 @@ for (const r of ground.rails) rails.add(r.pts, 0, r);
 const net = readJson('public/data/roadnet.json'), lanes = new Segs();
 for (const b of buildRoadnet(net).bikeways) if (b.kind !== 'connector') lanes.add(Array.from(b.pts), 0.75, 'bike');
 for (const c of buildRoadnet(net).crossings) if (!c.rail) lanes.add([c.a[0], c.a[1], c.b[0], c.b[1]], (c.width ?? 3) / 2, 'crossing');
+// the true kerbs, ramps, aprons and rounded corners, made as src/main.js makes them
+const surface = (() => {
+  const layout = buildTransitLayout(ground), world = newCollision();
+  world.setBounds(B); world.addWalls(layout.walls, 'transit');
+  return createSurface({ ground, layout, net: buildRoadnet(net), collision: world });
+})();
+const LEAN = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]];   // places are stored in steps of a tenth of a metre
+// signal masts, posts and walk signals already stand (the road network has them)
+const signalPoles = (() => { const n = buildRoadnet(net); return [...n.headData.map((h) => ({ x: h[5], z: h[6] })), ...n.pedHeadData.map((h) => ({ x: h[1], z: h[2] })), ...n.bikeHeadData.map((h) => ({ x: h[1], z: h[2] }))]; })();
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
+// outlines too: a few buildings (decks over the tracks) do not stop the player
+const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m */
 function trouble(x, z, T) {
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
+  if (surface.surfaceY(x, z) < -0.005 || LEAN.some(([a, b]) => surface.surfaceY(x + a, z + b) < -0.005) || surface.kerbDist(x, z) < Math.min(T.road, 0.35)) return 'on a ramp or at a rounded corner';
   const lane = lanes.near(x, z);
-  if (lane.d < 0.2) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
+  if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
+  if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
     if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
     return 'in a building';
@@ -261,17 +297,21 @@ function trouble(x, z, T) {
   return null;
 }
 const report = {};
-/** Moves a place that the map contradicts to the nearest one that it allows, or drops it. */
-function clean(kind, list, T) {
+/** others: [[things, metres]]: trunks and posts already placed that this must keep clear of.
+ *  Moves a place that the map contradicts to the nearest one that it allows, or drops it. */
+function clean(kind, list, T, others = []) {
   const R = (report[kind] = { records: list.length, kept: 0, moved: 0, movedBy: 0, dropped: 0, why: {} }), out = [], far = [], grid = new Map();
   const note = (w) => { R.why[w] = (R.why[w] ?? 0) + 1; };
+  const taken = others.flatMap(([l, r]) => l.map((o) => ({ x: o.x, z: o.z, r })));
+  const wrong = (x, z, near) => trouble(x, z, T) ?? (near.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r) ? 'against a trunk or post' : null);
   for (const p of list) {
-    let q = p, why = trouble(p.x, p.z, T);
+    const near = taken.filter((o) => Math.abs(o.x - p.x) < 8 && Math.abs(o.z - p.z) < 8);
+    let q = p, why = wrong(p.x, p.z, near);
     if (why) {
       q = null;
       for (let r = 0.25; r <= T.reach && !q; r += 0.25) {
         const n = Math.max(12, Math.ceil(r * 12));
-        for (let k = 0; k < n; k++) { const x = p.x + r * Math.cos((k / n) * 2 * Math.PI), z = p.z + r * Math.sin((k / n) * 2 * Math.PI); if (!trouble(x, z, T)) { q = { ...p, x, z, moved: r }; break; } }
+        for (let k = 0; k < n; k++) { const x = p.x + r * Math.cos((k / n) * 2 * Math.PI), z = p.z + r * Math.sin((k / n) * 2 * Math.PI); if (!wrong(x, z, near)) { q = { ...p, x, z, moved: r }; break; } }
       }
       if (!q) { R.dropped++; note(`dropped: ${why}`); continue; }
     }
@@ -322,18 +362,27 @@ without(osmNodes, osmTrees, 4, (n, t) => {
   if (n.t.species || n.t.genus) t.kind = treeKind(n.t.genus ?? n.t.species, n.t.species ?? n.t.genus);
   else if (n.t.leaf_type === 'needleleaved') t.kind = treeKind('Conifer', 'Pinopsida');
 });
-const treeT = { road: 0.5, drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 };
-const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT);
+const treeT = { track: 0.8, road: 0.5,   // the brick round a tree (0.75 m) stays out of the cycle track too
+  drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 };
+const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT, [[signalPoles, 0.9]]);
 for (const t of trees) { let r = 1; while (r < 9.9 && collision.clearance(t.x, t.z, 0, 8, 10.5) > r) r += 0.3; t.room = Math.min(9.9, r); }
 trees.sort((a, b) => a.x - b.x || a.z - b.z);
+// the pit each stands in, by its place (the same rule the game uses)
+{
+  const plan = trees_landscape_plan({ ...ground, trees: trees.flatMap((t) => [t.x, t.z]) }, { canopy: [0x86c98a] });
+  trees.forEach((t, i) => { t.pit = plan.pit[i]; });
+}
 const pits = clean('pits', without(trees, emptyPits, 1.5), treeT);
 
 // ---- lamps ----------------------------------------------------------------------------------------
 const NUM = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const lampsCity = pts('boston-lights').map((p) => ({ x: p.x, z: p.z, src: 0, t: {} })), lampsOsm = osmOf('street_lamp').map((p) => ({ ...p, src: 2 }));
 const lampsRest = without(lampsCity, lampsOsm, 5, (c, o) => { c.t = o.t; });
-const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true });
-const classes = [];
+const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95], [signalPoles, 0.6]]);
+const classes = [], MAIN_CLASS = /^(primary|secondary|tertiary)/;
+const named = new Segs();
+for (const w of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))))) if (w.tags?.name && w.geometry) named.add(w.geometry.flatMap((q) => toWorld(q.lon, q.lat)), 0, w.tags.name);
+const streetName = (x, z) => { const n = named.near(x, z); return n.d < 15 ? n.s.tag : null; };
 for (const l of lamps) {
   const near = roads.near(l.x, l.z, street), rail = rails.near(l.x, l.z), r = near.s?.tag, mount = l.t.lamp_mount;
   const platform = rail.d < 7.5 && near.d > 1.5;
@@ -341,6 +390,10 @@ for (const l of lamps) {
   let dir = NUM(l.t.direction);                         // compass degrees, clockwise from north
   if (dir !== null) dir = 180 - dir; else if (near.s) dir = (Math.atan2(near.nx - l.x, near.nz - l.z) * 180) / Math.PI; else dir = 0;
   l.dir = ((Math.round(dir) % 360) + 360) % 360;
+  // which lamp stands there (docs/streets/poles_signs.md 1.1): by street, else by the kind of street
+  const name = streetName(l.x, l.z);
+  l.look = l.type === 3 ? 'timber' : platform || (l.type === 1 && name && /^(Lansdowne Street|Van Ness Street|Jersey Street)$/.test(name)) ? 'acorn' : l.type === 1 ? 'path' : l.type === 2 ? 'highway'
+    : /^Bay State Road$/.test(name ?? '') ? 'octagon' : r && MAIN_CLASS.test(r.k) && !/^(Brookline Avenue|Hemenway Street)$/.test(name ?? '') ? 'avenue' : /^Lansdowne Street$/.test(name ?? '') ? 'acorn' : 'concrete';
   const cls = platform ? 'platform' : l.type === 1 || !r ? 'path' : r.k; if (!classes.includes(cls)) classes.push(cls);
   l.cls = classes.indexOf(cls); l.layer = r && near.d < 4 ? Math.max(0, r.l ?? 0) : 0; l.h = NUM(l.t.height) ?? 0;
 }
@@ -349,13 +402,15 @@ for (const l of lamps) {
 const small = { road: 0.35, drive: 0.2, wall: 0.3, rail: 3.2, reach: 4.5, gap: 1.5 };
 const city = (id, src = 0) => pts(id).map((p) => ({ ...p, src }));
 const more = (a, b, r) => [...a, ...without(a, b.map((p) => ({ ...p, src: 2 })), r)];
-const hydrants = clean('hydrants', more([...city('boston-hydrants'), ...city('cambridge-hydrants', 1)], osmOf('fire_hydrant'), 12), { ...small, gap: 4 });
+const hydrants = clean('hydrants', more([...city('boston-hydrants'), ...city('cambridge-hydrants', 1)], osmOf('fire_hydrant'), 12), { ...small, gap: 4 }, [[trees, 0.9], [lamps, 0.9]]);
 const signals = city('boston-signals');
 for (const p of osmOf('traffic_signals')) if (!signals.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 40)) signals.push({ ...p, src: 2 });
 const bins = clean('bins', [...pts('boston-compactors').map((p) => ({ ...p, type: 0, src: 0 })), ...osmOf('waste_basket').map((p) => ({ ...p, type: 1, src: 2 })), ...osmOf('recycling').map((p) => ({ ...p, type: 2, src: 2 }))], { ...small, gap: 0.6 });
 const benches = clean('benches', osmOf('bench'), { ...small, wall: 0.5, gap: 1.2 });
 const racks = clean('racks', osmOf('bicycle_parking'), { ...small, wall: 0.5, gap: 1.5 });
-const docks = pts('boston-bike-share');
+// the city's list leaves out some stations across its border: the map adds those
+const docks = pts('boston-bike-share').map((p) => ({ x: p.x, z: p.z, n: NUM(p.a[0]) ?? 0 }));
+docks.push(...without(docks, osmOf('bicycle_rental'), 60).map((p) => ({ x: p.x, z: p.z, n: NUM(p.t.capacity) ?? 0 })));
 const postboxes = clean('postboxes', osmOf('post_box'), small), fountains = clean('fountains', osmOf('drinking_water'), small), tables = clean('tables', osmOf('picnic_table'), { ...small, wall: 0.9 });
 const busStops = osmOf('bus_stop'), meters = pts('boston-meters'), basins = pts('boston-catch-basins').filter((p) => p.a[1] !== 'PAVED OVER');
 
@@ -383,6 +438,7 @@ for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
   let p = posts.find((q) => Math.abs(q.x - x) < 0.6 && Math.abs(q.z - z) < 0.6);
   if (!p) posts.push((p = { x, z, dirs: [], plates: [] }));
   const k = signKind(code), size = SIGN_SIZE[k] ?? [30, 46], W = Math.round((Number(w) || 0) * 2.54) || size[0], H = Math.round((Number(h) || 0) * 2.54) || size[1];
+  if (k === 'street-name' && W > 140) continue;          // the big ones hang from a signal arm, where the signal hardware draws them
   if (W > 260 || H > 200) continue;                      // overhead boards of the highway: not on a post
   if (COMPASS.includes(dir)) p.dirs.push(COMPASS.indexOf(dir));
   p.plates.push([SIGN_KINDS.indexOf(k), W, H]);
@@ -408,7 +464,7 @@ const kerbs = snap['boston-kerbs'].rows.map((r) => clampLine(r[0])).filter(touch
 const sidewalks = snap['boston-sidewalks'].rows.map(([m, w, c, rev, rings]) => [mat(m), Math.round((Number(w) || 0) * 3.048), mat(c), Math.round((Number(rev) || 0) * 2.54), ...rings.map(clampLine)]).filter((s) => touches(s[4]));
 
 // ---- where the lists are complete ----------------------------------------------------------------------
-const bostonCover = snap['boston-boundary'].rows.map((r) => clampLine(r[0]));
+const bostonCover = snap['openstreetmap-boundary'].rows.map((r) => clampLine(r[0]));
 // Cambridge: everything north of the river that is not Boston; the river's south bank is Boston's
 const bostonRings = bostonCover.map((d) => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? (z += v) : (x += v)) / 10); });
 const northEdge = [];
@@ -426,14 +482,14 @@ const out = {
   attribution: 'Trees, lamps, hydrants, signs and kerbs: City of Boston and City of Cambridge open data (public domain); © OpenStreetMap contributors, ODbL 1.0',
   sources: SOURCES.map(({ id }) => { const { name, holder, page, licence, updated, fetched } = snap[id]; return { id, name, holder, page, licence, updated, fetched }; }),
   cover: { boston: bostonCover, cambridge: [cambridgeCover] },
-  trees: { stride: 6, fields: 'x z kind dbh_cm room_dm src', kinds: usedKinds.map((k) => [kindList[k].name, kindList[k].latin]), data: flat(trees, (t) => [kindAt.get(t.kind) ?? -1, t.dbh, dm(t.room), t.src]) },
+  trees: { stride: 7, fields: 'x z kind dbh_cm room_dm src pit', kinds: usedKinds.map((k) => [kindList[k].name, kindList[k].latin]), data: flat(trees, (t) => [kindAt.get(t.kind) ?? -1, t.dbh, dm(t.room), t.src, t.pit]) },
   pits: table(2, pits),
-  lamps: { stride: 8, fields: 'x z type dir_deg class layer height_dm src', classes, data: flat(lamps, (l) => [l.type, l.dir, l.cls, l.layer, dm(l.h), l.src]) },
+  lamps: { stride: 9, fields: 'x z type dir_deg class layer height_dm src look', classes, looks: LAMP_LOOK_NAMES, data: flat(lamps, (l) => [l.type, l.dir, l.cls, l.layer, dm(l.h), l.src, LAMP_LOOK_NAMES.indexOf(l.look)]) },
   hydrants: table(3, hydrants, (p) => [p.src]), signals: table(3, signals, (p) => [p.src]),
   signs: { fields: 'x z dir16 (kind width_cm height_cm)...', kinds: SIGN_KINDS, posts: signs.map((s) => [dm(s.x), dm(s.z), s.dir, ...s.plates.flat()]) },
   pay: table(2, pay), meters: table(2, meters),
   bins: table(4, bins, (p) => [p.type, p.src]), benches: table(4, benches, (p) => [deg(p.t.direction), p.t.backrest === 'no' ? 0 : 1]),
-  racks: table(3, racks, (p) => [NUM(p.t.capacity) ?? 0]), docks: table(3, docks, (p) => [NUM(p.a[0]) ?? 0]),
+  racks: table(3, racks, (p) => [NUM(p.t.capacity) ?? 0]), docks: table(3, docks, (p) => [p.n]),
   postboxes: table(2, postboxes), fountains: table(2, fountains), tables: table(2, tables),
   busStops: table(4, busStops, (p) => [p.t.shelter === 'yes' ? 1 : 0, p.t.bench === 'yes' ? 1 : 0]),
   catchBasins: table(3, basins, (p) => [Math.round(NUM(p.a[0]) ?? 0)]), ramps: table(3, pts('boston-ramps'), (p) => [mat(p.a[1]) || mat(p.a[0])]),

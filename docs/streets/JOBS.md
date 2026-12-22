@@ -3,7 +3,7 @@
 One helper, one thing. Each line is one job: `name` what it is (study to read). A crew takes one block,
 runs its jobs side by side where files do not overlap, and follows the loop in `TEAM.md`. Parts go in
 `tools/streets/parts/<name>.mjs`. A source file named in a block's heading belongs to that block alone.
-Sizes, colours and places are in the studies; READ and MAP facts win over estimates. Far shapes that
+Read `KIT.md` before the first part. Sizes, colours and places are in the studies (`docs/streets/*.md`); READ and MAP facts win over estimates. Far shapes that
 are wrong (a yellow hydrant) are put right too, not only the close-up.
 
 ## A. Signals (`src/signal-hardware.js`; study poles_signs)
@@ -140,3 +140,13 @@ handles, wipers, wheels, blank plates 110. `cars_wear` dirt, dents, colours 111.
 ## Q. Places (after the parts)
 115 and on: one job for each block and side of the street, from the stretch studies: set every part right
 for that block, then walk it with the robot and a camera.
+
+## Who has what (22 December, late evening)
+
+First of all: **true street widths** from the city's kerb lines (crew `core`; section 1 of kenmore.md, baystate.md, south.md,
+service.md). Everything at a kerb moves with them, so parts take their places from kerbs, lanes and records, never from typed
+numbers.
+
+A and L (signals, markings): `network`. B and C (lamps, signs): `records`. D and E (furniture): `furniture`. G (covers): `tier`.
+H (trees): `trees`. K (surfaces): `look`, branch realism/surfaces. O, and B14 of the audit: `river`. P: `vehicles`.
+Review and joining: `merge`, branch realism/streets-next. Next in line: F with M, I with J, N, then Q.

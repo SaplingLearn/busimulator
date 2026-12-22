@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// Give the streets of public/data/ground.json their true width. Two rules:
+//   - every street that the city's kerb lines cover, except Commonwealth Avenue: measured from kerb to
+//     kerb, width and middle line (tools/true_widths.mjs; fields w1, pts1, k1 keep what was there);
+//   - Commonwealth Avenue, as follows.
+//
 // Widen Commonwealth Ave's two one-way carriageways in public/data/ground.json so they hold what
 // the street really has, per direction: the travel lanes, the painted bike lane where the bike
 // plan has one, and a strip of kerbside parking (survey: refs/survey/street-life-and-night.md
@@ -33,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld } from '../src/frame.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { buildCollision } from '../src/collision.js';
+import { restoreWidths, trueWidths } from './true_widths.mjs';
 
 // Comm Ave bike facility, by stretch AND by side (survey b5 chunk 1 after corrections #55/#56,
 // change plan (a)1-2, second pass #64). s = chainage, metres along the B branch west of the tunnel
@@ -59,7 +65,7 @@ export const TRAVEL_LANE_MIN = 2.9; // m, the narrowest travel lane the bake lay
 export const MAIN_NAME = 'Commonwealth Avenue';
 const SIDEWALK_RIBBON = 2.4;       // src/ground.js GROUND_OPTIONS.sidewalkWidth
 const TREE_OUT = 0.9;              // a tree pushed out of the carriageway stands this far beyond the kerb
-const VERSION = 1;
+const VERSION = 2;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GROUND = path.join(ROOT, 'public/data/ground.json');
@@ -122,15 +128,17 @@ function nearestOn(p, q) {
  * The patch, pure: takes parsed ground.json (+ the snapshot, footprints and models) and returns a
  * new ground object and a report. Starts from the original values on every object.
  */
-export function patchGround(ground, { snapshot, models, footprints }) {
+export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }) {
   const g = structuredClone(ground);
   const T = buildTransitLayout(unpatched(ground));
   const collision = buildCollision({ models, footprints });
   const inBuilding = (x, z) => { const s = collision.solidAt(x, z, 0.2, 2); return !!s && s.kind !== 'river'; };
 
   // restore originals first (idempotent)
+  restoreWidths(g);
   for (const r of g.roads) if (r.w0 != null) { r.w = r.w0; r.pts = r.pts0; delete r.w0; delete r.pts0; delete r.shift; }
   for (const p of g.paths) if (p.pts0) { p.pts = p.pts0; delete p.pts0; }
+  g.paths = joinCut(g.paths);
   if (g.trees0) { g.trees = g.trees0; delete g.trees0; }
   delete g.patch;
 
@@ -156,17 +164,26 @@ export function patchGround(ground, { snapshot, models, footprints }) {
     }
     return false;
   };
+  /** the Comm Ave carriageway that road r lies on, running its direction (its points follow the one-way traffic) */
+  const mainWay = (r) => {
+    if (r.k !== 'primary') return null;
+    const p = toPairs(r.pts), c = cumOf(p), L = c[c.length - 1];
+    if (L < 2) return null;
+    for (const w of mainWays) {
+      let ok = 0, n = 0;
+      for (let s = 0; s <= L; s += Math.max(1, L / 8)) { n++; const q = pointAt(p, s, c); const nr = nearestOn(w.p, q); const d = dirAt(p, s, c); if (nr.d < 1.5 && nr.ux * d[0] + nr.uz * d[1] > 0.9) ok++; }
+      if (n && ok / n >= 0.8) return w;
+    }
+    return null;
+  };
+  // a street the tracks cross is left alone, as below; so is all of Comm Ave
+  const own = new Map(g.roads.map((r) => [r, !!mainWay(r) || crossesLine(toPairs(r.pts))]));
+  const widths = trueWidths(g, { snapshot, kerbs, skip: (r) => own.get(r), inBuilding });
   g.roads.forEach((r, i) => {
     if (r.k !== 'primary' || (r.l ?? 0) !== 0) return;
     const p = toPairs(r.pts), c = cumOf(p), L = c[c.length - 1];
     if (L < 2) return;
-    // on a Comm Ave carriageway, running its direction (its points follow the one-way traffic)?
-    let way = null;
-    for (const w of mainWays) {
-      let ok = 0, n = 0;
-      for (let s = 0; s <= L; s += Math.max(1, L / 8)) { n++; const q = pointAt(p, s, c); const nr = nearestOn(w.p, q); const d = dirAt(p, s, c); if (nr.d < 1.5 && nr.ux * d[0] + nr.uz * d[1] > 0.9) ok++; }
-      if (n && ok / n >= 0.8) { way = w; break; }
-    }
+    const way = mainWay(r);
     if (!way) return;
     // a carriageway the tracks cross (the west end, where the line leaves the reservation) is left
     // alone: its width sets the train's crossing gaps and slow zones (src/transit-data.js)
@@ -208,12 +225,13 @@ export function patchGround(ground, { snapshot, models, footprints }) {
   // mapped footways inside the widened carriageway: pushed out to the new sidewalk; mapped
   // crossings ending inside it: lengthened to the new kerb
   const roadsNew = patched.map((x) => ({ ...x, cNew: cumOf(x.pNew) }));
+  for (const r of g.roads) if (r.kerb && (r.l ?? 0) === 0 && r.k !== 'service') roadsNew.push({ w: r.w, both: true, pNew: toPairs(r.pts) });
   const insideAt = (q) => {
     for (const rd of roadsNew) {
       const nr = nearestOn(rd.pNew, q);
       if (nr.d > rd.w / 2 + 0.5) continue;
-      // only the kerb side (the reservation side did not move)
-      if (nr.side > -rd.w / 2 + 0.3) return { rd, nr };
+      // of Comm Ave only the kerb side (the reservation side did not move)
+      if (rd.both || nr.side > -rd.w / 2 + 0.3) return { rd, nr, sg: rd.both && nr.side < 0 ? -1 : 1 };
     }
     return null;
   };
@@ -242,7 +260,7 @@ export function patchGround(ground, { snapshot, models, footprints }) {
         const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)];
         const dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         if (Math.abs(((b[0] - a[0]) * hit.nr.ux + (b[1] - a[1]) * hit.nr.uz) / dl) < 0.85) continue;
-        const want = hit.rd.w / 2 + 1.2, rx = -hit.nr.uz, rz = hit.nr.ux;
+        const want = hit.rd.w / 2 + 1.2, rx = -hit.nr.uz * hit.sg, rz = hit.nr.ux * hit.sg;
         p[k] = [hit.nr.x + rx * want, hit.nr.z + rz * want];
         changed = true;
       }
@@ -250,31 +268,63 @@ export function patchGround(ground, { snapshot, models, footprints }) {
     }
     if (changed) { pth.pts0 = pth.pts; pth.pts = flat(p); }
   }
+  const deckCrossings = cutDeckFootways(g);
   // trees standing in the widened carriageway: out to just beyond the new kerb
   let moved = 0;
   const trees = g.trees.slice();
   for (let i = 0; i + 1 < trees.length; i += 2) {
     const q = [trees[i], trees[i + 1]];
     const hit = insideAt(q); if (!hit) continue;
-    const want = hit.rd.w / 2 + TREE_OUT, rx = -hit.nr.uz, rz = hit.nr.ux;
+    const want = hit.rd.w / 2 + TREE_OUT, rx = -hit.nr.uz * hit.sg, rz = hit.nr.ux * hit.sg;
     trees[i] = r1(hit.nr.x + rx * want); trees[i + 1] = r1(hit.nr.z + rz * want);
     moved++;
   }
   if (moved) { g.trees0 = g.trees; g.trees = trees; }
   g.patch = {
     version: VERSION,
-    comment: 'tools/patch_ground.mjs: Comm Ave carriageways widened toward the kerb (w0/pts0/shift keep the originals)',
+    comment: 'tools/patch_ground.mjs: Comm Ave carriageways widened toward the kerb (w0/pts0/shift keep the originals); other streets measured from kerb to kerb (w1/pts1/k1 keep the originals)',
     roads: report.filter((x) => x.w !== x.w0).map((x) => ({ i: x.i, w0: x.w0, w: x.w, shift: r1(x.shift * 100) / 100, ...(x.tight ? { tight: 1 } : {}) })),
   };
-  return { ground: g, report, pushed, lengthened, moved };
+  return { ground: g, report, widths, pushed, lengthened, moved, deckCrossings };
+}
+
+/** Footways cut at a deck's carriageways (below), whole again. */
+const joinCut = (paths) => paths.filter((p) => !p.cut).map((p) => (p.whole ? { ...p, k: p.k0, pts: p.whole, whole: undefined, k0: undefined, bare: undefined } : p));
+
+/**
+ * A footway mapped on a deck (layer above 0) that crosses a carriageway of that deck: the part on the
+ * carriageway becomes a crossing (k 'x'; `bare`: a cycle way's, without paint), or src/ground.js paves a strip of sidewalk over the road.
+ */
+function cutDeckFootways(g) {
+  const out = []; let n = 0;
+  for (const p of g.paths) {
+    const l = p.l ?? 0; if (l <= 0 || (p.k !== 'f' && p.k !== 'b')) { out.push(p); continue; }
+    const pts = toPairs(p.pts), c = cumOf(pts), L = c[c.length - 1], decks = g.roads.filter((r) => (r.l ?? 0) === l && r.k !== 'service').map((r) => ({ p: toPairs(r.pts), h: r.w / 2 }));
+    const N = Math.max(1, Math.ceil(L / 0.25)), runs = []; let cur = null;
+    for (let i = 0; i <= N; i++) {
+      const s = (L * i) / N, q = pointAt(pts, s, c), d = dirAt(pts, s, c); let on = false, over = false;
+      for (const r of decks) { const nr = nearestOn(r.p, q); if (nr.d < r.h - 0.8) { on = true; if (nr.d < 0.4 && Math.abs(nr.ux * d[1] - nr.uz * d[0]) > 0.42) over = true; } }
+      if (on) { if (!cur) runs.push((cur = { s0: s, s1: s, over: false })); cur.s1 = s; cur.over ||= over; } else if (cur && s - cur.s1 > (p.k === 'b' ? 3.5 : 0)) cur = null; // (no crumbs of paving left between two cuts)
+    }
+    if (p.k === 'b') for (const r of runs) { if (r.s0 < 3.5) r.s0 = 0; if (L - r.s1 < 3.5) r.s1 = L; }
+    const cuts = runs.filter((r) => (r.over || p.k === 'b') && r.s1 - r.s0 > 2); if (!cuts.length) { out.push(p); continue; }
+    const pieces = []; let s = 0;
+    const sub = (a, b) => [pointAt(pts, a, c), ...pts.filter((_, i) => c[i] > a + 0.05 && c[i] < b - 0.05), pointAt(pts, b, c)];
+    for (const r of cuts) { if (r.s0 - s > 0.3) pieces.push(['f', sub(s, r.s0)]); pieces.push(['x', sub(r.s0, r.s1)]); s = r.s1; }
+    if (L - s > 0.3) pieces.push(['f', sub(s, L)]);
+    pieces.forEach(([k, q], i) => { const o = { ...p, k, pts: flat(q) }; if (i) o.cut = 1; else { o.whole = p.pts; o.k0 = p.k; } if (k === 'x' && p.k === 'b') o.bare = 1; else if (k === 'f') o.k = p.k; out.push(o); }); n += cuts.length;
+  }
+  g.paths = out;
+  return n;
 }
 
 /** ground.json with every patched value put back (what tools/fetch_ground.mjs wrote). */
 export function unpatched(ground) {
+  const plain = { roads: ground.roads.map((r) => ({ ...r })) }; restoreWidths(plain);
   return {
     ...ground,
-    roads: ground.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
-    paths: ground.paths.map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
+    roads: plain.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
+    paths: joinCut(ground.paths).map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
     trees: ground.trees0 ?? ground.trees,
   };
 }
@@ -284,7 +334,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const check = process.argv.includes('--check');
   const ground = JSON.parse(fs.readFileSync(GROUND, 'utf8'));
   const snapshot = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))));
-  const { ground: out, report, pushed, lengthened, moved } = patchGround(ground, { snapshot, models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
+  const { rows: kerbs } = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/city-snapshot/boston-kerbs.json.gz'))));
+  const { ground: out, report, widths, pushed, lengthened, moved, deckCrossings } = patchGround(ground, { snapshot, models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), kerbs });
   const T = buildTransitLayout(unpatched(out));
   console.log('Comm Ave carriageways (road index, chainage, lanes, painted lane, width before -> after, centre shift):');
   for (const x of report) {
@@ -292,6 +343,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { s } = T.project(m[0], m[1]);
     console.log(`  road ${x.i}  s ${s.toFixed(0).padStart(5)}  ${x.n ?? '?'} lanes${x.painted ? ' + painted lane' : ''}  w ${x.w0} -> ${x.w}  shift ${(x.shift ?? 0).toFixed(2)}${x.tight ? `  TIGHT (building at ${x.at.map((v) => v.toFixed(0)).join(',')})` : ''}${x.skipped ? `  not widened: ${x.skipped}` : ''}`);
   }
-  console.log(`footways pushed out: ${pushed}, crossings lengthened: ${lengthened}, trees moved: ${moved}`);
+  if (process.argv.includes('-v')) for (const x of widths.roads) console.log(`  road ${x.i}  ${x.k}  w ${x.w1} -> ${x.w}  real ${x.real}  middle moved ${x.shift}  ${x.cuts} cuts${x.borrowed ? ', width of the street it continues' : ''}${x.room != null ? `  TIGHT, room for ${x.room} m from the middle` : ''}  ${x.L} m  (${x.at.map((v) => v.toFixed(0)).join(',')})`);
+  console.log(`true widths: ${widths.roads.length} streets measured from kerb to kerb, ${(widths.roads.reduce((a, x) => a + x.L, 0) / 1000).toFixed(1)} km, ${widths.roads.filter((x) => x.w > x.w1 + 0.5).length} wider, ${widths.roads.filter((x) => x.w < x.w1 - 0.5).length} narrower; ${widths.reclassed} alleys are streets now; ${widths.left} streets without kerb lines keep the map's width`);
+  console.log(`footways pushed out: ${pushed}, crossings lengthened: ${lengthened}, trees moved: ${moved}, deck footways made crossings: ${deckCrossings}`);
   if (!check) { fs.writeFileSync(GROUND, JSON.stringify(out)); console.log(`wrote ${path.relative(ROOT, GROUND)}`); }
 }

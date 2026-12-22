@@ -82,7 +82,7 @@ export const SF_PLACE = {
   // clearances (m, beyond the item's own half size)
   clear: {
     road: 0.3, service: 1.4, rail: 3.0, crossing: 0.9, crossingEnd: 1.8, bike: 1.0, tree: 1.05,
-    lamp: 0.7, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.45,
+    lamp: 0.9, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.6,
   },
   mainClasses: ['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link'],
   sideClasses: ['unclassified', 'residential', 'living_street', 'road', 'busway'],
@@ -197,7 +197,7 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -261,6 +261,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     if (!opts.walkOk && walkSegs.dist(x, z) < r + C.walk) return false;
     if (!opts.plazaOk && onPlaza(x, z)) return false;
     if (!collision.isFree(x, z, r + 0.12)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < Math.min(0.3, r + 0.1))) return false; // on the road, a ramp, an apron
     if (!opts.walkOk && collision.clearance(x, z, 0, 1.8, 3) < r + C.building) return false;
     return true;
   }
@@ -308,16 +309,17 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);
   for (const p of poles) posts.add(p.x, p.z, 0.25);
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
-  function stands(x, z, r, walkOk) {
+  function stands(x, z, r, walkOk, apart = 0.35) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
-    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + 0.08) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
+    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
   }
-  function settle(x, z, r, walkOk = false) {
-    if (stands(x, z, r, walkOk)) return { x, z, d: 0 };
+  function settle(x, z, r, walkOk = false, apart = 0.35) {
+    if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
     for (let d = 0.2; d <= RECORD.reach; d += 0.2) {
       const n = Math.max(8, Math.ceil(d * 10));
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk)) return { x: px, z: pz, d }; }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart)) return { x: px, z: pz, d }; }
     }
     return null;
   }
@@ -325,8 +327,8 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   /** rotation that turns the front away from the nearest street, else toward the nearest walk line */
   const facing = (x, z) => { const s = nearestSeg(roadSegs, x, z, 0) ?? nearestSeg(roadSegs, x, z); return s ? headingOf(x - s.x, z - s.z) : 0; };
   if (R) {
-    for (const p of R.hydrants) { const q = tally('hydrant', settle(p.x, p.z, SZ.hydrant)); if (q) add('hydrant', q.x, q.z, facing(q.x, q.z)); }
-    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z)); }
+    for (const p of R.hydrants) { const q = tally('hydrant', settle(p.x, p.z, SZ.hydrant)); if (q) add('hydrant', q.x, q.z, facing(q.x, q.z) + Math.PI); }   // its big nozzle looks at the street
+    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
     for (const p of R.postboxes) { const q = tally('postbox', settle(p.x, p.z, SZ.postbox)); if (q) add('postbox', q.x, q.z, facing(q.x, q.z)); }
     for (const p of R.bins) { const t = ['compactor', 'bin', 'recycle'][p.type], q = tally(t, settle(p.x, p.z, SZ[t])); if (q) { add(t, q.x, q.z, facing(q.x, q.z)); byType.bin.add(q.x, q.z, 0); } }
     for (const p of R.benches) {
@@ -344,7 +346,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       add('rack', q.x, q.z, h);
       for (let k = 1, left = want - 1; k < want && left > 0; k++) for (const sgn of [1, -1]) {
         const x = q.x + ux * k * RECORD.hoopGap * sgn, z = q.z + uz * k * RECORD.hoopGap * sgn;
-        if (left > 0 && stands(x, z, SZ.rack - 0.1, false)) { add('rack', x, z, h); left--; }
+        if (left > 0 && stands(x, z, SZ.rack - 0.1, false, 0)) { add('rack', x, z, h); left--; }
       }
     }
     for (const p of R.signs) {
@@ -352,9 +354,12 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       let at = null, bd = RECORD.lampMount;
       for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
       for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
-      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true)); if (!q) continue;
+      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
       let h = p.dir;
       if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
+      // records that share a pole and look the same way are one stack
+      const mate = at && items.find((o) => o.t === 'signpost' && o.v === 1 && o.x === q.x && o.z === q.z && Math.cos(o.h - h) > 0.6);
+      if (mate) { mate.plates = [...mate.plates, ...p.plates]; continue; }
       const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };
       items.push(it); byType.sign.add(q.x, q.z, 0);
       if (!at) mine.add(q.x, q.z, SZ.signpost);
@@ -421,7 +426,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       for (const [x, z] of pts) add('rack', x, z, h, 0);
       return true;
     }
-    add(t, spot.x, spot.z, h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
+    add(t, spot.x, spot.z, t === 'hydrant' ? h + Math.PI : h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
     return true;
   }
 
@@ -670,7 +675,7 @@ export function streetFurnitureAvoidList(places) {
 
 /** Collision footprint per solid type: half size along the kerb (local x), across it (local z), top. */
 export const SF_SOLID = {
-  hydrant: [0.17, 0.17, 0.78], bin: [0.29, 0.29, 1.0], recycle: [0.29, 0.29, 1.0], pay: [0.2, 0.17, 1.47],
+  hydrant: [0.17, 0.17, 0.78], bin: [0.29, 0.29, 1.0], recycle: [0.29, 0.29, 1.0], pay: [0.17, 0.15, 1.5],
   bollard: [0.11, 0.11, 0.9], news: [0.23, 0.2, 0.93], cabinet: [0.5, 0.31, 1.62], postbox: [0.26, 0.27, 1.16],
   bench: [0.75, 0.24, 0.45], compactor: [0.34, 0.36, 1.27],
 };

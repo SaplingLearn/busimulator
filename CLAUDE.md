@@ -8,7 +8,9 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             collision, transit, road network, people (3 seeds), traffic; about 3 minutes
+    npm test             surface (kerbs), collision, transit, road network, people (3 seeds), traffic, street records,
+                         robot (quick); about 5 minutes
+    npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
 Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
@@ -17,9 +19,14 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
+    npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
+                          (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
+                          `-- --refresh` fetches the public records again)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
-                          change of ground, roadnet or what places lamps, trees, furniture). npm run streets:check checks it
+                          change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
 
+The road network reads the recorded signals from street-records.json, and the records are cleaned against
+its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
 `npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
 On Windows or macOS the regenerated glb differs by a few bytes from another machine's (PNG
 compression); that is fine, but always re-run `npm run collision` after regenerating.
@@ -31,7 +38,7 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   name is the one exception the owner allowed.) No roof sign at Kenmore.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
-- The page keeps "© OpenStreetMap contributors" and "Independent fan project, not affiliated with
+- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits and "Independent fan project, not affiliated with
   Boston University".
 - The scene shows the campus finished: Warren Towers has no scaffolding.
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
@@ -46,17 +53,21 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
-| Ground markings | `src/markings.js` |
+| Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
+| Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
+| What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
+| Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture | `src/street-furniture*.js` |
 | Trees | `src/trees/`: `kinds/` (one rule per kind, fields explained in `oak.js`), `place.js` (kind and size of each tree), `grow.js`, `leaves.js` (sprays drawn in code), `shade.js` (material, level of detail, wind), `forest.js` (one draw call, far pictures baked at load), `season.js` (the season switch). `src/trees-landscape.js`: the plan of all trees and pits; hedges, mall fence. Pits, beds, rails: `tools/streets/tree_beds.mjs` and its three parts |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
-| Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
+| Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake) |
+| Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
 preset (500,000 at ultra), of which at most 60,000 are the buildings' detail tier. No per-frame
@@ -66,6 +77,11 @@ Buildings come in two files: `public/models/buildings-charles-river.glb` (walls,
 facade atlas) and `public/models/buildings-charles-river-detail.bin` (frames, sills, doors,
 railings; drawn only near the camera, never used for collision or occlusion). Quality presets
 (low, medium, high, ultra) set the render size, the detail distance and the shadow map.
+
+Something new that stands on the street and is drawn must also stop the player: add it to
+`src/street-solids.js`, then run the robot (`--near x,z,60` for one place, `--replay <walk>` for one
+walk). It fails `npm test` when a player can be trapped, thrown, pushed through a wall or left without
+a floor; what is known and accepted goes into `tools/robot/explained.json` with the reason.
 
 ## Reference material
 

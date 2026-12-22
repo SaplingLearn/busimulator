@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
-import { KINDS } from './kinds/index.js';
+import { formOf, standing } from './stand.js';
 import { leafTexture } from './leaves.js';
 import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
 
@@ -43,16 +43,6 @@ export function dressed(kind, season) {
   if (season === 'autumn') return { colors: autumn, leaf: 0.86 };
   if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.9 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85 };
   return { colors: [kind.leaf.summer] };
-}
-
-/** The variant (kind, grown form, seed) that suits a tree best: by height, then by crown and trunk. */
-function chooseSize(kind, t) {
-  let best = 0, bd = 1e9;
-  kind.sizes.forEach((s, i) => {
-    const d = Math.abs(Math.log(t.h / s.h)) * 1.5 + Math.abs(Math.log(t.w / s.w)) * 0.8 + Math.abs(Math.log(t.dbh / s.dbh)) * 0.35;
-    if (d < bd) { bd = d; best = i; }
-  });
-  return best;
 }
 
 class ForestMesh extends THREE.Mesh {
@@ -107,9 +97,8 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     const wanted = new Map(); // key -> { kind, size, seed, list }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
     trees.forEach((t, i) => {
-      const kind = KINDS[t.kind] ? t.kind : 'maple', K = KINDS[kind], si = chooseSize(K, t), size = K.sizes[si];
-      const seed = Math.floor(hash01(t.x, t.z, 21) * size.seeds) % size.seeds, key = `${kind}/${si}/${seed}`;
-      let v = wanted.get(key); if (!v) wanted.set(key, (v = { kind, K, size, seed, si, list: [] }));
+      const o = formOf(t);
+      let v = wanted.get(o.key); if (!v) wanted.set(o.key, (v = { ...o, list: [] }));
       v.list.push(i);
     });
     variants = [...wanted.values()];
@@ -118,7 +107,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     for (const v of variants) {
       v.K.bark.rgb ??= new THREE.Color(v.K.bark.hex).toArray();
       v.look = dressed(v.K, season);
-      v.g = growTree(v.K, v.size, v.seed * 97 + v.si * 13 + v.kind.length * 5 + 3, v.look);
+      v.g = growTree(v.K, v.size, v.rngSeed, v.look);
       v.v0 = nv; v.i0 = ni; nv += v.g.count; ni += v.g.index.length;
     }
     const pos = new Float32Array(nv * 3), off = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), k = new Float32Array(nv * 4), col = new Uint8Array(nv * 4), index = new Uint32Array(ni);
@@ -149,15 +138,12 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     const c = new THREE.Color(), hsl = {};
     variants.forEach((v, vi) => {
       for (const i of v.list) {
-        const t = trees[i], h = (salt) => hash01(t.x, t.z, salt);
-        const wide = THREE.MathUtils.clamp(t.w / v.size.w, 0.72, 1.4), high = THREE.MathUtils.clamp(t.h / v.size.h, 0.72, 1.4);
-        const a = h(31) * Math.PI * 2, mirror = h(32) < 0.5 ? -1 : 1, lean = 0.035;
-        q.setFromEuler(e.set((h(33) - 0.5) * lean, a, (h(34) - 0.5) * lean));
-        m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(wide * mirror, high, wide * (0.94 + h(35) * 0.12)));
+        const t = trees[i], h = (salt) => hash01(t.x, t.z, salt), o = standing(t, v.size);
+        q.setFromEuler(e.set(o.rx, o.yaw, o.rz));
+        m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(o.sx, o.sy, o.sz));
         m.toArray(matrices.image.data, i * 16);
-        X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(wide, high); VI[i] = vi;
-        const girth = THREE.MathUtils.clamp(t.dbh / (v.size.dbh * wide), 0.55, 1.7);
-        data.set([S[i], girth, vi, h(36)], i * 8);
+        X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(o.wide, o.high); VI[i] = vi;
+        data.set([S[i], o.girth, vi, h(36)], i * 8);
         const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
         const dull = v.look.dull ?? 1, vary = v.look.bare ? 0.3 : 1;

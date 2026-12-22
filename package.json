@@ -16,7 +16,8 @@
     "streets:check": "node tools/check_streets.mjs",
     "streets:look": "node tools/look_street.mjs",
     "collision": "node tools/bake_collision.mjs",
-    "test": "node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5 && node tools/test_street_records.mjs"
+    "test": "node tools/test_surface.mjs && node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5 && node tools/test_street_records.mjs && node tools/robot.mjs --check",
+    "robot": "node tools/robot.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

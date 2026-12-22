@@ -27,7 +27,10 @@ export function treeBeds(S) {
       bed = rail || (near && t.x > PLANTED[0] && t.x < PLANTED[1] && S.rand('bed', t.x, t.z) < BED_SHARE);
       if (bed) { const L = 3.2, z = atKerb ? -t.kerb + 0.16 : -0.85, W = Math.max(1.5, atKerb ? t.kerb + 0.4 : 0); if (corners(t, z + 0.05, z + W, L, WALK) && !S.trees.some((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 3.4)) { l = L; w = W; z0 = z; } else bed = rail = false; }
     }
-    let ok = bed; for (; !ok && l > 0.7; l *= 0.8) if (corners(t, z0 + 0.06, z0 + w - 0.04, l, FLAT)) { ok = true; break; }
+    // a sign post's own patch of paving stays whole: the pit ends before it
+    const posts = S.signs.filter((p) => !p.strapped && Math.abs(p.x - t.x) < 2 && Math.abs(p.z - t.z) < 2).map((p) => { const c = Math.cos(t.h), s = Math.sin(t.h), dx = p.x - t.x, dz = p.z - t.z; return [dx * c - dz * s, dx * s + dz * c]; });
+    const free = (l) => !posts.some(([u, v]) => Math.abs(u) < l / 2 + 0.17 && v > z0 - 0.17 && v < z0 + w + 0.17);
+    let ok = bed; for (; !ok && l > 0.7; l *= 0.8) if (free(l) && corners(t, z0 + 0.06, z0 + w - 0.04, l, FLAT)) { ok = true; break; }
     if (!ok) continue;
     const c = Math.cos(t.h), s = Math.sin(t.h), mid = z0 + w / 2;
     out.push({ x: t.x, z: t.z, h: t.h, w, l, mid, bed, rail, dbh: t.dbh, kind: t.kind, empty: !!t.empty, cx: t.x + mid * s, cz: t.z + mid * c });

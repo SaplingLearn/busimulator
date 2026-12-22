@@ -147,14 +147,18 @@ function sampleAt(p, s, out) {
   return null;
 }
 
+/** No lamp where this says yes: on the road, in a ramp, an apron or a rounded corner, or right at the kerb. */
+export const lampSunk = (surface) => (x, z) => surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.25;
+
 // ---- placement ---------------------------------------------------------------------------------
 
 /**
  * @param data      public/data/ground.json (parsed)
  * @param footprints public/data/building-footprints.json (parsed): [ { osm, rings: [[[lng,lat],..],..] } ]
  * @param T         the LAMPS tunables (citylights.js)
+ * @param net       src/roadnet.js: its cycle tracks and crossings are kept clear (optional)
  */
-export function placeLamps(data, footprints, T) {
+export function placeLamps(data, footprints, T, net = null) {
   const B = data.bounds;
   const roads = data.roads ?? [], paths = data.paths ?? [];
 
@@ -175,6 +179,10 @@ export function placeLamps(data, footprints, T) {
   for (const r of data.rails ?? []) railGrid.addLine(r.pts, T.railClear, -1);
   const crossGrid = new SegGrid(24);
   for (const p of paths) if (p.k === 'x') crossGrid.addLine(p.pts, p.w / 2 + 0.4, -1);
+  for (const c of net?.crossings ?? []) crossGrid.add(c.a[0], c.a[1], c.b[0], c.b[1], (c.width ?? 3) / 2 + 0.2, -1);
+  for (const b of net?.bikeways ?? []) if (b.kind !== 'connector') crossGrid.addLine(b.pts, 0.95, -1);
+  const trunks = new PointGrid(16);
+  for (let i = 0; i + 1 < (data.trees?.length ?? 0); i += 2) trunks.add(data.trees[i], data.trees[i + 1]);
   // street kerbs for the "is this footpath a street's sidewalk?" test
   const streetGrid = new SegGrid(24);
   roads.forEach((r, i) => { if (T.streetClasses.includes(r.k)) streetGrid.addLine(r.pts, r.w / 2, i); });
@@ -185,12 +193,14 @@ export function placeLamps(data, footprints, T) {
 
   const ok = (x, z, gap, ownRoad, onBridge) =>
     inMap(x, z) &&
+    !T.sunk?.(x, z) &&            // not in a ramp, a driveway's apron or a rounded corner
     !placed.near(x, z, gap) &&
     !buildings.hit(x, z) &&
     (onBridge || !water.hit(x, z)) &&
     !railGrid.hit(x, z) &&
     !roadGrid.hit(x, z, T.roadClear, ownRoad) &&
-    !crossGrid.hit(x, z);
+    !crossGrid.hit(x, z) &&
+    !trunks.near(x, z, T.trunkClear ?? 0.9);
 
   const q = { x: 0, z: 0, dx: 1, dz: 0 };
   const S = T.street;
@@ -199,7 +209,7 @@ export function placeLamps(data, footprints, T) {
   const R = data.records;
   const recorded = new PointGrid(16);
   for (const l of R?.lamps ?? []) {
-    lamps.push({ x: l.x, z: l.z, kind: l.type === 1 ? 1 : 0, cls: l.type === 1 ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer });
+    lamps.push({ x: l.x, z: l.z, kind: l.look === 'acorn' || l.look === 'path' ? 1 : 0, cls: l.look === 'acorn' || l.look === 'path' ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer, look: l.look });
     placed.add(l.x, l.z); recorded.add(l.x, l.z);
   }
 

@@ -29,6 +29,7 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
+import { payParts, signpostParts } from './street-signs.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -51,7 +52,6 @@ export const STREET_FURNITURE = {
     rack: 0x1c1d1f,                                  // READ: black inverted-U racks
     post: 0x2a2c2e, galv: 0x9ea3a6,
     blade: 0x1d6b3a, bladeEdge: 0xeeeeea,            // READ: green street-name blades (blank here)
-    sign: { red: 0xb3202c, white: 0xefefea, black: 0x1a1c1e, green: 0x0e7a5c, blue: 0x2a56a6, yellow: 0xf0b81c, lime: 0xc8e31f, back: 0x8f9598 },
     benchWood: 0x7d5f43, benchIron: 0x2a2d2f, compactor: 0x33473a, compactorTop: 0x1f2426,
     plate: 0xefefea, plateGreen: 0x2f7d4a, plateRed: 0xb8322a, plateBack: 0x2a2c2e,
   },
@@ -122,16 +122,9 @@ function buildTemplates() {
   T.recycle = bin(K.recycle, K.recycleLid);
   T.binFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.bin]]);
   T.recycleFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.recycle]]);
-  // multi-space parking pay station (NOT RESOLVED type): pedestal, head, hood, blank screen
-  T.pay = streetFurnitureTemplate([
-    [boxOn(0.4, 0.03, 0.3, 0, 0, 0), K.pay],
-    [boxOn(0.28, 0.9, 0.2, 0, 0.03, 0), K.pay],
-    [boxOn(0.36, 0.5, 0.3, 0, 0.93, 0.02), K.pay],
-    [boxOn(0.42, 0.04, 0.38, 0, 1.43, 0.03), K.pay],
-    [boxOn(0.24, 0.15, 0.02, 0, 1.2, 0.175), K.payScreen, 1],   // the blank screen glows after dark
-    [boxOn(0.2, 0.1, 0.02, 0, 1.02, 0.175), K.payPlate],
-  ]);
-  T.payFar = streetFurnitureTemplate([[boxOn(0.36, 1.47, 0.3, 0, 0, 0), K.pay]]);
+  // pay places: slim pole meter or slant-top kiosk (src/street-signs.js)
+  T.pay = [0, 1].map((v) => streetFurnitureTemplate(payParts(v)));
+  T.payFar = [[0.17, 0.12, 0.75, 0.75], [0.35, 0.3, 0, 1.45]].map(([w, d, y, h]) => streetFurnitureTemplate([[boxOn(w, h, d, 0, y, 0), 0x1c1d1f]]));
   // steel bollard with a pale band and a domed top
   T.bollard = streetFurnitureTemplate([
     [cyl(0.105, 0.11, 0.68, 8, 0, 0, 0, true), K.bollard],
@@ -148,16 +141,25 @@ function buildTemplates() {
     [boxOn(0.47, 0.03, 0.4, 0, 0.9, 0), c],
   ]));
   T.newsFar = K.news.map((c) => streetFurnitureTemplate([[boxOn(0.45, 0.93, 0.38, 0, 0, 0), c]]));
-  // signal / utility cabinet, head high (READ), grey or stainless (READ): plinth, body, roof lip,
-  // door panel, louvre
+  // signal / utility cabinet, head high (READ), grey or stainless (READ): pad, body, a roof that falls to
+  // the back and hangs over the front, one full door, louvres under the roof edge and low in the door.
+  // tools/streets/parts/control_cabinets.mjs lays the close-up pieces 3 to 6 mm outside these faces.
+  const cabinetRoof = () => new THREE.ExtrudeGeometry( // drawn as (-z, y), then turned to lie along x
+    new THREE.Shape([[0.28, 1.46], [-0.262, 1.5], [-0.31, 1.535], [-0.31, 1.6], [0.28, 1.51]].map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth: 0.98, bevelEnabled: false }).translate(0, 0, -0.49).rotateY(Math.PI / 2);
   T.cabinet = [0, 1].map((i) => streetFurnitureTemplate([
-    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
-    [boxOn(0.9, 1.45, 0.52, 0, 0.12, 0), K.cabinet[i]],
-    [boxOn(0.96, 0.05, 0.58, 0, 1.57, 0), K.cabinet[i]],
-    [boxOn(0.78, 1.22, 0.02, 0, 0.24, 0.265), K.cabinetDoor[i]],
-    [boxOn(0.5, 0.12, 0.02, 0, 0.32, 0.28), K.louvre],
+    [boxOn(0.98, 0.11, 0.6, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.395, 0.52, 0, 0.11, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+    [boxOn(0.8, 1.22, 0.02, 0, 0.17, 0.26), K.cabinetDoor[i]],
+    [boxOn(0.5, 0.14, 0.02, 0, 0.26, 0.27), K.louvre],
+    [boxOn(0.74, 0.06, 0.01, 0, 1.415, 0.259), K.louvre],
   ]));
-  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([[boxOn(0.92, 1.6, 0.54, 0, 0, 0), K.cabinet[i]]]));
+  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([
+    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.37, 0.54, 0, 0.12, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+  ]));
   // collection post box (no marks): legs, body, rounded top, a dark pull-down slot
   const hood = new THREE.CylinderGeometry(0.25, 0.25, 0.5, 8, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, 0.9, 0);
   T.postbox = streetFurnitureTemplate([
@@ -201,75 +203,6 @@ function buildTemplates() {
   T.sign[SF_SIGN.speed] = streetFurnitureTemplate([[boxOn(0.05, 2.6, 0.05, 0, 0, 0), K.galv], ...plate(2.08, null), ...plate(1.56, null)]); // READ: stacked two to a post
   return T;
 }
-// ---- recorded sign posts: one flat plate per recorded sign, stacked, shapes and colours only ------------
-/** a flat polygon [[x, y], ...] (counter-clockwise seen from +z) at depth z, facing +z or -z */
-function flatPoly(pts, z, back = false) {
-  const pos = [], nz = back ? -1 : 1, nrm = [];
-  for (let i = 1; i + 1 < pts.length; i++) {
-    const t = back ? [pts[0], pts[i + 1], pts[i]] : [pts[0], pts[i], pts[i + 1]];
-    for (const p of t) { pos.push(p[0], p[1], z); nrm.push(0, 0, nz); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  return g;
-}
-const rectPts = (cx, cy, w, h) => [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]];
-const ringPts = (cx, cy, r, n, a0) => Array.from({ length: n }, (_, k) => [cx + r * Math.cos(a0 + (k / n) * 2 * Math.PI), cy + r * Math.sin(a0 + (k / n) * 2 * Math.PI)]);
-/** the painted pieces of one plate w x h centred at height y: [points, colour] from back to front */
-function signFace(S, kind, y, w, h) {
-  const R = Math.min(w, h) / 2, box = (c) => [rectPts(0, y, w, h), c], inner = (k, c) => [rectPts(0, y, w * k, h * k), c];
-  const band = (at, share, c) => [rectPts(0, y + h * at, w * 0.92, h * share), c], disc = (r, c, n = 10) => [ringPts(0, y, R * r, n, 0), c];
-  const arrow = (s, c, len = w * 0.7, t = h * 0.22) => [[rectPts(-s * len * 0.12, y, len * 0.7, t), c], [s > 0 ? [[len * 0.2, y - t * 1.2], [len * 0.5, y], [len * 0.2, y + t * 1.2]] : [[-len * 0.2, y + t * 1.2], [-len * 0.5, y], [-len * 0.2, y - t * 1.2]], c]];
-  switch (kind) {
-    case 'stop': return [[ringPts(0, y, R * 1.08, 8, Math.PI / 8), S.white], [ringPts(0, y, R * 0.99, 8, Math.PI / 8), S.red]];
-    case 'yield': return [[[[-w / 2, y + h / 2], [0, y - h / 2], [w / 2, y + h / 2]], S.red], [[[-w * 0.26, y + h * 0.32], [0, y - h * 0.17], [w * 0.26, y + h * 0.32]], S.white]];
-    case 'all-way': return [box(S.red)];
-    case 'no-entry': return [box(S.white), disc(0.92, S.red, 12), [rectPts(0, y, R * 1.35, R * 0.3), S.white]];
-    case 'one-way-left': return [box(S.black), ...arrow(-1, S.white, w * 0.85, h * 0.3)];
-    case 'one-way-right': return [box(S.black), ...arrow(1, S.white, w * 0.85, h * 0.3)];
-    case 'no-turn': return [box(S.white), disc(0.9, S.red, 12), disc(0.7, S.white, 12), [rectPts(0, y, R * 0.24, R * 0.9), S.black]];
-    case 'lane-arrow': return [box(S.white), [rectPts(0, y - h * 0.08, w * 0.1, h * 0.5), S.black], [[[-w * 0.18, y + h * 0.15], [w * 0.18, y + h * 0.15], [0, y + h * 0.4]], S.black]];
-    case 'turn-yield': return [box(S.white), [rectPts(0, y + h * 0.25, w * 0.96, h * 0.46), S.yellow]];
-    case 'walker': case 'warning': { const c = kind === 'walker' ? S.lime : S.yellow, d = R * 1.35; return [[[[0, y - d], [d, y], [0, y + d], [-d, y]], c], [rectPts(0, y, R * 0.26, R * 0.95), S.black]]; }
-    case 'warning-plate': return [box(S.yellow), ...arrow(-1, S.black, w * 0.6, h * 0.16)];
-    case 'speed': return [box(S.black), inner(0.93, S.white), [rectPts(-w * 0.17, y - h * 0.12, w * 0.2, h * 0.36), S.black], [rectPts(w * 0.17, y - h * 0.12, w * 0.2, h * 0.36), S.black]];
-    case 'route': return [box(S.black), inner(0.8, S.white)];
-    case 'street-name': case 'guide': return [box(S.white), [rectPts(0, y, w - 0.04, h - 0.04), S.green]];
-    case 'bike': return [box(S.white), band(0.2, 0.5, S.black)];
-    case 'bus': return [box(S.white), band(0.36, 0.22, S.yellow), band(-0.4, 0.14, S.yellow)];
-    case 'no-stopping': return [box(S.white), band(0.33, 0.24, S.red)];
-    case 'no-parking': return [box(S.white), disc(0.7, S.red, 10), disc(0.48, S.white, 10)];
-    case 'cleaning': return [box(S.white), band(-0.36, 0.2, S.red)];
-    case 'parking': return [box(S.white), band(0.3, 0.3, S.green)];
-    case 'pay-here': return [box(S.blue), [[[-w * 0.2, y], [0, y - h * 0.28], [w * 0.2, y]], S.white]];
-    case 'accessible': return [box(S.white), band(0.22, 0.44, S.blue)];
-    case 'button': return [box(S.white)];
-    default: return [box(S.black), inner(0.9, S.white)];
-  }
-}
-const SIGN_HIGH = ['street-name', 'stop', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];
-const SIGN_FAR = new Set(['stop', 'no-entry', 'yield', 'walker', 'warning', 'pay-here', 'street-name', 'guide', 'route', 'no-turn', 'one-way-left', 'one-way-right']);
-/** near and far template of a recorded sign post; strapped: on a lamp or signal pole, no post */
-function signpostTemplates(K, plates, strapped) {
-  const S = K.sign, near = [], far = [];
-  const order = plates.map((p, i) => ({ ...p, i, k: (SIGN_HIGH.indexOf(p.kind) + 1 || 99) })).sort((a, b) => a.k - b.k || b.w - a.w || a.i - b.i);
-  const low = order.filter((p) => p.kind === 'button'), high = order.filter((p) => p.kind !== 'button').slice(0, 5);
-  const z = strapped ? 0.17 : 0.045;
-  let y = 2.1 + high.reduce((s, p) => s + p.h + 0.03, 0);
-  y = Math.max(y, high.length ? 2.75 : 1.3);
-  const top = y;
-  const put = (p, yc) => {
-    signFace(S, p.kind, yc, p.w, p.h).forEach(([pts, c], k) => near.push([flatPoly(pts, z + k * 0.006), c]));
-    const outline = signFace(S, p.kind, yc, p.w, p.h)[0][0];
-    near.push([flatPoly(outline, z - 0.004, true), S.back]);
-    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const f = signFace(S, p.kind, yc, p.w, p.h), c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, z), c], [flatPoly(outline, z - 0.004, true), S.back]); }
-  };
-  for (const p of high) { put(p, y - p.h / 2); y -= p.h + 0.03; }
-  if (low.length) put(low[0], 1.15);
-  if (!strapped) near.unshift([new THREE.CylinderGeometry(0.03, 0.03, top + 0.04, 4, 1, true).translate(0, (top + 0.04) / 2, 0), K.galv]);
-  return [streetFurnitureTemplate(near), far.length ? streetFurnitureTemplate(far) : null];
-}
 /** two blank street-name blades (long side along local z), each turned to its own street */
 function bladeParts(K, y, a1, a2, offset) {
   const parts = [];
@@ -293,7 +226,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     ...(sig?.bikeHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
   ];
   const items = placeStreetFurniture({
-    ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, lamps, poles,
+    ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
     avoid: streetFurnitureAvoidList(extra.places),
   });
   const T = buildTemplates();
@@ -304,7 +237,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
       case 'hydrant': return [T.hydrant, T.hydrantFar];
       case 'bin': return [T.bin, T.binFar];
       case 'recycle': return [T.recycle, T.recycleFar];
-      case 'pay': return [T.pay, T.payFar];
+      case 'pay': return [T.pay[it.v & 1], T.payFar[it.v & 1]];
       case 'bollard': return [T.bollard, T.bollardFar];
       case 'news': return [T.news[it.v % T.news.length], T.newsFar[it.v % T.news.length]];
       case 'cabinet': return [T.cabinet[it.v & 1], T.cabinetFar[it.v & 1]];
@@ -312,7 +245,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
       case 'rack': return [T.rack, null];
       case 'bench': return [T.bench[it.v & 1], T.benchFar[0]];
       case 'compactor': return [T.compactor, T.compactorFar];
-      case 'signpost': return signpostTemplates(K, it.plates, it.v === 1);
+      case 'signpost': return signpostParts(it.plates, it.v === 1).map((p) => (p ? streetFurnitureTemplate(p) : null));
       case 'sign': return [T.sign[it.v] ?? T.sign[0], null];
       case 'blade': return [streetFurnitureTemplate([[boxOn(0.06, 3.0, 0.06, 0, 0, 0), K.post], ...bladeParts(K, SF.bladePost, it.a1 - it.h, it.a2 - it.h, 0)]), null];
       case 'bladeLamp': return [streetFurnitureTemplate(bladeParts(K, SF.bladeLamp, it.a1, it.a2, 0.6)), null];
@@ -362,7 +295,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
-  // after dark (ctx.clock.night), a soft pale blue
+  // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const uNight = { value: 0 };
   const glowC = new THREE.Color(K.payGlow);
@@ -372,7 +305,8 @@ export async function createStreetFurniture(ctx, extra = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vGlow * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
+totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
+totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
   const batch = new ChunkedBatch(parts, material, 'street-furniture');
   batch.castShadow = false;

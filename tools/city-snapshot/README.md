@@ -11,7 +11,7 @@ no wording of signs.
 |---|---|---|---|
 | `boston-*` | City of Boston | PDDL 1.0 (public domain) | yes, no condition; named in the credits anyway |
 | `cambridge-*` | City of Cambridge | PDDL 1.0 (public domain) | yes, same |
-| `openstreetmap` | OpenStreetMap contributors | ODbL 1.0 | yes, with the credit line, and data made from it stays under the ODbL |
+| `openstreetmap*` | OpenStreetMap contributors | ODbL 1.0 | yes, with the credit line, and data made from it stays under the ODbL |
 
 `public/data/street-records.json` mixes them, so as a whole it is offered under the ODbL 1.0, like `ground.json`.
 Sources that were found and not used, with the reason: `docs/streets/reports/records.md`.
