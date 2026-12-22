@@ -50,7 +50,8 @@ the outside; 4 every floor reachable; 5 rooms make sense for the use; 6 furnishe
 switches, radiators, lamps, signs without brands); 7 its own character, not its neighbour's copy; 8 day and night light.
 
 ## Decision by the owner (2026-12-22)
-Push once, when the outsides and the insides of all 452 buildings are both finished. No earlier push.
+The insides are handed over. This branch is on GitHub; nothing goes into `main` without asking the owner. Where things stand:
+`docs/interiors-state.md`.
 
 ---
 
