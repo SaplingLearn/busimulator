@@ -67,6 +67,14 @@ class Quads:
             return
         if len(q) == 3:
             q, s = q + [q[2]], s + [s[2]]
+        while len(q) > 4:                        # a convex piece with more corners (a room with a bow): a fan of quads
+            self._put(q[:4], mat, s[:4], surf)
+            q, s = [q[0]] + q[3:], [s[0]] + s[3:]
+            if len(q) == 3:
+                q, s = q + [q[2]], s + [s[2]]
+        self._put(q, mat, s, surf)
+
+    def _put(self, q, mat, s, surf):
         self.pos.append(q)
         self.mat.append(self.table(mat))
         self.surf.append(surf)
@@ -292,7 +300,7 @@ def building_file(I, mats):
         W["r"].append(p["room"].i)
         c1.append(tint(p["tint"]))
         c2.append(tint(p["tint2"]))
-    cols += [("i" + k, split(v)) for k, v in W.items()] + [("ic", bytes(c1)), ("id", bytes(c2))]
+    cols += [("i" + k, split(v)) for k, v in W.items()] + [("ic", split(c1)), ("id", split(c2))]
     ks = sorted(I.floors)
     ring = lambda r: [r3(x) for p in r for x in p]
     head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), "quads": len(q), "opaque": ng, "placed": len(pl),

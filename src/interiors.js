@@ -363,9 +363,14 @@ export function createInteriors(ctx, target) {
   }
 
   // ---- the pictures ---------------------------------------------------------------------------------
+  let eyes = 1, dtNow = 0;
   function lights(night) {
+    // eyes get used to a room with little daylight (small windows, a deep hall) within half a second
+    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, m = mode === 'inside' && r >= 0 ? shown.light.rooms[r].bounce : null;
+    const want = m ? clamp((0.25 / Math.max(0.01, m[0] + m[2] / 2)) ** 0.75, 1, 2.2) : 1;
+    eyes += (want - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.2));
     const on = smooth(0.12, 0.5, night), U = uniforms;
-    U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN);
+    U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);
     U.uEve.value.copy(lampColor).multiplyScalar(LAMP_GAIN * on);
     U.uAlw.value.copy(lampColor).lerp(tmp.setRGB(1, 1, 1), 0.35).multiplyScalar(LAMP_GAIN * (LAMP_DAY + (1 - LAMP_DAY) * on));
     U.uGlow.value.set(on, 1, 1);
@@ -573,6 +578,7 @@ export function createInteriors(ctx, target) {
   return {
     /** After the player moved, before the camera's frustum is worked out. */
     update(dt) {
+      dtNow = dt;
       if (off) return;
       stream(dt);
       movement(dt);

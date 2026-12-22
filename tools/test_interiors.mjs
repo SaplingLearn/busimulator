@@ -2,6 +2,7 @@
 //
 //   node tools/test_interiors.mjs                      every building in public/interiors
 //   node tools/test_interiors.mjs way/29936567 ...     only these     (-v: also what is fine)
+//   node tools/test_interiors.mjs --dir <folder>       another folder than public/interiors (make_interiors.py --out)
 //
 // docs/plan-interiors.md. For the whole set: the size limits, an index that agrees with the files, and a
 // check of the exact door sizes against what the facade drew (tools/interiors/facades.json). For every
@@ -25,8 +26,9 @@ import { createWorld, RADIUS } from '../src/interiors-world.js';
 import { createLight } from '../src/interiors-light.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIR = path.join(ROOT, 'public/interiors');
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')), verbose = process.argv.includes('-v');
+const args = process.argv.slice(2), dirAt = args.indexOf('--dir');
+const DIR = dirAt < 0 ? path.join(ROOT, 'public/interiors') : path.resolve(args.splice(dirAt, 2)[1]);
+const only = args.filter((a) => !a.startsWith('-')), verbose = args.includes('-v');
 const MAX_ALL = 25e6, MAX_ONE = 400e3, MAX_TRIS = 250_000;
 const GRID = 0.25, BODY = 0.35;
 

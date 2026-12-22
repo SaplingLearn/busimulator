@@ -20,6 +20,8 @@ class Batch extends THREE.BatchedMesh { // the draw list is written by look()
   onBeforeShadow() {}
 }
 
+
+const WALL = 0.12; // m: how thick a wall is to the sun
 export class Inside {
   constructor(data, kit, uniforms) {
     this.data = data; this.kit = kit;
@@ -248,12 +250,23 @@ export class Inside {
     cg.setAttribute('position', g.attributes.position);
     cg.setIndex(g.index);
     this.caster = hide(new THREE.Mesh(cg, quiet), () => b.opaque * 6);
+    // the walls a second time, a little further out: a wall has a thickness, or the soft edge of its shadow lies along its foot
+    const Q = b.quads, dp = [];
+    for (let i = 0; i < b.opaque; i++) {
+      if (Q.surf[i] === 65535) continue;
+      const p = Q.pos.subarray(i * 12, i * 12 + 12), ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], vx = p[6] - p[3], vy = p[7] - p[4], vz = p[8] - p[5];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+      if (l < 1e-6 || Math.abs(ny) > 0.01 * l) continue;
+      const ox = -nx / l * WALL, oz = -nz / l * WALL;
+      for (const k of Q.tri[i] ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) dp.push(p[k * 3] + ox, p[k * 3 + 1], p[k * 3 + 2] + oz);
+    }
+    const thick = dp.length / 3;
     // and the front doors while they are shut
-    const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), dp = [];
+    const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear);
     for (const { port: o } of fronts) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dp), 3));
-    this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? Infinity : 0));
+    this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? Infinity : thick));
     this.casters = new THREE.Group();
     this.casters.add(this.caster, this.shutters);
     this.ready = true;

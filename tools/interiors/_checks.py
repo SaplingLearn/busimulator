@@ -35,7 +35,9 @@ def footprints(kit, p):
 def check(I):
     err, warn, b = I.errors, I.warnings, I.b
     rooms = I.rooms
-    inside = lambda p, y: any(_facade._inside(v.ring, p) and v.base - 0.6 <= y <= v.top + 3.5 or min(seg_dist(p, v.ring[i - 1], v.ring[i]) for i in range(len(v.ring))) < 0.05 for v in b.volumes)
+    down = lambda v: v.base - (0.6 if v.base > 0.5 else 12)                     # below the ground there may be floors
+    behind = lambda p, r: any(w.y0 < r.y + r.h and w.y1 > r.y and _behind(w, p) for w in b.windows)        # in a bow, which the outline leaves out
+    inside = lambda p, y: any(_facade._inside(v.ring, p) and down(v) <= y <= v.top + 3.5 or min(seg_dist(p, v.ring[i - 1], v.ring[i]) for i in range(len(v.ring))) < 0.05 for v in b.volumes)
     for r in rooms:
         R = r.ring
         if r.area < 0.6:
@@ -46,7 +48,7 @@ def check(I):
             for j in range(i + 2, len(R)):
                 if (j + 1) % len(R) != i and _crosses(R[i], R[(i + 1) % len(R)], R[j], R[(j + 1) % len(R)]):
                     err.append(f"{r.name}: its walls cross")
-        out = [p for p in R if not inside(p, r.y + 0.5)]
+        out = [p for p in R if not inside(p, r.y + 0.5) and not behind(p, r)]
         if out:
             err.append(f"{r.name}: corner {out[0][0]:.2f}, {out[0][1]:.2f} is outside the building")
         for e, ops in r.openings.items():
@@ -64,6 +66,7 @@ def check(I):
             if _touch(r.ring, s.ring):
                 err.append(f"{r.name} and {s.name} overlap (or have no wall between them)")
     _furniture(I, err, warn)
+    _stairs(I, err)
     _reach(I, err, warn)
     ys = [I.floors[k][:2] for k in I.floors]
     left = [w for w in b.windows if w.i not in I.skipped and not getattr(w, "cut", None) and any(y + 0.3 < (w.y0 + w.y1) / 2 < y + h for y, h in ys)]
@@ -79,6 +82,46 @@ def check(I):
     if not any(o.kind == "entry" for o in I.ports):
         err.append("no entry")
     return err, warn
+
+
+def _behind(w, p):
+    """p lies within 1.6 m behind the pane of facade window w, or beside it where two panes of a bow meet."""
+    f = math.radians(w.facing)
+    n = (math.sin(f), -math.cos(f))
+    x, y = p[0] - w.u, p[1] - w.v
+    return 0.02 < -(x * n[0] + y * n[1]) < 1.6 and abs(x * n[1] - y * n[0]) < w.w / 2 + 0.5
+
+
+def _stairs(I, err):
+    """Nothing across the foot or head of a stair, and room for a head all the way up."""
+    solids = [(q, y0, y1, w) for q, y0, y1, w in I.solids] + [(*f, p["part"]) for p in I.placed for f in footprints(I.kit, p)]
+
+    def hit(p, y0, y1, own=()):
+        return next((w for q, a, b, w in solids if a < y1 and b > y0 and w not in own and _facade._inside(q, p)), None)
+    for r, a, b, e, what in I.ends:
+        L = math.dist(a, b)
+        side = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        for s in (-0.2, 0, 0.2):
+            for k in range(-16, 6):
+                p = tuple((a[i] + b[i]) / 2 + side[i] * s + e[i] * k * 0.025 for i in (0, 1))
+                w = hit(p, r.y + 0.4, r.y + 1.7, ("stair",))
+                if w:
+                    break
+            else:
+                continue
+            err.append(f"{what} is blocked by a {w}")
+            break
+    for q, y0, y1, d, kind in I.walks:
+        if kind != "flight" or not d:
+            continue
+        for k in range(1, 12):
+            t = k / 12
+            p = tuple((q[0][i] + q[3][i]) / 2 * (1 - t) + (q[1][i] + q[2][i]) / 2 * t for i in (0, 1))
+            y = y0 + (y1 - y0) * t
+            w = hit(p, y + 0.5, y + 1.85)
+            if w:
+                err.append(f"no headroom on the stair at {p[0]:.2f}, {p[1]:.2f}, {y:.2f} m up: a {w} (declare the lower stair first, or under=\"open\")")
+                break
 
 
 def _side(a, b, c):
@@ -196,6 +239,10 @@ def _reach(I, err, warn):
             continue
         mid = lambda q: ((q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2)
         a = mid(o.pa)
+        # high up in the wall of a tall hall, with no platform behind it: a view, not a way
+        if any(r and o.y0 - r.y > 0.6 and not any(k == "platform" and abs(y - o.y0) < 0.3 and min(seg_dist(mid(q), ring[i - 1], ring[i]) for i in range(len(ring))) < 0.6 for ring, y, _, _, k in I.walks)
+               for r, q in ((o.a, o.pa), (o.b, o.pb))):
+            continue
         sa = spot(o.a, (a[0] + o.n[0] * 0.35, a[1] + o.n[1] * 0.35))
         if not sa:
             err.append(f"{o.a.name}: the {o.kind} at {a[0]:.2f}, {a[1]:.2f} is blocked")

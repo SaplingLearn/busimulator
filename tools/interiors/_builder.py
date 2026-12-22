@@ -146,6 +146,7 @@ class Interior:
         self.floors, self.rooms, self.ports, self.placed = {}, [], [], []
         self.stairs, self.walks, self.solids, self.lamps, self.lifts, self.extra = [], [], [], [], [], []
         self.stair_runs = []          # (mesh, (rooms))
+        self.rails, self.ends = [], []        # guard rails, drawn by finish(); foot and head of every stair: (room, a, b, way in, what)
         self.voids, self.skipped, self.errors, self.warnings = [], {}, [], []
         self.zones = []               # (ring, y0, y1, what): where no furniture may stand
         d = next((d for d in b.doors if d.main), None)
@@ -196,7 +197,7 @@ class Interior:
         return r
 
     def void(self, low, high, rect, rail="iron", rail_h=1.05, open_sides=()):
-        """A hole in low's ceiling and high's floor, with a guard rail round it."""
+        """A hole in low's ceiling and high's floor, with a guard rail round it (left open where a stair goes on)."""
         rect = tuple(map(float, rect))
         low.ceil_voids.append(rect)
         high.floor_voids.append(rect)
@@ -209,15 +210,33 @@ class Interior:
             m.quad(low.o["ceil"] or high.o["ceil"] or "ceiling_white", (b[0], y0, -b[1]), (a[0], y0, -a[1]), (a[0], y1, -a[1]), (b[0], y1, -b[1]))
         self.stair_runs.append((m, (low, high)))
         if rail:
-            r = Mesh()
             for name, a, b in (("front", (u0, v0), (u1, v0)), ("right", (u1, v0), (u1, v1)), ("back", (u1, v1), (u0, v1)), ("left", (u0, v1), (u0, v0))):
                 mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
                 if name in open_sides or self._wall_gap(high, mid) < 0.12:
                     continue
-                self._rail(r, a, b, high.y, high.y, rail, rail_h)
-                self._fence(a, b, high.y - 0.3, high.y + rail_h)
-            self.stair_runs.append((r, (high, low)))
+                self.rails.append((low, high, a, b, rail, rail_h))
         return rect
+
+    def finish(self):
+        """After build(): the guard rails, open where a stair starts or ends (stairs above one another)."""
+        for low, high, a, b, kind, h in self.rails:
+            L = math.dist(a, b)
+            d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            on = lambda p: ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1], abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]))
+            left = [(0.0, L)]
+            for r, p, q, _, _ in self.ends:
+                (s, x), (t, y) = on(p), on(q)
+                if r is high and max(x, y) < 0.12:
+                    s, t = min(s, t) - 0.02, max(s, t) + 0.02
+                    left = [(u, v) for u0, v0 in left for u, v in ((u0, min(v0, s)), (max(u0, t), v0)) if v - u > 0.12]
+            m = Mesh()
+            for s, t in left:
+                p, q = [(a[0] + d[0] * k, a[1] + d[1] * k) for k in (s, t)]
+                self._rail(m, p, q, high.y, high.y, kind, h)
+                self._fence(p, q, high.y - 0.3, high.y + h)
+            if left:
+                self.stair_runs.append((m, (high, low)))
+        self.rails = []
 
     def _fence(self, a, b, y0, y1, t=0.04):
         d = math.dist(a, b)
@@ -532,6 +551,8 @@ class Interior:
         for r in (low, high):
             if not all(r.holds((u0 + (u1 - u0) * s, v0 + (v1 - v0) * t)) for s in (0.01, 0.99) for t in (0.01, 0.99)):
                 raise PlanError(f"stair: {rect} is not inside {r.name}")
+        if any(a < u1 - 0.05 and c > u0 + 0.05 and b < v1 - 0.05 and e > v0 + 0.05 for a, b, c, e in low.floor_voids):
+            under = "open"                     # over another stair: a closed one would fill its headroom
         H = high.y - low.y
         n = max(2, round(H / 0.175))
         if H / n > 0.195 or H <= 0:
@@ -592,16 +613,21 @@ class Interior:
                 a, b = P(0, o[1]), P(0, o[3] + (gap if o[1] < t0 else 0))
                 if o[1] > t0:
                     a, b = P(0, o[1] - gap), P(0, o[3])
-                r = Mesh()
-                self._rail(r, a, b, high.y, high.y, rail or "iron")
-                self._fence(a, b, high.y - 0.3, high.y + 1.05)
-                self.stair_runs.append((r, (high, low)))
+                self.rails.append((low, high, a, b, rail or "iron", 1.05))
         f0, fl = flights[0], flights[-1]
         mid = lambda f, end: P((f[0] + f[2]) / 2 if not f[4][0] else ((f[2] if f[4][0] > 0 else f[0]) if end else (f[0] if f[4][0] > 0 else f[2])),
                                (f[1] + f[3]) / 2 if f[4][0] else ((f[3] if f[4][1] > 0 else f[1]) if end else (f[1] if f[4][1] > 0 else f[3])))
         dirp = lambda q: (d[0] * q[0] + lft[0] * q[1], d[1] * q[0] + lft[1] * q[1])
         foot, head = mid(f0, False), mid(fl, True)
         df, dh = dirp(f0[4]), dirp(fl[4])
+        for r, f, end, e in ((low, f0, False, df), (high, fl, True, (-dh[0], -dh[1]))):     # the edge one steps over, and the way onto the flight
+            if f[4][0]:
+                s = f[2] if (f[4][0] > 0) == end else f[0]
+                edge = P(s, f[1]), P(s, f[3])
+            else:
+                t = f[3] if (f[4][1] > 0) == end else f[1]
+                edge = P(f[0], t), P(f[2], t)
+            self.ends.append((r, *edge, e, f"the {'head' if end else 'foot'} of the stair {low.name} - {high.name}"))
         self.stairs.append((low, high, (foot[0] - df[0] * 0.45, foot[1] - df[1] * 0.45), (head[0] + dh[0] * 0.45, head[1] + dh[1] * 0.45)))
         wd = min(f0[3] - f0[1] if f0[4][0] else f0[2] - f0[0], 1.4) / 2
         for r, q, e in ((low, foot, (-df[0], -df[1])), (high, head, dh)):

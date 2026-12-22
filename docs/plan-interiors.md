@@ -71,6 +71,7 @@ report.
     npm run interiors                         everything (python3 tools/make_interiors.py)
     python3 tools/make_interiors.py way/29936567 way/...   only these (kit and index are always rewritten)
     python3 tools/make_interiors.py --check   build and check all, write nothing
+    python3 tools/make_interiors.py --out <folder> way/...   write elsewhere, to try something; test_interiors.mjs --dir <folder>
     python3 tools/make_interiors.py --facade way/29936567   what the facade gives: size, storeys, every door and window
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]   a plan drawing: LOOK at it before a screenshot
     node tools/test_interiors.mjs way/29936567   walks it with the game's own code: in, everywhere, out (part of npm test)
@@ -113,7 +114,8 @@ Everything in a module is in the BUILDING'S OWN PLAN, in metres. Draw the plan w
     b.world(u, v), b.local(x, z) to and from the game's metres
 
 The front is the main door's wall, or the longest edge when no door is drawn. A module can choose another one:
-`FRONT = {"way/123": 180}` (compass bearing the front looks to) or `{"way/123": 1}` (number of a door in facades.json).
+`FRONT = {"way/123": 180}` (compass bearing the front looks to, any number) or `{"way/123": ("door", 1)}` (that door of
+`facades.json`).
 
 43 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
 at=...)` where the outside shows an entrance. relation/ 65401, 9685883, 9685884, 9685885, 9685886, 9685887, 9712520,
@@ -140,6 +142,9 @@ and light, sight and walking go from room to room only through the openings you 
         walls    {"back": "brick_red", ...}: another material for one wall, by its name or its number
         windows  True: every facade window that this room's outer walls cover is cut by itself. False: none
         ceil_mat None: no ceiling (only under another room's void)
+    Corners may lie in front of the outline inside a bow or bay: up to 1.6 m behind one of its panes (0.33 m is right).
+    Floors below the street: I.floor(-1, y=-2.7, h=2.4). An opening from an upper floor into a tall hall is a view into it,
+    guard it with I.solid and a rail; it becomes a way when a platform of that height stands behind it.
     Room names are unique in a building; `use` may repeat. A room's height may be more than its floor's (a hall through
     two storeys: h=7.5, and simply no room above it).
     I.void(r_low, r_high, rect, rail="iron", rail_h=1.05, open_sides=())   a hole in r_low's ceiling and r_high's floor
@@ -173,6 +178,8 @@ and light, sight and walking go from room to room only through the openings you 
         one half, turns left or right and comes back on the other; it arrives at the edge it starts from. Risers are worked
         out (0.15 to 0.19); a straight flight needs about 0.28 m * (height / 0.175) of length, a dogleg half of it plus a
         landing as deep as a flight is wide. The void, the guard rail round it and the soffit come with it
+        Stairs above one another: declare them from the bottom up, on the same rect. The rail round the void stays open where
+        the next flight starts, and a stair over another one is open underneath by itself
     I.steps(room, rect, y0, y1, up="back")    a few steps or a platform's edge inside one room (stages, tiered floors)
     I.platform(room, rect or poly, y, mat, edge="oak_dark", base=None)   a raised floor you can walk on. Tiers of a
                                  lecture hall are platforms, joined by I.steps. base: its underside (None: the room's floor);
@@ -281,10 +288,10 @@ door_panel, door_wood, door_dark, door_steel, screen, lamp_warm, lamp_white, exi
 
 ## Checks
 
-`make_interiors.py` refuses (nothing is written for that building): rooms that cross themselves, reach outside the outline,
+`make_interiors.py` refuses (and then writes nothing at all; name your own buildings to be independent of others): rooms that cross themselves, reach outside the outline,
 overlap or have less than 0.055 m of wall between them; openings over the end of a wall or over each other; furniture in a
 wall, over a door or window, in a stair, a lift, a door's swing or another part; a room that a person 0.6 m wide cannot walk
-to from an entry (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, a floor over 250,000
+to from an entry; anything across the foot or head of a stair or in its headroom (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, a floor over 250,000
 triangles, everything over 25 MB. It mentions: windows of the facade with no room behind them, rooms without a lamp, rooms
 with nothing in them.
 
@@ -318,7 +325,7 @@ guess (a: the quad before it; b: a; c: b; d: a + c - b), zigzag, u16, all low by
 | extra | further surfaces with a light map (tops of platforms): a corner, two edges, the normal |
 
 Placements, one column each: `ii` part (u16), `ix iy iz` (int16 × unit), `it` turn (u16, 1/65536), `ir` room (u16), `ic id`
-tints (u8). Surfaces are counted per room: floor, ceiling, then one per edge of its ring; then `extra`.
+tints (u16). Surfaces are counted per room: floor, ceiling, then one per edge of its ring; then `extra`.
 
 **`kit.bin`**: `BKT1`: v, unit, quads, mats, names, `parts` [[name, mount, first quad near, opaque, see-through, first far,
 opaque, see-through, box, solids [[x0, x1, y0, y1, z0, z1]], lights [[x, y, z, power]]]].
@@ -346,7 +353,9 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 - **What is drawn.** From the camera's room through openings, open doors, windows and voids, as far as each shows; near
   parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.
 - **Light.** Three shares in a light map and at every vertex of furniture: day (from the windows, with what floors and walls
-  throw back), evening (lamps that go on when it is dark), always. The clock only changes their strength. The sun itself
+  throw back), evening (lamps that go on when it is dark), always. The clock only changes their strength; in a room with
+  little daylight the eyes get used to it (up to 2.2 times). A room without a window needs `lamps="always"`, or it is dark
+  by day, which the test refuses. The sun itself
   comes through the windows by the outdoors' shadow map, in which the rooms' walls stand while somebody is inside.
 - **Walking.** Doors open when somebody comes near and close behind him; E opens or closes one by hand, and in a lift moves
   it. Steps up to 0.56 m; nobody walks off an edge higher than 1.2 m. Outdoors everything is as it was: `src/player.js` asks

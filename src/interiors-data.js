@@ -110,7 +110,7 @@ export async function decodeBuilding(buffer) {
     lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),
     lifts: j.lifts.map(([name, cars]) => ({ name, stops: cars.map(([floor, room]) => ({ floor, room })) })),
     extra: j.extra.map(([room, ...v]) => ({ room, o: v.slice(0, 3), s: v.slice(3, 6), t: v.slice(6, 9), n: v.slice(9, 12) })),
-    placed: { n, part: col('ii'), x: s16(col('ix')), y: s16(col('iy')), z: s16(col('iz')), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: cols.ic, tint2: cols.id },
+    placed: { n, part: col('ii'), x: s16(col('ix')), y: s16(col('iy')), z: s16(col('iz')), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') },
     quads: decodeQuads(cols, j.unit),
   };
 }

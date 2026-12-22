@@ -78,6 +78,7 @@ def draw(mod, row, kit, mats):
     for r in I.rooms:
         if r.o["windows"]:
             I._windows(r)
+    I.finish()
     _checks.check(I)
     return I
 
@@ -89,6 +90,7 @@ def main():
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--facade", action="store_true")
     ap.add_argument("--floor", type=int, default=0)
+    ap.add_argument("--out", type=pathlib.Path, default=OUT, help="write there instead of public/interiors, for trying something")
     ap.add_argument("-v", action="store_true", help="one line a building")
     a = ap.parse_args()
     t0 = time.time()
@@ -110,7 +112,8 @@ def main():
     if unknown:
         raise SystemExit(f"no such building: {', '.join(unknown)}")
     old = {}
-    index = OUT / "index.json"
+    into = a.out
+    index = into / "index.json"
     if a.refs and index.exists():
         old = {r[0]: r for r in json.loads(index.read_text())["buildings"]}
     used, files, entries, bad, warned = {}, {}, {}, 0, 0
@@ -151,18 +154,18 @@ def main():
     if a.check:
         print(f"{len(files)} building(s) are fine ({warned} with warnings), {time.time() - t0:.1f} s")
         return 0
-    OUT.mkdir(parents=True, exist_ok=True)
+    into.mkdir(parents=True, exist_ok=True)
     keep = [r for r in old if r not in files]
     for ref in keep:                                     # the kit keeps what the other buildings use
-        raw = gzip.decompress((OUT / file_of(ref)).read_bytes())
+        raw = gzip.decompress((into / file_of(ref)).read_bytes())
         used.update(dict.fromkeys(json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])["parts"]))
     kitdata, quads = _format.kit_file({n: kit.get(n) for n in used}, sorted(used), mats)
     if not a.refs:
-        for p in OUT.glob("*.bin"):
+        for p in into.glob("*.bin"):
             p.unlink()
     for ref, data in files.items():
-        (OUT / file_of(ref)).write_bytes(data)
-    (OUT / "kit.bin").write_bytes(kitdata)
+        (into / file_of(ref)).write_bytes(data)
+    (into / "kit.bin").write_bytes(kitdata)
     out = [[ref, len(files[ref]), entries[ref]] if ref in files else old[ref] for ref in rows if ref in files or ref in old]
     index.write_text(json.dumps({"v": 1, "kit": len(kitdata), "buildings": out}, separators=(",", ":")) + "\n")
     total = len(kitdata) + sum(r[1] for r in out)

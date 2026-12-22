@@ -386,11 +386,11 @@ class Facade:
         ground = [v for v in row["volumes"] if v["base"] < 0.5] or row["volumes"]
         big = max(ground, key=lambda v: abs(_ring_area(v["ring"])))
         # the front: the main door's wall, or the longest edge when no door is drawn
-        if front is not None and not isinstance(front, int):
+        if front is not None and not isinstance(front, tuple):
             nx, ny = math.sin(math.radians(front)), math.cos(math.radians(front))      # a compass bearing the front looks to
             main = None
         else:
-            main = front if isinstance(front, int) else max(range(len(ds)), key=lambda i: (ds[i][9] != "service", round(ds[i][4] * (ds[i][6] - ds[i][5]), 1), -i), default=None)
+            main = front[1] if front else max(range(len(ds)), key=lambda i: (ds[i][9] != "service", round(ds[i][4] * (ds[i][6] - ds[i][5]), 1), -i), default=None)
             if main is not None:
                 nx, ny = ds[main][2], ds[main][3]
             else:
