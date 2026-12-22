@@ -51,7 +51,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
-| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`, `src/bicycle-models.js` (the shapes of the thirteen kinds; `dev/bikes.html` shows them all) |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
