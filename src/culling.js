@@ -43,6 +43,7 @@ import { TREE_LOD } from './ground.js';
 import { TRANSIT_LOD } from './transit.js';
 import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
+import { CLOSE, CLOSE_FAR } from './buildings-close.js';
 import { createOccluders, OCC } from './occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -66,6 +67,10 @@ export const TUNABLES = {
     // by the quality preset (src/main.js QUALITY); `always`: applies without fog too, so the
     // fog-free ?view=top overview does not draw every sill on campus
     'building-detail': { far: DETAIL_FAR, always: true },
+    // the close tier (src/buildings-close.js), `far` from the preset too. It is streamed and fades,
+    // so it keeps its own distance state: here its cells only leave the camera pass `pad` metres
+    // beyond the far edge, and frustum and occlusion work as for everything else
+    'building-close': { far: CLOSE_FAR, always: true, pad: CLOSE.hysteresis + 12 },
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free
@@ -94,7 +99,7 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
-  let total = 0, band, hiddenRun, occludedNow, kindOf, isLod, kNear, kFar;
+  let total = 0, band, hiddenRun, occludedNow, kindOf, isLod, kNear, kFar, kPad;
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
     total = 0;
@@ -115,6 +120,7 @@ export async function createCulling(ctx) {
       }
     }
     kNear = new Float64Array(kinds.length); kFar = new Float64Array(kinds.length);
+    kPad = new Float64Array(kinds.length); // over 0: no hysteresis, drawn to far + pad
     inited = false;
   }
   let inited = false;
@@ -169,7 +175,8 @@ export async function createCulling(ctx) {
       const o = T.bands[kinds[k]];
       const off = noBands && !(o && o.always);
       kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
-      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far : defFar[k], fogFar);
+      kPad[k] = o && o.pad !== undefined ? o.pad : 0;
+      kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] : defFar[k], fogFar);
     }
     const doOcc = T.occlusion && occ.enabled;
     if (doOcc) occ.update(camera, frustum);
@@ -192,7 +199,7 @@ export async function createCulling(ctx) {
         const ez = Math.max(bx[o6 + 2] - C[2], 0, C[2] - bx[o6 + 5]);
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         let inBand;
-        if (!inited || near === Infinity) inBand = d >= near && d < far;
+        if (!inited || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
         else if (band[s]) inBand = !(d >= far + h || d < near - h);
         else inBand = d < far - h && d >= near + h;
         band[s] = inBand ? 1 : 0;
@@ -206,7 +213,7 @@ export async function createCulling(ctx) {
         }
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
-          if (occ.boxHidden(bx, i * 6) || occ.boxesHidden(sub, i * SUB * SUB * 6, SUB * SUB)) {
+          if (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, i * SUB * SUB * 6, SUB * SUB))) {
             if (hiddenRun[s] < 255) hiddenRun[s]++;
             if (hiddenRun[s] >= hideAfter) {
               vis = false;
@@ -228,6 +235,7 @@ export async function createCulling(ctx) {
       s = 0;
       for (const batch of batches) {
         const ch = batch.chunks;
+        if (!batch.order) { s += ch.count; continue; } // the close tier: no instance colours
         for (let i = 0; i < ch.count; i++, s++) {
           const k = batch.order.indexOf(i);
           batch.setColorAt(k, debugTint && occludedNow[s] ? red : white);

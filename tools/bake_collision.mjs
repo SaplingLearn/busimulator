@@ -34,7 +34,9 @@ import { buildCollision, encodeGlbSegments, decodeGlbSegments, readGlbTriangles,
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const GLB_PATH = 'public/models/buildings-charles-river.glb';
 export const BAKED_PATH = path.posix.join('public', BAKED_SEGMENTS_PATH);
-/** The files whose bytes decide the segments, by role. */
+/** The files whose bytes decide the segments, by role. Of the three building tiers only the glb (the
+ *  silhouette): the detail and close files refine walls nobody can walk into, so they may change
+ *  without a new bake. */
 export const INPUTS = {
   glb: GLB_PATH,
   models: 'public/data/building-models.json',

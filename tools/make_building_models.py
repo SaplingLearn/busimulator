@@ -2923,8 +2923,10 @@ def h32(s):
 # ------------------------------------------------------------------------------------------------
 
 class Prim:
-    def __init__(self, textured):
-        self.pos = array.array("f")
+    def __init__(self, textured, exact=False):
+        # exact (the close tier): positions in double precision, so that the same piece repeated along
+        # a wall gives the same rounded offsets, which is what write_close_bin shrinks on
+        self.pos = array.array("d" if exact else "f")
         self.nrm = array.array("f")
         self.uv = array.array("f") if textured else None
         self.idx = array.array("I")
@@ -2935,20 +2937,25 @@ class Prim:
 
 
 class Mesh:
-    """Geometry by material. `mesh.detail` is a second Mesh with the same methods, for small facade
-    pieces that only matter up close (window frames and reveals, sills, lintels, door surrounds,
-    railings, brackets). Big shapes that make the silhouette (cornices, bays, stoops, canopies)
-    stay on the mesh itself. main() writes the detail to its own compact file (write_detail_bin,
-    public/models/buildings-<campus>-detail.bin; same materials, same atlas); the runtime draws it
-    only near the camera (the distance comes from the quality setting), never uses it for
-    collision or occlusion, and it casts no shadow."""
+    """Geometry by material, in three tiers (docs/plan-realism-pass.md):
 
-    def __init__(self, detail=True):
+    - the mesh itself: big shapes that make the silhouette (cornices, bays, stoops, canopies).
+      Always drawn, casts shadow, used for collision and occlusion. In the glb.
+    - `mesh.detail`, a second Mesh with the same methods: what reads from across the street (window
+      frames, sills, lintels, door surrounds, railings). Written to a compact file of its own
+      (write_detail_bin, buildings-<campus>-detail.bin) and drawn up to a few hundred metres.
+    - `mesh.close`, a third one: what only reads within a few tens of metres (recesses and sashes,
+      moulding profiles, hardware, joints, fixings). Written to a third file (write_close_bin,
+      buildings-<campus>-close.bin) that the runtime streams in cell by cell round the camera.
+
+    The last two use the same materials and atlas, are never used for collision or occlusion, and
+    cast no shadow; the quality setting decides how far each is drawn."""
+
+    def __init__(self, detail=True, exact=False):
         self.prims = {}
+        self.exact = exact  # double-precision positions, see Prim
         self.detail = Mesh(detail=False) if detail else None
-        # the close tier (docs/plan-realism-pass.md): real recesses, mouldings, hardware; drawn only
-        # within a few tens of metres of the camera
-        self.close = Mesh(detail=False) if detail else None
+        self.close = Mesh(detail=False, exact=True) if detail else None
 
     def absorb(self, other):
         """Append every primitive of another Mesh."""
@@ -2957,7 +2964,7 @@ class Mesh:
                 continue
             p = self.prim(mat)
             base = p.n
-            p.pos.extend(q.pos)
+            p.pos.extend(q.pos if q.pos.typecode == p.pos.typecode else q.pos.tolist())
             p.nrm.extend(q.nrm)
             if p.uv is not None:
                 p.uv.extend(q.uv)
@@ -2968,7 +2975,7 @@ class Mesh:
     def prim(self, mat):
         p = self.prims.get(mat)
         if p is None:
-            p = self.prims[mat] = Prim(mat in TEXTURED or mat in DATA_UV)
+            p = self.prims[mat] = Prim(mat in TEXTURED or mat in DATA_UV, self.exact)
         return p
 
     def face(self, mat, pts, uvs=None):
@@ -18595,6 +18602,303 @@ def write_detail_bin(path, mesh, materials=None):
     return len(data)
 
 
+CLOSE_CELL = 25.0       # metres: the close tier is streamed in square cells this size
+CLOSE_UNIT = 0.0005     # metres: every coordinate of the close file is a whole number of these
+CLOSE_MAX_EDGE = 8.0    # metres: a longer quad is cut up, so its offsets fit 16 bits and its cell stays tight
+CLOSE_CELL_MAX = 40000  # triangles in one cell: main() warns above it (docs/plan-realism-pass.md)
+
+
+def close_quads(p):
+    """Every block of a Prim as quads, for write_close_bin: (pos, nrm, uv, firsts), the three arrays
+    laid out like the Prim's (nrm: valid at a quad's first vertex) and the first vertex of each quad,
+    in the order the pieces were built. The runtime draws nothing but quads (one fixed index
+    pattern): a triangle repeats its last corner, a longer fan is several quads. Quads with an edge
+    over CLOSE_MAX_EDGE are cut up."""
+    pos, nrm, uv, idx = array.array("d", p.pos), array.array("f", p.nrm), p.uv, p.idx
+    if uv is not None:
+        uv = array.array("f", uv)
+    firsts = array.array("I")
+    add = firsts.append
+
+    def quad(n3, corners):
+        """Append a new quad: normal, four (x, y, z, u, v) corners."""
+        (e, f, g, h) = corners
+        cuts = lambda a, b, c, d: math.ceil(max(math.dist(a[:3], b[:3]), math.dist(c[:3], d[:3])) / CLOSE_MAX_EDGE - 1e-9) or 1
+        nu, nv = cuts(e, f, h, g), cuts(f, g, e, h)
+        lerp = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
+        at = lambda i, j: lerp(lerp(e, f, i / nu), lerp(h, g, i / nu), j / nv)
+        for i in range(nu):
+            for j in range(nv):
+                add(len(pos) // 3)
+                for c in ((e, f, g, h) if nu == nv == 1 else (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))):
+                    pos.extend(c[:3])
+                    nrm.extend(n3)
+                    if uv is not None:
+                        uv.extend(c[3:])
+
+    corner = lambda v: (*p.pos[3 * v:3 * v + 3], *(p.uv[2 * v:2 * v + 2] if uv is not None else (0.0, 0.0)))
+    blocks = p.polys if sum(p.polys) == p.n else [p.n]  # unrecorded writes: one block
+    ntri = len(idx) // 3
+    big = CLOSE_MAX_EDGE / 1.7321  # no axis further than this: no edge over the limit
+    b = t = 0
+    for n in blocks:
+        i = 3 * t
+        if n == 4 and idx[i + 1] == b + 1 and idx[i + 4] == b + 2 and idx[i + 5] == b + 3 and idx[i] == b and idx[i + 2] == b + 2 and idx[i + 3] == b:
+            # the common case: a quad as face() writes it
+            v = 3 * b
+            x, y, z = pos[v], pos[v + 1], pos[v + 2]
+            if (-big < pos[v + 3] - x < big and -big < pos[v + 6] - x < big and -big < pos[v + 9] - x < big
+                    and -big < pos[v + 4] - y < big and -big < pos[v + 7] - y < big and -big < pos[v + 10] - y < big
+                    and -big < pos[v + 5] - z < big and -big < pos[v + 8] - z < big and -big < pos[v + 11] - z < big):
+                add(b)
+            else:
+                quad(nrm[v:v + 3], [corner(b + k) for k in range(4)])
+            b += 4
+            t += 2
+            continue
+        t0 = t
+        while t < ntri and b <= min(idx[3 * t:3 * t + 3]) and max(idx[3 * t:3 * t + 3]) < b + n:
+            t += 1
+        n3 = p.nrm[3 * b:3 * b + 3]
+        fan = t - t0 == n - 2 and all(idx[3 * k] == b and idx[3 * k + 1] == b + 1 + k - t0 and idx[3 * k + 2] == b + 2 + k - t0 for k in range(t0, t))
+        ring = range(b, b + n) if fan else convex_ring(p, b, n, t - t0, n3)
+        if ring is not None:
+            c = [corner(v) for v in ring]
+            for k in range(1, n - 1, 2):
+                quad(n3, [c[0], c[k], c[k + 1], c[min(k + 2, n - 1)]])
+        else:
+            for k in range(t0, t):
+                e, f, g = (corner(v) for v in idx[3 * k:3 * k + 3])
+                quad(p.nrm[3 * idx[3 * k]:3 * idx[3 * k] + 3], [e, f, g, g])
+        b += n
+    return pos, nrm, uv, firsts
+
+
+def convex_ring(p, b, n, tris, n3):
+    """The vertices of a triangulated block (flat() of one ring) in fan order, counter-clockwise
+    about its normal, when they go round one convex polygon; None when they do not."""
+    if tris != n - 2:
+        return None
+    P = [p.pos[3 * v:3 * v + 3] for v in range(b, b + n)]
+    sign = 0
+    for k in range(n):
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = P[k], P[(k + 1) % n], P[(k + 2) % n]
+        ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - bx, cy - by, cz - bz
+        turn = (uy * vz - uz * vy) * n3[0] + (uz * vx - ux * vz) * n3[1] + (ux * vy - uy * vx) * n3[2]
+        if abs(turn) < 1e-9:
+            continue
+        if sign and (turn > 0) != (sign > 0):
+            return None
+        sign = 1 if turn > 0 else -1
+    if n > 4:  # a star turns the same way at every corner too: the fan must cover what the triangles do
+        area = lambda i, j, k: math.dist((0, 0, 0), [(P[j][a1] - P[i][a1]) * (P[k][a2] - P[i][a2]) - (P[j][a2] - P[i][a2]) * (P[k][a1] - P[i][a1]) for a1, a2 in ((1, 2), (2, 0), (0, 1))])
+        Q = sum(area(0, k, k + 1) for k in range(1, n - 1))
+        newell = [sum((P[k][a1] - P[(k + 1) % n][a1]) * (P[k][a2] + P[(k + 1) % n][a2]) for k in range(n)) for a1, a2 in ((1, 2), (2, 0), (0, 1))]
+        if abs(Q - math.dist((0, 0, 0), newell)) > 1e-6 + 1e-6 * Q:
+            return None
+    return range(b, b + n) if sign >= 0 else range(b + n - 1, b - 1, -1)
+
+
+def write_close_bin(path, mesh, materials=None):
+    """The close tier as a gzip-wrapped binary of byte columns that src/buildings-close.js keeps in
+    memory and expands cell by cell. Everything is a quad (close_quads), filed under the CLOSE_CELL
+    cell its first corner stands in.
+
+    A campus of row houses repeats the same small pieces thousands of times, at every angle a street
+    takes. So consecutive quads of one cell and one material that stand square to each other are a
+    run, with a frame of its own (a turn about the vertical); inside it a quad is its shape (the
+    offsets of corners 1 to 3 from corner 0 and the normal, in that frame; every different shape is
+    stored once for the whole campus) and the step from the previous quad's corner 0. The same window
+    in two walls then gives the same shape numbers and nearly the same steps, whatever way the walls
+    face, and gzip does the rest: about 2 bytes a quad. Coordinates are whole CLOSE_UNITs, rounded
+    from the true position every time, so nothing drifts: a corner is at most 0.7 mm off.
+
+        'BCL1', uint32 J, J bytes of JSON (padded with spaces to 4):
+            { version, cell, unit, materials: [{ name, color, textured }], uv: { min, step },
+              columns: [[name, bytes per value, signed, count], ...] }
+        then every column in that order. A column of n values of k bytes is n low bytes, then the n
+        next bytes, and so on; signed values are zigzag coded (0, -1, 1, -2, ... as 0, 1, 2, 3, ...).
+
+        cellX, cellZ, cellRuns         per cell, sorted by x then z: its cell indices, its runs
+        cellBox                        6 per cell: min x y z, max x y z in cm from the cell's corner
+        runMat, runTurn, runQuads      per run: material; frame, turns / 2^24 from +x towards +z; quads
+        runX, runY, runZ               corner 0 of its first quad, units from the cell's corner
+        shapeV                         per shape, component by component: corner 1 - corner 0 (3),
+                                       corner 3 - corner 0 (3), corner 2 less where a parallelogram
+                                       has it (3), in the run's frame, units
+        shapeN                         the same way: the normal * 127 (3)
+        quadShape, quadX, quadY, quadZ per quad: shape; step from the previous corner 0 of its run (0
+                                       for the first), in the run's frame, units
+        uv                             8 per quad of a textured material, in quad order: u v of each
+                                       corner, (value - min) / step
+
+    Returns the byte count, or 0 (and removes the file) when there is nothing on the tier."""
+    mats = {m["name"]: m for m in (materials or MATERIALS)}
+    out_mats, geo, cells = [], [], {}
+    inv, inv_cell = 1.0 / CLOSE_UNIT, 1.0 / CLOSE_CELL
+    floor, hypot, atan2 = math.floor, math.hypot, math.atan2
+    for name, p in mesh.prims.items():
+        if not p.n:
+            continue
+        m = mats[name]
+        if m.get("emissive"):
+            raise SystemExit(f"write_close_bin: {name} is emissive; the close tier has no material for it")
+        mi = len(out_mats)
+        out_mats.append({"name": name, "color": [round(srgb_to_linear(c), 5) for c in m["color"]], "textured": p.uv is not None})
+        g = close_quads(p)
+        geo.append(g)
+        pos = g[0]
+        for b in g[3]:
+            key = (floor(pos[3 * b] * inv_cell), floor(pos[3 * b + 2] * inv_cell))
+            c = cells.get(key)
+            if c is None:
+                c = cells[key] = {}
+            if mi in c:
+                c[mi].append(b)
+            else:
+                c[mi] = [b]
+    if not cells:
+        if path.exists():
+            path.unlink()
+        return 0
+
+    uvs = [g[2] for g in geo if g[2] is not None and len(g[2])]
+    uv_min = [min(min(a[k::2]) for a in uvs) for k in (0, 1)] if uvs else [0.0, 0.0]
+    uv_step = [max(max(max(a[k::2]) for a in uvs) - uv_min[k], 1e-6) / 65535 for k in (0, 1)] if uvs else [1.0, 1.0]
+
+    cell_x, cell_z, cell_runs, cell_box = [], [], [], []
+    run_mat, run_turn, run_start, run_x, run_y, run_z = [], [], [], [], [], []
+    shapes = {}
+    q_shape, q_x, q_y, q_z = array.array("I"), array.array("i"), array.array("i"), array.array("i")
+    q_uv = array.array("H")
+    TURN = 2 * math.pi / 2 ** 24
+    worst = (0, None)
+
+    def frame_of(pos, nrm, b):
+        """The direction a quad stands square to: its normal's, or for a level one an edge's."""
+        x, z = nrm[3 * b], nrm[3 * b + 2]
+        if x * x + z * z < 0.04:
+            x, z = pos[3 * b + 3] - pos[3 * b], pos[3 * b + 5] - pos[3 * b + 2]
+            if x * x + z * z < 1e-10:
+                x, z = pos[3 * b + 9] - pos[3 * b], pos[3 * b + 11] - pos[3 * b + 2]
+        h = hypot(x, z)
+        return (x / h, z / h) if h > 1e-6 else None
+
+    def square(f, g):  # parallel or at right angles, to 0.02 degrees
+        return -4e-4 < (f[0] * g[0] + f[1] * g[1]) * (f[0] * g[1] - f[1] * g[0]) < 4e-4
+
+    for key in sorted(cells):
+        x0, z0 = key[0] * CLOSE_CELL, key[1] * CLOSE_CELL
+        runs0 = len(run_mat)
+        lo, hi = [math.inf] * 3, [-math.inf] * 3
+        for mi, firsts in sorted(cells[key].items()):
+            pos, nrm, uv, _ = geo[mi]
+            frame, last = None, len(firsts) - 1
+            nxt = frame_of(pos, nrm, firsts[0])
+            for k, b in enumerate(firsts):
+                own, nxt = nxt, frame_of(pos, nrm, firsts[k + 1]) if k < last else None
+                v = 3 * b
+                x, y, z, x1, y1, z1, x2, y2, z2, x3, y3, z3 = pos[v:v + 12]
+                # a new run starts where this quad and the next agree on another frame (a lone
+                # slanted face stays in the run), or where the step would not fit 16 bits
+                turned = own is not None and (frame is None or not square(frame, own)) and (nxt is None or square(own, nxt))
+                new = turned or frame is None
+                if not new:
+                    rx, rz = (x - x0) * inv - ix, (z - z0) * inv - iz
+                    ax, ay, az = floor(rx * C + rz * S + 0.5), floor(y * inv + 0.5) - iy, floor(rz * C - rx * S + 0.5)
+                    sx, sy, sz = ax - px, ay - py, az - pz
+                    new = not (-32768 <= sx < 32768 and -32768 <= sy < 32768 and -32768 <= sz < 32768)
+                if new:
+                    if turned or frame is None:
+                        frame = own or (1.0, 0.0)
+                        turn = floor(atan2(frame[1], frame[0]) / TURN + 0.5) % 2 ** 24
+                        C, S = math.cos(turn * TURN), math.sin(turn * TURN)
+                    ix, iy, iz = floor((x - x0) * inv + 0.5), floor(y * inv + 0.5), floor((z - z0) * inv + 0.5)
+                    run_start.append(len(q_shape))
+                    run_mat.append(mi)
+                    run_turn.append(turn)
+                    run_x.append(ix)
+                    run_y.append(iy)
+                    run_z.append(iz)
+                    ax = ay = az = sx = sy = sz = 0
+                px, py, pz = ax, ay, az
+                # corners in the frame; the 1e-6 breaks ties the same way whatever the last bit says
+                dx, dz = (x1 - x) * inv, (z1 - z) * inv
+                ex, ey, ez = floor(dx * C + dz * S + 0.500001), floor((y1 - y) * inv + 0.500001), floor(dz * C - dx * S + 0.500001)
+                dx, dz = (x3 - x) * inv, (z3 - z) * inv
+                fx, fy, fz = floor(dx * C + dz * S + 0.500001), floor((y3 - y) * inv + 0.500001), floor(dz * C - dx * S + 0.500001)
+                dx, dz = (x2 - x) * inv, (z2 - z) * inv
+                nx, ny, nz = nrm[v:v + 3]
+                s = (ex, ey, ez, fx, fy, fz, floor(dx * C + dz * S + 0.500001) - ex - fx,
+                     floor((y2 - y) * inv + 0.500001) - ey - fy, floor(dz * C - dx * S + 0.500001) - ez - fz,
+                     floor((nx * C + nz * S) * 127 + 0.500001), floor(ny * 127 + 0.500001), floor((nz * C - nx * S) * 127 + 0.500001))
+                q_shape.append(shapes.setdefault(s, len(shapes)))
+                q_x.append(sx)
+                q_y.append(sy)
+                q_z.append(sz)
+                if uv is not None:
+                    for j in range(2 * b, 2 * b + 8):
+                        q_uv.append(floor((uv[j] - uv_min[j & 1]) / uv_step[j & 1] + 0.5))
+            for a in range(3):
+                vals = [pos[3 * b + a + j] for b in firsts for j in (0, 3, 6, 9)]
+                lo[a], hi[a] = min(lo[a], min(vals)), max(hi[a], max(vals))
+        cell_x.append(key[0])
+        cell_z.append(key[1])
+        cell_runs.append(len(run_mat) - runs0)
+        # the box in cm from the cell's corner, rounded outwards
+        cell_box += [floor((lo[a] - o) * 100 - 0.05) for a, o in enumerate((x0, 0.0, z0))]
+        cell_box += [math.ceil((hi[a] - o) * 100 + 0.05) for a, o in enumerate((x0, 0.0, z0))]
+        n = 2 * sum(len(v) for v in cells[key].values())
+        worst = max(worst, (n, key))
+        if n > CLOSE_CELL_MAX:
+            print(f"  WARNING: {n:,} close triangles in the cell from x {x0:.0f}, z {z0:.0f} (limit {CLOSE_CELL_MAX:,})")
+    run_quads = [b - a for a, b in zip(run_start, run_start[1:] + [len(q_shape)])]
+
+    body, columns = bytearray(), []
+
+    def column(name, values, size, signed=False):
+        if signed:
+            values = [2 * v if v >= 0 else -2 * v - 1 for v in values]
+        elif not isinstance(values, (list, array.array)):
+            values = list(values)
+        if values and (min(values) < 0 or max(values) >= 256 ** size):
+            raise SystemExit(f"write_close_bin: {name} does not fit {size} bytes")
+        raw = array.array("I", values).tobytes()  # (not a bytes per plane loop: slices are far faster)
+        for k in range(size):
+            body.extend(raw[k::4])
+        columns.append([name, size, int(signed), len(values)])
+
+    if sys.byteorder != "little" or array.array("I").itemsize != 4:
+        raise SystemExit("write_close_bin: little-endian host with 4-byte ints expected")
+    column("cellX", cell_x, 2, True)
+    column("cellZ", cell_z, 2, True)
+    column("cellRuns", cell_runs, 2)
+    column("cellBox", cell_box, 2, True)
+    column("runMat", run_mat, 1 if len(out_mats) <= 256 else 2)
+    column("runTurn", run_turn, 3)
+    column("runQuads", run_quads, 3)
+    column("runX", run_x, 2)
+    column("runY", run_y, 3, True)
+    column("runZ", run_z, 2)
+    parts = list(zip(*shapes))
+    column("shapeV", [v for c in parts[:9] for v in c], 2, True)
+    column("shapeN", [v for c in parts[9:] for v in c], 1, True)
+    column("quadShape", q_shape, 3)
+    column("quadX", q_x, 2, True)
+    column("quadY", q_y, 2, True)
+    column("quadZ", q_z, 2, True)
+    column("uv", q_uv, 2)
+    js = json.dumps({"version": 1, "cell": CLOSE_CELL, "unit": CLOSE_UNIT, "materials": out_mats,
+                     "uv": {"min": uv_min, "step": uv_step}, "columns": columns}, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    raw = b"BCL1" + struct.pack("<I", len(js)) + js + bytes(body)
+    data = gzip.compress(raw, compresslevel=7, mtime=0)  # 9 is six times slower for 1 % less
+    path.write_bytes(data)
+    print(f"  {path.name}: {2 * len(q_shape):,} triangles, {len(cells)} cells (fullest {worst[0]:,}), {len(run_mat):,} runs, "
+          f"{len(shapes):,} shapes, {len(raw) / 1e6:.2f} MB, {len(data) / 1e6:.2f} MB gzip-wrapped")
+    return len(data)
+
+
 LIT_BIN = ROOT / "public" / "data" / "lit-windows.bin"
 # Lit quads that are lettering (sign_text's glowing letters, the only quads on this schedule):
 # never written, no lettering of real organisations glows in the simulator.
@@ -18792,12 +19096,11 @@ def main():
                     entries.append({"osm": ref, "name": None, "center": [round(c[0], 6), round(c[1], 6)],
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
         out = MODELS_DIR / f"buildings-{cid}.glb"
-        close_triangles = sum(len(p.idx) // 3 for p in mesh.close.prims.values())
-        mesh.detail.absorb(mesh.close)  # until the runtime draws the close tier from a file of its own
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
         # flat normals are rebuilt at load (src/buildings.js), so the glb carries none
         size = write_glb(out, mesh, png, normals=False)
         size += write_detail_bin(MODELS_DIR / f"buildings-{cid}-detail.bin", mesh.detail)
+        size += write_close_bin(MODELS_DIR / f"buildings-{cid}-close.bin", mesh.close)
         for old in MODELS_DIR.glob(f"buildings-{cid}-lights-*.glb"):
             old.unlink()
         lp = MODELS_DIR / f"buildings-{cid}-lights.glb"

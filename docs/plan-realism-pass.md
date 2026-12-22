@@ -26,9 +26,16 @@ previous pass: its rules on windows, paint and light still hold where this file 
 | Tier | Holds | Drawn to (high preset) | Collision, occlusion, shadow |
 |---|---|---|---|
 | `mesh` | silhouette: cornices, bays, stoops, dormers, canopies, plant | always | yes |
-| `mesh.detail` | what reads from across the street: frames, sills, lintels, railings | 220 m today | no |
-| `mesh.close` | what only reads within about 40 m: recesses and sashes, moulding profiles, muntins, door panels and hardware, brackets, vents, meters, lamps, joints, fixings | about 50 m | no |
+| `mesh.detail` | what reads from across the street: frames, sills, lintels, railings | 150 m (ultra 240 m) | no |
+| `mesh.close` | what only reads within about 40 m: recesses and sashes, moulding profiles, muntins, door panels and hardware, brackets, vents, meters, lamps, joints, fixings | 50 m (ultra 80 m), growing in over half a second | no |
 
+- The generator writes the close tier to a file of its own, `buildings-charles-river-close.bin`
+  (`write_close_bin` documents the format). `src/buildings-close.js` keeps it packed in memory and
+  expands only the 25 m cells round the camera. It takes any flat face, textured or not, but no
+  emissive material; a face with a side over 8 m is cut up, so that it cannot stand out from a wall
+  half drawn. Copies of one piece cost almost nothing on disk, whatever way they face.
+- Every vertex attribute worked out from the source material or the geometry is added in one
+  place for all three tiers: `addVertexAttributes()` in `src/buildings.js`.
 - New work goes on `mesh.close` unless it changes the silhouette. A piece on `mesh.close` must not
   leave a hole or a jump when it disappears at 50 m: it refines something the other tiers show.
 - Where existing `mesh.detail` pieces are too small to see beyond 50 m, move them to `mesh.close`.
@@ -40,7 +47,8 @@ previous pass: its rules on windows, paint and light still hold where this file 
 - Triangles, whole campus: about 2.2 million on `mesh.close` (its file at most 8 MB), because only the nearest few
   buildings are ever drawn. Each area has its own allowance (in its brief). What counts per view is
   how much stands within 50 m of one spot: keep any single 25 m x 25 m x full-height cell under
-  40,000 close triangles, and prefer street fronts, the ground floor and the first floor, then upper
+  40,000 close triangles (the generator warns above that; the GPU batch holds 320,000 in all and
+  drops the farthest cells first when it is full), and prefer street fronts, the ground floor and the first floor, then upper
   floors, then sides. Nothing on party walls or yards nobody can reach.
 
 ## Where the code goes
