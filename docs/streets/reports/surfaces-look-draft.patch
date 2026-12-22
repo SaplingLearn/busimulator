@@ -1,0 +1,706 @@
+diff --git a/src/look-fields.js b/src/look-fields.js
+new file mode 100644
+index 0000000..2600c62
+--- /dev/null
++++ b/src/look-fields.js
+@@ -0,0 +1,63 @@
++// Two maps of the campus, worked out at load from what the game knows:
++//   lookField  1 m a pixel: r metres to the kerb line (below 0 on the carriageway), from surface.segs;
++//              g metres to a building. Slab joints, gutters and the shade beside walls come from it.
++//   lookLamps  2 m a pixel: the light of every lamp on the ground. One texture read in place of a thousand
++//              lights or of pale discs laid over the paving.
++import * as THREE from 'three';
++import { FIELD_KERB, FIELD_WALL, LAMP_MAX, lookUniforms, setLookTexture } from './look.js';
++import { toWorld } from './frame.js';
++
++/** Colour of the light, strength on the ground right under the lamp, how far it reaches (m). */
++const LAMP = {
++  street: { color: 0xfff0dc, top: 3.6, far: 32 },
++  path: { color: 0xffd3a0, top: 3.0, far: 17 },
++  platform: { color: 0xf2f2ea, top: 1.6, far: 11 },
++};
++
++/** heads: [{ x, y, z, type }], type one of LAMP. */
++export function bakeFields({ bounds, surface, footprints, heads }) {
++  const { minX, maxX, minZ, maxZ } = bounds, w = Math.ceil(maxX - minX), h = Math.ceil(maxZ - minZ), N = w * h;
++  const kerb = new Float32Array(N).fill(FIELD_KERB), side = new Int8Array(N), wall = new Float32Array(N).fill(FIELD_WALL);
++  const seg = (dist, ax, az, bx, bz, reach, nx = 0, nz = 0) => {
++    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
++    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - reach - minX)), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + reach - minX));
++    const z0 = Math.max(0, Math.floor(Math.min(az, bz) - reach - minZ)), z1 = Math.min(h - 1, Math.ceil(Math.max(az, bz) + reach - minZ));
++    for (let r = z0; r <= z1; r++) for (let c = x0; c <= x1; c++) {
++      const px = c + 0.5 + minX - ax, pz = r + 0.5 + minZ - az, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2));
++      const qx = px - t * dx, qz = pz - t * dz, d = Math.sqrt(qx * qx + qz * qz), i = r * w + c;
++      if (d < dist[i]) { dist[i] = d; if (nx || nz) side[i] = qx * nx + qz * nz >= 0 ? 1 : -1; }
++    }
++  };
++  for (const s of surface?.segs ?? []) seg(kerb, s.ax, s.az, s.bx, s.bz, FIELD_KERB, s.nx, s.nz);
++  for (const f of footprints ?? []) for (const ring of f.rings) {
++    const p = ring.map(([lng, lat]) => toWorld(lng, lat));
++    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; seg(wall, a[0], a[1], b[0], b[1], FIELD_WALL); }
++  }
++  const px = new Uint16Array(N * 2), half = THREE.DataUtils.toHalfFloat;
++  for (let i = 0; i < N; i++) {
++    let d = kerb[i];
++    if (d < 2 && side[i] !== 0 && surface) { // at a corner the nearest piece's own side can be the wrong one
++      const road = surface.isRoad(i % w + 0.5 + minX, Math.floor(i / w) + 0.5 + minZ); d = road ? -d : d;
++    } else if (side[i] < 0) d = -d;
++    px[i * 2] = half(d); px[i * 2 + 1] = half(wall[i]);
++  }
++  setLookTexture('lookField', px, w, h, { format: THREE.RGFormat, type: THREE.HalfFloatType });
++  lookUniforms.lookBox.value.set(minX, minZ, 1 / w, 1 / h);
++
++  const S = 2, lw = Math.ceil(w / S), lh = Math.ceil(h / S), sum = new Float32Array(lw * lh * 3), c = new THREE.Color();
++  for (const L of heads ?? []) {
++    const { color, top, far } = LAMP[L.type], y = Math.max(2.2, L.y);
++    c.setHex(color);
++    const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(lw - 1, Math.ceil((L.x + far - minX) / S));
++    const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(lh - 1, Math.ceil((L.z + far - minZ) / S));
++    for (let r = z0; r <= z1; r++) for (let q = x0; q <= x1; q++) {
++      const d2 = ((q + 0.5) * S + minX - L.x) ** 2 + ((r + 0.5) * S + minZ - L.z) ** 2;
++      if (d2 > far * far) continue;
++      const e = top * (y * y / (y * y + d2)) ** 1.5 * (1 - d2 / (far * far)), i = (r * lw + q) * 3;
++      sum[i] += c.r * e; sum[i + 1] += c.g * e; sum[i + 2] += c.b * e;
++    }
++  }
++  const lp = new Uint8Array(lw * lh * 4);
++  for (let i = 0; i < lw * lh; i++) for (let k = 0; k < 3; k++) lp[i * 4 + k] = Math.min(255, Math.round(255 * Math.sqrt(sum[i * 3 + k] / LAMP_MAX)));
++  setLookTexture('lookLamps', lp, lw, lh);
++}
+diff --git a/src/look-grain.js b/src/look-grain.js
+new file mode 100644
+index 0000000..d5bc87f
+--- /dev/null
++++ b/src/look-grain.js
+@@ -0,0 +1,92 @@
++// The two tiling textures behind every surface of the street, grown here from random cells: no picture is
++// involved. Each channel averages 0.5 where it is a tone, so it vanishes with distance on its own.
++//
++//   lookGrain  512 x 512   r asphalt: stones in a dark binder (0.75 m a tile)
++//                          g concrete: sand, clouds of tone (2.2 m)     b granite: crystals (0.6 m)
++//                          a grass: blades laid over each other (1.7 m)
++//   lookMarks  512 x 512   r metres / 0.25 to the nearest crack (12 m a tile), g the same for a finer net,
++//                          b slow blotches, a thin torn streaks: the high cloud of src/sky.js
++import { setLookTexture } from './look.js';
++
++export const MARKS_TILE = 12;
++
++export function growLook(n = 512) {
++  let s = 12345;
++  const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
++  const m = n - 1, N2 = n * n;
++  const lattice = (cx, cy = cx) => {
++    const g = Float32Array.from({ length: cx * cy }, () => rnd() * 2 - 1);
++    return (u, v) => { // u, v in tiles
++      u = (u - Math.floor(u)) * cx; v = (v - Math.floor(v)) * cy;
++      const i = Math.floor(u) % cx, j = Math.floor(v) % cy; let a = u - Math.floor(u), b = v - Math.floor(v);
++      a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b);
++      const i1 = (i + 1) % cx, j1 = (j + 1) % cy;
++      return (g[j * cx + i] * (1 - a) + g[j * cx + i1] * a) * (1 - b) + (g[j1 * cx + i] * (1 - a) + g[j1 * cx + i1] * a) * b;
++    };
++  };
++  /** Cells at (u, v): out[0] the gap between the two nearest seeds, [1] a number of the nearest, [2] metres-free
++   *  distance to the border between the two, all in cells. */
++  const out = new Float32Array(3);
++  const cells = (k) => {
++    const px = Float32Array.from({ length: k * k }, rnd), py = Float32Array.from({ length: k * k }, rnd), id = Float32Array.from({ length: k * k }, rnd);
++    return (u, v) => {
++      u = (u - Math.floor(u)) * k; v = (v - Math.floor(v)) * k;
++      const ci = Math.floor(u), cj = Math.floor(v);
++      let a = 9, b = 9, w = 0, ax = 0, ay = 0, bx = 0, by = 0;
++      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
++        const q = ((cj + j + k) % k) * k + ((ci + i + k) % k), dx = ci + i + px[q] - u, dy = cj + j + py[q] - v, d = dx * dx + dy * dy;
++        if (d < a) { b = a; bx = ax; by = ay; a = d; ax = dx; ay = dy; w = id[q]; } else if (d < b) { b = d; bx = dx; by = dy; }
++      }
++      out[0] = Math.sqrt(b) - Math.sqrt(a); out[1] = w; out[2] = (b - a) / (2 * Math.hypot(bx - ax, by - ay) || 1);
++      return out;
++    };
++  };
++
++  // ---- grain ----
++  const ch = [0, 1, 2, 3].map(() => new Float32Array(N2));
++  {
++    const big = cells(100), small = cells(190), crystal = cells(150), fine = lattice(256), mid = lattice(70), slow = lattice(9), slow2 = lattice(21);
++    for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
++      const u = (x + 0.5) / n, v = (y + 0.5) / n;
++      let c = big(u, v); const w = c[1], stone = Math.min(1, c[0] * 3) * (w < 0.62 ? 0.75 * w : 1.1 * w);
++      c = small(u, v); const f = fine(u, v), k = mid(u, v);
++      ch[0][i] = 0.8 * stone + 0.3 * Math.min(1, c[0] * 2.5) * c[1] + 0.1 * f;
++      ch[1][i] = 0.34 * f + 0.3 * k + 0.4 * slow(u, v) + 0.3 * slow2(u, v) + 0.24 * (rnd() - 0.5);
++      const q = crystal(u, v)[1];
++      ch[2][i] = (q < 0.17 ? -1 : q < 0.6 ? 0.05 : 0.55) + 0.25 * k + 0.1 * f;
++    }
++    ch[3].fill(0.2);
++    for (let k = 0; k < 9000; k++) { // later blades lie on top and are paler
++      const up = k / 9000, tone = 0.25 + 0.75 * up + 0.4 * (rnd() - 0.5), bend = (rnd() - 0.5) * 0.05, L = 12 + 20 * rnd();
++      let a = rnd() * 6.283, x = rnd() * n, y = rnd() * n;
++      for (let q = 0; q < L; q += 0.8) {
++        a += bend; x += Math.cos(a) * 0.8; y += Math.sin(a) * 0.8;
++        ch[3][(Math.floor(y) & m) * n + (Math.floor(x) & m)] = tone * (0.75 + 0.35 * q / L);
++        ch[3][(Math.floor(y + Math.cos(a)) & m) * n + (Math.floor(x - Math.sin(a)) & m)] = tone * 0.8;
++      }
++    }
++  }
++  const grain = new Uint8Array(N2 * 4);
++  const GAIN = [150, 100, 95, 105];
++  ch.forEach((a, c) => { let mean = 0; for (const v of a) mean += v; mean /= N2; for (let i = 0; i < N2; i++) grain[i * 4 + c] = Math.max(0, Math.min(255, 127.5 + GAIN[c] * (a[i] - mean))); });
++  setLookTexture('lookGrain', grain, n, n, { repeat: true, anisotropy: 4 });
++
++  // ---- marks ----
++  const marks = new Uint8Array(N2 * 4);
++  {
++    const net = cells(4), small = cells(40), w1 = lattice(14), w2 = lattice(14), w3 = lattice(70), w4 = lattice(70), blot = lattice(6), blot2 = lattice(17), blot3 = lattice(41);
++    const warp = lattice(3), warp2 = lattice(7), streak = [[3, 9], [6, 22], [11, 50], [23, 110], [48, 220]].map(([a, b]) => lattice(a, b));
++    for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
++      const u = (x + 0.5) / n, v = (y + 0.5) / n;
++      const a = u + 0.02 * w1(u, v) + 0.004 * w3(u, v), b = v + 0.02 * w2(u, v) + 0.004 * w4(u, v);
++      marks[i] = Math.min(255, 255 * net(a, b)[2] * (MARKS_TILE / 4) / 0.25);
++      marks[i + 1] = Math.min(255, 255 * small(a, b)[2] * (MARKS_TILE / 40) / 0.1);
++      marks[i + 2] = 127.5 + 70 * blot(u, v) + 38 * blot2(u, v) + 19 * blot3(u, v);
++      // strands of ice: noise drawn out one way, bent by a slower one
++      const bx = u + 0.1 * warp2(v, u), by = v + 0.12 * warp(u, v) + 0.03 * warp2(u, v);
++      let t = 0, g = 0.5; for (const f of streak) { t += g * f(bx, by); g *= 0.62; }
++      marks[i + 3] = Math.max(0, Math.min(255, 127.5 + 125 * t));
++    }
++  }
++  setLookTexture('lookMarks', marks, n, n, { repeat: true, anisotropy: 4 });
++}
+diff --git a/src/look.js b/src/look.js
+new file mode 100644
+index 0000000..0894ce1
+--- /dev/null
++++ b/src/look.js
+@@ -0,0 +1,122 @@
++// The look of the whole picture: the light every lit thing takes on top of three.js's own, the lamps at
++// night, the shade between buildings, and the film tone of the finished frame. Everything is worked out
++// in code; no picture is loaded.
++//
++//   lookGrain, lookMarks   two tiling textures grown at load (src/look-grain.js)
++//   lookField, lookLamps   two maps of the campus baked at load (src/look-fields.js)
++//   lookState              x night 0..1, y level (0 low, 1 medium, 2 high and ultra), z sun height, w free
++//   lookSun                direction to the sun, w: how strong its relief is
++//
++// The uniforms are part of three.js's own Lambert shader (ShaderLib below), so EVERY MeshLambertMaterial
++// has them, also one made later: no material has to be registered and none needs a patch of its own.
++// The ground's surfaces are in src/street-surface.js, the walls' in src/building-surface.js, the clouds in
++// src/sky.js. To add photographed materials one day, change what lookGrain holds: nothing else reads it raw.
++import * as THREE from 'three';
++
++/** A uniform's value that stays ONE object in every material (three.js clones a shader's uniforms). */
++const shared = (value) => { value.clone = () => value; return value; };
++const blank = (r, g, b, a) => shared(new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1));
++
++export const lookUniforms = {
++  lookGrain: { value: blank(128, 128, 128, 128) },
++  lookMarks: { value: blank(255, 255, 128, 128) },
++  lookField: { value: blank(255, 255, 0, 0) },
++  lookLamps: { value: blank(0, 0, 0, 255) },
++  lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of both maps
++  lookState: { value: shared(new THREE.Vector4(0, 2, 1, 0)) },
++  lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) },
++};
++for (const u of ['lookGrain', 'lookMarks', 'lookField', 'lookLamps']) lookUniforms[u].value.needsUpdate = true;
++Object.assign(THREE.ShaderLib.lambert.uniforms, lookUniforms);
++
++/** Fill one of the shared textures. Call it before the first frame. */
++export function setLookTexture(name, data, width, height, { format = THREE.RGBAFormat, type = THREE.UnsignedByteType, repeat = false, anisotropy = 4 } = {}) {
++  const t = lookUniforms[name].value;
++  t.image = { data, width, height };
++  t.format = format; t.type = type;
++  t.magFilter = THREE.LinearFilter;
++  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = anisotropy; } else t.minFilter = THREE.LinearFilter;
++  t.needsUpdate = true;
++}
++
++const LEVEL = { low: 0, medium: 1 };
++export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[preset] ?? 2; }
++
++export const LAMP_MAX = 5;       // light of the lamps that the map's white stands for
++export const FIELD_KERB = 12;    // m: the kerb map reaches this far
++export const FIELD_WALL = 12;
++
++export const LOOK_GLSL = /* glsl */ `
++#ifndef LOOK_PARS
++#define LOOK_PARS
++uniform sampler2D lookGrain;
++uniform sampler2D lookMarks;
++uniform sampler2D lookField;   // r: metres to the kerb line, below 0 on the road; g: metres to a building
++uniform sampler2D lookLamps;
++uniform vec4 lookBox;
++uniform vec4 lookState;
++uniform vec4 lookSun;
++vec2 lookAt(vec2 xz) { return (xz - lookBox.xy) * lookBox.zw; }
++float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
++/** Light of the street and path lamps at p on a surface facing n (world). */
++vec3 lookLampLight(vec3 p, vec3 n) {
++  vec3 c = textureLod(lookLamps, lookAt(p.xz + n.xz * 1.5), 0.0).rgb;
++  float up = n.y > 0.0 ? 0.5 + 0.5 * n.y : 0.5 + 0.3 * n.y;     // what faces up takes the light in full
++  return c * c * ${LAMP_MAX.toFixed(1)} * lookState.x * up * (1.0 - smoothstep(3.5, 10.0, p.y));
++}
++/** Share of the sky that a place between buildings still sees. */
++float lookOpen(vec3 p, vec3 n) {
++  float d = textureLod(lookField, lookAt(p.xz + n.xz * 1.2), 0.0).g;
++  return 1.0 - (1.0 - smoothstep(0.0, 16.0, p.y)) * (n.y > 0.5 ? 0.36 * exp(-d * 0.22) : 0.2);
++}
++#endif
++`;
++
++const put = (chunk, at, text) => {
++  const s = THREE.ShaderChunk[chunk];
++  if (at && !s.includes(at)) throw new Error(`look: ${chunk} has changed in three.js`);
++  THREE.ShaderChunk[chunk] = at ? s.replace(at, () => text) : s + text;
++};
++put('lights_lambert_pars_fragment', null, LOOK_GLSL);
++put('lights_fragment_end', null, /* glsl */ `
++#ifdef LAMBERT
++  if (lookState.y > 0.5 || lookState.x > 0.0) {
++    vec3 lookP = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
++    vec3 lookW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
++    if (lookState.y > 0.5) reflectedLight.indirectDiffuse *= lookOpen(lookP, lookW);
++    if (lookState.x > 0.0) reflectedLight.directDiffuse += diffuseColor.rgb * RECIPROCAL_PI * lookLampLight(lookP, lookW);
++  }
++#endif
++`);
++
++// ---- the tone of the finished picture ----------------------------------------------------------------
++export const toneUniforms = { lookExposure: { value: 1 } };
++export const TONE_GLSL = /* glsl */ `
++uniform float lookExposure;
++/** A gentle film curve: soft toe and shoulder; bright colours pale instead of clipping. */
++vec3 lookTone(vec3 c) {
++  c *= lookExposure;
++  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
++  c = max(mix(vec3(l), c, 0.92), 0.0);
++  return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
++}
++`;
++/** Lays the tone over a MeshBasicMaterial that shows the finished frame (src/main.js, without ambient occlusion). */
++export function toneBlit(material) {
++  material.onBeforeCompile = (sh) => {
++    Object.assign(sh.uniforms, toneUniforms);
++    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${TONE_GLSL}`)
++      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookTone(gl_FragColor.rgb);\n#include <colorspace_fragment>');
++  };
++}
++
++const smooth = THREE.MathUtils.smoothstep;
++/** Once a frame, from src/daynight.js. e: the sun's height in degrees. */
++export function updateLook(clock, e) {
++  const s = lookUniforms.lookState.value, d = clock.sunDir;
++  s.x = smooth(clock.night, 0.12, 0.6);
++  s.z = smooth(e, -2, 12);
++  const flat = Math.hypot(d.x, d.z) || 1;
++  lookUniforms.lookSun.value.set(d.x / flat, d.y, d.z / flat, s.z * smooth(70 - e, 0, 40));
++  toneUniforms.lookExposure.value = 0.76 + 0.6 * smooth(-e, -8, 10);
++}
+diff --git a/src/street-kerbs.js b/src/street-kerbs.js
+index dbde016..5b4c1ea 100644
+--- a/src/street-kerbs.js
++++ b/src/street-kerbs.js
+@@ -6,7 +6,7 @@
+ //
+ // One ChunkedBatch (one draw call), Lambert, front faces only, drawn after the openings of
+ // src/ground.js and the railway's (renderOrder -8.4; see the list at the top of ground.js). The joints
+-// between the stones, their grain and the domes of the warning panels are worked out in the shader
++// between the stones, their grain and the domes of the warning panels are worked out in the shader (KERB_GLSL)
+ // from `aStreet` = (metres along, metres across, kind); they fade out before they are a pixel wide.
+ //
+ // Sizes: refs in src/surface.js. Kerb stones 0.15 m wide (Boston item 508.1, 6 in x 24 in), 1.8 to
+@@ -16,6 +16,7 @@
+ import * as THREE from 'three';
+ import { ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
+ import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
++import { KERB_GLSL, KERB_PARS } from './street-surface.js';
+ 
+ export const STREET_COLORS = {
+   granite: 0xbcbdbb,
+@@ -165,50 +166,14 @@ export function buildStreetKerbs(surface) {
+   return { parts: [...M.parts('street', STREETS_LOD.face), ...F.parts('street-flat', STREETS_LOD.flat)], triangles: M.triangles + F.triangles };
+ }
+ 
+-const PARS = /* glsl */ `
+-varying vec3 vStreet;
+-float stHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+-float stHash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+-// the share of a pixel w metres wide that lies within h metres of a line at distance d
+-float stLine(float d, float h, float w) { return clamp((h - d) / max(w, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / max(w, 1e-4)); }`;
+-const COLOR = /* glsl */ `
+-{
+-  int kind = int(vStreet.z + 0.5);
+-  vec2 m = vStreet.xy, w = fwidth(m);
+-  float px = max(w.x, w.y);
+-  if (kind == 1) {
+-    // granite: stones 1.8 to 2.4 m long, each its own tone, fine grain
+-    float cell = floor(m.x / 2.1), a = cell * 2.1 + (stHash(cell) - 0.5) * 0.3, b = (cell + 1.0) * 2.1 + (stHash(cell + 1.0) - 0.5) * 0.3;
+-    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell;
+-    float d = min(abs(m.x - a), abs(m.x - b));
+-    diffuseColor.rgb *= 0.93 + 0.13 * stHash(id + 7.0);
+-    float grain = 1.0 - smoothstep(0.004, 0.012, px);
+-    if (grain > 0.0) diffuseColor.rgb *= 1.0 + grain * 0.16 * (stHash2(floor(m * 160.0)) - 0.55);
+-    diffuseColor.rgb *= 1.0 - 0.5 * stLine(d, 0.006, w.x);
+-  } else if (kind == 2) {
+-    // truncated domes, 60 mm apart: a lit crown and a shaded foot
+-    float f = 1.0 - smoothstep(0.012, 0.035, px);
+-    vec2 q = fract(m / 0.06) - 0.5; float r = length(q) * 0.06;
+-    float dome = 1.0 - smoothstep(0.009, 0.014, r), foot = smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r));
+-    diffuseColor.rgb *= 1.0 + f * (0.22 * dome - 0.34 * foot);
+-  } else if (kind == 3) {
+-    float f = 1.0 - smoothstep(0.004, 0.012, px);
+-    if (f > 0.0) diffuseColor.rgb *= 1.0 + f * 0.07 * (stHash2(floor(m * 140.0)) - 0.5);
+-  } else if (kind == 4) {
+-    float row = floor(m.y / 0.1), u = m.x + (mod(row, 2.0)) * 0.1;
+-    float joint = max(stLine(abs(fract(m.y / 0.1 + 0.5) - 0.5) * 0.1, 0.005, w.y), stLine(abs(fract(u / 0.2 + 0.5) - 0.5) * 0.2, 0.005, w.x));
+-    float f = 1.0 - smoothstep(0.05, 0.12, px);
+-    diffuseColor.rgb *= 1.0 + f * (0.16 * (stHash2(vec2(floor(u / 0.2), row)) - 0.5) - 0.3 * joint);
+-  }
+-}`;
+-
+ function streetMaterial() {
+   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+   m.name = 'streets';
+   m.onBeforeCompile = (sh) => {
+     const swap = (src, chunk, text) => { if (!src.includes(chunk)) throw new Error(`streets: three.js no longer has ${chunk}`); return src.replace(chunk, text); };
+     sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aStreet;\nvarying vec3 vStreet;'), '#include <begin_vertex>', '#include <begin_vertex>\nvStreet = aStreet;');
+-    sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <common>', `#include <common>\n${PARS}`), '#include <color_fragment>', `#include <color_fragment>\n${COLOR}`);
++    sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vStreet;'), '#include <color_fragment>', `#include <color_fragment>\n${KERB_GLSL}`);
++    sh.fragmentShader = swap(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${KERB_PARS}`);
+   };
+   m.customProgramCacheKey = () => 'streets';
+   return m;
+diff --git a/src/street-surface.js b/src/street-surface.js
+new file mode 100644
+index 0000000..449e5c0
+--- /dev/null
++++ b/src/street-surface.js
+@@ -0,0 +1,294 @@
++// What the street is made of: asphalt with stones, wheel tracks, seams, repairs and a few cracks; concrete
++// slabs with tooled joints and a tone for each; brick, herringbone, pavers; granite; worn paint; lawn;
++// water. One shader for the ground and the markings (groundMaterial), and the same surfaces for the
++// kerbs (KERB_GLSL) and for the street's close-up parts (STREET_GLSL, src/streets.js).
++//
++// Rules, as for the walls (src/building-surface.js): the vertex colour is the average, every pattern multiplies
++// it by something that averages about 1, is averaged over the pixel, and is gone before it goes under a
++// pixel, so nothing shimmers. Sizes and colours: docs/streets/surfaces.md. No pattern moves a kerb or a
++// lane: joints count from the kerb line (lookField), wheel tracks from the lanes of the road network.
++//
++// A ground vertex carries `ground`: kind, width of a lane (0: none), metres along, metres across.
++//
++// Each pixel is shaded ONCE: the top layer is drawn first and marks the stencil, what lies below is then
++// left out (chunkFlat in src/ground.js turns the order of the triangles round for it).
++import * as THREE from 'three';
++import { MARKS_TILE } from './look-grain.js';
++
++const K = { base: 0, slab: 1, path: 2, road: 3, side: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, grass: 14, wood: 15, turf: 16, water: 17, bed: 18, gravel: 19 };
++/** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. */
++export const KIND = {
++  base: K.base, grass: K.grass, wood: K.wood, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.path, sidewalk: K.slab, path: K.slab,
++  cycleway: K.gravel, steps: K.granite, road: K.road, roadSide: K.side, laneEdge: K.granite, roadService: K.lot, crossing: K.paint, railBed: K.bed, railTie: K.bed,
++  white: K.paint, yellow: K.paint, granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.paint, brickBand: K.brick,
++  treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
++  unionBrick: K.brick, unionCourse: K.brick, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad, kenmoreCross: K.brickRoad, kenmoreCrossB: K.brickRoad,
++  turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
++};
++/** Metres of ground one tile of lookGrain covers, and the channel, per kind. */
++const TILE = [2.2, 2.2, 2.2, 0.75, 0.62, 0.7, 0.75, 0.75, 1.3, 1.3, 1.3, 0.7, 0.6, 0.9, 1.7, 1.9, 1.7, 2.2, 1.1, 1.2];
++const CHANNEL = 'gggrrrrrgggbbraaagrr';
++
++const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
++
++/** Shared by the three shaders. */
++const BASE = /* glsl */ `
++/** Share of a pixel w wide at r that lies within d / 2 of 0. */
++float sLine(float r, float d, float w) { return clamp((min(r + 0.5 * w, 0.5 * d) - max(r - 0.5 * w, -0.5 * d)) / w, 0.0, 1.0); }
++float sNear(float x, float s) { return x - s * floor(x / s + 0.5); }
++/** Units laid flat, courses along g.x: x length, y height, z joint. Colour over its average. */
++vec3 sBricks(vec2 g, vec2 w, vec3 size, float dark, out float id) {
++  float row = floor(g.y / size.y), x = g.x + 0.5 * size.x * mod(row, 2.0), col = floor(x / size.x);
++  vec2 o = 0.5 * size.xy - abs(vec2(x - size.x * (col + 0.5), g.y - size.y * (row + 0.5)));
++  id = lookHash(vec2(col, row));
++  // gone well before a course is a pixel high: at a flat angle that is what shimmers
++  vec2 gone = smoothstep(vec2(0.22), vec2(0.55), w / size.xy);
++  float ax = mix(sLine(o.x, size.z, w.x), size.z / size.x, gone.x), ay = mix(sLine(o.y, size.z, w.y), size.z / size.y, gone.y);
++  float joint = 1.0 - (1.0 - ax) * (1.0 - ay), seen = 1.0 - max(gone.x, gone.y), id2 = fract(id * 57.3);
++  float share = size.z / size.x + size.z / size.y;
++  vec3 c = 1.0 + seen * (0.34 * (id - 0.5) * vec3(1.0, 0.86, 0.8) + 0.1 * (id2 - 0.5) * vec3(0.4, -0.1, -0.4));
++  c *= mix(vec3(1.0), vec3(0.5, 0.62, 0.72), seen * step(id2, dark));
++  return mix(c * (1.0 + 0.35 * share), vec3(0.62, 0.68, 0.7), joint);
++}
++/** Bricks in pairs at right angles (herringbone), square cells of h; every unit takes two of them. */
++vec3 sHerring(vec2 g, float w, float h, float jointW, float dark) {
++  vec2 c = floor(g / h), q = g - h * c;
++  float r = mod(c.x - c.y, 4.0);
++  vec2 lo = q, hi = h - q; float d; vec2 unit;
++  if (r < 0.5) { d = min(lo.x, min(lo.y, hi.y)); unit = c; }
++  else if (r < 1.5) { d = min(hi.x, min(lo.y, hi.y)); unit = c - vec2(1.0, 0.0); }
++  else if (r < 2.5) { d = min(hi.y, min(lo.x, hi.x)); unit = c - vec2(0.0, 1.0) + 0.5; }
++  else { d = min(lo.y, min(lo.x, hi.x)); unit = c + 0.5; }
++  float id = lookHash(unit * 1.7 + 3.0), id2 = fract(id * 57.3), gone = smoothstep(0.22, 0.55, w / h);
++  float joint = mix(sLine(d, jointW, w), 1.5 * jointW / h, gone);
++  vec3 t = 1.0 + (1.0 - gone) * 0.3 * (id - 0.5) * vec3(1.0, 0.86, 0.8);
++  t *= mix(1.0, mix(0.52, 1.0 - 0.48 * dark, gone), max(step(id2, dark), gone)) / (1.0 - 0.48 * dark);
++  return mix(t * (1.0 + 0.4 * jointW / h), vec3(0.62, 0.68, 0.7), joint);
++}
++`;
++
++const pars = /* glsl */ `
++${BASE}
++varying vec4 vGround;
++float gShade = 1.0;      // light lost in joints and gutters
++`;
++
++const body = /* glsl */ `
++#include <color_fragment>
++{
++  vec3 E = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
++  vec2 P = cameraPosition.xz + E.xz, Dx = dFdx(E.xz), Dy = dFdy(E.xz), g = vGround.zw;
++  vec2 W = max(vec2(length(vec2(dFdx(g.x), dFdy(g.x))), length(vec2(dFdx(g.y), dFdy(g.y)))), vec2(1e-4));
++  float px = max(max(length(Dx), length(Dy)), 1e-4), kf = floor(vGround.x + 0.5), lane = vGround.y;
++  int kind = int(kf);
++  bool mid_ = lookState.y > 0.5, full = lookState.y > 1.5;
++  vec2 F = textureLod(lookField, lookAt(P), 0.0).rg;
++  float edge = F.r;
++  vec4 M = texture2D(lookMarks, P / ${f(MARKS_TILE)});
++  float slow = texture2D(lookMarks, P.yx / 71.0 + 0.3).b - 0.5, mid = M.b - 0.5;
++  float tile = GTILE[kind];
++  vec4 G = texture2D(lookGrain, P / tile) * 2.0 - 1.0;
++  float grain = GCHAN[kind] < 0.5 ? G.r : GCHAN[kind] < 1.5 ? G.g : GCHAN[kind] < 2.5 ? G.b : G.a;
++  if (full && px < 0.007 && kind != ${K.water}) { // relief: the side of a grain that faces the sun is brighter
++    vec4 G2 = texture2D(lookGrain, (P + lookSun.xz * 0.004) / tile) * 2.0 - 1.0;
++    float g2 = GCHAN[kind] < 0.5 ? G2.r : GCHAN[kind] < 1.5 ? G2.g : GCHAN[kind] < 2.5 ? G2.b : G2.a;
++    grain += (grain - g2) * 0.45 * lookSun.w * (1.0 - smoothstep(0.003, 0.007, px));
++  }
++  vec3 tint = diffuseColor.rgb, c = tint;
++  bool tar = kind == ${K.road} || kind == ${K.side} || kind == ${K.lot} || kind == ${K.fresh} || kind == ${K.paint};
++  if (tar) {
++    bool main_ = kind == ${K.road} || kind == ${K.fresh};
++    if (kind == ${K.paint}) c = gAsphalt;
++    c *= 1.0 + (kind == ${K.fresh} ? 0.4 : 0.52) * grain + 0.34 * slow + 0.2 * mid;
++    if (kind != ${K.fresh}) {
++      if (kind != ${K.paint}) {
++        // repairs: rectangles of another mix, cut square with a saw, their edge sealed. Few on the main streets
++        vec2 cell = vec2(main_ ? 27.0 : 15.0, lane > 0.0 ? lane : 3.2), id = floor(g / cell), q = g - cell * (id + 0.5);
++        float h = lookHash(id + 7.0);
++        if (h < (main_ ? 0.055 : 0.15) && (lane > 0.0 || kind == ${K.lot})) {
++          vec2 size = vec2(0.5 + 1.6 * lookHash(id + 1.3), 0.35 + 0.35 * lookHash(id + 2.7) * cell.y * 0.5);
++          vec2 o = abs(q - (vec2(lookHash(id + 4.1), lookHash(id + 5.9)) - 0.5) * (cell - 2.0 * size) * 0.8) - size;
++          float e = max(o.x, o.y) + 0.02 * mid, in_ = clamp(0.5 - e / max(px, 0.01), 0.0, 1.0);
++          c *= mix(1.0, fract(h * 91.0) < 0.6 ? 0.76 : 1.13, in_);
++          c *= 1.0 - 0.5 * sLine(e, 0.022, max(px, 0.006));
++          M.r = mix(M.r, 1.0, in_);
++        }
++      }
++      if (mid_ && px < 0.12) { // cracks: only in places; one in three is sealed with a thin band of tar
++        float where_ = smoothstep(main_ ? 0.18 : 0.06, main_ ? 0.3 : 0.22, slow + 0.4 * mid);
++        float d = M.r * 0.25, sealed = step(0.2, slow), wide = mix(0.007, 0.032 + 0.03 * mid, sealed);
++        c *= 1.0 - where_ * mix(0.55, 0.42, sealed) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.008), 0.0, 1.0) * min(1.0, wide / px + 0.15);
++        if (!main_ && full && px < 0.03) c *= 1.0 - 0.34 * smoothstep(0.1, 0.24, mid + 0.4 * slow) * clamp(0.5 - (M.g * 0.1 - 0.003) / max(px, 0.004), 0.0, 1.0);
++      }
++    }
++    if (lane > 0.0) {
++      float u = g.y / lane, x = (fract(u) - 0.5) * lane + 0.1 * slow;
++      float t = abs(x) - 0.85, track = exp(-t * t * 8.0), oil = exp(-x * x * 5.0);
++      c *= 1.0 + 0.09 * track - 0.12 * oil * (0.7 + mid);            // polished where tyres roll, oil between
++      c *= 1.0 - 0.38 * sLine(sNear(g.y, lane) + 0.03 * mid, 0.012, max(px, 0.004)) * (1.0 - smoothstep(0.03, 0.12, px)); // the paver's seam
++    }
++    if (kind != ${K.fresh} && kind != ${K.lot}) { // the gutter: dust, damp and leaves
++      float gut = smoothstep(-0.5, -0.02, edge) * step(edge, 0.4);
++      c = mix(c, c * vec3(0.82, 0.74, 0.62), gut * (0.7 + 0.6 * mid));
++      gShade *= 1.0 - 0.3 * smoothstep(-0.14, 0.0, edge) * step(edge, 0.4);
++    }
++    if (kind == ${K.paint}) { // paint: gone first on the stones that stand up, and along the wheel tracks
++      float wear = 0.36 + 1.1 * mid + 0.9 * slow + 0.42 * grain + 0.9 * (texture2D(lookMarks, P / 1.7).b - 0.5);
++      if (mid_) wear += 0.35 * smoothstep(0.35, 0.0, M.g) * (1.0 - smoothstep(0.01, 0.05, px));
++      float on = 1.0 - 0.9 * smoothstep(0.5, 1.0, wear);
++      c = mix(c, tint * (0.95 + 0.1 * mid), on);
++    }
++  } else if (kind <= ${K.path}) {
++    c *= 1.0 + 0.2 * grain + 0.17 * slow + 0.12 * mid;
++    if (kind != ${K.base} || edge < 11.0) {
++      float s = kind == ${K.path} ? 1.8 : 1.5;
++      if (kind != ${K.path} && edge > 0.0 && edge < 7.65) g.y = edge - 0.15; // slabs count from the back of the kerb
++      vec2 id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
++      float h = lookHash(id * 1.7 + 11.0), h2 = fract(h * 57.3), e = min(o.x, o.y);
++      float seen = 1.0 - smoothstep(0.35, 0.9, max(W.x, W.y) / s);
++      c *= 1.0 + seen * (0.13 * (h - 0.5) + (h2 < 0.05 ? 0.13 : 0.0)); // each cast by itself; one in twenty anew
++      c = mix(c, c * vec3(1.05, 0.97, 0.86), seen * step(0.94, h2));
++      c *= 1.0 + 0.05 * smoothstep(0.07, 0.05, e) * (1.0 - smoothstep(0.012, 0.04, px)); // the smooth rim beside a joint
++      float j = max(sLine(o.x, 0.01, W.x), sLine(o.y, 0.01, W.y)) * (1.0 - smoothstep(0.1, 0.4, max(W.x, W.y) / s));
++      c *= 1.0 - 0.62 * j;
++      if (mid_ && px < 0.03) { // gum and tar trodden flat: here one, there none
++        vec2 gc = floor(P / 1.3), gq = P - 1.3 * gc; float gh_ = lookHash(gc + 0.5);
++        if (gh_ < 0.3) {
++          float r = 0.012 + 0.012 * fract(gh_ * 31.0), d = length(gq - 0.12 - 1.06 * vec2(fract(gh_ * 97.0), fract(gh_ * 213.0)));
++          c *= 1.0 - 0.32 * clamp((r - d) / max(px, 0.004) + 0.5, 0.0, 1.0);
++        }
++        if (h > 0.94) c *= 1.0 - 0.45 * clamp(0.5 - (M.r * 0.25 - 0.002) / max(px, 0.005), 0.0, 1.0) * min(1.0, 0.005 / px + 0.2); // a cracked slab
++      }
++      c *= 1.0 - 0.1 * smoothstep(0.12, 0.3, slow + 0.7 * mid);            // damp and spills
++    }
++    if (kind == ${K.slab} && edge > 0.0) c *= 1.0 - 0.5 * sLine(edge - 0.16, 0.014, px) * (1.0 - smoothstep(0.03, 0.1, px)); // the gap behind the kerb
++    c *= 1.0 - 0.16 * exp(-F.g * 2.4);                                     // dirt along the foot of the houses
++  } else if (kind == ${K.brick} || kind == ${K.brickRoad}) {
++    float id; bool turn = kind == ${K.brickRoad};
++    c *= sBricks(turn ? g.yx : g, turn ? W.yx : W, vec3(0.206, 0.104, 0.004), 0.07, id) * (1.0 + 0.2 * grain + 0.3 * slow + 0.2 * mid);
++  } else if (kind == ${K.herring}) {
++    c *= sHerring(mat2(0.70711, -0.70711, 0.70711, 0.70711) * g, max(W.x, W.y), 0.104, 0.004, 0.16) * (1.0 + 0.2 * grain + 0.26 * slow + 0.2 * mid);
++  } else if (kind == ${K.paver}) {
++    vec2 s = vec2(0.92, 0.61), id = floor(g / s), o = 0.5 * s - abs(g - s * (id + 0.5));
++    float h = lookHash(id * 1.7 + 11.0), gone = smoothstep(0.25, 0.7, max(W.x / s.x, W.y / s.y));
++    c *= (1.0 + 0.3 * grain + 0.2 * slow + 0.1 * mid) * (1.0 + 0.2 * (h - 0.5) * (1.0 - gone));
++    c *= 1.0 - 0.5 * max(sLine(o.x, 0.007, W.x), sLine(o.y, 0.007, W.y)) * (1.0 - gone);
++  } else if (kind == ${K.granite}) {
++    c *= 1.0 + 0.42 * grain + 0.1 * slow;
++    c *= 1.0 - 0.4 * sLine(sNear(g.x, 2.1), 0.01, W.x) * (1.0 - smoothstep(0.02, 0.1, W.x));
++  } else if (kind == ${K.water}) {
++    vec2 a = texture2D(lookMarks, P / 31.0).rb, b = texture2D(lookMarks, P.yx / 7.0 + 0.4).ba;
++    float k = pow(1.0 - clamp(normalize(vViewPosition).z * 0.0 + abs(dot(normalize(E), vec3(0.0, 1.0, 0.0))), 0.0, 1.0), 4.0);
++    c *= 1.0 + 0.5 * (a.y - 0.5) + 0.3 * (b.x - 0.5);
++    #ifdef USE_FOG
++      totalEmissiveRadiance += fogColor * (0.04 + 0.7 * k) * (1.0 + 0.5 * (b.x + a.y - 1.0)); // the low sky in it
++    #endif
++    c *= 1.0 - 0.7 * k;
++  } else if (kind == ${K.soil} || kind == ${K.bed} || kind == ${K.gravel}) {
++    c *= 1.0 + 0.6 * grain + 0.3 * mid + 0.2 * slow;
++  } else { // lawn, wood floor, playing field: patches of dry and lush, blades near by
++    c *= (1.0 + 0.75 * grain) * (1.0 + 0.5 * mid + 0.4 * slow);
++    if (kind != ${K.turf}) c = mix(c, c * vec3(1.32, 1.02, 0.7), smoothstep(-0.05, 0.3, slow + 0.7 * mid));
++  }
++  diffuseColor.rgb = max(c, 0.0);
++}`;
++
++const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`street surface: ${at} is gone from three.js`); return src.replace(at, () => text); };
++
++/** The material of the ground's two levels and of what is painted and paved on them.
++ *  asphalt: PALETTE.road, what shows where paint has worn off. */
++export function groundMaterial(name, asphalt) {
++  const m = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
++  m.name = name;
++  m.stencilWrite = true; m.stencilRef = 1;
++  m.stencilFunc = THREE.NotEqualStencilFunc; m.stencilZPass = THREE.ReplaceStencilOp;
++  const c = new THREE.Color(asphalt), tables = `
++const vec3 gAsphalt = vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')});
++const float GTILE[${TILE.length}] = float[](${TILE.map(f).join(', ')});
++const float GCHAN[${TILE.length}] = float[](${[...CHANNEL].map((x) => f('rgba'.indexOf(x))).join(', ')});`;
++  m.onBeforeCompile = (sh) => {
++    sh.vertexShader = put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 ground;\nvarying vec4 vGround;');
++    sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vGround = ground;');
++    sh.fragmentShader = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${pars}${tables}`);
++    sh.fragmentShader = put(sh.fragmentShader, '#include <color_fragment>', body);
++    sh.fragmentShader = put(sh.fragmentShader, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= gShade; reflectedLight.directDiffuse *= gShade;');
++  };
++  m.customProgramCacheKey = () => 'ground-surface-1';
++  return m;
++}
++
++// ---- the kerbs (src/street-kerbs.js) ---------------------------------------------------------------------
++/** vStreet: metres along, metres across (a top: 0 at the road; a face: height, 0 at the top), kind. */
++export const KERB_PARS = BASE;
++export const KERB_GLSL = /* glsl */ `
++{
++  int kind = int(vStreet.z + 0.5);
++  vec2 m = vStreet.xy, w = max(fwidth(m), vec2(1e-4));
++  float px = max(w.x, w.y);
++  if (kind == 1) {
++    // granite: sawn on top, split on the face; stones about 2.1 m long, each its own tone, mortar between
++    float cell = floor(m.x / 2.1), a = cell * 2.1 + (lookHash(vec2(cell, 1.0)) - 0.5) * 0.3, b = (cell + 1.0) * 2.1 + (lookHash(vec2(cell + 1.0, 1.0)) - 0.5) * 0.3;
++    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell, d = min(abs(m.x - a), abs(m.x - b)), h = lookHash(vec2(id, 7.0));
++    bool face = m.y < 0.002;
++    vec4 G = texture2D(lookGrain, m / 0.6 + h * 5.0) * 2.0 - 1.0;
++    diffuseColor.rgb *= (0.87 + 0.24 * h) * (1.0 + 0.4 * G.b);
++    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.98, 0.9), step(0.75, fract(h * 31.0)));
++    if (face) {
++      vec4 M = texture2D(lookMarks, m / vec2(1.3, 0.9) + h);
++      diffuseColor.rgb *= (1.0 + 0.7 * (M.b - 0.5)) * mix(vec3(0.5, 0.46, 0.4), vec3(1.0), smoothstep(-0.155, -0.05, m.y + 0.06 * (M.b - 0.5)));
++    } else {
++      diffuseColor.rgb *= 1.0 + 0.12 * sLine(m.y - 0.012, 0.02, w.y) - 0.35 * sLine(m.y - 0.15, 0.012, w.y) * (1.0 - smoothstep(0.02, 0.06, px));
++    }
++    diffuseColor.rgb *= 1.0 - 0.42 * sLine(d, 0.011, w.x) * (1.0 - smoothstep(0.03, 0.12, w.x));
++  } else if (kind == 2) {
++    // truncated domes, 60 mm apart: a lit crown and a shaded foot
++    float f = 1.0 - smoothstep(0.012, 0.035, px);
++    vec2 q = fract(m / 0.06) - 0.5; float r = length(q) * 0.06;
++    float dome = 1.0 - smoothstep(0.009, 0.014, r), foot = smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r));
++    vec4 G = texture2D(lookGrain, m / 1.1) * 2.0 - 1.0;
++    diffuseColor.rgb *= (1.0 + f * (0.22 * dome - 0.34 * foot)) * (1.0 + 0.2 * G.g + 0.25 * (texture2D(lookMarks, m / 3.0).b - 0.5) * (0.5 + dome));
++  } else if (kind == 3) {
++    vec4 G = texture2D(lookGrain, m / 2.2) * 2.0 - 1.0;
++    diffuseColor.rgb *= 1.0 + 0.2 * G.g + 0.3 * (texture2D(lookMarks, m / 5.0).b - 0.5);
++  } else if (kind == 4) {
++    float id;
++    diffuseColor.rgb *= sBricks(m, w, vec3(0.206, 0.104, 0.004), 0.07, id);
++  } else {
++    vec4 G = texture2D(lookGrain, (cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz).xz / 0.75) * 2.0 - 1.0;
++    diffuseColor.rgb *= 1.0 + 0.52 * G.r;
++  }
++}`;
++
++// ---- the street's close-up parts (streetMaterial() in src/streets.js) ----------------------------------------
++/** vUvS: metres on the piece; vKind: x place in STREET_KINDS, y the item's own number / 255. names: STREET_KINDS. */
++export function closeSurface(names) {
++  const is = (...list) => list.map((n) => `k == ${names.indexOf(n)}`).join(' || ');
++  return /* glsl */ `
++#include <color_fragment>
++{
++  int k = int(vKind.x + 0.5);
++  vec2 m = vUvS, w = max(fwidth(m), vec2(1e-4));
++  float px = max(w.x, w.y), own = vKind.y;
++  vec4 G = texture2D(lookGrain, m / (${is('stone')} ? 0.6 : ${is('soil', 'leaf')} ? 0.9 : 1.4) + own * 7.0) * 2.0 - 1.0;
++  float slow = texture2D(lookMarks, m / 2.3 + own * 5.0).b - 0.5;
++  vec3 c = vec3(1.0);
++  if (${is('stone')}) c *= 1.0 + 0.42 * G.b + 0.3 * slow;
++  else if (${is('concrete')}) c *= 1.0 + 0.22 * G.g + 0.3 * slow;
++  else if (${is('brick')}) { float id; c *= sBricks(m, w, vec3(0.206, 0.069, 0.009), 0.07, id) * (1.0 + 0.2 * G.g); }
++  else if (${is('iron', 'lid')}) {
++    c *= 1.0 + 0.3 * G.g + 0.4 * slow;
++    c = mix(c, c * vec3(1.35, 0.95, 0.68), smoothstep(0.05, 0.3, slow));    // a breath of rust
++    ${names.includes('lid') ? `if (${is('lid')}) { // studs, 38 mm apart
++      vec2 q = vec2(sNear(m.x, 0.038), sNear(m.y, 0.038)); float d = max(abs(q.x), abs(q.y)), f_ = 1.0 - smoothstep(0.006, 0.02, px);
++      c *= 1.0 + f_ * (0.3 * step(d, 0.010) - 0.36 * step(0.010, d) * step(d, 0.0135));
++    }` : ''}
++  }
++  else if (${is('metal')}) c *= 1.0 + 0.1 * G.g + 0.16 * slow;
++  else if (${is('paint', 'plastic')}) { c *= 1.0 + 0.06 * G.g + 0.14 * slow; c *= 1.0 - 0.12 * smoothstep(0.15, 0.3, slow); }
++  else if (${is('wood')}) { float gr = texture2D(lookMarks, vec2(m.x / 3.0, m.y / 0.5) + own * 3.0).b - 0.5; c *= 1.0 + 0.55 * gr + 0.12 * G.g; }
++  else if (${is('soil', 'leaf')}) c *= 1.0 + 0.5 * G.r + 0.4 * slow;
++  else if (${is('tactile')}) { float r = length(vec2(sNear(m.x, 0.06), sNear(m.y, 0.06))), f_ = 1.0 - smoothstep(0.012, 0.035, px); c *= 1.0 + f_ * (0.22 * (1.0 - smoothstep(0.009, 0.014, r)) - 0.34 * smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r))) + 0.2 * slow; }
++  else if (${is('rubber')}) c *= 1.0 + 0.2 * slow;
++  diffuseColor.rgb *= max(c, 0.0);
++}`;
++}
+diff --git a/src/streets.js b/src/streets.js
+index d34ce50..7ade3be 100644
+--- a/src/streets.js
++++ b/src/streets.js
+@@ -11,6 +11,7 @@
+ import * as THREE from 'three';
+ import { CloseTier, isClose, parseClose } from './buildings-close.js';
+ import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
++import { KERB_PARS, closeSurface } from './street-surface.js';
+ 
+ // ---- Tunables ------------------------------------------------------------------------------
+ export const STREETS = {
+@@ -23,7 +24,8 @@ const KIND = 'street-close';
+ // --------------------------------------------------------------------------------------------
+ 
+ /**
+- * The material of every piece. Crew `look` gives it the street shader (src/street-surface.js). A vertex has
++ * The material of every piece: the surfaces of src/street-surface.js, and the light every lit thing has
++ * (src/look.js). A vertex has
+  *   color        the material's flat colour times the item's own tone
+  *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
+  *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
+@@ -31,6 +33,14 @@ const KIND = 'street-close';
+ export function streetMaterial() {
+   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+   m.name = 'street';
++  const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`streets: ${at} is gone from three.js`); return src.replace(at, () => text); };
++  m.onBeforeCompile = (sh) => {
++    sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;'),
++      '#include <begin_vertex>', '#include <begin_vertex>\n  vUvS = uv; vKind = vec2(streetKind.x, streetKind.y / 255.0);');
++    sh.fragmentShader = put(put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nvarying vec2 vUvS;\nflat varying vec2 vKind;\n${KERB_PARS}`),
++      '#include <color_fragment>', closeSurface(STREET_KINDS));
++  };
++  m.customProgramCacheKey = () => 'street-close';
+   return m;
+ }
+ 
