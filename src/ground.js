@@ -60,7 +60,7 @@ export const PALETTE = {
   grass: 0xb4d99a,
   wood: 0x9fcf94,
   pitch: 0xa3d6a8,
-  water: 0x9fcfe8,
+  water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
   parking: 0xc6c5c8,
   plaza: 0xf0e4cd,
   sidewalk: 0xebe6db, // the ribbon under streets

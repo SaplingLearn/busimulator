@@ -77,6 +77,12 @@ export class Kit {
   }
   get triangles() { let n = 0; for (const c of this.cells.values()) n += c.pos.length / 9; return n; }
   stats() { const o = {}; for (const c of this.cells.values()) o[c.tier] = (o[c.tier] ?? 0) + c.pos.length / 9; return o; }
+  /** Everything in one geometry (for a thing that moves). */
+  geometry() {
+    const g = new THREE.BufferGeometry(), all = [...this.cells.values()], put = (n, k, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(all.flatMap((c) => c[k]), s));
+    put('position', 'pos', 3); put('normal', 'nor', 3); put('color', 'col', 3); put('aFin', 'fin', 1);
+    return g;
+  }
   batch(name = 'river-structures') {
     const parts = [];
     for (const c of this.cells.values()) {

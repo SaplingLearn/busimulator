@@ -248,7 +248,21 @@ export function createRiver({ data, river, decks, K }) {
     const g0 = [a[0] - sx, 0.05, a[2] - sz], g1 = [a[0] + sx, 0.05, a[2] + sz]; K.fin = FIN.bars; K.col = C.iron; K.sheet(g0, g1, [g1[0], 1.2, g1[2]], [g0[0], 1.2, g0[2]]); K.fin = FIN.steel; K.beam([g0[0], 1.2, g0[2]], [g1[0], 1.2, g1[2]], 0.05, 0.05);
   }
 
-  return { maskMesh, water, walls, edges, level, wet, covered };
+  // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
+  const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); }
+  return { maskMesh, water, walls, edges, level, wet, covered, spots, reach: CELL * 0.6 };
+}
+
+/** The rowing boat that passes now and then: one mesh, bow to +x, its waterline at y = 0. */
+export function rowingBoat(K) {
+  boat(K, 0, 0, 0, 'shell', 'main');
+  const y = WATER_Y; K.fin = FIN.plain; K.tier = 'main';
+  for (const u of [-1.7, -0.3, 1.1]) { // three rowers, facing the stern
+    K.col = 0x3a4250; K.box([u + 0.35, y + 0.3, 0], [0.42, 0.07, 0.14], [1, 0], 'b'); K.col = [0xc9cdd0, 0xb5483c, 0xd8d3c4][Math.round(u + 1.7) % 3]; K.beam([u - 0.02, y + 0.3, 0], [u + 0.14, y + 0.86, 0], 0.36, 0.22, true);
+    K.col = 0xc49a7c; K.box([u + 0.15, y + 1.0, 0], [0.09, 0.12, 0.08], [1, 0]); K.col = 0x3b2c22; K.box([u + 0.17, y + 1.1, 0], [0.1, 0.05, 0.09], [1, 0], 'b');
+    const s = Math.round(u + 1.7) % 2 ? 1 : -1; K.col = 0xc49a7c; K.beam([u + 0.1, y + 0.76, 0.14 * s], [u - 0.38, y + 0.58, 0.2 * s], 0.08, 0.08);
+    K.col = 0xe8e6dc; K.beam([u - 0.4, y + 0.56, -0.05 * s], [u - 0.75, y + 0.02, 2.7 * s], 0.035, 0.035); K.col = 0x3f5f78; K.box([u - 0.78, y - 0.01, 2.85 * s], [0.1, 0.015, 0.3], [1, 0]);
+  }
 }
 
 /** A small boat floating at (x, z), bow along `a` (radians from +x toward +z). */
@@ -259,9 +273,9 @@ export function boat(K, x, z, a, kind, tier) {
   K.tier = tier; K.fin = FIN.plain; K.col = { dinghy: 0xe6e4dc, launch: 0xdfe3e4, sail: 0xf0efe9, shell: 0xe9e2c8 }[kind];
   for (let i = 0; i + 1 < S.length; i++) for (const e of [-1, 1]) {
     const q = [P(S[i] * L, H * (1 + 0.25 * Math.max(0, S[i])), e * w[i] * W / 2), P(S[i + 1] * L, H * (1 + 0.25 * Math.max(0, S[i + 1])), e * w[i + 1] * W / 2), P(S[i + 1] * L, -0.15, e * w[i + 1] * W * 0.36), P(S[i] * L, -0.15, e * w[i] * W * 0.36)];
-    if (e < 0) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
+    K.sheet(...q); // seen from inside too
   }
-  K.quad(P(-L / 2, -0.15, w[0] * W * 0.36), P(-L / 2, H, w[0] * W / 2), P(-L / 2, H, -w[0] * W / 2), P(-L / 2, -0.15, -w[0] * W * 0.36));
+  K.sheet(P(-L / 2, -0.15, w[0] * W * 0.36), P(-L / 2, H, w[0] * W / 2), P(-L / 2, H, -w[0] * W / 2), P(-L / 2, -0.15, -w[0] * W * 0.36));
   K.col = { dinghy: 0xb9b2a0, launch: 0xc9ccca, sail: 0xd9d6cc, shell: 0x9a8b66 }[kind]; // the deck, or the floor of an open boat
   const dy = kind === 'dinghy' ? H * 0.45 : H * 0.94;
   for (let i = 0; i + 1 < S.length; i++) K.quad(P(S[i] * L, dy, w[i] * W * 0.46), P(S[i + 1] * L, dy, w[i + 1] * W * 0.46), P(S[i + 1] * L, dy, -w[i + 1] * W * 0.46), P(S[i] * L, dy, -w[i] * W * 0.46));
