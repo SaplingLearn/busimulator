@@ -985,7 +985,7 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
             y = ys[j] + r.uniform(.28, .42)
             g = _spot(s, w, .26, y - .14, y + .14, at(r.uniform(.25, .95)), 3.0)
             if g is not None:
-                K.dryer_vent(m, w, g, y, r.choice(("kit_white", "kit_white", "kit_steel", "kit_dark")), effort=2 if j < 2 else 1 if j < 3 else 0)
+                K.dryer_vent(m, w, g, y, r.choice(("kit_white", "kit_white", "kit_steel", "rows_roofline_pipe_brown")), effort=2 if j < 2 else 1 if j < 3 else 0)
     if r.random() < .5:
         g = _spot(s, w, .2, .4, .8, at(.5), 3.0)
         if g is not None:
@@ -1031,7 +1031,7 @@ def _back_door(s, w, x, plan, r, k):
     w.box(m, "rows_roofline_step", x - .62, x + .62, -.12, y - .001, 0, .3)
     w.box(m, "kit_iron", x - .34, x + .34, y - .001, y + .012, .08, .28, "flrt")            # a mat
     kind = r.choice(("flat", "soldier", "flat"))
-    K.head(m, w, q, kind, s.stone if kind == "flat" else "rows_brick_dark", h=.16 if kind == "flat" else .2, d=.05, ears=.1, effort=2)
+    K.head(m, w, q, kind, s.stone if kind == "flat" else s.brick, h=.16 if kind == "flat" else .2, d=.05, ears=.1, effort=2)
     if k % 3 == 0 or r.random() < .35:
         yy = q.y1 + .42
         if r.random() < .5:
@@ -1186,7 +1186,7 @@ def _open_sides(s):
                         y = ys[j] + r.uniform(.28, .42)
                         g = _spot(s, w, .26, y - .14, y + .14, e.L * r.random(), 4.0)
                         if g is not None:
-                            K.dryer_vent(m, w, g, y, r.choice(("kit_white", "kit_steel", "kit_dark")), effort=2 if j < 2 else 1 if j < 3 else 0)
+                            K.dryer_vent(m, w, g, y, r.choice(("kit_white", "kit_steel", "rows_roofline_pipe_brown")), effort=2 if j < 2 else 1 if j < 3 else 0)
             if e.L > 4 and r.random() < .6:
                 g = _spot(s, w, .44, 2.3, 2.85, e.L * r.random(), 5.0)
                 if g is not None:
