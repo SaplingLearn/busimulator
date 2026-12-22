@@ -1,0 +1,26 @@
+// Bakes the street's close tier: finds every part in tools/streets/parts, writes
+// public/models/streets-close.bin, which src/streets.js draws within 40 m of the camera.
+//
+//   node tools/bake_streets.mjs                  all parts (npm run streets)
+//   node tools/bake_streets.mjs --only covers    only these (comma between); the others keep their ground
+//   node tools/bake_streets.mjs --out FILE       somewhere else
+//
+// The file is NOT committed (docs/streets/TEAM.md): whoever merges bakes it. How to make a part:
+// docs/streets/KIT.md. Checks: node tools/check_streets.mjs.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createSite, ROOT } from './streets/site.mjs';
+import { loadParts, bakeParts, cellCounts } from './streets/bake.mjs';
+import { encode } from './streets/builder.mjs';
+
+const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : null; };
+const t0 = performance.now();
+const file = path.resolve(arg('--out') ?? path.join(ROOT, 'public/models/streets-close.bin'));
+const S = await createSite(), parts = await loadParts(arg('--only')?.split(',') ?? null);
+const { B, solids } = bakeParts(S, parts, console.log);
+const f = encode(B, solids);
+fs.writeFileSync(file, f.bytes);
+let full = { all: 0 }; for (const c of cellCounts(B).values()) if (c.all > full.all) full = c;
+console.log(`${path.relative(ROOT, file)}: ${(2 * B.n).toLocaleString()} triangles, ${f.cells} cells (fullest ${full.all.toLocaleString()}${full.x === undefined ? '' : ` at x ${full.x.toFixed(0)} z ${full.z.toFixed(0)}`}), ${f.shapes.toLocaleString()} shapes, ${solids.length} solids, ` +
+  `${(f.raw.length / 1e6).toFixed(2)} MB, ${(f.bytes.length / 1e6).toFixed(2)} MB zipped, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+if (B.problems.length) console.log(`${B.problems.length} problems: node tools/check_streets.mjs`);
