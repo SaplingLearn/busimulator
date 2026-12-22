@@ -70,7 +70,7 @@ export function roadMarks(net, shape, at, data) {
   for (const l of net.lanes) {
     if (!l.shared || l.index !== 0 || l.length < 14) continue;
     for (let s = 6; s < (l.stop?.s ?? l.length) - 8; s += 76) {
-      const p = pose(l, s), bk = net.nearestBikeway(p.x, p.z, nb); if (bk && bk.dist < 5 && net.bikeways[bk.bikeway].kind !== 'path') continue;
+      const p = pose(l, s), bk = net.nearestBikeway(p.x, p.z, nb); if (bk && bk.dist < 8.5 && net.bikeways[bk.bikeway].kind !== 'path') continue;
       if (put('bike', l, s)) put('chevrons', l, s + 1.95);
     }
   }
@@ -101,6 +101,34 @@ export function roadMarks(net, shape, at, data) {
       }
     }
   }
+  // on other streets: at both sides of a junction, or all along
+  for (const b of net.bikeways) {
+    if (!b.green) continue;
+    const ly = (() => { const p = pose(b, b.length / 2); return shape.layer(p.x, p.z); })(), run = (s0, s1) => { let from = null; for (let s = s0; s < s1 + 0.5; s += 0.5) { const p = pose(b, Math.min(s, b.length)), ok = s < s1 && [-0.7, 0.7].every((r) => shape.layer(...off(p, r)) === ly && !onWalk(...off(p, r), 0.1)); if (ok && from === null) from = s; if (!ok && from !== null) { if (s - from > 1) strip(GREEN, b, from, Math.min(s, s1, b.length), -BIKE_W / 2 + 0.07, BIKE_W / 2 - 0.07); from = null; } } };
+    if (b.green === 4) run(0, b.length); else { const both = b.length < 26 && b.green === 3; if (both) run(0, b.length); else { if (b.green & 1) run(0, 12.2); if (b.green & 2) run(b.length - 12.2, b.length); } }
+  }
+  // ---- through a big junction: green blocks between dotted edges, and the box to turn left in two steps -----
+  const turnBox = (p) => { // its middle, facing the way the rider goes on
+    const W = 1.5, H = 1.1, q = (r, f) => off(p, r, f), c = [q(-W, -H), q(W, -H), q(W, H), q(-W, H)];
+    if (!c.every(([x, z]) => shape.street(x, z) && shape.clear(x, z) < -0.1 && !onWalk(x, z, 0.1))) return false;
+    field(GREEN, ...c); for (const [a, b, d, e] of [[-W, W, -H, -H + 0.1], [-W, W, H - 0.1, H], [-W, -W + 0.1, -H, H], [W - 0.1, W, -H, H]]) field(WHITE, q(a, d), q(b, d), q(b, e), q(a, e));
+    for (const [name, r] of [['bike', -0.7], ['bike_arrow', 0.75]]) { const [x, z] = q(r, -0.92); glyphs.push([GLYPHS.indexOf(name), r2(x), r2(z), r2(p.ux * 10) / 10, r2(p.uz * 10) / 10, WHITE]); }
+    return true;
+  };
+  let boxes = 0;
+  const clearOfRiders = (p) => { const b = net.nearestBikeway(p.x, p.z, nb); return !b || b.dist > 2; };
+  for (const [side, s, d] of data.TURN_BOXES) boxes += [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, -1.6].some((e) => [0, 1, -1, 2, -2, 3, -3, 4, -4].some((g) => { const p = at.place(side, s + g, d + e); return clearOfRiders(p) && turnBox(p); })) ? 1 : 0;
+  for (const [lng, lat] of data.GREEN_CROSSINGS) {
+    const [cx, cz] = at.world(lng, lat);
+    for (const b of net.bikeways) {
+      if (b.kind !== 'connector' || b.length < 8 || !b.next.some((i) => net.bikeways[i].green) || !net.bikeways.some((x) => x.green && x.next.includes(b.id))) continue;
+      const m = pose(b, b.length / 2), a = pose(b, 0.2), e = pose(b, b.length - 0.2); if (Math.hypot(m.x - cx, m.z - cz) > 45 || a.ux * e.ux + a.uz * e.uz < 0.8) continue;
+      const fine = (s) => { const p = pose(b, s); return [-0.95, 0.95].every((r) => { const [x, z] = off(p, r); return shape.layer(x, z) === 0 && !onWalk(x, z, 0.1); }); };
+      for (let s = 0.6; s + 0.61 < b.length; s += 1.83) if (fine(s) && fine(s + 0.61)) { strip(GREEN, b, s, s + 0.61, -0.61, 0.61); for (const sg of [-1, 1]) strip(WHITE, b, s, s + 0.61, sg * 0.84 - 0.08, sg * 0.84 + 0.08); }
+      // the box: right of the riders' way, past the first crosswalk, facing left
+      if (b.length > 25) { let set = false; for (let s = 8; s < b.length * 0.6 && !set; s += 1) for (let r = 2.4; r < 5 && !set; r += 0.4) { const p = pose(b, s), [x, z] = off(p, r); set = turnBox({ x, z, ux: p.uz, uz: -p.ux }); } boxes += set ? 1 : 0; }
+    }
+  }
   for (const l of net.lanes) {
     if (!l.box) continue;
     // (straight on from the stop line: the lane itself ends there)
@@ -120,7 +148,12 @@ export function roadMarks(net, shape, at, data) {
     if (best) bays.push(best);
   }
   net.parking.forEach((st, i) => {
-    const l = net.lanes[st.lane]; if (!l.main) return;
+    const l = net.lanes[st.lane];
+    if (l.stalls) { // a T between two places, on the side of the traffic; some have worn off
+      const n = Math.floor((st.s1 - st.s0) / STALL), pad = (st.s1 - st.s0 - n * STALL) / 2, sg = Math.sign(st.offset), e = st.offset - (sg * st.width) / 2, span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+      if (n > 0) for (let k = 0; k <= n; k++) { const s = st.s0 + pad + k * STALL, p = pose(l, s), w = rnd(p.x, p.z, 3), c = w < 0.3 ? GHOST : WHITE; if (w < 0.12 || s < 0.4 || s > l.length - 0.4) continue; strip(c, l, s - LINE / 2, s + LINE / 2, ...span(e, e + sg * 0.75)); strip(c, l, Math.max(0, s - 0.3), s + 0.3, ...span(e, e + sg * LINE)); }
+    }
+    if (!l.main) return;
     const n = Math.floor((st.s1 - st.s0) / STALL), pad = (st.s1 - st.s0 - n * STALL) / 2, r0 = st.offset - st.width / 2, r1 = st.offset + st.width / 2 - 0.1;
     for (let k = 0; k <= n; k++) { const s = st.s0 + pad + k * STALL; strip(WHITE, l, s - LINE / 2, s + LINE / 2, r0, r1); }
     for (const b of bays) if (b.i === i) { const m = b.a + STALL / 2; strip(BLUE, l, m - 0.75, m + 0.75, st.offset - 0.75, st.offset + 0.75); put('wheelchair', l, m - 0.55, st.offset); }
@@ -149,5 +182,5 @@ export function roadMarks(net, shape, at, data) {
     strip(c, l, s - 0.4, s, -w + 0.1, w - 0.15);
     if (l.index > 0 && k < 0.3) for (let a = l.stop.s - 14; a > Math.max(4, l.stop.s - 44); a -= 9.15) strip(c, l, a - 2.6, a, w - 0.42, w - 0.32);
   }
-  return { glyphs, fields, bays: bays.map((b) => [b.st.lane, r2(b.a + STALL / 2)]) };
+  return { boxes, glyphs, fields, bays: bays.map((b) => [b.st.lane, r2(b.a + STALL / 2)]) };
 }

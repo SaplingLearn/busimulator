@@ -17,13 +17,17 @@ export const PAINT_LINES = [
   { name: 'bike', w: 0.15, color: 'white' },
   { name: 'solid', w: 0.1, color: 'white' },       // a lane line before a signal: no gaps
   { name: 'bikeDots', w: 0.15, color: 'white', dash: [0.61, 1.22] },   // a bike lane past an alley or a bus stop
+  { name: 'hatch', w: 0.2, color: 'white' },       // slanting bars of a bicycle buffer (city sheet A703)
+  { name: 'hatchY', w: 0.15, color: 'yellow' },    // ... of the middle of a street, of a kerb nobody may stop at
+  { name: 'kerbY', w: 0.12, color: 'yellow' },     // the line along that kerb
+  { name: 'box', w: 0.2, color: 'white' },         // round the clear place at a hydrant
   { name: 'contra', w: 0.1, color: 'yellow', dash: [0.6, 0.9], double: 0.15 },   // between cars and riders the other way
 ];
 export const STOP_DEPTH = 0.32, SOLID_BEFORE = 20; // m; city sheets A302 to A311
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
 const BIKE_W = 1.52, STEP = 0.4;
 
-export function roadPaint(net, shape, chainageOf) {
+export function roadPaint(net, shape, chainageOf, data = {}) {
   const lines = [], stops = [], o = { x: 0, z: 0, heading: 0 }, r2 = (v) => Math.round(v * 100) / 100;
   // everything that drives, by cell, to find an open junction
   const cells = new Map(), key = (x, z) => Math.floor(x / 10) * 100003 + Math.floor(z / 10);
@@ -46,6 +50,17 @@ export function roadPaint(net, shape, chainageOf) {
   // on a painted crosswalk
   const walks = net.crosswalks.filter((c) => c.style !== 'none').map((c) => { const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]); return { c, L, ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L }; });
   const onWalk = (x, z) => walks.some(({ c, L, ux, uz }) => { const px = x - c.a[0], pz = z - c.a[1], s = px * ux + pz * uz; return s > -0.5 && s < L + 0.5 && Math.abs(pz * ux - px * uz) < c.width / 2 + 0.4; });
+  // where a painted bicycle lane is dotted: past the mouth of a driveway or an alley, and along a bus stop
+  const stopsAt = []; for (const r of net.busRoutes) for (const st of r.stops) { net.sampleLane(st.lane, st.s, o); stopsAt.push({ x: o.x, z: o.z, ux: -Math.sin(o.heading), uz: -Math.cos(o.heading) }); }
+  const dotted = (x, z, ux, uz, layer) => {
+    if (stopsAt.some((q) => { const dx = x - q.x, dz = z - q.z, f = dx * q.ux + dz * q.uz, r = dz * q.ux - dx * q.uz; return f > -24 && f < 8 && r > -1 && r < 8 && q.ux * ux + q.uz * uz > 0.9; })) return true;
+    for (const s of cells.get(key(x, z)) ?? []) {
+      if (s.l.layer !== layer || !minor.has(s.l) || Math.abs(s.ux * uz - s.uz * ux) < 0.35) continue;
+      const t = Math.max(0, Math.min(s.L, (x - s.ax) * s.ux + (z - s.az) * s.uz));
+      if (Math.hypot(s.ax + s.ux * t - x, s.az + s.uz * t - z) < 1.6) return true;
+    }
+    return false;
+  };
   const kindOf = (name) => PAINT_LINES.findIndex((k) => k.name === name);
   /** `off` m left of a lane or bikeway, cut to where it may be painted */
   function paint(name, l, off, least, layer = l.layer ?? 0, road = l.road ?? -1, also = null) {
@@ -54,7 +69,7 @@ export function roadPaint(net, shape, chainageOf) {
     for (let k = 0; k <= n; k++) {
       net.sampleLane(l, (l.length * k) / n, o);
       const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), x = o.x + uz * off, z = o.z - ux * off;
-      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bike' || !onWalk(x, z)) && (!also || also(x, z, ux, uz));
+      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bike' || name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz));
       if (!ok) { flush(); continue; }
       if (!cur) { cur = { pts: [x, z], x, z, len: 0 }; dir = o.heading; continue; }
       cur.len += Math.hypot(x - cur.x, z - cur.z);
@@ -81,7 +96,7 @@ export function roadPaint(net, shape, chainageOf) {
             const [x, z, ux, uz] = end(pa), [, , vx, vz] = end(back(pc)), dx = pc[0] - x, dz = pc[1] - z, gap = Math.hypot(dx, dz);
             if (gap > 18 || (gap > 0.01 && ((dx * ux + dz * uz) / gap < 0.985 || (gap > 1 && -(dx * vx + dz * vz) / gap < 0.985)))) continue;
             let ok = gap < 1 || !through(x + dx / 2, z + dz / 2);
-            for (let s = 0.2; s < gap && ok; s += 0.5) { const q = [x + (dx * s) / gap, z + (dz * s) / gap]; ok = shape.layer(q[0], q[1]) === A.layer && !crossed(q[0], q[1], ux, uz, -1, A.layer) && !onWalk(q[0], q[1]); }
+            for (let s = 0.2; s < gap && ok; s += 0.5) { const q = [x + (dx * s) / gap, z + (dz * s) / gap]; ok = shape.layer(q[0], q[1]) === A.layer && !crossed(q[0], q[1], ux, uz, -1, A.layer) && !onWalk(q[0], q[1]) && !(A.k === kindOf('bike') && dotted(q[0], q[1], ux, uz, A.layer)); }
             if (!ok) continue;
             A.p = [...pa, ...pc]; live[j] = null; again = true; break;
           }
@@ -100,7 +115,7 @@ export function roadPaint(net, shape, chainageOf) {
   for (const r of byRoad.values()) {
     for (const side of [r.fwd, r.bwd]) for (let i = 0; i + 1 < side.length; i++) if (side[i] && side[i + 1]) paint('lane', side[i], side[i].width / 2, 12);
     const top = r.fwd[r.fwd.length - 1];
-    if (top && r.bwd.length && (BIG.has(top.cls) || top.centre) && !top.main) paint('centre', top, top.width / 2, 8);
+    if (top && r.bwd.length && (BIG.has(top.cls) || top.centre) && !top.main && !r.fwd[0]?.strips?.some((q) => q[2] === 1)) paint('centre', top, top.width / 2, 8);
     if (top?.contra) paint('contra', top, top.width / 2 + 0.17, 6);
     for (const side of [r.fwd, r.bwd]) {
       const kerb = side[0], left = side[side.length - 1];
@@ -115,7 +130,50 @@ export function roadPaint(net, shape, chainageOf) {
   for (const b of net.bikeways) if (b.kind === 'lane' && b.length >= 2) {
     net.sampleLane(b, b.length / 2, o); const h = o.heading, q = { x: 0, z: 0, heading: 0 }; // on the level of the lane beside it
     const at = net.nearestLane(o.x, o.z, {}, (l) => l.kind === 'lane' && (net.sampleLane(l, l.length / 2, q), Math.abs(Math.sin(q.heading - h)) < 0.4)), ly = at ? net.lanes[at.lane].layer ?? 0 : 0;
-    for (const sg of b.contra ? [-1] : [1, -1]) paint('bike', b, (sg * BIKE_W) / 2, 5, ly);
+    for (const sg of b.contra ? [-1] : [1, -1]) {
+      paint('bike', b, (sg * BIKE_W) / 2, 5, ly, -1, (x, z, ux, uz) => !dotted(x, z, ux, uz, ly));
+      paint('bikeDots', b, (sg * BIKE_W) / 2, 1.8, ly, -1, (x, z, ux, uz) => dotted(x, z, ux, uz, ly));
+    }
+  }
+  // hatched strips: their edges, and bars that slant away from the traffic
+  const marksAt = [];
+  const bars = (name, l, r0, r1, every, lean) => {
+    const w = Math.abs(r1 - r0), layer = l.layer ?? 0, p = {}, q = {}, fine = (g, r) => { const ux = -Math.sin(g.heading), uz = -Math.cos(g.heading), x = g.x - uz * r, z = g.z + ux * r; return shape.layer(x, z) === layer && shape.clear(x, z) < -0.1 && !crossed(x, z, ux, uz, l.road, layer) && !onWalk(x, z) ? [x, z] : null; };
+    for (let s = every / 2; s + w * lean < l.length; s += every) { net.sampleLane(l, s, p); net.sampleLane(l, s + w * lean, q); const a = fine(q, r0), b = fine(p, r1); if (a && b) marksAt.push([kindOf(name), [...a, ...b]]); }
+  };
+  for (const l of net.lanes) for (const [r0, r1, k] of l.strips ?? []) {
+    const near = Math.abs(r0) < Math.abs(r1) ? r0 : r1, far = near === r0 ? r1 : r0, sg = Math.sign(far - near);
+    if (k === 4) { if (BIG.has(l.cls)) paint('parking', l, -r0, 6); continue; }
+    if (k === 1) { paint('centre', l, -r0, 6); paint('centre', l, -r1, 6); bars('hatchY', l, near + sg * 0.25, far - sg * 0.25, 4, 1); continue; }
+    if (k === 0) { paint('parking', l, -near, 6); bars('hatch', l, near + sg * 0.05, far - sg * 0.05, 3.05, 1); continue; }
+    if (k === 2) { paint('kerbY', l, -near, 6); bars('hatchY', l, near, far - sg * 0.25, 2, 0.6); continue; }
+    // (up to a kerb; or, where the other direction is on the same asphalt, half the way to its lanes)
+    let end = far - sg * 0.25, twin = false;
+    { net.sampleLane(l, l.length / 2, o); const h = o.heading, x = o.x, z = o.z, q = { x: 0, z: 0, heading: 0 }; for (let d = Math.abs(near) + 0.5; d < Math.abs(near) + 9 && !twin; d += 0.5) { const px = x + Math.cos(h) * sg * d, pz = z - Math.sin(h) * sg * d; if (shape.layer(px, pz) !== (l.layer ?? 0)) break; const m = net.nearestLane(px, pz, {}, (y) => y.kind === 'lane' && y.road !== l.road && (y.layer ?? 0) === (l.layer ?? 0)); if (m && m.dist < 0.6) { net.sampleLane(m.lane, m.s, q); if (Math.cos(q.heading - h) < -0.9) { twin = true; end = sg * ((Math.abs(near) + d - net.lanes[m.lane].width / 2) / 2 - 0.05); } } } }
+    if (Math.abs(end) - Math.abs(near) < 0.3) { paint('edge', l, -near - sg * 0.1, 6); continue; }
+    paint(twin ? 'centre' : 'edge', l, -near - sg * 0.1, 6); bars('hatchY', l, near + sg * 0.25, end, 4, 1);
+  }
+  // yellow bars between the left edge line and the reservation's kerb, where there is room
+  for (const l of net.lanes) if (l.main && l.kind === 'lane' && !l.layer && data.reservation) {
+    if (net.lanes.some((m) => m.kind === 'lane' && m.road === l.road && m.dir === l.dir && m.index > l.index)) continue;
+    for (let s = 2; s < l.length - 2; s += 3.05) {
+      net.sampleLane(l, s, o); const c = chainageOf(o.x, o.z); if (!data.reservation.some(([side, a, b]) => c > a && c < b && side === data.sideOf(o.x, o.z))) continue;
+      const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), x0 = o.x, z0 = o.z, k = shape.span(x0, z0, uz, -ux, 0, l.width / 2 + 4, 0, (x, z) => shape.layer(x, z) === 0), r0 = l.width / 2 + 0.1, r1 = (k?.[1] ?? 0) - 0.2;
+      if (r1 - r0 > 0.5) marksAt.push([kindOf('hatchY'), [x0 + uz * r0, z0 - ux * r0, x0 + uz * r1 - ux * (r1 - r0), z0 - ux * r1 - uz * (r1 - r0)]]);
+    }
+  }
+  // the hatched corner at Raleigh Street: from the bicycle lane to the kerb
+  for (const [x, z] of data.corners ?? []) {
+    const n = net.nearestBikeway(x, z, {}); if (!n || n.dist > 5) continue; const b = net.bikeways[n.bikeway], p = {};
+    for (let s = Math.max(1, n.s - 6); s < Math.min(b.length - 1, n.s + 6); s += 2.5) { net.sampleLane(b, s, p); const ux = -Math.sin(p.heading), uz = -Math.cos(p.heading), k = shape.span(p.x, p.z, -uz, ux, 0, 7, 0, (a, c) => shape.layer(a, c) === 0); if (!k || k[1] > 6.9 || k[1] < 1.6) continue; const r1 = k[1] - 0.3, a = [p.x - uz * 0.86, p.z + ux * 0.86], c = [p.x - uz * r1 - ux * 1.2, p.z + ux * r1 - uz * 1.2]; if (!onWalk(...a) && !onWalk(...c) && shape.clear(...c) < -0.1) marksAt.push([kindOf('box'), [...a, ...c]]); }
+  }
+  // the clear place at a hydrant, boxed, with one diagonal (baystate.md 1), where cars park beside it
+  for (const [li, s, kerb, deep] of data.hydrants ?? []) {
+    const l = net.lanes[li], sg = Math.sign(kerb), at = (ds, r) => { net.sampleLane(l, Math.max(0, Math.min(l.length, s + ds)), o); const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading); return [o.x - uz * r, o.z + ux * r]; };
+    if (s < 3.5 || s > l.length - 3.5 || !net.parking.some((p) => p.lane === li && Math.sign(p.offset) === sg && p.s1 > s - 12 && p.s0 < s + 12)) continue;
+    const k = kerb - sg * 0.25, r = kerb - sg * deep, c = [at(-2.9, k), at(-2.9, r), at(2.9, r), at(2.9, k)];
+    if (![...c, at(0, r), at(0, k)].every(([x, z]) => shape.layer(x, z) === 0 && shape.clear(x, z) < -0.1 && !onWalk(x, z) && !crossed(x, z, -Math.sin(o.heading), -Math.cos(o.heading), l.road, 0))) continue;
+    marksAt.push([kindOf('box'), c.flat()], [kindOf('box'), [...c[0], ...c[2]]]);
   }
   // stop lines: each across its own lane; the kerb lane's on to the kerb of a street without a bike
   // lane or parked cars there
@@ -141,5 +199,6 @@ export function roadPaint(net, shape, chainageOf) {
     let from = 0, was = solid(0);
     for (let i = 1; i <= n; i++) { const s = (L * i) / n, now = i < n && solid(s); if (now === was && i < n) continue; const a = from, b = s; if (b - a > 0.5) out.push([was ? 5 : 0, [...at(a), ...p.filter((_, q) => c[q >> 1] > a + 0.01 && c[q >> 1] < b - 0.01), ...at(b)]]); from = s; was = now; }
   }
+  out.push(...marksAt);
   return { lines: out.map(([k, p]) => [k, p.map(r2)]), stops };
 }
