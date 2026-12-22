@@ -1,6 +1,6 @@
 """The kit's pattern book: every part of kit.py on a test wall, to look at and to count.
 
-    python3 tools/closeup/gallery.py [outdir] [--shoot] [--only text] [--effort 2] [--serve]
+    python3 tools/closeup/gallery.py [outdir] [--shoot] [--only text|text] [--first 70] [--effort 2] [--serve]
 
 Builds one bay of real-size brickwork per part (nothing here reaches the shipped models), writes it to
 outdir (default: closeup-gallery in the temporary directory) with a small viewer page, and prints
@@ -538,6 +538,575 @@ def _(b):
     K.ridge_cap(b.m, (*m.at(.5, -.9), 4.92), (*m.at(3.0, -.9), 4.92), slope=(0, 2.5), every=1.0)
 
 
+# ---- the second half: what the areas asked for ---------------------------------------------------
+
+@bay("recess, square and round-headed", w=3.6, h=3.4, y=1.6, dist=3.4)
+def _(b):
+    for q, kind in ((K.Rect(.4, 1.4, .9, 2.6), None), (K.Rect(2.2, 3.2, .3, 2.1), "round")):
+        front = b.w.out(.25)                                  # the test wall cannot be cut: a thick front stands before it
+        o = K.outline(q, kind)
+        for ring in K._minus([(q.u0 - .35, 0), (q.u1 + .35, 0), (q.u1 + .35, 3.2), (q.u0 - .35, 3.2)], [o]):
+            K._block(b.m.prim("trim_concrete"), lambda p: front.P(p[0], p[1], 0), (0, 0, 1), ring)
+        b.w.box(b.m, "trim_concrete", q.u0 - .35, q.u1 + .35, 0, 3.2, 0, .25, "lr")
+        back, r = K.recess(b.m, front, q, .22, reveal="trim_concrete", kind=kind)
+        if kind:
+            K.fixed(b.m, back, K.opening(q.u0, q.u1, q.y0, q.y1, .05), us=[.5], ys=[.5])
+        else:
+            K.steel_sash(b.m, back, K.opening(q.u0, q.u1, q.y0, q.y1, .05), cols=3, rows=4)
+        K.sill(b.m, front, q, "trim_stone", .1, .06)
+
+
+@bay("raked glass front", w=3.4, h=3.0, y=1.4, dist=3.4)
+def _(b):
+    w = b.w.out(.75).lean(-.25)
+    w.rect(b.m, "glass_dark", .2, 3.2, 0, 2.7, 0)
+    for sg, u in ((-1, .2), (1, 3.2)):
+        q = [(u, 0, 0), (u, 2.7, 0), (u, 2.7, -.07)]
+        w.face(b.m, "trim_concrete", q[::-1] if sg > 0 else q)
+    K.storefront(b.m, w, K.Rect(.2, 3.2, 0, 2.7), mullions=2, transom=2.1, bulkhead=0, sill=.1)
+
+
+@bay("slider", w=2.6, y=1.6, dist=2.9)
+def _(b):
+    r = b.pane(win(.4, 2.2, .9, 2.2))
+    K.slider(b.m, b.w, r, split=.45, screen=True)
+    K.sill(b.m, b.w, r, "trim_concrete", .07, .06)
+
+
+@bay("window group", w=2.9, y=1.7, dist=3.1)
+def _(b):
+    rs = [b.pane(win(.4 + .62 * k, .9 + .62 * k, .8, 2.3)) for k in range(3)]
+    K.window_group(b.m, b.w, rs, "hung", lights=(1, 1), head_h=.22)
+
+
+@bay("wide sash between side lights", w=2.9, y=1.7, dist=3.1)
+def _(b):
+    rs = [b.pane(win(*q, .9, 2.33)) for q in ((.4, .72), (.8, 1.92), (2.0, 2.32))]
+    K.window_group(b.m, b.w, rs, "hung", lights=[((1, 3), (1, 1)), ((3, 2), (1, 1)), ((1, 3), (1, 1))], head_kind="soldier", head_mat="wall_brick")
+
+
+@bay("metal surround", w=2.6, h=3.4, y=1.7, dist=3.2)
+def _(b):
+    r = b.pane(win(.5, 2.1, .5, 2.9))
+    K.metal_surround(b.m, b.w, r, "kit_bronze", proud=.18, lip=.1, mullions=1)
+    K.fixed(b.m, b.w, r, "kit_bronze", us=[], ys=[.3], bar=.04)
+
+
+@bay("metal surround, flat and pan", w=3.0, h=3.0, y=1.6, dist=3.0)
+def _(b):
+    K.metal_surround(b.m, b.w, b.pane(win(.3, 1.3, .8, 2.3)), "kit_alum", width=.14, proud=.025)
+    K.metal_surround(b.m, b.w, b.pane(win(1.8, 2.7, .8, 2.3)), "kit_alum", proud=.12, pan=True)
+
+
+@bay("metal casement", w=2.4, h=3.2, y=1.7, dist=3.0)
+def _(b):
+    r = b.pane(win(.6, 1.8, .7, 2.7))
+    K.metal_casement(b.m, b.w, r, transom=.72, bars=(1, 3), vent=1)
+    K.sill(b.m, b.w, r, "trim_stone")
+
+
+@bay("metal casement, pointed", w=2.4, h=3.6, y=1.9, dist=3.3)
+def _(b):
+    K.metal_casement(b.m, b.w, K.opening(.6, 1.7, .6, 2.1, .05), kind="pointed", glass="glass_dark", bars=(2, 4), saddles=2, mat="kit_iron")
+    K.mould(b.m, b.w, .6, 1.7, 2.1, "pointed", K.orders_profile([(.1, .08), (.1, .13)]), legs=1.5)
+
+
+@bay("arched sash, hung", w=2.2, h=3.4, y=1.8, dist=3.1)
+def _(b):
+    r = K.opening(.55, 1.6, .7, 2.0, .06)
+    K.arched_sash(b.m, b.w, r, surround="trim_stone")
+    K.sill(b.m, b.w, r, "trim_stone")
+
+
+@bay("arched sash, fixed bars", w=2.4, h=3.4, y=1.8, dist=3.1)
+def _(b):
+    r = K.opening(.5, 1.8, .7, 1.95, .06)
+    K.arched_sash(b.m, b.w, r, style="fixed", rays=0, lights=(4, 2), mat="kit_green", surround="wall_brick", ring=.22)
+
+
+@bay("storefront run round a corner", w=3.6, h=3.4, y=1.5, dist=4.2)
+def _(b):
+    pts = [b.w.at(.1, .0), b.w.at(.5, .55), b.w.at(1.2, .9), b.w.at(2.3, .9), b.w.at(3.0, .55), b.w.at(3.4, .0)]
+    K.storefront_run(b.m, pts, 0, 2.6, transom=2.1, fascia=.45, fascia_mat="kit_green", gaps=())
+
+
+@bay("storefront, sill, caps, a door", w=4.4, y=1.4, dist=4.0)
+def _(b):
+    r = K.opening(.2, 4.2, 0, 2.8, 0)
+    b.pane(K.Rect(r.u0, r.u1, 0, r.y1))
+    d = K.door(b.m, b.w, 2.2, 0, .95, 2.13, style="alum", mat="kit_alum", frame_mat="kit_alum", handle="pull", metal="kit_steel", transom=.5)
+    K.storefront(b.m, b.w, r, mullions=[.22, (d.u0 - .2 - .025) / 4, (d.u1 - .2 + .025) / 4, .78], transom=2.21, bulkhead=0, sill=.1, cap=.06, beads=True, doors=[(d.u0 - .02, d.u1 + .02)])
+
+
+@bay("storefront, bulkhead, caps, a door", w=4.4, y=1.2, dist=3.4)
+def _(b):
+    r = K.opening(.2, 4.2, 0, 2.8, 0)
+    b.pane(K.Rect(r.u0, r.u1, 0, r.y1))
+    d = K.door(b.m, b.w, 3.4, 0, .95, 2.13, style="alum", mat="kit_bronze", frame_mat="kit_bronze", handle="pull", metal="kit_steel", transom=.5)
+    K.storefront(b.m, b.w, r, "kit_bronze", mullions=[.34, (d.u0 - .2 - .025) / 4], transom=2.21, cap=.06, beads=True, doors=[(d.u0 - .02, r.u1)])
+
+
+@bay("curtain caps with nose, gasket, splice", w=3.0, h=3.4, y=1.2, dist=2.4)
+def _(b):
+    b.pane(K.Rect(0.02, 2.98, 0.02, 3.3))
+    K.curtain_caps(b.m, b.w, [.05, 1.5, 2.95], [.1, 1.1, 3.0], 0, 3.4, proud=.14, nose=True, gasket=True, splice=2.0, gaps=[K.Rect(1.53, 2.92, .5, 2.4)])
+
+
+@bay("moulds: labels with stops", w=3.6, h=3.2, y=1.6, dist=3.4)
+def _(b):
+    b.pane(win(.4, 1.6, .8, 2.3))
+    K.mould(b.m, b.w, .4, 1.6, 2.32, "square", legs=.35, stops="block")
+    b.pane(win(2.1, 3.2, .8, 1.9))
+    K.mould(b.m, b.w, 2.05, 3.25, 1.92, "tudor", legs=.2, stops="boss")
+
+
+@bay("spandrels", w=3.6, h=3.4, y=1.7, dist=3.6)
+def _(b):
+    K.arch(b.m, b.w, .6, 3.0, 1.7, "tudor", rise=.36, orders=[(.1, .05), (.08, .09)], legs=1.7)
+    K.spandrels(b.m, b.w, .6, 3.0, 1.7, 3.0, "tudor", rise=.36, margin=.19)
+
+
+@bay("tracery, two lights", w=2.8, h=4.6, y=2.4, dist=4.4)
+def _(b):
+    b.w.shape(b.m, "glass_dark", [(.4, .7), (2.4, .7)] + K.arch_points("pointed", .4, 2.4, 2.4), .004)
+    K.tracery(b.m, b.w, K.window_tracery(.4, 2.4, .7, 2.4))
+    K.mould(b.m, b.w, .4, 2.4, 2.4, "pointed", K.orders_profile([(.1, .14), (.14, .2)]), legs=1.7)
+
+
+@bay("tracery, three lights", w=3.4, h=5.0, y=2.5, dist=5.0)
+def _(b):
+    b.w.shape(b.m, "glass_dark", [(.3, .7), (3.1, .7)] + K.arch_points("pointed", .3, 3.1, 2.3), .004)
+    K.tracery(b.m, b.w, K.window_tracery(.3, 3.1, .7, 2.3, lights=3), width=.12)
+    K.mould(b.m, b.w, .3, 3.1, 2.3, "pointed", K.orders_profile([(.1, .14), (.14, .2)]), legs=1.6)
+
+
+@bay("foils", w=3.4, h=2.4, y=1.3, dist=3.1)
+def _(b):
+    for k, n in enumerate((3, 4, 6, 8)):
+        u = .5 + .8 * k
+        K.disc(b.m, b.w, u, 1.3, .003, .38, "glass_dark", 16)
+        K.tracery(b.m, b.w, [(K.circle(u, 1.3, .38), True), (K.foil(u, 1.3, .32, n), True)], width=.08, fillet=.03, o1=.1)
+
+
+@bay("mullioned stone window", w=2.6, h=3.0, y=1.6, dist=3.0)
+def _(b):
+    K.mullioned(b.m, b.w, K.Rect(.6, 1.9, .7, 2.2), glass="glass_dark", quarrels=.12)
+
+
+@bay("mullioned, four lights and a transom", w=3.6, h=3.4, y=1.7, dist=3.8)
+def _(b):
+    K.mullioned(b.m, b.w, K.Rect(.5, 3.1, .6, 2.6), lights=4, transom=.6, glass="glass_dark", mat="cas_lime")
+
+
+@bay("shafts and a buttress", w=3.0, h=4.4, y=2.0, dist=4.2)
+def _(b):
+    K.shaft(b.m, b.w, .4, 0, 3.0)
+    K.shaft(b.m, b.w, .8, 0, 3.0, r=.05, rings=(1.4,))
+    K.buttress(b.m, b.w, 1.9, [(1.8, .3), (3.2, .17)], plinth=.4)
+
+
+@bay("buttress with a gablet", w=2.4, h=4.4, y=2.0, dist=4.2)
+def _(b):
+    K.buttress(b.m, b.w, 1.2, [(1.6, .45), (3.0, .3)], gablet=True, mat="cas_lime")
+
+
+@bay("pinnacles", w=2.6, h=.1, dist=4.0, roof=True)
+def _(b):
+    K.pinnacle(b.m, (.7, 0), 8, 2.2, .2)
+    K.pinnacle(b.m, (1.9, 0), 8, 1.6, .16, sides=4, crockets=3)
+
+
+@bay("battlements", w=4.4, h=.1, dist=5.0, roof=True)
+def _(b):
+    K.battlements(b.m, b.w, 8, .9, .6, .55, .3)
+
+
+@bay("arched door, tudor pair", w=2.9, h=3.8, y=1.7, dist=4.0)
+def _(b):
+    K.arched_door(b.m, b.w, 1.45)
+
+
+@bay("arched door, round, one leaf", w=2.4, h=3.4, y=1.5, dist=3.2)
+def _(b):
+    K.arched_door(b.m, b.w, 1.2, 0, 1.1, 2.5, "round", leaves=1, mat="kit_green", lights=.3, label=True, orders=((.08, .07), (.16, .13)))
+
+
+@bay("door bank, two pairs", w=4.8, h=3.4, y=1.4, dist=4.2)
+def _(b):
+    K.door_bank(b.m, b.w, 2.4, "22", opener=True)
+
+
+@bay("door bank s22s, push bars", w=5.4, h=3.2, y=1.4, dist=4.6)
+def _(b):
+    K.door_bank(b.m, b.w, 2.7, "s2s1", mat="kit_alum", handle="bar", style="alum")
+
+
+@bay("frameless doors", w=3.4, h=3.2, y=1.4, dist=3.4)
+def _(b):
+    K.door_bank(b.m, b.w, 1.7, "s2s", mat="kit_steel", style="frameless", handle="rail", width=1.0, height=2.35, transom=.4)
+
+
+@bay("custom panel grids", w=3.4, h=2.8, y=1.2, dist=3.0)
+def _(b):
+    K.door(b.m, b.w, .8, style=K.grid(2, 4), mat="kit_oak", handle="lever")
+    K.door(b.m, b.w, 2.4, style=K.grid(3, 3, lock=0), mat="kit_door_blue", handle="pull")
+
+
+@bay("vestibule", w=5.0, h=3.6, y=1.5, dist=5.4)
+def _(b):
+    K.vestibule(b.m, b.w, 2.5, 1.1)
+
+
+@bay("overhead door, slats", w=3.8, h=3.4, y=1.5, dist=3.8)
+def _(b):
+    K.overhead_door(b.m, b.w, K.Rect(.3, 3.3, 0, 3.0))
+    K.corner_guard(b.m, b.w, .28, 1, stripes="kit_yellow")
+    K.corner_guard(b.m, b.w, 3.32, -1)
+
+
+@bay("overhead door, sectional with lites", w=3.8, h=3.4, y=1.5, dist=3.8)
+def _(b):
+    K.overhead_door(b.m, b.w, K.Rect(.3, 3.3, 0, 3.0), "sectional", mat="kit_white", lites=4)
+
+
+@bay("overhead door, half open; grille", w=5.6, h=3.4, y=1.5, dist=4.6)
+def _(b):
+    K.overhead_door(b.m, b.w, K.Rect(.2, 2.6, 0, 3.0), lift=1.3, mat="kit_alum")
+    K.overhead_door(b.m, b.w, K.Rect(3.0, 5.4, 0, 2.8), "grille", mat="kit_alum")
+
+
+@bay("dock", w=4.4, h=4.4, y=1.9, dist=5.0)
+def _(b):
+    K.dock(b.m, b.w, .5, 3.9, seal=.18, door=K.Rect(1.0, 3.4, 1.15, 3.75))
+    K.overhead_door(b.m, b.w, K.Rect(1.0, 3.4, 1.15, 3.75), "sectional", mat="kit_grey", lites=2, lite_row=2)
+
+
+@bay("garage entry", w=4.6, h=3.6, y=1.6, dist=4.6)
+def _(b):
+    K.overhead_door(b.m, b.w, K.Rect(.6, 4.0, 0, 3.0), "grille", lift=2.4)
+    K.clearance_bar(b.m, b.w, .7, 3.9, 2.45, chains=.3)
+    K.signal(b.m, b.w, 4.3, 2.3)
+    for u, s in ((.58, 1), (4.02, -1)):
+        K.corner_guard(b.m, b.w, u, s, stripes="kit_yellow")
+
+
+@bay("garage bay", w=5.0, h=2.6, y=1.3, dist=4.2)
+def _(b):
+    K.garage_bay(b.m, b.w, K.Rect(.3, 4.7, .5, 1.9), curb=.15)
+
+
+@bay("bollard, hoop, gate, ticket", w=4.0, h=2.2, y=.8, dist=3.6)
+def _(b):
+    K.bollard(b.m, (.3, -.6), band="kit_red")
+    K.bike_hoop(b.m, (1.1, -.5))
+    K.gate_arm(b.m, (1.9, -.4), (1, 0), length=1.8)
+    K.ticket_post(b.m, (3.0, -1.0), (1, 0), island=1.0)
+
+
+@bay("canopy, lamps and rods", w=3.8, h=4.2, y=2.1, dist=4.6)
+def _(b):
+    K.canopy(b.m, b.w, .4, 3.4, 2.7, 1.5, edge="kit_bronze", lamps=3, rods=2)
+
+
+@bay("canopy, bare, marquee panels", w=4.0, h=3.6, y=2.0, dist=4.6)
+def _(b):
+    K.canopy(b.m, b.w, .4, 3.6, 2.5, 1.0, .35, signs=2, soffit="kit_white", lamps=(4, 2))
+
+
+@bay("glass canopy", w=4.6, h=4.2, y=2.1, dist=4.8)
+def _(b):
+    K.glass_canopy(b.m, b.w, .3, 4.3, 2.7)
+
+
+@bay("glass canopy on posts", w=4.0, h=3.6, y=1.8, dist=5.0)
+def _(b):
+    K.glass_canopy(b.m, b.w, .3, 3.7, 2.6, 1.4, ribs=5, rods=False, posts=2, mat="kit_bronze")
+
+
+@bay("slat soffit", w=3.6, h=3.6, y=2.2, dist=3.4)
+def _(b):
+    b.w.box(b.m, "trim_concrete", .3, 3.3, 2.6, 2.9, 0, 1.5, "flr")
+    K.slat_soffit(b.m, b.w, (.3, 3.3, 0, 1.5), 2.6)
+
+
+@bay("slat soffit, a cut corner", w=3.6, h=3.6, y=2.2, dist=3.4)
+def _(b):
+    K.slat_soffit(b.m, b.w, [(.3, 0), (3.3, 0), (3.3, .7), (2.5, 1.5), (.3, 1.5)], 2.6, .14, .09, .04, "kit_alum", along_="o", ends=True)
+
+
+@bay("belts in stones", w=3.2, h=2.6, y=1.3, dist=2.6)
+def _(b):
+    K.moulding(b.m, b.w, K.band_profile(), 1.7)
+    K.moulding(b.m, b.w, K.sill_profile(.09, .07), 1.2, every=1.0)
+    K.moulding(b.m, b.w, K.reeded_profile(), .6, every=2.0)
+
+
+@bay("shop cornice, brick eave", w=3.0, h=3.4, y=2.0, dist=2.9)
+def _(b):
+    K.sweep(b.m, b.w, K.shop_cornice_profile(), "kit_green", 2.2)
+    K.sweep(b.m, b.w, K.brick_eave_profile(), "wall_brick", 2.9)
+    K.gutter(b.m, b.w, 3.22, kind="half", out=.15, size=.12)
+
+
+@bay("ashlar and piers", w=4.0, h=4.2, y=1.8, dist=4.4)
+def _(b):
+    b.w.rect(b.m, "trim_concrete", 0, 4, 0, 4.1, .01)
+    q = K.Rect(1.3, 2.7, .8, 2.9)
+    b.w.rect(b.m, "glass_dark", q.u0, q.u1, q.y0, q.y1, .02)
+    K.ashlar(b.m, b.w.out(.01), .75, 3.25, 0, 4.1, gaps=[q])
+    K.pier(b.m, b.w, .4, 0, 4.0, plinth=.5, course=.5)
+    K.pier(b.m, b.w, 3.6, 0, 3.6, plinth=.5, cap=True)
+
+
+@bay("relieving joint, peaked coping", w=3.0, h=2.4, y=1.2, dist=2.4)
+def _(b):
+    K.relief_joint(b.m, b.w, 1.3)
+    K.coping(b.m, b.w, 2.0, .3, h=.1, peak=.1)
+
+
+@bay("gable copings", w=5.4, h=.1, dist=5.2, roof=True)
+def _(b):
+    p = [(2.5, 8.4), (1.3, 9.5), (.1, 8.4)]
+    b.w.shape(b.m, "wall_brick", [(.1, 8), (2.5, 8)] + p)
+    K.gable_coping(b.m, b.w, p, every=.6)
+    p = [(5.3, 8.4), (4.9, 8.4), (4.9, 8.85), (4.5, 8.85), (4.5, 9.3), (3.7, 9.3), (3.7, 8.85), (3.3, 8.85), (3.3, 8.4), (2.9, 8.4)]
+    b.w.shape(b.m, "wall_brick", [(2.9, 8), (5.3, 8)] + p)
+    K.gable_coping(b.m, b.w, p, kneelers=False)
+
+
+@bay("cornice end, bricked up window", w=3.2, h=3.4, y=1.8, dist=3.2)
+def _(b):
+    p = K.cornice_profile()
+    K.sweep(b.m, b.w.part(0, 2.3), p, "trim_stone", 2.7, ends=(True, False))
+    K.cornice_end(b.m, b.w, 2.3, p, 2.7)
+    K.bricked_up(b.m, b.w, K.Rect(.8, 1.7, .7, 2.2), "chimney")
+
+
+@bay("corner board, corrugated", w=3.0, h=3.0, y=1.5, dist=3.0)
+def _(b):
+    K.corrugated(b.m, b.w, K.Rect(.3, 2.7, .3, 2.7))
+    K.corner_board(b.m, ((-1, 0), (0, 0), (0, 1)), 0, 2.8)
+
+
+@bay("corrugated lying, seams", w=3.6, h=2.8, y=1.4, dist=3.0)
+def _(b):
+    K.corrugated(b.m, b.w, K.Rect(.2, 1.6, .4, 2.4), "kit_bronze", up=False)
+    K.seams(b.m, b.w, K.Rect(1.9, 3.4, .4, 2.4), "copper", .3, laps=1.0)
+
+
+@bay("seams on a slope", w=3.2, h=.1, dist=3.4, roof=True)
+def _(b):
+    K.seams(b.m, b.w.lean(-.8, 8.2), K.Rect(.3, 2.8, 8.2, 9.3))
+
+
+@bay("cladding", w=4.0, h=3.0, y=1.5, dist=3.4)
+def _(b):
+    q = K.Rect(1.4, 2.5, .9, 2.2)
+    b.w.rect(b.m, "glass_dark", q.u0, q.u1, q.y0, q.y1, .002)
+    K.cladding(b.m, b.w, K.Rect(.2, 3.8, .2, 2.8), gaps=[q])
+
+
+@bay("lattice panels", w=3.4, h=2.2, y=1.2, dist=3.1)
+def _(b):
+    K.lattice_panel(b.m, b.w, K.Rect(.2, 1.4, .8, 1.6))
+    K.lattice_panel(b.m, b.w, K.Rect(1.8, 3.2, .8, 1.6), .16, .02, "diamond", "kit_bronze")
+
+
+@bay("ornament: rosette, roundel, oval, boss", w=3.4, h=2.2, y=1.2, dist=3.0)
+def _(b):
+    for k, (kind, kw) in enumerate((("rosette", {}), ("roundel", {}), ("oval", {"ratio": 1.25}), ("rosette", {"petals": 12, "back": "kit_soot"}))):
+        K.ornament(b.m, b.w, .5 + .8 * k, 1.2, .55, kind, **kw)
+
+
+@bay("ornament: shield, cartouche, lozenge, block", w=3.4, h=2.2, y=1.2, dist=3.0)
+def _(b):
+    for k, kind in enumerate(("shield", "cartouche", "lozenge", "block")):
+        K.ornament(b.m, b.w, .5 + .8 * k, 1.2, .6, kind)
+
+
+@bay("ornament: shell, leaves, waves", w=3.4, h=2.2, y=1.2, dist=3.0)
+def _(b):
+    K.ornament(b.m, b.w, .7, 1.3, 1.0, "shell", d=.08)
+    for k in range(4):
+        K.ornament(b.m, b.w, 1.6 + .3 * k, 1.4, .28, "leaf", d=.03)
+    for k in range(5):
+        K.ornament(b.m, b.w, 1.55 + .3 * k, .9, .3, "wave", d=.03)
+
+
+@bay("half-timbering and bargeboard", w=4.4, h=4.6, y=2.4, dist=5.0)
+def _(b):
+    b.w.rect(b.m, "kit_cream", .2, 4.2, .4, 2.9, .003)
+    b.w.shape(b.m, "kit_cream", [(.2, 2.9), (4.2, 2.9), (2.2, 4.3)], .003)
+    K.half_timber(b.m, b.w, K.Rect(.2, 4.2, .4, 2.9), posts=5, gaps=[K.Rect(1.75, 2.65, 1.2, 2.3)])
+    K.bargeboard(b.m, b.w, 0, 4.4, 2.8, 1.6, kind="scallop", drop=.35)
+
+
+@bay("balcony slab, pickets", w=3.4, h=4.4, y=2.6, dist=4.6)
+def _(b):
+    K.balcony(b.m, b.w, .4, 3.0, 2.8)
+
+
+@bay("balcony, stone and iron", w=3.0, h=4.4, y=2.6, dist=4.2)
+def _(b):
+    K.balcony(b.m, b.w, .5, 2.5, 2.8, .6, .2, "stone", "trim_stone", "iron", spears=False)
+
+
+@bay("fire balcony, iron", w=3.4, h=4.4, y=2.6, dist=4.4)
+def _(b):
+    K.balcony(b.m, b.w, .4, 3.0, 2.8, .75, kind="iron", rail="iron")
+
+
+@bay("guard: glass, cable", w=4.0, h=2.0, y=.9, dist=3.0)
+def _(b):
+    K.guard(b.m, b.w, [(.2, 0, .4), (3.2, 0, .4)][:2])
+    K.guard(b.m, b.w, [(3.4, 0, .1), (3.4, 0, 1.2)], "cable")
+
+
+@bay("guard: clamped, mesh", w=4.6, h=2.0, y=.9, dist=3.2)
+def _(b):
+    K.guard(b.m, b.w, [(.2, 0, .5), (2.2, 0, .5)], "clamped", every=1.0)
+    K.guard(b.m, b.w, [(2.5, 0, .5), (4.4, 0, .5)], "mesh")
+
+
+@bay("guard: pickets, panels, down steps", w=4.6, h=2.4, y=1.0, dist=3.4)
+def _(b):
+    K.guard(b.m, b.w, [(.2, .6, .5), (1.2, .6, .5), (2.2, 0, .5)], "picket", every=1.0)
+    K.guard(b.m, b.w, [(2.6, 0, .5), (4.4, 0, .5)], "panel", glass="kit_bronze")
+
+
+@bay("iron gates", w=4.4, h=3.6, y=1.5, dist=4.6)
+def _(b):
+    K.iron_gate(b.m, (2.2, -.9), (1, 0), ajar=12, piers=.5)
+
+
+@bay("railing light, spears by fours", w=3.0, h=1.8, y=.7, dist=2.4)
+def _(b):
+    K.railing(b.m, b.w, [(.2, 0, .5), (2.8, 0, .5)], light=True, spears=True, spear_every=4)
+
+
+@bay("bellied bars, shutters with dogs", w=3.6, h=3.0, y=1.5, dist=3.0)
+def _(b):
+    K.window_bars(b.m, b.w, b.pane(win(.3, 1.2, .5, 1.3)), belly=.12)
+    r = b.pane(win(2.1, 2.9, .8, 2.3))
+    K.shutters(b.m, b.w, r, dogs=True)
+
+
+@bay("engaged balustrade, dentil slots", w=3.0, h=2.6, y=1.3, dist=2.6)
+def _(b):
+    K.balustrade(b.m, b.w, .5, 2.5, .6, h=.65, engaged=True)
+    K.dentils(b.m, b.w, 2.1, slots=True)
+
+
+@bay("flood, bell, reader, plate", w=2.0, h=3.4, y=2.1, dist=2.6)
+def _(b):
+    K.flood(b.m, b.w, 1.0, 2.7)
+    for k, kind in enumerate(("bell", "reader", "plate")):
+        K.bell_push(b.m, b.w, .7 + .3 * k, 1.3, kind=kind)
+
+
+@bay("sleeve grille, display case", w=2.8, h=2.6, y=1.3, dist=2.2)
+def _(b):
+    K.sleeve_grille(b.m, b.w, K.Rect(.3, .95, .5, .92))
+    K.display_case(b.m, b.w, K.Rect(1.5, 2.25, .7, 2.05))
+
+
+@bay("scraper, grating, cellar light", w=3.6, h=1.6, y=.3, dist=2.6)
+def _(b):
+    K.boot_scraper(b.m, b.w, .3)
+    K.grating(b.m, b.w, .7, 2.1)
+    K.grating(b.m, b.w, 2.4, 3.3, kind="lens")
+
+
+@bay("cellar doors", w=2.6, h=2.2, y=.8, dist=3.2)
+def _(b):
+    K.cellar_bulkhead(b.m, b.w, 1.3)
+
+
+@bay("cheek walls", w=2.6, h=2.2, y=.6, dist=3.0)
+def _(b):
+    K.steps(b.m, b.w, .5, 2.1, .72, 4)
+    for u in (.35, 2.25):
+        b.w.bracket(b.m, "wall_brick", [(0, 0), (1.3, 0), (1.3, .1), (.4, .75), (0, .75)], u - .15, u + .15)
+        K.cheek_coping(b.m, b.w, u, [(0, .75), (.4, .75), (1.3, .1)])
+
+
+@bay("flagpole, banner", w=3.0, h=5.4, y=3.2, dist=5.0)
+def _(b):
+    K.flagpole(b.m, b.w, .8, 3.0, 2.4, banner="kit_canvas_blue", banner_size=(.9, 2.0))
+    K.flagpole(b.m, b.w, 2.3, 4.6, rake=0, banner="kit_canvas_red", banner_size=(.6, 2.2))
+
+
+@bay("vine", w=3.0, h=3.0, y=1.4, dist=2.6)
+def _(b):
+    K.vine(b.m, b.w, K.Rect(.2, 2.6, 0, 2.0), clear=[K.Rect(1.3, 1.9, .9, 1.6)])
+
+
+@bay("planting", w=3.0, h=1.6, y=.4, dist=2.6)
+def _(b):
+    K.planting(b.m, b.w.part(.5, 2.5))
+
+
+@bay("spiders, lattice", w=3.0, h=3.4, y=1.6, dist=3.2)
+def _(b):
+    for u in (.4, 1.4):
+        for y in (.8, 2.0):
+            K.spider(b.m, b.w, (u, y, .02))
+    K.lattice(b.m, b.w, (2.4, 0, .4), (2.4, 3.2, .4), .3)
+
+
+@bay("cresting", w=3.2, h=.1, dist=3.2, roof=True)
+def _(b):
+    for k, kind in enumerate(("leaf", "spike", "loop")):
+        K.cresting(b.m, [(.1, -.6 + .7 * k), (3.1, -.6 + .7 * k)], 8, kind=kind, pitch=.4 if k else .55, mat="copper" if not k else "kit_iron", ends=.5 if k == 0 else None)
+
+
+@bay("turret roofs", w=6.4, h=.1, dist=6.4, roof=True)
+def _(b):
+    K.turret_roof(b.m, (1.4, 0), 1.3, 8.4, 10.9)
+    K.turret_roof(b.m, (4.8, 0), 1.3, 8.4, 10.4, sides=18, bell=.12, eave_mat="kit_white")
+
+
+@bay("dome", w=6.0, h=.1, dist=6.0, roof=True)
+def _(b):
+    K.dome_ribs(b.m, (3.0, 0), 2.6, 8, 1.4, ribs=28, shell="copper")
+
+
+@bay("dormers: gable, shed", w=5.0, h=.1, dist=4.6, roof=True)
+def _(b):
+    K.dormer(b.m, b.w, 1.2, 8.1)
+    K.dormer(b.m, b.w, 3.7, 8.1, 1.6, 1.4, roof="shed", rise=.4, kind="casement", mat="kit_green")
+
+
+@bay("dormers: round, pediment, flat", w=6.0, h=.1, dist=5.0, roof=True)
+def _(b):
+    K.dormer(b.m, b.w, 1.0, 8.1, 1.2, 1.5, roof="round", rise=.3)
+    K.dormer(b.m, b.w, 3.0, 8.1, 1.2, 1.5, roof="pediment", rise=.4)
+    K.dormer(b.m, b.w, 5.0, 8.1, 1.2, 1.5, roof="flat", mat="copper")
+
+
+@bay("exhaust risers, flues", w=6.4, h=.1, dist=5.6, roof=True)
+def _(b):
+    K.exhaust_riser(b.m, (.6, 0), (1, 0), 8)
+    K.exhaust_riser(b.m, (1.9, 0), (1, 0), 8, cap="rain")
+    K.stack_row(b.m, (4.6, 0), (1, 0), 8)
+
+
+@bay("lab fans", w=5.4, h=.1, dist=8.0, roof=True)
+def _(b):
+    K.lab_fan(b.m, (.9, 0), (1, 0), 8)
+    K.lab_fan(b.m, (3.6, 0), (1, 0), 8, stacks=2)
+
+
+@bay("air handler", w=7.0, h=.1, dist=6.4, roof=True)
+def _(b):
+    K.air_handler(b.m, (3.5, 0), (1, 0), 8)
+
+
+@bay("cooling tower", w=5.4, h=.1, dist=6.0, roof=True)
+def _(b):
+    K.cooling_tower(b.m, (2.7, 0), (1, 0), 8, cells=2)
+
+
 # ---- building, counting ----------------------------------------------------------------------
 
 def counted(log):
@@ -567,7 +1136,7 @@ def triangles(m):
     return sum(len(p.idx) for p in m.prims.values()) // 3
 
 
-def build(gen, only=""):
+def build(gen, only="", first=0):
     colour = {m["name"]: tuple(c / 255 for c in m["color"]) for m in gen.MATERIALS}
     colour["wall_brick"] = (.56, .33, .27)
     log = []
@@ -576,7 +1145,7 @@ def build(gen, only=""):
     out, blob, costs, bad = [], bytearray(), [], []
     import array
     import math
-    for i, b in enumerate(q for q in BAYS if only in q["name"]):
+    for i, b in enumerate(q for k, q in enumerate(BAYS) if k >= first and any(t in q["name"] for t in only.split("|"))):
         rec = {k: b[k] for k in ("name", "w", "h", "y", "dist", "roof", "side")}
         rec["tris"], rec["at"], logs = [], [], []
         for e in (2, 1, 0):
@@ -657,7 +1226,7 @@ SHOOT = """const { chromium } = require('playwright'); const [port, out, e, view
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const p = await b.newPage({ viewport: { width: 640, height: 520 } });
 p.on('pageerror', (x) => console.log('page error:', x.message)); p.on('console', (x) => { if (x.type() === 'error') console.log('console:', x.text()); });
 await p.goto(`http://127.0.0.1:${port}/`); await p.waitForFunction(() => document.title === 'ready', null, { timeout: 60000 }); const bays = await p.evaluate(() => window.bays.map((q) => q.name));
-for (let i = 0; i < bays.length; i++) for (const v of views.split(',')) { const bad = await p.evaluate(([i, e, v]) => window.show(i, e, v), [i, 2 - Number(e), v]); if (bad > 2) console.log(`behind: ${bays[i]} (${v}): ${bad} pixels`); await p.screenshot({ path: `${out}/${String(i).padStart(2, '0')}-${v}.png` }); }
+for (let i = 0; i < bays.length; i++) for (const v of views.split(',')) { const bad = await p.evaluate(([i, e, v]) => window.show(i, e, v), [i, 2 - Number(e), v]); if (bad > 2) console.log(`behind: ${bays[i]} (${v}): ${bad} pixels`); await p.screenshot({ path: `${out}/${String(i).padStart(3, '0')}-${v}.png` }); }
 await b.close(); })().catch((x) => { console.error(x); process.exit(1); });"""
 
 
@@ -685,7 +1254,8 @@ def main():
     ap.add_argument("outdir", nargs="?", default=str(pathlib.Path(tempfile.gettempdir()) / "closeup-gallery"))
     ap.add_argument("--shoot", action="store_true")
     ap.add_argument("--serve", action="store_true")
-    ap.add_argument("--only", default="")
+    ap.add_argument("--only", default="", help="bays whose name has this text; several: a|b")
+    ap.add_argument("--first", type=int, default=0, help="leave out the bays before this one")
     ap.add_argument("--effort", default="2")
     ap.add_argument("--views", default="front,rake")
     a = ap.parse_args()
@@ -695,7 +1265,7 @@ def main():
     import make_building_models as gen
     book = gen.CLOSEUP.gallery      # the copy of this module the generator loaded
     book.K = K = gen.CLOSEUP.kit
-    bays, blob, costs, bad = book.build(gen, a.only)
+    bays, blob, costs, bad = book.build(gen, a.only, a.first)
     out = pathlib.Path(a.outdir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "scene.json").write_text(json.dumps(bays))
@@ -710,10 +1280,10 @@ def main():
         s = serve(out, root / "node_modules/three/build")
         port = s.server_address[1]
         if a.shoot:
-            for old in out.glob("[0-9][0-9]-*.png"):
+            for old in out.glob("[0-9][0-9][0-9]-*.png"):
                 old.unlink()
             subprocess.run(["node", "-e", SHOOT, str(port), str(out), a.effort, a.views], check=True)
-            shots = sorted(out.glob("[0-9][0-9]-*.png"))
+            shots = sorted(out.glob("[0-9][0-9][0-9]-*.png"))
             for k in range(0, len(shots), 12):
                 subprocess.run(["montage", *map(str, shots[k:k + 12]), "-tile", "4x3", "-geometry", "480x390+3+3", str(out / f"sheet-{k // 12:02d}.jpg")], check=False)
         if a.serve:
