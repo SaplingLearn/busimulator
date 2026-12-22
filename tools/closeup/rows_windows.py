@@ -199,7 +199,7 @@ def _far(far, w, r, d, kind, k, ears, sill=True):
 
 def _upper(c, w, s, r, d, kind, trim, front):
     """A window out of reach, third storey and up: casing, meeting rail, sill and head without what only a hand would find."""
-    op, sash, x = r.opening, d["sash"], .08 if front else .07
+    op, sash, x = r.opening, d["sash"], .08
     if front or r.y0 < 7:
         K.casing(c, w, r, sash, effort=0)
     else:                                                          # a flat frame: nobody comes nearer than 8 m
@@ -222,7 +222,7 @@ def _upper(c, w, s, r, d, kind, trim, front):
         if kind in ("key", "brick_key") and front:
             K.keystone(c, w, r.u, op.y1 - .02, op.y1 + h + .04, trim, .135, .036, .065, 0)
     else:
-        w.box(c, s.brick() if brick else trim, op.u0 - x, op.u1 + x, op.y1, op.y1 + h, 0, .03 if brick else .065, sides)
+        w.box(c, s.brick() if brick else trim, op.u0 - .12, op.u1 + .12, op.y1, op.y1 + h, 0, .03 if brick else .065, sides)
 
 
 def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, near=False):
