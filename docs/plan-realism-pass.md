@@ -37,11 +37,12 @@ previous pass: its rules on windows, paint and light still hold where this file 
 - Nobody walks into the close tier's pieces, so nothing on it stands out more than 0.3 m from the
   wall below 2.2 m. Anything bigger is a real object: put it on `mesh` and keep doorways, sidewalks
   and mapped footways clear.
-- Triangles, whole campus: about 2.2 million on `mesh.close` (its file at most 8 MB), because only the nearest few
-  buildings are ever drawn. Each area has its own allowance (in its brief). What counts per view is
-  how much stands within 50 m of one spot: keep any single 25 m x 25 m x full-height cell under
-  40,000 close triangles, and prefer street fronts, the ground floor and the first floor, then upper
-  floors, then sides. Nothing on party walls or yards nobody can reach.
+- Triangles, whole campus: up to about 4.5 million on `mesh.close` (its file at most 8 MB; 2.2 million
+  measured 2.0 MB), because only the nearest few buildings are ever drawn. Each area has its own
+  allowance (in its brief). What counts per view is how much stands within 50 m of one spot: keep
+  any single 25 m x 25 m x full-height cell under 60,000 close triangles, and prefer street fronts,
+  the ground floor and the first floor, then upper floors, then sides. Nothing on party walls or
+  yards nobody can reach.
 
 ## Definition of done, for every building
 
