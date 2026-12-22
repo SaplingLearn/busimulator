@@ -44,6 +44,8 @@ export const WALK_SPEED = 3;       // m/s
 export const RUN_SPEED = 6;        // m/s, with Shift
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
+export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
+                                   // player from below and are hopped down from above
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
 const DECEL = 40;                  // m/s^2 back to rest once the keys are released
 const TURN_RATE = 14;              // 1/s: how fast the body swings round to face its motion
@@ -128,7 +130,8 @@ function buildCapsule() {
  *             setCharacter(name: string): Promise<boolean>, nextCharacter(): Promise<boolean>,
  *             characterReady: Promise<boolean> }}
  */
-export function createPlayer({ scene, camera, domElement, collision }) {
+export function createPlayer({ scene, camera, domElement, collision: world }) {
+  const collision = world.forPlayer ?? world; // with the trees, lamps, posts and railings (src/street-solids.js)
   const doc = domElement.ownerDocument;
   const win = doc.defaultView;
 
@@ -149,6 +152,7 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
+  let groundAt = null;             // (x, z) -> height of the ground (platforms, steps), from setGround()
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
@@ -221,6 +225,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   domElement.addEventListener('contextmenu', onContextMenu);
 
   // ---- movement --------------------------------------------------------------------------------
+  /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
+  const stepOk = (x, z) => groundAt(x, z) - groundAt(pos.x, pos.z) <= STEP_UP;
   /** Move the collision circle by (dx, dz) in steps of at most half a radius, so a long frame cannot tunnel. */
   function moveBy(dx, dz) {
     const dist = Math.hypot(dx, dz);
@@ -229,6 +235,18 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     let hit = false;
     for (let i = 0; i < steps; i++) {
       const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, 0, PLAYER_HEIGHT); // 2D: as from the street
+      if (groundAt && !stepOk(r.x, r.z)) {
+        // the face of a platform: along it if there is a way, never up it
+        hit = true;
+        let bx = pos.x, bz = pos.z, bd = 1e-6;
+        for (let k = 0; k < 2; k++) {
+          const q = collision.resolve(k ? pos.x : r.x, k ? r.z : pos.z, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+          const d = Math.abs(q.x - pos.x) + Math.abs(q.z - pos.z);
+          if (d > bd && d < PLAYER_RADIUS && stepOk(q.x, q.z)) { bd = d; bx = q.x; bz = q.z; }
+        }
+        pos.x = bx; pos.z = bz;
+        continue;
+      }
       pos.x = r.x; pos.z = r.z;
       if (r.hit) hit = true;
     }
@@ -563,9 +581,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   }
 
   // ---- api -------------------------------------------------------------------------------------
-  // The height of the ground under the player (platforms, steps), from setGround(); eased so a
-  // kerb or a ramp never pops.
-  let groundAt = null;
+  // The height of the ground under the player (groundAt, from setGround()) is eased, so a kerb or a
+  // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
     if (!groundAt) return;

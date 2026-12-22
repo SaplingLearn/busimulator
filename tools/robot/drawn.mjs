@@ -97,12 +97,12 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   const isDoor = (n) => DOOR.test(n) && !NOT_DOOR.test(n);
   const mats = materialNames(glb);
   const PLANT = /shrub|vine|grass|seat_green/i;
-  readGlbTriangles(glb).forEach((p, i) => geometry(idOf(PLANT.test(mats[i]) ? 'planting' : 'building'), p.pos, p.idx, null, 0, Infinity, isDoor(mats[i] ?? '')));
+  readGlbTriangles(glb).forEach((p, i) => geometry(idOf(PLANT.test(mats[i]) ? 'planting' : process.env.ROBOT_MATS ? 'main-' + mats[i] : 'building'), p.pos, p.idx, null, 0, Infinity, isDoor(mats[i] ?? '')));
   const { decodeDetail } = await src('buildings.js');
   const df = path.join(PUBLIC, 'models/buildings-charles-river-detail.bin');
   if (fs.existsSync(df)) {
     let bytes = fs.readFileSync(df); if (bytes[0] === 0x1f) bytes = zlib.gunzipSync(bytes);
-    for (const m of decodeDetail(new Uint8Array(bytes), null).children) geometry(idOf('building-detail'), m.geometry.attributes.position.array, m.geometry.index.array, null, 0, Infinity, isDoor(m.name));
+    for (const m of decodeDetail(new Uint8Array(bytes), null).children) geometry(idOf(process.env.ROBOT_MATS ? m.name : 'building-detail'), m.geometry.attributes.position.array, m.geometry.index.array, null, 0, Infinity, isDoor(m.name));
   }
   // ---- props -----------------------------------------------------------------------------------------
   const { toWorld } = await src('frame.js');
@@ -147,7 +147,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   // ---- the Green Line: everything but the trains and the wires --------------------------------------------
   transit.group.traverse((o) => {
     if (!o.isMesh || /train/i.test(o.name)) return;
-    if (o.chunks) batch(o, (k) => (/wire/.test(k) ? null : /pole/.test(k) ? 'trolley pole' : 'station or track fence'));
+    if (o.chunks) batch(o, (k) => (/wire/.test(k) ? null : /pole/.test(k) ? 'trolley pole' : process.env.ROBOT_MATS ? 't-' + o.name + '-' + k : 'station or track fence'));
     else if (!o.isInstancedMesh && !o.isBatchedMesh) mesh('station or track fence', o);
   });
 

@@ -87,7 +87,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (hits.drawn >= 0) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
     const g = w.groundY(x, z) - g0;
-    if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find('high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
+    if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
     return d;
   }
   /** shaking on the spot: a lot of way, no progress, over one second with the same key held */

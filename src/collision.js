@@ -208,7 +208,7 @@ export function readGlbTriangles(data, opts = {}) {
  * building outline; a segment is dropped when every sample along it is covered.
  * Returns [{ ax, az, bx, bz, base, top }].
  */
-function glbWallSegments(data, covered) {
+function glbWallSegments(data, covered, minTop = GLB_STEP_UP) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
   const segs = new Map();
   const P = new Float64Array(9), poly = [], tmp = [];
   const clip = (src, dst, y, keepAbove) => {
@@ -224,11 +224,11 @@ function glbWallSegments(data, covered) {
       }
     }
   };
-  for (const { pos, idx } of readGlbTriangles(data)) {
-    for (let t = 0; t < idx.length; t += 3) {
-      for (let k = 0; k < 3; k++) { const o = idx[t + k] * 3; P[k * 3] = pos[o]; P[k * 3 + 1] = pos[o + 1]; P[k * 3 + 2] = pos[o + 2]; }
+  for (const { pos, idx } of Array.isArray(data) ? data : readGlbTriangles(data)) {
+    for (let t = 0, n = idx ? idx.length : pos.length / 3; t < n; t += 3) {
+      for (let k = 0; k < 3; k++) { const o = (idx ? idx[t + k] : t + k) * 3; P[k * 3] = pos[o]; P[k * 3 + 1] = pos[o + 1]; P[k * 3 + 2] = pos[o + 2]; }
       const yMin = Math.min(P[1], P[4], P[7]), yMax = Math.max(P[1], P[4], P[7]);
-      if (yMax <= GLB_STEP_UP || yMin >= GLB_HEAD) continue;
+      if (yMax <= minTop || yMin >= GLB_HEAD) continue;
       const ux = P[3] - P[0], uy = P[4] - P[1], uz = P[5] - P[2];
       const vx = P[6] - P[0], vy = P[7] - P[1], vz = P[8] - P[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -480,7 +480,11 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   }
   indexNew();
 
-  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY;
+  // Solids marked `extra` (trees, lamps, posts, railings: src/street-solids.js) stop the player and
+  // nobody else: walkers are routed on the walk network and are not steered round them. The calls
+  // of `forPlayer` (below) switch them on for their own duration.
+  let extras = false;
+  const blocks = (s, feetY, headY) => s.top > feetY && s.base < headY && (extras || !s.extra);
 
   /**
    * Signed distance from (x, z) to the nearest blocking surface within `reach`: the padded
@@ -502,12 +506,10 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     return best <= reach ? best : Infinity;
   }
 
-  // ---- what the glb draws outside the outlines ---------------------------------------------------
-  // (Baked segments went through this same code at bake time, against the same solids, so they
-  // are added as they are.)
-  if (USE_GLB_DETAIL && (glb || glbSegments)) {
+  /** (x, z) -> is what is drawn there already stopped by a solid (within WALL_OUT + GLB_COVER of an outline)? */
+  function coveredBy() {
     const cover = WALL_OUT + GLB_COVER;
-    const covered = (x, z) => {
+    return (x, z) => {
       const ids = query(x - cover, z - cover, x + cover, z + cover);
       for (let k = 0; k < ids.length; k++) {
         const s = solids[ids[k]];
@@ -519,6 +521,13 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
       }
       return false;
     };
+  }
+
+  // ---- what the glb draws outside the outlines ---------------------------------------------------
+  // (Baked segments went through this same code at bake time, against the same solids, so they
+  // are added as they are.)
+  if (USE_GLB_DETAIL && (glb || glbSegments)) {
+    const covered = coveredBy();
     for (const g of glb ? glbWallSegments(glb, covered) : glbSegments) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;
@@ -750,21 +759,49 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    * Thin walls added after the build, e.g. src/transit.js's shelter windscreens and platform back
    * fences: [{ ax, az, bx, bz, base?, top, name? }] in world metres. They stop the player and are
    * not baked (they come from ground.json, not from the bake inputs). Returns how many were added.
+   * w.pad: extra clearance round the segment (a post is a short segment with its radius as pad, at
+   * most WALL_OUT). opts.extra: only the player is stopped (see `extras`).
    */
-  function addWalls(walls, kind = 'wall') {
+  function addWalls(walls, kind = 'wall', { extra = false } = {}) {
     let n = 0;
     for (const w of walls) {
-      if (addSolid(Float64Array.of(w.ax, w.az, w.bx, w.bz), w.base ?? 0, w.top, null, w.name ?? null, kind, { open: true })) n++;
+      if (addSolid(Float64Array.of(w.ax, w.az, w.bx, w.bz), w.base ?? 0, w.top, null, w.name ?? null, kind, { open: true, pad: Math.min(w.pad ?? 0, WALL_OUT), extra })) n++;
     }
     indexNew();
     stats.walls = (stats.walls ?? 0) + n;
     return n;
   }
 
+  /**
+   * Walls for something that is drawn and has no walls yet: every near-vertical face at body height
+   * in `list` ([{ pos, idx|null }], world metres) that no solid covers, as for the buildings' glb.
+   * minTop: leave out faces that end below this height. For the player only.
+   */
+  function addDrawn(list, kind, name = kind, minTop = GLB_STEP_UP) {
+    extras = true;
+    let segs;
+    try { segs = glbWallSegments(list, coveredBy(), minTop); } finally { extras = false; }
+    return addWalls(segs.map((g) => ({ ...g, base: Math.max(0, g.base), name })), kind, { extra: true });
+  }
+
+  /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
+  const on = (v) => { extras = false; return v; };
+  const forPlayer = {
+    bounds, spawn, pointInSolid,
+    resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feetY, headY)); },
+    move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
+    isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feetY, headY)); },
+    findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feetY, headY)); },
+    clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feetY, headY, reach)); },
+    solidAt(x, z, feetY, headY) { extras = true; return on(solidAt(x, z, feetY, headY)); },
+  };
+
   return {
     resolve,
     bounds,
     addWalls,
+    addDrawn,
+    forPlayer,
     /** main.js passes the ground's rectangle here; the player is clamped inside it. */
     setBounds(b) {
       bounds.minX = b.minX; bounds.maxX = b.maxX; bounds.minZ = b.minZ; bounds.maxZ = b.maxZ;

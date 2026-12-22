@@ -115,7 +115,7 @@ export function cutOff(w, reach) {
 export function invisibleWalls(w, D, reach, edges, add) {
   const R = w.RADIUS, H = w.HEIGHT, col = w.collision;
   for (const e of edges) {
-    if (e.s.kind === 'river') continue;                       // the water is drawn; it is the reason
+    if (e.s.kind === 'river' || e.s.name === 'water') continue; // the water is drawn; it is the reason
     const L = hyp(e.bx - e.ax, e.bz - e.az); if (L < 0.02) continue;
     const nx = -(e.bz - e.az) / L, nz = (e.bx - e.ax) / L, n = Math.max(1, Math.round(L / 0.5));
     for (let k = 0; k < n; k++) for (const sd of [1, -1]) {
@@ -207,7 +207,7 @@ export function highSteps(w, reach, j0, j1, add) {
       for (const [o, dx, dz] of [[i ? row[i - 1] : NaN, -RES, 0], [prev ? prev[i] : NaN, 0, -RES]]) {
         if (!(Math.abs(y - o) > MAX_STEP + 0.005)) continue;
         const q = profile(w, X(i), Z(j), X(i) + dx, Z(j) + dz, 0.02);
-        if (Math.abs(q.step) > MAX_STEP + 0.005) add({ kind: 'high step', x: q.x, z: q.z, dir: headingDeg(dx, dz), size: RES, much: Math.abs(q.step), touch: `step of ${Math.abs(q.step).toFixed(2)} m`, how: 'static: ground height' });
+        if (Math.abs(q.step) > MAX_STEP + 0.005) add({ kind: Math.abs(q.step) > w.STEP_UP ? 'edge' : 'high step', x: q.x, z: q.z, dir: headingDeg(dx, dz), size: RES, much: Math.abs(q.step), touch: `step of ${Math.abs(q.step).toFixed(2)} m`, how: 'static: ground height' });
       }
     }
     prev = row;

@@ -21,6 +21,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -176,6 +177,7 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
+await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion

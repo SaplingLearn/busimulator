@@ -20,6 +20,7 @@ export const KINDS = {
   'walks on water': [66, 'Walks on water', 'water the player can walk on'],
   'walk-through': [60, 'Drawn but not solid', 'the player walks through something drawn'],
   'high step': [58, 'Step too high', 'one step changes the height by more than 0.20 m'],
+  edge: [8, 'Edge to hop down', 'an edge higher than a step: the player can hop down from it, not up onto it'],
   'crossing without ramp': [55, 'Crossing without a ramp', 'a kerb is left on the line people walk'],
   shaking: [50, 'Shaking', 'the player jitters on the spot between two things'],
   stuck: [40, 'Stuck on a path', 'going along a mapped path, no progress for 3.5 s even when trying both sides'],
@@ -27,7 +28,7 @@ export const KINDS = {
   'cut off': [5, 'Cut off', 'open ground that no route reaches'],
 };
 export const WORST = new Set(['trapped', 'thrown', 'slipped through', 'walks on air', 'bike inside a wall']);
-const REACH = { 'walk-through': 1.6, 'invisible wall': 3, 'high step': 3, 'walks on water': 12, 'walks on air': 6, stuck: 2, shaking: 1.5, 'path blocked': 3, 'path pinched': 3, 'door out of reach': 1.5 };
+const REACH = { edge: 6, 'walk-through': 1.6, 'invisible wall': 3, 'high step': 3, 'walks on water': 12, 'walks on air': 6, stuck: 2, shaking: 1.5, 'path blocked': 3, 'path pinched': 3, 'door out of reach': 1.5 };
 
 /** Findings of one kind (and one touched thing, for walk-throughs) at one spot become one place. */
 export function join(all, w) {

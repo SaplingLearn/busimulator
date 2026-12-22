@@ -26,8 +26,8 @@
 // refs/survey/b5/03-gathering-places.md (BU Beach trees planted in the 1970s, mature; Leventhal
 // plaza red maple and honey locust; lawn species NOT RESOLVED). No species anywhere is resolved,
 // so the four forms are generic types (ESTIMATE), not species.
-// Trunks do not collide (they never have: collision.js knows buildings, props and transit walls
-// only), and nothing here is solid. Bay State Rd has no mapped trees in ground.json and the
+// Trunks, lawn fences and hedges stop the player through src/street-solids.js; nothing else here is
+// solid. Bay State Rd has no mapped trees in ground.json and the
 // survey says nothing about its planting, so none are added there.
 
 import * as THREE from 'three';
@@ -405,6 +405,7 @@ export function createTreesLandscape(ctx) {
   // groups: x, y, z, radius (sphere), kind, first piece, piece count, triangles
   const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [];
   const KIND_TREE = 0, KIND_PIT = 1, KIND_LAND = 2;
+  const solid = []; // what of it stops the player (src/street-solids.js): the lawn fences and hedges
   const counts = { trees: 0, pits: 0, kerbM: 0, fenceM: 0, hedges: 0, rows: 0, shrubs: 0, beds: 0, at: [] };
 
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), tv = new THREE.Vector3();
@@ -604,6 +605,7 @@ export function createTreesLandscape(ctx) {
         put(TPL.post, fx0, 0, fz0, Math.atan2(nx, nz), 0.05, 0.62, 0.05, fenceRGB);
         put(TPL.post, (fx0 + fx1) / 2, 0, (fz0 + fz1) / 2, Math.atan2(nx, nz), 0.035, 0.6, 0.035, fenceRGB);
         counts.fenceM += Math.hypot(bx - ax, bz - az);
+        solid.push({ ax: fx0, az: fz0, bx: fx1, bz: fz1, top: 0.62, pad: 0.03, name: 'lawn fence' });
       }
       endGroup(mx, 0.3, mz, Math.hypot(bx - ax, bz - az) / 2 + 0.5);
     });
@@ -707,6 +709,7 @@ export function createTreesLandscape(ctx) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);
             counts.hedges++;
+            solid.push({ ax: x0, az: z0, bx: x1, bz: z1, top: h, pad: 0.3, name: 'hedge' });
             if (counts.at.length < 12) counts.at.push([+x0.toFixed(1), +z0.toFixed(1), 'hedge']);
           } else {
             counts.rows++;
@@ -932,6 +935,7 @@ export function createTreesLandscape(ctx) {
   return {
     mesh,
     counts,
+    solid,
     update(dt, ctx2) {
       const cam = ctx2.camera;
       camPos.setFromMatrixPosition(cam.matrixWorld);

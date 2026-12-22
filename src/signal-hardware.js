@@ -269,5 +269,6 @@ export function createSignalHardware(ctx) {
     drawCalls: () => (boxMesh.count > 0) + (headMesh.count > 0) + (pedMesh.count > 0),
     meshes: [boxMesh, headMesh, pedMesh],
     poles,
+    posts: [...peds.filter((_, k) => !pedPost[k]), ...bikes], // the short posts of their own (x, z)
   };
 }
