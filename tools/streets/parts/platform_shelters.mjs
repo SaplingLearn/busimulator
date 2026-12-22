@@ -5,7 +5,7 @@ import { tramLine, D } from '../line.mjs';
 
 export const id = 'platform_shelters';
 export const order = 82;
-export const budget = 2500;
+export const budget = 2000;
 export const materials = {
   platform_shelters_red: { color: 0xc0392b, kind: 'paint', vary: 0.04 }, platform_shelters_white: { color: 0xe9eae6, kind: 'paint', vary: 0.02 },
   platform_shelters_dark: { color: 0x1f2123, kind: 'paint', vary: 0.02 }, platform_shelters_green: { color: 0x3e6b4f, kind: 'paint', vary: 0.03 },
@@ -25,10 +25,10 @@ export function build(S, out) {
       const post = back - 0.5, screen = post + 0.12;
       for (const a of [-half, -half / 3, half / 3, half]) {
         at(a, post, 0, (o) => base(o, RED, 0.3));
-        at(a, post, 2.12, (o) => { box(o, RED, 0.18, 0.2, 0.014, { bevel: 0, open: '', at: [0, 0, -0.088] }); for (const y of [0.05, 0.15]) for (const x of [-0.05, 0.05]) bolt(o, 0.013, { mat: RED, kind: 'dome', at: [x, y, -0.095], turn: [-Math.PI / 2, 0, 0] }); });
+        at(a, post, 2.12, (o) => { box(o, RED, 0.18, 0.2, 0.014, { bevel: 0, open: '', at: [0, 0, -0.088] }); for (const [x, y] of [[-0.05, 0.05], [0.05, 0.15]]) bolt(o, 0.013, { mat: RED, kind: 'dome', at: [x, y, -0.095], turn: [-Math.PI / 2, 0, 0] }); });
       }
       // clips that hold the screen's frame to its bars, the dark line of the putty round each light
-      for (let k = 0; k <= 9; k++) at(-half + (2 * half * k) / 9, screen, 0, (o) => { for (const y of [0.35, 0.95, 1.42, 2.02]) box(o, 'galvanised', 0.03, 0.04, 0.1, { bevel: 0, open: '', at: [0, y, 0] }); if (k % 3 === 0) box(o, GREEN, 0.09, 0.012, 0.16, { bevel: 0 }); });
+      for (let k = 0; k <= 9; k++) at(-half + (2 * half * k) / 9, screen, 0, (o) => { for (const y of [0.35, 1.42, 2.02]) box(o, 'galvanised', 0.03, 0.04, 0.1, { bevel: 0, open: '', at: [0, y, 0] }); if (k % 3 === 0) box(o, GREEN, 0.09, 0.012, 0.16, { bevel: 0 }); });
       at(0, post - 0.1, 2.84, (o) => tube(o, 'galvanised', [[-half + 0.1, 0, 0], [half - 0.1, 0, 0]].flatMap((p, i) => (i ? [[0, 0, 0], p] : [p])), 0.013, { n: 6 }));
     } else if (sh.kind === 'canopy') {
       for (const a of [-half + 0.4, half - 0.4]) { at(a, back - 0.4, 0, (o) => base(o, RED, 0.28)); at(a, back - 0.4, 2.55, (o) => { o.quad(RED, [0.006, 0, -0.07], [0.006, 0.27, -0.07], [0.006, 0.27, -0.42], [0.006, 0.25, -0.42]); o.quad(RED, [-0.006, 0.25, -0.42], [-0.006, 0.27, -0.42], [-0.006, 0.27, -0.07], [-0.006, 0, -0.07]); }); }

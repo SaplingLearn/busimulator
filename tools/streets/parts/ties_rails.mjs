@@ -5,7 +5,7 @@ import { tramLine, Y, RAIL, D } from '../line.mjs';
 
 export const id = 'ties_rails';
 export const order = 91;
-export const budget = 2100;
+export const budget = 1900;
 export const materials = {
   ties_rails_steel: { color: 0x54402f, kind: 'iron', vary: 0.12 }, ties_rails_bond: { color: 0x7b4a2c, kind: 'iron', vary: 0.1 },
 };
@@ -24,7 +24,7 @@ export function build(S, out) {
           for (const x of [-0.22, -0.075, 0.075, 0.22]) bolt(o, 0.013, { mat: STEEL, kind: 'square', washer: false, at: [x, 0, 0.03], turn: [Math.PI / 2, 0, 0] });
         });
         // the bond wire, on the side away from the other rail
-        o.put([0, mid - rail - 0.01, 0], [0, r > 0 ? 0 : Math.PI, 0], () => tube(o, 'ties_rails_bond', bend([[-0.38, 0.0, 0.012], [-0.34, -0.02, 0.07], [0.34, -0.02, 0.07], [0.38, 0.0, 0.012]], 0.05, 2), 0.007, { n: 4, caps: '' }));
+        o.put([0, mid - rail - 0.01, 0], [0, r > 0 ? 0 : Math.PI, 0], () => tube(o, 'ties_rails_bond', bend([[-0.38, 0.0, 0.012], [-0.34, -0.02, 0.07], [0.34, -0.02, 0.07], [0.38, 0.0, 0.012]], 0.05, 1), 0.007, { n: 3, caps: '' }));
       }, { tone: 0 });
     }
     // anchors: a spring clip on the rail's foot, hard against every fourth tie

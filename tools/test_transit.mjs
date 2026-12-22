@@ -206,7 +206,7 @@ console.log('\n5. collision');
     const [ax, az] = pt(s, r.side * (H + DIMS.fenceOffset + 2)), [bx, bz] = pt(s, r.side * (H - 0.5));
     if (col.move(ax, az, bx, bz, R).hit) runsClosed++; else if (leaks.length < 6) leaks.push(`${r.kind} ${f1(r.s0)}..${f1(r.s1)} side ${r.side}`);
   }
-  check(runsTried >= 20 && runsClosed === runsTried, 'every fenced or barriered run stops the player', `${runsClosed}/${runsTried} ${leaks.join('; ')}`);
+  check(runsTried >= 10 && runsClosed === runsTried, 'every fenced or barriered run stops the player', `${runsClosed}/${runsTried} ${leaks.join('; ')}`);
   let midTried = 0, midClosed = 0;
   for (const m of L.middle) { midTried++; const s = (m.s0 + m.s1) / 2, [ax, az] = pt(s, 1), [bx, bz] = pt(s, -1); if (col.move(ax, az, bx, bz, R).hit) midClosed++; }
   check(midClosed === midTried, 'the fence between the tracks stops the player', `${midClosed}/${midTried}`);

@@ -35,8 +35,15 @@ vec4 tstones(vec2 p, float d) {
     vec2 g = vec2(float(i), float(j)), o = g + 0.12 + 0.76 * th22(c + g) - f; float k = dot(o, o);
     if (k < a) { b = a; a = k; id = c + g; } else if (k < b) b = k;
   }
-  vec2 r = th22(id + 7.0);
-  return vec4(r.x, smoothstep(0.02, 0.22, sqrt(b) - sqrt(a)), (th22(id + 31.0) - 0.5) * 2.0);
+  // each stone is a lump: its face leans one way and falls off to its sides; the joint is a shadow, not a line
+  vec2 r = th22(id + 7.0), c2 = id + 0.12 + 0.76 * th22(id) - q; float gap = sqrt(b) - sqrt(a);
+  return vec4(r.x, smoothstep(0.0, 0.34 + 0.25 * r.y, gap), (th22(id + 31.0) - 0.5) * 1.5 - c2 * 1.6);
+}
+/** Broken stone in two sizes, the large ones lying on the small. */
+vec4 trubble(vec2 p, float d) {
+  vec4 a = tstones(p, d), b = tstones(p.yx * 1.03 + 3.7, d * 0.52);
+  float on = step(0.42, fract(a.x * 5.71)) * smoothstep(0.10, 0.2, a.y); b.y *= 0.72; b.x *= 0.85;
+  return mix(b, a, on);
 }
 `;
 
@@ -54,10 +61,10 @@ const SURFACE = /* glsl */`
       tc *= 0.86 + 0.28 * far;
       float see = tsee(0.055, tm);
       if (see > 0.0) {
-        vec4 s = tstones(tp, 0.058);
-        vec3 sc = tc * (0.62 + 0.72 * s.x); sc = mix(sc, sc * vec3(1.12, 0.96, 0.82), step(0.72, fract(s.x * 7.3)));
-        sc *= 0.34 + 0.66 * s.y;
-        tc = mix(tc, sc, see); tilt = s.zw * 0.55 * s.y * see;
+        vec4 s = trubble(tp + 0.012 * vec2(tnoise(tp * 31.0), tnoise(tp * 31.0 + 7.0)), 0.062);
+        vec3 sc = tc * (0.66 + 0.74 * s.x); sc = mix(sc, sc * vec3(1.12, 0.96, 0.82), step(0.72, fract(s.x * 7.3)));
+        sc *= 0.24 + 0.86 * s.y; sc *= 0.9 + 0.2 * tnoise(tp * 210.0);
+        tc = mix(tc, sc, see); tilt = s.zw * 0.62 * see;
       }
       float g = tsee(0.2, tm); tc *= 1.0 + g * 0.22 * (tnoise(tp * 9.0) - 0.5);
       float v = abs(tq.y);
@@ -65,10 +72,10 @@ const SURFACE = /* glsl */`
       tc = mix(tc, tc * vec3(0.42, 0.39, 0.36), 0.75 * oil);
       tc = mix(tc, vec3(0.20, 0.115, 0.065) * (0.7 + 0.6 * far), 0.42 * dust);
     } else if (tk == ${TRACK.timber}) {
-      float see = tsee(0.02, tm), g = tnoise(vec2(tq.x * 2.2, tq.y * 95.0)), k = tnoise(vec2(tq.x * 1.1 + 40.0, tq.y * 34.0));
+      float see = tsee(0.02, tm), g = tnoise(vec2(tq.x * 2.2, tq.y * 95.0)), k = tnoise(vec2(tq.x * 1.7 + floor(tq.y / 0.75) * 5.3, tq.y * 88.0));
       tc = mix(tc, vec3(dot(tc, vec3(0.34))) * 1.15, 0.35 + 0.35 * tnoise(vec2(tq.x * 3.0, floor(tq.y / 0.75) * 7.7)));
       tc *= 1.0 + see * (0.55 * (g - 0.5));
-      tc *= 1.0 - 0.72 * see * smoothstep(0.74, 0.84, k) ;
+      tc *= 1.0 - 0.6 * see * smoothstep(0.80, 0.9, k);
       tc *= 1.0 - 0.45 * exp(-pow((abs(vTrack.x) - 0.75) / 0.2, 2.0) * 1.0) * 0.6;
       tilt.y = (g - 0.5) * 0.5 * see;
     } else if (tk == ${TRACK.railTop}) {
@@ -81,7 +88,7 @@ const SURFACE = /* glsl */`
       tc = mix(tc, vec3(0.80, 0.88, 0.95), 0.5 * fr * max(band, 1.0 - see));
     } else if (tk == ${TRACK.rust}) {
       vec2 p = vec2(tq.x, vTrackW.y * 2.0); float a = tnoise(p * 5.0), b = tnoise(p * vec2(38.0, 60.0));
-      tc = mix(tc, vec3(0.27, 0.135, 0.06), 0.25 + 0.3 * a) * (0.72 + 0.5 * mix(0.5, b, tsee(0.02, tm)));
+      tc = mix(tc, vec3(0.20, 0.115, 0.065), 0.12 + 0.3 * a) * (0.72 + 0.5 * mix(0.5, b, tsee(0.02, tm)));
     } else if (tk == ${TRACK.asphalt}) {
       float n = tnoise(tp * 0.8), g = tnoise(tp * 260.0);
       tc *= 0.88 + 0.26 * n;
@@ -100,8 +107,7 @@ const SURFACE = /* glsl */`
         float see = tsee(0.05, tm);
         vec2 c = fract(tq / 0.06) - 0.5; float r = length(c) * 0.06, top = 1.0 - smoothstep(0.0095, 0.0125, r), side = (1.0 - smoothstep(0.0150, 0.0175, r)) - top;
         tc *= mix(1.0, 0.80 + 0.30 * top + 0.05 * side - 0.12 * (1.0 - top - side) * n, see);
-        tilt += -normalize(c + 1e-4).yx * vec2(1.0, 1.0) * 0.0;
-        vec2 j = abs(fract(tq / 0.61 + vec2(0.0, 0.0)) - 0.5) * 0.61; float joint = 1.0 - smoothstep(0.0, 0.006, 0.305 - j.x);
+        vec2 j = abs(fract(tq / 0.61) - 0.5) * 0.61; float joint = 1.0 - smoothstep(0.0, 0.006, 0.305 - j.x);
         tc *= 1.0 - 0.55 * joint * tsee(0.02, tm);
         tc = mix(tc, tc * vec3(0.62, 0.6, 0.58), 0.5 * smoothstep(0.55, 0.8, n));
       }
@@ -112,7 +118,7 @@ const SURFACE = /* glsl */`
       float joint = max(smoothstep(0.478, 0.492, f.x), smoothstep(0.452, 0.482, f.y)); tc *= 1.0 - 0.5 * joint * tsee(0.03, tm);
       tc *= 1.0 + 0.2 * tsee(0.01, tm) * (tnoise(tp * 180.0) - 0.5);
     } else if (tk == ${TRACK.concrete}) {
-      vec2 p = abs(normal.y) > 2.0 ? tp : vec2(tq.x, vTrackW.y + tq.y);
+      vec2 p = vec2(tq.x, vTrackW.y + tq.y);
       tc *= 0.9 + 0.2 * tnoise(p * 1.4) ; tc *= 1.0 + 0.16 * tsee(0.02, tm) * (tnoise(p * 120.0) - 0.5) + 0.1 * tsee(0.15, tm) * (tnoise(p * 13.0) - 0.5);
       tc = mix(tc, tc * vec3(0.72, 0.68, 0.62), 0.55 * smoothstep(0.62, 0.9, tnoise(vec2(tq.x * 3.3, vTrackW.y * 0.7 + 5.0))));
     } else if (tk == ${TRACK.rubber}) {
@@ -130,9 +136,9 @@ const SURFACE = /* glsl */`
       float see = tsee(0.03, tm); tc *= 0.8 + 0.4 * tnoise(tp * 2.7);
       if (see > 0.0) { vec4 s = tstones(tp * mat2(0.8, 0.6, -0.6, 0.8) * vec2(1.0, 2.1), 0.045); tc = mix(tc, tc * (0.45 + 1.0 * s.x) * (0.4 + 0.6 * s.y), see); tilt = s.zw * 0.5 * see; }
     } else if (tk == ${TRACK.leaves}) {
-      vec2 p = vec2(tq.x + vTrackW.x * 0.0, tq.y); vec4 s = tstones(p + 0.02 * tnoise(p * 40.0), 0.05); float see = tsee(0.05, tm);
-      tc *= 0.75 + 0.5 * tnoise(p * 7.0); tc = mix(tc, tc * (0.5 + 0.9 * s.x) * (0.3 + 0.7 * s.y), see);
-      tilt = s.zw * 0.8 * see;
+      vec2 p = tq; vec4 s = trubble(p + 0.03 * vec2(tnoise(p * 23.0), tnoise(p * 23.0 + 5.0)), 0.042); float see = tsee(0.04, tm);
+      tc *= 0.7 + 0.6 * tnoise(p * 6.0); tc *= 0.55 + 0.75 * tnoise(p * 2.3);
+      tc = mix(tc, tc * (0.45 + 1.1 * s.x) * (0.25 + 0.95 * s.y), see); tilt = s.zw * 0.9 * see;
     }
     diffuseColor.rgb = max(tc, 0.0);
     if (dot(tilt, tilt) > 0.0) normal = normalize(normal + (viewMatrix * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);

@@ -117,7 +117,8 @@ export const STOP_DESIGN = {
  * worked out from the layout (`where` in buildTransitLayout). fence: what stands FENCE_OFFSET beyond the track, on
  * both sides or { 1: outbound, [-1]: inbound }; guard: a weathered guard rail in front of it; verge: what covers the ground
  * from the fence to the road's kerb (null: bare paving); middle: the fence between the two tracks.
- * An island between two crossings shorter than ISLAND has no fence, only its kerb.
+ * An island between two crossings shorter than ISLAND has no fence, only its kerb; nor has a piece shorter than STUB
+ * (between a platform's end and the crossing beside it).
  */
 export const EDGE_STRETCHES = [
   { from: 'cut', to: 'bu-east', fence: 'rust', guard: true, verge: 'grass', middle: null },
@@ -128,7 +129,7 @@ export const EDGE_STRETCHES = [
   { from: 'fenceEnd', to: 'lastCrossing', fence: 'jersey', verge: null, middle: null },
   { from: 'lastCrossing', to: 'end', fence: { 1: null, [-1]: 'jersey' }, verge: null, middle: null },
 ];
-const ISLAND = 12;
+const ISLAND = 12, STUB = 6;
 /** Heights, m, and how each fence is made: pickets every `pitch`, `bar` wide, rails, a post every `post`. */
 export const FENCES = {
   rust: { height: 1.35, post: 2.4, pitch: 0.125, bar: 0.02, rails: [0.12, 1.22] },
@@ -617,10 +618,11 @@ export function buildTransitLayout(ground, D = DIMS) {
   const both = (v, side) => (v && typeof v === 'object' ? v[side] : v) ?? null;
   for (const e of EDGE_STRETCHES) {
     for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) {
-      const between = (s, sg) => gapList.some((g) => Math.abs((sg > 0 ? g.s0 : g.s1) - s) < 0.01), island = s1 - s0 < ISLAND && between(s0, -1) && between(s1, 1);
+      const between = (s, sg) => gapList.some((g) => Math.abs((sg > 0 ? g.s0 : g.s1) - s) < 0.01);
+      const island = s1 - s0 < STUB || (s1 - s0 < ISLAND && between(s0, -1) && between(s1, 1));
       for (const side of [1, -1]) {
         const style = island ? null : both(e.fence, side);
-        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: island ? null : e.verge });
+        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: island && s1 - s0 >= STUB ? null : e.verge });
         if (style) barriers.push({ s0, s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
       }
     }

@@ -15,6 +15,8 @@ import { loadParts, bakeParts, cellCounts } from './streets/bake.mjs';
 import { worldQuad } from './streets/builder.mjs';
 import { LAY } from './streets/kit.mjs';
 
+/** Roofs on posts that the map draws as buildings: people walk under them (the bus station's canopy at Kenmore). */
+const OPEN_ROOF = new Set(['way/308329579']);
 const MAX_QUADS = 2_000_000, SHOW = 4;
 const t0 = performance.now(), only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const S = await createSite(), parts = await loadParts(only.length ? only : null), { B, solids } = bakeParts(S, parts);
@@ -49,7 +51,7 @@ for (let q = 0; q < B.n; q++) {
   if (it.slope) for (let k = 0; k < 12; k += 3) w[k + 1] -= it.slope[0] * (w[k] - it.x) + it.slope[1] * (w[k + 2] - it.z); // heights above its own ramp
   for (let k = 0; k < 12; k++) { const a = k % 3; if (w[k] < box[o + a]) box[o + a] = w[k]; if (w[k] > box[o + 3 + a]) box[o + 3 + a] = w[k]; }
   const mx = (w[0] + w[3] + w[6] + w[9]) / 4, mz = (w[2] + w[5] + w[8] + w[11]) / 4;
-  if (w[1] < 2.2 && it.inside === undefined) { const b = S.buildingPoly(mx, mz); if (b && !edgeNear(b, mx, mz, 0.06)) { it.inside = true; fail(it.part, 'inside a building', mx, mz); } }
+  if (w[1] < 2.2 && it.inside === undefined) { const b = S.buildingPoly(mx, mz); if (b && !OPEN_ROOF.has(b.osm) && !edgeNear(b, mx, mz, 0.06)) { it.inside = true; fail(it.part, 'inside a building', mx, mz); } }
   if (B.nrm[q * 3 + 1] > 125 && w[1] - it.y < 0.05) {
     const P = [[w[0], w[2]], [w[3], w[5]], [w[6], w[8]], [w[9], w[11]]], f = { P, y: w[1], q, i, r: Math.max(...P.map((p) => Math.hypot(p[0] - mx, p[1] - mz))), x: mx, z: mz };
     const x0 = Math.floor((mx - f.r) * 2), x1 = Math.floor((mx + f.r) * 2), z0 = Math.floor((mz - f.r) * 2), z1 = Math.floor((mz + f.r) * 2);

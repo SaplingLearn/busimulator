@@ -5,12 +5,12 @@ import { rand } from '../site.mjs';
 
 export const id = 'ballast';
 export const order = 90;
-export const budget = 3800;
+export const budget = 3000;
 export const materials = {
   ballast_grey: { color: 0x85837d, kind: 'stone', vary: 0.1 }, ballast_pale: { color: 0xa19e96, kind: 'stone', vary: 0.1 },
   ballast_dark: { color: 0x5b5955, kind: 'stone', vary: 0.1 }, ballast_brown: { color: 0x7a6755, kind: 'stone', vary: 0.1 },
 };
-const MATS = ['ballast_grey', 'ballast_grey', 'ballast_pale', 'ballast_dark', 'ballast_brown'], VARIANTS = 14, STONES = 9;
+const MATS = ['ballast_grey', 'ballast_grey', 'ballast_pale', 'ballast_dark', 'ballast_brown'], VARIANTS = 14, STONES = 7;
 
 /** One broken stone: three faces meeting in a crooked top. [6] */
 function stone(o, mat, x, y, z, r, a, b) {
@@ -29,7 +29,7 @@ export function build(S, out) {
     for (const side of [1, -1]) {
       const v = Math.floor(rand('ballast', s, side) * VARIANTS), st = T.stop(s), low = st ? 1 : T.edge(s, side)?.verge ? 2 : 0;
       T.put(out, s, side, 0, Y.bed, (o) => {
-        for (let i = 0; i < STONES; i++) {
+        for (let i = 0; i < STONES - (low === 1 ? 2 : 0); i++) {
           const r = (n) => rand('stone', v, i, n), wide = low === 1 ? 1.35 : low === 2 ? 2.25 : 2.0;
           let z = -1.45 + r(1) * (wide + 1.45), x = (r(2) - 0.5) * D.tieSpacing * 0.98;
           if (Math.abs(Math.abs(z) - RAIL) < 0.09) z += 0.19 * Math.sign(z || 1);
