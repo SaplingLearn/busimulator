@@ -15,6 +15,7 @@
 //   groundY(x, z)                                  height of the walkable surface: platforms, the
 //                                                  Marsh Chapel steps, else src/surface.js (road,
 //                                                  sidewalk, ramps; 0 without a surface)
+//   setStairs(fn)                                  fn(x, z): the treads of the campus stairs, added to groundY
 //   kerbClear(x, z)                                metres behind the kerb, negative on the road, at
 //                                                  most 3: where somebody may stand
 //   benches:  [ { x, z, h } ]                      plain benches at the student union plaza
@@ -461,6 +462,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     }
     return false;
   }
+  let stairs = null; // (x, z) -> how high a stair tread stands there (src/street-steps.js), from setStairs()
   function groundY(x, z) {
     for (let k = 0; k < rasters.length; k++) {
       const r = rasters[k];
@@ -471,7 +473,8 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
       break;
     }
     if (x > 70 && x < 100 && z > -62 && z < -48) { const y = stepY(x, z); if (y > 0) return y; }
-    return surface ? surface.surfaceY(x, z) : 0;
+    const y = surface ? surface.surfaceY(x, z) : 0;
+    return stairs && y > -0.005 ? y + stairs(x, z) : y;
   }
 
   // walk edges that cross a roadway: the marked crossings, and the unmarked ones in the data
@@ -860,5 +863,5 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, docks, parked, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, setStairs(fn) { stairs = fn; }, benches, racks, docks, parked, plazaPoint, isNearMain };
 }

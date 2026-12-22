@@ -144,6 +144,10 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     const r = people.racks.object, m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
     for (const k of world.places.racks) geometry(idOf('bike hoop'), r.geometry.attributes.position.array, r.geometry.index?.array ?? null, m4.compose(new THREE.Vector3(k.x, groundY(k.x, k.z), k.z), q.setFromAxisAngle(up, k.h), one).elements);
   }
+  // ---- the street's close tier: what its parts call solid stands for what they draw (tools/check_streets.mjs
+  // fails when a part draws something thick that is not in this list) ----------------------------------------
+  for (const w of world.streetWalls ?? []) geometry(idOf(`street part ${w.name}`), new Float32Array([w.ax, 0, w.az, w.bx, 0, w.bz, w.bx, w.top, w.bz, w.ax, 0, w.az, w.bx, w.top, w.bz, w.ax, w.top, w.az]));
+
   // ---- the Green Line: everything but the trains and the wires --------------------------------------------
   transit.group.traverse((o) => {
     if (!o.isMesh || /train/i.test(o.name)) return;
