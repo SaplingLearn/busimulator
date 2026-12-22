@@ -7,6 +7,7 @@
 export const STREET_KINDS = [
   'plain', 'iron', 'metal', 'paint', 'stone', 'concrete', 'brick', 'wood', 'rubber', 'glass',
   'plastic', 'soil', 'leaf', 'lid', 'tactile', 'dark',
+  'sheeting', // reflective sign sheeting: after dark it gives back a share of its own colour (src/streets.js)
 ];
 
 // color  sRGB, flat (no photo, no lettering)
@@ -40,13 +41,13 @@ export const STREET_MATERIALS = {
   // street lamps other than the black ones, and sign sheeting (src/street-signs.js SIGN_COLORS)
   lamp_steel: { color: 0xb9b8b6, kind: 'metal', vary: 0.04 },
   lamp_stone: { color: 0x8d8a83, kind: 'concrete', vary: 0.05 },
-  sign_red: { color: 0xb3202c, kind: 'paint', vary: 0.03 },
-  sign_white: { color: 0xefefea, kind: 'paint', vary: 0.02 },
-  sign_black: { color: 0x1a1c1e, kind: 'paint', vary: 0.02 },
-  sign_green: { color: 0x0e7a5c, kind: 'paint', vary: 0.03 },
-  sign_blue: { color: 0x2a56a6, kind: 'paint', vary: 0.03 },
-  sign_yellow: { color: 0xf0b81c, kind: 'paint', vary: 0.03 },
-  sign_lime: { color: 0xc8e31f, kind: 'paint', vary: 0.03 },
+  sign_red: { color: 0xb3202c, kind: 'sheeting', vary: 0.03 },
+  sign_white: { color: 0xefefea, kind: 'sheeting', vary: 0.02 },
+  sign_black: { color: 0x1a1c1e, kind: 'sheeting', vary: 0.02 },
+  sign_green: { color: 0x0e7a5c, kind: 'sheeting', vary: 0.03 },
+  sign_blue: { color: 0x2a56a6, kind: 'sheeting', vary: 0.03 },
+  sign_yellow: { color: 0xf0b81c, kind: 'sheeting', vary: 0.03 },
+  sign_lime: { color: 0xc8e31f, kind: 'sheeting', vary: 0.03 },
   sign_back: { color: 0x8f9598, kind: 'metal', vary: 0.04 },
   // stone and earth
   granite: { color: 0xbcbdbb, kind: 'stone', vary: 0.09 },

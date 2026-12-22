@@ -35,7 +35,8 @@ export function signFace(S, kind, y, w, h) {
     case 'no-entry': return [box(S.white), disc(0.92, S.red, 12), [rectPts(0, y, R * 1.35, R * 0.3), S.white]];
     case 'one-way-left': return [box(S.black), ...arrow(-1, S.white, w * 0.85, h * 0.3)];
     case 'one-way-right': return [box(S.black), ...arrow(1, S.white, w * 0.85, h * 0.3)];
-    case 'no-turn': return [box(S.white), disc(0.9, S.red, 12), disc(0.7, S.white, 12), [rectPts(0, y, R * 0.24, R * 0.9), S.black]];
+    case 'no-turn': return [box(S.white), disc(0.9, S.red, 12), disc(0.7, S.white, 12), [rectPts(0, y, R * 0.24, R * 0.9), S.black], [[[-R * 0.62, y + R * 0.5], [-R * 0.5, y + R * 0.62], [R * 0.62, y - R * 0.5], [R * 0.5, y - R * 0.62]].reverse(), S.red]];
+    case 'no-turn-on-red': return [box(S.white), disc(0.3, S.red, 8), [rectPts(0, y + h * 0.33, w * 0.6, h * 0.08), S.black], [rectPts(0, y - h * 0.33, w * 0.6, h * 0.08), S.black]];
     case 'lane-arrow': return [box(S.white), [rectPts(0, y - h * 0.08, w * 0.1, h * 0.5), S.black], [[[-w * 0.18, y + h * 0.15], [w * 0.18, y + h * 0.15], [0, y + h * 0.4]], S.black]];
     case 'turn-yield': return [box(S.white), [rectPts(0, y + h * 0.25, w * 0.96, h * 0.46), S.yellow]];
     case 'walker': case 'warning': { const c = kind === 'walker' ? S.lime : S.yellow, d = R * 1.35; return [[[[0, y - d], [d, y], [0, y + d], [-d, y]], c], [rectPts(0, y, R * 0.26, R * 0.95), S.black]]; }
@@ -67,10 +68,12 @@ export function signLayout(plates, strapped) {
   const order = plates.map((p, i) => ({ ...p, i, k: (SIGN_HIGH.indexOf(p.kind) + 1 || 99) })).sort((a, b) => a.k - b.k || b.w - a.w || a.i - b.i);
   const low = order.filter((p) => p.kind === 'button'), high = order.filter((p) => p.kind !== 'button').slice(0, 5);
   const z = strapped ? SIGN_POST.strapped : SIGN_POST.front, out = [];
-  let y = SIGN_POST.low + high.reduce((s, p) => s + p.h + SIGN_POST.gap, 0);
+  // a diamond stands on its point: taller than its side
+  const tall = (p) => (p.kind === 'walker' || p.kind === 'warning' ? Math.min(p.w, p.h) * 1.35 : p.h);
+  let y = SIGN_POST.low + high.reduce((s, p) => s + tall(p) + SIGN_POST.gap, 0);
   y = Math.max(y, high.length ? 2.75 : 1.3);
   const top = y + 0.04;
-  for (const p of high) { out.push({ kind: p.kind, w: p.w, h: p.h, y: y - p.h / 2, z }); y -= p.h + SIGN_POST.gap; }
+  for (const p of high) { out.push({ kind: p.kind, w: p.w, h: p.h, y: y - tall(p) / 2, z }); y -= tall(p) + SIGN_POST.gap; }
   if (low.length) out.push({ kind: low[0].kind, w: low[0].w, h: low[0].h, y: 1.15, z });
   return { plates: out, top };
 }
