@@ -161,7 +161,7 @@ export async function createTraffic(ctx) {
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
   };
-  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, snapped = false, drawCalls = 0, tris = 0;
+  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');
   const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
 
@@ -280,11 +280,6 @@ export async function createTraffic(ctx) {
 
   function update(dt) {
     const t0 = performance.now();
-    if (!snapped) {
-      // signal poles and street lamps share a pole where they stand together
-      const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps;
-      if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
-    }
     readTrains();
     const secs = ctx.clock.seconds;
     const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;

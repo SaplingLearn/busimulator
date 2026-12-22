@@ -129,7 +129,7 @@
 //   ramps: [[x, z on the kerb line, nx, nz kerb's normal to the sidewalk, ux, uz the walk's direction
 //            outwards, w, crosswalk, tactile pad: m from the kerb to its front edge, 0 none]]
 //   paint: { lines, stops } (src/road-paint.js),
-//   heads: [[signal, x, z, heading, lane, poleX, poleZ, on a post?]], pedHeads: [[signal, x, z, heading, crossing]],
+//   heads: [[signal, x, z, heading, lane, poleX, poleZ, flags?]] (HEAD_FLAGS, src/signal-shapes.js), pedHeads: [[signal, x, z, heading, crossing]],
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 

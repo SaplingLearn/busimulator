@@ -2969,13 +2969,18 @@ const poles = []; // { x, z, kind: 'mast' | 'post' | 'ped' | 'bike' }
       far = clamp(straight ? far + 1.5 : 16, 12, 48);
       const uR = ls[0].u, uL = ls[ls.length - 1].u;
       const useArm = ls.length > 1 && (!onMain || ARM_S.some((x) => Math.abs(x - sc.s) < ARM_R));
+      // what the photos show (docs/streets/poles_signs.md 1.2): black arms at the bridge and at Blandford
+      // St, a yellow edge at Pleasant St, straight-on arrows at three junctions, two large name plates
+      const by = (list, r = 25) => sc.d < 45 && list.some((x) => Math.abs(x - sc.s) < r);
+      const extra = (by([1048, 175], 16) ? 2 : 0) | (by([1661]) ? 4 : 0) | (onMain && by([669, 1663]) ? 16 : 0), arrows = by([931, 1053, 1661]);
+      const thru = new Set(ls.filter(({ l }) => { const t = l.next.map((i) => lanes[i]).filter((k) => k.kind === 'connector' && liveLane(k.id)); return t.length && t.every((k) => k.turn === 's'); }).map(({ l }) => l.id));
       const spot = (f, u) => [O[0] + d[0] * (f0 + f) + r[0] * u, O[1] + d[1] * (f0 + f) + r[1] * u];
       const put = (p, list, mount) => {
         for (const { l, u } of list) {
           // on the arm: straight out from the pole across the lanes. On a post: beside it.
           const f = fwd([p.x, p.z]), up = lat([p.x, p.z]), side = u < up ? -1 : 1;
           const at = mount === 'arm' && Math.abs(u - up) > 1.2 ? u : up + side * (mount === 'arm' ? 1.2 : 0);
-          heads.push({ signal: s.id, x: O[0] + d[0] * f + r[0] * at, z: O[1] + d[1] * f + r[1] * at, heading: yawOf([-d[0], -d[1]]), lane: l.id, poleX: p.x, poleZ: p.z, post: mount === 'post' });
+          heads.push({ signal: s.id, x: O[0] + d[0] * f + r[0] * at, z: O[1] + d[1] * f + r[1] * at, heading: yawOf([-d[0], -d[1]]), lane: l.id, poleX: p.x, poleZ: p.z, flags: (mount === 'post' ? 1 : 0) | extra | (thru.has(l.id) && arrows ? 8 : 0) });
         }
       };
       const scan = (near, cost) => { const out = []; for (let f = near ? -4 : 6; f <= (near ? 5.5 : far + 14); f += 0.75) for (let u = uL - 13; u <= uR + 13; u += 0.5) { if (u > uL - 1.4 && u < uR + 1.4) continue; const c = cost(f, u, u > uR); if (c < 60) { const q = spot(f, u); out.push([q[0], q[1], c]); } } return out; };
@@ -3322,7 +3327,7 @@ const outBikes = (() => {
 const outParking = parking.filter((p) => laneMap[p.lane] >= 0).map((p) => ({ lane: laneMap[p.lane], s0: r1(p.s0), s1: r1(p.s1), offset: r1(p.offset), width: r1(p.width) }));
 const outBus = busRoutes.map((r) => ({ dir: r.dir, line: r.line, l: r.lanes.map((i) => laneMap[i]), s: r.stops.map((s) => [laneMap[s.lane], r1(s.s)]) }));
 const outPlaces = places.map((p) => ({ kind: p.kind, x: r1(p.x), z: r1(p.z), r: r1(p.r), ...(p.heading != null ? { h: Math.round(p.heading * 1000) / 1000 } : {}), ...(p.length ? { len: p.length } : {}), ...(p.far ? { far: 1 } : {}), ...(p.line ? { line: p.line } : {}) }));
-const outHeads = heads.filter((h) => laneMap[h.lane] >= 0).map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, laneMap[h.lane], r1(h.poleX), r1(h.poleZ), ...(h.post ? [1] : [])]);
+const outHeads = heads.filter((h) => laneMap[h.lane] >= 0).map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, laneMap[h.lane], r1(h.poleX), r1(h.poleZ), ...(h.flags ? [h.flags] : [])]);
 const outPedHeads = pedHeads.map((h) => [h.signal, r1(h.x), r1(h.z), Math.round(h.heading * 1000) / 1000, xMap[h.crossing]]);
 
 const json = {
