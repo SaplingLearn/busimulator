@@ -125,8 +125,11 @@ export function waterEdges(data) {
         segs.push([ax, az, bx, bz, h]);
       }
     }
+    // in 16 m squares: every segment in the squares its box (with its half width) touches
+    const cells = new Map(), C = 16;
+    for (const s of segs) for (let i = Math.floor((Math.min(s[0], s[2]) - s[4]) / C); i <= Math.floor((Math.max(s[0], s[2]) + s[4]) / C); i++) for (let j = Math.floor((Math.min(s[1], s[3]) - s[4]) / C); j <= Math.floor((Math.max(s[1], s[3]) + s[4]) / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(s); else cells.set(k, [s]); }
     const onWay = (x, z) => {
-      for (const [ax, az, bx, bz, h] of segs) {
+      for (const [ax, az, bx, bz, h] of cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
         const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez; let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = ax + ex * t - x, dz = az + ez * t - z; if (dx * dx + dz * dz < (h - EPS) * (h - EPS)) return true;
       }
