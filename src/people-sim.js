@@ -647,6 +647,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
 
   /** Bodies never stay inside one another: pairs closer than MIN_GAP are pushed apart (sitters do not move). */
   const MIN_GAP = 2 * BODY - 0.12;
+  const SIDES = [1, -1];
   function relaxOverlaps() {
     for (let i = 0; i < N; i++) {
       if (!state[i]) continue;
@@ -667,10 +668,18 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
             const ux = d2 > 1e-8 ? dx / d : ((i * 7 + j) & 1 ? 1 : -1), uz = d2 > 1e-8 ? dz / d : 0;
             const fi = seated(idlePose[i]) && state[i] === ST.idle, fj = seated(idlePose[j]) && state[j] === ST.idle;
             const wi = fi ? 0 : fj ? 1 : 0.5, wj = fj ? 0 : fi ? 1 : 0.5;
-            // never pushed through a fence, a screen or a wall: a push that would end against one is dropped
-            const nix = x[i] - ux * push * wi, niz = z[i] - uz * push * wi, njx = x[j] + ux * push * wj, njz = z[j] + uz * push * wj;
-            if (wi && collision.isFree(nix, niz, 0.15)) { x[i] = nix; z[i] = niz; }
-            if (wj && collision.isFree(njx, njz, 0.15)) { x[j] = njx; z[j] = njz; }
+            // never pushed through a fence, a screen or a wall: who stands against one stays, and the
+            // other takes the whole step; both against one: they slip past each other sideways
+            const canI = wi > 0 && collision.isFree(x[i] - ux * push * wi, z[i] - uz * push * wi, 0.15);
+            const canJ = wj > 0 && collision.isFree(x[j] + ux * push * wj, z[j] + uz * push * wj, 0.15);
+            if (canI && (canJ || !wj)) { x[i] -= ux * push * wi; z[i] -= uz * push * wi; }
+            else if (canI) { if (collision.isFree(x[i] - ux * push, z[i] - uz * push, 0.15)) { x[i] -= ux * push; z[i] -= uz * push; } else { x[i] -= ux * push * wi; z[i] -= uz * push * wi; } }
+            if (canJ && (canI || !wi)) { x[j] += ux * push * wj; z[j] += uz * push * wj; }
+            else if (canJ) { if (collision.isFree(x[j] + ux * push, z[j] + uz * push, 0.15)) { x[j] += ux * push; z[j] += uz * push; } else { x[j] += ux * push * wj; z[j] += uz * push * wj; } }
+            if (!canI && !canJ) for (const s of SIDES) {
+              const nx = x[j] - uz * push * s, nz = z[j] + ux * push * s;
+              if (wj && collision.isFree(nx, nz, 0.15)) { x[j] = nx; z[j] = nz; break; }
+            }
           }
         }
       }

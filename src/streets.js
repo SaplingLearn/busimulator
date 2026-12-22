@@ -1,5 +1,5 @@
 // The step between road and sidewalk as real geometry: granite kerb faces and tops, kerb ramps with
-// their warning panels, driveway aprons, the raised crossing. Everything comes from the lists of
+// their warning panels, driveway aprons, cycle track ramps, street ends, the raised crossing. Everything comes from the lists of
 // src/surface.js, so what is drawn is what surfaceY answers.
 //
 //   createStreets(ctx) -> { group, batch, stats() }      ctx.surface, ctx.scene, ctx.culling
@@ -22,7 +22,9 @@ export const STREET_COLORS = {
   graniteFace: 0xb2b3b1,
   concrete: 0xdad5ca,     // ramps: a shade greyer than the sidewalk's 0xebe6db, poured later
   apron: 0xcfcac0,
-  tactile: 0xb8470f,
+  tactile: 0xb0523a,      // a little greyer than the survey's 0xb8470f, which goes black under the night's blue light
+ 
+  track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
   asphalt: 0x9aa0ad,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
@@ -146,6 +148,12 @@ export function buildStreets(surface) {
       // the stone that slopes from the kerb's height down to the mouth
       M.poly([[front[0], ROAD_Y - FOOT, front[1]], [tip[0], ROAD_Y - FOOT, tip[1]], v3(tip), v3(front)], [-m.nx, 0, -m.nz], C.graniteFace, KIND.granite, [[0.05, 0], [0.9, 0], [0.9, 0.15], [0.05, 0.03]]);
     }
+  }
+  // ---- streets that rise to a lane at their end: the slope, and the kerb that dies out either side
+  for (const e of [...S.ends, ...S.bikeRamps.map((b) => b.ramp).filter(Boolean)]) {
+    const v = (q) => [q[0], q[2] + (q[2] > -0.001 ? TOP_Y : 0), q[1]], l = Math.hypot(0.15 / e.depth, 1), n = [e.nx * ROAD_Y / e.depth / l, 1 / l, e.nz * ROAD_Y / e.depth / l];
+    F.poly([v(e.a), v(e.b), v(e.c), v(e.d)], n, e.kind === 'bike' ? C.track : C.asphalt, KIND.plain);
+    for (const [p, q, s] of [[e.a, e.d, 1], [e.b, e.c, -1]]) M.poly([[p[0], ROAD_Y - FOOT, p[1]], [q[0], TOP_Y, q[1]], [p[0], TOP_Y, p[1]]], [-e.nz * s, 0, e.nx * s], C.graniteFace, KIND.granite, [[0, 0], [e.depth, 0.15], [0, 0.15]]);
   }
   // ---- the raised crossing ----------------------------------------------------------------------------
   for (const f of S.facets) {

@@ -64,10 +64,11 @@ export const PALETTE = {
   parking: 0xc6c5c8,
   plaza: 0xf0e4cd,
   sidewalk: 0xebe6db, // the ribbon under streets
-  path: 0xefe8d8, // mapped footways, sidewalks and paths: same family, a touch warmer
+  path: 0xebe6db, // mapped footways and paths: the same paving as the ribbon, so that they merge
   cycleway: 0xe3d9c2,
   steps: 0xd9cdb8,
   road: 0x9aa0ad,
+  laneEdge: 0xc4c1b8,
   roadService: 0xb1b5bd, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
@@ -80,6 +81,8 @@ export const PALETTE = {
 export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
+  pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
+  laneEdge: 0.15, // the flush stone edge of driveways and lanes (Back Street), m
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
   // Road crossing bars come from src/markings.js now, driven by the road network's crossings
@@ -438,6 +441,12 @@ export function buildFlat(data, river, surface, omitRails = null) {
   // 1. base plane with its skirt
   b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
 
+  // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
+  //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
+  for (const [i, r] of (data.roads ?? []).entries()) {
+    if (isLowered(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
+  }
+
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
   for (const kind of ['grass', 'wood', 'pitch']) {
@@ -479,7 +488,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
 
   // 6. streets, one OSM layer at a time (cuttings, ground, bridges): sidewalk ribbons, then
   //    carriageways minor to major, then tracks, crossing bars and footbridges of that layer
-  const layerOf = (f) => f.l ?? 0;
+  const layerOf = (f) => f.l ?? 0, wayOf = new Map((data.roads ?? []).map((r, i) => [r, surface.ways[i].pts])), way = (r) => wayOf.get(r);
   const layers = new Set([0]);
   for (const list of [data.roads, data.rails, raisedPaths]) for (const f of list ?? []) layers.add(layerOf(f));
   for (const L of [...layers].sort((p, q) => p - q)) {
@@ -491,7 +500,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
       if (!isLowered(r)) continue;
       const left = r.w / 2 + (r.ns === 1 || r.ns === 2 ? O.curbWidth : O.sidewalkWidth);
       const right = r.w / 2 + (r.ns === 1 || r.ns === 3 ? O.curbWidth : O.sidewalkWidth);
-      b.ribbon(r.pts, left, right, Y, col.sidewalk, caps);
+      b.ribbon(way(r), left, right, Y, col.sidewalk, caps);
     }
     // crossings on a bridge deck: the footway part goes under the carriageway like the others
     for (const p of raisedPaths) {
@@ -499,6 +508,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
     }
     b.flushCaps(caps, Y, col.sidewalk);
 
+    if (O.laneEdge) for (const r of roads) if (r.k === 'service') b.ribbon(way(r), r.w / 2 + O.laneEdge, r.w / 2 + O.laneEdge, Y, col.laneEdge);
     // carriageways, minor to major: driveways and motorways at the sidewalk's level, streets below it
     for (const lowered of [false, true]) {
       const B = lowered ? road : b, y = lowered ? ROAD_Y : Y, done = new Map();
@@ -508,7 +518,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
         const k = ROAD_RANK[r.k] ?? 2;
         if (k !== rank) { B.flushCaps(caps, y, cur, 10, done); rank = k; }
         cur = r.k === 'service' ? col.roadService : col.road;
-        B.ribbon(r.pts, r.w / 2, r.w / 2, y, cur, lowered ? null : caps); // the round ends of streets: step 7
+        B.ribbon(way(r), r.w / 2, r.w / 2, y, cur, lowered ? null : caps); // the round ends of streets: step 7
       }
       B.flushCaps(caps, y, cur, 10, done);
     }
@@ -532,6 +542,13 @@ export function buildFlat(data, river, surface, omitRails = null) {
       b.ribbon(p.pts, p.w / 2, p.w / 2, Y, col.path, caps, 8);
     }
     b.flushCaps(caps, Y, col.path, 8);
+  }
+
+  // traffic islands are paved whole, whatever runs under them; not those with grass on them
+  for (const ring of surface.islands) {
+    let green = false;
+    for (const g of areas.grass ?? []) { const r = g[0]; for (let i = 0; i < r.length && !green; i += 2) green = inRing(ring, r[i], r[i + 1]); for (let i = 0; i < ring.length && !green; i += 2) green = inRing(r, ring[i], ring[i + 1]); }
+    if (!green) b.polygon([ring], Y, col.sidewalk);
   }
 
   // 7. what the streets have besides their ribbons (rounded corners, cut islands, the way over the
@@ -559,6 +576,11 @@ export function buildFlat(data, river, surface, omitRails = null) {
   for (const p of pieces) poly(mask, p.q, 0, p.open && p.kind !== 'bed' ? OPEN : SHUT); // the bed: src/transit.js opens it
   for (const f of surface.facets) if (!f.over) poly(mask, f.poly, 0, OPEN);
   return { pave: b, road: extra, mask };
+}
+function inRing(r, x, z) {
+  let inside = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+  return inside;
 }
 const STREET_RIBBON = new Set(['road', 'bed']);
 
@@ -694,8 +716,9 @@ export function buildGround(data, river = null, options = {}) {
   const flat = paint(pave, 'ground-flat', 'ground', -10, material);
   flat.receiveShadow = true;
   const opening = new THREE.ShaderMaterial({ // see the header comment
-    // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth
-    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (color.r > 0.5) gl_Position.z = gl_Position.w * 0.9999995; }',
+    // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth.
+    // 0.9999 is still 6 km away; closer to 1 the clipping of long quads under the camera goes wrong
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (color.r > 0.5) gl_Position.z = gl_Position.w * 0.9999; }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });

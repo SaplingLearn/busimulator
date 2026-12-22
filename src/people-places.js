@@ -174,10 +174,10 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     }
     return best;
   }
-  /** Metres behind the kerb (negative: on the road), at most ROAD_CAP; without a surface, off the lanes. */
-  const kerbClear = surface ? (x, z) => Math.min(ROAD_CAP, surface.kerbDist(x, z)) : roadClear;
+  /** Metres behind the kerb and off the car lanes (driveways have lanes but no kerb), at most ROAD_CAP. */
+  const kerbClear = surface ? (x, z) => Math.min(roadClear(x, z), surface.kerbDist(x, z)) : roadClear;
   const nl = { lane: -1, s: 0, dist: 0 }, nb = { bikeway: -1, s: 0, dist: 0 };
-  const laneClear = surface ? (x, z) => Math.min(roadClear(x, z), kerbClear(x, z)) : roadClear;
+  const laneClear = kerbClear;
   const bikeClear = (x, z) => { const r = net.nearestBikeway(x, z, nb); return r && net.bikeways[r.bikeway].kind !== 'connector' ? r.dist : 60; };
   // near the rail reservation (within 9 m of the line's centre), on a 2 m grid
   const RG = 2, rw = Math.ceil((B.maxX - B.minX) / RG) + 1, rh = Math.ceil((B.maxZ - B.minZ) / RG) + 1;
