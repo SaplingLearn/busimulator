@@ -35,6 +35,8 @@ PLAIN = {
     "rows_sash_white": (226, 222, 212),   # the sash painted on the brick bands
 }
 
+UPPER = 8.6        # m: street windows whose sill is above this are drawn plain (_upper)
+
 SHUTTERS = []      # (plan point under the window's middle, floor of the storey, material) from rows_shutters()
 BALCONIES = []     # what rows_balcony() was called with, bar the mesh
 
@@ -97,42 +99,42 @@ def design(b, v):
 
 # ---- one window ------------------------------------------------------------------------------------
 
-def _head(c, w, s, r, d, kind, e, far=None, ears=0.1, parlour=False):
+def _head(c, w, s, r, d, kind, e, ears=0.1, parlour=False):
     """The head over one window in one of the styles of HEADS."""
     trim = d["trim"]
     if kind == "cap":
-        K.head(c, w, r, "cap", trim, .2, .07, ears, effort=e, far=far)
+        K.head(c, w, r, "cap", trim, .2, .07, ears, effort=e)
     elif kind == "bracketed":
-        K.head(c, w, r, "cap", trim, .2, .1, ears + .03, effort=e, far=far)
+        K.head(c, w, r, "cap", trim, .2, .1, ears + .03, effort=e)
         if parlour:                                                # the lintel stands on two small consoles beside the casing
             op = r.opening
             for u in (op.u0 - ears + .02, op.u1 + ears - .02):
                 K.console(c, w, u, op.y1 + .002, trim, .3, .085, .085, effort=min(e, 1))
     elif kind == "key":
-        K.head(c, w, r, "key", trim, .26, .06, ears, key=trim, effort=e, far=far)
+        K.head(c, w, r, "key", trim, .26, .06, ears, key=trim, effort=e)
     elif kind == "brick_key":
-        K.head(c, w, r, "key", s.brick(), .27, .04, ears, key=trim, effort=e, far=far)
+        K.head(c, w, r, "key", s.brick(), .27, .04, ears, key=trim, effort=e)
     elif kind == "brick_splayed":
-        K.head(c, w, r, "splayed", s.brick(), .27, .035, ears, effort=e, far=far)
+        K.head(c, w, r, "splayed", s.brick(), .27, .035, ears, effort=e)
     elif kind == "splayed":
-        K.head(c, w, r, "splayed", trim, .26, .05, ears, effort=e, far=far)
+        K.head(c, w, r, "splayed", trim, .26, .05, ears, effort=e)
     elif kind == "soldier":
-        K.head(c, w, r, "soldier", s.brick(), .21, .03, ears, effort=e, far=far)
+        K.head(c, w, r, "soldier", s.brick(), .21, .03, ears, effort=e)
     elif kind == "segmental":
-        K.head(c, w, r, "segmental", s.brick(), .2, .035, ears, rise=.1, fill=d["sash"], effort=e, far=far)
+        K.head(c, w, r, "segmental", s.brick(), .2, .035, ears, rise=.1, fill=d["sash"], effort=e)
     elif kind == "pediment" and parlour:
-        K.head(c, w, r, "pediment", trim, .2, .09, ears + .02, rise=.17, effort=e, far=far)
+        K.head(c, w, r, "pediment", trim, .2, .09, ears + .02, rise=.17, effort=e)
     elif kind == "label":                                          # a flat lintel under a label mould with short drops
-        K.head(c, w, r, "flat", trim, .2, .04, ears, effort=e, far=far)
+        K.head(c, w, r, "flat", trim, .2, .04, ears, effort=e)
         op = r.opening
         K.mould(c, w, op.u0 - ears - .005, op.u1 + ears + .005, op.y1 + .2, "square", mat=trim, legs=.42 if e else .2, stops="block" if e == 2 else None, effort=min(e, 1))
     else:                                                          # "lintel", and the plainer upper floors of the rest
-        K.head(c, w, r, "flat", trim, .23, .065, ears, effort=e, far=far)
+        K.head(c, w, r, "flat", trim, .23, .065, ears, effort=e)
 
 
-def _sill(c, w, r, d, e, far=None, corbels=False, trim=None, ears=0.06):
+def _sill(c, w, r, d, e, corbels=False, trim=None, ears=0.06):
     trim = trim or d["trim"]
-    K.sill(c, w, r, trim, .11, .075, ears, effort=e, far=far)
+    K.sill(c, w, r, trim, .11, .075, ears, effort=e)
     if corbels:
         op = r.opening
         for u in (op.u0 + .06, op.u1 - .06):
@@ -175,36 +177,90 @@ def _arched(c, w, s, r, d, e, up=0.0, trim=None):
         K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row), d=.05, key=trim, effort=e)
 
 
-def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0):
+def _far(far, w, r, d, kind, k, ears, sill=True):
+    """What is left of a street window beyond the close tier's reach: the faces of its head and sill, just
+    behind the close ones (which cover them)."""
+    op, b = r.opening, r.storey.brick() if r.storey else d["brick"]
+    stone, o = d["trim"], (.05 if kind in ("lintel", "cap", "bracketed", "pediment", "label") else .032)
+    h = {"cap": .2, "bracketed": .2, "pediment": .2, "label": .2, "soldier": .21, "segmental": .2}.get(kind, .23)
+    if kind == "label":
+        o = .022
+    if kind != "soldier" and kind != "segmental":
+        w.rect(far, b if kind in ("brick_key", "brick_splayed") else stone, op.u0 - ears + .01, op.u1 + ears - .01, op.y1 + .006, op.y1 + h - .006, o - .012)
+    elif kind == "segmental":                                       # its crown stands above the square opening
+        w.shape(far, b, [(op.u0 - .02, op.y1 + .01), (op.u1 + .02, op.y1 + .01), (op.u1 - .22 * op.w, op.y1 + .27), (op.u0 + .22 * op.w, op.y1 + .27)], .014)
+    if sill:
+        w.box(far, stone, op.u0 - .03, op.u1 + .03, op.y0 - .1, op.y0 - .022, 0, .055, "f" + ("b" if K.LOW < op.y0 < 8 else "t" if op.y0 <= K.LOW else ""))
+
+
+def _upper(c, w, s, r, d, kind, trim, front):
+    """A window out of reach, third storey and up: casing, meeting rail, sill and head without what only a hand would find."""
+    op, sash, x = r.opening, d["sash"], .08 if front else .07
+    if front or r.y0 < 7:
+        K.casing(c, w, r, sash, effort=0)
+    else:                                                          # a flat frame: nobody comes nearer than 8 m
+        for q in ((op.u0 - .03, op.u0 + .03, op.y0, op.y1), (op.u1 - .03, op.u1 + .03, op.y0, op.y1), (op.u0 + .03, op.u1 - .03, op.y1 - .045, op.y1)):
+            w.rect(c, sash, *q, .022)
+    K.hung(c, w, r, sash, None, effort=0)
+    sides = "flrb" if front else "fb"
+    found = s._stones(r)                                           # the head is as high as the lintel painted behind it
+    h = min(.36, max(.23, found[5].y1 + found[0] * found[2] - op.y1 + .006)) if found and found[0] >= 1 else .23
+    s.hide(c, r, "over", over=h)
+    s.hide(c, r, "under", under=.12)
+    w.box(c, trim, op.u0 - .05, op.u1 + .05, op.y0 - .11, op.y0 - .005, 0, .075, sides)
+    brick = kind in ("brick_key", "brick_splayed", "soldier", "segmental")
+    if kind in ("splayed", "key", "brick_key", "brick_splayed", "segmental"):
+        mat = s.brick() if brick else trim
+        w.shape(c, mat, [(op.u0 - .03, op.y1), (op.u1 + .03, op.y1), (op.u1 + x, op.y1 + h), (op.u0 - x, op.y1 + h)], .036)
+        w.box(c, mat, op.u0 - .03, op.u1 + .03, op.y1, op.y1 + .01, 0, .036, "b")
+        if kind in ("key", "brick_key") and front:
+            K.keystone(c, w, r.u, op.y1 - .02, op.y1 + h + .04, trim, .135, .036, .065, 0)
+    else:
+        w.box(c, s.brick() if brick else trim, op.u0 - x, op.u1 + x, op.y1, op.y1 + h, 0, .03 if brick else .065, sides)
+
+
+def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, near=False):
     """One painted window with everything round it. role: "front" (the street front), "bay" (a facet of a bay or
-    bow), "side" (another wall to a street) or "rear"; k: its storey, 1 the lowest above basement or shop."""
+    bow), "side" (another wall to a street) or "rear"; k: its storey, 1 the lowest above basement or shop;
+    near: the street passes close by."""
     y = r.y0
     front = role in ("front", "bay")
-    e = (2 if y < 4.6 else 1 if y < 10.5 else 0) if front else (2 if y < 3.2 else 1 if y < 7.0 else 0) if role == "side" else (1 if y < 4.6 else 0)
+    e = (2 if y < 4.6 else 1 if y < UPPER else 0) if front else (2 if y < 3.2 and near else 1 if y < 4.6 else 0)
     d["sash"] = {G.B_BROWNSTONE: "rows_sash_brown", G.B_CAS_1: "kit_black", G.B_LIME_STRIP: "kit_black"}.get(s.band, "rows_sash_white")
     # on a narrow facet the head and the sill keep clear of the arris
-    room = min(r.u - w.L * 0, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
+    room = min(r.u, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
     ears = max(.03, min(.1, room))
-    arched = s.band == G.B_HARIRI
     if french:
-        return _french(c, w, s, r, d, french, e, far, ears)
-    if arched:
+        if far:
+            _far(far, w, r, d, d["head"], k, ears, sill=False)
+        return _french(c, w, s, r, d, french, e, ears)
+    if s.band == G.B_HARIRI:
         _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick())
-    else:
-        _sash(c, w, s, r, d, e, up)
-        kind = (d["head"] if k <= 2 or d["head"] in ("brick_key", "brick_splayed", "segmental", "soldier", "splayed", "key") else
-                "cap" if d["head"] in ("cap", "bracketed") and k == 3 else "lintel") if front else d["head"] if role == "side" and d["head"] in ("brick_key", "brick_splayed", "segmental", "splayed", "soldier") else \
-            {"flat": "lintel", "segmental": "segmental", "brick_splayed": "brick_splayed"}[d["rear_head"]]
-        if d["base"] and k == 1 and front:
+        _sill(c, w, r, d, e, trim=d["trim"], ears=min(.06, ears))
+        return
+    if front:
+        kind = d["head"]
+        if k > 2 and kind in ("cap", "bracketed", "pediment", "label"):
+            kind = "lintel"
+        if d["base"] and k == 1:
             kind = "splayed"
-        _head(c, w, s, r, d, kind, e, far, ears, parlour=k == 1 and front)
+    elif role == "side" and d["head"] in ("brick_key", "brick_splayed", "segmental", "splayed", "soldier"):
+        kind = d["head"]
+    else:
+        kind = {"flat": "lintel"}.get(d["rear_head"], d["rear_head"])
+    if far:
+        _far(far, w, r, d, kind, k, ears, sill=not course)
+    if e == 0 and not course:
+        return _upper(c, w, s, r, d, kind, d["trim"], front)
+    _sash(c, w, s, r, d, e, up)
+    _head(c, w, s, r, d, kind, min(e, 1) if role == "bay" and r.y1 > 3.4 else e, ears, parlour=k == 1 and front)
     if course:
         s.hide(c, r, "under", under=.12)
     else:
-        _sill(c, w, r, d, e, far, corbels=front and d["corbels"] and k <= 2, trim=d["trim"] if front or role == "side" else None, ears=min(.06, ears))
+        _sill(c, w, r, d, e, corbels=front and d["corbels"] and k <= 2, ears=min(.06, ears))
 
 
-def _french(c, w, s, r, d, y, e, far, ears):
+def _french(c, w, s, r, d, y, e, ears):
     """The window behind a balcony (its floor at y): two glazed leaves down to a panelled foot and a
     threshold, instead of a sash over a sill."""
     op, sash = r.opening, d["sash"]
@@ -219,7 +275,7 @@ def _french(c, w, s, r, d, y, e, far, ears):
             K.panel(c, w, q, sash, .03, .04, fielded=True, o=.012, effort=1)
     K.lever(c, w, r.u + .035, op.y0 + .12, .03, "kit_brass", effort=0)
     w.box(c, d["trim"], op.u0 - .05, op.u1 + .05, y, y + .06, 0, .09)
-    _head(c, w, s, r, d, d["head"], e, far, ears)
+    _head(c, w, s, r, d, d["head"], e, ears)
 
 
 # ---- bays and bows ----------------------------------------------------------------------------------
@@ -231,7 +287,7 @@ def _bay(c, far, b, v, d, bay, sills):
     trim, walls = d["trim"], K.bow(bay["pts"])
     for k, y in sills.items():
         K.sweep(c, pts, K.string_profile(.12, .085, 2 if k == 1 else 1), trim, y - .12)
-        K.sweep(far, pts, [(0, .012), (.062, .012), (.062, .1)], trim, y - .12, ends=False)
+        K.sweep(far, pts, [(.062, .012), (.062, .1)], trim, y - .12, ends=False)
     n = len(ys) - 1
     for i, w in enumerate(walls):
         # panels under the windows of every storey but the lowest, between a head and a sill
@@ -254,7 +310,7 @@ def _bay(c, far, b, v, d, bay, sills):
             for u in spots:
                 q = K.Rect(u - half, u + half, low, top)
                 if d["panel"] == "stone":
-                    K.panel(c, w, q, trim, .028, .055, fielded=True, effort=1)
+                    K.panel(c, w, q, trim, .028, .055, fielded=True)
                 elif d["panel"] == "frame":
                     K.trim(c, w, K.around(q.grow(-.05), "ring"), [(0, .004), (.015, .03), (.05, .03), (.05, 0)] if k <= 2 else [(0, .03), (.05, .03)], trim, closed=True)
                 else:                                               # brick: a sunk field in a raised border of headers
@@ -297,7 +353,7 @@ def _balcony(c, b, d, spec):
     if kind != 1:                                                  # rings between the two rails
         n = round((2 * hw - .08) / .23)
         for i in range(n):
-            K.trim(c, w, K.circle(u0 + .04 + (2 * hw - .08) * (i + .5) / n, y + .86, .055, 8), [(-.007, .0), (.007, .0)], iron, closed=True, o=depth - .032)
+            K.trim(c, w, K.circle(u0 + .04 + (2 * hw - .08) * (i + .5) / n, y + .86, .055, 6), [(-.007, .0), (.007, .0)], iron, closed=True, o=depth - .032)
 
 
 # ---- the building -----------------------------------------------------------------------------------
@@ -348,9 +404,9 @@ def finish(mesh, b, ctx, vols, top):
             q = f.w.at(f.w.L / 2)
             dist, at = ctx.nearest_street(q, None)
             street = at is not None and dist < 16 and _dot((at[0] - q[0], at[1] - q[1]), f.w.n) > .5 * dist
-            rest.append((f, "side" if street else "rear"))
+            rest.append((f, "side" if street else "rear", street and dist < 9))
     if not front and rest:                                          # no street front was built: the best wall is it
-        best = K.street_faces([f for f, _ in rest], ctx, b)[0]
+        best = K.street_faces([x[0] for x in rest], ctx, b)[0]
         front, rest = [(best, "front")], [x for x in rest if x[0] is not best]
     d["brick"] = next((s.brick() for f, _ in front for s in f.storeys if s.k), "wall_brick")
     walls = [f for f, _ in front]
@@ -401,12 +457,12 @@ def finish(mesh, b, ctx, vols, top):
         _balcony(c, b, d, x)
 
     # the other walls in reach
-    for f, role in rest:
+    for f, role, near in rest:
         for s in f.storeys:
             if s.band in (G.B_ORD_BASE, G.B_SHOP):
                 continue
             for i, q in enumerate(s.windows):
                 up = .1 if s.k == 1 and r.random() < .06 else 0.0
-                dress(c, f.w, s, q, d, role, s.k, up=up)
+                dress(c, f.w, s, q, d, role, s.k, up=up, near=near)
                 if s.k == 1 and role == "rear" and not up and s.band != G.B_HARIRI and r.random() < .06 and not _covered(c, ctx, f.w, q):
                     K.ac_unit(c, f.w, q, d=.29, effort=1)
