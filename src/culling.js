@@ -201,7 +201,7 @@ export async function createCulling(ctx) {
         let inBand;
         if (!inited || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
         else if (band[s]) inBand = !(d >= far + h || d < near - h);
-        else inBand = d < far - h && d >= near + h;
+        else inBand = d < far - h && (near <= 0 || d >= near + h); // no near edge: also when a jump of the camera lands in it
         band[s] = inBand ? 1 : 0;
         shadow[i] = band[s];
 

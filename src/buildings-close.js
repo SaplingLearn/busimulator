@@ -25,9 +25,9 @@ import * as THREE from 'three';
 /** Far distance (m) until the quality preset sets its own (src/main.js QUALITY closeFar). */
 export const CLOSE_FAR = 50;
 export const CLOSE = {
-  capacity: 160_000, // quads on the GPU at most, per material kind (88 bytes each, on both sides)
+  capacity: 160_000, // quads on the GPU at most, per material kind (104 bytes each, textured 168, on both sides)
   budgetMs: 2,       // decoding per frame while walking; checked every page (about 20 us)
-  budgetQuads: 8192, // and no more than this many a frame, so at most 0.7 MB goes to the GPU
+  budgetQuads: 8192, // and no more than this many a frame, so at most 0.9 MB (textured 1.4) goes to the GPU
   hysteresis: 3,     // metres either side of the far edge before a cell appears / goes away
   preload: 10,       // metres beyond the far edge a cell is loaded, so it is ready when it appears
   keep: 20,          // metres beyond the far edge a loaded cell is kept
