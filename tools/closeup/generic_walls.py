@@ -79,9 +79,12 @@ def services(m, ctx, b, room, items, tag="", eave=None, pipe="kit_steel", over=(
             if u is not None:
                 K.downspout(m, w, u, eave, foot=.02 if not over else over[0][1] + .02, over=over[1:], hopper=it == "pipe", mat=pipe, effort=2)
         elif it == "meter":
-            u = room.take(.5, 1.0, 3.2, .16 if left else .84)
+            top = over[1][0] - .1 if len(over) > 1 else 3.3        # its pipe goes up to the next moulding and into the wall
+            u = room.take(.5, 1.0, top, .16 if left else .84)
             if u is not None:
-                K.electric_meter(m, w, u, 1.45, rise=1.6)
+                K.electric_meter(m, w, u, 1.45, rise=top - 1.75)
+                K.tube(m, w, [(u, top - .1, .05), (u, top - .03, .05), (u, top + .03, .03), (u, top + .04, .0)], K.round_section(.03, 6), "kit_grey", caps=False)
+                w.box(m, "kit_plate", u + .17, u + .27, 1.5, 1.6, 0, .012)
         elif it == "gas":
             u = room.take(.75, .0, 1.05, .3 if left else .7)
             if u is not None:
@@ -185,6 +188,7 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
         K.clear_box(mesh, ctx, front.w, K.Rect(door_u - 1.6, door_u + 1.6, -.3, 3.7), tiers=("detail",))
         K.clear_box(mesh, ctx, front.w, K.Rect(door_u - 1.6, door_u + 1.6, .6, 3.7), tiers=("main",))
         K.clear_box(mesh, ctx, front.w, K.Rect(door_u - 1.6, door_u + 1.6, -.3, .6), tiers=("main",))
+        K.take(mesh, ctx, lambda mat, pts: mat == "blk_leaf" and K.on(front.w, pts)[5] < .1, "main")
 
     # windows
     kinds = head or K.pick(b, "head", "splayed", "key", "flat")
@@ -192,7 +196,7 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
     for f in faces:
         for s in f.storeys:
             for q in s.windows:
-                e = 2 if s.k == 0 or (rich and s.k == 1) or (f is first and s.k == 1) else 1
+                e = 2 if s.k == 0 or (rich or f is first) and s.k <= 2 else 1
                 copy = far if f is first or s.k == 0 else None
                 if s.k == 0:
                     K.window(m, f.w, q, "casement", head_kind=kinds, head_h=.3, head_d=.09, sill_d=.11, effort=e, far=copy)
@@ -253,6 +257,7 @@ def entrance(mesh, b, ctx, front, u, kind, number, step=0.0):
     if kind == "service":
         q = K.door(m, w, u, .02, style="flush", mat=K.pick(b, "door", "kit_grey", "kit_green", "kit_bronze"), frame_mat="kit_grey", handle="lever",
                    metal="kit_steel", kick=True, closed_by=True, far=far)
+        w.rect(mesh, K.pick(b, "door", "kit_grey", "kit_green", "kit_bronze"), q.u0 + .03, q.u1 - .03, .02, q.y1 - .03, .008)
         K.flashing(m, w.part(q.u0 - .08, q.u1 + .08), q.y1 + .02, .06, "kit_steel")
         K.wall_pack(m, w, u, q.y1 + .5)
         K.glow(ctx, w, K.Rect(u - .1, u + .1, q.y1 + .4, q.y1 + .5), o=.14, mat="lit_cool", on=17.0, off=30.8)
@@ -277,7 +282,7 @@ def entrance(mesh, b, ctx, front, u, kind, number, step=0.0):
             lamp(m, ctx, w, at, 2.15)
     else:
         lamp(m, ctx, w, u, top + .42)
-    K.intercom(m, w, q.u1 + case + .14 if room > 1.9 else q.u1 + case / 2, 1.42, buttons=(1, 3) if room < 2.3 else (2, 3), mat="kit_brass" if pair else "kit_alum")
+    K.intercom(m, w.out(.017), q.u1 + case + .14 if room > 1.9 else q.u1 + case / 2, 1.42, buttons=(1, 3) if room < 2.3 else (2, 3), mat="kit_brass" if pair else "kit_alum")
     return q.u0 - case, q.u1 + case
 
 
@@ -320,7 +325,8 @@ def pane(mesh, w, u0, u1, y0, y1, kind="two", top=None):
 def glass_door(mesh, ctx, w, u, y, width, height=2.13, leaves=1, style="half9", mat="kit_oak", frame_mat="kit_white", transom=0.0, side=0.0, jamb=.055,
                behind=True, on=16.6, off=24.5, lit="lit_warm", **kw):
     """K.door() with the hall seen through its glass: one pane behind the whole door, lit in the evening, the
-    close door without glass in front of it, and a plain copy for the distance with the same openings.
+    close door without glass in front of it, and for the distance a plain leaf (main mesh) and frame with
+    the same openings. The generic code hides painted windows under a sheet 16 mm out: all of it is before that.
     behind=False: the wall there is glass already."""
     q = K.door(Clear(mesh.close), w, u, y, width=width, height=height, leaves=leaves, style=style, mat=mat, frame_mat=frame_mat, glass="gw_clear", transom=transom,
                side=side, jamb=jamb, **kw)
@@ -344,9 +350,9 @@ def glass_door(mesh, ctx, w, u, y, width, height=2.13, leaves=1, style="half9", 
     if behind:
         seen = lights + panes
         r = K.Rect(min(p.u0 for p in seen), max(p.u1 for p in seen), min(p.y0 for p in seen), max(p.y1 for p in seen))
-        pane(mesh, w.out(.012), r.u0, r.u1, r.y0, r.y1, "sheet")
-        K.glow(ctx, w, r, o=.02, mat=lit, on=on, off=off)
-    sheet(mesh.detail, mat, w.out(.014).part(u0 - .03, u1 + .03), y, y1 + .03, [K.Rect(p.u0 - u0 + .03, p.u1 - u0 + .03, p.y0, p.y1) for p in panes])
+        pane(mesh, w.out(.0175), r.u0, r.u1, r.y0, r.y1, "sheet")
+        K.glow(ctx, w, r, o=.0215, mat=lit, on=on, off=off)
+    sheet(mesh, mat, w.out(.026 if behind else .014).part(u0 - .03, u1 + .03), y, y1 + .03, [K.Rect(p.u0 - u0 + .03, p.u1 - u0 + .03, p.y0, p.y1) for p in panes])
     sheet(mesh.detail, frame_mat, w.out(.05).part(q.u0, q.u1), y, q.y1, [K.Rect(p.u0 - q.u0, p.u1 - q.u0, p.y0, p.y1) for p in lights + [K.Rect(u0, u1, y - .01, y1)]])
     return q
 
@@ -738,24 +744,37 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
     # the beam under the overhanging storey, on brackets, and the foot of the wall
     K.sweep(far, h.ring, [(0, 0), (.12, .03), (.12, .2), (0, .26)], board, 4.48, closed=True)
     door = (door_u - 1.35, door_u + 1.35)
+    out_u = 13.6                                           # a second way out, on the yard side
+    out = (out_u - .62, out_u + .62)
     for w in ws:
         if w.L > 2.2:
             K.brackets(m, w, 4.49, board, pitch=2.4 if w.L > 5 else w.L - .7, h=.3, d=.115, width=.13, style="ogee", margin=.35, effort=2)
     stone = [(.06, 0), (.06, .5), (.0, .5)]
     table = [(.06, 0), (.085, .0), (.085, .06), (0, .1)]
     for i, w in enumerate(ws):
-        gaps = [door] if i == 16 else [(porch[0] - .02, porch[1] + .02)] if i == 17 else []
+        gaps = [door] if i == 16 else [out] if i == 15 else [(porch[0] - .02, porch[1] + .02)] if i == 17 else []
         for u0, u1 in w.spans(gaps):
             line = [w.at(u0), w.at(u1)]
             K.sweep(far, line, stone[:2], "blk_granite", -.2 + .2, ends=False)
             K.sweep(m, line, table, "gw_trim_paint", .5, ends=(bool(gaps) and u0 > .1, bool(gaps) and u1 < w.L - .1))
     lenox_door(h, v, ctx, door_u)
     lenox_porch(h, v, ctx, porch)
+    play_yard(mesh, ws[17], porch[0] - 1.6, porch[1] + 1.9, 6.4, (porch[0] + porch[1]) / 2 + 1.6)
+    w = ws[15]
+    q = glass_door(mesh, ctx, w, out_u, .12, .92, style="half9", mat="kit_green", frame_mat="gw_trim_paint", off=21.0, handle="lever", metal="kit_steel", hinged=True, kick=True, closed_by=True)
+    K.door_case(m, w, q, "plain", board, width=.11, d=.035)
+    w.box(mesh, "blk_granite", out_u - .7, out_u + .7, -.2, .1, 0, 1.05, "flrt")
+    K.nosings(m, w, out_u - .7, out_u + .7, [(1.05, .1)])
+    K.wall_pack(m, w, out_u, q.y1 + .45)
+    K.glow(ctx, w, K.Rect(out_u - .1, out_u + .1, q.y1 + .35, q.y1 + .45), o=.14, mat="lit_warm", on=17.0, off=30.8)
+    for k in (0, 1):
+        condenser(mesh, w, 18.0 + 1.15 * k, .5)
     for w, r, kind in attic:
         wood_window(m, w, r, kind, effort=1)
     # gutters on the open eaves, rain pipes, and the things a school in an old house hangs on its back walls
     for i, (u0, u1) in {15: (.6, 22.0), 17: (.2, 26.2), 7: (.4, 5.4), 10: (.4, 9.6)}.items():
         w = ws[i].part(u0, u1)
+        rafters(m, ws[i], eave, .45, .25 if i in (15, 17) else .45, u0, u1, .85, (.08, .13), "gw_board")
         K.gutter(m, w, eave - (.22 if i in (15, 17) else .42), "kit_lead", .13, out=.45, kind="half")
     over = [(-.2, .6, .09), (4.48, 4.74, .13)]
     for i, items, tag in ((15, ("pipe", "meter", "louvre", "pack"), "e"), (17, ("pipe", "pipe2"), "w"), (0, ("gas", "tap", "conduit", "pack"), "s"),
@@ -763,7 +782,48 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
         room = Room(ws[i], h.open[i])
         if i == 17:
             room.block(porch[0] - .3, porch[1] + .3, -.2, 3.9)
+        if i == 15:
+            room.block(out[0] - .1, out[1] + .1, -.2, 3.3)
+            room.block(17.4, 19.8, -.2, 1.1)
         services(m, ctx, b, room, items, tag, eave - .62, pipe="kit_lead", over=over)
+
+
+def play_yard(mesh, w, u0, u1, deep, gate, h=1.15, mat="gw_trim_paint"):
+    """A picket fence round the small children's yard before the porch, its gate standing open. Posts and rails
+    stop the player (main mesh), the pickets are close work. gate: the middle of the opening."""
+    m, g = mesh.close, .62
+    a, b, c, d = w.at(u0, .03), w.at(u0, deep), w.at(u1, deep), w.at(u1, .03)
+    runs = [K.Wall(b, a), K.Wall(w.at(gate - g, deep), b), K.Wall(c, w.at(gate + g, deep)), K.Wall(d, c)]
+    # every run seen from outside: u goes to the right as one looks at the yard from the street
+    for x in (K.Wall(q.b, q.a, tops=True) for q in runs):
+        n = max(1, round(x.L / 2.2))
+        for k in range(n + 1):
+            t = x.L * k / n
+            t = min(max(t, .05), x.L - .05)
+            x.box(mesh, mat, t - .05, t + .05, -.1, h + .06, -.05, .05, "flrk")
+            x.box(m, mat, t - .07, t + .07, h + .06, h + .085, -.07, .07, "flrktb")
+            K.lathe(m, x, (t, h + .085, 0), [(.075, 0), (.0, .07)], mat, sides=4, turn=45, back=True)
+        for y in (.24, .86):
+            x.box(mesh, mat, 0, x.L, y, y + .075, -.02, .02, "fktb")
+        n = round(x.L / .125)
+        for k in range(n):
+            t = x.L * (k + .5) / n
+            pts = [(t - .036, .08), (t + .036, .08), (t + .036, h - .05), (t, h), (t - .036, h - .05)]
+            x.slab(m, mat, pts, .021, .041)
+            x.face(m, mat, [(u, y, .021) for u, y in pts[::-1]])
+    # the leaf, swung into the yard
+    leaf = K.Wall(w.at(gate + g, deep), w.at(gate + g - .35, deep - 1.12), tops=True)
+    for y in (.24, .86):
+        leaf.box(mesh, mat, 0, leaf.L, y, y + .075, -.02, .02, "flrktb")
+    leaf.slab(m, mat, [(.05, .31), (.13, .31), (leaf.L - .05, .86), (leaf.L - .13, .86)], .02, .035)
+    for k in range(9):
+        t = leaf.L * (k + .5) / 9
+        pts = [(t - .036, .08), (t + .036, .08), (t + .036, h - .05), (t, h), (t - .036, h - .05)]
+        leaf.slab(m, mat, pts, .021, .041)
+        leaf.face(m, mat, [(u, y, .021) for u, y in pts[::-1]])
+    for y in (.28, .9):
+        K.strap_hinge(m, leaf, .0, y, 1, .3, .042)
+    leaf.box(m, "kit_iron", leaf.L - .12, leaf.L + .03, .8, .83, .042, .056)
 
 
 def lenox_door(h, v, ctx, u):
@@ -955,6 +1015,11 @@ def cottage(mesh, v, ctx, exclude, rng):
     over = [(-.2, .52, .08), (3.66, 3.86, .06)]
     for i, items, tag in ((5, ("pipe", "louvre"), "w"), (6, ("meter", "gas", "tap", "camera"), "s"), (1, ("dryer", "conduit"), "e"), (0, ("pipe",), "es"), (2, ("pipe",), "en")):
         services(m, ctx, key, Room(ws[i], h.open[i]), items, tag, eave - .5, pipe="kit_bronze", over=over)
+    w = ws[4]
+    K.planting(far, w.part(4.5, 9.4), 0.0, .62, .1, .42, .5, key, ("shrub", "grass"), "gw_puddingstone", effort=1)
+    x = ws[1]
+    K.vine(m, x, K.Rect(6.55, 9.95, .5, 4.4), .62, [q.grow(.22) for q in h.open[1]], seed=key, from_=[6.9, 9.3])
+    condenser(mesh, ws[2], 1.0, .5)
     h.done([4], eave)
     return 13.6
 
