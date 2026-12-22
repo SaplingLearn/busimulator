@@ -1057,14 +1057,10 @@ def _areaway(mesh, ctx, q):
     for a, b, s in parts:
         # which ends stand free: a terrace's last house has its railing turned back to the wall
         free = {0: a < .01 and _last(q, 0), 1: b > q.L - .01 and _last(q, 1)}
-        w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ft")
-        w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+        _kerb(mesh, w, a, b, ra)
         if s:                                                                # its end shows past the foot of the stoop
             u, y = b if s == 1 else a, [(ra - .02, -.03), (ra + .113, -.03), (ra + .113, .155), (ra - .02, .155)]
             w.face(m, "row_trim_brown", [(u, yy, o) for o, yy in (y[::-1] if s == 1 else y)])
-        w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
-        w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
-        w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
         sides = [(ra, a, b, None)]
         # posts: one at the left end, one at the stoop, one at a free end, others between
         posts = {round(a + .03, 3)} if b - a > .1 else set()
@@ -1114,6 +1110,27 @@ def _areaway(mesh, ctx, q):
         _behind(mesh, q, a, b, s, R)
 
 
+def _kerb(mesh, w, a, b, ra):
+    """The kerb along the areaway and the rails on it, without the bar that is on the main mesh."""
+    m, det, iron = mesh.close, mesh.detail, "ord_iron"
+    w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ft")
+    w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+    w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
+    w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
+    w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
+
+
+def _between(mesh, p, t):
+    """Kerb and railing across the gap that is left where two fronts meet at an angle, between the ends
+    p and t of their lines."""
+    w = K.Wall(p, t, tops=True)
+    _kerb(mesh, w, 0, w.L, 0)
+    w.rect(mesh, "ord_iron", 0, w.L, .90, .935, .012)
+    _lid(w, mesh, "ord_iron", 0, w.L, .935, -.016, .012)
+    for i in range(round(w.L / .16)):
+        _stick(w, mesh.close, "ord_iron", (i + .5) * w.L / round(w.L / .16), 0, .16, .91, back=False)
+
+
 def _across(mesh, w, u, o0, o1):
     """A stretch of railing that runs out from the wall, at u, on its kerb."""
     for y, h, tier in ((.90, .035, mesh), (.23, .028, mesh.detail)):
@@ -1150,6 +1167,11 @@ def _joints(mesh, ctx, todo):
                 w = f.q.w
                 o0, o1 = sorted((_along(w, g.q.w.at(g.u, g.ra))[1], f.ra))
                 in_ = .03 if f.u < .01 else -.03
+                left, right = (g, f) if f.u > .01 else (f, g)                # (as seen from the street: right's line ends where left's begins)
+                if g.ra and left.u < .01 < right.u and abs(o1 - o0) < .3:
+                    p, t = right.q.w.at(right.u, right.ra), left.q.w.at(0, left.ra)
+                    if _along(right.q.w, t)[0] - right.u > .115:
+                        _between(mesh, p, t)
                 back = _along(w, g.p)[1]                                     # how far the other front stands before this one
                 if abs(o1 - o0) > 2.5:                                       # too far apart: the one in front goes back to its wall
                     f = f if back < 0 else g
