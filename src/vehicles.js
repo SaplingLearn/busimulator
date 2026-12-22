@@ -18,8 +18,9 @@
 //
 // Model frame: front toward -z, right +x, ground at y = 0, centred on the footprint.
 // Per vertex: position, normal (int16), aCol (square root of the colour, ambient occlusion), aMat
-// (surface class CLS, paint code, lamp code LAMP, variant bits VAR). Per vehicle three texels:
-//   paint rgb, lights (LIGHT bits) | band rgb, variant bits | fade, wheel pattern + 16 metallic, roll, seed
+// (surface class CLS, paint code, lamp code LAMP, variant bits VAR). Per vehicle four texels:
+//   paint rgb, lights (LIGHT bits) | band rgb, variant bits | fade, wheel pattern + 16 metallic, roll, seed |
+//   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
 import * as THREE from 'three';
 import { TYPES, ARTIC, BUS } from './traffic-sim.js';
@@ -152,16 +153,16 @@ export function pack(faces) {
 const VERT_PARS = /* glsl */`#include <common>
 #if defined(VEH_FAR)
 uniform highp sampler2D uShapes;
-attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute float iShape;
+attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute vec4 i3; attribute float iShape;
 #else
 uniform highp sampler2D uVData;
 attribute vec4 aCol; attribute vec4 aMat;
 #endif
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade;`;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet;`;
 const VERT_DATA = /* glsl */`
 #if defined(VEH_FAR)
-  vec4 d0 = i0, d1 = i1, d2 = i2;
+  vec4 d0 = i0, d1 = i1, d2 = i2, d3 = i3;
   ivec2 vAt = ivec2(gl_VertexID * 2, int(iShape + 0.5));
   vec4 s0 = texelFetch(uShapes, vAt, 0), s1 = texelFetch(uShapes, vAt + ivec2(1, 0), 0);
   vec3 vehPos = s0.xyz;
@@ -169,8 +170,8 @@ const VERT_DATA = /* glsl */`
   int packM = int(s0.w); vec4 aMat = vec4(float(packM & 15), float((packM >> 4) & 3), float((packM >> 6) & 15), float((packM >> 10) & 255));
   vec4 aCol = vec4(s1.rgb, 1.0);
 #else
-  int vw = textureSize(uVData, 0).x, vj = int(getIndirectIndex(gl_DrawID)) * 3;
-  vec4 d0 = texelFetch(uVData, ivec2(vj % vw, vj / vw), 0), d1 = texelFetch(uVData, ivec2((vj + 1) % vw, (vj + 1) / vw), 0), d2 = texelFetch(uVData, ivec2((vj + 2) % vw, (vj + 2) / vw), 0);
+  int vw = textureSize(uVData, 0).x, vj = int(getIndirectIndex(gl_DrawID)) * 4;
+  vec4 d0 = texelFetch(uVData, ivec2(vj % vw, vj / vw), 0), d1 = texelFetch(uVData, ivec2((vj + 1) % vw, (vj + 1) / vw), 0), d2 = texelFetch(uVData, ivec2((vj + 2) % vw, (vj + 2) / vw), 0), d3 = texelFetch(uVData, ivec2((vj + 3) % vw, (vj + 3) / vw), 0);
   vec3 vehPos = position, vehNor = normal;
 #endif
   int vehBits = int(d1.a + 0.5);
@@ -180,7 +181,7 @@ const VERT_COLOR = /* glsl */`
   if (aMat.x > 7.5 && aMat.x < 8.5) vCol = aCol;
   vec3 vehPaint = aMat.y > 2.5 ? ((vehBits & 4) != 0 ? vec3(0.006) : d0.rgb) : aMat.y > 1.5 ? d1.rgb : aMat.y > 0.5 ? d0.rgb : vec3(1.0);
   if (aMat.x < 7.5 || aMat.x > 8.5) vCol.rgb *= vehPaint;
-  vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, aMat.y); vFade = d2.x; vLoc = vehPos;
+  vKind = vec4(aMat.xyz, d0.a); vInst = vec4(d2.yzw, aMat.y); vFade = d2.x; vStreet = d3; vLoc = vehPos;
   vSeed = fract(vec3(d2.w * 7.13, d2.w * 31.7, d2.w * 113.3));`;
 const VERT_WORLD = /* glsl */`
   { vec4 vw4 = vec4(transformed, 1.0);
@@ -197,7 +198,7 @@ const VERT_WORLD = /* glsl */`
 
 const FRAG_PARS = /* glsl */`#include <common>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
-flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade;
+flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet;
 uniform float uNight; uniform float uBlink;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis;
 float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -210,7 +211,7 @@ vec3 vehSky(vec3 r, float soft) {
   vec3 wall = skyHorizon * mix(mix(0.24, 0.36, vh(vec2(k, 9.0))), mix(0.24, 0.36, vh(vec2(k + 1.0, 9.0))), j) * vec3(1.0, 0.93, 0.86);
   float e = 0.05 + 0.3 * soft;
   vec3 col = mix(wall, sky, smoothstep(roof - e, roof + e, h));
-  col += uNight * vec3(1.0, 0.76, 0.5) * mix(0.42, 0.12, soft) * pow(max(0.0, cos(c * 3.1)), mix(60.0, 6.0, soft)) * smoothstep(0.05 + soft * 0.25, 0.0, abs(h - 0.3));
+  col += uNight * vec3(1.0, 0.76, 0.5) * mix(0.2, 0.1, soft) * pow(max(0.0, cos(c * 3.1)), mix(60.0, 6.0, soft)) * smoothstep(0.05 + soft * 0.25, 0.0, abs(h - 0.3));
   return mix(skyHorizon * 0.17, col, smoothstep(-0.06 - soft * 0.4, 0.03 + soft * 0.4, h));
 }`;
 const FRAG_START = /* glsl */`
@@ -275,6 +276,12 @@ const FRAG_OUT = /* glsl */`
     float vAlpha = lamp == 12 ? 0.66 : 0.52;
     outgoingLight = vec3(0.0);
   #endif
+  // the street lamps about it: one light standing where they pull, as strong as they are together
+  vec3 toLamp = normalize(vStreet.xyz - vWorld), Nw = inverseTransformDirection(normal, viewMatrix);
+  vec3 lampLight = vec3(1.0, 0.94, 0.84) * vStreet.w * uNight;
+  #ifndef VEH_GLASS
+    outgoingLight += diffuseColor.rgb * lampLight * (0.13 + 0.8 * max(dot(Nw, toLamp), 0.0)) * vAo * (cls == 5 ? 0.35 : 1.0);
+  #endif
   if (vGloss > 0.01) {
     vec3 N = inverseTransformDirection(normal, viewMatrix), V = normalize(cameraPosition - vWorld), R = reflect(-V, N);
     float nv = clamp(dot(N, V), 0.0, 1.0), F = (vF0 + (1.0 - vF0) * pow(1.0 - nv, 5.0)) * vGloss;
@@ -288,6 +295,7 @@ const FRAG_OUT = /* glsl */`
       if (cls == 1 && vInst.x > 15.5) outgoingLight += vehSky(normalize(R + N * 0.6), 1.0) * vCol.rgb * 0.3 * vGloss * under * (0.35 + 0.65 * nv); // flakes in the paint
       if (cls == 2) outgoingLight += vec3(0.012) * dot(skyHorizon, vec3(0.33));
     #endif
+    outgoingLight += lampLight * vGloss * (F * 14.0 * pow(max(dot(R, toLamp), 0.0), 500.0) + (cls == 1 ? 0.12 : 0.03) * pow(max(dot(R, toLamp), 0.0), 40.0));
     float sun = max(dot(R, skySunDir), 0.0);
     outgoingLight += skySun * skySunVis * lit * vGloss * (F * 22.0 * pow(sun, 1400.0) + (cls == 1 ? 0.09 : 0.02) * pow(sun, 60.0));
   }
@@ -322,8 +330,8 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   group.name = 'vehicles';
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
   // where the lamps are, for their haloes: mean height of the lit faces of the middle model
-  const lampY = (faces, m) => { let y = 0, n = 0; for (const f of faces) if (m.includes(f.m)) for (const v of f.v) { y += v[1]; n++; } return n ? y / n : 0.8; };
-  BODIES.forEach((b, k) => { const f = built[k][1].faces; b.lamps = Math.round(lampY(f, [M.lampHead]) * 100) + Math.min(0.99, lampY(f, [M.tail]) / 2); });
+  const lampAt = (faces, m, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m === m) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
+  BODIES.forEach((b, k) => { const f = built[k][1].faces; b.lamps = [lampAt(f, M.lampHead, -b.len / 2), lampAt(f, M.tail, b.len / 2)]; }); // [head, tail]: [x, y, z]
   BODIES.forEach((b, k) => { b.wheels = built[k][0].wheels; if (!b.rims) b.rims = built[k][0].S.rim; });
 
   // ---- far: every body's points in one texture, one row each
@@ -341,7 +349,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   const shapeTex = new THREE.DataTexture(shapes, FV * 2, BODIES.length, THREE.RGBAFormat, THREE.FloatType); shapeTex.needsUpdate = true;
   const fg = new THREE.InstancedBufferGeometry();
   fg.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(FV * 3), 3));
-  const farI = [0, 1, 2].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(farCap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); fg.setAttribute(`i${k}`, a); return a; });
+  const farI = [0, 1, 2, 3].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(farCap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); fg.setAttribute(`i${k}`, a); return a; });
   const farS = new THREE.InstancedBufferAttribute(new Float32Array(farCap), 1); farS.setUsage(THREE.DynamicDrawUsage); fg.setAttribute('iShape', farS);
   const far = new THREE.InstancedMesh(fg, vehicleMaterial('far', uniforms, shapeTex), farCap);
   far.instanceMatrix.setUsage(THREE.DynamicDrawUsage); far.frustumCulled = false; far.count = 0; far.name = 'vehicles-far';
@@ -365,7 +373,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : built[b][0].faces));
   for (let p = 0; p < RIMS; p++) geos.push(pack(buildWheel(p)));
   const makeBatch = (gs, cap, kind) => {
-    const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 3) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
+    const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
     const mesh = new THREE.BatchedMesh(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex));
     mesh.name = `vehicles-${kind}`; mesh.frustumCulled = false; mesh.perObjectFrustumCulled = false; mesh.sortObjects = false;
     const ids = gs.map((g) => mesh.addGeometry(g)), tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
@@ -380,7 +388,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
         mesh.setMatrixAt(k, m4);
         if (geoOf[k] !== g) { mesh.setGeometryIdAt(k, ids[g]); geoOf[k] = g; }
         if (!shown[k]) { mesh.setVisibleAt(k, true); shown[k] = 1; }
-        tri += tris[g]; return k * 12;
+        tri += tris[g]; return k * 16;
       },
       end() { for (let k = n; k < prev; k++) if (shown[k]) { mesh.setVisibleAt(k, false); shown[k] = 0; } prev = n; if (n) tex.needsUpdate = true; mesh.visible = n > 0; },
       data, get count() { return n; }, get triangles() { return tri; },
@@ -395,11 +403,12 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
 
   const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
   let nf = 0, nc = 0, nm = 0, farTri = 0;
-  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, seed: 0 };
+  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0 };
   const write = (D, o, fade, bits = v.bits) => {
     D[o] = v.paint.r; D[o + 1] = v.paint.g; D[o + 2] = v.paint.b; D[o + 3] = v.lights;
     D[o + 4] = v.band.r; D[o + 5] = v.band.g; D[o + 6] = v.band.b; D[o + 7] = bits;
     D[o + 8] = fade; D[o + 9] = v.rim + (v.metal ? 16 : 0); D[o + 10] = v.roll; D[o + 11] = v.seed;
+    D[o + 12] = v.lampX; D[o + 13] = v.lampY; D[o + 14] = v.lampZ; D[o + 15] = v.lamp;
   };
   return {
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,
@@ -420,6 +429,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
         const o = k * 4, A = farI[0].array, Q = farI[1].array, D = farI[2].array;
         A[o] = v.paint.r; A[o + 1] = v.paint.g; A[o + 2] = v.paint.b; A[o + 3] = v.lights; Q[o] = v.band.r; Q[o + 1] = v.band.g; Q[o + 2] = v.band.b; Q[o + 3] = v.bits;
         D[o] = f; D[o + 1] = v.rim + (v.metal ? 16 : 0); D[o + 2] = v.roll; D[o + 3] = v.seed;
+        const E = farI[3].array; E[o] = v.lampX; E[o + 1] = v.lampY; E[o + 2] = v.lampZ; E[o + 3] = v.lamp;
       }
       if (close + middle <= 0) return;
       w4.copy(m4);
@@ -442,7 +452,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
     },
     end() {
       batch.end(); glass.end(); far.count = nf; far.visible = nf > 0;
-      far.instanceMatrix.needsUpdate = true; farS.needsUpdate = true; for (let k = 0; k < 3; k++) farI[k].needsUpdate = true;
+      far.instanceMatrix.needsUpdate = true; farS.needsUpdate = true; for (let k = 0; k < 4; k++) farI[k].needsUpdate = true;
     },
     stats: { get close() { return nc; }, get middle() { return nm; }, get far() { return nf; }, get calls() { return (batch.count ? 1 : 0) + (glass.count ? 1 : 0) + (nf ? 2 : 0); }, get triangles() { return batch.triangles + glass.triangles + farTri; } },
     tris: { far: farTris, batch: batch.tris },
@@ -462,12 +472,14 @@ export function createPoolMesh(capacity) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // x, z, heading, brake
-  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, lamps (head in cm . tail in 2 m), gain
+  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, -, gain of the head lamps
   iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage);
   const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // height of the road there
   iY.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iY', iY);
-  const iC = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // strength of the dark under it
+  const iC = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2); // strength of the dark under it, gain of the tail lamps
+  const iHead = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3), iTail = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3); // the lamps, from the middle
+  iHead.setUsage(THREE.DynamicDrawUsage); iTail.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iHead', iHead); g.setAttribute('iTail', iTail);
   iC.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iC', iC);
   g.instanceCount = 0;
   const mat = new THREE.ShaderMaterial({
@@ -476,6 +488,7 @@ export function createPoolMesh(capacity) {
 attribute float aKind;
 attribute vec4 iA;
 attribute vec4 iB;
+attribute vec3 iHead; attribute vec3 iTail;
 attribute float iY;
 uniform float uNight;
 varying vec2 vUv;
@@ -483,7 +496,7 @@ varying vec3 vCol;
 varying vec2 vHalf;
 varying float vDark;
 varying float vHalo;
-attribute float iC;
+attribute vec2 iC;
 #include <fog_pars_vertex>
 void main() {
   vUv = position.xz;
@@ -496,7 +509,7 @@ void main() {
   if (aKind > 2.5) { p = iA.xy; vCol = vec3(0.0); } else if (aKind > 1.5) {
     vHalf = vec2(iB.y + 0.12, iB.x + 0.12); lift = 0.035;
     p = iA.xy + right * position.x * vHalf.x - fwd * position.z * vHalf.y;
-    vCol = vec3(0.0); vDark = iC;
+    vCol = vec3(0.0); vDark = iC.x;
   } else if (aKind < 0.5) {
     // ahead: from the bumper out to ~10 m, widening
     float along = iB.x + 5.2 + position.z * -5.0;
@@ -506,19 +519,19 @@ void main() {
   } else {
     float along = -iB.x - 0.9 + position.z * 1.1;
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;
-    vCol = vec3(1.0, 0.08, 0.04) * (0.12 + 0.3 * iA.w) * uNight * iB.w;
+    vCol = vec3(1.0, 0.08, 0.04) * (0.12 + 0.3 * iA.w) * uNight * iC.y;
   }
   vec4 mvPosition = modelViewMatrix * vec4(p.x, iY + lift, p.y, 1.0);
-  gl_Position = aKind < 1.5 && (uNight < 0.02 || iB.w <= 0.0) ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
+  gl_Position = aKind < 1.5 && (uNight < 0.02 || iB.w + iC.y <= 0.0) ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   if (aKind > 2.5) { // faces the camera, stands a little before the lamp, fades when seen from the side
     bool tail = aKind > 4.5; float sd = aKind > 5.5 || (aKind > 3.5 && aKind < 4.5) ? 1.0 : -1.0;
-    vec2 dir = tail ? -fwd : fwd, at = iA.xy + dir * (iB.x + 0.06) + right * sd * (iB.y - 0.27);
-    vec3 lamp = vec3(at.x, iY + (tail ? fract(iB.z) * 2.0 : floor(iB.z) * 0.01), at.y), to = cameraPosition - lamp; float dist = length(to);
+    vec3 l = tail ? iTail : iHead; vec2 dir = tail ? -fwd : fwd, at = iA.xy - fwd * l.z + right * sd * l.x;
+    vec3 lamp = vec3(at.x, iY + l.y, at.y), to = cameraPosition - lamp; float dist = length(to);
     float face = dot(normalize(to.xz), dir);
     vec4 mv = viewMatrix * vec4(lamp, 1.0); mv.xy += position.xz * (tail ? 0.26 : 0.45) * (1.0 + dist * 0.012); mv.xyz *= 1.0 - min(0.5, 0.25 / max(dist, 0.5));
     vHalo = 1.0; vCol = tail ? vec3(1.0, 0.05, 0.03) * (0.16 + 0.34 * iA.w) * smoothstep(0.05, 0.6, face) : vec3(1.0, 0.94, 0.82) * 0.62 * smoothstep(0.1, 0.95, face);
-    vCol *= uNight * step(0.001, iB.w) * smoothstep(1.5, 5.0, dist);
-    gl_Position = uNight < 0.02 || face < 0.05 || iB.w <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+    float gain = tail ? iC.y : iB.w; vCol *= uNight * step(0.001, gain) * smoothstep(1.5, 5.0, dist);
+    gl_Position = uNight < 0.02 || face < 0.05 || gain <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
     mvPosition = mv;
   } else if (aKind > 1.5) gl_Position.z -= 0.0002 * gl_Position.w / max(1.0, gl_Position.w * 0.05);
   #include <fog_vertex>
@@ -556,5 +569,5 @@ void main() {
   mesh.name = 'traffic-pools';
   mesh.renderOrder = -1;
   mesh.userData.noShadow = true;
-  return { mesh, iA, iB, iY, iC, geometry: g, material: mat };
+  return { mesh, iA, iB, iY, iC, iHead, iTail, geometry: g, material: mat };
 }

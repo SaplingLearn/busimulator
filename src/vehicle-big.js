@@ -57,7 +57,7 @@ function hull(o, L) {
     }
     for (const u of o.axles) if (!far) {
       side(circle(u, r, ra, near ? 18 : 10, 0.1), null);
-      const m = near ? 12 : 6, Q = [[], []]; for (let k = 0; k <= m; k++) { const a = -0.3 + ((Math.PI + 0.6) * k) / m; Q[0].push([hw - 0.002, r + ra * Math.sin(a), -u - ra * Math.cos(a)]); Q[1].push([hw - tw - 0.15, r + ra * Math.sin(a), -u - ra * Math.cos(a)]); }
+      const m = near ? 12 : 6, Q = [[], []]; for (let k = 0; k <= m; k++) { const a = -0.3 + ((Math.PI + 0.6) * k) / m; const y = Math.max(gc + 0.03, r + ra * Math.sin(a)); Q[0].push([hw - 0.002, y, -u - ra * Math.cos(a)]); Q[1].push([hw - tw - 0.15, y, -u - ra * Math.cos(a)]); }
       const w = [...grid(Q, T.liner, (a, b) => [0, r - (a[1] + b[1]) / 2, -u - (a[2] + b[2]) / 2]), ...flat(circle(-u, r, ra, 10).map(([z, y]) => [hw - tw - 0.15, y, z]).reverse(), T.well, [1, 0, 0])];
       out.push(...(sd > 0 ? w : mirrorX(w)));
     }

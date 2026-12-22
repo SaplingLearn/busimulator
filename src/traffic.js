@@ -115,6 +115,9 @@ export async function createTraffic(ctx) {
       if (k && k.nx * rx + k.nz * rz > 0.8 && !K.isRoad(k.x + k.nx * 0.3, k.z + k.nz * 0.3)) { const d = B.wid / 2 + gap + Math.abs(crooked) * B.len / 2; x = k.x - k.nx * d; z = k.z - k.nz * d; } else if (onlyKerb) return;
       const across = (x - lx) * rx + (z - lz) * rz;
       if (clear && across < clear + B.wid / 2) return; // would stand in the lane
+      if (K) for (const list of [K.aprons, K.ramps]) for (const m of list) { // not across a driveway or a kerb ramp
+        const ex = x - m.x, ez = z - m.z; if (Math.abs(ex) + Math.abs(ez) < 16 && Math.abs(ex * m.nx + ez * m.nz) < 3 && Math.abs(ez * m.nx - ex * m.nz) < m.half + B.len / 2 + 0.4) return;
+      }
       if (bike !== null && Math.abs(across - bike) < P.bikeLaneHalf + B.wid / 2) return; // or on the painted bike lane
       const n = park.n++;
       park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
@@ -234,9 +237,28 @@ export async function createTraffic(ctx) {
     at.x = sim.x[i]; at.z = sim.z[i]; at.h = h;
     if (!beside[L.id] || sim.type[i] === ARTIC) return at;
     const mid = s - sim.len[i] / 2, end = L.stop ? L.stop.s : L.length, a = ease((mid - 5) / 9), b = ease((end - mid - 5) / 9), k = P.sideStep * Math.min(a, b);
+    if (k > 0 && k < P.sideStep) { const t = a < b ? (mid - 5) / 9 : (end - mid - 5) / 9; at.h += Math.atan((P.sideStep * 6 * t * (1 - t)) / 9) * (a < b ? 1 : -1); }
     at.x -= Math.cos(h) * k; at.z += Math.sin(h) * k;
     return at;
   }
+  // ---- street lamps: what they throw on a vehicle, as one light (parked cars: worked out once)
+  let lampList = null, lampHead = null, lampNext = null;
+  const LR = 26, LX0 = -4000, LW = 340, parkLamp = new Float32Array(PARK_CAP * 4), lampOut = new Float32Array(4);
+  const lampCell = (x, z) => Math.max(0, Math.min(LW - 1, Math.floor((x - LX0) / LR))) + LW * Math.max(0, Math.min(LW - 1, Math.floor((z - LX0) / LR)));
+  function readLamps(list) {
+    lampList = list; lampHead = new Int32Array(LW * LW).fill(-1); lampNext = new Int32Array(list.length / 4);
+    for (let i = 0; i < lampNext.length; i++) { const c = lampCell(list[i * 4], list[i * 4 + 1]); lampNext[i] = lampHead[c]; lampHead[c] = i; }
+    for (let k = 0; k < park.n; k++) { lampsAt(park.x[k], park.z[k]); parkLamp.set(lampOut, k * 4); }
+  }
+  function lampsAt(x, z) {
+    let sx = 0, sz = 0, sy = 0, w = 0;
+    if (lampList) { const c = lampCell(x, z); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (let q = lampHead[c + j * LW + i] ?? -1; q >= 0; q = lampNext[q]) {
+      const o = q * 4, dx = lampList[o] - x, dz = lampList[o + 1] - z, d2 = dx * dx + dz * dz; if (d2 > LR * LR) continue;
+      const f = (1 - Math.sqrt(d2) / LR) ** 2 * (lampList[o + 3] === 0 ? 1 : 0.45); sx += dx * f; sz += dz * f; sy += lampList[o + 2] * f; w += f;
+    } }
+    lampOut[0] = x + (w ? sx / w : 0); lampOut[1] = w ? sy / w : 6; lampOut[2] = z + (w ? sz / w : 0); lampOut[3] = Math.min(1.4, w * 1.5);
+  }
+  const lampTo = (A, o) => { V.lampX = A[o]; V.lampY = A[o + 1]; V.lampZ = A[o + 2]; V.lamp = A[o + 3]; };
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
   const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint8Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
@@ -254,7 +276,7 @@ export async function createTraffic(ctx) {
     const k = Math.min(1, dt * 5);
     mAcc[i] += (Math.max(-6, Math.min(4, (v - mV[i]) / dt)) - mAcc[i]) * k;
     if (v > 0.3) mYaw[i] += (Math.max(-1.2, Math.min(1.2, dh / dt)) - mYaw[i]) * k; // standing: the wheels stay as they were
-    mRoll[i] = (mRoll[i] + (v * dt) / 0.335) % (2 * Math.PI);
+    mRoll[i] = (mRoll[i] + (v * dt) / BODIES[mBody[i]].wheels[0].r) % (2 * Math.PI);
     mH[i] = h; mV[i] = v;
   }
   /** Indicators: before and through a turn, pulling into and out of a stop, and the hazards. */
@@ -271,12 +293,14 @@ export async function createTraffic(ctx) {
   const fade = (d, far, share) => (d >= far ? 0 : d <= far * share ? 1 : (far - d) / (far * (1 - share)));
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
   let np = 0;
-  function pool(x, y, z, h, brake, hl, hw, gain, dark, lamps = 80.45) {
+  function pool(x, y, z, h, brake, hl, hw, head, tail, L) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
-    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = lamps; pb[o + 3] = gain;
-    pools.iY.array[np] = y; pools.iC.array[np] = dark; np++;
+    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = 0; pb[o + 3] = head;
+    pools.iY.array[np] = y; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
+    if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
+    np++;
   }
   function draw(dt) {
     const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2;
@@ -313,6 +337,7 @@ export async function createTraffic(ctx) {
       V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0);
       const br = sim.brake[i];
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
+      if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
       const v = sim.speed[i];
       V.dip = -mAcc[i] * (big ? 0.003 : 0.006); V.lean = -mYaw[i] * v * (big ? 0.004 : 0.0065) * (B.hei > 2 ? 1.3 : 1);
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
@@ -322,11 +347,11 @@ export async function createTraffic(ctx) {
         r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5), c2 = fade(e, cd, DRAW.fadeClose);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; fleet.put(c2, c2 >= 1 ? 0 : fade(e, nd, DRAW.fadeNear));
-        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0.75, B.lamps); pool(V.x, r.y, V.z, V.h, 0, B.len / 2, B.wid / 2, 0, 0.75); }
+        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
         const r = standOn(x, z, h, sim.len[i] * 0.3), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; fleet.put(c, m);
-        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, 0.75, B.lamps);
+        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps);
       }
     }
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
@@ -334,15 +359,15 @@ export async function createTraffic(ctx) {
       if (!visP[k]) continue;
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), c = fade(d, cd, DRAW.fadeClose), id = k + 4096, B = BODIES[park.body[k]];
       V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k];
+      V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
       fleet.put(c, c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear));
-      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0.75);
+      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
     }
     fleet.end();
     drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;
     pools.geometry.instanceCount = np; pools.mesh.visible = np > 0;
-    pools.iA.needsUpdate = pools.iB.needsUpdate = pools.iY.needsUpdate = pools.iC.needsUpdate = true;
+    pools.iA.needsUpdate = pools.iB.needsUpdate = pools.iY.needsUpdate = pools.iC.needsUpdate = pools.iHead.needsUpdate = pools.iTail.needsUpdate = true;
     if (np) { drawCalls++; tris += np * 14; }
   }
 
@@ -383,6 +408,7 @@ export async function createTraffic(ctx) {
     if (!snapped) {
       // signal poles and street lamps share a pole where they stand together
       const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps;
+      if (lamps && !lampList) readLamps(lamps);
       if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
     }
     readTrains();
