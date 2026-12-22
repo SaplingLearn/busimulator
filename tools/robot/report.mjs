@@ -17,6 +17,7 @@ export const KINDS = {
   'path blocked': [80, 'Path blocked', 'a mapped path or sidewalk with no way 0.6 m wide, within 3 m either side'],
   'door out of reach': [72, 'Door out of reach', 'a drawn door nobody can stand in front of'],
   'invisible wall': [70, 'Invisible wall', 'the player is stopped and nothing is drawn there'],
+  'closed recess': [44, 'Closed recess', 'the player is stopped in front of a drawn recess (a set-back door or window) instead of walking into it'],
   'walks on water': [66, 'Walks on water', 'water the player can walk on'],
   'walk-through': [60, 'Drawn but not solid', 'the player walks through something drawn'],
   'high step': [58, 'Step too high', 'one step changes the height by more than 0.20 m'],
@@ -28,7 +29,7 @@ export const KINDS = {
   'cut off': [5, 'Cut off', 'open ground that no route reaches'],
 };
 export const WORST = new Set(['trapped', 'thrown', 'slipped through', 'walks on air', 'bike inside a wall']);
-const REACH = { edge: 6, 'walk-through': 1.6, 'invisible wall': 3, 'high step': 3, 'walks on water': 12, 'walks on air': 6, stuck: 2, shaking: 1.5, 'path blocked': 3, 'path pinched': 3, 'door out of reach': 1.5 };
+const REACH = { edge: 6, 'walk-through': 1.6, 'invisible wall': 3, 'closed recess': 3, 'high step': 3, 'walks on water': 12, 'walks on air': 6, stuck: 2, shaking: 1.5, 'path blocked': 3, 'path pinched': 3, 'door out of reach': 1.5 };
 
 /** Findings of one kind (and one touched thing, for walk-throughs) at one spot become one place. */
 export function join(all, w) {

@@ -14,6 +14,9 @@
 // public/data/collision-glb-segments.bin (format and quantization: encodeGlbSegments() in
 // src/collision.js; 20 bytes a segment, millimetre coordinates). The browser loads that instead.
 //
+// Set-back doors, arcades and passages through buildings are found in the same triangles
+// (tools/collision_openings.mjs) and kept in the header as `openings`.
+//
 // The header carries a fingerprint of the inputs (byte length + SHA-256 of each file that can
 // change the segments): the glb, the manifest and footprints (they decide which faces are
 // already covered by a building outline) and props-data.js (props count as covering too).
@@ -30,6 +33,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildCollision, encodeGlbSegments, decodeGlbSegments, readGlbTriangles, BAKED_SEGMENTS_PATH, GLB_DETAIL_NODE } from '../src/collision.js';
+import { findOpenings } from './collision_openings.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const GLB_PATH = 'public/models/buildings-charles-river.glb';
@@ -76,6 +80,9 @@ export function staleInputs(baked, current = fingerprint()) {
   return Object.keys(current).filter((k) => baked?.[k]?.bytes !== current[k].bytes || baked?.[k]?.sha256 !== current[k].sha256);
 }
 
+/** Recesses and passages in the outlines (tools/collision_openings.mjs). */
+export const bakeOpenings = ({ models, footprints, glb }) => findOpenings(buildCollision({ models, footprints }), readGlbTriangles(glb));
+
 function main() {
   const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
   const t0 = performance.now();
@@ -83,7 +90,9 @@ function main() {
   const glb = fs.readFileSync(path.join(ROOT, GLB_PATH));
   const riverPath = 'public/data/river.json';
   const river = fs.existsSync(path.join(ROOT, riverPath)) ? readJson(riverPath) : null;
-  const col = buildCollision({ models: readJson(INPUTS.models), footprints: readJson(INPUTS.footprints), river, glb });
+  const models = readJson(INPUTS.models), footprints = readJson(INPUTS.footprints);
+  const openings = bakeOpenings({ models, footprints, glb });
+  const col = buildCollision({ models, footprints, river, glb, openings });
   // the glb segments, in the order buildCollision added them
   const segs = col.solids.filter((s) => s.kind === 'glb').map((s) => {
     const r = s.rings[0];
@@ -91,7 +100,7 @@ function main() {
   });
   if (segs.length !== col.stats.glbSegments) throw new Error('segment count does not match stats.glbSegments');
 
-  const bytes = encodeGlbSegments(segs, { generator: 'tools/bake_collision.mjs', inputs });
+  const bytes = encodeGlbSegments(segs, { generator: 'tools/bake_collision.mjs', inputs, openings });
 
   // round trip: same count, nothing moved more than half a millimetre
   const back = decodeGlbSegments(bytes).segments;
@@ -102,7 +111,7 @@ function main() {
   if (back.length !== segs.length || worst > 0.0005 + 1e-9) throw new Error(`round trip failed: ${back.length} segments, worst error ${worst} m`);
 
   fs.writeFileSync(path.join(ROOT, BAKED_PATH), bytes);
-  console.log(`${BAKED_PATH}: ${segs.length} segments, ${bytes.length} bytes (largest quantization error ${(worst * 1000).toFixed(3)} mm) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${BAKED_PATH}: ${segs.length} segments, ${openings.length} openings, ${bytes.length} bytes (largest quantization error ${(worst * 1000).toFixed(3)} mm) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   for (const [role, f] of Object.entries(inputs)) console.log(`  ${role.padEnd(10)} ${f.path}  ${f.bytes} bytes  sha256 ${f.sha256.slice(0, 16)}...`);
 }
 

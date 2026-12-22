@@ -57,6 +57,7 @@ const BOUNDS_MARGIN = 40;    // default bounds = bbox of the building solids + t
 const MAX_ITERS = 8;         // push-out passes per resolve()
 const SKIN = 1e-4;           // the circle is left this far clear of a wall after a push
 const DEFAULT_HEAD = 1.8;
+const OPENING_TOP = 2.4;     // m: recesses and passages are open to the camera up to here
 
 // glb detail: a face counts as an obstacle when it is steeper than GLB_MIN_SLOPE and reaches
 // into [GLB_STEP_UP, GLB_HEAD]: lower things (kerbs, the first step of a stoop, the pitcher's
@@ -117,20 +118,60 @@ function ringContains(r, x, z) {
 }
 
 /** Even-odd over the solid's rings: inside the outer ring and not inside a hole. */
-function solidContains(s, x, z) {
+function solidContains(s, x, z, rings = s.rings) {
   if (s.open || x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) return false;
   let inside = false;
-  for (const r of s.rings) if (ringContains(r, x, z)) inside = !inside;
+  for (const r of rings) if (ringContains(r, x, z)) inside = !inside;
   return inside;
+}
+
+/**
+ * Cut openings (tools/collision_openings.mjs) out of a solid's rings. Each is [a, b, b2, a2]: the
+ * outline is taken away between a and b, and leads in to a2, b2 and back; for a passage a2, b2 lie on
+ * the outline too and it is taken away there as well (which can leave two rings where one was).
+ */
+export function cutOpenings(rings, openings) {
+  const E = []; // directed edges [ax, az, bx, bz]
+  for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) E.push([r[j], r[j + 1], r[i], r[i + 1]]);
+  const on = (e, p) => { const ex = e[2] - e[0], ez = e[3] - e[1], L2 = ex * ex + ez * ez, t = ((p[0] - e[0]) * ex + (p[1] - e[1]) * ez) / L2; return t > -1e-6 && t < 1 + 1e-6 && Math.hypot(e[0] + ex * t - p[0], e[1] + ez * t - p[1]) < 0.01 ? t : -1; };
+  /** take the piece between p and q out of the edge that holds both; -> the ends in the edge's direction */
+  const open = (p, q) => {
+    for (let k = 0; k < E.length; k++) {
+      const e = E[k], tp = on(e, p), tq = on(e, q); if (tp < 0 || tq < 0) continue;
+      const [first, last] = tp < tq ? [p, q] : [q, p];
+      E.splice(k, 1, [e[0], e[1], first[0], first[1]], [last[0], last[1], e[2], e[3]]);
+      return [first, last];
+    }
+    return null;
+  };
+  for (const { pts: [a, b, b2, a2], pass } of openings) {
+    const before = E.slice(), near = open(a, b); if (!near) continue;
+    const inA = near[0] === a ? a2 : b2, inB = near[0] === a ? b2 : a2;
+    if (!pass) { E.push([...near[0], ...inA], [...inA, ...inB], [...inB, ...near[1]]); continue; }
+    const far = open(a2, b2); if (!far || far[1] !== inA) { E.length = 0; E.push(...before); continue; }
+    E.push([...near[0], ...inA], [...inB, ...near[1]]);
+  }
+  // chain the edges up again
+  const out = [], left = new Set(E.filter((e) => Math.hypot(e[2] - e[0], e[3] - e[1]) > 1e-9));
+  while (left.size) {
+    const first = left.values().next().value, ring = []; let e = first;
+    while (e) {
+      left.delete(e); ring.push(e[0], e[1]);
+      let next = null, bd = 1e-3; for (const q of left) { const d = Math.hypot(q[0] - e[2], q[1] - e[3]); if (d < bd) { bd = d; next = q; } }
+      e = next;
+    }
+    if (ring.length >= 6) out.push(Float64Array.from(ring));
+  }
+  return out;
 }
 
 // scratch for closestOnSolid (no allocation in the hot path)
 const hitC = { x: 0, z: 0, d2: 0, ex: 0, ez: 0 };
 
 /** Closest point on the solid's edges (outer ring and holes) to (x, z). Fills hitC. */
-function closestOnSolid(s, x, z) {
+function closestOnSolid(s, x, z, rings = s.rings) {
   let best = Infinity;
-  for (const r of s.rings) {
+  for (const r of rings) {
     const n = r.length;
     // a wall segment is an open 2-point "ring": one edge, not two
     for (let i = s.open ? 2 : 0, j = s.open ? 0 : n - 2; i < n; j = i, i += 2) {
@@ -337,6 +378,7 @@ export function decodeGlbSegments(data) {
       base: dv.getUint16(o + 16, true) / MM, top: dv.getUint16(o + 18, true) / MM,
     };
   }
+  if (header.openings) segments.openings = header.openings; // travels with the segments, see buildCollision()
   return { header, segments };
 }
 
@@ -349,9 +391,11 @@ export function decodeGlbSegments(data) {
  *   the parsed JSON files, and for the glb detail either the bytes of buildings-charles-river.glb
  *   (the segments are derived from it here) or `glbSegments`, segments already derived from it
  *   (decodeGlbSegments(...).segments of the baked file). `glb` wins when both are given.
+ *   openings: recesses and passages to cut out of the outlines (tools/collision_openings.mjs); the
+ *   baked file brings its own.
  * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
  */
-export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null }, opts = {}) {
+export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
 
@@ -405,6 +449,14 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     }
   }
   stats.polygons = solids.length;
+  // set-back doors, arcades and passages: open to walk into. The camera keeps the whole outline above
+  // OPENING_TOP (there is a storey over every one of them).
+  if (openings) {
+    const by = new Map();
+    for (const o of openings) if (solids[o.solid]?.osm === o.osm) { if (!by.has(o.solid)) by.set(o.solid, []); by.get(o.solid).push(o); }
+    for (const [k, list] of by) { solids[k].whole = solids[k].rings; solids[k].rings = cutOpenings(solids[k].rings, list); }
+    stats.openings = openings.length;
+  }
   stats.raised = solids.filter((s) => s.base >= DEFAULT_HEAD).length;
 
   // Default bounds: the buildings' bbox plus a margin. main.js replaces it with the ground's.
@@ -566,8 +618,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
       const s = solids[ids[k]];
       if (s.walkOnly || s.open || y < s.base || y > s.top) continue;
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
-      if (solidContains(s, x, z)) return true;
-      closestOnSolid(s, x, z);
+      const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
+      if (solidContains(s, x, z, rings)) return true;
+      closestOnSolid(s, x, z, rings);
       if (hitC.d2 < s.pad * s.pad) return true;
     }
     return false;

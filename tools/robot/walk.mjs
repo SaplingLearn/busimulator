@@ -203,7 +203,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
       if (!way) { find('door out of reach', d.x + d.nx * 1.2, d.z + d.nz * 1.2, { dir: Math.atan2(d.nx, d.nz) * 180 / Math.PI, touch: blockerAt(w, d.x, d.z), osm: blockerAt(w, d.x, d.z, true), step: 0 }); return; }
       if (!begin(id, way[0], way[1], yawTo(way[0], way[1], d.x, d.z), g)) return;
       for (let i = 2; i < way.length; i += 2) if (!goto(way[i], way[i + 1], i + 2 < way.length ? 0.5 : 0.3, true)) return;
-      goto(d.x, d.z, R + 0.45, false); // lean on the leaf
+      if (d.sill <= 0.35) goto(d.x, d.z, R + 0.45, false); // lean on the leaf
     },
     wander(id, [k, g]) {
       const rnd = rngOf(`${seed}:${id}`), B = w.bounds; let x = 0, z = 0, ok = false;
@@ -245,7 +245,8 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   function doorWay(d) {
     const { W, free } = reach, B = w.bounds, ii = (x) => Math.floor((x - B.minX) / RES), jj = (z) => Math.floor((z - B.minZ) / RES);
     let s = -1;
-    for (const out of [R + 0.15, 0.7, 0.9, 1.1, 1.35]) { for (const o of [0, 0.25, -0.25, 0.5, -0.5]) { const x = d.x + d.nx * out - d.nz * o, z = d.z + d.nz * out + d.nx * o; if (reach.at(x, z) === 2) { s = jj(z) * W + ii(x); break; } } if (s >= 0) break; }
+    // a door at the top of a stoop counts when one can stand at the foot of its steps
+    for (const out of [R + 0.15, 0.7, 0.9, 1.1, 1.35, ...(d.sill > 0.35 ? [1.6, 1.85, 2.1, 2.4, 2.7] : [])]) { for (const o of [0, 0.25, -0.25, 0.5, -0.5]) { const x = d.x + d.nx * out - d.nz * o, z = d.z + d.nz * out + d.nx * o; if (reach.at(x, z) === 2) { s = jj(z) * W + ii(x); break; } } if (s >= 0) break; }
     if (s < 0) return null;
     const goal = new Set(); for (const n of WN) if (Math.abs(n.x - d.x) < 40 && Math.abs(n.z - d.z) < 40 && reach.at(n.x, n.z) === 2) goal.add(jj(n.z) * W + ii(n.x));
     const from = new Map([[s, -1]]), q = [s]; let end = s;

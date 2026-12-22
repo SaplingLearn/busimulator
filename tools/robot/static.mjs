@@ -124,7 +124,10 @@ export function invisibleWalls(w, D, reach, edges, add) {
       if (!reach.near(px, pz, 0.25) || !col.isFree(px, pz, R, 0, H)) continue;
       const q = D.nearest(cx, cz, 1.5, false);
       if (q.d <= 0.35) continue;
-      add({ kind: 'invisible wall', x: px, z: pz, dir: headingDeg(-nx * sd, -nz * sd), size: L / n, much: q.d, touch: e.s.name ?? e.s.kind, osm: e.s.osm, how: `static: edge of ${e.s.kind}` });
+      let recess = false; // is the drawn wall only further in?
+      for (let d = 0.35; d <= 3 && !recess; d += 0.15) recess = D.nearest(cx - nx * sd * d, cz - nz * sd * d, 0.12, false).i >= 0;
+      if (recess && q.d <= 0.65) continue; // a window between two piers, half a metre back: nobody steps in there
+      add({ kind: recess ? 'closed recess' : 'invisible wall', x: px, z: pz, dir: headingDeg(-nx * sd, -nz * sd), size: L / n, much: q.d, touch: e.s.name ?? e.s.kind, osm: e.s.osm, how: `static: edge of ${e.s.kind}` });
     }
   }
 }
@@ -160,6 +163,9 @@ export function corridor(w, e, solidCars, add) {
     }
     return Math.max(0, far) * G;
   };
+  // a path that leads up to a door, off the map or down to the water ends there: nothing is wrong
+  const ends = (n) => !w.collision.isFree(n.x, n.z, 0.05, 0, w.HEIGHT) || w.collision.clearance(n.x, n.z, 0, w.HEIGHT, 2) < 0.31 || n.x < w.bounds.minX + 1 || n.x > w.bounds.maxX - 1 || n.z < w.bounds.minZ + 1 || n.z > w.bounds.maxZ - 1;
+  if (ends(a) || ends(b)) return;
   const at = tryWidth(1.2);
   if (at < 0) return;
   const wide = tryWidth(3);
