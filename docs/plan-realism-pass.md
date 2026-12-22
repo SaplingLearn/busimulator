@@ -140,6 +140,9 @@ from a hash of the id gives way to any published description. The area's owner a
 | Stone Science | The squat arched top windows and the row below are one library storey, 5.4 m high, under joined glass |
 | Kenmore group | Fronts, doors and floor lines as in the inside dossier shops_flats_kenmore.md, decisions D1 to D4; one table of fronts serves the generator and the insides |
 | 531 Newbury Street | One house in two outlines |
+| Row fronts without a door (17), and the avenue sides of 874-880, 950, 972 and 996 Commonwealth | A real door each, at the places the inside dossier row_houses.md gives in section 2.2 |
+| 147, 213, 264 and 270 Bay State Road | One main door each |
+| 213 Bay State Road; 730, 881 and 916 Commonwealth; way/212273577 | Published storeys: four at 213; as the inside dossier has them at 730, 881 and 916; the shed has one |
 | Arcades and the Kenmore bus canopy | Open structures: benches, lanterns, paving and soffits in the close tier; they have no inside |
 | Other storey counts that differ from published ones | Stay as built |
 | 560-574 Comm Ave (way/29802508) | Stays as mapped, in the generic treatment |
