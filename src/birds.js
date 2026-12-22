@@ -40,8 +40,8 @@ export const BIRDS = {
   nightShare: [0.4, 0.55, 0, 0.3, 0], // share that stays all night, asleep
 };
 
-// Where they live: [species, world x, z, how many, radius m, extra]. Chosen with the grid below over
-// the real ground (tools are not kept); a site whose ground is not there any more is left out.
+// Where they live: [species, world x, z, how many, radius m, how]. Picked from a scan of the real
+// ground for places with room; a site whose ground is not there any more is left out with a warning.
 export const SITES = [
   // pigeons: Kenmore, then west along Commonwealth Ave
   [PIGEON, 1080, 112, 14, 9], [PIGEON, 1130, 90, 9, 8], [PIGEON, 1184, 102, 8, 8], [PIGEON, 1000, 144, 9, 8], [PIGEON, 940, 145, 8, 8], [PIGEON, 880, 129, 10, 9],
@@ -1039,26 +1039,30 @@ export function createBirds(ctx, extra = {}) {
   // ---- behaviour ----------------------------------------------------------------------------------
   const threat = { level: 0, dx: 0, dz: 0, gap: 1e9 };
   const nearIx = new Int16Array(48);
+  // the arrays of ctx.obstacles this frame (they are getters over two buffers that swap)
+  let oX, oZ, oR, oL, oW, oH, oVx, oVz, oKind, oBox, oN = 0;
+  function readObstacles(o) {
+    oN = o ? o.count : 0; if (!o) return;
+    oX = o.x; oZ = o.z; oR = o.r; oL = o.hl; oW = o.hw; oH = o.heading; oVx = o.vx; oVz = o.vz; oKind = o.kind; oBox = o.box;
+  }
   /** Bodies of last frame that could matter to this site. */
   function gather(s) {
-    const o = ctx.obstacles; s.near = 0;
-    if (!o) return;
-    const X = o.x, Z = o.z, r = o.r, kind = o.kind, n = o.count, reach = (s.p ? s.R : 0) + 8;
-    for (let i = 0; i < n && s.near < 48; i++) {
-      if (kind[i] === KIND.train) continue;
-      const dx = X[i] - s.x, dz = Z[i] - s.z, d = reach + r[i];
-      if (dx * dx + dz * dz < d * d) nearIx[s.near++] = i;
+    const reach = s.R + 8, cx = s.x, cz = s.z; let n = 0;
+    for (let i = 0; i < oN && n < 48; i++) {
+      const dx = oX[i] - cx, dz = oZ[i] - cz, d = reach + oR[i];
+      if (dx * dx + dz * dz < d * d && oKind[i] !== KIND.train) nearIx[n++] = i;
     }
+    s.near = n;
   }
   /** The most worrying body near (x, z): level 1 walk away, 2 fly (or run). */
   function worry(s, x, z) {
-    const o = ctx.obstacles; threat.level = 0; threat.gap = 1e9;
+    threat.level = 0; threat.gap = 1e9;
     for (let k = 0; k < s.near; k++) {
-      const i = nearIx[k], kind = o.kind[i], v = hyp(o.vx[i], o.vz[i]);
-      const dx = x - o.x[i], dz = z - o.z[i];
+      const i = nearIx[k], kind = oKind[i], v = hyp(oVx[i], oVz[i]);
+      const dx = x - oX[i], dz = z - oZ[i];
       let gap;
-      if (o.box[i]) { const h = o.heading[i], sn = Math.sin(h), cs = Math.cos(h); gap = hyp(Math.max(0, Math.abs(-dx * sn - dz * cs) - o.hl[i]), Math.max(0, Math.abs(dx * cs - dz * sn) - o.hw[i])); }
-      else gap = hyp(dx, dz) - o.r[i];
+      if (oBox[i]) { const h = oH[i], sn = Math.sin(h), cs = Math.cos(h); gap = hyp(Math.max(0, Math.abs(-dx * sn - dz * cs) - oL[i]), Math.max(0, Math.abs(dx * cs - dz * sn) - oW[i])); }
+      else gap = hyp(dx, dz) - oR[i];
       let fly, wary;
       const scare = s.way.scare;
       if (kind === KIND.player) { fly = scare; wary = scare * 1.9; }
@@ -1323,7 +1327,7 @@ export function createBirds(ctx, extra = {}) {
     pose[o + 16] = lf; pose[o + 17] = ly + (tk < 0.5 ? dr : 0); pose[o + 18] = rf; pose[o + 19] = ry + (tk < 0.5 ? dr : 0);
     pose[o + 20] = s.swim ? 50 : air ? gy : climb ? 50 : y - groundY(px[i], pz[i]); pose[o + 21] = kind === SQUIRREL ? climb : tk; pose[o + 22] = rand[i]; pose[o + 23] = na - SPc.top[2] * D2R - (air ? 0 : pitch);
   }
-  const threatX = (i) => ctx.obstacles ? px[i] - lastX : 0, threatZ = (i) => pz[i] - lastZ;
+  const threatX = (i) => px[i] - lastX, threatZ = (i) => pz[i] - lastZ;
   let lastX = 0, lastZ = 0;
   const threatNear = (s, i) => s.near > 0 && spare[i] === 1 && s.kind !== SQUIRREL;
 
@@ -1338,6 +1342,7 @@ export function createBirds(ctx, extra = {}) {
     lastX = c.player?.position.x ?? 0; lastZ = c.player?.position.z ?? 0;
     const sun = night < 0.5 && c.clock.sunDir.y > 0 ? c.clock.sunDir : c.clock.moonDir; uniforms.uSun.value.copy(sun);
     let n = 0; running = 0;
+    readObstacles(c.obstacles);
     for (let q = 0; q < sites.length; q++) {
       const s = sites[q], far = s.soar ? BIRDS.gullFar : BIRDS.far[s.kind], reach = s.R + (s.soar ? 25 : 12);
       const dF = hyp(s.x - fx, s.z - fz), dC = hyp(s.x - cam.x, s.z - cam.z);
