@@ -3,6 +3,7 @@
 //
 //   node tools/bake_streets.mjs                  all parts (npm run streets)
 //   node tools/bake_streets.mjs --only covers    only these (comma between); the others keep their ground
+//   node tools/bake_streets.mjs --with _standing  all parts and this draft (files starting with _ are left out)
 //   node tools/bake_streets.mjs --out FILE       somewhere else
 //
 // The file is NOT committed (docs/streets/TEAM.md): whoever merges bakes it. How to make a part:
@@ -16,7 +17,7 @@ import { encode } from './streets/builder.mjs';
 const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : null; };
 const t0 = performance.now();
 const file = path.resolve(arg('--out') ?? path.join(ROOT, 'public/models/streets-close.bin'));
-const S = await createSite(), parts = await loadParts(arg('--only')?.split(',') ?? null);
+const S = await createSite(), parts = await loadParts(arg('--only')?.split(',') ?? null, arg('--with')?.split(',') ?? []);
 const { B, solids } = bakeParts(S, parts, console.log);
 const f = encode(B, solids);
 fs.writeFileSync(file, f.bytes);

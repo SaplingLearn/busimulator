@@ -7,9 +7,9 @@ import { ROOT } from './site.mjs';
 
 const DIR = path.join(ROOT, 'tools/streets/parts');
 /** Every part in tools/streets/parts, by listing the folder; `only`: a list of ids. Lower order first. */
-export async function loadParts(only = null) {
-  const parts = [];
-  for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.mjs') && !n.startsWith('_')).sort()) {
+export async function loadParts(only = null, drafts = []) {
+  const parts = []; // a file that starts with _ is an example or a draft: only taken when asked for by name
+  for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.mjs') && (!n.startsWith('_') || [...(only ?? []), ...drafts].includes(n.slice(0, -4)))).sort()) {
     const m = await import(pathToFileURL(path.join(DIR, f)));
     const name = path.basename(f, '.mjs');
     if (m.id !== name) throw new Error(`parts/${f}: export const id = '${name}'`);

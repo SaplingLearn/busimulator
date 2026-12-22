@@ -28,7 +28,7 @@ const KIND = 'street-close';
  *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
  *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
  */
-function streetMaterial() {
+export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'street';
   return m;

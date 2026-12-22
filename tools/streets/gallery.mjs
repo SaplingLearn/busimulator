@@ -1,0 +1,36 @@
+// Every shape of the kit once, for `node tools/look_street.mjs --kit` and docs/streets/kit.png.
+// Add a line here when you add a shape. [name as written, fn(o), pictures: 'top' looks down on flat things]
+import * as K from './kit.mjs';
+const G = 'galvanised', B = 'black_paint', front = [0, 0.2, 0];
+export const GALLERY = [
+  ['box(.4,.3,.3) edges: top', (o) => K.box(o, 'granite', 0.4, 0.3, 0.3, { bevel: 0.015 })],
+  ['box edges: all', (o) => K.box(o, 'granite', 0.4, 0.3, 0.3, { bevel: 0.02, edges: 'all' })],
+  ['bar(a, b, .04)', (o) => K.bar(o, 'timber', [-0.2, 0.05, 0], [0.2, 0.25, 0], 0.05, 0.03)],
+  ['tube(path, .02)', (o) => K.tube(o, B, [[-0.2, 0.02, 0], [-0.2, 0.3, 0], [0.2, 0.3, 0]], 0.02)],
+  ['tube(bend(path, .12))', (o) => K.tube(o, G, K.bend([[-0.2, 0, 0], [-0.2, 0.35, 0], [0.2, 0.35, 0], [0.2, 0, 0]], 0.12, 4), 0.024, { caps: '' })],
+  ['lathe(profile + dome)', (o) => K.lathe(o, B, [[0.13, 0], [0.13, 0.03], [0.1, 0.05], [0.09, 0.32, 'white_paint'], [0.09, 0.38], ...K.dome(0.09, 0.42, 0.06)])],
+  ['sheet(rect(w, h, r))', (o) => K.sheet(o, G, K.rect(0.4, 0.3, 0.05), 0.02, { bevel: 0.004, at: front })],
+  ['slab(.6, .6) flat', (o) => K.slab(o, 'tactile_yellow', 0.6, 0.6), 'top'],
+  ['slab + studs(8, 8)', (o) => { K.slab(o, 'tactile_red', 0.6, 0.6, { r: 0.02 }); K.studs(o, 'tactile_red', 8, 8, { pitch: 0.07 }); }, 'top'],
+  ['ring + disc', (o) => { K.ring(o, 'cast_iron', 0.2, 0.26); K.disc(o, 'brass', 0.19); }, 'top'],
+  ['lid(.33)', (o) => K.lid(o), 'top'],
+  ['hatch(.6, .4)', (o) => K.hatch(o, 0.6, 0.4), 'top'],
+  ['hatch leaves: 2', (o) => K.hatch(o, 1.0, 0.6, { leaves: 2 }), 'top'],
+  ['grille(.6, .6)', (o) => K.grille(o, 0.6, 0.6), 'top'],
+  ["grille way: 'x', cross: 2", (o) => K.grille(o, 0.8, 0.4, { way: 'x', cross: 2, pitch: 0.06 }), 'top'],
+  ['bolt hex', (o) => K.bolt(o, 0.02)],
+  ['bolt dome', (o) => K.bolt(o, 0.02, { kind: 'dome' })],
+  ['bolt stud', (o) => K.bolt(o, 0.02, { kind: 'stud' })],
+  ['hinge(.09)', (o) => { K.box(o, 'grey_paint', 0.12, 0.14, 0.02, { bevel: 0, at: [0, 0, -0.01] }); K.hinge(o, 0.09, { at: [0, 0.07, 0] }); }],
+  ['plate bolts: 4 (blank)', (o) => K.plate(o, 'grey_paint', 0.3, 0.2, { bolts: 4, at: front })],
+  ['sign(regular(8, .6))', (o) => K.sign(o, K.regular(8, 0.6), { mat: 'red_paint', edge: 'white_paint', border: 0.02, at: [0, 0.32, 0] })],
+  ['sign(regular(4, .5))', (o) => K.sign(o, K.regular(4, 0.45), { mat: 'signal_yellow', at: [0, 0.33, 0] })],
+  ['sign(regular(3), turned)', (o) => K.sign(o, K.regular(3, 0.6, Math.PI), { mat: 'white_paint', edge: 'red_paint', border: 0.05, at: [0, 0.32, 0] })],
+  ['panel(.4, .5) gap', (o) => K.panel(o, 'grey_paint', 0.4, 0.5, { gap: 0.006, at: [0, 0.27, 0] })],
+  ['door(.4, .6)', (o) => { K.box(o, 'grey_paint', 0.5, 0.7, 0.2, { at: [0, 0, -0.1] }); K.door(o, 'grey_paint', 0.4, 0.6, { at: [0, 0.35, 0] }); }],
+  ['louvre(.4, .24)', (o) => { K.box(o, 'grey_paint', 0.5, 0.34, 0.1, { at: [0, 0, -0.05] }); K.louvre(o, 'grey_paint', 0.4, 0.24, { at: [0, 0.17, 0] }); }],
+  ['chain(a, b)', (o) => K.chain(o, [-0.35, 0.25, 0], [0.35, 0.25, 0], { sag: 0.1 })],
+  ['clamp(r) on a post', (o) => { K.lathe(o, G, [[0.03, 0], [0.03, 0.2]]); K.clamp(o, 0.03, { at: [0, 0.12, 0] }); }],
+  ['foot(w, 4 studs) + post', (o) => { K.foot(o, { w: 0.3 }); K.box(o, G, 0.12, 0.3, 0.12, { at: [0, 0.036, 0] }); }],
+  ['foot(r) hex + around(gusset)', (o) => { K.foot(o, { r: 0.18, kind: 'hex' }); K.lathe(o, G, [[0.07, 0.036], [0.07, 0.3]]); K.around(o, 4, 0.068, () => K.gusset(o, G, 0.07, 0.1, { at: [0, 0.036, 0] })); }],
+];

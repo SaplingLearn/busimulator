@@ -132,6 +132,7 @@ export async function createSite() {
   /** The road over (x, z): its record in ground.json ({ k, w, pts, l }), or null. */
   S.roadAt = (x, z) => roadSegs.hit(x, z)?.tag ?? null;
   /** The building over (x, z), as an OSM id, or null. */
+  S.buildingPoly = (x, z) => buildings.hit(x, z)?.tag ?? null;
   S.buildingAt = (x, z) => buildings.hit(x, z)?.tag.osm ?? null;
 
   /** 'main' (within 20 m of a main street), 'side', 'path' or 'far': how much to spend. */
@@ -253,10 +254,10 @@ export async function createSite() {
   })());
   const clash = (grid, x, z, r) => { const c = grid.cell; for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) for (const q of grid.map.get(i * 100003 + j) ?? NONE) if (Math.hypot(q.x - x, q.z - z) < q.r + r - 1e-6) return q; return null; };
   /** Is a disc of radius r clear of claims and of what the game stands there? on: the surfaces it must lie on
-   *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things. */
-  S.free = (x, z, r, { on = null, over = false } = {}) => {
+   *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things; ground: true to ignore claims. */
+  S.free = (x, z, r, { on = null, over = false, ground = false } = {}) => {
     if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
-    return !clash(claimGrid, x, z, r) && (over || !clash(fixed(), x, z, r));
+    return (ground || !clash(claimGrid, x, z, r)) && (over || !clash(fixed(), x, z, r));
   };
   /** Take a disc of ground for part `id`. false when it is not free. `item` is kept for S.claimed(id). */
   S.claim = (id, x, z, r, item = {}, opts = {}) => {
@@ -269,6 +270,8 @@ export async function createSite() {
   };
   S.claimed = (id) => byId.get(id) ?? [];
   S.claims = claims;
+  /** The claim of any part but `notId` that touches this disc, or null. */
+  S.claimAt = (x, z, r, notId = null) => { for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) for (const q of claimGrid.map.get(i * 100003 + j) ?? NONE) if (q.id !== notId && Math.hypot(q.x - x, q.z - z) < q.r + r - 1e-3) return q; return null; };
   return S;
 
   function adoptKerb(k) { return k; } // crew core's lines, once their shape is known

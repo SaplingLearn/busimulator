@@ -172,9 +172,10 @@ export const cellAt = (key) => { const j = ((key % 65536) + 65536 + 32768) % 655
 /** The bytes of the file: format 'BCL1' (write_close_bin in tools/make_building_models.py describes it;
  *  src/buildings-close.js reads it) with one more column, runTone, and `solids` in the head. A run is
  *  one item's quads of one material in one cell, in the item's own frame. */
-export function encode(B, solids = []) {
+export function encode(B, solids = [], keep = null) {
   const cells = new Map(), w = new Float64Array(12);
   for (let q = 0; q < B.n; q++) {
+    if (keep && !keep(q)) continue;
     worldQuad(B, q, w);
     const key = cellOf(w[0], w[2]);
     let c = cells.get(key);
