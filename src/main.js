@@ -58,6 +58,10 @@ const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
 
+/** Stages of the start, read by tools/measure_load.cjs (performance marks 'load:<name>'). */
+const mark = (name) => performance.mark(`load:${name}`);
+const timed = (name, promise) => promise.then((v) => { mark(name); return v; });
+mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
@@ -137,9 +141,25 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
+// The start has two parts. The first loads what a player needs to stand and walk: the ground, the
+// buildings' silhouettes, the walls and the sky; then the picture starts. The second, startRest(),
+// adds everything else a piece at a time between frames: the buildings' finer tiers, the lamps, the
+// traffic, the people. A picture with a fixed camera or a frozen clock (?view, ?t) waits for all of
+// it, so it is always the finished one.
+const whole = params.has('view') || params.has('t');
+let loading = true;
+const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+const pause = whole ? () => Promise.resolve() : nextFrame;
+
+const later = { props: loadProps() };
+later.props.catch(() => {}); // reported where it is awaited
+const [buildings, ground, collision] = await Promise.all([
+  timed('buildings', loadBuildings()), timed('ground', loadGround({ omitRails: transitRailIds })), timed('collision', loadCollision()),
+]);
+mark('world-files');
 const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
-scene.add(ground.group, buildings.group, props.group, transit.group);
+mark('transit');
+scene.add(ground.group, buildings.group, transit.group);
 collision.setBounds(ground.bounds);
 collision.addWalls(transit.walls, 'transit');
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
@@ -147,6 +167,7 @@ const transitTime = transitClock(params); // ?t=<seconds> freezes it
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = createPlayer({ scene, camera, domElement: canvas, collision });
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+mark('player');
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -157,7 +178,7 @@ const view = params.get('view');
 const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
-  ground, buildings, props, collision, transit, player,
+  ground, buildings, props: null, collision, transit, player,
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
@@ -168,17 +189,63 @@ const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 const culling = await createCulling(ctx);
-ctx.roadnet = await loadRoadnet(ctx);
-ctx.signals = createSignals(ctx);
-const markings = await createMarkings(ctx);
-const cityLights = await createCityLights(ctx);
-const traffic = await createTraffic(ctx);
-const people = await createPeople(ctx);
-const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
-const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+mark('culling');
+/** What runs every frame. The second part of the start fills it in; until then a system is missing. */
+const systems = { dayNight, culling };
 
-keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
+const inScene = new Set();
+const joined = () => { for (const o of scene.children) inScene.add(o); };
+joined();
+/**
+ * What a late system has put into the scene is taken out again until its shaders are compiled (off
+ * the main thread where the browser can), then it joins, and from the next frame on it is updated.
+ */
+async function join(name, system = null) {
+  const fresh = scene.children.filter((o) => !inScene.has(o));
+  for (const o of fresh) {
+    keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
+    if (whole) continue;
+    scene.remove(o);
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(target); // the program depends on where it draws
+    const ready = renderer.compileAsync(o, camera, scene);
+    renderer.setRenderTarget(was);
+    await ready;
+    scene.add(o);
+  }
+  joined();
+  if (system) systems[name] = system;
+  mark(name);
+  await pause();
+}
+
+/** The second part of the start: see above. */
+async function startRest() {
+  await pause();
+  ctx.props = await later.props;
+  scene.add(ctx.props.group);
+  dayNight.adopt(ctx.props.group);
+  culling.api.manage(ctx.props.group);
+  await join('props');
+  await buildings.loadTiers(pause);
+  culling.api.manage(buildings.group);
+  await join('building-tiers');
+  ctx.roadnet = await loadRoadnet(ctx);
+  await pause();
+  ctx.signals = createSignals(ctx);
+  await join('signals', ctx.signals);
+  await join('markings', await createMarkings(ctx));
+  const cityLights = await createCityLights(ctx);
+  await join('cityLights', cityLights);
+  await join('traffic', await createTraffic(ctx));
+  const people = await createPeople(ctx);
+  await join('people', people);
+  await join('treesLandscape', createTreesLandscape(ctx)); // trees' close-up layer, pits, kerbs, shrubs
+  await join('streetFurniture', await createStreetFurniture(ctx, { cityLights, places: people.places }));
+  keepAmbientAlpha(scene);
+  loading = false;
+  mark('complete');
+}
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
@@ -207,7 +274,7 @@ function setQuality(name, explicit) {
   applyQuality();
 }
 applyQuality();
-const detailBatches = buildings.detail ?? [];
+const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */
 function countDetail() {
   let t = 0;
@@ -257,7 +324,7 @@ function applyFixedView() {
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
-let last = performance.now(), acc = 0, n = 0;
+let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
@@ -278,18 +345,18 @@ function tick(now) {
 
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
-  ctx.signals.update(ctx.clock.seconds);
+  systems.signals?.update(ctx.clock.seconds);
   transit.update(ctx.clock.seconds, ctx);
-  traffic.update(dt, ctx);
-  people.update(dt, ctx);
+  systems.traffic?.update(dt, ctx);
+  systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
-  markings.update(dt, ctx);
-  cityLights.update(dt, ctx);
+  systems.markings?.update(dt, ctx);
+  systems.cityLights?.update(dt, ctx);
   transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
-  treesLandscape.update(dt, ctx);
-  streetFurniture.update(dt, ctx);
+  systems.treesLandscape?.update(dt, ctx);
+  systems.streetFurniture?.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);
@@ -313,6 +380,7 @@ function tick(now) {
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
+  if (firstFrame) { firstFrame = false; mark('first-frame'); }
   requestAnimationFrame(tick);
 }
 // One preset down when frames stay slow (only while nobody chose a preset).
@@ -327,8 +395,12 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
-document.getElementById('loading').hidden = true;
-requestAnimationFrame(tick);
+// For debugging and automated screenshots. `loading` is true until startRest() is through.
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, ground, get props() { return ctx.props; }, transit, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; } };
 
-// For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+const rest = startRest();
+if (whole) await rest;
+document.getElementById('loading').hidden = true;
+mark('ready');
+last = performance.now();
+requestAnimationFrame(tick);

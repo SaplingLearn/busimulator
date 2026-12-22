@@ -54,40 +54,50 @@ export const DETAIL_CELL = 50;
 export const DETAIL_FAR = 140;
 
 /**
- * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
+ * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
   const detailBytes = fetchPacked(url.replace(/\.glb$/, '-detail.bin'), isDetail, detailStats);
   const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
   const surface = loadSurface();
   const gltf = await new GLTFLoader().loadAsync(url);
-  const bytes = await detailBytes;
-  if (bytes) {
-    try {
-      const t0 = performance.now();
-      gltf.scene.add(decodeDetail(bytes, findAtlas(gltf.scene)));
-      detailStats.decodeMs = performance.now() - t0;
-    } catch (err) {
-      console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
-    }
-  }
   await surface; // the materials and the vertex attributes below need its tables
+  const atlas = findAtlas(gltf.scene);
   const out = mergeBuildings(gltf.scene, { chunked: true });
-  out.stats.detailBytes = detailStats.bytes;
-  out.stats.detailDecodeMs = detailStats.decodeMs;
-  const packed = await closeBytes;
-  if (packed) {
-    try {
-      const t0 = performance.now();
-      out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
-      out.group.add(out.close);
-      closeStats.decodeMs = performance.now() - t0;
-    } catch (err) {
-      console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
+  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. */
+  out.loadTiers = async (pause = () => {}) => {
+    const bytes = await detailBytes;
+    await pause();
+    if (bytes) {
+      try {
+        const t0 = performance.now();
+        const d = mergeBuildings(decodeDetail(bytes, atlas), { chunked: true, materials: out.materials });
+        for (const m of d.detail) out.group.add(m);
+        out.detail.push(...d.detail);
+        out.stats.detailTriangles = d.stats.detailTriangles;
+        out.stats.drawCalls += d.detail.length;
+        detailStats.decodeMs = performance.now() - t0;
+      } catch (err) {
+        console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
+      }
     }
-  }
-  out.stats.closeBytes = closeStats.bytes;
-  out.stats.closeParseMs = closeStats.decodeMs;
+    out.stats.detailBytes = detailStats.bytes;
+    out.stats.detailDecodeMs = detailStats.decodeMs;
+    const packed = await closeBytes;
+    await pause();
+    if (packed) {
+      try {
+        const t0 = performance.now();
+        out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
+        out.group.add(out.close);
+        closeStats.decodeMs = performance.now() - t0;
+      } catch (err) {
+        console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
+      }
+    }
+    out.stats.closeBytes = closeStats.bytes;
+    out.stats.closeParseMs = closeStats.decodeMs;
+  };
   return out;
 }
 
@@ -269,25 +279,31 @@ export function mergeBuildings(root, options = {}) {
     const map = bucket.textured ? src.map : null;
     if (map) {
       // band-safe mip chain, sized for the device, trilinear + anisotropic (src/atlas.js)
-      if (!keptMaps.has(map)) prepareAtlas(map);
+      if (!keptMaps.has(map) && !map.userData.atlasBands) prepareAtlas(map);
       keptMaps.add(map);
     }
     const blended = isBlended(src);
-    const material = new THREE.MeshLambertMaterial({
-      vertexColors: true, // carries each source material's baseColorFactor (linear)
-      map,
-      side: src.side,
-      transparent: blended,
-      opacity: blended ? src.opacity : 1,
-      alphaTest: src.alphaTest,
-    });
-    if (src.emissive && src.emissive.getHex() !== 0) {
-      material.emissive.copy(src.emissive);
-      material.emissiveIntensity = src.emissiveIntensity ?? 1;
+    // opaque, one-sided and dark: what nearly everything is, one material for all three tiers
+    const plainKind = !blended && !src.alphaTest && src.side === THREE.FrontSide && !(src.emissive && src.emissive.getHex() !== 0);
+    const slot = map ? 'atlas' : 'plain';
+    let material = plainKind ? options.materials?.[slot] : null;
+    if (!material) {
+      material = new THREE.MeshLambertMaterial({
+        vertexColors: true, // carries each source material's baseColorFactor (linear)
+        map,
+        side: src.side,
+        transparent: blended,
+        opacity: blended ? src.opacity : 1,
+        alphaTest: src.alphaTest,
+      });
+      if (src.emissive && src.emissive.getHex() !== 0) {
+        material.emissive.copy(src.emissive);
+        material.emissiveIntensity = src.emissiveIntensity ?? 1;
+      }
+      material.name = map ? 'buildings-atlas' : 'buildings-plain';
+      patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
     }
-    material.name = map ? 'buildings-atlas' : 'buildings-plain';
-    patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
-    if (!blended && !src.alphaTest && src.side === THREE.FrontSide && material.emissive.getHex() === 0) materials[map ? 'atlas' : 'plain'] ??= material;
+    if (plainKind) materials[slot] ??= material;
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
