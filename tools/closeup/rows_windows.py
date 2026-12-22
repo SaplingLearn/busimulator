@@ -321,11 +321,10 @@ def _french(c, w, s, r, d, y, e, ears):
 
 def _spandrel(c, w, q, mat, k):
     """A panel of stone or painted wood between two windows of a bay: a raised tablet on a flat ground. High up
-    only the faces that are seen from below are drawn (8 triangles, 16 on the lowest)."""
-    sides = "flrb" if k <= 2 else "fb"
+    only the faces that are seen from below are drawn (8 triangles, 12 on the lowest)."""
     f = q.grow(-.065)
-    w.box(c, mat, q.u0, q.u1, q.y0, q.y1, 0, .022, sides)
-    w.box(c, mat, f.u0, f.u1, f.y0, f.y1, .022, .055, sides)
+    w.box(c, mat, q.u0, q.u1, q.y0, q.y1, 0, .022, "fb")
+    w.box(c, mat, f.u0, f.u1, f.y0, f.y1, .022, .055, "flrb" if k <= 2 else "fb")
 
 
 def _bay(c, far, b, v, d, bay, sills):
@@ -345,7 +344,7 @@ def _bay(c, far, b, v, d, bay, sills):
             row0, row1 = (ys[k] - ys[k - 1]) / 64, (ys[k + 1] - ys[k]) / 64
             top = (sills[k] - .12 if k in sills else ys[k + 1] - 52 * row1 - .1) - .11
             low = ys[k] - (6.5 if k > 3 else 4.5) * row0
-            if d["course"]:                                         # a belt runs along the floor line
+            if d["course"] or d["base"] and k == 2:                 # a belt runs along the floor line, or the stone storey ends there
                 low = ys[k] + .12
             half = min(w.L * .32, .62)
             if bay["shape"] == "box" and i == 1:
