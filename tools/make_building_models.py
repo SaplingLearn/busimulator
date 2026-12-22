@@ -17366,7 +17366,13 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
                         spec["bw"], lip - 0.06, cb, spec["bh"])
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
-        if y0 >= ys[k0] - 0.01:
+        if y0 < ys[k0] - 0.01:
+            continue
+        if y1 < 2.2 and spec.get("closeup"):
+            # the water table: a front for the distance, the moulding itself is closeup/rows_windows.py's
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d - 0.012, top=False, bottom=False)
+            v.ord.setdefault("water_bays", []).append((pts, y0, y1, d))
+        else:
             row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not row_belt(y0, ys, v.ord["shop"], spec.get("closeup")), rise=0.03)
     if spec.get("turret"):
         # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
@@ -18189,6 +18195,10 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
             cuts = bowcut + (doorcut if y1 <= ys[1] + 0.05 else [])
             belt = row_belt(y0, ys, shop, own)
             for t0, t1 in rows_runs(cuts):
+                if y1 < 2.2 and own:
+                    row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d - 0.012, top=False, bottom=False, ends=False)
+                    o.setdefault("water_flat", []).append((at(t0), at(t1), y0, y1, d))
+                    continue
                 row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not belt, ends=not belt, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for hs in houses:
