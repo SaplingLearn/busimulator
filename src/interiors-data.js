@@ -72,10 +72,12 @@ export async function decodeBuilding(buffer) {
   const s16 = (a) => a.map((x) => (x > 32767 ? x - 65536 : x) * j.unit);
   const pairs = (r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i], -r[i + 1]]); return out; }; // plan u, v -> model x, z
   const rect = (r) => ({ x0: r[0], x1: r[2], z0: -r[3], z1: -r[1] });
+  // rooms that are another one over again: `like` is that one, `shift` how far it is from there
+  const moves = j.moves ?? [], again = new Map((j.like ?? []).map(([i, k, m]) => [i, [k, moves[m - 1]]]));
   let surf = 0;
   const rooms = j.rooms.map(([floor, name, use, y, h, always, ring, floorVoids, ceilVoids, rf, rw, rc], i) => {
-    const r = { i, floor, name, use, y, h, always: !!always, ring: pairs(ring), floorVoids: floorVoids.map(rect), ceilVoids: ceilVoids.map(rect), albedo: [rf, rw, rc], surf, ports: [], voids: [] };
-    surf += 2 + r.ring.length;
+    const r = { i, floor, name, use, y, h, always: !!always, ring: pairs(ring), floorVoids: floorVoids.map(rect), ceilVoids: ceilVoids.map(rect), albedo: [rf, rw, rc], surf, ports: [], voids: [], like: again.get(i)?.[0] ?? i, shift: again.get(i)?.[1] ?? null };
+    if (r.like === i) surf += 2 + r.ring.length;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of r.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     r.box = { x0, x1, z0, z1 };
@@ -110,7 +112,7 @@ export async function decodeBuilding(buffer) {
   return {
     ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
     floors: j.floors.map(([k, y, h, label]) => ({ k, y, h, label })),
-    rooms, ports, doors, links, voids, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
+    rooms, ports, doors, links, voids, moves, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
     walks: j.walks.map(([kind, y0, y1, ring, dir]) => ({ kind: ['flight', 'landing', 'platform'][kind], y0, y1, ring: pairs(ring), dir: dir ? [dir[0], -dir[1]] : null })),
     solids: j.solids.map(([y0, y1, ring]) => ({ y0, y1, ring: pairs(ring) })),
     lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),

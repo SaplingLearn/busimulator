@@ -227,9 +227,51 @@ def links_of(raw):
     return [(to, x, z, j["ports"][k][11], j["ports"][k][12] - j["ports"][k][11], o_w(j["ports"][k])) for k, to, x, z in j.get("links", ())]
 
 
+def _moved(A, B, d):
+    """The points of A stand d further on in B, to 3 mm."""
+    return len(A) == len(B) and all(abs(q[i] - p[i] - d[i]) < 0.003 for p, q in zip(A, B) for i in range(3))
+
+
+def _faces_moved(A, B, d):
+    return len(A) == len(B) and all(f[1] == g[1] and f[2] == g[2] and _moved(f[0], g[0], d) for f, g in zip(A, B))
+
+
+def repeats(I):
+    """Rooms that are another one over again, somewhere else: [(the room it is like, how far from it)] of every room.
+    The same means: walls, openings, finishes, lamps and furniture (its colours may differ). Such a room is
+    stored, lit and kept on the graphics card once, however many floors or neighbours have it."""
+    ports, pieces, lamps = ({r.i: [] for r in I.rooms} for _ in range(3))
+    for o in I.ports:
+        for r, side in ((o.a, 0), (o.b, 1)):
+            if r is not None:
+                pts = [(u, y, -v) for u, v in (*o.pa, *o.pb) for y in (o.y0, o.y1)]
+                ports[r.i].append((pts, (o.kind, side, o.state, o.link, o.light, o.b is None, tuple(x[0] for x in o.leaves)), None))
+    for p in I.placed:
+        pieces[p["room"].i].append(([(p["u"], p["y"], -p["v"])], (p["part"], round(p["rot"], 1)), None))
+    for r, u, y, v, w in I.lamps:
+        lamps[r.i].append(([(u, y, -v)], w, None))
+    seen, out = {}, []
+    for r in I.rooms:
+        at = (r.ring[0][0], r.y, -r.ring[0][1])
+        o = r.o
+        key = (len(r.ring), round(r.h, 2), o["floor"], o["wall"], o["ceil"], o["lamps"], len(r.shell), len(r.trim.faces), len(r.mesh.faces), tuple(p[1][0] for p in ports[r.i]), tuple(p[1][0] for p in pieces[r.i]))
+        for q, was in seen.get(key, ()):
+            d = tuple(a - b for a, b in zip(at, was))
+            if (_moved([(u, q.y, -v) for u, v in q.ring], [(u, r.y, -v) for u, v in r.ring], d) and _faces_moved(ports[q.i], ports[r.i], d) and _faces_moved(pieces[q.i], pieces[r.i], d) and _faces_moved(lamps[q.i], lamps[r.i], d)
+                    and _faces_moved([(p, m, k) for p, m, k in q.shell], [(p, m, k) for p, m, k in r.shell], d) and _faces_moved(q.trim.faces, r.trim.faces, d) and _faces_moved(q.mesh.faces, r.mesh.faces, d)):
+                out.append((q.i, d))
+                break
+        else:
+            if not any(isinstance(k, tuple) for _, _, k in r.shell) and not any(p[1][3] for p in ports[r.i]):
+                seen.setdefault(key, []).append((r, at))
+            out.append((r.i, (0.0, 0.0, 0.0)))
+    return out
+
+
 def building_file(I, mats):
     b = I.b
     shell(I)
+    like = repeats(I)
     table = Table(mats)
     size = max(b.W, b.D, 20.0) + 6
     unit = max(UNIT, math.ceil(size / 32767 * 1e4) / 1e4)
@@ -237,12 +279,28 @@ def building_file(I, mats):
     base, n = [], 0
     for r in I.rooms:
         base.append(n)
-        n += 2 + len(r.ring)
+        n += 2 + len(r.ring) if like[r.i][0] == r.i else 0
     extra = n
-    runs, sheets = [], []
+    runs, sheets, moves, stored = [], [], [], {}
+
+    def move(d):
+        d = [r3(x) for x in d]
+        if d not in moves:
+            moves.append(d)
+        return moves.index(d) + 1
 
     def run(faces, rooms):
-        """faces: (points, material, shade, surface)."""
+        """faces: (points, material, shade, surface). What was drawn before between rooms like these is only named again."""
+        (ca, da), (cb, db) = like[rooms[0]], like[rooms[1]]
+        key = (ca, cb, *(round(y - x, 2) for x, y in zip(da, db)), len(faces))
+        for d0, before, mine, glass in stored.get(key, ()):
+            d = [x - y for x, y in zip(da, d0)]
+            if _faces_moved(before, faces, d):
+                if mine:
+                    runs.append([*mine, *rooms, move(d)])
+                if glass:
+                    sheets.append((glass, rooms, move(d)))
+                return
         a, glass = len(q), []
         for p, m, s, k in faces:
             if table.glass(m):
@@ -252,7 +310,9 @@ def building_file(I, mats):
         if len(q) > a:
             runs.append([a, len(q) - a, *rooms])
         if glass:
-            sheets.append((glass, rooms))
+            sheets.append((glass, rooms, 0))
+        if faces:
+            stored.setdefault(key, []).append((da, faces, [a, len(q) - a] if len(q) > a else None, glass))
 
     def surf(r, k):
         return extra + k[1] if isinstance(k, tuple) else base[r.i] + k
@@ -292,12 +352,14 @@ def building_file(I, mats):
     for m, rooms in I.stair_runs:
         run([(p, c, s, NONE) for p, c, s in m.faces], (rooms[0].i, rooms[-1].i))
     ng = len(q)
-    glass = []
-    for faces, rooms in sheets:
-        a = len(q)
-        for p, m, s, k in faces:
-            q.add(p, m, s, k)
-        glass.append([a, len(q) - a, *rooms])
+    glass, at = [], {}
+    for faces, rooms, d in sheets:
+        if not d:
+            a = len(q)
+            for p, m, s, k in faces:
+                q.add(p, m, s, k)
+            at[id(faces)] = [a, len(q) - a]
+        glass.append([*at[id(faces)], *rooms] + ([d] if d else []))
     tints, tidx = [], {}
 
     def tint(c):
@@ -322,6 +384,7 @@ def building_file(I, mats):
         c1.append(tint(p["tint"]))
         c2.append(tint(p["tint2"]))
     cols += [("i" + k, split(v)) for k, v in W.items()] + [("ic", split(c1)), ("id", split(c2))]
+    again = [[i, j, move(d)] for i, (j, d) in enumerate(like) if j != i]
     ks = sorted(I.floors)
     ring = lambda r: [r3(x) for p in r for x in p]
     head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), "quads": len(q), "opaque": ng, "placed": len(pl),
@@ -329,7 +392,7 @@ def building_file(I, mats):
             "floors": [[k, r3(I.floors[k][0]), r3(I.floors[k][1]), I.floors[k][2]] for k in ks],
             "rooms": [[ks.index(r.k), r.name, r.o["use"], r3(r.y), r3(r.h), 1 if r.o["lamps"] == "always" else 0, ring(r.ring), [[r3(x) for x in v] for v in r.floor_voids], [[r3(x) for x in v] for v in r.ceil_voids],
                        *[r3(sum(mats[r.o[m] or "ceiling_white"].rgb) / 765) for m in ("floor", "wall", "ceil")]] for r in I.rooms],
-            "ports": ports, "doors": doors, "links": links, "runs": runs, "glass": glass,
+            "ports": ports, "doors": doors, "links": links, "runs": runs, "glass": glass, "like": again, "moves": moves,
             "walks": [[("flight", "landing", "platform").index(k), r3(y0), r3(y1), ring(p), [round(x, 5) for x in d] if d else 0] for p, y0, y1, d, k in I.walks],
             "solids": [[r3(y0), r3(y1), ring(p)] for p, y0, y1, _ in I.solids],
             "lamps": [[r.i, r3(u), r3(y), r3(v), r3(w)] for r, u, y, v, w in I.lamps],
@@ -349,5 +412,5 @@ def building_file(I, mats):
         q0 = b.world(c[0] + n[0], c[1] + n[1])
         yaw = math.atan2(-(q0[0] - x), -(q0[1] - z))
         entries.append([round(x, 3), round(o.y0, 3), round(z, 3), round(yaw, 5), r3(o.w), r3(o.y1 - o.y0), r3(D.run), i])
-    stats = {"quads": len(q), "tris": sum(1 if a[2] == a[3] else 2 for a in q.pos), "placed": len(pl), "rooms": len(I.rooms), "links": [(to, x, z, ports[k][11], ports[k][12] - ports[k][11], o_w(ports[k])) for k, to, x, z in links]}
+    stats = {"quads": len(q), "tris": sum(1 if a[2] == a[3] else 2 for a in q.pos), "placed": len(pl), "rooms": len(I.rooms), "same": sum(j != i for i, (j, _) in enumerate(like)), "links": [(to, x, z, ports[k][11], ports[k][12] - ports[k][11], o_w(ports[k])) for k, to, x, z in links]}
     return pack(b"BIN1", head, cols), entries, parts, stats

@@ -572,6 +572,31 @@ class Interior:
         """A place of another building's plan (b: its _facade.Facade) on this one's."""
         return self.b.local(*b.world(u, v))
 
+    def even_windows(self, most=0.35):
+        """Give the windows above one another the same place in every floor, so that like rooms are alike to the
+        millimetre and are stored once. Call it when all floors are declared. The storeys of the facade's table and
+        its rows of windows drift apart by a few centimetres a floor; what is off by more than `most` stays."""
+        level = sorted((y, y + h, k) for k, (y, h, _) in self.floors.items())
+        columns = []
+        for w in self.b.windows:
+            k = next((k for k, (a, z, _) in enumerate(level) if a - 0.2 < (w.y0 + w.y1) / 2 < z + 0.3), None)
+            if k is None:
+                continue
+            c = next((c for c in columns if math.dist((c[0].u, c[0].v), (w.u, w.v)) < 0.25 and abs((c[0].facing - w.facing + 180) % 360 - 180) < 3 and abs(c[0].w - w.w) < 0.15), None)
+            if c is None:
+                columns.append([w])
+            else:
+                c.append(w)
+            w.at = level[k][0]
+        middle = lambda x: sorted(x)[len(x) // 2]
+        for c in columns:
+            if len(c) < 3:
+                continue
+            lo, hi, u, v, wide = (middle([f(w) for w in c]) for f in (lambda w: w.y0 - w.at, lambda w: w.y1 - w.at, lambda w: w.u, lambda w: w.v, lambda w: w.w))
+            for w in c:
+                if abs(w.y0 - w.at - lo) < most and abs(w.y1 - w.at - hi) < most:
+                    w.y0, w.y1, w.u, w.v, w.w = w.at + lo, w.at + hi, u, v, wide
+
     def skip_window(self, i, why):
         self.skipped[i] = why
 

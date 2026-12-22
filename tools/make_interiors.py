@@ -185,7 +185,7 @@ def main():
             print(f"{ref}: warning: {w}")
         warned += bool(warnings)
         if a.refs or a.v:
-            print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, {len(data) / 1000:.1f} kB")
+            print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, " + (f"{st['same']} rooms again, " if st['same'] else "") + f"{len(data) / 1000:.1f} kB")
         files[ref], entries[ref], ways[ref] = data, doors, st["links"]
         used.update(dict.fromkeys(parts))
     bad += meet(ways, into, rows)

@@ -384,6 +384,7 @@ export function createInteriors(ctx, target) {
       };
       if (here) lies(here);
       if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
+      for (const h of houses.values()) if (h.now && !h.inside?.fronts) near.set(h.ref, 0); // visit() waits for it
       const order = [...near].sort((a, b) => a[1] - b[1]);
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
       const keep = new Set(order.slice(0, KEEP).map(([r]) => r));
@@ -606,7 +607,7 @@ export function createInteriors(ctx, target) {
       fixed = { ...o, x, z, y: o.eye ?? 1.65, yaw: Math.atan2(-p.n[0], -p.n[1]) + b.yaw + (o.yaw ?? 0) * D, pitch: (o.pitch ?? 0) * D, I };
       e.door.state = 'open'; e.door.want = e.door.open = 1;
     } else {
-      const rooms = b.rooms.filter((r) => o.floor === undefined || b.floors[r.floor].k === o.floor || r.floor === o.floor);
+      const rooms = b.rooms.filter((r) => o.floor === undefined || b.floors[r.floor].k === o.floor);
       const named = o.room !== undefined ? b.rooms.find((r) => String(r.i) === String(o.room) || r.name === o.room) : null;
       let r = named ?? rooms.find((q) => q.use !== 'lift') ?? b.rooms[0];
       let x = (r.box.x0 + r.box.x1) / 2, z = (r.box.z0 + r.box.z1) / 2;
@@ -623,6 +624,7 @@ export function createInteriors(ctx, target) {
     }
     if (o.open) for (const l of b.links) if (known.has(l.ref)) { // with the houses next door
       const g = want(l.ref);
+      g.now = true;
       await file(l.ref);
       while (!g.inside?.fronts) { if (g.steps) make(g, true); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(l.ref) !== g) break; }
       if (l.twin?.port.door) { l.twin.port.door.want = l.twin.port.door.open = 1; l.twin.port.door.hold = 1e9; for (const m of l.twin.in.leaves) l.twin.in._leaf(m); }

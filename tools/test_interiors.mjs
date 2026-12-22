@@ -84,7 +84,7 @@ for (const [ref, bytes, doors] of index.buildings) {
 
   // ---- faces
   const surfaces = [];
-  for (const r of b.rooms) { surfaces.push([0, 1, 0], [0, -1, 0]); r.ring.forEach(([ax, az], i) => { const [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az); surfaces.push([(bz - az) / L, 0, -(bx - ax) / L]); }); }
+  for (const r of b.rooms) if (r.like === r.i) { surfaces.push([0, 1, 0], [0, -1, 0]); r.ring.forEach(([ax, az], i) => { const [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az); surfaces.push([(bz - az) / L, 0, -(bx - ax) / L]); }); }
   for (const e of b.extra) surfaces.push(e.n);
   let wrong = 0;
   for (let i = 0; i < Q.n; i++) {

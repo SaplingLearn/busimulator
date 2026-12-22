@@ -157,10 +157,11 @@ export class Inside {
     };
     for (const [list, out] of [[b.runs, runs], [b.glass, sheets]]) {
       for (let k = 0; k < list.length; k++) {
-        const [first, count, a, c] = list[k];
+        const [first, count, a, c, move = 0] = list[k];
+        if (move) { out.push({ first, count, a, b: c, move }); continue; } // drawn before, for other rooms: shown again further on
         const port = list === b.runs && k < b.rooms.length ? null : portOf(a, c, first);
         for (let i = first; i < first + count; i++) { face(i, a, c, port); if (++work % 1500 === 0) yield; }
-        out.push({ first, count, a, b: c });
+        out.push({ first, count, a, b: c, move: 0 });
       }
     }
     // ---- the parts
@@ -173,11 +174,19 @@ export class Inside {
     yield;
 
     // ---- instances: matrix, light, tints
-    const count = 1 + this.items.length + this.leaves.length;
+    const moved = 1 + this.items.length + this.leaves.length, count = moved + b.moves.length;
     const inst = new Uint8Array(4 * 4 * count), col = new THREE.Color();
     const tint = (i, k, t) => { if (!t) return; col.set(b.tints[t - 1]); inst.set([col.r, col.g, col.b].map((x) => Math.round(Math.sqrt(x) * 255)).concat(255), i * 16 + k * 4); };
+    const firsts = new Map(); // the ids of each room's furniture begin here; that of like rooms comes in the same order
+    for (const it of this.items) { if (!firsts.has(it.room)) firsts.set(it.room, it.id); }
     for (const it of [...this.items, ...this.leaves]) {
-      const m = it.u.part.mount, o = it.id * 16;
+      const m = it.u.part.mount, o = it.id * 16, r0 = b.rooms[it.room];
+      if (!it.door && r0.like !== r0.i) { // lit like the one there
+        const from = (firsts.get(r0.like) + it.id - firsts.get(r0.i)) * 16;
+        inst.copyWithin(o, from, from + 4); inst.copyWithin(o + 12, from + 12, from + 16);
+        tint(it.id, 1, it.tint); tint(it.id, 2, it.tint2);
+        continue;
+      }
       let { x, y, z } = it;
       if (m === 'wall' && !it.door) { x += it.s * 0.12; z += it.c * 0.12; }
       if (m === 'ceiling') y -= 0.1; else if (!it.door) y = Math.max(y, it.oy + 0.35);
@@ -232,6 +241,8 @@ export class Inside {
     M[0] = M[5] = M[10] = M[15] = 1;
     for (const it of this.items) this._matrix(it.id, it.ox, it.oy, it.oz, it.c, it.s);
     for (const l of this.leaves) this._leaf(l);
+    b.moves.forEach((m, i) => this._matrix(moved + i, m[0], m[1], m[2], 1, 0));
+    for (const r of [...runs, ...sheets]) r.id = r.move ? moved + r.move - 1 : 0;
     this.runs = runs; this.sheets = sheets;
     this.byRoom = b.rooms.map(() => []);
     for (const it of this.items) this.byRoom[it.room].push(it);
@@ -253,14 +264,21 @@ export class Inside {
     this.caster = hide(new THREE.Mesh(cg, quiet), () => b.opaque * 6);
     // the walls a second time, a little further out: a wall has a thickness, or the soft edge of its shadow lies along its foot
     const Q = b.quads, dp = [];
-    for (let i = 0; i < b.opaque; i++) {
-      if (Q.surf[i] === 65535) continue;
-      const p = Q.pos.subarray(i * 12, i * 12 + 12), ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], vx = p[6] - p[3], vy = p[7] - p[4], vz = p[8] - p[5];
+    const wall = (i, m) => {
+      if (Q.surf[i] === 65535) return;
+      let p = Q.pos.subarray(i * 12, i * 12 + 12);
+      if (m) { // of a room drawn again further on: the face itself too
+        p = p.map((x, k) => x + m[k % 3]);
+        for (const k of Q.tri[i] ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) dp.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+      }
+      const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], vx = p[6] - p[3], vy = p[7] - p[4], vz = p[8] - p[5];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
-      if (l < 1e-6 || Math.abs(ny) > 0.01 * l) continue;
+      if (l < 1e-6 || Math.abs(ny) > 0.01 * l) return;
       const ox = -nx / l * WALL, oz = -nz / l * WALL;
       for (const k of Q.tri[i] ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) dp.push(p[k * 3] + ox, p[k * 3 + 1], p[k * 3 + 2] + oz);
-    }
+    };
+    for (let i = 0; i < b.opaque; i++) wall(i, null);
+    for (const r of runs) if (r.move) for (let i = r.first; i < r.first + r.count; i++) wall(i, b.moves[r.move - 1]);
     // and the ways into the next building, and the front doors while they are shut
     const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), thick = dp.length / 3 + b.links.length * 12;
     for (const o of [...b.links.map((l) => l.port), ...fronts.map((d) => d.port)]) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
@@ -404,7 +422,7 @@ export class Inside {
       end = id === 0 && m === S ? first + count : -1;
     };
     S._multiDrawCount = G._multiDrawCount = 0;
-    for (const r of this.runs) if (this.seen[r.a].on || this.seen[r.b].on) push(S, r.first, r.count, 0);
+    for (const r of this.runs) if (this.seen[r.a].on || this.seen[r.b].on) push(S, r.first, r.count, r.id);
     const scale = camera.projectionMatrix.elements[5];
     // a ball against a rectangle of the picture: conservative, by the four planes through the eye
     const inView = (x, y, z, r, q) => {
@@ -424,7 +442,7 @@ export class Inside {
     N.rooms = 0;
     this.seen.forEach((s, i) => { if (!s.on) return; N.rooms++; for (const it of this.byRoom[i]) item(it, s.rect); });
     for (const l of this.leaves) { const o = l.door.port, s = this.seen[o.a].on ? this.seen[o.a] : o.b >= 0 ? this.seen[o.b] : null; if (s?.on) item(l, FULL); }
-    for (const r of this.sheets) if (this.seen[r.a].on || this.seen[r.b].on) push(G, r.first, r.count, 0);
+    for (const r of this.sheets) if (this.seen[r.a].on || this.seen[r.b].on) push(G, r.first, r.count, r.id);
     for (const [f, c, id] of items) push(G, f, c, id);
     G.visible = G._multiDrawCount > 0;
     N.draws = S._multiDrawCount + G._multiDrawCount;

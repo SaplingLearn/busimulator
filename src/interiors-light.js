@@ -167,6 +167,7 @@ const soft = (x) => (x < 0.5 ? x : 0.5 + (1 - Math.exp(-(x - 0.5) / 0.7)) * 0.7)
 export function* bakeMap(b, light) {
   const list = [];
   for (const r of b.rooms) {
+    if (r.like !== r.i) continue; // has the light of the room it is like
     const size = (r.box.x1 - r.box.x0) * (r.box.z1 - r.box.z0);
     const pick = (t) => t.find(([a]) => size <= a)[1];
     const f = pick(TEXEL_FLOOR), w = pick(TEXEL_WALL);
