@@ -58,7 +58,7 @@ void main() {
     float stepL = (b - a) / 40.0, T = 1.0, jit = hash(vec3(gl_FragCoord.xy, 1.0));
     vec3 sum = vec3(0.0);
     float g1 = 0.72, phase = 0.32 + 0.35 * (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cs, 1.5) * 0.25;
-    vec3 low = mix(hor, zen, 0.45), sunLit = mix(sunC, glow, twilight * 0.6) * (sunUp * 3.4 + twilight * 0.5);
+    vec3 low = mix(hor, zen, 0.45), sunLit = mix(sunC, glow, twilight * 0.6) * (sunUp * mix(3.4, 1.5, twilight) + twilight * 0.12);
     for (int i = 0; i < 40; i++) {
       vec3 p = d * (a + (float(i) + jit) * stepL); p.y = LOW + (TOP - LOW) * (float(i) + jit) / 40.0;
       float s = dens(p, 5);
@@ -163,6 +163,7 @@ export async function createLookSky(renderer) {
           u.zen.value.copy(U.zenith.value); u.zen.value.r *= 0.42; u.zen.value.g *= 0.58; u.zen.value.b *= 0.8;
           u.hor.value.copy(U.horizon.value).multiplyScalar(0.82);
           u.glow.value.copy(U.glowColor.value); u.sunC.value.copy(U.sunColor.value); u.sunDir.value.copy(d);
+          for (const c of [u.zen.value, u.hor.value, u.glow.value]) { const k = 0.55 * U.twilight.value * (1 - smooth(e, 8, 16)), l = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b; c.r += (l - c.r) * k; c.g += (l - c.g) * k; c.b += (l - c.b) * k; } // dusk is paler than its paint box
           u.twilight.value = U.twilight.value * (1 - smooth(e, 8, 16)); u.sunUp.value = smooth(e, -4, 8); u.dayness.value = smooth(e, 0, 14);
           bake();
         }

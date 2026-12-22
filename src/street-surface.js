@@ -33,7 +33,11 @@ float gNear(float x, float s) { return x - s * floor(x / s + 0.5); }
 
 vec3 gAsphalt(vec2 p, vec2 dx, vec2 dy, vec2 g, vec2 w, float half_, float edge, float px, bool fresh, bool lanes) {
   vec2 s; float r;
-  vec3 k = lookSpread(fresh ? ${LAYER.asphalt} : ${LAYER.asphalt_worn}, p, dx, dy, fresh ? 1.5 : ${LOOK === 'photo' ? '3.0' : '0.62'}, s, r);
+  ${LOOK === 'photo' ? `vec3 k = lookSpread(${LAYER.asphalt}, p, dx, dy, 1.5, s, r);
+  if (!fresh) { // the cracked picture only here and there: its cracks are what the eye would find again
+    float m = smoothstep(0.55, 0.68, texture2D(lookNoise, p / 37.0 + 0.77).g);
+    if (m > 0.0) { vec2 s2; float r2; k = mix(k, lookSpread(${LAYER.asphalt_worn}, p.yx, dx.yx, dy.yx, 3.0, s2, r2), m); s = mix(s, s2.yx, m); }
+  }` : `vec3 k = lookSpread(fresh ? ${LAYER.asphalt} : ${LAYER.asphalt_worn}, p, dx, dy, fresh ? 1.5 : 0.62, s, r);`}
   k = mix(vec3(dot(k, vec3(0.3333))), k, 0.6);
   ${LOOK === 'photo' ? `// the worn road's own stones, seen close, from the finer picture
   if (!fresh) { vec2 s2; float r2; vec3 k2 = lookMat(${LAYER.asphalt}, p.yx / 0.9, dx.yx / 0.9, dy.yx / 0.9, s2, r2); k *= mix(1.0, k2.g, 0.55); s += s2.yx * 0.5; }` : ''}
@@ -96,6 +100,7 @@ vec3 gSlabs(vec2 p, vec2 dx, vec2 dy, vec2 g, vec2 w, vec2 size, vec3 colour, in
   float slow = texture2D(lookNoise, p / 19.0).g - 0.5, mid = texture2D(lookNoise, p / 3.1 + 0.4).g - 0.5;
   float t = 1.0 + far * tone * (2.0 * h - 1.0) + 0.26 * slow + 0.12 * mid + 0.07 * rim;
   t *= h2 < 0.04 ? 1.0 + 0.16 * far : 1.0;                                 // one in twenty-five was cast anew
+  k = mix(vec3(1.0), k, ${LOOK === 'photo' ? '0.6' : '1.0'});
   vec3 c = colour * k * t * mix(vec3(1.0), vec3(1.02, 1.0, 0.96), h2);
   // stains, gum
   float spot = texture2D(lookNoise, p / 4.3 + 0.7).a;
@@ -144,8 +149,9 @@ const body = /* glsl */ `
     vec2 s; float r;
     vec3 grain = lookMat(${LAYER.asphalt}, gP / 0.7, gDx / 0.7, gDy / 0.7, s, r);
     float wear = texture2D(lookNoise, gP / 6.1 + 0.2).g * 0.75 + 0.35 * texture2D(lookNoise, gP / 0.9).g + 0.17 * (grain.g - 1.0);
-    float on = 1.0 - smoothstep(0.52, 0.74, wear) * 0.9;
-    diffuseColor.rgb = mix(under, tint * vec3(0.72, 0.72, 0.70) * (0.9 + 0.1 * grain), on * 0.93);
+    wear += 0.22 * (texture2D(lookNoise, gP / 0.31).r - 0.5);
+    float on = 1.0 - smoothstep(0.47, 0.72, wear) * 0.92;
+    diffuseColor.rgb = mix(under, mix(vec3(dot(tint, vec3(0.3333))), tint, 0.78) * vec3(0.62, 0.62, 0.60) * (0.9 + 0.1 * grain), on * 0.93);
     lookRough = mix(0.86, 0.6, on);
   } else if (kind == ${K.slab} || kind == ${K.base} || kind == ${K.path}) {
     vec2 size = kind == ${K.path} ? vec2(1.8, 1.8) : vec2(1.5, 1.5);

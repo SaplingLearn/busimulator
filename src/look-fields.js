@@ -41,7 +41,7 @@ export function bakeFields(data, footprints, heads) {
   for (const L of heads) {
     if (!L.pool) continue;
     const path = L.y < 4.5, y = Math.max(2.2, L.y), top = path ? 3.0 : 3.4, far = path ? 16 : 30;
-    c.setHex(path ? 0xffbe78 : 0xffe2b8);
+    c.setHex(path ? 0xffcf98 : 0xf6f1e8);
     const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(lw - 1, Math.ceil((L.x + far - minX) / S));
     const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(lh - 1, Math.ceil((L.z + far - minZ) / S));
     for (let r = z0; r <= z1; r++) for (let q = x0; q <= x1; q++) {

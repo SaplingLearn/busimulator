@@ -75,7 +75,7 @@ vec3 lookLampLight(vec3 p, vec3 n) {
 float lookOpen(vec3 p, vec3 n) {
   float d = texture2D(lookField, lookAt(p + n * 1.2)).g;
   float low = 1.0 - smoothstep(0.0, 16.0, p.y);
-  return 1.0 - low * (n.y > 0.5 ? 0.46 * exp(-d * 0.24) : 0.26);
+  return 1.0 - low * (n.y > 0.5 ? 0.34 * exp(-d * 0.24) : 0.2);
 }
 float lookGgx(vec3 n, vec3 v, vec3 l, float rough, float f0) {
   vec3 h = normalize(v + l);
@@ -115,7 +115,7 @@ uniform float lookExposure;
 vec3 lookTone(vec3 c) {
   c *= lookExposure;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = max(mix(vec3(l), c, 1.06), 0.0);
+  c = max(mix(vec3(l), c, 0.9), 0.0);
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   return clamp(c, 0.0, 1.0);
 }

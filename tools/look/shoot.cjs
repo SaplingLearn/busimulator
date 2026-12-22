@@ -4,7 +4,7 @@
 // One page per look, side by side; the camera is moved from place to place.
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
-const VIEWS = JSON.parse(fs.readFileSync(path.join(__dirname, 'views.json'), 'utf8'));
+const vi = process.argv.indexOf('--file'), VIEWS = JSON.parse(fs.readFileSync(vi > 0 ? process.argv[vi + 1] : path.join(__dirname, 'views.json'), 'utf8'));
 const argv = process.argv.slice(2), port = argv.shift(), out = argv.shift(), opt = { looks: 'now,made,photo', views: Object.keys(VIEWS).join(','), size: '1920x1080', quality: 'high' };
 while (argv.length) { const a = argv.shift(); opt[a.slice(2)] = argv.shift(); }
 const [width, height] = opt.size.split('x').map(Number);
@@ -26,8 +26,8 @@ async function one(look) {
       for (const k of ['lng', 'lat', 'yaw', 'eye', 'pitch']) S.ctx.params.set(k, v[k] ?? '0');
       S.clock.setHours(Number(v.hour ?? 15)); size(50_000);
       let same = 0, last = -1; const t0 = performance.now();
-      for (let i = 0; (i < 6 || same < 3) && performance.now() - t0 < 9000; i++) { await frame(); const n = S.frame.triangles; same = n === last ? same + 1 : 0; last = n; }
-      size(full); await frame(); const a = performance.now(); await frame(); await frame(); return (performance.now() - a) / 2;
+      for (let i = 0; (i < 6 || same < 3) && performance.now() - t0 < 6000; i++) { await frame(); const n = S.frame.triangles; same = n === last ? same + 1 : 0; last = n; }
+      size(full); await frame(); const a = performance.now(); await frame(); return performance.now() - a;
     }, [v, width * height]);
     await page.screenshot({ path: path.join(out, `${name}-${look}.png`), timeout: 90000 });
     const f = await page.evaluate(() => ({ calls: __sim.frame.calls, tris: __sim.frame.triangles }));

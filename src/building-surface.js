@@ -155,7 +155,7 @@ export function surfaceClass(name = '') {
 const LOOK_WALL = {
   brick: ['brick', 1.354, 1, 0.9], brick_old: ['brick_old', 1.354, 1, 0.9], trim_brick: ['brick', 1.354, 0.3, 0.3],
   ashlar: ['limestone', 1.9, 0.75, 0.7], ashlar_large: ['limestone', 1.9, 0.75, 0.7], block: ['limestone', 1.9, 0.75, 0.7], sandstone: ['limestone', 1.7, 0.9, 0.8], rustic: ['limestone', 1.9, 0.8, 0.8], trim_stone: ['limestone', 1.5, 0.7, 0.6],
-  brownstone: ['brownstone', 1.7, 0.9, 0.7], rockface: ['brownstone', 1.3, 1, 1.4], trim_brown: ['brownstone', 1.7, 0.85, 0.6],
+  brownstone: ['brownstone', 1.7, 0.9, 0.7], rockface: ['brownstone', 1.6, 0.8, 0.8], trim_brown: ['brownstone', 1.7, 0.85, 0.6],
   granite: ['granite', 0.7, 0.8, 0.3], trim_granite: ['granite', 0.7, 0.8, 0.3],
   boards: ['concrete', 2.4, 0.9, 0.7], precast: ['concrete', 2.4, 0.8, 0.6], aggregate: ['asphalt', 1.2, 0.5, 0.7], stucco: ['concrete', 1.9, 0.6, 0.7], trim_concrete: ['concrete', 1.9, 0.8, 0.6], paving: ['concrete', 1.8, 0.9, 0.7],
   slate: ['slate', 0, 0, 0], gravel: ['asphalt', 1.0, 1.2, 1], membrane: ['asphalt', 2.0, 0.5, 0.4],
