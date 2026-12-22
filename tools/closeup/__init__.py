@@ -1,0 +1,53 @@
+"""Close-up building geometry, one module per area (docs/plan-realism-pass.md).
+
+The building generator (tools/make_building_models.py) is one long file. New close-up work lives here
+instead, so that areas can be worked on side by side without touching the same lines:
+
+    tools/closeup/kit.py        shared pieces: recessed windows, mouldings, railings, doors ...
+    tools/closeup/<area>.py     one area's own geometry
+
+Every module gets the generator's namespace as `G` (G.dist, G.PLAIN, G.right_normal ...), set by
+load() before anything in it runs, so a module never imports the generator. The generator reaches
+the modules as CLOSEUP.<area>. A module may define
+
+    PLAIN = {"<area>_name": (r, g, b), ...}      flat materials (sRGB), added to the generator's
+    BUILDINGS = {"way/123", ...}                 with
+    def finish(mesh, b, ctx, vols, top): ...     called once after each of those buildings is built
+
+Standard library only, deterministic (seed any random.Random from G.h32(b.ref + "|<area>")).
+"""
+import importlib
+import pathlib
+import types
+
+
+class _Namespace:
+    """Live view of the generator's globals (it may be running as __main__)."""
+
+    def __init__(self, g):
+        object.__setattr__(self, "_g", g)
+
+    def __getattr__(self, name):
+        try:
+            return self._g[name]
+        except KeyError:
+            raise AttributeError(f"the generator has no {name!r}") from None
+
+
+def load(generator_globals):
+    """Import every module of this package; returns a namespace of them."""
+    g, out = _Namespace(generator_globals), types.SimpleNamespace(_modules=[])
+    for path in sorted(pathlib.Path(__file__).parent.glob("*.py")):
+        if path.stem.startswith("_"):
+            continue
+        mod = importlib.import_module(f"{__name__}.{path.stem}")
+        mod.G = g
+        setattr(out, path.stem, mod)
+        out._modules.append(mod)
+    return out
+
+
+def finish(closeup, mesh, b, ctx, vols, top):
+    for mod in closeup._modules:
+        if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "finish"):
+            mod.finish(mesh, b, ctx, vols, top)

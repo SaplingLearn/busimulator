@@ -65,6 +65,11 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+import closeup  # noqa: E402  (tools/closeup: one module of close-up geometry per area)
+
+CLOSEUP = closeup.load(globals())
 CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "osm-snapshot"
 MODELS_DIR = ROOT / "public" / "models"
 MANIFEST = ROOT / "public" / "data" / "building-models.json"
@@ -2871,6 +2876,10 @@ PLAIN.update({
 })
 
 
+for _mod in CLOSEUP._modules:
+    PLAIN.update(getattr(_mod, "PLAIN", {}))
+
+
 def material_defs():
     mats = []
     for i, t in enumerate(FACADE_TINTS):
@@ -2937,6 +2946,9 @@ class Mesh:
     def __init__(self, detail=True):
         self.prims = {}
         self.detail = Mesh(detail=False) if detail else None
+        # the close tier (docs/plan-realism-pass.md): real recesses, mouldings, hardware; drawn only
+        # within a few tens of metres of the camera
+        self.close = Mesh(detail=False) if detail else None
 
     def absorb(self, other):
         """Append every primitive of another Mesh."""
@@ -3344,6 +3356,7 @@ class Ctx:
                 for gy in range(int(math.floor(min(ys) / self.cell)), int(math.floor(max(ys) / self.cell)) + 1):
                     self.grid.setdefault((gx, gy), []).append((key, rings))
         self.streets = streets  # [(name, [(x, y), ...])]
+        self._seg_cache = {}    # (name, x cell) -> segments, see nearest_street
         self.lit = None
         self.floor_plans = {}
         self.heights = {}
@@ -3377,16 +3390,30 @@ class Ctx:
 
     def nearest_street(self, p, name=None):
         best = (1e9, None)
-        for sname, line in self.streets:
-            if name and sname != name:
+        px, py = p[0], p[1]
+        for a, b in self._street_segments(name, int(px // 150)):
+            if abs(a[0] - px) > 150 and abs(b[0] - px) > 150:
                 continue
-            for a, b in zip(line, line[1:]):
-                if abs(a[0] - p[0]) > 150 and abs(b[0] - p[0]) > 150:
-                    continue
-                d, q = point_seg_dist(p, a, b)
-                if d < best[0]:
-                    best = (d, q)
+            # nothing on the segment is nearer than its box is in y: skip what cannot win
+            gap = (a[1] - py if a[1] < b[1] else b[1] - py) if py < a[1] and py < b[1] else \
+                  (py - a[1] if a[1] > b[1] else py - b[1]) if py > a[1] and py > b[1] else 0.0
+            if gap - 1e-6 > best[0]:
+                continue
+            d, q = point_seg_dist(p, a, b)
+            if d < best[0]:
+                best = (d, q)
         return best
+
+    def _street_segments(self, name, gx):
+        """Segments of the streets called `name` (all when None) with an end in x cell gx (150 m) or
+        a neighbour, in file order (ties go to the first)."""
+        name = name or None
+        out = self._seg_cache.get((name, gx))
+        if out is None:
+            out = self._seg_cache[(name, gx)] = [
+                (a, b) for sname, line in self.streets if not name or sname == name for a, b in zip(line, line[1:])
+                if gx - 1 <= a[0] // 150 <= gx + 1 or gx - 1 <= b[0] // 150 <= gx + 1]
+        return out
 
 
 class Volume:
@@ -18515,22 +18542,27 @@ def write_detail_bin(path, mesh, materials=None):
     pad = lambda: body.extend(b"\0" * (-len(body) % 4))
     gjson = []
     for (mi, _, _), blocks in sorted(groups.items()):
-        allv = [(p, v) for p, b, n, _, _ in blocks for v in range(b, b + n)]
-        lo = [min(p.pos[3 * v + a] for p, v in allv) for a in range(3)]
-        hi = [max(p.pos[3 * v + a] for p, v in allv) for a in range(3)]
+        axes = [[], [], []]                      # the group's coordinates, x / y / z, in block order
+        for p, b, n, _, _ in blocks:
+            for a in range(3):
+                axes[a].extend(p.pos[3 * b + a:3 * (b + n):3])
+        lo = [min(ax) for ax in axes]
+        hi = [max(ax) for ax in axes]
         step = [max(hi[a] - lo[a], 1e-6) / 65535 for a in range(3)]
-        q = lambda p, v: tuple(round((p.pos[3 * v + a] - lo[a]) / step[a]) for a in range(3))
+        quant = list(zip(*([round((c - lo[a]) / step[a]) for c in axes[a]] for a in range(3))))
         textured = out_mats[mi]["textured"]
-        verts, codes = [], []
+        verts, codes, at = [], [], 0
         for p, b, n, fan, _ in blocks:
+            mine = quant[at:at + n]
+            at += n
             if fan and n == 4 and not textured:
-                P0, P1, P2, P3 = (q(p, b + k) for k in range(4))
-                if all(P1[a] + P3[a] - P0[a] == P2[a] for a in range(3)):
+                P0, P1, P2, P3 = mine
+                if P1[0] + P3[0] - P0[0] == P2[0] and P1[1] + P3[1] - P0[1] == P2[1] and P1[2] + P3[2] - P0[2] == P2[2]:
                     # a parallelogram (most quads): the fourth corner is implied
                     verts += [P0, P1, P3]
                     codes.append(254)
                     continue
-            verts += [q(p, v) for v in range(b, b + n)]
+            verts += mine
             codes.append(n if fan else 255)
         for a in range(3):
             body += array.array("H", [v[a] for v in verts]).tobytes()
@@ -18704,6 +18736,7 @@ def main():
                         top = max(top, t)
                     else:
                         top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
+            closeup.finish(CLOSEUP, mesh, b, ctx, vols, top)
             for m, q in ctx.lit.prims.items():
                 ctx.lit_owner.setdefault(m, array.array("H")).extend([len(ctx.lit_refs)] * ((q.n - lit_before.get(m, 0)) // 4))
             ctx.lit_refs.append(b.ref)
@@ -18759,6 +18792,8 @@ def main():
                     entries.append({"osm": ref, "name": None, "center": [round(c[0], 6), round(c[1], 6)],
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
         out = MODELS_DIR / f"buildings-{cid}.glb"
+        close_triangles = sum(len(p.idx) // 3 for p in mesh.close.prims.values())
+        mesh.detail.absorb(mesh.close)  # until the runtime draws the close tier from a file of its own
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
         # flat normals are rebuilt at load (src/buildings.js), so the glb carries none
         size = write_glb(out, mesh, png, normals=False)
