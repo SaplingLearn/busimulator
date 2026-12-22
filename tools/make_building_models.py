@@ -3235,6 +3235,8 @@ STYLE_BY_ID = {
     "way/29887049": "gothic", "way/485223500": "limestone",
     # School of Social Work, 264-270 Bay State Rd: two brick terrace houses (b5 8b Type B), not limestone
     "way/29631663": "rowbrick", "way/822626746": "rowbrick",
+    # 77 Bay State Rd (Peters and Rice, 1900): a "sheer, monochromatic stone facade" (the city's 1979 study)
+    "relation/9679553": "rowlime",
     # Glass and steel
     "way/277434241": "cds", "way/29927783": "glass", "way/155291470": "glass", "way/337489367": "glass",
     "way/697017104": "glass", "way/697017102": "glass", "way/697017103": "glass", "way/825285416": "glass",
@@ -3249,6 +3251,8 @@ STYLE_BY_ID = {
     # Mid-century buff brick
     "way/29889456": "buff", "way/813732836": "buff", "way/29680668": "buff", "way/242272535": "buff",
     "way/29557600": "brick", "way/29863053": "buff", "way/1007090933x": "buff",
+    # The dining link between Sleeper and Claflin Halls (1963): the buff brick of its neighbours, not a red one
+    "way/813732837": "buff",
     # Metal sheds
     "way/29930171": "metal", "way/29680684": "metal",
 }
@@ -3302,10 +3306,7 @@ def style_for(b, area, levels):
     if tags.get("building") in ("boathouse",):
         return "wood"
     if is_rowhouse(b, area, levels):
-        k = h32(b.ref) % 20
-        if "Bay State Road" in tags.get("addr:street", ""):
-            return "brownstone" if k < 7 else "rowlime" if k < 9 else "rowbrick"
-        return "brownstone" if k < 4 else "rowbrick"
+        return "rowbrick" if row_brick(b) else row_seeded_stone(b, area, levels) or "rowbrick"
     if b.campus == "medical":
         return ("brick", "concrete", "buff", "brick", "glass")[h32(b.ref) % 5]
     if b.context:
@@ -3320,6 +3321,24 @@ def style_for(b, area, levels):
     if tags.get("building") in ("retail", "commercial"):
         return "brick"
     return "brick" if h32(b.ref) % 7 else "buff"
+
+
+def row_brick(b):
+    """Row houses a published description makes brick. Bay State Road is a brick street: the city's 1979
+    study counts nine stone fronts in the whole district, and only those it names are stone
+    (STYLE_BY_ID). 862 Beacon St is one Georgian Revival group with 852, 856 and 860 (BU Housing)."""
+    return "Bay State Road" in b.tags.get("addr:street", "") or b.ref == "relation/9685907"
+
+
+def row_seeded_stone(b, area, levels):
+    """The stone front a seed picks for a row house no source describes, or None. Where the wall is
+    brick after all (row_brick), its cornice, window heads and gable stay as seeded with the stone."""
+    if b.ref in STYLE_BY_ID or b.tags.get("building:material") or b.tags.get("building:colour") or not is_rowhouse(b, area, levels):
+        return None
+    k = h32(b.ref) % 20
+    if "Bay State Road" in b.tags.get("addr:street", ""):
+        return "brownstone" if k < 7 else "rowlime" if k < 9 else None
+    return "brownstone" if k < 4 else None
 
 
 def is_rowhouse(b, area, levels):
@@ -15917,6 +15936,7 @@ def use_class(b, style, area, v):
 def configure(b, v, area):
     style = style_for(b, area, v.levels)
     v.style = style
+    v.seeded = row_seeded_stone(b, area, v.levels) if style == "rowbrick" else None
     btype = b.tags.get("building", "")
     v.lit_share = {"dormitory": 0.45, "apartments": 0.4, "residential": 0.4, "house": 0.35, "retail": 0.7,
                    "commercial": 0.6, "hotel": 0.45}.get(btype, 0.3)
@@ -16050,6 +16070,9 @@ ORD_TYPE_BY_ID = {
     # 8b Type B, the Bay State Road second rank behind Marsh Chapel [165]; it carries a Comm Ave
     # address but stands 88 m north of the street, so it is fronted on Bay State Road
     "way/29936567": "row",
+    # The untagged houses 72 and 82 of the Bay State Road terrace: 6.6 m wide between party walls, row
+    # houses on both sides (ESTIMATE)
+    "relation/9679566": "row", "relation/9679571": "row",
     # 8b Type D, the north-side auto blocks [183 CGS, 185 881] (CFA keeps its own treatment), and
     # Type E / chunk 4, the low north-side strip from Harry Agganis Way to Babcock St [200, 202,
     # 203, 205; 971-975, 985, 989 by their OSM addresses]
@@ -16060,7 +16083,7 @@ ORD_TYPE_BY_ID = {
     "way/29513001": "auto", "relation/65269": "auto",
 }
 # Second-rank rows that must face the street they really stand on, not their address.
-ORD_FRONT_STREET = {"way/29936567": "Bay State Road"}
+ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road"}
 # Rear service and garage ranges of the auto row [167, 178, 179, 192, 194]: no showroom glass.
 ORD_REAR = {"way/1235201681", "way/29889824", "way/1189678830", "way/1189678824", "way/1189678823"}
 # The widest auto-row frontages get a stepped centre panel in the parapet [195 SHA, 199, 201].
@@ -16117,7 +16140,7 @@ ROW_PATTERNS = {
 }
 # Painted window pieces each row band carries (from its paint function): which get a stone sill
 # and which a lintel ("flat") or a keystone over a round head ("key").
-ROW_TRIM = {B_BRICK: ("flat",), B_BROWNSTONE: ("flat",), B_HARIRI: ("key",), B_LIME_STRIP: (), B_ORD_BASE: ()}
+ROW_TRIM = {B_BRICK: ("flat",), B_BROWNSTONE: ("flat",), B_HARIRI: ("key",), B_LIME_STRIP: (), B_CAS_1: ("flat",), B_ORD_BASE: ()}
 
 # ---- rows: second detail pass (b5 8a Types C, D and "Detail rules across all types"; 8b Types B,
 # C, F). Close-up pieces on the detail tier; the silhouette changes only where a cornice type does.
@@ -16266,11 +16289,13 @@ def ord_conf_row(b, v, r, c):
     if v.style == "brownstone":
         body = B_BROWNSTONE
     elif v.style == "rowlime":
-        body = B_LIME_STRIP
+        body = B_LIME_STRIP if pat else B_CAS_1      # square-headed casements with sills (the sheets' houses keep theirs)
+    elif v.seeded:
+        body = B_BRICK                               # square-headed as before, and no draw: the gable stays
     else:
         body = B_HARIRI if (b.ref in ORD_ARCHED or r.random() < 0.1) else B_BRICK
     o["body"] = body
-    o["top"] = B_HARIRI if (body == B_BRICK and r.random() < 0.3) else body
+    o["top"] = B_HARIRI if (body == B_BRICK and not v.seeded and r.random() < 0.3) else body
     mansard = b.ref in ORD_MANSARD or ("Bay State Road" in street and num is not None and num % 2 == 1 and r.random() < 0.2)
     v.roof = "mansard" if mansard else "flat"
     o["gable"] = not mansard and b.ref not in ORD_TERRACE_SHOPS and (b.ref in ORD_GABLED or (o["levels"] <= 3 and r.random() < 0.45))
@@ -16294,14 +16319,15 @@ def rows_conf(b, v):
     if b.ref in ROWS_SHEETS or o.get("pat"):
         return
     r = random.Random(h32(b.ref + "|rows2"))
+    was = v.seeded
     if b.ref in ORD_TERRACE_SHOPS:
         idiom = "terrace"
     elif b.ref in ROWS_FEDERAL_BOW:
         idiom = "federal"
     elif o["gable"]:
         idiom = "jacobethan"
-    elif v.style == "brownstone":
-        idiom = "italianate"
+    elif v.style == "brownstone" or was:
+        idiom = "queen" if was == "rowlime" and h32(b.ref) % 4 == 0 else "italianate"
     elif v.style == "rowlime":
         idiom = "classical"
     else:
@@ -16310,6 +16336,9 @@ def rows_conf(b, v):
     rs = {"idiom": idiom, "cornice": ROWS_CORNICE[idiom], "head": ROWS_HEAD[idiom], "shutters": None,
           "balcony": False, "arch": False, "door_trim": None,
           "course": {"queen": "belt", "jacobethan": "string"}.get(idiom)}
+    if was == "rowlime":
+        rs["head"] = "flat"                  # the brick band's lintels (ROW_TRIM) are its heads
+        rs["course"] = None
     if v.roof == "mansard":
         rs["cornice"] = "bracket"            # mansard_top draws the eave cornice
     if rs["cornice"] == "dentil":
@@ -16322,7 +16351,7 @@ def rows_conf(b, v):
     elif rs["cornice"] == "parapet":
         v.lip, v.cornice_h = 0.1, 0.2        # a stone coping on a raised brick parapet
         v.parapet = 0.9
-    elif idiom == "italianate" and v.style != "brownstone" and r.random() < 0.35:
+    elif idiom == "italianate" and v.style != "brownstone" and (h32(b.ref + "|earth") % 100 / 100.0 if was else r.random()) < 0.35:
         v.trim_mat = "rows_paint_earth"
     if idiom == "federal":
         rs["door_trim"] = "rows_paint_white"

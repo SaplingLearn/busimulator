@@ -1,6 +1,6 @@
 {
 "about": "triangles per building, written by tools/check_closeup.py --write-baseline",
-"total": {"main": 185203, "detail": 769794},
+"total": {"main": 185477, "detail": 770616},
 "buildings": {
 "relation/11268507": {"main": 877, "detail": 2704},
 "relation/20512578": {"main": 7540, "detail": 24598},
@@ -29,12 +29,12 @@
 "relation/9679563": {"main": 164, "detail": 634},
 "relation/9679564": {"main": 250, "detail": 698},
 "relation/9679565": {"main": 176, "detail": 562},
-"relation/9679566": {"main": 64, "detail": 234},
+"relation/9679566": {"main": 176, "detail": 568},
 "relation/9679567": {"main": 174, "detail": 720},
 "relation/9679568": {"main": 141, "detail": 626},
 "relation/9679569": {"main": 177, "detail": 710},
 "relation/9679570": {"main": 216, "detail": 664},
-"relation/9679571": {"main": 64, "detail": 194},
+"relation/9679571": {"main": 226, "detail": 682},
 "relation/9679572": {"main": 226, "detail": 660},
 "relation/9679573": {"main": 120, "detail": 648},
 "relation/9679574": {"main": 146, "detail": 716},
