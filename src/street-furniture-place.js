@@ -325,7 +325,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   /** rotation that turns the front away from the nearest street, else toward the nearest walk line */
   const facing = (x, z) => { const s = nearestSeg(roadSegs, x, z, 0) ?? nearestSeg(roadSegs, x, z); return s ? headingOf(x - s.x, z - s.z) : 0; };
   if (R) {
-    for (const p of R.hydrants) { const q = tally('hydrant', settle(p.x, p.z, SZ.hydrant)); if (q) add('hydrant', q.x, q.z, facing(q.x, q.z)); }
+    for (const p of R.hydrants) { const q = tally('hydrant', settle(p.x, p.z, SZ.hydrant)); if (q) add('hydrant', q.x, q.z, facing(q.x, q.z) + Math.PI); }   // its big nozzle looks at the street
     for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z)); }
     for (const p of R.postboxes) { const q = tally('postbox', settle(p.x, p.z, SZ.postbox)); if (q) add('postbox', q.x, q.z, facing(q.x, q.z)); }
     for (const p of R.bins) { const t = ['compactor', 'bin', 'recycle'][p.type], q = tally(t, settle(p.x, p.z, SZ[t])); if (q) { add(t, q.x, q.z, facing(q.x, q.z)); byType.bin.add(q.x, q.z, 0); } }
@@ -355,6 +355,9 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
       let h = p.dir;
       if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
+      // records that share a pole and look the same way are one stack
+      const mate = at && items.find((o) => o.t === 'signpost' && o.v === 1 && o.x === q.x && o.z === q.z && Math.cos(o.h - h) > 0.6);
+      if (mate) { mate.plates = [...mate.plates, ...p.plates]; continue; }
       const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };
       items.push(it); byType.sign.add(q.x, q.z, 0);
       if (!at) mine.add(q.x, q.z, SZ.signpost);
@@ -421,7 +424,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       for (const [x, z] of pts) add('rack', x, z, h, 0);
       return true;
     }
-    add(t, spot.x, spot.z, h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
+    add(t, spot.x, spot.z, t === 'hydrant' ? h + Math.PI : h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
     return true;
   }
 

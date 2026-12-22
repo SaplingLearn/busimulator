@@ -49,10 +49,10 @@ export const SOURCES = [
     ['mutcd_code_field', 'width_field_amount', 'height_field_amount', 'sign_direction_field', 'support_field'], { kind: 'csv', key: 'oid', keep: (r) => !['Removed', 'Proposed'].includes(r.asset_status_field) && !r.retired_field }),
   boston('boston-compactors', 'Big Belly Locations', 'big-belly-locations', `${CITY}8ea35b68-534e-4ded-af07-c224cf4b71dc/resource/15e7fa44-b9a8-42da-82e1-304e43460095/download/big-belly-locations.csv`, '2014', [], { kind: 'csv', point: 'Location' }),
   boston('boston-contours', '2011 Contours, 1 ft', '2011-contours-1ft', `${GIS}/EnvironmentEnergy/Contours/MapServer/0`, '2011-04', ['elev'], { kind: 'contours' }),
-  boston('boston-boundary', 'City of Boston Boundary', 'https://bostonopendata-boston.opendata.arcgis.com/', `${GIS}/Planning/OpenData/MapServer/9`, '2023', [], { tol: 0.5, clip: true }),
   cambridge('cambridge-trees', 'Street Trees', '82zb-7qc9', '2026-12-16', ['commonname', 'scientific', 'diameter', 'sitetype']),
   cambridge('cambridge-hydrants', 'Hydrants', 'b3it-aidj', '2026-12-16', []),
   { id: 'openstreetmap', name: 'OpenStreetMap', holder: 'OpenStreetMap contributors', page: 'https://www.openstreetmap.org/copyright', licence: 'Open Database License (ODbL) 1.0', licenceUrl: 'https://opendatacommons.org/licenses/odbl/1-0/', updated: '2026-12-22', kind: 'overpass' },
+  { id: 'openstreetmap-boundary', name: 'OpenStreetMap, town line of Boston', holder: 'OpenStreetMap contributors', page: 'https://www.openstreetmap.org/copyright', licence: 'Open Database License (ODbL) 1.0', licenceUrl: 'https://opendatacommons.org/licenses/odbl/1-0/', updated: '2026-12-22', kind: 'boundary' },
 ];
 
 // ---- fetching (only with --refresh) -------------------------------------------------------------
@@ -110,7 +110,32 @@ async function arcgis(s) {
   return all;
 }
 const tidy = (v) => (typeof v === 'string' ? v.trim() : v ?? '');
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function overpass(query) {
+  let last;
+  for (const host of OVERPASS) { try { return JSON.parse(await get(host, { method: 'POST', body: new URLSearchParams({ data: query }) })); } catch (e) { last = e; } }
+  throw last;
+}
+/** outer ways of a boundary relation joined into rings, cut to the map box */
+function joinRings(rel) {
+  const parts = rel.members.filter((m) => m.type === 'way' && m.role === 'outer' && m.geometry).map((m) => m.geometry.map((p) => [p.lon, p.lat])), rings = [];
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  while (parts.length) {
+    let r = parts.shift();
+    while (!same(r[0], r.at(-1))) {
+      const i = parts.findIndex((p) => same(p[0], r.at(-1)) || same(p.at(-1), r.at(-1)));
+      if (i < 0) throw new Error('the boundary does not close');
+      const p = parts.splice(i, 1)[0]; r = r.concat((same(p[0], r.at(-1)) ? p : p.reverse()).slice(1));
+    }
+    rings.push(r);
+  }
+  return rings.map(clipRing).filter((r) => r.length > 2).map((r) => simplify(r, 0.5));
+}
 async function fetchSource(s) {
+  if (s.kind === 'boundary') {
+    const j = await overpass('[out:json][timeout:60];relation["boundary"="administrative"]["admin_level"="8"]["name"="Boston"](42.2,-71.2,42.4,-70.9);out geom;');
+    return joinRings(j.elements[0]).map((r) => [r.flat().map(r6)]);
+  }
   if (s.kind === 'arcgis') {
     const rows = [];
     for (const f of await arcgis(s)) {
@@ -118,8 +143,7 @@ async function fetchSource(s) {
       if (f.geometry?.x != null) { if (inBox(f.geometry.x, f.geometry.y)) rows.push([r7(f.geometry.x), r7(f.geometry.y), ...a]); }
       else if (s.rings) rows.push([...a, f.geometry.rings.map((p) => simplify(p, s.tol).flat().map(r6)).filter((p) => p.length > 6)]);
       else for (const p of f.geometry?.paths ?? f.geometry?.rings ?? []) {
-        if (s.clip && !p.some(([x, y]) => inBox(x, y)) && !inRing(p.flat(), (W0 + E0) / 2, (S0 + N0) / 2)) continue;
-        const pts = simplify(s.clip ? clipRing(p) : p, s.tol);
+        const pts = simplify(p, s.tol);
         if (pts.length > 1) rows.push([...a, pts.flat().map(r6)]);
       }
     }
@@ -145,17 +169,11 @@ async function fetchSource(s) {
   const sel = { highway: 'street_lamp|traffic_signals|bus_stop', amenity: 'bench|bicycle_parking|bicycle_rental|waste_basket|recycling|post_box|drinking_water', emergency: 'fire_hydrant', natural: 'tree', leisure: 'picnic_table' };
   const query = `[out:json][timeout:90];(${Object.entries(sel).map(([k, v]) => `node["${k}"~"^(${v})$"]${bb};`).join('')});out;`;
   const tags = ['lamp_mount', 'height', 'direction', 'material', 'support', 'capacity', 'backrest', 'shelter', 'bench', 'leaf_type', 'species', 'genus'];
-  let last;
-  for (const host of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try {
-      const j = JSON.parse(await get(host, { method: 'POST', body: new URLSearchParams({ data: query }) }));
-      return j.elements.sort((a, b) => a.id - b.id).map((e) => {
-        const k = Object.keys(sel).find((q) => new RegExp(`^(${sel[q]})$`).test(e.tags[q] ?? ''));
-        return [e.lon, e.lat, e.tags[k], Object.fromEntries(tags.filter((t) => e.tags[t]).map((t) => [t, e.tags[t]]))];
-      });
-    } catch (e) { last = e; }
-  }
-  throw last;
+  const j = await overpass(query);
+  return j.elements.sort((a, b) => a.id - b.id).map((e) => {
+    const k = Object.keys(sel).find((q) => new RegExp(`^(${sel[q]})$`).test(e.tags[q] ?? ''));
+    return [e.lon, e.lat, e.tags[k], Object.fromEntries(tags.filter((t) => e.tags[t]).map((t) => [t, e.tags[t]]))];
+  });
 }
 /** Sutherland-Hodgman against the map box */
 function clipRing(p) {
@@ -420,7 +438,7 @@ const kerbs = snap['boston-kerbs'].rows.map((r) => clampLine(r[0])).filter(touch
 const sidewalks = snap['boston-sidewalks'].rows.map(([m, w, c, rev, rings]) => [mat(m), Math.round((Number(w) || 0) * 3.048), mat(c), Math.round((Number(rev) || 0) * 2.54), ...rings.map(clampLine)]).filter((s) => touches(s[4]));
 
 // ---- where the lists are complete ----------------------------------------------------------------------
-const bostonCover = snap['boston-boundary'].rows.map((r) => clampLine(r[0]));
+const bostonCover = snap['openstreetmap-boundary'].rows.map((r) => clampLine(r[0]));
 // Cambridge: everything north of the river that is not Boston; the river's south bank is Boston's
 const bostonRings = bostonCover.map((d) => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? (z += v) : (x += v)) / 10); });
 const northEdge = [];

@@ -248,7 +248,8 @@ function signFace(S, kind, y, w, h) {
     default: return [box(S.black), inner(0.9, S.white)];
   }
 }
-const SIGN_HIGH = ['street-name', 'stop', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];
+const SIGN_HIGH = ['street-name', 'stop', 'all-way', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];
+const SIGN_SHINE = -0.3;   // glow < 0: reflective sheet, after dark it shows this share of its own colour
 const SIGN_FAR = new Set(['stop', 'no-entry', 'yield', 'walker', 'warning', 'pay-here', 'street-name', 'guide', 'route', 'no-turn', 'one-way-left', 'one-way-right']);
 /** near and far template of a recorded sign post; strapped: on a lamp or signal pole, no post */
 function signpostTemplates(K, plates, strapped) {
@@ -260,10 +261,10 @@ function signpostTemplates(K, plates, strapped) {
   y = Math.max(y, high.length ? 2.75 : 1.3);
   const top = y;
   const put = (p, yc) => {
-    signFace(S, p.kind, yc, p.w, p.h).forEach(([pts, c], k) => near.push([flatPoly(pts, z + k * 0.006), c]));
+    signFace(S, p.kind, yc, p.w, p.h).forEach(([pts, c], k) => near.push([flatPoly(pts, z + k * 0.006), c, SIGN_SHINE]));
     const outline = signFace(S, p.kind, yc, p.w, p.h)[0][0];
     near.push([flatPoly(outline, z - 0.004, true), S.back]);
-    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const f = signFace(S, p.kind, yc, p.w, p.h), c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, z), c], [flatPoly(outline, z - 0.004, true), S.back]); }
+    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const f = signFace(S, p.kind, yc, p.w, p.h), c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, z), c, SIGN_SHINE], [flatPoly(outline, z - 0.004, true), S.back]); }
   };
   for (const p of high) { put(p, y - p.h / 2); y -= p.h + 0.03; }
   if (low.length) put(low[0], 1.15);
@@ -362,7 +363,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
-  // after dark (ctx.clock.night), a soft pale blue
+  // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const uNight = { value: 0 };
   const glowC = new THREE.Color(K.payGlow);
@@ -372,7 +373,8 @@ export async function createStreetFurniture(ctx, extra = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vGlow * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
+totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
+totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
   const batch = new ChunkedBatch(parts, material, 'street-furniture');
   batch.castShadow = false;
