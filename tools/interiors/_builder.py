@@ -15,6 +15,7 @@ REACH = 0.9              # m: walls of two rooms at most this far apart can have
 WINDOW_REACH = 1.35      # m from an outer room's wall to the pane outside (bays and bows stand forward)
 PERSON = 0.27            # m: radius of somebody indoors
 CASE = 0.075             # m: width of a door case
+DIM = 0.07                    # glass to floor: a room with less is lit by day too
 OUTDOORS, NEXT = -1, -2       # what is behind an opening without a second room: the street, or the building next door
 LINK_REACH = 1.6         # m from a room's wall to the line where it meets the next building
 
@@ -233,7 +234,7 @@ class Interior:
         return y, h
 
     def room(self, name, k=0, rect=None, poly=None, floor_mat="oak_boards", wall_mat="paint_white", ceil_mat="ceiling_white", h=None, y=None,
-             skirting="trim_white", crown=None, dado=None, lamps="evening", use=None, windows=True, walls=None, window_trim="trim_white"):
+             skirting="trim_white", crown=None, dado=None, lamps=None, use=None, windows=True, walls=None, window_trim="trim_white"):
         if k not in self.floors:
             self.floor(k)
         fy, fh, _ = self.floors[k]
@@ -247,8 +248,8 @@ class Interior:
             raise PlanError(f"two rooms are called {name!r}")
         o = dict(floor=self.mat(floor_mat), wall=self.mat(wall_mat), ceil=self.mat(ceil_mat) if ceil_mat else None, skirting=skirting, crown=crown, dado=dado,
                  lamps=lamps, use=use or name, windows=windows, walls=walls or {}, window_trim=window_trim)
-        if lamps not in ("evening", "always"):
-            raise PlanError(f"{name}: lamps is 'evening' or 'always'")
+        if lamps not in (None, "evening", "always"):
+            raise PlanError(f"{name}: lamps is 'evening', 'always' or None")
         r = Room(len(self.rooms), name, k, ring, y, h, o)
         self.rooms.append(r)
         return r
@@ -330,6 +331,17 @@ class Interior:
         """After build(): the guard rails; numbers for the pieces that are left."""
         for i, p in enumerate(self.placed):
             p["i"] = i
+        glass, by = {}, {}
+        for o in self.ports:
+            if o.kind == "window":
+                glass[o.a] = glass.get(o.a, 0.0) + o.w * (o.y1 - o.y0) * o.light
+            elif o.kind == "open" and o.b in self.rooms:
+                by.setdefault(o.a, []).append(o.b)
+                by.setdefault(o.b, []).append(o.a)
+        for r in self.rooms:                                 # little daylight: the lamps are on by day too
+            if r.o["lamps"] is None:
+                some = glass.get(r, 0.0) + sum(glass.get(q, 0.0) for q in by.get(r, ())) / 3
+                r.o["lamps"] = "evening" if some > DIM * abs(area(r.ring)) else "always"
         for low, high, a, b, kind, h, d, left in list(self._open_rails()):
             m = Mesh()
             for s, t in left:

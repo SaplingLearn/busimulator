@@ -100,7 +100,7 @@ What to take from it:
 - It prints calls and triangles. Indoors at most 60 calls and 450,000 triangles, 250,000 of them the inside's.
 
 Look for: a ceiling light that is not over the middle of anything; a wall longer than 3 m with nothing on it; chairs that do
-not face their table; a room that is dim by day although it has no window (`lamps="always"`); a door that opens on to the
+not face their table; a room that is dim by day (`lamps="always"`; the rule for `lamps=None` looks at the size of the windows only); a door that opens on to the
 side of a cupboard; the same three pictures in every room; a stair that starts right behind the front door.
 
 ## Finding a part
@@ -205,7 +205,7 @@ returns the placement or None. Make all openings of a room before its Dress: it 
 | "corner ... is outside the building" | the outline is not a rectangle: `b.outline`, `b.inset()`, or `poly=` |
 | "no wall of ... is behind Door" | the room does not reach the door, or its wall is askew to it: give the room a `poly=` whose front wall runs along the door |
 | windows with no room behind them | more than a few: the room's wall is over 0.6 m from the drawn wall. Fill the strip with the room, not with nothing. What stays without a room shows the facade's own pane outside and nothing inside |
-| a room is dark by day | it has no window: `lamps="always"` |
+| a room is dark by day or at night | `lamps="evening"` in a room without a window, or no lamp in it at all |
 | the same picture on every run is slow | build and photograph only your own references |
 | nothing is written | one building had an error: name your own, or add `--fine` |
 | two people's `kit.bin` or `index.json` conflict in a merge | take either side and run `npm run interiors` again: both are made from the modules |

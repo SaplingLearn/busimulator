@@ -394,13 +394,13 @@ class Style:
         elif finish == "room" and self.accent and self.turn == k % 4:
             o["walls"] = {"back": self.accent + "/plaster"}
         elif finish in ("hall", "vestibule"):
-            o.update(floor_mat=f.get("halls", f["floor"]) if finish == "hall" else "row_hex", wall_mat=f["hall"] + "/plaster", dado=f["dado"], crown=f["crown"] if k == 0 else None, lamps="always" if public else "evening")
+            o.update(floor_mat=f.get("halls", f["floor"]) if finish == "hall" else "row_hex", wall_mat=f["hall"] + "/plaster", dado=f["dado"], crown=f["crown"] if k == 0 else None, lamps="always" if public else None)
         elif finish == "bath":
-            o.update(floor_mat=f["wet"], dado=("tile_subway" if self.t not in ("T5", "T7") else "row_tile_big" if self.t == "T7" else "#EDECE6", 2.2 if self.use in ("D", "O", "C") else 1.25), skirting="#F1EEE6", window_trim="#F1EEE6", crown=None, lamps="always" if self.use in ("D", "O") else "evening")
+            o.update(floor_mat=f["wet"], dado=("tile_subway" if self.t not in ("T5", "T7") else "row_tile_big" if self.t == "T7" else "#EDECE6", 2.2 if self.use in ("D", "O", "C") else 1.25), skirting="#F1EEE6", window_trim="#F1EEE6", crown=None, lamps="always" if self.use in ("D", "O") else None)
         elif finish == "kitchen":
             o.update(floor_mat=f["kitchen"] if k >= 0 else "row_vinyl")
         elif finish == "cellar":
-            o.update(floor_mat="row_slab", wall_mat="row_cellar", skirting=None, window_trim="#E4E0D6", ceil_mat="#DEDAD0/plaster", lamps="always" if public else "evening")
+            o.update(floor_mat="row_slab", wall_mat="row_cellar", skirting=None, window_trim="#E4E0D6", ceil_mat="#DEDAD0/plaster", lamps="always" if public else None)
         elif finish == "shop":
             o.update(floor_mat="row_wet_slate" if self.turn == 2 else f["best"], crown=f["crown"], lamps="always")
         return o

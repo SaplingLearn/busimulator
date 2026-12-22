@@ -135,10 +135,11 @@ and light, sight and walking go from room to room only through the openings you 
     I.floor(k, y=None, h=None, label=None)   floor k (0 = the floor of the front door, -1 below it): height of its
                                  surface and clear height. Defaults from b.storeys. Call it before the floor's rooms
     r = I.room("hall", 0, rect=(u0, v0, u1, v1), floor_mat="oak_boards", wall_mat="paint_cream", ceil_mat="ceiling_white",
-               h=None, y=None, skirting="trim_white", crown=None, dado=None, lamps="evening", use="hall", windows=True,
+               h=None, y=None, skirting="trim_white", crown=None, dado=None, lamps=None, use="hall", windows=True,
                walls=None, window_trim="trim_white")
     r = I.room("lobby", 0, poly=[(u, v), ...], ...)       any simple polygon, either direction
-        lamps    "evening": lit by its lamps when it is dark; "always": lit day and night (corridors, shops, halls)
+        lamps    "evening": lit by its lamps when it is dark; "always": lit day and night (corridors, shops, halls);
+                 None: "always" when its windows are less than 7% of its floor, or it has none, otherwise "evening"
         skirting / crown: material or None; dado: (material, height) panelling below that height
         walls    {"back": "brick_red", ...}: another material for one wall, by its name or its number
         windows  True: every facade window that this room's outer walls cover is cut by itself. False: none
@@ -387,8 +388,8 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
   parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.
 - **Light.** Three shares in a light map and at every vertex of furniture: day (from the windows, with what floors and walls
   throw back), evening (lamps that go on when it is dark), always. The clock only changes their strength; in a room with
-  little daylight the eyes get used to it (up to 2.2 times). A room without a window needs `lamps="always"`, or it is dark
-  by day, which the test refuses. The sun itself
+  little daylight the eyes get used to it (up to 2.2 times). A room without a window is lit
+  by its lamps all day, unless its module says `lamps="evening"`: then it is dark, which the test refuses. The sun itself
   comes through the windows by the outdoors' shadow map, in which the rooms' walls stand while somebody is inside.
 - **Walking.** Doors open when somebody comes near and close behind him; E opens or closes one by hand, and in a lift moves
   it. Steps up to 0.56 m; nobody walks off an edge higher than 1.2 m. Outdoors everything is as it was: `src/player.js` asks
