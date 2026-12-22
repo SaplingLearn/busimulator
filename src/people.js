@@ -14,19 +14,19 @@
 //     second: the O key flips it).
 //
 // Draw calls: crowd near / middle / distant / blob shadows (4; the cyclists' riders are people of
-// the same crowd, so they add none), cyclists' bikes 2, parked bikes 2, racks 1, benches,
-// planters, dock rows and the repair station 1: at most 10.
+// the same crowd, so they add none), cyclists' bikes 1, parked bikes 1, racks 1, benches,
+// planters, dock rows and the repair station 1: at most 8.
 //
 // Looks: a pool of LOOK_POOL random looks (src/character.js randomLook) shared by slot; around
 // Kenmore Square, where both hotels are, some people pull a wheeled suitcase (withSuitcase). Ridden
-// bikes light their lamps at night (src/bicycle.js BIKE_OPT).
+// bikes light their lamps at night. Which bikes there are: src/bicycle.js bikeSpec.
 //
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
-import { createCyclists, createBicycleCrowd, createBikeRacks, people_bikeOptions } from './bicycle.js';
+import { createCyclists, createBicycleCrowd, createBikeRacks, bikeSpec, RACK_LEAN } from './bicycle.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
@@ -37,8 +37,8 @@ import { createPeopleSim, PEOPLE } from './people-sim.js';
 const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (5,200 triangles, middle 640)
 const FAR_DISTANCE = 40;          // m: people beyond this get the distant body (284 triangles)
 const MAX_DISTANCE = 140;         // m: people beyond this are not drawn
-const BIKE_LOD = 14, BIKE_MAX = 150;
-const PARKED_LOD = 16, PARKED_MAX = 90;
+const BIKE_MAX = 150;              // m: ridden bikes (levels of detail: src/bicycle.js LOD_AT)
+const PARKED_MAX = 110;           // m: parked bikes, as far as their racks
 const RACK_MAX = 110;             // m: racks beyond this are not drawn
 const JUMP = 60;                  // m: a focus jump this big warm-starts the street again
 const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
@@ -82,7 +82,7 @@ export async function createPeople(ctx) {
   const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
-  const cyclists = createCyclists({ capacity: NB, lodDistance: BIKE_LOD, castShadow: shadowsOn, crowd, offset: N });
+  const cyclists = createCyclists({ capacity: NB, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
   let lampsOn = false;
   group.add(cyclists.object);
@@ -90,18 +90,24 @@ export async function createPeople(ctx) {
   for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
 
   // ---- parked bikes, racks, benches, docks ----------------------------------------------
-  const parkedList = places.parked;
-  const parked = createBicycleCrowd({ capacity: Math.max(1, parkedList.length), lodDistance: PARKED_LOD, maxDistance: PARKED_MAX, castShadow: shadowsOn });
-  parkedList.forEach((b, i) => {
-    parked.setScale(i, 0.95 + ((i * 37) % 11) / 100);
-    parked.park(i, b.x, places.groundY(b.x, b.z), b.z, b.h, b.color, b.dock ? 0 : 0.18 + ((i * 13) % 7) / 30);
-    parked.setOptions(i, people_bikeOptions(i + 7001, !!b.dock));
+  // the ones the player can take come first; those with a wheel or the saddle gone, children's bikes
+  // and kick scooters after them
+  const parkedAll = places.parked.map((b, i) => ({ b, spec: bikeSpec(i + 7001, b.dock ? 'dock' : 'rack', { rackSide: b.side }) }));
+  parkedAll.sort((p, q) => Number(q.spec.ride) - Number(p.spec.ride));
+  const parkedList = parkedAll.map((p) => p.b), nRide = parkedAll.filter((p) => p.spec.ride).length;
+  const parked = createBicycleCrowd({ capacity: Math.max(1, parkedList.length), maxDistance: PARKED_MAX, castShadow: shadowsOn });
+  parkedAll.forEach(({ b, spec }, i) => {
+    parked.setScale(i, b.dock || !spec.ride ? 1 : 0.95 + ((i * 37) % 11) / 100);
+    parked.setSpec(i, spec);
+    parked.park(i, b.x, places.groundY(b.x, b.z), b.z, b.h, spec.color, b.dock ? 0 : ((i * 13) % 7 - 3) / 9, -b.side * RACK_LEAN * (0.8 + ((i * 29) % 5) / 20));
+    // the pedal beside the rack stands up and forward, clear of the hoop's legs
+    parked.setCrank(i, b.side < 0 ? 2.1 : b.side > 0 ? -1.05 : (i * 2.4) % 6.28);
   });
   parked.setCount(parkedList.length);
   group.add(parked.object);
-  // the player can take any of them (E): it is this instance that is ridden, and left where the
-  // player gets off (src/player.js)
-  ctx.player?.setBikes?.({ crowd: parked, list: parkedList });
+  // the player can take any of the rideable ones (E): it is this instance that is ridden, and left
+  // where the player gets off (src/player.js)
+  ctx.player?.setBikes?.({ crowd: parked, list: parkedList.slice(0, nRide) });
 
   const racks = createBikeRacks({ capacity: Math.max(1, places.racks.length) });
   racks.object.castShadow = shadowsOn; racks.object.receiveShadow = true;
@@ -219,10 +225,10 @@ export async function createPeople(ctx) {
     // ---- stats ----
     const ci = crowd.info, bi = cyclists.bikes.info, pi = parked.info;
     nTris = ci.near * ci.trianglesNear + ci.far * ci.trianglesFar + ci.distant * ci.trianglesDistant
-      + bi.near * bi.trianglesNear + bi.far * bi.trianglesFar + pi.near * pi.trianglesNear + pi.far * pi.trianglesFar
+      + bi.triangles + pi.triangles
       + (nRacks ? nRacks * racks.object.geometry.index.count / 3 : 0);
     nCalls = (ci.near ? 1 : 0) + (ci.far ? 1 : 0) + (ci.distant ? 1 : 0) + (ci.shadows && !shadowsOn ? 1 : 0)
-      + (bi.near ? 1 : 0) + (bi.far ? 1 : 0) + (pi.near ? 1 : 0) + (pi.far ? 1 : 0) + (nRacks ? 1 : 0) + 1;
+      + bi.calls + pi.calls + (nRacks ? 1 : 0) + 1;
     msAcc += performance.now() - tStart;
     if (++msN >= 30) { ms = msAcc / msN; msAcc = 0; msN = 0; }
   }

@@ -277,7 +277,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
   const color = new Float32Array(N), scale = new Float32Array(N).fill(1), opts = new Int32Array(N), kind = new Uint8Array(N), wear = new Float32Array(N).fill(0.2), seed = new Float32Array(N);
   const visible = new Uint8Array(N).fill(1), auto = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1), dirty = new Uint8Array(N).fill(1), moved = new Uint8Array(N), lodOf = new Uint8Array(N).fill(3);
   for (let i = 0; i < N; i++) { color[i] = BIKE_COLORS[i % BIKE_COLORS.length]; crankA[i] = (i * 2.399) % (2 * Math.PI); wheelA[i] = i * 1.3; seed[i] = (i * 0.61803) % 1; }
-  let count = 0, nNear = 0, nFar = 0, nTris = 0, triNear = 0, triFar = 0, lastMs = 0, idDirty = false, pull = 1;
+  let count = 0, nNear = 0, nFar = 0, nTris = 0, triNear = 0, triFar = 0, lastMs = 0, idDirty = false, pull = 1, held = -1;
   const at = LOD_AT.map((d) => d * Math.min(1, lodDistance / 14)), nLod = new Int32Array(BIKE_LODS);
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere();
 
@@ -343,6 +343,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
         // the level by distance; the one it has now holds a little longer
         const old = lodOf[i];
         for (lod = 0; lod < 3; lod++) if (d < at[lod] * (lod < 2 ? pull : 1) * (old <= lod ? LOD_SLACK : 1)) break;
+        if (held >= 0) lod = held;
         lodOf[i] = lod;
       }
       if (frustum) { sphere.center.set(px[i], py[i] + 0.55 * scale[i], pz[i]); sphere.radius = 1.0 * scale[i]; if (!frustum.intersectsSphere(sphere)) { moved[i] = 0; continue; } }
@@ -400,6 +401,8 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
       px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; color[i] = colorHex;
       auto[i] = 0; speed[i] = 0; roll[i] = lean; pitch[i] = 0; steer[i] = turned; dirty[i] = 1;
     },
+    /** Draw every bike at one level of detail (0..3; -1: by distance again), for looking at them. */
+    holdLod(k) { held = k; },
     update,
     stats() { return `bikes ${count}: ${nLod.join('/')} by detail, ${main.n ? 1 : 0} call (${main.n} ranges), ${(nTris / 1000).toFixed(1)}k tris, ${lastMs.toFixed(2)} ms`; },
     get info() { return { count, near: nNear, far: nFar, ms: lastMs, calls: main.n ? 1 : 0, triangles: nTris, trianglesNear: nNear ? triNear / nNear : bikeTriangles(0, 1), trianglesFar: nFar ? triFar / nFar : bikeTriangles(0, 3) }; },
