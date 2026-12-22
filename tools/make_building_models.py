@@ -18689,6 +18689,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                          "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2), "party": party, "nh": nh, "outer": ri == 0})
     fronts = street_edges(v, info, ctx, tags)
     main = fronts[0] if fronts else None
+    o["party"] = [e for e in info if e["party"]]
     line = []                                # the pieces of a row house's front
     if t == "row":
         if chords:

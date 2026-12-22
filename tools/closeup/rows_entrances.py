@@ -39,6 +39,17 @@ AT_GRADE = {"way/495570628", "way/836247399"}
 # Double houses of one design (143 and 145, 121 and 125 Bay State Road): the second takes the first's choices.
 TWIN = {"way/1006629899": "way/1006629898", "relation/9685870": "relation/9685869"}
 
+# Rows built in one go, whose houses share the pattern of their doors, and the idiom it is taken from. Colours,
+# ironwork, lamps and numbers stay each house's own.
+GROUPS = (("Bay State Road", range(82, 95, 2), "italianate"), ("Bay State Road", (74, 76, 80), "queen"), ("Bay State Road", (60, 62), "italianate"),
+          ("Beacon Street", range(822, 837, 2), "italianate"), ("Beacon Street", (845, 847), "queen"), ("Beacon Street", (849, 851, 853), "italianate"),
+          ("Beacon Street", range(867, 874, 2), "italianate"), ("Commonwealth Avenue", (617, 619, 621), "italianate"),
+          ("Commonwealth Avenue", range(461, 472, 2), "jacobethan"), ("Park Drive", range(499, 505), "queen"))
+
+# Fronts whose neighbour at that end (0: left, 1: right) is a row house too, but turns its side to the street.
+SIDE = {("relation/9679544", 1), ("relation/9685952", 0), ("way/1189420783", 1)}
+
+_SHOPS = []                                     # the painted shop windows of the building being built
 _TODO = []                                      # what entrance() laid out for the building being built
 
 
@@ -105,7 +116,7 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
     q.next = _goes_on(ctx, q, 0), _goes_on(ctx, q, 1)
     _TODO.append(q)
     if hs["door"] is None:
-        if hs["area"] and not shop and q.L >= .6:
+        if hs["area"] and not shop and q.L >= .05:
             q.ra = _line(v, e, ys)
             _area_main(mesh, q)
         return None
@@ -219,13 +230,44 @@ def _choose(q):
     q.steps = "open" if q.n >= 3 and R.random() < .2 else "block" if q.n <= 4 and R.random() < .6 or R.random() < .07 else "cheek"
     q.fence = R.choice(("spear", "plain", "ball", "spear"))
     q.sunk, q.teeth = R.random() < .6, R.random() < (.85 if q.idiom in ("federal", "classical") else .4)
-    q.rail_low, q.rail_pitch, q.scroll = R.random() < .5, R.choice((.16, .19, .23)), R.random() < .25
+    q.rail_low, q.rail_pitch, q.scroll = R.random() < .5, R.choice((.18, .21, .24)), R.random() < .25
+    q.fit = None                                             # a seed for the sizes that a whole row shares
+    _pattern(q)
     q.school = v.use not in ("cosy", "none")                 # a hall or an office: an entry panel, not a bell
+
+
+def _group(q):
+    """The seed that this house shares with the rest of its row (GROUPS), and the row's idiom."""
+    num, street = _first(q.v), q.v.tags.get("addr:street") or ""
+    for st, nums, idiom in GROUPS:
+        if num and st == street and int(num) in nums:
+            return "row|%s|%d" % (st, nums[0]), idiom
+    return None, None
+
+
+def _first(v):
+    """The first number of a building's address, digits only; "" when the map has none."""
+    text = (v.tags.get("addr:housenumber") or "").replace(",", ";").split(";")[0].split("-")[0]
+    return "".join(ch for ch in text if ch.isdigit())
+
+
+def _pattern(q):
+    """Give the houses of one row the same case, hood, door leaf and steps."""
+    seed, idiom = _group(q)
+    if not seed or q.shop:
+        return
+    q.fit = R = random.Random(G.h32(seed))
+    cases, hoods = KINDS[idiom]
+    q.kind = R.choice(cases + hoods[:1])
+    q.pair, q.leaf, q.bars = R.choice(LEAVES[idiom])
+    q.steps = R.choice(("cheek", "cheek", "open") if q.n >= 3 else ("cheek", "block"))
+    if (q.v.ord.get("rows") or {}).get("balcony") and q.kind in ("slab", "gable", "copper", "pediment", "fan"):
+        q.kind = "consoles"
 
 
 def _fit(q):
     """The sizes: a door and a surround that keep clear of the windows beside them."""
-    R, v, ys = q.R, q.v, q.ys
+    R, v, ys = q.fit or q.R, q.v, q.ys
     top = (ys[1] if q.shop else ys[2]) - .04
     room = min(q.room, 1.25)
     width = R.choice((.62, .66, .70)) if q.pair else R.choice((.94, 1.0, 1.06))
@@ -328,6 +370,16 @@ def _pieces(q):
     return [(p, t, s) for p, t, s in ((a, q.u - out, 1), (q.u + out, b, -1)) if t - p > .02]
 
 
+def _stub(q, a, b, s):
+    """A scrap of front between the stoop and a neighbour without a railing: kerb and floor, no bars."""
+    return s != 0 and b - a < .4 and _last(q, 0 if s == 1 else 1)
+
+
+def _last(q, end):
+    """Does the row end here (0: at the left, 1: at the right), so that no railing goes on?"""
+    return q.next[end] not in BUILDINGS or q.next[end] == q.ref or (q.ref, end) in SIDE
+
+
 def _area_main(mesh, q):
     """The floor of the areaway, a hand below the pavement's kerb, and the bar that stops a player."""
     if not q.ra:
@@ -335,11 +387,11 @@ def _area_main(mesh, q):
     if q.u is not None:
         q.out = HALF + (.1 if q.steps == "open" else CHEEK) if q.n else q.half
     w = q.w
-    for a, b, _ in _pieces(q):
+    for a, b, s in _pieces(q):
         # on to the next house, whose outline may stop a hand short of this one's
-        x0, x1 = (-.07 if a < .01 and q.next[0] else a), (q.L + .07 if b > q.L - .01 and q.next[1] else b)
+        x0, x1 = (-.15 if a < .01 and q.next[0] else a), (q.L + .15 if b > q.L - .01 and q.next[1] else b)
         _lid(w, mesh, "row_area", x0, x1, .02, 0, q.ra - .1)
-        if b - a >= .12:
+        if not _stub(q, a, b, s):
             w.rect(mesh, "ord_iron", a, b, .90, .935, q.ra + .012)
             _lid(w, mesh, "ord_iron", a, b, .935, q.ra - .016, q.ra + .012)
 
@@ -354,6 +406,7 @@ def finish(mesh, b, ctx, vols, top):
 def last(mesh, b, ctx, vols, top):
     """The entrances, after every module's finish(): a wall that is cut can no longer be read."""
     todo, _TODO[:] = _TODO[:], []
+    shops, _SHOPS[:] = _SHOPS[:], []
     K.take(mesh, ctx, lambda mat, pts: mat == COVER, "detail")
     walls = {}
     for q in todo:
@@ -373,6 +426,25 @@ def last(mesh, b, ctx, vols, top):
                 _stoop(mesh, q)
         if q.ra:
             _areaway(mesh, ctx, q)
+    for w, s in shops:
+        _shopfront(mesh, w, s, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
+    _joints(mesh, ctx, todo)
+    _party(mesh, ctx, todo)
+
+
+def _party(mesh, ctx, todo):
+    """The basement's stone on the first metre of a party wall that shows, where a house stands a hand
+    or more in front of the one beside it."""
+    for e in (todo[0].v.ord.get("party") or ()) if todo and not todo[0].shop else ():
+        w = K.Wall(e["a"], e["b"])
+        for q in todo:
+            for end in (0, 1):
+                p = q.w.at(q.L * end, 0)
+                u = 0 if math.dist(p, w.a) < .06 else w.L if math.dist(p, w.b) < .06 else None
+                if u is None or ctx.footprint_at(w.at(abs(u - .05), .12)) is not None:
+                    continue
+                a, b = sorted((u, abs(u - min(1.2, w.L))))
+                w.rect(mesh.close, "ord_brownstone", a, b, -.05, q.ys[1], .006)
 
 
 def _hole(q):
@@ -397,6 +469,9 @@ def _wall_over(mesh, q):
             w.box(mesh.close, q.trim, p, t, -.05, y1, 0, .05, "flr")
             w.rect(det, q.trim, p, t, -.05, y1, .045)
         w.rect(det, q.trim, q.r.u0, q.r.u1, q.r.y1, y1, .05)      # (behind the lintel)
+        p = K.Rect(q.r.u0 - .04, q.r.u1 + .04, q.r.y1 + q.jw + .30, y1 - .16)
+        if p.h > .3:                                              # a sunk panel in the stone over the door
+            _bead(mesh.close, w, p, q.trim, .052, .05, .022)
         return
     for k in (0, 1):
         if k >= len(band) or isinstance(band[k], str):
@@ -464,10 +539,11 @@ def _door(mesh, ctx, q):
         g = []
         if q.transom:
             y = r.y0 + q.height + 2 * JAMB
-            k = max(n, math.ceil((r.w - 2 * JAMB) / .55))
-            x0, c = r.u0 + JAMB, (r.w - 2 * JAMB) / k
-            h = .56 if q.transom > .56 else q.transom
-            g += [(K.Rect(x0 + i * c + (.018 if n > 1 else 0), x0 + (i + 1) * c - (.018 if n > 1 else 0), y, y + h), .030) for i in range(k)]
+            c, h = (r.w - 2 * JAMB) / n, min(.56, q.transom)
+            for i in range(n):                                               # light by light: dark only where a bar is
+                x0, x1 = r.u0 + JAMB + i * c + (.012 if i else 0), r.u0 + JAMB + (i + 1) * c - (.012 if i < n - 1 else 0)
+                k = math.ceil((x1 - x0) / .55)
+                g += [(K.Rect(x0 + (x1 - x0) * j / k, x0 + (x1 - x0) * (j + 1) / k, y, y + h), .030) for j in range(k)]
         if q.fan:
             k = 4 if q.kind == "arch" else 3
             c = r.w / k
@@ -686,14 +762,19 @@ def _bead(m, w, r, mat, o, width=.022, h=.012):
 def _lamps(mesh, ctx, q):
     """An iron lantern: under a hood, or beside the door; none on a third of the plain cases."""
     w, r, R, m = q.w, q.r, q.R, mesh.close
-    hours = (16.2, 30.5)
+    hours, sides = (16.2, 30.5), 4 if q.r2.random() < .5 else 6
     if q.kind in ("slab", "gable", "copper"):
         yt = r.y1 + q.jw * (.8 if q.kind == "slab" else .85) + (.30 if q.kind == "slab" else .10)
-        o, y = .33, yt - .34
-        K.lathe(m, w, (q.u, yt - .02, o), [(.05, 0), (.05, .02)], "kit_black", sides=6, back=True)
-        w.box(m, "kit_black", q.u - .006, q.u + .006, y + .13, yt, o - .006, o + .006, "flr")
-        _lantern_body(m, w, q.u, y, o)
-        _shine(ctx, w, q.u, y, o, hours)
+        o, y = .33, yt - .36
+        w.box(m, "kit_black", q.u - .045, q.u + .045, yt - .015, yt, o - .045, o + .045, "flr")
+        w.box(m, "kit_black", q.u - .006, q.u + .006, y + .17, yt, o - .006, o + .006, "flr")
+        _lantern_body(m, w, q.u, y, o, sides)
+        _shine(ctx, w, q.u, y, o, hours, sides)
+        return
+    if q.shop:                                                               # over the door, on its panel
+        y0, y1 = r.y1 + q.jw + .30, q.ys[1] - .28
+        if y1 - y0 > .5:
+            _wall_lamp(ctx, m, w.out(.05), q.u, (y0 + y1) / 2 + .06, hours, sides)
         return
     if q.kind != "arch" and R.random() < .34 and q.ref != "way/495570628":
         return
@@ -705,25 +786,41 @@ def _lamps(mesh, ctx, q):
         return
     side = 1 if q.du == q.hs["u0"] else -1                                   # away from the party line and its pipe
     for s in (-1, 1) if both else (side,):
-        K.lantern(m, w, q.u + s * u, y, "kit_black", .44, .17, effort=1)
-        _shine(ctx, w, q.u + s * u, y, .17, hours)
+        _wall_lamp(ctx, m, w, q.u + s * u, y, hours, sides)
 
 
-def _lantern_body(m, w, u, y, o, h=.40):
-    r, g = h * .24, h * .55
-    K.lathe(m, w, (u, y - g / 2, o), [(r * .62, 0), (r, g)], "kit_lamp", sides=6, back=True, caps=False)
-    K.lathe(m, w, (u, y + g / 2, o), [(r * 1.12, 0), (r * 1.12, .015), (r * .4, h * .15), (0, h * .2)], "kit_black", sides=6, back=True)
-    K.lathe(m, w, (u, y - g / 2 - .04, o), [(0, 0), (r * .68, .04)], "kit_black", sides=6, back=True, caps=False)
+def _wall_lamp(ctx, m, w, u, y, hours, sides):
+    """A lantern standing on an iron arm."""
+    o, y0 = .175, y - .105
+    w.box(m, "kit_black", u - .035, u + .035, y0 - .15, y0 + .09, 0, .014, "flrb")
+    K.tube(m, w, [(u, y0 + .03, .012), (u, y0 - .08, o * .45), (u, y0 - .09, o * .85), (u, y0 - .03, o)], K.flat_section(.018, .014), "kit_black", caps=False)
+    _lantern_body(m, w, u, y, o, sides)
+    _shine(ctx, w, u, y, o, hours, sides)
 
 
-def _shine(ctx, w, u, y, o, hours, r=.088):
-    """Three panes of a lantern lit."""
+def _lantern_body(m, w, u, y, o, sides=6, r=.082, g=.21):
+    """The glass of a lantern, its upright bars, cap and foot; a pane faces the street. y: the middle."""
+    y0, y1, turn, iron = y - g / 2, y + g / 2, 180 / sides, "kit_black"
+    K.lathe(m, w, (u, y0, o), [(r, 0), (r, g)], "kit_lamp", sides=sides, turn=turn, back=True, caps=False)
+    K.lathe(m, w, (u, y1, o), [(r * .9, 0), (r * 1.2, 0), (r * 1.16, .018), (0, .085)], iron, sides=sides, turn=turn, back=True)
+    K.lathe(m, w, (u, y0 - .035, o), [(0, 0), (r * 1.06, .035)], iron, sides=sides, turn=turn, back=True, caps=False)
+    for k in range(sides):                                                   # a bar on every corner the street sees
+        a = math.radians(turn + 360 * k / sides)
+        if math.cos(a) < -.6:
+            continue
+        x, z, t = u + math.sin(a) * (r + .004), o + math.cos(a) * (r + .004), .009
+        w.face(m, iron, [(x - math.cos(a) * t, y0, z + math.sin(a) * t), (x + math.cos(a) * t, y0, z - math.sin(a) * t),
+                         (x + math.cos(a) * t, y1, z - math.sin(a) * t), (x - math.cos(a) * t, y1, z + math.sin(a) * t)])
+
+
+def _shine(ctx, w, u, y, o, hours, sides=6, r=.082, g=.21):
+    """The panes of a lantern that face the street, lit."""
     if ctx.lit is None:
         return
+    f = math.pi / sides
     for k in (-1, 0, 1):
-        a0, a1 = math.radians(60 * k - 28), math.radians(60 * k + 28)
-        p, t = w.at(u + math.sin(a0) * r, o + math.cos(a0) * r), w.at(u + math.sin(a1) * r, o + math.cos(a1) * r)
-        ctx.lit.wall("lit_warm", p, t, y - .10, y + .10, (hours[0], hours[0], hours[1], hours[1]))
+        (ax, az), (bx, bz) = ((u + math.sin(2 * f * k + s) * (r + .002), o + math.cos(2 * f * k + s) * (r + .002)) for s in (-f * .94, f * .94))
+        ctx.lit.wall("lit_warm", w.at(ax, az), w.at(bx, bz), y - g / 2 + .004, y + g / 2 - .004, (hours[0], hours[0], hours[1], hours[1]))
 
 
 def _number(q):
@@ -731,10 +828,8 @@ def _number(q):
     ref = q.ref
     if getattr(q.v, "_numbered", False):
         return ""
-    text = (q.v.tags.get("addr:housenumber") or "").replace(",", ";").split(";")[0].split("-")[0].strip()
     q.v._numbered = True
-    text = "".join(ch for ch in text if ch.isdigit())
-    return "" if ref in ("way/29627896", "way/836247399") else text
+    return "" if ref in ("way/29627896", "way/836247399") else _first(q.v)
 
 
 def _small(mesh, q):
@@ -746,6 +841,8 @@ def _small(mesh, q):
     if text:
         ink = "kit_brass" if q.colour in ("row_door_black", "row_door_green", "rows_entrances_blue", "rows_entrances_walnut", "kit_oak") else "kit_plate"
         where = R.choice(("transom", "transom", "wall", "leaf")) if q.transom >= .2 else R.choice(("wall", "leaf"))
+        if q.leaf == "glazed" and q.transom >= .2 or q.shop:
+            where = "transom" if q.transom >= .2 else where
         if where == "transom":
             x = q.u if q.lights % 2 else q.u - (r.w - 2 * JAMB) / 2 / q.lights
             K.numerals(m, w.out(-q.deep), x, r.y0 + q.height + 2 * JAMB + q.transom / 2, text, min(.16, q.transom * .45), "kit_brass", o=.040, effort=1)
@@ -780,6 +877,28 @@ def _small(mesh, q):
         K.boot_scraper(m, w, q.u + s * (HALF - .17), q.land - .10, q.y0)
 
 
+def _along(w, p):
+    """Where a plan point stands on a wall: (u, o)."""
+    x, y = p[0] - w.a[0], p[1] - w.a[1]
+    return x * w.eu[0] + y * w.eu[1], x * w.n[0] + y * w.n[1]
+
+
+def _shopfront(mesh, w, s, doors, R):
+    """The frame of a painted shop window: panelled bulkhead, uprights where they are painted, a transom
+    bar, the head, and a plain board over it all; clear of the piers at the ends and at the house door."""
+    m, h = mesh.close, s.y1 - s.y0
+    px = lambda row: s.y1 - h * row / G.BAND_H
+    mat = R.choice(("kit_black", "kit_bronze", "kit_green", "kit_oak"))
+    gaps = [(u - q.unit * .46 - .01, u + q.unit * .46 + .01) for q in doors for u in (_along(w, q.w.at(q.u))[0],)]
+    lines = [w.L * (i + x / G.TEX_W) / s.nb for i in range(s.nb) for x in (1.5, 65.5)]
+    ends = .60 if w.L > 2 else .05
+    for a, b in w.spans(gaps, ends, w.L - ends, .3):
+        r = K.Rect(a, b, s.y0, px(12.5))
+        K.storefront(m, w, r, mat, [(x - a) / (b - a) for x in lines if a + .3 < x < b - .3], r.y1 - .55, px(57.5) - s.y0, mat, beads=False, effort=2)
+        w.box(m, mat, a, b, r.y1, r.y1 + .05, 0, .13, "flrb")
+        _bead(m, w, K.Rect(a + .03, b - .03, r.y1 + .10, s.y1 - .20), mat, .004, .04, .025)
+
+
 # ---- the stoop's near parts -----------------------------------------------------------------------
 
 def _rake(w, m, mat, u, o0, y0, o1, y1, k=.02, h=.03, faces="lrt"):
@@ -812,7 +931,7 @@ def _tip(w, m, mat, u, o, y, h=.075, k=.017):
 
 
 def _ball(w, m, mat, u, y, o, r=.032):
-    K.lathe(m, w, (u, y, o), [(r * .55, 0), (r, r * .95), (0, r * 2.15)], mat, sides=6, back=True, caps=False)
+    K.lathe(m, w, (u, y, o), [(r * .55, 0), (r, r * .95), (0, r * 2.15)], mat, sides=5, back=True, caps=False)
 
 
 def _stoop(mesh, q):
@@ -823,7 +942,7 @@ def _stoop(mesh, q):
     for k in range(n):
         y, o = y0 - k * RISER, land + k * TREAD
         x = .02 if q.steps == "open" else 0
-        w.bracket(m, mat, [(o, y - .05), (o + .025, y - .042), (o + .025, y + .002), (o - .05, y + .003)], u - hw - x, u + hw + x, caps=q.steps == "open")
+        w.bracket(m, mat, [(o + .025, y - .045), (o + .025, y + .002), (o - .05, y + .003)], u - hw - x, u + hw + x, caps=q.steps == "open")
     ct = .12
     if q.steps != "open":
         flat = q.steps == "block" or n == 1
@@ -899,9 +1018,10 @@ def _tub(m, w, u, y, o, R):
 # ---- the areaway --------------------------------------------------------------------------------
 
 def _goes_on(ctx, q, end):
-    """Does the next house stand at this end of the front (0: its left, 1: its right)?"""
+    """The building that stands at this end of the front (0: its left, 1: its right), or None."""
     u = -.7 if end == 0 else q.L + .7
-    return any(ctx.footprint_at(q.w.at(u, o)) is not None for o in (-1.0, -.3))
+    key = next((k for k in (ctx.footprint_at(q.w.at(u, o)) for o in (-1.0, -.3)) if k is not None), None)
+    return key and key.split("#")[0]
 
 
 def _areaway(mesh, ctx, q):
@@ -912,18 +1032,18 @@ def _areaway(mesh, ctx, q):
     gate = R.random() < .3 and q.u is not None
     line = q.v.ord.get("line") or [q.e]
     for a, b, s in parts:
-        if b - a < .12:
-            continue
         # which ends stand free: a terrace's last house has its railing turned back to the wall
-        free = {0: a < .01 and q.e is line[0] and not q.next[0], 1: b > q.L - .01 and q.e is line[-1] and not q.next[1]}
-        w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ftk")
+        free = {0: a < .01 and q.e is line[0] and _last(q, 0), 1: b > q.L - .01 and q.e is line[-1] and _last(q, 1)}
+        w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ft")
         w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+        if _stub(q, a, b, s):
+            continue
         w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
         w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
         w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
         sides = [(ra, a, b, None)]
         # posts: one at the left end, one at the stoop, one at a free end, others between
-        posts = {round(a + .03, 3)}
+        posts = {round(a + .03, 3)} if b - a > .1 else set()
         if (s == 1 or free[1]) and b - a > .5:
             posts.add(round(b - .03, 3))
         g = None
@@ -937,7 +1057,7 @@ def _areaway(mesh, ctx, q):
             k = int((t - p) / 2.3)
             posts.update(round(p + (t - p) * i / (k + 1), 3) for i in range(1, k + 1))
         for p in posts:
-            w.box(det, iron, p - .02, p + .02, .15, 1.0, ra - .02, ra + .02, "flr")
+            _stick(w, det, iron, p, ra, .15, 1.0, .022, back=False)
             if style == "plain":
                 w.box(m, iron, p - .028, p + .028, 1.0, 1.02, ra - .028, ra + .028, "flrt")
                 continue
@@ -946,7 +1066,7 @@ def _areaway(mesh, ctx, q):
                 _ball(w, m, iron, p, 1.0, ra, .034)
             else:
                 K.lathe(m, w, (p, 1.0, ra), [(.014, 0), (.032, .05), (0, .15)], iron, sides=4, turn=45, back=True, caps=False)
-        k = max(2, round((b - a) / .14))
+        k = max(1, round((b - a) / .155))
         for j in range(k):
             u = a + (b - a) * (j + .5) / k
             if any(abs(u - p) < .035 for p in posts):
@@ -966,13 +1086,55 @@ def _areaway(mesh, ctx, q):
         for end, u in ((0, a + .03), (1, b - .03)):
             if not free[end]:
                 continue
-            for y, h, tier in ((.90, .035, mesh), (.23, .028, det)):         # the return to the wall
-                _rake(w, tier, iron, u, .02, y, ra, y, .014, h, "lrt")
-            _rake(w, det, "row_trim_brown", u, 0, -.03, ra, -.03, .09, .18, "lrt")
-            c = max(2, round(ra / .13))
-            for j in range(1, c):
-                _stick(w, m, iron, u, ra * j / c, .16, .91)
+            _across(mesh, w, u, 0, ra)                                       # the return to the wall
         _behind(mesh, q, a, b, s, R)
+
+
+def _across(mesh, w, u, o0, o1):
+    """A stretch of railing that runs out from the wall, at u, on its kerb."""
+    for y, h, tier in ((.90, .035, mesh), (.23, .028, mesh.detail)):
+        _rake(w, tier, "ord_iron", u, o0, y, o1, y, .014, h, "lrt")
+    _rake(w, mesh.detail, "row_trim_brown", u, o0, -.03, o1, -.03, .09, .18, "lrt")
+    n = max(1, round((o1 - o0) / .15))
+    for j in range(0 if o0 > .05 else 1, n):
+        _stick(w, mesh.close, "ord_iron", u, o0 + (o1 - o0) * j / n, .16, .91)
+
+
+def _joints(mesh, ctx, todo):
+    """Where two fronts meet, their railings may run on different lines, or one of them has none: a
+    short return joins them, or takes the railing back to the wall. The second of the two draws it."""
+    ends = ctx.__dict__.setdefault("rows_entrances_ends", [])
+    for q in todo:
+        parts = _pieces(q) if q.ra else []
+        for end in (0, 1):
+            u = q.L * end
+            if abs(q.span[end] - u) > .01:                                   # another house of this front stands there
+                continue
+            at = next(((a, b, s) for a, b, s in parts if (a < .01 if end == 0 else b > q.L - .01)), None)
+            here = Entry()
+            here.q, here.u, here.p, here.met = q, u, q.w.at(u, 0), False
+            here.ra = q.ra if at and not _stub(q, *at) else 0
+            here.stoop = q.D if q.u is not None and q.n and abs(q.u - u) < q.out + .5 else 0
+            for x in ends:
+                du, do = _along(q.w, x.p)
+                if x.met or abs(du - u) > .7 or abs(do) > 6 or x.q.w.n[0] * q.w.n[0] + x.q.w.n[1] * q.w.n[1] < .3:
+                    continue
+                x.met = here.met = True
+                f, g = (here, x) if here.ra else (x, here)                   # f has a railing
+                if not f.ra:
+                    break
+                w = f.q.w
+                o0, o1 = sorted((_along(w, g.q.w.at(g.u, g.ra))[1], f.ra))
+                in_ = .03 if f.u < .01 else -.03
+                back = _along(w, g.p)[1]                                     # how far the other front stands before this one
+                if abs(o1 - o0) > 2.5:                                       # too far apart: the one in front goes back to its wall
+                    f = f if back < 0 else g
+                    if f.ra:
+                        _across(mesh, f.q.w, f.u + (.03 if f.u < .01 else -.03), 0, f.ra)
+                elif (g.ra and o1 - o0 > .06) or (not g.ra and max(back, back + g.stoop) < f.ra - .3 and o1 - o0 > .3):
+                    _across(mesh, w, f.u + in_, o0, o1)
+                break
+            ends.append(here)
 
 
 def _behind(mesh, q, a, b, s, R):
@@ -1001,18 +1163,18 @@ def _behind(mesh, q, a, b, s, R):
         # a strip of planting along the inside of the railing
         p, t = a + .12, b - .12
         wide = .42 if o1 > 1.2 else .3
-        w.box(det, "kit_soil", p, t, .0, .09, o1 - wide, o1, "ftk")
+        w.box(det, "kit_soil", p, t, .0, .09, o1 - wide, o1, "ft")
         w.box(m, "row_trim_brown", p, t, 0, .12, o1 - wide - .06, o1 - wide, "fkt")
         if kind == "hedge":
             n = max(2, round((t - p) / .55))
             h = R.uniform(.55, .72)
-            w.box(det, "row_shrub", p + .02, t - .02, .08, h - .04, o1 - wide + .04, o1 - .04, "flrkt")
+            w.box(det, "row_shrub", p + .02, t - .02, .08, h - .04, o1 - wide + .04, o1 - .04, "flrt")
             for i in range(n):                                               # clipped, but not by a ruler
                 x0, x1 = p + (t - p) * i / n, p + (t - p) * (i + 1) / n
                 j = R.uniform(-.02, .02)
                 w.box(m, "row_shrub", x0 + .008, x1 - .008, .07, h + j, o1 - wide + .015 + j, o1 - .015 + j, "flrkt")
         else:
-            n = max(2, round((t - p) / R.uniform(.45, .62)))
+            n = max(2, round((t - p) / R.uniform(.56, .75)))
             for i in range(n):
                 x, r = p + (t - p) * (i + .5) / n, R.uniform(.13, .20)
                 h = R.uniform(.26, .55)
@@ -1057,6 +1219,7 @@ def _basement(mesh, b, ctx):
     for f in K.painted(mesh, ctx):
         if f.ahead < 1.5:
             continue
+        _SHOPS.extend((f.w, s) for s in f.storeys if s.band == G.B_SHOP and s.nb)
         w = f.w
         front = f.ahead > 3 and any(w.n[0] * n[0] + w.n[1] * n[1] > .35 for n in ahead)
         for s in f.storeys:
@@ -1075,14 +1238,18 @@ def _basement(mesh, b, ctx):
                         continue
                 else:
                     # a lintel, two jambs, a sill with a wash
-                    for p, t in ((a, r.u0), (r.u1, z)) if c else ():
-                        w.box(m, stone, p, t, r.y0, r.y1, 0, d, "flr")
+                    for p, t, f in ((a, r.u0, "fl"), (r.u1, z, "fr")) if c else ():
+                        w.box(m, stone, p, t, r.y0, r.y1, 0, d, f)
                     w.box(m, stone, a - .02 * (c > .1), z + .02 * (c > .1), r.y1, r.y1 + h, 0, d + .012, "flrbt")
                     w.bracket(m, stone, [(0, r.y0 - .10), (d + .05, r.y0 - .10), (d + .05, r.y0 - .025), (0, r.y0 + .004)], a - .01 * (c > 0), z + .01 * (c > 0))
                     w.box(det, stone, a, z, r.y0 - .10, r.y0 - .02, 0, d + .02, "ft")
                 px, py = r.w / 56, r.h / 30                                    # how paint_ordinary_bands() laid it out
                 for i in range(7):
-                    _stick(w, m, iron, r.u0 + (7 + 7 * i) * px, .012, r.y0, r.y1, px * 1.05, back=False)
+                    x = r.u0 + (7 + 7 * i) * px
+                    if front and look != "frame":
+                        _stick(w, m, iron, x, .012, r.y0, r.y1, px * 1.05, back=False)
+                    else:
+                        w.rect(m, iron, x - px, x + px, r.y0, r.y1, .014)
                 for y in (r.y1 - 3.5 * py, r.y1 - 26.5 * py) + ((r.u and r.y1 - 15 * py,) if look == "cross" and front else ()):
                     w.box(m, iron, r.u0, r.u1, y - py * .55, y + py * .55, 0, .030, "ft")
                 if look == "frame" and front:
