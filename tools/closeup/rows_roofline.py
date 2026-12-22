@@ -704,16 +704,18 @@ def _meet(s):
         if e.what == "party" and e.nb is not None:
             ends += [(q.w, q.L if end else 0.0, SLIT if end else -SLIT) for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)) if q.what == "front" and q.L > .3]
     for mat, p in s.far.prims.items() if courses and ends else ():
-        for i in range(3 * s.ctx.start["detail"].get(mat, (0,))[0], 3 * p.n, 3):
-            y = p.pos[i + 1]
-            if not any(y0 - .01 < y < y1 + .04 for y0, y1, _ in courses):
-                continue
-            for w, at, by in ends:
-                x, z = p.pos[i] - w.a[0], -p.pos[i + 2] - w.a[1]
-                if abs(x * w.eu[0] + z * w.eu[1] - at) < .004 and -.02 < x * w.n[0] + z * w.n[1] < .16:
-                    p.pos[i] += w.eu[0] * by
-                    p.pos[i + 2] -= w.eu[1] * by
-                    break
+        v, b0 = (tuple(s.ctx.start["detail"].get(mat, (0, 0))) + (0,))[:2]
+        for n in p.polys[b0:]:
+            at, v = range(3 * v, 3 * (v + n), 3), v + n
+            if not any(all(y0 - .01 < p.pos[i + 1] < y1 + .04 for i in at) for y0, y1, _ in courses):
+                continue                                # not a course: a cornice end may start inside one's height
+            for i in at:
+                for w, u, by in ends:
+                    x, z = p.pos[i] - w.a[0], -p.pos[i + 2] - w.a[1]
+                    if abs(x * w.eu[0] + z * w.eu[1] - u) < .004 and -.02 < x * w.n[0] + z * w.n[1] < .16:
+                        p.pos[i] += w.eu[0] * by
+                        p.pos[i + 2] -= w.eu[1] * by
+                        break
 
 
 def _joints(s):
