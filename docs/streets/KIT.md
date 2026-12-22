@@ -131,6 +131,7 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
 
 Today the paving is drawn at 8 cm and everything the game stands on it stands at 0, so `at` and `stand` differ by 8 cm.
+Nothing at 0 is hidden by the paving (it writes no depth): never lift a foot by those 8 cm, it would float.
 When the roads are lowered (`src/ground.js` reads crew `core`'s `src/surface.js`; `S.lowered` is then true) both give the
 true surface: 0 on the sidewalk, -0.15 on the road. The kerb lines, ramps and aprons are `core`'s as soon as that file is
 there. A part that never writes a height needs no change.
