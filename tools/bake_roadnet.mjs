@@ -54,6 +54,7 @@ import { roadPaint } from '../src/road-paint.js';
 import { roadMarks } from '../src/road-marks.js';
 import * as MARKS from './street-marks.mjs';
 import { BIKE_PLAN, BIKE_LANE_W, PARKING_W, unpatched } from './patch_ground.mjs';
+import { streetClass } from './true_widths.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/roadnet.json');
@@ -404,7 +405,8 @@ const snapSegs = [];
 const portals = new Set();
 for (const el of snapshot) {
   if (el.type !== 'way' || !el.geometry) continue;
-  const t = el.tags ?? {};
+  let t = el.tags ?? {};
+  if (streetClass(el) !== t.highway) { const { service, ...rest } = t; t = { ...rest, highway: streetClass(el) }; } // a street that the map calls an alley
   if (ROAD_CLASSES.has(t.highway) && isTunnel(t) && (RANK[t.highway] ?? 0) >= 4) { portals.add(`n${el.nodes[0]}`); portals.add(`n${el.nodes[el.nodes.length - 1]}`); }
   if (!ROAD_CLASSES.has(t.highway) || isTunnel(t) || t.area === 'yes') continue;
   const P = el.geometry.map((g) => toWorld(g.lon, g.lat));
@@ -420,8 +422,8 @@ for (const el of snapshot) {
 // unnamed ground roads: those not lying on a snapshot way
 let groundUnnamed = 0;
 ground.roads.forEach((r, ri) => {
-  // (a patched Comm Ave carriageway is matched by its original centre line)
-  const src = r.pts0 ?? r.pts;
+  // (a street that tools/patch_ground.mjs widened or moved is matched by its original centre line)
+  const src = r.pts1 ?? r.pts0 ?? r.pts;
   const p = []; for (let i = 0; i < src.length; i += 2) p.push([src[i], src[i + 1]]);
   // on a snapshot way (sampled every 2 m, at least 80% within 1.5 m): it is that named street
   let on = 0, n = 0;
@@ -893,7 +895,7 @@ joinChains();
 // the width of every street as it is drawn (ground.json), not as the tags would have it
 {
   const G2 = new Grid(30), sg = []; let n = 0;
-  ground.roads.forEach((r) => { const p = r.pts0 ?? r.pts, w = r.w0 ?? r.w; for (let i = 0; i + 3 < p.length; i += 2) { const a = [p[i], p[i + 1]], b = [p[i + 2], p[i + 3]]; G2.add(sg.length, Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2); sg.push({ a, b, w, k: r.k, l: r.l ?? 0 }); } });
+  ground.roads.forEach((r) => { const p = r.pts1 ?? r.pts0 ?? r.pts, w = r.w0 ?? r.w; for (let i = 0; i + 3 < p.length; i += 2) { const a = [p[i], p[i + 1]], b = [p[i + 2], p[i + 3]]; G2.add(sg.length, Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2); sg.push({ a, b, w, k: r.k, l: r.l ?? 0 }); } });
   for (const e of edges) {
     const L = polyLen(e.pts), c = cumOf(e.pts), ws = [];
     for (let k = 1; k < 8; k++) {
@@ -906,6 +908,58 @@ joinChains();
     if (Math.abs(w - e.attrs.w) > 0.06) { e.attrs = { ...e.attrs, w }; n++; }
   }
   console.log(`widths: ${n} edges take the width of the drawn street`);
+}
+// ... and its middle line: where the city's kerbs lie to one side of the map's line, the drawn street was moved
+// between them (tools/true_widths.mjs), and its lanes, walks and crossings go with it. A junction goes to
+// where the moved lines meet; the lines of the streets that did not move hold it in place.
+{
+  const G3 = new Grid(30), sg = [], lines = [];
+  ground.roads.forEach((r) => { if (!r.kerb || !r.pts1) return; const old = r.pts1, now = []; for (let i = 0; i < r.pts.length; i += 2) now.push([r.pts[i], r.pts[i + 1]]); const id = lines.push(now) - 1; for (let i = 0; i + 3 < old.length; i += 2) { const a = [old[i], old[i + 1]], b = [old[i + 2], old[i + 3]]; G3.add(sg.length, Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2); sg.push({ a, b, id, k: r.k, l: r.l ?? 0 }); } });
+  /** metres that the drawn middle lies to the right of the edge's line at s; null where no moved street is drawn */
+  const aside = (e, s, c) => {
+    const q = pointAt(e.pts, s, c), d = dirAt(e.pts, s, c), n = right(d); let best = null;
+    for (const id of G3.query(q[0], q[1], q[0], q[1])) { const g = sg[id]; if (g.k !== e.attrs.cls || g.l !== e.attrs.layer) continue; const r = projSeg(q, g.a, g.b), l = dist(g.a, g.b) || 1; if (r.d > 1.5 || Math.abs(((g.b[0] - g.a[0]) * d[0] + (g.b[1] - g.a[1]) * d[1]) / l) < 0.9) continue; if (!best || r.d < best.d) best = { d: r.d, id: g.id }; }
+    if (!best) return null;
+    const m = nearestOnPoly(lines[best.id], q); return (m.x - q[0]) * n[0] + (m.z - q[1]) * n[1];
+  };
+  const moves = new Map(), pull = nodes.map(() => []);
+  for (const e of edges) {
+    const c = cumOf(e.pts), L = c[c.length - 1], n = Math.max(2, Math.round(L / 6)), off = [];
+    if (!e.attrs.main) for (let k = 0; k <= n; k++) off.push(aside(e, (L * k) / n, c)); else off.push(null);
+    const known = off.filter((v) => v !== null), moved = known.length > n / 2 && known.some((v) => Math.abs(v) > 0.05);
+    if (moved) { for (let k = 0; k <= n; k++) if (off[k] === null) { let a = k, b = k; while (a > 0 && off[a] === null) a--; while (b < n && off[b] === null) b++; off[k] = off[a] ?? off[b]; } moves.set(e, off); }
+    // (what holds a junction is the line some metres before it, clear of the bend at its mouth)
+    for (const [node, s, k] of [[e.a, 0, Math.min(2, n)], [e.b, L, Math.max(0, n - 2)]]) pull[node].push({ n: right(dirAt(e.pts, Math.abs(s - Math.min(6, L / 3)), c)), off: moved ? off[k] : 0, w: moved || L > 15 ? 1 : 0.2 });
+  }
+  let far = 0, count = 0;
+  for (const nd of nodes) {
+    const list = pull[nd.id]; if (!list.some((p) => p.off)) continue;
+    let a = 0.02, b = 0, d = 0.02, x = 0, z = 0; for (const p of list) { a += p.w * p.n[0] * p.n[0]; b += p.w * p.n[0] * p.n[1]; d += p.w * p.n[1] * p.n[1]; x += p.w * p.n[0] * p.off; z += p.w * p.n[1] * p.off; }
+    const det = a * d - b * b; let vx = (x * d - z * b) / det, vz = (a * z - b * x) / det; const l = Math.hypot(vx, vz); if (l > 6) { vx *= 6 / l; vz *= 6 / l; }
+    if (nd.x <= B.minX + 0.3 || nd.x >= B.maxX - 0.3) vx = 0; if (nd.z <= B.minZ + 0.3 || nd.z >= B.maxZ - 0.3) vz = 0; // stays on the edge of the map
+    nd.mv = [vx, vz]; far = Math.max(far, l); count++;
+  }
+  for (const e of edges) {
+    const va = nodes[e.a].mv, vb = nodes[e.b].mv, off = moves.get(e); if (!va && !vb && !off) continue;
+    const c = cumOf(e.pts), L = c[c.length - 1], n = off ? off.length - 1 : 0, T = Math.min(8, L / 3), at = new Set([0, L]);
+    if (off) for (let k = 1; k < n; k++) at.add((L * k) / n); for (const v of c) at.add(v); if (!off && L > 3 * T) { at.add(T); at.add(L - T); }
+    const ends = [va ?? [0, 0], vb ?? [0, 0]], out = [];
+    for (const s of [...at].sort((p, q) => p - q)) {
+      const q = pointAt(e.pts, s, c), nn = right(dirAt(e.pts, s, c)), f = off ? (s / L) * n : 0, k = Math.min(n - 1, Math.floor(f)), o = off ? off[k] + (off[k + 1] - off[k]) * (f - k) : 0;
+      let x = nn[0] * o, z = nn[1] * o; for (const [v, t] of [[ends[0], s], [ends[1], L - s]]) if (t < T) { const u = t / T, h = 1 - u * u * (3 - 2 * u); x += (v[0] - x) * h; z += (v[1] - z) * h; }
+      const p = [q[0] + x, q[1] + z]; if (!out.length || dist(out[out.length - 1], p) > 0.4 || s === L) { if (s === L && out.length > 1 && dist(out[out.length - 1], p) <= 0.4) out.pop(); out.push(p); }
+    }
+    e.pts = simplifyLine(out, 0.04); delete e._rail;
+  }
+  for (const nd of nodes) if (nd.mv) { nd.x += nd.mv[0]; nd.z += nd.mv[1]; delete nd.mv; }
+  console.log(`middle lines: ${moves.size} edges moved between the true kerbs, ${count} junctions with them (at most ${far.toFixed(1)} m)`);
+}
+/** The line without the points that lie within `tol` of the straight between their neighbours. */
+function simplifyLine(p, tol) {
+  if (p.length < 3) return p;
+  let far = 0, at = 0; const a = p[0], b = p[p.length - 1];
+  for (let i = 1; i < p.length - 1; i++) { const d = projSeg(p[i], a, b).d; if (d > far) { far = d; at = i; } }
+  return far <= tol ? [a, b] : [...simplifyLine(p.slice(0, at + 1), tol).slice(0, -1), ...simplifyLine(p.slice(at), tol)];
 }
 // Comm Ave carriageways widened toward the kerb by tools/patch_ground.mjs: each main edge keeps its
 // original centre line and width (the travel lanes stay where they were), and learns how many
