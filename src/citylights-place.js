@@ -1,4 +1,6 @@
-// Street and path lamp positions, placed by rule from the ground data (there is no lamp data).
+// Street and path lamp positions: the recorded lamps (data.records, src/street-records.js: the city's
+// lamp list and OpenStreetMap) where they stand, then lamps by rule where the records know none:
+// streets outside Boston, and campus paths and plazas, which no public list covers.
 // Pure maths, no three.js: runs once at load (and under node for checks). Deterministic: the same
 // ground data always gives the same lamps.
 //
@@ -151,8 +153,9 @@ function sampleAt(p, s, out) {
  * @param data      public/data/ground.json (parsed)
  * @param footprints public/data/building-footprints.json (parsed): [ { osm, rings: [[[lng,lat],..],..] } ]
  * @param T         the LAMPS tunables (citylights.js)
+ * @param net       src/roadnet.js: its cycle tracks and crossings are kept clear (optional)
  */
-export function placeLamps(data, footprints, T) {
+export function placeLamps(data, footprints, T, net = null) {
   const B = data.bounds;
   const roads = data.roads ?? [], paths = data.paths ?? [];
 
@@ -173,6 +176,10 @@ export function placeLamps(data, footprints, T) {
   for (const r of data.rails ?? []) railGrid.addLine(r.pts, T.railClear, -1);
   const crossGrid = new SegGrid(24);
   for (const p of paths) if (p.k === 'x') crossGrid.addLine(p.pts, p.w / 2 + 0.4, -1);
+  for (const c of net?.crossings ?? []) crossGrid.add(c.a[0], c.a[1], c.b[0], c.b[1], (c.width ?? 3) / 2 + 0.2, -1);
+  for (const b of net?.bikeways ?? []) if (b.kind !== 'connector') crossGrid.addLine(b.pts, 0.95, -1);
+  const trunks = new PointGrid(16);
+  for (let i = 0; i + 1 < (data.trees?.length ?? 0); i += 2) trunks.add(data.trees[i], data.trees[i + 1]);
   // street kerbs for the "is this footpath a street's sidewalk?" test
   const streetGrid = new SegGrid(24);
   roads.forEach((r, i) => { if (T.streetClasses.includes(r.k)) streetGrid.addLine(r.pts, r.w / 2, i); });
@@ -188,10 +195,19 @@ export function placeLamps(data, footprints, T) {
     (onBridge || !water.hit(x, z)) &&
     !railGrid.hit(x, z) &&
     !roadGrid.hit(x, z, T.roadClear, ownRoad) &&
-    !crossGrid.hit(x, z);
+    !crossGrid.hit(x, z) &&
+    !trunks.near(x, z, T.trunkClear ?? 0.9);
 
   const q = { x: 0, z: 0, dx: 1, dz: 0 };
   const S = T.street;
+
+  // recorded lamps (already cleaned against this map by the bake)
+  const R = data.records;
+  const recorded = new PointGrid(16);
+  for (const l of R?.lamps ?? []) {
+    lamps.push({ x: l.x, z: l.z, kind: l.type === 1 ? 1 : 0, cls: l.type === 1 ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer });
+    placed.add(l.x, l.z); recorded.add(l.x, l.z);
+  }
 
   // streets, the busiest first so they claim the kerbs where two ways meet
   const order = roads.map((r, i) => i).filter((i) => S.classes.includes(roads[i].k));
@@ -222,6 +238,7 @@ export function placeLamps(data, footprints, T) {
           sampleAt(r.pts, ss, q);
           const nx = q.dz * side, nz = -q.dx * side; // left normal times side
           const x = q.x + nx * off, z = q.z + nz * off;
+          if (R && (R.covered('lamps', x, z) || recorded.near(x, z, S.recordGap))) break;
           if (!ok(x, z, S.minGap, ri, onBridge)) continue;
           placed.add(x, z);
           // the arm reaches back over the road: toward the centre line

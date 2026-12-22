@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld, fromWorld } from '../../src/frame.js';
+import { applyStreetRecords, RECORDS_PATH } from '../../src/street-records.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -82,7 +83,8 @@ const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: t
 // ---- S --------------------------------------------------------------------------------------------------
 export async function createSite() {
   const S = { rand, facing, toWorld, fromWorld };
-  const ground = readJson('public/data/ground.json');
+  // the map with the recorded trees, lamps, hydrants and signs, exactly as loadGround() hands it to the game
+  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`));
   S.ground = ground; S.bounds = ground.bounds;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
@@ -169,8 +171,8 @@ export async function createSite() {
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw).placed.map((L) => {
-      const kind = L.kind === 1 ? 'path' : LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net).placed.map((L) => {
+      const kind = L.kind === 1 ? 'path' : /^(motorway|trunk)/.test(L.cls) || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
       return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
     }));
