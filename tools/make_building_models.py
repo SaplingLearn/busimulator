@@ -17085,18 +17085,39 @@ def row_off(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k)
 
 
-def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True):
+def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True, rise=0.0):
     """A moulding d metres proud of the wall a->b between y0 and y1: front, ends, and the top and
-    underside where they can be seen (no back: it sits on the wall)."""
+    underside where they can be seen (no back: it sits on the wall). rise: how much higher the top is at
+    the wall, so that it sheds water."""
     a2, b2 = row_off(a, nrm, d), row_off(b, nrm, d)
     m.wall(mat, a2, b2, y0, y1)
-    if ends:
+    if ends and rise and top:
+        eu = row_d3((b[0] - a[0], b[1] - a[1]))
+        row_face(m, mat, [row_p3(a, y0), row_p3(a2, y0), row_p3(a2, y1), row_p3(a, y1 + rise)], (-eu[0], 0, -eu[2]))
+        row_face(m, mat, [row_p3(b, y0), row_p3(b2, y0), row_p3(b2, y1), row_p3(b, y1 + rise)], eu)
+    elif ends:
         m.wall(mat, a, a2, y0, y1)
         m.wall(mat, b2, b, y0, y1)
     if top:
-        row_face(m, mat, [row_p3(a, y1), row_p3(b, y1), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
+        row_face(m, mat, [row_p3(a, y1 + rise), row_p3(b, y1 + rise), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
     if bottom:
         row_face(m, mat, [row_p3(a, y0), row_p3(b, y0), row_p3(b2, y0), row_p3(a2, y0)], (0, -1, 0))
+
+
+def row_ledge_round(m, mat, pts, nrm, y0, y1, d, top=True, bottom=True, rise=0.0):
+    """row_ledge() round a bay that stands on a wall with the normal nrm: one moulding, mitred at every
+    arris and running into the wall's own at both ends."""
+    lines = [(pts[0], pts[0], nrm)] + [(p, q, right_normal(p, q)) for p, q in zip(pts, pts[1:])] + [(pts[-1], pts[-1], nrm)]
+    out = []
+    for (_, p, m1), (_, _, m2) in zip(lines, lines[1:]):
+        k = d / max(0.2, 1.0 + m1[0] * m2[0] + m1[1] * m2[1])
+        out.append((p[0] + (m1[0] + m2[0]) * k, p[1] + (m1[1] + m2[1]) * k))
+    for p, q, p2, q2 in zip(pts, pts[1:], out, out[1:]):
+        m.wall(mat, p2, q2, y0, y1)
+        if top:
+            row_face(m, mat, [row_p3(p, y1 + rise), row_p3(q, y1 + rise), row_p3(q2, y1), row_p3(p2, y1)], (0, 1, 0))
+        if bottom:
+            row_face(m, mat, [row_p3(p, y0), row_p3(q, y0), row_p3(q2, y0), row_p3(p2, y0)], (0, -1, 0))
 
 
 def row_block(m, mat, c, eu, nrm, hw, d, y0, y1, top=True, bottom=False):
@@ -17337,8 +17358,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
         if y0 >= ys[k0] - 0.01:
-            for s0, s1 in facets:
-                row_ledge(det, tm, s0, s1, right_normal(s0, s1), y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2, rise=0.03)
     if spec.get("turret"):
         # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
         drum = ct + 0.9
@@ -18159,7 +18179,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         for y0, y1, d in courses:
             cuts = bowcut + (doorcut if y1 <= ys[1] + 0.05 else [])
             for t0, t1 in rows_runs(cuts):
-                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for hs in houses:
             top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],

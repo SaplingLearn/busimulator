@@ -136,9 +136,26 @@ def _head(c, w, s, r, d, kind, e, ears=0.1, parlour=False):
         K.head(c, w, r, "flat", trim, .23, .065, ears, effort=e)
 
 
-def _sill(c, w, r, d, e, corbels=False, trim=None, ears=0.06):
+def _bare(r):
+    """The window r without its storey, so that the kit hides nothing painted round it."""
+    return K.Rect(r.u0, r.u1, r.y0, r.y1, r.fx, r.fy, r.band, r.bay, r.lites)
+
+
+def _hide_sill(c, s, r, under):
+    """Hang the plain wall over the sill painted at r and the shadow it casts, down to the last dark row."""
+    found = s._stones(r)
+    if found and found[1] >= 1:
+        _, down, row, a, b, q, op = found
+        if q.y0 - down * row < op.y0 - under - .004:
+            s.masonry(c, a, b, q.y0 - (down + 1.6) * row, op.y0 - under + .01)
+
+
+def _sill(c, w, s, r, d, e, corbels=False, trim=None, ears=0.06):
     trim = trim or d["trim"]
-    K.sill(c, w, r, trim, .11, .075, ears, effort=e)
+    h = max(.11, r.opening.y0 - r.painted.y0 + .012)
+    if not d["bare"]:
+        _hide_sill(c, s, r, h)
+    K.sill(c, w, _bare(r), trim, h, .075, ears, effort=e)
     if corbels:
         op = r.opening
         for u in (op.u0 + .06, op.u1 - .06):
@@ -223,7 +240,7 @@ def _upper(c, w, s, r, d, kind, trim, front):
     brick = kind in ("brick_key", "brick_splayed", "soldier", "segmental")
     taper = front and kind in ("splayed", "key", "brick_key", "brick_splayed", "segmental")
     s.hide(c, r, "over", over=0 if taper else h)
-    s.hide(c, r, "under", under=.12)
+    _hide_sill(c, s, r, .12)
     ear, over = _painted_ear(s, r)
     w.box(c, trim, max(0, op.u0 - ear), min(w.L, op.u1 + ear), op.y0 - .11, op.y0 - .005, 0, .075, sides)
     if taper:
@@ -245,6 +262,7 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
     front = role in ("front", "bay")
     e = (2 if y < 4.6 else 1 if y < UPPER else 0) if front else 0 if role == "slot" else (2 if y < 3.2 and near else 1 if y < 4.6 else 0)
     d["sash"] = {G.B_BROWNSTONE: "rows_sash_brown", G.B_CAS_1: "kit_black", G.B_LIME_STRIP: "kit_black"}.get(s.band, "rows_sash_white")
+    d["bare"] = d["base"] and k == 1 and front                     # nothing painted shows through the stone sheet (_base)
     # on a narrow facet the head and the sill keep clear of the arris
     room = min(r.u, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
     ears = max(.03, min(.1, room))
@@ -254,7 +272,7 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
         return _french(c, w, s, r, d, french, e, ears)
     if s.band == G.B_HARIRI:
         _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick())
-        _sill(c, w, r, d, e, trim=d["trim"], ears=min(.06, ears))
+        _sill(c, w, s, r, d, e, trim=d["trim"], ears=min(.06, ears))
         return
     if front:
         kind = d["head"]
@@ -273,18 +291,19 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
     if e == 0 and not course:
         return _upper(c, w, s, r, d, kind, d["trim"], front)
     _sash(c, w, s, r, d, e, up)
-    _head(c, w, s, r, d, kind, min(e, 1) if role == "bay" and r.y1 > 3.4 else e, ears, parlour=k == 1 and front)
+    _head(c, w, s, _bare(r) if d["bare"] else r, d, kind, min(e, 1) if role == "bay" and r.y1 > 3.4 else e, ears, parlour=k == 1 and front)
     if course:
-        s.hide(c, r, "under", under=.12)
+        if not d["bare"]:
+            _hide_sill(c, s, r, .12)
     else:
-        _sill(c, w, r, d, e, corbels=front and d["corbels"] and k <= 2, ears=min(.06, ears))
+        _sill(c, w, s, r, d, e, corbels=front and d["corbels"] and k <= 2, ears=min(.06, ears))
 
 
 def _french(c, w, s, r, d, y, e, ears):
     """The window behind a balcony (its floor at y): two glazed leaves down to a panelled foot and a
     threshold, instead of a sash over a sill."""
     op, sash = r.opening, d["sash"]
-    s.hide(c, r, "under", under=0)
+    _hide_sill(c, s, r, 0)
     tall = K.Rect(r.u0, r.u1, y + .06 + min(r.fy, K.SASH), r.y1, r.fx, r.fy, r.band, r.bay, r.lites, r.storey)
     K.casing(c, w, tall, sash, effort=e)
     w.rect(c, sash, op.u0, op.u1, y, op.y0 + .05, .012)
