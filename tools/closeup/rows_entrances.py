@@ -378,7 +378,7 @@ def _pieces(q):
 def _last(q, end):
     """Does the row end here (0: at the left, 1: at the right), so that no railing goes on?"""
     line = q.v.ord.get("line") or [q.e]
-    return q.e is line[-end] and (q.next[end] not in BUILDINGS or q.next[end] == q.ref or (q.ref, end) in SIDE)
+    return q.e is line[-end] and abs(q.span[end] - q.L * end) < .01 and (q.next[end] not in BUILDINGS or q.next[end] == q.ref or (q.ref, end) in SIDE)
 
 
 def _area_main(mesh, q):
@@ -429,7 +429,8 @@ def last(mesh, b, ctx, vols, top):
         if q.ra:
             _areaway(mesh, ctx, q)
     for w, s in shops:
-        _shopfront(mesh, w, s, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
+        bow = any(q.u is None and q.hs["bows"] and math.dist(q.w.a, w.a) + math.dist(q.w.b, w.b) < .1 for q in todo)
+        _shopfront(mesh, w, s, .05 if bow or w.L < 2 else .60, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
     _joints(mesh, ctx, todo)
     _party(mesh, ctx, todo)
 
@@ -904,15 +905,15 @@ def _dark(ctx, q):
         ctx.lit.wall(*x)
 
 
-def _shopfront(mesh, w, s, doors, R):
+def _shopfront(mesh, w, s, ends, doors, R):
     """The frame of a painted shop window: panelled bulkhead, uprights where they are painted, a transom
-    bar, the head, and a plain board over it all; clear of the piers at the ends and at the house door."""
+    bar, the head, and a plain board over it all; clear of the piers at the house door and, `ends` wide, at
+    both ends."""
     m, h = mesh.close, s.y1 - s.y0
     px = lambda row: s.y1 - h * row / G.BAND_H
     mat = R.choice(("kit_black", "kit_bronze", "kit_green", "kit_oak"))
     gaps = [(u - q.unit * .46 - .01, u + q.unit * .46 + .01) for q in doors for u in (_along(w, q.w.at(q.u))[0],)]
     lines = [w.L * (i + x / G.TEX_W) / s.nb for i in range(s.nb) for x in (1.5, 65.5)]
-    ends = .60 if w.L > 2 else .05
     for a, b in w.spans(gaps, ends, w.L - ends, .3):
         r = K.Rect(a, b, s.y0, px(12.5))
         K.storefront(m, w, r, mat, [(x - a) / (b - a) for x in lines if a + .3 < x < b - .3], r.y1 - .55, px(57.5) - s.y0, mat, beads=False, effort=2)
