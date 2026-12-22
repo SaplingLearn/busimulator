@@ -16469,11 +16469,13 @@ ROWS_FEDERAL_BOW = {"relation/9679544", "relation/9679545"}
 # a style from a hash gives way to a published description). Keys: idiom; bow (True a round bow, False a flat
 # front); square (no arched windows); plain (no stepped gable, no mansard); left (the side the door is on, for
 # rows built as one design); arch (a round-arched entrance); quiet (no shutters, no balcony); base (a pale
-# stone parlour storey under brick, closeup/rows_windows.py). What is not listed here stays seeded.
+# stone parlour storey under brick, closeup/rows_windows.py). What is not listed here stays seeded. For 39 to 45
+# and 84 to 94 the sources give one group and its style, not the plan: their bows, the side of their doors and
+# the arched entrances of 39 to 45 are the usual thing of that style, chosen once for the whole group.
 #   SR = Bay State Road study report, Boston Landmarks Commission, 1979; HS = BU Housing's residence pages
 _ROWS_15 = dict(idiom="queen", bow=True, square=True, plain=True, arch=False)             # SR p.54, looked at
-_ROWS_39 = dict(idiom="queen", bow=True, square=True, plain=True, left=True, arch=True)   # SR p.13: one group, 1892, Richardsonian Romanesque
-_ROWS_84 = dict(idiom="classical", bow=True, square=True, plain=True, left=True, quiet=True)  # SR p.13, HS: one row, 1899, "classically-influenced"
+_ROWS_39 = dict(idiom="queen", bow=True, square=True, plain=True, left=True, arch=True)   # SR p.13: one group, 1892, Richardsonian Romanesque; plan not known
+_ROWS_84 = dict(idiom="classical", bow=True, square=True, plain=True, left=True, quiet=True)  # SR p.13, HS: one row, 1899, "classically-influenced"; plan not known
 _ROWS_163 = dict(bow=True, square=True, base=True)                                        # SR p.47, 50, looked at: stone below, brick above, round bows
 _ROWS_GEORGIAN = dict(idiom="federal", square=True, plain=True)
 ROWS_KNOWN = {
@@ -17104,6 +17106,12 @@ def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True, ri
         row_face(m, mat, [row_p3(a, y0), row_p3(b, y0), row_p3(b2, y0), row_p3(a2, y0)], (0, -1, 0))
 
 
+def row_belt(y0, ys, shop, own):
+    """Is the course at y0 a belt between two storeys that closeup/rows_windows.py lays a moulding over? Its far
+    copy is a front and nothing else then: from 50 m on nobody sees the underside of 7 cm."""
+    return own and ys[1 if shop else 2] - 0.2 < y0 < ys[-1] - 0.2
+
+
 def row_ledge_round(m, mat, pts, nrm, y0, y1, d, top=True, bottom=True, rise=0.0):
     """row_ledge() round a bay that stands on a wall with the normal nrm: one moulding, mitred at every
     arris and running into the wall's own at both ends."""
@@ -17197,7 +17205,7 @@ def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=Fals
         if sill:
             row_ledge(m, mat, at(fx0 - 4), at(fx1 + 4), nrm, s0, s1, 0.09, top=s1 < 2.2, bottom=s0 > 1.2, ends=s1 < 2.2)
         if "flat" in kinds:
-            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=True,
+            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=lb > 1.6,
                       ends=deep)
         elif "key" in kinds:
             row_ledge(m, mat, at(60), at(68), nrm, y1 - h * 13 / BAND_H, y1 - h * 4 / BAND_H, 0.08, top=False)
@@ -17359,7 +17367,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
         if y0 >= ys[k0] - 0.01:
-            row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2, rise=0.03)
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not row_belt(y0, ys, v.ord["shop"], spec.get("closeup")), rise=0.03)
     if spec.get("turret"):
         # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
         drum = ct + 0.9
@@ -18179,8 +18187,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         # clear of the bows (ord_bow carries them round)
         for y0, y1, d in courses:
             cuts = bowcut + (doorcut if y1 <= ys[1] + 0.05 else [])
+            belt = row_belt(y0, ys, shop, own)
             for t0, t1 in rows_runs(cuts):
-                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2, rise=0.03)
+                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not belt, ends=not belt, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for hs in houses:
             top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],

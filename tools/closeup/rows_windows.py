@@ -85,10 +85,8 @@ def design(b, v):
     d["lights"], d["head"] = pick(SASHES[idiom]), pick(HEADS[idiom])
     if b.ref in G.ROWS_FEDERAL_BOW:                                 # 59 and 61: brick flat arches with a pale keystone (looked at, study report p.53)
         d["head"], d["lights"] = "brick_key", SASHES["federal"][0]
-    if known.get("idiom") == "queen" and known.get("bow"):          # 15 to 19, 39 to 45: rough brownstone lintels
+    if known.get("idiom") == "queen" and known.get("bow"):          # 15 to 19: brownstone lintels (looked at, p.54); 39 to 45: the same, as a choice
         d["head"] = "lintel"
-    if b.ref == "relation/9679553":                                 # 77: ornament held to windows, doors, cornice and panels (study report p.13)
-        d["head"] = "pediment"
     stone = v.style != "rowbrick"
     if stone and d["head"].startswith("brick") or stone and d["head"] == "soldier":
         d["head"] = "splayed"
@@ -211,7 +209,7 @@ def _far(far, w, r, d, kind, k, ears, sill=True):
     elif kind == "segmental":                                       # its crown stands above the square opening
         w.shape(far, b, [(op.u0 - .02, op.y1 + .01), (op.u1 + .02, op.y1 + .01), (op.u1 - .22 * op.w, op.y1 + .27), (op.u0 + .22 * op.w, op.y1 + .27)], .014)
     if sill:
-        w.box(far, stone, op.u0 - .03, op.u1 + .03, op.y0 - .1, op.y0 - .022, 0, .055, "f" + ("b" if K.LOW < op.y0 < 8 else "t" if op.y0 <= K.LOW else ""))
+        w.rect(far, stone, op.u0 - .03, op.u1 + .03, op.y0 - .1, op.y0 - .022, .055)
 
 
 def _painted_ear(s, r):
@@ -364,7 +362,7 @@ def _bay(c, far, b, v, d, bay, sills):
 
 def _belts(c, v, d, flats, bays):
     """Belt and string courses: a moulding over the plain ledges the generator ran along the floor lines."""
-    if not d["course"] or not flats:
+    if not d["course"] or not flats and not bays:
         return
     ys, shop = d["ys"], v.ord.get("shop")
     k1 = 1 if shop else 2
