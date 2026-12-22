@@ -461,6 +461,9 @@ function car(spec, L) {
       const s = probe(gl, VIEW.front, 0.5, yAt(ghp.F(0.16), 0.16), isFront); if (s) all.push(...flat([[-0.07, -0.05], [0.07, -0.05], [0.07, 0.05], [-0.07, 0.05]].map(([a, b]) => [s[0] - a, s[1] + b * 0.6, s[2] + 0.02 + b * 0.8]), as(T.permit, { var: VAR.permit })));
     }
   }
+  if (spec === CARS.sedanB && !far) { // a cab's roof light, blank (its bit is the vans' rack)
+    const y = roofC(-0.2) + 0.075; all.push(...blob(0, y, 0.2, 0.5, 0.13, 0.17, as(M(0xe9e6d8, CLS.lens), { var: VAR.rack, lamp: LAMP.roof }), { p: 5, nu: near ? 10 : 6, nv: near ? 5 : 3 }));
+  }
   if (S.van && !S.cab && !far) { // ladder rack (some)
     const m = as(T.alu, { var: VAR.rack }), y = S.hei + 0.12;
     for (const u of [0.7, -0.9, -2.3]) if (u > -hl) { for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.07, -u, 0.03, 0.14, 0.03, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }

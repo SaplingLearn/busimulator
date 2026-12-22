@@ -15,14 +15,12 @@
 // (KIND.train, two per train, from the transit schedule), and the parked cars near the focus
 // (KIND.car, velocity 0).
 //
-// Draw calls: 1 vehicle batch (src/vehicles.js createVehicleBatch, one multi-draw call: the
-// detailed NEAR models of every vehicle within DRAW.nearShare of the building-detail distance, and
-// the FAR models of the rarer types) + the FAR sedans, hatchbacks and SUVs (instanced,
-// per-instance paint, lamps in the shader; the other types' meshes take only what overflows the
-// batch) + 1 headlight pools + 3 signal hardware. Parked cars use the same meshes.
+// Draw calls: src/vehicles.js has the three levels of detail in 1 batch (close and middle models), 1 for
+// the clear glass of the close ones, and 1 instanced mesh for everything far away (plus 1 for all
+// shadows) + 1 for headlight pools and the dark under each vehicle + 3 signal hardware.
 import * as THREE from 'three';
-import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT } from './traffic-sim.js';
-import { buildVehicleGeometry, buildArticRearGeometry, createVehicleMaterial, createPoolMesh, createVehicleBatch, vehicleVariantBits, NEAR_ARTIC_FRONT, BATCH_FAR_FROM, BATCH_FAR0 } from './vehicles.js';
+import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON } from './traffic-sim.js';
+import { createVehicles, createPoolMesh, BODIES, BODY, LIGHT, VAR, pickBody, vehicleBits, chance } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { KIND } from './obstacles.js';
 import { enableShadows } from './daynight.js';
@@ -32,23 +30,26 @@ export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE
 // ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
 export const DRAW = {
   vehicleDistance: 620,     // m from the camera
-  nearShare: 0.3,           // detailed (NEAR) models this near: share of the quality preset's
-                            // building-detail distance (low 27 m, medium 42, high 66, ultra 96)
-  batchCap: 260,            // vehicles in the batch at most (NEAR first come first served); the
-                            // rest are drawn by the per-type InstancedMeshes
+  nearShare: 0.3,           // the middle models this near: share of the quality preset's building-detail
+                            // distance (low 27 m, medium 42, high 45, ultra 72)
+  closeShare: 0.27,         // the close models: share of that again, but ...
+  closeRange: [7, 13],      // ... between these (m), and never more than ...
+  closeMost: 6,             // ... this many vehicles (the nearest in view)
+  fadeClose: 0.8, fadeNear: 0.9,  // a level starts to give way at this share of its distance
   poolDistance: 170,        // headlight pools this near
   obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
   parked: {
     enabled: true,
-    spacing: 6.4, fill: 0.95, kerbGap: 1.25,   // m between slots, share of slots used (survey b5: 90-100 %
-                                               // on the campus stretch), beyond the lane edge
+    spacing: [6.3, 7.7], fill: 0.93,           // m between slots (meters stand about 7.6 apart), share used
+    kerbGap: 1.25,                             // beyond the lane edge, where no kerb is found
+    kerb: [0.12, 0.38],                        // m from the kerb to the tyres
     bikeLaneHalf: 0.76,       // a painted bike lane beside the travel lane (1.52 m): park outside it ...
     doorGap: 0.5,             // ... leaving this door zone
     barrierClear: 2.0,        // and this far from the Green Line's barriers
     endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
     sideStreets: true, sideClasses: ['residential'], sideFill: 0.55, sideMinWidth: 3.0,
-    types: [[0, 40], [1, 18], [2, 34], [3, 4], [4, 4]],
+    types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
@@ -66,32 +67,9 @@ export async function createTraffic(ctx) {
   // ---- meshes -------------------------------------------------------------------------------------
   const group = new THREE.Group();
   group.name = 'traffic';
-  const mat = createVehicleMaterial();
-  // one mesh per type; the articulated shuttle is the bus mesh (front section, shortened) plus
-  // its own trailing-section mesh (slot ARTIC)
-  const meshes = TYPES.map((T, k) => {
-    const cap = k >= BUS ? 48 : MAXV + PARK_CAP / 2;
-    const m = new THREE.InstancedMesh(k === ARTIC ? buildArticRearGeometry() : buildVehicleGeometry(k), mat, cap);
-    const extra = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); // band rgb, roof variant
-    extra.setUsage(THREE.DynamicDrawUsage);
-    m.geometry.setAttribute('iExtra', extra);
-    m.userData.extra = extra;
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    const brake = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-    brake.setUsage(THREE.DynamicDrawUsage);
-    m.geometry.setAttribute('iBrake', brake);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    m.frustumCulled = false; m.count = 0; m.name = `traffic-${T.name}`;
-    m.userData.brake = brake;
-    m.userData.tris = m.geometry.attributes.position.count / 3;
-    group.add(m);
-    return m;
-  });
-  const vbatch = createVehicleBatch(mat.userData.uniforms, DRAW.batchCap);
-  group.add(vbatch.mesh);
-  enableShadows(group, { cast: true, receive: true });
-  const pools = createPoolMesh(320);
+  const fleet = createVehicles(), V = fleet.v;
+  group.add(fleet.group);
+  const pools = createPoolMesh(640);
   group.add(pools.mesh);
   const hardware = createSignalHardware(ctx);
   enableShadows(hardware.group, { cast: true, receive: true });
@@ -101,7 +79,7 @@ export async function createTraffic(ctx) {
 
   // ---- parked cars (static) -------------------------------------------------------------------
   const P = DRAW.parked;
-  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
+  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
   // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
   const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
   function standOn(x, z, h, half) {
@@ -125,13 +103,22 @@ export async function createTraffic(ctx) {
       L.at(s, q); const off = q.h + 2.4, nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
       barrierPts.push(q.x + nx * off * b.side, q.z + nz * off * b.side);
     }
-    const addCar = (x, z, h) => {
-      const t = pickW(P.types);
-      park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = h + (rnd() - 0.5) * 0.03; park.type[park.n] = t;
-      let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
-      let r = rnd() * tot; for (let k = 0; k < PAINT.length; k++) { r -= PAINT[k][1]; if (r <= 0) { ci = k; break; } }
-      park.color[park.n] = ci; park.n++;
+    const kerb = {}, K = ctx.surface;
+    /** Stand a car at the kerb near (x, z), heading h; `onlyKerb`: not at all where there is no kerb. */
+    const addCar = (x, z, h, onlyKerb = false, lx = 0, lz = 0, clear = 0) => {
+      const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], rx = Math.cos(h), rz = -Math.sin(h);
+      const gap = P.kerb[0] + (P.kerb[1] - P.kerb[0]) * rnd() ** 1.6, crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
+      const k = K?.nearestKerb(x, z, 3.2, kerb);
+      if (k && k.nx * rx + k.nz * rz > 0.8 && !K.isRoad(k.x + k.nx * 0.3, k.z + k.nz * 0.3)) { const d = B.wid / 2 + gap + Math.abs(crooked) * B.len / 2; x = k.x - k.nx * d; z = k.z - k.nz * d; } else if (onlyKerb) return;
+      if (clear && (x - lx) * rx + (z - lz) * rz < clear + B.wid / 2) return; // would stand in the lane
+      const n = park.n++;
+      park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
+      const tbl = t === 4 ? PAINT_WORK : PAINT, off = t === 4 ? PAINT.length : 0;
+      let tot = 0; for (const [, w] of tbl) tot += w;
+      let r = ci0 * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
+      park.color[n] = off + ci;
     };
+    const step = () => P.spacing[0] + (P.spacing[1] - P.spacing[0]) * rnd();
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
     // crossings, bus stops and driveways): cars centred on the strip, one slot every P.spacing
     const stripLanes = new Set();
@@ -139,11 +126,8 @@ export async function createTraffic(ctx) {
       const l = net.lanes[st.lane];
       if (!l) continue;
       stripLanes.add(st.lane);
-      const n = Math.floor((st.s1 - st.s0) / P.spacing);
-      const pad = ((st.s1 - st.s0) - n * P.spacing) / 2;
-      for (let k = 0; k < n && park.n < PARK_CAP; k++) {
+      for (let s = st.s0 + 2.7; s < st.s1 - 2.6 && park.n < PARK_CAP; s += step()) {
         if (rnd() > P.fill) continue;
-        const s = st.s0 + pad + (k + 0.5) * P.spacing;
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
         const x = o.x + rx * st.offset, z = o.z + rz * st.offset;
@@ -161,7 +145,7 @@ export async function createTraffic(ctx) {
       if (!main && !side) continue;
       const fill = main ? P.fill : P.sideFill;
       const stopS = l.stop ? l.stop.s : l.length;
-      for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += P.spacing) {
+      for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += step()) {
         if (rnd() > fill) continue;
         let skip = false;
         for (const b of busStops) if (b.lane === l.id && s > b.s - P.busStopClear[0] && s < b.s + P.busStopClear[1]) { skip = true; break; }
@@ -189,17 +173,13 @@ export async function createTraffic(ctx) {
         if (skip) continue;
         const near = net.nearestLane(x, z, {}, (q) => q.id !== l.id && q.layer === 0);
         if (near && near.dist < 2.9) continue;
-        const t = pickW(P.types);
-        park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = o.heading + (rnd() - 0.5) * 0.03;
-        park.type[park.n] = t;
-        // paint index into PALETTE
-        let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
-        let r = rnd() * tot; for (let k = 0; k < PAINT.length; k++) { r -= PAINT[k][1]; if (r <= 0) { ci = k; break; } }
-        park.color[park.n] = ci;
-        park.n++;
+        addCar(x, z, o.heading, !!K, o.x, o.z, 1.15);
       }
     }
   }
+
+  const parkBits = new Uint8Array(PARK_CAP);
+  for (let k = 0; k < park.n; k++) parkBits[k] = vehicleBits(park.body[k], k + 4096, true);
 
   // ---- per-frame state ----------------------------------------------------------------------------
   const vehicles = { count: 0, x: new Float32Array(MAXV), z: new Float32Array(MAXV), heading: new Float32Array(MAXV), speed: new Float32Array(MAXV), kind: new Uint8Array(MAXV) };
@@ -237,78 +217,113 @@ export async function createTraffic(ctx) {
     lastSeconds = ctx.clock.seconds; lastFX = ctx.focus.x; lastFZ = ctx.focus.z; started = true;
   }
 
-  const counts = new Int32Array(TYPES.length);
-  let nearNow = false; // the vehicle being put is within the NEAR distance
-  function put(t, x, y, z, h, py, ci, br, bi = 0, vr = 0, sz = 1) {
-    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, y, z, h, py, paint[ci], br, paint[bi], vr)) return; }
-    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, y, z, h, py, paint[ci], br, paint[bi], vr, sz)) return;
-    if (counts[t] >= meshes[t].instanceMatrix.count) return;
-    const m = meshes[t], k = counts[t]++;
-    const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
-    a[o] = c; a[o + 1] = 0; a[o + 2] = -s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = s * sz; a[o + 9] = -py * sz; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
-    const col = paint[ci], ca = m.instanceColor.array;
-    ca[k * 3] = col.r; ca[k * 3 + 1] = col.g; ca[k * 3 + 2] = col.b;
-    m.userData.brake.array[k] = br;
-    const bc = paint[bi], ea = m.userData.extra.array;
-    ea[k * 4] = bc.r; ea[k * 4 + 1] = bc.g; ea[k * 4 + 2] = bc.b; ea[k * 4 + 3] = vr;
-  }
-  function draw() {
-    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2;
-    const night = ctx.clock.night;
-    mat.userData.uniforms.uNight.value = night;
-    mat.userData.uniforms.uBlink.value = (ctx.clock.seconds % 0.9) < 0.45 ? 1 : 0; // hazard lights
-    pools.material.uniforms.uNight.value = night;
-    counts.fill(0);
-    vbatch.begin();
-    const nd = (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare, N2 = nd * nd;
-    let np = 0;
-    const pa = pools.iA.array, pb = pools.iB.array;
-    const n = sim.count;
-    for (let q = 0; q < n; q++) {
-      const i = sim.act[q], x = sim.x[i], z = sim.z[i];
-      const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
-      if (d2 > D2) continue;
+  // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
+  const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint8Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
+  const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
+  function carriage(i, dt) {
+    const id = sim.serial[i], h = sim.heading[i], v = sim.speed[i];
+    if (mSerial[i] !== id) { // a new vehicle in this slot
       const t = sim.type[i];
-      if (!visible(x, z, sim.len[i] / 2 + 1) || underDeck(i)) continue;
-      nearNow = d2 < N2;
-      const vb = t >= BUS ? 1 << sim.variant[i] : vehicleVariantBits(t, i); // variant bits (src/vehicles.js)
+      mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
+      if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
+      const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
+      mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = 0; mRoll[i] = chance(id, 11) * 6;
+    }
+    if (!(dt > 0)) return;
+    let dh = h - mH[i]; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
+    const k = Math.min(1, dt * 5);
+    mAcc[i] += (Math.max(-6, Math.min(4, (v - mV[i]) / dt)) - mAcc[i]) * k;
+    if (v > 0.3) mYaw[i] += (Math.max(-1.2, Math.min(1.2, dh / dt)) - mYaw[i]) * k; // standing: the wheels stay as they were
+    mRoll[i] = (mRoll[i] + (v * dt) / 0.335) % (2 * Math.PI);
+    mH[i] = h; mV[i] = v;
+  }
+  /** Indicators: before and through a turn, pulling into and out of a stop, and the hazards. */
+  function signalsOf(i) {
+    if (sim.brake[i] === 2) return LIGHT.left | LIGHT.right;
+    if (sim.reason[i] === REASON.dwell) return LIGHT.right;
+    const o = i * sim.P, L = netLanes[sim.lane[i]]; let turn = L.turn;
+    if (!turn && sim.plen[i] > 1 && L.length - sim.s[i] < 32) turn = netLanes[sim.path[o + 1]].turn;
+    return turn === 'l' || turn === 'u' ? LIGHT.left : turn === 'r' ? LIGHT.right : 0;
+  }
+  // the nearest few in view get the close model: distances kept sorted, no allocation
+  const nearest = new Float64Array(DRAW.closeMost + 1);
+  function rank(d2) { let k = nearest.length - 1; if (d2 >= nearest[k]) return; while (k > 0 && nearest[k - 1] > d2) { nearest[k] = nearest[k - 1]; k--; } nearest[k] = d2; }
+  const fade = (d, far, share) => (d >= far ? 0 : d <= far * share ? 1 : (far - d) / (far * (1 - share)));
+  const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
+  let np = 0;
+  function pool(x, y, z, h, brake, hl, hw, gain, dark) {
+    if (np >= 640) return;
+    const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
+    pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
+    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = hl; pb[o + 3] = gain;
+    pools.iY.array[np] = y; pools.iC.array[np] = dark; np++;
+  }
+  function draw(dt) {
+    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2;
+    const night = ctx.clock.night, n = sim.count;
+    fleet.uniforms.uNight.value = night;
+    fleet.uniforms.uBlink.value = (ctx.clock.seconds % 0.8) < 0.42 ? 1 : 0;
+    pools.material.uniforms.uNight.value = night;
+    const nd = (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare;
+    let cd = Math.max(DRAW.closeRange[0], Math.min(DRAW.closeRange[1], nd * DRAW.closeShare));
+    nearest.fill(1e9); np = 0;
+    // who is in view, and how near
+    for (let q = 0; q < n; q++) {
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      carriage(i, dt);
+      visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !underDeck(i) ? 1 : 0;
+      if (visT[i]) rank(d2);
+    }
+    for (let k = 0; k < park.n; k++) {
+      const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
+      visP[k] = d2 <= PK2 && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      if (visP[k]) rank(d2);
+    }
+    cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));
+    fleet.begin();
+    for (let q = 0; q < n; q++) {
+      const i = sim.act[q]; if (!visT[i]) continue;
+      const x = sim.x[i], z = sim.z[i], h = sim.heading[i], t = sim.type[i], id = mSerial[i], big = t >= BUS;
+      // how far: to the nearest point of a long vehicle, not to its middle
+      const reach = big ? sim.len[i] / 2 - 2.4 : 0, dx = x - cam.x, dz = z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - reach);
+      const c = fade(d, cd, DRAW.fadeClose), m = c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear) , B = BODIES[mBody[i]];
+      const taxi = !big && t === 0 && (mBits[i] & VAR.rack) !== 0;
+      V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[sim.color[i]]; V.band = paint[sim.band[i]];
+      V.metal = !big && t !== 5 && V.paint !== TAXI && sim.color[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
+      V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i];
+      const br = sim.brake[i];
+      V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
+      const v = sim.speed[i];
+      V.dip = -mAcc[i] * (big ? 0.003 : 0.006); V.lean = -mYaw[i] * v * (big ? 0.004 : 0.0065) * (B.hei > 2 ? 1.3 : 1);
+      V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
-        let r = standOn(x, z, sim.heading[i], ARTIC_FRONT * 0.32);
-        put(BUS, x, r.y, z, sim.heading[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb, ARTIC_FRONT / TYPES[BUS].len);
+        let r = standOn(x, z, h, ARTIC_FRONT * 0.32); const y0 = r.y;
+        V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; fleet.put(c, m);
         r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
-        put(ARTIC, sim.x2[i], r.y, sim.z2[i], sim.h2[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb);
-      } else { const r = standOn(x, z, sim.heading[i], sim.len[i] * 0.3); put(t, x, r.y, z, sim.heading[i], r.py, sim.color[i], sim.brake[i], sim.band[i], vb); }
-      if (night > 0.02 && d2 < PD2 && np < 320) {
-        const o = np * 4;
-        pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
-        const hl = t === ARTIC ? ARTIC_FRONT / 2 : sim.len[i] / 2;
-        pb[o] = hl; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = hl; pb[o + 3] = t >= BUS ? 1.15 : 1;
-        pools.iY.array[np] = standOn(x, z, sim.heading[i], hl).y;
-        np++;
+        const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5), c2 = fade(e, cd, DRAW.fadeClose);
+        V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; fleet.put(c2, c2 >= 1 ? 0 : fade(e, nd, DRAW.fadeNear));
+        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0.75); pool(V.x, r.y, V.z, V.h, 0, B.len / 2, B.wid / 2, 0, 0.75); }
+      } else {
+        const r = standOn(x, z, h, sim.len[i] * 0.3), y = r.y;
+        V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; fleet.put(c, m);
+        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, 0.75);
       }
     }
-    const PK2 = P.drawDistance ** 2;
+    V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
     for (let k = 0; k < park.n; k++) {
-      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
-      if (d2 > PK2) continue;
-      const t = park.type[k];
-      nearNow = d2 < N2;
-      if ((!nearNow && t < BATCH_FAR_FROM && counts[t] >= meshes[t].instanceMatrix.count) || !visible(x, z, 3)) continue;
-      put(t, x, park.y[k], z, park.h[k], park.py[k], park.color[k], -1, 0, vehicleVariantBits(t, k + 4096));
+      if (!visP[k]) continue;
+      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), c = fade(d, cd, DRAW.fadeClose), id = k + 4096, B = BODIES[park.body[k]];
+      V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
+      V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k];
+      V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
+      fleet.put(c, c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear));
+      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0.75);
     }
-    vbatch.end();
-    drawCalls = 0; tris = 0;
-    for (let t = 0; t < TYPES.length; t++) {
-      const m = meshes[t];
-      m.count = counts[t];
-      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.userData.brake.needsUpdate = true; m.userData.extra.needsUpdate = true;
-      if (counts[t]) { drawCalls++; tris += counts[t] * m.userData.tris; }
-    }
-    if (vbatch.count) { drawCalls++; tris += vbatch.triangles; }
-    pools.geometry.instanceCount = np;
-    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true; pools.iY.needsUpdate = true;
-    if (np) { drawCalls++; tris += np * 4; }
+    fleet.end();
+    drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;
+    pools.geometry.instanceCount = np; pools.mesh.visible = np > 0;
+    pools.iA.needsUpdate = pools.iB.needsUpdate = pools.iY.needsUpdate = pools.iC.needsUpdate = true;
+    if (np) { drawCalls++; tris += np * 6; }
   }
 
   function obstacles() {
@@ -338,7 +353,7 @@ export async function createTraffic(ctx) {
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - fx, dz = park.z[k] - fz;
       if (dx * dx + dz * dz > 80 * 80) continue;
-      const T = TYPES[park.type[k]];
+      const T = BODIES[park.body[k]];
       ob.addBox(park.x[k], park.z[k], park.h[k], T.len / 2, T.wid / 2, 0, 0, KIND.car);
     }
   }
@@ -351,18 +366,18 @@ export async function createTraffic(ctx) {
       if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
     }
     readTrains();
-    const secs = ctx.clock.seconds;
+    const secs = ctx.clock.seconds; let moved = 0;
     const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;
     if (!started || jumped || secs - lastSeconds < -0.5 || secs - lastSeconds > 20) reset();
     else {
       // follow the simulation clock: frozen by ?t= means the streets hold still
       const sdt = Math.min(0.1, Math.max(0, secs - lastSeconds));
-      lastSeconds = secs;
+      lastSeconds = secs; moved = sdt;
       if (sdt > 0 || !frozen) sim.step(sdt, secs, ctx.focus.x, ctx.focus.z, ctx.clock.hours, env);
     }
     lastFX = ctx.focus.x; lastFZ = ctx.focus.z;
     obstacles();
-    draw();
+    draw(moved);
     hardware.update(ctx);
     frames++;
     const el = performance.now() - t0;
@@ -372,7 +387,7 @@ export async function createTraffic(ctx) {
   return {
     update, reset, sim, vehicles, group, hardware,
     get parked() { return park.n; },
-    stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${vbatch.near} detailed, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
-    info: () => ({ vehicles: sim.count, parked: park.n, near: vbatch.near, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
+    stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${fleet.stats.close} close, ${fleet.stats.middle} middle, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
+    info: () => ({ vehicles: sim.count, parked: park.n, near: fleet.stats.middle, close: fleet.stats.close, fleet, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
   };
 }
