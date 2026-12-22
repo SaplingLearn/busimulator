@@ -114,7 +114,7 @@ def _(b):
     K.window(b.m, b.w, b.pane(win(.3, 2.3, .8, 2.4, 2, 1)), "fixed", head_kind=None, sill_h=.06, sill_d=.08)
 
 
-@bay("storefront", w=3.4, dist=3.2)
+@bay("storefront", w=3.4, y=1.4, dist=3.3)
 def _(b):
     r = K.opening(.2, 3.2, 0, 2.75, 0)
     b.pane(K.Rect(r.u0, r.u1, .45, r.y1))
@@ -228,16 +228,16 @@ def _(b):
     K.rustication(b.m, b.w.part(1.6, 2.9), 0, 2.8, block=.65)
 
 
-@bay("pilasters", w=3.4, h=3.6, y=1.6, dist=3.2)
+@bay("pilasters", w=3.4, h=2.8, y=1.3, dist=3.0)
 def _(b):
     for k, (kw) in enumerate(({}, {"flutes": 5}, {"order": "leaf", "flutes": 5, "cap": .4}, {"order": "block", "base": .2})):
-        K.pilaster(b.m, b.w, .45 + .83 * k, 0, 3.2, **kw)
+        K.pilaster(b.m, b.w, .45 + .83 * k, 0, 2.4, **kw)
 
 
-@bay("columns", w=3.6, h=3.4, y=1.5, dist=3.4)
+@bay("columns", w=3.6, h=2.8, y=1.3, dist=3.2)
 def _(b):
     for k, (kw) in enumerate(({}, {"flutes": True}, {"order": "ionic", "flutes": True}, {"order": "leaf"})):
-        K.column(b.m, b.w, (.5 + .87 * k, .5), 0, 2.8, **kw)
+        K.column(b.m, b.w, (.5 + .87 * k, .5), 0, 2.4, **kw)
 
 
 @bay("balustrade", w=2.8, h=2.0, y=.5, dist=2.2)
@@ -245,7 +245,7 @@ def _(b):
     K.balustrade(b.m, b.w, .3, 2.5, 0, .3)
 
 
-@bay("pediment, panels, plates", w=3.4, h=3.6, y=2.0, dist=2.8)
+@bay("pediment, panels, plates", w=3.4, h=3.8, y=2.2, dist=3.2)
 def _(b):
     K.pediment(b.m, b.w, .4, 3.0, 2.7, .6)
     K.panel(b.m, b.w, K.Rect(.4, 1.5, 1.5, 2.2))
@@ -291,7 +291,7 @@ def _(b):
 
 # doors
 
-@bay("door, six panel", w=2.4, dist=2.2)
+@bay("door, six panel", w=2.4, y=1.25, dist=2.7)
 def _(b):
     r = K.door(b.m, b.w, 1.2, mat="kit_door_red", slot=True)
     K.door_case(b.m, b.w, r)
@@ -303,31 +303,31 @@ def _(b):
     K.knocker(b.m, b.w, 1.8, 1.55)
 
 
-@bay("door, pilasters and transom", w=2.8, h=3.4, y=1.4, dist=2.8)
+@bay("door, pilasters and transom", w=2.8, h=3.6, y=1.6, dist=3.2)
 def _(b):
     r = K.door(b.m, b.w, 1.4, style="panel4", mat="kit_green", transom=.4)
     K.door_case(b.m, b.w, r, "pilasters")
 
 
-@bay("door, pediment", w=2.8, h=3.6, y=1.5, dist=3.0)
+@bay("door, pediment", w=2.8, h=3.6, y=1.6, dist=3.2)
 def _(b):
     r = K.door(b.m, b.w, 1.4, style="panel2", mat="kit_door_blue")
     K.door_case(b.m, b.w, r, "pediment")
 
 
-@bay("door, blocks, half glazed", w=2.6, h=3.2, y=1.3, dist=2.6)
+@bay("door, blocks, half glazed", w=2.6, h=3.2, y=1.4, dist=2.9)
 def _(b):
     r = K.door(b.m, b.w, 1.3, style="half9", mat="kit_green")
     K.door_case(b.m, b.w, r, "blocks", "ord_brownstone")
 
 
-@bay("door, hood on consoles, oak pair", w=3.2, h=3.4, y=1.4, dist=2.8)
+@bay("door, hood on consoles, oak pair", w=3.2, h=3.6, y=1.6, dist=3.2)
 def _(b):
     r = K.door(b.m, b.w, 1.6, width=.75, leaves=2, style="glazed", mat="kit_oak", frame_mat="kit_oak", transom=.35)
     K.door_case(b.m, b.w, r, "hood")
 
 
-@bay("door, strap hinges, plain case", w=2.6, h=3.0, y=1.2, dist=2.4)
+@bay("door, strap hinges, plain case", w=2.6, h=3.0, y=1.3, dist=2.7)
 def _(b):
     r = K.door(b.m, b.w, 1.3, style="panel2", mat="kit_oak", frame_mat="kit_oak", metal="kit_iron")
     K.door_case(b.m, b.w, r, "plain")
@@ -335,7 +335,7 @@ def _(b):
         K.strap_hinge(b.m, b.w, 1.3 - .45, y, o=.032)
 
 
-@bay("door, aluminium pair", w=3.0, h=3.0, y=1.2, dist=2.4)
+@bay("door, aluminium pair", w=3.0, h=3.0, y=1.4, dist=2.9)
 def _(b):
     K.door(b.m, b.w, 1.5, leaves=2, style="alum", mat="kit_alum", frame_mat="kit_alum", handle="bar", metal="kit_alum", transom=.45, closed_by=True)
 
@@ -446,7 +446,7 @@ def _(b):
     K.camera(b.m, b.w, 2.3, 2.7, "kit_black", to=-1)
 
 
-@bay("lamps", w=3.4, h=3.4, y=2.4, dist=2.6)
+@bay("lamps", w=3.4, h=3.4, y=2.4, dist=2.8)
 def _(b):
     K.gooseneck(b.m, b.w, .5, 2.7)
     K.wall_pack(b.m, b.w, 1.3, 2.7)

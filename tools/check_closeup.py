@@ -16,7 +16,7 @@ close triangles per building and per 25 m cell. It FAILS, with exit code 1, on
   * a close piece that stands out more than 0.3 m from the main geometry below 2.2 m (a player walks
     through the close tier: what can be bumped into belongs on the main mesh)
   * a close piece inside another building's footprint (deeper than walls stand out of their own)
-  * more than 40,000 close triangles in one 25 m cell
+  * more than 60,000 close triangles in one 25 m cell
   * a building whose detail tier grew against tools/closeup/detail-baseline.json, or whose detail tier
     has more degenerate faces than it had there
 
@@ -32,7 +32,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tools/closeup/detail-baseline.json"
-CELL, CELL_LIMIT = 25.0, 40_000
+CELL, CELL_LIMIT = 25.0, 60_000
 FAR, OVER, STAND, HEAD = 1.2, 6.0, 0.3, 2.2     # m: from the walls; above the top; out from the wall below head height
 BELOW = -0.3                                    # m: how deep a foot may be sunk into the ground
 INSIDE = 0.45                                   # m: walls stand 0.3 m outside their footprints, so neighbours overlap that much

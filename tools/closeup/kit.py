@@ -23,6 +23,11 @@ Nothing can be drawn behind a wall's face (the wall is one opaque quad there): r
 standing the surround proud of what is inside it, and the window panes are set back by the glass
 shader. So keep the glass rectangle clear: a part never puts a pane over a painted window.
 
+At night the generator's lit pane still stands 0.12 m out from the wall (light_windows()), in front
+of every sash here, so the bars of a lit window do not show and the pane slides against its frame
+when seen from the side. That is to be put right where the panes are written and drawn, not in an
+area's module: do not stand bars further out to beat it.
+
 What was there before. The generator already put plain sills, lintels, frames and doors on
 mesh.detail. Take them out (clear_windows, clear_bands, clear_box, or take() with a test of your
 own) and give window(), door() and door_case() far=mesh.detail: they then leave a plain copy there,
@@ -607,7 +612,8 @@ def flat_section(across, deep):
 def tube(m, w, path, section, mat, caps=True, closed=False, skip_back=False):
     """A bar, pipe or rail along (u, y, o) points, with mitred bends. section: round_section(),
     flat_section() or any counter-clockwise outline; a number means a round bar of that radius
-    with 6 sides. skip_back: leave out the faces turned to the wall.
+    with 6 sides. caps: close the ends (True, False, or a pair for the first and the last).
+    skip_back: leave out the faces turned to the wall.
     Cost: 2 triangles a side and piece (a square bar 8, a round pipe 12), plus the caps."""
     sec = round_section(section) if isinstance(section, (int, float)) else section
     path = [p for i, p in enumerate(path) if i == 0 or math.dist(p, path[i - 1]) > 1e-3]
@@ -642,8 +648,10 @@ def tube(m, w, path, section, mat, caps=True, closed=False, skip_back=False):
             if (skip_back and nn[2] < -.5) or w._hid(nn[1], math.hypot(nn[0], nn[2]), (q[0][1] + q[2][1]) / 2):
                 continue
             w.face(m, mat, q)
-    if caps and not closed:
+    first, last = caps if isinstance(caps, tuple) else (caps, caps)
+    if first and not closed:
         w.face(m, mat, rings[0][0][::-1])
+    if last and not closed:
         w.face(m, mat, rings[-1][1])
 
 
@@ -1224,7 +1232,7 @@ def casement(m, w, r, mat="kit_white", leaves=None, lights=None, ajar=None, effo
         b = out.u1 if k == n - 1 else r.u0 + r.w * edges[k + 1] - .004
         o = .024 + (.035 if ajar == k else 0)
         g = Rect(max(a + .045, r.u0) if k == 0 else a + .045, min(b - .045, r.u1) if k == n - 1 else b - .045, max(r.y0, out.y0 + .05), min(r.y1, out.y1 - .045))
-        frame(m, w, mat, Rect(a, b, out.y0, out.y1), g, o, returns="i" if e == 2 else "")
+        frame(m, w, mat, Rect(a, b, out.y0, out.y1), g, o, returns="i" if e == 2 or ajar == k else "")
         if ajar == k:
             w.box(m, mat, a, b, out.y0, out.y1, 0, o, "lr")
         cols, rows = lights or (1, len(r.lites[1]) + 1)
@@ -1313,12 +1321,12 @@ def curtain_caps(m, w, us, ys, y0, y1, mat="kit_alum", u0=0.0, u1=None, width=0.
 
 def louvre(m, w, r, mat="kit_steel", pitch=0.09, rim=0.04, depth=0.05, dark="kit_dark", effort=None):
     """A louvred grille in a frame, r its outside: sloping blades over a dark back.
-    16 + 2 a blade (1 m high 44 / 30 / 20 triangles; the lower efforts take wider blades)."""
+    16 + 2 a blade (1 m high 44 / 38 / 20 triangles; the lower efforts take wider blades)."""
     e = _eff(effort, r.y0)
     pitch *= (2.2, 1.5, 1)[e]
     q = r.grow(-rim)
     w.rect(m, dark, q.u0, q.u1, q.y0, q.y1, .006)
-    frame(m, w, mat, r, q, depth + .008, returns="io" if e == 2 else "o" if e else "")
+    frame(m, w, mat, r, q, depth + .008, returns="io" if e else "")
     n = max(2, round(q.h / pitch))
     p = q.h / n
     for k in range(n):
@@ -1502,7 +1510,7 @@ def arch(m, w, u0, u1, y, kind="round", mat="trim_stone", rise=None, ring=0.25, 
         w.shape(m, fill, p[1 if legs and orders else 0:len(p) - (1 if legs and orders else 0)], .022)
     if hood:
         path = [(a[0] + b[0] * ring, a[1] + b[1] * ring) for a, b in zip(p, _mitres(p, False))]
-        trim(m, w, path, [(0, d), (0, d + .05), (.05, d + .05), (.09, 0)] if e else [(0, d + .04), (.08, 0)], hood)
+        trim(m, w, path, [(0, d), (0, d + .05), (.05, d + .05), (.09, 0)] if e else [(0, d), (0, d + .04), (.08, 0)], hood)
 
 
 # ---- cornices, brackets, corners, columns ------------------------------------------------------
@@ -1630,7 +1638,7 @@ def pilaster(m, w, u, y0, y1, width=0.45, d=0.1, mat="trim_stone", flutes=0, bas
     """A flat column on the wall, centred on u: shaft (with `flutes` hollow flutes), moulded base
     `base` high (0 = none) and a capital `cap` high: "tuscan" (necking, ovolo, slab), "block" (a
     plain slab) or "leaf" (a bell of plain upright leaves, no carving).
-    Plain tuscan 138 / 108 / 30 triangles, 8 more a flute."""
+    Plain tuscan 138 / 108 / 30 triangles, 9 more a flute."""
     e, h = _eff(effort, y0), width / 2
     a, b = y0 + base, y1 - cap
     if flutes and e:
@@ -1641,6 +1649,8 @@ def pilaster(m, w, u, y0, y1, width=0.45, d=0.1, mat="trim_stone", flutes=0, bas
             x = u - h + r + k * s
             pts += [(x + .12 * s, d), (x + .35 * s, d - .3 * s), (x + .65 * s, d - .3 * s), (x + .88 * s, d)]
         w.plan(m, mat, pts + [(u + h, d), (u + h, 0)], a, b, False, False)
+        w.box(m, mat, u - h + r, u + h - r, a - .001, a, d - .31 * s, d, "t")     # and end on the base and under the cap
+        w.box(m, mat, u - h + r, u + h - r, b, b + .001, d - .31 * s, d, "b")
     else:
         w.box(m, mat, u - h, u + h, a, b, 0, d, "flr")
     line = w.returns(u - h, u + h, d)
@@ -1650,6 +1660,7 @@ def pilaster(m, w, u, y0, y1, width=0.45, d=0.1, mat="trim_stone", flutes=0, bas
         t = cap
         if order == "leaf" and e:
             n = 4 if e == 2 else 3
+            w.box(m, mat, u - h, u + h, b, b + .56 * t, 0, d, "flr")
             for k in range(n):   # leaves leaning out of the bell
                 x0, x1 = u - h + width * k / n, u - h + width * (k + 1) / n
                 c = (x0 + x1) / 2
@@ -1699,9 +1710,9 @@ def column(m, w, c, y0, y1, r=0.16, mat="trim_stone", order="tuscan", sides=12, 
             ca, sa = math.cos(a), math.sin(a)
             pt = lambda rr, yy, side: (u + sa * rr + ca * side, shaft + yy, o + ca * rr - sa * side)
             g = r * .3
-            q = [pt(r * .95, 0, -g), pt(r * .95, 0, g), pt(r * 1.05, t * .4, g * .8), pt(r * 1.32, t * .62, 0), pt(r * 1.05, t * .4, -g * .8)]
+            q = [pt(r * .9, 0, -g), pt(r * .9, 0, g), pt(r * 1.05, t * .4, g * .8), pt(r * 1.32, t * .62, 0), pt(r * 1.05, t * .4, -g * .8)]
             w.face(m, mat, q)
-            w.face(m, mat, q[:1:-1])   # the back of its tip
+            w.face(m, mat, q[::-1])    # and its back, seen past the shaft
     elif order == "ionic":
         lathe(m, w, (u, shaft, o), [(r * .86, 0), (r * 1.05, t * .35)], mat, sides=n, back=True, caps=False)
         for s in (-1, 1):   # the two scrolls: rolls running from front to back
@@ -1754,7 +1765,7 @@ def pediment(m, w, u0, u1, y, rise=0.4, mat="trim_stone", d=0.18, field=None, ef
     w.box(m, mat, u0, u1, y - .001, y, 0, d * .35, "b" if y > LOW else "")
     sweep(m, line, cornice_profile(c, d * .65, max(0, e - 1)), mat, y, ends=False)
     a, b, h = u0 - d * .5, u1 + d * .5, y + c
-    w.shape(m, field or mat, [(u0, h), (u1, h), ((u0 + u1) / 2, h + rise * (u1 - u0) / (b - a))], d * .35 + .004)
+    w.shape(m, field or mat, [(a, h), (b, h), ((a + b) / 2, h + rise)], d * .35 + .004)
     prof = [(-.02, d * .35), (.02, d * .6), (.04, d * .9), (.09, d), (.12, d), (.12, 0)] if e == 2 else [(0, d * .35), (.03, d), (.12, d), (.12, 0)]
     trim(m, w, [(b, h), ((a + b) / 2, h + rise), (a, h)], prof, mat, ends=e > 0)
 
@@ -1824,20 +1835,18 @@ LEAVES = {
 }
 
 
-def door_leaf(m, w, r, style="panel6", mat="door", o=0.03, glass="glass_dark", bars=None, hand="l", effort=None):
+def door_leaf(m, w, r, style="panel6", mat="door", o=0.03, glass="glass_dark", bars=None, hand="l", field=True, effort=None):
     """One door leaf filling the Rect r, its face o out. style: a key of LEAVES. Sunk, bevelled
     panels with raised fields; glass 1.6 cm behind the face; bars: (columns, rows) of glazing bars
     ("half9" and "french" have theirs). hand: the hinged side seen from outside.
     panel6 146 / 86 / 2, panel4 98 / 58 / 2, half9 90 / 54 / 4, glazed 18 / 18 / 4, flush 2
-    triangles (effort 0 is a flat leaf with its glass)."""
+    triangles (effort 0 is a flat leaf with its glass; field=False: the glass alone)."""
     e = _eff(effort, r.y0)
     st, rows = LEAVES[style]
     k = r.h / 2.13
-    if style == "flush" or not rows:
-        w.rect(m, mat, r.u0, r.u1, r.y0, r.y1, o)
-        return
-    if not e:                                      # flat: a panel's shadow does not carry that far
-        w.rect(m, mat, r.u0, r.u1, r.y0, r.y1, o)
+    if e == 0 or style == "flush":                 # flat: a panel's shadow does not carry that far
+        if field or e:
+            w.rect(m, mat, r.u0, r.u1, r.y0, r.y1, o)
         for a, b, cols, what in rows:
             if what in ("glass", "vision"):
                 n = .12 if what == "vision" else r.w / 2 - st
@@ -2013,7 +2022,7 @@ def door(m, w, u, y=0.0, width=0.91, height=2.13, leaves=1, style="panel6", mat=
     o: the leaf's face in front of the wall; the frame stands 0.045 proud of it.
     far: the mesh.detail for a plain copy just behind this one, what is seen of it from beyond the
     close tier's reach (its effort 0 cost). Take the old door out first (clear_box).
-    Six-panel leaf with a knob 244 / 126 / 8 triangles; aluminium pair 194 / 122 / 18; steel
+    Six-panel leaf with a knob 244 / 126 / 8 triangles; aluminium pair 194 / 122 / 16; steel
     service door with lever, closer, kick plate and hinges 116 / 62 / 8."""
     if far:
         door(far, w, u, y, width, height, leaves, style, mat, frame_mat, glass, transom, fan, side, None, hand, None, metal, sill_mat=None, jamb=jamb, o=o - .022, effort=0)
@@ -2036,7 +2045,8 @@ def door(m, w, u, y=0.0, width=0.91, height=2.13, leaves=1, style="panel6", mat=
     if over:
         w.box(m, frame_mat, u0, u1, y1, y1 + jamb, 0, f, "fb" if e else "f")
         q = Rect(u0, u1, y1 + jamb, y1 + jamb + transom)
-        w.rect(m, glass, q.u0, q.u1, q.y0, q.y1, o - .01 if e else o)
+        g = q if e else q.grow(.03)                    # effort 0: in behind the frame, which has no sides there
+        w.rect(m, glass, g.u0, g.u1, g.y0, g.y1, o - .01 if e else o)
         if bars or leaves > 1:
             n = bars[0] if bars else leaves
             muntins(m, w, q, [q.u0 + q.w * i / n for i in range(1, n)], [], frame_mat, o + .006, .03, effort=e)
@@ -2053,18 +2063,21 @@ def door(m, w, u, y=0.0, width=0.91, height=2.13, leaves=1, style="panel6", mat=
         else:
             w.rect(m, frame_mat, b0, b1, y, g0, o)
         g = Rect(b0, b1, g0, top - jamb)
-        w.rect(m, glass, g.u0, g.u1, g.y0, g.y1, o - .012 if e else o)
+        q = g if e else g.grow(.03, 0, .03)
+        w.rect(m, glass, q.u0, q.u1, q.y0, q.y1, o - .012 if e else o)
         w.box(m, frame_mat, b0, b1, g0 - .02, g0 + .02, 0, o + .02, "ft" if e else "f")
         n = max(1, round(g.h / .42)) if style != "alum" else 1
         muntins(m, w, g, [], [g.y0 + g.h * i / n for i in range(1, n)], frame_mat, o + .004, effort=e)
     if e and sill_mat:
         threshold(m, w, u0, u1, y, f + .06, .025, sill_mat)
     # the leaves and their hardware
+    if not e:                                      # one flat field for all of them, in behind the frame too
+        w.rect(m, mat, u0 - .03, u1 + .03, y, y1 + .03, o)
     for k in range(leaves):
         x0 = u0 + k * (width + .006)
         r = Rect(x0 + .003, x0 + width - .003, y + .012, y1 - .003)
         left = (hand == "l") if leaves == 1 else k == 0
-        door_leaf(m, w, r, style, mat, o, glass, bars if not over else None, "l" if left else "r", e)
+        door_leaf(m, w, r, style, mat, o, glass, bars if not over else None, "l" if left else "r", False, e)
         lock = r.u1 - .065 if left else r.u0 + .065
         to = -1 if left else 1
         if e and leaves > 1 and k == 0:
@@ -2132,15 +2145,15 @@ def door_case(m, w, r, kind="architrave", mat="trim_stone", width=0.16, d=0.13, 
             console(m, w, r.u + s * (r.w / 2 + width / 2), h0, mat, .42, d + .1, .11, "scroll", effort=e)
         return h0 + .2
     if kind in ("pilasters", "pediment"):
-        pw, eh = width * 1.35, .34
+        pw, eh, y1 = width * 1.35, .34, r.y1 - .01      # 1 cm down over the door's frame
         for s in (-1, 1):
-            pilaster(m, w, r.u + s * (r.w / 2 + pw / 2 + .01), r.y0, r.y1 + .02, pw, d, mat, base=.2, cap=.16, effort=e)
+            pilaster(m, w, r.u + s * (r.w / 2 + pw / 2 + .01), r.y0, y1, pw, d, mat, base=.2, cap=.16, effort=e)
         a, b = r.u0 - pw - .04, r.u1 + pw + .04
-        w.box(m, mat, a, b, r.y1 + .02, r.y1 + .02 + eh * .55, 0, d + .01, "flrb")
-        sweep(m, w.returns(a, b, d + .01), cornice_profile(eh * .45, .13, max(0, e - 1)), mat, r.y1 + .02 + eh * .55, ends=False)
+        w.box(m, mat, a, b, y1, y1 + eh * .55, 0, d + .01, "flrb")
+        sweep(m, w.returns(a, b, d + .01), cornice_profile(eh * .45, .13, max(0, e - 1)), mat, y1 + eh * .55, ends=False)
         if kind == "pediment":
-            pediment(m, w, a, b, r.y1 + .02 + eh * .55, (b - a) * .24, mat, d + .15, effort=e)
-        return r.y1 + .02 + eh + (.0 if kind == "pilasters" else (b - a) * .24)
+            pediment(m, w, a, b, y1 + eh * .55, (b - a) * .24, mat, d + .15, effort=e)
+        return y1 + eh + (.0 if kind == "pilasters" else (b - a) * .24)
     return top
 
 
@@ -2225,8 +2238,9 @@ def railing(m, w, path, h=0.9, mat="kit_iron", pitch=0.11, bar=0.016, top="flat"
     newels: "ends", "all" (also at every corner) or None; newel_top: "ball", "urn", "spear", None.
     curl=True ends the top rail in a downward curl at the path's last point (the foot of a stair).
     low: height of the bottom rail (None: none, pickets go into the stone).
-    The pickets cost 8 / 6 / 2 triangles each, spears 12 / 4 / 0 more: 3 m of plain railing with its two newels
-    354 / 216 / 74, with spears about 750 / 470 / 240. Anything standing free in front of a wall belongs on the detail tier with the
+    The pickets cost 8 / 6 / 2 triangles each (at effort 0 4 where the railing runs out from the wall and
+    is seen from both sides), spears 12 / 4 / 0 more: 3 m of plain railing with its two newels
+    354 / 216 / 78, with spears 666 / 320 / 78. Anything standing free in front of a wall belongs on the detail tier with the
     main-mesh object it guards (a stoop, an areaway); put the pickets and points on close."""
     e = _eff(effort, path[0][1])
     up = lambda p, dy: (p[0], p[1] + dy, p[2])
@@ -2263,16 +2277,17 @@ def railing(m, w, path, h=0.9, mat="kit_iron", pitch=0.11, bar=0.016, top="flat"
             a, b = path[i], path[i + 1]
             d = _unit((b[0] - a[0], 0, b[2] - a[2]))
             q = [(p[0] - d[0] * k, y0, p[2] - d[2] * k), (p[0] + d[0] * k, y0, p[2] + d[2] * k), (p[0] + d[0] * k, y1, p[2] + d[2] * k), (p[0] - d[0] * k, y1, p[2] - d[2] * k)]
-            w.face(m, mat, q if d[0] >= 0 else q[::-1])
+            for side in (q, q[::-1]) if abs(d[0]) < .7 else (q if d[0] > 0 else q[::-1],):
+                w.face(m, mat, side)
         if spears and e:
             finial(m, w, (p[0], y1, p[2]), "spear", mat, bar * 1.25, e)
     s = newel / 2
     for p in posts:
-        w.box(m, mat, p[0] - s, p[0] + s, p[1] - .02, p[1] + h + .07, p[2] - s, p[2] + s, "flrk")
+        w.box(m, mat, p[0] - s, p[0] + s, p[1] - .02, p[1] + h + .07, p[2] - s, p[2] + s, "flrk" if e else "flrkt")
         if e:
             tw.box(m, mat, p[0] - s * 1.35, p[0] + s * 1.35, p[1] + h + .07, p[1] + h + .085, p[2] - s * 1.35, p[2] + s * 1.35, "flrkt" + ("b" if e == 2 else ""))
         if newel_top:
-            finial(m, w, (p[0], p[1] + h + .085, p[2]), newel_top, mat, newel * .75, min(e, 2) if e else 1)
+            finial(m, w, (p[0], p[1] + h + (.085 if e else .07), p[2]), newel_top, mat, newel * .75, min(e, 2) if e else 1)
 
 
 def handrail(m, w, path, mat="kit_iron", r=0.02, off=0.075, every=1.1, effort=None):
@@ -2288,7 +2303,7 @@ def handrail(m, w, path, mat="kit_iron", r=0.02, off=0.075, every=1.1, effort=No
     n = max(1, round(L / every))
     for k in range(n) if e else ():
         (u, y, o), _ = _along(pts, L * (k + .5) / n)
-        tube(m, w, [(u, y - .075, .004), (u, y - .06, o * .8), (u, y - r, o)] if e == 2 else [(u, y - .07, 0), (u, y - r, o)], flat_section(.014, .014), mat, caps=False)
+        tube(m, w, [(u, y - .075, .004), (u, y - .06, o * .8), (u, y - r * .5, o)] if e == 2 else [(u, y - .07, 0), (u, y - r * .5, o)], flat_section(.014, .014), mat, caps=False)
         if e == 2:
             disc(m, w, u, y - .075, .006, .03, mat, 6)
 
@@ -2334,7 +2349,7 @@ def downspout(m, w, u, top, foot=0.0, mat="kit_steel", size=(0.1, 0.075), shifts
     pair of elbows moving it du along the wall at that height (round a window). over: [(y0, y1, o)],
     mouldings o proud between those heights that the pipe bends out over. To end above a base course
     give foot = the top of the base: the shoe throws the water over it. hopper: a conductor head at the top. every: distance between its straps. shoe: the kicked-out
-    foot; without it the pipe runs into the ground. 10 m plain 72 / 32 / 6 triangles."""
+    foot; without it the pipe runs into the ground. 10 m plain 72 / 48 / 6 triangles."""
     e = _eff(effort, foot)
     a, d = size
     o = .02 + d / 2
@@ -2362,7 +2377,7 @@ def downspout(m, w, u, top, foot=0.0, mat="kit_steel", size=(0.1, 0.075), shifts
     while y < top - .2 and e:
         x = u + sum(du for h, du in shifts if h > y)
         if not any(lo - .1 < y < hi + .1 for hi, lo in bends):
-            w.box(m, mat, x - a / 2 - .012, x + a / 2 + .012, y, y + .035, 0, .02 + d + .008, "flrtb" if e == 2 else "fb")
+            w.box(m, mat, x - a / 2 - .012, x + a / 2 + .012, y, y + .035, 0, .02 + d + .008, "flrtb" if e == 2 else "flrb")
             if e == 2:
                 for s in (-1, 1):
                     w.box(m, mat, x + s * (a / 2 + .03) - .02, x + s * (a / 2 + .03) + .02, y, y + .035, 0, .006, "f")
@@ -2407,12 +2422,12 @@ def dryer_vent(m, w, u, y, mat="kit_white", size=0.16, effort=None):
 
 def electric_meter(m, w, u, y=1.3, mat="kit_grey", rise=1.2, effort=None):
     """An electric meter: socket box with its lid, round glass meter, and `rise` metres of conduit
-    above it with a strap (86 / 38 / 10 triangles). y: the middle of the meter."""
+    above it with a strap (88 / 38 / 10 triangles). y: the middle of the meter."""
     e = _eff(effort, y - .5)
     w.box(m, mat, u - .14, u + .14, y - .32, y + .22, 0, .11)
     if e:
         w.box(m, mat, u - .12, u + .12, y - .3, y - .12, .11, .118, "flrt")
-        lathe(m, w, (u, y + .04, .11), [(.095, 0), (.095, .03), (.082, .035), (.078, .09), (.06, .1)] if e == 2 else [(.09, 0), (.08, .09)], "kit_steel", axis="o", sides=8 if e == 2 else 6, caps=False)
+        lathe(m, w, (u, y + .04, .11), [(.095, 0), (.095, .03), (.082, .035), (.078, .09), (.06, .1)] if e == 2 else [(.09, 0), (.08, .09)], "kit_steel", axis="o", sides=8 if e == 2 else 6, turn=22.5 if e == 2 else 30, caps=False)
         disc(m, w, u, y + .04, .21 if e == 2 else .2, .06 if e == 2 else .08, "glass_dark", 8 if e == 2 else 6)
     if rise:
         conduit(m, w, [(u, y + .22), (u, y + .22 + rise)], mat=mat, r=.022, off=.05, effort=e)
@@ -2565,7 +2580,7 @@ def gooseneck(m, w, u, y, reach=0.75, drop=0.1, mat="kit_black", shade=0.17, eff
     c = (u, y - drop - .1, reach)
     s = 10 if e == 2 else 6
     lathe(m, w, c, [(shade, 0), (shade * .82, .05), (.04, .09), (.03, .13)] if e == 2 else [(shade, 0), (.03, .11)], mat, sides=s, back=True)
-    w.face(m, "kit_lamp", [(c[0] + shade * math.cos(2 * math.pi * k / s), c[1], c[2] + shade * math.sin(2 * math.pi * k / s)) for k in range(s)])
+    w.face(m, "kit_lamp", [(c[0] - shade * math.sin(2 * math.pi * k / s), c[1], c[2] + shade * math.cos(2 * math.pi * k / s)) for k in range(s)])
 
 
 def wall_pack(m, w, u, y, mat="kit_bronze", effort=None):
@@ -2581,22 +2596,22 @@ def wall_pack(m, w, u, y, mat="kit_bronze", effort=None):
 
 def lantern(m, w, u, y, mat="kit_black", h=0.42, o=0.2, glass="kit_lamp", effort=None):
     """A six-sided wall lantern on a scrolled arm: tapering glazed body with its corner bars, cap,
-    finial (124 / 56 / 16 triangles). y: the middle of the glass."""
+    finial (136 / 56 / 16 triangles). y: the middle of the glass."""
     e = _eff(effort, y - 2)
     g, r = h * .55, h * .22
     y0 = y - g / 2
     sides = 6 if e else 4
     lathe(m, w, (u, y0, o), [(r * .62, 0), (r, g)], glass, sides=sides, back=True, caps=False)
-    lathe(m, w, (u, y0 + g, o), [(r * .9, 0), (r * 1.12, 0), (r * 1.12, .015), (r * .45, h * .16), (r * .2, h * .2), (0, h * .27)] if e == 2 else [(r * .9, 0), (r * 1.12, 0), (0, h * .22)] if e else [(r * 1.12, 0), (0, h * .22)], mat, sides=sides, back=True)
+    lathe(m, w, (u, y0 + g, o), [(r * .9, 0), (r * 1.12, 0), (r * 1.12, .015), (r * .45, h * .16), (r * .2, h * .2), (0, h * .27)] if e == 2 else [(r * .9, 0), (r * 1.12, 0), (0, h * .22)] if e else [(r * 1.02, 0), (0, h * .22)], mat, sides=sides, back=True)
     lathe(m, w, (u, y0 - .05, o), [(0, 0), (r * .3, .02), (r * .68, .05)] if e == 2 else [(0, 0), (r * .66, .05)], mat, sides=sides, back=True, caps=False)
     if e:
-        for k in range(sides) if e == 2 else ():
-            a = 2 * math.pi * k / sides
-            c, s = math.cos(a), math.sin(a)
-            t = .007
-            pts = [(u + s * r * .64 + c * t, y0, o + c * r * .64 - s * t), (u + s * r * 1.02 + c * t, y0 + g, o + c * r * 1.02 - s * t),
-                   (u + s * r * 1.02 - c * t, y0 + g, o + c * r * 1.02 + s * t), (u + s * r * .64 - c * t, y0, o + c * r * .64 + s * t)]
-            w.face(m, mat, pts)
+        for k in range(sides) if e == 2 else ():   # the corner bars, folded round the corners of the glass
+            at = lambda i, rr, yy: (u + math.sin(2 * math.pi * i / sides) * rr, yy, o + math.cos(2 * math.pi * i / sides) * rr)
+            a, b, f, g1 = r * .62 + .003, r + .003, .011 / (r * .62), .011 / r
+            foot, top = at(k, a, y0), at(k, b, y0 + g)
+            for s in (-1, 1):
+                q = [foot, _v(foot, _v(at(k + s, a, y0), foot, -1), f), _v(top, _v(at(k + s, b, y0 + g), top, -1), g1), top]
+                w.face(m, mat, q if s > 0 else q[::-1])
         w.box(m, mat, u - .04, u + .04, y0 - .02, y0 + .2, 0, .012, "flrb")
         tube(m, w, [(u, y0 + .08, .01), (u, y0 - .06, o * .45), (u, y0 - .05, o)] if e == 2 else [(u, y0 + .05, .01), (u, y0 - .04, o)], flat_section(.016, .016), mat)
 
@@ -2706,12 +2721,12 @@ def number_plate(m, w, u, y, text="", h=0.1, mat="kit_black", ink="kit_plate", e
 
 
 def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
-    """A blank sign panel in a slim raised frame, r its outside (22 / 16 / 14 triangles). Never
+    """A blank sign panel in a slim raised frame, r its outside (22 / 22 / 14 triangles). Never
     lettered."""
     e = _eff(effort, r.y0 - 2)
     q = r.grow(-.035)
     w.rect(m, mat, q.u0, q.u1, q.y0, q.y1, d - .015)
-    frame(m, w, rim, r, q, d, d - .015 if e == 2 else d, returns="i" if e == 2 else "")
+    frame(m, w, rim, r, q, d, d - .015 if e else d, returns="i" if e else "")
     w.box(m, rim, r.u0, r.u1, r.y0, r.y1, 0, d, "lrb" + ("t" if r.y1 < TOP else "") if e else "lr")
 
 
@@ -2733,7 +2748,7 @@ def awning(m, w, u0, u1, y, proj=0.95, drop=0.6, valance=0.22, mat="kit_canvas",
     """A canvas awning: sloping cover from the wall at height y to a front bar proj out and drop
     lower, a valance (straight, or `scallops` cut points), closed or open ends, its bars seen from
     below. Keep y - drop - valance above 2.2 m. Its outline reads from afar: put it on the main
-    mesh. 2 m wide 76 / 44 / 20 triangles."""
+    mesh. 2 m wide 80 / 48 / 20 triangles."""
     e = _eff(effort, y - 3)
     yf, tw = y - drop, Wall(w.a, w.b, tops=True)
     top = [(u0, y, .02), (u0, yf, proj), (u1, yf, proj), (u1, y, .02)]
@@ -2762,7 +2777,7 @@ def awning(m, w, u0, u1, y, proj=0.95, drop=0.6, valance=0.22, mat="kit_canvas",
             tube(m, w, [(u, y - .03, .03), (u, yf - .025, proj - .02)], sec, iron, caps=False)
             if k in (0, ribs + 1) and e == 2:
                 tube(m, w, [(u, yf - .03, proj - .03), (u, yf - .03, .02)], sec, iron, caps=False)
-        tube(m, w, [(u0 + .02, yf - .02, proj - .02), (u1 - .02, yf - .02, proj - .02)], sec, iron, caps=False)
+        tube(m, w, [(u0 + .012, yf - .022, proj - .018), (u1 - .012, yf - .022, proj - .018)], flat_section(.03, .034), iron)
 
 
 # ---- roofs -----------------------------------------------------------------------------------
@@ -2878,7 +2893,7 @@ def louvred_housing(m, c, eu, y, size=(1.6, 1.2), h=1.2, mat="kit_steel", effort
 def ladder(m, w, u, y0, y1, mat="kit_steel", width=0.42, off=0.18, over=0.9, cage=False, effort=None):
     """A fixed steel ladder up a wall, its rails running `over` metres past the roof edge at y1 and
     bending in; rungs 0.3 m apart; stand-offs; cage: hoops and three straps from 2.4 m up.
-    4 m high 208 / 108 / 66 triangles, with a cage 448 / 240 / 66."""
+    4 m high 208 / 116 / 66 triangles, with a cage 448 / 248 / 66."""
     e = _eff(effort, y0 + 2)
     b = width / 2
     s = flat_section(.02, .06)
@@ -2889,7 +2904,7 @@ def ladder(m, w, u, y0, y1, mat="kit_steel", width=0.42, off=0.18, over=0.9, cag
         tube(m, w, path, s, mat)
         for k in range(max(2, round((y1 - y0) / 1.8))) if e else ():
             y = y0 + .3 + (y1 - y0 - .6) * k / max(1, round((y1 - y0) / 1.8) - 1)
-            w.box(m, mat, u + sg * b - .01, u + sg * b + .01, y - .02, y + .02, 0, off - .03, "lrtb" if e == 2 else "lr")
+            w.box(m, mat, u + sg * b - .01, u + sg * b + .01, y - .02, y + .02, 0, off - .03, "lrtb" if e == 2 else "lrb")
     n = int((y1 - y0) / .3)
     for k in range(1, n + 1):
         y = y0 + .3 * k
@@ -2906,7 +2921,7 @@ def ladder(m, w, u, y0, y1, mat="kit_steel", width=0.42, off=0.18, over=0.9, cag
 
 
 def skylight(m, c, eu, y, size=(1.2, 1.8), curb=0.25, rise=0.35, mat="kit_alum", glass="glass_dark", bars=3, effort=None):
-    """A ridged skylight on a curb: two glass slopes with bars, glazed gable ends (100 / 68 / 24)."""
+    """A ridged skylight on a curb: two glass slopes with bars, glazed gable ends (116 / 76 / 24)."""
     e = _eff(effort, y)
     a, b = size[0] / 2, size[1] / 2
     w = at_point(c, eu, tops=True)
@@ -2922,7 +2937,7 @@ def skylight(m, c, eu, y, size=(1.2, 1.8), curb=0.25, rise=0.35, mat="kit_alum",
         for k in range(bars + 1) if e == 2 else (0, bars):
             u = -a + 2 * a * k / bars
             for s in (-1, 1):
-                tube(m, w, [(u, y0 + .01, s * b), (u, y1 + .01, 0)], flat_section(.035, .02), mat, caps=False)
+                tube(m, w, [(u, y0 + .01, s * b), (u, y1 + .01, 0)], flat_section(.035, .02), mat, caps=(True, False))
 
 
 def chimney_cap(m, c, eu, hu, hv, y, mat="chimney", cap="trim_stone", pots=2, pot="kit_pot", steps_=3, effort=None):
@@ -2941,7 +2956,7 @@ def chimney_cap(m, c, eu, hu, hv, y, mat="chimney", cap="trim_stone", pots=2, po
     top = n * h
     sweep(m, rr, prof, mat, y - top, closed=True, tops=True)
     sweep(m, rr, [(d, 0), (d + .03, 0), (d + .03, .07), (-min(hu, hv) * .7, .14)] if e else [(d + .03, 0), (d + .03, .07), (-min(hu, hv) * .7, .14)], cap, y, closed=True, tops=True)
-    m.flat(cap, [ring(c, eu, hu - min(hu, hv) * .7, hv - min(hu, hv) * .7)], y + .139, True)
+    m.flat(cap, [ring(c, eu, hu - min(hu, hv) * .7, hv - min(hu, hv) * .7)], y + .14, True)
     w = at_point(c, eu, tops=True)
     r = min(.13, hv * .45, hu * .7 / max(1, pots) * 1.3)
     for k in range(pots):
@@ -2998,16 +3013,22 @@ def ridge_cap(m, p, q, mat="kit_lead", width=0.14, slope=(0.7, 0.7), every=0.0, 
         L = math.dist(a, b)
         for k in range(1, int(L / every) + 1):
             c = _v(a, d, every * k)
-            if every * k < L - .05:
-                tube(m, w, [_v(c, d, -.015), _v(c, d, .015)], [(wing[1][0], -wing[1][1]), (0, .05), (-wing[0][0], -wing[0][1])], mat)
+            if every * k < L - .05:                    # a flat band from edge to edge, over the roll
+                rr, yy = (.031, .03) if roll and e == 2 else (.006, .02)
+                n = [math.pi / 2 + math.atan2(wing[0][1], wing[0][0]), math.pi / 2 - math.atan2(wing[1][1], wing[1][0])]
+                line = [(-wing[0][0], .025 - wing[0][1])] + [(rr * math.cos(t), yy + rr * math.sin(t)) for t in (n[0], math.pi / 2, n[1])] + [(wing[1][0], .025 - wing[1][1])]
+                line = [q for i, q in enumerate(line) if i == 0 or math.dist(q, line[i - 1]) > 2e-3]
+                P = lambda q, z: _v(_v(_v(c, s, q[0]), (0, 1, 0), q[1]), d, z)
+                for u, v in zip(line, line[1:]):
+                    w.face(m, mat, [P(u, -.015), P(v, -.015), P(v, .015), P(u, .015)])
 
 
 def flashing(m, line, y, h=0.2, mat="kit_lead", stepped=0.0, effort=None):
     """Counter-flashing where a roof or canopy meets a wall: a lead strip h high from y up, tucked in
-    at the top, kicked out at the foot (12 / 4 / 2 triangles a wall). stepped: rise per metre, for a
+    at the top, kicked out at the foot (14 / 6 / 2 triangles a wall). stepped: rise per metre, for a
     sloping roof: the strip goes up in brick-high steps."""
     e = _eff(effort, y)
-    prof = [(.03, 0), (.012, .03), (.01, h), (0, h + .006)] if e == 2 else [(.02, 0), (.01, h), (0, h + .006)] if e else [(.012, 0), (.01, h)]
+    prof = [(0, 0), (.03, 0), (.012, .03), (.01, h), (0, h + .006)] if e == 2 else [(0, 0), (.02, 0), (.01, h), (0, h + .006)] if e else [(.012, 0), (.01, h)]
     if not stepped:
         sweep(m, line, prof, mat, y, ends=e == 2, tops=True)
         return
