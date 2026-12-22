@@ -169,7 +169,7 @@ export async function createSite() {
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw).placed.map((L) => {
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, S.lowered ? S.core : null).placed.map((L) => {
       const kind = L.kind === 1 ? 'path' : LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
       return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
