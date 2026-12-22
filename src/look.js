@@ -1,0 +1,70 @@
+// The look of the whole picture: the film tone of the finished frame, and the data every lit thing shares.
+// Everything is worked out in code; no picture is loaded.
+//
+//   toneUniforms, TONE_GLSL, toneBlit()   the last step of a frame: src/ambient-occlusion.js, or main.js's plain upscale
+//   lookUniforms                          textures and numbers shared by the ground, the kerbs and the close parts
+//   updateLook(clock)                     once a frame, from src/daynight.js
+import * as THREE from 'three';
+
+/** A uniform's value that stays ONE object in every material (three.js clones a shader's uniforms). */
+const shared = (value) => { value.clone = () => value; return value; };
+const blank = (r, g, b, a) => { const t = shared(new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1)); t.needsUpdate = true; return t; };
+
+/** x night 0..1, y level (0 low, 1 medium, 2 high and ultra), z sun height 0..1, w free. */
+export const lookUniforms = {
+  lookState: { value: shared(new THREE.Vector4(0, 2, 1, 0)) },
+  lookGrain: { value: blank(128, 128, 128, 128) },           // src/look-grain.js
+  lookMarks: { value: blank(255, 255, 128, 128) },
+  lookField: { value: blank(255, 255, 0, 0) },               // src/look-fields.js: r metres to the kerb line, below 0 on the road; g to a wall
+  lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
+  lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
+};
+
+/** For the shaders of the ground, the kerbs and the close parts (their materials get lookUniforms). */
+export const LOOK_GLSL = /* glsl */ `
+uniform sampler2D lookGrain;
+uniform sampler2D lookMarks;
+uniform sampler2D lookField;
+uniform vec4 lookBox;
+uniform vec4 lookState;
+uniform vec4 lookSun;
+vec2 lookAt(vec2 xz) { return (xz - lookBox.xy) * lookBox.zw; }
+float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+/** Where this pixel is: metres from the eye, along the world's axes. */
+vec3 lookFromEye(vec3 view) { return (vec4(-view, 0.0) * viewMatrix).xyz; }
+`;
+
+const LEVEL = { low: 0, medium: 1 };
+export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[preset] ?? 2; }
+
+// ---- the tone of the finished picture ----------------------------------------------------------------
+const EXPOSURE = { day: 0.8, night: 1.25 };
+export const toneUniforms = { lookExposure: { value: EXPOSURE.day } };
+export const TONE_GLSL = /* glsl */ `
+uniform float lookExposure;
+/** A gentle film curve: soft toe and shoulder; bright colours pale instead of clipping. */
+vec3 lookTone(vec3 c) {
+  c = max(c, 0.0) * lookExposure;
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.84); // the curve deepens every colour: this takes it back
+  return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+}
+`;
+/** Lays the tone over a MeshBasicMaterial that shows the finished frame (src/main.js, without ambient occlusion). */
+export function toneBlit(material) {
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, toneUniforms);
+    for (const at of ['#include <common>', '#include <colorspace_fragment>']) if (!sh.fragmentShader.includes(at)) throw new Error(`look: ${at} is gone from three.js`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${TONE_GLSL}`)
+      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookTone(gl_FragColor.rgb);\n#include <colorspace_fragment>');
+  };
+}
+
+const smooth = THREE.MathUtils.smoothstep;
+export function updateLook(clock) {
+  const s = lookUniforms.lookState.value, d = clock.sunDir, e = clock.sunElevation * 180 / Math.PI;
+  s.x = clock.night;
+  s.z = smooth(e, -2, 12);
+  const flat = Math.hypot(d.x, d.z) || 1;
+  lookUniforms.lookSun.value.set(d.x / flat, d.y, d.z / flat, s.z * smooth(70 - e, 0, 40));
+  toneUniforms.lookExposure.value = EXPOSURE.day + (EXPOSURE.night - EXPOSURE.day) * smooth(-e, -6, 10);
+}

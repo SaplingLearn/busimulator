@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
+import { setLookQuality, toneBlit } from './look.js';
 import { bindGlassSky } from './building-glass.js';
 import { fetchGround, buildGround } from './ground.js';
 import { createSurface } from './surface.js';
@@ -112,6 +113,7 @@ let target = null;
 const blitScene = new THREE.Scene();
 const blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false, fog: false });
+toneBlit(blitMaterial);
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 
@@ -199,6 +201,7 @@ function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
+  setLookQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;

@@ -13,6 +13,7 @@
 // light in every lit shader. Colours below are sRGB hex; they are blended in linear space.
 import * as THREE from 'three';
 import { createSky } from './sky.js';
+import { updateLook } from './look.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const DEG = Math.PI / 180;
@@ -26,11 +27,11 @@ const KEYS = [
   { e: -7,  zen: 0x0b1634, hor: 0x2b3256, below: 0x151a2c, hs: 0x56679c, hg: 0x22232e, hi: 0.85, sun: 0xff6a2a, si: 0 },
   { e: -3,  zen: 0x1d2e5c, hor: 0x6c5f78, below: 0x2c2a38, hs: 0x7480b0, hg: 0x3a3438, hi: 1.05, sun: 0xff6a2a, si: 0 },
   { e: 0,   zen: 0x34528c, hor: 0xc8988a, below: 0x5a5058, hs: 0x9aa0c4, hg: 0x5a4c44, hi: 1.1, sun: 0xff7a38, si: 0.15 },
-  { e: 4,   zen: 0x3e6aac, hor: 0xecb48c, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xff9448, si: 1.15 },
-  { e: 10,  zen: 0x4f86c8, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.15, sun: 0xffb46c, si: 1.55 },
-  { e: 22,  zen: 0x6aa2d8, hor: 0xdde4e8, below: 0xc6c8c4, hs: 0xd8e6fa, hg: 0xb3aa98, hi: 1.4, sun: 0xffe0b8, si: 1.6 },
-  { e: 40,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.5, sun: 0xfff3dc, si: 1.6 },
-  { e: 90,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.5, sun: 0xfff3dc, si: 1.6 },
+  { e: 4,   zen: 0x3e6aac, hor: 0xecb48c, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xffa060, si: 1.5 },
+  { e: 10,  zen: 0x4f86c8, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.1, sun: 0xffbe80, si: 2.1 },
+  { e: 22,  zen: 0x6aa2d8, hor: 0xdde4e8, below: 0xc6c8c4, hs: 0xd8e6fa, hg: 0xb3aa98, hi: 1.25, sun: 0xffe2c0, si: 2.3 },
+  { e: 40,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
+  { e: 90,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
 ];
 const GLOW_COLOR = 0xff8a3c;     // sunset glow on the sun's side of the horizon
 const GLOW_COLOR_LOW = 0xd2504a; // ...as the sun sinks below
@@ -243,6 +244,7 @@ export function createDayNight(ctx) {
     U.moonVis.value = THREE.MathUtils.smoothstep(clock.moonDir.y, -0.03, 0.02) * (0.3 + 0.7 * night);
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
     sky.update(camera, clock.hours);
+    updateLook(clock);
 
     fog.color.copy(hor).lerp(tmp.copy(U.glowColor.value), FOG_GLOW * tw * 0.6);
     fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * night;
