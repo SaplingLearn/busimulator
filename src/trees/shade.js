@@ -73,7 +73,7 @@ varying vec2 vPic;
 export function treeUniforms() {
   return {
     uTree: { value: null }, uTime: { value: 0 }, uLod: { value: 1 }, uAtlas: { value: new THREE.Vector2(32, 32) },
-    uLeaves: { value: null }, uPictures: { value: null }, uLampOn: { value: 0 }, uLampColor: { value: new THREE.Color(1, 0.78, 0.5) },
+    uLeaves: { value: null }, uPictures: { value: null }, uLampOn: { value: 0 },
   };
 }
 
@@ -92,7 +92,7 @@ export function treeMaterial(U) {
       .replace('#include <beginnormal_vertex>', /* glsl */`
         int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 2;
         ivec2 at = ivec2(treeId % 1024, treeId / 1024);
-        vec4 tree = texelFetch(uTree, at, 0), lamp = texelFetch(uTree, at + ivec2(1, 0), 0); // radius, girth, variant, seed; lamp x y z, strength
+        vec4 tree = texelFetch(uTree, at, 0), lamp = texelFetch(uTree, at + ivec2(1, 0), 0); // radius, girth, variant, seed; lamp x y z, 1 white 2 warm 0 none
         mat3 bm3 = mat3(batchingMatrix);
         vec3 foot = batchingMatrix[3].xyz;
         vec3 heart = foot + vec3(0.0, tree.x * 0.8, 0.0);
@@ -135,7 +135,7 @@ export function treeMaterial(U) {
           vec3 wp = (batchingMatrix * vec4(transformed, 1.0)).xyz, d = lamp.xyz - wp;
           float dd = dot(d, d);
           vec3 wn = normalize(bm3 * (aK.y >= PICTURE ? vec3(0.0, -0.6, 0.0) + picV * 0.4 : normal));
-          vLamp = lamp.www * (0.35 + 0.65 * max(dot(wn, d) * inversesqrt(dd), 0.0)) / (1.0 + dd * 0.11);
+          vLamp = (lamp.w > 1.5 ? vec3(1.0, 0.74, 0.44) : vec3(0.95, 0.94, 0.9)) * (min(lamp.w, 1.0) * 1.2) * (0.35 + 0.65 * max(dot(wn, d) * inversesqrt(dd), 0.0)) / (1.0 + dd * 0.11);
         }`);
     // directionalLights is a fragment-side struct in the Lambert shader: declare what the vertex needs
     sh.vertexShader = sh.vertexShader.replace('void main() {', /* glsl */`
@@ -150,7 +150,6 @@ export function treeMaterial(U) {
         ${READ_PICTURE}
         uniform sampler2D uLeaves;
         uniform float uLampOn;
-        uniform vec3 uLampColor;
         varying vec4 vLeaf, vMore;
         varying vec3 vR, vUp, vLamp;
         float leafy = 0.0;                        // 1: leaf, 0: bark
@@ -226,7 +225,7 @@ export function treeMaterial(U) {
         } else irradiance = saturate(dotNL) * directLight.color;`))
       .replace('#include <aomap_fragment>', /* glsl */`
         reflectedLight.indirectDiffuse *= mix(1.0, 0.92, leafy);
-        totalEmissiveRadiance += diffuseColor.rgb * uLampColor * vLamp * uLampOn;`);
+        totalEmissiveRadiance += diffuseColor.rgb * vLamp * uLampOn;`);
     if (!sh.fragmentShader.includes('float against')) console.warn('[trees] the Lambert light chunk has changed: no light through the leaves');
   };
   m.customProgramCacheKey = () => 'trees';

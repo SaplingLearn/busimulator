@@ -29,7 +29,7 @@ const DETAIL = {
   high: { lod: 1, picture: 128, leaf: 512 }, ultra: { lod: 1.35, picture: 128, leaf: 512 },
 };
 export const TREE_DETAIL = DETAIL;
-const NEAR_CAP = 55_000;        // triangles of near trees at the high preset: with more in view all of them are
+const NEAR_CAP = 70_000;        // triangles of near trees at the high preset: with more in view all of them are
                                 // drawn as if a little farther away, in steps of a tenth
 
 /** Leaf colour, amount and sprays of a kind in a season. */
@@ -335,12 +335,12 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     get season() { return season; },
     get variants() { return variants; },
     setQuality(name) { const d = DETAIL[name]; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
-    /** Lamps: x, z, height of the lantern, stride apart; each tree takes the nearest. */
+    /** Lamps: x, z, height of the lantern, kind (1: a warm path lantern), stride apart; each tree takes the nearest. */
     setLamps(lamps, stride = 4) {
       for (let i = 0; i < NT; i++) {
         let bd = 14 * 14, b = -1;
         for (let k = 0; k < lamps.length; k += stride) { const d = (lamps[k] - X[i]) ** 2 + (lamps[k + 1] - Z[i]) ** 2; if (d < bd) { bd = d; b = k; } }
-        if (b >= 0) data.set([lamps[b], lamps[b + 2], lamps[b + 1], 1], i * 8 + 4); else data.set([0, 0, 0, 0], i * 8 + 4);
+        if (b >= 0) data.set([lamps[b], lamps[b + 2], lamps[b + 1], lamps[b + 3] === 1 ? 2 : 1], i * 8 + 4); else data.set([0, 0, 0, 0], i * 8 + 4);
       }
       U.uTree.value.needsUpdate = true;
     },
