@@ -86,3 +86,24 @@ export function signpostParts(plates, strapped) {
   if (!strapped) near.unshift([new THREE.CylinderGeometry(SIGN_POST.half * Math.SQRT2, SIGN_POST.half * Math.SQRT2, L.top, 4, 1, true).rotateY(Math.PI / 4).translate(0, L.top / 2, 0), S.galv]);
   return [near, far.length ? far : null];
 }
+
+/** Pay places (poles_signs.md 1.4), middle shapes: v 0 the slim pole meter, 1 the slant-top kiosk. +z is the
+ *  sidewalk side with screen and keys, -z the road side with the blue disc. Sizes ESTIMATE. The blue plate
+ *  over each is a recorded sign of its own. */
+export const PAY = {
+  meter: { pole: 0.03, w: 0.17, d: 0.12, y0: 0.75, y1: 1.5, screen: [0.1, 0.09, 1.34], color: 0x1b1c1e },
+  kiosk: { w: 0.35, d: 0.3, y1: 1.5, slope: 0.16, screen: [0.2, 0.13, 1.18], color: 0x1e2022 },
+  disc: 0x2b62b8, screen: 0x39424a,
+};
+export function payParts(v) {
+  const box = (w, h, d, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2, z);
+  if (v === 1) {
+    const K = PAY.kiosk, g = box(K.w, K.y1, K.d, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 1 && p.getZ(i) > 0) p.setY(i, K.y1 - K.slope); // the top slants to the front
+    g.computeVertexNormals();
+    return [[g, K.color], [box(K.screen[0], K.screen[1], 0.012, K.screen[2] - K.screen[1] / 2, K.d / 2 + 0.006), PAY.screen, 1], [flatPoly(ringPts(0, 1.12, 0.1, 10, 0), -K.d / 2 - 0.004, true), PAY.disc]];
+  }
+  const M = PAY.meter;
+  return [[new THREE.CylinderGeometry(M.pole, M.pole, M.y0, 6, 1, true).translate(0, M.y0 / 2, 0), M.color], [box(M.w, M.y1 - M.y0, M.d, M.y0), M.color],
+    [box(M.screen[0], M.screen[1], 0.012, M.screen[2] - M.screen[1] / 2, M.d / 2 + 0.006), PAY.screen, 1], [flatPoly(ringPts(0, 1.36, 0.06, 10, 0), -M.d / 2 - 0.004, true), PAY.disc]];
+}

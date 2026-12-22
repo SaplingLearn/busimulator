@@ -326,7 +326,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   const facing = (x, z) => { const s = nearestSeg(roadSegs, x, z, 0) ?? nearestSeg(roadSegs, x, z); return s ? headingOf(x - s.x, z - s.z) : 0; };
   if (R) {
     for (const p of R.hydrants) { const q = tally('hydrant', settle(p.x, p.z, SZ.hydrant)); if (q) add('hydrant', q.x, q.z, facing(q.x, q.z) + Math.PI); }   // its big nozzle looks at the street
-    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z)); }
+    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
     for (const p of R.postboxes) { const q = tally('postbox', settle(p.x, p.z, SZ.postbox)); if (q) add('postbox', q.x, q.z, facing(q.x, q.z)); }
     for (const p of R.bins) { const t = ['compactor', 'bin', 'recycle'][p.type], q = tally(t, settle(p.x, p.z, SZ[t])); if (q) { add(t, q.x, q.z, facing(q.x, q.z)); byType.bin.add(q.x, q.z, 0); } }
     for (const p of R.benches) {
@@ -673,7 +673,7 @@ export function streetFurnitureAvoidList(places) {
 
 /** Collision footprint per solid type: half size along the kerb (local x), across it (local z), top. */
 export const SF_SOLID = {
-  hydrant: [0.17, 0.17, 0.78], bin: [0.29, 0.29, 1.0], recycle: [0.29, 0.29, 1.0], pay: [0.2, 0.17, 1.47],
+  hydrant: [0.17, 0.17, 0.78], bin: [0.29, 0.29, 1.0], recycle: [0.29, 0.29, 1.0], pay: [0.17, 0.15, 1.5],
   bollard: [0.11, 0.11, 0.9], news: [0.23, 0.2, 0.93], cabinet: [0.5, 0.31, 1.62], postbox: [0.26, 0.27, 1.16],
   bench: [0.75, 0.24, 0.45], compactor: [0.34, 0.36, 1.27],
 };

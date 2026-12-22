@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
-import { signpostParts } from './street-signs.js';
+import { payParts, signpostParts } from './street-signs.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -122,16 +122,9 @@ function buildTemplates() {
   T.recycle = bin(K.recycle, K.recycleLid);
   T.binFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.bin]]);
   T.recycleFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.recycle]]);
-  // multi-space parking pay station (NOT RESOLVED type): pedestal, head, hood, blank screen
-  T.pay = streetFurnitureTemplate([
-    [boxOn(0.4, 0.03, 0.3, 0, 0, 0), K.pay],
-    [boxOn(0.28, 0.9, 0.2, 0, 0.03, 0), K.pay],
-    [boxOn(0.36, 0.5, 0.3, 0, 0.93, 0.02), K.pay],
-    [boxOn(0.42, 0.04, 0.38, 0, 1.43, 0.03), K.pay],
-    [boxOn(0.24, 0.15, 0.02, 0, 1.2, 0.175), K.payScreen, 1],   // the blank screen glows after dark
-    [boxOn(0.2, 0.1, 0.02, 0, 1.02, 0.175), K.payPlate],
-  ]);
-  T.payFar = streetFurnitureTemplate([[boxOn(0.36, 1.47, 0.3, 0, 0, 0), K.pay]]);
+  // pay places: slim pole meter or slant-top kiosk (src/street-signs.js)
+  T.pay = [0, 1].map((v) => streetFurnitureTemplate(payParts(v)));
+  T.payFar = [[0.17, 0.12, 0.75, 0.75], [0.35, 0.3, 0, 1.45]].map(([w, d, y, h]) => streetFurnitureTemplate([[boxOn(w, h, d, 0, y, 0), 0x1c1d1f]]));
   // steel bollard with a pale band and a domed top
   T.bollard = streetFurnitureTemplate([
     [cyl(0.105, 0.11, 0.68, 8, 0, 0, 0, true), K.bollard],
@@ -235,7 +228,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
       case 'hydrant': return [T.hydrant, T.hydrantFar];
       case 'bin': return [T.bin, T.binFar];
       case 'recycle': return [T.recycle, T.recycleFar];
-      case 'pay': return [T.pay, T.payFar];
+      case 'pay': return [T.pay[it.v & 1], T.payFar[it.v & 1]];
       case 'bollard': return [T.bollard, T.bollardFar];
       case 'news': return [T.news[it.v % T.news.length], T.newsFar[it.v % T.news.length]];
       case 'cabinet': return [T.cabinet[it.v & 1], T.cabinetFar[it.v & 1]];
