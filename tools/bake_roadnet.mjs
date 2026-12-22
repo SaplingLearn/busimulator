@@ -2384,7 +2384,7 @@ for (const [ni, list] of approachesOf) {
     for (let it = 0; it < 6; it++) {
       let moved = false;
       for (const { c, s: cs } of laneCross.get(li) ?? []) {
-        const want = c.w / 2 + STOP_BACK + (l.box ? 3.9 : 0), half = !c.walk ? c.rail.half + 1.5 : cs - want >= 0.3 ? want : c.w / 2 + 1.0; // (closer where the lane is short)
+        const want = c.w / 2 + STOP_BACK + (l.box ? 4.6 : 0), half = !c.walk ? c.rail.half + 1.5 : cs - want >= 0.3 ? want : c.w / 2 + 1.0; // (closer where the lane is short)
         if (cs + (c.walk ? c.w / 2 + 1.0 : half) > s && cs - half < s + 0.5) {
           // before the band; or, when the band covers the start of a short lane (it belongs to
           // the junction behind), just after it

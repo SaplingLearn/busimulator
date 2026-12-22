@@ -80,7 +80,7 @@ export function roadMarks(net, shape, at, data) {
     if (b.kind === 'path' || b.length < 0.8) continue;
     const m = pose(b, b.length / 2); if (at.chainage(m.x, m.z).d > 35) continue;
     const n = Math.max(1, Math.round(b.length / 0.5)), q = [];
-    for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
+    for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && (b.kind === 'track' || shape.layer(p.x, p.z) !== null) && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
     avenue.push({ b, n, q });
   }
   for (const [side, s0, s1] of data.GREEN) {
@@ -105,8 +105,10 @@ export function roadMarks(net, shape, at, data) {
     if (!l.box) continue;
     // (straight on from the stop line: the lane itself ends there)
     const p = pose(l, l.stop.s), w = l.width / 2 - 0.05, q = (r, f) => off(p, r, f);
-    field(SEA, q(-w, 0.45), q(-w, 3.75), q(w, 3.75), q(w, 0.45)); field(WHITE, q(-w, 3.75), q(-w, 4.05), q(w, 4.05), q(w, 3.75));
-    const [x, z] = q(0, 1.1); glyphs.push([GLYPHS.indexOf('bike'), r2(x), r2(z), r2(p.ux * 10) / 10, r2(p.uz * 10) / 10, WHITE]);
+    let d = 3.9; while (d > 1.9 && [-w, 0, w].some((r) => onWalk(...q(r, d + 0.3), 0.15))) d -= 0.1; // (up to the crossing, which lies askew)
+    if (d < 2.6) continue;
+    field(SEA, q(-w, 0.45), q(-w, d - 0.3), q(w, d - 0.3), q(w, 0.45)); field(WHITE, q(-w, d - 0.3), q(-w, d), q(w, d), q(w, d - 0.3));
+    const [x, z] = q(0, (d - 0.3 + 0.45 - 1.83) / 2); glyphs.push([GLYPHS.indexOf('bike'), r2(x), r2(z), r2(p.ux * 10) / 10, r2(p.uz * 10) / 10, WHITE]);
   }
   // ---- parking: stalls on the avenue, the accessible bays ---------------------------------------------
   const bays = [], slots = []; // every place on the avenue

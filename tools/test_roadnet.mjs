@@ -549,7 +549,7 @@ console.log('\n11. on the streets as drawn');
       const g = glyph(GLYPHS[k]);
       for (const [r, f] of [[-g.w / 2, 0], [g.w / 2, 0], [-g.w / 2, g.h], [g.w / 2, g.h]]) {
         const px = x - uz * r + ux * f, pz = z + ux * r + uz * f;
-        if (!G.street(px, pz) && !track(px, pz)) { off.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
+        if (G.layer(px, pz) === null && !track(px, pz)) { off.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
         if (net.crosswalks.some((c) => c.style !== 'none' && seg(px, pz, c.a, c.b) < c.width / 2 - 0.1)) { over.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
       }
       if (GLYPHS[k] !== 'tooth') for (let j = 0; j < i; j++) { const q = M.glyphs[j]; if (hyp(q[1] - x, q[2] - z) < 0.8 && GLYPHS[q[0]] !== 'tooth') twice.push(`${GLYPHS[k]} on ${GLYPHS[q[0]]} at ${where(x, z)}`); }
