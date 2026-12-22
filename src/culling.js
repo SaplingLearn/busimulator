@@ -277,8 +277,6 @@ export async function createCulling(ctx) {
       return !(T.occlusion && occ.enabled && occ.sphereHidden(x, y, z, r));
     },
     pointVisible(x, y, z, maxDist = Infinity) { return api.sphereVisible(x, y, z, 0, maxDist); },
-    /** A batch has more cells than before (chunks.js grow). */
-    refresh() { rebuild(); },
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
     manage(...roots) {
       let added = 0;

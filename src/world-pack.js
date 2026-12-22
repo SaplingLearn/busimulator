@@ -21,7 +21,7 @@ const full = (url) => new URL(url, location.href).href;
 export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(ATLAS_URL), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
 
 const cache = new Map();
-/** @param {'near' | 'far' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
+/** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
 export function loadPack(name) {
   if (!cache.has(name)) cache.set(name, ask({ url: full(`${DIR}${name}.bin`) }, `${name}.bin`));
   return cache.get(name);
@@ -31,11 +31,11 @@ export const dropPack = (name) => cache.set(name, Promise.resolve(null));
 
 const TABLES = ['box', 'near', 'far', 'occluder', 'tris', 'cellX', 'cellZ', 'outside', 'sub', 'main', 'shadow'];
 /** One batch of a pack, as ChunkedBatch.thaw() wants it. */
-export function frozenBatch({ arrays: A }, { key, name, attributes, indexed, count, kinds, later }) {
+export function frozenBatch({ arrays: A }, { key, name, attributes, indexed, count, kinds }) {
   const chunks = { count, kind: Array.from(A[`${key}/kind`], (k) => kinds[k]) };
   for (const t of TABLES) chunks[t] = A[`${key}/${t}`];
   return {
-    name, chunks, later, index: indexed ? A[`${key}.index`] : null, verts: A[`${key}.verts`], indices: A[`${key}.indices`],
+    name, chunks, index: indexed ? A[`${key}.index`] : null, verts: A[`${key}.verts`], indices: A[`${key}.indices`],
     attributes: Object.fromEntries(Object.entries(attributes).map(([k, a]) => [k, { ...a, array: A[`${key}.${k}`] }])),
   };
 }

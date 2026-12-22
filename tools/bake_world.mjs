@@ -6,7 +6,6 @@
 // and writes their results, cut into cells and ready for the graphics card:
 //   near.bin     the buildings' silhouettes, the flat ground, the trees, what the walls' numbers were
 //                worked out with (src/building-surface.js)
-//   far.bin      the silhouettes further than FIRST_RADIUS from the place where the player starts
 //   detail.bin   the buildings' detail tier
 //   atlas.png    the facade atlas, taken out of the glb
 // Format: src/pack.js. Read by src/world-pack.js, which falls back to the loaders when a file is missing.
@@ -19,14 +18,9 @@ import { decodeDetail, mergeBuildings } from '../src/buildings.js';
 import { freezeWalls, indexWalls, setSurfaceTables } from '../src/building-surface.js';
 import { buildGround } from '../src/ground.js';
 import { transitRailIds } from '../src/transit.js';
-import { ChunkedBatch } from '../src/chunks.js';
-import { SPAWN_LNGLAT } from '../src/collision.js';
-import { toWorld } from '../src/frame.js';
 import { encodePack } from '../src/pack.js';
 import { mergeTrees } from '../src/trees-merge.js';
 
-/** Metres. What stands further from the start may appear a moment later. */
-const FIRST_RADIUS = Number(process.env.R) || 350;
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const read = (f) => fs.readFileSync(path.join(PUBLIC, f));
 const inflate = (b) => new Uint8Array(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
@@ -77,9 +71,9 @@ function readGlb(b) {
 /** Boxes for the occlusion test, rounded outwards to 1/64 m: a third of the size. Empty ones stay inside out. */
 const outward = (sub) => sub.map((v, i) => (Number.isFinite(v) ? (i % 6 < 3 ? Math.floor(v * 64) : Math.ceil(v * 64)) / 64 : Math.sign(v) * 1e5));
 const chunkArrays = ['box', 'near', 'far', 'occluder', 'tris', 'cellX', 'cellZ', 'outside', 'sub', 'main', 'shadow'];
-function putBatch(f, material, key, arrays, { wide = false, room = null } = {}) { // room: the whole batch, this is its first part
-  const attributes = {}, base = f.base ?? 0, V = room ? room.verts.reduce((a, b) => a + b, 0) : 0;
-  if (f.index) arrays.push({ name: `${key}.index`, array: f.index, how: 'index', base, room: room?.index.length }); // first: the positions are guessed from it
+function putBatch(batch, key, arrays, { wide = false } = {}) {
+  const f = batch.freeze(), attributes = {};
+  if (f.index) arrays.push({ name: `${key}.index`, array: f.index, how: 'index' }); // first: the positions are guessed from it
   for (let [k, a] of Object.entries(f.attributes)) {
     if (k === 'normal' && !wide) { // four numbers, so that every vertex starts on four bytes
       const n = a.array.length / 3, four = new Int16Array(n * 4);
@@ -87,13 +81,13 @@ function putBatch(f, material, key, arrays, { wide = false, room = null } = {}) 
       a = { array: four, itemSize: 4, normalized: true };
     }
     attributes[k] = { itemSize: a.itemSize, normalized: a.normalized };
-    arrays.push({ name: `${key}.${k}`, array: a.array, k: a.itemSize, room: room ? V * a.itemSize : undefined, ...(k === 'position' ? { how: f.index ? 'guess' : 'bits', mesh: `${key}.index` } : k === 'uv' ? {} : { how: 'rows' }) });
+    arrays.push({ name: `${key}.${k}`, array: a.array, k: a.itemSize, ...(k === 'position' ? { how: f.index ? 'guess' : 'bits', mesh: `${key}.index` } : k === 'uv' ? {} : { how: 'rows' }) });
   }
   arrays.push({ name: `${key}.verts`, array: f.verts }, { name: `${key}.indices`, array: f.indices });
   for (const c of chunkArrays) arrays.push({ name: `${key}/${c}`, array: c === 'sub' ? outward(f.chunks.sub) : f.chunks[c], k: c === 'box' || c === 'sub' ? 6 : 1, ...(c === 'sub' ? { how: 'step', q: 64 } : {}) });
   const kinds = [...new Set(f.chunks.kind)];
   arrays.push({ name: `${key}/kind`, array: Uint8Array.from(f.chunks.kind, (k) => kinds.indexOf(k)) });
-  return { key, name: f.name, attributes, indexed: Boolean(f.index), count: f.chunks.count, kinds, material: material.userData.recipe ?? null, later: room ? room.chunks.count - f.chunks.count : 0 };
+  return { key, name: f.name, attributes, indexed: Boolean(f.index), count: f.chunks.count, kinds, material: batch.material.userData.recipe ?? null };
 }
 const pack = (out, name, meta, arrays) => fs.writeFileSync(path.join(out, name), zlib.gzipSync(encodePack(meta, arrays), { level: 9 }));
 
@@ -104,14 +98,7 @@ export function bakeWorld(out) {
   indexWalls(JSON.parse(read('data/building-footprints.json')));
   const { root, atlas, image } = readGlb(read('models/buildings-charles-river.glb'));
   const near = mergeBuildings(root, { chunked: true });
-  // the cells round the place where the player starts go first; the others follow in far.bin
-  const [sx, sz] = toWorld(...SPAWN_LNGLAT), far = [], farMeta = { buildings: [] };
-  const close = (b) => Math.hypot(Math.max(b[0] - sx, 0, sx - b[3]), Math.max(b[2] - sz, 0, sz - b[5])) < FIRST_RADIUS;
-  const arrays = [], meta = { stats: near.stats, buildings: near.group.children.map((b, i) => {
-    const whole = b.freeze(), [first, rest] = ChunkedBatch.split(whole, close);
-    farMeta.buildings.push(putBatch({ ...rest, base: first.verts.reduce((p, q) => p + q, 0) }, b.material, `b${i}`, far));
-    return putBatch(first, b.material, `b${i}`, arrays, { room: whole });
-  }) };
+  const arrays = [], meta = { stats: near.stats, buildings: near.group.children.map((b, i) => putBatch(b, `b${i}`, arrays)) };
   const walls = freezeWalls();
   meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis };
   arrays.push({ name: 'walls.grid', array: walls.grid });
@@ -122,7 +109,7 @@ export function bakeWorld(out) {
   const ground = buildGround(JSON.parse(read('data/ground.json')), JSON.parse(read('data/river.json')), { omitRails: transitRailIds });
   meta.groundStats = ground.stats;
   meta.ground = {};
-  for (const b of ground.group.children) if (b.freeze) meta.ground[b.name] = putBatch(b.freeze(), b.material, b.name, arrays, { wide: true });
+  for (const b of ground.group.children) if (b.freeze) meta.ground[b.name] = putBatch(b, b.name, arrays, { wide: true });
   // the trees' vertices are made by the worker, from the plan: check that it makes the same ones
   const { cells, units, trunkColor } = ground.group.getObjectByName('trees').userData.recipe;
   const order = Uint16Array.from(cells.flat()), counts = Uint16Array.from(cells, (c) => c.length);
@@ -140,14 +127,13 @@ export function bakeWorld(out) {
   meta.plan = Object.keys(ground.treePlan).filter((k) => ArrayBuffer.isView(ground.treePlan[k]));
   for (const k of meta.plan) arrays.push({ name: `plan.${k}`, array: ground.treePlan[k], k: k === 'color' ? 3 : 1 });
   pack(out, 'near.bin', meta, arrays);
-  pack(out, 'far.bin', farMeta, far);
   fs.writeFileSync(path.join(out, 'atlas.png'), image);
 
   // ---- the detail tier
   const fine = [], file = path.join(PUBLIC, 'models/buildings-charles-river-detail.bin');
   if (fs.existsSync(file)) {
     const had = walls.angles.length, d = mergeBuildings(decodeDetail(inflate(fs.readFileSync(file)), atlas), { chunked: true, materials: near.materials });
-    const fineMeta = { stats: d.stats, buildings: d.detail.map((b, i) => putBatch(b.freeze(), b.material, `d${i}`, fine)) };
+    const fineMeta = { stats: d.stats, buildings: d.detail.map((b, i) => putBatch(b, `d${i}`, fine)) };
     putAngles(freezeWalls().angles.slice(had), fine);
     pack(out, 'detail.bin', fineMeta, fine);
   }
