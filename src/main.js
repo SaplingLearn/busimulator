@@ -23,6 +23,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createBirds } from './birds.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -181,7 +182,8 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, streets, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const birds = createBirds(ctx, { places: people.places });
+const systems = { dayNight, culling, signals: ctx.signals, streets, markings, cityLights, traffic, people, treesLandscape, streetFurniture, birds };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -296,6 +298,7 @@ function tick(now) {
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
+  birds.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);

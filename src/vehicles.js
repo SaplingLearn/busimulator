@@ -157,7 +157,7 @@ attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute float iShape;
 uniform highp sampler2D uVData;
 attribute vec4 aCol; attribute vec4 aMat;
 #endif
-varying vec4 vCol; varying vec3 vLoc; varying vec3 vWorld; varying vec3 vSeed;
+centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade;`;
 const VERT_DATA = /* glsl */`
 #if defined(VEH_FAR)
@@ -196,7 +196,7 @@ const VERT_WORLD = /* glsl */`
 #endif`;
 
 const FRAG_PARS = /* glsl */`#include <common>
-varying vec4 vCol; varying vec3 vLoc; varying vec3 vWorld; varying vec3 vSeed;
+centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade;
 uniform float uNight; uniform float uBlink;
 uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis;
@@ -210,7 +210,7 @@ vec3 vehSky(vec3 r, float soft) {
   vec3 wall = skyHorizon * mix(mix(0.24, 0.36, vh(vec2(k, 9.0))), mix(0.24, 0.36, vh(vec2(k + 1.0, 9.0))), j) * vec3(1.0, 0.93, 0.86);
   float e = 0.05 + 0.3 * soft;
   vec3 col = mix(wall, sky, smoothstep(roof - e, roof + e, h));
-  col += uNight * vec3(1.0, 0.72, 0.42) * 0.9 * pow(max(0.0, cos(c * 3.1)), 24.0) * smoothstep(0.09 + soft * 0.2, 0.0, abs(h - 0.3));
+  col += uNight * vec3(1.0, 0.76, 0.5) * mix(0.42, 0.12, soft) * pow(max(0.0, cos(c * 3.1)), mix(60.0, 6.0, soft)) * smoothstep(0.05 + soft * 0.25, 0.0, abs(h - 0.3));
   return mix(skyHorizon * 0.17, col, smoothstep(-0.06 - soft * 0.4, 0.03 + soft * 0.4, h));
 }`;
 const FRAG_START = /* glsl */`

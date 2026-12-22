@@ -35,7 +35,7 @@ export const DRAW = {
   closeShare: 0.25,         // the close models: share of that again, but ...
   closeRange: [7, 15],      // ... between these (m), and never more than ...
   closeMost: 8,             // ... this many vehicles (the nearest in view)
-  fadeClose: 0.8, fadeNear: 0.9,  // a level starts to give way at this share of its distance
+  fadeClose: 0.91, fadeNear: 0.95,  // a level starts to give way at this share of its distance
   poolDistance: 170,        // headlight pools this near
   obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
