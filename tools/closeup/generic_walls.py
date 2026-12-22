@@ -934,7 +934,7 @@ def lenox_porch(h, v, ctx, span):
     u = (a + e) / 2
     q = glass_door(mesh, ctx, w, u, Y, .92, 2.05, style="half9", mat="kit_green", frame_mat=paint, off=22.0, hinged=True, kick=True, sill_mat="kit_oak")
     K.door_case(m, w, q, "plain", board, width=.11, d=.035)
-    lamp(m, ctx, w, u + .85, 2.2)
+    lamp(m, ctx, w, u + 1.06, 2.2)
 
 
 # ---- 141 Carlton Street -----------------------------------------------------------------------------
