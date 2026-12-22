@@ -191,14 +191,14 @@ export async function createSite() {
     for (let i = 0; i < p.n; i++) out.push({ x: p.x[i], z: p.z[i], h: p.pitYaw[i], pit: pit[p.pit[i]], half: p.pitHalf[i], trunk: p.girth[i] / 2, trunkH: p.trunkH[i], radius: p.radius[i], form: form[p.form[i]] });
     return out;
   });
-  const { createSignals } = await import('../../src/signals.js'), { HARDWARE } = await import('../../src/signal-hardware.js');
+  const { createSignals } = await import('../../src/signals.js'), { signalLayout, MAST, POST } = await import('../../src/signal-shapes.js');
   /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the
-   *  walk signals that stand alone, bikePosts, and the lists heads, pedHeads, bikeHeads of src/signals.js. */
+   *  walk and vehicle signals that stand alone, bikePosts, and the lists heads, pedHeads, bikeHeads of src/signals.js. */
   lazy(S, 'signals', () => {
-    const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), poles = [], by = new Map();
-    for (const h of g.heads) { const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`; let p = by.get(k); if (!p) { by.set(k, (p = { x: h.poleX, z: h.poleZ, h: facing(h.poleX - h.x, h.poleZ - h.z), height: HARDWARE.poleHeight, size: 0.2, heads: [] })); poles.push(p); } p.heads.push(h); }
-    const posts = g.pedHeads.filter((p) => !poles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
-    return { poles, posts, bikePosts: g.bikeHeads.map((b) => ({ x: b.x, z: b.z, h: b.heading, height: HARDWARE.bikePost, size: 0.1 })), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
+    const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), L = signalLayout(g), size = POST.r * 2;
+    const poles = L.masts.map((m) => ({ x: m.x, z: m.z, h: m.arms[0].h + Math.PI, height: MAST.height, size: MAST.r0 * 2, heads: m.arms.flatMap((a) => a.heads) }));
+    const post = (p) => ({ x: p.x, z: p.z, h: p.h, height: p.height, size });
+    return { poles, posts: L.posts.filter((p) => p.kind !== 'bike').map(post), bikePosts: L.posts.filter((p) => p.kind === 'bike').map(post), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
   });
   /** Where people cross: { x, z, h, width, crossing } at every kerb end of every walk crossing; h turns +z
    *  away from the road. S.net.crossings has the crossings themselves. */

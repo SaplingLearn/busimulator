@@ -469,7 +469,7 @@ console.log('\n11. on the streets as drawn');
     }
     check(!many.length && !bent.length, 'an approach has one mast, all its heads along one arm', `${by.size} approaches with an arm; ${show([...many, ...bent])}`);
     const lost = sig.list.filter((s) => !sig.heads.some((h) => h.signal === s.id)).map((s) => where(s.x, s.z));
-    check(lost.length <= 3, 'signals have their heads (three junctions at the east edge of the map have no sidewalk to stand on)', show(lost));
+    check(!lost.length, 'every signal has heads', show(lost));
   }
   // b. crosswalks and pads
   {
@@ -541,6 +541,25 @@ console.log('\n11. on the streets as drawn');
       for (let k = 0; k + 3 < r.length; k += 2) { const d = seg(x, z, [r[k], r[k + 1]], [r[k + 2], r[k + 3]]), m = hyp(r[k + 2] - r[k], r[k + 3] - r[k + 1]) || 1; if (d < best) { best = d; c = Math.abs(((r[k + 2] - r[k]) * (p[i + 2] - p[i]) + (r[k + 3] - r[k + 1]) * (p[i + 3] - p[i + 1])) / m / L); } }
       if (c < 0.8) n++; } return n > 0; });
     check(!deck.length, 'no paint of a road below a deck on it', show(deck.map(([, p]) => where(p[0], p[1]))));
+  }
+  // d2. arrows, words, bicycles, green paint, stalls (src/road-marks.js)
+  {
+    const { GLYPHS } = await import('../src/road-marks.js'), { glyph } = await import('../src/road-glyphs.js'), off = [], over = [], fld = [], twice = [];
+    const track = (x, z) => tracks.some(([a, b]) => seg(x, z, a, b) < 1.1), M = net.marks;
+    M.glyphs.forEach(([k, x, z, ux, uz], i) => {
+      const g = glyph(GLYPHS[k]);
+      for (const [r, f] of [[-g.w / 2, 0], [g.w / 2, 0], [-g.w / 2, g.h], [g.w / 2, g.h]]) {
+        const px = x - uz * r + ux * f, pz = z + ux * r + uz * f;
+        if (G.layer(px, pz) === null && !track(px, pz)) { off.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
+        if (net.crosswalks.some((c) => c.style !== 'none' && seg(px, pz, c.a, c.b) < c.width / 2 - 0.1)) { over.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
+      }
+      if (GLYPHS[k] !== 'tooth') for (let j = 0; j < i; j++) { const q = M.glyphs[j]; if (hyp(q[1] - x, q[2] - z) < 0.8 && GLYPHS[q[0]] !== 'tooth') twice.push(`${GLYPHS[k]} on ${GLYPHS[q[0]]} at ${where(x, z)}`); }
+    });
+    for (const [c, ...p] of M.fields) { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } x /= p.length / 2; z /= p.length / 2; if (!G.street(x, z) && !track(x, z) && G.at(x, z) !== 'drive') fld.push(`${c} at ${where(x, z)}`); }
+    check(M.glyphs.length > 600 && !off.length, 'arrows, words and bicycles lie wholly on the road or a track', `${M.glyphs.length}; ${show(off)}`);
+    check(!over.length, 'none of them on a crosswalk', show(over));
+    check(!twice.length, 'none on another', show(twice));
+    check(fld.length <= M.fields.length * 0.02, 'green paint, stalls and old paint lie on the road or a track', `${M.fields.length}; ${show(fld)}`);
   }
   // e. parked cars: every slot of every strip, for the widest and the longest car parked there
   {

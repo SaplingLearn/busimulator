@@ -141,8 +141,12 @@ handles, wipers, wheels, blank plates 110. `cars_wear` dirt, dents, colours 111.
 115 and on: one job for each block and side of the street, from the stretch studies: set every part right
 for that block, then walk it with the robot and a camera.
 
-## Who has what (22 December, evening)
+## Who has what (22 December, late evening)
 
-Kit and close tier: done. H (trees): crew `trees`. K (surfaces): crew `look`, branch realism/surfaces. L (markings) and the
-places of A: crew `network`. O, and B14 of the audit: crew `river`. P: crew `vehicles`. G (covers): crew `tier`.
-D and E (furniture): crew `furniture`. Next in line: A with B and C, F with M, I with J, N, then Q.
+First of all: **true street widths** from the city's kerb lines (crew `core`; section 1 of kenmore.md, baystate.md, south.md,
+service.md). Everything at a kerb moves with them, so parts take their places from kerbs, lanes and records, never from typed
+numbers.
+
+A and L (signals, markings): `network`. B and C (lamps, signs): `records`. D and E (furniture): `furniture`. G (covers): `tier`.
+H (trees): `trees`. K (surfaces): `look`, branch realism/surfaces. O, and B14 of the audit: `river`. P: `vehicles`.
+Review and joining: `merge`, branch realism/streets-next. Next in line: F with M, I with J, N, then Q.

@@ -148,16 +148,25 @@ function buildTemplates() {
     [boxOn(0.47, 0.03, 0.4, 0, 0.9, 0), c],
   ]));
   T.newsFar = K.news.map((c) => streetFurnitureTemplate([[boxOn(0.45, 0.93, 0.38, 0, 0, 0), c]]));
-  // signal / utility cabinet, head high (READ), grey or stainless (READ): plinth, body, roof lip,
-  // door panel, louvre
+  // signal / utility cabinet, head high (READ), grey or stainless (READ): pad, body, a roof that falls to
+  // the back and hangs over the front, one full door, louvres under the roof edge and low in the door.
+  // tools/streets/parts/control_cabinets.mjs lays the close-up pieces 3 to 6 mm outside these faces.
+  const cabinetRoof = () => new THREE.ExtrudeGeometry( // drawn as (-z, y), then turned to lie along x
+    new THREE.Shape([[0.28, 1.46], [-0.262, 1.5], [-0.31, 1.535], [-0.31, 1.6], [0.28, 1.51]].map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth: 0.98, bevelEnabled: false }).translate(0, 0, -0.49).rotateY(Math.PI / 2);
   T.cabinet = [0, 1].map((i) => streetFurnitureTemplate([
-    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
-    [boxOn(0.9, 1.45, 0.52, 0, 0.12, 0), K.cabinet[i]],
-    [boxOn(0.96, 0.05, 0.58, 0, 1.57, 0), K.cabinet[i]],
-    [boxOn(0.78, 1.22, 0.02, 0, 0.24, 0.265), K.cabinetDoor[i]],
-    [boxOn(0.5, 0.12, 0.02, 0, 0.32, 0.28), K.louvre],
+    [boxOn(0.98, 0.11, 0.6, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.395, 0.52, 0, 0.11, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+    [boxOn(0.8, 1.22, 0.02, 0, 0.17, 0.26), K.cabinetDoor[i]],
+    [boxOn(0.5, 0.14, 0.02, 0, 0.26, 0.27), K.louvre],
+    [boxOn(0.74, 0.06, 0.01, 0, 1.415, 0.259), K.louvre],
   ]));
-  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([[boxOn(0.92, 1.6, 0.54, 0, 0, 0), K.cabinet[i]]]));
+  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([
+    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.37, 0.54, 0, 0.12, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+  ]));
   // collection post box (no marks): legs, body, rounded top, a dark pull-down slot
   const hood = new THREE.CylinderGeometry(0.25, 0.25, 0.5, 8, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, 0.9, 0);
   T.postbox = streetFurnitureTemplate([
