@@ -27,6 +27,7 @@ PLAIN = {
     "generic_roofs_red_paint": (140, 40, 34),       # the boathouse's trim, ESTIMATE from "red"
     "generic_roofs_curb": (92, 94, 96),             # steel rails and curbs under plant
     "generic_roofs_gap": (92, 77, 40),              # between two shingles: their yellow in shade
+    "generic_roofs_new_brick": (138, 74, 60),       # the later brick in a window that was stopped up
 }
 
 A25, A19, AUD, W53 = "way/29588011", "way/29792470", "way/29680834", "way/29793580"
@@ -341,15 +342,16 @@ def services(mesh, ctx, b, f, tag, clear=(), low=True, gas=True):
                 K.dryer_vent(m, f.w, a + .2 + r.random() * (c - a - .4), s.y0 + r.choice((.55, 2.35)), r.choice(("kit_white", "kit_grey")), effort=1)
 
 
-def base_and_course(mesh, ctx, faces, ys, gaps, base="blk_granite", trim="trim_stone", course=True, top=.44):
+def base_and_course(mesh, ctx, faces, ys, gaps, base="blk_granite", trim="trim_stone", course=None, top=.44):
     """The generic code's granite and stone bands replaced by a water table and a moulded string course,
     on the detail tier: a sweep costs no more than they did. Both stop at the gaps, and at a party
-    wall that stands in the open, so their ends are shut."""
+    wall that stands in the open, so their ends are shut. course: the faces with a string course, if
+    not all of them."""
     K.clear_bands(mesh, ctx, faces, -1, ys[1] + .35)
     for line, closed in lines_between(faces, gaps):
         K.sweep(mesh.detail, line, [(.07, -.2), (.07, top - .14), (.1, top - .12), (.1, top - .06), (0, top)], base, ends=True, closed=closed)
-    if course:
-        for line, closed in K.runs(faces):
+    if course or course is None:
+        for line, closed in K.runs(faces if course is None else course):
             K.sweep(mesh.detail, line, K.string_profile(.24, .09, 1), trim, ys[1] - .12, ends=True, closed=closed)
 
 
@@ -687,7 +689,7 @@ def aberdeen_25(mesh, b, ctx, vols):
     clear = back_of_house(mesh, b, ctx, v, rear, "25rear")
     dress_windows(mesh, ctx, b, [rear], efforts=(2, 1, 1), far=0, cool=.2, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
     base_and_course(mesh, ctx, [front], ys, [(w, u - hw - .3, u + hw + .3)])
-    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=False)
+    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=())
     # the top: dentils under the bed moulding on the street front, a plain brick parapet at the back
     e = next(e for e in v.top_edges if e["cornice"])
     soffit = e["top"] - e["ch"]
@@ -695,7 +697,9 @@ def aberdeen_25(mesh, b, ctx, vols):
     K.dentils(m, front.w, soffit - .26, "trim_stone", h=.1, width=.075, d=.06, pitch=.15, out=.05, effort=1)
     K.sweep(m, front.w, K.string_profile(.12, .05, 1), "trim_stone", soffit - .78)
     side = party_walls(v, 8)
-    open_party_wall(mesh, v, min(side, key=lambda w: w.n[1]))          # to the south: the map has a house there, the model none
+    south = min(side, key=lambda w: w.n[1])                            # the map has a house there, the model none
+    bare = open_party_wall(mesh, v, south)
+    bare_side(mesh, b, bare, ys, v.top_edges[-1]["top"] - v.top_edges[-1]["ch"], [v.top_edges[-1]["deep"] + south.L * t for t in (.27, .7)])
     finish_edges(mesh, b, v)
     chimneys(mesh, v, front.storeys[0].brick(), [(w, w.L * t, .5) for w in side for t in (.27, .7)])
 
@@ -719,23 +723,51 @@ def open_party_wall(mesh, v, w):
     mesh.face(e["trim"], [(x, top, -n) for x, n in (w.at(-e["lip"], e["lip"]), w.at(w.L, e["lip"]), back.at(w.L), back.at(-e["lip"]))])
     mesh.wall("wall_brick", back.b, back.a, y, top)
     v.top_edges.append({**e, "a": w.a, "b": w.b, "ends": (0, 0), "party": (0, 0), "done": False})
+    return w
 
 
-def back_of_house(mesh, b, ctx, v, f, tag, door=True, cellar=True):
-    """A rear wall of flats: a steel door with its lamp in place of one window, a drain at one end, meters."""
+def bare_side(mesh, b, w, ys, top, flues):
+    """What shows on such a wall: the breasts under its chimneys, half a brick proud, windows bricked up long
+    ago, the tie plates of the floors, cement along its foot. The parts are the contract's for bare party
+    walls, their places an ESTIMATE. flues: the chimneys' places along w."""
+    m, r = mesh.close, K.rng(b, "bare")
+    old, new = "wall_brick", "generic_roofs_new_brick"
+    half, taken = .66, [(u - .66, u + .66) for u in flues]
+    for u in flues:
+        w.bracket(mesh, old, [(0, -.2), (.11, -.2), (.11, top - .34), (0, top - .12)], u - half, u + half)
+    for a, c in w.spans(taken):
+        K.sweep(m, w.part(a, c), [(.02, -.2), (.02, .5), (0, .54)], "trim_concrete", ends=False)
+    free = w.spans([(a - .35, c + .35) for a, c in taken], .5, w.L - .5, 1.6)
+    for i, (a, c) in enumerate(free):
+        for k in range(1, len(ys) - 1):                    # a window or two in each column between them
+            if (i + k) % 3 == 2 and i:
+                continue
+            u, h = a + (c - a) * (.36 if i % 2 else .6), min(1.7, ys[k + 1] - ys[k] - 1.35)
+            q = K.Rect(u - .45, u + .45, ys[k] + .85, ys[k] + .85 + h)
+            K.bricked_up(m, w, q, new, effort=2 if k < 2 else 1)
+            K.head(m, w, q, "segmental", old, h=.22, d=.02, rise=.14, fill=new, effort=1)
+        for y in ys[1:-1]:
+            n = max(1, round((c - a) / 2.6))
+            for j in range(n):
+                K.anchor_plate(m, w, a + (c - a) * (j + .5) / n, y - .1, effort=1)
+    for (a, c), y in zip(free, (ys[1] - .75, ys[2] - .75, ys[1] - .75)):
+        K.dryer_vent(m, w, a + .3 + .4 * r.random(), y, r.choice(("kit_white", "kit_grey")), effort=1)
+
+
+def back_of_house(mesh, b, ctx, v, f, tag, reveal=None):
+    """A rear wall of flats: a steel door with its lamp in place of one window, a drain at one end, meters.
+    reveal: what lines the door's opening, if not the wall's brick."""
     m, w = mesh.close, f.w
     y_roof = v.top_edges[0]["y_roof"]
-    clear = []
-    if door:
-        rs = f.storeys[0].windows
-        r0 = rs[-2] if len(rs) > 2 else rs[-1]
-        u = r0.u
-        make_way(mesh, ctx, f, u - .3, u + .3)
-        r = way_in(mesh, ctx, w, u, .14, .16, f.storeys[0].brick(), width=.91, style="vision", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
-        K.head(m, w, r, "soldier", f.storeys[0].brick(), .22, effort=2)
-        door_step(mesh, w, r.u0 - .25, r.u1 + .25, out=.4)
-        pack_lamp(mesh, ctx, w, u, r.y1 + .5)
-        clear.append((r.u0 - .3, r.u1 + .3))
+    rs = f.storeys[0].windows
+    r0 = rs[-2] if len(rs) > 2 else rs[-1]
+    u = r0.u
+    make_way(mesh, ctx, f, u - .3, u + .3)
+    r = way_in(mesh, ctx, w, u, .14, .16, reveal or f.storeys[0].brick(), width=.91, style="vision", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
+    K.head(m, w, r, "soldier", f.storeys[0].brick(), .22, effort=2)
+    door_step(mesh, w, r.u0 - .25, r.u1 + .25, out=.4)
+    pack_lamp(mesh, ctx, w, u, r.y1 + .5)
+    clear = [(r.u0 - .3, r.u1 + .3)]
     piers = wide_piers(f.storeys[0], .3, .2, .3)
     a, c = piers[0]
     u = a + .25
@@ -748,8 +780,9 @@ def back_of_house(mesh, b, ctx, v, f, tag, door=True, cellar=True):
 def aberdeen_19(mesh, b, ctx, vols):
     """19 and 21 Aberdeen St: buff brick, two plain doors in one stone case."""
     v, m = vols[0], mesh.close
-    faces = [f for f in start(mesh, b, ctx, vols) if f.w.L < 18]
-    front, rear = faces[0], faces[1]
+    faces = start(mesh, b, ctx, vols, .7)
+    north = max(faces, key=lambda f: f.w.L)            # a house stands close to it on the map; the model has none, so it is in full view
+    front, rear = (f for f in faces if f is not north)
     ys = front.ys
     f, u, _ = old_door_out(mesh, ctx, v, faces)
     w = f.w
@@ -774,11 +807,13 @@ def aberdeen_19(mesh, b, ctx, vols):
     dress_windows(mesh, ctx, b, [front], mat=dark, lights=(2, 1), head_kind="flat", head_h=.24, head_d=.065, sill_d=.09)
     clear = back_of_house(mesh, b, ctx, v, rear, "19rear")
     dress_windows(mesh, ctx, b, [rear], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=0, cool=.2, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
-    base_and_course(mesh, ctx, [front], ys, [(w, a - .2, c + .2)])
-    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=False)
+    dress_windows(mesh, ctx, b, [north], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=1, cool=.1, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
+    base_and_course(mesh, ctx, [front, rear, north], ys, [(w, a - .2, c + .2), (rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=[front, north])
+    x = (north.storeys[0].piers()[2][0] + north.storeys[0].piers()[2][1]) / 2
+    drain(m, north.w, x, v.top_edges[0]["y_roof"], over=[(ys[1] - .12, ys[1] + .12, .1)], effort=1)
+    services(mesh, ctx, b, north, "19north", [(x - .3, x + .3)], low=False)
     finish_edges(mesh, b, v)
-    north = max((K.Wall(e["a"], e["b"]) for e in v.top_edges), key=lambda w: w.n[1])
-    chimneys(mesh, v, front.storeys[0].brick(), [(north, north.L * t, .75) for t in (.3, .68)])
+    chimneys(mesh, v, front.storeys[0].brick(), [(north.w, north.w.L * t, .75) for t in (.3, .68)])
 
 
 AUD_NUMBERS = ("514", "516", "518", "520", "522")    # the five addresses are published, their order here is an ESTIMATE
@@ -962,7 +997,7 @@ def bay_state_rear(mesh, b, ctx, vols):
     low.windows[:] = door                                 # the door takes the place of this one; the others keep what the row type gave them
     K.clear_windows(mesh, ctx, rear)
     low.windows[:] = sorted(door + barred, key=lambda r: r.u)
-    clear = back_of_house(mesh, b, ctx, v, f, "72rear")
+    clear = back_of_house(mesh, b, ctx, v, f, "72rear", reveal="kit_grey")          # the wall is stone below, brick above: the steel frame goes through
     low.windows[:] = []
     dress_windows(mesh, ctx, b, rear, efforts=(2, 2, 1), far=0, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
     K.take(mesh, ctx, lambda mat, pts: mat == "east_ac" and -.1 < K.on(f.w, pts)[0] and K.on(f.w, pts)[1] < f.w.L + .1
