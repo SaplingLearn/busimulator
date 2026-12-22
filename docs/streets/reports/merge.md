@@ -6,10 +6,11 @@ page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to 
 
 | # | Branch | In at | State |
 |---|---|---|---|
-| 1 | `realism/city-records` | c2e0db2 | **in**. The crew has pushed more since (e71e680): second round |
+| 1 | `realism/city-records` | c2e0db2 | **in** |
 | 2 | `realism/streets-core` | cdb5a15 | **in** |
-| 3 | `realism/network` | 77dff46 | **in**. The crew has pushed more since (bb8d034): second round |
-| 4 | `realism/robot-walker` | 07ca392 | **merged but UNFINISHED and untested**, see below. The last tested commit is 3dc7bac |
+| 3 | `realism/network` | 77dff46 | **in** |
+| 4 | `realism/robot-walker` | 91b2652 | **in** |
+| | second rounds of core, network, city-records | d4690ef, 1837517, 0055cdb | **in** |
 | 5 | vehicles, river-bridges, faster, trees, streets-tier, furniture, surfaces | | waiting: no reports yet |
 
 Never merged: `realism/look-test`, `realism/streets-audit`, `realism/cas_hayden`.
@@ -81,37 +82,34 @@ A6, A7, A8, A12, B1, B3, B4, B6, B8, B12, B26. Not looked at: B13, B15, B30, B31
 
 Pictures: [merge-03.jpg](merge-03.jpg).
 
-## 4. robot-walker (07ca392): unfinished
+## 4. robot-walker (91b2652)
 
-The crews were put on hold in the middle of this merge. **3dc7bac is the last commit on which everything passed.** The merge
-on top of it has not been built, and of the tests only the robot's quick run was made, which FAILED on one fault. The crew
-had not written a report, and its branch was read only in part (not `drawn.mjs`, `static.mjs`, `walk.mjs`, `report.mjs`).
+Finished: records and streets baked again after the mend in `treeFree()`, and the robot's one worst fault is gone. How its conflicts were
+settled: network's masts, posts and parking strips; the robot's `onPath` check of parked cars; each kerb and fence run also in `solid`;
+recorded sign posts stop the player.
 
-How the conflicts were settled:
+## 5. Second rounds of core (d4690ef), network (1837517) and city-records (0055cdb)
 
-- `src/signal-hardware.js`, `src/traffic.js`: network's version (masts and posts from `layout`, parking strips from the bake). The
-  robot's `onPath` check of parked cars is kept. `snapPoles` is gone, so `street-solids.js` no longer calls it.
-- `src/trees-landscape.js`: network's kerb and fence runs, each fence also pushed to `solid`.
-- `src/street-solids.js`: recorded sign posts stop the player too. `src/main.js`: solids are added after the close tier.
-- `tools/robot/world.mjs`: builds the street as `main.js` does (records, surface, kerbs).
-- `collision-glb-segments.bin` was baked again: 11,799 segments, 62 openings.
+- Core: `src/street-kerbs.js` stays the one file for kerbs, with core's yellow for the warning panels. The cut at tram crossings is this
+  branch's. The fence rule and the kerb rule of lawns are apart now (`kerbHere`, `edgeHere` in `src/trees-landscape.js`).
+- Network: all paint lies on the level under it, on the road or on a raised track. 41 signals here against 48 on its branch: the others were
+  guesses by street class with no public record near them.
+- City-records: lamps by kind. The robot looked for the old lamp meshes and called 144 new posts invisible walls; it sees the new ones.
 
-The robot's quick run took 36 s: 676 places, 264 explained. The worst kind, once: a parked bike inside a recorded tree at
-1001.7, 143.6 (`node tools/robot.mjs --replay bike:24:1`). Open besides: 143 walk-through (79 of them trees, probably low crowns of
-lawn trees, not looked at), 130 high steps (0.24 m), 72 crossings without a ramp, 5 stuck.
+## 6. True street widths
 
-The mend begun: `treeFree()` in `src/people-places.js` keeps benches, hoops and lawn sitters off the trunks. It was interrupted: nothing
-was run after it, and it is not known whether `street-records.json` was baked before or after it.
+`tools/true_widths.mjs`: every street except Commonwealth Avenue is cut square each 3 m and measured between the city's kerb lines. About 180
+streets, 15.8 km, most of them wider than before. Bay State Road 5.3 to 11.0 m, Beacon at Raleigh 8.6 to 14.6, Granby 8.6 to 12.2. Cummington,
+Hinsdale, Blandford and the river end of Granby are streets with kerbs and sidewalks. The middle line moves between the kerbs too, up to 4 m,
+and lanes, walks, crossings and junctions follow (`tools/bake_roadnet.mjs`, "middle lines"). Rows of parked cars on both kerbs: 5.1 km of
+street, before 0.1. Compared with the tables in the studies for a dozen streets: they agree, Deerfield north of Bay State is a little narrow
+(10.4 for 10.5 to 11.2).
 
-Next: `npm run records`, `npm run streets`, `npm run build`, `npm test`, then pictures and the cost table.
+Mended with it in `src/surface.js`: hairs of sidewalk at bending corners, driveway aprons that cut a walkers' ramp, crossings that end well
+behind the kerb. 580 of 615 crossings have no kerb in the way.
 
-After that, in this order (the orchestrator's plan):
-
-1. Core's newer commits. Keep THIS branch's block for rail crossings in `src/surface.js`: core confirms its own is a slip. Core's
-   `src/kerbs.js` and this branch's `src/street-kerbs.js` are the same file, core's with a later panel colour: keep one.
-2. vehicles, faster, river-bridges, trees.
-3. The true street widths from the city's kerb lines, then all places baked again.
-4. The detail parts: covers, furniture, signals, markings, lamps and signs (`lamps_signs.md` on city-records, with its merge notes), surfaces.
+Left alone: Commonwealth Avenue, streets without city kerb lines (Brookline, Cambridge), sidewalk width (still 2.4 m, then paving to the
+walls) and kerb height (one number).
 
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 
