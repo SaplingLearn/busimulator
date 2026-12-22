@@ -135,6 +135,9 @@ from a hash of the id gives way to any published description. The area's owner a
 | CILSE, 96-100 Cummington Mall | Main doors on the walls that the inside dossier science.md gives (CILSE: the west wall) |
 | Rooms that are closed | Never named in code, comments or commit messages |
 | Marsh Chapel | Full-height side walls with four tall windows a side, no aisles, low roof (inside dossier chapel_cas.md, fit B); the river door stays shut |
+| Marsh Chapel, side windows | Where the published side photograph puts them, the first one in the first bay behind the front: about 5.15, 10.55, 15.95 and 21.35 m from the front (ESTIMATE), heads near 10.1 m as in the published section. The chapel_theology builder looks at the photograph and the section first and measures again; both sides alike. The places built before (9.5 to 24.0) only repeated the old seven bays. Roof, eave and front stay. The inside follows the outside |
+| 704, 718 and 728 Commonwealth | Heights by the map's own addresses: 16.5, 17.7, and by storeys at 728 |
+| CILSE, Babcock Tower (way/1282655709), way/1188211556 | A main door must open on to clear ground: at CILSE and Babcock Tower the generic one opens into the building's own podium; at way/1188211556 a window bar crosses it. Their areas put it right |
 | Hayden and Tsai | Three pointed doorways side by side on the hall's axis (u 42.2, 45.5, 48.8) with narrower bays; the east door stays as the second one |
 | School of Theology | Main door near the plaza (u 80.0); west door at v 12.65 without steps |
 | Stone Science | The squat arched top windows and the row below are one library storey, 5.4 m high, under joined glass |
