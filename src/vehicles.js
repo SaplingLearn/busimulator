@@ -728,10 +728,11 @@ export function createVehicleBatch(uniforms, capacity) {
     mesh, tris,
     begin() { n = 0; nearN = 0; triCount = 0; },
     /** g: geometry slot; paint, band: THREE.Color; brake as iBrake; bits: variant bits; sz: length scale. */
-    put(g, x, z, h, paint, brake, band, bits, sz = 1) {
+    put(g, x, z, h, paint, brake, band, bits, sz = 1, y = 0, pitch = 0) {
       if (n >= capacity) return false;
       const k = n++, c = Math.cos(h), s = Math.sin(h);
-      m4.set(c, 0, s * sz, x, 0, 1, 0, 0, -s, 0, c * sz, z, 0, 0, 0, 1);
+      const cp = pitch === 0 ? 1 : Math.cos(pitch), sp = pitch === 0 ? 0 : Math.sin(pitch); // nose (-z) up by `pitch`
+      m4.set(c, s * sp, s * cp * sz, x, 0, cp, -sp * sz, y, -s, c * sp, c * cp * sz, z, 0, 0, 0, 1);
       mesh.setMatrixAt(k, m4);
       if (geoOf[k] !== g) { mesh.setGeometryIdAt(k, ids[g]); geoOf[k] = g; }
       if (!shown[k]) { mesh.setVisibleAt(k, true); shown[k] = 1; }
@@ -765,6 +766,8 @@ export function createPoolMesh(capacity) {
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // x, z, heading, brake
   const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, front offset, gain
+  const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // height of the road
+  iY.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iY', iY);
   iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('iA', iA); g.setAttribute('iB', iB);
   g.instanceCount = 0;
@@ -774,6 +777,7 @@ export function createPoolMesh(capacity) {
 attribute float aKind;
 attribute vec4 iA;
 attribute vec4 iB;
+attribute float iY;
 uniform float uNight;
 varying vec2 vUv;
 varying vec3 vCol;
@@ -794,7 +798,7 @@ void main() {
     p = iA.xy + fwd * along + right * position.x * iB.y * 1.05;
     vCol = vec3(1.0, 0.08, 0.04) * (0.12 + 0.3 * iA.w) * uNight * iB.w;
   }
-  vec4 mvPosition = modelViewMatrix * vec4(p.x, 0.17, p.y, 1.0);
+  vec4 mvPosition = modelViewMatrix * vec4(p.x, iY + 0.17, p.y, 1.0);
   gl_Position = uNight < 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`,
@@ -823,5 +827,5 @@ void main() {
   mesh.name = 'traffic-pools';
   mesh.renderOrder = 2;
   mesh.userData.noShadow = true;
-  return { mesh, iA, iB, geometry: g, material: mat };
+  return { mesh, iA, iB, iY, geometry: g, material: mat };
 }

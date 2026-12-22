@@ -469,7 +469,8 @@ export function buildFlat(data, river, omitRails = null) {
   const pathColor = (p) => (p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
   const pathRank = { c: 0, s: 1 };
   const groundPaths = [], raisedPaths = [];
-  for (const p of data.paths ?? []) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
+  // `deck`: drawn as a real structure by src/streets/bridges.js
+  for (const p of data.paths ?? []) if (!p.deck) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
   groundPaths.sort((p, q) => (pathRank[p.k] ?? 2) - (pathRank[q.k] ?? 2));
   {
     const caps = new Map(), done = new Map();
@@ -491,7 +492,7 @@ export function buildFlat(data, river, omitRails = null) {
   const minLayer = Math.min(...layers);
   for (const L of [...layers].sort((p, q) => p - q)) {
     const lift = (L - minLayer) * ROAD_LAYER_STEP;
-    const roads = (data.roads ?? []).filter((r) => layerOf(r) === L);
+    const roads = (data.roads ?? []).filter((r) => layerOf(r) === L && !r.deck);
     roads.sort((p, q) => (ROAD_RANK[p.k] ?? 2) - (ROAD_RANK[q.k] ?? 2));
 
     const caps = new Map();
@@ -519,7 +520,7 @@ export function buildFlat(data, river, omitRails = null) {
     b.flushCaps(caps, Y.road + lift, cur, 10, done);
 
     for (const [i, r] of (data.rails ?? []).entries()) {
-      if (layerOf(r) !== L || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
+      if (layerOf(r) !== L || r.deck || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
       b.ribbon(r.pts, r.w / 2, r.w / 2, Y.rail + lift, col.railBed, caps, 6);
       if (O.railTies) b.dashes(r.pts, r.w / 2 - 0.3, Y.rail + lift + 0.002, col.railTie, 0.35, 1.05);
     }
@@ -639,6 +640,7 @@ function buildTrees(data) {
 export function buildGround(data, river = null, options = {}) {
   const group = new THREE.Group();
   group.name = 'ground';
+  options.prepare?.(data); // e.g. marks the ways that are drawn elsewhere (src/streets/decks.js)
   const O = GROUND_OPTIONS;
 
   const builder = buildFlat(data, river, options.omitRails?.(data) ?? null);

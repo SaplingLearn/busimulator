@@ -21,6 +21,7 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createRiverBridges, markDecks } from './streets/river-bridges.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -137,11 +138,12 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
+const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds, prepare: markDecks }), loadCollision(), loadProps()]);
 const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
 scene.add(ground.group, buildings.group, props.group, transit.group);
 collision.setBounds(ground.bounds);
 collision.addWalls(transit.walls, 'transit');
+const riverBridges = await createRiverBridges({ scene, ground, collision }); // raised ways, water, parkway (src/streets/)
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
@@ -158,6 +160,7 @@ const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
   ground, buildings, props, collision, transit, player,
+  decks: riverBridges.decks,
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
@@ -167,16 +170,19 @@ const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
+riverBridges.bindSky(dayNight.sky.material.uniforms); // and the water
 const culling = await createCulling(ctx);
 ctx.roadnet = await loadRoadnet(ctx);
 ctx.signals = createSignals(ctx);
 const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
+ctx.cityLights = cityLights;
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+riverBridges.attach(ctx);
+const systems = { riverBridges, dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -286,6 +292,7 @@ function tick(now) {
   markings.update(dt, ctx);
   cityLights.update(dt, ctx);
   transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  riverBridges.update(dt, ctx);
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   treesLandscape.update(dt, ctx);

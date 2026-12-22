@@ -453,6 +453,7 @@ export async function createCityLights(ctx) {
       placed.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
     }
   }
+  ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);
@@ -494,7 +495,7 @@ export async function createCityLights(ctx) {
     const ken = kind === KIND_MAIN && L.x >= S.kenmoreX;
     lampKen[i] = ken ? 1 : 0;
     const H = kind === KIND_PATH ? P.height : S.height * sc - (ken ? kenDrop : 0);
-    const y0 = 0.03 * Math.max(0, L.layer);
+    const y0 = L.y ?? 0.03 * Math.max(0, L.layer);
     lamps[i * 4] = L.x; lamps[i * 4 + 1] = L.z; lamps[i * 4 + 2] = H; lamps[i * 4 + 3] = kind;
     lampDirs[i * 2] = L.dx; lampDirs[i * 2 + 1] = L.dz;
     lampY0[i] = y0;
@@ -746,7 +747,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampDirs, banners, group,
+    lamps, lampDirs, banners, group, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

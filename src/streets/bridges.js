@@ -35,6 +35,7 @@ export function buildBridges(D, K) {
     D.edges(l, (i, sd, a, b, w) => { if (sd !== side) return; const len = b.s - a.s; while (acc < len) { const p = D.station(l, a.s + acc); fn(p, w(p)); acc += every; } acc -= len; });
   };
 
+  const colourOf = (l) => (l.id.startsWith('bu-') ? C.iron : 0x5d6f68);
   for (const l of D.legs) ({ bridge, flyover, rail, footbridge: foot, landing: foot, footramp: foot, stair })[l.kind](l);
   piers();
 
@@ -257,7 +258,6 @@ export function buildBridges(D, K) {
     });
     if (l.endRail) { const p = l.st[l.st.length - 1], A = pt(p, -p.l, 0), B = pt(p, p.r, 0), y = (q, h) => [q[0], p.y + h, q[2]]; set('mid', FIN.steel, col); for (const h of [0.1, 0.92, tall]) K.beam(y(A, h), y(B, h), 0.05, 0.05); K.fin = FIN.bars; K.sheet(y(A, 0.1), y(B, 0.1), y(B, 0.92), y(A, 0.92)); }
   }
-  const colourOf = (l) => (l.id.startsWith('bu-') ? C.iron : 0x5d6f68);
   function foot(l) {
     const iron = l.id.startsWith('bu-');
     for (let i = 0; i + 1 < l.st.length; i++) {
@@ -266,12 +266,12 @@ export function buildBridges(D, K) {
       if (open) { set('main', FIN.steel, colourOf(l)); const t = l.thick; strip(a, b, (p) => [[-p.l, p.y - t], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, p.y - t]]); set('main', FIN.concrete, C.concreteDark); strip(a, b, (p) => [[p.r, p.y - 0.2], [-p.l, p.y - 0.2]]); }
       else { set('main', FIN.concrete, C.concrete); strip(a, b, (p) => [[-p.l, -0.2], [-p.l, p.y]]); strip(a, b, (p) => [[p.r, p.y], [p.r, -0.2]]); }
     }
-    for (const [k, p] of [l.st[0], l.st[l.st.length - 1]].entries()) { const lo = isOpen(l, p.s) || iron ? p.y - l.thick : -0.2; set('main', FIN.concrete, C.concrete); const A = pt(p, -p.l, lo), B = pt(p, p.r, lo), U = pt(p, p.r, p.y), V = pt(p, -p.l, p.y); if (k) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+    for (const [k, p] of [l.st[0], l.st[l.st.length - 1]].entries()) { const lo = D.isOpen(l, p.s) || iron ? p.y - l.thick : -0.2; set('main', FIN.concrete, C.concrete); const A = pt(p, -p.l, lo), B = pt(p, p.r, lo), U = pt(p, p.r, p.y), V = pt(p, -p.l, p.y); if (k) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
     if (iron) for (const e of [-1, 1]) for (const p of [l.st[0], l.st[l.st.length - 1]]) { set('mid', FIN.steel, C.iron); K.beam(pt(p, e * (p.l - 0.1), -0.1), pt(p, e * (p.l - 0.1), p.y), 0.14, 0.14); }
     railing(l, colourOf(l));
   }
   function stair(l) {
-    const iron = l.id.startsWith('bu-'), a = l.st[0], b = l.st[l.st.length - 1], H = b.y - a.y, n = Math.max(2, Math.round(H / 0.172)), open = isOpen(l, l.length / 2) || iron, w = a.l;
+    const iron = l.id.startsWith('bu-'), a = l.st[0], b = l.st[l.st.length - 1], H = b.y - a.y, n = Math.max(2, Math.round(H / 0.172)), open = D.isOpen(l, l.length / 2) || iron, w = a.l;
     for (let k = 0; k < n; k++) { // risers and treads
       const s = (l.length * k) / n, p = D.station(l, s), q = D.station(l, (l.length * (k + 1)) / n), y0 = a.y + (H * k) / n, y1 = a.y + (H * (k + 1)) / n;
       set('mid', iron ? FIN.steel : FIN.concrete, iron ? 0x4a5451 : C.walk);

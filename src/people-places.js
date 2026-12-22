@@ -72,7 +72,7 @@ const DORMS = [
 
 const hashU = (a, b = 0) => { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); x ^= x >>> 15; x = Math.imul(x, 0x27d4eb2d); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
 
-export function buildPlaces({ net, collision, layout, ground = null }) {
+export function buildPlaces({ net, collision, layout, ground = null, decks = null }) {
   const W = net.walk, nN = W.nodes.length, nX = W.nodeX, nZ = W.nodeZ;
   const B = net.bounds;
   const deg = (n) => W.adjStart[n + 1] - W.adjStart[n];
@@ -457,7 +457,8 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
     }
     return false;
   }
-  function groundY(x, z) {
+  /** y: how high the asker stands now; it tells a bridge from the path under it (src/streets/decks.js). */
+  function groundY(x, z, y) {
     for (let k = 0; k < rasters.length; k++) {
       const r = rasters[k];
       if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
@@ -465,7 +466,7 @@ export function buildPlaces({ net, collision, layout, ground = null }) {
       return r.y[j * r.w + i];
     }
     if (x > 70 && x < 100 && z > -62 && z < -48) return stepY(x, z);
-    return 0;
+    return decks ? decks.groundY(x, z, y) : 0;
   }
 
   // walk edges that cross a roadway: the marked crossings, and the unmarked ones in the data

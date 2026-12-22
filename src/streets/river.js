@@ -1,0 +1,345 @@
+// The Charles and the Muddy River: water that lies below its banks, the banks, the bridges that cross
+// at street level, the timber boardwalk under the river bridge, docks and boats.
+//
+// HOW THE WATER LIES LOWER. The ground is one painted sheet at y = 0 with a depth plate under it
+// (src/ground.js). The mask here opens that plate over the water (depth 1, no colour), then closes it
+// again along the ways that cross at street level; the water, a sheet WATER_Y down, and the banks are
+// then drawn as ordinary geometry and show only through the opening. src/transit.js does the same for
+// its cut.
+//
+// WATER_Y: the basin is held about 0.7 to 1.2 m under the paths along this reach (ESTIMATE).
+
+import * as THREE from 'three';
+import { toWorld } from '../frame.js';
+import { FIN } from './mesh-kit.js';
+import { C } from './bridges.js';
+
+export const WATER_Y = -1.05;
+export const SKY = {}; // filled by bindWaterSky()
+
+const hyp = Math.hypot;
+const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+
+/** Ways at street level over the water: [kind, index, half width, parapet]. */
+const LEVEL = [
+  // the avenue over the Muddy River: both carriageways with their walks share one parapet a side
+  { id: 'cw-n', at: [[1270, 81.4], [1303, 80.6]], half: 4.4, right: 16.8, style: 'stone' },
+  { id: 'cw-s', at: [[1272, 117.8], [1303, 117.4]], half: 1.4, right: 21.6, style: 'stone' },
+  { id: 'beacon', at: [[1220, 9.2], [1262, -5.6]], half: 13.9, right: 1.6, style: 'stone' },
+  { id: 'ipswich', at: [[1266, 275.5], [1296, 275.6]], half: 5.2, right: 9, style: 'steel' },
+  { id: 'pike', at: [[1262, 239.5], [1300, 239.5]], half: 15.2, right: 28.5, style: 'barrier' },
+];
+
+export function createRiver({ data, river, decks, K }) {
+  const { minX, maxX, minZ, maxZ } = data.bounds;
+  const polys = [];
+  for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
+  const outer = (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b)));
+  const wet = (x, z) => polys.some((p) => inRing(p.ring, x, z)) || outer.some((r) => inRing(r, x, z));
+  const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
+
+  // ---- level bridges -------------------------------------------------------------------------------
+  const level = LEVEL.map((l) => {
+    const [[ax, az], [bx, bz]] = l.at, L = hyp(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
+    const P = (s, u) => [ax + tx * s + nx * u, az + tz * s + nz * u];
+    return { ...l, L, tx, tz, nx, nz, P, left: -l.half, quad: [...P(0, -l.half), ...P(L, -l.half), ...P(L, l.right), ...P(0, l.right)] };
+  });
+  // the way over the river at the east end of the map stays at street level (see the report)
+  const mass = data.roads[232]?.pts;
+  if (mass?.length === 4 && Math.abs(mass[0] - 1436.4) < 0.5) {
+    const L = hyp(mass[2] - mass[0], mass[3] - mass[1]), tx = (mass[2] - mass[0]) / L, tz = (mass[3] - mass[1]) / L, nx = -tz, nz = tx, o = -30;
+    const P = (s, u) => [mass[0] + tx * (s + o) + nx * u, mass[1] + tz * (s + o) + nz * u];
+    level.push({ id: 'east', L: L + 60, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(L + 60, -12.2), ...P(L + 60, 12.2), ...P(0, 12.2)], piers: 26 });
+  }
+  const covered = (x, z) => level.some((l) => inRing(l.quad, x, z));
+
+  // ---- the opening --------------------------------------------------------------------------------
+  const mask = [], open = [];
+  const fan = (ring, o) => {
+    const v = []; for (let i = 0; i < ring.length; i += 2) v.push(new THREE.Vector2(ring[i], ring[i + 1]));
+    for (const f of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of f) { mask.push(v[i].x, 0, v[i].y); open.push(o); }
+  };
+  for (const p of polys) fan([...p.ring], 1);
+  for (const r of outer) fan([...r], 1);
+  for (const l of level) fan([...l.quad], 0);
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.Float32BufferAttribute(mask, 3)); mg.setAttribute('aOpen', new THREE.Float32BufferAttribute(open, 1));
+  const maskMesh = new THREE.Mesh(mg, new THREE.ShaderMaterial({
+    vertexShader: 'attribute float aOpen; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (aOpen > 0.5) gl_Position.z = gl_Position.w; }',
+    fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
+    colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
+  }));
+  maskMesh.name = 'river-mask'; maskMesh.renderOrder = -8.98; maskMesh.matrixAutoUpdate = false;
+
+  // ---- the water's sheet: distance from the bank in a vertex attribute ------------------------------
+  const edges = [];
+  for (const p of polys) for (let i = 0, n = p.ring.length; i < n; i += 2) {
+    const ax = p.ring[i], az = p.ring[i + 1], bx = p.ring[(i + 2) % n], bz = p.ring[(i + 3) % n], L = hyp(bx - ax, bz - az);
+    if (L < 0.01 || boundary(ax, az, bx, bz)) continue;
+    let nx = -(bz - az) / L, nz = (bx - ax) / L; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if (!inRing(p.ring, mx + nx * 0.2, mz + nz * 0.2)) { nx = -nx; nz = -nz; }   // n points to the water
+    if (wet(mx - nx * 0.6, mz - nz * 0.6)) continue;                              // two sheets of water meet here
+    edges.push({ ax, az, bx, bz, nx, nz, L, p, i: i / 2 });
+  }
+  const bankDist = (x, z) => { let d = 60; for (const e of edges) { const t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, hyp(e.ax + (e.bx - e.ax) * t - x, e.az + (e.bz - e.az) * t - z)); } return d; };
+  const wp = [], wd = [];
+  const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
+  const seen = new Set();
+  for (const r of [...polys.map((p) => p.ring), ...outer]) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
+    for (let i = Math.floor(x0 / CELL); i * CELL < x1; i++) for (let j = Math.floor(z0 / CELL); j * CELL < z1; j++) {
+      const k = `${i},${j}`; if (seen.has(k)) continue;
+      const x = i * CELL, z = j * CELL; let hit = false;
+      for (let a = 0; a <= 4 && !hit; a++) for (let b = 0; b <= 4 && !hit; b++) hit = wet(x + (a / 4) * CELL, z + (b / 4) * CELL);
+      for (let q = 0; q < r.length && !hit; q += 2) hit = r[q] >= x && r[q] <= x + CELL && r[q + 1] >= z && r[q + 1] <= z + CELL;
+      if (!hit) continue; seen.add(k);
+      const c = [[x, z], [x, z + CELL], [x + CELL, z + CELL], [x + CELL, z]];
+      for (const q of [0, 1, 2, 0, 2, 3]) { wp.push(c[q][0], WATER_Y, c[q][1]); wd.push(bankDist(...c[q])); }
+    }
+  }
+  const wg = new THREE.BufferGeometry();
+  wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('aBank', new THREE.Float32BufferAttribute(wd, 1));
+  const water = new THREE.Mesh(wg, waterMaterial());
+  water.name = 'river-water'; water.renderOrder = -8.6; water.matrixAutoUpdate = false; water.userData.noShadow = true;
+
+  // ---- banks ---------------------------------------------------------------------------------------
+  // type by place (LOOK, ESTIMATE): cut stone along the Boston side's built edges and the Muddy River's
+  // bridges, rip-rap under a grass lip along the paths, reeds and earth elsewhere
+  const kindAt = (e, x, z) => {
+    if (e.p.big && z > -260) return (x > -262 && x < -190) || (x > -20 && x < 330) || x > 900 ? 'wall' : 'riprap';
+    if (e.p.big) return 'riprap';
+    return level.some((l) => hyp(l.quad[0] - x, l.quad[1] - z) < 60) && z > 60 && z < 290 ? 'wall' : 'earth';
+  };
+  const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
+  const walls = [];
+  const inner = (e, d, end) => { // the bank's foot at a corner: mitred with the next edge
+    const o = edges.find((q) => q.p === e.p && (end ? hyp(q.ax - e.bx, q.az - e.bz) < 0.01 : hyp(q.bx - e.ax, q.bz - e.az) < 0.01));
+    let mx = e.nx, mz = e.nz;
+    if (o) { mx += o.nx; mz += o.nz; const l = hyp(mx, mz) || 1; mx /= l; mz /= l; const c = Math.max(0.45, mx * e.nx + mz * e.nz); mx /= c; mz /= c; }
+    return [(end ? e.bx : e.ax) + mx * d, (end ? e.bz : e.az) + mz * d];
+  };
+  const PROF = {
+    wall: [[0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -1.9]],
+    riprap: [[0, 0.0, FIN.grass, 0x86a263], [0.5, -0.12, FIN.ballast, 0x8f8b80], [2.3, -1.25, FIN.ballast, 0x5f5e56], [3.2, -1.9]],
+    earth: [[0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -1.15, FIN.grass, 0x4f4a38], [2.8, -1.9]],
+  };
+  for (const e of edges) {
+    const steps = Math.max(1, Math.round(e.L / 14)), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), prof = PROF[k0];
+    const flip = (e.bx - e.ax) * e.nz - (e.bz - e.az) * e.nx > 0; // is the water on the right of a -> b
+    for (let j = 0; j + 1 < prof.length; j++) {
+      const [d0, y0, fin, col] = prof[j], [d1, y1] = prof[j + 1];
+      const A0 = inner(e, d0, 0), B0 = inner(e, d0, 1), A1 = inner(e, d1, 0), B1 = inner(e, d1, 1);
+      K.tier = 'main'; K.fin = fin; K.col = col;
+      for (let s = 0; s < steps; s++) {
+        const m = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], t0 = s / steps, t1 = (s + 1) / steps;
+        const a = m(A0, B0, t0), b = m(A0, B0, t1), c = m(A1, B1, t1), d = m(A1, B1, t0);
+        const q = [[a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]]];
+        if (flip) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
+      }
+    }
+    // stones, near the eye: on the slope and a few in the water
+    if (k0 === 'riprap' || k0 === 'earth') for (let s = 0.5, n = 0; s < e.L; s += k0 === 'riprap' ? 0.62 : 2.6, n++) {
+      const h = hash(e.ax * 3.1 + n * 7.7 + e.az), g = hash(e.az * 1.7 + n * 3.3), d = 0.7 + h * 1.7, x = e.ax + ((e.bx - e.ax) * s) / e.L + e.nx * d, z = e.az + ((e.bz - e.az) * s) / e.L + e.nz * d, r = 0.16 + g * 0.26, y = -0.2 - ((d - 0.5) / 1.8) * 1.05;
+      K.tier = 'close'; K.fin = FIN.ballast; K.col = [0x98948a, 0x827e74, 0xa39c8c][n % 3];
+      K.box([x, y, z], [r, r * 0.62, r * 0.8], [Math.cos(h * 9), Math.sin(h * 9)], 'b');
+    }
+    // the wall's coping: single stones, a mooring ring in every fourth
+    if (k0 === 'wall') for (let s = 0.9, n = 0; s < e.L - 0.8; s += 1.8, n++) {
+      const x = e.ax + ((e.bx - e.ax) * s) / e.L, z = e.az + ((e.bz - e.az) * s) / e.L;
+      if (covered(x, z)) continue;
+      K.tier = 'mid'; K.fin = FIN.stone; K.col = n % 2 ? C.stoneCap : 0xada693;
+      K.box([x + e.nx * 0.16, 0.02, z + e.nz * 0.16], [0.885, 0.09, 0.34], [(e.bx - e.ax) / e.L, (e.bz - e.az) / e.L], 'b');
+      if (n % 4 === 1 && e.p.big) { K.tier = 'close'; K.fin = FIN.steel; K.col = C.iron; ring(x + e.nx * 0.56, -0.42, z + e.nz * 0.56, 0.13, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L); }
+    }
+    // nobody walks into the water: the bank is a wall for feet, not for the camera
+    const n = Math.max(1, Math.round(e.L / 3));
+    for (let k = 0; k < n; k++) {
+      const x0 = e.ax + ((e.bx - e.ax) * k) / n, z0 = e.az + ((e.bz - e.az) * k) / n, x1 = e.ax + ((e.bx - e.ax) * (k + 1)) / n, z1 = e.az + ((e.bz - e.az) * (k + 1)) / n, mx = (x0 + x1) / 2 + e.nx * 0.3, mz = (z0 + z1) / 2 + e.nz * 0.3;
+      if (!covered(mx, mz) && !onBoards(mx, mz, 0.2)) walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -2, top: 0.9, name: 'bank' });
+    }
+  }
+  function ring(x, y, z, r, tx, tz) { let p = null; for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2, q = [x + tx * Math.cos(a) * r, y + Math.sin(a) * r, z + tz * Math.cos(a) * r]; if (p) K.beam(p, q, 0.025, 0.025); p = q; } }
+
+  // ---- the boardwalk under the bridge (LOOK: timber posts, two rails and a cap) ------------------------
+  function boards() { const p = data.paths[734]; return p && Math.abs(p.pts[0] + 307.7) < 0.3 ? p : null; }
+  function onBoards(x, z, pad) {
+    const p = boards(); if (!p) return false;
+    for (let i = 0; i + 3 < p.pts.length; i += 2) { const ax = p.pts[i], az = p.pts[i + 1], ex = p.pts[i + 2] - ax, ez = p.pts[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); if (hyp(ax + ex * t - x, az + ez * t - z) < p.w / 2 + pad) return true; }
+    return false;
+  }
+  const walk = boards();
+  if (walk) {
+    const pts = []; for (let i = 0; i < walk.pts.length; i += 2) pts.push([walk.pts[i], walk.pts[i + 1]]);
+    const h = walk.w / 2, off = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let mx = 0, mz = 0; for (const [q, r] of [[a, p], [p, b]]) { const l = hyp(r[0] - q[0], r[1] - q[1]); if (l > 0) { mx += -(r[1] - q[1]) / l; mz += (r[0] - q[0]) / l; } } const l = hyp(mx, mz) || 1; return [mx / l, mz / l]; });
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = [pts[i], pts[i + 1]], P = (k, u, y) => [pts[k][0] + off[k][0] * u, y, pts[k][1] + off[k][1] * u], L = hyp(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      K.tier = 'main'; K.fin = FIN.wood; K.col = C.timber; K.quad(P(i, -h, 0.012), P(i, h, 0.012), P(i + 1, h, 0.012), P(i + 1, -h, 0.012));
+      K.col = 0x6d5f4d; for (const e of [-1, 1]) { const A = P(i, e * h, -0.32), B = P(i + 1, e * h, -0.32), U = P(i + 1, e * h, 0.012), V = P(i, e * h, 0.012); if (e < 0) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
+      K.quad(P(i, h, -0.3), P(i, -h, -0.3), P(i + 1, -h, -0.3), P(i + 1, h, -0.3));
+      // joints between the planks
+      K.tier = 'close'; K.fin = FIN.plain; K.col = 0x3d352b;
+      for (let s = 0.15; s < L; s += 0.15) { const f = s / L, g = f + 0.012 / L, M = (u, q) => { const A = P(i, u, 0.016), B = P(i + 1, u, 0.016); return [A[0] + (B[0] - A[0]) * q, 0.016, A[2] + (B[2] - A[2]) * q]; }; K.quad(M(-h, f), M(h, f), M(h, g), M(-h, g)); }
+      const n = Math.max(1, Math.round(L / 2.4));
+      for (const e of [-1, 1]) {
+        const at = (q, y, u = e * (h - 0.1)) => { const A = P(i, u, y), B = P(i + 1, u, y); return [A[0] + (B[0] - A[0]) * q, y, A[2] + (B[2] - A[2]) * q]; };
+        K.tier = 'mid'; K.fin = FIN.wood; K.col = C.timber;
+        for (let k = 0; k < n; k++) { const c = at(k / n, 0); K.box([c[0], 0.56, c[2]], [0.07, 0.56, 0.07], t, 'b'); K.box([c[0], -1.1, c[2]], [0.13, 0.95, 0.13], t, 'tb'); }
+        for (const y of [0.3, 0.68]) K.beam(at(0, y), at(1, y), 0.045, 0.16);
+        K.beam(at(0, 1.14), at(1, 1.14), 0.2, 0.05);
+        const A = at(0, 0), B = at(1, 0), D = decks.groundY((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, 0);
+        if (D < 0.1) walls.push({ ax: A[0], az: A[2], bx: B[0], bz: B[2], base: -1, top: 1.15, name: 'boardwalk' });
+      }
+    }
+  }
+
+  // ---- parapets, faces and piers of the bridges at street level --------------------------------------------
+  for (const l of level) for (const side of [-1, 1]) {
+    const u = side < 0 ? l.left : l.right, step = 1.5, n = Math.floor(l.L / step), ax = [l.tx, l.tz];
+    let run = null;
+    const flush = (k) => {
+      if (run === null) return;
+      const s0 = Math.max(0, run * step - 0.8), s1 = Math.min(l.L, k * step + 0.8), c = l.P((s0 + s1) / 2, u - side * 0.17), half = (s1 - s0) / 2; run = null;
+      if (half < 1) return;
+      K.tier = 'main';
+      const deckFace = l.P((s0 + s1) / 2, u); K.fin = l.style === 'stone' ? FIN.stone : FIN.concrete; K.col = l.style === 'stone' ? C.stone : C.concrete;
+      K.box([deckFace[0], -0.42, deckFace[1]], [half, 0.42, 0.06], ax, 't');
+      if (l.style === 'stone') { K.box([c[0], 0.44, c[1]], [half, 0.46, 0.17], ax, 'b'); K.col = C.stoneCap; K.box([c[0], 0.97, c[1]], [half + 0.05, 0.075, 0.23], ax); K.tier = 'mid'; for (const s of [s0 + 0.2, (s0 + s1) / 2, s1 - 0.2]) { const q = l.P(s, u - side * 0.17); K.box([q[0], 0.6, q[1]], [0.28, 0.6, 0.27], ax, 'b'); } }
+      else if (l.style === 'barrier') { K.box([c[0], 0.42, c[1]], [half, 0.42, 0.14], ax, 'b'); }
+      else {
+        K.tier = 'mid'; K.fin = FIN.steel; K.col = C.rail; const p0 = l.P(s0, u - side * 0.17), p1 = l.P(s1, u - side * 0.17), v = (p, y) => [p[0], y, p[1]];
+        for (const y of [0.14, 1.0, 1.12]) K.beam(v(p0, y), v(p1, y), 0.06, 0.06);
+        for (let s = s0; s <= s1; s += 2.6) { const q = l.P(s, u - side * 0.17); K.box([q[0], 0.57, q[1]], [0.05, 0.57, 0.05], ax, 'b'); }
+        K.fin = FIN.bars; K.sheet(v(p0, 0.14), v(p1, 0.14), v(p1, 1.0), v(p0, 1.0));
+      }
+      const a = l.P(s0, u - side * 0.17), b = l.P(s1, u - side * 0.17); walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: -1, top: 1.1, name: l.id });
+    };
+    for (let k = 0; k <= n; k++) { const [x, z] = l.P(k * step, u), over = wet(x, z) && !level.some((m) => m !== l && inRing(m.quad, x, z)); if (over && run === null) run = k; else if (!over) flush(k); }
+    flush(n);
+    if (l.piers && side < 0) for (let s = 45; s < l.L; s += l.piers) { const [x, z] = l.P(s, 0); if (!wet(x, z)) continue; K.tier = 'main'; K.fin = FIN.stone; K.col = C.stone; K.box([x, -1.4, z], [1.5, 0.9, 10.5], ax, 'b'); }
+  }
+
+  floats();
+  // ---- docks and boats -------------------------------------------------------------------------------------
+  function floats() {
+    // a float along the bank in front of the boathouse, reached by a short ramp (position MAP: the
+    // paved apron at the boathouse; sizes ESTIMATE)
+    dock(-213, -237.5, 34, 3.2, 0.03, [-206, -229.6]);
+    // two small public landings along the river path (ESTIMATE)
+    dock(262, -165.4, 12, 2.4, 0.02, [262, -160.6]); dock(705, -154.5, 14, 2.4, 0.42, [708.6, -149.2]);
+    const B = [[-222, -240.6, 0.05, 'dinghy'], [-214, -240.8, 0.02, 'dinghy'], [-205, -240.7, 0.04, 'dinghy'], [-199.6, -240.9, 0.0, 'launch'], [262, -168.3, 0.0, 'launch']];
+    for (const [x, z, a, k] of B) boat(K, x, z, a, k, 'mid');
+    // moorings out on the basin
+    for (const [x, z, a] of [[-60, -290, 0.4], [-20, -268, 0.55], [48, -300, 0.35], [120, -262, 0.5], [205, -290, 0.45], [310, -272, 0.6]]) { boat(K, x, z, a, 'sail', 'main'); K.tier = 'mid'; K.fin = FIN.plain; K.col = 0xd8dad8; K.lathe(x + Math.cos(a) * 5.2, WATER_Y - 0.1, z + Math.sin(a) * 5.2, [[0.26, 0], [0.3, 0.2], [0, 0.42]], 8); }
+  }
+  function dock(x, z, len, wid, ang, from) {
+    const ax = [Math.cos(ang), Math.sin(ang)], n = [-ax[1], ax[0]], y = WATER_Y + 0.42;
+    K.tier = 'main'; K.fin = FIN.wood; K.col = 0x9a8d78; K.box([x, y - 0.16, z], [len / 2, 0.16, wid / 2], ax, 'b');
+    K.tier = 'close'; K.fin = FIN.plain; K.col = 0x4b4236; for (let s = -len / 2 + 0.14; s < len / 2; s += 0.16) K.box([x + ax[0] * s, y + 0.001, z + ax[1] * s], [0.006, 0.003, wid / 2], ax, 'bfklr');
+    K.tier = 'mid'; K.fin = FIN.wood; K.col = 0x6b5e4c;
+    for (let s = -len / 2 + 0.6; s <= len / 2; s += 5.4) K.tube([x + ax[0] * s + n[0] * (wid / 2 + 0.16), -2, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], [x + ax[0] * s + n[0] * (wid / 2 + 0.16), 0.55, z + ax[1] * s + n[1] * (wid / 2 + 0.16)], 0.14, 7);
+    K.fin = FIN.steel; K.col = C.grey; for (let s = -len / 2 + 1.8; s < len / 2; s += 3.6) K.box([x + ax[0] * s - n[0] * (wid / 2 - 0.18), y + 0.06, z + ax[1] * s - n[1] * (wid / 2 - 0.18)], [0.17, 0.035, 0.03], ax, 'b');
+    // the ramp from the bank, closed by a gate
+    const to = [x + n[0] * (wid / 2 - 0.4) + ax[0] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1]), z + n[1] * (wid / 2 - 0.4) + ax[1] * ((from[0] - x) * ax[0] + (from[1] - z) * ax[1])], a = [from[0], 0.03, from[1]], b = [to[0], y + 0.03, to[1]];
+    K.tier = 'main'; K.fin = FIN.steel; K.col = 0x868b8b; K.beam(a, b, 1.3, 0.1, true);
+    const l = hyp(b[0] - a[0], b[2] - a[2]) || 1, sx = -(b[2] - a[2]) / l * 0.6, sz = ((b[0] - a[0]) / l) * 0.6;
+    K.tier = 'mid'; for (const e of [-1, 1]) { const p = [a[0] + sx * e, a[1], a[2] + sz * e], q = [b[0] + sx * e, b[1], b[2] + sz * e], up = (v, h) => [v[0], v[1] + h, v[2]]; K.beam(up(p, 1), up(q, 1), 0.05, 0.05); K.beam(up(p, 0.55), up(q, 0.55), 0.04, 0.04); K.beam(p, up(p, 1), 0.05, 0.05); K.beam(q, up(q, 1), 0.05, 0.05); }
+    const g0 = [a[0] - sx, 0.05, a[2] - sz], g1 = [a[0] + sx, 0.05, a[2] + sz]; K.fin = FIN.bars; K.col = C.iron; K.sheet(g0, g1, [g1[0], 1.2, g1[2]], [g0[0], 1.2, g0[2]]); K.fin = FIN.steel; K.beam([g0[0], 1.2, g0[2]], [g1[0], 1.2, g1[2]], 0.05, 0.05);
+  }
+
+  return { maskMesh, water, walls, edges, level, wet, covered };
+}
+
+/** A small boat floating at (x, z), bow along `a` (radians from +x toward +z). */
+export function boat(K, x, z, a, kind, tier) {
+  const L = { dinghy: 4.2, launch: 6.2, sail: 6.8, shell: 9.6 }[kind], W = { dinghy: 1.5, launch: 2.1, sail: 2.2, shell: 0.62 }[kind], H = { dinghy: 0.42, launch: 0.75, sail: 0.7, shell: 0.2 }[kind], c = Math.cos(a), s = Math.sin(a), y0 = WATER_Y;
+  const P = (u, y, v) => [x + c * u - s * v, y0 + y, z + s * u + c * v];
+  const S = [-0.5, -0.25, 0.05, 0.3, 0.44, 0.5], w = [0.78, 0.98, 1, 0.74, 0.32, 0.02];
+  K.tier = tier; K.fin = FIN.plain; K.col = { dinghy: 0xe6e4dc, launch: 0xdfe3e4, sail: 0xf0efe9, shell: 0xe9e2c8 }[kind];
+  for (let i = 0; i + 1 < S.length; i++) for (const e of [-1, 1]) {
+    const q = [P(S[i] * L, H * (1 + 0.25 * Math.max(0, S[i])), e * w[i] * W / 2), P(S[i + 1] * L, H * (1 + 0.25 * Math.max(0, S[i + 1])), e * w[i + 1] * W / 2), P(S[i + 1] * L, -0.15, e * w[i + 1] * W * 0.36), P(S[i] * L, -0.15, e * w[i] * W * 0.36)];
+    if (e > 0) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
+  }
+  K.quad(P(-L / 2, -0.15, w[0] * W * 0.36), P(-L / 2, H, w[0] * W / 2), P(-L / 2, H, -w[0] * W / 2), P(-L / 2, -0.15, -w[0] * W * 0.36));
+  K.col = { dinghy: 0xb9b2a0, launch: 0xc9ccca, sail: 0xd9d6cc, shell: 0x9a8b66 }[kind]; // the deck, or the floor of an open boat
+  const dy = kind === 'dinghy' ? H * 0.45 : H * 0.94;
+  for (let i = 0; i + 1 < S.length; i++) K.quad(P(S[i] * L, dy, w[i] * W * 0.46), P(S[i + 1] * L, dy, w[i + 1] * W * 0.46), P(S[i + 1] * L, dy, -w[i + 1] * W * 0.46), P(S[i] * L, dy, -w[i] * W * 0.46));
+  if (kind === 'dinghy') { K.fin = FIN.wood; K.col = 0x927a56; for (const u of [-1.1, 0.3]) K.box(P(u, 0.33, 0), [0.14, 0.02, 0.66], [c, s]); K.fin = FIN.steel; K.col = 0xb8bcbc; K.beam(P(0.95, 0.2, 0), P(0.95, 4.9, 0), 0.05, 0.05); }
+  if (kind === 'launch') { K.col = 0x9aa4a8; K.box(P(0.4, H + 0.3, 0), [0.5, 0.3, 0.45], [c, s], 'b'); K.col = 0x30363a; K.box(P(-L / 2 - 0.15, H * 0.7, 0), [0.2, 0.42, 0.18], [c, s]); }
+  if (kind === 'sail') { K.col = 0xe4e2da; K.box(P(0.7, H + 0.16, 0), [1.0, 0.17, 0.55], [c, s], 'b'); K.fin = FIN.steel; K.col = 0xc4c8c8; K.beam(P(0.6, H, 0), P(0.6, 9, 0), 0.09, 0.09); K.beam(P(0.6, 1.7, 0), P(-2.6, 1.6, 0), 0.08, 0.08); K.fin = FIN.plain; K.col = 0x4c5f73; K.beam(P(0.45, 1.82, 0), P(-2.5, 1.72, 0), 0.2, 0.22); K.col = 0xa9adad; K.beam(P(0.6, 8.9, 0), P(3.35, H + 0.1, 0), 0.025, 0.025); K.beam(P(0.6, 8.9, 0), P(-3.3, H + 0.1, 0), 0.025, 0.025); }
+}
+
+// ---- the water's look ------------------------------------------------------------------------------------------
+/** Share the sky dome's uniforms (as src/building-glass.js does), before the first frame. */
+export function bindWaterSky(U) { Object.assign(SKY, U); }
+
+export const LIGHTS = 14; // lamps nearest to the eye whose light runs down the water at night
+
+export function waterMaterial() {
+  const v3 = () => ({ value: new THREE.Vector3() }), col = (h) => ({ value: new THREE.Color(h) });
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
+  Object.assign(uniforms, {
+    uT: { value: 0 }, uNight: { value: 0 }, uLamps: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) },
+    zenith: SKY.zenith ?? col(0x6fa8dc), horizon: SKY.horizon ?? col(0xdcebf5), glowColor: SKY.glowColor ?? col(0xff8a3c), sunColor: SKY.sunColor ?? col(0xfff3dc),
+    sunDir: SKY.sunDir ?? v3(), twilight: SKY.twilight ?? { value: 0 }, sunVis: SKY.sunVis ?? { value: 1 }, moonDir: SKY.moonDir ?? v3(), moonVis: SKY.moonVis ?? { value: 0 },
+  });
+  return new THREE.ShaderMaterial({
+    uniforms, fog: true, side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+attribute float aBank; varying float vBank; varying vec3 vW;
+#include <fog_pars_vertex>
+void main() { vBank = aBank; vW = position; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: /* glsl */ `
+uniform float uT, uNight, twilight, sunVis, moonVis; uniform vec4 uLamps[${LIGHTS}];
+uniform vec3 zenith, horizon, glowColor, sunColor, sunDir, moonDir;
+varying float vBank; varying vec3 vW;
+#include <fog_pars_fragment>
+float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+// value noise with its slope: x value, yz gradient
+vec3 nd(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = h2(i), b = h2(i + vec2(1, 0)), c = h2(i + vec2(0, 1)), d = h2(i + vec2(1, 1));
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx)); }
+void main() {
+  vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
+  float px = max(length(fwidth(vW.xz)), 1e-4);
+  // three sets of ripples, each let go where it gets finer than the pixels (else it sparkles)
+  vec2 p = vW.xz, g = vec2(0.0); float rough = 0.0;
+  mat2 r1 = mat2(0.80, 0.60, -0.60, 0.80), r2 = mat2(0.28, 0.96, -0.96, 0.28);
+  float gust = nd(p * 0.021 + uT * 0.03).x, amp = mix(0.35, 1.15, smoothstep(0.25, 0.75, gust)) * smoothstep(0.0, 7.0, vBank + 1.5);
+  float f1 = clamp(1.4 - px * 0.55, 0.0, 1.0), f2 = clamp(1.4 - px * 2.0, 0.0, 1.0), f3 = clamp(1.4 - px * 7.0, 0.0, 1.0);
+  g += nd(r1 * p * vec2(0.42, 0.19) + vec2(uT * 0.22, uT * 0.07)).yz * vec2(0.42, 0.19) * r1 * 0.24 * f1;
+  g += nd(r2 * p * vec2(1.7, 0.85) - vec2(uT * 0.5, uT * 0.16)).yz * vec2(1.7, 0.85) * r2 * 0.060 * f2;
+  g += nd(p * 5.6 + vec2(-uT * 0.9, uT * 0.7)).yz * 0.052 * f3;
+  g *= amp; rough = amp * (0.055 * (1.0 - f1) + 0.06 * (1.0 - f2) + 0.09 * (1.0 - f3));
+  vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), R = reflect(-V, N); R.y = abs(R.y);
+  float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0); fres = mix(fres, min(fres, 0.72), clamp(rough * 5.0, 0.0, 1.0));
+  // the sky it mirrors, and under it the dark line of the far bank
+  vec3 sky = mix(horizon, zenith, pow(R.y, 0.55));
+  float az = dot(normalize(sunDir.xz + 1e-5), normalize(R.xz + 1e-5)) * 0.5 + 0.5;
+  sky = mix(sky, glowColor, clamp(twilight * pow(az, 4.0) * exp(-R.y * 8.0) * 0.9, 0.0, 0.9));
+  float e = 0.035 + 0.05 * nd(R.xz / max(0.05, abs(R.x) + abs(R.z)) * 21.0).x;
+  vec3 bank = mix(vec3(0.050, 0.075, 0.045) * (0.35 + 0.9 * dot(horizon, vec3(0.33))), horizon, 0.12);
+  sky = mix(bank, sky, smoothstep(e - 0.03 - rough, e + 0.05 + rough, R.y));
+  float day = clamp(dot(horizon, vec3(0.4)), 0.0, 1.0);
+  vec3 deep = mix(vec3(0.020, 0.036, 0.036), vec3(0.052, 0.062, 0.040), exp(-max(vBank, 0.0) * 0.35)) * (0.06 + 1.7 * day);
+  vec3 col = mix(deep, sky, fres);
+  col *= mix(0.62, 1.0, smoothstep(-0.5, 5.0, vBank));                 // shade under the bank
+  // the sun's road, and the moon's
+  float w = mix(900.0, 60.0, clamp(rough * 6.0, 0.0, 1.0));
+  col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, clamp(rough * 6.0, 0.0, 1.0)) * sunVis;
+  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis;
+  // lamps: each a broken column of light standing on the water below its far lamp
+  if (uNight > 0.02) for (int i = 0; i < ${LIGHTS}; i++) {
+    if (uLamps[i].w <= 0.0) continue;
+    vec3 L = uLamps[i].xyz - vW; float d = length(L); L /= d;
+    vec3 H = normalize(L + V); vec2 s = H.xz / max(H.y, 0.05) + g;
+    vec2 a = normalize(V.xz + 1e-5); float along = dot(s, a), across = dot(s, vec2(-a.y, a.x));
+    float k = exp(-along * along / 0.012 - across * across / 0.0013);
+    col += vec3(1.0, 0.72, 0.40) * k * uLamps[i].w * uNight * 0.85 / (1.0 + d * d * 0.0004);
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <fog_fragment>
+}`,
+  });
+}

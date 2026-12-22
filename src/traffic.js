@@ -207,9 +207,12 @@ export async function createTraffic(ctx) {
   // Under a bridge deck (lane.under): the ground is flat and the deck is painted over the road
   // below, so a vehicle down there is neither drawn nor in anyone's way on the deck.
   const netLanes = net.lanes;
+  const decks = ctx.decks ?? null;
+  let liftY = 0, liftP = 0; // height and pitch of the vehicle being put (raised ways: src/streets/decks.js)
   const underDeck = (i) => {
     const u = netLanes[sim.lane[i]].under;
     if (!u) return false;
+    if (decks && decks.over(sim.x[i], sim.z[i]) > 2.5) return false; // a deck that really stands above
     const s = sim.s[i];
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
@@ -231,13 +234,13 @@ export async function createTraffic(ctx) {
   const counts = new Int32Array(TYPES.length);
   let nearNow = false; // the vehicle being put is within the NEAR distance
   function put(t, x, z, h, ci, br, bi = 0, vr = 0, sz = 1) {
-    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, z, h, paint[ci], br, paint[bi], vr)) return; }
-    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, z, h, paint[ci], br, paint[bi], vr, sz)) return;
+    if (nearNow) { if (vbatch.put(sz !== 1 ? NEAR_ARTIC_FRONT : t, x, z, h, paint[ci], br, paint[bi], vr, 1, liftY, liftP)) return; }
+    else if (t >= BATCH_FAR_FROM && vbatch.put(BATCH_FAR0 + t - BATCH_FAR_FROM, x, z, h, paint[ci], br, paint[bi], vr, sz, liftY, liftP)) return;
     if (counts[t] >= meshes[t].instanceMatrix.count) return;
     const m = meshes[t], k = counts[t]++;
     const a = m.instanceMatrix.array, o = k * 16, c = Math.cos(h), s = Math.sin(h);
     a[o] = c; a[o + 1] = 0; a[o + 2] = -s; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = s * sz; a[o + 9] = 0; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
+    a[o + 8] = s * sz; a[o + 9] = 0; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = liftY; if (liftP !== 0) { const cp = Math.cos(liftP), sp = Math.sin(liftP); a[o + 4] = s * sp; a[o + 5] = cp; a[o + 6] = c * sp; a[o + 8] = s * cp * sz; a[o + 9] = -sp * sz; a[o + 10] = c * cp * sz; } a[o + 14] = z; a[o + 15] = 1;
     const col = paint[ci], ca = m.instanceColor.array;
     ca[k * 3] = col.r; ca[k * 3 + 1] = col.g; ca[k * 3 + 2] = col.b;
     m.userData.brake.array[k] = br;
@@ -254,7 +257,7 @@ export async function createTraffic(ctx) {
     vbatch.begin();
     const nd = (ctx.culling?.tunables?.bands?.['building-detail']?.far ?? 220) * DRAW.nearShare, N2 = nd * nd;
     let np = 0;
-    const pa = pools.iA.array, pb = pools.iB.array;
+    const pa = pools.iA.array, pb = pools.iB.array, poolY = pools.iY.array;
     const n = sim.count;
     for (let q = 0; q < n; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i];
@@ -263,6 +266,11 @@ export async function createTraffic(ctx) {
       const t = sim.type[i];
       if (!visible(x, z, sim.len[i] / 2 + 1) || underDeck(i)) continue;
       nearNow = d2 < N2;
+      liftY = liftP = 0;
+      if (decks) {
+        const L = sim.layerOf[sim.lane[i]], hd = sim.heading[i], hx = -Math.sin(hd) * 1.4, hz = -Math.cos(hd) * 1.4, ya = decks.laneY(x + hx, z + hz, L), yb = decks.laneY(x - hx, z - hz, L);
+        liftY = (ya + yb) / 2; liftP = Math.atan((ya - yb) / 2.8);
+      }
       const vb = t >= BUS ? 1 << sim.variant[i] : vehicleVariantBits(t, i); // variant bits (src/vehicles.js)
       if (t === ARTIC) {
         put(BUS, x, z, sim.heading[i], sim.color[i], sim.brake[i], sim.band[i], vb, ARTIC_FRONT / TYPES[BUS].len);
@@ -273,9 +281,11 @@ export async function createTraffic(ctx) {
         pa[o] = x; pa[o + 1] = z; pa[o + 2] = sim.heading[i]; pa[o + 3] = sim.brake[i];
         const hl = t === ARTIC ? ARTIC_FRONT / 2 : sim.len[i] / 2;
         pb[o] = hl; pb[o + 1] = sim.wid[i] / 2; pb[o + 2] = hl; pb[o + 3] = t >= BUS ? 1.15 : 1;
+        poolY[np] = liftY;
         np++;
       }
     }
+    liftY = liftP = 0;
     const PK2 = P.drawDistance ** 2;
     for (let k = 0; k < park.n; k++) {
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
@@ -295,7 +305,7 @@ export async function createTraffic(ctx) {
     }
     if (vbatch.count) { drawCalls++; tris += vbatch.triangles; }
     pools.geometry.instanceCount = np;
-    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true;
+    pools.iA.needsUpdate = true; pools.iB.needsUpdate = true; pools.iY.needsUpdate = true;
     if (np) { drawCalls++; tris += np * 4; }
   }
 
