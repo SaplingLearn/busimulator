@@ -9,7 +9,7 @@ import functools
 import math
 
 from . import _facade, _house, _rows_data, _sets
-from ._builder import Interior
+from ._builder import Interior, PlanError
 from ._dress import Dress
 from ._materials import M
 
@@ -452,8 +452,13 @@ def build(I, b):
 
 
 def after(I, b, s):
+    def room(name):
+        r = next((r for r in I.rooms if r.name == name), None)
+        if not r:
+            raise PlanError(f"AFTER: no room {name!r}; there are {', '.join(r.name for r in I.rooms)}")
+        return r
     if s["after"]:
-        s["after"](I, b, lambda name: next(r for r in I.rooms if r.name == name))
+        s["after"](I, b, room)
 
 
 def walls(b, kit, mats, given, s, plan, door, floors, cellar, lim, tag, odd):

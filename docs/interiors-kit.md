@@ -162,10 +162,11 @@ and two that are empty until somebody needs them:
 ```python
 USES = {"relation/9686000": {("front", 1): ("study room", "best", "seminar", {})}}     # this room is that; the rest by rule
 
-def _piano(I, b, room):                                                               # room("common room 0") is a room
-    I.put(room("common room 0"), "piano_upright", 2.0, 5.1, 0, tint="#5A3A22")
+def _globe(I, b, room):                                                               # room("study room 0") is a room
+    r = room("study room 0")
+    I.put(r, "globe", r.rect[0] + 0.5, r.rect[1] + 0.5, loose=True)
 
-AFTER = {"relation/9686000": _piano}                                                  # called when the house is furnished
+AFTER = {"relation/9686000": _globe}                                                  # called when the house is furnished
 ```
 
 What the letters mean stands at the head of `_rows_data.py`. Rules:
