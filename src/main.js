@@ -180,7 +180,7 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
+const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
 streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places });
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes };

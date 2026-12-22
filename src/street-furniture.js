@@ -28,6 +28,7 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
+import { createLampLight, lampLit, LAMP_NIGHT } from './lamp-light.js';
 import { Pen, toneAt } from './furniture/shared.js';
 import { FURNITURE_TYPES, placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
 
@@ -254,6 +255,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     }
   };
 
+  const lit = createLampLight(lamps);
   // cells: near and far vertex lists
   const cells = new Map();
   const cellOf = (x, z) => {
@@ -269,7 +271,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     if (far) { c.far.push([far, it]); c.farN += far.pos.length; }
   }
   function geometryOf(list, n) {
-    const pos = new Float32Array(n), nrm = new Float32Array(n), col = new Float32Array(n), glow = new Float32Array(n / 3), swap = new Float32Array(n / 3).fill(-1);
+    const pos = new Float32Array(n), nrm = new Float32Array(n), col = new Float32Array(n), glow = new Float32Array(n / 3), swap = new Float32Array(n / 3).fill(-1), lamp = new Uint8Array((n / 3) * 4);
     let o = 0;
     for (const [t, it] of list) {
       const c = Math.cos(it.h), s = Math.sin(it.h);
@@ -286,6 +288,8 @@ export async function createStreetFurniture(ctx, extra = {}) {
         for (let k = 0; k < t.pos.length; k++) col[o + k] *= 1 + t.vary[(k / 3) | 0] * tone;
         swap.fill(swapCode(it), o / 3, (o + t.pos.length) / 3);
       }
+      lit.write(lamp, o / 3, it.x, 0.5, it.z);
+      for (let k = (o / 3) * 4 + 4; k < ((o + t.pos.length) / 3) * 4; k++) lamp[k] = lamp[k - 4];
       o += t.pos.length;
     }
     const g = new THREE.BufferGeometry();
@@ -293,6 +297,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
+    g.setAttribute('aLamp', new THREE.BufferAttribute(lamp, 4, true));
     g.setAttribute('aSwap', new THREE.BufferAttribute(swap, 1));
     return g;
   }
@@ -320,6 +325,7 @@ if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
 totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
 totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
+  lampLit(material);
   const batch = new ChunkedBatch(parts, material, 'street-furniture');
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;
@@ -346,7 +352,7 @@ totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, 
 
   function update(dt, c = ctx) {
     // nothing moves: culling.js picks the squares; count what it drew (for F3)
-    uNight.value = c.clock?.night ?? 0;
+    LAMP_NIGHT.value = uNight.value = c.clock?.night ?? 0;
     followTier();
     drawn = 0; tris = 0;
     for (let i = 0; i < ch.count; i++) if (ch.main[i]) { drawn++; tris += ch.tris[i]; }
