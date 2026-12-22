@@ -17220,7 +17220,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
 
         def chord(p):
             t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
-            return row_off(p0, eu, t)
+            return row_off(row_off(p0, eu, t), nrm, 0.015)     # (clear of the wall: a facet may lie in it)
         for s0, s1 in facets:
             row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb), row_p3(chord(s1), yb - drop), row_p3(chord(s0), yb - drop)],
                      row_d3(right_normal(s0, s1), -1.0))
