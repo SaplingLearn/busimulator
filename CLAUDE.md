@@ -50,7 +50,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
-| Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
+| Street furniture | `src/street-furniture*.js` |
+| Trees | `src/trees/`: `kinds/` (one rule per kind, fields explained in `oak.js`), `place.js` (kind and size of each tree), `grow.js`, `leaves.js` (sprays drawn in code), `shade.js` (material, level of detail, wind), `forest.js` (one draw call, far pictures baked at load), `season.js` (the season switch). `src/trees-landscape.js`: the plan of all trees and pits; hedges, mall fence. Pits, beds, rails: `tools/streets/tree_beds.mjs` and its three parts |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
@@ -77,10 +78,13 @@ Then `refs/survey/landmark-corrections.md` and
 
 ## Looking at the game without playing it
 
+Single trees: `npx vite --port 4310`, then `node tools/shoot_trees.cjs 4310 out.jpg kind=elm size=3 d=1,5,20,80 hours=13,21 row=1`
+(page `/dev/trees.html`).
+
 Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 north, positive
 turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
 of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
-`&seed=`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
+`&seed=`, `&season=summer|autumn|winter|spring`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
 `&pixels=2000000` (render size for one page load; headless runs default to low). In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `C` character, F3 stats, `E` gets on the parked bike within reach
