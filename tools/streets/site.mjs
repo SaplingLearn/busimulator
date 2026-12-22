@@ -1,0 +1,364 @@
+// S, the street as the bake knows it (docs/streets/KIT.md lists every call). It asks the game's own
+// placing code, so a bolt lands on the very post the game draws. Everything is made when first asked
+// for: a part that only wants kerbs does not wait for the people's benches.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { toWorld, fromWorld } from '../../src/frame.js';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+
+/** Classes whose carriageway lies below a kerb (docs/streets/code_heights.md section 5). */
+const NO_KERB = new Set(['service', 'motorway', 'motorway_link']);
+const MAIN = new Set(['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link']);
+const SIDEWALK = new Set([...MAIN, 'unclassified', 'residential', 'living_street', 'road', 'busway']);
+/** Where the ground is DRAWN until src/surface.js exists: pieces in the paving lie on the paint... */
+const DRAWN_Y = 0.08;
+/** ... and everything the game stands on the ground stands at 0. */
+const STAND_Y = 0;
+
+// ---- small index structures ------------------------------------------------------------------------
+class Grid {
+  constructor(cell) { this.cell = cell; this.map = new Map(); }
+  add(x0, z0, x1, z1, item) {
+    const c = this.cell;
+    for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) {
+      const k = i * 100003 + j, l = this.map.get(k);
+      if (l) l.push(item); else this.map.set(k, [item]);
+    }
+  }
+  get(x, z) { return this.map.get(Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell)) ?? NONE; }
+}
+const NONE = [];
+class Segs extends Grid {
+  constructor(cell = 16) { super(cell); }
+  line(pts, r, tag) {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const a = pts[i], b = pts[i + 1], c = pts[i + 2], d = pts[i + 3];
+      this.add(Math.min(a, c) - r, Math.min(b, d) - r, Math.max(a, c) + r, Math.max(b, d) + r, { a, b, c, d, r, tag, i: i / 2 });
+    }
+    return this;
+  }
+  /** the first segment that covers (x, z), for which test(tag, i) holds */
+  hit(x, z, test = null, pad = 0) {
+    for (const s of this.get(x, z)) { const r = s.r + pad; if (segD2(x, z, s) < r * r && (!test || test(s.tag, s.i))) return s; }
+    return null;
+  }
+}
+function segD2(x, z, s) {
+  const dx = s.c - s.a, dz = s.d - s.b, L = dx * dx + dz * dz;
+  let t = L > 0 ? ((x - s.a) * dx + (z - s.b) * dz) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return (s.a + dx * t - x) ** 2 + (s.b + dz * t - z) ** 2;
+}
+class Polys extends Grid {
+  constructor(cell = 40) { super(cell); }
+  poly(rings, tag) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const r of rings) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
+    this.add(x0, z0, x1, z1, { rings, tag });
+    return this;
+  }
+  hit(x, z) { for (const p of this.get(x, z)) if (inside(p.rings, x, z)) return p; return null; }
+}
+function inside(rings, x, z) {
+  let c = false;
+  for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
+  return c;
+}
+/** A number in [0, 1) from any keys: words and numbers (rounded to a millimetre). */
+export function rand(...keys) {
+  let h = 0x811c9dc5;
+  const eat = (v) => { h = Math.imul(h ^ v, 0x01000193); h ^= h >>> 15; };
+  for (const k of keys) if (typeof k === 'number') { const v = Math.round(k * 1000); eat(v & 0xffff); eat((v >>> 16) & 0xffff); } else { const t = String(k); for (let i = 0; i < t.length; i++) eat(t.charCodeAt(i)); eat(255); }
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+/** The turn h that points an item's +z along (nx, nz). */
+export const facing = (nx, nz) => Math.atan2(nx, nz);
+
+const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: true, enumerable: true, get() { const v = make(); Object.defineProperty(o, name, { value: v, enumerable: true }); return v; } });
+
+// ---- S --------------------------------------------------------------------------------------------------
+export async function createSite() {
+  const S = { rand, facing, toWorld, fromWorld };
+  const ground = readJson('public/data/ground.json');
+  S.ground = ground; S.bounds = ground.bounds;
+  const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
+  const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
+  const layout = S.transit = buildTransitLayout(ground);
+  const footprints = readJson('public/data/building-footprints.json').map((f) => ({ osm: f.osm, rings: f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))) }));
+
+  // ---- the height: crew core's src/surface.js as soon as it exists
+  // (built when first asked for: it wants the collision world). Its kerbs, ramps and aprons are used at once;
+  // its heights only when the game draws them too, that is when src/ground.js reads src/surface.js
+  const surfaceFile = path.join(ROOT, 'src/surface.js'), has = fs.existsSync(surfaceFile), surface = has ? await import(pathToFileURL(surfaceFile)) : null;
+  S.lowered = has && /from '\.\/surface(-levels)?\.js'/.test(fs.readFileSync(path.join(ROOT, 'src/ground.js'), 'utf8'));
+  lazy(S, 'core', () => (surface ? surface.createSurface({ ground, net, layout, collision: S.collision }) : null));
+  S.y = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y;
+  S.foot = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y;
+  /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
+  const slope = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
+  /** Kerb ramps and driveway aprons of src/surface.js: { x, z (middle of the kerb), h, nx, nz, half, flare, depth ... }. */
+  for (const k of ['ramps', 'aprons']) lazy(S, k, () => (S.core?.[k] ?? []).map((r) => ({ ...r, h: facing(r.nx, r.nz) })));
+
+  // ---- what lies where -------------------------------------------------------------------------------
+  const roads = ground.roads ?? [], paths = ground.paths ?? [], areas = ground.areas ?? {};
+  const layerOf = (f) => f.l ?? 0;
+  const roadSegs = new Segs(), walkSegs = new Segs(), pathSegs = new Segs(), railSegs = new Segs(), crossSegs = new Segs(), trackSegs = new Segs();
+  roads.forEach((r) => {
+    if (layerOf(r) < 0) return;
+    roadSegs.line(r.pts, r.w / 2, r);
+    if (SIDEWALK.has(r.k)) walkSegs.line(r.pts, r.w / 2 + 2.4, r);
+  });
+  for (const p of paths) if (layerOf(p) >= 0) pathSegs.line(p.pts, p.w / 2, p);
+  for (const r of ground.rails ?? []) if (layerOf(r) === 0) railSegs.line(r.pts, (r.w ?? 2.8) / 2, r);
+  for (const c of net.crossings) crossSegs.line([...c.a, ...c.b], (c.width ?? 3) / 2, c);
+  for (const b of net.bikeways) if (b.kind === 'track') trackSegs.line(b.pts, 0.75, b);
+  const buildings = new Polys(); for (const f of footprints) buildings.poly(f.rings, f);
+  const flat = {}; for (const k of ['plaza', 'parking', 'pitch', 'grass', 'wood', 'water']) { flat[k] = new Polys(80); for (const p of areas[k] ?? []) flat[k].poly(p, k); }
+
+  /** What is on top at (x, z): 'building' 'crossing' 'carriageway' 'driveway' 'track' (rails) 'cycletrack'
+   *  'sidewalk' 'path' 'plaza' 'parking' 'pitch' 'grass' 'wood' 'water' or 'base' (bare paving). */
+  S.surface = (x, z) => {
+    if (buildings.hit(x, z)) return 'building';
+    const road = roadSegs.hit(x, z, (r) => r.k !== 'service') ?? roadSegs.hit(x, z);
+    const cross = crossSegs.hit(x, z);
+    if (railSegs.hit(x, z)) return cross ? 'crossing' : 'track';
+    if (road) return cross ? 'crossing' : road.tag.k === 'service' ? 'driveway' : 'carriageway';
+    if (trackSegs.hit(x, z)) return 'cycletrack';
+    if (walkSegs.hit(x, z)) return 'sidewalk';
+    if (pathSegs.hit(x, z)) return 'path';
+    for (const k of ['plaza', 'parking', 'pitch', 'water', 'wood', 'grass']) if (flat[k].hit(x, z)) return k;
+    return 'base';
+  };
+  /** The road over (x, z): its record in ground.json ({ k, w, pts, l }), or null. */
+  S.roadAt = (x, z) => roadSegs.hit(x, z)?.tag ?? null;
+  /** The building over (x, z), as an OSM id, or null. */
+  S.buildingPoly = (x, z) => buildings.hit(x, z)?.tag ?? null;
+  S.buildingAt = (x, z) => buildings.hit(x, z)?.tag.osm ?? null;
+
+  /** 'main' (within 20 m of a main street), 'side', 'path' or 'far': how much to spend. */
+  const zoneMain = new Segs(32), zoneSide = new Segs(32), zonePath = new Segs(32);
+  for (const r of roads) if (layerOf(r) === 0 && !NO_KERB.has(r.k)) (MAIN.has(r.k) ? zoneMain : zoneSide).line(r.pts, r.w / 2 + (MAIN.has(r.k) ? 12 : 8), r);
+  for (const p of paths) zonePath.line(p.pts, p.w / 2 + 4, p);
+  S.zone = (x, z) => (zoneMain.hit(x, z) ? 'main' : zoneSide.hit(x, z) ? 'side' : zonePath.hit(x, z) ? 'path' : 'far');
+  const [kx, kz] = toWorld(-71.0953, 42.3488);
+  /** The most triangles a 25 m cell may hold here. */
+  S.cellMax = (x, z) => (Math.hypot(x - kx, z - kz) < 130 ? 8000 : 12000);
+
+  // ---- kerbs ----------------------------------------------------------------------------------------------
+  lazy(S, 'kerbs', () => (S.core?.kerbs?.length ? S.core.kerbs.map(adoptKerb) : kerbLines(roads)));
+  /** Points every `spacing` m along a kerb line (or any [x, z, ...] line whose right side is the sidewalk):
+   *  fn({ x, z, h, nx, nz, s, i, gap, kerb }). gap: in the mouth of a ramp or driveway. The first at `from`; n points towards the sidewalk; h turns an
+   *  item's +z that way and its +x along the kerb. */
+  S.along = (kerb, spacing, fn, from = spacing / 2) => {
+    const p = kerb.pts ?? kerb; let done = 0, next = from, i = 0;
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], L = Math.hypot(dx, dz);
+      if (L < 1e-6) continue;
+      const nx = -dz / L, nz = dx / L;
+      for (; next <= done + L; next += spacing) { const t = (next - done) / L; fn({ x: p[k] + dx * t, z: p[k + 1] + dz * t, h: facing(nx, nz), nx, nz, s: next, i: i++, gap: !!kerb.gaps?.some(([a, b]) => next > a && next < b), kerb }); }
+      done += L;
+    }
+  };
+
+  // ---- what the game places --------------------------------------------------------------------------------
+  /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
+   *  from the road (the arm reaches over the road, along -z). */
+  await (async () => {
+    const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
+    const raw = readJson('public/data/building-footprints.json');
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, S.lowered ? S.core : null).placed.map((L) => {
+      const kind = L.kind === 1 ? 'path' : LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+      const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
+      return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
+    }));
+  })();
+  /** The radius of a lamp post at height y (the plain post the game draws, src/citylights.js). */
+  S.lampRadius = (l, y) => {
+    const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+    if (l.kind === 'path') return y < 0.4 ? mix(0.13, 0.1, y / 0.4) : mix(0.055, 0.04, (y - 0.4) / (l.height - 0.4));
+    const v = y / l.scale; return l.scale * (v < 1 ? mix(0.22, 0.17, v) : mix(0.12, 0.065, (v - 1) / 8.15));
+  };
+  /** Trees: { x, z, h, pit: 'none' | 'grate' | 'open' | 'brick' | 'plain', half (of the square pit), trunk
+   *  (radius at the ground), trunkH, radius (crown), form }. h turns the pit with its street. */
+  const tl = await import('../../src/trees-landscape.js'), { PALETTE } = await import('../../src/ground.js');
+  lazy(S, 'trees', () => {
+    const p = tl.trees_landscape_plan(ground, PALETTE), pit = Object.keys(tl.TL_PIT), form = Object.keys(tl.TL_FORM), out = [];
+    for (let i = 0; i < p.n; i++) out.push({ x: p.x[i], z: p.z[i], h: p.pitYaw[i], pit: pit[p.pit[i]], half: p.pitHalf[i], trunk: p.girth[i] / 2, trunkH: p.trunkH[i], radius: p.radius[i], form: form[p.form[i]] });
+    return out;
+  });
+  const { createSignals } = await import('../../src/signals.js'), { HARDWARE } = await import('../../src/signal-hardware.js');
+  /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the
+   *  walk signals that stand alone, bikePosts, and the lists heads, pedHeads, bikeHeads of src/signals.js. */
+  lazy(S, 'signals', () => {
+    const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), poles = [], by = new Map();
+    for (const h of g.heads) { const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`; let p = by.get(k); if (!p) { by.set(k, (p = { x: h.poleX, z: h.poleZ, h: facing(h.poleX - h.x, h.poleZ - h.z), height: HARDWARE.poleHeight, size: 0.2, heads: [] })); poles.push(p); } p.heads.push(h); }
+    const posts = g.pedHeads.filter((p) => !poles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
+    return { poles, posts, bikePosts: g.bikeHeads.map((b) => ({ x: b.x, z: b.z, h: b.heading, height: HARDWARE.bikePost, size: 0.1 })), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
+  });
+  /** Where people cross: { x, z, h, width, crossing } at every kerb end of every walk crossing; h turns +z
+   *  away from the road. S.net.crossings has the crossings themselves. */
+  lazy(S, 'crossings', () => net.crossings.filter((c) => c.walk).flatMap((c) => {
+    const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = Math.hypot(dx, dz) || 1;
+    return [{ x: c.a[0], z: c.a[1], h: facing(-dx / L, -dz / L), width: c.width, crossing: c }, { x: c.b[0], z: c.b[1], h: facing(dx / L, dz / L), width: c.width, crossing: c }];
+  }));
+  /** Bus stops: { x, z, r, heading, far, line }. */
+  lazy(S, 'stops', () => net.places.filter((p) => p.kind === 'bus-stop'));
+  const { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } = await import('../../src/collision.js');
+  lazy(S, 'collision', () => {
+    const c = buildCollision({ models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), river: readJson('public/data/river.json'), glbSegments: decodeGlbSegments(fs.readFileSync(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments });
+    c.setBounds(ground.bounds); c.addWalls(layout.walls, 'transit');
+    return c;
+  });
+  const { buildPlaces } = await import('../../src/people-places.js');
+  /** Benches, racks, docks, planters of src/people-places.js: S.places.benches, .racks, .docks ... */
+  lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground, surface: S.lowered ? S.core : null }));
+  const sf = await import('../../src/street-furniture-place.js');
+  /** Street furniture: { t, x, z, h, v } with t one of hydrant bin recycle pay bollard news cabinet postbox
+   *  rack blade bladeLamp sign; +z is the front. */
+  lazy(S, 'furniture', () => {
+    const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
+    l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
+    const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
+  });
+  /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
+  S.furnitureSize = (t) => sf.SF_SOLID[t] ?? null;
+  /** Building walls: { ax, az, bx, bz, h, nx, nz, length, osm }, n and +z away from the building; every wall
+   *  over 2 m with a sidewalk, path or plaza in front of it. Going along +x keeps the building behind. */
+  lazy(S, 'walls', () => {
+    const out = [];
+    for (const f of footprints) for (const r of f.rings) for (let i = 0; i < r.length; i += 2) {
+      const k = (i + 2) % r.length; let ax = r[i], az = r[i + 1], bx = r[k], bz = r[k + 1]; const L = Math.hypot(bx - ax, bz - az);
+      if (L < 2) continue;
+      let nx = -(bz - az) / L, nz = (bx - ax) / L; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      if (inside(f.rings, mx + nx * 0.2, mz + nz * 0.2)) { nx = -nx; nz = -nz; [ax, az, bx, bz] = [bx, bz, ax, az]; }
+      if (!['sidewalk', 'path', 'plaza', 'base', 'cycletrack'].includes(S.surface(mx + nx * 1, mz + nz * 1))) continue;
+      out.push({ ax, az, bx, bz, nx, nz, h: facing(nx, nz), length: L, osm: f.osm, pts: [ax, az, bx, bz] });
+    }
+    return out;
+  });
+
+  // ---- who has which spot ------------------------------------------------------------------------------------
+  const claims = [], claimGrid = new Grid(4), byId = new Map();
+  const fixed = () => S._fixed ?? (S._fixed = (() => {
+    const g = new Grid(4), add = (x, z, r, what) => g.add(x - r, z - r, x + r, z + r, { x, z, r, what });
+    for (const l of S.lamps) add(l.x, l.z, l.kind === 'path' ? 0.15 : 0.26, 'lamp');
+    for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : t.half * 1.42, 'tree');
+    for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
+    for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = sf.SF_SOLID[f.t]; add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : f.t === 'rack' ? 0.4 : 0.1, f.t); }
+    for (const b of S.places.benches ?? []) add(b.x, b.z, 0.9, 'bench');
+    for (const b of S.places.docks ?? []) add(b.x, b.z, 0.5, 'dock');
+    for (const b of S.places.racks ?? []) add(b.x, b.z, 0.4, 'rack');
+    for (const p of S.places.planters ?? []) add(p.x, p.z, Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2, 'planter');
+    return g;
+  })());
+  const clash = (grid, x, z, r) => { const c = grid.cell; for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) for (const q of grid.map.get(i * 100003 + j) ?? NONE) if (Math.hypot(q.x - x, q.z - z) < q.r + r - 1e-6) return q; return null; };
+  /** Is a disc of radius r clear of claims and of what the game stands there? on: the surfaces it must lie on
+   *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things; ground: true to ignore claims. */
+  S.free = (x, z, r, { on = null, over = false, ground = false } = {}) => {
+    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
+    return (ground || !clash(claimGrid, x, z, r)) && (over || !clash(fixed(), x, z, r));
+  };
+  /** Take a disc of ground for part `id`. false when it is not free. `item` is kept for S.claimed(id). */
+  S.claim = (id, x, z, r, item = {}, opts = {}) => {
+    if (!S.free(x, z, r, opts)) return false;
+    const c = { ...item, id, x, z, r };
+    claims.push(c); claimGrid.add(x - r, z - r, x + r, z + r, c);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(c);
+    return true;
+  };
+  S.claimed = (id) => byId.get(id) ?? [];
+  S.claims = claims;
+  /** The claim of any part but `notId` that touches this disc, or null. */
+  S.claimAt = (x, z, r, notId = null) => { for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) for (const q of claimGrid.map.get(i * 100003 + j) ?? NONE) if (q.id !== notId && Math.hypot(q.x - x, q.z - z) < q.r + r - 1e-3) return q; return null; };
+  return S;
+
+  /** A kerb line of src/surface.js in this file's terms: the sidewalk on the right, the same fields. */
+  function adoptKerb(k) {
+    const r = roads[k.road], L = k.length;
+    return { pts: flip(k.pts), cls: k.cls, w: r?.w ?? 0, road: r ?? null, layer: k.layer ?? 0, main: MAIN.has(k.cls), avenue: !!k.main, kind: k.kind, side: k.side, closed: !!k.closed, length: L,
+      gaps: (k.gaps ?? []).map(([a, b]) => [L - b, L - a]).reverse(), walk: !r || k.kind === 'reservation' || k.kind === 'path' || !SIDEWALK.has(k.cls) ? 0 : r.ns === 1 || (r.ns === 2 && k.side > 0) || (r.ns === 3 && k.side < 0) ? 0.4 : 2.4 };
+  }
+}
+
+// ---- the true kerb lines, from the carriageways of ground.json --------------------------------------------
+/** Both edges of every kerbed carriageway, cut where they run inside another one and joined at corners.
+ *  [{ pts: [x, z, ...], cls, w, road, layer, length, closed, main, walk (m of sidewalk drawn beyond) }], the
+ *  sidewalk on the RIGHT of the direction of the points. */
+function kerbLines(roads) {
+  const list = roads.filter((r) => !NO_KERB.has(r.k) && (r.l ?? 0) >= 0), pieces = [];
+  for (const layer of new Set(list.map((r) => r.l ?? 0))) {
+    const here = list.filter((r) => (r.l ?? 0) === layer), segs = new Segs(16);
+    for (const r of here) segs.line(r.pts, r.w / 2 - 0.03, r);
+    for (const r of here) for (const side of [1, -1]) {
+      const e = offset(r.pts, (r.w / 2) * side), n = e.length / 2; // +1: right of the way
+      const covered = (x, z, i) => !!segs.hit(x, z, (o, j) => o !== r || Math.abs(j - i) > 1);
+      let run = null;
+      const meta = { cls: r.k, w: r.w, road: r, layer, main: MAIN.has(r.k), walk: !SIDEWALK.has(r.k) ? 0 : r.ns === 1 || (r.ns === 2 && side < 0) || (r.ns === 3 && side > 0) ? 0.4 : 2.4 };
+      const end = () => { if (run && run.length > 2) pieces.push({ pts: side > 0 ? run : flip(run), ...meta }); run = null; };
+      for (let i = 0; i < n - 1; i++) {
+        const ax = e[2 * i], az = e[2 * i + 1], bx = e[2 * i + 2], bz = e[2 * i + 3], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 0.5));
+        const at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+        let was = covered(ax, az, i), t0 = 0;
+        if (was) end(); else if (!run) run = [ax, az];
+        for (let k = 1; k <= m; k++) {
+          const t = k / m, now = covered(...at(t), i);
+          if (now !== was) {
+            let lo = t0, hi = t; for (let q = 0; q < 8; q++) { const c = (lo + hi) / 2; if (covered(...at(c), i) === was) lo = c; else hi = c; }
+            const p = at((lo + hi) / 2);
+            if (now) { run.push(...p); end(); } else run = [...p];
+            was = now;
+          }
+          t0 = t;
+        }
+        if (run) run.push(bx, bz);
+      }
+      end();
+    }
+  }
+  // join ends that meet (ways are cut at every junction, and edges meet at corners)
+  const JOIN = 0.35, starts = new Grid(2), used = new Set(), out = [];
+  pieces.forEach((p, i) => starts.add(p.pts[0] - JOIN, p.pts[1] - JOIN, p.pts[0] + JOIN, p.pts[1] + JOIN, i));
+  const len = (p) => { let L = 0; for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); return L; };
+  const follow = (i) => {
+    const line = { ...pieces[i], pts: [...pieces[i].pts], closed: false }; used.add(i);
+    for (;;) {
+      const p = line.pts, x = p[p.length - 2], z = p[p.length - 1];
+      if (p.length > 6 && Math.hypot(p[0] - x, p[1] - z) < JOIN) { line.closed = true; p.splice(-2, 2, p[0], p[1]); break; }
+      let best = -1, bd = JOIN;
+      for (const k of starts.get(x, z)) { const q = pieces[k]; if (used.has(k) || q.layer !== line.layer) continue; const d = Math.hypot(q.pts[0] - x, q.pts[1] - z); if (d < bd) { bd = d; best = k; } }
+      if (best < 0 || pieces[best].cls !== line.cls || pieces[best].walk !== line.walk) break; // another street: its own line, starting here
+      used.add(best); p.push(...pieces[best].pts.slice(2));
+    }
+    line.length = len(line.pts); line.gaps = []; line.kind = 'street';
+    if (line.length > 0.3) out.push(line);
+  };
+  const hasBefore = pieces.map(() => false);
+  // begin with the pieces nothing leads into, so that lines are as long as they can be
+  const ends = new Grid(2);
+  pieces.forEach((p, i) => { const n = p.pts.length; ends.add(p.pts[n - 2] - JOIN, p.pts[n - 1] - JOIN, p.pts[n - 2] + JOIN, p.pts[n - 1] + JOIN, i); });
+  pieces.forEach((p, i) => { hasBefore[i] = ends.get(p.pts[0], p.pts[1]).some((k) => k !== i && pieces[k].cls === p.cls && pieces[k].walk === p.walk && pieces[k].layer === p.layer && Math.hypot(pieces[k].pts.at(-2) - p.pts[0], pieces[k].pts.at(-1) - p.pts[1]) < JOIN); });
+  pieces.forEach((_, i) => { if (!hasBefore[i] && !used.has(i)) follow(i); });
+  pieces.forEach((_, i) => { if (!used.has(i)) follow(i); });
+  return out;
+}
+const flip = (p) => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+/** A line moved d metres to its right, with mitres. */
+export function offset(p, d) {
+  const q = []; // without repeated points
+  for (let i = 0; i < p.length; i += 2) if (!q.length || Math.hypot(p[i] - q[q.length - 2], p[i + 1] - q[q.length - 1]) > 1e-4) q.push(p[i], p[i + 1]);
+  const n = q.length / 2, o = [];
+  if (n < 2) return o;
+  const dir = (i) => { const x = q[2 * i + 2] - q[2 * i], z = q[2 * i + 3] - q[2 * i + 1], L = Math.hypot(x, z); return [x / L, z / L]; };
+  for (let i = 0; i < n; i++) {
+    const a = dir(Math.max(0, i - 1)), b = dir(Math.min(n - 2, i)), n0 = [-a[1], a[0]], n1 = [-b[1], b[0]];
+    const dot = a[0] * b[0] + a[1] * b[1];
+    if (dot > 0.5) { const mx = n0[0] + n1[0], mz = n0[1] + n1[1], k = d / ((mx * n1[0] + mz * n1[1])); o.push(q[2 * i] + mx * k, q[2 * i + 1] + mz * k); }
+    else { o.push(q[2 * i] + n0[0] * d, q[2 * i + 1] + n0[1] * d); if (i > 0 && i < n - 1) o.push(q[2 * i] + n1[0] * d, q[2 * i + 1] + n1[1] * d); }
+  }
+  return o;
+}

@@ -10,7 +10,7 @@
 // -9.5, before the openings) and the road's (y = ROAD_Y, -8.85, seen only through them: paint that runs
 // over a kerb ends there by itself; the list at the top of src/ground.js). Like the ground they do not write
 // depth: painted in triangle order inside a cell, so they can never z-fight with the ground or with
-// themselves. The warning panels at the ramps are in src/streets.js. The classes, bottom to top, each with its own distance band
+// themselves. The warning panels at the ramps are in src/kerbs.js. The classes, bottom to top, each with its own distance band
 // (MARKINGS_LOD; markings are small and stop well before the buildings do):
 //   paving   plaza fields and banding, the Marsh Plaza seal disc, brick bands, cycle track
 //            surfaces, the buffer strip, brick crossing surfaces
@@ -33,7 +33,7 @@
 //   - crosswalks (roadnet.crosswalks; the base map no longer draws its own bars, see
 //     GROUND_OPTIONS.crossingBars): white ladder, two plain lines, or nothing where none is mapped;
 //     the busy crossings at St Mary's St: red brick pattern edged with white stripes. The
-//     warning panels at the ramps are in src/streets.js.
+//     warning panels at the ramps are in src/kerbs.js.
 //   - Marsh Plaza: warm grey-pink granite field with darker banding courses, a plain dark seal
 //     disc with a pale ring on the chapel axis (no emblem, no lettering), the red brick band
 //     between the field and the bollard row.
@@ -160,16 +160,19 @@ export async function createMarkings(ctx) {
       const west = chain(o.x, o.z) >= BRIDGE_S;
       // on to where it comes down to the road (src/surface.js bikeRamps)
       const pts = Array.from(b.pts);
-      for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (r.last) pts.push(r.x, r.z); else pts.unshift(r.x, r.z); }
+      for (const r of surface.bikeRamps) if (r.bikeway === b.id) {
+        if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]);
+      }
       strip(P, pts, -TRACK_W / 2, TRACK_W / 2, brick ? col.trackBrick : col.trackAsphalt);
       if (west) strip(P, b.pts, TRACK_W / 2, TRACK_W / 2 + BUFFER_W, col.buffer);
-      line(L, b.pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
-      if (west) line(L, b.pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
+      line(L, pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
+      if (west) line(L, pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
       if (brick) for (let s = 6; s < b.length - 3; s += BRICK_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(S, o, 0.8, col.charcoal); counts.bikeSymbols++; }
       counts.tracks++;
     }
   }
 
+  for (const l of surface.bikeLinks) { strip(P, l.pts, -TRACK_W / 2, TRACK_W / 2, col.trackAsphalt); line(L, l.pts, TRACK_W / 2 + 0.075, 0.15, col.granite); }
   // across a side street, from one track to the next: two dashed lines
   for (const b of net.bikeways) {
     if (b.kind !== 'connector' || b.length < 4) continue;
