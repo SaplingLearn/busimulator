@@ -82,7 +82,7 @@ export const SF_PLACE = {
   // clearances (m, beyond the item's own half size)
   clear: {
     road: 0.3, service: 1.4, rail: 3.0, crossing: 0.9, crossingEnd: 1.8, bike: 1.0, tree: 1.05,
-    lamp: 0.7, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.45,
+    lamp: 0.9, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.6,
   },
   mainClasses: ['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link'],
   sideClasses: ['unclassified', 'residential', 'living_street', 'road', 'busway'],
@@ -308,16 +308,16 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   for (const L of lampAt) posts.add(L[0], L[1], 0.25);
   for (const p of poles) posts.add(p.x, p.z, 0.25);
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
-  function stands(x, z, r, walkOk) {
+  function stands(x, z, r, walkOk, apart = 0.35) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
-    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + 0.08) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
   }
-  function settle(x, z, r, walkOk = false) {
-    if (stands(x, z, r, walkOk)) return { x, z, d: 0 };
+  function settle(x, z, r, walkOk = false, apart = 0.35) {
+    if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
     for (let d = 0.2; d <= RECORD.reach; d += 0.2) {
       const n = Math.max(8, Math.ceil(d * 10));
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk)) return { x: px, z: pz, d }; }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart)) return { x: px, z: pz, d }; }
     }
     return null;
   }
@@ -344,7 +344,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       add('rack', q.x, q.z, h);
       for (let k = 1, left = want - 1; k < want && left > 0; k++) for (const sgn of [1, -1]) {
         const x = q.x + ux * k * RECORD.hoopGap * sgn, z = q.z + uz * k * RECORD.hoopGap * sgn;
-        if (left > 0 && stands(x, z, SZ.rack - 0.1, false)) { add('rack', x, z, h); left--; }
+        if (left > 0 && stands(x, z, SZ.rack - 0.1, false, 0)) { add('rack', x, z, h); left--; }
       }
     }
     for (const p of R.signs) {
@@ -352,7 +352,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       let at = null, bd = RECORD.lampMount;
       for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
       for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
-      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true)); if (!q) continue;
+      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
       let h = p.dir;
       if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
       const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };

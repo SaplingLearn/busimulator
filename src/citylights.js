@@ -443,7 +443,7 @@ export async function createCityLights(ctx) {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
   };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT);
+  const { lamps: placed } = placeLamps(groundData, footprints, placeT, ctx.roadnet);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {

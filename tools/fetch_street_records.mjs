@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { toWorld, fromWorld } from '../src/frame.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildRoadnet } from '../src/roadnet.js';
+import { trees_landscape_plan } from '../src/trees-landscape.js';
 import { inRing } from '../src/street-records.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -261,17 +262,21 @@ function trouble(x, z, T) {
   return null;
 }
 const report = {};
-/** Moves a place that the map contradicts to the nearest one that it allows, or drops it. */
-function clean(kind, list, T) {
+/** others: [[things, metres]]: trunks and posts already placed that this must keep clear of.
+ *  Moves a place that the map contradicts to the nearest one that it allows, or drops it. */
+function clean(kind, list, T, others = []) {
   const R = (report[kind] = { records: list.length, kept: 0, moved: 0, movedBy: 0, dropped: 0, why: {} }), out = [], far = [], grid = new Map();
   const note = (w) => { R.why[w] = (R.why[w] ?? 0) + 1; };
+  const taken = others.flatMap(([l, r]) => l.map((o) => ({ x: o.x, z: o.z, r })));
+  const wrong = (x, z, near) => trouble(x, z, T) ?? (near.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r) ? 'against a trunk or post' : null);
   for (const p of list) {
-    let q = p, why = trouble(p.x, p.z, T);
+    const near = taken.filter((o) => Math.abs(o.x - p.x) < 8 && Math.abs(o.z - p.z) < 8);
+    let q = p, why = wrong(p.x, p.z, near);
     if (why) {
       q = null;
       for (let r = 0.25; r <= T.reach && !q; r += 0.25) {
         const n = Math.max(12, Math.ceil(r * 12));
-        for (let k = 0; k < n; k++) { const x = p.x + r * Math.cos((k / n) * 2 * Math.PI), z = p.z + r * Math.sin((k / n) * 2 * Math.PI); if (!trouble(x, z, T)) { q = { ...p, x, z, moved: r }; break; } }
+        for (let k = 0; k < n; k++) { const x = p.x + r * Math.cos((k / n) * 2 * Math.PI), z = p.z + r * Math.sin((k / n) * 2 * Math.PI); if (!wrong(x, z, near)) { q = { ...p, x, z, moved: r }; break; } }
       }
       if (!q) { R.dropped++; note(`dropped: ${why}`); continue; }
     }
@@ -326,13 +331,18 @@ const treeT = { road: 0.5, drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 
 const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT);
 for (const t of trees) { let r = 1; while (r < 9.9 && collision.clearance(t.x, t.z, 0, 8, 10.5) > r) r += 0.3; t.room = Math.min(9.9, r); }
 trees.sort((a, b) => a.x - b.x || a.z - b.z);
+// the pit each stands in, by its place (the same rule the game uses)
+{
+  const plan = trees_landscape_plan({ ...ground, trees: trees.flatMap((t) => [t.x, t.z]) }, { canopy: [0x86c98a] });
+  trees.forEach((t, i) => { t.pit = plan.pit[i]; });
+}
 const pits = clean('pits', without(trees, emptyPits, 1.5), treeT);
 
 // ---- lamps ----------------------------------------------------------------------------------------
 const NUM = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const lampsCity = pts('boston-lights').map((p) => ({ x: p.x, z: p.z, src: 0, t: {} })), lampsOsm = osmOf('street_lamp').map((p) => ({ ...p, src: 2 }));
 const lampsRest = without(lampsCity, lampsOsm, 5, (c, o) => { c.t = o.t; });
-const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true });
+const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95]]);
 const classes = [];
 for (const l of lamps) {
   const near = roads.near(l.x, l.z, street), rail = rails.near(l.x, l.z), r = near.s?.tag, mount = l.t.lamp_mount;
@@ -349,13 +359,15 @@ for (const l of lamps) {
 const small = { road: 0.35, drive: 0.2, wall: 0.3, rail: 3.2, reach: 4.5, gap: 1.5 };
 const city = (id, src = 0) => pts(id).map((p) => ({ ...p, src }));
 const more = (a, b, r) => [...a, ...without(a, b.map((p) => ({ ...p, src: 2 })), r)];
-const hydrants = clean('hydrants', more([...city('boston-hydrants'), ...city('cambridge-hydrants', 1)], osmOf('fire_hydrant'), 12), { ...small, gap: 4 });
+const hydrants = clean('hydrants', more([...city('boston-hydrants'), ...city('cambridge-hydrants', 1)], osmOf('fire_hydrant'), 12), { ...small, gap: 4 }, [[trees, 0.9], [lamps, 0.9]]);
 const signals = city('boston-signals');
 for (const p of osmOf('traffic_signals')) if (!signals.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 40)) signals.push({ ...p, src: 2 });
 const bins = clean('bins', [...pts('boston-compactors').map((p) => ({ ...p, type: 0, src: 0 })), ...osmOf('waste_basket').map((p) => ({ ...p, type: 1, src: 2 })), ...osmOf('recycling').map((p) => ({ ...p, type: 2, src: 2 }))], { ...small, gap: 0.6 });
 const benches = clean('benches', osmOf('bench'), { ...small, wall: 0.5, gap: 1.2 });
 const racks = clean('racks', osmOf('bicycle_parking'), { ...small, wall: 0.5, gap: 1.5 });
-const docks = pts('boston-bike-share');
+// the city's list leaves out some stations across its border: the map adds those
+const docks = pts('boston-bike-share').map((p) => ({ x: p.x, z: p.z, n: NUM(p.a[0]) ?? 0 }));
+docks.push(...without(docks, osmOf('bicycle_rental'), 60).map((p) => ({ x: p.x, z: p.z, n: NUM(p.t.capacity) ?? 0 })));
 const postboxes = clean('postboxes', osmOf('post_box'), small), fountains = clean('fountains', osmOf('drinking_water'), small), tables = clean('tables', osmOf('picnic_table'), { ...small, wall: 0.9 });
 const busStops = osmOf('bus_stop'), meters = pts('boston-meters'), basins = pts('boston-catch-basins').filter((p) => p.a[1] !== 'PAVED OVER');
 
@@ -426,14 +438,14 @@ const out = {
   attribution: 'Trees, lamps, hydrants, signs and kerbs: City of Boston and City of Cambridge open data (public domain); © OpenStreetMap contributors, ODbL 1.0',
   sources: SOURCES.map(({ id }) => { const { name, holder, page, licence, updated, fetched } = snap[id]; return { id, name, holder, page, licence, updated, fetched }; }),
   cover: { boston: bostonCover, cambridge: [cambridgeCover] },
-  trees: { stride: 6, fields: 'x z kind dbh_cm room_dm src', kinds: usedKinds.map((k) => [kindList[k].name, kindList[k].latin]), data: flat(trees, (t) => [kindAt.get(t.kind) ?? -1, t.dbh, dm(t.room), t.src]) },
+  trees: { stride: 7, fields: 'x z kind dbh_cm room_dm src pit', kinds: usedKinds.map((k) => [kindList[k].name, kindList[k].latin]), data: flat(trees, (t) => [kindAt.get(t.kind) ?? -1, t.dbh, dm(t.room), t.src, t.pit]) },
   pits: table(2, pits),
   lamps: { stride: 8, fields: 'x z type dir_deg class layer height_dm src', classes, data: flat(lamps, (l) => [l.type, l.dir, l.cls, l.layer, dm(l.h), l.src]) },
   hydrants: table(3, hydrants, (p) => [p.src]), signals: table(3, signals, (p) => [p.src]),
   signs: { fields: 'x z dir16 (kind width_cm height_cm)...', kinds: SIGN_KINDS, posts: signs.map((s) => [dm(s.x), dm(s.z), s.dir, ...s.plates.flat()]) },
   pay: table(2, pay), meters: table(2, meters),
   bins: table(4, bins, (p) => [p.type, p.src]), benches: table(4, benches, (p) => [deg(p.t.direction), p.t.backrest === 'no' ? 0 : 1]),
-  racks: table(3, racks, (p) => [NUM(p.t.capacity) ?? 0]), docks: table(3, docks, (p) => [NUM(p.a[0]) ?? 0]),
+  racks: table(3, racks, (p) => [NUM(p.t.capacity) ?? 0]), docks: table(3, docks, (p) => [p.n]),
   postboxes: table(2, postboxes), fountains: table(2, fountains), tables: table(2, tables),
   busStops: table(4, busStops, (p) => [p.t.shelter === 'yes' ? 1 : 0, p.t.bench === 'yes' ? 1 : 0]),
   catchBasins: table(3, basins, (p) => [Math.round(NUM(p.a[0]) ?? 0)]), ramps: table(3, pts('boston-ramps'), (p) => [mat(p.a[1]) || mat(p.a[0])]),
