@@ -44,7 +44,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
-| Ground markings | `src/markings.js` |
+| Ground markings | `src/markings.js`; lane paint is worked out in the bake by `src/road-paint.js` |
+| What the ground is (street, driveway, railway, sidewalk) | `src/surface.js` (true kerbs), `src/street-shape.js` |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
