@@ -560,7 +560,7 @@ console.log('\n11. on the streets as drawn');
     const { placeCityLamps } = await import('../src/citylights.js');
     const { placed: lamps } = placeCityLamps(ground, readJson('public/data/building-footprints.json'), net, G.S);
     const wrong = lamps.filter((l) => G.clear(l.x, l.z) < -0.3).map((l) => where(l.x, l.z));
-    check(lamps.length > 300 && wrong.length <= LAMPS_IN_ROAD, 'no street lamp in a carriageway', `${lamps.length} lamps, ${wrong.length} in a road (the known ones: crew records); ${show(wrong, 3)}`);
+    check(lamps.length > 300 && wrong.length <= LAMPS_IN_ROAD, 'no street lamp in a carriageway', `${lamps.length} lamps, ${wrong.length} in a road; ${show(wrong, 3)}`);
     const THREE = await import('three'), { createTreesLandscape } = await import('../src/trees-landscape.js'), info = console.info; console.info = () => {};
     const tl = createTreesLandscape({ THREE, ground: { data: ground, bounds: ground.bounds }, collision: col, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), frustum: new THREE.Frustum() }); console.info = info;
     const E = tl.edging, cut = []; let m = 0;

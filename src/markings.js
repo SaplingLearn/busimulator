@@ -160,16 +160,19 @@ export async function createMarkings(ctx) {
       const west = chain(o.x, o.z) >= BRIDGE_S;
       // on to where it comes down to the road (src/surface.js bikeRamps)
       const pts = Array.from(b.pts);
-      for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (r.last) pts.push(r.x, r.z); else pts.unshift(r.x, r.z); }
+      for (const r of surface.bikeRamps) if (r.bikeway === b.id) {
+        if (r.last) pts.push(...r.path.slice(2)); else for (let k = 2; k < r.path.length; k += 2) pts.unshift(r.path[k], r.path[k + 1]);
+      }
       strip(P, pts, -TRACK_W / 2, TRACK_W / 2, brick ? col.trackBrick : col.trackAsphalt);
       if (west) strip(P, b.pts, TRACK_W / 2, TRACK_W / 2 + BUFFER_W, col.buffer);
-      line(L, b.pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
-      if (west) line(L, b.pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
+      line(L, pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
+      if (west) line(L, pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
       if (brick) for (let s = 6; s < b.length - 3; s += BRICK_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(S, o, 0.8, col.charcoal); counts.bikeSymbols++; }
       counts.tracks++;
     }
   }
 
+  for (const l of surface.bikeLinks) { strip(P, l.pts, -TRACK_W / 2, TRACK_W / 2, col.trackAsphalt); line(L, l.pts, TRACK_W / 2 + 0.075, 0.15, col.granite); }
   // across a side street, from one track to the next: two dashed lines
   for (const b of net.bikeways) {
     if (b.kind !== 'connector' || b.length < 4) continue;

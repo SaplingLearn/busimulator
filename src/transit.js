@@ -99,7 +99,8 @@ export const TRANSIT_COLORS = {
   signBoard: 0x1f4d36,
   cabinet: 0xb4b9bc,
   cabinetVent: 0x5a5e61,
-  pole: 0x8a8f92,
+  pole: 0x22382f,          // dark green steel (docs/streets/poles_signs.md 1.6), some of it faded:
+  poleFaded: 0x3a5048,
   fence: 0x2b2f30,
   wire: 0x2a2a2a,
   pier: 0xb3aea4,          // cast-in-place pole foundation piers
@@ -115,7 +116,7 @@ export const TRANSIT_COLORS = {
   spike: 0x34312e,
   frog: 0x5f5953,          // the frog casting at a switch
   switchMachine: 0x5a6064, // a plain grey box, no markings
-  poleBand: 0x7b8083,      // the clamp band where the arm meets the pole, the pole cap
+  poleBand: 0x2c443a,      // the clamp band where the arm meets the pole, the pole cap
   basePlate: 0x7f8487,
   insulator: 0x6e5a4c,     // brown glazed insulators
   sectionInsulator: 0x3b3d3f,
@@ -1729,13 +1730,14 @@ export function buildTransit(groundData) {
     const lat = p.side * (H(p.s) + p.off);
     const [x, y, z] = P(p.s, lat, p.base);
     const topY = Math.max(railY(p.s) + D.messengerHeight + 0.35, y + 2.5);
-    Sp.post(x, y, z, topY, 0.13, 6, col.pole);
+    const fade = ((Math.sin(p.s * 12.9898 + p.side) * 43758.5453) % 1 + 1) % 1, paint = col.pole.map((v, i) => v + (col.poleFaded[i] - v) * fade * fade);
+    Sp.post(x, y, z, topY, 0.14, 8, paint);
     // cast-in-place foundation pier under every pole off the platforms (on a platform it is part
     // of the platform)
     if (!p.base) transit_ground_pier(Sd, x, y, z, q.tx, q.tz, col.pier);
     const armY = topY - 0.2;
     const armEnd = P(p.s, p.side * (H(p.s) - 0.7), 0, armY);
-    Sp.beam([x, armY, z], armEnd, 0.09, 0.11, col.pole, false);
+    Sp.beam([x, armY, z], armEnd, 0.09, 0.11, paint, false);
     line([x, armY - 1.0, z], P(p.s, p.side * (H(p.s) + 0.4), 0, armY));
     polesBySide[p.side].push({ s: p.s, armY, x, y, z, topY, base: p.base, side: p.side, off: p.off });
   }

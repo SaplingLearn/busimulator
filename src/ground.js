@@ -52,7 +52,7 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
-import { createSurface, isLowered, ROAD_Y } from './surface.js';
+import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -82,6 +82,7 @@ export const PALETTE = {
 export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
+  tiesFar: 220, // m: the ties of the commuter railway are drawn this near; each is a stripe 0.35 m wide
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
   laneEdge: 0.15, // the flush stone edge of driveways and lanes (Back Street), m
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
@@ -434,7 +435,7 @@ export function chunkFlat(b, bounds) {
  * carriageways, y = ROAD_Y) and `mask` (the plane y = 0 and the openings in it; red = open).
  */
 export function buildFlat(data, river, surface, omitRails = null) {
-  const b = new FlatBuilder(), road = new FlatBuilder();
+  const b = new FlatBuilder(), road = new FlatBuilder(), ties = new FlatBuilder();
   const P = PALETTE, O = GROUND_OPTIONS, Y = 0;
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, b.color(v)]));
@@ -474,10 +475,26 @@ export function buildFlat(data, river, surface, omitRails = null) {
   const groundPaths = [], raisedPaths = [];
   for (const p of data.paths ?? []) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
   groundPaths.sort((p, q) => (pathRank[p.k] ?? 2) - (pathRank[q.k] ?? 2));
+  const pavedOver = (() => {
+    const G = 6, grid = new Map(), add = (q) => {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < q.length; i += 2) { x0 = Math.min(x0, q[i]); x1 = Math.max(x1, q[i]); z0 = Math.min(z0, q[i + 1]); z1 = Math.max(z1, q[i + 1]); }
+      for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) { const k = i * 100003 + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); }
+    };
+    for (const p of groundPaths) if (p.k !== 'c' && p.k !== 's') ribbonPieces(p.pts, p.w / 2, p.w / 2, add, [false, false]);
+    for (const [i, r] of (data.roads ?? []).entries()) if (isLowered(r) && (r.l ?? 0) === 0) ribbonPieces(surface.ways[i].pts, r.w / 2 + O.sidewalkWidth * (r.ns === 1 || r.ns === 2 ? 0 : 1), r.w / 2 + O.sidewalkWidth * (r.ns === 1 || r.ns === 3 ? 0 : 1), add, [false, false]);
+    const hit = (x, z) => (grid.get(Math.floor(x / G) * 100003 + Math.floor(z / G)) ?? []).some((q) => inRing(q, x, z));
+    return (x, z, r) => { for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + 0.01; if (!hit(x + Math.cos(a) * r * 0.97, z + Math.sin(a) * r * 0.97) || !hit(x + Math.cos(a) * r * 0.5, z + Math.sin(a) * r * 0.5)) return false; } return true; };
+  })();
   {
     const caps = new Map(), done = new Map();
     let cur = null;
-    const flush = () => { if (cur) b.flushCaps(caps, Y, cur, 8, done); };
+    const flush = () => {
+      if (!cur) return;
+      // a round end that lies wholly inside other paving of the same colour is never seen
+      if (cur === col.path) for (const [key, c] of caps) if (pavedOver(c.x, c.z, c.r)) caps.delete(key);
+      b.flushCaps(caps, Y, cur, 8, done);
+    };
     for (const p of groundPaths) {
       const c = pathColor(p);
       if (c !== cur) { flush(); cur = c; }
@@ -526,7 +543,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
     for (const [i, r] of (data.rails ?? []).entries()) {
       if (layerOf(r) !== L || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
       b.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.railBed, caps, 6);
-      if (O.railTies) b.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
+      if (O.railTies) ties.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
     }
     b.flushCaps(caps, Y, col.railBed, 6);
 
@@ -570,12 +587,21 @@ export function buildFlat(data, river, surface, omitRails = null) {
     b.idx = keep;
   }
 
+  // The ties of the other railways are drawn near the camera only (GROUND_OPTIONS.tiesFar), after everything
+  // else in their cell: so none where a bridge's street or sidewalk goes over them
+  {
+    const p = ties.pos, keep = [], decks = (data.roads ?? []).filter((r) => (r.l ?? 0) > 0);
+    const over = (x, z) => decks.some((r) => { for (let i = 0; i + 3 < r.pts.length; i += 2) { const ex = r.pts[i + 2] - r.pts[i], ez = r.pts[i + 3] - r.pts[i + 1], L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - r.pts[i]) * ex + (z - r.pts[i + 1]) * ez) / L2)); if (Math.hypot(r.pts[i] + ex * t - x, r.pts[i + 1] + ez * t - z) < r.w / 2 + O.pavedReach + 0.5) return true; } return false; });
+    for (let t = 0; t < ties.idx.length; t += 6) { const i = ties.idx[t] * 3, j = ties.idx[t + 5] * 3, k = ties.idx[t + 2] * 3; if (!over((p[i] + p[k]) / 2, (p[i + 2] + p[k + 2]) / 2) && !over((p[i] + p[j]) / 2, (p[i + 2] + p[j + 2]) / 2)) for (let q = 0; q < 6; q++) keep.push(ties.idx[t + q]); }
+    ties.idx = keep;
+  }
+
   // 8. the plane y = 0, then its openings and what closes them again, lowest rank first
   const mask = new FlatBuilder(), OPEN = [1, 0, 0], SHUT = [0, 0, 0];
   mask.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, 0, SHUT);
   for (const p of pieces) poly(mask, p.q, 0, p.open && p.kind !== 'bed' ? OPEN : SHUT); // the bed: src/transit.js opens it
   for (const f of surface.facets) if (!f.over) poly(mask, f.poly, 0, OPEN);
-  return { pave: b, road: extra, mask };
+  return { pave: b, road: extra, mask, ties };
 }
 function inRing(r, x, z) {
   let inside = false;
@@ -702,18 +728,20 @@ export function buildGround(data, river = null, options = {}) {
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask } = buildFlat(data, river, surface, options.omitRails?.(data) ?? null);
+  const { pave, road, mask, ties } = buildFlat(data, river, surface, options.omitRails?.(data) ?? null);
   let drawCalls = 0, triangles = 0; // before clipping: what is drawn when nothing is culled
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
-  const paint = (builder, name, kind, order, material) => {
-    const batch = new ChunkedBatch(chunkFlat(builder, data.bounds).map((p) => ({ geometry: p.geometry, kind, cell: p.cell })), material, name);
+  const paint = (builder, name, kind, order, material, more = []) => {
+    const batch = new ChunkedBatch([...chunkFlat(builder, data.bounds).map((p) => ({ geometry: p.geometry, kind, cell: p.cell })), ...more], material, name);
     batch.renderOrder = order;
     group.add(batch);
     drawCalls += 1; triangles += builder.idx.length / 3;
     return batch;
   };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
-  const flat = paint(pave, 'ground-flat', 'ground', -10, material);
+  const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: O.tiesFar })) : [];
+  const flat = paint(pave, 'ground-flat', 'ground', -10, material, tieParts);
+  triangles += ties.idx.length / 3;
   flat.receiveShadow = true;
   const opening = new THREE.ShaderMaterial({ // see the header comment
     // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth.
