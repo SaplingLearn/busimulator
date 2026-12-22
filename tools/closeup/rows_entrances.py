@@ -548,12 +548,14 @@ def _door(mesh, ctx, q):
                 k = math.ceil((x1 - x0) / .55)
                 g += [(K.Rect(x0 + (x1 - x0) * j / k, x0 + (x1 - x0) * (j + 1) / k, y, y + h), .030) for j in range(k)]
         if q.fan:
-            k = 4 if q.kind == "arch" else 3
-            c = r.w / k
+            k, top = 5, r.w / 2 - .02                                        # upright strips, as high as the curve lets them
             for i in range(k):
-                a = [abs((i + j) * c - r.w / 2) for j in (0, 1)]
-                h = q.rise * math.sqrt(max(0.0, 1 - ((sum(a) / 2) / (r.w / 2)) ** 2)) - .03
-                g.append((K.Rect(r.u0 + i * c + .004, r.u0 + (i + 1) * c - .004, r.y1 + .05, r.y1 + min(.55, h)), .021))
+                x0, x1 = (top * math.sin(math.pi / 2 * (i + j) / k) for j in (0, 1))
+                h = (q.rise - .02) * math.cos(math.pi / 2 * (i + .68) / k)
+                n_ = math.ceil((h - .05) / .55) if h > .09 else 0
+                for j in range(n_):
+                    y0, y1 = (r.y1 + .05 + (h - .05) * t / n_ for t in (j, j + 1))
+                    g += [(K.Rect(q.u + x0, q.u + x1, y0, y1), .021), (K.Rect(q.u - x1, q.u - x0, y0, y1), .021)]
         style = K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf
         for lo, hi, cols, what in style[1]:
             if what != "glass":
@@ -1057,6 +1059,9 @@ def _areaway(mesh, ctx, q):
         free = {0: a < .01 and _last(q, 0), 1: b > q.L - .01 and _last(q, 1)}
         w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ft")
         w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+        if s:                                                                # its end shows past the foot of the stoop
+            u, y = b if s == 1 else a, [(ra - .02, -.03), (ra + .113, -.03), (ra + .113, .155), (ra - .02, .155)]
+            w.face(m, "row_trim_brown", [(u, yy, o) for o, yy in (y[::-1] if s == 1 else y)])
         w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
         w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
         w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
