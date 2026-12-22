@@ -22,7 +22,8 @@ export const STREET_COLORS = {
   graniteFace: 0xb2b3b1,
   concrete: 0xdad5ca,     // ramps: a shade greyer than the sidewalk's 0xebe6db, poured later
   apron: 0xcfcac0,
-  tactile: 0xb8470f,
+  tactile: 0xb0523a,      // a little greyer than the survey's 0xb8470f, which goes black under the night's blue light
+ 
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
   asphalt: 0x9aa0ad,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
