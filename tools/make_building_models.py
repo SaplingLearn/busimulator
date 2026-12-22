@@ -18764,6 +18764,15 @@ def building_clutter_generic(mesh, v, y_roof):
             building_clutter_vent(dm, p, eu, y_roof, r.uniform(0.55, 0.9))
 
 
+def rows_stone_side(ctx, e, main):
+    """Whether a stone-fronted row house shows its stone on the wall e as well: only round the corner on
+    another street. Backs, yards and party walls are plain brick, as behind every such front."""
+    if e["party"] or e["n"][0] * main["n"][0] + e["n"][1] * main["n"][1] < -0.7:
+        return False
+    d, q = ctx.nearest_street(e["mid"], None, alleys=False)
+    return q is not None and d < 22 and (q[0] - e["mid"][0]) * e["n"][0] + (q[1] - e["mid"][1]) * e["n"][1] > 0.8 * d
+
+
 def build_ordinary(mesh, v, ctx, exclude, rng):
     """Walls, street front and roof of a typed volume (see ordinary_configure). Returns its top (m)."""
     o, t = v.ord, v.otype
@@ -18808,10 +18817,15 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     else:
         front_ids = {id(e) for e in fronts if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t in ("shop", "auto") else None   # shops-auto
+    stone = family if t == "row" and family != "brick" and main and o.get("rl") is not None else None
     for e in info:
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
         bands = fbands if id(e) in front_ids else obands
         first = 0
+        if stone:
+            family = stone
+            if id(e) not in front_ids and not rows_stone_side(ctx, e, main):
+                family, bands = "brick", [B_BRICK if q == o["body"] else q for q in bands]
         if e["party"]:
             above = [k for k in range(len(ys) - 1) if ys[k] >= e["nh"] + 0.5]
             if not above or y_eave - e["nh"] < 4.0:
@@ -18841,7 +18855,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                                   i1 - i0, nrm, floor=k)
                 continue
             else:
-                bay = bays.get(band, 2.9)
+                bay = bays.get(band, 2.4 if stone else 2.9)
                 nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
             if t in ("shop", "auto") and k == 0 and band in (B_SHOP, B_ORD_SHOW) and nb:
                 shops_auto_storey(mesh, ctx, v, e, band, ys[k], ys[k + 1], nb, mat, ent if e is main else None)
@@ -18852,6 +18866,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, nrm, floor=k)
             else:
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
+    family = stone or family
     if fbands[0] == B_SHOP and main and ctx.storefront is None:
         ctx.storefront = {"top": ys[1], "canopy": None}
     # roof
