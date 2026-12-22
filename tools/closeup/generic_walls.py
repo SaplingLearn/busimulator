@@ -140,26 +140,6 @@ def lamp(m, ctx, w, u, y, mat="kit_black", **kw):
     K.glow(ctx, w, K.Rect(u - .055, u + .055, y - .1, y + .1), o=.27)
 
 
-def condenser(mesh, w, u, o, wide=.82, deep=.74, h=.86):
-    """An air conditioner's outdoor unit on a slab in the yard, o out from the wall to its back."""
-    m = mesh.close
-    w.box(mesh, "trim_concrete", u - wide / 2 - .1, u + wide / 2 + .1, -.1, .06, o - .08, o + deep + .1, "flrkt")
-    w.box(mesh, "kit_grey", u - wide / 2, u + wide / 2, .06, h, o, o + deep, "flrkt")
-    front = w.out(o + deep)
-    sides = (front.part(u - wide / 2, u + wide / 2), K.Wall(w.at(u + wide / 2, o + deep), w.at(u + wide / 2, o)), K.Wall(w.at(u - wide / 2, o), w.at(u - wide / 2, o + deep)))
-    for x in sides:
-        K.louvre(m, x, K.Rect(.05, x.L - .05, .16, h - .1), mat="kit_grey", pitch=.06, rim=.03, depth=.018, effort=1)
-    t = K.at_point(w.at(u, o + deep / 2), w.eu, tops=True)
-    r = min(wide, deep) * .41
-    K.lathe(m, t, (0, h, 0), [(r + .03, 0), (r + .03, .035), (r, .035), (r, .01)], "kit_dark", sides=12, back=True)
-    for k in range(4):                                     # the guard over the fan
-        a = math.pi * k / 4
-        c, z = math.cos(a) * r, math.sin(a) * r
-        n = (-math.sin(a) * .008, math.cos(a) * .008)
-        t.face(m, "kit_steel", [(-c - n[0], h + .034, -z - n[1]), (-c + n[0], h + .034, -z + n[1]), (c + n[0], h + .034, z + n[1]), (c - n[0], h + .034, z - n[1])])
-    w.box(mesh, "kit_black", u + wide / 2 - .25, u + wide / 2 - .19, .3, .36, 0.0, o, "lrt")      # the lines into the house
-
-
 # ---- finishing what the generic code built ---------------------------------------------------------
 
 def facing(faces, d):
@@ -878,16 +858,6 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
         services(m, ctx, b, room, items, tag, eave - .62, pipe="kit_lead", over=over)
 
 
-def bed(mesh, w, u0, u1, o0, deep, seed, edge="trim_stone", kinds=("shrub", "shrub", "grass"), h=.5, pitch=.3):
-    """A planted bed at the foot of a wall: a low kerb and soil the player walks round (main mesh), and plants."""
-    x = K.Wall(w.a, w.b, tops=True)
-    x.box(mesh, edge, u0, u1, -.1, .1, o0, o0 + deep, "flr")
-    x.box(mesh, "kit_soil", u0, u1, -.1, .08, o0, o0 + deep - .08, "t")
-    x.box(mesh, edge, u0, u1, .0, .1, o0 + deep - .08, o0 + deep, "tk")
-    K.planting(mesh.close, w.part(u0 + .1, u1 - .1), .035, deep - .06, o0, pitch, h, seed, kinds, None, effort=2)
-    K.planting(mesh.close, w.part(u0 + .2, u1 - .3), .034, deep * .55, o0, pitch * 1.7, h * 1.35, seed + "back", ("shrub",), None, effort=2)
-
-
 def lenox_door(h, v, ctx, u):
     """The level entrance in the north wing: a pair of glazed leaves under a small gabled hood."""
     mesh, w, i = h.mesh, h.walls[16], 16
@@ -1083,11 +1053,6 @@ def cottage(mesh, v, ctx, exclude, rng):
     over = [(-.2, .52, .08), (3.66, 3.86, .06)]
     for i, items, tag in ((5, ("pipe", "louvre"), "w"), (6, ("meter", "gas", "tap", "camera"), "s"), (1, ("dryer", "conduit"), "e"), (0, ("pipe",), "es"), (2, ("pipe",), "en")):
         services(m, ctx, key, Room(ws[i], h.open[i]), items, tag, eave - .5, pipe="kit_bronze", over=over)
-    w = ws[4]
-    bed(mesh, w, 4.45, 11.9, .1, .8, key, "gw_puddingstone")
-    x = ws[1]
-    K.vine(m, x, K.Rect(6.55, 9.95, .5, 4.4), .62, [q.grow(.22) for q in h.open[1]], seed=key, from_=[6.9, 9.3])
-    condenser(mesh, ws[2], 1.0, .5)
     h.done([4], eave)
     return 13.6
 
@@ -1318,10 +1283,7 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
     services(m, ctx, key, room, ("meter", "conduit", "tap"), "w")
     services(m, ctx, key, Room(ws[5], h.open[5] + [K.Rect(banks[5][0], banks[5][0] + 4 * BAY, 0, 9)]), ("dryer", "tap"), "e")
     services(m, ctx, key, Room(ws[4], h.open[4]), ("gas",), "s")
-    condenser(mesh, ws[3], 3.1, .45)
-    # beds of grasses on either side of the door's bank, and battens over the joints of the boards
-    for u0, u1 in ((.3, banks[0][0] - .45), (banks[0][0] + 5 * BAY + .45, ws[0].L - .3)):
-        bed(mesh, ws[0], u0, u1, .06, .75, key + str(u0), "gw_gravel", ("grass", "grass", "shrub"), .34, .28)
+    # battens over the joints of the boards
     for i, w in enumerate(ws):
         gaps = [(q.u0 - .09, q.u1 + .09) for q in h.open[i]] + ([(banks[i][0] - .32, banks[i][0] + banks[i][1] * BAY + .32)] if i in banks else [])
         n = round(w.L / .406)
