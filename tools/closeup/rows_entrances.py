@@ -489,11 +489,13 @@ def _wall_over(mesh, q):
         up, down, row, a, b, p, _ = found
         lo, hi = p.y0 - (down + .6) * row, p.y1 + (up + .6) * row
         head = q.r.y1 + q.rise
-        if hi > head:
-            s.masonry(det, a, b, max(lo, head), hi, .004)
-        for c, d in ((a, q.r.u0), (q.r.u1, b)):
-            if d - c > .02 and min(hi, head) > max(lo, q.y0):
-                s.masonry(det, c, d, max(lo, q.y0 - .1), min(hi, head), .004)
+        # (under 1.8 m, and what is beside the door on another tier: the shader takes a taller stack for a
+        # wall of its own and darkens its top)
+        if hi > head + .14:
+            s.masonry(det, a, b, max(lo, head + .14), hi, .004)
+        for c, d, out in ((a, q.r.u0, q.r.u0 - q.jw - a), (q.r.u1, b, b - q.r.u1 - q.jw)):
+            if out > -.01 and d - c > .02 and min(hi, head) > max(lo, q.y0):      # (else the surround hides it)
+                s.masonry(mesh.close, c, d, max(lo, q.y0 - .1), min(hi, head + .14), .004)
 
 
 def _door(mesh, ctx, q):
