@@ -45,7 +45,7 @@ if (!port || !out || !refs.length) { console.error('usage: node tools/shoot_insi
       const I = await __sim.interiors.visit({ ref }), W = I.world, shots = [];
       if (opt.at) return [{ name: `at-${opt.at.replace(',', '-')}`, at: opt.at.split(',').map(Number), floor: opt.floor === undefined ? undefined : Number(opt.floor), yaw: Number(opt.yaw ?? 0), pitch: Number(opt.pitch ?? -4), eye: Number(opt.eye ?? 1.6) }];
       const only = opt.rooms?.split(',');
-      if (!only || only.includes('street')) shots.push({ name: 'street', out: Number(opt.out) });
+      if (!only || only.includes('street')) shots.push({ name: 'street', out: Number(opt.out), pitch: -5 });
       for (const r of I.data.rooms) {
         if (only && !only.includes(r.name) && !only.includes(String(r.i))) continue;
         if (opt.floor !== undefined && I.data.floors[r.floor].k !== Number(opt.floor)) continue;

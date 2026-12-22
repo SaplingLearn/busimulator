@@ -419,9 +419,9 @@ class Interior:
         r.openings[e].append((t - W / 2, t + W / 2, y0, y1, o))
         self._case(o, frame, ("a",), lining=frame)
         self._sill(o, r.o["floor"])
-        nl = leaves or (2 if W > 1.3 else 1)
+        nl = leaves or D.leaves or (2 if W > 1.3 else 1)
         gl = glazed if glazed is not None else 1.0 if D.glazed else 0.0
-        self._leaves(o, leaf or D.leaf, nl, "left", True, gl, "auto", style or (None if gl else "panel"), plane=-gap + 0.07)
+        self._leaves(o, leaf or D.leaf, nl, "right" if D.hand == "l" else "left", True, gl, "auto", style or D.look or (None if gl else "panel"), plane=-gap + 0.07)
         return o
 
     def _outside(self, p, n):

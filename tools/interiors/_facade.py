@@ -18,6 +18,7 @@ import json
 import math
 import pathlib
 import random
+import sys
 
 FILE = pathlib.Path(__file__).with_name("facades.json")
 VERSION = 1
@@ -81,19 +82,21 @@ def _wrappers(G, note):
         note(_at(e["a"], e["b"], 0.5), e["n"], p["hw"], p["y_floor"], p["y_floor"] + p["spring"], "blk_leaf", False, "landmark")
 
     # the close-up kit (tools/closeup/kit.py): w is a Wall, u the middle
-    def kit(width, glazed):
+    def kit(width, glazed, leaves):
         def f(p, _):
             hw, y0, y1 = width(p)
-            note(p["w"].at(p["u"]), p["w"].n, hw, y0, y1, p.get("mat", "door"), glazed(p), "kit")
+            s = str(p.get("style", ""))
+            look = "vision" if s == "vision" else "flush" if s in ("flush", "louvred") else "half" if s in ("half", "half9", "oval") else "glass" if glazed(p) else "panel"
+            note(p["w"].at(p["u"]), p["w"].n, hw, y0, y1, p.get("mat", "door"), glazed(p), "kit", look, leaves(p), p.get("hand", ""))
         return f
 
-    glassy = lambda p: str(p.get("style", "")) in ("alum", "entrance", "frameless") or "glass" in str(p.get("style", ""))
+    glassy = lambda p: str(p.get("style", "")) in ("alum", "entrance", "frameless", "glazed", "french") or "glass" in str(p.get("style", ""))
     here = {"add_door": add_door, "blk_doorway": blk_doorway, "blk_service_door": blk_service_door, "ord_door": ord_door, "row_door": row_door,
             "lma_leaves": lma_leaves, "gsu_doors": gsu_doors, "warren_doors": warren_doors, "named_west_door": named_west_door,
             "named_east_tudor_door": named_east_tudor_door}
-    there = {"door": kit(lambda p: (p["width"] * p["leaves"] / 2, p["y"], p["y"] + p["height"]), glassy),
-             "arched_door": kit(lambda p: (p["width"] / 2, p["y"], p["y"] + p["height"] * 0.8), lambda p: False),
-             "door_bank": kit(lambda p: (sum({"2": 2 * p["width"], "1": p["width"], "s": 0.0}[c] for c in p["plan"]) / 2, p["y"], p["y"] + p["height"]), glassy)}
+    there = {"door": kit(lambda p: (p["width"] * p["leaves"] / 2, p["y"], p["y"] + p["height"]), glassy, lambda p: p["leaves"]),
+             "arched_door": kit(lambda p: (p["width"] / 2, p["y"], p["y"] + p["height"] * 0.8), lambda p: False, lambda p: p["leaves"]),
+             "door_bank": kit(lambda p: (sum({"2": 2 * p["width"], "1": p["width"], "s": 0.0}[c] for c in p["plan"]) / 2, p["y"], p["y"] + p["height"]), glassy, lambda p: sum({"2": 2, "1": 1}.get(c, 0) for c in p["plan"]))}
     return here, there
 
 
@@ -122,14 +125,23 @@ class Recorder:
             if name in G:
                 G[name] = wrap(G[name], tell)
         for name, tell in there.items():
-            if kit is not None and hasattr(kit, name):
-                setattr(kit, name, wrap(getattr(kit, name), tell))
+            old = getattr(kit, name, None)
+            if old is None:
+                continue
+            new = wrap(old, tell)
+            for mod in [m for k, m in sys.modules.items() if k.split(".")[0] == "closeup" and m]:   # also where an area imported it by name
+                for k, v in list(vars(mod).items()):
+                    if v is old:
+                        setattr(mod, k, new)
 
-    def _note(self, c, n, hw, y0, y1, leaf, glazed, kind):
-        for d in self.doors:                         # a leaf drawn twice (near and far copies)
-            if math.dist(d[:2], c) < 0.5 and abs(d[5] - y0) < 0.6 and d[2] * n[0] + d[3] * n[1] > 0.7:
+    def _note(self, c, n, hw, y0, y1, leaf, glazed, kind, look="", leaves=0, hand=""):
+        d = [c[0], c[1], n[0], n[1], hw, y0, y1, leaf, bool(glazed), kind, look, leaves, hand]
+        for i, o in enumerate(self.doors):           # drawn twice: near and far copies, or a close-up door over a plain one, which is then what one sees
+            if math.dist(o[:2], c) < 0.6 and abs(o[5] - y0) < 0.6 and o[2] * n[0] + o[3] * n[1] > 0.7:
+                if kind == "kit" and o[9] != "kit":
+                    self.doors[i] = d
                 return
-        self.doors.append([c[0], c[1], n[0], n[1], hw, y0, y1, leaf, bool(glazed), kind])
+        self.doors.append(d)
 
     def begin(self):
         self.doors, self.on = [], True
@@ -262,7 +274,7 @@ class Recorder:
 
     def _door(self, d, ups, front):
         """The door with its steps: [distance from the wall, height] of what one walks up outside."""
-        x, y, nx, ny, hw, y0, y1, leaf, glazed, kind = d
+        x, y, nx, ny, hw, y0, y1, leaf, glazed, kind, look, leaves, hand = d
         steps = []
         if y0 > 0.25:
             near = [(h, r) for h, r in ups if r and 0.05 < h < y0 + 0.12 and any((p[0] - x) ** 2 + (p[1] - y) ** 2 < 36 for p in r)]
@@ -279,7 +291,7 @@ class Recorder:
         if steps and max(steps) < 0.05:
             run = 0.0
         return [round(x, 3), round(y, 3), round(nx, 5), round(ny, 5), round(hw * 2, 3), round(y0, 3), round(y1, 3), self._hex(leaf), glazed, kind, round(run, 2),
-                round(self._recess(x, y, nx, ny, y0, front), 2)]
+                round(self._recess(x, y, nx, ny, y0, front), 2), look, leaves, hand]
 
     def _hex(self, m):
         c = self.G["PLAIN"].get(m)
@@ -336,11 +348,13 @@ class Volume:
 class Door:
     """A door of the facade: u, v the middle of its foot on the leaf's plane; w, h the clear opening;
     y the threshold; facing the way out (rot); leaf its colour; glazed; run the depth of the steps
-    outside; recess how far it stands back behind the front; main: the front door."""
+    outside; recess how far it stands back behind the front; main: the front door; look (panel, half,
+    glass, vision, flush; "" unknown), leaves (0 unknown), hand (l or r: the hinged side from outside)."""
 
-    def __init__(self, i, u, v, w, h, y, facing, leaf, glazed, kind, run, recess):
+    def __init__(self, i, u, v, w, h, y, facing, leaf, glazed, kind, run, recess, look="", leaves=0, hand=""):
         self.i, self.u, self.v, self.w, self.h, self.y, self.facing = i, u, v, w, h, y, facing
         self.leaf, self.glazed, self.kind, self.run, self.recess, self.main = leaf, glazed, kind, run, recess, False
+        self.look, self.leaves, self.hand = look, leaves, hand
 
     def __repr__(self):
         return f"Door({self.i}: u={self.u:.2f} v={self.v:.2f} w={self.w:.2f} h={self.h:.2f} y={self.y:.2f} facing={self.facing:.0f} {self.kind}{' main' if self.main else ''})"
@@ -409,7 +423,7 @@ class Facade:
         self.volumes = [Volume(ccw([self._plan(p) for p in v["ring"]]), v["base"], v["top"], v["use"], v["style"], v["levels"], v["ys"]) for v in row["volumes"]]
         self.outline = self.volumes[row["volumes"].index(big)].ring
         self.storeys = [max(0.0, y) if k == 0 else y for k, y in enumerate(big["ys"])]
-        self.doors = [Door(i, *self._plan(d), d[4], d[6] - d[5], d[5], self._rot(d[2], d[3]), d[7], d[8], d[9], d[10], d[11]) for i, d in enumerate(ds)]
+        self.doors = [Door(i, *self._plan(d), d[4], d[6] - d[5], d[5], self._rot(d[2], d[3]), *d[7:]) for i, d in enumerate(ds)]
         if main is not None:
             self.doors[main].main = True
             self.doors.sort(key=lambda d: (not d.main, d.i))

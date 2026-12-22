@@ -158,6 +158,10 @@ vec3 surface(int kind, vec3 c, float scale, float tone, vec2 st, float px, bool 
 export function createInteriorMaterial(uniforms, glass) {
   const m = new THREE.MeshLambertMaterial(glass ? { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } : {});
   m.fog = false;
+  if (glass) { // leaves the target's alpha to the ambient occlusion, see keepAmbientAlpha() in src/ambient-occlusion.js
+    m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
+    m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   m.name = glass ? 'interior-glass' : 'interior';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -173,6 +177,8 @@ export function createInteriorMaterial(uniforms, glass) {
         diffuseColor.rgb *= vShade * vShade;
         ${glass ? 'diffuseColor.a = vMatB.x < 0.95 ? 0.82 : 0.1;' : ''}
       `)
+      // corners and the floor by the furniture are shaded already: only half of the occlusion on top
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${glass ? '' : '\ngl_FragColor.a *= 0.5;'}`)
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
         vec3 lm = vLight.w > 0.5 ? texture2D(tLight, vLight.xy).rgb : vLight.rgb;
         lm = lm * lm * 4.0;
