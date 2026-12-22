@@ -71,6 +71,7 @@ def pack(names):
                 m = kit.normal(w)
                 if any(not math.isfinite(x) for p in w for x in p):
                     raise SystemExit(f"{n}: not a number")
+                c = kit.settle(c)[0]                       # as the kit file will hold it
                 rgb = [[min(1, x / 255 * s) for x in kit.rgb(c)] for s in sh]
                 for k in range(1, len(w) - 1):
                     for v in (0, k, k + 1):

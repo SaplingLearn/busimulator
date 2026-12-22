@@ -104,7 +104,7 @@ def piano_grand(P, wood="ebony", L=2.1):
     side = [(-.74, f), (.74, f), (.74, f - .55), (.70, f - .85), (.52, f - 1.10), (.30, f - 1.32), (.16, f - 1.55), (.02, f - 1.72), (-.22, f - 1.80), (-.50, f - 1.74), (-.70, f - 1.58), (-.74, f - 1.40)]
     if not P.near:
         side = [side[i] for i in (0, 1, 2, 4, 6, 8, 10)]
-    P.shape(shade(wood, .9), [(x, -z) for x, z in side], lambda x, q: (x, .980, -q))
+    P.shape(shade(wood, .9), [(x, -z) for x, z in side], lambda x, q: (x, .976, -q))
     for (x0, z0), (x1, z1) in zip(side, side[1:] + side[:1]):
         P.poly(wood, [(x0, .68, z0), (x1, .68, z1), (x1, 1.0, z1), (x0, 1.0, z0)])
         q = lambda x, z: (x * .965, z + (.02 if z < f - 1 else -.02))
@@ -117,7 +117,7 @@ def piano_grand(P, wood="ebony", L=2.1):
         end = max((z0 + (z1 - z0) * (x * 1.05 - x0) / (x1 - x0) for (x0, z0), (x1, z1) in zip(side[5:], side[6:]) if x1 <= x * 1.05 <= x0), default=f - .9)
         P.box("steel", x - .002, x + .002, .9862, .988, end + .06, f - .18, only="t")
     # key bed, fall, desk
-    P.box(wood, -.74, .74, .62, .70, f, f + k, skip="k")
+    P.box(wood, -.74, .74, .62, .70, f, f + k)
     for x in (-.74, .62):
         P.bev(wood, x, x + .12, .70, .80, f, f + k, .02, "t")
     P.box(wood, -.62, .62, .70, .98, f - .019, f + .02, skip="b")

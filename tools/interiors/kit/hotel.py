@@ -13,6 +13,7 @@ def desk_reception(P, wood="walnut", top="marble", w=2.6, d=.85, h=1.10):
     P.box("black", -w / 2 + .06, w / 2 - .06, 0, .10, -.05, f - .06, skip="tb")
     P.box(lit((255, 214, 150)), -w / 2 + .06, w / 2 - .06, .085, .10, f - .06, f - .05, skip="k")
     P.box(wood, -w / 2, w / 2, .10, h - .04, f - .10, f, skip="t")
+    P.box(shade(wood, .8), -w / 2 + .05, w / 2 - .05, .08, .102, -.055, f - .10, only="tk")
     n = 5
     for i in range(n):
         a = -w / 2 + .04 + (w - .08) * i / n

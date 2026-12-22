@@ -247,7 +247,7 @@ def sconce_candle(P, metal="brass", y=1.7):
     """Two-armed wall light with candle lamps and small shades."""
     P.lathe(metal, [(.05, 0), (.05, .008), (.03, .018), (.018, .03)], 0, y, 0, "z", 10, caps="1")
     for s in (-1, 1):
-        P.tube(metal, [(0, y, .02), (s * .05, y - .04, .07), (s * .10, y - .02, .10), (s * .11, y + .03, .10)], .006, 5)
+        P.tube(metal, [(0, y, .02), (s * .05, y - .04, .07), (s * .10, y - .02, .10), (s * .11, y + .03, .10)], .006 if P.near else .011, 5)
         P.lathe(metal, [(.010, 0), (.026, .02), (.012, .022)], s * .11, y + .03, .10, n=8)
         P.cyl("cream", s * .11, y + .05, .10, .010, .06, 6, caps="")
         P.lathe(lit("linen"), [(.055, 0), (.036, .085)], s * .11, y + .09, .10, n=10)
@@ -259,7 +259,7 @@ def sconce_candle(P, metal="brass", y=1.7):
 def sconce_globe(P, metal="chrome", y=1.85):
     """Opal globe on a short arm."""
     P.lathe(metal, [(.055, 0), (.055, .012), (.02, .02)], 0, y, 0, "z", 10, caps="1")
-    P.tube(metal, [(0, y, .01), (0, y - .02, .08), (0, y + .02, .11)], .010, 6)
+    P.tube(metal, [(0, y, .01), (0, y - .02, .08), (0, y + .02, .11)], .010 if P.near else .011, 6)
     P.lathe(metal, [(.03, 0), (.035, .02)], 0, y + .015, .11, n=8, caps="0")
     P.ball("bulb", 0, y + .10, .11, .078, 10)
     P.lamp(0, y + .1, .2, .7)
@@ -290,7 +290,7 @@ def light_emergency(P, y=2.35):
     """Emergency light: a white box with two heads."""
     P.bev("white", -.14, .14, y - .06, y + .05, 0, .07, .008)
     for s in (-1, 1):
-        with P.at(s * .085, y + .105, .035, rx=30, ry=s * 25):
+        with P.at(s * .085, y + .105, .040, rx=30, ry=s * 25):
             P.lathe("white", [(.022, -.03), (.04, .0), (.043, .03), (.036, .03)], 0, 0, 0, "z", 10, caps="0")
             P.cyl("chrome", 0, 0, .026, .038, .001, 10, axis="z")
     P.box("sign_red", -.012, -.004, y - .045, y - .037, .07, .071, only="f")

@@ -114,6 +114,8 @@ def plant_palm(P, pot="charcoal"):
         c = shade(R.choice(("leaf", "leaf_dark", "leaf_pale")), .9)
         if P.near:
             P.tube(shade("leaf_pale", .8), [f(0), f(.35), f(.7), f(1)], [.007, .006, .004, .002], 3)
+        else:
+            P.tube(shade("leaf_pale", .8), [f(0), f(.7)], .011, 3, caps=False)
         m = 8 if P.near else 3
         for j in range(m):
             t = .38 + .60 * j / (m - 1)
@@ -256,10 +258,12 @@ def picture_set(P, frame="black"):
     R = rng("set")
     for x, y, w, h in ((-.50, 1.45, .30, .40), (-.12, 1.55, .36, .28), (.32, 1.45, .40, .50), (-.12, 1.15, .28, .34), (-.50, 1.13, .24, .26), (.32, 1.10, .30, .28)):
         with P.at(x, y, 0):
-            _frame(P, frame, w, h, 0, .022, .016) if P.near else P.box(frame, -w / 2, w / 2, 0, h, 0, .022, only="flr")
+            _frame(P, frame, w, h, 0, .022, .016) if P.near else P.box(frame, -w / 2, w / 2, 0, h, 0, .020, only="flr")
             c = R.choice(((120, 132, 140), (170, 150, 120), (98, 114, 96), (150, 120, 112)))
             a, b = w / 2 - .055, h - .055
             if not P.near:
+                P.box("paper", -w / 2 + .016, w / 2 - .016, .016, h - .016, .02, .021, only="f")
+                P.box(c, -a, a, .055, b, .02, .022, only="f")
                 continue
             P.poly(c, [(-a, .055, .0092), (a, .055, .0092), (a, b, .0092), (-a, b, .0092)])
             P.poly(shade(c, .65), [(-a, .055, .0102), (a, .055, .0102), (a, .055 + (b - .055) * R.uniform(.2, .5), .0102), (-a, .055 + (b - .055) * R.uniform(.3, .6), .0102)])
@@ -603,7 +607,8 @@ def mailboxes(P, metal="brass", cols=8, rows=5):
             P.box("charcoal", x + .118, x + .130, y + .058, y + .070, .106, .107, only="f")
             P.box("paper", x + .03, x + .10, y + .092, y + .110, .106, .107, only="f")
     if not P.near:
-        P.box(metal, -w / 2, w / 2, y0, y0 + h, .10, .104, only="f")
+        for i in range(cols):
+            P.box(shade(metal, .95 + .05 * (i % 2)), -w / 2 + .15 * i + .008, -w / 2 + .15 * i + .142, y0, y0 + h, .10, .104, only="f")
 
 
 @part("parcel_lockers", "clutter", mount="wall", tint=("metal",))

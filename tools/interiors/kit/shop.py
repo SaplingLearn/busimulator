@@ -7,15 +7,16 @@ from .storage import clothes
 GOODS = [(186, 58, 48), (222, 174, 66), (58, 104, 150), (74, 128, 84), (228, 222, 206), (150, 84, 52), (208, 120, 56), (92, 74, 118), (60, 66, 74), (206, 196, 164), (132, 170, 186), (166, 44, 74)]
 
 
-def goods(P, x0, x1, y, z0, z1, h, key, kind="mixed", facing=1):
+def goods(P, x0, x1, y, z0, z1, h, key, kind="mixed", facing=1, back=False):
     """A shelf full of packets, tins and bottles from x0 to x1, standing on y, at most h high; fronts at z1.
-    kind: boxes, tins, bottles, bags, mixed. facing: how many of one kind side by side before the next (0: 2 to 4)."""
+    kind: boxes, tins, bottles, bags, mixed. facing: how many of one kind side by side before the next (1: 2 to 4). back: seen from
+    behind too."""
     R = rng("goods", key)
     if not P.near:                                         # from afar: blocks of colour
         n = max(2, int((x1 - x0) / .3))
         for i in range(n):
             a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
-            P.box(R.choice(GOODS), a, b, y, y + h * R.uniform(.7, .95), z0 + .02, z1 - .01, skip="kblr")
+            P.box(R.choice(GOODS), a, b, y, y + h * R.uniform(.7, .95), z0 + .02, z1 - .01, skip="kb" + ("l" if i else "") + ("r" if i < n - 1 else ""))
         return
     x = x0 + .005
     while x < x1 - .04:
@@ -30,9 +31,9 @@ def goods(P, x0, x1, y, z0, z1, h, key, kind="mixed", facing=1):
                 break
             a, b = x + .002, x + w - .002
             u = (a + b) / 2
-            sweep = 180 if x > x0 + .08 and x + w < x1 - .08 else 360     # only the half that is seen, but for the ends of a shelf
+            sweep = 180 if not back and x > x0 + .08 and x + w < x1 - .08 else 360     # only the half that is seen, but for the ends of a shelf
             if k == "boxes":
-                P.box(c, a, b, y, y + H, z0 + .01, z, skip="kb" + ("l" if i else ""))
+                P.box(c, a, b, y, y + H, z0 + .01, z, skip=("b" if back else "kb") + ("l" if i else ""))
                 P.poly(c2, [(a + .008, y + H * .52, z + .0008), (b - .008, y + H * .52, z + .0008), (b - .008, y + H * .82, z + .0008), (a + .008, y + H * .82, z + .0008)])
             elif k == "tins":
                 for q in range(2 if h > .235 else 1):
@@ -187,6 +188,7 @@ def counter_shop(P, body="oak", top="white", w=1.8, d=.65, h=.95):
     P.box("black", -w / 2 + .03, w / 2 - .03, 0, .1, -d / 2 + .04, d / 2 - .04)
     P.box(body, -w / 2, w / 2, .1, h - .04, -d / 2, d / 2, skip="tk")
     P.box(shade(body, .7), -w / 2 + .02, w / 2 - .02, .12, h - .06, -d / 2 + .25, -d / 2 + .252, only="k")
+    P.box(shade(body, .85), -w / 2 + .02, w / 2 - .02, .08, .12, -d / 2 + .001, -d / 2 + .25, skip="flr")
     P.box(shade(body, .85), -w / 2 + .02, w / 2 - .02, .5, .52, -d / 2 + .001, -d / 2 + .25, skip="flr")
     for x in (-w / 2, w / 2 - .02):
         P.box(shade(body, .9), x, x + .02, .1, h - .04, -d / 2, -d / 2 + .25, only="k" + ("r" if x < 0 else "l"))
@@ -199,7 +201,7 @@ def counter_shop(P, body="oak", top="white", w=1.8, d=.65, h=.95):
     with P.at(w / 2 - .30, h, .12):
         for j in range(3):
             P.box("pale", -.2, .2, .05 * j, .05 * j + .008, -.06 - .05 * j, 0 - .05 * j, skip="b")
-            goods(P, -.19, .19, .05 * j + .008, -.05 - .05 * j, -.005 - .05 * j, .075, ("sweet", j), "boxes")
+            goods(P, -.19, .19, .05 * j + .008, -.05 - .05 * j, -.005 - .05 * j, .075, ("sweet", j), "boxes", back=True)
 
 
 @part("checkout", "shop", tint=("body",))
@@ -224,7 +226,7 @@ def checkout(P, body="pale", w=2.4, d=1.0, h=.9):
     P.box(lit((226, 232, 236)), -w / 2, -w / 2 + .2, 1.75, 1.95, -.29, -.21)
     P.text("sign_blue", "1", -w / 2 + .1, 1.79, -.2085, .12)
     with P.at(-.55, h + .012, .05):
-        goods(P, -.35, .35, 0, -.08, .08, .26, "belt")
+        goods(P, -.35, .35, 0, -.08, .08, .26, "belt", back=True)
 
 
 @part("rack_clothes", "shop")
@@ -259,7 +261,7 @@ def rack_round(P, r=.38):
         with P.at(ry=360 * i / n):
             z = r
             o = [(z - .20, 1.18), (z - .17, 1.26 - L), (z + .19, 1.26 - L), (z + .23, 1.18), (z + .05, 1.255), (z - .03, 1.255)]
-            P.ext(c, o, -w, w, "x", skip=() if P.near else (0, 2))
+            P.ext(c, o, -w, w, "x")
 
 
 @part("table_display", "shop", tint=("wood",))

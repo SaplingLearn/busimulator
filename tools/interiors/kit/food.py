@@ -15,6 +15,7 @@ def pan(P, x0, x1, z0, z1, y, key, metal="stainless", c=None):
     if not P.near:
         return P.poly(c, [(a, y - .01, f), (b, y - .01, f), (b, y - .01, e), (a, y - .01, e)])
     P.box(shade(metal, .8), a, b, y - .05, y + .006, e - .001, e, only="f")
+    P.box(shade(metal, .8), a, b, y - .05, y + .006, f, f + .001, only="k")
     P.box(shade(metal, .8), a - .001, a, y - .05, y + .006, e, f, only="r")
     P.box(shade(metal, .8), b, b + .001, y - .05, y + .006, e, f, only="l")
     n, m = 5, 5                                            # an uneven heap

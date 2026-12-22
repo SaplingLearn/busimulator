@@ -133,7 +133,7 @@ def wc_stall(P, paint="slate_blue/plain", w=.92, d=1.5, door=True, end=False):
 def urinal(P):
     """Wall urinal with a flush valve."""
     P.solid(-.18, .18, 0, 1.0, 0, .36)
-    n = 10 if P.near else 6
+    n = 10 if P.near else 8
     half = lambda rx, f: [(rx * math.cos(math.pi * k / n), f * math.sin(math.pi * k / n)) for k in range(n + 1)]
     out = [(.48, half(.10, .16)), (.56, half(.165, .33)), (.64, half(.18, .36)), (.70, half(.18, .30)), (.95, half(.17, .13)), (1.10, half(.15, .10))]
     for (y0, a), (y1, b) in zip(out[:3], out[1:3]):
@@ -294,7 +294,7 @@ def bath_claw(P, paint="white"):
     sq = lambda v: math.copysign(abs(v) ** .75, v)
     E = lambda a, b: [(a * sq(math.cos(2 * math.pi * k / n)), b * sq(math.sin(2 * math.pi * k / n))) for k in range(n)]
     hull(P, paint, [(.13, E(.55, .20)), (.20, E(.66, .27)), (.40, E(.73, .32)), (.56, E(.76, .345))], "0")
-    hull(P, P_, [(.56, E(.76, .345)), (.555, E(.80, .38)), (.585, E(.80, .38)), (.60, E(.77, .355)), (.585, E(.74, .325))])
+    hull(P, P_, [(.56, E(.76, .345)), (.555, E(.80, .38)), (.585, E(.80, .38)), (.60, E(.77, .355)), (.585, E(.74, .325))] if P.near else [(.56, E(.76, .345)), (.595, E(.79, .37)), (.585, E(.74, .325))])
     hull(P, shade(P_, .92), [(.20, E(.52, .20)), (.30, E(.66, .28)), (.585, E(.74, .325))], inside=True)
     P.poly(shade(P_, .88), [(x, .20, z) for x, z in reversed(E(.52, .20)[::2])])
     for sx in (-1, 1):
@@ -323,8 +323,8 @@ def shower(P, w=.9, d=.9, tile="white/plain"):
         for i in range(1, 6):
             P.box(shade("white", .8), -w / 2 + .15 * i - .0015, -w / 2 + .15 * i + .0015, .07, 2.1, .008, .009, only="f")
     for x, z in ((-w / 2 + .012, d - .012), (w / 2 - .012, d - .012), (-w / 2 + .012, .021), (w / 2 - .012, .021)):
-        P.box(m, x - .0135, x + .0135, .069, 2.0, z - .0135, z + .0135)
-    for y in (.08, 1.99):
+        P.box(m, x - .0135, x + .0135, .0705, 2.0, z - .0135, z + .0135)
+    for y in (.084, 1.99):
         P.box(m, -w / 2 + .022, w / 2 - .022, y - .012, y + .012, d - .02, d)
         for x in (-w / 2, w / 2 - .02):
             P.box(m, x, x + .02, y - .012, y + .012, .032, d - .022)

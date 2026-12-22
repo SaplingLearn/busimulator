@@ -35,6 +35,7 @@ asks `if P.near` only for what the far one leaves out altogether.
 """
 import collections
 import contextlib
+import functools
 import hashlib
 import importlib
 import inspect
@@ -353,9 +354,9 @@ class Part:
             a = _add(a, _cross(_sub(w[i], w[0]), _sub(w[i + 1], w[0])))
         if _dot(a, a) < 1e-12:
             return
-        if not self.near:          # beyond 12 m: nothing thinner than a pixel, no undersides
+        if not self.near:          # beyond 12 m: nothing thinner than a pixel, no undersides, nothing that faces the wall
             A, L = math.sqrt(_dot(a, a)) / 2, max(math.dist(w[i], w[i - 1]) for i in range(len(w)))
-            if A / L < .013 or (a[1] < -.95 * 2 * A and self.mount != "ceiling" and w[0][1] < 1.3 and not two):
+            if A / L * (2 if len(w) == 3 else 1) < .014 or A < 1.2e-4 or (self.mount == "wall" and a[2] < -.95 * 2 * A and not two) or (a[1] < -.95 * 2 * A and self.mount != "ceiling" and w[0][1] < 1.3 and not two):
                 return
         self.faces.append((tuple(w), c, None))
         if two:
@@ -456,7 +457,8 @@ class Part:
         if isinstance(c, list) and len(c) != len(prof) - 1:
             raise ValueError(f"{len(c)} colours for the {len(prof) - 1} bands of a turned piece")
         if not self.near:
-            n = min(max(4, (n + 1) // 2), 8 if max(p[0] for p in prof) < .3 else 12)
+            big = max(p[0] for p in prof)
+            n = min(max(4 if big < .07 else 6 if big < .12 else 8 if big < .25 else 10, (n + 1) // 2), n)
             if isinstance(c, list):                        # thin each band of one colour by itself
                 cuts = [i for i in range(len(prof)) if i in (0, len(prof) - 1) or c[i - 1] != c[i]]
                 bands = [(c[a], _thin(prof[a:b + 1], .018)) for a, b in zip(cuts, cuts[1:])]
@@ -464,7 +466,17 @@ class Part:
                 prof = prof[:1] + [q for _, p in bands for q in p[1:]]
             else:
                 prof = _thin(prof, .018)
+            i = 1
+            while i < len(prof) and len(prof) > 2:         # a rim too thin to keep must not leave a slit
+                if .0 < math.dist(prof[i - 1], prof[i]) < .014:
+                    del prof[i if i < len(prof) - 1 else i - 1]
+                    if isinstance(c, list):
+                        c = c[:i - 1] + c[i:]
+                else:
+                    i += 1
             if max(p[0] for p in prof) < .016:
+                if axis == "y" and abs(prof[-1][1] - prof[0][1]) > .2 and big > .005:
+                    self.tube(c[len(c) // 2] if isinstance(c, list) else c, [(x, y + prof[0][1], z), (x, y + prof[-1][1], z)], max(big, .010))
                 return
         e = {"y": ((1, 0, 0), (0, 0, -1), (0, 1, 0)), "z": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "x": ((0, 1, 0), (0, 0, 1), (1, 0, 0))}[axis]
         n = max(2, round(n * sweep / 360)) if sweep < 360 else n
@@ -477,6 +489,9 @@ class Part:
         cs = c if isinstance(c, list) else [c] * (len(prof) - 1)
         for (r0, t0), (r1, t1), cc in zip(prof, prof[1:], cs):
             if r0 < 3e-4 and r1 < 3e-4:
+                continue
+            if not self.near and axis == "y" and max(r0, r1) < .02 and abs(t1 - t0) > .2:      # a pole
+                self.tube(cc, [(x, y + t0, z), (x, y + t1, z)], max(r0, r1, .0108), 4, caps=False)
                 continue
             for k in range(n):
                 self.poly(cc, [V(an[k], r0, t0), V(an[k + 1], r0, t0), V(an[k + 1], r1, t1), V(an[k], r1, t1)])
@@ -537,8 +552,10 @@ class Part:
         deep): a flat bar; across is level unless the bar goes up, then it is along x."""
         if not self.near:
             big = max(r) / 2 if isinstance(r, tuple) else max(r) if isinstance(r, list) else r
-            if big < .0108 and max(p[1] for p in path) - min(p[1] for p in path) < .3 or big < .005:
+            if big < .0108 and max(p[1] for p in path) - min(p[1] for p in path) < .15 or big < .004:
                 return
+            if big < .0108 and not isinstance(r, tuple):   # a rod that is kept is kept a pixel wide
+                r = [.0108] * len(r) if isinstance(r, list) else .0108
             if isinstance(r, list):
                 k = _thin([(*p, q) for p, q in zip(path, r)], .02)
                 path, r = [p[:3] for p in k], [p[3] for p in k]
@@ -624,10 +641,12 @@ class Part:
 
     def panel(self, c, x0, x1, y0, y1, z, rim=0.06, sink=0.008, mould=0.014, c2=None):
         """The front of a framed panel in the plane z: stiles and rails `rim` wide (or (side, bottom,
-        top)), a bevelled edge, the field sunk behind. sink < 0: a raised field. 18 triangles, 2 far."""
+        top)), a bevelled edge, the field sunk behind. sink < 0: a raised field. 18 triangles, 2 far where the field hardly differs."""
         c2 = c2 or c
         if not self.near:
-            return self.poly(c, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+            if sink < .02 and c2 == c:
+                return self.poly(c, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+            mould = 0
         s, b, t = rim if isinstance(rim, tuple) else (rim, rim, rim)
         a = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
         i = [(x0 + s, y0 + b), (x1 - s, y0 + b), (x1 - s, y1 - t), (x0 + s, y1 - t)]
@@ -636,7 +655,7 @@ class Part:
         for q in ((a[0], a[1], (x1, i[0][1]), (x0, i[0][1])), ((x0, i[2][1]), (x1, i[2][1]), a[2], a[3]),
                   ((x0, i[0][1]), i[0], i[3], (x0, i[3][1])), (i[1], (x1, i[1][1]), (x1, i[2][1]), i[2])):
             self.poly(c, [(*p, z) for p in q])
-        for k in range(4):
+        for k in range(4 if self.near else 0):
             j = (k + 1) % 4
             self.poly(c2, [(*i[k], z), (*i[j], z), (*d[j], z - sink), (*d[k], z - sink)])
         self.poly(c2, [(*p, z - sink) for p in d])
@@ -838,24 +857,6 @@ def soften(P, strength=1.0):
     P.faces = out
 
 
-def _thin_out(P):
-    """Leave out of the far level what nobody sees from 12 m: undersides below the eye, whatever
-    looks at the wall the part stands against, and slips a pixel or so wide."""
-    out = []
-    for f in P.faces:
-        w = f[0]
-        v = (0.0, 0.0, 0.0)
-        for i in range(1, len(w) - 1):
-            v = _add(v, _cross(_sub(w[i], w[0]), _sub(w[i + 1], w[0])), .5)
-        area = math.sqrt(_dot(v, v))
-        if area < 4e-4 or area < .0155 * max(math.dist(p, q) for p, q in zip(w, w[1:] + w[:1])) and f[1].kind not in (LAMP, SIGN):
-            continue
-        if v[1] < -.5 * area and P.mount != "ceiling" and max(p[1] for p in w) < 1.3 or P.mount == "wall" and v[2] < -.5 * area:
-            continue
-        out.append(f)
-    P.faces = out
-
-
 # ---- the list of parts -------------------------------------------------------------------------
 
 _PARTS = {}
@@ -912,8 +913,6 @@ def build(name, lod=0, soft=True, **params):
         p[t] = col(p[t])._replace(slot=s + 1)
     P = Part(lod, i.mount)
     i.fn(P, **p)
-    if lod:
-        _thin_out(P)
     if soft:
         soften(P, P.soft)
     return P
@@ -934,28 +933,60 @@ def _M(*a):
 
 _NAME = {v: k for k, v in reversed(COLOURS.items())}
 
+# A kit file holds 256 materials for all buildings together, so whatever a part asks for becomes one of
+# these. A plain colour is a bright one of the list times a shade (mean error 2 of 255); a colour that can
+# be tinted, or glows, takes the nearest as it is.
+_PLAIN = [(30, 122, 72), (40, 70, 170), (40, 86, 150), (84, 155, 215), (86, 32, 48), (92, 74, 118), (96, 140, 150), (96, 152, 245), (98, 170, 112), (108, 96, 120), (115, 170, 118),
+          (118, 170, 82), (138, 202, 245), (153, 197, 215), (175, 207, 245), (190, 90, 60), (192, 215, 183), (215, 37, 35), (215, 138, 215), (215, 178, 164), (215, 186, 197),
+          (218, 245, 131), (220, 237, 245), (238, 190, 40), (240, 238, 232), (242, 242, 245), (244, 213, 115), (245, 65, 109), (245, 76, 63), (245, 88, 70), (245, 93, 93),
+          (245, 125, 124), (245, 140, 65), (245, 142, 167), (245, 146, 75), (245, 158, 111), (245, 178, 178), (245, 184, 110), (245, 192, 73), (245, 193, 98), (245, 195, 136),
+          (245, 207, 84), (245, 216, 155), (245, 216, 173), (245, 232, 202), (245, 238, 225), (54, 112, 118), (216, 226, 176)]
+_AS_IT_IS = "porcelain mirror screen leather hide glass".split()
+_LISTS = {("plain", 0, MATT): _PLAIN, **{(t, slot, kind): [COLOURS[n] if isinstance(n, str) else n for n in (l.split() if isinstance(l, str) else l)] for (t, slot, kind), l in {
+    ("wood", 0, MATT): "oak walnut ebony pine mahogany", ("metal", 0, MATT): "chrome stainless brass copper", ("stone", 0, MATT): "marble limestone",
+    ("fabric", 0, MATT): ["white", "beige", "burgundy", "blue", "red", "forest", "mustard", "slate_blue", "rose", "plum", "teal"],
+    ("plain", 0, LAMP): ["tube", "bulb", "flame", (230, 216, 186), (255, 100, 50), (90, 220, 130), (90, 160, 255), (206, 220, 230)],
+    ("plain", 0, SIGN): ["bulb", (205, 38, 32), (222, 170, 56), (36, 112, 74), (40, 70, 165)],
+    ("wood", 1, MATT): "oak walnut oak_dark oak_light maple mahogany cherry ebony", ("wood", 2, MATT): "oak oak_dark oak_light walnut mahogany",
+    ("metal", 1, MATT): "brass stainless chrome bronze", ("metal", 2, MATT): "brass chrome bronze",
+    ("fabric", 1, MATT): "burgundy blue linen cloth teal forest mustard navy slate_blue red plum black", ("fabric", 2, MATT): "navy mustard linen",
+    ("fabric", 1, LAMP): [(233, 223, 201)], ("fabric", 2, LAMP): [(233, 223, 201)],
+    ("stone", 1, MATT): "limestone marble granite", ("stone", 2, MATT): "granite marble",
+    ("plain", 1, MATT): ["white", "slate_blue", "black", "pale", "charcoal", "sign_blue", "offwhite", "hide", "smoke", "sign_red", "red", "leather", "grey", "forest", "beige", "terracotta",
+                         "teal", "navy", (186, 148, 104), "sign_yellow", "orange"],
+    ("plain", 1, SIGN): ["sign_red"], ("plain", 2, MATT): "white smoke charcoal sign_yellow offwhite"}.items()}}
 
-def _declare():
-    """The names of the palette, declared from the start: fit() may need any of them later."""
-    for c in COLOURS:
-        _keep(col(c))
-        _keep(col(c + "/plain"))
-    for c in ("bulb", "tube", "sign_red", "sign_green", "white"):
-        _keep(sign(c))
+
+@functools.lru_cache(None)
+def settle(c):
+    """(the Col the kit file will hold for this one, how far off it is): a colour of the lists, k the shade."""
+    v = c[:3]
+    if c.slot == 0 and (c.kind in (GLASS, SCREEN) or (c.tex == "plain" and _NAME.get(tuple(round(x) for x in v)) in _AS_IT_IS)):
+        return c, 0.0
+    key = (c.tex, c.slot, c.kind)
+    if key not in _LISTS:
+        key = ("plain" if ("plain", c.slot, c.kind) in _LISTS else c.tex, c.slot, c.kind if ("plain", c.slot, c.kind) in _LISTS else MATT)
+    dim = c.slot == 0 and c.kind == MATT                  # only these may be a brighter one, darkened
+    best = None
+    for p in _LISTS.get(key, _PLAIN):
+        f = min(1.0, sum(a * b for a, b in zip(v, p)) / sum(b * b for b in p)) if dim else 1.0
+        e = max(abs(a - b * f) * w for a, b, w in zip(v, p, (1, 1.2, .8)))
+        if best is None or e < best[0] - 1e-9:
+            best = e, p, f
+    e, p, f = best
+    if c.slot == 0 and c.kind in (LAMP, SIGN) and e > 34:   # a dim or odd glow: the same as paint
+        return settle(c._replace(kind=MATT, tex="plain"))
+    return Col(*p, c.slot, key[2], key[0], c.k * f), e
 
 
-def _keep(c, k=1.0, late=False):
-    """The name of the material for a Col (k: darker by this much, where a shade cannot be kept)."""
-    v = tuple(round(x * k) for x in c[:3])
-    base = _NAME.get(tuple(round(x) for x in c[:3])) or "%02x%02x%02x" % tuple(round(x) for x in c[:3])
-    name = "kit_" + base + ("" if c.tex == _TEX.get(base, "plain") else "_" + c.tex) + ("" if k == 1 else f"_{round(100 * k)}")
+def _keep(c):
+    """The name of the material for a settled Col."""
+    v = tuple(round(x) for x in c[:3])
+    base = _NAME.get(v) or "%02x%02x%02x" % v
+    name = "kit_" + base + ("" if c.tex == _TEX.get(base, "plain") else "_" + c.tex)
     name += {MATT: "", LAMP: "_lit", GLASS: "_clear" if base != "glass" else "", SCREEN: "", SIGN: "_sign"}[c.kind]
     if c.slot:
         name += "_tint" if c.slot == 1 else "_tint2"
-    if name not in MATERIALS and late:
-        if c.kind in (MATT, GLASS):                        # the engine makes a material of any "#rrggbb/kind"
-            return "#%02x%02x%02x" % v + ("/glass" if c.kind == GLASS else "" if c.tex == "plain" else "/" + c.tex)
-        return "kit_bulb" if c.kind == LAMP else "kit_bulb_sign" if c.kind == SIGN else "kit_screen"
     if name not in MATERIALS:
         kind = "glass" if c.kind == GLASS else c.tex
         glow, on = {LAMP: (1.0, "lamp"), SCREEN: (.25, "screen"), SIGN: (.9, "always")}.get(c.kind, (0.0, "lamp"))
@@ -963,27 +994,29 @@ def _keep(c, k=1.0, late=False):
     return name
 
 
-_declare()
+for _key, _list in _LISTS.items():      # all declared from the start: fit() may need any of them later
+    for _c in _list:
+        _keep(Col(*_c, _key[1], _key[2], _key[0]))
+for _c in _AS_IT_IS:
+    _keep(col(_c))
 
 
 def emit(P, to, place=None, late=False):
-    """Draw a Part's faces with to.quad() and to.tri(). place moves a point first. The soft shade goes
-    along where the target can keep one number a corner; else a strong tone takes a material of its own."""
-    keeps = "shade" in inspect.signature(to.quad).parameters
+    """Draw a Part's faces with to.quad() and to.tri(), the shade of each corner along. place moves a point
+    first. late: into a room's own drawing, where colours are kept exactly and nothing can be tinted."""
     for w, c, sh in P.faces:
-        if late and c.slot:
-            c = c._replace(slot=0)
+        c = c._replace(slot=0) if late else c
+        near, off = settle(c)
+        if late and off > 4 and near.kind == MATT:         # the engine makes a material of any "#rrggbb/kind"
+            m = "#%02x%02x%02x/%s" % (*(round(x) for x in c[:3]), c.tex)
+        else:
+            c, m = near, _keep(near)
         if place:
             w = [place(p) for p in w]
         sh = sh or (1.0,) * len(w)
-        if keeps:
-            m = _keep(c, late=late)
-        else:
-            m = _keep(c, 1.0 if c.slot or c.k > .92 else .85 if c.k > .78 else .7 if c.k > .6 else .5, late)
         for i in range(1, len(w) - 1, 2):
             t = (0, i, i + 1, i + 2) if i + 2 < len(w) else (0, i, i + 1)
-            more = {"shade": tuple(min(1.0, sh[j] * c.k) for j in t)} if keeps else {}
-            (to.quad if len(t) == 4 else to.tri)(m, *[w[j] for j in t], **more)
+            (to.quad if len(t) == 4 else to.tri)(m, *[w[j] for j in t], shade=tuple(min(1.0, sh[j] * c.k) for j in t))
 
 
 class _Tape:
@@ -1018,7 +1051,7 @@ def _drawn(module):
             emit(P, t)
         rows.append([n, "floor" if i.mount == "top" else i.mount, i.group, tapes[0].rows, tapes[1].rows if near.triangles > 24 else [],
                      [[x0, z0, x1, z1, y1, y0] for x0, x1, y0, y1, z0, z1 in near.solids], [lamp[:4] for lamp in near.lamps],
-                     sorted({_keep(c) for _, c, _ in near.faces if c.slot})])
+                     sorted({_keep(settle(c)[0]) for _, c, _ in near.faces if c.slot})])
     used = {f[0] for r in rows for f in r[3] + r[4]}
     out = [rows, {m: list(MATERIALS[m]) for m in sorted(used)}]
     file.parent.mkdir(exist_ok=True)
@@ -1039,9 +1072,8 @@ def family(module):
         for name, mount, tags, near, far, solids, lights, tints in rows:
             p = K.part(name, mount=mount, tags=tags)
             for to, faces in ((p, near), (p.far, far)):
-                keeps = "shade" in inspect.signature(to.quad).parameters
                 for m, pts, sh in faces:
-                    (to.quad if len(pts) == 4 else to.tri)(m, *map(tuple, pts), **({"shade": tuple(sh)} if keeps else {}))
+                    (to.quad if len(pts) == 4 else to.tri)(m, *map(tuple, pts), shade=tuple(sh))
             for s in solids:
                 p.solid(*s)
             for q in lights:

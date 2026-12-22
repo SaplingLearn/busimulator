@@ -229,7 +229,7 @@ def clothes(P, x0, x1, y, z, key, n, metal="chrome", lengths=(.62, .95), swing=.
         o = [(z - s, y - .13), (z - s - .02, y - .5), (z - s + .05, y - .5), (z - s + .055, y - .06 - L), (z + s - .055, y - .06 - L), (z + s - .05, y - .5), (z + s + .02, y - .5), (z + s, y - .13), (z + .05, y - .055), (z - .05, y - .055)]
         if not P.near:
             o = [o[k] for k in (0, 3, 4, 7, 8, 9)]
-        P.ext(c, o, x - w, x + w, "x", skip=() if P.near else (0, 1, 3))
+        P.ext(c, o, x - w, x + w, "x", skip=() if P.near else (1,))
         if P.near:
             P.tube(metal, [(x, y - .06, z), (x, y - .01, z), (x, y + .016, z + .006), (x, y + .014, z - .014)], .0025, 3)
 
@@ -461,11 +461,11 @@ def umbrella_stand(P, metal="brass"):
 def trunk(P, leather="leather", w=.9, h=.46, d=.5):
     """Travelling trunk with wooden ribs and brass corners."""
     P.solid(-w / 2, w / 2, 0, h, -d / 2, d / 2)
-    P.box(leather, -w / 2, w / 2, 0, h, -d / 2, d / 2)
+    P.box(leather, -w / 2, w / 2, 0, h - .002, -d / 2, d / 2)
     for y in (0, h * .62, h - .03):
         P.box("oak", -w / 2 - .008, w / 2 + .008, y, y + .03, -d / 2 - .008, d / 2 + .008)
     for x in (-w * .3, 0, w * .3):
-        P.box("oak", x - .02, x + .02, .03, h + .011, -d / 2 - .006, d / 2 + .006)
+        P.box("oak", x - .02, x + .02, .031, h + .011, -d / 2 - .006, d / 2 + .006)
     for x in (-w / 2, w / 2):
         for y in (0, h):
             P.box("brass", x - (.035 if x > 0 else .014), x + (.014 if x > 0 else .035), y - .035 if y else 0, y + .015 if y else .045, d / 2 - .035, d / 2 + .014)

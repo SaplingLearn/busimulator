@@ -122,7 +122,7 @@ def bench_lab_island(P, body="oak_light", w=3.0, d=1.5, h=.92):
     P.box("pale", -.68, -.36, h, h + .07, -.05, .05)
     for s in (-1, 1):
         for x in (-.60, -.44):
-            P.box("black", x - .02, x + .02, h + .02, h + .055, s * .05, s * .0508, only="f" if s > 0 else "k")
+            P.box("black", x - .02, x + .02, h + .02, h + .055, *sorted((s * .05, s * .0508)), only="f" if s > 0 else "k")
     with P.at(-1.1, h, .55):
         glassware(P, -.15, .25, 0, 0, "bench", 3)
 
@@ -286,8 +286,8 @@ def printer_3d(P):
     P.box("black", -.055, -.005, .235, .31, -.03, .03)
     P.lathe("brass", [(.010, .235), (.003, .222)], -.03, 0, 0, n=6)
     P.box("screen", -.08, .08, .015, .05, .22, .2205, only="f")
-    P.cyl("orange/plain", -.03, .55, -.21, .09, .05, 14, axis="z", caps="01")
-    P.box("aluminium", -.04, -.02, .46, .56, -.215, -.205, skip="b")
+    P.cyl("orange/plain", -.03, .40, -.29, .10, .05, 14, axis="z", caps="01")
+    P.box("aluminium", -.05, -.01, .37, .44, -.24, -.222, skip="k")
 
 
 @part("drill_press", "lab")
@@ -299,7 +299,7 @@ def drill_press(P):
     P.bev("steel", -.17, .17, .92, .96, -.08, .26, .01, "tv")
     P.box("forest/plain", -.05, .05, .86, .97, -.24, -.06)
     P.bev("forest/plain", -.12, .12, 1.35, 1.68, -.32, .18, .03)
-    P.cyl("charcoal", 0, 1.50, -.34, .09, .02, 10, axis="z") if P.near else None
+    P.cyl("charcoal", 0, 1.50, -.34, .09, .02, 10, axis="z", caps="0") if P.near else None
     P.box("sign_yellow", -.08, .08, 1.45, 1.55, .18, .181, only="f")
     P.lathe(["steel", "steel", "black", "steel", "steel"], [(.005, 1.05), (.006, 1.17), (.020, 1.18), (.032, 1.23), (.028, 1.25), (.028, 1.36)], 0, 0, .10, n=9, caps="0")
     for a in range(3):
@@ -383,7 +383,7 @@ def table_exam(P, fabric="slate_blue/plain"):
         P.cushion(fabric, -.62, 0, .0, .10, -.34, .34, .03, .008)
         P.poly("paper", [(-.60, .1095, .25), (.0, .1095, .25), (.0, .1095, -.25), (-.60, .1095, -.25)])
     P.poly("paper", [(-.33, .8095, .25), (.95, .8095, .25), (.95, .8095, -.25), (-.33, .8095, -.25)])
-    P.box("paper", .945, .955, .55, .81, -.25, .25, only="r")
+    P.box("paper", .950, .955, .55, .81, -.25, .25, skip="tb")
 
 
 @part("bed_ward", "lab", tint=("blanket",))

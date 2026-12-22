@@ -14,7 +14,7 @@ def bar(P, c, a, b, t=.03):
 def _weight(P, x, y, z, r, t=.03, c="black", n=14):
     """A plate on a bar along x, its middle at x."""
     if not P.near:
-        return P.cyl(c, x - t / 2, y, z, r, t, 8, axis="x", caps="01")
+        return P.cyl(c, x - t / 2, y, z, r, t, 16 if r > .16 else 12, axis="x", caps="01")
     P.lathe([c, shade(c, 1.35), "steel"], [(r, -t / 2), (r, t / 2), (r * .32, t / 2 + .001), (.026, t / 2 + .003)], x, y, z, "x", n - 2, caps="0")
 
 
@@ -128,7 +128,7 @@ def rower(P):
     P.solid(-.3, .3, 0, .5, -1.2, 1.2)
     P.box("steel", -.05, .05, .22, .31, -.55, 1.15)
     P.box("black", -.06, .06, .19, .22, -.55, 1.15)
-    P.leg("black", (0, .20, 1.05), (0, 0, 1.12), .025)
+    P.leg("black", (0, .20, 1.05), (0, .03, 1.12), .025)
     P.box("black", -.22, .22, 0, .04, 1.09, 1.15)
     for s in (-1, 1):
         P.leg("black", (s * .04, .28, -.80), (s * .28, .02, -1.02), .02)
@@ -390,7 +390,7 @@ def _hoop(P, y=3.05, w=1.83, h=1.07, glass=True):
     for x0, x1, y0, y1 in ((-w / 2, w / 2, b, b + .04), (-w / 2, w / 2, b + h - .04, b + h), (-w / 2, -w / 2 + .04, b + .04, b + h - .04), (w / 2 - .04, w / 2, b + .04, b + h - .04)):
         P.box(c, x0, x1, y0, y1, -.03, .004)
     for x0, x1, y0, y1 in ((-.305, .305, y, y + .05), (-.305, .305, y + .40, y + .45), (-.305, -.255, y + .05, y + .40), (.255, .305, y + .05, y + .40)):
-        P.box("white" if glass else "sign_red", x0, x1, y0, y1, .001, .0045, only="f")
+        P.box("white" if glass else "sign_red", x0, x1, y0, y1, .001, .0045, only="fk" if glass else "f")
     P.bev("sign_blue", -w / 2 - .02, w / 2 + .02, b - .05, b + .03, -.04, .015, .015) if P.near else P.box("sign_blue", -w / 2 - .02, w / 2 + .02, b - .05, b + .03, -.04, .015)
     r, z = .2286, .38
     n = 16 if P.near else 8
@@ -463,8 +463,8 @@ def bleachers(P, seat="oak_light", rows=5, w=3.0, rise=.29, run=.62):
             P.box("charcoal", x - .02, x + .02, y, y + .40, z - run + .10, z - run + .16, skip="tb")
         for x in (-1.0, 0, 1.0):
             P.seat(x, y + .435, z - run + .15, 0)
-        for x, f in ((-w / 2, "l"), (w / 2, "r")):         # the ends, closed with panels
-            P.box("smoke", x, x, max(0, y - rise) if i else 0, y - .02, -d / 2 - .05, z - .02, only=f)
+        for x, f in ((-w / 2 - .001, "l"), (w / 2 + .001, "r")):         # the ends, closed with panels
+            P.box("smoke", x, x, max(0, y - rise) if i else 0, y, -d / 2 - .05, z - .02, only=f)
     P.box("smoke", -w / 2, w / 2, 0, .10 + rise * (rows - 1), -d / 2 - .05, -d / 2 - .04, only="k")
 
 
