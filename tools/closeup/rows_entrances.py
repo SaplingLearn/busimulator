@@ -800,9 +800,10 @@ def _lamps(mesh, ctx, q):
     elif q.kind == "arch" or R.random() < .78:
         y = max(q.floor + 1.95, q.y0 + 2.1)
         first = 1 if q.du == q.hs["u0"] else -1                              # away from the party line and its pipe
+        pipe = .21 if q.du in (q.hs["u0"], q.hs["u0"] + q.hs["n"] - 1) else 0
         for rad, tall in ((.082, .21), (.062, .18)):                         # a smaller one where the wall is narrow
             u = q.half + rad + .05
-            fits = [s for s in (first, -first) if u + rad * 1.2 + .02 <= q.rooms[s > 0]]
+            fits = [s for s in (first, -first) if u + rad * 1.2 + .02 + (pipe if s != first else 0) <= q.rooms[s > 0]]
             if fits:
                 both = len(fits) == 2 and (R.random() < .3 or q.ref == "way/495570628")
                 for s in fits if both else fits[:1]:
@@ -905,7 +906,7 @@ def _small(mesh, q):
             x = r.u0 - q.jw - .30
             if q.u - x < q.room - .16:
                 y = q.floor + .95
-                w.box(m, "kit_black", x - .15, x + .15, y, y + .19, 0, .10, "flrb")
+                w.box(m, "kit_black", x - .15, x + .15, y, y + .19, 0, .104, "flrb")
                 w.bracket(m, "kit_black", [(.105, y + .185), (.118, y + .20), (0, y + .25)], x - .16, x + .16)
     if q.n >= 2 and R.random() < .45:
         s = R.choice((-1, 1))
@@ -1081,7 +1082,7 @@ def _leaves(m, w, c, prof, n, R):
         e2 = (-sa * nt, nr, -ca * nt)                                        # and up it
         p = (c[0] + sa * r, c[1] + t0 + (t1 - t0) * f, c[2] + ca * r)
         at = lambda x, y_, z_: tuple(p[k] + (e1[k] * math.cos(th) + e2[k] * math.sin(th)) * x + (e2[k] * math.cos(th) - e1[k] * math.sin(th)) * y_ + out[k] * z_ for k in range(3))
-        w.face(m, R.choice(("kit_vine", "kit_vine", "row_shrub", "kit_vine_dark")), [at(-z * .5, -z * .45, .002), at(z, 0, .020), at(-z * .5, z * .45, .004)])
+        w.face(m, R.choice(("kit_vine", "row_shrub")), [at(-z * .5, -z * .45, .002), at(z, 0, .020), at(-z * .5, z * .45, .004)])
 
 
 # ---- the areaway --------------------------------------------------------------------------------
@@ -1103,6 +1104,10 @@ def _areaway(mesh, ctx, q):
         # which ends stand free: a terrace's last house has its railing turned back to the wall
         free = {0: a < .01 and _last(q, 0), 1: b > q.L - .01 and _last(q, 1)}
         _kerb(mesh, w, a, b, ra)
+        if b > q.L:                                                          # the slit that two outlines may leave between them is paved too
+            d = next((.05 * k for k in range(1, 9) if (ctx.footprint_at(w.at(q.L + .1, -.05 * k)) or q.ref).split("#")[0] != q.ref), None)
+            if d:                                                            # (as deep as the walls stand before their footprints)
+                _lid(w, m, "row_area", q.L - .02, q.L + .17, .021, -d, 0)
         if s:                                                                # its end shows past the foot of the stoop
             u, y = b if s == 1 else a, [(ra - .02, -.03), (ra + .113, -.03), (ra + .113, .155), (ra - .02, .155)]
             w.face(m, "row_trim_brown", [(u, yy, o) for o, yy in (y[::-1] if s == 1 else y)])
