@@ -593,12 +593,15 @@ export function createTreesLandscape(ctx) {
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       beginGroup(KIND_LAND);
       // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
-      run(TPL.kerb, ax + nx * 0.075, az + nz * 0.075, bx + nx * 0.075, bz + nz * 0.075, 0.15, 0.12, 0, granRGB);
-      counts.kerbM += Math.hypot(bx - ax, bz - az);
+      // not where the lawn runs up to the carriageway: the street's own kerb is there (src/streets.js)
+      if (!(ctx.surface?.kerbDist(mx, mz) < 0.7)) {
+        run(TPL.kerb, ax + nx * 0.075, az + nz * 0.075, bx + nx * 0.075, bz + nz * 0.075, 0.15, 0.12, 0, granRGB);
+        counts.kerbM += Math.hypot(bx - ax, bz - az);
+      }
       // low black iron fence 0.45 m in, on the edges along the carriageways only (READ "low black
       // iron fence at the edge"; 0.6 m high, posts every ~1.5 m ESTIMATE), never across a path
       const fx0 = ax + nx * 0.45, fz0 = az + nz * 0.45, fx1 = bx + nx * 0.45, fz1 = bz + nz * 0.45;
-      if (!roadClear(mx, mz, 4) && pathClear(mx + nx * 0.45, mz + nz * 0.45, 0.9) && pathClear(fx0, fz0, 0.6) && pathClear(fx1, fz1, 0.6)) {
+      if (!roadClear(mx, mz, 4) && !(ctx.surface?.kerbDist(fx0, fz0) < 0.2 || ctx.surface?.kerbDist(fx1, fz1) < 0.2) && pathClear(mx + nx * 0.45, mz + nz * 0.45, 0.9) && pathClear(fx0, fz0, 0.6) && pathClear(fx1, fz1, 0.6)) {
         run(TPL.kerb, fx0, fz0, fx1, fz1, 0.035, 0.035, 0.58, fenceRGB);
         run(TPL.kerb, fx0, fz0, fx1, fz1, 0.03, 0.03, 0.22, fenceRGB);
         put(TPL.post, fx0, 0, fz0, Math.atan2(nx, nz), 0.05, 0.62, 0.05, fenceRGB);

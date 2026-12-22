@@ -13,9 +13,10 @@
 
 import { FIN } from './mesh-kit.js';
 import { BRIDGE, KERB } from './decks.js';
+import { PALETTE } from '../ground.js';
 
 export const C = {
-  road: 0x74777d, walk: 0xb9b5ab, kerb: 0xa9a79f, white: 0xe4e3dc, yellow: 0xd9b048,
+  road: PALETTE.road, walk: PALETTE.sidewalk, kerb: 0xbcbdbb, white: 0xe4e3dc, yellow: 0xd9b048,
   archGreen: 0x76867c, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
   rail: 0x5a6a70, rust: 0x5b4034, girder: 0x5d5f5e, tie: 0x5a4b3c, railHead: 0xa3a4a4, ballast: 0x8b857b, grey: 0x8c9296, dark: 0x2c2e2e, timber: 0x8c7a62, iron: 0x3b4543,
 };

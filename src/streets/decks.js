@@ -44,7 +44,7 @@ export const SPECS = [
   { id: 'bu-stair-e', kind: 'stair', line: [[-256.75, -194.6], [-257.9, -182]], w: 1.9, profile: [[-256.7, -194.6, 0], [-257.9, -182, 4.85]] },
   { id: 'bu-stair-e-top', kind: 'landing', line: [[-257.9, -182], [-258.2, -179]], w: 1.9, y: 4.85, endRail: true },
 
-  { id: 'cg-main', kind: 'flyover', chain: [['r', 827, true]], profile: [[1244.8, 53.5, 5.2], [1245.3, 150, 5.2], [1245.6, 224, 0]],
+  { id: 'cg-main', kind: 'flyover', line: [[1244.8, 53.5], [1245.58, 224]], profile: [[1244.8, 53.5, 5.2], [1245.3, 150, 5.2], [1245.58, 224, -KERB]],
     half: 7.8, road: 7.35, open: [[1244.8, 53.5], [1245.4, 178]], thick: 1.15, lanes: 'two' },
   { id: 'cg-n', kind: 'flyover', chain: [['r', 286], ['r', 274, false, 2]], profile: [[1244.8, 53.5, 5.2], [1248.7, -20, 5.2], [1252.9, -108, 0]],
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1250.6, -62]], thick: 1.0, lanes: 'one' },
@@ -82,7 +82,7 @@ export const SPECS = [
 const hyp = Math.hypot;
 const MARKS = { r: 'roads', p: 'paths', t: 'rails' };
 // what is not painted on the ground any more: whole ways, with the legs above standing in for them
-const PAINTED_HERE = { roads: [311, 827, 286, 812, 266, 814, 610], paths: [51, 358, 40, 2, 7, 437, 440, 29], rails: [3, 10, 11, 12, 57] };
+const PAINTED_HERE = { roads: [311, 286, 812, 266, 814, 610], paths: [51, 358, 40, 2, 7, 437, 440, 29], rails: [3, 10, 11, 12, 57] };
 /** Data facts the ids above rest on; when a new bake moves them, nothing is raised and a test fails. */
 const ANCHORS = [['roads', 311, -271.9, -144.7], ['roads', 827, 1245.8, 271.5], ['roads', 610, 1143.1, -98.9], ['paths', 40, 82.1, -173.4], ['paths', 437, 563, -119.3], ['rails', 12, -287.1, -239]];
 export const anchored = (g) => ANCHORS.every(([k, i, x, z]) => { const p = g[k]?.[i]?.pts; return p && hyp(p[0] - x, p[1] - z) < 0.3; });
@@ -90,6 +90,7 @@ export const anchored = (g) => ANCHORS.every(([k, i, x, z]) => { const p = g[k]?
 export function markDecks(g) {
   if (!anchored(g)) return false;
   for (const k of Object.keys(PAINTED_HERE)) for (const i of PAINTED_HERE[k]) g[k][i].deck = true;
+  g.roads[827].pts = [1245.8, 271.5, 1245.58, 224]; // what is left of the flyover's way at street level
   const D = createDecks(g), q = {};
   const t = [];
   for (let i = 0; i < g.trees.length; i += 2) {
@@ -170,7 +171,7 @@ export function createDecks(g) {
     for (let k = 0; k <= n; k++) {
       const s = s0 + ((s1 - s0) * k) / n, p = at(s), e = Math.min(2, (s1 - s0) / 2), a = at(Math.max(0, s - e)), b = at(Math.min(total, s + e));
       const tx = b[0] - a[0], tz = b[1] - a[1], L = hyp(tx, tz) || 1, [l, rl, rr, r] = sect(s);
-      st.push({ s: s - s0, x: p[0], z: p[1], tx: tx / L, tz: tz / L, nx: -tz / L, nz: tx / L, y: Math.max(0, yOf(s)), l, rl, rr, r });
+      st.push({ s: s - s0, x: p[0], z: p[1], tx: tx / L, tz: tz / L, nx: -tz / L, nz: tx / L, y: yOf(s), l, rl, rr, r });
     }
     const open = spec.open ? spec.open.map(([x, z]) => project(x, z) - s0) : spec.kind === 'footbridge' || spec.openAll ? [-1, s1 - s0 + 1] : null;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -214,7 +215,7 @@ export function createDecks(g) {
 
   const q = { hit: false }, walk = legs.filter((l) => !l.closed);
   const isOpen = (l, s) => l.open !== null && s > l.open[0] && s < l.open[1];
-  function groundY(x, z, y) {
+  function groundY(x, z, y, low = 0) {
     let best = NaN, solid = NaN, bd = Infinity;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
@@ -224,20 +225,20 @@ export function createDecks(g) {
       const d = y === undefined ? -q.y : Math.abs(q.y - y);
       if (d < bd) { bd = d; best = q.y; }
     }
-    if (best !== best) return 0;
+    if (best !== best) return low;
     if (solid === solid) return y === undefined || !(best > solid) ? solid : Math.abs(best - y) < Math.abs(solid - y) ? best : solid;
-    if (y === undefined) return nearLow(x, z) ? 0 : best;
-    return Math.abs(y) < bd ? 0 : best;
+    if (y === undefined) return nearLow(x, z) ? low : best;
+    return Math.abs(y - low) < bd ? low : best;
   }
-  function laneY(x, z, layer) {
-    let top = 0;
+  function laneY(x, z, layer, low = 0) {
+    let top = NaN;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
       if (l.kind !== 'bridge' && l.kind !== 'flyover') continue;
       on(l, x, z, 0, q);
-      if (q.hit && q.y > top && (layer > 0 || !isOpen(l, q.s))) top = q.y;
+      if (q.hit && !(q.y <= top) && (layer > 0 || !isOpen(l, q.s))) top = q.y;
     }
-    return top;
+    return top === top ? top : low;
   }
   function over(x, z) {
     let h = Infinity;

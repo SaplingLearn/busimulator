@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { toWorld } from '../frame.js';
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
+import { ROAD_Y } from '../surface-levels.js';
 
 export const WATER_Y = -1.05;
 export const SKY = {}; // filled by bindWaterSky()
@@ -57,7 +58,7 @@ export function createRiver({ data, river, decks, K }) {
   const mask = [], open = [];
   const fan = (ring, o) => {
     const v = []; for (let i = 0; i < ring.length; i += 2) v.push(new THREE.Vector2(ring[i], ring[i + 1]));
-    for (const f of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of f) { mask.push(v[i].x, 0, v[i].y); open.push(o); }
+    for (const f of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of f) { mask.push(v[i].x, o ? 0 : ROAD_Y, v[i].y); open.push(o); }
   };
   for (const p of polys) fan([...p.ring], 1);
   for (const r of outer) fan([...r], 1);
@@ -69,7 +70,8 @@ export function createRiver({ data, river, decks, K }) {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
   }));
-  maskMesh.name = 'river-mask'; maskMesh.renderOrder = -8.98; maskMesh.matrixAutoUpdate = false;
+  maskMesh.name = 'river-mask'; maskMesh.renderOrder = -8.75; // after the plate under the lowered streets (-8.8)
+  maskMesh.matrixAutoUpdate = false;
 
   // ---- the water's sheet: distance from the bank in a vertex attribute ------------------------------
   const edges = [];
@@ -257,7 +259,7 @@ export function boat(K, x, z, a, kind, tier) {
   K.tier = tier; K.fin = FIN.plain; K.col = { dinghy: 0xe6e4dc, launch: 0xdfe3e4, sail: 0xf0efe9, shell: 0xe9e2c8 }[kind];
   for (let i = 0; i + 1 < S.length; i++) for (const e of [-1, 1]) {
     const q = [P(S[i] * L, H * (1 + 0.25 * Math.max(0, S[i])), e * w[i] * W / 2), P(S[i + 1] * L, H * (1 + 0.25 * Math.max(0, S[i + 1])), e * w[i + 1] * W / 2), P(S[i + 1] * L, -0.15, e * w[i + 1] * W * 0.36), P(S[i] * L, -0.15, e * w[i] * W * 0.36)];
-    if (e > 0) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
+    if (e < 0) K.quad(q[3], q[2], q[1], q[0]); else K.quad(q[0], q[1], q[2], q[3]);
   }
   K.quad(P(-L / 2, -0.15, w[0] * W * 0.36), P(-L / 2, H, w[0] * W / 2), P(-L / 2, H, -w[0] * W / 2), P(-L / 2, -0.15, -w[0] * W * 0.36));
   K.col = { dinghy: 0xb9b2a0, launch: 0xc9ccca, sail: 0xd9d6cc, shell: 0x9a8b66 }[kind]; // the deck, or the floor of an open boat

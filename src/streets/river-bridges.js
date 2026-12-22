@@ -3,7 +3,7 @@
 // one mask, one sheet of water: three draw calls.
 //
 //   markDecks(groundData)                       before the ground is built: what is drawn here instead
-//   const R = await createRiverBridges({ scene, ground, collision })
+//   const R = createRiverBridges({ scene, data, river, collision })
 //     R.decks    ctx.decks: groundY, laneY, over (decks.js), lamps(placed) for src/citylights.js
 //     R.bindSky(skyUniforms); R.attach(ctx) once culling and the player exist; R.update(dt, ctx); R.stats()
 
@@ -24,10 +24,8 @@ export function planRiverBridges({ data, river }) {
   return { decks, K, water, walls };
 }
 
-export async function createRiverBridges({ scene, ground, collision }) {
-  const base = import.meta.env?.BASE_URL ?? '/';
-  const river = await fetch(`${base}data/river.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const plan = planRiverBridges({ data: ground.data, river });
+export function createRiverBridges({ scene, data, river, collision }) {
+  const plan = planRiverBridges({ data, river });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, K, water } = plan, counts = K.stats();
   const batch = K.batch();

@@ -52,7 +52,7 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ net, collision, layout, ground: ctx.ground?.data ?? null, decks: ctx.decks ?? null });
+  const places = buildPlaces({ surface: ctx.surface, decks: ctx.decks ?? null, net, collision, layout, ground: ctx.ground?.data ?? null });
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
   const N = sim.N, NB = sim.NB;
 
@@ -195,7 +195,9 @@ export async function createPeople(ctx) {
       if (on) {
         // followed every frame, seen or not: a bridge and the path below it are told apart by where it came from
         const far = Math.abs(sim.bx[i] - bikeX[i]) + Math.abs(sim.bz[i] - bikeZ[i]) > 6;
-        bikeY[i] = places.groundY(sim.bx[i], sim.bz[i], far ? undefined : bikeY[i]); bikeX[i] = sim.bx[i]; bikeZ[i] = sim.bz[i];
+        // and eased, like everybody's height: a kerb takes a bike a moment
+        const g = places.groundY(sim.bx[i], sim.bz[i], far ? undefined : bikeY[i]);
+        bikeY[i] = far || !(dt > 0) ? g : bikeY[i] + (g - bikeY[i]) * Math.min(1, dt * 10); bikeX[i] = sim.bx[i]; bikeZ[i] = sim.bz[i];
         if (cv) vis = cv(sim.bx[i], bikeY[i] + 0.9, sim.bz[i], 1.3, BIKE_MAX);
         else { const dx = sim.bx[i] - camPos.x, dz = sim.bz[i] - camPos.z; vis = dx * dx + dz * dz < BIKE_MAX * BIKE_MAX; }
       }

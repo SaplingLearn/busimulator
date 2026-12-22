@@ -183,6 +183,7 @@ export function placeLamps(data, footprints, T) {
 
   const ok = (x, z, gap, ownRoad, onBridge) =>
     inMap(x, z) &&
+    !T.sunk?.(x, z) &&            // not in a ramp, a driveway's apron or a rounded corner
     !placed.near(x, z, gap) &&
     !buildings.hit(x, z) &&
     (onBridge || !water.hit(x, z)) &&
