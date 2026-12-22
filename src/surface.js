@@ -30,6 +30,9 @@
 //   S.ramps, S.aprons      [ { x, z (middle of the kerb), nx, nz (towards the sidewalk), half, flare,
 //                          depth, lip, crossing | road, ... } ]
 //   S.tables               [ { x, z, ux, uz (along the street), half, slope, width } ]
+//   S.ends, S.bikeRamps    streets that rise to a lane at their end; cycle tracks that come down to the road
+//   S.islands              small closed kerb lines round a traffic island: [x,z,...] rings
+//   S.ways                 per road { pts, ends }: as drawn (run on past the edge of the map, cut back at a lane)
 //   S.facets               the sloping pieces as drawn: { poly: [x,z,...], a, b, c, kind }, with
 //                          y = a x + b z + c. surfaceY answers from the same list, so feet and eyes agree.
 //   S.pieces               convex pieces of the openings (and what closes them again), for the mask
@@ -63,6 +66,8 @@ const SAW = 0.01;       // metres either side of an edge where "road here, sidew
 const CELL = 8;
 const WALL_FOOT = 0.6;       // m either side of a wall that stands over the carriageway
 const ISLAND = 2.7;          // m: a crossing goes through an island narrower than this at road level
+const END_SLOPE = 2;         // m: the rise at the end of a street that runs into a lane
+const BIKE_RAMP = { half: 0.76, depth: 1.5 }; // 1 in 10 (ESTIMATE)
 const RESERVATION_CUT = 4.5; // m beyond the reservation's kerb that a crossing is cut through
 
 // ---- ribbons as convex pieces ------------------------------------------------------------------
@@ -99,7 +104,8 @@ export function ribbonPieces(pts, hl, hr, emit, ends = true) {
       quad(prev, edge(i, n0x, n0z, 1), cum[i - 1], cum[i]); disc(i); prev = edge(i, n1x, n1z, 1);
     }
   }
-  if (ends) { disc(0); disc(n - 1); }
+  if (ends === true || ends[0]) disc(0);
+  if (ends === true || ends[1]) disc(n - 1);
 }
 const reversed = (q) => { const o = []; for (let i = q.length - 2; i >= 0; i -= 2) o.push(q[i], q[i + 1]); return o; };
 /** 1: convex, area positive (x right, z down: clockwise on the map); -1: the other way round; 0: neither. */
@@ -126,8 +132,8 @@ function inConvex(q, x, z, pad = 0) {
 // ---- buckets -----------------------------------------------------------------------------------
 class Grid {
   constructor(b, pad = 0) {
-    this.x0 = b.minX - 40; this.z0 = b.minZ - 40; this.pad = pad;
-    this.w = Math.ceil((b.maxX + 40 - this.x0) / CELL); this.h = Math.ceil((b.maxZ + 40 - this.z0) / CELL);
+    this.x0 = b.minX - EDGE - 40; this.z0 = b.minZ - EDGE - 40; this.pad = pad;
+    this.w = Math.ceil((b.maxX + EDGE + 40 - this.x0) / CELL); this.h = Math.ceil((b.maxZ + EDGE + 40 - this.z0) / CELL);
     this.lists = new Array(this.w * this.h).fill(null); this.seen = []; this.tick = 0;
   }
   cell(x, z) { const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
@@ -148,6 +154,7 @@ class Grid {
   }
 }
 const NONE = [];
+const EDGE = 150; // m that a street runs on past the edge of the map, so that none ends in sight in a round blob
 
 // --------------------------------------------------------------------------------------------------
 
@@ -155,24 +162,20 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   const bounds = ground.bounds, roads = ground.roads ?? [];
   const pieces = [];            // { q, open, rank, road, s0, s1, kind }
   const grid = new Grid(bounds, 0.1);
+  let topPiece = null;
   const addPiece = (p) => { const q = p.q; p.x0 = p.z0 = Infinity; p.x1 = p.z1 = -Infinity; for (let i = 0; i < q.length; i += 2) { p.x0 = Math.min(p.x0, q[i]); p.x1 = Math.max(p.x1, q[i]); p.z0 = Math.min(p.z0, q[i + 1]); p.z1 = Math.max(p.z1, q[i + 1]); } p.id = pieces.length; pieces.push(p); grid.addPoly(p.id, p.q); return p; };
 
   // ---- 1. what opens and what closes ------------------------------------------------------------
   // rank: layer * 10 + 0 ways at sidewalk level on a bridge, and the bridge's own sidewalks;
   //                   + 5 carriageways; + 8 raised paths; 900 the railway; 990 cuts through it
-  let lowestLowered = Infinity;
-  for (const r of roads) if (isLowered(r)) lowestLowered = Math.min(lowestLowered, r.l ?? 0);
+  //                   (what passes over a street of a lower layer does not close it: the map is flat, and a
+  //                   strip of sidewalk across the lanes looks worse than two streets that cross)
+  const ways = roads.map((r) => ({ pts: r.pts, ends: [true, true] })), streetEnds = [];
+  shapeEnds(roads, bounds, ways, streetEnds);
   roads.forEach((r, i) => {
-    const L = r.l ?? 0, h = r.w / 2;
-    if (isLowered(r)) {
-      if (L > lowestLowered) { // a deck's sidewalks close the street below it
-        const has = (side) => !(r.ns === 1 || r.ns === side);
-        ribbonPieces(r.pts, h + (has(2) ? 2.4 : 0.4), h + (has(3) ? 2.4 : 0.4), (q, s0, s1) => addPiece({ q, open: false, rank: L * 10, road: i, s0, s1, kind: 'deck' }), false);
-      }
-      ribbonPieces(r.pts, h, h, (q, s0, s1, disc) => addPiece({ q, open: true, rank: L * 10 + 5, road: i, s0, s1, kind: disc ? 'disc' : 'road' }));
-    } else if (L > lowestLowered) {
-      ribbonPieces(r.pts, h, h, (q, s0, s1) => addPiece({ q, open: false, rank: L * 10, road: i, s0, s1, kind: 'deck' }), false);
-    }
+    if (!isLowered(r)) return;
+    const L = r.l ?? 0, h = r.w / 2, w = ways[i];
+    ribbonPieces(w.pts, h, h, (q, s0, s1, disc) => addPiece({ q, open: true, rank: L * 10 + 5, road: i, s0, s1, kind: disc ? 'disc' : 'road' }), w.ends);
   });
   // raised paths beside or over a street; not where the path is really one of its crossings
   const onCrossing = (x, z) => {
@@ -188,11 +191,22 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     if (L <= 0 || p.k === 'x') continue;
     ribbonPieces(p.pts, p.w / 2, p.w / 2, (q, s0, s1) => {
       let cx = 0, cz = 0; for (let i = 0; i < q.length; i += 2) { cx += q[i]; cz += q[i + 1]; }
-      if (!onCrossing(cx / (q.length / 2), cz / (q.length / 2))) addPiece({ q, open: false, rank: L * 10 + 8, road: -1, s0, s1, kind: 'path' });
-    }, false);
+      if (onCrossing(cx / (q.length / 2), cz / (q.length / 2))) return;
+      const n = Math.max(1, Math.ceil((s1 - s0) / 2)); // in short pieces: only what lies over no lower street
+      if (q.length !== 8) { addPiece({ q, open: false, rank: L * 10 + 8, road: -1, s0, s1, kind: 'path' }); return; }
+      const near = Math.abs(hyp(q[2] - q[0], q[3] - q[1]) - (s1 - s0)) < Math.abs(hyp(q[4] - q[2], q[5] - q[3]) - (s1 - s0));
+      const [a, b, c, d] = near ? [0, 2, 4, 6] : [2, 4, 6, 0], mix = (i, j, t) => [q[i] + (q[j] - q[i]) * t, q[i + 1] + (q[j + 1] - q[i + 1]) * t];
+      let from = -1;
+      for (let k = 0; k <= n; k++) {
+        const t = (k + 0.5) / n, p = k < n ? mix(a, b, t) : null, o = k < n ? mix(d, c, t) : null;
+        let over = k === n;
+        if (!over) for (const u of [0.1, 0.5, 0.9]) if (openAt(p[0] + (o[0] - p[0]) * u, p[1] + (o[1] - p[1]) * u) && topPiece.rank < L * 10) over = true;
+        if (!over && from < 0) from = k;
+        if (over && from >= 0) { addPiece({ q: [...mix(a, b, from / n), ...mix(a, b, k / n), ...mix(d, c, k / n), ...mix(d, c, from / n)], open: false, rank: L * 10 + 8, road: -1, s0, s1, kind: 'path' }); from = -1; }
+      }
+    }, [false, false]);
   }
 
-  let topPiece = null;
   const facets = [], facetGrid = new Grid(bounds, 0.05);
   const addFacet = (f) => {
     const k = convexity(f.poly); if (!k) return null;
@@ -225,7 +239,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     // the open cut and its parapets
     band(-0.4, sTop, (s) => [-(H(s) + D.cutWall + 0.5), H(s) + D.cutWall + 0.5], 900, false, 'rail');
     const stopAt = (s) => layout.stops.find((st) => s > st.s0 - 0.01 && s < st.s1 + 0.01) ?? null;
-    const cuts = [...gaps.flatMap((g) => [g.s0, g.s1]), ...layout.stops.flatMap((st) => [st.s0, st.s1]), layout.fenceEnd].filter((s) => s > sTop && s < end);
+    const cuts = [...gaps.flatMap((g) => [g.s0, g.s1]), ...layout.stops.flatMap((st) => [st.s0, ...st.up, st.s1]), layout.fenceEnd].filter((s) => s > sTop && s < end);
     const marks = [sTop, ...cuts, end].sort((a, b) => a - b);
     for (let k = 0; k + 1 < marks.length; k++) {
       const s0 = marks[k], s1 = marks[k + 1], sm = (s0 + s1) / 2, inner = layout.bedEdge(sm);
@@ -234,8 +248,9 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       band(s0, s1, (s) => [-(H(s) + inner), H(s) + inner], 901, true, 'bed');
       for (const side of [1, -1]) {
         const wall = st ? D.platformEdge + st.width : 0;
-        const back = st?.low ? wall + (st.back[side] === 'jersey' ? D.jerseyBase + 0.1 : 0.3) : st ? wall + (st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
-        band(s0, s1, (s) => side > 0 ? [H(s) + inner, H(s) + back] : [-(H(s) + back), -(H(s) + inner)], 902, false, st && !st.low ? 'platform' : 'railkerb');
+        const sunk = st && !st.low && inner > D.platformEdge + 0.01; // the foot of a ramp, below the sidewalk
+        const back = sunk ? wall + 0.06 : st?.low ? wall + (st.back[side] === 'jersey' ? D.jerseyBase + 0.1 : 0.3) : st ? wall + (st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
+        band(s0, s1, (s) => side > 0 ? [H(s) + inner, H(s) + back] : [-(H(s) + back), -(H(s) + inner)], 902, false, st && !st.low && !sunk ? 'platform' : 'railkerb');
       }
     }
     // the crossings: the whole width of the reservation is cut through at the street's level, the
@@ -246,16 +261,16 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       // a strip of sidewalk left between the reservation and the carriageway is cut through too, at
       // the street's level (a walker does not climb it to come down again)
       for (const side of [1, -1]) {
-        const reach = [];
+        // the two metres between the crossing and the foot of a platform's ramp
+        for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
+          if (b - a < 0.05 || b - a > 3.2) continue;
+          band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
+          const reach = [];
         for (const s of [g.s0 + 0.3, (g.s0 + g.s1) / 2, g.s1 - 0.3]) for (let d = out; d < out + RESERVATION_CUT; d += 0.2) { const [x, z] = at(s, side * (H(s) + d)); if (openAt(x, z) && topPiece.kind !== 'xing') { reach.push(d); break; } }
         if (reach.length < 2) continue;
         const far = Math.max(...reach) + 0.3;
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
-        // and the two metres between the crossing and the foot of a platform's ramp
-        for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
-          if (b - a < 0.05 || b - a > 3.2) continue;
-          band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
-        }
+      }
       }
       const ss = runs(g.s0, g.s1), bh = D.ballastHalf;
       for (let k = 0; k + 1 < ss.length; k++) {
@@ -509,6 +524,9 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   }
   if (crumbs) lines = chain(boundary());
 
+  /** Traffic islands: closed kerb lines round at most 250 m2 of sidewalk, as rings. */
+  const islands = lines.filter((l) => { if (!l.closed) return false; let a = 0; const p = l.pts; for (let i = 0; i + 3 < p.length; i += 2) a += p[i] * p[i + 3] - p[i + 2] * p[i + 1]; return a < 0 && a > -500; }).map((l) => l.pts.slice(0, -2));
+
   // ---- 5. the kerb lines as everybody else needs them -------------------------------------------------
   const mainRoad = new Uint8Array(roads.length);
   if (net) for (const l of net.lanes) { // Commonwealth Avenue: the ways its lanes run on
@@ -529,7 +547,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     return out;
   };
   for (const l of lines) {
-    const kindOf = (p) => p.kind === 'corner' ? 'corner' : p.rank >= 900 ? 'reservation' : p.kind === 'path' || p.kind === 'deck' || p.kind === 'wall' ? 'path' : 'street';
+    const kindOf = (p) => p.kind === 'corner' ? 'corner' : p.rank >= 900 ? 'reservation' : p.kind === 'path' || p.kind === 'wall' ? 'path' : 'street';
     const tmp = { s: 0, side: 1 };
     let cur = null;
     const total = l.segs.length;
@@ -743,6 +761,40 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       }
     }
   });
+  // a street that ends at a lane or a driveway comes up to its level over its whole width
+  const ends = [];
+  for (const e of streetEnds) {
+    const P = (u, v, y) => [e.x - e.nz * u + e.nx * v, e.z + e.nx * u + e.nz * v, y], a = P(-e.half, 0, ROAD_Y), b = P(e.half, 0, ROAD_Y), c = P(e.half, END_SLOPE, 0), d = P(-e.half, END_SLOPE, 0);
+    if (!openAt(e.x - e.nx * 0.3, e.z - e.nz * 0.3)) continue;
+    addFacet({ poly: [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], ...plane(a, b, c), kind: 'end', over: false, part: 'middle' });
+    openMouth(e.x, e.z, e.nx, e.nz, -e.half - 0.05, e.half + 0.05, 0.3);
+    ends.push({ ...e, depth: END_SLOPE, a, b, c, d });
+  }
+  // a raised cycle track comes down to the road where it runs into a kerb
+  const bikeRamps = [];
+  for (const b of net?.bikeways ?? NONE) {
+    if (b.kind !== 'track' || b.length < 4) continue;
+    const n = b.pts.length, o = { x: 0, z: 0, heading: 0 };
+    for (const last of [false, true]) {
+      net.sampleLane(b, last ? b.length - 0.5 : 0.5, o);
+      const sg = last ? 1 : -1, dx = -Math.sin(o.heading) * sg, dz = -Math.cos(o.heading) * sg, ex = last ? b.pts[n - 2] : b.pts[0], ez = last ? b.pts[n - 1] : b.pts[1];
+      if (openAt(ex - dx * 1.5, ez - dz * 1.5)) continue;
+      const h = cast(ex - dx * 1.5, ez - dz * 1.5, dx, dz, 9);
+      if (!h || h.up) continue;
+      if (-(h.nx * dx + h.nz * dz) < 0.45) continue; // runs along the kerb, not into it
+      // it comes down along its own line, whatever way the kerb runs under it
+      const nx = -dx, nz = -dz, W = BIKE_RAMP.half, va = kerbAt(h.x, h.z, nx, nz, -W, 1.4), vb = kerbAt(h.x, h.z, nx, nz, W, 1.4), hit = { x: h.x, z: h.z, bikeway: b.id, last };
+      const P = (u, v, y) => [h.x - nz * u + nx * v, h.z + nx * u + nz * v, y];
+      let clear = va !== null && vb !== null;
+      const top = clear ? Math.max(va, vb) + BIKE_RAMP.depth : 0;
+      if (clear) for (let v = 0.1; v < top; v += 0.3) for (const u of [-W, 0, W]) { const [px, pz] = P(u, v, 0); for (const id of facetGrid.near(px, pz)) if (inConvex(facets[id].poly, px, pz)) clear = false; }
+      if (!clear) { bikeRamps.push({ ...hit, ramp: null }); continue; } // it shares the walkers' ramp
+      const m = { x: h.x, z: h.z, nx, nz, half: W, depth: top, kind: 'bike', a: P(-W, va, ROAD_Y), b: P(W, vb, ROAD_Y), c: P(W, top, 0), d: P(-W, top, 0) };
+      facet3('bike', m.a, m.b, m.c); facet3('bike', m.a, m.c, m.d);
+      openMouth(h.x, h.z, nx, nz, -W, W, 1.4);
+      bikeRamps.push({ ...hit, ramp: m });
+    }
+  }
   for (const s of skirts) addPiece(s);
   for (const k of kerbs) k.gaps = merged(k.gaps);
 
@@ -782,9 +834,40 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     ROAD_Y, surfaceY, kerbDist, slopeAt, nearestKerb, offRoad, cast,
     isRoad: (x, z) => openAt(x, z), pieceAt: (x, z) => { openAt(x, z); return topPiece; },
     piecesAt: (x, z) => grid.near(x, z).map((id) => pieces[id]).filter((p) => inConvex(p.q, x, z)),
-    kerbs, segs, ramps, aprons, tables, facets, pieces, roads,
+    kerbs, segs, islands, ramps, aprons, tables, ends, bikeRamps, facets, pieces, roads, ways,
     stats: { corners, walls, cuts, slivers, crumbs, noRamp, open: lines.filter((l) => !l.closed).length, lines: lines.length },
   };
+}
+
+/** Where ways end: on past the edge of the map; cut back, with a slope, where a street runs into a lane. */
+function shapeEnds(roads, B, ways, streetEnds) {
+  const distTo = (p, x, z) => { let d = Infinity; for (let i = 0; i + 3 < p.length; i += 2) { const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], L2 = ex * ex + ez * ez; let t = L2 ? ((x - p[i]) * ex + (z - p[i + 1]) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t)); d = Math.min(d, hyp(p[i] + ex * t - x, p[i + 1] + ez * t - z)); } return d; };
+  const boxes = roads.map((r) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); z0 = Math.min(z0, r.pts[i + 1]); z1 = Math.max(z1, r.pts[i + 1]); } return [x0 - 12, z0 - 12, x1 + 12, z1 + 12]; });
+  roads.forEach((r, i) => {
+    for (const last of [false, true]) {
+      const p = ways[i].pts, n = p.length, e = last ? n - 2 : 0, q = last ? n - 4 : 2, x = p[e], z = p[e + 1];
+      let ux = x - p[q], uz = z - p[q + 1]; const l = hyp(ux, uz) || 1; ux /= l; uz /= l;
+      const put = (pts, cap) => { ways[i].pts = pts; ways[i].ends[last ? 1 : 0] = cap; };
+      const out = (x < B.minX + 1 && ux < -0.2) || (x > B.maxX - 1 && ux > 0.2) || (z < B.minZ + 1 && uz < -0.2) || (z > B.maxZ - 1 && uz > 0.2);
+      if (out) { const add = [x + ux * EDGE, z + uz * EDGE]; put(last ? [...p, ...add] : [...add, ...p], false); continue; }
+      if (!isLowered(r)) continue;
+      let lane = null, street = false;
+      roads.forEach((o, k) => {
+        if (k === i || street || (o.l ?? 0) !== (r.l ?? 0) || x < boxes[k][0] || x > boxes[k][2] || z < boxes[k][1] || z > boxes[k][3]) return;
+        const d = distTo(o.pts, x, z);
+        if (isLowered(o)) { if (d < o.w / 2 + 0.3) street = true; } else if (o.k === 'service' && d < o.w / 2 + 0.4) {
+          const m = o.pts.length, atEnd = Math.min(hyp(o.pts[0] - x, o.pts[1] - z), hyp(o.pts[m - 2] - x, o.pts[m - 1] - z)) < 0.5;
+          lane = Math.max(lane ?? 0, atEnd ? 0 : o.w / 2);
+        }
+      });
+      if (street || lane === null) continue;
+      const back = lane + END_SLOPE;
+      if (l < back + 1) continue;
+      const nx = x - ux * back, nz = z - uz * back, c = Array.from(p); c[e] = nx; c[e + 1] = nz;
+      put(c, false);
+      streetEnds.push({ x: nx, z: nz, nx: ux, nz: uz, half: r.w / 2 - 0.02, road: i });
+    }
+  });
 }
 
 function merged(list) {

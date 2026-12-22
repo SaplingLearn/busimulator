@@ -166,13 +166,25 @@ export async function createMarkings(ctx) {
       const brick = b.surface === 'brick';
       net.sampleLane(b, b.length / 2, o);
       const west = chain(o.x, o.z) >= BRIDGE_S;
-      strip(P, b.pts, -TRACK_W / 2, TRACK_W / 2, brick ? col.trackBrick : col.trackAsphalt);
+      // on to where it comes down to the road (src/surface.js bikeRamps)
+      const pts = Array.from(b.pts);
+      for (const r of surface.bikeRamps) if (r.bikeway === b.id) { if (r.last) pts.push(r.x, r.z); else pts.unshift(r.x, r.z); }
+      strip(P, pts, -TRACK_W / 2, TRACK_W / 2, brick ? col.trackBrick : col.trackAsphalt);
       if (west) strip(P, b.pts, TRACK_W / 2, TRACK_W / 2 + BUFFER_W, col.buffer);
       line(L, b.pts, TRACK_W / 2 + 0.075, 0.15, col.granite);                 // roadway-side kerb
       if (west) line(L, b.pts, -TRACK_W / 2 - 0.075, 0.15, col.granite);     // sidewalk-side kerb
       if (brick) for (let s = 6; s < b.length - 3; s += BRICK_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(S, o, 0.8, col.charcoal); counts.bikeSymbols++; }
       counts.tracks++;
     }
+  }
+
+  // across a side street, from one track to the next: two dashed lines
+  for (const b of net.bikeways) {
+    if (b.kind !== 'connector' || b.length < 4) continue;
+    const to = b.next.some((i) => net.bikeways[i]?.kind === 'track'), from = net.bikeways.some((x) => x.kind === 'track' && x.next.includes(b.id));
+    if (!to || !from) continue;
+    for (const s of [-1, 1]) dashed(Lr, b.pts, s * TRACK_W / 2, LINE_W, col.white, 0.6, 0.6);
+    counts.trackCrossings = (counts.trackCrossings ?? 0) + 1;
   }
 
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
@@ -594,13 +606,9 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
   for (const p of data.paths ?? []) if ((p.l ?? 0) === 0 && (p.k === 'f' || p.k === 'x') && near(p.pts)) K.ribbon(p.pts, p.w / 2, p.w / 2, 0, brick, caps, 8);
   K.flushCaps(caps, 0, brick, 8);
   // 2. sidewalk ribbons, then the soldier course behind every kerb
-  for (const r of roads) {
-    if (!isLowered(r)) continue;
-    const left = r.w / 2 + (r.ns === 1 || r.ns === 2 ? O.curbWidth : O.sidewalkWidth);
-    const right = r.w / 2 + (r.ns === 1 || r.ns === 3 ? O.curbWidth : O.sidewalkWidth);
-    K.ribbon(r.pts, left, right, 0, brick, caps);
-  }
+  for (const r of roads) if (isLowered(r)) K.ribbon(r.pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, 0, brick, caps);
   K.flushCaps(caps, 0, brick);
+  for (const [kind, hex] of [['grass', PALETTE.grass], ['parking', PALETTE.parking]]) for (const rings of data.areas?.[kind] ?? []) if (near(rings[0])) K.polygon(rings, 0, K.color(hex));
   for (const r of roads) if (r.k === 'service') K.ribbon(r.pts, r.w / 2, r.w / 2, 0, service, caps);
   K.flushCaps(caps, 0, service);
   for (const k of surface.kerbs) if (near(k.pts)) K.ribbon(offsetPolyline(k.pts, KERB_WIDTH + KENMORE.soldier / 2), KENMORE.soldier / 2, KENMORE.soldier / 2, 0, soldier, null, 6);
