@@ -842,7 +842,7 @@ B_WEST_1, B_WEST_2, B_WEST_3 = 55, 56, 57
 # basement, the auto row's showroom storey and its upper storeys in red and in buff brick.
 # (55-57 are left to the west landmarks' bands, B_WEST_1..3, painted on their branch.)
 B_ORD_BASE, B_ORD_SHOW, B_ORD_UPPER, B_ORD_UPPER_BUFF = 58, 59, 60, 61
-BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall pieces
+BLANK_U = (0.03, 0.19)  # a window-free strip of most bands, for short wall pieces: see blank_u()
 
 
 # The atlas is painted in logical pixels (128 x 64 per band, the units of every rectangle below and
@@ -3373,6 +3373,18 @@ def roof_up(top):
     return ROOF_UP + UP_PER_M * max(0.0, top)
 
 
+def blank_u(band):
+    """The window-free strip (u0, u1) of a band: BLANK_U, or less of it where the band's first window
+    begins sooner. A band that is glass from edge to edge has none, and gets BLANK_U all the same."""
+    x0 = min((w[0] for w in WINDOWS.get(band, ())), default=TEX_W)
+    return BLANK_U if x0 - 5 >= BLANK_U[1] * TEX_W or x0 < 12 else (1 / TEX_W, (x0 - 5) / TEX_W)
+
+
+def is_alley(name):
+    """The service ways behind the houses have names too (Public Alley 437, Back Street)."""
+    return bool(name) and ("Alley" in name or name == "Back Street")
+
+
 class Ctx:
     """Per-campus lookups: every OSM footprint (to find party walls) and the street network."""
 
@@ -3419,10 +3431,12 @@ class Ctx:
                 return key
         return None
 
-    def nearest_street(self, p, name=None):
+    def nearest_street(self, p, name=None, alleys=True):
+        """(distance, nearest point) of the street called `name`, or of any (service alleys too, unless
+        alleys is False)."""
         best = (1e9, None)
         px, py = p[0], p[1]
-        for a, b in self._street_segments(name, int(px // 150)):
+        for a, b in self._street_segments(name, int(px // 150), alleys):
             if abs(a[0] - px) > 150 and abs(b[0] - px) > 150:
                 continue
             # nothing on the segment is nearer than its box is in y: skip what cannot win
@@ -3435,14 +3449,15 @@ class Ctx:
                 best = (d, q)
         return best
 
-    def _street_segments(self, name, gx):
+    def _street_segments(self, name, gx, alleys=True):
         """Segments of the streets called `name` (all when None) with an end in x cell gx (150 m) or
         a neighbour, in file order (ties go to the first)."""
         name = name or None
-        out = self._seg_cache.get((name, gx))
+        out = self._seg_cache.get((name, gx, alleys))
         if out is None:
-            out = self._seg_cache[(name, gx)] = [
-                (a, b) for sname, line in self.streets if not name or sname == name for a, b in zip(line, line[1:])
+            out = self._seg_cache[(name, gx, alleys)] = [
+                (a, b) for sname, line in self.streets if (sname == name if name else alleys or not is_alley(sname))
+                for a, b in zip(line, line[1:])
                 if gx - 1 <= a[0] // 150 <= gx + 1 or gx - 1 <= b[0] // 150 <= gx + 1]
         return out
 
@@ -3562,7 +3577,7 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
             nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
             rows = []
             for k in range(first, len(ys) - 1):
-                band = ground if (k == 0 and v.ground) else up
+                band = ground if (k < getattr(v, "ground_storeys", 1) and v.ground) else up
                 if v.top_band is not None and k == len(ys) - 2 and len(ys) > 3:
                     band = v.top_band
                 rows.append((k, band))
@@ -3583,7 +3598,7 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
         for k, band in rows:
             vb, vt = band_v(band)
             if not nb:
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], BLANK_U + (vb, vt))
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
                 continue
             mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
             for i in sorted(hide.get(k, ())):
@@ -3592,7 +3607,8 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
                 # quads, and counts a window behind something 15 mm proud as hidden.
                 p, q = (blk_at(a, b, t / nb, e["n"], DOOR_SHEET) for t in (i, i + 1))
                 c4 = [(p[0], ys[k], -p[1]), (q[0], ys[k], -q[1]), (q[0], ys[k + 1], -q[1]), (p[0], ys[k + 1], -p[1])]
-                uv = [(BLANK_U[0], vb), (BLANK_U[1], vb), (BLANK_U[1], vt), (BLANK_U[0], vt)]
+                u0, u1 = blank_u(band)
+                uv = [(u0, vb), (u1, vb), (u1, vt), (u0, vt)]
                 for tri in ((0, 1, 2), (0, 2, 3)):
                     mesh.face(mat, [c4[m] for m in tri], [uv[m] for m in tri])
             if e.get("door") and ctx.lit is not None:
@@ -3885,6 +3901,11 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
                 # cap from the lip back to the parapet's inner face
                 mesh.face(trim, [(rc[i][0], top, -rc[i][1]), (rc[j][0], top, -rc[j][1]),
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
+                # its end is closed where it stops against a party wall: nothing under the cap hides the sky
+                if fl[i - 1][2]:
+                    mesh.wall(trim, ro[i], rc[i], top - ch, top)
+                if fl[j][2]:
+                    mesh.wall(trim, rc[j], ro[j], top - ch, top)
             else:
                 mesh.wall("wall_" + family, ro[i], ro[j], top - ch, top)
                 if not getattr(v, "blk_off", False):   # blocks: a coping on the plain parapet
@@ -3894,8 +3915,9 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
             # inner face of the parapet (faces into the roof)
             mesh.wall("wall_" + family, ri[j], ri[i], y_roof, top)
             if v.rail:
-                mesh.wall("glass_rail", rc[i], rc[j], top, top + 1.05)
-                mesh.wall("glass_rail", rc[j], rc[i], top, top + 1.05)
+                at = rc if v.cornice else ro
+                mesh.wall("glass_rail", at[i], at[j], top, top + 1.05)
+                mesh.wall("glass_rail", at[j], at[i], top, top + 1.05)
     roof_mat = v.roof_mat or ("roof_dark", "roof_light", "roof_gravel")[h32(v.key + "r") % 3]
     slab = [offset_ring_var(r, [-SHARED_INSET if f[2] else 0.0 for f in fl]) for r, fl in zip(rings_in, edges)]
     mesh.flat(roof_mat, slab, y_roof, True)
@@ -3922,11 +3944,17 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
     if kit is not None:
         kit(mesh, v, rings, y_roof, rng)
         return
+    plant = roof_plant(mesh, v, rings, y_roof, rng)
     if not getattr(v, "blk_off", False):
-        blk_roof(mesh, v, rings, y_roof, rng)
+        blk_roof(mesh, v, rings, y_roof, rng, plant)
+
+
+def roof_plant(mesh, v, rings, y_roof, rng):
+    """add_mech's big boxes. Returns [(centre, half length, half depth)], along the axes of obb(), for
+    blk_roof to keep clear of."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(h)) for h in rings[1:])
     if v.top < 14 or area < 150:
-        return
+        return []
     centre, eu, ev, hu, hv = obb(rings[0])
     count = 1 + (area > 1200) + (area > 3000)
     if v.top < 22:
@@ -3941,7 +3969,7 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
             if poly_contains(rings, p):
                 cands.append((min_edge_dist(rings, p), p))
     cands.sort(reverse=True)
-    placed = []
+    placed, boxes = [], []
     for d, p in cands:
         if len(placed) >= count:
             break
@@ -3950,6 +3978,8 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
         s = min(d * 0.75, math.sqrt(area) * (0.16 if v.top < 22 else 0.22))
         su, sv = s * (0.9 + 0.5 * rng.random()), s * (0.6 + 0.3 * rng.random())
         su, sv = min(su, d * 0.8), min(sv, d * 0.8)
+        if any(box_gap(p, q, eu, ev, su + qu, sv + qv) < 1.0 for q, qu, qv in boxes):
+            continue
         hgt = 1.6 if v.top < 22 else 2.4 + 2.0 * rng.random()
         mesh.box("mech", p, eu, su, sv, y_roof, y_roof + hgt, top_mat="roof_metal")
         if v.top >= 30 and su > 3:
@@ -3957,6 +3987,15 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
             mesh.box("trim_metal", (p[0] + eu[0] * su * 0.4, p[1] + eu[1] * su * 0.4), eu, su * 0.35, sv * 0.5,
                      y_roof + hgt, y_roof + hgt + 1.0, top_mat="glass_dark")
         placed.append(p)
+        boxes.append((p, su, sv))
+    return boxes
+
+
+def box_gap(p, q, eu, ev, su, sv):
+    """How far apart (m, along the wider gap) two boxes round p and q stand whose half sizes add up to
+    su along eu and sv along ev; negative when they run into each other."""
+    d = (p[0] - q[0], p[1] - q[1])
+    return max(abs(d[0] * eu[0] + d[1] * eu[1]) - su, abs(d[0] * ev[0] + d[1] * ev[1]) - sv)
 
 
 def pitched_top(mesh, v, ring_o, y_eave, shape, rise=None):
@@ -4071,7 +4110,10 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
     for i in range(n):
         j = (i + 1) % n
         if shared[i]:
-            mesh.wall("wall_" + family, ring[i], ring[j], y_eave - 0.45, y0 + r)  # gable end of the mansard
+            # the end of the mansard on a party wall: up to the eave straight, then along the slopes
+            up = [(ring[j], y0), (inset[j], y0 + r)] if dist(ring[j], inset[j]) > 0.01 else [(inset[j], y0 + r)]
+            up += [(inset[i], y0 + r), (ring[i], y0)] if dist(ring[i], inset[i]) > 0.01 else [(inset[i], y0 + r)]
+            mesh.face("wall_" + family, [row_p3(p, y) for p, y in [(ring[i], y_eave - 0.45), (ring[j], y_eave - 0.45)] + up])
             continue
         mesh.face("slate", [(ring[i][0], y0, -ring[i][1]), (ring[j][0], y0, -ring[j][1]),
                             (inset[j][0], y0 + r, -inset[j][1]), (inset[i][0], y0 + r, -inset[i][1])])
@@ -4203,14 +4245,18 @@ def add_bay(mesh, v, e, y0, y1, avoid):
 
 
 def street_edges(v, info, ctx, tags):
-    """Edges of the outer ring that face a street, nearest first."""
+    """Edges of the outer ring that face a street, nearest first. An alley is no street: where nothing
+    faces a real one, the longest open wall is the front. Nor is a wall that another part of the
+    building stands against (v.beside: the rings of those parts, for a landmark built in pieces)."""
     street = tags.get("addr:street")
     cands = []
     for e in info:
         if e["party"] or not e["outer"] or e["L"] < 2.0:
             continue
+        if any(point_in_ring((e["mid"][0] + e["n"][0], e["mid"][1] + e["n"][1]), r) for r in getattr(v, "beside", ())):
+            continue
         for name in ([street] if street else []) + [None]:
-            d, q = ctx.nearest_street(e["mid"], name)
+            d, q = ctx.nearest_street(e["mid"], name, alleys=False)
             if q is None or d > 80:
                 continue
             to = (q[0] - e["mid"][0], q[1] - e["mid"][1])
@@ -4636,6 +4682,20 @@ def blk_storey_policy(front, k):
     return k == 0, k == 0
 
 
+def corner_reach(info, plain):
+    """{id(edge): (at its start, at its end)}: how far, for each metre a course stands out, it runs on
+    past the corner to meet the next wall's; 0 where that wall has none (plain(edge) is false), at an
+    inner corner and at a sharp one."""
+    out = {id(e): [0.0, 0.0] for e in info}
+    for e in info:
+        for f in info if plain(e) else ():
+            if f is not e and plain(f) and dist(e["b"], f["a"]) < 0.02:
+                cross, dot = e["n"][0] * f["n"][1] - e["n"][1] * f["n"][0], e["n"][0] * f["n"][0] + e["n"][1] * f["n"][1]
+                if cross > 0 and dot > -0.3:
+                    out[id(e)][1] = out[id(f)][0] = cross / (1 + dot)
+    return out
+
+
 def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
     """Depth for a generic building's walls (build_volume): base course, string course, sills and
     lintels, storefronts, entrances' neighbours, and what BLK_NOTES says about this building."""
@@ -4650,24 +4710,33 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
     ch = getattr(v, "cornice_h", None) or (0.35 if family == "glass" else 0.55)
     lip = getattr(v, "lip", None) or (0.15 if family == "glass" else 0.4)
     shop_front = None
+
+    def is_shop(e):
+        st = e.get("st", [])
+        return bool(v.ground and st and st[0][0] == 0 and st[0][1] == B_SHOP)
+    reach = corner_reach(info, lambda e: not e["party"] and e["outer"] and e["L"] >= 1.0 and not is_shop(e))
     for e in info:
         if e["party"] or not e["outer"] or e["L"] < 1.0:
             continue
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
         front = id(e) in front_ids
         st = e.get("st", [])
-        shop = bool(v.ground and st and st[0][0] == 0 and st[0][1] == B_SHOP)
+        shop = is_shop(e)
+
+        def course(t0, t1, out):                     # the ends of a course that stands `out` m proud
+            t0 -= reach[id(e)][0] * out / L if t0 <= 0 else 0
+            t1 += reach[id(e)][1] * out / L if t1 >= 1 else 0
+            return blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm)
         if v.ground and not shop and family not in ("glass", "metal"):
             gh = 0.95 if note.get("granite") == "two" else note.get("granite", 0.38)
             for t0, t1 in door_spans(e, -0.2, gh):       # the base stops at the door
-                p, q = blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm)
-                blk_slab(dm, "blk_granite" if family != "concrete" else trim, p, q, nrm, -0.2, gh, 0.06, ends=False, top=False)
-                blk_slab(dm, "blk_granite" if family != "concrete" else trim, p, q, nrm, gh - 0.06, gh, 0.09, ends=False)
+                blk_slab(dm, "blk_granite" if family != "concrete" else trim, *course(t0, t1, 0.06), nrm, -0.2, gh, 0.06, ends=False, top=False)
+                blk_slab(dm, "blk_granite" if family != "concrete" else trim, *course(t0, t1, 0.09), nrm, gh - 0.06, gh, 0.09, ends=False)
             if note.get("granite") == "two" and len(ys) > 3:
                 blk_slab(mesh, "blk_granite", a, b, nrm, ys[2] - 0.14, ys[2] + 0.14, 0.1, ends=False, bottom=True)
         if v.ground and masonry and len(ys) > 3 and not shop:
             for t0, t1 in door_spans(e, ys[1] - 0.1, ys[1] + 0.12):
-                blk_slab(dm, trim, blk_at(a, b, t0, nrm), blk_at(a, b, t1, nrm), nrm, ys[1] - 0.1, ys[1] + 0.12, 0.08, ends=False, bottom=True)
+                blk_slab(dm, trim, *course(t0, t1, 0.08), nrm, ys[1] - 0.1, ys[1] + 0.12, 0.08, ends=False, bottom=True)
         if note.get("courses") == "front" and front:
             for y in ys[2:-1]:
                 blk_slab(dm, trim, a, b, nrm, y - 0.08, y + 0.1, 0.07, ends=False, bottom=True)
@@ -4715,10 +4784,10 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
     return shop_front
 
 
-def blk_roof(mesh, v, rings, y_roof, rng):
+def blk_roof(mesh, v, rings, y_roof, rng, plant=()):
     """Roof furniture on flat roofs, set back from every edge: a stair bulkhead with its door, a
     lift overrun on the taller ones, a few vents and condensing units (no water tanks: Boston roofs
-    carry hatches and plant, not New York tanks)."""
+    carry hatches and plant, not New York tanks). Clear of the boxes of roof_plant."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 80 or v.top < 6:
         return
@@ -4732,7 +4801,8 @@ def blk_roof(mesh, v, rings, y_roof, rng):
         for _ in range(tries):
             su, sv = r.uniform(-0.85, 0.85), r.uniform(-0.85, 0.85)
             p = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken):
+            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken) \
+                    and all(box_gap(p, q, eu, ev, qu, qv) >= sep for q, qu, qv in plant):
                 return p
         return None
     if note.get("plant"):
@@ -4761,7 +4831,7 @@ def blk_roof(mesh, v, rings, y_roof, rng):
             taken.append((p, 2.2))
             if v.top >= 16 and area >= 300:
                 p2 = (p[0] - eu[0] * 2.5, p[1] - eu[1] * 2.5)
-                if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6:
+                if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6 and all(box_gap(p2, q, eu, ev, qu, qv) >= 1.6 for q, qu, qv in plant):
                     mesh.box(mat, p2, eu, 1.2, 1.3, y_roof, y_roof + 3.5, top_mat="roof_dark")
                     taken.append((p2, 1.8))
     dm = mesh.detail
@@ -8288,7 +8358,7 @@ def lma_tiles(v, y0=None):
             F = lma_wall(a, b, nrm)
             nt = max(1, round(L / bay))
             for k in range(len(ys) - 1):
-                band = ground if (k == 0 and v.ground) else up
+                band = ground if (k < getattr(v, "ground_storeys", 1) and v.ground) else up
                 for m in range(nt):
                     yield F, m * L / nt, L / nt, ys[k], ys[k + 1], band, k
 
@@ -10383,7 +10453,7 @@ def lmb_storeys(v, ctx, rings_o, y0, y1, exclude):
                 up = v.facing_bands[0] if abs(nrm[1]) >= abs(nrm[0]) else v.facing_bands[1]
             w = LmbWall(a, b, nrm)
             for k in range(first, len(ys) - 1):
-                band = ground if (k == 0 and v.ground) else up
+                band = ground if (k < getattr(v, "ground_storeys", 1) and v.ground) else up
                 if v.top_band is not None and k == len(ys) - 2 and len(ys) > 3:
                     band = v.top_band
                 out.append((w, ys[k], ys[k + 1], band, nb, k))
@@ -10437,7 +10507,7 @@ def lmb_windows(det, storeys, frame_mat, sill_mat=None, full=4, upper="sill", sk
             elif upper == "frame":
                 wl.frame(det, frame_mat, u0, u1, ya, yb, w, d * 0.7, outer=False)
             if sill_mat and (not hi or upper in ("sill", "frame")):
-                wl.block(det, sill_mat, u0 - w - 0.06, u1 + w + 0.06, ya - w - sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fu")
+                wl.block(det, sill_mat, u0 - w - 0.06, u1 + w + 0.06, ya - w - sill, ya - w, 0.0, d + 0.06, "fudlr" if not hi else "fd")     # (from the street: its underside)
             n += 1
     return n
 
@@ -15877,6 +15947,7 @@ def landmark_named_east_yawkey(mesh, b, ctx, rng, vols):
         y_w = ys[2]                         # the terrace at the main block's third floor
         vw = named_east_clone(v, rings=[oriented(wing, True)], levels=2, top=y_w - roof_up(y_w), top_band=None,
                               terrace=True, rail=True, parapet=0.35, mech=False)
+        vm.beside = vw.rings
         top = max(top, named_east_build(mesh, b, vm, ctx, rng))
         top = max(top, named_east_build(mesh, b, vw, ctx, rng))
         # zinc: a standing-seam rib at every bay of the top storey's open walls and a drip under it (detail)
@@ -16240,6 +16311,8 @@ def build_canopy(mesh, v):
     top = min(v.top, 5.0) + ROOF_UP
     mesh.prism("trim_stone", ring_o, top - 0.45, top, top_mat="roof_light", bottom=True)
     n = len(v.rings[0])
+    long = max(((v.rings[0][i - 1], v.rings[0][i]) for i in range(n)), key=lambda e: dist(*e))
+    eu = ((long[1][0] - long[0][0]) / dist(*long), (long[1][1] - long[0][1]) / dist(*long))
     for i in range(n):
         a, b = v.rings[0][i], v.rings[0][(i + 1) % n]
         L = dist(a, b)
@@ -16247,7 +16320,7 @@ def build_canopy(mesh, v):
         for m in range(k + 1):
             t = m / k
             c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-            mesh.box("trim_stone", c, (1.0, 0.0), 0.22, 0.22, -0.1, top - 0.45)
+            mesh.box("trim_stone", c, eu, 0.22, 0.22, -0.1, top - 0.45)
     return top
 
 
@@ -16305,7 +16378,8 @@ ORD_TYPE_BY_ID = {
     "way/29513001": "auto", "relation/65269": "auto",
 }
 # Second-rank rows that must face the street they really stand on, not their address.
-ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road"}
+ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road",
+                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue"}
 # Rear service and garage ranges of the auto row [167, 178, 179, 192, 194]: no showroom glass.
 ORD_REAR = {"way/1235201681", "way/29889824", "way/1189678830", "way/1189678824", "way/1189678823"}
 # The widest auto-row frontages get a stepped centre panel in the parapet [195 SHA, 199, 201].
@@ -16432,8 +16506,10 @@ ORD_HEIGHTS = {
     "way/300840086": 21.3,    # F 1019 residence hall: B+6, 70 ft (chunk 4)
     "relation/9686031": 14.6,  # F [115] 625 Comm Ave: B+4, 48 ft
     "relation/9686027": 15.6, "relation/9686028": 15.6, "relation/9686029": 15.6,  # F [107, 110, 111] 617-621: B+4, 51 ft 4 in
-    "way/1189253161": 16.5,   # F [158] 704 Alden Hall: B+5, 54 ft
-    "way/1189253159": 17.7,   # F [163] 718: B+5, 58 ft
+    # by OSM's address tags (Alden Hall's filed 28,467 sq ft on six levels fit 704's outline, 433 m2);
+    # 728 has no filed height and takes its height from its OSM level count
+    "way/1189253166": 16.5,   # F [158] 704 Alden Hall: B+5, 54 ft
+    "way/1189253161": 17.7,   # F [163] 718: B+5, 58 ft
     "way/29952155": 35.4,     # F [92] 580 Comm Ave: B+11, 116 ft
     "way/29638497": 18.3,     # F [95] Metcalf, 590: B+5, 60 ft (plus its rooftop plant)
     "way/29581513": 49.5,     # F [159] Photonics Center: 162 ft 6 in
@@ -17363,12 +17439,11 @@ def row_line_gables(mesh, v, line, mat, rim):
     a, b = line[0]["a"], line[-1]["b"]
     L = dist(a, b)
     eu, nrm, k = ((b[0] - a[0]) / L, (b[1] - a[1]) / L), right_normal(a, b), max(1, round(L / 7.0))
-    return max(ord_gable(mesh, row_off(a, eu, L * (i + 0.5) / k), eu, nrm, rim, L / k * 0.84, v.ord["gable_rise"], mat, v.ord["top"]) for i in range(k))
+    return max(ord_gable(mesh, row_off(a, eu, L * (i + 0.5) / k), eu, nrm, rim, L / k * 0.84, v.ord["gable_rise"], "wall_" + facade_mats(v)[3]) for i in range(k))
 
 
-def ord_gable(mesh, c, eu, nrm, y, w, rise, mat, band, cap="trim_stone"):
+def ord_gable(mesh, c, eu, nrm, y, w, rise, wall, cap="trim_stone"):
     """Stepped (Flemish) gable over one house front: three coped steps on the parapet."""
-    vb, vt = band_v(band)
     steps = 3
     for k in range(steps):
         hw = w / 2 * (1 - 0.27 * k)
@@ -17377,7 +17452,7 @@ def ord_gable(mesh, c, eu, nrm, y, w, rise, mat, band, cap="trim_stone"):
         q = (c[0] + eu[0] * hw + nrm[0] * 0.05, c[1] + eu[1] * hw + nrm[1] * 0.05)
         pb = (p[0] - nrm[0] * 0.35, p[1] - nrm[1] * 0.35)
         qb = (q[0] - nrm[0] * 0.35, q[1] - nrm[1] * 0.35)
-        mesh.wall(mat, p, q, y0, y1, (BLANK_U[0], BLANK_U[1], vb, vt))
+        mesh.wall(wall, p, q, y0, y1)
         mesh.wall("wall_brick", qb, pb, y0, y1)
         mesh.wall("wall_brick", pb, p, y0, y1)
         mesh.wall("wall_brick", q, qb, y0, y1)
@@ -17782,7 +17857,7 @@ def rows_heads(m, band, a, b, nrm, y0, y1, nb, bays, mat, kind):
             row_ledge(m, mat, at(fx0 - 8), at(fx1 + 8), nrm, lt, lt + 0.09, 0.17, top=lt + 0.09 < 1.7, bottom=True)
         else:
             cx = (fx0 + fx1) / 2
-            row_ledge(m, mat, at(cx - 4), at(cx + 4), nrm, lb - 0.07, lt + 0.05, 0.12, top=False, bottom=True)
+            row_ledge(m, mat, at(cx - 4), at(cx + 4), nrm, lb - 0.07, lt + 0.05, 0.16, top=False, bottom=True)    # the lintel: up to 0.13
 
 
 def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
@@ -18012,7 +18087,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for hs in houses:
             top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
-                                     mat, o["top"]))
+                                     "wall_" + facade_mats(v)[3]))
     return top
 
 
@@ -18726,7 +18801,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 nb, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
                 vb, vt = band_v(band)
                 if any(hs.get("blank") for hs in houses):
-                    mesh.wall(mat, a, b, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+                    mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
                     continue
                 # no lit quads behind the bows and the door (they would glow inside them)
                 dark = {u for hs in houses for u0, u1 in hs["bows"] for u in range(u0, u1)}
@@ -18749,7 +18824,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, nrm, floor=k)
             else:
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
     if fbands[0] == B_SHOP and main and ctx.storefront is None:
         ctx.storefront = {"top": ys[1], "canopy": None}
     # roof
@@ -19644,7 +19719,7 @@ def main():
         # every OSM footprint near the campus, for party-wall detection
         footprints = []
         for el in (medical if cid == "medical" else charles):
-            if "building" not in el.get("tags", {}):
+            if el.get("tags", {}).get("building") in (None, "roof", "carport"):     # (nothing leans on an open roof on posts)
                 continue
             for k, (o, inn) in enumerate(element_rings(el)):
                 rings = local_rings(frame, o, inn)
