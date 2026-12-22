@@ -2485,7 +2485,7 @@ def fixes_lights_register_glazed():
 fixes_lights_register_glazed()
 
 
-def write_surface_bin(path):
+def write_surface_bin(path, homes=()):
     """What the surface shader needs to know about the atlas (src/building-surface.js), taken from
     the painting code above so the two can't disagree. gzip-wrapped:
 
@@ -2497,7 +2497,8 @@ def write_surface_bin(path):
               windows:  { band: [[x0, y0, x1, y1], ...] }   register_window: where the lit quads go
               openings: { band: [...] }           outer edge of each frame: where a reveal starts
               glazing:  { band: [...] }           each sheet of glass (bars and muntins cross it)
-              ledges:   { band: [[x0, x1, y], ...] } }      undersides of the painted sills
+              ledges:   { band: [[x0, x1, y], ...] },       undersides of the painted sills
+              homes:    [OSM ids] }               buildings people live in: homes behind the glass
         then width x height bytes, the class image, top row first (Canvas.cls):
             bits 0-1  class: 0 wall, 1 glass, 2 frame (and every other painted thing), 3 trim
             bits 2-3  a second class, bits 4-7 its share 0..15 (curved edges only)"""
@@ -2505,7 +2506,8 @@ def write_surface_bin(path):
         return {str(b): [[round(v, 3) for v in r] for r in d[b]] for b in sorted(d)}
     head = {"version": 1, "bands": NBANDS, "width": ATLAS.W, "height": ATLAS.H, "cell": [TEX_W, BAND_H],
             "walls": {str(b): [[k, y0, y1, list(j)] for k, y0, y1, j in SURFACE_WALLS[b]] for b in sorted(SURFACE_WALLS)},
-            "windows": table(WINDOWS), "openings": table(OPENINGS), "glazing": table(GLAZING), "ledges": table(LEDGES)}
+            "windows": table(WINDOWS), "openings": table(OPENINGS), "glazing": table(GLAZING), "ledges": table(LEDGES),
+            "homes": list(homes)}
     js = json.dumps(head, separators=(",", ":")).encode()
     js += b" " * (-len(js) % 4)
     data = gzip.compress(b"SRF1" + struct.pack("<I", len(js)) + js + bytes(ATLAS.cls), 9, mtime=0)
@@ -3582,6 +3584,9 @@ def _floor_plan(ctx, v, floor):
     return plan
 
 
+HOME_USES = ("cosy", "dorm", "site", "hotel", "apartment")  # the uses _floor_plan() has no plan for
+
+
 # Rooms in use after dark, by housing use class ("site": a residence emptied for renovation, where
 # only the odd room has a work light on).
 ROOM_SHARE = {"cosy": 0.42, "site": 0.1}
@@ -3605,9 +3610,23 @@ def _room_schedule(r, use):
     return on, off, morning
 
 
-def light_windows(ctx, v, band, a, b, y0, y1, nbays, nrm, out=0.12, floor=None):
+def lit_rects(band):
+    """Where the light of a band's windows shows: WINDOWS, or the sheets of glass where those reach a
+    good deal further (the head of an arch, a transom). One rectangle per window, whatever bars cross
+    it: the shader leaves painted bars and the wall round an arch dark near by, and a distant pane is
+    dimmed to the light of the WINDOWS rectangle (src/citylights-windows.js, litShare)."""
+    rects, glass = WINDOWS.get(band), GLAZING.get(band)
+    if not rects or not glass:
+        return rects
+    if len(glass) > len(rects):
+        glass = [(min(r[0] for r in glass), min(r[1] for r in glass), max(r[2] for r in glass), max(r[3] for r in glass))]
+    area = lambda rs: sum((r[2] - r[0]) * (r[3] - r[1]) for r in rs)
+    return glass if area(rects) < 0.86 * area(glass) else rects
+
+
+def light_windows(ctx, v, band, a, b, y0, y1, nbays, nrm, floor=None):
     """Lit-window quads for one storey of one wall, grouped by floor and room, with schedules."""
-    rects = WINDOWS.get(band)
+    rects = lit_rects(band)
     if not rects or ctx.lit is None or v.use == "none" or fixes_lights_own_lit(v, band):
         return
     if floor is None:
@@ -3651,7 +3670,7 @@ def light_windows(ctx, v, band, a, b, y0, y1, nbays, nrm, out=0.12, floor=None):
                 runs.append([i, i, mat, spans, housing or i != stair])
             continue
         for (x0, py0, x1, py1) in rects:
-            _lit_quad(ctx, a, b, nrm, out, (i + x0 / TEX_W) / nbays, (i + x1 / TEX_W) / nbays,
+            _lit_quad(ctx, a, b, nrm, LIT_OUT, (i + x0 / TEX_W) / nbays, (i + x1 / TEX_W) / nbays,
                       y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H, mat, spans)
     if merge and runs:
         x0 = min(r[0] for r in rects) / TEX_W
@@ -3659,7 +3678,7 @@ def light_windows(ctx, v, band, a, b, y0, y1, nbays, nrm, out=0.12, floor=None):
         py0 = min(r[1] for r in rects)
         py1 = max(r[3] for r in rects)
         for first, last, mat, spans, _ in runs:
-            _lit_quad(ctx, a, b, nrm, out, (first + x0) / nbays, (last + x1) / nbays,
+            _lit_quad(ctx, a, b, nrm, LIT_OUT, (first + x0) / nbays, (last + x1) / nbays,
                       y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H, mat, spans)
 
 
@@ -6796,7 +6815,8 @@ def warren_entrance(mesh, ctx, p, q, nrm, eu):
     c = warren_lerp(pi, qi, 0.5)
     for y0, y1 in ((y_door, y_door + 0.3), ((y_door + y_top) / 2 - 0.08, (y_door + y_top) / 2 + 0.08)):
         mesh.box("warren_frame", (c[0] + nrm[0] * 0.1, c[1] + nrm[1] * 0.1), eu, L / 2, 0.1, y0, y1, top_mat="warren_frame")
-    _lit_quad(ctx, pi, qi, nrm, 0.12, 0.0, 1.0, 0.3, y_top - 0.3, "lit_neutral", [(15.0, 35.9)])
+    for ya, yb in ((0.1, y_door), (y_door + 0.3, y_top)):  # one per painted wall
+        _lit_quad(ctx, pi, qi, nrm, 0.12, 0.0, 1.0, ya, yb, "lit_neutral", [(15.0, 35.9)])
     # close up: six framed door leaves with push bars, the glazed panel's mullions (on the
     # painted lines), a dark entrance mat
     wl = LmbWall(pi, qi, nrm)
@@ -8878,7 +8898,7 @@ def landmark_questrom(mesh, b, ctx, rng, vols):
             ya = y0 + (y1 - y0) * k / storeys
             yb = y0 + (y1 - y0) * (k + 1) / storeys
             mesh.wall("glassfacade_0", ga, gb, ya, yb, (0.0, float(nb), gvb, gvt))
-            light_windows(ctx, v, B_GLASS, ga, gb, ya, yb, nb, south, out=0.06, floor=k + 1)
+            light_windows(ctx, v, B_GLASS, ga, gb, ya, yb, nb, south, floor=k + 1)
             lmb_curtain(mesh.detail, [(LmbWall(ga, gb, south), ya, yb, B_GLASS, nb, 0)], "lmb_frame_dark", d=0.12, mw=0.05)
     # two tall projecting brick bays on the Comm Ave front, rising to the first setback (photo)
     qvb, qvt = band_v(B_QUESTROM)
@@ -9126,7 +9146,7 @@ def landmark_castle(mesh, b, ctx, rng, vols):
         tvb, tvt = band_v(B_TUDOR)
         mesh.wall("facade_0", wa, wb, y_eave + 0.5, y_eave + 2.6, (0.0, 1.0, tvb, tvt))
         tudor.append((LmbWall(wa, wb, e["n"]), y_eave + 0.5, y_eave + 2.6, B_TUDOR, 1, 3))
-        light_windows(ctx, v, B_TUDOR, wa, wb, y_eave + 0.5, y_eave + 2.6, 1, e["n"], out=0.06, floor=3)
+        light_windows(ctx, v, B_TUDOR, wa, wb, y_eave + 0.5, y_eave + 2.6, 1, e["n"], floor=3)
     # battlemented entrance tower on the street front, Gothic arched doorway
     a, bb, nrm = front["a"], front["b"], front["n"]
     L = front["L"]
@@ -11452,7 +11472,7 @@ def morse_cfa_booth_cfa_arcade(mesh, ctx, v, W, y_g, nb, rng):
     a_r, b_r = W["xy"](0.0, -R), W["xy"](L, -R)
     vb, vt = band_v(B_ORD_SHOW)
     mesh.wall("facade_0", a_r, b_r, -0.2, y_g, (0.0, float(nb), vb, vt))
-    light_windows(ctx, v, B_ORD_SHOW, a_r, b_r, -0.2, y_g, nb, W["n"], out=0.12, floor=0)
+    light_windows(ctx, v, B_ORD_SHOW, a_r, b_r, -0.2, y_g, nb, W["n"], floor=0)
     piers = []
     for i in range(nb + 1):
         u = i * w
@@ -16971,7 +16991,8 @@ def row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, kind, leaf, trim, rng, hea
         row_bar(det, "row_door_black", row_p3(row_off(c, nrm, ROW_LEAF + 0.02), yf), row_p3(row_off(c, nrm, ROW_LEAF + 0.02), spring), 0.04)
         row_bar(det, "row_door_black", row_p3(row_off(ga, nrm, 0.02), yf + h * 0.55), row_p3(row_off(gb, nrm, 0.02), yf + h * 0.55), 0.03)
         if ctx.lit is not None:
-            _lit_quad(ctx, ga, gb, nrm, 0.01, 0.1, 0.9, yf + 0.3, spring - 0.1, "lit_warm", [(16.3, 30.5)])
+            # door and fanlight in one: its upper corners are behind the ring of stone
+            _lit_quad(ctx, ga, gb, nrm, 0.01, 0.0, 1.0, yf + 0.06, spring + span, "lit_warm", [(16.3, 30.5)])
         if head is not None and head > spring + 0.3:
             # a plain stone field round the arch, over the window painted in the door's bay
             row_block(mesh, trim, c, eu, nrm, span + 0.6, 0.05, spring, head - 0.08, top=False)
@@ -18904,20 +18925,150 @@ LIT_BIN = ROOT / "public" / "data" / "lit-windows.bin"
 LIT_SKIP_SCHEDULE = (15.0, 24.5)
 
 
-def write_lit_bin(path, lit, owner, refs):
+LIT_OUT = 0.006          # m: a lit pane stands this far off the surface it lights
+LIT_SEARCH = 0.45        # m: how far behind a lit quad its surface may be
+LIT_PLAIN, LIT_LOOSE = 254, 255   # `band` of a lit quad on glass without paint, and of one that is no window (a sign, a lamp)
+
+
+def lit_surfaces(mesh, near):
+    """The upright triangles of the silhouette tier that could carry a lit quad (0.35 m or more both
+    ways, so no bars), by 2 m cells of the plan, for the cells in `near` only."""
+    cells = {}
+    for mat, p in mesh.prims.items():
+        pos, nrm, uv, idx = p.pos, p.nrm, p.uv, p.idx
+        board = any(word in mat for word in ("panel", "sign", "board"))
+        for t in range(0, len(idx), 3):
+            i, j, k = idx[t], idx[t + 1], idx[t + 2]
+            nx, ny, nz = nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]
+            if abs(ny) > 0.02:
+                continue
+            tri = [(pos[3 * q] * nz - pos[3 * q + 2] * nx, pos[3 * q + 1], pos[3 * q], pos[3 * q + 2]) for q in (i, j, k)]
+            us, ys = [q[0] for q in tri], [q[1] for q in tri]
+            w = max(us) - min(us)
+            if w < 0.35 or max(ys) - min(ys) < 0.35:
+                continue
+            lo, hi = min(tri), max(tri)
+            n = int(w) + 1
+            rec = None
+            for m in range(n + 1):
+                x, z = lo[2] + (hi[2] - lo[2]) * m / n, lo[3] + (hi[3] - lo[3]) * m / n
+                key = (int(x // 2), int(z // 2))
+                if key not in near:
+                    continue
+                if rec is None:
+                    rec = (nx, nz, pos[3 * i] * nx + pos[3 * i + 2] * nz, tri, board,
+                           [(uv[2 * q], uv[2 * q + 1]) for q in (i, j, k)] if uv is not None else None)
+                c = cells.setdefault(key, [])
+                if not c or c[-1] is not rec:
+                    c.append(rec)
+    return cells
+
+
+def _in_triangle(tri, u, y):
+    """Barycentric coordinates of (u, y) in a triangle of (u, y, ...) corners, or None outside it."""
+    (x0, y0), (x1, y1), (x2, y2) = tri[0][:2], tri[1][:2], tri[2][:2]
+    d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+    if abs(d) < 1e-9:
+        return None
+    b = ((u - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / d
+    c = ((x1 - x0) * (y - y0) - (u - x0) * (y1 - y0)) / d
+    return (1 - b - c, b, c) if b > -1e-4 and c > -1e-4 and b + c < 1.0001 else None
+
+
+def settle_lit(recs, mesh):
+    """Put every lit quad on the surface it lights, whatever distance its builder gave it, and note
+    which painted storey that is, so that the game can draw the lit room behind the painted window
+    (src/citylights-windows.js) and the sashes modelled in front of it stand in front of the light.
+
+    Nine points of the quad are carried back to the nearest upright face that is no bar; the quad moves
+    until it stands LIT_OUT off the nearest face that at least two of them meet. Lamps, strips of light
+    and score boards are no windows: band LIT_LOOSE, and the small ones stay where they are.
+    -> per quad [P0, U, V, on, off, material, owner, band, u at P0 in bays, width of a bay, height
+    above the floor at P0, height of a storey]"""
+    near = set()
+    for r in recs:
+        for s in (0.0, 0.25, 0.5, 0.75, 1.0):
+            x, z = r[0] + r[3] * s, r[2] + r[5] * s
+            near.update((int(x // 2) + i, int(z // 2) + j) for i in (-1, 0, 1) for j in (-1, 0, 1))
+        if abs(r[3]) + abs(r[5]) > 6:
+            m = int((abs(r[3]) + abs(r[5])) / 1.5)
+            near.update((int((r[0] + r[3] * k / m) // 2) + i, int((r[2] + r[5] * k / m) // 2) + j)
+                        for k in range(m + 1) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    cells = lit_surfaces(mesh, near)
+    out, moved = [], {}
+    for x0, y0, z0, ux, uy, uz, vx, vy, vz, on, off, mi, own in recs:
+        w, h = math.hypot(ux, uz), abs(vy)
+        done = [(x0, y0, z0), (ux, uy, uz), (vx, vy, vz), on, off, mi, own, LIT_LOOSE, 0.0, 0.0, 0.0, 0.0]
+        out.append(done)
+        if min(w, h) < 0.2 or max(w, h) < 0.6 or abs(uy) > 0.02 or abs(vx) + abs(vz) > 0.02:
+            continue
+        up = 1.0 if vy > 0 else -1.0
+        nx, nz = -uz / w * up, ux / w * up           # out of the wall: U x V
+        met = []
+        for s in (0.12, 0.5, 0.88):
+            for t in (0.2, 0.5, 0.8):
+                x, y, z = x0 + ux * s, y0 + vy * t, z0 + uz * s
+                best = None
+                for rec in cells.get((int(x // 2), int(z // 2)), ()):
+                    if rec[0] * nx + rec[1] * nz < 0.9995:
+                        continue
+                    d = x * rec[0] + z * rec[1] - rec[2]
+                    if -0.03 < d < LIT_SEARCH and (best is None or d < best[0]):
+                        b = _in_triangle(rec[3], x * rec[1] - z * rec[0], y)
+                        if b:
+                            best = (d, rec, b, x, y, z)
+                if best:
+                    met.append(best)
+        met.sort(key=lambda m: m[0])
+        pick = next((m for k, m in enumerate(met) if k + 1 < len(met) and met[k + 1][0] - m[0] < 0.012), None)
+        if pick is None:                            # a window all the same: a pane modelled some other way
+            done[7] = LIT_PLAIN
+            moved["with nothing behind"] = moved.get("with nothing behind", 0) + 1
+            continue
+        d, rec, b, x, y, z = pick
+        back = LIT_OUT - d
+        done[0] = (x0 + nx * back, y0, z0 + nz * back)
+        if rec[4]:                                  # a score board, a sign
+            continue
+        done[7] = LIT_PLAIN
+        if rec[5]:
+            # metres on the wall -> bays and storeys, from the triangle's own corners
+            (a, p, _, _), (c, q, _, _), (e, r, _, _) = rec[3]
+            (ua, va), (uc, vc), (ue, ve) = rec[5]
+            det = (c - a) * (r - p) - (e - a) * (q - p)
+            du = ((uc - ua) * (r - p) - (ue - ua) * (q - p)) / det
+            dv = ((c - a) * (ve - va) - (e - a) * (vc - va)) / det
+            if du > 1e-4 and dv < -1e-6:
+                u = b[0] * ua + b[1] * uc + b[2] * ue
+                v = b[0] * va + b[1] * vc + b[2] * ve
+                band = min(NBANDS - 1, max(0, int((va + vc + ve) / 3 * NBANDS)))
+                storey = -1.0 / (dv * NBANDS)
+                along = ((x0 - x) * ux + (z0 - z) * uz) / w * up
+                done[7:12] = [band, u + along * du, 1.0 / du, (band + 1 - v * NBANDS) * storey + y0 - y, storey]
+        name = "on plain glass" if done[7] == LIT_PLAIN else "on a painted storey"
+        moved[name] = moved.get(name, 0) + 1
+    print("  lit quads: " + ", ".join(f"{n:,} {k}" for k, n in sorted(moved.items())) + f", {len(out) - sum(moved.values()):,} no windows")
+    return out
+
+
+def write_lit_bin(path, lit, owner, refs, mesh):
     """Every lit quad of `lit` as a parallelogram P0 + s*U + t*V (P0, P1 = P0 + U, P3 = P0 + V of
-    the face as built, so the winding is kept), sorted by x, structure-of-arrays, little endian:
+    the face as built, so the winding is kept), sorted by x, little endian, gzip-wrapped:
 
-        'LIT2', uint32 count, float32 minX, float32 minZ
-        uint32 table length, the building table (OSM ids, UTF-8, '\\n'-separated), padded to 4
-        uint16 x0[n], z0[n]   (metres * 20 above minX / minZ: 5 cm steps)
-        uint16 y0[n]          (metres * 500: 2 mm steps)
-        int16  ux[n], uy[n], uz[n], vx[n], vy[n], vz[n]   (metres * 100)
-        uint8  on[n], off[n]  ((hour - 12) * 10 on the 12..36 h axis, 26 = 2 AM)
-        uint16 bld[n]         (the quad's building: index into the table; inside the 2-byte block)
-        uint8  mat[n]         (index into LIT_MATERIALS)
+        'LIT3', uint32 count, uint32 J, J bytes of JSON (padded with spaces to 4):
+            { refs: [OSM ids], columns: [[name, bytes per value, signed], ...] }
+        then the columns, each `count` values, stored a byte plane at a time (all lowest bytes, then
+        all second bytes ...), which gzip likes better:
+            x, y, z, ux, uy, uz, vx, vy, vz      millimetres (P0, U, V); x and z rise slowly
+            on, off     (hour - 12) * 10 on the 12..36 h axis, 26 = 2 AM
+            mat         index into LIT_MATERIALS          bld   the quad's building: index into refs
+            band        the painted storey behind it (atlas band), LIT_PLAIN on plain glass, LIT_LOOSE
+            u, bay      on a painted storey: where P0 is, in 1/4096 bays from the wall's own start (the
+                        atlas u), and how wide a bay is, mm
+            above, storey                                 height of P0 over that storey's floor, and of the storey, mm
 
-    A quad with a second span (the morning lights of a dorm room) is simply two records."""
+    A quad with a second span (the morning lights of a dorm room) is simply two records. The places
+    come from settle_lit(): right on the wall or the pane, not at the distance _lit_quad() was given."""
     recs = []
     names = [m["name"] for m in LIT_MATERIALS]
     for name, p in lit.prims.items():
@@ -18933,28 +19084,31 @@ def write_lit_bin(path, lit, owner, refs):
             P3 = pos[3 * b + 9:3 * b + 12]
             recs.append((P0[0], P0[1], P0[2], P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2],
                          P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2], on, off, mi, own[b // 4] if b // 4 < len(own) else 0))
-    recs.sort(key=lambda r: r[0])
+    recs = settle_lit(recs, mesh)
+    recs.sort(key=lambda r: r[0][0])
     n = len(recs)
-    min_x = math.floor(min(r[0] for r in recs))
-    min_z = math.floor(min(r[2] for r in recs))
-    q16 = lambda v: max(-32768, min(32767, round(v * 100)))
+    mm = lambda v: round(v * 1000)
     qh = lambda h: max(0, min(255, round((h - 12.0) * 10)))
-    out = bytearray(b"LIT2") + struct.pack("<Iff", n, min_x, min_z)
-    table = "\n".join(refs).encode()
-    table += b" " * (-len(table) % 4)
-    out += struct.pack("<I", len(table)) + table
-    out += array.array("H", [round((r[0] - min_x) * 20) for r in recs]).tobytes()
-    out += array.array("H", [round((r[2] - min_z) * 20) for r in recs]).tobytes()
-    out += array.array("H", [max(0, round(r[1] * 500)) for r in recs]).tobytes()
-    for k in range(3, 9):
-        out += array.array("h", [q16(r[k]) for r in recs]).tobytes()
-    out += array.array("H", [r[12] for r in recs]).tobytes()
-    out += bytes(qh(r[9]) for r in recs) + bytes(qh(r[10]) for r in recs) + bytes(r[11] for r in recs)
-    if sys.byteorder != "little":
-        raise SystemExit("write_lit_bin: little-endian host expected")
-    path.write_bytes(out)
-    print(f"  {path.name}: {n:,} lit quads, {len(out) / 1e6:.2f} MB")
-    return len(out)
+    cols = [(f"{c}{a}", 4 if not c else 3, True, [mm(r[g][k]) for r in recs])
+            for g, c in enumerate(("", "u", "v")) for k, a in enumerate("xyz")]
+    cols += [("on", 1, False, [qh(r[3]) for r in recs]), ("off", 1, False, [qh(r[4]) for r in recs]),
+             ("mat", 1, False, [r[5] for r in recs]), ("bld", 2, False, [r[6] for r in recs]), ("band", 1, False, [r[7] for r in recs]),
+             ("u", 3, True, [round(r[8] * 4096) for r in recs]), ("bay", 3, False, [mm(r[9]) for r in recs]),
+             ("above", 3, True, [mm(r[10]) for r in recs]), ("storey", 2, False, [mm(r[11]) for r in recs])]
+    js = json.dumps({"refs": refs, "columns": [[c[0], c[1], int(c[2])] for c in cols]}, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    out = bytearray(b"LIT3") + struct.pack("<II", n, len(js)) + js
+    for name, size, signed, values in cols:
+        top = 256 ** size
+        if min(values) < (-top // 2 if signed else 0) or max(values) >= (top // 2 if signed else top):
+            raise SystemExit(f"write_lit_bin: {name} does not fit {size} bytes")
+        raw = b"".join((v % top).to_bytes(size, "little") for v in values)
+        for k in range(size):
+            out += raw[k::size]
+    data = gzip.compress(bytes(out), 9, mtime=0)
+    path.write_bytes(data)
+    print(f"  {path.name}: {n:,} lit quads, {len(out) / 1e6:.2f} MB, {len(data) / 1e6:.2f} MB gzip-wrapped")
+    return len(data)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -18979,12 +19133,11 @@ def main():
 
     png = ATLAS.png()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    write_surface_bin(MODELS_DIR / "facade-surface.bin")
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     manifest = {"frame": "glTF metres: +x east, +y up, +z south (north is -z), relative to origin [lng, lat]",
                 "campuses": []}
     total = 0
-    model_footprints = []
+    model_footprints, homes = [], []
     for campus in CAMPUSES:
         cid = campus["id"]
         if cid not in BUILD_CAMPUSES:
@@ -19051,6 +19204,8 @@ def main():
             c = ring_centroid(outer)
             # Outer rings of every modelled building (and its parts), for the app to hide the base
             # map's own buildings, labels and trees wherever ours stand (building-footprints.json).
+            if vols[0].use in HOME_USES:
+                homes.append(b.ref)
             model_footprints.append({"osm": b.ref, "rings": [[[round(x, 6), round(y, 6)] for x, y in o]
                                                            for o, _ in b.rings_ll]})
             entries.append({"osm": b.ref, "name": b.name, "center": [round(c[0], 6), round(c[1], 6)],
@@ -19115,7 +19270,7 @@ def main():
             # binary (write_lit_bin) instead of the 3.7 MB glb Flowcast used. It is loaded by a
             # fixed path, so the manifest stays exactly as without --lights (the collision bake
             # fingerprints it). Without --lights the existing file is left alone.
-            size += write_lit_bin(LIT_BIN, ctx.lit, ctx.lit_owner, ctx.lit_refs)
+            size += write_lit_bin(LIT_BIN, ctx.lit, ctx.lit_owner, ctx.lit_refs, mesh)
         total += size
         manifest["campuses"].append({
             "id": cid, "name": campus["name"], "origin": [campus["origin"][0], campus["origin"][1]],
@@ -19131,6 +19286,7 @@ def main():
             print(f"    of which context (scenery): {sum(context_counts.values())} buildings "
                   f"({', '.join(f'{k} {n}' for k, n in context_counts.items())}), "
                   f"{mesh.vert_count() - bu_verts:,} vertices, {(ctx.lit.vert_count() - bu_lit) // 4:,} lit windows")
+    write_surface_bin(MODELS_DIR / "facade-surface.bin", homes)
     MANIFEST.write_text(manifest_json(manifest))
     FOOTPRINTS.write_text(json.dumps(model_footprints, separators=(",", ":")) + "\n")
     print(f"Total {total / 1e6:.2f} MB. Manifest -> {MANIFEST.relative_to(ROOT)}, footprints -> {FOOTPRINTS.relative_to(ROOT)}")

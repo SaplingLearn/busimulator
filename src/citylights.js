@@ -104,6 +104,8 @@ export const GLOW = {
   floodlights: [15.0, 23.5],   // ballpark lamps (manifest `floodlights` overrides)
 };
 
+const LED_TINTS = [0xab97cf, 0xcf98ac, 0x92a8d2, 0x9cc4bd, 0xdca070]; // violet, rose, blue, teal, amber
+
 export const WINDOWS = {
   intensity: 1.15,
   onSpread: 1.6,      // hours: a window that switches on before lateOn waits a random share of this
@@ -114,12 +116,12 @@ export const WINDOWS = {
   // so dorms peak around 45 % lit and offices/classrooms fewer
   keep: [0.56, 0.56, 0.7, 0.45],
   whiteColor: 0xf2efe6,  // homes: most lit windows are white (half this, half the cool white) ...
-  colourShare: 0.05,     // ... a few have coloured LED strips ...
-  ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a],   // purple, magenta, blue, teal, orange
+  colourShare: 0.03,     // ... a few have a coloured lamp or an LED strip, seen as a tint of the whole room ...
+  ledColors: LED_TINTS,
   dimShare: 0.18,        // ... some are only a soft glow, the rest warm yellow
   officeGain: 0.8,       // offices and classrooms (cool), a little dimmer
   shopMinWidth: 2.2,     // a ground-floor lit pane at least this wide is a shopfront ...
-  shopColor: 0xffcf98,   // ... a warm interior (about 3000 K) ...
+  shopColor: 0xf0d3ae,   // ... a warm interior (about 3000 K) ...
   shopBoost: 0.72,       // ... a little brighter than the windows above, not a white light box
   // Per-building night looks (survey b5 chunk 7; every colour temperature there is an estimate).
   // Keyed by OSM id; fields are documented at applyLook() in citylights-windows.js. Buildings not
@@ -143,8 +145,8 @@ export const WINDOWS = {
     // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
     // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
     'relation/20512578': {
-      share: 0.56, colors: [[0xf2efe6, 3], [0xc8d6ec, 3], [0xecaa68, 2], [0xf0cc96, 1]],
-      leds: 0.05, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], dim: 0.18,
+      share: 0.56, colors: [[0xf2efe6, 3], [0xcfd6db, 3], [0xdab07e, 2], [0xeacda7, 1]],
+      leds: 0.03, ledColors: LED_TINTS, dim: 0.18,
       zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 8.75, y1: 12.6, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 },
         // the glazed main entrance (warren_entrance): lit late, even, never an LED colour
         { x0: 293, x1: 306, z0: 56, z1: 63, y1: 8.5, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 }],
@@ -158,13 +160,13 @@ export const WINDOWS = {
     // GSU: the brightest, whitest interior after CDS, even strips through the dark frame (~4000 K),
     // stays lit late, a small coloured note from stained glass.
     'way/130209090': { groups: 'floor', share: 0.92, within: 0.97, color: 0xfff4e6, gain: 1.0, jitter: 0.03,
-      offMin: 24.2, leds: 0.025, ledColors: [0xc0392b, 0x2e5fd0, 0xe0a020] },
+      offMin: 24.2, leds: 0.025, ledColors: [0xc48a78, 0x8c9fc6, 0xd6b67a] },
     // StuVi 1 and 2: apartments, larger softer warmer patches (2700-3000 K), more of them late;
     // StuVi 2's top (event / lounge) level a bright warm crown band.
-    'way/29927783': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
-      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5 },
-    'way/155291470': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
-      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5,
+    'way/29927783': { share: 0.52, colors: [[0xf6d4ac, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5 },
+    'way/155291470': { share: 0.52, colors: [[0xf6d4ac, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5,
       crown: [4.5, 0xffd8a0, 1.15, 23.5] },
     // Agganis Arena on an ordinary night: the darkest large object on the corridor. Only the glazed
     // entrance pavilion at the Comm Ave corner glows, even and bright (3000-3500 K).
@@ -655,7 +657,8 @@ export async function createCityLights(ctx) {
 
   // ---- windows ----
   const washSources = chapel ? { chapel: [chapel.at(0, 0, -3)[0], chapel.at(0, 0, -3)[2]] } : {};
-  const windows = litBuf ? buildWindows(litBuf, WINDOWS, washQuads(footprints, WINDOWS.washes, toWorld, washSources)) : null;
+  const windows = litBuf ? await buildWindows(litBuf, WINDOWS, washQuads(footprints, WINDOWS.washes, toWorld, washSources))
+    .catch((err) => { console.warn('[citylights] no lit windows:', err); return null; }) : null;
   if (windows) group.add(windows.mesh);
 
   // ---- per-frame ----
