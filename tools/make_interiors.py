@@ -103,10 +103,28 @@ def work(ref):
     if len(data) > _format.most(ref):
         I.error(f"the file has {len(data):,} bytes, at most {_format.most(ref):,}")
     for k in I.floors:
-        t = sum(kit.get(p["part"]).triangles for p in I.placed if p["room"].k == k)
+        t, r = most_in_view(I, k)
         if t > MOST_FLOOR:
-            I.error(f"floor {k}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
+            I.error(f"floor {k}, round {r}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
     return ref, name, data, doors, list(parts), st, list(I.errors), list(I.warnings)
+
+
+def most_in_view(I, k):
+    """(triangles of all furniture in rooms of floor k that have ways to one another, one of the rooms): the most of all such groups."""
+    of = {r: r for r in I.rooms if r.k == k}
+    def top(r):
+        while of[r] is not r:
+            r = of[r]
+        return r
+    for o in I.ports:
+        if o.b in of and o.a in of:
+            of[top(o.a)] = top(o.b)
+    n = dict.fromkeys(map(top, of), 0)
+    for p in I.placed:
+        if p["room"].k == k:
+            n[top(p["room"])] += I.kit.get(p["part"]).triangles
+    r = max(n, key=n.get, default=None)
+    return (n[r], r.name) if r else (0, "")
 
 
 def meet(ways, into, rows):

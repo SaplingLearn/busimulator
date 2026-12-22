@@ -320,8 +320,8 @@ door_panel, door_wood, door_dark, door_steel, screen, lamp_warm, lamp_white, exi
 `make_interiors.py` refuses (and then writes nothing at all; name your own buildings to be independent of others): rooms that cross themselves, reach outside the outline,
 overlap or have less than 0.055 m of wall between them; openings over the end of a wall or over each other; furniture in a
 wall, over a door or window, in a stair, a lift, a door's swing or another part; a room that a person 0.6 m wide cannot walk
-to from an entry; anything across the foot or head of a stair or in its headroom (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, a floor over 250,000
-triangles, everything over 25 MB. It mentions: windows of the facade with no room behind them, rooms without a lamp, rooms
+to from an entry; anything across the foot or head of a stair or in its headroom (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, over 250,000 triangles
+of furniture in rooms of one floor that have ways to one another, everything over 25 MB. It mentions: windows of the facade with no room behind them, rooms without a lamp, rooms
 with nothing in them.
 
 `tools/test_interiors.mjs` then walks every building with the game's own code (see its head). Both must be clean.
