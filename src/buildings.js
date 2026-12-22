@@ -37,8 +37,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
-import { prepareAtlas, patchAtlasMaterial } from './atlas.js';
+import { prepareAtlas } from './atlas.js';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { addSurfaceAttributes, loadSurface, patchSurfaceMaterial, surfaceClass } from './building-surface.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -58,6 +59,7 @@ export const DETAIL_FAR = 140;
 export async function loadBuildings(url = MODEL_URL) {
   const detailBytes = fetchPacked(url.replace(/\.glb$/, '-detail.bin'), isDetail, detailStats);
   const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
+  const surface = loadSurface();
   const gltf = await new GLTFLoader().loadAsync(url);
   const bytes = await detailBytes;
   if (bytes) {
@@ -69,6 +71,7 @@ export async function loadBuildings(url = MODEL_URL) {
       console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
     }
   }
+  await surface; // the materials and the vertex attributes below need its tables
   const out = mergeBuildings(gltf.scene, { chunked: true });
   out.stats.detailBytes = detailStats.bytes;
   out.stats.detailDecodeMs = detailStats.decodeMs;
@@ -283,7 +286,7 @@ export function mergeBuildings(root, options = {}) {
       material.emissiveIntensity = src.emissiveIntensity ?? 1;
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
-    if (map) patchAtlasMaterial(material); // keep lookups inside their atlas band
+    patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
     if (!blended && !src.alphaTest && src.side === THREE.FrontSide && material.emissive.getHex() === 0) materials[map ? 'atlas' : 'plain'] ??= material;
 
     if (bucket.detailParts.length) {
@@ -453,6 +456,8 @@ export function addVertexAttributes(geometry, ranges) {
     }
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+  // what the surface shader needs to know per vertex
+  addSurfaceAttributes(geometry, ranges.map(([first, count, material]) => [first, count, surfaceClass(material.name)]));
 }
 
 function to16(x) {

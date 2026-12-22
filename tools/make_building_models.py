@@ -854,6 +854,45 @@ BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall piec
 # wasted: from the sidewalk the walls are seen edge-on, so u is the minified direction.
 ATLAS_SX, ATLAS_SY = 2, 4
 
+# The surface classes. Every texel also carries what it shows, written by the same calls that paint
+# it, so the shader (src/building-surface.js) can tell the wall from the window exactly: real-size
+# brick and stone go on C_WALL, the glass shader's panes and rooms on C_GLASS. Direct cv.rect and
+# cv.fill calls are C_FRAME unless they say otherwise (k=...). The masonry itself is NOT painted
+# here: a wall area is stored as the flat average of its bricks and joints (the colour a distant
+# wall has), and surface_wall() records what the shader draws there.
+C_WALL, C_GLASS, C_FRAME, C_TRIM = range(4)
+
+# What each band's wall areas are made of, for the shader: band -> [(kind, row0, row1, joint)],
+# rows in the band's 64, joint = colour of the joints over the painted average, linear RGB. The
+# first entry is slot A (every wall row the second does not claim), the second slot B.
+SURFACE_WALLS = {}
+# Openings as painted, same units as WINDOWS: the outer edge of each window or door frame (where a
+# reveal would start), and each sheet of glass inside it.
+OPENINGS, GLAZING = {}, {}
+# Painted sills: (x0, x1, y of the underside). They throw a shadow and rain streaks on the wall below.
+LEDGES = {}
+
+
+def surface_wall(oy, y0, y1, kind, joint, mean):
+    lin = [srgb_to_linear(max(0.0, min(255.0, a))) / max(1e-4, srgb_to_linear(b)) for a, b in zip(joint, mean)]
+    slots = SURFACE_WALLS.setdefault(oy // BAND_H, [])
+    for i, (k, a, b, j) in enumerate(slots):
+        if k == kind:
+            slots[i] = (k, min(a, y0), max(b, y1), j)
+            return
+    if len(slots) == 2:
+        raise SystemExit(f"band {oy // BAND_H}: more than two kinds of wall ({kind})")
+    slots.append((kind, y0, y1, tuple(round(v, 3) for v in lin)))
+
+
+def srgb_to_linear(c):
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def register_opening(oy, x0, y0, x1, y1):
+    OPENINGS.setdefault(oy // BAND_H, []).append((x0, y0, x1, y1))
+
 
 def _c8(v):
     return 0 if v < 0 else 255 if v > 255 else int(v + 0.5)
@@ -890,6 +929,9 @@ class Canvas:
         self.w, self.h, self.sx, self.sy = w, h, sx, sy
         self.W, self.H = w * sx, h * sy
         self.buf = bytearray(self.W * self.H * 3)
+        # surface class per texel: bits 0-1 the class, bits 2-3 a second one mixed in along a
+        # curved edge, bits 4-7 how much of it, 0..15
+        self.cls = bytearray(self.W * self.H)
 
     def span(self, x0, y0, x1, y1):
         """Logical box -> texel box, clipped to the canvas and to the band the box is centred in,
@@ -901,25 +943,10 @@ class Canvas:
         Y1 = min(self.H, int(round(y1 * self.sy)), (band + 1) * BAND_H * self.sy)
         return X0, Y0, X1, Y1
 
-    def put(self, x, y, c):
-        """One logical pixel (a block of sx x sy texels)."""
-        x, y = int(x), int(y)
-        if 0 <= x < self.w and 0 <= y < self.h:
-            row = _cb(c) * self.sx
-            o = (y * self.sy * self.W + x * self.sx) * 3
-            for _ in range(self.sy):
-                self.buf[o:o + len(row)] = row
-                o += self.W * 3
-
     def texel(self, X, Y):
         o = (Y * self.W + X) * 3
         b = self.buf
         return (b[o], b[o + 1], b[o + 2])
-
-    def set_texel(self, X, Y, c):
-        if 0 <= X < self.W and 0 <= Y < self.H:
-            o = (Y * self.W + X) * 3
-            self.buf[o:o + 3] = _cb(c)
 
     def mean(self, x0, y0, x1, y1):
         X0, Y0, X1, Y1 = self.span(x0, y0, x1, y1)
@@ -936,30 +963,17 @@ class Canvas:
     def get(self, x, y):
         return self.mean(x, y, x + 1, y + 1)
 
-    def rect(self, x0, y0, x1, y1, col, rng=None, jit=0):
+    def rect(self, x0, y0, x1, y1, col, k=C_FRAME):
+        """A flat box of class k. (The grain of stone and concrete is the shader's.)"""
         X0, Y0, X1, Y1 = self.span(x0, y0, x1, y1)
         n = X1 - X0
         if n <= 0 or Y1 <= Y0:
             return
-        if not jit:
-            row = _cb(col) * n
-            for Y in range(Y0, Y1):
-                o = (Y * self.W + X0) * 3
-                self.buf[o:o + 3 * n] = row
-            return
-        r, g, b = col
-        amp = jit * 0.8
-        k = rng.randrange(8192) if rng else 0
+        row, cls = _cb(col) * n, bytes((k,)) * n
         for Y in range(Y0, Y1):
-            out = bytearray(3 * n)
-            base = k + Y * 1543
-            for i in range(n):
-                j = amp * NOISE[(base + (X0 + i) * 37) & 8191]
-                out[3 * i] = _c8(r + j)
-                out[3 * i + 1] = _c8(g + j)
-                out[3 * i + 2] = _c8(b + j)
-            o = (Y * self.W + X0) * 3
-            self.buf[o:o + 3 * n] = out
+            o = Y * self.W + X0
+            self.buf[o * 3:(o + n) * 3] = row
+            self.cls[o:o + n] = cls
 
     def shade(self, x0, y0, x1, y1, f):
         X0, Y0, X1, Y1 = self.span(x0, y0, x1, y1)
@@ -1012,21 +1026,44 @@ class Canvas:
                 seg[ch::3] = seg[ch::3].translate(tabs[ch])
             self.buf[o:e] = seg
 
-    def fill(self, x0, y0, x1, y1, fn):
-        """fn(x, y) at every texel centre in the logical box; returns a colour or None to skip."""
+    def fill(self, x0, y0, x1, y1, fn, k=C_FRAME, aa=False):
+        """fn(x, y) at every texel centre in the logical box; returns a colour or None to skip. A
+        fourth component overrides the class k. With aa, curved edges are averaged over four
+        points a texel, in the colour and in the class."""
         X0, Y0, X1, Y1 = self.span(x0, y0, x1, y1)
-        sx, sy, W, b = self.sx, self.sy, self.W, self.buf
+        sx, sy, W, b, cls = self.sx, self.sy, self.W, self.buf, self.cls
         xs = [(X + 0.5) / sx for X in range(X0, X1)]
+        dx, dy = 0.25 / sx, 0.25 / sy
         for Y in range(Y0, Y1):
             y = (Y + 0.5) / sy
-            o = (Y * W + X0) * 3
+            q = Y * W + X0
             for x in xs:
-                c = fn(x, y)
-                if c is not None:
-                    b[o] = _c8(c[0])
-                    b[o + 1] = _c8(c[1])
-                    b[o + 2] = _c8(c[2])
-                o += 3
+                if aa:
+                    hits = [c for c in (fn(x - dx, y - dy), fn(x + dx, y - dy), fn(x - dx, y + dy), fn(x + dx, y + dy)) if c is not None]
+                    n = len(hits)
+                    if n:
+                        o = q * 3
+                        for ch in range(3):
+                            b[o + ch] = _c8((sum(c[ch] for c in hits) + (4 - n) * b[o + ch]) / 4)
+                        kk = hits[0][3] if len(hits[0]) > 3 else k
+                        old = cls[q] & 3 if cls[q] >> 4 < 8 else cls[q] >> 2 & 3
+                        cls[q] = kk if n == 4 else old | kk << 2 | (4 * n - 1) << 4
+                else:
+                    c = fn(x, y)
+                    if c is not None:
+                        o = q * 3
+                        b[o] = _c8(c[0])
+                        b[o + 1] = _c8(c[1])
+                        b[o + 2] = _c8(c[2])
+                        cls[q] = c[3] if len(c) > 3 else k
+                q += 1
+
+    def flatten(self, oy, x0, y0, x1, y1, kind, joint):
+        """Turn a painted pattern into a wall area: its flat average, class C_WALL, and a note of
+        the kind of masonry the shader draws there."""
+        m = self.mean(x0, oy + y0, x1, oy + y1)
+        self.rect(x0, oy + y0, x1, oy + y1, m, C_WALL)
+        surface_wall(oy, y0, y1, kind, joint, m)
 
     def png(self):
         W3 = self.W * 3
@@ -1063,119 +1100,42 @@ def add(c, d):
     return (c[0] + d, c[1] + d, c[2] + d)
 
 
-# Brick at believable size: a modular brick (203 x 68 mm with its joint) is about 18 texels long
-# and 5 high on a typical band (2.9 m bay, 3.4 m storey). Courses are laid in texel space so every
-# brick field in a band shares one bond; 14 bricks per bay and 50 courses per storey tile exactly.
-BRICK_ACROSS, BRICK_COURSES = 14, 50
+# Brick and stone: the shader draws them at real size on the wall itself (a texel is 1.2 cm, wider
+# than a mortar joint). The band stores their average, which is what a wall shows from a distance,
+# and the joint colour. JOINT_SHARE is how much of the old painted pattern was joint: it keeps the
+# average, and so every distant view, at the colours the buildings were tuned with.
+JOINT_SHARE = {"brick": 0.282}
 
 
-def paint_brick(cv, oy, base, mortar, rng, x0=0, x1=TEX_W, y0=0, y1=BAND_H, var=10):
-    """Running bond: one-texel mortar joints, a tone per brick (a few darker clinkers), a lit top
-    edge and a shadowed bottom edge on each brick, and a faint grain."""
-    sx, sy = cv.sx, cv.sy
-    TW, TH = TEX_W * sx, BAND_H * sy
-    X0, Y0, X1, Y1 = cv.span(x0, oy + y0, x1, oy + y1)
-    if X1 <= X0:
-        return
-    top = oy * sy
-    br, bg, bb = base
-    mr, mg, mb = mortar
-    bw = TW / BRICK_ACROSS
-    tones = {}
-    W, buf = cv.W, cv.buf
-    for Y in range(Y0, Y1):
-        r = Y - top
-        c = r * BRICK_COURSES // TH
-        last = (r + 1) * BRICK_COURSES // TH != c
-        first = r == 0 or (r - 1) * BRICK_COURSES // TH != c
-        lift = 5 if first else -6 if (r + 2) * BRICK_COURSES // TH != c and not last else 0
-        off = (c % 2) * bw / 2 + (c % 7 == 3) * 1
-        out = bytearray(3 * (X1 - X0))
-        nb = Y * 2311
-        i = 0
-        for X in range(X0, X1):
-            g = NOISE[(nb + X * 53) & 8191]
-            if last:
-                j = 3.5 * g
-                out[i] = _c8(mr + j); out[i + 1] = _c8(mg + j); out[i + 2] = _c8(mb + j)
-            else:
-                xs = (X + off) % TW
-                k = int(xs / bw)
-                if int((xs + 2) / bw) != k:          # head joint, two texels
-                    j = 3.5 * g
-                    out[i] = _c8(mr + j); out[i + 1] = _c8(mg + j); out[i + 2] = _c8(mb + j)
-                else:
-                    key = (c, k % BRICK_ACROSS)
-                    t = tones.get(key)
-                    if t is None:
-                        t = rng.uniform(-var, var) + var * 0.08
-                        if rng.random() < 0.06:
-                            t -= var * 1.4         # an over-fired, darker brick
-                        tones[key] = t = (t, rng.uniform(-0.15, 0.15))
-                    j = t[0] + lift + 2.5 * g
-                    out[i] = _c8(br + j * (1 + t[1])); out[i + 1] = _c8(bg + j * 0.8); out[i + 2] = _c8(bb + j * (0.7 - t[1]))
-            i += 3
-        o = (Y * W + X0) * 3
-        buf[o:o + len(out)] = out
+def paint_brick(cv, oy, base, mortar, rng, x0=0, x1=TEX_W, y0=0, y1=BAND_H, var=10, kind="brick"):
+    """A field of brick: base and mortar as sRGB colours; var was the painted tone per brick, whose
+    few over-fired bricks darken the average slightly. Kind "brick_old" is laid in running, Flemish
+    or common bond, by building."""
+    j = -var * 0.004
+    brick = (base[0] + j, base[1] + j, base[2] + j)
+    mean = mix(brick, mortar, JOINT_SHARE["brick"])
+    cv.rect(x0, oy + y0, x1, oy + y1, mean, C_WALL)
+    surface_wall(oy, y0, y1, kind, mortar, mean)
 
 
-def paint_stone(cv, oy, base, joint, rng, course=16, block=32, y0=0, y1=BAND_H, var=4):
-    """Ashlar: courses `course` logical rows high, blocks `block` logical px long, half-bond, with
-    fine joints, a tone per block, a lit arris along each block's top and a faint grain."""
-    sx, sy = cv.sx, cv.sy
-    X0, Y0, X1, Y1 = cv.span(0, oy + y0, TEX_W, oy + y1)
-    top = oy * sy
-    ch, bw = course * sy, block * sx
-    TW = TEX_W * sx
-    br, bg, bb = base
-    jr, jg, jb = joint
-    tones = {}
-    W, buf = cv.W, cv.buf
-    for Y in range(Y0, Y1):
-        r = Y - top
-        row, rr = divmod(r, ch)
-        last = rr == ch - 1
-        lift = 4 if rr == 0 else -3 if rr == ch - 2 else 0
-        off = (row % 2) * (bw // 2)
-        out = bytearray(3 * (X1 - X0))
-        nb = Y * 3109
-        i = 0
-        for X in range(X0, X1):
-            g = NOISE[(nb + X * 41) & 8191]
-            xs = (X + off) % TW
-            if last or xs % bw == bw - 1:
-                j = var * 0.5 * g
-                out[i] = _c8(jr + j); out[i + 1] = _c8(jg + j); out[i + 2] = _c8(jb + j)
-            else:
-                key = (row, xs // bw)
-                t = tones.get(key)
-                if t is None:
-                    t = tones[key] = rng.uniform(-var, var) * 1.2
-                j = t + lift + var * 0.6 * g
-                if xs % bw == 0:
-                    j += 2
-                out[i] = _c8(br + j); out[i + 1] = _c8(bg + j); out[i + 2] = _c8(bb + j)
-            i += 3
-        o = (Y * W + X0) * 3
-        buf[o:o + len(out)] = out
+def paint_stone(cv, oy, base, joint, rng, course=16, block=32, y0=0, y1=BAND_H, var=4, kind="ashlar"):
+    """Stone laid in courses. `course` rows by `block` columns was the painted pattern, whose joints
+    are part of the average; the shader's own courses depend on `kind`."""
+    share = 1 - (1 - 1 / (course * cv.sy)) * (1 - 1 / (block * cv.sx))
+    mean = add(mix(base, joint, share), 0.7)
+    cv.rect(0, oy + y0, TEX_W, oy + y1, mean, C_WALL)
+    surface_wall(oy, y0, y1, kind, joint, mean)
 
 
 def paint_glass(cv, oy, x0, y0, x1, y1, top, bottom, rng, streak=True):
-    """Glazing: a soft top-to-bottom gradient, a brighter band of reflected sky along the head and
-    a soft diagonal sheen."""
+    """Glazing: a plain top-to-bottom gradient, dark enough to read as glass from a distance. The
+    reflections and the room behind are the glass shader's; `streak` panes are a touch lighter, by
+    the average of the sheen that used to be painted on them."""
     h = max(1e-6, y1 - y0)
-
-    def px(x, y):
-        t = (y - oy - y0) / h
-        c = mix(top, bottom, t)
-        lift = 9 * max(0.0, 1 - t / 0.22) ** 2
-        if streak:
-            s = ((x - x0) + (y - oy - y0) * 0.7) % 46
-            d = abs(s - 5.0)
-            if d < 6:
-                lift += 15 * (1 - d / 6) ** 1.5
-        return (c[0] + lift, c[1] + lift * 1.05, c[2] + lift * 1.1)
-    cv.fill(x0, oy + y0, x1, oy + y1, px)
+    lift = 2.2 if streak else 0.7
+    top, bottom = add(top, lift), add(bottom, lift)
+    cv.fill(x0, oy + y0, x1, oy + y1, lambda x, y: mix(top, bottom, (y - oy - y0) / h), C_GLASS)
+    GLAZING.setdefault(oy // BAND_H, []).append((x0, y0, x1, y1))
 
 
 # Where the windows are in each band (logical pixel rects inside one 128 x 64 cell), so lit-window
@@ -1189,23 +1149,24 @@ def register_window(oy, x0, y0, x1, y1):
 
 def paint_sill(cv, oy, x0, x1, y, col, rng, h=3.0):
     """A projecting sill: lit top, front face, dark drip edge and a soft shadow cast below."""
-    cv.rect(x0, oy + y, x1, oy + y + h, col, rng, 2)
-    cv.rect(x0, oy + y, x1, oy + y + 0.5, scale(col, 1.08))
+    cv.rect(x0, oy + y, x1, oy + y + h, col, C_TRIM)
+    cv.rect(x0, oy + y, x1, oy + y + 0.5, scale(col, 1.08), C_TRIM)
     cv.shade(x0, oy + y + h - 0.25, x1, oy + y + h, 0.72)
     cv.shade_v(x0 + 0.5, oy + y + h, x1 - 0.5, oy + y + h + 1.75, 0.7, 1.0)
+    LEDGES.setdefault(oy // BAND_H, []).append((max(0, x0), min(TEX_W, x1), y + h))
 
 
 def paint_lintel(cv, oy, x0, x1, y0, y1, col, rng, joints=0, keystone=False):
     """A stone lintel or flat arch over an opening, optionally cut into voussoirs."""
-    cv.rect(x0, oy + y0, x1, oy + y1, col, rng, 2)
-    cv.rect(x0, oy + y0, x1, oy + y0 + 0.25, scale(col, 1.06))
+    cv.rect(x0, oy + y0, x1, oy + y1, col, C_TRIM)
+    cv.rect(x0, oy + y0, x1, oy + y0 + 0.25, scale(col, 1.06), C_TRIM)
     cv.shade(x0, oy + y1 - 0.25, x1, oy + y1, 0.8)
     for k in range(1, joints):
         jx = x0 + (x1 - x0) * k / joints
         cv.shade(jx - 0.25, oy + y0, jx + 0.25, oy + y1, 0.82)
     if keystone:
         cx = (x0 + x1) / 2
-        cv.rect(cx - 2.5, oy + y0 - 0.5, cx + 2.5, oy + y1 + 0.5, scale(col, 1.05), rng, 2)
+        cv.rect(cx - 2.5, oy + y0 - 0.5, cx + 2.5, oy + y1 + 0.5, scale(col, 1.05), C_TRIM)
         cv.shade(cx + 2.25, oy + y0 - 0.5, cx + 2.5, oy + y1 + 0.5, 0.8)
         cv.shade(cx - 2.5, oy + y1 + 0.25, cx + 2.5, oy + y1 + 0.5, 0.75)
 
@@ -1226,6 +1187,7 @@ def paint_window(cv, oy, x0, y0, x1, y1, frame, top, bottom, rng, fw=2, cols=1, 
         register_window(oy, x0 + fw, y0 + fw, x1 - fw, y1 - fw)
     if lintel is not None:
         paint_lintel(cv, oy, x0 - 2, x1 + 2, y0 - 4, y0, lintel, rng)
+    register_opening(oy, x0, y0, x1, y1)
     cv.rect(x0, oy + y0, x1, oy + y1, frame)
     dark = scale(frame, 0.72)
     light = scale(frame, 1.12)
@@ -1255,7 +1217,8 @@ def paint_door(cv, oy, x0, y0, x1, y1, col, rng, leaves=2, panels=2, glazed=Fals
     """Panelled door leaves: stiles and rails in `col`, sunk panels with a shadowed top and left
     edge and a lit bottom edge, a meeting line between leaves and a small handle; the top panel can
     be glazed."""
-    cv.rect(x0, oy + y0, x1, oy + y1, col, rng, 2)
+    cv.rect(x0, oy + y0, x1, oy + y1, col)
+    register_opening(oy, x0, y0, x1, y1)
     lw = (x1 - x0) / leaves
     for L in range(leaves):
         lx0 = x0 + L * lw
@@ -1268,7 +1231,7 @@ def paint_door(cv, oy, x0, y0, x1, y1, col, rng, leaves=2, panels=2, glazed=Fals
             if glazed and p == 0:
                 paint_glass(cv, oy, lx0 + sw, py0, lx1 - sw, py1, glass[0], glass[1], rng, streak=False)
             else:
-                cv.rect(lx0 + sw, oy + py0, lx1 - sw, oy + py1, scale(col, 0.9), rng, 2)
+                cv.rect(lx0 + sw, oy + py0, lx1 - sw, oy + py1, scale(col, 0.9))
             cv.shade(lx0 + sw, oy + py0, lx1 - sw, oy + py0 + 0.5, 0.7)
             cv.shade(lx0 + sw, oy + py0, lx0 + sw + 0.5, oy + py1, 0.75)
             cv.rect(lx0 + sw, oy + py1 - 0.25, lx1 - sw, oy + py1, scale(col, 1.15))
@@ -1287,7 +1250,7 @@ def pointed_halfwidth(y, top, spring, half):
     return half * max(0.0, math.sqrt(max(0.0, 1 - t * t)) * (1 - 0.35 * t))
 
 
-def paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=None, shadow=0.0, bevel=0.0, rng=None, jit=0.0):
+def paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=None, shadow=0.0, bevel=0.0, k=C_FRAME):
     """Fill a pointed arch (apex at `top`, straight sides below `spring`) at texel resolution, with
     an optional vertical gradient, a reveal shadow (`shadow` logical px) inside its head and left
     side, and a bevel that lights the left edge and darkens the right."""
@@ -1301,9 +1264,6 @@ def paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=None, shadow=
         if abs(dx) >= hw:
             return None
         c = mix(grad[0], grad[1], (y - top) / span) if grad else col
-        if jit:
-            j = jit * NOISE[(int(x * 97) * 31 + int(y * 61) * 17) & 8191]
-            c = add(c, j)
         if shadow:
             f = 1.0
             e = dx + hw
@@ -1319,20 +1279,22 @@ def paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=None, shadow=
             elif hw - dx < bevel:
                 c = scale(c, 0.85)
         return c
-    cv.fill(cx - half - 1, oy + top, cx + half + 1, oy + bottom, lambda x, y: px(x, y - oy))
+    cv.fill(cx - half - 1, oy + top, cx + half + 1, oy + bottom, lambda x, y: px(x, y - oy), k, aa=True)
 
 
 def paint_lancet(cv, oy, cx, top, spring, bottom, half, stone, glass_top, glass_bot, rng, mullion=True, transoms=()):
     register_window(oy, int(cx - half * 0.8), spring, int(cx + half * 0.8), bottom)
     mould = (stone[0] * 0.8, stone[1] * 0.8, stone[2] * 0.8)
-    paint_pointed(cv, oy, cx, top - 1, spring, bottom + 1, half + 1.5, mould, bevel=0.75)
-    paint_pointed(cv, oy, cx, top, spring, bottom, half, None, grad=(glass_top, glass_bot), shadow=1.5)
+    register_opening(oy, cx - half, top, cx + half, bottom)
+    GLAZING.setdefault(oy // BAND_H, []).append((cx - half, top, cx + half, bottom))
+    paint_pointed(cv, oy, cx, top - 1, spring, bottom + 1, half + 1.5, mould, bevel=0.75, k=C_TRIM)
+    paint_pointed(cv, oy, cx, top, spring, bottom, half, None, grad=(glass_top, glass_bot), shadow=1.5, k=C_GLASS)
     if mullion:
-        cv.rect(int(cx) - 0.75, oy + top + 4, int(cx) + 0.75, oy + bottom, stone)
-        cv.rect(int(cx) + 0.5, oy + top + 4, int(cx) + 0.75, oy + bottom, scale(stone, 0.85))
+        cv.rect(int(cx) - 0.75, oy + top + 4, int(cx) + 0.75, oy + bottom, stone, C_TRIM)
+        cv.rect(int(cx) + 0.5, oy + top + 4, int(cx) + 0.75, oy + bottom, scale(stone, 0.85), C_TRIM)
     for ty in transoms:
         hw = int(pointed_halfwidth(ty, top, spring, half))
-        cv.rect(int(cx) - hw, oy + ty, int(cx) + hw, oy + ty + 1.25, stone)
+        cv.rect(int(cx) - hw, oy + ty, int(cx) + hw, oy + ty + 1.25, stone, C_TRIM)
         cv.shade(int(cx) - hw, oy + ty + 1.25, int(cx) + hw, oy + ty + 2, 0.75)
     paint_sill(cv, oy, int(cx - half - 3), int(cx + half + 3), bottom, (stone[0] * 1.04, stone[1] * 1.04, stone[2] * 1.04), rng)
 
@@ -1366,7 +1328,7 @@ def paint_round_arch(cv, oy, cx, spring, bottom, r, col, grad=None, shadow=0.0, 
             if y >= spring and abs(x - cx) > r + ring - 0.5:
                 c = scale(c, 0.85)
             return c
-        cv.fill(cx - r - ring, oy + spring - (r + ring) / ky, cx + r + ring, oy + bottom, surround)
+        cv.fill(cx - r - ring, oy + spring - (r + ring) / ky, cx + r + ring, oy + bottom, surround, C_TRIM, aa=True)
     span = max(1e-6, bottom - (spring - r / ky))
 
     def opening(x, y):
@@ -1383,7 +1345,9 @@ def paint_round_arch(cv, oy, cx, spring, bottom, r, col, grad=None, shadow=0.0, 
                 f *= 0.6
             c = scale(c, f)
         return c
-    cv.fill(cx - r, oy + spring - r / ky, cx + r, oy + bottom, opening)
+    cv.fill(cx - r, oy + spring - r / ky, cx + r, oy + bottom, opening, C_GLASS, aa=True)
+    register_opening(oy, cx - r, spring - r / ky if clip is None else clip, cx + r, bottom)
+    GLAZING.setdefault(oy // BAND_H, []).append((cx - r, spring - r / ky if clip is None else clip, cx + r, bottom))
 
 
 def make_atlas():
@@ -1395,30 +1359,30 @@ def make_atlas():
     # 0 red-brown brick, two-over-two sash window under a flat stone lintel cut into voussoirs,
     # a projecting stone sill, a darker brick course at the floor line
     oy = B_BRICK * BAND_H
-    paint_brick(cv, oy, (142, 72, 55), (168, 150, 136), rng)
-    paint_brick(cv, oy, (128, 66, 52), (150, 136, 124), rng, y0=61, y1=64, var=6)
+    paint_brick(cv, oy, (142, 72, 55), (168, 150, 136), rng, kind="brick_old")
+    paint_brick(cv, oy, (128, 66, 52), (150, 136, 124), rng, y0=61, y1=64, var=6, kind="brick_old")
     paint_lintel(cv, oy, 33, 95, 8, 13, stone, rng, joints=7, keystone=True)
     paint_window(cv, oy, 38, 13, 90, 52, (226, 222, 212), glass_t, glass_b, rng, fw=3, cols=1, rows=1)
     paint_sill(cv, oy, 34, 94, 52, stone, rng, h=4)
 
     # 1 brick ground floor: darker brick over a granite base course, a larger three-light window
     oy = B_BRICK_GROUND * BAND_H
-    paint_brick(cv, oy, (124, 62, 49), (150, 136, 124), rng)
+    paint_brick(cv, oy, (124, 62, 49), (150, 136, 124), rng, kind="brick_old")
     paint_lintel(cv, oy, 30, 98, 6, 11, stone, rng, joints=8, keystone=True)
     paint_window(cv, oy, 34, 11, 94, 49, (222, 218, 208), glass_t, glass_b, rng, fw=3, cols=2, rows=0)
     paint_sill(cv, oy, 32, 96, 49, stone, rng, h=2.5)
-    paint_stone(cv, oy, (118, 114, 108), (96, 92, 88), rng, course=6, block=36, y0=52, y1=64, var=5)
-    cv.rect(0, oy + 52, TEX_W, oy + 54, (140, 136, 130), rng, 2)
-    cv.rect(0, oy + 52, TEX_W, oy + 52.5, (152, 148, 142))
+    paint_stone(cv, oy, (118, 114, 108), (96, 92, 88), rng, course=6, block=36, y0=52, y1=64, var=5, kind="granite")
+    cv.rect(0, oy + 52, TEX_W, oy + 54, (140, 136, 130), C_TRIM)
+    cv.rect(0, oy + 52, TEX_W, oy + 52.5, (152, 148, 142), C_TRIM)
     cv.shade(0, oy + 53.75, TEX_W, oy + 54, 0.75)
 
     # 2 brownstone: chocolate sandstone ashlar, a tall one-over-one sash, a carved lintel with a
     # moulded underside, a projecting sill
     oy = B_BROWNSTONE * BAND_H
-    paint_stone(cv, oy, (116, 82, 66), (98, 68, 55), rng, course=16, block=40, var=5)
+    paint_stone(cv, oy, (116, 82, 66), (98, 68, 55), rng, course=16, block=40, var=5, kind="brownstone")
     paint_lintel(cv, oy, 40, 88, 2, 8, (136, 100, 82), rng)
-    cv.rect(41, oy + 7, 87, oy + 7.5, (150, 112, 92))           # a bead along the lintel's foot
-    cv.rect(40, oy + 8, 88, oy + 9, (80, 56, 46))
+    cv.rect(41, oy + 7, 87, oy + 7.5, (150, 112, 92), C_TRIM)           # a bead along the lintel's foot
+    cv.rect(40, oy + 8, 88, oy + 9, (80, 56, 46), C_TRIM)
     paint_window(cv, oy, 45, 9, 83, 54, (58, 50, 44), glass_t, glass_b, rng, fw=3, cols=0, rows=1)
     paint_sill(cv, oy, 42, 86, 54, (134, 98, 80), rng, h=4)
 
@@ -1426,29 +1390,28 @@ def make_atlas():
     oy = B_LIME * BAND_H
     paint_stone(cv, oy, stone, (184, 175, 156), rng, course=16, block=32)
     paint_lancet(cv, oy, 64, 8, 22, 54, 17, stone, (60, 70, 84), (38, 45, 56), rng, transoms=(36,))
-    cv.rect(0, oy + 61, TEX_W, oy + 64, (190, 181, 162))
-    cv.rect(0, oy + 61, TEX_W, oy + 61.25, (214, 205, 186))
+    cv.rect(0, oy + 61, TEX_W, oy + 64, (190, 181, 162), C_TRIM)
+    cv.rect(0, oy + 61, TEX_W, oy + 61.25, (214, 205, 186), C_TRIM)
 
     # 4 limestone ground: rusticated base (deep V joints) with a round-arched window in a
     # voussoir surround
     oy = B_LIME_GROUND * BAND_H
-    paint_stone(cv, oy, (196, 187, 168), (150, 141, 124), rng, course=8, block=40)
-    for k in range(8):                                    # rustication: shadow under each joint
-        cv.shade(0, oy + k * 8, TEX_W, oy + k * 8 + 0.5, 0.86)
+    paint_stone(cv, oy, (196, 187, 168), (150, 141, 124), rng, course=8, block=40, kind="rustic")
+    cv.shade(0, oy, TEX_W, oy + 56, 0.991)                # the V joints' shadows, on average
     paint_round_arch(cv, oy, 64, 32, 56, 20, None, grad=((62, 72, 86), (36, 43, 54)), shadow=1.5,
                      ring=2.5, ring_col=(176, 168, 150), joints=9)
-    cv.rect(63.25, oy + 14, 64.75, oy + 56, (176, 168, 150))
-    cv.rect(64.25, oy + 14, 64.75, oy + 56, (150, 143, 128))
-    cv.rect(44, oy + 34, 84, oy + 35, (176, 168, 150))           # transom at the springing
+    cv.rect(63.25, oy + 14, 64.75, oy + 56, (176, 168, 150), C_TRIM)
+    cv.rect(64.25, oy + 14, 64.75, oy + 56, (150, 143, 128), C_TRIM)
+    cv.rect(44, oy + 34, 84, oy + 35, (176, 168, 150), C_TRIM)           # transom at the springing
     cv.shade(44, oy + 35, 84, oy + 35.5, 0.75)
-    paint_stone(cv, oy, (150, 144, 132), (124, 118, 108), rng, course=8, block=48, y0=56, y1=64, var=3)
-    cv.rect(0, oy + 56, TEX_W, oy + 56.5, (172, 166, 154))
+    paint_stone(cv, oy, (150, 144, 132), (124, 118, 108), rng, course=8, block=48, y0=56, y1=64, var=3, kind="granite")
+    cv.rect(0, oy + 56, TEX_W, oy + 56.5, (172, 166, 154), C_TRIM)
 
     # 5 glass curtain wall: two lites per bay, aluminium mullions with a lit edge, opaque spandrel
     oy = B_GLASS * BAND_H
     mull = (68, 74, 82)
     paint_glass(cv, oy, 0, 0, TEX_W, 49, (104, 130, 148), (70, 92, 112), rng)
-    cv.rect(0, oy + 49, TEX_W, oy + 64, (112, 124, 136), rng, 2)
+    cv.rect(0, oy + 49, TEX_W, oy + 64, (112, 124, 136))
     cv.rect(0, oy + 49, TEX_W, oy + 49.5, (132, 144, 156))
     cv.rect(0, oy + 47, TEX_W, oy + 50, mull)
     cv.rect(0, oy + 47, TEX_W, oy + 47.25, (100, 108, 118))
@@ -1468,12 +1431,9 @@ def make_atlas():
         c = mix((112, 112, 108), (172, 150, 116), t)
         if 10 < y < 11.5:
             c = scale(c, 0.85)                             # the ceiling line behind the glass
-        s = (x + y * 0.5) % 52
-        d = abs(s - 6)
-        if d < 8:
-            c = mix(c, (150, 164, 176), 0.45 * (1 - d / 8))
-        return c
-    cv.fill(0, oy + 6, TEX_W, oy + 64, lobby)
+        return mix(c, (150, 164, 176), 0.06)               # the sky's share of what the glass shows
+    cv.fill(0, oy + 6, TEX_W, oy + 64, lobby, C_GLASS)
+    GLAZING.setdefault(B_LOBBY, []).append((0, 6, TEX_W, 64))
     mull = (50, 52, 56)
     cv.rect(0, oy, TEX_W, oy + 6, mull)
     cv.rect(0, oy + 5.5, TEX_W, oy + 6, (70, 72, 78))
@@ -1495,9 +1455,11 @@ def make_atlas():
             j -= 7                                         # the joint between two boards
         return (172 + j, 166 + j, 156 + j)
     cv.fill(0, oy, TEX_W, oy + 64, boards)
+    cv.flatten(oy, 0, 0, TEX_W, 64, "boards", (150, 144, 134))
     cv.tint(0, oy, 18, oy + 64, (190, 184, 174), 0.85)
     cv.tint(110, oy, 128, oy + 64, (190, 184, 174), 0.85)
-    cv.rect(18, oy, 21, oy + 64, (136, 130, 122))
+    cv.rect(18, oy, 21, oy + 64, (136, 130, 122), C_WALL)
+    register_opening(oy, 22, 8, 106, 46)
     cv.shade_h(21, oy, 22, oy + 64, 0.8, 1.0)
     cv.rect(22, oy + 8, 106, oy + 15, (54, 56, 60))
     paint_glass(cv, oy, 22, 15, 106, 46, (60, 70, 84), (36, 44, 54), rng)
@@ -1508,23 +1470,25 @@ def make_atlas():
 
     # 8 modernist band (Mugar, GSU): concrete fascia, ribbon window, dark-brick spandrel
     oy = B_MODERN * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 11, (186, 180, 170), rng, 3)
-    cv.rect(0, oy, TEX_W, oy + 0.5, (198, 192, 182))
-    cv.rect(0, oy + 11, TEX_W, oy + 13, (120, 116, 110))
+    surface_wall(oy, 0, 47, "precast", (150, 145, 136), (186, 180, 170))
+    register_opening(oy, 0, 13, TEX_W, 44)
+    cv.rect(0, oy, TEX_W, oy + 11, (186, 180, 170), C_WALL)
+    cv.rect(0, oy, TEX_W, oy + 0.5, (198, 192, 182), C_WALL)
+    cv.rect(0, oy + 11, TEX_W, oy + 13, (120, 116, 110), C_WALL)
     paint_glass(cv, oy, 0, 13, TEX_W, 44, (58, 68, 82), (32, 40, 50), rng)
     cv.shade_v(0, oy + 13, TEX_W, oy + 16, 0.6, 0.95)
     for x0 in (0, 32, 64, 96):
         cv.rect(x0, oy + 13, x0 + 2, oy + 44, (112, 112, 114))
         cv.rect(x0, oy + 13, x0 + 0.5, oy + 44, (136, 136, 138))
-    cv.rect(0, oy + 44, TEX_W, oy + 47, (176, 170, 160))
-    cv.rect(0, oy + 44, TEX_W, oy + 44.5, (194, 188, 178))
+    cv.rect(0, oy + 44, TEX_W, oy + 47, (176, 170, 160), C_WALL)
+    cv.rect(0, oy + 44, TEX_W, oy + 44.5, (194, 188, 178), C_WALL)
     paint_brick(cv, oy, (102, 68, 56), (124, 104, 92), rng, y0=47, y1=64, var=6)
     cv.shade_v(0, oy + 47, TEX_W, oy + 48.5, 0.75, 1.0)
 
     # 9 storefront: a blank recessed sign panel (no lettering), display glass with a lit interior,
     # slim dark mullions, a kick plate
     oy = B_SHOP * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 12, (60, 56, 54), rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 12, (60, 56, 54))
     cv.rect(4, oy + 2, 60, oy + 8.5, (52, 49, 47))
     cv.rect(68, oy + 2, 124, oy + 8.5, (52, 49, 47))
     cv.shade(4, oy + 2, 60, oy + 2.5, 0.7)
@@ -1535,11 +1499,10 @@ def make_atlas():
         y -= oy
         t = (y - 12) / 46
         c = mix((132, 140, 146), (190, 160, 116), t)
-        d = abs((x + y * 0.6) % 60 - 5)
-        if d < 7:
-            c = mix(c, (176, 186, 194), 0.5 * (1 - d / 7))
-        return c
-    cv.fill(0, oy + 12, TEX_W, oy + 58, shop)
+        return mix(c, (176, 186, 194), 0.055)
+    cv.fill(0, oy + 12, TEX_W, oy + 58, shop, C_GLASS)
+    GLAZING.setdefault(B_SHOP, []).append((0, 12, TEX_W, 58))
+    register_opening(oy, 0, 10, TEX_W, 64)
     cv.shade_v(0, oy + 12, TEX_W, oy + 15, 0.65, 1.0)
     for x0 in (0, 64):
         cv.rect(x0, oy + 12, x0 + 3, oy + 64, (44, 44, 46))
@@ -1558,11 +1521,12 @@ def make_atlas():
         j = NOISE[(int(x * 2) * 13 + int(y * 4) * 101) & 8191] * 1.5
         return ((198 + j) * f, (188 + j) * f, (164 + j) * f)
     cv.fill(0, oy, TEX_W, oy + 64, clap)
+    cv.flatten(oy, 0, 0, TEX_W, 64, "clapboard", (122, 116, 101))
     paint_window(cv, oy, 46, 14, 82, 50, (234, 232, 224), glass_t, glass_b, rng, fw=3, cols=1, rows=1,
                  sill=(234, 232, 224))
     cv.rect(44, oy + 11, 84, oy + 14, (234, 232, 224))
     for sx0 in (37, 83):
-        cv.rect(sx0, oy + 14, sx0 + 8, oy + 50, (54, 78, 62), rng, 2)
+        cv.rect(sx0, oy + 14, sx0 + 8, oy + 50, (54, 78, 62))
         for y in range(16, 49, 2):
             cv.rect(sx0 + 1, oy + y, sx0 + 7, oy + y + 0.5, (40, 60, 48))
         cv.shade(sx0 + 7.5, oy + 14, sx0 + 8, oy + 50, 0.7)
@@ -1575,6 +1539,7 @@ def make_atlas():
         f = 0.80 if m < 0.25 else 1.12 if m < 0.32 else 0.98 - 0.08 * (m - 0.32)
         return (160 * f, 166 * f, 172 * f)
     cv.fill(0, oy, TEX_W, oy + 64, ribs)
+    cv.flatten(oy, 0, 0, TEX_W, 64, "ribbed", (126, 131, 136))
     paint_glass(cv, oy, 0, 20, TEX_W, 33, (64, 76, 90), (42, 50, 62), rng)
     cv.rect(0, oy + 19, TEX_W, oy + 20, (110, 116, 122))
     cv.rect(0, oy + 33, TEX_W, oy + 34, (180, 186, 192))
@@ -1588,10 +1553,12 @@ def make_atlas():
 
     # 13 concrete ground floor: piers round a recessed glazed base
     oy = B_CONCRETE_GROUND * BAND_H
+    surface_wall(oy, 0, 64, "boards", (160, 154, 144), (184, 178, 168))
+    register_opening(oy, 18, 8, 110, 64)
     cv.rect(0, oy, TEX_W, oy + 64, (74, 74, 76))
     paint_glass(cv, oy, 18, 8, 110, 64, (96, 104, 110), (128, 118, 100), rng)
-    cv.rect(0, oy, 18, oy + 64, (184, 178, 168), rng, 3)
-    cv.rect(110, oy, 128, oy + 64, (184, 178, 168), rng, 3)
+    cv.rect(0, oy, 18, oy + 64, (184, 178, 168), C_WALL)
+    cv.rect(110, oy, 128, oy + 64, (184, 178, 168), C_WALL)
     cv.rect(18, oy, 110, oy + 8, (52, 52, 54))
     cv.rect(62, oy + 8, 65, oy + 64, (60, 62, 66))
     cv.rect(62, oy + 8, 62.5, oy + 64, (84, 86, 90))
@@ -1663,13 +1630,13 @@ def paint_cds_bands(cv, rng):
             return None
         return rust_dk if d >= 4 else rust_lt if d < 0.75 else rust
     cv.fill(0, oy + 3, TEX_W, oy + 64, plant)
-    cv.rect(0, oy, TEX_W, oy + 3, trim, rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 3, trim)
     cv.shade(0, oy + 2.75, TEX_W, oy + 3, 0.75)
 
     # B_CDS_3: podium storey: open curtain wall, slim blue-grey mullions, thin slab edge
     oy = B_CDS_3 * BAND_H
     paint_glass(cv, oy, 0, 4, TEX_W, 64, (142, 166, 178), (92, 112, 124), rng)
-    cv.rect(0, oy, TEX_W, oy + 4, trim, rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 4, trim)
     for x0 in (0, 32, 64, 96):
         cv.rect(x0, oy + 4, x0 + 2, oy + 64, trim)
         cv.rect(x0, oy + 4, x0 + 0.5, oy + 64, (134, 146, 152))
@@ -1681,7 +1648,7 @@ def paint_cds_bands(cv, rng):
     # B_CDS_4: tall glazed ground floor: lobby glass, mullions, dark base, warm interior below
     oy = B_CDS_4 * BAND_H
     paint_glass(cv, oy, 0, 6, TEX_W, 60, (112, 134, 146), (84, 82, 76), rng)
-    cv.rect(0, oy, TEX_W, oy + 6, trim, rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 6, trim)
     for x0 in (0, 21, 42, 64, 85, 106):
         cv.rect(x0, oy + 6, x0 + 2, oy + 60, trim)
         cv.rect(x0, oy + 6, x0 + 0.5, oy + 60, (134, 146, 152))
@@ -1709,9 +1676,9 @@ def paint_chapel_bands(cv, rng):
         """Stained-glass quarries: a faint lead grid and a tone per quarry."""
         qx, qy = int(x / 2.5), int(y / 1.25)
         if x % 2.5 < 0.4 or y % 1.25 < 0.25:
-            return scale(c, 0.72)
+            return scale(c, 0.72) + (C_GLASS,)
         t = NOISE[(qx * 131 + qy * 37) & 8191]
-        return (c[0] + 6 * t, c[1] + 4 * t * ((qx + qy) % 2), c[2] + 8 * t)
+        return (c[0] + 6 * t, c[1] + 4 * t * ((qx + qy) % 2), c[2] + 8 * t, C_GLASS)
 
     # 1 clerestory bay (4.7 m x 5.8 m): one tall two-light traceried pointed window
     oy = B_CHAPEL_1 * BAND_H
@@ -1725,21 +1692,23 @@ def paint_chapel_bands(cv, rng):
         if 0.72 < r < 1.0:
             return stone if r < 0.9 else scale(stone, 0.86)
         return None
-    cv.fill(44, oy + 8, 85, oy + 22, circle)
+    cv.fill(44, oy + 8, 85, oy + 22, circle, C_TRIM, aa=True)
 
     # 2 the great arch: window rows 4..39, door rows 44..64 (row = (16.2 - h) * 3.95)
     oy = B_CHAPEL_2 * BAND_H
     paint_stone(cv, oy, shade, (168, 160, 142), rng, course=6, block=40)
     wt, ws, wb, wh = 4, 19, 39, 50          # window top, springing, bottom rows; half width (px)
-    paint_pointed(cv, oy, 64, wt - 1, ws, wb + 2, wh + 3, (150, 142, 124), bevel=1.0)
-    paint_pointed(cv, oy, 64, wt, ws, wb, wh, None, grad=(glass_t, glass_b), shadow=1.5)
+    paint_pointed(cv, oy, 64, wt - 1, ws, wb + 2, wh + 3, (150, 142, 124), bevel=1.0, k=C_TRIM)
+    paint_pointed(cv, oy, 64, wt, ws, wb, wh, None, grad=(glass_t, glass_b), shadow=1.5, k=C_GLASS)
+    register_opening(oy, 64 - wh, wt, 64 + wh, wb)
+    GLAZING.setdefault(B_CHAPEL_2, []).append((64 - wh, wt, 64 + wh, wb))
     cv.fill(64 - wh, oy + wt, 64 + wh, oy + wb, lambda x, y: (leaded(cv.texel(int(x * cv.sx), int(y * cv.sy)), x, y - oy)
                                                               if inside(64, wt, ws, wh, x, y - oy) else None))
     for k in range(1, 5):                   # four mullions: five lights
         mx = 64 - wh + 2 * wh * k // 5
-        cv.rect(mx - 1, oy + ws - 2, mx + 2, oy + wb, shade)
-        cv.rect(mx + 1.5, oy + ws - 2, mx + 2, oy + wb, scale(shade, 0.82))
-    cv.rect(64 - wh, oy + 28, 64 + wh, oy + 30, shade)          # transom
+        cv.rect(mx - 1, oy + ws - 2, mx + 2, oy + wb, shade, C_TRIM)
+        cv.rect(mx + 1.5, oy + ws - 2, mx + 2, oy + wb, scale(shade, 0.82), C_TRIM)
+    cv.rect(64 - wh, oy + 28, 64 + wh, oy + 30, shade, C_TRIM)          # transom
     cv.shade(64 - wh, oy + 29.75, 64 + wh, oy + 30, 0.8)
 
     def tracery(x, y):                      # in the head: a big circle and two lobes
@@ -1755,20 +1724,20 @@ def paint_chapel_bands(cv, rng):
             if 0.7 < r2 < 1.0:
                 return shade
         return None
-    cv.fill(64 - wh, oy + wt + 2, 64 + wh, oy + ws + 1, tracery)
+    cv.fill(64 - wh, oy + wt + 2, 64 + wh, oy + ws + 1, tracery, C_TRIM, aa=True)
     paint_sill(cv, oy, 64 - wh - 4, 64 + wh + 4, wb, (214, 206, 188), rng, h=2)
     # two pointed doorways side by side, split by a stone pier (rows 42..64 = h 5.6 m down to the
     # ground): each has a carved roundel in its tympanum over a pair of panelled gold doors
     tymp = (172, 163, 144)
     for dcx in (64 - 20, 64 + 20):
-        paint_pointed(cv, oy, dcx, 42, 50, BAND_H, 17, (154, 145, 126), bevel=1.0)
-        paint_pointed(cv, oy, dcx, 43, 50, 50, 15, tymp, shadow=1.0)
+        paint_pointed(cv, oy, dcx, 42, 50, BAND_H, 17, (154, 145, 126), bevel=1.0, k=C_TRIM)
+        paint_pointed(cv, oy, dcx, 43, 50, 50, 15, tymp, shadow=1.0, k=C_TRIM)
 
         def roundel(x, y, dcx=dcx):
             r = math.hypot((x - dcx) / 5.5, (y - oy - 46.5) / 2.4)
             return (140, 132, 114) if 0.6 < r < 1.0 else None
-        cv.fill(dcx - 6, oy + 43, dcx + 6, oy + 50, roundel)
-        cv.rect(dcx - 15, oy + 50, dcx + 15, oy + 51, (150, 141, 122))  # lintel
+        cv.fill(dcx - 6, oy + 43, dcx + 6, oy + 50, roundel, C_TRIM, aa=True)
+        cv.rect(dcx - 15, oy + 50, dcx + 15, oy + 51, (150, 141, 122), C_TRIM)  # lintel
         cv.shade(dcx - 15, oy + 50.75, dcx + 15, oy + 51, 0.75)
         paint_door(cv, oy, dcx - 15, 51, dcx + 15, BAND_H, gold, rng, leaves=2, panels=2)
         cv.rect(dcx - 15, oy + 56, dcx + 15, oy + 56.5, gold_d)        # the original's rails
@@ -1777,11 +1746,11 @@ def paint_chapel_bands(cv, rng):
     # 3 carved band: quatrefoils in a sunk panel
     oy = B_CHAPEL_3 * BAND_H
     trim = (186, 176, 154)
-    cv.rect(0, oy, TEX_W, oy + BAND_H, trim, rng, 2)
-    cv.rect(0, oy, TEX_W, oy + 6, (204, 195, 174))
-    cv.rect(0, oy + 58, TEX_W, oy + 64, (204, 195, 174))
+    cv.rect(0, oy, TEX_W, oy + BAND_H, trim, C_TRIM)
+    cv.rect(0, oy, TEX_W, oy + 6, (204, 195, 174), C_TRIM)
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (204, 195, 174), C_TRIM)
     cv.shade(0, oy + 6, TEX_W, oy + 7.5, 0.8)
-    cv.rect(0, oy + 58, TEX_W, oy + 58.5, (216, 208, 188))
+    cv.rect(0, oy + 58, TEX_W, oy + 58.5, (216, 208, 188), C_TRIM)
 
     def foil(x, y):
         yy = y - oy
@@ -1796,7 +1765,7 @@ def paint_chapel_bands(cv, rng):
                 c = (160, 151, 130)
             return c
         return None
-    cv.fill(0, oy + 8, TEX_W, oy + 56, foil)
+    cv.fill(0, oy + 8, TEX_W, oy + 56, foil, C_TRIM, aa=True)
 
     # 4 the river front's arch: rose (centre row 14, ~2.3 m radius), three lancets, a door
     oy = B_CHAPEL_4 * BAND_H
@@ -1818,11 +1787,12 @@ def paint_chapel_bands(cv, rng):
         if r > 0.85:
             c = scale(c, 0.75)
         return c
-    cv.fill(10, oy + 2, 118, oy + 27, rose)
+    cv.fill(10, oy + 2, 118, oy + 27, rose, C_TRIM, aa=True)
+    register_opening(oy, 15, 4, 113, 24)
     for cx in (34, 64, 94):
         paint_lancet(cv, oy, cx, 28, 31, 40, 7, shade, glass_t, glass_b, rng, mullion=False)
     dt, ds, dh = 51, 54, 19
-    paint_pointed(cv, oy, 64, dt - 1, ds, BAND_H, dh + 3, (150, 142, 124), bevel=1.0)
+    paint_pointed(cv, oy, 64, dt - 1, ds, BAND_H, dh + 3, (150, 142, 124), bevel=1.0, k=C_TRIM)
     paint_pointed(cv, oy, 64, dt, ds, BAND_H, dh, (84, 62, 44), shadow=1.0)
     cv.rect(63.75, oy + dt, 64.25, oy + BAND_H, (60, 44, 32))
     for px0 in (48, 66):                                  # boarded leaves: panels in the wood
@@ -1851,10 +1821,10 @@ def paint_warren_bands(cv, rng):
     # 1 tower long-face bay (3.2 m x one 2.85 m storey) between the pale precast ribs (modelled):
     # a dark recessed strip, a wide window over a dark spandrel panel
     oy = B_WARREN_1 * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 64, (66, 64, 62), rng, 2)
+    cv.rect(0, oy, TEX_W, oy + 64, (66, 64, 62))
     paint_window(cv, oy, 16, 4, 112, 46, frame, glass_t, glass_b, rng, fw=3, cols=1, rows=0)
     cv.rect(16, oy + 31, 112, oy + 32, frame)                      # the vent rail of the lower lights
-    cv.rect(10, oy + 50, 118, oy + 62, (84, 80, 76), rng, 2)
+    cv.rect(10, oy + 50, 118, oy + 62, (84, 80, 76))
     cv.rect(10, oy + 50, 118, oy + 50.25, (100, 96, 92))
     for x in (37.5, 64, 90.5):
         cv.shade(x - 0.25, oy + 50, x + 0.25, oy + 62, 0.8)        # panel joints
@@ -1879,23 +1849,24 @@ def paint_warren_bands(cv, rng):
     oy = B_WARREN_4 * BAND_H
     dark = (48, 50, 54)
     cv.rect(0, oy, TEX_W, oy + 64, dark)
-    cv.rect(0, oy, TEX_W, oy + 11, (60, 62, 66), rng, 1)
+    cv.rect(0, oy, TEX_W, oy + 11, (60, 62, 66))
     cv.rect(0, oy + 10.5, TEX_W, oy + 11, (74, 76, 80))
     register_window(oy, 4, 14, 124, 57)
+    register_opening(oy, 0, 11, TEX_W, 57)
     paint_glass(cv, oy, 3, 14, 125, 57, (88, 100, 112), (44, 52, 62), rng)
     cv.shade_v(3, oy + 14, 125, oy + 16, 0.65, 1.0)
     cv.rect(0, oy + 23, TEX_W, oy + 25, dark)
     cv.rect(0, oy + 23, TEX_W, oy + 23.25, (70, 72, 76))
     cv.rect(62, oy + 14, 66, oy + 57, dark)
     cv.rect(62, oy + 14, 62.5, oy + 57, (70, 72, 76))
-    cv.rect(0, oy + 57, TEX_W, oy + 64, (118, 116, 112), rng, 3)
-    cv.rect(0, oy + 57, TEX_W, oy + 57.5, (136, 134, 130))
+    cv.rect(0, oy + 57, TEX_W, oy + 64, (118, 116, 112), C_TRIM)
+    cv.rect(0, oy + 57, TEX_W, oy + 57.5, (136, 134, 130), C_TRIM)
 
 
 # ---- CAS and the Charles Hayden Memorial: bands B_CAS_1..4 -----------------------------------
-def _cas_pointed(cv, oy, cx, top, spring, bottom, half, col, rng=None, jit=0.0, grad=None, shadow=0.0, bevel=0.0):
-    """Fill a pointed-arch shape (apex at `top`, straight sides below `spring`)."""
-    paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=grad, shadow=shadow, bevel=bevel, jit=jit)
+def _cas_pointed(cv, oy, cx, top, spring, bottom, half, col, k, grad=None, shadow=0.0, bevel=0.0):
+    """Fill a pointed-arch shape (apex at `top`, straight sides below `spring`) of class k."""
+    paint_pointed(cv, oy, cx, top, spring, bottom, half, col, grad=grad, shadow=shadow, bevel=bevel, k=k)
 
 
 def _cas_lattice(cv, oy, x0, y0, x1, y1, base, line, rng):
@@ -1923,19 +1894,21 @@ def paint_cas_bands(cv, rng):
 
     # 1 CAS upper storey: rectangular window in a shallow reveal, stone sill
     oy = B_CAS_1 * BAND_H
-    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
-    cv.rect(36, oy + 9, 92, oy + 52, trim, rng, 2)
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3, kind="ashlar_large")
+    cv.rect(36, oy + 9, 92, oy + 52, trim, C_TRIM)
     cv.shade_h(36, oy + 9, 37.5, oy + 52, 0.8, 1.0)
     paint_window(cv, oy, 39, 11, 89, 51, frame, gt, gb, rng, fw=2, cols=1, rows=1, depth=1.3)
     paint_sill(cv, oy, 34, 94, 51, (210, 202, 184), rng, h=4)
 
     # 2 CAS ground arcade: a narrow pointed arch, deep and dark, with a stone reveal
     oy = B_CAS_2 * BAND_H
-    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
-    _cas_pointed(cv, oy, 64, 4, 30, 64, 36, trim, rng, 2, bevel=1.5)
-    _cas_pointed(cv, oy, 64, 9, 32, 64, 30, None, rng, 1.0, grad=((30, 30, 30), (52, 50, 46)), shadow=2.0)
-    _cas_pointed(cv, oy, 64, 20, 38, 58, 22, None, rng, 1.0, grad=((50, 58, 70), (36, 42, 52)), shadow=1.0)
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3, kind="ashlar_large")
+    _cas_pointed(cv, oy, 64, 4, 30, 64, 36, trim, C_TRIM, bevel=1.5)
+    _cas_pointed(cv, oy, 64, 9, 32, 64, 30, None, C_FRAME, grad=((30, 30, 30), (52, 50, 46)), shadow=2.0)
+    _cas_pointed(cv, oy, 64, 20, 38, 58, 22, None, C_GLASS, grad=((50, 58, 70), (36, 42, 52)), shadow=1.0)
     register_window(oy, 46, 38, 82, 58)
+    register_opening(oy, 34, 9, 94, 64)
+    GLAZING.setdefault(B_CAS_2, []).append((42, 20, 86, 58))
 
     def mull(x, y):
         yy = y - oy
@@ -1945,12 +1918,13 @@ def paint_cas_bands(cv, rng):
 
     # 3 Hayden storey in the tall arched bay
     oy = B_CAS_3 * BAND_H
-    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
-    cv.rect(12, oy, 116, oy + 64, trim, rng, 2)
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3, kind="ashlar_large")
+    cv.rect(12, oy, 116, oy + 64, trim, C_TRIM)
     cv.shade_h(12, oy, 17, oy + 64, 0.75, 0.95)
     cv.rect(18, oy, 110, oy + 64, frame)
     paint_glass(cv, oy, 20, 0, 108, 45, gt, gb, rng)
     register_window(oy, 20, 0, 108, 45)
+    register_opening(oy, 18, 0, 110, 64)
     _cas_lattice(cv, oy, 20, 47, 108, 63, teal, teal_dk, rng)
     cv.rect(20, oy + 22, 108, oy + 23, frame)
     for mx in (42, 64, 86):
@@ -1960,11 +1934,13 @@ def paint_cas_bands(cv, rng):
 
     # 4 Hayden arch head
     oy = B_CAS_4 * BAND_H
-    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3)
-    _cas_pointed(cv, oy, 64, 0, 36, 64, 52, trim, rng, 2, bevel=1.5)
-    _cas_pointed(cv, oy, 64, 3, 37, 64, 46, frame)
-    _cas_pointed(cv, oy, 64, 6, 38, 49, 44, None, rng, 1.5, grad=(gt, gb), shadow=1.2)
+    paint_stone(cv, oy, lime, joint, rng, course=16, block=64, var=3, kind="ashlar_large")
+    _cas_pointed(cv, oy, 64, 0, 36, 64, 52, trim, C_TRIM, bevel=1.5)
+    _cas_pointed(cv, oy, 64, 3, 37, 64, 46, frame, C_FRAME)
+    _cas_pointed(cv, oy, 64, 6, 38, 49, 44, None, C_GLASS, grad=(gt, gb), shadow=1.2)
     register_window(oy, 22, 38, 106, 49)
+    register_opening(oy, 18, 3, 110, 64)
+    GLAZING.setdefault(B_CAS_4, []).append((20, 6, 108, 49))
     _cas_lattice(cv, oy, 20, 51, 108, 63, teal, teal_dk, rng)
 
     def bars(x, y):
@@ -1986,19 +1962,10 @@ GSU_CONC, GSU_REVEAL, GSU_FRAME = (168, 164, 156), (142, 138, 130), (42, 44, 46)
 
 def gsu_concrete(cv, oy, rng, x0=0, y0=0, x1=TEX_W, y1=BAND_H, col=GSU_CONC):
     """Coarse exposed-aggregate concrete (survey): grey matrix speckled with darker and lighter
-    stones about a centimetre across, subtle, in the same colour family."""
-    seed = rng.randrange(8192)
-
-    def px(x, y):
-        cx, cy = int(x * 1.6), int(y * 3.2)          # aggregate cells ~1.5 cm
-        n = NOISE[(cx * 73 + cy * 1999 + seed) & 8191]
-        j = 3 * NOISE[(int(x * 2) * 31 + int(y * 4) * 977 + seed) & 8191]
-        if n < -0.74:
-            j -= 9 + 11 * (-n - 0.74) / 0.26           # dark stone
-        elif n > 0.82:
-            j += 7 + 7 * (n - 0.82) / 0.18             # pale stone
-        return (col[0] + j, col[1] + j * 0.98, col[2] + j * 0.95)
-    cv.fill(x0, oy + y0, x1, oy + y1, px)
+    stones about a centimetre across. The shader draws the stones; this is their average."""
+    mean = add(col, -0.95)
+    cv.rect(x0, oy + y0, x1, oy + y1, mean, C_WALL)
+    surface_wall(oy, y0, y1, "aggregate", scale(col, 0.9), mean)
 
 
 def paint_gsu_bands(cv, rng):
@@ -2008,6 +1975,7 @@ def paint_gsu_bands(cv, rng):
     oy = B_GSU_1 * BAND_H
     gsu_concrete(cv, oy, rng)
     cv.rect(4, oy + 6, 124, oy + 49, GSU_FRAME)
+    register_opening(oy, 4, 6, 124, 49)
     paint_glass(cv, oy, 6, 10, 122, 47, glass_t, glass_b, rng)
     cv.rect(62, oy + 6, 66, oy + 49, GSU_FRAME)
     cv.rect(62, oy + 6, 62.5, oy + 49, (62, 64, 66))
@@ -2036,17 +2004,20 @@ def paint_gsu_bands(cv, rng):
     register_window(oy, 3, 21, 41, 61)
     register_window(oy, 44, 21, 83, 61)
     register_window(oy, 86, 21, 125, 61)
+    register_opening(oy, 0, 8, TEX_W, 61)
     # 4: the west wing's infill (survey, batch 2): a dark brown-red brick panel between the
     #    concrete frame's columns and beams (geometry), with one punched window in a deep reveal
     oy = B_GSU_4 * BAND_H
     paint_brick(cv, oy, (98, 56, 46), (84, 74, 68), rng, var=6)
     cv.rect(38, oy + 12, 90, oy + 48, GSU_FRAME)
+    register_opening(oy, 38, 12, 90, 48)
     paint_glass(cv, oy, 41, 15, 87, 45, glass_t, glass_b, rng)
     cv.rect(63, oy + 15, 65, oy + 45, GSU_FRAME)
     register_window(oy, 41, 15, 87, 45)
     cv.shade_v(38, oy + 12, 90, oy + 19, 0.5, 0.9)   # deep reveal: shadow under the head
     cv.shade_h(38, oy + 12, 44, oy + 48, 0.65, 1.0)  # and down one jamb
-    gsu_concrete(cv, oy, rng, 36, 48, 92, 51)         # concrete sill
+    cv.rect(36, oy + 48, 92, oy + 51, add(GSU_CONC, -0.95), C_TRIM)   # concrete sill
+    LEDGES.setdefault(B_GSU_4, []).append((36, 92, 51))
     cv.shade_v(36, oy + 51, 92, oy + 52.5, 0.7, 1.0)
 
 
@@ -2066,16 +2037,17 @@ def paint_west_bands(cv, rng):
     oy = B_WEST_2 * BAND_H
     paint_brick(cv, oy, (138, 70, 52), (160, 142, 128), rng, var=12)
     for x0 in (14, 78):
-        cv.rect(x0 - 3, oy + 6, x0 + 39, oy + 50, (196, 186, 166), rng, 2)   # cast-stone surround
-        cv.rect(x0 - 3, oy + 6, x0 + 39, oy + 6.25, (210, 200, 182))
+        cv.rect(x0 - 3, oy + 6, x0 + 39, oy + 50, (196, 186, 166), C_TRIM)   # cast-stone surround
+        cv.rect(x0 - 3, oy + 6, x0 + 39, oy + 6.25, (210, 200, 182), C_TRIM)
         cv.rect(x0, oy + 9, x0 + 36, oy + 47, (40, 44, 42))
+        register_opening(oy, x0, 9, x0 + 36, 47)
         for y in range(11, 46, 4):                                          # louvre blades
             cv.rect(x0 + 1, oy + y, x0 + 35, oy + y + 2, (74, 92, 78))
             cv.rect(x0 + 1, oy + y, x0 + 35, oy + y + 0.25, (98, 118, 102))
             cv.shade(x0 + 1, oy + y + 2, x0 + 35, oy + y + 2.75, 0.7)
         paint_reveal(cv, oy, x0, 9, x0 + 36, 47, 1.0)
     paint_sill(cv, oy, 0, TEX_W, 52, (196, 186, 166), rng)
-    paint_stone(cv, oy, (122, 118, 112), (100, 96, 92), rng, course=10, block=40, y0=55, y1=64, var=4)
+    paint_stone(cv, oy, (122, 118, 112), (100, 96, 92), rng, course=10, block=40, y0=55, y1=64, var=4, kind="granite")
 
     # 3 Fenway Park's metal-clad upper level (2003-09): light grey ribbed panels and one wide glass
     # bay per module, the suites behind it lit after dark
@@ -2086,23 +2058,17 @@ def paint_west_bands(cv, rng):
         c = (150, 154, 158) if m < 1 / 6 else (180, 184, 188) if m < 0.28 else (176, 180, 184) if m < 0.5 else (166, 170, 174)
         return c
     cv.fill(0, oy, TEX_W, oy + 64, ribs)
+    cv.flatten(oy, 0, 0, TEX_W, 64, "ribbed", (150, 154, 158))
     paint_window(cv, oy, 18, 12, 110, 50, (70, 74, 80), (92, 110, 124), (58, 70, 84), rng, fw=3, cols=3, rows=0)
     cv.rect(0, oy, TEX_W, oy + 4, (96, 100, 106))
     cv.rect(0, oy + 60, TEX_W, oy + 64, (96, 100, 106))
     cv.shade_v(0, oy + 4, TEX_W, oy + 5, 0.8, 1.0)
 
 
-def paint_concrete(cv, oy, x0, y0, x1, y1, col, amp=3.0, lifts=0.0, seed=0):
-    """Smooth-formed concrete: a faint grain and, with `lifts`, a pour line every `lifts` rows."""
-    def px(x, y):
-        j = amp * NOISE[(int(x * 2) * 53 + int(y * 4) * 3109 + seed) & 8191]
-        if lifts:
-            r = (y - oy) % lifts
-            if r < 0.25:
-                j -= 6
-            j += 1.5 * NOISE[(int((y - oy) / lifts) * 977 + seed) & 8191]
-        return (col[0] + j, col[1] + j, col[2] + j)
-    cv.fill(x0, oy + y0, x1, oy + y1, px)
+def paint_concrete(cv, oy, x0, y0, x1, y1, col, kind="boards"):
+    """Cast concrete: the average colour; the shader draws the form boards or the panel joints."""
+    cv.rect(x0, oy + y0, x1, oy + y1, col, C_WALL)
+    surface_wall(oy, y0, y1, kind, scale(col, 0.84), col)
 
 
 def paint_specific_bands(cv, rng):
@@ -2121,6 +2087,7 @@ def paint_specific_bands(cv, rng):
     oy = B_GARAGE * BAND_H
     paint_brick(cv, oy, (184, 166, 140), (196, 184, 166), rng, var=4)
     cv.rect(10, oy + 18, 118, oy + 44, (38, 38, 40))
+    register_opening(oy, 10, 18, 118, 44)
     cv.rect(10, oy + 38, 118, oy + 44, (58, 56, 54))
     cv.rect(10, oy + 38, 118, oy + 38.5, (70, 68, 66))
     paint_reveal(cv, oy, 10, 18, 118, 44, 1.5)
@@ -2139,7 +2106,7 @@ def paint_specific_bands(cv, rng):
             c = cv.texel(int(x * cv.sx), int(y * cv.sy))
             return (c[0] + 18, c[1] + 19, c[2] + 19)
         return None
-    cv.fill(0, oy + 5, TEX_W, oy + 64, frit)
+    cv.fill(0, oy + 5, TEX_W, oy + 64, frit, C_GLASS)
     cv.rect(0, oy, TEX_W, oy + 5, (212, 214, 212))
     cv.shade(0, oy + 4.75, TEX_W, oy + 5, 0.85)
     for x0 in (0, 42, 85):
@@ -2151,31 +2118,32 @@ def paint_specific_bands(cv, rng):
 
     # Sert (Mugar, GSU): exposed concrete frame, deep-set steel windows, precast spandrel
     oy = B_SERT * BAND_H
-    paint_concrete(cv, oy, 0, 0, TEX_W, BAND_H, (172, 168, 156), 3.5, lifts=8, seed=11)
+    paint_concrete(cv, oy, 0, 0, TEX_W, BAND_H, (172, 168, 156))
     cv.rect(12, oy + 8, 116, oy + 15, (62, 60, 58))
     paint_glass(cv, oy, 12, 15, 116, 46, (58, 66, 78), (30, 36, 46), rng)
     register_window(oy, 14, 15, 114, 46)
+    register_opening(oy, 12, 8, 116, 46)
     for x0 in (38, 64, 90):
         cv.rect(x0, oy + 15, x0 + 2, oy + 46, (46, 46, 46))
         cv.rect(x0, oy + 15, x0 + 0.5, oy + 46, (70, 70, 70))
     paint_reveal(cv, oy, 12, 8, 116, 46, 2.0)
-    paint_concrete(cv, oy, 0, 46, TEX_W, 58, (181, 174, 159), 5, seed=12)
-    cv.rect(0, oy + 46, TEX_W, oy + 46.5, (196, 190, 176))
-    cv.rect(0, oy + 58, TEX_W, oy + 64, (160, 156, 146), rng, 2)
+    paint_concrete(cv, oy, 0, 46, TEX_W, 58, (181, 174, 159))
+    cv.rect(0, oy + 46, TEX_W, oy + 46.5, (196, 190, 176), C_WALL)
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (160, 156, 146), C_WALL)
     cv.shade(0, oy + 58, TEX_W, oy + 58.5, 0.8)
 
     # Sert's Law Tower: concrete grid, deep windows, coloured ventilation panels
     for band, panel in ((B_SERT_TOWER, (176, 58, 46)), (B_SERT_TOWER_G, (63, 122, 74))):
         oy = band * BAND_H
-        paint_concrete(cv, oy, 0, 0, TEX_W, BAND_H, (176, 172, 160), 3, seed=band)
+        paint_concrete(cv, oy, 0, 0, TEX_W, BAND_H, (176, 172, 160))
         paint_window(cv, oy, 10, 12, 70, 50, (52, 52, 52), (58, 66, 78), (30, 36, 46), rng, fw=4, cols=1, rows=0, depth=1.8)
-        cv.rect(80, oy + 12, 104, oy + 50, panel, rng, 3)
+        cv.rect(80, oy + 12, 104, oy + 50, panel)
         for y in range(14, 50, 4):
             cv.rect(82, oy + y, 102, oy + y + 1, scale(panel, 0.7))
             cv.rect(82, oy + y + 1, 102, oy + y + 1.25, scale(panel, 1.15))
         paint_reveal(cv, oy, 80, 12, 104, 50, 1.2)
-        cv.rect(0, oy + 54, TEX_W, oy + 64, (158, 152, 142), rng, 2)
-        cv.rect(0, oy + 54, TEX_W, oy + 54.5, (176, 170, 160))
+        cv.rect(0, oy + 54, TEX_W, oy + 64, (158, 152, 142), C_WALL)
+        cv.rect(0, oy + 54, TEX_W, oy + 54.5, (176, 170, 160), C_WALL)
 
     # Questrom / Rafik B. Hariri Building (1996): red brick, concrete trim, half-round arched heads
     oy = B_HARIRI * BAND_H
@@ -2196,7 +2164,7 @@ def paint_specific_bands(cv, rng):
         if abs(k - round(k)) < 0.06 and d > 27.5 * 27.5:
             c = scale(c, 0.84)                     # voussoir joints in the concrete arch
         return c
-    cv.fill(30, oy + 6, 98, oy + 22, hariri_arch(34, arch_trim))
+    cv.fill(30, oy + 6, 98, oy + 22, hariri_arch(34, arch_trim), C_TRIM, aa=True)
     paint_window(cv, oy, 34, 20, 94, 52, (234, 232, 226), glass_t, glass_b, rng, fw=3, cols=2, rows=1)
     fan = mix(glass_t, (90, 100, 112), 0.4)
 
@@ -2204,9 +2172,11 @@ def paint_specific_bands(cv, rng):
         c = mix(fan, glass_t, (yy - 10) / 12)
         a = math.atan2((22 - yy) * 2.1, x - 64)
         if abs((a / math.pi * 6) % 1 - 0.5) > 0.47 or d < 4.5 * 4.5:
-            c = (234, 232, 226)                    # radiating glazing bars, a small hub
+            return (234, 232, 226, C_FRAME)        # radiating glazing bars, a small hub
         return c
-    cv.fill(36, oy + 10, 92, oy + 22, hariri_arch(27, fanlight))
+    cv.fill(36, oy + 10, 92, oy + 22, hariri_arch(27, fanlight), C_GLASS, aa=True)
+    register_opening(oy, 37, 10, 91, 22)
+    GLAZING.setdefault(B_HARIRI, []).append((37, 10, 91, 22))
     cv.shade_v(36, oy + 10, 92, oy + 13, 0.6, 1.0)
     paint_sill(cv, oy, 30, 98, 52, trim, rng, h=4)
 
@@ -2223,7 +2193,7 @@ def paint_specific_bands(cv, rng):
 
     # granite / cast-stone hotel base with tall round-headed windows
     oy = B_HOTEL_BASE * BAND_H
-    paint_stone(cv, oy, (190, 180, 164), (150, 142, 128), rng, course=8, block=48)
+    paint_stone(cv, oy, (190, 180, 164), (150, 142, 128), rng, course=8, block=48, kind="ashlar_large")
     paint_round_arch(cv, oy, 64, 26, 58, 22, None, grad=((70, 80, 92), (40, 46, 56)), shadow=1.6, clip=8)
     register_window(oy, 44, 16, 84, 58)
     cv.rect(62, oy + 14, 66, oy + 58, (170, 162, 146))
@@ -2243,8 +2213,8 @@ def paint_specific_bands(cv, rng):
     paint_stone(cv, oy, stone, (190, 180, 160), rng, course=8, block=24)
     paint_lancet(cv, oy, 64, 2, 26, 60, 40, stone, (74, 82, 104), (44, 50, 66), rng, mullion=True, transoms=(38, 50))
     for x0 in (44, 84):
-        cv.rect(x0 - 0.75, oy + 20, x0 + 0.75, oy + 60, stone)
-        cv.rect(x0 + 0.5, oy + 20, x0 + 0.75, oy + 60, scale(stone, 0.85))
+        cv.rect(x0 - 0.75, oy + 20, x0 + 0.75, oy + 60, stone, C_TRIM)
+        cv.rect(x0 + 0.5, oy + 20, x0 + 0.75, oy + 60, scale(stone, 0.85), C_TRIM)
 
     def head(x, y):
         yy = y - oy
@@ -2255,15 +2225,15 @@ def paint_specific_bands(cv, rng):
         if r < 0.8 and abs(math.cos(2 * ang)) > 0.93 and r > 0.3:
             return stone
         return None
-    cv.fill(50, oy + 8, 78, oy + 26, head)
+    cv.fill(50, oy + 8, 78, oy + 26, head, C_TRIM, aa=True)
 
     # College of Fine Arts (Bowditch, 1919, English Perpendicular): cream stone, big framed openings
     oy = B_TERRACOTTA * BAND_H
-    paint_stone(cv, oy, (226, 214, 188), (200, 188, 162), rng, course=8, block=16, var=3)
+    paint_stone(cv, oy, (226, 214, 188), (200, 188, 162), rng, course=8, block=16, var=3, kind="block")
     paint_window(cv, oy, 24, 10, 104, 52, (204, 192, 166), glass_t, glass_b, rng, fw=4, cols=2, rows=1, depth=1.4)
     paint_lintel(cv, oy, 18, 110, 4, 9, (200, 186, 156), rng)          # the drip mould
-    cv.rect(18, oy + 9, 20, oy + 13, (200, 186, 156))
-    cv.rect(108, oy + 9, 110, oy + 13, (200, 186, 156))
+    cv.rect(18, oy + 9, 20, oy + 13, (200, 186, 156), C_TRIM)
+    cv.rect(108, oy + 9, 110, oy + 13, (200, 186, 156), C_TRIM)
     paint_sill(cv, oy, 20, 108, 52, (210, 198, 172), rng, h=2.5)
 
     # Medical campus: brown brick with ribbon windows
@@ -2272,6 +2242,7 @@ def paint_specific_bands(cv, rng):
     paint_glass(cv, oy, 0, 18, TEX_W, 46, (66, 78, 92), (38, 46, 58), rng)
     register_window(oy, 4, 18, 60, 46)
     register_window(oy, 68, 18, 124, 46)
+    register_opening(oy, 0, 18, TEX_W, 46)
     for x0 in (0, 64):
         cv.rect(x0, oy + 18, x0 + 3, oy + 46, (94, 96, 100))
         cv.rect(x0, oy + 18, x0 + 0.5, oy + 46, (118, 120, 124))
@@ -2281,8 +2252,8 @@ def paint_specific_bands(cv, rng):
     # Photonics Center (1997): red brick, concrete banding, tall windows in threes
     oy = B_PHOTONICS * BAND_H
     paint_brick(cv, oy, (142, 73, 54), (172, 158, 146), rng, var=8)
-    cv.rect(0, oy + 56, TEX_W, oy + 60, (184, 178, 166), rng, 2)
-    cv.rect(0, oy + 56, TEX_W, oy + 56.5, (198, 192, 180))
+    cv.rect(0, oy + 56, TEX_W, oy + 60, (184, 178, 166), C_TRIM)
+    cv.rect(0, oy + 56, TEX_W, oy + 56.5, (198, 192, 180), C_TRIM)
     cv.shade(0, oy + 59.75, TEX_W, oy + 60, 0.8)
     for x0 in (20, 54, 88):
         paint_window(cv, oy, x0, 12, x0 + 22, 52, (206, 202, 192), glass_t, glass_b, rng, fw=2, cols=0, rows=1)
@@ -2291,11 +2262,12 @@ def paint_specific_bands(cv, rng):
     # Central Campus limestone (CAS, Theology, Marsh Chapel block): tall vertical bays of metal
     # casements running storey to storey, thin dark spandrels
     oy = B_LIME_STRIP * BAND_H
-    paint_stone(cv, oy, stone, (196, 186, 164), rng, course=16, block=64, var=3)
-    cv.rect(44, oy, 84, oy + 64, (174, 166, 146))
+    paint_stone(cv, oy, stone, (196, 186, 164), rng, course=16, block=64, var=3, kind="ashlar_large")
+    cv.rect(44, oy, 84, oy + 64, (174, 166, 146), C_TRIM)
     cv.shade_h(44, oy, 46, oy + 64, 0.75, 1.0)
     paint_glass(cv, oy, 48, 0, 80, 64, (70, 80, 96), (46, 54, 66), rng, streak=False)
     register_window(oy, 48, 4, 80, 56)
+    register_opening(oy, 48, 0, 80, 64)
     cv.rect(63, oy, 65, oy + 64, (58, 58, 54))
     for y0 in (20, 40):
         cv.rect(48, oy + y0, 80, oy + y0 + 1, (58, 58, 54))
@@ -2320,10 +2292,11 @@ def paint_specific_bands(cv, rng):
 
     # Questrom base: cream cast stone, square piers, recessed glazing with a transom
     oy = B_QUESTROM_BASE * BAND_H
-    paint_stone(cv, oy, (232, 228, 218), (206, 202, 192), rng, course=16, block=64, var=3)
+    paint_stone(cv, oy, (232, 228, 218), (206, 202, 192), rng, course=16, block=64, var=3, kind="ashlar_large")
     cv.rect(18, oy + 8, 110, oy + 64, (64, 64, 66))
     paint_glass(cv, oy, 22, 12, 106, 64, (98, 108, 116), (140, 128, 108), rng)
     register_window(oy, 22, 12, 106, 64)
+    register_opening(oy, 18, 8, 110, 64)
     cv.rect(22, oy + 26, 106, oy + 28, (70, 72, 76))
     cv.rect(63, oy + 12, 65, oy + 64, (70, 72, 76))
     paint_reveal(cv, oy, 18, 8, 110, 64, 1.6)
@@ -2331,11 +2304,11 @@ def paint_specific_bands(cv, rng):
     # The Castle (Tudor Revival, 1915), from photos: buff Amherst sandstone ashlar, three-light
     # mullioned and transomed windows with arched heads, a carved hood mould over each
     oy = B_TUDOR * BAND_H
-    paint_stone(cv, oy, (210, 192, 156), (186, 168, 134), rng, course=8, block=22, var=6)
+    paint_stone(cv, oy, (210, 192, 156), (186, 168, 134), rng, course=8, block=22, var=6, kind="sandstone")
     sand = (222, 206, 172)
     paint_lintel(cv, oy, 24, 104, 8, 12, sand, rng)            # hood mould
-    cv.rect(22, oy + 12, 26, oy + 16, sand)
-    cv.rect(102, oy + 12, 106, oy + 16, sand)
+    cv.rect(22, oy + 12, 26, oy + 16, sand, C_TRIM)
+    cv.rect(102, oy + 12, 106, oy + 16, sand, C_TRIM)
     cv.shade(22, oy + 15.75, 26, oy + 16, 0.75)
     cv.shade(102, oy + 15.75, 106, oy + 16, 0.75)
     for x0 in (30, 56, 82):
@@ -2356,14 +2329,16 @@ def paint_specific_bands(cv, rng):
             if yy < 21 and math.sqrt(max(0, 81 - (19 - (yy - 1.5)) ** 2 * 2.2)) <= abs(dx) and yy - 1.5 < 19:
                 c = scale(c, 0.7)
             return c
-        cv.fill(x0, oy + 13, x0 + 16, oy + 54, light)
+        cv.fill(x0, oy + 13, x0 + 16, oy + 54, light, C_GLASS, aa=True)
+        register_opening(oy, x0, 13, x0 + 16, 54)
+        GLAZING.setdefault(B_TUDOR, []).append((x0, 13, x0 + 16, 54))
         register_window(oy, x0, 19, x0 + 16, 54)
-    cv.rect(26, oy + 13, 30, oy + 54, sand)                    # mullions and surround
+    cv.rect(26, oy + 13, 30, oy + 54, sand, C_TRIM)                    # mullions and surround
     for x0 in (46, 72, 98):
-        cv.rect(x0, oy + 13, x0 + 10 if x0 < 98 else x0 + 4, oy + 54, sand)
+        cv.rect(x0, oy + 13, x0 + 10 if x0 < 98 else x0 + 4, oy + 54, sand, C_TRIM)
     for x0 in (30, 46, 72, 98):
         cv.shade(x0 - 0.5, oy + 13, x0, oy + 54, 0.85)
-    cv.rect(26, oy + 33, 102, oy + 35, sand)                   # transom
+    cv.rect(26, oy + 33, 102, oy + 35, sand, C_TRIM)                   # transom
     cv.shade(26, oy + 34.75, 102, oy + 35, 0.8)
     paint_sill(cv, oy, 24, 104, 54, sand, rng, h=4)
 
@@ -2397,11 +2372,12 @@ def paint_terracotta(cv, oy, col, joint):
             j -= 2.5
         return (col[0] + j, col[1] + j * 0.7, col[2] + j * 0.5)
     cv.fill(0, oy, TEX_W, oy + BAND_H, px)
+    cv.flatten(oy, 0, 0, TEX_W, BAND_H, "terracotta", joint)
 
 
 def paint_panel(cv, oy, x0, y0, x1, y1, col, rng):
     """A flat metal rainscreen panel with joints and a soft sheen."""
-    cv.rect(x0, oy + y0, x1, oy + y1, col, rng, 2)
+    cv.rect(x0, oy + y0, x1, oy + y1, col)
     cv.shade_h(x0, oy + y0, x0 + 1, oy + y1, 0.8, 1.0)
     cv.shade_h(x1 - 1, oy + y0, x1, oy + y1, 1.0, 0.85)
     cv.shade(x0, oy + 31.75, x1, oy + 32.25, 0.8)
@@ -2420,21 +2396,10 @@ def paint_ordinary_bands(cv, rng):
     # raised basement, half above the pavement: rock-faced brownstone (#6E5341), a squat window
     # behind a plain iron grille, a smooth water table on top where the parlour floor starts
     oy = B_ORD_BASE * BAND_H
-    paint_stone(cv, oy, (112, 84, 66), (86, 64, 50), rng, course=11, block=26, var=8)
-
-    def rock(x, y):                                       # rock-faced: a pitted, bumpy face
-        n = NOISE[(int(x * 0.8) * 211 + int((y - oy) * 1.6) * 1361) & 8191]
-        if n > 0.55:
-            c = cv.texel(int(x * cv.sx), int(y * cv.sy))
-            return scale(c, 1.04)
-        if n < -0.6:
-            c = cv.texel(int(x * cv.sx), int(y * cv.sy))
-            return scale(c, 0.94)
-        return None
-    cv.fill(0, oy + 7, TEX_W, oy + 58, rock)
-    cv.rect(0, oy, TEX_W, oy + 6, (140, 110, 90), rng, 2)
-    cv.rect(0, oy, TEX_W, oy + 0.5, (154, 122, 100))
-    cv.rect(0, oy + 6, TEX_W, oy + 7, (78, 58, 46))
+    paint_stone(cv, oy, (112, 84, 66), (86, 64, 50), rng, course=11, block=26, var=8, kind="rockface")
+    cv.rect(0, oy, TEX_W, oy + 6, (140, 110, 90), C_TRIM)
+    cv.rect(0, oy, TEX_W, oy + 0.5, (154, 122, 100), C_TRIM)
+    cv.rect(0, oy + 6, TEX_W, oy + 7, (78, 58, 46), C_TRIM)
     paint_window(cv, oy, 36, 18, 92, 48, (44, 38, 34), glass_t, glass_b, rng, fw=3, cols=0, rows=0, depth=1.4)
     for x in range(42, 88, 7):
         cv.rect(x, oy + 18, x + 2, oy + 48, (26, 24, 22))
@@ -2443,15 +2408,15 @@ def paint_ordinary_bands(cv, rng):
     cv.rect(36, oy + 21, 92, oy + 22, (26, 24, 22))
     cv.rect(36, oy + 44, 92, oy + 45, (26, 24, 22))
     paint_sill(cv, oy, 34, 94, 48, (140, 110, 90), rng)
-    cv.rect(0, oy + 58, TEX_W, oy + 64, (92, 70, 56), rng, 3)
-    cv.rect(0, oy + 58, TEX_W, oy + 58.5, (108, 84, 68))
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (92, 70, 56), C_TRIM)
+    cv.rect(0, oy + 58, TEX_W, oy + 58.5, (108, 84, 68), C_TRIM)
 
     # showroom storey: cream piers and a blank fascia, a transom of small lites over tall display
     # glass on a low dark bulkhead (one 128 px cell = one 7-10 m bay)
     oy = B_ORD_SHOW * BAND_H
-    cv.rect(0, oy, TEX_W, oy + 64, ORD_CREAM, rng, 3)
-    cv.rect(0, oy + 9, TEX_W, oy + 10, (176, 168, 150))
-    cv.rect(0, oy + 8.75, TEX_W, oy + 9, (236, 230, 212))
+    cv.rect(0, oy, TEX_W, oy + 64, ORD_CREAM, C_TRIM)
+    cv.rect(0, oy + 9, TEX_W, oy + 10, (176, 168, 150), C_TRIM)
+    cv.rect(0, oy + 8.75, TEX_W, oy + 9, (236, 230, 212), C_TRIM)
     cv.rect(11, oy + 11, 117, oy + 58, ORD_STEEL)
     paint_glass(cv, oy, 13, 13, 115, 20, (84, 96, 108), (70, 80, 92), rng, streak=False)
     for x in range(13, 115, 13):
@@ -2461,19 +2426,18 @@ def paint_ordinary_bands(cv, rng):
         yy = y - oy
         t = (yy - 22) / 34
         c = mix((128, 138, 146), (184, 158, 118), t)
-        d = abs((x + yy * 0.6) % 58 - 4.5)
-        if d < 6.5:
-            c = mix(c, (176, 186, 194), 0.5 * (1 - d / 6.5))
-        return c
-    cv.fill(13, oy + 22, 115, oy + 56, display)
+        return mix(c, (176, 186, 194), 0.05)
+    cv.fill(13, oy + 22, 115, oy + 56, display, C_GLASS)
+    GLAZING.setdefault(B_ORD_SHOW, []).append((13, 22, 115, 56))
+    register_opening(oy, 11, 11, 117, 58)
     cv.shade_v(13, oy + 22, 115, oy + 24, 0.7, 1.0)
     register_window(oy, 15, 30, 113, 55)   # after dark only the lower display glass glows
     for x in (45, 82):
         cv.rect(x, oy + 22, x + 2, oy + 56, ORD_STEEL)
         cv.rect(x, oy + 22, x + 0.5, oy + 56, (84, 84, 82))
     cv.rect(13, oy + 56, 115, oy + 58, (40, 40, 40))
-    cv.rect(0, oy + 60, TEX_W, oy + 64, (176, 170, 158), rng, 2)
-    cv.rect(0, oy + 60, TEX_W, oy + 60.5, (196, 190, 178))
+    cv.rect(0, oy + 60, TEX_W, oy + 64, (176, 170, 158), C_TRIM)
+    cv.rect(0, oy + 60, TEX_W, oy + 60.5, (196, 190, 178), C_TRIM)
     cv.shade_h(10, oy, 11, oy + 60, 1.0, 0.75)
     cv.shade_h(117, oy, 118, oy + 60, 0.75, 1.0)
     cv.shade_h(11, oy + 11, 13, oy + 58, 0.7, 1.0)
@@ -2519,6 +2483,36 @@ def fixes_lights_register_glazed():
 
 
 fixes_lights_register_glazed()
+
+
+def write_surface_bin(path):
+    """What the surface shader needs to know about the atlas (src/building-surface.js), taken from
+    the painting code above so the two can't disagree. gzip-wrapped:
+
+        'SRF1', uint32 J, J bytes of JSON (padded with spaces to 4):
+            { version, bands, width, height,      texels of the class image (as the atlas)
+              cell: [128, 64],                    units of every rectangle below: one band, y down
+              walls: { band: [[kind, row0, row1, [r, g, b]], ...] }     slot A, then slot B; the
+                                                  joints' colour over the painted average, linear
+              windows:  { band: [[x0, y0, x1, y1], ...] }   register_window: where the lit quads go
+              openings: { band: [...] }           outer edge of each frame: where a reveal starts
+              glazing:  { band: [...] }           each sheet of glass (bars and muntins cross it)
+              ledges:   { band: [[x0, x1, y], ...] } }      undersides of the painted sills
+        then width x height bytes, the class image, top row first (Canvas.cls):
+            bits 0-1  class: 0 wall, 1 glass, 2 frame (and every other painted thing), 3 trim
+            bits 2-3  a second class, bits 4-7 its share 0..15 (curved edges only)"""
+    def table(d):
+        return {str(b): [[round(v, 3) for v in r] for r in d[b]] for b in sorted(d)}
+    head = {"version": 1, "bands": NBANDS, "width": ATLAS.W, "height": ATLAS.H, "cell": [TEX_W, BAND_H],
+            "walls": {str(b): [[k, y0, y1, list(j)] for k, y0, y1, j in SURFACE_WALLS[b]] for b in sorted(SURFACE_WALLS)},
+            "windows": table(WINDOWS), "openings": table(OPENINGS), "glazing": table(GLAZING), "ledges": table(LEDGES)}
+    js = json.dumps(head, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    data = gzip.compress(b"SRF1" + struct.pack("<I", len(js)) + js + bytes(ATLAS.cls), 9, mtime=0)
+    path.write_bytes(data)
+    print(f"  {path.name}: classes of {ATLAS.W} x {ATLAS.H} texels, {len(data) / 1e3:.0f} kB gzip-wrapped")
+    return len(data)
+
 
 # Landmarks that already light these glazed storeys with plates of their own (found by diffing the
 # lit quads before and after the registration above: the generic quads landed on theirs). For these
@@ -2675,11 +2669,6 @@ GLASS_TINTS = [(255, 255, 255), (232, 242, 250)]
 # deeper red brick, sun-faded brick.
 EXTRA_TINTS = {"facade_sand": (255, 236, 196), "facade_grey": (226, 228, 230), "facade_deep": (226, 206, 198),
                "facade_faded": (255, 240, 228)}
-
-
-def srgb_to_linear(c):
-    c = c / 255.0
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
 # ---- facade pass, rows ---------------------------------------------------------------------
@@ -18980,6 +18969,7 @@ def main():
 
     png = ATLAS.png()
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    write_surface_bin(MODELS_DIR / "facade-surface.bin")
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     manifest = {"frame": "glTF metres: +x east, +y up, +z south (north is -z), relative to origin [lng, lat]",
                 "campuses": []}

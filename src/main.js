@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
+import { setSurfaceQuality } from './building-surface.js';
 import { loadGround } from './ground.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
@@ -175,6 +176,7 @@ const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = ban
 function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
+  setSurfaceQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
