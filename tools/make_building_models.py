@@ -3855,29 +3855,51 @@ def _lit_quad(ctx, a, b, nrm, out, t0, t1, ya, yb, mat, spans):
 
 
 def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
-    """Parapet, cornice lip and roof slab."""
+    """Parapet, cornice lip and roof slab. Every open edge is noted in v.top_edges for the close-up code
+    (closeup/generic_roofs.py tops()). v.cornice_on, when set, is asked cornice_on(a, b) for each wall:
+    where it says no the brick parapet goes up plain under a thin coping."""
     upper, ground, bay, family, cornice, mat = facade_mats(v)
     trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
+    blk_off = getattr(v, "blk_off", False)            # a landmark's piece: its area draws the edge
+    cornice_on = getattr(v, "cornice_on", None)
+    notes = v.__dict__.setdefault("top_edges", [])
     p = v.parapet
     lip = getattr(v, "lip", None) or (0.15 if family == "glass" else 0.4)
     ch = getattr(v, "cornice_h", None) or (0.35 if family == "glass" else 0.55)
     top = y_roof + p
     edges = getattr(v, "edges", None) or [[(False, 0, False)] * len(r) for r in rings_o]
-    rings_c = [offset_ring_var(r, [0.0 if f[2] else lip for f in fl]) for r, fl in zip(rings_o, edges)]
+    bare = [[cornice_on is not None and not f[2] and not cornice_on(r[i], r[(i + 1) % len(r)]) for i, f in enumerate(fl)]
+            for r, fl in zip(rings_o, edges)]
+    rings_c = [offset_ring_var(r, [0.0 if f[2] or no else lip for f, no in zip(fl, nos)]) for r, fl, nos in zip(rings_o, edges, bare)]
     rings_in = v.rings
-    for ro, rc, ri, fl in zip(rings_o, rings_c, rings_in, edges):
+    for ro, rc, ri, fl, nos in zip(rings_o, rings_c, rings_in, edges, bare):
         n = len(ro)
         for i in range(n):
             j = (i + 1) % n
             if dist(ro[i], ro[j]) < 0.05 or fl[i][2]:
                 continue
+            boxed = v.cornice and not nos[i]
+            notes.append({"a": ro[i], "b": ro[j], "y_roof": y_roof, "top": top, "ch": ch if boxed else 0.14, "lip": lip if boxed else 0.06,
+                          "trim": trim, "cornice": boxed, "family": family, "off": blk_off, "deep": wall_out(v.top),
+                          "ends": tuple(bool(fl[k][2] or nos[k]) for k in ((i - 1) % n, j)), "party": tuple(bool(fl[k][2]) for k in ((i - 1) % n, j)),
+                          "rail": bool(v.rail)})
             # frieze between the top storey and the cornice
             if top - ch > y_roof:
                 mesh.wall("wall_" + family, ro[i], ro[j], y_roof, top - ch)
-            if v.cornice:
-                if lip >= 0.3 and family != "glass" and not getattr(v, "blk_off", False):   # blocks: a bed moulding under the cornice
-                    blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - ch - 0.2, top - ch, lip * 0.45,
-                             ends=False, top=False, bottom=True)
+            if boxed:
+                bed = lip >= 0.3 and family != "glass" and not blk_off      # blocks: a bed moulding under the cornice, one sloped face
+                bi, bj = ((ro[k][0] + (rc[k][0] - ro[k][0]) * 0.45, ro[k][1] + (rc[k][1] - ro[k][1]) * 0.45) for k in (i, j))
+                if bed:
+                    mesh.face(trim, [(ro[i][0], top - ch - 0.2, -ro[i][1]), (ro[j][0], top - ch - 0.2, -ro[j][1]), (bj[0], top - ch, -bj[1]), (bi[0], top - ch, -bi[1])])
+                for k, m, left, corner, bc in ((i, (i - 1) % n, True, rc[i], bi), (j, j, False, rc[j], bj)):
+                    if blk_off or not (fl[m][2] or nos[m]) or dist(ro[k], corner) < 0.02:
+                        continue
+                    # the cornice ends here, against a neighbour or a plain side wall: shut its end
+                    f, g = (ro[k], corner) if left else (corner, ro[k])
+                    mesh.wall(trim, f, g, top - ch, top)
+                    if bed:
+                        tri = [(ro[k][0], top - ch - 0.2, -ro[k][1]), (bc[0], top - ch, -bc[1]), (ro[k][0], top - ch, -ro[k][1])]
+                        mesh.face(trim, tri if left else tri[::-1])
                 mesh.wall(trim, rc[i], rc[j], top - ch, top)
                 # soffit under the lip (faces down)
                 mesh.face(trim, [(ro[i][0], top - ch, -ro[i][1]), (ro[j][0], top - ch, -ro[j][1]),
@@ -3887,15 +3909,16 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
             else:
                 mesh.wall("wall_" + family, ro[i], ro[j], top - ch, top)
-                if not getattr(v, "blk_off", False):   # blocks: a coping on the plain parapet
+                if not blk_off:   # blocks: a coping on the plain parapet
                     blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - 0.14, top, 0.06, ends=False, bottom=True)
                 mesh.face(trim, [(ro[i][0], top, -ro[i][1]), (ro[j][0], top, -ro[j][1]),
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
             # inner face of the parapet (faces into the roof)
             mesh.wall("wall_" + family, ri[j], ri[i], y_roof, top)
-            if v.rail:
-                mesh.wall("glass_rail", rc[i], rc[j], top, top + 1.05)
-                mesh.wall("glass_rail", rc[j], rc[i], top, top + 1.05)
+            if v.rail:                   # on the cornice's edge, or on the parapet where there is no cornice
+                p0, p1 = (rc[i], rc[j]) if v.cornice else (ro[i], ro[j])
+                mesh.wall("glass_rail", p0, p1, top, top + 1.05)
+                mesh.wall("glass_rail", p1, p0, top, top + 1.05)
     roof_mat = v.roof_mat or ("roof_dark", "roof_light", "roof_gravel")[h32(v.key + "r") % 3]
     slab = [offset_ring_var(r, [-SHARED_INSET if f[2] else 0.0 for f in fl]) for r, fl in zip(rings_in, edges)]
     mesh.flat(roof_mat, slab, y_roof, True)
@@ -3922,8 +3945,8 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
     if kit is not None:
         kit(mesh, v, rings, y_roof, rng)
         return
-    if not getattr(v, "blk_off", False):
-        blk_roof(mesh, v, rings, y_roof, rng)
+    off = getattr(v, "blk_off", False)                 # a landmark's piece: as it always was
+    taken = [] if off else blk_roof(mesh, v, rings, y_roof, rng) or []
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(h)) for h in rings[1:])
     if v.top < 14 or area < 150:
         return
@@ -3941,6 +3964,17 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
             if poly_contains(rings, p):
                 cands.append((min_edge_dist(rings, p), p))
     cands.sort(reverse=True)
+    if not off:
+        # clear of the bulkheads and of each other: each time the spot with the most free roof round it
+        for _ in range(count):
+            free, p = max(((min([d] + [dist(p, q) - s for q, s in taken]), p) for d, p in cands), default=(0.0, None))
+            if free < 1.6:
+                break
+            s = min(free * 0.72, math.sqrt(area) * (0.16 if v.top < 22 else 0.22))
+            su, sv = min(free * 0.8, s * (0.9 + 0.5 * rng.random())), min(free * 0.6, s * (0.6 + 0.3 * rng.random()))
+            CLOSEUP.generic_roofs.plant(mesh, v, p, eu, su, sv, y_roof, rng)
+            taken.append((p, math.hypot(su, sv) + 1.0))
+        return
     placed = []
     for d, p in cands:
         if len(placed) >= count:
@@ -3960,7 +3994,10 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
 
 
 def pitched_top(mesh, v, ring_o, y_eave, shape, rise=None):
-    """Gabled / hipped / pyramidal / vaulted roof on the footprint's bounding rectangle."""
+    """Gabled / hipped / pyramidal / vaulted roof on the footprint's bounding rectangle. v.roof_fn, when
+    set, draws a roof of the building's own instead."""
+    if getattr(v, "roof_fn", None):
+        return v.roof_fn(mesh, v, ring_o, y_eave)
     _, _, _, family, cornice, _ = facade_mats(v)
     centre, eu, ev, hu, hv = obb(ring_o)
     if rise is None:
@@ -4717,11 +4754,12 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
 
 def blk_roof(mesh, v, rings, y_roof, rng):
     """Roof furniture on flat roofs, set back from every edge: a stair bulkhead with its door, a
-    lift overrun on the taller ones, a few vents and condensing units (no water tanks: Boston roofs
-    carry hatches and plant, not New York tanks)."""
+    lift overrun on the taller ones, and exhaust risers where they show from the street (no water
+    tanks: Boston roofs carry hatches and plant, not New York tanks). The bulkheads are noted in
+    v.bulkheads for closeup/generic_roofs.py. Returns what is taken: [(plan point, radius)]."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 80 or v.top < 6:
-        return
+        return []
     note = blk_note(v)
     centre, eu, ev, hu, hv = obb(rings[0])
     r = random.Random(h32(v.key + "|blkroof"))
@@ -4745,10 +4783,12 @@ def blk_roof(mesh, v, rings, y_roof, rng):
                      (centre[0] + eu[0] * pw / 2 - ev[0] * pd / 2, centre[1] + eu[1] * pw / 2 - ev[1] * pd / 2),
                      (-ev[0], -ev[1]), yy, yy + 0.12, 0.06, ends=False)
         taken.append((centre, max(pw, pd) / 2 + 1.0))
-    if v.top >= 9.5 and area >= 140:
-        p = spot(3.0, 2.5)
+    bulkheads = v.__dict__.setdefault("bulkheads", [])
+    if v.top >= 9.5 and area >= 140 and 2 * min(hu, hv) >= 10.0:      # a narrow roof has a hatch, not a stair house
+        p = spot(3.2, 2.5)
         if p:
             mat = "wall_" + family if family not in ("glass",) else "mech"
+            bulkheads.append({"c": p, "eu": eu, "hu": 1.3, "hv": 1.6, "y0": y_roof, "y1": y_roof + 2.7, "mat": mat, "kind": "stair"})
             mesh.box(mat, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
             door_c = (p[0] + eu[0] * 1.31, p[1] + eu[1] * 1.31)
             n = eu
@@ -4763,22 +4803,12 @@ def blk_roof(mesh, v, rings, y_roof, rng):
                 p2 = (p[0] - eu[0] * 2.5, p[1] - eu[1] * 2.5)
                 if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6:
                     mesh.box(mat, p2, eu, 1.2, 1.3, y_roof, y_roof + 3.5, top_mat="roof_dark")
+                    bulkheads.append({"c": p2, "eu": eu, "hu": 1.2, "hv": 1.3, "y0": y_roof, "y1": y_roof + 3.5, "mat": mat, "kind": "lift"})
                     taken.append((p2, 1.8))
-    dm = mesh.detail
-    for _ in range(min(6, 1 + int(area // 260))):
-        p = spot(1.2, 0.8, 30)
-        if p:
-            hgt = r.uniform(0.45, 0.9)
-            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
-            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
-            taken.append((p, 0.4))
-    if area >= 180 and v.top >= 8:
-        for _ in range(min(3, 1 + int(area // 900))):
-            p = spot(2.0, 1.0, 30)
-            if p:
-                dm.box("blk_unit", p, eu, 0.55, 0.4, y_roof, y_roof + 0.95, top_mat="blk_vent")
-                dm.box("blk_iron", (p[0] + ev[0] * 0.41, p[1] + ev[1] * 0.41), eu, 0.3, 0.005, y_roof + 0.25, y_roof + 0.8)
-                taken.append((p, 0.9))
+    # vents, condensers and hatches stood here on the detail tier: none of them shows over a parapet from
+    # the ground. What does is a riser near the edge.
+    CLOSEUP.generic_roofs.risers(mesh.detail, v, rings, y_roof, taken, min(3, 1 + int(area // 400)))
+    return taken
 
 
 def blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors=None, gaps=None, cap=True):
@@ -4866,6 +4896,7 @@ def build_volume(mesh, v, ctx, exclude, rng):
     """Walls, ground floor, doors and roof for one volume. Returns the top of the model (m)."""
     if getattr(v, "otype", None):
         return build_ordinary(mesh, v, ctx, exclude, rng)  # one of the street types (ordinary_configure)
+    exclude = set(exclude) | getattr(v, "open_beside", set())      # an open roof on posts is no neighbour to share a wall with
     v.edges = party_edges(v, ctx, exclude)
     rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for r, fl in zip(v.rings, v.edges)]
@@ -16201,6 +16232,7 @@ def configure(b, v, area):
     if b.context:
         configure_context(b, v, area)
     ordinary_configure(b, v, area)
+    CLOSEUP.generic_roofs.configure(b, v)
 
 
 # Context buildings on these streets with no residential tag have shops at street level.
@@ -16235,7 +16267,8 @@ def configure_context(b, v, area):
 
 
 def build_canopy(mesh, v):
-    """building=roof: a slab on columns (covered walkways)."""
+    """building=roof: a slab on columns (covered walkways). The columns stand square to the sides, one at
+    every corner and at most 3.5 m apart between them."""
     ring_o = offset_ring(v.rings[0], 0.2)
     top = min(v.top, 5.0) + ROOF_UP
     mesh.prism("trim_stone", ring_o, top - 0.45, top, top_mat="roof_light", bottom=True)
@@ -16243,11 +16276,12 @@ def build_canopy(mesh, v):
     for i in range(n):
         a, b = v.rings[0][i], v.rings[0][(i + 1) % n]
         L = dist(a, b)
+        if L < 0.6:
+            continue
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         k = max(1, int(L // 3.5))
-        for m in range(k + 1):
-            t = m / k
-            c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-            mesh.box("trim_stone", c, (1.0, 0.0), 0.22, 0.22, -0.1, top - 0.45)
+        for m in range(k):                               # the far corner is the next side's first
+            mesh.box("trim_stone", blk_at(a, b, m / k, right_normal(a, b)), eu, 0.22, 0.22, -0.1, top - 0.45, top_mat=None)
     return top
 
 
@@ -16285,6 +16319,7 @@ ORD_TYPE_BY_ID = {
     "way/29559484": "apt",
     # 8a Type E, one tall retail storey [118 Noodle Street, 120; Kenmore south 83, 87, 88]
     "relation/9686032": "shop", "relation/9686033": "shop", "way/485214631": "shop", "way/29802508": "shop",
+    "relation/9685889": "shop",    # 838 Beacon St, one storey, mapped as retail
     "way/485214628": "shop",
     # 8a Types C and D that OSM does not tag as houses [77, 81 Comm Ave south at Kenmore; 91; 103; 82]
     "way/29745294": "row", "way/485214630": "row", "way/29802915": "row", "way/836247399": "row",
@@ -18325,7 +18360,7 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
     """Roof kit of the shop and auto types (replaces blk_roof and the generic plant boxes there, so
     nothing lands on top of anything): on the tall blocks one plant box, a stair bulkhead with its
     door on those of two storeys or more, packaged rooftop units (ESTIMATE ~2.2 x 1.4 x 1.1 m, a fan
-    opening on top and a louvred side) spread along the roof, a few vents and hoods."""
+    opening on top and a louvred side) spread along the roof, and exhaust risers near the street."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 60 or v.top < 4:
         return
@@ -18346,12 +18381,14 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
         p = spot(4.0, 0.0, 80)
         if p:
             s = min(min_edge_dist(rings, p) * 0.6, math.sqrt(area) * 0.14)
-            mesh.box("mech", p, eu, s, s * 0.7, y_roof, y_roof + 1.6, top_mat="roof_metal")
-            taken.append((p, s + 0.8))
+            CLOSEUP.generic_roofs.plant(mesh, v, p, eu, s, s * 0.7, y_roof, r)
+            taken.append((p, s + 1.6))
     if v.top >= 9.5 and area >= 140:
         p = spot(3.0, 2.5)
         if p:
             mesh.box("wall_" + family, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
+            v.__dict__.setdefault("bulkheads", []).append({"c": p, "eu": eu, "hu": 1.3, "hv": 1.6, "y0": y_roof, "y1": y_roof + 2.7,
+                                                           "mat": "wall_" + family, "kind": "stair"})
             dl = (p[0] + eu[0] * 1.31 - ev[0] * 0.45, p[1] + eu[1] * 1.31 - ev[1] * 0.45)
             dr = (p[0] + eu[0] * 1.31 + ev[0] * 0.45, p[1] + eu[1] * 1.31 + ev[1] * 0.45)
             dl, dr = shops_auto_pair(dl, dr, eu)
@@ -18363,20 +18400,9 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
             break
         mesh.box("shops_rtu", p, eu, 1.1, 0.7, y_roof + 0.15, y_roof + 1.25, top_mat="shops_rtu")
         mesh.box("shops_fan", p, eu, 1.15, 0.75, y_roof, y_roof + 0.15, top_mat=None)   # the curb
-        dm.box("shops_fan", (p[0] + eu[0] * 0.45, p[1] + eu[1] * 0.45), eu, 0.4, 0.4, y_roof + 1.25, y_roof + 1.33,
-               top_mat="shops_fan")
-        lo, hi = shops_auto_pair((p[0] - eu[0] * 0.9 + ev[0] * 0.71, p[1] - eu[1] * 0.9 + ev[1] * 0.71),
-                                 (p[0] - eu[0] * 0.1 + ev[0] * 0.71, p[1] - eu[1] * 0.1 + ev[1] * 0.71), ev)
-        dm.wall("shops_fan", (lo[0] + ev[0] * 0.01, lo[1] + ev[1] * 0.01), (hi[0] + ev[0] * 0.01, hi[1] + ev[1] * 0.01),
-                y_roof + 0.4, y_roof + 1.0)
         taken.append((p, 1.5))
-    for _ in range(min(5, 1 + int(area // 300))):
-        p = spot(1.2, 0.8, 30)
-        if p:
-            hgt = r.uniform(0.45, 0.9)
-            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
-            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
-            taken.append((p, 0.4))
+    # the units' louvres and fan lids and the small vents were on the detail tier: no eye on the ground sees them
+    CLOSEUP.generic_roofs.risers(dm, v, rings, y_roof, taken, min(3, 1 + int(area // 500)))
 
 
 # ---- building-clutter: the small things on ordinary buildings (detail wave 3) ------------------------
@@ -18634,34 +18660,15 @@ def building_clutter_ordinary(mesh, v, info, fronts, ys, y_eave, rim, top, flat)
 
 
 def building_clutter_generic(mesh, v, y_roof):
-    """Flat roofs of generic blocks that carry nothing yet (no plant, no chimneys): a roof hatch and a
-    few vent stacks, set back from every edge so they stay below the parapet line from the street."""
+    """Flat roofs of generic blocks that carry no plant (v.mech off, no chimneys): one riser near the
+    edge, where it shows from the street. The hatch and the low vents that stood here never did."""
     if v.mech or v.chimneys or v.rail or v.terrace or facade_mats(v)[3] == "glass":
         return
     rings = v.rings
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 60 or v.top < 4 or v.top > 45:
         return
-    centre, eu, ev, hu, hv = obb(rings[0])
-    r = random.Random(h32(v.key + "|clutter"))
-    dm = mesh.detail
-    taken = []
-
-    def spot(clear, sep):
-        for _ in range(30):
-            p = (centre[0] + eu[0] * r.uniform(-0.8, 0.8) * hu + ev[0] * r.uniform(-0.8, 0.8) * hv,
-                 centre[1] + eu[1] * r.uniform(-0.8, 0.8) * hu + ev[1] * r.uniform(-0.8, 0.8) * hv)
-            if building_clutter_spot(rings, p, clear) and all(dist(p, q) >= sep for q in taken):
-                taken.append(p)
-                return p
-        return None
-    p = spot(1.6, 0.0)
-    if p:
-        building_clutter_hatch(dm, p, eu, y_roof)
-    for _ in range(min(3, 1 + int(area // 400))):
-        p = spot(1.0, 1.2)
-        if p:
-            building_clutter_vent(dm, p, eu, y_roof, r.uniform(0.55, 0.9))
+    CLOSEUP.generic_roofs.risers(mesh.detail, v, rings, y_roof, [], 1)
 
 
 def build_ordinary(mesh, v, ctx, exclude, rng):

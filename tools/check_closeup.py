@@ -76,6 +76,7 @@ def run(gen, wanted):
             at = ctx.start[tier]
             parts[tier] = [(m, p, at.get(m, (0, 0, 0)), (p.n, len(p.polys), len(p.idx))) for m, p in x.prims.items() if p.n > at.get(m, (0,))[0]]
         own = {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts} | {f"way/{q['ref']}" for q in b.el.get("members", []) if q.get("type") == "way"}
+        own = own.union(*(getattr(v, "open_beside", ()) for v in vols))       # a mapped open roof on posts against its wall, not modelled
         rec = {"ref": b.ref, "name": b.name or "", "top": top, "parts": parts, "own": own, "ctx": ctx}
         rec.update({tier: sum(e[2] - s[2] for _, _, s, e in parts[tier]) // 3 for tier in parts})
         records.append(rec)
