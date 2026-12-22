@@ -20,6 +20,7 @@ import { toWorld, fromWorld } from '../src/frame.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildRoadnet } from '../src/roadnet.js';
 import { trees_landscape_plan } from '../src/trees-landscape.js';
+import { LAMP_LOOK_NAMES } from '../src/lamp-looks.js';
 import { inRing } from '../src/street-records.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { createSurface } from '../src/surface.js';
@@ -276,6 +277,9 @@ const signalPoles = (() => { const n = buildRoadnet(net); return [...n.headData.
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
+// outlines too: a few buildings (decks over the tracks) do not stop the player
+const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m */
 function trouble(x, z, T) {
@@ -285,6 +289,7 @@ function trouble(x, z, T) {
   if (surface.surfaceY(x, z) < -0.005 || LEAN.some(([a, b]) => surface.surfaceY(x + a, z + b) < -0.005) || surface.kerbDist(x, z) < Math.min(T.road, 0.35)) return 'on a ramp or at a rounded corner';
   const lane = lanes.near(x, z);
   if (lane.d < (lane.s?.tag === 'bike' ? T.track ?? 0.2 : 0.2)) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
+  if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
     if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
     return 'in a building';
@@ -374,7 +379,10 @@ const NUM = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : nu
 const lampsCity = pts('boston-lights').map((p) => ({ x: p.x, z: p.z, src: 0, t: {} })), lampsOsm = osmOf('street_lamp').map((p) => ({ ...p, src: 2 }));
 const lampsRest = without(lampsCity, lampsOsm, 5, (c, o) => { c.t = o.t; });
 const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95], [signalPoles, 0.6]]);
-const classes = [];
+const classes = [], MAIN_CLASS = /^(primary|secondary|tertiary)/;
+const named = new Segs();
+for (const w of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))))) if (w.tags?.name && w.geometry) named.add(w.geometry.flatMap((q) => toWorld(q.lon, q.lat)), 0, w.tags.name);
+const streetName = (x, z) => { const n = named.near(x, z); return n.d < 15 ? n.s.tag : null; };
 for (const l of lamps) {
   const near = roads.near(l.x, l.z, street), rail = rails.near(l.x, l.z), r = near.s?.tag, mount = l.t.lamp_mount;
   const platform = rail.d < 7.5 && near.d > 1.5;
@@ -382,6 +390,10 @@ for (const l of lamps) {
   let dir = NUM(l.t.direction);                         // compass degrees, clockwise from north
   if (dir !== null) dir = 180 - dir; else if (near.s) dir = (Math.atan2(near.nx - l.x, near.nz - l.z) * 180) / Math.PI; else dir = 0;
   l.dir = ((Math.round(dir) % 360) + 360) % 360;
+  // which lamp stands there (docs/streets/poles_signs.md 1.1): by street, else by the kind of street
+  const name = streetName(l.x, l.z);
+  l.look = l.type === 3 ? 'timber' : platform || (l.type === 1 && name && /^(Lansdowne Street|Van Ness Street|Jersey Street)$/.test(name)) ? 'acorn' : l.type === 1 ? 'path' : l.type === 2 ? 'highway'
+    : /^Bay State Road$/.test(name ?? '') ? 'octagon' : r && MAIN_CLASS.test(r.k) && !/^(Brookline Avenue|Hemenway Street)$/.test(name ?? '') ? 'avenue' : /^Lansdowne Street$/.test(name ?? '') ? 'acorn' : 'concrete';
   const cls = platform ? 'platform' : l.type === 1 || !r ? 'path' : r.k; if (!classes.includes(cls)) classes.push(cls);
   l.cls = classes.indexOf(cls); l.layer = r && near.d < 4 ? Math.max(0, r.l ?? 0) : 0; l.h = NUM(l.t.height) ?? 0;
 }
@@ -426,6 +438,7 @@ for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
   let p = posts.find((q) => Math.abs(q.x - x) < 0.6 && Math.abs(q.z - z) < 0.6);
   if (!p) posts.push((p = { x, z, dirs: [], plates: [] }));
   const k = signKind(code), size = SIGN_SIZE[k] ?? [30, 46], W = Math.round((Number(w) || 0) * 2.54) || size[0], H = Math.round((Number(h) || 0) * 2.54) || size[1];
+  if (k === 'street-name' && W > 140) continue;          // the big ones hang from a signal arm, where the signal hardware draws them
   if (W > 260 || H > 200) continue;                      // overhead boards of the highway: not on a post
   if (COMPASS.includes(dir)) p.dirs.push(COMPASS.indexOf(dir));
   p.plates.push([SIGN_KINDS.indexOf(k), W, H]);
@@ -471,7 +484,7 @@ const out = {
   cover: { boston: bostonCover, cambridge: [cambridgeCover] },
   trees: { stride: 7, fields: 'x z kind dbh_cm room_dm src pit', kinds: usedKinds.map((k) => [kindList[k].name, kindList[k].latin]), data: flat(trees, (t) => [kindAt.get(t.kind) ?? -1, t.dbh, dm(t.room), t.src, t.pit]) },
   pits: table(2, pits),
-  lamps: { stride: 8, fields: 'x z type dir_deg class layer height_dm src', classes, data: flat(lamps, (l) => [l.type, l.dir, l.cls, l.layer, dm(l.h), l.src]) },
+  lamps: { stride: 9, fields: 'x z type dir_deg class layer height_dm src look', classes, looks: LAMP_LOOK_NAMES, data: flat(lamps, (l) => [l.type, l.dir, l.cls, l.layer, dm(l.h), l.src, LAMP_LOOK_NAMES.indexOf(l.look)]) },
   hydrants: table(3, hydrants, (p) => [p.src]), signals: table(3, signals, (p) => [p.src]),
   signs: { fields: 'x z dir16 (kind width_cm height_cm)...', kinds: SIGN_KINDS, posts: signs.map((s) => [dm(s.x), dm(s.z), s.dir, ...s.plates.flat()]) },
   pay: table(2, pay), meters: table(2, meters),
