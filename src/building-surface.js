@@ -772,8 +772,8 @@ const body = /* glsl */ `
  * tables are missing. The geometry needs addSurfaceAttributes().
  * @param {THREE.MeshLambertMaterial} material  with or without the facade atlas as `map`
  */
-export function patchSurfaceMaterial(material) {
-  if (!ready || !(material.map ? material.map.userData.atlasBands === ATLAS_BANDS : true)) {
+export function patchSurfaceMaterial(material, early = false) { // early: the tables are on their way (src/warm-up.js)
+  if (!(ready || early) || !(material.map ? material.map.userData.atlasBands === ATLAS_BANDS : true)) {
     if (material.map) patchAtlasMaterial(material);
     return;
   }

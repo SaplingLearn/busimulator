@@ -267,8 +267,8 @@ export function createDayNight(ctx) {
     },
     get shadows() { return shadowsOn; },
     setShadows,
-    /** Shadows for a group that joins the world after the start (props). */
-    adopt: (group) => enableNew(group),
+    /** Shadows for what joins the world after the sky. */
+    adopt: (...groups) => { for (const g of groups) if (g) enableNew(g); },
     key, hemi, sky: sky.mesh, fog,
   };
 }

@@ -7,6 +7,7 @@ import { bindGlassSky } from './building-glass.js';
 import { loadGround } from './ground.js';
 import { bakedGround } from './world-pack.js';
 import { setMaxTextureSize } from './atlas.js';
+import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
@@ -71,6 +72,7 @@ const params = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
 setMaxTextureSize(renderer.capabilities.maxTextureSize);
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
 // ---- Quality ---------------------------------------------------------------------------------
 const store = {
@@ -156,18 +158,9 @@ const pause = whole ? () => Promise.resolve() : nextFrame;
 
 const later = { props: loadProps() };
 later.props.catch(() => {}); // reported where it is awaited
-const [buildings, ground, collision] = await Promise.all([
+const files = Promise.all([
   timed('buildings', loadBuildings()), timed('ground', loadGround({ omitRails: transitRailIds, baked: bakedGround() })), timed('collision', loadCollision()),
 ]);
-mark('world-files');
-scene.add(ground.group, buildings.group);
-collision.setBounds(ground.bounds);
-const transitTime = transitClock(params); // ?t=<seconds> freezes it
-
-if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
-const player = createPlayer({ scene, camera, domElement: canvas, collision });
-player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
-mark('player');
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -178,8 +171,8 @@ const view = params.get('view');
 const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
-  ground, buildings, props: null, collision, transit: null, player,
-  clock: createClock(params, transitTime),
+  ground: null, buildings: null, props: null, collision: null, transit: null, player: null, // filled in as they come
+  clock: createClock(params, transitClock(params)), // ?t=<seconds> freezes it
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
@@ -188,6 +181,20 @@ const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
+const cooledDown = warmUp(renderer, camera, scene, target);
+mark('shaders-asked');
+
+const [buildings, ground, collision] = await files;
+mark('world-files');
+Object.assign(ctx, { buildings, ground, collision });
+scene.add(ground.group, buildings.group);
+collision.setBounds(ground.bounds);
+
+if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
+const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+mark('player');
+dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
 mark('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
@@ -221,7 +228,7 @@ async function join(name, system = null) {
 
 /** The second part of the start: see above. */
 async function startRest() {
-  await pause();
+  for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
   const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
   ctx.transit = transit;
   collision.addWalls(transit.walls, 'transit');
@@ -250,6 +257,7 @@ async function startRest() {
   await join('treesLandscape', createTreesLandscape(ctx)); // trees' close-up layer, pits, kerbs, shrubs
   await join('streetFurniture', await createStreetFurniture(ctx, { cityLights, places: people.places }));
   keepAmbientAlpha(scene);
+  cooledDown();
   loading = false;
   mark('complete');
 }

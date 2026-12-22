@@ -392,7 +392,7 @@ function asDetail(mesh) {
 }
 
 /** The material of a bucket, from plain data that tools/bake_world.mjs can keep (userData.recipe). */
-function makeMaterial(recipe, map) {
+export function makeMaterial(recipe, map, early = false) {
   const { side, transparent, opacity, alphaTest, emissive, emissiveIntensity } = recipe;
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true, // carries each source material's baseColorFactor (linear)
@@ -404,7 +404,7 @@ function makeMaterial(recipe, map) {
   }
   material.name = map ? 'buildings-atlas' : 'buildings-plain';
   material.userData.recipe = recipe;
-  patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
+  patchSurfaceMaterial(material, early); // brick, stone, weathering; keeps lookups inside their atlas band
   return material;
 }
 
