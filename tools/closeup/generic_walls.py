@@ -239,12 +239,8 @@ def entrance(mesh, b, ctx, front, u, kind, number, step=0.0):
         half = 1.45 if pair else 1.05
         w.box(mesh, "blk_granite", u - half, u + half, -.2, step, 0, .62, "flrt")
         K.nosings(m, w, u - half, u + half, [(.62, step)])
-    style, half, y = K.pick(b, "leaf", "panel4", "panel6", "half9"), .77 if pair else .46, .03 + step
-    glazed = Clear(m)
-    for y0, y1 in ((2.2, 2.6), (.95, 2.05)) if style == "half9" else ((2.2, 2.6),):
-        glazed = seen_through(mesh, ctx, w, u - half + .02, u + half - .02, y + y0, y + y1)
-    q = K.door(glazed, w, u, y, width=.76 if pair else .92, leaves=2 if pair else 1, style=style, glass="gw_clear", mat=leaf, frame_mat="kit_white",
-               transom=.42, bars=None, slot=True, hinged=True, kick=True, far=far)
+    style, y = K.pick(b, "leaf", "panel4", "panel6", "half9"), .03 + step
+    q = glass_door(mesh, ctx, w, u, y, .76 if pair else .92, leaves=2 if pair else 1, style=style, mat=leaf, transom=.42, bars=None, slot=True, hinged=True, kick=True)
     top = K.door_case(m, w, q, shape, "trim_stone", width=case, far=far)
     text = b.tags.get("addr:housenumber", "")
     if number and text.isdigit():
@@ -295,12 +291,38 @@ def pane(mesh, w, u0, u1, y0, y1, kind="two", top=None):
     return K.Rect(u0 + fx, u1 - fx, y0 + fy, y1 - fy, fx, fy, band, 0, (across, up))
 
 
-def seen_through(mesh, ctx, w, u0, u1, y0, y1, on=16.6, off=24.5, mat="lit_warm"):
-    """The hall behind the glass of a door: a pane just in front of the wall, lit in the evening. Returns the
-    tier to draw the door on."""
-    pane(mesh, w.out(.012), u0, u1, y0, y1, "sheet")
-    K.glow(ctx, w, K.Rect(u0, u1, y0, y1), o=.02, mat=mat, on=on, off=off)
-    return Clear(mesh.close)
+def glass_door(mesh, ctx, w, u, y, width, height=2.13, leaves=1, style="half9", mat="kit_oak", frame_mat="kit_white", transom=0.0, side=0.0, jamb=.055,
+               behind=True, on=16.6, off=24.5, lit="lit_warm", **kw):
+    """K.door() with the hall seen through its glass: one pane behind the whole door, lit in the evening, the
+    close door without glass in front of it, and a plain copy for the distance with the same openings.
+    behind=False: the wall there is glass already."""
+    q = K.door(Clear(mesh.close), w, u, y, width=width, height=height, leaves=leaves, style=style, mat=mat, frame_mat=frame_mat, glass="gw_clear", transom=transom,
+               side=side, jamb=jamb, **kw)
+    W = width * leaves + (.006 if leaves > 1 else 0)
+    u0, u1, y1 = u - W / 2, u + W / 2, y + height
+    lights, panes = [], []
+    if transom:
+        lights.append(K.Rect(u0, u1, y1 + jamb, y1 + jamb + transom))
+    if side:
+        foot = y + (.2 if style in ("alum", "entrance", "glazed", "french", "frameless") else .72)
+        lights += [K.Rect(a, a + side, foot, q.y1 - jamb) for a in (u0 - jamb - side, u1 + jamb)]
+    stile, rows = K.LEAVES[style] if isinstance(style, str) else style
+    s = (height - .015) / 2.13
+    for a, b, _, what in rows:
+        if what in ("glass", "vision"):
+            for k in range(leaves):
+                x0 = u0 + k * (width + .006) + .003
+                x1 = x0 + width - .006
+                in_ = stile if what == "glass" else (x1 - x0) / 2 - .12
+                panes.append(K.Rect(x0 + in_, x1 - in_, y + .012 + a * s, y + .012 + b * s))
+    if behind:
+        seen = lights + panes
+        r = K.Rect(min(p.u0 for p in seen), max(p.u1 for p in seen), min(p.y0 for p in seen), max(p.y1 for p in seen))
+        pane(mesh, w.out(.012), r.u0, r.u1, r.y0, r.y1, "sheet")
+        K.glow(ctx, w, r, o=.02, mat=lit, on=on, off=off)
+    sheet(mesh.detail, mat, w.out(.014).part(u0 - .03, u1 + .03), y, y1 + .03, [K.Rect(p.u0 - u0 + .03, p.u1 - u0 + .03, p.y0, p.y1) for p in panes])
+    sheet(mesh.detail, frame_mat, w.out(.05).part(q.u0, q.u1), y, q.y1, [K.Rect(p.u0 - q.u0, p.u1 - q.u0, p.y0, p.y1) for p in lights + [K.Rect(u0, u1, y - .01, y1)]])
+    return q
 
 
 # ---- houses drawn from the ground up ---------------------------------------------------------------
@@ -722,8 +744,8 @@ def lenox_door(h, v, ctx, u):
     """The level entrance in the north wing: a pair of glazed leaves under a small gabled hood."""
     mesh, w, i = h.mesh, h.walls[16], 16
     m, far, board = mesh.close, mesh.detail, "gw_board"
-    q = K.door(seen_through(mesh, ctx, w, u - 1.22, u + 1.22, .72, 2.66), w, u, .02, width=.86, height=2.13, leaves=2, glass="gw_clear", style="half", mat="kit_oak", frame_mat="gw_trim_paint", transom=.45, bars=(2, 4), side=.3,
-               handle="lever", metal="kit_brass", kick=True, hinged=True, closed_by=True, far=far)
+    q = glass_door(mesh, ctx, w, u, .02, .86, leaves=2, style="half", mat="kit_oak", frame_mat="gw_trim_paint", transom=.45, bars=(2, 4), side=.3,
+                   handle="lever", metal="kit_brass", kick=True, hinged=True, closed_by=True)
     G.door_note(v, h.info[i], w.at(u), .9, 0.0, 2.2, "big")
     for u0, u1 in ((q.u0 - .16, q.u0), (q.u1, q.u1 + .16)):
         w.box(m, board, u0, u1, 0, q.y1 + .16, 0, .06, "flr")
@@ -788,7 +810,7 @@ def lenox_porch(h, v, ctx, span):
     rail([(a + .09, .1), (a + .09, D - .16)])
     rail([(e - .09, .1), (e - .09, D - .16)])
     u = (a + e) / 2
-    q = K.door(seen_through(mesh, ctx, w, u - .42, u + .42, Y + .92, Y + 1.98, off=22.0), w, u, Y, width=.92, height=2.05, style="half9", glass="gw_clear", mat="kit_green", frame_mat=paint, hinged=True, kick=True, sill_mat="kit_oak", far=far)
+    q = glass_door(mesh, ctx, w, u, Y, .92, 2.05, style="half9", mat="kit_green", frame_mat=paint, off=22.0, hinged=True, kick=True, sill_mat="kit_oak")
     K.door_case(m, w, q, "plain", board, width=.11, d=.035)
     lamp(m, ctx, w, u + .85, 2.2)
 
@@ -920,7 +942,7 @@ def cottage_door(h, v, ctx, u, stone):
     w.box(mesh, "gw_puddingstone", u - .85, u + .85, -.2, .17, D, D + .34, "flrt")
     K.nosings(m, w, u - half, u + half, [(D, Y)], "gw_puddingstone")
     K.nosings(m, w, u - .85, u + .85, [(D + .34, .17)], "gw_puddingstone")
-    q = K.door(seen_through(mesh, ctx, w, u - .45, u + .45, Y + .92, Y + 2.02), w, u, Y, width=1.0, height=2.08, style="half9", glass="gw_clear", mat="kit_green", frame_mat=paint, hinged=True, kick=True, slot=True, sill_mat="kit_oak", far=far)
+    q = glass_door(mesh, ctx, w, u, Y, 1.0, 2.08, style="half9", mat="kit_green", frame_mat=paint, hinged=True, kick=True, slot=True, sill_mat="kit_oak")
     G.door_note(v, h.info[i], w.at(u), .5, Y, Y + 2.08, "row")
     K.window(m, w, q, None, sill_mat=None, head_kind="flat", head_mat="gw_puddingstone", head_h=.3, head_d=.035, effort=2)
     K.door_case(m, w, q, "plain", paint, width=.1, d=.05)
@@ -1102,7 +1124,7 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
     # the door: one flush leaf in its bay of the bank, the next pane its sidelight
     w, u0 = ws[0], banks[0][0] + door_bay * BAY
     u = u0 + BAY / 2
-    q = K.door(seen_through(mesh, ctx, w, u - .49, u + .49, 2.2, 2.46), w, u, .06, width=.98, height=2.13, style="flush", glass="gw_clear", mat="kit_door_red", frame_mat=beam, jamb=.07, transom=.2, handle="lever", metal="kit_steel", hinged=False, kick=False, far=far)
+    q = glass_door(mesh, ctx, w, u, .06, .98, style="flush", mat="kit_door_red", frame_mat=beam, jamb=.07, transom=.2, handle="lever", metal="kit_steel", hinged=False)
     G.door_note(v, h.info[0], w.at(u), .49, 0.0, 2.2, "small")
     w.box(m, "gw_gravel", u - .75, u + .75, -.05, .05, 0, .28, "flrt")
     K.numerals(m, w, u0 + BAY + .3, top + .12, "150", h=.13, mat="kit_plate", o=.075)
@@ -1207,8 +1229,8 @@ def shops(mesh, v, ctx, exclude, rng):
 def shop_door(h, v, ctx, k, w, i, u, width, frame, style, head):
     """A glazed shop door with a light over it, its handle, closer, kick plate and a letter slot."""
     m, far = h.mesh.close, h.mesh.detail
-    q = K.door(Clear(m), w, u, .02, width=width, height=2.2, style=style, glass="gw_clear", mat=frame if style == "alum" else "kit_oak", frame_mat=frame, transom=head - 2.32, handle="pull" if style == "alum" else "lever",
-               metal="kit_steel" if frame != "kit_bronze" else "kit_brass", hinged=True, kick=True, closed_by=True, slot=k in (2, 4), hand="l" if k % 2 else "r", far=far)
+    q = glass_door(h.mesh, ctx, w, u, .02, width, 2.2, style=style, behind=False, mat=frame if style == "alum" else "kit_oak", frame_mat=frame, transom=head - 2.32, handle="pull" if style == "alum" else "lever",
+               metal="kit_steel" if frame != "kit_bronze" else "kit_brass", hinged=True, kick=True, closed_by=True, slot=k in (2, 4), hand="l" if k % 2 else "r")
     G.door_note(v, h.info[i], w.at(u), width / 2, 0.0, 2.2, "small")
     w.box(m, "blk_granite", max(0.0, q.u0 - .05), min(w.L, q.u1 + .05), -.05, .02, 0, .16, "ft")
 
