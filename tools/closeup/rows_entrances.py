@@ -34,10 +34,14 @@ HALF, CHEEK = 0.70, 0.20                        # half the clear width of a flig
 JAMB = 0.055                                    # the door frame, as K.door() draws it
 # Built as rows of 7 m houses, but one house each: which window bay keeps the door.
 ONE_DOOR = {"way/495570628": 6, "way/697017063": 2, "way/29631663": None, "way/822626746": None}
+# Houses the survey and the map give to an institution, though nothing in their tags says so.
+SCHOOLS = {"way/495570628", "way/697017063", "way/29631663", "way/822626746"}
 # At grade behind the building line: no steps, no hood.
 AT_GRADE = {"way/495570628", "way/836247399"}
-# Double houses of one design (143 and 145, 121 and 125 Bay State Road): the second takes the first's choices.
-TWIN = {"way/1006629899": "way/1006629898", "relation/9685870": "relation/9685869"}
+# Double houses of one design and year (143 and 145, 121 and 125 Bay State Road): both take the choices of one
+# seed, and the same idiom, kind of surround and paint. (That they are pairs is READ; the form of the door is not.)
+TWIN = {"way/1006629898": ("way/1006629898", "federal", "case", "row_door_black"), "way/1006629899": ("way/1006629898", "federal", "case", "row_door_black"),
+        "relation/9685869": ("relation/9685869", "classical", "case", "row_door_black"), "relation/9685870": ("relation/9685869", "classical", "case", "row_door_black")}
 
 # Rows built in one go, whose houses share the pattern of their doors, and the idiom it is taken from. Colours,
 # ironwork, lamps and numbers stay each house's own.
@@ -107,9 +111,10 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
     q.w = K.Wall(e["a"], e["b"], tops=True)
     q.L, unit = e["L"], e["L"] / nwin
     q.unit, q.ys, q.bands, q.mat = unit, ys, bands, mat
-    q.R = R = random.Random(G.h32("%s|entrance|%d" % (TWIN.get(ref, ref), hs["u0"])))
+    seed, idiom, q.set, q.paint = TWIN.get(ref) or (ref, None, hs["kind"], hs["leaf"])
+    q.R = R = random.Random(G.h32("%s|entrance|%d" % (seed, hs["u0"])))
     q.r2 = random.Random(G.h32("%s|entrance2|%d" % (v.key, hs["u0"])))        # for what twins need not share
-    q.idiom = rs.get("idiom") or ("classical" if v.style == "rowlime" else "italianate")
+    q.idiom = idiom or rs.get("idiom") or ("classical" if v.style == "rowlime" else "italianate")
     q.span = (hs["u0"] * unit, (hs["u0"] + hs["n"]) * unit)
     q.u = None
     q.ra = 0.0
@@ -127,7 +132,7 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
         u += min(max(1.22 - unit / 2, 0.0), .30) * (1 if du == hs["u0"] else -1)
     left = _room(e, houses, bands, nwin, unit, u, du, -1, shop)
     right = _room(e, houses, bands, nwin, unit, u, du, 1, shop)
-    q.u, q.du, q.room = u, du, min(left, right)
+    q.u, q.du, q.room, q.rooms = u, du, min(left, right), (left, right)
     # how many steps: as many as the ground in front of the door has room for
     free = G.rows_clear([q.w.at(u + s) for s in (-.6, 0, .6)], q.w.n, far=3.0)
     most = min(7, hs["steps"] or 7, max(1, int((ys[1] - SILL + .02) / RISER)))
@@ -198,9 +203,9 @@ STOOPS = {"row_trim_lime": "blk_granite", "row_trim_475": "row_trim_475", "row_t
 
 def _choose(q):
     """Which of the variants this house has."""
-    R, v, hs = q.R, q.v, q.hs
+    R, v = q.R, q.v
     cases, hoods = KINDS[q.idiom]
-    q.kind = "arch" if hs["kind"] == "arch" else R.choice(hoods if hs["kind"] == "hood" else cases)
+    q.kind = "arch" if q.set == "arch" else R.choice(hoods if q.set == "hood" else cases)
     if (q.ref in AT_GRADE and q.ref != "way/495570628") or q.shop:
         q.kind = "flat"
     elif q.ref == "way/495570628":
@@ -219,7 +224,7 @@ def _choose(q):
     if q.ref == "way/836247399":
         q.pair, q.leaf, q.bars = False, "panel4", None
     colour = {"door": R.choice(("kit_oak", "rows_entrances_walnut", "rows_entrances_blue")), "row_door_black": "row_door_black",
-              "row_door_green": "row_door_green", "row_door_red": "row_door_red"}.get(hs["leaf"], "row_door_black")
+              "row_door_green": "row_door_green", "row_door_red": "row_door_red"}.get(q.paint, "row_door_black")
     if q.idiom in ("queen", "jacobethan") and R.random() < .6 or q.pair and R.random() < .4:
         colour = R.choice(("kit_oak", "rows_entrances_walnut"))              # varnished, not painted
     q.colour = colour
@@ -233,7 +238,7 @@ def _choose(q):
     q.rail_low, q.rail_pitch, q.scroll = R.random() < .5, R.choice((.19, .22, .25)), R.random() < .25
     q.fit = None                                             # a seed for the sizes that a whole row shares
     _pattern(q)
-    q.school = v.use not in ("cosy", "none")                 # a hall or an office: an entry panel, not a bell
+    q.school = v.use not in ("cosy", "none") or q.ref in SCHOOLS               # a hall or an office: an entry panel, not a bell
 
 
 def _group(q):
@@ -538,7 +543,7 @@ def _door(mesh, ctx, q):
             _lid(w, close, "rows_entrances_mat", q.u - a, q.u + a, r.y0 + .008, -q.deep + .12, -.03)
     # the hall light behind the glass over the door, and behind the door's own: in panes under 0.57 m,
     # which burn as lamps do, not one window in two
-    if R.random() < .85:
+    if R.random() < .85 or q.school:
         on, off = 16.2 + R.random() * .8, R.choice((24.5, 26.0, 30.5, 30.5))
         mat = R.choice(("lit_warm", "lit_warm", "lit_soft"))
         g = []
@@ -666,9 +671,10 @@ def _surround(m, q, e, less):
         n = 7
         c = (y1 - y0) / n
         for p, t in ((a, r.u0), (r.u1, b)):
-            w.box(m, mat, p + .05, t, y0, y1, 0, d * .62, "flr" if e else "f")
+            x = .05 if p < q.u else 0                                                                # (the shaft meets the opening on both sides)
+            w.box(m, mat, p + x, t - .05 + x, y0, y1, 0, d * .62, "flr" if e else "f")
             for i in range(0, n, 2) if e else ():
-                w.box(m, mat, p, t + (0 if p < q.u else 0), y0 + i * c + .008, y0 + (i + 1) * c - .008, 0, d, "flrtb")
+                w.box(m, mat, p, t, y0 + i * c + .008, y0 + (i + 1) * c - .008, 0, d, "flrtb")
         if not e:
             for p, t in ((a, r.u0), (r.u1, b)):
                 for i in range(0, n, 2):
@@ -767,50 +773,65 @@ def _bead(m, w, r, mat, o, width=.022, h=.012):
 # ---- lamps, numbers and what else hangs beside a door --------------------------------------------
 
 def _lamps(mesh, ctx, q):
-    """An iron lantern: under a hood, or beside the door; none on a third of the plain cases."""
+    """A lamp for every door: a lantern under the hood or in the crown of the arch, on the wall beside
+    the case where a window or the party line leaves room for one, or else a drum in the head of the
+    doorway (which some of the others have too)."""
     w, r, R, m = q.w, q.r, q.R, mesh.close
     hours, sides = (16.2, 30.5), 4 if q.r2.random() < .5 else 6
     if q.kind in ("slab", "gable", "copper"):
         yt = r.y1 + q.jw * (.8 if q.kind == "slab" else .85) + (.30 if q.kind == "slab" else .10)
-        o, y = .33, yt - .36
-        w.box(m, "kit_black", q.u - .045, q.u + .045, yt - .015, yt, o - .045, o + .045, "flr")
-        w.box(m, "kit_black", q.u - .006, q.u + .006, y + .17, yt, o - .006, o + .006, "flr")
-        _lantern_body(m, w, q.u, y, o, sides)
-        _shine(ctx, w, q.u, y, o, hours, sides)
+        _pendant(ctx, m, w, q.u, yt, .33, .19, hours, sides)
         return
     if q.shop:                                                               # over the door, on its panel
         y0, y1 = r.y1 + q.jw + .30, q.ys[1] - .28
         if y1 - y0 > .5:
             _wall_lamp(ctx, m, w.out(.05), q.u, (y0 + y1) / 2 + .06, hours, sides)
+            return
+    elif q.kind == "arch" and (R.random() < .6 or q.half + .25 > max(q.rooms)):
+        _pendant(ctx, m, w, q.u, r.y1 + q.rise, -q.deep * .5, .16, hours, sides, .066, .17)
         return
-    if q.kind != "arch" and R.random() < .34 and q.ref != "way/495570628":
-        return
-    y = max(q.floor + 1.95, q.y0 + 2.1)
-    u, both = q.half + .13, R.random() < .3 or q.ref == "way/495570628"
-    if q.kind == "arch":
-        u += .02
-    if u + .12 > q.room and not q.shop:
-        return
-    side = 1 if q.du == q.hs["u0"] else -1                                   # away from the party line and its pipe
-    for s in (-1, 1) if both else (side,):
-        _wall_lamp(ctx, m, w, q.u + s * u, y, hours, sides)
+    elif q.kind == "arch" or R.random() < .78:
+        y = max(q.floor + 1.95, q.y0 + 2.1)
+        first = 1 if q.du == q.hs["u0"] else -1                              # away from the party line and its pipe
+        for rad, tall in ((.082, .21), (.062, .18)):                         # a smaller one where the wall is narrow
+            u = q.half + rad + .05
+            fits = [s for s in (first, -first) if u + rad * 1.2 + .02 <= q.rooms[s > 0]]
+            if fits:
+                both = len(fits) == 2 and (R.random() < .3 or q.ref == "way/495570628")
+                for s in fits if both else fits[:1]:
+                    _wall_lamp(ctx, m, w, q.u + s * u, y, hours, sides, rad, tall)
+                return
+    y, o = r.y1 + q.rise, -q.deep * .5
+    K.lathe(m, w, (q.u, y - .022, o), [(.088, 0), (.088, .022)], "kit_black", sides=6, turn=30, caps=False)
+    K.lathe(m, w, (q.u, y - .115, o), [(0, 0), (.055, 0), (.074, .093)], "kit_lamp", sides=6, turn=30, caps=False)
+    _shine(ctx, w, q.u, y - .068, o, hours, 6, .066, .08)
 
 
-def _wall_lamp(ctx, m, w, u, y, hours, sides):
+def _pendant(ctx, m, w, u, yt, o, drop, hours, sides, r=.082, g=.21):
+    """A lantern on a rod from the ceiling at yt, `drop` metres down to its cap."""
+    y = yt - drop - g / 2 - .065
+    w.box(m, "kit_black", u - .045, u + .045, yt - .015, yt, o - .045, o + .045, "flr")
+    w.box(m, "kit_black", u - .006, u + .006, y + g / 2 + .065, yt, o - .006, o + .006, "flr")
+    _lantern_body(m, w, u, y, o, sides, r, g)
+    _shine(ctx, w, u, y, o, hours, sides, r, g)
+
+
+def _wall_lamp(ctx, m, w, u, y, hours, sides, r=.082, g=.21):
     """A lantern standing on an iron arm."""
-    o, y0 = .175, y - .105
+    o, y0 = r * 1.2 + .077, y - g / 2
     w.box(m, "kit_black", u - .035, u + .035, y0 - .15, y0 + .09, 0, .014, "flrb")
     K.tube(m, w, [(u, y0 + .03, .012), (u, y0 - .08, o * .45), (u, y0 - .09, o * .85), (u, y0 - .03, o)], K.flat_section(.018, .014), "kit_black", caps=False)
-    _lantern_body(m, w, u, y, o, sides)
-    _shine(ctx, w, u, y, o, hours, sides)
+    _lantern_body(m, w, u, y, o, sides, r, g)
+    _shine(ctx, w, u, y, o, hours, sides, r, g)
 
 
 def _lantern_body(m, w, u, y, o, sides=6, r=.082, g=.21):
-    """The glass of a lantern, its upright bars, cap and foot; a pane faces the street. y: the middle."""
-    y0, y1, turn, iron = y - g / 2, y + g / 2, 180 / sides, "kit_black"
-    K.lathe(m, w, (u, y0, o), [(r, 0), (r, g)], "kit_lamp", sides=sides, turn=turn, back=True, caps=False)
-    K.lathe(m, w, (u, y1, o), [(r * .9, 0), (r * 1.2, 0), (r * 1.16, .018), (0, .085)], iron, sides=sides, turn=turn, back=True)
-    K.lathe(m, w, (u, y0 - .035, o), [(0, 0), (r * 1.06, .035)], iron, sides=sides, turn=turn, back=True, caps=False)
+    """The glass of a lantern, its upright bars, cap and foot; a pane faces the street. y: the middle.
+    The side of a square one that faces the wall is left out; of six, all but one show along the wall."""
+    y0, y1, turn, iron, back = y - g / 2, y + g / 2, 180 / sides, "kit_black", sides > 4
+    K.lathe(m, w, (u, y0, o), [(r, 0), (r, g)], "kit_lamp", sides=sides, turn=turn, back=back, caps=False)
+    K.lathe(m, w, (u, y1, o), [(r * .9, 0), (r * 1.2, 0), (r * 1.16, .018), (0, .085)], iron, sides=sides, turn=turn, back=back)
+    K.lathe(m, w, (u, y0 - .035, o), [(0, 0), (r * 1.06, .035)], iron, sides=sides, turn=turn, back=back, caps=False)
     for k in range(sides):                                                   # a bar on every corner the street sees
         a = math.radians(turn + 360 * k / sides)
         if math.cos(a) < -.6:
@@ -950,10 +971,9 @@ def _stick(w, m, mat, u, o, y0, y1, k=.008, back=True):
 
 
 def _tip(w, m, mat, u, o, y, h=.075, k=.017):
-    """A spear point (3 triangles)."""
+    """A spear point (2 triangles; like the pickets, it has no back)."""
     w.face(m, mat, [(u - k, y, o - .008), (u, y - .012, o + .012), (u, y + h, o)])
     w.face(m, mat, [(u, y - .012, o + .012), (u + k, y, o - .008), (u, y + h, o)])
-    w.face(m, mat, [(u + k, y, o - .008), (u - k, y, o - .008), (u, y + h, o)])
 
 
 def _ball(w, m, mat, u, y, o, r=.032):
