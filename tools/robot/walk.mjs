@@ -5,6 +5,7 @@
 //   line:-3,4:7:walk    line 7 of the 50 m square (-3, 4)
 //   ram:tree:55:2:walk  straight at tree 55, then round it
 //   door:17:walk        from the street to door 17
+//   platform:3           from the street onto platform 3
 //   wander:41:mix       aimless, from starting point 41
 //   bike:9:3            get on parked bike 9 from the third side, and off again
 // The id and the seed fix everything, so --replay <id> does the same walk again.
@@ -69,7 +70,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const hits = { drawn: -1 };
   /** One frame, as src/main.js runs it; then the checks. Returns the distance moved. */
   function tick() {
-    const x0 = pos.x, z0 = pos.z, state = p.rideState, g0 = w.groundY(x0, z0);
+    const x0 = pos.x, z0 = pos.z, state = p.rideState, mounting = state !== 0 && state !== 3, g0 = w.groundY(x0, z0);
     p.update(dt);
     obst.pushOut(pos.x, pos.z, p.radius, push, obst.KIND.player);
     if (push.hit >= 0) p.displace(push.x - pos.x, push.z - pos.z);
@@ -81,19 +82,21 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(state === 1 && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
+    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
     D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= 0.45 && D.lo[i] < 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
-    // (getting on a bike that stands in a hoop goes through the hoop)
-    if (hits.drawn >= 0 && !(state === 1 && D.names[D.src[hits.drawn]] === 'bike hoop')) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
+    // (getting on or off a bike that stands in a hoop goes through the hoop)
+    if (hits.drawn >= 0 && !(mounting && D.names[D.src[hits.drawn]] === 'bike hoop')) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
     const g = w.groundY(x, z) - g0;
     if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
     return d;
   }
   /** shaking on the spot: a lot of way, no progress, over one second with the same key held */
+  let ringLook = 0;
   function jitter() {
+    if (Math.abs(wrap(look - ringLook)) > 0.12) { ringLook = look; ringK = 0; ring.fill(NaN); } // turning about is not shaking
     ring[ringK * 2] = pos.x; ring[ringK * 2 + 1] = pos.z; ringK = (ringK + 1) % N;
     if (ringK !== 0 || Number.isNaN(ring[N * 2 - 1])) return false;
     let way = 0; for (let i = 1; i < N; i++) way += hyp(ring[i * 2] - ring[i * 2 - 2], ring[i * 2 + 1] - ring[i * 2 - 1]);
@@ -140,12 +143,41 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
       if (sideT <= 0 && still > 0.4 && m < fast() * dt * 0.35) { side = flip * (still > 1.6 ? 1.9 : 1.1); flip = -flip; sideT = still > 1.6 ? 0.8 : 0.5; }
       if (still >= 3.5) {
         const x = pos.x, z = pos.z;
-        const free = lean || i > 90 ? escape() : true;
-        if (must && free) find('stuck', x, z, { much: best, touch: blockerAt(w, x, z), osm: blockerAt(w, x, z, true), dir: Math.atan2(-(tx - x), -(tz - z)) * 180 / Math.PI });
+        if (!must) return false;
+        // a person looks round for the way: is there one?
+        const way = lean ? null : detour(tx, tz);
+        if (way) {
+          let ok2 = true; for (let k = 0; k < way.length && ok2; k += 2) ok2 = goto(way[k], way[k + 1], 0.35, false);
+          if (ok2 || hyp(tx - pos.x, tz - pos.z) < 1) return true;
+        }
+        const car = obst.blocked(x, z, R + 0.3, obst.KIND.player) >= 0;
+        if (way || escape()) find('stuck', x, z, { much: best, touch: car ? 'parked car' : blockerAt(w, x, z), osm: car ? null : blockerAt(w, x, z, true), dir: Math.atan2(-(tx - x), -(tz - z)) * 180 / Math.PI });
         return false;
       }
     }
     return false;
+  }
+
+  /** The way round on the reach grid, parked cars and high edges included, within 15 m: waypoints or null. */
+  function detour(tx, tz, reachM = 15) {
+    const { W, free } = reach, B = w.bounds, C = (x, z) => Math.floor((z - B.minZ) / RES) * W + Math.floor((x - B.minX) / RES), X = (k) => B.minX + (k % W + 0.5) * RES, Z = (k) => B.minZ + (Math.floor(k / W) + 0.5) * RES;
+    let s = C(pos.x, pos.z); if (free[s] !== 2) { s = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1].map((o) => s + o).find((k) => free[k] === 2) ?? -1; if (s < 0) return null; }
+    const goal = C(tx, tz), x0 = pos.x, z0 = pos.z, from = new Map([[s, -1]]), q = [s]; let end = -1;
+    const far = Math.max(reachM, hyp(tx - x0, tz - z0) + 6);
+    for (let h = 0; h < q.length && h < reachM * 5000; h++) {
+      const k = q[h]; if (k === goal || hyp(X(k) - tx, Z(k) - tz) < 0.4) { end = k; break; }
+      for (const o of [1, -1, W, -W]) {
+        const c = k + o; if (free[c] !== 2 || from.has(c)) continue;
+        const x = X(c), z = Z(c); if (hyp(x - x0, z - z0) > far || obst.blocked(x, z, R + 0.03, obst.KIND.player) >= 0) continue;
+        const y = w.groundY(x, z); if (y - w.groundY(X(k), Z(k)) > w.STEP_UP) continue;
+        if (y > 0.3 && [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => w.groundY(x + a, z + b) < y - w.STEP_UP)) continue; // not along the very edge
+        from.set(c, k); q.push(c);
+      }
+    }
+    if (end < 0) return null;
+    const cells = []; for (let k = end; k !== -1; k = from.get(k)) cells.push(k); cells.reverse();
+    const out = []; cells.forEach((k, i) => { if (i % 3 === 2 || i === cells.length - 1) out.push(X(k), Z(k)); });
+    return out;
   }
 
   const WN = w.net.walk.nodes;
@@ -157,11 +189,25 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     post: [...w.signals.pedHeads.map((h) => ({ x: h.x, z: h.z, r: 0.15 })), ...w.signals.heads.map((h) => ({ x: h.poleX, z: h.poleZ, r: 0.2 }))],
   });
 
+  const mid = { x: 0, z: 0 }, pl0 = (pl) => w.places.platformPoint(w.places.platforms.indexOf(pl), (pl.s0 + pl.s1) / 2, 1, mid);
   const RUN = {
     edge(id, [k, way, g]) {
       const e = w.net.walk.edges[k], a = WN[way === 'b' ? e.b : e.a], b = WN[way === 'b' ? e.a : e.b];
       if (!reach.near(a.x, a.z, 0.5) || !begin(id, a.x, a.z, yawTo(a.x, a.z, b.x, b.z), g)) return;
-      goto(b.x, b.z);
+      goto(b.x, b.z, 0.45, reach.near(b.x, b.z, 0.35)); // (a path that ends inside a building ends at its door)
+    },
+    platform(id, [k]) { // from the street onto the platform, by its ramp or its kerb step
+      const pl = w.places.platforms[k], P = { x: 0, z: 0 }, st = w.layout.stops[pl.stop];
+      let spot = null; for (const lat of [st.width * 0.4, st.width * 0.3, st.width * 0.55]) for (const ds of [0, 4, -4, 8, -8, 12, -12]) { w.places.platformPoint(+k, (pl.s0 + pl.s1) / 2 + ds, lat, P); if (!spot && reach.at(P.x, P.z) === 2) spot = { x: P.x, z: P.z }; }
+      const from = WN.filter((n) => hyp(n.x - pl0(pl).x, n.z - pl0(pl).z) < 70 && reach.at(n.x, n.z) === 2 && w.groundY(n.x, n.z) < 0.05).sort((a, b) => hyp(a.x - spot?.x, a.z - spot?.z) - hyp(b.x - spot?.x, b.z - spot?.z));
+      for (const n of spot ? from.slice(0, 12) : []) {
+        if (!begin(id, n.x, n.z, 0, 'walk')) continue;
+        const way = detour(spot.x, spot.z, 90); if (!way) continue;
+        let ok = true; for (let q = 0; q < way.length && ok; q += 2) ok = goto(way[q], way[q + 1], 0.35, false);
+        const here = {}; w.places.platformAt(pos.x, pos.z, here);
+        if (ok || (here.inside && w.groundY(pos.x, pos.z) > st.height * 0.9)) return; // up there; the way along it may be narrow
+      }
+      const m = spot ?? P; find('platform out of reach', m.x, m.z, { touch: `${pl.id} ${pl.side > 0 ? 'outbound' : 'inbound'}`, step: 0 });
     },
     hug(id, [k, way, g]) {
       const e = edges[k], L = hyp(e.bx - e.ax, e.bz - e.az), nx = -(e.bz - e.az) / L, nz = (e.bx - e.ax) / L, f = way === '1' ? 1 : -1;

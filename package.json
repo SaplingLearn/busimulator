@@ -12,7 +12,8 @@
     "ground:patch": "node tools/patch_ground.mjs",
     "roadnet": "node tools/bake_roadnet.mjs",
     "collision": "node tools/bake_collision.mjs",
-    "test": "node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5"
+    "test": "node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5 && node tools/robot.mjs --check",
+    "robot": "node tools/robot.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

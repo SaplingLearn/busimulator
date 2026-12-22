@@ -14,6 +14,7 @@ export const KINDS = {
   'slipped through': [96, 'Slipped through a wall', 'the player crossed a wall of the collision world'],
   'walks on air': [94, 'No floor', 'the player stands over the open rail cut'],
   'bike inside a wall': [93, 'Bike inside a wall', 'getting on puts the player into a wall'],
+  'platform out of reach': [78, 'Platform out of reach', 'no way on foot from the street onto the platform'],
   'path blocked': [80, 'Path blocked', 'a mapped path or sidewalk with no way 0.6 m wide, within 3 m either side'],
   'door out of reach': [72, 'Door out of reach', 'a drawn door nobody can stand in front of'],
   'invisible wall': [70, 'Invisible wall', 'the player is stopped and nothing is drawn there'],
@@ -36,7 +37,7 @@ export function join(all, w) {
   const out = [], by = new Map();
   all.sort((a, b) => (KINDS[b.kind]?.[0] ?? 0) - (KINDS[a.kind]?.[0] ?? 0) || b.n - a.n || a.x - b.x || a.z - b.z);
   for (const f of all) {
-    const r = REACH[f.kind] ?? 2, g = f.kind + (f.kind === 'walk-through' ? f.touch : ''), c = 4;
+    const r = f.kind === 'walk-through' && f.touch === 'building' ? 12 : REACH[f.kind] ?? 2, g = f.kind + (f.kind === 'walk-through' ? f.touch : ''), c = 4;
     let m = by.get(g); if (!m) by.set(g, (m = new Map()));
     let hit = null; const i0 = Math.floor(f.x / c), j0 = Math.floor(f.z / c), n = Math.ceil(r / c);
     for (let i = -n; i <= n && !hit; i++) for (let j = -n; j <= n && !hit; j++) for (const o of m.get(`${i0 + i},${j0 + j}`) ?? []) if (Math.hypot(o.x - f.x, o.z - f.z) <= r) { hit = o; break; }

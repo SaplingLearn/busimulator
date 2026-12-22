@@ -1,1 +1,7 @@
-[]
+[
+  {"kind": "high step", "near": "platform", "why": "the kerb of a platform: 0.22 m is the height the survey gives for the low platforms, and the sides of the higher platforms' ramps pass through 0.20 to 0.25 m; the player's limit is 0.25 m (STEP_UP in src/player.js)"},
+  {"kind": "edge", "near": "platform", "why": "the edge of a 0.44 m platform: one can hop down to the track but not climb up; the way up is the ramp, which the robot walks (platform:<n>)"},
+  {"kind": "invisible wall", "touch": "top of the tunnel ramp", "why": "the tracks go down 6 m into the tunnel here and the player's ground does not follow them; stopped at the top of the ramp instead of walking on air (src/street-solids.js)"},
+  {"kind": "stuck", "near": "platform", "why": "a mapped path that runs along or across a platform and its fence; the platform itself is reached by its ramp"},
+  {"kind": "walk-through", "touch": "station", "near": "platform", "why": "a name board at head height, a hand's breadth in front of the fence that stops the player"}
+]

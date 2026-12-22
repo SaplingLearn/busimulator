@@ -148,9 +148,9 @@ export function waterEdges(data) {
       const L = Math.hypot(bx - ax, bz - az); if (L < 1e-6) continue;
       const nx = (-(bz - az) / L) * h, nz = ((bx - ax) / L) * h;
       for (const s of [1, -1]) line(ax + nx * s, az + nz * s, bx + nx * s, bz + nz * s, shore);
-      for (const [cx, cz] of [[ax, az], [bx, bz]]) for (let k = 0; k < 12; k++) { // round the ends and the bends
-        const a = (k * Math.PI) / 6, b = ((k + 1) * Math.PI) / 6;
-        line(cx + Math.cos(a) * h, cz + Math.sin(a) * h, cx + Math.cos(b) * h, cz + Math.sin(b) * h, shore);
+      for (const [cx, cz] of [[ax, az], [bx, bz]]) for (let k = 0; k < 16; k++) { // round the ends and the bends
+        const a = (k * Math.PI) / 8, b = ((k + 1) * Math.PI) / 8, o = h / Math.cos(Math.PI / 16); // outside the circle all along
+        line(cx + Math.cos(a) * o, cz + Math.sin(a) * o, cx + Math.cos(b) * o, cz + Math.sin(b) * o, shore);
       }
     }
   }

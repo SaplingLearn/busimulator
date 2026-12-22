@@ -93,6 +93,11 @@ export function openReach(r, B) {
 const headingDeg = (dx, dz) => Math.atan2(-dx, -dz) * 180 / Math.PI;
 
 /** Cut-off pieces of open ground bigger than a few square metres. */
+/** Is (x, z) in the mapped water? */
+export function inWater(w, x, z) {
+  for (const poly of w.ground.areas?.water ?? []) { let c = false; for (const r of poly) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; if (c) return true; }
+  return false;
+}
 export function cutOff(w, reach) {
   const { W, H, free } = reach, B = w.bounds, out = [], stack = [];
   const seen = new Uint8Array(W * H);
@@ -108,7 +113,7 @@ export function cutOff(w, reach) {
     const bi = b % W;
     out.push({ x: B.minX + (bi + 0.5) * RES, z: B.minZ + ((b - bi) / W + 0.5) * RES, area, cells: n });
   }
-  return out;
+  return out.filter((c) => c.area >= 6 && !inWater(w, c.x, c.z)); // water, and the areaway behind a railing, are meant to be shut
 }
 
 /** (a) Stopped by nothing that is drawn: along every blocking edge, the face the player touches. */
@@ -170,7 +175,7 @@ export function corridor(w, e, solidCars, add) {
   if (at < 0) return;
   const wide = tryWidth(3);
   const s = Math.min(L, (wide < 0 ? at : wide) + r + 0.1), x = a.x + ux * s, z = a.z + uz * s;
-  add({ kind: wide < 0 ? 'path pinched' : 'path blocked', x, z, dir: headingDeg(ux, uz), size: 1, much: L, touch: blockerAt(w, x, z), osm: blockerAt(w, x, z, true), edgeKind: e.kind, how: `static: walk edge ${e.id} (${e.kind}), stopped ${s.toFixed(1)} m along ${L.toFixed(1)}` });
+  add({ kind: wide < 0 ? 'path pinched' : 'path blocked', x, z, dir: headingDeg(ux, uz), size: 1, much: L, touch: solidCars(x, z, r + 0.2) ? 'parked car' : blockerAt(w, x, z), osm: solidCars(x, z, r + 0.2) ? null : blockerAt(w, x, z, true), edgeKind: e.kind, how: `static: walk edge ${e.id} (${e.kind}), stopped ${s.toFixed(1)} m along ${L.toFixed(1)}` });
 }
 /** The name (or OSM id) of the solid nearest to a point. */
 export function blockerAt(w, x, z, osm = false) {
