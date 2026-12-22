@@ -277,7 +277,7 @@ function trouble(x, z, T) {
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
   const lane = lanes.near(x, z);
   if (lane.d < 0.2) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
-  if (inOutline(x, z)) return 'in a building';
+  if ([[0, 0], [T.wall, 0], [-T.wall, 0], [0, T.wall], [0, -T.wall]].some(([a, b]) => inOutline(x + a, z + b))) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
     if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
     return 'in a building';
