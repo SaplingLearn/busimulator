@@ -594,15 +594,16 @@ def _surround(m, q, e, less):
             if not e:
                 w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr")
                 continue
-            w.box(m, mat, p - .015, t, y0, y0 + .24, 0, d + .025, "flrt")                          # plinth
+            lo, hi = (1, 0) if p < q.u else (0, 1)                                                   # (what stands out does so away from the opening)
+            w.box(m, mat, p - .015 * lo, t + .015 * hi, y0, y0 + .24, 0, d + .025, "flrt")           # plinth
             K.sweep(m, w.returns(p, t, d), [(.022, 0), (.022, .02), (.004, .05)], mat, y0 + .24, ends=False)
             w.box(m, mat, p, t, y0 + .24, y1 - .15, 0, d, "flr")
             c = K.Rect(p + jw * .2, t - jw * .2, y0 + .42, y1 - .30)
             if q.sunk:
                 _bead(m, w, c, mat, d)
             K.sweep(m, w.returns(p, t, d), [(0, 0), (.016, .006), (.016, .024), (0, .03)], mat, y1 - .19, ends=False)   # necking
-            w.box(m, mat, p - .015, t, y1 - .10, y1 - .035, 0, d + .02, "flrb")
-            w.box(m, mat, p - .025, t, y1 - .035, y1, 0, d + .035, "flrb")
+            w.box(m, mat, p - .015 * lo, t + .015 * hi, y1 - .10, y1 - .035, 0, d + .02, "flrb")
+            w.box(m, mat, p - .025 * lo, t + .025 * hi, y1 - .035, y1, 0, d + .035, "flrb")
         a, b = a - .02, b + .02
         w.box(m, mat, a + g, b - g, y1, y1 + .30, 0, d + .01, "flrb")
         if e:
@@ -630,7 +631,8 @@ def _surround(m, q, e, less):
             w.box(m, "kit_lead", a - .045, b + .045, yt + .175, yt + .19, 0, deep + .045, "tflr")
             if k == "slab":
                 c = K.Rect(a + .12, b - .12, .1, deep - .1)                                           # a sunk panel in the soffit
-                w.face(m, "kit_soot", [(c.u0, yt - .001, c.y0), (c.u1, yt - .001, c.y0), (c.u1, yt - .001, c.y1), (c.u0, yt - .001, c.y1)])
+                ys = yt - .006                                                                       # clear of the slab's own face, from any distance
+                w.face(m, "kit_soot", [(c.u0, ys, c.y0), (c.u1, ys, c.y0), (c.u1, ys, c.y1), (c.u0, ys, c.y1)])
     elif k in ("gable", "copper"):
         _architrave(m, w, r, y0, jw * .85, d * .7, mat, e)
         yt, hw, deep = y1 + jw * .85 + .10, r.w / 2 + jw + .12, .62 - less
@@ -728,7 +730,7 @@ def _surround(m, q, e, less):
                 for i in range(n):                                                                   # rock-faced blocks
                     x = .05 if i % 2 else 0
                     p1, t1 = (p - x, t) if s < 0 else (p, t + x)
-                    w.box(m, mat, p1, t1, y0 + i * c + .006, y0 + (i + 1) * c - .006, 0, d - (.02 if i % 2 else 0), "flrt" + ("b" if i else ""))
+                    w.box(m, mat, p1, t1, y0 + i * c + .003, y0 + (i + 1) * c - .003, 0, d - (.02 if i % 2 else 0), "flrt" + ("b" if i else ""))
                 w.box(m, mat, p - (.05 if s < 0 else 0), t + (.05 if s > 0 else 0), y1 - .16, y1 - .05, 0, d + .03, "flrtb")          # impost
                 w.box(m, mat, p - (.065 if s < 0 else 0), t + (.065 if s > 0 else 0), y1 - .05, y1, 0, d + .045, "flrtb")
             else:
@@ -739,8 +741,9 @@ def _surround(m, q, e, less):
         for p, t in ((a, r.u0), (r.u1, b)):
             w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr")
             if e:
-                w.box(m, mat, p - .015, t, y0, y0 + .24, 0, d + .02, "flrt")
-                w.box(m, mat, p - .02, t, y1 - .06, y1, 0, d + .025, "flrtb")
+                lo, hi = (1, 0) if p < q.u else (0, 1)
+                w.box(m, mat, p - .015 * lo, t + .015 * hi, y0, y0 + .24, 0, d + .02, "flrt")
+                w.box(m, mat, p - .02 * lo, t + .02 * hi, y1 - .06, y1, 0, d + .025, "flrtb")
                 c = K.Rect(p + jw * .2, t - jw * .2, y0 + .36, y1 - .18)
                 _bead(m, w, c, mat, d)
         if e:
@@ -1240,7 +1243,7 @@ def _behind(mesh, q, a, b, s, R):
             for i in range(n):                                               # clipped, but not by a ruler
                 x0, x1 = p + (t - p) * i / n, p + (t - p) * (i + 1) / n
                 j = R.uniform(-.02, .02)
-                w.box(m, "row_shrub", x0 + .008, x1 - .008, .07, h + j, o1 - wide + .015 + j, o1 - .015 + j, "flrkt")
+                w.box(m, "row_shrub", x0 + .008, x1 - .008, .09, h + j, o1 - wide + .015 + j, o1 - .015 + j, "flrkt")
         else:
             n = max(2, round((t - p) / R.uniform(.56, .75)))
             for i in range(n):
@@ -1299,16 +1302,19 @@ def _basement(mesh, b, ctx):
                 c = min(.11, r.u0 - .012, w.L - r.u1 - .012)
                 c, d, h = (c if c > .03 else 0), .06, min(.16, s.y1 - .11 - r.y1)
                 a, z = r.u0 - c, r.u1 + c
+                under = "b" if r.y1 > 1.5 else ""                              # no eye gets below the head of a low one
                 if not front:
-                    w.box(m, stone, a, z, r.y1, r.y1 + h, 0, d, "fb")
+                    if f.ahead < 3:                                            # a gap between two houses
+                        continue
+                    w.box(m, stone, a, z, r.y1, r.y1 + h, 0, d, "f" + (under or "t"))
                     w.bracket(m, stone, [(d, r.y0 - .10), (d, r.y0 - .02), (0, r.y0 + .004)], a, z, caps=False)
-                    if not barred:
+                    if not barred or f.ahead < 8:
                         continue
                 else:
                     # a lintel, two jambs, a sill with a wash
-                    for p, t, f in ((a, r.u0, "fl"), (r.u1, z, "fr")) if c else ():
-                        w.box(m, stone, p, t, r.y0, r.y1, 0, d, f)
-                    w.box(m, stone, a - .02 * (c > .1), z + .02 * (c > .1), r.y1, r.y1 + h, 0, d + .012, "flrbt")
+                    for p, t, sides in ((a, r.u0, "fl"), (r.u1, z, "fr")) if c else ():
+                        w.box(m, stone, p, t, r.y0, r.y1, 0, d + .003, sides)
+                    w.box(m, stone, a - .02 * (c > .1), z + .02 * (c > .1), r.y1, r.y1 + h, 0, d + .012, "flrt" + under)
                     w.bracket(m, stone, [(0, r.y0 - .10), (d + .05, r.y0 - .10), (d + .05, r.y0 - .025), (0, r.y0 + .004)], a - .01 * (c > 0), z + .01 * (c > 0))
                     w.box(det, stone, a, z, r.y0 - .10, r.y0 - .02, 0, d + .02, "ft")
                 px, py = r.w / 56, r.h / 30                                    # how paint_ordinary_bands() laid it out
@@ -1319,7 +1325,7 @@ def _basement(mesh, b, ctx):
                     else:
                         w.rect(m, iron, x - px, x + px, r.y0, r.y1, .014)
                 for y in (r.y1 - 3.5 * py, r.y1 - 26.5 * py) + ((r.u and r.y1 - 15 * py,) if look == "cross" and front else ()):
-                    w.box(m, iron, r.u0, r.u1, y - py * .55, y + py * .55, 0, .030, "ft")
+                    w.box(m, iron, r.u0, r.u1, y - py * .55, y + py * .55, 0, .030, "ft" if front else "f")
                 if look == "frame" and front:
                     K.frame(m, w, iron, r, r.grow(-.028), .034, 0, returns="")
 
