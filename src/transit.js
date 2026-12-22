@@ -1304,7 +1304,7 @@ export function buildTransit(groundData) {
     const b = i < xGaps.length ? xGaps[i].s0 : sTrack1;
     if (b - a > 1e-3) {
       // a sample either side of every place where the trough changes its width
-      const ends = L.stops.flatMap((st) => [st.s0, st.s1]).concat(L.fenceEnd).filter((s) => s > a + 0.1 && s < b - 0.1).flatMap((s) => [s - 0.005, s + 0.005]);
+      const ends = L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]).concat(L.fenceEnd).filter((s) => s > a + 0.1 && s < b - 0.1).flatMap((s) => [s - 0.005, s + 0.005]);
       const ss = [...samplesBetween(a, b), ...ends].sort((p, q) => p - q);
       strip(S, ss, (s) => [[-toe(s), 0.03], [-(H(s) + D.ballastHalf), D.ballastTop]], col.ballastShoulder, col.ballast);
       strip(S, ss, (s) => [[-(H(s) + D.ballastHalf), D.ballastTop], [H(s) + D.ballastHalf, D.ballastTop]], col.ballast);
@@ -1771,7 +1771,7 @@ export function buildTransit(groundData) {
   const maskB = new Builder();
   strip(maskB, cutS, (s) => [[-(wallLat(s) + 0.01), 0], [wallLat(s) + 0.01, 0]], col.cutFloor, col.cutFloor, 0);
   { // and of the trough along the street, crossings and low platforms included
-    const marks = [D.cutLength, ...L.gaps.flatMap((g) => [g.s0, g.s1]), ...L.stops.flatMap((st) => [st.s0, st.s1]), L.fenceEnd, L.length].filter((s) => s >= D.cutLength && s <= L.length).sort((a, b) => a - b);
+    const marks = [D.cutLength, ...L.gaps.flatMap((g) => [g.s0, g.s1]), ...L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]), L.fenceEnd, L.length].filter((s) => s >= D.cutLength && s <= L.length).sort((a, b) => a - b);
     for (let i = 0; i + 1 < marks.length; i++) {
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
