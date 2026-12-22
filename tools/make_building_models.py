@@ -842,7 +842,7 @@ B_WEST_1, B_WEST_2, B_WEST_3 = 55, 56, 57
 # basement, the auto row's showroom storey and its upper storeys in red and in buff brick.
 # (55-57 are left to the west landmarks' bands, B_WEST_1..3, painted on their branch.)
 B_ORD_BASE, B_ORD_SHOW, B_ORD_UPPER, B_ORD_UPPER_BUFF = 58, 59, 60, 61
-BLANK_U = (0.03, 0.19)  # a window-free strip of every band, for short wall pieces
+BLANK_U = (0.03, 0.19)  # a window-free strip of most bands, for short wall pieces: see blank_u()
 
 
 # The atlas is painted in logical pixels (128 x 64 per band, the units of every rectangle below and
@@ -3367,6 +3367,18 @@ def roof_up(top):
     return ROOF_UP + UP_PER_M * max(0.0, top)
 
 
+def blank_u(band):
+    """The window-free strip (u0, u1) of a band: BLANK_U, or less of it where the band's first window
+    begins sooner. A band that is glass from edge to edge has none, and gets BLANK_U all the same."""
+    x0 = min((w[0] for w in WINDOWS.get(band, ())), default=TEX_W)
+    return BLANK_U if x0 - 5 >= BLANK_U[1] * TEX_W or x0 < 12 else (1 / TEX_W, (x0 - 5) / TEX_W)
+
+
+def is_alley(name):
+    """The service ways behind the houses have names too (Public Alley 437, Back Street)."""
+    return bool(name) and ("Alley" in name or name == "Back Street")
+
+
 class Ctx:
     """Per-campus lookups: every OSM footprint (to find party walls) and the street network."""
 
@@ -3413,10 +3425,12 @@ class Ctx:
                 return key
         return None
 
-    def nearest_street(self, p, name=None):
+    def nearest_street(self, p, name=None, alleys=True):
+        """(distance, nearest point) of the street called `name`, or of any (service alleys too, unless
+        alleys is False)."""
         best = (1e9, None)
         px, py = p[0], p[1]
-        for a, b in self._street_segments(name, int(px // 150)):
+        for a, b in self._street_segments(name, int(px // 150), alleys):
             if abs(a[0] - px) > 150 and abs(b[0] - px) > 150:
                 continue
             # nothing on the segment is nearer than its box is in y: skip what cannot win
@@ -3429,14 +3443,15 @@ class Ctx:
                 best = (d, q)
         return best
 
-    def _street_segments(self, name, gx):
+    def _street_segments(self, name, gx, alleys=True):
         """Segments of the streets called `name` (all when None) with an end in x cell gx (150 m) or
         a neighbour, in file order (ties go to the first)."""
         name = name or None
-        out = self._seg_cache.get((name, gx))
+        out = self._seg_cache.get((name, gx, alleys))
         if out is None:
-            out = self._seg_cache[(name, gx)] = [
-                (a, b) for sname, line in self.streets if not name or sname == name for a, b in zip(line, line[1:])
+            out = self._seg_cache[(name, gx, alleys)] = [
+                (a, b) for sname, line in self.streets if (sname == name if name else alleys or not is_alley(sname))
+                for a, b in zip(line, line[1:])
                 if gx - 1 <= a[0] // 150 <= gx + 1 or gx - 1 <= b[0] // 150 <= gx + 1]
         return out
 
@@ -3577,7 +3592,7 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
         for k, band in rows:
             vb, vt = band_v(band)
             if not nb:
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], BLANK_U + (vb, vt))
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
                 continue
             mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
             for i in sorted(hide.get(k, ())):
@@ -3586,7 +3601,8 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
                 # quads, and counts a window behind something 15 mm proud as hidden.
                 p, q = (blk_at(a, b, t / nb, e["n"], DOOR_SHEET) for t in (i, i + 1))
                 c4 = [(p[0], ys[k], -p[1]), (q[0], ys[k], -q[1]), (q[0], ys[k + 1], -q[1]), (p[0], ys[k + 1], -p[1])]
-                uv = [(BLANK_U[0], vb), (BLANK_U[1], vb), (BLANK_U[1], vt), (BLANK_U[0], vt)]
+                u0, u1 = blank_u(band)
+                uv = [(u0, vb), (u1, vb), (u1, vt), (u0, vt)]
                 for tri in ((0, 1, 2), (0, 2, 3)):
                     mesh.face(mat, [c4[m] for m in tri], [uv[m] for m in tri])
             if e.get("door") and ctx.lit is not None:
@@ -4206,14 +4222,18 @@ def add_bay(mesh, v, e, y0, y1, avoid):
 
 
 def street_edges(v, info, ctx, tags):
-    """Edges of the outer ring that face a street, nearest first."""
+    """Edges of the outer ring that face a street, nearest first. An alley is no street: where nothing
+    faces a real one, the longest open wall is the front. Nor is a wall that another part of the
+    building stands against (v.beside: the rings of those parts, for a landmark built in pieces)."""
     street = tags.get("addr:street")
     cands = []
     for e in info:
         if e["party"] or not e["outer"] or e["L"] < 2.0:
             continue
+        if any(point_in_ring((e["mid"][0] + e["n"][0], e["mid"][1] + e["n"][1]), r) for r in getattr(v, "beside", ())):
+            continue
         for name in ([street] if street else []) + [None]:
-            d, q = ctx.nearest_street(e["mid"], name)
+            d, q = ctx.nearest_street(e["mid"], name, alleys=False)
             if q is None or d > 80:
                 continue
             to = (q[0] - e["mid"][0], q[1] - e["mid"][1])
@@ -15903,6 +15923,7 @@ def landmark_named_east_yawkey(mesh, b, ctx, rng, vols):
         y_w = ys[2]                         # the terrace at the main block's third floor
         vw = named_east_clone(v, rings=[oriented(wing, True)], levels=2, top=y_w - roof_up(y_w), top_band=None,
                               terrace=True, rail=True, parapet=0.35, mech=False)
+        vm.beside = vw.rings
         top = max(top, named_east_build(mesh, b, vm, ctx, rng))
         top = max(top, named_east_build(mesh, b, vw, ctx, rng))
         # zinc: a standing-seam rib at every bay of the top storey's open walls and a drip under it (detail)
@@ -16333,7 +16354,8 @@ ORD_TYPE_BY_ID = {
     "way/29513001": "auto", "relation/65269": "auto",
 }
 # Second-rank rows that must face the street they really stand on, not their address.
-ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road"}
+ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road",
+                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue"}
 # Rear service and garage ranges of the auto row [167, 178, 179, 192, 194]: no showroom glass.
 ORD_REAR = {"way/1235201681", "way/29889824", "way/1189678830", "way/1189678824", "way/1189678823"}
 # The widest auto-row frontages get a stepped centre panel in the parapet [195 SHA, 199, 201].
@@ -18752,7 +18774,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 nb, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
                 vb, vt = band_v(band)
                 if any(hs.get("blank") for hs in houses):
-                    mesh.wall(mat, a, b, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+                    mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
                     continue
                 # no lit quads behind the bows and the door (they would glow inside them)
                 dark = {u for hs in houses for u0, u1 in hs["bows"] for u in range(u0, u1)}
@@ -18775,7 +18797,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, nrm, floor=k)
             else:
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
     if fbands[0] == B_SHOP and main and ctx.storefront is None:
         ctx.storefront = {"top": ys[1], "canopy": None}
     # roof
@@ -19537,7 +19559,7 @@ def main():
         # every OSM footprint near the campus, for party-wall detection
         footprints = []
         for el in (medical if cid == "medical" else charles):
-            if "building" not in el.get("tags", {}):
+            if el.get("tags", {}).get("building") in (None, "roof", "carport"):     # (nothing leans on an open roof on posts)
                 continue
             for k, (o, inn) in enumerate(element_rings(el)):
                 rings = local_rings(frame, o, inn)
