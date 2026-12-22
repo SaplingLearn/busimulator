@@ -263,7 +263,7 @@ const FRAG_LIGHT = /* glsl */`
   else if (lamp == 10) totalEmissiveRadiance += vec3(1.0, 0.045, 0.03) * ((lights & 2) != 0 ? 0.9 + 1.4 * uNight : 0.0);
   else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
   else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
-  else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.5 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.1 * uNight : vec3(0.0); }
+  else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
   else if (lamp == 6) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.6, 0.16) * (0.02 + 0.32 * uNight) : vec3(0.0);
   else if (lamp == 11) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.9, 0.7) * (0.25 + 0.9 * uNight) : vec3(0.0);
   else if (lamp == 7) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.45, 0.06) * 0.9 * uNight : vec3(0.0);

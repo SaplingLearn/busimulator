@@ -84,13 +84,13 @@ function hull(o, L) {
     out.push(...(sd > 0 ? S : mirrorX(S)));
     if (near) { // inside wall below and above the glass
       const x = hw - 0.07, q = (y0, y1, m) => { const f = flat([[x, y0, hl - 0.15], [x, y1, hl - 0.15], [x, y1, -hl + 0.3], [x, y0, -hl + 0.3]], m, [-1, 0, 0]); out.push(...(sd > 0 ? f : mirrorX(f))); };
-      if (o.win !== false || o.cabWin) { q(gc + 0.05, belt, ROOM); q(head, H - 0.12, CEIL); const pil = inside(S.filter((f) => f.m === T.gloss || f.m === DOOR), T.trim, 0.05); out.push(...(sd > 0 ? pil : mirrorX(pil))); }
+      if (o.win !== false || o.cabWin) { q(gc + 0.05, belt, o.win === false ? T.room : ROOM); q(head, H - 0.12, o.win === false ? T.ceil : CEIL); const pil = inside(S.filter((f) => f.m === T.gloss || f.m === DOOR), T.trim, 0.05); out.push(...(sd > 0 ? pil : mirrorX(pil))); }
     }
   }
   const zs = [-hl + 0.12, hl - 0.12];
   out.push(...flat([[-hw + 0.1, gc + 0.02, zs[0]], [hw - 0.1, gc + 0.02, zs[0]], [hw - 0.1, gc + 0.02, zs[1]], [-hw + 0.1, gc + 0.02, zs[1]]], T.under, [0, -1, 0]));
   if (near) {
-    out.push(...flat([[-hw + 0.07, gc + 0.08, zs[1]], [hw - 0.07, gc + 0.08, zs[1]], [hw - 0.07, gc + 0.08, zs[0] + 0.1], [-hw + 0.07, gc + 0.08, zs[0] + 0.1]], FLOOR, [0, 1, 0]), ...flat([[-hw + 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[1]], [-hw + 0.07, H - 0.12, zs[1]]], CEIL, [0, -1, 0]));
+    out.push(...flat([[-hw + 0.07, gc + 0.08, zs[1]], [hw - 0.07, gc + 0.08, zs[1]], [hw - 0.07, gc + 0.08, zs[0] + 0.1], [-hw + 0.07, gc + 0.08, zs[0] + 0.1]], o.win === false ? T.carpet : FLOOR, [0, 1, 0]), ...flat([[-hw + 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[1]], [-hw + 0.07, H - 0.12, zs[1]]], o.win === false ? T.ceil : CEIL, [0, -1, 0]));
     if (re) out.push(...flat([[-hw + 0.07, gc, zs[1] - 0.1], [-hw + 0.07, 1.62, zs[1] - 0.1], [hw - 0.07, 1.62, zs[1] - 0.1], [hw - 0.07, gc, zs[1] - 0.1]], ROOM, [0, 0, -1]));
     if (o.win !== false) {
       const fl = gc + 0.08; let k = 0;
