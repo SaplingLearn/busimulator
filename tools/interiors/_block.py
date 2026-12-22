@@ -3,7 +3,10 @@
 Per floor: the stair and the corridors, two or three flats (or a run of offices) that are open, and shut doors
 for the rest. A flat is cut out of its rectangle by rule: see _flat().
 """
-from . import _house, _rows_data, _sets
+import math
+
+from . import _checks, _facade, _house, _rows_data, _sets
+from ._builder import PlanError
 from ._dress import Dress
 
 G = 0.12
@@ -12,14 +15,71 @@ KINDS = (("own hall", "lobby"), ("hall+stair", "core"), ("hall", "lobby"), ("lob
          ("link", "corridor"), ("house", "house"), ("shop", "shop"), ("store", "store"), ("bath", "F"), ("front", "F"), ("rear", "F"), ("corner", "F"), ("F", "F"), ("O", "O"))
 
 
+def _clear(b, r, d=0.33):
+    """Does a rectangle keep d away from the building's outline, inside it?"""
+    ring = b.outline
+    u0, v0, u1, v1 = r
+    if min(_checks.seg_dist(p, ring[i - 1], ring[i]) for p in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)) for i in range(len(ring))) < d - 0.02:
+        return False
+    if any(u0 < p[0] < u1 and v0 < p[1] < v1 for p in ring):
+        return False
+    nu, nv = max(1, round((u1 - u0) / 0.7)), max(1, round((v1 - v0) / 0.7))
+    line = [(u0 + (u1 - u0) * i / nu, v) for i in range(nu + 1) for v in (v0, v1)] + [(u, v0 + (v1 - v0) * i / nv) for i in range(nv + 1) for u in (u0, u1)]
+    return all(_facade._inside(ring, p) for p in line) and all(min(_checks.seg_dist(p, *line_) for line_ in zip(ring, ring[1:] + ring[:1])) > d - 0.02 for p in line)
+
+
 class Part:
     def __init__(self, text):
         t = text.split()
         self.name = " ".join(t[:-2]).split(": ")[-1]
         (self.u0, self.u1), (self.v0, self.v1) = [tuple(map(float, x.split("-"))) for x in t[-2:]]
         self.kind = next(k for n, k in KINDS if self.name.startswith(n))
+        self.size()
+
+    def size(self):
         self.rect = self.u0, self.v0, self.u1, self.v1
         self.area = (self.u1 - self.u0) * (self.v1 - self.v0)
+
+    def fit(self, b, d=0.33):
+        """Draw the sides in that stick out of the building, as little as it takes."""
+        good = lambda *r: _clear(b, r, d)
+        if self.kind == "house" or good(*self.rect):
+            return
+        cuts = [0.1 * i for i in range(26)]
+        best = None
+        for a in cuts:
+            for z in cuts:
+                for x, y in ((0, 0), (0.3, 0), (0, 0.3), (0.6, 0), (0, 0.6), (1.2, 0), (0, 1.2)):
+                    for r in ((self.u0 + a, self.v0 + x, self.u1 - y, self.v1 - z), (self.u0 + x, self.v0 + a, self.u1 - y, self.v1 - z), (self.u0 + x, self.v0 + y, self.u1 - a, self.v1 - z)):
+                        if r[2] - r[0] < 1.4 or r[3] - r[1] < 1.4:
+                            continue
+                        area = (r[2] - r[0]) * (r[3] - r[1])
+                        if (best is None or area > best[0]) and good(*r):
+                            best = area, r
+        if best:
+            self.u0, self.v0, self.u1, self.v1 = best[1]
+            self.size()
+        else:
+            self.kind = "spare"
+
+    def grow(self, b, parts, most=1.6):
+        """Out to the outer wall, where that is near and nothing stands between: its windows are this room's."""
+        if self.kind in ("house", "spare"):
+            return
+        long = self.u1 - self.u0 > self.v1 - self.v0
+        for side in range(4):
+            if self.kind == "corridor" and (side % 2 == 0) != long or self.kind == "lobby" and side != 1:
+                continue
+            best = None
+            for i in range(1, round(most / 0.1) + 1):
+                r = list(self.rect)
+                r[side] += 0.1 * i * (-1 if side < 2 else 1)
+                if any(q is not self and q.kind != "spare" and r[0] < q.u1 + G and r[2] > q.u0 - G and r[1] < q.v1 + G and r[3] > q.v0 - G for q in parts) or not _clear(b, r):
+                    break
+                best = r
+            if best:
+                self.u0, self.v0, self.u1, self.v1 = best
+                self.size()
 
 
 def shared(a, b, reach=0.45):
@@ -71,7 +131,7 @@ def _free(core, stair, other):
         return None
     side, a, b = w
     u0, v0, u1, v1 = stair
-    touch = {"left": u0 - core[0], "right": core[2] - u1, "front": v0 - core[1], "back": core[3] - v1}[side] < 0.95
+    touch = {"left": u0 - core[0], "right": core[2] - u1, "front": v0 - core[1], "back": core[3] - v1}[side] < 0.82
     if not touch:
         return w
     p, q = (u0, u1) if side in ("front", "back") else (v0, v1)
@@ -83,7 +143,22 @@ def _free(core, stair, other):
 def build(I, b, s, floors, cellar):
     from .rows import Style, house
     parts = [Part(t) for t in " ".join(_rows_data.BLOCKS[b.ref].split("\n")).split(";")]
+    for p in parts:
+        p.fit(b)
+    for p in parts:
+        p.grow(b, parts)
+    for p in parts:                                         # a hall reaches to the stair behind it
+        for q in parts:
+            if p.kind == "lobby" and q.kind == "core" and G < q.v0 - p.v1 < 1.6 and min(p.u1, q.u1) - max(p.u0, q.u0) > 0.9 and not any(shared(p.rect, x.rect) and shared(p.rect, x.rect)[0] == "back" for x in parts if x is not q):
+                p.v1 = q.v0 - G
+                p.size()
     rng = b.rng("block")
+
+    def own(*a):
+        try:
+            house(I, b, s, None, *a)
+        except PlanError:                                   # found in the dry run: nothing is drawn, the door stays shut
+            pass
     odd = sum(map(ord, b.ref)) % 2 == 1
     used = set()
     lines = [None, None]
@@ -91,7 +166,7 @@ def build(I, b, s, floors, cellar):
         d = next((d for d in b.doors if p.u0 - 0.3 < d.u < p.u1 + 0.3), None)
         if d:
             used.add(d.i)
-            house(I, b, s, None, d, floors, cellar, (p.u0 - 0.12, p.u1 + 0.12), p.name + " ", odd)
+            own(d, floors, cellar, (p.u0 - 0.12, p.u1 + 0.12), p.name + " ", odd)
     fin = Style(s, rng, odd)
     lob = [p for p in parts if p.kind == "lobby"]
     cores = [p for p in parts if p.kind == "core"]
@@ -114,7 +189,7 @@ def build(I, b, s, floors, cellar):
         if any(p.u0 - 0.2 < d.u < p.u1 + 0.2 and p.v0 < 3 for p in parts) or w < 5.0:
             continue
         lim = (lo + 0.1 if lo is not None else None, hi - 0.1 if hi is not None else None)
-        house(I, b, s, None, d, floors, cellar, lim, f"house {d.i + 1} ", odd)
+        own(d, floors, cellar, lim, f"house {d.i + 1} ", odd)
         lines = [lim[1], None]
     B.dress()
 
@@ -136,8 +211,16 @@ class Block:
     def _lit(self, rect, k):
         """Metres of window near a rectangle's walls."""
         y = self.I.floors[k][0]
-        return sum(w.w for w in self.b.windows if y < (w.y0 + w.y1) / 2 < y + 3 and rect[0] - 1.2 < w.u < rect[2] + 1.2 and rect[1] - 1.2 < w.v < rect[3] + 1.2
+        return sum(w.w for w in self.b.windows if y < (w.y0 + w.y1) / 2 < y + 3 and rect[0] - 1.2 < w.u < rect[2] + 1.2 and rect[1] - 1.9 < w.v < rect[3] + 1.2
                    and not (rect[0] + 0.1 < w.u < rect[2] - 0.1 and rect[1] + 0.1 < w.v < rect[3] - 0.1))
+
+    def front(self, p, d):
+        """The lobby's outline where its door stands askew to the plan: the front wall goes along behind the door."""
+        if d is None or abs((d.facing + 180) % 360 - 180) < 3:
+            return None
+        f = math.radians(d.facing)
+        v = lambda u: d.v + ((u - d.u) * math.sin(f) + 0.36) / math.cos(f)
+        return [(p.u0, v(p.u0)), (p.u1, v(p.u1)), (p.u1, p.v1), (p.u0, p.v1)]
 
     def join(self, a, b, wall, w=0.86, **o):
         """A door in the piece of wall (side, from, to), near its middle."""
@@ -170,8 +253,8 @@ class Block:
                     if id(p) in self.seen or not wall:
                         continue
                     self.seen.add(id(p))
-                    r = self.room(0, "lobby", "hall", p.rect, S.hall, letters=use != "O", board=True, always=True)
                     d = next(d for q, d in entries if q is p)
+                    r = self.room(0, "lobby", "hall", p.rect, S.hall, letters=use != "O", board=True, always=True, poly=self.front(p, d))
                     I.entry(r, d) if d else I.entry(r, wall="front", at=_rows_data.FRONTS[self.b.ref][1])
                     self.join(ha, r, wall, w=0.95, glazed=0.6)
             if prev:
@@ -195,8 +278,15 @@ class Block:
                 self.join(r, m, wall, w=0.95, glazed=0.6 if kind == "office" else 0.0)
                 ways.append((q, m, None))
                 todo += [y for y in left if y is not q and shared(q.rect, y.rect)]
+                for p, d in entries:                        # a lobby that lies on the corridor
+                    way = shared(q.rect, p.rect)
+                    if k == 0 and p.kind == "lobby" and id(p) not in self.seen and way and way[2] - way[1] > 1.0:
+                        self.seen.add(id(p))
+                        r = self.room(0, "lobby", "hall", p.rect, S.hall, letters=use != "O", board=True, always=True, poly=self.front(p, d))
+                        I.entry(r, d) if d else I.entry(r, wall="front", at=_rows_data.FRONTS[self.b.ref][1])
+                        self.join(m, r, way, w=0.95, glazed=0.6)
             if k == 0:
-                ways += [(p, r, None) for p in lob for r, *_ in self.jobs if r.k == 0 and r.name.startswith("lobby") and abs(r.rect[0] - p.u0) < 0.01 and abs(r.rect[1] - p.v0) < 0.01]
+                ways += [(p, r, None) for p in lob for r, *_ in self.jobs if r.k == 0 and r.name.startswith("lobby") and abs(r.rect[0] - p.u0) < 0.01 and abs(r.rect[3] - p.v1) < 0.01]
             self.around(k, ways, rest)
 
     def around(self, k, ways, rest):
@@ -205,7 +295,7 @@ class Block:
         cand = [p for p in rest if p.kind in ("F", "O", "shop", "store") or p.kind == "lobby" and k > 0]
         order = list(cand)
         self.rng.shuffle(order)
-        most = OPEN if use != "O" else 5
+        most = OPEN if use != "O" and len(cand) > OPEN + 1 else 5
         for p in order:
             if (id(p), k) in self.done:
                 continue

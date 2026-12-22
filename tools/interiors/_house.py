@@ -176,6 +176,11 @@ class House:
         o = {**self.doors, **o}
         return self.I.door(a, b, at=at, w=w, h=min(h, a.h - 0.1), leaves=2 if w > 1.2 else 1, **o)
 
+    def wide(self, a, b, most=1.8):
+        """How wide a double door between a room and the one behind it can be; a single one where that is little."""
+        w = min(a.rect[2], b.rect[2]) - max(a.rect[0], b.rect[0]) - 0.3
+        return min(most, w) if w > 1.3 else min(0.86, w + 0.18)
+
     # ---- the house ------------------------------------------------------------------------------------
 
     def choose(self):
@@ -292,7 +297,7 @@ class House:
                     H.join(ha, H.room("bath", 0, H.box(pw + G, None, vm, m - G / 2, z)), w=0.76)
                     H.join(ha, H.room("bath2", 0, H.box(pw + G, None, m + G / 2, vh, z)), w=0.76)
                 else:
-                    H.join(fp, ha, w=1.8, h=2.4)
+                    H.join(fp, ha, w=H.wide(fp, ha), h=2.4)
             elif k < 0:
                 ha = H.room("hall", k, H.box(0, pw, vm, vh, z))
                 fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True)
@@ -341,7 +346,7 @@ class House:
             ha = H.room("hall", k, H.box(0, None, vm, vh, z))
             if k == 0:
                 H.join(eh, ha, w=1.3, open_=True)
-                H.join(fp, ha, w=1.8, h=2.4)
+                H.join(fp, ha, w=H.wide(fp, ha), h=2.4)
             elif k < 0:
                 fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True)
                 H.join(ha, fr, w=0.8, h=1.98)
@@ -390,29 +395,34 @@ class House:
                     slant, c, vb = True, c1, min(q[1] for q in backline(b, *c1, va))
         if c is None or vb - va < 1.1:
             return
-        p0, p1 = passage
-        ra = self.box(p0, p1, va - 1.0, va - 0.2, (max(self.f, va - 3), va - 0.2))
-        at = mid(ra)
+        p0, p1 = passage                                    # the part of the hall one can walk in, from its party wall
+        h0, _, h1, _ = ha.rect
+        p1 = h1 - h0 if p1 is None else p1
+        at = h0 + (p0 + p1) / 2 if self.left else h1 - (p0 + p1) / 2
         if not slant and not c[0] + 0.5 < at < c[1] - 0.5 and low - va > 1.6:
             c, vb = c1, min(vb, low)
         L = vb - va
         lo, hi = c
         if lo + 0.55 > hi:
             return
-        at = min(max(at, lo + 0.6), hi - 0.6)
+        free, at = at, min(max(at, lo + 0.6), hi - 0.6)
+        if k < 0 and abs(at - free) > (p1 - p0) / 2 - 0.4 + 0.15:  # the stair stands before the only place for a door
+            return
         if L > 7.2:                                         # rooms along a passage, then the last one
             deep = L - (4.6 if not ell else 4.4)
             left = at - lo < hi - at
             cw = 1.1
             hr = ha.rect
-            pa = (lo, max(lo + cw, at + 0.55)) if left else (min(hi - cw, at - 0.55), hi)
+            both = min(at - lo, hi - at) - cw / 2 - G >= 1.7    # the way comes down the middle: rooms on either side
+            pa = (at - cw / 2, at + cw / 2) if both else (lo, max(lo + cw, at + 0.55)) if left else (min(hi - cw, at - 0.55), hi)
             at = min(max(at, max(hr[0], pa[0]) + 0.5), min(hr[2], pa[1]) - 0.5)
             ps = H.room("passage", k, (pa[0], va, pa[1], va + deep))
             H.join(ha, ps, at=at, w=0.9 if min(hr[2], pa[1]) - max(hr[0], pa[0]) > 1.0 else 0.76, h=2.05 if k >= 0 else 1.98)
-            o = (pa[1] + G, hi) if left else (lo, pa[0] - G)
             n = max(1, round(deep / 3.2))
             s = (deep - (n - 1) * G) / n
-            if o[1] - o[0] >= 1.3:
+            for o in ((lo, pa[0] - G), (pa[1] + G, hi)) if both else ((pa[1] + G, hi) if left else (lo, pa[0] - G),):
+                if o[1] - o[0] < 1.3:
+                    continue
                 for i in range(n):
                     q = H.room("inner", k, (o[0], va + i * (s + G), o[1], va + i * (s + G) + s))
                     H.join(ps, q, w=0.76, h=2.05 if k >= 0 else 1.98)
@@ -424,6 +434,8 @@ class House:
             ws = sorted(w.u for w in b.windows if abs(w.facing - 180) < 40 and w.v > vb - 0.9 and lo < w.u < hi)
             if len(ws) >= 2:                                # the wall between two rooms goes between two windows
                 cut = min(((p + q) / 2 for p, q in zip(ws, ws[1:])), key=lambda g: abs(g - cut))
+            if abs(cut - at) < 0.65:                        # and not before the door
+                cut = at + 0.65 if cut >= at else at - 0.65
             A, B = (lo, v2, cut - G / 2, vb), (cut + G / 2, v2, hi, vb)
             if min(A[2] - A[0], B[2] - B[0]) >= 1.9:
                 near, far = (A, B) if A[0] - 0.05 <= at <= A[2] + 0.05 else (B, A)

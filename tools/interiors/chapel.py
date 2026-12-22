@@ -22,8 +22,7 @@ BUILDINGS = {REF}
 AXIS = 8.70
 NAVE, CHANCEL, STALLS, SANCTUARY, ALTAR, GALLERY, LOWER = 0.78, 1.39, 1.64, 1.70, 1.86, 4.35, -3.33
 HALF, EAVE, RIDGE = 7.05, 11.40, 16.30          # half the nave's width; its ceiling at the wall and at the ridge
-BAYS = (9.5, 14.33, 19.17, 24.02)               # v of the windows
-TRUSSES = (7.35, 11.9, 16.75, 21.6, 26.05)
+FRONT_WALL, BACK_WALL = 7.1, 26.3               # the nave, from the narthex to the chancel arch
 VAULT = (3.0, 9.3)                              # the sanctuary's barrel vault: radius, springing
 
 MATERIALS = {
@@ -60,6 +59,27 @@ def brace(x):
 
 def slope(x):
     return EAVE - NAVE + (RIDGE - EAVE) * (1 - abs(x) / HALF)
+
+
+def bays(b):
+    """Where the outside has its side windows: (v of those in the nave, v of the trusses between them). The last
+    trusses stand at the two end walls; one more comes in where the first or last window leaves a whole bay free."""
+    vs = sorted(w.v for w in b.windows if _side(w) and FRONT_WALL + 1.25 < w.v < BACK_WALL - 1.25)
+    at = []
+    for v in vs:                                    # both sides have one at the same place
+        if not at or v - at[-1][-1] > 1.0:
+            at.append([])
+        at[-1].append(v)
+    at = [sum(q) / len(q) for q in at]
+    pitch = (at[-1] - at[0]) / (len(at) - 1) if len(at) > 1 else 4.84
+    a, z = FRONT_WALL + 0.25, BACK_WALL - 0.25
+    mid = [(p + q) / 2 for p, q in zip(at, at[1:])]
+    first, last = at[0] - pitch / 2, at[-1] + pitch / 2
+    return at, [a] + [first] * (first > a + 2.2) + mid + [last] * (last < z - 2.2) + [z]
+
+
+def _side(w):
+    return "left" if 260 < w.facing < 280 else "right" if 80 < w.facing < 100 else None
 
 
 @kit.part("chapel_truss", "chapel")
@@ -314,17 +334,18 @@ def _narthex(I, r, gstair, cloak, landing):
 def _nave(I, b, r):
     m = I.mesh(r)
     L, R, y0 = AXIS - HALF, AXIS + HALF, r.y
+    at, trusses = bays(b)
     # ---- the floor: a red border, a strip up the middle
     for q in ((AXIS - 0.62, 7.12, AXIS - 0.5, 24.4), (AXIS + 0.5, 7.12, AXIS + 0.62, 24.4), (L + 0.02, 24.4, R - 0.02, 24.52), (L + 0.7, 7.1, L + 0.8, 24.4), (R - 0.8, 7.1, R - 0.7, 24.4)):
         face(m, "chapel_border", [(q[0], y0 + 0.003, q[1]), (q[2], y0 + 0.003, q[1]), (q[2], y0 + 0.003, q[3]), (q[0], y0 + 0.003, q[3])], (q[0], 9, q[1]))
     # ---- roof
-    for a, c in zip((7.1, *TRUSSES[1:4]), (*TRUSSES[1:4], 26.3)):
+    for a, c in zip((FRONT_WALL, *trusses[1:-1]), (*trusses[1:-1], BACK_WALL)):
         roof(m, a, c, L, R, along=3)
-    for v in TRUSSES:
+    for v in trusses:
         I.put(r, "chapel_truss", AXIS, v, 0)
     # ---- shafts under the trusses, a string course below the windows, the stone base
     for wall, u, s in (("left", L, 1), ("right", R, -1)):
-        for v in TRUSSES[1:4]:
+        for v in trusses[1:-1]:
             a, c = sorted((u, u + s * 0.13))
             m.box("chapel_shaft", a, y0, v - 0.2, c, 8.4, v + 0.2, "-y+y")
             for t in (-1, 1):
@@ -336,7 +357,7 @@ def _nave(I, b, r):
             w.box("chapel_shaft", -9.6, 3.8, 0, 9.6, 3.86, 0.045, "-z-x+x-y")
             w.box("chapel_shaft", -9.6, 10.42, 0, 9.6, 10.6, 0.10, "-z-x+x")
         # ---- the niches: low pointed arches under the windows, seat height sills
-        for i, v in enumerate(BAYS):
+        for i, v in enumerate(at):
             with I.on_wall(r, wall, v) as w:
                 for a, c in ((-1.05, 0.0), (0.0, 1.05)):
                     pts = [(a + 0.06 + x, h) for x, h in arch_curve("pointed", 0.93, 1.75, 0.72, 5)]
@@ -345,21 +366,26 @@ def _nave(I, b, r):
                 w.box("chapel_arch", -1.12, 0.5, 0, 1.12, 0.62, 0.12, "-z")
             if i % 2 == 0:
                 I.wall_put(r, "radiator_column", wall, v - 0.55, y=0.0, tint="#8E8373", loose=False)
-        for v in TRUSSES[1:4]:
+        for v in trusses[1:-1]:
             I.wall_put(r, "sconce_candle", wall, v, y=0.35, off=0.13, tint="#5A4632")
     # ---- windows, each with its own main colour
     blue, red, gold, green = ("stained_blue", "stained_navy"), ("stained_red", "stained_navy", "stained_blue"), ("stained_gold", "stained_blue", "stained_navy"), ("stained_green", "stained_blue", "stained_navy")
     order = {"left": (blue, red, blue, green), "right": (red, blue, gold, blue)}
     robes = ["stained_red", "stained_green", "stained_gold", "stained_blue"]
     for w in b.windows:
-        side = "left" if 260 < w.facing < 280 else "right" if 80 < w.facing < 100 else None
+        side = _side(w)
         if side is None:
             I.skip_window(w.i, "blank wall behind the carved screen")
             continue
-        k = min(range(4), key=lambda i: abs(BAYS[i] - w.v))
-        f = order[side][k]
-        turn = robes[k:] + robes[:k]
-        I.window(w.i, light=0.30, arch=("pointed", 2.35), size=(2.3, 5.05, 11.35), draw=_glass.two_lights(f, "stained_red" if f[0] != "stained_red" else "stained_gold", turn, "chapel_arch"))
+        k = min(range(len(at)), key=lambda i: abs(at[i] - w.v))
+        if abs(at[k] - w.v) > 1.0:                       # beside the gallery or the chancel: stone inside
+            I.skip_window(w.i, "blank wall beside the nave")
+            continue
+        wide = w.w / 0.783                               # the export has the largest upright rectangle of a pointed window
+        head = min(w.y1 + 1.01 * wide, y0 + 10.6)
+        f = order[side][k % 4]
+        turn = robes[k % 4:] + robes[:k % 4]
+        I.window(w.i, light=0.30, arch=("pointed", 1.02 * wide), size=(wide, w.y0 + 0.06, head), draw=_glass.two_lights(f, "stained_red" if f[0] != "stained_red" else "stained_gold", turn, "chapel_arch"))
     # ---- pews: 17 rows, 340 places, two of them short for wheelchairs
     for i in range(17):
         v = 23.45 - 0.9 * i
@@ -402,7 +428,7 @@ def _nave(I, b, r):
     for u in (5.3, 12.1):
         I.wall_put(r, "exit_wall", "front", u, y=0.45)
     # ---- lanterns
-    for v in TRUSSES:
+    for v in trusses:
         for u in (L + 1.95, R - 1.95):
             I.ceil_put(r, "chapel_lantern", u, v, drop=RIDGE - NAVE - brace(HALF - 1.95))
     with I.frame(r, AXIS, 25.75, 0) as w:                # a dark bar with spots for the chancel steps
