@@ -472,6 +472,7 @@ function car(spec, L) {
   if (spec === CARS.sedanB && !far) { // a cab's roof light, blank (its bit is the vans' rack)
     const y = roofC(-0.2) + 0.075; all.push(...blob(0, y, 0.2, 0.5, 0.13, 0.17, as(M(0xe9e6d8, CLS.lens), { var: VAR.rack, lamp: LAMP.roof }), { p: 5, nu: near ? 10 : 6, nv: near ? 5 : 3 }));
   }
+  if (S.van && !S.cab && !far) all.push(...delivery(hl, near));
   if (S.van && !S.cab && !far) { // ladder rack (some)
     const m = as(T.alu, { var: VAR.rack }), y = S.hei + 0.12;
     for (const u of [0.7, -0.9, -2.3]) if (u > -hl) { for (const sd of [1, -1]) all.push(...box(sd * (g.w[1] - 0.05), y - 0.07, -u, 0.03, 0.14, 0.03, m)); all.push(...box(0, y, -u, g.w[1] * 2, 0.03, 0.03, m)); }
@@ -483,6 +484,16 @@ function car(spec, L) {
     all.push(...box(0, belt(-1) - 0.08, -S.bed[0] - 0.3 + 0.62, S.wid - 0.3, 0.3, 0.5, as(M(0x3a3c3e, CLS.metal), { var: VAR.rack }), '-y'));
   }
   return { faces: all, glass: gl, wheels, S };
+}
+/** What a stopped delivery leaves behind the vehicle (its bit is the cars' roof rails): a hand truck with
+ *  parcels leaning on it and two on the road. z: the rear of the vehicle. */
+export function delivery(z, near) {
+  const o = (m) => as(m, { var: VAR.rails }), P = o(M(0x9a7447)), P2 = o(M(0xb08a5a)), W = o(M(0xd8d6cf)), f = [], h = [];
+  h.push(...box(0, 0.24, -0.2, 0.44, 0.36, 0.36, P), ...box(0.02, 0.56, -0.19, 0.38, 0.27, 0.32, P2), ...box(-0.03, 0.8, -0.18, 0.3, 0.2, 0.26, W), ...box(0, 0.045, -0.19, 0.42, 0.012, 0.24, o(T.alu)));
+  for (const s of [-1, 1]) h.push(...tube([[s * 0.2, 0.05, 0.03], [s * 0.2, 1.05, 0.03], [s * 0.1, 1.2, 0.05]], 0.016, o(M(0x8a1f1c)), near ? 6 : 3), ...tube([[s * 0.21, 0.13, 0.1], [s * 0.27, 0.13, 0.1]], 0.125, o(T.tyre), near ? 12 : 7));
+  for (const y of [0.35, 0.65, 0.95]) h.push(...box(0, y, 0.035, 0.4, 0.025, 0.02, o(M(0x8a1f1c))));
+  f.push(...move(turn(h, 'x', 0.16, [0, 0.13, 0.1]), 0.35, 0, z + 0.62), ...turn(box(-0.55, 0.17, z + 0.55, 0.5, 0.34, 0.38, P2), 'y', 0.2, [-0.55, 0, z + 0.55]), ...box(-0.5, 0.44, z + 0.52, 0.32, 0.2, 0.28, P));
+  return f;
 }
 /** Left-hand indicators are their own lamps. */
 const mirrorLamps = (faces) => faces.map((f) => (f.m === T.ambR ? { v: f.v, m: T.ambL } : f.m === T.redR ? { v: f.v, m: T.redL } : f));

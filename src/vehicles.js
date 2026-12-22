@@ -535,7 +535,7 @@ void main() {
   }
   float r2 = dot(vUv, vUv);
   if (r2 >= 1.0) discard;
-  float a = (1.0 - r2); a *= a; if (vHalo > 0.5) a = a * 0.35 + 0.65 * a * a * a * a * a;
+  float a = (1.0 - r2); a *= a; if (vHalo > 0.5) { float r = sqrt(r2); a = (1.0 - r) * (1.0 - r) * (0.18 + 0.82 * exp(-r * 9.0)); a *= 1.6; }
   float f = 1.0;
   #ifdef USE_FOG
     #ifdef FOG_EXP2

@@ -310,7 +310,7 @@ export async function createTraffic(ctx) {
       const taxi = !big && t === 0 && (mBits[i] & VAR.rack) !== 0;
       V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[sim.color[i]]; V.band = paint[sim.band[i]];
       V.metal = !big && t !== 5 && V.paint !== TAXI && sim.color[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
-      V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i];
+      V.seed = mSeed[i]; V.rim = mRim[i]; V.roll = mRoll[i]; V.bits = mBits[i] | (t > 3 && t < BUS && sim.brake[i] === 2 ? VAR.rails : 0);
       const br = sim.brake[i];
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       const v = sim.speed[i];

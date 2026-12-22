@@ -2,7 +2,7 @@
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
 // src/vehicle-bodies.js. No lettering: displays and plates are blank.
 import { shell, cut, cutLine, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
-import { MATS as T, CLS, LAMP, VAR, car, CAB } from './vehicle-bodies.js';
+import { MATS as T, CLS, LAMP, VAR, car, CAB, delivery } from './vehicle-bodies.js';
 
 const as = (m, o) => ({ ...m, ...o });
 const own = (hex, cls = 0, o = {}) => ({ c: [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2), cls, paint: 0, lamp: 0, var: 0, ao: 1, ...o });
@@ -213,6 +213,7 @@ function boxTruck(L) {
     out.push(...box(0, 0.86, rear, wid - 0.06, 0.2, 0.09, T.clad)); if (near) { for (let k = 1; k < 8; k++) out.push(...box(0, y0 + 0.1 + k * 0.26, rear + 0.004, wid - 0.26, 0.012, 0.006, T.trim)); for (const s of [1, -1]) out.push(...box(s * (wid / 2 - 0.09), (y0 + H) / 2, rear + 0.008, 0.05, H - y0 - 0.1, 0.03, T.alu)); out.push(...box(0, y0 + 0.28, rear + 0.02, 0.22, 0.05, 0.04, T.steel)); }
     out.push(...box(0, 0.5, rear - 0.05, wid - 0.4, 0.09, 0.09, T.clad), ...box(0.75, 0.62, rear - 0.05, 0.07, 0.3, 0.07, T.clad), ...box(-0.75, 0.62, rear - 0.05, 0.07, 0.3, 0.07, T.clad), ...plate(1, rear + 0.05, 0.86));
     for (let k = -2; k <= 2; k++) out.push(...box(k * 0.2, H - 0.05, -x1 - 0.012, 0.07, 0.035, 0.02, MARK)); out.push(...blob(-0.9, 0.66, -x1 + 0.9, 0.5, 0.44, 0.9, T.alu, { p: 3, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
+    out.push(...delivery(h, near));
   } else for (const s of [1, -1]) out.push(...flat([[s * 0.95 - 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.78, rear + 0.02], [s * 0.95 + 0.12, 0.94, rear + 0.02], [s * 0.95 - 0.12, 0.94, rear + 0.02]], T.tail));
   return { faces: out, glass: c.glass, wheels: [...c.wheels, { u: -h + 1.75, r: 0.4, w: 0.25, x: wid / 2 - 0.2, dual: true }], S: { len, wid, hei: H, rim: [7] } };
 }
@@ -228,7 +229,7 @@ function miniBus(L) {
 /** The parcel step van: a tall box with a snub front, a sliding door each side. */
 function stepVan(L) {
   const len = 7.0, h = len / 2, o = { len, wid: 2.25, hei: 2.95, axles: [h - 1.15, -h + 1.9], win: false, cabWin: true, body: T.paint, roofM: own(0xd2d4d4), skirt: 0.5, belt: 1.3, head: 2.2, screenBot: 1.4, screenTop: 2.3, rake: 0.34, r: 0.41, tw: 0.27, gc: 0.42, rearGlass: false, rearDoors: true, grille: true, lampY: 0.86, seams: [h - 1.5, h - 2.3], rr: 0.09, cockpitY: 0.45, plateY: 0.6 };
-  const p = hull(o, L); dress(p, o, L); if (L === 0) p.out.push(...flat([[-1.05, 0.5, -h + 2.2], [1.05, 0.5, -h + 2.2], [1.05, 2.8, -h + 2.2], [-1.05, 2.8, -h + 2.2]].reverse(), T.room, [0, 0, -1]));
+  const p = hull(o, L); dress(p, o, L); if (L < 2) p.out.push(...delivery(h, L === 0)); if (L === 0) p.out.push(...flat([[-1.05, 0.5, -h + 2.2], [1.05, 0.5, -h + 2.2], [1.05, 2.8, -h + 2.2], [-1.05, 2.8, -h + 2.2]].reverse(), T.room, [0, 0, -1]));
   return { faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o, rim: [7] } };
 }
 
