@@ -36,7 +36,7 @@ export function claim(S) {
       const ux = (bx - ax) / L, uz = (bz - az) / L, trim = pieces > 1 ? p.w / 2 + SIDE : 0; // bends are landings
       // a flight keeps off roads, sidewalks and walls: the longest stretch that is clear over its whole width
       let w = p.w;
-      const good = (s, half) => [0, 1, -1].every((k) => { const x = ax + ux * s - uz * half * k, z = az + uz * s + ux * half * k; return ['path', 'plaza', 'grass', 'base', 'wood'].includes(S.surface(x, z)) && Math.abs(S.y(x, z)) < 0.001 && S.collision.isFree(x, z, 0.05); });
+      const good = (s, half) => [0, 1, -1].every((k) => { const x = ax + ux * s - uz * half * k, z = az + uz * s + ux * half * k; return ['path', 'plaza', 'grass', 'base', 'wood'].includes(S.surface(x, z)) && !S.crossings.some((c) => Math.hypot(c.x - x, c.z - z) < c.width / 2 + 1) && Math.abs(S.y(x, z)) < 0.001 && S.collision.isFree(x, z, 0.05); });
       const stretch = (half) => { let b0 = 0, b1 = 0, s0 = -1; for (let s = trim; ; s += 0.1) { const g = s <= L - trim && good(s, half); if (g && s0 < 0) s0 = s; if (!g && s0 >= 0) { if (s - 0.1 - s0 > b1 - b0) [b0, b1] = [s0, s - 0.1]; s0 = -1; } if (s > L - trim) break; } return [b0, b1]; };
       let [s0, s1] = stretch(w / 2 + SIDE);
       while (s1 - s0 < (L - 2 * trim) * 0.7 && w > 1.5) { w -= 0.3; const t = stretch(w / 2 + SIDE); if (t[1] - t[0] > s1 - s0 + 0.2) [s0, s1] = t; }

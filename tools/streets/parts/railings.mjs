@@ -19,7 +19,12 @@ export function claim(S) {
   runs.length = 0;
   for (const b of DATA.barriers) {
     if (b.kind.startsWith('wall')) continue;
-    for (const s of freeRuns(S, b.pts)) { runs.push({ kind: b.kind, top: b.h, s, ...lay(s) }); claimRun(S, id, s); }
+    const P = b.pts, free = freeRuns(S, P), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
+    let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
+    if (free.length && Math.hypot(P[0] - P.at(-2), P[1] - P.at(-1)) < 1 && round - free.reduce((n, s) => n + len(s), 0) < 1.5) { // a closed ring without a mapped gate: leave a way in
+      const s = free.reduce((a, c) => (len(c) > len(a) ? c : a)), L = len(s), k = (L - 1.3) / L; if (L > 4) { s[2] = s[0] + (s[2] - s[0]) * k; s[3] = s[1] + (s[3] - s[1]) * k; }
+    }
+    for (const s of free) { runs.push({ kind: b.kind, top: b.h, s, ...lay(s) }); claimRun(S, id, s); }
   }
 }
 
