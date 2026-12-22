@@ -181,13 +181,15 @@ export async function createSite() {
     if (l.kind === 'path') return y < 0.4 ? mix(0.13, 0.1, y / 0.4) : mix(0.055, 0.04, (y - 0.4) / (l.height - 0.4));
     const v = y / l.scale; return l.scale * (v < 1 ? mix(0.22, 0.17, v) : mix(0.12, 0.065, (v - 1) / 8.15));
   };
-  /** Trees: { x, z, h, pit: 'none' | 'grate' | 'open' | 'brick' | 'plain', half (of the square pit), trunk
-   *  (radius at the ground), trunkH, radius (crown), form }. h turns the pit with its street. */
-  const tl = await import('../../src/trees-landscape.js'), { PALETTE } = await import('../../src/ground.js');
+  /** Trees: { x, z, h, pit: 'none' | 'kerb' | 'plain', half (of the pit across), trunk (radius at the
+   *  ground), trunkH, radius (crown), kind, dbh, kerb (m from the trunk to the kerb line) }. h turns the pit
+   *  with its street. S.emptyPits: planting places without a tree { x, z, h, kerb }. */
+  const tl = await import('../../src/trees-landscape.js'), plan = () => tl.trees_landscape_plan(ground);
+  lazy(S, 'treePlan', plan);
+  lazy(S, 'emptyPits', () => S.treePlan.emptyPits.map((p) => ({ x: p.x, z: p.z, h: p.yaw + Math.PI / 2, kerb: p.kerb })));
   lazy(S, 'trees', () => {
-    const p = tl.trees_landscape_plan(ground, PALETTE), pit = Object.keys(tl.TL_PIT), form = Object.keys(tl.TL_FORM), out = [];
-    for (let i = 0; i < p.n; i++) out.push({ x: p.x[i], z: p.z[i], h: p.pitYaw[i], pit: pit[p.pit[i]], half: p.pitHalf[i], trunk: p.girth[i] / 2, trunkH: p.trunkH[i], radius: p.radius[i], form: form[p.form[i]] });
-    return out;
+    const p = S.treePlan, pit = Object.keys(tl.TL_PIT);
+    return p.trees.map((t, i) => ({ x: t.x, z: t.z, h: t.yaw + Math.PI / 2, pit: pit[t.pit], half: p.pitHalf[i], trunk: t.dbh * 0.8, trunkH: p.trunkH[i], radius: t.w / 2, kind: t.kind, dbh: t.dbh, kerb: t.kerb }));
   });
   const { createSignals } = await import('../../src/signals.js'), { HARDWARE } = await import('../../src/signal-hardware.js');
   /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the

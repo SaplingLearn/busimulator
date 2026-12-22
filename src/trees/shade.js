@@ -12,11 +12,11 @@
 import * as THREE from 'three';
 
 export const Q = {
-  full: 2.6,          // cards: all of them up to here
-  power: 0.95, least: 0.2, // then (full / q) ^ power, never under this share
+  full: 2.8,          // cards: all of them up to here
+  power: 0.85, least: 0.26, // then (full / q) ^ power, never under this share
   grow: 0.42,         // cards that stay grow by n ^ -grow
-  bark: 1.5, barkPower: 1.35, barkLeast: 0.1,
-  coarse: 4.6,        // bark: the coarse tubes from here
+  bark: 0.85, barkPower: 1.25, barkLeast: 0.1,
+  coarse: 4,         // bark: the coarse tubes from here
   picture: 11, blend: 1.4, // the picture takes over from q = picture to picture + blend
 };
 export const cardShare = (q) => Math.min(1, Math.max(Q.least, (Q.full / Math.max(q, 0.01)) ** Q.power));
@@ -110,7 +110,7 @@ export function treeMaterial(U) {
         } else {
           vPic = vec2(0.0); vR = position; vUp = vec3(0.0);
           vMore.w = -into;
-          if (aK.y >= LEAF) vColor.rgb = leafColor * color.rgb * 1.0;
+          if (aK.y >= LEAF) vColor.rgb = leafColor * color.rgb * 1.594;
           else vColor.rgb = color.rgb;
           placed += aOff * (pieceScale(q, tree.y) - 1.0);
         }
@@ -176,7 +176,7 @@ export function treeMaterial(U) {
           vec4 pic = texture2D(uPictures, vPic);
           if (vMore.w <= 0.0 || pic.a < 0.06) discard;
           leafy = smoothstep(0.42, 0.5, pic.r);
-          vec3 c = mix(vMore.rgb * pic.r * 2.2, vColor.rgb * max(pic.r - 0.5, 0.0) * 2.8, leafy);
+          vec3 c = mix(vMore.rgb * pic.r * 2.5, vColor.rgb * max(pic.r - 0.5, 0.0) * 3.8, leafy);
           diffuseColor = vec4(c, pic.a);
           tilt = vec3(pic.gb * 2.0 - 1.0, 0.0);
         } else if (vLeaf.z >= 15.0) {
@@ -188,14 +188,14 @@ export function treeMaterial(U) {
           a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
           if (a < 0.02) discard;
           leafy = 1.0;
-          diffuseColor = vec4(vColor.rgb * t.r * 1.35 * vLeaf.w, a);
+          diffuseColor = vec4(vColor.rgb * t.r * 1.85 * vLeaf.w, a);
           tilt = vec3(t.gb * 2.0 - 1.0, 1.0);
         } else {
           float w, h = barkHeight(vLeaf.xy, int(vLeaf.z + 0.5), w);
           float px = fwidth(vLeaf.x), clear = 1.0 - smoothstep(0.35, 1.1, px); // ribs too fine to see: their mean
           h = mix(0.72, h, clear); w = mix(0.25 * step(2.5, vLeaf.z) * step(vLeaf.z, 3.5), w, clear);
           vec3 c = mix(vColor.rgb, vec3(vColor.r * 1.25, vColor.g * 0.88, vColor.b * 0.6), w);
-          diffuseColor = vec4(c * vLeaf.w * (0.5 + 0.62 * h), 1.0);
+          diffuseColor = vec4(c * vLeaf.w * (0.62 + 0.62 * h), 1.0);
           tilt = vec3(dFdx(h), dFdy(h), 0.0) * clear;
         }`)
       .replace('#include <color_fragment>', '')

@@ -15,5 +15,7 @@ import willow from './willow.js';
 import ginkgo from './ginkgo.js';
 import zelkova from './zelkova.js';
 import conifer from './conifer.js';
+import cherry from './cherry.js';
+import pine from './pine.js';
 
-export const KINDS = { honeylocust, pagoda, pinoak, oak, elm, laceelm, sweetgum, linden, maple, pear, plane, willow, ginkgo, zelkova, conifer };
+export const KINDS = { honeylocust, pagoda, pinoak, oak, elm, laceelm, sweetgum, linden, maple, pear, plane, willow, ginkgo, zelkova, conifer, cherry, pine };

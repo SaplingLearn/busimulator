@@ -9,7 +9,7 @@ export default {
     lumpy: 0.2, gather: 0.36, clumps: 36, shell: 0.66, dark: 0.38, crook: 0.008,
   },
   sizes: [
-    { h: 6, w: 4, dbh: 0.09, clear: 2, cards: 320, card: [0.72, 0.76], seeds: 2, limbs: 0.75 },
-    { h: 13, w: 8.6, dbh: 0.4, clear: 2.6, cards: 660, card: [1.15, 1.2], seeds: 3 },
+    { h: 6, w: 4, dbh: 0.09, clear: 2, cards: 320, card: [0.72, 0.76], seeds: 1, limbs: 0.75 },
+    { h: 13, w: 8.6, dbh: 0.4, clear: 2.6, cards: 660, card: [1.15, 1.2], seeds: 2 },
   ],
 };

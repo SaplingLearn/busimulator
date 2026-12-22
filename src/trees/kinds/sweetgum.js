@@ -9,8 +9,8 @@ export default {
     lumpy: 0.24, gather: 0.42, clumps: 30, shell: 0.6, dark: 0.42, crook: 0.005, warm: 0.2,
   },
   sizes: [
-    { h: 6, w: 3.4, dbh: 0.09, clear: 2, cards: 270, card: [0.72, 0.72], seeds: 2, limbs: 0.7 },
-    { h: 13.7, w: 8.3, dbh: 0.4, clear: 2.9, cards: 600, card: [1.15, 1.15], seeds: 3 },
-    { h: 18, w: 10.5, dbh: 0.55, clear: 3.4, cards: 760, card: [1.35, 1.35], seeds: 2 },
+    { h: 6, w: 3.4, dbh: 0.09, clear: 2, cards: 270, card: [0.72, 0.72], seeds: 1, limbs: 0.7 },
+    { h: 13.7, w: 8.3, dbh: 0.4, clear: 2.9, cards: 600, card: [1.15, 1.15], seeds: 2 },
+    { h: 18, w: 10.5, dbh: 0.55, clear: 3.4, cards: 760, card: [1.35, 1.35], seeds: 1 },
   ],
 };

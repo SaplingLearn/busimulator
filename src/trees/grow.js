@@ -156,13 +156,17 @@ export function growTree(kind, size, seed, opt = {}) {
 
   // ---- leaf points: scattered in the outline, more of them near its skin -----------------------
   const cw = (size.card ?? kind.card)[0] * (opt.cardScale ?? 1), ch = (size.card ?? kind.card)[1] * (opt.cardScale ?? 1);
-  const nCards = Math.max(24, Math.round(size.cards * (opt.leaf ?? 1)));
+  const nCards = Math.max(24, Math.round(size.cards * 1.25 * (opt.leaf ?? 1)));
   const clumps = Array.from({ length: f.clumps ?? 26 }, () => { // directions where foliage gathers
     const t = Math.sqrt(R()) * 0.98, az = rnd(0, TAU), k = Math.cbrt(rnd(0.25, 1));
     return [t, az, k];
   }).map(([t, az, k]) => { const r = envAt(t, az) * k * 0.92, c = axisAt(y0 + t * crownH); return [c[0] + Math.sin(az) * r, c[1], c[2] + Math.cos(az) * r]; });
   const layers = f.layers ?? 0, gather = f.gather ?? 0.35, shell = f.shell ?? 0.55;
   const cards = [], twigs = [];
+  const NS = samples.length, SP = new Float32Array(NS * 3), NC = clumps.length, CP = new Float32Array(NC * 3);
+  samples.forEach((q, i) => SP.set(q[0], i * 3)); clumps.forEach((q, i) => CP.set(q, i * 3));
+  const nearest = (A, n, p, ky) => { let b = 0, bd = 1e9; for (let i = 0, o = 0; i < n; i++, o += 3) { const x = A[o] - p[0], y = (A[o + 1] - p[1]) * ky, z = A[o + 2] - p[2], d = x * x + y * y + z * z; if (d < bd) { bd = d; b = i; } } nearD = Math.sqrt(bd); return b; };
+  let nearD = 0;
   const mid = axisAt(y0 + crownH * 0.45);
   for (let i = 0, tries = 0; i < nCards && tries < nCards * 8; tries++) {
     let t = R(); const az = rnd(0, TAU);
@@ -172,12 +176,11 @@ export function growTree(kind, size, seed, opt = {}) {
     const c = axisAt(y0 + t * crownH);
     let p = [c[0] + Math.sin(az) * rt * k, c[1], c[2] + Math.cos(az) * rt * k];
     // toward the nearest clump
-    let best = null, bd = 1e9; for (const q of clumps) { const d = (q[0] - p[0]) ** 2 + ((q[1] - p[1]) * 1.3) ** 2 + (q[2] - p[2]) ** 2; if (d < bd) { bd = d; best = q; } }
+    const best = clumps[nearest(CP, NC, p, 1.14)];
     p = mix(p, best, gather * R() * 1.4);
     if (layers) { const g = crownH / layers, yy = p[1] + 0.3 * Math.sin(az * 2 + seed) * g; p[1] = lerp(p[1], (Math.round(yy / g - 0.5) + 0.5) * g, 0.62); }
     // the branch it hangs on
-    let s = null; bd = 1e9; for (const q of samples) { const d = (q[0][0] - p[0]) ** 2 + (q[0][1] - p[1]) ** 2 + (q[0][2] - p[2]) ** 2; if (d < bd) { bd = d; s = q; } }
-    bd = Math.sqrt(bd);
+    const s = samples[nearest(SP, NS, p, 1)], bd = nearD;
     if (bd > ch * 3.4 && R() < 0.8) continue;                      // nothing to hang on
     const out = norm(sub(p, s[0])), rad = norm(sub(p, mid));
     let D = norm(add(add(add(add(V(0, 0, 0), out, 0.7), s[1], 0.35), rad, 0.5), V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), f.wild ?? 0.4));
@@ -285,7 +288,7 @@ export function growTree(kind, size, seed, opt = {}) {
   order.forEach((c, i) => {
     const t = clamp((c.p[1] - y0) / crownH, 0, 1), ax = axisAt(c.p[1]);
     const e = envAt(t, Math.atan2(c.p[0] - ax[0], c.p[2] - ax[2])) || 1, deep = clamp(1 - Math.hypot(c.p[0] - ax[0], c.p[2] - ax[2]) / e, 0, 1) * (1 - t ** 3);
-    const shade = lerp(1, f.dark ?? 0.5, clamp(deep * 1.35, 0, 1)) * lerp(0.78, 1.04, t);
+    const shade = lerp(1, f.dark ?? 0.5, clamp(deep * 1.2, 0, 1)) * lerp(0.78, 1.04, t);
     const nn = norm(add(c.N.map((v) => v * Math.sign(dot(c.N, c.rad) || 1)), c.rad, 1.5));
     const tint = 1 + (R() - 0.5) * 0.22, warm = (R() - 0.5) * (f.warm ?? 0.16), tl = tiles[Math.floor(R() * tiles.length)], flip = R() < 0.5 ? 1 : 0;
     const col = [tint * (1 + warm), tint, tint * (1 - warm)];

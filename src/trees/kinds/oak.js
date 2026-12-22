@@ -24,8 +24,8 @@ export default {
     lumpy: 0.3, gather: 0.5, clumps: 24, shell: 0.6, dark: 0.42, crook: 0.02,
   },
   sizes: [
-    { h: 6.2, w: 4.6, dbh: 0.1, clear: 2.1, cards: 330, card: [0.8, 0.85], seeds: 3 },
+    { h: 6.2, w: 4.6, dbh: 0.1, clear: 2.1, cards: 330, card: [0.8, 0.85], seeds: 1 },
     { h: 12, w: 10, dbh: 0.38, clear: 2.8, cards: 620, seeds: 2 },
-    { h: 18, w: 14.5, dbh: 0.75, clear: 3.6, cards: 760, card: [1.5, 1.55], seeds: 2 },
+    { h: 18, w: 14.5, dbh: 0.75, clear: 3.6, cards: 760, card: [1.5, 1.55], seeds: 1 },
   ],
 };

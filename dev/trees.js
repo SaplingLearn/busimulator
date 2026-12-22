@@ -14,7 +14,10 @@ const params = new URLSearchParams(location.search), canvas = document.getElemen
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(1);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
-const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+let target = null; const blit = new THREE.Scene(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), paper = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false });
+blit.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), paper));
+const resize = () => { target?.dispose(); target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }); paper.map = target.texture; paper.needsUpdate = true;
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 const ctx = { THREE, renderer, scene, camera, canvas, params, focus: new THREE.Vector3(), frustum: new THREE.Frustum() };
 ctx.clock = createClock(params, () => Number(params.get('t') ?? 40));
@@ -45,7 +48,7 @@ function show({ kind = names[0], size = 0, seed = 0, d = 20, side = 0, eye = 1.6
   man.position.set(x + 1.6, 0, z + 0.4); man.visible = !row;
   camera.updateMatrixWorld(); ctx.focus.set(x, 0, row ? z - 70 : z);
   dayNight.update(0, ctx); forest.update(ctx.clock.seconds, ctx.clock.night);
-  renderer.render(scene, camera);
+  renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(blit, flat);
   return forest.numbers();
 }
 window.__trees = { show, forest, KINDS, renderer, scene, camera, THREE, ctx, dayNight };

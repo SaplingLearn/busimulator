@@ -14,6 +14,7 @@
 // which they take over, 21 directions for each variant (red: light and dark, under 0.5 bark, over 0.5
 // leaf; green, blue: normal in the picture's axes; alpha: how much of the pixel is covered).
 import * as THREE from 'three';
+import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
 import { KINDS } from './kinds/index.js';
 import { leafTexture } from './leaves.js';
@@ -28,14 +29,8 @@ const DETAIL = {
   high: { lod: 1, picture: 128, leaf: 512 }, ultra: { lod: 1.35, picture: 128, leaf: 512 },
 };
 export const TREE_DETAIL = DETAIL;
-const NEAR_CAP = 70_000;        // triangles of near trees at the high preset: beyond it all of them step down
-
-export function hash01(x, z, salt = 0) {
-  let h = Math.imul(Math.round(x * 10) | 0, 374761393) ^ Math.imul(Math.round(z * 10) | 0, 668265263) ^ Math.imul(salt + 1, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = Math.imul(h ^ (h >>> 15), 2654435761);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const NEAR_CAP = 55_000;        // triangles of near trees at the high preset: with more in view all of them are
+                                // drawn as if a little farther away, in steps of a tenth
 
 /** Leaf colour, amount and sprays of a kind in a season. */
 export function dressed(kind, season) {
@@ -94,6 +89,9 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
   let geometry = null, variants = [], target = null, grownMs = 0, bakeMs = 0;
   U.uLeaves.value = leafTexture(D.leaf);
   U.uLod.value = D.lod;
+  let lod0 = D.lod;
+  let software = false; // a renderer without a GPU (every headless picture) gets coarser pictures: four times less to fill
+  try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { /* unknown */ }
 
   // ---- which form each tree takes -------------------------------------------------------------
   const texN = (n) => Math.max(4, Math.ceil(Math.sqrt(n) / 4) * 4);
@@ -160,7 +158,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(wide, high); VI[i] = vi;
         const girth = THREE.MathUtils.clamp(t.dbh / (v.size.dbh * wide), 0.55, 1.7);
         data.set([S[i], girth, vi, h(36)], i * 8);
-        const L = v.look.colors;
+        const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
         const dull = v.look.dull ?? 1, vary = v.look.bare ? 0.3 : 1;
         c.setHSL(hsl.h + (h(38) - 0.5) * 0.03 * vary, THREE.MathUtils.clamp(hsl.s * dull * (0.92 + h(39) * 0.16), 0, 1), THREE.MathUtils.clamp(hsl.l * (0.9 + h(40) * 0.2), 0, 1));
@@ -176,7 +174,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
 
   // ---- the pictures ----------------------------------------------------------------------------
   function bake() {
-    const t0 = performance.now(), px = D.picture, SS = 4, total = variants.length * VIEW_COUNT;
+    const t0 = performance.now(), px = software ? Math.min(96, D.picture) : D.picture, SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
     const across = Math.min(32, Math.floor(renderer.capabilities.maxTextureSize / px)), down = Math.ceil(total / across);
     U.uAtlas.value.set(across, down);
     target?.dispose();
@@ -190,7 +188,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         uniform float uQ; uniform float uCenter; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
         void main() {
           vec3 p = position + aOff * (pieceScale(uQ, 1.0) - 1.0);
-          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.59;
+          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.594;
           gl_Position = projectionMatrix * viewMatrix * vec4(p.x, p.y - uCenter, p.z, 1.0);
         }`,
       fragmentShader: /* glsl */`
@@ -200,8 +198,8 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
           if (vLeaf.z >= 15.0) {
             vec4 t = texture2D(uLeaves, vLeaf.xy); if (t.a < 0.42) discard;
             n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.55);
-            r = 0.5 + min(0.5, t.r * 1.35 * vLeaf.w * vLum / 2.8);
-          } else r = min(0.44, 0.94 * vLeaf.w / 2.2);
+            r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum / 3.8);
+          } else r = min(0.44, 1.04 * vLeaf.w / 2.5);
           gl_FragColor = vec4(r, n.xy * 0.5 + 0.5, 1.0);
         }`,
     });
@@ -212,13 +210,15 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         uniform sampler2D tBig; uniform vec2 uFrom; 
         void main() {
           ivec2 cell = ivec2(gl_FragCoord.xy) % ${px}, o = (ivec2(uFrom) * ${px} + cell) * ${SS};
-          vec4 s = vec4(0.0); vec4 wide = vec4(0.0);
-          for (int y = -2; y < ${SS + 2}; y++) for (int x = -2; x < ${SS + 2}; x++) {
-            ivec2 at = clamp(cell * ${SS} + ivec2(x, y), ivec2(0), ivec2(${px * SS - 1})) + ivec2(uFrom) * ${px * SS};
-            vec4 t = texelFetch(tBig, at, 0); vec4 c = vec4(t.rgb * t.a, t.a);
-            wide += c; if (x >= 0 && y >= 0 && x < ${SS} && y < ${SS}) s += c;
+          ivec2 base = ivec2(uFrom) * ${px * SS};
+          vec4 s = vec4(0.0);
+          for (int y = 0; y < ${SS}; y++) for (int x = 0; x < ${SS}; x++) { vec4 t = texelFetch(tBig, o + ivec2(x, y), 0); s += vec4(t.rgb * t.a, t.a); }
+          vec4 wide = s;
+          if (s.a == 0.0) for (int k = 0; k < 8; k++) { // just outside the outline: the colour of the nearest leaves
+            ivec2 d = ivec2(k % 3 - 1, k / 3 - 1); if (k == 4) d = ivec2(1, 1);
+            vec4 t = texelFetch(tBig, clamp(cell * ${SS} + d * ${SS} + ${SS >> 1}, ivec2(0), ivec2(${px * SS - 1})) + base, 0); wide += vec4(t.rgb * t.a, t.a);
           }
-          vec3 rgb = s.a > 0.0 ? s.rgb / s.a : wide.a > 0.0 ? wide.rgb / wide.a : vec3(0.68, 0.5, 0.55);
+          vec3 rgb = wide.a > 0.0 ? wide.rgb / wide.a : vec3(0.68, 0.5, 0.55);
           gl_FragColor = vec4(rgb, s.a / ${SS * SS}.0);
         }`,
     });
@@ -285,8 +285,19 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     while (lo < hi) { const mid = (lo + hi) >> 1; if (r[mid] <= n * 1.02) lo = mid + 1; else hi = mid; }
     return v.upTo[Math.max(0, lo - 1)];
   }
+  let squeeze = 1;
+  /** The list for this view; when the near trees cost too much, again with a shorter reach. */
   function relist() {
-    const t0 = performance.now(), A = mesh.main, B = mesh.shade;
+    const t0 = performance.now(), cap = NEAR_CAP * lod0;
+    U.uLod.value = lod0 * squeeze; list();
+    // room again: step back up only with a margin, so that it does not swing
+    while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
+    for (let k = 0; tris > cap && k < 9; k++) { squeeze *= 0.9; U.uLod.value = lod0 * squeeze; list(); }
+    mesh.main.done(); mesh.shade.done();
+    lists++; listMs = performance.now() - t0;
+  }
+  function list() {
+    const A = mesh.main, B = mesh.shade;
     A.n = B.n = 0; nNear = nFar = 0;
     const cx = eye.x, cy = eye.y, cz = eye.z, dx = dir.x, dy = dir.y, dz = dir.z;
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + FOV_MARGIN, cosH = Math.cos(Math.min(3, half)), sinH = Math.sin(Math.min(3, half));
@@ -312,15 +323,13 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
       A.add(v.at.cards, cards * 6, i);
       tris += bark / 3 + cards * 2;
     }
-    A.done(); B.done();
-    lists++; listMs = performance.now() - t0;
   }
 
   return {
     mesh, uniforms: U, plan, setSeason,
     get season() { return season; },
     get variants() { return variants; },
-    setQuality(name) { const d = DETAIL[name]; if (d && d.lod !== U.uLod.value) { U.uLod.value = d.lod; last.set(1e9, 0, 0); } },
+    setQuality(name) { const d = DETAIL[name]; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
     /** Lamps: x, z, height of the lantern, stride apart; each tree takes the nearest. */
     setLamps(lamps, stride = 4) {
       for (let i = 0; i < NT; i++) {
@@ -337,6 +346,6 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
       if (eye.distanceToSquared(last) > MOVE * MOVE * 0.8 || dir.dot(lastDir) < TURN) { last.copy(eye); lastDir.copy(dir); relist(); }
     },
     stats: () => `trees: ${nNear} near, ${nFar} pictures, ${tris.toLocaleString()} tris; ${variants.length} forms (grown ${grownMs.toFixed(0)} ms, pictures ${bakeMs.toFixed(0)} ms); ${lists} lists (${listMs.toFixed(2)} ms)`,
-    numbers: () => ({ near: nNear, far: nFar, tris, forms: variants.length, grownMs, bakeMs, listMs, lists, shadow: mesh.shade.n * 2 }),
+    numbers: () => ({ near: nNear, far: nFar, tris, forms: variants.length, grownMs, bakeMs, listMs, lists, squeeze, shadow: mesh.shade.n * 2 }),
   };
 }

@@ -20,6 +20,8 @@ import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
+import { createForest } from './trees/forest.js';
+import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createStreets } from './streets.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
@@ -177,10 +179,13 @@ const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
-const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
+const forest = createForest({ renderer, camera, plan: ground.treePlan, season: seasonNow(params), quality: quality.name, culling: culling.api });
+scene.add(forest.mesh); // every tree
+forest.setLamps(cityLights.lamps);
+const treesLandscape = createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -192,6 +197,7 @@ function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
+  forest.setQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
@@ -294,6 +300,7 @@ function tick(now) {
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   streets?.update(dt, camera); // and so does the street's
+  forest.update(ctx.clock.seconds, ctx.clock.night);
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
 

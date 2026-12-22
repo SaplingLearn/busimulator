@@ -16,7 +16,7 @@ import { buildPlaces } from '../src/people-places.js';
 import { placeLamps } from '../src/citylights-place.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls } from '../src/street-furniture-place.js';
 import { applyStreetRecords } from '../src/street-records.js';
-import { treeShape } from '../src/tree-kinds.js';
+import { knownKind } from '../src/trees/place.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -49,8 +49,8 @@ check(size < 400000, 'under 400 kB', `${(size / 1000).toFixed(0)} kB`);
 check(J.sources.length > 0 && J.sources.every((s) => /PDDL|ODbL/.test(s.licence) && s.page.startsWith('https://')), 'every source names a page and an open licence', J.sources.length);
 check(/OpenStreetMap contributors/.test(J.attribution) && /City of Boston/.test(J.attribution), 'the credit names its sources');
 check(R.signs.every((s) => s.plates.every((p) => J.signs.kinds.includes(p.kind))) && !/"notes|"text|inspector/i.test(JSON.stringify(J.signs).slice(0, 2000)), 'signs hold kind, place and size only');
-const known = R.trees.filter((t) => t.kind >= 0), shaped = known.filter((t) => treeShape(R.treeKinds[t.kind].latin, t.dbh));
-check(shaped.length / known.length > 0.95, 'most recorded kinds have a shape', `${shaped.length} of ${known.length}; without: ${[...new Set(known.filter((t) => !treeShape(R.treeKinds[t.kind].latin, t.dbh)).map((t) => R.treeKinds[t.kind].latin))].join(', ')}`);
+const known = R.trees.filter((t) => t.kind >= 0), shaped = known.filter((t) => knownKind(R.treeKinds[t.kind].latin));
+check(shaped.length / known.length > 0.95, 'most recorded kinds have a shape', `${shaped.length} of ${known.length}; without: ${[...new Set(known.filter((t) => !knownKind(R.treeKinds[t.kind].latin)).map((t) => R.treeKinds[t.kind].latin))].join(', ')}`);
 
 console.log('2. places against the map (run `npm run records` if the map changed)');
 for (const [name, list, clear] of [['trees', R.trees, 0.35], ['lamps', R.lamps, 0.15], ['hydrants', R.hydrants, 0.2], ['sign posts', R.signs, 0.1], ['benches', R.benches, 0.2]]) {
