@@ -283,7 +283,10 @@ def _reach(I, err, warn):
                 break
             ends.append(at)
         else:
-            if o.b is None:
+            if o.link:
+                if not any(q.kind == "entry" for q in I.ports):      # a building one gets into only from the next one
+                    start += ends
+            elif o.b is None:
                 start += ends
             elif o.state != "shut":
                 links.append(tuple(ends))

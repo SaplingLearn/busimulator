@@ -13,6 +13,7 @@
 //             and out again, without a jump
 //   floors    from the front door on foot and by lift: every room of every floor can be reached, and
 //             nobody falls or gets out by another way than a door
+//   next door from one building into the next through the ways between them, and back
 //   light     every room has some by day or from lamps, and lamps when it is dark
 //   drawing   triangles and draw calls of the fullest view, near parts everywhere
 // Exit code 1 if any check fails.
@@ -62,6 +63,11 @@ const collision = buildCollision({
   glbSegments: decodeGlbSegments(read(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments,
 });
 
+const world = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
+const local = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; };
+const entered = (b) => b.ports.some((o) => o.kind === 'entry');
+const nextDoor = new Map(); // decoded a second time: what is next to somebody's way out
+
 for (const [ref, bytes, doors] of index.buildings) {
   if (only.length && !only.includes(ref)) continue;
   const t0 = performance.now(), before = failures;
@@ -98,7 +104,7 @@ for (const [ref, bytes, doors] of index.buildings) {
   const W = createWorld(b, kit), cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
   const toWorld = (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos], toLocal = (x, z) => [(x - b.x) * cos - (z - b.z) * sin, (x - b.x) * sin + (z - b.z) * cos];
   for (const d of b.doors) d.open = 1;
-  check(W.entries.length > 0 && doors.length === W.entries.length, `${ref}: a front door`);
+  check(W.entries.length + b.links.length > 0 && doors.length === W.entries.length, `${ref}: a front door, or a way in from next door`);
   const starts = [];
   for (const e of W.entries) {
     const d = doors.find((q) => q[7] === e.port.i), at = `${ref}: front door ${W.entries.indexOf(e)}`;
@@ -134,6 +140,32 @@ for (const [ref, bytes, doors] of index.buildings) {
       check(by.there && by.jump < 0.2, `${at}: walk past it`, by.there ? `jump ${by.jump.toFixed(2)} m` : 'stuck');
     }
     if (i.there) starts.push([i.x, i.z, i.y]);
+  }
+
+  // ---- into the building next door and back, over the line between them as the game does it
+  for (const l of b.links) {
+    const at = `${ref}: way into ${l.ref} at height ${l.port.y0}`, f = path.join(DIR, `${l.ref.replace('/', '-')}.bin`);
+    if (!names.has(path.basename(f)) || !fs.existsSync(f)) { if (verbose) console.log(`  --   ${at}: nothing there yet, it stays shut`); continue; }
+    const B = (nextDoor.get(l.ref) ?? nextDoor.set(l.ref, await decodeBuilding(read(f))).get(l.ref)), m = B.links.find((q) => q.ref === ref && Math.hypot(q.x - l.x, q.z - l.z) < 0.05 && Math.abs(q.port.y0 - l.port.y0) < 0.04 && Math.abs(q.port.w - l.port.w) < 0.04 && Math.abs(q.port.y1 - l.port.y1) < 0.05);
+    if (!check(!!m, `${at}: the other half is there, at the same place`)) continue;
+    const o = l.port, q = m.port;
+    if (!entered(b) && !starts.length) { const s = 0.6; starts.push([(o.pa[0][0] + o.pa[1][0]) / 2 + o.n[0] * s, (o.pa[0][1] + o.pa[1][1]) / 2 + o.n[1] * s, o.y0]); }
+    const w = { b, W, twin: l }, v = { b: B, W: createWorld(B, kit), twin: m };
+    for (const [p, g] of [[l, m], [m, l]]) { p.twin = g; if (p.port.door) p.port.door.open = 1; }
+    const go = (from, to, y) => { // positions in the world
+      let on = from.on, [x, z] = from.at, jump = 0, steps = 0;
+      for (; steps < 400 && Math.hypot(to.at[0] - x, to.at[1] - z) > 0.06; steps++) {
+        const g = Math.hypot(to.at[0] - x, to.at[1] - z), tx = x + (to.at[0] - x) / g * 0.05, tz = z + (to.at[1] - z) / g * 0.05;
+        if (on.W.beyond(...local(on.b, tx, tz), y)) on = on === w ? v : w;
+        const s = on.W.step(...local(on.b, tx, tz), ...local(on.b, x, z), y), [nx, nz] = world(on.b, s.x, s.z);
+        jump = Math.max(jump, Math.abs(s.y - y), Math.hypot(nx - x, nz - z)); x = nx; z = nz; y = s.y;
+      }
+      return { ok: steps < 400 && on === to.on && on.W.roomAt(...((p) => [p[0], y + 0.9, p[1]])(local(on.b, x, z))) === to.room, jump, y };
+    };
+    const side = (h, p) => ({ on: h, room: p.a, at: world(h.b, (p.pa[0][0] + p.pa[1][0]) / 2 + p.n[0] * 0.5, (p.pa[0][1] + p.pa[1][1]) / 2 + p.n[1] * 0.5) });
+    const there = go(side(w, o), side(v, q), o.y0), back = go(side(v, q), side(w, o), q.y0);
+    check(there.ok && back.ok && Math.max(there.jump, back.jump) < 0.2, `${at}: walk through and back`, `${there.ok ? 'there' : 'not there'}, ${back.ok ? 'back' : 'not back'}, jump ${Math.max(there.jump, back.jump).toFixed(2)} m`);
+    l.twin = m.twin = null;
   }
 
   // ---- everywhere on foot and by lift

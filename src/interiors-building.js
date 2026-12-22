@@ -34,6 +34,7 @@ export class Inside {
     this.group = new THREE.Group();
     this.group.matrixAutoUpdate = false;
     this.group.matrix.copy(this.matrix);
+    this.passed = [];               // of the last look(): ways into the next building that show, each with its part of the picture
     this.numbers = { rooms: 0, tris: 0, draws: 0 };
   }
 
@@ -135,7 +136,7 @@ export class Inside {
           } else { const hi = b.rooms[a].y > b.rooms[c].y ? a : c; r = y > b.rooms[hi].y - 0.15 ? hi : hi === a ? c : a; }
         }
         light.at(r, x, y, z, n[0], n[1], n[2], e);
-        if (port && port.b < 0 && port.kind !== 'shut') { // the reveal of a window stands in the light itself
+        if (port && port.b < 0 && port.kind !== 'shut' && !port.link) { // the reveal of a window stands in the light itself
           const t = -((x - port.pa[0][0]) * port.n[0] + (z - port.pa[0][1]) * port.n[1]);
           if (t > 0.01 && (port.kind === 'window' || port.door?.clear)) e[0] = Math.max(e[0], n[0] * port.n[0] + n[2] * port.n[1] > 0.5 ? 0.4 : 0.6 + 0.6 * t);
         }
@@ -260,10 +261,9 @@ export class Inside {
       const ox = -nx / l * WALL, oz = -nz / l * WALL;
       for (const k of Q.tri[i] ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) dp.push(p[k * 3] + ox, p[k * 3 + 1], p[k * 3 + 2] + oz);
     }
-    const thick = dp.length / 3;
-    // and the front doors while they are shut
-    const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear);
-    for (const { port: o } of fronts) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
+    // and the ways into the next building, and the front doors while they are shut
+    const fronts = b.doors.filter((d) => d.port.kind === 'entry' && !d.clear), thick = dp.length / 3 + b.links.length * 12;
+    for (const o of [...b.links.map((l) => l.port), ...fronts.map((d) => d.port)]) for (const [p, q] of [[o.pb[0], o.pb[1]], [o.pb[1], o.pb[0]]]) dp.push(p[0], o.y0, p[1], q[0], o.y0, q[1], q[0], o.y1, q[1], p[0], o.y0, p[1], q[0], o.y1, q[1], p[0], o.y1, p[1]);
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dp), 3));
     this.shutters = hide(new THREE.Mesh(dg, quiet), () => (fronts.every((d) => d.open < 0.05) ? Infinity : thick));
@@ -305,11 +305,12 @@ export class Inside {
   // ---- what the camera sees ----------------------------------------------------------------------
 
   /**
-   * Find the rooms in view and write the draw lists. from: a room, or the opening the camera is in, or
-   * a front door seen from the street (`through`). Returns the part of the picture (left, bottom,
+   * Find the rooms in view and write the draw lists. from: a room, or the opening the camera is in.
+   * through: seen from outside instead: [opening, part of the picture, ...], the front door the camera looks
+   * in at, or ways from the building next door. Returns the part of the picture (left, bottom,
    * right, top, -1..1) through which the outdoors show, or null.
    */
-  look(camera, from, through = false) {
+  look(camera, from, through = null) {
     const b = this.data, V = this.view ??= { m: new THREE.Matrix4(), c: new THREE.Vector3(), inv: new THREE.Matrix4() };
     V.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrix);
     V.c.setFromMatrixPosition(camera.matrixWorld);
@@ -317,14 +318,17 @@ export class Inside {
     this.cam = [cx, cy, cz];
     for (const s of this.seen) s.on = false;
     this.out = null;
+    this.passed.length = 0;
     if (through) {
-      const rect = this._rect(from, 'b', FULL);
-      if (rect) this._visit(from.a, rect, 0, from);
+      for (let i = 0; i < through.length; i += 2) {
+        const rect = this._rect(through[i], 'b', through[i + 1]);
+        if (rect) this._visit(through[i].a, rect, 0, through[i]);
+      }
     } else if (typeof from === 'number') this._visit(from, FULL, 0, null);
     else {
       this._visit(from.a, FULL, 0, from);
       if (from.b >= 0) this._visit(from.b, FULL, 0, from);
-      else this.out = [...FULL];
+      else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else this.out = [...FULL];
     }
     this._list(camera);
     return this.out;
@@ -344,7 +348,7 @@ export class Inside {
       if (((cx - face[0][0]) * o.n[0] + (cz - face[0][1]) * o.n[1]) * k < -0.01 && this.world.portAt(cx, cy, cz) !== o) continue; // seen from behind
       const q = this._rect(o, side, rect);
       if (!q) continue;
-      if (o.b < 0) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q;
+      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q;
       else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o);
     }
     for (const v of r.voids) {

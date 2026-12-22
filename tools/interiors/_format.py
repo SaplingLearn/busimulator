@@ -3,7 +3,7 @@ import gzip
 import json
 import math
 
-from ._builder import OUTDOORS, holes_out, without
+from ._builder import NEXT, OUTDOORS, holes_out, without
 from ._materials import GLOW, KINDS, M, hex_rgb
 from ._mesh import convex
 
@@ -216,6 +216,17 @@ def _faces(wall, n):
     return w and n[0] * w[0] + n[1] * w[1] > 0.75
 
 
+def o_w(p):
+    """The width of an opening of the file."""
+    return math.dist(p[3:5], p[5:7])
+
+
+def links_of(raw):
+    """The ways into other buildings of a file that is there already: as in the counts of building_file()."""
+    j = json.loads(raw[8:8 + int.from_bytes(raw[4:8], "little")])
+    return [(to, x, z, j["ports"][k][11], j["ports"][k][12] - j["ports"][k][11], o_w(j["ports"][k])) for k, to, x, z in j.get("links", ())]
+
+
 def building_file(I, mats):
     b = I.b
     shell(I)
@@ -247,7 +258,7 @@ def building_file(I, mats):
         return extra + k[1] if isinstance(k, tuple) else base[r.i] + k
     for r in I.rooms:
         run([(p, m, None, surf(r, k)) for p, m, k in r.shell] + [(p, m, s, NONE) for p, m, s in r.trim.faces + r.mesh.faces], (r.i, r.i))
-    ports, doors = [], []
+    ports, doors, links = [], [], []
     pidx = {}
     parts = []
 
@@ -257,12 +268,15 @@ def building_file(I, mats):
             parts.append(name)
         return pidx[name]
     for o in I.ports:
-        a, c = o.a.i, o.b.i if o.b else OUTDOORS
+        a, c = o.a.i, o.b.i if o.b else NEXT if o.link else OUTDOORS
         run([(tuple(o.model(p) for p in f), m, s, NONE) for f, m, s in o.trim.faces], (a, a if c < 0 else c))
         if o.kind in ("sign",):
             continue
         k = len(ports)
         ports.append([("open", "door", "entry", "window", "lift", "shut").index(o.kind), a, c, *[r3(x) for p in (*o.pa, *o.pb) for x in p], r3(o.y0), r3(o.y1)] + ([r3(o.light)] if o.light != 1 else []))
+        if o.link:
+            m = b.world((o.pb[0][0] + o.pb[1][0]) / 2, (o.pb[0][1] + o.pb[1][1]) / 2)
+            links.append([k, o.link, r3(m[0]), r3(m[1])])
         if o.leaves:
             f = math.atan2(o.n[0], -o.n[1])          # the way the opening's frame faces
             L = []
@@ -315,7 +329,7 @@ def building_file(I, mats):
             "floors": [[k, r3(I.floors[k][0]), r3(I.floors[k][1]), I.floors[k][2]] for k in ks],
             "rooms": [[ks.index(r.k), r.name, r.o["use"], r3(r.y), r3(r.h), 1 if r.o["lamps"] == "always" else 0, ring(r.ring), [[r3(x) for x in v] for v in r.floor_voids], [[r3(x) for x in v] for v in r.ceil_voids],
                        *[r3(sum(mats[r.o[m] or "ceiling_white"].rgb) / 765) for m in ("floor", "wall", "ceil")]] for r in I.rooms],
-            "ports": ports, "doors": doors, "runs": runs, "glass": glass,
+            "ports": ports, "doors": doors, "links": links, "runs": runs, "glass": glass,
             "walks": [[("flight", "landing", "platform").index(k), r3(y0), r3(y1), ring(p), [round(x, 5) for x in d] if d else 0] for p, y0, y1, d, k in I.walks],
             "solids": [[r3(y0), r3(y1), ring(p)] for p, y0, y1, _ in I.solids],
             "lamps": [[r.i, r3(u), r3(y), r3(v), r3(w)] for r, u, y, v, w in I.lamps],
@@ -335,5 +349,5 @@ def building_file(I, mats):
         q0 = b.world(c[0] + n[0], c[1] + n[1])
         yaw = math.atan2(-(q0[0] - x), -(q0[1] - z))
         entries.append([round(x, 3), round(o.y0, 3), round(z, 3), round(yaw, 5), r3(o.w), r3(o.y1 - o.y0), r3(D.run), i])
-    stats = {"quads": len(q), "tris": sum(1 if a[2] == a[3] else 2 for a in q.pos), "placed": len(pl), "rooms": len(I.rooms)}
+    stats = {"quads": len(q), "tris": sum(1 if a[2] == a[3] else 2 for a in q.pos), "placed": len(pl), "rooms": len(I.rooms), "links": [(to, x, z, ports[k][11], ports[k][12] - ports[k][11], o_w(ports[k])) for k, to, x, z in links]}
     return pack(b"BIN1", head, cols), entries, parts, stats

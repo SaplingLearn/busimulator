@@ -41,6 +41,7 @@ export function createWorld(b, kit) {
   }
   for (const o of b.ports) {
     if (!passable(o)) continue;
+    if (o.link) walls.push({ ax: o.pb[0][0], az: o.pb[0][1], bx: o.pb[1][0], bz: o.pb[1][1], y0: o.y0, y1: o.y1, door: null, link: o.link }); // while the next building is not there
     for (const k of [0, 1]) if (o.gap > 0.005) walls.push({ ax: o.pa[k][0], az: o.pa[k][1], bx: o.pb[k][0], bz: o.pb[k][1], y0: o.y0, y1: o.y1, door: null });
     if (o.door) {
       const m = o.door.port.kind === 'entry' ? 0.85 : 0.5; // where in the hole the shut leaf stands
@@ -110,7 +111,7 @@ export function createWorld(b, kit) {
     for (const o of b.ports) if (y > o.y0 - 0.02 && y < o.y1 + 0.02 && inHole(o, x, z)) return o;
     return null;
   }
-  const blocks = (w) => !w.door || w.door.open < 0.55;
+  const blocks = (w) => (w.link ? !w.link.twin : !w.door || w.door.open < 0.55);
 
   /** The floor under (x, z) for feet at y, or null when there is none. */
   function ground(x, z, y) {
@@ -170,11 +171,12 @@ export function createWorld(b, kit) {
     return { x, z, hit };
   }
 
-  const sees = (o) => passable(o) && (!o.door || o.door.open > 0.5 || o.door.clear);
+  const sees = (o) => passable(o) && (!o.link || o.link.twin) && (!o.door || o.door.open > 0.5 || o.door.clear);
 
   /**
    * How far a ray from inside goes before it meets a wall, floor, ceiling or a solid (d: a unit vector).
-   * { t, out }: out is true when it left through an open front door at t, still short of `len`.
+   * { t, out, port }: out is true when it left through an open front door, or into the next building, at t,
+   * still short of `len`.
    */
   function ray(x, y, z, dx, dy, dz, len) {
     let stop = len;
@@ -204,7 +206,7 @@ export function createWorld(b, kit) {
         t = Math.max(t, e);
         if (t >= stop) break;
         at = kn > 0 ? o.a : o.b; hole = null;
-        if (at < 0) return { t, out: true };
+        if (at < 0) return { t, out: true, port: o };
         continue;
       }
       const r = b.rooms[at];
@@ -233,6 +235,16 @@ export function createWorld(b, kit) {
     return { t: Math.min(t, stop), out: false };
   }
 
+  /** The way into the next building that somebody at (x, z), feet at y, has gone through to its far end, or null. */
+  function beyond(x, z, y) {
+    for (const { port: o, twin } of b.links) {
+      if (!twin || Math.abs(y - o.y0) > 0.8 || o.door && o.door.open < 0.55) continue;
+      const dx = (o.pa[1][0] - o.pa[0][0]) / o.w, dz = (o.pa[1][1] - o.pa[0][1]) / o.w;
+      const s = (x - o.pa[0][0]) * dx + (z - o.pa[0][1]) * dz, t = -((x - o.pa[0][0]) * o.n[0] + (z - o.pa[0][1]) * o.n[1]);
+      if (s > -0.1 && s < o.w + 0.1 && t > o.gap && t < o.gap + 1.2) return o.link;
+    }
+    return null;
+  }
   /** Where a point is relative to a front door: d metres out from its leaf, s metres along from its middle. */
   function atEntry(o, x, z) {
     const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
@@ -285,5 +297,5 @@ export function createWorld(b, kit) {
     if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }
     return e;
   }
-  return { b, walls, solids, entries, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare };
+  return { b, walls, solids, entries, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare, beyond };
 }

@@ -64,6 +64,7 @@ export function createInteriors(ctx, target) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
   const off = params.get('interiors') === '0';
   let index = null, kit = null, kitWanted = null;
+  const known = new Set();         // the refs of the index
   const doors = [];                // { ref, x, y, z, yaw, w, h, run, port }
   const files = new Map();         // ref -> Promise of the decoded building
   const houses = new Map();        // ref -> { inside, steps (generator) }
@@ -72,6 +73,7 @@ export function createInteriors(ctx, target) {
   let lift = null;                 // { stops, at, next, t }
   let hint = '';
   let mode = 'none', shown = null, gate = null, outRect = null;
+  const beside = [];               // what else is in view, through ways from one building into the next
   let fixed = null;
   let ready = Promise.resolve();   // of what ?inside= asks for
   let opened = null;               // the front door the player asked for with E
@@ -126,6 +128,7 @@ export function createInteriors(ctx, target) {
   };
   const loaded = off ? Promise.resolve() : get('index.json').then((j) => {
     index = j;
+    for (const [ref, , list] of j.buildings) known.add(ref);
     for (const [ref, , list] of j.buildings) for (const [x, y, z, yaw, w, h, run, port] of list) doors.push({ ref, x, y, z, yaw, w, h, run, port });
   }).catch((e) => console.warn('interiors: no index', e.message));
 
@@ -151,8 +154,23 @@ export function createInteriors(ctx, target) {
   function drop(ref) {
     const h = houses.get(ref);
     if (!h || h.inside && h.inside === here) return;
+    if (h.inside) for (const l of h.inside.data.links) if (l.twin) { part(l.twin); part(l); }
     h.inside?.dispose();
     houses.delete(ref); files.delete(ref);
+  }
+  /** A way into the next building whose other half has gone: shut. */
+  function part(l) {
+    l.twin = null;
+    if (l.port.door) l.port.door.open = l.port.door.want = 0;
+  }
+  /** Find the other halves of a building's ways into its neighbours, as far as those are there. */
+  function pair(I) {
+    for (const l of I.data.links) {
+      const J = houses.get(l.ref)?.inside;
+      if (l.twin || !J?.fronts) continue;
+      const m = J.data.links.find((q) => q.ref === I.ref && !q.twin && Math.hypot(q.x - l.x, q.z - l.z) < 0.1 && Math.abs(q.port.y0 - l.port.y0) < 0.1);
+      if (m) { l.twin = m; m.twin = l; l.in = I; m.in = J; }
+    }
   }
   /** Work on a building that is being made; all: until it is done. */
   function make(h, all = false) {
@@ -172,6 +190,7 @@ export function createInteriors(ctx, target) {
     I.casters.visible = false;
     scene.add(I.casters);
     I.casters.updateMatrixWorld(true);
+    pair(I);
     warm(I);
   }
   let warmed = false;
@@ -197,6 +216,8 @@ export function createInteriors(ctx, target) {
     walk: WALK, run: RUN, boom: BOOM,
     get feet() { return feet; },
     resolve(x, z, px, pz) {
+      const over = here.data.links.length ? here.world.beyond(...here.toLocal(x, z), feet) : null;
+      if (over) here = over.twin.in; // through the wall between two buildings: from here on the other one answers
       const I = here, W = I.world;
       const [lx, lz] = I.toLocal(x, z), [ox, oz] = I.toLocal(px, pz);
       const e = I.fronts.find((f) => W.atEntry(f.port, lx, lz).d > 0 && W.inFront(f, lx, lz, 0.4));
@@ -228,8 +249,13 @@ export function createInteriors(ctx, target) {
         if (!(t < len) || Math.abs(s) > o.w / 2 - 0.05 || y > o.y1 || y < o.y0 || e.door.open < 0.5) return outside(p, dir, 0, len);
         t0 = t;
       }
-      const hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
-      if (hit.out) return outside(p, dir, t0 + hit.t, len);
+      let hit = W.ray(x + dx * t0, p.y + dir.y * t0, z + dz * t0, dx, dir.y, dz, len - t0);
+      for (let k = 0; hit.out && hit.port.link && k < 3; k++) { // on in the next building
+        t0 += hit.t + 1e-3;
+        const J = hit.port.link.twin.in, [qx, qz] = J.toLocal(p.x + dir.x * t0, p.z + dir.z * t0);
+        hit = J.world.ray(qx, p.y + dir.y * t0, qz, dir.x * J.cos - dir.z * J.sin, dir.y, dir.x * J.sin + dir.z * J.cos, len - t0);
+      }
+      if (hit.out && !hit.port.link) return outside(p, dir, t0 + hit.t, len);
       return Math.max(0, Math.min(len, t0 + hit.t) - GAP * 2);
     },
     solidAt() { return false; },
@@ -277,7 +303,8 @@ export function createInteriors(ctx, target) {
           near = before && (to || d.want > 0 || opened === d) || inside && level && out <= 0 && out > -o.gap - DOOR_AT && Math.abs(s) < o.w / 2 + 0.5;
         } else if (inside && level) {
           const q = W.inHole(o, x, z, DOOR_AT) || Math.hypot(x - mx, z - mz) < DOOR_AT;
-          near = q && !(lift && o.kind === 'lift');
+          near = q && !(lift && o.kind === 'lift') && (!o.link || !!o.link.twin);
+          if (near && o.link) { const t = o.link.twin.port.door; if (t) { t.want = 1; t.hold = HOLD; } }
         }
         if (near) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
@@ -351,8 +378,12 @@ export function createInteriors(ctx, target) {
         const g = Math.hypot(d.x - p.x, d.z - p.z);
         if (g < DROP && g < (near.get(d.ref) ?? Infinity)) near.set(d.ref, g);
       }
-      if (here) near.set(here.ref, 0);
-      if (fixed) near.set(fixed.ref, 0);
+      const lies = (I) => { // the building one is in, and those one can get into from there, as far as their doors
+        near.set(I.ref, 0);
+        for (const l of I.data.links) if (known.has(l.ref)) near.set(l.ref, Math.min(near.get(l.ref) ?? DROP, Math.max(0.1, Math.hypot(l.x - p.x, l.z - p.z))));
+      };
+      if (here) lies(here);
+      if (fixed) { if (fixed.I) lies(fixed.I); else near.set(fixed.ref, 0); }
       const order = [...near].sort((a, b) => a[1] - b[1]);
       for (const ref of [...houses.keys()]) if (!near.has(ref)) drop(ref);
       const keep = new Set(order.slice(0, KEEP).map(([r]) => r));
@@ -396,10 +427,10 @@ export function createInteriors(ctx, target) {
   function aim() {
     see();
     // the rooms' faces stand in the shadow map only while they are looked at: outdoors nothing may change
-    for (const h of houses.values()) if (h.inside?.casters) h.inside.casters.visible = mode !== 'none' && h.inside === shown;
+    for (const h of houses.values()) if (h.inside?.casters) h.inside.casters.visible = mode !== 'none' && (h.inside === shown || beside.includes(h.inside));
   }
   function see() {
-    mode = 'none'; shown = null; gate = null; outRect = null;
+    mode = 'none'; shown = null; gate = null; outRect = null; beside.length = 0;
     camera.userData.shadowView = null;
     if (camera.view) camera.clearViewOffset();
     const c = camera.position;
@@ -425,12 +456,12 @@ export function createInteriors(ctx, target) {
     eye.updateProjectionMatrix();
     eye.matrixWorld.copy(camera.matrixWorld); eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
     if (mode === 'door') {
-      shown.look(camera, gate, true);
-      if (!shown.numbers.rooms) { mode = 'none'; shown.group.visible = false; }
+      shown.look(camera, gate, [gate, WHOLE]);
+      if (!shown.numbers.rooms) { mode = 'none'; shown.group.visible = false; } else onward(camera, null);
       return;
     }
     const t = target();
-    const r = outRect = shown.look(eye, gate);
+    const r = outRect = onward(eye, shown.look(eye, gate));
     whole.copy(camera, false); whole.matrixWorld.copy(camera.matrixWorld); whole.matrixWorldInverse.copy(camera.matrixWorldInverse);
     whole.updateProjectionMatrix();
     camera.userData.shadowView = whole;
@@ -444,6 +475,25 @@ export function createInteriors(ctx, target) {
     port.set(x0, y0, x1 - x0, y1 - y0);
   }
   const port = new THREE.Vector4();
+  const WHOLE = [-1, -1, 1, 1];
+  /** Look on into the buildings next door through the open ways that show; r: where the outdoors show so far. */
+  function onward(from, r) {
+    for (let k = -1; k < beside.length; k++) {
+      const I = k < 0 ? shown : beside[k];
+      for (let i = 0; i < I.passed.length; i += 2) {
+        const J = I.passed[i].link.twin.in;
+        if (J === shown || beside.includes(J)) continue;
+        const ways = [];
+        for (let j = i; j < I.passed.length; j += 2) if (I.passed[j].link.twin.in === J) ways.push(I.passed[j].link.twin.port, I.passed[j + 1]);
+        const q = J.look(from, null, ways);
+        if (!J.numbers.rooms) continue;
+        J.group.visible = true;
+        beside.push(J);
+        if (q) r = r ? [Math.min(r[0], q[0]), Math.min(r[1], q[1]), Math.max(r[2], q[2]), Math.max(r[3], q[3])] : q;
+      }
+    }
+    return r;
+  }
 
   /** Just before the outdoors is drawn. */
   function before() {
@@ -453,11 +503,19 @@ export function createInteriors(ctx, target) {
   function backdrop(I) {
     const a = holes.geometry.attributes.position;
     let k = 0;
-    for (const o of I.data.ports) {
-      if (o.b >= 0 || o.kind === 'shut' || !I.seen[o.a].on || k >= HOLES || o.door && o.door.open <= 0 && !o.door.clear) continue;
-      [[o.pb[0], o.y0], [o.pb[1], o.y0], [o.pb[1], o.y1], [o.pb[0], o.y1]].forEach(([q, y], i) => a.setXYZ(k * 4 + i, q[0], y, q[1]));
-      k++;
-    }
+    const cut = (J) => {
+      for (const o of J.data.ports) {
+        if (o.b >= 0 || o.link || o.kind === 'shut' || !J.seen[o.a].on || k >= HOLES || o.door && o.door.open <= 0 && !o.door.clear) continue;
+        for (let i = 0; i < 4; i++) {
+          let q = o.pb[i === 1 || i === 2 ? 1 : 0];
+          if (J !== I) q = I.toLocal(...J.toWorld(q[0], q[1]));
+          a.setXYZ(k * 4 + i, q[0], i < 2 ? o.y0 : o.y1, q[1]);
+        }
+        k++;
+      }
+    };
+    cut(I);
+    for (const J of beside) cut(J);
     a.needsUpdate = true;
     holes.visible = k > 0;
     holes.geometry.setDrawRange(0, k * 6);
@@ -482,8 +540,8 @@ export function createInteriors(ctx, target) {
     renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     inner.fog = scene.fog;
     const p = player.position, [lx, lz] = I.toLocal(p.x, p.z);
-    const with_ = body.visible && (here === I || I.world.roomAt(lx, p.y + 1, lz) >= 0);
-    if (with_) { lightPlayer(I); inner.children.push(body); }
+    const with_ = body.visible && (here === I || !!here && beside.includes(here) || I.world.roomAt(lx, p.y + 1, lz) >= 0);
+    if (with_) { lightPlayer(here && beside.includes(here) ? here : I); inner.children.push(body); }
     if (mode === 'inside') {
       renderer.setRenderTarget(into);
       renderer.clearDepth();
@@ -563,7 +621,13 @@ export function createInteriors(ctx, target) {
         fixed = null;
       }
     }
-    if (o.open) for (const d of b.doors) { if (d.state === 'auto') { d.state = 'open'; d.want = d.open = 1; } }
+    if (o.open) for (const l of b.links) if (known.has(l.ref)) { // with the houses next door
+      const g = want(l.ref);
+      await file(l.ref);
+      while (!g.inside?.fronts) { if (g.steps) make(g, true); else await new Promise((r) => setTimeout(r, 5)); if (houses.get(l.ref) !== g) break; }
+      if (l.twin?.port.door) { l.twin.port.door.want = l.twin.port.door.open = 1; l.twin.port.door.hold = 1e9; for (const m of l.twin.in.leaves) l.twin.in._leaf(m); }
+    }
+    if (o.open) for (const d of b.doors) { if (d.port.link && !d.port.link.twin) continue; if (d.state === 'auto') { d.state = 'open'; d.want = d.open = 1; } }
     if (o.open || o.out) for (const l of I.leaves) I._leaf(l);
     return I;
   }

@@ -15,7 +15,8 @@ REACH = 0.9              # m: walls of two rooms at most this far apart can have
 WINDOW_REACH = 1.35      # m from an outer room's wall to the pane outside (bays and bows stand forward)
 PERSON = 0.27            # m: radius of somebody indoors
 CASE = 0.075             # m: width of a door case
-OUTDOORS = -1
+OUTDOORS, NEXT = -1, -2       # what is behind an opening without a second room: the street, or the building next door
+LINK_REACH = 1.6         # m from a room's wall to the line where it meets the next building
 
 
 class PlanError(Exception):
@@ -182,6 +183,7 @@ class Opening:
         self.gap = math.dist(pa[0], pb[0])
         self.w = math.dist(pa[0], pa[1])
         self.trim, self.leaves, self.state, self.swing, self.facade = Mesh(), [], "open", None, None
+        self.link = None                       # the building an opening leads to, see Interior.link()
         self.light = 1.0                       # the share of the light a window's glass lets by
 
     def model(self, p):
@@ -534,6 +536,41 @@ class Interior:
                 if s > -0.05 and 0 <= t <= 1 and (best is None or s > best):
                     best = s
         return (best or 0.0) + _facade.FACE
+
+    def link(self, r, to, at, y=None, w=1.0, h=2.1, leaf="door_panel", leaves=1, hinge="left", glazed=0.0, frame="trim_white", state="auto", style=None):
+        """A way from room r into the building `to`, which has one too at the same place: the walls of both end
+        at the line between them, each has its own half of the hole and its own leaf, opening into its own room
+        (leaf=None: a wide open hole). at: the middle of the hole on that line, on this plan; the other
+        building takes the same place with I.there(). y: the height of the floor there, the room's when left out."""
+        e, t, gap = None, 0, LINK_REACH
+        for k in range(len(r.ring)):
+            a, b, L, d, n = r.edge(k)
+            g, s = -((at[0] - a[0]) * n[0] + (at[1] - a[1]) * n[1]), (at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1]
+            if -0.01 <= g < gap and w / 2 - 0.01 <= s <= L - w / 2 + 0.01:
+                e, t, gap = k, s, g
+        if e is None:
+            raise PlanError(f"link {r.name} - {to}: no wall of the room is within {LINK_REACH} m of {at[0]:.2f}, {at[1]:.2f} and wide enough")
+        a, b, L, d, n = r.edge(e)
+        gap = max(gap, 0.03)
+        y0 = r.y if y is None else y
+        y1 = y0 + h
+        if y1 > r.y + r.h - 0.01:
+            raise PlanError(f"link {r.name} - {to}: higher than the ceiling")
+        P = lambda s: (a[0] + d[0] * s, a[1] + d[1] * s)
+        pa = (P(t + w / 2), P(t - w / 2))
+        o = Opening("door" if leaf else "open", r, e, (t - w / 2, t + w / 2), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)
+        o.link = to
+        self.ports.append(o)
+        r.openings[e].append((t - w / 2, t + w / 2, y0, y1, o))
+        self._case(o, frame, ("a",), lining=frame or r.o["wall"])
+        self._sill(o, r.o["floor"])
+        if leaf:
+            self._leaves(o, leaf, leaves, hinge, True, glazed, state, style)
+        return o
+
+    def there(self, b, u, v):
+        """A place of another building's plan (b: its _facade.Facade) on this one's."""
+        return self.b.local(*b.world(u, v))
 
     def skip_window(self, i, why):
         self.skipped[i] = why

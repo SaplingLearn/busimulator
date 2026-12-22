@@ -16,6 +16,7 @@ import argparse
 import gzip
 import importlib
 import json
+import math
 import multiprocessing
 import pathlib
 import sys
@@ -107,6 +108,26 @@ def work(ref):
     return ref, name, data, doors, list(parts), st, list(I.errors), list(I.warnings)
 
 
+def meet(ways, into, rows):
+    """The ways from one building into another: the other one has the same, at the same place. Prints what is not so."""
+    bad = 0
+    old = {}
+    for ref in sorted(ways):
+        for to, x, z, y, h, w in ways[ref]:
+            if to not in ways and to not in old:
+                f = into / file_of(to)
+                old[to] = _format.links_of(gzip.decompress(f.read_bytes())) if f.exists() else None
+            other = ways.get(to, old.get(to))
+            if other is None:
+                print(f"{ref}: the door to {to} stays shut, that building has no inside" + ("" if to in rows else " and no facade"))
+                continue
+            near = [max(math.dist((x, z), (a, c)), abs(y - y2), abs(h - h2), abs(w - w2)) for r2, a, c, y2, h2, w2 in other if r2 == ref]
+            if min(near, default=9) > 0.04:
+                print(f"{ref}: its way into {to} at height {y:.2f} is not met by one of the same place and size there" + (f" ({min(near):.2f} m off)" if near else ""))
+                bad += to in ways                        # built before: only said, or neither of the two could be changed
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("refs", nargs="*")
@@ -141,7 +162,7 @@ def main():
     index = into / "index.json"
     if a.refs and index.exists():
         old = {r[0]: r for r in json.loads(index.read_text())["buildings"]}
-    used, files, entries, bad, warned = {}, {}, {}, 0, 0
+    used, files, entries, ways, bad, warned = {}, {}, {}, {}, 0, 0
     work.of = areas, kit, mats, rows
     todo = [ref for ref in rows if not a.refs or ref in a.refs]
     if a.jobs > 1:                                       # forked: every process has the kit already; results come in order
@@ -165,8 +186,9 @@ def main():
         warned += bool(warnings)
         if a.refs or a.v:
             print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, {len(data) / 1000:.1f} kB")
-        files[ref], entries[ref] = data, doors
+        files[ref], entries[ref], ways[ref] = data, doors, st["links"]
         used.update(dict.fromkeys(parts))
+    bad += meet(ways, into, rows)
     if bad:
         print(f"{bad} building(s) with errors, nothing written")
         return 1

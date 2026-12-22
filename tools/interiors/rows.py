@@ -5,7 +5,9 @@ every room gets its use, its colours and its furniture (_sets.py). Homes are inv
 resident or unit was looked up. Plans, colours and furniture are ESTIMATE; that a house of the university
 is a dormitory, an office or has a common room, a kitchen or a laundry stands on its public pages.
 """
-from . import _house, _rows_data, _sets
+import functools
+
+from . import _facade, _house, _rows_data, _sets
 from ._builder import Interior
 from ._dress import Dress
 from ._materials import M
@@ -419,24 +421,93 @@ def build(I, b):
         house(I, b, one, plan, doors[i], floors, cellar, lims[i], tag, odd if n == 1 else (odd + i) % 2 == 1)
 
 
-def house(I, b, s, plan, door, floors, cellar, lim, tag, odd):
+def walls(b, kit, mats, given, s, plan, door, floors, cellar, lim, tag, odd):
+    """A house with nothing but walls, to know which rooms there are, which have windows and what each is for:
+    (the drawing, the plan, its style, rooms, uses, a random stream to go on with)."""
     rng = b.rng(f"house {tag}")
     fin = Style(s, rng, odd)
-    flat = s["use"] in ("U", "H2", "H3")
-    # once with nothing but walls, to know which rooms there are and which have windows
     cut = [getattr(w, "cut", None) for w in b.windows]
-    T = Interior(b, I.kit, I.mats)
-    T.floors = dict(I.floors)
+    T = Interior(b, kit, mats)
+    T.floors = dict(given)
     H = _house.House(T, b, door, lambda *a: ("room", {}), lim)
-    H.flat = flat
-    plan = plan or H.choose()
-    H.build(plan, floors, cellar, fin.stair)
+    H.flat = s["use"] in ("U", "H2", "H3")
+    H.build(plan or H.choose(), floors, cellar, fin.stair)
     for _, _, r in H.rooms:
         T._windows(r)
     rooms = [Room(z, k, r, sum(o.w for ops in r.openings.values() for *_, o in ops if o.kind == "window")) for z, k, r in H.rooms]
     for w, c in zip(b.windows, cut):
         w.cut = c
-    jobs = uses(rooms, s, floors[-1], rng, fin.f["mantel"])
+    return T, H, fin, rooms, uses(rooms, s, floors[-1], rng, fin.f["mantel"])
+
+
+MEET = {"hall", "stair hall", "entrance hall", "landing", "passage", "common room", "study room", "games room", "music room", "seminar room", "meeting room"}
+
+
+_met = {}
+
+
+def meeting(one, two, kit, mats):
+    """Where two joined houses have doors into each other: [(floor in one, floor in two, u, v of one, height)]. The
+    first two floors that lie level get one, as near to 7.5 m behind the front as there are halls, landings
+    or common rooms on both sides. Both houses ask in the same order and get the same answer."""
+    if (one, two) in _met:
+        return _met[one, two]
+    A, B = [_facade.of(r, FRONT.get(r)) for r in (one, two)]
+    drawn = []
+    for b in (A, B):
+        s, I = TABLE[b.ref], Interior(b, kit, dict(mats))
+        floors, cellar = _house.floors_of(I, b)
+        T, _, _, rooms, jobs = walls(b, kit, I.mats, I.floors, s, s["plans"][0], b.doors[0], floors, cellar, (None, None), "", sum(map(ord, b.ref)) % 2 == 1)
+        drawn.append((T, [j[0] for j in jobs]))
+    side = A.W if A.local(*B.world(B.W / 2, B.D / 2))[0] > A.W / 2 else 0.0
+
+    def room(n, p, y):
+        """The room of a house whose wall has the hole of a door at p, on the line between the two."""
+        T, jobs = drawn[n]
+        for r, what in zip(T.rooms, jobs):
+            if what not in MEET or abs(r.y - y) > 0.03:
+                continue
+            for e in range(len(r.ring)):
+                a, _, L, d, m = r.edge(e)
+                gap, t = -((p[0] - a[0]) * m[0] + (p[1] - a[1]) * m[1]), (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]
+                if not (0 <= gap < 1.2 and 0.62 < t < L - 0.62):
+                    continue
+                free = [(a[0] + d[0] * (t + x) + m[0] * z, a[1] + d[1] * (t + x) + m[1] * z) for x in (-0.55, 0, 0.55) for z in (0.1, 0.5, 1.0)]
+                busy = [q for q, y0, y1, _ in T.solids if y0 < y + 2.1 and y1 > y + 0.1] + [q for q, y0, y1, _, _ in T.walks if min(y0, y1) < y + 2.1 and max(y0, y1) > y - 0.3]
+                busy += [[(v[0], v[1]), (v[2], v[1]), (v[2], v[3]), (v[0], v[3])] for v in r.floor_voids]
+                busy += [q for q, y0, y1, w in T.zones if y0 < y + 1 < y1 and w.startswith("the swing")]
+                if not any(_facade._inside(q, f) for q in busy for f in free) and not any(h[0] - 0.7 < t < h[1] + 0.7 for h in r.openings[e]):
+                    return r
+        return None
+    out = []
+    for r in sorted({r.k for r in drawn[0][0].rooms if r.k >= 0}):
+        y = drawn[0][0].floors[r][0]
+        k2 = next((k for k, f in drawn[1][0].floors.items() if k >= 0 and abs(f[0] - y) < 0.03), None)
+        if k2 is None or len(out) == 2:
+            continue
+        for i in range(280):
+            v = 7.5 + (i // 2 + i % 2) * 0.1 * (1 if i % 2 else -1)
+            xs, q = _house.cuts(A.outline, v), None
+            if not xs or v < 1.5 or v > A.D - 1:
+                continue
+            u = max(xs) if side else min(xs)
+            w = B.local(*A.world(u, v))                  # the line between the two: half way to the other's wall
+            ys = _house.cuts(B.outline, w[1])
+            if ys:
+                n = min(ys, key=lambda x: abs(x - w[0]))
+                m = A.local(*B.world(n, w[1]))
+                if abs(m[0] - u) < 0.8:
+                    q = ((u + m[0]) / 2, v)
+            if q and room(0, q, y) and room(1, B.local(*A.world(*q)), y):
+                out.append((r, k2, *q, y))
+                break
+    _met[one, two] = out
+    return out
+
+
+def house(I, b, s, plan, door, floors, cellar, lim, tag, odd):
+    _, H, fin, rooms, jobs = walls(b, I.kit, I.mats, I.floors, s, plan, door, floors, cellar, lim, tag, odd)
+    plan, flat = plan or H.choose(), H.flat
     todo = iter(zip(jobs, rooms))
 
     def style(zone, k, area):
@@ -448,6 +519,13 @@ def house(I, b, s, plan, door, floors, cellar, lim, tag, odd):
     H = _house.House(I, b, door, style, lim, tag, fin.doors)
     H.flat = flat
     H.build(plan, floors, cellar, fin.stair)
+    if s["joined"]:
+        one, two = sorted((b.ref, s["joined"]))
+        A = _facade.of(one, FRONT.get(one))
+        for k1, k2, u, v, y in meeting(one, two, I.kit, I.mats):
+            p = b.local(*A.world(u, v))
+            r = min((r for _, k, r in H.rooms if k == (k1 if b.ref == one else k2)), key=lambda r: I._wall_gap(r, p))
+            I.link(r, s["joined"], p, y=r.y, **fin.doors)
     for (zone, k, r), (label, finish, what, a, kw) in zip(H.rooms, jobs):
         D = Dress(I, r, b.rng(f"{tag}{zone} {r.name}"), fin.look)
         D.party = "right" if H.left else "left"

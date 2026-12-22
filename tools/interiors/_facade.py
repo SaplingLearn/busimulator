@@ -14,6 +14,7 @@ File: tools/interiors/facades.json, one line per building. Metres in the generat
 frame (x east, y NORTH; the game's z is -y), rounded to a millimetre for doors and a centimetre for
 windows.
 """
+import functools
 import json
 import math
 import pathlib
@@ -500,6 +501,17 @@ class Facade:
         if not all(_inside(r, p) for p in ((u0 + e, v0 + e), (u1 - e, v0 + e), (u1 - e, v1 - e), (u0 + e, v1 - e))):
             return False
         return not any(u0 + e < p[0] < u1 - e and v0 + e < p[1] < v1 - e for p in r)
+
+
+@functools.lru_cache(maxsize=1)
+def _all():
+    return load()
+
+
+@functools.lru_cache(maxsize=64)
+def of(ref, front=None):
+    """The facade of another building, for a way into it: front as in the FRONT of the module that draws it."""
+    return Facade(_all()[ref], front)
 
 
 def load(path=FILE):

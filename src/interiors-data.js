@@ -1,6 +1,8 @@
 // Reads public/interiors/*.bin (written by tools/interiors/_format.py; docs/plan-interiors.md, "File
 // formats"). No DOM and no three.js: tools/test_interiors.mjs runs it under node.
 
+/** What is behind an opening without a second room: the street, or the building next door. */
+export const OUTDOORS = -1, NEXT = -2;
 const KINDS = ['open', 'door', 'entry', 'window', 'lift', 'shut'];
 
 async function gunzip(buffer) {
@@ -98,6 +100,8 @@ export async function decodeBuilding(buffer) {
     ports[port].door = d;
     return d;
   });
+  // ways into the building next door: the opening's far side is NEXT, `twin` is filled in by whoever has both
+  const links = (j.links ?? []).map(([port, ref, x, z]) => (ports[port].link = { port: ports[port], ref, x, z, twin: null }));
   const voids = j.voids.map(([lo, hi, ...r]) => {
     const v = { lo, hi, ...rect(r), y0: rooms[lo].y + rooms[lo].h, y1: rooms[hi].y };
     rooms[lo].voids.push(v); rooms[hi].voids.push(v);
@@ -106,7 +110,7 @@ export async function decodeBuilding(buffer) {
   return {
     ref: j.ref, x: j.x, z: j.z, yaw: j.yaw, mats: j.mats, names: j.names, parts: j.parts, tints: j.tints,
     floors: j.floors.map(([k, y, h, label]) => ({ k, y, h, label })),
-    rooms, ports, doors, voids, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
+    rooms, ports, doors, links, voids, runs: j.runs, glass: j.glass, opaque: j.opaque, surfaces: surf,
     walks: j.walks.map(([kind, y0, y1, ring, dir]) => ({ kind: ['flight', 'landing', 'platform'][kind], y0, y1, ring: pairs(ring), dir: dir ? [dir[0], -dir[1]] : null })),
     solids: j.solids.map(([y0, y1, ring]) => ({ y0, y1, ring: pairs(ring) })),
     lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),

@@ -36,7 +36,7 @@ export function createLight(b, kit) {
   }
   for (const l of b.lamps) rooms[l.room].lamps.push([l.x, l.y, l.z, l.power * LAMP]);
   for (const o of b.ports) {
-    if (o.kind === 'shut') continue;
+    if (o.kind === 'shut' || o.link) continue; // no light from the next building
     const outside = o.b < 0;
     const clear = (o.door ? (o.door.clear ? 0.8 : DOOR_LEAK) : 1) * o.light;
     const w = o.w * (o.y1 - o.y0);
