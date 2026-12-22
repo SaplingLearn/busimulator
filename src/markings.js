@@ -190,25 +190,27 @@ export async function createMarkings(ctx) {
   const worn = (c, x, z) => { const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
   const grey = L.color(0x9aa0ad);
   // (worked out in the bake: src/road-paint.js)
-  for (const [k, pts] of net.paint.lines) {
+  // (what lies on a raised deck is drawn by src/streets/bridges.js, at its height)
+  const low = ctx.decks?.paintLow ?? { ...net.paint, ...net.marks };
+  for (const [k, pts] of low.lines) {
     const p = PAINT_LINES[k], c = col[p.color];
     const sides = p.double ? [-(p.double + p.w) / 2, (p.double + p.w) / 2] : [0], w = worn(c, pts[0], pts[1]);
     for (const at of sides) if (p.dash) Lr.dashes(at ? offsetPolyline(pts, at) : pts, p.w / 2, Lr.y, w, p.dash[0], p.dash[1], 0.5); else line(Lr, pts, at, p.w, w);
     counts.laneLines++;
   }
-  for (const [x, z, ux, uz, left, right] of net.paint.stops) {
+  for (const [x, z, ux, uz, left, right] of low.stops) {
     rect(Lr, x, z, ux, uz, -STOP_DEPTH / 2, STOP_DEPTH / 2, -right, left, worn(col.white, x, z));
     counts.stopLines++;
   }
   // arrows, words, bicycles, green paint, stalls, old paint (src/road-marks.js)
   // (on the road, or on a raised track: at the level of the ground under their middle)
-  for (const [c, ...p] of net.marks.fields) {
+  for (const [c, ...p] of low.fields) {
     let mx = 0, mz = 0; for (let i = 0; i < p.length; i += 2) { mx += (2 * p[i]) / p.length; mz += (2 * p[i + 1]) / p.length; }
-    const low = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (low ? Lr : L) : low ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1]), v = [];
+    const road = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (road ? Lr : L) : road ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1]), v = [];
     for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
     facing(B, v, p);
   }
-  for (const [k, x, z, ux, uz, c] of net.marks.glyphs) {
+  for (const [k, x, z, ux, uz, c] of low.glyphs) {
     const w = worn(col[MARK_COLORS[c]], x, z), B = surface.isRoad(x, z) ? Sr : S;
     for (const q of glyph(GLYPHS[k]).polys) {
       const p = []; for (let i = 0; i < q.length; i += 2) p.push(x - uz * q[i] + ux * q[i + 1], z + ux * q[i] + uz * q[i + 1]);

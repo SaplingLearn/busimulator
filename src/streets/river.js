@@ -67,7 +67,7 @@ export function createRiver({ data, river, decks, K }) {
   const mg = new THREE.BufferGeometry();
   mg.setAttribute('position', new THREE.Float32BufferAttribute(mask, 3)); mg.setAttribute('aOpen', new THREE.Float32BufferAttribute(open, 1));
   const maskMesh = new THREE.Mesh(mg, new THREE.ShaderMaterial({
-    vertexShader: 'attribute float aOpen; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (aOpen > 0.5) gl_Position.z = gl_Position.w; }',
+    vertexShader: 'attribute float aOpen; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (aOpen > 0.5) gl_Position.z = gl_Position.w * 0.9999; }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
   }));

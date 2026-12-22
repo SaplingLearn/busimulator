@@ -70,7 +70,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const hits = { drawn: -1 };
   /** One frame, as src/main.js runs it; then the checks. Returns the distance moved. */
   function tick() {
-    const x0 = pos.x, z0 = pos.z, state = p.rideState, mounting = state !== 0 && state !== 3, g0 = w.groundY(x0, z0);
+    const x0 = pos.x, z0 = pos.z, state = p.rideState, mounting = state !== 0 && state !== 3, y0 = pos.y, g0 = w.groundY(x0, z0, y0);
     p.update(dt);
     obst.pushOut(pos.x, pos.z, p.radius, push, obst.KIND.player);
     if (push.hit >= 0) p.displace(push.x - pos.x, push.z - pos.z);
@@ -82,14 +82,15 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
+    const foot = y0 > 1.5 ? y0 : 0; // (a bridge's parapet is no wall to who walks below, nor its pier to who walks above: footing() of src/player.js)
+    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (e.s.top <= foot || e.s.base >= foot + w.HEIGHT) continue; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
-    D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= 0.45 && D.lo[i] < 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
+    D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= foot + 0.45 && D.lo[i] < foot + 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
     // (getting on or off a bike that stands in a hoop goes through the hoop)
     if (hits.drawn >= 0 && !(mounting && D.names[D.src[hits.drawn]] === 'bike hoop')) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
-    const g = w.groundY(x, z) - g0;
+    const g = w.groundY(x, z, y0) - g0;
     if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
     return d;
   }

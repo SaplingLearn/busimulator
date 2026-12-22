@@ -636,7 +636,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampDirs, banners, group, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
+    lamps, lampY0, lampDirs, banners, group, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

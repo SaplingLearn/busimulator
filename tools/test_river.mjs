@@ -8,6 +8,7 @@ import { createSurface } from '../src/surface.js';
 import { markDecks } from '../src/streets/decks.js';
 import { way } from '../src/streets/ways.js';
 import { planRiverBridges } from '../src/streets/river-bridges.js';
+import { waterEdges } from '../src/street-solids.js';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
 let bad = 0;
@@ -18,8 +19,8 @@ const collision = buildCollision({ models: J('building-models.json'), footprints
 collision.setBounds(data.bounds);
 check(markDecks(data), 'the map ways the decks rest on are where they were');
 const layout = buildTransitLayout(data), surface = createSurface({ ground: data, layout, net, collision });
-const plan = planRiverBridges({ data, river, surface, collision }), { decks, water, K } = plan;
-collision.addWalls(plan.walls, 'river');
+const plan = planRiverBridges({ data, river, surface, collision, net }), { decks, water, K } = plan;
+collision.addWalls(plan.walls, 'river'); collision.addWalls(waterEdges(data), 'street-solid');
 
 // ---- budget and soundness of the mesh ----
 const t = K.stats(); let nan = 0; const cells = [];

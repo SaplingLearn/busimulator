@@ -689,7 +689,7 @@ export function streetFurnitureWalls(items) {
     const pts = [[-s[0], -s[1]], [s[0], -s[1]], [s[0], s[1]], [-s[0], s[1]]].map(([lx, lz]) => [it.x + lx * c + lz * sn, it.z - lx * sn + lz * c]);
     for (let k = 0; k < 4; k++) {
       const a = pts[k], b = pts[(k + 1) % 4];
-      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: 0, top: s[2], name: it.t });
+      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: it.y ?? 0, top: (it.y ?? 0) + s[2], name: it.t });
     }
   }
   return walls;

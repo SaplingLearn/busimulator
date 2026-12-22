@@ -83,6 +83,8 @@ export function roadMarks(net, shape, at, data) {
     for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && (b.kind === 'track' || shape.layer(p.x, p.z) !== null) && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
     avenue.push({ b, n, q });
   }
+  // green all along (the river bridge), and the mouth of its joints
+  for (const b of net.bikeways) if (b.surface === 'green' && b.length > 0.8) strip(GREEN, b, 0, b.length, -BIKE_W / 2, BIKE_W / 2);
   for (const [side, s0, s1] of data.GREEN) {
     const dark = s0 === 197, c = dark ? SEA : GREEN;
     for (const { b, n, q: list } of avenue) {

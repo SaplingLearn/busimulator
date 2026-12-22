@@ -1,14 +1,16 @@
 // The river side of the campus: raised ways (decks.js, bridges.js), the water and its banks (river.js),
-// the parkway, the river path and the railways' edges (parkway.js, tramline.js). One batch of structures,
-// one mask, one sheet of water: three draw calls.
+// the parkway, the river path and the railways' edges (parkway.js, tramline.js). One batch of structures (and its
+// shadow pass) and one sheet of water: three draw calls. The water's opening is drawn with the railway cut's.
 //
 //   markDecks(groundData)                       before the ground is built: what is drawn here instead
 //   const R = createRiverBridges({ scene, data, river, collision })
 //     R.decks    ctx.decks: groundY, laneY, over (decks.js), lamps(placed) for src/citylights.js
 //     R.bindSky(skyUniforms); R.attach(ctx) once culling and the player exist; R.update(dt, ctx); R.stats()
 
-import { Mesh, Sphere, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { KERB, createDecks, markDecks } from './decks.js';
+import { deckLamps } from './deck-lamps.js';
+import { splitPaint } from './deck-paint.js';
 import { Kit, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
 import { bankY, buildParkway } from './parkway.js';
@@ -16,30 +18,32 @@ import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial }
 
 export { markDecks };
 
-/** MAP: ten pairs behind the kerb wall, none along the arches (docs/streets/river.md 7). */
-const BRIDGE_LAMPS = [[-289.5, -107.4], [-287.4, -129.3], [-282.2, -145], [-275.6, -177.1], [-273.1, -203], [-270.3, -229.7], [-262.5, -308.6], [-260, -334.1], [-257.5, -359.5], [-254.9, -380],
-  [-269.9, -103], [-267, -128.1], [-265.3, -147.5], [-262.4, -175.7], [-260.2, -203.7], [-257, -228.5], [-250.1, -307.9], [-246.6, -333], [-244.1, -358.2], [-241.8, -380]];
-
 /** Everything without a browser: also used by tools/test_river.mjs. */
-export function planRiverBridges({ data, river, surface = null, collision = null }) {
+export function planRiverBridges({ data, river, surface = null, collision = null, net = null }) {
   const decks = createDecks(data), K = new Kit();
   if (!decks.legs.length) return null;
-  buildBridges(decks, K);
+  const paint = net ? splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
+  buildBridges(decks, K, paint?.high ?? null);
   const water = createRiver({ data, river, decks, K });
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
   // the noise bank is ground too
   const { groundY } = decks;
   decks.groundY = (x, z, y, low = 0) => groundY(x, z, y, low + bankY(x, z));
   const walls = [...decks.walls(), ...water.walls, ...road.walls];
+  decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
   return { decks, K, water, walls, lamps: road.lamps };
 }
 
-export function createRiverBridges({ scene, data, river, collision, surface }) {
-  const plan = planRiverBridges({ data, river, surface, collision });
+export function createRiverBridges({ scene, data, river, collision, surface, net = null, cutMask = null }) {
+  const plan = planRiverBridges({ data, river, surface, collision, net });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, K, water } = plan, counts = K.stats();
   const batch = K.batch();
-  scene.add(water.maskMesh, water.water, batch);
+  // the river's openings go into the railway cut's mask (src/transit.js, renderOrder -8.5): one draw call for both,
+  // always drawn (it costs a few hundred triangles and no colour); the sheet of water comes right after it
+  const shared = cutMask ? joinMasks(water.maskMesh, cutMask) : false;
+  if (shared) water.water.renderOrder = -8.45; else scene.add(water.maskMesh);
+  scene.add(water.water, batch);
   // a rowing boat goes up and down the basin, through the arch, with a long pause at each end
   const rk = new Kit(); rowingBoat(rk);
   const rower = new Mesh(rk.geometry(), structureMaterial()); rower.name = 'river-rowing-boat'; rower.castShadow = false; scene.add(rower);
@@ -56,23 +60,7 @@ export function createRiverBridges({ scene, data, river, collision, surface }) {
   }
   collision.addWalls(plan.walls, 'river');
 
-  // ---- lamps: those the plan put where a deck now is go; the decks get their own -------------------
-  decks.lamps = (placed) => {
-    const q = {};
-    for (let i = placed.length - 1; i >= 0; i--) {
-      const L = placed[i], tall = L.kind === 1 ? 4.5 : 9.5;
-      let hit = decks.over(L.x, L.z) < tall;
-      for (const l of decks.legs) if (!hit) { decks.on(l, L.x, L.z, 0.7, q); if (q.hit) hit = true; }
-      if (hit) placed.splice(i, 1);
-    }
-    const put = (l, s, side, inset, kind = 0) => { const p = decks.station(l, s), u = (side < 0 ? -p.l : p.r) - side * inset; if (decks.joined(l, p.x + p.nx * (u + side * 0.6), p.z + p.nz * (u + side * 0.6), p.y)) return; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind, cls: 'trunk', dx: -p.nx * side, dz: -p.nz * side, ax: p.tx, az: p.tz, layer: 0, y: p.y }); };
-    placed.push(...plan.lamps.filter((L) => !placed.some((o) => Math.hypot(o.x - L.x, o.z - L.z) < 14)));
-    for (const l of decks.legs) {
-      if (l.kind === 'bridge') { for (const [x, z] of BRIDGE_LAMPS) { const s = l.project(x, z), p = decks.station(l, s), u = (x - p.x) * p.nx + (z - p.z) * p.nz, e = u < 0 ? -1 : 1, o = (e < 0 ? -p.rl : p.rr) + e * 0.75; placed.push({ x: p.x + p.nx * o, z: p.z + p.nz * o, kind: 0, cls: 'trunk', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: 0, y: p.y }); } }
-      else if (l.kind === 'flyover' && l.id !== 'cg-ne') for (let s = l.id === 'cg-main' ? 12 : 58, k = 0; s < l.length - 12; s += 36, k++) put(l, s, l.id === 'cg-main' && k % 2 ? 1 : -1, 0.15);
-      else if (l.id === 'chapel-foot' || l.id === 'silber-foot') put(l, l.length / 2, -1, 0.12, 1);
-    }
-  };
+  decks.lamps = (placed) => deckLamps(decks, placed, { data, extra: plan.lamps });
 
   const ball = new Sphere(new Vector3(), water.reach + 6);
   let ctx = null, lampT = 0, heads = null;
@@ -107,7 +95,7 @@ export function createRiverBridges({ scene, data, river, collision, surface }) {
         ball.center.set(P[i], WATER_Y, P[i + 1]);
         see = d2 < 6400 ? c.frustum.intersectsSphere(ball) : c.frustum.containsPoint(ball.center) && !c.culling?.occluded(P[i], WATER_Y, P[i + 1], 2);
       }
-      water.maskMesh.visible = water.water.visible = see;
+      water.water.visible = see; if (!shared) water.maskMesh.visible = see;
       row(c.clock.seconds);
       const u = U(), night = c.clock.night;
       u.uT.value = c.clock.seconds % 3600; u.uNight.value = night;
@@ -137,5 +125,14 @@ export function createRiverBridges({ scene, data, river, collision, surface }) {
       heads.used[b] = 1; const i = W[b]; out[n].set(heads.x[i], heads.y[i], heads.z[i], 1);
     }
   }
+}
+/** Both masks as one mesh, the river's triangles first: `cut` takes the river's shader (aOpen 1: to the far plane). */
+function joinMasks(river, cut) {
+  const a = river.geometry, b = cut.geometry.index ? cut.geometry.toNonIndexed() : cut.geometry, na = a.attributes.position.count, nb = b.attributes.position.count;
+  const pos = new Float32Array((na + nb) * 3), open = new Float32Array(na + nb).fill(1);
+  pos.set(a.attributes.position.array); pos.set(b.attributes.position.array, na * 3); open.set(a.attributes.aOpen.array);
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('aOpen', new BufferAttribute(open, 1));
+  cut.geometry.dispose(); cut.material.dispose(); cut.geometry = g; cut.material = river.material;
+  return true;
 }
 export { KERB };

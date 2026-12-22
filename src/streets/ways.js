@@ -1,6 +1,8 @@
 // The ways of the base map that src/streets/ builds on, found by where they begin and end: their places in
 // the lists of public/data/ground.json change with every new bake. r road, p path, t rail.
 //   way(groundData, 'r311') -> the road, path or rail, or null when the map no longer has it
+//   lineOf(road)            -> the map's own line of it: tools/true_widths.mjs moves a street's line between its
+//                              kerbs and keeps the map's in pts1; the decks are laid out along the map's
 
 const ENDS = {
   r342: [-277.1, -93.1, -271.9, -144.7],
@@ -42,10 +44,12 @@ const ENDS = {
 const LISTS = { r: 'roads', p: 'paths', t: 'rails' };
 const cache = new WeakMap();
 
+export const lineOf = (r) => r.pts1 ?? r.pts;
+
 export function way(g, id) {
   let c = cache.get(g); if (!c) cache.set(g, (c = {}));
   if (id in c) return c[id];
   const [ax, az, bx, bz] = ENDS[id], near = (x, z, u, v) => Math.hypot(x - u, z - v) < 0.6;
-  return (c[id] = g[LISTS[id[0]]].find(({ pts: p }) => near(p[0], p[1], ax, az) && near(p[p.length - 2], p[p.length - 1], bx, bz)) ?? null);
+  return (c[id] = g[LISTS[id[0]]].find((r) => { const p = lineOf(r); return near(p[0], p[1], ax, az) && near(p[p.length - 2], p[p.length - 1], bx, bz); }) ?? null);
 }
 export const wayIds = Object.keys(ENDS);

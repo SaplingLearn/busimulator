@@ -509,7 +509,7 @@ const edges = []; // { id, a, b, pts, attrs }
 }
 
 function edgeAttrs(w) {
-  const t = w.tags, cls = w.cls;
+  const t = w.tags, cls = w.cls, green = t['cycleway:both'] === 'track' && t['cycleway:both:buffer'] === 'no';
   const yes = (v) => v === 'yes' || v === '1' || v === 'true';
   let oneway = yes(t.oneway) || t.junction === 'roundabout' || t.junction === 'circular' || cls === 'motorway' || (!w.osm && /_link$/.test(cls));
   if (w.osm && /^motorway_link$/.test(cls) && t.oneway !== 'no') oneway = true;
@@ -539,6 +539,8 @@ function edgeAttrs(w) {
   // parked cars along the kerb: true or false where the map says so, null where it does not
   const park = (side) => { const v = t[`parking:${side}`] ?? t['parking:both']; return v == null ? null : v === 'lane' || v === 'street_side' || v === 'yes'; };
   const cyc = (side) => {
+    // (a track with no buffer and no line of its own on the map: a painted lane at the kerb, as on the river bridge)
+    if (green) return 'lane';
     const v = t[`cycleway:${side}`] ?? t['cycleway:both'] ?? t.cycleway;
     if (v === 'lane' && side === 'left' && t['cycleway:left:oneway'] === '-1') return 'contra'; // against the cars of a one-way street
     return v === 'lane' ? 'lane' : v === 'track' || v === 'separate' ? 'sep' : null;
@@ -556,7 +558,7 @@ function edgeAttrs(w) {
   }).reverse() : null);
   const a = {
     cls, rank: RANK[cls] ?? 1, name: w.name, main: w.name === MAIN_NAME && cls !== 'service', layer: w.layer, w: w.w,
-    F, B: Bk, speed, swL: sw('left'), swR: sw('right'), pkL: park('left'), pkR: park('right'), cycL: cyc('left'), cycR: cyc('right'), osm: w.osm,
+    F, B: Bk, odd: !oneway && n > 2 && n % 2 && F + Bk === n - 1 ? n : 0, speed, green, swL: sw('left'), swR: sw('right'), pkL: park('left'), pkR: park('right'), cycL: cyc('left'), cycR: cyc('right'), osm: w.osm,
     service: t.service ?? null, bus: t.highway === 'busway',
     turnB: turns(oneway ? t['turn:lanes'] ?? t['turn:lanes:forward'] : t['turn:lanes:forward']),
     turnA: oneway ? null : turns(t['turn:lanes:backward']),
@@ -586,6 +588,25 @@ function compact() {
 }
 const flipEdge = (e) => { e.pts = e.pts.slice().reverse(); [e.a, e.b] = [e.b, e.a]; e.attrs = { ...e.attrs }; reverseAttrs(e.attrs); };
 rebuildIncidence();
+
+// three lanes and no word on whose the third is (the river bridge): each direction has as many as reach it from the
+// next piece of the same street, where that adds up
+{
+  const next = (e, n) => nodes[n].edges.map((i) => edges[i]).filter((o) => o !== e && o.attrs.name === e.attrs.name && o.attrs.cls === e.attrs.cls);
+  const feed = (e, n) => next(e, n).reduce((v, o) => v + (o.b === n ? o.attrs.F : o.attrs.B), 0);
+  const asked = new Set(edges.filter((e) => e.attrs.odd));
+  for (const e of asked) { // the whole run of pieces that share the question, from its a end: [edge, runs with e]
+    const run = [[e, true]];
+    for (const end of [1, 0]) for (let k = 0; k < 40; k++) {
+      const [o, along] = end ? run[run.length - 1] : run[0], n = (along ? 1 : 0) === end ? o.b : o.a, list = next(o, n);
+      if (list.length !== 1 || !asked.has(list[0]) || run.some(([x]) => x === list[0])) break;
+      const step = [list[0], (list[0].a === n) === (end === 1)]; if (end) run.push(step); else run.unshift(step);
+    }
+    const [h, ha] = run[0], [t, ta] = run[run.length - 1], F = feed(h, ha ? h.a : h.b), Bk = feed(t, ta ? t.b : t.a);
+    for (const [o, along] of run) { asked.delete(o); if (F > 0 && Bk > 0 && F + Bk === e.attrs.odd) o.attrs = { ...o.attrs, F: along ? F : Bk, B: along ? Bk : F }; }
+    console.log(`lanes: ${e.attrs.name} at ${e.pts[0].map(Math.round)}: ${e.attrs.odd} lanes, ${F} and ${Bk} reach it (${run.length} pieces)`);
+  }
+}
 
 /**
  * Merge groups of nodes into one: `pairs` are [nodeA, nodeB] to unite. The merged node sits at the
@@ -1815,7 +1836,8 @@ function laneOffsets(e) {
   let lw;
   if (F > 0 && Bk > 0) {
     // a narrow two-way street still keeps opposing traffic apart: lanes at least 2.8 m (service 2.4)
-    const minW = a.cls === 'service' ? 2.4 : 2.8;
+    // (and at least 2.6 m where the city's kerbs leave no more beside two bicycle lanes: the bridge's approach)
+    const minW = a.cls === 'service' ? 2.4 : bikeR && bikeL && !plan ? clamp((w - bikeR - bikeL) / (F + Bk), 2.6, 2.8) : 2.8;
     // the line between the two directions: the middle, but beside parked cars, or with more lanes
     // one way than the other, where the lanes still fit between the kerbs. (m right of the centre)
     const p = a.park, pR = p?.R ?? 0, pL = p?.L ?? 0;
@@ -2778,7 +2800,7 @@ for (const e of edges) {
         if (row && row.kind === 'track') { kind = 'track'; off = kerbOff(e) + row.out; surface = row.surface; }
         // painted: just right of the kerb-side travel lane, between it and the parked cars
         else if (row && row.kind === 'lane') { kind = 'lane'; off = rightLane + lw / 2 + BIKE_LANE_W / 2; }
-      } else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; }
+      } else if (tag === 'lane') { kind = 'lane'; off = e.attrs.w / 2 - 0.8; if (e.attrs.green) surface = 'green'; }
       if (!kind || pc.s1 - pc.s0 < 1) { ids.push(null); continue; }
       const id = bikeways.length;
       bikeways.push({ id, kind, pts: offsetPoly(subPoly(base, pc.s0, pc.s1, bc), off), next: [], exits: [], from: -1, to: -1, edge: e.id, dir, surface });
@@ -2840,7 +2862,7 @@ for (const n of nodes) {
       const p3 = o.pts[0];
       if (dist(p0, p3) < 0.3) { b.next.push(bo); any = true; continue; }
       const id = bikeways.length;
-      bikeways.push({ id, kind: 'connector', pts: bezier(p0, d0, p3, d3), next: [bo], exits: [], from: n.id, to: n.id, edge: -1, dir: 0 });
+      bikeways.push({ id, kind: 'connector', pts: bezier(p0, d0, p3, d3), next: [bo], exits: [], from: n.id, to: n.id, edge: -1, dir: 0, ...(b.surface === 'green' && o.surface === 'green' && Math.abs(turnAngle(d0, d3)) < 0.6 ? { surface: 'green' } : {}) });
       b.next.push(id); any = true;
     }
     // continue on the road: the car connectors from the rightmost lane of the same approach
@@ -2934,6 +2956,11 @@ console.log(`bike signals: ${bikeStops} bikeway stop lines, ${bikeways.filter((b
   // street bikeways ending into nothing: join a path that starts near
   for (const b of streetStarts) {
     const q = b.pts[b.pts.length - 1];
+    if (b.surface === 'green' && !b.next.length) { // off the bridge: on to the path that lies ahead, never across the cars
+      const d = dirAt(b.pts, polyLen(b.pts) - 0.5); let best = null;
+      for (const o of sg.query(q[0] - 20, q[1] - 20, q[0] + 20, q[1] + 20)) { const p = bikeways[o].pts[0], l = dist(p, q); if (l > 20 || l < 1 || (p[0] - q[0]) * d[0] + (p[1] - q[1]) * d[1] < 0.8 * l || (p[0] - q[0]) * -d[1] + (p[1] - q[1]) * d[0] < 0) continue; if (!best || l < best.l) best = { o, l }; }
+      if (best) { const p = bikeways[best.o], id = bikeways.length; bikeways.push({ id, kind: 'connector', pts: bezier(q, d, p.pts[0], dirAt(p.pts, 0.3)), next: [best.o], exits: [], from: -1, to: -1, edge: -1, dir: 0 }); b.next.push(id); continue; }
+    }
     for (const o of sg.query(q[0] - 12, q[1] - 12, q[0] + 12, q[1] + 12)) if (dist(bikeways[o].pts[0], q) < 12 && !b.next.includes(o)) b.next.push(o);
   }
 }

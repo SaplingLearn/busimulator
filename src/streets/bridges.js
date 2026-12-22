@@ -12,7 +12,10 @@
 // sizes not marked otherwise.
 
 import { FIN } from './mesh-kit.js';
-import { BRIDGE, KERB } from './decks.js';
+import { BRIDGE, KERB, archChords } from './decks.js';
+import { PAINT_LINES, STOP_DEPTH } from '../road-paint.js';
+import { GLYPHS, MARK_COLORS } from '../road-marks.js';
+import { glyph } from '../road-glyphs.js';
 import { PALETTE } from '../ground.js';
 
 export const C = {
@@ -23,7 +26,8 @@ export const C = {
 
 const pt = (p, u, y) => [p.x + p.nx * u, y, p.z + p.nz * u];
 
-export function buildBridges(D, K) {
+/** paint: what the network paints on the river bridge (deck-paint.js), or null. */
+export function buildBridges(D, K, paint = null) {
   const set = (tier, fin, col) => { K.tier = tier; K.fin = fin; K.col = col; };
   /** A strip between two stations: sec(p) -> [[u, y], ...], left to right faces up, upward faces left. */
   const strip = (a, b, sec) => { const A = sec(a), B = sec(b); for (let k = 0; k + 1 < A.length; k++) K.quad(pt(a, ...A[k]), pt(a, ...A[k + 1]), pt(b, ...B[k + 1]), pt(b, ...B[k])); };
@@ -43,7 +47,7 @@ export function buildBridges(D, K) {
   // ---- the river bridge ---------------------------------------------------------------------------
   function bridge(l) {
     const PH = 1.4; // the parapet, 1.5 m with its coping (MAP)
-    const sT0 = l.project(-262, BRIDGE.towers[0]), sT1 = l.project(-255, BRIDGE.towers[1]), inArch = (s) => s > sT0 && s < sT1;
+    const [sT0, sT1] = D.arch(l), inArch = (s) => s > sT0 && s < sT1;
     for (let i = 0; i + 1 < l.st.length; i++) {
       const a = l.st[i], b = l.st[i + 1];
       const ry = (p) => p.y - KERB;
@@ -91,17 +95,7 @@ export function buildBridges(D, K) {
       });
     }
 
-    // paint: double yellow, dashes on the wide approach, the bike lanes' lines (READ: 5 ft)
-    const sA = l.project(-273, -136), sB = l.project(-271, -156), sN = l.length - 6;
-    line(l, 2, sN, -0.12, 0.1, C.yellow); line(l, 2, sN, 0.12, 0.1, C.yellow);
-    for (const u of [-3, -6]) dashes(l, 3, sA, u); dashes(l, 3, sA, 3.3);
-    // the bike lanes, green, 1.55 m at each edge (READ 5 ft; LOOK), brighter towards the avenue
-    for (const e of [-1, 1]) {
-      const edge = (p) => (e < 0 ? -p.rl : p.rr), y = (p) => p.y - KERB + 0.011;
-      for (const [s0, s1, c] of [[sB, sN, C.bikeGreen], e > 0 ? [4, sB, C.bikeNew] : [sB - 0.01, sB, C.bikeNew]]) { set('mid', FIN.asphalt, c); run(l, s0, s1, (p) => (e < 0 ? [[edge(p) + 0.12, y(p)], [edge(p) + 1.5, y(p)]] : [[edge(p) - 1.5, y(p)], [edge(p) - 0.12, y(p)]]), 6); }
-      line(l, e > 0 ? 4 : sB, sN, (p) => edge(p) - e * 1.62, 0.15, C.white);
-      for (let s = sB + 22; s < sN - 10; s += 62) bikeMark(l, s, e < 0 ? -5.8 : 5.0, e);
-    }
+    if (paint) deckPaint(l, paint);
     // between road and walk: a low concrete wall with a flattened tube on splayed posts (LOOK 2018 to 2023)
     for (const e of [-1, 1]) {
       const s0 = e < 0 ? l.project(-273, -132) : l.project(-271, -154), s1 = l.length - 8, at = (p) => (e < 0 ? -p.rl - 0.17 : p.rr + 0.17);
@@ -117,7 +111,7 @@ export function buildBridges(D, K) {
 
     // steel under the deck: floor beams and stringers
     const N = 15, dS = (sT1 - sT0) / N;
-    for (let k = 1; k < N; k++) { const p = D.station(l, sT0 + dS * k); set('main', FIN.steel, C.steelDark); K.box(pt(p, 0, p.y - 0.42 - 0.3), [0.16, 0.32, 8.95], [p.tx, p.tz], 't'); for (const e of [-1, 1]) K.box(pt(p, e < 0 ? -6.78 : 5.98, p.y - 0.95), [0.2, 0.32, 0.4], [p.tx, p.tz], 't'); }
+    for (let k = 1; k < N; k++) { const p = D.station(l, sT0 + dS * k); set('main', FIN.steel, C.steelDark); K.box(pt(p, 0, p.y - 0.42 - 0.3), [0.16, 0.32, 8.95], [p.tx, p.tz], 't'); for (const e of [-1, 1]) K.box(pt(p, BRIDGE.ribs[e < 0 ? 0 : 1], p.y - 0.95), [0.2, 0.32, 0.4], [p.tx, p.tz], 't'); }
     for (const u of [-8, -4.2, -1.4, 1.4, 4.2, 8]) { set('mid', FIN.steel, C.steelDark); run(l, sT0, sT1, (p) => [[u + 0.12, p.y - 0.42], [u + 0.12, p.y - 0.85], [u - 0.12, p.y - 0.85], [u - 0.12, p.y - 0.42]], 9); }
     for (const u of [-8.4, -5.6, -2.8, 0, 2.8, 5.6, 8.4]) { set('mid', FIN.steel, C.girder); run(l, l.open[0], sT0 - 1.7, (p) => [[u + 0.05, p.y - 0.42], [u + 0.05, p.y - 1.4], [u + 0.2, p.y - 1.4], [u + 0.2, p.y - 1.46], [u - 0.2, p.y - 1.46], [u - 0.2, p.y - 1.4], [u - 0.05, p.y - 1.4], [u - 0.05, p.y - 0.42]], 6); }
     arch(l, sT0, sT1, N, dS);
@@ -125,20 +119,41 @@ export function buildBridges(D, K) {
     sideArch(l, sT1 + 1.7, l.open[1]);
   }
 
-  function bikeMark(l, s, u, dir) { // a chevron pair: the way riders go, without a pictogram
-    set('close', FIN.plain, C.white);
-    for (const d of [0, 0.5]) for (const e of [-1, 1]) {
-      const p = D.station(l, s + dir * d), q = D.station(l, s + dir * (d + 0.42)), y = p.y - KERB + 0.018;
-      const A = pt(p, u + e * 0.42, y), B = pt(p, u + e * 0.42 - e * 0.13, y), m = pt(q, u, y), n = [m[0] + q.tx * dir * 0.13, y, m[2] + q.tz * dir * 0.13];
-      if ((e > 0) === (dir > 0)) K.quad(A, n, m, B); else K.quad(B, m, n, A);
+  /** Lane lines, bicycle lanes, arrows and words: where the network has them, at the height of the deck. */
+  function deckPaint(l, { lines, stops, fields, glyphs }) {
+    const q = {}, Y = (x, z) => { D.on(l, x, z, 0.4, q); return q.hit ? q.y : 0; };
+    const at = (x, z, h) => [x, Y(x, z) + h, z];
+    const up = (h, ...p) => { const v = p.map(([x, z]) => at(x, z, h)), c = (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]); if (c < 0) v.reverse(); for (let i = 1; i + 1 < v.length; i++) K.tri(v[0], v[i], v[i + 1]); };
+    // no two pieces are the same age (as src/markings.js), and the deck is dirtier than the street
+    const worn = (hex, x, z) => { const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.06 + 0.24 * (h - Math.floor(h)), m = (k) => Math.round(((hex >> k) & 255) * (1 - a) + ((C.road >> k) & 255) * a) << k; return m(16) | m(8) | m(0); };
+    const white = C.white, sB = l.project(-271, -156);
+    // the green coat: bright and new towards the avenue, olive and dirty over the river (LOOK 2018 to 2025)
+    for (const [c, ...p] of fields) {
+      const name = MARK_COLORS[c], green = name === 'green' || name === 'seaGreen';
+      set('mid', green ? FIN.asphalt : FIN.plain, green ? worn(l.project(p[0], p[1]) < sB ? C.bikeNew : C.bikeGreen, Math.round(p[0] / 14), Math.round(p[1] / 14)) : worn(white, p[0], p[1]));
+      const v = []; for (let i = 0; i < p.length; i += 2) v.push([p[i], p[i + 1]]); up(green ? 0.011 : 0.02, ...v);
+    }
+    for (const [k, p] of lines) {
+      const P = PAINT_LINES[k], n = p.length / 2, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
+      const L = cum[n - 1]; if (L < 0.3) continue;
+      const point = (s) => { let i = 1; while (i < n - 1 && cum[i] < s) i++; const e = cum[i] - cum[i - 1] || 1, t = (s - cum[i - 1]) / e; return [p[2 * i - 2] + (p[2 * i] - p[2 * i - 2]) * t, p[2 * i - 1] + (p[2 * i + 1] - p[2 * i - 1]) * t, (p[2 * i] - p[2 * i - 2]) / e, (p[2 * i + 1] - p[2 * i - 1]) / e]; };
+      const piece = (s0, s1, o) => { const m = Math.max(1, Math.ceil((s1 - s0) / 3)), side = ([x, z, ux, uz], r) => [x - uz * r, z + ux * r]; let a = point(s0); for (let i = 1; i <= m; i++) { const b = point(s0 + ((s1 - s0) * i) / m); up(0.018, side(a, o - P.w / 2), side(b, o - P.w / 2), side(b, o + P.w / 2), side(a, o + P.w / 2)); a = b; } };
+      for (const o of P.double ? [-(P.double + P.w) / 2, (P.double + P.w) / 2] : [0]) {
+        if (!P.dash) { set('mid', FIN.plain, worn(P.color === 'yellow' ? C.yellow : white, p[0], p[1])); piece(0, L, o); continue; }
+        for (let s = P.dash[1] / 2; s + 0.5 < L; s += P.dash[0] + P.dash[1]) { const e = Math.min(L, s + P.dash[0]), [x, z] = point(s); set('mid', FIN.plain, worn(P.color === 'yellow' ? C.yellow : white, x, z)); piece(s, e, o); }
+      }
+    }
+    for (const [x, z, ux, uz, left, right] of stops) { set('mid', FIN.plain, worn(white, x, z)); const c = (f, r) => [x + ux * f - uz * r, z + uz * f + ux * r], h = STOP_DEPTH / 2; up(0.018, c(-h, -left), c(h, -left), c(h, right), c(-h, right)); }
+    for (const [k, x, z, ux, uz, c] of glyphs) {
+      set('mid', FIN.plain, worn(MARK_COLORS[c] === 'charcoal' ? C.dark : white, x, z)); // near: a sign on the ground is flat from 60 m
+      for (const g of glyph(GLYPHS[k]).polys) { const v = []; for (let i = 0; i < g.length; i += 2) v.push([x - uz * g[i] + ux * g[i + 1], z + ux * g[i] + uz * g[i + 1]]); up(0.022, ...v); }
     }
   }
 
   // two ribs, each two curved chords with a post and a diagonal in every panel
   function arch(l, s0, s1, N, dS) {
-    const crown = 10.2, h = (t) => 4 * t * (1 - t);
-    for (const e of [-1, 1]) {
-      const U = e < 0 ? -6.78 : 5.98; const at = (k) => { const s = s0 + dS * k, t = k / N, p = D.station(l, s); return { p, top: p.y + 0.5 + (crown - 0.5) * h(t), bot: p.y - 4.1 + (crown - 2.1 + 4.1) * h(t) ** 0.86 }; };
+    for (const U of BRIDGE.ribs) {
+      const at = (k) => { const p = D.station(l, s0 + dS * k); return { p, ...archChords(p.y, k / N) }; };
       let a = at(0);
       for (let k = 1; k <= N; k++) {
         const b = at(k), P = (q, y) => pt(q.p, U, y);
@@ -159,7 +174,7 @@ export function buildBridges(D, K) {
     set('main', FIN.steel, C.archGreen);
     let last = null;
     for (let k = 1; k < N; k++) {
-      const t = k / N, p = D.station(l, s0 + dS * k), y = p.y + 0.5 + (crown - 0.5) * h(t);
+      const p = D.station(l, s0 + dS * k), y = archChords(p.y, k / N).top;
       if (y < p.y + 6.4) { last = null; continue; }
       const A = pt(p, -6.5, y), B = pt(p, 5.7, y); K.beam(A, B, 0.3, 0.42);
       if (last) { K.beam(last[0], [(last[0][0] + B[0]) / 2, (last[0][1] + B[1]) / 2, (last[0][2] + B[2]) / 2], 0.16, 0.16); K.beam(last[1], A, 0.16, 0.16); K.beam([(last[0][0] + B[0]) / 2, (last[0][1] + B[1]) / 2, (last[0][2] + B[2]) / 2], B, 0.16, 0.16); }

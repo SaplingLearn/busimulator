@@ -31,6 +31,15 @@ export const LAMP_LOOKS = {
   highway: { material: 'lamp_steel', color: 0xa3a7aa, sides: 8, armColor: 0xa3a7aa,
     post: [[0.13, 0], [0.13, 0.12], [0.1, 0.14], [0.06, 9.5]],
     arm: { y: 9.2, reach: 2.4, r: 0.035, rise: 0.3 }, top: 9.6, lantern: { y0: 9.35, y1: 9.55, r: 0.22, long: 0.77 }, lens: { y: 9.35, r: 0.17, h: 0.025 } },
+  // the river side, its bridges and the parkway: tall, dark green, a square flared foot, a long bent arm and a flat
+  // head (LOOK 2022 to 2025, docs/streets/river.md 1.1 and 3; sizes ESTIMATE)
+  river: { material: 'green_paint', color: 0x2f5a50, sides: 8, armColor: 0x2f5a50,
+    post: [[0.25, 0], [0.24, 0.1], [0.15, 0.78], [0.1, 0.84], [0.065, 8.6]],
+    arm: { y: 8.45, reach: 2.6, r: 0.04, rise: 0.55 }, top: 8.7, lantern: { y0: 8.86, y1: 9.06, r: 0.22, long: 0.77 }, lens: { y: 8.86, r: 0.17, h: 0.025 } },
+  // hung on the arches of the river bridge: a short bracket at the lower chord (LOOK 2018; sizes ESTIMATE)
+  arch: { material: 'green_paint', color: 0x2f5a50, sides: 6, armColor: 0x2f5a50,
+    post: [[0.07, 0], [0.07, 0.5]],
+    arm: { y: 0.35, reach: 1.5, r: 0.035, rise: 0.12 }, top: 0.5, lantern: { y0: 0.34, y1: 0.54, r: 0.2, long: 0.7 }, lens: { y: 0.34, r: 0.17, h: 0.025 } },
   // a flat head on a timber pole (Mountfort Street and the like; sizes ESTIMATE)
   timber: { material: 'timber', color: 0x857861, sides: 8, armColor: 0xa9adb0,
     post: [[0.15, 0], [0.11, 10]],

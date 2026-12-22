@@ -86,6 +86,9 @@ export async function createSite() {
   // the map with the recorded trees, lamps, hydrants and signs, exactly as loadGround() hands it to the game
   const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`));
   S.ground = ground; S.bounds = ground.bounds;
+  // the ways that stand above the ground, as src/main.js marks them: nothing is laid on the street in their place
+  const [{ createDecks, markDecks }, { deckLamps }] = await Promise.all([import('../../src/streets/decks.js'), import('../../src/streets/deck-lamps.js')]);
+  const decks = markDecks(ground) ? S.decks = createDecks(ground) : null;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
   const layout = S.transit = buildTransitLayout(ground);
@@ -97,8 +100,9 @@ export async function createSite() {
   const surfaceFile = path.join(ROOT, 'src/surface.js'), has = fs.existsSync(surfaceFile), surface = has ? await import(pathToFileURL(surfaceFile)) : null;
   S.lowered = has && /from '\.\/surface(-levels)?\.js'/.test(fs.readFileSync(path.join(ROOT, 'src/ground.js'), 'utf8'));
   lazy(S, 'core', () => (surface ? surface.createSurface({ ground, net, layout, collision: S.collision }) : null));
-  S.y = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y;
-  S.foot = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y;
+  const over = (f) => (decks ? (x, z) => decks.groundY(x, z, undefined, f(x, z)) : f); // on a bridge: its deck
+  S.y = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y);
+  S.foot = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y);
   /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
   const slope = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
   /** Kerb ramps and driveway aprons of src/surface.js: { x, z (middle of the kerb), h, nx, nz, half, flare, depth ... }. */
@@ -173,8 +177,11 @@ export async function createSite() {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
     ({ LAMP_LOOKS, lampPostRadius } = await import('../../src/lamp-looks.js'));
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net, S.lowered ? S.core : null).placed.map((L) => {
-      const kind = L.kind === 1 ? 'path' : L.look === 'highway' || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+    lazy(S, 'lamps', () => (() => {
+      const { placed } = placeCityLamps(ground, raw, net, S.lowered ? S.core : null);
+      return (decks ? deckLamps(decks, placed, { data: ground }) : placed).filter((L) => L.look !== 'arch'); // (those hang on the bridge's arches)
+    })().map((L) => {
+      const kind = L.kind === 1 ? 'path' : L.look === 'highway' || L.look === 'river' || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const spec = LAMP_LOOKS[L.look];
       return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, look: L.look, spec, scale: 1, layer: L.layer, height: spec.lens.y };
     }));

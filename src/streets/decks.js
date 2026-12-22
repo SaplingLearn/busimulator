@@ -7,6 +7,7 @@
 //                          ground's (0), whichever is nearer to y. y undefined: the deck, except beside
 //                          a way that runs at ground level under it. 0 away from every deck.
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
+//     D.arch(leg)          [s0, s1] of the bridge's arch
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
 //   markDecks(groundData)  sets `deck: true` on every road, path and rail that is drawn here instead of
@@ -22,7 +23,7 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
-import { way, wayIds } from './ways.js';
+import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations
@@ -33,12 +34,15 @@ const BRIDGE_SECT = [
   [-276.6, -97, 15.9, 9, 6.7, 11.6], [-275.1, -113, 15.8, 9, 6.6, 9.0], [-273, -134, 15.8, 9, 6.6, 9.0], [-271.9, -145, 11.6, 8.0, 6.1, 9.2],
   [-271, -154, 9.6, 6.6, 5.8, 9.4], [-248, -384, 9.6, 6.6, 5.8, 9.4], // MAP: rail to rail 12.4 m, walks 2.9 and 3.5
 ];
-export const BRIDGE = { towers: [-241, -302.5], sideArch: [-315, -341], crest: 6.6 }; // z of the masonry towers (LOOK: photographs)
+export const BRIDGE = { towers: [-241, -302.5], sideArch: [-315, -341], crest: 6.6, ribs: [-6.78, 5.98] }; // z of the masonry towers (LOOK: photographs); u of the arch ribs
+/** The arch's two chords over the deck's height y at t (0 to 1) of its length. */
+export const archChords = (y, t) => { const h = Math.max(0, 4 * t * (1 - t)); return { top: y + 0.5 + 9.7 * h, bot: y - 4.1 + 12.2 * h ** 0.86 }; };
+const WALK_LEAST = 2.6;             // m of walk between the kerb and the parapet where the approach is wide
 
 export const SPECS = [
   { id: 'bu-bridge', kind: 'bridge', chain: [['r', 342], ['r', 311]],
     profile: [[-276.6, -99, 0], [-267, -193, 5.5], [-262, -243, 6.4], [-258, -285, 6.6], [-255, -312, 5.8], [-247.6, -386.9, 0]],
-    sect: BRIDGE_SECT, open: [[-268, -186], [-252, -342]], thick: 1.05, lanes: 'bridge', sidewalk: true,
+    sect: BRIDGE_SECT, kerbs: 'r342', open: [[-268, -186], [-252, -342]], thick: 1.05, lanes: 'bridge', sidewalk: true,
     gaps: [[-1, -278, -181, 1.5], [1, -259, -180, 1.5]] },
   // the iron stairs down to the path along the parkway (READ: "iron stairs from Storrow Drive")
   { id: 'bu-stair-w', kind: 'stair', line: [[-277.85, -198.4], [-279.35, -182.6]], w: 2, profile: [[-277.8, -198.4, 0], [-279.3, -182.6, 4.88]] },
@@ -94,18 +98,37 @@ export function markDecks(g) {
   // track with real rails (src/streets/parkway.js): the painted ties go
   // the parkway's carriageways are 7.2 m, not the 8.1 m of the map's rule (docs/streets/river.md 3.1); the
   // river path is grey asphalt
-  for (const r of g.roads) if (r.k === 'motorway' && r.w === 8.1) r.w = 7.2;
+  for (const r of g.roads) if (r.k === 'motorway' && r.w === 8.1) { r.w = 7.2; r.parkway = true; }
   for (const p of g.paths) if (p.k === 'c' && p.w >= 4 && p.pts[1] < -80) p.asphalt = true;
   g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
   const D = createDecks(g), q = {};
-  const t = [];
+  const t = [], info = g.treeInfo && []; // (treeInfo[i] is the record of tree i: src/street-records.js)
   for (let i = 0; i < g.trees.length; i += 2) {
     let hit = false;
     for (const l of D.legs) { D.on(l, g.trees[i], g.trees[i + 1], 1.2, q); if (q.hit) hit = true; }
-    if (!hit) t.push(g.trees[i], g.trees[i + 1]);
+    if (!hit) { t.push(g.trees[i], g.trees[i + 1]); info?.push(g.treeInfo[i / 2]); }
   }
-  g.trees = t;
+  g.trees = t; if (info) g.treeInfo = info;
   return true;
+}
+
+/** How far a street's line lies to the right of a point beside it (looking along its points); null past its ends. */
+function aside(p, x, z) {
+  let best = null;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], L = hyp(ex, ez), t = ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (L * L);
+    if (t < -0.15 || t > 1.15) continue;
+    const off = ((p[i] - x) * -ez + (p[i + 1] - z) * ex) / L; if (!best || Math.abs(off) < Math.abs(best.off)) best = { off };
+  }
+  return best;
+}
+/**
+ * The true carriageway of the ways that a bridge carries from end to end, for tools/patch_ground.mjs: the city's kerb
+ * lines stop at the abutment, the rails' own lines (BRIDGE_SECT) go on. shift: metres to the right of the map's line.
+ */
+export function deckRoads(g) {
+  if (!anchored(g)) return [];
+  return [{ road: way(g, 'r311'), row: BRIDGE_SECT[BRIDGE_SECT.length - 1] }].map(({ road, row: [, , , rl, rr] }) => ({ road, w: rl + rr, shift: (rr - rl) / 2 }));
 }
 
 /** Monotone cubic through (s, v) pairs: no overshoot at the crest. */
@@ -138,7 +161,7 @@ export function createDecks(g) {
     if (!line) {
       line = [];
       for (const [k, i, rev, take, from] of spec.chain) {
-        const p = way(g, k + i).pts, a = [];
+        const p = lineOf(way(g, k + i)), a = [];
         for (let j = 0; j < p.length; j += 2) a.push([p[j], p[j + 1]]);
         if (rev) a.reverse();
         const part = a.slice(from ?? 0, take ? take : undefined);
@@ -165,7 +188,13 @@ export function createDecks(g) {
     if (spec.kind === 'bridge' || spec.kind === 'flyover' || spec.kind === 'rail') { if (keys[0][1] < 0.01) s0 = keys[0][0]; if (keys[keys.length - 1][1] < 0.01) s1 = keys[keys.length - 1][0]; }
     let sect;
     if (spec.sect) {
-      const f = [0, 1, 2, 3].map((k) => linear(spec.sect.map((r) => [project(r[0], r[1]), r[2 + k]])));
+      // the approach has the city's kerbs (tools/true_widths.mjs), wherever they lie beside this line
+      const street = spec.kerbs && way(g, spec.kerbs), rows = spec.sect.map((r) => {
+        if (!street?.kerb) return r;
+        const i = aside(street.pts, r[0], r[1]); if (!i) return r;
+        const rl = street.w / 2 - i.off, rr = street.w / 2 + i.off; return [r[0], r[1], Math.max(r[2], rl + WALK_LEAST), rl, rr, Math.max(r[5], rr + WALK_LEAST)];
+      });
+      const f = [0, 1, 2, 3].map((k) => linear(rows.map((r) => [project(r[0], r[1]), r[2 + k]])));
       sect = (s) => f.map((q) => q(s));
     } else if (spec.half) {
       const t0 = spec.taper ? spec.taper : spec.half; // the slip road it becomes is narrower
@@ -204,7 +233,7 @@ export function createDecks(g) {
       const rl = a.rl + (b.rl - a.rl) * t, rr = a.rr + (b.rr - a.rr) * t, Y = a.y + (b.y - a.y) * t;
       out.hit = true; out.s = a.s + (b.s - a.s) * t; out.u = u; out.top = Y; out.i = i; out.t = t;
       out.road = rl > 0 && u > -rl && u < rr;
-      out.y = out.road && l.kind === 'bridge' ? Math.max(Math.min(Y, 0), Y - KERB) : Y;
+      out.y = out.road && l.kind === 'bridge' ? Y - KERB : Y;
     }
     return out;
   }
@@ -360,5 +389,7 @@ export function createDecks(g) {
     return pierList;
   }
 
-  return { legs, on, groundY, laneY, over, walls, edges, joined, station, piers, isOpen, nearLow };
+  /** Between which stations the arch stands. */
+  const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
+  return { legs, on, groundY, laneY, over, walls, edges, joined, station, piers, isOpen, nearLow, arch };
 }
