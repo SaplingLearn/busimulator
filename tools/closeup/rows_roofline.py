@@ -91,12 +91,14 @@ THRIFT = {
     "relation/9685864", "relation/9685869", "relation/9685888", "relation/9685899", "relation/9685927", "relation/9685960",
     "relation/9685962", "relation/9685963", "relation/9686005", "relation/9686008", "relation/9712512", "relation/9712513",
     "relation/9712517", "way/1189253166", "way/1189420781", "way/1189420783", "way/1258740884", "way/1258740892",
-    "way/1258740893", "way/1258740894", "way/1258740886", "way/1258740896", "relation/9685881", "way/29680872", "way/29802915", "way/495570628", "way/825276184", "way/871988068"}
+    "way/1258740893", "way/1258740894", "way/1258740886", "way/1258740896", "relation/9685881",
+    "way/1237917174", "way/29680872", "way/29802915", "way/495570628", "way/825276184", "way/871988068"}
 
 CROWN = {"bracket": (.36, .50), "dentil": (.38, .46), "corbel": (.13, .27), "parapet": (.12, .08)}   # height and reach of a cornice's top
 EAVE = 0.27          # m: a rear wall ends this far above the roof
 WALL = 0.3           # m: the thickness of a parapet, from the wall's face back to the footprint
 SLIT = 0.04          # m: how far a house keeps off its party line (SHARED_INSET)
+SILL, LINTEL, EAR = .22, .32, .1    # m: how far a window's stones reach below it, above it and to its sides
 _MANSARDS = set()    # the houses with one, as they are built (in the order of their ids)
 
 
@@ -307,17 +309,20 @@ def _openings(s, w, y0, y1, grow=0.0):
     return sorted(out, key=lambda q: q.u0)
 
 
-def _spot(s, w, width, y0, y1, near, reach=99.0, pad=0.06, lo=0.12, hi=None):
+def _spot(s, w, width, y0, y1, near, reach=99.0, pad=0.06, lo=0.12, hi=None, stones=True, book=True):
     """The place nearest to `near` on the Wall w where a thing `width` wide fits between the heights y0 and y1
-    clear of windows and of what is there already; books it. None when there is none within reach."""
+    clear of windows, of their sills and lintels (stones) and of what is there already; books it (book). None
+    when there is none within reach."""
     used = _used(s, w)
     gaps = [(q.u0 - pad, q.u1 + pad) for q in _openings(s, w, y0, y1)] + [(a - pad, b + pad) for a, b, c, d in used if c < y1 and d > y0]
+    if stones:
+        gaps += [(q.u0 - pad - EAR, q.u1 + pad + EAR) for q in _openings(s, w, y0 - LINTEL - .3, y1 + SILL + .3) if y0 < q.y0 < y1 + SILL or y0 - LINTEL < q.y1 < y1]
     best = None
     for a, b in w.spans(gaps, lo, w.L - lo if hi is None else hi, width):
         u = min(max(near, a + width / 2), b - width / 2)
         if abs(u - near) <= reach and (best is None or abs(u - near) < abs(best - near)):
             best = u
-    if best is not None:
+    if best is not None and book:
         used.append((best - width / 2, best + width / 2, y0, y1))
     return best
 
@@ -377,7 +382,9 @@ def _roof(s):
             mesh.wall(s.back, c, d, s.eave, e.h)
             mesh.face(cap, [(a[0], e.h, -a[1]), (b[0], e.h, -b[1]), (c[0], e.h, -c[1]), (d[0], e.h, -d[1])])
     mesh.flat(v.roof_mat or ("roof_dark", "roof_light", "roof_gravel")[G.h32(v.key + "r") % 3], rings, s.eave, True)
-    # a hatch for every house, well back from the edges: only a window higher up looks down on it
+    # a hatch, well back from the edges, where a house next door is taller: only its windows look down on this roof
+    if not any(e.party and e.nh > v.top + 2 for ring in s.edges for e in ring):
+        return
     raw, r = v.rings, K.rng(s.b, "deck")
     w = K.Wall(s.main["ra"], s.main["rb"])
     D = G._ray_hit(raw[0], w.at(w.L / 2, -.02), (-w.n[0], -w.n[1]), 80.0)
@@ -688,17 +695,21 @@ def _stone_end(s, w, x, y):
 
 
 def _joints(s):
-    """Two fronts stand 8 cm apart, each a little inside its party line: mortar closes the gap."""
+    """Two fronts stand 8 cm apart, each a little inside its party line: the masonry of this one goes on across
+    the gap, stone foot and all, and a straight joint of mortar up its middle parts the two houses."""
     for e in s.edges[0]:
         if e.what != "party" or e.nb is None or not _mine(s, e) or e.L < .3:
             continue
         for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
             if q.what == "party" or q.L < .3:
                 continue
-            x = q.L if end else 0.0
-            a, b = (x - .02, x + .1) if end else (x - .1, x + .02)
+            a, b = (q.L - .01, q.L + 2 * SLIT + .01) if end else (-2 * SLIT - .01, .01)
             y1 = min(q.h or s.T, s.T + _level(s, e)) - (.1 if q.what == "front" else .14)
-            q.w.rect(s.far, "rows_roofline_joint", a, b, -.2, y1, -.022)
+            foot = next((f.storeys[0] for f in s.faces if f.storeys and math.dist(f.w.a, q.w.a) < .03 and math.dist(f.w.b, q.w.b) < .03), None)
+            y = foot.y1 if foot and foot.y1 < 2 and foot.masonry(s.far, a, b, foot.y0, foot.y1, .0015) else -.2
+            q.w.rect(s.far, s.brick if q.what == "front" else s.back, a, b, y, y1, .0015)
+            x = (a + b) / 2
+            q.w.rect(s.m, "rows_roofline_joint", x - .006, x + .006, -.2, y1, .004)
 
 
 # ---- gables ----------------------------------------------------------------------------------------------------
@@ -938,7 +949,9 @@ def _rears(s):
         u0, u1 = e.L * i / n, e.L * (i + 1) / n
         lines = _string(s, e)
         if e.L > 3.0 and e.what == "rear" and (turn < whole or r.random() < .45):
-            _rain_pipe(s, e.w, u0 + .15, r, over=lines)
+            x = _spot(s, e.w, .2, -.2, s.R - .5, u0 + .15, 2.4, pad=.02, lo=.05, book=False)      # at a party line, or in the pier nearest to it
+            if x is not None:
+                _rain_pipe(s, e.w, x, r, over=lines)
         if free > .9:
             plan = ("service", "kitchen", "cellar")[(k + k // 4 + turn) % 3] if turn < whole else "plain"
             if not _rear(s, e, u0, u1, plan, r, free, k + turn) and turn < whole < len(units):
@@ -970,7 +983,7 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
     at = lambda t: u0 + (u1 - u0) * (1 - t if flip else t)
     x = None
     if plan == "cellar" and ahead > 3 and e.L > 3:
-        x = _spot(s, w, 1.42, -.2, .95, at(.3), 3.5)
+        x = _spot(s, w, 1.42, -.2, .95, at(.3), 3.5, stones=False)
         if x is not None and any(G.rows_on_walk(w.at(x + d, o)) for d in (-.7, 0, .7) for o in (.4, 1.0, 1.5)):
             x = None
         if x is not None:
@@ -978,13 +991,13 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
             _book(s, w, x - .7, x + .7, .9, 1.3)
     if x is None and plan != "plain":
         if plan != "cellar":
-            x = _spot(s, w, 1.16, -.2, 2.36, at(.28), 4.0)
+            x = _spot(s, w, 1.06, -.2, 2.36, at(.28), 4.0, pad=0)
         if x is not None:
             _back_door(s, w, x, plan, r, k)
         else:
             x = _low_door(s, w, u0, u1, at(.28), plan, r, k)
         if x is None and plan == "cellar":
-            x = _spot(s, w, 1.16, -.2, 2.36, at(.28), 4.0)
+            x = _spot(s, w, 1.06, -.2, 2.36, at(.28), 4.0, pad=0)
             if x is not None:
                 _back_door(s, w, x, plan, r, k)
     # what hangs on the wall between the windows
@@ -1011,7 +1024,8 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
     wired = False
     if len(ys) > 3 or s.shop:
         y = _cable_y(s)
-        a, b = u0 - (SLIT if u0 < .1 else 0), u1 + (SLIT if u1 > e.L - .1 else 0)
+        a = u0 - (SLIT if u0 < .1 and _next(s, e, -1).what == "party" else 0)       # over to the next house's
+        b = u1 + (SLIT if u1 > e.L - .1 and _next(s, e, 1).what == "party" else 0)
         if not _openings(s, w, y - .06, y + .06):
             wired = True
             K.conduit(m, w, [(a, y), (b, y)], "rows_roofline_cable", r=.013, off=.024, effort=1)
@@ -1027,7 +1041,7 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
             for t in (.3, .72):
                 g = _spot(s, w, .3, ys[j] - .16, ys[j] + .16, at(t), 1.0)
                 if g is not None:
-                    K.anchor_plate(m, w, g, ys[j] - .02, star=k % 2 == 0, effort=1 if j < 3 else 0)
+                    K.anchor_plate(m, w, g, ys[j] - .02, star=k % 2 == 0, effort=int(j < 3 or k % 2 == 0))
     if s.T > 10 and r.random() < .05:
         g = _spot(s, w, .6, s.R - 2.2, s.R - 1.3, at(.9), 3.0)
         if g is not None:
@@ -1049,7 +1063,7 @@ def _meters(s, w, near, plan, r):
     y, what = r.choice((1.5, 1.55, 1.62)), r.random()
     if what > .92:                                                    # its meter is in the cellar
         return None
-    x = _spot(s, w, .34, y - .45, up, near, 4.0)                      # the pipe first: it needs a clear way up
+    x = _spot(s, w, .3, y - .45, up, near, 4.0, pad=.03)                      # the pipe first: it needs a clear way up
     if x is None:
         return None
     n = 1 if what < .6 else 2 if what < .8 or len(ys) < 5 else r.choice((3, 4))
@@ -1079,8 +1093,8 @@ def _low_door(s, w, u0, u1, near, plan, r, k):
             continue
         c = (q.u0 + q.u1) / 2
         over = min((p.y0 for p in _openings(s, w, q.y1 + .1, q.y1 + 3) if p.u0 < c + .55 and p.u1 > c - .55), default=9)
-        h = min(2.03, over - .19 - .04)
-        if u0 <= c <= u1 and .62 < c < w.L - .62 and h > 1.76 and not any(a < c + .52 and b > c - .52 and y1 > -.1 and y0 < h for a, b, y0, y1 in _used(s, w)):
+        h = min(2.03, over - .29)                                      # its frame ends at the underside of that sill
+        if u0 <= c <= u1 and .62 < c < w.L - .62 and h > 1.62 and not any(a < c + .52 and b > c - .52 and y1 > -.1 and y0 < h for a, b, y0, y1 in _used(s, w)):
             found.append((abs(c - near), c, st, q, h, over))
     if not found:
         return None
@@ -1103,11 +1117,12 @@ def _back_door(s, w, x, plan, r, k, y=.16, h=2.03, under=False):
     paint = r.choice(("kit_white", "kit_green", "kit_black")) if storm else r.choice(_DOORS)
     style = "glazed" if storm else "flush" if plan == "service" and r.random() < .6 else r.choice(("half9", "panel4", "half", "panel2"))
     frame = r.choice(("kit_white", "kit_white", paint if not storm else "kit_white"))
-    q = K.door(m, w, x, y, .86, h, style=style, mat=paint, frame_mat=frame,
+    wide = .86 if h > 1.8 else .8
+    q = K.door(m, w, x, y, wide, h, style=style, mat=paint, frame_mat=frame,
                hand=r.choice("lr"), handle="lever" if style == "flush" or storm else "knob", metal=r.choice(("kit_steel", "kit_brass")), kick=style == "flush" or storm,
                closed_by=style == "flush", effort=2 if r.random() < .4 else 1)
     w.rect(s.far, frame, q.u0 + .015, q.u1 - .015, y, q.y1 - .015, .012)
-    w.rect(s.far, paint, x - .43, x + .43, y, y + h, .03)
+    w.rect(s.far, paint, x - wide / 2, x + wide / 2, y, y + h, .03)
     w.box(m, "rows_roofline_step", x - .62, x + .62, -.12, y - .001, 0, .3)
     if not under:
         w.box(m, "kit_iron", x - .34, x + .34, y - .001, y + .012, .08, .28, "flrt")        # a mat
@@ -1281,11 +1296,13 @@ def _open_sides(s):
                 g = _spot(s, w, .44, 2.3, 2.85, e.L * r.random(), 5.0)
                 if g is not None:
                     K.vent_hood(m, w, g, 2.42, mat=r.choice(("kit_steel", "kit_white")))
-            if e.L > 3 and len(ys) > 3 and r.random() < .5 and not _openings(s, w, ys[2] - .2, ys[2]):
+            wired = e.L > 3 and len(ys) > 3 and r.random() < .5 and not _openings(s, w, ys[2] - .2, ys[2])
+            if wired:
                 K.conduit(m, w, [(0, ys[2] - .12), (e.L, ys[2] - .12)], "rows_roofline_cable", r=.013, off=.024, effort=1)
-            if e.L > 6 and r.random() < .36:
-                for j in range(2, len(ys) - 1):
-                    for i in range(round(e.L / 4)):
-                        g = _spot(s, w, .3, ys[j] - .16, ys[j] + .16, e.L * (i + .5) / round(e.L / 4), 1.0)
+            if e.L > 6 and r.random() < .36:                               # clear of the cable; some rods never had a mate on every floor
+                cols = [e.L * (i + .5) / round(e.L / 4) for i in range(round(e.L / 4)) if r.random() < .7]
+                for j in range(3 if wired else 2, len(ys) - 1):
+                    for u in cols if r.random() < .75 else ():
+                        g = _spot(s, w, .3, ys[j] - .16, ys[j] + .16, u, 1.0)
                         if g is not None:
-                            K.anchor_plate(m, w, g, ys[j] - .02, star=n % 2 == 0, effort=1 if j < 3 else 0)
+                            K.anchor_plate(m, w, g, ys[j] - .02, star=n % 2 == 0, effort=int(j < 3 or n % 2 == 0))
