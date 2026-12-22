@@ -202,7 +202,7 @@ export function lid(o, r = 0.33, opts = {}) {
   const { mat = 'cast_iron_lid', rim = 'cast_iron', n = 16, holes = 2 } = opts;
   placed(o, opts, () => {
     ring(o, rim, r, r + 0.045, { n });
-    disc(o, 'gap_dark', r + 0.015, { n, y: LAY.sheet }); // under the ring too: no light through the joint
+    disc(o, 'gap_dark', r + 0.045, { n, y: LAY.sheet }); // under the ring too: no light through the joint
     disc(o, mat, r - 0.008, { n });
     for (let k = 0; k < holes; k++) disc(o, 'gap_dark', 0.018, { n: 6, y: LAY.relief, at: [(k ? -1 : 1) * r * 0.72, 0, 0] });
   });
@@ -212,7 +212,7 @@ export function hatch(o, w, d, opts = {}) {
   const { mat = 'cast_iron_lid', rim = 'cast_iron', leaves = 1, frame = 0.03, slots = true } = opts;
   placed(o, opts, () => {
     border(o, rim, w, d, frame, LAY.ring);
-    level(o, 'gap_dark', 0, 0, w + 0.03, d + 0.03, LAY.sheet);
+    level(o, 'gap_dark', 0, 0, w + 2 * frame, d + 2 * frame, LAY.sheet);
     const L = w / leaves;
     for (let i = 0; i < leaves; i++) {
       const x = -w / 2 + (i + 0.5) * L; level(o, mat, x, 0, L - 0.008, d - 0.008, LAY.lid);
@@ -233,7 +233,7 @@ export function grille(o, w, d, opts = {}) {
   const { mat = 'cast_iron', frame = 0.03, pitch = 0.05, bar: bw = 0.026, way = 'z', cross: other = 0 } = opts;
   placed(o, opts, () => {
     border(o, mat, w, d, frame);
-    level(o, 'gap_dark', 0, 0, w + 0.03, d + 0.03, LAY.sheet - 0.002);
+    level(o, 'gap_dark', 0, 0, w + 2 * frame, d + 2 * frame, LAY.sheet - 0.002);
     const span = way === 'z' ? w : d, n = Math.max(1, Math.round(span / pitch) - 1), p = span / (n + 1);
     for (let i = 1; i <= n; i++) { const c = -span / 2 + i * p; if (way === 'z') level(o, mat, c, 0, bw, d, LAY.ring); else level(o, mat, 0, c, w, bw, LAY.ring); }
     for (let i = 1; i <= other; i++) { const L = way === 'z' ? d : w, c = -L / 2 + (i * L) / (other + 1); if (way === 'z') level(o, mat, 0, c, w, bw, LAY.sheet); else level(o, mat, c, 0, bw, d, LAY.sheet); }
