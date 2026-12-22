@@ -13,13 +13,18 @@
 // lookup inside its band: it clamps v away from the band's edges by the footprint of the mip level
 // the GPU will read, and samples with the unclamped derivatives so the clamp never changes the
 // level chosen.
+//
+// Close up a texel (1.2 cm) covers several pixels and plain bilinear filtering smears every painted
+// edge across it. The lookup therefore blends between texels only within about one pixel of their
+// border: frames, sills and mullions, which lie on texel borders, come out sharp and antialiased.
+// Bands with painted curves keep a softer filter (atlasLookupGlsl's `soft`), or their steps would show.
 import * as THREE from 'three';
 
 export const ATLAS_BANDS = 62; // NBANDS in tools/make_building_models.py
-const ANISOTROPY = 16; // three.js clamps this to what the device supports
+export const ANISOTROPY = 16; // three.js clamps this to what the device supports
 
 let deviceMax = 0;
-function maxTextureSize() {
+export function maxTextureSize() {
   if (deviceMax) return deviceMax;
   deviceMax = 4096;
   try {
@@ -35,7 +40,7 @@ function maxTextureSize() {
 }
 
 /** Halve an RGBA image with a 2 x 2 box filter (rows pair up inside each band). */
-function halve(src, w, h) {
+export function halve(src, w, h) {
   const w2 = Math.max(1, w >> 1);
   const h2 = h >> 1;
   const dst = new Uint8ClampedArray(w2 * h2 * 4);
@@ -106,7 +111,43 @@ export function prepareAtlas(map) {
 }
 
 /**
- * Keep the atlas lookups inside their band (see the top of this file).
+ * GLSL: from `vMapUv`, the coordinates to sample a band atlas with. Declares atlasUv (sharpened,
+ * kept inside its band), atlasDx and atlasDy (for textureGrad) and atlasBand. `soft` is a GLSL
+ * expression, 0 for sharp texel edges to 1 for plain bilinear.
+ */
+export const atlasLookupGlsl = (bands, soft = '0.0') => /* glsl */ `
+    vec2 atlasUv = vMapUv;
+    vec2 atlasDx = dFdx(atlasUv);
+    vec2 atlasDy = dFdy(atlasUv);
+    float atlasBand = floor(atlasUv.y * ${bands.toFixed(1)});
+    {
+      vec2 size = vec2(textureSize(map, 0));
+      vec2 px = atlasDx * size;
+      vec2 py = atlasDy * size;
+      // blend only within a pixel of a texel border
+      vec2 blend = clamp(max(abs(px) + abs(py), vec2(${soft})), 1e-3, 1.0);
+      vec2 p = atlasUv * size;
+      vec2 border = floor(p + 0.5);
+      atlasUv = (border + clamp((p - border) / blend, -0.5, 0.5)) / size;
+      float la = length(px);
+      float lb = length(py);
+      float major = max(la, lb);
+      float minor = max(min(la, lb), 1e-6);
+      // the level the GPU reads (anisotropic filtering takes up to ${ANISOTROPY}:1 off the major axis),
+      // rounded up for the trilinear blend with the next coarser level
+      float lod = ceil(max(0.0, log2(max(major / min(${ANISOTROPY.toFixed(1)}, major / minor), 1.0))));
+      float vfoot = max(abs(px.y), abs(py.y));
+      float margin = (0.5 * exp2(lod) + 0.5 * vfoot) / size.y;
+      float lo = atlasBand / ${bands.toFixed(1)} + margin;
+      float hi = (atlasBand + 1.0) / ${bands.toFixed(1)} - margin;
+      atlasUv.y = lo < hi ? clamp(atlasUv.y, lo, hi) : (atlasBand + 0.5) / ${bands.toFixed(1)};
+    }
+`;
+
+/**
+ * Keep the atlas lookups inside their band (see the top of this file). The buildings use the
+ * surface shader instead (src/building-surface.js), which does the same lookup; this is the
+ * fallback when its tables are missing.
  * @param {THREE.Material} material a material whose `map` went through prepareAtlas
  */
 export function patchAtlasMaterial(material) {
@@ -115,32 +156,7 @@ export function patchAtlasMaterial(material) {
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
-      /* glsl */ `
-#ifdef USE_MAP
-  {
-    vec2 uvA = vMapUv;
-    vec2 dx = dFdx(uvA);
-    vec2 dy = dFdy(uvA);
-    vec2 size = vec2(textureSize(map, 0));
-    vec2 px = dx * size;
-    vec2 py = dy * size;
-    float la = length(px);
-    float lb = length(py);
-    float major = max(la, lb);
-    float minor = max(min(la, lb), 1e-6);
-    // the level the GPU reads (anisotropic filtering takes up to ${ANISOTROPY}:1 off the major axis),
-    // rounded up for the trilinear blend with the next coarser level
-    float lod = ceil(max(0.0, log2(max(major / min(${ANISOTROPY.toFixed(1)}, major / minor), 1.0))));
-    float vfoot = max(abs(px.y), abs(py.y));
-    float margin = (0.5 * exp2(lod) + 0.5 * vfoot) / size.y;
-    float band = floor(uvA.y * ${bands.toFixed(1)});
-    float lo = band / ${bands.toFixed(1)} + margin;
-    float hi = (band + 1.0) / ${bands.toFixed(1)} - margin;
-    uvA.y = lo < hi ? clamp(uvA.y, lo, hi) : (band + 0.5) / ${bands.toFixed(1)};
-    diffuseColor *= textureGrad(map, uvA, dx, dy);
-  }
-#endif
-`,
+      `#ifdef USE_MAP\n{${atlasLookupGlsl(bands)}\n    diffuseColor *= textureGrad(map, atlasUv, atlasDx, atlasDy);\n}\n#endif`,
     );
   };
   material.customProgramCacheKey = () => `atlas-bands-${bands}`;

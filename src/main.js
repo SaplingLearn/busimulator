@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
+import { setSurfaceQuality } from './building-surface.js';
 import { loadGround } from './ground.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
@@ -171,6 +172,7 @@ const keyLight = scene.getObjectByName('daynight-key');
 const detailBandFromUrl = /(^|,)building-detail:/.test(params.get('cullBands') ?? '');
 function applyQuality() {
   const q = quality.preset;
+  setSurfaceQuality(quality.name);
   if (!detailBandFromUrl) culling.api.tunables.bands['building-detail'].far = q.detailFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);

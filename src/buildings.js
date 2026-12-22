@@ -28,7 +28,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitByCell, splitGeometry, cellKey } from './chunks.js';
-import { prepareAtlas, patchAtlasMaterial } from './atlas.js';
+import { prepareAtlas } from './atlas.js';
+import { addSurfaceAttributes, loadSurface, patchSurfaceMaterial, surfaceClass } from './building-surface.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -43,6 +44,7 @@ export const DETAIL_FAR = 140;
  */
 export async function loadBuildings(url = MODEL_URL) {
   const detailBytes = fetchDetail(url.replace(/\.glb$/, '-detail.bin'));
+  const surface = loadSurface();
   const gltf = await new GLTFLoader().loadAsync(url);
   const bytes = await detailBytes;
   if (bytes) {
@@ -54,6 +56,7 @@ export async function loadBuildings(url = MODEL_URL) {
       console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
     }
   }
+  await surface; // the materials and the vertex attributes below need its tables
   const out = mergeBuildings(gltf.scene, { chunked: true });
   out.stats.detailBytes = detailStats.bytes;
   out.stats.detailDecodeMs = detailStats.decodeMs;
@@ -254,7 +257,7 @@ export function mergeBuildings(root, options = {}) {
       material.emissiveIntensity = src.emissiveIntensity ?? 1;
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
-    if (map) patchAtlasMaterial(material); // keep lookups inside their atlas band
+    patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
@@ -347,6 +350,7 @@ function mergeBucket(bucket) {
   const normalMatrix = new THREE.Matrix3();
   let vo = 0; // vertex offset
   let io = 0; // index offset
+  const surfaces = []; // [first vertex, count, surface class of the source material]
 
   for (const { mesh, material } of bucket.parts) {
     const g = mesh.geometry;
@@ -358,6 +362,7 @@ function mergeBucket(bucket) {
     normalMatrix.getNormalMatrix(world);
     const tint = material.color;
     const n = pos.count;
+    surfaces.push([vo, n, surfaceClass(material.name)]);
 
     for (let i = 0; i < n; i++) {
       const o = (vo + i) * 3;
@@ -406,6 +411,7 @@ function mergeBucket(bucket) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   if (uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  addSurfaceAttributes(geometry, surfaces); // what the surface shader needs to know per vertex
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
