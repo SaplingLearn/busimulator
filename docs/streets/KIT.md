@@ -122,10 +122,11 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.ramps`, `S.aprons`, `S.slope(x, z)` | kerb ramps and driveway aprons `{ x, z, h, half, flare, depth, ... }` (empty until `src/surface.js` is there); the lean of the paving, which `out.at` follows by itself |
 | `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)`, y from the lamp's foot, for what hugs the post (material `lamp_black`) |
 | `S.trees` | `{ x, z, h, pit: 'none' 'grate' 'open' 'brick' 'plain', half, trunk, trunkH, radius, form }` |
-| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }`, square posts `size` wide; `.heads .pedHeads .bikeHeads` |
+| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }` (`onLamp`: the game has hung this one on a street lamp), square posts `size` wide; `.heads .pedHeads .bikeHeads` |
 | `S.furniture`, `S.furnitureSize(t)` | `{ t, x, z, h, v }`, `t`: hydrant bin recycle pay bollard news cabinet postbox rack blade bladeLamp sign. Shapes: `src/street-furniture.js` buildTemplates. Size: half width, half depth, height |
 | `S.crossings`, `S.stops` | every kerb end of every walk crossing `{ x, z, h, width, crossing }`; bus stops |
 | `S.places`, `S.walls` | benches, racks, docks, planters; building walls that face a sidewalk `{ ax, az, bx, bz, h, length, osm }` |
+| `S.near(list, x, z, r)` | what of a list (`S.trees`, `S.crossings` ...) stands within r: use it in loops, a scan of the whole list for every metre of kerb takes minutes |
 | `S.claim`, `S.claimed`, `S.free`, `S.rand`, `S.facing` | above |
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
 

@@ -177,6 +177,17 @@ export async function createSite() {
   /** Is (x, z) in a strip where the game parks cars? What lies there is mostly hidden. */
   S.parked = (x, z, pad = 0) => !!parkSegs.hit(x, z, null, pad);
 
+  /** The things of a list ({ x, z } each, e.g. S.trees, S.crossings) within r of (x, z), in the list's order.
+   *  Use it inside loops: going through a whole list for every metre of kerb takes minutes. */
+  const nearGrids = new WeakMap();
+  S.near = (list, x, z, r) => {
+    let g = nearGrids.get(list);
+    if (!g) { nearGrids.set(list, (g = new Grid(8))); list.forEach((o, i) => g.add(o.x, o.z, o.x, o.z, [i, o])); }
+    const out = [];
+    for (let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for (let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++) for (const e of g.map.get(i * 100003 + j) ?? NONE) if (Math.hypot(e[1].x - x, e[1].z - z) <= r) out.push(e);
+    return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  };
+
   // ---- what the game places --------------------------------------------------------------------------------
   /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */
@@ -209,7 +220,9 @@ export async function createSite() {
   lazy(S, 'signals', () => {
     const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), poles = [], by = new Map();
     for (const h of g.heads) { const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`; let p = by.get(k); if (!p) { by.set(k, (p = { x: h.poleX, z: h.poleZ, h: facing(h.poleX - h.x, h.poleZ - h.z), height: HARDWARE.poleHeight, size: 0.2, heads: [] })); poles.push(p); } p.heads.push(h); }
-    const posts = g.pedHeads.filter((p) => !poles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
+    const base = poles.map((p) => ({ x: p.x, z: p.z })); // the walk signals look for a mast pole before the game moves those onto lamps
+    for (const p of poles) { let bd = HARDWARE.sharePole, best = null; for (const l of S.lamps) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < bd) { bd = d; best = l; } } if (best) { p.x = best.x; p.z = best.z; p.onLamp = true; } }
+    const posts = g.pedHeads.filter((p) => !base.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
     return { poles, posts, bikePosts: g.bikeHeads.map((b) => ({ x: b.x, z: b.z, h: b.heading, height: HARDWARE.bikePost, size: 0.1 })), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
   });
   /** Where people cross: { x, z, h, width, crossing } at every kerb end of every walk crossing; h turns +z

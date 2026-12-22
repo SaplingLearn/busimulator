@@ -55,7 +55,7 @@ export function claim(S) {
   for (const kerb of kerbs) {
     const marks = [];
     S.along(kerb, 0.5, (p) => {
-      for (const c of S.crossings) {
+      for (const c of S.near(S.crossings, p.x, p.z, 3)) {
         const d = Math.hypot(c.x - p.x, c.z - p.z);
         if (d > 3 || Math.sin(c.h) * p.nx + Math.cos(c.h) * p.nz < 0.7) continue;
         const m = marks.find((q) => q.c === c);
