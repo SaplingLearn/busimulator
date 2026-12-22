@@ -17273,7 +17273,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         for fi, (s0, s1) in enumerate(facets):
             if fi in glazed:
                 nw = wins.get(fi, 1)
-                c0, c1 = row_crop(bands[k], dist(s0, s1)) if nw == 1 and spec and spec.get("closeup") else (0.0, 1.0)
+                c0, c1 = row_crop(bands[k], dist(s0, s1)) if nw == 1 and spec and spec.get("crop") else (0.0, 1.0)
                 mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (c0, nw - 1 + c1, vb, vt))
                 q0, q1 = row_uncrop(s0, s1, c0, c1)
                 light_windows(ctx, v, bands[k], q0, q1, ys[k], ys[k + 1], nw, right_normal(s0, s1), floor=k)
@@ -17302,7 +17302,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             fn = right_normal(s0, s1)
             if fi in glazed:
                 nw = wins.get(fi, 1)
-                c0, c1 = row_crop(band, dist(s0, s1)) if nw == 1 and spec.get("closeup") else (0.0, 1.0)
+                c0, c1 = row_crop(band, dist(s0, s1)) if nw == 1 and spec.get("crop") else (0.0, 1.0)
                 q0, q1 = row_uncrop(s0, s1, c0, c1)
                 row_win_trim(det, band, q0, q1, fn, ys[k], ys[k + 1], nw, range(nw), tm, sill=not spec.get("course"))
             if spec.get("course") and sy and k > 0:
@@ -18096,7 +18096,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     if pat.get("roof_rail"):
         ord_rail(mesh, at(0.0, lip - 0.15), at(1.0, lip - 0.15), h=0.95, base=ct, curb=False)
     bspec = {"trim": tm, "course": course, "cornice": (cb, ct, lip), "cmat": cmat, "bw": bw, "bh": bh,
-             "turret": pat.get("turrets")}
+             "turret": pat.get("turrets"), "crop": v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS}
     if rs:
         bspec.update({"rows_cornice": rc, "rows_courses": courses, "closeup": own})
     doorcut = []

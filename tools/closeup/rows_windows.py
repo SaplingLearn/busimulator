@@ -95,7 +95,7 @@ def design(b, v):
     d["corbels"] = r.random() < {"italianate": 0.6, "classical": 0.4}.get(idiom, 0.0)      # little blocks under the sills
     d["bay_course"] = group is not None or known.get("bow") or r.random() < (0.85 if idiom in ("queen", "classical", "jacobethan") else 0.5)
     r.random()
-    d["panel"] = "stone" if stone or d["trim"] == "row_trim_brown" else "frame" if known.get("bow") else ("frame", "brick")[r.randrange(2)]
+    d["panel"] = "stone" if stone or d["trim"] == "row_trim_brown" or known.get("left") or r.random() < {"classical": .6, "federal": .5}.get(idiom, .25) else "brick"
     d["rear_head"] = "flat" if stone or r.random() < 0.45 else "segmental" if r.random() < 0.6 else "brick_splayed"
     d["rng"] = r
     return d
@@ -195,7 +195,7 @@ def _arched(c, w, s, r, d, e, up=0.0, trim=None):
             w.face(c, sash, [(q0[0] + t[1] * .012, q0[1] - t[0] * .012, .028), (q1[0] + t[1] * .012, q1[1] - t[0] * .012, .028),
                              (q1[0] - t[1] * .012, q1[1] + t[0] * .012, .028), (q0[0] - t[1] * .012, q0[1] + t[0] * .012, .028)])
     if e or s.y0 < 9:
-        K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row), d=.05, key=trim, effort=e)
+        K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row) + (.05 if trim != d["trim"] else 0), d=.05, key=trim, effort=e)      # brick covers the painted stone, from the side too
 
 
 def _far(far, w, r, d, kind, k, ears, sill=True):
@@ -216,13 +216,13 @@ def _far(far, w, r, d, kind, k, ears, sill=True):
 
 def _painted_ear(s, r):
     """How far a sill and a lintel have to run past the opening of r to cover the painted ones (a lintel
-    is painted 8 columns past the glass on the brick and on the brownstone band)."""
+    is painted 8 columns past the glass on the brick and on the brownstone band), also seen from the side."""
     px = next((q for q in G.WINDOWS.get(s.band, ()) if abs(q[0] / G.TEX_W - s._px(r.u0)) < .02), None)
     if not px:
         return .05, .12
     x = [px[0] - x0 for x0, x1, _ in G.LEDGES.get(s.band, ()) if x0 < px[0] and x1 > px[2] and px[0] - x0 < 12]
     col = r.w / (px[2] - px[0])
-    return max([.05] + [i * col - (r.opening.w - r.w) / 2 + .006 for i in x]), max(.12, 8.3 * col - (r.opening.w - r.w) / 2)
+    return max([.05] + [i * col - (r.opening.w - r.w) / 2 + .03 for i in x]), max(.12, 8.3 * col - (r.opening.w - r.w) / 2 + .035)
 
 
 def _upper(c, w, s, r, d, kind, trim, front):
@@ -256,11 +256,11 @@ def _upper(c, w, s, r, d, kind, trim, front):
 
 def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, near=False):
     """One painted window with everything round it. role: "front" (the street front), "bay" (a facet of a bay or
-    bow), "side" (another wall to a street), "rear" or "slot" (a gap between two houses); k: its storey, 1 the lowest above basement or shop;
+    bow), "side" (another wall to a street), "rear", "slot" (a gap between two houses) or "high" (over a neighbour's roof); k: its storey, 1 the lowest above basement or shop;
     near: the street passes close by."""
     y = r.y0
     front = role in ("front", "bay")
-    e = (2 if y < 4.6 else 1 if y < UPPER else 0) if front else 0 if role == "slot" else (2 if y < 3.2 and near else 1 if y < 4.6 else 0)
+    e = (2 if y < 4.6 else 1 if y < UPPER else 0) if front else 0 if role in ("slot", "high") else (2 if y < 3.2 and near else 1 if y < 4.6 else 0)
     d["sash"] = {G.B_BROWNSTONE: "rows_sash_brown", G.B_CAS_1: "kit_black", G.B_LIME_STRIP: "kit_black"}.get(s.band, "rows_sash_white")
     d["bare"] = d["base"] and k == 1 and front                     # nothing painted shows through the stone sheet (_base)
     # on a narrow facet the head and the sill keep clear of the arris
@@ -272,7 +272,7 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
         return _french(c, w, s, r, d, french, e, ears)
     if s.band == G.B_HARIRI:
         _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick())
-        _sill(c, w, s, r, d, e, trim=d["trim"], ears=min(.06, ears))
+        _sill(c, w, s, r, d, e, trim=d["trim"], ears=min(ears, .06) if role == "bay" else max(.06, _painted_ear(s, r)[0]))
         return
     if front:
         kind = d["head"]
@@ -319,6 +319,15 @@ def _french(c, w, s, r, d, y, e, ears):
 
 # ---- bays and bows ----------------------------------------------------------------------------------
 
+def _spandrel(c, w, q, mat, k):
+    """A panel of stone or painted wood between two windows of a bay: a raised tablet on a flat ground. High up
+    only the faces that are seen from below are drawn (8 triangles, 16 on the lowest)."""
+    sides = "flrb" if k <= 2 else "fb"
+    f = q.grow(-.065)
+    w.box(c, mat, q.u0, q.u1, q.y0, q.y1, 0, .022, sides)
+    w.box(c, mat, f.u0, f.u1, f.y0, f.y1, .022, .055, sides)
+
+
 def _bay(c, far, b, v, d, bay, sills):
     """The mouldings of one bay: sill courses round it (sills: {storey: (their top, on the far copy too?)}),
     panels between its windows, belts at the floor lines."""
@@ -344,14 +353,12 @@ def _bay(c, far, b, v, d, bay, sills):
                 spots = [w.L * (j + .5) / m for j in range(m)]
             else:
                 spots = [w.L / 2]
-            if top - low < .18:
+            if top - low < .22:
                 continue
             for u in spots:
                 q = K.Rect(u - half, u + half, low, top)
                 if d["panel"] == "stone":
-                    K.panel(c, w, q, trim, .028, .055, fielded=True)
-                elif d["panel"] == "frame":
-                    K.trim(c, w, K.around(q.grow(-.05), "ring"), [(0, .004), (.015, .03), (.05, .03), (.05, 0)] if k <= 2 else [(0, .03), (.05, .03)], trim, closed=True)
+                    _spandrel(c, w, q, trim, k)
                 else:                                               # brick: a sunk field in a raised border of headers
                     K.trim(c, w, K.around(q.grow(-.1), "ring"), [(0, 0), (0, .03), (.1, .03), (.1, 0)][:4 if k <= 2 else 3], d["brick"], closed=True)
 
@@ -461,17 +468,27 @@ def finish(mesh, b, ctx, vols, top):
             front.append((f, "bay"))
         elif any(_near(f.w.a, p) and _near(f.w.b, q) for p, q in flat):
             front.append((f, "front"))
-        elif f.ahead >= 1.5 and f.y0 < 1.0 and f.w.L > .8:
+        elif f.y0 >= 1.0 and f.w.L > .8:                           # above the ground: an oriel of the street front, or a wall over the neighbour's roof
+            m, w0 = f.w.at(f.w.L / 2), K.Wall(*flat[0]) if flat else None
+            over = _dot((m[0] - w0.a[0], m[1] - w0.a[1]), w0.n) if w0 else -9
+            if .1 < over < 2.5 and _dot(f.w.n, w0.n) > -.1:
+                front.append((f, "bay"))
+            else:
+                rest.append((f, "high", False))
+        elif f.ahead >= 1.5 and f.w.L > .8:
             q = f.w.at(f.w.L / 2)
             dist, at = ctx.nearest_street(q, None)
             street = at is not None and dist < 16 and _dot((at[0] - q[0], at[1] - q[1]), f.w.n) > .5 * dist
             rest.append((f, "side" if street else "rear" if f.ahead > 3.4 else "slot", street and dist < 9))
-    if not front and rest:                                          # no street front was built: the best wall is it
-        best = K.street_faces([x[0] for x in rest], ctx, b)[0]
+    if not front and any(x[1] != "high" for x in rest):             # no street front was built: the best wall is it
+        best = K.street_faces([x[0] for x in rest if x[1] != "high"], ctx, b)[0]
         front, rest = [(best, "front")], [x for x in rest if x[0] is not best]
     d["brick"] = next((s.brick() for f, _ in front for s in f.storeys if s.k), "wall_brick")
     walls = [f for f, _ in front]
     d["ys"] = max((f.ys for f in walls), key=len, default=[])
+    for f in walls + [x[0] for x in rest]:                         # an oriel's or a high wall's storeys count from the house's own ground
+        for z in f.storeys if f.y0 >= 1.0 and f.ys != d["ys"] else ():
+            z.k = min(range(len(d["ys"])), key=lambda i: abs(d["ys"][i] - z.y0))
     if not o.get("rows"):                                           # houses the generator dressed itself: take that off first
         keep = {id(f): f.storeys for f in walls}
         for f in walls:
