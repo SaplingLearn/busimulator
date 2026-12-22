@@ -6241,8 +6241,8 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
     """Storey bands on every wall, one band repeat per bay, with projecting limestone piers between
     the bays. rows: [(y0, y1, band or None for plain stone)]. pier: (width, depth, top y) and, if the
     piers end under a ledge instead of their own sloped tops, False. Marks an edge may carry: "nb"
-    (its bays), "open" (tools/closeup/cas_hayden.py cuts the arcade, lights it and frames the
-    windows), "pier_from" ({pier: the height it starts at}). Returns {id(edge): bays}."""
+    (its bays), "open" (tools/closeup/cas_hayden.py cuts the arcade, lights it, frames the
+    windows and draws the base course), "pier_from" ({pier: the height it starts at}). Returns {id(edge): bays}."""
     fronts = sorted((e for e in edges if e["front"]), key=lambda e: (e["a"][0] + e["b"][0]))
     counts = {}
     if front_bays and len(fronts) == len(front_bays):
@@ -6544,37 +6544,38 @@ def cas_tower_east(mesh, ctx, spec, axis, rows, body_top):
                      y_s1 - 0.45, y_s1)
     # belfry
     y_b1 = y_b0 + spec["belfry"]
+    half, bot, spring, apex = opening = (0.95, y_b0 + 0.5, y_b1 - 2.15, y_b1 - 0.45)      # tall and pointed (ESTIMATE)
     for i in range(4):
         a, bb = shaft[i], shaft[(i + 1) % 4]
         mesh.wall("cas_lime", a, bb, y_b0, y_b1)
         fc, fe, fn, P = cas_face_frame(a, bb)
         want = (fn[0], 0.0, -fn[1])
-        bot, spring, apex = y_b0 + 0.5, y_b1 - 1.6, y_b1 - 0.45
-        _face_toward(mesh, "cas_trim", [P(s, y, 0.02) for s, y in cas_arch_pts(1.45, bot - 0.15, spring, apex + 0.25)], want)
-        _face_toward(mesh, "cas_metal", [P(s, y, 0.04) for s, y in cas_arch_pts(1.2, bot, spring, apex)], want)
-        for s0 in (-0.6, 0.6):
+        _face_toward(mesh, "cas_trim", [P(s, y, 0.02) for s, y in cas_arch_pts(half + 0.22, bot - 0.15, spring, apex + 0.3)], want)
+        _face_toward(mesh, "cas_metal", [P(s, y, 0.04) for s, y in cas_arch_pts(half, bot, spring, apex)], want)
+        for s0 in (-half / 2, half / 2):
+            hw = half / 2 - 0.1
             y = bot + 0.15
             while y + 0.14 < spring + 0.2:
-                _face_toward(mesh, "cas_louvre", [P(s0 - 0.48, y, 0.07), P(s0 + 0.48, y, 0.07),
-                                                  P(s0 + 0.48, y + 0.16, 0.09), P(s0 - 0.48, y + 0.16, 0.09)], want)
+                _face_toward(mesh, "cas_louvre", [P(s0 - hw, y, 0.07), P(s0 + hw, y, 0.07),
+                                                  P(s0 + hw, y + 0.16, 0.09), P(s0 - hw, y + 0.16, 0.09)], want)
                 y += 0.32
         # mullion and a small lozenge of tracery in the head
         mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.45)
-        ym = spring + 0.75
-        _face_toward(mesh, "cas_lime", [P(0, ym - 0.3, 0.08), P(0.3, ym, 0.08), P(0, ym + 0.3, 0.08), P(-0.3, ym, 0.08)], want)
-        mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, 1.5, 0.12, bot - 0.3, bot)
+        ym = spring + 0.8
+        _face_toward(mesh, "cas_lime", [P(0, ym - 0.35, 0.08), P(0.26, ym, 0.08), P(0, ym + 0.35, 0.08), P(-0.26, ym, 0.08)], want)
+        mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, half + 0.3, 0.12, bot - 0.3, bot)
     # corner buttresses with set-offs, capped by gablets at the belfry
     for p in shaft:
         d = (p[0] - c[0], p[1] - c[1])
         Ld = math.hypot(*d)
         d = (d[0] / Ld, d[1] / Ld)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.25, p[1] + d[1] * 0.25), d, 0.6, 0.42, body_top - 1.5, y_b0 + 0.6, top_mat="cas_trim")
+        mesh.box("cas_lime", (p[0] + d[0] * 0.25, p[1] + d[1] * 0.25), d, 0.6, 0.42, body_top - 1.5, y_b0 + 0.6, top_mat="cas_trim", bottom=True)
         mesh.box("cas_lime", (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b0 + 0.6, y_b1 - 1.1, top_mat="cas_trim")
-        cas_gablet(mesh, (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.47, 0.36, y_b1 - 1.1, 0.95)
-        for k, (rl, rw) in enumerate(((0.44, 0.32), (0.27, 0.21))):       # stepped corbels carry each one
+        cas_gablet(mesh, (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b1 - 1.1, 0.95)
+        for k, (rl, rw) in enumerate(((0.52, 0.36), (0.36, 0.26))):       # stepped corbels carry each one
             y = body_top - 1.5 - 0.3 * k
             mesh.box("cas_trim", (p[0] + d[0] * (rl - 0.35), p[1] + d[1] * (rl - 0.35)), d, rl, rw, y - 0.3, y, bottom=True)
-    ctx.cas_tower = dict(shaft=shaft, y_s0=body_top, y_s1=y_s1, y_b0=y_b0, y_b1=y_b1)      # for tools/closeup/cas_hayden.py
+    ctx.cas_tower = dict(shaft=shaft, y_s0=body_top, y_s1=y_s1, y_b0=y_b0, y_b1=y_b1, opening=opening)      # for tools/closeup/cas_hayden.py
     # cornice and spire
     y_sp = y_b1 + 0.5
     mesh.prism("cas_trim", sq(h + 0.3), y_b1, y_sp, top_mat="cas_trim", bottom=True)
@@ -6688,13 +6689,11 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
         bays = cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
         if not theology and not vi:
             ctx.cas_walls = dict(v=v, edges=edges, bays=bays, y_arc=y_arc, y_fr=y_fr, y_roof=y_roof, y_top=y_top)
-        cas_plinth(mesh, rings_o, flags, skip={(e["ri"], e["i"]) for e in edges if e.get("recessed")})
+        cas_plinth(mesh, rings_o, flags, skip={(e["ri"], e["i"]) for e in edges if e.get("recessed") or e.get("open")})
         cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
-        for e in edges:
-            if not (e["party"] or e["shared"]) and e["L"] >= 2.0:
+        for e in edges:                         # CAS's base and courses: the module, in one piece round the corners
+            if theology and not (e["party"] or e["shared"]) and e["L"] >= 2.0:
                 cas_course(mesh, e, y_arc - 0.05, 0.3, 0.14)
-                if not theology:
-                    cas_course(mesh, e, y_fr, 0.22, 0.12)
         ctx.record(v.rings[0], 0.0, y_top)
         top = max(top, y_top)
         if vi:

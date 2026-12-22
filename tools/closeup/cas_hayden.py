@@ -2,10 +2,10 @@
 Hayden Memorial (685) and Stone Science (675). Notes: refs/survey/realism/cas_hayden.md.
 
 What is surveyed: pointed arches at the ground only on CAS, with plain windows above; tall arched bays
-with teal lattice spandrels on Hayden; metal casements throughout; where doorways stand (mapped
-footways end on the wall there, and Hayden's three are on the axis of its auditorium). What is not:
-mouldings, glazing bars, door designs, lamps, numbers' places and services. Those are plain generic
-ones of the period: chamfers and rolls, no carving and no lettering.
+with teal lattice spandrels on Hayden; metal casements throughout; where mapped footways end on the
+walls. That a doorway stands at each of those ends is an ESTIMATE, and so are mouldings, glazing bars,
+door designs, lamps, numbers' places and services: plain generic ones of the period, chamfers and
+rolls, no carving and no lettering.
 
 The generator (landmark_cas, landmark_hayden, landmark_named_stone) builds the massing and leaves its
 wall records on ctx; this module cuts the arcade and the doorways into the walls and dresses them.
@@ -42,6 +42,49 @@ def finish(mesh, b, ctx, vols, top):
 
 def _wall(e, tops=False):
     return K.Wall(e["a"], e["b"], tops=tops)
+
+
+class _Without:
+    """A mesh that leaves one material out: the glass of doors that stand before a pane of their own."""
+
+    def __init__(self, m, mat):
+        self.m, self.mat = m, mat
+
+    def face(self, mat, *a, **k):
+        if mat != self.mat:
+            self.m.face(mat, *a, **k)
+
+
+def _pane(mesh, w, pts, band, px, rows, turn=0, o=0.0):
+    """A convex sheet of glass on the wall, cut out of a clear sheet of the atlas band `band` (its columns
+    px, its rows from the top `rows`), so that the game shows a room behind it by day and lights that room at
+    night; bare glass only mirrors. turn: whole bays, for a room of its own."""
+    us, ys = [u for u, _ in pts], [y for _, y in pts]
+    ku, ky = (px[1] - px[0]) / (max(us) - min(us)), (rows[1] - rows[0]) / (max(ys) - min(ys))
+    mesh.face("facade_0", [w.P(u, y, o) for u, y in pts],
+              [(turn + (px[0] + (u - min(us)) * ku) / G.TEX_W, (band * G.BAND_H + rows[1] - (y - min(ys)) * ky) / (G.BAND_H * G.NBANDS)) for u, y in pts])
+
+
+def _runs(walls, gaps):
+    """The stretches of a base course along walls that follow each other, as plan lines that turn the
+    corners with them. gaps: {number of the wall: [(from, to) left out]}."""
+    out, going = [], False
+    for k, w in enumerate(walls):
+        spans = w.spans(gaps.get(k, ()), least=.02)
+        for u0, u1 in spans:
+            if u0 > 1e-6 or not going:
+                out.append([w.at(u0)])
+            out[-1].append(w.at(u1))
+        going = bool(spans) and spans[-1][1] > w.L - 1e-6
+    return out
+
+
+def _base(mesh, m, runs, h=.9, d=.14):
+    """The base course along plan lines (_runs), its top edge moulded on the close tier m."""
+    for line in runs:
+        K.sweep(mesh, line, [(d, -.2), (d, h), (0, h)], TRIM, tops=True)
+        if m:
+            K.sweep(m, line, [(d, h - .1), (d + .025, h - .08), (d + .025, h - .045), (d - .03, h + .012), (0, h + .03)], TRIM)
 
 
 def _pointed(c, half, y0, spr, rise, n):
@@ -99,58 +142,61 @@ def _hood(m, w, c, half, spr, rise, e, far=None):
         K.trim(far, w, K.arch_points("pointed", c - a, c + a, spr, rise + .17, 6), [(.004, .065), (.09, .02)], LIME, ends=False)
 
 
-def _plinth(mesh, m, w, spans, h=.9, d=.14):
-    """The base course between doorways, its top edge chamfered."""
-    t = K.Wall(w.a, w.b, tops=True)
-    for u0, u1 in spans:
-        t.box(mesh, TRIM, u0, u1, -.2, h, 0, d, "flrt")
-        if m:
-            K.sweep(m, w.part(u0, u1), [(d, h - .1), (d + .025, h - .08), (d + .025, h - .045), (d - .03, h + .012), (0, h + .03)], TRIM)
+def _plinth(mesh, m, w, spans, d=.14):
+    _base(mesh, m, [[w.at(a), w.at(b)] for a, b in spans], d=d)
 
 
 def _landing(mesh, w, u0, u1, rails, depth=1.3):
     """Two granite risers to a landing at FOOT, with a square rail down each side: rails, their u."""
     K.steps(mesh, w, u0, u1, FOOT, 2, tread=.32, landing=depth, effort=2)
     for u in rails:
-        K.pipe_rail(mesh, w, [(u, FOOT, .2), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)], h=.9, rails=2, mat="kit_iron", r=.02, every=1.2,
+        K.pipe_rail(mesh, w, [(u, FOOT, .02), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)], h=.9, rails=2, mat="kit_iron", r=.02, every=1.2,
                     square=True, effort=1)
+        for y in (.9, .45):                                     # its flanges on the wall, its foot plates
+            w.box(mesh.close, "kit_iron", u - .045, u + .045, FOOT + y - .045, FOOT + y + .045, 0, .012, "flrt")
+        for o, y in ((depth - .05, FOOT), (depth + .27, FOOT / 2)):
+            w.box(mesh.close, "kit_iron", u - .05, u + .05, y, y + .012, o - .05, o + .05, "flrt")
 
 
-def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.84, side=.2, n=10, mould=True):
+def _hall(mesh, ctx, back, c, half, spr, rise, n):
+    """What closes a doorway behind its leaves and its head: one sheet of glass with an entrance hall
+    behind it, and the light of that hall. The light is a little wider than the opening, behind the
+    stone: the game keeps panes of 2.2 m and more at a building's foot lit all evening."""
+    _pane(mesh, back, _pointed(c, half, FOOT, spr, rise, n), G.B_CONCRETE_GROUND, (61, 108), (14, 63.4))
+    K.glow(ctx, back, K.Rect(c - 1.15, c + 1.15, FOOT + .02, spr + rise), o=.006, mat="lit_soft", on=15.5, off=29.0)
+
+
+def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, n=10, base=.93):
     """A pointed doorway through the flat stone face at w: the hole and its reveal on the main mesh,
-    a glazed metal pair with its hardware at the back, a glazed head with a Y, moulded jambs, a hood.
-    The generator's wall must stand in w's plane. Foot at FOOT, springing over the door's head."""
+    a glazed metal pair with its hardware at the back, a glazed head with a Y, moulded jambs that stand on
+    the base course (its top: base), a hood. Foot at FOOT, springing over the door's head."""
     m = mesh.close
     spr = FOOT + LEAF + .075
     r = K.Rect(c - half, c + half, FOOT, spr)
     K.cut(mesh, ctx, w, [_pointed(c, half, FOOT, spr, rise, n)])
-    back, _ = K.recess(mesh, w, r, depth, LIME, "glass_dark", "pointed", rise, floor="blk_granite", n=n)
-    K.door_bank(m, back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=METAL, metal="kit_steel", handle="pull", effort=2)
+    back, _ = K.recess(mesh, w, r, depth, LIME, None, "pointed", rise, floor="blk_granite", n=n)
+    _hall(mesh, ctx, back, c, half, spr, rise, n)
+    K.door_bank(_Without(m, "glass_dark"), back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=METAL, metal="kit_steel", handle="pull",
+                effort=2)
     for x in (-half, 0):                                       # what is seen of it from across the street
         back.rect(mesh.detail, METAL, c + x + (0 if x else -.05), c + x + (.1 if x else .05), FOOT, spr, .05)
     back.rect(mesh.detail, METAL, c + half - .1, c + half, FOOT, spr, .05)
     back.rect(mesh.detail, METAL, c - half, c + half, FOOT, FOOT + .28, .046)
     back.rect(mesh.detail, METAL, c - half, c + half, spr - .1, spr + .03, .052)
     _glazing(m, back, c, half, FOOT, spr, rise, METAL, [], 2, n, lower=False)
-    # light: the head, and the glass of the leaves
-    arch = K.arch_points("pointed", c - half, c + half, spr, rise, 12)
-    for f0, f1 in ((.03, .34), (.34, .6)):
-        x = half
-        while _under(arch, c + x) < spr + rise * f1:
-            x -= .02
-        K.glow(ctx, back, K.Rect(c - x, c + x, spr + rise * f0, spr + rise * f1), o=.008, on=15.5, off=29.0)
-    if mould:
-        K.mould(m, w, c - half, c + half, spr, "pointed", ROLL, LIME, rise=rise, legs=spr - FOOT, n=n)
-        _hood(m, w, c, half, spr, rise, 2, far=mesh.detail)
+    K.mould(m, w, c - half, c + half, spr, "pointed", ROLL, LIME, rise=rise, legs=spr - base, n=n)
+    _hood(m, w, c, half, spr, rise, 2, far=mesh.detail)
     return spr
 
 
 def _lamp(m, ctx, w, u, y=2.55):
-    K.lantern(m, w, u, y, o=.18)
-    K.glow(ctx, w, K.Rect(u - .055, u + .055, y - .1, y + .12), o=.29)
-    for sg in (-1, 1):                                          # and to its sides
-        a, b = w.at(u + sg * .1, .13), w.at(u + sg * .1, .23)
-        K.glow(ctx, K.Wall(*((b, a) if sg > 0 else (a, b))), K.Rect(0, .1, y - .1, y + .12), o=.0)
+    """A square wall lantern, lit on the three sides a walker sees."""
+    K.lantern(m, w, u, y, o=.18, square=True)
+    a, y0, y1 = .076, y - .105, y + .105                        # half the glass, its height
+    K.glow(ctx, w, K.Rect(u - .058, u + .058, y0, y1), o=.18 + a)
+    for sg in (-1, 1):
+        p, q = w.at(u + sg * a, .122), w.at(u + sg * a, .238)
+        K.glow(ctx, K.Wall(*((q, p) if sg > 0 else (p, q))), K.Rect(0, .116, y0, y1), o=.0)
 
 
 def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=True):
@@ -163,6 +209,8 @@ def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=T
     K.sill(m if e is not None else G.Mesh(detail=False), w, r, sill, h=.1, d=.1, ears=.13, effort=e or 0, far=far)
     if e is None:
         return
+    if r.storey:                                # the weather stain painted on under the old sill
+        r.storey.masonry(m, op.u0 - .13, op.u1 + .13, r.storey.y0 + .02, op.y0 - .09, .005)
     if surround:
         K.trim(m, w, K.around(op), SURROUND if e == 2 else SURROUND_1, LIME, ends=False)
     K.metal_casement(m, w, r, mat, leaves=2, transom=transom, bars=bars, effort=e)
@@ -189,32 +237,28 @@ ARC_SPRING, ARC_RISE, ARC_DEPTH = 2.5, 2.15, .45
 
 
 def _cas(mesh, b, ctx):
-    m, far = mesh.close, mesh.detail
+    m = mesh.close
     d = ctx.cas_walls
     v, edges, bays = d["v"], d["edges"], d["bays"]
     faces = K.painted(mesh, ctx)
-    near = {i for i in CAS_STREET + CAS_PLAZA}
-    by_edge = {}
-    for e in edges:
-        w = _wall(e)
-        for f in faces:
-            if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02:
-                by_edge[e["i"]] = f
-    lit = G._floor_plan(ctx, v, 1)
-    for e in edges:
-        i, nb = e["i"], bays.get(id(e), 0)
-        f = by_edge.get(i)
-        if e["party"] or e["shared"] or not nb or f is None:
+    # every wall that is not against Hayden, in the order they follow each other round the building
+    at = next(k for k, e in enumerate(edges) if e["party"] or e["shared"])
+    chain = edges[at + 1:] + edges[:at]
+    lit, gaps = G._floor_plan(ctx, v, 1), {}
+    for k, e in enumerate(chain):
+        i, nb, w = e["i"], bays.get(id(e), 0), _wall(e)
+        f = next((f for f in faces if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02), None)
+        if not nb or f is None:
             continue
-        close = i in near
+        close = i in CAS_STREET + CAS_PLAZA
         if e.get("recessed"):
-            _arcade(mesh, b, ctx, e, nb, CAS_DOORS.get(i, ()), close, lit)
+            gaps[k] = _arcade(mesh, b, ctx, e, nb, CAS_DOORS.get(i, ()), close, lit)
         for s in f.storeys:
             if s.band != G.B_CAS_1:
                 continue
             row = s.y1 - (s.y1 - s.y0) * 31 / 64
             for r in s.windows:
-                _casement(mesh, m, f.w, r, METAL, (2 if s.y0 < 6 else 1 if s.y0 < 12 else 0) if close else None, (row - r.y0) / r.h)
+                _casement(mesh, m, f.w, r, METAL, (2 if s.y0 < 6 else 1 if s.y0 < 12 else 0) if close else 1 if s.y0 < 6 else 0, (row - r.y0) / r.h)
         if close and nb > 1:                        # the strips between the windows: chamfered face, sloped foot
             w = f.w
             y0, y1 = d["y_arc"] + .32, d["y_fr"]
@@ -222,39 +266,41 @@ def _cas(mesh, b, ctx):
                 u = w.L * k / nb
                 w.plan(m, LIME, [(u - .17, .16), (u - .13, .195), (u + .13, .195), (u + .17, .16)], y0 + .12, y1)
                 w.bracket(m, TRIM, [(.0, y0 - .06), (.24, y0 - .06), (.24, y0), (.16, y0 + .16)], u - .24, u + .24)
-    # mouldings that run round all the walls a walker can reach, corner to corner
-    chain = [_wall(e) for i in (20, 0, 1, 2, 3, 4, 5, 6) for e in edges if e["i"] == i and e["ri"] == 0]
+    # what runs round the corners: the base course, two string courses and their mouldings, the coping's
+    walls = [_wall(e) for e in chain]
+    _base(mesh, m, _runs(walls, gaps))
     y = d["y_arc"] - .05
-    K.sweep(m, chain, [(0, y - .16), (.03, y - .16), (.03, y - .12), (.06, y - .07), (.12, y - .03), (.12, y)], LIME, ends=False)
-    K.sweep(m, chain, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM, ends=False)
+    K.sweep(mesh, walls, [(0, y), (.14, y), (.14, y + .3), (0, y + .3)], TRIM, tops=True)
+    K.sweep(m, walls, [(0, y - .16), (.03, y - .16), (.03, y - .12), (.06, y - .07), (.12, y - .03), (.12, y)], LIME, ends=False)
+    K.sweep(m, walls, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM, ends=False)
     y = d["y_fr"]
-    K.sweep(m, chain, [(0, y - .12), (.03, y - .12), (.09, y - .03), (.1, y)], LIME, ends=False)
+    K.sweep(mesh, walls, [(0, y), (.12, y), (.12, y + .22), (0, y + .22)], TRIM, tops=True)
+    K.sweep(m, walls, [(0, y - .12), (.03, y - .12), (.09, y - .03), (.1, y)], LIME, ends=False)
     y = d["y_top"] - .3
-    K.sweep(m, chain, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
+    K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
     _belfry(m, ctx.cas_tower)
-    _cas_services(mesh, ctx, edges, bays)
+    _cas_services(m, edges, bays)
 
 
 def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
-    """The ground arcade of one wall, cut into it and glazed; doorways in the bays `doors`."""
+    """The ground arcade of one wall, cut into it and glazed; doorways in the bays `doors`. Returns the
+    gaps they leave in the base course."""
     m, far, w, i = mesh.close, mesh.detail, _wall(e), e["i"]
     bw = w.L / nb
-    street = i in CAS_STREET
-    half, n = .245 * bw, 10 if close else 6
-    ef = 2 if close else 0
-    wins = [k for k in range(nb) if k not in doors]
+    half, n = .245 * bw, 10 if close else 8
     at = lambda k: (k + .5) * bw
-    K.cut(mesh, ctx, w, [_pointed(at(k), half, FOOT, ARC_SPRING, ARC_RISE, n) for k in wins])
+    K.cut(mesh, ctx, w, [_pointed(at(k), half, FOOT, ARC_SPRING, ARC_RISE, n) for k in range(nb) if k not in doors])
     rng = K.rng(b, f"arcade{i}")
     gaps = []
     for k in range(nb):
         c = at(k)
         if k in doors:
-            gaps.append((c - .95, c + .95))
+            gaps.append((c - 1, c + 1))
             continue
         gaps.append((c - half, c + half))
         r = K.Rect(c - half, c + half, FOOT, ARC_SPRING)
-        back, _ = K.recess(mesh, w, r, ARC_DEPTH, LIME, "glass_dark", "pointed", ARC_RISE, floor=TRIM, n=n)
+        back, _ = K.recess(mesh, w, r, ARC_DEPTH, LIME, None, "pointed", ARC_RISE, floor=TRIM, n=n)
+        _pane(mesh, back, _pointed(c, half, FOOT, ARC_SPRING, ARC_RISE, n), G.B_CAS_2, (42.4, 85.6), (20.5, 57.8), k)
         rows = [FOOT + (ARC_SPRING - FOOT) * t for t in (.34, .68)]
         w.box(mesh, TRIM, c - half - .01, c + half + .01, -.2, FOOT, 0, .1, "ft")
         # from across the street: the mullion and one transom, and the label over the arch
@@ -262,37 +308,32 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
         if close:
             _fork(far, back, c, half, ARC_SPRING, ARC_RISE, METAL, [(-.018, .04), (.018, .04)], 3)
         back.rect(far, METAL, c - half, c + half, ARC_SPRING - .03, ARC_SPRING + .03, .042)
-        if close or street:
+        if close:
             _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows, 2, n)
             back.bracket(m, LIME, [(ARC_DEPTH + .14, FOOT - .05), (ARC_DEPTH + .14, FOOT + .015), (.05, FOOT + .09), (.0, FOOT + .09)], r.u0, r.u1, caps=False)
-            K.mould(m, w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL, LIME, rise=ARC_RISE, legs=ARC_SPRING - FOOT, n=n)
-            _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2, far)
         else:
             _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows[1:], 1, n)
-            K.mould(m, w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - FOOT, n=n)
-            _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 0)
-        if lit and lit[0] and rng.random() > .12:
-            on, off = lit[1] + rng.random() * .3, lit[2] + rng.random() * .3
-            K.glow(ctx, back, K.Rect(r.u0 + .03, r.u1 - .03, FOOT + .1, ARC_SPRING), o=.006, mat="lit_neutral", on=on, off=off)
-            K.glow(ctx, back, K.Rect(c - half * .78, c + half * .78, ARC_SPRING, ARC_SPRING + ARC_RISE * .42), o=.006, mat="lit_neutral", on=on, off=off)
-    _plinth(mesh, m if close else None, w, w.spans(gaps))
-    if doors:
-        for k in doors:
-            _doorway(mesh, ctx, w, at(k), .95, 2.2, ARC_DEPTH)
-        if i == 4:
-            _landing(mesh, w, at(9) - 1.35, at(10) + 1.35, (at(9) - 1.25, at(10) + 1.25))
-            _landing(mesh, w, at(1) - 2.35, at(1) + 1.2, (at(1) - 2.25, at(1) + 1.1))
-            for u in (at(9) - 1.5, at(9) + bw / 2, at(10) + 1.5, at(1) - 1.5, at(1) + 1.5):
-                _lamp(m, ctx, w, u)
-            K.numerals(m, w, at(9) + bw / 2, 1.95, "725", h=.18, mat="kit_bronze", o=.012, effort=2)
-            K.intercom(m, w, at(10) + 1.5, 1.45)
-            K.bell_push(m, w, at(1) + 1.5, 1.2, "kit_black", "reader")
-        else:
-            _landing(mesh, w, .12, at(0) + 1.2, (.2, at(0) + 1.1))
-            _lamp(m, ctx, w, at(0) + 1.5)
-            _lamp(m, ctx, w, at(0) - 1.36)
-            K.numerals(m, w, at(0) + 1.5, 1.95, "705", h=.18, mat="kit_bronze", o=.012, effort=2)
-            K.bell_push(m, w, at(0) + 1.5, 1.2, "kit_black", "reader")
+        K.mould(m, w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL if close else ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - .93, n=n)
+        _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2 if close else 0, far if close else None)
+        if lit and lit[0] and rng.random() > .12:           # one light an arch: the stone hides its corners
+            K.glow(ctx, back, K.Rect(r.u0, r.u1, FOOT + .02, ARC_SPRING + ARC_RISE), o=.006, mat="lit_neutral", on=lit[1] + rng.random() * .3, off=lit[2] + rng.random() * .3)
+    for k in doors:
+        _doorway(mesh, ctx, w, at(k), 1.0, 2.05, ARC_DEPTH)
+    if i == 4:
+        _landing(mesh, w, at(9) - 1.35, at(10) + 1.35, (at(9) - 1.25, at(10) + 1.25))
+        _landing(mesh, w, at(1) - 2.2, at(1) + 1.2, (at(1) - 2.1, at(1) + 1.1))
+        for u in (at(9) - 1.5, at(9) + bw / 2, at(10) + 1.5, at(1) - 1.5, at(1) + 1.5):
+            _lamp(m, ctx, w, u)
+        K.numerals(m, w, at(9) + bw / 2, 1.95, "725", h=.18, mat="kit_bronze", o=.012, effort=2)
+        K.intercom(m, w, at(10) + 1.5, 1.45)
+        K.bell_push(m, w, at(1) + 1.5, 1.2, "kit_black", "reader")
+    elif doors:
+        _landing(mesh, w, .12, at(0) + 1.2, (.2, at(0) + 1.1))
+        _lamp(m, ctx, w, at(0) + 1.5)
+        _lamp(m, ctx, w, at(0) - 1.36)
+        K.numerals(m, w, at(0) + 1.5, 1.95, "705", h=.18, mat="kit_bronze", o=.012, effort=2)
+        K.bell_push(m, w, at(0) + 1.5, 1.2, "kit_black", "reader")
+    return gaps
 
 
 def _belfry(m, t):
@@ -301,12 +342,12 @@ def _belfry(m, t):
     for k in range(4):
         w = K.Wall(shaft[k], shaft[(k + 1) % 4])
         c = w.L / 2
-        bot, spr, apex = t["y_b0"] + .5, t["y_b1"] - 1.6, t["y_b1"] - .45
-        arch = [(c + s, y) for s, y in G.cas_arch_pts(1.2, bot, spr, apex)[1:]] + [(c - 1.2, bot)]
+        half, bot, spr, apex = t["opening"]
+        arch = [(c + s, y) for s, y in G.cas_arch_pts(half, bot, spr, apex)[1:]] + [(c - half, bot)]
         K.trim(m, w, arch, [(-.03, .06), (-.03, .13), (.03, .17), (.1, .17), (.2, .08), (.25, .02)], LIME, ends=False)
         y = bot + .12
         while y + .2 < spr + .35:
-            for u0, u1 in ((c - 1.14, c - .11), (c + .11, c + 1.14)):
+            for u0, u1 in ((c - half + .06, c - .11), (c + .11, c + half - .06)):
                 w.face(m, "cas_louvre", [(u0, y, .16), (u1, y, .16), (u1, y + .17, .05), (u0, y + .17, .05)])
                 w.rect(m, "cas_void", u0, u1, y + .17, y + .32, .095)
                 w.rect(m, "cas_louvre", u0, u1, y - .025, y, .16)
@@ -319,8 +360,7 @@ def _belfry(m, t):
     K.sweep(m, ring, [(0, y - .22), (.05, y - .22), (.05, y - .16), (.14, y - .08), (.24, y - .03), (.24, y)], LIME, closed=True)
 
 
-def _cas_services(mesh, ctx, edges, bays):
-    m = mesh.close
+def _cas_services(m, edges, bays):
     for e in edges:
         i, nb = e["i"], bays.get(id(e), 0)
         if e["party"] or e["shared"] or not e.get("recessed"):
@@ -337,8 +377,8 @@ def _cas_services(mesh, ctx, edges, bays):
             K.sprinkler_connection(m, p, 12 * bw, .62)
             K.hose_bib(m, p, 14 * bw, .6)
         if i == 13:                                 # the rear has the rain pipes
-            for k in (3, 8, 13):
-                K.downspout(m, w, k * bw, 20.9, foot=.9, mat="kit_lead", hopper=True, over=[(5.0, 5.5, .15), (19.3, 19.7, .13)], effort=1)
+            for k in (3, 8, 13):                   # beside the strips between the windows
+                K.downspout(m, w, k * bw + .33, 20.9, foot=.9, mat="kit_lead", hopper=True, over=[(5.0, 5.5, .15), (19.3, 19.7, .13)], effort=1)
             K.hose_bib(m, p, 6 * bw, .6)
             K.electric_meter(m, w, 10 * bw, 1.6)
         if i == 9:
