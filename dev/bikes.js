@@ -4,7 +4,7 @@
 //
 // Query: hour=<0..24>, cx,cy,cz,tx,ty,tz (camera and target), lod=<0..3> (hold one level of detail),
 //        fov=<degrees>. window.__bikes.look(cx, cy, cz, tx, ty, tz) moves the camera.
-// Rows, a bike every 2.2 m from x = 0, facing -x: z 0 plain, z -4 loaded, z -8 ridden, z -12 racks.
+// Rows, a bike every 2.2 m from x = 0, facing -x: z 0 plain, z -4 loaded (facing +x: the chain in the sun), z -8 ridden, z -12 racks.
 import * as THREE from 'three';
 import { createBicycleCrowd, createCyclists, createBikeRacks, bikeSpec, BIKE_KINDS, BIKE_KIND, BIKE_OPT, SHARE_BLUE, RACK_OFFSET, RACK_LEAN } from '../src/bicycle.js';
 import { randomLook } from '../src/character.js';
@@ -31,7 +31,7 @@ const put = (spec, x, z, h, turned = 0, lean = 0) => { crowd.setSpec(n, spec); c
 const COL = [0x1f2d4a, 0x9fc0b4, 0x7a2322, 0x17181a, 0x4a4e53, 0x83888c, 0x24483a, 0xd8d6cc, 0x17181a, SHARE_BLUE, 0xcfccc0, 0x2f6a94, 0x17181a];
 for (let k = 0; k < K; k++) put({ kind: k, color: COL[k], options: O.stand | (k === BIKE_KIND.share ? O.lamps : 0), wear: 0.08, seed: 0.13 * k % 1 }, k * STEP, 0, FACE, 0, 0.05);
 const ALL = O.lamps | O.rack | O.fenders | O.reflectors | O.bell | O.guard | O.bottle | O.basket | O.stand | O.lit;
-for (let k = 0; k < K; k++) put({ kind: k, color: COL[(k + 3) % K], options: ALL | [O.panniers | (k % 8) << 8, O.crate, O.panniers | (k % 8) << 8, O.lockFrame][k % 4] | (k === BIKE_KIND.delivery ? O.box : 0), wear: 0.35, seed: 0.31 * k % 1 }, k * STEP, -4, FACE, 0.2, 0.05);
+for (let k = 0; k < K; k++) put({ kind: k, color: COL[(k + 3) % K], options: ALL | [O.panniers | (k % 8) << 8, O.crate, O.panniers | (k % 8) << 8, O.lockFrame][k % 4] | (k === BIKE_KIND.delivery ? O.box : 0), wear: 0.35, seed: 0.31 * k % 1 }, k * STEP, -4, -FACE, 0.2, 0.05);
 const racks = createBikeRacks({ capacity: 16 }), posts = createBikeRacks({ capacity: 16, style: 'post' });
 scene.add(racks.object, posts.object); racks.setCount(14); posts.setCount(3);
 for (let k = 0; k < 14; k++) {

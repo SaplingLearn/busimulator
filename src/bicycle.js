@@ -166,7 +166,7 @@ const FRAG_COLOR = /* glsl */ `
     bool tyre = bikeSlot == ${SLOT.tire};
     float low = tyre ? 0.55 : 1.0 - smoothstep(0.12, 0.62, vBikeAt.y);
     float dust = (0.1 + 0.6 * bikeWear) * low * (0.35 + 0.9 * coarse);
-    bikeCol = mix(bikeCol, vec3(0.15, 0.125, 0.095), clamp(dust * (tyre ? 0.75 : 0.62), 0.0, 0.8));
+    bikeCol = mix(bikeCol, vec3(0.15, 0.125, 0.095), clamp(dust * (tyre ? 0.6 : 0.62), 0.0, 0.8));
     bikeGloss *= (1.0 - 0.9 * max(rust, clamp(dust * 1.3, 0.0, 1.0))) * (1.0 - 0.45 * bikeWear);
   }
   vec4 diffuseColor = vec4( diffuse * bikeCol, opacity );`;
@@ -427,7 +427,7 @@ const pick = (list, u) => { let sum = 0; for (const [, w] of list) sum += w; u *
 // chance of each extra by kind: [lamps, mudguards, rack, basket, bottle cage, bell, reflectors, chain guard]
 const EXTRAS = {
   [K.city]: [0.55, 0.55, 0.4, 0.14, 0.15, 0.5, 0.75, 0.45], [K.stepthrough]: [0.5, 0.7, 0.4, 0.45, 0.05, 0.6, 0.75, 0.7], [K.road]: [0.5, 0.08, 0.05, 0, 0.75, 0.15, 0.2, 0], [K.fixed]: [0.6, 0.12, 0.1, 0.05, 0.2, 0.15, 0.15, 0],
-  [K.mountain]: [0.4, 0.15, 0.2, 0.04, 0.35, 0.2, 0.7, 0], [K.hybrid]: [0.6, 0.35, 0.42, 0.08, 0.5, 0.4, 0.75, 0], [K.folding]: [0.6, 0.7, 0.4, 0.05, 0, 0.6, 0.6, 0], [K.electric]: [1, 0.9, 0.9, 0.15, 0.1, 0.8, 0.6, 0],
+  [K.mountain]: [0.4, 0, 0.2, 0.04, 0.35, 0.2, 0.7, 0], [K.hybrid]: [0.6, 0.35, 0.42, 0.08, 0.5, 0.4, 0.75, 0], [K.folding]: [0.6, 0.7, 0.4, 0.05, 0, 0.6, 0.6, 0], [K.electric]: [1, 0.9, 0.9, 0.15, 0.1, 0.8, 0.6, 0],
   [K.delivery]: [1, 1, 1, 0.06, 0, 0.4, 0.5, 0], [K.share]: [1, 1, 0, 1, 0, 1, 1, 1], [K.cruiser]: [0.2, 0.7, 0.2, 0.4, 0, 0.6, 0.6, 0.9], [K.bmx]: [0, 0, 0, 0, 0, 0, 0.3, 0], [K.scooter]: [1, 0, 0, 0, 0, 0, 0, 0],
 };
 /**

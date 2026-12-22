@@ -116,36 +116,42 @@ class Mesh {
    * runs from -x to +x over the outer side. sharp: every edge of the profile keeps its own normals.
    */
   ring(y, z, profile, n, { sharp = false, a0 = 0, arc = TAU, alt = null } = {}) {
-    const full = arc >= TAU - 1e-6, m = full ? n : n + 1, nor = [];
+    const full = arc >= TAU - 1e-6, m = full ? n : n + 1, nor = [], out = Math.max(...profile.map((q) => q[0]));
     for (let i = 0; i < profile.length - 1; i++) { const dr = profile[i + 1][0] - profile[i][0], dx = profile[i + 1][1] - profile[i][1], l = Math.hypot(dr, dx) || 1; nor.push([dx / l, -dr / l]); }
     const runs = sharp ? nor.map((q, i) => [[profile[i], q], [profile[i + 1], q]])
       : [profile.map((q, i) => { const a = nor[Math.max(0, i - 1)], b = nor[Math.min(nor.length - 1, i)], l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1; return [q, [(a[0] + b[0]) / l, (a[1] + b[1]) / l]]; })];
     for (const run of runs) {
       const rows = [];
       for (let k = 0; k < m; k++) {
-        const a = a0 + (k / n) * arc, c = Math.cos(a), s = Math.sin(a), h = alt && k % 2 ? alt : 0;
-        rows.push(run.map(([[r, x], [nr, nx]]) => this.v([x, y + (r + h) * s, z - (r + h) * c], [nx, nr * s, -nr * c])));
+        const a = a0 + (k / n) * arc, c = Math.cos(a), s = Math.sin(a), h = alt && k % 2 ? alt : 0; // teeth: every other step of the outermost edge
+        rows.push(run.map(([[r, x], [nr, nx]]) => this.v([x, y + (r + (r === out ? h : 0)) * s, z - (r + (r === out ? h : 0)) * c], [nx, nr * s, -nr * c])));
       }
       for (let k = 0; k < n; k++) { const A = rows[k], B = rows[(k + 1) % m]; for (let j = 0; j < run.length - 1; j++) this.quad(A[j], A[j + 1], B[j + 1], B[j]); }
     }
     return this;
   }
-  /** A closed skin over rows of points (each row a loop), smooth; ends closed. Faces look away from its middle. */
+  /** A closed skin over rows of points (each row a loop, all the same way round), smooth; ends closed. */
   skin(rows) {
     const R = rows.length, C = rows[0].length, mid = [0, 0, 0];
     for (const r of rows) for (const q of r) for (let j = 0; j < 3; j++) mid[j] += q[j] / (R * C);
-    const nor = rows.map((r) => r.map(() => [0, 0, 0]));
-    const face = (i, k) => { const j = (k + 1) % C, a = rows[i][k], b = rows[i][j], c = rows[i + 1][j], d = rows[i + 1][k]; let n = cross(sub(c, a), sub(d, b)); if (dot(n, sub(mix(a, c, 0.5), mid)) < 0) n = mul(n, -1); return n; };
-    for (let i = 0; i < R - 1; i++) for (let k = 0; k < C; k++) { const n = face(i, k), j = (k + 1) % C; for (const [a, b] of [[i, k], [i, j], [i + 1, j], [i + 1, k]]) nor[a][b] = add(nor[a][b], n); }
-    const id = rows.map((r, i) => r.map((q, k) => this.v(q, unit(nor[i][k]))));
-    for (let i = 0; i < R - 1; i++) for (let k = 0; k < C; k++) { const j = (k + 1) % C; this.quad(id[i][k], id[i][j], id[i + 1][j], id[i + 1][k]); }
-    for (const e of [0, R - 1]) for (let k = 1; k < C - 1; k++) this.tri(id[e][0], id[e][k], id[e][k + 1]);
+    const nor = rows.map((r) => r.map(() => [0, 0, 0])), faces = [];
+    let vol = 0; // its sign tells which way round the faces look outward
+    for (let i = 0; i < R - 1; i++) for (let k = 0; k < C; k++) {
+      const j = (k + 1) % C, a = rows[i][k], b = rows[i][j], c = rows[i + 1][j], d = rows[i + 1][k], n = cross(sub(c, a), sub(d, b));
+      vol += dot(n, sub(mix(a, c, 0.5), mid));
+      faces.push([[i, k], [i, j], [i + 1, j], [i + 1, k]]);
+      for (const [p, q] of faces[faces.length - 1]) nor[p][q] = add(nor[p][q], n);
+    }
+    const o = vol < 0 ? -1 : 1, id = rows.map((r, i) => r.map((q, k) => this.v(q, unit(mul(nor[i][k], o)))));
+    const put = (a, b, c) => { if (o > 0) this.i.push(a, b, c); else this.i.push(a, c, b); };
+    for (const f of faces) { const [a, b, c, d] = f.map(([p, q]) => id[p][q]); put(a, b, c); put(a, c, d); }
+    for (let k = 1; k < C - 1; k++) { put(id[0][0], id[0][k + 1], id[0][k]); put(id[R - 1][0], id[R - 1][k], id[R - 1][k + 1]); }
     return this;
   }
 }
 
 // ==== the kinds ==================================================================================
-const FLAT = { saddleY: RIDE.saddle[1], saddleZ: RIDE.saddle[2], grip: RIDE.grip };
+const FLAT = { saddleY: RIDE.saddle[1], saddleZ: RIDE.saddle[2], grip: [RIDE.grip[0], RIDE.grip[1] + 0.034, RIDE.grip[2] + 0.008] }; // the palms of the ride pose are a little above and behind RIDE.grip
 /**
  * R wheel radius, tw half the tyre's width, rz / fz axles, rake and H the fork's offset and the head
  * angle, head [bottom, top] heights of the head tube, cluster height of the seat tube's top, tube
@@ -180,19 +186,21 @@ export const KIND_HEADS = KIND_SPECS.map((s) => [s.R, s.axisZ, s.dir[1], s.dir[2
 // ==== wheels ======================================================================================
 function wheel(g, s, z, part, lod, front) {
   const { R, tw } = s, y = R, S = SLOT, N = [34, 22, 14, 10][lod];
-  const rimR = R - tw * 2 + 0.004, rw = Math.min(tw * 0.85, 0.021);
+  const rimR = R - tw * 1.47 - 0.002, rw = Math.min(tw * 0.85, 0.021);
   if (lod === 3) { // a flat ring, both faces, and the tread
     g.set(part, S.tire).ring(y, z, [[rimR - 0.012, -tw * 0.8], [R, -tw * 0.8], [R, tw * 0.8], [rimR - 0.012, tw * 0.8]], N, { sharp: true });
     return;
   }
   // tyre: from one rim edge over the tread to the other
-  const section = lod === 0 ? [[-118, 1], [-80, 1], [-45, 1], [-15, 1], [15, 1], [45, 1], [80, 1], [118, 1]] : lod === 1 ? [[-115, 1], [-60, 1], [0, 1], [60, 1], [115, 1]] : [[-110, 1], [-35, 1], [35, 1], [110, 1]];
-  const tyre = section.map(([a]) => [R - tw + tw * Math.cos(a * D), tw * Math.sin(a * D)]);
+  const section = lod === 0 ? [-118, -82, -50, -17, 17, 50, 82, 118] : lod === 1 ? [-115, -60, 0, 60, 115] : [-110, -35, 35, 110];
+  const tyre = section.map((a) => [R - tw + tw * Math.cos(a * D), tw * Math.sin(a * D)]);
+  tyre[0] = [rimR, -rw]; tyre[tyre.length - 1] = [rimR, rw]; // tucked into the rim
   g.set(part, S.tire);
-  if (s.wall && lod < 2) { // a pale side wall
-    const h = tyre.length >> 1, wide = lod ? 2 : 3;
-    g.set(part, S.white).ring(y, z, tyre.slice(0, wide), N).ring(y, z, tyre.slice(-wide), N);
-    g.set(part, S.tire).ring(y, z, tyre.slice(wide - 1, tyre.length - wide + 1), N); void h;
+  if (s.wall && lod < 2) { // a pale band on the side walls
+    const e = lod ? 0 : 1, m = tyre.length;
+    g.set(part, S.white).ring(y, z, tyre.slice(e, e + 2), N).ring(y, z, tyre.slice(m - 2 - e, m - e), N);
+    g.set(part, S.tire).ring(y, z, tyre.slice(e + 1, m - 1 - e), N);
+    if (e) g.ring(y, z, tyre.slice(0, 2), N).ring(y, z, tyre.slice(-2), N);
   } else g.ring(y, z, tyre, N);
   if (s.knobs && lod === 0) {
     const n = 46, h = 0.005;
@@ -204,6 +212,7 @@ function wheel(g, s, z, part, lod, front) {
       g.quad(g.v(A, n0), g.v(B, n0), g.v(C, n0), g.v(E, n0));
       const skirt = (p, q, b1, t1, b2, t2, n1) => g.quad(g.v(p, n1), g.v(q, n1), g.v(at(t2, b2, -0.001), n1), g.v(at(t1, b1, -0.001), n1));
       const along = [0, Math.cos(a), Math.sin(a)];
+      if (e) { const o = side > 0 ? 1 : -1, t = th + o * wd, n1 = unit([o, 0.2 * Math.sin(a), -0.2 * Math.cos(a)]); skirt(o > 0 ? B : A, o > 0 ? C : E, a - da, t, a + da, t, n1); }
       skirt(A, B, a - da, th - wd, a - da, th + wd, mul(along, -1)); skirt(E, C, a + da, th - wd, a + da, th + wd, along);
     }
   }
@@ -251,13 +260,13 @@ function wheel(g, s, z, part, lod, front) {
 function saddle(g, s, lod) {
   const S = SLOT, y = s.saddleY, z = s.saddleZ, k = s.saddle;
   const W = k === 'sport' ? 0.072 : k === 'comfort' ? 0.09 : 0.112, Lb = k === 'sport' ? 0.125 : 0.115, Lf = k === 'sport' ? 0.15 : 0.135, H = k === 'sport' ? 0.032 : k === 'comfort' ? 0.05 : 0.062;
-  const st = seatTop(s), post = mix(P(0, RIDE.bb[1], 0), st, 1);
+  const low = H + 0.012, post = seatLine(s, y - low); // the clamp holds the rails under the shell
   // seat post, clamp, rails
   const cl = clusterAt(s), r = s.id === 'folding' || s.id === 'share' || s.id === 'delivery' ? 0.0165 : 0.0135;
   g.set(PART.frame, s.id === 'mountain' || s.id === 'electric' || s.id === 'delivery' || s.id === 'fixed' ? S.black : S.alu);
-  g.rod(cl, add(post, P(0, -0.052, 0)), r, [10, 6, 4, 3][lod]);
+  g.rod(cl, add(post, P(0, -0.004, 0)), r, [10, 6, 4, 3][lod]);
   if (lod < 2) {
-    g.set(PART.frame, S.dark).box(add(post, P(0, -0.047, 0)), [0.034, 0.02, 0.05]);
+    g.set(PART.frame, S.dark).box(add(post, P(0, 0.004, 0)), [0.05, 0.018, 0.046]);
     if (!lod) for (const x of [-1, 1]) g.tube(smooth([P(x * 0.012, y - 0.03, z - Lf * 0.72), P(x * 0.021, y - H - 0.006, z - 0.04), P(x * 0.021, y - H - 0.004, z + 0.04), P(x * 0.03, y - H * 0.6, z + Lb * 0.75)], 3), 0.0035, 5);
     if (k === 'wide') for (const x of [-0.055, 0.055]) { // coil springs
       if (lod) g.set(PART.frame, S.dark).rod(P(x, y - 0.1, z + 0.075), P(x, y - 0.045, z + 0.085), 0.013, 6);
@@ -277,8 +286,7 @@ function saddle(g, s, lod) {
   }
   g.set(PART.frame, s.id === 'cruiser' || s.id === 'stepthrough' ? S.leather : S.black).skin(rows);
 }
-/** The line of the seat tube: 73 degrees through the bottom bracket, to the saddle clamp. */
-function seatTop(s) { const y = s.saddleY - 0.02; return P(0, y, (y - RIDE.bb[1]) * 0.29); }
+/** A point of the seat tube's line (74 degrees through the bottom bracket) at height y. */
 function seatLine(s, y) { return P(0, y, (y - RIDE.bb[1]) * 0.29); }
 const clusterAt = (s) => seatLine(s, s.cluster + 0.012);
 
@@ -319,7 +327,7 @@ function frame(g, s, lod) {
     const low = s.frame === 'low', q = [6, 3, 2, 1][lod];
     g.rod(BB, seatFrom, rs, n);
     const down = low ? smooth([head(hb + 0.045), P(0, 0.53, -0.37), P(0, 0.4, -0.22), P(0, 0.335, -0.07), add(BB, P(0, 0.02, 0.0))], q) : [head(hb + 0.045), mix(head(hb + 0.045), BB, 0.5), BB];
-    g.tube(down, rd, n + (lod < 2 ? 2 : 0), { flat: 1.28 });
+    g.tube(down, rd, n + (lod < 2 ? 2 : 0), { flat: 1.28, caps: lod < 2 ? 1 : 0 });
     if (!low) g.rod(seatLine(s, s.cluster - 0.02), head(ht - 0.035), rt, n);
     else g.tube(smooth([seatLine(s, 0.56), P(0, 0.47, -0.05), P(0, 0.44, -0.18)], q), 0.02, n2);
     if (lod < 3) { // the battery: a lid along the down tube's upper side, or a pack behind the seat tube
@@ -333,7 +341,7 @@ function frame(g, s, lod) {
   } else if (s.frame === 'share') { // one deep curved beam, a skirt over the chain
     const q = [7, 3, 2, 1][lod];
     g.rod(add(BB, P(0, 0.02, 0)), seatLine(s, s.cluster + 0.02), rs + 0.003, n);
-    g.tube(smooth([head(0.81), P(0, 0.62, -0.37), P(0, 0.42, -0.2), P(0, 0.35, -0.05), add(BB, P(0, 0.045, 0.03))], q), [0.027, 0.03, ...Array(64).fill(0.033)].slice(0, 4 * q + 1), n + (lod < 2 ? 2 : 0), { flat: 1.75 });
+    g.tube(smooth([head(0.81), P(0, 0.62, -0.37), P(0, 0.42, -0.2), P(0, 0.35, -0.05), add(BB, P(0, 0.045, 0.03))], q), [0.027, 0.03, ...Array(64).fill(0.033)].slice(0, 4 * q + 1), n + (lod < 2 ? 2 : 0), { flat: 1.75, caps: lod < 2 ? 1 : 0 });
     if (lod < 2) g.set(F, S.grey).ring(RIDE.bb[1], 0, [[0, -0.05], [0.05, -0.05], [0.055, -0.04], [0.055, 0.03]], lod ? 8 : 16);
     g.set(F, S.frame);
     clusterY = 0.56;
@@ -511,11 +519,11 @@ function drive(g, s, lod) {
   }
   // chain rings: toothed rim, five arms
   if (lod < 3 && s.id !== 'share') {
-    const T = [40, 14, 8][lod];
+    const T = [r0 => (r0 === rr ? 52 : 24), () => 12, () => 8][lod];
     for (const [r, x] of single || s.id === 'mountain' || lod ? [[rr, chainX]] : [[rr, chainX + 0.004], [rr * 0.76, chainX - 0.005]]) {
       g.set(C, single ? S.cog : S.dark);
-      if (lod === 2) g.ring(by, bz, [[r, x - 0.002], [r, x + 0.002], [0, x + 0.002]], T, { sharp: true });
-      else g.ring(by, bz, [[r - 0.018, x - 0.0015], [r, x - 0.0015], [r, x + 0.0015], [r - 0.018, x + 0.0015], [r - 0.018, x - 0.0015]], T, { sharp: true, alt: lod ? 0 : 0.0045 });
+      if (lod === 2) g.ring(by, bz, [[r, x - 0.002], [r, x + 0.002], [0, x + 0.002]], T(r), { sharp: true });
+      else g.ring(by, bz, [[r - 0.018, x - 0.0015], [r, x - 0.0015], [r, x + 0.0015], [r - 0.018, x + 0.0015]], T(r), { sharp: true, alt: lod || r !== rr ? 0 : 0.004 });
     }
     if (lod < 2) for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU + 0.3; g.set(C, arm).tube([P(chainX + 0.008, by, bz), P(chainX + 0.002, by + (rr - 0.012) * Math.sin(a), bz - (rr - 0.012) * Math.cos(a))], [0.011, 0.006], lod ? 3 : 5, { flat: 0.5 }); }
   }
@@ -524,7 +532,7 @@ function drive(g, s, lod) {
   const ry = s.R, rz = s.rz, rs = single ? 0.034 : 0.046;
   if (lod < 2) {
     if (single) g.set(PART.rearWheel, S.cog).ring(ry, rz, [[0.012, 0.042], [rs, 0.044], [rs, 0.047], [0.012, 0.049]], lod ? 9 : 32, { sharp: true, alt: lod ? 0 : 0.004 });
-    else { const m = lod ? 3 : 7; for (let k = 0; k < m; k++) { const r = 0.05 - 0.0265 * (k / (m - 1)), x = 0.034 + 0.026 * (k / (m - 1)); g.set(PART.rearWheel, S.cog, 255 - (k % 2) * 60).ring(ry, rz, [[0.014, x - 0.001], [r, x - 0.001], [r, x + 0.001], [0.014, x + 0.001]], lod ? 9 : 26, { sharp: true, alt: lod ? 0 : 0.003 }); } }
+    else { const m = lod ? 2 : 6; for (let k = 0; k < m; k++) { const r = 0.05 - 0.0265 * (k / (m - 1)), x = 0.034 + 0.026 * (k / (m - 1)); g.set(PART.rearWheel, S.cog, 255 - (k % 2) * 60).ring(ry, rz, [[r, x - 0.001], [r, x + 0.001], [lod || k === m - 1 ? 0.012 : r - 0.012, x + 0.001]], lod ? 9 : 24, { sharp: true, alt: lod ? 0 : 0.003 }); } }
   }
   // the chain: over the ring, along the top, round the sprocket (and the derailleur's two wheels), back
   if (lod < 3) {
@@ -551,6 +559,9 @@ function drive(g, s, lod) {
   }
 }
 
+/** Where the rear rim brake sits: over the rim, up the seat stays. */
+function stayBrake(s) { const t = seatLine(s, s.cluster), a = Math.atan2(t[1] - s.R, s.rz - t[2]), r = s.R + 0.03; return P(0.012, s.R + r * Math.sin(a), s.rz - r * Math.cos(a)); }
+
 // ==== cables =======================================================================================
 function cables(g, s, lod) {
   if (lod > 0 || s.id === 'scooter' || s.brake === 'none') return;
@@ -574,7 +585,7 @@ function cables(g, s, lod) {
       g.tube([e, add(mix(e, BB, 0.96), P(0.0, 0.0, -0.02))], r * 0.8, n);
       const t0 = add(s.at(s.head[1] - 0.045), P(-0.006, -s.tubes[0] - 0.012, 0.03)), t1 = add(seatLine(s, s.cluster - 0.045), P(-0.006, -0.002, -0.03));
       g.tube([P(hx, hd[1] - 0.005, hd[2]), t0, t1], r * 0.8, n);
-      if (s.brake !== 'disc') { const q = seatLine(s, s.cluster + 0.0); g.tube(smooth([t1, P(-0.022, t1[1] + 0.0, q[2] + 0.02), P(-0.02, q[1] + 0.012, q[2] + 0.06), P(0, s.R * 2 + 0.03, s.rz - 0.2)], 4), r, n); }
+      if (s.brake !== 'disc') { const q = seatLine(s, s.cluster + 0.0); g.tube(smooth([t1, P(-0.022, t1[1] + 0.0, q[2] + 0.02), P(-0.02, q[1] + 0.012, q[2] + 0.06), stayBrake(s)], 4), r, n); }
     }
   }
   if (s.gears === 'multi') g.tube(smooth([P(0.066, s.R + 0.004, s.rz - 0.09), P(0.078, s.R - 0.005, s.rz + 0.02), P(0.082, s.R - 0.04, s.rz + 0.055), P(0.074, s.R - 0.06, s.rz + 0.03)], 4), r, n);
@@ -649,7 +660,7 @@ const ITEM_BUILD = {
     g.set(PART.steer, S.black).tube([add(f, P(0, 0, 0.035)), add(f, P(0, 0, -0.022))], [0.011 * k, 0.0185 * k], n, { caps: 1 });
     g.set(PART.steer, S.lampFront).tube([add(f, P(0, 0, -0.0215)), add(f, P(0, 0, -0.027))], [0.0165 * k, 0.014 * k], n, { caps: 2 });
     if (lod < 2 && k === 1) g.set(PART.steer, S.black).rod(add(c, P(0.036, 0, 0)), add(c, P(0.054, 0, 0)), 0.0165, n, { caps: 1 });
-    const t = s.id === 'share' || s.id === 'electric' || s.id === 'delivery' ? P(0, s.R * 2 - 0.05, s.rz + s.R * 0.78 + 0.05) : add(seatLine(s, Math.max(s.cluster + 0.055, s.saddleY - 0.14)), P(0, 0, 0.026));
+    const t = s.id === 'share' || s.id === 'electric' || s.id === 'delivery' ? P(0, s.R + (s.R + 0.03) * Math.sin(2.42), s.rz - (s.R + 0.03) * Math.cos(2.42)) : add(seatLine(s, Math.max(s.cluster + 0.055, s.saddleY - 0.14)), P(0, 0, 0.026));
     if (lod < 2) g.set(PART.frame, S.black).box(add(t, P(0, 0, -0.008)), [0.034, 0.05, 0.014], 0.1);
     g.set(PART.frame, S.lampRear).box(add(t, P(0, 0, 0.004)), [0.03, 0.044, 0.014], 0.1);
   },
@@ -772,14 +783,22 @@ function scooter(g, s, lod) {
   const h = s.at(1.04);
   if (lod < 3) { g.set(ST, S.black).box(add(h, P(0, 0, -0.028)), [0.036, 0.034, 0.03]); g.set(ST, S.lampFront).box(add(h, P(0, 0, -0.044)), [0.026, 0.024, 0.004]); }
   if (lod < 2) { g.set(ST, S.battery).box(add(s.at(1.105), P(0, 0.012, -0.004)), [0.05, 0.018, 0.07], -0.3); g.set(ST, S.dark).box(add(s.at(0.36), P(0, 0, 0.022)), [0.03, 0.06, 0.018], -0.2); }
-  if (!lod) g.set(ST, S.cable).tube(smooth([P(0.06, 1.09, -0.32), P(0.05, 1.0, -0.37), P(0.012, 0.8, -0.36), P(0.008, 0.45, -0.435)], 4), 0.0028, 3);
+  if (!lod) g.set(ST, S.cable).tube(smooth([add(s.at(1.09, 0.04), P(0.08, 0, 0)), add(s.at(1.0, 0.06), P(0.05, 0, 0)), add(s.at(0.86, 0.026), P(0.01, 0, 0)), add(s.at(0.42, 0.024), P(0.006, 0, 0))], 4), 0.0028, 3);
   bars(g, { ...s, brake: lod < 2 ? 'v' : 'none', gears: 'single' }, lod);
   if (lod < 3) g.set(F, S.dark).rod(P(-0.07, 0.085, 0.02), P(-0.15, 0.012, 0.05), 0.0075, lod ? 4 : 6, { caps: 1 });
 }
 
+/** The dark line where a tyre meets the ground (the sun's shadow map is too coarse for it). */
+function patch(g, s, z) {
+  const w = s.tw * 0.8, l = Math.sqrt(s.R * 0.028), up = [0, 1, 0], q = [[0, -l], [w, -l * 0.6], [w, l * 0.6], [0, l], [-w, l * 0.6], [-w, -l * 0.6]];
+  g.set(PART.frame, SLOT.black, 90);
+  const id = q.map(([x, d]) => g.v(P(x, 0.006, z + d), up));
+  for (let k = 1; k < 5; k++) g.tri(id[0], id[k], id[k + 1]);
+}
+
 /** What a kind can wear besides the bike (the share bike and the scooter have theirs built in). */
 const FIXED = { share: ['basket', 'fenders', 'lamps', 'guard'], delivery: ['fenders'] };
-const NONE = { scooter: ITEMS.slice(2), share: ['rack', 'panniers', 'crate', 'box', 'bottle', 'lockFrame'], bmx: ['rack', 'panniers', 'crate', 'box', 'bottle', 'basket', 'guard', 'fenders'], electric: ['guard', 'box'], folding: ['bottle', 'crate', 'box', 'guard'], road: ['basket', 'guard', 'box', 'crate'] };
+const NONE = { scooter: ITEMS.slice(2), share: ['rack', 'panniers', 'crate', 'box', 'bottle', 'lockFrame'], bmx: ['rack', 'panniers', 'crate', 'box', 'bottle', 'basket', 'guard', 'fenders'], electric: ['guard', 'box'], folding: ['bottle', 'crate', 'box', 'guard'], mountain: ['fenders', 'guard', 'box'], road: ['basket', 'guard', 'box', 'crate'] };
 
 let _built = null;
 /**
@@ -799,9 +818,10 @@ export function bikeModels() {
           else {
             frame(g, s, lod); fork(g, s, lod); wheel(g, s, s.rz, PART.rearWheel, lod, false); bars(g, s, lod); brakes(g, s, lod); drive(g, s, lod); cables(g, s, lod);
             for (const f of FIXED[s.id] ?? []) ITEM_BUILD[f](g, s, lod);
+            if (lod < 2) patch(g, s, s.rz);
             if (s.id === 'share' && lod < 3) g.set(PART.frame, SLOT.grey).box(add(s.at(0.7), P(0, 0, -0.03)), [0.1, 0.05, 0.05], 0.2); // the plate the dock grips
           }
-        } else if (s.id === 'scooter') { /* one piece */ } else if (name === 'front') wheel(g, s, s.fz, PART.frontWheel, lod, true);
+        } else if (s.id === 'scooter') { /* one piece */ } else if (name === 'front') { wheel(g, s, s.fz, PART.frontWheel, lod, true); if (lod < 2) patch(g, s, s.fz); }
         else if (name === 'seat') saddle(g, s, lod);
         else if (!(FIXED[s.id] ?? []).includes(name) && !(NONE[s.id] ?? []).includes(name)) ITEM_BUILD[name](g, s, lod);
         ranges[base + it * 2] = start; ranges[base + it * 2 + 1] = g.i.length - start;
