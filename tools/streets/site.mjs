@@ -310,6 +310,19 @@ export async function createSite() {
     byId.get(id).push(c);
     return true;
   };
+  /** The same for a rectangle w (along the item's +x) by d, turned by h: one entry in S.claimed(id), { ...item, x, z, h,
+   *  w, d }. opts.on is tested every 15 cm or so, up to `margin` m beyond the edges. */
+  S.claimRect = (id, x, z, h, w, d, item = {}, { on = null, over = false, margin = 0 } = {}) => {
+    const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + a * c + b * s, z - a * s + b * c], W = w + 2 * margin, D = d + 2 * margin;
+    if (on) { const ok = Array.isArray(on) ? on : [on], n = Math.max(2, Math.ceil(W / 0.15)), m = Math.max(2, Math.ceil(D / 0.15)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (!ok.includes(S.surface(...at((i / n - 0.5) * W, (j / m - 0.5) * D)))) return false; }
+    const short = Math.min(w, d), long = Math.max(w, d), n = Math.max(1, Math.ceil(long / short)), r = Math.hypot(short, long / n) / 2, P = [];
+    for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * long; P.push(w >= d ? at(t, 0) : at(0, t)); }
+    if (!P.every(([a, b]) => S.free(a, b, r, { over }))) return false;
+    for (const [a, b] of P) { const q = { id, x: a, z: b, r }; claims.push(q); claimGrid.add(a - r, b - r, a + r, b + r, q); }
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push({ ...item, id, x, z, h, w, d });
+    return true;
+  };
   S.claimed = (id) => byId.get(id) ?? [];
   S.claims = claims;
   /** The claim of any part but `notId` that touches this disc, or null. */

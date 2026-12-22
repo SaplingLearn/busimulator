@@ -34,6 +34,7 @@ export const solid = (S) => [];      // optional: what the player bumps into
 
 - `S.claim(id, x, z, radius, { anything }, { on: 'sidewalk' })` takes a disc of ground, or returns `false` when another
   part or something of the game's is there, or it is not wholly on that surface. `S.claimed(id)` gives them back in `build`.
+  A long piece: `S.claimRect(id, x, z, h, w, d, { anything }, { on, margin })`, `w` along its +x.
 - **What you add to a thing the game already stands there** (bolts on a lamp foot) needs no claim: loop over `S.lamps`.
 - `solid` returns `{ x, z, r, top }` (a post) or `{ x, z, h, w, d, top }` (a box; `w` along the kerb). Give it for
   anything thicker than 0.18 m and higher than 0.4 m that the game does not already make solid. Furniture is already solid.
