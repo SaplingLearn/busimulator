@@ -84,3 +84,12 @@ and after the last), and each sheet looked at. In the browser a player walked in
 - Stoops cannot be climbed: the ground is flat up to the stoop, so front doors above steps are seen from below.
 - The robot does not look at moving cars, trains, walkers or the camera, and nobody scored this job from 0 to 2:
   no fresh helper was used.
+
+## State when the street crews were put on hold
+
+- **Done and pushed:** everything above. Nothing is half done.
+- **Next, if someone goes on:** the 37 paths where the robot gave up (`--replay` each one); the ruling on railings
+  from the detail tier; the robot again after crew core's kerbs are merged (first real trial of the ramp
+  check); the ten building faults.
+- **How to test:** `npm run build`, `npm test`, then `npm run robot`. After merging building changes run
+  `npm run collision` first.
