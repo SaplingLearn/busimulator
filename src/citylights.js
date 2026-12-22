@@ -26,7 +26,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toWorld } from './frame.js';
-import { placeLamps, hash01 } from './citylights-place.js';
+import { placeLamps, hash01, lampSunk } from './citylights-place.js';
 import { buildWindows } from './citylights-windows.js';
 import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
@@ -441,7 +441,7 @@ export async function createCityLights(ctx) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
     streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
-    sunk: ctx.surface ? (x, z) => ctx.surface.surfaceY(x, z) < -0.005 || ctx.surface.kerbDist(x, z) < 0.25 : null,
+    sunk: ctx.surface ? lampSunk(ctx.surface) : null,
   };
   const { lamps: placed } = placeLamps(groundData, footprints, placeT);
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;

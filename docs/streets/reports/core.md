@@ -74,3 +74,17 @@ savings. In a view it is 14,000 to 26,000. Not measured on a real GPU.
 - The approach slope of the raised crossing (1 in 12) is an ESTIMATE; Brookline's own standard was not looked up.
 - No fresh helper has scored this work, so the loop of TEAM.md is **not** closed: no scores are given.
 - Not played by hand: checked in pictures and by the tests only. How a kerb feels to walk or ride over is untested.
+
+## Merged with crew network (b5c7e90)
+
+- `roadnet.json` was baked again on the merged tree, because the bake reads `src/surface.js`: 426 crosswalks and 793 ramps
+  (430 and 796 before). Run `npm run roadnet` after every change of `surface.js`.
+- Kerb ramps now follow `roadnet.ramps`; crossings that are no crosswalk keep core's own rule. 880 ramps are drawn, and
+  551 of 589 crossings have no kerb in the way (38 have; before the merge 33 of 609).
+- Lines, stop lines and crosswalks are network's, painted on the road level. The panels at the ramps are core's.
+- The Mall's lawn has no kerb of its own where the street's kerb is its edge.
+- The lamp check in `test_roadnet.mjs` did not know the game's rule that keeps lamps out of roads and ramps
+  (`lampSunk`). It does now: 0 lamps in a road, and the limit went from 27 to 0.
+- Posts stay where network puts them; core only moves one that is within 0.25 m of the kerb or on the road.
+- After the merge every part of `npm test` and `npm run build` passes, run side by side. Eight views were looked at by day,
+  none at night. The numbers in the sections above are from before the merge.

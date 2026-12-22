@@ -681,6 +681,13 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   }
   if (net) {
     const want = [];
+    // where a crosswalk meets a kerb: the bake's list (roadnet.ramps); the point is put on this very kerb
+    for (const r of net.ramps ?? NONE) {
+      const h = cast(r.x - r.nx, r.z - r.nz, r.nx, r.nz, 2, true);
+      if (!h) { noRamp.island++; continue; }
+      want.push({ c: { id: r.crosswalk, width: r.width, signal: net.crosswalks?.[r.crosswalk]?.signal ?? -1 }, h, wx: r.ux, wz: r.uz });
+    }
+    // and the crossings that are no crosswalk (unpainted ones), wherever that list has no ramp
     for (const c of net.crossings) {
       if (!c.walk || c.rail) continue;
       const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = hyp(dx, dz);
@@ -692,6 +699,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         if (!openAt(ox, oz)) continue; // a driveway, a path: nothing to climb
         const h = cast(ox, oz, wx, wz, back + 3.5, true);
         if (!h) { noRamp.island++; continue; }
+        if (want.some((w) => hyp(w.h.x - h.x, w.h.z - h.z) < 1.5 && w.h.nx * h.nx + w.h.nz * h.nz > 0.5)) continue;
         want.push({ c, h, wx, wz });
       }
     }

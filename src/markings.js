@@ -1,5 +1,5 @@
 // Painted and paved surfaces that come from the road network rather than the base map: bike
-// lanes and tracks, lane lines, stop lines, crossings, tactile pads, plaza paving.
+// lanes and tracks, lane lines, stop lines, crossings, plaza paving.
 //
 // Contract: createMarkings(ctx) -> { update(dt, ctx), stats() }. Created after ctx.roadnet and
 // ctx.signals exist (and after culling, which it hands its batch to with ctx.culling.manage).
@@ -28,14 +28,12 @@
 //     the 0.91 m raised buffer strip towards the parked cars.
 //   - lanes: dashed white between same-direction lanes, solid yellow centre line on two-way
 //     streets of the bigger classes, solid white parking line along Comm Ave's kerb lane where
-//     no painted bike lane runs (it carries the line there), yellow dashed edge line along the
-//     reservation side west of the BU Bridge (the survey's "yellow dashed edge lines", put on the
-//     left edge, where US practice puts yellow), white stop lines at every signal or stop
-//     controlled stop.
-//   - crossings (roadnet.crossings, walk crossings of a roadway; the base map no longer draws
-//     its own bars, see GROUND_OPTIONS.crossingBars): white ladder (bars plus two side rails);
-//     the busy crossings at St Mary's St: red brick pattern edged with white stripes. They run to
-//     the true kerb, also where a street corner is rounded.
+//     no painted bike lane runs, solid yellow edge line along the reservation, stop lines: all
+//     worked out in the bake (src/road-paint.js), so that a test can check them.
+//   - crosswalks (roadnet.crosswalks; the base map no longer draws its own bars, see
+//     GROUND_OPTIONS.crossingBars): white ladder, two plain lines, or nothing where none is mapped;
+//     the busy crossings at St Mary's St: red brick pattern edged with white stripes. The
+//     warning panels at the ramps are in src/streets.js.
 //   - Marsh Plaza: warm grey-pink granite field with darker banding courses, a plain dark seal
 //     disc with a pale ring on the chapel axis (no emblem, no lettering), the red brick band
 //     between the field and the bollard row.
@@ -47,6 +45,7 @@ import * as THREE from 'three';
 import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
+import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -86,19 +85,14 @@ export const MARKING_COLORS = {
   patioJoint: 0xb1a898,
 };
 
-const LINE_W = 0.12;             // painted line width
-const BIKE_LANE_W = 1.52;        // painted bike lane (5 ft, READ)
+const LINE_W = 0.12;             // the dashed lines of a cycle track across a street
 const BIKE_SYMBOL_EVERY = 40;    // m along a painted lane (not in the survey: a modest spacing)
 const BRICK_SYMBOL_EVERY = 25;
 const TRACK_W = 1.52;            // the modest end of 1.52-1.98 m (survey #56)
 const BUFFER_W = 0.91;           // raised buffer west of the bridge (READ)
 const BRIDGE_S = 1048;           // BU Bridge chainage
-const DIVIDER = [3, 9];          // dashed lane divider: 10 ft line, 30 ft gap
-const EDGE_DASH = [3, 6];
-const STOP_DEPTH = 0.45;
-const BAR = [0.6, 0.6];          // crossing bar along the walk, gap
+const BAR = [0.305, 0.915];      // crossing bar along the walk, gap (city sheet A308)
 const RAIL_W = 0.3;              // ladder side rails
-const BIG_ROADS = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
 
 // Marsh Plaza in a frame along the bollard row (tools/make_building_models.py CHAPEL_BOLLARD_*:
 // line (87.1, 23.2) -> (216.2, 2.7) local, offset 2 m north, span x 50..113; the chapel axis and
@@ -158,8 +152,6 @@ export async function createMarkings(ctx) {
   for (const b of net.bikeways) {
     if (b.length < 2) continue;
     if (b.kind === 'lane') {
-      line(Lr, b.pts, BIKE_LANE_W / 2, LINE_W, col.white);
-      line(Lr, b.pts, -BIKE_LANE_W / 2, LINE_W, col.white);
       for (let s = 8; s < b.length - 4; s += BIKE_SYMBOL_EVERY) { net.sampleLane(b, s, o); bikeSymbol(Sr, o, 1, col.white); counts.bikeSymbols++; }
       counts.bikeLanes++;
     } else if (b.kind === 'track') {
@@ -188,75 +180,40 @@ export async function createMarkings(ctx) {
   }
 
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
-  const byRoad = new Map();
-  for (const l of net.lanes) {
-    if (l.kind !== 'lane' || l.layer) continue;
-    let r = byRoad.get(l.road);
-    if (!r) byRoad.set(l.road, (r = { fwd: [], bwd: [] }));
-    (l.dir > 0 ? r.fwd : r.bwd)[l.index] = l;
+  // (worked out in the bake: src/road-paint.js)
+  for (const [k, pts] of net.paint.lines) {
+    const p = PAINT_LINES[k], c = col[p.color];
+    if (p.dash) Lr.dashes(pts, p.w / 2, Lr.y, c, p.dash[0], p.dash[1], 0.5); else line(Lr, pts, 0, p.w, c);
+    counts.laneLines++;
   }
-  const nb = {};
-  for (const r of byRoad.values()) {
-    for (const side of [r.fwd, r.bwd]) {
-      for (let i = 0; i + 1 < side.length; i++) {
-        if (!side[i] || !side[i + 1]) continue;
-        dashed(Lr, side[i].pts, side[i].width / 2, LINE_W, col.white, DIVIDER[0], DIVIDER[1]);
-        counts.laneLines++;
-      }
-    }
-    const top = r.fwd[r.fwd.length - 1];
-    if (top && r.bwd.length && BIG_ROADS.has(top.cls) && !top.main) {
-      line(Lr, top.pts, top.width / 2, LINE_W, col.yellow);
-      counts.laneLines++;
-    }
-    for (const side of [r.fwd, r.bwd]) {
-      const kerb = side[0], left = side[side.length - 1];
-      if (!kerb || !kerb.main || kerb.cls !== 'primary') continue;
-      // parking line: where no painted bike lane runs along this lane's right edge
-      const pts = kerb.pts, n = pts.length >> 1;
-      net.sampleLane(kerb, kerb.length / 2, o);
-      const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
-      const bk = net.nearestBikeway(o.x + rx * (kerb.width / 2 + 0.8), o.z + rz * (kerb.width / 2 + 0.8), nb);
-      const painted = bk && bk.dist < 1.2 && net.bikeways[bk.bikeway]?.kind === 'lane';
-      if (!painted && n >= 2) { line(Lr, pts, -kerb.width / 2, LINE_W, col.white); counts.laneLines++; }
-      if (left && chain(o.x, o.z) > BRIDGE_S) { dashed(Lr, left.pts, left.width / 2, LINE_W, col.yellow, EDGE_DASH[0], EDGE_DASH[1]); counts.laneLines++; }
-    }
-  }
-  for (const l of net.lanes) {
-    if (l.kind !== 'lane' || l.layer || !l.stop) continue;
-    if (l.stop.control !== 'signal' && l.stop.control !== 'stop') continue;
-    net.sampleLane(l, Math.min(l.length, l.stop.s + STOP_DEPTH / 2 + 0.1), o);
-    const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading);
-    rect(Lr, o.x, o.z, ux, uz, -STOP_DEPTH / 2, STOP_DEPTH / 2, -l.width / 2 + 0.05, l.width / 2 - 0.05, col.white);
+  for (const [x, z, ux, uz, left, right] of net.paint.stops) {
+    rect(Lr, x, z, ux, uz, -STOP_DEPTH / 2, STOP_DEPTH / 2, -right, left, col.white);
     counts.stopLines++;
   }
 
   // ---- 3. crossings ------------------------------------------------------------------------
   const kenmoreZone = KENMORE.zone.flat(), kenmoreCrossings = [];
-  for (const c of net.crossings) {
-    if (!c.walk || c.rail || c.minor) continue;
-    const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], len0 = Math.hypot(dx, dz);
-    if (len0 < 2) continue;
-    const ux = dx / len0, uz = dz / len0, w = c.width || 3;
-    // the paint runs from kerb to kerb: the true ones, further out where a corner is rounded
-    const reach = (x, z, sx, sz) => { const d = Math.min(2.5, len0 / 2), h = surface?.isRoad(x - sx * d, z - sz * d) ? surface.cast(x - sx * d, z - sz * d, sx, sz, d + 3, true) : null; return h ? h.t - d : 0; };
-    const e0 = reach(c.a[0], c.a[1], -ux, -uz), e1 = reach(c.b[0], c.b[1], ux, uz);
-    const ax = c.a[0] - ux * e0, az = c.a[1] - uz * e0, len = len0 + e0 + e1;
-    if (len < 1.5) continue;
+  // (net.crosswalks: from kerb line to kerb line, cut at islands, each once. The sides of a walk
+  // meet a kerb that lies at an angle, or a rounded corner, elsewhere than its middle does)
+  for (const c of net.crosswalks) {
+    const ax = c.a[0], az = c.a[1], dx = c.b[0] - ax, dz = c.b[1] - az, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, w = c.width;
+    // rect's r0..r1 count to the left of a -> b; `left`/`right` hold where that side starts and ends
+    const rails = (at) => { for (const [side, sg] of [[c.left, 1], [c.right, -1]]) rect(Lr, ax, az, ux, uz, side[0], side[1], sg * at - RAIL_W / 2, sg * at + RAIL_W / 2, col.white); };
     if (insideRing(kenmoreZone, (ax + c.b[0]) / 2, (az + c.b[1]) / 2)) {
-      kenmoreCrossings.push({ ax, az, ux, uz, len, w });
+      kenmoreCrossings.push({ ax, az, ux, uz, a0: c.bars[0], a1: c.bars[1], left: c.left, right: c.right, w });
     } else if (c.busy) {
       // terracotta brick pattern: alternating courses across the walk, white stripes along both edges
       const step = 0.5;
-      for (let a = 0, k = 0; a < len; a += step, k++) rect(Pr, ax, az, ux, uz, a, Math.min(len, a + step), -w / 2, w / 2, k % 2 ? col.crossBrickB : col.crossBrickA);
-      for (const sgn of [-1, 1]) rect(Lr, ax, az, ux, uz, 0, len, sgn * w / 2 - RAIL_W / 2, sgn * w / 2 + RAIL_W / 2, col.white);
+      for (let a = c.bars[0], k = 0; a < c.bars[1]; a += step, k++) rect(Pr, ax, az, ux, uz, a, Math.min(c.bars[1], a + step), -w / 2, w / 2, k % 2 ? col.crossBrickB : col.crossBrickA);
+      rails(w / 2 - RAIL_W / 2);
       counts.brickCrossings++;
-    } else {
-      const trim = 0.3, period = BAR[0] + BAR[1];
-      const nBars = Math.max(1, Math.floor((len - 2 * trim + BAR[1]) / period));
-      const start = (len - (nBars * period - BAR[1])) / 2;
-      for (let k = 0; k < nBars; k++) rect(Lr, ax, az, ux, uz, start + k * period, start + k * period + BAR[0], -w / 2 + RAIL_W, w / 2 - RAIL_W, col.white);
-      for (const sgn of [-1, 1]) rect(Lr, ax, az, ux, uz, 0, len, sgn * w / 2 - RAIL_W, sgn * w / 2, col.white);
+    } else if (c.style !== 'none') {
+      if (c.style === 'ladder') {
+        const trim = 0.35, period = BAR[0] + BAR[1], run = c.bars[1] - c.bars[0];
+        const nBars = Math.max(1, Math.floor((run - 2 * trim + BAR[1]) / period)), start = c.bars[0] + (run - (nBars * period - BAR[1])) / 2;
+        for (let k = 0; k < nBars; k++) rect(Lr, ax, az, ux, uz, start + k * period, start + k * period + BAR[0], -w / 2 + RAIL_W, w / 2 - RAIL_W, col.white);
+      }
+      rails(w / 2 - RAIL_W / 2);
       counts.crossings++;
     }
   }
@@ -625,8 +582,8 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
   // 4. the crossings: paver paths in a pale contrasting colour, edged in white
   for (const c of crossings) {
     const step = 0.5;
-    for (let a = 0, k = 0; a < c.len; a += step, k++) rect(Pr, c.ax, c.az, c.ux, c.uz, a, Math.min(c.len, a + step), -c.w / 2, c.w / 2, k % 2 ? col.kenmoreCrossB : col.kenmoreCross);
-    for (const sgn of [-1, 1]) rect(Lr, c.ax, c.az, c.ux, c.uz, 0, c.len, sgn * c.w / 2 - RAIL_W / 2, sgn * c.w / 2 + RAIL_W / 2, col.white);
+    for (let a = c.a0, k = 0; a < c.a1; a += step, k++) rect(Pr, c.ax, c.az, c.ux, c.uz, a, Math.min(c.a1, a + step), -c.w / 2, c.w / 2, k % 2 ? col.kenmoreCrossB : col.kenmoreCross);
+    for (const [side, sg] of [[c.left, 1], [c.right, -1]]) { const m = sg * (c.w / 2 - RAIL_W / 2); rect(Lr, c.ax, c.az, c.ux, c.uz, side[0], side[1], m - RAIL_W / 2, m + RAIL_W / 2, col.white); }
   }
   return { triangles: tris, crossings: crossings.length };
 }
