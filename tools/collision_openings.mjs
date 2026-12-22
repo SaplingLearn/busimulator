@@ -104,17 +104,32 @@ export function findOpenings(col, triangles, O = OPENING) {
         k = e;
       }
       // recesses: the largest rectangle in each run of rays that go in
+      const bays = [];
       for (let k = 0; k < n;) {
         if (!depth[k]) { k++; continue; }
         let e = k; while (e < n && depth[e]) e++;
         let best = null;
         for (let p = k; p < e; p++) { let m = Infinity; for (let q = p; q < e; q++) { m = Math.min(m, depth[q]); const W = (q + 1 - p) * w; if (W < O.minWidth) continue; const area = W * m; if (!best || area > best.area) best = { area, p, q: q + 1, m }; } }
         if (best) {
-          const g0 = Math.max(0.02, best.p * w - WALL_OUT), g1 = Math.min(L - 0.02, best.q * w + WALL_OUT), D = best.m;
-          const at = (d, dep) => [ax + ux * d + nx * dep, az + uz * d + nz * dep], A2 = at(g0, D), B2 = at(g1, D);
-          if ([0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * g0 + nx * D * t, az + uz * g0 + nz * D * t) && inside(s, ax + ux * g1 + nx * D * t, az + uz * g1 + nz * D * t))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
+          bays.push({ d0: best.p * w, d1: best.q * w, m: best.m });
         }
         k = e;
+      }
+      // an arcade: deep bays with only a pier between them, and nothing drawn behind the pier, are one
+      // space (the piers then come back as drawn walls of their own, see glbWallSegments)
+      for (let k = 0; k + 1 < bays.length;) {
+        const p = bays[k], q = bays[k + 1], m = Math.min(p.m, q.m), gap = q.d0 - p.d1;
+        let open = m > 1.5 && gap < 2.2;
+        for (const f of [0.5, 0.7, 0.9]) if (open) { // looked at from both sides, a player's radius off the back
+          const dep = Math.max(0.9, m * f - 0.35), x0 = ax + ux * (p.d1 - 0.3) + nx * (dep - WALL_OUT), z0 = az + uz * (p.d1 - 0.3) + nz * (dep - WALL_OUT);
+          if (Math.abs(ray(x0, z0, ux, uz, gap + 0.7)) < gap + 0.6) open = f < 0.9 ? open : false;
+        }
+        if (open) bays.splice(k, 2, { d0: p.d0, d1: q.d1, m }); else k++;
+      }
+      for (const best of bays) {
+        const g0 = Math.max(0.02, best.d0 - WALL_OUT), g1 = Math.min(L - 0.02, best.d1 + WALL_OUT), D = best.m;
+        const at = (d, dep) => [ax + ux * d + nx * dep, az + uz * d + nz * dep], A2 = at(g0, D), B2 = at(g1, D);
+        if ([0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * g0 + nx * D * t, az + uz * g0 + nz * D * t) && inside(s, ax + ux * g1 + nx * D * t, az + uz * g1 + nz * D * t))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
       }
     } });
   });

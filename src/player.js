@@ -492,7 +492,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     b.x = pos.x; b.z = pos.z; b.h = yaw;
     settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
     const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
-    const r = collision.resolve(x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+// (moved there, not put there: with a fence on that side the rider stays on this side of it)
+    const r = collision.move(x0, z0, x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
     if (!groundAt || stepOk(r.x, r.z)) { pos.x = r.x; pos.z = r.z; } // never up onto a platform beside the bike
     const dx = pos.x - x0, dz = pos.z - z0;
     character.setPose('auto', (dx * c - dz * s) / h, (dx * s + dz * c) / h);

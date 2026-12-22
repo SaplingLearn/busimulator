@@ -135,7 +135,7 @@ function plan(w, D, edges, reach, quick) {
     if (some(0.12)) add(`hug:${i}:1:walk`, mx, mz); if (some(0.08)) add(`hug:${i}:0:run`, mx, mz); if (!quick && L > 1.5) add(`hug:${i}:${i % 2}:ride`, mx, mz);
     if (L > 0.8 && some(0.06)) add(`off:${i}:${i % 2}`, mx, mz);
   });
-  for (let i = Math.floor(B.minX / 50); i <= B.maxX / 50; i++) for (let j = Math.floor(B.minZ / 50); j <= B.maxZ / 50; j++) for (let k = 0; k < (quick ? 2 : 12); k++) add(`line:${i},${j}:${k}:${GAIT[k % 3]}`, (i + 0.5) * 50, (j + 0.5) * 50);
+  for (let i = Math.floor(B.minX / 50); i <= B.maxX / 50; i++) for (let j = Math.floor(B.minZ / 50); j <= B.maxZ / 50; j++) for (let k = 0; k < (quick ? 2 : 30); k++) add(`line:${i},${j}:${k}:${GAIT[k % 3]}`, (i + 0.5) * 50, (j + 0.5) * 50);
   (w.places.platforms ?? []).forEach((pl, i) => out.push({ id: `platform:${i}`, at: [0, 0], cell: 2e6 + i }));
   D.doors.forEach((d, i) => add(`door:${i}:${i % 2 ? 'run' : 'walk'}`, d.x, d.z));
   const T = { tree: w.trees.n, lamp: w.lamps.length / 4, item: w.items.filter((i) => i.t !== 'bladeLamp').length, post: w.signals.pedHeads.length + w.signals.heads.length };
@@ -143,7 +143,7 @@ function plan(w, D, edges, reach, quick) {
   const its = w.items.filter((i) => i.t !== 'bladeLamp'), posts = [...w.signals.pedHeads.map((h) => [h.x, h.z]), ...w.signals.heads.map((h) => [h.poleX, h.poleZ])];
   at.item = (i) => [its[i].x, its[i].z]; at.post = (i) => posts[i];
   for (const k in T) for (let i = 0; i < T[k]; i++) GAIT.forEach((g, q) => { if (quick ? i % 9 === q : true) add(`ram:${k}:${i}:${q}:${g}`, ...at[k](i)); });
-  for (let i = 0; i < (quick ? 60 : 900); i++) out.push({ id: `wander:${i}:mix`, at: [0, 0], cell: 1e6 + i });
+  for (let i = 0; i < (quick ? 60 : 4000); i++) out.push({ id: `wander:${i}:mix`, at: [0, 0], cell: 1e6 + i });
   w.places.parked.forEach((b, i) => { for (let n = 0; n < 6; n++) if (some(0.34)) add(`bike:${i}:${n}`, b.x, b.z); });
   return out;
 }

@@ -37,7 +37,7 @@ export function join(all, w) {
   const out = [], by = new Map();
   all.sort((a, b) => (KINDS[b.kind]?.[0] ?? 0) - (KINDS[a.kind]?.[0] ?? 0) || b.n - a.n || a.x - b.x || a.z - b.z);
   for (const f of all) {
-    const r = f.kind === 'walk-through' && f.touch === 'building' ? 12 : REACH[f.kind] ?? 2, g = f.kind + (f.kind === 'walk-through' ? f.touch : ''), c = 4;
+    const r = f.kind === 'walk-through' && f.touch === 'building' || /invisible|recess/.test(f.kind) && f.osm ? 12 : REACH[f.kind] ?? 2, g = f.kind + (f.kind === 'walk-through' ? f.touch : /invisible|recess/.test(f.kind) ? f.osm ?? '' : ''), c = 4;
     let m = by.get(g); if (!m) by.set(g, (m = new Map()));
     let hit = null; const i0 = Math.floor(f.x / c), j0 = Math.floor(f.z / c), n = Math.ceil(r / c);
     for (let i = -n; i <= n && !hit; i++) for (let j = -n; j <= n && !hit; j++) for (const o of m.get(`${i0 + i},${j0 + j}`) ?? []) if (Math.hypot(o.x - f.x, o.z - f.z) <= r) { hit = o; break; }
