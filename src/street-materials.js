@@ -24,6 +24,7 @@ export const STREET_MATERIALS = {
   bronze: { color: 0x6b5638, kind: 'metal', vary: 0.05 },
   brass: { color: 0xa98a45, kind: 'metal', vary: 0.05 },
   // painted metal
+  lamp_black: { color: 0x1b1e1e, kind: 'paint', vary: 0.02 },    // the lamp posts (src/citylights.js poleColor)
   black_paint: { color: 0x24272a, kind: 'paint', vary: 0.05 },
   green_paint: { color: 0x2c4a3a, kind: 'paint', vary: 0.05 },
   grey_paint: { color: 0x9ba1a6, kind: 'paint', vary: 0.05 },

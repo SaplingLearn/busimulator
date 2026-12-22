@@ -24,7 +24,7 @@ const args = process.argv.slice(2), opt = {}; let id = null;
 while (args.length) { const a = args.shift(); if (a === '--kit' || a === '--game') opt[a.slice(2)] = true; else if (a.startsWith('--')) opt[a.slice(2)] = args.shift(); else id = a; }
 if (!id && !opt.kit) { console.error('usage: node tools/look_street.mjs <part> [--item n | --at x,z] [--turn deg] [--game] | --kit'); process.exit(2); }
 const [w, h] = (opt.size ?? (opt.kit ? '300x220' : '480x320')).split('x').map(Number);
-const file = path.resolve(opt.out ?? path.join(ROOT, opt.kit ? 'docs/streets/kit.png' : `tools/cache/look/${id}.png`));
+const file = path.resolve(opt.out ?? path.join(ROOT, opt.kit ? 'docs/streets/kit.png' : `tools/cache/look/${id}${opt.item ? `-${opt.item}` : opt.at ? `-at${opt.at.replace(',', '_')}` : ''}${opt.turn ? `-turn${opt.turn}` : ''}.png`));
 fs.mkdirSync(path.dirname(file), { recursive: true });
 
 /** The box of the quads of item i, and their number. */
@@ -63,7 +63,7 @@ if (opt.kit) {
     const far = d < 1.5 ? d + Math.min(0.4, m.size * 0.3) : d, eye = d < 1.5 ? [look[0] + dir[0] * far * 0.75, look[1] + far * 0.66, look[2] + dir[1] * far * 0.75] : [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d];
     shots.push({ ...r, eye, look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xd8d2c4, label: `${d} m, ${r.hour}:00${r.lamp ? ', under a lamp' : ''}${d > 40 ? ' (the game stops at 40 m)' : ''}` });
   }
-  job = { data: encode(B, [], (q) => near[B.own[q]]).raw.toString('base64'), shots, cols: dist.length, w, h, context, title: `${id}: item ${B.items.indexOf(it)} of ${B.items.length} at x ${it.x.toFixed(1)} z ${it.z.toFixed(1)}, ${m.tris} triangles, on ${S.surface(it.x, it.z)}` };
+  job = { data: encode(B, [], (q) => near[B.own[q]]).raw.toString('base64'), shots, cols: dist.length, w, h, context, title: `${id}: item ${B.items.indexOf(it)} of ${B.items.length} at x ${it.x.toFixed(1)} z ${it.z.toFixed(1)}, ${m.tris} triangles, on ${S.surface(it.x, it.z)}. Seen from ${Number(opt.turn ?? 0)} + 25 degrees off its front (+z); the road is on the other side of the front` };
   console.log(job.title);
   if (opt.game) game = shots.filter((s) => !s.lamp && Math.hypot(s.eye[0] - s.look[0], s.eye[2] - s.look[2]) < 15).map((s, k) => { const [lng, lat] = S.fromWorld(s.eye[0], s.eye[2]), dx = s.look[0] - s.eye[0], dz = s.look[2] - s.eye[2]; return `${String(k).padStart(2, '0')}-${s.hour}h=view=street&lng=${lng.toFixed(7)}&lat=${lat.toFixed(7)}&yaw=${((Math.atan2(-dx, -dz) * 180) / Math.PI).toFixed(2)}&eye=${s.eye[1].toFixed(3)}&pitch=${((Math.atan2(s.look[1] - s.eye[1], Math.hypot(dx, dz)) * 180) / Math.PI).toFixed(2)}&hour=${s.hour}`; });
 }

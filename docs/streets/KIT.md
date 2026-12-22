@@ -12,7 +12,7 @@ shared file for a part; if the kit or a material lacks something, make it in you
 npm ci                                       # once
 node tools/check_streets.mjs mypart          # a few seconds: budget, heights, overlaps, buildings, solids
 node tools/look_street.mjs mypart            # 3 s: tools/cache/look/mypart.png, 0.5 2 10 50 m, day, night, under a lamp
-node tools/look_street.mjs mypart --item 12  # another one; --at x,z the nearest to a place; --turn 180 from behind
+node tools/look_street.mjs mypart --item 12  # another one; --at x,z the nearest to a place; --turn 180 from behind (each has its own file)
 node tools/look_street.mjs mypart --game     # the same item in the real game too: tools/cache/look/mypart-game/sheet.png
 npm run streets && npm run dev               # walk there (F3 shows a line "streets-close")
 ```
@@ -72,14 +72,19 @@ material `cast_iron_lid` asks for them). No lettering, makers or agencies: plate
 ![every shape](kit.png)
 
 `import * as K from '../kit.mjs'`. Units are metres, numbers in brackets triangles. The comment above each function in
-`tools/streets/kit.mjs` has all its options; `node tools/look_street.mjs --kit` draws the picture again.
+`tools/streets/kit.mjs` has all its options; `node tools/look_street.mjs --kit` draws the picture again. (The numbers in
+the picture count the grey blocks behind hinges and doors too.)
+
+**Where a shape has its origin.** `box`, `lathe`, `foot`, `bolt` stand on y = 0. Upright faces (`sheet`, `plate`, `sign`,
+`panel`, `door`, `louvre`, `hinge`) have their **middle** at 0, their back on z = 0 and look to +z: a door 0.5 m high whose
+sill is at 0.1 goes `at: [0, 0.35, z]`. `clamp` has the middle of its strap at y = 0.
 
 | solids | |
 |---|---|
 | `box(o, mat, w, h, d, { bevel, edges: 'top' or 'all', open })` | stands on y = 0; bevel 5 mm [18], all edges [34], `bevel: 0` [10]. `open: '-y -z'` leaves faces out |
 | `bar(o, mat, a, b, w, d)` | square bar between two points [12; `ends: false` 8] |
 | `tube(o, mat, points, r, { n, closed, caps })` | pipe along points [2 n a stretch]; `bend(points, R, steps)` rounds the corners first |
-| `lathe(o, mat, [[r, y], [r, y, 'other_material'], ...], { n, cap })` | anything turned, from the bottom up [2 n a step]; `...dome(r, y, h)` ends it round |
+| `lathe(o, mat, [[r, y], [r, y, 'other_material'], ...], { n, cap })` | anything turned, from the bottom up [2 n a step]; `...dome(r, y, h)` ends it round. The top is closed: `cap: false` where something stands on it |
 | **flat things with an edge** | |
 | `sheet(o, mat, outline, t, { bevel, back })` | upright plate, back on z = 0. Outlines: `rect(w, h, r)`, `regular(n, across, turn)`, or your own |
 | `slab(o, mat, w, d, { r })`, `studs(o, mat, nx, nz)` | plate lying in the paving [10]; raised studs on it [10 each: dear] |
@@ -93,11 +98,12 @@ material `cast_iron_lid` asks for them). No lettering, makers or agencies: plate
 | `louvre(o, mat, w, h)`, `chain(o, a, b, { sag })`, `gusset(o, mat, w, h)` | [2 + 4 a slat], [24 a link: dear], [16] |
 | `clamp(o, r)`, `foot(o, { w or r, bolts, kind })` | strap round a post [68]; grout, base plate, anchor bolts [154 to 210]: the post then starts at y = 0.036 |
 | **placing** | |
-| `around(o, n, r, fn)`, `row(o, n, pitch, fn)` | round a post, +z outwards; in a row along x |
+| `around(o, n, r, fn, { y, from })`, `row(o, n, pitch, fn)` | round a post at height y, +z outwards, the first turned by `from` (0: the front); in a row along x |
+| a flat door on a round post | first a frame sunk into the post, `box(o, mat, w + .03, h + .03, d, { open: '-y -z', at: [0, sill, z] })` with its front just outside the post, then `door` on that front |
 | `onKerb(S, kerb, every, back, fn, { jitter })`, `onWall(S, wall, every, off, fn)` | places along a kerb line or a building; `fn(p)` usually claims `p.x, p.z` with `p.h` |
 
 **Materials** (`src/street-materials.js`): `cast_iron` `cast_iron_worn` `cast_iron_lid` `rust` `galvanised` `stainless`
-`aluminium` `bronze` `brass` · `black_paint` `green_paint` `grey_paint` `white_paint` `red_paint` `blue_paint`
+`aluminium` `bronze` `brass` · `lamp_black` (the lamp posts) `black_paint` `green_paint` `grey_paint` `white_paint` `red_paint` `blue_paint`
 `hydrant_yellow` `hydrant_cap` `signal_yellow` `signal_black` `tactile_yellow` `tactile_red` · `granite` `granite_dark`
 `concrete` `grout` `asphalt_patch` `brick` `soil` `mulch` · `timber` `timber_dark` `rubber` `glass` `plastic_black`
 `plastic_white` `plastic_orange` `leaf_green` `leaf_brown` `paper` · `gap_dark` (holes and slots). Say what it is made of
@@ -113,7 +119,7 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.y(x, z)`, `S.foot(x, z)` | height of the paving; of what stands on it. `out.at` and `out.stand` ask them for you |
 | `S.zone(x, z)` | `main` `side` `path` `far`: how much to spend |
 | `S.ramps`, `S.aprons`, `S.slope(x, z)` | kerb ramps and driveway aprons `{ x, z, h, half, flare, depth, ... }` (empty until `src/surface.js` is there); the lean of the paving, which `out.at` follows by itself |
-| `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)` for what hugs the post |
+| `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)`, y from the lamp's foot, for what hugs the post (material `lamp_black`) |
 | `S.trees` | `{ x, z, h, pit: 'none' 'grate' 'open' 'brick' 'plain', half, trunk, trunkH, radius, form }` |
 | `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }`, square posts `size` wide; `.heads .pedHeads .bikeHeads` |
 | `S.furniture`, `S.furnitureSize(t)` | `{ t, x, z, h, v }`, `t`: hydrant bin recycle pay bollard news cabinet postbox rack blade bladeLamp sign. Shapes: `src/street-furniture.js` buildTemplates. Size: half width, half depth, height |
