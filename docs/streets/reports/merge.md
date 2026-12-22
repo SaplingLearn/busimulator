@@ -6,9 +6,9 @@ page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to 
 
 | # | Branch | In at | State |
 |---|---|---|---|
-| 1 | `realism/city-records` | c2e0db2 | **in** |
+| 1 | `realism/city-records` | c2e0db2 | **in**. The crew has pushed more since (e71e680): second round |
 | 2 | `realism/streets-core` | cdb5a15 | **in** |
-| 3 | `realism/network` | | report is there (b5c7e90); goes in after core |
+| 3 | `realism/network` | 77dff46 | **in**. The crew has pushed more since (bb8d034): second round |
 | 4 | `realism/robot-walker` | | waiting: no report yet |
 | 5 | vehicles, river-bridges, faster, trees, streets-tier, furniture, surfaces | | waiting: no reports yet |
 
@@ -58,19 +58,42 @@ Left: 10 of 788 walking crossings still have a step in them; core's own list is 
 
 Pictures: [merge-02.jpg](merge-02.jpg).
 
+## 3. network (77dff46)
+
+Read in full. It does what its report says; its note for the merge with core was right and was followed: its paint, crosswalks
+and stop lines on core's road level; core draws the warning panels; core's workarounds for posts in the road are gone.
+
+Mended in the merge:
+
+- **26 signal approaches had no head at all, seven junctions none** (nine of these junctions came with the records). The bake
+  never gave its collision world the map's bounds, so all ground beyond the last building counted as wall. The report put it down to
+  missing sidewalks. Now 0 approaches without a head: 247 heads in place of 204, 75 masts, 73 posts.
+- Bake, test and game made the street from three different worlds of walls, so corners were rounded differently. `drawnSurface()` in
+  `src/street-shape.js` makes it the game's way for both.
+- The road network test looked at the old trees and at lamps by rule and allowed 3 and 27 of them in the road. It looks at the
+  recorded ones now, and allows none.
+- 6 lamps and 1 tree stood in a signal post: the records keep clear of them, tested.
+
+Bake order, which now closes: `ground:patch`, `roadnet`, `records`, `streets`. Running `roadnet` again changes nothing.
+
+Tests: every suite passes, 0 failures. Looked at: 10 audit views by day, 4 at 21:00 (core's kerbs with them). Seen fixed: A4, A5,
+A6, A7, A8, A12, B1, B3, B4, B6, B8, B12, B26. Not looked at: B13, B15, B30, B31, B32, B37, B38, B39 (the crew's tests cover them).
+
+Pictures: [merge-03.jpg](merge-03.jpg).
+
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 
 Budget 62 calls, 450,000 triangles.
 
-| View | start (9932cb1) | + records | + core |
-|---|---|---|---|
-| Kenmore busway, west, 18:00 | 53, 470,541 | 54, 514,713 | 58, 544,674 |
-| Bridge, east, 17:30 | 55, 408,767 | 57, 457,910 | 61, 488,385 |
-| Packard's Corner, 17:30 | 51, 446,108 | 53, 462,591 | 57, 494,422 |
-| Avenue at Blandford St, east, 18:00 | 55, 377,490 | 55, 417,205 | 59, 427,881 |
-| the same, west | 56, 377,323 | 56, 405,214 | 61, 428,451 |
-| Avenue at Marsh Plaza, east, 13:00 | 53, 321,038 | 52, 357,058 | 56, 373,319 |
-| from 90 m up | 46, 369,189 | 47, 418,412 | 51, 445,490 |
+| View | start (9932cb1) | + records | + core | + network |
+|---|---|---|---|---|
+| Kenmore busway, west, 18:00 | 53, 470,541 | 54, 514,713 | 58, 544,674 | 62, 539,532 |
+| Bridge, east, 17:30 | 55, 408,767 | 57, 457,910 | 61, 488,385 | 59, 495,763 |
+| Packard's Corner, 17:30 | 51, 446,108 | 53, 462,591 | 57, 494,422 | 57, 474,744 |
+| Avenue at Blandford St, east, 18:00 | 55, 377,490 | 55, 417,205 | 59, 427,881 | 57, 407,910 |
+| the same, west | 56, 377,323 | 56, 405,214 | 61, 428,451 | 61, 447,762 |
+| Avenue at Marsh Plaza, east, 13:00 | 53, 321,038 | 52, 357,058 | 56, 373,319 | 58, 379,920 |
+| from 90 m up | 46, 369,189 | 47, 418,412 | 51, 445,490 | 51, 436,323 |
 
 The start was already over at Kenmore. The rest comes from 1,570 more trees at the old trees' price; crew `trees`
 replaces their shapes and has to earn it back.

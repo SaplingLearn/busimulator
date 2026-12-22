@@ -41,18 +41,15 @@ export const DRAW = {
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
   parked: {
     enabled: true,
-    spacing: 6.4, fill: 0.95, kerbGap: 1.25,   // m between slots, share of slots used (survey b5: 90-100 %
-                                               // on the campus stretch), beyond the lane edge
-    bikeLaneHalf: 0.76,       // a painted bike lane beside the travel lane (1.52 m): park outside it ...
-    doorGap: 0.5,             // ... leaving this door zone
-    barrierClear: 2.0,        // and this far from the Green Line's barriers
-    endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
-    sideStreets: true, sideClasses: ['residential'], sideFill: 0.55, sideMinWidth: 3.0,
+    spacing: 6.4, fill: 0.95, sideFill: 0.7,   // m between slots; share of slots used on Comm Ave (survey
+                                               // b5: 90-100 % on the campus stretch), on side streets
+    barrierClear: 2.0,        // m from the Green Line's barriers
+    drawDistance: 260,
     types: [[0, 40], [1, 18], [2, 34], [3, 4], [4, 4]],
   },
 };
 
-const MAXV = 640, PARK_CAP = 1400;
+const MAXV = 640, PARK_CAP = 2000;
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -116,9 +113,7 @@ export async function createTraffic(ctx) {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
     const pickW = (tbl) => { let tot = 0; for (const [, w] of tbl) tot += w; let r = rnd() * tot; for (const [k, w] of tbl) { r -= w; if (r <= 0) return k; } return tbl[0][0]; };
-    const busStops = [];
-    for (const r of net.busRoutes) for (const s of r.stops) busStops.push(s);
-    const o = { x: 0, z: 0, heading: 0 }, bwq = { bikeway: -1, s: 0, dist: 0 }, bwo = { x: 0, z: 0, heading: 0 };
+    const o = { x: 0, z: 0, heading: 0 };
     // the Green Line's barriers (jersey barrier, fences, railings) as points every 2 m
     const barrierPts = [], L = ctx.transit?.layout, q = {};
     if (L?.barriers) for (const b of L.barriers) for (let s = b.s0; s <= b.s1; s += 2) {
@@ -133,16 +128,15 @@ export async function createTraffic(ctx) {
       park.color[park.n] = ci; park.n++;
     };
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
-    // crossings, bus stops and driveways): cars centred on the strip, one slot every P.spacing
-    const stripLanes = new Set();
+    // crossings, bus stops and driveways, and always inside the drawn carriageway; residential
+    // streets have one along one kerb): cars centred on the strip, one slot every P.spacing
     for (const st of net.parking ?? []) {
       const l = net.lanes[st.lane];
       if (!l) continue;
-      stripLanes.add(st.lane);
       const n = Math.floor((st.s1 - st.s0) / P.spacing);
       const pad = ((st.s1 - st.s0) - n * P.spacing) / 2;
       for (let k = 0; k < n && park.n < PARK_CAP; k++) {
-        if (rnd() > P.fill) continue;
+        if (rnd() > (l.main ? P.fill : P.sideFill)) continue;
         const s = st.s0 + pad + (k + 0.5) * P.spacing;
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
@@ -150,53 +144,6 @@ export async function createTraffic(ctx) {
         let skip = false;
         for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
         if (!skip) addCar(x, z, o.heading);
-      }
-    }
-    // streets with no baked strips (residential side streets): the old rule
-    for (const l of net.lanes) {
-      if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0 || stripLanes.has(l.id)) continue;
-      if ((net.parking ?? []).length && l.main) continue; // Comm Ave parks only where the strips are
-      const main = l.main && (l.cls === 'primary');
-      const side = P.sideStreets && P.sideClasses.includes(l.cls) && l.width >= P.sideMinWidth && l.dir > 0;
-      if (!main && !side) continue;
-      const fill = main ? P.fill : P.sideFill;
-      const stopS = l.stop ? l.stop.s : l.length;
-      for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += P.spacing) {
-        if (rnd() > fill) continue;
-        let skip = false;
-        for (const b of busStops) if (b.lane === l.id && s > b.s - P.busStopClear[0] && s < b.s + P.busStopClear[1]) { skip = true; break; }
-        if (skip) continue;
-        net.sampleLane(l, s, o);
-        const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
-        let off = l.width / 2 + P.kerbGap;
-        // a painted bike lane between the travel lane and the kerb (read from the network): park
-        // outside it, clear of the door zone. A raised track, or none: the plain placement.
-        const nbw = net.nearestBikeway(o.x + rx * (l.width / 2 + 0.76), o.z + rz * (l.width / 2 + 0.76), bwq);
-        if (nbw && nbw.dist < 1.2 && net.bikeways[nbw.bikeway].kind === 'lane') {
-          net.sampleLane(net.bikeways[nbw.bikeway], nbw.s, bwo);
-          const lat = (bwo.x - o.x) * rx + (bwo.z - o.z) * rz; // bike lane centre, right of the travel lane centre
-          if (lat > 0) off = Math.max(off, lat + P.bikeLaneHalf + P.doorGap + 0.95);
-        }
-        const x = o.x + rx * off, z = o.z + rz * off;
-        for (let k = 0; k < barrierPts.length; k += 2) if (Math.hypot(barrierPts[k] - x, barrierPts[k + 1] - z) < P.barrierClear + 1) { skip = true; break; }
-        if (skip) continue;
-        // clear of crossings and of every other lane
-        for (const c of net.crossings) {
-          const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
-          let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t));
-          if (Math.hypot(ax + ex * t - x, az + ez * t - z) < P.crossingClear) { skip = true; break; }
-        }
-        if (skip) continue;
-        const near = net.nearestLane(x, z, {}, (q) => q.id !== l.id && q.layer === 0);
-        if (near && near.dist < 2.9) continue;
-        const t = pickW(P.types);
-        park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = o.heading + (rnd() - 0.5) * 0.03;
-        park.type[park.n] = t;
-        // paint index into PALETTE
-        let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
-        let r = rnd() * tot; for (let k = 0; k < PAINT.length; k++) { r -= PAINT[k][1]; if (r <= 0) { ci = k; break; } }
-        park.color[park.n] = ci;
-        park.n++;
       }
     }
   }
@@ -223,7 +170,7 @@ export async function createTraffic(ctx) {
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
   };
-  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, snapped = false, drawCalls = 0, tris = 0;
+  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');
   const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
 
@@ -345,11 +292,6 @@ export async function createTraffic(ctx) {
 
   function update(dt) {
     const t0 = performance.now();
-    if (!snapped) {
-      // signal poles and street lamps share a pole where they stand together
-      const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps;
-      if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
-    }
     readTrains();
     const secs = ctx.clock.seconds;
     const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;

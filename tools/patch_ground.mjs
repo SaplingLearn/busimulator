@@ -131,6 +131,7 @@ export function patchGround(ground, { snapshot, models, footprints }) {
   // restore originals first (idempotent)
   for (const r of g.roads) if (r.w0 != null) { r.w = r.w0; r.pts = r.pts0; delete r.w0; delete r.pts0; delete r.shift; }
   for (const p of g.paths) if (p.pts0) { p.pts = p.pts0; delete p.pts0; }
+  g.paths = joinCut(g.paths);
   if (g.trees0) { g.trees = g.trees0; delete g.trees0; }
   delete g.patch;
 
@@ -250,6 +251,7 @@ export function patchGround(ground, { snapshot, models, footprints }) {
     }
     if (changed) { pth.pts0 = pth.pts; pth.pts = flat(p); }
   }
+  const deckCrossings = cutDeckFootways(g);
   // trees standing in the widened carriageway: out to just beyond the new kerb
   let moved = 0;
   const trees = g.trees.slice();
@@ -266,7 +268,37 @@ export function patchGround(ground, { snapshot, models, footprints }) {
     comment: 'tools/patch_ground.mjs: Comm Ave carriageways widened toward the kerb (w0/pts0/shift keep the originals)',
     roads: report.filter((x) => x.w !== x.w0).map((x) => ({ i: x.i, w0: x.w0, w: x.w, shift: r1(x.shift * 100) / 100, ...(x.tight ? { tight: 1 } : {}) })),
   };
-  return { ground: g, report, pushed, lengthened, moved };
+  return { ground: g, report, pushed, lengthened, moved, deckCrossings };
+}
+
+/** Footways cut at a deck's carriageways (below), whole again. */
+const joinCut = (paths) => paths.filter((p) => !p.cut).map((p) => (p.whole ? { ...p, k: p.k0, pts: p.whole, whole: undefined, k0: undefined, bare: undefined } : p));
+
+/**
+ * A footway mapped on a deck (layer above 0) that crosses a carriageway of that deck: the part on the
+ * carriageway becomes a crossing (k 'x'; `bare`: a cycle way's, without paint), or src/ground.js paves a strip of sidewalk over the road.
+ */
+function cutDeckFootways(g) {
+  const out = []; let n = 0;
+  for (const p of g.paths) {
+    const l = p.l ?? 0; if (l <= 0 || (p.k !== 'f' && p.k !== 'b')) { out.push(p); continue; }
+    const pts = toPairs(p.pts), c = cumOf(pts), L = c[c.length - 1], decks = g.roads.filter((r) => (r.l ?? 0) === l && r.k !== 'service').map((r) => ({ p: toPairs(r.pts), h: r.w / 2 }));
+    const N = Math.max(1, Math.ceil(L / 0.25)), runs = []; let cur = null;
+    for (let i = 0; i <= N; i++) {
+      const s = (L * i) / N, q = pointAt(pts, s, c), d = dirAt(pts, s, c); let on = false, over = false;
+      for (const r of decks) { const nr = nearestOn(r.p, q); if (nr.d < r.h - 0.8) { on = true; if (nr.d < 0.4 && Math.abs(nr.ux * d[1] - nr.uz * d[0]) > 0.42) over = true; } }
+      if (on) { if (!cur) runs.push((cur = { s0: s, s1: s, over: false })); cur.s1 = s; cur.over ||= over; } else if (cur && s - cur.s1 > (p.k === 'b' ? 3.5 : 0)) cur = null; // (no crumbs of paving left between two cuts)
+    }
+    if (p.k === 'b') for (const r of runs) { if (r.s0 < 3.5) r.s0 = 0; if (L - r.s1 < 3.5) r.s1 = L; }
+    const cuts = runs.filter((r) => (r.over || p.k === 'b') && r.s1 - r.s0 > 2); if (!cuts.length) { out.push(p); continue; }
+    const pieces = []; let s = 0;
+    const sub = (a, b) => [pointAt(pts, a, c), ...pts.filter((_, i) => c[i] > a + 0.05 && c[i] < b - 0.05), pointAt(pts, b, c)];
+    for (const r of cuts) { if (r.s0 - s > 0.3) pieces.push(['f', sub(s, r.s0)]); pieces.push(['x', sub(r.s0, r.s1)]); s = r.s1; }
+    if (L - s > 0.3) pieces.push(['f', sub(s, L)]);
+    pieces.forEach(([k, q], i) => { const o = { ...p, k, pts: flat(q) }; if (i) o.cut = 1; else { o.whole = p.pts; o.k0 = p.k; } if (k === 'x' && p.k === 'b') o.bare = 1; else if (k === 'f') o.k = p.k; out.push(o); }); n += cuts.length;
+  }
+  g.paths = out;
+  return n;
 }
 
 /** ground.json with every patched value put back (what tools/fetch_ground.mjs wrote). */
@@ -274,7 +306,7 @@ export function unpatched(ground) {
   return {
     ...ground,
     roads: ground.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
-    paths: ground.paths.map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
+    paths: joinCut(ground.paths).map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
     trees: ground.trees0 ?? ground.trees,
   };
 }
@@ -284,7 +316,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const check = process.argv.includes('--check');
   const ground = JSON.parse(fs.readFileSync(GROUND, 'utf8'));
   const snapshot = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'tools/osm-snapshot/736e6c676573b84d.json.gz'))));
-  const { ground: out, report, pushed, lengthened, moved } = patchGround(ground, { snapshot, models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
+  const { ground: out, report, pushed, lengthened, moved, deckCrossings } = patchGround(ground, { snapshot, models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
   const T = buildTransitLayout(unpatched(out));
   console.log('Comm Ave carriageways (road index, chainage, lanes, painted lane, width before -> after, centre shift):');
   for (const x of report) {
@@ -292,6 +324,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { s } = T.project(m[0], m[1]);
     console.log(`  road ${x.i}  s ${s.toFixed(0).padStart(5)}  ${x.n ?? '?'} lanes${x.painted ? ' + painted lane' : ''}  w ${x.w0} -> ${x.w}  shift ${(x.shift ?? 0).toFixed(2)}${x.tight ? `  TIGHT (building at ${x.at.map((v) => v.toFixed(0)).join(',')})` : ''}${x.skipped ? `  not widened: ${x.skipped}` : ''}`);
   }
-  console.log(`footways pushed out: ${pushed}, crossings lengthened: ${lengthened}, trees moved: ${moved}`);
+  console.log(`footways pushed out: ${pushed}, crossings lengthened: ${lengthened}, trees moved: ${moved}, deck footways made crossings: ${deckCrossings}`);
   if (!check) { fs.writeFileSync(GROUND, JSON.stringify(out)); console.log(`wrote ${path.relative(ROOT, GROUND)}`); }
 }

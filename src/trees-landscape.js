@@ -429,6 +429,7 @@ export function createTreesLandscape(ctx) {
   const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [];
   const KIND_TREE = 0, KIND_PIT = 1, KIND_LAND = 2;
   const counts = { trees: 0, pits: 0, kerbM: 0, fenceM: 0, hedges: 0, rows: 0, shrubs: 0, beds: 0, at: [] };
+  const edging = []; // the mall's kerbs and fences, [height, ax, az, bx, bz, ...] (tools/test_roadnet.mjs)
 
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), tv = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
@@ -566,6 +567,24 @@ export function createTreesLandscape(ctx) {
   /** clear of every mapped path, crossing and carriageway by `pad` (m) */
   const pathClear = (x, z, pad) => ix.paths.nearest(x, z, pad + 4, null, pathTmp).d > pad;
   const roadClear = (x, z, pad) => ix.roads.nearest(x, z, pad + 8, null, roadTmp).d > pad;
+  // The mall lies among carriageways of every level (the flyover too, drawn flat across it): metres
+  // to the nearest one, less where two kerbs meet and the corner between them is rounded off
+  const mallRoads = (data.roads ?? []).filter((r) => { for (let i = 0; i < r.pts.length; i += 2) if (r.pts[i] > L.mallX[0] - 200 && r.pts[i] < L.mallX[1] + 200) return true; return false; });
+  const CORNER_R = 4.5;
+  const streetClear = (x, z, pad) => {
+    const near = [];
+    for (const r of mallRoads) {
+      const p = r.pts; let d = Infinity, nx = 0, nz = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (ex * ex + ez * ez || 1)));
+        const dx = x - p[i] - ex * t, dz = z - p[i + 1] - ez * t, q = Math.hypot(dx, dz); if (q < d) { d = q; nx = dx / (q || 1); nz = dz / (q || 1); }
+      }
+      d -= r.w / 2; if (d < pad) return false;
+      if (d < CORNER_R) near.push([d, nx, nz]);
+    }
+    for (let i = 0; i < near.length; i++) for (let j = 0; j < i; j++) if (Math.abs(near[i][1] * near[j][1] + near[i][2] * near[j][2]) < 0.6 && Math.hypot(CORNER_R - near[i][0], CORNER_R - near[j][0]) > CORNER_R - pad) return false;
+    return true;
+  };
   const treeCells = new Map(); // 4 m cells -> tree indices
   for (let i = 0; i < plan.n; i++) {
     const k = Math.floor(plan.x[i] / 4) * 100003 + Math.floor(plan.z[i] / 4);
@@ -601,6 +620,33 @@ export function createTreesLandscape(ctx) {
       }
     }
   }
+  /**
+   * The stretches of a ring's edges where keep(x, z, nx, nz) holds (n: inwards), at least `least` m
+   * long, moved `off` m inwards with their corners mitred, in pieces of at most 6 m:
+   * emit(ax, az, bx, bz, nx, nz, last) (last: nothing follows on from b).
+   */
+  function edgeRuns(ring, flip, keep, least, off, emit) {
+    const sg = (ringArea(ring) > 0 ? 1 : -1) * flip, E = [];
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const ax = ring[j], az = ring[j + 1], ex = ring[i] - ax, ez = ring[i + 1] - az, len = Math.hypot(ex, ez); if (len < 0.02) continue;
+      const ux = ex / len, uz = ez / len, nx = -uz * sg, nz = ux * sg, n = Math.max(1, Math.round(len / 0.4)), runs = []; let cur = null;
+      for (let k = 0; k < n; k++) { const s = ((k + 0.5) * len) / n; if (keep(ax + ux * s, az + uz * s, nx, nz)) { if (!cur) runs.push((cur = [(k * len) / n, 0])); cur[1] = ((k + 1) * len) / n; } else cur = null; }
+      E.push({ ax, az, ux, uz, nx, nz, len, runs });
+    }
+    const m = E.length;
+    for (let i = 0; i < m; i++) {
+      const e = E[i], p = E[(i + m - 1) % m], q = E[(i + 1) % m];
+      for (const [s0, s1] of e.runs) {
+        const fromP = s0 < 1e-6 && p.runs.some((r) => r[1] > p.len - 1e-6), toQ = s1 > e.len - 1e-6 && q.runs.some((r) => r[0] < 1e-6);
+        if (s1 - s0 < least && !fromP && !toQ) continue;
+        // where the inner lines of two edges meet: off * tan(half the turn) along the edge
+        const cut = (a, b) => { const c = a.ux * b.ux + a.uz * b.uz, t = (a.ux * b.nx + a.uz * b.nz); return Math.max(-0.6, Math.min(1.5, (-off * t) / Math.max(0.15, 1 + c))); };
+        const a0 = s0 + (fromP ? cut(p, e) : 0), a1 = s1 - (toQ ? cut(e, q) : 0); if (a1 - a0 < 0.05) continue;
+        const k = Math.max(1, Math.ceil((a1 - a0) / 6));
+        for (let h = 0; h < k; h++) { const t0 = a0 + ((a1 - a0) * h) / k, t1 = a0 + ((a1 - a0) * (h + 1)) / k; emit(e.ax + e.ux * t0 + e.nx * off, e.az + e.uz * t0 + e.nz * off, e.ax + e.ux * t1 + e.nx * off, e.az + e.uz * t1 + e.nz * off, e.nx, e.nz, h === k - 1 && !toQ); }
+      }
+    }
+  }
   function inwardOk(ring, nx, nz, x, z) { return inRing(ring, x + nx * 0.8, z + nz * 0.8); }
 
   for (const p of ix.grass) {
@@ -622,27 +668,29 @@ export function createTreesLandscape(ctx) {
       const nx = (-(bz - az) / len) * sg, nz = ((bx - ax) / len) * sg;
       if (!inwardOk(ring, nx, nz, (ax + bx) / 2, (az + bz) / 2)) flip = -1;
     }
-    walkRing(ring, 3, (x, z) => pathClear(x, z, 0.35), (ax, az, bx, bz, nx0, nz0) => {
-      const nx = nx0 * flip, nz = nz0 * flip;
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    // The kerb runs where the lawn really ends: not across a street or a path, and not where the lawn
+    // of the next ring goes on outside this one. The fence only along the carriageways.
+    const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
+    const kerbHere = (x, z, nx, nz) => !(ctx.surface?.kerbDist(x, z) < 0.7) && pathClear(x, z, 0.12) &&   // (nearer, the street's own kerb is there: src/street-kerbs.js)
+      streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
+    const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
+    edgeRuns(ring, flip, kerbHere, 0.4, 0.075, (ax, az, bx, bz) => {
       beginGroup(KIND_LAND);
       // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
-      // not where the lawn runs up to the carriageway: the street's own kerb is there (src/street-kerbs.js)
-      if (!(ctx.surface?.kerbDist(mx, mz) < 0.7)) {
-        run(TPL.kerb, ax + nx * 0.075, az + nz * 0.075, bx + nx * 0.075, bz + nz * 0.075, 0.15, 0.12, 0, granRGB);
-        counts.kerbM += Math.hypot(bx - ax, bz - az);
-      }
-      // low black iron fence 0.45 m in, on the edges along the carriageways only (READ "low black
-      // iron fence at the edge"; 0.6 m high, posts every ~1.5 m ESTIMATE), never across a path
-      const fx0 = ax + nx * 0.45, fz0 = az + nz * 0.45, fx1 = bx + nx * 0.45, fz1 = bz + nz * 0.45;
-      if (!roadClear(mx, mz, 4) && !(ctx.surface?.kerbDist(fx0, fz0) < 0.2 || ctx.surface?.kerbDist(fx1, fz1) < 0.2) && pathClear(mx + nx * 0.45, mz + nz * 0.45, 0.9) && pathClear(fx0, fz0, 0.6) && pathClear(fx1, fz1, 0.6)) {
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.035, 0.035, 0.58, fenceRGB);
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.03, 0.03, 0.22, fenceRGB);
-        put(TPL.post, fx0, 0, fz0, Math.atan2(nx, nz), 0.05, 0.62, 0.05, fenceRGB);
-        put(TPL.post, (fx0 + fx1) / 2, 0, (fz0 + fz1) / 2, Math.atan2(nx, nz), 0.035, 0.6, 0.035, fenceRGB);
-        counts.fenceM += Math.hypot(bx - ax, bz - az);
-      }
-      endGroup(mx, 0.3, mz, Math.hypot(bx - ax, bz - az) / 2 + 0.5);
+      run(TPL.kerb, ax, az, bx, bz, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
+      const len = Math.hypot(bx - ax, bz - az); counts.kerbM += len;
+      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
+    });
+    // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
+    // every ~1.5 m ESTIMATE), a post at every end and corner
+    edgeRuns(ring, flip, fenceHere, 2, 0.45, (ax, az, bx, bz, nx, nz, last) => {
+      beginGroup(KIND_LAND);
+      const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 1.5));
+      run(TPL.kerb, ax, az, bx, bz, 0.035, 0.035, 0.58, fenceRGB); edging.push(0.6, ax, az, bx, bz);
+      run(TPL.kerb, ax, az, bx, bz, 0.03, 0.03, 0.22, fenceRGB);
+      for (let q = 0; q < k + (last ? 1 : 0); q++) { const t = q / k, w = q === 0 || q === k ? 0.05 : 0.035; put(TPL.post, ax + (bx - ax) * t, 0, az + (bz - az) * t, Math.atan2(nx, nz), w, 0.62, w, fenceRGB); }
+      counts.fenceM += len;
+      endGroup((ax + bx) / 2, 0.3, (az + bz) / 2, len / 2 + 0.5);
     });
   }
 
@@ -968,7 +1016,7 @@ export function createTreesLandscape(ctx) {
 
   return {
     mesh,
-    counts,
+    counts, edging,
     update(dt, ctx2) {
       const cam = ctx2.camera;
       camPos.setFromMatrixPosition(cam.matrixWorld);

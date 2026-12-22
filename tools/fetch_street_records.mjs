@@ -271,6 +271,8 @@ const surface = (() => {
   return createSurface({ ground, layout, net: buildRoadnet(net), collision: world });
 })();
 const LEAN = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]];   // places are stored in steps of a tenth of a metre
+// signal masts, posts and walk signals already stand (the road network has them)
+const signalPoles = (() => { const n = buildRoadnet(net); return [...n.headData.map((h) => ({ x: h[5], z: h[6] })), ...n.pedHeadData.map((h) => ({ x: h[1], z: h[2] })), ...n.bikeHeadData.map((h) => ({ x: h[1], z: h[2] }))]; })();
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
@@ -357,7 +359,7 @@ without(osmNodes, osmTrees, 4, (n, t) => {
 });
 const treeT = { track: 0.8, road: 0.5,   // the brick round a tree (0.75 m) stays out of the cycle track too
   drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 };
-const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT);
+const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT, [[signalPoles, 0.9]]);
 for (const t of trees) { let r = 1; while (r < 9.9 && collision.clearance(t.x, t.z, 0, 8, 10.5) > r) r += 0.3; t.room = Math.min(9.9, r); }
 trees.sort((a, b) => a.x - b.x || a.z - b.z);
 // the pit each stands in, by its place (the same rule the game uses)
@@ -371,7 +373,7 @@ const pits = clean('pits', without(trees, emptyPits, 1.5), treeT);
 const NUM = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const lampsCity = pts('boston-lights').map((p) => ({ x: p.x, z: p.z, src: 0, t: {} })), lampsOsm = osmOf('street_lamp').map((p) => ({ ...p, src: 2 }));
 const lampsRest = without(lampsCity, lampsOsm, 5, (c, o) => { c.t = o.t; });
-const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95]]);
+const lamps = clean('lamps', [...lampsCity, ...lampsRest], { road: 0.3, drive: 0.1, wall: 0.3, rail: 2.2, reach: 4.5, gap: 2.5, bridge: true }, [[trees, 0.95], [signalPoles, 0.6]]);
 const classes = [];
 for (const l of lamps) {
   const near = roads.near(l.x, l.z, street), rail = rails.near(l.x, l.z), r = near.s?.tag, mount = l.t.lamp_mount;
