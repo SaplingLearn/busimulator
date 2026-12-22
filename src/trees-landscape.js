@@ -47,7 +47,7 @@ export const TREES_LANDSCAPE = {
   gsuBlock: [-140, -35, -75, 0], // minX maxX minZ maxZ: GSU frontage, north side (brick-edged pits)
   westOfBridgeX: -285,  // Phase 2 (2019) trees west of the BU Bridge: young
   // Newbury St between Kenmore and Charlesgate West (its north side: low shrubs at the wall)
-  backOfBlock: { x: [1020, 1570], z: [195, 225] },
+  backOfBlock: { x: [1020, 1570], z: [195, 225], doors: [[1128.5, 206.8]] }, // doors: kept clear, 1.4 m round (531's service door)
 };
 
 const COL = {
@@ -762,7 +762,8 @@ export function createTreesLandscape(ctx) {
         const ok = new Uint8Array(k);
         for (let q = 0; q < k; q++) {
           const t = (q + 0.5) / k, x = ax + (bx - ax) * t + nx * OFF, z = az + (bz - az) * t + nz * OFF;
-          ok[q] = col2.isFree(x, z, 0.28) && pathClear(x, z, 0.3) && roadClear(x, z, 1.2) ? 1 : 0;
+          ok[q] = col2.isFree(x, z, 0.28) && pathClear(x, z, 0.3) && roadClear(x, z, 1.2)
+            && !L.backOfBlock.doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.4) ? 1 : 0;
         }
         const keep = ok.slice();
         for (let q = 0; q < k; q++) if (!ok[q]) for (let d = -1; d <= 1; d++) if (q + d >= 0 && q + d < k) keep[q + d] = 0;

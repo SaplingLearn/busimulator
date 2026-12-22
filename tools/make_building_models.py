@@ -1601,13 +1601,14 @@ def paint_cds_bands(cv, rng):
     # B_CDS_1: typical tower storey. One shading system over the whole tower: rust-coloured
     # diagonal louvres (painted aluminium, ~#9C4A2E) in front of the glass, so each block reads as
     # one rust-and-glass box with a diagonal grain; the slab edge is a thin, quiet line. The
-    # louvres repeat every 16 px both ways, so they run on unbroken across bays and storeys.
+    # louvres lean about 67 degrees (the architect's drawings) and repeat every 16 px along the
+    # wall and 32 up it, so they run on unbroken across bays and storeys.
     oy = B_CDS_1 * BAND_H
     rust, rust_lt, rust_dk = (178, 84, 46), (204, 112, 68), (118, 52, 32)
     paint_glass(cv, oy, 0, 2, TEX_W, 64, (120, 140, 152), (84, 100, 112), rng)
 
     def louvre(x, y):
-        d = (x + (y - oy)) % 16
+        d = (x + 0.5 * (y - oy)) % 16
         if d >= 8:
             if d < 9.5:
                 c = cv.texel(int(x * cv.sx), int(y * cv.sy))
@@ -1813,9 +1814,9 @@ WARREN_TRIM = (180, 173, 162)       # concrete trim ~#B4ADA2
 
 def paint_warren_bands(cv, rng):
     """Warren Towers as finished: warm tan brick, pale cream piers (modelled), terracotta accents,
-    light aluminium windows, dark glazing."""
+    copper-coloured metal round the windows (READ, 2026; the shade ESTIMATE), dark glazing."""
     brick, mortar = WARREN_BRICK, (218, 206, 186)
-    frame = (200, 200, 196)
+    frame = (172, 104, 68)
     glass_t, glass_b = (74, 86, 100), (38, 46, 58)
 
     # 1 tower long-face bay (3.2 m x one 2.85 m storey) between the pale precast ribs (modelled):
@@ -2127,9 +2128,9 @@ def paint_specific_bands(cv, rng):
         cv.rect(x0, oy + 15, x0 + 2, oy + 46, (46, 46, 46))
         cv.rect(x0, oy + 15, x0 + 0.5, oy + 46, (70, 70, 70))
     paint_reveal(cv, oy, 12, 8, 116, 46, 2.0)
-    paint_concrete(cv, oy, 0, 46, TEX_W, 58, (181, 174, 159))
-    cv.rect(0, oy + 46, TEX_W, oy + 46.5, (196, 190, 176), C_WALL)
-    cv.rect(0, oy + 58, TEX_W, oy + 64, (160, 156, 146), C_WALL)
+    paint_concrete(cv, oy, 0, 46, TEX_W, 58, (168, 164, 155))   # as grey as the piers beside it (#A8A49B)
+    cv.rect(0, oy + 46, TEX_W, oy + 46.5, (184, 180, 170), C_WALL)
+    cv.rect(0, oy + 58, TEX_W, oy + 64, (158, 154, 146), C_WALL)
     cv.shade(0, oy + 58, TEX_W, oy + 58.5, 0.8)
 
     # Sert's Law Tower: concrete grid, deep windows, coloured ventilation panels
@@ -2472,6 +2473,9 @@ FIXES_LIGHTS_GLAZED = {
     # B_MODERN: fascia rows 0-13, ribbon window 13-44, sill and brick spandrel 44-64; mullions every 32 px (2 wide)
     B_MODERN: ((2, 14, 32, 44), (34, 14, 64, 44), (66, 14, 96, 44), (98, 14, 128, 44)),
 }
+# Single windows that registered none either, so that generic concrete and limestone buildings stayed
+# dark at night. For the lights alone: registered, they would get modelled sills and heads as well.
+LIT_ONLY = {B_CONCRETE: [(22, 15, 106, 46)], B_CONCRETE_GROUND: [(18, 8, 110, 64)], B_LIME_GROUND: [(44, 12, 84, 56)]}
 
 
 def fixes_lights_register_glazed():
@@ -3615,7 +3619,7 @@ def lit_rects(band):
     good deal further (the head of an arch, a transom). One rectangle per window, whatever bars cross
     it: the shader leaves painted bars and the wall round an arch dark near by, and a distant pane is
     dimmed to the light of the WINDOWS rectangle (src/citylights-windows.js, litShare)."""
-    rects, glass = WINDOWS.get(band), GLAZING.get(band)
+    rects, glass = WINDOWS.get(band) or LIT_ONLY.get(band), GLAZING.get(band)
     if not rects or not glass:
         return rects
     if len(glass) > len(rects):
@@ -18928,6 +18932,7 @@ LIT_SKIP_SCHEDULE = (15.0, 24.5)
 LIT_OUT = 0.006          # m: a lit pane stands this far off the surface it lights
 LIT_SEARCH = 0.45        # m: how far behind a lit quad its surface may be
 LIT_PLAIN, LIT_LOOSE = 254, 255   # `band` of a lit quad on glass without paint, and of one that is no window (a sign, a lamp)
+LIT_LAMP = 0.57                   # metres: a lit quad smaller than this both ways is a lamp, not a window (LAMP_SIZE in src/citylights-windows.js)
 
 
 def lit_surfaces(mesh, near):
@@ -18936,7 +18941,7 @@ def lit_surfaces(mesh, near):
     cells = {}
     for mat, p in mesh.prims.items():
         pos, nrm, uv, idx = p.pos, p.nrm, p.uv, p.idx
-        board = any(word in mat for word in ("panel", "sign", "board"))
+        board = any(word in mat for word in ("panel", "sign", "board", "deck_core"))
         for t in range(0, len(idx), 3):
             i, j, k = idx[t], idx[t + 1], idx[t + 2]
             nx, ny, nz = nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]
@@ -19000,7 +19005,7 @@ def settle_lit(recs, mesh):
         w, h = math.hypot(ux, uz), abs(vy)
         done = [(x0, y0, z0), (ux, uy, uz), (vx, vy, vz), on, off, mi, own, LIT_LOOSE, 0.0, 0.0, 0.0, 0.0]
         out.append(done)
-        if min(w, h) < 0.2 or max(w, h) < 0.6 or abs(uy) > 0.02 or abs(vx) + abs(vz) > 0.02:
+        if min(w, h) < 0.2 or max(w, h) < LIT_LAMP or abs(uy) > 0.02 or abs(vx) + abs(vz) > 0.02:
             continue
         up = 1.0 if vy > 0 else -1.0
         nx, nz = -uz / w * up, ux / w * up           # out of the wall: U x V
