@@ -6,7 +6,7 @@ for the rest. A flat is cut out of its rectangle by rule: see _flat().
 import math
 
 from . import _checks, _facade, _house, _rows_data, _sets
-from ._builder import PlanError
+from ._builder import PlanError, area
 from ._dress import Dress
 
 G = 0.12
@@ -26,6 +26,12 @@ def _clear(b, r, d=0.33):
     nu, nv = max(1, round((u1 - u0) / 0.7)), max(1, round((v1 - v0) / 0.7))
     line = [(u0 + (u1 - u0) * i / nu, v) for i in range(nu + 1) for v in (v0, v1)] + [(u, v0 + (v1 - v0) * i / nv) for i in range(nv + 1) for u in (u0, u1)]
     return all(_facade._inside(ring, p) for p in line) and all(min(_checks.seg_dist(p, *line_) for line_ in zip(ring, ring[1:] + ring[:1])) > d - 0.02 for p in line)
+
+
+class Plot:
+    """Ground that is kept for a house of its own."""
+    def __init__(self, rect):
+        self.rect = rect
 
 
 class Part:
@@ -80,6 +86,44 @@ class Part:
             if best:
                 self.u0, self.v0, self.u1, self.v1 = best
                 self.size()
+
+
+def follow(b, rect, others, sides=(1, 3, 0, 2), reach=4.4):
+    """A room's outline whose outer walls run along the building's own, where that stands askew or a little further out
+    than the rectangle. None: the rectangle does as well. others: rectangles that stay clear."""
+    r = list(rect)
+    for side in sides:
+        t = list(r)
+        for _ in range(round(reach / 0.2)):
+            t[side] += 0.2 * (-1 if side < 2 else 1)
+            if any(t[0] < q[2] + G - 0.01 and t[2] > q[0] - G + 0.01 and t[1] < q[3] + G - 0.01 and t[3] > q[1] - G + 0.01 for q in others):
+                t[side] -= 0.2 * (-1 if side < 2 else 1)
+                break
+        ends = [(t[side], r[1]), (t[side], r[3])] if side % 2 == 0 else [(r[0], t[side]), (r[2], t[side])]
+        if not all(_facade._inside(b.outline, p) for p in ends):     # it gets as far as the outer wall
+            r = t
+    ring = b.inset(0.33)
+    for axis, at, sign in ((0, r[0], 1), (0, r[2], -1), (1, r[1], 1), (1, r[3], -1)):
+        out = []
+        for i in range(len(ring)):
+            p, q = ring[i - 1], ring[i]
+            dp, dq = (p[axis] - at) * sign, (q[axis] - at) * sign
+            if (dp < 0) != (dq < 0):
+                t = dp / (dp - dq)
+                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+            if dq >= 0:
+                out.append(q)
+        ring = out
+    ring = [p for i, p in enumerate(ring) if math.dist(p, ring[i - 1]) > 0.02]
+    ring = [p for i, p in enumerate(ring) if abs((p[0] - ring[i - 1][0]) * (ring[(i + 1) % len(ring)][1] - p[1]) - (p[1] - ring[i - 1][1]) * (ring[(i + 1) % len(ring)][0] - p[0])) > 0.01]
+    n = len(ring)
+    if n < 4 or abs(area(ring)) < 1.03 * (rect[2] - rect[0]) * (rect[3] - rect[1]) or min(math.dist(ring[i - 1], ring[i]) for i in range(n)) < 0.3:
+        return None
+    for i in range(n):                                      # no neck, no spike
+        for j in range(n):
+            if j not in (i, (i + 1) % n) and _checks.seg_dist(ring[j], ring[i], ring[(i + 1) % n]) < 0.5:
+                return None
+    return ring
 
 
 def shared(a, b, reach=0.45):
@@ -172,14 +216,14 @@ def build(I, b, s, floors, cellar):
     cores = [p for p in parts if p.kind == "core"]
     rest = [p for p in parts if p.kind not in ("house", "spare")]
     B = Block(I, b, s, fin, rng, floors)
+    B.parts = [p for p in parts if p.kind != "spare"]
     entries = [(p, d) for p in lob + cores for d in b.doors if d.i not in used and p.u0 - 0.2 < d.u < p.u1 + 0.2 and p.v0 - 2.2 < d.v < p.v0 + 0.3]
     taken = {d.i for _, d in entries} | used
     if not b.doors:
         u = _rows_data.FRONTS[b.ref][1]
         entries = [(next(p for p in lob if p.u0 <= u <= p.u1), None)]
-    for c in cores:
-        B.core(c, [p for p in rest if p is not c], [(p, d) for p, d in entries])
     # a door without a hall of its own: a house in that part of the front, where there is room for one
+    later = []
     for d in b.doors:
         if d.i in taken:
             continue
@@ -189,21 +233,29 @@ def build(I, b, s, floors, cellar):
         if any(p.u0 - 0.2 < d.u < p.u1 + 0.2 and p.v0 < 3 for p in parts) or w < 5.0:
             continue
         lim = (lo + 0.1 if lo is not None else None, hi - 0.1 if hi is not None else None)
-        own(d, floors, cellar, lim, f"house {d.i + 1} ", odd)
+        later.append((d, floors, cellar, lim, f"house {d.i + 1} ", odd))
+        B.parts.append(Plot((lo or 0.0, -1.0, hi if hi is not None else b.W, b.D)))
         lines = [lim[1], None]
+    for c in cores:
+        B.core(c, [p for p in rest if p is not c], [(p, d) for p, d in entries])
+    for a in later:
+        own(*a)
     B.dress()
 
 
 class Block:
     def __init__(self, I, b, s, fin, rng, floors):
         self.I, self.b, self.s, self.fin, self.rng, self.floors = I, b, s, fin, rng, floors
-        self.jobs, self.names, self.seen, self.done = [], {}, set(), set()
+        self.jobs, self.names, self.seen, self.done, self.part = [], {}, set(), set(), None
 
     def room(self, k, label, finish, rect, what, *a, poly=None, always=False, **kw):
         n = self.names[label, k] = self.names.get((label, k), 0) + 1
         o = self.fin.room(finish, k)
         if always or not self._lit(rect, k):
             o["lamps"] = "always"
+        if self.part and not poly:                          # a room of a flat, at the outer side of the flat
+            out = [i for i in (1, 3, 0, 2) if abs(rect[i] - self.part.rect[i]) < 0.02]
+            poly = follow(self.b, rect, [x.rect for x in self.I.rooms if x.k == k] + [x.rect for x in self.parts if x is not self.part], out)
         r = self.I.room(f"{label} {k}" + ("" if n == 1 else f" ({n})"), k, **(dict(poly=poly) if poly else dict(rect=rect)), **o)
         self.jobs.append((r, what, a, kw))
         return r
@@ -328,7 +380,9 @@ class Block:
                 self.offices(k, p, r, w)
                 n += 1
             else:
+                self.part = p
                 self.flat(k, p, r, w)
+                self.part = None
                 n += 1
 
     # ---- a flat, a run of offices ---------------------------------------------------------------------
@@ -344,10 +398,12 @@ class Block:
             lo, hi = (p.u0, p.u1) if side in ("front", "back") else (p.v0, p.v1)
             c = (hi - lo - (n - 1) * G) / n
             s, t = lo + i * (c + G), lo + i * (c + G) + c
-            q = (s, p.v0, t, p.v1) if side in ("front", "back") else (p.u0, s, p.u1, t)
+            cell = lambda s, t: (s, p.v0, t, p.v1) if side in ("front", "back") else (p.u0, s, p.u1, t)
+            q = cell(s, t)
+            near = [x.rect for x in self.I.rooms if x.k == k] + [x.rect for x in self.parts if x is not p] + [cell(lo + j * (c + G), lo + j * (c + G) + c) for j in range(n) if j != i]
             label, finish, what, args = ("classroom", "best", S.classroom, ()) if big > 44 and k < 2 else ("seminar room", "best", S.seminar, ()) if big > 24 and self.rng.random() < 0.4 else \
                 ("reading room", "best", S.library, ()) if big > 26 and self.rng.random() < 0.3 else ("office", "room", S.office, (1 if big < 15 else 2 if big < 24 else 4,))
-            m = self.room(k, label, finish, q, what, *args)
+            m = self.room(k, label, finish, q, what, *args, poly=follow(self.b, q, near))
             self.join(r, m, (side, max(a, s), min(b, t)))
 
     def flat(self, k, p, r, wall):
