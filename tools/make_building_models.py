@@ -4921,14 +4921,29 @@ def chapel_box(mesh, mat, F, u0, u1, v0, v1, h0, h1, top=True):
     return ring
 
 
+CHAPEL_HAUNCH = math.radians(55)   # a four-centred arch: how far round the haunch arc runs
+
+
+def chapel_arch_rise(half, rise, d, t=0.0):
+    """Height over the springing of a pointed arch's curve at distance d from its axis, the curve
+    moved out by t along its normal. Two centres where the rise is at least the half width; four
+    centres (a tight haunch and a flat upper arc that meets its twin in a point) where it is less:
+    the two-centred curve would dip at the crown there."""
+    if rise >= half:
+        cc = (rise * rise - half * half) / (2.0 * half)
+        return math.sqrt(max(0.0, (half + cc + t) ** 2 - (d + cc) ** 2))
+    r1 = 0.35 * half
+    ux, uy = math.cos(CHAPEL_HAUNCH), math.sin(CHAPEL_HAUNCH)
+    k = ((half - r1) ** 2 + rise * rise - r1 * r1) / (2.0 * (r1 + (half - r1) * ux - rise * uy))
+    if d >= half - r1 + (r1 + t) * ux:
+        return math.sqrt(max(0.0, (r1 + t) ** 2 - (d - half + r1) ** 2))
+    return math.sqrt(max(0.0, (r1 + k + t) ** 2 - (d - half + r1 + k * ux) ** 2)) - k * uy
+
+
 def chapel_arch_y(o, s):
-    """Height of the intrados of pointed arch o = (centre, half width, spring, rise) at s. A rise
-    below the half width gives a drop (four-centred looking) arch, still pointed at the crown."""
+    """Height of the intrados of pointed arch o = (centre, half width, spring, rise) at s."""
     c, half, ys, rise = o
-    cc = (rise * rise - half * half) / (2.0 * half)
-    R = half + cc
-    d = min(abs(s - c), half)
-    return ys + math.sqrt(max(0.0, R * R - (d + cc) ** 2))
+    return ys + chapel_arch_rise(half, rise, min(abs(s - c), half))
 
 
 def chapel_arch_breaks(o, k=6):
@@ -5085,7 +5100,8 @@ def lma_pointed(top, spring, bottom, half):
 
 
 def lma_arch_levels(top, spring, k=7):
-    return [spring + (top - spring) * (1 - math.cos(math.pi / 2 * i / k)) for i in range(k + 1)]
+    """Heights at which an arch curve is cut: closest together near the crown, where it bends most."""
+    return [spring + (top - spring) * math.sin(math.pi / 2 * i / k) for i in range(k + 1)]
 
 
 def lma_pierced(mesh, mat, F, d, s0, s1, y0, y1, holes, want=None, uv=None, k=7):
@@ -5645,9 +5661,8 @@ def chapel_hood(mesh, mat, pt, out3, o, t, proud, stop=0.3, y_stop=0.18):
     """A hood mould over the pointed arch o (chapel_arch_y form) on the plane pt(s, h): a band t
     wide following the extrados, `proud` off the wall, ending in short horizontal label stops."""
     c, half, ys, rise = o
-    R = half + (rise * rise - half * half) / (2 * half)
-    cc = R - half
-    oo = (c, half + t, ys, math.sqrt(max(0.0, (R + t) ** 2 - cc * cc)))
+    oo = (c, half + t, ys, rise)
+    yout = lambda s: ys + chapel_arch_rise(half, rise, min(abs(s - c), half + t), t)
     off = lambda p, k=proud: (p[0] + out3[0] * k, p[1], p[2] + out3[2] * k)
     br = chapel_arch_breaks(oo)
     yin = lambda s: chapel_arch_y(o, s) if abs(s - c) < half else ys
@@ -5655,7 +5670,7 @@ def chapel_hood(mesh, mat, pt, out3, o, t, proud, stop=0.3, y_stop=0.18):
         if sb - sa < 1e-4:
             continue
         a0, b0 = (sa, yin(sa)), (sb, yin(sb))
-        a1, b1 = (sa, chapel_arch_y(oo, sa)), (sb, chapel_arch_y(oo, sb))
+        a1, b1 = (sa, yout(sa)), (sb, yout(sb))
         chapel_face(mesh, mat, [off(pt(*a0)), off(pt(*b0)), off(pt(*b1)), off(pt(*a1))], out3)
         chapel_face(mesh, mat, [pt(*a1), pt(*b1), off(pt(*b1)), off(pt(*a1))], (out3[0], 1.0, out3[2]))
         chapel_face(mesh, mat, [pt(*a0), pt(*b0), off(pt(*b0)), off(pt(*a0))], (out3[0], -1.0, out3[2]))
@@ -5980,10 +5995,12 @@ def cas_arcade_recess(mesh, ctx, v, e, nb, y0, y1, floor):
     vb, vt = band_v(B_CAS_2)
     h = lambda r: y1 - (y1 - y0) * r / 64.0
     uv = lambda s_, y: (s_ / bw, vb + (vt - vb) * (y - y0) / (y1 - y0))
-    top, spr = h(9), h(32)
-    hw = lma_pointed(top, spr, CAS_SILL, 30 / 128 * bw)
+    # a little outside the painted curve, so that its straight chords leave no dark crescent
+    top, spr = h(8.4), h(32)
+    hw = lma_pointed(top, spr, CAS_SILL, 31.5 / 128 * bw)
     holes = [((m + 0.5) * bw, CAS_SILL, spr, top, hw) for m in range(nb)]
-    lma_pierced(mesh, "facade_0", F, 0.0, 0.0, L, y0, y1, holes, uv=uv, k=4)
+    mesh.wall("cas_trim", a, bb, y0, CAS_SILL)   # below the sills: the painted arch runs on to the ground
+    lma_pierced(mesh, "facade_0", F, 0.0, 0.0, L, CAS_SILL, y1, holes, uv=uv, k=4)
     D = CAS_RECESS
     a2 = (a[0] - nrm[0] * D, a[1] - nrm[1] * D)
     b2 = (bb[0] - nrm[0] * D, bb[1] - nrm[1] * D)
@@ -9331,7 +9348,10 @@ def _face_toward(mesh, mat, pts, want, uvs=None):
         nx += (y1 - y2) * (z1 + z2)
         ny += (z1 - z2) * (x1 + x2)
         nz += (x1 - x2) * (y1 + y2)
-    mesh.face(mat, pts if nx * want[0] + ny * want[1] + nz * want[2] >= 0 else pts[::-1], uvs)
+    if nx * want[0] + ny * want[1] + nz * want[2] < 0:
+        pts = pts[::-1]
+        uvs = uvs[::-1] if uvs else None
+    mesh.face(mat, pts, uvs)
 
 
 def _clip_half(poly, nrm, origin, d):
