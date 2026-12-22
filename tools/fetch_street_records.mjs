@@ -266,6 +266,9 @@ for (const c of buildRoadnet(net).crossings) if (!c.rail) lanes.add([c.a[0], c.a
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
+// outlines too: a few buildings (decks over the tracks) do not stop the player
+const outlines = readJson('public/data/building-footprints.json').map((f) => { const rings = f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))), xs = rings[0].filter((_, i) => !(i & 1)), zs = rings[0].filter((_, i) => i & 1); return { rings, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
+const inOutline = (x, z) => outlines.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inPoly(o.rings, x, z));
 const inPoly = (poly, x, z) => poly.reduce((c, r) => c !== inRing(r, x, z), false);
 /** why nothing can stand at (x, z), or null. T = { road, drive, wall, rail } clearances in m */
 function trouble(x, z, T) {
@@ -274,6 +277,7 @@ function trouble(x, z, T) {
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
   const lane = lanes.near(x, z);
   if (lane.d < 0.2) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
+  if (inOutline(x, z)) return 'in a building';
   if (!collision.isFree(x, z, T.wall)) {
     if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
     return 'in a building';

@@ -67,7 +67,7 @@ function build(look, near) {
     } else {
       s.lathe([[T.r, T.y0 + 0.08], [T.r * 0.45, T.y0 + 0.5], [0.04, A.y]], 5, L.color, 0, z);
     }
-    if (L.top > H + 0.02) s.lathe(near ? [[0.05, H], [0.075, H + 0.06], [0.03, H + 0.12], [0.05, H + 0.2], [0, L.top]] : [[0.06, H], [0, L.top]], near ? 6 : 4, L.color);
+    if (look === 'avenue') s.lathe(near ? [[0.05, H], [0.075, H + 0.06], [0.03, H + 0.12], [0.05, H + 0.2], [0, L.top]] : [[0.06, H], [0, L.top]], near ? 6 : 4, L.color);
   } else if (look === 'acorn') {
     // the leafy cup and the pointed cap; the globe itself is the lens of citylights.js
     s.lathe(near ? [[0.085, T.y0 - 0.12], [0.16, T.y0 - 0.02], [0.17, T.y0 + 0.08], [0.13, T.y0 + 0.1]] : [[0.08, T.y0 - 0.1], [0.16, T.y0 + 0.08]], near ? 8 : 4, L.color);
