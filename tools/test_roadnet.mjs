@@ -22,14 +22,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRoadnet } from '../src/roadnet.js';
 import { createSignals, RAIL } from '../src/signals.js';
-import { buildCollision } from '../src/collision.js';
+import { applyStreetRecords } from '../src/street-records.js';
+import { buildCollision, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 // Known faults of parts that another crew owns; lower these when they are fixed, never raise them.
-const TREES_IN_ROAD = 3, LAMPS_IN_ROAD = 0;
+const TREES_IN_ROAD = 0, LAMPS_IN_ROAD = 0;
 let failures = 0;
 function check(ok, label, detail = '') {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `  (${detail})` : ''}`);
@@ -429,12 +430,12 @@ console.log('\n10. kerbside parking and the widened carriageways (tools/patch_gr
 
 console.log('\n11. on the streets as drawn');
 {
-  const { createSurface } = await import('../src/surface.js');
-  const { createStreetShape } = await import('../src/street-shape.js');
+  const { createStreetShape, drawnSurface } = await import('../src/street-shape.js');
   const { TYPES } = await import('../src/traffic-sim.js');
-  const ground = readJson('public/data/ground.json'), layout = buildTransitLayout(ground), o = {}, hyp = Math.hypot;
+  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson('public/data/street-records.json')), layout = buildTransitLayout(ground), o = {}, hyp = Math.hypot;   // trees and lamps where the game has them
   const col = buildCollision({ models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
-  const G = createStreetShape(ground, createSurface({ ground, layout, net: null, collision: col }));
+  col.setBounds(ground.bounds);
+  const G = createStreetShape(ground, drawnSurface({ ground, layout, read: (f) => readJson(`public/data/${f}`), segments: fs.readFileSync(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH)) }));
   const where = (x, z) => `${x.toFixed(1)},${z.toFixed(1)}`;
   const seg = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez, t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / L2)) : 0; return hyp(a[0] + ex * t - x, a[1] + ez * t - z); };
   // a. poles
@@ -468,7 +469,7 @@ console.log('\n11. on the streets as drawn');
     }
     check(!many.length && !bent.length, 'an approach has one mast, all its heads along one arm', `${by.size} approaches with an arm; ${show([...many, ...bent])}`);
     const lost = sig.list.filter((s) => !sig.heads.some((h) => h.signal === s.id)).map((s) => where(s.x, s.z));
-    check(lost.length <= 3, 'signals have their heads (three junctions at the east edge of the map have no sidewalk to stand on)', show(lost));
+    check(!lost.length, 'every signal has heads', show(lost));
   }
   // b. crosswalks and pads
   {
@@ -541,6 +542,25 @@ console.log('\n11. on the streets as drawn');
       if (c < 0.8) n++; } return n > 0; });
     check(!deck.length, 'no paint of a road below a deck on it', show(deck.map(([, p]) => where(p[0], p[1]))));
   }
+  // d2. arrows, words, bicycles, green paint, stalls (src/road-marks.js)
+  {
+    const { GLYPHS } = await import('../src/road-marks.js'), { glyph } = await import('../src/road-glyphs.js'), off = [], over = [], fld = [], twice = [];
+    const track = (x, z) => tracks.some(([a, b]) => seg(x, z, a, b) < 1.1), M = net.marks;
+    M.glyphs.forEach(([k, x, z, ux, uz], i) => {
+      const g = glyph(GLYPHS[k]);
+      for (const [r, f] of [[-g.w / 2, 0], [g.w / 2, 0], [-g.w / 2, g.h], [g.w / 2, g.h]]) {
+        const px = x - uz * r + ux * f, pz = z + ux * r + uz * f;
+        if (G.layer(px, pz) === null && !track(px, pz)) { off.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
+        if (net.crosswalks.some((c) => c.style !== 'none' && seg(px, pz, c.a, c.b) < c.width / 2 - 0.1)) { over.push(`${GLYPHS[k]} at ${where(x, z)}`); break; }
+      }
+      if (GLYPHS[k] !== 'tooth') for (let j = 0; j < i; j++) { const q = M.glyphs[j]; if (hyp(q[1] - x, q[2] - z) < 0.8 && GLYPHS[q[0]] !== 'tooth') twice.push(`${GLYPHS[k]} on ${GLYPHS[q[0]]} at ${where(x, z)}`); }
+    });
+    for (const [c, ...p] of M.fields) { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } x /= p.length / 2; z /= p.length / 2; if (!G.street(x, z) && !track(x, z) && G.at(x, z) !== 'drive') fld.push(`${c} at ${where(x, z)}`); }
+    check(M.glyphs.length > 600 && !off.length, 'arrows, words and bicycles lie wholly on the road or a track', `${M.glyphs.length}; ${show(off)}`);
+    check(!over.length, 'none of them on a crosswalk', show(over));
+    check(!twice.length, 'none on another', show(twice));
+    check(fld.length <= M.fields.length * 0.02, 'green paint, stalls and old paint lie on the road or a track', `${M.fields.length}; ${show(fld)}`);
+  }
   // e. parked cars: every slot of every strip, for the widest and the longest car parked there
   {
     const bad2 = []; let n = 0;
@@ -556,8 +576,8 @@ console.log('\n11. on the streets as drawn');
   {
     let trees = 0; for (let i = 0; i < ground.trees.length; i += 2) if (G.clear(ground.trees[i], ground.trees[i + 1]) < -0.5) trees++;
     check(trees <= TREES_IN_ROAD, 'no tree more than 0.5 m inside a carriageway', `${trees} (the known ones: AUDIT.md A16, crew records)`);
-    const { placeLamps, lampSunk } = await import('../src/citylights-place.js'), { LAMPS: LAMP_RULES } = await import('../src/citylights.js');
-    const { lamps } = placeLamps(ground, readJson('public/data/building-footprints.json'), { ...LAMP_RULES, sunk: lampSunk(G.S) }); // the rule the game uses
+    const { placeCityLamps } = await import('../src/citylights.js');
+    const { placed: lamps } = placeCityLamps(ground, readJson('public/data/building-footprints.json'), net, G.S);
     const wrong = lamps.filter((l) => G.clear(l.x, l.z) < -0.3).map((l) => where(l.x, l.z));
     check(lamps.length > 300 && wrong.length <= LAMPS_IN_ROAD, 'no street lamp in a carriageway', `${lamps.length} lamps, ${wrong.length} in a road; ${show(wrong, 3)}`);
     const THREE = await import('three'), { createTreesLandscape } = await import('../src/trees-landscape.js'), info = console.info; console.info = () => {};

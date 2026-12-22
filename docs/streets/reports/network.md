@@ -59,8 +59,8 @@ the fresh pair of eyes with scores, were **not done**. Busiest view: 479,000 tri
 
 ## Left
 
-- Ten approaches at the east edge of the map have no head: no sidewalk is drawn there to stand on. Two
-  signals there have none at all. Five cyclist signals found no place.
+- (Corrected: the ten approaches at the east edge had no head because the bake lacked
+  `collision.setBounds`, not for want of a sidewalk. Fixed; see `network-state.md`.)
 - Four junctions that the city lists as signalled are still without (`poles_signs.md` section 3), and the
   three signals without a city record are still there. Changing them changes the traffic; not my list.
 - Crossings without a mapped crossing and without a signal are bare now. Only four of the crossings mapped

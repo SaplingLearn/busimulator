@@ -28,9 +28,19 @@ const KIND = 'street-close';
  *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
  *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
  */
+export const streetNight = { value: 0 }; // clock.night, for what answers headlights
 export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'street';
+  // sign sheeting shows 0.3 of its own colour after dark, as src/street-signs.js SIGN_SHINE does for the far shapes
+  const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1);
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uStreetNight = streetNight;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying float vSheeting;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSheeting = abs(streetKind.x - ${sheeting}) < 0.5 ? 1.0 : 0.0;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uStreetNight;\nvarying float vSheeting;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vSheeting * uStreetNight * 0.3 * diffuseColor.rgb;');
+  };
   return m;
 }
 
@@ -103,7 +113,7 @@ export async function createStreets(ctx) {
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
     tier,
-    update(dt, camera) { tier.update(dt, camera, bands?.[KIND].far ?? far); },
+    update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats(),
   };
 }
