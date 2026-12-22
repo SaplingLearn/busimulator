@@ -75,7 +75,7 @@ export function createLight(b, kit) {
     m.area = 2 * a + wall;
     m.rho = Math.min(0.8, (a * r.albedo[0] + wall * r.albedo[1] + a * r.albedo[2]) / m.area * 0.92);
     m.flux = [0, 0, 0];
-    for (const p of m.ports) if (p.from < 0) m.flux[0] += p.area * p.share * SKY * 0.55;
+    for (const p of m.ports) if (p.from < 0) m.flux[0] += p.area * p.share * SKY * 0.75;
     for (const l of m.lamps) m.flux[r.always ? 2 : 1] += l[3] * 4 * Math.PI * 0.75;
   }
   for (let k = 0; k < 10; k++) for (const m of rooms) {

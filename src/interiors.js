@@ -48,11 +48,11 @@ const DOOR_AT = 1.2;              // the same for the doors inside
 const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
-const SLAB = 0.05;                // m of depth, about, into which the inside is squeezed behind an open door
-const DAY_GAIN = 1.75;            // what the eye makes of a room by day, against the light outdoors
-const LAMP_GAIN = 3.1;            // and of a room lit by lamps
+const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
+const DAY_GAIN = 1.95;            // what the eye makes of a room by day, against the light outdoors
+const LAMP_GAIN = 3.5;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffdcb0;
-const LAMP_DAY = 0.75;            // lamps that burn all day look weaker by day
+const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
 // --------------------------------------------------------------------------------------------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -100,6 +100,22 @@ export function createInteriors(ctx, target) {
   const marks = new THREE.Scene();
   marks.matrixWorldAutoUpdate = false;
   marks.add(mark);
+  // Behind the inside: a plain dim colour everywhere but in the holes to the outdoors, so that hair cracks
+  // between faces do not sparkle with sky.
+  const holes = new THREE.Mesh(new THREE.BufferGeometry(), mark.material);
+  const HOLES = 96;
+  holes.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(HOLES * 12), 3));
+  holes.geometry.setIndex(Array.from({ length: HOLES * 6 }, (_, i) => Math.floor(i / 6) * 4 + [0, 1, 2, 0, 2, 3][i % 6]));
+  const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    uniforms: { c: { value: new THREE.Color() } }, depthTest: true, depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.9999999, 1.0); }', fragmentShader: 'uniform vec3 c; void main() { gl_FragColor = vec4(c, 1.0); }',
+  }));
+  wall.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  wall.renderOrder = 1;
+  for (const m of [holes, wall]) { m.frustumCulled = false; m.matrixAutoUpdate = false; }
+  const behind = new THREE.Scene();
+  behind.matrixWorldAutoUpdate = false;
+  behind.add(holes, wall);
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const NONE = [];
 
@@ -449,6 +465,22 @@ export function createInteriors(ctx, target) {
     if (mode === 'inside') target().viewport.copy(port);
   }
 
+  function backdrop(I) {
+    const a = holes.geometry.attributes.position;
+    let k = 0;
+    for (const o of I.data.ports) {
+      if (o.b >= 0 || o.kind === 'shut' || !I.seen[o.a].on || k >= HOLES || o.door && o.door.open <= 0 && !o.door.clear) continue;
+      [[o.pb[0], o.y0], [o.pb[1], o.y0], [o.pb[1], o.y1], [o.pb[0], o.y1]].forEach(([q, y], i) => a.setXYZ(k * 4 + i, q[0], y, q[1]));
+      k++;
+    }
+    a.needsUpdate = true;
+    holes.visible = k > 0;
+    holes.geometry.setDrawRange(0, k * 6);
+    holes.matrixWorld.copy(I.matrix);
+    const U = uniforms, r = typeof gate === 'number' ? gate : gate.a, always = I.data.rooms[r].always, m = I.light.rooms[r].bounce;
+    wall.material.uniforms.c.value.copy(U.uDay.value).multiplyScalar(m[0]).add(tmp.copy(always ? U.uAlw.value : U.uEve.value).multiplyScalar(m[always ? 2 : 1])).multiplyScalar(0.35 / Math.PI);
+  }
+
   const v = [0, 1, 2, 3].map(() => new THREE.Vector3()), n = new THREE.Vector3(), q = new THREE.Vector3(), m4 = new THREE.Matrix4();
   /** Just after it. */
   function render() {
@@ -469,6 +501,9 @@ export function createInteriors(ctx, target) {
     if (with_) { lightPlayer(I); inner.children.push(body); }
     if (mode === 'inside') {
       renderer.setRenderTarget(into);
+      renderer.clearDepth();
+      backdrop(I);
+      renderer.render(behind, eye);
       renderer.clearDepth();
       renderer.render(inner, eye);
     } else {
