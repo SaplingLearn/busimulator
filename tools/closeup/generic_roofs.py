@@ -184,7 +184,8 @@ def way_in(mesh, ctx, w, u, y=.14, depth=.2, reveal="trim_stone", floor="blk_gra
 
 def hall_light(ctx, w, u, y, off, width=.91, leaves=1, style="panel6", transom=0.0, fan=False, side=0.0, height=2.13, jamb=.055, o=.036, **_):
     """The hall's lamp behind the glass of a K.door() with the same measures, from dusk until `off` (on
-    glow()'s axis): its leaves' panes, transom, sidelights, or a fanlight in upright strips."""
+    glow()'s axis): its leaves' panes, transom, sidelights, or a fanlight in upright strips. In pieces
+    under G.LIT_LAMP: a larger pane is taken for a window and set back on the wall behind the door."""
     W, top = width * leaves + (.006 if leaves > 1 else 0), y + height
     panes = []
     st, rows = K.LEAVES[style]
@@ -200,14 +201,18 @@ def hall_light(ctx, w, u, y, off, width=.91, leaves=1, style="panel6", transom=0
         a = u - W / 2 - jamb - side if s < 0 else u + W / 2 + jamb
         g0 = .72 if style not in ("alum", "entrance", "glazed", "french") else .2
         panes.append(K.Rect(a + .01, a + side - .01, y + g0 + .02, top - .01))
-    if fan:
-        q = W / 2 + jamb - .07
-        for i in range(6):
-            a, c = -q + i * q / 3, -q + (i + 1) * q / 3
-            panes.append(K.Rect(u + a, u + c, top + jamb + .05, top + jamb + math.sqrt(max(.01, q * q - max(a * a, c * c))) - .01))
+    if fan:                                        # strips that end behind the rim, which is .05 wide
+        q, z = W / 2 + jamb - .05, W / 2 + jamb - .008
+        xs = [q * math.sqrt(i / 5) for i in range(6)]
+        for a, c in zip(xs, xs[1:]):
+            y1 = top + jamb + math.sqrt(z * z - c * c)
+            panes += [K.Rect(u + a, u + c, top + jamb + .02, y1), K.Rect(u - c, u - a, top + jamb + .02, y1)]
     for r in panes:
         if r.h > .04:
-            K.glow(ctx, w, r, o=o - .010, mat="lit_soft", on=16.2, off=off)
+            n, k, z = math.ceil(r.w / .55), math.ceil(r.h / .55), o - .008 + (.012 if fan and r.y0 > top else 0)
+            for i in range(n * k):
+                x, h = r.u0 + r.w * (i % n) / n, r.y0 + r.h * (i // n) / k
+                K.glow(ctx, w, K.Rect(x, x + r.w / n, h, h + r.h / k), o=z, mat="lit_soft", on=16.2, off=off)
 
 
 def door_step(mesh, w, u0, u1, y=.14, out=.45):
@@ -426,7 +431,7 @@ def tops(mesh, b, ctx, vols):
             kinds.setdefault((round(e["top"], 2), round(e["ch"], 2), e["lip"], e["trim"], e["cornice"], crown), []).append(e)
         for (top, *_, crown), group in kinds.items():
             effort = (2 if top < 9 else 1 if top < 26 else 0) if crown else 1 if top < 9 else 0
-            edge_work(mesh.close, group, b, effort, crown, joint=1.5 if top < 26 else 0)
+            edge_work(mesh.close, group, b, effort, crown, joint=0 if top >= 26 else 1.5 if crown else 2.4)
         drains(mesh, b, ctx, vols, left)
     for v in vols:
         for h in getattr(v, "bulkheads", ()):
@@ -954,6 +959,7 @@ def beacon_838(mesh, b, ctx, vols):
         w.box(m, "kit_steel", u - .015, u + .015, y_sign - .5, y_sign - .08, .1, .125)
     finish_edges(mesh, b, v)
     # the yard: a steel door with its lamp, a barred window, a louvre, meters, the roof drain
+    K.clear_box(mesh, ctx, rw, K.Rect(rw.L - 1.1, rw.L, -.1, 1.4), proud=.4)       # the plain meter boxes, where the drain goes
     u = rw.L * .3
     r = way_in(mesh, ctx, rw, u, .06, .14, "wall_brick", dark="kit_grey", far=False, width=.95, style="flush", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
     K.head(m, rw, r, "soldier", "wall_brick", .22, .012, effort=1)
