@@ -19,8 +19,8 @@ export const ART_COLORS = {
   pad: 0xb7b2a8,          // the concrete pad under Untitled 775
   ferro: 0xcbc2ae,        // Untitled 775: epoxy-coated ferrocement, a warm pale stone colour
   ferroShade: 0xb8ae99,
-  corten: 0x7a4630,       // Explosions: weathering steel like the same artist's Free at Last
-  cortenLight: 0x8e5636,
+  stainless: 0xb4b8ba,    // Explosions: bare stainless steel (LOOK)
+  stainlessShade: 0x969b9e,
   bronze: 0x6f5738,       // Armillary Sphere
   bronzeDark: 0x5a4530,
   steel: 0x1e2123,        // fence: black painted steel
@@ -122,33 +122,20 @@ function art_untitled775(B, C) {
   B.loft(rings, [C.ferro, C.ferroShade]);
 }
 
-/** "Explosions": weathering-steel blades bursting from a faceted core on a granite block. */
+/** "Explosions": a sheaf of bare stainless square bars pinched at a narrow waist, flaring up and
+ *  down from it, on a granite block (LOOK: the university's photos; number and lengths ESTIMATE). */
 function art_explosions(B, C) {
   B.box(0, 0, 0.62, 0.62, 0, 0.42, C.granite);
   B.box(0, 0, 0.5, 0.5, 0.42, 0.5, C.graniteCap);
-  const cy = 1.45, core = 0.38;
-  // the core: an uneven octahedron
-  const v = [[core, cy, 0], [-core * 0.9, cy + 0.05, 0.05], [0, cy + core * 1.1, 0], [0.04, cy - core, 0], [0, cy, core * 0.85], [0.05, cy, -core]];
-  for (const [a, b, c] of [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [0, 4, 3], [4, 1, 3], [1, 5, 3], [5, 0, 3]]) B.tri(v[a], v[b], v[c], C.corten);
-  // a stem down to the block
-  B.beam([0, 0.5, 0], [0, cy - core + 0.05, 0], 0.16, 0.16, C.corten);
-  // blades: direction (azimuth, elevation in degrees), length; tapered three-sided spikes
-  const blades = [[10, 62, 1.75], [75, 35, 1.45], [140, 50, 1.6], [200, 30, 1.35], [255, 55, 1.7], [310, 28, 1.4],
-    [40, 12, 1.1], [175, 8, 1.0], [290, 70, 1.5], [110, 78, 1.3], [230, 15, 1.15]];
-  blades.forEach(([az, el, len], k) => {
-    const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
-    const d = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
-    const tip = [d[0] * len, cy + d[1] * len, d[2] * len];
-    // a base triangle round the direction, inside the core
-    let s = [d[2], 0, -d[0]], sl = Math.hypot(s[0], s[2]) || 1; s = [s[0] / sl, 0, s[2] / sl];
-    const u = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]];
-    const w = 0.15 + 0.03 * (k % 3), base = [];
-    for (let i = 0; i < 3; i++) {
-      const t = (i / 3) * Math.PI * 2 + k;
-      base.push([d[0] * 0.2 + (s[0] * Math.cos(t) + u[0] * Math.sin(t)) * w, cy + d[1] * 0.2 + (s[1] * Math.cos(t) + u[1] * Math.sin(t)) * w, d[2] * 0.2 + (s[2] * Math.cos(t) + u[2] * Math.sin(t)) * w]);
-    }
-    for (let i = 0; i < 3; i++) B.tri(base[i], base[(i + 1) % 3], tip, i % 2 ? C.cortenLight : C.corten);
-  });
+  const waist = 1.35, N = 15;
+  for (let k = 0; k < N; k++) {
+    // golden-angle spread: the bars in the middle steep, the outer ones flung wide
+    const az = k * 2.39996, r = Math.sqrt((k + 0.5) / N), out = 0.08 + 0.62 * r;
+    const up = 1.9 - 0.75 * r + 0.28 * Math.sin(k * 5.1);
+    const c = Math.cos(az), s = Math.sin(az), off = 0.055 + 0.05 * (k % 3); // each passes the axis a little to one side
+    const at = (t) => [c * out * t - s * off, waist + t * (t > 0 ? up : 1.37), s * out * t + c * off];
+    B.beam(at(-0.62), at(1), 0.07, 0.07, k % 3 ? C.stainless : C.stainlessShade);
+  }
 }
 
 /** "Armillary Sphere": bronze rings (horizon, meridian, equator, ecliptic) on a granite pedestal;

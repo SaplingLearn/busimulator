@@ -27,10 +27,10 @@ shader, so keep the glass rectangle clear: a part never puts a pane over a paint
 depth matters (an entrance, an arcade, a garage bay) cut() makes a real hole in the wall and
 recess() lines it; Storey.blank() paints a window out; clear_lit() puts out its light at night.
 
-At night the generator's lit pane still stands 0.12 m out from the wall (light_windows()), in front
-of every sash here, so the bars of a lit window do not show and the pane slides against its frame
-when seen from the side. That is to be put right where the panes are written and drawn, not in an
-area's module: do not stand bars further out to beat it.
+At night the lit pane lies on the wall itself, wherever light_windows() put it: settle_lit() in the
+generator moves it there, so sashes and bars standing in front of the wall stand in front of the
+light too. A lit quad under 0.57 m both ways, or a lit_neutral one that is no window, is a lamp
+(glow(), downlight()): always lit, in its own colour.
 
 What was there before. The generator already put plain sills, lintels, frames and doors on
 mesh.detail. Take them out (clear_windows, clear_bands, clear_box, or take() with a test of your

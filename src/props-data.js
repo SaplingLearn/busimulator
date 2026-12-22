@@ -27,11 +27,11 @@ export const PROPS = [
   // no lettering. Shapes in src/props-art.js.
   {
     // "Untitled 775" (epoxy over ferrocement), on the GSU plaza: on the open paving in front of
-    // the east wing, between the two walks that cross the plaza (ESTIMATE spot), off the clear
-    // spine to the doors and off the benches and racks of src/people-places.js.
+    // the east wing, between the two walks that cross the plaza (ESTIMATE spot), 2.4 m clear of the
+    // library's piers, off the clear spine to the doors and off the benches and racks of src/people-places.js.
     id: 'untitled-775',
     shape: 'untitled775',
-    lnglat: [-71.1082301, 42.3505989],
+    lnglat: [-71.1082332, 42.3505846],
     bearing: 190,
     solid: { half: 0.75, top: 2.6 },
   },
@@ -76,7 +76,8 @@ export const FENCES = [
       [-71.0969132, 42.3489334]],
   },
   { id: 'kenmore-island-south-west', path: [[-71.0969192, 42.3488328], [-71.0968036, 42.3488319]] },
-  { id: 'kenmore-island-south', path: [[-71.0960492, 42.3488482], [-71.0952947, 42.3488669]] },
+  // (behind the feet of the busway canopy's ribs, not through them)
+  { id: 'kenmore-island-south', path: [[-71.0960492, 42.3488482], [-71.0959713, 42.3488614], [-71.0954359, 42.3488671], [-71.0952947, 42.3488669]] },
 ];
 /** Fence dimensions (ESTIMATE): granite piers every `pierEvery` m, steel pickets between. */
 export const FENCE_DIMS = { pierEvery: 2.6, pierHalf: 0.2, pierTop: 1.15, capHalf: 0.25, capH: 0.08, railTop: 1.0, railLow: 0.14, picketEvery: 0.16 };
