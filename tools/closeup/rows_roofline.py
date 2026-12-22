@@ -342,6 +342,7 @@ def _dress(s):
     _side_copings(s)
     _rear_eaves(s)
     _party_walls(s)
+    _meet(s)
     _joints(s)
     _gables(s)
     if not s.flat:
@@ -510,7 +511,7 @@ def _front_cornice(s):
         yf = max(low, cb - .62)
         hc = max(.2, min(.52, cb - yf - .05))
         K.sweep(far, pts, [(.02, yf + .03 - cb), (.02, 0)], trim, cb, ends=False)
-        K.sweep(m, pts, [(0, yf - cb), (.035, yf - cb), (.035, 0)], trim, cb)
+        K.sweep(m, pts, [(0, yf - cb), (.035, yf - cb), (.035, .036)], trim, cb)      # up behind the bed mould, which starts in the wall's plane
         if cb - yf > .3:
             K.sweep(m, pts, K.string_profile(.075, .075, fine), trim, yf - .02)
         reach = min(d * .74, max(.2, hc * .78))
@@ -533,7 +534,7 @@ def _front_cornice(s):
         yf = max(low, cb - .5)
         blocks = K.pick(job, "bed", "dentil", "dentil", "modillion")
         K.sweep(far, pts, [(.02, yf + .02 - cb), (.02, -.17), (.075, -.15), (.075, 0)], trim, cb, ends=False)
-        K.sweep(m, pts, [(0, yf - cb), (.035, yf - cb), (.035, -.2), (.09, -.17), (.09, 0)], trim, cb)
+        K.sweep(m, pts, [(0, yf - cb), (.035, yf - cb), (.035, -.2), (.09, -.17), (.09, .07)], trim, cb)
         K.sweep(m, pts, K.string_profile(.07, .07, fine), trim, yf - .02)
         if blocks == "dentil":
             K.dentils(m, pts, cb + .02, trim, h=.12, width=.1, d=.08, pitch=.2, out=.09, effort=fine)
@@ -676,14 +677,14 @@ def _party_walls(s):
         ends = [_next(s, e, -1), _next(s, e, 1)]
         grow = [.34 if q.what == "rear" and q.L > .5 else 0.0 for q in ends]
         u0, u1 = -grow[0], w.L + grow[1]
-        w.box(s.far, "chimney_brick", u0, u1, s.eave, yt, o0, o1, "flrk")
+        w.box(s.far, "chimney_brick", 0, w.L, s.eave, yt, o0, o1, "flrk")
         w.box(s.far, s.stone, u0 - .05 * bool(grow[0]), u1 + .05 * bool(grow[1]), yt, yt + .09, o0 - .05, o1 + .05, "flrkt")
         for q, g, end in zip(ends, grow, (0, 1)):
             if not g:
                 continue
             x = q.L + SLIT if end == 0 else -SLIT                      # the party line on the rear wall's own metres
             x += 0 if both else (-.15 if end == 0 else .15)
-            q.w.box(s.far, s.back, x - .15, x + .15, s.R - .2, yt, 0, .3, "flrb")
+            q.w.box(s.far, s.back, x - .15, x + .15, s.R - .2, yt, -.08, .34, "flrb")      # its end past the eaves
             for k, (dy, out) in enumerate(((.3, .2), (.4, .1))):
                 q.w.box(s.m, s.back, x - .15, x + .15, s.R - dy, s.R - dy + .1, 0, out, "flrb")
             _stone_end(s, q.w, x, yt)
@@ -692,6 +693,27 @@ def _party_walls(s):
 def _stone_end(s, w, x, y):
     """The kneeler that ends a party wall's coping over the alley."""
     w.box(s.m, s.stone, x - .22, x + .22, y - .012, y + .11, .02, .42, "flrb")
+
+
+def _meet(s):
+    """The string courses of a front reach its party line, where the next house's take over: the generator
+    stops them with the wall, 4 cm short, and the two houses' stones stood 8 cm apart. Moves the ends of what
+    is there on the detail tier (the plain courses); nothing is added."""
+    courses, ends = s.rl["courses"], []
+    for e in s.edges[0]:
+        if e.what == "party" and e.nb is not None:
+            ends += [(q.w, q.L if end else 0.0, SLIT if end else -SLIT) for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)) if q.what == "front" and q.L > .3]
+    for mat, p in s.far.prims.items() if courses and ends else ():
+        for i in range(3 * s.ctx.start["detail"].get(mat, (0,))[0], 3 * p.n, 3):
+            y = p.pos[i + 1]
+            if not any(y0 - .01 < y < y1 + .04 for y0, y1, _ in courses):
+                continue
+            for w, at, by in ends:
+                x, z = p.pos[i] - w.a[0], -p.pos[i + 2] - w.a[1]
+                if abs(x * w.eu[0] + z * w.eu[1] - at) < .004 and -.02 < x * w.n[0] + z * w.n[1] < .16:
+                    p.pos[i] += w.eu[0] * by
+                    p.pos[i + 2] -= w.eu[1] * by
+                    break
 
 
 def _joints(s):
@@ -741,7 +763,7 @@ def _gables(s):
         path = [(u + wide / 2, y - .02 + yy) for u, yy in _gable_path(shape, wide, rise + .04)]
         w.shape(mesh, s.brick, path, .05)
         back = K.Wall(w.at(w.L, -.3), w.at(0, -.3))
-        back.shape(mesh, s.brick, [(wide - u, yy) for u, yy in reversed(path)], 0)
+        back.shape(mesh, s.back, [(wide - u, yy) for u, yy in reversed(path)], 0)     # the parapet's own, which it meets in one plane
         for (ua, ya), (ub, yb) in zip(path, path[1:]):
             w.face(mesh, s.brick, [(ua, ya, .05), (ua, ya, -.3), (ub, yb, -.3), (ub, yb, .05)])
         K.trim(mesh if s.thrift else far, w, path, [(0, .012), (.09, .012)], s.stone, ends=False, o=.05)
@@ -967,10 +989,18 @@ def _string(s, e):
 
 
 def _band(s, e, lines):
+    """The course itself: up to the frames of the doors, clear of the meters, and to the party lines, where the
+    next house's goes on."""
     for y0, y1, d in lines:
-        gaps = [(a, b) for a, b, c, d1 in _used(s, e.w) if c < y1 and d1 > y0 and d1 < 50]
+        gaps = []
+        for a, b, c, d1 in _used(s, e.w):
+            if c < y1 and d1 > y0 and d1 < 50:
+                door = c < -.15 and b - a > 1
+                gaps.append(((a + b) / 2 - .482, (a + b) / 2 + .482) if door else (a, b))
         for a, b in e.w.spans(gaps, least=.2):
-            K.sweep(s.m, e.w.part(a, b), [(0, 0), (d, .01), (d, y1 - y0 - .02), (0, y1 - y0)], "row_trim_brown", y0)
+            a -= SLIT if a < .01 and _next(s, e, -1).what == "party" else 0
+            b += SLIT if b > e.L - .01 and _next(s, e, 1).what == "party" else 0
+            K.sweep(s.m, K.Wall(e.w.at(a), e.w.at(b)), [(0, 0), (d, .01), (d, y1 - y0 - .02), (0, y1 - y0)], "row_trim_brown", y0)
 
 
 _DOORS = ("kit_green", "door", "kit_black", "kit_grey", "kit_door_blue", "kit_door_red")
@@ -1074,7 +1104,7 @@ def _meters(s, w, near, plan, r):
             break
     _book(s, w, a, a + .3 * n, y - .45, y + .6)
     for i in range(n):
-        K.electric_meter(m, w, a + .3 * i + .15, y, rise=.24 if n > 1 else 0, effort=1 if n > 1 or r.random() < .6 else 2)
+        _electric_meter(m, w, a + .3 * i + .15, y, .24 if n > 1 else 0)
     if n > 1:
         w.box(m, "kit_grey", a, a + .3 * n, y + .42, y + .54, 0, .11, "flrtb")
         w.box(m, "kit_grey", a - .012, a + .3 * n + .012, y + .535, y + .55, 0, .125, "flrtb")
@@ -1082,6 +1112,18 @@ def _meters(s, w, near, plan, r):
     if len(ys) <= 3:                                                  # no cable runs here: the pipe turns into the wall
         K.junction_box(m, w, x, up, .12, .09, "kit_grey", effort=1)
     return x
+
+
+def _electric_meter(m, w, u, y, rise):
+    """The kit's electric meter with a rounder glass and its register behind it: people walk past it at arm's
+    length, and there the plain one is a hexagon nut."""
+    w.box(m, "kit_grey", u - .14, u + .14, y - .32, y + .22, 0, .11, "flrtb")
+    w.box(m, "kit_grey", u - .12, u + .12, y - .3, y - .12, .11, .118, "ft")
+    K.lathe(m, w, (u, y + .04, .11), [(.092, 0), (.084, .075)], "kit_steel", axis="o", sides=10, turn=18, caps=False)
+    K.disc(m, w, u, y + .04, .185, .084, "glass_dark", 10)
+    w.rect(m, "kit_white", u - .042, u + .042, y + .045, y + .083, .187)
+    if rise:
+        K.conduit(m, w, [(u, y + .22), (u, y + .22 + rise)], "kit_grey", r=.022, off=.05, effort=1)
 
 
 def _low_door(s, w, u0, u1, near, plan, r, k):
@@ -1100,7 +1142,7 @@ def _low_door(s, w, u0, u1, near, plan, r, k):
         return None
     _, x, st, q, h, over = min(found, key=lambda t: t[:2])
     K.clear_box(s.mesh, s.ctx, w, q.grow(.2, .16, .2), proud=.3, tiers=("detail", "close"))      # its bars, its sill
-    st.blank(s.far, q)
+    st.blank(s.far, q, .003)
     K.clear_lit(s.ctx, w, q)
     s.windows = [t for t in s.windows if t[2] is not q]
     tall = over - h > .7
@@ -1121,8 +1163,8 @@ def _back_door(s, w, x, plan, r, k, y=.16, h=2.03, under=False):
     q = K.door(m, w, x, y, wide, h, style=style, mat=paint, frame_mat=frame,
                hand=r.choice("lr"), handle="lever" if style == "flush" or storm else "knob", metal=r.choice(("kit_steel", "kit_brass")), kick=style == "flush" or storm,
                closed_by=style == "flush", effort=2 if r.random() < .4 else 1)
-    w.rect(s.far, frame, q.u0 + .015, q.u1 - .015, y, q.y1 - .015, .012)
-    w.rect(s.far, paint, x - wide / 2, x + wide / 2, y, y + h, .03)
+    w.rect(s.far, frame, q.u0 + .015, q.u1 - .015, y, q.y1 - .015, .01)       # the far copy lies behind the leaf's
+    w.rect(s.far, paint, x - wide / 2, x + wide / 2, y, y + h, .0175)          # glass (.02) and its sunk panels (.022)
     w.box(m, "rows_roofline_step", x - .62, x + .62, -.12, y - .001, 0, .3)
     if not under:
         w.box(m, "kit_iron", x - .34, x + .34, y - .001, y + .012, .08, .28, "flrt")        # a mat
@@ -1136,7 +1178,7 @@ def _back_door(s, w, x, plan, r, k, y=.16, h=2.03, under=False):
             if side is None:
                 return
             x = side
-            _book(s, w, x - .15, x + .15, yy - .2, yy + .2)
+            _book(s, w, x - .19, x + .19, yy - .2, yy + .2)
         else:
             yy = q.y1 + .42
         if r.random() < .5:
@@ -1283,7 +1325,7 @@ def _open_sides(s):
                     K.gas_meter(m, w, g, 0.0, effort=1)
                 g = _spot(s, w, .36, 1.0, 3.2, e.L * r.uniform(.4, .9), 5.0)
                 if g is not None:
-                    K.electric_meter(m, w, g, 1.55, rise=1.2, effort=1)
+                    _electric_meter(m, w, g, 1.55, 1.2)
                     K.junction_box(m, w, g, 2.97, .12, .09, "kit_grey", effort=1)
             for j in range(1, len(ys) - 1):
                 for i in range(max(1, round(e.L / 8))):
