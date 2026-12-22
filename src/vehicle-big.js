@@ -1,7 +1,7 @@
 // The big vehicles: city bus / shuttle (40 ft), the two halves of the articulated shuttle, the small
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
 // src/vehicle-bodies.js. No lettering: displays and plates are blank.
-import { shell, cut, cutLine, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn } from './vehicle-kit.js';
+import { shell, cut, cutLine, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
 import { MATS as T, CLS, LAMP, VAR, car, CAB } from './vehicle-bodies.js';
 
 const as = (m, o) => ({ ...m, ...o });
@@ -20,6 +20,7 @@ const isRear = (f) => f.v.reduce((a, v) => a + v[5], 0) > 0.3 * f.v.length && f.
  * band (coloured sill band), win (windows along the sides), r, tw, body, roof materials.
  */
 function hull(o, L) {
+  if (L === 2) return farHull(o);
   const near = L === 0, far = L === 2, hl = o.len / 2, hw = o.wid / 2, H = o.hei, r = o.r ?? 0.5, tw = o.tw ?? 0.3, ra = r + 0.08;
   const P = o.body ?? T.paint, out = [], glass = [], fr = o.front !== false, re = o.rear !== false;
   const { belt = 1.22, head = 2.42 } = o, gc = o.gc ?? 0.3, rake = o.rake ?? 0.1;
@@ -104,6 +105,29 @@ function hull(o, L) {
   }
   return { out, glass, hl, hw };
 }
+/** The far version: a prism with its bands, glass and lamps as single quads (about 80 triangles). */
+function farHull(o) {
+  const hl = o.len / 2, hw = o.wid / 2, H = o.hei, gc = o.gc ?? 0.3, P = o.body ?? T.paint, out = [], fr = o.front !== false, re = o.rear !== false, { belt = 1.22, head = 2.42 } = o;
+  // cross-section with the top edges broken, so that the outline is not a crate's
+  const sec = [[hw, gc], [hw, H - 0.14], [hw - 0.13, H], [-hw + 0.13, H], [-hw, H - 0.14], [-hw, gc]], zf = -hl + (fr ? 0.06 : 0);
+  for (let i = 0; i < 5; i++) { const [a, b] = [sec[i], sec[i + 1]], n = [b[1] - a[1], a[0] - b[0], 0]; out.push(...flat([[a[0], a[1], zf], [b[0], b[1], zf], [b[0], b[1], hl], [a[0], a[1], hl]], i === 2 ? o.roofM ?? ROOFG : P, n)); }
+  out.push(...flat([...sec].reverse().map(([x, y]) => [x, y, -hl + (y > 1.2 && fr ? 0.06 : 0)]), P, [0, 0, -1]), ...flat(sec.map(([x, y]) => [x, y, hl]), P, [0, 0, 1]));
+  const strip = (s, u0, u1, y0, y1, m, d = 0.012) => { const x = s * (hw + d); out.push(...flat(s > 0 ? [[x, y0, -u0], [x, y0, -u1], [x, y1, -u1], [x, y1, -u0]].reverse() : [[x, y0, -u0], [x, y0, -u1], [x, y1, -u1], [x, y1, -u0]], m, [s, 0, 0])); };
+  const end = (e, x0, x1, y0, y1, m, d = 0.012) => { const z = e * (hl + d); out.push(...flat(e < 0 ? [[x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z]] : [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], m, [0, 0, e])); };
+  for (const s of [1, -1]) {
+    if (o.skirt) strip(s, -hl, hl, gc, o.skirt, T.clad); if (o.band) strip(s, -hl, hl, o.band[0], o.band[1], T.band);
+    if (o.win !== false) strip(s, -hl + (o.tailSolid ?? 0.75), hl - (fr ? o.nose ?? 0.42 : 0.95), belt, head, GLASSN); else if (o.cabWin) strip(s, hl - 1.35, hl - 0.42, 1.35, head, T.glass);
+    if (s > 0) for (const [u, w] of o.doors ?? []) strip(s, u - w / 2, u + w / 2, gc + 0.05, o.doorTop ?? 2.5, DOOR, 0.02);
+    if (fr) end(-1, s * hw - s * 0.45, s * hw - s * 0.12, (o.lampY ?? 0.72) - 0.08, (o.lampY ?? 0.72) + 0.08, T.lampHead, 0.02);
+    if (re) end(1, s * hw - s * 0.3, s * hw - s * 0.1, 0.75, 1.25, T.tail, 0.02);
+  }
+  for (const f of out) if (faceOff(f)) f.v.reverse();
+  if (fr) { end(-1, -hw * 0.9, hw * 0.9, o.screenBot ?? 1.08, o.screenTop ?? H - 0.56, T.glass); if (o.dest) end(-1, -hw * 0.72, hw * 0.72, H - 0.48, H - 0.23, DEST); }
+  for (const e of [fr ? -1 : 0, re ? 1 : 0]) if (e) { if (o.skirt) end(e, -hw, hw, gc, o.skirt, T.clad, 0.015); if (o.band) end(e, -hw, hw, o.band[0], o.band[1], T.band); }
+  if (re && o.rearGlass !== false) end(1, -hw + 0.34, hw - 0.34, 1.66, 2.3, GLASSN);
+  return { out, glass: [], hl, hw };
+}
+const faceOff = (f) => { const n = faceNormal(f.v), v = f.v[0]; return n[0] * v[3] + n[1] * v[4] + n[2] * v[5] < 0; };
 const glassOf = (list, sd) => ({ push: (f) => list.push(...(sd > 0 ? [f] : mirrorX([f]))) });
 
 function cockpit(out, hl, hw, y) {

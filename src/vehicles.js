@@ -72,9 +72,9 @@ export function vehicleBits(body, id, parked) {
 const M = MATS, RIMS = 9;
 /** A close wheel: hub at the origin, axle along x, outside toward +x; radius 1/3 m, scaled when placed. */
 function buildWheel(p, w = 0.225, R = 0.335) {
-  const truck = p >= 7, rr = R * (truck ? 0.6 : 0.69), x = w / 2, N = 28, f = [];
+  const truck = p >= 7, rr = R * (truck ? 0.6 : 0.69), x = w / 2, N = 26, f = [];
   // tyre: bead, bulging wall, shoulder, tread with two grooves
-  f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerpN(rr, R, 0.5), x + 0.008, true], [R - 0.016, x - 0.004, true], [R - 0.004, x - 0.018, true], [R, x - 0.036], [R, w * 0.14], [R - 0.008, w * 0.14], [R - 0.008, w * 0.1], [R, w * 0.1], [R, -w * 0.1], [R - 0.008, -w * 0.1], [R - 0.008, -w * 0.14], [R, -w * 0.14], [R, -x + 0.03], [R - 0.02, -x]], 0, 0, N, M.tyre));
+  f.push(...lathe([[rr, x - 0.012], [rr + 0.012, x + 0.002, true], [lerpN(rr, R, 0.5), x + 0.008, true], [R - 0.016, x - 0.004, true], [R - 0.004, x - 0.018, true], [R, x - 0.036], [R, w * 0.03], [R - 0.009, w * 0.015], [R - 0.009, -w * 0.015], [R, -w * 0.03], [R, -x + 0.03], [R - 0.02, -x]], 0, 0, N, M.tyre));
   const face = p === 4 || p === 2 ? M.gloss : p === 5 ? M.steel : p === 7 ? { ...M.steel, c: [0.09, 0.09, 0.095] } : M.satin, deep = truck ? 0.05 : 0.075;
   // rim: lip, barrel, disc and drum behind
   f.push(...lathe([[rr - 0.016, x - 0.008], [rr + 0.002, x - 0.006], [rr + 0.002, x - 0.014]], 0, 0, N, p === 2 ? M.satin : face));
@@ -95,14 +95,14 @@ function buildWheel(p, w = 0.225, R = 0.335) {
       f.push(...flat([A[1], B[1], B[2], A[2]], face), ...flat([A[0], A[3], B[3], B[0]], face));
     }
     f.push(...lathe([[0, x - 0.02], [rr * 0.17, x - 0.022], [rr * 0.24, x - 0.036], [rr * 0.24, x - 0.07]], 0, 0, 14, face));
-    for (let k = 0; k < 5; k++) { const a = ((k + 0.5) / 5) * 2 * Math.PI; f.push(...lathe([[0, x - 0.026], [0.009, x - 0.026], [0.011, x - 0.045]], rr * 0.2 * Math.sin(a), rr * 0.2 * Math.cos(a), 6, M.steel)); }
+    for (let k = 0; k < 5; k++) { const a = ((k + 0.5) / 5) * 2 * Math.PI; f.push(...lathe([[0, x - 0.026], [0.009, x - 0.026], [0.011, x - 0.045]], rr * 0.2 * Math.sin(a), rr * 0.2 * Math.cos(a), 5, M.steel)); }
   } else {
     // pressed steel: a dished disc with round holes, a cap or a ring of nuts
     const m = p === 7 ? { ...M.steel, c: [0.09, 0.09, 0.095] } : { ...M.satin, c: [0.42, 0.42, 0.42] };
     f.push(...lathe([[rr * 0.3, x - 0.03], [rr * 0.55, x - 0.035, true], [rr * 0.8, x - 0.07, true], [rr - 0.016, x - 0.045]], 0, 0, N, m));
     for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI, cy = rr * 0.68 * Math.sin(a), cz = rr * 0.68 * Math.cos(a); f.push(...flat(circle(cz, cy, rr * 0.095, 8).map(([z, y]) => [x - 0.034 - 0.03 * ((Math.hypot(y, z) / rr - 0.55) / 0.25) + 0.003, y, z]).reverse(), M.well)); }
     f.push(...lathe([[0, x - 0.004], [rr * 0.2, x - 0.006], [rr * 0.27, x - 0.03], [rr * 0.32, x - 0.034]], 0, 0, 14, p === 7 ? M.steel : m));
-    for (let k = 0; k < (p === 7 ? 5 : 10); k++) { const a = (k / (p === 7 ? 5 : 10)) * 2 * Math.PI; f.push(...lathe([[0, x - 0.016], [0.012, x - 0.016], [0.013, x - 0.036]], rr * 0.42 * Math.sin(a), rr * 0.42 * Math.cos(a), 6, M.satin)); }
+    for (let k = 0; k < (p === 7 ? 5 : 10); k++) { const a = (k / (p === 7 ? 5 : 10)) * 2 * Math.PI; f.push(...lathe([[0, x - 0.016], [0.012, x - 0.016], [0.013, x - 0.036]], rr * 0.42 * Math.sin(a), rr * 0.42 * Math.cos(a), 5, M.satin)); }
   }
   return f;
 }
@@ -231,7 +231,7 @@ const FRAG_START = /* glsl */`
     vec3 rim = pat == 4 || pat == 2 ? vec3(0.02) : pat == 7 ? vec3(0.1) : vec3(0.3, 0.31, 0.32);
     vec3 c = mix(vec3(0.018), rim, mix(spoke, 0.6, smoothstep(0.25, 0.7, px)));
     float tyre = smoothstep(1.0 - px * 0.5, 1.0 + px * 0.5, R);
-    diffuseColor.rgb = mix(c, vec3(0.012), tyre); vGloss = 0.5 * (1.0 - tyre) * spoke; vF0 = 0.2;
+    diffuseColor.rgb = mix(c, vec3(0.012), tyre); vAo = 1.0; vGloss = 0.5 * (1.0 - tyre) * spoke; vF0 = 0.2;
   }
   if (cls == 1 || cls == 7) vGloss = 1.0;
   if (cls == 2) { vGloss = 1.0; vF0 = 0.07; }
@@ -488,7 +488,7 @@ void main() {
   vDark = 0.0; vHalf = vec2(1.0);
   float lift = 0.17;
   if (aKind > 1.5) {
-    vHalf = vec2(iB.y + 0.3, iB.x + 0.3); lift = 0.035;
+    vHalf = vec2(iB.y + 0.12, iB.x + 0.12); lift = 0.035;
     p = iA.xy + right * position.x * vHalf.x - fwd * position.z * vHalf.y;
     vCol = vec3(0.0); vDark = iC;
   } else if (aKind < 0.5) {
@@ -515,7 +515,7 @@ varying float vDark;
 #include <fog_pars_fragment>
 void main() {
   if (vDark > 0.0) { // soft-edged box: darkest between the wheels
-    vec2 q = abs(vUv) * vHalf - (vHalf - vec2(0.42)); float d = length(max(q, 0.0)) / 0.42;
+    vec2 q = abs(vUv) * vHalf - (vHalf - vec2(0.36)); float d = length(max(q, 0.0)) / 0.36;
     float a = vDark * (1.0 - smoothstep(0.0, 1.0, d)); if (a < 0.01) discard;
     gl_FragColor = vec4(0.0, 0.0, 0.0, a); return;
   }

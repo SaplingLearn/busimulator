@@ -30,7 +30,7 @@ export const MATS = {
   room: M(0x1f2124, CLS.room), dash: M(0x17181a, CLS.room), seat: M(0x2c2e31, CLS.room), seatL: M(0x6b6257, CLS.room), carpet: M(0x101112, CLS.room), ceil: M(0x6d6d69, CLS.room),
   bowl: M(0x24272b, CLS.lens), lampHead: M(0xf3f4f2, CLS.lens, { lamp: LAMP.head }), drl: M(0xf6f7f6, CLS.lens, { lamp: LAMP.drl }),
   tail: M(0x7a0a0c, CLS.lens, { lamp: LAMP.tail }), tailDark: M(0x3e0506, CLS.lens), stop: M(0x6a0a0c, CLS.lens, { lamp: LAMP.stop }),
-  ambR: M(0xb5641a, CLS.lens, { lamp: LAMP.right }), ambL: M(0xb5641a, CLS.lens, { lamp: LAMP.left }), redR: M(0x7a0a0c, CLS.lens, { lamp: LAMP.right }), redL: M(0x7a0a0c, CLS.lens, { lamp: LAMP.left }),
+  ambR: M(0x8a4c18, CLS.lens, { lamp: LAMP.right }), ambL: M(0x8a4c18, CLS.lens, { lamp: LAMP.left }), redR: M(0x7a0a0c, CLS.lens, { lamp: LAMP.right }), redL: M(0x7a0a0c, CLS.lens, { lamp: LAMP.left }),
   reverse: M(0xd9dbdc, CLS.lens, { lamp: LAMP.reverse }), reflA: M(0xa85312, CLS.lens), reflR: M(0x6a0a0c, CLS.lens),
   plate: M(0xe4e3dc), plateDark: M(0x141516), mirror: M(0x9fb0bb, CLS.metal),
   skin: M(0x8a5f49, CLS.room), coat: M(0x2a3242, CLS.room), hair: M(0x1d1613, CLS.room), permit: M(0xe2ded2),
@@ -50,63 +50,63 @@ const lr = (sd, o) => (sd > 0 ? o === 'amb' ? T.ambR : T.redR : o === 'amb' ? T.
 // dlo     side windows: front / rear edge offsets, posts [[u, width], ...], blind: from this u back no glass
 // doors   u of the shut lines; lampF / lampR polygons in (metres from the centre line round the corner, y)
 const base = {
-  gc: 0.2, tw: 0.225, rr: 0.05, crown: [[-9, 0.03], [0, 0.03], [9, 0.05]], side: [[0, 0.075], [0.16, 0.03], [0.42, 0.012], [0.62, 0], [0.8, 0.004], [1, 0.022]],
+  gc: 0.2, tw: 0.225, rr: 0.05, crown: [[-9, 0.03], [0, 0.03], [9, 0.05]], side: [[0, 0.075], [0.12, 0.03], [0.24, 0.014], [0.45, 0.027], [0.65, 0], [0.82, 0.016], [1, 0.034]],
   bow: [0.16, 0.12], cor: [[0.62, 0.3], [0.7, 0.22]], clad: 0, dlo: {}, seats: 2, sill: 0.09, grille: 'low', drl: 'top', tailBar: false, rim: [0, 1, 2, 3], plateF: 0.5, plateR: 0.78, exhaust: true, glassR: true,
 };
 const CARS = {
   // --- sport utility vehicles, small and middle
-  suvA: { type: 2, share: 13, len: 4.6, wid: 1.86, hei: 1.68, axF: 1.40, axR: -1.29, r: 0.355,
+  suvA: { up: 0.075, type: 2, share: 13, len: 4.6, wid: 1.86, hei: 1.72, axF: 1.40, axR: -1.29, r: 0.355,
     top: [[-2.3, 1.04], [-1.6, 1.08], [0, 1.03], [1.1, 1.01], [1.7, 0.95], [2.3, 0.83]], nose: [[0.2, 0.1], [0.34, 0.02], [0.52, 0], [0.7, 0.025], [0.86, 0.1]], tail: [[0.22, 0.12], [0.4, 0.01], [0.58, 0], [0.66, 0.05], [0.95, 0.045], [1.1, 0.08]],
     plan: [[-2.3, 0.9], [-1.5, 0.985], [0, 1], [1.5, 0.98], [2.3, 0.9]], clad: 0.05, sill: 0.15,
-    gh: { ws: [1.12, 0.32], rg: [-2.14, -1.72], w: [0.875, 0.635], roof: [[-1.9, 1.575], [-1.2, 1.645], [-0.4, 1.68], [0.2, 1.665], [0.5, 1.63]], bow: [0.2, 0.1] },
+    gh: { ws: [1.02, 0.32], rg: [-2.14, -1.72], w: [0.875, 0.635], roof: [[-1.9, 1.615], [-1.2, 1.685], [-0.4, 1.72], [0.2, 1.705], [0.5, 1.67]], bow: [0.2, 0.1] },
     dlo: { posts: [[-0.22, 0.085], [-1.18, 0.07]], rear: 0.2 }, doors: [0.86, -0.22, -1.2], spoiler: 0.16,
     lampF: [[0.44, 0.70], [1.02, 0.745], [1.06, 0.81], [0.44, 0.765]], lampR: [[0.3, 0.88], [1.06, 0.86], [1.1, 0.99], [0.3, 0.945]], grille: 'wide' },
-  suvB: { type: 2, share: 11, len: 4.68, wid: 1.87, hei: 1.72, axF: 1.42, axR: -1.29, r: 0.36,
+  suvB: { up: 0.06, type: 2, share: 11, len: 4.68, wid: 1.87, hei: 1.76, axF: 1.42, axR: -1.29, r: 0.36,
     top: [[-2.34, 1.08], [-1.4, 1.1], [0, 1.07], [1.05, 1.06], [1.8, 1.0], [2.34, 0.9]], nose: [[0.2, 0.08], [0.36, 0.015], [0.56, 0], [0.78, 0.012], [0.94, 0.07]], tail: [[0.22, 0.1], [0.42, 0], [0.6, 0.0], [0.7, 0.05], [1.0, 0.035], [1.15, 0.05]],
     plan: [[-2.34, 0.93], [-1.5, 0.99], [0, 1], [1.6, 0.985], [2.34, 0.93]], clad: 0.06, sill: 0.17, bow: [0.11, 0.08], cor: [[0.72, 0.22], [0.78, 0.17]],
-    gh: { ws: [1.05, 0.42], rg: [-2.22, -1.98], w: [0.885, 0.675], roof: [[-2.1, 1.64], [-1.2, 1.7], [-0.4, 1.72], [0.2, 1.71], [0.6, 1.67]], bow: [0.17, 0.07] },
+    gh: { ws: [1, 0.42], rg: [-2.22, -1.98], w: [0.885, 0.675], roof: [[-2.1, 1.68], [-1.2, 1.74], [-0.4, 1.76], [0.2, 1.75], [0.6, 1.71]], bow: [0.17, 0.07] },
     dlo: { posts: [[-0.2, 0.09], [-1.2, 0.075]], rear: 0.1 }, doors: [0.88, -0.2, -1.22], spoiler: 0.1,
     lampF: [[0.5, 0.77], [0.98, 0.79], [1.0, 0.9], [0.5, 0.88]], lampR: [[0.62, 0.84], [1.0, 0.84], [1.04, 1.06], [0.68, 1.05]], grille: 'tall', drl: 'low' },
-  suvC: { type: 2, share: 8, len: 5.02, wid: 1.98, hei: 1.78, axF: 1.53, axR: -1.4, r: 0.38,
+  suvC: { up: 0.075, type: 2, share: 8, len: 5.02, wid: 1.98, hei: 1.82, axF: 1.53, axR: -1.4, r: 0.38,
     top: [[-2.51, 1.1], [-1.6, 1.13], [0, 1.09], [1.1, 1.08], [1.9, 1.03], [2.51, 0.93]], nose: [[0.2, 0.08], [0.36, 0.01], [0.58, 0], [0.82, 0.012], [0.98, 0.08]], tail: [[0.22, 0.1], [0.42, 0], [0.62, 0], [0.72, 0.045], [1.05, 0.035], [1.2, 0.06]],
     plan: [[-2.51, 0.92], [-1.6, 0.99], [0, 1], [1.6, 0.985], [2.51, 0.92]], clad: 0.03, sill: 0.13, bow: [0.13, 0.09], cor: [[0.68, 0.26], [0.76, 0.2]],
-    gh: { ws: [1.2, 0.46], rg: [-2.36, -2.02], w: [0.935, 0.7], roof: [[-2.15, 1.69], [-1.2, 1.76], [-0.4, 1.78], [0.3, 1.765], [0.65, 1.73]], bow: [0.19, 0.08] },
+    gh: { ws: [1.12, 0.46], rg: [-2.36, -2.02], w: [0.935, 0.7], roof: [[-2.15, 1.73], [-1.2, 1.8], [-0.4, 1.82], [0.3, 1.805], [0.65, 1.77]], bow: [0.19, 0.08] },
     dlo: { posts: [[-0.16, 0.09], [-1.12, 0.085]], rear: 0.12 }, doors: [0.98, -0.16, -1.26], spoiler: 0.12, seats: 3,
     lampF: [[0.48, 0.8], [1.08, 0.84], [1.12, 0.915], [0.48, 0.88]], lampR: [[0.3, 0.95], [1.1, 0.93], [1.14, 1.06], [0.3, 1.0]], grille: 'tall', tailBar: true },
-  suvD: { type: 2, share: 9, len: 4.36, wid: 1.8, hei: 1.6, axF: 1.32, axR: -1.29, r: 0.34,
+  suvD: { up: 0.075, type: 2, share: 9, len: 4.36, wid: 1.8, hei: 1.65, axF: 1.32, axR: -1.29, r: 0.34,
     top: [[-2.18, 1.0], [-1.5, 1.05], [0, 0.99], [1.0, 0.975], [1.6, 0.92], [2.18, 0.8]], nose: [[0.18, 0.1], [0.32, 0.02], [0.5, 0], [0.68, 0.025], [0.82, 0.1]], tail: [[0.22, 0.12], [0.4, 0.01], [0.56, 0], [0.66, 0.06], [0.92, 0.05], [1.05, 0.09]],
     plan: [[-2.18, 0.89], [-1.4, 0.985], [0, 1], [1.4, 0.98], [2.18, 0.88]], clad: 0.055, sill: 0.16,
-    gh: { ws: [1.06, 0.3], rg: [-2.0, -1.5], w: [0.845, 0.61], roof: [[-1.7, 1.49], [-1.1, 1.56], [-0.4, 1.6], [0.1, 1.59], [0.45, 1.55]], bow: [0.2, 0.1] },
+    gh: { ws: [0.94, 0.3], rg: [-2.0, -1.5], w: [0.845, 0.61], roof: [[-1.7, 1.54], [-1.1, 1.61], [-0.4, 1.65], [0.1, 1.64], [0.45, 1.6]], bow: [0.2, 0.1] },
     dlo: { posts: [[-0.26, 0.085], [-1.1, 0.07]], rear: 0.24 }, doors: [0.8, -0.26, -1.14], spoiler: 0.15,
     lampF: [[0.4, 0.67], [0.98, 0.72], [1.03, 0.77], [0.4, 0.725]], lampR: [[0.28, 0.85], [1.0, 0.83], [1.05, 0.95], [0.28, 0.91]], grille: 'low' },
   // an electric crossover: smooth nose, no grille
-  suvE: { type: 2, share: 5, len: 4.75, wid: 1.92, hei: 1.62, axF: 1.47, axR: -1.42, r: 0.36,
+  suvE: { up: 0.05, type: 2, share: 5, len: 4.75, wid: 1.92, hei: 1.62, axF: 1.47, axR: -1.42, r: 0.36,
     top: [[-2.375, 1.03], [-1.5, 1.05], [0, 0.97], [1.1, 0.94], [1.7, 0.87], [2.375, 0.7]], nose: [[0.18, 0.09], [0.3, 0.02], [0.45, 0], [0.6, 0.02], [0.74, 0.12]], tail: [[0.22, 0.13], [0.42, 0.01], [0.58, 0], [0.7, 0.04], [0.98, 0.06], [1.1, 0.12]],
     plan: [[-2.375, 0.88], [-1.4, 0.985], [0, 1], [1.4, 0.985], [2.375, 0.88]], clad: 0, sill: 0.12, bow: [0.2, 0.14], cor: [[0.55, 0.34], [0.64, 0.27]], crown: [[-9, 0.03], [1, 0.04], [2, 0.09], [9, 0.09]],
     gh: { ws: [1.42, 0.35], rg: [-2.2, -1.2], w: [0.88, 0.6], roof: [[-1.7, 1.45], [-1, 1.56], [-0.3, 1.62], [0.2, 1.61], [0.55, 1.57]], bow: [0.24, 0.12] },
     dlo: { posts: [[-0.24, 0.08], [-1.2, 0.05]], rear: 0.18, blackRoof: true }, doors: [0.92, -0.24, -1.24],
     lampF: [[0.52, 0.6], [1.05, 0.68], [1.12, 0.735], [0.52, 0.665]], lampR: [[0.36, 0.88], [1.06, 0.86], [1.12, 0.96], [0.36, 0.93]], grille: 'none', exhaust: false, rim: [4, 5, 1] },
   // --- sedans
-  sedanA: { type: 0, share: 12, len: 4.68, wid: 1.82, hei: 1.44, axF: 1.39, axR: -1.31, r: 0.325,
+  sedanA: { up: 0.03, type: 0, share: 12, len: 4.68, wid: 1.82, hei: 1.44, axF: 1.39, axR: -1.31, r: 0.325,
     top: [[-2.34, 0.96], [-1.7, 0.99], [-1, 0.95], [0, 0.9], [1.0, 0.89], [1.7, 0.83], [2.34, 0.69]], nose: [[0.16, 0.09], [0.28, 0.015], [0.45, 0], [0.6, 0.02], [0.74, 0.1]], tail: [[0.2, 0.12], [0.36, 0.01], [0.55, 0], [0.75, 0.035], [0.98, 0.06]],
     plan: [[-2.34, 0.88], [-1.5, 0.98], [0, 1], [1.5, 0.98], [2.34, 0.88]], gc: 0.17,
     gh: { ws: [1.18, 0.22], rg: [-1.92, -1.12], w: [0.845, 0.575], roof: [[-1.5, 1.3], [-1.0, 1.385], [-0.4, 1.435], [0, 1.44], [0.4, 1.405]], bow: [0.22, 0.16] },
     dlo: { posts: [[-0.3, 0.08], [-1.16, 0.05]], rear: 0.3 }, doors: [0.86, -0.3, -1.22], trunk: -1.8,
     lampF: [[0.42, 0.58], [1.0, 0.64], [1.06, 0.7], [0.42, 0.635]], lampR: [[0.34, 0.76], [1.02, 0.76], [1.08, 0.88], [0.34, 0.855]], grille: 'wide', plateF: 0.42, plateR: 0.62 },
-  sedanB: { type: 0, share: 9, len: 4.92, wid: 1.85, hei: 1.45, axF: 1.46, axR: -1.38, r: 0.335,
+  sedanB: { up: 0.03, type: 0, share: 9, len: 4.92, wid: 1.85, hei: 1.45, axF: 1.46, axR: -1.38, r: 0.335,
     top: [[-2.46, 1.0], [-1.8, 1.02], [-1, 0.97], [0, 0.93], [1.0, 0.92], [1.8, 0.87], [2.46, 0.73]], nose: [[0.16, 0.08], [0.3, 0.01], [0.48, 0], [0.64, 0.015], [0.78, 0.09]], tail: [[0.2, 0.11], [0.36, 0], [0.58, 0], [0.78, 0.035], [1.02, 0.05]],
     plan: [[-2.46, 0.9], [-1.5, 0.985], [0, 1], [1.5, 0.985], [2.46, 0.89]], gc: 0.17,
     gh: { ws: [1.2, 0.26], rg: [-2.0, -1.2], w: [0.86, 0.585], roof: [[-1.6, 1.31], [-1.0, 1.4], [-0.4, 1.445], [0, 1.45], [0.45, 1.415]], bow: [0.22, 0.16] },
     dlo: { posts: [[-0.28, 0.08], [-1.24, 0.06]], rear: 0.34 }, doors: [0.88, -0.28, -1.3], trunk: -1.9,
     lampF: [[0.46, 0.63], [1.04, 0.68], [1.08, 0.75], [0.46, 0.69]], lampR: [[0.3, 0.8], [1.04, 0.79], [1.1, 0.92], [0.3, 0.88]], grille: 'tall', plateF: 0.42, plateR: 0.6, tailBar: true, chromeDlo: true },
-  sedanE: { type: 0, share: 5, len: 4.72, wid: 1.85, hei: 1.44, axF: 1.44, axR: -1.43, r: 0.335,
+  sedanE: { up: 0.03, type: 0, share: 5, len: 4.72, wid: 1.85, hei: 1.44, axF: 1.44, axR: -1.43, r: 0.335,
     top: [[-2.36, 0.98], [-1.7, 1.0], [-1, 0.94], [0, 0.88], [1.1, 0.86], [1.8, 0.79], [2.36, 0.63]], nose: [[0.15, 0.09], [0.26, 0.015], [0.42, 0], [0.54, 0.02], [0.68, 0.12]], tail: [[0.2, 0.12], [0.4, 0.01], [0.6, 0], [0.8, 0.05], [1.0, 0.07]],
     plan: [[-2.36, 0.86], [-1.4, 0.98], [0, 1], [1.4, 0.985], [2.36, 0.87]], gc: 0.15, bow: [0.2, 0.16], cor: [[0.55, 0.34], [0.62, 0.28]], crown: [[-9, 0.03], [1, 0.04], [2, 0.08], [9, 0.08]],
     gh: { ws: [1.4, 0.3], rg: [-2.02, -0.95], w: [0.85, 0.565], roof: [[-1.6, 1.26], [-1.0, 1.37], [-0.4, 1.43], [0, 1.44], [0.45, 1.395]], bow: [0.24, 0.16] },
     dlo: { posts: [[-0.26, 0.075], [-1.2, 0.045]], rear: 0.3, blackRoof: true }, doors: [0.92, -0.26, -1.28], trunk: -1.95,
     lampF: [[0.5, 0.55], [1.06, 0.62], [1.12, 0.675], [0.5, 0.605]], lampR: [[0.36, 0.8], [1.04, 0.78], [1.1, 0.9], [0.36, 0.875]], grille: 'none', plateF: 0.38, plateR: 0.6, exhaust: false, rim: [4, 5, 1] },
   // an older plain sedan, ten to fifteen years old
-  sedanO: { type: 0, share: 6, len: 4.8, wid: 1.8, hei: 1.47, axF: 1.42, axR: -1.33, r: 0.32,
+  sedanO: { up: 0.03, type: 0, share: 6, len: 4.8, wid: 1.8, hei: 1.47, axF: 1.42, axR: -1.33, r: 0.32,
     top: [[-2.4, 0.98], [-1.8, 1.0], [-1, 0.96], [0, 0.93], [1.0, 0.93], [1.8, 0.88], [2.4, 0.74]], nose: [[0.18, 0.07], [0.32, 0.01], [0.5, 0], [0.66, 0.015], [0.8, 0.08]], tail: [[0.22, 0.1], [0.38, 0], [0.56, 0], [0.8, 0.03], [1.0, 0.04]],
     plan: [[-2.4, 0.9], [-1.5, 0.985], [0, 1], [1.5, 0.985], [2.4, 0.9]], gc: 0.18, bow: [0.17, 0.12], cor: [[0.62, 0.28], [0.7, 0.2]],
     gh: { ws: [1.08, 0.24], rg: [-1.88, -1.2], w: [0.835, 0.595], roof: [[-1.5, 1.37], [-1.0, 1.43], [-0.4, 1.465], [0, 1.47], [0.4, 1.435]], bow: [0.2, 0.14] },
@@ -175,9 +175,9 @@ const CAB = { len: 2.5, wid: 2.05, hei: 2.2, axF: 0.27, axR: -9, r: 0.4, tw: 0.2
 
 // how finely each level is cut: columns at the front, in the corners; share of the side stations; rows
 const GRID = [
-  { f: 5, c: 6, v: [0, 0.1, 0.2, 0.34, 0.48, 0.62, 0.76, 0.9, 1], r: 4, lid: [0.12, 0.35, 0.68, 1], ds: 0.24, gv: [0, 0.12, 0.3, 0.55, 0.8, 1], gr: 3, glid: [0.12, 0.4, 1], arch: 20, wheel: 24 },
-  { f: 1, c: 3, v: [0, 0.2, 0.5, 0.8, 1], r: 1, lid: [0.4, 1], ds: 0.75, gv: [0, 0.5, 1], gr: 1, glid: [1], arch: 10, wheel: 14 },
-  { f: 1, c: 1, v: [0, 0.55, 1], r: 0, lid: [1], ds: 9, gv: [0, 1], gr: 0, glid: [1], arch: 0, wheel: 7 },
+  { f: 3, c: 5, v: [0, 0.1, 0.22, 0.44, 0.6, 0.67, 0.82, 1], r: 3, lid: [0.2, 0.58, 1], ds: 0.34, gv: [0, 0.15, 0.4, 0.7, 1], gr: 3, glid: [0.3, 1], arch: 18, wheel: 24 },
+  { f: 1, c: 3, v: [0, 0.22, 0.6, 1], r: 1, lid: [0.5, 1], ds: 0.9, gv: [0, 0.5, 1], gr: 1, glid: [1], arch: 8, wheel: 14 },
+  { f: 1, c: 1, v: [0, 1], r: 0, lid: [1], ds: 9, gv: [0, 1], gr: 0, glid: [1], arch: 0, wheel: 7 },
 ];
 const isSide = (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90;
 const isFront = (f) => f.v.reduce((a, v) => a - v[5], 0) > 0.12 * f.v.length;
@@ -186,7 +186,12 @@ const isUp = (f) => f.v.reduce((a, v) => a + v[4], 0) > 0.6 * f.v.length;
 
 /** One car, van or cab. */
 function car(spec, L) {
-  const S = { ...base, ...spec }, G = GRID[L], hl = S.len / 2, hw = S.wid / 2, near = L === 0, far = L === 2;
+  const S = { ...base, ...spec };
+  if (S.up) { // stand the flanks, bonnet and lamps higher under the same roof
+    const y = (l, k = 1, over = -9) => l.map(([a, b]) => [a, b > over ? b + S.up * k : b]), py = (l) => l.map(([a, b]) => [a > 0.5 ? a + S.up : a, b]);
+    S.top = y(S.top); S.lampF = y(S.lampF); S.lampR = y(S.lampR); S.nose = py(S.nose); S.tail = py(S.tail); S.plateR += S.up;
+  }
+  const G = GRID[L], hl = S.len / 2, hw = S.wid / 2, near = L === 0, far = L === 2;
   const topC = curve(S.top), noseC = curve(S.nose), tailC = curve(S.tail), sideC = curve(S.side), planC = curve(S.plan), crownC = curve(S.crown);
   const O = [], glass = [], ra = S.r + 0.055, axles = [S.axF, S.axR].filter((u) => Math.abs(u) < hl);
   const stations = (a, b, extra) => { const n = Math.max(1, Math.round((a - b) / G.ds)), o = []; for (let k = 0; k <= n; k++) o.push(a + ((b - a) * k) / n); for (const u of extra) if (u < a - 0.02 && u > b + 0.02) { const j = o.findIndex((x) => Math.abs(x - u) < G.ds * 0.45); if (j > 0 && j < o.length - 1) o[j] = u; else if (j < 0) o.push(u); } return [...new Set(o)].sort((p, q) => q - p); };
@@ -202,7 +207,7 @@ function car(spec, L) {
 
   // ---- glasshouse
   const g = S.gh, roofC = curve(g.roof), sideIn = curve(g.sideIn ?? [[0, 0], [0.3, 0.05 * (g.w[0] - g.w[1]) / 0.25], [0.65, 0.42 * (g.w[0] - g.w[1])], [1, g.w[0] - g.w[1]]]);
-  const cor = g.cor ?? [[0.76, 0.12], [0.76, 0.12]], beltY = (u) => topC(u) - 0.02 + (S.van ? 0.02 : 0), wBase = g.w[0] - hw + 0.0;
+  const cor = g.cor ?? [[0.87, 0.075], [0.84, 0.09]], beltY = (u) => topC(u) - 0.02 + (S.van ? 0.02 : 0), wBase = g.w[0] - hw + 0.0;
   void wBase;
   const ghp = {
     F: (v) => lerp(g.ws[0], g.ws[1], v) + Math.sin(v * Math.PI) * 0.035, R: (v) => lerp(g.rg[0], g.rg[1], v) - Math.sin(v * Math.PI) * 0.03,
@@ -220,7 +225,7 @@ function car(spec, L) {
   // side windows: one dark opening from pillar to pillar, the panes set in it
   const D = S.dlo, blind = D.blind ?? -99, panes = [];
   {
-    const fU = (v) => sideF(v) - (S.van ? 0.1 : 0.05), rU = (v) => sideR(v) + (D.rear ?? 0.15) * (S.van ? 1 : 0.75 + 0.5 * v), vt = 1 - (D.top ?? 0.045) / 0.6;
+    const fU = (v) => sideF(v) - (S.van ? 0.08 : 0.015), rU = (v) => sideR(v) + (D.rear ?? 0.15) * (S.van ? 1 : 0.75 + 0.5 * v), vt = 1 - (D.top ?? 0.045) / 0.6;
     const uB0 = fU(0.06), uB1 = rU(0.06), uT0 = fU(vt), uT1 = rU(vt), mid = [0.35, 0.65].map((t) => lerp(uT0, uT1, t));
     const poly = [[uB1, yAt(uB1, 0.06)], [uB0, yAt(uB0, 0.06)], [uT0, yAt(uT0, vt)], ...mid.map((u) => [u, yAt(u, vt)]), [uT1, yAt(uT1, vt)]];
     const dlo = blind > -90 ? clipX(poly, blind, 9) : poly;
@@ -238,7 +243,7 @@ function car(spec, L) {
   const screen = (e, v0, v1, k) => { const C = e ? ghp.R : ghp.F, w = (v) => across(e, v) * k; return [[-0.001, yAt(C(v0), v0)], [w(v0), yAt(C(v0), v0) - (e ? 0 : 0.02)], [w(v1), yAt(C(v1), v1) - 0.01], [-0.001, yAt(C(v1), v1)]]; };
   const top = S.van ? 1 - (D.top ?? 0) / 1.4 * (S.hei > 2.4 ? 0.4 : 0.2) : 0.97;
   if (!far || S.van) {
-    const outer = screen(0, 0.02, top, 1.12), pane = screen(0, 0.07, top - 0.04, 1.04);
+    const outer = screen(0, 0.0, top, S.van ? 1.12 : 1.09), pane = screen(0, 0.05, top - 0.03, S.van ? 1.04 : 1.03);
     if (!far) gh = cut(gh, VIEW.front, outer, T.frit, { pick: isFront });
     gh = cut(gh, VIEW.front, pane, T.glass, near ? { pick: isFront, into: glass } : { pick: isFront });
   }
@@ -271,12 +276,12 @@ function car(spec, L) {
 
   // ---- the front: lamps, grille, lower intake; the rear: lamps, plate recess
   const mouth = [];
-  if (S.grille === 'low') mouth.push([[-0.001, 0.24], [0.5, 0.25], [0.58, 0.36], [0.5, 0.4], [-0.001, 0.4]].map(([x, y]) => [x * hw / 0.9, y * S.lampF[0][1] / 0.67]));
-  if (S.grille === 'wide') { const y1 = S.lampF[0][1] - 0.01, y0 = y1 - 0.11; mouth.push([[-0.001, y0], [0.34, y0 + 0.01], [S.lampF[0][0] - 0.03, y1 + 0.02], [-0.001, y1 + 0.03]], [[-0.001, 0.25], [0.52, 0.26], [0.62, 0.37], [-0.001, y0 - 0.12]]); }
-  if (S.grille === 'tall') { const y1 = S.lampF[3][1] - 0.03; mouth.push([[-0.001, 0.4], [0.32, 0.41], [S.lampF[0][0] - 0.05, 0.52], [S.lampF[0][0] - 0.04, y1 - 0.02], [-0.001, y1]], [[-0.001, 0.26], [0.5, 0.27], [0.56, 0.34], [-0.001, 0.34]]); }
+  if (S.grille === 'low') { const a = S.gc + 0.15, b = S.lampF[0][1] - 0.13; mouth.push([[-0.001, a], [0.46, a], [0.62, a + 0.07], [0.56, b - 0.02], [-0.001, b]], [[-0.001, b + 0.1], [0.36, b + 0.1], [0.42, b + 0.125], [-0.001, b + 0.13]]); };
+  if (S.grille === 'wide') { const y1 = S.lampF[0][1] - 0.01, y0 = y1 - 0.11; mouth.push([[-0.001, y0], [0.34, y0 + 0.01], [S.lampF[0][0] - 0.03, y1 + 0.02], [-0.001, y1 + 0.03]], [[-0.001, S.gc + 0.15], [0.52, S.gc + 0.15], [0.66, S.gc + 0.24], [0.4, S.gc + 0.25], [-0.001, S.gc + 0.25]]); }
+  if (S.grille === 'tall') { const y1 = S.lampF[3][1] - 0.03; mouth.push([[-0.001, S.gc + 0.25], [0.32, S.gc + 0.26], [S.lampF[0][0] - 0.05, S.gc + 0.36], [S.lampF[0][0] - 0.04, y1 - 0.02], [-0.001, y1]], [[-0.001, S.gc + 0.14], [0.56, S.gc + 0.14], [0.62, S.gc + 0.2], [-0.001, S.gc + 0.2]]); }
   if (S.grille === 'bar') { const y1 = S.lampF[0][1] + (S.van ? 0.02 : 0.09), y0 = y1 - (S.van ? 0.14 : 0.11); mouth.push([[-0.001, y0], [S.lampF[0][0] - 0.08, y0], [S.lampF[0][0] - 0.04, y1], [-0.001, y1]], [[-0.001, S.gc + 0.09], [0.55, S.gc + 0.1], [0.5, S.gc + 0.2], [-0.001, S.gc + 0.21]]); }
   if (S.grille === 'truck') { const y0 = S.lampF[0][1] - 0.08, y1 = S.lampF[3][1] - 0.02; mouth.push([[-0.001, y0], [S.lampF[0][0] - 0.04, y0], [S.lampF[0][0] - 0.03, y1], [-0.001, y1]]); }
-  if (S.grille === 'none') mouth.push([[-0.001, 0.2], [0.46, 0.21], [0.56, 0.29], [-0.001, 0.3]]);
+  if (S.grille === 'none') mouth.push([[-0.001, S.gc + 0.13], [0.5, S.gc + 0.13], [0.64, S.gc + 0.21], [-0.001, S.gc + 0.21]]);
   if (far) { if (mouth[0]) tub = cut(tub, VIEW.arcF, mouth[0], T.trim, { pick: isFront }); }
   else for (const [k, p] of mouth.entries()) {
     if (near && k === 0 && (S.grille === 'tall' || S.grille === 'truck' || S.grille === 'bar')) tub = cut(tub, VIEW.arcF, inset(p, 0.016).map(([x, y]) => [Math.max(-0.001, x), y]), S.grille === 'truck' ? T.chrome : T.satin, { pick: isFront });
@@ -301,7 +306,7 @@ function car(spec, L) {
       if (S.drl === 'low') tub = cut(tub, VIEW.arcF, band(lf, 0.05, 0.86, 0.08, 0.22), T.drl, { pick: pickF });
       if (S.drl === 'side') tub = cut(tub, VIEW.arcF, band(lf, 0.06, 0.2, 0.06, 0.94), T.drl, { pick: pickF });
     } else tub = cut(tub, VIEW.arcF, band(lf, 0.1, 0.62, 0.15, 0.85), T.lampHead, { pick: pickF });
-    tub = cut(tub, VIEW.arcF, band(lf, 0.74, 0.97, 0.15, 0.7), T.ambR, { pick: pickF });
+    tub = cut(tub, VIEW.arcF, band(lf, 0.82, 0.97, 0.12, 0.55), T.ambR, { pick: pickF });
   }
   if (S.lampR) {
     const lb = S.lampR, pickR = (f) => f.v[0][6] < 90 && f.v[0][7] < 2.2;
@@ -321,8 +326,9 @@ function car(spec, L) {
   }
   // dark lower bumpers
   if (!far && !S.van) {
-    tub = cut(tub, VIEW.arcR, rect(-0.001, 0.1, S.clad ? 1.2 : 0.7, S.gc + 0.13), S.clad ? T.clad : T.trim, { pick: (f) => isRear(f) && f.v[0][6] < 90 });
-    if (S.clad) tub = cut(tub, VIEW.arcF, rect(0.5, 0.1, 1.3, S.gc + 0.1), T.clad, { pick: (f) => f.v[0][6] < 90 && isFront(f) && f.m === T.paint });
+    const low = (f) => f.v[0][6] < 90 && (f.m === T.paint || f.m === T.clad), h = S.clad ? 0.22 : 0.135;
+    tub = cut(tub, VIEW.arcF, rect(-0.001, 0, 0.6 + (hl - S.axF), S.gc + h - 0.02), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][7] > 2.4 });
+    tub = cut(tub, VIEW.arcR, rect(-0.001, 0, 0.6 + (hl + S.axR), S.gc + h + 0.03), S.clad ? T.clad : T.trim, { pick: (f) => low(f) && f.v[0][6] > 2.4 });
   }
   if (S.bumper && !far) { // a pickup's chrome or painted step bumper
     tub = cut(tub, VIEW.arcR, rect(-0.001, 0.1, 1.2, 0.69), T.satin, { pick: (f) => isRear(f) && f.v[0][6] < 90 });
@@ -393,7 +399,8 @@ function car(spec, L) {
   // ---- mirrors, handles
   const parts = [];
   const mu = sideF(0.12) - 0.04, my = belt(mu) + (S.mirror === 'tall' ? 0.22 : 0.09), mx = hw * planC(mu) + 0.02;
-  if (S.mirror === 'tall') {
+  if (far) parts.push(...(S.mirror === 'tall' ? box(mx + 0.13, my, -mu, 0.16, 0.32, 0.1, T.trim, '-x-y') : box(mx + 0.09, my, -mu, 0.18, 0.12, 0.1, T.roof, '-y-x')));
+  else if (S.mirror === 'tall') {
     parts.push(...blob(mx + 0.13, my, -mu + 0.02, 0.17, 0.32, 0.12, T.trim, { p: 5, nu: near ? 10 : 6, nv: near ? 6 : 3 }));
     if (near) parts.push(...box(mx + 0.02, my - 0.06, -mu, 0.12, 0.05, 0.06, T.trim), ...box(mx + 0.02, my + 0.08, -mu, 0.12, 0.04, 0.05, T.trim));
     if (near) parts.push(...flat([[mx + 0.065, my - 0.12, -mu + 0.082], [mx + 0.2, my - 0.12, -mu + 0.082], [mx + 0.2, my + 0.13, -mu + 0.082], [mx + 0.065, my + 0.13, -mu + 0.082]], T.mirror));
@@ -403,7 +410,7 @@ function car(spec, L) {
       parts.push(...box(mx + 0.0, my - 0.045, -mu + 0.01, 0.14, 0.03, 0.07, T.trim), ...flat([[mx + 0.01, my - 0.03, -mu + 0.077], [mx + 0.165, my - 0.025, -mu + 0.077], [mx + 0.165, my + 0.055, -mu + 0.077], [mx + 0.01, my + 0.06, -mu + 0.077]], T.mirror));
       parts.push(...flat([[mx + 0.06, my + 0.0, -mu - 0.078], [mx + 0.19, my + 0.0, -mu - 0.055], [mx + 0.19, my + 0.012, -mu - 0.055], [mx + 0.06, my + 0.012, -mu - 0.078]].reverse(), T.ambR));
     }
-  } else if (S.mirror !== 'tall' && far) parts.push(...box(mx + 0.09, my, -mu, 0.18, 0.12, 0.1, T.roof, '-y -x'));
+  }
   if (near) {
     const hs = [S.doors[1] + 0.17, S.doors.length > 2 ? (S.slide ? S.doors[1] - 0.2 : S.doors[2] + 0.17) : null].filter((u) => u !== null);
     for (const u of hs) {
@@ -413,7 +420,7 @@ function car(spec, L) {
     }
   } else if (!far) for (const u of [S.doors[1] + 0.17]) { const y = belt(u) - 0.12, p = sideX(u, y); parts.push(...flat([[p[0] + 0.012, y - 0.014, -u + 0.09], [p[0] + 0.012, y - 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u + 0.09]], T.jamb, [1, 0, 0])); }
   // underneath
-  O.push(...flat([[0, S.gc + 0.03, -hl + 0.25], [hw - 0.12, S.gc + 0.03, -hl + 0.3], [hw - 0.12, S.gc + 0.03, hl - 0.25], [0, S.gc + 0.03, hl - 0.2]], T.under, [0, -1, 0]));
+  if (!far) O.push(...flat([[0, S.gc + 0.03, -hl + 0.25], [hw - 0.12, S.gc + 0.03, -hl + 0.3], [hw - 0.12, S.gc + 0.03, hl - 0.25], [0, S.gc + 0.03, hl - 0.2]], T.under, [0, -1, 0]));
 
   if (near) {
     // inner skin of the pillars, inner door panels, ceiling
@@ -421,7 +428,7 @@ function car(spec, L) {
     const zf = -(g.ws[0] - 0.42), zr = -(Math.max(g.rg[0] + 0.3, -hl + 0.35)), x = hw * 0.985 - 0.13, fl = S.gc + 0.14, yb = (u) => belt(u) - 0.01;
     const N = 4, P = [[], []]; for (let k = 0; k <= N; k++) { const z = lerp(zf, zr, k / N); P[0].push([x, fl, z]); P[1].push([Math.min(x + 0.04, g.w[0] - 0.055), yb(-z), z]); }
     parts.push(...grid(P, T.room, () => [-1, 0, 0]));
-    if (!S.van) parts.push(...inside(gh.filter((f) => f.v.every((v) => v[4] >= 0.5)), T.ceil, 0.045)); else parts.push(...flat([[0, S.hei - 0.12, zf], [x - 0.12, S.hei - 0.12, zf], [x - 0.12, S.hei - 0.12, zr], [0, S.hei - 0.12, zr]], T.ceil, [0, -1, 0]));
+    if (!S.van) { const a = g.ws[1] - 0.12, b = g.rg[1] + 0.12, w = g.w[1] - 0.07, P = [0, 0.5, 1].map((t) => { const u = lerp(a, b, t), y = roofC(u) - 0.045; return [[0, y + 0.015, -u], [w, y - 0.015, -u]]; }); parts.push(...grid(P, T.ceil, () => [0, -1, 0])); } else parts.push(...flat([[0, S.hei - 0.12, 0.12 - g.ws[1]], [x - 0.12, S.hei - 0.12, 0.12 - g.ws[1]], [x - 0.12, S.hei - 0.12, zr], [0, S.hei - 0.12, zr]], T.ceil, [0, -1, 0]));
     const bulk = S.van ? S.doors[1] - 0.12 : null, zb = bulk !== null ? -bulk : zr;
     parts.push(...flat([[0, fl, zb], [x, fl, zb], [x, fl, zf], [0, fl, zf]], T.carpet, [0, 1, 0]));
     parts.push(...flat([[0, fl, zb], [0, bulk !== null ? S.hei - 0.12 : yb(-zr), zb], [x, bulk !== null ? S.hei - 0.12 : yb(-zr), zb], [x, fl, zb]], T.room, [0, 0, -1]));
@@ -448,14 +455,14 @@ function car(spec, L) {
   } else if (S.trunk && near) { const v = 0.8, u = ghp.R(v), y = yAt(u, v); all.push(...box(0, y, -u - 0.04, 0.3, 0.03, 0.03, T.stop)); }
   if (S.van && !S.cab && near) all.push(...box(0, S.hei - 0.12, hl - 0.04, 0.36, 0.035, 0.03, T.stop));
   if (near) {
-    if (!S.van) all.push(...tube([[0, roofC(g.rg[1] + 0.35) + 0.03, -(g.rg[1] + 0.35)], [0, roofC(g.rg[1] + 0.35) + 0.08, -(g.rg[1] + 0.27)], [0, roofC(g.rg[1] + 0.35) + 0.085, -(g.rg[1] + 0.2)]], 0.014, T.gloss, 5)); // aerial fin
+    if (!S.van && !S.bed) { const u = g.rg[1] + 0.3, y = roofC(u) + 0.025; all.push(...grid([[[-0.022, y, -u - 0.09], [0, y + 0.004, -u - 0.1], [0.022, y, -u - 0.09]], [[-0.004, y + 0.045, -u + 0.05], [0, y + 0.055, -u + 0.05], [0.004, y + 0.045, -u + 0.05]], [[-0.02, y, -u + 0.09], [0, y, -u + 0.095], [0.02, y, -u + 0.09]]], T.roof, () => [0, 1, 0])); } // aerial fin
     // wipers at rest on the screen
     for (const [x0, x1] of [[-0.52, 0.02], [0.1, 0.62]]) { const pt = (x, v, d) => { const s = probe(gl, VIEW.front, x, yAt(ghp.F(v), v), isFront); return s ? [s[0] + s[3] * d, s[1] + s[4] * d, s[2] + s[5] * d] : null; }; const a = pt(x0, 0.11, 0.014), m = pt((x0 + x1) / 2, 0.095, 0.02), b = pt(x1, 0.12, 0.014); if (a && b && m) all.push(...tube([a, m, b], 0.009, T.trim, 4)); }
     interior(all, S, g, belt, hw);
     if (S.exhaust) all.push(...move(lathe([[0.03, 0.0, false, T.well], [0.034, 0, false, T.steel], [0.034, -0.16]], 0, 0, 10, T.steel).map((f) => f), 0, 0, 0).map((f) => ({ v: f.v.map((v) => [-0.5 * hw / 0.9 + v[2], S.gc + 0.045 + v[1], hl - 0.1 + v[0], v[5], v[4], v[3], 9, 9]).reverse(), m: f.m })));
     if (S.rack !== false && !S.van && !S.bed) { // roof rails (some)
       const m = as(T.satin, { var: VAR.rails }), mt = as(T.trim, { var: VAR.rails }), a = g.ws[1] - 0.2, b = g.rg[1] + 0.12, pts = []; for (let k = 0; k <= 6; k++) { const u = lerp(a, b, k / 6); pts.push([g.w[1] - 0.05 - 0.02 * Math.abs(k / 3 - 1) ** 2, roofC(u) + (k === 0 || k === 6 ? 0.005 : 0.04), -u]); }
-      if (S.type !== 0) for (const sd of [1, -1]) { all.push(...tube(pts.map((p) => [p[0] * sd, p[1], p[2]]), 0.013, m, 5)); for (const k of [1, 3, 5]) all.push(...box(pts[k][0] * sd, pts[k][1] - 0.02, pts[k][2], 0.025, 0.05, 0.08, mt, '-y')); }
+      if (S.type !== 0 && S.grille !== 'none') for (const sd of [1, -1]) { all.push(...tube(pts.map((p) => [p[0] * sd, p[1], p[2]]), 0.013, m, 5)); for (const k of [1, 3, 5]) all.push(...box(pts[k][0] * sd, pts[k][1] - 0.02, pts[k][2], 0.025, 0.05, 0.08, mt, '-y')); }
     }
     if (S.type <= 2) { // a blank permit card low in the windscreen (some)
       const s = probe(gl, VIEW.front, 0.5, yAt(ghp.F(0.16), 0.16), isFront); if (s) all.push(...flat([[-0.07, -0.05], [0.07, -0.05], [0.07, 0.05], [-0.07, 0.05]].map(([a, b]) => [s[0] - a, s[1] + b * 0.6, s[2] + 0.02 + b * 0.8]), as(T.permit, { var: VAR.permit })));
@@ -490,7 +497,8 @@ function interior(all, S, g, belt, hw) {
   seat(-sx, front, 0.5, cloth); seat(sx, front, 0.5, cloth);
   all.push(...box(0, hip - 0.05, -front + 0.05, 0.2, 0.2, 0.9, T.dash));
   if (!S.van) {
-    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + top) / 2, -u + 0.3, w * 0.97, top - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); for (const x of [-sx, sx]) all.push(...blob(x, top + 0.06, -u + 0.41, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }));
+    const glassY = (z) => { const u = -z, t = clamp((u - g.rg[0]) / (g.rg[1] - g.rg[0]), 0, 1); return lerp(belt(g.rg[0]), S.hei - 0.08, t); };
+    const rows = S.seats ?? 2; for (let k = 1; k < rows; k++) { const u = front - 0.87 * k - 0.03; if (u - 0.5 < g.rg[0]) break; const w = hw * 1.42; all.push(...blob(0, hip - 0.05, -u, w, 0.16, 0.5, cloth, { p: 7, nu: 8, nv: 4 }), ...turn(blob(0, (hip + Math.min(top, glassY(-u + 0.42) - 0.05)) / 2, -u + 0.3, w * 0.97, Math.min(top, glassY(-u + 0.42) - 0.05) - hip, 0.15, cloth, { p: 6, nu: 8, nv: 5 }), 'x', 0.2, [0, hip, -u + 0.24])); if (glassY(-u + 0.46) - 0.1 > top + 0.04) for (const x of [-sx, sx]) all.push(...blob(x, top + 0.06, -u + 0.41, 0.25, 0.14, 0.09, cloth, { p: 3.5, nu: 8, nv: 4 }));
       if (k === 1) { // a snow brush and a coat, or a child's seat, on some back seats
         all.push(...tube([[0.1, hip + 0.06, -u - 0.16], [0.62 * hw, hip + 0.09, -u - 0.02]], 0.013, as(M(0x2b63b0), { var: VAR.brush }), 5), ...box(0.6 * hw, hip + 0.08, -u - 0.0, 0.2, 0.09, 0.05, as(M(0x1a1a1c), { var: VAR.brush })));
         const m = as(M(0x34363c, CLS.room), { var: VAR.seat }); all.push(...blob(sx, hip + 0.14, -u - 0.02, 0.44, 0.24, 0.42, m, { p: 4 }), ...turn(blob(sx, hip + 0.4, -u + 0.16, 0.45, 0.58, 0.16, m, { p: 4 }), 'x', 0.2, [0, hip, -u]));

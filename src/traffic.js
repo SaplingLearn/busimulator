@@ -30,11 +30,11 @@ export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE
 // ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
 export const DRAW = {
   vehicleDistance: 620,     // m from the camera
-  nearShare: 0.3,           // the middle models this near: share of the quality preset's building-detail
-                            // distance (low 27 m, medium 42, high 45, ultra 72)
-  closeShare: 0.27,         // the close models: share of that again, but ...
-  closeRange: [7, 13],      // ... between these (m), and never more than ...
-  closeMost: 6,             // ... this many vehicles (the nearest in view)
+  nearShare: 0.4,           // the middle models this near: share of the quality preset's building-detail
+                            // distance (low 36 m, medium 56, high 60, ultra 96)
+  closeShare: 0.25,         // the close models: share of that again, but ...
+  closeRange: [7, 15],      // ... between these (m), and never more than ...
+  closeMost: 8,             // ... this many vehicles (the nearest in view)
   fadeClose: 0.8, fadeNear: 0.9,  // a level starts to give way at this share of its distance
   poolDistance: 170,        // headlight pools this near
   obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
@@ -48,12 +48,14 @@ export const DRAW = {
     doorGap: 0.5,             // ... leaving this door zone
     barrierClear: 2.0,        // and this far from the Green Line's barriers
     endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
-    sideStreets: true, sideClasses: ['residential'], sideFill: 0.55, sideMinWidth: 3.0,
+    sideStreets: true, sideFill: 0.82, sideMinWidth: 2.7,
+    sideClasses: ['residential', 'unclassified', 'tertiary', 'secondary', 'primary'], // metered or permit bays on nearly all of them
+    sideStep: 0.95,           // m: where cars stand at the kerb of a side street, traffic keeps this far to the left
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
-const MAXV = 640, PARK_CAP = 1400;
+const MAXV = 640, PARK_CAP = 2800;
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -88,6 +90,7 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
+  const beside = new Uint8Array(net.lanes.length); // side-street lanes with cars parked along them
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   function buildParked() {
@@ -105,18 +108,21 @@ export async function createTraffic(ctx) {
     }
     const kerb = {}, K = ctx.surface;
     /** Stand a car at the kerb near (x, z), heading h; `onlyKerb`: not at all where there is no kerb. */
-    const addCar = (x, z, h, onlyKerb = false, lx = 0, lz = 0, clear = 0) => {
+    const addCar = (x, z, h, onlyKerb = false, lx = 0, lz = 0, clear = 0, bike = null) => {
       const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], rx = Math.cos(h), rz = -Math.sin(h);
       const gap = P.kerb[0] + (P.kerb[1] - P.kerb[0]) * rnd() ** 1.6, crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
       const k = K?.nearestKerb(x, z, 3.2, kerb);
       if (k && k.nx * rx + k.nz * rz > 0.8 && !K.isRoad(k.x + k.nx * 0.3, k.z + k.nz * 0.3)) { const d = B.wid / 2 + gap + Math.abs(crooked) * B.len / 2; x = k.x - k.nx * d; z = k.z - k.nz * d; } else if (onlyKerb) return;
-      if (clear && (x - lx) * rx + (z - lz) * rz < clear + B.wid / 2) return; // would stand in the lane
+      const across = (x - lx) * rx + (z - lz) * rz;
+      if (clear && across < clear + B.wid / 2) return; // would stand in the lane
+      if (bike !== null && Math.abs(across - bike) < P.bikeLaneHalf + B.wid / 2) return; // or on the painted bike lane
       const n = park.n++;
       park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
       const tbl = t === 4 ? PAINT_WORK : PAINT, off = t === 4 ? PAINT.length : 0;
       let tot = 0; for (const [, w] of tbl) tot += w;
       let r = ci0 * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
       park.color[n] = off + ci;
+      return true;
     };
     const step = () => P.spacing[0] + (P.spacing[1] - P.spacing[0]) * rnd();
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
@@ -152,13 +158,14 @@ export async function createTraffic(ctx) {
         if (skip) continue;
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
-        let off = l.width / 2 + P.kerbGap;
+        let off = l.width / 2 + P.kerbGap, bike = null;
         // a painted bike lane between the travel lane and the kerb (read from the network): park
         // outside it, clear of the door zone. A raised track, or none: the plain placement.
         const nbw = net.nearestBikeway(o.x + rx * (l.width / 2 + 0.76), o.z + rz * (l.width / 2 + 0.76), bwq);
         if (nbw && nbw.dist < 1.2 && net.bikeways[nbw.bikeway].kind === 'lane') {
           net.sampleLane(net.bikeways[nbw.bikeway], nbw.s, bwo);
           const lat = (bwo.x - o.x) * rx + (bwo.z - o.z) * rz; // bike lane centre, right of the travel lane centre
+          bike = lat;
           if (lat > 0) off = Math.max(off, lat + P.bikeLaneHalf + P.doorGap + 0.95);
         }
         const x = o.x + rx * off, z = o.z + rz * off;
@@ -173,7 +180,7 @@ export async function createTraffic(ctx) {
         if (skip) continue;
         const near = net.nearestLane(x, z, {}, (q) => q.id !== l.id && q.layer === 0);
         if (near && near.dist < 2.9) continue;
-        addCar(x, z, o.heading, !!K, o.x, o.z, 1.15);
+        if (addCar(x, z, o.heading, !!K, o.x, o.z, 0.3, bike)) beside[l.id] = 1;
       }
     }
   }
@@ -217,6 +224,19 @@ export async function createTraffic(ctx) {
     lastSeconds = ctx.clock.seconds; lastFX = ctx.focus.x; lastFZ = ctx.focus.z; started = true;
   }
 
+  // Side streets are drawn as wide as their lanes, so traffic passes parked cars as it does in life:
+  // a little to the left. Only where it is shown and what others bump into; the simulation's own
+  // place on the lane stays.
+  const at = { x: 0, z: 0, h: 0 };
+  const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  function place(i) {
+    const L = netLanes[sim.lane[i]], s = sim.s[i], h = sim.heading[i];
+    at.x = sim.x[i]; at.z = sim.z[i]; at.h = h;
+    if (!beside[L.id] || sim.type[i] === ARTIC) return at;
+    const mid = s - sim.len[i] / 2, end = L.stop ? L.stop.s : L.length, a = ease((mid - 5) / 9), b = ease((end - mid - 5) / 9), k = P.sideStep * Math.min(a, b);
+    at.x -= Math.cos(h) * k; at.z += Math.sin(h) * k;
+    return at;
+  }
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
   const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint8Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
@@ -269,7 +289,7 @@ export async function createTraffic(ctx) {
     nearest.fill(1e9); np = 0;
     // who is in view, and how near
     for (let q = 0; q < n; q++) {
-      const i = sim.act[q], x = sim.x[i], z = sim.z[i], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      const i = sim.act[q], a = place(i), x = a.x, z = a.z, dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       carriage(i, dt);
       visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !underDeck(i) ? 1 : 0;
       if (visT[i]) rank(d2);
@@ -283,7 +303,7 @@ export async function createTraffic(ctx) {
     fleet.begin();
     for (let q = 0; q < n; q++) {
       const i = sim.act[q]; if (!visT[i]) continue;
-      const x = sim.x[i], z = sim.z[i], h = sim.heading[i], t = sim.type[i], id = mSerial[i], big = t >= BUS;
+      const a = place(i), x = a.x, z = a.z, h = a.h, t = sim.type[i], id = mSerial[i], big = t >= BUS;
       // how far: to the nearest point of a long vehicle, not to its middle
       const reach = big ? sim.len[i] / 2 - 2.4 : 0, dx = x - cam.x, dz = z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - reach);
       const c = fade(d, cd, DRAW.fadeClose), m = c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear) , B = BODIES[mBody[i]];
@@ -333,7 +353,7 @@ export async function createTraffic(ctx) {
     const n = sim.count;
     let nv = 0;
     for (let q = 0; q < n; q++) {
-      const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i];
+      const i = sim.act[q], a = place(i), x = a.x, z = a.z, h = a.h, v = sim.speed[i];
       if (nv < MAXV) {
         vehicles.x[nv] = x; vehicles.z[nv] = z; vehicles.heading[nv] = h; vehicles.speed[nv] = v; vehicles.kind[nv] = sim.type[i]; nv++;
       }

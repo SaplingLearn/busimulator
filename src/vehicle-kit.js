@@ -189,7 +189,7 @@ export function shell(o, m, lidM = m) {
   const cu = edge.map((p, i) => { const [k, e, q] = cols[i], u = -p[2]; return k === 's' ? u : e ? uR + (u - uR) * (k === 'c' ? 1 : 0.6 * q) : uF - (uF - u) * (k === 'c' ? 1 : 0.6 * q); });
   for (const t of n.lid) rows.push(edge.map((p, i) => {
     const x = p[0] * (1 - t), u = lerp(-p[2], cu[i], t), k = p[0] > 1e-4 ? 1 - (1 - t) ** 2 : 1;
-    return [x, lerp(p[1], o.y1(u), t) + o.crown(u) * k * (p[0] > 1e-4 ? 1 : smooth(0, 0.35, Math.min(uF - u, u - uR))), -u, 99, 99];
+    return [x, lerp(p[1], o.y1(u), t) + o.crown(u) * k * smooth(-0.05, 0.6, Math.min(uF - u, u - uR)), -u, 99, 99];
   }));
   const nSide = n.v.length + n.r;
   const f = grid(rows, m, (a, b) => { const y = (a[1] + b[1]) / 2; void y; const u = -(a[2] + b[2]) / 2, uc = clamp(u, uR + 0.4, uF - 0.4); return [(a[0] + b[0]) / 2 * (Math.abs(u - uc) < 1e-6 ? 1 : 0.6), Math.abs(a[3]) > 90 || Math.abs(b[3]) > 90 ? 5 : 0.05, -(u - uc) * 3]; }, { mirror: true });
