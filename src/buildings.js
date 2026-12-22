@@ -16,33 +16,48 @@
 // The glb carries no normals: every face is flat and has vertices of its own, so mergeBucket's
 // computeVertexNormals() rebuilds exactly the generator's normals.
 //
-// The detail tier: the generator writes small facade pieces (frames, sills, door surrounds,
-// railings) to a compact file of their own, buildings-<campus>-detail.bin (gzip-wrapped,
-// quantised, fans without indices; format in make_building_models.py write_detail_bin).
-// decodeDetail() expands it into one mesh per material under a node named `detail`, the same
-// shape an older glb with a `detail` node had. Its primitives go into buckets of their own, cut
-// into DETAIL_CELL cells, kind 'building-detail': drawn only within the far distance the quality
-// setting gives culling.js (TUNABLES.bands['building-detail']), never an occluder, receives light
-// and shadow but casts none. Collision never reads it. Without the file the buildings load as before.
+// There are three tiers (docs/plan-realism-pass.md). The glb is the silhouette: always drawn, casts
+// shadow, hides what is behind it, and collision is baked from it. The other two only refine it:
+// they receive light and shadow but cast none, are never occluders, and collision never reads them.
+//
+// The detail tier: what reads from across the street (frames, sills, door surrounds, railings), in a
+// compact file of its own, buildings-<campus>-detail.bin (gzip-wrapped, quantised, fans without
+// indices; format in make_building_models.py write_detail_bin). decodeDetail() expands it into one
+// mesh per material under a node named `detail`, the same shape an older glb with a `detail` node
+// had. Its primitives go into buckets of their own, cut into DETAIL_CELL cells, kind
+// 'building-detail': drawn only within the far distance the quality setting gives culling.js
+// (TUNABLES.bands['building-detail']).
+//
+// The close tier: what only reads within a few tens of metres (recesses, mouldings, hardware), in
+// buildings-<campus>-close.bin. It is far too much to keep on the GPU: src/buildings-close.js
+// keeps it packed and streams the cells round the camera. main.js updates it every frame.
+//
+// Without either file the buildings load as before.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ChunkedBatch, splitByCell, splitGeometry, cellKey } from './chunks.js';
+import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
 import { prepareAtlas, patchAtlasMaterial } from './atlas.js';
+import { CloseTier, isClose, parseClose } from './buildings-close.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
 export const DETAIL_NODE = 'detail';
+/** Cell size (m) of the silhouette tier. Smaller than the ground's CELL_SIZE (src/chunks.js): most of
+ *  its triangles are drawn twice, for the camera and for the shadow map, and 50 m cells leave out
+ *  26,000 to 49,000 more of them in a busy view than 200 m ones, for some 700 more boxes to test. */
+export const BUILDING_CELL = 50;
 /** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
 export const DETAIL_CELL = 50;
 /** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
 export const DETAIL_FAR = 140;
 
 /**
- * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
+ * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
-  const detailBytes = fetchDetail(url.replace(/\.glb$/, '-detail.bin'));
+  const detailBytes = fetchPacked(url.replace(/\.glb$/, '-detail.bin'), isDetail, detailStats);
+  const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
   const gltf = await new GLTFLoader().loadAsync(url);
   const bytes = await detailBytes;
   if (bytes) {
@@ -57,23 +72,36 @@ export async function loadBuildings(url = MODEL_URL) {
   const out = mergeBuildings(gltf.scene, { chunked: true });
   out.stats.detailBytes = detailStats.bytes;
   out.stats.detailDecodeMs = detailStats.decodeMs;
+  const packed = await closeBytes;
+  if (packed) {
+    try {
+      const t0 = performance.now();
+      out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
+      out.group.add(out.close);
+      closeStats.decodeMs = performance.now() - t0;
+    } catch (err) {
+      console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
+    }
+  }
+  out.stats.closeBytes = closeStats.bytes;
+  out.stats.closeParseMs = closeStats.decodeMs;
   return out;
 }
 
-const detailStats = { bytes: 0, decodeMs: 0 };
+const detailStats = { bytes: 0, decodeMs: 0 }, closeStats = { bytes: 0, decodeMs: 0 };
 
-/** The detail file's bytes (inflated), or null when there is none. */
-async function fetchDetail(url) {
+/** The bytes (inflated) of the detail or close file, or null when there is none. */
+async function fetchPacked(url, isRight, stats) {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     let buf = new Uint8Array(await res.arrayBuffer());
-    detailStats.bytes = buf.length;
+    stats.bytes = buf.length;
     if (buf[0] === 0x1f && buf[1] === 0x8b) {
-      // gzip-wrapped by the generator (a host that already inflated it hands over 'BDT1' directly)
+      // gzip-wrapped by the generator (a host that already inflated it hands over the bare file)
       buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     }
-    return isDetail(buf) ? buf : null; // a dev server answers a missing file with index.html
+    return isRight(buf) ? buf : null; // a dev server answers a missing file with index.html
   } catch {
     return null;
   }
@@ -231,6 +259,7 @@ export function mergeBuildings(root, options = {}) {
   let triangles = 0, detailTriangles = 0;
   const keptMaps = new Set();
   const detail = [];
+  const materials = { plain: null, atlas: null }; // the opaque ones, for the close tier
 
   for (const bucket of buckets.values()) {
     const src = bucket.material;
@@ -255,6 +284,7 @@ export function mergeBuildings(root, options = {}) {
     }
     material.name = map ? 'buildings-atlas' : 'buildings-plain';
     if (map) patchAtlasMaterial(material); // keep lookups inside their atlas band
+    if (!blended && !src.alphaTest && src.side === THREE.FrontSide && material.emissive.getHex() === 0) materials[map ? 'atlas' : 'plain'] ??= material;
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
@@ -287,7 +317,8 @@ export function mergeBuildings(root, options = {}) {
     if (options.chunked) {
       // one instance per cell; the triangles go to the cell of their centroid, so a building on a
       // cell edge is split between two cells, each with its own (correct) box
-      const parts = [...splitByCell(geometry).values()].map((g) => ({ geometry: g, kind: 'building', occluder: true }));
+      const parts = [...splitGeometry(geometry, buildingCellKey).values()]
+        .map((g) => ({ geometry: g, kind: 'building', occluder: true }));
       geometry.dispose();
       mesh = new ChunkedBatch(parts, material, material.name);
     } else {
@@ -308,9 +339,10 @@ export function mergeBuildings(root, options = {}) {
     material.dispose();
   }
 
-  return { group, detail, stats: { sourcePrimitives: sources.length, drawCalls: group.children.length, triangles, detailTriangles } };
+  return { group, detail, close: null, materials, stats: { sourcePrimitives: sources.length, drawCalls: group.children.length, triangles, detailTriangles } };
 }
 
+const buildingCellKey = (x, z) => cellKey(Math.floor(x / BUILDING_CELL), Math.floor(z / BUILDING_CELL));
 const detailCellKey = (x, z) => cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
 
 function isBlended(material) {
@@ -337,9 +369,7 @@ function mergeBucket(bucket) {
 
   const positions = new Float32Array(vertexCount * 3);
   const normals = new Float32Array(vertexCount * 3);
-  // Linear colour, 16 bits a channel: the dark factors (0.008 for the scoreboard black) would
-  // band at 8 bits, and floats would double the size for nothing.
-  const colors = new Uint16Array(vertexCount * 3);
+  const ranges = []; // which vertices came from which source material
   const uvs = bucket.textured ? new Float32Array(vertexCount * 2) : null;
   const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
 
@@ -353,11 +383,10 @@ function mergeBucket(bucket) {
     const pos = g.attributes.position;
     const nrm = g.attributes.normal;
     const uv = g.attributes.uv;
-    const col = g.attributes.color;
     const world = mesh.matrixWorld;
     normalMatrix.getNormalMatrix(world);
-    const tint = material.color;
     const n = pos.count;
+    ranges.push([vo, n, material, g.attributes.color]);
 
     for (let i = 0; i < n; i++) {
       const o = (vo + i) * 3;
@@ -369,15 +398,6 @@ function mergeBucket(bucket) {
       normals[o] = v.x;
       normals[o + 1] = v.y;
       normals[o + 2] = v.z;
-      let r = tint.r, gr = tint.g, b = tint.b;
-      if (col) {
-        r *= col.getX(i);
-        gr *= col.getY(i);
-        b *= col.getZ(i);
-      }
-      colors[o] = to16(r);
-      colors[o + 1] = to16(gr);
-      colors[o + 2] = to16(b);
       if (uvs) {
         uvs[(vo + i) * 2] = uv.getX(i);
         uvs[(vo + i) * 2 + 1] = uv.getY(i);
@@ -403,12 +423,36 @@ function mergeBucket(bucket) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   if (uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  addVertexAttributes(geometry, ranges);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/**
+ * Give a geometry every vertex attribute that is worked out from its source materials (and from its
+ * position, normal, uv and index, which it must have). ALL THREE TIERS go through here: mergeBucket()
+ * for the glb and the detail tier, src/buildings-close.js page by page for the close tier. An
+ * attribute added here reaches every building vertex; one added anywhere else does not.
+ * @param {THREE.BufferGeometry} geometry
+ * @param {Array<[number, number, { name: string, color: THREE.Color }, THREE.BufferAttribute?]>} ranges
+ *        [first vertex, count, source material, the source's own vertex colours if it has any]
+ */
+export function addVertexAttributes(geometry, ranges) {
+  // Linear colour, 16 bits a channel: the dark factors (0.008 for the scoreboard black) would
+  // band at 8 bits, and floats would double the size for nothing.
+  const colors = new Uint16Array(geometry.attributes.position.count * 3);
+  for (const [first, count, { color }, own] of ranges) {
+    const r = to16(color.r), g = to16(color.g), b = to16(color.b);
+    for (let i = 0, o = first * 3; i < count; i++, o += 3) {
+      colors[o] = own ? r * own.getX(i) : r;
+      colors[o + 1] = own ? g * own.getY(i) : g;
+      colors[o + 2] = own ? b * own.getZ(i) : b;
+    }
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
 }
 
 function to16(x) {

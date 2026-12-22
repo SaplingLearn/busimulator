@@ -33,14 +33,16 @@ const MAX_CANVAS_DPR = 2;
 //   samples     MSAA samples on the offscreen target (ultra: 2, at native size 4 is a lot of memory)
 //   detailFar   metres: the buildings' detail tier (frames, sills, door surrounds) is drawn up to
 //               this distance (src/buildings.js, band 'building-detail' in src/culling.js)
+//   closeFar    metres: the close tier (recesses, mouldings, hardware) is streamed in and drawn up
+//               to this distance (src/buildings-close.js, band 'building-close')
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
 // Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, shadowMap: 2048 },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, shadowMap: 2048 },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 220, shadowMap: 4096 },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 320, shadowMap: 4096 },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, shadowMap: 2048 },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, shadowMap: 2048 },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, shadowMap: 4096 },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, shadowMap: 4096 },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -166,12 +168,15 @@ const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
-// The parts of a preset that live in other systems: the detail tier's band and the shadow map.
+// The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
-const detailBandFromUrl = /(^|,)building-detail:/.test(params.get('cullBands') ?? '');
+const bandFromUrl = (kind) => new RegExp(`(^|,)${kind}:`).test(params.get('cullBands') ?? '');
+const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close');
 function applyQuality() {
   const q = quality.preset;
-  if (!detailBandFromUrl) culling.api.tunables.bands['building-detail'].far = q.detailFar;
+  const bands = culling.api.tunables.bands;
+  if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
+  if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
@@ -269,6 +274,7 @@ function tick(now) {
   cityLights.update(dt, ctx);
   transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   culling.update(dt, ctx);
+  buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
 
@@ -287,6 +293,7 @@ function tick(now) {
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
       `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}` +
+      (buildings.close ? `\n${buildings.close.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
@@ -309,4 +316,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, ground, props, transit, frame, ctx, systems, quality, setQuality, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, get clock() { return ctx.clock; }, get target() { return target; } };
