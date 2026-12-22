@@ -6163,24 +6163,11 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
 # survey counts. Counts that are still estimates are named here so they are one-line fixes.
 CAS_FRONT_BAYS = (20, 8)        # CAS arcade arches / window columns: 725 wing (60 m), 705 wing (25 m)
 CAS_BAY_PITCH = 3.0             # m: CAS and Theology walls without a count (sides, back, Theology front)
-# Hayden front, west to east: HAYDEN_WEST_BAYS arches, a wider plain pier, a recessed stretch of
-# PLAIN wall (about 2 bays wide, no arches) with HAYDEN_RECESS_COLS columns of small punched
-# windows, one per floor, then a projecting wing with HAYDEN_WING_BAYS arches. OSM draws the
-# front as one straight 91 m line, so the recess is cut into it here; its width and depth are
-# estimates, and the arch pitch falls out of the 91 m.
-HAYDEN_WEST_BAYS, HAYDEN_RECESS_COLS, HAYDEN_WING_BAYS = 7, 2, 4
-HAYDEN_PIER_W = 3.0             # m, the wider plain pier after the 7th arch
-HAYDEN_RECESS_W, HAYDEN_RECESS_D = 12.0, 2.4
-HAYDEN_BAY_PITCH = 6.9          # m: Hayden's sides and back
-# The auditorium block behind the front stands lower (survey 8b, row 148). It meets the front block
+# Hayden's auditorium block behind the front stands lower (survey 8b, row 148). It meets the front block
 # between these two corners of the outline, [lng, lat]. Pitch and size of its plain piers: ESTIMATE.
+# The front itself (its bays, doorways and windows) is laid out in tools/closeup/cas_hayden.py.
 HAYDEN_HALL_NECK = ((-71.104352, 42.350238), (-71.104647, 42.350270))
 HAYDEN_HALL_TOP, HAYDEN_HALL_PITCH = 15.8, 6.3
-# Doorways. Three pointed ones side by side in a stone screen across the foot of the last wide bay and
-# the plain pier, metres along the front; a single one in the wing's last bay, where a mapped footway
-# ends. Their sizes are ESTIMATES.
-HAYDEN_DOORS, HAYDEN_SCREEN = (42.2, 45.5, 48.8), (40.75, 50.25)
-HAYDEN_SCREEN_TOP, HAYDEN_SCREEN_D = 4.6, 0.66
 CAS_ROW_REFS = ("way/1007090939", "way/1007090940", "way/1007090933")
 CAS_PARAPET = 1.0               # m of parapet above the roof slab
 CAS_TOP_STOREY = 24.4           # m: CAS's set-back top storey (BU filing, 80 ft)
@@ -6242,7 +6229,7 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
     the bays. rows: [(y0, y1, band or None for plain stone)]. pier: (width, depth, top y) and, if the
     piers end under a ledge instead of their own sloped tops, False. Marks an edge may carry: "nb"
     (its bays), "open" (tools/closeup/cas_hayden.py cuts the arcade, lights it, frames the
-    windows and draws the base course), "pier_from" ({pier: the height it starts at}). Returns {id(edge): bays}."""
+    windows and draws the base course), "own" (that module draws the whole wall). Returns {id(edge): bays}."""
     fronts = sorted((e for e in edges if e["front"]), key=lambda e: (e["a"][0] + e["b"][0]))
     counts = {}
     if front_bays and len(fronts) == len(front_bays):
@@ -6253,7 +6240,7 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
     after = {(e["ri"], e["a"]): e for e in edges}
     for e in edges:
         a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
-        if e["shared"]:
+        if e["shared"] or e.get("own"):
             continue
         if e["party"]:
             mesh.wall("cas_lime", a, bb, rows[0][0], rows[-1][1])
@@ -6300,8 +6287,7 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
             P, al = F[3], (e["eu"][0], 0.0, -e["eu"][1])
             for m in range(nb + 1):
                 s0, s1 = max(0.0, L * m / nb - pw / 2), min(L + e["pier_end"], L * m / nb + pw / 2)
-                foot = e.get("pier_from", {}).get(m, rows[0][0])
-                lma_bar(mesh, "cas_lime", F, s0, s1, foot, y_lo, 0.0, pd, top=False, bottom=foot > 0)
+                lma_bar(mesh, "cas_lime", F, s0, s1, rows[0][0], y_lo, 0.0, pd, top=False, bottom=False)
                 if own_tops:
                     continue
                 _face_toward(mesh, "cas_trim", [P(s0, y_lo, pd), P(s1, y_lo, pd), P(s1, ptop, 0.0), P(s0, ptop, 0.0)], (nrm[0], 1.0, -nrm[1]))
@@ -6717,28 +6703,6 @@ def landmark_theology(mesh, b, ctx, rng, vols):
     return landmark_cas(mesh, b, ctx, rng, vols, plaza_side="east")
 
 
-def hayden_notch(ring):
-    """Cut the recessed stretch into Hayden's straight OSM front (see HAYDEN_* above)."""
-    n = len(ring)
-    best = None
-    for i in range(n):
-        a, bb = ring[i], ring[(i + 1) % n]
-        if right_normal(a, bb)[1] < -0.85 and (best is None or dist(a, bb) > best[1]):
-            best = (i, dist(a, bb))
-    i, L = best
-    a, bb = ring[i], ring[(i + 1) % n]
-    eu = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-    nrm = right_normal(a, bb)
-    p = (L - HAYDEN_PIER_W - HAYDEN_RECESS_W) / (HAYDEN_WEST_BAYS + HAYDEN_WING_BAYS)
-    s1 = HAYDEN_WEST_BAYS * p
-    s2 = s1 + HAYDEN_PIER_W
-    s3 = s2 + HAYDEN_RECESS_W
-    d = HAYDEN_RECESS_D
-    at = lambda s, off: (a[0] + eu[0] * s - nrm[0] * off, a[1] + eu[1] * s - nrm[1] * off)
-    new = [at(s1, 0), at(s2, 0), at(s2, d), at(s3, d), at(s3, 0)]
-    return ring[:i + 1] + new + ring[i + 1:]
-
-
 def hayden_split(v, ctx):
     """Hayden's outline as two Volumes, the front block and the lower auditorium block behind it."""
     ring = v.rings[0]
@@ -6758,8 +6722,8 @@ def hayden_neck(v, edges, neck):
 
 
 def hayden_hall(mesh, b, ctx, v, neck):
-    """The auditorium block: plain limestone between flat piers, a course and a parapet. Whether it has
-    windows is not resolved, so it has none."""
+    """The auditorium block: plain limestone between flat piers, a course and a parapet. No windows: the
+    published plan of the hall shows blind walls."""
     rings_o, flags, edges = cas_edges(v, ctx, b)
     cut = hayden_neck(v, edges, neck)
     cut["party"] = cut["shared"] = True
@@ -6774,119 +6738,42 @@ def hayden_hall(mesh, b, ctx, v, neck):
     return edges
 
 
-def hayden_bays(mesh, e, nb, rows, y_arch, pier):
-    """Depth in Hayden's tall arched bays. Main mesh: a stone spandrel on the face of the piers
-    fills each bay's head round the painted pointed arch (B_CAS_4: trim apex row 0, springing
-    row 36), with the arch soffit cut back to the glazing, so every bay reads as a real pointed
-    opening. Detail tier: the steel mullions (px 42, 64, 86) and the transoms at the lattice
-    spandrels, their front faces only; tools/closeup/cas_hayden.py has the rest."""
-    pw, pd = pier
-    L = e["L"]
-    F = lma_wall(e["a"], e["b"], e["n"])
-    bw = L / nb
-    D = mesh.detail
-    for y0, y1, band in rows:
-        if band not in (B_CAS_3, B_CAS_4):
-            continue
-        h = lambda r, y0=y0, y1=y1: y1 - (y1 - y0) * r / 64.0
-        for m in range(nb):
-            if y1 <= min(e.get("pier_from", {}).get(k, 0.0) for k in (m, m + 1)) + 0.1:
-                continue                                              # behind the doorways' screen
-            x = lambda px, m=m: (m + px / 128) * bw
-            if band == B_CAS_3:
-                yf = max(y0, 0.9)   # above the base course
-                for px in (42, 64, 86):
-                    lma_bar(D, "cas_metal", F, x(px) - 0.04, x(px) + 0.04, yf, y1, 0.0, 0.1, top=False, bottom=False, ends=False)
-                for r in (22.5, 46):
-                    if h(r) > yf:
-                        lma_bar(D, "cas_metal", F, x(20), x(108), h(r) - 0.04, h(r) + 0.04, 0.0, 0.1, top=False, bottom=False, ends=False)
-                continue
-            glass = lma_pointed(h(6), h(38), y0, 44 / 128 * bw)
-            for px in (42, 64, 86):
-                off = abs(px - 64) / 128 * bw
-                yt = h(6)
-                while yt > y0 and glass(yt) < off + 0.05:
-                    yt -= 0.05
-                lma_bar(D, "cas_metal", F, x(px) - 0.04, x(px) + 0.04, y0, yt, 0.0, 0.1, top=False, bottom=False, ends=False)
-            for r in (26.5, 50):
-                gw = glass(h(r)) - 0.02
-                lma_bar(D, "cas_metal", F, x(64) - gw, x(64) + gw, h(r) - 0.04, h(r) + 0.04, 0.0, 0.1, top=False, bottom=False, ends=False)
-            # the arch head: stone on the piers' face plane, cut round the painted trim arch
-            spr = h(36)
-            s0, s1 = m * bw + pw / 2, (m + 1) * bw - pw / 2
-            c = (m + 0.5) * bw
-            hw = lma_pointed(y_arch, spr, spr, (s1 - s0) / 2)
-            lma_pierced(mesh, "cas_lime", F, pd, s0, s1, spr, y_arch + 0.1, [(c, spr, spr, y_arch, hw)], k=6)
-            lma_reveal(mesh, "cas_lime", F, pd, 0.0, c, spr, spr, y_arch, hw, k=6)
-
-
-def hayden_ledge(mesh, e, y, pd, rise=0.35):
-    """One sloped ledge over the piers and the arch heads of a wall of bays."""
-    F = lma_wall(e["a"], e["b"], e["n"])
-    P, eu, nrm = F[3], e["eu"], e["n"]
-    s1 = e["L"] + e.get("pier_end", 0.0)
-    _face_toward(mesh, "cas_trim", [P(0.0, y, pd), P(s1, y, pd), P(s1, y + rise, 0.0), P(0.0, y + rise, 0.0)], (nrm[0], 1.0, -nrm[1]))
-    for sg, s in ((-1, 0.0), (1, s1)):
-        _face_toward(mesh, "cas_lime", [P(s, y, 0.0), P(s, y, pd), P(s, y + rise, 0.0)], (sg * eu[0], 0.0, -sg * eu[1]))
-
-
 def landmark_hayden(mesh, b, ctx, rng, vols):
-    """Charles Hayden Memorial (685 Comm Ave, 1938, the Tsai Performance Center inside), per the
-    batch 2 survey: the tall pointed arches ARE the facade and start at the ground. West to east:
-    7 arched bays, a wider plain pier, a recessed stretch, then a projecting wing with more arches.
-    Four glazed levels inside each arch with teal lattice spandrels between, limestone piers between
-    the arches, a blank frieze band over the arch heads (the real one is carved with names), one
-    plain attic storey, a flat roof with parapet and rooftop plant at the east end. A projecting
-    pier marks the seam with CAS's narrow arcade. Three doorways on the axis of the auditorium, which
-    is a lower block behind; one more in the wing. Doors, small windows and mouldings are in
-    tools/closeup/cas_hayden.py."""
+    """Charles Hayden Memorial (685 Comm Ave, 1938, the Tsai Performance Center inside): a plain
+    limestone ground storey under a string course, and over it tall pointed arches the height of the
+    building, each filled with four glazed levels and lattice spandrels in pale green metal between
+    limestone piers; a blank frieze over the arch heads (the real one is carved with names), one plain
+    attic storey, a flat roof with parapet and rooftop plant at the east end. A projecting pier marks the
+    seam with CAS's narrow arcade. The auditorium is a lower block behind. This builds the roof, the walls
+    without windows and the block behind; the front and the rear walls, storey by storey, are in
+    tools/closeup/cas_hayden.py ("own": cas_walls leaves them alone)."""
     v = vols[0]
     v.style = "gothic"
-    v.rings = [hayden_notch(v.rings[0])] + v.rings[1:]
     front, hall, neck = hayden_split(v, ctx)
     v = front
     rings_o, flags, edges = cas_edges(v, ctx, b)
-    hayden_neck(v, edges, neck)["nb"] = 0
     y_top = v.top
     y_roof = y_top - 0.9
     y_arch, y_frieze = 18.4, 20.0  # top of the arched bays; top of the blank frieze
-    rows = [(-0.2, 4.6, B_CAS_3), (4.6, 8.6, B_CAS_3), (8.6, 12.6, B_CAS_3), (12.6, y_arch, B_CAS_4),
-            (y_arch, y_roof, None)]
-    fronts = sorted((e for e in edges if e["front"]), key=lambda e: e["a"][0] + e["b"][0])
-    west, wing = fronts[0], fronts[-1]
-    west["pier_from"] = {k: HAYDEN_SCREEN_TOP for k in (HAYDEN_WEST_BAYS - 1, HAYDEN_WEST_BAYS)}
-    pier = (1.1, 0.45)
-    bays = cas_walls(mesh, v, ctx, edges, rows, (HAYDEN_WEST_BAYS, 0, HAYDEN_WING_BAYS), HAYDEN_BAY_PITCH, (*pier, y_arch + 0.1, False))
-    # the module draws the base course of the walls that have doorways
-    cas_plinth(mesh, rings_o, flags, skip={(e["ri"], e["i"]) for e in edges if e is west or e is wing or (not bays.get(id(e)) and e["n"][1] < -0.85 and e["L"] < 5.0)})
+    hayden_neck(v, edges, neck)["nb"] = 0
+    for e in edges:
+        e["own"] = not (e["party"] or e["shared"] or "nb" in e)
+    cas_walls(mesh, v, ctx, edges, [(-0.2, y_roof, None)], None, CAS_BAY_PITCH, None)
+    cas_plinth(mesh, rings_o, flags, skip={(e["ri"], e["i"]) for e in edges if e["own"]})
     cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
     ctx.record(v.rings[0], 0.0, y_top)
     for e in edges:
-        nb = bays.get(id(e), 0)
-        if e["party"] or e["shared"] or e["L"] < 2.0:
-            continue
-        cas_course(mesh, e, y_frieze, 0.3, 0.16)
-        if not nb:
-            cas_course(mesh, e, y_arch + 0.1, 0.35, 0.2)
-        else:
-            hayden_bays(mesh, e, nb, rows, y_arch, pier)
-            hayden_ledge(mesh, e, y_arch + 0.1, pier[1])
-        # small windows: one a bay in the attic; in the recess, plain wall, two columns of one a floor
-        e["small"] = [((m + 0.5) / nb * e["L"], 0.7, y_frieze + 0.9, y_frieze + 2.4) for m in range(nb)]
-        if nb == 0 and e["front"]:
-            e["small"] = [((k + 1) / (HAYDEN_RECESS_COLS + 1) * e["L"], 0.55, yb, yb + 1.6)
-                          for k in range(HAYDEN_RECESS_COLS) for yb in (1.4, 5.6, 9.6, 13.6, y_frieze + 0.9)]
-        for u, hw, ya, yb in e["small"]:
-            mesh.wall("glass_dark", cas_at(e, (u - hw) / e["L"], 0.02), cas_at(e, (u + hw) / e["L"], 0.02), ya, yb)
-        # the wider plain pier between the 7th arch and the recess, over the doorways' screen
-        if nb == 0 and e["n"][1] < -0.85 and 2.0 < e["L"] < 5.0:
-            mesh.box("cas_lime", cas_at(e, 0.5, 0.3), e["eu"], e["L"] / 2, 0.3, HAYDEN_SCREEN_TOP - 0.1, y_frieze, top_mat="cas_trim", bottom=True)
+        if not (e["party"] or e["shared"]) and e["L"] >= 2.0:
+            cas_course(mesh, e, y_frieze, 0.3, 0.16)
+            if not e["own"]:
+                cas_course(mesh, e, y_arch + 0.1, 0.35, 0.2)
+    west = max((e for e in edges if e["front"]), key=lambda e: e["L"])
     # the seam with CAS: a projecting pier where the wide arches meet the narrow arcade
     mesh.box("cas_lime", cas_at(west, 0.0, 0.6), west["eu"], 0.6, 0.6, -0.2, y_top - 0.3, top_mat="cas_lime")
     mesh.box("cas_trim", cas_at(west, 0.0, 0.6), west["eu"], 0.75, 0.75, y_top - 0.3, y_top + 0.1, top_mat="cas_trim", bottom=True)
     # rooftop plant at the east end
-    mesh.box("mech", cas_at(wing, 0.72, -8.0), wing["eu"], 4.5, 3.2, y_roof, y_roof + 2.6, top_mat="roof_metal")
-    ctx.hayden_walls = dict(v=v, edges=edges, bays=bays, rows=rows, pier=pier, west=west, wing=wing, y_arch=y_arch, y_frieze=y_frieze,
+    mesh.box("mech", cas_at(west, 0.9, -8.0), west["eu"], 4.5, 3.2, y_roof, y_roof + 2.6, top_mat="roof_metal")
+    ctx.hayden_walls = dict(v=v, front=west, rear=[e for e in edges if e["own"] and e is not west], y_arch=y_arch, y_frieze=y_frieze,
                             y_roof=y_roof, y_top=y_top, hall=hayden_hall(mesh, b, ctx, hall, neck))
     return y_roof + 2.6
 
