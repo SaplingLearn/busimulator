@@ -49,6 +49,8 @@ import { buildTransitLayout, KENMORE_LNGLAT } from '../src/transit-data.js';
 import { buildCollision } from '../src/collision.js';
 import { createSurface } from '../src/surface.js';
 import { createStreetShape } from '../src/street-shape.js';
+import { buildRoadnet } from '../src/roadnet.js';
+import { roadPaint } from '../src/road-paint.js';
 import { BIKE_PLAN, BIKE_LANE_W, PARKING_W, unpatched } from './patch_ground.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1110,7 +1112,7 @@ for (const p of ground.paths) {
   if (!PATH_KIND[p.k]) continue;
   const pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
   if (p.k === 'c' && alongMain(pts)) continue;
-  walkPolys.push({ pts, kind: PATH_KIND[p.k], layer: p.l ?? 0, w: p.k === 'x' ? 3 : p.w, rankX: p.k === 'x' ? 3 : 2 });
+  walkPolys.push({ pts, kind: PATH_KIND[p.k], layer: p.l ?? 0, w: p.k === 'x' ? 3 : p.w, rankX: p.k === 'x' && !p.bare ? 3 : 2 });
   for (let i = 0; i + 1 < pts.length; i++) {
     const id = mappedFootSegs.length; mappedFootSegs.push({ a: pts[i], b: pts[i + 1], x: p.k === 'x' });
     mappedFoot.add(id, Math.min(pts[i][0], pts[i + 1][0]), Math.min(pts[i][1], pts[i + 1][1]), Math.max(pts[i][0], pts[i + 1][0]), Math.max(pts[i][1], pts[i + 1][1]));
@@ -2821,6 +2823,7 @@ for (const b of bikeways) {
 // =================================================================================================
 // Crosswalks: each way over a carriageway from kerb line to kerb line, once. Where two lie on each
 // other the better known one stays: with a signal, then mapped as a crossing, then the longer.
+const BARE_CROSSINGS = [[-889, 50], [-163, -153], [310, 231], [1267, -27]]; // mapped as unpainted
 const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux, uz (the walk, outwards), w, pad, crosswalk, signal }
 {
   for (const c of crossings) if (c.walk && c.xw >= 0) crosswalks[c.xw].crossings.push(c);
@@ -2829,20 +2832,28 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
   cand = cand.filter((x) => !minorOnly(x)); // driveways and alleys: the sidewalk runs on across them
   const n0 = cand.length;
   for (const x of cand) {
+    // (the way was laid straight: where that line meets the kerbs)
+    { const L = dist(x.a, x.b), u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L], s = shape.span(x.a[0], x.a[1], u[0], u[1], -3, L + 3, L / 2, (px, pz) => shape.layer(px, pz) === x.layer); if (s && s[0] > -2.9 && s[1] < L + 2.9) { const p = x.a; x.a = [p[0] + u[0] * s[0], p[1] + u[1] * s[0]]; x.b = [p[0] + u[0] * s[1], p[1] + u[1] * s[1]]; } }
     x.signal = x.crossings.find((c) => c.signal != null)?.signal ?? -1;
+    // what is painted (docs/streets/markings_covers.md 1b): a ladder where a crossing is mapped or has a
+    // signal; two plain lines in Kenmore and east of it; nothing where only a path meets the street
+    const mid = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], near = (list) => list.some(([a, b]) => Math.hypot(a - mid[0], b - mid[1]) < 9);
+    x.style = near(BARE_CROSSINGS) || (x.rank < 3 && x.signal < 0) ? 0 : mid[0] > 830 && mid[0] < 1318 && !near([[1204, 82], [1305, 138]]) ? 2 : 1;
     x.busy = x.crossings.some((c) => c.busy); if (x.busy) x.w = Math.max(x.w, WIDE_CROSSING_W);
     const L = (x.L = dist(x.a, x.b)); x.u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L]; x.n = right(x.u);
     // the kerbs along the crosswalk's two sides (a kerb at an angle, a rounded corner)
-    x.sides = [-1, 1].map((sg) => {
-      const o = sg * (x.w / 2 - 0.15), lim = x.w * 0.8;
-      const s = shape.span(x.a[0] + x.n[0] * o, x.a[1] + x.n[1] * o, x.u[0], x.u[1], -lim, L + lim, L / 2);
+    const lim = x.w * 0.8, along = (o) => {
+      const s = shape.span(x.a[0] + x.n[0] * o, x.a[1] + x.n[1] * o, x.u[0], x.u[1], -lim, L + lim, L / 2, (px, pz) => shape.layer(px, pz) === x.layer);
       if (!s) return [0, L];
       return [s[0] <= -lim + 0.05 ? 0 : s[0], s[1] >= L + lim - 0.05 ? L : s[1]];
-    });
-    x.bars = [Math.max(0, x.sides[0][0], x.sides[1][0]), Math.min(L, x.sides[0][1], x.sides[1][1])];
+    };
+    x.sides = [-1, 1].map((sg) => { const p = along(sg * (x.w / 2 - 0.3)), q = along(sg * (x.w / 2)); return [Math.max(p[0], q[0]), Math.min(p[1], q[1])]; });
+    const in2 = [-0.25, 0.25].map((v) => along(v * x.w));
+    x.bars = [Math.max(0, x.sides[0][0], x.sides[1][0], in2[0][0], in2[1][0]), Math.min(L, x.sides[0][1], x.sides[1][1], in2[0][1], in2[1][1])];
   }
-  cand = cand.filter((x) => x.L >= 2.4 && x.bars[1] - x.bars[0] > 1.2);
-  const score = (x) => (x.signal >= 0 ? 100 : 0) + x.rank * 20 + Math.min(19, x.L);
+  const kerbAt = (x, s, sg) => { const on = (t) => shape.layer(x.a[0] + x.u[0] * t, x.a[1] + x.u[1] * t) !== null; return on(s - sg * 0.1) && !on(s + sg * 0.1); };
+  cand = cand.filter((x) => kerbAt(x, 0, -1) && kerbAt(x, x.L, 1) && x.L >= 2.4 && x.bars[1] - x.bars[0] > 1.2);
+  const score = (x) => (x.signal >= 0 ? 100 : 0) + x.rank * 20 + (x.style ? 5 : 0) + Math.min(19, x.L);
   cand.sort((p, q) => score(q) - score(p) || p.a[0] - q.a[0]);
   const kept = [];
   const overlap = (x, y) => { // share of the shorter one's centre line that lies on the other
@@ -2857,7 +2868,7 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
   crosswalks.length = 0; crosswalks.push(...kept);
   crosswalks.sort((p, q) => p.crossings[0].id - q.crossings[0].id);
   // ramps: at every end with a sidewalk behind it, or an island long enough to stand on
-  const ISLAND = 2.7, PAD = [0.6, 0.65];
+  const ISLAND = 2.7, PAD = [0.6];
   let shared = 0;
   crosswalks.forEach((x, i) => {
     for (const [p, u] of [[x.a, [-x.u[0], -x.u[1]]], [x.b, x.u]]) {
@@ -2865,10 +2876,13 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
       if (shape.at(p[0] + u[0] * 0.5, p[1] + u[1] * 0.5) !== 'walk') continue;
       let room = 0; while (room < 4 && shape.at(p[0] + u[0] * (room + 0.25), p[1] + u[1] * (room + 0.25)) === 'walk') room += 0.25;
       let nx = k.nx, nz = k.nz; if (nx * u[0] + nz * u[1] < 0.35) { nx = u[0]; nz = u[1]; }
+      if (k.d > 0.1) continue; // (a joint between two kerbs)
       if (room < ISLAND) continue; // cut through at the level of the street
-      const r = { x: p[0], z: p[1], nx, nz, ux: u[0], uz: u[1], w: x.w, crosswalk: i, signal: x.signal, pad: true };
+      const r = { x: p[0], z: p[1], nx, nz, ux: u[0], uz: u[1], w: x.w, crosswalk: i, signal: x.signal, pad: 0 };
       if (ramps.some((o) => Math.hypot(o.x - r.x, o.z - r.z) < 1.3)) { shared++; continue; }
-      for (const [a, b] of [[0.06, -PAD[0]], [0.06, PAD[0]], [PAD[1], -PAD[0]], [PAD[1], PAD[0]]]) if (shape.at(p[0] + nx * a - nz * b, p[1] + nz * a + nx * b) !== 'walk') r.pad = false;
+      // the pad lies wholly on the sidewalk: back from the kerb where that is rounded or runs askew
+      r.pad = 0;
+      for (let in0 = 0.05; in0 < 0.9 && !r.pad; in0 += 0.1) if ([[in0, -PAD[0]], [in0, 0], [in0, PAD[0]], [in0 + 0.6, -PAD[0]], [in0 + 0.6, PAD[0]]].every(([a, b]) => shape.at(p[0] + nx * a - nz * b, p[1] + nz * a + nx * b) === 'walk')) r.pad = in0;
       ramps.push(r);
     }
   });
@@ -3122,7 +3136,20 @@ const parking = [];
     for (const { c: x, s: cs } of laneCross.get(l.id) ?? []) blocked.push([cs - x.w / 2 - CROSS_CLEAR, cs + x.w / 2 + CROSS_CLEAR]);
     for (const bs of busAt.get(l.id) ?? []) blocked.push([bs - BUS_BEFORE, bs + BUS_AFTER]);
     let cur = null;
-    const flush = () => { if (cur && cur.s1 - cur.s0 >= 6) parking.push(cur); cur = null; };
+    const flush = () => {
+      if (cur && cur.s1 - cur.s0 >= 6) {
+        // whole cars on the carriageway: a bend or a rounded corner takes places out of the row
+        const fits = (s) => { const q = pointAt(l.pts, s, c), d = dirAt(l.pts, s, c), r = right(d); return [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1]].every(([a, b]) => shape.street(q[0] + r[0] * (cur.offset + b * 1.03) + d[0] * a * 2.75, q[1] + r[1] * (cur.offset + b * 1.03) + d[1] * a * 2.75)); };
+        let from = null; const H = 2.7, end = cur.s1 - H;
+        for (let s = cur.s0 + H; ; s = Math.min(end, s + 0.4)) {
+          const ok = fits(s);
+          if (ok && from === null) from = s;
+          if ((!ok || s >= end) && from !== null) { const to = ok ? s : s - 0.4; if (to - from >= 0.6) parking.push({ ...cur, s0: from - H, s1: to + H }); from = null; }
+          if (s >= end) break;
+        }
+      }
+      cur = null;
+    };
     for (let s0 = END_CLEAR; s0 <= sEnd; s0 += 1) {
       const q = pointAt(l.pts, s0, c);
       const row = planAtPoint(q);
@@ -3303,10 +3330,12 @@ const json = {
   attribution: ground.attribution ?? '© OpenStreetMap contributors, ODbL 1.0',
   bounds: B,
   lanes: outLanes, nodes: outNodes, walk: walkOut, crossings: outCross, bikeways: outBikes,
-  crosswalks: crosswalks.map((x) => ({ a: x.a.map(r2), b: x.b.map(r2), w: r1(x.w), s: x.signal, e: [...x.sides.flat(), ...x.bars].map(r2), ...(x.layer ? { y: x.layer } : {}), ...(x.busy ? { busy: 1 } : {}), x: x.crossings.map((c) => xMap[c.id]) })),
-  ramps: ramps.map((r) => [r2(r.x), r2(r.z), r2(r.nx), r2(r.nz), r2(r.ux), r2(r.uz), r1(r.w), r.crosswalk, r.pad ? 1 : 0]),
+  crosswalks: crosswalks.map((x) => ({ a: x.a.map(r2), b: x.b.map(r2), w: r1(x.w), s: x.signal, st: x.style, e: [...x.sides.flat(), ...x.bars].map(r2), ...(x.layer ? { y: x.layer } : {}), ...(x.busy ? { busy: 1 } : {}), x: x.crossings.map((c) => xMap[c.id]) })),
+  ramps: ramps.map((r) => [r2(r.x), r2(r.z), r2(r.nx), r2(r.nz), r2(r.ux), r2(r.uz), r1(r.w), r.crosswalk, r2(r.pad)]),
   signals: outSignals, heads: outHeads, pedHeads: outPedHeads, bikeHeads: bikeHeads.map((h) => [h[0], r1(h[1]), r1(h[2]), Math.round(h[3] * 1000) / 1000, h[4]]), busRoutes: outBus, parking: outParking, places: outPlaces,
 };
+json.paint = roadPaint(buildRoadnet(json), shape, (x, z) => { const p = T.project(x, z); return p.s > T.D.cutLength && p.d < 30 ? p.s : -1; });
+console.log(`paint: ${json.paint.lines.length} lines, ${json.paint.stops.length} stop lines`);
 const text = JSON.stringify(json);
 fs.writeFileSync(OUT, text);
 const total = (arr) => arr.reduce((s, l) => s + l, 0);
