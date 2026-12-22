@@ -33,7 +33,7 @@ BS97, DWB, BS72, B838 = "way/29949141", "way/263551761", "relation/9679566", "re
 BUILDINGS = {A25, A19, AUD, W53, BS97, DWB, BS72, B838}
 
 RED = "generic_roofs_red_paint"
-SHINGLES = (218, 184, 98)                           # yellow, ESTIMATE; drawn with the shader's slate courses
+SHINGLES = (218, 184, 98)                           # yellow, ESTIMATE; the shader draws the courses
 BOAT_EAVE, BOAT_RIDGE = 7.4, 12.0                   # m: the ridge is the map's height, the split an ESTIMATE
 BOAT_OVER = 0.35                                    # m: how far its eaves stand out
 
@@ -65,6 +65,11 @@ def configure(b, v):
         v.cornice_on = lambda p, q: _faces(p, q, -.14, -.99) or _faces(p, q, -.99, .14)
     elif b.ref == BS97:
         v.cornice_on = lambda p, q: _faces(p, q, -.09, -1.0)
+    elif b.ref == B838:
+        v.parapet = .85
+        v.one_front = True                          # the yard side is no shopfront
+        v.ord["low"] = True                         # one tall storey, no fascia storey over the shopfront
+        v.entry_at = (.5 - .78 / 7.24, .5 + .78 / 7.24)             # the recessed entry in the middle, between two windows
     elif b.ref == DWB:
         v.top, v.levels = BOAT_EAVE - G.ROOF_UP, 2
         v.roof, v.roof_fn, v.roof_mat = "hipped", boathouse_roof, "roof_copper"
@@ -130,8 +135,16 @@ def dress_windows(mesh, ctx, b, faces, mat="kit_white", lights=(2, 1), efforts=(
     return n
 
 
+HANG = .017      # m: what hangs on a wall beside a door stands clear of the plain sheets of make_way() and G.DOOR_SHEET
+
+
 def make_way(mesh, ctx, f, u0, u1, y0=-1.0, y1=3.3):
     """Take the painted windows between u0 and u1 out of a face: plain wall over them, no light behind."""
+    s = f.storeys[0]
+    if y0 < 0 and not any(r.u1 > u0 and r.u0 < u1 for r in s.windows):         # a window the generator hid behind its own door:
+        a = max([r.u1 + r.fx + .1 for r in s.windows if r.u < u0] + [u0 - .9])   # its plain sheet can show a slice of the glass
+        c = min([r.u0 - r.fx - .1 for r in s.windows if r.u > u1] + [u1 + .9])
+        s.masonry(mesh, a, c, s.y0, s.y1, HANG - .0005)
     for s in f.storeys:
         for r in s.windows[:]:
             if r.u1 + r.fx > u0 and r.u0 - r.fx < u1 and r.y0 < y1 and r.y1 > y0:
@@ -190,6 +203,12 @@ def drain(m, w, u, y, foot=.44, over=(), mat="kit_lead", effort=None):
     e = K.effort_at(y - 5) if effort is None else effort
     K.scupper(m, w, u, y + .03, effort=e)
     K.downspout(m, w, u, y - .36, foot=foot, over=over, mat=mat, effort=e)
+
+
+def beside(f, u, half=.15):
+    """The place nearest u on the ground storey where something `half` wide to each side hangs on plain wall."""
+    spans = [(a + half, c - half) for a, c in f.storeys[0].piers(.08) if c - a > 2 * half]
+    return min((min(max(u, a), c) for a, c in spans), key=lambda x: abs(x - u), default=u)
 
 
 def wide_piers(s, least=.5, margin=.12, keep=.3):
@@ -527,8 +546,7 @@ def aberdeen_25(mesh, b, ctx, vols):
     door_step(mesh, w, u - hw - .34, u + hw + .34)
     for s in (-1, 1):
         lit_lantern(mesh, ctx, w, u + s * (hw + .62), 2.2)
-    K.intercom(m, w, u + hw + .48, 1.4, buttons=(1, 3), mat="kit_brass")
-    K.boot_scraper(m, w, u - hw - .5, .16)
+    K.intercom(m, w.out(HANG), u + hw + .48, 1.4, buttons=(1, 3), mat="kit_brass")
     dress_windows(mesh, ctx, b, [front], head_kind="key", head_h=.26, head_d=.07, sill_d=.1)
     dress_windows(mesh, ctx, b, [rear], efforts=(2, 1, 1), far=0, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
     base_and_course(mesh, ctx, [front], ys, [(w, u - hw - .3, u + hw + .3)])
@@ -590,8 +608,8 @@ def aberdeen_19(mesh, b, ctx, vols):
         K.numerals(m, w.out(-.2), r.u, head - .25, n, h=.14, mat="kit_brass", o=.05)
     door_step(mesh, w, a - .3, c + .3)
     lit_lantern(mesh, ctx, w, (rs[0].u1 + rs[1].u0) / 2, head + .78, square=True)
-    K.intercom(m, w, c + .32, 1.4, buttons=(2, 3))
-    K.letter_boxes(m, w, a - .62, 1.35, 3, 2)
+    K.intercom(m, w.out(HANG), c + .32, 1.4, buttons=(2, 3))
+    K.letter_boxes(m, w.out(HANG), a - .62, 1.35, 3, 2)
     dark = "kit_black"
     dress_windows(mesh, ctx, b, [front], mat=dark, lights=(2, 1), head_kind="flat", head_h=.24, head_d=.05, sill_d=.09)
     dress_windows(mesh, ctx, b, [rear], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=0, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
@@ -618,10 +636,7 @@ def audubon(mesh, b, ctx, vols):
     gaps = []
     for f, n in zip((ends[0], south, back, north, ends[1]), AUD_NUMBERS):
         w, rs = f.w, f.storeys[0].windows
-        if len(rs) % 2 == 0 and f is ends[0]:                         # six bays: the door stands on the pier in the middle
-            u = w.L / 2
-        else:
-            u = min(rs, key=lambda r: abs(r.u - w.L / 2)).u if rs else w.L / 2
+        u = min(rs, key=lambda r: abs(r.u - w.L / 2)).u if rs else w.L / 2       # in the place of a window
         make_way(mesh, ctx, f, u - .35, u + .35)
         r = way_in(mesh, ctx, w, u, .14, .22, width=.95, style="half9", mat="kit_green", frame_mat="kit_white", transom=.38, handle="lever", metal="kit_brass", kick=True, closed_by=True)
         top = K.door_case(m, w, r, "hood", "trim_stone", width=.17, d=.13, effort=2)
@@ -630,9 +645,10 @@ def audubon(mesh, b, ctx, vols):
         K.numerals(m, w.out(-.22), u, r.y1 - .24, n, h=.14, mat="kit_brass", o=.05)
         door_step(mesh, w, r.u0 - .32, r.u1 + .32)
         lit_lantern(mesh, ctx, w, u, top + .42)
-        K.intercom(m, w, r.u1 + .34, 1.4, buttons=(2, 5))
-        if f is ends[0]:                                               # the residence life office is in this court: a plain blank plate
-            K.sign_panel(m, w, K.Rect(r.u0 - .75, r.u0 - .35, 1.35, 1.7), "kit_bronze", "kit_brass", .03)
+        K.intercom(m, w.out(HANG), beside(f, r.u1 + .34, .12), 1.4, buttons=(2, 5))
+        if f is back:                                                  # the residence life office is in this house: a plain blank plate
+            x = beside(f, r.u0 - .5, .22)
+            K.sign_panel(m, w.out(HANG), K.Rect(x - .2, x + .2, 1.35, 1.7), "kit_bronze", "kit_brass", .03)
         gaps.append((w, r.u0 - .17, r.u1 + .17))
     dress_windows(mesh, ctx, b, inner, efforts=(2, 2, 1), far=2, head_kind="flat", head_h=.24, head_d=.05, sill_d=.1)
     dress_windows(mesh, ctx, b, outer, efforts=(2, 1, 1), far=0, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.22, head_d=.012, sill_d=.08)
@@ -692,7 +708,7 @@ def worthington(mesh, b, ctx, vols):
     door_step(mesh, w, r.u0 - .3, r.u1 + .3)
     for s in (-1, 1):
         lit_lantern(mesh, ctx, w, u + s * (r.w / 2 + .5), 2.25)
-    K.intercom(m, w, r.u1 + .32, 1.4, buttons=(1, 4))
+    K.intercom(m, w.out(HANG), r.u1 + .32, 1.4, buttons=(1, 4))
     west = min(faces, key=lambda g: g.w.n[0])
     rear = max(faces, key=lambda g: g.w.n[1])
     east = max(faces, key=lambda g: g.w.n[0])
@@ -735,8 +751,8 @@ def bay_state_97(mesh, b, ctx, vols):
     door_step(mesh, w, r.u0 - .35, r.u1 + .35, out=.5)
     for s in (-1, 1):
         lit_lantern(mesh, ctx, w, u + s * (r.w / 2 + .5), 2.2, mat="kit_bronze")
-    K.sign_panel(m, w, K.Rect(r.u1 + .72, r.u1 + 1.12, 1.35, 1.65), "kit_bronze", "kit_brass", .03)
-    K.intercom(m, w, r.u1 + .5, 1.3, buttons=(1, 3), mat="kit_brass")
+    K.sign_panel(m, w.out(HANG), K.Rect(r.u1 + .72, r.u1 + 1.12, 1.35, 1.65), "kit_bronze", "kit_brass", .03)
+    K.intercom(m, w.out(HANG), r.u1 + .5, 1.3, buttons=(1, 3), mat="kit_brass")
     K.numerals(m, w.out(-.25), u, r.y1 - .3, "97", h=.16, mat="kit_brass", o=.05)
     rear = max(faces, key=lambda g: g.w.n[1])
     alley = max((g for g in faces if g not in (front, rear)), key=lambda g: g.w.L)
@@ -777,12 +793,109 @@ def bay_state_rear(mesh, b, ctx, vols):
     if not rear:
         return
     K.clear_windows(mesh, ctx, rear)
+    f = max(rear, key=lambda g: g.w.L)
+    clear = back_of_house(mesh, b, ctx, v, f, "72rear")
     dress_windows(mesh, ctx, b, rear, efforts=(2, 2, 1), far=0, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
+    K.clear_bands(mesh, ctx, rear, -1, .5)
+    for line, closed in lines_between(rear, [(f.w, clear[0][0] + .28, clear[0][1] - .28)]):
+        K.sweep(mesh.detail, line, [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False, closed=closed)
 
 
 def beacon_838(mesh, b, ctx, vols):
-    """838 Beacon St: a shop of one storey."""
-    return
+    """838 Beacon St: a shop of one storey, two display windows either side of a recessed door, a blank
+    sign board with two lamps over it."""
+    v, m, far = vols[0], mesh.close, mesh.detail
+    edges = [e for e in v.top_edges if G.dist(e["a"], e["b"]) > 5]
+    street = min(edges, key=lambda e: G.right_normal(e["a"], e["b"])[1])
+    yard = max(edges, key=lambda e: G.right_normal(e["a"], e["b"])[1])
+    w, rw = _wall(street), _wall(yard)
+    # out with the plain shopfront; its sign board, end piers and the entry's walls stay
+    y1 = v.top + G.ROOF_UP + .9 - v.parapet
+    h = y1 + .2
+    y_sign = y1 - h * 12 / 64
+    y_bar = y_sign - min(.7, h * .16)
+    e0, e1 = v.entry_at[0] * w.L, v.entry_at[1] * w.L
+
+    def old(mat, pts):
+        u0, u1, a, c, o0, o1 = K.on(w, pts)
+        return -1.3 < o0 and o1 < .3 and c < y_sign + .1 and u0 > -.1 and u1 < w.L + .1 and (o1 > .002 or o0 < -.02 and o1 < -.001)
+    K.take(mesh, ctx, old, "detail")
+    K.take(mesh, ctx, lambda mat, pts: mat == "blk_bulkhead" and old(mat, pts) and K.on(w, pts)[4] > -.05, "main")
+    K.clear_lit(ctx, w, K.Rect(-.1, w.L + .1, -1, y1), reach=1.4)
+    alum, base = "kit_bronze", "blk_granite"
+    for u0, u1 in ((.6, e0), (e1, w.L - .6)):
+        r = K.Rect(u0, u1, 0, y_sign)
+        K.storefront(m, w, r, alum, mullions=1, transom=y_bar, bulkhead=.5, base=base, cap=.05, beads=True, effort=2)
+        K.storefront(far, w.out(-.012), r, alum, mullions=1, transom=y_bar, bulkhead=.5, base=base, effort=0)
+        w.rect(mesh, base, u0, u1, -.2, .47, .02)
+        for a, c in ((u0, (u0 + u1) / 2), ((u0 + u1) / 2, u1)):
+            K.glow(ctx, w, K.Rect(a + .06, c - .06, .56, y_bar - .05), o=.026, mat="lit_soft", on=15.6, off=21.6)
+            K.glow(ctx, w, K.Rect(a + .06, c - .06, y_bar + .05, y_sign - .06), o=.026, mat="lit_soft", on=15.6, off=21.6)
+    # the entry: glazed cheeks, a door in the back wall
+    deep = G.SHOPS_RECESS_D
+    back = K.Wall(w.at(e0, -deep), w.at(e1, -deep))
+    cheeks = (K.Wall(w.at(e0, 0), w.at(e0, -deep), n=w.eu), K.Wall(w.at(e1, 0), w.at(e1, -deep), n=(-w.eu[0], -w.eu[1])))
+    for g in cheeks:
+        K.storefront(m, g, K.Rect(0, g.L, .02, y_bar), alum, mullions=0, bulkhead=.48, base=base, proud=.03, effort=1)
+        g.rect(mesh, base, 0, g.L, .02, .46, .012)
+        K.glow(ctx, g, K.Rect(.08, g.L - .08, .56, y_bar - .08), o=.022, mat="lit_soft", on=15.6, off=21.6)
+    K.door(m, back, back.L / 2, .03, .95, 2.13, style="alum", mat=alum, frame_mat=alum, transom=max(.1, y_bar - 2.13 - .03 - .2), side=(back.L - .95 - .24) / 2,
+           handle="pull", metal="kit_steel", closed_by=True, kick=True, effort=2, far=far)
+    K.glow(ctx, back, K.Rect(back.L / 2 - .37, back.L / 2 + .37, .35, 2.0), o=.03, mat="lit_soft", on=15.6, off=21.6)
+    K.number_plate(m, w, w.L - .3, 1.75, "838", .1)
+    _soffit_lamp(mesh, ctx, w, (e0 + e1) / 2, -.5, y_bar)
+    # the sign board: a blank panel in its frame, the cornice over it with a sheet-metal cover, two lamps
+    g = w.out(.1)
+    K.sign_panel(m, g, K.Rect(.35, w.L - .35, y_sign + .12, y1 - .14), v.ord.get("fascia") if v.ord.get("fascia") in G.MAT_INDEX else "kit_sign", alum, .03)
+    K.sweep(m, K.Wall(w.at(0, .24), w.at(w.L, .24)), [(0, .0), (.02, .0), (.02, .04), (.05, .07), (.05, .1), (0, .12)], street["trim"], y1 + .02)
+    K.sweep(m, K.Wall(w.at(0, .1), w.at(w.L, .1)), K.cavetto(.09, .12, 3), street["trim"], y1 - .15)
+    for u in (w.L * .27, w.L * .73):
+        K.gooseneck(m, w, u, y1 + .32, reach=.72, drop=.0, effort=2)
+        K.glow(ctx, w, K.Rect(u - .13, u + .13, y1 + .205, y1 + .235), o=.72)
+    for s, u in ((-1, .3), (1, w.L - .3)):                    # caps and feet of the end piers
+        q = w.returns(u - .3, u + .3, G.BLK_PROUD)
+        K.sweep(m, q, K.string_profile(.16, .05, 1), street["trim"], y_sign - .12, ends=False)
+        K.sweep(m, q, [(.03, 0), (.03, .42), (0, .47)], base, 0, ends=False)
+    # the awning, rolled up under the board, its arms folded against the frame
+    a0, a1 = .66, w.L - .66
+    K.sweep(m, w.part(a0, a1).out(.1), [(0, 0), (.05, -.03), (.11, 0), (.13, .06), (.09, .12), (0, .14)], "kit_canvas", y_sign - .1)
+    w.box(m, "kit_canvas", a0, a1, y_sign - .24, y_sign - .1, .13, .137, "f")
+    for u in (a0 + .06, (e0 + a0) / 2, (e1 + a1) / 2, a1 - .06):
+        w.box(m, "kit_steel", u - .015, u + .015, y_sign - .5, y_sign - .08, .1, .125)
+    finish_edges(mesh, b, v)
+    # the yard: a steel door with its lamp, a barred window, a louvre, meters, the roof drain
+    u = rw.L * .3
+    r = way_in(mesh, ctx, rw, u, .06, .14, "wall_brick", width=.95, style="flush", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
+    K.head(m, rw, r, "soldier", "wall_brick", .22, .012, effort=1)
+    door_step(mesh, rw, r.u0 - .2, r.u1 + .2, .06, .4)
+    pack_lamp(mesh, ctx, rw, u, r.y1 + .5)
+    q = K.opening(rw.L * .62 - .55, rw.L * .62 + .55, 1.5, 2.6)
+    if K.cut(mesh, ctx, rw, [q.opening]):
+        in_, _ = K.recess(mesh, rw, q.opening, .12, "wall_brick", "glass_dark")
+        K.hung(m, in_, q, "kit_white", (1, 1), effort=2)
+        K.glow(ctx, in_, q, o=.007, mat="lit_neutral", on=15.6, off=21.0)
+    K.sill(m, rw, q, "trim_stone", .1, .08, effort=2, far=far)
+    K.head(m, rw, q, "soldier", "wall_brick", .22, .012, effort=2)
+    K.window_bars(m, rw, q, effort=2)
+    K.louvre(m, rw, K.Rect(rw.L * .8, rw.L * .8 + .6, 2.7, 3.3), pitch=.08, effort=2)
+    K.gas_meter(m, rw, rw.L * .82, 0)
+    K.electric_meter(m, rw, r.u0 - .5, 1.45, rise=1.5)
+    K.conduit(m, rw, [(r.u0 - .5, 2.9), (r.u0 - .5, 3.2), (u - .3, 3.2)], effort=1)
+    drain(m, rw, rw.L - .5, yard["y_roof"], foot=.05, effort=2)
+    K.vent_hood(m, rw, rw.L * .46, 3.3)
+    K.sweep(far, _chain(rw, [(r.u0 - .02, r.u1 + .02)])[0], [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False)
+    for part in _chain(rw, [(r.u0 - .02, r.u1 + .02)])[1:]:
+        K.sweep(far, part, [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False)
+
+
+def _chain(w, gaps):
+    return [w.part(a, c) for a, c in w.spans(gaps)]
+
+
+def _soffit_lamp(mesh, ctx, w, u, o, y):
+    """A small round lamp in a soffit, o out from the wall (negative: in a recess)."""
+    g = K.Wall(w.at(0, -2.0), w.at(w.L, -2.0))
+    K.downlight(mesh.close, g, u, o + 2.0, y - .004, .09, ctx=ctx, effort=1)
 
 
 # ---- the boathouse ---------------------------------------------------------------------------------------
@@ -880,7 +993,7 @@ def lunette(mesh, w, u, r, y_eave, k, mat, n=10):
 
 
 def shingles():
-    return G.plain_material("slate_%02x%02x%02x" % SHINGLES, SHINGLES)
+    return G.plain_material("clapboard_%02x%02x%02x" % SHINGLES, SHINGLES)
 
 
 def boathouse(mesh, b, ctx, vols):

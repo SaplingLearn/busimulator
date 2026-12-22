@@ -16938,9 +16938,9 @@ def ord_storeys(v, y_eave):
         front, other = [B_SHOP] + [B_HOTEL] * n, [B_BRICK_GROUND] + [B_BRICK] * n
         bays = {B_SHOP: 3.4, B_HOTEL: 3.1, B_BRICK_GROUND: 2.9, B_BRICK: 2.9}
     elif t == "shop":
-        g = min(4.4, y_eave - 1.0)
+        g = y_eave if o.get("low") else min(4.4, y_eave - 1.0)      # low: no room for a fascia storey over the shopfront
         f = min(g + 1.1, y_eave)
-        ys = [-0.2, g, f] + ([y_eave] if y_eave - f > 0.3 else [])
+        ys = [-0.2, g] + ([f] if f > g else []) + ([y_eave] if y_eave - f > 0.3 else [])
         front = [B_SHOP, o["fascia"], "wall_brick"][:len(ys) - 1]
         other = ["wall_brick"] * (len(ys) - 1)
         bays = {B_SHOP: 3.2}
@@ -18102,7 +18102,7 @@ def shops_auto_entry(v, t, main, fbands, ys, bays):
         yh = y1 - h * 22 / BAND_H                      # under the transom of small lites
         kick = y1 - h * 55.5 / BAND_H
         d = SHOPS_SHOW_RECESS_D
-    t0, t1 = (bay + x0 / TEX_W) / nb, (bay + x1 / TEX_W) / nb
+    t0, t1 = getattr(v, "entry_at", None) or ((bay + x0 / TEX_W) / nb, (bay + x1 / TEX_W) / nb)
     if (t1 - t0) * L < 1.2 or yh < 2.6 or t0 * L < 0.65 or (1 - t1) * L < 0.65:
         return None
     return {"bay": bay, "nb": nb, "x0": x0, "x1": x1, "t0": t0, "t1": t1, "yh": yh, "kick": kick, "d": d}
@@ -18711,7 +18711,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             o["nh"] = max(1, round(main["L"] / 7.0))
             o["houses"] = row_layout(v, main)
     else:
-        front_ids = {id(e) for e in fronts if e["L"] > 2.5}
+        front_ids = {id(e) for e in (fronts[:1] if getattr(v, "one_front", False) else fronts) if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t in ("shop", "auto") else None   # shops-auto
     for e in info:
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
