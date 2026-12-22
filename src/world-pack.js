@@ -4,21 +4,26 @@
 import { ChunkedBatch } from './chunks.js';
 
 const DIR = `${import.meta.env?.BASE_URL ?? '/'}world/`;
-export const ATLAS_URL = `${DIR}atlas.png`;
+const ATLAS_URL = `${DIR}atlas.png`;
+
+function ask(message, name) {
+  if (typeof Worker === 'undefined') return Promise.resolve(null);
+  return new Promise((ok) => {
+    const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
+    const done = (pack, why) => { worker.terminate(); if (!pack) console.warn(`[world] ${name} not used:`, why); ok(pack); };
+    worker.onmessage = ({ data }) => done(data.pack ?? null, data.error);
+    worker.onerror = (e) => done(null, e.message);
+    worker.postMessage(message);
+  });
+}
+const full = (url) => new URL(url, location.href).href;
+/** { levels: the facade atlas's mip chain, mask: the wall mask's, noise: the walls' grain } or null */
+export const loadImages = (limit, surfaceUrl) => ask({ atlasUrl: full(ATLAS_URL), surfaceUrl: full(surfaceUrl), limit }, 'atlas.png');
 
 const cache = new Map();
 /** @param {'near' | 'detail'} name  @returns {Promise<{ meta: any, arrays: any } | null>} */
 export function loadPack(name) {
-  if (typeof Worker === 'undefined') return Promise.resolve(null);
-  if (!cache.has(name)) {
-    cache.set(name, new Promise((ok) => {
-      const worker = new Worker(new URL('./world-worker.js', import.meta.url), { type: 'module' });
-      const done = (pack, why) => { worker.terminate(); if (!pack) console.warn(`[world] ${name}.bin not used:`, why); ok(pack); };
-      worker.onmessage = ({ data }) => done(data.pack ?? null, data.error);
-      worker.onerror = (e) => done(null, e.message);
-      worker.postMessage({ url: new URL(`${DIR}${name}.bin`, location.href).href });
-    }));
-  }
+  if (!cache.has(name)) cache.set(name, ask({ url: full(`${DIR}${name}.bin`) }, `${name}.bin`));
   return cache.get(name);
 }
 /** The arrays are the scene's now: forget the pack. */

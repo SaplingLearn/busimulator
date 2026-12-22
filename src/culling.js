@@ -95,7 +95,8 @@ export async function createCulling(ctx) {
 
   const batches = findChunkedBatches(ctx.ground?.group, ctx.buildings?.group, ctx.transit?.group, ctx.props?.group);
   let wires = null;
-  ctx.transit?.group?.traverse((o) => { if (o.isLineSegments && o.userData.chunks) wires = o; });
+  const findWires = (root) => root?.traverse((o) => { if (o.isLineSegments && o.userData.chunks) wires = o; });
+  findWires(ctx.transit?.group);
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
@@ -279,6 +280,7 @@ export async function createCulling(ctx) {
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
     manage(...roots) {
       let added = 0;
+      for (const r of roots) findWires(r);
       for (const b of findChunkedBatches(...roots)) if (!batches.includes(b)) { batches.push(b); added++; }
       if (added) rebuild();
       return added;

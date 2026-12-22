@@ -160,11 +160,8 @@ const [buildings, ground, collision] = await Promise.all([
   timed('buildings', loadBuildings()), timed('ground', loadGround({ omitRails: transitRailIds, baked: bakedGround() })), timed('collision', loadCollision()),
 ]);
 mark('world-files');
-const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
-mark('transit');
-scene.add(ground.group, buildings.group, transit.group);
+scene.add(ground.group, buildings.group);
 collision.setBounds(ground.bounds);
-collision.addWalls(transit.walls, 'transit');
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
@@ -181,7 +178,7 @@ const view = params.get('view');
 const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
-  ground, buildings, props: null, collision, transit, player,
+  ground, buildings, props: null, collision, transit: null, player,
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   roadnet: null, signals: null,
@@ -225,6 +222,13 @@ async function join(name, system = null) {
 /** The second part of the start: see above. */
 async function startRest() {
   await pause();
+  const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
+  ctx.transit = transit;
+  collision.addWalls(transit.walls, 'transit');
+  scene.add(transit.group);
+  dayNight.adopt(transit.group);
+  culling.api.manage(transit.group);
+  await join('transit');
   ctx.props = await later.props;
   scene.add(ctx.props.group);
   dayNight.adopt(ctx.props.group);
@@ -349,13 +353,13 @@ function tick(now) {
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
   systems.signals?.update(ctx.clock.seconds);
-  transit.update(ctx.clock.seconds, ctx);
+  ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.traffic?.update(dt, ctx);
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);
-  transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.treesLandscape?.update(dt, ctx);
@@ -399,7 +403,7 @@ function autoStep() {
 }
 
 // For debugging and automated screenshots. `loading` is true until startRest() is through.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, ground, get props() { return ctx.props; }, transit, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, ground, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; } };
 
 const rest = startRest();
 if (whole) await rest;

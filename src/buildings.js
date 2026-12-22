@@ -37,10 +37,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
-import { prepareAtlas } from './atlas.js';
+import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
-import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, thawWalls } from './building-surface.js';
-import { ATLAS_URL, dropPack, loadPack, packedAngles, thawBatch } from './world-pack.js';
+import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
+import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -58,18 +58,22 @@ export const DETAIL_FAR = 140;
  * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
+  const images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
+  const surface = loadSurface({ footprints: false, made: images });
+  const near = await nearPack, levels = (await images)?.levels;
+  // only now: until then they would take their share of the line from what the first picture needs
   const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
   const detailPack = loadPack('detail');
-  const atlasMap = loadAtlas();
-  const surface = loadSurface({ footprints: false });
-  const near = await loadPack('near');
   let out, detailBytes = null, atlas = null;
-  if (near && (atlas = await atlasMap)) {
+  if (near && levels) {
     // worked out at build time (tools/bake_world.mjs)
     await surface;
     const { meta } = near;
     thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], angles: packedAngles(near) });
-    prepareAtlas(atlas);
+    atlas = new THREE.Texture(); // as GLTFLoader would make it
+    atlas.flipY = false;
+    atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;
+    setAtlasLevels(atlas, levels);
     const materials = { plain: null, atlas: null }, group = new THREE.Group();
     group.name = 'buildings';
     for (const head of meta.buildings) {
@@ -385,20 +389,6 @@ function asDetail(mesh) {
   mesh.userData.tier = 'detail';
   mesh.frustumCulled = true;
   mesh.matrixAutoUpdate = false;
-}
-
-/** The atlas as GLTFLoader would make it, from the file the bake took out of the glb, or null. */
-async function loadAtlas() {
-  try {
-    const res = await fetch(ATLAS_URL);
-    if (!res.ok) return null;
-    const map = new THREE.Texture(await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
-    map.flipY = false;
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    return map;
-  } catch {
-    return null;
-  }
 }
 
 /** The material of a bucket, from plain data that tools/bake_world.mjs can keep (userData.recipe). */
