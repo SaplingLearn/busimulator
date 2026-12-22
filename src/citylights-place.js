@@ -1,4 +1,6 @@
-// Street and path lamp positions, placed by rule from the ground data (there is no lamp data).
+// Street and path lamp positions: the recorded lamps (data.records, src/street-records.js: the city's
+// lamp list and OpenStreetMap) where they stand, then lamps by rule where the records know none:
+// streets outside Boston, and campus paths and plazas, which no public list covers.
 // Pure maths, no three.js: runs once at load (and under node for checks). Deterministic: the same
 // ground data always gives the same lamps.
 //
@@ -193,6 +195,14 @@ export function placeLamps(data, footprints, T) {
   const q = { x: 0, z: 0, dx: 1, dz: 0 };
   const S = T.street;
 
+  // recorded lamps (already cleaned against this map by the bake)
+  const R = data.records;
+  const recorded = new PointGrid(16);
+  for (const l of R?.lamps ?? []) {
+    lamps.push({ x: l.x, z: l.z, kind: l.type === 1 ? 1 : 0, cls: l.type === 1 ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer });
+    placed.add(l.x, l.z); recorded.add(l.x, l.z);
+  }
+
   // streets, the busiest first so they claim the kerbs where two ways meet
   const order = roads.map((r, i) => i).filter((i) => S.classes.includes(roads[i].k));
   order.sort((a, b) => S.classes.indexOf(roads[a].k) - S.classes.indexOf(roads[b].k) || a - b);
@@ -222,6 +232,7 @@ export function placeLamps(data, footprints, T) {
           sampleAt(r.pts, ss, q);
           const nx = q.dz * side, nz = -q.dx * side; // left normal times side
           const x = q.x + nx * off, z = q.z + nz * off;
+          if (R && (R.covered('lamps', x, z) || recorded.near(x, z, S.recordGap))) break;
           if (!ok(x, z, S.minGap, ri, onBridge)) continue;
           placed.add(x, z);
           // the arm reaches back over the road: toward the centre line

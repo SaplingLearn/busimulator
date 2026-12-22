@@ -3,3 +3,4 @@ dist
 .DS_Store
 tools/cache/
 __pycache__/
+docs/streets/reports/records-map.svg
