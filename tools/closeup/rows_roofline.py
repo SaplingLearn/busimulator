@@ -508,7 +508,7 @@ def _front_cornice(s):
             K.sweep(m, pts, K.string_profile(.075, .075, fine), trim, yf - .02)
         reach = min(d * .74, max(.2, hc * .78))
         if fill == "dentil":
-            K.dentils(m, pts, cb + .012, trim, h=.075, width=.07, d=.06, pitch=.15, out=.035, effort=1)
+            K.dentils(m, pts, cb + .012, trim, h=.08, width=.09, d=.06, pitch=.19, out=.035, effort=1)
         for w, us in _places(s, walls):
             for u in us:
                 _console(m, w, u, cb, trim, hc, reach, style, T)
@@ -532,7 +532,7 @@ def _front_cornice(s):
             K.dentils(m, pts, cb + .02, trim, h=.12, width=.1, d=.08, pitch=.2, out=.09, effort=fine)
         else:
             K.modillions(m, pts, cb + .1, trim, pitch=.46, h=.13, d=.26, width=.14, out=.05, effort=2)
-            K.dentils(m, pts, cb - .03, trim, h=.06, width=.045, d=.045, pitch=.1, out=.09, effort=1)
+            K.dentils(m, pts, cb - .03, trim, h=.06, width=.06, d=.045, pitch=.13, out=.09, effort=1)
         if K.pick(job, "frieze", 0, 1, 2) == 0 and cb - yf > .4:
             for w, us in _places(s, walls):
                 for u in us:
@@ -574,7 +574,7 @@ def _dogtooth(s, pts, cb, deep):
             w.face(m, b, [(u - .08, y0, 0), (u, y0, .075), (u, y0 + .085, .075), (u - .08, y0 + .085, 0)])
             w.face(m, b, [(u, y0, .075), (u + .08, y0, 0), (u + .08, y0 + .085, 0), (u, y0 + .085, .075)])
             w.face(m, b, [(u - .08, y0, 0), (u + .08, y0, 0), (u, y0, .075)])
-    K.corbel_table(m, pts, cb - .17, b, h=deep - .17, d=.1, pitch=.45, kind="stepped", steps=2, effort=1)
+    K.corbel_table(m, pts, cb - .17, b, h=deep - .17, d=.1, pitch=.6, kind="stepped", steps=2, effort=1)
 
 
 def _chains(s, kinds):
@@ -637,7 +637,7 @@ def _rear_eaves(s):
         if all(K.open_ahead(e.w, s.ctx) < 1.2 for e in run if e.L > .5):   # a slot nobody gets into
             s.eaves.append((run, pts))
             continue
-        K.sweep(s.m, pts, K.brick_eave_profile(3, c, .046), s.back, y - EAVE, closed=closed)
+        K.sweep(s.m, pts, K.brick_eave_profile(3, c, .046) if y < 13 else K.brick_eave_profile(2, EAVE / 2, .067), s.back, y - EAVE, closed=closed)
         K.sweep(s.m, pts, K._arc(.065, 0, .065, .065, -180, 0, 4 if y < 10.5 else 3) + [(.134, .012)], s.pipe, y - .006, .142, closed=closed)
         for w, u in K.spaced(pts, 2.0, .2, 0) if not closed else ():  # its straps
             w.box(s.m, s.pipe, u - .012, u + .012, y - .078, y + .012, .14, .283, "f")
@@ -816,7 +816,7 @@ def _mansard(s):
 
 # ---- chimneys --------------------------------------------------------------------------------------------------
 
-def _over_edge(edge, top, back, far=28.0):
+def _over_edge(edge, top, back, far=22.0):
     """Whether somebody in the street sees a stack `top` high that stands `back` metres behind an eave `edge` high."""
     return top > 1.7 + (edge - 1.7) * (far + back) / far
 
@@ -903,7 +903,7 @@ def _spout(s, w, u, top, foot, over=(), head=False, every=2.4):
 def _rain_pipe(s, w, u, r, over=()):
     """A rain pipe from the gutter of a rear eave: a swan neck back to the wall, then straight down."""
     y = s.R - .07
-    K.tube(s.m, w, [(u, y, .2), (u, y - .2, .2), (u, y - .52, .0575), (u, y - .66, .0575)], K.flat_section(.1, .075), s.pipe, caps=False)
+    K.tube(s.m, w, [(u, y, .2), (u, y - .16, .2), (u, y - .62, .0575)], K.flat_section(.1, .075), s.pipe, caps=False)
     _spout(s, w, u, y - .6, 0.0, over, every=r.choice((2.6, 3.0, 3.4)))
     K.downspout(s.far, w, u, y - .2, 0.0, s.pipe, size=(.085, .055), shoe=False, effort=0)
     _book(s, w, u - .16, u + .16, -1, 99)
@@ -923,17 +923,21 @@ def _rears(s):
     wall gets, a vent here and there and the cable that runs past."""
     mn = s.main["n"]
     k = _number(s)
-    walls = [e for run, _ in s.eaves for e in run if e.what == "rear" and e.L >= 2.2 and e.w.n[0] * mn[0] + e.w.n[1] * mn[1] < -.7]
-    walls.sort(key=lambda e: -e.L)
-    units = [(e, i, max(1, round(e.L / 7.5))) for e in walls for i in range(max(1, round(e.L / 7.5)))]
+    walls = [e for run, _ in s.eaves for e in run if e.what == "rear" and e.L >= 2.0 and e.w.n[0] * mn[0] + e.w.n[1] * mn[1] < -.7]
+    if not walls:                                                     # built up behind: the widest wall on a yard is its back
+        yard = [e for e in s.edges[0] if e.what in ("rear", "side") and not e.street and e.L > 3 and K.open_ahead(e.w, s.ctx) > 2]
+        walls = [max(yard, key=lambda e: e.L)] if yard else []
+    s.backs = {id(e) for e in walls}
     ahead = {id(e): K.open_ahead(e.w, s.ctx) for e in walls}
-    whole = max(1, round(sum(e.L for e in walls) / 8.5))               # so many houses' worth of doors and meters
+    walls.sort(key=lambda e: (ahead[id(e)] < .9, -e.L))
+    units = [(e, i, max(1, round(e.L / 7.5))) for e in walls for i in range(max(1, round(e.L / 7.5)))]
+    whole = max(1, round(sum(e.L for e in walls if ahead[id(e)] > .9) / 8.5))      # so many houses' worth of doors and meters
     turn = 0
     for e, i, n in units:
         r, free = K.rng(s.b, f"rear{turn}"), ahead[id(e)]
         u0, u1 = e.L * i / n, e.L * (i + 1) / n
         lines = _string(s, e)
-        if e.L > 3.0 and (turn < whole or r.random() < .55):
+        if e.L > 3.0 and e.what == "rear" and (turn < whole or r.random() < .45):
             _rain_pipe(s, e.w, u0 + .15, r, over=lines)
         if free > .9:
             plan = ("service", "kitchen", "cellar")[(k + k // 4 + turn) % 3] if turn < whole else "plain"
@@ -987,7 +991,7 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
     if plan == "cellar" or plan != "plain" and r.random() < .4:
         g = _spot(s, w, .66, -.1, 1.02, at(.08), 3.0)
         if g is not None:
-            K.gas_meter(m, w, g + .02, 0.0, r.choice(("kit_grey", "kit_steel")), effort=2 if r.random() < .5 else 1)
+            K.gas_meter(m, w, g + .02, 0.0, r.choice(("kit_grey", "kit_steel")), effort=2 if r.random() < .3 else 1)
     drop = _meters(s, w, at(.12), plan, r) if plan != "plain" else None
     if plan == "kitchen" or r.random() < (.3 if plan == "plain" else .6):
         g = _spot(s, w, .44, 2.3, 2.85, at(.62), 3.0)
@@ -1012,7 +1016,7 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
             wired = True
             K.conduit(m, w, [(a, y), (b, y)], "rows_roofline_cable", r=.013, off=.024, effort=1)
             if drop is not None:
-                K.junction_box(m, w, drop, y - .02, .13, .05, "kit_grey", effort=2)
+                K.junction_box(m, w, drop, y - .02, .13, .05, "kit_grey", effort=1)
             elif r.random() < (.4 if plan == "plain" else .9):
                 g = _spot(s, w, .16, 1.3, y, at(.55), 3.0)
                 if g is not None:
@@ -1061,6 +1065,8 @@ def _meters(s, w, near, plan, r):
         w.box(m, "kit_grey", a, a + .3 * n, y + .42, y + .54, 0, .11, "flrtb")
         w.box(m, "kit_grey", a - .012, a + .3 * n + .012, y + .535, y + .55, 0, .125, "flrtb")
     K.conduit(m, w, [(x, y + (.54 if n > 1 else .22)), (x, up)], "kit_grey", r=.022, off=.05, effort=1)
+    if len(ys) <= 3:                                                  # no cable runs here: the pipe turns into the wall
+        K.junction_box(m, w, x, up, .12, .09, "kit_grey", effort=1)
     return x
 
 
@@ -1069,43 +1075,46 @@ def _low_door(s, w, u0, u1, near, plan, r, k):
     step above the ground and its head under the sill of the window over it. Returns where it stands."""
     found = []
     for wf, st, q in s.windows:
-        if st.band != G.B_ORD_BASE or q not in st.windows or math.dist(wf.a, w.a) > .03 or wf.n[0] * w.n[0] + wf.n[1] * w.n[1] < .999:
+        if st.y0 > .3 or q not in st.windows or math.dist(wf.a, w.a) > .03 or wf.n[0] * w.n[0] + wf.n[1] * w.n[1] < .999:
             continue
         c = (q.u0 + q.u1) / 2
-        over = [p.y0 for p in _openings(s, w, 1.45, 4.0) if p.u0 < c + .55 and p.u1 > c - .55]
-        h = min(2.03, min(over, default=9) - .19 - .04)
-        if u0 <= c <= u1 and .62 < c < w.L - .62 and h > 1.8 and not any(a < c + .52 and b > c - .52 and y1 > -.1 and y0 < h for a, b, y0, y1 in _used(s, w)):
-            found.append((abs(c - near), c, st, q, h))
+        over = min((p.y0 for p in _openings(s, w, q.y1 + .1, q.y1 + 3) if p.u0 < c + .55 and p.u1 > c - .55), default=9)
+        h = min(2.03, over - .19 - .04)
+        if u0 <= c <= u1 and .62 < c < w.L - .62 and h > 1.76 and not any(a < c + .52 and b > c - .52 and y1 > -.1 and y0 < h for a, b, y0, y1 in _used(s, w)):
+            found.append((abs(c - near), c, st, q, h, over))
     if not found:
         return None
-    _, x, st, q, h = min(found, key=lambda t: t[:2])
+    _, x, st, q, h, over = min(found, key=lambda t: t[:2])
     K.clear_box(s.mesh, s.ctx, w, q.grow(.2, .16, .2), proud=.3, tiers=("detail", "close"))      # its bars, its sill
     st.blank(s.far, q)
     K.clear_lit(s.ctx, w, q)
     s.windows = [t for t in s.windows if t[2] is not q]
-    _back_door(s, w, x, plan, r, k, .04, h)
-    _book(s, w, x - .6, x + .6, -.2, h + .1)
+    tall = over - h > .7
+    _back_door(s, w, x, plan, r, k, .16 if tall else .04, h, under=not tall)
+    _book(s, w, x - .6, x + .6, -.2, h + (.4 if tall else .1))
     return x
 
 
-def _back_door(s, w, x, plan, r, k, y=.16, h=2.03):
-    """A service door at grade in the pier between two windows: a concrete step, a lintel, a lamp on every third."""
-    m, low = s.m, y < .1
+def _back_door(s, w, x, plan, r, k, y=.16, h=2.03, under=False):
+    """A service door at grade: a concrete step, a lintel (none where it stands close `under` a window's sill), a
+    lamp on every third."""
+    m = s.m
     storm = plan == "kitchen" and r.random() < .55 or r.random() < .1
     paint = r.choice(("kit_white", "kit_green", "kit_black")) if storm else r.choice(_DOORS)
     style = "glazed" if storm else "flush" if plan == "service" and r.random() < .6 else r.choice(("half9", "panel4", "half", "panel2"))
-    q = K.door(m, w, x, y, .86, h, style=style, mat=paint, frame_mat=r.choice(("kit_white", "kit_white", paint if not storm else "kit_white")),
+    frame = r.choice(("kit_white", "kit_white", paint if not storm else "kit_white"))
+    q = K.door(m, w, x, y, .86, h, style=style, mat=paint, frame_mat=frame,
                hand=r.choice("lr"), handle="lever" if style == "flush" or storm else "knob", metal=r.choice(("kit_steel", "kit_brass")), kick=style == "flush" or storm,
-               closed_by=style == "flush", effort=2 if r.random() < .6 else 1)
-    w.rect(s.far, "kit_white", q.u0 + .01, q.u1 - .01, y, q.y1 - .01, .02)
+               closed_by=style == "flush", effort=2 if r.random() < .4 else 1)
+    w.rect(s.far, frame, q.u0 + .015, q.u1 - .015, y, q.y1 - .015, .012)
     w.rect(s.far, paint, x - .43, x + .43, y, y + h, .03)
     w.box(m, "rows_roofline_step", x - .62, x + .62, -.12, y - .001, 0, .3)
-    if not low:
+    if not under:
         w.box(m, "kit_iron", x - .34, x + .34, y - .001, y + .012, .08, .28, "flrt")        # a mat
         kind = r.choice(("flat", "soldier", "flat"))
         K.head(m, w, q, kind, s.stone if kind == "flat" else s.back, h=.16 if kind == "flat" else .2, d=.05, ears=.1, effort=2)
     if k % 3 == 0 or r.random() < .35:
-        if low:                                                       # beside the door, clear of the window over it
+        if under:                                                     # beside the door, clear of the window over it
             yy = 1.86
             side = next((x + d for d in (.78, -.78, .95, -.95) if .2 < x + d < w.L - .2 and not _openings(s, w.part(x + d - .16, x + d + .16), yy - .2, yy + .2)
                          and not any(a < x + d + .15 and b > x + d - .15 and y1 > yy - .2 and y0 < yy + .2 for a, b, y0, y1 in _used(s, w))), None)
@@ -1247,7 +1256,7 @@ def _open_sides(s):
     n = 0
     for ring in s.edges:
         for e in ring:
-            if e.what not in ("side", "rear") or e.L < 2.4 or e.street or e.what == "rear" and e.w.n[0] * mn[0] + e.w.n[1] * mn[1] < -.7:
+            if e.what not in ("side", "rear") or e.L < 2.4 or e.street or id(e) in s.backs or e.what == "rear" and e.w.n[0] * mn[0] + e.w.n[1] * mn[1] < -.7:
                 continue
             if K.open_ahead(e.w, s.ctx) < 1.2:
                 continue
@@ -1260,6 +1269,7 @@ def _open_sides(s):
                 g = _spot(s, w, .36, 1.0, 3.2, e.L * r.uniform(.4, .9), 5.0)
                 if g is not None:
                     K.electric_meter(m, w, g, 1.55, rise=1.2, effort=1)
+                    K.junction_box(m, w, g, 2.97, .12, .09, "kit_grey", effort=1)
             for j in range(1, len(ys) - 1):
                 for i in range(max(1, round(e.L / 8))):
                     if r.random() < .5:
