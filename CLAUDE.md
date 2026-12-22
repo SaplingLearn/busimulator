@@ -54,6 +54,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| River side: raised ways (bridge, flyover, footbridges), water, parkway, Beacon Street's tram line | `src/streets/` (`river-bridges.js` is the entry; `decks.js` answers who stands on which level); `tools/test_river.mjs`; `docs/streets/reports/river.md` |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality

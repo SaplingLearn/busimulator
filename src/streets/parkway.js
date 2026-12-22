@@ -172,8 +172,10 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       else for (const run of runs(r.pts, side, h + 0.62, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.35) && facing(x, z, nx, nz))) {
         if (medianFree(run)) jersey(run);
       }
-      // the edge line, yellow on the left of the traffic's side that faces the other carriageway
-      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z) && !(r.l > 0 && decks.over(x, z) < 1))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
+      // the edge lines, solid: yellow beside the median, white at the outer kerb (LOOK 2018, 2022)
+      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
+      // the lane line: 4.4 m dashes every 12.2 m (LOOK 2018; the network's paint leaves the parkway out)
+      if (main && side > 0) for (const run of runs(r.pts, 1, 0, 1.1, (x, z) => roads.gap(x, z, (o) => o !== r) > 1.5)) for (let i = 1; i + 4 < run.length; i += 11) paint(run.slice(i, i + 5), 0.13, C.white);
       // a fence behind: chain-link on a low wall along the turnpike, on the town side of the parkway
       const back = pike ? 1.35 : 2.3;
       for (const run of runs(r.pts, side, h + back, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && pike)) if (run.length > 3) fence(run, 1.8, 0.35);

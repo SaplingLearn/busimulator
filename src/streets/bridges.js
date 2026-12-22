@@ -254,10 +254,13 @@ export function buildBridges(D, K) {
     // painted scrawl over the girders' flanks (LOOK 2018, 2025): blots, no words, no letters
     const rnd = (a) => { const v = Math.sin(a * 91.7) * 43758.5; return v - Math.floor(v); };
     for (let s = o0 + 8, k = 0; s < o1 - 3; s += 1.25, k++) for (const e of [-1, 1]) {
-      const h = rnd(k * 2 + e); if (h < 0.22) continue;
-      const p = D.station(l, s), w = 0.35 + h * 0.5, y0 = p.y - 0.62 + rnd(k + 7 * e) * 0.35, y1 = y0 + 0.7 + h * 0.6, u = e * (2.48 + 0.006), q = (d, y) => { const c = pt(p, u, Math.min(y, p.y + 1.0)); return [c[0] + p.tx * d, c[1], c[2] + p.tz * d]; };
-      set('mid', FIN.plain, [0xb9483c, 0xd6d3c8, 0xd6d3c8, 0x4b6a8a, 0xc9a23f, 0x8a3b52][Math.floor(rnd(k * 5 + e) * 6)]);
-      const A = q(-w, y0), B = q(w * 0.8, y0 + 0.1), G = q(w, y1 - 0.12), H = q(-w * 0.75, y1); if (e < 0) K.quad(A, H, G, B); else K.quad(A, B, G, H);
+      for (let j = 0; j < 2; j++) {
+        const r = (n) => rnd(k * 7.3 + e * 3.1 + j * 11.7 + n); if (r(0) < 0.35) continue;
+        const p = D.station(l, s + r(1) * 1.1), w = 0.18 + r(2) * 0.42, y0 = p.y - 0.65 + r(3) * 0.8, h = 0.18 + r(4) * 0.6, u = e * (2.486 + j * 0.004), q = (d, y) => { const c = pt(p, u, Math.min(y, p.y + 1.0)); return [c[0] + p.tx * d, c[1], c[2] + p.tz * d]; };
+        set('mid', FIN.plain, [0xb8b6ac, 0xa9524a, 0xb8b6ac, 0x8f3f3a, 0x9da3a2, 0x5c6f80][Math.floor(r(5) * 6)]);
+        const n = 6, pts = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, R = 0.65 + r(6 + i) * 0.5; pts.push(q(Math.cos(a) * w * R, y0 + h / 2 + Math.sin(a) * h * 0.5 * R)); }
+        for (let i = 1; i + 1 < n; i++) if (e > 0) K.tri(pts[0], pts[i], pts[i + 1]); else K.tri(pts[0], pts[i + 1], pts[i]);
+      }
     }
     // low-bridge boards over the parkway, yellow and blank
     for (const e of [-1, 1]) { const p = D.station(l, l.project(-306, -222.5)); set('main', FIN.plain, 0xdcb43a); K.box(pt(p, e * 2.55, p.y + 0.1), [1.75, 0.3, 0.03], [p.tx, p.tz]); }
