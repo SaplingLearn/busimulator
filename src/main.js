@@ -149,6 +149,7 @@ collision.setBounds(base.data.bounds);
 collision.addWalls(transit.walls, 'transit');
 // what is road, what is sidewalk, and the kerbs between them: everybody's ground height
 const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
+transit.finish({ surface, net: roadnet, collision }); // the verges to the road's kerb, the bus stops
 const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
 scene.add(ground.group, buildings.group, props.group, transit.group);
 const transitTime = transitClock(params); // ?t=<seconds> freezes it

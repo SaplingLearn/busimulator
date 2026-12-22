@@ -77,6 +77,7 @@ async function build(wantDrawn) {
   collision.addWalls(transit.walls, 'transit');
   const roadnet = await loadRoadnet({ THREE, scene: new THREE.Scene(), params: new URLSearchParams() });
   const surface = (await src('surface.js')).createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
+  transit.finish?.({ surface, net: roadnet, collision });
   const ground = buildGround(base.data, base.river, { omitRails: transitMod.transitRailIds, surface });
 
   const page = fakePage(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 6000);
