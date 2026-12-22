@@ -434,6 +434,8 @@ class Interior:
             raise PlanError(f"{kind} {r1.name} - {r2.name}: higher than the ceiling")
         P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
         pa = (P(hi), P(lo))                       # from inside r1 the wall's far end is on the left
+        m, turn = P((lo + hi) / 2), n[0] * g[1] - n[1] * g[0]
+        gap = ((m[0] - c[0]) * g[1] - (m[1] - c[1]) * g[0]) / turn     # walls a little askew: as at the middle of the hole
         pb = tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa)
         tb = sorted((p[0] - c[0]) * g[0] + (p[1] - c[1]) * g[1] for p in pb)
         o = Opening(kind, r1, e1, (lo, hi), r2, e2, tuple(tb), y0, y1, pa, pb, n)
@@ -831,6 +833,8 @@ class Interior:
                 lands = [(r1, T - fw, S, T, na)]
         else:
             raise PlanError(f"stair kind {kind!r}")
+        if min(min(abs(s1 - s0), abs(t1 - t0)) if kind == "straight" else fw for s0, t0, s1, t1, *_ in flights) < 0.7:
+            raise PlanError(f"stair {low.name} - {high.name}: its flights are under 0.7 m wide")
         for s0, t0, s1, t1, dr, k0, k in flights:
             going = (s1 - s0 if dr[0] else t1 - t0) / k
             if going < 0.2:

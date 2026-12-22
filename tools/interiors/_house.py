@@ -271,8 +271,8 @@ class House:
         FR, back, H = self.f, self.D - BACK, self
         D0 = self.D - FR + 0.35
         S2 = math.ceil(self.n / 2) * 0.245 + 1.0
-        well = 0.9 if plan == "R4" else 0.1
-        sw = 2.0 + well if self.w > 6 else 1.9 + min(well, 0.1)
+        well = 0.9 if plan == "R4" and self.w > 6 else 0.1
+        sw = 2.0 + well if self.w > 6 else 2.0
         strip = 1.15 if plan != "R5" else 2.3
         vf = FR + (min(max(0.30 * D0, 4.0), 5.4) if plan != "R5" else min(max(0.26 * D0, 4.0), 4.9))
         if back - (vf + 0.15 + strip + S2) - 0.15 < 2.6:
