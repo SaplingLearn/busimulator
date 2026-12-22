@@ -424,6 +424,27 @@ function lightMesh(base, material, cap, name) {
   return { mesh: m, iA, iB, n: 0, tris: (base.index ? base.index.count : base.attributes.position.count) / 3 };
 }
 
+/** Every lamp the game stands on the ground: placeLamps() with this file's tunables, and the two at the
+ *  chapel steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
+export function placeCityLamps(groundData, footprints, net = null) {
+  const placeT = {
+    buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
+    streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
+  };
+  const { lamps: placed } = placeLamps(groundData, footprints, placeT, net);
+  const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
+  const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
+  if (chapel) {
+    for (const [u, dv] of CHAPEL.stepLamps) {
+      const [x, , z] = chapel.at(u, 0, dv);
+      // drop any plaza lantern standing right there
+      for (let i = placed.length - 1; i >= 0; i--) if (placed[i].kind === 1 && Math.hypot(placed[i].x - x, placed[i].z - z) < 6) placed.splice(i, 1);
+      placed.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
+    }
+  }
+  return { placed, chapel };
+}
+
 // ---- the system ----------------------------------------------------------------------------
 
 export async function createCityLights(ctx) {
@@ -439,21 +460,7 @@ export async function createCityLights(ctx) {
   scene.add(group);
 
   // ---- lamps ----
-  const placeT = {
-    buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
-    streetClasses: LAMPS.streetClasses, street: LAMPS.street, path: LAMPS.path,
-  };
-  const { lamps: placed } = placeLamps(groundData, footprints, placeT, ctx.roadnet);
-  const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
-  const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
-  if (chapel) {
-    for (const [u, dv] of CHAPEL.stepLamps) {
-      const [x, , z] = chapel.at(u, 0, dv);
-      // drop any plaza lantern standing right there
-      for (let i = placed.length - 1; i >= 0; i--) if (placed[i].kind === 1 && Math.hypot(placed[i].x - x, placed[i].z - z) < 6) placed.splice(i, 1);
-      placed.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
-    }
-  }
+  const { placed, chapel } = placeCityLamps(groundData, footprints, ctx.roadnet);
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
   const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);
