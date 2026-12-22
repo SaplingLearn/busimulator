@@ -149,7 +149,7 @@ collision.addWalls(transit.walls, 'transit');
 const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
 const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
 scene.add(ground.group, buildings.group, props.group, transit.group);
-const riverBridges = createRiverBridges({ scene, data: base.data, river: base.river, collision }); // raised ways, water, parkway (src/streets/)
+const riverBridges = createRiverBridges({ scene, data: base.data, river: base.river, collision, surface }); // raised ways, water, parkway (src/streets/)
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture

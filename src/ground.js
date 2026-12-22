@@ -516,7 +516,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
     for (const [i, r] of (data.rails ?? []).entries()) {
       if (layerOf(r) !== L || r.deck || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
       b.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.railBed, caps, 6);
-      if (O.railTies) b.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
+      if (O.railTies && !r.track) b.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
     }
     b.flushCaps(caps, Y, col.railBed, 6);
 

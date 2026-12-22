@@ -238,7 +238,7 @@ export function buildBridges(D, K) {
     // stiffeners on both faces of the girders, field splices
     for (let s = o0 + 0.6; s < o1; s += 1.55) for (const e of [-1, 1]) { const p = D.station(l, s); set('mid', FIN.steel, C.rust); K.box(pt(p, e * 2.45, p.y + 0.15), [0.03, 0.88, 0.17], [p.tx, p.tz], 'tb'); }
     // chain-link on the banked part, a gate across each end
-    D.edges(l, (i, side, a, b, w) => { if (!isOpen(l, a, b) && b.y + a.y > 0.1) linkFence(pt(a, w(a) - side * 0.17, a.y + 0.12), pt(b, w(b) - side * 0.17, b.y + 0.12), 1.8); });
+    D.edges(l, (i, side, a, b, w) => { if (!isOpen(l, a, b) && a.s > 1.5 && b.s < l.length - 1.5) linkFence(pt(a, w(a) - side * 0.17, a.y + 0.12), pt(b, w(b) - side * 0.17, b.y + 0.12), 1.8); });
     for (const s of [2, l.length - 2]) { const p = D.station(l, s); linkFence(pt(p, -p.l, p.y), pt(p, p.r, p.y), 2, true); }
     for (const [k, s] of l.open.entries()) { const p = D.station(l, s); set('main', FIN.stone, C.stone); K.box(pt(p, 0, p.y / 2 - 0.5), [0.8, p.y / 2 + 0.1, 3.0], [p.tx, p.tz], 'b'); }
   }

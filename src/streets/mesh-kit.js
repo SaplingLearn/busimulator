@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10 };
-export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 260, cell: 60 }, close: { far: 55, cell: 30 } };
+export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

@@ -154,7 +154,7 @@ export function createRiver({ data, river, decks, K }) {
       if (n % 4 === 1 && e.p.big) { K.tier = 'close'; K.fin = FIN.steel; K.col = C.iron; ring(x + e.nx * 0.56, -0.42, z + e.nz * 0.56, 0.13, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L); }
     }
     // nobody walks into the water: the bank is a wall for feet, not for the camera
-    const n = Math.max(1, Math.round(e.L / 3));
+    const n = Math.max(1, Math.round(e.L / (onBoards((e.ax + e.bx) / 2, (e.az + e.bz) / 2, e.L / 2 + 3) ? 0.5 : 4)));
     for (let k = 0; k < n; k++) {
       const x0 = e.ax + ((e.bx - e.ax) * k) / n, z0 = e.az + ((e.bz - e.az) * k) / n, x1 = e.ax + ((e.bx - e.ax) * (k + 1)) / n, z1 = e.az + ((e.bz - e.az) * (k + 1)) / n, mx = (x0 + x1) / 2 + e.nx * 0.3, mz = (z0 + z1) / 2 + e.nz * 0.3;
       if (!covered(mx, mz) && !onBoards(mx, mz, 0.2)) walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -2, top: 0.9, name: 'bank' });
@@ -274,7 +274,7 @@ export function boat(K, x, z, a, kind, tier) {
 /** Share the sky dome's uniforms (as src/building-glass.js does), before the first frame. */
 export function bindWaterSky(U) { Object.assign(SKY, U); }
 
-export const LIGHTS = 14; // lamps nearest to the eye whose light runs down the water at night
+export const LIGHTS = 16; // lamps nearest to the eye whose light runs down the water at night
 
 export function waterMaterial() {
   const v3 = () => ({ value: new THREE.Vector3() }), col = (h) => ({ value: new THREE.Color(h) });

@@ -40,25 +40,25 @@ export const SPECS = [
     gaps: [[-1, -278, -181, 1.5], [1, -259, -180, 1.5]] },
   // the iron stairs down to the path along the parkway (READ: "iron stairs from Storrow Drive")
   { id: 'bu-stair-w', kind: 'stair', line: [[-277.85, -198.4], [-279.35, -182.6]], w: 2, profile: [[-277.8, -198.4, 0], [-279.3, -182.6, 4.88]] },
-  { id: 'bu-stair-w-top', kind: 'landing', line: [[-279.3, -182.6], [-279.55, -179.6]], w: 2, y: 4.88, endRail: true },
+  { id: 'bu-stair-w-top', kind: 'landing', line: [[-278.75, -182.65], [-279.0, -179.4]], w: 3.4, y: 4.88, endRail: true },
   { id: 'bu-stair-e', kind: 'stair', line: [[-256.75, -194.6], [-257.9, -182]], w: 1.9, profile: [[-256.7, -194.6, 0], [-257.9, -182, 4.85]] },
-  { id: 'bu-stair-e-top', kind: 'landing', line: [[-257.9, -182], [-258.2, -179]], w: 1.9, y: 4.85, endRail: true },
+  { id: 'bu-stair-e-top', kind: 'landing', line: [[-258.4, -182.05], [-258.7, -178.6]], w: 3, y: 4.85, endRail: true },
 
-  { id: 'cg-main', kind: 'flyover', line: [[1244.8, 53.5], [1245.58, 224]], profile: [[1244.8, 53.5, 5.2], [1245.3, 150, 5.2], [1245.58, 224, -KERB]],
-    half: 7.8, road: 7.35, open: [[1244.8, 53.5], [1245.4, 178]], thick: 1.15, lanes: 'two' },
-  { id: 'cg-n', kind: 'flyover', chain: [['r', 286], ['r', 274, false, 2]], profile: [[1244.8, 53.5, 5.2], [1248.7, -20, 5.2], [1252.9, -108, 0]],
+  { id: 'cg-main', kind: 'flyover', line: [[1244.79, 50], [1245.58, 224]], profile: [[1244.79, 50, 5.2], [1245.3, 150, 5.2], [1245.58, 224, -KERB]],
+    half: 7.8, road: 7.35, open: [[1244.79, 50], [1245.4, 178]], thick: 1.15, lanes: 'two' },
+  { id: 'cg-n', kind: 'flyover', layer: 2, chain: [['r', 286], ['r', 274, false, 2]], profile: [[1244.8, 53.5, 5.2], [1248.7, -20, 5.2], [1252.9, -108, 0]],
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1250.6, -62]], thick: 1.0, lanes: 'one' },
-  { id: 'cg-nw', kind: 'flyover', chain: [['r', 812, true], ['r', 813, true, 2]], profile: [[1244.8, 53.5, 5.2], [1236, -20, 5.2], [1190, -101.7, 0]],
+  { id: 'cg-nw', kind: 'flyover', layer: 2, chain: [['r', 812, true], ['r', 813, true, 2]], profile: [[1244.8, 53.5, 5.2], [1236, -20, 5.2], [1190, -101.7, 0]],
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1217, -58]], thick: 1.0, lanes: 'one' },
-  { id: 'cg-w', kind: 'flyover', chain: [['r', 266, true], ['r', 758, true]], profile: [[1244.8, 53.5, 5.2], [1192.6, -71.4, 5.0], [1101.5, -82.9, 0]],
+  { id: 'cg-w', kind: 'flyover', layer: 2, chain: [['r', 266, true], ['r', 758, true]], profile: [[1244.8, 53.5, 5.2], [1192.6, -71.4, 5.0], [1101.5, -82.9, 0]],
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1147, -87.5]], thick: 1.0, lanes: 'one', taper: 2.6 },
-  { id: 'cg-ne', kind: 'flyover', chain: [['r', 814], ['r', 272, false, 5]], profile: [[1244.8, 53.5, 5.2], [1264, -51, 5.0], [1307, -107.9, 0]],
+  { id: 'cg-ne', kind: 'flyover', layer: 2, chain: [['r', 814], ['r', 272, false, 5]], profile: [[1244.8, 53.5, 5.2], [1264, -51, 5.0], [1307, -107.9, 0]],
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1277, -76]], thick: 1.0, lanes: 'one', taper: 2.6 },
   { id: 'storrow-over', kind: 'flyover', chain: [['r', 267], ['r', 610], ['r', 268, false, 4]], profile: [[1103, -83.6, 0], [1183, -111.6, 4.9], [1264, -128.3, 4.9], [1343, -139.8, 0]],
     half: 4.5, road: 4.05, open: [[1160, -104.6], [1291, -131.8]], thick: 1.0, lanes: 'one' },
 
   // the stairs-only footbridge on the chapel's axis (READ: stairs, no ramps; heights ESTIMATE)
-  { id: 'chapel-foot', kind: 'footbridge', line: [[82.1, -173.4], [78.6, -152.8]], w: 2.2, y: 4.2, thick: 0.55 },
+  { id: 'chapel-foot', kind: 'footbridge', line: [[82.15, -173.6], [78.56, -152.55]], w: 2.2, y: 4.2, thick: 0.55 },
   { id: 'chapel-s', kind: 'stair', line: [[77.1, -141.9], [78.6, -152.8]], w: 2, profile: [[77.1, -141.9, 0], [78.6, -152.8, 4.2]] },
   // on the river side the upper flight passes over the cycle track (MAP), then turns to the water
   { id: 'chapel-n', kind: 'stair', line: [[82.65, -176.65], [82.1, -173.4]], w: 2, openAll: true, profile: [[82.65, -176.65, 2.8], [82.1, -173.4, 4.2]], thick: 0.4 },
@@ -70,7 +70,7 @@ export const SPECS = [
   { id: 'silber-deck', kind: 'footbridge', line: [[561.6, -92.95], [571.6, -92.1]], w: 2.4, y: 4.2, thick: 0.55 },
   { id: 'silber-stair', kind: 'stair', line: [[585.6, -90.9], [571.6, -92.1]], w: 2.4, profile: [[585.6, -90.9, 0], [571.6, -92.1, 4.2]] },
   { id: 'silber-ramp-a', kind: 'footramp', line: [[563.8, -119.3], [577.4, -117.7]], w: 2.2, profile: [[563.8, -119.3, 4.2], [577.4, -117.7, 2.5]] },
-  { id: 'silber-turn', kind: 'landing', line: [[577.4, -118.95], [579.6, -118.7]], w: 4.8, y: 2.5, endRail: true },
+  { id: 'silber-turn', kind: 'landing', line: [[577.1, -118.98], [579.6, -118.7]], w: 4.8, y: 2.5, endRail: true },
   { id: 'silber-ramp-b', kind: 'footramp', line: [[557.6, -122.45], [577.4, -120.15]], w: 2.2, profile: [[557.6, -122.45, 0], [577.4, -120.15, 2.5]] },
 
   // the freight bridge: a single track on plate girders, closed to walkers
@@ -91,6 +91,8 @@ export function markDecks(g) {
   if (!anchored(g)) return false;
   for (const k of Object.keys(PAINTED_HERE)) for (const i of PAINTED_HERE[k]) g[k][i].deck = true;
   g.roads[827].pts = [1245.8, 271.5, 1245.58, 224]; // what is left of the flyover's way at street level
+  // track with real rails (src/streets/parkway.js): the painted ties go
+  g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
   const D = createDecks(g), q = {};
   const t = [];
   for (let i = 0; i < g.trees.length; i += 2) {
@@ -173,7 +175,8 @@ export function createDecks(g) {
       const tx = b[0] - a[0], tz = b[1] - a[1], L = hyp(tx, tz) || 1, [l, rl, rr, r] = sect(s);
       st.push({ s: s - s0, x: p[0], z: p[1], tx: tx / L, tz: tz / L, nx: -tz / L, nz: tx / L, y: yOf(s), l, rl, rr, r });
     }
-    const open = spec.open ? spec.open.map(([x, z]) => project(x, z) - s0) : spec.kind === 'footbridge' || spec.openAll ? [-1, s1 - s0 + 1] : null;
+    // on a station, so that walls, faces and floors all change over at the same place
+    const open = spec.open ? spec.open.map(([x, z]) => { const q = project(x, z) - s0, d = (s1 - s0) / n; return Math.round(q / d) * d; }) : spec.kind === 'footbridge' || spec.openAll ? [-1, s1 - s0 + 1] : null;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const q of st) { const w = Math.max(q.l, q.r) + 2; x0 = Math.min(x0, q.x - w); x1 = Math.max(x1, q.x + w); z0 = Math.min(z0, q.z - w); z1 = Math.max(z1, q.z + w); }
     return { ...spec, st, open, length: s1 - s0, x0, x1, z0, z1, project: (x, z) => project(x, z) - s0, thick: spec.thick ?? 0.5 };
@@ -202,16 +205,18 @@ export function createDecks(g) {
     return out;
   }
 
-  // ways at ground level that pass under an open deck: where a height is asked for without knowing
-  // from where, beside one of these the ground is meant
-  const low = [];
-  const isLow = (f) => !f.deck && (f.l ?? 0) < 2;
-  const lowLines = [...(g.paths ?? []), ...(g.roads ?? [])].filter(isLow);
-  for (const f of lowLines) for (let i = 0; i + 3 < f.pts.length; i += 2) {
+  // where a height is asked for without knowing from where (somebody appears on the spot), the nearest
+  // walking line decides: one that runs on a deck, or one that passes under it
+  const lines = [];
+  for (const f of g.paths ?? []) for (let i = 0; i + 3 < f.pts.length; i += 2) {
     const [ax, az, bx, bz] = f.pts.slice(i, i + 4);
-    if (legs.some((l) => l.open && Math.max(ax, bx) > l.x0 && Math.min(ax, bx) < l.x1 && Math.max(az, bz) > l.z0 && Math.min(az, bz) < l.z1)) low.push([ax, az, bx, bz, f.w / 2 + 0.6]);
+    if (legs.some((l) => l.open && Math.max(ax, bx) > l.x0 && Math.min(ax, bx) < l.x1 && Math.max(az, bz) > l.z0 && Math.min(az, bz) < l.z1)) lines.push([ax, az, bx, bz, f.deck ? 1 : 0]);
   }
-  const nearLow = (x, z) => low.some(([ax, az, bx, bz, w]) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return hyp(ax + ex * t - x, az + ez * t - z) < w; });
+  const nearLow = (x, z) => {
+    let up = 1e9, down = 1e9;
+    for (const [ax, az, bx, bz, d] of lines) { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), e = hyp(ax + ex * t - x, az + ez * t - z); if (d) up = Math.min(up, e); else down = Math.min(down, e); }
+    return down < 3 && down < up;
+  };
 
   const q = { hit: false }, walk = legs.filter((l) => !l.closed);
   const isOpen = (l, s) => l.open !== null && s > l.open[0] && s < l.open[1];
@@ -236,7 +241,7 @@ export function createDecks(g) {
       const l = walk[k];
       if (l.kind !== 'bridge' && l.kind !== 'flyover') continue;
       on(l, x, z, 0, q);
-      if (q.hit && !(q.y <= top) && (layer > 0 || !isOpen(l, q.s))) top = q.y;
+      if (q.hit && !(q.y <= top) && (layer >= (l.layer ?? 1) || !isOpen(l, q.s))) top = q.y;
     }
     return top === top ? top : low;
   }
@@ -271,7 +276,6 @@ export function createDecks(g) {
       edges(l, (i, side, a, b, w) => {
         const sm = (a.s + b.s) / 2, u = (p) => w(p) - side * 0.12;
         const lo = Math.min(a.y, b.y), hi = Math.max(a.y, b.y), open = isOpen(l, sm);
-        if (l.closed && hi < 0.05) return;
         add(a.x + a.nx * u(a), a.z + a.nz * u(a), b.x + b.nx * u(b), b.z + b.nz * u(b), open ? lo - 0.3 : 0, hi + (l.closed ? 2 : RAIL_H), l.id);
       });
       // a solid part under a side that joins another leg still closes the way from below
