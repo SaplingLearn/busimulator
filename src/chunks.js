@@ -106,7 +106,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
   constructor(parts, material, name = '') {
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
-      super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
+      super(Math.max(1, n + (f.later ?? 0)), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
       this._thaw(f);
       return;
     }
@@ -186,6 +186,129 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       name: this.name, attributes, index: this.geometry.index?.array ?? null, chunks,
       verts: Uint32Array.from(info, (g) => g.vertexCount), indices: Uint32Array.from(info, (g) => Math.max(0, g.indexCount)),
     };
+  }
+  /** A frozen batch in two: the parts for which first(box) holds, and the others. */
+  static split(f, first) {
+    const n = f.chunks.count, bx = f.chunks.box, ids = [[], []];
+    for (let i = 0; i < n; i++) ids[first(bx.subarray(i * 6, i * 6 + 6)) ? 0 : 1].push(i);
+    const v0 = [0], x0 = [0];
+    for (let i = 0; i < n; i++) { v0.push(v0[i] + f.verts[i]); x0.push(x0[i] + f.indices[i]); }
+    const pick = (list, a, at) => { // the pieces [at[i], at[i + 1]) of a
+      const out = new a.constructor(list.reduce((s, i) => s + at(i + 1) - at(i), 0));
+      let o = 0;
+      for (const i of list) { out.set(a.subarray(at(i), at(i + 1)), o); o += at(i + 1) - at(i); }
+      return out;
+    };
+    return ids.map((list) => {
+      const chunks = { count: list.length };
+      for (const [k, a] of Object.entries(f.chunks)) if (k !== 'count') chunks[k] = Array.isArray(a) ? list.map((i) => a[i]) : pick(list, a, (i) => i * (a.length / n));
+      const attributes = {};
+      for (const [k, a] of Object.entries(f.attributes)) attributes[k] = { ...a, array: pick(list, a.array, (i) => v0[i] * a.itemSize) };
+      const index = f.index && pick(list, f.index, (i) => x0[i]);
+      for (let k = 0, o = 0, v = 0; index && k < list.length; v += f.verts[list[k]], k++) for (let e = o + f.indices[list[k]]; o < e; o++) index[o] += v - v0[list[k]];
+      return { name: f.name, attributes, index, chunks, verts: pick(list, f.verts, (i) => i), indices: pick(list, f.indices, (i) => i) };
+    });
+  }
+  static thaw(frozen, material) { return new ChunkedBatch({ frozen }, material); }
+  _thaw(f) {
+    this.name = f.name;
+    const g = this.geometry;
+    for (const [k, a] of Object.entries(f.attributes)) g.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+    if (f.index) g.setIndex(new THREE.BufferAttribute(f.index, 1));
+    this._geometryInitialized = true;
+    this._addFrozen(f);
+    this._setChunks({ ...f.chunks, managed: false, camera: null });
+  }
+  /**
+   * More cells for a thawed batch that was given room for them (f.later): copied behind what is there,
+   * only that is sent to the graphics card, and it stays one draw call. Tell culling.js (refresh()).
+   */
+  grow(f) {
+    const g = this.geometry, put = (attribute, array, at) => {
+      attribute.array.set(array, at);
+      attribute.addUpdateRange(at, array.length);
+      attribute.needsUpdate = true;
+    };
+    for (const [k, a] of Object.entries(f.attributes)) put(g.attributes[k], a.array, this._nextVertexStart * a.itemSize);
+    if (f.index) put(g.index, f.index, this._nextIndexStart);
+    this._addFrozen(f);
+    const was = this.chunks, all = { count: was.count + f.chunks.count, managed: false, camera: null };
+    for (const [k, v] of Object.entries(f.chunks)) {
+      if (k === 'count') continue;
+      if (Array.isArray(v)) { all[k] = was[k].concat(v); continue; }
+      all[k] = new v.constructor(was[k].length + v.length);
+      all[k].set(was[k]); all[k].set(v, was[k].length);
+    }
+    this.boundingBox = this.boundingSphere = null;
+    this._casts = undefined;
+    this._setChunks(all);
+  }
+  _addFrozen(f) {
+    const n = f.chunks.count, bx = f.chunks.box, first = this._geometryCount;
+    let v = this._nextVertexStart, x = this._nextIndexStart;
+    for (let i = 0, o = 0; i < n; i++, o += 6) {
+      const box = new THREE.Box3(new THREE.Vector3(bx[o], bx[o + 1], bx[o + 2]), new THREE.Vector3(bx[o + 3], bx[o + 4], bx[o + 5]));
+      this._geometryInfo.push({
+        vertexStart: v, vertexCount: f.verts[i], reservedVertexCount: f.verts[i],
+        indexStart: f.index ? x : -1, indexCount: f.index ? f.indices[i] : -1, reservedIndexCount: f.index ? f.indices[i] : -1,
+        start: f.index ? x : v, count: f.index ? f.indices[i] : f.verts[i],
+        boundingBox: box, boundingSphere: box.getBoundingSphere(new THREE.Sphere()), active: true, // the box's own sphere: a little larger
+      });
+      v += f.verts[i]; x += f.indices[i];
+      this._geometryCount++;
+      this.addInstance(first + i);
+    }
+    this._nextVertexStart = v; this._nextIndexStart = x;
+  }
+
+  _setChunks(chunks) {
+    const n = chunks.count;
+    this.sortObjects = false; // fixed order: deterministic, no per-frame sort (and ground.js needs it)
+    this.perObjectFrustumCulled = true;
+    this.matrixAutoUpdate = false;
+    this.chunks = chunks;
+    // instance k draws part order[k]; parts are drawn in instance order (sortObjects is off)
+    this.order = new Int32Array(n);
+    for (let i = 0; i < n; i++) this.order[i] = i;
+    this._orderKey = new Int32Array(n);
+    this._orderCell = null;
+  }
+
+  /**
+   * Everything the constructor worked out, as plain data: tools/bake_world.mjs does it at build time
+   * and thaw() makes the batch again without touching a vertex.
+   */
+  freeze() {
+    const { managed, camera, ...chunks } = this.chunks;
+    const attributes = {};
+    for (const [k, a] of Object.entries(this.geometry.attributes)) attributes[k] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
+    const info = this._geometryInfo;
+    return {
+      name: this.name, attributes, index: this.geometry.index?.array ?? null, chunks,
+      verts: Uint32Array.from(info, (g) => g.vertexCount), indices: Uint32Array.from(info, (g) => Math.max(0, g.indexCount)),
+    };
+  }
+  /** A frozen batch in two: the parts for which first(box) holds, and the others. */
+  static split(f, first) {
+    const n = f.chunks.count, bx = f.chunks.box, ids = [[], []];
+    for (let i = 0; i < n; i++) ids[first(bx.subarray(i * 6, i * 6 + 6)) ? 0 : 1].push(i);
+    const v0 = [0], x0 = [0];
+    for (let i = 0; i < n; i++) { v0.push(v0[i] + f.verts[i]); x0.push(x0[i] + f.indices[i]); }
+    const pick = (list, a, at) => { // the pieces [at[i], at[i + 1]) of a
+      const out = new a.constructor(list.reduce((s, i) => s + at(i + 1) - at(i), 0));
+      let o = 0;
+      for (const i of list) { out.set(a.subarray(at(i), at(i + 1)), o); o += at(i + 1) - at(i); }
+      return out;
+    };
+    return ids.map((list) => {
+      const chunks = { count: list.length };
+      for (const [k, a] of Object.entries(f.chunks)) if (k !== 'count') chunks[k] = Array.isArray(a) ? list.map((i) => a[i]) : pick(list, a, (i) => i * (a.length / n));
+      const attributes = {};
+      for (const [k, a] of Object.entries(f.attributes)) attributes[k] = { ...a, array: pick(list, a.array, (i) => v0[i] * a.itemSize) };
+      const index = f.index && pick(list, f.index, (i) => x0[i]);
+      for (let k = 0, o = 0, v = 0; index && k < list.length; v += f.verts[list[k]], k++) for (let e = o + f.indices[list[k]]; o < e; o++) index[o] += v - v0[list[k]];
+      return { name: f.name, attributes, index, chunks, verts: pick(list, f.verts, (i) => i), indices: pick(list, f.indices, (i) => i) };
+    });
   }
   static thaw(frozen, material) { return new ChunkedBatch({ frozen }, material); }
   _thaw(f) {

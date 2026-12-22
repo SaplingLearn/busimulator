@@ -40,7 +40,7 @@ import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
 import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
 import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
-import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
+import { dropPack, frozenBatch, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -63,7 +63,7 @@ export async function loadBuildings(url = MODEL_URL) {
   const near = await nearPack, levels = (await images)?.levels;
   // only now: until then they would take their share of the line from what the first picture needs
   const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
-  const detailPack = loadPack('detail');
+  const farPack = loadPack('far'), detailPack = farPack.then(() => loadPack('detail'));
   let out, detailBytes = null, atlas = null;
   if (near && levels) {
     // worked out at build time (tools/bake_world.mjs)
@@ -89,6 +89,14 @@ export async function loadBuildings(url = MODEL_URL) {
     atlas = findAtlas(gltf.scene);
     out = mergeBuildings(gltf.scene, { chunked: true });
   }
+  /** The silhouettes further from the start: they join the batches that are there. True: call culling's refresh(). */
+  out.loadFar = async () => {
+    const pack = near && levels ? await farPack : null;
+    if (!pack) return false;
+    pack.meta.buildings.forEach((head, i) => { if (head.count) out.group.children[i].grow(frozenBatch(pack, head)); });
+    dropPack('far');
+    return true;
+  };
   /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. */
   out.loadTiers = async (pause = () => {}) => {
     const pack = await detailPack, bytes = detailBytes && await detailBytes;

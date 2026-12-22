@@ -229,6 +229,9 @@ async function join(name, system = null) {
 /** The second part of the start: see above. */
 async function startRest() {
   for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
+  if (await buildings.loadFar()) culling.api.refresh();
+  mark('far-buildings');
+  await pause();
   const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
   ctx.transit = transit;
   collision.addWalls(transit.walls, 'transit');

@@ -2,7 +2,8 @@
 // read by src/world-worker.js. No three.js here: the worker's download stays a few KB.
 //
 //   'WPK1', u32 length of the JSON, the JSON padded to 4 bytes, then the arrays' bytes; all of it gzipped.
-//   JSON: { meta, arrays: [ { name, type, n, k, how, q? } ] }
+//   JSON: { meta, arrays: [ { name, type, n, k, how, q?, room?, base? } ] }
+// room: how many numbers to make space for (the rest arrives in a later file); base: added to an index.
 //
 // An array of n rows of k numbers is stored column by column, each number as the difference from the
 // row above, the bytes of the differences sorted by significance: neighbours in a mesh are alike, so
@@ -36,8 +37,8 @@ function planes(d) {
   for (let i = 0; i < d.length; i++) for (let b = 0; b < 4; b++) out[b * d.length + i] = d[i] >>> (8 * b);
   return out;
 }
-function join(bytes, Words, count, k) {
-  const words = new Words(count), n = count / k, w = Words.BYTES_PER_ELEMENT;
+function join(bytes, Words, count, k, room = count) {
+  const words = new Words(room), n = count / k, w = Words.BYTES_PER_ELEMENT;
   const b1 = count, b2 = count * 2, b3 = count * 3;
   for (let c = 0, o = 0; c < k; c++) {
     let was = 0;
@@ -49,11 +50,11 @@ function join(bytes, Words, count, k) {
 }
 
 /** For each vertex of an indexed mesh whose place can be guessed (shared + shared - opposite): the three, else -1. */
-function parallelograms(index, n) {
+function parallelograms(index, n, base = 0) {
   const p = new Int32Array(n * 3).fill(-1);
   let hi = 0, a = -1, b = -1, c = -1;
-  for (let t = 0; t < index.length; t += 3) {
-    const d = index[t], e = index[t + 1], f = index[t + 2];
+  for (let t = 0; t < index.length && hi < n; t += 3) {
+    const d = index[t] - base, e = index[t + 1] - base, f = index[t + 2] - base;
     // a fan: the last triangle's first and third corner, then a new one
     if (f === hi && d === a && e === c && f > 0) { p[f * 3] = a; p[f * 3 + 1] = c; p[f * 3 + 2] = b; }
     hi = Math.max(hi, d + 1, e + 1, f + 1);
@@ -65,7 +66,7 @@ function parallelograms(index, n) {
 /** @param {{ name: string, array: ArrayLike<number>, k?: number, how?: string, q?: number }[]} arrays  @returns {Uint8Array} not gzipped yet */
 export function encodePack(meta, arrays) {
   const heads = [], bodies = [];
-  for (const { name, array, k = 1, how = 'bits', q, mesh } of arrays) {
+  for (const { name, array, k = 1, how = 'bits', q, mesh, room, base } of arrays) {
     const w = array.BYTES_PER_ELEMENT;
     let body, rows;
     if (how === 'raw') body = new Uint8Array(array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength));
@@ -104,7 +105,7 @@ export function encodePack(meta, arrays) {
       }
       body = planes(d);
     } else body = split(new WORDS[w](array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength)), k);
-    heads.push({ name, type: array.constructor.name, n: array.length, k, how, q, mesh, rows });
+    heads.push({ name, type: array.constructor.name, n: array.length, k, how, q, mesh, rows, room, base });
     bodies.push(body);
   }
   let json = JSON.stringify({ meta, arrays: heads });
@@ -126,15 +127,15 @@ export function decodePack(bytes) {
   if (!isPack(bytes)) throw new Error('not a world pack');
   const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const { meta, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
-  const out = {};
+  const out = {}, bases = {};
   let o = 8 + jl;
-  for (const { name, type, n, k, how, q, mesh, rows } of arrays) {
+  for (const { name, type, n, k, how, q, mesh, rows, room = n, base = 0 } of arrays) {
     const T = TYPES[type], w = how === 'index' || how === 'step' || how === 'guess' ? 4 : T.BYTES_PER_ELEMENT;
     const size = how === 'rows' ? rows * k * w + (n / k) * 2 : n * w, body = bytes.subarray(o, o + size);
     o += size;
     if (how === 'raw') out[name] = new T(body.slice().buffer);
     else if (how === 'rows') {
-      const table = new T(join(body, WORDS[w], rows * k, k).buffer), a = new T(n), m = n / k, at = rows * k * w;
+      const table = new T(join(body, WORDS[w], rows * k, k).buffer), a = new T(room), m = n / k, at = rows * k * w;
       for (let i = 0, id = 0, j = 0; i < m; i++) {
         const d = body[at + i] | body[at + m + i] << 8;
         if (d) id = (d - 1) * k;
@@ -142,7 +143,7 @@ export function decodePack(bytes) {
       }
       out[name] = a;
     } else if (how === 'guess') {
-      const m = n / 3, g = parallelograms(out[mesh], m), v = new T(n), bits = new Int32Array(v.buffer), n2 = n * 2, n3 = n * 3;
+      const m = n / 3, g = parallelograms(out[mesh], m, bases[mesh]), v = new T(room), bits = new Int32Array(v.buffer), n2 = n * 2, n3 = n * 3;
       const f = new Float32Array(1), fb = new Int32Array(f.buffer);
       for (let i = 0, j = 0; i < m; i++) {
         const p0 = g[j], p1 = g[j + 1], p2 = g[j + 2];
@@ -159,14 +160,15 @@ export function decodePack(bytes) {
       for (let i = 0; i < n; i++) f[i] = ints[i] / q;
       out[name] = f;
     } else if (how === 'index') {
-      const a = new T(n), n2 = n * 2, n3 = n * 3;
+      const a = new T(room), n2 = n * 2, n3 = n * 3;
+      bases[name] = base;
       for (let i = 0, hi = 0; i < n; i++) {
         const d = body[i] | body[n + i] << 8 | body[n2 + i] << 16 | body[n3 + i] << 24;
-        a[i] = hi - d;
+        a[i] = base + hi - d;
         if (d === 0) hi++;
       }
       out[name] = a;
-    } else out[name] = new T(join(body, WORDS[w], n, k).buffer);
+    } else out[name] = new T(join(body, WORDS[w], n, k, room).buffer);
   }
   return { meta, arrays: out };
 }
