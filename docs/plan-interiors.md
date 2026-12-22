@@ -30,14 +30,16 @@ no real business, brand, agency or maker names or lettering. Photos, plans and m
 - Runtime: `src/interiors.js`. Only the building the player is in is drawn (and the one whose door is open in front of
   the player). Furniture is instanced from the kit. At most 60 draw calls and 450,000 triangles in the whole view
   indoors; at most 250,000 of them from the interior, by drawing only the player's floor and what its openings show.
-- Doors: the real front door of the facade opens with E or on walking up to it. The wall face is cut away in the door's
-  rectangle while it is open, so the inside is seen from the street. Leaving puts the player back on the pavement.
+- Doors: the real front door of the facade opens with E or on walking up to it, and the inside is seen through it from
+  the street. The outer shell itself is never changed: the inside is drawn over the door's rectangle in a pass of its own
+  (see "Runtime"). Leaving puts the player back on the pavement.
 - Windows: openings in the inside wall match the facade's windows, storey by storey, so the street is seen through them.
   From inside, the building's own outer shell, its glass panes and its night panes must not show or hang in the air.
 - Collision: inside, the building's solid is replaced by the walls, furniture and rails of the player's own floor.
   Stairs are ramps between floors, lifts move between floors with E. Outside behaviour stays exactly as it is.
 - Camera: indoors a short boom that never leaves the room, or the character's own eyes in tight places.
-- Light: day light from the windows and lamps, baked per vertex, following the clock. At night the lamps carry it.
+- Light: day light from the windows and lamps, worked out when the building is loaded, following the clock. At night the
+  lamps carry it.
 
 ## Definition of done, for every building
 Scored 0 to 2 each; done means no 0 and at most two 1s:
@@ -69,7 +71,16 @@ report.
     npm run interiors                         everything (python3 tools/make_interiors.py)
     python3 tools/make_interiors.py way/29936567 way/...   only these (kit and index are always rewritten)
     python3 tools/make_interiors.py --check   build and check all, write nothing
+    python3 tools/make_interiors.py --facade way/29936567   what the facade gives: size, storeys, every door and window
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]   a plan drawing: LOOK at it before a screenshot
+    node tools/test_interiors.mjs way/29936567   walks it with the game's own code: in, everywhere, out (part of npm test)
+    npm run build && npx vite preview --port <yours>, then
+    NODE_PATH=$(npm root -g) node tools/shoot_inside.cjs <port> <folder> [--rooms hall,lounge|street] [--floor 0] [--hour 13,21]
+        [--at u,v --yaw 0 --pitch 0 --eye 1.6] [--sheet] way/29936567   pictures, with draw calls and triangles of each
+
+`npm run buildings` writes `facades.json` along with the outsides. Run it, then `npm run interiors`, after any change to an
+outside: a door that moved outside is a door that moved inside, and nobody types it in twice. A module that both a TEST
+module and a real one list belongs to the real one.
 
 ## Coordinates
 
@@ -90,14 +101,26 @@ Everything in a module is in the BUILDING'S OWN PLAN, in metres. Draw the plan w
     b.outline                    [(u, v), ...] the footprint, counter-clockwise on the drawing
     b.volumes                    [Volume(ring, base, top, use)] the massing, when it is more than one box
     b.storeys                    [y0, y1, ... eaves] storey lines of the main volume (window rows belong to storeys)
-    b.doors                      [Door(i, u, v, w, h, y, facing, kind, leaf, glazed, main, run)] facade doors, main one first.
-                                 y: threshold; w, h: clear opening; leaf: "#rrggbb"; run: depth of the steps outside
+    b.doors                      [Door(i, u, v, w, h, y, facing, kind, leaf, glazed, main, run, recess, look, leaves, hand)]
+                                 facade doors, main one first. y: threshold; w, h: clear opening; leaf: "#rrggbb"; run: depth
+                                 of the steps outside; recess: how far it stands back; look: panel, half, glass, vision,
+                                 flush or "" (unknown); leaves: 1, 2 or 0 (unknown); hand: hinge side, "l" or "r", or ""
     b.windows                    [Window(u, v, w, y0, y1, facing, storey, kind)] every painted or modelled pane; u, v: its
                                  centre on the outline; facing: rot of its outward direction; kind "window" or "glass"
     b.area(floor)                the largest rectangle that fits in the outline, as (u0, v0, u1, v1), 0.35 m inside it
     b.inset(d=0.35)              the outline moved d inwards (a ring): the inner face of the outer walls
     b.rng(tag="")                a random.Random seeded by the building and the tag. Never use random directly
     b.world(u, v), b.local(x, z) to and from the game's metres
+
+The front is the main door's wall, or the longest edge when no door is drawn. A module can choose another one:
+`FRONT = {"way/123": 180}` (compass bearing the front looks to) or `{"way/123": 1}` (number of a door in facades.json).
+
+43 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
+at=...)` where the outside shows an entrance. relation/ 65401, 9685883, 9685884, 9685885, 9685886, 9685887, 9712520,
+11268507, 18354422; way/ 29580235, 29650729, 29680682, 29680728, 29680758, 29827118, 29887049, 29904687, 212129920,
+212273577, 277434241, 286531247, 308329579, 337210330, 813954295, 822626748, 825276170, 825276177, 825285416,
+1007090933, 1007090934, 1007090938, 1007090939, 1007090940, 1026274040, 1189253159, 1189253166, 1189270381, 1189270382,
+1189270383, 1258740892, 1258740893, 1258740894, 1284919694.
 
 ## Rooms are cells
 
@@ -109,14 +132,19 @@ and light, sight and walking go from room to room only through the openings you 
     I.floor(k, y=None, h=None, label=None)   floor k (0 = the floor of the front door, -1 below it): height of its
                                  surface and clear height. Defaults from b.storeys. Call it before the floor's rooms
     r = I.room("hall", 0, rect=(u0, v0, u1, v1), floor_mat="oak_boards", wall_mat="paint_cream", ceil_mat="ceiling_white",
-               h=None, y=None, skirting="trim_white", crown=None, dado=None, lamps="evening", use="hall", windows=True)
+               h=None, y=None, skirting="trim_white", crown=None, dado=None, lamps="evening", use="hall", windows=True,
+               walls=None, window_trim="trim_white")
     r = I.room("lobby", 0, poly=[(u, v), ...], ...)       any simple polygon, either direction
         lamps    "evening": lit by its lamps when it is dark; "always": lit day and night (corridors, shops, halls)
         skirting / crown: material or None; dado: (material, height) panelling below that height
-        windows  True: every facade window that this room's outer walls cover is cut by itself. False: none.
-                 "sash", "casement", "fixed", "shop": the kind of unit fitted inside (True picks by building kind)
-    I.void(r_low, r_high, rect)  a hole in r_low's ceiling and r_high's floor (galleries, atria), with a guard rail
-                                 round it on r_high's side (rail="glass" | "iron" | "wood" | None)
+        walls    {"back": "brick_red", ...}: another material for one wall, by its name or its number
+        windows  True: every facade window that this room's outer walls cover is cut by itself. False: none
+        ceil_mat None: no ceiling (only under another room's void)
+    Room names are unique in a building; `use` may repeat. A room's height may be more than its floor's (a hall through
+    two storeys: h=7.5, and simply no room above it).
+    I.void(r_low, r_high, rect, rail="iron", rail_h=1.05, open_sides=())   a hole in r_low's ceiling and r_high's floor
+                                 (galleries, atria), with a guard rail round it on r_high's side: "glass", "iron", "wood",
+                                 "steel" or None; none on open_sides ("front", "left", ...) or where a wall stands
 
 ### Openings
 
@@ -129,37 +157,44 @@ and light, sight and walking go from room to room only through the openings you 
         leaf     material of the leaf (door_panel white, door_wood, door_steel, door_dark ...); glazed: share of glass 0..1
         hinge    side of the hinge seen from r1; into: the room it swings into (default r2)
         state    "auto": opens when somebody walks up and closes behind them; "open": always stands open; "shut": locked
-    I.shut_door(r, wall, at, w=0.86, h=2.05, leaf=..., sign=None)     a closed door with nothing behind it (private rooms)
-    I.entry(r, door=0, ...)      joins room r to facade door b.doors[door] (or a Door): the real front door. The leaf outside
-                                 keeps the facade's look; the engine cuts the wall away while it is open.
-                                 Every enterable building needs at least one. For a landmark whose door is only painted:
-                                 I.entry(r, wall="front", at=u, w=1.8, h=2.2) and say so in your report
+        style    "panel", "half" (glass above), "glass", "vision" (a small pane) or "flush"; None: by leaf and glazed
+    I.shut_door(r, wall, at, w=0.86, h=2.05, leaf=..., sign=None, style=None)   a closed door with nothing behind it (private rooms)
+    I.entry(r, door=0, ...)      joins room r to facade door b.doors[door] (or a Door): the real front door. Size, colour,
+                                 look, number of leaves and hinge side are the facade's; leaf=, leaves=, style=, glazed=
+                                 override them. Every building needs at least one. Without a drawn door:
+                                 I.entry(r, wall="front", at=u, w=1.8, h=2.2, leaves=2, style="glass") and say so in your report
+    I.skip_window(i, why)        a window of the facade that stays blind on purpose (behind a stair, a shaft, a stage)
 
 ### Stairs, lifts
 
     I.stair(low, high, rect, up="back", kind="straight" | "dogleg" | "quarter", turn="left", mat="stair_wood",
-            rail="wood" | "iron" | "glass" | "steel" | None, under="closed" | "open")
+            rail="wood" | "iron" | "glass" | "steel" | None, under="closed" | "open", w=None, riser=None)
         rect: what the stair takes up in both rooms. up: the direction of the first flight. dogleg: goes up along `up` on
         one half, turns left or right and comes back on the other; it arrives at the edge it starts from. Risers are worked
         out (0.15 to 0.19); a straight flight needs about 0.28 m * (height / 0.175) of length, a dogleg half of it plus a
         landing as deep as a flight is wide. The void, the guard rail round it and the soffit come with it
     I.steps(room, rect, y0, y1, up="back")    a few steps or a platform's edge inside one room (stages, tiered floors)
-    I.platform(room, rect or poly, y, mat, edge="oak_nosing")   a raised floor you can walk on. Tiers of a lecture hall
-                                 are platforms, each at most 0.2 m above the last one, or joined by I.steps
-    I.lift(rect, stops=[(floor, room, wall), ...], name="A")    a lift car at rect: the same car stands at every stop, its
-                                 doors open on `wall` of that room. The shaft must be a gap between rooms. E moves it
+    I.platform(room, rect or poly, y, mat, edge="oak_dark", base=None)   a raised floor you can walk on. Tiers of a
+                                 lecture hall are platforms, joined by I.steps. base: its underside (None: the room's floor);
+                                 with a base 2 m up it is a balcony one can walk under
+    I.lift(rect, stops=[(floor, room), ...], name="A")    a lift car at rect: the same car stands at every stop, its door in
+                                 the wall it shares with that room. The shaft must be a gap between rooms. E moves it
 
 ### Furniture and lamps
 
-    I.put(r, "chair_side", u, v, rot=0, y=0.0, tint=None)       stands on the floor (y above it)
+    I.put(r, "chair_side", u, v, rot=0, y=0.0, tint=None, tint2=None)       stands on the floor (y above it)
     I.wall_put(r, "bookcase_tall", "left", at=None, y=0.0)      back against that wall, facing the room; at = v on
-                                 left/right walls, u on front/back walls, None = the middle; wall may be an edge number
+                                 left/right walls, u on front/back walls, None = the middle; wall may be an edge number;
+                                 off: that far from the wall
     I.ceil_put(r, "pendant_globe", u, v, rot=0, drop=None)      hangs from the ceiling
     I.row(r, "seat_theatre", (u0, v0), (u1, v1), n, rot)        n of them, evenly spaced
-    I.light(r, u, v, y, power=1.0)   a lamp without a part (cove, daylight tube). Parts that are lamps bring their light
+    I.light(r, u, v, y, power=1.0)   a lamp without a part (cove, daylight tube), y above the room's floor. Parts that are
+                                 lamps bring their light
     I.item(r, box=(u0, v0, y0, u1, v1, y1), mat)   a plain box fixed to the building (counter, column, plinth, beam)
     m = I.mesh(r)                a Mesh in plan coordinates (x = u, y = up from the pavement, z = v) for anything built in:
-                                 stages, vaults, altars, curved counters. Same methods as a kit part (below)
+                                 stages, vaults, altars, curved counters. Same methods as a kit part (below). It is drawn
+                                 with the room, so a hero piece used once belongs here rather than in the kit.
+                                 The kit's fit(m, "name", u, v, y, rot, **params) draws a part made to measure into it
     I.solid(r, rect or poly, y0, y1)   something you bump into that no part or item stands for
     I.sign(r, wall, at, y, w, h, text)   plain lettering for generic words and numbers only: EXIT, CAFE, 2, WC. No names
 
@@ -199,7 +234,11 @@ Deterministic: only `b.rng(...)`, no clock, no sets iterated, no floats formatte
 - `p.solid(x0, z0, x1, z1, top, base=0)`: a footprint, as many as needed. None: walked through (rugs, small things).
 - `p.far` is a second, much simpler drawing of the same part (same methods). Beyond 12 m the far one is drawn. Needed for
   anything over 250 triangles, and for anything used by the hundred (theatre seats, desks).
-- `p.tint("fabric_tint")`: materials whose name ends in `_tint` take the colour given in `put(..., tint="#884433")`.
+- `p.tint("fabric_tint")`: materials whose name ends in `_tint` take the colour given in `put(..., tint="#884433")`, those
+  ending in `_tint2` the one in `tint2`.
+- `p.quad(mat, a, b, c, d, shade=(s0, s1, s2, s3))`, `p.tri(..., shade=(s0, s1, s2))`: baked shade, 0..1 a corner, multiplied
+  into the colour (as an sRGB value). For the inside of a shelf, under a seat. Keep it gentle: the engine adds the shade of
+  the room's corners and of furniture on floor and walls, and the ambient occlusion works on top.
 - Budgets: ordinary part up to 400 triangles, a hero piece (organ, grand piano, espresso machine) up to 2,000; far
   versions 12 to 60. The whole kit at most 1.5 MB in `kit.bin`.
 
@@ -229,6 +268,8 @@ the surface's own metres, and average to the flat colour:
 | books | | rows of spines (a box of it is a shelf of books) |
 | glass | | drawn see-through, after everything else |
 
+A material can also be written in place, anywhere a name is asked for: `"#8a5a3c"` or `"#8a5a3c/wood"`.
+
 `glow` 0..1 with `glow_on` "lamp" (with the room's lamps), "always" (exit signs), "screen" (always, a little less at night).
 
 Shared names to start with (more in the file): paint_white, paint_cream, paint_grey, paint_sage, paint_blue, plaster_white,
@@ -238,46 +279,85 @@ marble, slate_floor, concrete, brick_red, block_white, steel, steel_dark, chrome
 plastic_white, plastic_grey, fabric_tint, leather_brown, leather_black, linen, paper, books, porcelain, mirror, glass,
 door_panel, door_wood, door_dark, door_steel, screen, lamp_warm, lamp_white, exit_green, exit_red, plant_green, soil.
 
-## Checks (`make_interiors.py` fails on any of them)
+## Checks
 
-Rooms: simple, inside the outline, not overlapping, walls at least 0.06 m thick. Openings: on both rooms, not over a
-corner, a window or each other. Every room and floor can be walked to from an entry by a person 0.6 m wide (or is behind a
-`state="shut"` door). Nothing in a wall, a door's swing, a stair, a lift. Windows: every facade window of an enterable
-floor is either cut into a room or listed with `I.skip_window(i, why)`. Sizes: file at most 400 kB, a floor at most
-250,000 triangles. Warnings: a room without a lamp, without furniture, a wall over 0.6 m thick, a cut window under 0.3 m.
+`make_interiors.py` refuses (nothing is written for that building): rooms that cross themselves, reach outside the outline,
+overlap or have less than 0.055 m of wall between them; openings over the end of a wall or over each other; furniture in a
+wall, over a door or window, in a stair, a lift, a door's swing or another part; a room that a person 0.6 m wide cannot walk
+to from an entry (behind a `state="shut"` door it is only a warning); no entry; a file over 400 kB, a floor over 250,000
+triangles, everything over 25 MB. It mentions: windows of the facade with no room behind them, rooms without a lamp, rooms
+with nothing in them.
+
+`tools/test_interiors.mjs` then walks every building with the game's own code (see its head). Both must be clean.
 
 ## File formats
 
-All little-endian, gzip-wrapped (deterministic: no name, no time).
+gzip (no name, no time, so the same input gives the same bytes), little-endian: a 4-letter magic, u32 length of the JSON, the
+JSON padded with spaces to 4 bytes, then the columns named in `cols` [[name, bytes], ...] one after the other. Written by
+`tools/interiors/_format.py`, read by `src/interiors-data.js`; change both and this text together, and raise `v`.
 
-`index.json`: `{"v":1,"kit":<bytes>,"buildings":[[ref, file bytes, [[x, y, z, facing, w, h, run], ...doors]], ...]}`; x, y, z
-the threshold's centre on the drawn wall face, world metres; facing: world yaw of the way out, radians.
+Quads, in both files: `qp` corner positions, 12 per quad (a, b, c, d; x, y, z) as steps of `unit`, each the difference to a
+guess (a: the quad before it; b: a; c: b; d: a + c - b), zigzag, u16, all low bytes first, then all high bytes; `qm` material
+(u8); `qf` 1 = a triangle (d = c); `qs` shade of the four corners (u8); `qu` the surface it lies on for the light map (u16,
+65535 = none, building only).
 
-`<way-123>.bin`: `BIN1`, u32 length of the JSON, the JSON padded with spaces to 4 bytes, then the columns.
-JSON: `ref, unit` (metres per step of the positions), `x, z, yaw` (plan to world: turn about +y, then move), `mats` (names and
-values, see below), `parts` (names of the kit parts used), `tints`, `floors` [[y, h, label]], `rooms` [[floor, name, y, h,
-lamps, [plan ring], [holes...]]], `portals`, `doors`, `walks` (stairs, platforms), `solids`, `lifts`, `lights`, `cols`
-[[name, type, count]...] in the order they follow. Positions are model space: X = u, Y = y, Z = -v.
-Quads: one run per room; per quad a material (u8), flags (u8: 1 shell surface that gets a light map, 2 small trim) and four corners
-as three int16 columns, each value the difference from the corner before it, zigzag, low bytes first, then the high bytes.
-Placements: part (u16), x, y, z (int16), turn (u8, 1/256), tint (u8), room (u16).
+**`<way-123>.bin`**: `BIN1`. Model space: X = u, Y = y, Z = -v; then turned about +y by `yaw` and moved to (x, 0, z).
+| key | |
+|---|---|
+| v, ref, unit, x, z, yaw | |
+| quads, opaque, placed | how many; the see-through ones come after `opaque` |
+| mats, names | [["#rrggbb", kind number, scale, tone, gloss, glow, glow on (0 lamp, 1 always, 2 screen), tint slot]], their names |
+| parts, tints | names of kit parts used (`~leaf...`, `~slide...` are doors made to measure); colours |
+| floors | [[k, y, h, label]] |
+| rooms | [[floor index, name, use, y, h, always lit, ring, floor voids, ceiling voids, how light floor, wall, ceiling are]] |
+| ports | [[kind (0 opening, 1 door, 2 entry, 3 window, 4 lift, 5 shut), room, other room or -1, its foot on the first room's side ×4, on the other side ×4, y0, y1]] |
+| doors | [[port, state (0 auto, 1 open, 2 shut), [[part, X, Y, Z, turn, sign(, dx, dz when it slides)]]]] |
+| runs, glass | [[first quad, quads, room, other room]] |
+| walks | [[kind (0 flight, 1 landing, 2 platform), y0, y1, ring, direction up or 0]] |
+| solids, lamps, voids, lifts | [[y0, y1, ring]], [[room, u, y, v, power]], [[lower room, upper room, u0, v0, u1, v1]], [[name, [[floor index, room]]]] |
+| extra | further surfaces with a light map (tops of platforms): a corner, two edges, the normal |
 
-`kit.bin`: `BKT1`, the same frame. JSON: `mats`, `parts` [[name, mount, first quad, quads, far first, far quads, box, solids,
-lights]], `cols`. Positions in millimetres.
+Placements, one column each: `ii` part (u16), `ix iy iz` (int16 × unit), `it` turn (u16, 1/65536), `ir` room (u16), `ic id`
+tints (u8). Surfaces are counted per room: floor, ceiling, then one per edge of its ring; then `extra`.
 
-A material value is `[name, "#rrggbb", kind, scale, tone, gloss, glow, glow_on]`.
+**`kit.bin`**: `BKT1`: v, unit, quads, mats, names, `parts` [[name, mount, first quad near, opaque, see-through, first far,
+opaque, see-through, box, solids [[x0, x1, y0, y1, z0, z1]], lights [[x, y, z, power]]]].
+
+**`index.json`**: {v, kit: bytes, buildings: [[ref, bytes, [[x, y, z, facing, w, h, run, port], ...]], ...]}: each front door's
+threshold on the drawn wall in the game's metres, the yaw of the way out, clear width and height, depth of the steps outside.
 
 ## Runtime
 
-`src/interiors.js`: `createInteriors(ctx) -> { update(dt, ctx), stats() }`. Loads `index.json` after the first frame,
-a building's file when the player is within 40 m of one of its doors, builds its GPU data in slices, drops it beyond 120 m.
-Light: one light map per floor, worked out when the building is built (day from its windows, lamps, the shade in corners
-and under furniture), scaled every frame by the clock; the sun itself comes in through the windows by the shadow map.
-Sight: from the camera's room through the open portals, so only what an opening shows is drawn.
+| file | |
+|---|---|
+| `src/interiors.js` | the whole: loading, entering and leaving, doors, camera, the pass, `?inside=` |
+| `src/interiors-data.js` | reads the files |
+| `src/interiors-world.js` | where one can stand and walk, what a line of sight meets (no three.js: the test uses it) |
+| `src/interiors-light.js` | light of rooms, light map |
+| `src/interiors-material.js` | the one material and its surfaces |
+| `src/interiors-building.js` | the drawn inside of one building: batches, visible rooms, doors |
 
-    ?inside=way/29936567                    the view from just inside its front door
+- **Loading.** `index.json` after the start; a building within 40 m of one of its doors; built in slices of 3 ms a frame;
+  dropped beyond 70 m; at most 3 kept. `?interiors=0` switches all of it off.
+- **Drawing.** The inside is a scene of its own, drawn into the same target after the outdoors. From within: the depth is
+  cleared first and the outdoors only drawn where a window or an open door shows it, so the building's own shell, its glass
+  and its night panes never appear in a room. From the street: only within the rectangle of an open front door. Nothing of
+  the outdoors is changed, and with every door shut nothing is added.
+- **What is drawn.** From the camera's room through openings, open doors, windows and voids, as far as each shows; near
+  parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.
+- **Light.** Three shares in a light map and at every vertex of furniture: day (from the windows, with what floors and walls
+  throw back), evening (lamps that go on when it is dark), always. The clock only changes their strength. The sun itself
+  comes through the windows by the outdoors' shadow map, in which the rooms' walls stand while somebody is inside.
+- **Walking.** Doors open when somebody comes near and close behind him; E opens or closes one by hand, and in a lift moves
+  it. Steps up to 0.56 m; nobody walks off an edge higher than 1.2 m. Outdoors everything is as it was: `src/player.js` asks
+  the inside only while the player is in a building or on the steps of an open door.
+- `depthCamera()` gives the ambient occlusion the camera whose depth is in the target.
+
+`window.__sim.interiors`: `visit({ref, floor, room, at, yaw, pitch, eye, walk, out, open})`, `mode` (none, door, inside),
+`room`, `numbers` (rooms, calls, tris). In the address:
+
+    ?inside=way/29936567                    from its hall, looking at most of it
     &floor=1&room=<name>                    that room, from its best corner
-    &at=u,v&yaw=<deg>&eye=1.6&pitch=0       that spot; yaw as for ?view=street but on the plan: 0 looks into the building
-    &door=0                                 seen from the street with the front door open
-    &roof=0                                 a look down into the floor from above, ceilings off
+    &at=u,v&yaw=<deg>&eye=1.6&pitch=0       that spot; yaw 0 looks into the building, away from the street; + turns left
+    &out=3&door=0&open=1                    from the street, so many metres in front of a front door that stands open
     &walk=1                                 stands the player there instead of a fixed camera

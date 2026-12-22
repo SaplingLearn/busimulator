@@ -31,7 +31,6 @@
 
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
-import { RADIUS } from './interiors-world.js';
 import { Inside } from './interiors-building.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -51,7 +50,7 @@ const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
 const DAY_GAIN = 1.95;            // what the eye makes of a room by day, against the light outdoors
 const LAMP_GAIN = 3.5;            // and of a room lit by lamps
-const LAMP_COLOR = 0xffdcb0;
+const LAMP_COLOR = 0xffe2bc;
 const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
 // --------------------------------------------------------------------------------------------
 
@@ -165,26 +164,15 @@ export function createInteriors(ctx, target) {
     if (!r.done) return;
     h.steps = null;
     const I = h.inside;
-    I.fronts = I.world.entries.map((e) => prepare(I, e));
+    I.fronts = I.world.entries.map((e) => I.world.prepare(e, doors.find((d) => d.ref === I.ref && d.port === e.port.i)?.run ?? 0,
+      (x, z) => { const [a, c] = I.toWorld(x, z); return collision.isFree(a, c, player.radius ?? 0.35); }));
     inner.add(I.group);
     I.group.visible = false;
     I.group.updateMatrixWorld(true);
+    I.casters.visible = false;
     scene.add(I.casters);
     I.casters.updateMatrixWorld(true);
     warm(I);
-  }
-  /** How far out from a front door the street begins, where the outdoors' own collision takes over. */
-  function prepare(I, e) {
-    const o = e.port, d = doors.find((q) => q.ref === I.ref && q.port === o.i);
-    e.door = o.door; e.steps = d?.run ?? 0; e.run = e.steps;
-    const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
-    e.reach = Infinity;
-    for (let s = 0.1; s < 9; s += 0.1) {
-      const [x, z] = I.toWorld(mx - o.n[0] * s, mz - o.n[1] * s);
-      if (collision.isFree(x, z, player.radius ?? 0.35)) { e.reach = s; break; }
-    }
-    if (e.reach < 9) e.run = Math.max(e.run, e.reach - 0.3);
-    return e;
   }
   let warmed = false;
   /** Compile the programs before they are needed, with and without the clipping planes of an open door. */
@@ -212,31 +200,18 @@ export function createInteriors(ctx, target) {
       const I = here, W = I.world;
       const [lx, lz] = I.toLocal(x, z), [ox, oz] = I.toLocal(px, pz);
       const e = I.fronts.find((f) => W.atEntry(f.port, lx, lz).d > 0 && W.inFront(f, lx, lz, 0.4));
+      let q = null;
       if (e && W.roomAt(lx, feet + 0.9, lz) < 0) { // on the steps outside
-        let { d, s } = W.atEntry(e.port, lx, lz);
-        const o = e.port, was = s, room2 = Math.max(0.1, o.w / 2 - RADIUS + (d < 0.35 ? 0.02 : 0.3));
-        if (d < e.run) s = clamp(s, -room2, room2);
-        if (e.door.open < 0.55) d = Math.max(d, RADIUS + 0.05);
-        if (d < e.run || d < RADIUS) {
-          const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
-          const [wx, wz] = I.toWorld(mx - o.n[0] * d - o.n[1] * s, mz - o.n[1] * d + o.n[0] * s);
-          feet = W.approach(e, d);
-          return { x: wx, z: wz, hit: Math.abs(was - s) > 1e-6 };
+        q = W.onSteps(e, lx, lz, ox, oz);
+        if (!q) {
+          const r = collision.resolve(x, z, player.radius ?? 0.35, 0, 1.75), [nx, nz] = I.toLocal(r.x, r.z);
+          if (W.inFront(e, nx, nz, 0.4)) feet = W.approach(e, W.atEntry(e.port, nx, nz).d);
+          return r;
         }
-        const r = collision.resolve(x, z, player.radius ?? 0.35, 0, 1.75);
-        const [nx, nz] = I.toLocal(r.x, r.z);
-        if (W.inFront(e, nx, nz, 0.4)) { feet = W.approach(e, W.atEntry(o, nx, nz).d); return r; }
-        return r;
-      }
-      let r = W.resolve(lx, lz, feet, ox, oz);
-      let g = W.ground(r.x, r.z, feet);
-      if (g === null || feet - g > 1.2) { // no floor there: stay
-        const slide = [[r.x, oz], [ox, r.z]].map(([a, c]) => ({ x: a, z: c, hit: true, g: W.ground(a, c, feet) })).find((q) => q.g !== null && feet - q.g < 1.2 && !W.resolve(q.x, q.z, feet, ox, oz).hit);
-        if (slide) { r = slide; g = slide.g; } else { r = { x: ox, z: oz, hit: true }; g = W.ground(ox, oz, feet) ?? feet; }
-      }
-      feet = g;
-      const [wx, wz] = I.toWorld(r.x, r.z);
-      return { x: wx, z: wz, hit: r.hit };
+      } else q = W.step(lx, lz, ox, oz, feet);
+      feet = q.y;
+      const [wx, wz] = I.toWorld(q.x, q.z);
+      return { x: wx, z: wz, hit: q.hit };
     },
     /** How long the boom from the player's chest can be. */
     reach(p, dir, wanted) {
@@ -414,6 +389,11 @@ export function createInteriors(ctx, target) {
 
   /** After the camera has been placed: what will be seen, and how much of the outdoors. */
   function aim() {
+    see();
+    // the rooms' faces stand in the shadow map only while they are looked at: outdoors nothing may change
+    for (const h of houses.values()) if (h.inside?.casters) h.inside.casters.visible = mode !== 'none' && h.inside === shown;
+  }
+  function see() {
     mode = 'none'; shown = null; gate = null; outRect = null;
     camera.userData.shadowView = null;
     if (camera.view) camera.clearViewOffset();

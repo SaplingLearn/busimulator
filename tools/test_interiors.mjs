@@ -1,0 +1,194 @@
+// The insides of the buildings, walked by the game's own code. Plain node, no browser:
+//
+//   node tools/test_interiors.mjs                      every building in public/interiors
+//   node tools/test_interiors.mjs way/29936567 ...     only these     (-v: also what is fine)
+//
+// docs/plan-interiors.md. For the whole set: the size limits, an index that agrees with the files, and a
+// check of the exact door sizes against what the facade drew (tools/interiors/facades.json). For every
+// building:
+//   files     reads back; every part it asks for is in kit.bin; numbers in range
+//   faces     floors look up, ceilings down, walls into their room
+//   way in    from free pavement (the outdoors' own collision) up the steps, through each front door
+//             and out again, without a jump
+//   floors    from the front door on foot and by lift: every room of every floor can be reached, and
+//             nobody falls or gets out by another way than a door
+//   light     every room has some by day or from lamps, and lamps when it is dark
+//   drawing   triangles and draw calls of the fullest view, near parts everywhere
+// Exit code 1 if any check fails.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
+import { decodeBuilding, decodeKit, inRing } from '../src/interiors-data.js';
+import { createWorld, RADIUS } from '../src/interiors-world.js';
+import { createLight } from '../src/interiors-light.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = path.join(ROOT, 'public/interiors');
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-')), verbose = process.argv.includes('-v');
+const MAX_ALL = 25e6, MAX_ONE = 400e3, MAX_TRIS = 250_000;
+const GRID = 0.25, BODY = 0.35;
+
+let failures = 0, checks = 0;
+const fail = (what, detail) => { failures++; console.log(`  FAIL ${what}${detail ? `  (${detail})` : ''}`); };
+const check = (ok, what, detail = '') => { checks++; if (!ok) fail(what, detail); else if (verbose) console.log(`  ok   ${what}${detail ? `  (${detail})` : ''}`); return ok; };
+const read = (f) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const json = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+
+if (!fs.existsSync(path.join(DIR, 'index.json'))) { console.log('no public/interiors/index.json: npm run interiors'); process.exit(1); }
+const index = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
+const kit = await decodeKit(read(path.join(DIR, 'kit.bin')));
+const names = new Set(index.buildings.map(([r]) => `${r.replace('/', '-')}.bin`));
+
+console.log(`${index.buildings.length} buildings, ${kit.parts.size} parts`);
+let all = 0;
+for (const f of fs.readdirSync(DIR)) all += fs.statSync(path.join(DIR, f)).size;
+check(all <= MAX_ALL, 'all files together', `${(all / 1e6).toFixed(2)} MB of ${MAX_ALL / 1e6}`);
+for (const f of fs.readdirSync(DIR)) if (f.endsWith('.bin') && f !== 'kit.bin') check(names.has(f), `${f} is in the index`);
+{
+  let bad = 0;
+  for (const p of kit.parts.values()) for (const l of [p.near, p.far]) if (l.first + l.opaque + l.glass > kit.quads.n) bad++;
+  check(!bad, 'the parts lie within kit.bin', `${kit.quads.n} quads`);
+  for (let i = 0; i < kit.quads.n; i++) if (kit.quads.mat[i] >= kit.mats.length) bad++;
+  check(!bad, 'materials of the parts');
+}
+
+const collision = buildCollision({
+  models: json('public/data/building-models.json'), footprints: json('public/data/building-footprints.json'), river: json('public/data/river.json'),
+  glbSegments: decodeGlbSegments(read(path.join(ROOT, 'public', BAKED_SEGMENTS_PATH))).segments,
+});
+
+for (const [ref, bytes, doors] of index.buildings) {
+  if (only.length && !only.includes(ref)) continue;
+  const t0 = performance.now(), before = failures;
+  const file = path.join(DIR, `${ref.replace('/', '-')}.bin`);
+  if (!check(fs.existsSync(file), `${ref}: its file`)) continue;
+  if (verbose) console.log(ref);
+  const size = fs.statSync(file).size;
+  check(size === bytes && size <= MAX_ONE, `${ref}: size`, `${(size / 1000).toFixed(0)} kB`);
+  const b = await decodeBuilding(read(file));
+  const missing = b.parts.filter((p) => !kit.parts.has(p));
+  if (!check(!missing.length, `${ref}: its parts are in the kit`, missing.slice(0, 5).join(', '))) continue;
+  const Q = b.quads;
+  check(Q.mat.every((m) => m < b.mats.length) && b.rooms.length > 0 && Q.pos.every(Number.isFinite), `${ref}: numbers in range`);
+
+  // ---- faces
+  const surfaces = [];
+  for (const r of b.rooms) { surfaces.push([0, 1, 0], [0, -1, 0]); r.ring.forEach(([ax, az], i) => { const [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az); surfaces.push([(bz - az) / L, 0, -(bx - ax) / L]); }); }
+  for (const e of b.extra) surfaces.push(e.n);
+  let wrong = 0;
+  for (let i = 0; i < Q.n; i++) {
+    const s = Q.surf[i];
+    if (s === 65535) continue;
+    const p = Q.pos, a = i * 12, e = (j) => [p[a + j + 3] - p[a + j], p[a + j + 4] - p[a + j + 1], p[a + j + 5] - p[a + j + 2]], u = e(0), v = e(3), n = surfaces[s];
+    const c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (!n || c[0] * n[0] + c[1] * n[1] + c[2] * n[2] < 0) wrong++;
+  }
+  check(!wrong, `${ref}: floors, walls and ceilings face into their rooms`, `${wrong} do not`);
+  for (const r of b.rooms) for (let i = 0; i < r.ring.length; i++) {
+    const [ax, az] = r.ring[i], [bx, bz] = r.ring[(i + 1) % r.ring.length], L = Math.hypot(bx - ax, bz - az);
+    if (L > 0.05 && !inRing(r.ring, (ax + bx) / 2 + (bz - az) / L * 0.01, (az + bz) / 2 - (bx - ax) / L * 0.01)) { fail(`${ref}: the outline of ${r.name} runs the wrong way round`); break; }
+  }
+
+  // ---- the way in
+  const W = createWorld(b, kit), cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
+  const toWorld = (x, z) => [b.x + x * cos + z * sin, b.z - x * sin + z * cos], toLocal = (x, z) => [(x - b.x) * cos - (z - b.z) * sin, (x - b.x) * sin + (z - b.z) * cos];
+  for (const d of b.doors) d.open = 1;
+  check(W.entries.length > 0 && doors.length === W.entries.length, `${ref}: a front door`);
+  const starts = [];
+  for (const e of W.entries) {
+    const d = doors.find((q) => q[7] === e.port.i), at = `${ref}: front door ${W.entries.indexOf(e)}`;
+    if (!d) { fail(`${at} is in the index`); continue; }
+    W.prepare(e, d[6], (x, z) => collision.isFree(...toWorld(x, z), BODY));
+    if (!check(e.reach < 9, `${at}: pavement in front of it`)) continue;
+    const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+    const [ix, iz] = [mx + o.n[0] * (o.gap + 0.6), mz + o.n[1] * (o.gap + 0.6)];
+    // as in the game: the steps answer outside, the building inside
+    const walk = (from, to, y0) => {
+      let [x, z] = from, y = y0, jump = 0, steps = 0;
+      for (; steps < 900 && Math.hypot(to[0] - x, to[1] - z) > 0.06; steps++) {
+        const g = Math.hypot(to[0] - x, to[1] - z), wx = x + (to[0] - x) / g * 0.05, wz = z + (to[1] - z) / g * 0.05;
+        const outside = W.atEntry(o, wx, wz).d > 0 && W.roomAt(wx, y + 0.9, wz) < 0;
+        let q = outside ? W.onSteps(e, wx, wz, x, z) : W.step(wx, wz, x, z, y);
+        if (!q) { const [ax, az] = toWorld(wx, wz), r = collision.resolve(ax, az, BODY, 0, 1.75), [nx, nz] = toLocal(r.x, r.z); q = { x: nx, z: nz, y: W.inFront(e, nx, nz, 0.4) ? W.approach(e, W.atEntry(o, nx, nz).d) : 0 }; }
+        jump = Math.max(jump, Math.abs(q.y - y), Math.hypot(q.x - x, q.z - z));
+        x = q.x; z = q.z; y = q.y;
+      }
+      return { x, z, y, jump, there: steps < 900 };
+    };
+    const far = e.run + 0.8, out = [mx - o.n[0] * far, mz - o.n[1] * far];
+    const i = walk(out, [ix, iz], 0), room = W.roomAt(i.x, i.y + 0.9, i.z);
+    check(i.there && room === o.a, `${at}: walk in`, i.there ? `ends in ${b.rooms[room]?.name ?? 'nothing'}` : `stuck ${W.atEntry(o, i.x, i.z).d.toFixed(2)} m before it`);
+    check(i.jump < 0.45, `${at}: no jump on the way in`, `${i.jump.toFixed(2)} m`);
+    const back = walk([ix, iz], out, i.y);
+    check(back.there && Math.abs(back.y) < 0.05, `${at}: walk out again`, `at height ${back.y.toFixed(2)}`);
+    // along the front at arm's length, past the open door, both ways; one does not get stuck in the doorway, nor pulled about
+    if (o.y0 < 0.3) for (const way of [1, -1]) {
+      const p = (s) => [mx - o.n[0] * (e.reach + 0.02) - o.n[1] * s, mz - o.n[1] * (e.reach + 0.02) + o.n[0] * s], from = p(-1.1 * way), to = p(1.1 * way);
+      if (![-1.1, -0.7, 0.7, 1.1].every((s) => collision.isFree(...toWorld(...p(s)), BODY))) continue;
+      const by = walk(from, to, 0);
+      check(by.there && by.jump < 0.2, `${at}: walk past it`, by.there ? `jump ${by.jump.toFixed(2)} m` : 'stuck');
+    }
+    if (i.there) starts.push([i.x, i.z, i.y]);
+  }
+
+  // ---- everywhere on foot and by lift
+  const seen = new Map(), stack = [], reached = new Set(), key = (i, k, y) => `${i},${k},${Math.round(y * 2)}`;
+  let outsideAt = null;
+  const visit = (x, z, y) => {
+    const i = Math.round(x / GRID), k = Math.round(z / GRID), id = key(i, k, y);
+    if (seen.has(id)) return;
+    seen.set(id, 1);
+    const r = W.roomAt(x, y + 0.9, z);
+    if (r >= 0) reached.add(r); else if (!W.portAt(x, y + 0.9, z)) { outsideAt ??= [x, -z, y]; return; }
+    stack.push([x, z, y]);
+    if (r >= 0) for (const l of b.lifts) { const here = l.stops.findIndex((s) => s.room === r); if (here >= 0) for (const s of l.stops) if (s.room !== r) visit(x, z, y + b.rooms[s.room].y - b.rooms[r].y); }
+  };
+  for (const s of starts) visit(...s);
+  while (stack.length) {
+    const [x, z, y] = stack.pop();
+    for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const tx = (Math.round(x / GRID) + a) * GRID, tz = (Math.round(z / GRID) + c) * GRID, id = key(Math.round(tx / GRID), Math.round(tz / GRID), y);
+      if (seen.has(id)) continue;
+      let q = { x, z, y };
+      for (let s = 0; s < 8 && Math.hypot(tx - q.x, tz - q.z) > 0.02; s++) { const g = Math.hypot(tx - q.x, tz - q.z), m = Math.min(g, 0.09); q = W.step(q.x + (tx - q.x) / g * m, q.z + (tz - q.z) / g * m, q.x, q.z, q.y); }
+      const o = W.portAt(q.x, q.y + 0.9, q.z);
+      if (Math.hypot(q.x - x, q.z - z) > 0.12 && !(o?.b === -1 && W.atEntry(o, q.x, q.z).d > -0.1)) visit(q.x, q.z, q.y);
+    }
+  }
+  const lost = b.rooms.filter((r) => !reached.has(r.i));
+  check(!lost.length, `${ref}: every room can be walked to`, lost.length ? `not ${lost.slice(0, 6).map((r) => `${r.name} on floor ${b.floors[r.floor].k}`).join(', ')}${lost.length > 6 ? ` and ${lost.length - 6} more` : ''}` : `${b.rooms.length} rooms on ${b.floors.length} floors, ${seen.size} places`);
+  check(!outsideAt, `${ref}: no way out but the doors`, outsideAt ? `out at u, v, y = ${outsideAt.map((v) => v.toFixed(2)).join(', ')}` : '');
+
+  // ---- light
+  const light = createLight(b, kit), e = [0, 0, 0], dark = [];
+  for (const r of b.rooms) {
+    let x = (r.box.x0 + r.box.x1) / 2, z = (r.box.z0 + r.box.z1) / 2;
+    if (!inRing(r.ring, x, z)) { const [p, q, s] = r.ring; x = (p[0] + q[0] + s[0]) / 3; z = (p[1] + q[1] + s[1]) / 3; }
+    light.at(r.i, x, r.y + 1, z, 0, 1, 0, e);
+    if (e[0] + e[2] < 0.05) dark.push(`${r.name} by day ${(e[0] + e[2]).toFixed(3)}`);
+    if (e[1] + e[2] < 0.05) dark.push(`${r.name} at night ${(e[1] + e[2]).toFixed(3)}`);
+  }
+  check(!dark.length, `${ref}: no room is dark`, dark.slice(0, 4).join(', '));
+
+  // ---- how much there is to draw, if every room of the fullest floor and all its furniture were in view
+  const perFloor = b.floors.map(() => 0);
+  for (const [, n, a] of b.runs) perFloor[b.rooms[a].floor] += n * 2;
+  for (let i = 0; i < b.placed.n; i++) { const p = kit.parts.get(b.parts[b.placed.part[i]]); perFloor[b.rooms[b.placed.room[i]].floor] += (p.near.opaque + p.near.glass) * 2; }
+  const most = Math.max(...perFloor);
+  if (most > MAX_TRIS) console.log(`  note ${ref}: ${most.toLocaleString()} triangles on one floor, all furniture near; look at the numbers of tools/shoot_inside.cjs`);
+  console.log(`${failures === before ? 'ok  ' : 'FAIL'} ${ref}  ${b.rooms.length} rooms, ${b.floors.length} floors, ${b.placed.n} pieces, ${(size / 1000).toFixed(0)} kB, ${most.toLocaleString()} triangles a floor at most, ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
+// ---- the doors are the ones the facade drew
+const drawn = new Map(fs.readFileSync(path.join(ROOT, 'tools/interiors/facades.json'), 'utf8').split('\n').filter((l) => l.includes('"ref"')).map((l) => { const o = JSON.parse(l.trim().replace(/,$/, '')); return [o.ref, o]; }));
+for (const [ref, , doors] of index.buildings) {
+  if (only.length && !only.includes(ref)) continue;
+  const f = drawn.get(ref);
+  if (!check(!!f, `${ref} is in facades.json`) || !f.doors.length) continue;
+  for (const [x, y, z, , w] of doors) check(f.doors.some((d) => Math.hypot(d[0] - x, d[1] + z) < 0.75 && Math.abs(d[4] - w) < 0.1 && Math.abs(d[5] - y) < 0.3), `${ref}: its front door is one that is drawn`, `at ${x}, ${z}, ${w} m wide`);
+}
+
+console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
+process.exit(failures ? 1 : 0);

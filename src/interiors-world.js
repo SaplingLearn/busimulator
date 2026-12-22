@@ -10,6 +10,7 @@ import { inRing } from './interiors-data.js';
 export const STEP = 0.56;       // m: the highest thing one walks up onto without stairs
 const HEAD = 1.62;              // m above the feet: what is higher is walked under
 export const RADIUS = 0.27;     // m: a person indoors (outdoors 0.35: doors are narrower than streets)
+const DROP = 1.2;               // m: nobody walks off anything higher
 const LIP = 0.06;               // m: how far a threshold reaches into the rooms beside it
 const FRONT_FREE = 0.9;         // m of pavement in front of the last step that belong to an open front door
 
@@ -67,6 +68,17 @@ export function createWorld(b, kit) {
       addSolid([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [P.x[i] + x * c + z * s, P.z[i] - x * s + z * c]), P.y[i] + y0, P.y[i] + y1);
     }
   }
+  // what is near a point: walls and solids by cells of 2 m, each also in the cells it is a body's width from
+  const cells = new Map(), CELL = 2, MARGIN = 0.4, NOTHING = { walls: [], solids: [] };
+  const file = (what, o, x0, x1, z0, z1) => {
+    for (let i = Math.floor((x0 - MARGIN) / CELL); i <= Math.floor((x1 + MARGIN) / CELL); i++) for (let j = Math.floor((z0 - MARGIN) / CELL); j <= Math.floor((z1 + MARGIN) / CELL); j++) {
+      const k = i * 4096 + j;
+      if (!cells.has(k)) cells.set(k, { walls: [], solids: [] });
+      cells.get(k)[what].push(o);
+    }
+  };
+  for (const w of walls) file('walls', w, Math.min(w.ax, w.bx), Math.max(w.ax, w.bx), Math.min(w.az, w.bz), Math.max(w.az, w.bz));
+  for (const s of solids) file('solids', s, s.x0, s.x1, s.z0, s.z1);
   for (const w of b.walks) {
     if (!w.dir) continue;
     const d = w.ring.map(([x, z]) => x * w.dir[0] + z * w.dir[1]);
@@ -122,7 +134,8 @@ export function createWorld(b, kit) {
     let hit = false;
     for (let k = 0; k < 6; k++) {
       let moved = false;
-      for (const w of walls) {
+      const near = cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? NOTHING;
+      for (const w of near.walls) {
         if (w.y1 < lo || w.y0 > hi - 0.2 || !blocks(w)) continue;
         if (Math.max(w.ax, w.bx) < x - radius || Math.min(w.ax, w.bx) > x + radius || Math.max(w.az, w.bz) < z - radius || Math.min(w.az, w.bz) > z + radius) continue;
         const ex = w.bx - w.ax, ez = w.bz - w.az, L = ex * ex + ez * ez;
@@ -132,21 +145,21 @@ export function createWorld(b, kit) {
         if (d > 1e-6) { x += dx / d * (radius - d); z += dz / d * (radius - d); } else { x = px; z = pz; }
         moved = true;
       }
-      for (const s of solids) {
+      for (const s of near.solids) {
         if (s.y1 <= lo || s.y0 >= hi || s.x1 < x - radius || s.x0 > x + radius || s.z1 < z - radius || s.z0 > z + radius) continue;
         // inside: out through the nearest side; beside: away from the nearest point
-        let inside = true, near = -Infinity, nx = 0, nz = 0, bd = Infinity, cx = 0, cz = 0;
+        let inside = true, side = -Infinity, nx = 0, nz = 0, bd = Infinity, cx = 0, cz = 0;
         for (let i = 0, j = s.ring.length - 1; i < s.ring.length; j = i++) {
           const [ax, az] = s.ring[j], [bx, bz] = s.ring[i];
           const ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1;
           const out = ((x - ax) * ez - (z - az) * ex) / L;
           if (out > 0) inside = false;
-          if (out > near) { near = out; nx = ez / L; nz = -ex / L; }
+          if (out > side) { side = out; nx = ez / L; nz = -ex / L; }
           const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (L * L)));
           const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(x - qx, z - qz);
           if (d < bd) { bd = d; cx = qx; cz = qz; }
         }
-        if (inside) { x += nx * (radius - near); z += nz * (radius - near); moved = true; } else if (bd < radius) {
+        if (inside) { x += nx * (radius - side); z += nz * (radius - side); moved = true; } else if (bd < radius) {
           const d = bd || 1;
           x += (x - cx) / d * (radius - bd); z += (z - cz) / d * (radius - bd); moved = true;
         }
@@ -226,11 +239,51 @@ export function createWorld(b, kit) {
     return { d: -((x - mx) * o.n[0] + (z - mz) * o.n[1]), s: (x - mx) * -o.n[1] + (z - mz) * o.n[0] };
   }
   /** The height of the way up to a front door, d metres in front of it. */
-  const approach = (e, d) => (e.run > 0.3 ? e.port.y0 * Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.run - 0.35))) : e.port.y0 * Math.max(0, 1 - d / 0.4));
+  const approach = (e, d) => (e.rise > 0.3 ? e.port.y0 * Math.min(1, Math.max(0, 1 - (d - 0.5) / Math.max(0.3, e.rise - 0.35))) : e.port.y0 * Math.max(0, 1 - d / 0.4));
   /** Does an open front door look after somebody at (x, z)? */
   function inFront(e, x, z, slack = 0) {
     const { d, s } = atEntry(e.port, x, z);
     return d > -0.02 && d < e.run + FRONT_FREE + slack && Math.abs(s) < e.port.w / 2 + 0.35 + Math.max(0, d - e.run) * 0.8 + slack;
   }
-  return { b, walls, solids, entries, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront };
+  /**
+   * Somebody on the way up to an open front door wants to go from (px, pz) to (x, z): where he may be and how
+   * high ({ x, z, y, hit }), or null when that is the open street, where the outdoors' own collision answers.
+   */
+  function onSteps(e, x, z, px, pz) {
+    const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+    const at = atEntry(o, x, z), wide = Math.max(0.1, o.w / 2 - RADIUS + (at.d < 0.35 ? 0.02 : 0.3));
+    let { d, s } = at;
+    if (d < e.run && Math.abs(s) > wide) { // past the side: a wall or a drop, unless one can walk on along the front there
+      const from = atEntry(o, px, pz), k = Math.max(d, e.reach + 0.02);
+      if (from.d >= e.run || Math.abs(from.s) > wide + 0.01) return null;
+      if (d > e.reach - 0.2 && e.free(mx - o.n[0] * k - o.n[1] * s, mz - o.n[1] * k + o.n[0] * s)) return null;
+    }
+    if (d < e.run) s = Math.min(wide, Math.max(-wide, s));
+    if (o.door && o.door.open < 0.55) d = Math.max(d, RADIUS + 0.05);
+    if (d >= e.run && d >= RADIUS) return null;
+    return { x: mx - o.n[0] * d - o.n[1] * s, z: mz - o.n[1] * d + o.n[0] * s, y: approach(e, d), hit: Math.abs(s - at.s) > 1e-6 || d !== at.d };
+  }
+  /** One step indoors from (px, pz) towards (x, z), feet at y: { x, z, y, hit }. Never off an edge. */
+  function step(x, z, px, pz, y) {
+    const r = resolve(x, z, y, px, pz), g = ground(r.x, r.z, y);
+    if (g !== null && y - g < DROP) return { x: r.x, z: r.z, y: g, hit: r.hit };
+    for (const [a, c] of [[r.x, pz], [px, r.z]]) { // slide along the edge
+      const q = resolve(a, c, y, px, pz), h = ground(q.x, q.z, y);
+      if (!q.hit && h !== null && y - h < DROP) return { x: a, z: c, y: h, hit: true };
+    }
+    return { x: px, z: pz, y: ground(px, pz, y) ?? y, hit: true };
+  }
+  /**
+   * Measure the way up to a front door: steps as drawn, and how far out the street is free (free(x, z)).
+   * The steps answer (e.run) from a little further out than the street lets a body come, or one would stick
+   * between the two; the ground rises over e.rise.
+   */
+  function prepare(e, steps, free) {
+    const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2;
+    e.door = o.door; e.run = e.rise = steps; e.reach = Infinity; e.free = free;
+    for (let s = 0.1; s < 9; s += 0.1) if (free(mx - o.n[0] * s, mz - o.n[1] * s)) { e.reach = s; break; }
+    if (e.reach < 9) { e.rise = Math.max(steps, e.reach - 0.3); e.run = Math.max(steps, e.reach + 0.05); }
+    return e;
+  }
+  return { b, walls, solids, entries, passable, inHole, roomAt, portAt, ground, resolve, ray, atEntry, approach, inFront, onSteps, step, prepare };
 }

@@ -8,13 +8,15 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             collision, transit, road network, people (3 seeds), traffic; about 3 minutes
+    npm test             collision, interiors, transit, road network, people (3 seeds), traffic; about 3 minutes
 
 Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
     npm run ground        fetch map data -> public/data/ground.json   (needs the internet: Overpass)
     npm run ground:patch  widen Commonwealth Ave in ground.json       (always after `ground`; idempotent)
-    npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
+    npm run buildings     tools/make_building_models.py --lights --facades -> buildings glb, the detail file, building json,
+                          lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
+    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
 
@@ -52,6 +54,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js`. `docs/plan-interiors.md` is the contract |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
@@ -82,6 +85,10 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `C` character, F3 stats, `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
+
+Inside a building: `?inside=way/29936567`, with `&floor=1&room=<name>`, `&at=u,v&yaw=..`, `&out=3` (from the street at its
+open front door) or `&walk=1`; `?interiors=0` switches the insides off. `tools/shoot_inside.cjs` takes pictures of rooms.
+In the game doors open for whoever walks up to them; `E` opens or closes one and moves a lift.
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are
 one-sided, so from inside a building they vanish and the backs of its detail-tier window frames
