@@ -220,7 +220,7 @@ def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=T
     if e is None:
         return
     if r.storey:                                # the weather stain painted on under the old sill
-        r.storey.masonry(m, op.u0 - .13, op.u1 + .13, r.storey.y0 + .02, op.y0 - .09, .005)
+        r.storey.masonry(m, op.u0 - .13, op.u1 + .13, r.storey.y0, op.y0 - .09, .012)
     if surround:
         K.trim(m, w, K.around(op), SURROUND if e == 2 else SURROUND_1, LIME, ends=False)
     K.metal_casement(m, w, r, mat, leaves=2, transom=transom, bars=bars, effort=e)
@@ -411,7 +411,7 @@ CLEAR = (4.5, 59.5), (4.5, 55.5)            # a clear sheet of the atlas band B_
 def _hayden(mesh, b, ctx):
     m, d, rng = mesh.close, ctx.hayden_walls, K.rng(b, "hayden")
     w = _wall(d["front"])
-    f, y = w.out(PIER), d["y_arch"] + .1
+    f = w.out(PIER)
     blocks = [(a, w.L if z > w.L - .5 else z, hw, mids) for a, z, hw, mids in HAYDEN_BLOCKS]
     doors = (*HAYDEN_DOORS, HAYDEN_EAST_DOOR)
     for a, z, hw, mids in blocks:
@@ -768,86 +768,115 @@ def _hall_walls(m, d):
 # ---- Stone Science ---------------------------------------------------------------------------------
 
 STONE_DOOR = 2                    # bay of the front, from the west: a mapped footway ends on its middle
+STONE_BARS = (.298, .683)         # the painted transoms, as fractions of a window's height
 
 
 def _stone(mesh, b, ctx):
-    m, far = mesh.close, mesh.detail
+    m = mesh.close
     d = ctx.stone_walls
     edges, bays, ysl, (pw, pd) = d["edges"], d["bays"], d["ysl"], d["pier"]
     faces = K.painted(mesh, ctx)
+    # 0 the front, 1 the east flank, 2 the alley behind, 3 the yard, 4 the slot against Hayden
     for e in edges:
-        nb = bays.get(id(e), 0)
-        if e["i"] > 1 or not nb:                    # the other walls face a slot, an alley and a yard
+        nb, i = bays.get(id(e), 0), e["i"]
+        if not nb or i > 4:
             continue
-        w, front = _wall(e), e["i"] == 0
+        w, front = _wall(e), i == 0
         f = next(f for f in faces if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02)
         bw = w.L / nb
         door = STONE_DOOR if front else -1
-        for s in f.storeys:
+        for s in f.storeys if i < 4 else ():
             if s.band != G.B_LIME_STRIP or s.y0 >= ysl[3] - .1:
                 continue
             for r in s.windows:
                 if s.k == 0 and int(r.u / bw) == door:
                     continue
-                _casement(mesh, m, w, r, STO, (2 if s.y0 < 5 else 1) if front else (1 if s.y0 < 6 else None), .683, bars=(1, 1))
+                low, bars = s.y0 < 1, STONE_BARS
+                s.masonry(m, r.opening.u0 - .13, r.opening.u1 + .13, r.opening.y1 + .1, s.y1, .012)        # over the dark strip painted there
+                K.clear_lit(ctx, w, K.Rect(r.u0 - .3, r.u1 + .3, r.y1 + .02, s.y1 + .02))
+                if low:                                             # its foot is on the base course, not behind it
+                    op, y0 = r.opening, 1.0
+                    bars = [(r.y0 + r.h * t - y0) / (r.y1 - y0) for t in bars]
+                    r = K.Rect(r.u0, r.u1, y0, r.y1, r.fx, .05)
+                    w.bracket(m, TRIM, [(.14, .88), (.16, .9), (.16, .93), (.0, .985)], op.u0 - .12, op.u1 + .12)
+                _casement(mesh if i < 2 else _Tier(m), m, w, r, STO, (2 if low or s.y0 < 5 else 1) if front else (1 if s.y0 < 6 else 0), bars[1], bars=(1, 1))
                 if front or s.y0 < 6:
-                    K.muntins(m, w, r, [], [r.y0 + r.h * .298], STO, .02, .026, 1)
+                    K.muntins(m, w, r, [], [r.y0 + r.h * bars[0]], STO, .02, .026, 1)
         for k in range(nb):
-            _library_light(mesh, ctx, d, w, (k + .5) * bw, bw / 2 - pw / 2, front, b, k)
-        if not front:
-            continue
-        for k in range(nb + 1):                     # chamfered arrises and splayed feet
+            _library_light(mesh, ctx, d, w, (k + .5) * bw, bw / 2 - pw / 2, front, b, k, i > 1)
+        for k in range(nb + 1) if i < 4 else ():    # chamfered arrises and splayed feet of the piers
             u0, u1 = max(0, w.L * k / nb - pw / 2), min(w.L, w.L * k / nb + pw / 2)
-            w.plan(m, LIME, [(u0 + .1, pd), (u0 + .14, pd + .035), (u1 - .14, pd + .035), (u1 - .1, pd)], .74, ysl[4] + 2)
+            if i < 2:
+                w.plan(m, LIME, [(u0 + .1, pd), (u0 + .14, pd + .035), (u1 - .14, pd + .035), (u1 - .1, pd)], .74, ysl[4] + 2)
             K.sweep(m, w.returns(u0, u1, pd), [(.09, -.1), (.09, .5), (.05, .56), (.05, .62), (0, .74)], TRIM, ends=False)
-        c = (door + .5) * bw
-        K.clear_lit(ctx, w, K.Rect(c - 1.1, c + 1.1, -1, ysl[1]))
-        s = f.storeys[0]
-        w.rect(mesh, LIME, c - bw / 2 + pw / 2, c + bw / 2 - pw / 2, -.2, ysl[1] - .05, .02)
-        _plinth(mesh, m, w, w.spans([(c - .95, c + .95)]))
-        _stone_door(mesh, ctx, w, c)
-        K.sweep(m, w.out(.2), [(0, ysl[1] - .19), (.0, ysl[1] - .05)], LIME)
-        y = d["y_top"] - .3
-        K.sweep(m, w, [(0, y - .16), (.03, y - .16), (.07, y - .08), (.13, y - .03), (.13, y)], LIME)
-        K.numerals(m, w.out(pd), c + bw / 2, 1.95, "675", h=.18, mat="kit_bronze", o=.045, effort=2)
-        K.bell_push(m, w.out(pd + .035), c + bw / 2 - .3, 1.2, "kit_black", "reader")
-        for sg in (-1, 1):
-            _lamp(m, ctx, w.out(pd + .035), c + sg * bw / 2, 2.55)
+        if front:
+            _stone_front(mesh, ctx, d, w, (door + .5) * bw, bw)
+            continue
+        if i < 4:                                                   # the base course's moulding between them
+            for k in range(nb):
+                K.sweep(m, w.part(bw * k + pw / 2, bw * (k + 1) - pw / 2), [(.14, .8), (.165, .82), (.165, .855), (.11, .912)], TRIM, ends=False)
+        if i == 1:                                                  # plain generic services on the flank
+            for k in (2, 9):
+                K.louvre(m, w.out(.14), K.Rect(bw * (k + .5) - .5, bw * (k + .5) + .5, .2, .66), mat="kit_steel", pitch=.08)
+            K.sprinkler_connection(m, w.out(.14), bw * 11.5, .5)
 
 
-def _stone_door(mesh, ctx, w, c):
-    K.cut(mesh, ctx, w, [_pointed(c, .95, FOOT, FOOT + LEAF + .075, 1.2, 10)])      # the painted wall behind the stone
-    _doorway(mesh, ctx, w.out(.02), c, .95, 1.2, .4)
+def _stone_front(mesh, ctx, d, w, c, bw):
+    """The entrance bay of the front, its string course and coping."""
+    m, ysl, (pw, pd) = mesh.close, d["ysl"], d["pier"]
+    half = .97
+    K.clear_lit(ctx, w, K.Rect(c - 1.1, c + 1.1, -1, ysl[1]))
+    w.rect(mesh, LIME, c - bw / 2 + pw / 2, c + bw / 2 - pw / 2, -.2, ysl[1] - .05, .02)
+    _plinth(mesh, m, w, w.spans([(c - half, c + half)]))
+    K.cut(mesh, ctx, w, [_pointed(c, half, FOOT, FOOT + LEAF + .075, 1.2, 10)])       # the painted wall behind the stone
+    _doorway(mesh, ctx, w.out(.02), c, half, 1.2, .4)
     _landing(mesh, w, c - 1.1, c + 1.1, (c - 1.02, c + 1.02))
+    K.sweep(m, w.out(.2), [(0, ysl[1] - .19), (.0, ysl[1] - .05)], LIME)
+    y = d["y_top"] - .3
+    K.sweep(m, w, [(0, y - .16), (.03, y - .16), (.07, y - .08), (.13, y - .03), (.13, y)], LIME)
+    p = w.out(pd + .035)
+    K.numerals(m, p, c + bw / 2, 1.95, "675", h=.18, mat="kit_bronze", o=.012, effort=2)
+    K.bell_push(m, p, c + bw / 2 - .3, 1.2, "kit_black", "reader")
+    for sg in (-1, 1):
+        _lamp(m, ctx, p, c + sg * bw / 2, 2.55)
 
 
-def _library_light(mesh, ctx, d, w, c, hr, front, b, k):
-    """The tall window of the library storey: one pane from its sill up into the arch of the bay."""
+def _library_light(mesh, ctx, d, w, c, hr, front, b, k, plain):
+    """The tall window of the library storey: one pane from its sill up into the arch of the bay.
+    plain: at the back, where only the close tier has its frame."""
     m, far = mesh.close, mesh.detail
     y0, spr = d["ysl"][3] + .55, d["spring"]
     half = hr - .2 if front else min(hr - .12, .62)
-    rise = d["apex"] - spr - .3
+    rise, n = d["apex"] - spr - .3, 4 if plain else 6
     K.clear_lit(ctx, w, K.Rect(c - hr, c + hr, d["ysl"][3] - .1, 99))
-    p = w.out(.03)
+    g, rng = w.out(.045), K.rng(b, f"lib{w.a[0]:.0f}{k}")
+    head = _pointed(c, half, y0, spr, rise, n)
+    p = w.out(.2 if front else .03)                                 # the stone round it; on the front the glass lies in a real hole
     p.rect(mesh, LIME, c - hr, c + hr, d["ysl"][3], d["y_roof"] - .4)
-    g = w.out(.045)
-    g.shape(mesh, "glass_dark", _pointed(c, half, y0, spr, rise, 6))
-    rows = [y0 + (spr - y0) * t for t in (.33, .66)]
-    for u in (c - half / 3, c + half / 3) if front else (c,):
-        g.rect(far, STO, u - .03, u + .03, y0, spr + rise * (.7 if front else .85), .03)
-    for y in rows + [spr]:
-        g.rect(far, STO, c - half, c + half, y - .03, y + .03, .032)
-    K.trim(far, g, _pointed(c, half, y0, spr, rise, 6)[1:] + [(c - half, y0)], [(-.05, .034), (0, .034), (.02, .1), (.12, .1)], LIME, ends=False)
-    g.box(far, LIME, c - half - .14, c + half + .14, y0 - .14, y0, 0, .13, "fb")
     if front:
-        K.trim(m, g, _pointed(c, half, y0, spr, rise, 8), [(-.055, .006), (-.055, .06), (.004, .06)], STO, closed=True)
-        for u in (c - half / 3, c + half / 3):
-            g.box(m, STO, u - .028, u + .028, y0, spr + rise * .7, 0, .055, "flr")
+        p.box(mesh, LIME, c - hr, c + hr, d["ysl"][3], d["y_roof"] - .4, -.2, 0, "b")
+        K.cut(mesh, ctx, p, [head])
+        K.recess(mesh, p, K.Rect(c - half, c + half, y0, spr), .155, LIME, None, "pointed", rise, floor=TRIM, n=n)
+    _pane(mesh, g, head, G.B_BLUEGLASS, *CLEAR, rng.randrange(40))
+    side = head[1:] + head[:1]
+    rows = [y0 + (spr - y0) * t for t in (.33, .66)]
+    us = (c - half / 3, c + half / 3) if front else (c,)
+    if not plain:
+        for u in us:
+            g.rect(far, STO, u - .03, u + .03, y0, spr + rise * (.7 if front else .85), .03)
         for y in rows + [spr]:
-            g.box(m, STO, c - half, c + half, y - .028, y + .028, 0, .05, "fb")
-        K.trim(m, g, _pointed(c, half, y0, spr, rise, 8)[1:] + [(c - half, y0)], [(-.004, .0), (.0, .1), (.03, .13), (.08, .13), (.13, .08), (.13, 0)], LIME, ends=False)
-        K.sill(m, g, K.opening(c - half, c + half, y0, spr, .02), LIME, h=.14, d=.16, ears=.14, effort=1)
+            g.rect(far, STO, c - half, c + half, y - .03, y + .03, .032)
+        K.trim(far, p, side, [(0, .05), (.12, .05), (.12, 0)] if front else [(-.03, .045), (.0, .11), (.12, .11)], LIME, ends=False)
+        p.box(far, LIME, c - half - .14, c + half + .14, y0 - .14, y0, 0, .13, "fb")
+    e = 2 if front else 0
+    K.trim(m, g, head, [(-.055, .006), (-.055, .06), (.004, .06)] if front else [(-.055, .06), (.004, .06)], STO, closed=True)
+    for u in us:
+        _bar(m, g, STO, u - .028, u + .028, y0, spr + rise * (.7 if front else .85), .055, e)
+    for y in rows + [spr]:
+        _bar(m, g, STO, c - half, c + half, y - .028, y + .028, .05, e)
+    K.trim(m, p, side, [(0, 0), (0, .03), (.03, .065), (.08, .065), (.13, .03), (.13, 0)] if front else [(-.004, .015), (.0, .115), (.13, .115), (.13, 0)], LIME, ends=False)
+    K.sill(m, p, K.opening(c - half, c + half, y0, spr, .02), LIME, h=.14, d=.16, ears=.14, effort=1 if front else 0)
     plan = G._floor_plan(ctx, d["v"], 3)
-    if plan and plan[0] and K.rng(b, f"lib{front}{k}").random() > .1:
-        K.glow(ctx, g, K.Rect(c - half + .03, c + half - .03, y0 + .03, spr), o=.006, mat="lit_neutral", on=plan[1], off=plan[2])
-        K.glow(ctx, g, K.Rect(c - half * .74, c + half * .74, spr, spr + rise * .5), o=.006, mat="lit_neutral", on=plan[1], off=plan[2])
+    if plan and plan[0] and rng.random() > .1:
+        hw = half - (.01 if front else .045)            # the stone hides its corners, or it ends where the frame still does
+        K.glow(ctx, g, K.Rect(c - hw, c + hw, y0 + .02, spr + rise * (1 if front else .3)), o=.006, mat="lit_neutral", on=plan[1], off=plan[2])

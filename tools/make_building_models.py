@@ -6226,10 +6226,10 @@ def cas_at(e, t, off=0.0):
 
 def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
     """Storey bands on every wall, one band repeat per bay, with projecting limestone piers between
-    the bays. rows: [(y0, y1, band or None for plain stone)]. pier: (width, depth, top y) and, if the
-    piers end under a ledge instead of their own sloped tops, False. Marks an edge may carry: "nb"
-    (its bays), "open" (tools/closeup/cas_hayden.py cuts the arcade, lights it, frames the
-    windows and draws the base course), "own" (that module draws the whole wall). Returns {id(edge): bays}."""
+    the bays. rows: [(y0, y1, band or None for plain stone)]. pier: (width, depth, top y).
+    Marks an edge may carry: "nb" (its bays), "open" (tools/closeup/cas_hayden.py cuts the arcade,
+    lights it, frames the windows and draws the base course), "own" (that module draws the whole
+    wall). Returns {id(edge): bays}."""
     fronts = sorted((e for e in edges if e["front"]), key=lambda e: (e["a"][0] + e["b"][0]))
     counts = {}
     if front_bays and len(fronts) == len(front_bays):
@@ -6275,21 +6275,19 @@ def cas_walls(mesh, v, ctx, edges, rows, front_bays, pitch, pier):
         # piers between the bays (and at the ends of the wall), with a sloped weathering on top
         if not pier:
             continue
-        pw, pd, ptop, *own_tops = pier
-        y_lo = ptop if own_tops else ptop - 0.35
+        pw, pd, ptop = pier
+        y_lo = ptop - 0.35
         if nb >= 1 and L > 2.0:
             # the piers at the ends stop at the wall's end; where the next wall has piers too and
             # turns away, this one's last pier goes round the corner
             nx = after.get((e["ri"], bb))
             turn = nx and not (nx["shared"] or nx["party"]) and nx["L"] > 2.0 and bays_of(nx) >= 1 and e["eu"][0] * nx["eu"][1] - e["eu"][1] * nx["eu"][0] > 0.5
-            e["pier_end"] = pd if turn else 0.0
+            end = pd if turn else 0.0
             F = lma_wall(a, bb, nrm)
             P, al = F[3], (e["eu"][0], 0.0, -e["eu"][1])
             for m in range(nb + 1):
-                s0, s1 = max(0.0, L * m / nb - pw / 2), min(L + e["pier_end"], L * m / nb + pw / 2)
+                s0, s1 = max(0.0, L * m / nb - pw / 2), min(L + end, L * m / nb + pw / 2)
                 lma_bar(mesh, "cas_lime", F, s0, s1, rows[0][0], y_lo, 0.0, pd, top=False, bottom=False)
-                if own_tops:
-                    continue
                 _face_toward(mesh, "cas_trim", [P(s0, y_lo, pd), P(s1, y_lo, pd), P(s1, ptop, 0.0), P(s0, ptop, 0.0)], (nrm[0], 1.0, -nrm[1]))
                 for sg, x in ((-1, s0), (1, s1)):
                     _face_toward(mesh, "cas_lime", [P(x, y_lo, 0.0), P(x, y_lo, pd), P(x, ptop, 0.0)], (sg * al[0], 0.0, sg * al[2]))
@@ -6494,7 +6492,7 @@ def cas_shaft(mesh, ring, rows, y_top, nb):
         mesh.wall("cas_lime", a, bb, rows[-1][1], y_top)
 
 
-def cas_tower_east(mesh, ctx, spec, axis, rows, body_top):
+def cas_tower_east(mesh, ctx, spec, axis, body_top):
     """The tower on CAS's west end, east of Marsh Plaza: a SQUARE shaft rising two stages over the
     roofline, a corbel table at the stage change, a belfry with one tall two-light pointed opening
     per face with green louvres behind, corner buttresses with set-offs capped by small gablets, and
@@ -6695,7 +6693,7 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
             top = max(top, cas_tower_west(mesh, ctx, THEOLOGY_TOWER, eu, rows, y_top))
         else:
             top = max(top, cas_upper(mesh, ctx, edges, y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.9, v=v))
-            top = max(top, cas_tower_east(mesh, ctx, CAS_TOWER, eu, rows, y_top))
+            top = max(top, cas_tower_east(mesh, ctx, CAS_TOWER, eu, y_top))
     return top
 
 
@@ -6715,7 +6713,7 @@ def hayden_split(v, ctx):
     return front, hall, (ring[i], ring[j])
 
 
-def hayden_neck(v, edges, neck):
+def hayden_neck(edges, neck):
     """The edge record where the two blocks meet."""
     mid = ((neck[0][0] + neck[1][0]) / 2, (neck[0][1] + neck[1][1]) / 2)
     return min(edges, key=lambda e: dist(cas_at(e, 0.5), mid))
@@ -6725,7 +6723,7 @@ def hayden_hall(mesh, b, ctx, v, neck):
     """The auditorium block: plain limestone between flat piers, a course and a parapet. No windows: the
     published plan of the hall shows blind walls."""
     rings_o, flags, edges = cas_edges(v, ctx, b)
-    cut = hayden_neck(v, edges, neck)
+    cut = hayden_neck(edges, neck)
     cut["party"] = cut["shared"] = True
     y_top, y_roof = v.top, v.top - 0.9
     cas_walls(mesh, v, ctx, edges, [(-0.2, y_roof, None)], None, HAYDEN_HALL_PITCH, (0.9, 0.24, y_roof - 1.1))
@@ -6755,7 +6753,7 @@ def landmark_hayden(mesh, b, ctx, rng, vols):
     y_top = v.top
     y_roof = y_top - 0.9
     y_arch, y_frieze = 18.4, 20.0  # top of the arched bays; top of the blank frieze
-    hayden_neck(v, edges, neck)["nb"] = 0
+    hayden_neck(edges, neck)["nb"] = 0
     for e in edges:
         e["own"] = not (e["party"] or e["shared"] or "nb" in e)
     cas_walls(mesh, v, ctx, edges, [(-0.2, y_roof, None)], None, CAS_BAY_PITCH, None)
@@ -13607,12 +13605,12 @@ def landmark_named_physbio(mesh, b, ctx, rng, vols):
 
 
 # ---- [143] Stone Science, 675 Comm Ave ----
-# 8b: the lowest bay of the one limestone range (675-755), 19.4 m, ~5 m under Hayden; Indiana
+# 8b: the lowest part of the one limestone range (675-755), 18.9 m, well under Hayden; Indiana
 # limestone ashlar, metal casements #4A5048, reveals #A8A090; slender pointed-arch bays (the Avignon
 # motif). Built with the range's own pieces (cas_edges, cas_walls, cas_roof, cas_plinth,
 # cas_course) so it reads as part of it: stacked casement strips between projecting piers, each
-# bay closed at the top by a pointed arch, a plain parapet. Entrance not described: one plain
-# door in the middle bay (generic). The flanks against Hayden and CDS are hidden as shared walls.
+# bay closed at the top by a pointed arch, a plain parapet. The entrance is in bay 2 of the front,
+# where a mapped footway ends; its design is an ESTIMATE. The east flank and the yard behind are in view.
 NAMED_STO_PITCH = 3.0      # m between pier centres on the flanks (ESTIMATE: no bay count in the survey)
 NAMED_STO_FRONT = (6, 6)   # bays of the front, and of the wall behind Hayden: a mapped footway ends on the middle of bay 2
 NAMED_STO_PIER = (1.3, 0.35)   # pier width and depth (m), ESTIMATE
