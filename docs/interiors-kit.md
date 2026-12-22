@@ -180,7 +180,7 @@ What the letters mean stands at the head of `_rows_data.py`. Rules:
 - In `BLOCKS` a rectangle need not meet an outer wall that stands askew: draw it well inside, and the rooms of offices and
   flats grow to the wall (`_block.follow`). Rooms need a corridor, a stair hall or a lobby at one side, at least 1 m of it.
   What cannot be reached becomes a closed door. `make_interiors.py` says how many windows have no room behind them: in a
-  block those of closed flats and of the cellar, in a house none.
+  block those of closed flats and of the cellar, in a house few or none.
 
 ### Furnish by rule
 
