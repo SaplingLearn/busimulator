@@ -138,6 +138,13 @@ def dress_windows(mesh, ctx, b, faces, mat="kit_white", lights=(2, 1), efforts=(
 HANG = .017      # m: what hangs on a wall beside a door stands clear of the plain sheets of make_way() and G.DOOR_SHEET
 
 
+def plain(mesh, s, r, o=.012):
+    """Plain wall over the painted window r from the storey's foot to its top. Storey.blank() stops round
+    the paint, and the shader takes a sheet that ends in mid-wall for a wall of its own: soot under its top."""
+    found = s._stones(r)
+    return bool(found) and s.masonry(mesh, found[3], found[4], s.y0, s.y1, o)
+
+
 def make_way(mesh, ctx, f, u0, u1, y0=-1.0, y1=3.3):
     """Take the painted windows between u0 and u1 out of a face: plain wall over them, no light behind."""
     s = f.storeys[0]
@@ -148,22 +155,53 @@ def make_way(mesh, ctx, f, u0, u1, y0=-1.0, y1=3.3):
     for s in f.storeys:
         for r in s.windows[:]:
             if r.u1 + r.fx > u0 and r.u0 - r.fx < u1 and r.y0 < y1 and r.y1 > y0:
-                s.blank(mesh, r)
+                plain(mesh, s, r)
                 K.clear_lit(ctx, f.w, r.grow(.15))
                 s.windows.remove(r)
 
 
-def way_in(mesh, ctx, w, u, y=.14, depth=.2, reveal="trim_stone", floor="blk_granite", dark="kit_dark", **kw):
-    """A door standing `depth` back in a real opening of the wall. kw as for K.door(). Returns the Rect
-    of the opening on the wall w."""
+def way_in(mesh, ctx, w, u, y=.14, depth=.2, reveal="trim_stone", floor="blk_granite", dark="kit_dark", far=True, hall=0, **kw):
+    """A door standing `depth` back in a real opening of the wall. kw as for K.door(). far=False: from
+    afar only the back of the opening shows, so give dark= the door's colour. hall: until when a lamp burns behind its glass. Returns the Rect of the
+    opening on the wall w."""
     r = K.door(_Nowhere(), w, u, y, **kw)
     K.clear_lit(ctx, w, r.grow(.05))
     if K.cut(mesh, ctx, w, [r]):
         back, _ = K.recess(mesh, w, r, depth, reveal, back=dark, floor=floor)
     else:
         back = w
-    K.door(mesh.close, back, u, y, far=mesh.detail, **kw)
+    K.door(mesh.close, back, u, y, far=mesh.detail if far else None, **kw)
+    if hall:
+        hall_light(ctx, back, u, y, hall, **kw)
     return r
+
+
+def hall_light(ctx, w, u, y, off, width=.91, leaves=1, style="panel6", transom=0.0, fan=False, side=0.0, height=2.13, jamb=.055, o=.036, **_):
+    """The hall's lamp behind the glass of a K.door() with the same measures, from dusk until `off` (on
+    glow()'s axis): its leaves' panes, transom, sidelights, or a fanlight in upright strips."""
+    W, top = width * leaves + (.006 if leaves > 1 else 0), y + height
+    panes = []
+    st, rows = K.LEAVES[style]
+    for a, c, _, what in rows if style != "vision" else ():
+        if what == "glass":
+            for k in range(leaves):
+                x = u - W / 2 + k * (width + .006)
+                panes.append(K.Rect(x + st + .01, x + width - st - .01, y + a * height / 2.13 + .01, y + c * height / 2.13 - .01))
+    if transom and not fan:
+        panes.append(K.Rect(u - W / 2 + .01, u + W / 2 - .01, top + jamb + .01, top + jamb + transom - .01))
+        top += jamb + transom
+    for s in (-1, 1) if side else ():
+        a = u - W / 2 - jamb - side if s < 0 else u + W / 2 + jamb
+        g0 = .72 if style not in ("alum", "entrance", "glazed", "french") else .2
+        panes.append(K.Rect(a + .01, a + side - .01, y + g0 + .02, top - .01))
+    if fan:
+        q = W / 2 + jamb - .07
+        for i in range(6):
+            a, c = -q + i * q / 3, -q + (i + 1) * q / 3
+            panes.append(K.Rect(u + a, u + c, top + jamb + .05, top + jamb + math.sqrt(max(.01, q * q - max(a * a, c * c))) - .01))
+    for r in panes:
+        if r.h > .04:
+            K.glow(ctx, w, r, o=o - .010, mat="lit_soft", on=16.2, off=off)
 
 
 def door_step(mesh, w, u0, u1, y=.14, out=.45):
@@ -531,6 +569,7 @@ def aberdeen_25(mesh, b, ctx, vols):
     paint = "kit_black"
     for s, hand in ((-1, "l"), (1, "r")):
         r = K.door(m, back, u + s * .6, .14, .88, style="panel6", mat=paint, transom=0.0, fan=True, hand=hand, slot=True, far=mesh.detail)
+        hall_light(ctx, back, u + s * .6, .14, 30.6, width=.88, style="panel6", fan=True)
         K.mould(m, back, r.u0 + .0, r.u1 - .0, .14 + 2.13 + .055, "round", [(0, 0), (0, .05), (.05, .05), (.05, 0)], "kit_white", effort=1)
     K.pilaster(m, back, u, .14, head, width=.2, d=.07, mat="kit_white", base=.18, cap=.14, effort=2)
     for s in (-1, 1):
@@ -548,9 +587,10 @@ def aberdeen_25(mesh, b, ctx, vols):
         lit_lantern(mesh, ctx, w, u + s * (hw + .62), 2.2)
     K.intercom(m, w.out(HANG), u + hw + .48, 1.4, buttons=(1, 3), mat="kit_brass")
     dress_windows(mesh, ctx, b, [front], head_kind="key", head_h=.26, head_d=.07, sill_d=.1)
+    clear = back_of_house(mesh, b, ctx, v, rear, "25rear")
     dress_windows(mesh, ctx, b, [rear], efforts=(2, 1, 1), far=0, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
     base_and_course(mesh, ctx, [front], ys, [(w, u - hw - .3, u + hw + .3)])
-    base_and_course(mesh, ctx, [rear], ys, [], course=False)
+    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=False)
     # the top: dentils under the bed moulding on the street front, a plain brick parapet at the back
     e = next(e for e in v.top_edges if e["cornice"])
     soffit = e["top"] - e["ch"]
@@ -558,7 +598,6 @@ def aberdeen_25(mesh, b, ctx, vols):
     K.dentils(m, front.w, soffit - .26, "trim_stone", h=.1, width=.075, d=.06, pitch=.15, out=.05, effort=1)
     K.sweep(m, front.w, K.string_profile(.12, .05, 1), "trim_stone", soffit - .78)
     finish_edges(mesh, b, v)
-    back_of_house(mesh, b, ctx, v, rear, "25rear")
 
 
 def back_of_house(mesh, b, ctx, v, f, tag, door=True, cellar=True):
@@ -596,7 +635,7 @@ def aberdeen_19(mesh, b, ctx, vols):
     make_way(mesh, ctx, f, u - 1.3, u + 1.3)
     rs = []
     for s, hand in ((-1, "l"), (1, "r")):
-        rs.append(way_in(mesh, ctx, w, u + s * .64, .14, .2, width=.91, style="half", mat="kit_oak", frame_mat="kit_black", transom=.4, hand=hand, slot=True))
+        rs.append(way_in(mesh, ctx, w, u + s * .64, .14, .2, width=.91, style="half", mat="kit_oak", frame_mat="kit_black", transom=.4, hand=hand, slot=True, hall=31.0))
     a, c, head = rs[0].u0, rs[1].u1, rs[0].y1
     for x0, x1 in ((a - .18, a), (rs[0].u1, rs[1].u0), (c, c + .18)):
         for t, d in ((m, .1), (mesh.detail, .085)):
@@ -612,11 +651,11 @@ def aberdeen_19(mesh, b, ctx, vols):
     K.letter_boxes(m, w.out(HANG), a - .62, 1.35, 3, 2)
     dark = "kit_black"
     dress_windows(mesh, ctx, b, [front], mat=dark, lights=(2, 1), head_kind="flat", head_h=.24, head_d=.05, sill_d=.09)
+    clear = back_of_house(mesh, b, ctx, v, rear, "19rear")
     dress_windows(mesh, ctx, b, [rear], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=0, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
     base_and_course(mesh, ctx, [front], ys, [(w, a - .2, c + .2)])
-    base_and_course(mesh, ctx, [rear], ys, [], course=False)
+    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=False)
     finish_edges(mesh, b, v)
-    back_of_house(mesh, b, ctx, v, rear, "19rear")
 
 
 AUD_NUMBERS = ("514", "516", "518", "520", "522")    # the five addresses are published, their order here is an ESTIMATE
@@ -638,7 +677,7 @@ def audubon(mesh, b, ctx, vols):
         w, rs = f.w, f.storeys[0].windows
         u = min(rs, key=lambda r: abs(r.u - w.L / 2)).u if rs else w.L / 2       # in the place of a window
         make_way(mesh, ctx, f, u - .35, u + .35)
-        r = way_in(mesh, ctx, w, u, .14, .22, width=.95, style="half9", mat="kit_green", frame_mat="kit_white", transom=.38, handle="lever", metal="kit_brass", kick=True, closed_by=True)
+        r = way_in(mesh, ctx, w, u, .14, .22, width=.95, style="half9", mat="kit_green", frame_mat="kit_white", transom=.38, handle="lever", metal="kit_brass", kick=True, closed_by=True, hall=31.0)
         top = K.door_case(m, w, r, "hood", "trim_stone", width=.17, d=.13, effort=2)
         K.door_case(mesh.detail, w, r.grow(.004, 0, .004), "plain", "trim_stone", width=.16, d=.11, effort=0)
         w.box(mesh.detail, "trim_stone", r.u0 - .23, r.u1 + .23, top - .19, top - .01, 0, .22, "fb")
@@ -700,7 +739,7 @@ def worthington(mesh, b, ctx, vols):
     ys = f.ys
     w = f.w
     make_way(mesh, ctx, f, u - .8, u + .8)
-    r = way_in(mesh, ctx, w, u, .14, .2, width=.95, style="panel4", mat="kit_door_blue", frame_mat="kit_white", transom=.4, side=.32, slot=True)
+    r = way_in(mesh, ctx, w, u, .14, .2, width=.95, style="panel4", mat="kit_door_blue", frame_mat="kit_white", transom=.4, side=.32, slot=True, hall=30.8)
     top = K.door_case(m, w, r, "architrave", "trim_stone", width=.18, d=.12, effort=2, far=mesh.detail)
     K.sweep(m, w.returns(r.u0 - .24, r.u1 + .24, .1), K.cornice_profile(.18, .14, 2), "trim_stone", top, ends=False)
     w.box(m, "trim_stone", r.u0 - .24, r.u1 + .24, top, top + .02, 0, .1, "b")
@@ -744,7 +783,7 @@ def bay_state_97(mesh, b, ctx, vols):
     f, u, _ = old_door_out(mesh, ctx, v, faces, wide=2.4, high=5.2, proud=2.6)
     front, w, ys = f, f.w, f.ys
     make_way(mesh, ctx, f, u - 1.0, u + 1.0)
-    r = way_in(mesh, ctx, w, u, .14, .25, width=.95, leaves=2, style="glazed", mat="kit_bronze", frame_mat="kit_bronze", transom=.5, handle="pull", metal="kit_brass", kick=True, closed_by=True, bars=(1, 1))
+    r = way_in(mesh, ctx, w, u, .14, .25, width=.95, leaves=2, style="glazed", mat="kit_bronze", frame_mat="kit_bronze", transom=.5, handle="pull", metal="kit_brass", kick=True, closed_by=True, bars=(1, 1), hall=31.0)
     K.door_case(m, w, r, "blocks", "trim_stone", width=.2, d=.12, effort=1, far=mesh.detail)
     t = K.Wall(w.a, w.b, tops=True)
     K.canopy(mesh, t, r.u0 - .5, r.u1 + .5, 3.36, 1.55, .18, "trim_metal", edge="kit_bronze", rods=2, rise=.72, rod_mat="kit_bronze", lamps=3, ctx=ctx, small=m, effort=2)
@@ -865,7 +904,7 @@ def beacon_838(mesh, b, ctx, vols):
     finish_edges(mesh, b, v)
     # the yard: a steel door with its lamp, a barred window, a louvre, meters, the roof drain
     u = rw.L * .3
-    r = way_in(mesh, ctx, rw, u, .06, .14, "wall_brick", width=.95, style="flush", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
+    r = way_in(mesh, ctx, rw, u, .06, .14, "wall_brick", dark="kit_grey", far=False, width=.95, style="flush", mat="kit_grey", frame_mat="kit_grey", handle="lever", metal="kit_steel", kick=True, closed_by=True)
     K.head(m, rw, r, "soldier", "wall_brick", .22, .012, effort=1)
     door_step(mesh, rw, r.u0 - .2, r.u1 + .2, .06, .4)
     pack_lamp(mesh, ctx, rw, u, r.y1 + .5)
@@ -883,9 +922,8 @@ def beacon_838(mesh, b, ctx, vols):
     K.conduit(m, rw, [(r.u0 - .5, 2.9), (r.u0 - .5, 3.2), (u - .3, 3.2)], effort=1)
     drain(m, rw, rw.L - .5, yard["y_roof"], foot=.05, effort=2)
     K.vent_hood(m, rw, rw.L * .46, 3.3)
-    K.sweep(far, _chain(rw, [(r.u0 - .02, r.u1 + .02)])[0], [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False)
-    for part in _chain(rw, [(r.u0 - .02, r.u1 + .02)])[1:]:
-        K.sweep(far, part, [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False)
+    for part in _chain(rw, [(r.u0 - .02, r.u1 + .02)]):
+        K.sweep(m, part, [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False)
 
 
 def _chain(w, gaps):
@@ -1021,14 +1059,16 @@ def boathouse(mesh, b, ctx, vols):
     gone(east, 2.6 - .9, 2.6 + .9)
     gone(south, 0, south.w.L)
     terrace = (7.0, 22.8)                             # where the map has the roof over the boat bays
-    gone(south, 11.2, 12.8, 1)
-    gone(south, 17.0, 18.6, 1)
+    upper = [r.u for r in south.storeys[1].windows]
+    out_at = (upper[3], upper[-4])                    # two of the upper windows are doors to the balcony
+    for u in out_at:
+        gone(south, u - .3, u + .3, 1)
     for f in faces:
         K.skin(mesh, f, yellow)
     lamps = []
     # the entrance on the plaza side: a glazed red pair between sidelights under a flat canopy
     w = north.w
-    r = way_in(mesh, ctx, w, main_u, .06, .3, white, "blk_granite", width=.95, leaves=2, style="glazed", mat=RED, frame_mat=white, transom=.42, side=.55, handle="pull", metal="kit_steel", closed_by=True, kick=True)
+    r = way_in(mesh, ctx, w, main_u, .06, .3, white, "blk_granite", width=.95, leaves=2, style="glazed", mat=RED, frame_mat=white, transom=.42, side=.55, handle="pull", metal="kit_steel", closed_by=True, kick=True, hall=22.0)
     K.door_case(m, w, r, "plain", white, width=.16, d=.05, effort=2, far=far)
     t = K.Wall(w.a, w.b, tops=True)
     K.canopy(mesh, t, r.u0 - .3, r.u1 + .3, 2.98, 1.15, .16, "trim_white", edge="kit_white", lamps=3, ctx=ctx, small=m, rods=2, rise=.7, rod_mat="kit_steel", effort=2)
@@ -1046,7 +1086,7 @@ def boathouse(mesh, b, ctx, vols):
     # the river front: four working boat doors (published; another page says six), a fixed glazed bay at each end
     w, sill_y = south.w, .02
     wide, pier, high = 4.6, .62, 3.12
-    x = w.L / 2 - 2 * wide - 1.5 * pier
+    x, piers = w.L / 2 - 2 * wide - 1.5 * pier, []
     for i in range(4):
         q = K.Rect(x, x + wide, sill_y, high)
         K.cut(mesh, ctx, w, [q])
@@ -1055,9 +1095,10 @@ def boathouse(mesh, b, ctx, vols):
         back.rect(far, "glass_dark", q.u0 + .3, q.u1 - .3, 2.12, 2.5, .003)
         K.door_case(m, w, q, "plain", RED, width=.14, d=.06, effort=1, far=far)
         gaps.append((w, q.u0 - .15, q.u1 + .15))
-        if i < 3:
-            lamps.append((w, q.u1 + pier / 2, 2.75))
+        piers.append(q.u0 - pier / 2)
         x += wide + pier
+    piers.append(x - pier / 2)
+    lamps += [(w, u, 2.2) for u in piers[1:-1]]
     for u in (2.35, w.L - 2.35):
         q = K.opening(u - 1.5, u + 1.5, .7, 3.0)
         w.rect(mesh, "glass_dark", q.u0, q.u1, q.y0, q.y1, .02)
@@ -1071,14 +1112,12 @@ def boathouse(mesh, b, ctx, vols):
     y2, (t0, t1), deep = ys[1] + .02, terrace, 1.75
     st = K.Wall(w.a, w.b, tops=True)
     st.box(mesh, "trim_white", t0, t1, y2 - .3, y2, 0, deep, "flrtb")
-    n = 6
-    for i in range(n):
-        u = t0 + .3 + (t1 - t0 - .6) * i / (n - 1)
+    for u in piers[1:-1]:                                # on the piers, over the lamps: the doors stay clear
         w.bracket(mesh, "trim_white", [(0, y2 - 1.05), (.1, y2 - 1.05), (deep - .35, y2 - .42), (deep - .35, y2 - .3)], u - .07, u + .07)
     path = [(t0 + .05, y2, 0), (t0 + .05, y2, deep - .06), (t1 - .05, y2, deep - .06), (t1 - .05, y2, 0)]
     K.guard(m, w, path, "picket", 1.07, white, every=1.95, bar=.05, pitch=.125, effort=1)
     K.guard(far, w, path, "bars", 1.05, white, every=3.9, bar=.05, cables=3, two_sided=False, effort=0)
-    for u in (12.0, 17.8):
+    for u in out_at:
         q = K.door(m, w.out(.012), u, y2, .8, 2.1, 2, "french", RED, white, handle="knob", metal="kit_steel", effort=1, far=far)
         K.door_case(m, w, q, "plain", white, width=.1, d=.045, effort=1)
     for w_, u, y in lamps:
