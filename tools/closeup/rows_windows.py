@@ -197,6 +197,17 @@ def _far(far, w, r, d, kind, k, ears, sill=True):
         w.box(far, stone, op.u0 - .03, op.u1 + .03, op.y0 - .1, op.y0 - .022, 0, .055, "f" + ("b" if K.LOW < op.y0 < 8 else "t" if op.y0 <= K.LOW else ""))
 
 
+def _painted_ear(s, r):
+    """How far a sill and a lintel have to run past the opening of r to cover the painted ones (a lintel
+    is painted 8 columns past the glass on the brick and on the brownstone band)."""
+    px = next((q for q in G.WINDOWS.get(s.band, ()) if abs(q[0] / G.TEX_W - s._px(r.u0)) < .02), None)
+    if not px:
+        return .05, .12
+    x = [px[0] - x0 for x0, x1, _ in G.LEDGES.get(s.band, ()) if x0 < px[0] and x1 > px[2] and px[0] - x0 < 12]
+    col = r.w / (px[2] - px[0])
+    return max([.05] + [i * col - (r.opening.w - r.w) / 2 + .006 for i in x]), max(.12, 8.3 * col - (r.opening.w - r.w) / 2)
+
+
 def _upper(c, w, s, r, d, kind, trim, front):
     """A window out of reach, third storey and up: casing, meeting rail, sill and head without what only a hand would find."""
     op, sash, x = r.opening, d["sash"], .08
@@ -213,7 +224,8 @@ def _upper(c, w, s, r, d, kind, trim, front):
     taper = front and kind in ("splayed", "key", "brick_key", "brick_splayed", "segmental")
     s.hide(c, r, "over", over=0 if taper else h)
     s.hide(c, r, "under", under=.12)
-    w.box(c, trim, op.u0 - .05, op.u1 + .05, op.y0 - .11, op.y0 - .005, 0, .075, sides)
+    ear, over = _painted_ear(s, r)
+    w.box(c, trim, max(0, op.u0 - ear), min(w.L, op.u1 + ear), op.y0 - .11, op.y0 - .005, 0, .075, sides)
     if taper:
         h = .25
         mat = s.brick() if brick else trim
@@ -222,7 +234,7 @@ def _upper(c, w, s, r, d, kind, trim, front):
         if kind in ("key", "brick_key") and front:
             K.keystone(c, w, r.u, op.y1 - .02, op.y1 + h + .04, trim, .135, .036, .065, 0)
     else:
-        w.box(c, s.brick() if brick else trim, op.u0 - .12, op.u1 + .12, op.y1, op.y1 + h, 0, .03 if brick else .065, sides)
+        w.box(c, s.brick() if brick else trim, max(0, op.u0 - over), min(w.L, op.u1 + over), op.y1, op.y1 + h, 0, .03 if brick else .065, sides)
 
 
 def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, near=False):
@@ -366,14 +378,32 @@ def _balcony(c, b, d, spec):
 
 # ---- the building -----------------------------------------------------------------------------------
 
-def _base(mesh, c, d, faces, front):
-    """A pale stone parlour storey under a brick front: the storey's brick painted over in stone, its windows left open."""
-    for f, role in front:
-        s = next((s for s in f.storeys if s.k == 1), None)
-        if s:
-            part = K.Face(f.w)
-            part.storeys = [s]
-            K.skin(mesh, part, "wall_limestone")
+def _base(mesh, front, o=.012):
+    """A pale stone parlour storey under a brick front: the storey's brick covered in stone, its windows left
+    open. The sheets of neighbouring facets run on at the arris until they meet, or the brick shows between them."""
+    walls = [(f.w, next((s for s in f.storeys if s.k == 1), None)) for f, _ in front]
+    flat = {f.w for f, role in front if role == "front"}
+    for w, s in walls:
+        if not s:
+            continue
+        ends = [0.0, w.L]
+        for i, p in ((0, w.a), (1, w.b)):
+            for t, z in walls:
+                q = t.b if i == 0 else t.a
+                if z and t is not w and _near(p, q, .02):
+                    away = _dot((-t.eu[0], -t.eu[1]) if i == 0 else t.eu, w.n)              # below 0 at an outer corner
+                    ends[i] += (o * abs(away) / (1 + _dot(t.n, w.n)) + .001) * (1 if away < 0 else -1) * (1 if i else -1)
+        for i, p in ((0, w.a), (1, w.b)):                          # where the row steps, a little of the party wall shows
+            if w in flat and not any(t is not w and (_near(p, t.a, .02) or _near(p, t.b, .02)) for t, _ in walls):
+                t = K.Wall(p, G.row_off(p, w.n, -.7), w.eu if i else (-w.eu[0], -w.eu[1]))
+                u0, u1 = (-o, .7) if _near(t.a, p) else (0, .7 + o)
+                t.rect(mesh, "wall_limestone", u0, u1, s.y0, s.y1, o)
+                ends[i] += o if i else -o
+        a, b = ends
+        rs = [r.painted for r in s.windows]
+        lo, hi = min([r.y0 for r in rs] or [s.y1]), max([r.y1 for r in rs] or [s.y1])
+        for u0, u1, y0, y1 in [(a, b, s.y0, lo), (a, b, hi, s.y1)] + [(p, q, lo, hi) for p, q in w.spans([(r.u0, r.u1) for r in rs], a, b, least=.002)]:
+            w.rect(mesh, "wall_limestone", u0, u1, y0, y1, o)
 
 
 def _covered(c, ctx, w, r):
@@ -431,7 +461,7 @@ def finish(mesh, b, ctx, vols, top):
         for f in walls:
             f.storeys = keep[id(f)]
     if d["base"]:
-        _base(mesh, c, d, faces, front)
+        _base(mesh, front)
 
     # the street front
     sills = [{} for _ in bays]
