@@ -88,7 +88,7 @@ What to take from it:
 ## Pictures
 
     npm run build && npx vite preview --port <yours> --strictPort &        note its process id, stop only that one
-    export NODE_PATH=$(npm root -g)
+    export NODE_PATH=$(npm root -g)                                             where playwright is
     node tools/shoot_inside.cjs <port> <folder> --sheet way/123                 every room, one contact sheet
     node tools/shoot_inside.cjs <port> <folder> --hour 13,21 --rooms street,"hall 0" way/123
     node tools/shoot_inside.cjs <port> <folder> --floor 1 --at 4.2,3.0 --yaw 90 --pitch -5 --open way/123
@@ -177,6 +177,10 @@ What the letters mean stands at the head of `_rows_data.py`. Rules:
   gives way. The line in the table may stay.
 - Homes are invented. Nobody looks up a listing, a resident or a unit.
 - After a change build the house with its joined house, if it has one, in the same call.
+- In `BLOCKS` a rectangle need not meet an outer wall that stands askew: draw it well inside, and the rooms of offices and
+  flats grow to the wall (`_block.follow`). Rooms need a corridor, a stair hall or a lobby at one side, at least 1 m of it.
+  What cannot be reached becomes a closed door. `make_interiors.py` says how many windows have no room behind them: in a
+  block those of closed flats and of the cellar, in a house none.
 
 ### Furnish by rule
 
@@ -202,6 +206,7 @@ returns the placement or None. Make all openings of a room before its Dress: it 
 | "cannot be reached" | the way is under 0.6 m wide between furniture, or a door opens on to a stair |
 | "is blocked at its head" | something, often a wall or a door leaf, right behind the last step: leave a metre |
 | "no headroom on the stair" | declare the lower stair first |
+| "its flights are under 0.7 m wide" | the stair's rectangle is too narrow: a dogleg needs 1.6 m across, 2 m is good |
 | "corner ... is outside the building" | the outline is not a rectangle: `b.outline`, `b.inset()`, or `poly=` |
 | "no wall of ... is behind Door" | the room does not reach the door, or its wall is askew to it: give the room a `poly=` whose front wall runs along the door |
 | windows with no room behind them | more than a few: the room's wall is over 0.6 m from the drawn wall. Fill the strip with the room, not with nothing. What stays without a room shows the facade's own pane outside and nothing inside |
