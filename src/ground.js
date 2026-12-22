@@ -657,8 +657,10 @@ export function buildGround(data, river = null, options = {}) {
     flat.renderOrder = -10;
     const { minX, maxX, minZ, maxZ } = data.bounds;
     const w = maxX - minX + O.skirt * 2, d = maxZ - minZ + O.skirt * 2;
+    // in 8 x 8 pieces: with two triangles 15 km long SwiftShader (every headless picture) puts the plane
+    // up to 0.2 m too high near the camera, which hides the feet of trees, kerbs and steps
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, LAYER_Y.base, (minZ + maxZ) / 2),
+      new THREE.PlaneGeometry(w, d, 8, 8).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, LAYER_Y.base, (minZ + maxZ) / 2),
       new THREE.MeshBasicMaterial({ colorWrite: false }),
     );
     plate.name = 'ground-depth';
@@ -666,7 +668,7 @@ export function buildGround(data, river = null, options = {}) {
     plate.matrixAutoUpdate = false;
     group.add(plate);
     drawCalls += 1;
-    triangles += 2;
+    triangles += 128;
   }
 
   const trees = buildTrees(data);

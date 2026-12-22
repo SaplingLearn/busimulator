@@ -30,7 +30,7 @@ for r in faces[0].storeys[0].windows: K.window(mesh.close, faces[0].w, r, "hung"
 | `runs(faces)`, `along(line, s0, s1)`, `bow(points)` | chain walls so that mouldings turn corners; a stretch of a line; the walls of a bow |
 | `Storey.piers()`, `.brick()`, `.blank(m, r)` | wall between windows; the wall's own brick; paint a window out |
 | `fit_door(storey, u, width)` | the widest door and case that fit between two windows, for `door()` and `door_case()` |
-| `clear_windows`, `clear_bands`, `clear_box`, `take` | remove the plain dressing already on the detail tier (`take(to=fn)` redraws it) |
+| `clear_windows`, `clear_bands`, `clear_box`, `take` | remove the plain dressing already on the detail tier (`take(to=fn)` redraws it); `clear_bands` skips pieces under 3 m, and base courses now stop at doors: pass a smaller `least` |
 | `cut(mesh, ctx, w, holes)` | real holes in a painted wall (Rects or `outline(r, "round")`), about 8 triangles each |
 | `recess(m, w, r, depth, reveal=, back=, kind=, splay=)` | reveals and back of a hole; returns the back's Wall and Rect to stand a sash or a door on. 10/10/10 |
 | `clear_lit(ctx, w, r, o=None)` | put out the night light of a window that is gone, or move it into its recess |
