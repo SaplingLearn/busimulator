@@ -51,7 +51,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
-| Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
+| Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js` (shader, three levels, one far mesh), `src/vehicle-bodies.js` (cars, vans, pickups as numbers), `src/vehicle-big.js` (buses, trucks), `src/vehicle-kit.js` (lofts and cuts), `src/signal-hardware.js`; line-up at `/dev/vehicles.html`, pictures with `tools/shoot_vehicles.cjs`, cost with `tools/measure_vehicles.cjs` |
+| Birds, squirrels | `src/birds.js` |
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`, `src/bicycle-models.js` (the shapes of the thirteen kinds; `dev/bikes.html` shows them all) |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js` |
 
