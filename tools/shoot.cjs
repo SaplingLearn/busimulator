@@ -13,6 +13,10 @@
 //   --sides 2                    how many walls per building      --dist 14   metres for `front`
 //   --hour 13,21                 one picture per hour             --quality high
 //   --size 960x540               --sheet                          one contact sheet (needs montage)
+//   --mesa                       draw with Mesa instead of SwiftShader; run it under `xvfb-run -a`.
+//                                Closer than about 2 m to a long wall SwiftShader shifts the paint in
+//                                one of the wall's two triangles by up to half a metre: windows that
+//                                look torn along a slanting line, beside their frames. Not the game.
 // The page is loaded once and the camera moved, so extra pictures cost a few seconds each. Prints
 // draw calls and triangles per picture, and any page error. Playwright: a global install is fine.
 const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
@@ -22,7 +26,7 @@ const argv = process.argv.slice(2), port = argv.shift(), out = argv.shift();
 const opt = { views: 'front,close', sides: '2', dist: '14', hour: '13', quality: 'high', size: '960x540' }, flags = new Set(), targets = [];
 while (argv.length) {
   const a = argv.shift();
-  if (a === '--sheet') flags.add(a.slice(2));
+  if (a === '--sheet' || a === '--mesa') flags.add(a.slice(2));
   else if (a.startsWith('--')) opt[a.slice(2)] = argv.shift();
   else targets.push(a);
 }
@@ -73,7 +77,8 @@ if (!port || !out || !targets.length) { console.error('usage: node tools/shoot.c
   }
   fs.mkdirSync(out, { recursive: true });
   const [width, height] = opt.size.split('x').map(Number);
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch(flags.has('mesa') ? { headless: false, args: ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist'] }
+    : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width, height } });
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text()))) console.log(m.type(), m.text().slice(0, 300)); });
