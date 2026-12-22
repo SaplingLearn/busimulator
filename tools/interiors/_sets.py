@@ -183,13 +183,15 @@ def classroom(D):
     D.wall("desk_teacher", "end", f, gap=0.9, front=0.4, tint="wood") if L > 5 else None
     depth = max((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1] for p in r.ring)
     turn = rot_of((-n[0], -n[1]))
-    z = 2.9
-    while z < depth - 0.6:
-        m = int((L - 1.7) / 0.78)
+    z, left = 2.9, 66                                       # so many seats at most; wider apart in a big room
+    far = min(1.4, max(1.0, math.sqrt(int((L - 1.7) / 0.78) * max(0, depth - 3.5) / 1.05 / left)))
+    while z < depth - 0.6 and left > 0:
+        m = min(left, int((L - 1.7) / (0.78 * far)))
+        left -= m
         for i in range(m):
-            t = L / 2 + (i - (m - 1) / 2) * 0.78
+            t = L / 2 + (i - (m - 1) / 2) * 0.78 * far
             D.spot("chair_tablet", a[0] + d[0] * t + n[0] * z, a[1] + d[1] * t + n[1] * z, turn, tint="cloth")
-        z += 1.05
+        z += 1.05 * far
     D.wall("clock_wall", "any", front=0, tint="frame")
     D.wall("bin_waste", "corner", front=0)
     D.lamp("troffer" if r.h < 2.9 else "pendant_school", spacing=2.8)
