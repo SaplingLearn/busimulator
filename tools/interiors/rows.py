@@ -1,6 +1,6 @@
 """The row houses: some 260 houses whose insides are made by rule (docs/interiors-kit.md, "By rule").
 
-_rows_data.py says which plan, use, finish and furniture each one has; _house.py draws the plan; here
+_houses/rows_1.py to rows_6.py say which plan, use, finish and furniture each one has (read by _rows_data.py); _house.py draws the plan; here
 every room gets its use, its colours and its furniture (_sets.py). Homes are invented: no listing,
 resident or unit was looked up. Plans, colours and furniture are ESTIMATE; that a house of the university
 is a dormitory, an office or has a common room, a kitchen or a laundry stands on its public pages.
@@ -15,6 +15,7 @@ from ._materials import M
 
 TABLE = _rows_data.load()
 BUILDINGS = tuple(TABLE)
+RULE = True                                                 # a module that draws one of them by hand takes it over
 FRONT = {ref: v[0] for ref, v in _rows_data.FRONTS.items()}
 
 MATERIALS = {
@@ -115,7 +116,14 @@ def uses(rooms, s, top, rng, fire):
     kind = {"D": "dorm", "O": "office", "C": "dorm"}.get(use, "home")
     flats = use in ("U", "H2", "H3", "S")
     for r in rooms:
+        given = s.get("uses", {}).get((r.zone, r.k))
+        if given:
+            name, finish, what, *kw = given
+            r.use(name, finish, getattr(S, what) if isinstance(what, str) else what, **(kw[0] if kw else {}))
+    for r in rooms:
         z, k = r.zone, r.k
+        if r.job:
+            continue
         if z == "vestibule":
             r.use("vestibule", "vestibule", S.vestibule)
         elif z == "entrance":
@@ -426,7 +434,8 @@ def build(I, b):
     odd = sum(map(ord, b.ref)) % 2 == 1
     if s["plans"] == ["R8"]:
         from . import _block
-        return _block.build(I, b, s, floors, cellar)
+        _block.build(I, b, s, floors, cellar)
+        return after(I, b, s)
     for w in b.windows:                                     # drawn behind a front door
         if any(abs(w.u - d.u) < 0.5 and abs(w.v - d.v) < 0.35 and w.y0 < d.y + d.h - 0.3 and w.y1 > d.y for d in b.doors):
             I.skip_window(w.i, "behind the front door")
@@ -439,6 +448,12 @@ def build(I, b):
         tag = f"{i + 1} " if n > 1 else ""
         one = dict(s, shops=s["shops"][i:i + 1]) if s["shops"] else s
         house(I, b, one, plan, doors[i], floors, cellar, lims[i], tag, odd if n == 1 else (odd + i) % 2 == 1)
+    after(I, b, s)
+
+
+def after(I, b, s):
+    if s["after"]:
+        s["after"](I, b, lambda name: next(r for r in I.rooms if r.name == name))
 
 
 def walls(b, kit, mats, given, s, plan, door, floors, cellar, lim, tag, odd):

@@ -1,359 +1,41 @@
 """Which plan, use, finish and furniture each row house gets (tools/interiors/rows.py). ESTIMATE throughout,
 except the uses of the university's own houses, which its public pages name. The homes are invented.
 
-One line a building: r = relation/, w = way/; plan (_house.py; xN: that many houses side by side, a+b: one after
-the other); use H1 family, H2 H3 flats, U university flats, D dormitory house, O offices and seminar rooms,
-C shared house, S shop below and flats above; finish T1..T8 (rows.py FINISH); furniture (rows.py LOOKS);
-what is known to be there: c common room, k shared kitchen, l laundry, m music room, p piano, e lift; the kind
-of shop; the house it is joined to.
+The choices themselves are in _houses/rows_1.py to rows_6.py, a file for each group of streets. In each file:
+
+TABLE     one line a building: r = relation/, w = way/; plan (_house.py; xN: that many houses side by side, a+b: one
+          after the other; R8: a block, from BLOCKS); use H1 family, H2 H3 flats, U university flats, D dormitory house,
+          O offices and seminar rooms, C shared house, S shop below and flats above; finish T1..T8 (rows.py FINISH);
+          furniture (rows.py LOOKS); what is known to be there: c common room, k shared kitchen, l laundry, m music
+          room, p piano, e lift; the kind of shop; the house it is joined to.
+FRONTS    fronts without a drawn door, or that face another way: {ref: (the bearing the front faces, u of the way in)}
+LINES     where a front is cut into houses, when not evenly: {ref: [u, ...]}
+BLOCKS    blocks round a common stair: {ref: "name u0-u1 v0-v1; ..."}; F a flat, O offices (_block.py)
+USES      {ref: {(zone, floor): (name, finish, set, options)}}: this room is that, the others go on by rule. zone is a
+          name of _house.py (front, back, rear, bath, inner, wing, hallroom ...), set a function of _sets.py by name
+AFTER     {ref: function(I, b, room)}: called when the house is furnished, to add to it by hand; room("kitchen 0") is a room
 """
+import importlib
+import pathlib
 
-TABLE = """
-r11268507 R8 O T8c O5 - - -
-r9679543 R3x3 U T3 U5 - - -
-r9679544 R6 H2 T6 S11 - - -
-r9679545 R5 H1 T2 S9 - - -
-r9679546 R6 O T8b O2 - - -
-r9679547 R1 U T7 U1 - - -
-r9679548 R6 O T8a O5 - - -
-r9679549 R1 U T3 U4 - - -
-r9679550 R6 U T7 U2 - - -
-r9679551 R1 U T4 U5 - - -
-r9679552 R6 U T3 U1 - - -
-r9679553 R1 U T7 U3 - - -
-r9679554 R6 D T5d D6 cklp - -
-r9679555 R1 D T5b D3 cekl - r9679556
-r9679556 R1 D T5c D1 cekl - r9679555
-r9679557 R8 H2 T6 S7 - - -
-r9679558 R1 U T3 U3 - - -
-r9679559 R3 U T7 U2 - - -
-r9679560 R1 U T2 U4 - - -
-r9679561 R1 U T3 U5 - - -
-r9679562 R3 H3 T6 S9 - - -
-r9679563 R1 H1 T1 S12 - - -
-r9679564 R3 U T3 U1 - - -
-r9679565 R1 U T7 U4 - - -
-r9679566 R1 U T3 U3 - - -
-r9679567 R3 U T4 U2 - - -
-r9679568 R3 U T7 U3 - - -
-r9679569 R1 U T2 U5 - - -
-r9679570 R3 U T3 U4 - - -
-r9679571 R1 U T3 U3 - - -
-r9679572 R1 U T2 U1 - - -
-r9679573 R1 U T4 U2 - - -
-r9679574 R1 U T7 U3 - - -
-r9679575 R1 D T5d D1 ckl - r9679576
-r9679576 R1 D T5a D4 ckl - r9679575
-r9679640 R1x2 O T8a O5 - - -
-r9679644 R1 U T2 U1 - - -
-r9679645 R4 H3 T7 S6 - - -
-r9679646 R4 H2 T3 S4 - - -
-r9685864 R3 H3 T7 S12 - - -
-r9685865 R2 U T7 U1 - - -
-r9685866 R6 U T2 U5 l - -
-r9685867 R5 D T5b D1 cl - -
-r9685868 R6 C T1 C1 - - -
-r9685869 R5 O T8b O2 - - -
-r9685870 R6 O T8a O4 - - -
-r9685871 R1 H1 T6 S5 - - -
-r9685872 R1 U T2 U2 - - -
-r9685873 R6 U T3 U1 l - -
-r9685874 R4 D T5c D6 cl - -
-r9685875 R2 H2 T6 S7 - - -
-r9685876 R1 U T3 U3 l - -
-r9685877 R6 O T8a O2 - - -
-r9685881 R1 O T8c O1 - - -
-r9685882 R3 O T8b O5 - - -
-r9685883 R2 H2 T3 S4 - - -
-r9685884 R2 O T8a O3 - - -
-r9685885 R2 U T4 U2 - - -
-r9685886 R2 D T5c D2 k - -
-r9685887 R2 O T8b O5 - - -
-r9685888 R1x2 H2 T6 S10 - - -
-r9685890 R3 U T2 U1 l - -
-r9685891 R3 U T4 U5 l - -
-r9685892 R3 U T7 U4 l - -
-r9685893 R3 U T2 U2 l - -
-r9685894 R1 U T4 U3 - - -
-r9685895 R3 U T7 U1 l - -
-r9685896 R3 U T2 U5 l - -
-r9685897 R6 U T4 U4 - - -
-r9685898 R8 U T3 U2 - - -
-r9685899 R6 U T2 U2 el - -
-r9685900 R4 U T7 U5 - - -
-r9685901 R1 U T2 U4 - - -
-r9685902 R4 U T4 U3 - - -
-r9685903 R1 H3 T1 S3 - - -
-r9685904 R6 U T2 U1 - - -
-r9685905 R1 H3 T7 S8 - - -
-r9685906 R6 U T2 U4 e - -
-r9685907 R1 U T4 U3 - - -
-r9685908 R3 U T3 U2 l - -
-r9685909 R1 U T7 U1 l - -
-r9685910 R2 H1 T3 S10 - - -
-r9685911 R1 U T4 U3 - - -
-r9685912 R3 U T7 U2 l - -
-r9685915 R2 U T3 U4 - - -
-r9685916 R4 U T2 U5 - - -
-r9685927 R1x2 U T3 U5 - - -
-r9685930 R1x2 U T7 U4 - - -
-r9685943 R8 U T7 U4 - - -
-r9685944 R2 U T4 U3 - - -
-r9685945 R2 U T3 U2 l - -
-r9685946 R4 U T7 U1 l - -
-r9685947 R2 D T5d D4 cl - -
-r9685948 R4 H2 T2 S3 - - -
-r9685949 R2 D T5c D5 l - -
-r9685950 R1 D T5a D3 - - -
-r9685951 R2 U T3 U4 - - -
-r9685952 R1 U T7 U3 - - -
-r9685953 R8 U T2 U2 el - -
-r9685955 R3 D T5c D6 c - -
-r9685956 R1 D T5d D3 cl - -
-r9685957 R3 D T5b D1 cl - -
-r9685958 R1 U T7 U2 - - -
-r9685959 R3 D T5d D6 cl - -
-r9685960 R1 U T3 U3 - - -
-r9685961 R6 U T7 U4 - - -
-r9685962 R1 D T5d D5 c - -
-r9685963 R6 D T5b D2 - - -
-r9685964 R1 D T5c D6 cl - -
-r9685965 R8 U T2 U3 - - -
-r9685966 R2 D T5a D5 ckl - -
-r9685967 R1 H1 T7 S8 - - -
-r9685968 R6 D T5d D6 clp - -
-r9685969 R4 D T5a D2 cl - -
-r9685970 R2 D T5c D1 cl - -
-r9685971 R4 D T5d D4 cl - -
-r9685973 R2 D T5c D5 cklp - r9685974
-r9685974 R2 D T5d D1 cklp - r9685973
-r9685975 R4 U T4 U1 e - -
-r9685976 R2 U T7 U5 - - -
-r9685977 R4 D T5d D4 cl - -
-r9685978 R2 D T5a D1 clmp - -
-r9685979 R4 D T5b D5 clmp - -
-r9685980 R1 D T5d D3 cl - -
-r9685981 R2 D T5a D6 - - -
-r9685982 R1 O T8c O2 - - -
-r9685983 R2 O T8a O1 - - -
-r9685984 R1 H3 T1 S8 - - -
-r9685985 R5 C T1 C2 - - -
-r9685986 R1 H1 T3 S10 - - -
-r9685987 R2 D T5a D6 cl - r9685988
-r9685988 R2 D T5b D3 cl - r9685987
-r9685989 R1 D T5d D1 cl - -
-r9685990 R4 D T5a D5 lp - -
-r9685991 R1 D T5b D2 ckl - -
-r9685992 R4 D T5d D6 cl - -
-r9685993 R6 D T5a D3 clmp - -
-r9685994 R4 D T5b D5 cl - -
-r9685996 R1 O T8c O1 - - -
-r9685997 R5 O T8a O2 - - -
-r9685998 R3 O T8b O4 - - -
-r9685999 R1 D T5a D2 - - r9686000
-r9686000 R1 D T5c D3 - - r9685999
-r9686001 R6 D T5d D5 ckl - r9686002
-r9686002 R6 D T5a D4 ckl - r9686001
-r9686003 R3 D T5c D6 ckl - r9686004
-r9686004 R3 D T5d D2 ckl - r9686003
-r9686005 R1 D T5a D5 cl - -
-r9686006 R3 D T5b D3 - - -
-r9686007 R4 D T5d D6 cl - -
-r9686008 R2 D T5a D2 l - -
-r9686009 R1 D T5b D5 cl - -
-r9686010 R4 D T5d D4 cmp - -
-r9686011 R2 D T5a D1 cl - r9686012
-r9686012 R2 D T5b D6 cl - r9686011
-r9686013 R2 D T5d D2 cklp - r9686014
-r9686014 R2 D T5a D4 cklp - r9686013
-r9686015 R1 D T5b D1 cl - -
-r9686016 R3 D T5d D5 clmp - -
-r9686017 R4 D T5a D2 cl - -
-r9686018 R2 U T3 U3 - - -
-r9686019 R1 D T5c D1 clmp - -
-r9686020 R4 D T5a D6 cl - -
-r9686021 R2 D T5b D3 cl - -
-r9686022 R1 D T5d D2 cl - -
-r9686023 R3 D T5a D4 cl - -
-r9686024 R4 D T5b D6 clm - r9686025
-r9686025 R4 D T5c D3 clm - r9686024
-r9686026 R3 U T4 U3 - - -
-r9686027 R1 O T8c O2 - - -
-r9686028 R1 O T8a O1 - - -
-r9686029 R1 O T8c O5 - - -
-r9686030 R9 S T3 U3 - K8 -
-r9686031 R4 D T5c D5 kl - -
-r9811331 R1x2 H3 T3 S7 - - -
-r9811332 R8 U T2 U1 - - -
-r9811333 R6x2 U T4 U3 - - -
-w1006629898 R5 O T8b O4 - - -
-w1006629899 R6 O T8a O1 - - -
-w1189253159 R8 U T7 U1 e - -
-w1189253161 R8 O T8a O2 - - -
-w1189253166 R8 O T8c O1 - - -
-w1189270381 R8 U T2 U2 l - -
-w1189270382 R8 U T4 U4 - - -
-w1189270383 R8 U T7 U2 l - -
-w1189420778 R1x2 U T4 U5 e - -
-w1189420779 R6 U T7 U3 c - -
-w1189420780 R1 D T5d D4 cp - -
-w1189420781 R6 U T3 U1 e - -
-w1189420782 R6 D T5d D6 clp - -
-w1189420783 R6 U T4 U5 - - -
-w1189420784 R4+R3+R3+R4 U T7 U2 - - -
-w1235203386 R6 H1 T2 S11 - - -
-w1237917174 R4 U T4 U3 - - -
-w1258740884 R4 H3 T6 S2 - - -
-w1258740885 R4 H2 T2 S12 - - -
-w1258740886 R4 H1 T7 S8 - - -
-w1258740887 R4 U T2 U3 - - -
-w1258740892 R1 U T4 U4 - - -
-w1258740893 R1 H1 T6 S6 - - -
-w1258740894 R1 H1 T2 S2 - - -
-w1258740895 R2 H3 T7 S12 - - -
-w1258740896 R2 U T2 U2 - - -
-w228160352 R5 C T1 C2 - - -
-w29627896 R8 O T8a O4 - - -
-w29629081 R8 H3 T3 S9 - - -
-w29631663 R6x2 O T8c O1 - - -
-w29635323 R1 H1 T3 S9 - - -
-w29650727 R4 U T2 U5 - - -
-w29650729 R8 U T7 U2 - - -
-w29680758 R8 O T8b O2 - - -
-w29680872 R6 D T5c D5 cl - -
-w29786702 R8 U T2 U4 l - -
-w29793868 R8 H1 T1 S8 - - -
-w29829063 R8 U T7 U3 - - -
-w29904193 R8 U T7 U5 l - -
-w300854780 R6x3 O T8c O3 - - -
-w316156070 R1 U T4 U4 - - -
-w495570628 R8 O T8c O5 - - -
-w697017063 R6x2 O T8c O3 - - -
-w822626746 R6x2 O T8a O2 - - -
-w822626748 R8 O T8a O3 - - -
-w836247399 R6 O T8a O4 - - -
-r9679643 R4 H3 T6 S9 - - -
-r9679647 R1 H1 T6 S3 - - -
-r9679648 R4 H3 T1 S5 - - -
-r9679649 R5 H1 T7 S8 - - -
-r9679650 R1 H1 T2 S7 - - -
-r9679651 R2 H3 T3 S11 - - -
-r9679652 R4 H1 T6 S9 - - -
-r9679653 R2 H3 T1 S2 - - -
-r9679654 R4 H2 T2 S10 - - -
-r9679655 R5 H1 T3 S7 - - -
-r9679656 R2 H3 T6 S11 - - -
-r9679657 R4 H1 T1 S9 - - -
-r9679658 R2 H3 T7 S12 - - -
-r9679659 R4 H2 T3 S6 - - -
-r9679660 R1 H1 T7 S5 - - -
-r9679661 R2 H3 T6 S8 - - -
-r9679662 R1 H2 T1 S2 - - -
-r9712504 R1 H2 T1 S5 - - -
-r9712505 R9 S T3 U3 - K9 -
-r9712506 R1 H3 T6 S2 - - -
-r9712507 R9 S T4 U5 - K11 -
-r9712512 R5 D T5d D2 l - r9712513
-r9712513 R5 D T5a D5 l - r9712512
-r9712517 R3 H2 T1 S3 - - -
-r9712519 R3x2 H3 T3 S8 - - -
-r9712521 R9 S T7 U1 - K5 -
-r9712522 R1 H3 T1 S8 - - -
-r9712523 R9 S T3 U3 - K7 -
-r9712524 R1 H3 T7 S10 - - -
-r9712525 R3 H2 T6 S7 - - -
-w1119478979 R8 S T2 U5 - - -
-w29745294 R9x2 S T2 U1 - K2,K7 -
-w29802915 R9x5 S T4 U3 - K4,K9,K14,K3,K8 -
-w485214630 R8 S T3 U5 - - -
-w697017309 R1 D T5a D3 ckl - -
-w825276174 R9 S T3 U3 - K2 -
-w825276176 R9 S T4 U5 - K8 -
-w825276180 R9 S T4 U5 - K16 -
-w825276182 R4 H1 T6 S3 - - -
-w825276184 R9 S T7 U1 - K12 -
-w871988068 R6 C T1 C1 - - -
-"""
-
-# Fronts without a drawn door: the bearing the front faces and where the way in is along it.
-FRONTS = {
-    "relation/9685883": (6.0, 6.4),
-    "relation/9685884": (6.0, 6.2),
-    "relation/9685885": (7.0, 5.9),
-    "relation/9685886": (7.0, 6.3),
-    "relation/9685887": (7.0, 6.5),
-    "way/1258740894": (340.0, 5.5),
-    "way/1258740893": (340.0, 5.5),
-    "way/1258740892": (340.0, 5.5),
-    "way/1189270382": (340.0, 4.5),
-    "way/29650729": (7.0, 10.4),
-    "way/29680758": (9.0, 9.6),
-    "way/1189253159": (9.0, 8.9),
-    "way/1189253166": (9.0, 8.2),
-    "way/1189270381": (340.0, 13.0),
-    "relation/11268507": (9.0, 15.2),
-    "way/822626748": (9.0, 6.8),
-    "way/1189270383": (14.0, 22.4),
-}
-
-# Where the front is cut into houses, when not evenly.
-LINES = {"way/29631663": [7.6], "way/822626746": [10.4], "relation/9685898": [7.45, 14.0, 20.9]}
-
-# Blocks round a common stair: rectangles u0-u1 v0-v1; F a flat, O offices.
-BLOCKS = {
-    "way/29627896": """hall 23.6-27.2 0.4-9.5; core 22.0-28.8 9.7-15.0; corridor 13.0-36.5 15.2-16.8; F 7.4-14.6 0.4-15.0; F 14.8-21.8 0.4-15.0; F 29.0-37.7 0.4-15.0; corridor 26.0-27.6
-17.0-40.7; F 13.4-25.8 17.0-28.0; F 27.8-39.6 17.0-28.0; F 19.2-25.8 28.2-40.7; F 27.8-40.9 28.2-40.7""",
-    "way/485214630": """shop 13.6-20.4 0.4-17.0; hall+stair 20.6-23.2 0.4-12.0; shop 23.4-33.2 0.4-17.0; store 7.2-33.3 17.2-25.2""",
-    "relation/9685898": """house1 0.4-7.2 0.4-18.8; house2 7.5-13.9 0.4-14.4; hall3 18.5-20.6 0.4-3.9; front3 14.3-18.3 0.4-3.9; stairs3 14.3-20.6 4.1-7.7; rear3 14.3-18.0 7.9-11.3; hall4 25.2-27.2
-0.4-3.6; front4 21.1-25.0 0.4-4.2; corner4 27.4-28.9 1.0-3.4; stairs4 21.1-24.9 4.4-6.6""",
-    "relation/9685965": """hall 15.9-17.7 0.4-5.4; core 13.2-17.7 5.6-10.8; F 5.4-13.0 0.4-10.8; own hall 1.9-5.2 0.4-4.4; passage 7.0-12.6 11.0-13.0; F 9.3-14.3 13.4-18.0; F 12.3-16.2 18.2-23.4;
-store 15.0-16.2 23.6-27.5""",
-    "relation/9685943": """hall W 0.5-2.4 0.4-4.6; stairs W 0.5-5.2 4.8-8.4; F 2.6-9.5 0.4-4.6; F 5.4-9.4 4.8-9.7; hall E 15.0-17.2 0.4-4.4; stairs E 9.7-14.8 0.4-4.6; F 9.6-13.4 4.8-7.0""",
-    "way/1119478979": """hall+stair W 0.4-3.0 0.4-9.1; shop 3.2-8.3 0.4-9.1; store 0.4-7.9 9.4-19.1; hall+stair E 8.7-12.0 0.4-9.1; shop 12.2-17.5 0.4-9.1; store 9.6-17.5 9.4-19.0""",
-    "way/1189253161": """lobby 4.1-10.4 1.5-6.4; O 0.6-3.9 1.5-8.7; O 10.6-14.5 1.5-8.7; core 5.2-9.4 6.6-12.0; corridor 6.6-8.0 12.2-30.0; O 2.7-6.4 12.2-21.2; O 8.2-11.8 12.2-21.2; O 0.5-6.4
-22.0-31.2; O 8.2-14.9 23.7-31.2""",
-    "way/1189253159": """lobby 7.4-10.4 1.7-8.0; core 7.0-11.4 8.2-13.4; corridor 8.2-9.7 13.6-31.0; F 1.5-6.8 2.2-10.1; F 10.6-16.2 1.7-8.0; F 11.6-16.2 8.2-20.5; F 3.6-8.0 13.6-23.3; F 1.6-8.0
-24.0-31.8; F 9.9-16.2 20.7-31.8""",
-    "way/1189253166": """lobby 6.8-9.8 1.5-8.0; O 1.7-6.6 1.5-8.6; O 10.0-16.2 1.6-8.5; core 5.4-10.0 8.8-14.0; corridor 6.9-8.4 14.2-31.0; O 1.7-5.2 8.8-14.0; O 1.7-6.7 14.2-23.5; O 1.7-6.7
-23.7-31.0; O 8.6-13.3 14.2-23.5; O 8.6-15.9 24.4-31.0; O 10.2-13.3 9.3-14.0""",
-    "way/1189270381": """lobby 11.4-14.6 2.2-8.4; core 10.8-15.4 8.6-13.8; corridor 4.0-22.0 14.0-15.4; F 0.6-11.2 2.2-8.4; F 0.6-10.6 8.6-13.8; F 14.8-24.6 2.2-8.2; F 15.6-20.0 8.6-13.8; F
-0.6-10.6 15.6-18.1; link 11.9-13.4 15.6-21.0; F 7.6-17.7 21.2-30.0; F 15.6-25.7 15.6-18.3""",
-    "way/1189270382": """hall 3.6-5.4 2.2-7.0; F 0.4-3.4 2.2-7.0; F 5.6-9.0 2.2-7.0; core 0.4-9.0 7.2-12.2; F 0.4-7.1 12.9-25.2""",
-    "way/29650729": """lobby 9.0-11.8 2.3-7.4; F 0.9-8.8 2.3-7.4; F 12.0-21.2 2.6-7.4; core 7.4-12.4 7.6-12.6; F 0.8-7.2 7.6-16.9; F 12.6-19.0 7.6-12.6; corridor 7.4-8.9 12.8-17.4; F 1.8-8.9
-17.7-24.6; F 9.1-13.3 12.8-22.6""",
-    "way/1189270383": """lobby 10.6-13.6 1.0-6.2; core 18.6-24.6 6.4-12.1; corridor 9.4-18.4 6.4-7.9; F 1.0-10.4 1.0-5.0; F 13.8-20.4 1.0-6.2; F 10.1-18.4 8.1-11.2; F 20.6-33.0 1.0-6.2; F 33.2-42.0
-1.0-6.2; corridor 24.8-38.0 6.4-7.9; F 33.2-38.0 8.1-11.9; F 24.8-33.0 8.1-16.0; F 22.4-32.0 16.2-19.9; F 26.4-31.2 20.1-22.6""",
-    "way/29793868": """hall A 10.3-12.2 0.4-4.9; F 6.8-10.1 0.4-4.9; core A 7.6-12.2 5.1-9.9; F 0.4-7.4 5.1-14.0; F 7.6-14.3 10.1-12.1; F 12.4-14.3 0.4-9.9; hall B 18.6-20.4 0.4-4.9; F
-14.5-18.4 0.4-4.9; core B 16.4-21.0 5.1-9.9; F 20.6-23.9 0.4-4.9; F 21.2-28.5 5.1-14.2""",
-    "way/29629081": """hall A 5.0-6.9 0.4-4.2; F 1.2-4.8 0.4-3.4; core A 5.6-8.4 4.4-9.6; F 7.1-11.4 0.4-4.2; F 8.6-11.4 4.4-10.3; own hall 11.6-13.6 0.4-4.2; hall C 13.8-15.7 0.4-4.2;
-core C 13.8-17.4 4.4-9.0; F 15.9-19.5 0.4-4.2; F 17.6-19.5 4.4-10.3""",
-    "way/29829063": """hall1 0.4-2.2 0.4-4.2; F 2.4-7.6 0.4-4.2; stairs1 0.4-4.9 4.4-8.1; bath 5.1-7.6 4.4-6.2; F 0.4-4.9 8.3-10.8; hall2 8.2-10.1 0.4-4.2; F 10.3-15.1 0.4-4.2; stairs2 8.4-12.6
-4.4-8.1; bath 12.8-15.1 4.4-8.1; F 8.4-15.1 8.3-10.8""",
-    "way/29904193": """house3: hall 20.6-22.4 0.4-4.9; F 15.5-20.4 0.4-4.9; stairs 17.8-22.4 5.1-8.8; F 22.6-26.8 5.5-16.1; F 17.7-22.4 9.0-16.1""",
-    "relation/9811332": """hall W 12.0-13.9 0.4-4.9; F 7.0-11.8 0.4-4.9; stairs W 4.6-13.9 5.1-8.7; F 2.4-13.9 8.9-12.6; house E 14.4-21.5 0.4-14.6""",
-    "way/29786702": """hall A 10.7-12.7 0.4-4.9; core A 10.4-14.0 5.1-9.9; F 0.4-10.5 0.4-3.6; F 14.2-20.0 0.4-8.9; F 14.5-18.5 9.1-12.5; hall B 23.8-25.6 0.4-4.9; core B 22.6-26.4 5.1-9.9; F
-20.2-23.6 0.4-4.9; F 20.9-30.4 10.1-16.5; F 26.6-32.4 0.4-8.8; hall C 32.6-34.2 0.4-4.9; core C 32.9-36.7 5.1-9.9; F 32.9-35.2 10.1-16.4; F 36.9-40.5 0.4-10.0; F
-40.7-44.2 0.4-4.2""",
-    "relation/9685953": """lobby 4.6-8.6 0.4-6.6; core 4.6-9.6 6.8-12.0; corridor 4.6-21.0 12.2-13.6; F 0.4-4.4 0.4-12.0; F 8.8-17.0 2.6-6.6; F 9.8-19.0 6.8-12.0; F 19.2-24.4 8.9-12.0; F 0.4-8.9
-13.8-20.4; F 9.1-19.0 13.8-17.7; F 19.6-27.7 13.8-20.3""",
-    "relation/9679557": """hall 15.0-16.9 0.4-4.6; stairs 12.0-16.9 4.8-6.8; F 10.1-14.8 0.4-4.6; own hall 8.2-9.9 0.4-4.2; own hall 6.0-8.0 0.4-3.9; F 2.6-5.8 0.4-2.3; F 17.1-20.4 0.4-4.6; F
-17.1-19.6 4.8-9.0""",
-    "way/29680758": """hall 8.4-10.8 1.7-7.0; O 1.4-8.2 1.9-7.0; O 11.0-16.1 1.7-10.0; core 6.4-10.8 7.2-11.9; O 1.1-6.2 7.2-12.3; O 1.0-11.1 12.5-19.2; O 11.9-15.9 15.8-20.0""",
-    "relation/11268507": """lobby 13.9-17.0 6.0-11.0; O 1.2-13.6 8.6-14.0; O 18.2-24.2 2.9-11.5; core 13.8-18.0 11.2-17.6; O 1.2-13.6 14.2-17.6; O 18.2-21.3 12.3-17.9; corridor 2.8-21.3 18.2-19.8; O
-2.8-12.2 20.0-22.1; O 0.4-12.2 22.3-27.8; O 12.4-24.2 20.0-27.8""",
-    "way/822626748": """lobby 5.4-8.4 5.4-10.0; O 1.0-5.2 6.6-12.0; O 8.6-14.7 3.9-9.0; core 5.4-11.0 10.2-15.2; O 11.2-14.7 9.2-12.5; O 0.7-5.2 12.2-18.8; corridor 6.3-7.9 15.4-30.0; O 1.9-6.1
-19.6-25.0; O 8.1-10.9 15.4-24.0; O 0.6-6.1 25.9-35.1; O 8.1-14.0 24.7-35.1; stair2 6.3-7.9 30.2-35.1""",
-    "way/495570628": """hall 9.9-16.0 0.4-6.4; core 16.2-20.9 0.4-6.4; O 0.9-9.7 0.4-6.4; corridor 0.9-25.0 6.6-9.0; O 6.2-19.0 9.2-26.4; O 19.4-24.8 9.2-12.6; O 2.9-6.0 9.2-19.0""",
-}
+FRONTS, LINES, BLOCKS, USES, AFTER, _LINES = {}, {}, {}, {}, {}, []
+for _f in sorted((pathlib.Path(__file__).parent / "_houses").glob("[a-z]*.py")):
+    _m = importlib.import_module(f"{__package__}._houses.{_f.stem}")
+    _LINES += [(_f.stem, x) for x in getattr(_m, "TABLE", "").split("\n") if x and not x.startswith("#")]
+    for _n, _d in (("FRONTS", FRONTS), ("LINES", LINES), ("BLOCKS", BLOCKS), ("USES", USES), ("AFTER", AFTER)):
+        _d.update(getattr(_m, _n, {}))
 
 
 def load():
-    """{ref: dict(plans, use, finish, look, flags, shops, joined)}"""
+    """{ref: dict(plans, use, finish, look, flags, shops, joined, uses, after)}"""
     full = lambda s: s.replace("r", "relation/", 1) if s[0] == "r" else s.replace("w", "way/", 1)
     out = {}
-    for line in TABLE.split("\n"):
-        if line:
-            ref, plan, use, finish, look, flags, shops, joined = line.split()
-            p, _, n = plan.partition("x")
-            out[full(ref)] = dict(plans=[p] * int(n) if n else plan.split("+"), use=use, finish=finish, look=look, flags=flags.strip("-"), shops=[] if shops == "-" else shops.split(","), joined=None if joined == "-" else full(joined))
+    for name, line in _LINES:
+        ref, plan, use, finish, look, flags, shops, joined = line.split()
+        ref = full(ref)
+        if ref in out:
+            raise SystemExit(f"{ref} has two lines, the second in _houses/{name}.py")
+        p, _, n = plan.partition("x")
+        out[ref] = dict(plans=[p] * int(n) if n else plan.split("+"), use=use, finish=finish, look=look, flags=flags.strip("-"), shops=[] if shops == "-" else shops.split(","),
+                        joined=None if joined == "-" else full(joined), uses=USES.get(ref, {}), after=AFTER.get(ref))
     return out

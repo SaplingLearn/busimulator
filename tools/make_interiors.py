@@ -67,6 +67,7 @@ def load():
 def module_for(areas, b):
     listed = [m for m in areas if b.ref in getattr(m, "BUILDINGS", ())]
     real = [m for m in listed if not getattr(m, "TEST", False)]
+    real = [m for m in real if not getattr(m, "RULE", False)] or real      # drawn by hand comes before made by rule
     if len(real) > 1:
         raise SystemExit(f"{b.ref} is drawn by {' and '.join(m.__name__ for m in real)}")
     if real:
