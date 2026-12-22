@@ -682,10 +682,15 @@ export function buildTransitLayout(ground, D = DIMS) {
     const a = Math.max(0, Math.min(1, (s - st.s0) / st.ramp)), b = Math.max(0, Math.min(1, (st.s1 - s) / st.ramp));
     return a < b ? st.foot[0] + (top - st.foot[0]) * a : st.foot[1] + (top - st.foot[1]) * b;
   };
+  // where a ramp comes up through the sidewalk's level: below it the platform lies in the trough
+  for (const st of stops) {
+    const top = st.height - RAIL_DROP, at0 = (foot) => (foot < 0 && top > 0 ? st.ramp * (-foot / (top - foot)) : 0);
+    st.up = [st.s0 + at0(st.foot[0]), st.s1 - at0(st.foot[1])];
+  }
   /** Metres beyond the main tracks' centres to the edge of the trough at chainage s. */
   const bedEdge = (s) => {
     const st = stops.find((x) => s > x.s0 && s < x.s1);
-    if (st) return st.low ? D.platformEdge + st.width : D.platformEdge;
+    if (st) return st.low || s < st.up[0] || s > st.up[1] ? D.platformEdge + st.width : D.platformEdge;
     return s > fenceEnd ? RESERVATION.innerJersey : RESERVATION.inner;
   };
 

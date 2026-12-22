@@ -145,6 +145,9 @@ function sampleAt(p, s, out) {
   return null;
 }
 
+/** No lamp where this says yes: on the road, in a ramp, an apron or a rounded corner, or right at the kerb. */
+export const lampSunk = (surface) => (x, z) => surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.25;
+
 // ---- placement ---------------------------------------------------------------------------------
 
 /**

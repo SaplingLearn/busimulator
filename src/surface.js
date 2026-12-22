@@ -240,7 +240,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     // the open cut and its parapets
     band(-0.4, sTop, (s) => [-(H(s) + D.cutWall + 0.5), H(s) + D.cutWall + 0.5], 900, false, 'rail');
     const stopAt = (s) => layout.stops.find((st) => s > st.s0 - 0.01 && s < st.s1 + 0.01) ?? null;
-    const cuts = [...gaps.flatMap((g) => [g.s0, g.s1]), ...layout.stops.flatMap((st) => [st.s0, st.s1]), layout.fenceEnd].filter((s) => s > sTop && s < end);
+    const cuts = [...gaps.flatMap((g) => [g.s0, g.s1]), ...layout.stops.flatMap((st) => [st.s0, ...st.up, st.s1]), layout.fenceEnd].filter((s) => s > sTop && s < end);
     const marks = [sTop, ...cuts, end].sort((a, b) => a - b);
     for (let k = 0; k + 1 < marks.length; k++) {
       const s0 = marks[k], s1 = marks[k + 1], sm = (s0 + s1) / 2, inner = layout.bedEdge(sm);
@@ -249,8 +249,9 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       band(s0, s1, (s) => [-(H(s) + inner), H(s) + inner], 901, true, 'bed');
       for (const side of [1, -1]) {
         const wall = st ? D.platformEdge + st.width : 0;
-        const back = st?.low ? wall + (st.back[side] === 'jersey' ? D.jerseyBase + 0.1 : 0.3) : st ? wall + (st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
-        band(s0, s1, (s) => side > 0 ? [H(s) + inner, H(s) + back] : [-(H(s) + back), -(H(s) + inner)], 902, false, st && !st.low ? 'platform' : 'railkerb');
+        const sunk = st && !st.low && inner > D.platformEdge + 0.01; // the foot of a ramp, below the sidewalk
+        const back = sunk ? wall + 0.06 : st?.low ? wall + (st.back[side] === 'jersey' ? D.jerseyBase + 0.1 : 0.3) : st ? wall + (st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
+        band(s0, s1, (s) => side > 0 ? [H(s) + inner, H(s) + back] : [-(H(s) + back), -(H(s) + inner)], 902, false, st && !st.low && !sunk ? 'platform' : 'railkerb');
       }
     }
     // the crossings: the whole width of the reservation is cut through at the street's level, the
@@ -261,16 +262,16 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       // a strip of sidewalk left between the reservation and the carriageway is cut through too, at
       // the street's level (a walker does not climb it to come down again)
       for (const side of [1, -1]) {
-        const reach = [];
+        // the two metres between the crossing and the foot of a platform's ramp
+        for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
+          if (b - a < 0.05 || b - a > 3.2) continue;
+          band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
+          const reach = [];
         for (const s of [g.s0 + 0.3, (g.s0 + g.s1) / 2, g.s1 - 0.3]) for (let d = out; d < out + RESERVATION_CUT; d += 0.2) { const [x, z] = at(s, side * (H(s) + d)); if (openAt(x, z) && topPiece.kind !== 'xing') { reach.push(d); break; } }
         if (reach.length < 2) continue;
         const far = Math.max(...reach) + 0.3;
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
-        // and the two metres between the crossing and the foot of a platform's ramp
-        for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
-          if (b - a < 0.05 || b - a > 3.2) continue;
-          band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
-        }
+      }
       }
       const ss = runs(g.s0, g.s1), bh = D.ballastHalf;
       for (let k = 0; k + 1 < ss.length; k++) {
@@ -681,6 +682,13 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   }
   if (net) {
     const want = [];
+    // where a crosswalk meets a kerb: the bake's list (roadnet.ramps); the point is put on this very kerb
+    for (const r of net.ramps ?? NONE) {
+      const h = cast(r.x - r.nx, r.z - r.nz, r.nx, r.nz, 2, true);
+      if (!h) { noRamp.island++; continue; }
+      want.push({ c: { id: r.crosswalk, width: r.width, signal: net.crosswalks?.[r.crosswalk]?.signal ?? -1 }, h, wx: r.ux, wz: r.uz });
+    }
+    // and the crossings that are no crosswalk (unpainted ones), wherever that list has no ramp
     for (const c of net.crossings) {
       if (!c.walk || c.rail) continue;
       const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = hyp(dx, dz);
@@ -692,6 +700,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         if (!openAt(ox, oz)) continue; // a driveway, a path: nothing to climb
         const h = cast(ox, oz, wx, wz, back + 3.5, true);
         if (!h) { noRamp.island++; continue; }
+        if (want.some((w) => hyp(w.h.x - h.x, w.h.z - h.z) < 1.5 && w.h.nx * h.nx + w.h.nz * h.nz > 0.5)) continue;
         want.push({ c, h, wx, wz });
       }
     }

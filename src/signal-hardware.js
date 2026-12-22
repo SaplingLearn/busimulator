@@ -18,9 +18,10 @@ export const HARDWARE = {
   poleHeight: 6.7, armHeight: 6.35, headY: 5.45, poleColor: 0x17181a, housing: 0x141516,
   bladeGreen: 0x1d6b3a, bladeWhite: 0xeeeeea,
   pedY: 2.75, postHeight: 3.05,
+  signalPost: 4.3, postHeadY: 3.75,              // vehicle heads on a post at the kerb instead of an arm
   bikeY: 2.45, bikePost: 2.75, bikeScale: 0.5,   // cyclist signal heads: a small three-lamp head
   drawDistance: 330,
-  sharePole: 2.0,           // snap a signal pole onto a street lamp this close
+  sharePole: 1.0,           // snap a signal pole onto a street lamp this close
   lamps: { r: 0xff2a1a, y: 0xffae1f, g: 0x2bffb0, hand: 0xff8a26, walk: 0xf2f6ff },
 };
 
@@ -95,10 +96,9 @@ totalEmissiveRadiance += vLampE;`);
 
 export function createSignalHardware(ctx) {
   const H = HARDWARE, signals = ctx.signals;
-  // The bake stands a good many posts in the carriageway (it does not know the kerbs): each goes to the
-  // sidewalk, a step behind the kerb. The heads on the arms stay where they hang over the lanes.
+  // The bake keeps the posts off the road; should one stand in it all the same, it goes behind the kerb.
   const spot = {}, offRoad = (p, margin) => { if (ctx.surface) { ctx.surface.offRoad(p.x, p.z, margin, spot); p.x = spot.x; p.z = spot.z; } return p; };
-  const heads = signals?.heads ?? [], peds = (signals?.pedHeads ?? []).map((p) => offRoad({ ...p }, 0.45)), bikes = (signals?.bikeHeads ?? []).map((p) => offRoad({ ...p }, 0.4));
+  const heads = signals?.heads ?? [], peds = (signals?.pedHeads ?? []).map((p) => offRoad({ ...p }, 0.25)), bikes = (signals?.bikeHeads ?? []).map((p) => offRoad({ ...p }, 0.25));
   const group = new THREE.Group();
   group.name = 'signal-hardware';
 
@@ -107,12 +107,12 @@ export function createSignalHardware(ctx) {
   for (const h of heads) {
     const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`;
     let p = poleKey.get(k);
-    if (!p) { p = { x: h.poleX, z: h.poleZ, heads: [] }; offRoad(p, 0.6); poleKey.set(k, p); poles.push(p); }
+    if (!p) { p = { x: h.poleX, z: h.poleZ, heads: [] }; offRoad(p, 0.25); poleKey.set(k, p); poles.push(p); }
     p.heads.push(h);
   }
-  // ped heads mount on a signal pole when one is close, otherwise on their own post
+  // ped heads hang on a signal pole where the bake put them on one, otherwise on their own post
   const pedPost = peds.map((ph) => {
-    let best = null, bd = 1.6;
+    let best = null, bd = 0.3;
     for (const p of poles) { const d = Math.hypot(p.x - ph.x, p.z - ph.z); if (d < bd) { bd = d; best = p; } }
     return best;
   });
@@ -125,16 +125,24 @@ export function createSignalHardware(ctx) {
     boxData.length = 0; boxCol.length = 0;
     const B = (cx, cy, cz, sx, sy, sz, rot, ci) => { boxData.push(cx, cy, cz, sx, sy, sz, rot); boxCol.push(ci); };
     for (const p of poles) {
+      if (p.heads.every((h) => h.post)) {
+        B(p.x, 0.25, p.z, 0.38, 0.5, 0.38, 0, 0);
+        B(p.x, H.signalPost / 2, p.z, 0.13, H.signalPost, 0.13, 0, 0);
+        continue;
+      }
       B(p.x, 0.25, p.z, 0.42, 0.5, 0.42, 0, 0);
       B(p.x, H.poleHeight / 2, p.z, 0.2, H.poleHeight, 0.2, 0, 0);
       let far = null, fd = 0;
+      const arms = []; // one for each direction: out to the last of its heads
       for (const h of p.heads) {
+        if (h.post) continue;
         const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
         if (d > fd) { fd = d; far = h; }
-        const rot = Math.atan2(dx, dz);
-        B(p.x + dx / 2, H.armHeight, p.z + dz / 2, 0.13, 0.13, d, rot, 0);           // arm
+        const a = arms.find((q) => (q.dx * dx + q.dz * dz) / (q.d * d) > 0.99);
+        if (!a) arms.push({ dx, dz, d }); else if (d > a.d) { a.dx = dx; a.dz = dz; a.d = d; }
         B(h.x, (H.armHeight + H.headY + 0.5) / 2, h.z, 0.06, H.armHeight - H.headY - 0.5, 0.06, 0, 0); // hanger
       }
+      for (const a of arms) B(p.x + a.dx / 2, H.armHeight, p.z + a.dz / 2, 0.13, 0.13, a.d, Math.atan2(a.dx, a.dz), 0);
       if (far && fd > 2.5) { // street-name blade on the arm, plain
         const dx = (far.x - p.x) / fd, dz = (far.z - p.z) / fd, rot = Math.atan2(dx, dz);
         const bx = p.x + dx * 1.6, bz = p.z + dz * 1.6;
@@ -143,7 +151,8 @@ export function createSignalHardware(ctx) {
         B(bx, H.armHeight + 0.15, bz, 0.03, 0.15, 0.03, 0, 0);
       }
     }
-    peds.forEach((ph, k) => { if (!pedPost[k]) B(ph.x, H.postHeight / 2, ph.z, 0.12, H.postHeight, 0.12, 0, 0); });
+    const own = new Set(); // two heads can share a post
+    peds.forEach((ph, k) => { const at = `${ph.x},${ph.z}`; if (!pedPost[k] && !own.has(at)) { own.add(at); B(ph.x, H.postHeight / 2, ph.z, 0.12, H.postHeight, 0.12, 0, 0); } });
     // the small cyclist heads stand on their own short posts at the bike stop lines
     for (const bh of bikes) B(bh.x, H.bikePost / 2, bh.z, 0.1, H.bikePost, 0.1, 0, 0);
   }
@@ -217,7 +226,8 @@ export function createSignalHardware(ctx) {
     for (let k = 0; k < heads.length; k++) {
       const h = heads[k];
       if (!visible(h.x, H.headY, h.z, 0.8, cam, D2)) continue;
-      writeM(hm, n * 16, h.x, H.headY, h.z, 1, 1, 1, h.heading);
+      const off = h.post ? 0.22 : 0; // on a post: in front of it
+      writeM(hm, n * 16, h.x - Math.sin(h.heading) * off, h.post ? H.postHeadY : H.headY, h.z - Math.cos(h.heading) * off, 1, 1, 1, h.heading);
       const st = signals.lane(h.lane);
       headState.array[n] = st ? SIG[st] : -1;
       n++;
@@ -240,7 +250,8 @@ export function createSignalHardware(ctx) {
       if (!visible(p.x, H.pedY, p.z, 0.5, cam, D2)) continue;
       const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
       const off = pedPost[k] ? 0.2 : 0.13; // hang in front of the pole / post
-      writeM(pm, n * 16, p.x + fx * off, H.pedY, p.z + fz * off, 1, 1, 1, p.heading);
+      const m = pedPost[k] ?? p;
+      writeM(pm, n * 16, m.x + fx * off, H.pedY, m.z + fz * off, 1, 1, 1, p.heading);
       const st = signals.crossing(p.crossing);
       pedState.array[n] = st ? PED[st] : -1;
       n++;
@@ -260,7 +271,10 @@ export function createSignalHardware(ctx) {
         const d = Math.hypot(lamps[k] - p.x, lamps[k + 1] - p.z);
         if (d < bd) { bd = d; bx = lamps[k]; bz = lamps[k + 1]; }
       }
-      if (bd < H.sharePole) { p.x = bx; p.z = bz; moved++; }
+      if (bd >= H.sharePole) continue;
+      const mx = bx - p.x, mz = bz - p.z; p.x = bx; p.z = bz; moved++;
+      // the arm goes along with it and stays square to its approach: only its length changes
+      for (const h of p.heads) { const fx = -Math.sin(h.heading), fz = -Math.cos(h.heading), f = mx * fx + mz * fz; h.x += h.post ? mx : fx * f; h.z += h.post ? mz : fz * f; }
     }
     buildBoxes();
     return moved;

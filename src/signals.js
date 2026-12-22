@@ -18,8 +18,9 @@
 //                                                  //   look and cross; cars yield)
 //   trainHold(crossId) -> bool                      // a train is on, or within LEAD s of, the
 //                                                  //   rail crossing (or cleared < CLEAR s ago)
-//   heads:    [ { signal, x, z, heading, lane, poleX, poleZ } ]  // vehicle heads: one over each
-//             // approach lane on the far side (mast arm from the pole at the kerb to x,z);
+//   heads:    [ { signal, x, z, heading, lane, poleX, poleZ, post } ]  // vehicle heads: one over each
+//             // approach lane on the far side (all of an approach on one mast arm from the pole to
+//             // x,z), or on a post at the kerb (post: x,z is the post);
 //             // heading faces the approaching traffic (yaw convention of src/roadnet.js)
 //   pedHeads: [ { signal, x, z, heading, crossing } ]  // one at each end of a signalized
 //             // crosswalk, facing the people waiting at the other end
@@ -178,7 +179,7 @@ export function createSignals(ctx) {
     return bikeState(b, phaseAt(list[b.stop.signal], t, tmp));
   }
 
-  const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ]) => ({ signal, x, z, heading, lane, poleX, poleZ }));
+  const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ, post]) => ({ signal, x, z, heading, lane, poleX, poleZ, post: !!post }));
   const pedHeads = (net?.pedHeadData ?? []).map(([signal, x, z, heading, crossing]) => ({ signal, x, z, heading, crossing }));
   const bikeHeads = (net?.bikeHeadData ?? []).map(([signal, x, z, heading, bikeway]) => ({ signal, x, z, heading, bikeway }));
 

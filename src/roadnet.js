@@ -122,7 +122,14 @@
 //   bikeways: [ { k, p, n, x?: [[lane, s]], src?, snk?, sf?: surface, st?: [s, signal, phase, lead] } ],
 //   signals: [ { x, z, n: [nodes], c: cycle, o: offset, p: [[green, yellow, allRed]],
 //                pp: ped phase|-1, m?: main, busy?, ped? } ],
-//   heads: [[signal, x, z, heading, lane, poleX, poleZ]], pedHeads: [[signal, x, z, heading, crossing]],
+//   crosswalks: [ { a, b: on the kerb lines, w, s: signal|-1, st: painted 0 not 1 ladder 2 two lines,
+//                   e: [left side s0, s1, right side s0, s1, bars s0, s1] m from a along a -> b (the
+//                   sides of the walk meet the kerb elsewhere than its middle), y?: layer, busy?,
+//                   x: [crossing ids] } ],
+//   ramps: [[x, z on the kerb line, nx, nz kerb's normal to the sidewalk, ux, uz the walk's direction
+//            outwards, w, crosswalk, tactile pad: m from the kerb to its front edge, 0 none]]
+//   paint: { lines, stops } (src/road-paint.js),
+//   heads: [[signal, x, z, heading, lane, poleX, poleZ, on a post?]], pedHeads: [[signal, x, z, heading, crossing]],
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
@@ -318,6 +325,12 @@ export function buildRoadnet(raw) {
     bounds, lanes, intersections, walk, crossings, bikeways, busRoutes, places,
     // kerbside parking strips: { lane, s0, s1, offset (m right of the lane centre), width }
     parking: raw.parking ?? [],
+    // crosswalks as painted: { a, b (kerb points), width, signal, style 'none' | 'ladder' | 'lines',
+    // left: [s0, s1], right: [s0, s1], bars: [s0, s1] (m from a), layer, busy, crossings: [ids] };
+    // ramps: { x, z (kerb point), nx, nz (kerb normal), ux, uz (the walk outwards), width, crosswalk, pad }
+    crosswalks: (raw.crosswalks ?? []).map((c, id) => ({ id, a: c.a, b: c.b, width: c.w, signal: c.s, style: ['none', 'ladder', 'lines'][c.st], left: c.e.slice(0, 2), right: c.e.slice(2, 4), bars: c.e.slice(4, 6), layer: c.y ?? 0, busy: !!c.busy, crossings: c.x })),
+    ramps: (raw.ramps ?? []).map(([x, z, nx, nz, ux, uz, width, crosswalk, pad]) => ({ x, z, nx, nz, ux, uz, width, crosswalk, pad })),
+    paint: raw.paint ?? { lines: [], stops: [] },
     signalData: raw.signals, headData: raw.heads, pedHeadData: raw.pedHeads, bikeHeadData: raw.bikeHeads ?? [],
     sampleLane, nearestLane, nearestBikeway, nearestWalkNode, walkPath, lanePath,
   };
