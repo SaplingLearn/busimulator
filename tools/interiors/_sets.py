@@ -6,7 +6,7 @@ D.rng decides between equal things, so two rooms with the same set differ.
 """
 import math
 
-from ._builder import rot_of
+from ._builder import area as ring_area, rot_of
 
 LOOK = {
     "wood": "#8A5F3C", "wood2": "#6B4630", "cloth": "#5E6E7A", "cloth2": "#A5714B", "accent": "#A5392B", "rug": "#7A2230", "rug2": "#27345C", "metal": "#8F7A4E", "frame": "#5A3A22",
@@ -662,6 +662,12 @@ def landing(D, kind="home"):
     else:
         c = D.wall(D.rng.choice(("table_console", "bookcase_low", "chair_windsor", "chest_drawers")), "any", front=0.62, tint="wood")
         D.on(c, D.rng.choice(("plant_table", "lamp_table", "photo_frames")), 0.1, 0.18) if c else None
+    size = abs(ring_area(D.r.ring))
+    if size > 20 and kind != "home":                         # the wide hall of a block: somewhere to sit, something on the walls
+        s = D.wall(D.rng.choice(("sofa_2", "bench_wood", "armchair_club")), "any", front=0.7, tint="cloth2", tint2="wood")
+        t = D.beside(s, D.rng.choice(("table_side", "plant_floor")), 1) if s else None
+        D.on(t, "lamp_table", 0, 0) if t and t["part"] == "table_side" else None
+        D.wall("table_console", "any", front=0.7, tint="wood")
     plant(D) if _some(D, 0.5) else None
     m = D.middle(0.8, 2.75, (0, 90), step=0.12)
     D.spot("rug_runner", *m, tint="rug", tint2="rug2") if m and kind == "home" else None
@@ -669,7 +675,7 @@ def landing(D, kind="home"):
         for p in D.lamp("smoke_alarm", n=1, tint=None)[:1]:
             p["u"] += 0.35
     D.lamp("pendant_globe" if D.r.h > 2.9 and not D.r.floor_voids else "flush_dome", spacing=4.5)
-    fittings(D, pictures=2)
+    fittings(D, pictures=2 if size < 20 else min(6, int(size / 7)))
     return D.finish()
 
 
