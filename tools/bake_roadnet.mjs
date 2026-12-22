@@ -40,6 +40,7 @@
 //      phases, where the heads stand
 //   7. bikeways, bus routes, places
 
+import { decodeStreetRecords } from '../src/street-records.js';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -61,6 +62,7 @@ const SIDEWALK_OUT = 1.2;       // generated sidewalk centre beyond the kerb (gr
 const WALK_SNAP = 2.5;          // loose path ends snap onto the walk graph within this
 const WALK_MERGE = 0.4;         // walk vertices closer than this merge
 const SIGNAL_GROUP_REACH = 50;  // signalized junctions this close along a road form one group
+const SIGNAL_RECORD_GAP = 55;   // a junction this far from every recorded signal has none
 const XING_ZONE = 12;           // a crossing this far beyond a junction's box belongs to it
 const GREEN_WAVE_SPEED = 11;    // m/s, progression along Comm Ave (eastbound)
 const MAIN_CYCLE = 100;         // s, every Comm Ave signal (same cycle for the green wave)
@@ -2154,6 +2156,31 @@ for (const n of nodes) {
   if (n.busy) n.signalized = true;
   else if (ranks.length >= 2 && ranks[0] >= 6 && ranks[1] >= 4) n.signalized = true;
   else if (ranks.length >= 2 && ranks[0] >= 5 && ranks[1] >= 5) n.signalized = true;
+}
+// The recorded signals (public/data/street-records.json: the city's list and OpenStreetMap, which
+// between them cover the whole map) correct the rule: a recorded junction the rule missed gets one, a
+// junction with no record near it loses one. Forced and surveyed ones stay.
+{
+  const file = path.join(ROOT, 'public/data/street-records.json');
+  const recorded = fs.existsSync(file) ? decodeStreetRecords(JSON.parse(fs.readFileSync(file, 'utf8'))).signals : [];
+  const at = (n) => `(${n.x.toFixed(0)}, ${n.z.toFixed(0)})`, added = [], removed = [];
+  const gap = (n) => Math.min(...recorded.map((p) => Math.hypot(p.x - n.x, p.z - n.z)));
+  const surveyed = (n) => n.forceSignal || n.busy || FORCE_SIGNAL_S.some((c) => { const q = T.at(c); return Math.hypot(n.x - q.x, n.z - q.z) < 45; });
+  if (recorded.length) for (const n of nodes) if (n.signalized && !surveyed(n) && gap(n) > SIGNAL_RECORD_GAP) { n.signalized = false; removed.push(at(n)); }
+  for (const p of recorded) {
+    if (nodes.some((n) => n.signalized && Math.hypot(n.x - p.x, n.z - p.z) < 40)) continue;
+    let best = null, bs = 0;
+    for (const n of nodes) {
+      const d = Math.hypot(n.x - p.x, n.z - p.z);
+      if (n.kind !== 'junction' || d > 25 || isMergeNode(n)) continue;
+      const es = n.edges.map((i) => edges[i]).filter((e) => e.attrs.cls !== 'service'), names = new Set(es.map(roadId)), top = Math.max(0, ...es.map((e) => e.attrs.rank));
+      if (names.size < 2 || top >= 9) continue;
+      const score = top * 10 - d;
+      if (score > bs) { bs = score; best = n; }
+    }
+    if (best) { best.signalized = true; added.push(at(best)); }
+  }
+  console.log(`  signals from the records: added at ${added.join(' ') || '-'}; no record near ${removed.join(' ') || '-'}`);
 }
 // signal groups
 const groups = [];

@@ -5,7 +5,7 @@
 //   node tools/fetch_street_records.mjs --refresh   fetch the records again first, then bake
 //   node tools/fetch_street_records.mjs --check     bake, compare with the file, write nothing
 //
-// Run it after `ground` / `ground:patch` (places are cleaned against that map) and after building
+// Run it after `ground`, `ground:patch` and `roadnet` (places are cleaned against that map) and after building
 // changes (nothing may stand in a wall). Which source gives what, with licence and date: SOURCES
 // below, tools/city-snapshot/README.md and docs/streets/reports/records.md. src/street-records.js
 // reads the result and documents every list.
@@ -18,6 +18,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { toWorld, fromWorld } from '../src/frame.js';
 import { buildCollision, decodeGlbSegments, BAKED_SEGMENTS_PATH } from '../src/collision.js';
+import { buildRoadnet } from '../src/roadnet.js';
 import { inRing } from '../src/street-records.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -238,6 +239,10 @@ class Segs {
 const roads = new Segs(), rails = new Segs();
 for (const r of ground.roads) roads.add(r.pts, r.w / 2, r);
 for (const r of ground.rails) rails.add(r.pts, 0, r);
+// cycle tracks and crosswalks of the road network: nothing stands in them
+const net = readJson('public/data/roadnet.json'), lanes = new Segs();
+for (const b of buildRoadnet(net).bikeways) if (b.kind !== 'connector') lanes.add(Array.from(b.pts), 0.75, 'bike');
+for (const c of buildRoadnet(net).crossings) if (!c.rail) lanes.add([c.a[0], c.a[1], c.b[0], c.b[1]], (c.width ?? 3) / 2, 'crossing');
 const street = (r) => r.k !== 'service', drive = (r) => r.k === 'service';
 const HIGHWAY = /^(motorway|trunk)/;
 const water = ground.areas.water ?? [];
@@ -247,6 +252,8 @@ function trouble(x, z, T) {
   if (roads.near(x, z, street).d < T.road) return 'in a carriageway';
   if (roads.near(x, z, drive).d < T.drive) return 'in a driveway';
   if (rails.near(x, z).d < T.rail) return 'on the tracks';
+  const lane = lanes.near(x, z);
+  if (lane.d < 0.2) return lane.s.tag === 'bike' ? 'in a cycle track' : 'on a crosswalk';
   if (!collision.isFree(x, z, T.wall)) {
     if (water.some((p) => inPoly(p, x, z))) return roads.near(x, z, (r) => (r.l ?? 0) > 0).d < 5 && T.bridge ? null : 'in the river';
     return 'in a building';
@@ -339,7 +346,7 @@ for (const l of lamps) {
 }
 
 // ---- hydrants, signals, bins, benches and the rest ---------------------------------------------------
-const small = { road: 0.35, drive: 0.2, wall: 0.3, rail: 2.2, reach: 4.5, gap: 1.5 };
+const small = { road: 0.35, drive: 0.2, wall: 0.3, rail: 3.2, reach: 4.5, gap: 1.5 };
 const city = (id, src = 0) => pts(id).map((p) => ({ ...p, src }));
 const more = (a, b, r) => [...a, ...without(a, b.map((p) => ({ ...p, src: 2 })), r)];
 const hydrants = clean('hydrants', more([...city('boston-hydrants'), ...city('cambridge-hydrants', 1)], osmOf('fire_hydrant'), 12), { ...small, gap: 4 });
@@ -365,7 +372,6 @@ function signKind(code) {
   if (/^R10-15/.test(code)) return 'turn-yield';
   if (/^R10-11/.test(code)) return 'no-turn-on-red';
   if (/^MP/.test(code)) return 'parking';
-  if (/^MS-6/.test(code)) return 'pay-here';
   if (/^(M\d|MA-M)/.test(code)) return 'route';
   for (const [re, k] of SIGN_RULES) if (k && re.test(code)) return k;
   return 'plain';
@@ -381,7 +387,7 @@ for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
   if (COMPASS.includes(dir)) p.dirs.push(COMPASS.indexOf(dir));
   p.plates.push([SIGN_KINDS.indexOf(k), W, H]);
 }
-const signs = clean('signs', posts.filter((p) => p.plates.length), { road: 0.25, drive: 0.1, wall: 0.12, rail: 1.9, reach: 4.5, gap: 0.4 });
+const signs = clean('signs', posts.filter((p) => p.plates.length), { road: 0.25, drive: 0.1, wall: 0.12, rail: 3.2, reach: 4.5, gap: 0.4 });
 for (const s of signs) {
   // the compass direction is the way the plate looks: to rotation.y of +z (south) = 180 - bearing
   const c = {}; for (const d of s.dirs) c[d] = (c[d] ?? 0) + 1;
