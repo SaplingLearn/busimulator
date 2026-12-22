@@ -8,7 +8,7 @@ import { ivyPatch, leaf, shrubBody, shrubLeaves, tuft } from '../plants.mjs';
 
 export const id = 'front_gardens';
 export const order = 24;
-export const budget = 6000;
+export const budget = 6200;
 export const materials = {
   front_gardens_ivy: { color: 0x3d5a31, kind: 'leaf', vary: 0.12 },
   front_gardens_ivy2: { color: 0x55753c, kind: 'leaf', vary: 0.12 },
@@ -41,7 +41,7 @@ export function gardens(S) {
       const c = b.cols[i], room = c.d1 - b.d0 - EDGE.w, q = S.rand('garden', c.x, c.z, 'shrub'); if (q > (kind === 'ivy' ? 0.3 : b.row ? 0.66 : 0.4)) continue;
       const rad = 0.28 + 0.24 * S.rand('garden', c.x, c.z, 'r'), back = b.d0 + EDGE.w + (hedge ? 0.75 : 0) + rad * 1.05, end = c.d1 - rad * 1.05; if (end < back || room < 0.7) continue;
       // most against the house, some to the front
-      const [x, z] = at(i, q < 0.18 ? back : end - 0.25 * S.rand('garden', c.x, c.z, 'd') * (end - back)); if (F.blocked(x, z, rad * 0.8) || !S.free(x, z, 0.3)) continue;
+      const [x, z] = at(i, q < 0.18 ? back : end - 0.25 * S.rand('garden', c.x, c.z, 'd') * (end - back)); if (F.blocked(x, z, rad * 0.8) || !S.free(x, z, 0.3) || [0, 1, 2, 3, 4, 5, 6, 7].some((e) => S.buildingAt(x + rad * 1.15 * Math.cos(e * 0.785), z + rad * 1.15 * Math.sin(e * 0.785)))) continue;
       shrubs.push({ x, z, r: rad, h: rad * (1.25 + 0.7 * S.rand('garden', c.x, c.z, 'h')), v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4 });
     }
     return { ...b, kind, hedge, shrubs, edged: b.row || kind === 'mulch' };
@@ -109,7 +109,9 @@ function wall(q, mat, A, B, y0, y1) { if (Math.hypot(A[0] - B[0], A[1] - B[1]) >
 function line(b, long, fn) { const c = b.cols; let i = 0; while (i < c.length - 1) { let j = i + 1; while (j < c.length - 1 && j - i < long && c[j + 1].nx * c[i].nx + c[j + 1].nz * c[i].nz > 0.9995) j++; fn(i, j); i = j; } }
 
 const LONG = [0.75, 0.95, 1.15, 1.4];
-export function build(S, out) {
+export function build(S, B) {
+  // nothing pokes through a wall
+  const out = { stand: (x, z, h, fn, o) => { for (let k = 0; k < 6; k++) if (S.buildingAt(x + 0.2 * Math.cos(k * 1.05), z + 0.2 * Math.sin(k * 1.05))) return; B.stand(x, z, h, fn, o); } };
   for (const b of gardens(S)) {
     const R = (x, z, w) => S.rand(id, x, z, w), y = FILL[b.kind];
     if (b.edged) line(b, 1e9, (i, j) => { // single stones, each a little out of line
@@ -125,7 +127,7 @@ export function build(S, out) {
     const front = b.d0 + (b.edged ? EDGE.w : 0);
     if (b.kind !== 'mulch') for (let i = 0; i < b.cols.length - 1; i++) {
       const c = b.cols[i], back = Math.min(c.d1, b.cols[i + 1].d1), sx = c.nz * FRONT.step, sz = -c.nx * FRONT.step;
-      const spots = b.kind === 'ivy' ? (b.row ? [0.12, 0.45, 0.95, 1.7, 2.8, 4.4] : [0.12, 0.5, 1.2, 2.6]) : b.row ? [0.03, 0.05, 0.12, 0.3, 0.9] : [0.04, 0.08, 0.3];
+      const spots = b.kind === 'ivy' ? (b.row ? [0.12, 0.45, 0.95, 1.7, 2.8, 4.4] : [0.12, 0.6, 1.6]) : b.row ? [0.03, 0.06, 0.14, 0.4, 0.95, 1.7, 2.7] : [0.05, 0.12];
       for (let k = 0; k < spots.length; k++) {
         const d = front + spots[k] * (0.85 + 0.3 * R(c.x, c.z, k)), t = R(c.z, c.x, k); if (d > back - 0.36) break;
         const x = c.x + c.nx * d + sx * t, z = c.z + c.nz * d + sz * t, v = Math.floor(R(x, z, 'v') * 5); if (S.buildingAt(x + c.nx * 0.3, z + c.nz * 0.3)) break; const h = Math.floor(R(x, z, 'h') * 12) * Math.PI / 6;
@@ -141,13 +143,13 @@ export function build(S, out) {
       const x = c.x + c.nx * d, z = c.z + c.nz * d, q = R(x, z, 'bark');
       out.stand(x, z, Math.floor(q * 9) * 0.7, (o) => { for (let e = 0; e < 3; e++) leaf(o, e & 1 ? 'timber_dark' : 'front_gardens_stone_old', [0.13 * Math.cos(e * 1.9 + k), 0.008, 0.11 * Math.sin(e * 1.9 + k)], [0.2 * (e - 1.5), 1, 0.3], 0.06 + 0.01 * e, e * 1.3, 0.35); if (q > 0.8) ivyPatch(o, SPRIGS, 2, 0.5); }, { y });
     }
-    for (const s of b.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, SPRIGS, s.r, s.h, s.v), { y: y - 0.02 });
+    for (const s of b.shrubs) B.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, SPRIGS, s.r, s.h, s.v, b.row ? 44 : 30), { y: y - 0.02 });
   }
   for (const a of gardens(S).areas) if (S.zone(a.x, a.z) !== 'far') {
     const nx = Math.max(1, Math.floor(a.w / 1)), nz = Math.max(1, Math.floor(a.d / 0.9)), C = Math.cos(a.h), N = Math.sin(a.h);
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
       const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * (a.w - 0.5), v = ((k + 0.5) / nz - 0.5) * (a.d - 0.5), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
-      if (S.buildingAt(x, z)) continue;
+      if (S.buildingAt(x, z) || S.buildingAt(x + N * 0.3, z + C * 0.3) || S.buildingAt(x - N * 0.3, z - C * 0.3)) continue;
       if (a.kind === 'ivy') out.stand(x, z, Math.floor(q * 12) * Math.PI / 6, (o) => ivyPatch(o, IVY, Math.floor(q * 5), 1.35), { y: 0.085 });
       else if (q < 0.4) out.stand(x, z, Math.floor(q * 30) * 0.8, (o) => { shrubBody(o, 'front_gardens_shrub', 0.24, 0.3, i & 3); shrubLeaves(o, SPRIGS, 0.24, 0.3, i & 3, 22, 0.09); }, { y: 0.085 });
     }

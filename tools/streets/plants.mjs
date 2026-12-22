@@ -6,7 +6,7 @@
 // from a fixed row of numbers, never from chance at run time.
 import { rand } from './site.mjs';
 
-const TAU = Math.PI * 2, r3 = (v) => Math.round(v * 500) / 500;
+const TAU = Math.PI * 2, r3 = (v) => Math.round(v * 1000) / 1000;
 /** One leaf: a rhomb round p, looking along n = [x, y, z], `long` metres long, its tip turned by `spin` [2]. */
 export function leaf(o, mat, p, n, long, spin, wide = 0.62) {
   const L = Math.hypot(...n), N = [n[0] / L, n[1] / L, n[2] / L];
@@ -50,6 +50,6 @@ export function shrubLeaves(o, mats, r, h, v = 0, n = 44, size = 0.13) {
 }
 /** One fallen leaf of a round tree: lies nearly flat, at height y [2]. k: one of 16 ways it can lie. */
 export function fallen(o, mat, x, z, k, size, y = 0.006, wide = 0.7) {
-  const a = (k % 8) * TAU / 8 + 0.2, t = k >= 8 ? 0.34 : 0.21, b = a * 3.1;
+  const a = (k % 8) * TAU / 8 + 0.2, t = k >= 8 ? 0.36 : 0.27, b = a * 3.1;
   o.put([r3(x), y + size * t * 0.35, r3(z)], null, () => leaf(o, mat, [0, 0, 0], [Math.cos(b) * t, 1, Math.sin(b) * t], size, a, wide));
 }

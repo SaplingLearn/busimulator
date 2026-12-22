@@ -7,7 +7,7 @@ import { rand } from '../site.mjs';
 
 export const id = 'hedges';
 export const order = 25;
-export const budget = 3600;
+export const budget = 4000;
 export const materials = {
   hedges_yew: { color: 0x2f4530, kind: 'leaf', vary: 0.1 },
   hedges_yew2: { color: 0x547050, kind: 'leaf', vary: 0.12 },
@@ -55,10 +55,10 @@ export function build(S, out) {
       const u = -p.L / 2 + (k + 0.5) * w, v = Math.floor(S.rand(id, p.x + k, p.z) * 4), top = p.top;
       out.stand(p.x + u * C, p.z - u * N, p.h, (o) => {
         const r = (i, q) => rand(id, v, i, q), W = w * 0.5;
-        for (let i = 0; i < 40; i++) {
-          const x = (((i * 0.618) % 1) * 2 - 1) * W, m = mats[r(i, 'm') > 0.55 ? 1 : 0], spin = r(i, 's') * 6.28, size = 0.075 + 0.045 * r(i, 'l'), tx = 0.9 * (r(i, 'x') - 0.5), ty = 0.9 * (r(i, 'y') - 0.35);
-          if (i < 20) { const y = 0.1 + (top - 0.12) * Math.pow(r(i, 'h'), 0.75); leaf(o, m, [x, y, -WIDE / 2 - 0.03 + (y < 0.3 ? 0.03 : 0)], [tx, ty, -1], size, spin); } // the face to the walk
-          else if (i < 34) leaf(o, m, [x, top + 0.03, (r(i, 'z') - 0.5) * WIDE * 0.86], [tx, 1, ty], size, spin);
+        for (let i = 0; i < 58; i++) {
+          const x = (((i * 0.618) % 1) * 2 - 1) * W, m = mats[r(i, 'm') > 0.68 ? 1 : 0], spin = r(i, 's') * 6.28, size = 0.07 + 0.045 * r(i, 'l'), tx = 0.9 * (r(i, 'x') - 0.5), ty = 0.9 * (r(i, 'y') - 0.35);
+          if (i < 34) { const y = 0.1 + (top - 0.12) * Math.pow(r(i, 'h'), 0.75); leaf(o, m, [x, y, -WIDE / 2 - 0.03 + (y < 0.3 ? 0.03 : 0)], [tx, ty, -1], size, spin); } // the face to the walk
+          else if (i < 52) leaf(o, m, [x, top + 0.03, (r(i, 'z') - 0.5) * WIDE * 0.86], [tx, 1, ty], size, spin);
           else leaf(o, m, [x, 0.25 + (top - 0.3) * r(i, 'h'), WIDE / 2 + 0.02], [tx, ty, 1], size, spin);
         }
         for (let i = 0; i < 3; i++) { const x = (i - 1) * W * 0.6 + 0.1 * r(i, 't'); o.quad('timber_dark', [x, 0, -WIDE / 2 * 0.9], [x + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012 + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012, 0, -WIDE / 2 * 0.9]); }

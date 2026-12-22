@@ -187,6 +187,7 @@ const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
+if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture, ...(planting ? { planting } : {}) };

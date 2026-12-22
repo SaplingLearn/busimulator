@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
 
+/** 0..1, the same for the same place: how light the plants are there, so that no lawn and no hedge is one flat tone. */
+const patchy = (x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return q - Math.floor(q); };
 export const PLANTING = { far: 320 }; // m: a hedge is two pixels high there
 const KIND = 'planting';
 
@@ -24,7 +26,7 @@ export function parsePlanting(bytes, far = PLANTING.far) {
         const o = k * 12 + v * 3;
         P[o] = dv.getUint16(p + v * 6, true) * H.unit - H.pad + i * H.cell; P[o + 1] = dv.getInt16(p + v * 6 + 2, true) * H.unit; P[o + 2] = dv.getUint16(p + v * 6 + 4, true) * H.unit - H.pad + j * H.cell;
         for (let e = 0; e < 3; e++) N[o + e] = dv.getInt8(a + e) / 127;
-        C[o] = c.r; C[o + 1] = c.g; C[o + 2] = c.b;
+        const t = 0.88 + 0.24 * patchy(Math.round(P[o] * 4), Math.round(P[o + 2] * 4)); C[o] = c.r * t; C[o + 1] = c.g * t; C[o + 2] = c.b * t;
       }
       const b = k * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6);
     }
@@ -35,17 +37,17 @@ export function parsePlanting(bytes, far = PLANTING.far) {
   });
 }
 
-export async function createPlanting(ctx) {
+export async function createPlanting(ctx, file = 'planting-far.bin') {
   let parts = null;
   try {
-    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/planting-far.bin`);
+    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/${file}`);
     if (res.ok) {
       let b = new Uint8Array(await res.arrayBuffer());
       if (b[0] === 0x1f && b[1] === 0x8b) b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
       parts = parsePlanting(b); // a dev server answers a missing file with index.html: no 'PLN1'
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
-  if (!parts?.length) { console.info('[planting] no public/models/planting-far.bin: npm run streets'); return null; }
+  if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }
   const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true }), 'planting');
   batch.castShadow = false; batch.receiveShadow = true;
   ctx.scene.add(batch);

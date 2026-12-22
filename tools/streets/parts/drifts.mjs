@@ -16,9 +16,9 @@ const own = (m) => m.replace('leaves_', 'drifts_');
 /** One drift along x, `long` metres, against something at z = 0 on its +z side. */
 function drift(o, mats, size, wide, v, long, n) {
   for (let i = 0; i < n; i++) {
-    const q = (w) => rand('drift', v, i, w), x = ((i + q('x')) / n - 0.5) * long, e = 1 - Math.abs(2 * x / long), z = -0.03 - 0.15 * q('z') * q('z2') - 0.05 * e, up = z > -0.07 ? 0.012 * (1 + e) : 0;
+    const q = (w) => rand('drift', v, i, w), x = ((i + q('x')) / n - 0.5) * long, e = 1 - Math.abs(2 * x / long), z = -0.03 - 0.24 * q('z') * q('z2') - 0.05 * e, up = z > -0.07 ? 0.012 * (1 + e) : 0;
     if (i % 5 === 4) { const s = 0.012 + 0.014 * q('s'), y = 0.55 * s; o.quad('drifts_grit', [x - s, 0, z + s], [x + s * 0.8, 0, z + s], [x + s * 0.6, y, z - s * 0.4], [x - s * 0.7, y, z - s * 0.3]); o.quad('drifts_grit', [x - s * 0.7, y, z - s * 0.3], [x + s * 0.6, y, z - s * 0.4], [x + s, 0, z - s], [x - s, 0, z - s]); continue; }
-    fallen(o, own(mats[Math.floor(q('m') * mats.length)]), Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.floor(q('k') * 16), Math.max(0.035, size) * (0.8 + 0.4 * q('l')), 0.006 + up, wide);
+    fallen(o, own(mats[Math.floor(q('m') * mats.length)]), Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.floor(q('k') * 16), Math.max(0.035, size) * (0.8 + 0.4 * q('l')), 0.005 + (i % 7) * 0.0017 + up, wide);
   }
 }
 export function build(S, out) {
@@ -33,12 +33,12 @@ export function build(S, out) {
   // against the kerb, on the road's side
   for (const kerb of S.kerbs) {
     if (kerb.layer !== 0 || kerb.length < 8 || kerb.kind !== 'street' || kerb.cls.startsWith('trunk') || kerb.cls.startsWith('motorway')) continue;
-    S.along(kerb, kerb.main ? 3.2 : 2.4, ({ x, z, nx, nz, h, gap }) => {
+    S.along(kerb, kerb.main ? 2.8 : 2, ({ x, z, nx, nz, h, gap }) => {
       if (gap) return; const t = nearest(x, z), q = S.rand(id, x, z, 'k');
-      if (q > (t ? (t[1] < 5 ? 0.75 : 0.5) : 0.12) * (kerb.avenue ? 0.7 : 1)) return;
+      if (q > (t ? (t[1] < 5 ? 0.85 : 0.45) : 0.08) * (kerb.avenue ? 0.7 : 1)) return;
       const a = x - nx * 0.02, b = z - nz * 0.02; if (S.surface(a - nx * 0.2, b - nz * 0.2) !== 'carriageway' || S.slope(a - nx * 0.1, b - nz * 0.1) || S.zone(x, z) === 'far') return;
       if (S.y(a - nx * 0.1, b - nz * 0.1) > -0.1) return;
-      out.stand(a - nx * 0.1, b - nz * 0.1, h, (o) => o.put([0, 0, 0.1], null, () => { const L = t?.[0] ?? [0.07, 0.65, ['leaves_brown', 'leaves_dark', 'leaves_tan']]; drift(o, L[2], L[0], L[1], Math.floor(q * 41) % 6, [0.8, 1.3, 1.9][Math.floor(q * 23) % 3], t ? 13 : 7); }));
+      out.stand(a - nx * 0.1, b - nz * 0.1, h, (o) => o.put([0, 0, 0.1], null, () => { const L = t?.[0] ?? [0.07, 0.65, ['leaves_brown', 'leaves_dark', 'leaves_tan']]; drift(o, L[2], L[0], L[1], Math.floor(q * 41) % 6, [0.8, 1.3, 1.9][Math.floor(q * 23) % 3], t ? 14 : 6); }));
     }, 1);
   }
   // at the foot of the garden edging, and where it meets the walk to a door

@@ -39,6 +39,6 @@ export function build(S, out) {
       if (Math.abs(S.y(x, z) - y0) > 0.002 || S.slope(x, z) || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
       list.push([x - t.x, z - t.z, Math.floor(r(k, 't') * 16), Math.round((0.75 + 0.5 * r(k, 's')) * 5) / 5 * size, mats[Math.floor(r(k, 'm') ** 1.4 * mats.length)]]);
     }
-    if (list.length) out.stand(t.x, t.z, 0, (o) => { for (const [x, z, k, s, m] of list) fallen(o, m, x, z, k, s, 0.006, wide); });
+    if (list.length) out.stand(t.x, t.z, 0, (o) => { list.forEach(([x, z, k, s, m], e) => fallen(o, m, x, z, k, s, 0.005 + (e % 9) * 0.0012, wide)); });
   });
 }

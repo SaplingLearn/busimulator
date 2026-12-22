@@ -27,7 +27,7 @@ export function build(S, out) {
       const edge = (t) => { const x = ax + ux * t, z = az + uz * t; for (let d = -0.4; d <= 2.6; d += 0.2) if (S.surface(x + nx * (d + 0.12), z + nz * (d + 0.12)) === 'grass') { if (!PAVED.has(S.surface(x + nx * (d - 0.2), z + nz * (d - 0.2)))) return null; return d; } return null; };
       for (let t = 0.6; t < L - 0.4; t += 1.2) {
         const px = ax + ux * t, pz = az + uz * t, zone = S.zone(px, pz); if (zone === 'far') continue;
-        const q = S.rand(id, px, pz), busy = zone === 'path' ? 0.55 : 1; if (q > 0.85 * busy) continue;
+        const q = S.rand(id, px, pz), busy = zone === 'path' ? 0.4 : 1; if (q > 0.85 * busy) continue;
         const d = edge(t); if (d === null) continue;
         const x = px + nx * d, z = pz + nz * d; if (S.y(x + nx * 0.3, z + nz * 0.3) !== 0 || S.y(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
         const e2 = edge(Math.min(L, t + 0.6)), e0 = edge(Math.max(0, t - 0.6)); if (e2 === null || e0 === null || Math.abs(e2 - d) > 0.25 || Math.abs(e0 - d) > 0.25) continue;
@@ -35,7 +35,7 @@ export function build(S, out) {
           const v = Math.floor(q * 40) % 4, W = [0.42, 0.3, 0.5, 0.24][v], w = [0.5, 0.42, 0.56, 0.46][v], s = v & 1 ? -1 : 1, P = (k, y) => [[-w, -0.03], [w, -0.03], [w * 0.75, W * 0.6 * k], [w * 0.2 * s, W * k], [-w * 0.6, W * 0.75 * k]].map(([a, b]) => [a * (k < 1 ? 0.72 : 1), y, b]).reverse();
           o.poly('lawn_edges_thin', P(1, LAY.sheet)); o.poly('lawn_edges_soil', P(0.55, LAY.ring));
         });
-        for (let k = 0; k < (q > 0.5 * busy ? 3 : 2); k++) {
+        for (let k = 0; k < 2; k++) {
           const a = S.rand(id, x, z, k), b = S.rand(id, z, x, k), tx = x + ux * (a - 0.5) * 1.1 + nx * (0.03 + 0.16 * b), tz = z + uz * (a - 0.5) * 1.1 + nz * (0.03 + 0.16 * b);
           out.stand(tx, tz, Math.floor(b * 12) * Math.PI / 6 * sign, (o) => tuft(o, BLADES, Math.floor(a * 5), k ? 0.07 : 0.1, 0.07));
         }
