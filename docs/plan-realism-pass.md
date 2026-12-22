@@ -43,6 +43,32 @@ previous pass: its rules on windows, paint and light still hold where this file 
   40,000 close triangles, and prefer street fronts, the ground floor and the first floor, then upper
   floors, then sides. Nothing on party walls or yards nobody can reach.
 
+## Definition of done, for every building
+
+The pass is finished when each of the 452 buildings meets this bar, not when the average does. Score
+each point 0 (missing or looks like a model), 1 (there, but thin) or 2 (convincing from 1.5 m). A
+building is done with no 0, at most two 1s, and no open defect. A point that does not exist on a
+building (no entrance on a reachable side, say) counts 2, with the reason.
+
+1. **Windows.** On every front a player can reach: reveal, frame, sash or mullions of the right kind,
+   sill with a slope and drip, a head that suits the wall. Full effort to the second storey, cheaper
+   versions above, none left as bare paint.
+2. **Entrances.** Every door: leaf with panels or glazing, frame, threshold, handle and hinges, what
+   stands over it (transom, hood, canopy), a light, and steps and rails with their real parts.
+3. **Wall.** The right masonry or panel at real size, base course or water table, corners, string
+   courses, movement or panel joints, and weathering where water runs.
+4. **Top.** Cornice, parapet or eave with a real profile, coping joints, flashing, and gutters and
+   downspouts where the type has them.
+5. **Services.** What a building of that type carries where it would carry it: vents, meters,
+   intercom, lamps, hose bib, sprinkler connection, conduit, louvres. A few, well placed.
+6. **Sides, rear and roof.** Whatever can be seen from a walk, an alley, the river path or the top
+   view is finished to its distance, not blank.
+7. **Itself.** A named or surveyed building shows its own known features. Two neighbours of one type
+   differ as real neighbours do.
+8. **Night.** At 21:00 lit panes sit in their frames, rooms have depth, entrance lamps are lit.
+
+Reviewers write their scores to one JSON file an area, with a line for every building.
+
 ## Where the code goes
 
 - `tools/closeup/<area>.py`: each area's own module (see `tools/closeup/__init__.py`: `G`, `PLAIN`,
