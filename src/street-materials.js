@@ -54,7 +54,7 @@ export const STREET_MATERIALS = {
   granite_dark: { color: 0x8f918f, kind: 'stone', vary: 0.08 },
   concrete: { color: 0xc9c5bb, kind: 'concrete', vary: 0.06 },
   grout: { color: 0xa9a59b, kind: 'concrete', vary: 0.06 },
-  asphalt_patch: { color: 0x7c818b, kind: 'concrete', vary: 0.08 },
+  asphalt_patch: { color: 0x727377, kind: 'concrete', vary: 0.08 },
   brick: { color: 0xa04c37, kind: 'brick', vary: 0.1 },
   soil: { color: 0x5b4a3a, kind: 'soil', vary: 0.1 },
   mulch: { color: 0x4a3b2e, kind: 'soil', vary: 0.12 },

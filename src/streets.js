@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
+import { lookUniforms } from './look.js';
+import { KERB_PARS, closeSurface } from './street-surface.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREETS = {
@@ -23,7 +25,7 @@ const KIND = 'street-close';
 // --------------------------------------------------------------------------------------------
 
 /**
- * The material of every piece. Crew `look` gives it the street shader (src/street-surface.js). A vertex has
+ * The material of every piece: what each kind is made of is in closeSurface(), src/street-surface.js. A vertex has
  *   color        the material's flat colour times the item's own tone
  *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
  *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
@@ -34,13 +36,17 @@ export function streetMaterial() {
   m.name = 'street';
   // sign sheeting shows 0.3 of its own colour after dark, as src/street-signs.js SIGN_SHINE does for the far shapes
   const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1);
+  const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`streets: ${at} is gone from three.js`); return src.replace(at, () => text); };
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, lookUniforms);
     sh.uniforms.uStreetNight = streetNight;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying float vSheeting;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSheeting = abs(streetKind.x - ${sheeting}) < 0.5 ? 1.0 : 0.0;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uStreetNight;\nvarying float vSheeting;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vSheeting * uStreetNight * 0.3 * diffuseColor.rgb;');
+    sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;'),
+      '#include <begin_vertex>', '#include <begin_vertex>\n  vUvS = uv; vKind = vec2(streetKind.x, streetKind.y / 255.0);');
+    let f = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nuniform float uStreetNight;\nvarying vec2 vUvS;\nflat varying vec2 vKind;\n${KERB_PARS}`);
+    f = put(f, '#include <color_fragment>', closeSurface(STREET_KINDS));
+    sh.fragmentShader = put(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  if (abs(vKind.x - ${sheeting}) < 0.5) totalEmissiveRadiance += uStreetNight * 0.3 * diffuseColor.rgb;`);
   };
+  m.customProgramCacheKey = () => 'street-close';
   return m;
 }
 

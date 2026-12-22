@@ -635,7 +635,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampDirs, banners, group,
+    lamps, lampDirs, banners, group, footprints,
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

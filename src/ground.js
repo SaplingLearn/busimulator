@@ -32,15 +32,19 @@
 // geometry per cell in a ChunkedBatch, one draw call), triangles emitted bottom layer first, no depth
 // writes. So the layers are painted in order and can never z-fight. There are two levels, the sidewalk
 // at y = 0 and the carriageways at ROAD_Y (src/surface.js says which is which), and the step between
-// them hides and is hidden like a real one. In drawing order:
+// them hides and is hidden like a real one.
 //
-//   -10    ground-flat   the sidewalk level: everything but the lowered carriageways
-//   -9.5                 markings at that level (src/markings.js)
-//   -9     ground-depth  the plane y = 0 into the depth buffer, then the OPENINGS: over a carriageway
+// Each pixel is shaded ONCE: everything flat is drawn TOP FIRST (chunkFlat turns the bottom-to-top order
+// of its triangles round) and marks the stencil, and what lies below is left out where it is marked
+// (groundMaterial in src/street-surface.js). In drawing order:
+//
+//   -11    ground-depth  the plane y = 0 into the depth buffer, then the OPENINGS: over a carriageway
 //                        the depth goes back to the far plane; what lies over the road again (a raised
-//                        path, a platform) closes it. One mesh, in triangle order, always drawn
-//   -8.9   ground-road   the carriageways at ROAD_Y: seen only through the openings
-//   -8.85                markings on the road
+//                        path, a platform) closes it. One mesh, bottom to top, always drawn
+//   -10.8                markings on the road (src/markings.js): seen only through the openings
+//   -10.7  ground-road   the carriageways at ROAD_Y: the same
+//   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
+//   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
 //   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer
 //   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
@@ -52,25 +56,26 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
+import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
-  base: 0xd8d2c4, // everything that is not something else: pale warm pavement / earth
+  base: 0xcdc7b8, // everything that is not something else: pale warm pavement / earth
   grass: 0xb4d99a,
   wood: 0x9fcf94,
   pitch: 0xa3d6a8,
   water: 0x9fcfe8,
   parking: 0xc6c5c8,
-  plaza: 0xf0e4cd,
-  sidewalk: 0xebe6db, // the ribbon under streets
-  path: 0xebe6db, // mapped footways and paths: the same paving as the ribbon, so that they merge
+  plaza: 0xddd2bd,
+  sidewalk: 0xd6d1c6, // the ribbon under streets
+  path: 0xd6d1c6, // mapped footways and paths: the same paving as the ribbon, so that they merge
   cycleway: 0xe3d9c2,
   steps: 0xd9cdb8,
-  road: 0x9aa0ad,
+  road: 0x8c8d91,
   laneEdge: 0xc4c1b8,
-  roadService: 0xb1b5bd, // driveways, alleys, parking aisles
+  roadService: 0x9b9b9a, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
@@ -107,6 +112,13 @@ const ROAD_RANK = {
 
 // ---------------------------------------------------------------------------------------------
 // flat geometry builder: indexed triangles with a colour per vertex, all facing up
+//
+// For the shader each vertex also says what it is made of and where on it one stands (EXT numbers, the
+// attribute `ground` of src/street-surface.js): kind of surface + where a lane begins (a share of its width);
+// half width of the ribbon + 64 x width of a lane in decimetres (0: no lanes); metres along; metres
+// across, to the left. The kind comes with the colour (`c.kind`); a colour without one stays plain.
+
+const EXT = 4, CAMPUS_AXIS = [0.98795, 0.15689]; // along Commonwealth Avenue at Marsh Plaza
 
 export class FlatBuilder {
   constructor() {
@@ -114,6 +126,10 @@ export class FlatBuilder {
     this.col = [];
     this.idx = [];
     this._c = new THREE.Color();
+    this.ext = [];
+    this.frame = null;   // [ux, uz]: the way the pieces that follow lie; null: the campus's own
+    this.at = null;      // [along, across, half width] of the next vertex
+    this.lane = null;    // { w, at }: lanes of the ribbon that follows, `at` the middle of one, metres to the left
   }
 
   /** hex (sRGB) -> [r,g,b] in the linear working space vertex colours are read in */
@@ -125,6 +141,9 @@ export class FlatBuilder {
   vert(x, y, z, c) {
     this.pos.push(x, y, z);
     this.col.push(c[0], c[1], c[2]);
+    const a = this.at, l = this.lane, kind = c.kind ?? 0;
+    if (a) this.ext.push(kind + (l ? 0.95 * mod(l.at / l.w + 0.5, 1) : 0), Math.min(63, a[2]) + (l ? 64 * Math.round(l.w * 10) : 0), a[0], a[1]);
+    else { const [ux, uz] = this.frame ?? CAMPUS_AXIS; this.ext.push(kind, 0, x * ux + z * uz, x * uz - z * ux); }
     return this.pos.length / 3 - 1;
   }
 
@@ -158,18 +177,28 @@ export class FlatBuilder {
     // triangulateShape drops a repeated closing point from the arrays it is given, so the
     // indices it returns are into contour followed by the holes, as they are afterwards
     const faces = THREE.ShapeUtils.triangulateShape(contour, holes);
-    const base = this.pos.length / 3;
+    const base = this.pos.length / 3, frame = this.frame;
+    if (!frame) { // paved along its longest side
+      let best = 0;
+      contour.forEach((v, i) => { const q = contour[(i + 1) % contour.length], L = v.distanceTo(q); if (L > best) { best = L; this.frame = [(q.x - v.x) / L, (q.y - v.y) / L]; } });
+    }
     for (const v of contour) this.vert(v.x, y, v.y, c);
     for (const h of holes) for (const v of h) this.vert(v.x, y, v.y, c);
     for (const f of faces) this.tri(base + f[0], base + f[1], base + f[2]);
+    this.frame = frame;
   }
 
-  disc(x, z, r, y, c, sides = 10) {
-    const centre = this.vert(x, y, z, c);
+  /** end: { u: [ux, uz], along, half } of the ribbon it rounds off, whose metres go on across it. */
+  disc(x, z, r, y, c, sides = 10, end = null) {
+    const vert = (px, pz) => {
+      if (end) { const ax = px - x, az = pz - z; this.at = [end.along + ax * end.u[0] + az * end.u[1], ax * end.u[1] - az * end.u[0], end.half]; }
+      const v = this.vert(px, y, pz, c); this.at = null; return v;
+    };
+    const centre = vert(x, z);
     const first = this.pos.length / 3;
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2;
-      this.vert(x + Math.cos(a) * r, y, z + Math.sin(a) * r, c);
+      vert(x + Math.cos(a) * r, z + Math.sin(a) * r);
     }
     for (let i = 0; i < sides; i++) this.tri(centre, first + i, first + ((i + 1) % sides));
   }
@@ -193,10 +222,14 @@ export class FlatBuilder {
       else { dx[i] = 1; dz[i] = 0; }
     }
     // left of travel on the map (north up, +z south): direction east -> left is north (-z)
+    const run = new Float64Array(n), half = Math.max(hl, hr);
+    for (let i = 1; i < n; i++) run[i] = run[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+    const put = (x, z, along, across) => { this.at = [along, across, half]; const v = this.vert(x, y, z, c); this.at = null; return v; };
     const edge = (i, nx, nz, s) => [
-      this.vert(pts[i * 2] + nx * hl * s, y, pts[i * 2 + 1] + nz * hl * s, c),
-      this.vert(pts[i * 2] - nx * hr * s, y, pts[i * 2 + 1] - nz * hr * s, c),
+      put(pts[i * 2] + nx * hl * s, pts[i * 2 + 1] + nz * hl * s, run[i], hl),
+      put(pts[i * 2] - nx * hr * s, pts[i * 2 + 1] - nz * hr * s, run[i], -hr),
     ];
+    const end = (i) => { const k = Math.min(i, n - 2); return { u: [dx[k], dz[k]], along: run[i], half }; };
     let prev = edge(0, dz[0], -dx[0], 1);
     for (let i = 1; i < n; i++) {
       const n0x = dz[i - 1], n0z = -dx[i - 1];
@@ -218,7 +251,7 @@ export class FlatBuilder {
       } else {
         const e = edge(i, n0x, n0z, 1);
         this.quad(prev[0], e[0], e[1], prev[1]);
-        this.disc(pts[i * 2], pts[i * 2 + 1], Math.min(hl, hr), y, c, sides);
+        this.disc(pts[i * 2], pts[i * 2 + 1], Math.min(hl, hr), y, c, sides, end(i));
         prev = edge(i, n1x, n1z, 1);
       }
     }
@@ -227,7 +260,7 @@ export class FlatBuilder {
       for (const i of [0, n - 1]) {
         const key = pts[i * 2] + ',' + pts[i * 2 + 1];
         const have = caps.get(key);
-        if (!have || have.r < r) caps.set(key, { x: pts[i * 2], z: pts[i * 2 + 1], r });
+        if (!have || have.r < r) caps.set(key, { x: pts[i * 2], z: pts[i * 2 + 1], r, end: end(i) });
       }
     }
   }
@@ -239,7 +272,7 @@ export class FlatBuilder {
         if (done.get(key) >= cap.r) continue;
         done.set(key, cap.r);
       }
-      this.disc(cap.x, cap.z, cap.r, y, c, sides);
+      this.disc(cap.x, cap.z, cap.r, y, c, sides, cap.end);
     }
     caps.clear();
   }
@@ -265,6 +298,7 @@ export class FlatBuilder {
         if (start >= Math.min(b, end)) break;
         const ds = Math.max(start, a) - a, de = Math.min(start + on, b, end) - a;
         if (de - ds < 0.05) continue;
+        this.frame = [ux, uz];
         const ax = x0 + ux * ds, az = z0 + uz * ds, bx = x0 + ux * de, bz = z0 + uz * de;
         this.quad(
           this.vert(ax + nx, y, az + nz, c), this.vert(bx + nx, y, bz + nz, c),
@@ -273,6 +307,7 @@ export class FlatBuilder {
       }
       a = b;
     }
+    this.frame = null;
   }
 
   geometry() {
@@ -280,6 +315,7 @@ export class FlatBuilder {
     const count = this.pos.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('ground', new THREE.Float32BufferAttribute(this.ext, EXT));
     const normals = new Float32Array(count * 3);
     for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
@@ -293,14 +329,15 @@ export class FlatBuilder {
 // ---------------------------------------------------------------------------------------------
 // chunking the flat mesh
 //
+// Cells keep the order of the triangles they are given TURNED ROUND, for drawing top first (see the header
+// comment); `chunkFlat(b, bounds, true)` keeps it as it is (the openings).
+//
 // The flat mesh is painted in triangle order without depth writes, so it cannot just be split by
 // triangle centroid: a road triangle in one cell would overlap a grass triangle filed under the
 // next cell, and the order the two cells are drawn in would decide which one shows. Instead every
 // triangle is CLIPPED to the cells it covers, and each cell keeps the original order inside it.
 // The pieces of different cells never overlap on the map, but the layers sit at slightly
-// different heights, so on screen a raised layer of one cell can overlap a lower layer of the
-// next by a pixel or two along their border: the cells are drawn far to near
-// (ChunkedBatch.orderBackToFront, called by culling.js), so the nearer cell wins. Cut points are
+// different heights in two batches only, so the order of the cells does not matter. Cut points are
 // computed from the edge's endpoints in a fixed order, so the pieces on both sides of a cut line
 // share bit-identical vertices (no cracks). Everything outside the map rectangle (the skirt, the
 // river beyond the north edge) goes to one 'outside' chunk.
@@ -308,7 +345,7 @@ export class FlatBuilder {
 const OUTSIDE = -1;
 
 /** Clip the polygon (flat array, STRIDE floats per vertex) to axis value >= v (sign 1) or <= v (sign -1). */
-const STRIDE = 6; // x y z r g b
+const STRIDE = 6 + EXT; // x y z r g b, and `ground`
 function clipPoly(poly, axis, v, sign) {
   const out = [];
   const n = poly.length / STRIDE;
@@ -327,7 +364,7 @@ function clipPoly(poly, axis, v, sign) {
   return out;
 }
 
-export function chunkFlat(b, bounds) {
+export function chunkFlat(b, bounds, bottomFirst = false) {
   const { minX, maxX, minZ, maxZ } = bounds;
   // slab edges: the map edges plus the grid lines inside the map; slab i spans edges[i-1]..edges[i]
   const edges = (lo, hi) => {
@@ -345,27 +382,29 @@ export function chunkFlat(b, bounds) {
   const chunks = new Map();
   const get = (key) => {
     let c = chunks.get(key);
-    if (!c) chunks.set(key, (c = { key, pos: [], col: [], idx: [], shared: new Map(), cut: new Map() }));
+    if (!c) chunks.set(key, (c = { key, pos: [], col: [], ext: [], idx: [], shared: new Map(), cut: new Map() }));
     return c;
   };
-  const P = b.pos, C = b.col;
+  const P = b.pos, C = b.col, X = b.ext;
   const addShared = (c, v) => {
     let i = c.shared.get(v);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
       c.col.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+      c.ext.push(X[v * EXT], X[v * EXT + 1], X[v * EXT + 2], X[v * EXT + 3]);
       c.shared.set(v, i);
     }
     return i;
   };
   const addCut = (c, poly, o) => {
-    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5];
+    const k = poly[o] + ',' + poly[o + 1] + ',' + poly[o + 2] + ',' + poly[o + 3] + ',' + poly[o + 4] + ',' + poly[o + 5] + ',' + poly[o + 6] + ',' + poly[o + 8] + ',' + poly[o + 9];
     let i = c.cut.get(k);
     if (i === undefined) {
       i = c.pos.length / 3;
       c.pos.push(poly[o], poly[o + 1], poly[o + 2]);
       c.col.push(poly[o + 3], poly[o + 4], poly[o + 5]);
+      c.ext.push(poly[o + 6], poly[o + 7], poly[o + 8], poly[o + 9]);
       c.cut.set(k, i);
     }
     return i;
@@ -383,7 +422,7 @@ export function chunkFlat(b, bounds) {
       continue;
     }
     const tri = [];
-    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+    for (const v of [a, bb, cc]) tri.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], C[v * 3], C[v * 3 + 1], C[v * 3 + 2], X[v * EXT], X[v * EXT + 1], X[v * EXT + 2], X[v * EXT + 3]);
     for (let ix = ix0; ix <= ix1; ix++) {
       let px = tri;
       if (ix > 0) px = clipPoly(px, 0, xe[ix - 1], 1);
@@ -411,10 +450,12 @@ export function chunkFlat(b, bounds) {
   const out = [];
   for (const c of chunks.values()) {
     if (c.idx.length === 0) continue;
+    if (!bottomFirst) for (let i = 0, j = c.idx.length - 3, t = c.idx; i < j; i += 3, j -= 3) for (let k = 0; k < 3; k++) { const v = t[i + k]; t[i + k] = t[j + k]; t[j + k] = v; }
     const g = new THREE.BufferGeometry();
     const count = c.pos.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
+    if (!bottomFirst) g.setAttribute('ground', new THREE.Float32BufferAttribute(c.ext, EXT));
     const normals = new Float32Array(count * 3);
     for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
@@ -434,11 +475,12 @@ export function chunkFlat(b, bounds) {
  * The painted ground in three builders: `pave` (the sidewalk level, y = 0), `road` (the lowered
  * carriageways, y = ROAD_Y) and `mask` (the plane y = 0 and the openings in it; red = open).
  */
-export function buildFlat(data, river, surface, omitRails = null) {
+export function buildFlat(data, river, surface, omitRails = null, net = null) {
   const b = new FlatBuilder(), road = new FlatBuilder(), ties = new FlatBuilder();
   const P = PALETTE, O = GROUND_OPTIONS, Y = 0;
   const { minX, maxX, minZ, maxZ } = data.bounds;
-  const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, b.color(v)]));
+  const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Object.assign(b.color(v), { kind: KIND[k] })]));
+  const lanes = lanesOf(net, surface);
 
   // 1. base plane with its skirt
   b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
@@ -535,7 +577,8 @@ export function buildFlat(data, river, surface, omitRails = null) {
         const k = ROAD_RANK[r.k] ?? 2;
         if (k !== rank) { B.flushCaps(caps, y, cur, 10, done); rank = k; }
         cur = r.k === 'service' ? col.roadService : col.road;
-        B.ribbon(way(r), r.w / 2, r.w / 2, y, cur, lowered ? null : caps); // the round ends of streets: step 7
+        B.lane = lowered ? lanes(way(r), r.w / 2) : null;
+        B.ribbon(way(r), r.w / 2, r.w / 2, y, cur, lowered ? null : caps); B.lane = null; // the round ends of streets: step 7
       }
       B.flushCaps(caps, y, cur, 10, done);
     }
@@ -574,7 +617,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
   const poly = (B, q, y, c) => { const v = []; for (let i = 0; i < q.length; i += 2) v.push(B.vert(q[i], y, q[i + 1], c)); for (let k = 1; k + 1 < v.length; k++) B.tri(v[0], v[k], v[k + 1]); };
   const pieces = maskPieces(surface);
   for (const p of pieces) if (p.open && !STREET_RIBBON.has(p.kind)) poly(extra, p.q, ROAD_Y, col.road);
-  for (const B of [road]) { const base = extra.pos.length / 3; for (const v of B.pos) extra.pos.push(v); for (const v of B.col) extra.col.push(v); for (const i of B.idx) extra.idx.push(i + base); }
+  for (const B of [road]) { const base = extra.pos.length / 3; for (const v of B.pos) extra.pos.push(v); for (const v of B.col) extra.col.push(v); for (const v of B.ext) extra.ext.push(v); for (const i of B.idx) extra.idx.push(i + base); }
 
   // what lies wholly under an opening is never seen: ribbons' round ends, footways across a street
   {
@@ -608,6 +651,23 @@ function inRing(r, x, z) {
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
   return inside;
 }
+/** (pts, half) => { w, at } the driving lane at the middle of a carriageway: its width and how far left of the
+ *  ribbon's own middle it runs (the wheel tracks and the paver's seams go by it); null where none is known. */
+function lanesOf(net, surface) {
+  const o = { x: 0, z: 0, heading: 0 };
+  return (pts, half) => {
+    if (!net) return null;
+    const i = 2 * Math.floor(((pts.length >> 1) - 1) / 2), dx = pts[i + 2] - pts[i], dz = pts[i + 3] - pts[i + 1], L = Math.hypot(dx, dz);
+    if (L < 1e-3) return null;
+    const x = (pts[i] + pts[i + 2]) / 2, z = (pts[i + 1] + pts[i + 3]) / 2, hit = net.nearestLane(x, z, {}, (l) => l.kind === 'lane');
+    if (!hit || hit.dist > half) return null;
+    net.sampleLane(hit.lane, hit.s, o);
+    if (Math.abs(-Math.sin(o.heading) * dx - Math.cos(o.heading) * dz) < 0.94 * L) return null;
+    const w = net.lanes[typeof hit.lane === 'number' ? hit.lane : hit.lane.id].width;
+    return { w, at: ((o.x - x) * dz - (o.z - z) * dx) / L };
+  };
+}
+const mod = (a, b) => a - b * Math.floor(a / b);
 const STREET_RIBBON = new Set(['road', 'bed']);
 
 /** The surface's pieces, lowest rank first, without the round ends that lie wholly inside other road. */
@@ -715,6 +775,7 @@ function buildTrees(data) {
  * @param data  parsed ground.json
  * @param river parsed river.json, or null
  * @param options.omitRails (data) => Set of indices into data.rails not to draw here
+ * @param options.net       src/roadnet.js: where the lanes run (wheel tracks); without it the roads have none
  * @param options.surface   src/surface.js createSurface(...); without it one is made from the map alone
  */
 export function buildGround(data, river = null, options = {}) {
@@ -728,19 +789,18 @@ export function buildGround(data, river = null, options = {}) {
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask, ties } = buildFlat(data, river, surface, options.omitRails?.(data) ?? null);
+  const { pave, road, mask, ties } = buildFlat(data, river, surface, options.omitRails?.(data) ?? null, options.net ?? null);
   let drawCalls = 0, triangles = 0; // before clipping: what is drawn when nothing is culled
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
-  const paint = (builder, name, kind, order, material, more = []) => {
-    const batch = new ChunkedBatch([...chunkFlat(builder, data.bounds).map((p) => ({ geometry: p.geometry, kind, cell: p.cell })), ...more], material, name);
+  const paint = (builder, name, kind, order, material, first = []) => {
+    const batch = new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask).map((p) => ({ geometry: p.geometry, kind, cell: p.cell }))], material, name);
     batch.renderOrder = order;
     group.add(batch);
     drawCalls += 1; triangles += builder.idx.length / 3;
     return batch;
   };
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: O.tiesFar })) : [];
-  const flat = paint(pave, 'ground-flat', 'ground', -10, material, tieParts);
+  const flat = paint(pave, 'ground-flat', 'ground', -10.5, groundMaterial('ground', PALETTE.road, false), tieParts);
   triangles += ties.idx.length / 3;
   flat.receiveShadow = true;
   const opening = new THREE.ShaderMaterial({ // see the header comment
@@ -750,8 +810,8 @@ export function buildGround(data, river = null, options = {}) {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
-  paint(mask, 'ground-depth', 'ground', -9, opening);
-  paint(road, 'ground-road', 'ground', -8.9, material).receiveShadow = true;
+  paint(mask, 'ground-depth', 'ground', -11, opening);
+  paint(road, 'ground-road', 'ground', -10.7, groundMaterial('ground-road', PALETTE.road, true)).receiveShadow = true;
   {
     // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
     // to 0.2 m too high near the camera, more than the kerb

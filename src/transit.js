@@ -106,7 +106,7 @@ export const TRANSIT_COLORS = {
   pier: 0xb3aea4,          // cast-in-place pole foundation piers
   // grade crossings: paved full depth, a bare flangeway slot inside each rail, no rubber filler,
   // no tactile strip (b5 (b)5, READ)
-  crossingRoad: 0x9aa0ad,  // the roadway's asphalt (ground.js PALETTE.road)
+  crossingRoad: 0x8c8d91,  // the roadway's asphalt (ground.js PALETTE.road)
   crossingWalk: 0xd3cfc5,  // walkway crossings: concrete (surface ESTIMATE)
   flangeway: 0x2b2a28,
   flangewayWall: 0x5d5a55,

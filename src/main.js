@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
-import { setLookQuality, toneBlit } from './look.js';
+import { lookUniforms, setLookQuality, toneBlit } from './look.js';
+import { growLook } from './look-grain.js';
+import { bakeFields } from './look-fields.js';
 import { bindGlassSky } from './building-glass.js';
 import { fetchGround, buildGround } from './ground.js';
 import { createSurface } from './surface.js';
@@ -130,6 +132,8 @@ function resize() {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
     samples: quality.preset.samples,
     depthBuffer: true,
+    stencilBuffer: true,       // each ground pixel is shaded once (src/street-surface.js)
+    resolveStencilBuffer: false,
     depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
     resolveDepthBuffer: shaded,
     minFilter: THREE.LinearFilter,
@@ -151,7 +155,7 @@ collision.setBounds(base.data.bounds);
 collision.addWalls(transit.walls, 'transit');
 // what is road, what is sidewalk, and the kerbs between them: everybody's ground height
 const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
-const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
+const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface, net: roadnet });
 scene.add(ground.group, buildings.group, props.group, transit.group);
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
@@ -191,6 +195,11 @@ const streets = await createStreets(ctx); // the street's close tier; null until
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
+{
+  const grown = growLook(renderer); // the surfaces of the street, made here: no files
+  for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
+  bakeFields({ bounds: base.data.bounds, surface, footprints: cityLights.footprints });
+}
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.

@@ -262,7 +262,7 @@ export function createAmbientOcclusion(renderer, params) {
   return {
     enabled: true, // for comparing pictures: false leaves the passes out without a new target
     wanted: (preset) => forced ?? preset.ao === true,
-    depthTexture: (w, h) => new THREE.DepthTexture(w, h, THREE.UnsignedIntType), // 24 bits, as without
+    depthTexture: (w, h) => new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat), // 24 bits, as without, and the ground's stencil
     attach(target) {
       a?.dispose(); b?.dispose();
       a = b = null; source = target; ran = false;
