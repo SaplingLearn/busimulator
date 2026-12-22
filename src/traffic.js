@@ -129,6 +129,7 @@ export async function createTraffic(ctx) {
       for (let k = 0; k < n && park.n < PARK_CAP; k++) {
         if (rnd() > (l.main ? P.fill : P.sideFill)) continue;
         const s = st.s0 + pad + (k + 0.5) * P.spacing;
+        if (net.marks.bays.some(([a, b]) => a === l.id && Math.abs(b - s) < 1)) continue; // the accessible bay is free
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
         const x = o.x + rx * st.offset, z = o.z + rz * st.offset;

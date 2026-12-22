@@ -11,12 +11,14 @@
 // past the kerb) and stops at an open junction, where other traffic crosses it.
 export const PAINT_LINES = [
   { name: 'lane', w: 0.1, color: 'white', dash: [3.05, 6.1] },
-  { name: 'centre', w: 0.12, color: 'yellow' },
-  { name: 'parking', w: 0.12, color: 'white' },
+  { name: 'centre', w: 0.1, color: 'yellow', double: 0.1 },   // two lines, this far apart
+  { name: 'parking', w: 0.1, color: 'white' },
   { name: 'edge', w: 0.12, color: 'yellow' },      // along the reservation (photos of 2024 and 2025: solid)
   { name: 'bike', w: 0.15, color: 'white' },
+  { name: 'solid', w: 0.1, color: 'white' },       // a lane line before a signal: no gaps
+  { name: 'bikeDots', w: 0.15, color: 'white', dash: [0.61, 1.22] },   // a bike lane past an alley or a bus stop
 ];
-export const STOP_DEPTH = 0.4;
+export const STOP_DEPTH = 0.32, SOLID_BEFORE = 20; // m; city sheets A302 to A311
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
 const BIKE_W = 1.52, STEP = 0.4;
 
@@ -97,7 +99,7 @@ export function roadPaint(net, shape, chainageOf) {
   for (const r of byRoad.values()) {
     for (const side of [r.fwd, r.bwd]) for (let i = 0; i + 1 < side.length; i++) if (side[i] && side[i + 1]) paint('lane', side[i], side[i].width / 2, 12);
     const top = r.fwd[r.fwd.length - 1];
-    if (top && r.bwd.length && BIG.has(top.cls) && !top.main) paint('centre', top, top.width / 2, 8);
+    if (top && r.bwd.length && (BIG.has(top.cls) || top.centre) && !top.main) paint('centre', top, top.width / 2, 8);
     for (const side of [r.fwd, r.bwd]) {
       const kerb = side[0], left = side[side.length - 1];
       if (!kerb || !kerb.main || kerb.cls !== 'primary') continue;
@@ -127,5 +129,15 @@ export function roadPaint(net, shape, chainageOf) {
     const left = Math.min(-ends[0][0], -ends[1][0], l.width / 2 - 0.05), right = Math.min(ends[0][1] - 0.2, ends[1][1] - 0.2, reach - 0.05);
     if (left + right > 1.5) stops.push([o.x, o.z, ux, uz, left, right].map((v) => Math.round(v * 1000) / 1000));
   }
-  return { lines: joined(lines).map(([k, p]) => [k, p.map(r2)]), stops };
+  // the last metres of a lane line before a signal are solid
+  const out = [], sig = net.lanes.filter((l) => l.kind === 'lane' && l.stop?.control === 'signal').map((l) => { net.sampleLane(l, l.stop.s, o); return { x: o.x, z: o.z, ux: -Math.sin(o.heading), uz: -Math.cos(o.heading), w: l.width / 2 + 0.3 }; });
+  for (const [k, p] of joined(lines)) {
+    if (k !== 0) { out.push([k, p]); continue; }
+    const c = [0]; for (let i = 2; i < p.length; i += 2) c.push(c[c.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
+    const L = c[c.length - 1], n = Math.max(1, Math.round(L)), at = (s) => { let i = 1; while (i < c.length - 1 && c[i] < s) i++; const t = (s - c[i - 1]) / (c[i] - c[i - 1] || 1); return [p[2 * i - 2] + (p[2 * i] - p[2 * i - 2]) * t, p[2 * i - 1] + (p[2 * i + 1] - p[2 * i - 1]) * t]; };
+    const solid = (s) => { const [x, z] = at(s); return sig.some((g) => { const f = (g.x - x) * g.ux + (g.z - z) * g.uz, r = (x - g.x) * -g.uz + (z - g.z) * g.ux; return f > -2 && f < SOLID_BEFORE && Math.abs(r) < g.w; }); };
+    let from = 0, was = solid(0);
+    for (let i = 1; i <= n; i++) { const s = (L * i) / n, now = i < n && solid(s); if (now === was && i < n) continue; const a = from, b = s; if (b - a > 0.5) out.push([was ? 5 : 0, [...at(a), ...p.filter((_, q) => c[q >> 1] > a + 0.01 && c[q >> 1] < b - 0.01), ...at(b)]]); from = s; was = now; }
+  }
+  return { lines: out.map(([k, p]) => [k, p.map(r2)]), stops };
 }

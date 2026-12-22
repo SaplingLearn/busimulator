@@ -51,6 +51,8 @@ import { createSurface } from '../src/surface.js';
 import { createStreetShape } from '../src/street-shape.js';
 import { buildRoadnet } from '../src/roadnet.js';
 import { roadPaint } from '../src/road-paint.js';
+import { roadMarks } from '../src/road-marks.js';
+import * as MARKS from './street-marks.mjs';
 import { BIKE_PLAN, BIKE_LANE_W, PARKING_W, unpatched } from './patch_ground.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -2365,6 +2367,7 @@ const firstTurn = (br) => lanes[br[0]].turn ?? 's';
 const branchTurn = (br) => (br.map((i) => lanes[i]).filter((k) => k.kind === 'connector').every((k) => k.turn === 's') ? 's' : firstTurn(br) === 's' ? br.map((i) => lanes[i]).find((k) => k.kind === 'connector' && k.turn !== 's').turn : firstTurn(br));
 // stop line position, crossings beyond it, train holds
 const BRIDGE = LEFT_ACROSS_OK[0];
+const STOP_BACK = 1.6; // m from a crosswalk to the front of the stop line (city sheets: 1.52 or more)
 const stopNote = { inBand: 0, besideRoad: 0, railUp: 0, onBed: 0 };
 for (const [ni, list] of approachesOf) {
   const n = nodes[ni];
@@ -2376,12 +2379,13 @@ for (const [ni, list] of approachesOf) {
       let w = 3; for (const { c } of laneCross.get(li) ?? []) if (c.nodes.includes(ni)) w = Math.max(w, c.w);
       s = L - (w / 2 + 1.5);
     }
+    if (l.main && l.layer === 0) { const q = pointAt(l.pts, L), p = T.project(q[0], q[1]), t = T.at(p.s); l.box = Math.abs(p.s - MARKS.BIKE_BOX[1]) < 12 && p.d < 30 && ((q[0] - t.x) * t.ox + (q[1] - t.z) * t.oz > 0 ? 'N' : 'S') === MARKS.BIKE_BOX[0]; }
     // never inside a crossing band on this lane: walk crossings and the reservation
     for (let it = 0; it < 6; it++) {
       let moved = false;
       for (const { c, s: cs } of laneCross.get(li) ?? []) {
-        const half = c.walk ? c.w / 2 + 1.0 : c.rail.half + 1.5;
-        if (cs + half > s && cs - half < s + 0.5) {
+        const want = c.w / 2 + STOP_BACK + (l.box ? 3.9 : 0), half = !c.walk ? c.rail.half + 1.5 : cs - want >= 0.3 ? want : c.w / 2 + 1.0; // (closer where the lane is short)
+        if (cs + (c.walk ? c.w / 2 + 1.0 : half) > s && cs - half < s + 0.5) {
           // before the band; or, when the band covers the start of a short lane (it belongs to
           // the junction behind), just after it
           const before = cs - half, after = cs + (c.walk ? c.w / 2 : c.rail.half) + 0.6;
@@ -2830,15 +2834,16 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
   let cand = crosswalks.filter((x) => x.crossings.length);
   const minorOnly = (x) => x.crossings.every((c) => c.hits.every((h) => h.e.attrs.cls === 'service'));
   cand = cand.filter((x) => !minorOnly(x)); // driveways and alleys: the sidewalk runs on across them
-  const n0 = cand.length;
+  const n0 = cand.length, styled = MARKS.CROSSING_STYLES.map(([lng, lat, style]) => { const [x, z] = toWorld(lng, lat); return { x, z, style }; });
   for (const x of cand) {
     // (the way was laid straight: where that line meets the kerbs)
     { const L = dist(x.a, x.b), u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L], s = shape.span(x.a[0], x.a[1], u[0], u[1], -3, L + 3, L / 2, (px, pz) => shape.layer(px, pz) === x.layer); if (s && s[0] > -2.9 && s[1] < L + 2.9) { const p = x.a; x.a = [p[0] + u[0] * s[0], p[1] + u[1] * s[0]]; x.b = [p[0] + u[0] * s[1], p[1] + u[1] * s[1]]; } }
     x.signal = x.crossings.find((c) => c.signal != null)?.signal ?? -1;
     // what is painted (docs/streets/markings_covers.md 1b): a ladder where a crossing is mapped or has a
-    // signal; two plain lines in Kenmore and east of it; nothing where only a path meets the street
+    // signal, or what the map says of it (tools/street-marks.mjs); nothing where only a path meets the street
     const mid = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], near = (list) => list.some(([a, b]) => Math.hypot(a - mid[0], b - mid[1]) < 9);
-    x.style = near(BARE_CROSSINGS) || (x.rank < 3 && x.signal < 0) ? 0 : mid[0] > 830 && mid[0] < 1318 && !near([[1204, 82], [1305, 138]]) ? 2 : 1;
+const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) })).filter((k) => k.d < 6.5).sort((p, q) => p.d - q.d)[0]?.k;
+    x.style = known ? { ladder: 1, lines: 2, bars: 3, surface: 0, none: 0 }[known.style] : near(BARE_CROSSINGS) || (x.rank < 3 && x.signal < 0) ? 0 : 1;
     x.busy = x.crossings.some((c) => c.busy); if (x.busy) x.w = Math.max(x.w, WIDE_CROSSING_W);
     const L = (x.L = dist(x.a, x.b)); x.u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L]; x.n = right(x.u);
     // the kerbs along the crosswalk's two sides (a kerb at an angle, a rounded corner)
@@ -3274,6 +3279,16 @@ const outLanes = liveList.map((l) => {
   if (l.bus) o.b = 1;
   if (l.bikeOk) o.bk = 1;
   if (l.main) o.m = 1;
+  if (l.kind === 'lane') {
+    const e = edges[l.edge], t = (l.dir > 0 ? e.attrs.turnB : e.attrs.turnA)?.[l.idx];
+    // (southbound off the bridge the lanes were restriped: what they lead to, MOVE_OVERRIDES)
+    const ov = l.stop && nodes[l.to].kind === 'junction' ? moveOverride(nodes[l.to], endDir(l), l.dir > 0 ? e.attrs.F : e.attrs.B) : null;
+    const set = ov ? new Set(l.next.map((i) => lanes[i]).filter((k) => k.kind === 'connector' && alive[k.id]).map((k) => k.turn)) : t;
+    if (set?.size && l.stop && nodes[l.to].kind !== 'xing') o.a = ['l', 'r', 's'].filter((c) => set.has(c)).join('');
+    if (MARKS.CENTRE_LINE_STREETS.includes(e.attrs.name)) o.cy = 1;
+    if (MARKS.SHARED_LANE_STREETS.includes(e.attrs.name)) o.sh = 1;
+    if (l.box) o.bx = 1;
+  }
   if (l.stop) o.st = [r1(l.stop.s), l.stop.signal ?? -1, CONTROL[l.stop.control] ?? 1, l.stop.phase, xs(l.stop.crossings), xs(l.stop.yieldCrossings), ...(l.stop.delay ? [l.stop.delay] : [])];
   return o;
 });
@@ -3341,6 +3356,13 @@ const json = {
 };
 json.paint = roadPaint(buildRoadnet(json), shape, (x, z) => { const p = T.project(x, z); return p.s > T.D.cutLength && p.d < 30 ? p.s : -1; });
 console.log(`paint: ${json.paint.lines.length} lines, ${json.paint.stops.length} stop lines`);
+{
+  const o = {};
+  const chainage = (x, z) => { const p = T.project(x, z), q = T.at(p.s, o); return { s: p.s, d: p.d, side: (x - q.x) * q.ox + (z - q.z) * q.oz > 0 ? 'N' : 'S', tx: q.tx, tz: q.tz }; };
+  json.marks = roadMarks(buildRoadnet(json), shape, { chainage }, MARKS);
+  const by = {}; for (const g of json.marks.glyphs) by[g[0]] = (by[g[0]] ?? 0) + 1;
+  console.log(`marks: ${json.marks.glyphs.length} glyphs ${JSON.stringify(by)}, ${json.marks.fields.length} fields, ${json.marks.bays.length} accessible bays; crosswalk styles ${JSON.stringify(crosswalks.reduce((m, x) => ((m[x.style] = (m[x.style] ?? 0) + 1), m), {}))}`);
+}
 const text = JSON.stringify(json);
 fs.writeFileSync(OUT, text);
 const total = (arr) => arr.reduce((s, l) => s + l, 0);

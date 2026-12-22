@@ -1,0 +1,151 @@
+// Everything painted on the street that is not a line: turn arrows and plain words, bicycles, shared lane
+// marks, green paint, parking stalls, bus stop boxes, accessible bays, yield teeth, ghosts of old paint.
+// Placed once by tools/bake_roadnet.mjs (roadnet.json `marks`), drawn by src/markings.js. Pure.
+//
+//   roadMarks(net, shape, at, data) -> { glyphs: [[k, x, z, ux, uz, c]], fields: [[c, x, z, x, z, ...]] }
+//     k  index into GLYPHS (src/road-glyphs.js), at (x, z) heading (ux, uz); c  index into MARK_COLORS
+//     fields: convex polygons, painted in this order, before the glyphs
+//     at: { chainage(x, z) -> { s, side: 'N'|'S', d } }; data: tools/street-marks.mjs
+import { glyph } from './road-glyphs.js';
+
+export const GLYPHS = ['arrow_s', 'arrow_l', 'arrow_r', 'arrow_sl', 'arrow_sr', 'arrow_lr', 'bike', 'bike_arrow', 'chevrons', 'wheelchair', 'tooth', 'word:ONLY', 'word:BUS', 'word:STOP'];
+export const MARK_COLORS = ['white', 'green', 'seaGreen', 'blue', 'ghost', 'blackout', 'charcoal'];
+const [WHITE, GREEN, SEA, BLUE, GHOST, BLACKOUT, CHARCOAL] = [0, 1, 2, 3, 4, 5, 6];
+const BIKE_W = 1.52, STALL = 6.4, LINE = 0.1; // (a stall as long as the places of src/traffic.js)
+
+export function roadMarks(net, shape, at, data) {
+  const nb = {}, glyphs = [], fields = [], o = { x: 0, z: 0, heading: 0 }, r2 = (v) => Math.round(v * 100) / 100;
+  const rnd = (x, z, k = 0) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const pose = (l, s) => { net.sampleLane(l, s, o); return { x: o.x, z: o.z, ux: -Math.sin(o.heading), uz: -Math.cos(o.heading) }; };
+  /** r m to the right, f m ahead of p */
+  const off = (p, r, f = 0) => [p.x - p.uz * r + p.ux * f, p.z + p.ux * r + p.uz * f];
+  const walks = net.crosswalks.map((c) => { const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]); return { c, L, ux: (c.b[0] - c.a[0]) / L, uz: (c.b[1] - c.a[1]) / L }; });
+  const onWalk = (x, z, pad = 0.4) => walks.some(({ c, L, ux, uz }) => { const px = x - c.a[0], pz = z - c.a[1], s = px * ux + pz * uz; return s > -pad && s < L + pad && Math.abs(pz * ux - px * uz) < c.width / 2 + pad; });
+  const fits = (p, name, layer, road = true) => { const g = glyph(name); return [[-g.w / 2, 0], [g.w / 2, 0], [-g.w / 2, g.h], [g.w / 2, g.h]].every(([r, f]) => { const q = off(p, r, f); return (!road || shape.layer(q[0], q[1]) === layer) && !onWalk(q[0], q[1]); }); };
+  /** a glyph whose middle line lies r m right of the lane, its foot at s; false when it does not fit */
+  const put = (name, l, s, r = 0, c = WHITE, road = true, layer = l.layer ?? 0) => {
+    if (s < 0.3 || s + glyph(name).h > l.length) return false;
+    const p = pose(l, s), [x, z] = off(p, r), q = { ...p, x, z };
+    if (!fits(q, name, layer, road)) return false;
+    glyphs.push([GLYPHS.indexOf(name), r2(x), r2(z), r2(p.ux * 10) / 10, r2(p.uz * 10) / 10, c]); return true;
+  };
+  const field = (c, ...pts) => fields.push([c, ...pts.flat().map(r2)]);
+  /** a strip r0..r1 right of a lane from s0 to s1 */
+  const strip = (c, l, s0, s1, r0, r1) => { const n = Math.max(1, Math.ceil((s1 - s0) / 3)); let a = pose(l, s0); for (let k = 1; k <= n; k++) { const b = pose(l, s0 + ((s1 - s0) * k) / n); field(c, off(a, r0), off(b, r0), off(b, r1), off(a, r1)); a = b; } };
+
+  // ---- arrows and ONLY: the lanes the map gives turns for ------------------------------------------
+  for (const l of net.lanes) {
+    if (!l.turns || !l.stop || (l.stop.control !== 'signal' && l.stop.control !== 'stop')) continue;
+    const t = l.turns, k = t === 's' ? 'arrow_s' : t === 'l' ? 'arrow_l' : t === 'r' ? 'arrow_r' : t === 'ls' ? 'arrow_sl' : t === 'rs' ? 'arrow_sr' : t === 'lr' ? 'arrow_lr' : null;
+    if (!k) continue;
+    const s1 = l.stop.s - 7.6 - 2.44;                      // the head of the first arrow 7.6 m behind the line
+    if (!put(k, l, s1)) continue;
+    const only = t.length === 1 && t !== 's';              // then a word where the lane may do nothing else
+    if (only) put('word:ONLY', l, s1 - 4.2 - 2.44);
+    put(k, l, s1 - (only ? 12.2 : 14.6));
+  }
+  // ---- where a walk crosses the cycle track: three bars, and yield teeth before them ------------------------
+  const walked = []; // [bikeway, s]: no bicycle is painted there
+  for (const r of net.ramps) for (const b of net.bikeways) {
+    if (b.kind !== 'track' || r.style === 'none') continue;
+    const c = net.crosswalks[r.crosswalk]; if (c.signal < 0 && c.style === 'none') continue;
+    const h = net.nearestBikeway(r.x + r.ux * 1.6, r.z + r.uz * 1.6, nb); if (!h || h.bikeway !== b.id || h.dist > 1.4 || h.s < 1.2 || h.s > b.length - 0.8) continue;
+    const p = pose(b, h.s); if (Math.abs(p.ux * r.ux + p.uz * r.uz) > 0.5) continue;
+    walked.push([b.id, h.s]);
+    for (const v of [-0.5, 0, 0.5]) strip(WHITE, b, h.s - 0.6, h.s + 0.6, v - 0.15, v + 0.15);
+    const s = h.s - 1.9; if (s > 0.3) for (let v = -0.45; v <= 0.46; v += 0.45) put('tooth', b, s, v, b.surface === 'brick' ? CHARCOAL : WHITE, false);
+  }
+  // ---- bicycles on painted lanes (white) and tracks ------------------------------------------------
+  const EVERY = 45.7;
+  for (const b of net.bikeways) {
+    if (b.kind !== 'lane' && b.kind !== 'track') continue;
+    const road = b.kind === 'lane', c = b.surface === 'brick' ? CHARCOAL : WHITE;
+    for (let s0 = 3; s0 < b.length - 6; s0 += EVERY) {
+      let s = s0; for (const [k, c0] of walked) if (k === b.id && s < c0 + 1 && s + 5.5 > c0 - 2.2) s = c0 + 1.5; // on past the walk
+      const p = pose(b, s), ly = shape.layer(p.x, p.z) ?? 0;
+      if (put('bike', b, s, 0, c, road, ly)) put('bike_arrow', b, s + 3.66, 0, c, road, ly);
+    }
+  }
+  // ---- shared lane marks ---------------------------------------------------------------------------
+  for (const l of net.lanes) {
+    if (!l.shared || l.index !== 0 || l.length < 14) continue;
+    for (let s = 6; s < (l.stop?.s ?? l.length) - 8; s += 76) {
+      const p = pose(l, s), bk = net.nearestBikeway(p.x, p.z, nb); if (bk && bk.dist < 5 && net.bikeways[bk.bikeway].kind !== 'path') continue;
+      if (put('bike', l, s)) put('chevrons', l, s + 1.95);
+    }
+  }
+  // ---- green paint with white squares along both edges, and the bicycle box --------------------------
+  const avenue = []; // the avenue's bikeways, their chainage every half metre
+  for (const b of net.bikeways) {
+    if (b.kind === 'path' || b.length < 0.8) continue;
+    const m = pose(b, b.length / 2); if (at.chainage(m.x, m.z).d > 35) continue;
+    const n = Math.max(1, Math.round(b.length / 0.5)), q = [];
+    for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
+    avenue.push({ b, n, q });
+  }
+  for (const [side, s0, s1] of data.GREEN) {
+    const dark = s0 === 197, c = dark ? SEA : GREEN;
+    for (const { b, n, q: list } of avenue) {
+      let from = null;
+      for (let k = 0; k <= n + 1; k++) {
+        const s = Math.min(b.length, (b.length * k) / n), q = list[k], on = k <= n && q.along && q.side === side && q.s >= s0 && q.s <= s1;
+        if (on && from === null) from = s;
+        if (!on && from !== null) {
+          const to = Math.min(b.length, (b.length * (k - 1)) / n);
+          if (to - from > 0.8) {
+            strip(c, b, from, to, -BIKE_W / 2, BIKE_W / 2);
+            if (!dark) for (let a = from + 0.2; a + 0.4 < to; a += 0.9) for (const sg of [-1, 1]) strip(WHITE, b, a, a + 0.4, sg * (BIKE_W / 2 + 0.2) - 0.2, sg * (BIKE_W / 2 + 0.2) + 0.2);
+          }
+          from = null;
+        }
+      }
+    }
+  }
+  for (const l of net.lanes) {
+    if (!l.box) continue;
+    // (straight on from the stop line: the lane itself ends there)
+    const p = pose(l, l.stop.s), w = l.width / 2 - 0.05, q = (r, f) => off(p, r, f);
+    field(SEA, q(-w, 0.45), q(-w, 3.75), q(w, 3.75), q(w, 0.45)); field(WHITE, q(-w, 3.75), q(-w, 4.05), q(w, 4.05), q(w, 3.75));
+    const [x, z] = q(0, 1.1); glyphs.push([GLYPHS.indexOf('bike'), r2(x), r2(z), r2(p.ux * 10) / 10, r2(p.uz * 10) / 10, WHITE]);
+  }
+  // ---- parking: stalls on the avenue, the accessible bays ---------------------------------------------
+  const bays = [], slots = []; // every place on the avenue
+  net.parking.forEach((st, i) => { const l = net.lanes[st.lane]; if (!l.main) return; const n = Math.floor((st.s1 - st.s0) / STALL), pad = (st.s1 - st.s0 - n * STALL) / 2;
+    for (let k = 0; k < n; k++) { const a = st.s0 + pad + k * STALL, p = pose(l, a + STALL / 2), q = at.chainage(p.x, p.z); slots.push({ i, k, l, a, st, s: q.s, side: q.side }); } });
+  for (const [side, s] of data.ACCESSIBLE_BAYS) {
+    let best = null;
+    for (const q of slots) { const d = Math.abs(q.s - s); if (q.side === side && d < 14 && (!best || d < best.d)) best = { ...q, d }; }
+    if (best) bays.push(best);
+  }
+  net.parking.forEach((st, i) => {
+    const l = net.lanes[st.lane]; if (!l.main) return;
+    const n = Math.floor((st.s1 - st.s0) / STALL), pad = (st.s1 - st.s0 - n * STALL) / 2, r0 = st.offset - st.width / 2, r1 = st.offset + st.width / 2 - 0.1;
+    for (let k = 0; k <= n; k++) { const s = st.s0 + pad + k * STALL; strip(WHITE, l, s - LINE / 2, s + LINE / 2, r0, r1); }
+    for (const b of bays) if (b.i === i) { const m = b.a + STALL / 2; strip(BLUE, l, m - 0.75, m + 0.75, st.offset - 0.75, st.offset + 0.75); put('wheelchair', l, m - 0.55, st.offset); }
+  });
+  // ---- bus stops at the kerb: a box and the words ------------------------------------------------------
+  const seen = new Set();
+  for (const r of net.busRoutes) for (const st of r.stops) {
+    const key = `${net.lanes[st.lane].road}:${net.lanes[st.lane].dir}:${Math.round(st.s)}`; if (seen.has(key)) continue; seen.add(key);
+    // (the kerb lane beside the stop: the westbound route is on the second lane)
+    const own = net.lanes[st.lane], l = net.lanes.find((x) => x.kind === 'lane' && x.road === own.road && x.dir === own.dir && x.index === 0) ?? own; if (!l.main || l.layer) continue;
+    const p = pose(l, st.s), on = (x, z) => shape.layer(x, z) === 0, q = shape.span(p.x, p.z, -p.uz, p.ux, -1, 9, 0, on); if (!q) continue;
+    const bk = net.nearestBikeway(...off(p, l.width / 2 + 0.8), nb), painted = bk && bk.dist < 1.2 && net.bikeways[bk.bikeway].kind !== 'path';
+    const r0 = l.width / 2 + (painted ? BIKE_W + 0.15 : 0.15), r1 = q[1] - 0.15; if (r1 - r0 < 1.9) continue;
+    let a = st.s, b = st.s; const free = (s) => { const g = pose(l, s), e = off(g, r1), f = off(g, r0); return s > 1 && s < l.length - 1 && on(...e) && on(...f) && !onWalk(...e, 1) && !onWalk(...f, 1) && !net.parking.some((x) => x.lane === l.id && s > x.s0 - 0.5 && s < x.s1 + 0.5); };
+    while (b - st.s < 5 && free(b + 0.5)) b += 0.5; while (b - a < 27 && free(a - 0.5)) a -= 0.5;
+    if (b - a < 10) continue;
+    strip(WHITE, l, a, b, r0, r0 + 0.2); for (const s of [a, b]) strip(WHITE, l, s - 0.15, s + 0.15, r0, r1);
+    const m = (r0 + r1) / 2; put('word:BUS', l, a + 2.44, m); put('word:STOP', l, a + 2.44 + 3.9, m); if (b - a > 20) { put('word:BUS', l, b - 9, m); put('word:STOP', l, b - 5.1, m); }
+  }
+  // ---- old paint: ghosts of moved stop lines and lane lines, some of them painted out ------------------------
+  for (const l of net.lanes) {
+    if (l.kind !== 'lane' || l.cls === 'service' || l.length < 30 || !l.stop || l.stop.control !== 'signal') continue;
+    const p = pose(l, l.stop.s), k = rnd(p.x, p.z); if (k > 0.45) continue;
+    const s = l.stop.s - 1.6 - rnd(p.x, p.z, 1) * 1.5, c = k < 0.15 ? BLACKOUT : GHOST, w = l.width / 2, q = pose(l, s - 0.4);
+    if (shape.layer(q.x, q.z) !== (l.layer ?? 0) || onWalk(q.x, q.z, 1)) continue;
+    strip(c, l, s - 0.4, s, -w + 0.1, w - 0.15);
+    if (l.index > 0 && k < 0.3) for (let a = l.stop.s - 14; a > Math.max(4, l.stop.s - 44); a -= 9.15) strip(c, l, a - 2.6, a, w - 0.42, w - 0.32);
+  }
+  return { glyphs, fields, bays: bays.map((b) => [b.st.lane, r2(b.a + STALL / 2)]) };
+}
