@@ -9,7 +9,7 @@ page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to 
 | 1 | `realism/city-records` | c2e0db2 | **in**. The crew has pushed more since (e71e680): second round |
 | 2 | `realism/streets-core` | cdb5a15 | **in** |
 | 3 | `realism/network` | 77dff46 | **in**. The crew has pushed more since (bb8d034): second round |
-| 4 | `realism/robot-walker` | | waiting: no report yet |
+| 4 | `realism/robot-walker` | 07ca392 | **merged but UNFINISHED and untested**, see below. The last tested commit is 3dc7bac |
 | 5 | vehicles, river-bridges, faster, trees, streets-tier, furniture, surfaces | | waiting: no reports yet |
 
 Never merged: `realism/look-test`, `realism/streets-audit`, `realism/cas_hayden`.
@@ -80,6 +80,38 @@ Tests: every suite passes, 0 failures. Looked at: 10 audit views by day, 4 at 21
 A6, A7, A8, A12, B1, B3, B4, B6, B8, B12, B26. Not looked at: B13, B15, B30, B31, B32, B37, B38, B39 (the crew's tests cover them).
 
 Pictures: [merge-03.jpg](merge-03.jpg).
+
+## 4. robot-walker (07ca392): unfinished
+
+The crews were put on hold in the middle of this merge. **3dc7bac is the last commit on which everything passed.** The merge
+on top of it has not been built, and of the tests only the robot's quick run was made, which FAILED on one fault. The crew
+had not written a report, and its branch was read only in part (not `drawn.mjs`, `static.mjs`, `walk.mjs`, `report.mjs`).
+
+How the conflicts were settled:
+
+- `src/signal-hardware.js`, `src/traffic.js`: network's version (masts and posts from `layout`, parking strips from the bake). The
+  robot's `onPath` check of parked cars is kept. `snapPoles` is gone, so `street-solids.js` no longer calls it.
+- `src/trees-landscape.js`: network's kerb and fence runs, each fence also pushed to `solid`.
+- `src/street-solids.js`: recorded sign posts stop the player too. `src/main.js`: solids are added after the close tier.
+- `tools/robot/world.mjs`: builds the street as `main.js` does (records, surface, kerbs).
+- `collision-glb-segments.bin` was baked again: 11,799 segments, 62 openings.
+
+The robot's quick run took 36 s: 676 places, 264 explained. The worst kind, once: a parked bike inside a recorded tree at
+1001.7, 143.6 (`node tools/robot.mjs --replay bike:24:1`). Open besides: 143 walk-through (79 of them trees, probably low crowns of
+lawn trees, not looked at), 130 high steps (0.24 m), 72 crossings without a ramp, 5 stuck.
+
+The mend begun: `treeFree()` in `src/people-places.js` keeps benches, hoops and lawn sitters off the trunks. It was interrupted: nothing
+was run after it, and it is not known whether `street-records.json` was baked before or after it.
+
+Next: `npm run records`, `npm run streets`, `npm run build`, `npm test`, then pictures and the cost table.
+
+After that, in this order (the orchestrator's plan):
+
+1. Core's newer commits. Keep THIS branch's block for rail crossings in `src/surface.js`: core confirms its own is a slip. Core's
+   `src/kerbs.js` and this branch's `src/street-kerbs.js` are the same file, core's with a later panel colour: keep one.
+2. vehicles, faster, river-bridges, trees.
+3. The true street widths from the city's kerb lines, then all places baked again.
+4. The detail parts: covers, furniture, signals, markings, lamps and signs (`lamps_signs.md` on city-records, with its merge notes), surfaces.
 
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 

@@ -120,7 +120,35 @@ export async function createTraffic(ctx) {
       L.at(s, q); const off = q.h + 2.4, nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
       barrierPts.push(q.x + nx * off * b.side, q.z + nz * off * b.side);
     }
+    // nobody parks on a mapped path: a car that a walk edge crosses, or whose middle one runs along
+    // (on narrow streets the mapped sidewalk lies where the parking lane would be), is left out
+    const WN = net.walk?.nodes ?? [], pathCells = new Map(), PC = 16;
+    for (const e of net.walk?.edges ?? []) {
+      const a = WN[e.a], b = WN[e.b];
+      if ((a.layer ?? 0) !== 0) continue;
+      for (let i = Math.floor((Math.min(a.x, b.x) - 4) / PC); i <= Math.floor((Math.max(a.x, b.x) + 4) / PC); i++) for (let j = Math.floor((Math.min(a.z, b.z) - 4) / PC); j <= Math.floor((Math.max(a.z, b.z) + 4) / PC); j++) {
+        const k = i * 100003 + j; if (!pathCells.has(k)) pathCells.set(k, []); pathCells.get(k).push(a, b);
+      }
+    }
+    const onPath = (x, z, h) => {
+      const l = pathCells.get(Math.floor(x / PC) * 100003 + Math.floor(z / PC)); if (!l) return false;
+      const c = Math.cos(h), s = Math.sin(h);
+      for (let k = 0; k < l.length; k += 2) {
+        // the edge in the car's frame: v across, u along
+        const v0 = (l[k].x - x) * c - (l[k].z - z) * s, u0 = -(l[k].x - x) * s - (l[k].z - z) * c, v1 = (l[k + 1].x - x) * c - (l[k + 1].z - z) * s, u1 = -(l[k + 1].x - x) * s - (l[k + 1].z - z) * c;
+        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.6 : 1.35; // a path along the street only counts when it lies under the car
+        // does it come within the car's box and a person's half width? (clipped to the box)
+        let t0 = 0, t1 = 1;
+        for (const [p0, d, m] of [[v0, dv, wide], [u0, du, 2.85]]) {
+          if (Math.abs(d) < 1e-6) { if (Math.abs(p0) > m) t1 = -1; continue; }
+          const a = (-m - p0) / d, b = (m - p0) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+        }
+        if (t0 <= t1) return true;
+      }
+      return false;
+    };
     const addCar = (x, z, h) => {
+      if (onPath(x, z, h)) return;
       const t = pickW(P.types);
       park.x[park.n] = x; park.z[park.n] = z; park.h[park.n] = h + (rnd() - 0.5) * 0.03; park.type[park.n] = t;
       let ci = 0, tot = 0; for (const [, w] of PAINT) tot += w;
@@ -314,6 +342,7 @@ export async function createTraffic(ctx) {
   return {
     update, reset, sim, vehicles, group, hardware,
     get parked() { return park.n; },
+    parkedCars: park,   // { n, x, z, h, type } of every parked car (tools/robot)
     stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${vbatch.near} detailed, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
     info: () => ({ vehicles: sim.count, parked: park.n, near: vbatch.near, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
   };

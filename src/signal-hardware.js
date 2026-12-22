@@ -294,5 +294,6 @@ export function createSignalHardware(ctx) {
     drawCalls: () => (metal.count > 0) + (headMesh.count > 0) + (pedMesh.count > 0),
     meshes: [metal, headMesh, pedMesh],
     poles: layout.masts,
+    posts: layout.posts, // every short post (x, z, r): lone heads, walk signals, cyclists' signals
   };
 }
