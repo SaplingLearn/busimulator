@@ -74,14 +74,15 @@ report.
     python3 tools/make_interiors.py --out <folder> way/...   write elsewhere, to try something; test_interiors.mjs --dir <folder>
     python3 tools/make_interiors.py --facade way/29936567   what the facade gives: size, storeys, every door and window
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]   a plan drawing: LOOK at it before a screenshot
+    python3 tools/make_interiors.py --jobs 3 --fine   several at a time; write those without errors even when others have some
     node tools/test_interiors.mjs way/29936567   walks it with the game's own code: in, everywhere, out (part of npm test)
     npm run build && npx vite preview --port <yours>, then
     NODE_PATH=$(npm root -g) node tools/shoot_inside.cjs <port> <folder> [--rooms hall,lounge|street] [--floor 0] [--hour 13,21]
         [--at u,v --yaw 0 --pitch 0 --eye 1.6] [--sheet] way/29936567   pictures, with draw calls and triangles of each
 
 `npm run buildings` writes `facades.json` along with the outsides. Run it, then `npm run interiors`, after any change to an
-outside: a door that moved outside is a door that moved inside, and nobody types it in twice. A module that both a TEST
-module and a real one list belongs to the real one.
+outside: a door that moved outside is a door that moved inside, and nobody types it in twice. A building that both a TEST
+module and a real one list belongs to the real one; one that a `RULE = True` module (rows.py) and another list, to the other.
 
 ## Coordinates
 
@@ -117,12 +118,10 @@ The front is the main door's wall, or the longest edge when no door is drawn. A 
 `FRONT = {"way/123": 180}` (compass bearing the front looks to, any number) or `{"way/123": ("door", 1)}` (that door of
 `facades.json`).
 
-43 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
-at=...)` where the outside shows an entrance. relation/ 65401, 9685883, 9685884, 9685885, 9685886, 9685887, 9712520,
-11268507, 18354422; way/ 29580235, 29650729, 29680682, 29680728, 29680758, 29827118, 29887049, 29904687, 212129920,
-212273577, 277434241, 286531247, 308329579, 337210330, 813954295, 822626748, 825276170, 825276177, 825285416,
-1007090933, 1007090934, 1007090938, 1007090939, 1007090940, 1026274040, 1189253159, 1189253166, 1189270381, 1189270382,
-1189270383, 1258740892, 1258740893, 1258740894, 1284919694.
+26 buildings have no drawn door: `--facade` lists none, and their modules give the place to `I.entry(r, wall=...,
+at=...)` where the outside shows an entrance. relation/ 65401, 9712520, 18354422; way/ 29580235, 29680682, 29680728,
+29827118, 29887049, 29904687, 212129920, 212273577, 277434241, 286531247, 308329579, 337210330, 813954295, 825276170,
+825276177, 825285416, 1007090933, 1007090934, 1007090938, 1007090939, 1007090940, 1026274040, 1284919694.
 
 ## Rooms are cells
 
@@ -150,12 +149,17 @@ and light, sight and walking go from room to room only through the openings you 
     I.void(r_low, r_high, rect, rail="iron", rail_h=1.05, open_sides=())   a hole in r_low's ceiling and r_high's floor
                                  (galleries, atria), with a guard rail round it on r_high's side: "glass", "iron", "wood",
                                  "steel" or None; none on open_sides ("front", "left", ...) or where a wall stands
+    I.round_void(r_low, r_high, (u, v), radius, rail="iron", rail_h=1.05, n=None)   the same with a round hole; radius
+                                 (across, deep): an oval. No stair goes through one
+    I.even_windows(most=0.35)    after all I.floor calls, in towers: gives the windows above one another the same place in
+                                 every floor. The drawn rows drift by some centimetres a floor; without it like floors are
+                                 not alike and nothing is saved (see "Like rooms")
 
 ### Openings
 
     I.door(r1, r2, at=None, w=0.86, h=2.05, leaf="door_panel", leaves=1, hinge="left", into=None, glazed=0.0,
-           frame="trim_white", state="auto")
-    I.opening(r1, r2, at=None, w=1.2, h=2.2, frame="trim_white")      no leaf. h=None: up to the lower ceiling;
+           frame="trim_white", state="auto", y=None)
+    I.opening(r1, r2, at=None, w=1.2, h=2.2, frame="trim_white", y=None)      no leaf. h=None: up to the lower ceiling;
                                  w=None: the whole length the two rooms share (one space with a beam line)
         at       along the shared wall: the u of the middle when the wall runs left-right, the v when it runs front-back.
                  None: the middle of what they share
@@ -163,6 +167,16 @@ and light, sight and walking go from room to room only through the openings you 
         hinge    side of the hinge seen from r1; into: the room it swings into (default r2)
         state    "auto": opens when somebody walks up and closes behind them; "open": always stands open; "shut": locked
         style    "panel", "half" (glass above), "glass", "vision" (a small pane) or "flush"; None: by leaf and glazed
+        y        height of the sill above the pavement (not above the floor), when that is not the higher of the two floors:
+                 a door on to a stage, a tier or a balcony inside one of the rooms. Put an I.platform of that height there
+    I.link(r, "way/456", at, y=None, w=1.0, h=2.1, leaf="door_panel", leaves=1, hinge="left", glazed=0.0, state="auto")
+                                 a way through the wall into the building next door. at = (u, v): the middle of the hole on
+                                 the line between the two buildings, at most 1.6 m from a wall of r. The other building's
+                                 module makes the same call with its own room: each has its own half of the hole and its own
+                                 leaf. leaf=None: a wide open hole (one hall across two buildings). Both halves must agree to
+                                 4 cm in place, height and size. Build both in ONE call of make_interiors.py. While the
+                                 other has no inside, the door stays shut
+    I.there(b2, u, v)            a place of another building's plan in this one's: b2 = _facade.of("way/456"[, front])
     I.shut_door(r, wall, at, w=0.86, h=2.05, leaf=..., sign=None, style=None)   a closed door with nothing behind it (private rooms)
     I.entry(r, door=0, ...)      joins room r to facade door b.doors[door] (or a Door): the real front door. Size, colour,
                                  look, number of leaves and hinge side are the facade's; leaf=, leaves=, style=, glazed=
@@ -217,6 +231,19 @@ or a lift, or stands in another part. Pass `loose=True` where touching is meant 
     def build(I, b): ...
 
 Deterministic: only `b.rng(...)`, no clock, no sets iterated, no floats formatted by hand.
+
+### Like rooms
+
+A room that is another one over again somewhere else (a floor up, or next door on the same floor) is stored, lit and kept
+on the graphics card once. Nobody declares it: write the ordinary loop over floors, and the file writer finds rooms with the
+same walls, openings, finishes, lamps and furniture at the same places. Colours of furniture (`tint`, `tint2`) may differ.
+`-v` prints "120 rooms again". What spoils it: a random choice of a part or a place in every room (choose per room type,
+not per floor, or among two or three sets), windows off by centimetres (I.even_windows), floors whose clear
+height differs by a centimetre, as b.storeys has them: give typical floors h=... yourself, and where a stair is in the room
+also evenly spaced y=.... A mirrored room is stored as a second one: there is no mirror flag.
+
+Furniture in even rows (I.row, or put calls one after the other with the same part, turn, tint and step) is stored as one
+entry, whatever its length.
 
 ## The kit: `parts(K)`
 
@@ -305,26 +332,29 @@ JSON padded with spaces to 4 bytes, then the columns named in `cols` [[name, byt
 
 Quads, in both files: `qp` corner positions, 12 per quad (a, b, c, d; x, y, z) as steps of `unit`, each the difference to a
 guess (a: the quad before it; b: a; c: b; d: a + c - b), zigzag, u16, all low bytes first, then all high bytes; `qm` material
-(u8); `qf` 1 = a triangle (d = c); `qs` shade of the four corners (u8); `qu` the surface it lies on for the light map (u16,
+(u8), with its high byte in `qh` when a file has more than 256 materials (no limit up to 65,535); `qf` 1 = a triangle (d = c); `qs` shade of the four corners (u8); `qu` the surface it lies on for the light map (u16,
 65535 = none, building only).
 
 **`<way-123>.bin`**: `BIN1`. Model space: X = u, Y = y, Z = -v; then turned about +y by `yaw` and moved to (x, 0, z).
 | key | |
 |---|---|
 | v, ref, unit, x, z, yaw | |
-| quads, opaque, placed | how many; the see-through ones come after `opaque` |
+| quads, opaque, placed | how many; the see-through ones come after `opaque`; placed: entries of the columns below |
 | mats, names | [["#rrggbb", kind number, scale, tone, gloss, glow, glow on (0 lamp, 1 always, 2 screen), tint slot]], their names |
 | parts, tints | names of kit parts used (`~leaf...`, `~slide...` are doors made to measure); colours |
 | floors | [[k, y, h, label]] |
 | rooms | [[floor index, name, use, y, h, always lit, ring, floor voids, ceiling voids, how light floor, wall, ceiling are]] |
-| ports | [[kind (0 opening, 1 door, 2 entry, 3 window, 4 lift, 5 shut), room, other room or -1, its foot on the first room's side ×4, on the other side ×4, y0, y1]] |
+| ports | [[kind (0 opening, 1 door, 2 entry, 3 window, 4 lift, 5 shut), room, other room, -1 the street or -2 the building next door, its foot on the first room's side ×4, on the other side ×4, y0, y1]] |
 | doors | [[port, state (0 auto, 1 open, 2 shut), [[part, X, Y, Z, turn, sign(, dx, dz when it slides)]]]] |
-| runs, glass | [[first quad, quads, room, other room]] |
+| links | [[port, ref of the building next door, x, z of the middle of its far side in the game's metres]] |
+| moves, like | [[X, Y, Z]]; [[room, the room it is like, number of its move from there, from 1]]: such a room has no surfaces of its own in the light map |
+| runs, glass | [[first quad, quads, room, other room(, number of a move, from 1: the same quads again, that far on)]] |
 | walks | [[kind (0 flight, 1 landing, 2 platform), y0, y1, ring, direction up or 0]] |
 | solids, lamps, voids, lifts | [[y0, y1, ring]], [[room, u, y, v, power]], [[lower room, upper room, u0, v0, u1, v1]], [[name, [[floor index, room]]]] |
 | extra | further surfaces with a light map (tops of platforms): a corner, two edges, the normal |
 
-Placements, one column each: `ii` part (u16), `ix iy iz` (int16 × unit), `it` turn (u16, 1/65536), `ir` room (u16), `ic id`
+Placements, one column each, and only where there are rows `in` how many (u16) and `jx jy jz` the place of the last one, for
+those with more than one: the others stand evenly between. `ii` part (u16), `ix iy iz` (int16 × unit), `it` turn (u16, 1/65536), `ir` room (u16), `ic id`
 tints (u16). Surfaces are counted per room: floor, ceiling, then one per edge of its ring; then `extra`.
 
 **`kit.bin`**: `BKT1`: v, unit, quads, mats, names, `parts` [[name, mount, first quad near, opaque, see-through, first far,
@@ -337,7 +367,7 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 
 | file | |
 |---|---|
-| `src/interiors.js` | the whole: loading, entering and leaving, doors, camera, the pass, `?inside=` |
+| `src/interiors.js` | the whole: loading, the ways between buildings, entering and leaving, doors, camera, the pass, `?inside=` |
 | `src/interiors-data.js` | reads the files |
 | `src/interiors-world.js` | where one can stand and walk, what a line of sight meets (no three.js: the test uses it) |
 | `src/interiors-light.js` | light of rooms, light map |
@@ -345,7 +375,8 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
 | `src/interiors-building.js` | the drawn inside of one building: batches, visible rooms, doors |
 
 - **Loading.** `index.json` after the start; a building within 40 m of one of its doors; built in slices of 3 ms a frame;
-  dropped beyond 70 m; at most 3 kept. `?interiors=0` switches all of it off.
+  dropped beyond 70 m; at most 3 kept, and those joined by a way to the one the player is in. When he passes the line
+  between two buildings, the other becomes the one he is in; seen through an open way both are drawn. `?interiors=0` switches all of it off.
 - **Drawing.** The inside is a scene of its own, drawn into the same target after the outdoors. From within: the depth is
   cleared first and the outdoors only drawn where a window or an open door shows it, so the building's own shell, its glass
   and its night panes never appear in a room. From the street: only within the rectangle of an open front door. Nothing of
