@@ -1460,6 +1460,17 @@ def door_wall(v, info, first):
     return first if d is None else max(info, key=lambda e: e["n"][0] * d[0] + e["n"][1] * d[1])
 
 
+def boards(m, s, u0, u1, y0, y1, o=.004):
+    """Storey.masonry() from the middle of the plain strip only: beside painted shutters its edges are green."""
+    strip = K._clear_strip(s.band)
+    if not strip or y1 - y0 < .004:
+        return
+    a, b = strip[0] / G.TEX_W, strip[1] / G.TEX_W
+    a, b = a + (b - a) * .3, b - (b - a) * .3
+    va, vb = (s.uv[2] + (s.uv[3] - s.uv[2]) * (y - s.y0) / (s.y1 - s.y0) for y in (y0, y1))
+    m.face(s.mat, [s.w.P(u0, y0, o), s.w.P(u1, y0, o), s.w.P(u1, y1, o), s.w.P(u0, y1, o)], [(a, va), (b, va), (b, vb), (a, vb)])
+
+
 def boathouse(mesh, b, ctx, vols, top):
     m, far, v = mesh.close, mesh.detail, vols[0]
     faces = K.street_faces(K.painted(mesh, ctx), ctx, b)
@@ -1474,10 +1485,10 @@ def boathouse(mesh, b, ctx, vols, top):
             ajar = .18 if r.random() < .12 else 0.0
             K.window(m, f.w, q, "hung", sill_mat=paint, sill_h=.05, sill_d=.07, head_kind="flat", head_mat=paint, head_h=.1, head_d=.035, effort=2, up=ajar)
             K.shutters(m, f.w, q, mat=green, dogs=True, effort=2)
-            op, x = q.opening, q.opening.w / 2 + .3          # the painted pair is taller: boards over its ends
+            op, x = q.opening, q.opening.w / 2 + .22          # the painted pair is taller: boards over its ends
             for y0, y1 in ((op.y1 - .02, op.y1 + .2), (op.y0 - .2, op.y0 + .03)):
                 for u0, u1 in ((op.u0 - x, op.u0 - .02), (op.u1 + .02, op.u1 + x)):
-                    q.storey.masonry(far, u0, u1, y0, y1)
+                    boards(far, q.storey, u0, u1, y0, y1)
     # the door: upright boards on three strap hinges, a hasp, a lamp in a cage
     y, half = .12, .5
     w.box(mesh, tone("wood", (128, 122, 112)), u - .95, u + .95, -.2, .1, 0, 1.0, "flrt")
