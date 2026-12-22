@@ -611,14 +611,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     let wx2 = nX[kerb] - ux * back + px * cc, wz2 = nZ[kerb] - uz * back + pz * cc;
     if (!collision.isFree(wx2, wz2, BODY)) { cc *= 0.4; back = Math.min(back, 0.6); wx2 = nX[kerb] - ux * back + px * cc; wz2 = nZ[kerb] - uz * back + pz * cc; }
     // never wait in the road: pull the place in toward the line of approach, else wait where we are
-    if (places.roadClear(wx2, wz2) < 0.15 && places.roadClear(nX[kerb], nZ[kerb]) >= -0.2) {
+    if (places.kerbClear(wx2, wz2) < 0.15 && places.roadClear(nX[kerb], nZ[kerb]) >= -0.2) {
       const a = rN[base + k], ax = nX[a] - nX[kerb], az = nZ[a] - nZ[kerb], al = hyp(ax, az) || 1;
       let ok = false;
       for (let t = 0.6; t <= Math.min(4, al) && !ok; t += 0.6) {
         const cx = nX[kerb] + ax / al * t + px * cc * 0.3, cz = nZ[kerb] + az / al * t + pz * cc * 0.3;
-        if (places.roadClear(cx, cz) >= 0.15 && collision.isFree(cx, cz, BODY)) { wx2 = cx; wz2 = cz; ok = true; }
+        if (places.kerbClear(cx, cz) >= 0.15 && collision.isFree(cx, cz, BODY)) { wx2 = cx; wz2 = cz; ok = true; }
       }
-      if (!ok && places.roadClear(x[i], z[i]) >= 0.15) { wx2 = x[i]; wz2 = z[i]; }
+      if (!ok && places.kerbClear(x[i], z[i]) >= 0.15) { wx2 = x[i]; wz2 = z[i]; }
     }
     tx[i] = wx2; tz[i] = wz2; tYaw[i] = Math.atan2(-ux, -uz) + (rng() - 0.5) * 0.5;
     state[i] = ST.waitX; waited[i] = 0;
@@ -1053,7 +1053,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if ((s.sepX || s.sepZ) && !seated(idlePose[i])) {
       // make room: step apart (people standing never stay inside one another)
       const nx = x[i] + clamp(s.sepX, -0.6, 0.6) * dt, nz = z[i] + clamp(s.sepZ, -0.6, 0.6) * dt;
-      if (places.roadClear(nx, nz) >= 0 && collision.isFree(nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
+      if ((places.kerbClear(nx, nz) >= 0 || places.kerbClear(x[i], z[i]) < 0) && places.roadClear(nx, nz) >= 0 && collision.isFree(nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
     }
     if ((i + frame) % 4 === 0 && places.keepOffTracks(x[i], z[i], kot, 0.3)) { x[i] = kot.x; z[i] = kot.z; }
     speed[i] = 0;
@@ -1108,7 +1108,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const off = (gslot[i] - gslot[L]) * (onEdgeCrossing[L] !== -1 ? 0.45 : 1);
     let gx = x[L] + c * off + Math.sin(hd[L]) * 0.15, gz = z[L] - s * off + Math.cos(hd[L]) * 0.15;
     // no room beside the leader (the kerb, a wall): fall in behind
-    if (onEdgeCrossing[L] === -1 && (places.roadClear(gx, gz) < 0.15 || !collision.isFree(gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
+    if (onEdgeCrossing[L] === -1 && (places.kerbClear(gx, gz) < 0.15 || !collision.isFree(gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
     const dx = gx - x[i], dz = gz - z[i], d = hyp(dx, dz);
     const lv = speed[L];
     const fwdX = -s, fwdZ = -c;
@@ -1219,7 +1219,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           let ok = false;
           for (let off = 0.8; off <= 3.2 && !ok; off += 0.6) {
             x[i] = doorX + c * off + (rng() - 0.5) * 0.5; z[i] = doorZ - s * off + (rng() - 0.5) * 0.5;
-            ok = places.roadClear(x[i], z[i]) >= 0.3 && collision.isFree(x[i], z[i], BODY);
+            ok = places.kerbClear(x[i], z[i]) >= 0.3 && collision.isFree(x[i], z[i], BODY);
           }
           y[i] = places.groundY(x[i], z[i]);
           hd[i] = Math.atan2(-c, s);

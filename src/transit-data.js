@@ -26,6 +26,7 @@
 //      extra track. The portal is where the two main tracks end in the east: OpenStreetMap stops
 //      the surface rails where the line goes into tunnel.
 
+import { ROAD_Y, RAIL_DROP, RESERVATION } from './surface-levels.js';
 import { toWorld, fromWorld } from './frame.js';
 
 /**
@@ -48,7 +49,7 @@ export const STOPS = [
  * refs/survey/transit.json, which wins where they differ). Sides: +1 the outbound (north)
  * platform, -1 the inbound (south) one.
  *   length   wanted platform length, m (capped by the crossings either side)
- *   height   platform top above the street, m. MBTA standard: top of rail + 8 in (railTop + 0.20);
+ *   height   platform top above the bottom of the track bed, m. MBTA standard: top of rail + 8 in (railTop + 0.20);
  *            Blandford and Packard's Corner are "at or below top of rail"
  *   width    platform depth, m; ramp: length of the slope at each end (0: a kerb step, no ramp)
  *   back     what stands along the back of each platform: 'bar' black vertical-bar fence,
@@ -376,12 +377,16 @@ export function slowZones(gaps, stops) {
   return out.map(([a, b]) => [Math.round(a * 10) / 10, Math.round(b * 10) / 10]);
 }
 
-/** Track bed height offset at chainage s: 0 on the street, down the open cut, level in the tunnel. */
+/**
+ * Track bed height at chainage s: every height in DIMS counts from it. On the street it is RAIL_DROP
+ * under the sidewalk, so that the rail heads lie 0.05 m above the carriageway;
+ * then down the open cut, level in the tunnel.
+ */
 export function profileY(s, D = DIMS) {
-  if (s >= D.cutLength) return 0;
+  if (s >= D.cutLength) return -RAIL_DROP;
   if (s <= 0) return -D.cutDepth;
   const u = s / D.cutLength; // 0 at the mouth, 1 at the top
-  return -D.cutDepth * (1 - u * u * (3 - 2 * u));
+  return -D.cutDepth + (D.cutDepth - RAIL_DROP) * (u * u * (3 - 2 * u));
 }
 
 /**
@@ -661,6 +666,29 @@ export function buildTransitLayout(ground, D = DIMS) {
   const portal = at(0);
   const [plng, plat] = fromWorld(portal.x, portal.z);
 
+  // ---- heights of the platforms, and the edges of the trough the track lies in -------------------
+  // A ramp that comes down beside a crossing ends at the crossing's level, any other on the sidewalk's.
+  const LOW = D.railTop; // a platform at or below the rail heads lies in the trough, behind a kerb
+  for (const st of stops) {
+    st.low = st.height <= LOW;
+    const beside = (s, sg) => gapList.some((g) => (sg > 0 ? g.s0 - s : s - g.s1) > -0.1 && (sg > 0 ? g.s0 - s : s - g.s1) < 3.2);
+    const top = st.height - RAIL_DROP;
+    st.foot = [beside(st.s0, -1) ? ROAD_Y : Math.min(0, top), beside(st.s1, 1) ? ROAD_Y : Math.min(0, top)];
+  }
+  /** Height of stop st's platform at chainage s (world y), its ramps included. */
+  const platformY = (st, s) => {
+    const top = st.height - RAIL_DROP;
+    if (!(st.ramp > 0)) return top;
+    const a = Math.max(0, Math.min(1, (s - st.s0) / st.ramp)), b = Math.max(0, Math.min(1, (st.s1 - s) / st.ramp));
+    return a < b ? st.foot[0] + (top - st.foot[0]) * a : st.foot[1] + (top - st.foot[1]) * b;
+  };
+  /** Metres beyond the main tracks' centres to the edge of the trough at chainage s. */
+  const bedEdge = (s) => {
+    const st = stops.find((x) => s > x.s0 && s < x.s1);
+    if (st) return st.low ? D.platformEdge + st.width : D.platformEdge;
+    return s > fenceEnd ? RESERVATION.innerJersey : RESERVATION.inner;
+  };
+
   return {
     D, length, step, at, project, profileY: (s) => profileY(s, D),
     centre: { X, Z, OX, OZ, N },
@@ -671,7 +699,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     stops,
     fences,
     barriers,
-    fenceEnd,
+    fenceEnd, platformY, bedEdge,
     slow: slowZones(gapList, stops),
     poles,
     walls,

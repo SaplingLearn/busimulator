@@ -85,7 +85,7 @@ export function ribbonPieces(pts, hl, hr, emit, ends = true) {
     if (c) emit(c > 0 ? q : reversed(q), s0, s1, false);
     else for (const t of [[q[0], q[1], q[2], q[3], q[4], q[5]], [q[0], q[1], q[4], q[5], q[6], q[7]]]) { const k = convexity(t); if (k) emit(k > 0 ? t : reversed(t), s0, s1, false); }
   };
-  const disc = (i) => { const sides = Math.max(10, Math.min(20, Math.round(r * 2.2))), q = []; for (let k = 0; k < sides; k++) { const a = (k / sides) * Math.PI * 2; q.push(pts[i * 2] + Math.cos(a) * r, pts[i * 2 + 1] + Math.sin(a) * r); } emit(q, cum[i], cum[i], true); };
+  const disc = (i) => { const sides = r < 3.5 ? 10 : 12, q = []; for (let k = 0; k < sides; k++) { const a = (k / sides) * Math.PI * 2; q.push(pts[i * 2] + Math.cos(a) * r, pts[i * 2 + 1] + Math.sin(a) * r); } emit(q, cum[i], cum[i], true); };
   let prev = edge(0, dz[0], -dx[0], 1);
   for (let i = 1; i < n; i++) {
     const n0x = dz[i - 1], n0z = -dx[i - 1];
@@ -224,18 +224,18 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     const sTop = D.cutLength, gaps = layout.gaps.filter((g) => g.s1 > sTop && g.s0 < end);
     // the open cut and its parapets
     band(-0.4, sTop, (s) => [-(H(s) + D.cutWall + 0.5), H(s) + D.cutWall + 0.5], 900, false, 'rail');
-    const inner = (s) => (s > layout.fenceEnd ? R.innerJersey : R.inner), stopAt = (s) => layout.stops.find((st) => s > st.s0 - 0.01 && s < st.s1 + 0.01) ?? null;
+    const stopAt = (s) => layout.stops.find((st) => s > st.s0 - 0.01 && s < st.s1 + 0.01) ?? null;
     const cuts = [...gaps.flatMap((g) => [g.s0, g.s1]), ...layout.stops.flatMap((st) => [st.s0, st.s1]), layout.fenceEnd].filter((s) => s > sTop && s < end);
     const marks = [sTop, ...cuts, end].sort((a, b) => a - b);
     for (let k = 0; k + 1 < marks.length; k++) {
-      const s0 = marks[k], s1 = marks[k + 1], sm = (s0 + s1) / 2;
+      const s0 = marks[k], s1 = marks[k + 1], sm = (s0 + s1) / 2, inner = layout.bedEdge(sm);
       if (s1 - s0 < 0.02 || gaps.some((g) => sm > g.s0 && sm < g.s1)) continue;
       const st = stopAt(sm);
-      band(s0, s1, (s) => [-(H(s) + inner(sm)), H(s) + inner(sm)], 901, true, 'bed');
+      band(s0, s1, (s) => [-(H(s) + inner), H(s) + inner], 901, true, 'bed');
       for (const side of [1, -1]) {
-        const back = st ? D.platformEdge + st.width + (st.back[side] === 'jersey' ? 0.35 : st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
-        const from = st ? D.platformEdge : inner(sm);
-        band(s0, s1, (s) => side > 0 ? [H(s) + from, H(s) + back] : [-(H(s) + back), -(H(s) + from)], 902, false, st ? 'platform' : 'railkerb');
+        const wall = st ? D.platformEdge + st.width : 0;
+        const back = st?.low ? wall + (st.back[side] === 'jersey' ? D.jerseyBase + 0.1 : 0.3) : st ? wall + (st.back[side] ? 0.06 : 0.02) : sm > layout.fenceEnd ? R.outerJersey : R.outer;
+        band(s0, s1, (s) => side > 0 ? [H(s) + inner, H(s) + back] : [-(H(s) + back), -(H(s) + inner)], 902, false, st && !st.low ? 'platform' : 'railkerb');
       }
     }
     // the crossings: the whole width of the reservation is cut through at the street's level, the
@@ -253,7 +253,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
         // and the two metres between the crossing and the foot of a platform's ramp
         for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
-          if (b - a < 0.05 || b - a > 3.2 || !st.ramp) continue;
+          if (b - a < 0.05 || b - a > 3.2) continue;
           band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
         }
       }
@@ -377,6 +377,9 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     return false;
   };
   let corners = 0;
+  /** Within 300 m of the railway, which runs down the campus: arcs get their full number of steps there. */
+  const spine = []; if (layout) for (let q = {}, s = 0; s < layout.length; s += 60) { layout.at(s, q); spine.push(q.x, q.z); }
+  const nearLine = (x, z) => { if (!spine.length || x > 600) return true; for (let i = 0; i < spine.length; i += 2) if (hyp(spine[i] - x, spine[i + 1] - z) < 300) return true; return false; };
   function roundCorners(lines) {
     for (const l of lines) {
       const n = l.segs.length;
@@ -413,7 +416,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         if (r < CORNER.least) continue;
         const leg = r * tan, ax = cx - ux * leg, az = cz - uz * leg;
         // centre of the arc: from the tangent point, towards the sidewalk (left)
-        const ox = ax + uz * r, oz = az - ux * r, steps = Math.max(3, Math.min(10, Math.ceil(turn * Math.sqrt(r) * 2)));
+        const ox = ax + uz * r, oz = az - ux * r, steps = Math.max(2, Math.min(9, Math.ceil(turn * Math.sqrt(r) * (nearLine(cx, cz) ? 1.7 : 0.9))));
         let px = ax, pz = az; const a0 = Math.atan2(az - oz, ax - ox);
         for (let k = 1; k <= steps; k++) {
           const a = a0 - (turn * k) / steps, qx = ox + Math.cos(a) * r, qz = oz + Math.sin(a) * r;
@@ -624,10 +627,10 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     addFacet({ poly: [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], ...plane(a, b, c), kind, over: false, part: 'middle', ...m });
     facet3(kind, a, d, tl, false, { part: 'flare', ...m }); facet3(kind, b, tr, c, false, { part: 'flare', ...m });
     // in front of the slope the road runs up to it, also where the kerb bulges past the straight front
-    const e = P(-half - flareL * 0.3, -0.5, 0), f = P(half + flareR * 0.3, -0.5, 0);
-    for (let q of [[tl[0], tl[1], a[0], a[1], e[0], e[1]], [a[0], a[1], b[0], b[1], f[0], f[1], e[0], e[1]], [b[0], b[1], tr[0], tr[1], f[0], f[1]]]) {
-      const k = convexity(q); if (!k) continue; if (k < 0) q = reversed(q);
-      skirts.push({ q, open: true, rank: 990, road: -1, s0: 0, s1: 0, kind: 'skirt' });
+    {
+      let q = [...P(-half - flareL * 0.8, vL * 0.8, 0).slice(0, 2), ...P(-half, -0.5, 0).slice(0, 2), ...P(half, -0.5, 0).slice(0, 2), ...P(half + flareR * 0.8, vR * 0.8, 0).slice(0, 2)];
+      const k = convexity(q); if (k < 0) q = reversed(q);
+      if (k) skirts.push({ q, open: true, rank: 990, road: -1, s0: 0, s1: 0, kind: 'skirt' });
     }
     openMouth(x, z, nx, nz, -half - flareL, half + flareR, 1.4);
     return o;
@@ -778,6 +781,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   return {
     ROAD_Y, surfaceY, kerbDist, slopeAt, nearestKerb, offRoad, cast,
     isRoad: (x, z) => openAt(x, z), pieceAt: (x, z) => { openAt(x, z); return topPiece; },
+    piecesAt: (x, z) => grid.near(x, z).map((id) => pieces[id]).filter((p) => inConvex(p.q, x, z)),
     kerbs, segs, ramps, aprons, tables, facets, pieces, roads,
     stats: { corners, walls, cuts, slivers, crumbs, noRamp, open: lines.filter((l) => !l.closed).length, lines: lines.length },
   };

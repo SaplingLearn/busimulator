@@ -52,9 +52,9 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ net, collision, layout, ground: ctx.ground?.data ?? null });
+  const places = buildPlaces({ surface: ctx.surface, net, collision, layout, ground: ctx.ground?.data ?? null });
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
-  const N = sim.N, NB = sim.NB;
+  const N = sim.N, NB = sim.NB, bikeY = new Float32Array(NB).fill(9);
 
   const group = new THREE.Group();
   group.name = 'people';
@@ -198,7 +198,11 @@ export async function createPeople(ctx) {
       }
       if (vis !== !!bShown[i]) { cyclists.setVisible(i, vis); bShown[i] = vis ? 1 : 0; }
       if (!vis) continue;
-      cyclists.setTransform(i, sim.bx[i], places.groundY(sim.bx[i], sim.bz[i]), sim.bz[i], sim.bh[i]);
+      { // eased, like everybody's height: a kerb takes a bike a moment
+        const g = places.groundY(sim.bx[i], sim.bz[i]), d = g - bikeY[i];
+        bikeY[i] = Math.abs(d) > 0.5 || !(dt > 0) ? g : bikeY[i] + d * Math.min(1, dt * 10);
+      }
+      cyclists.setTransform(i, sim.bx[i], bikeY[i], sim.bz[i], sim.bh[i]);
       cyclists.setSpeed(i, sim.bv[i]);
     }
     const lamps = (c.clock.night ?? 0) > NIGHT_LAMPS;
