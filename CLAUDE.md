@@ -17,6 +17,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
+    npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
+                          change of ground, roadnet or what places lamps, trees, furniture). npm run streets:check checks it
 
 `npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
 On Windows or macOS the regenerated glb differs by a few bytes from another machine's (PNG
@@ -48,6 +50,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | What the ground is (street, driveway, railway, sidewalk) | `src/surface.js` (true kerbs), `src/street-shape.js` |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | Lamps, lit windows | `src/citylights*.js` |
+| The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
