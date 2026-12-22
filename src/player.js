@@ -663,6 +663,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
     setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
+    /** The ground height the player follows (what setGround() was given), or null. */
+    get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) { moveBy(dx, dz); },
   };

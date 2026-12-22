@@ -360,6 +360,7 @@ export async function createTraffic(ctx) {
   return {
     update, reset, sim, vehicles, group, hardware,
     get parked() { return park.n; },
+    parkedCars: park,   // { n, x, z, h, type } of every parked car (tools/robot)
     stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${vbatch.near} detailed, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
     info: () => ({ vehicles: sim.count, parked: park.n, near: vbatch.near, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
   };
