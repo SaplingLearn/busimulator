@@ -185,7 +185,7 @@ export const KIND_HEADS = KIND_SPECS.map((s) => [s.R, s.axisZ, s.dir[1], s.dir[2
 
 // ==== wheels ======================================================================================
 function wheel(g, s, z, part, lod, front) {
-  const { R, tw } = s, y = R, S = SLOT, N = [34, 22, 14, 10][lod];
+  const { R, tw } = s, y = R, S = SLOT, N = [34, 20, 14, 10][lod];
   const rimR = R - tw * 1.47 - 0.002, rw = Math.min(tw * 0.85, 0.021);
   if (lod === 3) { // a flat ring, both faces, and the tread
     g.set(part, S.tire).ring(y, z, [[rimR - 0.012, -tw * 0.8], [R, -tw * 0.8], [R, tw * 0.8], [rimR - 0.012, tw * 0.8]], N, { sharp: true });
@@ -229,14 +229,14 @@ function wheel(g, s, z, part, lod, front) {
     g.ring(y, z, hr > 0.03 ? [[0.02, -fx - 0.012], [hr, -fx], [hr, fx], [0.02, fx + 0.012]] : [[0.009, -0.05], [0.012, -0.034], [0.024, -fx], [hr * 0.8, -fx + 0.006], [hr * 0.8, fx - 0.006], [0.024, fx], [0.012, 0.034], [0.009, 0.05]], n);
   } else if (hr > 0.03) g.ring(y, z, [[0.0, -fx], [hr, -fx], [hr, fx], [0, fx]], 8, { sharp: true });
   // spokes: laced to the two flanges
-  const n = lod === 2 ? 9 : lod === 1 ? Math.min(s.spokes, 28) : s.spokes, hub = Math.max(0.021, hr * 0.95);
+  const n = lod === 2 ? 9 : lod === 1 ? Math.min(s.spokes, 24) : s.spokes, hub = Math.max(0.021, hr * 0.95);
   g.set(part, s.rim === 'rimBlack' && s.id !== 'fixed' ? S.dark : S.alu);
   for (let k = 0; k < n; k++) {
     const a = ((k + 0.5) / n) * TAU, side = k % 2 ? 1 : -1, tw_ = (k % 4 < 2 ? 1 : -1) * (s.id === 'road' && front ? 0 : lod === 2 ? 0.12 : 1.05);
     const A = [side * fx, y + hub * Math.sin(a + tw_), z - hub * Math.cos(a + tw_)], B = [side * 0.003, y + r0 * Math.sin(a), z - r0 * Math.cos(a)];
     if (lod === 0) g.rod(A, B, 0.00125, 3);
     else { // a ribbon seen from both sides
-      const w = lod === 1 ? 0.0012 : 0.0028, t = [0, Math.cos(a) * w, Math.sin(a) * w];
+      const w = lod === 1 ? 0.0015 : 0.0028, t = [0, Math.cos(a) * w, Math.sin(a) * w];
       const q = [sub(A, t), add(A, t), add(B, t), sub(B, t)];
       for (const m of [[1, 0, 0], [-1, 0, 0]]) g.quad(...q.map((c) => g.v(c, m)));
     }
@@ -269,7 +269,7 @@ function saddle(g, s, lod) {
     g.set(PART.frame, S.dark).box(add(post, P(0, 0.004, 0)), [0.05, 0.018, 0.046]);
     if (!lod) for (const x of [-1, 1]) g.tube(smooth([P(x * 0.012, y - 0.03, z - Lf * 0.72), P(x * 0.021, y - H - 0.006, z - 0.04), P(x * 0.021, y - H - 0.004, z + 0.04), P(x * 0.03, y - H * 0.6, z + Lb * 0.75)], 3), 0.0035, 5);
     if (k === 'wide') for (const x of [-0.055, 0.055]) { // coil springs
-      if (lod) g.set(PART.frame, S.dark).rod(P(x, y - 0.1, z + 0.075), P(x, y - 0.045, z + 0.085), 0.013, 6);
+      if (lod) g.set(PART.frame, S.dark).rod(P(x, y - 0.1, z + 0.08), P(x, y - 0.04, z + 0.08), 0.011, 5).rod(P(x, y - 0.098, z + 0.08), P(x * 0.3, y - 0.085, z + 0.02), 0.004, 3);
       else { const c = []; for (let i = 0; i <= 40; i++) { const a = (i / 40) * TAU * 5; c.push(P(x + 0.0125 * Math.cos(a), y - 0.1 + 0.06 * i / 40, z + 0.08 + 0.0125 * Math.sin(a))); } g.set(PART.frame, S.alu).tube(c, 0.0026, 4); g.set(PART.frame, S.dark).rod(P(x, y - 0.1, z + 0.08), P(x * 0.3, y - 0.085, z + 0.02), 0.004, 4); }
     }
   }
@@ -508,8 +508,8 @@ function drive(g, s, lod) {
     if (lod < 2) g.set(C, S.dark).rod(P(x * 0.05, by, bz), P(x * 0.071, by, bz), 0.0125, n, { caps: 1 }).rod(e, P(x * (px + 0.03), by, e[2]), 0.0048, 4);
     // pedal: a cage round two bodies
     const q = x > 0 ? PART.pedalR : PART.pedalL, X = x * (px + 0.006), z = e[2];
-    if (lod > 1) { g.set(q, S.black).box(P(X, by, z), [0.085, 0.02, 0.07]); continue; }
     const steel = s.id === 'fixed' || s.id === 'road';
+    if (lod) { g.set(q, steel ? S.alu : S.black); if (lod > 1) g.box(P(X, by, z), [0.085, 0.02, 0.07]); else { for (const k of [-1, 1]) g.box(P(X, by, z + k * 0.035), [0.09, 0.02, 0.01]); g.box(P(X, by, z), [0.07, 0.014, 0.024]); } continue; }
     g.set(q, steel ? S.alu : S.black);
     for (const k of [-1, 1]) g.box(P(X, by, z + k * 0.037), [0.088, 0.02, 0.006]);
     g.box(P(X - x * 0.038, by, z), [0.012, 0.018, 0.07]); g.box(P(X + x * 0.04, by, z), [0.008, 0.018, 0.07]);
@@ -537,7 +537,7 @@ function drive(g, s, lod) {
   // the chain: over the ring, along the top, round the sprocket (and the derailleur's two wheels), back
   if (lod < 3) {
     const loop = [], arc = (y, z, r, a, b, m) => { for (let i = 0; i <= m; i++) { const t = a + (b - a) * (i / m); loop.push(P(chainX, y + r * Math.sin(t), z - r * Math.cos(t))); } };
-    const q = [10, 5, 2][lod], w = lod < 2 ? 0.0042 : 0.006;
+    const q = [10, 4, 2][lod], w = lod < 2 ? 0.0042 : 0.006;
     arc(by, bz, rr, Math.PI * 1.5, Math.PI * 0.5, q);                       // round the front of the ring, bottom to top
     if (single) { arc(ry, rz, rs, Math.PI * 0.5, Math.PI, q >> 1); arc(ry, rz, rs, Math.PI, Math.PI * 1.5, q >> 1); loop.push(loop[0]); }
     else {
@@ -546,16 +546,16 @@ function drive(g, s, lod) {
       if (lod < 2) { arc(jy, jz, 0.021, Math.PI * 0.25, -Math.PI * 0.25, 3); arc(ty, tz, 0.021, Math.PI * 0.9, Math.PI * 1.5, 3); } else loop.push(P(chainX, ty - 0.02, tz));
       loop.push(loop[0]);
       if (lod < 2) { // derailleur: body, two cage plates, two wheels, and the arm to the drop-out
-        const m = lod ? 4 : 6;
+        const m = lod ? 3 : 6;
         g.set(PART.frame, S.black);
-        for (const [y, z] of [[jy, jz], [ty, tz]]) g.ring(y, z, [[0, chainX - 0.004], [0.018, chainX - 0.004], [0.018, chainX + 0.004], [0, chainX + 0.004]], lod ? 6 : 11, { sharp: true });
+        for (const [y, z] of [[jy, jz], [ty, tz]]) g.ring(y, z, [[0, chainX - 0.004], [0.018, chainX - 0.004], [0.018, chainX + 0.004], [0, chainX + 0.004]], lod ? 5 : 11, { sharp: true });
         g.set(PART.frame, S.dark).tube([P(chainX + 0.01, jy + 0.02, jz + 0.002), P(chainX + 0.01, ty - 0.012, tz)], 0.011, m, { caps: 1, flat: 0.25 });
         if (!lod) g.tube([P(chainX - 0.008, jy + 0.015, jz + 0.002), P(chainX - 0.008, ty - 0.012, tz)], 0.0085, m, { caps: 1, flat: 0.25 });
         g.set(PART.frame, S.dark).tube([P(0.07, ry - 0.024, rz + 0.006), P(0.078, ry - 0.045, rz + 0.026), P(chainX + 0.014, jy + 0.006, jz + 0.004)], [0.0085, 0.013, 0.012], m, { caps: 1 });
         if (!lod && s.id !== 'mountain') { const f = seatLine(s, by + rr + 0.02); g.set(PART.frame, S.dark).box(add(f, P(0.026, 0.004, 0.0)), [0.03, 0.02, 0.022], 0.1).box(add(f, P(chainX + 0.006, -0.002, -0.004)), [0.002, 0.03, 0.05], 0.2).box(add(f, P(chainX - 0.009, -0.002, -0.004)), [0.002, 0.03, 0.05], 0.2); }
       }
     }
-    g.set(PART.frame, S.chain).tube(loop, w, lod < 2 ? 4 : 3, { flat: 0.9 });
+    g.set(PART.frame, S.chain).tube(loop, w, lod ? 3 : 4, { flat: 0.9 });
   }
 }
 

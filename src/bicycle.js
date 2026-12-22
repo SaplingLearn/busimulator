@@ -15,7 +15,7 @@
 // one WEBGL_multi_draw call (three.js does this for objects marked isBatchedMesh; without the
 // extension it draws them one by one). A bike's numbers are four texels of a texture, found through
 // a second texture by draw number. So a basket nobody has costs nothing, and four levels cost no
-// more calls than one. The sun's shadow map gets a list of its own, a level or two coarser.
+// more calls than one. The sun's shadow map gets a list of its own, all at the coarsest level.
 //
 // Which bikes: bikeSpec() below (kind, paint, what it carries, wear); shares are ESTIMATES from
 // street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
@@ -53,9 +53,9 @@ const PANNIERS = [0x1d1f22, 0x3a3d42, 0xc9a23a, 0x9a2e2a, 0x27344f, 0x4f5a3a, 0x
 
 const BIKE_FLOATS = 16;           // per bike: x y z heading | wheel crank steer lean | colour scale pitch kind | flags wear seed 0
 const LEAN_RATE = 6;
-const LOD_AT = [3.2, 9, 24];      // m: level 0 nearer than the first, then 1, 2 and 3 (distances for lodDistance 14 or more)
+const LOD_AT = [2.8, 7.5, 20];      // m: level 0 nearer than the first, then 1, 2 and 3 (distances for lodDistance 14 or more)
 const LOD_SLACK = 1.07;           // a level is left only this far past its distance: no flicker at the edge
-const MAX_NEAR = 7, MAX_MIDDLE = 26; // bikes at level 0 and 1 at once; a full rack beside the camera pulls the distances in
+const MAX_NEAR = 5, MAX_MIDDLE = 16; // bikes at level 0 and 1 at once; a full rack beside the camera pulls the distances in
 const DRAWS_PER_BIKE = 11;        // the most ranges one bike is drawn as
 const IND_W = 256;                // width of the draw-number -> bike texture
 
@@ -351,12 +351,12 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
       if (dirty[i]) { write(i); any = true; }
       const n = drawBike(main, 0, i, lod);
       if (lod < 2) triNear += n; else triFar += n;
-      if (mesh.castShadow) drawBike(shade, half, i, lod < 2 ? 2 : 3);
+      if (mesh.castShadow) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
       moved[i] = 0;
     }
     nNear = nLod[0] + nLod[1]; nFar = nLod[2] + nLod[3]; nTris = triNear + triFar;
     // a full rack beside the camera: bring the near distances in, gently; let them out again later
-    if (nLod[0] > MAX_NEAR || nLod[1] > MAX_MIDDLE) pull = Math.max(0.6, pull * 0.985); else if (pull < 1 && nLod[0] < MAX_NEAR - 1 && nLod[1] < MAX_MIDDLE - 4) pull = Math.min(1, pull * 1.004);
+    if (nLod[0] > MAX_NEAR || nLod[1] > MAX_MIDDLE) pull = Math.max(0.6, pull * 0.96); else if (pull < 1 && nLod[0] < MAX_NEAR && nLod[1] < MAX_MIDDLE - 3) pull = Math.min(1, pull * 1.002);
     if (any) mesh._matricesTexture.needsUpdate = true;
     if (idDirty) mesh._indirectTexture.needsUpdate = true;
     mesh.visible = main.n > 0;
