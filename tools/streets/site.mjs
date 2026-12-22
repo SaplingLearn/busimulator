@@ -178,6 +178,29 @@ export async function createSite() {
   /** Is (x, z) in a strip where the game parks cars? What lies there is mostly hidden. */
   S.parked = (x, z, pad = 0) => !!parkSegs.hit(x, z, null, pad);
 
+  /** The things of a list ({ x, z } each, e.g. S.trees, S.crossings) within r of (x, z), in the list's order.
+   *  Use it inside loops: going through a whole list for every metre of kerb takes minutes. */
+  const nearGrids = new WeakMap();
+  S.near = (list, x, z, r) => {
+    let g = nearGrids.get(list);
+    if (!g) { nearGrids.set(list, (g = new Grid(8))); list.forEach((o, i) => g.add(o.x, o.z, o.x, o.z, [i, o])); }
+    const out = [];
+    for (let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for (let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++) for (const e of g.map.get(i * 100003 + j) ?? NONE) if (Math.hypot(e[1].x - x, e[1].z - z) <= r) out.push(e);
+    return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  };
+
+  /** The nearest point of a kerb line at street level within `max` m: { x, z, h, nx, nz (to the sidewalk), d, s,
+   *  kerb }, or null. d is negative where (x, z) is on the road side. */
+  let kerbSegs = null;
+  S.nearestKerb = (x, z, max = 8) => {
+    if (!kerbSegs) { kerbSegs = new Segs(8); for (const k of S.kerbs) if (k.layer === 0) { let s = 0; const p = k.pts; for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L > 1e-6) kerbSegs.line([p[i], p[i + 1], p[i + 2], p[i + 3]], 0, { k, s, L }); s += L; } } }
+    let best = null, bd = max;
+    for (let i = Math.floor((x - max) / 8); i <= Math.floor((x + max) / 8); i++) for (let j = Math.floor((z - max) / 8); j <= Math.floor((z + max) / 8); j++) for (const q of kerbSegs.map.get(i * 100003 + j) ?? NONE) { const d = Math.sqrt(segD2(x, z, q)); if (d < bd) { bd = d; best = q; } }
+    if (!best) return null;
+    const { k, s, L } = best.tag, tx = (best.c - best.a) / L, tz = (best.d - best.b) / L, t = Math.max(0, Math.min(L, (x - best.a) * tx + (z - best.b) * tz)), kx = best.a + tx * t, kz = best.b + tz * t;
+    return { x: kx, z: kz, nx: -tz, nz: tx, h: facing(-tz, tx), d: ((x - kx) * -tz + (z - kz) * tx < 0 ? -1 : 1) * bd, s: s + t, kerb: k };
+  };
+
   // ---- what the game places --------------------------------------------------------------------------------
   /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */
@@ -210,7 +233,9 @@ export async function createSite() {
   lazy(S, 'signals', () => {
     const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), poles = [], by = new Map();
     for (const h of g.heads) { const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`; let p = by.get(k); if (!p) { by.set(k, (p = { x: h.poleX, z: h.poleZ, h: facing(h.poleX - h.x, h.poleZ - h.z), height: HARDWARE.poleHeight, size: 0.2, heads: [] })); poles.push(p); } p.heads.push(h); }
-    const posts = g.pedHeads.filter((p) => !poles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
+    const base = poles.map((p) => ({ x: p.x, z: p.z })); // the walk signals look for a mast pole before the game moves those onto lamps
+    for (const p of poles) { let bd = HARDWARE.sharePole, best = null; for (const l of S.lamps) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < bd) { bd = d; best = l; } } if (best) { p.x = best.x; p.z = best.z; p.onLamp = true; } }
+    const posts = g.pedHeads.filter((p) => !base.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
     return { poles, posts, bikePosts: g.bikeHeads.map((b) => ({ x: b.x, z: b.z, h: b.heading, height: HARDWARE.bikePost, size: 0.1 })), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
   });
   /** Where people cross: { x, z, h, width, crossing } at every kerb end of every walk crossing; h turns +z
@@ -272,7 +297,7 @@ export async function createSite() {
   /** Is a disc of radius r clear of claims and of what the game stands there? on: the surfaces it must lie on
    *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things; ground: true to ignore claims. */
   S.free = (x, z, r, { on = null, over = false, ground = false } = {}) => {
-    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
+    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
     return (ground || !clash(claimGrid, x, z, r)) && (over || !clash(fixed(), x, z, r));
   };
   /** Take a disc of ground for part `id`. false when it is not free. `item` is kept for S.claimed(id). */
@@ -282,6 +307,19 @@ export async function createSite() {
     claims.push(c); claimGrid.add(x - r, z - r, x + r, z + r, c);
     if (!byId.has(id)) byId.set(id, []);
     byId.get(id).push(c);
+    return true;
+  };
+  /** The same for a rectangle w (along the item's +x) by d, turned by h: one entry in S.claimed(id), { ...item, x, z, h,
+   *  w, d }. opts.on is tested every 15 cm or so, up to `margin` m beyond the edges. */
+  S.claimRect = (id, x, z, h, w, d, item = {}, { on = null, over = false, margin = 0 } = {}) => {
+    const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + a * c + b * s, z - a * s + b * c], W = w + 2 * margin, D = d + 2 * margin;
+    if (on) { const ok = Array.isArray(on) ? on : [on], n = Math.max(2, Math.ceil(W / 0.15)), m = Math.max(2, Math.ceil(D / 0.15)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (!ok.includes(S.surface(...at((i / n - 0.5) * W, (j / m - 0.5) * D)))) return false; }
+    const short = Math.min(w, d), long = Math.max(w, d), n = Math.max(1, Math.ceil(long / short)), r = Math.hypot(short, long / n) / 2, P = [];
+    for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * long; P.push(w >= d ? at(t, 0) : at(0, t)); }
+    if (!P.every(([a, b]) => S.free(a, b, r, { over }))) return false;
+    for (const [a, b] of P) { const q = { id, x: a, z: b, r }; claims.push(q); claimGrid.add(a - r, b - r, a + r, b + r, q); }
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push({ ...item, id, x, z, h, w, d });
     return true;
   };
   S.claimed = (id) => byId.get(id) ?? [];

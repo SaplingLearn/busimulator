@@ -34,6 +34,7 @@ export const solid = (S) => [];      // optional: what the player bumps into
 
 - `S.claim(id, x, z, radius, { anything }, { on: 'sidewalk' })` takes a disc of ground, or returns `false` when another
   part or something of the game's is there, or it is not wholly on that surface. `S.claimed(id)` gives them back in `build`.
+  A long piece: `S.claimRect(id, x, z, h, w, d, { anything }, { on, margin })`, `w` along its +x.
 - **What you add to a thing the game already stands there** (bolts on a lamp foot) needs no claim: loop over `S.lamps`.
 - `solid` returns `{ x, z, r, top }` (a post) or `{ x, z, h, w, d, top }` (a box; `w` along the kerb). Give it for
   anything thicker than 0.18 m and higher than 0.4 m that the game does not already make solid. Furniture is already solid.
@@ -122,14 +123,17 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.ramps`, `S.aprons`, `S.slope(x, z)` | kerb ramps and driveway aprons `{ x, z, h, half, flare, depth, ... }` (empty until `src/surface.js` is there); the lean of the paving, which `out.at` follows by itself |
 | `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)`, y from the lamp's foot, for what hugs the post (material `lamp_black`) |
 | `S.trees` | `{ x, z, h, pit: 'none' 'grate' 'open' 'brick' 'plain', half, trunk, trunkH, radius, form }` |
-| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }`, square posts `size` wide; `.heads .pedHeads .bikeHeads` |
+| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }` (`onLamp`: the game has hung this one on a street lamp), square posts `size` wide; `.heads .pedHeads .bikeHeads` |
 | `S.furniture`, `S.furnitureSize(t)` | `{ t, x, z, h, v }`, `t`: hydrant bin recycle pay bollard news cabinet postbox rack blade bladeLamp sign. Shapes: `src/street-furniture.js` buildTemplates. Size: half width, half depth, height |
 | `S.crossings`, `S.stops` | every kerb end of every walk crossing `{ x, z, h, width, crossing }`; bus stops |
 | `S.places`, `S.walls` | benches, racks, docks, planters; building walls that face a sidewalk `{ ax, az, bx, bz, h, length, osm }` |
+| `S.nearestKerb(x, z, max)` | the kerb point nearest to a place `{ x, z, h, nx, nz, d, s, kerb }`, `d` negative on the road; or `null` |
+| `S.near(list, x, z, r)` | what of a list (`S.trees`, `S.crossings` ...) stands within r: use it in loops, a scan of the whole list for every metre of kerb takes minutes |
 | `S.claim`, `S.claimed`, `S.free`, `S.rand`, `S.facing` | above |
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
 
 Today the paving is drawn at 8 cm and everything the game stands on it stands at 0, so `at` and `stand` differ by 8 cm.
+Nothing at 0 is hidden by the paving (it writes no depth): never lift a foot by those 8 cm, it would float.
 When the roads are lowered (`src/ground.js` reads crew `core`'s `src/surface.js`; `S.lowered` is then true) both give the
 true surface: 0 on the sidewalk, -0.15 on the road. The kerb lines, ramps and aprons are `core`'s as soon as that file is
 there. A part that never writes a height needs no change.
