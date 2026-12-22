@@ -664,6 +664,13 @@ def _level(s, e):
     return e.nh - s.v.top
 
 
+def _abuts(s, e):
+    """Whether the neighbour behind the party wall e keeps to its own side of the line, 8 cm from this house. One
+    that is much taller does not: the generator stands its wall 0.3 m out over the lower house, and the two
+    fronts lie in one plane there for 26 cm (party_edges() in make_building_models.py)."""
+    return e.what == "party" and e.nb is not None and s.v.top >= e.nh - .6
+
+
 def _party_walls(s):
     """The wall between two houses goes on through the roof, coped in stone; at the back it stands out on two
     corbels past the eaves of both."""
@@ -701,7 +708,7 @@ def _meet(s):
     is there on the detail tier (the plain courses); nothing is added."""
     courses, ends = s.rl["courses"], []
     for e in s.edges[0]:
-        if e.what == "party" and e.nb is not None:
+        if _abuts(s, e):
             ends += [(q.w, q.L if end else 0.0, SLIT if end else -SLIT) for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)) if q.what == "front" and q.L > .3]
     for mat, p in s.far.prims.items() if courses and ends else ():
         v, b0 = (tuple(s.ctx.start["detail"].get(mat, (0, 0))) + (0,))[:2]
@@ -720,20 +727,30 @@ def _meet(s):
 
 def _joints(s):
     """Two fronts stand 8 cm apart, each a little inside its party line: the masonry of this one goes on across
-    the gap, stone foot and all, and a straight joint of mortar up its middle parts the two houses."""
+    the gap, stone foot and all, and a straight joint of mortar up its middle parts the two houses. Beside a
+    lower house the wall of this one runs on in front of it: there it is made whole down to the ground, and the
+    joint is at its corner."""
     for e in s.edges[0]:
-        if e.what != "party" or e.nb is None or not _mine(s, e) or e.L < .3:
+        laps = e.what == "over" and e.nb in BUILDINGS
+        if e.L < .3 or not laps and not (_abuts(s, e) and _mine(s, e)):
             continue
         for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
-            if q.what == "party" or q.L < .3:
+            if q.what in ("party", "over") or q.L < .3:
                 continue
-            a, b = (q.L - .01, q.L + 2 * SLIT + .01) if end else (-2 * SLIT - .01, .01)
+            if laps:
+                a, b = (q.L - WALL + SLIT - .01, q.L) if end else (0, WALL - SLIT + .01)
+                for u0, u1, _ in q.bows:
+                    a, b = (max(a, u1), b) if end else (a, min(b, u0))
+                if b - a < .05 or any(r.u0 < b and r.u1 > a for r in _openings(s, q.w, 0, s.T + _level(s, e))):
+                    continue
+            else:
+                a, b = (q.L - .01, q.L + 2 * SLIT + .01) if end else (-2 * SLIT - .01, .01)
             y1 = min(q.h or s.T, s.T + _level(s, e)) - (.1 if q.what == "front" else .14)
             foot = next((f.storeys[0] for f in s.faces if f.storeys and math.dist(f.w.a, q.w.a) < .03 and math.dist(f.w.b, q.w.b) < .03), None)
-            y = foot.y1 if foot and foot.y1 < 2 and foot.masonry(s.far, a, b, foot.y0, foot.y1, .0015) else -.2
-            q.w.rect(s.far, s.brick if q.what == "front" else s.back, a, b, y, y1, .0015)
-            x = (a + b) / 2
-            q.w.rect(s.m, "rows_roofline_joint", x - .006, x + .006, -.2, y1, .004)
+            y = foot.y1 if foot and foot.y1 < 2 and foot.masonry(s.far, a, b, foot.y0, foot.y1, .003) else -.2
+            q.w.rect(s.far, s.brick if q.what == "front" else s.back, a, b, y, y1, .003)
+            x = (q.L if end else 0) if laps else (a + b) / 2
+            q.w.rect(s.m, "rows_roofline_joint", x - .006, x + .006, -.2, y1, .0055)
 
 
 # ---- gables ----------------------------------------------------------------------------------------------------
@@ -1000,8 +1017,8 @@ def _band(s, e, lines):
                 door = c < -.15 and b - a > 1
                 gaps.append(((a + b) / 2 - .482, (a + b) / 2 + .482) if door else (a, b))
         for a, b in e.w.spans(gaps, least=.2):
-            a -= SLIT if a < .01 and _next(s, e, -1).what == "party" else 0
-            b += SLIT if b > e.L - .01 and _next(s, e, 1).what == "party" else 0
+            a -= SLIT if a < .01 and _abuts(s, _next(s, e, -1)) else 0
+            b += SLIT if b > e.L - .01 and _abuts(s, _next(s, e, 1)) else 0
             K.sweep(s.m, K.Wall(e.w.at(a), e.w.at(b)), [(0, 0), (d, .01), (d, y1 - y0 - .02), (0, y1 - y0)], "row_trim_brown", y0)
 
 
