@@ -703,25 +703,39 @@ def _stone_end(s, w, x, y):
 
 
 def _meet(s):
-    """The string courses of a front reach its party line, where the next house's take over: the generator
-    stops them with the wall, 4 cm short, and the two houses' stones stood 8 cm apart. Moves the ends of what
-    is there on the detail tier (the plain courses); nothing is added."""
-    courses, ends = s.rl["courses"], []
+    """The plain string courses the generator lays on a front, on the detail tier, made to meet. At a party line
+    they stop with the wall, 4 cm short, and the two houses' stones stood 8 cm apart: they are drawn out to it.
+    At the corners of a bow every facet has its own piece, square at the ends, with an open wedge between two:
+    their outer corners go to the mitre. Moves the corners of what is there; nothing is added."""
+    courses, moves = s.rl["courses"], []                      # (where a corner of a course may be, how near, how far it moves)
     for e in s.edges[0]:
         if _abuts(s, e):
-            ends += [(q.w, q.L if end else 0.0, SLIT if end else -SLIT) for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)) if q.what == "front" and q.L > .3]
-    for mat, p in s.far.prims.items() if courses and ends else ():
+            for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
+                if q.what == "front" and q.L > .3:
+                    p, by = (q.w.b, SLIT) if end else (q.w.a, -SLIT)
+                    moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * by, q.w.eu[1] * by)) for d in {0.0, *(c[2] for c in courses)}]
+    for bow in s.rl["bows"]:
+        for p, q, r in zip(bow, bow[1:], bow[2:]):
+            n0, n1 = K.Wall(p, q).n, K.Wall(q, r).n
+            k = 1 + n0[0] * n1[0] + n0[1] * n1[1]
+            if k < .5:
+                continue
+            for d in {c[2] for c in courses}:
+                m = (q[0] + (n0[0] + n1[0]) / k * d, q[1] + (n0[1] + n1[1]) / k * d)
+                for n in (n0, n1):
+                    f = (q[0] + n[0] * d, q[1] + n[1] * d)
+                    moves.append((f, (m[0] - f[0], m[1] - f[1])))
+    for mat, p in s.far.prims.items() if moves and courses else ():
         v, b0 = (tuple(s.ctx.start["detail"].get(mat, (0, 0))) + (0,))[:2]
         for n in p.polys[b0:]:
             at, v = range(3 * v, 3 * (v + n), 3), v + n
             if not any(all(y0 - .01 < p.pos[i + 1] < y1 + .04 for i in at) for y0, y1, _ in courses):
                 continue                                # not a course: a cornice end may start inside one's height
             for i in at:
-                for w, u, by in ends:
-                    x, z = p.pos[i] - w.a[0], -p.pos[i + 2] - w.a[1]
-                    if abs(x * w.eu[0] + z * w.eu[1] - u) < .004 and -.02 < x * w.n[0] + z * w.n[1] < .16:
-                        p.pos[i] += w.eu[0] * by
-                        p.pos[i + 2] -= w.eu[1] * by
+                for f, by in moves:
+                    if abs(p.pos[i] - f[0]) < .004 and abs(p.pos[i + 2] + f[1]) < .004:
+                        p.pos[i] += by[0]
+                        p.pos[i + 2] -= by[1]
                         break
 
 
