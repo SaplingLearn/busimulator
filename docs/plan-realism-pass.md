@@ -104,6 +104,37 @@ from a hash of the id gives way to any published description. The area's owner a
 | Hayden | The auditorium block behind the front at the survey's 15.8 m |
 | Hotel Buckminster | Shown finished and closed: no boards, few lit windows |
 | Five "apartment houses" on Beacon St (650-660) | Shapes unchanged; build only what is true of both an office block and flats: no fire escapes, balconies or nameplates |
+| Sargent College | One brick box of six visible storeys in the filed 75 ft, separate windows, stone ground floor and portico |
+| CILSE | Square corners, ten glazed rows and penthouse in the filed 100 ft, cutouts at both ends of the front; the fins' cuts are level |
+| Myles Standish Hall | Prow in flat facets as the filed drawings show; the Annex a separate block of three storeys; one-storey shopfronts the length of Beacon Street |
+| BU Academy | Its 1931 Art Deco front, finished: strip windows between plain and fluted piers under the shell frieze; no pointed arches |
+| Row houses with no front (17) | Each gets its bow or flat front, door and stoop like its neighbours |
+| Bay State Road row houses | Stone fronts only on the nine the 1979 city study names; the others that a hash made stone are brick |
+| Row-house areaway rails | A top bar on the main mesh stops the player (about 1,000 triangles) |
+| Blank side walls facing neighbours that are not modelled | Dressed as party walls (coping, chimney breast, bricked-up openings, tie plates); no new buildings |
+| The nine buildings of the generic_walls dossier (BU Children's Center and others, listed there by code) | Its decisions S1 to S5 and S7 as proposed; S6 stays as it is |
+| The eight buildings of the generic_roofs dossier (DeWolfe Boathouse and others, listed there by code) | Its decisions S1 to S5 as proposed; DeWolfe is 12 m to the ridge, as its map tag says |
+| Outsides that the inside surveys corrected (details in the inside dossiers) | The rows below. Published plans and sections beat the present model; filed heights stay. Doors go where the published plan has them, because the insides are entered there |
+| way/29936567 | It is the concrete law library wing with saw-tooth rooflights, not a brick block. Same outline |
+| Law Tower | Storeys of about 3.7 m under a plant crown, total height unchanged; its first five floor lines are Redstone's; the link to the library wing is two storeys only; three pairs of lobby doors on the east face |
+| Redstone Building | South atrium door in the notch; fifth floor set back behind a terrace; the west strip is the fifth floor overhanging an open lane |
+| The Castle | Front door in the projection on the east side as published; the river terrace is open air; the separate pub block goes, only its one-storey glass room shows |
+| Leventhal Center | Also: entrance at the east end of the street front under its red canopy; glass ground floor and stair tower to the river |
+| Mugar Library | Floors 4 to 6 step back on the east side as in the published section; only the stair and plant tower reaches full height |
+| StuVi 1 | Slabs of 15, 9 and 18 storeys from east to west (they stand the wrong way round now); main door stays on Buick Street |
+| CDS ground floor | Glass line as in the published plan (step at u 40.4) |
+| Booth Theatre | Glass foot about 4.2 m behind the outline, leaning out; two door boxes; the production wing with its real lower roofs |
+| Case, 120 Ashford, Track and Tennis, 300 Babcock | Filed heights: 20.7, 9.1, 9.1 and 12.8 m |
+| FitRec | Storey lines at 5 and 10 m, as the rotunda floors |
+| 1019 Commonwealth | Entrance at the south end of the Babcock Street wall |
+| Kilachand Hall, 10 Kenmore Street, Questrom, Yawkey, Danielsen Hall, HoJo | Front doors where the inside dossier schools_halls.md puts them; Yawkey's wing and block share one set of floor lines |
+| Myles Standish court | One-storey roof over the multipurpose room |
+| Hotel footbridge | Raised to join the second floors of both blocks |
+| 640 Commonwealth | Pale stone or buff walls with a steel and glass stair tower, not red brick, where the cummington dossier agrees or is silent; Mall door at u 2.4 |
+| Metcalf | The outside pipes are teal and about 1.3 m across |
+| CILSE, 96-100 Cummington Mall | Main doors on the walls that the inside dossier science.md gives (CILSE: the west wall) |
+| Rooms that are closed | Never named in code, comments or commit messages |
+| Other storey counts that differ from published ones | Stay as built |
 | 560-574 Comm Ave (way/29802508) | Stays as mapped, in the generic treatment |
 
 A change of shape may move main-mesh triangles beyond the usual allowance for that building; say by
