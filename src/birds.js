@@ -115,7 +115,7 @@ const SPECIES = [
     base: [0.042, 0.068, 16, 0.0265], neck: [[0.5, 0.0232, 0]], top: [0.066, 0.078, 26, 0.0215],
     head: [[0.076, 0.083, 16, 0.0215, 0.0215, 0.0200, 2], [0.089, 0.085, -4, 0.0212, 0.0200, 0.0185, 0], [0.102, 0.081, -14, 0.0165, 0.0155, 0.0145, 1], [0.1125, 0.076, -18, 0.0108, 0.0092, 0.0095, 0], [0.1185, 0.0735, -20, 0.0045, 0.0045, 0.0045, 3]],
     bill: 9, eye: [0.0945, 0.0885, 0.0046, 0.0184], ears: [0.079, 0.1015, 0.0165],
-    hips: [-0.074, 0.056, 0.030, 0.022, 0.054, 0.022], legBend: 0.016, foot: -0.074, legR: [0.024, 0.0065], toe: [0.036, 0.006, 0.010], web: 0, four: 0.026,
+    hips: [-0.074, 0.056, 0.030, 0.022, 0.054, 0.022], legBend: 0.016, foot: -0.074, legR: [0.024, 0.0065], toe: [0.034, 0.0068, 0.010], web: 0, four: 0.026,
     brush: [[-0.120, 0.058, 0.010], [-0.150, 0.064, 0.022], [-0.176, 0.096, 0.034], [-0.176, 0.140, 0.040], [-0.156, 0.180, 0.041], [-0.152, 0.216, 0.036], [-0.172, 0.240, 0.022], [-0.190, 0.248, 0.004]],
   },
 ];
@@ -312,7 +312,7 @@ function buildAnimal(si, lod) {
 
   // ---- legs: position = (across, along the ring, how far down the leg) ----
   if (lod < 3) for (const pair of sp.four ? [0, 1] : [0]) for (const side of [-1, 1]) {
-    const M = [6, 4, 3][lod], thin = sp.legR[1], thick = sp.legR[0] * (pair ? 0.62 : 1);
+    const M = [6, 4, 3][lod], thin = sp.legR[1] * (pair ? 0.75 : 1), thick = sp.legR[0] * (pair ? 0.5 : 1);
     const rs = lod === 0 ? [[0, 1], [0.2, 0.86], [0.38, 0.42], [0.5, 0.0], [0.56, 0.0], [1, 0.0]] : lod === 1 ? [[0, 1], [0.32, 0.6], [0.5, 0], [1, 0]] : [[0, 0.8], [0.5, 0.1], [1, 0]];
     const base = P.length / 3;
     rs.forEach(([t, w]) => {
@@ -328,7 +328,7 @@ function buildAnimal(si, lod) {
     const toe = (dx, len) => {
       const L = hyp(dx * ts, len * tl), tx = dx * ts, tf = len * tl, px = (tf / L) * tw, pf = (-tx / L) * tw, b2 = P.length / 3;
       const up = [0, 1, 0], S = side * (pair ? 2 : 1), back = sp.four ? -0.35 : 0;
-      for (const [p, nn] of [[[0, tw * 1.5, back * tf], up], [[px, 0, pf + back * tf], [px / tw, 0.4, pf / tw]], [[-px, 0, -pf + back * tf], [-px / tw, 0.4, -pf / tw]], [[tx, tw * 0.2, tf * (1 + back)], up]]) vert(p, nn, [0, 0, 0], Z3, PART.foot, sp.four ? MAT.plume : MAT.skin, S, 3, 1);
+      for (const [p, nn] of [[[0, tw * 1.5, back * tf], up], [[px, 0, pf + back * tf], [px / tw, 0.4, pf / tw]], [[-px, 0, -pf + back * tf], [-px / tw, 0.4, -pf / tw]], [[tx, tw * (sp.four ? 0.6 : 0.2), tf * (1 + back)], up]]) vert(p, nn, [0, 0, 0], Z3, PART.foot, sp.four ? MAT.plume : MAT.skin, S, 3, 1);
       tris.push([b2, b2 + 3, b2 + 1], [b2, b2 + 2, b2 + 3]);
     };
     for (const [dx, len] of fan) toe(dx, len);
@@ -456,6 +456,8 @@ if (part == 1) {                                 // neck: a Bezier curve from th
 } else if (part == 8) {                          // squirrel's brush: curled up, or streaming behind
   p = mix(position, aOpen, t3.w); n = normalize(mix(normal, aOpenN, t3.w));
   p.x += aInfo.z * aInfo.z * t3.y; p.z += aInfo.z * aInfo.z * t3.z;
+  vec2 rt = vec2(-0.115, 0.058); float up = -0.9 * max(t1.x, 0.0); // it stands up while the body does
+  p.zy = rt + rot2(p.zy - rt, up); n.zy = rot2(n.zy, up);
 } else if (part == 5 || part == 6) {             // leg: hip on the body, sole where the gait put it
   bool fore = abs(aInfo.y) > 1.5;
   float side = sign(aInfo.y);
@@ -464,7 +466,7 @@ if (part == 1) {                                 // neck: a Bezier curve from th
   h = hip + rot2(h - hip, t1.x);
   float toeUp = clamp((ft.y) * 9.0, 0.0, 0.9);
   vec2 tk = h + rot2(vec2(-LEGS[sp].w * 1.1 - 0.35 * hip.y, 0.12 * hip.y), t1.x);
-  if (t3.x < 0.5) tk = h + vec2(0.0, 0.15 * hip.y);
+  if (t3.x < 0.5) tk = h + vec2(0.0, 0.32 * hip.y);
   ft = mix(ft, tk, tuck);
   float bend = LEGS[sp].z * (1.0 + (fore ? 0.9 : 2.2) * clamp(ft.y / hip.y, 0.0, 1.0)) * (1.0 - tuck) * (fore ? 0.8 : 1.0);
   vec2 mid = mix(h, ft, 0.52) + vec2(fore ? -bend : (sp == 4 ? bend : -bend), 0.0);
@@ -476,7 +478,7 @@ if (part == 1) {                                 // neck: a Bezier curve from th
     p = vec3(hx * spread + position.x, c.y, c.x);
     n = vec3(normal.x, nn.y * normal.y, nn.x * normal.y);
   } else {
-    float ang = -mix(toeUp, 2.5, tuck);
+    float ang = -mix(fore ? toeUp * 1.4 : toeUp, 2.5, tuck);
     vec2 c = ft + rot2(vec2(position.z, position.y), ang);
     n = vec3(normal.x, rot2(vec2(normal.z, normal.y), ang)).xzy;
     p = vec3(hx * spread + position.x * (1.0 - 0.6 * tuck), c.y, c.x);
@@ -504,7 +506,7 @@ if (part == 7) {                                 // the shadow: a quad over the 
   vRest = vec3(g.x, -gy, g.y);
   vLight = l; vNeckS = vec4(hd, nb);
   vTex = vec4(0.0, t1.x, t1.z, 0.0);
-  bP = vec3(t0.x, t0.y - t5.x + 0.012, t0.z) + t1.z * vec3(g.x * hc - g.y * hs, 0.0, -g.x * hs - g.y * hc);
+  bP = vec3(t0.x, t0.y - t5.x + 0.002 + 0.00025 * distance(cameraPosition, t0.xyz), t0.z) + t1.z * vec3(g.x * hc - g.y * hs, 0.0, -g.x * hs - g.y * hc);
   bN = vec3(0.0, 1.0, 0.0);
 } else {
   p *= t1.z;
@@ -922,10 +924,10 @@ const WAYS = [
   { step: 0.03, walk: [0.55, 0.8], lift: 0.004, bob: 0, room: 0.12, ground: [GROUND.pave, GROUND.grass], apart: 0.12, scare: 1.7, spread: 1.7, fly: 7.5, climb: 2.4, beat: [15, 12],
     up: [0.0255, 0.0815, 0, deg(58), 0], low: [0.0370, 0.0365, deg(-60), deg(-44), deg(-42)], shy: [0.0230, 0.0880, deg(4), deg(66), deg(9)], doze: [0.0220, 0.0740, deg(-5), deg(50), deg(6)] },
   { step: 0.12, walk: [0.9, 1.5], lift: 0.03, bob: 0, room: 0.25, ground: [GROUND.grass], apart: 0.8, scare: 4.5, spread: 8,
-    up: [0.066, 0.080, 0, deg(26), 0], low: [0.066, 0.054, deg(-34), deg(-14), deg(-5)], shy: [0.006, 0.205, deg(2), deg(68), deg(58)], doze: [0.066, 0.078, 0, deg(26), 0] },
+    up: [0.066, 0.080, 0, deg(26), 0], low: [0.066, 0.054, deg(-34), deg(-14), deg(-5)], shy: [0.006, 0.205, deg(2), deg(68), deg(62)], doze: [0.066, 0.078, 0, deg(26), 0] },
 ];
 const SWIM = { ...WAYS[GOOSE], ground: [GROUND.water], water: true, bank: false, room: 0.5, walk: [0.15, 0.35] };
-const SIT_DROP = [0.03, 0.205, 0.08, 0.012, 0]; // how far the body sinks when it rests on the ground
+const SIT_DROP = [0.03, 0.232, 0.08, 0.012, 0]; // how far the body sinks when it rests on the ground
 const STANCE = [0.012, 0.02, 0, 0.010, 0.006];    // and when it stands: knees bent
 const AFLOAT = 0.275;                           // m a floating goose sits lower than it stands
 
@@ -1291,7 +1293,7 @@ export function createBirds(ctx, extra = {}) {
         HP[4] += 0.16 * Math.sin(g * TAU + 1.4) * run; HP[2] -= 0;
         fan = clamp(run * 1.2, 0, 1); a1 = 0.03 * Math.sin(time * 2.1 + rand[i] * 9); a2 = -0.02 * Math.sin(time * 5) * (1 - run);
         lf += SPc.foot; rf += SPc.four;
-        if (st === S.sit) { const up = fresh[i] ? HP[4] : ch[c + 5]; rf = lerp(rf, 0.026, smooth(0.4, 1, up)); ry = 0.158 * smooth(0.1, 0.95, up); }
+        if (st === S.sit) { const up = fresh[i] ? HP[4] : ch[c + 5]; rf = lerp(rf, 0.030, smooth(0.4, 1, up)); ry = 0.162 * smooth(0.1, 0.95, up); }
         if (st === S.climb) { climb = vy[i] > 0.01 || age[i] < left[i] ? Math.PI / 2 : 0; if (age[i] >= left[i]) { climb = -Math.PI / 2; } HP[4] = 0; HP[2] = 0; drop = 0; }
       } else if (tuck < 0.5) {
         const A = W.step * strideOf(sp[i], kind) * mv;
