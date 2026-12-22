@@ -6,6 +6,7 @@ resident or unit was looked up. Plans, colours and furniture are ESTIMATE; that 
 is a dormitory, an office or has a common room, a kitchen or a laundry stands on its public pages.
 """
 import functools
+import math
 
 from . import _facade, _house, _rows_data, _sets
 from ._builder import Interior
@@ -395,6 +396,25 @@ class Style:
         elif finish == "shop":
             o.update(floor_mat="row_wet_slate" if self.turn == 2 else f["best"], crown=f["crown"], lamps="always")
         return o
+
+
+def alike():
+    """Neighbours that share two of plan, finish and look, or the look: no two houses side by side may be the same."""
+    out, near = [], {}
+    rings = {}
+    for ref in TABLE:
+        b = _facade.of(ref, FRONT.get(ref))
+        rings[ref] = [b.world(*p) for p in b.outline]
+        for p in rings[ref]:
+            near.setdefault((p[0] // 40, p[1] // 40), set()).add(ref)
+    for a in TABLE:
+        beside = set().union(*(near.get((p[0] // 40 + i, p[1] // 40 + j), ()) for p in rings[a] for i in (-1, 0, 1) for j in (-1, 0, 1)))
+        for b in sorted(x for x in beside if x > a):
+            if min(min(math.dist(p, q) for q in rings[b]) for p in rings[a]) < 1.5:
+                same = [k for k in ("plans", "finish", "look") if TABLE[a][k] == TABLE[b][k]]
+                if len(same) > 1 or "look" in same:
+                    out.append(f"{a} and its neighbour {b} have the same {' and '.join(same)}")
+    return out
 
 
 # ---- the building ------------------------------------------------------------------------------------------

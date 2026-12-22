@@ -67,9 +67,20 @@ export async function decodeKit(buffer) {
 /** One building. Plan coordinates: x = u, z = -v (model space), y up. */
 export async function decodeBuilding(buffer) {
   const { json: j, cols } = await unpack(buffer, 'BIN1');
-  const n = j.placed;
-  const col = (k) => { const c = cols[k]; const out = new Float64Array(n); for (let i = 0; i < n; i++) out[i] = u16(c, n, i); return out; };
-  const s16 = (a) => a.map((x) => (x > 32767 ? x - 65536 : x) * j.unit);
+  // furniture: one a column entry, or `in` of them in an even row up to jx, jy, jz
+  const m = j.placed, many = (i) => (cols.in ? u16(cols.in, m, i) : 1);
+  let n = 0;
+  for (let i = 0; i < m; i++) n += many(i);
+  const col = (k) => { const c = cols[k], out = new Float64Array(n); for (let i = 0, o = 0; i < m; i++) { const x = u16(c, m, i); for (let q = many(i); q > 0; q--) out[o++] = x; } return out; };
+  const s16 = (x) => (x > 32767 ? x - 65536 : x);
+  const place = (k) => {
+    const c = cols[`i${k}`], e = cols[`j${k}`], out = new Float64Array(n), rows = e ? e.length / 2 : 0;
+    for (let i = 0, o = 0, r = 0; i < m; i++) {
+      const a = s16(u16(c, m, i)), q = many(i), z = q > 1 ? s16(u16(e, rows, r++)) : a;
+      for (let t = 0; t < q; t++) out[o++] = (q > 1 ? Math.floor(a + (z - a) * t / (q - 1) + 0.5) : a) * j.unit;
+    }
+    return out;
+  };
   const pairs = (r) => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i], -r[i + 1]]); return out; }; // plan u, v -> model x, z
   const rect = (r) => ({ x0: r[0], x1: r[2], z0: -r[3], z1: -r[1] });
   // rooms that are another one over again: `like` is that one, `shift` how far it is from there
@@ -118,7 +129,7 @@ export async function decodeBuilding(buffer) {
     lamps: j.lamps.map(([room, u, y, v, power]) => ({ room, x: u, y, z: -v, power })),
     lifts: j.lifts.map(([name, cars]) => ({ name, stops: cars.map(([floor, room]) => ({ floor, room })) })),
     extra: j.extra.map(([room, ...v]) => ({ room, o: v.slice(0, 3), s: v.slice(3, 6), t: v.slice(6, 9), n: v.slice(9, 12) })),
-    placed: { n, part: col('ii'), x: s16(col('ix')), y: s16(col('iy')), z: s16(col('iz')), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') },
+    placed: { n, part: col('ii'), x: place('x'), y: place('y'), z: place('z'), turn: col('it').map((x) => x / 65536 * 2 * Math.PI), room: col('ir'), tint: col('ic'), tint2: col('id') },
     quads: decodeQuads(cols, j.unit),
   };
 }

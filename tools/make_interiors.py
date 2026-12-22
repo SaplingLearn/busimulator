@@ -137,6 +137,7 @@ def main():
     ap.add_argument("--floor", type=int, default=0)
     ap.add_argument("--out", type=pathlib.Path, default=OUT, help="write there instead of public/interiors, for trying something")
     ap.add_argument("--jobs", type=int, default=1, help="so many processes at once")
+    ap.add_argument("--fine", action="store_true", help="write the buildings without errors even when others have some")
     ap.add_argument("-v", action="store_true", help="one line a building")
     a = ap.parse_args()
     t0 = time.time()
@@ -179,7 +180,7 @@ def main():
         for e in errors:
             print(f"{ref} ({name}): {e}")
         bad += bool(errors)
-        if data is None:
+        if data is None or errors and a.fine:
             continue
         for w in warnings if a.refs or a.v else ():
             print(f"{ref}: warning: {w}")
@@ -189,7 +190,11 @@ def main():
         files[ref], entries[ref], ways[ref] = data, doors, st["links"]
         used.update(dict.fromkeys(parts))
     bad += meet(ways, into, rows)
-    if bad:
+    for m in areas:                                      # what a module has to say about its own tables
+        for e in getattr(m, "alike", list)():
+            print(f"{m.__name__.split('.')[-1]}: {e}")
+            bad += 1
+    if bad and not (a.fine and files):
         print(f"{bad} building(s) with errors, nothing written")
         return 1
     if a.check:

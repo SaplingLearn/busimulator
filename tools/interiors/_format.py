@@ -268,6 +268,28 @@ def repeats(I):
     return out
 
 
+def in_rows(items):
+    """Furniture [(part, x, y, z, turn, room, tint, tint2)] in whole units, one after the other -> [(the first, how many,
+    place of the last)]: seats, stacks and beds in even rows are stored once, to one unit of the grid."""
+    out, i = [], 0
+    while i < len(items):
+        a, n = items[i], 1
+        same = lambda b: b[0] == a[0] and b[4:] == a[4:]
+        if i + 2 < len(items) and same(items[i + 1]) and same(items[i + 2]):
+            most = next((k for k in range(1, len(items) - i) if not same(items[i + k])), len(items) - i)
+            step = [q - p for p, q in zip(a[1:4], items[i + 1][1:4])]
+            while n < most and all(abs(items[i + n][1 + j] - a[1 + j] - step[j] * n) <= 1 + 0.5 * n for j in range(3)):
+                n += 1
+            even = lambda n: all(abs(math.floor(a[1 + j] + (items[i + n - 1][1 + j] - a[1 + j]) * k / (n - 1) + 0.5) - items[i + k][1 + j]) <= 1 for k in range(n) for j in range(3))
+            while n > 2 and not even(n):
+                n -= 1
+            if n < 3:
+                n = 1
+        out.append((a, n, items[i + n - 1][1:4]))
+        i += n
+    return out
+
+
 def building_file(I, mats):
     b = I.b
     shell(I)
@@ -371,23 +393,15 @@ def building_file(I, mats):
         return tidx[c]
     pl = sorted(I.placed, key=lambda p: p["room"].i)
     cols = q.columns("q")
-    W = {"i": [], "x": [], "y": [], "z": [], "t": [], "r": []}
-    c1, c2 = [], []
-    for p in pl:
-        W["i"].append(part(p["part"]))
-        W["x"].append(int(round(p["u"] / unit)) & 0xFFFF)
-        W["y"].append(int(round(p["y"] / unit)) & 0xFFFF)
-        W["z"].append(int(round(-p["v"] / unit)) & 0xFFFF)
-        # rot 0 faces the street: the part's +z is the model's +z there (Z = -v)
-        W["t"].append(round(p["rot"] / 360 * 65536) & 0xFFFF)
-        W["r"].append(p["room"].i)
-        c1.append(tint(p["tint"]))
-        c2.append(tint(p["tint2"]))
-    cols += [("i" + k, split(v)) for k, v in W.items()] + [("ic", split(c1)), ("id", split(c2))]
+    # rot 0 faces the street: the part's +z is the model's +z there (Z = -v)
+    pieces = in_rows([(part(p["part"]), round(p["u"] / unit), round(p["y"] / unit), round(-p["v"] / unit), round(p["rot"] / 360 * 65536) & 0xFFFF, p["room"].i, tint(p["tint"]), tint(p["tint2"])) for p in pl])
+    cols += [("i" + k, split([a[j] & 0xFFFF for a, _, _ in pieces])) for j, k in enumerate("ixyztrcd")]
+    if any(n > 1 for _, n, _ in pieces):
+        cols += [("in", split([n for _, n, _ in pieces]))] + [("j" + k, split([z[j] & 0xFFFF for _, n, z in pieces if n > 1])) for j, k in enumerate("xyz")]
     again = [[i, j, move(d)] for i, (j, d) in enumerate(like) if j != i]
     ks = sorted(I.floors)
     ring = lambda r: [r3(x) for p in r for x in p]
-    head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), "quads": len(q), "opaque": ng, "placed": len(pl),
+    head = {"v": 1, "ref": b.ref, "unit": unit, "x": round(b.x, 3), "z": round(b.z, 3), "yaw": round(b.yaw, 6), "quads": len(q), "opaque": ng, "placed": len(pieces),
             "mats": table.values(), "names": table.names, "parts": parts, "tints": tints,
             "floors": [[k, r3(I.floors[k][0]), r3(I.floors[k][1]), I.floors[k][2]] for k in ks],
             "rooms": [[ks.index(r.k), r.name, r.o["use"], r3(r.y), r3(r.h), 1 if r.o["lamps"] == "always" else 0, ring(r.ring), [[r3(x) for x in v] for v in r.floor_voids], [[r3(x) for x in v] for v in r.ceil_voids],

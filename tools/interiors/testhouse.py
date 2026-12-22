@@ -95,5 +95,13 @@ def build(I, b):
         I.put(upper, "test_table", u, 6.0)
         I.put(upper, "test_chair", u, 5.25, 180, tint="#884433")
         I.put(upper, "test_chair", u, 6.75, 0, tint="#884433")
+    # a round hole, a stage one comes on to by a door of its own, a row of chairs
+    I.round_void(hall, upper, (10.4, 4.6), 1.5)
+    side = I.room("side room", 1, rect=(6.4, 11.15, 7.8, 13.2), y=upper.y + 0.6, h=2.2, floor_mat="oak_boards", wall_mat="paint_cream", lamps="always")
+    I.platform(upper, (3.2, 9.4, 7.8, 11.0), upper.y + 0.6, "oak_boards")
+    I.steps(upper, (2.0, 9.4, 3.2, 11.0), upper.y, upper.y + 0.6, up="right")
+    I.door(side, upper, at=7.1, leaf="door_panel", y=upper.y + 0.6, into=side)
+    I.ceil_put(side, "test_pendant", 7.1, 12.2)
+    I.row(upper, "test_chair", (3.4, 8.4), (7.4, 8.4), 7, 180, tint="#335577")
     for v in (3.0, 4.05, 5.1):
         I.wall_put(upper, "test_shelf", "right", v - 1.6)

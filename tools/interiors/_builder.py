@@ -253,7 +253,33 @@ class Interior:
         self.rooms.append(r)
         return r
 
-    def void(self, low, high, rect, rail="iron", rail_h=1.05, open_sides=()):
+    def round_void(self, low, high, at, radius, rail="iron", rail_h=1.05, n=None):
+        """void() with a round hole: at (u, v) the middle, radius a number or (across, deep) for an oval; n sides."""
+        ru, rv = (radius, radius) if isinstance(radius, (int, float)) else radius
+        n = 4 * max(3, round((ru + rv) / 2 * math.pi * 2 / 0.7 / 4)) if n is None else 4 * max(2, round(n / 4))
+        rect = self.void(low, high, (at[0] - ru, at[1] - rv, at[0] + ru, at[1] + rv), rail=None, edge=False)
+        ring = [(at[0] + ru * math.cos(2 * math.pi * k / n), at[1] + rv * math.sin(2 * math.pi * k / n)) for k in range(n)]
+        y0, y1 = low.y + low.h, high.y
+        m, g = Mesh(), Mesh()
+        for q in range(4):                                  # the four corners of the rectangle that stay floor
+            c = (at[0] + ru * (1, -1, -1, 1)[q], at[1] + rv * (1, 1, -1, -1)[q])
+            arc = [ring[(q * n // 4 + k) % n] for k in range(n // 4 + 1)]
+            for a, b in zip(arc, arc[1:]):
+                high.shell.append(([(p[0], y1, -p[1]) for p in (c, b, a)], high.o["floor"], 0))
+                if low.o["ceil"]:
+                    low.shell.append(([(p[0], y0, -p[1]) for p in (c, a, b)], low.o["ceil"], 1))
+            self.walks.append(([c, *arc[::-1]], y1, y1, None, "platform"))
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            m.quad(low.o["ceil"] or high.o["ceil"] or "ceiling_white", (b[0], y0, -b[1]), (a[0], y0, -a[1]), (a[0], y1, -a[1]), (b[0], y1, -b[1]))
+            if rail:
+                self._rail(g, a, b, y1, y1, rail, rail_h)
+                self._fence(a, b, y1 - 0.3, y1 + rail_h)
+        self.stair_runs.append((m, (low, high)))
+        if rail:
+            self.stair_runs.append((g, (high, low)))
+        return rect
+
+    def void(self, low, high, rect, rail="iron", rail_h=1.05, open_sides=(), edge=True):
         """A hole in low's ceiling and high's floor, with a guard rail round it (left open where a stair goes on)."""
         rect = tuple(map(float, rect))
         low.ceil_voids.append(rect)
@@ -264,7 +290,8 @@ class Interior:
         m = Mesh()
         for (a, b) in (((u0, v0), (u1, v0)), ((u1, v0), (u1, v1)), ((u1, v1), (u0, v1)), ((u0, v1), (u0, v0))):
             # the slab's edge, seen from inside the hole
-            m.quad(low.o["ceil"] or high.o["ceil"] or "ceiling_white", (b[0], y0, -b[1]), (a[0], y0, -a[1]), (a[0], y1, -a[1]), (b[0], y1, -b[1]))
+            if edge:
+                m.quad(low.o["ceil"] or high.o["ceil"] or "ceiling_white", (b[0], y0, -b[1]), (a[0], y0, -a[1]), (a[0], y1, -a[1]), (b[0], y1, -b[1]))
         self.stair_runs.append((m, (low, high)))
         if rail:
             for name, a, b in (("front", (u0, v0), (u1, v0)), ("right", (u1, v0), (u1, v1)), ("back", (u1, v1), (u0, v1)), ("left", (u0, v1), (u0, v0))):
@@ -425,16 +452,19 @@ class Interior:
         if o.gap > 1e-3:
             o.trim.quad(mat, (0, o.y0, 0), (o.w, o.y0, 0), (o.w, o.y0, -o.gap), (0, o.y0, -o.gap))
 
-    def opening(self, r1, r2, at=None, w=1.2, h=2.2, frame="trim_white"):
-        o = self._cut("open", r1, r2, at, w, h)
+    def opening(self, r1, r2, at=None, w=1.2, h=2.2, frame="trim_white", y=None):
+        """y: the height of its sill above the pavement, where that is not the higher floor of the two: on to a
+        platform, a tier or a gallery inside one of the rooms, or a hatch to look through."""
+        o = self._cut("open", r1, r2, at, w, h, y)
         self._case(o, frame if w is not None else None, lining=frame or r1.o["wall"])
         self._sill(o, r1.o["floor"])
         return o
 
-    def door(self, r1, r2, at=None, w=0.86, h=2.05, leaf="door_panel", leaves=1, hinge="left", into=None, glazed=0.0, frame="trim_white", state="auto", style=None):
+    def door(self, r1, r2, at=None, w=0.86, h=2.05, leaf="door_panel", leaves=1, hinge="left", into=None, glazed=0.0, frame="trim_white", state="auto", style=None, y=None):
+        """y: the height of its sill above the pavement where it leads on to a platform or a tier (see opening())."""
         if state not in ("auto", "open", "shut"):
             raise PlanError(f"door state {state!r}")
-        o = self._cut("door", r1, r2, at, w, h)
+        o = self._cut("door", r1, r2, at, w, h, y)
         self._case(o, frame)
         self._sill(o, r2.o["floor"])
         self._leaves(o, leaf, leaves, hinge, into is r1, glazed, state, style)
