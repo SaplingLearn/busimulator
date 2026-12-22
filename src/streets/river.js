@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { toWorld } from '../frame.js';
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
+import { way } from './ways.js';
 import { ROAD_Y } from '../surface-levels.js';
 
 export const WATER_Y = -1.05;
@@ -46,7 +47,7 @@ export function createRiver({ data, river, decks, K }) {
     return { ...l, L, tx, tz, nx, nz, P, left: -l.half, quad: [...P(0, -l.half), ...P(L, -l.half), ...P(L, l.right), ...P(0, l.right)] };
   });
   // the way over the river at the east end of the map stays at street level (see the report)
-  const mass = data.roads[232]?.pts;
+  const mass = way(data, 'r232')?.pts;
   if (mass?.length === 4 && Math.abs(mass[0] - 1436.4) < 0.5) {
     const L = hyp(mass[2] - mass[0], mass[3] - mass[1]), tx = (mass[2] - mass[0]) / L, tz = (mass[3] - mass[1]) / L, nx = -tz, nz = tx, o = -30;
     const P = (s, u) => [mass[0] + tx * (s + o) + nx * u, mass[1] + tz * (s + o) + nz * u];
@@ -163,7 +164,7 @@ export function createRiver({ data, river, decks, K }) {
   function ring(x, y, z, r, tx, tz) { let p = null; for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2, q = [x + tx * Math.cos(a) * r, y + Math.sin(a) * r, z + tz * Math.cos(a) * r]; if (p) K.beam(p, q, 0.025, 0.025); p = q; } }
 
   // ---- the boardwalk under the bridge (LOOK: timber posts, two rails and a cap) ------------------------
-  function boards() { const p = data.paths[734]; return p && Math.abs(p.pts[0] + 307.7) < 0.3 ? p : null; }
+  function boards() { return way(data, 'p734'); }
   function onBoards(x, z, pad) {
     const p = boards(); if (!p) return false;
     for (let i = 0; i + 3 < p.pts.length; i += 2) { const ax = p.pts[i], az = p.pts[i + 1], ex = p.pts[i + 2] - ax, ez = p.pts[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); if (hyp(ax + ex * t - x, az + ez * t - z) < p.w / 2 + pad) return true; }
@@ -175,7 +176,7 @@ export function createRiver({ data, river, decks, K }) {
     const h = walk.w / 2, off = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let mx = 0, mz = 0; for (const [q, r] of [[a, p], [p, b]]) { const l = hyp(r[0] - q[0], r[1] - q[1]); if (l > 0) { mx += -(r[1] - q[1]) / l; mz += (r[0] - q[0]) / l; } } const l = hyp(mx, mz) || 1; return [mx / l, mz / l]; });
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = [pts[i], pts[i + 1]], P = (k, u, y) => [pts[k][0] + off[k][0] * u, y, pts[k][1] + off[k][1] * u], L = hyp(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-      K.tier = 'main'; K.fin = FIN.wood; K.col = C.timber; K.quad(P(i, -h, 0.012), P(i, h, 0.012), P(i + 1, h, 0.012), P(i + 1, -h, 0.012));
+      K.tier = 'main'; K.fin = FIN.wood; K.col = 0x8f8576; K.quad(P(i, -h, 0.012), P(i, h, 0.012), P(i + 1, h, 0.012), P(i + 1, -h, 0.012));
       K.col = 0x6d5f4d; for (const e of [-1, 1]) { const A = P(i, e * h, -0.32), B = P(i + 1, e * h, -0.32), U = P(i + 1, e * h, 0.012), V = P(i, e * h, 0.012); if (e < 0) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
       K.quad(P(i, h, -0.3), P(i, -h, -0.3), P(i + 1, -h, -0.3), P(i + 1, h, -0.3));
       // joints between the planks
@@ -185,11 +186,11 @@ export function createRiver({ data, river, decks, K }) {
       for (const e of [-1, 1]) {
         const at = (q, y, u = e * (h - 0.1)) => { const A = P(i, u, y), B = P(i + 1, u, y); return [A[0] + (B[0] - A[0]) * q, y, A[2] + (B[2] - A[2]) * q]; };
         K.tier = 'mid'; K.fin = FIN.wood; K.col = C.timber;
-        for (let k = 0; k < n; k++) { const c = at(k / n, 0); K.box([c[0], 0.56, c[2]], [0.07, 0.56, 0.07], t, 'b'); K.box([c[0], -1.1, c[2]], [0.13, 0.95, 0.13], t, 'tb'); }
-        for (const y of [0.3, 0.68]) K.beam(at(0, y), at(1, y), 0.045, 0.16);
-        K.beam(at(0, 1.14), at(1, 1.14), 0.2, 0.05);
+        for (let k = 0; k < n; k++) { const c = at(k / n, 0); K.box([c[0], 0.74, c[2]], [0.09, 0.74, 0.09], t, 'b'); K.box([c[0], -1.1, c[2]], [0.13, 0.95, 0.13], t, 'tb'); }
+        for (const y of [0.28, 0.66, 1.04]) K.beam(at(0, y), at(1, y), 0.045, 0.16);
+        K.beam(at(0, 1.45), at(1, 1.45), 0.2, 0.05);
         const A = at(0, 0), B = at(1, 0), D = decks.groundY((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, 0);
-        if (D < 0.1) walls.push({ ax: A[0], az: A[2], bx: B[0], bz: B[2], base: -1, top: 1.15, name: 'boardwalk' });
+        if (D < 0.1) walls.push({ ax: A[0], az: A[2], bx: B[0], bz: B[2], base: -1, top: 1.45, name: 'boardwalk' });
       }
     }
   }

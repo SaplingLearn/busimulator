@@ -17,8 +17,8 @@ import { PALETTE } from '../ground.js';
 
 export const C = {
   road: PALETTE.road, walk: PALETTE.sidewalk, kerb: 0xbcbdbb, white: 0xe4e3dc, yellow: 0xd9b048,
-  archGreen: 0x76867c, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
-  rail: 0x5a6a70, rust: 0x5b4034, girder: 0x5d5f5e, tie: 0x5a4b3c, railHead: 0xa3a4a4, ballast: 0x8b857b, grey: 0x8c9296, dark: 0x2c2e2e, timber: 0x8c7a62, iron: 0x3b4543,
+  archGreen: 0x93a097, tan: 0xc4b99f, tanCap: 0xcec4ad, bikeGreen: 0x5a8a4e, bikeNew: 0x86b85c, teal: 0x2f5a50, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
+  rail: 0x5a6a70, rust: 0x646b64, girder: 0x5d5f5e, tie: 0x5a4b3c, railHead: 0xa3a4a4, ballast: 0x8b857b, grey: 0x8c9296, dark: 0x2c2e2e, timber: 0x8c7a62, iron: 0x3b4543,
 };
 
 const pt = (p, u, y) => [p.x + p.nx * u, y, p.z + p.nz * u];
@@ -36,12 +36,13 @@ export function buildBridges(D, K) {
     D.edges(l, (i, sd, a, b, w) => { if (sd !== side) return; const len = b.s - a.s; while (acc < len) { const p = D.station(l, a.s + acc); fn(p, w(p)); acc += every; } acc -= len; });
   };
 
-  const colourOf = (l) => (l.id.startsWith('bu-') ? C.iron : 0x5d6f68);
+  const colourOf = (l) => (l.id.startsWith('bu-') ? 0x3f5a4e : 0x5d6f68);
   for (const l of D.legs) ({ bridge, flyover, rail, footbridge: foot, landing: foot, footramp: foot, stair })[l.kind](l);
   piers();
 
   // ---- the river bridge ---------------------------------------------------------------------------
   function bridge(l) {
+    const PH = 1.4; // the parapet, 1.5 m with its coping (MAP)
     const sT0 = l.project(-262, BRIDGE.towers[0]), sT1 = l.project(-255, BRIDGE.towers[1]), inArch = (s) => s > sT0 && s < sT1;
     for (let i = 0; i + 1 < l.st.length; i++) {
       const a = l.st[i], b = l.st[i + 1];
@@ -72,21 +73,21 @@ export function buildBridges(D, K) {
     D.edges(l, (i, side, a, b, w) => {
       const sm = (a.s + b.s) / 2; if (b.y < 0.03) return;
       if (!inArch(sm)) {
-        set('main', FIN.concrete, C.concrete); const o = (p) => w(p), n = (p) => w(p) - side * 0.28, lo = side < 0 ? o : n, hi = side < 0 ? n : o;
-        strip(a, b, (p) => [[lo(p), p.y - 0.02], [lo(p), p.y + 0.94]]); strip(a, b, (p) => [[hi(p), p.y + 0.94], [hi(p), p.y - 0.02]]);
-        K.col = C.stoneCap; strip(a, b, (p) => [[lo(p) - 0.05, p.y + 0.94], [lo(p) - 0.05, p.y + 1.08], [hi(p) + 0.05, p.y + 1.08], [hi(p) + 0.05, p.y + 0.94]]);
-        if (side < 0 ? 1 : 1) strip(a, b, (p) => [[hi(p) + 0.05, p.y + 0.94], [lo(p) - 0.05, p.y + 0.94]]);
+        set('main', FIN.concrete, C.tan); const o = (p) => w(p), n = (p) => w(p) - side * 0.28, lo = side < 0 ? o : n, hi = side < 0 ? n : o;
+        strip(a, b, (p) => [[lo(p), p.y - 0.02], [lo(p), p.y + PH]]); strip(a, b, (p) => [[hi(p), p.y + PH], [hi(p), p.y - 0.02]]);
+        K.col = C.tanCap; strip(a, b, (p) => [[lo(p) - 0.08, p.y + PH], [lo(p) - 0.08, p.y + PH + 0.14], [hi(p) + 0.08, p.y + PH + 0.14], [hi(p) + 0.08, p.y + PH]]);
+        strip(a, b, (p) => [[hi(p) + 0.08, p.y + PH], [lo(p) - 0.08, p.y + PH]]);
       } else {
         const u = (p) => w(p) - side * 0.12; set('mid', FIN.steel, C.rail);
-        for (const h of [0.12, 1.0, 1.12]) strip(a, b, (p) => [[u(p) - 0.035, p.y + h - 0.03], [u(p) - 0.035, p.y + h + 0.03], [u(p) + 0.035, p.y + h + 0.03], [u(p) + 0.035, p.y + h - 0.03], [u(p) - 0.035, p.y + h - 0.03]]);
-        set('mid', FIN.bars, C.rail); K.sheet(pt(a, u(a), a.y + 0.12), pt(b, u(b), b.y + 0.12), pt(b, u(b), b.y + 1.0), pt(a, u(a), a.y + 1.0));
+        for (const h of [0.1, 0.22, 1.12, 1.28]) strip(a, b, (p) => [[u(p) - 0.035, p.y + h - 0.03], [u(p) - 0.035, p.y + h + 0.03], [u(p) + 0.035, p.y + h + 0.03], [u(p) + 0.035, p.y + h - 0.03], [u(p) - 0.035, p.y + h - 0.03]]);
+        set('mid', FIN.lattice, C.rail); K.sheet(pt(a, u(a), a.y + 0.22), pt(b, u(b), b.y + 0.22), pt(b, u(b), b.y + 1.12), pt(a, u(a), a.y + 1.12));
       }
     });
     for (const side of [-1, 1]) {
-      postsAlong(l, side, 3.2, (p, w) => {
+      postsAlong(l, side, 2, (p, w) => {
         if (p.y < 0.05) return;
-        if (inArch(p.s)) { set('mid', FIN.steel, C.rail); K.box(pt(p, w - side * 0.12, p.y + 0.58), [0.045, 0.58, 0.045], [p.tx, p.tz], 'b'); }
-        else { set('mid', FIN.concrete, C.concrete); K.box(pt(p, w - side * 0.14, p.y + 0.55), [0.2, 0.55, 0.19], [p.tx, p.tz], 'b'); }
+        if (inArch(p.s)) { set('mid', FIN.steel, C.rail); K.box(pt(p, w - side * 0.12, p.y + 0.66), [0.04, 0.66, 0.04], [p.tx, p.tz], 'b'); set('close', FIN.steel, C.rail); K.lathe(...pt(p, w - side * 0.12, p.y + 1.32), [[0.03, 0], [0.055, 0.045], [0.03, 0.09], [0, 0.1]], 6); }
+        else if (Math.round(p.s) % 18 < 2) { set('mid', FIN.concrete, C.tan); K.box(pt(p, w - side * 0.14, p.y + 0.86), [0.5, 0.86, 0.23], [p.tx, p.tz], 'b'); }
       });
     }
 
@@ -94,8 +95,21 @@ export function buildBridges(D, K) {
     const sA = l.project(-273, -136), sB = l.project(-271, -156), sN = l.length - 6;
     line(l, 2, sN, -0.12, 0.1, C.yellow); line(l, 2, sN, 0.12, 0.1, C.yellow);
     for (const u of [-3, -6]) dashes(l, 3, sA, u); dashes(l, 3, sA, 3.3);
-    for (const u of [-3.75, 3.75]) line(l, sB, sN, u, 0.14, C.white);
-    for (const u of [-1, 1]) for (let s = sB + 22; s < sN - 10; s += 62) bikeMark(l, s, u * 4.6, u);
+    // the bike lanes, green, 1.55 m at each edge (READ 5 ft; LOOK), brighter towards the avenue
+    for (const e of [-1, 1]) {
+      const edge = (p) => (e < 0 ? -p.rl : p.rr), y = (p) => p.y - KERB + 0.011;
+      for (const [s0, s1, c] of [[sB, sN, C.bikeGreen], e > 0 ? [4, sB, C.bikeNew] : [sB - 0.01, sB, C.bikeNew]]) { set('mid', FIN.asphalt, c); run(l, s0, s1, (p) => (e < 0 ? [[edge(p) + 0.12, y(p)], [edge(p) + 1.5, y(p)]] : [[edge(p) - 1.5, y(p)], [edge(p) - 0.12, y(p)]]), 6); }
+      line(l, e > 0 ? 4 : sB, sN, (p) => edge(p) - e * 1.62, 0.15, C.white);
+      for (let s = sB + 22; s < sN - 10; s += 62) bikeMark(l, s, e < 0 ? -5.8 : 5.0, e);
+    }
+    // between road and walk: a low concrete wall with a flattened tube on splayed posts (LOOK 2018 to 2023)
+    for (const e of [-1, 1]) {
+      const s0 = e < 0 ? l.project(-273, -132) : l.project(-271, -154), s1 = l.length - 8, at = (p) => (e < 0 ? -p.rl - 0.17 : p.rr + 0.17);
+      set('main', FIN.concrete, C.tan); run(l, s0, s1, (p) => [[at(p) - 0.16, p.y - (e > 0 ? KERB : 0)], [at(p) - 0.11, p.y + 0.42], [at(p) + 0.11, p.y + 0.42], [at(p) + 0.16, p.y - (e < 0 ? KERB : 0)]]);
+      set('mid', FIN.steel, 0x9aa09f); run(l, s0, s1, (p) => { const u = at(p) - e * 0.02, h = p.y + 0.76; return [[u - 0.05, h - 0.06], [u - 0.05, h + 0.06], [u + 0.05, h + 0.06], [u + 0.05, h - 0.06], [u - 0.05, h - 0.06]]; });
+      for (let s = s0 + 1; s < s1; s += 2.5) { const p = D.station(l, s); K.col = 0x3d4543; K.box(pt(p, at(p), p.y + 0.57), [0.05, 0.16, 0.05], [p.tx, p.tz], 'tb'); }
+      for (const s of [s0, s1]) { const p = D.station(l, s), d = s === s0 ? -1 : 1; set('main', FIN.concrete, C.tan); K.box([p.x + p.nx * at(p) + p.tx * d * 0.3, p.y + 0.12, p.z + p.nz * at(p) + p.tz * d * 0.3], [0.32, 0.16, 0.16], [p.tx, p.tz], 'b'); }
+    }
     // expansion joints: a steel comb across the deck at towers and abutments, lids of the drains
     for (const s of [l.open[0], sT0, sT1, l.open[1]]) { set('close', FIN.steel, C.dark); run(l, s - 0.09, s + 0.09, (p) => [[-p.rl, p.y - KERB + 0.012], [p.rr, p.y - KERB + 0.012]]); run(l, s - 0.05, s + 0.05, (p) => [[-p.l + 0.3, p.y + 0.008], [-p.rl - 0.15, p.y + 0.008]]); run(l, s - 0.05, s + 0.05, (p) => [[p.rr + 0.15, p.y + 0.008], [p.r - 0.3, p.y + 0.008]]); }
     set('close', FIN.steel, C.dark);
@@ -103,7 +117,7 @@ export function buildBridges(D, K) {
 
     // steel under the deck: floor beams and stringers
     const N = 15, dS = (sT1 - sT0) / N;
-    for (let k = 1; k < N; k++) { const p = D.station(l, sT0 + dS * k); set('main', FIN.steel, C.steelDark); K.box(pt(p, 0, p.y - 0.42 - 0.3), [0.16, 0.32, 8.95], [p.tx, p.tz], 't'); for (const e of [-1, 1]) K.box(pt(p, e * 6.25, p.y - 0.95), [0.2, 0.32, 0.4], [p.tx, p.tz], 't'); }
+    for (let k = 1; k < N; k++) { const p = D.station(l, sT0 + dS * k); set('main', FIN.steel, C.steelDark); K.box(pt(p, 0, p.y - 0.42 - 0.3), [0.16, 0.32, 8.95], [p.tx, p.tz], 't'); for (const e of [-1, 1]) K.box(pt(p, e < 0 ? -6.78 : 5.98, p.y - 0.95), [0.2, 0.32, 0.4], [p.tx, p.tz], 't'); }
     for (const u of [-8, -4.2, -1.4, 1.4, 4.2, 8]) { set('mid', FIN.steel, C.steelDark); run(l, sT0, sT1, (p) => [[u + 0.12, p.y - 0.42], [u + 0.12, p.y - 0.85], [u - 0.12, p.y - 0.85], [u - 0.12, p.y - 0.42]], 9); }
     for (const u of [-8.4, -5.6, -2.8, 0, 2.8, 5.6, 8.4]) { set('mid', FIN.steel, C.girder); run(l, l.open[0], sT0 - 1.7, (p) => [[u + 0.05, p.y - 0.42], [u + 0.05, p.y - 1.4], [u + 0.2, p.y - 1.4], [u + 0.2, p.y - 1.46], [u - 0.2, p.y - 1.46], [u - 0.2, p.y - 1.4], [u - 0.05, p.y - 1.4], [u - 0.05, p.y - 0.42]], 6); }
     arch(l, sT0, sT1, N, dS);
@@ -124,10 +138,10 @@ export function buildBridges(D, K) {
   function arch(l, s0, s1, N, dS) {
     const crown = 10.2, h = (t) => 4 * t * (1 - t);
     for (const e of [-1, 1]) {
-      const at = (k) => { const s = s0 + dS * k, t = k / N, p = D.station(l, s); return { p, top: p.y + 0.5 + (crown - 0.5) * h(t), bot: p.y - 4.1 + (crown - 2.1 + 4.1) * h(t) ** 0.86 }; };
+      const U = e < 0 ? -6.78 : 5.98; const at = (k) => { const s = s0 + dS * k, t = k / N, p = D.station(l, s); return { p, top: p.y + 0.5 + (crown - 0.5) * h(t), bot: p.y - 4.1 + (crown - 2.1 + 4.1) * h(t) ** 0.86 }; };
       let a = at(0);
       for (let k = 1; k <= N; k++) {
-        const b = at(k), P = (q, y) => pt(q.p, e * 6.28, y);
+        const b = at(k), P = (q, y) => pt(q.p, U, y);
         set('main', FIN.steel, C.archGreen);
         K.beam(P(a, a.top), P(b, b.top), 0.56, 0.5); K.beam(P(a, a.bot), P(b, b.bot), 0.56, 0.5);
         // posts: two laced channels, drawn as a pair of flats with a gap
@@ -147,7 +161,7 @@ export function buildBridges(D, K) {
     for (let k = 1; k < N; k++) {
       const t = k / N, p = D.station(l, s0 + dS * k), y = p.y + 0.5 + (crown - 0.5) * h(t);
       if (y < p.y + 6.4) { last = null; continue; }
-      const A = pt(p, -6, y), B = pt(p, 6, y); K.beam(A, B, 0.3, 0.42);
+      const A = pt(p, -6.5, y), B = pt(p, 5.7, y); K.beam(A, B, 0.3, 0.42);
       if (last) { K.beam(last[0], [(last[0][0] + B[0]) / 2, (last[0][1] + B[1]) / 2, (last[0][2] + B[2]) / 2], 0.16, 0.16); K.beam(last[1], A, 0.16, 0.16); K.beam([(last[0][0] + B[0]) / 2, (last[0][1] + B[1]) / 2, (last[0][2] + B[2]) / 2], B, 0.16, 0.16); }
       else { K.beam([A[0], A[1] - 1.5, A[2]], [A[0] + p.nx * 1.5, A[1], A[2] + p.nz * 1.5], 0.16, 0.16); K.beam([B[0], B[1] - 1.5, B[2]], [B[0] - p.nx * 1.5, B[1], B[2] - p.nz * 1.5], 0.16, 0.16); }
       last = [A, B];
@@ -237,6 +251,16 @@ export function buildBridges(D, K) {
     for (let s = 0.3; s < l.length; s += 0.62) { const p = D.station(l, s); set('close', FIN.wood, C.tie); K.box(pt(p, 0, p.y - 0.04), [0.115, 0.07, 1.3], [p.tx, p.tz], 'b'); }
     // stiffeners on both faces of the girders, field splices
     for (let s = o0 + 0.6; s < o1; s += 1.55) for (const e of [-1, 1]) { const p = D.station(l, s); set('mid', FIN.steel, C.rust); K.box(pt(p, e * 2.45, p.y + 0.15), [0.03, 0.88, 0.17], [p.tx, p.tz], 'tb'); }
+    // painted scrawl over the girders' flanks (LOOK 2018, 2025): blots, no words, no letters
+    const rnd = (a) => { const v = Math.sin(a * 91.7) * 43758.5; return v - Math.floor(v); };
+    for (let s = o0 + 8, k = 0; s < o1 - 3; s += 1.25, k++) for (const e of [-1, 1]) {
+      const h = rnd(k * 2 + e); if (h < 0.22) continue;
+      const p = D.station(l, s), w = 0.35 + h * 0.5, y0 = p.y - 0.62 + rnd(k + 7 * e) * 0.35, y1 = y0 + 0.7 + h * 0.6, u = e * (2.48 + 0.006), q = (d, y) => { const c = pt(p, u, Math.min(y, p.y + 1.0)); return [c[0] + p.tx * d, c[1], c[2] + p.tz * d]; };
+      set('mid', FIN.plain, [0xb9483c, 0xd6d3c8, 0xd6d3c8, 0x4b6a8a, 0xc9a23f, 0x8a3b52][Math.floor(rnd(k * 5 + e) * 6)]);
+      const A = q(-w, y0), B = q(w * 0.8, y0 + 0.1), G = q(w, y1 - 0.12), H = q(-w * 0.75, y1); if (e < 0) K.quad(A, H, G, B); else K.quad(A, B, G, H);
+    }
+    // low-bridge boards over the parkway, yellow and blank
+    for (const e of [-1, 1]) { const p = D.station(l, l.project(-306, -222.5)); set('main', FIN.plain, 0xdcb43a); K.box(pt(p, e * 2.55, p.y + 0.1), [1.75, 0.3, 0.03], [p.tx, p.tz]); }
     // chain-link on the banked part, a gate across each end
     D.edges(l, (i, side, a, b, w) => { if (!isOpen(l, a, b) && a.s > 1.5 && b.s < l.length - 1.5) linkFence(pt(a, w(a) - side * 0.17, a.y + 0.12), pt(b, w(b) - side * 0.17, b.y + 0.12), 1.8); });
     for (const s of [2, l.length - 2]) { const p = D.station(l, s); linkFence(pt(p, -p.l, p.y), pt(p, p.r, p.y), 2, true); }
@@ -251,13 +275,14 @@ export function buildBridges(D, K) {
 
   // ---- footbridges, ramps, landings, stairs -----------------------------------------------------------
   function railing(l, col, tall = 1.1) {
+    const cream = l.id.startsWith('silber'), solid = l.kind === 'stair' && l.id.startsWith('bu-'); if (cream) col = 0xdcd6c4; // LOOK 2011: four level tubes
     D.edges(l, (i, side, a, b, w) => {
       const u = (p) => w(p) - side * 0.06; set('mid', FIN.steel, col);
-      for (const h of [0.1, 0.92, tall]) strip(a, b, (p) => [[u(p) - 0.025, p.y + h - 0.025], [u(p) - 0.025, p.y + h + 0.025], [u(p) + 0.025, p.y + h + 0.025], [u(p) + 0.025, p.y + h - 0.025], [u(p) - 0.025, p.y + h - 0.025]]);
-      K.fin = FIN.bars; K.sheet(pt(a, u(a), a.y + 0.1), pt(b, u(b), b.y + 0.1), pt(b, u(b), b.y + 0.92), pt(a, u(a), a.y + 0.92));
+      for (const h of cream ? [0.18, 0.46, 0.74, 1.02] : [0.1, 0.92, tall]) strip(a, b, (p) => [[u(p) - 0.025, p.y + h - 0.025], [u(p) - 0.025, p.y + h + 0.025], [u(p) + 0.025, p.y + h + 0.025], [u(p) + 0.025, p.y + h - 0.025], [u(p) - 0.025, p.y + h - 0.025]]);
+      if (!cream) { K.fin = solid ? FIN.steel : FIN.bars; K.sheet(pt(a, u(a), a.y + 0.1), pt(b, u(b), b.y + 0.1), pt(b, u(b), b.y + 0.92), pt(a, u(a), a.y + 0.92)); }
       K.fin = FIN.steel; for (const p of i === l.st.length - 2 ? [a, b] : [a]) K.box(pt(p, u(p), p.y + tall / 2), [0.035, tall / 2, 0.035], [p.tx, p.tz], 'tb');
     });
-    if (l.endRail) { const p = l.st[l.st.length - 1], A = pt(p, -p.l, 0), B = pt(p, p.r, 0), y = (q, h) => [q[0], p.y + h, q[2]]; set('mid', FIN.steel, col); for (const h of [0.1, 0.92, tall]) K.beam(y(A, h), y(B, h), 0.05, 0.05); K.fin = FIN.bars; K.sheet(y(A, 0.1), y(B, 0.1), y(B, 0.92), y(A, 0.92)); }
+    if (l.endRail) { const p = l.st[l.st.length - 1], A = pt(p, -p.l, 0), B = pt(p, p.r, 0), y = (q, h) => [q[0], p.y + h, q[2]]; set('mid', FIN.steel, col); for (const h of cream ? [0.18, 0.46, 0.74, 1.02] : [0.1, 0.92, tall]) K.beam(y(A, h), y(B, h), 0.05, 0.05); K.fin = FIN.bars; if (!cream) K.sheet(y(A, 0.1), y(B, 0.1), y(B, 0.92), y(A, 0.92)); }
   }
   function foot(l) {
     const iron = l.id.startsWith('bu-');
@@ -270,6 +295,7 @@ export function buildBridges(D, K) {
     for (const [k, p] of [l.st[0], l.st[l.st.length - 1]].entries()) { const lo = D.isOpen(l, p.s) || iron ? p.y - l.thick : -0.2; set('main', FIN.concrete, C.concrete); const A = pt(p, -p.l, lo), B = pt(p, p.r, lo), U = pt(p, p.r, p.y), V = pt(p, -p.l, p.y); if (k) K.quad(B, A, V, U); else K.quad(A, B, U, V); }
     if (iron) for (const e of [-1, 1]) for (const p of [l.st[0], l.st[l.st.length - 1]]) { set('mid', FIN.steel, C.iron); K.beam(pt(p, e * (p.l - 0.1), -0.1), pt(p, e * (p.l - 0.1), p.y), 0.14, 0.14); }
     railing(l, colourOf(l));
+    if (l.id === 'silber-foot') for (const [z, e] of [[-104.6, -1], [-111.3, 1]]) { const p = D.station(l, l.project(561.5, z)); set('main', FIN.plain, 0xdcb43a); K.box(pt(p, e * (p.l + 0.05), p.y - 0.25), [1.75, 0.3, 0.03], [p.tx, p.tz]); }
   }
   function stair(l) {
     const iron = l.id.startsWith('bu-'), a = l.st[0], b = l.st[l.st.length - 1], H = b.y - a.y, n = Math.max(2, Math.round(H / 0.172)), open = D.isOpen(l, l.length / 2) || iron, w = a.l;

@@ -4,11 +4,13 @@
 //
 // Sources: READ the parkway carries cars only, 10 ft (3.05 m) limit (en.wikipedia.org Storrow Drive);
 // READ a grassed noise bank of 1974 between the lawn and the parkway (refs/survey/b5/03); MAP where the
-// ways run; ESTIMATE every size: a W-beam guard rail 0.7 m high on posts 1.9 m apart, a concrete median
-// barrier 0.81 m, chain-link 1.8 m. No lettering on anything.
+// ways run; LOOK and MAP for the parkway's fence, rails, wall, benches and painted warnings, with their
+// photographs and dates in docs/streets/river.md (branch realism/streets) sections 3, 6 and 8; ESTIMATE
+// the turnpike's barriers and fences. No lettering but the plain words SLOW and LOOK.
 
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
+import { way } from './ways.js';
 import { PALETTE } from '../ground.js';
 
 const hyp = Math.hypot;
@@ -22,6 +24,8 @@ export function bankY(x, z) {
   const e = Math.min(1, s / BANK.end, (L - s) / BANK.end), k = (1 + Math.cos((u / BANK.half) * Math.PI)) / 2;
   return BANK.y * k * e * e * (3 - 2 * e);
 }
+
+const BENCHES = [[-182.4, -223.1], [-118.4, -226.3], [-105.4, -221.3], [-90.3, -220.5], [-77.2, -219], [-55, -212.4], [256, -157.3], [461.6, -170.2], [481.1, -165.9], [511.6, -176.4], [523.6, -178.2], [537.6, -175.3], [544.6, -129], [549.6, -141.5], [552.9, -156], [553.6, -177.6], [564.1, -128.6], [578.7, -181.5], [607.4, -169.2], [627.3, -161.6], [645.4, -151], [686.7, -143.4], [702, -128.5], [720.5, -124.5], [751.2, -116.5]];
 
 /** Lines of the map in 16 m cells: who is near a point? */
 class Near {
@@ -87,7 +91,20 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   const V = (p, y) => [p.x, y, p.z];
 
   // ---- pieces ---------------------------------------------------------------------------------------
-  function guardRail(run) { // the face looks to the road: against n
+  function pickets(all) { // the river fence: flat dark green pickets that close to a wall at a slant (LOOK 2025)
+    const run = bends(all, 0.06, 4), T = C.teal; block(bends(all, 0.1, 12), 1.25);
+    set('mid', FIN.steel, T); for (let i = 0; i < all.length; i++) { const p = all[i], y = low(p.x, p.z); K.box([p.x, y + 0.6, p.z], [0.035, 0.62, 0.035], [p.tx, p.tz], 'b'); }
+    for (let i = 0; i + 1 < run.length; i++) { const p = run[i], q = run[i + 1], y = low(p.x, p.z); set('mid', FIN.picket, T); K.sheet(V(p, y + 0.06), V(q, y + 0.06), V(q, y + 1.2), V(p, y + 1.2)); K.fin = FIN.steel; for (const h of [0.8, 1.05]) K.beam(V(p, y + h), V(q, y + h), 0.045, 0.05); }
+  }
+  function kerb(all) { // low, worn, 0.15 m
+    set('main', FIN.concrete, 0xb3ab99); const run = bends(all, 0.05, 10);
+    for (let i = 0; i + 1 < run.length; i++) { const p = run[i], q = run[i + 1], y = low(p.x, p.z), P = (o, u, h) => [o.x + o.nx * u, y + h, o.z + o.nz * u]; const c = [[0, 0], [0.02, 0.15], [0.17, 0.15], [0.17, 0]]; const f = (q.x - p.x) * p.nz - (q.z - p.z) * p.nx > 0; for (let k = 0; k < 3; k++) { const A = [P(p, ...c[k]), P(q, ...c[k]), P(q, ...c[k + 1]), P(p, ...c[k + 1])]; if (f) K.quad(...A); else K.quad(A[3], A[2], A[1], A[0]); } }
+  }
+  function stoneWall(all) { // big grey blocks, a smooth band, an iron fence on top (LOOK 2018)
+    const run = bends(all, 0.05, 6); block(run, 3);
+    for (let i = 0; i + 1 < run.length; i++) { const p = run[i], q = run[i + 1], l = hyp(q.x - p.x, q.z - p.z) / 2, c = [(p.x + q.x) / 2, 0, (p.z + q.z) / 2], ax = [(q.x - p.x) / l / 2, (q.z - p.z) / l / 2]; set('main', FIN.stone, 0x8f8d86); K.box([c[0], 0.98, c[2]], [l + 0.02, 1.08, 0.3], ax, 'b'); K.fin = FIN.concrete; K.col = 0xb1ada2; K.box([c[0], 2.2, c[2]], [l + 0.03, 0.16, 0.34], ax); set('mid', FIN.bars, 0x24292a); K.sheet([p.x, 2.36, p.z], [q.x, 2.36, q.z], [q.x, 3.2, q.z], [p.x, 3.2, p.z]); K.fin = FIN.steel; K.beam([p.x, 3.12, p.z], [q.x, 3.12, q.z], 0.04, 0.04); }
+  }
+  function guardRail(run, col = 0xa9adad) { // the face looks to the road: against n
     const n = run.length;
     for (let i = 0; i < n; i++) {
       const p = run[i], y = low(p.x, p.z);
@@ -96,14 +113,14 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     const long = bends(run, 0.05, 6); block(bends(run, 0.1, 14), 0.72);
     for (let i = 0; i + 1 < long.length; i++) {
       const p = long[i], q = long[i + 1], y = low(p.x, p.z);
-      set('mid', FIN.steel, 0xa9adad); // the W: three folds, seen from both sides
+      set('mid', FIN.steel, col); // the W: three folds, seen from both sides
       const f = [[0.0, 0.72], [-0.06, 0.65], [0.0, 0.57], [-0.06, 0.48], [0.0, 0.41]];
       for (let k = 0; k + 1 < f.length; k++) { const P = (r, j) => [r.x + r.nx * f[j][0], y + f[j][1], r.z + r.nz * f[j][0]]; K.sheet(P(p, k), P(q, k), P(q, k + 1), P(p, k + 1)); }
     }
     // ends: turned down and away, with a striped plate
     for (const [p, d] of [[run[0], -1], [run[n - 1], 1]]) {
       const y = low(p.x, p.z), e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 };
-      set('mid', FIN.steel, 0xa9adad); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12, e.z], 0.06, 0.3, true);
+      set('mid', FIN.steel, col); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12, e.z], 0.06, 0.3, true);
       set('close', FIN.plain, 0xe0b429); K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.02, 0.16, 0.14], [p.tx, p.tz]);
       K.col = 0x1f2020; for (const k of [-0.08, 0.04]) K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6 + k, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.024, 0.025, 0.142], [p.tx, p.tz]);
     }
@@ -145,15 +162,22 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       };
       const facing = (x, z, nx, nz) => { for (let d = 0.5; d < 8; d += 0.75) if (roads.gap(x + nx * d, z + nz * d, (o) => o !== r && motor(o)) < 0) return true; return false; };
       // the outer side: a guard rail; towards the other carriageway: one concrete barrier for both
-      for (const run of runs(r.pts, side, h + 0.75, 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4)) if (run.length > 4) { if (pike) jersey(run); else guardRail(run); }
-      for (const run of runs(r.pts, side, h + 0.62, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.35) && facing(x, z, nx, nz))) {
+      // the parkway (docs/streets/river.md 3): the green picket fence on the river side, a guard rail on
+      // the city side only west of the bridge, the rough stone wall from x 337 to 720
+      const main = r.k === 'motorway' && !pike;
+      for (const run of runs(r.pts, side, h + (main ? 1.5 : 0.75), main ? 2.4 : 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (!main || nz < 0 || x < -240 || x > 990))) if (run.length > 4) { if (pike) jersey(run); else if (main && run[0].nz < 0 && run[0].x > -760) pickets(run); else guardRail(run, C.teal); }
+      if (main) for (const run of runs(r.pts, side, h + 0.02, 2.4, (x, z, nx, nz) => clear(x + nx * 0.2, z + nz * 0.2, nx, nz, 0.15))) if (run.length > 4) kerb(run);
+      // between the carriageways: on the parkway one green rail for each, on the turnpike one barrier for both
+      if (main) { for (const run of runs(r.pts, side, h + 0.5, 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && facing(x, z, nx, nz))) if (run.length > 4) guardRail(run, C.teal); }
+      else for (const run of runs(r.pts, side, h + 0.62, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.35) && facing(x, z, nx, nz))) {
         if (medianFree(run)) jersey(run);
       }
       // the edge line, yellow on the left of the traffic's side that faces the other carriageway
       for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z) && !(r.l > 0 && decks.over(x, z) < 1))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
       // a fence behind: chain-link on a low wall along the turnpike, on the town side of the parkway
       const back = pike ? 1.35 : 2.3;
-      for (const run of runs(r.pts, side, h + back, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (pike || (nz > 0.3 && r.k === 'motorway' && x > -230 && x < 990)))) if (run.length > 3) fence(run, pike ? 1.8 : 1.5, pike ? 0.35 : 0.5);
+      for (const run of runs(r.pts, side, h + back, 3, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && pike)) if (run.length > 3) fence(run, 1.8, 0.35);
+      if (main) for (const run of runs(r.pts, side, h + 3.6, 2.4, (x, z, nx, nz) => nz > 0.3 && x > 337 && x < 720 && clear(x, z, nx, nz, 0.5))) if (run.length > 3) stoneWall(run);
     }
   }
   /** One barrier in each gap: refused where one already stands within 5 m. */
@@ -187,8 +211,9 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     K.tier = 'main'; K.fin = FIN.plain; const n = 8; for (let k = 0; k < n; k++) { K.col = k % 2 ? 0x26282a : 0xe2b52c; const z0 = zA + d * 1.1 + ((zB - zA - d * 1.3) * k) / n; K.tube([x, 3.13, z0], [x, 3.13, z0 + (zB - zA - d * 1.3) / n], 0.09, 7); }
   }
   const zEdge = (x, from, dir) => { let z = from; while (roads.gap(x, z) > 0.9 && Math.abs(z - from) < 60) z += dir * 0.25; return z - dir * 0.25; }; // first road from a side
-  for (const [x, zN, zS] of [[430, -160, -96], [-120, -220, -160]]) { const a = zEdge(x, zN, 1), b = zEdge(x, zS, -1); if (Math.abs(b - a) < 34 && Math.abs(b - a) > 12) gantry(x, a, b, [[a + 5.2, 3.6, 1.7, 1], [a + 9.2, 2.4, 1.3, 1], [b - 5.4, 4.2, 1.7, -1]]); }
-  for (const x of [330, -62]) { const a = zEdge(x, x > 0 ? -165 : -215, 1); heightBar(x, a, a + 8.6); }
+  // CITY: two signs, 3.7 x 1.7 and 3.0 x 1.7 m, over the city-bound lanes at x 697; a height frame over the ramp
+  { const a = zEdge(697, -128, 1), b = zEdge(697, -72, -1); gantry(697, a, b, [[-85.6, 3.7, 1.7, -1], [-90.6, 3.0, 1.7, -1]]); }
+  heightBar(-147, zEdge(-147, -182, 1), zEdge(-147, -182, 1) + 7);
 
   // ---- the noise bank ------------------------------------------------------------------------------------------
   {
@@ -219,11 +244,10 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   for (const r of data.rails) if (r.track && nearCampus(r)) track(r);
 
   // ---- the tram line in Beacon Street: poles between the tracks, wires, two low platforms -----------------------------
-  const tram = data.rails[39]?.pts, tramB = data.rails[40]?.pts;
-  if (tram && data.rails[39].track) {
-    const line = []; for (const i of [39, 41, 42]) for (let k = 0; k < data.rails[i].pts.length; k += 2) { const q = [data.rails[i].pts[k], data.rails[i].pts[k + 1]], l = line[line.length - 1]; if (!l || hyp(l[0] - q[0], l[1] - q[1]) > 0.5) line.push(q); }
+  if (way(data, 't39')?.track) {
+    const line = []; for (const { pts } of ['t39', 't41', 't42'].map((id) => way(data, id))) for (let k = 0; k < pts.length; k += 2) { const q = [pts[k], pts[k + 1]], l = line[line.length - 1]; if (!l || hyp(l[0] - q[0], l[1] - q[1]) > 0.5) line.push(q); }
     // the middle between both tracks: half the distance to the second one, on its side
-    const other = new Near(); for (const i of [40, 43]) other.add(data.rails[i].pts, 0, i);
+    const other = new Near(); for (const id of ['t40', 't43']) other.add(way(data, id).pts, 0, id);
     const flat = line.flat(), mids = [];
     for (const run of runs(flat, 1, 0, 1, () => true)) for (const p of run) { let best = 9, bs = 0; for (const s of [-1, 1]) for (let d = 1; d < 7; d += 0.25) { const g = other.gap(p.x + p.nx * d * s, p.z + p.nz * d * s); if (g < best) { best = g; bs = d * s; } } mids.push(best < 0.3 ? { ...p, off: bs } : null); }
     let last = null, since = 99;
@@ -261,31 +285,54 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       set('mid', FIN.steel, 0x3c4a43); for (const y of [0.75, 1.25]) K.beam(V(a, y), V(b, y), 0.05, 0.05); for (let k = 0; k <= 12; k++) { const t = k / 12, q = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; K.beam(V(q, 0.15), V(q, 1.25), 0.05, 0.05); }
       walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, base: -1, top: 1.25, name: 'platform' });
     }
-    void tramB;
   }
 
   // ---- along the river path --------------------------------------------------------------------------------------------
   const river = data.paths.filter((p) => p.k === 'c' && p.w >= 4 && !p.deck && p.pts[1] < -80);
-  let k = 0;
   for (const p of river) {
     // the edge walked bare: ragged strips of earth between asphalt and grass
     for (const side of [-1, 1]) for (const run of runs(p.pts, side, p.w / 2, 1.6, (x, z, nx, nz) => paths.gap(x + nx * 0.3, z + nz * 0.3, (o) => o !== p) > 0.2 && roads.gap(x, z) > 0.6 && !onDeck(x, z) && !wet(x, z))) for (let i = 0; i + 1 < run.length; i++) {
       const a = run[i], b = run[i + 1], w = (q) => 0.1 + 0.62 * hash(Math.round(q.x * 1.3) + Math.round(q.z) * 7.7) ** 1.6, q = [V(a, 0.007), [a.x + a.nx * w(a), 0.007, a.z + a.nz * w(a)], [b.x + b.nx * w(b), 0.007, b.z + b.nz * w(b)], V(b, 0.007)];
       set('mid', FIN.ballast, 0xa4957a); if (side > 0) K.quad(...q); else K.quad(q[3], q[2], q[1], q[0]);
     }
-    for (const run of runs(p.pts, -1, p.w / 2 + 1.25, 1, (x, z) => paths.gap(x, z) > 0.7 && !onDeck(x, z) && !wet(x, z) && roads.gap(x, z) > 1.5)) for (let i = 12; i < run.length - 3; i += 46) {
-      const q = run[i], face = -Math.sign(q.nz) || 1; // benches look to the water, north
-      if (q.nz > 0) continue;
-      bench(q, face); if (k % 2 === 0) bin(run[Math.min(run.length - 1, i + 3)]); if (k % 9 === 4) fountain(run[i - 4]); k++;
-    }
-    for (const run of runs(p.pts, 1, p.w / 2 + 1.25, 1, (x, z, nx, nz) => nz < 0 && paths.gap(x, z) > 0.7 && !onDeck(x, z) && !wet(x, z) && roads.gap(x, z) > 1.5)) for (let i = 12; i < run.length - 3; i += 46) { bench(run[i]); if (k % 2 === 0) bin(run[Math.min(run.length - 1, i + 3)]); if (k % 9 === 4) fountain(run[i - 4]); k++; }
+    // one yellow dashed line down the middle: 0.9 m, every 3.65 m (LOOK 2025)
+    for (const run of runs(p.pts, 1, 0, 0.45, (x, z) => !onDeck(x, z) && !wet(x, z))) for (let i = 0; i + 2 < run.length; i += 8) { const a = run[i], b = run[i + 2], P = (q, u) => [q.x + q.nx * u, 0.012, q.z + q.nz * u]; set('mid', FIN.plain, 0xd2ab45); K.quad(P(a, -0.05), P(a, 0.05), P(b, 0.05), P(b, -0.05)); }
+  }
+  // MAP: the benches, green timber, facing the river; the bin, the fountain, the map boards (blank)
+  for (const [x, z] of BENCHES) bench({ x, z, nx: 0, nz: -1, tx: 1, tz: 0 });
+  bin({ x: -136.6, z: -216.4 }); for (const [x, z] of [[258.6, -157.1], [540.4, -175.6], [604, -168.6]]) bin({ x, z });
+  fountain({ x: 598, z: -132.7 });
+  for (const [x, z] of [[-149.1, -214.9], [543.5, -131.5]]) { set('mid', FIN.steel, 0x3b4a43); for (const e of [-0.8, 0.8]) K.box([x + e, 0.95, z], [0.05, 0.95, 0.05], [1, 0], 'b'); K.box([x, 1.35, z], [0.75, 0.5, 0.05], [1, 0]); K.fin = FIN.plain; K.col = 0xd9d6c8; K.box([x, 1.35, z], [0.68, 0.43, 0.056], [1, 0]); post({ x, z }, 0.8, 1.8); }
+  // the foot of the chapel stair: two short timber rails (LOOK); the exercise place: bars
+  for (const [x0, z0, x1, z1] of [[74.2, -176.9, 76.2, -177.05], [74.2, -179.5, 77.1, -179.35]]) { set('mid', FIN.wood, 0x9b9486); K.beam([x0, 0.44, z0], [x1, 0.44, z1], 0.14, 0.14, true); for (const [x, z] of [[x0 + 0.2, z0], [x1 - 0.2, z1]]) K.box([x, 0.2, z], [0.09, 0.22, 0.09], [1, 0], 'b'); walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -1, top: 0.5, name: 'timber rail' }); }
+  for (const [x, z, h] of [[613.5, -134.5, 2.2], [634.3, -139, 1.1], [640, -137.2, 1.4], [646.9, -141.9, 2.4]]) { set('mid', FIN.steel, 0x4d6a60); for (const e of [-0.7, 0.7]) K.tube([x + e, 0, z], [x + e, h, z], 0.05, 6); K.beam([x - 0.7, h, z], [x + 0.7, h, z], 0.05, 0.05); post({ x, z }, 0.7, h); }
+  picnic(708.9, -125.1); picnic(121.1, -125.7);
+  // painted warnings of October 2025: SLOW in a triangle, LOOK in a box (READ, LOOK): plain words
+  warn(-211, -217, 1, 'SLOW'); warn(-245.8, -220.2, 1, 'SLOW'); warn(73.5, -176.4, 1, 'LOOK'); warn(556, -130.6, -1, 'LOOK');
+
+  // ---- the lawn: chairs left about, a boulder, a white steel arch (LOOK 2023, MAP) ---------------------------
+  [[150, -106.5, 0.3], [151.6, -107.4, -0.4], [153, -106, 0.9], [176, -113.4, 0.1], [177.7, -112.8, -0.6], [204, -110.6, 0.5], [205.5, -111.6, 0.1], [221, -109, -0.3], [131.5, -107.6, 0.2], [133.2, -108.1, -0.5]].forEach(([x, z, a], i) => { if (roads.gap(x, z) > 0.4 && !inBuilding(x, z)) chair(x, z, a, [0xb8433a, 0xd9b03c, 0xe6e4dc, 0x2f3234, 0x3c8a86][i % 5]); });
+  { const [x, z] = [163, -114.6]; set('mid', FIN.stone, 0xb8b2a4); K.lathe(x, bankY(x, z), z, [[0.62, -0.1], [0.66, 0.3], [0.48, 0.68], [0.2, 0.84], [0, 0.86]], 7); post({ x, z }, 0.55, 0.8); }
+  { const [x, z] = [112.5, -129.2], y = bankY(x, z); set('main', FIN.plain, 0xe9e9e4); let o = null; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI, q = [x - Math.cos(a) * 1.9, y - 0.1 + Math.sin(a) * 2.7, z + Math.sin(a * 2) * 0.25]; if (o) K.beam(o, q, 0.24, 0.24); o = q; } for (const e of [-1.9, 1.9]) post({ x: x + e, z }, 0.15, 3); }
+
+  function picnic(x, z) { const y = bankY(x, z); set('mid', FIN.wood, 0x4f6b55); K.box([x, y + 0.74, z], [0.9, 0.03, 0.38], [1, 0]); for (const e of [-0.65, 0.65]) { K.box([x, y + 0.44, z + e], [0.9, 0.025, 0.14], [1, 0]); K.beam([x + e, y, z - 0.6], [x + e, y + 0.72, z + 0.1], 0.08, 0.05); K.beam([x + e, y, z + 0.6], [x + e, y + 0.72, z - 0.1], 0.08, 0.05); } walls.push({ ax: x - 0.8, az: z, bx: x + 0.8, bz: z, base: -1, top: 0.8, name: 'table' }); }
+  function chair(x, z, a, col) { const y = bankY(x, z), c = Math.cos(a), s = Math.sin(a), P = (u, h, v) => [x + c * u - s * v, y + h, z + s * u + c * v]; set('mid', FIN.wood, col); K.beam(P(0, 0.36, -0.32), P(0, 0.22, 0.28), 0.54, 0.03, true); K.beam(P(0, 0.2, 0.26), P(0, 0.98, 0.62), 0.54, 0.03, true); for (const e of [-0.33, 0.33]) { K.beam(P(e, 0, -0.34), P(e, 0.54, -0.34), 0.06, 0.06); K.beam(P(e, 0.55, -0.42), P(e, 0.55, 0.42), 0.12, 0.03); } }
+  function warn(x, z, d, word) { // white on the asphalt, read coming along +x (d 1) or -x
+    let tx = 1, tz = 0, bd = 9; for (const p of river) for (let i = 0; i + 3 < p.pts.length; i += 2) { const ex = p.pts[i + 2] - p.pts[i], ez = p.pts[i + 3] - p.pts[i + 1], L = hyp(ex, ez), t = Math.max(0, Math.min(1, ((x - p.pts[i]) * ex + (z - p.pts[i + 1]) * ez) / (L * L))), e = hyp(p.pts[i] + ex * t - x, p.pts[i + 1] + ez * t - z); if (e < bd) { bd = e; const g = Math.sign(ex) || 1; tx = (ex / L) * g * d; tz = (ez / L) * g * d; } }
+    const rx = -tz, rz = tx, P = (u, v) => [x + rx * u + tx * v, 0.013, z + rz * u + tz * v]; // u right, v ahead
+    set('close', FIN.plain, 0xe6e5de);
+    const bar = (a, b, w) => { const L = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / L) * w / 2, ny = ((b[0] - a[0]) / L) * w / 2; K.quad(P(a[0] + nx, a[1] + ny), P(a[0] - nx, a[1] - ny), P(b[0] - nx, b[1] - ny), P(b[0] + nx, b[1] + ny)); };
+    const G = { S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, 1, 0]], O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], W: [[0, 1, 0.25, 0], [0.25, 0, 0.5, 0.7], [0.5, 0.7, 0.75, 0], [0.75, 0, 1, 1]], K: [[0, 0, 0, 1], [0, 0.45, 1, 1], [0.35, 0.6, 1, 0]] };
+    const text = (v, h, w) => [...word].forEach((c, i) => { const u = (i - 2) * w * 1.35 + w * 0.17; for (const [a, b, e, f] of G[c]) bar([u + a * w, v + b * h], [u + e * w, v + f * h], 0.055); });
+    if (word === 'SLOW') { bar([-0.74, 1.2], [0.74, 1.2], 0.09); bar([0.74, 1.2], [0, -0.1], 0.09); bar([0, -0.1], [-0.74, 1.2], 0.09); text(0.8, 0.26, 0.19); bar([0, 0.68], [0, 0.36], 0.09); bar([0, 0.28], [0, 0.19], 0.09); }
+    else { bar([-0.76, 0], [0.76, 0], 0.07); bar([-0.76, 0.7], [0.76, 0.7], 0.07); bar([-0.76, 0], [-0.76, 0.7], 0.07); bar([0.76, 0], [0.76, 0.7], 0.07); text(0.32, 0.26, 0.2); bar([-0.5, 0.16], [0.5, 0.16], 0.05); for (const e of [-1, 1]) { bar([e * 0.5, 0.16], [e * 0.38, 0.24], 0.05); bar([e * 0.5, 0.16], [e * 0.38, 0.08], 0.05); } }
   }
   // bollards where the bridges' stairs and the boathouse's apron meet the path
   for (const [x, z, tx, tz, n] of [[-249.2, -234, 0.95, 0.3, 3], [-306.2, -240.4, -0.4, -0.9, 0], [76, -180.2, 1, 0, 0]]) for (let i = 0; i < n; i++) bollard(x + tx * (i - (n - 1) / 2) * 1.45, z + tz * (i - (n - 1) / 2) * 1.45);
 
-  function bench(q) { // timber slats on two iron frames, back to the road, face to the water (-n is the path)
+  function bench(q) { // MAP timber slats on two iron frames, back to the road, face to the water (-n is the path)
     const ax = [q.tx, q.tz], P = (s, y, u) => [q.x + q.tx * s + q.nx * u, y, q.z + q.tz * s + q.nz * u];
-    set('mid', FIN.wood, 0x7d6748); for (const [y, u] of [[0.45, -0.18], [0.45, 0.0], [0.45, 0.18]]) K.box(P(0, y, u), [0.9, 0.02, 0.075], ax);
+    set('mid', FIN.wood, 0x4b6652); for (const [y, u] of [[0.45, -0.18], [0.45, 0.0], [0.45, 0.18]]) K.box(P(0, y, u), [0.9, 0.02, 0.075], ax);
     for (const y of [0.62, 0.8]) K.box(P(0, y, -0.28 - (y - 0.6) * 0.2), [0.9, 0.065, 0.018], ax);
     set('close', FIN.steel, 0x2e3331); for (const s of [-0.75, 0.75]) { K.beam(P(s, 0, 0.2), P(s, 0.44, 0.2), 0.05, 0.05); K.beam(P(s, 0, -0.26), P(s, 0.88, -0.36), 0.05, 0.05); K.beam(P(s, 0.42, -0.27), P(s, 0.42, 0.22), 0.05, 0.04); K.beam(P(s, 0.64, -0.3), P(s, 0.64, 0.2), 0.05, 0.03); }
     set('mid', FIN.concrete, 0xb9b4a8); K.box(P(0, 0.0, 0), [1.15, 0.012, 0.5], ax, 'b');

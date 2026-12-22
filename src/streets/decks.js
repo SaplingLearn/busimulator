@@ -22,16 +22,18 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
+import { way, wayIds } from './ways.js';
+
 export const KERB = 0.15;            // READ: city standard, 6 in
 export const STEP = 3;               // metres between stations
 const SMOOTH = 1e-6;
 
 // profile: [x, z, y]; sect: [x, z, L, rl, rr, R]: half widths of the deck and of its carriageway
 const BRIDGE_SECT = [
-  [-276.6, -97, 15.9, 9, 6.7, 11.6], [-275.1, -113, 15.8, 9, 6.6, 9.0], [-273, -134, 15.8, 9, 6.6, 9.0], [-271.9, -145, 11.6, 7.6, 6.1, 9.0],
-  [-271, -154, 9.2, 5.7, 5.7, 9.1], [-248, -384, 9.2, 5.7, 5.7, 9.1],
+  [-276.6, -97, 15.9, 9, 6.7, 11.6], [-275.1, -113, 15.8, 9, 6.6, 9.0], [-273, -134, 15.8, 9, 6.6, 9.0], [-271.9, -145, 11.6, 8.0, 6.1, 9.2],
+  [-271, -154, 9.6, 6.6, 5.8, 9.4], [-248, -384, 9.6, 6.6, 5.8, 9.4], // MAP: rail to rail 12.4 m, walks 2.9 and 3.5
 ];
-export const BRIDGE = { towers: [-240.5, -312.5], sideArch: [-315, -341], crest: 6.6 }; // z of the masonry towers (LOOK: photographs)
+export const BRIDGE = { towers: [-241, -302.5], sideArch: [-315, -341], crest: 6.6 }; // z of the masonry towers (LOOK: photographs)
 
 export const SPECS = [
   { id: 'bu-bridge', kind: 'bridge', chain: [['r', 342], ['r', 311]],
@@ -80,18 +82,20 @@ export const SPECS = [
 ];
 
 const hyp = Math.hypot;
-const MARKS = { r: 'roads', p: 'paths', t: 'rails' };
 // what is not painted on the ground any more: whole ways, with the legs above standing in for them
-const PAINTED_HERE = { roads: [311, 286, 812, 266, 814, 610], paths: [51, 358, 40, 2, 7, 437, 440, 29], rails: [3, 10, 11, 12, 57] };
-/** Data facts the ids above rest on; when a new bake moves them, nothing is raised and a test fails. */
-const ANCHORS = [['roads', 311, -271.9, -144.7], ['roads', 827, 1245.8, 271.5], ['roads', 610, 1143.1, -98.9], ['paths', 40, 82.1, -173.4], ['paths', 437, 563, -119.3], ['rails', 12, -287.1, -239]];
-export const anchored = (g) => ANCHORS.every(([k, i, x, z]) => { const p = g[k]?.[i]?.pts; return p && hyp(p[0] - x, p[1] - z) < 0.3; });
+const PAINTED_HERE = ['r311', 'r286', 'r812', 'r266', 'r814', 'r610', 'p51', 'p358', 'p40', 'p2', 'p7', 'p437', 'p440', 'p29', 't3', 't10', 't11', 't12', 't57'];
+/** Does the map still have every way this rests on? If not, nothing is raised and tools/test_river.mjs fails. */
+export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 
 export function markDecks(g) {
   if (!anchored(g)) return false;
-  for (const k of Object.keys(PAINTED_HERE)) for (const i of PAINTED_HERE[k]) g[k][i].deck = true;
-  g.roads[827].pts = [1245.8, 271.5, 1245.58, 224]; // what is left of the flyover's way at street level
+  for (const id of PAINTED_HERE) way(g, id).deck = true;
+  way(g, 'r827').pts = [1245.8, 271.5, 1245.58, 224]; // what is left of the flyover's way at street level
   // track with real rails (src/streets/parkway.js): the painted ties go
+  // the parkway's carriageways are 7.2 m, not the 8.1 m of the map's rule (docs/streets/river.md 3.1); the
+  // river path is grey asphalt
+  for (const r of g.roads) if (r.k === 'motorway' && r.w === 8.1) r.w = 7.2;
+  for (const p of g.paths) if (p.k === 'c' && p.w >= 4 && p.pts[1] < -80) p.asphalt = true;
   g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
   const D = createDecks(g), q = {};
   const t = [];
@@ -134,7 +138,7 @@ export function createDecks(g) {
     if (!line) {
       line = [];
       for (const [k, i, rev, take, from] of spec.chain) {
-        const p = g[MARKS[k]][i].pts, a = [];
+        const p = way(g, k + i).pts, a = [];
         for (let j = 0; j < p.length; j += 2) a.push([p[j], p[j + 1]]);
         if (rev) a.reverse();
         const part = a.slice(from ?? 0, take ? take : undefined);
@@ -268,7 +272,7 @@ export function createDecks(g) {
     }
   }
 
-  const RAIL_H = 1.1;
+  const RAIL_H = 1.3;
   function walls() {
     const W = [];
     const add = (ax, az, bx, bz, base, top, name) => { if (hyp(ax - bx, az - bz) > 0.05 && top > base) W.push({ ax, az, bx, bz, base, top, name }); };

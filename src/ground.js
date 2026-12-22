@@ -66,6 +66,7 @@ export const PALETTE = {
   sidewalk: 0xebe6db, // the ribbon under streets
   path: 0xebe6db, // mapped footways and paths: the same paving as the ribbon, so that they merge
   cycleway: 0xe3d9c2,
+  pathAsphalt: 0xa39f97, // the river path (LOOK 2025, docs/streets/river.md 6.1)
   steps: 0xd9cdb8,
   road: 0x9aa0ad,
   laneEdge: 0xc4c1b8,
@@ -468,7 +469,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
 
   // 5. paths at ground level. Crossings are drawn here too as plain footway so the walking
   //    network stays connected under the streets; their bars come later, on top of the road.
-  const pathColor = (p) => (p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
+  const pathColor = (p) => (p.asphalt ? col.pathAsphalt : p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
   const pathRank = { c: 0, s: 1 };
   const groundPaths = [], raisedPaths = [];
   // `deck`: drawn as a real structure by src/streets/bridges.js

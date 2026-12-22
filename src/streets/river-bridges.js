@@ -16,6 +16,10 @@ import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial }
 
 export { markDecks };
 
+/** MAP: ten pairs behind the kerb wall, none along the arches (docs/streets/river.md 7). */
+const BRIDGE_LAMPS = [[-289.5, -107.4], [-287.4, -129.3], [-282.2, -145], [-275.6, -177.1], [-273.1, -203], [-270.3, -229.7], [-262.5, -308.6], [-260, -334.1], [-257.5, -359.5], [-254.9, -380],
+  [-269.9, -103], [-267, -128.1], [-265.3, -147.5], [-262.4, -175.7], [-260.2, -203.7], [-257, -228.5], [-250.1, -307.9], [-246.6, -333], [-244.1, -358.2], [-241.8, -380]];
+
 /** Everything without a browser: also used by tools/test_river.mjs. */
 export function planRiverBridges({ data, river, surface = null, collision = null }) {
   const decks = createDecks(data), K = new Kit();
@@ -64,7 +68,7 @@ export function createRiverBridges({ scene, data, river, collision, surface }) {
     const put = (l, s, side, inset, kind = 0) => { const p = decks.station(l, s), u = (side < 0 ? -p.l : p.r) - side * inset; if (decks.joined(l, p.x + p.nx * (u + side * 0.6), p.z + p.nz * (u + side * 0.6), p.y)) return; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind, cls: 'trunk', dx: -p.nx * side, dz: -p.nz * side, ax: p.tx, az: p.tz, layer: 0, y: p.y }); };
     placed.push(...plan.lamps.filter((L) => !placed.some((o) => Math.hypot(o.x - L.x, o.z - L.z) < 14)));
     for (const l of decks.legs) {
-      if (l.kind === 'bridge') { for (let s = 16, k = 0; s < l.length - 8; s += 26, k++) { const p = decks.station(l, s); if (p.z < -243 && p.z > -310) continue; put(l, s, k % 2 ? 1 : -1, 0.5); } } // LOOK: none along the arch
+      if (l.kind === 'bridge') { for (const [x, z] of BRIDGE_LAMPS) { const s = l.project(x, z), p = decks.station(l, s), u = (x - p.x) * p.nx + (z - p.z) * p.nz, e = u < 0 ? -1 : 1, o = (e < 0 ? -p.rl : p.rr) + e * 0.75; placed.push({ x: p.x + p.nx * o, z: p.z + p.nz * o, kind: 0, cls: 'trunk', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: 0, y: p.y }); } }
       else if (l.kind === 'flyover' && l.id !== 'cg-ne') for (let s = l.id === 'cg-main' ? 12 : 58, k = 0; s < l.length - 12; s += 36, k++) put(l, s, l.id === 'cg-main' && k % 2 ? 1 : -1, 0.15);
       else if (l.id === 'chapel-foot' || l.id === 'silber-foot') put(l, l.length / 2, -1, 0.12, 1);
     }

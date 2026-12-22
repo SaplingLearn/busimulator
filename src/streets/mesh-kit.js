@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
 
-export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10 };
+export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12 };
 export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -151,6 +151,12 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
     float wire = max(1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.x) - 0.5)), 1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.y) - 0.5)));
     float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (mix(wire, step(dith, 0.26), smoothstep(0.35, 0.8, a)) < 0.5) discard;
+  }
+  else if (f == 11.0 || f == 12.0) { // crossed flat bars, 30 mm; flat pickets, 45 mm wide and as far apart
+    vec2 w = f == 11.0 ? vec2(q.x + q.y, q.x - q.y) / 0.30 : vec2(q.x / 0.09, 0.5); float a = max(fwidth(w.x), fwidth(w.y)), h = f == 11.0 ? 0.05 : 0.25;
+    float bar = max(1.0 - smoothstep(h, h + a, abs(fract(w.x) - 0.5)), f == 11.0 ? 1.0 - smoothstep(h, h + a, abs(fract(w.y) - 0.5)) : 0.0);
+    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (mix(bar, step(dith, f == 11.0 ? 0.3 : 0.55), smoothstep(0.3, 0.8, a)) < 0.5) discard;
   }
   else if (f == 10.0) { // railing bars, 25 mm every 130 mm
     float v = q.x / 0.13, a = fwidth(v), bar = 1.0 - smoothstep(0.1, 0.1 + a, abs(fract(v) - 0.5));
