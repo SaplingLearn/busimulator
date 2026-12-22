@@ -188,6 +188,18 @@ export async function createSite() {
     return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
   };
 
+  /** The nearest point of a kerb line at street level within `max` m: { x, z, h, nx, nz (to the sidewalk), d, s,
+   *  kerb }, or null. d is negative where (x, z) is on the road side. */
+  let kerbSegs = null;
+  S.nearestKerb = (x, z, max = 8) => {
+    if (!kerbSegs) { kerbSegs = new Segs(8); for (const k of S.kerbs) if (k.layer === 0) { let s = 0; const p = k.pts; for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L > 1e-6) kerbSegs.line([p[i], p[i + 1], p[i + 2], p[i + 3]], 0, { k, s, L }); s += L; } } }
+    let best = null, bd = max;
+    for (let i = Math.floor((x - max) / 8); i <= Math.floor((x + max) / 8); i++) for (let j = Math.floor((z - max) / 8); j <= Math.floor((z + max) / 8); j++) for (const q of kerbSegs.map.get(i * 100003 + j) ?? NONE) { const d = Math.sqrt(segD2(x, z, q)); if (d < bd) { bd = d; best = q; } }
+    if (!best) return null;
+    const { k, s, L } = best.tag, tx = (best.c - best.a) / L, tz = (best.d - best.b) / L, t = Math.max(0, Math.min(L, (x - best.a) * tx + (z - best.b) * tz)), kx = best.a + tx * t, kz = best.b + tz * t;
+    return { x: kx, z: kz, nx: -tz, nz: tx, h: facing(-tz, tx), d: ((x - kx) * -tz + (z - kz) * tx < 0 ? -1 : 1) * bd, s: s + t, kerb: k };
+  };
+
   // ---- what the game places --------------------------------------------------------------------------------
   /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */

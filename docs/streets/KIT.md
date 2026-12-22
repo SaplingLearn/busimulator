@@ -126,6 +126,7 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.furniture`, `S.furnitureSize(t)` | `{ t, x, z, h, v }`, `t`: hydrant bin recycle pay bollard news cabinet postbox rack blade bladeLamp sign. Shapes: `src/street-furniture.js` buildTemplates. Size: half width, half depth, height |
 | `S.crossings`, `S.stops` | every kerb end of every walk crossing `{ x, z, h, width, crossing }`; bus stops |
 | `S.places`, `S.walls` | benches, racks, docks, planters; building walls that face a sidewalk `{ ax, az, bx, bz, h, length, osm }` |
+| `S.nearestKerb(x, z, max)` | the kerb point nearest to a place `{ x, z, h, nx, nz, d, s, kerb }`, `d` negative on the road; or `null` |
 | `S.near(list, x, z, r)` | what of a list (`S.trees`, `S.crossings` ...) stands within r: use it in loops, a scan of the whole list for every metre of kerb takes minutes |
 | `S.claim`, `S.claimed`, `S.free`, `S.rand`, `S.facing` | above |
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
