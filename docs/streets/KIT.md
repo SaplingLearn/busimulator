@@ -107,11 +107,12 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 
 | call | gives |
 |---|---|
-| `S.kerbs` | kerb lines `{ pts, cls, main, layer, walk, length, closed }`, sidewalk on the right; `walk` is the sidewalk's drawn width. Side streets, main streets and bridges (`layer` > 0: skip these unless you mean them) |
-| `S.along(kerb, every, fn, from)` | `fn({ x, z, h, nx, nz, s, i })` along it; `n` points to the sidewalk. Also for `S.walls` |
+| `S.kerbs` | kerb lines `{ pts, cls, main, avenue, kind, layer, walk, length, closed, gaps }`, sidewalk on the right; `walk` is the sidewalk's drawn width. Side streets, main streets and bridges (`layer` > 0: skip these unless you mean them) |
+| `S.along(kerb, every, fn, from)` | `fn({ x, z, h, nx, nz, s, i, gap })` along it; `gap`: in the mouth of a ramp or driveway; `n` points to the sidewalk. Also for `S.walls` |
 | `S.surface(x, z)` | `carriageway` `crossing` `driveway` `track` `cycletrack` `sidewalk` `path` `plaza` `parking` `pitch` `grass` `wood` `water` `building` `base` |
 | `S.y(x, z)`, `S.foot(x, z)` | height of the paving; of what stands on it. `out.at` and `out.stand` ask them for you |
 | `S.zone(x, z)` | `main` `side` `path` `far`: how much to spend |
+| `S.ramps`, `S.aprons`, `S.slope(x, z)` | kerb ramps and driveway aprons `{ x, z, h, half, flare, depth, ... }` (empty until `src/surface.js` is there); the lean of the paving, which `out.at` follows by itself |
 | `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)` for what hugs the post |
 | `S.trees` | `{ x, z, h, pit: 'none' 'grate' 'open' 'brick' 'plain', half, trunk, trunkH, radius, form }` |
 | `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }`, square posts `size` wide; `.heads .pedHeads .bikeHeads` |
@@ -121,8 +122,10 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 | `S.claim`, `S.claimed`, `S.free`, `S.rand`, `S.facing` | above |
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
 
-Until crew `core` is merged the paving is drawn at 8 cm and everything the game stands on it stands at 0, so `at` and
-`stand` differ by 8 cm. With `src/surface.js` both give the true surface. A part that never writes a height needs no change.
+Today the paving is drawn at 8 cm and everything the game stands on it stands at 0, so `at` and `stand` differ by 8 cm.
+When the roads are lowered (`src/ground.js` reads crew `core`'s `src/surface.js`; `S.lowered` is then true) both give the
+true surface: 0 on the sidewalk, -0.15 on the road. The kerb lines, ramps and aprons are `core`'s as soon as that file is
+there. A part that never writes a height needs no change.
 
 ## What a piece costs
 

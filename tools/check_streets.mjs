@@ -46,6 +46,7 @@ const levels = new Map(); // level faces low on the ground, by half metre
 for (let q = 0; q < B.n; q++) {
   worldQuad(B, q, w);
   const i = B.own[q], it = B.items[i], o = i * 6;
+  if (it.slope) for (let k = 0; k < 12; k += 3) w[k + 1] -= it.slope[0] * (w[k] - it.x) + it.slope[1] * (w[k + 2] - it.z); // heights above its own ramp
   for (let k = 0; k < 12; k++) { const a = k % 3; if (w[k] < box[o + a]) box[o + a] = w[k]; if (w[k] > box[o + 3 + a]) box[o + 3 + a] = w[k]; }
   const mx = (w[0] + w[3] + w[6] + w[9]) / 4, mz = (w[2] + w[5] + w[8] + w[11]) / 4;
   if (w[1] < 2.2 && it.inside === undefined) { const b = S.buildingPoly(mx, mz); if (b && !edgeNear(b, mx, mz, 0.06)) { it.inside = true; fail(it.part, 'inside a building', mx, mz); } }

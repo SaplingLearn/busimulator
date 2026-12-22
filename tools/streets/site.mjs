@@ -90,14 +90,17 @@ export async function createSite() {
   const footprints = readJson('public/data/building-footprints.json').map((f) => ({ osm: f.osm, rings: f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))) }));
 
   // ---- the height: crew core's src/surface.js as soon as it exists
-  let core = null;
-  if (fs.existsSync(path.join(ROOT, 'src/surface.js'))) {
-    const m = await import(pathToFileURL(path.join(ROOT, 'src/surface.js')));
-    core = m.createSurface({ ground, net, layout });
-  }
-  S.core = core;
-  S.y = core ? (x, z) => core.surfaceY(x, z) : () => DRAWN_Y;
-  S.foot = core ? (x, z) => core.surfaceY(x, z) : () => STAND_Y;
+  // (built when first asked for: it wants the collision world). Its kerbs, ramps and aprons are used at once;
+  // its heights only when the game draws them too, that is when src/ground.js reads src/surface.js
+  const surfaceFile = path.join(ROOT, 'src/surface.js'), has = fs.existsSync(surfaceFile), surface = has ? await import(pathToFileURL(surfaceFile)) : null;
+  S.lowered = has && /from '\.\/surface(-levels)?\.js'/.test(fs.readFileSync(path.join(ROOT, 'src/ground.js'), 'utf8'));
+  lazy(S, 'core', () => (surface ? surface.createSurface({ ground, net, layout, collision: S.collision }) : null));
+  S.y = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y;
+  S.foot = S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y;
+  /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
+  const slope = {}; S.slope = (x, z) => { if (!S.lowered) return null; S.core.slopeAt(x, z, slope); return slope.nx || slope.nz ? [slope.nx, slope.nz] : null; };
+  /** Kerb ramps and driveway aprons of src/surface.js: { x, z (middle of the kerb), h, nx, nz, half, flare, depth ... }. */
+  for (const k of ['ramps', 'aprons']) lazy(S, k, () => (S.core?.[k] ?? []).map((r) => ({ ...r, h: facing(r.nx, r.nz) })));
 
   // ---- what lies where -------------------------------------------------------------------------------
   const roads = ground.roads ?? [], paths = ground.paths ?? [], areas = ground.areas ?? {};
@@ -145,9 +148,9 @@ export async function createSite() {
   S.cellMax = (x, z) => (Math.hypot(x - kx, z - kz) < 130 ? 8000 : 12000);
 
   // ---- kerbs ----------------------------------------------------------------------------------------------
-  lazy(S, 'kerbs', () => (core?.kerbs?.length ? core.kerbs.map(adoptKerb) : kerbLines(roads)));
+  lazy(S, 'kerbs', () => (S.core?.kerbs?.length ? S.core.kerbs.map(adoptKerb) : kerbLines(roads)));
   /** Points every `spacing` m along a kerb line (or any [x, z, ...] line whose right side is the sidewalk):
-   *  fn({ x, z, h, nx, nz, s, i, kerb }). The first at `from`; n points towards the sidewalk; h turns an
+   *  fn({ x, z, h, nx, nz, s, i, gap, kerb }). gap: in the mouth of a ramp or driveway. The first at `from`; n points towards the sidewalk; h turns an
    *  item's +z that way and its +x along the kerb. */
   S.along = (kerb, spacing, fn, from = spacing / 2) => {
     const p = kerb.pts ?? kerb; let done = 0, next = from, i = 0;
@@ -155,7 +158,7 @@ export async function createSite() {
       const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], L = Math.hypot(dx, dz);
       if (L < 1e-6) continue;
       const nx = -dz / L, nz = dx / L;
-      for (; next <= done + L; next += spacing) { const t = (next - done) / L; fn({ x: p[k] + dx * t, z: p[k + 1] + dz * t, h: facing(nx, nz), nx, nz, s: next, i: i++, kerb }); }
+      for (; next <= done + L; next += spacing) { const t = (next - done) / L; fn({ x: p[k] + dx * t, z: p[k + 1] + dz * t, h: facing(nx, nz), nx, nz, s: next, i: i++, gap: !!kerb.gaps?.some(([a, b]) => next > a && next < b), kerb }); }
       done += L;
     }
   };
@@ -274,7 +277,12 @@ export async function createSite() {
   S.claimAt = (x, z, r, notId = null) => { for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) for (const q of claimGrid.map.get(i * 100003 + j) ?? NONE) if (q.id !== notId && Math.hypot(q.x - x, q.z - z) < q.r + r - 1e-3) return q; return null; };
   return S;
 
-  function adoptKerb(k) { return k; } // crew core's lines, once their shape is known
+  /** A kerb line of src/surface.js in this file's terms: the sidewalk on the right, the same fields. */
+  function adoptKerb(k) {
+    const r = roads[k.road], L = k.length;
+    return { pts: flip(k.pts), cls: k.cls, w: r?.w ?? 0, road: r ?? null, layer: k.layer ?? 0, main: MAIN.has(k.cls), avenue: !!k.main, kind: k.kind, side: k.side, closed: !!k.closed, length: L,
+      gaps: (k.gaps ?? []).map(([a, b]) => [L - b, L - a]).reverse(), walk: !r || k.kind === 'reservation' || k.kind === 'path' || !SIDEWALK.has(k.cls) ? 0 : r.ns === 1 || (r.ns === 2 && k.side > 0) || (r.ns === 3 && k.side < 0) ? 0.4 : 2.4 };
+  }
 }
 
 // ---- the true kerb lines, from the carriageways of ground.json --------------------------------------------
@@ -326,7 +334,7 @@ function kerbLines(roads) {
       if (best < 0 || pieces[best].cls !== line.cls || pieces[best].walk !== line.walk) break; // another street: its own line, starting here
       used.add(best); p.push(...pieces[best].pts.slice(2));
     }
-    line.length = len(line.pts);
+    line.length = len(line.pts); line.gaps = []; line.kind = 'street';
     if (line.length > 0.3) out.push(line);
   };
   const hasBefore = pieces.map(() => false);

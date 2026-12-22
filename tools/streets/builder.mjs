@@ -32,7 +32,7 @@ export class Builder {
   }
 
   // ---- placing ------------------------------------------------------------------------------
-  /** One thing that lies IN the paving at (x, z), turned by h (S gives h: +z then points away from the
+  /** One thing that lies IN the paving (and leans with it on a ramp) at (x, z), turned by h (S gives h: +z then points away from the
    *  road). fn(o) draws it. Inside another item: the same, but in that item's own metres.
    *  opts: y (metres above the ground), tone (-1 .. 1, else picked by place) */
   at(x, z, h, fn, opts = {}) { return this._item(x, z, h, fn, opts, false); }
@@ -44,10 +44,12 @@ export class Builder {
     const S = this.S, ground = S ? (standing ? S.foot(x, z) : S.y(x, z)) : 0;
     const r = (v) => Math.round(v * inv) / inv;
     const tone = opts.tone ?? (S ? S.rand(this.part, 'tone', x, z) * 2 - 1 : 0);
-    this.item = { part: this.part, x: r(x), y: r(ground + (opts.y ?? 0)), z: r(z), h, tone: Math.round(Math.max(-1, Math.min(1, tone)) * 127), standing };
+    this.item = { part: this.part, x: r(x), y: r(ground + (opts.y ?? 0)), z: r(z), h, tone: Math.round(Math.max(-1, Math.min(1, tone)) * 127), standing, slope: null };
     this.items.push(this.item);
     this.itemId = this.items.length - 1;
     this.m = null;
+    const g = standing ? null : S?.slope?.(x, z);
+    if (g) { const c = Math.cos(h), s = Math.sin(h); this.item.slope = g; this.m = [1, 0, 0, 0, g[0] * c - g[1] * s, 1, g[0] * s + g[1] * c, 0, 0, 0, 1, 0]; }
     try { fn(this); } finally { this.item = null; this.m = null; }
     return this;
   }
