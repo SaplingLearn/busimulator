@@ -1,0 +1,1133 @@
+"""The entrances of the row houses: door, surround, stoop, ironwork, areaway and basement windows.
+
+ord_row_front() asks entrance() for every house along a row's street front, and entrance() lays the
+whole of it out: how many steps the ground in front has room for, where the door stands between its
+windows and the party line, how wide it can be, and what kind it is. What stops a player or makes the
+silhouette (steps, cheek walls, the floor and the top bar of the areaway) it draws at once on the main
+mesh. The rest follows in last(), when every other module has read the painted walls: the wall is
+opened, the door stands back in it, and the surround, the ironwork and the small things go round it.
+
+Nothing here is a surveyed feature of a house. The survey gives the type (raised basement, areaway,
+masonry stoop, plain black iron, wooden doors, small entry hoods here and there); which house has which
+of the variants below is drawn from a seed, never two alike side by side if it can be helped.
+"""
+import math
+import random
+
+from . import kit as K
+
+G = None
+
+PLAIN = {
+    "rows_entrances_walnut": (74, 50, 36),      # dark varnished doors
+    "rows_entrances_blue": (36, 48, 66),
+    "rows_entrances_slate": (84, 86, 90),       # the roofs of the gabled hoods
+    "rows_entrances_mat": (58, 52, 46),         # door mats
+    "rows_entrances_flag": (120, 114, 104),     # flagstones, the joints between them
+    "rows_entrances_bin": (52, 62, 58),
+    "rows_entrances_cover": (20, 20, 20),       # holds the place of a door until last(); never drawn
+}
+COVER = "rows_entrances_cover"
+
+RISER, TREAD, SILL = 0.179, 0.28, 0.15          # metres; the sill step is a stone of its own under the door
+HALF, CHEEK = 0.70, 0.20                        # half the clear width of a flight, a cheek wall
+JAMB = 0.055                                    # the door frame, as K.door() draws it
+# Built as rows of 7 m houses, but one house each: which window bay keeps the door.
+ONE_DOOR = {"way/495570628": 6, "way/697017063": 2, "way/29631663": None, "way/822626746": None}
+# At grade behind the building line: no steps, no hood.
+AT_GRADE = {"way/495570628", "way/836247399"}
+# Double houses of one design (143 and 145, 121 and 125 Bay State Road): the second takes the first's choices.
+TWIN = {"way/1006629899": "way/1006629898", "relation/9685870": "relation/9685869"}
+
+_TODO = []                                      # what entrance() laid out for the building being built
+
+
+class Entry:
+    """One entrance as laid out: see entrance()."""
+
+
+# ---- laying it out -----------------------------------------------------------------------------
+
+def one_house(key, houses):
+    """Some buildings are one house, however wide: merge row_layout()'s 7 m houses into one, which
+    keeps every bow and the one door."""
+    ref = key.split("#")[0]
+    if ref not in ONE_DOOR or len(houses) < 2:
+        return houses
+    doors = [hs["door"] for hs in houses]
+    keep = ONE_DOOR[ref]
+    if keep is None:                            # two houses: the door nearer their shared wall
+        mid = houses[1]["u0"] - .5
+        keep = min(doors, key=lambda d: abs(d - mid))
+    hs = dict(next((h for h in houses if h["door"] == keep), houses[0]))
+    hs.update(u0=0, n=sum(h["n"] for h in houses), door=keep, bows=[b for h in houses for b in h["bows"]])
+    return [hs]
+
+
+def _room(e, houses, bands, nwin, unit, u, du, side, shop):
+    """Clear wall from u to the next window's sill, bay, door or the party line on one side."""
+    L, j = e["L"], du + side
+    if j < 0 or j >= nwin:
+        return (u if side < 0 else L - u) - .01
+    edge = du * unit if side < 0 else (du + 1) * unit             # the line between the two bays
+    for h in houses:
+        if h["door"] == j:
+            return abs(edge - u) - .02
+        for b0, b1 in h["bows"]:
+            if b0 <= j < b1:
+                return abs((b1 - .12) * unit - u if side < 0 else (b0 + .12) * unit - u) - .03
+    band = bands[1] if len(bands) > 1 else None
+    f = None if shop or isinstance(band, str) else G.row_window_px(band)
+    if f is None:
+        return abs(edge - u) - .02
+    x = (j + (f[2] + 5 if side < 0 else f[0] - 5) / G.TEX_W) * unit
+    return abs(x - u) - .03
+
+
+def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
+    """Lay out one house's entrance and areaway along the wall edge e, draw what belongs on the main
+    mesh, and note the rest for last(). Returns the span (from, to) along the wall, as fractions of
+    it, that the surround takes (None without a door)."""
+    o = v.ord
+    pat, rs, shop = o.get("pat") or {}, o.get("rows") or {}, o["shop"]
+    ref = v.key.split("#")[0]
+    q = Entry()
+    q.v, q.ref, q.e, q.hs, q.shop, q.pat = v, ref, e, hs, shop, pat
+    q.w = K.Wall(e["a"], e["b"], tops=True)
+    q.L, unit = e["L"], e["L"] / nwin
+    q.unit, q.ys, q.bands, q.mat = unit, ys, bands, mat
+    q.R = R = random.Random(G.h32("%s|entrance|%d" % (TWIN.get(ref, ref), hs["u0"])))
+    q.r2 = random.Random(G.h32("%s|entrance2|%d" % (v.key, hs["u0"])))        # for what twins need not share
+    q.idiom = rs.get("idiom") or ("classical" if v.style == "rowlime" else "italianate")
+    q.span = (hs["u0"] * unit, (hs["u0"] + hs["n"]) * unit)
+    q.u = None
+    q.ra = 0.0
+    q.next = _goes_on(ctx, q, 0), _goes_on(ctx, q, 1)
+    _TODO.append(q)
+    if hs["door"] is None:
+        if hs["area"] and not shop and q.L >= .6:
+            q.ra = _line(v, e, ys)
+            _area_main(mesh, q)
+        return None
+    du = hs["door"]
+    u = (du + .5) * unit
+    # away from the party line, so that the flight stays on its own ground
+    if du in (hs["u0"], hs["u0"] + hs["n"] - 1) and hs["n"] > 1:
+        u += min(max(1.22 - unit / 2, 0.0), .30) * (1 if du == hs["u0"] else -1)
+    left = _room(e, houses, bands, nwin, unit, u, du, -1, shop)
+    right = _room(e, houses, bands, nwin, unit, u, du, 1, shop)
+    q.u, q.du, q.room = u, du, min(left, right)
+    # how many steps: as many as the ground in front of the door has room for
+    free = G.rows_clear([q.w.at(u + s) for s in (-.6, 0, .6)], q.w.n, far=3.0)
+    most = min(7, hs["steps"] or 7, max(1, int((ys[1] - SILL + .02) / RISER)))
+    if shop or ref in AT_GRADE or free < .45:
+        q.n = 0
+    else:
+        q.n = min(most, max(1, 1 + int((free - .85) / TREAD + 1e-6)))
+    q.land = min(.75, free - .1) if q.n == 1 else (.90 if free >= 2.75 and q.n == most else .75)
+    q.y0 = RISER * q.n
+    q.floor = q.y0 + SILL
+    q.D = q.land + TREAD * (q.n - 1) if q.n else 0.0
+    _choose(q)
+    _fit(q)
+    if hs["area"] and not shop and ref not in AT_GRADE:
+        q.ra = _line(v, e, ys, q)
+        _area_main(mesh, q)
+    if q.n:
+        _flight(mesh, q)
+    # until last() opens the wall: tells whoever reads the painted walls that no window is here
+    mesh.detail.face(COVER, [q.w.P(a, y, .03) for a, y in ((u - unit * .45, 0), (u + unit * .45, 0),
+                                                           (u + unit * .45, q.head), (u - unit * .45, q.head))])
+    c = q.half + .04
+    return (u - c) / q.L, (u + c) / q.L
+
+
+def _line(v, e, ys, q=None):
+    """How far in front of the wall the areaway's railing runs, 0 without room for one: at the foot of
+    the stoop, clear of the bays behind it and of the walk before it. One line for a whole front."""
+    if e.get("rail") is not None:
+        return e["rail"]
+    pieces = v.ord.get("line") or [e]
+    clear = min(G.rows_clear([K.Wall(p["a"], p["b"]).at(p["L"] * t) for t in (.1, .3, .5, .7, .9)], p["n"], far=3.0)
+                for p in pieces if p["L"] > 1.0 or p is e)
+    n = max(1, 1 + int((clear - .85) / TREAD + 1e-6))
+    D = q.D if q is not None and q.n else (.90 if clear >= 2.75 else .75) + TREAD * (min(n, 7) - 1)
+    deep = e.get("deep", 0.0)
+    ra = min(max(D - .09, deep + .45), clear - .15)
+    if ra < max(.75, deep + .3):
+        ra = 0.0
+    for p in pieces:
+        p["rail"] = ra
+    e["rail"] = ra
+    return ra
+
+
+KINDS = {   # surround by idiom: what a plain case, a hood and an arch turn into
+    "italianate": (("consoles", "consoles", "pilasters", "blocks"), ("slab", "slab", "copper")),
+    "federal": (("pilasters", "pilasters", "pediment", "fan"), ("copper", "gable", "slab")),
+    "classical": (("pilasters", "pediment", "consoles"), ("slab", "slab")),
+    "queen": (("blocks", "label", "consoles"), ("gable", "gable", "slab")),
+    "jacobethan": (("label", "label", "blocks"), ("gable", "copper")),
+    "terrace": (("flat",), ("flat",)),
+}
+TOPLIT = (.11, ((.22, .92, 2, "panel"), (1.04, 1.62, 2, "panel"), (1.73, 2.0, 3, "glass")))
+TALL = (.10, ((.20, .44, 1, "panel"), (.54, .92, 1, "panel"), (1.03, 2.0, 1, "glass")))
+THREE = (.10, ((.20, .60, 1, "panel"), (.70, 1.34, 1, "panel"), (1.44, 2.0, 1, "panel")))
+SQUARES = (.10, ((.20, .66, 3, "panel"), (.76, 1.22, 3, "panel"), (1.32, 1.98, 3, "glass")))
+LEAVES = {  # (pair of leaves?, its style, glazing bars)
+    "italianate": ((True, TALL, None), (True, TALL, None), (False, "half", None), (False, TOPLIT, None), (True, THREE, None)),
+    "federal": ((False, "panel6", None), (False, "panel6", None), (False, "panel6", None), (False, "panel4", None)),
+    "classical": ((True, TALL, None), (True, "glazed", (2, 5)), (False, "panel4", None), (False, "half", (2, 3))),
+    "queen": ((False, "half9", None), (True, TALL, None), (False, SQUARES, None), (False, TOPLIT, None)),
+    "jacobethan": ((False, SQUARES, None), (False, "half9", None), (True, SQUARES, None)),
+    "terrace": ((False, "half", None), (False, TOPLIT, None), (False, "panel4", None)),
+}
+STOOPS = {"row_trim_lime": "blk_granite", "row_trim_475": "row_trim_475", "row_trim_n": "ord_brownstone"}
+
+
+def _choose(q):
+    """Which of the variants this house has."""
+    R, v, hs = q.R, q.v, q.hs
+    cases, hoods = KINDS[q.idiom]
+    q.kind = "arch" if hs["kind"] == "arch" else R.choice(hoods if hs["kind"] == "hood" else cases)
+    if (q.ref in AT_GRADE and q.ref != "way/495570628") or q.shop:
+        q.kind = "flat"
+    elif q.ref == "way/495570628":
+        q.kind = "frame"
+    elif q.ref == "way/697017063":
+        q.kind = "pilasters"
+    elif (q.v.ord.get("rows") or {}).get("balcony") and q.kind in ("slab", "gable", "copper", "pediment", "fan"):
+        q.kind = "consoles"                                 # the balcony over it is its hood
+    q.pair, q.leaf, q.bars = R.choice(LEAVES[q.idiom])
+    if q.kind == "arch" or q.ref in ("way/697017063", "way/495570628"):
+        q.pair = True
+        if q.leaf in ("panel6", "panel4", "half", "half9", TOPLIT):
+            q.leaf, q.bars = R.choice(((TALL, None), (THREE, None)))
+    if q.ref == "way/495570628":
+        q.leaf, q.bars = "glazed", None
+    if q.ref == "way/836247399":
+        q.pair, q.leaf, q.bars = False, "panel4", None
+    colour = {"door": R.choice(("kit_oak", "rows_entrances_walnut", "rows_entrances_blue")), "row_door_black": "row_door_black",
+              "row_door_green": "row_door_green", "row_door_red": "row_door_red"}.get(hs["leaf"], "row_door_black")
+    if q.idiom in ("queen", "jacobethan") and R.random() < .6 or q.pair and R.random() < .4:
+        colour = R.choice(("kit_oak", "rows_entrances_walnut"))              # varnished, not painted
+    q.colour = colour
+    q.trim = (v.ord.get("rows") or {}).get("door_trim") or G.row_trim_mat(v, q.pat)
+    q.frame = "kit_white" if q.trim == "rows_paint_white" else R.choice(("row_door_black", colour, colour, "kit_white" if q.trim == "trim_stone" else colour))
+    q.metal = "kit_brass" if R.random() < .75 else R.choice(("kit_iron", "kit_steel"))
+    q.stone = STOOPS.get(q.trim) or ("blk_granite" if R.random() < .22 else "ord_brownstone")
+    q.steps = "open" if q.n >= 3 and R.random() < .2 else "block" if q.n <= 4 and R.random() < .6 or R.random() < .07 else "cheek"
+    q.fence = R.choice(("spear", "plain", "ball", "spear"))
+    q.sunk, q.teeth = R.random() < .6, R.random() < (.85 if q.idiom in ("federal", "classical") else .4)
+    q.rail_low, q.rail_pitch, q.scroll = R.random() < .5, R.choice((.16, .19, .23)), R.random() < .25
+    q.school = v.use not in ("cosy", "none")                 # a hall or an office: an entry panel, not a bell
+
+
+def _fit(q):
+    """The sizes: a door and a surround that keep clear of the windows beside them."""
+    R, v, ys = q.R, q.v, q.ys
+    top = (ys[1] if q.shop else ys[2]) - .04
+    room = min(q.room, 1.25)
+    width = R.choice((.62, .66, .70)) if q.pair else R.choice((.94, 1.0, 1.06))
+    if q.pair and room - width - JAMB < .17:
+        q.pair = False
+        width = .96
+        if q.leaf in (THREE,):
+            q.leaf = "panel6"
+    if not q.pair:
+        width = min(width, max(.84, 2 * (room - .16 - JAMB)))
+    if q.ref == "way/495570628":
+        width = .91
+    q.width, q.leaves = width, 2 if q.pair else 1
+    W = width * q.leaves + (.006 if q.pair else 0) + 2 * JAMB
+    q.jw = jw = min({"arch": .34, "blocks": .22, "label": .19, "flat": .17, "frame": .25, "fan": .20}.get(q.kind, .20), room - W / 2 - .05)
+    if q.kind == "arch" and jw < .28:
+        q.kind = "blocks"
+    if q.kind == "fan" and jw < .15:
+        q.kind = "pilasters"
+    q.jw = jw = max(.08, q.jw)
+    height = 2.13 if q.shop or q.n == 0 else R.choice((2.2, 2.26, 2.32, 2.38))
+    q.fan = q.kind in ("arch", "fan")
+    if q.fan:
+        rise = W / 2 if q.kind == "arch" else .30 * W
+        height = min(height, top - q.floor - JAMB - rise - jw - .06)
+        q.rise, q.transom = rise, 0.0
+        H = height + JAMB
+        q.head = q.floor + H + rise + jw + .05
+    else:
+        over = {"pilasters": .56, "pediment": .78, "consoles": .56, "blocks": .42, "label": .34, "flat": .40, "frame": .30,
+                "slab": .64, "gable": .86, "copper": .72}[q.kind]
+        left = top - q.floor - height - 2 * JAMB - over
+        if left < .25:
+            height = max(2.03, height - (.25 - left))
+            left = top - q.floor - height - 2 * JAMB - over
+        q.transom = min(R.choice((.42, .50, .58)), left) if left > .16 else 0.0
+        H = height + JAMB + (q.transom + JAMB if q.transom else 0.0)
+        q.head = q.floor + H + over
+        q.rise = 0.0
+    q.height = height
+    q.r = K.Rect(q.u - W / 2, q.u + W / 2, q.floor, q.floor + H)
+    q.deep = {"arch": .52, "fan": .24, "flat": .34, "frame": .55}.get(q.kind, R.choice((.22, .30, .38)))
+    if q.n <= 1 and not q.shop:
+        q.deep = max(q.deep, .45)                           # a house without steps has its porch inside the wall
+    q.half = W / 2 + jw + .07
+
+
+# ---- what stands on the main mesh --------------------------------------------------------------
+
+def _side(w, m, mat, u, prof, side):
+    """An upright face across the front at u, looking along the wall (side -1 or 1). prof: its (o, y)
+    outline, foot first from the house outward."""
+    pts = [(u, y, oo) for oo, y in prof]
+    w.face(m, mat, pts if side < 0 else pts[::-1])
+
+
+def _lid(w, m, mat, a, b, y, o0, o1):
+    """A level face looking up."""
+    w.face(m, mat, [(a, y, o1), (b, y, o1), (b, y, o0), (a, y, o0)])
+
+
+def _flight(mesh, q):
+    """The steps and their cheek walls."""
+    w, u, n, y0, land = q.w, q.u, q.n, q.y0, q.land
+    m, det, mat, step = mesh, mesh.detail, q.stone, K.laid(q.stone)
+    hw = HALF + (.1 if q.steps == "open" else 0)
+    for k in range(n):
+        y, o0, o1 = y0 - k * RISER, 0.0 if k == 0 else land + (k - 1) * TREAD, land + k * TREAD
+        _lid(w, m, step, u - hw, u + hw, y, o0, o1)
+        w.rect(m, step, u - hw, u + hw, -.1 if k == n - 1 else y - RISER, y, o1)
+        if q.steps == "open":
+            w.box(m, step, u - hw, u + hw, -.1, y, o0, o1, "lr")
+    q.out = hw
+    if q.steps == "open":
+        return
+    q.out = hw + CHEEK
+    D, ct = q.D, .12
+    flat = q.steps == "block"
+    y1 = y0 + ct if flat else RISER + ct
+    prof = [(0, -.1), (D, -.1), (D, y1)] + ([] if flat or n == 1 else [(land, y0 + ct)]) + [(0, y0 + ct)]
+    for s in (-1, 1):
+        ui, uo = u + s * hw, u + s * (hw + CHEEK)
+        a, b = min(ui, uo), max(ui, uo)
+        _side(w, m, mat, uo, prof, s)
+        _side(w, mesh.close, mat, ui, [(0, max(-.1, y0 - .02))] + ([(land, y0 - .02)] if n > 1 else []) + [(D, 0.0)] + prof[2:], -s)
+        w.rect(m, mat, a, b, -.1, y1, D)
+        if flat or n == 1:
+            _lid(w, m, step, a, b, y1, 0, D)
+        else:
+            _lid(w, m, step, a, b, y0 + ct, 0, land)
+            w.face(m, step, [(a, y1, D), (b, y1, D), (b, y0 + ct, land), (a, y0 + ct, land)])
+
+
+def _pieces(q):
+    """The stretches of the areaway beside the stoop: (from, to, which end is at the stoop)."""
+    a, b = q.span
+    if q.u is None:
+        return [(a, b, 0)]
+    out = q.out if q.n else q.half
+    return [(p, t, s) for p, t, s in ((a, q.u - out, 1), (q.u + out, b, -1)) if t - p > .02]
+
+
+def _area_main(mesh, q):
+    """The floor of the areaway, a hand below the pavement's kerb, and the bar that stops a player."""
+    if not q.ra:
+        return
+    if q.u is not None:
+        q.out = HALF + (.1 if q.steps == "open" else CHEEK) if q.n else q.half
+    w = q.w
+    for a, b, _ in _pieces(q):
+        # on to the next house, whose outline may stop a hand short of this one's
+        x0, x1 = (-.07 if a < .01 and q.next[0] else a), (q.L + .07 if b > q.L - .01 and q.next[1] else b)
+        _lid(w, mesh, "row_area", x0, x1, .02, 0, q.ra - .1)
+        if b - a >= .12:
+            w.rect(mesh, "ord_iron", a, b, .90, .935, q.ra + .012)
+            _lid(w, mesh, "ord_iron", a, b, .935, q.ra - .016, q.ra + .012)
+
+
+# ---- last: everything seen from near by ------------------------------------------------------------
+
+def finish(mesh, b, ctx, vols, top):
+    """The basement windows, read off the walls while they are whole."""
+    _basement(mesh, b, ctx)
+
+
+def last(mesh, b, ctx, vols, top):
+    """The entrances, after every module's finish(): a wall that is cut can no longer be read."""
+    todo, _TODO[:] = _TODO[:], []
+    K.take(mesh, ctx, lambda mat, pts: mat == COVER, "detail")
+    walls = {}
+    for q in todo:
+        if q.u is not None:
+            walls.setdefault((q.w.a, q.w.b), []).append(q)
+    for qs in walls.values():
+        K.cut(mesh, ctx, qs[0].w, [K.outline(*_hole(q)) for q in qs])
+    for i, q in enumerate(todo):
+        if q.u is not None:
+            _wall_over(mesh, q)
+            _door(mesh, ctx, q)
+            _surround(mesh.detail, q, 0, .02)
+            _surround(mesh.close, q, 2, 0.0)
+            _lamps(mesh, ctx, q)
+            _small(mesh, q)
+            if q.n:
+                _stoop(mesh, q)
+        if q.ra:
+            _areaway(mesh, ctx, q)
+
+
+def _hole(q):
+    """The hole in the wall as (Rect, kind, rise, pieces). An arched one is cut of five straight pieces
+    that lie just outside the curve, where the surround covers them."""
+    kind = {"arch": "round", "fan": "elliptic"}.get(q.kind)
+    if not kind:
+        return q.r, None, None, 8
+    r = q.r.grow(.026 * q.r.w, 0, 0)
+    return r, kind, None if kind == "round" else q.rise * 1.052, 5
+
+
+def _wall_over(mesh, q):
+    """Plain wall where the painted window of the door's bay would show round the surround."""
+    band = q.bands
+    w, det = q.w, mesh.detail
+    if q.shop:
+        # a pier of the front's own stone from the pavement to the band course: the house door is no
+        # part of the shop beside it
+        a, b, y1 = q.u - q.unit * .46, q.u + q.unit * .46, q.ys[1] - .12
+        for p, t in ((a, q.r.u0), (q.r.u1, b)):
+            w.box(mesh.close, q.trim, p, t, -.05, y1, 0, .05, "flr")
+            w.rect(det, q.trim, p, t, -.05, y1, .045)
+        w.rect(det, q.trim, q.r.u0, q.r.u1, q.r.y1, y1, .05)      # (behind the lintel)
+        return
+    for k in (0, 1):
+        if k >= len(band) or isinstance(band[k], str):
+            continue
+        y0, y1 = q.ys[k], q.ys[k + 1]
+        U = (0.0, q.L / q.unit) + tuple(G.band_v(band[k]))
+        s = K.Storey(q.w, y0, y1, U, q.mat)
+        r = next((r for r in s.windows if r.bay == q.du), None)
+        found = s._stones(r) if r else None
+        if not found:
+            continue
+        up, down, row, a, b, p, _ = found
+        lo, hi = p.y0 - (down + .6) * row, p.y1 + (up + .6) * row
+        head = q.r.y1 + q.rise
+        if hi > head:
+            s.masonry(det, a, b, max(lo, head), hi, .004)
+        for c, d in ((a, q.r.u0), (q.r.u1, b)):
+            if d - c > .02 and min(hi, head) > max(lo, q.y0):
+                s.masonry(det, c, d, max(lo, q.y0 - .1), min(hi, head), .004)
+
+
+def _door(mesh, ctx, q):
+    """The leaves in their frame, back in the wall, and the light of the hall."""
+    w, r, R, close, det = q.w, q.r, q.R, mesh.close, mesh.detail
+    back = w.out(-q.deep)
+    top = r.y1 + q.rise
+    w.rect(mesh, q.colour, r.u0 - .3, r.u1 + .3, r.y0 - .02, top + .15, -q.deep)
+    kind = {"arch": "round", "fan": "elliptic"}.get(q.kind)
+    h, _, rise, n = _hole(q)
+    K.recess(det, w, h, q.deep, reveal=q.trim, back=None, kind=kind, rise=rise, floor="", n=n)
+    if kind:
+        K.recess(close, w, r, q.deep, reveal=q.trim, back=None, kind=kind, rise=q.rise if q.kind == "fan" else None, floor="", n=11)
+    side = q.R.choice("lr")
+    knob = q.R.choice(("knob", "knob", "lever")) if not q.school else "lever"
+    if q.leaf == "glazed":
+        knob = "pull"
+    q.lights = n = q.leaves if q.pair else R.choice((1, 1, 2, 3))
+    K.door(close, back, q.u, r.y0, q.width, q.height, q.leaves, q.leaf, q.colour, q.frame, transom=q.transom, bars=(n,) if q.transom else q.bars,
+           hand=side, handle=knob, metal=q.metal, kick=R.random() < .35, slot=not q.school and R.random() < .55, sill_mat="kit_brass" if R.random() < .4 else "kit_steel",
+           hinged=False, effort=1 if q.shop or q.pair and q.leaf is SQUARES else 2, far=det)
+    if not q.pair and not q.school and q.leaf in ("panel6", "panel4") and R.random() < .6:
+        K.knocker(close, back, q.u, r.y0 + q.height * .67, .036, q.metal)
+    if q.fan:
+        rays = R.choice((4, 5, 5, 7))
+        for m, e, o in ((close, 2, .034), (det, 0, .012)):
+            K.fanlight(m, back, r.u0, r.u1, r.y1, "round" if q.kind == "arch" else "elliptic", q.frame, rays=rays, rise=None if q.kind == "arch" else q.rise / (r.u1 - r.u0),
+                       o=o, effort=e)
+    # the stone the door stands on, a step up from the landing
+    q_stone = K.laid(q.stone)
+    for m, a, c in ((det, 0.0, .045), (close, .002, .06)):
+        w.rect(m, q_stone, r.u0 - (.02 if m is close else 0), r.u1 + (.02 if m is close else 0), r.y0 - .045 if m is close else q.y0 - (.05 if not q.n else 0), r.y0 + a, c)
+        _lid(w, m, q_stone, r.u0, r.u1, r.y0 + a, -q.deep, c)
+    w.box(close, q_stone, r.u0 - .02, r.u1 + .02, r.y0 - .05, r.y0 + .002, .0, .06, "lrb")
+    if q.n == 0 or q.r2.random() < .55:                                      # a mat, before the door or on the landing
+        a = q.width * q.leaves * .42
+        if q.n:
+            w.box(close, "rows_entrances_mat", q.u - a, q.u + a, q.y0, q.y0 + .015, .12, .12 + .42, "flrt")
+        else:
+            _lid(w, close, "rows_entrances_mat", q.u - a, q.u + a, r.y0 + .008, -q.deep + .12, -.03)
+    # the hall light behind the glass over the door, and behind the door's own: in panes under 0.57 m,
+    # which burn as lamps do, not one window in two
+    if R.random() < .85:
+        on, off = 16.2 + R.random() * .8, R.choice((24.5, 26.0, 30.5, 30.5))
+        mat = R.choice(("lit_warm", "lit_warm", "lit_soft"))
+        g = []
+        if q.transom:
+            y = r.y0 + q.height + 2 * JAMB
+            k = max(n, math.ceil((r.w - 2 * JAMB) / .55))
+            x0, c = r.u0 + JAMB, (r.w - 2 * JAMB) / k
+            h = .56 if q.transom > .56 else q.transom
+            g += [(K.Rect(x0 + i * c + (.018 if n > 1 else 0), x0 + (i + 1) * c - (.018 if n > 1 else 0), y, y + h), .030) for i in range(k)]
+        if q.fan:
+            k = 4 if q.kind == "arch" else 3
+            c = r.w / k
+            for i in range(k):
+                a = [abs((i + j) * c - r.w / 2) for j in (0, 1)]
+                h = q.rise * math.sqrt(max(0.0, 1 - ((sum(a) / 2) / (r.w / 2)) ** 2)) - .03
+                g.append((K.Rect(r.u0 + i * c + .004, r.u0 + (i + 1) * c - .004, r.y1 + .05, r.y1 + min(.55, h)), .021))
+        style = K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf
+        for lo, hi, cols, what in style[1]:
+            if what != "glass":
+                continue
+            f, st = q.height / 2.13, style[0]
+            for i in range(q.leaves):
+                x = r.u0 + JAMB + i * (q.width + .006) + st + .012
+                span, tall = q.width - 2 * st - .024, (hi - lo) * f - .03
+                a, d = max(1, math.ceil(span / .55)), max(1, math.ceil(tall / .55))
+                for ii in range(a):
+                    for jj in range(d):
+                        g.append((K.Rect(x + span * ii / a, x + span * (ii + 1) / a, r.y0 + lo * f + .02 + tall * jj / d, r.y0 + lo * f + .02 + tall * (jj + 1) / d), .0225))
+        for p, oo in g:
+            K.glow(ctx, back, p, oo, mat, on, off)
+
+
+# ---- the surrounds -------------------------------------------------------------------------------
+
+def _surround(m, q, e, less):
+    """The stone or wood round the opening, on the close tier (e = 2) and as a plainer copy `less`
+    metres behind it on the detail tier (e = 0)."""
+    w, r, jw, mat, y0 = q.w, q.r, q.jw, q.trim, q.y0 - (0 if q.n else .05)
+    d = {"frame": .10, "flat": .10, "arch": .13, "label": .12, "fan": .12}.get(q.kind, .15) - less
+    k = q.kind
+    a, b, y1 = r.u0 - jw, r.u1 + jw, r.y1
+    g = less * .3                                     # and a hair smaller, so that it never shows beside the near one
+    if k in ("pilasters", "pediment"):
+        for p, t in ((a, r.u0), (r.u1, b)):
+            if not e:
+                w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr")
+                continue
+            w.box(m, mat, p - .015, t, y0, y0 + .24, 0, d + .025, "flrt")                          # plinth
+            K.sweep(m, w.returns(p, t, d), [(.022, 0), (.022, .02), (.004, .05)], mat, y0 + .24, ends=False)
+            w.box(m, mat, p, t, y0 + .24, y1 - .15, 0, d, "flr")
+            c = K.Rect(p + jw * .2, t - jw * .2, y0 + .42, y1 - .30)
+            if q.sunk:
+                _bead(m, w, c, mat, d)
+            K.sweep(m, w.returns(p, t, d), [(0, 0), (.016, .006), (.016, .024), (0, .03)], mat, y1 - .19, ends=False)   # necking
+            w.box(m, mat, p - .015, t, y1 - .10, y1 - .035, 0, d + .02, "flrb")
+            w.box(m, mat, p - .025, t, y1 - .035, y1, 0, d + .035, "flrb")
+        a, b = a - .02, b + .02
+        w.box(m, mat, a + g, b - g, y1, y1 + .30, 0, d + .01, "flrb")
+        if e:
+            w.box(m, mat, a - .006, b + .006, y1 + .115, y1 + .145, 0, d + .03, "flrbt")             # over the architrave
+        if k == "pediment":
+            K.pediment(m, w, a, b, y1 + .30, .34, mat, d + .13, effort=e)
+        else:
+            if e and q.teeth:
+                K.dentils(m, w.returns(a, b, d + .01), y1 + .36, mat, .055, .045, .04, .085, effort=1)
+            K.sweep(m, w.returns(a, b, d + .01), K.cornice_profile(.20, .15, 1 if e else 0), mat, y1 + (.33 if e and q.teeth else .30), ends=False)
+            _lid(w, m, "kit_lead" if mat != "rows_paint_white" else mat, a - .1, b + .1, y1 + .50 - less, 0, d + .1)
+    elif k in ("consoles", "slab"):
+        deep = .30 if k == "consoles" else .58
+        _architrave(m, w, r, y0, jw * .8, d * .8, mat, e)
+        a, b = a - .03, b + .03
+        yt = y1 + jw * .8 + .30
+        w.box(m, mat, a + jw * .4, b - jw * .4, y1 + jw * .8, yt, 0, d * .55, "flr")                  # the frieze
+        if e and k == "consoles":
+            _bead(m, w, K.Rect(r.u0 + .05, r.u1 - .05, y1 + jw * .8 + .05, yt - .05), mat, d * .55)
+        for u in (r.u0 - jw * .45, r.u1 + jw * .45):
+            K.console(m, w, u, yt, mat, .44 if k == "slab" else .36, deep * .8 - less, .115 - g, "scroll", effort=2 if e and k == "slab" else min(e, 1))
+        w.box(m, mat, a + g, b - g, yt, yt + .07, 0, deep - less, "flrb" + ("t" if not e else ""))
+        if e:
+            K.sweep(m, w.returns(a, b, deep - .012), [(0, 0), (.03, .02), (.035, .05), (.06, .085), (.06, .11), (.02, .125)], mat, yt + .055, ends=False)
+            w.box(m, "kit_lead", a - .045, b + .045, yt + .175, yt + .19, 0, deep + .045, "tflr")
+            if k == "slab":
+                c = K.Rect(a + .12, b - .12, .1, deep - .1)                                           # a sunk panel in the soffit
+                w.face(m, "kit_soot", [(c.u0, yt - .001, c.y0), (c.u1, yt - .001, c.y0), (c.u1, yt - .001, c.y1), (c.u0, yt - .001, c.y1)])
+    elif k in ("gable", "copper"):
+        _architrave(m, w, r, y0, jw * .85, d * .7, mat, e)
+        yt, hw, deep = y1 + jw * .85 + .10, r.w / 2 + jw + .12, .62 - less
+        wood = mat if mat == "rows_paint_white" else q.frame if q.frame != "row_door_black" else "kit_oak"
+        for u in (q.u - hw + .10, q.u + hw - .10):
+            if e:                                                                                     # a wall post, an arm, a curved brace
+                w.box(m, wood, u - .045, u + .045, yt - .62, yt, 0, .06, "flrb")
+                w.box(m, wood, u - .04, u + .04, yt - .09, yt, .06, deep - .04, "flrb")
+                K.tube(m, w, [(u, yt - .56, .04), (u, yt - .36, .13), (u, yt - .17, .30), (u, yt - .05, deep - .14)], K.flat_section(.06, .05), wood, caps=False)
+            else:
+                w.bracket(m, wood, [(0, yt - .60), (.10, yt - .42), (deep - .08, yt - .06), (deep - .08, yt), (0, yt)], u - .035, u + .035)
+        if k == "gable":
+            rise, t = .46, .07
+            w.slab(m, "rows_entrances_slate", [(q.u - hw, yt), (q.u, yt + rise), (q.u + hw, yt), (q.u + hw, yt + t), (q.u, yt + rise + t), (q.u - hw, yt + t)], .02, deep)
+            if e:
+                pts = [(q.u + hw + .012, yt - .035), (q.u, yt + rise - .035), (q.u - hw - .012, yt - .035)]
+                K.trim(m, w, pts, [(0, deep - .03), (0, deep + .02), (.13, deep + .02), (.13, deep - .03)], wood)
+                w.box(m, "kit_lead", q.u - .035, q.u + .035, yt + rise + t - .012, yt + rise + t + .012, .02, deep, "lrt")
+            w.shape(m, wood, [(q.u - hw + .1, yt), (q.u + hw - .1, yt), (q.u, yt + rise - .02)], deep - .10)
+        else:
+            a, b = q.u - hw, q.u + hw
+            w.box(m, wood, a + g, b - g, yt, yt + .10, 0, deep, "flrb")
+            up, s = .40, .22
+            y2 = yt + .10
+            w.face(m, "row_copper", [(a, y2, deep), (b, y2, deep), (b - s, y2 + up, .02), (a + s, y2 + up, .02)])
+            w.face(m, "row_copper", [(a, y2, 0), (a, y2, deep), (a + s, y2 + up, .02)])
+            w.face(m, "row_copper", [(b, y2, deep), (b, y2, 0), (b - s, y2 + up, .02)])
+            if e:
+                K.sweep(m, w.returns(a, b, deep), [(0, 0), (.025, .015), (.03, .05), (.05, .07), (.05, .085), (0, .095)], wood, yt + .02, ends=False)
+                for i in range(5):                                                                    # standing seams
+                    f = i / 4
+                    p0, p1 = a + (b - a) * f, a + s + (b - a - 2 * s) * f
+                    for x in (-1, 1):
+                        v = [(p0, y2, deep + .001), (p0, y2 + .028, deep + .012), (p1, y2 + up + .02, .03), (p1, y2 + up, .02)]
+                        w.face(m, "row_copper", v if x < 0 else v[::-1])
+                w.box(m, "kit_lead", a + s - .04, b - s + .04, y2 + up - .02, y2 + up + .10, 0, .025, "ft")
+    elif k == "blocks":
+        n = 7
+        c = (y1 - y0) / n
+        for p, t in ((a, r.u0), (r.u1, b)):
+            w.box(m, mat, p + .05, t, y0, y1, 0, d * .62, "flr" if e else "f")
+            for i in range(0, n, 2) if e else ():
+                w.box(m, mat, p, t + (0 if p < q.u else 0), y0 + i * c + .008, y0 + (i + 1) * c - .008, 0, d, "flrtb")
+        if not e:
+            for p, t in ((a, r.u0), (r.u1, b)):
+                for i in range(0, n, 2):
+                    w.rect(m, mat, p + g, t - g, y0 + i * c + .015, y0 + (i + 1) * c - .015, d)
+        # a flat arch of wedge stones and a key
+        h, z = .30, .09
+        for i in range(5) if e else ():
+            f0, f1 = i / 5, (i + 1) / 5
+            key = .06 if i == 2 else 0
+            x = lambda f, o_: r.u0 - .02 + (r.w + .04) * f + (f - .5) * o_
+            w.slab(m, mat, [(x(f0, 0) + .004, y1 - .01), (x(f1, 0) - .004, y1 - .01), (x(f1, .4) - .004, y1 + h + key), (x(f0, .4) + .004, y1 + h + key)], 0, d + key * .6)
+        if not e:
+            w.box(m, mat, r.u0 - .16, r.u1 + .16, y1, y1 + h - .01, 0, d, "flrb")
+        else:
+            K.sweep(m, w.returns(r.u0 - .24, r.u1 + .24, 0), [(0, 0), (z, .03), (z + .01, .07), (0, .10)], mat, y1 + h + .005, ends=False)
+    elif k == "label":
+        if e:
+            K.trim(m, w, _legs(r, y0), [(0, -.01), (.012, d * .35), (.055, d), (jw, d), (jw, 0)], mat, ends=False)
+            n = 6
+            c = (y1 - y0) / n
+            for i in range(n):                                                                       # long and short stones
+                x = .09 if i % 2 else .02
+                w.box(m, mat, a - x, a + .02, y0 + i * c + .005, y0 + (i + 1) * c - .005, 0, d - .012, "flt")
+                w.box(m, mat, b - .02, b + x, y0 + i * c + .005, y0 + (i + 1) * c - .005, 0, d - .012, "frt")
+            x, y = jw + .03, y1 + jw + .02
+            K.trim(m, w, [(r.u1 + x, y1 - .22), (r.u1 + x, y), (r.u0 - x, y), (r.u0 - x, y1 - .22)], [(0, 0), (0, d + .05), (.035, d + .065), (.085, 0)], mat)
+            for u in (r.u1 + x + .03, r.u0 - x - .03):
+                w.box(m, mat, u - .055, u + .055, y1 - .30, y1 - .20, 0, d + .06, "flrb")            # the stops
+        else:
+            for p, t in ((a, r.u0), (r.u1, b)):
+                w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr")
+            w.box(m, mat, a + g, b - g, y1, y1 + jw + .07, 0, d, "flrb")
+    elif k in ("flat", "frame"):
+        for p, t in ((a, r.u0), (r.u1, b)):
+            w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr" if e else "f")
+            if e:
+                w.box(m, mat, p - .012, t, y0, y0 + .32, 0, d + .015, "flrt")
+        w.box(m, mat, a + g, b - g, y1, y1 + jw + .06, 0, d, "flrb" if e else "f")
+        if e:
+            K.sweep(m, w.returns(a - .01, b + .01, 0), [(d, 0), (d + .02, .015), (d + .05, .05), (d + .055, .075), (0, .09)], mat, y1 + jw + .05, ends=False)
+            _bead(m, w, K.Rect(a + .04, b - .04, y1 + .05, y1 + jw + .02), mat, d)
+            for i in (1, 2, 3, 4):                                                                    # the joints of the jambs
+                y = y0 + .32 + (y1 - y0 - .32) * i / 5
+                for p, t in ((a, r.u0), (r.u1, b)):
+                    w.rect(m, "kit_mortar", p, t, y - .004, y + .004, d + .002)
+    elif k == "arch":
+        for p, t, s in ((a, r.u0, -1), (r.u1, b, 1)):
+            if e:
+                n = 5
+                c = (y1 - .16 - y0) / n
+                for i in range(n):                                                                   # rock-faced blocks
+                    x = .05 if i % 2 else 0
+                    p1, t1 = (p - x, t) if s < 0 else (p, t + x)
+                    w.box(m, mat, p1, t1, y0 + i * c + .006, y0 + (i + 1) * c - .006, 0, d - (.02 if i % 2 else 0), "flrt" + ("b" if i else ""))
+                w.box(m, mat, p - (.05 if s < 0 else 0), t + (.05 if s > 0 else 0), y1 - .16, y1 - .05, 0, d + .03, "flrtb")          # impost
+                w.box(m, mat, p - (.065 if s < 0 else 0), t + (.065 if s > 0 else 0), y1 - .05, y1, 0, d + .045, "flrtb")
+            else:
+                w.box(m, mat, p + g, t - g, y0, y1, 0, d - .02, "flr")
+        K.arch(m, w, r.u0, r.u1, y1, "round", mat, ring=jw - g, d=d - (0 if e else .02), stones=11, key=mat if e else None, hood=mat if e and q.teeth else None, effort=e)
+    elif k == "fan":
+        rise = q.rise / r.w
+        for p, t in ((a, r.u0), (r.u1, b)):
+            w.box(m, mat, p + g, t - g, y0, y1, 0, d, "flr")
+            if e:
+                w.box(m, mat, p - .015, t, y0, y0 + .24, 0, d + .02, "flrt")
+                w.box(m, mat, p - .02, t, y1 - .06, y1, 0, d + .025, "flrtb")
+                c = K.Rect(p + jw * .2, t - jw * .2, y0 + .36, y1 - .18)
+                _bead(m, w, c, mat, d)
+        if e:
+            K.arch(m, w, r.u0, r.u1, y1, "elliptic", mat, rise=rise * r.w, ring=jw, d=d, orders=[(jw * .45, d * .7), (jw * .55, d)], effort=1)
+            K.keystone(m, w, q.u, y1 + q.rise - .01, y1 + q.rise + jw + .06, mat, .17, 0, d + .04, 2)
+        else:
+            K.arch(m, w, r.u0, r.u1, y1, "elliptic", mat, rise=rise * r.w, ring=jw - g, d=d, effort=0)
+
+
+def _legs(r, y0):
+    """The path round an opening for trim(), its legs down to the landing."""
+    return [(r.u1, y0), (r.u1, r.y1), (r.u0, r.y1), (r.u0, y0)]
+
+
+def _architrave(m, w, r, y0, width, d, mat, e):
+    """Moulded trim up both sides and across the head, on plain plinth blocks."""
+    prof = [(0, 0), (0, d * .65), (width * .38, d * .65), (width * .42, d * .8), (width * .72, d * .8), (width * .84, d), (width, d), (width, 0)] if e else \
+           [(.003, 0), (.003, d), (width - .006, d), (width - .006, 0)]
+    K.trim(m, w, _legs(r, y0), prof, mat, ends=False)
+    for p, t in ((r.u0 - width - .012, r.u0), (r.u1, r.u1 + width + .012)) if e else ():
+        w.box(m, mat, p, t, y0, y0 + .20, 0, d + .015, "flrt")
+
+
+def _bead(m, w, r, mat, o, width=.022, h=.012):
+    """A raised rim that makes a sunk panel of what it goes round (16 triangles)."""
+    if r.w > .06 and r.h > .06:
+        K.trim(m, w, [(r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1), (r.u0, r.y0)][::1], [(-width, 0), (-width * .5, h), (0, 0)], mat, closed=True, o=o)
+
+
+# ---- lamps, numbers and what else hangs beside a door --------------------------------------------
+
+def _lamps(mesh, ctx, q):
+    """An iron lantern: under a hood, or beside the door; none on a third of the plain cases."""
+    w, r, R, m = q.w, q.r, q.R, mesh.close
+    hours = (16.2, 30.5)
+    if q.kind in ("slab", "gable", "copper"):
+        yt = r.y1 + q.jw * (.8 if q.kind == "slab" else .85) + (.30 if q.kind == "slab" else .10)
+        o, y = .33, yt - .34
+        K.lathe(m, w, (q.u, yt - .02, o), [(.05, 0), (.05, .02)], "kit_black", sides=6, back=True)
+        w.box(m, "kit_black", q.u - .006, q.u + .006, y + .13, yt, o - .006, o + .006, "flr")
+        _lantern_body(m, w, q.u, y, o)
+        _shine(ctx, w, q.u, y, o, hours)
+        return
+    if q.kind != "arch" and R.random() < .34 and q.ref != "way/495570628":
+        return
+    y = max(q.floor + 1.95, q.y0 + 2.1)
+    u, both = q.half + .13, R.random() < .3 or q.ref == "way/495570628"
+    if q.kind == "arch":
+        u += .02
+    if u + .12 > q.room and not q.shop:
+        return
+    side = 1 if q.du == q.hs["u0"] else -1                                   # away from the party line and its pipe
+    for s in (-1, 1) if both else (side,):
+        K.lantern(m, w, q.u + s * u, y, "kit_black", .44, .17, effort=1)
+        _shine(ctx, w, q.u + s * u, y, .17, hours)
+
+
+def _lantern_body(m, w, u, y, o, h=.40):
+    r, g = h * .24, h * .55
+    K.lathe(m, w, (u, y - g / 2, o), [(r * .62, 0), (r, g)], "kit_lamp", sides=6, back=True, caps=False)
+    K.lathe(m, w, (u, y + g / 2, o), [(r * 1.12, 0), (r * 1.12, .015), (r * .4, h * .15), (0, h * .2)], "kit_black", sides=6, back=True)
+    K.lathe(m, w, (u, y - g / 2 - .04, o), [(0, 0), (r * .68, .04)], "kit_black", sides=6, back=True, caps=False)
+
+
+def _shine(ctx, w, u, y, o, hours, r=.088):
+    """Three panes of a lantern lit."""
+    if ctx.lit is None:
+        return
+    for k in (-1, 0, 1):
+        a0, a1 = math.radians(60 * k - 28), math.radians(60 * k + 28)
+        p, t = w.at(u + math.sin(a0) * r, o + math.cos(a0) * r), w.at(u + math.sin(a1) * r, o + math.cos(a1) * r)
+        ctx.lit.wall("lit_warm", p, t, y - .10, y + .10, (hours[0], hours[0], hours[1], hours[1]))
+
+
+def _number(q):
+    """The first number of the address, digits only; "" when the map has none. One a building."""
+    ref = q.ref
+    if getattr(q.v, "_numbered", False):
+        return ""
+    text = (q.v.tags.get("addr:housenumber") or "").replace(",", ";").split(";")[0].split("-")[0].strip()
+    q.v._numbered = True
+    text = "".join(ch for ch in text if ch.isdigit())
+    return "" if ref in ("way/29627896", "way/836247399") else text
+
+
+def _small(mesh, q):
+    """Number, bell or entry panel, boot scraper, mail box."""
+    w, r, R, m, d = q.w, q.r, q.r2, mesh.close, .15
+    face = {"frame": .10, "flat": .10, "arch": .13, "label": .12, "fan": .12, "consoles": .12, "slab": .12, "gable": .105, "copper": .105}.get(q.kind, d)
+    wide = {"consoles": .8, "slab": .8, "gable": .85, "copper": .85}.get(q.kind, 1.0) * q.jw
+    text = _number(q)
+    if text:
+        ink = "kit_brass" if q.colour in ("row_door_black", "row_door_green", "rows_entrances_blue", "rows_entrances_walnut", "kit_oak") else "kit_plate"
+        where = R.choice(("transom", "transom", "wall", "leaf")) if q.transom >= .2 else R.choice(("wall", "leaf"))
+        if where == "transom":
+            x = q.u if q.lights % 2 else q.u - (r.w - 2 * JAMB) / 2 / q.lights
+            K.numerals(m, w.out(-q.deep), x, r.y0 + q.height + 2 * JAMB + q.transom / 2, text, min(.16, q.transom * .45), "kit_brass", o=.040, effort=1)
+        elif where == "wall" and len(text) * .075 < wide - .02:
+            K.numerals(m, w.out(face + (.003 if q.kind != "pilasters" else .0)), r.u1 + wide / 2, q.floor + 1.62, text, .09, "kit_iron" if q.trim != "row_trim_brown" else "kit_brass", effort=1)
+        elif where == "leaf" or q.leaf == "glazed":
+            u = q.u if not q.pair else r.u1 - JAMB - q.width / 2
+            if q.leaf == "glazed":
+                K.numerals(m, w.out(-q.deep), q.u, r.y1 - JAMB / 2 - .012, text, .05, "kit_brass", o=.083, effort=1)
+            else:
+                K.numerals(m, w.out(-q.deep), u, r.y0 + q.height * .955, text, .07, ink, o=.037, effort=1)
+        else:
+            K.number_plate(m, w, r.u1 + q.jw + .17, q.floor + 1.62, text, .085, effort=1) if q.room > q.half + .3 else None
+    u, y = r.u0 - wide / 2, q.floor + 1.32
+    if q.kind == "blocks":                                                   # between two of its blocks
+        u, y, face = r.u0 - (q.jw - .05) / 2, q.y0 + (r.y1 - q.y0) * .5, .093
+    if q.school:
+        x = r.u0 - q.jw - .15                                                # on the brick beside the case, or on its jamb
+        x, o = (x, 0) if q.u - x < q.room - .10 else (u, face)
+        K.intercom(m, w.out(o), x, y, (1, 4), "kit_steel" if R.random() < .6 else "kit_brass", effort=2)
+        K.bell_push(m, w.out(face if q.kind != "blocks" else .15), u, y - .24 if q.kind != "blocks" else y - (r.y1 - q.y0) / 7, kind="reader", effort=2)
+    else:
+        K.bell_push(m, w.out(face), u, y - .15, "kit_brass", effort=2)
+        if R.random() < .3 and q.n:                                          # a mail box on the wall
+            x = r.u0 - q.jw - .30
+            if q.u - x < q.room - .16:
+                y = q.floor + .95
+                w.box(m, "kit_black", x - .15, x + .15, y, y + .19, 0, .10, "flrb")
+                w.bracket(m, "kit_black", [(.105, y + .185), (.118, y + .20), (0, y + .25)], x - .16, x + .16)
+    if q.n >= 2 and R.random() < .45:
+        s = R.choice((-1, 1))
+        K.boot_scraper(m, w, q.u + s * (HALF - .17), q.land - .10, q.y0)
+
+
+# ---- the stoop's near parts -----------------------------------------------------------------------
+
+def _rake(w, m, mat, u, o0, y0, o1, y1, k=.02, h=.03, faces="lrt"):
+    """A bar running out from the wall at u, level or sloping, k to each side and h high."""
+    a, b = u - k, u + k
+    if "l" in faces:
+        w.face(m, mat, [(a, y0, o0), (a, y1, o1), (a, y1 + h, o1), (a, y0 + h, o0)])
+    if "r" in faces:
+        w.face(m, mat, [(b, y1, o1), (b, y0, o0), (b, y0 + h, o0), (b, y1 + h, o1)])
+    if "t" in faces:
+        w.face(m, mat, [(a, y1 + h, o1), (b, y1 + h, o1), (b, y0 + h, o0), (a, y0 + h, o0)])
+    if "b" in faces:
+        w.face(m, mat, [(a, y0, o0), (b, y0, o0), (b, y1, o1), (a, y1, o1)])
+
+
+def _stick(w, m, mat, u, o, y0, y1, k=.008, back=True):
+    """One iron bar of three faces, an arris to the street (6 triangles, 4 without its back)."""
+    f, b = o + k, o - k * .7
+    w.face(m, mat, [(u - k, y0, b), (u, y0, f), (u, y1, f), (u - k, y1, b)])
+    w.face(m, mat, [(u, y0, f), (u + k, y0, b), (u + k, y1, b), (u, y1, f)])
+    if back:
+        w.face(m, mat, [(u + k, y0, b), (u - k, y0, b), (u - k, y1, b), (u + k, y1, b)])
+
+
+def _tip(w, m, mat, u, o, y, h=.075, k=.017):
+    """A spear point (3 triangles)."""
+    w.face(m, mat, [(u - k, y, o - .008), (u, y - .012, o + .012), (u, y + h, o)])
+    w.face(m, mat, [(u, y - .012, o + .012), (u + k, y, o - .008), (u, y + h, o)])
+    w.face(m, mat, [(u + k, y, o - .008), (u - k, y, o - .008), (u, y + h, o)])
+
+
+def _ball(w, m, mat, u, y, o, r=.032):
+    K.lathe(m, w, (u, y, o), [(r * .55, 0), (r, r * .95), (0, r * 2.15)], mat, sides=6, back=True, caps=False)
+
+
+def _stoop(mesh, q):
+    """Nosings, copings, piers and the handrails."""
+    w, u, n, y0, land, D, R = q.w, q.u, q.n, q.y0, q.land, q.D, q.r2
+    m, det, mat, iron = mesh.close, mesh.detail, K.laid(q.stone), "ord_iron"
+    hw = HALF + (.1 if q.steps == "open" else 0)
+    for k in range(n):
+        y, o = y0 - k * RISER, land + k * TREAD
+        x = .02 if q.steps == "open" else 0
+        w.bracket(m, mat, [(o, y - .05), (o + .025, y - .042), (o + .025, y + .002), (o - .05, y + .003)], u - hw - x, u + hw + x, caps=q.steps == "open")
+    ct = .12
+    if q.steps != "open":
+        flat = q.steps == "block" or n == 1
+        top_out = y0 + ct if flat else RISER + ct
+        for s in (-1, 1):
+            c = u + s * (hw + CHEEK / 2)
+            if flat:
+                w.box(m, mat, c - CHEEK / 2 - .025, c + CHEEK / 2 + .025, y0 + ct, y0 + ct + .055, 0, D + .03, "flrt")
+                w.box(det, mat, c - CHEEK / 2, c + CHEEK / 2, y0 + ct, y0 + ct + .05, 0, D + .015, "flrt")
+            else:
+                run = [(0, y0 + ct), (land, y0 + ct), (D - .20, RISER + ct + .20 * RISER / TREAD)]
+                K.cheek_coping(m, w, c, run, CHEEK, .025, .05, mat, effort=1)
+                a, b, o0, o1 = c - .125, c + .125, D - .21, D + .035                                 # the pier at the foot
+                yp = RISER + ct + .19
+                w.box(det, mat, a, b, -.05, yp, o0, o1, "flrt")
+                w.box(m, mat, a - .022, b + .022, yp, yp + .05, o0 - .022, o1 + .022, "flrkb")
+                K.lathe(m, w, (c, yp + .05, (o0 + o1) / 2), [(.147 * 2 ** .5, 0), (.05, .035)], mat, sides=4, turn=45, back=True)
+    if q.steps == "block":
+        if n >= 2 and R.random() < .75:
+            for s in (-1, 1):                                                                        # a tub with a clipped shrub on each block
+                _tub(m, w, u + s * (hw + CHEEK / 2), y0 + ct + .055, D - .12, R)
+        if n < 4:
+            return
+    if n == 1:
+        return
+    # the handrails
+    inside = q.steps == "block"
+    foot = lambda o: y0 + (0 if o <= land else -(o - land) * RISER / TREAD)
+    for s in (-1, 1):
+        if inside:
+            c, up, end = u + s * (hw - .06), 0.0, D - .06
+        elif q.steps == "open":
+            c, up, end = u + s * (hw - .07), 0.0, D - .06
+        else:
+            c, up, end = u + s * (hw + CHEEK / 2), ct + .05, D - .088
+        h = .90
+        yl, ye = foot(0) + h + (up * .4), foot(end) + h + (up * .4)
+        post = RISER + ct + .19 + .085 if up else foot(end) - .0
+        for x0, y_0, x1, y_1 in ((.01, yl, land, yl), (land, yl, end, ye)):
+            _rake(w, det, iron, c, x0, y_0, x1, y_1, .018, .022, "lrt")
+            _rake(w, m, iron, c, x0, y_0 + .018, x1, y_1 + .018, .024, .010, "lrt")
+        w.box(det, iron, c - .02, c + .02, post if up else foot(end) - RISER, ye + .06, end - .02, end + .02, "flr")
+        _ball(w, m, iron, c, ye + .06, end)
+        w.box(m, iron, c - .045, c + .045, post, post + .012, end - .045, end + .045, "flrt")
+        lo = .10 if not up else .07
+        base = lambda o: foot(o) + up
+        if q.rail_low:
+            for x0, x1 in ((.01, land), (land, end)):
+                _rake(w, m, iron, c, x0, base(x0) + lo, x1, base(x1) + lo, .012, .014, "lrt")
+        k = max(3, round(end / q.rail_pitch))
+        for j in range(1, k):
+            o = end * j / k
+            if q.steps == "cheek" or q.rail_low:
+                yb = base(o) + (lo if q.rail_low else 0)
+            else:                                                                                    # standing on its tread
+                yb = y0 - (0 if o <= land else math.ceil((o - land) / TREAD - 1e-6) * RISER)
+            _stick(w, m, iron, c, o, yb, foot(o) + h + up * .4 + .004)
+        if q.scroll:                                                                                 # a scroll at the newel
+            K.tube(m, w, [(c, ye + .01, end + .015), (c, ye - .02, end + .07), (c, ye - .08, end + .085), (c, ye - .11, end + .045), (c, ye - .085, end + .02)],
+                   K.flat_section(.024, .010), iron, caps=False)
+
+
+def _tub(m, w, u, y, o, R):
+    """A tub with a clipped evergreen: a ball or a cone."""
+    pot = R.choice(("kit_pot", "kit_black", "kit_lead"))
+    K.lathe(m, w, (u, y, o), [(.085, 0), (.12, .20), (.135, .20), (.135, .235), (.115, .235)], pot, sides=8, back=True, caps=False)
+    if R.random() < .5:
+        K.lathe(m, w, (u, y + .21, o), [(.11, 0), (.165, .10), (.17, .20), (.12, .31), (0, .36)], "row_shrub", sides=7, turn=R.random() * 50, back=True)
+    else:
+        K.lathe(m, w, (u, y + .21, o), [(.12, 0), (.15, .07), (.10, .34), (0, .62)], "row_shrub", sides=7, turn=R.random() * 50, back=True)
+
+
+# ---- the areaway --------------------------------------------------------------------------------
+
+def _goes_on(ctx, q, end):
+    """Does the next house stand at this end of the front (0: its left, 1: its right)?"""
+    u = -.7 if end == 0 else q.L + .7
+    return any(ctx.footprint_at(q.w.at(u, o)) is not None for o in (-1.0, -.3))
+
+
+def _areaway(mesh, ctx, q):
+    """The railing on its kerb, its gate, and what lies behind it."""
+    w, m, det, ra, R, iron = q.w, mesh.close, mesh.detail, q.ra, q.r2, "ord_iron"
+    style = getattr(q, "fence", None) or q.r2.choice(("spear", "plain", "ball"))
+    parts = _pieces(q)
+    gate = R.random() < .3 and q.u is not None
+    line = q.v.ord.get("line") or [q.e]
+    for a, b, s in parts:
+        if b - a < .12:
+            continue
+        # which ends stand free: a terrace's last house has its railing turned back to the wall
+        free = {0: a < .01 and q.e is line[0] and not q.next[0], 1: b > q.L - .01 and q.e is line[-1] and not q.next[1]}
+        w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ftk")
+        w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+        w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
+        w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
+        w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
+        sides = [(ra, a, b, None)]
+        # posts: one at the left end, one at the stoop, one at a free end, others between
+        posts = {round(a + .03, 3)}
+        if (s == 1 or free[1]) and b - a > .5:
+            posts.add(round(b - .03, 3))
+        g = None
+        if gate and b - a > 1.7 and s:
+            x = b - .95 if s == 1 else a + .15
+            g = (x, x + .78)
+            posts.update((round(g[0], 3), round(g[1], 3)))
+            gate = False
+        ps = sorted(posts)
+        for p, t in list(zip(ps, ps[1:] + [b])):
+            k = int((t - p) / 2.3)
+            posts.update(round(p + (t - p) * i / (k + 1), 3) for i in range(1, k + 1))
+        for p in posts:
+            w.box(det, iron, p - .02, p + .02, .15, 1.0, ra - .02, ra + .02, "flr")
+            if style == "plain":
+                w.box(m, iron, p - .028, p + .028, 1.0, 1.02, ra - .028, ra + .028, "flrt")
+                continue
+            w.box(m, iron, p - .034, p + .034, .15, .18, ra - .034, ra + .034, "ft")
+            if style == "ball":
+                _ball(w, m, iron, p, 1.0, ra, .034)
+            else:
+                K.lathe(m, w, (p, 1.0, ra), [(.014, 0), (.032, .05), (0, .15)], iron, sides=4, turn=45, back=True, caps=False)
+        k = max(2, round((b - a) / .14))
+        for j in range(k):
+            u = a + (b - a) * (j + .5) / k
+            if any(abs(u - p) < .035 for p in posts):
+                continue
+            high = style == "spear" or style == "ball" and j % 2
+            _stick(w, m, iron, u, ra, .16, 1.0 if high else .91, back=False)
+            if high and style == "spear":
+                _tip(w, m, iron, u, ra, 1.0)
+            elif high:
+                w.face(m, iron, [(u - .013, 1.0, ra), (u + .013, 1.0, ra), (u, 1.03, ra + .004)])
+        if g:                                                                # hinges, latch and a brace
+            u0, u1 = g
+            for y in (.34, .80):
+                w.box(m, iron, u0 - .03, u0 + .05, y - .02, y + .02, ra + .02, ra + .032, "flrt")
+            w.box(m, iron, u1 - .09, u1 + .03, .66, .70, ra + .012, ra + .034, "flrt")
+            K.tube(m, w, [(u0 + .03, .27, ra - .015), (u1 - .03, .88, ra - .015)], K.flat_section(.022, .01), iron, caps=False)
+        for end, u in ((0, a + .03), (1, b - .03)):
+            if not free[end]:
+                continue
+            for y, h, tier in ((.90, .035, mesh), (.23, .028, det)):         # the return to the wall
+                _rake(w, tier, iron, u, .02, y, ra, y, .014, h, "lrt")
+            _rake(w, det, "row_trim_brown", u, 0, -.03, ra, -.03, .09, .18, "lrt")
+            c = max(2, round(ra / .13))
+            for j in range(1, c):
+                _stick(w, m, iron, u, ra * j / c, .16, .91)
+        _behind(mesh, q, a, b, s, R)
+
+
+def _behind(mesh, q, a, b, s, R):
+    """The areaway's floor and what the house keeps on it."""
+    w, m, det, ra = q.w, mesh.close, mesh.detail, q.ra
+    y, o1 = .024, ra - .12
+    kind = "bed" if q.pat.get("shrubs") else R.choice(("flags", "flags", "bed", "bed", "bins", "hedge", "plain"))
+    joint = "kit_mortar"
+    bows = [((b0 + .12) * q.unit, (b1 - .12) * q.unit) for b0, b1 in q.hs["bows"]]
+    if kind != "hedge":
+        n = max(1, round((b - a) / .75))
+        for i in range(1, n):
+            x = a + (b - a) * i / n
+            _lid(w, m, joint, x - .005, x + .005, y, .02, o1)
+        for f in (.36, .70):
+            _lid(w, m, joint, a, b, y, o1 * f - .005, o1 * f + .005)
+    # the drain
+    x = (b - .5 if s == 1 else a + .5) if s else (a + b) / 2
+    if b - a > 1.4:
+        _lid(w, m, "kit_iron", x - .13, x + .13, y + .004, o1 - .42, o1 - .16)
+        for i in range(4):
+            _lid(w, m, "kit_dark", x - .10, x + .10, y + .006, o1 - .40 + i * .06, o1 - .375 + i * .06)
+    if b - a < 1.0:
+        return
+    if kind in ("bed", "hedge"):
+        # a strip of planting along the inside of the railing
+        p, t = a + .12, b - .12
+        wide = .42 if o1 > 1.2 else .3
+        w.box(det, "kit_soil", p, t, .0, .09, o1 - wide, o1, "ftk")
+        w.box(m, "row_trim_brown", p, t, 0, .12, o1 - wide - .06, o1 - wide, "fkt")
+        if kind == "hedge":
+            n = max(2, round((t - p) / .55))
+            h = R.uniform(.55, .72)
+            w.box(det, "row_shrub", p + .02, t - .02, .08, h - .04, o1 - wide + .04, o1 - .04, "flrkt")
+            for i in range(n):                                               # clipped, but not by a ruler
+                x0, x1 = p + (t - p) * i / n, p + (t - p) * (i + 1) / n
+                j = R.uniform(-.02, .02)
+                w.box(m, "row_shrub", x0 + .008, x1 - .008, .07, h + j, o1 - wide + .015 + j, o1 - .015 + j, "flrkt")
+        else:
+            n = max(2, round((t - p) / R.uniform(.45, .62)))
+            for i in range(n):
+                x, r = p + (t - p) * (i + .5) / n, R.uniform(.13, .20)
+                h = R.uniform(.26, .55)
+                K.lathe(m, w, (x, .07, o1 - wide / 2 + R.uniform(-.04, .04)), [(r * .6, 0), (r, h * .45), (r * .7, h * .85), (0, h)], R.choice(("row_shrub", "row_shrub", "kit_vine", "kit_vine_dark")),
+                        sides=5, turn=R.random() * 60, back=True)
+            w.box(det, "row_shrub", p + .15, t - .15, .08, .24, o1 - wide + .12, o1 - .12, "ft")
+    elif kind == "bins":
+        n = R.choice((1, 2, 2, 3))
+        x = (b - .45 if s == 1 else a + .45)
+        for i in range(n):
+            c = x - i * .62 * (1 if s == 1 else -1)
+            if c < a + .35 or c > b - .35 or any(p - .3 < c < t + .3 for p, t in bows):
+                break
+            _bin(m, w, c, .024, .42, R.choice(("rows_entrances_bin", "kit_black", "kit_door_blue")))
+
+
+def _bin(m, w, u, y, o, mat):
+    """A wheeled bin with its lid, back to the wall."""
+    t = K.Wall(w.a, w.b, tops=True)
+    a, d, h = .25, .27, .92
+    for s in (-1, 1):
+        pts = [(u + s * a * .84, y + .05, o - d * .84), (u + s * a * .84, y + .05, o + d * .80), (u + s * a, y + h, o + d), (u + s * a, y + h, o - d)]
+        t.face(m, mat, pts if s < 0 else pts[::-1])
+    t.face(m, mat, [(u - a * .84, y + .05, o + d * .80), (u + a * .84, y + .05, o + d * .80), (u + a, y + h, o + d), (u - a, y + h, o + d)])
+    t.bracket(m, mat, [(o + d + .03, y + h - .02), (o + d + .035, y + h + .02), (o + d * .5, y + h + .07), (o - d, y + h + .05)], u - a - .02, u + a + .02)
+    for s in (-1, 1):
+        K.lathe(m, w, (u + s * (a - .04) - .03, y + .09, o - d + .02), [(.09, 0), (.09, .06)], "kit_rubber", axis="u", sides=8, back=True)
+    w.box(m, mat, u - a + .03, u + a - .03, y + h - .06, y + h - .03, o - d - .06, o - d - .035, "flrtk")
+
+
+# ---- the basement windows ------------------------------------------------------------------------
+
+def _basement(mesh, b, ctx):
+    """Brownstone round every raised-basement window on an open wall, and iron bars let into it, each
+    in front of the bar that is painted there. The backs get a sill and a lintel, some their bars."""
+    m, det = mesh.close, mesh.detail
+    ahead = [q.w.n for q in _TODO]
+    R = K.rng(b, "basement")
+    look = R.choice(("bars", "bars", "cross", "frame"))
+    stone = K.laid("ord_brownstone") if R.random() < .75 else "row_trim_brown"
+    barred, iron = R.random() < .16, "ord_iron"
+    for f in K.painted(mesh, ctx):
+        if f.ahead < 1.5:
+            continue
+        w = f.w
+        front = f.ahead > 3 and any(w.n[0] * n[0] + w.n[1] * n[1] > .35 for n in ahead)
+        for s in f.storeys:
+            if s.band != G.B_ORD_BASE:
+                continue
+            for r in s.windows:
+                if r.w < .25 or r.h < .25:
+                    continue
+                c = min(.11, r.u0 - .012, w.L - r.u1 - .012)
+                c, d, h = (c if c > .03 else 0), .06, min(.16, s.y1 - .11 - r.y1)
+                a, z = r.u0 - c, r.u1 + c
+                if not front:
+                    w.box(m, stone, a, z, r.y1, r.y1 + h, 0, d, "fb")
+                    w.bracket(m, stone, [(d, r.y0 - .10), (d, r.y0 - .02), (0, r.y0 + .004)], a, z, caps=False)
+                    if not barred:
+                        continue
+                else:
+                    # a lintel, two jambs, a sill with a wash
+                    for p, t in ((a, r.u0), (r.u1, z)) if c else ():
+                        w.box(m, stone, p, t, r.y0, r.y1, 0, d, "flr")
+                    w.box(m, stone, a - .02 * (c > .1), z + .02 * (c > .1), r.y1, r.y1 + h, 0, d + .012, "flrbt")
+                    w.bracket(m, stone, [(0, r.y0 - .10), (d + .05, r.y0 - .10), (d + .05, r.y0 - .025), (0, r.y0 + .004)], a - .01 * (c > 0), z + .01 * (c > 0))
+                    w.box(det, stone, a, z, r.y0 - .10, r.y0 - .02, 0, d + .02, "ft")
+                px, py = r.w / 56, r.h / 30                                    # how paint_ordinary_bands() laid it out
+                for i in range(7):
+                    _stick(w, m, iron, r.u0 + (7 + 7 * i) * px, .012, r.y0, r.y1, px * 1.05, back=False)
+                for y in (r.y1 - 3.5 * py, r.y1 - 26.5 * py) + ((r.u and r.y1 - 15 * py,) if look == "cross" and front else ()):
+                    w.box(m, iron, r.u0, r.u1, y - py * .55, y + py * .55, 0, .030, "ft")
+                if look == "frame" and front:
+                    K.frame(m, w, iron, r, r.grow(-.028), .034, 0, returns="")
+
+
+# ---- which buildings ------------------------------------------------------------------------------
+
+# Every row house the generator draws a street front for (build_ordinary), whichever area counts it.
+BUILDINGS = {
+    "relation/9679543", "relation/9679544", "relation/9679545", "relation/9679546", "relation/9679547", "relation/9679548", "relation/9679549",
+    "relation/9679550", "relation/9679551", "relation/9679552", "relation/9679553", "relation/9679554", "relation/9679555", "relation/9679556",
+    "relation/9679557", "relation/9679558", "relation/9679559", "relation/9679560", "relation/9679561", "relation/9679562", "relation/9679563",
+    "relation/9679564", "relation/9679565", "relation/9679566", "relation/9679567", "relation/9679568", "relation/9679569", "relation/9679570",
+    "relation/9679571", "relation/9679572", "relation/9679573", "relation/9679574", "relation/9679575", "relation/9679576", "relation/9679640",
+    "relation/9679643", "relation/9679644", "relation/9679645", "relation/9679646", "relation/9679647", "relation/9679648", "relation/9679649",
+    "relation/9679650", "relation/9679651", "relation/9679652", "relation/9679653", "relation/9679654", "relation/9679655", "relation/9679656",
+    "relation/9679657", "relation/9679658", "relation/9679659", "relation/9679660", "relation/9679661", "relation/9679662", "relation/9685864",
+    "relation/9685865", "relation/9685866", "relation/9685867", "relation/9685868", "relation/9685869", "relation/9685870", "relation/9685871",
+    "relation/9685872", "relation/9685873", "relation/9685874", "relation/9685875", "relation/9685876", "relation/9685877", "relation/9685881",
+    "relation/9685882", "relation/9685883", "relation/9685884", "relation/9685885", "relation/9685886", "relation/9685887", "relation/9685888",
+    "relation/9685890", "relation/9685891", "relation/9685892", "relation/9685893", "relation/9685894", "relation/9685895", "relation/9685896",
+    "relation/9685897", "relation/9685898", "relation/9685899", "relation/9685900", "relation/9685901", "relation/9685902", "relation/9685903",
+    "relation/9685904", "relation/9685905", "relation/9685906", "relation/9685907", "relation/9685908", "relation/9685909", "relation/9685910",
+    "relation/9685911", "relation/9685912", "relation/9685915", "relation/9685916", "relation/9685927", "relation/9685930", "relation/9685943",
+    "relation/9685944", "relation/9685945", "relation/9685946", "relation/9685947", "relation/9685948", "relation/9685949", "relation/9685950",
+    "relation/9685951", "relation/9685952", "relation/9685953", "relation/9685955", "relation/9685956", "relation/9685957", "relation/9685958",
+    "relation/9685959", "relation/9685960", "relation/9685961", "relation/9685962", "relation/9685963", "relation/9685964", "relation/9685965",
+    "relation/9685966", "relation/9685967", "relation/9685968", "relation/9685969", "relation/9685970", "relation/9685971", "relation/9685973",
+    "relation/9685974", "relation/9685975", "relation/9685976", "relation/9685977", "relation/9685978", "relation/9685979", "relation/9685980",
+    "relation/9685981", "relation/9685982", "relation/9685983", "relation/9685984", "relation/9685985", "relation/9685986", "relation/9685987",
+    "relation/9685988", "relation/9685989", "relation/9685990", "relation/9685991", "relation/9685992", "relation/9685993", "relation/9685994",
+    "relation/9685996", "relation/9685997", "relation/9685998", "relation/9685999", "relation/9686000", "relation/9686001", "relation/9686002",
+    "relation/9686003", "relation/9686004", "relation/9686005", "relation/9686006", "relation/9686007", "relation/9686008", "relation/9686009",
+    "relation/9686010", "relation/9686011", "relation/9686012", "relation/9686013", "relation/9686014", "relation/9686015", "relation/9686016",
+    "relation/9686017", "relation/9686018", "relation/9686019", "relation/9686020", "relation/9686021", "relation/9686022", "relation/9686023",
+    "relation/9686024", "relation/9686025", "relation/9686026", "relation/9686027", "relation/9686028", "relation/9686029", "relation/9686030",
+    "relation/9686031", "relation/9712504", "relation/9712505", "relation/9712506", "relation/9712507", "relation/9712512", "relation/9712513",
+    "relation/9712515", "relation/9712517", "relation/9712519", "relation/9712521", "relation/9712522", "relation/9712523", "relation/9712524",
+    "relation/9712525", "relation/9811331", "relation/9811332", "relation/9811333", "relation/11268507", "way/29627896", "way/29629081",
+    "way/29631663", "way/29635323", "way/29650727", "way/29650729", "way/29680758", "way/29680872", "way/29745294", "way/29786702", "way/29793868",
+    "way/29802915", "way/29829063", "way/29904193", "way/228160352", "way/300854780", "way/316156070", "way/485214630", "way/495570628",
+    "way/697017063", "way/697017309", "way/822626746", "way/822626748", "way/825276174", "way/825276176", "way/825276180", "way/825276182",
+    "way/825276184", "way/836247399", "way/871988068", "way/1006629898", "way/1006629899", "way/1119478979", "way/1189253159", "way/1189253161",
+    "way/1189253166", "way/1189270381", "way/1189270382", "way/1189270383", "way/1189420778", "way/1189420779", "way/1189420780", "way/1189420781",
+    "way/1189420782", "way/1189420783", "way/1189420784", "way/1235203386", "way/1237917174", "way/1258740884", "way/1258740885", "way/1258740886",
+    "way/1258740887", "way/1258740892", "way/1258740893", "way/1258740894", "way/1258740895", "way/1258740896",
+}
