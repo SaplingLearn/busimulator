@@ -141,13 +141,13 @@ handles, wipers, wheels, blank plates 110. `cars_wear` dirt, dents, colours 111.
 115 and on: one job for each block and side of the street, from the stretch studies: set every part right
 for that block, then walk it with the robot and a camera.
 
-## Who has what (22 December, 22:00 UTC)
+## Who has what (22 December, 22:40 UTC)
 
-All street crews are stopped. Handed to Andres, in three parts:
+All street crews are stopped, and everything is handed to Andres. `THREADS.md` lists every thread with its branch, notes and handoff.
 
-1. Joining on realism/streets-next, true street widths, the budget (crews `merge`, `core`, `network`, `robot`).
-2. The small things on the street: blocks A, B, C, D, E, G and L (`records`, `network`, `tier`, `furniture`).
-3. Trees, vehicles, river and bridges: blocks H, O and P (`trees`, `vehicles`, `river`).
-
-On hold, with nobody working on it: K, the new surfaces and light (realism/surfaces: a draft that has never run); loading faster
-(realism/faster); F with M (tram line and stops), I with J, N, Q.
+1. Joining on realism/streets-next, true street widths, the budget.
+2. The small things on the street: blocks A, B, C, D, E, G and L.
+3. Trees, vehicles, river and bridges: blocks H, O and P.
+4. The new surfaces and light: block K.
+5. Loading and running faster.
+6. What nobody has started: blocks F, I, J, M, N and Q, and what is left of the audit.
