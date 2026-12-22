@@ -17842,6 +17842,29 @@ def rows_cornice(m, kind, a, b, nrm, cb, lip, cmat):
                       top=False, bottom=True, ends=False)
 
 
+def rows_heads(m, band, a, b, nrm, y0, y1, nb, bays, mat, kind):
+    """Window heads over the painted windows of the listed bays (the band's own rectangle), on top
+    of the flat lintel row_win_trim draws: "cap" a projecting cornice cap (Italianate), "key" a
+    keystone standing out of the lintel (Federal / Georgian Revival)."""
+    f = row_window_px(band)
+    if f is None or "flat" not in ROW_TRIM[band] or kind not in ("cap", "key"):
+        return
+    fx0, fy0, fx1, fy1 = f
+    h = y1 - y0
+    L = dist(a, b)
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    lt = y1 - h * max(0, fy0 - 5) / BAND_H
+    lb = y1 - h * fy0 / BAND_H
+    for i in bays:
+        def at(px):
+            return row_off(a, eu, L * (i + px / TEX_W) / nb)
+        if kind == "cap":
+            row_ledge(m, mat, at(fx0 - 8), at(fx1 + 8), nrm, lt, lt + 0.09, 0.17, top=lt + 0.09 < 1.7, bottom=True)
+        else:
+            cx = (fx0 + fx1) / 2
+            row_ledge(m, mat, at(cx - 4), at(cx + 4), nrm, lb - 0.07, lt + 0.05, 0.12, top=False, bottom=True)
+
+
 def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
     """A pair of shutters beside each painted window of the listed bays, each half the window's width (Detail
     rules: "shutters half the window width"): flat copies 0.02 out for the distance. The louvred ones with
@@ -17896,6 +17919,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     nwin, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
     o.setdefault("front_walls", []).append((a, b))         # for closeup/rows_windows.py
     unit = L / nwin
+    own = bool(o.get("rows")) and v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS
     tm = row_trim_mat(v, pat)
     cmat = getattr(v, "trim_mat", None) or CORNICE_MAT[STYLES[v.style][4]]
 
@@ -17940,8 +17964,10 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         if k <= 1 and not shop:
             skip.update(hs["door"] for hs in houses)
         bays = [i for i in range(nwin) if i not in skip]
-        if not rs or (k == 0 and not shop):            # the other storeys: closeup/rows_windows.py
+        if not own or (k == 0 and not shop):           # the other storeys: closeup/rows_windows.py
             row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
+        if rs and not own and 1 <= k <= 2 and rs["head"] != "flat":
+            rows_heads(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, rs["head"])
         if rs and rs["shutters"] and k >= 1:
             rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, rs["shutters"])
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=course == "thin")
@@ -17977,7 +18003,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     bspec = {"trim": tm, "course": course, "cornice": (cb, ct, lip), "cmat": cmat, "bw": bw, "bh": bh,
              "turret": pat.get("turrets")}
     if rs:
-        bspec.update({"rows_cornice": rc, "rows_courses": courses, "closeup": True})
+        bspec.update({"rows_cornice": rc, "rows_courses": courses, "closeup": own})
     doorcut = []
     for hs in houses:
         u0, n = hs["u0"], hs["n"]
