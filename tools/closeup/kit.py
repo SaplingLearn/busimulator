@@ -46,6 +46,10 @@ Triangle costs in the docstrings are measured at effort 2 / 1 / 0 with the part'
 
 Materials are names: the generator's own (trim_stone, wall_brick, glass_dark ...), any module's
 PLAIN, or the kit_* colours below. Every plain colour is a vertex colour: a new one costs no draw.
+The game draws courses and joints of its own on plain masonry (src/building-surface.js goes by the
+material's name). Right for a corbel or a pier; stones and bricks set one by one use laid(), which
+arch(), head(), quoins() and the like do by themselves. "wall_brick" is the average of ONE painted
+brick: for pieces in the very brick of a wall take Storey.brick().
 """
 import math
 import random
@@ -86,6 +90,45 @@ BRICK, COURSE = 0.213, 0.0677     # a brick with its joint: along the wall, and 
 
 
 # ---- walls and rectangles --------------------------------------------------------------------
+
+def _is_brick(mat):
+    return "brick" in mat or mat in ("wall_buff", "warren_pier", "chimney")
+
+
+def _srgb(rgb):
+    """Linear 0..1 to sRGB 0..255."""
+    return tuple(round(255 * (12.92 * c if c <= .0031308 else 1.055 * c ** (1 / 2.4) - .055), 1) for c in rgb)
+
+
+def laid(mat):
+    """The material `mat` for units that a part lays one by one, with joints of its own: the same
+    stone or brick without the courses the game would draw across it. A wall's colour is the average
+    of its bricks and its mortar; the laid brick has the colour of a brick."""
+    c = G.PLAIN.get(mat)
+    if c is None or mat.startswith(("laid_", "trim_", "kit_", "mortar_")):
+        return mat
+    if _is_brick(mat):
+        j, share = _mortar(c), .195                     # of a real brick wall, a fifth is joints
+        c = _srgb([max(0.0, (G.srgb_to_linear(x) - share * k) / (1 - share)) for x, k in zip(c, j)])
+    return G.plain_material("laid_" + mat, c)
+
+
+def _mortar(c):
+    """The mortar the game draws between bricks whose wall averages c (sRGB), linear: pale, and
+    taking after the brick (the same sum as in building-surface.js, surfJoint, darkened by its depth)."""
+    c = [max(.003, G.srgb_to_linear(x)) for x in c]
+    m = max(c)
+    return [.86 * (.1 + .95 * m) * (x / m) ** (1 / 3) for x in c]
+
+
+def _units(mat, joint="kit_mortar"):
+    """(material, joint material) of voussoirs and soldier bricks: laid(), and for brick the same
+    mortar as in the wall."""
+    if joint == "kit_mortar" and mat in G.PLAIN and _is_brick(mat) and not mat.startswith("laid_"):
+        c = _srgb(_mortar(G.PLAIN[mat]))
+        joint = G.plain_material("mortar_%02x%02x%02x" % tuple(round(x) for x in c), c)
+    return laid(mat), joint
+
 
 class Wall:
     """A wall edge a -> b (plan points, x east, y north) with the outside on its right. If `n`, a
@@ -805,6 +848,22 @@ class Storey:
         m.face(self.mat, [w.P(u0, y0, o), w.P(u1, y0, o), w.P(u1, y1, o), w.P(u0, y1, o)], [(a, va), (b, va), (b, vb), (a, vb)])
         return True
 
+    def brick(self):
+        """The plain material of this storey's own brickwork, for corbels, soldier courses, piers and
+        whatever else stands in the same brick as the wall. "wall_brick" when it is not brick."""
+        slots, strip = G.SURFACE_WALLS.get(self.band, ()), _clear_strip(self.band)
+        i = next((i for i, q in enumerate(slots) if q[0] in ("brick", "brick_old")), None)
+        if i is None or not strip or self.mat not in G.MAT_INDEX:
+            return "wall_brick"
+        kind, y0, y1 = slots[i][:3]
+        if i == 0 and len(slots) > 1:                    # the second kind lies over the first
+            y0, y1 = max((y0, min(y1, slots[1][1])), (max(y0, slots[1][2]), y1), key=lambda q: q[1] - q[0])
+        a, b = strip if strip[0] >= 0 else (0, strip[1])
+        oy = self.band * G.BAND_H
+        tint = G.MATERIALS[G.MAT_INDEX[self.mat]]["color"]
+        c = _srgb([G.srgb_to_linear(x) * G.srgb_to_linear(t) for x, t in zip(G.ATLAS.mean(a, oy + y0, min(b, G.TEX_W), oy + y1), tint)])
+        return G.plain_material("%s_%02x%02x%02x" % (kind, *(round(x) for x in c)), c)
+
     def hide(self, m, r, side, under=0.0, over=0.0):
         """Hide the lintel (side "over") or the sill with its shadow (side "under") painted at the
         window r where the real one, `over` or `under` metres high from the opening's edge, leaves
@@ -1110,6 +1169,9 @@ def head(m, w, r, kind="flat", mat="trim_stone", h=0.2, d=0.06, ears=0.1, rise=0
     A lintel painted above it is hidden (2 more). far: see window()."""
     e, op = _eff(effort, r.y1), r.opening
     u0, u1, y = op.u0, op.u1, op.y1
+    if mat == "wall_brick" and r.storey:
+        mat = r.storey.brick()
+    unit, unit_joint = _units(mat, joint)
     if kind != "hood":
         h = max(h, r.painted.y1 - y + .012)
         if r.storey:
@@ -1119,7 +1181,7 @@ def head(m, w, r, kind="flat", mat="trim_stone", h=0.2, d=0.06, ears=0.1, rise=0
         if kind in ("flat", "cap", "pediment"):
             w.box(far, mat, q.u0, q.u1, q.y0, q.y1, 0, d - FARTHER, "fb" if y > LOW else "f")
         elif kind in ("splayed", "key"):
-            w.rect(far, mat, q.u0, q.u1, q.y0, q.y1, d * .7 - FARTHER)
+            w.rect(far, unit, q.u0, q.u1, q.y0, q.y1, d * .7 - FARTHER)
         elif kind != "soldier" and kind != "hood":
             arch(far, w, u0, u1, y, kind, mat, rise=rise if kind == "segmental" else None, ring=h - .01, d=max(.012, d - FARTHER), fill=None, effort=0)
     if kind in ("flat", "cap"):
@@ -1132,20 +1194,20 @@ def head(m, w, r, kind="flat", mat="trim_stone", h=0.2, d=0.06, ears=0.1, rise=0
         n = 7 if e == 2 else 5
         s = min(.35 * h, ears + .06)
         x0, x1 = u0 - .02, u1 + .02
-        w.slab(m, mat, [(x0, y), (x1, y), (x1 + s, y + h), (x0 - s, y + h)], 0, d * .7)
+        w.slab(m, unit, [(x0, y), (x1, y), (x1 + s, y + h), (x0 - s, y + h)], 0, d * .7)
         for k in range(1, n) if e else ():
             t = k / n
             a, b = x0 + (x1 - x0) * t, x0 - s + (x1 - x0 + 2 * s) * t
             if kind == "splayed" or abs(t - .5) > 1 / n:
-                w.shape(m, joint, [(a - .004, y), (a + .004, y), (b + .004, y + h), (b - .004, y + h)], d * .7 + .003)
+                w.shape(m, unit_joint, [(a - .004, y), (a + .004, y), (b + .004, y + h), (b - .004, y + h)], d * .7 + .003)
         if kind == "key":
             keystone(m, w, (u0 + u1) / 2, y - .02, y + h + .04, key or mat, .13 + .02 * h, d * .7, d * .7 + .04, e)
     elif kind == "soldier":
-        w.box(m, mat, u0 - ears, u1 + ears, y, y + h, 0, .012)
+        w.box(m, unit, u0 - ears, u1 + ears, y, y + h, 0, .012)
         n = round((u1 - u0 + 2 * ears) / COURSE / (1 if e == 2 else 4))
         for k in range(1, n) if e else ():
             u = u0 - ears + (u1 - u0 + 2 * ears) * k / n
-            w.rect(m, joint, u - .005, u + .005, y, y + h, .015)
+            w.rect(m, unit_joint, u - .005, u + .005, y, y + h, .015)
     elif kind == "hood":
         drop = min(.3, .2 * op.h)
         prof = [(0, 0), (.0, d * .6), (.02, d + .03), (.05, d + .03), (.1, 0)] if e else [(0, 0), (0, d + .03), (.08, d + .03)]
@@ -1436,6 +1498,7 @@ def arch_points(kind, u0, u1, y, rise=None, n=8):
 def keystone(m, w, u, y0, y1, mat="trim_stone", width=0.18, o0=0.0, o1=0.1, effort=2):
     """A wedge-shaped keystone centred on u from y0 to y1, its face o1 out, wider at the top
     (18 / 8 / 8 triangles; effort 2 gives its face a raised, bevelled centre)."""
+    mat = laid(mat)
     a, b = width * .4, width * .58
     w.slab(m, mat, [(u - a, y0), (u + a, y0), (u + b, y1), (u - b, y1)], o0, o1)
     if effort >= 2:
@@ -1473,6 +1536,7 @@ def arch(m, w, u0, u1, y, kind="round", mat="trim_stone", rise=None, ring=0.25, 
     A 1.2 m round head of 11 stones 84 / 68 / 24 triangles; two moulded orders 196 / 160 / 68."""
     e = _eff(effort, y)
     span = u1 - u0
+    mat, joint = _units(mat, joint)
     if orders:
         n = (10, 8, 6)[2 - e]
         p = arch_points(kind, u0, u1, y, rise, n)
@@ -1598,6 +1662,7 @@ def quoins(m, corner, y0, y1, mat="trim_stone", long=0.55, short=0.32, course=0.
     first ending where the second starts; only one of them may be given (the other None).
     16 / 8 / 4 triangles a stone, both walls together."""
     a, b = corner
+    mat = mat if _is_brick(mat) else laid(mat)           # brick quoins are courses of brick
     n = max(1, round((y1 - y0) / course))
     c = (y1 - y0) / n
     for k in range(n):
@@ -1618,6 +1683,7 @@ def rustication(m, line, y0, y1, mat="trim_stone", course=0.4, d=0.04, groove=0.
     e = _eff(effort, y0)
     if e == 0:
         n = max(1, n // 2)
+    mat = mat if _is_brick(mat) else laid(mat)
     c, g = (y1 - y0) / n, groove / 2
     prof = [(0, 0), (d, g)]
     for k in range(1, n):
@@ -2794,7 +2860,7 @@ def coping(m, line, y, width=0.36, over=0.05, h=0.09, mat="trim_stone", every=1.
     """A stone or metal coping on a parapet, its foot at y: line runs along the parapet's outer face,
     width is the parapet's thickness. Drips both sides, a joint every `every` metres (0 = none).
     8 triangles a wall and 2 a joint."""
-    e = _eff(effort, y)
+    e, mat = _eff(effort, y), laid(mat)
     sweep(m, line, coping_profile(width, over, h) if e else [(0, 0), (over, 0), (over, h)], mat, y, closed=closed, tops=tops)
     pts = plan_line(line)
     for w, u in spaced(pts + pts[:1] if closed else pts, every, 0, over) if every and e else ():

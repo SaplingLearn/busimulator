@@ -77,6 +77,7 @@ const KINDS = {
   metal: kind({ tile: 1.6, grain: [0.015, 0.035, 0, 0], dirt: 0.4, tint: 0 }),
   wood: kind({ l: 0.14, jl: 0.005, relief: 0.003, joint: 0.55, tone: 0.06, tile: 1.3, grain: [0.03, 0.05, 0.05, 0], dirt: 0.4, tint: 0 }),
   paving: kind({ tile: 0.9, grain: [0.07, 0.07, 0, 0.08], dirt: 0, tint: 0 }),
+  trim_brick: kind({ tile: BRICK.tile, grain: BRICK.grain }), // bricks modelled one by one
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -123,14 +124,23 @@ const RULES = [
   [/wood|_ipe|timber|plank/, 'wood'],
   [/iron|steel|metal|alu|bronze|brass|pipe|vent|duct|rail|hvac|rtu|louvre|gutter|spout|wire|pole|post|fan|unit/, 'metal'],
 ];
+// laid_<material>: units the close-up kit sets one by one, joints and all (tools/closeup/kit.py laid()),
+// so without the courses that kind of wall has
+const LAID = {
+  brick: 'trim_brick', brick_old: 'trim_brick', granite: 'trim_granite', rockface: 'trim_brown', brownstone: 'trim_brown', boards: 'trim_concrete', precast: 'trim_concrete',
+  ashlar: 'trim_stone', ashlar_large: 'trim_stone', block: 'trim_stone', sandstone: 'trim_stone', rustic: 'trim_stone', terracotta: 'trim_stone',
+};
 const classCache = new Map();
+function kindOf(name) {
+  if (name.startsWith('laid_')) { const k = kindOf(name.slice(5)); return LAID[k] ?? k; }
+  const exact = /^([a-z_]+)_[0-9a-f]{6}$/.exec(name); // <kind>_<colour>: the kit's match of a painted wall (Storey.brick())
+  if (exact && exact[1] in KINDS) return exact[1];
+  return BY_NAME[name] ?? RULES.find(([re]) => re.test(name))?.[1] ?? 'painted';
+}
 /** Surface kind id of a plain material, by its name in tools/make_building_models.py. */
 export function surfaceClass(name = '') {
   let c = classCache.get(name);
-  if (c === undefined) {
-    const k = BY_NAME[name] ?? RULES.find(([re]) => re.test(name))?.[1] ?? 'painted';
-    classCache.set(name, (c = SURFACE_KIND[k]));
-  }
+  if (c === undefined) classCache.set(name, (c = SURFACE_KIND[kindOf(name)]));
   return c;
 }
 
@@ -670,8 +680,14 @@ const body = /* glsl */ `
 #else
   int surfK = int(vSurfT.w + 0.5);
   vec4 surfW = surfK == ${SURFACE_KIND.glass} || surfK == ${SURFACE_KIND.glass_sheet} ? vec4(1.0, 0.0, 0.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
-  // plain brick has no painted joint colour: a pale mortar taking after the brick
-  vec3 surfJoint = surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old} ? (0.197 + 0.65 * vColor.rgb) / max(vColor.rgb, 0.02) : vec3(surfKind[surfK * 4 + 3].x);
+  vec3 surfJoint = vec3(surfKind[surfK * 4 + 3].x);
+  if (surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old}) {
+    // plain brick has no painted joint colour: a pale mortar taking after the brick, as bright and as
+    // tinted as the mortar of the painted bands is beside theirs (kit.py _mortar() is the same)
+    vec3 c = max(vColor.rgb, 0.003);
+    float m = max(c.r, max(c.g, c.b));
+    surfJoint = (0.1 + 0.95 * m) * pow(c / m, vec3(0.3333)) / c;
+  }
   float surfFoot = 0.0, surfTop = 128.0;
 #endif
   vec3 surfSlope = vec3(0.0);

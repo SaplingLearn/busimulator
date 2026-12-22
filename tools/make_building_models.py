@@ -2903,6 +2903,16 @@ MAT_INDEX = {m["name"]: i for i, m in enumerate(MATERIALS)}
 TEXTURED = {m["name"] for m in MATERIALS if m["texture"]}
 
 
+def plain_material(name, color):
+    """Add a flat colour (sRGB 0..255) while the buildings are being built; returns its name. For
+    colours worked out from a wall (tools/closeup/kit.py laid(), Storey.brick())."""
+    if name not in MAT_INDEX:
+        PLAIN[name] = color
+        MAT_INDEX[name] = len(MATERIALS)
+        MATERIALS.append({"name": name, "color": color, "texture": False, "rough": 0.9, "metal": 0.0})
+    return name
+
+
 def h32(s):
     return int(hashlib.md5(s.encode()).hexdigest()[:8], 16)
 

@@ -589,8 +589,8 @@ def build(gen, only=""):
             logs.append(list(log))
             data = array.array("f")
             for mat, p in m.prims.items():
-                c = colour.get(mat)
-                if c is None:
+                c = colour.get(mat) or tuple(x / 255 for x in gen.PLAIN.get(mat, ()))
+                if not c:
                     raise SystemExit(f"{b['name']}: unknown material {mat}")
                 for a in range(0, len(p.idx), 3):
                     tri = [p.idx[a + j] for j in range(3)]
