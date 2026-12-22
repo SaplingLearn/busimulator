@@ -559,9 +559,10 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   }
 
   /** (x, z) -> is what is drawn there already stopped by a solid (within WALL_OUT + GLB_COVER of an outline)? */
-  function coveredBy() {
-    const cover = WALL_OUT + GLB_COVER;
+  function coveredBy(margin = null) { // margin: count from each solid's own face instead
+    const reach = WALL_OUT + GLB_COVER;
     return (x, z) => {
+      const cover = reach;
       const ids = query(x - cover, z - cover, x + cover, z + cover);
       for (let k = 0; k < ids.length; k++) {
         const s = solids[ids[k]];
@@ -569,7 +570,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
         if (x + cover <= s.minX || x - cover >= s.maxX || z + cover <= s.minZ || z - cover >= s.maxZ) continue;
         if (solidContains(s, x, z)) return true;
         closestOnSolid(s, x, z);
-        if (hitC.d2 <= cover * cover) return true;
+        const near = margin === null ? cover : s.pad + margin;
+        if (hitC.d2 <= near * near) return true;
       }
       return false;
     };
@@ -833,7 +835,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   function addDrawn(list, kind, name = kind, minTop = GLB_STEP_UP) {
     extras = true;
     let segs;
-    try { segs = glbWallSegments(list, coveredBy(), minTop); } finally { extras = false; }
+    try { segs = glbWallSegments(list, coveredBy(0.12), minTop); } finally { extras = false; }
     return addWalls(segs.map((g) => ({ ...g, base: Math.max(0, g.base), name })), kind, { extra: true });
   }
 

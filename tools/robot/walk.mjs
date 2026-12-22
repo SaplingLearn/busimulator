@@ -59,7 +59,8 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     p.teleport(x, z, yaw); look = yaw; ox = 1e9; cars();
     ring.fill(NaN); ringK = 0;
     if (obst.blocked(pos.x, pos.z, R, obst.KIND.player) >= 0) return false; // inside a parked car: nobody starts there
-    return hyp(pos.x - x, pos.z - z) < 1.2;
+    // (a mapped node can lie inside a closed pier or a wall: nobody gets there)
+    return hyp(pos.x - x, pos.z - z) < 1.2 && reach.near(pos.x, pos.z, 0.25) && col.isFree(pos.x, pos.z, R - 0.01, 0, HEIGHT);
   }
   const find = (kind, x, z, more) => add({ kind, x, z, dir: look * 180 / Math.PI, size: 0.5, much: 1, gait, how: `--replay ${task}`, step, ...more });
 
@@ -80,11 +81,12 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz)) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
+    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(state === 1 && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
     D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= 0.45 && D.lo[i] < 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
-    if (hits.drawn >= 0) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
+    // (getting on a bike that stands in a hoop goes through the hoop)
+    if (hits.drawn >= 0 && !(state === 1 && D.names[D.src[hits.drawn]] === 'bike hoop')) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
     const g = w.groundY(x, z) - g0;
     if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
