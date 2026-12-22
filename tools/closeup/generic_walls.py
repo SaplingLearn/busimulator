@@ -785,7 +785,7 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
     lenox_porch(h, v, ctx, porch)
     for u0, u1 in ((.35, 5.7), (10.5, ws[16].L - .35)):      # beds before the two big windows of the entrance front
         bed(mesh, ws[16], u0, u1, .09, .95, b + str(u0), h=.55)
-    play_yard(mesh, ws[17], porch[0] - 1.6, porch[1] + 1.9, 6.4, (porch[0] + porch[1]) / 2 + 1.6)
+    play_yard(mesh, ws[17], porch[0] - 1.25, porch[1] + 1.3, 6.4, (porch[0] + porch[1]) / 2 + 1.6)
     w = ws[15]
     q = glass_door(mesh, ctx, w, out_u, .12, .92, style="half9", mat="kit_green", frame_mat="gw_trim_paint", off=21.0, handle="lever", metal="kit_steel", hinged=True, kick=True, closed_by=True)
     K.door_case(m, w, q, "plain", board, width=.11, d=.035)
@@ -1474,7 +1474,7 @@ def boathouse(mesh, b, ctx, vols, top):
             ajar = .18 if r.random() < .12 else 0.0
             K.window(m, f.w, q, "hung", sill_mat=paint, sill_h=.05, sill_d=.07, head_kind="flat", head_mat=paint, head_h=.1, head_d=.035, effort=2, up=ajar)
             K.shutters(m, f.w, q, mat=green, dogs=True, effort=2)
-            op, x = q.opening, q.opening.w / 2 + .2          # the painted pair is taller: boards over its ends
+            op, x = q.opening, q.opening.w / 2 + .3          # the painted pair is taller: boards over its ends
             for y0, y1 in ((op.y1 - .02, op.y1 + .2), (op.y0 - .2, op.y0 + .03)):
                 for u0, u1 in ((op.u0 - x, op.u0 - .02), (op.u1 + .02, op.u1 + x)):
                     q.storey.masonry(far, u0, u1, y0, y1)
@@ -1560,10 +1560,16 @@ def vedanta(mesh, b, ctx, vols, top):
     if u is not None:
         K.sign_panel(m, w, K.Rect(u - .19, u + .19, 1.3, 1.62), mat="kit_brass", d=.03)
     for f in got["faces"][1:]:
-        if f.w.n[1] < -.9:
-            condenser(mesh, f.w, f.w.L * .84, .45)
-            condenser(mesh, f.w, f.w.L * .84 + 1.15, .45)
-            bed(mesh, f.w, 1.0, f.w.L * .42, .12, 1.0, b.ref + "bed", h=.6, pitch=.34)
+        if f.w.n[1] < -.9 and f.w.L > 10:
+            room = got["rooms"][id(f)]
+            u = room.take(2.1, 0.0, .5, .84)
+            if u is not None:
+                condenser(mesh, f.w, u - .575, .45)
+                condenser(mesh, f.w, u + .575, .45)
+            for u0, u1 in room.free(0.0, .5, .25, 1.0):    # a bed, broken where a meter or a tap has to be reached
+                u1 = min(u1, f.w.L * .42)
+                if u1 - u0 > 2.8:
+                    bed(mesh, f.w, u0, u1, .12, 1.0, f"{b.ref}bed{u0:.1f}", h=.6, pitch=.34)
         if f.w.n[1] > .9 or f.w.n[1] < -.9:
             services(m, ctx, b, got["rooms"][id(f)], ("pack", "camera"), "yard" + str(f.w.n[1] > 0), 9.0)
 
