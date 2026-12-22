@@ -37,7 +37,8 @@ def finish(mesh, b, ctx, vols, top):
 
     # 2. What the kit replaces. Print what is there first (on() gives a face's place on a wall).
     K.clear_windows(mesh, ctx, faces)
-    door_u = front.w.L / 2                                                # the generic door stands mid-wall
+    door = vols[0].door_at[0]                                             # where the generic code put its door
+    door_u = K.on(front.w, [(door["c"][0], 0.0, -door["c"][1])])[0]
     K.clear_box(mesh, ctx, front.w, K.Rect(door_u - 1.6, door_u + 1.6, -.3, 3.6), tiers=("detail",))
     K.clear_box(mesh, ctx, front.w, K.Rect(door_u - 1.6, door_u + 1.6, 1.0, 3.6), tiers=("main",))    # its hood; the step stays
     K.clear_bands(mesh, ctx, faces, -1, ys[1] + .3)                       # the granite base and the string course
@@ -61,7 +62,8 @@ def finish(mesh, b, ctx, vols, top):
     case = .14                                                            # width of the architrave round it
     r = K.door(m, front.w, door_u, .14, width=.92, style="panel4", mat=K.pick(b, "door", "kit_black", "kit_door_blue", "kit_green"), frame_mat=paint, transom=.4, slot=True, far=far)
     head = K.door_case(m, front.w, r, "hood", "trim_stone", width=case, far=far)
-    K.nosings(m, front.w, door_u - 1.16, door_u + 1.16, [(.42, .14)])     # the edge of the step the generic code left on the main mesh
+    step = door["hw"] + .3
+    K.nosings(m, front.w, door_u - step, door_u + step, [(.42, .14)])     # the edge of the step the generic code left on the main mesh
     number = b.tags.get("addr:housenumber", "")
     if number.isdigit():
         K.numerals(m, front.w, door_u, r.y1 - .25, number, h=.13, mat="kit_brass", o=.04)   # on the transom light

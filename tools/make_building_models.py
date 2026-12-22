@@ -3579,13 +3579,16 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
             if not nb:
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], BLANK_U + (vb, vt))
                 continue
-            if hide.get(k):                     # plain wall in the bays behind the doorway
-                shown = row_lit_runs(nb, hide[k])
-                for i0, i1 in shown + row_lit_runs(nb, set(range(nb)) - hide[k]):
-                    mesh.wall(mat, blk_at(a, b, i0 / nb, e["n"]), blk_at(a, b, i1 / nb, e["n"]), ys[k], ys[k + 1],
-                              (float(i0), float(i1), vb, vt) if (i0, i1) in shown else BLANK_U + (vb, vt))
-            else:
-                mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
+            mesh.wall(mat, a, b, ys[k], ys[k + 1], (0.0, float(nb), vb, vt))
+            for i in sorted(hide.get(k, ())):
+                # Plain wall over the bays behind the doorway. The painted wall itself stays in one piece and
+                # the sheet is drawn as triangles: closeup/kit.py's painted() reads walls back from their
+                # quads, and counts a window behind something 15 mm proud as hidden.
+                p, q = (blk_at(a, b, t / nb, e["n"], DOOR_SHEET) for t in (i, i + 1))
+                c4 = [(p[0], ys[k], -p[1]), (q[0], ys[k], -q[1]), (q[0], ys[k + 1], -q[1]), (p[0], ys[k + 1], -p[1])]
+                uv = [(BLANK_U[0], vb), (BLANK_U[1], vb), (BLANK_U[1], vt), (BLANK_U[0], vt)]
+                for tri in ((0, 1, 2), (0, 2, 3)):
+                    mesh.face(mat, [c4[m] for m in tri], [uv[m] for m in tri])
             if e.get("door") and ctx.lit is not None:
                 lit, ctx.lit = ctx.lit, DoorDark(ctx.lit, e, hide.get(k, ()), nb)
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, e["n"], floor=k)
@@ -3597,6 +3600,7 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
 
 # ---- doors of the generic buildings (build_volume) ------------------------------------------------
 DOOR_JAMB = 0.18        # m: the width of a doorway's jambs (blk_doorway)
+DOOR_SHEET = 0.016      # m: how far the plain wall over a window that gave way to a door stands off it
 DOOR_SIZE = {"row": (0.55, 2.6), "small": (0.864, 2.9), "big": (1.296, 3.4), "service": (0.48, 1.97)}   # half width, height of the head
 
 
@@ -4414,17 +4418,18 @@ def blk_doorway(mesh, a, b, nrm, t, hw, y_floor, hgt, leaf, trim, glazed=False, 
     p = (c[0] - eu[0] * (hw + jw), c[1] - eu[1] * (hw + jw))
     q = (c[0] + eu[0] * (hw + jw), c[1] + eu[1] * (hw + jw))
     blk_slab(dm, trim, p, q, nrm, head, head + 0.22, BLK_PROUD + 0.02, bottom=True)
-    # the opening's reveal: a soffit under the head and the leaf 2 cm off the wall
+    # the leaf, 26 mm off the wall (clear of DOOR_SHEET), on the main mesh: from far off the step and the
+    # hood would stand alone on a bare wall
     p = (c[0] - eu[0] * hw, c[1] - eu[1] * hw)
     q = (c[0] + eu[0] * hw, c[1] + eu[1] * hw)
-    blk_slab(dm, "blk_frame" if glazed else leaf, p, q, nrm, y_floor, top, 0.02, ends=False, top=False)
+    blk_slab(mesh, "blk_frame" if glazed else leaf, p, q, nrm, y_floor, top, 0.026, ends=False, top=False)
     if transom is not None and transom - top > 0.25:
         blk_slab(dm, "blk_frame", p, q, nrm, top, top + 0.08, 0.05, ends=False, top=False, bottom=True)
-        blk_slab(dm, "glass_dark", p, q, nrm, top + 0.08, transom, 0.025, ends=False, top=False)
+        blk_slab(dm, "glass_dark", p, q, nrm, top + 0.08, transom, 0.031, ends=False, top=False)
     if glazed:
         # a glazed pair: dark glass with a frame, a meeting stile and a push bar rail
         blk_slab(dm, "glass_dark", (p[0] + eu[0] * 0.08, p[1] + eu[1] * 0.08), (q[0] - eu[0] * 0.08, q[1] - eu[1] * 0.08),
-                 nrm, y_floor + 0.25, top - 0.1, 0.03, ends=False, top=False)
+                 nrm, y_floor + 0.25, top - 0.1, 0.036, ends=False, top=False)
         blk_post(dm, "blk_frame", p, q, 0.5, nrm, 0.04, y_floor, top, 0.05)
         blk_slab(dm, "blk_frame", p, q, nrm, y_floor + 0.95, y_floor + 1.05, 0.05, ends=False, bottom=y_floor > 0.8)
     elif panels:
