@@ -217,7 +217,7 @@ def main():
     index.write_text(json.dumps({"v": 1, "kit": len(kitdata), "buildings": out}, separators=(",", ":")) + "\n")
     total = len(kitdata) + sum(r[1] for r in out)
     print(f"{len(files)} building(s) built, {len(out)} in all; kit: {len(used)} parts, {quads:,} quads, {len(kitdata) / 1000:.0f} kB; {total / 1e6:.2f} MB of {MOST_ALL / 1e6:.0f}; {time.time() - t0:.1f} s")
-    return 1 if total > MOST_ALL else 0
+    return 1 if bad or total > MOST_ALL else 0
 
 
 if __name__ == "__main__":

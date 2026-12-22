@@ -5,6 +5,8 @@ gets an inside you can walk into. The outside work (docs/plan-realism-pass.md) g
 hold here too: flat-shaded, stylized, real sizes in metres, no photo textures, no BU logos, seal, mascot or wordmarks,
 no real business, brand, agency or maker names or lettering. Photos, plans and maps are for looking only.
 
+How to build one step by step, with an example and the usual mistakes: docs/interiors-kit.md.
+
 ## What "inside" means, by class
 - **A, public and named buildings** (chapel, union, library, classrooms, theatre, arena, gyms, shops, hotels' lobbies):
   every public ground-floor room, the main stairs and lifts, and the public upper floors that people know, laid out by
