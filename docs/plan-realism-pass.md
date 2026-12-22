@@ -70,6 +70,37 @@ building (no entrance on a reachable side, say) counts 2, with the reason.
 
 Reviewers write their scores to one JSON file an area, with a line for every building.
 
+## Rulings on the shape of buildings
+
+The area dossiers found published sources that contradict shapes applied earlier. General rule: the
+architect's own documents, a filing with the city, the National Register, or map data (footways,
+service drives, `building:part`) wins over a shape the survey only inferred; an ESTIMATE never
+changes a building's shape. Entrances go where a mapped footway ends on the wall. A style that came
+from a hash of the id gives way to any published description. The area's owner applies these:
+
+| Building | Ruling |
+|---|---|
+| CDS | Block order as OSM's `building:part` data and the architect's 2019 review deck have it: NW 5-6, NE 7-9, SE 10-11, SW 12-14, NW 15-16, NE 17. Two facades: louvres where a block overhangs, sawtooth panels on its recessed sides. Doors in the two recesses; the undocumented canopies go |
+| Photonics | Nine storeys in total, four crowned towers in a row along the long sides, not at the corners |
+| Cummington Mall | Filed heights and storeys (table H1 of the dossier); fins only where a source shows them |
+| Questrom, 2 Silber Way, 100 Bay State Rd, 565 Comm Ave | Filed heights and storeys (Questrom's top storey a set-back penthouse); Questrom's entrance where the footway ends |
+| Kilachand, Danielsen, The Towers, 580 Comm Ave | Filed heights. The HoJo tower keeps its height: the filed figure cannot hold its storeys |
+| Leventhal Center | Rebuilt as the 1953 International Style building it is, in its 2014 state. The pub inside the Castle is not a volume of its own |
+| Booth Theatre | The glass wall leans toward Commonwealth Avenue. Its lobby outline must reach the collision data |
+| Morse Auditorium | Seven bays on the north front, door on the axis. Dome unchanged |
+| Fuller Building | Five storeys plus penthouse in the applied height, three wide windows a bay |
+| 1010 Comm Ave | Unchanged at four storeys. 163-173 Amory St: filed height |
+| Lansdowne garage | Two decks |
+| Ballpark | Street fronts from the National Register text; a player cannot walk onto the field |
+| Arena | Roof clipped to the walls; facade storeys as filed |
+| Hayden | The auditorium block behind the front at the survey's 15.8 m |
+| Hotel Buckminster | Shown finished and closed: no boards, few lit windows |
+| Five "apartment houses" on Beacon St (650-660) | Shapes unchanged; build only what is true of both an office block and flats: no fire escapes, balconies or nameplates |
+| 560-574 Comm Ave (way/29802508) | Stays as mapped, in the generic treatment |
+
+A change of shape may move main-mesh triangles beyond the usual allowance for that building; say by
+how much. Regenerating collision is part of it.
+
 ## Where the code goes
 
 - `tools/closeup/<area>.py`: each area's own module (see `tools/closeup/__init__.py`: `G`, `PLAIN`,
