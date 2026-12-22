@@ -783,6 +783,8 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
             K.sweep(m, line, table, "gw_trim_paint", .5, ends=(bool(gaps) and u0 > .1, bool(gaps) and u1 < w.L - .1))
     lenox_door(h, v, ctx, door_u)
     lenox_porch(h, v, ctx, porch)
+    for u0, u1 in ((.35, 5.7), (10.5, ws[16].L - .35)):      # beds before the two big windows of the entrance front
+        bed(mesh, ws[16], u0, u1, .09, .95, b + str(u0), h=.55)
     play_yard(mesh, ws[17], porch[0] - 1.6, porch[1] + 1.9, 6.4, (porch[0] + porch[1]) / 2 + 1.6)
     w = ws[15]
     q = glass_door(mesh, ctx, w, out_u, .12, .92, style="half9", mat="kit_green", frame_mat="gw_trim_paint", off=21.0, handle="lever", metal="kit_steel", hinged=True, kick=True, closed_by=True)
@@ -801,7 +803,7 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
         rafters(m, ws[i], eave, .45, .25 if i in (15, 17) else .45, u0, u1, .85, (.08, .13), "gw_board")
         K.gutter(m, w, eave - (.22 if i in (15, 17) else .42), "kit_lead", .13, out=.45, kind="half")
     over = [(-.2, .6, .09), (4.48, 4.74, .13)]
-    for i, items, tag in ((15, ("pipe", "meter", "louvre", "pack"), "e"), (17, ("pipe", "pipe2"), "w"), (0, ("gas", "tap", "conduit", "pack"), "s"),
+    for i, items, tag in ((15, ("pipe", "meter", "louvre"), "e"), (17, ("pipe", "pipe2"), "w"), (0, ("gas", "tap", "conduit", "pack"), "s"),
                           (10, ("pipe", "tap"), "n"), (7, ("pipe",), "ew"), (4, ("louvre",), "se"), (18, ("dryer",), "sw")):
         room = Room(ws[i], h.open[i])
         if i == 17:
@@ -810,6 +812,16 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
             room.block(out[0] - .1, out[1] + .1, -.2, 3.3)
             room.block(17.4, 19.8, -.2, 1.1)
         services(m, ctx, b, room, items, tag, eave - .62, pipe="kit_lead", over=over)
+
+
+def bed(mesh, w, u0, u1, o0, deep, seed, edge="trim_stone", kinds=("shrub", "shrub", "grass"), h=.5, pitch=.3):
+    """A planted bed at the foot of a wall: a low kerb and soil the player walks round (main mesh), and plants."""
+    x = K.Wall(w.a, w.b, tops=True)
+    x.box(mesh, edge, u0, u1, -.1, .1, o0, o0 + deep, "flr")
+    x.box(mesh, "kit_soil", u0, u1, -.1, .08, o0, o0 + deep - .08, "t")
+    x.box(mesh, edge, u0, u1, .0, .1, o0 + deep - .08, o0 + deep, "tk")
+    K.planting(mesh.close, w.part(u0 + .1, u1 - .1), .035, deep - .06, o0, pitch, h, seed, kinds, None, effort=2)
+    K.planting(mesh.close, w.part(u0 + .2, u1 - .3), .034, deep * .55, o0, pitch * 1.7, h * 1.35, seed + "back", ("shrub",), None, effort=2)
 
 
 def play_yard(mesh, w, u0, u1, deep, gate, h=1.15, mat="gw_trim_paint"):
@@ -1044,7 +1056,7 @@ def cottage(mesh, v, ctx, exclude, rng):
     for i, items, tag in ((5, ("pipe", "louvre"), "w"), (6, ("meter", "gas", "tap", "camera"), "s"), (1, ("dryer", "conduit"), "e"), (0, ("pipe",), "es"), (2, ("pipe",), "en")):
         services(m, ctx, key, Room(ws[i], h.open[i]), items, tag, eave - .5, pipe="kit_bronze", over=over)
     w = ws[4]
-    K.planting(far, w.part(4.5, 9.4), 0.0, .62, .1, .42, .5, key, ("shrub", "grass"), "gw_puddingstone", effort=1)
+    bed(mesh, w, 4.45, 11.9, .1, .8, key, "gw_puddingstone")
     x = ws[1]
     K.vine(m, x, K.Rect(6.55, 9.95, .5, 4.4), .62, [q.grow(.22) for q in h.open[1]], seed=key, from_=[6.9, 9.3])
     condenser(mesh, ws[2], 1.0, .5)
@@ -1282,7 +1294,9 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
     services(m, ctx, key, Room(ws[5], h.open[5] + [K.Rect(banks[5][0], banks[5][0] + 4 * BAY, 0, 9)]), ("dryer", "tap"), "e")
     services(m, ctx, key, Room(ws[4], h.open[4]), ("gas",), "s")
     condenser(mesh, ws[3], 3.1, .45)
-    # beds of low planting on either side of the door's bank, and battens over the joints of the boards
+    # beds of grasses on either side of the door's bank, and battens over the joints of the boards
+    for u0, u1 in ((.3, banks[0][0] - .45), (banks[0][0] + 5 * BAY + .45, ws[0].L - .3)):
+        bed(mesh, ws[0], u0, u1, .06, .75, key + str(u0), "gw_gravel", ("grass", "grass", "shrub"), .34, .28)
     for i, w in enumerate(ws):
         gaps = [(q.u0 - .09, q.u1 + .09) for q in h.open[i]] + ([(banks[i][0] - .32, banks[i][0] + banks[i][1] * BAY + .32)] if i in banks else [])
         n = round(w.L / .406)
@@ -1549,6 +1563,7 @@ def vedanta(mesh, b, ctx, vols, top):
         if f.w.n[1] < -.9:
             condenser(mesh, f.w, f.w.L * .84, .45)
             condenser(mesh, f.w, f.w.L * .84 + 1.15, .45)
+            bed(mesh, f.w, 1.0, f.w.L * .42, .12, 1.0, b.ref + "bed", h=.6, pitch=.34)
         if f.w.n[1] > .9 or f.w.n[1] < -.9:
             services(m, ctx, b, got["rooms"][id(f)], ("pack", "camera"), "yard" + str(f.w.n[1] > 0), 9.0)
 
