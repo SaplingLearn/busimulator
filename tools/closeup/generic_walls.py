@@ -213,6 +213,7 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
                 copy = far if f is first or s.k == 0 else None
                 if s.k == 0:
                     K.window(m, f.w, q, "casement", head_kind=kinds, head_h=.3, head_d=.09, sill_d=.11, effort=e, far=copy)
+                    beads(m, f.w, q)
                 else:
                     shut = r.random()
                     K.window(m, f.w, q, "hung", lights=split, sill_d=.1, head_d=.08,
@@ -323,6 +324,13 @@ def entrance(mesh, b, ctx, front, u, kind, number, step=0.0):
     return q.u0 - case, q.u1 + case
 
 
+def beads(m, w, r, mat="kit_white", d=.024):
+    """The cover strip over the joint where two casements of a window meet."""
+    for f in r.lites[0]:
+        u = r.u0 + r.w * f
+        w.box(m, mat, u - .013, u + .013, r.opening.y0 + .01, r.opening.y1 - .03, d - .002, d + .012, "flrt")
+
+
 class Clear:
     """A tier for a door whose glass is left out, so that the pane() behind it shows through: draw the door on
     it with glass="gw_clear"."""
@@ -338,25 +346,32 @@ class Clear:
             self._m.face(mat, *a, **k)
 
 
-def pane(mesh, w, u0, u1, y0, y1, kind="two", top=None):
+def pane(mesh, w, u0, u1, y0, y1, kind="two", top=None, of=None):
     """Glass with a room behind it in u0..u1, y0..y1 of a Wall: returns its Rect as K.painted() would give
-    it. top: (height at the left, at the right) for a pane that ends under a slope."""
+    it. top: (height at the left, at the right) for a pane that ends under a slope. of: the Rect of the wider
+    window it is a piece of: all the panes of a shop front or of a bank of windows look into one room."""
     name, i = PANES[kind]
     band = getattr(G, name)
     x0, p0, x1, p1, fw, across, up = K._band_rects(band)[i]
     f = 0.0 if kind == "shop" else fw
+    o = of or K.Rect(u0, u1, y0, y1)
     # as much of the painted frame as a sash can cover
-    fx = min((u1 - u0) * f / (x1 - x0 + 2 * f), .07)
-    fy = min((y1 - y0) * f / (p1 - p0 + 2 * f), .07)
-    kx, ky = (x1 - x0) / (u1 - u0 - 2 * fx), (p1 - p0) / (y1 - y0 - 2 * fy)
-    U = lambda u: (x0 + (u - u0 - fx) * kx) / G.TEX_W
-    V = lambda y: (band + (p1 - (y - y0 - fy) * ky) / G.BAND_H) / G.NBANDS
+    fx = min(o.w * f / (x1 - x0 + 2 * f), .07)
+    fy = min(o.h * f / (p1 - p0 + 2 * f), .07)
+    kx, ky = (x1 - x0) / (o.w - 2 * fx), (p1 - p0) / (o.h - 2 * fy)
+    U = lambda u: (x0 + (u - o.u0 - fx) * kx) / G.TEX_W
+    V = lambda y: (band + (p1 - (y - o.y0 - fy) * ky) / G.BAND_H) / G.NBANDS
     if top is None:
         mesh.wall("facade_0", w.at(u0), w.at(u1), y0, y1, (U(u0), U(u1), V(y0), V(y1)))
     else:
         q = [(u0, y0), (u1, y0), (u1, top[1]), (u0, top[0])]
         mesh.face("facade_0", [w.P(*p) for p in q], [(U(u), V(max(min(y, y1), y0))) for u, y in q])
     return K.Rect(u0 + fx, u1 - fx, y0 + fy, y1 - fy, fx, fy, band, 0, (across, up))
+
+
+def part(r, u0, u1):
+    """The piece u0..u1 of a pane() as a pane of its own, for the frames and bars before it."""
+    return K.Rect(u0 + r.fx, u1 - r.fx, r.y0, r.y1, r.fx, r.fy, r.band, 0, r.lites)
 
 
 def lights_up(w, r, mat):
@@ -493,8 +508,8 @@ class House:
         self.panes[i].append((r, floor, kind))
         return r
 
-    def light(self, w, rects, floor, tag, share=1.0):
-        """The windows' light after dark, room by room, as the building is used."""
+    def light(self, w, rects, floor, tag, share=1.0, one=False):
+        """The windows' light after dark, room by room, as the building is used. one: they are all of one room."""
         lit, v = self.ctx.lit, self.v
         if lit is None or v.use == "none":
             return
@@ -502,15 +517,22 @@ class House:
         plan = G._floor_plan(self.ctx, v, floor)
         homely = plan is None
         mats = {"retail": "lit_soft", "office": "lit_neutral"}
+        spans = None
         for q in rects:
-            if homely:
+            if one and spans:
+                pass
+            elif homely:
                 room = G._room_schedule(r, v.use)
                 warm = r.random() < .6
                 if room is None:
+                    if one:
+                        return
                     continue
                 spans, mat = [(room[0], room[1])], "lit_warm" if warm else "lit_soft"
             else:
                 if not plan[0] or v.use != "retail" and r.random() > .92 * share:
+                    if one:
+                        return
                     continue
                 spans, mat = [(plan[1] + r.random() * .3, plan[2] + r.random() * .25)], mats.get(v.use, "lit_neutral")
             G._lit_quad(self.ctx, w.a, w.b, w.n, G.LIT_OUT, q.u0 / w.L, q.u1 / w.L, q.y0, q.y1, mat, spans)
@@ -522,7 +544,7 @@ class House:
                 continue
             for mat, y0, y1 in zip(mats, self.ys, self.ys[1:]):
                 sheet(self.mesh, mat, w, y0, y1, [h for h in self.open[i] if h.y0 < y1 and h.y1 > y0])
-            for k in sorted({f for _, f, _ in self.panes[i]}):
+            for k in sorted({f for _, f, _ in self.panes[i] if f is not None}):
                 self.light(w, [r for r, f, _ in self.panes[i] if f == k], k, i)
 
     def done(self, fronts, rim):
@@ -664,6 +686,8 @@ def wood_window(m, w, r, kind, paint="kit_white", trim="gw_board", effort=2, cap
     """A wooden casement or sash in flat boards: casing, sill and a small moulded cap."""
     K.window(m, w, r, "hung" if kind == "one" else "casement", mat=paint, sill_mat=trim, head_kind="cap" if cap else "flat", head_mat=trim, sill_h=.07, sill_d=.09,
              head_h=.14, head_d=.045, effort=effort, far=far)
+    if kind != "one":
+        beads(m, w, r, paint)
     q = r.opening
     for u0, u1 in ((q.u0 - .11, q.u0 - .02), (q.u1 + .02, q.u1 + .11)):
         w.box(m, trim, u0, u1, q.y0 - .02, q.y1, 0, .032, "flr")
@@ -789,7 +813,7 @@ def lenox(mesh, v, ctx, exclude, rng):
         h.gable(front.at(0), front.at(wide), front.at(wide, -back - 1.4), front.at(0, -back - 1.4), y1, .85, over=(.2, .2), rake=(.25, 0.0), t=.1, **boards)
         wood_window(m, front, r, two, effort=1)
         gable_boards(m, front, y1, .85, .2, .25, drop=0)
-    # chimneys: the house has kept its large fireplaces
+    # chimneys, as a house of its age has them; where they stand is not surveyed
     stack(mesh, at(-9.0, 5.2), X, 9.5, 13.9, .85, .42, 3)
     stack(mesh, at(17.0, 4.6), X, 10.5, 13.5, .62, .42, 2)
     lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave)
@@ -829,9 +853,6 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
             K.sweep(m, line, table, "gw_trim_paint", .5, ends=(bool(gaps) and u0 > .1, bool(gaps) and u1 < w.L - .1))
     lenox_door(h, v, ctx, door_u)
     lenox_porch(h, v, ctx, porch)
-    for u0, u1 in ((.35, 5.7), (10.5, ws[16].L - .35)):      # beds before the two big windows of the entrance front
-        bed(mesh, ws[16], u0, u1, .09, .95, b + str(u0), h=.55)
-    play_yard(mesh, ws[17], porch[0] - 1.25, porch[1] + 1.3, 6.4, (porch[0] + porch[1]) / 2 + 1.6)
     w = ws[15]
     q = glass_door(mesh, ctx, w, out_u, .12, .92, style="half9", mat="kit_green", frame_mat="gw_trim_paint", off=21.0, handle="lever", metal="kit_steel", hinged=True, kick=True, closed_by=True)
     K.door_case(m, w, q, "plain", board, width=.11, d=.035)
@@ -839,8 +860,6 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
     K.nosings(m, w, out_u - .7, out_u + .7, [(1.05, .1)])
     K.wall_pack(m, w, out_u, q.y1 + .45)
     K.glow(ctx, w, K.Rect(out_u - .1, out_u + .1, q.y1 + .35, q.y1 + .45), o=.14, mat="lit_warm", on=17.0, off=30.8)
-    for k in (0, 1):
-        condenser(mesh, w, 18.0 + 1.15 * k, .5)
     for w, r, kind in attic:
         wood_window(m, w, r, kind, effort=1)
     # gutters on the open eaves, rain pipes, and the things a school in an old house hangs on its back walls
@@ -856,7 +875,6 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
             room.block(porch[0] - .3, porch[1] + .3, -.2, 3.9)
         if i == 15:
             room.block(out[0] - .1, out[1] + .1, -.2, 3.3)
-            room.block(17.4, 19.8, -.2, 1.1)
         services(m, ctx, b, room, items, tag, eave - .62, pipe="kit_lead", over=over)
 
 
@@ -868,44 +886,6 @@ def bed(mesh, w, u0, u1, o0, deep, seed, edge="trim_stone", kinds=("shrub", "shr
     x.box(mesh, edge, u0, u1, .0, .1, o0 + deep - .08, o0 + deep, "tk")
     K.planting(mesh.close, w.part(u0 + .1, u1 - .1), .035, deep - .06, o0, pitch, h, seed, kinds, None, effort=2)
     K.planting(mesh.close, w.part(u0 + .2, u1 - .3), .034, deep * .55, o0, pitch * 1.7, h * 1.35, seed + "back", ("shrub",), None, effort=2)
-
-
-def play_yard(mesh, w, u0, u1, deep, gate, h=1.15, mat="gw_trim_paint"):
-    """A picket fence round the small children's yard before the porch, its gate standing open. Posts and rails
-    stop the player (main mesh), the pickets are close work. gate: the middle of the opening."""
-    m, g = mesh.close, .62
-    a, b, c, d = w.at(u0, .03), w.at(u0, deep), w.at(u1, deep), w.at(u1, .03)
-    runs = [K.Wall(b, a), K.Wall(w.at(gate - g, deep), b), K.Wall(c, w.at(gate + g, deep)), K.Wall(d, c)]
-    # every run seen from outside: u goes to the right as one looks at the yard from the street
-    for x in (K.Wall(q.b, q.a, tops=True) for q in runs):
-        n = max(1, round(x.L / 2.2))
-        for k in range(n + 1):
-            t = x.L * k / n
-            t = min(max(t, .05), x.L - .05)
-            x.box(mesh, mat, t - .05, t + .05, -.1, h + .06, -.05, .05, "flrk")
-            x.box(m, mat, t - .07, t + .07, h + .06, h + .085, -.07, .07, "flrktb")
-            K.lathe(m, x, (t, h + .085, 0), [(.075, 0), (.0, .07)], mat, sides=4, turn=45, back=True)
-        for y in (.24, .86):
-            x.box(mesh, mat, 0, x.L, y, y + .075, -.02, .02, "fktb")
-        n = round(x.L / .125)
-        for k in range(n):
-            t = x.L * (k + .5) / n
-            pts = [(t - .036, .08), (t + .036, .08), (t + .036, h - .05), (t, h), (t - .036, h - .05)]
-            x.slab(m, mat, pts, .021, .041)
-            x.face(m, mat, [(u, y, .021) for u, y in pts[::-1]])
-    # the leaf, swung into the yard
-    leaf = K.Wall(w.at(gate + g, deep), w.at(gate + g - .35, deep - 1.12), tops=True)
-    for y in (.24, .86):
-        leaf.box(mesh, mat, 0, leaf.L, y, y + .075, -.02, .02, "flrktb")
-    leaf.slab(m, mat, [(.05, .31), (.13, .31), (leaf.L - .05, .86), (leaf.L - .13, .86)], .02, .035)
-    for k in range(9):
-        t = leaf.L * (k + .5) / 9
-        pts = [(t - .036, .08), (t + .036, .08), (t + .036, h - .05), (t, h), (t - .036, h - .05)]
-        leaf.slab(m, mat, pts, .021, .041)
-        leaf.face(m, mat, [(u, y, .021) for u, y in pts[::-1]])
-    for y in (.28, .9):
-        K.strap_hinge(m, leaf, .0, y, 1, .3, .042)
-    leaf.box(m, "kit_iron", leaf.L - .12, leaf.L + .03, .8, .83, .042, .056)
 
 
 def lenox_door(h, v, ctx, u):
@@ -1085,6 +1065,8 @@ def cottage(mesh, v, ctx, exclude, rng):
                 K.window(m, w, r, style, mat="kit_white", sill_mat="gw_puddingstone", head_kind="flat", sill_h=.13, sill_d=.09, head_h=.3, head_d=.035, effort=2, far=far)
             else:
                 K.window(m, w, r, style, mat="kit_white", sill_mat="gw_trim_paint", head_kind="cap", sill_h=.06, sill_d=.08, head_h=.12, head_d=.04, effort=2 if w.L > 3 else 1)
+            if style == "casement":
+                beads(m, w, r)
     for w, r in attic + [(f, r) for f, rs in dormers for r in rs]:
         K.window(m, w, r, "casement" if r.w > 1.0 else "hung", mat="kit_white", sill_mat="gw_trim_paint", head_kind="flat", sill_h=.06, sill_d=.07, head_h=.1, head_d=.03, effort=1)
     # the stone storey's foot and its weathered top, where the stucco begins
@@ -1170,16 +1152,17 @@ def koch(mesh, v, ctx, exclude, rng):
     m, far, key = mesh.close, mesh.detail, v.key
     banks = {0: (8.56 - 2.5 * BAY, 5), 1: (3.45 - BAY, 2), 2: (4.05 - 1.5 * BAY, 3), 4: (4.51 - 1.5 * BAY, 3), 5: (6.85 - 2 * BAY, 4)}
     slots = {0: (.95, 2.75, 14.4, 16.2), 5: (1.05, 2.7, 11.0, 12.65), 1: (6.6,), 4: (1.0, 8.05), 3: (1.4, 4.8), 2: (.95, 7.15)}
-    door_bay, glass = 3, []
-    for i, (u0, n) in banks.items():
-        for k in range(n):
-            if i == 0 and k == door_bay:
-                continue
-            glass.append((i, h.window(i, u0 + (k + .5) * BAY, BAY - .09, .08, top, "sheet", 0)))
+    door_bay, glass, wide = 3, [], []
+    for i, (u0, n) in banks.items():                       # one room behind a whole bank, its posts before the glass
+        r = h.window(i, u0 + n * BAY / 2, n * BAY - .09, .08, top, "sheet", None)
+        wide.append((i, r))
+        glass += [(i, part(r, u0 + k * BAY + .045, u0 + (k + 1) * BAY - .045)) for k in range(n) if (i, k) != (0, door_bay)]
     for i, us in slots.items():
         for u in us:
             glass.append((i, h.window(i, u, .6, .3, top, "sheet", 0)))
     h.raise_walls([boards])
+    for i, r in wide:
+        h.light(ws[i], [r], 0, f"bank{i}", one=True)
     # the gables: boards with glass up to the roof in the middle, over the bank below
     rake = {5: lambda u: H(-13.69 + u), 1: lambda u: H(-u), 3: lambda u: H(-7.52 - u), 2: lambda u: H(-7.52)}
     bends = {5: [6.845], 1: [6.845], 3: [], 2: []}
@@ -1191,19 +1174,19 @@ def koch(mesh, v, ctx, exclude, rng):
         holes = []
         if i in banks:
             u0, n = banks[i]
-            for k in range(n):
-                a, b = u0 + k * BAY + .045, u0 + (k + 1) * BAY - .045
-                cap = .55 if i != 2 else 1.45
-                low, tip = 4.45, min(f(a), f(b)) - cap
-                mid = 6.75 if i != 1 else 5.6
-                parts = [(low, mid, None), (mid + .1, tip, (f(a) - cap, f(b) - cap))]
-                for y0, y1, sl in parts:
-                    if i == 2:
-                        sl = None
-                    r = pane(h.mesh, w, a, b, y0, max(sl) if sl else y1, "sheet", sl)
-                    upper.append((w, r, y0, y1, sl))
-                holes.append((a, b, low, mid, mid + .1, f(a) - cap, f(b) - cap))
-            h.light(w, [r if sl is None else K.Rect(r.u0, r.u1, r.y0, y1 - .02) for x, r, y0, y1, sl in upper if x is w], 1, "upper", 1)
+            cap, low, mid = (.55 if i != 2 else 1.45), 4.45, (6.75 if i != 1 else 5.6)
+            bays = [(u0 + k * BAY + .045, u0 + (k + 1) * BAY - .045) for k in range(n)]
+            all_ = K.Rect(bays[0][0], bays[-1][1], low, max(max(f(a), f(b)) for a, b in bays) - cap)
+            row = pane(h.mesh, w, all_.u0, all_.u1, low, mid, "sheet", of=all_)      # one room again, lit as one
+            lit = [K.Rect(row.u0, row.u1, low, mid)]
+            for a, b in bays:
+                y0, y1 = mid + .1, min(f(a), f(b)) - cap
+                sl = None if i == 2 else (f(a) - cap, f(b) - cap)
+                r = pane(h.mesh, w, a, b, y0, max(sl) if sl else y1, "sheet", sl, of=all_)
+                upper += [(w, part(row, a, b), low, mid, None), (w, r, y0, y1, sl)]
+                lit.append(K.Rect(r.u0, r.u1, y0, y1 - .02))
+            holes = [(all_.u0, all_.u1, low, mid, mid)] + [(a, b, mid + .1, f(a) - cap, f(b) - cap) for a, b in bays]
+            h.light(w, lit, 1, "upper", 1, one=True)
         gable_sheet(mesh, boards, w, eave, line, holes)
     # one roof over it all, 0.9 m out on every side, with a level soffit under its two eaves
     E, Wt, S, N = .02 + over, -17.12 - over, -13.69 - over, over
@@ -1243,21 +1226,17 @@ def koch(mesh, v, ctx, exclude, rng):
     return H(ridge)
 
 
-def gable_sheet(mesh, mat, w, y, line, bays):
-    """The boards of a gable round its glass: bays are (u0, u1, foot, transom from, to, top left, top right)."""
-    us = sorted({0.0, w.L, *line.at, *(u for q in bays for u in q[:2])})
-    P = w.P
+def gable_sheet(mesh, mat, w, y, line, holes):
+    """The boards of a gable round its glass: holes are (u0, u1, foot, top at u0, top at u1)."""
+    us = sorted({0.0, w.L, *line.at, *(u for q in holes for u in q[:2])})
     for a, b in zip(us, us[1:]):
         if b - a < 1e-4:
             continue
-        q = next((q for q in bays if q[0] < (a + b) / 2 < q[1]), None)
-        if q is None:
-            mesh.face(mat, [P(a, y), P(b, y), P(b, line(b)), P(a, line(a))])
-            continue
-        g = lambda u: q[5] + (q[6] - q[5]) * (u - q[0]) / (q[1] - q[0])
-        mesh.face(mat, [P(a, y), P(b, y), P(b, q[2]), P(a, q[2])])
-        mesh.face(mat, [P(a, q[3]), P(b, q[3]), P(b, q[4]), P(a, q[4])])
-        mesh.face(mat, [P(a, g(a)), P(b, g(b)), P(b, line(b)), P(a, line(a))])
+        foot = (y, y)
+        for u0, u1, low, t0, t1 in sorted((q for q in holes if q[0] < (a + b) / 2 < q[1]), key=lambda q: q[2]) + [(0, 1, None, 0, 0)]:
+            top = (line(a), line(b)) if low is None else (low, low)
+            mesh.face(mat, [w.P(a, foot[0]), w.P(b, foot[1]), w.P(b, top[1]), w.P(a, top[0])])
+            foot = tuple(t0 + (t1 - t0) * (u - u0) / (u1 - u0) for u in (a, b))
 
 
 def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
@@ -1377,37 +1356,41 @@ def shops(mesh, v, ctx, exclude, rng):
         half = min(width / 2 + .1, dw.L / 2 - .02)
         s = starts[at - first] + u
         door = (s - half, s + half)
-        glass = []
+        glass, lit = [], []
         for i, w in enumerate(run):
             holes = []
             a0, a1 = max(0.0, ends[0] - starts[i]), min(w.L, ends[1] - starts[i])
+            n = max(1, round((a1 - a0) / 1.5))
+            bars = [a0 + (a1 - a0) * j / n for j in range(1, n)]              # where K.storefront_run() stands them
             for a, b in w.spans([(door[0] - starts[i], door[1] - starts[i])], a0, a1, .2):
-                n = max(1, round((b - a) / 1.5))
-                for j in range(n):
-                    p, q = a + (b - a) * j / n, a + (b - a) * (j + 1) / n
-                    glass.append((w, pane(h.mesh, w, p, q, foot, head, "shop")))
+                # one sheet of glass a wall, so that one shop is seen through all of it; the bars stand before it
+                r = pane(h.mesh, w, a, b, foot, head, "shop", of=K.Rect(a0, a1, foot, head))
+                lit.append((w, r))
+                cuts = [a] + [z for z in bars if a + .01 < z < b - .01] + [b]
+                glass += [(w, part(r, p, q)) for p, q in zip(cuts, cuts[1:])]
                 holes.append(K.Rect(a, b, foot, head))
+                for z in (min(max(z, .025), w.L - .025) for z in cuts):      # the bars again for the distance
+                    w.rect(far, frame, z - .025, z + .025, foot, head, .06)
+                w.rect(far, frame, a, b, 2.475, 2.525, .055)
             low = []
             if w is dw:                                     # its door stands in glass as well, between two posts
                 a, b = (0.0 if u - half < .2 else u - half), (w.L if w.L - u - half < .2 else u + half)
-                pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .1, head, "shop")
+                lit.append((w, pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .12, head, "shop", of=K.Rect(a0, a1, .12, head))))
                 mesh.wall(paint if k in (2, 3) else frame, w.at(a), w.at(b), -.2, head)
                 holes.append(K.Rect(a, b, foot, head))
                 low.append(K.Rect(a, b, -.2, foot))
-                glass.append((w, K.Rect(u - width / 2, u + width / 2, .1, head)))
             sheet(mesh, brick, w, foot, eave, holes)
             sheet(mesh, "blk_granite", w, -.2, foot, low)
         for w in run:
-            h.light(w, [r for x, r in glass if x is w], 0, f"shop{k}")
+            h.light(w, [r for x, r in lit if x is w], 0, f"shop{k}", one=True)
         line = K.along(run, *ends)
         K.sweep(mesh, line, [(.05, 0), (.05, foot)], paint if k in (2, 3) else "blk_granite", 0.0, ends=False)
         K.storefront_run(m, line, 0.0, head + .02, mat=frame, pitch=1.5, transom=2.5, bulkhead=foot, base=paint if k in (2, 3) else "blk_granite", glass=None,
                          gaps=[(door[0] - ends[0], door[1] - ends[0])], effort=2)
         if k in (2, 3):                                     # a panel under every light
             for w, r in glass:
-                if r.y0 < foot:
-                    continue
-                w.box(m, paint, r.u0 + .14, r.u1 - .14, .1, .34, .05, .068, "flrt")
+                if r.w > .5:
+                    w.box(m, paint, r.u0 + .14, r.u1 - .14, .1, .34, .05, .068, "flrt")
         # the fascia with its cornice, and an empty panel over the door
         K.sweep(mesh, line, [(.0, band[0]), (.07, band[0]), (.07, band[1]), (0, band[1])], paint, 0.0)
         K.sweep(m, line, [(.07, 0), (.1, .02), (.13, .05), (.13, .08), (0, .1)], frame if k in (0, 1, 4) else paint, band[1] - .02)
@@ -1617,16 +1600,6 @@ def vedanta(mesh, b, ctx, vols, top):
     if u is not None:
         K.sign_panel(m, w, K.Rect(u - .19, u + .19, 1.3, 1.62), mat="kit_brass", d=.03)
     for f in got["faces"][1:]:
-        if f.w.n[1] < -.9 and f.w.L > 10:
-            room = got["rooms"][id(f)]
-            u = room.take(2.1, 0.0, .5, .84)
-            if u is not None:
-                condenser(mesh, f.w, u - .575, .45)
-                condenser(mesh, f.w, u + .575, .45)
-            for u0, u1 in room.free(0.0, .5, .25, 1.0):    # a bed, broken where a meter or a tap has to be reached
-                u1 = min(u1, f.w.L * .42)
-                if u1 - u0 > 2.8:
-                    bed(mesh, f.w, u0, u1, .12, 1.0, f"{b.ref}bed{u0:.1f}", h=.6, pitch=.34)
         if f.w.n[1] > .9 or f.w.n[1] < -.9:
             services(m, ctx, b, got["rooms"][id(f)], ("pack", "camera"), "yard" + str(f.w.n[1] > 0), 9.0)
 
@@ -1650,6 +1623,7 @@ def terrace_back(mesh, b, ctx, vols, top):
             e = 2 if s.k < 3 else 1
             if s.k == 0:                                      # the basement: small sashes behind bars
                 K.window(m, w, q, "casement", head_kind="flat", head_h=.18, head_d=.03, sill_h=.09, sill_d=.06, effort=2)
+                beads(m, w, q)
                 K.window_bars(m, w, q.opening, rails=2, effort=2)
             else:
                 K.window(m, w, q, "hung", lights=(2, 2), head_kind="segmental" if s.k < 3 else "flat", head_mat=brick if s.k < 3 else "trim_stone", head_h=.2, head_d=.03, sill_h=.1, sill_d=.07,
