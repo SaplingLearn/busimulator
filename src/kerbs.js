@@ -10,8 +10,8 @@
 // from `aStreet` = (metres along, metres across, kind); they fade out before they are a pixel wide.
 //
 // Sizes: refs in src/surface.js. Kerb stones 0.15 m wide (Boston item 508.1, 6 in x 24 in), 1.8 to
-// 2.4 m long (ESTIMATE); warning panel 0.61 m deep and as wide as the ramp, brick red
-// (refs/survey/sidewalks.json), domes 60 mm apart.
+// 2.4 m long (ESTIMATE); warning panel 0.61 m deep and as wide as the ramp, yellow
+// by the city's standard (brick red only in historic districts), domes 60 mm apart.
 
 import * as THREE from 'three';
 import { ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
@@ -22,7 +22,7 @@ export const KERB_COLORS = {
   graniteFace: 0xb2b3b1,
   concrete: 0xdad5ca,     // ramps: a shade greyer than the sidewalk's 0xebe6db, poured later
   apron: 0xcfcac0,
-  tactile: 0xb0523a,      // a little greyer than the survey's 0xb8470f, which goes black under the night's blue light
+  tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
   asphalt: 0x9aa0ad,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
