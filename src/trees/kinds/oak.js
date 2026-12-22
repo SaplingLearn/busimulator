@@ -16,7 +16,7 @@
 //              cards, seeds: how many different trees; form: changes for this size; stakes
 export default {
   tiles: [4], card: [1.15, 1.2],
-  leaf: { summer: 0x4c6b38, spring: 0x8fa35a, autumn: [0x8b4a2e, 0xa98452, 0x94562f] }, winter: 0,
+  leaf: { summer: 0x587842, spring: 0x8fa35a, autumn: [0x8b4a2e, 0xa98452, 0x94562f] }, winter: 0,
   bark: { hex: 0x5f5a52, style: 'ridged', step: 0.055 },
   form: {
     env: [[0, 0.55], [0.18, 0.92], [0.42, 1], [0.7, 0.82], [0.9, 0.48], [1, 0.12]],

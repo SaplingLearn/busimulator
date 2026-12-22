@@ -163,9 +163,9 @@ export function treeMaterial(U) {
           w = 0.0;
           if (style == 1) { float x = p.x + 0.9 * noise2(vec2(p.x * 0.7, p.y * 4.0)) + 0.35 * noise2(p * vec2(1.3, 13.0)); float r = abs(fract(x) - 0.5) * 2.0; return smoothstep(0.1, 0.75, r) * (0.75 + 0.25 * noise2(vec2(p.x, p.y * 30.0))); }
           if (style == 2) { float x = p.x * 0.8 + 0.7 * noise2(vec2(p.x * 0.6, p.y * 2.2)); float r = abs(fract(x) - 0.5) * 2.0, c = noise2(vec2(floor(x) * 7.0, p.y * 3.5)); return smoothstep(0.06, 0.3, r) * smoothstep(0.2, 0.32, abs(c - 0.5) + 0.12) * (0.8 + 0.2 * c); }
-          if (style == 3) { float a = noise2(p * vec2(0.9, 9.0)), b = noise2(p * vec2(1.7, 17.0) + 7.0); w = smoothstep(0.56, 0.6, a * 0.65 + b * 0.35); return 0.75 + 0.25 * step(0.45, b) - 0.35 * w; }
+          if (style == 3 || style == 6) { float a = noise2(p * vec2(0.9, 9.0)), b = noise2(p * vec2(1.7, 17.0) + 7.0); w = smoothstep(0.56, 0.6, a * 0.65 + b * 0.35); return 0.75 + 0.25 * step(0.45, b) - 0.35 * w; }
           if (style == 4) { float r = noise2(vec2(p.x * 0.9, p.y * 60.0)); return 1.0 - 0.45 * smoothstep(0.7, 0.82, r) * step(0.4, noise2(p * vec2(0.8, 20.0))); }
-          if (style == 0) return 0.85 + 0.15 * noise2(p * vec2(0.8, 5.0)) - 0.2 * smoothstep(0.75, 0.9, noise2(p * vec2(0.5, 2.0)));
+          if (style == 0) return 0.72 + 0.28 * noise2(p * vec2(0.8, 5.0)) - 0.12 * smoothstep(0.55, 0.8, noise2(p * vec2(2.2, 6.0))) - 0.2 * smoothstep(0.75, 0.9, noise2(p * vec2(0.5, 2.0)));
           return 0.92 + 0.08 * noise2(p * vec2(1.0, 60.0));
         }`)
       .replace('#include <map_fragment>', /* glsl */`
@@ -184,8 +184,9 @@ export function treeMaterial(U) {
           // small in the distance the leaves blur together: keep the share that is covered
           vec2 px = vLeaf.xy * float(textureSize(uLeaves, 0).x);
           float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
-          float a = t.a * (1.0 + mip * 0.22);
+          float soft = min(1.0, t.a * (1.0 + mip * 0.3)), a = t.a * (1.0 + mip * 0.22);
           a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
+          a = mix(a, max(a, soft), smoothstep(0.3, 1.5, mip)); // needles, leaflets and bare twigs must not vanish
           if (a < 0.02) discard;
           leafy = 1.0;
           diffuseColor = vec4(vColor.rgb * t.r * 1.85 * vLeaf.w, a);
@@ -193,8 +194,8 @@ export function treeMaterial(U) {
         } else {
           float w, h = barkHeight(vLeaf.xy, int(vLeaf.z + 0.5), w);
           float px = fwidth(vLeaf.x), clear = 1.0 - smoothstep(0.35, 1.1, px); // ribs too fine to see: their mean
-          h = mix(0.72, h, clear); w = mix(0.25 * step(2.5, vLeaf.z) * step(vLeaf.z, 3.5), w, clear);
-          vec3 c = mix(vColor.rgb, vec3(vColor.r * 1.25, vColor.g * 0.88, vColor.b * 0.6), w);
+          h = mix(0.72, h, clear); bool patchy = vLeaf.z > 5.5; w = mix(patchy || abs(vLeaf.z - 3.0) < 0.5 ? 0.25 : 0.0, w, clear);
+          vec3 c = mix(vColor.rgb, vColor.rgb * (patchy ? vec3(0.62, 0.66, 0.52) : vec3(1.25, 0.88, 0.6)), w);
           diffuseColor = vec4(c * vLeaf.w * (0.62 + 0.62 * h), 1.0);
           tilt = vec3(dFdx(h), dFdy(h), 0.0) * clear;
         }`)
@@ -238,15 +239,24 @@ export function treeDepthMaterial(U) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${PARS}${PICTURE_VERT}`)
+      .replace('#include <common>', `#include <common>\n${PARS}${PICTURE_VERT}\nvarying vec2 vFleck;`)
       .replace('#include <begin_vertex>', /* glsl */`
         int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 2;
         vec4 tree = texelFetch(uTree, ivec2(treeId % 1024, treeId / 1024), 0);
         vec3 toLight = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), r, u, v, transformed;
-        placePicture(mat3(batchingMatrix), toLight, tree.z, transformed, r, u, v);`);
+        placePicture(mat3(batchingMatrix), toLight, tree.z, transformed, r, u, v);
+        vFleck = aOff.xy * tree.x * 2.0 + tree.w * 57.0; // a fleck in every half metre`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${READ_PICTURE}`)
-      .replace('#include <alphatest_fragment>', 'if (texture2D(uPictures, vPic).a < 0.42) discard;');
+      .replace('#include <common>', `#include <common>\n${READ_PICTURE}\nvarying vec2 vFleck;`)
+      .replace('#include <alphatest_fragment>', /* glsl */`
+        // crowns are drawn with fewer leaves than they have but in big sprays: let sun flecks through
+        vec4 pic = texture2D(uPictures, vPic);
+        vec2 at = vFleck, cell = floor(at), f = fract(at); float open = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 c = cell + vec2(x, y), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
+          vec2 d = vec2(x, y) + h - f; open = max(open, step(length(d), (0.1 + 0.36 * h.x * h.y) * (0.75 + 0.25 * sin(atan(d.y, d.x) * 2.0 + h.x * 40.0))));
+        }
+        if (pic.a < 0.45 || (open > 0.5 && pic.r > 0.47)) discard;`);
   };
   m.customProgramCacheKey = () => 'trees-depth';
   return m;

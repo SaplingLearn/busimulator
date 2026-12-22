@@ -1,7 +1,7 @@
 // Littleleaf linden: a dense egg on a short trunk.
 export default {
   tiles: [14], card: [1, 1.05],
-  leaf: { summer: 0x4b6c3a, spring: 0xa2b862, autumn: [0xb8a048, 0xa89a4a] }, winter: 0,
+  leaf: { summer: 0x587b44, spring: 0xa2b862, autumn: [0xb8a048, 0xa89a4a] }, winter: 0,
   bark: { hex: 0x625b52, style: 'ridged', step: 0.05 },
   form: {
     env: [[0, 0.6], [0.12, 0.9], [0.32, 1], [0.6, 0.84], [0.84, 0.5], [1, 0.08]],

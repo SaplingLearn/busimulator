@@ -1,7 +1,7 @@
 // Pagoda tree: rounded, fairly light, green young twigs.
 export default {
   tiles: [3], card: [1.15, 1.1],
-  leaf: { summer: 0x4e7038, spring: 0x9db35c, autumn: [0x9aa04a, 0xa8a550] }, winter: 0,
+  leaf: { summer: 0x5c7f43, spring: 0x9db35c, autumn: [0x9aa04a, 0xa8a550] }, winter: 0,
   bark: { hex: 0x75695b, style: 'ridged', step: 0.06 },
   form: {
     env: [[0, 0.5], [0.2, 0.86], [0.5, 1], [0.78, 0.8], [0.93, 0.48], [1, 0.12]],

@@ -13,7 +13,7 @@
 // Vertex layout: position; aOff = position minus the piece's centre or axis (the shader scales it);
 // normal; uv; aK = (rank, style, sway, shade); color = bark colour, or a card's tint.
 
-export const STYLE = { smooth: 0, ridged: 1, plates: 2, flaky: 3, banded: 4, plain: 5, leaf: 16, picture: 32 };
+export const STYLE = { smooth: 0, ridged: 1, plates: 2, flaky: 3, banded: 4, plain: 5, patchy: 6, leaf: 16, picture: 32 };
 
 export function rng(seed) {
   let a = (seed * 2654435761) >>> 0;
@@ -91,7 +91,7 @@ export function growTree(kind, size, seed, opt = {}) {
     const ph = rnd(0, TAU), ph2 = rnd(0, TAU);
     for (const y of [-0.35, 0, 0.12, 0.3, 0.6]) if (y < top) { pts.push(axisAt(Math.max(0, y)).with(1, y)); rad.push(trunkR(y)); }
     for (let i = 1; i <= n; i++) {
-      const y = 0.6 + ((top - 0.6) * i) / n, k = Math.min(1, y / (0.4 * h));
+      const y = 0.6 + ((top - 0.6) * i) / n, k = Math.min(1, y / (0.5 * h)) ** 1.6;
       const p = axisAt(y);
       p[0] += Math.sin(y * 5 / h + ph) * crook * k; p[2] += Math.sin(y * 6.3 / h + ph2) * crook * k;
       pts.push(p); rad.push(i === n && !f.split ? trunkR(y) * 0.6 : trunkR(y));
@@ -274,7 +274,7 @@ export function growTree(kind, size, seed, opt = {}) {
   const bark0 = [...branches, ...twigs].sort((a, b) => a.rank - b.rank);
   const ranks = []; // [rank, index count so far] of the fine bark
   for (const b of bark0) {
-    const s = b.trunk ? (r0 > 0.12 ? 14 : 9) : b.order === 1 ? (b.rad[0] > 0.07 ? 7 : 5) : b.order === 2 ? 4 : 3;
+    const s = b.trunk ? (r0 > 0.12 ? 14 : 9) : b.order === 1 ? (b.rad[0] > 0.07 ? 6 : 5) : 3;
     index.push(...tube(b, s, true)); ranks.push([b.rank, index.length]);
     if (b.trunk) for (const e of extras) index.push(...e.idx);
   }

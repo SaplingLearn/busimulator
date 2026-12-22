@@ -13,6 +13,7 @@ import { rng } from './grow.js';
 const SHAPES = {
   oval: (g) => { g.moveTo(0, 0); g.bezierCurveTo(0.42, -0.12, 0.38, -0.66, 0, -1); g.bezierCurveTo(-0.38, -0.66, -0.42, -0.12, 0, 0); },
   heart: (g) => { g.moveTo(0, -0.04); g.bezierCurveTo(0.3, 0.12, 0.62, -0.25, 0.4, -0.6); g.quadraticCurveTo(0.2, -0.82, 0, -1); g.quadraticCurveTo(-0.2, -0.82, -0.4, -0.6); g.bezierCurveTo(-0.62, -0.25, -0.3, 0.12, 0, -0.04); },
+  leaflet: (g) => { g.moveTo(0, 0); g.bezierCurveTo(0.24, -0.2, 0.22, -0.8, 0, -1); g.bezierCurveTo(-0.22, -0.8, -0.24, -0.2, 0, 0); },
   lance: (g) => { g.moveTo(0, 0); g.quadraticCurveTo(0.13, -0.4, 0, -1); g.quadraticCurveTo(-0.13, -0.4, 0, 0); },
   oak: (g) => { // rounded lobes
     const p = [[0.05, 0], [0.16, -0.2], [0.1, -0.28], [0.3, -0.42], [0.16, -0.5], [0.38, -0.66], [0.2, -0.76], [0.24, -0.9], [0, -1]];
@@ -37,7 +38,7 @@ function lobed(g, half, round) {
 
 // size: length of a leaf as a share of the tile; side: side twigs; step: between leaves along a twig
 const TILES = [
-  { shape: 'oval', compound: 9, size: 0.05, leaflet: 0.05, side: 7, step: 0.105 },                   // 0 honeylocust
+  { shape: 'leaflet', compound: 10, size: 0.05, leaflet: 0.043, side: 6, step: 0.12 },                  // 0 honeylocust
   { shape: 'oval', size: 0.115, side: 8, step: 0.05 },                                               // 1 elm, zelkova
   { shape: 'heart', size: 0.105, side: 8, step: 0.055 },                                             // 2 pear
   { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.075, side: 6, step: 0.13 },                  // 3 pagoda tree
@@ -67,7 +68,7 @@ function drawTile(g, T, seed) {
     const at = (t) => { const k = Math.min(n - 1, Math.floor(t * n)), f = t * n - k; return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f, pts[k + 1][2]]; };
     if (depth === 0) for (let i = 0; i < T.side; i++) {
       const t = 0.12 + 0.8 * (i + rnd(0.2, 0.8)) / T.side, [bx, by, ba] = at(t), s = i % 2 ? 1 : -1;
-      run(bx, by, ba + s * (T.hang ? rnd(0.1, 0.25) : rnd(0.65, 1.05)), (T.hang ? 0.7 : 0.5) * (1.12 - t * 0.75) * rnd(0.8, 1.1), w * 0.6, 1);
+      run(bx, by, ba + s * (T.hang ? rnd(0.1, 0.25) : rnd(0.65, 1.05)), (T.hang ? 0.62 : 0.5) * (1.12 - t * 0.75) * rnd(0.8, 1.1), w * 0.6, 1);
     } else if (T.bare && depth < 3) for (let i = 0; i < 4; i++) { const t = 0.2 + 0.2 * i, [bx, by, ba] = at(t); run(bx, by, ba + (i % 2 ? 1 : -1) * rnd(0.4, 0.8), L * 0.45 * rnd(0.7, 1.1), w * 0.65, depth + 1); }
     if (T.bare) return;
     const m = Math.floor(L / T.step);
@@ -75,7 +76,7 @@ function drawTile(g, T, seed) {
       const [bx, by, ba] = at(Math.min(0.999, i / m)), s = i % 2 ? 1 : -1;
       if (depth === 0 && i / m < 0.16) continue;
       if (T.compound) { // a leaf stalk with pairs of leaflets
-        const la = ba + s * rnd(0.6, 1.2), ll = T.compound * T.leaflet * 0.42 * rnd(0.8, 1.1), k = T.compound;
+        const la = ba + s * rnd(0.6, 1.2), ll = T.compound * T.leaflet * (T.shape === 'leaflet' ? 0.6 : 0.42) * rnd(0.8, 1.1), k = T.compound;
         twigs.push([[[bx, by], [bx + Math.sin(la) * ll, by - Math.cos(la) * ll]], 0.0016]);
         for (let j = 1; j <= k; j++) for (const e of [-1, 1]) leaf(bx + Math.sin(la) * ll * j / k, by - Math.cos(la) * ll * j / k, la + e * rnd(1.0, 1.4), T.leaflet * rnd(0.85, 1.1));
       } else if (T.spur) for (let j = 0; j < 4; j++) leaf(bx, by, ba + rnd(-1.6, 1.6), T.size * rnd(0.7, 1.1));
@@ -83,10 +84,10 @@ function drawTile(g, T, seed) {
       else leaf(bx, by, ba + s * (T.hang ? rnd(0.25, 0.6) : rnd(0.7, 1.3)), T.size * rnd(0.75, 1.12));
     }
   }
-  run(0.5, 0.995, rnd(-0.06, 0.06), T.hang ? 0.97 : 0.8, 0.007, 0);
+  run(0.5, 0.995, rnd(-0.06, 0.06), T.hang ? 0.9 : 0.8, 0.007, 0);
   g.lineCap = 'round';
   for (const [pts, w] of twigs) {
-    g.strokeStyle = 'rgb(92,128,128)'; g.lineWidth = T.bare ? w * 1.15 : w;
+    g.strokeStyle = 'rgb(92,128,128)'; g.lineWidth = T.bare ? w * 1.7 : w;
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke();
   }
   for (let i = leaves.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [leaves[i], leaves[j]] = [leaves[j], leaves[i]]; }

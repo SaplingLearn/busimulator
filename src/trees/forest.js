@@ -196,7 +196,12 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         void main() {
           vec3 n = normalize(vN); float r;
           if (vLeaf.z >= 15.0) {
-            vec4 t = texture2D(uLeaves, vLeaf.xy); if (t.a < 0.42) discard;
+            vec4 t = texture2D(uLeaves, vLeaf.xy);
+            // sprays finer than a pixel: leave out as many pixels as are not covered
+            vec2 px = vLeaf.xy * float(textureSize(uLeaves, 0).x);
+            float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+            float a = t.a * (1.0 + 0.3 * mip), door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            if (a < mix(0.42, 0.12 + 0.6 * door, min(1.0, mip))) discard;
             n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.55);
             r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum / 3.8);
           } else r = min(0.44, 1.04 * vLeaf.w / 2.5);

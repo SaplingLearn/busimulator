@@ -2,7 +2,7 @@
 export default {
   tiles: [8], card: [1.45, 1.45],
   leaf: { summer: 0x64803f, spring: 0xa6b765, autumn: [0xa9853f, 0x9a7a3e] }, winter: 0,
-  bark: { hex: 0xa39c84, style: 'flaky', step: 0.12 },
+  bark: { hex: 0xa39c84, style: 'patchy', step: 0.12 },
   form: {
     env: [[0, 0.48], [0.18, 0.84], [0.45, 1], [0.72, 0.86], [0.9, 0.52], [1, 0.14]],
     leader: 0.76, limbs: 10, angle: [64, 24], ends: [0.14, 0.94], arch: 0.5, second: 6, droop: -0.04,
