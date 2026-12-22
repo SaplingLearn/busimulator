@@ -53,7 +53,7 @@ export function signFace(S, kind, y, w, h) {
     case 'pay-here': return [box(S.blue), [[[-w * 0.2, y], [0, y - h * 0.28], [w * 0.2, y]], S.white]];
     case 'accessible': return [box(S.white), band(0.22, 0.44, S.blue)];
     case 'button': return [box(S.white)];
-    default: return [box(S.black), inner(0.9, S.white)];
+    default: return w < 0.35 && h > w ? [box(S.white), band(0.33, 0.3, S.black)] : [box(S.black), inner(0.9, S.white)];
   }
 }
 const SIGN_HIGH = ['street-name', 'stop', 'all-way', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];

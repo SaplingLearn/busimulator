@@ -425,6 +425,7 @@ for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
   let p = posts.find((q) => Math.abs(q.x - x) < 0.6 && Math.abs(q.z - z) < 0.6);
   if (!p) posts.push((p = { x, z, dirs: [], plates: [] }));
   const k = signKind(code), size = SIGN_SIZE[k] ?? [30, 46], W = Math.round((Number(w) || 0) * 2.54) || size[0], H = Math.round((Number(h) || 0) * 2.54) || size[1];
+  if (k === 'street-name' && W > 140) continue;          // the big ones hang from a signal arm, where the signal hardware draws them
   if (W > 260 || H > 200) continue;                      // overhead boards of the highway: not on a post
   if (COMPASS.includes(dir)) p.dirs.push(COMPASS.indexOf(dir));
   p.plates.push([SIGN_KINDS.indexOf(k), W, H]);
