@@ -1,0 +1,160 @@
+// A small builder for structures: triangles with a normal, a colour and a FINISH per vertex, sorted
+// into grid cells and distance tiers, so that everything made of them is one batch and one draw call.
+//
+//   const B = new Kit(); B.tier = 'main' | 'mid' | 'close'; B.fin = FIN.concrete; B.col = 0x8a8f86;
+//   B.quad(a, b, c, d)          points [x, y, z], counter-clockwise seen from outside
+//   B.box(c, h, ax?)            centre, half sizes [along, up, across], unit direction [x, z] of `along`
+//   B.beam(p, q, w, h)          a square bar from p to q
+//   B.tube(p, q, r, sides)      a round bar
+//   B.lathe(x, y, z, prof, n)   a turned shape: prof [[r, y], ...]
+//   B.batch()                   -> ChunkedBatch
+//
+// Finishes are flat colour plus a pattern worked out in the fragment shader from the world position
+// (no textures): grain, joints, courses, planks, rust. They fade out with distance.
+
+import * as THREE from 'three';
+import { ChunkedBatch } from '../chunks.js';
+
+export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10 };
+export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 260, cell: 60 }, close: { far: 55, cell: 30 } };
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+export class Kit {
+  constructor() { this.cells = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; }
+  rgb() { if (this._hex !== this.col) { this._hex = this.col; this._c.setHex(this.col); this._rgb = [this._c.r, this._c.g, this._c.b]; } return this._rgb; }
+  bucket(x, z) {
+    const c = TIERS[this.tier].cell, k = `${this.tier}|${Math.floor(x / c)}|${Math.floor(z / c)}`;
+    let b = this.cells.get(k);
+    if (!b) this.cells.set(k, (b = { tier: this.tier, pos: [], nor: [], col: [], fin: [] }));
+    return b;
+  }
+  tri(a, b, c, n = null) {
+    const N = n ?? unit(cross(sub(b, a), sub(c, a))), o = this.bucket((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3), k = this.rgb();
+    for (const p of [a, b, c]) { o.pos.push(p[0], p[1], p[2]); o.nor.push(N[0], N[1], N[2]); o.col.push(k[0], k[1], k[2]); o.fin.push(this.fin); }
+  }
+  quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
+  /** A quad seen from both sides. */
+  sheet(a, b, c, d) { this.quad(a, b, c, d); this.quad(d, c, b, a); }
+  poly(pts, y, up = true) { // a convex ring [x, z, ...] at one height
+    for (let i = 1; i + 1 < pts.length / 2; i++) {
+      const a = [pts[0], y, pts[1]], b = [pts[i * 2], y, pts[i * 2 + 1]], c = [pts[i * 2 + 2], y, pts[i * 2 + 3]];
+      const ccw = cross(sub(b, a), sub(c, a))[1] > 0; if (ccw === up) this.tri(a, b, c); else this.tri(a, c, b);
+    }
+  }
+  /** skip: letters of faces to leave out: t top, b bottom, f front (+along), k back, l, r. */
+  box(c, h, ax = [1, 0], skip = '') {
+    const [X, Y, Z] = c, [l, u, w] = h, [dx, dz] = ax, nx = -dz, nz = dx;
+    const p = (i, j, k) => [X + dx * l * i + nx * w * k, Y + u * j, Z + dz * l * i + nz * w * k];
+    if (!skip.includes('t')) this.quad(p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1));
+    if (!skip.includes('b')) this.quad(p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1));
+    if (!skip.includes('r')) this.quad(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1));
+    if (!skip.includes('l')) this.quad(p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1));
+    if (!skip.includes('f')) this.quad(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1));
+    if (!skip.includes('k')) this.quad(p(-1, -1, -1), p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1));
+  }
+  /** A bar from p to q, w across and h high (in its own frame), without end faces unless asked. */
+  beam(p, q, w, h, ends = false) {
+    const d = unit(sub(q, p)), s = Math.abs(d[1]) > 0.98 ? [1, 0, 0] : unit(cross(d, [0, 1, 0])), u = cross(s, d);
+    const at = (b, i, j) => [b[0] + s[0] * w * 0.5 * i + u[0] * h * 0.5 * j, b[1] + s[1] * w * 0.5 * i + u[1] * h * 0.5 * j, b[2] + s[2] * w * 0.5 * i + u[2] * h * 0.5 * j];
+    const R = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
+    for (let k = 0; k < 4; k++) { const [a, b] = R[k], [c, e] = R[(k + 1) % 4]; this.quad(at(p, a, b), at(q, a, b), at(q, c, e), at(p, c, e)); }
+    if (ends) { this.quad(at(q, 1, -1), at(q, -1, -1), at(q, -1, 1), at(q, 1, 1)); this.quad(at(p, -1, -1), at(p, 1, -1), at(p, 1, 1), at(p, -1, 1)); }
+  }
+  tube(p, q, r, n = 6, r2 = r) {
+    const d = unit(sub(q, p)), s = Math.abs(d[1]) > 0.9 ? unit(cross(d, [1, 0, 0])) : unit(cross(d, [0, 1, 0])), u = cross(s, d);
+    const at = (b, i, R) => { const a = (i / n) * Math.PI * 2, c = Math.cos(a) * R, e = Math.sin(a) * R; return [b[0] + s[0] * c + u[0] * e, b[1] + s[1] * c + u[1] * e, b[2] + s[2] * c + u[2] * e]; };
+    for (let i = 0; i < n; i++) this.quad(at(p, i, r), at(q, i, r2), at(q, i + 1, r2), at(p, i + 1, r));
+  }
+  lathe(x, y, z, prof, n = 8) {
+    const at = (k, i) => { const a = (i / n) * Math.PI * 2; return [x + Math.cos(a) * prof[k][0], y + prof[k][1], z + Math.sin(a) * prof[k][0]]; };
+    for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < n; i++) {
+      const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i + 1), d = at(k + 1, i);
+      if (prof[k][0] > 0) this.tri(a, c, b); if (prof[k + 1][0] > 0) this.tri(a, d, c);
+    }
+  }
+  get triangles() { let n = 0; for (const c of this.cells.values()) n += c.pos.length / 9; return n; }
+  stats() { const o = {}; for (const c of this.cells.values()) o[c.tier] = (o[c.tier] ?? 0) + c.pos.length / 9; return o; }
+  batch(name = 'river-structures') {
+    const parts = [];
+    for (const c of this.cells.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
+      g.setAttribute('aFin', new THREE.Float32BufferAttribute(c.fin, 1));
+      parts.push({ geometry: g, kind: `river-${c.tier}`, far: TIERS[c.tier].far });
+    }
+    this.cells.clear();
+    const b = new ChunkedBatch(parts, structureMaterial(), name);
+    b.castShadow = true; b.receiveShadow = true;
+    return b;
+  }
+}
+
+/** MeshLambert with the finishes. uNight lights the lamp lenses (FIN.lamp). */
+export function structureMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.userData.uniforms = { uNight: { value: 0 } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, m.userData.uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFin;\nvarying float vFin;\nvarying vec3 vWp;\nvarying vec3 vWn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vWp = position; vWn = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vFin;
+varying vec3 vWp;
+varying vec3 vWn;
+uniform float uNight;
+float rbHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float rbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rbHash(i), rbHash(i + vec2(1, 0)), f.x), mix(rbHash(i + vec2(0, 1)), rbHash(i + vec2(1, 1)), f.x), f.y); }
+// a joint every 1.0 in v, w wide, softened to the pixel
+float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth(v); return (1.0 - smoothstep(w, w + a * 1.2, d)) * clamp(1.0 - a * 1.6, 0.0, 1.0); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 n = abs(vWn);
+  bool flatTop = n.y > 0.7;
+  // u along the face, v up it
+  vec2 q = flatTop ? vWp.xz : vec2(n.x > n.z ? vWp.z : vWp.x, vWp.y);
+  float px = max(length(fwidth(q)), 1e-4), nearF = clamp(1.2 - px * 14.0, 0.0, 1.0), midF = clamp(1.3 - px * 2.2, 0.0, 1.0);
+  float f = floor(vFin + 0.5), k = 1.0;
+  if (f == 1.0) { // concrete: board marks, stains running down, damp foot
+    k += (rbNoise(q * 38.0) - 0.5) * 0.13 * nearF + (rbNoise(q * 1.7) - 0.5) * 0.12 * midF;
+    if (!flatTop) { float s = rbNoise(vec2(q.x * 2.6, q.y * 0.22)); k -= smoothstep(0.62, 0.95, s) * 0.16 * midF; k -= smoothstep(0.7, 0.0, vWp.y) * 0.14 * (0.6 + 0.4 * rbNoise(q * 3.0)); k -= rbLine(q.y / 1.22, 0.008) * 0.12; }
+  } else if (f == 2.0) { // asphalt
+    k += (rbNoise(q * 95.0) - 0.5) * 0.30 * nearF + (rbNoise(q * 11.0) - 0.5) * 0.08 * midF + (rbNoise(q * 0.45) - 0.5) * 0.10;
+  } else if (f == 3.0) { // painted steel: dirt, rust that creeps out of the seams
+    k += (rbNoise(q * 6.0) - 0.5) * 0.10 * midF;
+    float r = rbNoise(q * 1.3 + 7.0) * 0.6 + rbNoise(q * 7.0) * 0.4;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.075, 0.035), smoothstep(0.66, 0.86, r) * 0.55 * midF);
+  } else if (f == 4.0) { // timber: grain along the longer way
+    k += (rbNoise(vec2(q.x * 4.0, q.y * 60.0)) - 0.5) * 0.18 * nearF + (rbNoise(q * 1.1) - 0.5) * 0.16;
+  } else if (f == 5.0) { // cut stone in courses, 0.6 m high, blocks 1.2 m, broken joints
+    float row = floor(q.y / 0.6), c = q.x / 1.2 + 0.5 * mod(row, 2.0);
+    float id = rbHash(vec2(floor(c), row));
+    k += (id - 0.5) * 0.16 * midF + (rbNoise(q * 24.0) - 0.5) * 0.12 * nearF;
+    if (!flatTop) { k -= max(rbLine(q.y / 0.6, 0.014), rbLine(c, 0.007)) * 0.30; k -= smoothstep(0.62, 0.95, rbNoise(vec2(q.x * 1.8, q.y * 0.2))) * 0.18 * midF; k -= smoothstep(0.5, -0.9, vWp.y) * 0.22; }
+  } else if (f == 6.0) { // grass
+    k += (rbNoise(q * 42.0) - 0.5) * 0.34 * nearF + (rbNoise(q * 0.8) - 0.5) * 0.18;
+  } else if (f == 7.0) { // ballast and rip-rap
+    float s = rbNoise(q * 17.0) * 0.6 + rbNoise(q * 41.0) * 0.4; k += (s - 0.5) * 0.75 * nearF + (rbNoise(q * 2.0) - 0.5) * 0.15;
+  } else if (f == 8.0) { // chain link, 50 mm: wire near, a veil far off
+    vec2 w = vec2(q.x + q.y, q.x - q.y) / 0.075; float a = max(fwidth(w.x), fwidth(w.y));
+    float wire = max(1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.x) - 0.5)), 1.0 - smoothstep(0.05, 0.05 + a, abs(fract(w.y) - 0.5)));
+    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (mix(wire, step(dith, 0.26), smoothstep(0.35, 0.8, a)) < 0.5) discard;
+  }
+  else if (f == 10.0) { // railing bars, 25 mm every 130 mm
+    float v = q.x / 0.13, a = fwidth(v), bar = 1.0 - smoothstep(0.1, 0.1 + a, abs(fract(v) - 0.5));
+    float dith = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (mix(bar, step(dith, 0.3), smoothstep(0.3, 0.7, a)) < 0.5) discard;
+  }
+  diffuseColor.rgb *= clamp(k, 0.25, 1.6);
+}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFin > 8.5 && vFin < 9.5) totalEmissiveRadiance += diffuseColor.rgb * (uNight * 1.6);');
+  };
+  m.customProgramCacheKey = () => 'river-structures';
+  return m;
+}
