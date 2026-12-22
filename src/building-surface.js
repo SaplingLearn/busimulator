@@ -209,9 +209,9 @@ export function setSurfaceQuality(preset) {
 
 // ---- loading ------------------------------------------------------------------------------------
 /** Fetch the tables and the footprints. Never rejects: without them the walls are drawn plain. */
-export async function loadSurface() {
+export async function loadSurface({ footprints = true } = {}) { // false: thawWalls() brings them
   const get = (url, as) => fetch(url).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
-  const [bin, feet] = await Promise.all([get(TABLES_URL, 'arrayBuffer'), get(FOOTPRINTS_URL, 'json')]);
+  const [bin, feet] = await Promise.all([get(TABLES_URL, 'arrayBuffer'), footprints ? get(FOOTPRINTS_URL, 'json') : null]);
   try {
     let bytes = new Uint8Array(bin ?? []);
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -221,8 +221,10 @@ export async function loadSurface() {
   } catch (err) {
     console.warn('[surface] facade-surface.bin unreadable, walls stay plain:', err);
   }
-  if (feet) buildingIndex = indexFootprints(feet); // (after the tables: they say which are homes)
+  if (feet) indexWalls(feet); // (after the tables: they say which are homes)
 }
+
+export function indexWalls(feet) { buildingIndex = indexFootprints(feet); }
 
 const LEDGE_ROWS = 20; // rows of a band's 64 over which the mask's alpha falls from 1 to 0 below a sill
 
@@ -344,6 +346,24 @@ function makeNoise(n = 512) {
 // ---- which building, and which way its walls run ------------------------------------------------
 let buildingIndex = null, homes = new Set();
 
+/** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
+export function freezeWalls() {
+  const { grid, w, h, x0, z0, seed, axis } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, angles: [...wallAngles] };
+}
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, angles }) {
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis);
+  addWallAngles(angles);
+}
+export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
+const buildingLookup = (grid, w, h, x0, z0, seed, axis) => ({
+  grid, w, h, x0, z0, seed, axis,
+  at(x, z) {
+    const c = Math.floor(x - x0), r = Math.floor(z - z0);
+    return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
+  },
+});
+
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
   const rings = [];
@@ -392,13 +412,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return {
-    seed, axis,
-    at(x, z) {
-      const c = Math.floor(x - x0), r = Math.floor(z - z0);
-      return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
-    },
-  };
+  return buildingLookup(grid, w, h, x0, z0, seed, axis);
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in

@@ -9,7 +9,7 @@
 //   --load     opens the page with an empty cache under three machines (LINKS) and prints when each
 //              stage ended: downloads by file, the performance marks 'load:*' of src/main.js, the
 //              longest tasks, the first frame and the first moment the player can walk. "can walk" is
-//              measured, not claimed: W is held from the start and the time is when the player moves.
+//              measured, not claimed (the slowed processor leaves workers at full speed): W is held from the start and the time is when the player moves.
 //   --profile  with --load: the functions that take the main thread, from the CPU profiler
 //   --frames   the busiest views (VIEWS): main-thread milliseconds by system, draw calls, triangles,
 //              bytes allocated for each frame
@@ -37,11 +37,11 @@ const all = !flag('load') && !flag('frames') && !flag('layers') && !flag('shots'
 const QUALITY = flag('quality', 'high');
 const RUNS = Number(flag('runs', 3));
 
-// down / up in bits a second, round trip in ms, processor slowed by
+// down in bits a second, round trip in ms, processor slowed by
 const LINKS = {
-  'normal': { down: 100e6, up: 20e6, rtt: 20, cpu: 1 },
-  'slow link': { down: 10e6, up: 2e6, rtt: 60, cpu: 1 },
-  'slow link and processor': { down: 10e6, up: 2e6, rtt: 60, cpu: 4 },
+  'normal': { down: 100e6, rtt: 20, cpu: 1 },
+  'slow link': { down: 10e6, rtt: 60, cpu: 1 },
+  'slow link and processor': { down: 10e6, rtt: 60, cpu: 4 },
 };
 
 // the ten busiest: lng lat yaw eye pitch hour
@@ -59,8 +59,27 @@ const VIEWS = {
 };
 const EXTRA_SHOTS = { overview: 'view=street&lng=-71.1125&lat=42.3492&yaw=-70&eye=90&pitch=-18&hour=13', river: 'view=street&lng=-71.1008&lat=42.35478&yaw=-70&eye=1.7&pitch=2&hour=13', 'side-street': 'view=street&lng=-71.10358&lat=42.35005&yaw=-2&eye=1.7&pitch=2&hour=13', top: 'view=top&hour=13' };
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.css': 'text/css', '.wasm': 'application/wasm' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png' };
 const packed = new Map();
+// The slow line is made here, not by the browser's own throttling, which leaves workers out: every
+// answer waits one round trip, and all answers under way share the line in turns.
+const line = { link: null, open: [], files: [], timer: null };
+function send(res, body) {
+  if (!line.link) return res.end(body);
+  setTimeout(() => { line.open.push({ res, body, at: 0 }); line.last ??= performance.now(); line.timer ??= setInterval(pump, 4); }, line.link.rtt);
+}
+function pump() {
+  const now = performance.now();
+  let room = ((now - line.last) / 1000) * (line.link.down / 8) + (line.rest ?? 0);
+  line.last = now;
+  while (room >= 1400 && line.open.length) {
+    const r = line.open.shift(), n = Math.min(1400, r.body.length - r.at);
+    r.res.write(r.body.subarray(r.at, r.at + n)); r.at += n; room -= n;
+    if (r.at < r.body.length) line.open.push(r); else r.res.end();
+  }
+  line.rest = line.open.length ? room : 0;
+  if (!line.open.length) { clearInterval(line.timer); line.timer = null; line.last = null; }
+}
 function serve() {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url.split('?')[0]);
@@ -69,7 +88,8 @@ function serve() {
     let body = packed.get(file);
     if (!body) packed.set(file, (body = zlib.gzipSync(fs.readFileSync(file), { level: 6 })));
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'content-encoding': 'gzip', 'content-length': body.length, 'cache-control': 'max-age=3600' });
-    res.end(body);
+    line.files.push([url, body.length]);
+    send(res, body);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
 }
@@ -98,9 +118,9 @@ async function oneLoad(browser, base, link, profile) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  page.on('console', (m) => { if (/warning|error/.test(m.type()) && !/GPU stall/.test(m.text())) console.log('[console]', m.text()); });
   const cdp = await context.newCDPSession(page);
-  await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: link.rtt, downloadThroughput: link.down / 8, uploadThroughput: link.up / 8 });
+  line.link = link; line.files = [];
   if (link.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: link.cpu });
   if (!flag('draw')) await page.addInitScript(NO_DRAW);
   await page.addInitScript(() => {
@@ -134,7 +154,8 @@ async function oneLoad(browser, base, link, profile) {
     long: window.__long,
   }));
   await context.close();
-  return { ...r, profile: walkProfile };
+  line.link = null;
+  return { ...r, profile: walkProfile, sent: line.files };
 }
 
 function selfTimes(profile, top = 45) {
@@ -158,7 +179,7 @@ async function load(browser, base) {
     console.log('  stage                 ended at    took');
     let last = 0;
     for (const [m, t] of r.marks) { console.log(`  ${pad(m, 20)} ${num(t)}${num(t - last)}`); last = t; }
-    console.log(`  files begun before walking: ${kb(before.filter((f) => f.end <= r.walk)).toFixed(0)} KB finished, ${kb(r.files).toFixed(0)} KB in all`);
+    console.log(`  files begun before walking: ${kb(before.filter((f) => f.end <= r.walk)).toFixed(0)} KB finished; sent in all, workers' files too: ${(r.sent.reduce((a, f) => a + f[1], 0) / 1024).toFixed(0)} KB`);
     for (const f of r.files) console.log(`    ${pad(f.name.split('?')[0], 52)} ${num(f.start)} -> ${num(f.end)}  ${num(f.bytes / 1024, 7)} KB`);
     const long = r.long.filter((l) => l[0] < r.walk);
     console.log(`  tasks over 50 ms before walking: ${long.length}, together ${Math.round(long.reduce((s, l) => s + l[1], 0))} ms, longest ${Math.round(Math.max(0, ...long.map((l) => l[1])))} ms; longest after: ${Math.round(Math.max(0, ...r.long.filter((l) => l[0] >= r.walk).map((l) => l[1])))} ms`);

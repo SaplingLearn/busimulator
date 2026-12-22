@@ -5,6 +5,8 @@ import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
 import { bindGlassSky } from './building-glass.js';
 import { loadGround } from './ground.js';
+import { bakedGround } from './world-pack.js';
+import { setMaxTextureSize } from './atlas.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
@@ -68,6 +70,7 @@ const params = new URLSearchParams(location.search);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
+setMaxTextureSize(renderer.capabilities.maxTextureSize);
 
 // ---- Quality ---------------------------------------------------------------------------------
 const store = {
@@ -154,7 +157,7 @@ const pause = whole ? () => Promise.resolve() : nextFrame;
 const later = { props: loadProps() };
 later.props.catch(() => {}); // reported where it is awaited
 const [buildings, ground, collision] = await Promise.all([
-  timed('buildings', loadBuildings()), timed('ground', loadGround({ omitRails: transitRailIds })), timed('collision', loadCollision()),
+  timed('buildings', loadBuildings()), timed('ground', loadGround({ omitRails: transitRailIds, baked: bakedGround() })), timed('collision', loadCollision()),
 ]);
 mark('world-files');
 const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground

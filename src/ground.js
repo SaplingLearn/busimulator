@@ -566,7 +566,7 @@ function buildTrees(data) {
   const farGeo = new THREE.OctahedronGeometry(FAR_CANOPY_SCALE, 0);
   // Trunks, canopies and far canopies of each cell are merged into one geometry each, with the
   // tree's colour in the vertices, and all go into one batch: one draw call for every tree.
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+  const material = treeMaterial();
 
   const cells = new Map(); // key -> { trunk: [], canopy: [] } of { m, c, form?, sy? }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), t = new THREE.Vector3();
@@ -576,7 +576,8 @@ function buildTrees(data) {
     const x = plan.x[i], z = plan.z[i];
     const key = cellKey(cellIndex(x), cellIndex(z));
     let cell = cells.get(key);
-    if (!cell) cells.set(key, (cell = { trunk: [], canopy: [] }));
+    if (!cell) cells.set(key, (cell = { trunk: [], canopy: [], trees: [] }));
+    cell.trees.push(i);
     const trunkH = plan.trunkH[i], radius = plan.radius[i], girth = plan.girth[i], sy = plan.sy[i];
     q.setFromAxisAngle(up, plan.yaw[i]);
     m.compose(t.set(x, 0, z), q, s.set(girth, trunkH + radius * Math.min(sy, 1.2) * 0.4, girth));
@@ -623,11 +624,24 @@ function buildTrees(data) {
   }
   const batch = new ChunkedBatch(parts, material, 'trees');
   batch.castShadow = true;
+  // for tools/bake_world.mjs: src/trees-merge.js makes the same vertices from this
+  const at = (g, k) => g.attributes[k].array;
+  batch.userData.recipe = {
+    cells: [...cells.keys()].sort((a, b) => a - b).map((k) => cells.get(k).trees), trunkColor: trunkColor.toArray(),
+    units: { trunk: at(trunkGeo, 'position'), trunkNormal: at(trunkGeo, 'normal'), canopy: at(canopyGeo, 'position'), canopyNormal: at(canopyGeo, 'normal'), far: at(farGeo, 'position'), farNormal: at(farGeo, 'normal') },
+  };
 
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const triangles = count * (tris(trunkGeo) + tris(canopyGeo));
   trunkGeo.dispose(); canopyGeo.dispose(); farGeo.dispose();
   return { batch, count, triangles, plan };
+}
+
+const treeMaterial = () => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+function thawTrees({ trees, plan }) {
+  const batch = ChunkedBatch.thaw(trees, treeMaterial());
+  batch.castShadow = true;
+  return { batch, count: plan.n, plan };
 }
 
 /**
@@ -639,18 +653,18 @@ function buildTrees(data) {
 export function buildGround(data, river = null, options = {}) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const O = GROUND_OPTIONS;
+  const O = GROUND_OPTIONS, baked = options.baked; // src/world-pack.js: worked out by tools/bake_world.mjs
 
-  const builder = buildFlat(data, river, options.omitRails?.(data) ?? null);
+  const builder = baked ? null : buildFlat(data, river, options.omitRails?.(data) ?? null);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !O.painterOrder });
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
-  const pieces = chunkFlat(builder, data.bounds);
-  const flat = new ChunkedBatch(pieces.map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell })), material, 'ground-flat');
+  const flat = baked ? ChunkedBatch.thaw(baked.flat, material)
+    : new ChunkedBatch(chunkFlat(builder, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell })), material, 'ground-flat');
   flat.painter = true; // culling.js calls orderBackToFront every frame
   flat.receiveShadow = true;
   group.add(flat);
   let drawCalls = 1;
-  let triangles = builder.idx.length / 3; // before clipping: what is drawn when nothing is culled
+  let triangles = baked ? baked.stats.triangles : builder.idx.length / 3; // before clipping: what is drawn when nothing is culled
 
   if (O.painterOrder) {
     // the flat mesh must be drawn before anything that should appear on top of it
@@ -668,14 +682,14 @@ export function buildGround(data, river = null, options = {}) {
     plate.matrixAutoUpdate = false;
     group.add(plate);
     drawCalls += 1;
-    triangles += 128;
+    if (!baked) triangles += 128;
   }
 
-  const trees = buildTrees(data);
+  const trees = baked ? thawTrees(baked) : buildTrees(data);
   if (trees.count > 0) {
     group.add(trees.batch);
     drawCalls += 1;
-    triangles += trees.triangles;
+    if (!baked) triangles += trees.triangles;
   }
 
   return {
@@ -704,6 +718,7 @@ export async function loadGround(options = {}) {
     }
     return res.json();
   };
-  const [data, river] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true)]);
-  return buildGround(data, river, options);
+  const [data, baked] = await Promise.all([getJson('data/ground.json'), options.baked]);
+  const river = baked ? null : await getJson('data/river.json', true);
+  return buildGround(data, river, { ...options, baked });
 }

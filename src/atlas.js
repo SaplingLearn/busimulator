@@ -24,6 +24,8 @@ export const ATLAS_BANDS = 62; // NBANDS in tools/make_building_models.py
 export const ANISOTROPY = 16; // three.js clamps this to what the device supports
 
 let deviceMax = 0;
+/** The renderer knows it already: asking takes a whole new WebGL context. */
+export function setMaxTextureSize(n) { deviceMax = n; }
 export function maxTextureSize() {
   if (deviceMax) return deviceMax;
   deviceMax = 4096;

@@ -31,6 +31,7 @@
 // survey says nothing about its planting, so none are added there.
 
 import * as THREE from 'three';
+import { TL_FORM, trees_landscape_canopyVertex } from './trees-merge.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
@@ -64,7 +65,7 @@ const COL = {
 };
 
 /** Tree forms (index into the canopy shapes). */
-export const TL_FORM = { round: 0, vase: 1, column: 2, small: 3 };
+export { TL_FORM } from './trees-merge.js';
 /** Tree pit types. */
 export const TL_PIT = { none: 0, grate: 1, open: 2, brick: 3, plain: 4 };
 
@@ -309,21 +310,7 @@ function segYaw(s) { return Math.atan2(s[2] - s[0], s[3] - s[1]); }
 // vertical scale of each form's canopy (the round one also gets the old per-tree squash)
 const FORM_SY = [1, 0.8, 1.7, 0.85];
 
-/** The unit canopy (radius 1, centred) bent into a form. Writes out.x/y/z (before radius). */
-export function trees_landscape_canopyVertex(form, x, y, z, sy, out) {
-  if (form === TL_FORM.vase) {
-    // narrow where the limbs leave the trunk, widest at the top: the elm / zelkova type
-    const s = 0.55 + 0.6 * (y + 1) / 2;
-    out.x = x * s; out.y = y * sy; out.z = z * s;
-  } else if (form === TL_FORM.column) {
-    out.x = x * 0.5; out.y = y * sy; out.z = z * 0.5;
-  } else if (form === TL_FORM.small) {
-    out.x = x * 1.05; out.y = y * sy; out.z = z * 1.05;
-  } else {
-    out.x = x; out.y = y * sy; out.z = z;
-  }
-  return out;
-}
+export { trees_landscape_canopyVertex };
 /** Height of the canopy centre above the ground. */
 export function trees_landscape_canopyY(plan, i) {
   return plan.trunkH[i] + plan.radius[i] * plan.sy[i] * 0.8;
