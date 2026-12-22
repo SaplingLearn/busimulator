@@ -163,6 +163,20 @@ export async function createSite() {
     }
   };
 
+  /** Points every `every` m along the middle of every traffic lane at street level: fn({ x, z, h, tx, tz, nx, nz,
+   *  s, i, lane }). t: the way cars go (an item's +x); n: to the right of it, towards the kerb (its +z). */
+  S.inLanes = (every, fn, from = every / 2) => {
+    const o = {};
+    for (const l of net.lanes) {
+      if (l.kind !== 'lane' || l.layer !== 0 || NO_KERB.has(l.cls)) continue;
+      for (let s = from, i = 0; s < l.length; s += every, i++) { net.sampleLane(l, s, o); const tx = -Math.sin(o.heading), tz = -Math.cos(o.heading); fn({ x: o.x, z: o.z, tx, tz, nx: -tz, nz: tx, h: facing(-tz, tx), s, i, lane: l }); }
+    }
+  };
+  const parkSegs = new Segs(16), po = {};
+  for (const p of net.parking ?? []) { const l = net.lanes[p.lane], pts = []; if (!l) continue; for (let s = p.s0; ; s = Math.min(p.s1, s + 4)) { net.sampleLane(l, s, po); pts.push(po.x + Math.cos(po.heading) * p.offset, po.z - Math.sin(po.heading) * p.offset); if (s >= p.s1) break; } parkSegs.line(pts, p.width / 2, p); }
+  /** Is (x, z) in a strip where the game parks cars? What lies there is mostly hidden. */
+  S.parked = (x, z, pad = 0) => !!parkSegs.hit(x, z, null, pad);
+
   // ---- what the game places --------------------------------------------------------------------------------
   /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */

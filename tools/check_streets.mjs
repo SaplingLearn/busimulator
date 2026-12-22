@@ -1,7 +1,7 @@
 // Checks every part of the street's close tier before anyone looks at a picture (docs/streets/KIT.md).
 //
 //   node tools/check_streets.mjs              all parts (npm run streets:check), a few seconds
-//   node tools/check_streets.mjs covers       only this one, among the claims of the others
+//   node tools/check_streets.mjs manholes       only this one, among the claims of the others
 //
 // FAIL: more triangles in a cell than the part's budget, or than the cell may hold; a corner that is no number;
 // a face without area; a piece in the paving that lies too high or too low; two level faces at one height that

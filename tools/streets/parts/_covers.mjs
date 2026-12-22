@@ -1,7 +1,8 @@
-// Round covers in the carriageway: a blank iron lid in its ring. THE EXAMPLE PART: copy it to start one.
+// Round covers in the carriageway: a blank iron lid in its ring. EXAMPLE of a part that
+// lies in the paving: copy it to start one. (Not baked: parts/manholes.mjs is the real thing.)
 import { lid } from '../kit.mjs';
 
-export const id = 'covers';
+export const id = '_covers';
 export const order = 30;          // who takes ground first: lower goes first
 export const budget = 500;        // triangles in any one cell, at most
 

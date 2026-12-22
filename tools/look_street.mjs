@@ -1,11 +1,11 @@
 // Look at one part alone: 0.5, 2, 10 and 50 m away, by day, at night, and at night under a lamp, on one
 // sheet, in a few seconds. No server and no build needed.
 //
-//   node tools/look_street.mjs covers                      the first item of the part -> tools/cache/look/covers.png
-//   node tools/look_street.mjs covers --item 12            another one
-//   node tools/look_street.mjs covers --at 323,10          the one nearest to world x, z
-//   node tools/look_street.mjs covers --turn 180           from the other side (degrees; 0: from the front)
-//   node tools/look_street.mjs covers --game               the same item in the real game too (about 40 s more)
+//   node tools/look_street.mjs manholes                      the first item of the part -> tools/cache/look/manholes.png
+//   node tools/look_street.mjs manholes --item 12            another one
+//   node tools/look_street.mjs manholes --at 323,10          the one nearest to world x, z
+//   node tools/look_street.mjs manholes --turn 180           from the other side (degrees; 0: from the front)
+//   node tools/look_street.mjs manholes --game               the same item in the real game too (about 40 s more)
 //   node tools/look_street.mjs --kit                       every shape of the kit -> docs/streets/kit.png
 //   --out FILE   --hours 13,21   --dist 0.5,2,10,50   --size 480x320
 //
