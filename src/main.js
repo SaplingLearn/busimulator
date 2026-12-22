@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
+import { bindGlassSky } from './building-glass.js';
 import { loadGround } from './ground.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
@@ -158,6 +159,7 @@ const ctx = {
 const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
+bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
 const culling = await createCulling(ctx);
 ctx.roadnet = await loadRoadnet(ctx);
 ctx.signals = createSignals(ctx);

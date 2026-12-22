@@ -4,13 +4,24 @@
 // (26 = 2 AM); the shader compares them with the clock, so windows come on through the evening and
 // go off through the night one by one, and the whole layer fades with clock.night.
 //
+// Close up a lit window is not a glowing sheet but the light of its lamps in the room behind the
+// pane: the same room, found by the same numbers, that the wall's own shader draws there unlit
+// (GLASS_GLSL in src/building-glass.js). The quad lies right on the wall, so sashes and mullions
+// modelled in front of it stand in front of the light; those only painted on the wall are left dark
+// by the surface shader's mask. From about 60 to 90 m it turns into the plain sheet of its colour
+// that a distant window looks like. Lamps, signs and facade washes always are plain.
+//
 // The quads are sorted by x in the file; each frame only the x-range the camera can see (within
 // T.drawDistance) is drawn, through the index draw range: no per-frame allocation.
 import * as THREE from 'three';
+import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
+import { GLASS_GLSL, GLASS_KEY, GLASS_ROW, glassRow, glassUniforms } from './building-glass.js';
+import { surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 
-/** Emissive colours of the generator's LIT_MATERIALS (sRGB), in its order: warm, soft, neutral, cool. */
-const LIT_COLORS = [0xecaa68, 0xf0cc96, 0xe8e4d2, 0xc8d6ec];
+/** Colours of the generator's lamp materials (LIT_MATERIALS there): warm, soft, neutral, cool. As bright
+ *  as its own, but paler: a room lit by them close up should be believable, not orange or blue. */
+const LIT_COLORS = [0xdab07e, 0xeacda7, 0xe8e4d2, 0xcfd6db];
 
 /** Ground-floor shopfronts close between these hours (12..36 h axis: 22:00 to 00:30) unless they are
  * one of the late ones (SHOP_LATE_SHARE): a shop storey in a housing block carries its flats' room
@@ -20,47 +31,85 @@ function shopHours(out, s) {
   if (out.off > SHOP_CLOSE[1] && hash01(s, 98) >= SHOP_LATE_SHARE) out.off = SHOP_CLOSE[0] + (SHOP_CLOSE[1] - SHOP_CLOSE[0]) * hash01(s, 99);
 }
 
-/** Parse lit-windows.bin (see write_lit_bin in tools/make_building_models.py). */
-export function decodeLitWindows(buf) {
-  const dv = new DataView(buf);
-  const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  if (magic !== 'LIT2') throw new Error('lit-windows.bin: bad magic (rebuild with make_building_models.py --lights)');
-  const n = dv.getUint32(4, true), minX = dv.getFloat32(8, true), minZ = dv.getFloat32(12, true);
-  const tl = dv.getUint32(16, true);
-  const refs = new TextDecoder().decode(new Uint8Array(buf, 20, tl)).trimEnd().split('\n');
-  let o = 20 + tl;
-  const u16 = () => { const a = new Uint16Array(buf, o, n); o += 2 * n; return a; };
-  const i16 = () => { const a = new Int16Array(buf, o, n); o += 2 * n; return a; };
-  const u8 = () => { const a = new Uint8Array(buf, o, n); o += n; return a; };
-  const x0 = u16(), z0 = u16(), y0 = u16();
-  const ux = i16(), uy = i16(), uz = i16(), vx = i16(), vy = i16(), vz = i16();
-  const bld = u16();
-  const on = u8(), off = u8(), mat = u8();
-  return { n, minX, minZ, refs, bld, x0, z0, y0, ux, uy, uz, vx, vy, vz, on, off, mat };
+/** Parse lit-windows.bin (see write_lit_bin in tools/make_building_models.py). Metres. */
+export async function decodeLitWindows(buf) {
+  let b = new Uint8Array(buf);
+  if (b[0] === 0x1f && b[1] === 0x8b) { // gzip-wrapped by the generator (a host may have inflated it already)
+    b = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  }
+  if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'LIT3') throw new Error('lit-windows.bin: bad magic (rebuild with make_building_models.py --lights)');
+  const dv = new DataView(b.buffer, b.byteOffset), n = dv.getUint32(4, true), jl = dv.getUint32(8, true);
+  const head = JSON.parse(new TextDecoder().decode(b.subarray(12, 12 + jl)));
+  const d = { n, refs: head.refs };
+  let o = 12 + jl;
+  for (const [name, size, signed] of head.columns) { // stored a byte plane at a time
+    const v = new Int32Array(n);
+    for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) v[i] |= b[o + k * n + i] << (8 * k);
+    if (signed && size < 4) for (let i = 0, sh = 32 - 8 * size; i < n; i++) v[i] = (v[i] << sh) >> sh;
+    d[name] = v;
+    o += size * n;
+  }
+  const scaled = (unit, ...names) => { for (const k of names) d[k] = Float64Array.from(d[k], (v) => v / unit); };
+  scaled(1000, 'x', 'y', 'z', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz', 'bay', 'above', 'storey');
+  scaled(4096, 'u');
+  return d;
 }
+const BAND_PLAIN = 254, BAND_LOOSE = 255; // LIT_PLAIN, LIT_LOOSE there: a window without paint, no window at all
 
 const VERT = /* glsl */ `
 attribute vec2 sched;          // on, off (tenths of an hour after 12:00, on the 12..36 h axis)
-attribute vec3 wcol;           // linear colour * brightness / 2
+attribute vec4 wcol;           // linear colour * brightness / 2, share of it seen from far away
+attribute vec4 cell;           // metres: along the wall from its start, above the storey's floor, width of a bay, height of the storey
+attribute vec4 pane;           // the pane in the same metres, where the wall has none painted
+attribute vec4 who;            // row of glassTable (255: no window), building number, direction of the wall (high, low byte)
 uniform float uT;              // time of day on the 12..36 h axis
 uniform float uFade;           // 0 by day .. 1 at night
 uniform float uIntensity;
 varying vec3 vColor;
+flat varying float vFar;
+varying vec2 vAt;
+varying vec3 vEye;             // from the eye to here
+flat varying vec4 vPane;
+flat varying vec4 vWho;        // row, building number, where bay 0 starts along the wall, height of the storey's floor
+flat varying vec4 vDim;        // width of a bay, height of the storey, direction of the wall (x, z)
 #include <fog_pars_vertex>
 void main() {
   float on = 12.0 + sched.x / 10.0;
   float off = 12.0 + sched.y / 10.0;
   float lit = smoothstep(on, on + 0.06, uT) * (1.0 - smoothstep(off - 0.06, off, uT));
   float k = lit * uFade * uIntensity * 2.0;
-  vColor = wcol * k;
+  vColor = wcol.rgb * k;
+  vFar = wcol.a;
+  float a = ((who.z * 256.0 + who.w) / 65536.0 - 0.5) * 6.283185307179586;
+  vDim = vec4(cell.zw, cos(a), -sin(a));
+  vAt = cell.xy;
+  vEye = position - cameraPosition;
+  vPane = pane;
+  vWho = vec4(who.x, who.y, dot(vDim.zw, position.xz) - cell.x, position.y - cell.y);
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  // a touch nearer the eye along its own ray, more of it far away where depth gets coarse: never
+  // fights with the wall it lies on, and does not move on the screen
+  float far = length(mvPosition.xyz);
+  mvPosition.xyz *= 1.0 - min(0.3, (0.003 + 1.5e-6 * far * far) / max(far, 0.1));
   gl_Position = k < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 
 const FRAG = /* glsl */ `
+precision highp int;
+uniform int surfLevel;
+uniform sampler2D surfMask;
 varying vec3 vColor;
+flat varying float vFar;
+varying vec2 vAt;
+varying vec3 vEye;
+flat varying vec4 vPane;
+flat varying vec4 vWho;
+flat varying vec4 vDim;
 #include <fog_pars_fragment>
+${GLASS_GLSL}
+${GLASS_KEY}
+#define map surfMask
 void main() {
   float f = 0.0;
   #ifdef USE_FOG
@@ -70,7 +119,38 @@ void main() {
       f = smoothstep(fogNear, fogFar, vFogDepth);
     #endif
   #endif
-  gl_FragColor = vec4(vColor * (1.0 - f), 1.0);
+  vec3 col = vColor * vFar;
+  vec2 atX = dFdx(vAt), atY = dFdy(vAt);
+  int glassLevel = glassForce < 0 ? surfLevel : glassForce;
+  float dist = length(vEye);
+  float near = glassLevel < 1 || vWho.x > 254.5 ? 0.0 : glassLevel > 1 ? 1.0 - smoothstep(60.0, 90.0, dist) : 1.0 - smoothstep(35.0, 50.0, dist);
+  if (near > 0.0) {
+    GlassAt a;
+    a.band = int(vWho.x + 0.5);
+    a.bay = vDim.x; a.storey = vDim.y; a.home = 1.0 - mod(vWho.y, 2.0);
+    float up = floor(vAt.y / a.storey); // a plate of light may cover several storeys
+    a.p = vec2(vAt.x, vAt.y - up * a.storey);
+    a.key = glassKey(vWho.z, vWho.w + up * a.storey, vWho.y);
+    vec3 T = vec3(vDim.z, 0.0, vDim.w), V = vEye / dist;
+    a.V = vec3(dot(V, T), V.y, -abs(dot(V, vec3(-T.z, 0.0, T.x))));
+    a.V.z = min(a.V.z, -0.004);
+    a.px = max(length(vec2(atX.x, atY.x)), length(vec2(atX.y, atY.y))) * 1.15;
+    float glass = 1.0;
+    if (a.band < ${ATLAS_BANDS}) { // painted sash bars and frames stay dark
+      vec2 vMapUv = vec2(a.p.x / a.bay, (float(a.band) + 1.0 - clamp(a.p.y / a.storey, 0.004, 0.996)) / ${ATLAS_BANDS.toFixed(1)});
+      vec2 uvX = vec2(atX.x / a.bay, -atX.y / a.storey / ${ATLAS_BANDS.toFixed(1)}), uvY = vec2(atY.x / a.bay, -atY.y / a.storey / ${ATLAS_BANDS.toFixed(1)});
+      ${atlasLookupGlsl(ATLAS_BANDS).replace('dFdx(atlasUv)', 'uvX').replace('dFdy(atlasUv)', 'uvY')}
+      glass = textureGrad(surfMask, atlasUv, atlasDx, atlasDy).r;
+    }
+    if (glass > 0.004) {
+      GlassPane w = glassFind(a, vPane);
+      vec3 room = glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
+      // the reveal catches a little of it
+      room = mix(room, vColor * 0.16 * (1.0 - 0.6 * w.deep), w.side);
+      col = mix(col, room * glass, near);
+    } else col *= 1.0 - near;
+  }
+  gl_FragColor = vec4(col * (1.0 - f), 1.0);
 }`;
 
 /**
@@ -88,15 +168,14 @@ void main() {
  *   lateShare, lateOff      this share stays on until lateOff
  *   zones: [ { x0, x1, z0, z1, y1?, share, color, gain } ]   world boxes with their own look (first match)
  *   crown: [depth m, hex, gain, off]   windows within depth of the building's top: all lit
- *   grow           enlarge each lit quad (softer, larger patches)
+ *   grow           brighter by the area of a quad this much larger each way (softer, larger patches from afar)
  *   leds, ledColors  share of coloured windows and their colours
  *   dim            share of windows that are only a soft glow
  *   shops: false   ground-floor shopfront panes follow this look too (default: the common shop look)
  *   zones may also give y0 and jitter; low may give a fourth value, its own colour
  */
 function applyLook(L, d, i, s, salt, top, r1, r2, rk, out, c, col3, shop, T) {
-  const x = d.minX + d.x0[i] / 20 + d.ux[i] / 200, z = d.minZ + d.z0[i] / 20 + d.uz[i] / 200;
-  const y = d.y0[i] / 500 + d.vy[i] / 200;
+  const x = d.x[i] + d.ux[i] / 2, z = d.z[i] + d.uz[i] / 2, y = d.y[i] + d.vy[i] / 2;
   if (shop && L.shops !== false) { // ground-floor shopfronts keep the common shopfront look
     out.keep = true; c.copy(col3(T.shopColor)); out.k = T.shopBoost; shopHours(out, s); return;
   }
@@ -222,12 +301,64 @@ export function washQuads(footprints, washes, toWorld, sources = {}) {
 }
 
 /**
- * @param buf    ArrayBuffer of lit-windows.bin
+ * How bright quad i is from far away, 0..1, against its colour: a quad that covers the whole sheet of
+ * glass (lit_rects() in the generator) shines like the smaller window rectangle registered in it.
+ */
+function litShare(d, i) {
+  const win = surfaceRects.windows[d.band[i]], glass = surfaceRects.glazing[d.band[i]];
+  if (!win?.length || !glass?.length) return 1;
+  const h = surfaceRects.cell[1], area = (rs) => rs.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0);
+  const box = (rs) => [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
+  const w = box(win), g = box(glass), top = (1 - (d.above[i] + d.vy[i]) / d.storey[i]) * h, foot = (1 - d.above[i] / d.storey[i]) * h;
+  const off = (r) => Math.abs(r[1] - top) + Math.abs(r[3] - foot);
+  if (off(g) > 0.4 * off(w)) return 1;
+  // a run of bays lit as one plate was one before, a single window was not
+  const run = Math.hypot(d.ux[i], d.uz[i]) > d.bay[i] * 1.02;
+  return Math.min(1, run ? (w[3] - w[1]) / (g[3] - g[1]) : area(win) / Math.max(1, area(glass.length > win.length ? [g] : glass)));
+}
+
+/**
+ * What the shader needs to find the room behind quad i: where it is on its storey (GLASS_GLSL's wall
+ * axes), or, on glass without paint, a storey made up round it.
+ */
+function placeOnWall(d, i, shop, cell, pane, who, qi) {
+  const band = d.band[i], o = qi * 16;
+  if (band === BAND_LOOSE) return;
+  const w = Math.hypot(d.ux[i], d.uz[i]), h = d.vy[i];
+  const nx = -d.uz[i] / w * Math.sign(h), nz = d.ux[i] / w * Math.sign(h);
+  let row = band, bay = d.bay[i], storey = d.storey[i], x0 = d.u[i] * bay, y0 = d.above[i];
+  if (band === BAND_PLAIN) {
+    // tall panes are doors and halls, low ones the light over a door, the rest windows
+    const tall = Math.abs(h) > 1.9, low = Math.abs(h) < 0.9;
+    row = shop && w > 1.8 ? GLASS_ROW.shop : tall || low ? GLASS_ROW.hall : GLASS_ROW.window;
+    bay = w / Math.max(1, Math.round(w / 3.4));
+    x0 = 0;
+    y0 = shop ? 0.4 : tall ? 0.1 : low ? 2.1 : 0.8;
+    storey = y0 + Math.abs(h) + 0.45;
+  }
+  const [number, turn] = wallNumbers(d.x[i] + d.ux[i] / 2, d.z[i] + d.uz[i] / 2, nx, nz);
+  const along = Math.sign(h) * w; // (a quad wound the other way up runs right to left)
+  for (let v = 0; v < 4; v++) {
+    const c = o + v * 4;
+    cell[c] = x0 + (v === 1 || v === 2 ? along : 0);
+    cell[c + 1] = y0 + (v > 1 ? h : 0);
+    cell[c + 2] = bay;
+    cell[c + 3] = storey;
+    pane[c] = Math.min(x0, x0 + along);
+    pane[c + 1] = Math.min(y0, y0 + h);
+    pane[c + 2] = Math.max(x0, x0 + along);
+    pane[c + 3] = Math.max(y0, y0 + h);
+    who[c] = row; who[c + 1] = number; who[c + 2] = turn >> 8; who[c + 3] = turn & 255;
+  }
+}
+
+/**
+ * @param buf    ArrayBuffer of lit-windows.bin; the buildings must be loaded (wallNumbers)
  * @param T      WINDOWS tunables (citylights.js)
  * @param extras facade wash quads (washQuads), merged in x order
  */
-export function buildWindows(buf, T, extras = []) {
-  const d = decodeLitWindows(buf);
+export async function buildWindows(buf, T, extras = []) {
+  const d = await decodeLitWindows(buf);
   const c = new THREE.Color();
   const palette = LIT_COLORS.map((h) => new THREE.Color(h));
   const leds = T.ledColors.map((h) => new THREE.Color(h));
@@ -239,27 +370,28 @@ export function buildWindows(buf, T, extras = []) {
   const lookOf = d.refs.map((r) => T.looks[r] ?? null);
   // every random choice is seeded from the quad itself (where it is) and its building's id, never
   // from its index in the file or the building table: adding windows anywhere (a new band, a new
-  // building) then leaves every other window's on/off, colour and brightness as they were
+  // building) then leaves every other window's on/off, colour and brightness as they were. Rounded to
+  // half a metre, so that moving a pane in or out of its reveal does not change them either
   const saltOf = d.refs.map((r) => { let h = 7919; for (let k = 0; k < r.length; k++) h = Math.imul(h ^ r.charCodeAt(k), 16777619); return h; });
-  const seedOf = (i) => Math.imul(d.x0[i], 73856093) ^ Math.imul(d.z0[i], 19349663) ^ Math.imul(d.y0[i], 83492791)
-    ^ Math.imul(d.ux[i] & 0xffff, 2246822519) ^ Math.imul(d.uz[i] & 0xffff, 3266489917);
+  const seedOf = (i) => Math.imul(Math.round((d.x[i] + d.ux[i] / 2) * 2), 73856093) ^ Math.imul(Math.round((d.z[i] + d.uz[i] / 2) * 2), 19349663)
+    ^ Math.imul(Math.round((d.y[i] + d.vy[i] / 2) * 2), 83492791) ^ Math.imul(Math.round(Math.hypot(d.ux[i], d.uz[i]) * 4), 2246822519);
   const topOf = new Float32Array(d.refs.length);
-  for (let i = 0; i < d.n; i++) topOf[d.bld[i]] = Math.max(topOf[d.bld[i]], d.y0[i] / 500 + d.vy[i] / 100);
+  for (let i = 0; i < d.n; i++) topOf[d.bld[i]] = Math.max(topOf[d.bld[i]], d.y[i] + d.vy[i]);
 
   // pass 1: decide every quad (kept or not, colour, brightness, times, scale)
   const out = { keep: false, k: 1, on: 0, off: 0, grow: 1 };
-  const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [];
+  const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [], shopArr = [];
   for (let i = 0; i < d.n; i++) {
     const m = d.mat[i];
-    const w = Math.hypot(d.ux[i], d.uz[i]) / 100, y0 = d.y0[i] / 500, h = Math.abs(d.vy[i]) / 100;
+    const w = Math.hypot(d.ux[i], d.uz[i]), y0 = d.y[i], h = Math.abs(d.vy[i]);
     const s = seedOf(i);
     const r1 = hash01(s, 92), r2 = hash01(s, 93), rk = hash01(s, 91);
     out.keep = false; out.grow = 1;
     out.on = 12 + d.on[i] / 10; out.off = 12 + d.off[i] / 10;
     if (out.on < T.lateOn) out.on = Math.min(T.lateOn, out.on + T.onSpread * hash01(s, 77));
     const L = lookOf[d.bld[i]];
-    // a ground-floor shopfront: a wide pane (or merged run) starting low
-    const shop = (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5 && w >= T.shopMinWidth;
+    // a ground-floor shopfront: painted as one, or a wide pane (or merged run) starting low
+    const shop = (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5 && (w >= T.shopMinWidth || glassRow(d.band[i]) === 'shop');
     if (L) {
       applyLook(L, d, i, s, saltOf[d.bld[i]], topOf[d.bld[i]], r1, r2, rk, out, c, col3, shop, T);
     } else {
@@ -267,16 +399,19 @@ export function buildWindows(buf, T, extras = []) {
       out.k = 0.62 + 0.38 * r2;
       if (shop) { c.copy(shopCol); out.k = T.shopBoost; shopHours(out, s); }
       else if (m === 0 || m === 1) { // homes: mostly white, some warm, a few LED colours, some dim
-        if (r1 < T.colourShare) { c.copy(leds[Math.floor(r2 * leds.length)]); out.k = 0.9; }
+        if (r1 < T.colourShare) { c.copy(leds[Math.floor(r2 * leds.length)]); out.k = 0.6; }
         else if (r1 < T.colourShare + T.dimShare) { c.copy(palette[1]); out.k = 0.28 + 0.12 * r2; }
         else if (r1 < 0.62) c.copy(r2 < 0.5 ? white : coolWhite);
         else c.copy(palette[m]);
       } else c.copy(palette[m]);
       if (m === 3 && !shop) out.k *= T.officeGain;
     }
+    // a house door and the light over it: one warm lamp in the hall
+    if (m === 0 && d.band[i] === BAND_PLAIN && !shop && (h > 1.9 || h < 0.9)) { c.copy(palette[1]); out.k = 0.45 + 0.15 * r2; }
     if (!out.keep) continue;
     keepIdx.push(i); kArr.push(out.k); onArr.push(out.on); offArr.push(out.off); growArr.push(out.grow);
     colArr.push(c.r, c.g, c.b);
+    shopArr.push(shop);
   }
 
   // the kept file quads are in x order; merge the wash quads in (an index >= nFile is a wash)
@@ -286,7 +421,7 @@ export function buildWindows(buf, T, extras = []) {
     const ex = extras.map((e, j) => j).sort((a, b) => extras[a].x0 - extras[b].x0);
     let a = 0, b = 0, o = 0;
     while (a < nFile || b < ex.length) {
-      const xa = a < nFile ? d.minX + d.x0[keepIdx[a]] / 20 : Infinity;
+      const xa = a < nFile ? d.x[keepIdx[a]] : Infinity;
       const xb = b < ex.length ? extras[ex[b]].x0 : Infinity;
       order[o++] = xa <= xb ? a++ : nFile + ex[b++];
     }
@@ -294,7 +429,8 @@ export function buildWindows(buf, T, extras = []) {
   const n = order.length;
   const pos = new Float32Array(n * 12);
   const sched = new Uint8Array(n * 8);
-  const col = new Uint8Array(n * 12);
+  const col = new Uint8Array(n * 16).fill(255);
+  const cell = new Float32Array(n * 16), pane = new Float32Array(n * 16), who = new Uint8Array(n * 16).fill(255);
   const index = new Uint32Array(n * 6);
   const qx = new Float32Array(n); // each quad's smallest x, for the draw range
   const onT = new Float32Array(n), offT = new Float32Array(n);
@@ -306,7 +442,7 @@ export function buildWindows(buf, T, extras = []) {
       const e = extras[order[qi] - nFile], p = qi * 12;
       for (let v = 0; v < 12; v++) {
         pos[p + v] = e.pos[v];
-        col[p + v] = Math.min(255, Math.round((e.col[v] / 2) * 255));
+        col[qi * 16 + Math.floor(v / 3) * 4 + (v % 3)] = Math.min(255, Math.round((e.col[v] / 2) * 255));
       }
       qx[qi] = e.x0;
       onT[qi] = 12; offT[qi] = 37.5;
@@ -314,25 +450,20 @@ export function buildWindows(buf, T, extras = []) {
       continue;
     }
     const fi = order[qi], i = keepIdx[fi];
-    let x = d.minX + d.x0[i] / 20, z = d.minZ + d.z0[i] / 20, y = d.y0[i] / 500;
-    let ux = d.ux[i] / 100, uy = d.uy[i] / 100, uz = d.uz[i] / 100;
-    let vx = d.vx[i] / 100, vy = d.vy[i] / 100, vz = d.vz[i] / 100;
-    const g = growArr[fi];
-    if (g !== 1) { // a larger, softer patch about the same centre
-      x -= (ux + vx) * (g - 1) / 2; y -= (uy + vy) * (g - 1) / 2; z -= (uz + vz) * (g - 1) / 2;
-      ux *= g; uy *= g; uz *= g; vx *= g; vy *= g; vz *= g;
-    }
+    const x = d.x[i], y = d.y[i], z = d.z[i], ux = d.ux[i], uy = d.uy[i], uz = d.uz[i], vx = d.vx[i], vy = d.vy[i], vz = d.vz[i];
+    placeOnWall(d, i, shopArr[fi], cell, pane, who, qi);
     const p = qi * 12;
     pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
     pos[p + 3] = x + ux; pos[p + 4] = y + uy; pos[p + 5] = z + uz;
     pos[p + 6] = x + ux + vx; pos[p + 7] = y + uy + vy; pos[p + 8] = z + uz + vz;
     pos[p + 9] = x + vx; pos[p + 10] = y + vy; pos[p + 11] = z + vz;
     qx[qi] = Math.min(x, x + ux, x + vx, x + ux + vx);
-    const k = kArr[fi], s = qi * 12;
+    const k = kArr[fi] * growArr[fi] ** 2, s = qi * 16, share = Math.round(litShare(d, i) * 255);
     for (let v = 0; v < 4; v++) {
-      col[s + v * 3] = Math.min(255, Math.round((colArr[fi * 3] * k / 2) * 255));
-      col[s + v * 3 + 1] = Math.min(255, Math.round((colArr[fi * 3 + 1] * k / 2) * 255));
-      col[s + v * 3 + 2] = Math.min(255, Math.round((colArr[fi * 3 + 2] * k / 2) * 255));
+      col[s + v * 4] = Math.min(255, Math.round((colArr[fi * 3] * k / 2) * 255));
+      col[s + v * 4 + 1] = Math.min(255, Math.round((colArr[fi * 3 + 1] * k / 2) * 255));
+      col[s + v * 4 + 2] = Math.min(255, Math.round((colArr[fi * 3 + 2] * k / 2) * 255));
+      col[s + v * 4 + 3] = share;
     }
     onT[qi] = onArr[fi]; offT[qi] = offArr[fi];
     for (let v = 0; v < 4; v++) {
@@ -347,7 +478,10 @@ export function buildWindows(buf, T, extras = []) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('sched', new THREE.BufferAttribute(sched, 2));
-  geometry.setAttribute('wcol', new THREE.BufferAttribute(col, 3, true));
+  geometry.setAttribute('wcol', new THREE.BufferAttribute(col, 4, true));
+  geometry.setAttribute('cell', new THREE.BufferAttribute(cell, 4));
+  geometry.setAttribute('pane', new THREE.BufferAttribute(pane, 4));
+  geometry.setAttribute('who', new THREE.BufferAttribute(who, 4));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
 
   const material = new THREE.ShaderMaterial({
@@ -357,6 +491,8 @@ export function buildWindows(buf, T, extras = []) {
       uT: { value: 12 }, uFade: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
+  for (const k of ['glassTable', 'glassForce']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
+  for (const k of ['surfLevel', 'surfMask']) material.uniforms[k] = surfaceUniforms[k];
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'citylights-windows';
   mesh.frustumCulled = false;

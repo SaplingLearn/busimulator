@@ -188,9 +188,10 @@ export function surfaceRectList() {
  * GLSL for the glass: assign before the first frame is drawn. `pars` goes before main(), `glass`
  * right after the wall has been shaded and before the lights, with the names listed at SURFACE
  * GLSL in scope; `after` once the lights are summed (reflectedLight, totalEmissiveRadiance).
- * `uniforms` are added to the program. `key` must change whenever the code does.
+ * `uniforms` are added to the program. `key` must change whenever the code does. `prepare(material)`
+ * is called for every patched material once the tables are there. src/building-glass.js fills these in.
  */
-export const surfaceHooks = { key: '', uniforms: {}, vertexPars: '', vertex: '', pars: '', glass: '', after: '' };
+export const surfaceHooks = { key: '', uniforms: {}, vertexPars: '', vertex: '', pars: '', glass: '', after: '', prepare: null };
 
 let ready = false;     // tables loaded
 let forced = null;     // ?surface=
@@ -210,7 +211,6 @@ export function setSurfaceQuality(preset) {
 export async function loadSurface() {
   const get = (url, as) => fetch(url).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
   const [bin, feet] = await Promise.all([get(TABLES_URL, 'arrayBuffer'), get(FOOTPRINTS_URL, 'json')]);
-  if (feet) buildingIndex = indexFootprints(feet);
   try {
     let bytes = new Uint8Array(bin ?? []);
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -220,6 +220,7 @@ export async function loadSurface() {
   } catch (err) {
     console.warn('[surface] facade-surface.bin unreadable, walls stay plain:', err);
   }
+  if (feet) buildingIndex = indexFootprints(feet); // (after the tables: they say which are homes)
 }
 
 const LEDGE_ROWS = 20; // rows of a band's 64 over which the mask's alpha falls from 1 to 0 below a sill
@@ -233,6 +234,7 @@ export function setSurfaceTables(bytes) {
   const { width: w, height: h, cell } = head;
   const cls = bytes.subarray(8 + jl, 8 + jl + w * h);
   if (cls.length !== w * h) throw new Error('short class image');
+  homes = new Set(head.homes);
   Object.assign(surfaceRects, { cell, windows: head.windows, openings: head.openings, glazing: head.glazing, ledges: head.ledges });
 
   // class image -> coverage per class, so it can be filtered and mipmapped like a colour
@@ -339,7 +341,7 @@ function makeNoise(n = 512) {
 }
 
 // ---- which building, and which way its walls run ------------------------------------------------
-let buildingIndex = null;
+let buildingIndex = null, homes = new Set();
 
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
@@ -359,7 +361,8 @@ function indexFootprints(feet) {
       });
     }
     axis.push(ang);
-    seed.push(1 + ((hash ^ (hash >>> 13)) >>> 0) % 255);
+    // 1..255, even where people live: the glass shader puts homes behind those windows, not offices
+    seed.push(((hash ^ (hash >>> 13)) >>> 0) % 127 * 2 + (homes.has(f.osm) ? 2 : 1));
   });
   x0 = Math.floor(x0) - 4; z0 = Math.floor(z0) - 4;
   const w = Math.ceil(x1) + 4 - x0, h = Math.ceil(z1) + 4 - z0;
@@ -415,10 +418,22 @@ function wallAngle(b, a) {
   return v;
 }
 
+/**
+ * The building number and the wall's direction as the vertex attribute has them, for whatever is
+ * drawn on a wall by another mesh (the lit windows). x, z: a point on it; nx, nz: out of it.
+ * @returns {[number, number]}  building 1..255, direction in 1/65536 turns
+ */
+export function wallNumbers(x, z, nx, nz) {
+  const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1;
+  return [b >= 0 ? buildingIndex.seed[b] : 1, turns(wallAngle(b, Math.atan2(nx, nz)))];
+}
+const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
+
 const DIM = 65535 / 128; // wallDim: metres, 0..128
 /**
  * Add the surface attributes to a merged geometry (flat faces with vertices of their own):
- *   surf     Uint8 x 4    kind id (plain) or atlas band (textured); a number 1..255 per building;
+ *   surf     Uint8 x 4    kind id (plain) or atlas band (textured); a number 1..255 per building, even
+ *                         for homes;
  *                         the wall's direction in 1/65536 turns, high byte then low byte
  *   wallDim  Uint16 x 4   textured only, normalised, times 128 m: width of a bay (one u), height of
  *                         a storey (one band), and the height where this wall starts and ends
@@ -455,7 +470,7 @@ export function addSurfaceAttributes(geometry, ranges) {
     const bi = buildingIndex ? buildingIndex.at(cx - nx * 0.3, cz - nz * 0.3) : -1;
     const flat = nx * nx + nz * nz < 0.02;
     const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : wallAngle(bi, Math.atan2(nx, nz));
-    const q = Math.round((ang / (2 * Math.PI) + 0.5) * 65536) & 65535;
+    const q = turns(ang);
     const seed = bi >= 0 ? buildingIndex.seed[bi] : 1;
     const band = uv ? Math.max(0, Math.min(ATLAS_BANDS - 1, Math.floor(uv[a * 2 + 1] * ATLAS_BANDS))) : 0;
     for (let i = t; i < t + 3; i++) {
@@ -815,6 +830,7 @@ export function patchSurfaceMaterial(material) {
     if (material.map) patchAtlasMaterial(material);
     return;
   }
+  surfaceHooks.prepare?.(material);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surfaceUniforms, surfaceHooks.uniforms);
     const put = (src, at, add, before = false) => {
