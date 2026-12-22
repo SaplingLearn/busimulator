@@ -63,6 +63,7 @@ export const SITES = [
 
 // ---- geometry --------------------------------------------------------------------------------
 const D2R = Math.PI / 180;
+const hyp = (a, b, c = 0) => Math.sqrt(a * a + b * b + c * c); // Math.hypot is slow
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -121,11 +122,11 @@ const SPECIES = [
 
 /** The neck's centre line: Bezier from the base to the top; the same as neckAt() in the shader. */
 function neckRest(sp, w, out) {
-  const [f0, y0, a0] = sp.base, [f3, y3, a3] = sp.top, L = Math.hypot(f3 - f0, y3 - y0) * 0.36;
+  const [f0, y0, a0] = sp.base, [f3, y3, a3] = sp.top, L = hyp(f3 - f0, y3 - y0) * 0.36;
   const f1 = f0 + Math.cos(a0 * D2R) * L, y1 = y0 + Math.sin(a0 * D2R) * L, f2 = f3 - Math.cos(a3 * D2R) * L, y2 = y3 - Math.sin(a3 * D2R) * L;
   const u = 1 - w, b0 = u * u * u, b1 = 3 * u * u * w, b2 = 3 * u * w * w, b3 = w * w * w;
   const df = u * u * (f1 - f0) + 2 * u * w * (f2 - f1) + w * w * (f3 - f2), dy = u * u * (y1 - y0) + 2 * u * w * (y2 - y1) + w * w * (y3 - y2);
-  const l = Math.hypot(df, dy);
+  const l = hyp(df, dy);
   out.f = b0 * f0 + b1 * f1 + b2 * f2 + b3 * f3; out.y = b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3; out.cf = df / l; out.cy = dy / l;
   return out;
 }
@@ -325,7 +326,7 @@ function buildAnimal(si, lod) {
     const [tl, tw, ts] = [sp.toe[0] * (pair ? 0.45 : 1), sp.toe[1], sp.toe[2]];
     const fan = sp.four ? [[0, 1]] : lod === 2 ? [[0, 1]] : [[-1, 0.86], [0, 1], [1, 0.86], [0, -0.45]];
     const toe = (dx, len) => {
-      const L = Math.hypot(dx * ts, len * tl), tx = dx * ts, tf = len * tl, px = (tf / L) * tw, pf = (-tx / L) * tw, b2 = P.length / 3;
+      const L = hyp(dx * ts, len * tl), tx = dx * ts, tf = len * tl, px = (tf / L) * tw, pf = (-tx / L) * tw, b2 = P.length / 3;
       const up = [0, 1, 0], S = side * (pair ? 2 : 1), back = sp.four ? -0.35 : 0;
       for (const [p, nn] of [[[0, tw * 1.5, back * tf], up], [[px, 0, pf + back * tf], [px / tw, 0.4, pf / tw]], [[-px, 0, -pf + back * tf], [-px / tw, 0.4, -pf / tw]], [[tx, tw * 0.2, tf * (1 + back)], up]]) vert(p, nn, [0, 0, 0], Z3, PART.foot, sp.four ? MAT.plume : MAT.skin, S, 3, 1);
       tris.push([b2, b2 + 3, b2 + 1], [b2, b2 + 2, b2 + 3]);
@@ -382,7 +383,7 @@ const hipsTable = () => table('HIPS', 'vec4', SPECIES.map((s) => [s.hips[0], s.h
 // the body as an ellipsoid, for the shadow: centre f, y, half length, half width
 const shadeTable = () => table('SHB', 'vec4', SPECIES.map((s) => { const a = s.body[0], b = s.base, m = s.body[s.body.length - 2]; return [(a[0] * 0.75 + b[0]) / 2, m[1], (b[0] - a[0]) * 0.56, m[3]]; }));
 function rigTables() {
-  const S = SPECIES, neckLen = (s) => Math.hypot(s.top[0] - s.base[0], s.top[1] - s.base[1]);
+  const S = SPECIES, neckLen = (s) => hyp(s.top[0] - s.base[0], s.top[1] - s.base[1]);
   return [
     table('NECK0', 'vec4', S.map((s) => [s.base[0], s.base[1], s.base[2] * D2R, neckLen(s)])),
     table('NECK1', 'vec4', S.map((s) => [s.top[0], s.top[1], s.top[2] * D2R, 0])),
@@ -833,7 +834,7 @@ function inRing(r, x, z) {
   return c;
 }
 const inPoly = (p, x, z) => { if (!inRing(p[0], x, z)) return false; for (let h = 1; h < p.length; h++) if (inRing(p[h], x, z)) return false; return true; };
-const segDist = (s, x, z) => { const ex = s[2] - s[0], ez = s[3] - s[1], L = ex * ex + ez * ez, t = L ? clamp(((x - s[0]) * ex + (z - s[1]) * ez) / L, 0, 1) : 0; return Math.hypot(s[0] + ex * t - x, s[1] + ez * t - z); };
+const segDist = (s, x, z) => { const ex = s[2] - s[0], ez = s[3] - s[1], L = ex * ex + ez * ez, t = L ? clamp(((x - s[0]) * ex + (z - s[1]) * ez) / L, 0, 1) : 0; return hyp(s[0] + ex * t - x, s[1] + ez * t - z); };
 const segSide = (s, x, z) => (s[2] - s[0]) * (z - s[1]) - (s[3] - s[1]) * (x - s[0]); // > 0: right of the direction
 
 /** What the ground is round (cx, cz), from the map: (x, z) -> GROUND. Only for load time. */
@@ -876,14 +877,14 @@ function buildPatch(sp, x, z, R, env) {
   const cell = R > 11 ? 0.8 : 0.5, n = Math.ceil((2 * R) / cell), x0 = x - (n * cell) / 2, z0 = z - (n * cell) / 2;
   const at = groundAround(data, x, z, R + 1), water = sp.water, okKind = sp.ground, r = sp.room;
   const cells = new Uint8Array(n * n), rough = new Uint8Array(n * n);
-  const tr = trees.filter((t) => Math.hypot(t.x - x, t.z - z) < R + 2), av = avoid.filter((a) => Math.hypot(a.x - x, a.z - z) < R + 3);
+  const tr = trees.filter((t) => hyp(t.x - x, t.z - z) < R + 2), av = avoid.filter((a) => hyp(a.x - x, a.z - z) < R + 3);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const px = x0 + (i + 0.5) * cell, pz = z0 + (j + 0.5) * cell;
-    if (Math.hypot(px - x, pz - z) > R) continue;
+    if (hyp(px - x, pz - z) > R) continue;
     if (!okKind.includes(at(px, pz))) continue;
     if (water) { if (at(px + 2, pz) !== GROUND.water || at(px - 2, pz) !== GROUND.water || at(px, pz + 2) !== GROUND.water || at(px, pz - 2) !== GROUND.water) continue; }
     else {
-      if (tr.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + r) || av.some((a) => Math.hypot(a.x - px, a.z - pz) < a.r + r)) continue;
+      if (tr.some((t) => hyp(t.x - px, t.z - pz) < t.r + r) || av.some((a) => hyp(a.x - px, a.z - pz) < a.r + r)) continue;
       if (collision && !collision.isFree(px, pz, r + 0.1 + (sp.bank ? SHORE_GAP : 0))) continue;
       if (env.raised && env.raised(px, pz) !== 0) continue;
     }
@@ -891,7 +892,7 @@ function buildPatch(sp, x, z, R, env) {
   }
   // the connected part nearest the middle
   let seed = -1, best = 1e9;
-  for (let c = 0; c < n * n; c++) if (rough[c]) { const d = Math.hypot((c % n) - n / 2, Math.floor(c / n) - n / 2); if (d < best) { best = d; seed = c; } }
+  for (let c = 0; c < n * n; c++) if (rough[c]) { const d = hyp((c % n) - n / 2, Math.floor(c / n) - n / 2); if (d < best) { best = d; seed = c; } }
   const list = [];
   if (seed >= 0) {
     const todo = [seed]; cells[seed] = 1;
@@ -946,7 +947,7 @@ export function createBirds(ctx, extra = {}) {
   const avoid = [];
   if (places) {
     for (const [k, r] of [['racks', 0.6], ['benches', 0.55], ['docks', 0.8], ['stations', 0.5]]) for (const p of places[k] ?? []) avoid.push({ x: p.x, z: p.z, r });
-    for (const p of places.planters ?? []) avoid.push({ x: p.x, z: p.z, r: Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2 });
+    for (const p of places.planters ?? []) avoid.push({ x: p.x, z: p.z, r: hyp(p.w ?? 1.4, p.l ?? 3) / 2 });
   }
   const env = { data, collision, trees, avoid, raised: places?.groundY ? (x, z) => places.groundY(x, z) : null };
   const sites = [];
@@ -962,7 +963,7 @@ export function createBirds(ctx, extra = {}) {
       if (way.fly && !site.swim) for (let a = 0; a < 25; a++) {
         const q = a ? (a - 1) / 8 * TAU : 0, d = a ? 4 * (1 + Math.floor((a - 1) / 8)) : 0, px = x + Math.cos(q) * d, pz = z + Math.sin(q) * d;
         let c = collision?.clearance ? Math.min(14, collision.clearance(px, pz, 3, 9, 14)) : 14;
-        for (const t of trees) { const e = Math.hypot(t.x - px, t.z - pz) - 2; if (e < c) c = e; }
+        for (const t of trees) { const e = hyp(t.x - px, t.z - pz) - 2; if (e < c) c = e; }
         c -= d * 0.15;
         if (c > best) { best = c; site.ax = px; site.az = pz; site.ar = clamp(c - 1.5, 2.5, 8); }
       }
@@ -983,7 +984,7 @@ export function createBirds(ctx, extra = {}) {
     for (let k = 0; k < (away ? 10 : 14); k++) {
       const c = p.list[Math.floor(rnd() * p.list.length)], i = c % p.n, j = (c - i) / p.n;
       const cx = p.x0 + (i + 0.2 + 0.6 * rnd()) * p.cell, cz = p.z0 + (j + 0.2 + 0.6 * rnd()) * p.cell;
-      const d = Math.hypot(cx - x, cz - z);
+      const d = hyp(cx - x, cz - z);
       const v = away ? d : -Math.max(0, d - spread) - rnd() * 0.3;
       if (v > best) { best = v; pick.x = cx; pick.z = cz; if (!away && d < spread) return; }
     }
@@ -1003,7 +1004,7 @@ export function createBirds(ctx, extra = {}) {
         pickCell(s, s.fx, s.fz, s.way.spread * (0.6 + q * 0.12), false);
         px[i] = pick.x; pz[i] = pick.z;
         let clear = true;
-        for (let j = s.first; j < i; j++) if (Math.hypot(px[j] - px[i], pz[j] - pz[i]) < s.way.apart * 1.5) clear = false;
+        for (let j = s.first; j < i; j++) if (hyp(px[j] - px[i], pz[j] - pz[i]) < s.way.apart * 1.5) clear = false;
         if (clear) break;
       }
       choose(i, s, true);
@@ -1051,11 +1052,11 @@ export function createBirds(ctx, extra = {}) {
   function worry(s, x, z) {
     const o = ctx.obstacles; threat.level = 0; threat.gap = 1e9;
     for (let k = 0; k < s.near; k++) {
-      const i = nearIx[k], kind = o.kind[i], v = Math.hypot(o.vx[i], o.vz[i]);
+      const i = nearIx[k], kind = o.kind[i], v = hyp(o.vx[i], o.vz[i]);
       const dx = x - o.x[i], dz = z - o.z[i];
       let gap;
-      if (o.box[i]) { const h = o.heading[i], sn = Math.sin(h), cs = Math.cos(h); gap = Math.hypot(Math.max(0, Math.abs(-dx * sn - dz * cs) - o.hl[i]), Math.max(0, Math.abs(dx * cs - dz * sn) - o.hw[i])); }
-      else gap = Math.hypot(dx, dz) - o.r[i];
+      if (o.box[i]) { const h = o.heading[i], sn = Math.sin(h), cs = Math.cos(h); gap = hyp(Math.max(0, Math.abs(-dx * sn - dz * cs) - o.hl[i]), Math.max(0, Math.abs(dx * cs - dz * sn) - o.hw[i])); }
+      else gap = hyp(dx, dz) - o.r[i];
       let fly, wary;
       const scare = s.way.scare;
       if (kind === KIND.player) { fly = scare; wary = scare * 1.9; }
@@ -1064,7 +1065,7 @@ export function createBirds(ctx, extra = {}) {
       else { if (v < 0.8) continue; fly = 0.55 * scare; wary = 0.8 * scare; }      // cars keep to their lane, a step away
       if (gap < wary) {
         const level = gap < fly ? 2 : 1;
-        if (level > threat.level || (level === threat.level && gap < threat.gap)) { const d = Math.hypot(dx, dz) || 1; threat.level = level; threat.gap = gap; threat.dx = dx / d; threat.dz = dz / d; }
+        if (level > threat.level || (level === threat.level && gap < threat.gap)) { const d = hyp(dx, dz) || 1; threat.level = level; threat.gap = gap; threat.dx = dx / d; threat.dz = dz / d; }
       }
     }
     return threat.level;
@@ -1105,7 +1106,7 @@ export function createBirds(ctx, extra = {}) {
     let wx, wy, wz, acc = 13;
     if (state[i] === S.fly) {
       const dx = px[i] - s.ax, dz = pz[i] - s.az, a = Math.atan2(dz, dx) + 0.75 * ((s.first & 1) ? 1 : -1), r = s.ar + spare[i] * 0.6;
-      const gx = s.ax + Math.cos(a) * r - px[i], gz = s.az + Math.sin(a) * r - pz[i], g = Math.hypot(gx, gz) || 1;
+      const gx = s.ax + Math.cos(a) * r - px[i], gz = s.az + Math.sin(a) * r - pz[i], g = hyp(gx, gz) || 1;
       const v = W.fly * (0.75 + 0.05 * r / 2);
       wx = (gx / g) * v; wz = (gz / g) * v; wy = clamp((groundY(px[i], pz[i]) + W.climb + spare[i] - py[i]) * 1.6, -2, 3.4);
       if (age[i] > left[i]) {
@@ -1114,7 +1115,7 @@ export function createBirds(ctx, extra = {}) {
         else { left[i] = age[i] + 1.2; pickCell(s, px[i], pz[i], 0, true); tx[i] = pick.x; tz[i] = pick.z; }
       }
     } else {
-      const dx = tx[i] - px[i], dz = tz[i] - pz[i], d = Math.hypot(dx, dz) || 1e-3, gy = groundY(tx[i], tz[i]), v = Math.min(W.fly * 0.85, 0.35 + d * 1.5);
+      const dx = tx[i] - px[i], dz = tz[i] - pz[i], d = hyp(dx, dz) || 1e-3, gy = groundY(tx[i], tz[i]), v = Math.min(W.fly * 0.85, 0.35 + d * 1.5);
       wx = (dx / d) * v; wz = (dz / d) * v; wy = clamp((gy + Math.min(W.climb, d * 0.42 + 0.02 * d * d) - py[i]) * 3, -3, 1.5); acc = 17;
       if (d > 1.5 && worry(s, tx[i], tz[i]) === 2) { state[i] = S.fly; left[i] = age[i] + 1.5; }
       if (d < 0.16 && py[i] - gy < 0.10) {
@@ -1122,14 +1123,14 @@ export function createBirds(ctx, extra = {}) {
         py[i] = gy; vx[i] = vy[i] = vz[i] = 0; sp[i] = 0; return;
       }
     }
-    let ax = wx - vx[i], ay = wy - vy[i], az = wz - vz[i]; const al = Math.hypot(ax, ay, az), k = al * 4 > acc ? acc / (al || 1) : 4;
+    let ax = wx - vx[i], ay = wy - vy[i], az = wz - vz[i]; const al = hyp(ax, ay, az), k = al * 4 > acc ? acc / (al || 1) : 4;
     vx[i] += ax * k * dt; vy[i] += ay * k * dt; vz[i] += az * k * dt;
     const nx = px[i] + vx[i] * dt, nz = pz[i] + vz[i] * dt;
     if (collision?.pointInSolid && collision.pointInSolid(nx + vx[i] * 0.12, py[i], nz + vz[i] * 0.12)) { // a wall: back to the open
-      const bx = s.ax - px[i], bz = s.az - pz[i], b = Math.hypot(bx, bz) || 1; vx[i] = (bx / b) * 4; vz[i] = (bz / b) * 4;
+      const bx = s.ax - px[i], bz = s.az - pz[i], b = hyp(bx, bz) || 1; vx[i] = (bx / b) * 4; vz[i] = (bz / b) * 4;
     } else { px[i] = nx; pz[i] = nz; }
     py[i] = Math.max(groundY(px[i], pz[i]) + (state[i] === S.fly ? 0.02 : 0), py[i] + vy[i] * dt);
-    const h = Math.hypot(vx[i], vz[i]) > 0.4 ? Math.atan2(-vx[i], -vz[i]) : hd[i], turn = wrap(h - hd[i]), rate = clamp(turn * 9, -9, 9);
+    const h = hyp(vx[i], vz[i]) > 0.4 ? Math.atan2(-vx[i], -vz[i]) : hd[i], turn = wrap(h - hd[i]), rate = clamp(turn * 9, -9, 9);
     hd[i] = wrap(hd[i] + rate * dt);
     roll[i] += (clamp(rate * 0.28, -0.9, 0.9) - roll[i]) * Math.min(1, dt * 7);
     beat[i] += dt * (state[i] === S.land || age[i] < 1 ? W.beat[0] : W.beat[1]);
@@ -1162,7 +1163,7 @@ export function createBirds(ctx, extra = {}) {
     let want = 0;
     const st = state[i];
     if (st === S.walk || (kind === GOOSE && st === S.peck)) {
-      let dx = tx[i] - px[i], dz = tz[i] - pz[i]; const d = Math.hypot(dx, dz);
+      let dx = tx[i] - px[i], dz = tz[i] - pz[i]; const d = hyp(dx, dz);
       if (st === S.peck) { dx = -Math.sin(hd[i]); dz = -Math.cos(hd[i]); want = Math.sin(age[i] * 0.9 + rand[i] * 9) > 0.2 ? 0.09 : 0; age[i] += dt; }
       else if (d < 0.08 + 0.1 * speedWant[i]) { left[i] = 0; if (kind === SQUIRREL && spare[i] === 1) { startClimb(i, s); return; } } else want = Math.min(speedWant[i], 0.1 + d * 3);
       const turn = wrap(Math.atan2(-dx, -dz) - hd[i]), rate = (kind === GOOSE ? 1.6 : kind === SQUIRREL ? 9 : kind === SPARROW ? 12 : 4) * (s.swim ? 0.5 : 1);
@@ -1197,9 +1198,9 @@ export function createBirds(ctx, extra = {}) {
   // ---- squirrels and their trees ----
   function toTree(i, s) {
     let best = 1e9, at = -1; const T = s.p.trees;
-    for (let k = 0; k < T.length; k++) { const dx = T[k].x - px[i], dz = T[k].z - pz[i], d = Math.hypot(dx, dz), v = d - 0.8 * ((dx * threat.dx + dz * threat.dz) / (d || 1)) * Math.min(d, 6); if (v < best) { best = v; at = k; } }
+    for (let k = 0; k < T.length; k++) { const dx = T[k].x - px[i], dz = T[k].z - pz[i], d = hyp(dx, dz), v = d - 0.8 * ((dx * threat.dx + dz * threat.dz) / (d || 1)) * Math.min(d, 6); if (v < best) { best = v; at = k; } }
     if (at < 0) { fleeTo(i, s, 6); speedWant[i] = 3; spare[i] = 0; return; }
-    const t = T[at], dx = px[i] - t.x, dz = pz[i] - t.z, d = Math.hypot(dx, dz) || 1;
+    const t = T[at], dx = px[i] - t.x, dz = pz[i] - t.z, d = hyp(dx, dz) || 1;
     tree[i] = at; walkTo(i, s, t.x + (dx / d) * (t.r + 0.10), t.z + (dz / d) * (t.r + 0.10)); speedWant[i] = 3.4; spare[i] = 1;
   }
   function startClimb(i, s) {
@@ -1235,7 +1236,7 @@ export function createBirds(ctx, extra = {}) {
     const mv = clamp(sp[i] / (W.walk[0] * 0.6), 0, 1);
 
     if (air) {
-      const v = Math.hypot(vx[i], vz[i]), b = beat[i] - Math.floor(beat[i]);
+      const v = hyp(vx[i], vz[i]), b = beat[i] - Math.floor(beat[i]);
       mixPose(W.up, W.up, 0);
       // stretched out level, legs under the tail
       const gull = kind === GULL;
@@ -1337,7 +1338,7 @@ export function createBirds(ctx, extra = {}) {
     let n = 0; running = 0;
     for (let q = 0; q < sites.length; q++) {
       const s = sites[q], far = s.soar ? BIRDS.gullFar : BIRDS.far[s.kind], reach = s.R + (s.soar ? 25 : 12);
-      const dF = Math.hypot(s.x - fx, s.z - fz), dC = Math.hypot(s.x - cam.x, s.z - cam.z);
+      const dF = hyp(s.x - fx, s.z - fz), dC = hyp(s.x - cam.x, s.z - cam.z);
       if (dF > s.R + (s.soar ? BIRDS.gullFar : BIRDS.active) && dC > far + reach) continue;
       running++;
       if (!s.soar) {
@@ -1355,7 +1356,7 @@ export function createBirds(ctx, extra = {}) {
         if (st === S.soar) soar(i, s, time);
         else if (dt > 0) { if (st === S.fly || st === S.land) fly(i, s, dt); else ground(i, s, dt); }
         if (!see) continue;
-        const d = Math.hypot(px[i] - cam.x, py[i] - cam.y, pz[i] - cam.z), r = SPECIES[s.kind].wing ? (state[i] === S.fly || state[i] === S.land || s.soar ? 0.9 : 0.5) : 0.3;
+        const d = hyp(px[i] - cam.x, py[i] - cam.y, pz[i] - cam.z), r = SPECIES[s.kind].wing ? (state[i] === S.fly || state[i] === S.land || s.soar ? 0.9 : 0.5) : 0.3;
         if (d > far || (cull && !(s.soar ? cull.sphereVisible(px[i], py[i], pz[i], r, far) : c.frustum.intersectsSphere(setBall(px[i], py[i] + 0.2, pz[i], r))))) continue;
         seen[i] = 1;
         if (n < N) { cand[n] = i; candD[n] = d / BIRDS.lodSize[s.kind]; n++; }
