@@ -175,7 +175,7 @@ export async function createMarkings(ctx) {
   // (worked out in the bake: src/road-paint.js)
   for (const [k, pts] of net.paint.lines) {
     const p = PAINT_LINES[k], c = col[p.color];
-    if (p.dash) L.dashes(pts, p.w / 2, Y, worn(c, pts[0], pts[1]), p.dash[0], p.dash[1], 0.5);
+    if (p.dash) for (const at of p.double ? [-(p.double + p.w) / 2, (p.double + p.w) / 2] : [0]) L.dashes(at ? offsetPolyline(pts, at) : pts, p.w / 2, Y, worn(c, pts[0], pts[1]), p.dash[0], p.dash[1], 0.5);
     else for (const at of p.double ? [-(p.double + p.w) / 2, (p.double + p.w) / 2] : [0]) line(L, pts, at, p.w, worn(c, pts[0], pts[1]));
     counts.laneLines++;
   }

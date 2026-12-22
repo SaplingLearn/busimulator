@@ -17,6 +17,7 @@ export const PAINT_LINES = [
   { name: 'bike', w: 0.15, color: 'white' },
   { name: 'solid', w: 0.1, color: 'white' },       // a lane line before a signal: no gaps
   { name: 'bikeDots', w: 0.15, color: 'white', dash: [0.61, 1.22] },   // a bike lane past an alley or a bus stop
+  { name: 'contra', w: 0.1, color: 'yellow', dash: [0.6, 0.9], double: 0.15 },   // between cars and riders the other way
 ];
 export const STOP_DEPTH = 0.32, SOLID_BEFORE = 20; // m; city sheets A302 to A311
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
@@ -100,6 +101,7 @@ export function roadPaint(net, shape, chainageOf) {
     for (const side of [r.fwd, r.bwd]) for (let i = 0; i + 1 < side.length; i++) if (side[i] && side[i + 1]) paint('lane', side[i], side[i].width / 2, 12);
     const top = r.fwd[r.fwd.length - 1];
     if (top && r.bwd.length && (BIG.has(top.cls) || top.centre) && !top.main) paint('centre', top, top.width / 2, 8);
+    if (top?.contra) paint('contra', top, top.width / 2 + 0.17, 6);
     for (const side of [r.fwd, r.bwd]) {
       const kerb = side[0], left = side[side.length - 1];
       if (!kerb || !kerb.main || kerb.cls !== 'primary') continue;
@@ -113,7 +115,7 @@ export function roadPaint(net, shape, chainageOf) {
   for (const b of net.bikeways) if (b.kind === 'lane' && b.length >= 2) {
     net.sampleLane(b, b.length / 2, o); const h = o.heading, q = { x: 0, z: 0, heading: 0 }; // on the level of the lane beside it
     const at = net.nearestLane(o.x, o.z, {}, (l) => l.kind === 'lane' && (net.sampleLane(l, l.length / 2, q), Math.abs(Math.sin(q.heading - h)) < 0.4)), ly = at ? net.lanes[at.lane].layer ?? 0 : 0;
-    for (const sg of [1, -1]) paint('bike', b, (sg * BIKE_W) / 2, 5, ly);
+    for (const sg of b.contra ? [-1] : [1, -1]) paint('bike', b, (sg * BIKE_W) / 2, 5, ly);
   }
   // stop lines: each across its own lane; the kerb lane's on to the kerb of a street without a bike
   // lane or parked cars there

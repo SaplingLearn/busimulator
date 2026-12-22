@@ -1,5 +1,5 @@
 // What is painted where, from the map and the city's plans. Read by tools/bake_roadnet.mjs.
-// Sources: docs/streets/kenmore.md 10, central.md A5, west.md 7.6, 7.11 and 7.14, markings_covers.md.
+// Sources: docs/streets/kenmore.md 10, central.md A5, south.md, baystate.md 11, west.md 7.6, 7.11 and 7.14, markings_covers.md.
 
 /** Mapped crossings with their markings: [lng, lat (the middle), style]. ladder: two rails and bars; lines: two
  *  plain lines; bars: bars without rails; surface: another paving, no paint; none: no paint. */
@@ -54,6 +54,32 @@ export const CROSSING_STYLES = [
   [-71.124511, 42.351904, 'ladder'], [-71.124523, 42.351909, 'ladder'], [-71.125115, 42.352233, 'ladder'],
   [-71.124733, 42.351959, 'ladder'], [-71.124745, 42.351962, 'ladder'], [-71.124845, 42.351985, 'ladder'],
   [-71.125122, 42.352122, 'ladder'], [-71.125078, 42.352034, 'ladder'], [-71.125215, 42.352047, 'ladder'],
+  // the streets south of the avenue (south.md)
+  [-71.10086, 42.34837, 'none'], [-71.10078, 42.34873, 'none'], [-71.10074, 42.34858, 'ladder'], [-71.10664, 42.34943, 'none'],
+  [-71.10687, 42.34869, 'lines'], [-71.10691, 42.34846, 'lines'], [-71.10705, 42.34754, 'none'], [-71.10697, 42.34668, 'none'],
+  [-71.10686, 42.34635, 'ladder'], [-71.10634, 42.34528, 'ladder'], [-71.10629, 42.34518, 'lines'], [-71.10940, 42.35014, 'ladder'],
+  [-71.10906, 42.34904, 'lines'], [-71.10911, 42.34902, 'lines'], [-71.10919, 42.34819, 'ladder'], [-71.10936, 42.34739, 'ladder'],
+  [-71.10938, 42.34726, 'none'], [-71.10946, 42.34637, 'none'], [-71.10927, 42.34601, 'none'], [-71.10943, 42.34600, 'none'],
+  [-71.10922, 42.34569, 'lines'], [-71.10901, 42.34531, 'lines'], [-71.10868, 42.34465, 'lines'], [-71.10876, 42.34456, 'lines'],
+  [-71.10858, 42.34460, 'lines'], [-71.10862, 42.34453, 'lines'], [-71.11103, 42.34992, 'none'], [-71.10934, 42.34894, 'none'],
+  [-71.10917, 42.34895, 'lines'], [-71.10805, 42.34868, 'none'], [-71.10698, 42.34861, 'lines'], [-71.10679, 42.34857, 'lines'],
+  [-71.10487, 42.34815, 'none'], [-71.10280, 42.34778, 'none'], [-71.10200, 42.34764, 'ladder'], [-71.11031, 42.34823, 'none'],
+  [-71.10930, 42.34811, 'none'], [-71.10908, 42.34808, 'none'], [-71.10711, 42.34786, 'none'], [-71.11170, 42.34757, 'none'],
+  [-71.11163, 42.34762, 'none'], [-71.11165, 42.34753, 'none'], [-71.11159, 42.34756, 'none'], [-71.11053, 42.34750, 'none'],
+  [-71.11015, 42.34734, 'none'], [-71.10948, 42.34733, 'none'], [-71.10926, 42.34730, 'none'], [-71.10727, 42.34707, 'none'],
+  [-71.10567, 42.34750, 'ladder'], [-71.10539, 42.34758, 'ladder'], [-71.10398, 42.34797, 'none'], [-71.10372, 42.34793, 'none'],
+  [-71.10364, 42.34760, 'none'], [-71.10338, 42.34724, 'ladder'], [-71.10580, 42.34788, 'none'], [-71.10566, 42.34792, 'none'],
+  [-71.10561, 42.34766, 'ladder'], [-71.10551, 42.34747, 'ladder'], [-71.10551, 42.34711, 'none'], [-71.10520, 42.34717, 'none'],
+  [-71.10512, 42.34682, 'ladder'], [-71.10524, 42.34678, 'ladder'], [-71.10530, 42.34664, 'ladder'], [-71.10523, 42.34651, 'ladder'],
+  [-71.10508, 42.34645, 'ladder'], [-71.10495, 42.34648, 'ladder'], [-71.10475, 42.34629, 'none'], [-71.10444, 42.34546, 'ladder'],
+  [-71.10456, 42.34543, 'ladder'], [-71.10172, 42.34754, 'ladder'], [-71.10176, 42.34760, 'ladder'], [-71.10174, 42.34744, 'ladder'],
+  [-71.10201, 42.34749, 'ladder'], [-71.10343, 42.34707, 'ladder'], [-71.10346, 42.34713, 'ladder'], [-71.10495, 42.34674, 'ladder'],
+  [-71.10490, 42.34663, 'ladder'], [-71.10750, 42.34606, 'lines'], [-71.10891, 42.34543, 'lines'], [-71.10904, 42.34564, 'lines'],
+  [-71.10929, 42.34558, 'lines'], [-71.11083, 42.34515, 'lines'], [-71.11096, 42.34502, 'lines'], [-71.11086, 42.34481, 'lines'],
+  [-71.11102, 42.34482, 'lines'], [-71.10561, 42.34547, 'none'], [-71.10478, 42.34565, 'ladder'], [-71.10518, 42.34559, 'none'],
+  [-71.10520, 42.34548, 'none'], [-71.10404, 42.34680, 'ladder'], [-71.10396, 42.34651, 'none'], [-71.10383, 42.34650, 'none'],
+  [-71.10327, 42.34702, 'ladder'], [-71.10296, 42.34624, 'none'], [-71.10270, 42.34610, 'ladder'], [-71.10201, 42.34568, 'lines'],
+  [-71.10250, 42.34722, 'ladder'],
 ];
 
 /** Green paint on the avenue's bike lanes and tracks: [side, s0, s1], s the chainage of src/transit-data.js.
@@ -76,3 +102,11 @@ export const ACCESSIBLE_BAYS = [['N', 1414], ['N', 1778], ['N', 2011], ['S', 118
 export const SHARED_LANE_STREETS = ['Bay State Road', 'Babcock Street', 'Beacon Street', 'Naples Road', 'Saint Paul Street', 'Ipswich Street', 'Carlton Street'];
 /** Small two-way streets that have a double yellow centre line (plans and photos). */
 export const CENTRE_LINE_STREETS = ['Amory Street', 'Saint Paul Street', 'Buick Street', 'Pleasant Street', 'Harry Agganis Way', 'Babcock Street', 'Raleigh Street'];
+
+// Junctions, world metres [x, z] (city signal list, plates and photos; baystate.md 11, south.md 12, poles_signs.md 3).
+/** No signal here, whatever the street classes suggest. */
+export const NO_SIGNAL = [[586, -36], [-1309, -217], [-1291, -232], [-1321, -237]];
+/** A signal the street classes do not suggest. */
+export const SIGNALS = [[460, 272], [-280, 553], [-97, 595], [1513, -7], [1000, 529], [795, 604], [536, 568]];
+/** Every arm stops. */
+export const ALL_WAY_STOPS = [[586, -36], [817, -12]];
