@@ -109,7 +109,10 @@ def bow(b, y, u0, u1, f, reach=(0.3, 3.0)):
             return [(u, f), (u, q[0][1])]
         h = hit(q, ((0, f), (1, 0), None))
         u = min(max(h[0], u0 + 0.02), u1 - 0.02)
-        return [(u, f)] if abs(u - h[0]) < 0.3 else [(u, f), (u, q[0][1] + (u - q[0][0]) * q[1][1] / q[1][0])]
+        if abs(u - h[0]) < 0.3:
+            return [(u, f)]
+        e = min(max(q[2].u + s * (q[2].w / 2 + 0.22), u0 + 0.10), u1 - 0.10)     # it turns in more steeply beside the outer light
+        return [(min(max(e + s * 0.45, u0 + 0.02), u1 - 0.02), f), (e, q[0][1] + (e - q[0][0]) * q[1][1] / q[1][0])]
     return end(sides[0], -1) + [hit(p, q) for p, q in zip(sides, sides[1:])] + end(last, 1)[::-1]
 
 
@@ -154,7 +157,7 @@ class House:
         area = (r[2] - r[0]) * (r[3] - r[1]) if r else 12.0
         label, o = self.style(zone, k, area)
         n = self.names[label, k] = self.names.get((label, k), 0) + 1
-        name = f"{self.tag}{label} {k}" + ("" if n == 1 else "abcdefghijkl"[n - 1])
+        name = f"{self.tag}{label} {k}" + ("" if n == 1 else "abcdefghijklmnopqrstuvwxyz"[n - 1])
         if front and not poly:
             y = self.I.floors[k][0]
             B = bow(self.b, y, r[0], r[2], r[1])
