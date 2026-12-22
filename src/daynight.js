@@ -271,7 +271,7 @@ export function createDayNight(ctx) {
     const { up, move } = ctx.lookSky.light, sin = Math.max(0, clock.sunDir.y), k = keyIsMoon ? 0 : key.intensity * sin * 0.6;
     hemi.intensity = 1;
     // the eye takes most of the blue out of a shadow, so the sky's light is half way to white
-    for (const c of [up, move[0], move[1]]) { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.r += (l - c.r) * 0.5; c.g += (l - c.g) * 0.5; c.b += (l - c.b) * 0.5; c.multiplyScalar(1 + 0.4 * THREE.MathUtils.smoothstep(e0(), 0, 0.2)); }
+    for (const c of [up, move[0], move[1]]) { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.r += (l - c.r) * 0.65; c.g += (l - c.g) * 0.65; c.b += (l - c.b) * 0.65; c.multiplyScalar(1 + 0.4 * THREE.MathUtils.smoothstep(e0(), 0, 0.2)); }
     hemi.color.copy(up);
     hemi.groundColor.setRGB((up.r + k * sunC.r) * 0.23, (up.g + k * sunC.g) * 0.215, (up.b + k * sunC.b) * 0.19);
     const m = 0.5 / 1.023328, co = probe.sh.coefficients;

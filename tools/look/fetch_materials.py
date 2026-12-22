@@ -16,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "public/look"
 CACHE = pathlib.Path(sys.argv[1]); CACHE.mkdir(parents=True, exist_ok=True)
 N = 1024
+FINE = {'asphalt', 'asphalt_worn', 'concrete', 'limestone'}   # blotches out too: only the grain is wanted
 # name, source, asset, size of the picture in metres, roughness only from the file or fixed, quality
 MATS = [
     ("asphalt_worn", "ph", "asphalt_02", 3.0),
@@ -66,7 +67,7 @@ def material(m):
     c, n, r = maps(src, asset)
     fit = lambda im, mode: np.asarray(im.convert(mode).resize((N, N), Image.LANCZOS), np.float64) / 255
     c = lin(fit(c, "RGB"))
-    even = blur(c, N / 9)
+    even = blur(c, N / (30 if name in FINE else 9))
     c = c / np.maximum(even, 0.004)                 # slow changes of tone out: they are what shows as a repeat
     c /= c.mean((0, 1))
     n = fit(n, "RGB"); r = fit(r, "L")

@@ -1,12 +1,12 @@
 // Scene setup, the low-resolution render pass, the frame loop and the on-screen stats.
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
-import { FANCY, LOOK, TONE_GLSL, applyLook, toneUniforms } from './look.js';
+import { FANCY, LOOK, TONE_GLSL, applyLook, lookUniforms, toneUniforms } from './look.js';
 import { loadLookMaterials } from './look-materials.js';
 import { bakeFields } from './look-fields.js';
 import { createLookSky } from './look-sky.js';
 import { loadBuildings } from './buildings.js';
-import { setSurfaceQuality } from './building-surface.js';
+import { setSurfaceQuality, surfaceUniforms } from './building-surface.js';
 import { bindGlassSky } from './building-glass.js';
 import { loadGround } from './ground.js';
 import { loadProps } from './props.js';
@@ -190,6 +190,7 @@ const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights,
 
 if (FANCY) bakeFields(ground.data, await (await fetch(`${import.meta.env.BASE_URL}data/building-footprints.json`)).json(), cityLights.heads);
 applyLook(scene);
+if (FANCY) lookUniforms.lookNoise.value = surfaceUniforms.surfNoise.value;
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.

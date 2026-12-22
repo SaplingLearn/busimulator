@@ -43,7 +43,7 @@ vec3 gAsphalt(vec2 p, vec2 dx, vec2 dy, vec2 g, vec2 w, float half_, float edge,
   if (!fresh) { vec2 s2; float r2; vec3 k2 = lookMat(${LAYER.asphalt}, p.yx / 0.9, dx.yx / 0.9, dy.yx / 0.9, s2, r2); k *= mix(1.0, k2.g, 0.55); s += s2.yx * 0.5; }` : ''}
   gTilt += s * 0.55;
   float slow = texture2D(lookNoise, p / 31.0).g - 0.5, mid = texture2D(lookNoise, p.yx / 7.3 + 0.3).g - 0.5;
-  vec3 c = (fresh ? vec3(0.062, 0.063, 0.066) : vec3(0.128, 0.127, 0.125)) * k * (1.0 + 0.42 * slow + 0.24 * mid);
+  vec3 c = (fresh ? vec3(0.062, 0.063, 0.066) : vec3(0.108, 0.107, 0.105)) * k * (1.0 + 0.42 * slow + 0.24 * mid);
   float fine = 1.0 - smoothstep(0.02, 0.12, px);
   vec4 net = texture2D(lookCrack, p / 9.0);
   if (!fresh) {
@@ -78,8 +78,7 @@ vec3 gAsphalt(vec2 p, vec2 dx, vec2 dy, vec2 g, vec2 w, float half_, float edge,
     if (abs(u - 0.5 * n) < 0.5 * n - 0.3) c *= 1.0 - 0.62 * gLine(se, 0.02 + 0.03 * max(0.0, slow), max(px, 0.004)) * (1.0 - smoothstep(0.05, 0.25, px));
   }
   // drips
-  float blot = texture2D(lookNoise, p / 2.7 + 0.11).a;
-  c *= 1.0 - 0.5 * smoothstep(0.42, 0.2, texture2D(lookNoise, p / 5.1).a) * smoothstep(0.4, 0.65, texture2D(lookNoise, p / 17.0).g);
+  c *= 1.0 - 0.32 * smoothstep(0.42, 0.2, texture2D(lookNoise, p / 5.1).a) * smoothstep(0.56, 0.75, texture2D(lookNoise, p / 7.7).g);
   // the gutter: dust, damp and leaves gather there
   float gut = smoothstep(-0.55, -0.02, edge) * step(edge, 0.3);
   c *= 1.0 - 0.45 * gut * (0.75 + 0.5 * mid);
@@ -104,7 +103,7 @@ vec3 gSlabs(vec2 p, vec2 dx, vec2 dy, vec2 g, vec2 w, vec2 size, vec3 colour, in
   vec3 c = colour * k * t * mix(vec3(1.0), vec3(1.02, 1.0, 0.96), h2);
   // stains, gum
   float spot = texture2D(lookNoise, p / 4.3 + 0.7).a;
-  c *= 1.0 - 0.3 * smoothstep(0.3, 0.12, spot) * (1.0 - smoothstep(0.02, 0.07, px));
+  c *= 1.0 - 0.24 * smoothstep(0.3, 0.12, spot) * smoothstep(0.58, 0.72, texture2D(lookNoise, p / 2.9 + 0.23).g) * (1.0 - smoothstep(0.02, 0.07, px));
   float gx = max(gLine(o.x, 0.012, w.x), gLine(o.y, 0.012, w.y)) * (1.0 - smoothstep(0.15, 0.5, max(w.x / size.x, w.y / size.y)));
   c = mix(c, colour * 0.2, gx * 0.85);
   // a crack across one slab in fifteen
@@ -148,16 +147,18 @@ const body = /* glsl */ `
     vec3 under = gAsphalt(gP, gDx, gDy, gG, gW, 0.0, -9.0, gPx, false, false);
     vec2 s; float r;
     vec3 grain = lookMat(${LAYER.asphalt}, gP / 0.7, gDx / 0.7, gDy / 0.7, s, r);
-    float wear = texture2D(lookNoise, gP / 6.1 + 0.2).g * 0.75 + 0.35 * texture2D(lookNoise, gP / 0.9).g + 0.17 * (grain.g - 1.0);
-    wear += 0.22 * (texture2D(lookNoise, gP / 0.31).r - 0.5);
-    float on = 1.0 - smoothstep(0.47, 0.72, wear) * 0.92;
+    float wear = 0.5 + 1.5 * (texture2D(lookNoise, gP / 6.1 + 0.2).g - 0.5) + 1.5 * (texture2D(lookNoise, gP / 1.3).g - 0.5)
+      + 1.2 * (texture2D(lookNoise, gP / 0.31).r - 0.5) + 0.3 * (grain.g - 1.0);
+    vec4 split = texture2D(lookCrack, gP / 9.0);                          // it breaks first along the fine cracks
+    wear += 0.5 * smoothstep(0.03, 0.0, split.g * 0.25) * (1.0 - smoothstep(0.01, 0.05, gPx));
+    float on = 1.0 - smoothstep(0.52, 1.0, wear) * 0.95;
     diffuseColor.rgb = mix(under, mix(vec3(dot(tint, vec3(0.3333))), tint, 0.78) * vec3(0.62, 0.62, 0.60) * (0.9 + 0.1 * grain), on * 0.93);
     lookRough = mix(0.86, 0.6, on);
   } else if (kind == ${K.slab} || kind == ${K.base} || kind == ${K.path}) {
     vec2 size = kind == ${K.path} ? vec2(1.8, 1.8) : vec2(1.5, 1.5);
     vec2 g = gG;
     if (kind == ${K.slab} && gHalf > 0.0) g.y = abs(g.y) - gHalf;       // count the slabs from the outer edge
-    vec3 colour = kind == ${K.base} ? vec3(0.245, 0.238, 0.222) : kind == ${K.path} ? vec3(0.30, 0.285, 0.26) : vec3(0.31, 0.302, 0.285);
+    vec3 colour = kind == ${K.base} ? vec3(0.212, 0.206, 0.193) : kind == ${K.path} ? vec3(0.26, 0.247, 0.226) : vec3(0.268, 0.261, 0.247);
     diffuseColor.rgb = gSlabs(gP, gDx, gDy, g, gW, size, colour, ${LAYER.concrete}, 0.1, gPx);
     // the kerb: long granite stones along the carriageway, dark where the gutter meets them
     float k = clamp((0.165 - edge) / max(gPx, 0.004) + 0.5, 0.0, 1.0) * step(-0.6, edge);
@@ -174,7 +175,7 @@ const body = /* glsl */ `
   } else if (kind == ${K.brick} || kind == ${K.brickRoad}) {
     diffuseColor.rgb = gBricks(gP, gDx, gDy, kind == ${K.brickRoad} ? gG.yx : gG, kind == ${K.brickRoad} ? gW.yx : gW, tint * vec3(0.82, 0.86, 0.9), vec3(0.213, 0.108, 0.007), gPx);
   } else if (kind == ${K.paver}) {
-    diffuseColor.rgb = gSlabs(gP, gDx, gDy, gG, gW, vec2(0.92, 0.61), tint * vec3(0.62, 0.62, 0.62), ${LAYER.granite}, 0.13, gPx);
+    diffuseColor.rgb = gSlabs(gP, gDx, gDy, gG, gW, vec2(0.92, 0.61), tint * vec3(0.5, 0.5, 0.5), ${LAYER.granite}, 0.13, gPx);
     lookRough = 0.62;
   } else if (kind == ${K.granite} || kind == ${K.cast}) {
     vec2 s; float r;

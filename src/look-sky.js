@@ -29,12 +29,13 @@ const float LOW = 1100.0, TOP = 1900.0;
 float dens(vec3 p, int n) {
   float h = (p.y - LOW) / (TOP - LOW);
   if (h < 0.0 || h > 1.0) return 0.0;
-  float field = fbm(vec3(p.xz / 2600.0, 3.7), 3);
-  float cover = smoothstep(0.5, 0.72, field);
+  float field = fbm(vec3(p.xz / 1500.0, 3.7), 3);
+  float cover = smoothstep(0.5, 0.7, field);
   if (cover <= 0.0) return 0.0;
   float body = cover * smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.25 + 0.6 * cover, 0.45 + 0.6 * cover, h));
-  float puff = fbm(p / vec3(420.0, 330.0, 420.0), n);
-  return clamp((body - (1.0 - puff) * 0.92) * 3.4, 0.0, 1.0);
+  float puff = fbm(p / vec3(330.0, 270.0, 330.0), n);
+  float curl = 1.0 - abs(2.0 * fbm(p / 125.0 + 31.0, n - 1) - 1.0);       // cauliflower edges
+  return clamp((body - (1.0 - puff) * 0.86 - curl * 0.24 + 0.14) * 4.5, 0.0, 1.0);
 }
 void main() {
   float az = vUv.x * 6.2831853, el = vUv.y * 1.5707963;
@@ -51,14 +52,15 @@ void main() {
   if (h > 0.03) {
     vec2 q = d.xz / (h + 0.12);
     float ci = fbm(vec3(q * vec2(1.1, 3.4) + 5.0, 1.0), 5) * fbm(vec3(q * 0.7, 9.0), 3);
-    c = mix(c, mix(hor, sunC, 0.35) * 1.05 + glow * twilight * 0.35, smoothstep(0.27, 0.5, ci) * 0.34 * smoothstep(0.03, 0.3, h));
+    c = mix(c, mix(hor, sunC, 0.35) * 1.05 + glow * twilight * 0.12, smoothstep(0.27, 0.5, ci) * 0.34 * smoothstep(0.03, 0.3, h));
   }
   if (h > 0.035) {
     float r = 1.0 / (h + 0.02), a = LOW * r, b = TOP * r;
     float stepL = (b - a) / 40.0, T = 1.0, jit = hash(vec3(gl_FragCoord.xy, 1.0));
     vec3 sum = vec3(0.0);
     float g1 = 0.72, phase = 0.32 + 0.35 * (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cs, 1.5) * 0.25;
-    vec3 low = mix(hor, zen, 0.45), sunLit = mix(sunC, glow, twilight * 0.6) * (sunUp * mix(3.4, 1.5, twilight) + twilight * 0.12);
+    vec3 low = mix(hor, zen, 0.45), sunLit = mix(sunC, glow, twilight * 0.6) * (sunUp * mix(3.4, 0.9, twilight) + twilight * 0.08);
+    sunLit = mix(sunLit, vec3(dot(sunLit, vec3(0.3333))), 0.45 * twilight);
     for (int i = 0; i < 40; i++) {
       vec3 p = d * (a + (float(i) + jit) * stepL); p.y = LOW + (TOP - LOW) * (float(i) + jit) / 40.0;
       float s = dens(p, 5);

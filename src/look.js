@@ -202,8 +202,11 @@ const EXTRA = {
     vec3 k = lookMat(layer, q.zy, dx.zy, dy.zy, s1, r) * a.x + lookMat(layer, q.xz, dx.xz, dy.xz, s2, r) * a.y + lookMat(layer, q.xy, dx.xy, dy.xy, s3, r) * a.z;
     vec3 tilt = vec3(0.0, s1.y, s1.x) * a.x + vec3(s2.x, 0.0, s2.y) * a.y + vec3(s3.x, s3.y, 0.0) * a.z;
     if (leaf) {
+      // see-through between the twigs, more so near: the crown is a few flat faces and must not look it
+      float gap = texture2D(lookNoise, vec2(p.x + 0.6 * p.y, p.z - 0.7 * p.y) / 3.1).g * 0.6 + texture2D(lookNoise, vec2(p.x - 0.8 * p.y, p.z + 0.5 * p.y) / 1.3).g * 0.4;
+      if (gap < 0.415) discard;
       float clump = texture2D(lookNoise, vec2(p.x + p.y * 0.7, p.z - p.y * 0.6) / 9.0).g;
-      c = pow(c, vec3(1.25)) * vec3(0.34, 0.36, 0.26) * (0.45 + 1.1 * clump);
+      c = pow(c, vec3(1.25)) * vec3(0.34, 0.36, 0.26) * (0.3 + 1.3 * clump) * (0.35 + 1.5 * smoothstep(0.4, 0.62, gap));
       k = mix(vec3(dot(k, vec3(0.34))), k, 0.45);
       k = 0.25 + 0.75 * k * k;
       tilt *= 1.6;

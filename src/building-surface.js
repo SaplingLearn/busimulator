@@ -159,7 +159,7 @@ const LOOK_WALL = {
   granite: ['granite', 0.7, 0.8, 0.3], trim_granite: ['granite', 0.7, 0.8, 0.3],
   boards: ['concrete', 2.4, 0.9, 0.7], precast: ['concrete', 2.4, 0.8, 0.6], aggregate: ['asphalt', 1.2, 0.5, 0.7], stucco: ['concrete', 1.9, 0.6, 0.7], trim_concrete: ['concrete', 1.9, 0.8, 0.6], paving: ['concrete', 1.8, 0.9, 0.7],
   slate: ['slate', 0, 0, 0], gravel: ['asphalt', 1.0, 1.2, 1], membrane: ['asphalt', 2.0, 0.5, 0.4],
-  painted: ['metal', 1.3, 0.5, 0.5], metal: ['metal', 1.3, 0.6, 0.5], panel: ['metal', 1.9, 0.6, 0.4], ribbed: ['metal', 1.7, 0.6, 0.3], seam: ['metal', 1.7, 0.7, 0.4], copper: ['metal', 1.5, 1, 0.5],
+  painted: ['metal', 1.3, 0.22, 0.4], metal: ['metal', 1.3, 0.6, 0.5], panel: ['metal', 1.9, 0.6, 0.4], ribbed: ['metal', 1.7, 0.6, 0.3], seam: ['metal', 1.7, 0.7, 0.4], copper: ['metal', 1.5, 1, 0.5],
 };
 const lookWall = KIND_NAMES.map((n) => { const k = LOOK_WALL[n]; return k && k[1] ? new THREE.Vector4(LAYER[k[0]], k[1], k[2], k[3]) : new THREE.Vector4(0, 1, 0, 0); });
 const IS_BRICK = `(surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old})`;
@@ -355,7 +355,7 @@ function makeNoise(n = 512) {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = FANCY ? 8 : 4;
   t.needsUpdate = true;
   return t;
 }
@@ -790,6 +790,8 @@ ${PHOTO ? `
       vec2 s; float r;
       vec2 off = ${IS_BRICK} ? vec2(floor(surfSeed * 6.0) * 0.6, 0.0) : vec2(id * 7.0 + surfSeed * 3.0, id * 3.0);
       vec3 k = lookMat(int(pic.x + 0.5), surfP / pic.y + off, surfPx / pic.y, surfPy / pic.y, s, r);
+      // a red brick's colours suit red walls only: a buff one takes just the light and dark of it
+      k = mix(vec3(dot(k, vec3(0.3333))), k, ${IS_BRICK} ? smoothstep(1.7, 3.2, diffuseColor.r / max(diffuseColor.g, 0.001)) : 0.8);
       wall *= max(mix(vec3(1.0), k, pic.z), 0.0);
       vec3 t = mix(vec3(1.0), ${IS_BRICK} ? lookMat(${LAYER.limestone}, surfP / 1.5, surfPx / 1.5, surfPy / 1.5, s, r) : k, 0.7);
       trim *= t;
