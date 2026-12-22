@@ -7,7 +7,7 @@ import { MATS as T, CLS, LAMP, VAR, car, CAB } from './vehicle-bodies.js';
 const as = (m, o) => ({ ...m, ...o });
 const own = (hex, cls = 0, o = {}) => ({ c: [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) ** 2.2), cls, paint: 0, lamp: 0, var: 0, ao: 1, ...o });
 const DEST = own(0x120d08, CLS.gloss, { lamp: LAMP.display }), ROOFG = own(0xc6c9cb), POD = own(0xb4b7ba), DOOR = own(0x191b1e, CLS.gloss);
-const ROOM = own(0x9a9c9c, CLS.room, { lamp: LAMP.cabin }), CEIL = own(0xc9cac6, CLS.room, { lamp: LAMP.cabin }), FLOOR = own(0x33363a, CLS.room), SEATB = own(0x28406e, CLS.room), POLE = own(0xd2a52a, CLS.room), GLASSN = as(T.glass, { lamp: LAMP.cabin });
+const ROOM = own(0x9a9c9c, CLS.room, { lamp: LAMP.cabin }), CEIL = own(0xc9cac6, CLS.room, { lamp: LAMP.cabin }), FLOOR = own(0x33363a, CLS.room, { lamp: LAMP.cabin }), SEATB = own(0x28406e, CLS.room, { lamp: LAMP.cabin }), POLE = own(0xd2a52a, CLS.room, { lamp: LAMP.cabin }), GLASSB = as(T.glass, { lamp: 12 }), GLASSN = as(T.glass, { lamp: LAMP.cabin });
 const LOUV = own(0x2b2d2f, CLS.mesh), BELL = own(0x121314), BELL2 = own(0x1f2022), MARK = own(0xb06414, CLS.lens, { lamp: LAMP.marker }), MARKR = own(0x7a0a0c, CLS.lens, { lamp: LAMP.tail });
 
 const isSide = (f) => f.v[0][3] > 0.6 && f.v[0][6] < 90;
@@ -46,13 +46,13 @@ function hull(o, L) {
         if (s0 - s1 < 0.3) continue;
         if (!far) side(rect(s1, belt, s0, head), T.gloss);
         const k = far ? 1 : Math.max(1, Math.round((s0 - s1) / 1.45));
-        for (let i = 0; i < k; i++) { const p = rect(lerp(s1, s0, i / k) + 0.035, belt + 0.035, lerp(s1, s0, (i + 1) / k) - 0.035, head - 0.035); if (near) { side(p, T.glass, glassOf(glass, sd)); } else side(p, GLASSN); }
+        for (let i = 0; i < k; i++) { const p = rect(lerp(s1, s0, i / k) + 0.035, belt + 0.035, lerp(s1, s0, (i + 1) / k) - 0.035, head - 0.035); if (near) { side(p, GLASSB, glassOf(glass, sd)); } else side(p, GLASSN); }
         if (near) for (let i = 0; i < k; i++) { const x0 = lerp(s1, s0, i / k) + 0.035, x1 = lerp(s1, s0, (i + 1) / k) - 0.035; void x0; void x1; }
       }
-    } else if (o.cabWin && fr) { const p = [[hl - 1.35, 1.35], [hl - 0.42, 1.3], [hl - 0.42, head], [hl - 1.35, head]]; if (!far) side(inset(p, 0.03), T.gloss); if (near) side(p, T.glass, glassOf(glass, sd)); else side(p, T.glass); }
+    } else if (o.cabWin && fr) { const p = [[hl - 1.35, 1.35], [hl - 0.42, 1.3], [hl - 0.42, head], [hl - 1.35, head]]; if (!far) side(inset(p, 0.03), T.gloss); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, T.glass); }
     for (const [u, w, leaves] of doors) {
       side(rect(u - w / 2 - 0.04, gc + 0.02, u + w / 2 + 0.04, o.doorTop ?? 2.5), DOOR);
-      for (let k = 0; k < leaves; k++) { const c = u - w / 2 + (w / leaves) * (k + 0.5), q = w / leaves / 2 - 0.06; for (const [y0, y1] of far ? [[0.5, 2.4]] : [[gc + 0.16, 1.12], [1.2, (o.doorTop ?? 2.5) - 0.07]]) { const p = rect(c - q, y0, c + q, y1); if (near) side(p, T.glass, glassOf(glass, sd)); else side(p, GLASSN); } }
+      for (let k = 0; k < leaves; k++) { const c = u - w / 2 + (w / leaves) * (k + 0.5), q = w / leaves / 2 - 0.06; for (const [y0, y1] of far ? [[0.5, 2.4]] : [[gc + 0.16, 1.12], [1.2, (o.doorTop ?? 2.5) - 0.07]]) { const p = rect(c - q, y0, c + q, y1); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, GLASSN); } }
       if (near && leaves > 1) line([[u, gc + 0.03], [u, 2.5]], 0.02);
     }
     for (const u of o.axles) if (!far) {

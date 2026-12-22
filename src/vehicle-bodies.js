@@ -176,7 +176,7 @@ const CAB = { len: 2.5, wid: 2.05, hei: 2.2, axF: 0.27, axR: -9, r: 0.4, tw: 0.2
 // how finely each level is cut: columns at the front, in the corners; share of the side stations; rows
 const GRID = [
   { f: 3, c: 5, v: [0, 0.1, 0.22, 0.44, 0.6, 0.67, 0.82, 1], r: 3, lid: [0.2, 0.58, 1], ds: 0.34, gv: [0, 0.15, 0.4, 0.7, 1], gr: 3, glid: [0.3, 1], arch: 18, wheel: 24 },
-  { f: 1, c: 3, v: [0, 0.22, 0.6, 1], r: 1, lid: [0.5, 1], ds: 0.9, gv: [0, 0.5, 1], gr: 1, glid: [1], arch: 8, wheel: 14 },
+  { f: 1, c: 3, v: [0, 0.22, 0.6, 1], r: 1, lid: [0.5, 1], ds: 0.9, gv: [0, 0.5, 1], gr: 1, glid: [1], arch: 12, wheel: 14 },
   { f: 1, c: 1, v: [0, 1], r: 0, lid: [1], ds: 9, gv: [0, 1], gr: 0, glid: [1], arch: 0, wheel: 7 },
 ];
 const isSide = (f) => f.v[0][3] > 0.35 && f.v[0][6] < 90;
@@ -255,7 +255,7 @@ function car(spec, L) {
   }
 
   // ---- wheel arches, sills, cladding
-  const wheels = axles.map((u) => ({ u, r: S.r, w: S.tw, x: hw - S.tw / 2 - 0.035 }));
+  const wheels = axles.map((u) => ({ u, r: S.r, w: S.tw, x: hw - S.tw / 2 - 0.045 }));
   if (!far) {
     const pickS = (f) => f.v[0][6] < 90 && Math.max(...f.v.map((v) => v[0])) > hw * 0.7;
     if (S.clad) for (const u of axles) tub = cut(tub, VIEW.side, circle(u, S.r, ra + S.clad, G.arch, Math.PI / G.arch), T.clad, { pick: pickS });
@@ -354,7 +354,7 @@ function car(spec, L) {
       // bonnet: across the front above the lamps and back along the wings
       const yh = lf[3][1] + 0.03;
       line([[-0.001, yh + 0.005], [l0 + 0.03, yh], [l1 - 0.06, lf[2][1] + 0.022]], VIEW.arcF, (f) => f.v[0][6] < 90 && isFront(f));
-      { const xs = (u) => hw * planC(u) - (S.van ? 0.1 : 0.085), a = hl - 0.42, b = Math.min(d[0] + 0.12, g.ws[0] - 0.05), p = []; for (let k = 0; k <= 5; k++) { const u = lerp(a, b, k / 5); p.push([xs(u) - (k === 0 ? 0.04 : 0), u]); } line(p, VIEW.top, isUp); }
+      { const xs = (u) => hw * planC(u) - (S.van ? 0.1 : 0.085), a = hl - 0.42, b = Math.min(d[0] + 0.12, g.ws[0] - 0.05), p = []; for (let k = 0; k <= 5; k++) { const u = lerp(a, b, k / 5); p.push([xs(u), u]); } line(p, VIEW.top, isUp); }
       // front bumper to wing, rear bumper to wing
       line([[axles[0] + ra * 0.8, S.r + ra * 0.62], [hl - 0.3, lf[1][1] - 0.02]], VIEW.side, isSide);
       if (archR > -90 && S.lampR) line([[archR - ra * 0.86, S.r + ra * 0.52], [-hl + 0.2, S.r + ra * 0.55]], VIEW.side, isSide);
@@ -420,6 +420,7 @@ function car(spec, L) {
     }
   } else if (!far) for (const u of [S.doors[1] + 0.17]) { const y = belt(u) - 0.12, p = sideX(u, y); parts.push(...flat([[p[0] + 0.012, y - 0.014, -u + 0.09], [p[0] + 0.012, y - 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u - 0.09], [p[0] + 0.012, y + 0.014, -u + 0.09]], T.jamb, [1, 0, 0])); }
   // underneath
+  if (far && S.sill) { const y = S.gc + S.sill + 0.04, x = hw + 0.004; O.push(...flat([[x, S.gc, -axles[1] || hl], [x, S.gc, -axles[0]], [x, y, -axles[0]], [x, y, -axles[1] || hl]], T.trim, [1, 0, 0])); }
   if (!far) O.push(...flat([[0, S.gc + 0.03, -hl + 0.25], [hw - 0.12, S.gc + 0.03, -hl + 0.3], [hw - 0.12, S.gc + 0.03, hl - 0.25], [0, S.gc + 0.03, hl - 0.2]], T.under, [0, -1, 0]));
 
   if (near) {

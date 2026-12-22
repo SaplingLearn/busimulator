@@ -111,7 +111,7 @@ const lerpN = (a, b, t) => a + (b - a) * t;
 function flatWheels(wheels, L) {
   const f = [], n = L === 1 ? 14 : 7;
   for (const w of wheels) for (const s of [1, -1]) {
-    const x = s * (w.x + w.w / 2 - 0.006), ring = (r) => circle(0, 0, r, n, 0.2).map(([z, y]) => [x, w.r + y, -w.u + z]);
+    const x = s * (w.x + w.w / 2 + (L === 1 ? -0.006 : 0.07)), ring = (r) => circle(0, 0, r, n, 0.2).map(([z, y]) => [x, w.r + y, -w.u + z]);
     const tyre = L === 1 ? grid([0, 1].map((k) => Array.from({ length: n + 1 }, (_, i) => { const a = 0.2 + (i / n) * 2 * Math.PI; return [x - s * k * (w.w - 0.02), w.r + w.r * Math.sin(a), -w.u + w.r * Math.cos(a)]; })), M.tyre, (a, b) => [0, (a[1] + b[1]) / 2 - w.r, (a[2] + b[2]) / 2 + w.u]) : [];
     f.push(...tyre);
     const order = (v) => (s > 0 ? v.reverse() : v);
@@ -206,9 +206,9 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 vec3 vehSky(vec3 r, float soft) {
   float a = atan(r.z, r.x), h = r.y;
   vec3 sky = mix(skyHorizon, skyZenith, pow(max(h, 0.0), 0.55));
-  float c = a * 5.0 + dot(vWorld.xz, vec2(0.021, 0.017)), k = floor(c), roof = mix(0.2, 0.44, vh(vec2(k, 3.0))) * smoothstep(0.0, 0.18, abs(fract(c) - 0.5) + 0.24);
-  vec3 wall = skyHorizon * mix(0.2, 0.4, vh(vec2(k, 9.0))) * vec3(1.0, 0.93, 0.86);
-  float e = 0.03 + 0.3 * soft;
+  float c = a * 5.0 + dot(vWorld.xz, vec2(0.021, 0.017)), k = floor(c), j = smoothstep(0.44 - 0.4 * soft, 0.56 + 0.4 * soft, fract(c)), roof = mix(mix(0.16, 0.4, vh(vec2(k, 3.0))), mix(0.16, 0.4, vh(vec2(k + 1.0, 3.0))), j);
+  vec3 wall = skyHorizon * mix(mix(0.24, 0.36, vh(vec2(k, 9.0))), mix(0.24, 0.36, vh(vec2(k + 1.0, 9.0))), j) * vec3(1.0, 0.93, 0.86);
+  float e = 0.05 + 0.3 * soft;
   vec3 col = mix(wall, sky, smoothstep(roof - e, roof + e, h));
   col += uNight * vec3(1.0, 0.72, 0.42) * 0.9 * pow(max(0.0, cos(c * 3.1)), 24.0) * smoothstep(0.09 + soft * 0.2, 0.0, abs(h - 0.3));
   return mix(skyHorizon * 0.17, col, smoothstep(-0.06 - soft * 0.4, 0.03 + soft * 0.4, h));
@@ -228,7 +228,7 @@ const FRAG_START = /* glsl */`
     if (pat == 2) s = abs(s - 0.13), w = 0.075;
     float spoke = pat >= 7 ? 1.0 - 0.8 * (1.0 - smoothstep(0.08, 0.08 + px, length(vec2(R - 0.68, s)))) : 1.0 - smoothstep(w - px * 0.7, w + px * 0.7, s);
     spoke = max(spoke, 1.0 - smoothstep(0.24, 0.24 + px, R)); spoke = max(spoke, smoothstep(0.9 - px, 0.9, R));
-    vec3 rim = pat == 4 || pat == 2 ? vec3(0.02) : pat == 7 ? vec3(0.1) : vec3(0.3, 0.31, 0.32);
+    vec3 rim = pat == 4 || pat == 2 ? vec3(0.02) : pat == 7 ? vec3(0.1) : vec3(0.21, 0.215, 0.225);
     vec3 c = mix(vec3(0.018), rim, mix(spoke, 0.6, smoothstep(0.25, 0.7, px)));
     float tyre = smoothstep(1.0 - px * 0.5, 1.0 + px * 0.5, R);
     diffuseColor.rgb = mix(c, vec3(0.012), tyre); vAo = 1.0; vGloss = 0.5 * (1.0 - tyre) * spoke; vF0 = 0.2;
@@ -272,7 +272,7 @@ const FRAG_LIGHT = /* glsl */`
 const FRAG_OUT = /* glsl */`
   outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vAo + totalEmissiveRadiance;
   #ifdef VEH_GLASS
-    float vAlpha = 0.5;
+    float vAlpha = lamp == 12 ? 0.66 : 0.52;
     outgoingLight = vec3(0.0);
   #endif
   if (vGloss > 0.01) {
@@ -453,6 +453,7 @@ export function createPoolMesh(capacity) {
   const quad = (x0, z0, x1, z1, k) => { pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z0, x1, 0, z1, x0, 0, z1); for (let i = 0; i < 6; i++) kind.push(k); };
   quad(-1, -1, 1, 1, 0); // front pool (unit; scaled in the shader)
   quad(-1, -1, 1, 1, 1); // rear glow
+  for (const k of [3, 4, 5, 6]) quad(-1, -1, 1, 1, k); // haloes: head lamps left and right, tail lamps left and right (night)
   quad(-1, -1, 1, 1, 2); // the dark under the vehicle, by day and by night
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -478,6 +479,7 @@ varying vec2 vUv;
 varying vec3 vCol;
 varying vec2 vHalf;
 varying float vDark;
+varying float vHalo;
 attribute float iC;
 #include <fog_pars_vertex>
 void main() {
@@ -487,7 +489,8 @@ void main() {
   vec2 p;
   vDark = 0.0; vHalf = vec2(1.0);
   float lift = 0.17;
-  if (aKind > 1.5) {
+  vHalo = 0.0;
+  if (aKind > 2.5) { p = iA.xy; vCol = vec3(0.0); } else if (aKind > 1.5) {
     vHalf = vec2(iB.y + 0.12, iB.x + 0.12); lift = 0.035;
     p = iA.xy + right * position.x * vHalf.x - fwd * position.z * vHalf.y;
     vCol = vec3(0.0); vDark = iC;
@@ -504,7 +507,17 @@ void main() {
   }
   vec4 mvPosition = modelViewMatrix * vec4(p.x, iY + lift, p.y, 1.0);
   gl_Position = aKind < 1.5 && (uNight < 0.02 || iB.w <= 0.0) ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
-  if (aKind > 1.5) gl_Position.z -= 0.0002 * gl_Position.w / max(1.0, gl_Position.w * 0.05);
+  if (aKind > 2.5) { // faces the camera, stands a little before the lamp, fades when seen from the side
+    bool tail = aKind > 4.5; float sd = aKind > 5.5 || (aKind > 3.5 && aKind < 4.5) ? 1.0 : -1.0;
+    vec2 dir = tail ? -fwd : fwd, at = iA.xy + dir * (iB.x + 0.06) + right * sd * (iB.y - 0.27);
+    vec3 lamp = vec3(at.x, iY + (iB.y > 1.15 ? 0.85 : 0.8) + (tail ? 0.1 : 0.0), at.y), to = cameraPosition - lamp; float dist = length(to);
+    float face = dot(normalize(to.xz), dir);
+    vec4 mv = viewMatrix * vec4(lamp, 1.0); mv.xy += position.xz * (tail ? 0.26 : 0.45) * (1.0 + dist * 0.012); mv.xyz *= 1.0 - min(0.5, 0.25 / max(dist, 0.5));
+    vHalo = 1.0; vCol = tail ? vec3(1.0, 0.05, 0.03) * (0.16 + 0.34 * iA.w) * smoothstep(0.05, 0.6, face) : vec3(1.0, 0.94, 0.82) * 0.62 * smoothstep(0.1, 0.95, face);
+    vCol *= uNight * step(0.001, iB.w) * smoothstep(1.5, 5.0, dist);
+    gl_Position = uNight < 0.02 || face < 0.05 || iB.w <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+    mvPosition = mv;
+  } else if (aKind > 1.5) gl_Position.z -= 0.0002 * gl_Position.w / max(1.0, gl_Position.w * 0.05);
   #include <fog_vertex>
 }`,
     fragmentShader: /* glsl */ `
@@ -512,6 +525,7 @@ varying vec2 vUv;
 varying vec3 vCol;
 varying vec2 vHalf;
 varying float vDark;
+varying float vHalo;
 #include <fog_pars_fragment>
 void main() {
   if (vDark > 0.0) { // soft-edged box: darkest between the wheels
@@ -521,7 +535,7 @@ void main() {
   }
   float r2 = dot(vUv, vUv);
   if (r2 >= 1.0) discard;
-  float a = (1.0 - r2); a *= a;
+  float a = (1.0 - r2); a *= a; if (vHalo > 0.5) a = a * 0.35 + 0.65 * a * a * a * a * a;
   float f = 1.0;
   #ifdef USE_FOG
     #ifdef FOG_EXP2

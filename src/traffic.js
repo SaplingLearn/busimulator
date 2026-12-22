@@ -343,7 +343,7 @@ export async function createTraffic(ctx) {
     drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;
     pools.geometry.instanceCount = np; pools.mesh.visible = np > 0;
     pools.iA.needsUpdate = pools.iB.needsUpdate = pools.iY.needsUpdate = pools.iC.needsUpdate = true;
-    if (np) { drawCalls++; tris += np * 6; }
+    if (np) { drawCalls++; tris += np * 14; }
   }
 
   function obstacles() {
