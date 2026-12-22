@@ -272,8 +272,8 @@ class Interior:
                 self.rails.append((low, high, a, b, rail, rail_h))
         return rect
 
-    def finish(self):
-        """After build(): the guard rails, open where a stair starts or ends (stairs above one another)."""
+    def _open_rails(self):
+        """The guard rails, open where a stair starts or ends (stairs above one another): (low, high, a, b, kind, h, d, [(from, to)])."""
         for low, high, a, b, kind, h in self.rails:
             L = math.dist(a, b)
             d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
@@ -284,6 +284,24 @@ class Interior:
                 if r is high and max(x, y) < 0.12:
                     s, t = min(s, t) - 0.02, max(s, t) + 0.02
                     left = [(u, v) for u0, v0 in left for u, v in ((u0, min(v0, s)), (max(u0, t), v0)) if v - u > 0.12]
+            yield low, high, a, b, kind, h, d, left
+
+    def rails_ahead(self, r):
+        """[(ring, y0, y1, what)]: the guard rails finish() will draw in room r, for whoever furnishes it before."""
+        out = []
+        for _, high, a, _, _, h, d, left in self._open_rails():
+            if high is r:
+                n = (-d[1] * 0.05, d[0] * 0.05)
+                for s, t in left:
+                    p, q = [(a[0] + d[0] * k, a[1] + d[1] * k) for k in (s, t)]
+                    out.append(([(p[0] - n[0], p[1] - n[1]), (q[0] - n[0], q[1] - n[1]), (q[0] + n[0], q[1] + n[1]), (p[0] + n[0], p[1] + n[1])], high.y - 0.3, high.y + h, "rail"))
+        return out
+
+    def finish(self):
+        """After build(): the guard rails; numbers for the pieces that are left."""
+        for i, p in enumerate(self.placed):
+            p["i"] = i
+        for low, high, a, b, kind, h, d, left in list(self._open_rails()):
             m = Mesh()
             for s, t in left:
                 p, q = [(a[0] + d[0] * k, a[1] + d[1] * k) for k in (s, t)]

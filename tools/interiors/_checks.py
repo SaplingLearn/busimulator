@@ -90,7 +90,7 @@ def _behind(w, p):
     f = math.radians(w.facing)
     n = (math.sin(f), -math.cos(f))
     x, y = p[0] - w.u, p[1] - w.v
-    return 0.02 < -(x * n[0] + y * n[1]) < 1.6 and abs(x * n[1] - y * n[0]) < w.w / 2 + 0.5
+    return 0.02 < -(x * n[0] + y * n[1]) < 1.6 and abs(x * n[1] - y * n[0]) < w.w / 2 + 0.95
 
 
 def _stairs(I, err):
@@ -156,7 +156,7 @@ def _furniture(I, err, warn):
             e, t = p["wall"]
             x0, x1, y0, y1, z0, z1 = part.box_
             L = r.edge(e)[2]
-            if t + x1 > L + 0.03 or t + x0 < -0.03:
+            if t - x0 > L + 0.03 or t - x1 < -0.03:                    # a part's x runs against the wall's own direction
                 err.append(f"{name}: sticks out past the end of the wall")
             for t0, t1, q0, q1, o in r.openings[e]:
                 if t - x1 < t1 - 0.03 and t - x0 > t0 + 0.03 and p["y"] + y0 < q1 - 0.03 and p["y"] + y1 > q0 + 0.03:

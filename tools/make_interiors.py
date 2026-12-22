@@ -4,6 +4,7 @@
     python3 tools/make_interiors.py                              everything
     python3 tools/make_interiors.py way/29936567 way/...         only these; the kit and the index are always rewritten
     python3 tools/make_interiors.py --check [way/...]            build and check, write nothing
+    python3 tools/make_interiors.py --jobs 3                     three processes at once; the same bytes
     python3 tools/make_interiors.py --plan way/29936567 out.svg [--floor 0]
     python3 tools/make_interiors.py --facade way/29936567        what the facade gives: doors, windows, storeys
 
@@ -15,6 +16,7 @@ import argparse
 import gzip
 import importlib
 import json
+import multiprocessing
 import pathlib
 import sys
 import time
@@ -83,6 +85,28 @@ def draw(mod, row, kit, mats):
     return I
 
 
+def work(ref):
+    """One building, in this or in a process of its own: (ref, module, file, doors, parts, counts, triangles a floor, errors, warnings)."""
+    areas, kit, mats, rows = work.of
+    row = rows[ref]
+    mod = module_for(areas, _facade.Facade(row))
+    if not mod:
+        return ref, None
+    name = mod.__name__.split(".")[-1]
+    try:
+        I = draw(mod, row, kit, mats)
+    except _builder.PlanError as e:
+        return ref, name, None, None, None, None, [str(e)], []
+    data, doors, parts, st = _format.building_file(I, mats)
+    if len(data) > _format.most(ref):
+        I.error(f"the file has {len(data):,} bytes, at most {_format.most(ref):,}")
+    for k in I.floors:
+        t = sum(kit.get(p["part"]).triangles for p in I.placed if p["room"].k == k)
+        if t > MOST_FLOOR:
+            I.error(f"floor {k}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
+    return ref, name, data, doors, list(parts), st, list(I.errors), list(I.warnings)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("refs", nargs="*")
@@ -91,6 +115,7 @@ def main():
     ap.add_argument("--facade", action="store_true")
     ap.add_argument("--floor", type=int, default=0)
     ap.add_argument("--out", type=pathlib.Path, default=OUT, help="write there instead of public/interiors, for trying something")
+    ap.add_argument("--jobs", type=int, default=1, help="so many processes at once")
     ap.add_argument("-v", action="store_true", help="one line a building")
     a = ap.parse_args()
     t0 = time.time()
@@ -117,33 +142,27 @@ def main():
     if a.refs and index.exists():
         old = {r[0]: r for r in json.loads(index.read_text())["buildings"]}
     used, files, entries, bad, warned = {}, {}, {}, 0, 0
-    for ref, row in rows.items():
-        if a.refs and ref not in a.refs:
-            continue
-        mod = module_for(areas, _facade.Facade(row))
-        if not mod:
+    work.of = areas, kit, mats, rows
+    todo = [ref for ref in rows if not a.refs or ref in a.refs]
+    if a.jobs > 1:                                       # forked: every process has the kit already; results come in order
+        pool = multiprocessing.get_context("fork").Pool(a.jobs)
+        done = pool.imap(work, todo, chunksize=4)
+    else:
+        done = map(work, todo)
+    for ref, name, *got in done:
+        if not name:
             if a.refs:
                 raise SystemExit(f"{ref}: no module draws it")
             continue
-        try:
-            I = draw(mod, row, kit, mats)
-        except _builder.PlanError as e:
-            print(f"{ref} ({mod.__name__.split('.')[-1]}): {e}")
-            bad += 1
+        data, doors, parts, st, errors, warnings = got
+        for e in errors:
+            print(f"{ref} ({name}): {e}")
+        bad += bool(errors)
+        if data is None:
             continue
-        data, doors, parts, st = _format.building_file(I, mats)
-        if len(data) > _format.most(ref):
-            I.error(f"the file has {len(data):,} bytes, at most {_format.most(ref):,}")
-        for k in I.floors:
-            t = sum(kit.get(p["part"]).triangles for p in I.placed if p["room"].k == k)
-            if t > MOST_FLOOR:
-                I.error(f"floor {k}: {t:,} triangles of furniture, at most {MOST_FLOOR:,}")
-        for e in I.errors:
-            print(f"{ref} ({mod.__name__.split('.')[-1]}): {e}")
-        for w in I.warnings if a.refs or a.v else ():
+        for w in warnings if a.refs or a.v else ():
             print(f"{ref}: warning: {w}")
-        bad += bool(I.errors)
-        warned += bool(I.warnings)
+        warned += bool(warnings)
         if a.refs or a.v:
             print(f"{ref}: {st['rooms']} rooms, {st['placed']} placements, {st['quads']:,} own quads, {len(data) / 1000:.1f} kB")
         files[ref], entries[ref] = data, doors
