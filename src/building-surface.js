@@ -21,6 +21,7 @@
 // For the glass shader (src/building-glass.js): see surfaceHooks and SURFACE GLSL below.
 
 import * as THREE from 'three';
+import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
 
@@ -832,7 +833,7 @@ export function patchSurfaceMaterial(material) {
   }
   surfaceHooks.prepare?.(material);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, surfaceUniforms, surfaceHooks.uniforms);
+    Object.assign(shader.uniforms, surfaceUniforms, wallLightUniforms, surfaceHooks.uniforms);
     const put = (src, at, add, before = false) => {
       if (!src.includes(at)) throw new Error(`surface shader: ${at} is gone from three.js's Lambert shader`);
       return src.replace(at, () => (before ? `${add}\n${at}` : `${at}\n${add}`));
@@ -865,10 +866,12 @@ ${surfaceHooks.vertexPars}`);
     #endif
   }
 ${surfaceHooks.vertex}`);
-    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${surfaceHooks.pars}`);
+    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);
-    f = put(f, '#include <lights_fragment_end>', `  reflectedLight.indirectDiffuse *= surfAO;\n  reflectedLight.directDiffuse *= surfSun;\n${surfaceHooks.after}`);
+    f = put(f, '#include <lights_fragment_end>', `  reflectedLight.indirectDiffuse *= surfAO;\n  reflectedLight.directDiffuse *= surfSun;
+  if (wallLightOn > 0.0) reflectedLight.directDiffuse += diffuseColor.rgb * wallLights(cameraPosition + (vec4(surfE, 0.0) * viewMatrix).xyz, surfN);
+${surfaceHooks.after}`);
     shader.vertexShader = v;
     shader.fragmentShader = f;
   };

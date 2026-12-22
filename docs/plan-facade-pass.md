@@ -94,8 +94,8 @@ Rules that keep the merge clean:
 ## Windows: paint, geometry and light must agree
 
 A wall tile repeats one band per bay. The painted window sits at the rectangle the band
-registered. `light_windows()` puts the night-time lit quad at that same rectangle, 0.12 m proud
-of the wall. Any frame, sill, lintel or reveal you add goes around that same rectangle. If you
+registered. `light_windows()` puts the night-time lit quad at that same rectangle, and
+`settle_lit()` lays it on the wall itself, behind whatever stands in front. Any frame, sill, lintel or reveal you add goes around that same rectangle. If you
 recess the glass, move the lit quad to the glass plane too. Check every change at night
 (`&hour=21`) as well as by day: lit quads must sit inside the frames, with no floating panes.
 
