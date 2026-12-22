@@ -4,7 +4,7 @@
 //
 // Query: hour=<0..24>, cx,cy,cz,tx,ty,tz (camera and target), lod=<0..3> (hold one level of detail),
 //        fov=<degrees>. window.__bikes.look(cx, cy, cz, tx, ty, tz) moves the camera.
-// Rows, a bike every 2.2 m from x = 0, facing -x: z 0 plain, z -4 loaded (facing +x: the chain in the sun), z -8 ridden, z -12 racks.
+// Rows, a bike every 2.2 m from x = 0, facing -x: z 0 plain, z -4 loaded (facing +x: the chain in the sun), z -8 ridden, z -12 racks, z 4 worn and damaged.
 import * as THREE from 'three';
 import { createBicycleCrowd, createCyclists, createBikeRacks, bikeSpec, BIKE_KINDS, BIKE_KIND, BIKE_OPT, SHARE_BLUE, RACK_OFFSET, RACK_LEAN } from '../src/bicycle.js';
 import { randomLook } from '../src/character.js';
@@ -43,6 +43,9 @@ for (let k = 0; k < 14; k++) {
   }
 }
 for (let k = 0; k < 3; k++) posts.set(k, 20 + k * 2.4, 0, -12, FACE);
+// left behind: no wheel, no saddle, rust, a bag over the saddle, a rusty cruiser
+[[0, O.noFront | O.fenders, 0.95], [5, O.noSeat | O.lockLeft, 0.9], [1, O.cover | O.rack | O.crate, 0.85], [4, O.cover | O.rack, 0.5], [10, O.fenders | O.guard | O.basket, 1]]
+  .forEach(([kind, options, wear], k) => put({ kind, color: COL[(k * 2 + 1) % K], options, wear, seed: 0.37 * k % 1 }, k * STEP, 4, -FACE, 0, 0));
 crowd.setCount(n);
 const riders = createCyclists({ capacity: K, castShadow: true });
 scene.add(riders.object); riders.setCount(K);

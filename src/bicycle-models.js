@@ -559,6 +559,8 @@ function drive(g, s, lod) {
   }
 }
 
+/** Where the front rim brake sits: over the rim, just ahead of the fork. */
+function forkBrake(s) { const t = s.at(s.head[0] - 0.02), a = Math.atan2(t[1] - s.R, s.fz - t[2]) - 0.1, r = s.R + 0.035; return P(0.01, s.R + r * Math.sin(a), s.fz - r * Math.cos(a)); }
 /** Where the rear rim brake sits: over the rim, up the seat stays. */
 function stayBrake(s) { const t = seatLine(s, s.cluster), a = Math.atan2(t[1] - s.R, s.rz - t[2]), r = s.R + 0.03; return P(0.012, s.R + r * Math.sin(a), s.rz - r * Math.cos(a)); }
 
@@ -570,7 +572,7 @@ function cables(g, s, lod) {
   g.set(PART.steer, S.cable);
   const go = (x, mid, end) => g.tube(smooth([P(x * st[0], st[1], st[2]), mid, end], 5), r, n);
   // front brake: a loop down to the fork
-  const f = s.brake === 'disc' ? P(-0.055, s.R + 0.1, s.fz + 0.045) : P(0.012, s.at(s.head[0])[1] - 0.005, s.at(s.head[0])[2] - 0.05);
+  const f = s.brake === 'disc' ? P(-0.055, s.R + 0.1, s.fz + 0.045) : forkBrake(s);
   go(-1, P(-0.05, gy - 0.05, gz - 0.11), P(-0.028, s.head[0] + 0.03, s.at(s.head[0])[2] - 0.055));
   g.tube([P(-0.028, s.head[0] + 0.03, s.at(s.head[0])[2] - 0.055), f], r, n);
   if (s.brake === 'front') return;
@@ -643,7 +645,7 @@ const ITEM_BUILD = {
   },
   fenders(g, s, lod) {
     const S = SLOT, r = s.R + 0.014, w = s.tw + 0.009, n = [16, 9, 5, 4][lod], slot = s.id === 'share' ? S.black : s.id === 'cruiser' ? S.frame : S.fork, pr = lod < 2 ? [[r - 0.012, -w], [r, -w * 0.72], [r + 0.004, 0], [r, w * 0.72], [r - 0.012, w]] : [[r, -w], [r, w]];
-    const inner = pr.slice().reverse().map(([a, x]) => [a - 0.0015, x]);
+    const inner = pr.slice().reverse().map(([a, x]) => [a - 0.004, x * 0.97]);
     for (const [z, q, a, arc] of [[s.rz, PART.frame, 38, 172], [s.fz, PART.steer, 25, 150]]) {
       const y = s.R;
       // measured from forward; the rear one goes from the seat tube over the top and down the back
@@ -675,8 +677,8 @@ const ITEM_BUILD = {
   },
   cover(g, s, lod) { // a shopping bag tied over the saddle
     const y = s.saddleY, z = s.saddleZ, m = [14, 9, 6, 4][lod], rows = [], W = 0.09 + (s.saddle === 'wide' ? 0.03 : s.saddle === 'comfort' ? 0.012 : 0);
-    const prof = [[0.026, 0.18], [0.02, 0.75], [0.004, 1], [-0.03, 1.02], [-0.06, 0.94], [-0.078, 0.55]];
-    for (const [h, k] of prof.filter((_, i) => lod < 2 || i % 2 === 0)) { const o = []; for (let j = 0; j < m; j++) { const a = (j / m) * TAU, w = 1 + (lod < 2 && h < 0.01 ? 0.06 * Math.sin(j * 2.6 + h * 90) : 0), nose = Math.sin(a) < 0 ? 1 - 0.55 * Math.abs(Math.sin(a)) ** 1.5 : 1; o.push(P(Math.cos(a) * W * k * w * nose, y + h + (lod < 2 ? 0.005 * Math.sin(j * 1.9) * (h < 0 ? 1.5 : 0.4) : 0), z - 0.012 + Math.sin(a) * 0.152 * k * w)); } rows.push(o); }
+    const prof = [[0.034, 0.18], [0.028, 0.8], [0.008, 1.04], [-0.03, 1.02], [-0.06, 0.94], [-0.078, 0.55]];
+    for (const [h, k] of prof.filter((_, i) => lod < 2 || i % 2 === 0)) { const o = []; for (let j = 0; j < m; j++) { const a = (j / m) * TAU, w = 1 + (lod < 2 && h < 0.01 ? 0.06 * Math.sin(j * 2.6 + h * 90) : 0), nose = Math.sin(a) < 0 ? 1 - 0.55 * Math.abs(Math.sin(a)) ** 1.5 : 1; o.push(P(Math.cos(a) * W * k * w * nose, y + h + (lod < 2 ? 0.005 * Math.sin(j * 1.9) * (h < 0 ? 1.5 : 0.4) : 0), z - 0.008 + Math.sin(a) * 0.156 * k * w)); } rows.push(o); }
     g.set(PART.frame, SLOT.bag).skin(rows);
     if (!lod) g.tube(smooth([P(0.02, y - 0.066, z + 0.03), P(0.05, y - 0.1, z + 0.05), P(0.035, y - 0.14, z + 0.06)], 3), [0.008, 0.012, 0.011, 0.009, 0.007, 0.004, 0.002], 5);
   },

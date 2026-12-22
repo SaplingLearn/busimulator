@@ -57,6 +57,7 @@ const LOD_AT = [2.8, 7.5, 20];      // m: level 0 nearer than the first, then 1,
 const LOD_SLACK = 1.07;           // a level is left only this far past its distance: no flicker at the edge
 const MAX_NEAR = 5, MAX_MIDDLE = 16; // bikes at level 0 and 1 at once; a full rack beside the camera pulls the distances in
 const DRAWS_PER_BIKE = 11;        // the most ranges one bike is drawn as
+const NO_WHEEL_PITCH = -0.3, NO_WHEEL_DROP = 0.38; // rad, and metres down per radian (the back wheel stays on the ground)
 const IND_W = 256;                // width of the draw-number -> bike texture
 
 // colour (linear), gloss, metal: by SLOT
@@ -161,8 +162,8 @@ const FRAG_COLOR = /* glsl */ `
     }
     bool steel = bikeSlot == ${SLOT.cog} || bikeSlot == ${SLOT.dark} || bikeSlot == ${SLOT.chrome} || bikeSlot == ${SLOT.alu} || bikeSlot == ${SLOT.basket} || bikeSlot == ${SLOT.rotor};
     float rust = steel ? smoothstep(0.5, 1.0, bikeWear) * smoothstep(0.45, 0.75, coarse * 0.6 + fine * 0.4) * 0.85
-      : bikeSlot == ${SLOT.frame} ? smoothstep(0.45, 1.0, bikeWear) * smoothstep(0.62, 0.74, coarse * 0.55 + fine * 0.45 + 0.05 * bikeWear) * bikeNear : 0.0;
-    bikeCol = mix(bikeCol, vec3(0.17, 0.065, 0.026) * (0.6 + 0.8 * fine), rust);
+      : bikeSlot == ${SLOT.frame} ? 0.8 * smoothstep(0.5, 1.0, bikeWear) * smoothstep(0.66, 0.79, coarse * 0.55 + fine * 0.45 + 0.05 * bikeWear) * bikeNear : 0.0;
+    bikeCol = mix(bikeCol, vec3(0.14, 0.062, 0.03) * (0.6 + 0.8 * fine), rust);
     bool tyre = bikeSlot == ${SLOT.tire};
     float low = tyre ? 0.55 : 1.0 - smoothstep(0.12, 0.62, vBikeAt.y);
     float dust = (0.1 + 0.6 * bikeWear) * low * (0.35 + 0.9 * coarse);
@@ -301,14 +302,14 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
       const q = OPTION_ITEMS[k];
       if ((o & q.bit) && (lod <= q.lod || (q.bit === O.lamps && (o & O.lit)))) n += draw(list, off, i, base, q.item);
     }
-    if ((o & O.stand) && lod < 2) n += draw(list, off, i, base, !auto[i] && !moved[i] ? ITEM.standDown : ITEM.standUp);
+    if ((o & O.stand) && lod < 2) n += draw(list, off, i, base, !auto[i] && !moved[i] && roll[i] > -0.02 && roll[i] < 0.135 ? ITEM.standDown : ITEM.standUp);
     return n / 3;
   }
   function write(i) {
-    const o = i * BIKE_FLOATS;
-    data[o] = px[i]; data[o + 1] = py[i]; data[o + 2] = pz[i]; data[o + 3] = hd[i];
+    const o = i * BIKE_FLOATS, nose = opts[i] & O.noFront ? NO_WHEEL_PITCH : 0; // no front wheel: down on the fork's ends
+    data[o] = px[i]; data[o + 1] = py[i] + nose * NO_WHEEL_DROP; data[o + 2] = pz[i]; data[o + 3] = hd[i];
     data[o + 4] = wheelA[i]; data[o + 5] = crankA[i]; data[o + 6] = steer[i]; data[o + 7] = roll[i];
-    data[o + 8] = color[i]; data[o + 9] = scale[i]; data[o + 10] = pitch[i]; data[o + 11] = kind[i];
+    data[o + 8] = color[i]; data[o + 9] = scale[i]; data[o + 10] = pitch[i] + nose; data[o + 11] = kind[i];
     data[o + 12] = ((opts[i] & O.lit) ? 1 : 0) + ((opts[i] >> 8) & 7) * 2; data[o + 13] = wear[i]; data[o + 14] = seed[i];
     dirty[i] = 0;
   }
@@ -465,7 +466,7 @@ export function bikeSpec(i, where = 'rack', { rackSide = 0, kind: want = -1 } = 
     const u = r();
     if (!motor && u < 0.09) { // left behind
       wear = 0.75 + 0.25 * r();
-      if (u < 0.05) { m |= O.noFront; m &= ~(O.basket | O.lamps | O.fenders); ride = false; } else if (u < 0.075) { m |= O.noSeat; m &= ~O.lamps; ride = false; }
+      if (u < 0.05) { m |= O.noFront; m &= ~(O.basket | O.lamps | O.fenders | O.stand); ride = false; } else if (u < 0.075) { m |= O.noSeat; m &= ~(O.lamps | O.reflectors); ride = false; }
     }
     const lock = r();
     if (k !== K.scooter) { if (lock < 0.72 && rackSide) m |= rackSide < 0 ? O.lockLeft : O.lockRight; else if (lock > 0.86) m |= O.lockFrame; }
