@@ -515,9 +515,10 @@ def _door(mesh, ctx, q):
     w.rect(mesh, q.colour, r.u0 - .3, r.u1 + .3, r.y0 - .02, top + .15, -q.deep)
     kind = {"arch": "round", "fan": "elliptic"}.get(q.kind)
     h, _, rise, n = _hole(q)
-    K.recess(det, w, h, q.deep, reveal=q.trim, back=None, kind=kind, rise=rise, floor="", n=n)
+    lap = w.out(.006)                                                        # (under the edge of the surround, or the seam shows as a dotted line)
+    K.recess(det, lap, h, q.deep + .006, reveal=q.trim, back=None, kind=kind, rise=rise, floor="", n=n)
     if kind:
-        K.recess(close, w, r, q.deep, reveal=q.trim, back=None, kind=kind, rise=q.rise if q.kind == "fan" else None, floor="", n=11)
+        K.recess(close, lap, r, q.deep + .006, reveal=q.trim, back=None, kind=kind, rise=q.rise if q.kind == "fan" else None, floor="", n=11)
     side = q.R.choice("lr")
     knob = q.R.choice(("knob", "knob", "lever")) if not q.school else "lever"
     if q.leaf == "glazed":
@@ -794,7 +795,8 @@ def _lamps(mesh, ctx, q):
     hours, sides = (16.2, 30.5), 4 if q.r2.random() < .5 else 6
     if q.kind in ("slab", "gable", "copper"):
         yt = r.y1 + q.jw * (.8 if q.kind == "slab" else .85) + (.30 if q.kind == "slab" else .10)
-        _pendant(ctx, m, w, q.u, yt, .33, .19, hours, sides)
+        up = .435 if q.kind == "gable" else 0.0                              # from under the ridge: a gabled hood has no ceiling
+        _pendant(ctx, m, w, q.u, yt + up, .33, .19 + up, hours, sides)
         return
     if q.shop:                                                               # over the door, on its panel
         y0, y1 = r.y1 + q.jw + .30, q.ys[1] - .28
@@ -888,7 +890,8 @@ def _small(mesh, q):
             where = "transom" if q.transom >= .2 else where
         if where == "transom":
             x = q.u if q.lights % 2 else q.u - (r.w - 2 * JAMB) / 2 / q.lights
-            K.numerals(m, w.out(-q.deep), x, r.y0 + q.height + 2 * JAMB + q.transom / 2, text, min(.16, q.transom * .45), "kit_brass", o=.040, effort=1)
+            fits = ((r.w - 2 * JAMB) / q.lights - .08) / (.77 * len(text) - .05)                  # between two bars, not across them
+            K.numerals(m, w.out(-q.deep), x, r.y0 + q.height + 2 * JAMB + q.transom / 2, text, min(.16, q.transom * .45, fits), "kit_brass", o=.040, effort=1)
         elif where == "wall" and len(text) * .075 < wide - .02:
             K.numerals(m, w.out(face + (.003 if q.kind != "pilasters" else .0)), r.u1 + wide / 2, q.floor + 1.62, text, .09, "kit_iron" if q.trim != "row_trim_brown" else "kit_brass", effort=1)
         elif where == "leaf" or q.leaf == "glazed":
@@ -1110,7 +1113,7 @@ def _areaway(mesh, ctx, q):
     for a, b, s in parts:
         # which ends stand free: a terrace's last house has its railing turned back to the wall
         free = {0: a < .01 and _last(q, 0), 1: b > q.L - .01 and _last(q, 1)}
-        _kerb(mesh, w, a, b, ra)
+        _kerb(mesh, w, a, b, ra, free)
         if b > q.L:                                                          # the slit that two outlines may leave between them is paved too
             d = next((.05 * k for k in range(1, 9) if (ctx.footprint_at(w.at(q.L + .1, -.05 * k)) or q.ref).split("#")[0] != q.ref), None)
             if d:                                                            # (as deep as the walls stand before their footprints)
@@ -1167,11 +1170,17 @@ def _areaway(mesh, ctx, q):
         _behind(mesh, q, a, b, s, R)
 
 
-def _kerb(mesh, w, a, b, ra):
-    """The kerb along the areaway and the rails on it, without the bar that is on the main mesh."""
-    m, det, iron = mesh.close, mesh.detail, "ord_iron"
-    w.box(det, "row_trim_brown", a, b, -.03, .15, ra - .10, ra + .10, "ft")
-    w.bracket(m, "row_trim_brown", [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)], a, b, caps=False)
+def _kerb(mesh, w, a, b, ra, free=()):
+    """The kerb along the areaway and the rails on it, without the bar that is on the main mesh. free: which
+    ends ({0: .., 1: ..}) turn a corner; there the kerb runs on to the outside of the one that _across() lays."""
+    m, det, iron, stone = mesh.close, mesh.detail, "ord_iron", "row_trim_brown"
+    x0, x1 = (a - .06 if free and free[0] else a), (b + .06 if free and free[1] else b)
+    lip = [(ra + .10, .10), (ra + .115, .105), (ra + .115, .15), (ra + .09, .162), (ra - .10, .162)]
+    w.box(det, stone, x0, x1, -.03, .15, ra - .10, ra + .10, "ft")
+    w.bracket(m, stone, lip, x0, x1, caps=False)
+    for u, side in ((x0, -1), (x1, 1)):
+        if free and free[side > 0]:
+            _side(w, m, stone, u, [(ra - .01, -.03), (ra + .10, -.03)] + lip[:4] + [(ra - .01, .162)], side)
     w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
     w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
     w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
@@ -1319,7 +1328,9 @@ def _basement(mesh, b, ctx):
     look = R.choice(("bars", "bars", "cross", "frame"))
     stone = K.laid("ord_brownstone") if R.random() < .75 else "row_trim_brown"
     barred, iron = R.random() < .16, "ord_iron"
-    for f in K.painted(mesh, ctx):
+    faces = K.painted(mesh, ctx)
+    _corner_course(mesh, faces)
+    for f in faces:
         if f.ahead < 1.5 and not any(math.dist(f.w.a, q.w.a) + math.dist(f.w.b, q.w.b) < .1 for q in _TODO if q.shop):    # (an oriel overhead)
             continue
         _SHOPS.extend((f.w, s) for s in f.storeys if s.band == G.B_SHOP and s.nb)
@@ -1360,6 +1371,30 @@ def _basement(mesh, b, ctx):
                     w.box(m, iron, r.u0, r.u1, y - py * .55, y + py * .55, 0, .030, "ft" if front else "f")
                 if look == "frame" and front:
                     K.frame(m, w, iron, r, r.grow(-.028), .034, 0, returns="")
+
+
+def _corner_course(mesh, faces):
+    """Where a row ends at a side street, the stone course over the basement goes on round the corner and
+    along the side as far as the back: the wall itself has only a painted one, brownstone on every house."""
+    q = next((q for q in _TODO if not q.shop), None)
+    if q is None or not q.v.ord.get("rows") or len(q.ys) < 3:
+        return
+    line = q.v.ord.get("line") or [q.e]
+    y1, h, d = q.ys[1] - .01, (q.ys[1] - q.ys[0]) * 6 / G.BAND_H - .01, .1
+    for right in (False, True):
+        e = line[-1 if right else 0]
+        p, n = e["b" if right else "a"], K.Wall(e["a"], e["b"]).n
+        pts = [K.Wall(e["a"], e["b"]).at(e["L"] - .05 if right else .05), p]
+        while True:
+            f = next((f for f in faces if math.dist(f.w.a if right else f.w.b, pts[-1]) < .03 and f.w.L > .05), None)
+            if f is None or f.storeys[0].band != G.B_ORD_BASE or f.ahead < 2.5 or f.w.n[0] * n[0] + f.w.n[1] * n[1] < -.5 or len(pts) > 40:
+                break
+            pts.append(f.w.b if right else f.w.a)
+        if len(pts) < 3:
+            continue
+        pts, mat = pts if right else pts[::-1], G.row_trim_mat(q.v, q.pat)
+        K.sweep(mesh.detail, pts, [(d - .012, 0), (d - .012, h)], mat, y1 - h, ends=False)
+        K.sweep(mesh.close, pts, [(d, 0), (d, .5 * h), (.45 * d, .78 * h), (0, h + .035)], mat, y1 - h, ends=(not right, right))
 
 
 # ---- which buildings ------------------------------------------------------------------------------
