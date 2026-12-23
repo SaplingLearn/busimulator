@@ -194,9 +194,15 @@ export function buildBridges(D, K, paint = null) {
       K.col = C.stone; K.box(c(Y + 2.45), [1.3, 0.95, 1.05], ax, 'b');
       K.col = C.stoneCap; K.box(c(Y + 3.48), [1.42, 0.12, 1.16], ax);
       K.col = C.stone; K.box(c(Y + 3.95), [0.95, 0.4, 0.78], ax, 'b'); K.box(c(Y + 4.55), [0.55, 0.22, 0.45], ax, 'b');
-      // flutes: three shallow recesses on the faces people walk past
+      // towards the walk an arched niche with a blank dark shield in it (LOOK 2018); flutes on the other face
+      const f = (k, y, d) => { const o = e * (w + 1.0 - 1.05 - d), q = pt(p, o, y); return [q[0] + p.tx * k, y, q[2] + p.tz * k]; }; // d: metres proud of the inner face
+      const face = (pts) => { for (let i = 1; i + 1 < pts.length; i++) if (e < 0) K.tri(pts[0], pts[i], pts[i + 1]); else K.tri(pts[0], pts[i + 1], pts[i]); };
+      const ring = (r, d, y0 = Y + 1.62, ys = Y + 2.45) => { const o = [f(-r, y0, d)]; for (let i = 0; i <= 8; i++) { const a = Math.PI * (1 - i / 8); o.push(f(Math.cos(a) * r, ys + Math.sin(a) * r, d)); } o.push(f(r, y0, d)); return o; };
+      set('mid', FIN.stone, C.stoneCap); face(ring(0.72, 0.03));
+      set('mid', FIN.concrete, 0x6f695d); face(ring(0.55, 0.05));
+      set('mid', FIN.steel, C.dark); face([[-0.27, 2.62], [0.27, 2.62], [0.27, 2.2], [0, 1.86], [-0.27, 2.2]].map(([k, y]) => f(k, Y + y, 0.09)));
       set('close', FIN.stone, C.concreteDark);
-      for (const k of [-0.6, 0, 0.6]) K.box([c(0)[0] + p.tx * k, Y + 2.45, c(0)[2] + p.tz * k], [0.14, 0.7, 1.075], ax, 'tb');
+      for (const k of [-0.6, 0, 0.6]) { const q = c(Y + 2.45); K.box([q[0] + p.tx * k + p.nx * e * 0.53, q[1], q[2] + p.tz * k + p.nz * e * 0.53], [0.14, 0.7, 0.545], ax, 'tb'); }
     }
   }
 

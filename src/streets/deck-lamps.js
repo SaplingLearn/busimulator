@@ -18,16 +18,17 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
   const q = {}, listed = (x, z) => !!data.records?.covered('lamps', x, z);
   const own = new Map(); // leg -> recorded lamps on it
   for (let i = placed.length - 1; i >= 0; i--) {
-    const L = placed[i]; let leg = null, near = false;
+    const L = placed[i]; let leg = null, near = false, beside = false;
     for (const l of decks.legs) {
       const big = l.kind === 'bridge' || l.kind === 'flyover';
+      if (l.kind === 'bridge') { decks.on(l, L.x, L.z, 8, q); beside ||= q.hit; }
       decks.on(l, L.x, L.z, big ? 1.5 : 0.7, q); if (!q.hit) continue;
       near = true;
       if (big && L.look === 'highway' && (!leg || q.top > leg.y)) leg = { l, s: q.s, u: q.u, y: q.top };
     }
     if (leg) { if (!own.has(leg.l)) own.set(leg.l, []); own.get(leg.l).push(leg); }
     if (leg || near || decks.over(L.x, L.z) < (L.kind === 1 ? SMALL : TALL)) placed.splice(i, 1);
-    else if (L.look === 'highway' && parkway(data, L.x, L.z)) L.look = 'river';
+    else if (L.look === 'highway' && (beside || parkway(data, L.x, L.z))) L.look = 'river';
   }
   placed.push(...extra.filter((L) => !listed(L.x, L.z) && !placed.some((o) => Math.hypot(o.x - L.x, o.z - L.z) < 14)).map((L) => ({ ...L, look: L.look ?? 'river' })));
 
@@ -54,7 +55,7 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
   return placed;
 }
 
-const REACH = 9; // m from the middle of a carriageway of the parkway to its lamps
+const REACH = 26; // m from the middle of a carriageway of the parkway: its lamps and those of the river path beside it
 function parkway(data, x, z) {
   for (const r of data.roads) if (r.parkway) for (let i = 0, p = r.pts; i + 3 < p.length; i += 2) {
     const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (ex * ex + ez * ez || 1)));
