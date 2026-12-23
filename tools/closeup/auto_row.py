@@ -365,6 +365,10 @@ def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
     kind = kind or lk["parapet"]
     y0, top = A.y_eave, (y1 or A.rim) - .34
     trim, h = lk["trim"], top - A.y_eave
+    if A.party:                                          # the roof has no parapet along a neighbour's wall: here he ends
+        cap = getattr(A.v, "trim_mat", None) or G.CORNICE_MAT[G.facade_mats(A.v)[4]]
+        w.box(A.mesh, A.wall, ua, ub, y0, A.rim - .30, -.24, 0, "fk")
+        w.box(A.mesh, cap, ua, ub, A.rim - .32, A.rim, -.26, A.lip, "flrktb")
     n = max(1, round((ub - ua) / 1.4))                   # joints in the coping
     K.joints(m, w.out(A.lip), [ua + (ub - ua) * j / n for j in range(1, n)], (), ua, ub, A.rim - .32, A.rim, mat="ar_joint", width=.012, o=.004)
     w.rect(A.dm, A.wall, ua, ub, y0 - .05, y0 + .05, -.015)     # behind the join of storey and parapet: no light through it
@@ -789,7 +793,8 @@ def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=Fal
     sash = lk["sash"] if ribbon else lk["usash"] or lk["sash"]
     for j, r in enumerate(s.windows):
         h = (j * 7 + r0 + k * 3) % 24
-        if plain:                                         # nobody comes near: the painted sash is enough
+        far = plain or effort == 0 and r.y0 > 11.5        # nobody comes near
+        if far:                                           # the painted sash is enough
             pass
         elif ribbon:
             K.fixed(m, w, r, mat=sash, bar=.06, effort=effort)
@@ -798,14 +803,14 @@ def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=Fal
             K.steel_sash(m, w, r, mat=sash, vent=vent if effort else None, open_by=.13 if h in (3, 11) and effort and k else 0.0, effort=effort)
             if h == 5 and effort:                          # a fan or a grille where a few panes were
                 K.louvre(m, w.out(.03), K.Rect(r.u0 + r.w * .68, r.u0 + r.w * .82, r.y1 - r.h * .31, r.y1 - .03), mat="kit_steel", pitch=.07, rim=.03, depth=.04, effort=1)
-        if plain or effort == 0 and r.y0 > 11.5:                   # high up the blocks that show from afar will do
+        if far:                                           # and the blocks that show from afar will do
             q = r.opening
             w.box(A.dm, lk["sill"], q.u0 - .1, q.u1 + .1, q.y0 - .11, q.y0, 0, .08, "fb")
             if heads != "none":
                 w.box(A.dm, lk["sill"] if heads == "flat" else s.brick(), q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "fb")
             continue
         if sills:
-            K.sill(m, w, r, lk["sill"], h=.11, d=.085, ears=.1, effort=effort, far=A.dm)
+            K.sill(m, w, r, lk["sill"], h=.11, d=.085, ears=.1, effort=effort, far=None if A.party else A.dm)
         _lintel(A, w, r, heads, (effort if fine else min(effort, 1)), True, s.brick())
         if every and (j + r0) % every == 0:
             K.window_bars(m, w, r.grow(.03), pitch=.16, effort=1)
@@ -939,13 +944,13 @@ def _service_kit(A, w, marks, gaps, order, y_top, dress=True):
         elif what == "gas":
             K.gas_meter(m, w, u, 0.0, effort=1)
         elif what == "hose":
-            K.hose_bib(m, w, u, .6, effort=2)
+            K.hose_bib(m, w, u, .6, effort=1)
         elif what == "conduit":
             K.conduit(m, w, [(u, .5), (u, A.ys[1] + .1), (u + 2.2, A.ys[1] + .1)], effort=1, box_at_end=True)
         elif what == "vent":
             K.vent_hood(m, w, u, A.ys[1] - .5, effort=1)
         elif what == "sprinkler":
-            K.sprinkler_connection(m, w, u, .8, effort=2)
+            K.sprinkler_connection(m, w, u, .8, effort=1)
             K.alarm_bell(m, w, u, 2.75, effort=1)
         elif what == "camera":
             K.camera(m, w, u, 3.0, to=1, effort=1)
@@ -1035,7 +1040,7 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
     key = v.key.split("#")[0]
     spec = SPECS.get(key) or dict(look=BRICK, walls={})
     A = _Build(mesh, v, ctx, ys, y_eave, rim, spec)
-    A.fronts = []
+    A.fronts, A.party = [], False
     nums = [q.strip() for q in re.split(r"[;,]", v.tags.get("addr:housenumber", "") or "") if re.fullmatch(r"\s*\d+[A-Z]?\s*", q)]
     todo = {"on": False, "left": []}
 
@@ -1059,12 +1064,14 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
         w = K.Wall(e["a"], e["b"])
         reg = regs.get(i)
         if reg is None:
+            A.party, A.dm = False, mesh.detail
             if e["party"]:
                 _party(A, e, w)
             else:
                 _plain_wall(A, e, w)
             continue
-        w = cut[i]
+        w, A.party = cut[i], e["party"]
+        A.dm = mesh.close if A.party else mesh.detail
         todo["on"] = i == main
         todo["left"] = list(nums) if e["n"][1] > 0 else list(nums)[::-1]
         if len(nums) > 1 and sum(t[0] in "DEOQ" for r in reg for t in r[3]) < 2:
@@ -1073,6 +1080,7 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
             _region(A, info, regs, i, w, kind, ua, ub, toks)
         if spec.get("steps") == i:
             top = max(top, _stepped(A, w))
+    A.dm = mesh.detail
     _crowns(A)
     if spec.get("extra"):
         top = max(top, spec["extra"](A, info) or 0.0)
@@ -1126,20 +1134,51 @@ def _region(A, info, regs, i, w, kind, ua, ub, toks):
             uppers(A, w, ua, ub, n * m, inset=lk["pw"] / 2, marks=marks, front=whole)
         _parapet(A, w, ua, ub, marks, None if whole else "plain", skip=[j for j, t in enumerate(toks) if "g" in t[1]] if len(A.ys) == 2 else ())
         _front_kit(A, w, A.fronts[-1][3], toks, A.fronts[-1][5], A.spec.get("kit", ("camera",)) if whole else ())
-    elif kind in ("side", "rear", "court"):               # court: a wall seen from a distance or down a slot
-        marks, gaps = side_ground(A, w, ua, ub, toks, bars={"rear": 4, "side": 7, "court": 0}[kind], effort=2 if kind == "side" else 1)
+    elif kind in ("side", "rear", "court", "flush"):      # court: a wall seen from a distance or down a slot
+        # flush: against a neighbour who is on the map but not in the model, so nothing may stand out
+        marks, gaps = side_ground(A, w, ua, ub, toks, bars={"side": 7, "court": 0}.get(kind, 4), effort=2 if kind == "side" else 1)
         if len(A.ys) > 2:
             uppers(A, w, ua, ub, n, front=False, effort=0, plain=kind == "court")
         w.box(A.dm, lk["trim"], ua, ub, A.ys[1] - .02, A.ys[1] + .1, 0, .05, "fb")
         _parapet(A, w, ua, ub, marks, "plain")
+        if kind == "flush":
+            return
         order = {"side": ["electric", "hose", "camera", "conduit", "vent", "ties", "sprinkler", "gas"],
                  "rear": ["gas", "electric", "vent", "cabinet", "hose", "conduit", "camera", "ties"], "court": ["vent", "conduit"]}[kind]
         k = A.rng.randrange(3) % len(order)
         _service_kit(A, w, marks, gaps, order[k:] + order[:k], A.y_eave + .3)
     elif kind == "deck":
         deck_front(A, w, ua, ub, toks)
+    elif kind == "slot":
+        _plain_wall(A, None, w.part(ua, ub))
     elif kind == "blank":
         w.rect(A.mesh, A.wall, ua, ub, A.ys[0], A.y_eave)
+        if ub - ua > .6 and K.open_ahead(w.part(ua, ub), A.ctx) > 2.0:
+            _bare(A, w, ua, ub, i)
+
+
+def _bare(A, w, ua, ub, i):
+    """A short return of plain wall somebody can walk up to: foot, string course and coping carried
+    round it, and one or two of the things such a wall collects."""
+    lk, m, ys = A.lk, A.m, A.ys
+    w.box(A.dm, lk["foot"], ua, ub, -.2, .40, 0, .05, "ft")
+    w.bracket(m, lk["foot"], [(.05, .40), (.0, .455)], ua, ub, caps=False)
+    if len(ys) > 2:
+        w.box(A.dm, lk["trim"], ua, ub, ys[1] - .02, ys[1] + .1, 0, .05, "fb")
+    _parapet(A, w, ua, ub, [ua, ub], "plain")
+    L, c = ub - ua, (ua + ub) / 2
+    if L < 2.4:
+        return
+    if L > 3.0:                                            # an old window on each storey, bricked up
+        for k in range(len(ys) - 1):
+            h = ys[k + 1] - ys[k]
+            hw, y0 = min(1.1, L * .24), ys[k] + h * .27
+            K.bricked_up(m, w, K.Rect(c - hw, c + hw, y0, ys[k] + h * .80), A.newer, back=.03, sill_mat=lk["sill"], effort=1 if k == 0 else 0)
+    if i % 2:
+        K.downspout(m, w, ua + .45, A.y_eave + .3, mat="kit_steel", hopper=True, effort=1)
+    else:
+        K.vent_hood(m, w, ub - .5, ys[1] - .5, effort=1)
+    K.anchor_plate(m, w, ub - .45 if i % 2 else ua + .45, ys[1] - .3, r=.15, effort=1)
 
 
 def _plain_wall(A, e, w):
@@ -1154,13 +1193,25 @@ def _plain_wall(A, e, w):
             w.rect(A.mesh, A.wall, 0, w.L, A.ys[k], A.ys[k + 1])
             if ahead > 2.0:
                 w.box(A.dm, A.lk["foot"], 0, w.L, -.2, .4, 0, .05, "ft")
+                if w.L > 3.0:                              # old windows, bricked up
+                    hw, h = min(1.3, w.L * .26), A.ys[1]
+                    for j in range(0 if w.L < 9 else 1, n, 3):
+                        c = w.L * (j + .5) / n if w.L > 9 else w.L / 2
+                        K.bricked_up(A.m, w, K.Rect(c - hw, c + hw, h * .24, h * .82), A.newer, back=.03, sill_mat=A.lk["sill"], effort=1)
+                        if w.L < 9:
+                            break
             continue
         s = _run(A, w, 0, w.L, k, A.band, 50 * k, n)
         if ahead > 3.0:
             _dress(A, s.w, s, k, "none", 0)
-    if ahead > 2.0 and w.L > 4:
-        K.joints(A.m, w.out(A.lip), [w.L * j / max(1, round(w.L / 1.6)) for j in range(1, max(1, round(w.L / 1.6)))], (), 0, w.L, A.rim - .32, A.rim,
-                 mat="ar_joint", width=.012, o=.004)
+    if ahead > 2.0:
+        if len(A.ys) > 2:
+            w.box(A.dm, A.lk["trim"], 0, w.L, A.ys[1] - .02, A.ys[1] + .1, 0, .05, "fb")
+        _parapet(A, w, 0, w.L, [0, w.L], "plain")
+        if w.L > 9:
+            keep, A.rng = A.rng, random.Random(round(w.L * 100))
+            _service_kit(A, w, [w.L * j / n for j in range(n + 1)], (), ["vent", "conduit", "ties"], A.y_eave + .3)
+            A.rng = keep
 
 
 def _stepped(A, w):
@@ -1352,7 +1403,7 @@ SPECS = {
                            walls={2: "show E S Sg S S", 1: "side W2 P W2 G W X W Z | show=6.6 S"}),
     # 15 St Mary's Street: one low storey, a parking and service shed
     "way/1235201681": dict(look=look(FRAME, wall="buff", sash="ar_sash_grey", roll="ar_roll_grey", rollw=3.3, rollh=2.6, service="ar_door_blue", door="ar_door_blue", sill="ar_trim_concrete"),
-                           style="buff", main=2, walls={2: "side G Q W W G", 1: "court W4 X W3 P W4 V W2 X W3"}),
+                           style="buff", main=2, walls={0: "blank=14.0 | side W P X", 3: "slot=16.0 | blank", 2: "side G Q W W G", 1: "court W4 X W3 P W4 V W2 X W3"}),
     # 744: the car park
     "way/468538536": dict(look=look(FRAME, pier=CONC, fascia=CONC, trim="ar_trim_concrete", sash="ar_sash_black", service="ar_door_grey", door="ar_door_grey", foot="ar_granite_dark"),
                           style="brick", n_up=1, main=5, walls={5: "deck V X P V Y V S V V"}),
@@ -1371,7 +1422,7 @@ SPECS = {
     "way/1189678829": dict(look=look(WHITE, fh=1.0, frieze="lozenge", parapet="tablets", awning=("ar_awning_navy", "ar_awning_sand", "ar_awning_green"),
                                      sign=("ar_sign_navy", "ar_sign_red", "ar_sign_cream", "ar_sign_green"), door="ar_door_oak", th=.7, lites="2", trans="8", bulkmat="ar_bulkhead_black"),
                            style="buff", main=2, steps=2, kit=("camera",),
-                           walls={2: "show Sa Drn Sa Drg En Sa Dlg S Dla", 0: "rear P W2 P W X P W2 V P W2 P W", 1: "side W2 Z W P W"}),
+                           walls={3: "side=9.1 W X W | blank", 2: "show Sa Drn Sa Drg En Sa Dlg S Dla", 0: "rear P W2 P W X P W2 V P W2 P W", 1: "side W2 Z W P W"}),
     # 850: a two-bay service station (READ)
     "way/985664753": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
                           style="buff", main=2, kit=("camera",), walls={2: "show Hf Hf Dln", 3: "show S P"}),
@@ -1387,9 +1438,9 @@ SPECS = {
                            walls={0: "show Sg Dln S Er Sb", 2: "rear G W P W V G", 1: "side W4 P W3 X W4 V W3 P W2", 3: "court W3 V W2 P W3 X W2", 4: "rear W P W", 6: "court W2 V W"}),
     # 163-173 Amory Street: two storeys of small offices in the filed 24 feet
     "way/1189678830": dict(look=look(BRICK, wall="buff", sash="ar_sash_green", usash="ar_sash_green", door="ar_door_green", service="ar_door_green", parapet="plain", head="soldier"),
-                           style="buff", n_up=1, g=3.15, main=0, walls={0: "side W Q W2 Q W2 Q W2", 1: "rear Z", 2: "rear P W"}),
+                           style="buff", n_up=1, g=3.15, main=0, walls={3: "side=9.0 W P W | blank", 0: "side W Q W2 Q W2 Q W2", 1: "rear Z", 2: "rear P W"}),
     "way/29889824": dict(look=look(STEEL, wall="buff", roll="ar_roll_green", service="ar_door_brown", door="ar_door_brown", shead="steel", head="steel", sill="ar_trim_concrete", foot="ar_trim_concrete"),
-                         style="buff", main=5, walls={5: "side G W Q W", 2: "rear L W P W V", 3: "side W3 X W2 V W3 P W2"}),
+                         style="buff", main=5, walls={4: "blank=22.6 | side W P W", 5: "side G W Q W", 2: "rear L W P W V", 3: "side W3 X W2 V W3 P W2"}),
     # 888: 1924, offices over shops
     "way/1189678820": dict(look=look(CAST, wall="buff", m=2, parapet="tablets", sign=("ar_sign_brown", "ar_sign_green"), door="ar_door_oak", awning="ar_awning_sand", roll="ar_roll_dark"),
                            style="buff", main=2, kit=("sprinkler", "camera"),
@@ -1402,7 +1453,7 @@ SPECS = {
     # 900: 1916
     "way/1189678825": dict(look=look(WHITE, m=2, parapet="lozenge", sash="ar_sash_green", sign=("ar_sign_cream", "ar_sign_navy"), awning="ar_awning_navy", bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_grey", door="ar_door_black"),
                            style="brick", main=2, kit=("camera",),
-                           walls={2: "show Sn Dl Erg S Sa", 1: "side W2 P W3 G W3 X W2 V W2 P W2 | show=7.1 S", 0: "rear L W P W G W X W"}),
+                           walls={3: "slot=50.0 | blank", 2: "show Sn Dl Erg S Sa", 1: "side W2 P W3 G W3 X W2 V W2 P W2 | show=7.1 S", 0: "rear L W P W G W X W"}),
     # 910
     "way/29932285": dict(look=look(CAST, wall="buff", dress="stone", m=3, parapet="blocks", sash="ar_sash_black", trans="8", bulkmat="ar_bulkhead_green", door="ar_door_oak", sign="ar_sign_green", roll="ar_roll_tan", entry=2.5),
                          style="buff", main=0, kit=("sprinkler", "lamps"), walls={0: "show E Sn G", 1: "court W3 V W2 X W3 V W2", 2: "blank"}),
@@ -1420,7 +1471,7 @@ SPECS = {
     "way/1189678822": dict(look=look(BRICK, dress="plain", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", frieze="none", sash="ar_sash_grey", trans="none", lites="3", kb=.55, bulk="panel",
                                      bulkmat=STONE_G, orn=None, parapet="plain", door="ar_door_oak", metal="kit_steel", pilasters=False, m=2, up="run", entry=2.6, pd=.05, cornice=(.12, .06), deep=1.0, splay=0.0,
                                      floor="ar_trim_concrete", sign="ar_sign_red", rim="ar_trim_grey"),
-                           style="brick", main=2, kit=("lamps", "intercom", "camera"), walls={2: "show Enkl S S", 1: "side W3 V W2 P W3 X W2"}),
+                           style="brick", main=2, kit=("lamps", "intercom", "camera"), walls={0: "blank=12.0 | court W2", 2: "show Enkl S S", 1: "side W3 V W2 P W3 X W2"}),
     # 930: 1916
     "way/300843497": dict(look=look(GREY, pier=TERRA_WHITE, fascia=TERRA_WHITE, trim="ar_trim_white", sill="ar_trim_white", m=2, dress="reeded", parapet="shield", sash="ar_sash_black", trans="8",
                                     bulk="panel", bulkmat="ar_bulkhead_red", orn="cartouche", sign=("ar_sign_navy", "ar_sign_brown"), awning="ar_awning_navy", door="ar_door_red", roll="ar_roll_dark", frieze="panels"),
@@ -1453,7 +1504,7 @@ SPECS = {
     # 1022-1024: two shops
     "way/1119478978": dict(look=look(WHITE, wall="buff", pier="brick", fascia="ar_sash_black", frieze="steel", fh=.62, cornice=(.12, .08), dress="brick", orn="roundel", trans="8", m=2, parapet="lozenge",
                                      awning="ar_awning_green", sign=("ar_sign_cream", "ar_sign_green"), door="ar_door_blue", bulkmat="ar_bulkhead_blue"),
-                           style="buff", main=2, kit=("lamps",), walls={2: "show Dra E Dl", 0: "rear G W P W"}),
+                           style="buff", main=2, kit=("lamps",), walls={3: "flush=22.3 W2 X W2 V W2 | side X W2 V", 1: "blank=2.9 | court=6.2 W2 | blank=19.3 | side X W", 2: "show Dra E Dl", 0: "rear G W P W"}),
     # 871: BU's College of General Studies, 1924; three pairs of doors (the look is generic)
     "way/29939094": dict(look=look(CAST, dress="brick", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", trans="8", sash="ar_sash_green", bulk="panel", bulkmat="ar_bulkhead_green", orn="roundel",
                                    parapet="blocks", m=2, entry=5.5, splay=.06, leaf=.80, plan="222", door="ar_door_oak", metal="kit_brass", frieze="panels", deep=1.2, pw=.8, roll="ar_roll_green"),
