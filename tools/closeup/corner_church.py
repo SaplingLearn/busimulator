@@ -96,6 +96,11 @@ def quoins(t, a, c, y0, y1, mat=LIME):
     K.quoins(t.m, (a, c), y0, y1, mat, .62, .36, .42, .035)
 
 
+def corners(walls):
+    """The corner points of walls that close a ring: K.sweep(closed=True) then mitres the last corner too."""
+    return [w.a for w in walls]
+
+
 def cornice(t, line, y, d=.55, h=.55, closed=False, teeth=True):
     """The dentilled limestone cornice under a roof, on the main mesh since it shapes the outline."""
     K.sweep(t.mesh, line, [(0, 0), (.1, .06), (.14, h * .45), (d - .06, h * .5), (d, h), (0, h)], LIME, y, closed=closed)
@@ -362,9 +367,9 @@ def tower(t):
                        wall(t, cu + r, cv + r, cu + r, cv - r, 1, 0), wall(t, cu + r, cv - r, cu - r, cv - r, 0, -1)]
     box(half, 0, SHAFT, BRICK, None, True)
     faces = sides(half)
-    K.sweep(t.far, faces, [(.08, 0), (.08, .62), (0, .7)], LIME, 0.0, closed=True)
-    K.sweep(t.far, faces, [(0, 0), (.09, .04), (.09, .22), (0, .3)], LIME, BELT, closed=True)
-    K.sweep(t.mesh, faces, [(0, 0), (.16, .1), (.2, .34), (0, .4)], LIME, SHAFT - .4, closed=True)
+    K.sweep(t.far, corners(faces), [(.08, 0), (.08, .62), (0, .7)], LIME, 0.0, closed=True)
+    K.sweep(t.far, corners(faces), [(0, 0), (.09, .04), (.09, .22), (0, .3)], LIME, BELT, closed=True)
+    K.sweep(t.mesh, corners(faces), [(0, 0), (.16, .1), (.2, .34), (0, .4)], LIME, SHAFT - .4, closed=True)
     for i in (0, 1, 3):
         w = faces[i]
         c = w.L / 2
@@ -402,7 +407,7 @@ def tower(t):
         K.trim(t.far, w, K.arch_points("round", q.u0, q.u1, q.y1, None, 8), [(0, 0), (0, .1), (.24, .1), (.24, 0)], LIME, ends=False)
         w.shape(t.mesh, LIME, [(-.1, BELL), (w.L + .1, BELL), (c, BELL + 1.15)], .28)
         K.trim(t.mesh, w, [(w.L + .35, BELL), (c, BELL + 1.2), (-.35, BELL)], [(-.12, .28), (-.02, .5), (.08, .5), (.08, -.6)], LIME, ends=True)
-    K.sweep(t.mesh, faces, [(0, -.95), (.2, -.9), (.2, -.35), (.55, -.2), (.6, .02), (0, .06)], LIME, BELL, closed=True, tops=True)
+    K.sweep(t.mesh, corners(faces), [(0, -.95), (.2, -.9), (.2, -.35), (.55, -.2), (.6, .02), (0, .06)], LIME, BELL, closed=True, tops=True)
     c0 = G.chapel_xy(t.F, cu, cv)
     o = K.at_point(c0, t.F[1], tops=True)
     urn = [(.2, 0), (.1, .4), (.28, .85), (.12, 1.15), (.0, 1.5)]
