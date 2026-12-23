@@ -33,7 +33,7 @@ let world = null, core = null, wanted = null;
 async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls }) {
   const get = async (name, kind = 'json') => { const res = await fetch(base + name); if (!res.ok) throw new Error(`${name} -> HTTP ${res.status}`); return res[kind](); };
   const values = Promise.all(files.map(async (url) => {
-    for (const bytes of packsOf(await inflated(url))) { const { meta, arrays } = decodePack(bytes); if (OURS.test(meta.name)) setBaked(meta.name, decodeValues({ tree: meta.tree, arrays })); }
+    for (const bytes of packsOf(await inflated(url))) { const pack = decodePack(bytes, (meta) => OURS.test(meta.name)); if (pack) setBaked(pack.meta.name, decodeValues({ tree: pack.meta.tree, arrays: pack.arrays })); }
   })).catch((err) => console.info('[life] not baked, worked out here:', err.message)); // the dev server while it bakes
   const [map, records, raw, models, footprints, river, segments] = await Promise.all([get('data/ground.json'), get(RECORDS_PATH).catch(() => null), get('data/roadnet.json'),
     get('data/building-models.json'), get('data/building-footprints.json'), get('data/river.json').catch(() => null), get(BAKED_SEGMENTS_PATH, 'arrayBuffer')]);

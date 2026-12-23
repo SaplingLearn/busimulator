@@ -29,7 +29,7 @@ export function startLife(ctx) {
   let port;
   try { port = new Worker(new URL('./life-worker.js', import.meta.url), { type: 'module' }); } catch (err) { console.warn('[life] no worker:', err); return null; }
   const base = new URL(import.meta.env?.BASE_URL ?? '/', location.href).href, dir = `${base}world/${typeof __WORLD_KEY__ === 'undefined' ? 'dev' : __WORLD_KEY__}/`;
-  return createLife(port, ctx, { base, baked: [`${dir}first.bin`, `${dir}later.bin`] });
+  return createLife(port, ctx, { base, baked: [`${dir}later.bin`] }); // (nothing in first.bin is needed there)
 }
 
 /** port: { postMessage, onmessage, onerror, terminate }, a Worker or, in tools/test_life.mjs, something like it. */
@@ -48,7 +48,13 @@ export function createLife(port, ctx, files = {}) {
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls) } });
   function parked({ n, x, z, h, hl, hw }) { if (!life.failed) port.postMessage({ parked: { n, x: x.slice(0, n), z: z.slice(0, n), h: h.slice(0, n), hl: hl.slice(0, n), hw: hw.slice(0, n) } }); }
   function stairs(pieces) { if (pieces?.length && !life.failed) port.postMessage({ stairs: pieces }); }
-  for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => { if (k !== m.share && !life.failed) port.postMessage({ share: { [name]: k } }); m.share = k; };
+  for (const [name, m] of [['vehicles', cars], ['people', people]]) m.setShare = (k) => {
+    if (k !== m.share && !life.failed) port.postMessage({ share: { [name]: k } });
+    // told for the first time (src/main.js, before a system's first update), but the streets are full already: anew, with
+    // so many from the start. Later on the simulation lets the number change out of sight
+    if (m.share === undefined && k !== 1 && started && m === people) { epPeople++; people.clear(); }
+    m.share = k;
+  };
 
   function fail(why) {
     if (life.failed) return;
@@ -185,21 +191,23 @@ function mirrorPeople() {
   const N = MOST.people, NB = MOST.bikes, f32 = (n) => new Float32Array(n);
   const m = {
     N, NB, state: new Uint8Array(N), look: new Uint16Array(N), pose: new Uint8Array(N), x: f32(N), y: f32(N), z: f32(N), hd: f32(N), speed: f32(N),
-    bAlive: new Uint8Array(NB), bx: f32(NB), bz: f32(NB), bh: f32(NB), bv: f32(NB), alive: 0, cyclists: 0, waiting: 0, ms: 0, share: undefined, setShare: null, read, at, writeObstacles,
+    bAlive: new Uint8Array(NB), bx: f32(NB), bz: f32(NB), bh: f32(NB), bv: f32(NB), alive: 0, cyclists: 0, waiting: 0, ms: 0, share: undefined, setShare: null, read, at, clear, writeObstacles,
+    used: 0, usedB: 0, // all slots in use lie below these
   };
   const W = track([m.x, m.z, m.y, m.hd, m.speed], [0, 0, 0, 1, 0], [2, 4, 3, 5, 6], 1), C = track([m.bx, m.bz, m.bh, m.bv], [0, 0, 1, 0], [1, 2, 3, 4], 2);
   const walker1 = (F, o) => W.first(F[o], F[o + 1], F, o), bike1 = (F, o) => C.first(F[o], 0, F, o);
-  const walker2 = (F, o) => { const i = F[o]; W.second(i, F[o + 1], F, o); m.state[i] = 1; m.look[i] = F[o + 1]; m.pose[i] = F[o + 7]; };
-  const bike2 = (F, o) => { const i = F[o]; C.second(i, 0, F, o); m.bAlive[i] = 1; };
+  const walker2 = (F, o) => { const i = F[o]; W.second(i, F[o + 1], F, o); m.state[i] = 1; m.look[i] = F[o + 1]; m.pose[i] = F[o + 7]; if (i >= m.used) m.used = i + 1; };
+  const bike2 = (F, o) => { const i = F[o]; C.second(i, 0, F, o); m.bAlive[i] = 1; if (i >= m.usedB) m.usedB = i + 1; };
+  function clear() { m.state.fill(0); m.bAlive.fill(0); m.used = m.usedB = m.alive = m.cyclists = m.waiting = 0; }
   function read(A, B) {
     W.clear(); C.clear(); readFrame(A, none, walker1, bike1);
-    m.state.fill(0); m.bAlive.fill(0); readFrame(B, none, walker2, bike2);
+    clear(); readFrame(B, none, walker2, bike2);
     m.alive = B[AT.alive]; m.cyclists = B[AT.cyclists]; m.waiting = B[AT.waiting]; m.ms = B[AT.peopleMs];
   }
-  function at(k) { for (let i = 0; i < N; i++) if (m.state[i]) W.at(i, k); for (let i = 0; i < NB; i++) if (m.bAlive[i]) C.at(i, k); }
+  function at(k) { for (let i = 0; i < m.used; i++) if (m.state[i]) W.at(i, k); for (let i = 0; i < m.usedB; i++) if (m.bAlive[i]) C.at(i, k); }
   function writeObstacles(ob, person, bike) {
-    for (let i = 0; i < N; i++) if (m.state[i]) ob.addCircle(m.x[i], m.z[i], PEOPLE.radiusBody, W.speed(0, i), W.speed(1, i), person);
-    for (let i = 0; i < NB; i++) if (m.bAlive[i]) ob.addBox(m.bx[i], m.bz[i], m.bh[i], 0.9, 0.32, C.speed(0, i), C.speed(1, i), bike);
+    for (let i = 0; i < m.used; i++) if (m.state[i]) ob.addCircle(m.x[i], m.z[i], PEOPLE.radiusBody, W.speed(0, i), W.speed(1, i), person);
+    for (let i = 0; i < m.usedB; i++) if (m.bAlive[i]) ob.addBox(m.bx[i], m.bz[i], m.bh[i], 0.9, 0.32, C.speed(0, i), C.speed(1, i), bike);
   }
   return m;
 }

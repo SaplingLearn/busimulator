@@ -134,11 +134,13 @@ export function* packsOf(bytes) {
 
 export const isPack = (b) => b.length > 8 && b[0] === 0x57 && b[1] === 0x50 && b[2] === 0x4b && b[3] === 0x31;
 
-/** @param {Uint8Array} bytes inflated  @returns {{ meta: any, arrays: Record<string, any> }} */
-export function decodePack(bytes) {
+/** @param {Uint8Array} bytes inflated  @param {(meta: any) => boolean} [wanted] if not: null, and nothing is unpacked
+ *  @returns {{ meta: any, arrays: Record<string, any> }} */
+export function decodePack(bytes, wanted) {
   if (!isPack(bytes)) throw new Error('not a world pack');
   const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const { meta, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
+  if (wanted && !wanted(meta)) return null;
   const out = {};
   let o = 8 + jl;
   for (const { name, type, n, k, how, q, mesh, rows } of arrays) {

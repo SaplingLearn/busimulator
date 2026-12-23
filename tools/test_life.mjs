@@ -187,6 +187,22 @@ await fill('after a jump to the plaza');
   check(out.hit >= 0 && (Math.abs(dx * s + dz * q) > half + 0.3 || Math.abs(dx * q - dz * s) > c.wid[i] / 2 + 0.3), 'the player is moved out of a car where it is shown');
 }
 
+// ---- how many: said for the first time when the streets are full already ------------------------------------------
+{
+  const p = life.people, fills = life.fills, sent = []; const postMessage = port.postMessage;
+  port.postMessage = (m, t) => { if (m.share) sent.push(JSON.stringify(m.share)); postMessage(m, t); };
+  life.cars.setShare(0.7); life.cars.setShare(0.7); p.setShare(0.7);
+  const gone = p.alive === 0 && !p.state.some((s) => s) && life.fills === fills;
+  for (let k = 0; k < 120 && life.fills === fills; k++) await picture(1 / 60);
+  check(sent.join() === '{"vehicles":0.7},{"people":0.7}' && life.cars.share === 0.7, 'how many there are to be is passed on, once');
+  check(gone && life.fills === fills + 1 && p.alive > 20, 'the first time the people start anew', `${p.alive} walkers`);
+  const again = life.fills; p.setShare(0.6); for (let k = 0; k < 30; k++) await picture(1 / 60);
+  check(life.fills === again && p.alive > 20, 'later on they stay');
+  const top = (list) => list.reduce((m, s, i) => (s ? i + 1 : m), 0);
+  check(p.used === top(p.state) && p.usedB === top(p.bAlive), 'the slots in use are counted', `${p.used} and ${p.usedB}`);
+  port.postMessage = postMessage;
+}
+
 // ---- when there is to be no worker, and when it breaks -----------------------------------------------------------
 {
   let made = 0; globalThis.location = { href: 'http://localhost/' };
@@ -197,8 +213,6 @@ await fill('after a jump to the plaza');
   globalThis.Worker = class { constructor() { throw new Error('not allowed'); } };
   const warn = console.warn; let said = ''; console.warn = (...a) => { said = a.join(' '); };
   check(start('') === null, 'none where the browser refuses it');
-  life.cars.setShare(0.5); life.cars.setShare(0.5); life.people.setShare(0.7);
-  check(post.filter((p) => p.m.share).map((p) => JSON.stringify(p.m.share)).join() === '{"vehicles":0.5},{"people":0.7}' && life.cars.share === 0.5, 'how many there are to be is passed on, once');
   const before = life.cars.count, held = collision.addWalls;
   port.onmessage({ data: { error: 'a test' } }); life.update();
   console.warn = warn;
