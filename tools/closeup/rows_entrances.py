@@ -572,15 +572,14 @@ def _door(mesh, ctx, q):
                 k = math.ceil((x1 - x0) / .55)
                 g += [(K.Rect(x0 + (x1 - x0) * j / k, x0 + (x1 - x0) * (j + 1) / k, y, y + h), .030) for j in range(k)]
         if q.fan:
-            rx, ry, k = r.w / 2 - .02, q.rise - .02, 5                       # upright strips; each ends in a piece that slopes with the curve
-            at = [(rx * math.sin(math.pi / 2 * i / k), ry * math.cos(math.pi / 2 * i / k)) for i in range(k)]
+            rx, ry, k = r.w / 2 - .02, q.rise - .02, 5                       # upright strips whose head slopes with the curve
+            at = [(rx * math.sin(math.pi / 2 * i / k), round(ry * math.cos(math.pi / 2 * i / k), 3)) for i in range(k)]
             for (x0, h0), (x1, h1) in zip(at, at[1:]):                       # (the last strip is all behind the frame)
-                n_ = math.ceil((h1 - .05) / .55)
-                for j in range(n_):
-                    y0, y1 = (r.y1 + .05 + (h1 - .05) * t / n_ for t in (j, j + 1))
-                    g += [(K.Rect(q.u + x0, q.u + x1, y0, y1), .021), (K.Rect(q.u - x1, q.u - x0, y0, y1), .021)]
-                for s in (-1, 1):
-                    _slope(ctx, back, *((q.u + x0, q.u + x1, r.y1 + h0, r.y1 + h1) if s > 0 else (q.u - x1, q.u - x0, r.y1 + h1, r.y1 + h0)), .021, mat, on, off)
+                y = 0                                                        # down from the curve; the foot slopes as well, behind the door's head
+                while y < h0 - .051:
+                    d, y = y, round(min(y + .5, h0 - .05), 3)
+                    for a, b, ya, yb in ((q.u + x0, q.u + x1, h0, h1), (q.u - x1, q.u - x0, h1, h0)):
+                        _lit(ctx, back, a, b, r.y1 + ya - y, r.y1 + yb - y, y - d, .021, mat, on, off)
         cloth = random.Random(G.h32("%s|net|%.1f" % (q.ref, q.u)))
         fold = cloth.choice((.05, .062, .075))
         style = K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf
@@ -600,16 +599,17 @@ def _door(mesh, ctx, q):
                     for jj in range(d):
                         g.append((K.Rect(x + span * c0, x + span * c1, y + tall * jj / d, y + tall * (jj + 1) / d), .0225,
                                   mat if len(cuts) == 2 else ("lit_soft", "lit_warm")[k % 2]))
-        for p, oo, *m in g:                                                  # (a hair over each other, or the dark shows between them)
-            K.glow(ctx, back, K.Rect(p.u0 - .001, p.u1 + .001, p.y0 - .001, p.y1 + .001), oo, m[0] if m else mat, on, off)
+        for p, oo, *m in g:
+            _lit(ctx, back, p.u0, p.u1, p.y0, p.y0, p.h, oo, m[0] if m else mat, on, off)
 
 
-def _slope(ctx, w, u0, u1, h0, h1, o, mat, on, off):
-    """A lit piece whose head runs from (u0, h0) to (u1, h1) and whose foot, parallel to it, is as low as the
-    lower end of the head."""
+def _lit(ctx, w, u0, u1, a, b, h, o, mat, on, off):
+    """A lit piece h high whose foot runs from (u0, a) to (u1, b). Light adds up where two pieces lie over each
+    other and the dark shows between two that do not meet, so every corner is on the millimetre it is stored in."""
     if ctx.lit is not None:
-        d = abs(h1 - h0) + .002
-        ctx.lit.face(mat, [w.P(u0 - .001, h0 - d, o), w.P(u1 + .001, h1 - d, o), w.P(u1 + .001, h1, o), w.P(u0 - .001, h0, o)], [(on, off)] * 4)
+        p, q = (tuple(round(c, 3) for c in w.P(u, round(y, 3), o)) for u, y in ((u0, a), (u1, b)))
+        h = round(a + h, 3) - round(a, 3)
+        ctx.lit.face(mat, [p, q, (q[0], q[1] + h, q[2]), (p[0], p[1] + h, p[2])], [(on, off)] * 4)
 
 
 def _plates(m, back, q, handle, kick, slot):
