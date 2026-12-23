@@ -1048,11 +1048,16 @@ def _number(q):
     return "" if ref in ("way/29627896", "way/836247399") else _first(q.v)
 
 
+def _jamb(q):
+    """How far the face of the case stands out beside the door, and how wide it is there."""
+    return ({"frame": .10, "flat": .10, "arch": .13, "label": .12, "fan": .12, "consoles": .12, "slab": .12, "gable": .105, "copper": .105}.get(q.kind, .15),
+            {"consoles": .8, "slab": .8, "gable": .85, "copper": .85}.get(q.kind, 1.0) * q.jw)
+
+
 def _small(mesh, q):
     """Number, bell or entry panel, boot scraper, mail box."""
-    w, r, R, m, d = q.w, q.r, q.r2, mesh.close, .15
-    face = {"frame": .10, "flat": .10, "arch": .13, "label": .12, "fan": .12, "consoles": .12, "slab": .12, "gable": .105, "copper": .105}.get(q.kind, d)
-    wide = {"consoles": .8, "slab": .8, "gable": .85, "copper": .85}.get(q.kind, 1.0) * q.jw
+    w, r, R, m = q.w, q.r, q.r2, mesh.close
+    face, wide = _jamb(q)
     text = _number(q)
     if text:
         ink = "kit_brass" if q.colour in ("row_door_black", "row_door_green", "rows_entrances_blue", "rows_entrances_walnut", "kit_oak") else "kit_plate"
@@ -1086,7 +1091,7 @@ def _small(mesh, q):
     else:
         K.bell_push(m, w.out(face), u, y - .15, "kit_brass", effort=2)
         if R.random() < .3 and q.n:                                          # a mail box on the wall
-            x = r.u0 - q.jw - .30
+            x = r.u0 - q.jw - (.24 if q.du == q.hs["u0"] else .30)           # (clear of the rain pipe at the party line)
             if q.u - x < q.room - .16:
                 y = q.floor + .95
                 w.box(m, "kit_black", x - .15, x + .15, y, y + .19, 0, .104, "flrb")
@@ -1206,7 +1211,7 @@ def _stoop(mesh, q):
     if n == 1:
         return
     # the handrails
-    inside = q.steps == "block"
+    inside, (face, wide) = q.steps == "block", _jamb(q)
     foot = lambda o: y0 + (0 if o <= land else -(o - land) * RISER / TREAD)
     for s in (-1, 1):
         if inside:
@@ -1221,7 +1226,8 @@ def _stoop(mesh, q):
         for x0, y_0, x1, y_1 in ((.01, yl, land, yl), (land, yl, end, ye)):
             _rake(w, det, iron, c, x0, y_0, x1, y_1, .018, .022, "lrt")
             _rake(w, m, iron, c, x0, y_0 + .018, x1, y_1 + .018, .024, .010, "lrt")
-        w.box(m, iron, c - .036, c + .036, yl - .026, yl + .056, 0, .014, "ft" + "lr"[s > 0])              # the rose on the wall
+        o = face if abs(c - u) < q.r.w / 2 + wide - .01 else 0                                       # the rose, on the case or on the wall beside it
+        w.box(m, iron, c - .036, c + .036, yl - .026, yl + .056, max(0, o - .03), o + .014, "ft" + "lr"[s > 0])
         w.box(det, iron, c - .02, c + .02, post if up else foot(end) - RISER, ye + .06, end - .02, end + .02, "flr")
         _ball(w, m, iron, c, ye + .06, end)
         w.box(m, iron, c - .045, c + .045, post, post + .012, end - .045, end + .045, "flrt")
@@ -1249,7 +1255,7 @@ def _tub(m, w, u, y, o, R):
     K.lathe(m, w, (u, y, o), [(.085, 0), (.12, .20), (.135, .20), (.135, .235), (.115, .235)], pot, sides=8, back=True, caps=False)
     prof = [(.11, 0), (.165, .10), (.17, .20), (.12, .31), (0, .36)] if R.random() < .5 else [(.12, 0), (.15, .07), (.10, .34), (0, .62)]
     K.lathe(m, w, (u, y + .21, o), prof, "row_shrub", sides=7, turn=R.random() * 50, back=True)
-    _leaves(m, w, (u, y + .21, o), prof, 30, random.Random(G.h32("leaves|%.2f|%.2f" % w.at(u, o))))
+    _leaves(m, w, (u, y + .21, o), prof, 54, random.Random(G.h32("leaves|%.2f|%.2f" % w.at(u, o))))
 
 
 def _leaves(m, w, c, prof, n, R):
@@ -1261,12 +1267,12 @@ def _leaves(m, w, c, prof, n, R):
         (r0, t0), (r1, t1) = prof[j], prof[j + 1]
         f, a, L = R.random(), 2.39996 * i + R.uniform(-.3, .3), math.hypot(r1 - r0, t1 - t0)
         r, nr, nt = (r0 + (r1 - r0) * f) * .97, (t1 - t0) / L, (r0 - r1) / L
-        sa, ca, th, z = math.sin(a), math.cos(a), R.uniform(0, 6.283), R.uniform(.030, .050)
+        sa, ca, th, z = math.sin(a), math.cos(a), R.uniform(0, 6.283), R.uniform(.026, .046)
         out, e1 = (sa * nr, nt, ca * nr), (ca, 0, -sa)                       # away from the shrub, round it,
         e2 = (-sa * nt, nr, -ca * nt)                                        # and up it
         p = (c[0] + sa * r, c[1] + t0 + (t1 - t0) * f, c[2] + ca * r)
         at = lambda x, y_, z_: tuple(p[k] + (e1[k] * math.cos(th) + e2[k] * math.sin(th)) * x + (e2[k] * math.cos(th) - e1[k] * math.sin(th)) * y_ + out[k] * z_ for k in range(3))
-        w.face(m, R.choice(("kit_vine", "row_shrub")), [at(-z * .5, -z * .45, .002), at(z, 0, .020), at(-z * .5, z * .45, .004)])
+        w.face(m, R.choice(("kit_vine", "kit_vine", "row_shrub", "kit_vine_dark")), [at(-z * .5, -z * .45, .002), at(z, 0, .020), at(-z * .5, z * .45, .004)])
 
 
 # ---- the areaway --------------------------------------------------------------------------------
