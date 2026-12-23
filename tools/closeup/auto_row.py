@@ -763,7 +763,7 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
             for j in range(n):
                 a, b = u0 + W * j / n + (.06 if j else 0), u0 + W * (j + 1) / n - (.06 if j < n - 1 else 0)
                 _pane(A, back, a, b, apron, yF, (A.band, SASH_RECT, ()), i * 3 + j, 0.0, A.work)
-                K.steel_sash(A.m, back, K.Rect(a + .05, b - .05, apron + .03, yF - .03), mat=lk["sash"], cols=6, rows=3 if yF - apron < 3 else 4, vent=(1, 4, 1, 2), effort=2)
+                K.steel_sash(A.m, back, K.Rect(a + .05, b - .05, apron + .03, yF - .03), mat=lk["sash"], cols=6, rows=3, vent=(1, 4, 1, 2), effort=2)
                 if j:
                     back.box(A.mesh, mat, a - .12, a, apron, yF, 0, .1, "flr")
             K.sill(A.m, w.out(-.02), K.Rect(u0, u1, apron, yF), lk["sill"], h=.1, d=.08, ears=0.0, effort=2)
@@ -795,12 +795,12 @@ def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=Fal
                 K.louvre(m, w.out(.03), K.Rect(r.u0 + r.w * .68, r.u0 + r.w * .82, r.y1 - r.h * .31, r.y1 - .03), mat="kit_steel", pitch=.07, rim=.03, depth=.04, effort=1)
         if plain or effort == 0 and r.y0 > 11.5:                   # high up the blocks that show from afar will do
             q = r.opening
-            w.box(A.dm, lk["sill"], q.u0 - .08, q.u1 + .08, q.y0 - .11, q.y0, 0, .08, "fb")
+            w.box(A.dm, lk["sill"], q.u0 - .1, q.u1 + .1, q.y0 - .11, q.y0, 0, .08, "fb")
             if heads != "none":
                 w.box(A.dm, lk["sill"] if heads == "flat" else s.brick(), q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "fb")
             continue
         if sills:
-            K.sill(m, w, r, lk["sill"], h=.11, d=.085, effort=effort, far=A.dm)
+            K.sill(m, w, r, lk["sill"], h=.11, d=.085, ears=.1, effort=effort, far=A.dm)
         _lintel(A, w, r, heads, (effort if fine else min(effort, 1)), True, s.brick())
         if every and (j + r0) % every == 0:
             K.window_bars(m, w, r.grow(.03), pitch=.16, effort=1)
@@ -945,7 +945,8 @@ def _service_kit(A, w, marks, gaps, order, y_top, dress=True):
         elif what == "camera":
             K.camera(m, w, u, 3.0, to=1, effort=1)
         elif what == "cabinet":
-            K.cabinet(m, w, u - .3, u + .3, .55, 1.75, d=.18, mat="kit_grey", effort=1)
+            hw = min(.3, (marks[1] - marks[0]) * .1 - .12)              # it stands between two windows
+            K.cabinet(m, w, u - hw, u + hw, .55, 1.75, d=.18, mat="kit_grey", effort=1)
         elif what == "ties":
             for y in (A.ys[1] - .1,):
                 K.anchor_plate(m, w, u, y, r=.15, effort=1)
