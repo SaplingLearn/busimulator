@@ -146,6 +146,7 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
     q.D = q.land + TREAD * (q.n - 1) if q.n else 0.0
     _choose(q)
     _fit(q)
+    _unshut(q)
     if hs["area"] and not shop and ref not in AT_GRADE:
         q.ra = _line(v, e, ys, q)
         _area_main(mesh, q)
@@ -158,7 +159,7 @@ def entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat):
             s = K.Storey(q.w, ys[k], ys[k + 1], (0.0, q.L / unit) + tuple(G.band_v(bands[k])), mat)
             top = max([top] + [r.y1 for r in s.windows if r.bay == du and r.y0 < q.head])
     mesh.detail.face(COVER, [q.w.P(a, y, .03) for a, y in ((u - unit * .45, 0), (u + unit * .45, 0), (u + unit * .45, top), (u - unit * .45, top))])
-    c = q.half + .04
+    c = q.half - .06                                                         # the stone course beside it runs up to the case
     return (u - c) / q.L, (u + c) / q.L
 
 
@@ -327,6 +328,24 @@ def _fit(q):
     q.half = W / 2 + jw + .07
 
 
+def _unshut(q):
+    """No shutters on the parlour floor of a house where the pair next to the door would hang behind its case.
+    rows_shutters() has just noted them for the near copy; the flat ones on the detail tier go in last()."""
+    q.bare, band = set(), q.bands[1] if len(q.bands) > 1 and not q.shop else None
+    f = None if band is None or isinstance(band, str) else G.row_window_px(band)
+    if f is None:
+        return
+    reach, mine = q.unit * (f[2] - f[0]) / G.TEX_W + .03, []                 # from the middle of a window to the end of its shutter
+    for x in G.CLOSEUP.rows_windows.SHUTTERS:
+        u, o = _along(q.w, x[0])
+        if abs(x[1] - q.ys[1]) < .05 and abs(o) < .1 and q.span[0] < u < q.span[1]:
+            mine.append((abs(u - q.u) - reach - q.half, x))
+    if mine and min(mine, key=lambda x: x[0])[0] < 0:
+        for _, x in mine:
+            G.CLOSEUP.rows_windows.SHUTTERS.remove(x)
+            q.bare.add(x[2])
+
+
 # ---- what stands on the main mesh --------------------------------------------------------------
 
 def _side(w, m, mat, u, prof, side):
@@ -413,6 +432,43 @@ def _area_main(mesh, q):
 def finish(mesh, b, ctx, vols, top):
     """The basement windows, read off the walls while they are whole."""
     _basement(mesh, b, ctx)
+    _to_the_line(ctx)
+
+
+def _beside(ctx, q, end):
+    """What stands at this end of the front: (building, how far its front stands before this one, how much
+    higher it is), or None."""
+    u, s = q.L * end, 1 if end else -1
+    front = lambda x: next((k * .1 for k in range(25, -26, -1) if ctx.footprint_at(q.w.at(x, k * .1)) is not None), None)
+    mine, its = front(u - s * .3), front(u + s * .25)
+    if mine is None or its is None:
+        return None
+    key = ctx.footprint_at(q.w.at(u + s * .25, its))
+    if key is None or key.split("#")[0] == q.ref:
+        return None
+    return key.split("#")[0], its - mine, ctx.heights.get(key, 0) - ctx.heights.get(q.v.key, q.v.top)
+
+
+def _to_the_line(ctx):
+    """Two houses stand 8 cm apart, and so did the stone courses over their basements: each now goes on to the
+    party line, or to the side of a house that stands further out, or stops where a taller one laps over it."""
+    for q in _TODO:
+        runs = q.v.ord.get("water_flat") or []
+        for end in (0, 1):
+            p = q.w.at(q.L * end, 0)
+            i = next((i for i, x in enumerate(runs) if math.dist(x[end], p) < .02), None)
+            nb = _beside(ctx, q, end) if i is not None else None
+            if not nb:
+                continue
+            row, step, up = nb[0] in BUILDINGS, *nb[1:]
+            if step < -.15 or row and up < -.6:
+                by = 0
+            elif row:
+                by = -.26 if up > .6 else .04 if step < .15 else .08
+            else:
+                by = .08
+            if by and G.dist(runs[i][0], runs[i][1]) + by > .03:
+                runs[i] = tuple(q.w.at(q.L * end + (by if end else -by), 0) if j == end else x for j, x in enumerate(runs[i]))
 
 
 def last(mesh, b, ctx, vols, top):
@@ -431,6 +487,7 @@ def last(mesh, b, ctx, vols, top):
             for p in qs:
                 if p is not q and abs(p.u - q.u) < q.unit * 1.45:
                     q.pier[p.u > q.u] = (p.u + q.u) / 2
+    _clear(mesh, ctx, [q for q in todo if q.u is not None])
     for q in todo:
         if q.u is not None:
             if q.shop:
@@ -453,7 +510,72 @@ def last(mesh, b, ctx, vols, top):
             if nb and ctx.heights.get(nb, 0) > vols[0].top + .6:
                 w.rect(mesh.detail, G.row_trim_mat(vols[0], vols[0].ord.get("pat")), u, u + .29, -.05, s.y1 - .12, .06)
     _joints(mesh, ctx, todo)
+    _stone_line(mesh, ctx, todo)
     _party(mesh, ctx, todo)
+
+
+def _clear(mesh, ctx, doors):
+    """What others laid along the wall and across a doorway ends in the middle of its case: a course that runs on
+    from a bay close by. And the flat shutters that _unshut() took off."""
+    ways = [(q, q.r.u0 - q.jw / 2, q.r.u1 + q.jw / 2) for q in doors]
+
+    def crossed(pts):
+        for q, a, b in ways:
+            u0, u1, y0, y1, o0, o1 = K.on(q.w, pts)
+            if u0 < b - .001 and u1 > a + .001 and y0 < q.r.y1 and y1 > q.r.y0 + .01 and o0 > -.02 and .002 < o1 < .25:
+                return q, a, b
+        return None
+
+    def cut(source, mat, pts, uvs):
+        q, a, b = crossed(pts)
+        us = [_along(q.w, (p[0], -p[2]))[0] for p in pts]
+        for keep in (lambda u: a - u, lambda u: u - b):
+            out, tex = [], []
+            for i, p in enumerate(pts):
+                j = i - 1
+                f, g = keep(us[j]), keep(us[i])
+                if f * g < 0:
+                    s = f / (f - g)
+                    out.append(tuple(x + (y - x) * s for x, y in zip(pts[j], p)))
+                    tex.append(tuple(x + (y - x) * s for x, y in zip(uvs[j], uvs[i])) if uvs else None)
+                if g >= 0:
+                    out.append(p)
+                    tex.append(uvs[i] if uvs else None)
+            if len(out) > 2:
+                source.face(mat, out, tex if uvs else None)
+    for tier in ("detail", "close") if doors else ():
+        K.take(mesh, ctx, lambda mat, pts: crossed(pts) is not None, tier, cut)
+    for q in doors:
+        if q.bare:
+            def flat(mat, pts):
+                u0, u1, y0, y1, o0, o1 = K.on(q.w, pts)
+                return mat in q.bare and .01 < o0 and o1 < .03 and q.span[0] < u0 and u1 < q.span[1] and q.ys[1] - .01 < y0 and y1 < q.ys[2]
+            K.take(mesh, ctx, flat, "detail")
+
+
+def _stone_line(mesh, ctx, todo):
+    """Pale stone parlour storeys (rows_windows) go on across the hand's breadth between two of them, where the
+    roofline's brick stood, with a joint in the middle; and round a corner all the way to a house set back."""
+    is_stone = lambda ref: (G.ROWS_KNOWN.get(ref) or {}).get("base")
+    for q in todo:
+        if not is_stone(q.ref) or len(q.ys) < 3:
+            continue
+        y0, y1 = q.ys[1], q.ys[2]
+        for end in (0, 1):
+            nb = _beside(ctx, q, end) if abs(q.span[end] - q.L * end) < .01 else None
+            if not nb:
+                continue
+            u, s, back, out = q.L * end, 1 if end else -1, nb[1] < -.15, nb[1] > .15
+            if back or out or end and is_stone(nb[0]):
+                a, b = sorted((u - s * .013, u + s * (.098 if back else .078 if out else .093)))
+                q.w.rect(mesh.detail, "wall_limestone", a, b, y0, y1, .0145)
+            if back:
+                w = K.Wall(q.w.at(u, 0), q.w.at(u, -2), (q.w.eu[0] * s, q.w.eu[1] * s))
+                a, b = sorted((_along(w, q.w.at(u, -.69))[0], _along(w, q.w.at(u, nb[1] - .1))[0]))
+                if nb[1] < -.75:
+                    w.rect(mesh.detail, "wall_limestone", a, b, y0, y1, .012)
+            elif end and is_stone(nb[0]) and not out:
+                q.w.rect(mesh.close, "kit_mortar", u + .037, u + .043, y0, y1, .0165)
 
 
 def _party(mesh, ctx, todo):
@@ -509,6 +631,8 @@ def _wall_over(mesh, q):
             continue
         up, down, row, a, b, p, _ = found
         lo, hi = p.y0 - (down + .6) * row, p.y1 + (up + .6) * row
+        if band[k] == G.B_HARIRI:                                 # round-arched: the painted fan and its ring stand over the glass
+            hi = max(hi, y1 - 5.5 * row)
         head = q.r.y1 + q.rise
         # (under 1.8 m, and what is beside the door on another tier: the shader takes a taller stack for a
         # wall of its own and darkens its top)
@@ -552,7 +676,7 @@ def _door(mesh, ctx, q):
     for m, a, c in ((det, 0.0, .045), (close, .002, .06)):
         w.rect(m, q_stone, r.u0 - (.02 if m is close else 0), r.u1 + (.02 if m is close else 0), r.y0 - .045 if m is close else q.y0 - (.05 if not q.n else 0), r.y0 + a, c)
         _lid(w, m, q_stone, r.u0, r.u1, r.y0 + a, -q.deep, c)
-    w.box(close, q_stone, r.u0 - .02, r.u1 + .02, r.y0 - .05, r.y0 + .002, .0, .06, "lrb")
+    w.box(close, q_stone, r.u0 - .02, r.u1 + .02, r.y0 - .05, r.y0 + .002, .0, .06, "lr")
     if q.n == 0 or q.r2.random() < .55:                                      # a mat, before the door or on the landing
         a = q.width * q.leaves * .42
         if q.n:
@@ -773,8 +897,9 @@ def _surround(m, q, e, less):
             _bead(m, w, K.Rect(a + .04, b - .04, y1 + .05, y1 + jw + .02), mat, d)
             for i in (1, 2, 3, 4):                                                                    # the joints of the jambs
                 y = y0 + .32 + (y1 - y0 - .32) * i / 5
-                for p, t in ((a, r.u0), (r.u1, b)):
+                for p, t, s in ((a, r.u0, 1), (r.u1, b, -1)):
                     w.rect(m, "kit_mortar", p, t, y - .004, y + .004, d + .002)
+                    _side(w, m, "kit_mortar", (t if s > 0 else p) + s * .002, [(-q.deep, y - .004), (d + .002, y - .004), (d + .002, y + .004), (-q.deep, y + .004)], s)
     elif k == "arch":
         for p, t, s in ((a, r.u0, -1), (r.u1, b, 1)):
             if e:
@@ -1091,6 +1216,7 @@ def _stoop(mesh, q):
         for x0, y_0, x1, y_1 in ((.01, yl, land, yl), (land, yl, end, ye)):
             _rake(w, det, iron, c, x0, y_0, x1, y_1, .018, .022, "lrt")
             _rake(w, m, iron, c, x0, y_0 + .018, x1, y_1 + .018, .024, .010, "lrt")
+        w.box(m, iron, c - .036, c + .036, yl - .026, yl + .056, 0, .014, "ft" + "lr"[s > 0])              # the rose on the wall
         w.box(det, iron, c - .02, c + .02, post if up else foot(end) - RISER, ye + .06, end - .02, end + .02, "flr")
         _ball(w, m, iron, c, ye + .06, end)
         w.box(m, iron, c - .045, c + .045, post, post + .012, end - .045, end + .045, "flrt")
@@ -1189,7 +1315,7 @@ def _areaway(mesh, ctx, q):
                 _ball(w, m, iron, p, 1.0, ra, .034)
             else:
                 K.lathe(m, w, (p, 1.0, ra), [(.014, 0), (.032, .05), (0, .15)], iron, sides=4, turn=45, back=True, caps=False)
-        k = max(1, round((b - a) / .16))
+        k = max(1, round((b - a) / .163))
         for j in range(k):
             u = a + (b - a) * (j + .5) / k
             if any(abs(u - p) < .035 for p in posts):
@@ -1226,7 +1352,7 @@ def _kerb(mesh, w, a, b, ra, free=()):
             _side(w, m, stone, u, [(ra - .01, -.03), (ra + .10, -.03)] + lip[:4] + [(ra - .01, .162)], side)
     w.box(det, iron, a, b, .235, .255, ra - .008, ra + .008, "f")
     w.box(m, iron, a, b, .23, .258, ra - .012, ra + .012, "fkt")
-    w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "kb")
+    w.box(m, iron, a, b, .90, .935, ra - .016, ra + .012, "k")
 
 
 def _between(mesh, p, t):
