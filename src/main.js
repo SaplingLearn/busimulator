@@ -23,6 +23,8 @@ import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
+import { createBirds } from './birds.js';
+import { createParkedBikes } from './parked-bikes.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
@@ -187,7 +189,9 @@ const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
-const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
+const birds = createBirds(ctx, { places: people.places });
+const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes, birds };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -304,6 +308,8 @@ function tick(now) {
   streets?.update(dt, camera); // and so does the street's
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
+  parkedBikes.update(dt, ctx);
+  birds.update(dt, ctx);
 
   renderer.info.reset();
   renderer.setRenderTarget(target);

@@ -269,7 +269,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
       dt = dt0; hold(false); void k;
     },
     bike(id, [k, n]) { // getting on moves the player without collision: does it end up where it may?
-      const b = w.places.parked[k], a = n * TAU / 6, rr = 1.7, x = b.x + Math.sin(a) * rr, z = b.z + Math.cos(a) * rr;
+      const b = w.bikes[k], a = n * TAU / 6, rr = 1.7, x = b.x + Math.sin(a) * rr, z = b.z + Math.cos(a) * rr;
       if (reach.at(x, z) !== 2 || !col.isFree(x, z, R, 0, HEIGHT) || !begin(id, x, z, a, 'walk')) return;
       own[0] = { x: b.x, z: b.z, h: b.h }; tap('KeyE'); if (p.rideState !== 1) return;
       for (let i = 0; i < 200 && p.rideState !== 3; i++) tick();

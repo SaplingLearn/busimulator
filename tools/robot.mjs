@@ -144,6 +144,6 @@ function plan(w, D, edges, reach, quick) {
   at.item = (i) => [its[i].x, its[i].z]; at.post = (i) => posts[i];
   for (const k in T) for (let i = 0; i < T[k]; i++) GAIT.forEach((g, q) => { if (quick ? i % 9 === q : true) add(`ram:${k}:${i}:${q}:${g}`, ...at[k](i)); });
   for (let i = 0; i < (quick ? 60 : 4000); i++) out.push({ id: `wander:${i}:mix`, at: [0, 0], cell: 1e6 + i });
-  w.places.parked.forEach((b, i) => { for (let n = 0; n < 6; n++) if (some(0.34)) add(`bike:${i}:${n}`, b.x, b.z); });
+  w.bikes.forEach((b, i) => { for (let n = 0; n < 6; n++) if (some(Math.min(0.34, 18 / w.bikes.length))) add(`bike:${i}:${n}`, b.x, b.z); });
   return out;
 }

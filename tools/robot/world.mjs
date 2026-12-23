@@ -60,9 +60,9 @@ export async function loadWorld({ drawn = false, log = false } = {}) {
 
 async function build(wantDrawn) {
   const THREE = await import('three');
-  const [{ fetchGround, buildGround }, { loadCollision }, transitMod, { loadRoadnet }, { createSignals }, lightsMod, trafficMod, peopleMod, treesMod, furnMod, playerMod, hwMod, { TYPES }, propsData, { buildArtProps }] = await Promise.all([
+  const [{ fetchGround, buildGround }, { loadCollision }, transitMod, { loadRoadnet }, { createSignals }, lightsMod, trafficMod, peopleMod, treesMod, furnMod, playerMod, hwMod, propsData, { buildArtProps }] = await Promise.all([
     src('ground.js'), src('collision.js'), src('transit.js'), src('roadnet.js'), src('signals.js'), src('citylights.js'), src('traffic.js'), src('people.js'),
-    src('trees-landscape.js'), src('street-furniture.js'), src('player.js'), src('signal-hardware.js'), src('traffic-sim.js'), src('props-data.js'), src('props-art.js')]);
+    src('trees-landscape.js'), src('street-furniture.js'), src('player.js'), src('signal-hardware.js'), src('props-data.js'), src('props-art.js')]);
   // draw everything at once: the pieces that are normally only filled in near the camera
   const far = 1e6;
   if (wantDrawn) {
@@ -94,19 +94,21 @@ async function build(wantDrawn) {
   ctx.signals = createSignals(ctx);
   const cityLights = await lightsMod.createCityLights(ctx);
   const traffic = await trafficMod.createTraffic(ctx);
-  const people = await peopleMod.createPeople(ctx);      // gives the player its ground height and its bikes
+  const people = await peopleMod.createPeople(ctx);      // gives the player its ground height
   const trees = treesMod.createTreesLandscape(ctx);
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });
 
+  const parkedBikes = (await src('parked-bikes.js')).createParkedBikes(ctx, { items: furniture.items, places: people.places }); // gives the player its bikes
+
   const pk = traffic.parkedCars, parked = [];
-  for (let k = 0; k < pk.n; k++) { const T = TYPES[pk.type[k]]; parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: T.len / 2, hw: T.wid / 2 }); }
+  for (let k = 0; k < pk.n; k++) { parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: pk.hl[k], hw: pk.hw[k] }); }
 
   // the player's own view of the collision world, trees and lamps included
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
-    THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: people.parked,
+    THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
     parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals,
     groundY: (x, z) => groundOf(x, z),
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,

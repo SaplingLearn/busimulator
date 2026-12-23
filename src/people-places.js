@@ -20,11 +20,14 @@
 //   benches:  [ { x, z, h } ]                      plain benches at the student union plaza
 //   racks:    [ { x, z, h } ]                      inverted-U hoops (src/bicycle.js createBikeRacks)
 //   docks:    [ { x, z, h } ]                      the dock row outside the dorm towers
-//   parked:   [ { x, z, h, color } ]               parked bikes (in racks and docks)
+//   parked:   [ { x, z, h, side, dock } ]          parked bikes (in racks: side -1 / 1, the hoop is on their left /
+//                                                right; or in docks); which bike: src/bicycle.js bikeSpec
 //   plazaPoint(hot, rng, out) -> out { x, z } | null   a free standing point on a plaza
 // }
 //
 // HEADING: as everywhere (src/roadnet.js), forward = (-sin h, -cos h).
+
+import { RACK_OFFSET } from './bicycle.js';
 
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
@@ -739,13 +742,14 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     const near = new Map();
     for (let n = 0; n < nN; n++) {
       if (!frontage[n] || !isNearMain(nX[n], nZ[n]) || hashU(n, 7) > 0.035) continue;
-      // two hoops beside the node, parallel to the street, on whichever side is clear
+      // two hoops beside the node, parallel to the street, 2.4 m from middle to middle (a bike is
+      // 1.7 m long), on whichever side is clear
       const rh = mainHeading(nX[n], nZ[n]), c = Math.cos(rh), s = Math.sin(rh);
       const key = Math.round(nX[n] / 30) + ',' + Math.round(nZ[n] / 30);
       if (near.has(key)) continue;
       const list = edgesNear(nX[n], nZ[n], 12);
       for (const v of [1.6, -1.6, 2.4, -2.4]) {
-        const pts = [-0.45, 0.45].map((u) => [nX[n] + c * v - s * u, nZ[n] - s * v - c * u]);
+        const pts = [-1.2, 1.2].map((u) => [nX[n] + c * v - s * u, nZ[n] - s * v - c * u]);
         if (pts.every(([x, z]) => collision.isFree(x, z, 0.9) && treeFree(x, z, 1.2) && laneClear(x, z) > 1.5 && bikeClear(x, z) > 1.4 && edgeDist(x, z, list) > 1.0 && railClear(x, z) > 8)) {
           for (const [x, z] of pts) racks.push({ x, z, h: rh });
           near.set(key, 1);
@@ -757,21 +761,21 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
 
   // bikes: most hoops have one or two, docks about two in three
   {
-    const COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
     racks.forEach((r, k) => {
       const c = Math.cos(r.h), s = Math.sin(r.h);
-      for (const off of [-0.22, 0.22]) {
+      for (const off of [-RACK_OFFSET, RACK_OFFSET]) {
         if (hashU(k, off > 0 ? 1 : 2) > (r.union ? 0.78 : 0.5)) continue;
-        // a hoop's bikes stand parallel to it, either way round
-        const flip = hashU(k, off > 0 ? 3 : 4) < 0.5 ? 0 : Math.PI;
-        parked.push({ x: r.x + c * off, z: r.z - s * off, h: r.h + flip, color: COLORS[Math.floor(hashU(k, off > 0 ? 5 : 6) * COLORS.length)] });
+        // a hoop's bikes stand parallel to it, head to tail (their bars would meet), a little back,
+        // so that the hoop's leg is beside the seat tube, where the lock goes round both
+        const turned = (hashU(k, 3) < 0.5) === off > 0, h = r.h + (turned ? Math.PI : 0), back = 0.055;
+        parked.push({ x: r.x + c * off + Math.sin(h) * back, z: r.z - s * off + Math.cos(h) * back, h, side: (off > 0) === turned ? 1 : -1 });
       }
     });
     docks.forEach((d, k) => {
       if (hashU(k, 11) > 0.68) return;
-      // the bike stands across the row, front wheel in the dock; the shared fleet is one colour
+      // the bike stands across the row, front wheel in the dock
       const f = { x: -Math.sin(d.h), z: -Math.cos(d.h) };
-      parked.push({ x: d.x - f.x * 0.55, z: d.z - f.z * 0.55, h: d.h, color: 0x2e3640, dock: true }); // one dark colour, no marks
+      parked.push({ x: d.x - f.x * 0.8, z: d.z - f.z * 0.8, h: d.h, side: 0, dock: true });
     });
   }
 
