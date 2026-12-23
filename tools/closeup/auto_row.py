@@ -1002,11 +1002,11 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
     top, texts = rim, {i: spec["walls"][i] for i in spec["walls"] if i < len(info)}
     cut = {i: K.Wall(info[i]["a"], info[i]["b"]) for i in texts}
     for i, w in cut.items():
-        la, lb = _lap(A, w)
+        la, lb = LAPS.get(key, {}).get(i, (0, 0))
         if la or lb:
             for a, b in ((0, la), (w.L - lb, w.L)):
                 if b > a:
-                    w.rect(mesh, A.wall, a, b, ys[0], y_eave, -.03)
+                    w.rect(mesh, A.wall, a, b, ys[0], y_eave)
             cut[i] = w.part(la, w.L - lb)
     regs = {i: _regions(t, cut[i].L) for i, t in texts.items()}
     main = spec.get("main")
@@ -1032,18 +1032,6 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
     if spec.get("extra"):
         top = max(top, spec["extra"](A, info) or 0.0)
     return top
-
-
-def _lap(A, w):
-    """The map's outlines of two neighbours can overlap by half a metre. How much of each end of the
-    wall is the other's: each of the two gives up half, so their end piers stand side by side."""
-    own, out = {A.v.key.split("#")[0]}, []
-    for u0, s in ((0.0, 1), (w.L, -1)):
-        n = 0
-        while n < 24 and A.ctx.footprint_at(w.at(u0 + s * (.02 + .05 * n), -.8), own):
-            n += 1
-        out.append(.025 * n if n < 24 else 0.0)
-    return out
 
 
 def _wrap(A, info, regs, i, end):
@@ -1436,6 +1424,29 @@ SPECS = {
                          style="brick", main=2, kit=("camera",), walls={2: "show S O S S", 0: "rear G W P W V W", 1: "side W3 X W3 V W3 P W2"}),
 }
 BUILDINGS |= set(SPECS)
+# The map's outlines of neighbours overlap by up to 0.6 m once each is drawn at its full size. What each
+# end of a wall gives up of that (half, and a joint), so that the two end piers stand side by side.
+LAPS = {
+    "way/1189678818": {0: (0.14, 0), 6: (0, 0.14)},
+    "way/1189678819": {3: (0, 0.31), 5: (0.31, 0)},
+    "way/1189678820": {0: (0.31, 0), 2: (0, 0.31)},
+    "way/1189678822": {2: (0, 0.14)},
+    "way/1189678823": {0: (0.14, 0.31)},
+    "way/1189678824": {0: (0.31, 0.31)},
+    "way/1189678825": {0: (0.31, 0)},
+    "way/1189678827": {0: (0.14, 0), 2: (0, 0.14)},
+    "way/1189678830": {0: (0.14, 0)},
+    "way/212272917": {1: (0, 0.14)},
+    "way/29513001": {2: (0.14, 0)},
+    "way/29630322": {0: (0.14, 0), 4: (0.31, 0)},
+    "way/29889824": {5: (0, 0.14)},
+    "way/300843497": {1: (0.14, 0), 2: (0, 0.14), 8: (0.14, 0.14)},
+    "way/408045310": {0: (0.31, 0.14), 2: (0.14, 0.31)},
+    "way/408045354": {0: (0.14, 0), 2: (0, 0.14)},
+    "way/408045393": {0: (0.31, 0), 2: (0, 0.31), 4: (0.31, 0.31)},
+    "way/408045401": {4: (0, 0.14)},
+    "way/468538536": {5: (0, 0.14)},
+}
 
 
 def configure(b, v):
