@@ -255,16 +255,27 @@ def back_door(mesh, b, ctx, f):
     return q.u0 - .02, q.u1 + .02
 
 
-def crown(m, line, closed, roof, blocks=True, pitch=.62, frieze=True):
+def crown(m, line, closed, roof, blocks=True, pitch=.62):
     """The mouldings of a plain box cornice (K.roofline): an ogee under it, blocks below its soffit and a
-    cyma along its top. frieze: a face over the generic code's frieze, whose pieces stop square and leave a slit at every corner."""
-    if frieze:
-        K.sweep(m, line, [(.15, -.2), (.184, -.2), (.184, 0)], roof["trim"], roof["soffit"], closed=closed, ends=False)
+    cyma along its top, and a face over the generic code's frieze, whose pieces stop square and leave a slit at every corner."""
+    K.sweep(m, line, [(.15, -.2), (.184, -.2), (.184, 0)], roof["trim"], roof["soffit"], closed=closed, ends=False)
     K.sweep(m, line, K.ogee(.16, .15), roof["trim"], roof["soffit"] - .36, closed=closed)
     if blocks:
         K.modillions(m, line, roof["soffit"], roof["trim"], pitch=pitch, d=.17, h=.12, out=.18, effort=1)
     K.sweep(m, line, K.stack(K.step(.02), K.step(0, .05), K.cyma(.2, .13, 2), K.step(0, .06), K.step(-.15)), roof["trim"], roof["top"] - .31,
             out=roof["lip"], closed=closed, ends=False)
+
+
+def parapet(m, line, roof, brick):
+    """What stands under a plain stone coping (K.roofline with a small lip) along a front and round its bow: a bed
+    moulding, two courses of brick a little proud, a row of headers below them, and the joints of the coping."""
+    y, t = roof["soffit"], roof["trim"]
+    K.sweep(m, line, K.ogee(.14, roof["lip"] - .015), t, y - .14)
+    K.sweep(m, line, [(0, 0), (.028, 0), (.028, .136), (0, .136)], brick, y - .276)
+    for w, u in K.spaced(line, .203, .08):
+        w.box(m, brick, u - .048, u + .048, y - .344, y - .276, 0, .026, "flrb")
+    for w, u in K.spaced(line, 1.1, .3, roof["lip"]):
+        w.rect(m, "kit_mortar", u - .003, u + .003, y + .002, roof["top"] - .002, .003)
 
 
 def entrance(mesh, b, ctx, front, u, kind, number, step=0.0):
@@ -1735,16 +1746,15 @@ def vedanta(mesh, b, ctx, vols, top):
 
 def terrace_back(mesh, b, ctx, vols, top):
     """The house between 80 and 84 Bay State Road: its street front is the row houses' business (rows_windows,
-    rows_entrances, rows_roofline); here is the rest of it: a cornice over the front where they give none, and the back with its windows, a yard
-    door, the brick eave with a gutter, meters, vents and cables. Nothing about its back is surveyed."""
+    rows_entrances); here is the rest of it: the top of the front, and the back with its windows, a yard door,
+    the brick eave with a gutter, meters, vents and cables. Nothing about its back is surveyed."""
     m, far, v = mesh.close, mesh.detail, vols[0]
     faces = K.painted(mesh, ctx)
     back = max((f for f in faces if f.w.L > 4), key=lambda f: -f.w.n[1])
-    done = (getattr(v, "ord", None) or {}).get("rl") is not None      # rows_roofline has finished the front's top
-    front = [f for f in faces if f is not back and f.w.n[1] > .3 and f.ys[-1] < 12.5 and not done]
+    front = next(f for f in faces if f is not back and f.w.L > 4)
+    bow = [f.w for f in faces if f.w.L < 4]                  # round it: the wall runs on behind
     roof = K.roofline(v)
-    for line, closed in K.runs([f for f in front if f.w.L > 4]):
-        crown(m, line, closed, roof, pitch=.45, frieze=False)
+    parapet(m, [front.w.a] + [p for x in bow for p in (x.a, x.b)] + [front.w.b], roof, front.storeys[-1].brick())
     w = back.w
     K.clear_windows(mesh, ctx, [back])
     brick = back.storeys[1].brick()
