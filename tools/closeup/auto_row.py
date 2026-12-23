@@ -608,6 +608,11 @@ def _lintel(A, w, r, kind, effort=None, far=False, brick=None):
     elif kind == "steel":
         q = r.opening
         w.box(m, "ar_sash_black", q.u0 - .12, q.u1 + .12, q.y1, q.y1 + .13, 0, .022, "flrb")
+    elif kind == "flat" and effort == 0:                  # out of reach: a plain block
+        q = r.opening
+        w.box(m, lk["sill"], q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "flrb" if r.y1 < 9 else "fb")
+        if far:
+            w.rect(A.dm, lk["sill"], q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, .03)
     elif kind != "none":
         K.head(m, w, r, kind, lk["sill"], h=.22, d=.05, effort=effort, far=A.dm if far and kind == "flat" else None)
 
@@ -744,20 +749,28 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
 
 # ---- service walls, upper storeys -----------------------------------------------------------------
 
-def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False):
+def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=False):
     """Sashes, sills and heads on the painted windows of one storey."""
     lk, m, r0 = A.lk, A.m, A.rng.randrange(97)
     sash = lk["usash"] or lk["sash"]
     ribbon = s.band not in (G.B_ORD_UPPER, G.B_ORD_UPPER_BUFF)
     for j, r in enumerate(s.windows):
         h = (j * 7 + r0 + k * 3) % 24
-        if ribbon:
+        if plain:                                         # nobody comes near: the painted sash is enough
+            pass
+        elif ribbon:
             K.fixed(m, w, r, mat=sash, bar=.06, effort=effort)
         else:
             vent = ((1, 4, 1, 2), (2, 3, 0, 1), (1, 4, 0, 1))[r0 % 3]
             K.steel_sash(m, w, r, mat=sash, vent=vent if effort else None, open_by=.13 if h in (3, 11) and effort and k else 0.0, effort=effort)
             if h == 5 and effort:                          # a fan or a grille where a few panes were
                 K.louvre(m, w.out(.03), K.Rect(r.u0 + r.w * .68, r.u0 + r.w * .82, r.y1 - r.h * .31, r.y1 - .03), mat="kit_steel", pitch=.07, rim=.03, depth=.04, effort=1)
+        if plain or effort == 0 and r.y0 > 11.5:                   # high up the blocks that show from afar will do
+            q = r.opening
+            w.box(A.dm, lk["sill"], q.u0 - .08, q.u1 + .08, q.y0 - .11, q.y0, 0, .08, "fb")
+            if heads != "none":
+                w.box(A.dm, lk["sill"] if heads == "flat" else s.brick(), q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "fb")
+            continue
         if sills:
             K.sill(m, w, r, lk["sill"], h=.11, d=.085, effort=effort, far=A.dm)
         _lintel(A, w, r, heads, (effort if fine else min(effort, 1)), True, s.brick())
@@ -765,7 +778,7 @@ def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False):
             K.window_bars(m, w, r.grow(.03), pitch=.16, effort=1)
 
 
-def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True):
+def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True, plain=False):
     """The storeys above the street, n windows to each, and the pilasters between the bays."""
     lk, m, M, ys = A.lk, A.m, A.mesh, A.ys
     x0, x1 = ua + inset, ub - inset
@@ -775,7 +788,6 @@ def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True):
     if inset:
         for a, b in ((ua, x0), (x1, ub)):
             w.rect(M, stone or A.wall, a, b, ys[k0], ys[-1])
-    light0 = k0
     for k in range(k0, len(ys) - 1):
         y0, y1 = ys[k], ys[k + 1]
         e = effort if effort is not None else (1 if y0 < 6.5 else 0)
@@ -808,7 +820,7 @@ def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True):
             continue
         s = _run(A, w, x0, x1, k, band, 40 * k, n)
         sw = s.w
-        _dress(A, sw, s, k, lk["head"], e)
+        _dress(A, sw, s, k, lk["head"], e, plain=plain)
     if stone:                                             # the stone goes up to the coping
         w.rect(M, stone, ua, ub, A.y_eave, A.rim - (getattr(A.v, "cornice_h", None) or .32), .012)
     if front and lk["pilasters"] and len(marks) > 1:
@@ -1064,9 +1076,9 @@ def _region(A, info, regs, i, w, kind, ua, ub, toks):
         _parapet(A, w, ua, ub, marks, None if whole else "plain", skip=[j for j, t in enumerate(toks) if "g" in t[1]] if len(A.ys) == 2 else ())
         _front_kit(A, w, A.fronts[-1][3], toks, A.fronts[-1][5], A.spec.get("kit", ("camera",)) if whole else ())
     elif kind in ("side", "rear", "court"):               # court: a wall seen from a distance or down a slot
-        marks, gaps = side_ground(A, w, ua, ub, toks, bars={"rear": 4, "side": 7, "court": 0}[kind], effort=1 if kind == "court" else 2)
+        marks, gaps = side_ground(A, w, ua, ub, toks, bars={"rear": 4, "side": 7, "court": 0}[kind], effort=2 if kind == "side" else 1)
         if len(A.ys) > 2:
-            uppers(A, w, ua, ub, n, front=False, effort=0)
+            uppers(A, w, ua, ub, n, front=False, effort=0, plain=kind == "court")
         w.box(A.dm, lk["trim"], ua, ub, A.ys[1] - .02, A.ys[1] + .1, 0, .05, "fb")
         _parapet(A, w, ua, ub, marks, "plain")
         order = {"side": ["electric", "hose", "camera", "conduit", "vent", "ties", "sprinkler", "gas"],
