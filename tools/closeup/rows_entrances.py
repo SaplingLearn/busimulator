@@ -423,6 +423,11 @@ def last(mesh, b, ctx, vols, top):
             walls.setdefault((q.w.a, q.w.b), []).append(q)
     for qs in walls.values():
         K.cut(mesh, ctx, qs[0].w, [K.outline(*_hole(q)) for q in qs])
+        for q in qs:                                                         # two house doors side by side stand in one pier
+            q.pier = [q.u + s * q.unit * .46 for s in (-1, 1)]
+            for p in qs:
+                if p is not q and abs(p.u - q.u) < q.unit * 1.45:
+                    q.pier[p.u > q.u] = (p.u + q.u) / 2
     for q in todo:
         if q.u is not None:
             if q.shop:
@@ -476,7 +481,7 @@ def _wall_over(mesh, q):
     if q.shop:
         # a pier of the front's own stone from the pavement to the band course: the house door is no
         # part of the shop beside it
-        a, b, y1 = q.u - q.unit * .46, q.u + q.unit * .46, q.ys[1] - .12
+        a, b, y1 = *q.pier, q.ys[1] - .12
         for p, t in ((a, q.r.u0), (q.r.u1, b)):
             w.box(mesh.close, q.trim, p, t, -.05, y1, 0, .05, "flr")
             w.rect(det, q.trim, p, t, -.05, y1, .045)
@@ -908,7 +913,9 @@ def _small(mesh, q):
     if q.school:
         x = r.u0 - q.jw - .15                                                # on the brick beside the case, or on its jamb
         x, o = (x, 0) if q.u - x < q.room - .10 else (u, face)
-        K.intercom(m, w.out(o), x, y, (1, 4), "kit_steel" if R.random() < .6 else "kit_brass", effort=2)
+        plate = "kit_steel" if R.random() < .6 else "kit_brass"
+        if o == 0 or wide >= .15:                                            # (a narrow jamb has the card reader alone)
+            K.intercom(m, w.out(o), x, y, (1, 4), plate, effort=2)
         K.bell_push(m, w.out(face if q.kind != "blocks" else .15), u, y - .24 if q.kind != "blocks" else y - (r.y1 - q.y0) / 7, kind="reader", effort=2)
     else:
         K.bell_push(m, w.out(face), u, y - .15, "kit_brass", effort=2)
@@ -933,7 +940,7 @@ def _dark(ctx, q):
     """The shop's light, one plate from end to end of the front, stops at the pier with the house door."""
     if ctx.lit is None:
         return
-    lo, hi, more = q.u - q.unit * .46, q.u + q.unit * .46, []
+    lo, hi, more = *q.pier, []
     for mat, p in ctx.lit.prims.items():
         for b in range(getattr(ctx, "lit_start", {}).get(mat, 0), p.n, 4):
             at = [_along(q.w, (p.pos[3 * i], -p.pos[3 * i + 2])) for i in range(b, b + 4)]
@@ -955,7 +962,7 @@ def _shopfront(mesh, w, s, ends, doors, R):
     m, h = mesh.close, s.y1 - s.y0
     px = lambda row: s.y1 - h * row / G.BAND_H
     mat = R.choice(("kit_black", "kit_bronze", "kit_green", "kit_oak"))
-    gaps = [(u - q.unit * .46 - .01, u + q.unit * .46 + .01) for q in doors for u in (_along(w, q.w.at(q.u))[0],)]
+    gaps = [(u - .01, t + .01) for q in doors for u, t in (sorted(_along(w, q.w.at(x))[0] for x in q.pier),)]
     lines = [w.L * (i + x / G.TEX_W) / s.nb for i in range(s.nb) for x in (1.5, 65.5)]
     for a, b in w.spans(gaps, ends, w.L - ends, .3):
         r = K.Rect(a, b, s.y0, px(12.5))
