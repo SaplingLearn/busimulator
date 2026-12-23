@@ -26,14 +26,18 @@ PLAIN = {
 CAS, HAYDEN, STONE = "way/1007090939", "way/1007090940", "way/1007090941"
 BUILDINGS = {CAS, HAYDEN, STONE}
 
+PLAIN_GLASS = (66, 105), (29, 63.4)         # a clear sheet of the atlas band B_QUESTROM_BASE: plain window glass, an office behind it
 LIME, TRIM, METAL, STO = "cas_lime", "cas_trim", "cas_metal", "named_sto_casement"
 FOOT = .35                                  # m: two risers up to every front door
 LEAF = 2.13
 
-# (r, o) profiles for trim(), from the opening's edge outward
-ROLL = [(0, 0), (0, .035), (.02, .055), (.05, .055), (.065, .03), (.125, .03), (.155, -.004)]
-ROLL_1 = [(0, 0), (0, .05), (.055, .05), (.055, .025), (.125, .025), (.155, -.004)]
+# (r, o) profiles for trim(), from the opening's edge outward. The rolls lap 2 cm into the reveal: the
+# tiers are stored to different steps, and daylight showed along an edge that only met it
+ROLL = [(-.002, -.02), (-.002, .035), (.02, .055), (.05, .055), (.065, .03), (.125, .03), (.155, -.004)]
+ROLL_1 = [(-.002, -.02), (-.002, .05), (.055, .05), (.055, .025), (.125, .025), (.155, -.004)]
 LABEL = [(yy, oo) for oo, yy in K.drip_profile(.1, .09)]
+LABEL_1 = [(0, 0), (.01, .08), (.09, 0)]
+ROLL_2 = [(-.002, -.02), (-.002, .03), (.022, .05), (.05, .05), (.07, .025), (.13, .025), (.145, 0)]          # on Hayden's tall windows
 SURROUND = [(-.014, .004), (0, .045), (.022, .07), (.1, .07), (.12, .05), (.12, 0)]
 SURROUND_1 = [(-.01, .004), (.01, .065), (.12, .065), (.12, 0)]
 
@@ -184,15 +188,15 @@ def _fork(m, w, c, half, spr, rise, mat, prof, k):
 def _hood(m, w, c, half, spr, rise, e, n, far=None):
     """The label over a pointed opening, on plain block stops."""
     a, up = half + .15, _outside(half, rise, .15)
-    K.mould(m, w, c - a, c + a, spr, "pointed", LABEL if e == 2 else None, K.laid(LIME), rise=up, legs=.04, stops="block", n=n, effort=e)
+    K.mould(m, w, c - a, c + a, spr, "pointed", LABEL if e == 2 else LABEL_1, K.laid(LIME), rise=up, legs=.04, stops="block", n=n, effort=e)
     if far:
         K.trim(far, w, K.arch_points("pointed", c - a, c + a, spr, up, n), [(.034, .045), (.085, .025)], K.laid(LIME), ends=False)
 
 
-def _stones(m, w, c, half, spr, rise, depth, n, at):
+def _stones(m, w, c, half, spr, rise, depth, n, at, roll=ROLL, label=LABEL):
     """Joints of a doorway's or an arcade arch: across its reveal, its roll and its label."""
-    _arch_joints(m, w, c, half, spr, rise, [(0, -depth), *ROLL], n, at)
-    _arch_joints(m, w, c, half + .15, spr, _outside(half, rise, .15), LABEL, n, at)
+    _arch_joints(m, w, c, half, spr, rise, [(0, -depth), *roll], n, at)
+    _arch_joints(m, w, c, half + .15, spr, _outside(half, rise, .15), label, n, at)
 
 
 def _plinth(mesh, m, w, spans, d=.14):
@@ -363,7 +367,7 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
         r = K.Rect(c - half, c + half, FOOT, ARC_SPRING)
         back, _ = K.recess(_Arched(mesh, ARC_SPRING), w, r, ARC_DEPTH, LIME, None, "pointed", ARC_RISE, floor=TRIM, n=n)
         # the arcade's own band has a mullion painted up into the point, between the forks of the Y
-        _pane(mesh, back, _pointed(c, half, FOOT, ARC_SPRING, ARC_RISE, n), G.B_QUESTROM_BASE, (66, 105), (29, 63.4), k)
+        _pane(mesh, back, _pointed(c, half, FOOT, ARC_SPRING, ARC_RISE, n), G.B_QUESTROM_BASE, *PLAIN_GLASS, k)
         rows = [FOOT + (ARC_SPRING - FOOT) * t for t in (.34, .68)]
         w.box(mesh, TRIM, c - half - .01, c + half + .01, -.2, FOOT, 0, .1, "ft")
         # from across the street: the mullion and one transom, and the label over the arch
@@ -378,8 +382,7 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
             _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows[1:], 1, n)
         K.mould(_Arched(m, ARC_SPRING), w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL if close else ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - .93, n=n)
         _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2 if close else 0, n, far if close else None)
-        if close:
-            _stones(m, w, c, half, ARC_SPRING, ARC_RISE, ARC_DEPTH, n, (.01, .25, .5, .75))
+        _stones(m, w, c, half, ARC_SPRING, ARC_RISE, ARC_DEPTH, n, (.01, .25, .5, .75), *(() if close else (ROLL_1, LABEL_1)))
         if lit and lit[0] and rng.random() > .12:           # one light an arch: the stone hides its corners
             K.glow(ctx, back, K.Rect(r.u0, r.u1, FOOT + .02, ARC_SPRING + ARC_RISE), o=.006, mat="lit_neutral", on=lit[1] + rng.random() * .3, off=lit[2] + rng.random() * .3)
     for k in doors:
@@ -576,7 +579,7 @@ def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front):
         back, _ = K.recess(mesh, f, K.Rect(c - hw, c + hw, SILL, SPRING), PIER, LIME, None, "pointed", RISE, floor=TRIM, n=n)
         path = _pointed(c, hw, SILL, SPRING, RISE, n)
         if front:                           # a roll on the arris, a second chamfered order before the steel
-            K.trim(m, f, path[1:] + path[:1], [(0, 0), (0, .03), (.022, .05), (.05, .05), (.07, .025), (.13, .025), (.145, 0)], LIME, ends=False)
+            K.trim(m, f, path[1:] + path[:1], ROLL_2, LIME, ends=False)
             K.trim(m, back, path[1:] + path[:1], [(-.1, .0), (-.1, .22), (-.03, .3), (.01, .3)], LIME, ends=False)
         _column(mesh, ctx, d["v"], rng, back, c, hw, .1 if front else 0, path, front)
     K.Wall(w.a, w.b, tops=True).bracket(mesh, TRIM, [(0, y1), (PIER, y1), (0, y1 + .35)], a, z)
@@ -695,7 +698,7 @@ def _low_window(mesh, ctx, v, rng, f, r, depth):
     back = f
     if depth:
         back, _ = K.recess(mesh, f, r, depth, LIME, None, floor=TRIM)
-    _pane(mesh, back, [(r.u0, r.y0), (r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1)], G.B_BLUEGLASS, *CLEAR, rng.randrange(40), 0 if depth else .012)
+    _pane(mesh, back, [(r.u0, r.y0), (r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1)], G.B_QUESTROM_BASE, *PLAIN_GLASS, rng.randrange(40), 0 if depth else .012)
     _room(ctx, v, rng, back.out(0 if depth else .012), K.Rect(r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02), 0)
     if not depth:
         K.trim(m, f, K.around(r), SURROUND_1, LIME, ends=False)
@@ -722,7 +725,7 @@ def _plain_stretch(mesh, ctx, d, rng, w, a, z):
     back, _ = K.recess(mesh, w, r, .25, LIME, None, floor=TRIM)
     _column(mesh, ctx, d["v"], rng, back, c, 1.02, 0, [(r.u0, SILL), (r.u1, SILL), (r.u1, top), (r.u0, top)], True)
     _low_window(mesh, ctx, d["v"], rng, w, low, .25)
-    K.trim(m, w, K.around(r), [(0, 0), (0, .03), (.022, .05), (.05, .05), (.07, .025), (.13, .025), (.145, 0)], LIME, ends=False)
+    K.trim(m, w, K.around(r), ROLL_2, LIME, ends=False)
     for u in (c - 3.3, c + 3.3):
         for k, (y0, y1) in enumerate([LOW] + [(SILL + LEVEL * k, SILL + LEVEL * k + LIGHT) for k in range(4)]):
             _punched(mesh, ctx, d["v"], rng, w, u, .55, y0, y1, k, 2 if k == 0 else 1 if k < 3 else 0, STEEL if k else BRONZE, y0 > 2 and k < 2)
