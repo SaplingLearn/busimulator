@@ -252,6 +252,12 @@ def _lamp(m, ctx, w, u, y=2.55):
         K.glow(ctx, K.Wall(*((q, p) if sg > 0 else (p, q))), K.Rect(0, .116, y0, y1), o=.0)
 
 
+def _flood(m, ctx, w, u, y):
+    """A plain floodlight box high on a side or rear wall, lit at night."""
+    K.wall_pack(m, w, u, y)
+    K.glow(ctx, w, K.Rect(u - .135, u + .135, y - .03, y + .088), o=.153)
+
+
 def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=True):
     """A metal casement round a painted (or plain) pane: flat stone surround, sill, metal frame.
     e: None = only what the detail tier needs."""
@@ -526,7 +532,7 @@ def _hayden(mesh, b, ctx):
         _course(mesh, [line])
         if east:
             _ramp_door(mesh, ctx, r.out(PIER), c)
-    _hall_walls(m, d)
+    _hall_walls(m, ctx, d)
     _roof(mesh.detail, w, d["y_roof"], (30, 7), ((22, 13), (58, 12)), ((44, 9),))
     c, h, y = w.at(.9 * w.L, -8), (4.5, 3.2), d["y_roof"]                # the plant on the roof: a curb, louvred bays, a lid
     ring = K.ring(c, w.eu, *h)
@@ -837,7 +843,7 @@ def _ramp_door(mesh, ctx, f, c):
     K.bell_push(m, f, c + 1.35, 1.35, "kit_black", "reader")
 
 
-def _hall_walls(m, d):
+def _hall_walls(m, ctx, d):
     """The auditorium's plain walls: rain pipes and an air grille."""
     for e in d["hall"]:
         if e["party"] or e["shared"] or e["L"] < 9:
@@ -852,7 +858,7 @@ def _hall_walls(m, d):
         K.downspout(m, w, w.L / n * .5, 14.6, foot=.9, mat="kit_lead", hopper=True, over=[(13.8, 14.2, .17)], effort=1)
         if n > 1:
             K.louvre(m, w, K.Rect(w.L / n * 1.5 - .6, w.L / n * 1.5 + .6, 2.3, 3.2), mat="kit_steel", pitch=.12)
-            K.wall_pack(m, w, w.L / n * 1.5, 3.9)
+            _flood(m, ctx, w, w.L / n * 1.5, 3.9)
 
 
 # ---- Stone Science ---------------------------------------------------------------------------------
@@ -902,14 +908,37 @@ def _stone(mesh, b, ctx):
         if front:
             _stone_front(mesh, ctx, d, w, (door + .5) * bw, bw)
             _roof(mesh.detail, w, d["y_roof"], (6, 9), ((15, 12), (8, 24)), ((13, 19),))
+            _stone_services(m, ctx, w, i, bw, pd, d["y_roof"])
             continue
         if i < 4:                                                   # the base course's moulding between them
             for k in range(nb):
                 K.sweep(m, w.part(bw * k + pw / 2, bw * (k + 1) - pw / 2), [(.14, .8), (.165, .82), (.165, .855), (.11, .912)], TRIM, ends=False)
-        if i == 1:                                                  # plain generic services on the flank
-            for k in (2, 9):
-                K.louvre(m, w.out(.14), K.Rect(bw * (k + .5) - .5, bw * (k + .5) + .5, .2, .66), mat="kit_steel", pitch=.08)
-            K.sprinkler_connection(m, w.out(.14), bw * 11.5, .5)
+        if i < 4:
+            _stone_services(m, ctx, w, i, bw, pd, d["y_roof"])
+
+
+def _stone_services(m, ctx, w, i, bw, pd, y):
+    """Plain generic services (ESTIMATE), low on the base course or on the faces of the piers: i, the wall
+    as in _stone(); y, the height of the course under the parapet."""
+    base, face = w.out(.14), w.out(pd)
+    for k in ((4,), (2, 9), (5, 10), (1, 3))[i]:                    # basement air
+        K.louvre(m, base, K.Rect(bw * (k + .5) - .5, bw * (k + .5) + .5, .2, .66), mat="kit_steel", pitch=.08)
+    for k in ((), (3, 10), (2, 7, 12), (1, 4))[i]:                  # lamps over the flank, the alley and the yard
+        _flood(m, ctx, face, bw * k, 3.5)
+    if i < 3:
+        K.hose_bib(m, base, bw * (.5, 6.5, 3.5)[i], .55)
+    if i == 1:
+        K.sprinkler_connection(m, base, bw * 11.5, .5)
+        K.alarm_bell(m, face, bw * 11, 2.9)
+    if i == 2:                                                      # rain pipes down the plain piers of the back
+        for k in (4, 9):
+            K.downspout(m, face, bw * k, y - .72, foot=.8, mat="kit_lead", hopper=True, effort=1)
+    if i == 3:                                                      # and the meter, its cabinet and their pipe
+        u = bw * 2
+        K.electric_meter(m, face, u - .3, 1.6, rise=0)
+        K.cabinet(m, face, u - .05, u + .45, .95, 1.85, d=.16)
+        K.conduit(m, face, [(u - .3, 1.82), (u - .3, 2.3), (u + .2, 2.3), (u + .2, 1.85)], mat="kit_grey", r=.02, off=.05)
+        K.conduit(m, face, [(u + .2, 2.3), (u + .2, 4.6)], mat="kit_grey", r=.02, off=.05, box_at_end=True)
 
 
 def _stone_front(mesh, ctx, d, w, c, bw):
