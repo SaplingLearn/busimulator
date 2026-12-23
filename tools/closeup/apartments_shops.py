@@ -100,9 +100,24 @@ def see_in(mesh, ctx, w, r, metal=None, posts=(), rails=(), light=None):
         G._lit_quad(ctx, w.a, w.b, w.n, .01, r.u0 / w.L, r.u1 / w.L, r.y0, r.y1, "lit_soft", [light])
 
 
+def room(mesh, mat, w, u0, u1, y0, y1, shop=False):
+    """What closes a recess behind a glazed door: the wall's own painted glass, so that a room is seen in it by day as in the shop windows
+    beside it. Two floor-high lobby panes with their post in the middle and their bar behind the door's own transom (2.13 m up), or one shop
+    pane, drawn over the whole width."""
+    (a, c), (lo, hi) = ((67.5, 127.5), (.112, .795)) if shop else ((1.5, 86.5), (.018, .018 + .2275 * (y1 - y0)))
+    vb, vt = G.band_v(G.B_SHOP if shop else G.B_LOBBY)
+    cell = 0 if shop else 4                                  # which bay of the painted front it is: some way along the hall
+    mesh.wall(mat, w.at(u0), w.at(u1), y0, y1, (cell + a / G.TEX_W, cell + c / G.TEX_W, vb + (vt - vb) * lo, vb + (vt - vb) * hi))
+
+
 def lamp(m, ctx, w, u, y, mat="kit_black", h=.42, o=.2, square=False):
+    """A wall lantern whose panes glow at night, each of those one sees, so that the light stays on the glass from the side as well."""
     K.lantern(m, w, u, y, mat, h=h, o=o, square=square)
-    K.glow(ctx, w, K.Rect(u - .05, u + .05, y - .1, y + .1), o=o + .1)
+    a = h * .2 * .88 if square else h * .22
+    ring = [(-a, -a), (-a, a), (a, a), (a, -a)] if square else [(a * math.sin(math.pi * k / 3), a * math.cos(math.pi * k / 3)) for k in (-2, -1, 0, 1, 2)]
+    for p, q in zip(ring, ring[1:]):
+        f = K.Wall(w.at(u + p[0], o + p[1]), w.at(u + q[0], o + q[1]))
+        K.glow(ctx, f, K.Rect(f.L * .13, f.L * .87, y - h * .25, y + h * .25), o=.004)
 
 
 def sign_lamp(m, w, u, y, reach, drop, mat, shade, effort=None):
@@ -173,7 +188,7 @@ def beacon(mesh, b, ctx, v):
         for x0, y0, x1, y1 in G.SHOPS_SHOP_LITES if i != ent else ():
             h = ys[1] - ys[0]
             G._lit_quad(ctx, w.a, w.b, w.n, G.SHOPS_LIT_OUT, (i + x0 / G.TEX_W) / nb, (i + x1 / G.TEX_W) / nb, ys[1] - h * y1 / G.BAND_H, ys[1] - h * y0 / G.BAND_H, "lit_soft", [(15.2, 22.5)])
-    entrance(mesh, b, ctx, v, w, (ent + .5) * p, p, ys)
+    entrance(mesh, b, ctx, v, w, (ent + .5) * p, p, ys, front.storeys[0].mat)
     for i0, i1 in runs:
         if i1 > i0:
             shopfront(mesh, b, ctx, v, w, i0, i1, p, i0 == 0, i1 == nb, look)
@@ -299,7 +314,7 @@ def shopfront(mesh, b, ctx, v, w, i0, i1, p, first, last, look):
             K.panel(m, w.out(.15), K.Rect(u - .19, u + .19, .75, 3.6), "trim_stone", raise_=.02, edge=.035, effort=2)
 
 
-def entrance(mesh, b, ctx, v, w, u, p, ys):
+def entrance(mesh, b, ctx, v, w, u, p, ys, ground):
     """The lobby entrance of an office block or flats, in one bay of the glazed base: stone over the painted shop glass, a glazed pair set back
     in it under a transom light, pilasters, and a stone hood on consoles or a flat metal one on rods. No columns, no names."""
     m, far, look = mesh.close, mesh.detail, BEACON[b.ref]
@@ -311,7 +326,8 @@ def entrance(mesh, b, ctx, v, w, u, p, ys):
     w.box(mesh, st, a, u - H, -.2, 4.2, 0, .03, "flr")
     w.box(mesh, st, u + H, c, -.2, 4.2, 0, .03, "flr")
     w.box(mesh, st, u - H, u + H, h1, 4.2, 0, .03, "fb")
-    back, q = K.recess(mesh, w, hole, .3, reveal=st, back="glass_dark", floor="blk_granite")
+    back, q = K.recess(mesh, w, hole, .3, reveal=st, back=None, floor="blk_granite")
+    room(mesh, ground, back, u - H, u + H, -.03, h1)
     K.door_bank(m, back, u, "2", 0.0, width=.8, height=2.13, transom=.6, mat=metal, handle="pull")
     see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, .02, 2.78), metal, [(u, .1), (u - .76, .05), (u + .76, .05)], [.12, 2.13], light=(15.4, 24.4))
     back.box(m, "blk_granite", u - H, u + H, -.02, .015, 0, .3 + .12, "ft")           # threshold stone, level with the pavement
@@ -501,12 +517,14 @@ def shop(mesh, b, ctx, v):
     # the recess: glazed returns, door with side lights, a lamp in the soffit, a mat
     for q in (K.Wall(w.at(u0), w.at(u0, -deep)), K.Wall(w.at(u1, -deep), w.at(u1))):
         r = K.Rect(.02, deep - .02, .02, yh)
+        K.take(mesh, ctx, lambda mat, pts: mat == "glass_dark" and max(abs(o) for o in K.on(q, pts)[4:]) < .02 and K.on(q, pts)[1] - K.on(q, pts)[0] > .5, "main")
+        room(mesh, over.storeys[0].mat, q, 0, q.L, .26, yh, shop=True)
         K.storefront(m, q, r, metal, mullions=0, bulkhead=.48, base="blk_bulkhead", effort=2)
     back = w.out(-deep)
     K.clear_box(mesh, ctx, back.out(.004), K.Rect(u0 - .02, u1 + .02, -.02, yh + .02), proud=.5, tiers=("detail",))
     side = max(.12, (u1 - u0 - .91 - 4 * .055 - .02) / 2)
     d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .11, handle="pull", metal="kit_steel", kick=True, closed_by=True)
-    back.rect(mesh, "glass_dark", d.u0, d.u1, .02, yh, .004)
+    room(mesh, over.storeys[0].mat, back.out(.004), d.u0, d.u1, .02, yh, shop=True)
     see_in(mesh, ctx, back, K.Rect(d.u0 + .02, d.u1 - .02, .03, yh - .06), metal, [(uc - .455, .05), (uc + .455, .05)], [.12, 2.15], light=(15.2, 22.0))
     K.downlight(m, w, uc, -.5, yh, ctx=ctx)
     up = K.Wall(w.a, w.b, tops=True)
@@ -1003,7 +1021,8 @@ def dorm_door(mesh, b, ctx, v, f, r, number, side):
     K.cut(mesh, ctx, w, [hole])
     for a, c, d, e, s in ((u - ew, u - H, -.2, y1, "flr"), (u + H, u + ew, -.2, y1, "flr"), (u - ew, u + ew, y1, 3.5, "flrb")):
         w.box(mesh, st, a, c, d, e, 0, .05, s)
-    back, _ = K.recess(mesh, w, hole, .24, reveal=st, back="glass_dark", floor="blk_granite")
+    back, _ = K.recess(mesh, w, hole, .24, reveal=st, back=None, floor="blk_granite")
+    room(mesh, f.storeys[0].mat, back, u - H, u + H, y0, y1)
     K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.53, mat="kit_bronze", handle="pull")
     see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.72), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 30.0))
     face = w.out(.05)
