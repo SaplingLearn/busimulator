@@ -124,6 +124,69 @@ function flatWheels(wheels, L) {
   return f;
 }
 
+// ---- closing the seams ----------------------------------------------------------------------------
+/**
+ * The cuts (door lines, lamps, arches) leave corners of one face in the middle of a neighbour's edge. Rounded to
+ * pixels the two edges do not quite meet, and the dark inside shows through as single dark dots on pale paint.
+ * Here every edge gets the corners that lie on it, and corners a hair apart become one.
+ */
+export function heal(faces, near = 0.0008) {
+  const C = 0.06, cells = new Map(), key = (i, j, k) => (i + 512) * 1048576 + (j + 512) * 1024 + (k + 512), c = (v) => Math.floor(v / C); let count = 0;
+  const weld = (v) => {
+    for (let i = c(v[0] - near); i <= c(v[0] + near); i++) for (let j = c(v[1] - near); j <= c(v[1] + near); j++) for (let k = c(v[2] - near); k <= c(v[2] + near); k++) for (const p of cells.get(key(i, j, k)) ?? []) if (Math.abs(p[0] - v[0]) < near && Math.abs(p[1] - v[1]) < near && Math.abs(p[2] - v[2]) < near) return p;
+    const p = [v[0], v[1], v[2], count++, false], q = key(c(p[0]), c(p[1]), c(p[2])); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(p); return p;
+  };
+  const all = faces.map((f) => { const at = f.v.map(weld); return { ...f, at, v: f.v.map((v, k) => { const o = v.slice(); o[0] = at[k][0]; o[1] = at[k][1]; o[2] = at[k][2]; return o; }) }; });
+  // an edge that a neighbour shares the other way round is closed already
+  const seen = new Set(), shared = new Set(), id = (a, b) => a[3] * 65536 + b[3];
+  for (const f of all) f.at.forEach((a, n) => shared.add(id(a, f.at[(n + 1) % f.at.length])));
+  for (const f of all) f.at.forEach((a, n) => { const b = f.at[(n + 1) % f.at.length]; if (!shared.has(id(b, a))) a[4] = b[4] = true; });
+  for (const f of all) {
+    const out = [];
+    f.v.forEach((a, n) => {
+      const b = f.v[(n + 1) % f.v.length], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L2 = dx * dx + dy * dy + dz * dz, on = [], ends = [f.at[n], f.at[(n + 1) % f.v.length]];
+      out.push(a); if (ends[0] === ends[1] || shared.has(id(ends[1], ends[0]))) return;
+      seen.clear();
+      const steps = Math.ceil(Math.sqrt(L2) / (C * 0.5));
+      for (let s = 0; s <= steps; s++) { // the cells along the edge
+        const x = a[0] + dx * s / steps, y = a[1] + dy * s / steps, z = a[2] + dz * s / steps;
+        for (let i = c(x - 0.016); i <= c(x + 0.016); i++) for (let j = c(y - 0.016); j <= c(y + 0.016); j++) for (let k = c(z - 0.016); k <= c(z + 0.016); k++) {
+          const q = key(i, j, k); if (seen.has(q)) continue; seen.add(q);
+          for (const p of cells.get(q) ?? []) {
+            if (!p[4]) continue;
+            const px = p[0] - a[0], py = p[1] - a[1], pz = p[2] - a[2], t = (px * dx + py * dy + pz * dz) / L2; if (t <= 0 || t >= 1) continue;
+            const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t; if (ex * ex + ey * ey + ez * ez > near * near || p === ends[0] || p === ends[1]) continue;
+            on.push([t, p]);
+          }
+        }
+      }
+      on.sort((u, w) => u[0] - w[0]);
+      for (const [t, p] of on) { const o = a.map((v, k) => v + (b[k] - v) * t); o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; out.push(o); }
+    });
+    if (out.length > f.v.length) f.v = out, f.split = true;
+  }
+  return all;
+}
+/** Corner numbers, three a triangle, of a convex face: fanned, or where corners lie on its edges cut ear by ear, the roundest first. */
+function cutUp(f) {
+  const n = f.v.length, out = [];
+  if (!f.split) { for (let i = 1; i + 1 < n; i++) out.push(0, i, i + 1); return out; }
+  const l = f.v.map((_, i) => i), d = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  const round = (a, b, c) => { const p = d(a, b), q = d(b, c), r = d(a, c), s = 2 * (p * q + q * r + r * p) - p * p - q * q - r * r; return s / (p + q + r) ** 2; };
+  while (l.length > 3) {
+    let best = -1, at = 0;
+    for (let i = 0; i < l.length; i++) {
+      const k = l.length, q = round(f.v[l[(i + k - 1) % k]], f.v[l[i]], f.v[l[(i + 1) % k]]);
+      if (q > best) { // (what is left must not be a line)
+        let rest = 0; if (k === 4) rest = round(f.v[l[(i + 1) % k]], f.v[l[(i + 2) % k]], f.v[l[(i + 3) % k]]);
+        if (k > 4 || rest > 1e-7) { best = q; at = i; }
+      }
+    }
+    const k = l.length; out.push(l[(at + k - 1) % k], l[at], l[(at + 1) % k]); l.splice(at, 1);
+  }
+  out.push(...l); return out;
+}
+
 // ---- packing ------------------------------------------------------------------------------------
 const PAINTS = { 0: 0, 1: 1, 2: 2, 3: 3 };
 /** Faces to an indexed geometry with small vertex attributes (equal vertices shared). */
@@ -137,7 +200,8 @@ export function pack(faces) {
       if (i === undefined) { i = pos.length / 3; seen.set(k, i); pos.push(v[0], v[1], v[2]); nor.push(I(v[3]), I(v[4]), I(v[5])); col.push(...cc, ao); mat.push(m.cls, PAINTS[m.paint], m.lamp, m.var); }
       return i;
     });
-    for (let i = 1; i + 1 < id.length; i++) if (id[0] !== id[i] && id[i] !== id[i + 1] && id[0] !== id[i + 1]) idx.push(id[0], id[i], id[i + 1]);
+    const t = cutUp(f);
+    for (let i = 0; i < t.length; i += 3) { const a = id[t[i]], b = id[t[i + 1]], c = id[t[i + 2]]; if (a !== b && b !== c && a !== c) idx.push(a, b, c); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
@@ -325,7 +389,7 @@ function vehicleMaterial(kind, uniforms, data) {
 }
 
 // ---- the meshes ---------------------------------------------------------------------------------
-export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } = {}) {
+export function createVehicles({ closeCap = 16, farMost = 196, batchCap = 420, farCap = 900 } = {}) {
   const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 } }, group = new THREE.Group();
   group.name = 'vehicles';
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
@@ -336,6 +400,13 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
 
   // ---- far: every body's points in one texture, one row each
   const farFaces = built.map((l) => [...l[2].faces, ...flatWheels(l[2].wheels, 2)]);
+  // every instance of the far mesh costs as much as the largest body, so the few large ones lose their smallest faces
+  farFaces.forEach((faces, b) => {
+    const area = (f) => { let a = 0; const p = f.v[0]; for (let k = 1; k + 1 < f.v.length; k++) { const q = f.v[k], r = f.v[k + 1], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = r[0] - p[0], wy = r[1] - p[1], wz = r[2] - p[2]; a += Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); } return a; };
+    let n = triangles(faces); const drop = new Set();
+    for (const f of faces.filter((e) => !e.m.lamp && !e.m.disc).sort((p, q) => area(p) - area(q))) { if (n <= farMost) break; drop.add(f); n -= f.v.length - 2; }
+    if (drop.size) farFaces[b] = faces.filter((f) => !drop.has(f));
+  });
   const farTris = farFaces.map(triangles), FV = Math.max(...farTris) * 3;
   const shapes = new Float32Array(FV * 2 * BODIES.length * 4);
   farFaces.forEach((faces, b) => {
@@ -366,11 +437,12 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   depth.customProgramCacheKey = () => 'vehicle-far-depth';
   far.customDepthMaterial = depth;
   far.castShadow = far.receiveShadow = true;
+  far.onBeforeShadow = () => { far.count = ns; }; far.onAfterShadow = () => { far.count = nf; }; // those that cast come first
   group.add(far);
 
   // ---- close and middle bodies and the close wheels: one batch; the close glass: another
   const NB = BODIES.length, geos = [], wheelTris = [];
-  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : built[b][0].faces));
+  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces)));
   for (let p = 0; p < RIMS; p++) geos.push(pack(buildWheel(p)));
   const makeBatch = (gs, cap, kind) => {
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
@@ -402,8 +474,8 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   group.traverse((o) => { o.userData.shadowSeen = true; });
 
   const m4 = new THREE.Matrix4(), w4 = new THREE.Matrix4(), l4 = new THREE.Matrix4(), one = { r: 1, g: 1, b: 1 };
-  let nf = 0, nc = 0, nm = 0, farTri = 0;
-  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0 };
+  let nf = 0, ns = 0, nc = 0, nm = 0, farTri = 0;
+  const v = { x: 0, y: 0, z: 0, h: 0, slope: 0, dip: 0, lean: 0, steer: 0, roll: 0, body: 0, paint: one, band: one, lights: 0, bits: 0, rim: 0, metal: 0, seed: 0, lampX: 0, lampY: 6, lampZ: 0, lamp: 0, cast: 1 };
   const write = (D, o, fade, bits = v.bits) => {
     D[o] = v.paint.r; D[o + 1] = v.paint.g; D[o + 2] = v.paint.b; D[o + 3] = v.lights;
     D[o + 4] = v.band.r; D[o + 5] = v.band.g; D[o + 6] = v.band.b; D[o + 7] = bits;
@@ -412,7 +484,7 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
   };
   return {
     group, uniforms, meshes: { batch: batch.mesh, glass: glass.mesh, far }, v,
-    begin() { batch.begin(); glass.begin(); nf = nc = nm = 0; farTri = 0; },
+    begin() { batch.begin(); glass.begin(); nf = ns = nc = nm = 0; farTri = 0; },
     /**
      * Draw the vehicle described by `v` (fill it first; it is reused): place, heading h, slope of the
      * road, dip (nose down, rad), lean (rad), steer (rad), roll (wheel angle), body, colours, lights, bits.
@@ -424,8 +496,13 @@ export function createVehicles({ closeCap = 12, batchCap = 420, farCap = 900 } =
       const p = v.slope;
       m4.set(c, 0, s, v.x, 0, 1, -p, v.y, -s, 0, c, v.z, 0, 0, 0, 1);
       if (nf < farCap) {
-        const k = nf++; m4.toArray(far.instanceMatrix.array, k * 16); farS.array[k] = b;
-        const f = close + middle >= 1 ? 2 : middle > 0 ? -middle : 1; farTri += farTris[b] * (f > 1 ? 1 : 2);
+        let k = nf++;
+        if (v.cast) { // the first one that casts no shadow makes room at the end
+          if (k !== ns) { far.instanceMatrix.array.copyWithin(k * 16, ns * 16, ns * 16 + 16); farS.array[k] = farS.array[ns]; for (let q = 0; q < 4; q++) farI[q].array.copyWithin(k * 4, ns * 4, ns * 4 + 4); }
+          k = ns++;
+        }
+        m4.toArray(far.instanceMatrix.array, k * 16); farS.array[k] = b;
+        const f = close + middle >= 1 ? 2 : middle > 0 ? -middle : 1; farTri += FV / 3 * (v.cast ? 2 : 1);
         const o = k * 4, A = farI[0].array, Q = farI[1].array, D = farI[2].array;
         A[o] = v.paint.r; A[o + 1] = v.paint.g; A[o + 2] = v.paint.b; A[o + 3] = v.lights; Q[o] = v.band.r; Q[o + 1] = v.band.g; Q[o + 2] = v.band.b; Q[o + 3] = v.bits;
         D[o] = f; D[o + 1] = v.rim + (v.metal ? 16 : 0); D[o + 2] = v.roll; D[o + 3] = v.seed;
@@ -472,7 +549,7 @@ export function createPoolMesh(capacity) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // x, z, heading, brake
-  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, -, gain of the head lamps
+  const iB = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4); // half length, half width, metres free ahead, gain of the head lamps
   iA.setUsage(THREE.DynamicDrawUsage); iB.setUsage(THREE.DynamicDrawUsage);
   const iY = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1); // height of the road there
   iY.setUsage(THREE.DynamicDrawUsage);
@@ -512,8 +589,10 @@ void main() {
     vCol = vec3(0.0); vDark = iC.x;
   } else if (aKind < 0.5) {
     // ahead: from the bumper out to ~10 m, widening
-    float along = iB.x + 5.2 + position.z * -5.0;
-    float across = position.x * (1.3 + 0.9 * (0.5 - position.z * 0.5)) * iB.y / 0.95;
+    // (no farther than the vehicle ahead: iB.z)
+    float far = (0.5 - position.z * 0.5) * clamp(iB.z - 0.2, 0.0, 10.0), along = iB.x + 0.2 + far;
+    vUv.y = 1.0 - far * 0.2;
+    float across = position.x * (1.3 + 0.09 * far) * iB.y / 0.95;
     p = iA.xy + fwd * along + right * across;
     vCol = vec3(1.0, 0.9, 0.72) * 0.42 * uNight * iB.w;
   } else {

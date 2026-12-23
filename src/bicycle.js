@@ -262,9 +262,10 @@ const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
  * Many bikes, ridden or parked, in one draw call. Per bike: kind, position, heading, colour, scale,
  * what it carries, wear, and either a speed (wheels and cranks then turn, bars steer and the bike
  * leans from the heading changes) or fixed angles for a parked bike.
- * lodDistance: below 14 m it pulls the detail distances in proportion.
+ * lodDistance: below 14 m it pulls the detail distances in proportion. occlude: leave out what stands behind
+ * a building (view.culling), for bikes nobody else has tested.
  */
-export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistance = 350, castShadow = false, receiveShadow = true, camera = null } = {}) {
+export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistance = 350, castShadow = false, receiveShadow = true, camera = null, occlude = false } = {}) {
   const { ranges } = bikeModels(), I2 = ITEMS.length * 2;
   const object = new THREE.Group();
   object.name = 'bicycles';
@@ -317,7 +318,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
   function update(dt, view = null) {
     const t0 = performance.now();
     dt = Math.min(Math.max(dt, 0), 0.1);
-    const cam = view?.camera ?? camera, frustum = view?.frustum ?? null;
+    const cam = view?.camera ?? camera, frustum = view?.frustum ?? null, see = occlude ? view?.culling?.sphereVisible ?? null : null;
     if (cam) cam.getWorldPosition(camPos);
     main.n = shade.n = 0; nTris = triNear = triFar = 0; idDirty = false;
     nLod.fill(0);
@@ -347,7 +348,8 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
         if (held >= 0) lod = held;
         lodOf[i] = lod;
       }
-      if (frustum) { sphere.center.set(px[i], py[i] + 0.55 * scale[i], pz[i]); sphere.radius = 1.0 * scale[i]; if (!frustum.intersectsSphere(sphere)) { moved[i] = 0; continue; } }
+      if (see) { if (!see(px[i], py[i] + 0.55 * scale[i], pz[i], 1.0 * scale[i])) { moved[i] = 0; continue; } } // (behind a building too)
+      else if (frustum) { sphere.center.set(px[i], py[i] + 0.55 * scale[i], pz[i]); sphere.radius = 1.0 * scale[i]; if (!frustum.intersectsSphere(sphere)) { moved[i] = 0; continue; } }
       nLod[lod]++;
       if (dirty[i]) { write(i); any = true; }
       const n = drawBike(main, 0, i, lod);

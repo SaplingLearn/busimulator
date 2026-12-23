@@ -30,32 +30,32 @@ export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE
 // ---- Tunables (drawing; the mix, colours and densities are in src/traffic-sim.js) ---------------
 export const DRAW = {
   vehicleDistance: 620,     // m from the camera
-  nearShare: 0.4,           // the middle models this near: share of the quality preset's building-detail
-                            // distance (low 36 m, medium 56, high 60, ultra 96)
+  nearShare: 0.34,          // the middle models this near: share of the quality preset's building-detail
+                            // distance (low 31 m, medium 48, high 51, ultra 82)
   closeShare: 0.25,         // the close models: share of that again, but ...
   closeRange: [7, 15],      // ... between these (m), and never more than ...
   closeMost: 8,             // ... this many vehicles (the nearest in view)
-  fadeClose: 0.91, fadeNear: 0.95,  // a level starts to give way at this share of its distance
+  keepClose: 1.08, keepNear: 1.05,  // a level once shown stays to this share of its distance ...
+  fadeTime: 0.35,           // ... and one takes over from the other in this time (s), then nothing is left half drawn
   poolDistance: 170,        // headlight pools this near
+  shadowDistance: 130,      // m from the camera: a car's own shadow in the shadow map
   obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
   teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
   parked: {
     enabled: true,
-    spacing: [6.3, 7.7], fill: 0.93,           // m between slots (meters stand about 7.6 apart), share used
-    kerbGap: 1.25,                             // beyond the lane edge, where no kerb is found
-    kerb: [0.12, 0.38],                        // m from the kerb to the tyres
-    bikeLaneHalf: 0.76,       // a painted bike lane beside the travel lane (1.52 m): park outside it ...
-    doorGap: 0.5,             // ... leaving this door zone
-    barrierClear: 2.0,        // and this far from the Green Line's barriers
-    endClear: 14, crossingClear: 7, busStopClear: [26, 8], drawDistance: 260,
-    sideStreets: true, sideFill: 0.82, sideMinWidth: 2.7,
-    sideClasses: ['residential', 'unclassified', 'tertiary', 'secondary', 'primary'], // metered or permit bays on nearly all of them
-    sideStep: 0.95,           // m: where cars stand at the kerb of a side street, traffic keeps this far to the left
+    pitch: [6.3, 7.7],        // m from car to car on side streets (meters stand about 7.6 apart)
+    stall: 6.4,               // on the avenue the painted stalls count: STALL of src/road-marks.js
+    fill: 0.93, sideFill: 0.82, // share of the places used: avenue, side streets
+    kerb: [0.12, 0.38],       // m from the kerb to the tyres; less where the car would stand in its lane
+    laneKeep: 0.1,            // m of the lane beside it a parked car may take at most
+    passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
+    barrierClear: 2.0,        // m from the Green Line's barriers
+    drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
-const MAXV = 640, PARK_CAP = 2800;
+const MAXV = 640, PARK_CAP = 2400;
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -81,7 +81,7 @@ export async function createTraffic(ctx) {
 
   // ---- parked cars (static) -------------------------------------------------------------------
   const P = DRAW.parked;
-  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
+  const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), hl: new Float32Array(PARK_CAP), hw: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
   // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
   const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
   function standOn(x, z, h, half) {
@@ -90,100 +90,100 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
-  const beside = new Uint8Array(net.lanes.length); // side-street lanes with cars parked along them
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   function buildParked() {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
     const pickW = (tbl) => { let tot = 0; for (const [, w] of tbl) tot += w; let r = rnd() * tot; for (const [k, w] of tbl) { r -= w; if (r <= 0) return k; } return tbl[0][0]; };
-    const busStops = [];
-    for (const r of net.busRoutes) for (const s of r.stops) busStops.push(s);
-    const o = { x: 0, z: 0, heading: 0 }, bwq = { bikeway: -1, s: 0, dist: 0 }, bwo = { x: 0, z: 0, heading: 0 };
+    const o = { x: 0, z: 0, heading: 0 };
     // the Green Line's barriers (jersey barrier, fences, railings) as points every 2 m
     const barrierPts = [], L = ctx.transit?.layout, q = {};
     if (L?.barriers) for (const b of L.barriers) for (let s = b.s0; s <= b.s1; s += 2) {
       L.at(s, q); const off = q.h + 2.4, nx = q.ox / (q.h || 1), nz = q.oz / (q.h || 1);
       barrierPts.push(q.x + nx * off * b.side, q.z + nz * off * b.side);
     }
-    const kerb = {}, K = ctx.surface;
-    /** Stand a car at the kerb near (x, z), heading h; `onlyKerb`: not at all where there is no kerb. */
-    const addCar = (x, z, h, onlyKerb = false, lx = 0, lz = 0, clear = 0, bike = null) => {
-      const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], rx = Math.cos(h), rz = -Math.sin(h);
-      const gap = P.kerb[0] + (P.kerb[1] - P.kerb[0]) * rnd() ** 1.6, crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
-      const k = K?.nearestKerb(x, z, 3.2, kerb);
-      if (k && k.nx * rx + k.nz * rz > 0.8 && !K.isRoad(k.x + k.nx * 0.3, k.z + k.nz * 0.3)) { const d = B.wid / 2 + gap + Math.abs(crooked) * B.len / 2; x = k.x - k.nx * d; z = k.z - k.nz * d; } else if (onlyKerb) return;
-      const across = (x - lx) * rx + (z - lz) * rz;
-      if (clear && across < clear + B.wid / 2) return; // would stand in the lane
-      if (K) for (const list of [K.aprons, K.ramps]) for (const m of list) { // not across a driveway or a kerb ramp
-        const ex = x - m.x, ez = z - m.z; if (Math.abs(ex) + Math.abs(ez) < 16 && Math.abs(ex * m.nx + ez * m.nz) < 3 && Math.abs(ez * m.nx - ex * m.nz) < m.half + B.len / 2 + 0.4) return;
+    const kerb = {}, pass = { x: 0, z: 0, heading: 0 }, K = ctx.surface;
+    // nobody parks on a mapped path: a car that a walk edge crosses, or whose middle one runs along
+    // (on narrow streets the mapped sidewalk lies where the parking lane would be), is left out
+    const WN = net.walk?.nodes ?? [], pathCells = new Map(), PC = 16;
+    for (const e of net.walk?.edges ?? []) {
+      const a = WN[e.a], b = WN[e.b];
+      if ((a.layer ?? 0) !== 0) continue;
+      for (let i = Math.floor((Math.min(a.x, b.x) - 4) / PC); i <= Math.floor((Math.max(a.x, b.x) + 4) / PC); i++) for (let j = Math.floor((Math.min(a.z, b.z) - 4) / PC); j <= Math.floor((Math.max(a.z, b.z) + 4) / PC); j++) {
+        const k = i * 100003 + j; if (!pathCells.has(k)) pathCells.set(k, []); pathCells.get(k).push(a, b);
       }
-      if (bike !== null && Math.abs(across - bike) < P.bikeLaneHalf + B.wid / 2) return; // or on the painted bike lane
+    }
+    const onPath = (x, z, h) => {
+      const l = pathCells.get(Math.floor(x / PC) * 100003 + Math.floor(z / PC)); if (!l) return false;
+      const c = Math.cos(h), s = Math.sin(h);
+      for (let k = 0; k < l.length; k += 2) {
+        // the edge in the car's frame: v across, u along
+        const v0 = (l[k].x - x) * c - (l[k].z - z) * s, u0 = -(l[k].x - x) * s - (l[k].z - z) * c, v1 = (l[k + 1].x - x) * c - (l[k + 1].z - z) * s, u1 = -(l[k + 1].x - x) * s - (l[k + 1].z - z) * c;
+        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.6 : 1.35; // a path along the street only counts when it lies under the car
+        // does it come within the car's box and a person's half width? (clipped to the box)
+        let t0 = 0, t1 = 1;
+        for (const [p0, d, m] of [[v0, dv, wide], [u0, du, 2.85]]) {
+          if (Math.abs(d) < 1e-6) { if (Math.abs(p0) > m) t1 = -1; continue; }
+          const a = (-m - p0) / d, b = (m - p0) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+        }
+        if (t0 <= t1) return true;
+      }
+      return false;
+    };
+    /** Stand a car on the strip st beside lane l, heading h: (x, z) is the strip's middle, (rx, rz) points to the lane's right. */
+    const addCar = (st, l, along, x, z, h, rx, rz) => {
+      const t = pickW(P.types), id = park.n + 4096, body = pickBody(t, id), B = BODIES[body], side = Math.sign(st.offset) || 1;
+      const g0 = rnd(), crooked = (rnd() - 0.5) * 0.05, turned = rnd() < 0.35 ? (rnd() - 0.5) * 0.95 : (rnd() - 0.5) * 0.12, ci0 = rnd();
+      // how far the kerb is from the strip's middle, along its own cross line (the strip's edge where none is found)
+      const k = K?.nearestKerb(x, z, 3.2, kerb), c = k ? (k.nx * rx + k.nz * rz) * side : 0;
+      const edge = c > 0.8 ? ((k.x - x) * k.nx + (k.z - z) * k.nz) / c : st.width / 2, skew = Math.abs(crooked) * B.len / 2;
+      const most = edge + Math.abs(st.offset) - l.width / 2 + P.laneKeep - B.wid - skew; // the gap that is left at the kerb
+      if (most < 0.04) return false;
+      const d = (edge - Math.min(most, P.kerb[0] + (P.kerb[1] - P.kerb[0]) * g0 ** 1.6) - B.wid / 2 - skew) * side;
+      x += rx * d; z += rz * d;
+      if (onPath(x, z, h)) return false;
+      if (K) for (const list of [K.aprons, K.ramps]) for (const m of list) { // not across a driveway or a kerb ramp
+        const ex = x - m.x, ez = z - m.z; if (Math.abs(ex) + Math.abs(ez) < 16 && Math.abs(ex * m.nx + ez * m.nz) < 3 && Math.abs(ez * m.nx - ex * m.nz) < m.half + B.len / 2 + 0.4) return false;
+      }
+      // on the inside of a bend the lane comes closer than beside the car's middle: room for a car to pass
+      for (let q = -4; q <= 4; q += 1) {
+        if (along + q < 0 || along + q > l.length) continue;
+        net.sampleLane(l, along + q, pass); const dx = pass.x - x, dz = pass.z - z, s = Math.sin(h), c = Math.cos(h);
+        if (Math.hypot(Math.max(0, Math.abs(dx * s + dz * c) - B.len / 2), Math.max(0, Math.abs(dx * c - dz * s) - B.wid / 2)) < P.passing) return false;
+      }
+      // two rows meet at a bend, or where the strip steps: no two cars on the same ground
+      for (let q = Math.max(0, park.n - 400); q < park.n; q++) {
+        const dx = park.x[q] - x, dz = park.z[q] - z; if (dx * dx + dz * dz > 40) continue;
+        const fx = Math.sin(h), fz = Math.cos(h); if (Math.abs(dx * fx + dz * fz) < B.len / 2 + park.hl[q] + 0.3 && Math.abs(dx * fz - dz * fx) < B.wid / 2 + park.hw[q] + 0.1) return false;
+      }
       const n = park.n++;
       park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
+      park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
       const tbl = t === 4 ? PAINT_WORK : PAINT, off = t === 4 ? PAINT.length : 0;
       let tot = 0; for (const [, w] of tbl) tot += w;
       let r = ci0 * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
       park.color[n] = off + ci;
       return true;
     };
-    const step = () => P.spacing[0] + (P.spacing[1] - P.spacing[0]) * rnd();
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
-    // crossings, bus stops and driveways): cars centred on the strip, one slot every P.spacing
-    const stripLanes = new Set();
+    // crossings, bus stops and driveways, and always inside the drawn carriageway, along
+    // one kerb or both): the lanes leave this room, so the cars stand at the kerb and traffic keeps to its lane
     for (const st of net.parking ?? []) {
       const l = net.lanes[st.lane];
       if (!l) continue;
-      stripLanes.add(st.lane);
-      for (let s = st.s0 + 2.7; s < st.s1 - 2.6 && park.n < PARK_CAP; s += step()) {
-        if (rnd() > P.fill) continue;
+      const len = st.s1 - st.s0, n = Math.floor(len / P.stall), pad = (len - n * P.stall) / 2;
+      // the avenue: a car in each painted stall. Side streets: one after the other, begun anywhere the row leaves room
+      const step = () => P.pitch[0] + (P.pitch[1] - P.pitch[0]) * rnd();
+      for (let k = 0, s = l.main ? st.s0 + pad + P.stall / 2 : st.s0 + 2.7 + rnd() * Math.max(0, (len - 5.4) % 6.6); (l.main ? k < n : s <= st.s1 - 2.65) && park.n < PARK_CAP; k++, s += l.main ? P.stall : step()) {
+        if (rnd() > (l.main ? P.fill : P.sideFill)) continue;
+        if (net.marks.bays.some(([a, b]) => a === l.id && Math.abs(b - s) < (l.main ? 1 : 5))) continue; // the accessible bay is free
         net.sampleLane(l, s, o);
         const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
         const x = o.x + rx * st.offset, z = o.z + rz * st.offset;
         let skip = false;
         for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
-        if (!skip) addCar(x, z, o.heading);
-      }
-    }
-    // streets with no baked strips (residential side streets): the old rule
-    for (const l of net.lanes) {
-      if (l.kind !== 'lane' || l.index !== 0 || l.layer !== 0 || stripLanes.has(l.id)) continue;
-      if ((net.parking ?? []).length && l.main) continue; // Comm Ave parks only where the strips are
-      const main = l.main && (l.cls === 'primary');
-      const side = P.sideStreets && P.sideClasses.includes(l.cls) && l.width >= P.sideMinWidth && l.dir > 0;
-      if (!main && !side) continue;
-      const fill = main ? P.fill : P.sideFill;
-      const stopS = l.stop ? l.stop.s : l.length;
-      for (let s = P.endClear; s < stopS - P.endClear && park.n < PARK_CAP; s += step()) {
-        if (rnd() > fill) continue;
-        let skip = false;
-        for (const b of busStops) if (b.lane === l.id && s > b.s - P.busStopClear[0] && s < b.s + P.busStopClear[1]) { skip = true; break; }
-        if (skip) continue;
-        net.sampleLane(l, s, o);
-        const rx = Math.cos(o.heading), rz = -Math.sin(o.heading);
-        let off = l.width / 2 + P.kerbGap, bike = null;
-        // a painted bike lane between the travel lane and the kerb (read from the network): park
-        // outside it, clear of the door zone. A raised track, or none: the plain placement.
-        const nbw = net.nearestBikeway(o.x + rx * (l.width / 2 + 0.76), o.z + rz * (l.width / 2 + 0.76), bwq);
-        if (nbw && nbw.dist < 1.2 && net.bikeways[nbw.bikeway].kind === 'lane') {
-          net.sampleLane(net.bikeways[nbw.bikeway], nbw.s, bwo);
-          const lat = (bwo.x - o.x) * rx + (bwo.z - o.z) * rz; // bike lane centre, right of the travel lane centre
-          bike = lat;
-          if (lat > 0) off = Math.max(off, lat + P.bikeLaneHalf + P.doorGap + 0.95);
-        }
-        const x = o.x + rx * off, z = o.z + rz * off;
-        for (let k = 0; k < barrierPts.length; k += 2) if (Math.hypot(barrierPts[k] - x, barrierPts[k + 1] - z) < P.barrierClear + 1) { skip = true; break; }
-        if (skip) continue;
-        // clear of crossings and of every other lane
-        for (const c of net.crossings) {
-          const ax = c.a[0], az = c.a[1], ex = c.b[0] - ax, ez = c.b[1] - az, L2 = ex * ex + ez * ez;
-          let t = L2 > 0 ? ((x - ax) * ex + (z - az) * ez) / L2 : 0; t = Math.max(0, Math.min(1, t));
-          if (Math.hypot(ax + ex * t - x, az + ez * t - z) < P.crossingClear) { skip = true; break; }
-        }
-        if (skip) continue;
-        const near = net.nearestLane(x, z, {}, (q) => q.id !== l.id && q.layer === 0);
-        if (near && near.dist < 2.9) continue;
-        if (addCar(x, z, o.heading, !!K, o.x, o.z, 0.3, bike)) beside[l.id] = 1;
+        if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
       }
     }
   }
@@ -213,7 +213,7 @@ export async function createTraffic(ctx) {
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
   };
-  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, snapped = false, drawCalls = 0, tris = 0;
+  let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');
   const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
 
@@ -227,20 +227,6 @@ export async function createTraffic(ctx) {
     lastSeconds = ctx.clock.seconds; lastFX = ctx.focus.x; lastFZ = ctx.focus.z; started = true;
   }
 
-  // Side streets are drawn as wide as their lanes, so traffic passes parked cars as it does in life:
-  // a little to the left. Only where it is shown and what others bump into; the simulation's own
-  // place on the lane stays.
-  const at = { x: 0, z: 0, h: 0 };
-  const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-  function place(i) {
-    const L = netLanes[sim.lane[i]], s = sim.s[i], h = sim.heading[i];
-    at.x = sim.x[i]; at.z = sim.z[i]; at.h = h;
-    if (!beside[L.id] || sim.type[i] === ARTIC) return at;
-    const mid = s - sim.len[i] / 2, end = L.stop ? L.stop.s : L.length, a = ease((mid - 5) / 9), b = ease((end - mid - 5) / 9), k = P.sideStep * Math.min(a, b);
-    if (k > 0 && k < P.sideStep) { const t = a < b ? (mid - 5) / 9 : (end - mid - 5) / 9; at.h += Math.atan((P.sideStep * 6 * t * (1 - t)) / 9) * (a < b ? 1 : -1); }
-    at.x -= Math.cos(h) * k; at.z += Math.sin(h) * k;
-    return at;
-  }
   // ---- street lamps: what they throw on a vehicle, as one light (parked cars: worked out once)
   let lampList = null, lampHead = null, lampNext = null;
   const LR = 26, LX0 = -4000, LW = 340, parkLamp = new Float32Array(PARK_CAP * 4), lampOut = new Float32Array(4);
@@ -266,6 +252,7 @@ export async function createTraffic(ctx) {
     const id = sim.serial[i], h = sim.heading[i], v = sim.speed[i];
     if (mSerial[i] !== id) { // a new vehicle in this slot
       const t = sim.type[i];
+      lvT[i * 4] = lvT[i * 4 + 2] = -1;
       mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
       if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
       const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
@@ -290,20 +277,39 @@ export async function createTraffic(ctx) {
   // the nearest few in view get the close model: distances kept sorted, no allocation
   const nearest = new Float64Array(DRAW.closeMost + 1);
   function rank(d2) { let k = nearest.length - 1; if (d2 >= nearest[k]) return; while (k > 0 && nearest[k - 1] > d2) { nearest[k] = nearest[k - 1]; k--; } nearest[k] = d2; }
-  const fade = (d, far, share) => (d >= far ? 0 : d <= far * share ? 1 : (far - d) / (far * (1 - share)));
+  /** How much of each level a vehicle shows: [close, middle] of slot k, moving in time to what its distance asks for. */
+  const lvT = new Float32Array(CAP * 4).fill(-1), lvP = new Float32Array(PARK_CAP * 2).fill(-1);
+  function levels(A, k, d, cd, nd, step) {
+    const c = A[k], wantC = d < cd * (c > 0 ? DRAW.keepClose : 1), wantM = wantC || d < nd * (A[k + 1] > 0 ? DRAW.keepNear : 1);
+    if (c < 0) { A[k] = wantC ? 1 : 0; A[k + 1] = wantM ? 1 : 0; return; } // just come into view
+    if (wantM || c > 0) A[k + 1] = Math.min(1, A[k + 1] + step); else A[k + 1] = Math.max(0, A[k + 1] - step);
+    if (!wantC) A[k] = Math.max(0, c - step); else if (A[k + 1] >= 1) A[k] = Math.min(1, c + step);
+  }
+  const put = (A, k) => fleet.put(A[k], A[k] >= 1 ? 0 : A[k + 1]);
+  /** Metres from a vehicle's front to the next one ahead in its way: as far as its light reaches along the road. */
+  function freeAhead(i, x, z, h, half) {
+    const fx = -Math.sin(h), fz = -Math.cos(h); let best = 10.2;
+    for (let q = 0; q < sim.count; q++) {
+      const j = sim.act[q]; if (j === i) continue;
+      const long = sim.type[j] === ARTIC, dx = sim.x[j] - x, dz = sim.z[j] - z; if (dx * dx + dz * dz > 900) continue;
+      const a = dx * fx + dz * fz, r = Math.abs(dx * fz - dz * fx); if (a > 0 && r < 1.7) best = Math.min(best, a - half - (long ? ARTIC_FRONT : sim.len[j]) / 2);
+      if (long) { const ex = sim.x2[j] - x, ez = sim.z2[j] - z, b = ex * fx + ez * fz; if (b > 0 && Math.abs(ex * fz - ez * fx) < 1.7) best = Math.min(best, b - half - (sim.len[j] - ARTIC_FRONT) / 2); }
+    }
+    return Math.max(0, best);
+  }
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
   let np = 0;
-  function pool(x, y, z, h, brake, hl, hw, head, tail, L) {
+  function pool(x, y, z, h, brake, hl, hw, head, tail, L, ahead = 10.2) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
-    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = 0; pb[o + 3] = head;
+    pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = ahead; pb[o + 3] = head;
     pools.iY.array[np] = y; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
     if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
     np++;
   }
-  function draw(dt) {
-    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2;
+  function draw(dt, real) {
+    const cam = ctx.camera.position, D2 = DRAW.vehicleDistance ** 2, PD2 = DRAW.poolDistance ** 2, PK2 = P.drawDistance ** 2, SD2 = DRAW.shadowDistance ** 2, step = real / DRAW.fadeTime;
     const night = ctx.clock.night, n = sim.count;
     fleet.uniforms.uNight.value = night;
     fleet.uniforms.uBlink.value = (ctx.clock.seconds % 0.8) < 0.42 ? 1 : 0;
@@ -313,24 +319,24 @@ export async function createTraffic(ctx) {
     nearest.fill(1e9); np = 0;
     // who is in view, and how near
     for (let q = 0; q < n; q++) {
-      const i = sim.act[q], a = place(i), x = a.x, z = a.z, dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       carriage(i, dt);
       visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !underDeck(i) ? 1 : 0;
-      if (visT[i]) rank(d2);
+      if (visT[i]) rank(d2); else lvT[i * 4] = lvT[i * 4 + 2] = -1;
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
       visP[k] = d2 <= PK2 && visible(park.x[k], park.z[k], 3) ? 1 : 0;
-      if (visP[k]) rank(d2);
+      if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));
     fleet.begin();
     for (let q = 0; q < n; q++) {
       const i = sim.act[q]; if (!visT[i]) continue;
-      const a = place(i), x = a.x, z = a.z, h = a.h, t = sim.type[i], id = mSerial[i], big = t >= BUS;
+      const x = sim.x[i], z = sim.z[i], h = sim.heading[i], t = sim.type[i], id = mSerial[i], big = t >= BUS;
       // how far: to the nearest point of a long vehicle, not to its middle
       const reach = big ? sim.len[i] / 2 - 2.4 : 0, dx = x - cam.x, dz = z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - reach);
-      const c = fade(d, cd, DRAW.fadeClose), m = c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear) , B = BODIES[mBody[i]];
+      const B = BODIES[mBody[i]], lights = night > 0.02 && d * d < PD2; levels(lvT, i * 4, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0;
       const taxi = !big && t === 0 && (mBits[i] & VAR.rack) !== 0;
       V.paint = B.paints ? B.paints[id % B.paints.length] : taxi ? TAXI : paint[sim.color[i]]; V.band = paint[sim.band[i]];
       V.metal = !big && t !== 5 && V.paint !== TAXI && sim.color[i] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
@@ -343,25 +349,25 @@ export async function createTraffic(ctx) {
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
         let r = standOn(x, z, h, ARTIC_FRONT * 0.32); const y0 = r.y;
-        V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; fleet.put(c, m);
+        V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; put(lvT, i * 4);
         r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
-        const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5), c2 = fade(e, cd, DRAW.fadeClose);
-        V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; fleet.put(c2, c2 >= 1 ? 0 : fade(e, nd, DRAW.fadeNear));
-        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
+        const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5);
+        V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; levels(lvT, i * 4 + 2, e, cd, nd, step); put(lvT, i * 4 + 2);
+        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
         const r = standOn(x, z, h, sim.len[i] * 0.3), y = r.y;
-        V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; fleet.put(c, m);
-        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps);
+        V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; put(lvT, i * 4);
+        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
       }
     }
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
     for (let k = 0; k < park.n; k++) {
       if (!visP[k]) continue;
-      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), c = fade(d, cd, DRAW.fadeClose), id = k + 4096, B = BODIES[park.body[k]];
+      const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), id = k + 4096, B = BODIES[park.body[k]];
       V.paint = B.paints ? B.paints[k % B.paints.length] : paint[park.color[k]]; V.metal = park.type[k] !== 4 && park.color[k] !== 0 && chance(id, 12) < 0.75 ? 1 : 0;
       V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
-      fleet.put(c, c >= 1 ? 0 : fade(d, nd, DRAW.fadeNear));
+      levels(lvP, k * 2, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0; put(lvP, k * 2);
       if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
     }
     fleet.end();
@@ -378,7 +384,7 @@ export async function createTraffic(ctx) {
     const n = sim.count;
     let nv = 0;
     for (let q = 0; q < n; q++) {
-      const i = sim.act[q], a = place(i), x = a.x, z = a.z, h = a.h, v = sim.speed[i];
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i];
       if (nv < MAXV) {
         vehicles.x[nv] = x; vehicles.z[nv] = z; vehicles.heading[nv] = h; vehicles.speed[nv] = v; vehicles.kind[nv] = sim.type[i]; nv++;
       }
@@ -398,19 +404,13 @@ export async function createTraffic(ctx) {
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - fx, dz = park.z[k] - fz;
       if (dx * dx + dz * dz > 80 * 80) continue;
-      const T = BODIES[park.body[k]];
-      ob.addBox(park.x[k], park.z[k], park.h[k], T.len / 2, T.wid / 2, 0, 0, KIND.car);
+      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car);
     }
   }
 
   function update(dt) {
     const t0 = performance.now();
-    if (!snapped) {
-      // signal poles and street lamps share a pole where they stand together
-      const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps;
-      if (lamps && !lampList) readLamps(lamps);
-      if (lamps) { hardware.snapPoles(lamps); snapped = true; } else if (frames > 5) snapped = true;
-    }
+    if (!lampList) { const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps; if (lamps) readLamps(lamps); }
     readTrains();
     const secs = ctx.clock.seconds; let moved = 0;
     const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;
@@ -423,7 +423,7 @@ export async function createTraffic(ctx) {
     }
     lastFX = ctx.focus.x; lastFZ = ctx.focus.z;
     obstacles();
-    draw(moved);
+    draw(moved, dt);
     hardware.update(ctx);
     frames++;
     const el = performance.now() - t0;
@@ -433,6 +433,7 @@ export async function createTraffic(ctx) {
   return {
     update, reset, sim, vehicles, group, hardware,
     get parked() { return park.n; },
+    parkedCars: park,   // { n, x, z, h, hl, hw, type, body } of every parked car: hl, hw half its length and width (tools/robot)
     stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${fleet.stats.close} close, ${fleet.stats.middle} middle, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,
     info: () => ({ vehicles: sim.count, parked: park.n, near: fleet.stats.middle, close: fleet.stats.close, fleet, drawCalls: drawCalls + hardware.drawCalls(), triangles: tris + hardware.triangles, ms }),
   };

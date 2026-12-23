@@ -10,6 +10,9 @@ const VIEWS = [
   ['bridge-east-18', 'lng=-71.1105&lat=42.35077&yaw=-90&eye=1.7&pitch=2&hour=18'],
   ['east-west-8', 'lng=-71.1005&lat=42.34937&yaw=80&eye=1.7&pitch=2&hour=8'],
   ['central-east-13', 'lng=-71.1062&lat=42.34992&yaw=-95&eye=1.7&pitch=2&hour=13'],
+  ['parked-row-13', 'lng=-71.106870&lat=42.347153&yaw=-69&eye=1.7&pitch=0&hour=13'],
+  ['bay-state-13', 'lng=-71.100633&lat=42.350372&yaw=82&eye=1.7&pitch=0&hour=13'],
+  ['bike-racks-13', 'lng=-71.10042&lat=42.34885&yaw=108&eye=1.7&pitch=0&hour=13'],
   ['east-east-21', 'lng=-71.1005&lat=42.34937&yaw=-100&eye=1.7&pitch=0&hour=21'],
 ];
 (async () => {
@@ -23,9 +26,8 @@ const VIEWS = [
     await page.addStyleTag({ content: '#help,#credit,#stats,#hint{display:none!important}' });
     await page.evaluate(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => requestAnimationFrame(r)); });
     // the traffic's own share: the same frame with its meshes hidden
-    const f = await page.evaluate(async () => { const F = () => new Promise((r) => requestAnimationFrame(r)), a = [__sim.frame.calls, __sim.frame.triangles], g = __sim.systems.traffic.group; g.visible = false; await F(); await F(); const b = [__sim.frame.calls, __sim.frame.triangles]; g.visible = true; await F(); await F(); return { own: `${a[0] - b[0]} calls ${(a[1] - b[1]).toLocaleString()} tris`, calls: a[0], tris: a[1], s: __sim.systems.traffic.stats() }; });
-    void (() => ({ calls: __sim.frame.calls, tris: __sim.frame.triangles, s: __sim.systems.traffic.stats() }));
-    console.log(`${name.padEnd(16)} ${f.calls} calls  ${f.tris.toLocaleString()} tris | own ${f.own} | ${f.s}`);
+    const f = await page.evaluate(async () => { const F = () => new Promise((r) => requestAnimationFrame(r)), a = [__sim.frame.calls, __sim.frame.triangles], g = __sim.systems.traffic.group; g.visible = false; await F(); await F(); const b = [__sim.frame.calls, __sim.frame.triangles]; g.visible = true; await F(); await F(); return { own: `${a[0] - b[0]} calls ${(a[1] - b[1]).toLocaleString()} tris`, calls: a[0], tris: a[1], s: __sim.systems.traffic.stats(), bikes: __sim.systems.parkedBikes?.stats() ?? '' }; });
+    console.log(`${name.padEnd(16)} ${f.calls} calls  ${f.tris.toLocaleString()} tris | own ${f.own} | ${f.s} | ${f.bikes}`);
     if (out) await page.screenshot({ path: `${out}/${name}.png` });
   }
   await browser.close();

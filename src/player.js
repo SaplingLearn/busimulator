@@ -24,7 +24,7 @@
 // the canvas to capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag
 // when the lock is not available, wheel zooms. E next to a parked bike gets on it, E again gets off.
 //
-// THE BICYCLE: the player rides one of the parked bikes that src/people.js draws (setBikes()), so
+// THE BICYCLE: the player rides one of the parked bikes that src/parked-bikes.js draws (setBikes()), so
 // it costs no draw call: the same instance is rolled out of its rack, ridden, and left on its
 // stand wherever the player gets off (and can be taken again). Getting on is animated
 // (src/character.js poseMount): walk to the bike's left side while it is rolled out, swing the
@@ -44,6 +44,8 @@ export const WALK_SPEED = 3;       // m/s
 export const RUN_SPEED = 6;        // m/s, with Shift
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
+export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
+                                   // player from below and are hopped down from above
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
 const DECEL = 40;                  // m/s^2 back to rest once the keys are released
 const TURN_RATE = 14;              // 1/s: how fast the body swings round to face its motion
@@ -80,6 +82,7 @@ const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
 const BIKE_STEER_RATE = 7;         // 1/s
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
+const PULL_OUT = [[1, 0], [-1, 0], [0, 0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0.9], [0.5, 0.9], [-0.5, 0.9], [0, -0.9], [1, 0.9], [-1, 0.9]]; // [share of that, m aside from the rack] tried in this order
 const BIKE_APPROACH_SPEED = 2.2;   // m/s walking round to its left side
 const BIKE_MOUNT_TIME = 1.1;       // s to swing the leg over
 const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
@@ -128,7 +131,8 @@ function buildCapsule() {
  *             setCharacter(name: string): Promise<boolean>, nextCharacter(): Promise<boolean>,
  *             characterReady: Promise<boolean> }}
  */
-export function createPlayer({ scene, camera, domElement, collision }) {
+export function createPlayer({ scene, camera, domElement, collision: world }) {
+  const collision = world.forPlayer ?? world; // with the trees, lamps, posts and railings (src/street-solids.js)
   const doc = domElement.ownerDocument;
   const win = doc.defaultView;
 
@@ -149,6 +153,7 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
   let yaw = 0;
+  let groundAt = null;             // (x, z) -> height of the ground (platforms, steps), from setGround()
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
@@ -221,6 +226,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   domElement.addEventListener('contextmenu', onContextMenu);
 
   // ---- movement --------------------------------------------------------------------------------
+  /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
+  const stepOk = (x, z) => groundAt(x, z) - groundAt(pos.x, pos.z) <= STEP_UP;
   /** Move the collision circle by (dx, dz) in steps of at most half a radius, so a long frame cannot tunnel. */
   function moveBy(dx, dz) {
     const dist = Math.hypot(dx, dz);
@@ -229,6 +236,18 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     let hit = false;
     for (let i = 0; i < steps; i++) {
       const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, 0, PLAYER_HEIGHT); // 2D: as from the street
+      if (groundAt && !stepOk(r.x, r.z)) {
+        // the face of a platform: along it if there is a way, never up it
+        hit = true;
+        let bx = pos.x, bz = pos.z, bd = 1e-6;
+        for (let k = 0; k < 2; k++) {
+          const q = collision.resolve(k ? pos.x : r.x, k ? r.z : pos.z, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+          const d = Math.abs(q.x - pos.x) + Math.abs(q.z - pos.z);
+          if (d > bd && d < PLAYER_RADIUS && stepOk(q.x, q.z)) { bd = d; bx = q.x; bz = q.z; }
+        }
+        pos.x = bx; pos.z = bz;
+        continue;
+      }
       pos.x = r.x; pos.z = r.z;
       if (r.hit) hit = true;
     }
@@ -367,10 +386,17 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     const b = bikes.list[k], c = bikes.crowd, h = bodyScale();
     const fx = -Math.sin(b.h), fz = -Math.cos(b.h);      // the way the bike points
     const lx = -Math.cos(b.h), lz = Math.sin(b.h);       // its left
-    // roll it out of the rack toward the rider (forwards or backwards), if there is room
-    const out = (pos.x - b.x) * fx + (pos.z - b.z) * fz >= 0 ? BIKE_PULL_OUT : -BIKE_PULL_OUT;
-    aRoll = !collision.isFree || collision.isFree(b.x + fx * out, b.z + fz * out, 0.3) ? out : 0;
-    aBX0 = b.x; aBZ0 = b.z; aBX1 = b.x + fx * aRoll; aBZ1 = b.z + fz * aRoll;
+    // roll it out of the rack toward the rider (forwards or backwards), or the other way, or, in a row of racks
+    // with the next one in the way, a step aside from the stand it leans on: the first place with room for the rider
+    const out = (pos.x - b.x) * fx + (pos.z - b.z) * fz >= 0 ? BIKE_PULL_OUT : -BIKE_PULL_OUT, away = b.side > 0 ? 1 : -1;
+    let roll = null, aside = 0;
+    for (const [u, v] of PULL_OUT) {
+      const a = u * out, q = v * away, x = b.x + fx * a + lx * q, z = b.z + fz * a + lz * q;
+      if (!collision.isFree || collision.isFree(x, z, 0.3)) { roll = a; aside = q; break; }
+    }
+    if (roll === null) return; // hemmed in: it stays where it is
+    aRoll = roll;
+    aBX0 = b.x; aBZ0 = b.z; aBX1 = b.x + fx * roll + lx * aside; aBZ1 = b.z + fz * roll + lz * aside;
     bX = aBX0; bZ = aBZ0; bH = b.h;
     aLean0 = c.getLean(k); aSteer0 = c.getSteer(k); aWheel0 = c.getWheel(k);
     aCrank0 = c.getCrank(k) / (2 * Math.PI); aCrank0 -= Math.round(aCrank0);   // turns from level, -0.5 .. 0.5
@@ -474,8 +500,9 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     b.x = pos.x; b.z = pos.z; b.h = yaw;
     settleK = bikeK; settleT = 0; settleSteer0 = bSteer;
     const x0 = pos.x, z0 = pos.z, s = Math.sin(yaw), c = Math.cos(yaw);
-    const r = collision.resolve(x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
-    pos.x = r.x; pos.z = r.z;
+// (moved there, not put there: with a fence on that side the rider stays on this side of it)
+    const r = collision.move(x0, z0, x0 + (-c * MOUNT_SIDE + s * MOUNT_BACK) * h, z0 + (s * MOUNT_SIDE + c * MOUNT_BACK) * h, PLAYER_RADIUS, 0, PLAYER_HEIGHT);
+    if (!groundAt || stepOk(r.x, r.z)) { pos.x = r.x; pos.z = r.z; } // never up onto a platform beside the bike
     const dx = pos.x - x0, dz = pos.z - z0;
     character.setPose('auto', (dx * c - dz * s) / h, (dx * s + dz * c) / h);
     ride = RIDE_NONE; bikeK = -1; mountU = 1; bSpeed = 0; bLean = 0;
@@ -563,9 +590,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
   }
 
   // ---- api -------------------------------------------------------------------------------------
-  // The height of the ground under the player (platforms, steps), from setGround(); eased so a
-  // kerb or a ramp never pops.
-  let groundAt = null;
+  // The height of the ground under the player (groundAt, from setGround()) is eased, so a kerb or a
+  // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
     if (!groundAt) return;
@@ -650,7 +676,7 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     get characterName() { return characterName; },
     setCharacter,
     nextCharacter,
-    /** The parked bikes the player may take: { crowd: createBicycleCrowd(), list: [{ x, z, h }] } (src/people.js). */
+    /** The parked bikes the player may take: { crowd: createBicycleCrowd(), list: [{ x, z, h }] } (src/parked-bikes.js). */
     setBikes(b) { bikes = b; },
     /** What E does: get on the bike within reach, or off the one being ridden. */
     toggleBike,
@@ -663,6 +689,8 @@ export function createPlayer({ scene, camera, domElement, collision }) {
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */
     setGround(fn) { groundAt = fn; if (fn) pos.y = fn(pos.x, pos.z); },
+    /** The ground height the player follows (what setGround() was given), or null. */
+    get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) { moveBy(dx, dz); },
   };

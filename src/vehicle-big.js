@@ -77,7 +77,7 @@ function hull(o, L) {
       if (o.louvre && !far) back(rect(-0.001, 0.86, hw - 0.4, 1.5), LOUV);
       const x0 = hw - 0.3, x1 = hw - 0.1;
       if (near) for (const [y, m] of [[1.15, T.tail], [0.94, sd > 0 ? T.redR : T.redL], [0.75, T.reverse]]) { back(circle((x0 + x1) / 2, y, 0.1, 12), T.trim); back(circle((x0 + x1) / 2, y, 0.085, 12), m); }
-      else { back(rect(x0, 0.9, x1, 1.25), T.tail); if (!far) back(rect(x0, 0.7, x1, 0.88), sd > 0 ? T.redR : T.redL); }
+      else for (const [y, m] of [[1.15, T.tail], [0.94, sd > 0 ? T.redR : T.redL], [0.75, T.reverse]]) back(circle((x0 + x1) / 2, y, 0.085, 6), m);
       if (o.rearDoors && near) { S = cutLine(S, VIEW.front, [[0.004, 0.55], [0.004, H - 0.2]], 0.014, T.seam, { pick: isRear }); S = cutLine(S, VIEW.front, [[-0.001, 0.6], [hw - 0.35, 0.6], [hw - 0.35, H - 0.2], [-0.001, H - 0.2]], 0.01, T.seam, { pick: isRear }); }
     }
     if (near) { for (const u of o.seams ?? []) line([[u, gc], [u, H - 0.16]]); line([[-hl + 0.4, belt - 0.12], [hl - 0.4, belt - 0.12]], 0.006); if (o.win !== false) line([[-hl + 0.4, head + 0.12], [hl - 0.4, head + 0.12]], 0.006); }
@@ -119,7 +119,7 @@ function farHull(o) {
     if (o.win !== false) strip(s, -hl + (o.tailSolid ?? 0.75), hl - (fr ? o.nose ?? 0.42 : 0.95), belt, head, GLASSN); else if (o.cabWin) strip(s, hl - 1.35, hl - 0.42, 1.35, head, T.glass);
     if (s > 0) for (const [u, w] of o.doors ?? []) strip(s, u - w / 2, u + w / 2, gc + 0.05, o.doorTop ?? 2.5, DOOR, 0.02);
     if (fr) end(-1, s * hw - s * 0.45, s * hw - s * 0.12, (o.lampY ?? 0.72) - 0.08, (o.lampY ?? 0.72) + 0.08, T.lampHead, 0.02);
-    if (re) end(1, s * hw - s * 0.3, s * hw - s * 0.1, 0.75, 1.25, T.tail, 0.02);
+    if (re) { end(1, s * hw - s * 0.275, s * hw - s * 0.125, 1.075, 1.225, T.tail, 0.02); end(1, s * hw - s * 0.275, s * hw - s * 0.125, 0.865, 1.015, s > 0 ? T.redR : T.redL, 0.02); }
   }
   for (const f of out) if (faceOff(f)) f.v.reverse();
   if (fr) { end(-1, -hw * 0.9, hw * 0.9, o.screenBot ?? 1.08, o.screenTop ?? H - 0.56, T.glass); if (o.dest) end(-1, -hw * 0.72, hw * 0.72, H - 0.48, H - 0.23, DEST); }

@@ -24,13 +24,16 @@
 // brick retaining walls and planted with shrubs", canopy about 8 m), refs/survey/b5/04-west-end.md
 // (Phase 2 west of the BU Bridge planted 70 trees in 2019: young trees; species NOT RESOLVED),
 // refs/survey/b5/03-gathering-places.md (BU Beach trees planted in the 1970s, mature; Leventhal
-// plaza red maple and honey locust; lawn species NOT RESOLVED). No species anywhere is resolved,
-// so the four forms are generic types (ESTIMATE), not species.
-// Trunks do not collide (they never have: collision.js knows buildings, props and transit walls
-// only), and nothing here is solid. Bay State Rd has no mapped trees in ground.json and the
+// plaza red maple and honey locust; lawn species NOT RESOLVED).
+// Since the public records (src/street-records.js: the two cities' tree lists) most street trees have
+// a kind and a trunk size: those get the form, size and leaf colour of their kind (src/tree-kinds.js)
+// and the place only decides the pit. Trees known from the map alone keep the rules below.
+// Trunks, lawn fences and hedges stop the player through src/street-solids.js; nothing else here is
+// solid. Bay State Rd has no mapped trees in ground.json and the
 // survey says nothing about its planting, so none are added there.
 
 import * as THREE from 'three';
+import { treeShape } from './tree-kinds.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
@@ -64,7 +67,7 @@ const COL = {
 };
 
 /** Tree forms (index into the canopy shapes). */
-export const TL_FORM = { round: 0, vase: 1, column: 2, small: 3 };
+export const TL_FORM = { round: 0, vase: 1, column: 2, small: 3, cone: 4 };
 /** Tree pit types. */
 export const TL_PIT = { none: 0, grate: 1, open: 2, brick: 3, plain: 4 };
 
@@ -205,6 +208,8 @@ function trees_landscape_index(data) {
  *   car parks, by driveways    column    narrow, 7-10 m (ESTIMATE)               plain open pit
  *   plazas                     small     5-6.5 m                                 grate
  *   anywhere else              round     as before                               none
+ * A tree with a record (data.treeInfo, data.records: src/street-records.js) keeps the pit of its
+ * place and takes the form, size and colour of its kind instead.
  */
 export function trees_landscape_plan(data, palette) {
   const T = data.trees ?? [];
@@ -220,7 +225,7 @@ export function trees_landscape_plan(data, palette) {
   const ix = trees_landscape_index(data);
   const L = TREES_LANDSCAPE;
   const near = {}, motor = {}, svc = {};
-  const c = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 };
+  const c = new THREE.Color(), tintC = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 };
   const isMain = (r) => MAIN.has(r.k), isMotor = (r) => MOTOR.has(r.k), isSvc = (r) => r.k === 'service';
   for (let i = 0; i < n; i++) {
     const x = T[i * 2], z = T[i * 2 + 1];
@@ -284,18 +289,32 @@ export function trees_landscape_plan(data, palette) {
       }
       if (pit !== TL_PIT.none && !(motor.seg && motor.d < 15) && near.seg) plan.pitYaw[i] = segYaw(near.seg);
     }
-    const squash = 0.95 + hash01(x, z, 5) * 0.35;
+    let squash = 0.95 + hash01(x, z, 5) * 0.35, girth = 0, tint = null;
+    const info = data.treeInfo?.[i], shape = info && info.kind >= 0 ? treeShape(data.records.treeKinds[info.kind].latin, info.dbh, h1) : null;
+    if (shape) {
+      form = shape.form; tint = shape.tint;
+      height = shape.height;
+      // the crown stops at the wall it grows beside
+      radius = Math.min(shape.crown / 2, Math.max(1.1, info.room + 0.3));
+      trunkH = height * (form === TL_FORM.cone ? 0.24 : 0.32) + h2 * 0.3;
+      if (!lawn) trunkH = Math.max(trunkH, Math.min(3.2, 2.3 + radius * 0.12));
+      // the canopy is 1.8 radii tall from the trunk's top (canopyY): stretch it to the kind's height
+      squash = Math.max(0.55, Math.min(1.9, (height - trunkH) / (1.8 * radius)));
+      if (form === TL_FORM.column) radius /= 0.5;
+      if (info.dbh) girth = Math.max(0.11, (info.dbh / 100) * 1.15);
+    }
     // off the lawns the crown clears a walker's head: its lowest point (about trunkH - 0.05 R)
     // stays above 2.2 m, so nothing hangs into a sidewalk, a crossing or a doorway
     if (!lawn && trunkH < 2.3) { height += 2.3 - trunkH; trunkH = 2.3; }
     plan.form[i] = form; plan.pit[i] = pit; plan.pitHalf[i] = pitHalf;
     plan.height[i] = height; plan.trunkH[i] = trunkH; plan.radius[i] = radius;
-    plan.girth[i] = 0.45 + height * 0.035;
-    plan.sy[i] = FORM_SY[form] * (form === TL_FORM.round ? squash : 1);
+    plan.girth[i] = girth || 0.45 + height * 0.035;
+    plan.sy[i] = shape ? squash * (form === TL_FORM.column ? 0.5 : 1) : FORM_SY[form] * (form === TL_FORM.round ? squash : 1);
     plan.yaw[i] = hash01(x, z, 4) * Math.PI * 2;
     // colour exactly as before (ground.js)
     const pal = palette.canopy;
     c.setHex(pal[Math.floor(hash01(x, z, 6) * pal.length) % pal.length]);
+    if (tint !== null) c.lerp(tintC.setHex(tint), 0.6);
     c.getHSL(hsl);
     c.setHSL(hsl.h + (hash01(x, z, 7) - 0.5) * 0.03, hsl.s, THREE.MathUtils.clamp(hsl.l + (hash01(x, z, 8) - 0.5) * 0.08, 0, 1));
     plan.color[i * 3] = c.r; plan.color[i * 3 + 1] = c.g; plan.color[i * 3 + 2] = c.b;
@@ -307,7 +326,7 @@ export function trees_landscape_plan(data, palette) {
 function segYaw(s) { return Math.atan2(s[2] - s[0], s[3] - s[1]); }
 
 // vertical scale of each form's canopy (the round one also gets the old per-tree squash)
-const FORM_SY = [1, 0.8, 1.7, 0.85];
+const FORM_SY = [1, 0.8, 1.7, 0.85, 1.3];
 
 /** The unit canopy (radius 1, centred) bent into a form. Writes out.x/y/z (before radius). */
 export function trees_landscape_canopyVertex(form, x, y, z, sy, out) {
@@ -317,6 +336,10 @@ export function trees_landscape_canopyVertex(form, x, y, z, sy, out) {
     out.x = x * s; out.y = y * sy; out.z = z * s;
   } else if (form === TL_FORM.column) {
     out.x = x * 0.5; out.y = y * sy; out.z = z * 0.5;
+  } else if (form === TL_FORM.cone) {
+    // broad low down, narrowing upward: lindens, pin oaks, sweetgums, conifers
+    const s = 1.12 - 0.66 * (y + 1) / 2;
+    out.x = x * s; out.y = y * sy; out.z = z * s;
   } else if (form === TL_FORM.small) {
     out.x = x * 1.05; out.y = y * sy; out.z = z * 1.05;
   } else {
@@ -405,7 +428,9 @@ export function createTreesLandscape(ctx) {
   // groups: x, y, z, radius (sphere), kind, first piece, piece count, triangles
   const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [];
   const KIND_TREE = 0, KIND_PIT = 1, KIND_LAND = 2;
+  const solid = []; // what of it stops the player (src/street-solids.js): the lawn fences and hedges
   const counts = { trees: 0, pits: 0, kerbM: 0, fenceM: 0, hedges: 0, rows: 0, shrubs: 0, beds: 0, at: [] };
+  const edging = []; // the mall's kerbs and fences, [height, ax, az, bx, bz, ...] (tools/test_roadnet.mjs)
 
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), tv = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
@@ -445,10 +470,10 @@ export function createTreesLandscape(ctx) {
   // ---- 1. trees: flare, limbs, canopy lobes; then their pits --------------------------------
   const trunkRGB = lin(COL.trunk), soilRGB = lin(COL.soil), grateRGB = lin(COL.grate), brickRGB = lin(COL.brick);
   const coverRGB = lin(COL.groundcover), shrubRGB = COL.shrub.map(lin);
-  const LIMBS = [3, 4, 2, 3];          // per form
-  const LIMB_TILT = [0.68, 0.5, 0.2, 0.72];   // radians from vertical
-  const LOBES = [2, 3, 1, 1];
-  const LIMB_REACH = [0.55, 0.45, 0.25, 0.55];  // of the crown radius, horizontally
+  const LIMBS = [3, 4, 2, 3, 3];          // per form
+  const LIMB_TILT = [0.68, 0.5, 0.2, 0.72, 0.6];   // radians from vertical
+  const LOBES = [2, 3, 1, 1, 2];
+  const LIMB_REACH = [0.55, 0.45, 0.25, 0.55, 0.5];  // of the crown radius, horizontally
   for (let i = 0; i < plan.n; i++) {
     const x = plan.x[i], z = plan.z[i], form = plan.form[i];
     const tH = plan.trunkH[i], R = plan.radius[i], sy = plan.sy[i], girth = plan.girth[i], yaw = plan.yaw[i];
@@ -478,6 +503,7 @@ export function createTreesLandscape(ctx) {
       let lr, ly, lo;
       if (form === TL_FORM.vase) { lr = R * 0.5; ly = cy + R * sy * (k === 1 ? 0 : 0.3); lo = R * 0.68; }
       else if (form === TL_FORM.column) { lr = R * 0.55; ly = cy + R * sy * 0.6; lo = 0; }
+      else if (form === TL_FORM.cone) { lr = R * (k ? 0.5 : 0.42); ly = cy + R * sy * (k ? -0.35 : 0.3); lo = R * (k ? 0.6 : 0.3); }
       else if (form === TL_FORM.small) { lr = R * 0.5; ly = cy + R * sy * 0.3; lo = R * 0.6; }
       else { lr = R * 0.52; ly = cy + R * sy * (k ? -0.1 : 0.3); lo = R * 0.72; }
       put(TPL.ico, x + Math.sin(az) * lo, ly, z + Math.cos(az) * lo, az, lr, lr * (form === TL_FORM.column ? 1.5 : 0.85), lr, rgb);
@@ -526,12 +552,40 @@ export function createTreesLandscape(ctx) {
     counts.pits++;
   }
 
+  // planting places that stand empty (city records): a bare pit square to its street
+  for (const { x, z } of data.records?.pits ?? []) {
+    const near = ix.roads.nearest(x, z, 15), py = near.seg ? segYaw(near.seg) : 0;
+    if (polyHit(ix.lawn, x, z) >= 0) continue;
+    beginGroup(KIND_PIT);
+    put(TPL.quad, x, 0.088, z, py, 1.2, 1, 1.2, soilRGB);
+    endGroup(x, 0.2, z, 0.9);
+    counts.pits++;
+  }
+
   // ---- 2. Commonwealth Ave Mall lawns: granite kerb and low black iron fence -----------------
   const granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
   const pathTmp = {}, roadTmp = {};
   /** clear of every mapped path, crossing and carriageway by `pad` (m) */
   const pathClear = (x, z, pad) => ix.paths.nearest(x, z, pad + 4, null, pathTmp).d > pad;
   const roadClear = (x, z, pad) => ix.roads.nearest(x, z, pad + 8, null, roadTmp).d > pad;
+  // The mall lies among carriageways of every level (the flyover too, drawn flat across it): metres
+  // to the nearest one, less where two kerbs meet and the corner between them is rounded off
+  const mallRoads = (data.roads ?? []).filter((r) => { for (let i = 0; i < r.pts.length; i += 2) if (r.pts[i] > L.mallX[0] - 200 && r.pts[i] < L.mallX[1] + 200) return true; return false; });
+  const CORNER_R = 4.5;
+  const streetClear = (x, z, pad) => {
+    const near = [];
+    for (const r of mallRoads) {
+      const p = r.pts; let d = Infinity, nx = 0, nz = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (ex * ex + ez * ez || 1)));
+        const dx = x - p[i] - ex * t, dz = z - p[i + 1] - ez * t, q = Math.hypot(dx, dz); if (q < d) { d = q; nx = dx / (q || 1); nz = dz / (q || 1); }
+      }
+      d -= r.w / 2; if (d < pad) return false;
+      if (d < CORNER_R) near.push([d, nx, nz]);
+    }
+    for (let i = 0; i < near.length; i++) for (let j = 0; j < i; j++) if (Math.abs(near[i][1] * near[j][1] + near[i][2] * near[j][2]) < 0.6 && Math.hypot(CORNER_R - near[i][0], CORNER_R - near[j][0]) > CORNER_R - pad) return false;
+    return true;
+  };
   const treeCells = new Map(); // 4 m cells -> tree indices
   for (let i = 0; i < plan.n; i++) {
     const k = Math.floor(plan.x[i] / 4) * 100003 + Math.floor(plan.z[i] / 4);
@@ -567,6 +621,33 @@ export function createTreesLandscape(ctx) {
       }
     }
   }
+  /**
+   * The stretches of a ring's edges where keep(x, z, nx, nz) holds (n: inwards), at least `least` m
+   * long, moved `off` m inwards with their corners mitred, in pieces of at most 6 m:
+   * emit(ax, az, bx, bz, nx, nz, last) (last: nothing follows on from b).
+   */
+  function edgeRuns(ring, flip, keep, least, off, emit) {
+    const sg = (ringArea(ring) > 0 ? 1 : -1) * flip, E = [];
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const ax = ring[j], az = ring[j + 1], ex = ring[i] - ax, ez = ring[i + 1] - az, len = Math.hypot(ex, ez); if (len < 0.02) continue;
+      const ux = ex / len, uz = ez / len, nx = -uz * sg, nz = ux * sg, n = Math.max(1, Math.round(len / 0.4)), runs = []; let cur = null;
+      for (let k = 0; k < n; k++) { const s = ((k + 0.5) * len) / n; if (keep(ax + ux * s, az + uz * s, nx, nz)) { if (!cur) runs.push((cur = [(k * len) / n, 0])); cur[1] = ((k + 1) * len) / n; } else cur = null; }
+      E.push({ ax, az, ux, uz, nx, nz, len, runs });
+    }
+    const m = E.length;
+    for (let i = 0; i < m; i++) {
+      const e = E[i], p = E[(i + m - 1) % m], q = E[(i + 1) % m];
+      for (const [s0, s1] of e.runs) {
+        const fromP = s0 < 1e-6 && p.runs.some((r) => r[1] > p.len - 1e-6), toQ = s1 > e.len - 1e-6 && q.runs.some((r) => r[0] < 1e-6);
+        if (s1 - s0 < least && !fromP && !toQ) continue;
+        // where the inner lines of two edges meet: off * tan(half the turn) along the edge
+        const cut = (a, b) => { const c = a.ux * b.ux + a.uz * b.uz, t = (a.ux * b.nx + a.uz * b.nz); return Math.max(-0.6, Math.min(1.5, (-off * t) / Math.max(0.15, 1 + c))); };
+        const a0 = s0 + (fromP ? cut(p, e) : 0), a1 = s1 - (toQ ? cut(e, q) : 0); if (a1 - a0 < 0.05) continue;
+        const k = Math.max(1, Math.ceil((a1 - a0) / 6));
+        for (let h = 0; h < k; h++) { const t0 = a0 + ((a1 - a0) * h) / k, t1 = a0 + ((a1 - a0) * (h + 1)) / k; emit(e.ax + e.ux * t0 + e.nx * off, e.az + e.uz * t0 + e.nz * off, e.ax + e.ux * t1 + e.nx * off, e.az + e.uz * t1 + e.nz * off, e.nx, e.nz, h === k - 1 && !toQ); }
+      }
+    }
+  }
   function inwardOk(ring, nx, nz, x, z) { return inRing(ring, x + nx * 0.8, z + nz * 0.8); }
 
   for (const p of ix.grass) {
@@ -588,27 +669,30 @@ export function createTreesLandscape(ctx) {
       const nx = (-(bz - az) / len) * sg, nz = ((bx - ax) / len) * sg;
       if (!inwardOk(ring, nx, nz, (ax + bx) / 2, (az + bz) / 2)) flip = -1;
     }
-    walkRing(ring, 3, (x, z) => pathClear(x, z, 0.35), (ax, az, bx, bz, nx0, nz0) => {
-      const nx = nx0 * flip, nz = nz0 * flip;
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    // The kerb runs where the lawn really ends: not across a street or a path, and not where the lawn
+    // of the next ring goes on outside this one. The fence only along the carriageways.
+    const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
+    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
+    // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
+    const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
+    const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
+    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (ax, az, bx, bz) => {
       beginGroup(KIND_LAND);
       // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
-      // not where the lawn runs up to the carriageway: the street's own kerb is there (src/streets.js)
-      if (!(ctx.surface?.kerbDist(mx, mz) < 0.7)) {
-        run(TPL.kerb, ax + nx * 0.075, az + nz * 0.075, bx + nx * 0.075, bz + nz * 0.075, 0.15, 0.12, 0, granRGB);
-        counts.kerbM += Math.hypot(bx - ax, bz - az);
-      }
-      // low black iron fence 0.45 m in, on the edges along the carriageways only (READ "low black
-      // iron fence at the edge"; 0.6 m high, posts every ~1.5 m ESTIMATE), never across a path
-      const fx0 = ax + nx * 0.45, fz0 = az + nz * 0.45, fx1 = bx + nx * 0.45, fz1 = bz + nz * 0.45;
-      if (!roadClear(mx, mz, 4) && !(ctx.surface?.kerbDist(fx0, fz0) < 0.2 || ctx.surface?.kerbDist(fx1, fz1) < 0.2) && pathClear(mx + nx * 0.45, mz + nz * 0.45, 0.9) && pathClear(fx0, fz0, 0.6) && pathClear(fx1, fz1, 0.6)) {
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.035, 0.035, 0.58, fenceRGB);
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.03, 0.03, 0.22, fenceRGB);
-        put(TPL.post, fx0, 0, fz0, Math.atan2(nx, nz), 0.05, 0.62, 0.05, fenceRGB);
-        put(TPL.post, (fx0 + fx1) / 2, 0, (fz0 + fz1) / 2, Math.atan2(nx, nz), 0.035, 0.6, 0.035, fenceRGB);
-        counts.fenceM += Math.hypot(bx - ax, bz - az);
-      }
-      endGroup(mx, 0.3, mz, Math.hypot(bx - ax, bz - az) / 2 + 0.5);
+      run(TPL.kerb, ax, az, bx, bz, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
+      const len = Math.hypot(bx - ax, bz - az); counts.kerbM += len;
+      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
+    });
+    // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
+    // every ~1.5 m ESTIMATE), a post at every end and corner
+    edgeRuns(ring, flip, fenceHere, 2, 0.45, (ax, az, bx, bz, nx, nz, last) => {
+      beginGroup(KIND_LAND);
+      const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 1.5));
+      run(TPL.kerb, ax, az, bx, bz, 0.035, 0.035, 0.58, fenceRGB); edging.push(0.6, ax, az, bx, bz);
+      run(TPL.kerb, ax, az, bx, bz, 0.03, 0.03, 0.22, fenceRGB);
+      for (let q = 0; q < k + (last ? 1 : 0); q++) { const t = q / k, w = q === 0 || q === k ? 0.05 : 0.035; put(TPL.post, ax + (bx - ax) * t, 0, az + (bz - az) * t, Math.atan2(nx, nz), w, 0.62, w, fenceRGB); }
+      counts.fenceM += len; solid.push({ ax, az, bx, bz, top: 0.62, pad: 0.03, name: 'lawn fence' });
+      endGroup((ax + bx) / 2, 0.3, (az + bz) / 2, len / 2 + 0.5);
     });
   }
 
@@ -710,6 +794,7 @@ export function createTreesLandscape(ctx) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);
             counts.hedges++;
+            solid.push({ ax: x0, az: z0, bx: x1, bz: z1, top: h, pad: 0.3, name: 'hedge' });
             if (counts.at.length < 12) counts.at.push([+x0.toFixed(1), +z0.toFixed(1), 'hedge']);
           } else {
             counts.rows++;
@@ -934,7 +1019,8 @@ export function createTreesLandscape(ctx) {
 
   return {
     mesh,
-    counts,
+    counts, edging,
+    solid,
     update(dt, ctx2) {
       const cam = ctx2.camera;
       camPos.setFromMatrixPosition(cam.matrixWorld);

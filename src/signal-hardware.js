@@ -1,189 +1,240 @@
-// Traffic-signal hardware: black poles at the kerb with a mast arm over the road, a plain green
-// blade (no text) on each arm, three-lamp vehicle heads over each approach lane, and pedestrian
-// heads (orange hand / white walking figure) at the crossing ends. Drawn from signals.heads and
-// signals.pedHeads (src/signals.js); lamps show the live state.
+// Traffic-signal hardware, the shapes seen from afar: round tapered mast arms (galvanised, black at the
+// bridge and at Blandford St), steel posts on tapered bases, 12 inch vehicle heads with tunnel visors,
+// pedestrian heads (hand and walker on the left, countdown on the right), cyclist heads, push buttons,
+// blank street-name plates under the arms. Where everything sits is src/signal-shapes.js; the close-up
+// parts (tools/streets/parts) fit the same places. Lamps show the live state.
 //
 //   const hw = createSignalHardware(ctx)   ctx.signals, ctx.THREE
 //   hw.group                               add to the scene
 //   hw.update(ctx)                         per frame: cull by distance + frustum, write states
-//   hw.snapPoles(lamps)                    move poles onto street lamps within SHARE_POLE m
-//                                          (lamps: Float32Array [x, z, height, kind, ...])
+//   hw.layout                              signalLayout(ctx.signals)
 //
-// Three draw calls: boxes (poles, arms, hangers, blades, posts; instanced unit cubes with a colour
-// each), vehicle heads, pedestrian heads. No allocation per frame.
+// Three draw calls: the metalwork (instanced prisms with eight sides, a colour each; one attribute makes
+// them round or square and tapers them), vehicle heads, pedestrian heads. No allocation per frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { signalLayout, armY, MAST, POST, HEAD, PED, BUTTON } from './signal-shapes.js';
 
 export const HARDWARE = {
-  poleHeight: 6.7, armHeight: 6.35, headY: 5.45, poleColor: 0x17181a, housing: 0x141516,
-  bladeGreen: 0x1d6b3a, bladeWhite: 0xeeeeea,
-  pedY: 2.75, postHeight: 3.05,
-  bikeY: 2.45, bikePost: 2.75, bikeScale: 0.5,   // cyclist signal heads: a small three-lamp head
-  drawDistance: 330,
-  sharePole: 2.0,           // snap a signal pole onto a street lamp this close
-  lamps: { r: 0xff2a1a, y: 0xffae1f, g: 0x2bffb0, hand: 0xff8a26, walk: 0xf2f6ff },
+  poleHeight: MAST.height, postHeight: POST.height, bikePost: POST.height, // (read by tools/streets/site.mjs)
+  black: 0x1a1c1e, galvanised: 0x9fa5a9, housing: 0x17181a, inside: 0x0e0f10, edge: 0xf2d91a,
+  bladeGreen: 0x0e7a5c, bladeWhite: 0xeeeeea, button: 0xb9bdc0, footing: 0xa9a59b,
+  drawDistance: 330, smallDistance: 90,   // m; push buttons, hangers and collars only this near
+  lamps: { r: 0xff2a1a, y: 0xffae1f, g: 0x2bffb0, hand: 0xff7a1a, walk: 0xf3f6ff },
 };
 
+/** aIdx: -1 housing, -2 inside of a visor, -3 back plate, -4 its yellow edge, 0.. lamp numbers */
 function attr(g, idx) {
   g = g.index ? g.toNonIndexed() : g;
-  g.deleteAttribute('uv');
   g.computeVertexNormals();
   const n = g.attributes.position.count;
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
   g.setAttribute('aIdx', new THREE.Float32BufferAttribute(new Float32Array(n).fill(idx), 1));
   return g;
 }
+const quads = (list, idx) => { // corners counter-clockwise from outside
+  const p = []; for (const [a, b, c, d] of list) p.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return attr(g, idx);
+};
 function headGeometry() {
-  const parts = [];
-  parts.push(attr(new THREE.BoxGeometry(0.36, 1.02, 0.26), -1));
-  parts.push(attr(new THREE.BoxGeometry(0.62, 1.26, 0.03).translate(0, 0, 0.15), -1)); // backplate
-  [0.33, 0, -0.33].forEach((y, k) => {
-    parts.push(attr(new THREE.CircleGeometry(0.115, 8).rotateY(Math.PI).translate(0, y, -0.135), k));
-    parts.push(attr(new THREE.BoxGeometry(0.3, 0.025, 0.2).translate(0, y + 0.14, -0.22), -1)); // visor
-  });
+  const H = HEAD, parts = [], z = -H.d / 2;
+  parts.push(attr(new THREE.BoxGeometry(H.w, H.h, H.d), -1));
+  for (let k = 0; k < 3; k++) {
+    const y = (1 - k) * H.pitch;
+    parts.push(attr(new THREE.CircleGeometry(H.lens, 12).rotateY(Math.PI).translate(0, y, z - 0.012), k));
+    // tunnel visor: over the top and down the sides, open below; longest at the crown
+    const out = [], inn = [], A = [-35, 5, 45, 90, 135, 175, 215].map((d) => (d * Math.PI) / 180);
+    for (let i = 0; i + 1 < A.length; i++) {
+      const at = (a, r, zz) => [Math.cos(a) * r, y + Math.sin(a) * r, zz], reach = (a) => z - H.visor * (0.55 + 0.45 * Math.max(0, Math.sin(a)));
+      const a = A[i], b = A[i + 1];
+      out.push([at(a, H.visorR, z), at(b, H.visorR, z), at(b, H.visorR, reach(b)), at(a, H.visorR, reach(a))]);
+      inn.push([at(b, H.visorR - 0.004, z), at(a, H.visorR - 0.004, z), at(a, H.visorR - 0.004, reach(a)), at(b, H.visorR - 0.004, reach(b))]);
+    }
+    parts.push(quads(out, -1), quads(inn, -2));
+  }
+  // back plate with cut corners, just before the housing's middle; its edge band in front and behind
+  const plate = (w, h, zz, idx) => { const c = 0.07, s = new THREE.Shape([[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]].map(([x, y]) => new THREE.Vector2(x, y))); return [attr(new THREE.ShapeGeometry(s).translate(0, 0, zz + 0.004), idx), attr(new THREE.ShapeGeometry(s).rotateY(Math.PI).translate(0, 0, zz - 0.004), idx)]; };
+  const w = H.w / 2 + H.plate, h = H.h / 2 + H.plate;
+  parts.push(...plate(w, h, H.plateZ, -4), ...plate(w - H.edge, h - H.edge, H.plateZ, -3).map((g, i) => g.translate(0, 0, i ? -0.004 : 0.004)));
   return mergeGeometries(parts);
 }
 function pedGeometry() {
-  const parts = [attr(new THREE.BoxGeometry(0.4, 0.66, 0.22), -1)];
-  const r = (w, h, x, y, rot, idx) => parts.push(attr(new THREE.PlaneGeometry(w, h).rotateZ(rot).rotateY(Math.PI).translate(x, y, -0.115), idx));
-  // hand (upper half)
-  r(0.13, 0.11, 0, 0.12, 0, 0);
-  for (let k = 0; k < 4; k++) r(0.026, 0.09, -0.045 + k * 0.03, 0.21, 0, 0);
-  r(0.03, 0.08, 0.085, 0.13, -0.6, 0);
-  // walking figure (lower half)
-  r(0.05, 0.05, 0, -0.06, 0, 1);
-  r(0.05, 0.12, 0, -0.15, 0.15, 1);
-  r(0.025, 0.11, -0.03, -0.26, 0.45, 1);
-  r(0.025, 0.11, 0.03, -0.26, -0.35, 1);
-  r(0.022, 0.09, -0.04, -0.14, -0.6, 1);
-  r(0.022, 0.09, 0.04, -0.14, 0.6, 1);
+  const P = PED, parts = [], z = -P.d / 2, f = z - 0.002;
+  parts.push(attr(new THREE.BoxGeometry(P.w, P.h, P.d), -1));
+  // square visor round the face, open below
+  const a = P.w / 2, t = P.h / 2, r = z - 0.12, i = 0.012;
+  parts.push(quads([[[-a, t, r], [-a, t, z], [a, t, z], [a, t, r]], [[-a, -t * 0.7, r + 0.05], [-a, -t, z], [-a, t, z], [-a, t, r]], [[a, t, r], [a, t, z], [a, -t, z], [a, -t * 0.7, r + 0.05]]], -1));
+  parts.push(quads([[[-a, t - i, z], [-a, t - i, r], [a, t - i, r], [a, t - i, z]], [[-a + i, t, z], [-a + i, -t, z], [-a + i, -t * 0.7, r + 0.05], [-a + i, t, r]], [[a - i, -t, z], [a - i, t, z], [a - i, t, r], [a - i, -t * 0.7, r + 0.05]]], -2));
+  parts.push(attr(new THREE.PlaneGeometry(P.w - 0.05, P.h - 0.05).rotateY(Math.PI).translate(0, 0, f), -2));
+  // symbols. Seen from the front, left is +x (the face looks to -z)
+  const bar = (w, h, x, y, rot, idx) => parts.push(attr(new THREE.PlaneGeometry(w, h).rotateZ(-rot).rotateY(Math.PI).translate(x, y, f - 0.004), idx));
+  const X = 0.108;
+  bar(0.115, 0.12, X, -0.05, 0, 0); for (let k = 0; k < 4; k++) bar(0.022, k === 0 || k === 3 ? 0.085 : 0.11, X + 0.045 - k * 0.03, 0.05 + (k === 0 || k === 3 ? 0 : 0.012), 0, 0);
+  bar(0.026, 0.1, X - 0.075, -0.015, 0.6, 0);
+  parts.push(attr(new THREE.CircleGeometry(0.024, 8).rotateY(Math.PI).translate(X, 0.112, f - 0.004), 1));
+  bar(0.045, 0.1, X, 0.03, 0.12, 1); bar(0.024, 0.13, X + 0.026, -0.075, 0.38, 1); bar(0.024, 0.13, X - 0.03, -0.075, -0.4, 1);
+  bar(0.018, 0.09, X + 0.035, 0.025, 0.75, 1); bar(0.018, 0.09, X - 0.038, 0.03, -0.7, 1);
+  // two seven-segment digits: lamps 2..8 the tens, 9..15 the ones (a b c d e f g)
+  for (const [n, cx] of [[2, -0.058], [9, -0.158]]) {
+    const w = 0.052, h = 0.095, t2 = 0.017;
+    [[0, h, w, t2], [-w / 2, h / 2, t2, h - 0.02], [-w / 2, -h / 2, t2, h - 0.02], [0, -h, w, t2], [w / 2, -h / 2, t2, h - 0.02], [w / 2, h / 2, t2, h - 0.02], [0, 0, w, t2]].forEach(([x, y, ww, hh], k) => bar(ww, hh, cx + x, y, 0, n + k));
+  }
   return mergeGeometries(parts);
 }
-function lampMaterial(colors, blink) {
-  const uniforms = { uNight: { value: 0 }, uBlink: { value: 1 } };
-  const m = new THREE.MeshLambertMaterial({ color: HARDWARE.housing });
-  const c = colors.map((h) => new THREE.Color(h));
+const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+
+function lampMaterial(kind) {
+  const uniforms = { uNight: { value: 0 }, uBlink: { value: 1 } }, L = HARDWARE.lamps;
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const v3 = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = uniforms.uNight; sh.uniforms.uBlink = uniforms.uBlink;
-    const cv = c.map((x) => `vec3(${x.r.toFixed(4)}, ${x.g.toFixed(4)}, ${x.b.toFixed(4)})`);
+    // iState: vehicle heads: lamp lit (0 red 1 yellow 2 green, -1 dark), plate 0|1|2 (2: yellow edge), arrow 0|1
+    //         pedestrian heads: 0 hand 1 flashing 2 walker, bits of the lit segments (tens, ones)
+    const lamp = kind === 'ped'
+      ? `vec3 lc = aIdx > 0.5 && aIdx < 1.5 ? ${v3(L.walk)} : ${v3(L.hand)};
+  float seg = aIdx < 8.5 ? iState.y : iState.z, bit = aIdx < 8.5 ? aIdx - 2.0 : aIdx - 9.0;
+  float on = aIdx < 0.5 ? ((iState.x > -0.5 && iState.x < 0.5) || (iState.x > 0.5 && iState.x < 1.5 && uBlink > 0.5) ? 1.0 : 0.0)
+    : aIdx < 1.5 ? (iState.x > 1.5 ? 1.0 : 0.0) : mod(floor(seg / exp2(bit) + 0.01), 2.0);
+  if (on < 0.5) transformed *= 0.0;`
+      : `vec3 lc = aIdx < 0.5 ? ${v3(L.r)} : aIdx < 1.5 ? ${v3(L.y)} : ${v3(L.g)};
+  float on = abs(iState.x - aIdx) < 0.5 ? 1.0 : 0.0;
+  vArrow = aIdx > 1.5 ? iState.z * on : 0.0; vUvL = uv * 2.0 - 1.0;`;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute float aIdx;
-attribute float iState;
-uniform float uNight;
-uniform float uBlink;
-varying vec3 vLampE;
-varying float vLens;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vLampE = vec3(0.0); vLens = 0.0;
-if (aIdx > -0.5) {
-  vec3 lc = ${blink
-    ? `aIdx < 0.5 ? ${cv[0]} : ${cv[1]};
-  float on = aIdx < 0.5 ? ((iState > -0.5 && iState < 0.5) || (iState > 0.5 && iState < 1.5 && uBlink > 0.5) ? 1.0 : 0.0) : (iState > 1.5 ? 1.0 : 0.0);`
-    : `aIdx < 0.5 ? ${cv[0]} : aIdx < 1.5 ? ${cv[1]} : ${cv[2]};
-  float on = abs(iState - aIdx) < 0.5 ? 1.0 : 0.0;`}
+attribute vec3 iState;
+uniform float uNight, uBlink;
+varying vec3 vLampE, vTint;
+varying float vLens, vArrow;
+varying vec2 vUvL;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vLampE = vec3(0.0); vLens = 0.0; vArrow = 0.0; vUvL = vec2(0.0); vTint = ${v3(HARDWARE.housing)};
+if (aIdx < -1.5) {
+  vTint = aIdx < -3.5 && iState.y > 1.5 ? ${v3(HARDWARE.edge)} : ${v3(HARDWARE.inside)};
+  if (aIdx < -2.5) { ${kind === 'ped' ? '' : 'if (iState.y < 0.5) transformed *= 0.0;'} }
+} else if (aIdx > -0.5) {
+  ${lamp}
   vLampE = lc * on * (1.1 + 1.6 * uNight);
   vLens = 1.0;
 }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vLampE;
-varying float vLens;`).replace('#include <color_fragment>', `#include <color_fragment>
-if (vLens > 0.5) diffuseColor.rgb = vec3(0.06);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vLampE;`);
+varying vec3 vLampE, vTint;
+varying float vLens, vArrow;
+varying vec2 vUvL;`).replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = vLens > 0.5 ? vec3(0.045) : vTint;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  float k = 1.0;
+  if (vArrow > 0.5) { // a straight-on arrow
+    vec2 p = vUvL;
+    k = max(step(abs(p.x), 0.13) * step(-0.62, p.y) * step(p.y, 0.2), step(0.0, p.y - 0.02) * step(p.y, 0.66) * step(abs(p.x), (0.66 - p.y) * 0.85));
+  }
+  totalEmissiveRadiance += vLampE * k;
+}`);
   };
-  m.customProgramCacheKey = () => (blink ? 'sig-ped' : 'sig-head');
+  m.customProgramCacheKey = () => `sig2-${kind}`;
   m.userData.uniforms = uniforms;
+  return m;
+}
+/** Prism of eight sides along y, 1 high, 1 across. iShape: x width at the top against the bottom, y 1 square 0 round. */
+function metalGeometry() {
+  const p = [], nrm = [], add = (a, b, c, n) => { for (const v of [a, b, c]) { p.push(...v); nrm.push(...n); } };
+  const A = (k) => ((k + 0.5) * Math.PI) / 4, pt = (k, y) => [Math.cos(A(k)) * 0.5, y, Math.sin(A(k)) * 0.5];
+  for (let k = 0; k < 8; k++) {
+    const a = pt(k, -0.5), b = pt(k + 1, -0.5), c = pt(k + 1, 0.5), d = pt(k, 0.5), m = ((k + 1) * Math.PI) / 4, n = [Math.cos(m), 0, Math.sin(m)];
+    add(a, d, c, n); add(a, c, b, n);
+    if (k > 0 && k < 7) { add(pt(0, 0.5), pt(k + 1, 0.5), pt(k, 0.5), [0, 1, 0]); add(pt(0, -0.5), pt(k, -0.5), pt(k + 1, -0.5), [0, -1, 0]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return g;
+}
+function metalMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 iShape;').replace('#include <begin_vertex>', `vec3 transformed = position;
+if (iShape.y > 0.5) transformed.xz = sign(position.xz) * 0.5;
+transformed.xz *= mix(1.0, iShape.x, position.y + 0.5);`);
+  };
+  m.customProgramCacheKey = () => 'sig2-metal';
   return m;
 }
 
 export function createSignalHardware(ctx) {
   const H = HARDWARE, signals = ctx.signals;
-  // The bake stands a good many posts in the carriageway (it does not know the kerbs): each goes to the
-  // sidewalk, a step behind the kerb. The heads on the arms stay where they hang over the lanes.
-  const spot = {}, offRoad = (p, margin) => { if (ctx.surface) { ctx.surface.offRoad(p.x, p.z, margin, spot); p.x = spot.x; p.z = spot.z; } return p; };
-  const heads = signals?.heads ?? [], peds = (signals?.pedHeads ?? []).map((p) => offRoad({ ...p }, 0.45)), bikes = (signals?.bikeHeads ?? []).map((p) => offRoad({ ...p }, 0.4));
+  const layout = signals ? signalLayout(signals) : { masts: [], posts: [], heads: [], peds: [], buttons: [] };
+  const { heads, peds } = layout;
   const group = new THREE.Group();
   group.name = 'signal-hardware';
 
-  // ---- poles (deduplicated) -------------------------------------------------------------------
-  const poleKey = new Map(), poles = []; // { x, z, heads: [] }
-  for (const h of heads) {
-    const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`;
-    let p = poleKey.get(k);
-    if (!p) { p = { x: h.poleX, z: h.poleZ, heads: [] }; offRoad(p, 0.6); poleKey.set(k, p); poles.push(p); }
-    p.heads.push(h);
-  }
-  // ped heads mount on a signal pole when one is close, otherwise on their own post
-  const pedPost = peds.map((ph) => {
-    let best = null, bd = 1.6;
-    for (const p of poles) { const d = Math.hypot(p.x - ph.x, p.z - ph.z); if (d < bd) { bd = d; best = p; } }
-    return best;
-  });
-
-  // ---- boxes: static list, culled per frame ---------------------------------------------------
-  // per box: cx, cy, cz, sx, sy, sz, rot, colour index ; group anchor for culling = owner x, z
-  const boxData = [], boxCol = [];
-  const colors = [new THREE.Color(H.poleColor), new THREE.Color(H.bladeWhite), new THREE.Color(H.bladeGreen)];
-  function buildBoxes() {
-    boxData.length = 0; boxCol.length = 0;
-    const B = (cx, cy, cz, sx, sy, sz, rot, ci) => { boxData.push(cx, cy, cz, sx, sy, sz, rot); boxCol.push(ci); };
-    for (const p of poles) {
-      B(p.x, 0.25, p.z, 0.42, 0.5, 0.42, 0, 0);
-      B(p.x, H.poleHeight / 2, p.z, 0.2, H.poleHeight, 0.2, 0, 0);
-      let far = null, fd = 0;
-      for (const h of p.heads) {
-        const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
-        if (d > fd) { fd = d; far = h; }
-        const rot = Math.atan2(dx, dz);
-        B(p.x + dx / 2, H.armHeight, p.z + dz / 2, 0.13, 0.13, d, rot, 0);           // arm
-        B(h.x, (H.armHeight + H.headY + 0.5) / 2, h.z, 0.06, H.armHeight - H.headY - 0.5, 0.06, 0, 0); // hanger
-      }
-      if (far && fd > 2.5) { // street-name blade on the arm, plain
-        const dx = (far.x - p.x) / fd, dz = (far.z - p.z) / fd, rot = Math.atan2(dx, dz);
-        const bx = p.x + dx * 1.6, bz = p.z + dz * 1.6;
-        B(bx, H.armHeight + 0.3, bz, 0.035, 0.24, 1.0, rot, 1);
-        B(bx, H.armHeight + 0.3, bz, 0.05, 0.18, 0.92, rot, 2);
-        B(bx, H.armHeight + 0.15, bz, 0.03, 0.15, 0.03, 0, 0);
-      }
+  // ---- metalwork: a static list of prisms ---------------------------------------------------------
+  const M = [], C = [], F = [], R = []; // matrices (16), colours (3), shape (2) + small, bounding radius
+  const col = new THREE.Color(), mat = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), e = new THREE.Euler();
+  const put = (pos, quat, w, h, d, hex, taper, square, small) => {
+    mat.compose(new THREE.Vector3(...pos), quat, new THREE.Vector3(w, h, d)); M.push(...mat.elements);
+    col.setHex(hex); C.push(col.r, col.g, col.b); F.push(taper, square ? 1 : 0, small ? 1 : 0); R.push(Math.hypot(w, h, d) / 2);
+  };
+  /** a round rod from a to b, ra and rb thick there (radii) */
+  const rod = (a, b, ra, rb, hex, small = false) => {
+    v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = v.length(); q.setFromUnitVectors(up, v.divideScalar(L));
+    put([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], q, ra * 2.05, L, ra * 2.05, hex, rb / ra, false, small);
+  };
+  /** a box standing on y, turned to heading h */
+  const box = (x, y, z, w, hh, d, h, hex, taper = 1, small = false) => { q.setFromEuler(e.set(0, h, 0)); put([x, y + hh / 2, z], q, w, hh, d, hex, taper, true, small); };
+  for (const m of layout.masts) {
+    const c = m.black ? H.black : H.galvanised, { x, z } = m;
+    rod([x, 0, z], [x, MAST.footingY, z], MAST.footing, MAST.footing, H.footing, true);
+    rod([x, MAST.footingY, z], [x, MAST.footingY + 0.05, z], 0.24, 0.24, c, true);
+    rod([x, 0, z], [x, MAST.height, z], MAST.r0, MAST.r1, c);
+    for (const a of m.arms) {
+      const at = (d, y = armY(a, d)) => [x + a.dx * d, y, z + a.dz * d];
+      rod(at(0), at(a.len), MAST.armR0, MAST.armR1, c);
+      rod(at(0.1), at(0.2), 0.16, 0.16, c, true);
+      for (const h of a.heads) { const y = armY(a, h.d), f = [-Math.sin(h.h), -Math.cos(h.h)], b = HEAD.plateZ + 0.05; // a pipe behind the head, from the arm to its bottom
+        rod([h.x - f[0] * b, h.y - HEAD.h * 0.42, h.z - f[1] * b], [h.x - f[0] * b, y, h.z - f[1] * b], HEAD.hanger, HEAD.hanger, H.black, true); }
+      if (a.blade) { const b = a.blade; // (w along the arm)
+        box(b.x, b.y - b.h / 2, b.z, 0.012, b.h, b.w, a.h, H.bladeWhite); box(b.x, b.y - b.h / 2 + 0.02, b.z, 0.018, b.h - 0.04, b.w - 0.04, a.h, H.bladeGreen);
+        for (const s of [-0.35, 0.35]) { const d = b.d + b.w * s; rod(at(d, b.y + b.h / 2), at(d), 0.012, 0.012, c, true); } }
     }
-    peds.forEach((ph, k) => { if (!pedPost[k]) B(ph.x, H.postHeight / 2, ph.z, 0.12, H.postHeight, 0.12, 0, 0); });
-    // the small cyclist heads stand on their own short posts at the bike stop lines
-    for (const bh of bikes) B(bh.x, H.bikePost / 2, bh.z, 0.1, H.bikePost, 0.1, 0, 0);
   }
-  buildBoxes();
+  for (const p of layout.posts) {
+    rod([p.x, 0, p.z], [p.x, p.height, p.z], p.r, p.r, H.black);
+    box(p.x, 0, p.z, POST.base, POST.baseY, POST.base, p.h, H.black, POST.baseTop / POST.base);
+    rod([p.x, POST.baseY, p.z], [p.x, POST.baseY + POST.collar, p.z], 0.1, 0.08, H.black, true);
+  }
+  for (const p of peds) { const o = p.post; for (const y of [p.y + 0.14, p.y - 0.14]) rod([o.x, y, o.z], [p.x, y, p.z], 0.02, 0.02, H.black, true); }
+  for (const b of layout.buttons) {
+    const f = [-Math.sin(b.h), -Math.cos(b.h)], o = b.r + BUTTON.d / 2;
+    box(b.x + f[0] * o, BUTTON.y - BUTTON.h / 2, b.z + f[1] * o, BUTTON.w, BUTTON.h, BUTTON.d, b.h, H.black, 1, true);
+    rod([b.x + f[0] * (o + 0.02), BUTTON.y, b.z + f[1] * (o + 0.02)], [b.x + f[0] * (o + 0.045), BUTTON.y, b.z + f[1] * (o + 0.045)], 0.025, 0.02, H.button, true);
+  }
+  const nM = R.length, mats = Float32Array.from(M), cols = Float32Array.from(C), shapes = Float32Array.from(F);
 
-  const unit = new THREE.BoxGeometry(1, 1, 1);
-  const boxCap = boxData.length / 7 + 64;
-  const boxMesh = new THREE.InstancedMesh(unit, new THREE.MeshLambertMaterial({ color: 0xffffff }), boxCap);
-  boxMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(boxCap * 3), 3);
-  boxMesh.name = 'signal-boxes';
-  const headMat = lampMaterial([H.lamps.r, H.lamps.y, H.lamps.g], false);
-  const nHead = Math.max(1, heads.length + bikes.length);
-  const headMesh = new THREE.InstancedMesh(headGeometry(), headMat, nHead);
-  const headState = new THREE.InstancedBufferAttribute(new Float32Array(nHead), 1);
+  const instanced = (geo, material, n, name) => {
+    const m = new THREE.InstancedMesh(geo, material, Math.max(1, n)); m.name = name; m.frustumCulled = false; m.count = 0;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); return m;
+  };
+  const metal = instanced(metalGeometry(), metalMaterial(), nM, 'signal-metal');
+  metal.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nM) * 3), 3);
+  const metalShape = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nM) * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  metal.geometry.setAttribute('iShape', metalShape);
+  // (the shadow pass draws the prisms without their taper: thin things, no one sees it)
+  const headMat = lampMaterial('head'), headMesh = instanced(headGeometry(), headMat, heads.length, 'signal-heads');
+  const headState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, heads.length) * 3), 3).setUsage(THREE.DynamicDrawUsage);
   headMesh.geometry.setAttribute('iState', headState);
-  headMesh.name = 'signal-heads';
-  const pedMat = lampMaterial([H.lamps.hand, H.lamps.walk], true);
-  const pedMesh = new THREE.InstancedMesh(pedGeometry(), pedMat, Math.max(1, peds.length));
-  const pedState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, peds.length)), 1);
+  const pedMat = lampMaterial('ped'), pedMesh = instanced(pedGeometry(), pedMat, peds.length, 'signal-ped-heads');
+  const pedState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, peds.length) * 3), 3).setUsage(THREE.DynamicDrawUsage);
   pedMesh.geometry.setAttribute('iState', pedState);
-  pedMesh.name = 'signal-ped-heads';
-  for (const m of [boxMesh, headMesh, pedMesh]) {
-    m.frustumCulled = false; m.count = 0;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    group.add(m);
-  }
-  headState.setUsage(THREE.DynamicDrawUsage); pedState.setUsage(THREE.DynamicDrawUsage);
 
   const tri = (g) => g.attributes.position.count / 3;
-  const triPer = { box: 12, head: tri(headMesh.geometry), ped: tri(pedMesh.geometry) };
+  const triPer = { metal: tri(metal.geometry), head: tri(headMesh.geometry), ped: tri(pedMesh.geometry) };
 
-  function writeM(arr, o, cx, cy, cz, sx, sy, sz, rot) {
-    const c = Math.cos(rot), s = Math.sin(rot);
-    arr[o] = c * sx; arr[o + 1] = 0; arr[o + 2] = -s * sx; arr[o + 3] = 0;
-    arr[o + 4] = 0; arr[o + 5] = sy; arr[o + 6] = 0; arr[o + 7] = 0;
-    arr[o + 8] = s * sz; arr[o + 9] = 0; arr[o + 10] = c * sz; arr[o + 11] = 0;
+  function writeM(arr, o, cx, cy, cz, k, rot) {
+    const c = Math.cos(rot) * k, s = Math.sin(rot) * k;
+    arr[o] = c; arr[o + 1] = 0; arr[o + 2] = -s; arr[o + 3] = 0;
+    arr[o + 4] = 0; arr[o + 5] = k; arr[o + 6] = 0; arr[o + 7] = 0;
+    arr[o + 8] = s; arr[o + 9] = 0; arr[o + 10] = c; arr[o + 11] = 0;
     arr[o + 12] = cx; arr[o + 13] = cy; arr[o + 14] = cz; arr[o + 15] = 1;
   }
-  const sphere = new THREE.Sphere(), v3 = new THREE.Vector3();
-  const SIG = { g: 2, y: 1, r: 0 }, PED = { stop: 0, flash: 1, walk: 2 };
+  const sphere = new THREE.Sphere(), SIG = { g: 2, y: 1, r: 0 }, PEDS = { stop: 0, flash: 1, walk: 2 };
   let tris = 0;
   function visible(x, y, z, r, cam, D2) {
     const dx = x - cam.x, dz = z - cam.z;
@@ -194,83 +245,55 @@ export function createSignalHardware(ctx) {
     return ctx.frustum.intersectsSphere(sphere);
   }
   function update() {
-    const cam = ctx.camera.position, D2 = H.drawDistance * H.drawDistance;
+    const cam = ctx.camera.position, D2 = H.drawDistance * H.drawDistance, S2 = H.smallDistance * H.smallDistance;
     const night = ctx.clock?.night ?? 0;
     headMat.userData.uniforms.uNight.value = night;
     pedMat.userData.uniforms.uNight.value = night;
     pedMat.userData.uniforms.uBlink.value = (ctx.clock.seconds % 1) < 0.55 ? 1 : 0;
-    // boxes
     let n = 0;
-    const bm = boxMesh.instanceMatrix.array, bc = boxMesh.instanceColor.array;
-    for (let k = 0, b = 0; k < boxData.length; k += 7, b++) {
-      const sx = boxData[k + 3], sy = boxData[k + 4], sz = boxData[k + 5];
-      if (!visible(boxData[k], boxData[k + 1], boxData[k + 2], 0.5 * Math.max(sx, sy, sz) + 0.3, cam, D2)) continue;
-      writeM(bm, n * 16, boxData[k], boxData[k + 1], boxData[k + 2], sx, sy, sz, boxData[k + 6]);
-      const col = colors[boxCol[b]]; bc[n * 3] = col.r; bc[n * 3 + 1] = col.g; bc[n * 3 + 2] = col.b;
+    const mm = metal.instanceMatrix.array, mc = metal.instanceColor.array, ms = metalShape.array;
+    for (let k = 0; k < nM; k++) {
+      const o = k * 16;
+      if (!visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, shapes[k * 3 + 2] ? S2 : D2)) continue;
+      for (let i = 0; i < 16; i++) mm[n * 16 + i] = mats[o + i];
+      mc[n * 3] = cols[k * 3]; mc[n * 3 + 1] = cols[k * 3 + 1]; mc[n * 3 + 2] = cols[k * 3 + 2];
+      ms[n * 2] = shapes[k * 3]; ms[n * 2 + 1] = shapes[k * 3 + 1];
       n++;
     }
-    boxMesh.count = n; boxMesh.instanceMatrix.needsUpdate = true; boxMesh.instanceColor.needsUpdate = true;
-    tris = n * triPer.box;
-    // vehicle heads
+    metal.count = n; metal.instanceMatrix.needsUpdate = true; metal.instanceColor.needsUpdate = true; metalShape.needsUpdate = true;
+    tris = n * triPer.metal;
     n = 0;
-    const hm = headMesh.instanceMatrix.array;
+    const hm = headMesh.instanceMatrix.array, hs = headState.array;
     for (let k = 0; k < heads.length; k++) {
       const h = heads[k];
-      if (!visible(h.x, H.headY, h.z, 0.8, cam, D2)) continue;
-      writeM(hm, n * 16, h.x, H.headY, h.z, 1, 1, 1, h.heading);
-      const st = signals.lane(h.lane);
-      headState.array[n] = st ? SIG[st] : -1;
-      n++;
-    }
-    for (let k = 0; k < bikes.length; k++) {
-      const b = bikes[k], fx = -Math.sin(b.heading), fz = -Math.cos(b.heading);
-      if (!visible(b.x, H.bikeY, b.z, 0.5, cam, D2)) continue;
-      writeM(hm, n * 16, b.x + fx * 0.1, H.bikeY, b.z + fz * 0.1, H.bikeScale, H.bikeScale, H.bikeScale, b.heading);
-      const st = signals.bike ? signals.bike(b.bikeway) : null;
-      headState.array[n] = st ? SIG[st] : -1;
+      if (!visible(h.x, h.y, h.z, 0.8, cam, D2)) continue;
+      writeM(hm, n * 16, h.x, h.y, h.z, h.scale, h.h);
+      const st = h.bike >= 0 ? signals.bike?.(h.bike) : signals.lane(h.lane);
+      hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
       n++;
     }
     headMesh.count = n; headMesh.instanceMatrix.needsUpdate = true; headState.needsUpdate = true;
     tris += n * triPer.head;
-    // pedestrian heads
     n = 0;
-    const pm = pedMesh.instanceMatrix.array;
+    const pm = pedMesh.instanceMatrix.array, ps = pedState.array;
     for (let k = 0; k < peds.length; k++) {
       const p = peds[k];
-      if (!visible(p.x, H.pedY, p.z, 0.5, cam, D2)) continue;
-      const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
-      const off = pedPost[k] ? 0.2 : 0.13; // hang in front of the pole / post
-      writeM(pm, n * 16, p.x + fx * off, H.pedY, p.z + fz * off, 1, 1, 1, p.heading);
-      const st = signals.crossing(p.crossing);
-      pedState.array[n] = st ? PED[st] : -1;
+      if (!visible(p.x, p.y, p.z, 0.5, cam, D2)) continue;
+      writeM(pm, n * 16, p.x, p.y, p.z, 1, p.h);
+      const st = signals.crossing(p.crossing), left = st === 'flash' && signals.crossingLeft ? Math.min(99, signals.crossingLeft(p.crossing)) : -1;
+      ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
       n++;
     }
     pedMesh.count = n; pedMesh.instanceMatrix.needsUpdate = true; pedState.needsUpdate = true;
     tris += n * triPer.ped;
-    void v3;
-  }
-
-  /** Share a pole with a street lamp standing within HARDWARE.sharePole m. */
-  function snapPoles(lamps) {
-    if (!lamps || !lamps.length) return 0;
-    let moved = 0;
-    for (const p of poles) {
-      let bd = H.sharePole, bx = 0, bz = 0;
-      for (let k = 0; k < lamps.length; k += 4) {
-        const d = Math.hypot(lamps[k] - p.x, lamps[k + 1] - p.z);
-        if (d < bd) { bd = d; bx = lamps[k]; bz = lamps[k + 1]; }
-      }
-      if (bd < H.sharePole) { p.x = bx; p.z = bz; moved++; }
-    }
-    buildBoxes();
-    return moved;
   }
 
   return {
-    group, update, snapPoles,
+    group, update, layout,
     get triangles() { return tris; },
-    drawCalls: () => (boxMesh.count > 0) + (headMesh.count > 0) + (pedMesh.count > 0),
-    meshes: [boxMesh, headMesh, pedMesh],
-    poles,
+    drawCalls: () => (metal.count > 0) + (headMesh.count > 0) + (pedMesh.count > 0),
+    meshes: [metal, headMesh, pedMesh],
+    poles: layout.masts,
+    posts: layout.posts, // every short post (x, z, r): lone heads, walk signals, cyclists' signals
   };
 }

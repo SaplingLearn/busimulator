@@ -29,11 +29,11 @@ window.show = (o) => {
   o.bodies.forEach((n, k) => {
     const b = BODY[n], B = BODIES[b]; if (k) x += (BODIES[BODY[o.bodies[k - 1]]].len + B.len) / 2 + (o.gap ?? 1.2);
     const p = o.paint ? o.paint[k % o.paint.length] : [0xeeeeec, 0x17181a, 0x6d7073, 0x274a86, 0xb4b8bc, 0x9b1b1e][k % 6];
-    V.body = b; V.x = x; V.y = 0; V.z = 0; V.h = o.h ?? Math.PI / 2; V.slope = 0; V.dip = o.dip ?? 0; V.lean = o.lean ?? 0; V.steer = o.steer ?? 0; V.roll = 0.4 + k;
+    V.cast = 1; V.body = b; V.x = x; V.y = 0; V.z = 0; V.h = o.h ?? Math.PI / 2; V.slope = 0; V.dip = o.dip ?? 0; V.lean = o.lean ?? 0; V.steer = o.steer ?? 0; V.roll = 0.4 + k;
     V.paint = B.paints ? B.paints[0] : col(p); V.band = col(0xe2a72e); V.metal = p === 0xeeeeec || B.type > 3 ? 0 : 1; V.seed = o.seed ?? (k * 0.37 + 0.21) % 1; V.rim = o.rim ?? B.rims[k % B.rims.length];
     V.lights = o.lights ?? (o.moving === false ? 0 : LIGHT.on | LIGHT.drl); V.bits = o.bits ?? vehicleBits(b, k + 3, o.moving === false);
     const L = o.level ?? 0; fleet.put(L === 0 ? 1 : 0, L === 1 ? 1 : 0);
-    const q = np * 4; pools.iA.array.set([V.x, V.z, V.h, 0], q); pools.iB.array.set([B.len / 2, B.wid / 2, 0, V.lights & 1], q); pools.iHead.array.set(B.lamps[0], np * 3); pools.iTail.array.set(B.lamps[1], np * 3); pools.iY.array[np] = 0; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = V.lights & 1; V.lampX = o.lamp?.[0] ?? 0; V.lampY = 7; V.lampZ = o.lamp?.[1] ?? 0; V.lamp = o.lamp?.[2] ?? 0; np++;
+    const q = np * 4; pools.iA.array.set([V.x, V.z, V.h, 0], q); pools.iB.array.set([B.len / 2, B.wid / 2, o.ahead ?? 10.2, V.lights & 1], q); pools.iHead.array.set(B.lamps[0], np * 3); pools.iTail.array.set(B.lamps[1], np * 3); pools.iY.array[np] = 0; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = V.lights & 1; V.lampX = o.lamp?.[0] ?? 0; V.lampY = 7; V.lampZ = o.lamp?.[1] ?? 0; V.lamp = o.lamp?.[2] ?? 0; np++;
   });
   fleet.end(); pools.geometry.instanceCount = np; for (const k of ['iA', 'iB', 'iY', 'iC', 'iHead', 'iTail']) pools[k].needsUpdate = true;
   renderer.info.reset(); renderer.render(scene, camera);

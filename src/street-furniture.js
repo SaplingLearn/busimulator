@@ -29,6 +29,7 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
+import { payParts, signpostParts } from './street-signs.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls, SF_SIGN } from './street-furniture-place.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -51,6 +52,7 @@ export const STREET_FURNITURE = {
     rack: 0x1c1d1f,                                  // READ: black inverted-U racks
     post: 0x2a2c2e, galv: 0x9ea3a6,
     blade: 0x1d6b3a, bladeEdge: 0xeeeeea,            // READ: green street-name blades (blank here)
+    benchWood: 0x7d5f43, benchIron: 0x2a2d2f, compactor: 0x33473a, compactorTop: 0x1f2426,
     plate: 0xefefea, plateGreen: 0x2f7d4a, plateRed: 0xb8322a, plateBack: 0x2a2c2e,
   },
 };
@@ -120,16 +122,9 @@ function buildTemplates() {
   T.recycle = bin(K.recycle, K.recycleLid);
   T.binFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.bin]]);
   T.recycleFar = streetFurnitureTemplate([[boxOn(0.54, 1.0, 0.54, 0, 0, 0), K.recycle]]);
-  // multi-space parking pay station (NOT RESOLVED type): pedestal, head, hood, blank screen
-  T.pay = streetFurnitureTemplate([
-    [boxOn(0.4, 0.03, 0.3, 0, 0, 0), K.pay],
-    [boxOn(0.28, 0.9, 0.2, 0, 0.03, 0), K.pay],
-    [boxOn(0.36, 0.5, 0.3, 0, 0.93, 0.02), K.pay],
-    [boxOn(0.42, 0.04, 0.38, 0, 1.43, 0.03), K.pay],
-    [boxOn(0.24, 0.15, 0.02, 0, 1.2, 0.175), K.payScreen, 1],   // the blank screen glows after dark
-    [boxOn(0.2, 0.1, 0.02, 0, 1.02, 0.175), K.payPlate],
-  ]);
-  T.payFar = streetFurnitureTemplate([[boxOn(0.36, 1.47, 0.3, 0, 0, 0), K.pay]]);
+  // pay places: slim pole meter or slant-top kiosk (src/street-signs.js)
+  T.pay = [0, 1].map((v) => streetFurnitureTemplate(payParts(v)));
+  T.payFar = [[0.17, 0.12, 0.75, 0.75], [0.35, 0.3, 0, 1.45]].map(([w, d, y, h]) => streetFurnitureTemplate([[boxOn(w, h, d, 0, y, 0), 0x1c1d1f]]));
   // steel bollard with a pale band and a domed top
   T.bollard = streetFurnitureTemplate([
     [cyl(0.105, 0.11, 0.68, 8, 0, 0, 0, true), K.bollard],
@@ -146,16 +141,25 @@ function buildTemplates() {
     [boxOn(0.47, 0.03, 0.4, 0, 0.9, 0), c],
   ]));
   T.newsFar = K.news.map((c) => streetFurnitureTemplate([[boxOn(0.45, 0.93, 0.38, 0, 0, 0), c]]));
-  // signal / utility cabinet, head high (READ), grey or stainless (READ): plinth, body, roof lip,
-  // door panel, louvre
+  // signal / utility cabinet, head high (READ), grey or stainless (READ): pad, body, a roof that falls to
+  // the back and hangs over the front, one full door, louvres under the roof edge and low in the door.
+  // tools/streets/parts/control_cabinets.mjs lays the close-up pieces 3 to 6 mm outside these faces.
+  const cabinetRoof = () => new THREE.ExtrudeGeometry( // drawn as (-z, y), then turned to lie along x
+    new THREE.Shape([[0.28, 1.46], [-0.262, 1.5], [-0.31, 1.535], [-0.31, 1.6], [0.28, 1.51]].map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth: 0.98, bevelEnabled: false }).translate(0, 0, -0.49).rotateY(Math.PI / 2);
   T.cabinet = [0, 1].map((i) => streetFurnitureTemplate([
-    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
-    [boxOn(0.9, 1.45, 0.52, 0, 0.12, 0), K.cabinet[i]],
-    [boxOn(0.96, 0.05, 0.58, 0, 1.57, 0), K.cabinet[i]],
-    [boxOn(0.78, 1.22, 0.02, 0, 0.24, 0.265), K.cabinetDoor[i]],
-    [boxOn(0.5, 0.12, 0.02, 0, 0.32, 0.28), K.louvre],
+    [boxOn(0.98, 0.11, 0.6, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.395, 0.52, 0, 0.11, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+    [boxOn(0.8, 1.22, 0.02, 0, 0.17, 0.26), K.cabinetDoor[i]],
+    [boxOn(0.5, 0.14, 0.02, 0, 0.26, 0.27), K.louvre],
+    [boxOn(0.74, 0.06, 0.01, 0, 1.415, 0.259), K.louvre],
   ]));
-  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([[boxOn(0.92, 1.6, 0.54, 0, 0, 0), K.cabinet[i]]]));
+  T.cabinetFar = [0, 1].map((i) => streetFurnitureTemplate([
+    [boxOn(1.0, 0.12, 0.62, 0, 0, 0), K.plinth],
+    [boxOn(0.9, 1.37, 0.54, 0, 0.12, 0), K.cabinet[i]],
+    [cabinetRoof(), K.cabinet[i]],
+  ]));
   // collection post box (no marks): legs, body, rounded top, a dark pull-down slot
   const hood = new THREE.CylinderGeometry(0.25, 0.25, 0.5, 8, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, 0.9, 0);
   T.postbox = streetFurnitureTemplate([
@@ -165,6 +169,23 @@ function buildTemplates() {
     [boxOn(0.3, 0.06, 0.02, 0, 0.78, 0.255), K.postboxDark],
   ]);
   T.postboxFar = streetFurnitureTemplate([[boxOn(0.5, 1.15, 0.5, 0, 0, 0), K.postbox]]);
+  // bench: slatted seat (and back) on two iron frames; its front is +z
+  const benchParts = (back) => [
+    ...[-0.62, 0.62].flatMap((x) => [[boxOn(0.05, 0.42, 0.42, x, 0, 0), K.benchIron], ...(back ? [[box(0.05, 0.5, 0.05, x, 0.64, -0.21), K.benchIron]] : [])]),
+    ...[-0.15, 0, 0.15].map((z) => [boxOn(1.5, 0.035, 0.12, 0, 0.42, z), K.benchWood]),
+    ...(back ? [0.6, 0.77].map((y) => [box(1.5, 0.12, 0.03, 0, y, -0.18), K.benchWood]) : []),
+  ];
+  T.bench = [streetFurnitureTemplate(benchParts(true)), streetFurnitureTemplate(benchParts(false))];
+  T.benchFar = [streetFurnitureTemplate([[boxOn(1.5, 0.45, 0.42, 0, 0, 0), K.benchWood]])];
+  // large solar compacting bin: a tall box, sloped dark top, pull-down door
+  T.compactor = streetFurnitureTemplate([
+    [boxOn(0.64, 1.1, 0.68, 0, 0, 0), K.compactor],
+    [boxOn(0.68, 0.06, 0.72, 0, 1.1, 0), K.compactorTop],
+    [box(0.6, 0.05, 0.64, 0, 0, 0).rotateX(0.2).translate(0, 1.2, 0), K.compactorTop],
+    [boxOn(0.44, 0.24, 0.02, 0, 0.78, 0.345), K.binSlot],
+    [boxOn(0.5, 0.5, 0.015, 0, 0.12, 0.342), K.compactorTop],
+  ]);
+  T.compactorFar = streetFurnitureTemplate([[boxOn(0.64, 1.22, 0.68, 0, 0, 0), K.compactor]]);
   // inverted-U bike hoop in the plane along the kerb (READ black)
   const hoop = [[-0.33, 0], [-0.33, 0.66]];
   for (let k = 1; k <= 6; k++) { const a = Math.PI - (k / 6) * Math.PI; hoop.push([0.33 * Math.cos(a), 0.66 + 0.22 * Math.sin(a)]); }
@@ -199,12 +220,10 @@ export async function createStreetFurniture(ctx, extra = {}) {
   const SF = STREET_FURNITURE, K = SF.colors;
   const lamps = extra.cityLights?.lamps ?? null;
   const sig = ctx.signals;
-  // where src/signal-hardware.js really stands them: off the road, behind the kerb
-  const off = (x, z, m) => { const p = { x, z }; ctx.surface?.offRoad(x, z, m, p); return p; };
   const poles = [
-    ...(sig?.heads ?? []).map((h) => off(h.poleX, h.poleZ, 0.6)),
-    ...(sig?.pedHeads ?? []).map((h) => off(h.x, h.z, 0.45)),
-    ...(sig?.bikeHeads ?? []).map((h) => off(h.x, h.z, 0.4)),
+    ...(sig?.heads ?? []).map((h) => ({ x: h.poleX, z: h.poleZ })),
+    ...(sig?.pedHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
+    ...(sig?.bikeHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
   ];
   const items = placeStreetFurniture({
     ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
@@ -218,12 +237,15 @@ export async function createStreetFurniture(ctx, extra = {}) {
       case 'hydrant': return [T.hydrant, T.hydrantFar];
       case 'bin': return [T.bin, T.binFar];
       case 'recycle': return [T.recycle, T.recycleFar];
-      case 'pay': return [T.pay, T.payFar];
+      case 'pay': return [T.pay[it.v & 1], T.payFar[it.v & 1]];
       case 'bollard': return [T.bollard, T.bollardFar];
       case 'news': return [T.news[it.v % T.news.length], T.newsFar[it.v % T.news.length]];
       case 'cabinet': return [T.cabinet[it.v & 1], T.cabinetFar[it.v & 1]];
       case 'postbox': return [T.postbox, T.postboxFar];
       case 'rack': return [T.rack, null];
+      case 'bench': return [T.bench[it.v & 1], T.benchFar[0]];
+      case 'compactor': return [T.compactor, T.compactorFar];
+      case 'signpost': return signpostParts(it.plates, it.v === 1).map((p) => (p ? streetFurnitureTemplate(p) : null));
       case 'sign': return [T.sign[it.v] ?? T.sign[0], null];
       case 'blade': return [streetFurnitureTemplate([[boxOn(0.06, 3.0, 0.06, 0, 0, 0), K.post], ...bladeParts(K, SF.bladePost, it.a1 - it.h, it.a2 - it.h, 0)]), null];
       case 'bladeLamp': return [streetFurnitureTemplate(bladeParts(K, SF.bladeLamp, it.a1, it.a2, 0.6)), null];
@@ -273,7 +295,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
   }
   // Lambert with one addition: vertices marked aGlow (pay station screens) are lit from inside
-  // after dark (ctx.clock.night), a soft pale blue
+  // after dark (ctx.clock.night), a soft pale blue; below 0, sign faces give back their own colour
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const uNight = { value: 0 };
   const glowC = new THREE.Color(K.payGlow);
@@ -283,7 +305,8 @@ export async function createStreetFurniture(ctx, extra = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vGlow * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
+totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
+totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
   const batch = new ChunkedBatch(parts, material, 'street-furniture');
   batch.castShadow = false;
@@ -306,7 +329,7 @@ totalEmissiveRadiance += vGlow * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.
   for (const it of items) counts[it.t] = (counts[it.t] ?? 0) + 1;
   const ch = batch.chunks;
   let drawn = 0, tris = 0;
-  console.info(`[street-furniture] ${items.length} items, ${parts.length} parts, ${nWalls} walls, ready in ${(performance.now() - t0).toFixed(0)} ms`, counts);
+  console.info(`[street-furniture] ${items.length} items, ${parts.length} parts, ${nWalls} walls, ready in ${(performance.now() - t0).toFixed(0)} ms`, counts, items.records);
 
   function update(dt, c = ctx) {
     // nothing moves: culling.js picks the squares; count what it drew (for F3)

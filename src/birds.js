@@ -945,7 +945,7 @@ export function createBirds(ctx, extra = {}) {
   // ---- the sites ----
   const plan = ctx.ground.treePlan;
   const trees = [];
-  for (let i = 0; i < (plan?.n ?? 0); i++) trees.push({ x: plan.x[i], z: plan.z[i], r: plan.girth[i] * 0.5, h: plan.trunkH[i] });
+  for (let i = 0; i < (plan?.n ?? 0); i++) trees.push({ x: plan.x[i], z: plan.z[i], r: plan.girth[i] * 0.5, h: plan.trunkH[i], wide: plan.radius[i], top: plan.height[i] });
   const avoid = [];
   if (places) {
     for (const [k, r] of [['racks', 0.6], ['benches', 0.55], ['docks', 0.8], ['stations', 0.5]]) for (const p of places[k] ?? []) avoid.push({ x: p.x, z: p.z, r });
@@ -959,6 +959,7 @@ export function createBirds(ctx, extra = {}) {
     const site = { kind, x, z, R, way, soar: how === 'soar', swim: how === 'swim', first: total, count, fx: x, fz: z, timer: 0, near: 0, on: false, vis: false, ax: x, az: z, ar: 5, p: null };
     if (!site.soar) {
       site.p = buildPatch(way, x, z, R, env);
+      site.crowns = trees.filter((t) => hyp(t.x - x, t.z - z) < R + 16 + t.wide);
       if (site.p.list.length < 12) { console.warn(`[birds] no room at ${x}, ${z}`); continue; }
       // the open air to circle in: the roomiest spot near by
       let best = -1;
@@ -1128,6 +1129,13 @@ export function createBirds(ctx, extra = {}) {
         state[i] = S.stand; left[i] = 0.5 + rnd() * 1.5; px[i] = cellAt(s.p, px[i], pz[i]) ? px[i] : tx[i]; pz[i] = cellAt(s.p, px[i], pz[i]) ? pz[i] : tz[i];
         py[i] = gy; vx[i] = vy[i] = vz[i] = 0; sp[i] = 0; return;
       }
+    }
+    // round the crowns or under them, not through
+    for (const t of s.crowns) {
+      const ox = px[i] - t.x, oz = pz[i] - t.z, o = hyp(ox, oz) || 1e-3, deep = t.wide + 0.8 - o;
+      if (deep <= 0 || py[i] < t.h - 0.5 || py[i] > t.top + 0.3) continue;
+      const f = Math.min(8, 3 + deep * 5); wx = wx * 0.5 + (ox / o) * f; wz = wz * 0.5 + (oz / o) * f; acc = 22;
+      if (py[i] < t.h + 1.4) wy = Math.min(wy, -1.8); // near its underside: dip below it
     }
     let ax = wx - vx[i], ay = wy - vy[i], az = wz - vz[i]; const al = hyp(ax, ay, az), k = al * 4 > acc ? acc / (al || 1) : 4;
     vx[i] += ax * k * dt; vy[i] += ay * k * dt; vz[i] += az * k * dt;

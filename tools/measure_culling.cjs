@@ -28,13 +28,16 @@ const VIEWS = [
   ['river-path', 'view=street&lng=-71.1008&lat=42.35478&yaw=-70&eye=1.7&pitch=2'],
   ['overview', 'view=street&lng=-71.1125&lat=42.3492&yaw=-70&eye=90&pitch=-18'],
   ['top', 'view=top'],
+  // looking down at the street: what the ground and the street's close tier cost, by day and at 21:00
+  ...[['sidewalk', '-71.103703&lat=42.349498'], ['crossing', '-71.106441&lat=42.350108'], ['plaza', '-71.106430&lat=42.350320']].flatMap(([name, at]) =>
+    [-20, -60].flatMap((pitch) => [13, 21].map((hour) => [`${name}-down${-pitch}-${hour}h`, `view=street&lng=${at}&yaw=-80&eye=1.65&pitch=${pitch}&hour=${hour}`]))),
 ];
-const COMMON = '&t=0&hour=13';
+const COMMON = '&t=0';
 
 const LAUNCH = { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
 
 async function openView(page, port, q) {
-  await page.goto(`http://localhost:${port}/?${q}${COMMON}`);
+  await page.goto(`http://localhost:${port}/?${q}${COMMON}${q.includes('hour=') ? '' : '&hour=13'}`);
   await page.waitForFunction(() => window.__sim && window.__sim.frame.calls > 0, null, { timeout: 180000 });
   // let a few frames go by (fixed views settle in one frame; culling with hysteresis in a few)
   await page.evaluate(() => new Promise((res) => { let n = 0; const f = () => (++n >= 6 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
@@ -45,6 +48,7 @@ const GRAB = () => {
   const s = window.__sim, r = s.renderer, t = s.target;
   s.systems.culling?.update?.(0, s.ctx);
   s.close?.update(0, s.camera); // the buildings' close tier lists its cells after the culling
+  s.streets?.update(0, s.camera); // the street's too
   r.info.reset();
   r.setRenderTarget(t);
   r.render(s.scene, s.camera);

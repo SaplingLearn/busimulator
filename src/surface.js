@@ -31,6 +31,8 @@
 //                          depth, lip, crossing | road, ... } ]
 //   S.tables               [ { x, z, ux, uz (along the street), half, slope, width } ]
 //   S.ends, S.bikeRamps    streets that rise to a lane at their end; cycle tracks that come down to the road
+//   S.refused              crossing ends without a ramp: { crossing | crosswalk (-1: the other one), x, z, why }
+//   S.bikeLinks            level stretches from one cycle track to the next, over a driveway: { connector, pts }
 //   S.islands              small closed kerb lines round a traffic island: [x,z,...] rings
 //   S.ways                 per road { pts, ends }: as drawn (run on past the edge of the map, cut back at a lane)
 //   S.facets               the sloping pieces as drawn: { poly: [x,z,...], a, b, c, kind }, with
@@ -54,6 +56,9 @@ const LEVEL_CLASSES = new Set(['service', 'motorway', 'motorway_link']);
 export const isLowered = (r) => !LEVEL_CLASSES.has(r.k) && (r.l ?? 0) >= 0;
 
 export const CORNER = { radius: 4.5, minor: 3.5, least: 0.6, angle: 24 };
+/** What is tried for a ramp, in this order: metres along the kerb from the walk's middle, half width, least
+ *  flare, and whether it follows the walk instead of standing square to the kerb. */
+const RAMP_TRIES = [[0, 1, 0.45], [0, 0.61, 0.45], ...[0.7, -0.7, 1.3, -1.3].map((u) => [u, 0.61, 0.45]), [0, 0.61, 0.15], [0, 0.61, 0.15, true], ...[0.7, -0.7, 1.3, -1.3].map((u) => [u, 0.5, 0.15])];
 /** City of Boston Roadway Design Standards (October 2026), sheets R.2, R.5 and D.1. */
 export const RAMP = { half: 0.915, narrow: 0.61, depth: 2.03, least: 0.9, flare: 1.6, flareLeast: 0.45, pad: 0.61 };
 export const APRON = { depth: 0.91, flare: 0.61, lip: 0.025, half: [1.5, 3.2] };
@@ -265,12 +270,12 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         for (const st of layout.stops) for (const [a, b] of [[st.s1, g.s0], [g.s1, st.s0]]) {
           if (b - a < 0.05 || b - a > 3.2) continue;
           band(a, b, (s) => side > 0 ? [H(s) + D.platformEdge, H(s) + D.platformEdge + st.width] : [-(H(s) + D.platformEdge + st.width), -(H(s) + D.platformEdge)], 904, true, 'foot');
-          const reach = [];
+        }
+        const reach = [];
         for (const s of [g.s0 + 0.3, (g.s0 + g.s1) / 2, g.s1 - 0.3]) for (let d = out; d < out + RESERVATION_CUT; d += 0.2) { const [x, z] = at(s, side * (H(s) + d)); if (openAt(x, z) && topPiece.kind !== 'xing') { reach.push(d); break; } }
         if (reach.length < 2) continue;
         const far = Math.max(...reach) + 0.3;
         if (far > out + 0.3) band(g.s0, g.s1, (s) => side > 0 ? [H(s) + out - 0.05, H(s) + far] : [-(H(s) + far), -(H(s) + out - 0.05)], 880, true, 'xing');
-      }
       }
       const ss = runs(g.s0, g.s1), bh = D.ballastHalf;
       for (let k = 0; k + 1 < ss.length; k++) {
@@ -509,6 +514,18 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     }
   }
   roundCorners(chain(boundary()));
+  // hairs of sidewalk left between a rounded corner and the edge of a street that bends there (a few centimetres)
+  {
+    const HAIR = 0.05;
+    for (const b of boundary()) {
+      const L = hyp(b.bx - b.ax, b.bz - b.az); if (L < 0.2 || b.piece.rank >= 860) continue;
+      let thin = true;
+      for (const t of [0.15, 0.5, 0.85]) if (!openAt(b.ax + (b.bx - b.ax) * t + b.nx * HAIR, b.az + (b.bz - b.az) * t + b.nz * HAIR) || topPiece.rank >= 860) thin = false;
+      if (!thin) continue;
+      const u = [-0.02, HAIR + 0.02], q = [b.ax + b.nx * u[0], b.az + b.nz * u[0], b.bx + b.nx * u[0], b.bz + b.nz * u[0], b.bx + b.nx * u[1], b.bz + b.nz * u[1], b.ax + b.nx * u[1], b.az + b.nz * u[1]], c = convexity(q);
+      if (c) { addPiece({ q: c > 0 ? q : reversed(q), open: true, rank: b.piece.rank, road: b.piece.road, s0: 0, s1: 0, kind: 'sliver' }); slivers++; }
+    }
+  }
   let lines = chain(boundary());
   // crumbs: closed rings of sidewalk (or of road) too small to be anything, where ribbons nearly meet
   let crumbs = 0;
@@ -615,6 +632,9 @@ export function createSurface({ ground, layout = null, net = null, collision = n
 
   // ---- 6. kerb ramps, driveway aprons, tables ----------------------------------------------------------
   const ramps = [], aprons = [], tables = [], skirts = [];
+  let shared = 0;
+  const refused = []; // crossing ends that stay without a ramp, each with its reason
+  const WHY = { narrow: 'under 0.9 m of sidewalk behind the kerb', blocked: 'a wall or a post behind the kerb, or the kerb ends there', close: 'another ramp lies across it' };
   const noRamp = { island: 0, narrow: 0, blocked: 0, close: 0 };
   /** Leave the kerb face out of a mouth: every kerb segment within |u| < half of (x, z), facing the same way. */
   function openMouth(x, z, nx, nz, u0, u1, reach) {
@@ -681,6 +701,13 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   }
   if (net) {
     const want = [];
+    // where a crosswalk meets a kerb: the bake's list (roadnet.ramps); the point is put on this very kerb
+    for (const r of net.ramps ?? NONE) {
+      const h = cast(r.x - r.nx, r.z - r.nz, r.nx, r.nz, 2, true);
+      if (!h) { noRamp.island++; continue; }
+      want.push({ c: { id: -1, crosswalk: r.crosswalk, width: r.width, signal: net.crosswalks?.[r.crosswalk]?.signal ?? -1 }, h, wx: r.ux, wz: r.uz });
+    }
+    // and the crossings that are no crosswalk (unpainted ones), wherever that list has no ramp
     for (const c of net.crossings) {
       if (!c.walk || c.rail) continue;
       const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], L = hyp(dx, dz);
@@ -688,23 +715,28 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       const ux = dx / L, uz = dz / L;
       for (const [px, pz, wx, wz] of [[c.a[0], c.a[1], -ux, -uz], [c.b[0], c.b[1], ux, uz]]) {
         // outwards from 2.5 m inside the crossing to 3.5 m past its end: the last step up on to the sidewalk
-        const back = Math.min(2.5, L * 0.45), ox = px - wx * back, oz = pz - wz * back;
-        if (!openAt(ox, oz)) continue; // a driveway, a path: nothing to climb
+        // (or from the first place on the road near there: the end may lie well behind the kerb of a wide street)
+        const back = [2.5, 2, 1.5, 3, 3.5, 4].map((v) => Math.min(v, L * 0.45)).find((v) => openAt(px - wx * v, pz - wz * v)); if (!back) continue; // a driveway, a path: nothing to climb
+        const ox = px - wx * back, oz = pz - wz * back;
         const h = cast(ox, oz, wx, wz, back + 3.5, true);
-        if (!h) { noRamp.island++; continue; }
-        want.push({ c, h, wx, wz });
+        if (!h) { noRamp.island++; refused.push({ crossing: c.id, crosswalk: -1, x: ox, z: oz, why: 'no kerb to climb within reach of its end' }); continue; }
+        if (want.some((w) => hyp(w.h.x - h.x, w.h.z - h.z) < 1.5 && w.h.nx * h.nx + w.h.nz * h.nz > 0.5)) continue;
+        want.push({ c: { id: c.id, crosswalk: undefined, width: c.width, signal: c.signal }, h, wx, wz });
       }
     }
     // nearest first to the crossing's own line; two ramps that would overlap share one
     for (const { c, h, wx, wz } of want) {
-      let nx = h.nx, nz = h.nz;
-      if (nx * wx + nz * wz < 0.35) { nx = wx; nz = wz; }
+      const square = h.nx * wx + h.nz * wz;
+      if (square < 0.3) { refused.push({ crossing: c.id, crosswalk: c.crosswalk ?? -1, x: h.x, z: h.z, why: 'the walk runs along the kerb' }); continue; }
+      if (ramps.some((r) => (r.crossing === c.id && r.crosswalk === c.crosswalk) && r.wx * wx + r.wz * wz > 0.5 && hyp(r.x - h.x, r.z - h.z) < 3)) continue;
       const half = Math.min(RAMP.half, Math.max(RAMP.narrow, (c.width || 3) / 2 - 0.2));
-      if (ramps.some((r) => hyp(r.x - h.x, r.z - h.z) < r.half + 0.6 && r.nx * nx + r.nz * nz > 0.5)) { noRamp.close++; continue; }
-      if (tables.some((T) => Math.abs((h.x - T.x) * T.ux + (h.z - T.z) * T.uz) < T.half + T.slope && hyp(T.x - h.x, T.z - h.z) < T.width)) continue; // level already
+      if (ramps.some((r) => hyp(r.x - h.x, r.z - h.z) < r.half + 0.6 && r.nx * h.nx + r.nz * h.nz > 0.5)) { shared++; continue; } // that ramp serves this walk too
+      if (tables.some((T) => Math.abs((h.x - T.x) * T.ux + (h.z - T.z) * T.uz) < T.half + T.slope && hyp(T.x - h.x, T.z - h.z) < T.width)) { refused.push({ crossing: c.id, crosswalk: c.crosswalk ?? -1, x: h.x, z: h.z, why: 'it lies on the raised table' }); continue; } // level already
       let made = false, why = 'blocked';
       // straight ahead first; where another ramp, a post or a wall is in the way narrower, then a step along the kerb
-      for (const [u0, hw] of [[0, half], [0, RAMP.narrow], [0.7, RAMP.narrow], [-0.7, RAMP.narrow], [1.3, RAMP.narrow], [-1.3, RAMP.narrow]]) {
+      for (const [u0, width, least, along] of RAMP_TRIES) {
+        const hw = Math.min(half, width);
+        const nx = along ? wx : h.nx, nz = along ? wz : h.nz;
         let x = h.x, z = h.z;
         if (u0) { const v = kerbAt(h.x, h.z, nx, nz, u0, 1.4); if (v === null || Math.abs(u0) > (c.width || 3) / 2) continue; x += -nz * u0 + nx * v; z += nx * u0 + nz * v; }
         const r = roomBehind(x, z, nx, nz, hw, RAMP.depth + 0.2);
@@ -713,12 +745,12 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         // flares: as wide as the free kerb allows (another ramp, the end of the kerb, a post)
         const flare = (sg) => {
           let f = RAMP.flare;
-          for (const o of ramps) { const u = (o.x - x) * -nz + (o.z - z) * nx, v = (o.x - x) * nx + (o.z - z) * nz; if (Math.abs(v) < 2.2 && u * sg > 0 && u * sg < hw + o.half + f + o.flare) f = Math.max(RAMP.flareLeast, u * sg - hw - o.half - o.flare - 0.05); }
-          for (; f > RAMP.flareLeast; f -= 0.2) {
+          for (const o of ramps) { const u = (o.x - x) * -nz + (o.z - z) * nx, v = (o.x - x) * nx + (o.z - z) * nz; if (Math.abs(v) < 2.2 && u * sg > 0 && u * sg < hw + o.half + f + o.flare) f = Math.max(least, u * sg - hw - o.half - o.flare - 0.05); }
+          for (; f > least; f -= 0.2) {
             const v = kerbAt(x, z, nx, nz, sg * (hw + f), 1.4), u = sg * (hw + f * 0.6);
             if (v !== null && Math.abs(v) < 1 && !blocked(x - nz * u + nx * 0.4, z + nx * u + nz * 0.4, 0.12)) break;
           }
-          return Math.max(RAMP.flareLeast, f);
+          return Math.max(least, f);
         };
         // two ramps round one corner may share a flare, never a slope
         const fl = flare(-1), fr = flare(1);
@@ -728,10 +760,10 @@ export function createSurface({ ground, layout = null, net = null, collision = n
           for (const id of facetGrid.near(px, pz)) if (facets[id].of && (facets[id].part === 'middle' || Math.abs(u) <= hw) && inConvex(facets[id].poly, px, pz)) crosses = true;
         }
         if (crosses) { why = 'close'; continue; }
-        const m = mouth('ramp', x, z, nx, nz, hw, fl, fr, depth, 0, { crossing: c.id, signal: c.signal >= 0, pad: Math.min(RAMP.pad, depth * 0.45) });
+        const m = mouth('ramp', x, z, nx, nz, hw, fl, fr, depth, 0, { crossing: c.id, crosswalk: c.crosswalk ?? -1, wx, wz, signal: c.signal >= 0, pad: Math.min(RAMP.pad, depth * 0.45) });
         if (m) { ramps.push(m); made = true; break; }
       }
-      if (!made) noRamp[why]++;
+      if (!made) { noRamp[why]++; refused.push({ crossing: c.id, crosswalk: c.crosswalk ?? -1, x: h.x, z: h.z, why: WHY[why] }); }
     }
   }
   // driveways: wherever the middle of a way at sidewalk level goes over a kerb
@@ -756,6 +788,8 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         const room = roomBehind(x, z, s.nx, s.nz, 0.3, ramped ? 6 : 1.2, 0.05).room;
         if (room < 0.4) continue;
         const depth = Math.min(ramped ? 6 : APRON.depth, room), f = ramped ? 0.4 : APRON.flare;
+        // a walkers' ramp whose middle it would cut stays whole: the car takes that one
+        if (!ramped && ramps.some((q) => [0, 0.5, 1].some((t) => { const dx = q.x + q.nx * q.depth * t - x, dz = q.z + q.nz * q.depth * t - z; return Math.abs(-dx * s.nz + dz * s.nx) < half + f && Math.abs(dx * s.nx + dz * s.nz) < depth + 0.1; }))) continue;
         const m = mouth('apron', x, z, s.nx, s.nz, half, f, f, depth, ramped ? 0 : APRON.lip, { road: i });
         if (m) aprons.push(m);
       }
@@ -770,28 +804,40 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     openMouth(e.x, e.z, e.nx, e.nz, -e.half - 0.05, e.half + 0.05, 0.3);
     ends.push({ ...e, depth: END_SLOPE, a, b, c, d });
   }
-  // a raised cycle track comes down to the road where it runs into a kerb
-  const bikeRamps = [];
-  for (const b of net?.bikeways ?? NONE) {
-    if (b.kind !== 'track' || b.length < 4) continue;
-    const n = b.pts.length, o = { x: 0, z: 0, heading: 0 };
+  // A raised cycle track comes down to the road at every side street. The network's track stops short
+  // of it; its riders go on along a connector, and so does the paving: to the kerb, and down it. Where
+  // the connector meets no kerb (over a driveway) the track runs on level to the next one.
+  const bikeRamps = [], bikeLinks = [], B = net?.bikeways ?? NONE, linked = new Set();
+  for (const b of B) {
+    if (b.kind !== 'track' || b.length < 2) continue;
     for (const last of [false, true]) {
-      net.sampleLane(b, last ? b.length - 0.5 : 0.5, o);
-      const sg = last ? 1 : -1, dx = -Math.sin(o.heading) * sg, dz = -Math.cos(o.heading) * sg, ex = last ? b.pts[n - 2] : b.pts[0], ez = last ? b.pts[n - 1] : b.pts[1];
-      if (openAt(ex - dx * 1.5, ez - dz * 1.5)) continue;
-      const h = cast(ex - dx * 1.5, ez - dz * 1.5, dx, dz, 9);
-      if (!h || h.up) continue;
-      if (-(h.nx * dx + h.nz * dz) < 0.45) continue; // runs along the kerb, not into it
+      const isTrack = (x) => (last ? x.next.map((i) => B[i]) : B.filter((y) => y.next.includes(x.id))).some((y) => y?.kind === 'track');
+      const near = (last ? b.next.map((i) => B[i]) : B.filter((x) => x.next.includes(b.id))).filter((x) => x?.kind === 'connector');
+      const c = near.find(isTrack) ?? near[0], own = [], n = b.pts.length;
+      own.push(...(last ? [b.pts[n - 2], b.pts[n - 1]] : [b.pts[0], b.pts[1]]));
+      if (c) { const m = c.pts.length; for (let k = 0; k < m; k += 2) { const q = last ? k : m - 2 - k; if (hyp(c.pts[q] - own[own.length - 2], c.pts[q + 1] - own[own.length - 1]) > 0.05) own.push(c.pts[q], c.pts[q + 1]); } }
+      else { const o = { x: 0, z: 0, heading: 0 }; net.sampleLane(b, last ? b.length : 0, o); const sg = last ? -1 : 1; own.push(own[0] + Math.sin(o.heading) * sg * 4, own[1] + Math.cos(o.heading) * sg * 4); }
+      // the first kerb down along that line
+      const path = [own[0], own[1]]; let h = null, dx = 0, dz = 0;
+      if (openAt(own[0], own[1])) continue;
+      for (let k = 0; k + 3 < own.length && !h; k += 2) {
+        const ex = own[k + 2] - own[k], ez = own[k + 3] - own[k + 1], l = hyp(ex, ez) || 1; dx = ex / l; dz = ez / l;
+        h = cast(own[k], own[k + 1], dx, dz, l + 0.01);
+        if (h && h.up) h = null;
+        if (h) path.push(h.x, h.z); else path.push(own[k + 2], own[k + 3]);
+      }
+      if (!h) { if (c && isTrack(c) && !linked.has(c.id)) { linked.add(c.id); bikeLinks.push({ connector: c.id, pts: Array.from(c.pts) }); } continue; }
+      const hit = { x: h.x, z: h.z, bikeway: b.id, last, path };
       // it comes down along its own line, whatever way the kerb runs under it
-      const nx = -dx, nz = -dz, W = BIKE_RAMP.half, va = kerbAt(h.x, h.z, nx, nz, -W, 1.4), vb = kerbAt(h.x, h.z, nx, nz, W, 1.4), hit = { x: h.x, z: h.z, bikeway: b.id, last };
+      const nx = -dx, nz = -dz, W = BIKE_RAMP.half, va = kerbAt(h.x, h.z, nx, nz, -W, 2), vb = kerbAt(h.x, h.z, nx, nz, W, 2);
       const P = (u, v, y) => [h.x - nz * u + nx * v, h.z + nx * u + nz * v, y];
-      let clear = va !== null && vb !== null;
+      let clear = va !== null && vb !== null && -(h.nx * dx + h.nz * dz) > 0.3;
       const top = clear ? Math.max(va, vb) + BIKE_RAMP.depth : 0;
-      if (clear) for (let v = 0.1; v < top; v += 0.3) for (const u of [-W, 0, W]) { const [px, pz] = P(u, v, 0); for (const id of facetGrid.near(px, pz)) if (inConvex(facets[id].poly, px, pz)) clear = false; }
+      if (clear) for (let v = 0.1; v < top; v += 0.3) for (const u of [-W, 0, W]) { const [px, pz] = P(u, v, 0); for (const id of facetGrid.near(px, pz)) if (facets[id].part !== 'flare' && inConvex(facets[id].poly, px, pz)) clear = false; }
       if (!clear) { bikeRamps.push({ ...hit, ramp: null }); continue; } // it shares the walkers' ramp
       const m = { x: h.x, z: h.z, nx, nz, half: W, depth: top, kind: 'bike', a: P(-W, va, ROAD_Y), b: P(W, vb, ROAD_Y), c: P(W, top, 0), d: P(-W, top, 0) };
       facet3('bike', m.a, m.b, m.c); facet3('bike', m.a, m.c, m.d);
-      openMouth(h.x, h.z, nx, nz, -W, W, 1.4);
+      openMouth(h.x, h.z, nx, nz, -W, W, 2);
       bikeRamps.push({ ...hit, ramp: m });
     }
   }
@@ -834,8 +880,8 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     ROAD_Y, surfaceY, kerbDist, slopeAt, nearestKerb, offRoad, cast,
     isRoad: (x, z) => openAt(x, z), pieceAt: (x, z) => { openAt(x, z); return topPiece; },
     piecesAt: (x, z) => grid.near(x, z).map((id) => pieces[id]).filter((p) => inConvex(p.q, x, z)),
-    kerbs, segs, islands, ramps, aprons, tables, ends, bikeRamps, facets, pieces, roads, ways,
-    stats: { corners, walls, cuts, slivers, crumbs, noRamp, open: lines.filter((l) => !l.closed).length, lines: lines.length },
+    kerbs, segs, refused, islands, ramps, aprons, tables, ends, bikeRamps, bikeLinks, facets, pieces, roads, ways,
+    stats: { corners, walls, cuts, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
   };
 }
 
