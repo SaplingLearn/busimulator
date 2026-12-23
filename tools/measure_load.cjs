@@ -183,9 +183,12 @@ async function load(browser, base) {
     for (const f of r.files) console.log(`    ${pad(f.name.split('?')[0], 52)} ${num(f.start)} -> ${num(f.end)}  ${num(f.bytes / 1024, 7)} KB`);
     const long = r.long.filter((l) => l[0] < r.walk);
     console.log(`  tasks over 50 ms before walking: ${long.length}, together ${Math.round(long.reduce((s, l) => s + l[1], 0))} ms, longest ${Math.round(Math.max(0, ...long.map((l) => l[1])))} ms; longest after: ${Math.round(Math.max(0, ...r.long.filter((l) => l[0] >= r.walk).map((l) => l[1])))} ms`);
+    // the pauses a walking player feels, and what was being made (the mark that came next)
+    const after = r.long.filter((l) => l[0] >= r.walk), next = (t) => r.marks.find(([, m]) => m >= t)?.[0] ?? 'afterwards';
+    console.log(`  tasks over 50 ms after walking: ${after.length}, together ${Math.round(after.reduce((s, l) => s + l[1], 0))} ms: ${after.map((l) => `${Math.round(l[1])} ${next(l[0])}`).join(', ')}`);
     const p = runs.find((x) => x.profile)?.profile;
     if (p) for (const [f, ms] of selfTimes(p)) console.log(`    ${num(ms, 7, 1)} ms  ${f}`);
-    result.load[name] = { walk: r.walk, runs: runs.map((x) => x.walk), marks: r.marks, kbBefore: kb(before.filter((f) => f.end <= r.walk)), kb: kb(r.files) };
+    result.load[name] = { walk: r.walk, pauses: after.map((l) => [l[1], next(l[0])]), runs: runs.map((x) => x.walk), marks: r.marks, kbBefore: kb(before.filter((f) => f.end <= r.walk)), kb: kb(r.files) };
   }
 }
 
@@ -322,12 +325,13 @@ async function shots(browser, base, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const list = [...Object.entries(VIEWS), ...Object.entries(EXTRA_SHOTS)].filter(([n]) => !flag('only') || flag('only').split(',').includes(n));
   // fixed shares, so that a page always goes the same way
-  await Promise.all([0, 1, 2].map(async (k) => {
+  const pages = Number(flag("pages", 1)); // three together ran this machine out of memory
+  await Promise.all(Array.from({ length: pages }, async (_, k) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall/.test(m.text())) console.log('[console]', m.text()); });
     await page.addInitScript(NO_DRAW);
-    for (const [name, q] of list.filter((_, i) => i % 3 === k)) {
+    for (const [name, q] of list.filter((_, i) => i % pages === k)) {
       await page.evaluate(() => { window.__noDraw = true; }); // settle without drawing: a drawn frame takes a second here
       await visit(page, base, q, '&pixels=500000');
       await page.evaluate(() => { window.__noDraw = false; });

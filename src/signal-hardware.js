@@ -253,8 +253,9 @@ export function createSignalHardware(ctx) {
     let n = 0;
     const mm = metal.instanceMatrix.array, mc = metal.instanceColor.array, ms = metalShape.array;
     for (let k = 0; k < nM; k++) {
-      const o = k * 16;
-      if (!visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, shapes[k * 3 + 2] ? S2 : D2)) continue;
+      const o = k * 16, D = shapes[k * 3 + 2] ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
+      if (dx * dx + dz * dz > D) continue; // most of them: before a call that has to pack its numbers
+      if (!visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, D)) continue;
       for (let i = 0; i < 16; i++) mm[n * 16 + i] = mats[o + i];
       mc[n * 3] = cols[k * 3]; mc[n * 3 + 1] = cols[k * 3 + 1]; mc[n * 3 + 2] = cols[k * 3 + 2];
       ms[n * 2] = shapes[k * 3]; ms[n * 2 + 1] = shapes[k * 3 + 1];

@@ -1801,7 +1801,7 @@ export function buildTransit(groundData) {
 
   const maskMesh = new THREE.Mesh(maskB.geometry(), new THREE.ShaderMaterial({
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'void main(){ gl_FragDepth = 1.0; gl_FragColor = vec4(0.0); }',
+    fragmentShader: 'void main(){ gl_FragDepth = 0.9999; gl_FragColor = vec4(0.0); }',
     colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide, fog: false,
   }));
   maskMesh.name = 'transit-cut-mask';

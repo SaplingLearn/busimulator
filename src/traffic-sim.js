@@ -568,9 +568,11 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   }
 
   // oriented box overlap (SAT) between vehicle i and a box
+  const boxAxes = new Float64Array(8);
   function boxOverlap(ax, az, ah, ahl, ahw, bx, bz, bh, bhl, bhw, margin = 0) {
     const ca = Math.cos(ah), sa = Math.sin(ah), cb = Math.cos(bh), sb = Math.sin(bh);
-    const axes = [-sa, -ca, ca, -sa, -sb, -cb, cb, -sb];
+    const axes = boxAxes;
+    axes[0] = -sa; axes[1] = -ca; axes[2] = ca; axes[3] = -sa; axes[4] = -sb; axes[5] = -cb; axes[6] = cb; axes[7] = -sb;
     const dx = bx - ax, dz = bz - az;
     for (let k = 0; k < 8; k += 2) {
       const ux = axes[k], uz = axes[k + 1];
@@ -856,6 +858,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function onPath(i, laneId) { const o = i * P; for (let k = 0; k < plen[i]; k++) if (path[o + k] === laneId) return true; return false; }
   function corridor(i, look) {
     CG = Infinity; CV = 0; CKIND = 0; CJ = -1;
+    let cg = Infinity, cv = 0, kind = 0, cj = -1; // written back once: a number kept in an outer variable is a new object each time
     const step = 1.5;
     let n = 0;
     for (let d = 0.5; d <= look && n < SAMPLES; d += step) { pathPoint(i, d, tmp); sX[n] = tmp.x; sZ[n] = tmp.z; sD[n] = d; n++; }
@@ -882,24 +885,24 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       const j = nb[q];
       const sh = Math.sin(heading[j]), ch = Math.cos(heading[j]), hl = len[j] / 2 + rr, hw = wid[j] / 2 + rr;
       for (let k = 0; k < n; k++) {
-        if (sD[k] - 1.5 >= CG) break;
+        if (sD[k] - 1.5 >= cg) break;
         const dx = sX[k] - x[j], dz = sZ[k] - z[j];
         const f = -dx * sh - dz * ch, r = dx * ch - dz * sh;
         if (Math.abs(f) < hl && Math.abs(r) < hw) {
           const g = Math.max(0, sD[k] - step);
-          if (g < CG) { CG = g; CV = Math.max(0, v[j] * Math.cos(heading[j] - heading[i])); CKIND = 1; CJ = j; }
+          if (g < cg) { cg = g; cv = Math.max(0, v[j] * Math.cos(heading[j] - heading[i])); kind = 1; cj = j; }
           break;
         }
       }
     }
     // long vehicles turning: the body sweeps inside the curve; check the whole body a few metres on
     if ((len[i] > 6 || lanes[lane[i]].width < 2.6) && nn) { // (and on narrow two-way roads, which pinch at the mouths)
-      for (let d = 1.5; d <= Math.min(12, look) && d < CG + 1.5; d += 1.5) {
+      for (let d = 1.5; d <= Math.min(12, look) && d < cg + 1.5; d += 1.5) {
         pathPoint(i, d, tmp); pathPoint(i, d - len[i], tmp2);
         const bx = (tmp.x + tmp2.x) / 2, bz = (tmp.z + tmp2.z) / 2, bh = Math.atan2(-(tmp.x - tmp2.x), -(tmp.z - tmp2.z));
         let hit = -1;
         for (let q = 0; q < nn; q++) { const j = nb[q]; if (boxOverlap(bx, bz, bh, len[i] / 2, wid[i] / 2 + 0.15, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.05)) { hit = j; break; } }
-        if (hit >= 0) { const g = Math.max(0, d - 1.5); if (g < CG) { CG = g; CV = 0; CKIND = 1; CJ = hit; } break; }
+        if (hit >= 0) { const g = Math.max(0, d - 1.5); if (g < cg) { cg = g; cv = 0; kind = 1; cj = hit; } break; }
       }
     }
     // trains
@@ -909,9 +912,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       const dxc = b.x - midx, dzc = b.z - midz; if (dxc * dxc + dzc * dzc > (reach + 14) * (reach + 14)) continue;
       const sh = Math.sin(b.heading), ch = Math.cos(b.heading);
       for (let k = 0; k < n; k++) {
-        if (sD[k] - 1.5 >= CG) break;
+        if (sD[k] - 1.5 >= cg) break;
         const dx = sX[k] - b.x, dz = sZ[k] - b.z, f = -dx * sh - dz * ch, r = dx * ch - dz * sh;
-        if (Math.abs(f) < b.hl + rr + 1 && Math.abs(r) < b.hw + rr + 0.5) { const g = Math.max(0, sD[k] - 2.5); if (g < CG) { CG = g; CV = 0; CKIND = 3; } break; }
+        if (Math.abs(f) < b.hl + rr + 1 && Math.abs(r) < b.hw + rr + 0.5) { const g = Math.max(0, sD[k] - 2.5); if (g < cg) { cg = g; cv = 0; kind = 3; } break; }
       }
     }
     // people, bikes and the player: where they will be in a moment
@@ -922,17 +925,18 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
           const moving = pVX[p] * pVX[p] + pVZ[p] * pVZ[p] > 0.04;
           const px = pX[p] + pVX[p] * 0.6, pz = pZ[p] + pVZ[p] * 0.6, R = wid[i] / 2 + pR[p] + (moving ? 0.35 : 0.12);
           for (let k = 0; k < n; k++) {
-            if (sD[k] - 1 >= CG) break;
+            if (sD[k] - 1 >= cg) break;
             let dx = sX[k] - px, dz = sZ[k] - pz;
             let hit = dx * dx + dz * dz < R * R;
             if (!hit) { dx = sX[k] - pX[p]; dz = sZ[k] - pZ[p]; hit = dx * dx + dz * dz < R * R; }
             // someone walking toward the path: where they will be when the car gets there
             if (!hit && moving) { const tk = Math.min(2.5, sD[k] / Math.max(v[i], 2)); dx = sX[k] - (pX[p] + pVX[p] * tk); dz = sZ[k] - (pZ[p] + pVZ[p] * tk); hit = dx * dx + dz * dz < R * R; }
-            if (hit) { const g = Math.max(0, sD[k] - 1.8); if (g < CG) { CG = g; CV = 0; CKIND = 2; } break; }
+            if (hit) { const g = Math.max(0, sD[k] - 1.8); if (g < cg) { cg = g; cv = 0; kind = 2; } break; }
           }
         }
       }
     }
+    CG = cg; CV = cv; CKIND = kind; CJ = cj;
   }
 
   // ---- stop lines ------------------------------------------------------------------------------

@@ -760,9 +760,8 @@ function groundValue(data, river, { surface, omitRails }) {
   return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan: trees.plan, treeBatch: trees.batch, batches, triangles };
 }
 
-function assembleGround({ bounds, attribution, trees, treePlan, treeBatch, batches, triangles }) {
-  const group = new THREE.Group();
-  group.name = 'ground';
+/** The ground's materials. src/warm-up.js asks for a set of its own, to have their shaders compiled during the download. */
+export function groundMaterials() {
   const flat = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   const opening = new THREE.ShaderMaterial({ // see the header comment
     // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth.
@@ -771,6 +770,13 @@ function assembleGround({ bounds, attribution, trees, treePlan, treeBatch, batch
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
+  return { flat, opening, trees: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), plate: new THREE.MeshBasicMaterial({ colorWrite: false }) };
+}
+
+function assembleGround({ bounds, attribution, trees, treePlan, treeBatch, batches, triangles }) {
+  const group = new THREE.Group();
+  group.name = 'ground';
+  const { flat, opening, trees: treeMaterial, plate: plateMaterial } = groundMaterials();
   const HOW = { 'ground-flat': [flat, -10, true], 'ground-depth': [opening, -9, false], 'ground-road': [flat, -8.9, true] }; // material, renderOrder, shadows on it
   for (const frozen of batches) {
     const [material, order, receives] = HOW[frozen.name], batch = ChunkedBatch.thaw(frozen, material);
@@ -778,7 +784,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, treeBatch, batch
     group.add(batch);
   }
   if (treeBatch) {
-    const batch = thawTrees(treePlan, treeBatch, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }));
+    const batch = thawTrees(treePlan, treeBatch, treeMaterial);
     batch.castShadow = true;
     group.add(batch);
   }
@@ -789,7 +795,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, treeBatch, batch
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
+      plateMaterial,
     );
     plate.name = 'road-depth';
     plate.renderOrder = -8.8;

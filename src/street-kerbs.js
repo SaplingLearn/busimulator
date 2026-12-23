@@ -202,7 +202,7 @@ const COLOR = /* glsl */ `
   }
 }`;
 
-function streetMaterial() {
+export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'streets';
   m.onBeforeCompile = (sh) => {

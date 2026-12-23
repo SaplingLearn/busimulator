@@ -225,6 +225,7 @@ async function theRest() {
   cooledDown();
   loading = false;
   mark('complete');
+  if (params.has('bench')) startBench();
 }
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -297,17 +298,30 @@ function applyFixedView() {
     camera.position.set(cx, alt, cz + alt * 0.45);
     camera.lookAt(cx, 0, cz);
   } else if (view === 'street') {
-    const [x, z] = toWorld(Number(params.get('lng')), Number(params.get('lat')));
-    const yaw = (Number(params.get('yaw')) || 0) * Math.PI / 180;
-    camera.position.set(x, groundHeight(x, z) + (Number(params.get('eye')) || 1.7), z);
-    const pitch = (Number(params.get('pitch')) || 0) * Math.PI / 180; // degrees, negative looks down
-    camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+    placeCamera(Number(params.get('lng')), Number(params.get('lat')), Number(params.get('yaw')) || 0, Number(params.get('eye')) || 1.7, Number(params.get('pitch')) || 0);
   }
+}
+function placeCamera(lng, lat, yawDeg, eye, pitchDeg) {
+  const [x, z] = toWorld(lng, lat), yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+  camera.position.set(x, groundHeight(x, z) + eye, z);
+  camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+}
+
+// ?bench=1: src/bench.js flies the camera and measures, once everything is there
+let bench = null, flying = false;
+async function startBench() {
+  const { createBench } = await import('./bench.js');
+  if (quality.source === 'auto') quality.source = 'bench'; // no automatic step down meanwhile
+  document.getElementById('hint')?.remove();
+  bench = createBench({
+    renderer, frame, clock: ctx.clock, presets: QUALITY_ORDER, quality: () => quality.name, setQuality: (name) => setQuality(name, false), place: placeCamera, target: () => target,
+  }, params.get('bench'));
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
 let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
+  bench?.begin(performance.now());
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) {
@@ -320,10 +334,11 @@ function tick(now) {
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
   if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
+  flying = bench?.camera(now) ?? false;
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
@@ -341,6 +356,7 @@ function tick(now) {
   systems.treesLandscape?.update(dt, ctx);
   systems.streetFurniture?.update(dt, ctx);
 
+  bench?.beforeDraw();
   renderer.info.reset();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
@@ -350,6 +366,7 @@ function tick(now) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
   }
+  bench?.afterDraw();
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -379,7 +396,7 @@ function autoStep() {
 }
 
 // For debugging and automated screenshots. `loading` is true until startRest() is through.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 const rest = theRest();
 if (whole) await rest;

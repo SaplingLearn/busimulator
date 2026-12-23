@@ -117,7 +117,7 @@ export function createSignals(ctx) {
     return rc >= 0 ? railLane(rc, 'g', t) : null;
   }
   function walkState(c, u) {
-    for (const [s0, w1, f1] of c.walkTimes) { if (u >= s0 && u < w1) return 'walk'; if (u >= w1 && u < f1) return 'flash'; }
+    for (let k = 0; k < c.walkTimes.length; k++) { const w = c.walkTimes[k]; if (u >= w[0] && u < w[1]) return 'walk'; if (u >= w[1] && u < w[2]) return 'flash'; }
     return 'stop';
   }
   function railWalk(c, base, t) {

@@ -173,7 +173,8 @@ export async function playStart(onValue, { vary = false, use = null } = {}) {
   try {
     await startFirst(ctx, { buildings: async () => ({ group: group(), detail: [], loadTiers: async () => {} }), collision: loadCollision, props: async () => ({ group: group() }) });
     first = false;
-    for await (const [name, system] of startRest(ctx)) void name, void system;
+    ctx.systems = {};
+    for await (const [name, system] of startRest(ctx)) if (system) ctx.systems[name] = system;
   } finally { console.info = info; recordBaked(null); }
   return ctx;
 }

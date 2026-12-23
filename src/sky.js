@@ -1,4 +1,7 @@
-// The sky dome: one back-facing sphere around the camera, drawn first, coloured by a shader.
+// The sky dome: one back-facing sphere around the camera, coloured by a shader. It is drawn after everything
+// solid (and before what is blended), at the far end of the depth range, so that its shader only runs
+// where the sky shows. For that nothing solid may leave the depth of its pixels at 1: whoever opens the
+// ground (src/ground.js, src/transit.js) writes 0.9999.
 // Zenith/horizon gradient, twilight glow on the sun's side of the horizon, a sun disc with a
 // soft halo, a lit moon disc (its phase comes from the real sun direction), and procedural stars
 // that turn slowly around the celestial pole. daynight.js owns it and feeds the uniforms.
@@ -12,6 +15,7 @@ varying vec3 vDir;
 void main() {
   vDir = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position.z = gl_Position.w;
 }`;
 
 const fragmentShader = /* glsl */`
@@ -145,12 +149,12 @@ export function createSky() {
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+    side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
   mesh.name = 'sky';
   mesh.scale.setScalar(5000);
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1000;
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
   mesh.userData.noShadow = true;

@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { ATLAS_BANDS } from './atlas.js';
 import { makeMaterial } from './buildings.js';
+import { groundMaterials } from './ground.js';
+import { streetMaterial } from './street-kerbs.js';
 
 function standIn(material, attributes = {}) {
   const g = new THREE.BufferGeometry();
@@ -23,13 +25,13 @@ export function warmUp(renderer, camera, scene, target) {
   const atlas = new THREE.Texture();
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.userData.atlasBands = ATLAS_BANDS;
-  const group = new THREE.Group();
+  const group = new THREE.Group(), ground = groundMaterials();
   group.add(
     standIn(makeMaterial(plain, atlas, true), { uv: 2 }),
     standIn(makeMaterial(plain, null, true)),
-    standIn(new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false })),        // ground.js
-    standIn(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),        // ... its trees
-    new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false })), // ... its depth plate
+    ...[ground.flat, ground.opening, ground.trees].map((m) => standIn(m)),
+    standIn(streetMaterial(), { aStreet: 3 }), // the kerbs
+    new THREE.Mesh(new THREE.PlaneGeometry(), ground.plate),
   );
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target); // the program depends on where it draws
