@@ -131,7 +131,7 @@ function joinFloors(tris) {
     let pts = [...tris[i]];
     for (let j = i + 1; j < Math.min(tris.length, i + 6); j++) if (!used[j] && tris[j].filter((p) => tris[i].some((q) => same(p, q))).length === 2) { used[j] = 1; pts.push(...tris[j]); break; }
     // its long side, and its box along that
-    let a = 0, L = -1, ux = 1, uz = 0; void a;
+    let L = -1, ux = 1, uz = 0;
     for (let k = 0; k < 3; k++) { const p = tris[i][k], q = tris[i][(k + 1) % 3], l = Math.hypot(q[0] - p[0], q[1] - p[1]); const other = tris[i][(k + 2) % 3], c = ((other[0] - p[0]) * (q[0] - p[0]) + (other[1] - p[1]) * (q[1] - p[1])) / (l * l || 1); if ((Math.abs(c) < 0.03 || Math.abs(c - 1) < 0.03) && l > L) { L = l; ux = (q[0] - p[0]) / l; uz = (q[1] - p[1]) / l; } }
     if (L < 0) continue;
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
