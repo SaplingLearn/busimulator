@@ -35,11 +35,13 @@ SHOPS = {  # which of the two has which colour is not known: they are only told 
     "relation/9686032": dict(fascia="ord_fascia_red", awning=False, metal="kit_black"),
     "relation/9686033": dict(fascia="ord_fascia_char", awning=True, metal="kit_bronze"),
 }
-TERRACE = {  # corner: the ring's corner where the front starts, at its east end; the rest is seeded variety, not known house by house
-    "way/1189253162": dict(corner=2, door="kit_green", hood="hood", dormer="pediment", band=False, leaf="panel4"),         # 714
+TERRACE = {  # corner: the ring's corner where the front starts, at its east end; over: how far the front runs past the party lines at its two
+            # ends (4 cm meets the next house; the tall neighbours of the row's ends stand 0.25 and 0.3 m over the line, and it stops at their
+            # walls); the rest is seeded variety, not known house by house
+    "way/1189253162": dict(corner=2, door="kit_green", hood="hood", dormer="pediment", band=False, leaf="panel4", over=(.04, -.25)),         # 714
     "way/1189253163": dict(corner=2, door="kit_black", hood="pediment", dormer="round", band=True, leaf="panel6"),         # 712
     "way/1189253164": dict(corner=4, door="kit_oak", hood="hood", dormer="pediment", band=True, leaf="half"),              # 710
-    "way/1189253165": dict(corner=2, door="kit_door_red", hood="pilasters", dormer="round", band=False, leaf="panel4"),    # 708
+    "way/1189253165": dict(corner=2, door="kit_door_red", hood="pilasters", dormer="round", band=False, leaf="panel4", over=(-.3, .04)),    # 708
 }
 COURT = "way/1189253160"
 BUILDINGS = {*BEACON, *SHOPS, *TERRACE, COURT}
@@ -149,6 +151,7 @@ def beacon(mesh, b, ctx, v):
     m, far, look = mesh.close, mesh.detail, BEACON[b.ref]
     faces = K.painted(mesh, ctx)
     front = next(f for f in faces if f.storeys[0].band == G.B_SHOP)
+    K.take(mesh, ctx, lambda mat, pts: mat in ("trim_metal", "east_ac"), "detail")       # the generic pipes and meters: alley() has its own
     w, bows, ys, roof = front.w, sorted(v.ord["bows"], key=lambda q: q["u0"]), front.ys, K.roofline(v)
     facets = [f for f in faces if f.y0 > 1 and any(math.dist(g.a, f.w.a) < .05 or math.dist(g.b, f.w.b) < .05 for q in bows for g in q["facets"])]
     alleys = [f for f in faces if f is not front and f not in facets and f.ahead > 1.4]
@@ -203,7 +206,7 @@ def beacon(mesh, b, ctx, v):
     # entablature: architrave, bed moulding, blocks and crown on the cornice box the generator built; cresting on some
     c, eave, soffit, crown = v.ord["cornice"], roof["eave"], roof["soffit"], roof["top"]
     swept(m, far, line, K.stack(K.step(.05), K.step(0, .07), K.step(.02), K.step(0, .07), K.step(.03), K.step(0, .02), K.step(-.1)), [(.05, 0), (.05, .07), (.1, .14), (.1, .16)], c, eave)
-    K.sweep(far, w, K.stack(K.step(0, .02), K.step(.1), K.step(0, .05), K.ogee(.13, .16, 1), K.step(-.26)), c, soffit - .2, ends=False)
+    K.sweep(far, w, K.stack(K.step(.1), K.step(0, .05), K.ogee(.13, .16, 1), K.step(-.26)), c, soffit - .18, ends=False)
     if c == "wall_buff":
         K.dentils(far, w, soffit - .2, c, h=.13, width=.11, d=.09, pitch=.24, out=.04, slots=True, effort=0)
         K.dentils(m, w, soffit - .2, c, h=.13, width=.11, d=.1, pitch=.24, out=.04, effort=1)
@@ -223,7 +226,7 @@ def beacon(mesh, b, ctx, v):
 def window(m, far, f, s, r, kind, course, e, sash="kit_white"):
     """A window of the flats: six over one, as it is painted, in a stone or brick head on a stone sill (none where a sill course passes)."""
     K.window(m, f.w, r, "hung", mat=sash, lights=((3, 2), (1, 1)), sill_mat=None if course else "trim_stone", sill_d=.09,
-             head_mat=s.brick() if kind == "soldier" else "trim_stone", head_kind=kind, head_h=.24, head_d=.05, effort=e, far=far)
+             head_mat=s.brick() if kind == "soldier" else "trim_stone", head_kind=kind, head_h=.24, head_d=.062, effort=e, far=far)
 
 
 def bow_dress(m, far, w, t, front, ys, look):
@@ -250,9 +253,9 @@ def bow_dress(m, far, w, t, front, ys, look):
             if f.L > 1.4:
                 for x in (0, 1):
                     h = K.Rect(.2 + x * (f.L / 2 - .15), f.L / 2 - .05 + x * (f.L / 2 - .15), foot, top)
-                    K.panel(m, f, h, mat, raise_=.03, edge=.05, effort=2 if k < 3 else 0)
+                    K.panel(m, f, h, mat, raise_=.03, edge=.05, o=.008, effort=2 if k < 3 else 0)
             else:
-                K.panel(m, f, q, mat, raise_=.03, edge=.05, effort=2 if k < 3 else 0)
+                K.panel(m, f, q, mat, raise_=.03, edge=.05, o=.008, effort=2 if k < 3 else 0)
 
 
 def shopfront(mesh, b, ctx, v, w, i0, i1, p, first, last, look):
@@ -346,9 +349,15 @@ def blanked(mesh, ctx, f, s, r):
     mesh.face(s.mat, [w.P(u0, s.y0, .012), w.P(u1, s.y0, .012), w.P(u1, s.y1, .012), w.P(u0, s.y1, .012)], [(a, V[0]), (b, V[0]), (b, V[1]), (a, V[1])])
 
 
-def service_door(mesh, ctx, f, u, wide=.95, leaves=1, y=0.0, style="flush", mat="kit_grey", height=2.13):
-    """A steel door on a back wall with its lamp and the bell beside it."""
-    m, w = mesh.close, f.w
+def grille(m, far, w, r):
+    """A louvre over a blanked window; for the distance a plain sheet that stays behind its blades."""
+    K.louvre(m, w.out(.034), r, "kit_steel", pitch=.075, effort=2)
+    w.rect(far, "kit_steel", r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02, .03)
+
+
+def service_door(mesh, ctx, f, u, wide=.95, leaves=1, y=0.0, style="flush", mat="kit_grey", height=2.13, o=.012):
+    """A steel door on a back wall with its lamp and the bell beside it, o out from the wall: on the plain strip of blanked()."""
+    m, w = mesh.close, f.w.out(o)
     r = K.door(m, w, u, y, width=wide, height=height, leaves=leaves, style=style, mat=mat, frame_mat=mat, handle="lever", metal="kit_steel", kick=True, closed_by=True, far=mesh.detail)
     w.box(m, "trim_stone", r.u0 - .1, r.u1 + .1, r.y1, r.y1 + .16, 0, .05, "flrb")
     K.wall_pack(m, w, u, r.y1 + .52)
@@ -358,11 +367,11 @@ def service_door(mesh, ctx, f, u, wide=.95, leaves=1, y=0.0, style="flush", mat=
 
 
 def meters(m, w, u, n=3, y=1.45, top=3.0):
-    """A row of electric meters on one trough, fed by a pipe from above."""
+    """A row of electric meters on one trough, the first centred on u, fed by a pipe that goes through the wall at `top`."""
     for i in range(n):
         K.electric_meter(m, w, u + i * .34, y, rise=.0 if i else .55, effort=2 if i == 0 else 1)
     K.cabinet(m, w, u - .16, u + (n - 1) * .34 + .16, y - .62, y - .36, d=.12, mat="kit_grey", effort=1)
-    K.conduit(m, w, [(u, y + .5), (u, top)], effort=2)
+    K.conduit(m, w, [(u, y + .5), (u, top)], effort=2, box_at_end=True)
 
 
 def alley(mesh, b, ctx, v, f, look):
@@ -388,8 +397,7 @@ def alley(mesh, b, ctx, v, f, look):
         blanked(mesh, ctx, f, s0, r)
         s0.windows.remove(r)
         if what == "louvre":
-            K.louvre(m, w.out(.014), K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", pitch=.09, effort=1)
-            K.louvre(far, w.out(.0), K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", effort=0)
+            grille(m, far, w, K.Rect(r.u - .6, r.u + .6, 1.7, 2.75))
             vents.append(r.u)
             continue
         wide = what == "freight"
@@ -404,7 +412,7 @@ def alley(mesh, b, ctx, v, f, look):
             if s.k == 0:
                 K.window(m, w, r, "casement", mat="kit_white", head_kind="splayed", head_mat="trim_stone", head_h=.24, head_d=.06, sill_d=.1, effort=1, far=far)
             else:
-                K.window(m, w, r, "hung", mat="kit_white", lights=(2, 1), sill_d=.09, head_h=.2, head_d=.05, effort=(1, 2, 1, 1, 0, 0)[min(s.k, 5)], far=far if s.k < 3 else None)
+                K.window(m, w, r, "hung", mat="kit_white", lights=(2, 1), sill_d=.09, head_h=.2, head_d=.062, effort=(1, 2, 1, 1, 0, 0)[min(s.k, 5)], far=far if s.k < 3 else None)
     base = K.water_table_profile(.45, .07, .1)
     for a, c in w.spans(gaps):
         swept(m, far, w.part(a, c), base, [(.07, -.2), (.07, .35), (0, .45)], "blk_granite", 0.0)
@@ -415,17 +423,18 @@ def alley(mesh, b, ctx, v, f, look):
     for u in ((.32, L - .32) if big else (.32,)):
         K.downspout(m, w, u, top, foot=.42, over=[(f.ys[1] - .13, f.ys[1] + .13, .09)], hopper=True, mat="kit_lead", effort=1)
         K.downspout(far, w.out(-.012), u, top, foot=.42, mat="kit_lead", effort=0)
-    free = [q for q in s0.piers(.14) if q[1] - q[0] > .75 and not any(a - .5 < (q[0] + q[1]) / 2 < c + .5 for a, c in gaps + [(x - .9, x + .9) for x in vents])]
-    if free:
-        q = free[len(free) // 2]
-        meters(m, w, (q[0] + q[1]) / 2 - .34, 3 if big else 2)
+    busy = [(r.opening.u0 - .14, r.opening.u1 + .14) for r in s0.windows] + [(a - .12, c + .42) for a, c in gaps]
+    busy += [(x - .72, x + .72) for x in vents] + [(u - .16, u + .16) for u in ((.32, L - .32) if big else (.32,))]
+    free = sorted(((a, c) for a, c in w.spans(busy, .1, L - .1) if c - a > .7), key=lambda q: (-round(q[1] - q[0], 1), abs(q[0] + q[1] - L)))
+    mid = [(a + c) / 2 for a, c in free]                     # the widest stretches of plain wall first, clear of sills, pipes and bells
+    n = min(3 if big else 2, 1 + int((free[0][1] - free[0][0] - .4) / .34))
+    meters(m, w, mid[0] - (n - 1) * .17, n)
+    K.gas_meter(m, w, mid[1] - .03)
     if len(free) > 2:
-        q = free[-1] if back else free[1]
-        K.gas_meter(m, w, (q[0] + q[1]) / 2)
-        K.hose_bib(m, w, free[0][0] + .3, .72)
-        q = free[-2]
-        K.conduit(m, w, [(q[0] + .2, .9), (q[0] + .2, 3.7), (min(L - .6, q[0] + 4.2), 3.7)], box_at_end=True, effort=1)
-        K.camera(m, w, free[0][0] + .2, 3.5, to=1)
+        K.hose_bib(m, w, mid[2], .72)
+        K.camera(m, w, mid[2], 4.1, to=1)
+    if len(free) > 3:                                        # up between two windows, then along over their lintels
+        K.conduit(m, w, [(mid[3], .9), (mid[3], 4.16), (min(L - .6, mid[3] + 4.2), 4.16)], box_at_end=True, effort=1)
     for s in f.storeys[1:3]:
         for a, c in s.piers(.3)[1::3]:
             if K.rng(b, f"vent{s.k}{a:.1f}").random() < .45:
@@ -486,8 +495,8 @@ def shop(mesh, b, ctx, v):
         K.storefront(m, q, r, metal, mullions=0, bulkhead=.48, base="blk_bulkhead", effort=2)
     back = w.out(-deep)
     K.clear_box(mesh, ctx, back.out(.004), K.Rect(u0 - .02, u1 + .02, -.02, yh + .02), proud=.5, tiers=("detail",))
-    side = max(.12, (u1 - u0 - .91 - 4 * .055 - .1) / 2)
-    d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .22, handle="pull", metal="kit_steel", kick=True, closed_by=True)
+    side = max(.12, (u1 - u0 - .91 - 4 * .055 - .02) / 2)
+    d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .11, handle="pull", metal="kit_steel", kick=True, closed_by=True)
     back.rect(mesh, "glass_dark", d.u0, d.u1, .02, yh, .004)
     see_in(mesh, ctx, back, K.Rect(d.u0 + .02, d.u1 - .02, .03, yh - .06), metal, [(uc - .455, .05), (uc + .455, .05)], [.12, 2.15], light=(15.2, 22.0))
     K.downlight(m, w, uc, -.5, yh, ctx=ctx)
@@ -515,8 +524,8 @@ def shop(mesh, b, ctx, v):
         K.trim(far, w, K.around(r, "ring"), [(0, .035), (.15, .035)], brick, closed=True)
         for x, y in ((r.u0 - .02, r.y0 - .02), (r.u1 + .02, r.y0 - .02), (r.u0 - .02, r.y1 + .02), (r.u1 + .02, r.y1 + .02)):
             K.panel(m, w, K.Rect(x - .11, x + .11, y - .11, y + .11), st, raise_=.075, fielded=True, edge=.03)
-    K.corbel_table(m, w, y1 + .62, brick, h=.32, d=.12, pitch=.42, steps=3, effort=1)
-    K.sweep(far, w, [(0, 0), (.1, .16), (.1, .3)], brick, y1 + .3, ends=False)
+    K.corbel_table(m, w, y1 + .545, brick, h=.32, d=.12, pitch=.42, steps=3, effort=1)
+    K.sweep(far, w, [(0, 0), (.1, .16), (.1, .24)], brick, y1 + .3, ends=False)
     rl = K.roofline(v)
     K.coping(m, w.out(rl["lip"]), rl["top"], width=.42, over=.03, h=.06, every=.9, effort=1)
     if look["awning"]:                                       # an awning wound in: its box, end plates and folded arms, no cloth out
@@ -536,6 +545,7 @@ def shop(mesh, b, ctx, v):
     if b.ref == "relation/9686033":                          # the slot to its neighbour, 8 cm of sky, closed with the same bands
         for mat, a, c, o in (("wall_brick", -.2, rl["top"] - .02, .0), (st, -.2, ysign, .13), (st, ysign, yc - .06, .115), (st, yc - .06, yc + .14, .24), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
             w.box(mesh, mat, L - .02, L + .1, a, c, -.3, o, "ft" if mat == rl["trim"] else "f")
+        w.box(m, st, L - .02, L + .1, rl["top"] - .01, rl["top"] + .056, -.3, rl["lip"] + .027, "f")
     for f in faces:
         if f.w.n[0] * n[0] + f.w.n[1] * n[1] < -.9 and f.y0 < 1 and f.w.L > 3:
             shop_back(mesh, b, ctx, v, f, rl, look)
@@ -547,10 +557,14 @@ def shop_back(mesh, b, ctx, v, f, rl, look):
     left = look["awning"]
     x = lambda u: u if left else L - u
     K.clear_box(mesh, ctx, w, K.Rect(-.2, L + .2, -.4, rl["soffit"]), proud=.7)
-    if left:                                                 # the slot between the two, on this side
-        for mat, a, c, o in (("wall_brick", -.2, rl["soffit"], 0.0), (rl["trim"], rl["soffit"] - .02, rl["top"] + .005, rl["lip"] + .005)):
+    if left:                                                 # the slot between the two, on this side: the same bricks
+        top = f.storeys[-1].y1
+        for st in f.storeys:
+            (a, c), V = G.blank_u(st.band), st.uv[2:]
+            mesh.wall(st.mat, w.at(-.1), w.at(0.0), st.y0, st.y1, (a, a + (c - a) * .03, *V))
+        for mat, a, c, o in (("wall_brick", top, rl["soffit"], 0.0), (rl["trim"], rl["soffit"] - .02, rl["top"] + .005, rl["lip"] + .005)):
             w.box(mesh, mat, -.1, .02, a, c, -.3, o, "ft" if mat == rl["trim"] else "f")
-    d = service_door(mesh, ctx, f, x(1.5), .95, style="flush", mat="kit_grey" if left else "kit_green")
+    d = service_door(mesh, ctx, f, x(1.5), .95, style="flush", mat="kit_grey" if left else "kit_green", o=0)
     for a, c in w.spans([(d.u0 - .02, d.u1 + .02)]):
         K.sweep(m, w.part(a, c), K.water_table_profile(.42, .06, .08), "blk_granite", 0.0)
         w.box(m, "blk_granite", a, c, -.2, .02, 0, .06, "f")
@@ -606,7 +620,8 @@ def terrace_house(mesh, v, ctx, exclude):
     pt = lambda i: ring[(c + i) % n]
     front = [pt(i) for i in range(6)]                       # party line, foot of the bay, its two corners, its other foot, party line
     chord = K.Wall(front[0], front[5])
-    front[0], front[5] = chord.at(-.04), chord.at(chord.L + .04)          # up to the middle of the party walls: no slot between the fronts
+    over = look.get("over", (.04, .04))
+    front[0], front[5] = chord.at(-over[0]), chord.at(chord.L + over[1])  # up to the middle of the party walls: no slot between the fronts
     chord = K.Wall(front[0], front[5])
     back = [pt(i) for i in range(5, n + 1)]                 # round the back, from one party line to the other
     mat = G.facade_mats(v)[5]
@@ -615,7 +630,7 @@ def terrace_house(mesh, v, ctx, exclude):
 
     walls = K.bow(front)
     stub, east, mid, west, flat = walls
-    fl = flat.L / 2
+    fl = (flat.L + .04 - over[1]) / 2                        # the door: in the middle between the bay and the party line
     plan = [(stub, (), ()), (east, ((east.L / 2, .0132),), ((east.L / 2, .0132),)), (mid, ((mid.L / 2, .0185),), ((mid.L / 2, .0185),)),
             (west, ((west.L / 2, .0132),), ((west.L / 2, .0132),)), (flat, (), ((fl, .0165),))]
     rear, info = [], []
@@ -643,7 +658,7 @@ def terrace_house(mesh, v, ctx, exclude):
 
     # the roof: the slates of front and back, the flat over them, the ends at the party lines
     line = front
-    K.sweep(mesh, line, CORNICE, "trim_stone", EAVE - .47, ends=False, tops=True)
+    K.sweep(mesh, line, CORNICE, "trim_stone", EAVE - .47, ends=(False, over[1] < 0), tops=True)
     e0, e1 = back[-2], back[1]                              # the rear corners on the east and the west party line
     if n > 8:                                              # 710: a wing behind; its roof is flat, the mansard ends at the common back line
         far = K.Wall(back[3], back[4])
@@ -703,7 +718,7 @@ def terrace_house(mesh, v, ctx, exclude):
     c0 = G.obb(raw)
     mesh.box("hatch", c0[0], c0[1], .45, .55, RIDGE, RIDGE + .4, top_mat="hatch")
 
-    v.house = dict(chord=chord, walls=walls, flat=flat, door_u=fl, rear=rear, line=line, brick=brick, fire=fire, dorm=[u for u, _ in dorm], dw=dw, slopes=(K.Wall(front[0], front[5]), K.Wall(e1, e0)),
+    v.house = dict(chord=chord, last=over[1] < 0, walls=walls, flat=flat, door_u=fl, rear=rear, line=line, brick=brick, fire=fire, dorm=[u for u, _ in dorm], dw=dw, slopes=(K.Wall(front[0], front[5]), K.Wall(e1, e0)),
                    bay=(front, out, q1, q2, y0, y1), sides=sides, ell=n > 8)
     e = {"a": flat.a, "b": flat.b, "L": flat.L, "n": flat.n, "mid": flat.at(fl)}
     G.door_note(v, e, flat.at(fl), .455, BASE, BASE + 2.13, "row")
@@ -721,7 +736,7 @@ def terrace(mesh, b, ctx, v):
         for s in f.storeys:
             for r in s.windows:
                 fr = front(f)
-                K.window(m, f.w, r, "hung", mat=paint, lights=(2, 1), head_kind=("cap" if s.y0 < 3 else "splayed") if fr else "soldier", head_h=.24 if fr else .2, head_d=.07,
+                K.window(m, f.w, r, "hung", mat=paint, lights=(2, 1), head_kind=("cap" if s.y0 < 3 else "splayed") if fr else "soldier", head_h=.24 if fr else .2, head_d=.085,
                          head_mat=st if fr else brick, sill_h=.11, sill_d=.1, effort=2 if fr or s.y0 < 3 else 1, far=far if fr else None)
                 if fr:                                      # panel brick: a sunk-looking panel under every front window
                     y = r.opening.y0 - .11
@@ -739,6 +754,10 @@ def terrace(mesh, b, ctx, v):
     r = K.Rect(u - .51, u + .51, BASE, BASE + 2.66)
     head = K.door_case(m, w, r, look["hood"], st, width=.17, d=.1)
     w.box(far, st, u - .72, u + .72, r.y1 + .05, r.y1 + .5, 0, .16, "fb")
+    if look["hood"] != "hood":                               # a flat board between the pilasters and the reveal, where bricks would show
+        for a, c in ((u - .57, u - .505), (u + .505, u + .57)):
+            w.box(m, "trim_white", a, c, BASE, r.y1 + .02, 0, .035, "flr")
+        w.box(m, "trim_white", u - .505, u + .505, r.y1 - .005, r.y1 + .02, 0, .035, "fb")
     number = b.tags.get("addr:housenumber", "")
     if number.isdigit():
         K.numerals(m, back, u, d.y1 - .27, number, h=.14, mat="kit_brass", o=.045)
@@ -751,9 +770,9 @@ def terrace(mesh, b, ctx, v):
         K.railing(m, w, path, h=.9, mat="kit_iron", newels="ends", newel=.05, newel_top="ball" if look["hood"] != "hood" else "urn", low=.1)
         for p, q in zip(path, path[1:]):                   # the hand rail as it is seen from across the street
             K.tube(far, w, [(p[0], p[1] + .9, p[2]), (q[0], q[1] + .9, q[2])], K.flat_section(.045, .02), "kit_iron", caps=False)
-    lamp(m, ctx, w, u + .92 * (1 if b.ref != "way/1189253165" else -1), 2.45, "kit_black", h=.36, o=.16, square=look["hood"] == "hood")
-    K.bell_push(m, w, u - .82, BASE + 1.15, "kit_brass")
-    K.boot_scraper(m, w, u + 1.0, .2)
+    lamp(m, ctx, w, u + .92 * (1 if b.ref in ("way/1189253163", "way/1189253164") else -1), 2.45, "kit_black", h=.36, o=.16, square=look["hood"] == "hood")
+    K.bell_push(m, w, u - .86, BASE + 1.15, "kit_brass")
+    K.boot_scraper(m, w, u + (1.0 if not h["last"] else -1.0), .2)
 
     # lines round the front: the stone base, the belt between the storeys, the frieze, brackets and crown of the cornice
     line = h["line"]
@@ -769,9 +788,9 @@ def terrace(mesh, b, ctx, v):
             K.sweep(m, x.part(a, c), K.brick_eave_profile(3, .07, .025), brick, FLOOR2 - .16, ends=x is flat and bool(gap))
     y = EAVE - .47
     K.corbel_table(m, line, y - .05, brick, h=.21, d=.045, pitch=.24, steps=2, effort=1)
-    K.sweep(m, line, K.stack(K.step(.02), K.step(0, .04), K.ovolo(.04, .03), K.step(-.05)), st, y + .02, out=.05, ends=False)
+    K.sweep(m, line, K.stack(K.step(.02), K.step(0, .04), K.ovolo(.04, .03), K.step(-.05)), st, y + .02, out=.05, ends=(False, h["last"]))
     K.brackets(m, line, y + .2, st, pitch=.78, h=.34, d=.27, width=.1, out=.05, pairs=True, effort=1)
-    K.sweep(m, line, K.stack(K.step(.02), K.step(0, .03), K.cyma(.12, .07), K.step(0, .03), K.step(-.09)), st, EAVE - .19, out=.335, ends=False)
+    K.sweep(m, line, K.stack(K.step(.02), K.step(0, .03), K.cyma(.12, .07), K.step(0, .03), K.step(-.09)), st, EAVE - .19, out=.335, ends=(False, h["last"]))
     for p, c, q in (h["bay"][0][1:4], h["bay"][0][2:5]):      # brick piers on the corners of the bay
         K.corner_board(m, (p, c, q), BASE + .05, y - .26, width=.19, d=.03, mat=brick)
 
@@ -793,7 +812,7 @@ def terrace(mesh, b, ctx, v):
     K.ridge_cap(m, P(q1, y1 + .01), P(q2, y1 + .01), "kit_lead", width=.12, slope=(.4, 2.4), effort=1)
     K.coping(m, h["slopes"][0].out(-RUN), RIDGE - .02, width=.3, over=.06, h=.09, mat="kit_lead", every=0, effort=1)
     for du in h["dorm"]:
-        K.dormer(m, h["dw"].out(.012), du, EAVE + .75, width=1.1, h=1.35, back=.95, roof=look["dormer"], rise=.32, mat=paint, body=False, lights=(2, 1), effort=2)
+        K.dormer(m, h["dw"].out(.012), du, EAVE + .745, width=1.11, h=1.35, back=.95, roof=look["dormer"], rise=.32, mat=paint, body=False, lights=(2, 1), effort=2)
     for q, prof in fire:
         t = [prof[2], prof[3], prof[4], prof[5]]
         K.gable_coping(m, q, t, width=.26, h=.08, over=.03, mat=st, o=.17, kneelers=False, effort=1)
@@ -838,6 +857,7 @@ def terrace_back(mesh, b, ctx, v, h, faces):
             K.glow(ctx, w, K.Rect(du - .11, du + .11, r.y1 + .36, r.y1 + .46), o=.16, on=16.2, off=30.0)
             K.pipe_rail(m, w, [(du - .66, BASE, .05), (du - .66, BASE, .8), (du - .66, BASE / 3, 1.38)], h=.95, rails=2, mat="kit_iron", every=.8)
             K.electric_meter(m, w, du - .95, BASE + 1.1, rise=1.0)
+            K.junction_box(m, w, du - .95, BASE + 2.36, mat="kit_grey", effort=1)
             K.hose_bib(m, w, du + .85, .75)
             gaps = [(du - .72, du + .72)]
         for a, c in w.spans(gaps):
@@ -847,7 +867,7 @@ def terrace_back(mesh, b, ctx, v, h, faces):
             u = .28 if i % 2 else w.L - .28
             K.downspout(m, w, u, top, foot=.12, hopper=i != 1, mat="kit_lead", effort=2)
             K.dryer_vent(m, w, w.L * (.33 if i % 2 else .6), FLOOR2 + .35, "kit_grey")
-            K.vent_hood(m, w, w.L * .4, BASE + 2.2, mat="kit_steel") if i in (0, 3) else None
+            K.vent_hood(m, w, w.L * .335, BASE + 2.2, mat="kit_steel") if i in (0, 3) else None
         K.sweep(m, w, K.brick_eave_profile(3, .07, .03), h["brick"], EAVE - .56, ends=False)
     if not h["ell"]:
         K.gutter(m, h["slopes"][1].out(.22), EAVE - .1, "kit_lead", size=.13, kind="half")
@@ -862,11 +882,12 @@ def dorm(mesh, b, ctx, v):
     faces = [f for f in K.painted(mesh, ctx) if f.y0 < 0]
     mid = lambda f: f.w.at(f.w.L / 2)
     rear = max((f for f in faces if f.w.n[1] < -.9), key=lambda f: f.w.L)
-    inner = [f for f in faces if 108 < mid(f)[0] < 119.8 and f.w.L > 9]        # the three walls of the court
+    inner = [f for f in faces if f is not rear and 108 < mid(f)[0] < 119.8 and f.w.L > 9]        # the three walls of the court
     end = next(f for f in inner if f.w.n[1] > .9)
     front = [f for f in faces if f.w.n[1] > .3 and mid(f)[1] > -45]
     flat = sorted((f for f in front if f.w.L > 5), key=lambda f: -mid(f)[0])    # the east wing's, the west wing's
-    best = {id(f) for f in front + inner + [f for f in faces if abs(f.w.L - 1.7) < .3 and 110 < mid(f)[0] < 120.5]}
+    wells = [f for f in faces if mid(f)[1] < -38.5 and (mid(f)[0] < 98 or mid(f)[0] > 127.5)]      # the two light wells to the neighbours: walled in all round
+    best = {id(f) for f in [rear] + front + inner + [f for f in faces if abs(f.w.L - 1.7) < .3 and 110 < mid(f)[0] < 120.5]}
     ys = rear.ys
     K.clear_windows(mesh, ctx, faces)
 
@@ -894,8 +915,7 @@ def dorm(mesh, b, ctx, v):
         blanked(mesh, ctx, rear, s0, r)
         s0.windows.remove(r)
         if i in (5, 7):
-            K.louvre(m, rear.w.out(.014), K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=1)
-            K.louvre(far, rear.w.out(.002), K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=0)
+            grille(m, far, rear.w, K.Rect(r.u - .45, r.u + .45, 1.75, 2.35))
         else:
             q = service_door(mesh, ctx, rear, r.u, 1.0, style="vision" if i == 3 else "flush", mat="kit_grey" if i == 3 else "kit_green")
             gaps[id(rear)].append((q.u0 - .02, q.u1 + .02))
@@ -906,8 +926,8 @@ def dorm(mesh, b, ctx, v):
         for s in f.storeys:
             low = s.k == 0
             for r in s.windows:
-                e = (2, 2, 1, 1, 1)[s.k] if good else (2, 1, 1, 0, 0)[s.k]
-                kw = dict(sill_h=.2 if low else .13, sill_d=.1, head_h=.26 if low else .2, head_d=.07, effort=e, far=far if good and s.k < 2 else None)
+                e = 0 if f in wells else (2, 2, 1, 1, 1)[s.k]
+                kw = dict(sill_h=.2 if low else .13, sill_d=.1, head_h=.26 if low else .2, head_d=.085, effort=e, far=far if good and s.k < 2 else None)
                 if low:
                     K.window(m, f.w, r, "casement", mat="kit_white", head_kind="key" if good else "flat", **kw)
                     y = r.y1 - .56                          # the transom bar over the three leaves
@@ -916,7 +936,8 @@ def dorm(mesh, b, ctx, v):
                     K.window(m, f.w, r, "hung", mat="kit_white", lights=(2, 1), head_kind=("key", "splayed", "flat", "flat")[s.k - 1] if good else "flat", **kw)
 
     # the stone base, the course over the ground storey, the cornice: moulded, in blocks
-    parts = [f.w.part(a, c) for f in faces for a, c in f.w.spans(gaps.get(id(f), []))]
+    outer = [f for f in faces if f not in wells]
+    parts = [f.w.part(a, c) for f in outer for a, c in f.w.spans(gaps.get(id(f), []))]
     foot = [(.07, -.2), (.07, .3), (.1, .32), (.1, .385), (0, .425)]
     for line, closed in K.runs(parts):
         K.moulding(m, line, foot, 0.0, "blk_granite", every=1.25, ends=not closed, closed=closed, effort=1)
@@ -924,7 +945,7 @@ def dorm(mesh, b, ctx, v):
         if id(f.w) in old:
             for a, c in f.w.spans(gaps[id(f)]):
                 f.w.box(far, "blk_granite", a, c, -.2, .38, 0, .06, "ft")
-    for line, closed in K.runs(faces):
+    for line, closed in K.runs(outer):
         K.moulding(m, line, K.stack(K.step(.085), K.step(0, .05), K.ovolo(.04, .03), K.step(0, .1), K.step(-.115, .035)), ys[1] - .105, st, every=1.25, ends=False, closed=closed)
         K.sweep(m, line, K.stack(K.step(.03), K.step(0, .05), K.ogee(.14, .2, 1), K.step(-.23)), rl["trim"], rl["soffit"] - .19, ends=False, closed=closed)
         K.sweep(m, line, K.stack(K.step(.02), K.step(0, .05), K.cyma(.2, .12, 1), K.step(0, .05), K.step(-.14)), rl["trim"], rl["top"] - .3, out=rl["lip"], ends=False, closed=closed)
@@ -948,23 +969,18 @@ def dorm(mesh, b, ctx, v):
     for u in (.35, 4 * p, 8 * p, w.L - .35):
         K.downspout(m, w, u, rl["soffit"] - .25, foot=.42, over=cross, hopper=True, mat="kit_lead", effort=1)
         K.downspout(far, w.out(-.012), u, rl["soffit"] - .25, foot=.42, mat="kit_lead", effort=0)
-    meters(m, w, 6 * p - .5, 4)
+    meters(m, w, 6 * p - .68, 4)
     K.gas_meter(m, w, 10 * p + .05, .0)
     K.hose_bib(m, w, 2 * p, .75)
     K.sprinkler_connection(m, w, 11 * p, .8)
     K.alarm_bell(m, w, 11 * p, 2.7)
     K.camera(m, w, 3 * p, 3.6, to=1)
     K.camera(m, w, 9 * p, 3.6, to=1)
-    K.conduit(m, w, [(5 * p, .9), (5 * p, 3.95), (7 * p, 3.95)], box_at_end=True, effort=1)
-    for f in [rear] + [f for f in faces if id(f) not in best and f.w.L > 9 and f is not rear]:
-        for s in f.storeys[1:4]:
-            for a, c in s.piers(.3):
-                if K.rng(b, f"vent{s.k}{a:.1f}{f.w.L:.1f}").random() < .22:
-                    K.dryer_vent(m, f.w, (a + c) / 2, s.y0 + .55, "kit_steel")
-        if f is not rear:
-            K.downspout(m, f.w, .4, rl["soffit"] - .25, foot=.42, over=cross, mat="kit_lead", effort=1)
-            K.wall_pack(m, f.w, f.w.L / 2, 4.0)
-            K.glow(ctx, f.w, K.Rect(f.w.L / 2 - .12, f.w.L / 2 + .12, 3.9, 4.0), o=.16, on=16.0, off=31.0)
+    K.conduit(m, w, [(5 * p, .9), (5 * p, 4.17), (7 * p, 4.17)], box_at_end=True, effort=1)
+    for s in rear.storeys[1:4]:
+        for a, c in s.piers(.3):
+            if K.rng(b, f"vent{s.k}{a:.1f}{w.L:.1f}").random() < .22:
+                K.dryer_vent(m, w, (a + c) / 2, s.y0 + .55, "kit_steel")
 
 
 def dorm_door(mesh, b, ctx, v, f, r, number, side):
@@ -978,8 +994,8 @@ def dorm_door(mesh, b, ctx, v, f, r, number, side):
     for a, c, d, e, s in ((u - ew, u - H, -.2, y1, "flr"), (u + H, u + ew, -.2, y1, "flr"), (u - ew, u + ew, y1, 3.5, "flrb")):
         w.box(mesh, st, a, c, d, e, 0, .05, s)
     back, _ = K.recess(mesh, w, hole, .24, reveal=st, back="glass_dark", floor="blk_granite")
-    K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.42, mat="kit_bronze", handle="pull")
-    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.6), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 30.0))
+    K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.53, mat="kit_bronze", handle="pull")
+    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.72), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 30.0))
     face = w.out(.05)
     for s in (-1, 1):                                       # moulded edge of the opening, plinth blocks
         x = u + s * (H + .02)
@@ -995,7 +1011,7 @@ def dorm_door(mesh, b, ctx, v, f, r, number, side):
     K.sweep(m, line, K.stack(K.step(.02), K.step(0, .04), K.cyma(.08, .05), K.step(0, .03), K.step(-.07, .025)), st, 3.43, ends=False)
     K.flashing(m, w.part(u - ew, u + ew).out(.05), 3.6, h=.12, effort=1)
     K.downlight(m, w, u, .19, 3.42, ctx=ctx)
-    K.intercom(m, face, u + side * (H + .13), 1.42, mat="kit_alum")
+    K.intercom(m, face, u + side * (H + .178), 1.42, mat="kit_alum")
     K.steps(mesh, w, u - ew, u + ew, y0, 1, landing=1.15, effort=0)
     K.nosings(m, w, u - ew, u + ew, [(1.15, y0)])
     e = {"a": w.a, "b": w.b, "L": w.L, "n": w.n, "mid": w.at(w.L / 2)}
