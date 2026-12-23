@@ -1735,12 +1735,13 @@ def vedanta(mesh, b, ctx, vols, top):
 
 def terrace_back(mesh, b, ctx, vols, top):
     """The house between 80 and 84 Bay State Road: its street front is the row houses' business (rows_windows,
-    rows_entrances); here is the rest of it: the cornice over the front, and the back with its windows, a yard
+    rows_entrances, rows_roofline); here is the rest of it: a cornice over the front where they give none, and the back with its windows, a yard
     door, the brick eave with a gutter, meters, vents and cables. Nothing about its back is surveyed."""
     m, far, v = mesh.close, mesh.detail, vols[0]
     faces = K.painted(mesh, ctx)
     back = max((f for f in faces if f.w.L > 4), key=lambda f: -f.w.n[1])
-    front = [f for f in faces if f is not back and f.w.n[1] > .3 and f.ys[-1] < 12.5]
+    done = (getattr(v, "ord", None) or {}).get("rl") is not None      # rows_roofline has finished the front's top
+    front = [f for f in faces if f is not back and f.w.n[1] > .3 and f.ys[-1] < 12.5 and not done]
     roof = K.roofline(v)
     for line, closed in K.runs([f for f in front if f.w.L > 4]):
         crown(m, line, closed, roof, pitch=.45, frieze=False)
