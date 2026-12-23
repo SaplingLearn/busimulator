@@ -124,6 +124,15 @@ MEDICAL_EXTRA = {"way/484824710"}  # Crosstown Center (801 Mass Ave): BU School 
 #
 # FILL_IN_IDS: single buildings set in a row of BU buildings.
 FILL_IN_IDS = {"way/697017309"}  # 165 Bay State Road (MIT's ΣΑΕ house, backs onto Back Street)
+# Neighbours in line with modelled houses, without which the party walls of those stood open to view. They
+# get the treatment of the houses beside them and no names.
+NEXT_DOOR = {
+    "way/1258740891", "way/1258740883", "relation/9685913", "way/29513109", "relation/9685917",   # 855, 875, 874-880 (a church), 900 and 912 Beacon Street
+    "way/1235203387", "way/722271645",                              # 455-457 and 461 Park Drive
+    "relation/9685931", "relation/9685928", "relation/9685926",     # 5, 15 and 21 Euston Street
+    "way/1119478977",                                               # 1028 Commonwealth Avenue
+}
+FILL_IN_IDS |= NEXT_DOOR
 # CONTEXT_AREAS: every OSM building whose centroid falls inside one of these rings ([lng, lat]) is
 # modelled, whoever owns it, except the SKIP_TYPES / SKIP_AMENITY ones, building=roof canopies and
 # anything under CONTEXT_MIN_AREA. They go into `campus`'s GLB (no new files, no new draws).
@@ -3179,6 +3188,7 @@ def select_buildings(charles, medical, areas):
                 b = chosen[ref] = Building(el, campus)
                 if region == "charles" and not bu:
                     b.context, b.area = True, area
+                    b.name = None if ref in NEXT_DOOR else b.name
     # building:part pieces belong to the building whose outline holds their centre (BU's first).
     owners = sorted(chosen.values(), key=lambda b: b.context)
     for el in parts:
@@ -3243,6 +3253,8 @@ STYLE_BY_ID = {
     "way/29631663": "rowbrick", "way/822626746": "rowbrick",
     # 77 Bay State Rd (Peters and Rice, 1900): a "sheer, monochromatic stone facade" (the city's 1979 study)
     "relation/9679553": "rowlime",
+    # 875 Beacon St, 1894-95: a "Renaissance Revival brownstone" (the city's Fenway survey, 1984)
+    "way/1258740883": "brownstone",
     # Commonwealth Avenue at the end of Kenmore Square: pale stone, seen in a published photograph (refs/survey/realism/kenmore.md)
     "way/485214630": "rowlime",
     # Glass and steel
@@ -3270,6 +3282,7 @@ LANDMARKS = {
     "way/256604722": "questrom", "way/1026274040": "garage", "way/29887049": "castle", "way/1007090933": "theology",
     "way/1007090939": "cas", "way/130209089": "mugar", "way/130209090": "gsu", "way/485223499": "lawtower",
     "relation/18354422": "ballpark",  # Fenway Park (a context building: scenery)
+    "relation/9685913": "church",  # the church at Beacon Street and Park Drive (scenery), closeup/corner_church.py
     "way/1188211556": "whoop",  # One Kenmore Square, WHOOP HQ (scenery; its rooftop sign is in the app)
 }
 ROWHOUSE_STREETS = ("Bay State Road", "Buswell Street", "Park Drive", "Mountfort Street", "Beacon Street",
@@ -10054,7 +10067,8 @@ def landmark_whoop(mesh, b, ctx, rng, vols):
 
 LANDMARK_FN = {"whoop": landmark_whoop, "castle": landmark_castle, "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren, "stuvi": landmark_stuvi,
                "arena": landmark_arena, "mugar": landmark_modern, "gsu": landmark_modern, "lawtower": landmark_lawtower,
-               "cds": landmark_cds, "ballpark": landmark_ballpark}
+               "cds": landmark_cds, "ballpark": landmark_ballpark,
+               "church": lambda mesh, b, ctx, rng, vols: CLOSEUP.corner_church.build(mesh, b, ctx, vols)}
 
 
 def landmark_default(mesh, b, ctx, rng, vols):
@@ -16022,6 +16036,7 @@ ORD_TYPE_BY_ID = {
     # 8b Type B, the Bay State Road second rank behind Marsh Chapel [165]; it carries a Comm Ave
     # address but stands 88 m north of the street, so it is fronted on Bay State Road
     "way/29936567": "row",
+    "way/29513109": "row",     # 900 Beacon St: too large for the rule, in line with row houses
     # The untagged houses 72 and 82 of the Bay State Road terrace: 6.6 m wide between party walls, row
     # houses on both sides (ESTIMATE)
     "relation/9679566": "row", "relation/9679571": "row",

@@ -1627,6 +1627,10 @@ SPECS = {
     "way/1119478978": dict(look=look(WHITE, wall="buff", pier="brick", fascia="ar_sash_black", frieze="steel", fh=.62, cornice=(.12, .08), dress="brick", orn="roundel", trans="8", m=2, parapet="lozenge",
                                      awning="ar_awning_green", sign=("ar_sign_cream", "ar_sign_green"), door="ar_door_blue", bulkmat="ar_bulkhead_blue"),
                            style="buff", main=2, kit=("lamps",), walls={3: "flush=22.3 W2 X W2 V W2 | side X W2 V", 1: "blank=2.9 | court=6.2 W2 | blank=19.3 | side X W", 2: "show Dra E Dl", 0: "rear G W P W"}),
+    # 1028, next door: a shop building nothing is known of but its outline and its number
+    "way/1119478977": dict(look=look(GREY, m=2, parapet="panels", sash="ar_sash_bronze", trans="2", lites="3", bulk="panel", bulkmat="ar_bulkhead_black", door="ar_door_oak",
+                                     awning="ar_awning_navy", sign="ar_sign_brown", roll="ar_roll_tan"),
+                           style="brick", main=2, kit=("camera",), walls={2: "show Sn E Dra", 0: "rear G W P W", 1: "blank", 3: "blank"}),
     # 871: BU's College of General Studies, 1924; three pairs of doors (the look is generic)
     "way/29939094": dict(look=look(CAST, lobby=True, dress="brick", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", trans="8", sash="ar_sash_green", bulk="panel", bulkmat="ar_bulkhead_green", orn="roundel",
                                    parapet="blocks", m=2, entry=5.5, splay=.06, leaf=.80, plan="222", door="ar_door_oak", metal="kit_brass", frieze="panels", deep=1.2, pw=.8, roll="ar_roll_green"),
