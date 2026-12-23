@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 
-export const LAMP_POSTS = { cell: 40, nearFar: 32, far: 380 }; // m: culling squares; near shapes to here; far ones to here
+export const LAMP_POSTS = { cell: 40, nearFar: 50, far: 380 }; // m: culling squares; near shapes to here (10 m of hysteresis: they are there before the close tier, 40 m, that fits on them); far ones to here
 
 const col = new THREE.Color();
 class Shape {

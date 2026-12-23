@@ -55,7 +55,7 @@ export const MARKINGS_LOD = { paving: 600, line: 300, symbol: 150 };
 
 export const MARKING_COLORS = {
   white: 0xe8e8e4,          // sidewalks.json crosswalk stripe
-  yellow: 0xd6a83c,
+  yellow: 0xe8b434,
   green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
   seaGreen: 0x3f7d6c,       // the older bluish one
   blue: 0x2b62b8,           // accessible bays
@@ -187,7 +187,8 @@ export async function createMarkings(ctx) {
 
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
   // no two pieces of paint are the same age: from fresh to four years old, by place
-  const worn = (c, x, z) => { const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
+  // (green: one tone for a whole lane, its pieces join)
+  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
   const grey = L.color(0x9aa0ad);
   // (worked out in the bake: src/road-paint.js)
   for (const [k, pts] of net.paint.lines) {
@@ -204,7 +205,7 @@ export async function createMarkings(ctx) {
   // (on the road, or on a raised track: at the level of the ground under their middle)
   for (const [c, ...p] of net.marks.fields) {
     let mx = 0, mz = 0; for (let i = 0; i < p.length; i += 2) { mx += (2 * p[i]) / p.length; mz += (2 * p[i + 1]) / p.length; }
-    const low = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (low ? Lr : L) : low ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1]), v = [];
+    const low = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (low ? Lr : L) : low ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1], /reen/.test(MARK_COLORS[c]) ? 40 : 0), v = [];
     for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
     facing(B, v, p);
   }

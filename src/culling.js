@@ -161,6 +161,8 @@ export async function createCulling(ctx) {
     if (frozen) return;
     const t0 = performance.now();
     cam.setFromMatrixPosition(camera.matrixWorld);
+    // after a jump (a query view, getting off a train) the hysteresis would leave both shapes of a pair undrawn
+    const fresh = !inited || Math.abs(cam.x - C[0]) + Math.abs(cam.z - C[2]) > 6;
     C[0] = cam.x; C[1] = cam.y; C[2] = cam.z;
     const frustum = c.frustum;
     for (let p = 0; p < 6; p++) {
@@ -199,7 +201,7 @@ export async function createCulling(ctx) {
         const ez = Math.max(bx[o6 + 2] - C[2], 0, C[2] - bx[o6 + 5]);
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         let inBand;
-        if (!inited || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
+        if (fresh || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
         else if (band[s]) inBand = !(d >= far + h || d < near - h);
         else inBand = d < far - h && (near <= 0 || d >= near + h); // no near edge: also when a jump of the camera lands in it
         band[s] = inBand ? 1 : 0;
