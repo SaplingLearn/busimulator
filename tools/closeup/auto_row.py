@@ -105,7 +105,7 @@ FRAME = look(pier=CONC_CREAM, fascia=CONC_CREAM, dress="plain", trim="ar_trim_co
              sash="ar_sash_green", foot="ar_trim_concrete", head="none", shead="none", bulk="vent", bulkmat="ar_bulkhead_green")
 METAL = look(pier="brick", fascia="ar_metal_white", dress="plain", frieze="metal", trim="ar_metal_grey", sill="ar_trim_concrete", fh=.95,
              cornice=(.10, .05), sash="kit_alum", lites="2", trans="none", kb=.40, bulk="tile", bulkmat="ar_tile_buff", up="ribbon", head="none",
-             usash="kit_alum", door="kit_alum", metal="kit_steel", parapet="plain", pilasters=False, foot="ar_trim_concrete", shead="none",
+             usash="ar_sash_black", door="kit_alum", metal="kit_steel", parapet="plain", pilasters=False, foot="ar_trim_concrete", shead="none",
              d=.14, deep=.9, splay=0.0, rollkind="sectional", roll="ar_roll_white", floor="ar_trim_concrete", orn=None)
 
 
@@ -233,7 +233,7 @@ def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
         P(A.dm, foot, u0 - .03, u1 + .03, -.2, .9, pd, pd + .045, "flrt")
         w.bracket(m, foot, [(pd + .045, .9), (pd, .95)], u0 - .03, u1 + .03, caps=False)
         K.joints(m, wp, (), [.95 + .62 * j for j in range(1, int((yF - 1.2) / .62) + 1)], u0, u1, mat="ar_joint", width=.012, o=.003)
-    if dress != "plain":
+    if dress not in ("plain", "none"):
         cap = w.returns(u0, u1, pd)
         K.sweep(m, cap, K.string_profile(.15, .05, 1), trim, y=yF - .16, ends=False)
     if dress == "panel":
@@ -437,7 +437,12 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, t
     bars = []
     for h in range(halves):
         a, b = u0 + W * h / halves, u0 + W * (h + 1) / halves
-        _pane(A, back, a, b, kb, top or (yT if trans == "prism" else yF), glass, i * 2 + h, 0.0, plan, M)
+        yt = top or (yT if trans == "prism" else yF)
+        if glass is SHOW2 and lk["sash"].startswith("kit_"):       # pale metal does not hide a dark painted bar
+            for k, lite in enumerate(((5, 14, 60, 57), (69, 14, 124, 57))):
+                _pane(A, back, a + (b - a) * k / 2, a + (b - a) * (k + 1) / 2, kb, yt, ("B_SHOP", lite, ()), i * 2 + h + k, 0.0, plan, M)
+        else:
+            _pane(A, back, a, b, kb, yt, glass, i * 2 + h, 0.0, plan, M)
         bars += [(h + f) / halves for f in glass[2]] + ([1 / halves] if h + 1 < halves else [])
     if trans in ("8", "2"):
         back.rect(A.dm, lk["sash"], u0, u1, yT - .03, yT + .03, .02)        # the transom bar, for the distance
@@ -780,8 +785,8 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
 def _dress(A, w, s, k, heads, effort, every=0, sills=True, fine=False, plain=False):
     """Sashes, sills and heads on the painted windows of one storey."""
     lk, m, r0 = A.lk, A.m, A.rng.randrange(97)
-    sash = lk["usash"] or lk["sash"]
     ribbon = s.band not in (G.B_ORD_UPPER, G.B_ORD_UPPER_BUFF)
+    sash = lk["sash"] if ribbon else lk["usash"] or lk["sash"]
     for j, r in enumerate(s.windows):
         h = (j * 7 + r0 + k * 3) % 24
         if plain:                                         # nobody comes near: the painted sash is enough
@@ -1091,11 +1096,29 @@ def _wrap(A, info, regs, i, end):
     return A.lk["pd"] * math.tan(math.acos(min(1.0, dot)) / 2)
 
 
+def _facet(A, info, regs, i, w):
+    """One side of a cut-off or rounded corner: glass from post to post, a window over it upstairs."""
+    lk = keep = A.lk
+    wrap = (_wrap(A, info, regs, i, 0), _wrap(A, info, regs, i, 1))
+    A.lk = {**lk, "pw": .12, "dress": "none", "orn": None, "pier": lk["sash"]}
+    show_ground(A, w, 0.0, w.L, [("S", "")], wrap)
+    A.lk = keep
+    A.fronts.pop()
+    for k in range(1, len(A.ys) - 1):
+        y0, y1 = A.ys[k], A.ys[k + 1]
+        w.rect(A.mesh, A.wall, 0, w.L, y0, y1)
+        yb, yt = (y0 + (y1 - y0) * f for f in ((.26, .84) if lk["up"] != "ribbon" else (.265, .735)))
+        _window(A, w, .10, w.L - .10, yb, yt, 5 + 3 * i + k, sash="show" if lk["up"] == "ribbon" else "steel", k=k, effort=1, head="none" if lk["up"] == "ribbon" else lk["head"])
+    _parapet(A, w, 0.0, w.L, [0.0, w.L], "plain")
+
+
 def _region(A, info, regs, i, w, kind, ua, ub, toks):
     lk = A.lk
     n = len(toks)
     whole = ua < .01 and ub > w.L - .01
-    if kind == "show":
+    if kind == "show" and w.L < 2.6:
+        _facet(A, info, regs, i, w)
+    elif kind == "show":
         wrap = (_wrap(A, info, regs, i, 0) if ua < .01 else 0.0, _wrap(A, info, regs, i, 1) if ub > w.L - .01 else 0.0)
         marks = show_ground(A, w, ua, ub, toks, wrap)
         if len(A.ys) > 2:
