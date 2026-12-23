@@ -177,23 +177,32 @@ def _burns(w, u0, u1, y0, y1, o):
     return (h ^ (h >> 16)) / 4294967296 < .55
 
 
+def _burning(w, u0, u1, y0, y1, o):
+    """The pane, or a hand's breadth less of it, as the game will light it for certain; None if it never does."""
+    few, e = [.04 * k for k in range(7)], .004            # e: a sum on the brink of the next number may go either way
+    for i, j, k, l in sorted(itertools.product(few, few, few[:4], few[:4]), key=sum):
+        t = (u0 + i, u1 - j, y0 + l, y1 - k)
+        if t[1] - t[0] > .3 and _burns(w, *t, o) and all(_burns(w, t[0] + a, t[1] + b, t[2] + c, t[3] + c, o + d) for a, b, c, d in ((e, e, e, e), (-e, -e, -e, -e), (e, -e, e, -e), (-e, e, -e, e))):
+            return t
+
+
 def _light(A, w, u0, u1, y0, y1, o, plan, dark=.08):
     """The night light of one pane of glass. All the glass of one shop bay goes on and off together."""
-    if not plan or u1 - u0 < .2 or (A.jit[2] if A.jit else dark < 1 and A.rng.random() < dark):
+    if not plan or u1 - u0 < .2 or (A.jit[2] if A.jit else A.rng.random() < dark):
         return
     on, off = A.jit[:2] if A.jit else (A.rng.random() * .3, A.rng.random() * .25)
-    q = (u0 + .03, u1 - .03, y0 + .03, y1 - .03)
-    if plan is A.lit0 and y0 > 1.1:                       # a transom burns with its shop: a hand's breadth less of it, if that helps
-        few = [.04 * k for k in range(7)]
-        tries = [(q[0] + i, q[1] - j, q[2], q[3] - k) for i, j, k in sorted(itertools.product(few, few, few[:4]), key=sum)]
-        t = next((t for t in tries if t[1] - t[0] > .3 and _burns(w, *t, o + .006)), None)
-        if not t and u1 - u0 > .8 and dark < 1:           # or two halves of it
-            for a, b in ((u0, (u0 + u1) / 2 + .03), ((u0 + u1) / 2 - .03, u1)):
-                _light(A, w, a, b, y0, y1, o, plan, 1)
-            return
-        q = t or q
-    G._lit_quad(A.ctx, w.at(0), w.at(w.L), w.n, o + .02, q[0] / w.L, q[1] / w.L, q[2], q[3], plan[0],
-                [(plan[1] + on, plan[2] + off)])
+    quads = [(u0 + .03, u1 - .03, y0 + .03, y1 - .03)]
+    if plan is A.lit0 and y0 > 1.1:                       # a transom burns with its shop, in one piece or in two
+        t = _burning(w, *quads[0], o + .006)
+        for f in () if t or u1 - u0 < .8 else (.5, .42, .58, .34, .66):
+            u = u0 + (u1 - u0) * f
+            two = [_burning(w, u0 + .03, u, *quads[0][2:], o + .006), _burning(w, u, u1 - .03, *quads[0][2:], o + .006)]
+            if all(two):
+                quads = two
+                break
+        quads = [t] if t else quads
+    for a, b, c, d in quads:
+        G._lit_quad(A.ctx, w.at(0), w.at(w.L), w.n, o + .02, a / w.L, b / w.L, c, d, plan[0], [(plan[1] + on, plan[2] + off)])
 
 
 def _pane(A, w, u0, u1, y0, y1, glass, i, o=0.0, plan=None, m=None, doors=(), head=0.0):
@@ -464,10 +473,11 @@ def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
 DOOR_H = 2.13
 
 
-def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, top=None):
+def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, top=None, head=None):
     """Display glass between two piers: one painted sheet and the bulkhead on the main mesh, so that one
     light burns behind display and transom; frame, glazing beads, transom bars and what the bulkhead
-    is made of on the close tier. top: how high the sheet goes, when that is not the frame's yF."""
+    is made of on the close tier. top: how high the sheet goes, when that is not the frame's yF. head: the
+    top of the doors, when that is not the transom bar."""
     lk, m, M = A.lk, A.m, A.mesh
     kb = lk["kb"] if kb is None else kb
     trans, W = lk["trans"], u1 - u0
@@ -490,9 +500,9 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, t
         yt = top or (yT if trans == "prism" else yF)
         if glass is SHOW2 and lk["sash"].startswith("kit_"):       # pale metal does not hide a dark painted bar
             for k, lite in enumerate(((5, 14, 60, 57), (69, 14, 124, 57))):
-                _pane(A, back, a + (b - a) * k / 2, a + (b - a) * (k + 1) / 2, kb, yt, ("B_SHOP", lite, ()), i * 2 + h + k, 0.0, plan, M, doors, yT)
+                _pane(A, back, a + (b - a) * k / 2, a + (b - a) * (k + 1) / 2, kb, yt, ("B_SHOP", lite, ()), i * 2 + h + k, 0.0, plan, M, doors, head or yT)
         else:
-            _pane(A, back, a, b, kb, yt, glass, i * 2 + h, 0.0, plan, M, doors, yT)
+            _pane(A, back, a, b, kb, yt, glass, i * 2 + h, 0.0, plan, M, doors, head or yT)
         bars += [(h + f) / halves for f in glass[2]] + ([1 / halves] if h + 1 < halves else [])
     if trans in ("8", "2"):
         back.rect(A.dm, lk["sash"], u0, u1, yT - .03, yT + .03, .02)        # the transom bar, for the distance
@@ -588,7 +598,7 @@ def _bank(A, w, c, plan, y, style, i=0, leaf=.91, height=DOOR_H, side=.5, transo
     return q
 
 
-def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
+def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1, awning=False):
     """A door in the glass line: glazed leaf, transom light, pull, closer, threshold, its number."""
     lk = A.lk
     t = yT - .02 - DOOR_H - .055 * 2 - .02
@@ -601,7 +611,7 @@ def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
     st, y0, y1 = _leaf_glass(style)
     _door_glass(A, back, [(u - .455 + st, u + .455 - st, .032 + y0)], q.y1 - .055 if t > .2 else .032 + y1, .05, i)
     if plate:
-        A.number(back, u, q.y1 - (t / 2 if t > .2 else .2), o=.06)
+        A.number(back, u, 1.84 if awning else q.y1 - (t / 2 if t > .2 else .2), o=.06)       # under an awning: on the glass of the leaf
     return q
 
 
@@ -713,7 +723,8 @@ def _soldiers(m, w, brick, u0, u1, y, h=.225, o=.008):
     """A course of bricks on end, flush with the wall: every second one a shade darker, which draws
     their edges for half the triangles that joints cost."""
     unit, joint = K._units(brick)
-    dark = G.plain_material(unit + "_dark", tuple(round(c * .87) for c in G.PLAIN[unit]))
+    c = [(p + q) / 2 for p, q in zip(G.PLAIN[unit], G.PLAIN[brick])]     # as weathered as the wall round it
+    unit, dark = (G.plain_material(unit + n, tuple(round(v * k) for v in c)) for n, k in (("_end", .97), ("_dark", .84)))
     n = max(1, round((u1 - u0) / (2 * K.COURSE)))
     s = (u1 - u0) / n
     w.rect(m, unit, u0, u1, y, y + h, o)
@@ -851,8 +862,8 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
         elif t == "D":
             yT = yF - lk["th"] if lk["trans"] != "none" else min(yF, 2.9)
             c = {"l": u0 + .62, "r": u1 - .62}.get("l" if "l" in o else "r" if "r" in o else "", (u0 + u1) / 2)
-            _glazing(A, back, u0, u1, yF, i, doors=[(c - .515, c + .515)])
-            _shop_door(A, back, c, yT, i, plate=True)
+            _glazing(A, back, u0, u1, yF, i, doors=[(c - .515, c + .515)], head=yT)
+            _shop_door(A, back, c, yT, i, plate=True, awning="a" in o)
         elif t == "E":
             _entry(A, w, back, u0, u1, yF, i, "l" if "l" in o else "r" if "r" in o else "c", o)
         elif t == "M":
@@ -1053,8 +1064,8 @@ def _service_kit(A, w, marks, gaps, order, y_top, dress=True):
         elif what == "camera":
             K.camera(m, w, u, 3.0, to=1, effort=1)
         elif what == "cabinet":
-            hw = min(.3, (marks[1] - marks[0]) * .1 - .12)              # it stands between two windows
-            K.cabinet(m, w, u - hw, u + hw, .55, 1.75, d=.18, mat="kit_grey", effort=1)
+            hw = min(.3, (marks[1] - marks[0]) * .1 - .2)              # it stands between the sills of two windows
+            hw > .13 and K.cabinet(m, w, u - hw, u + hw, .55, 1.75, d=.18, mat="kit_grey", effort=1)
         elif what == "ties":
             for y in (A.ys[1] - .1,):
                 K.anchor_plate(m, w, u, y, r=.15, effort=1)
