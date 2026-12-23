@@ -259,7 +259,7 @@ console.log('\n7. API');
   check(!!src && main.length === 2 && main.every((r) => r.stops.length === (r.dir === 'west' ? 8 : 7) && spacingOk(r)), 'route 57 both ways along Comm Ave, stops in order and at least 100 m apart (8 west, 7 east)', main.map((r) => `${r.dir}: ${r.lanes.length} lanes, ${r.stops.length} stops`).join(', '));
   check(shut.length === 2 && shut.every((r) => r.stops.length === (r.dir === 'west' ? 6 : 1) && spacingOk(r)), 'the shuttle: 6 stops westbound, 1 eastbound', shut.map((r) => `${r.dir}: ${r.stops.length} stops`).join(', '));
   check(net.places.filter((p) => p.kind === 'bus-stop' && p.line === 'crosstown').length === 1, 'one cross-town bus stop (University Rd)');
-  const brBad = net.busRoutes.filter((r) => r.lanes.some((li, i) => i && !lanes[r.lanes[i - 1]].next.includes(li)));
+  const brBad = net.busRoutes.filter((r) => r.lanes.some((li, i) => i && !lanes[r.lanes[i - 1]].next.includes(li) && !(lanes[li].road === lanes[r.lanes[i - 1]].road && lanes[li].dir === lanes[r.lanes[i - 1]].dir && Math.abs(lanes[li].index - lanes[r.lanes[i - 1]].index) === 1))); // (or the lane beside it)
   check(!brBad.length, 'bus routes are connected lane sequences');
   const bw = bikeways.filter((x) => !x.next.length && !x.exits.length && !x.isSink);
   check(bw.length <= bikeways.length * 0.05, 'bikeways lead on (next, a car lane, or the map edge)', `${bw.length} of ${bikeways.length} stop dead`);
@@ -374,6 +374,7 @@ console.log('\n9. Comm Ave bike facility (survey b5: per stretch and per side)')
     if (!ln || ln.dist > 6) continue;
     n++;
     const L = lanes[ln.lane], q = {}; net.sampleLane(L, ln.s, q);
+    if (Math.cos(q.heading - o.heading) < 0.8) { n--; continue; } // (a street that crosses it)
     const rx = Math.cos(q.heading), rz = -Math.sin(q.heading);
     const lat = (o.x - q.x) * rx + (o.z - q.z) * rz;           // bike centre, right of the lane centre
     const c = near(q.x, q.z), kerb = c.w / 2 - ((q.x - c.px) * rx + (q.z - c.pz) * rz);
@@ -534,7 +535,8 @@ console.log('\n11. on the streets as drawn');
     check(!stop.length, 'no stop line past a kerb', `${net.paint.stops.length}; ${show(stop)}`);
     check(!cross.length, 'no line runs over a painted crosswalk', show(cross));
     // on a deck only its own paint: lines that run along the road that shows there
-    const deck = net.paint.lines.filter(([, p]) => { let n = 0; for (let i = 0; i + 3 < p.length; i += 2) {
+    const deck = net.paint.lines.filter(([k, p]) => { if (/^(hatch|box)/.test(PAINT_LINES[k].name)) return false; let n = 0; // (slanting bars: their edge lines are looked at)
+      for (let i = 0; i + 3 < p.length; i += 2) {
       const L = hyp(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L < 1) continue; const x = (p[i] + p[i + 2]) / 2, z = (p[i + 1] + p[i + 3]) / 2, q = G.S.pieceAt(x, z);
       if (!q?.open || q.road < 0 || (ground.roads[q.road].l ?? 0) < 1) continue;
       const r = ground.roads[q.road].pts; let best = 9e9, c = 1;

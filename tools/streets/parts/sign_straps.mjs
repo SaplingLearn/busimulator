@@ -12,6 +12,7 @@ export function claim() {} // it only adds to plates that already hang there
 
 const TAU = Math.PI * 2, BAND = 0.019, OFF = 0.011, BACK = 0.007, STUB = 0.0255; // m: band width; band off the pole (over the raised flutes of lamp_avenue.mjs); bracket's flange behind the plate's face; half the tube on a short post
 const POINTED = new Set(['walker', 'warning', 'yield']);
+const FLUTED = new Set(['avenue', 'acorn']);
 const hex = (r) => Array.from({ length: 6 }, (_, i) => [-r * Math.cos((i / 6) * TAU), r * Math.sin((i / 6) * TAU), 0]); // seen from behind
 
 export function build(S, out) {
@@ -27,8 +28,8 @@ export function build(S, out) {
     out.stand(s.x, s.z, s.h, (o) => {
       if (short) o.put([0, 0, 0], [0, turn, 0], () => box(o, 'galvanised', 2 * STUB, high - pole.height, 2 * STUB, { bevel: 0, at: [0, pole.height, 0] }));
       for (const p of s.plates) for (const e of [-1, 1]) {
-        const y = p.y + e * (POINTED.has(p.kind) ? p.h * 0.25 : p.h * 0.3) + up, back = p.z - BACK, w = Math.min(0.5, p.w * (POINTED.has(p.kind) ? 0.36 : 0.66));
-        const half = (pole ? (short && y > pole.height - 0.02 ? STUB : pole.half) : lamp ? S.lampRadius(lamp, y) : s.r) + OFF, R = half / Math.cos(Math.PI / n);
+        const y = p.y + e * (POINTED.has(p.kind) ? p.h * 0.25 : p.h * 0.3) + up, back = p.z - BACK, w = p.x ? 0.09 : Math.min(0.34, p.w * (POINTED.has(p.kind) ? 0.3 : 0.55));
+        const half = (pole ? (short && y > pole.height - 0.02 ? STUB : pole.half) : lamp ? S.lampRadius(lamp, y) : s.r) + (lamp && !FLUTED.has(lamp.look) ? 0.003 : OFF), R = half / Math.cos(Math.PI / n);
         const reach = n === 4 ? half / Math.max(Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))) : half; // the band's front along +z
         const ringAt = (i) => { const a = turn + ((i + 0.5) / n) * TAU; return [Math.sin(a) * R, Math.cos(a) * R]; };
         for (let i = 0; i < n; i++) { const [ax, az] = ringAt(i), [bx, bz] = ringAt(i + 1); o.quad('stainless', [ax, y - BAND / 2, az], [bx, y - BAND / 2, bz], [bx, y + BAND / 2, bz], [ax, y + BAND / 2, az]); }

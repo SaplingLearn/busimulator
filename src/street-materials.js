@@ -9,6 +9,7 @@ export const STREET_KINDS = [
   'plastic', 'soil', 'leaf', 'lid', 'tactile', 'dark',
   'weave', 'tread', 'pebble',
   'sheeting', // reflective sign sheeting: after dark it gives back a share of its own colour (src/streets.js)
+  'perforated', // a square sign tube: round holes every 25 mm along its middle (uv: across from the middle, up)
 ];
 
 // color  sRGB, flat (no photo, no lettering)
@@ -53,6 +54,7 @@ export const STREET_MATERIALS = {
   sign_blue: { color: 0x2a56a6, kind: 'sheeting', vary: 0.03 },
   sign_yellow: { color: 0xf0b81c, kind: 'sheeting', vary: 0.03 },
   sign_lime: { color: 0xc8e31f, kind: 'sheeting', vary: 0.03 },
+  sign_tube: { color: 0xa3a8aa, kind: 'perforated', vary: 0.05 },
   sign_back: { color: 0x8f9598, kind: 'metal', vary: 0.04 },
   // stone and earth
   granite: { color: 0xbcbdbb, kind: 'stone', vary: 0.09 },

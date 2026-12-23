@@ -1,6 +1,6 @@
 // The square perforated tube under the recorded signs: its holes, open top, anchor sleeve, the bolts through
 // the plates and the broken paving round the foot. The game draws the plain tube and the plates.
-// Sizes: docs/streets/poles_signs.md 1.3. Real holes are 11 mm every 25 mm; here fewer and larger, on front and back.
+// Sizes: docs/streets/poles_signs.md 1.3. The holes, 11 mm every 25 mm on all four faces, are drawn by the shader (kind 'perforated').
 import { SIGN_POST } from '../../../src/street-signs.js';
 
 export const id = 'sign_posts';
@@ -10,7 +10,7 @@ export const materials = {};
 
 export function claim() {} // it only adds to posts that already stand there
 
-const MOST = 110, TAU = Math.PI * 2, H = SIGN_POST.half, SLEEVE = H + 0.007, FRONT = 0.036; // FRONT: in front of a plate's face
+const MOST = 110, TAU = Math.PI * 2, H = SIGN_POST.half, SLEEVE = H + 0.007, FRONT = 0.0195; // FRONT: in front of a plate's face
 const POINTED = new Set(['walker', 'warning', 'yield']);
 const hex = (r) => Array.from({ length: 6 }, (_, i) => [r * Math.cos((i / 6) * TAU), r * Math.sin((i / 6) * TAU), 0]);
 const walled = (S, p, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => S.buildingPoly(p.x + a, p.z + b)); // the records put a few against or in a wall
@@ -38,12 +38,9 @@ export function build(S, out) {
         o.put([0, y, p.z + FRONT], null, () => o.poly('stainless', hex(0.0095)));
         o.quad('stainless', [0.009, y - 0.009, -H - 0.006], [-0.009, y - 0.009, -H - 0.006], [-0.009, y + 0.009, -H - 0.006], [0.009, y + 0.009, -H - 0.006]); left -= 6;
       }
-      // holes: as many as are left, front and back, from knee to over the head, not where a plate hides them
-      const n = Math.min(14, Math.floor(left / 4)), y0 = g + 0.3, y1 = 2.0, r = 0.0065;
-      for (let i = 0; i < n; i++) {
-        const y = y0 + ((y1 - y0) * i) / (n - 1);
-        for (const f of [1, -1]) { if (f > 0 && s.plates.some((p) => Math.abs(p.y - y) < p.h / 2 + 0.01)) continue; const z = f * (H + 0.0045); o.quad('gap_dark', [-r * f, y - r, z], [r * f, y - r, z], [r * f, y + r, z], [-r * f, y + r, z]); }
-      }
+      // the holed faces, just outside the game's plain tube
+      const F = H + 0.0012, uv = [[-F, top], [F, top], [F, s.top], [-F, s.top]];
+      for (let k = 0; k < 4; k++) o.put([0, 0, 0], [0, (k * Math.PI) / 2, 0], () => o.quad('sign_tube', [-F, top, F], [F, top, F], [F, s.top, F], [-F, s.top, F], uv));
     });
   }
 }

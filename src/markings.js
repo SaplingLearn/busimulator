@@ -55,7 +55,7 @@ export const MARKINGS_LOD = { paving: 600, line: 300, symbol: 150 };
 
 export const MARKING_COLORS = {
   white: 0xe8e8e4,          // sidewalks.json crosswalk stripe
-  yellow: 0xd6a83c,
+  yellow: 0xe8b434,
   green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
   seaGreen: 0x3f7d6c,       // the older bluish one
   blue: 0x2b62b8,           // accessible bays
@@ -187,7 +187,8 @@ export async function createMarkings(ctx) {
 
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
   // no two pieces of paint are the same age: from fresh to four years old, by place
-  const worn = (c, x, z) => { const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
+  // (green: one tone for a whole lane, its pieces join)
+  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
   const grey = L.color(0x9aa0ad);
   // (worked out in the bake: src/road-paint.js)
   // (what lies on a raised deck is drawn by src/streets/bridges.js, at its height)
@@ -206,7 +207,7 @@ export async function createMarkings(ctx) {
   // (on the road, or on a raised track: at the level of the ground under their middle)
   for (const [c, ...p] of low.fields) {
     let mx = 0, mz = 0; for (let i = 0; i < p.length; i += 2) { mx += (2 * p[i]) / p.length; mz += (2 * p[i + 1]) / p.length; }
-    const road = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (road ? Lr : L) : road ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1]), v = [];
+    const road = surface.isRoad(mx, mz), B = MARK_COLORS[c] === 'white' ? (road ? Lr : L) : road ? Pr : P, w = worn(col[MARK_COLORS[c]], p[0], p[1], /reen/.test(MARK_COLORS[c]) ? 40 : 0), v = [];
     for (let i = 0; i < p.length; i += 2) v.push(B.vert(p[i], B.y, p[i + 1], w));
     facing(B, v, p);
   }
@@ -360,10 +361,11 @@ export async function createMarkings(ctx) {
   }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
   material.name = 'markings';
+  const worn2 = wornPaint(THREE);
   const group = new THREE.Group();
   group.name = 'markings';
   const batches = [[parts, 'markings', -9.5], [roadParts, 'markings-road', -8.85]].map(([list, name, order]) => {
-    const batch = new ChunkedBatch(list, material, name);
+    const batch = new ChunkedBatch(list, name === 'markings-road' ? worn2 : material, name);
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);
@@ -387,6 +389,36 @@ export async function createMarkings(ctx) {
       return `markings: ${n}/${all} chunks, ${(tris / 1000).toFixed(1)}k of ${(triangles / 1000).toFixed(1)}k tris, built in ${buildMs.toFixed(0)} ms`;
     },
   };
+}
+
+/**
+ * The road's paint: close up it has lost chips, more of them in some places than in others, and the asphalt
+ * shows through; from afar the same places are only duller. Told from the paving in the batch by its colour.
+ */
+function wornPaint(THREE) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
+  m.name = 'markings-road';
+  const road = new THREE.Color(PALETTE.road);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vPaint;
+float paintHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float paintNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(paintHash(i), paintHash(i + vec2(1.0, 0.0)), f.x), mix(paintHash(i + vec2(0.0, 1.0)), paintHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 c = diffuseColor.rgb;
+  bool paint = min(c.r, min(c.g, c.b)) > 0.4 || (c.g > 0.3 && c.b < 0.25 * c.r + 0.03) || c.g > 1.5 * c.r;
+  if (paint) {
+    float w = length(fwidth(vPaint)), place = smoothstep(0.42, 0.85, paintNoise(vPaint * 0.9) * 0.6 + paintNoise(vPaint * 3.1 + 7.0) * 0.4);
+    float close = 1.0 - smoothstep(0.006, 0.03, w), chip = paintNoise(vPaint * 34.0) * 0.6 + paintNoise(vPaint * 83.0) * 0.4;
+    if (chip < mix(0.17, 0.4, place) * close) discard;
+    diffuseColor.rgb = mix(c, vec3(${road.r.toFixed(4)}, ${road.g.toFixed(4)}, ${road.b.toFixed(4)}), place * mix(0.3, 0.12, close)) * (0.96 + 0.08 * paintNoise(vPaint * 140.0) * close);
+  }
+}`);
+  };
+  m.customProgramCacheKey = () => 'markings-worn';
+  return m;
 }
 
 // ---- geometry helpers ------------------------------------------------------------------------

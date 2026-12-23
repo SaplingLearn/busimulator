@@ -92,6 +92,20 @@ export const GREEN = [
   ['S', 1816, 1824], ['S', 1843, 1853], ['S', 1898, 1914], ['N', 1900, 1913], ['S', 1990, 2004], ['N', 2028, 2078],
   ['S', 2074, 2090], ['N', 2134, 2140],
 ];
+/** Green on the painted bike lanes of other streets: 1 for 12.2 m at each side of a junction (city sheet A710),
+ *  2 all along (south.md, baystate.md 1; how far it goes on Mountfort is an ESTIMATE). */
+export const STREET_GREEN = { 'Beacon Street': 1, 'Mountfort Street': 1, 'Bay State Road': 1, 'Carlton Street': 2 };
+/** Junctions the bike lanes cross as green blocks between dotted white edges, with a box for riders who turn left
+ *  in two steps (markings_covers.md 1c, south.md): [lng, lat], within 45 m. */
+export const GREEN_CROSSINGS = [[-71.1052, 42.3466]];
+/** The same boxes on the avenue (west.md 7.6): [side, s, m from the tracks]. */
+export const TURN_BOXES = [['S', 1445, 14.9], ['N', 1683.5, 15.4]];
+/** Yellow bars between the left edge line and the reservation (west.md 2.3, 2.4): [side, s0, s1]. */
+export const RESERVATION_HATCH = [['N', 1462, 1530], ['N', 1770, 1840]];
+/** Streets with painted places for parked cars (baystate.md 1, 5; markings_covers.md 1a). */
+export const STALL_STREETS = ['Bay State Road', 'Silber Way', 'Deerfield Street', 'Granby Street', 'Raleigh Street', 'Beacon Street'];
+/** A corner nobody parks at, hatched white (baystate.md 3, Raleigh): [lng, lat] of its middle. */
+export const CORNER_HATCH = [[-71.095064, 42.349892]];
 /** The bicycle box before the brick crossing: [side, s of the crossing]. */
 export const BIKE_BOX = ['N', 671];
 
@@ -101,7 +115,11 @@ export const ACCESSIBLE_BAYS = [['N', 1414], ['N', 1778], ['N', 2011], ['S', 118
 /** Shared lane marks (map: these streets, their whole length where there is no bike lane). */
 export const SHARED_LANE_STREETS = ['Bay State Road', 'Babcock Street', 'Beacon Street', 'Naples Road', 'Saint Paul Street', 'Ipswich Street', 'Carlton Street'];
 /** Small two-way streets that have a double yellow centre line (plans and photos). */
-export const CENTRE_LINE_STREETS = ['Amory Street', 'Saint Paul Street', 'Buick Street', 'Pleasant Street', 'Harry Agganis Way', 'Babcock Street', 'Raleigh Street'];
+export const CENTRE_LINE_STREETS = ['Amory Street', 'Saint Paul Street', 'Buick Street', 'Pleasant Street', 'Harry Agganis Way', 'Babcock Street', 'Raleigh Street', 'Hinsdale Mall'];
+/** Nobody parks here (south.md 1, service.md). */
+export const NO_PARKING_STREETS = ['Hinsdale Mall', 'Cummington Mall'];
+/** A yellow hatched strip along one kerb (south.md: Cummington, the whole south kerb: ESTIMATE). */
+export const KERB_HATCH = [{ name: 'Cummington Mall', side: 'S', width: 2 }];
 
 // Junctions, world metres [x, z] (city signal list, plates and photos; baystate.md 11, south.md 12, poles_signs.md 3).
 /** No signal here, whatever the street classes suggest. */

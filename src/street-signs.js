@@ -57,12 +57,13 @@ export function signFace(S, kind, y, w, h) {
   }
 }
 const SIGN_HIGH = ['street-name', 'stop', 'all-way', 'no-entry', 'yield', 'one-way-left', 'one-way-right'];
-const SIGN_SHINE = -0.3;   // glow < 0: reflective sheet, after dark it shows this share of its own colour
+const LAYER = 0.002;        // m between the painted pieces of a plate: thin from the side, and still apart at 65 m
+const SIGN_SHINE = -0.42;   // glow < 0: reflective sheet, after dark it shows this share of its own colour
 const SIGN_FAR = new Set(['stop', 'no-entry', 'yield', 'walker', 'warning', 'pay-here', 'street-name', 'guide', 'route', 'no-turn', 'one-way-left', 'one-way-right']);
 
 /**
  * Where each plate of a post hangs, top to bottom: { plates: [{ kind, w, h, y, z }], top }. y: the plate's
- * middle; z: its face in front of the post's centre (+z is the way the plates look); top: the post's end.
+ * middle; x: how far that is beside the post (street names only); z: its face in front of the post's centre (+z is the way the plates look); top: the post's end.
  */
 export function signLayout(plates, strapped) {
   const order = plates.map((p, i) => ({ ...p, i, k: (SIGN_HIGH.indexOf(p.kind) + 1 || 99) })).sort((a, b) => a.k - b.k || b.w - a.w || a.i - b.i);
@@ -73,7 +74,11 @@ export function signLayout(plates, strapped) {
   let y = SIGN_POST.low + high.reduce((s, p) => s + tall(p) + SIGN_POST.gap, 0);
   y = Math.max(y, high.length ? 2.75 : 1.3);
   const top = y + 0.04;
-  for (const p of high) { out.push({ kind: p.kind, w: p.w, h: p.h, y: y - tall(p) / 2, z }); y -= tall(p) + SIGN_POST.gap; }
+  for (const p of high) {
+    const o = { kind: p.kind, w: p.w, h: p.h, y: y - tall(p) / 2, z }; y -= tall(p) + SIGN_POST.gap;
+    if (strapped && p.kind === 'street-name' && p.w > 0.5) o.x = (p.i % 2 ? -1 : 1) * (p.w / 2 - 0.05); // held by one end, the blade stands out from the pole
+    out.push(o);
+  }
   if (low.length) out.push({ kind: low[0].kind, w: low[0].w, h: low[0].h, y: 1.15, z });
   return { plates: out, top };
 }
@@ -81,10 +86,10 @@ export function signLayout(plates, strapped) {
 export function signpostParts(plates, strapped) {
   const S = SIGN_COLORS, near = [], far = [], L = signLayout(plates, strapped);
   for (const p of L.plates) {
-    const f = signFace(S, p.kind, p.y, p.w, p.h), outline = f[0][0];
-    f.forEach(([pts, c], k) => near.push([flatPoly(pts, p.z + k * 0.004), c, SIGN_SHINE]));
-    near.push([flatPoly(outline, p.z - 0.003, true), S.back]);
-    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, p.z), c, SIGN_SHINE], [flatPoly(outline, p.z - 0.003, true), S.back]); }
+    const f = signFace(S, p.kind, p.y, p.w, p.h).map(([pts, c]) => [p.x ? pts.map(([x, y]) => [x + p.x, y]) : pts, c]), outline = f[0][0];
+    f.forEach(([pts, c], k) => near.push([flatPoly(pts, p.z + k * LAYER), c, SIGN_SHINE]));
+    near.push([flatPoly(outline, p.z - 0.001, true), S.back]);
+    if (p.w > 0.5 || SIGN_FAR.has(p.kind)) { const c = f[f.length > 1 && ['stop', 'street-name', 'guide', 'no-entry'].includes(p.kind) ? 1 : 0][1]; far.push([flatPoly(outline, p.z), c, SIGN_SHINE], [flatPoly(outline, p.z - 0.001, true), S.back]); }
   }
   if (!strapped) near.unshift([new THREE.CylinderGeometry(SIGN_POST.half * Math.SQRT2, SIGN_POST.half * Math.SQRT2, L.top, 4, 1, true).rotateY(Math.PI / 4).translate(0, L.top / 2, 0), S.galv]);
   return [near, far.length ? far : null];

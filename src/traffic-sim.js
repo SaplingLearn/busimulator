@@ -1250,8 +1250,9 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       D += L.length;
     }
     // bus stops
-    if (type[i] >= BUS && route[i] >= 0 && rstop[i] < routes[route[i]].stops.length) {
-      const st = routes[route[i]].stops[rstop[i]];
+    // (also with a change of lane still ahead, when the route is out of the path for a moment)
+    if (type[i] >= BUS && busRoute[i] >= 0 && rstop[i] >= 0 && rstop[i] < routes[busRoute[i]].stops.length) {
+      const st = routes[busRoute[i]].stops[rstop[i]];
       let Db = -s[i], found = false;
       for (let k = 0; k < plen[i]; k++) { if (path[o + k] === st.lane) { Db += st.s; found = true; break; } Db += lanes[path[o + k]].length; }
       if (found) {
@@ -1305,18 +1306,22 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     const obstacle = LJ >= 0 && LG < 45 && (dpark[LJ] > 0 || (type[LJ] >= BUS && dwell[LJ] > 0) || (stuckT[LJ] > 20 && reason[LJ] === R_.dwell));
     if (toStop < (obstacle ? 14 : LC.endClear) + Math.max(v[i], 6) * LC.duration) return; // finish the move well before the junction
     const slow = !obstacle && LJ >= 0 && LG < 25 && LV < 2 && L1.speed * drv[i] > 6 && toStop > 70 && reason[i] === R_.lead;
-    const keepRight = !obstacle && !slow && type[i] >= BUS && rightOf[l] >= 0;
+    // a bus: over to the lane its route goes on in; off its route, back towards the kerb
+    let want = -1;
+    if (type[i] >= BUS && busRoute[i] >= 0) { const r = routes[busRoute[i]], ix = r.idx.get(l), n2 = ix == null ? -1 : r.lanes[ix + 1] ?? -1; if (ix == null) want = rightOf[l]; else if (n2 >= 0 && (n2 === leftOf[l] || n2 === rightOf[l])) want = n2; }
+    else if (type[i] >= BUS) want = rightOf[l];
+    const keepRight = !obstacle && !slow && want >= 0;
     if (!obstacle && !slow && !keepRight) return;
     lcCool[i] = 0.4 + (serial[i] % 5) * 0.05; // look again in a moment, not every step
     for (let side = 0; side < 2; side++) {
-      const l2 = keepRight ? (side ? -1 : rightOf[l]) : (side ? rightOf[l] : leftOf[l]);
+      const l2 = keepRight ? (side ? -1 : want) : (side ? rightOf[l] : leftOf[l]);
       if (l2 < 0 || lanes[l2].layer !== L1.layer || lcInto[l2] === stepN || lcInto[l] === stepN) continue;
       const ratio = lanes[l2].length / L1.length, sT = s[i] * ratio;
       if (sT < len[i] + 0.5) continue;
       leaderIn(l2, sT);
       if (LJ2 >= 0 && LG2 < 45 && (dpark[LJ2] > 0 || (type[LJ2] >= BUS && dwell[LJ2] > 0))) continue; // no better there
       if (slow && LG2 < LG + LC.queueGain) continue;
-      if (keepRight && LG2 < 30) continue;
+      if (keepRight && LG2 < 12) continue;
       if (!roomIn(i, l2, sT)) continue;
       // go: the vehicle belongs to the new lane now and slides across over LC.duration
       net.sampleLane(L1, s[i], tmp); net.sampleLane(lanes[l2], sT, tmp2);
@@ -1324,7 +1329,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       lat0[i] = latOff[i] = (tmp.x - tmp2.x) * rx + (tmp.z - tmp2.z) * rz;
       lcT[i] = 0; latVel[i] = 0; gLane[i] = l; lcOn[i] = 1; gRatio[i] = 1 / ratio;
       lane[i] = l2; s[i] = sT; path[i * P] = l2; plen[i] = 1;
-      if (route[i] >= 0) route[i] = -1; // re-joined in extendPath where the route continues
+      if (busRoute[i] >= 0) { const ix = routes[busRoute[i]].idx.get(l2); if (ix != null) { route[i] = busRoute[i]; rpos[i] = ix; } else route[i] = -1; } // (else re-joined in extendPath where the route continues)
       extendPath(i);
       commit[i] = -1; goLane[i] = -1; waitLane[i] = -1; lcCool[i] = LC.cooldown + LC.duration;
       lcInto[l2] = stepN; lcInto[l] = stepN; // one change per lane per step (the lists are rebuilt next step)

@@ -84,9 +84,9 @@ const FACES = {
     const e = bordered(o, p.w, p.h, 'sign_white', 'sign_black');
     if (p.w / p.h > 1.9) return bar(o, 'sign_black', 0, 0, p.w * 0.6, p.h * 0.16, Z[3]);
     const H = p.h * 0.6, y = p.h / 2 - e - H / 2 + 0.002;
-    bar(o, 'sign_black', 0, y, p.w - 2 * e + 0.002, H, 0.027);
+    bar(o, 'sign_black', 0, y, p.w - 2 * e + 0.002, H, Z[2]);
     const k = Math.min(p.w * 0.72, H * 1.5);
-    o.put([0, y + 0.025 * k, 0], null, () => bicycle(o, k, 0.0285, Z[4]));
+    o.put([0, y + 0.025 * k, 0], null, () => bicycle(o, k, Z[3], Z[4]));
   },
   route(o, p, rand, post) {
     if (p.w / p.h < 1.45) { // a blank shield on black
