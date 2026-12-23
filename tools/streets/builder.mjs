@@ -236,7 +236,7 @@ export function encode(B, solids = [], keep = null, extra = {}) {
     body.push(bytes);
   };
   add('cellX', 2, 1); add('cellZ', 2, 1); add('cellRuns', 2, 0); add('cellBox', 2, 1);
-  add('runMat', 1, 0); add('runTurn', 3, 0); add('runTone', 1, 0); add('runQuads', 3, 0); add('runX', 2, 0); add('runY', 3, 1); add('runZ', 2, 0);
+  add('runMat', B.materials.length > 256 ? 2 : 1, 0); add('runTurn', 3, 0); add('runTone', 1, 0); add('runQuads', 3, 0); add('runX', 2, 0); add('runY', 3, 1); add('runZ', 2, 0);
   add('shapeV', 2, 1); add('shapeN', 1, 1); add('quadShape', 3, 0); add('quadX', 2, 1); add('quadY', 2, 1); add('quadZ', 2, 1); add('uv', 2, 0);
   const head = {
     version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids, replaces: B.replaces ?? [], ...extra,

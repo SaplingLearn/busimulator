@@ -67,11 +67,20 @@ console.log('\n2. stops and platforms');
   check(L.fences.every(([a, b]) => !L.gaps.some((g) => g.s0 < b - 1e-6 && g.s1 > a + 1e-6)), 'the reservation fence opens at every crossing');
   check(L.barriers.every((r) => !L.gaps.some((g) => g.s0 < r.s1 - 1e-6 && g.s1 > r.s0 + 1e-6) && !L.stops.some((st) => st.s0 < r.s1 - 1e-6 && st.s1 > r.s0 + 1e-6)), 'every barrier run opens at crossings and stops at platforms');
   check(L.stops.length === 6 && L.stops[5].id === 'packards' && L.stops[5].s0 > L.fenceEnd, "Packard's Corner is the sixth stop, west of the chain link", `s ${f1(L.stops[5].s0)}..${f1(L.stops[5].s1)}, chain link ends ${f1(L.fenceEnd)}`);
-  const chain = L.barriers.filter((r) => r.kind === 'chain'), jersey = L.barriers.filter((r) => r.kind === 'jersey');
-  check(chain.every((r) => r.s1 <= L.fenceEnd + 1e-6) && chain.filter((r) => r.side === 1).length === chain.filter((r) => r.side === -1).length, 'chain link both sides from the cut to the crossover', `${chain.length} runs`);
-  check(jersey.length > 0 && jersey.every((r) => r.side === -1 && r.s0 >= L.fenceEnd - 1e-6), "Packard's Corner: jersey barrier on the inbound side only", `${jersey.length} runs, ${f1(jersey.reduce((a, r) => a + r.s1 - r.s0, 0))} m`);
+  // the edge of the reservation changes five times (docs/streets/central.md section 3, west.md section 1)
+  const fence = L.barriers.filter((r) => r.kind === 'fence'), jersey = L.barriers.filter((r) => r.kind === 'jersey'), at = (id) => L.stops.find((st) => st.id === id);
+  const styles = (from, to, side) => [...new Set(L.edges.filter((e) => e.s0 >= from && e.s1 <= to && e.side === side && e.s1 - e.s0 > 12).map((e) => e.style ?? 'open'))].join();
+  const bridge = L.middle.find((m) => m.style === 'tall')?.s0 ?? 0;
+  check(styles(at('blandford').s1, at('bu-east').s0, 1) === 'rust' && styles(at('bu-east').s1, at('bu-central').s0, -1) === 'picket' && styles(at('bu-central').s1, at('bu-central').s1 + 140, 1) === 'greypicket' && styles(at('bu-central').s1 + 140, bridge, -1) === 'black' && styles(at('bu-central').s1 + 140, bridge, 1) === 'open' && styles(bridge, L.fenceEnd, 1) === 'open',
+    'five kinds of edge, east to west: rust, picket, grey picket, black on the south only, open', `${fence.length} fenced runs`);
+  check(fence.every((r) => r.s1 <= L.fenceEnd + 1e-6 && r.s1 - r.s0 > 1), 'no fence west of the crossover, none on the little islands between two crossings');
+  const tall = L.middle.filter((m) => m.style === 'tall').reduce((a, m) => a + m.s1 - m.s0, 0);
+  check(tall > 700 && L.middle.every((m) => !L.gaps.some((g) => g.s0 < m.s1 - 1e-6 && g.s1 > m.s0 + 1e-6)), 'a fence between the tracks west of the bridge, at Blandford Street and BU Central, open at every crossing', `${f1(tall)} m tall, ${L.middle.length} runs`);
+  check(jersey.length > 0 && jersey.every((r) => r.s0 >= L.fenceEnd - 1e-6) && jersey.some((r) => r.side === 1) && jersey.some((r) => r.side === -1) && !jersey.some((r) => r.side === 1 && r.s0 > L.gaps.find((g) => g.s0 > L.fenceEnd).s0), "Packard's Corner: jersey barriers on both sides up to the junction, inbound only beyond it", `${jersey.length} runs, ${f1(jersey.reduce((a, r) => a + r.s1 - r.s0, 0))} m`);
+  const clear = Math.min(...L.middle.flatMap((m) => { const o = []; for (let s = m.s0; s <= m.s1; s += 2) o.push(L.at(s, {}).h); return o; }));
+  check(clear > 2.65 / 2 + 0.08, 'the fence between the tracks is clear of the trains', `${(clear - 2.65 / 2).toFixed(2)} m at the least`);
   const lenOk = L.stops.every((st) => { const want = STOP_DESIGN[st.id].length; return st.s1 - st.s0 <= want + 1e-6 && (st.id === 'blandford' || st.id === 'packards' || Math.abs(st.s1 - st.s0 - want) < 1e-6); });
-  check(lenOk, 'platform lengths per stop (Amory and Babcock 68.6 m)', L.stops.map((st) => `${st.id} ${f1(st.s1 - st.s0)}`).join(', '));
+  check(lenOk, 'platform lengths per stop (BU East 79.5, BU Central 74.1, Amory and Babcock 68.6 m)', L.stops.map((st) => `${st.id} ${f1(st.s1 - st.s0)}`).join(', '));
   const hi = L.stops.filter((st) => Math.abs(st.height - (DIMS.railTop + 0.2)) < 1e-9).map((st) => st.id), low = L.stops.filter((st) => st.height <= DIMS.railTop).map((st) => st.id);
   check(hi.join() === 'bu-east,bu-central,amory,babcock' && low.join() === 'blandford,packards', 'platform heights: top of rail + 8 in, Blandford and Packard\'s low', `raised ${hi.join(' ')}; low ${low.join(' ')}`);
   const count = (id, kind, side) => L.stops.find((x) => x.id === id).shelters.filter((sh) => sh.kind === kind && sh.side === side).length;
@@ -197,7 +206,10 @@ console.log('\n5. collision');
     const [ax, az] = pt(s, r.side * (H + DIMS.fenceOffset + 2)), [bx, bz] = pt(s, r.side * (H - 0.5));
     if (col.move(ax, az, bx, bz, R).hit) runsClosed++; else if (leaks.length < 6) leaks.push(`${r.kind} ${f1(r.s0)}..${f1(r.s1)} side ${r.side}`);
   }
-  check(runsTried > 30 && runsClosed === runsTried, 'every fenced or barriered run stops the player', `${runsClosed}/${runsTried} ${leaks.join('; ')}`);
+  check(runsTried >= 10 && runsClosed === runsTried, 'every fenced or barriered run stops the player', `${runsClosed}/${runsTried} ${leaks.join('; ')}`);
+  let midTried = 0, midClosed = 0;
+  for (const m of L.middle) { midTried++; const s = (m.s0 + m.s1) / 2, [ax, az] = pt(s, 1), [bx, bz] = pt(s, -1); if (col.move(ax, az, bx, bz, R).hit) midClosed++; }
+  check(midClosed === midTried, 'the fence between the tracks stops the player', `${midClosed}/${midTried}`);
   const [sx, sz] = toWorld(...SPAWN_LNGLAT);
   check(col.isFree(sx, sz, R), 'the spawn is still free');
 }
@@ -214,6 +226,26 @@ console.log('\n6. ground.js');
     const ref = buildGround(otherOnly, null);
     check(ref.stats.triangles === without.stats.triangles, 'and draws every other rail line exactly as before');
   }
+}
+
+console.log('\n7. bus stops');
+{
+  const { buildRoadnet } = await import('../src/roadnet.js'), { createSurface } = await import('../src/surface.js');
+  const { applyStreetRecords, RECORDS_PATH } = await import('../src/street-records.js'), { busStopPlaces, BUS_SHELTER } = await import('../src/bus-stops.js');
+  const net = buildRoadnet(readJson('public/data/roadnet.json')), g = applyStreetRecords(ground, readJson(`public/${RECORDS_PATH}`));
+  const col = buildCollision({ models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), river: readJson('public/data/river.json') });
+  col.setBounds(ground.bounds);
+  col.addWalls(L.walls, 'transit');
+  const surface = createSurface({ ground: g, layout: L, net, collision: col }), places = busStopPlaces({ net, ground: g, surface, collision: col });
+  const served = net.places.filter((p) => p.kind === 'bus-stop'), lost = served.filter((p) => !places.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 7));
+  check(lost.length === 0, 'a post beside the front door at every stop the buses serve', `${served.length} stops, ${places.length} posts ${lost.map((p) => `${f1(p.x)},${f1(p.z)}`).join(' ')}`);
+  check(places.every((p) => surface.surfaceY(p.x, p.z) > -0.1), 'every post stands on the sidewalk');
+  const shelters = places.filter((p) => p.shelter), tracks = net.bikeways.filter((b) => b.kind === 'track');
+  const bad = shelters.filter(({ shelter: s }) => [-1, 0, 1].some((u) => [-1, 0, 1].some((v) => {
+    const a = (u * BUS_SHELTER.L) / 2, b = (v * BUS_SHELTER.D) / 2, x = s.x + Math.cos(s.h) * a + Math.sin(s.h) * b, z = s.z - Math.sin(s.h) * a + Math.cos(s.h) * b;
+    return surface.surfaceY(x, z) < -0.01 || tracks.some((t) => { for (let i = 0; i < t.pts.length; i += 2) if (Math.hypot(t.pts[i] - x, t.pts[i + 1] - z) < 0.8) return true; return false; });
+  })));
+  check(shelters.length >= 12 && bad.length === 0, 'the shelters stand clear of the road and of the cycle tracks', `${shelters.length} shelters`);
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');
