@@ -177,13 +177,18 @@ def _sash(c, w, s, r, d, e, up=0.0):
 
 
 def _arched(c, w, s, r, d, e, up=0.0, trim=None, key=True):
-    """A window of the arched band: the fan and its ring are painted over the square light, 27 of 128
-    columns to each side and 12.7 of 64 rows high; frame, ring, keystone and glazing bars stand on them."""
+    """A window of the arched band: casing and sashes in its square light, the fan and the ring over them."""
+    K.casing(c, w, r, d["sash"], sides="rl", effort=e)
+    K.hung(c, w, r, d["sash"], None, up=up, effort=e)
+    _fan(c, w, s, r, d, e, trim, key)
+
+
+def _fan(c, w, s, r, d, e, trim=None, key=True):
+    """What stands over the square light of the arched band: the fan and its ring are painted there, 27 of 128
+    columns to each side and 12.7 of 64 rows high; transom bar, frame, glazing bars, ring and keystone stand on them."""
     row, col = (s.y1 - s.y0) / 64, r.w / 54
     hw, y, rise = 27 * col, s.y1 - 22 * row, 12.7 * row
     sash, trim = d["sash"], trim or d["trim"]
-    K.casing(c, w, r, sash, sides="rl", effort=e)
-    K.hung(c, w, r, sash, None, up=up, effort=e)
     w.box(c, sash, r.u0, r.u1, r.y1 - .01, y + .3 * row, 0, .045, "fb" if e else "f")           # the transom bar at the springing
     if e:
         p = K.arch_points("elliptic", r.u - hw, r.u + hw, y, rise, 10 if e == 2 else 8)
@@ -281,7 +286,8 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
     room = min(r.u, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
     ears = max(.03, min(.1, room))
     if french:
-        _far(c, far, s, r, d, d["head"])
+        if s.band != G.B_HARIRI:                                   # (its painted arch stays, under the fan)
+            _far(c, far, s, r, d, d["head"])
         return _french(c, w, s, r, d, french, e, ears)
     if s.band == G.B_HARIRI:
         _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick(), key=front or role == "side")
@@ -318,7 +324,7 @@ def _french(c, w, s, r, d, y, e, ears):
     op, sash = r.opening, d["sash"]
     _hide_sill(c, s, r, 0, d)
     tall = K.Rect(r.u0, r.u1, y + .06 + min(r.fy, K.SASH), r.y1, r.fx, r.fy, r.band, r.bay, r.lites, r.storey)
-    K.casing(c, w, tall, sash, effort=e)
+    K.casing(c, w, tall, sash, sides="rl" if s.band == G.B_HARIRI else "rtl", effort=e)
     w.rect(c, sash, op.u0, op.u1, y, op.y0 + .05, .012)
     K.casement(c, w, r, sash, effort=max(1, e))
     for a, b in ((op.u0 + .05, r.u - .03), (r.u + .03, op.u1 - .05)):
@@ -327,6 +333,8 @@ def _french(c, w, s, r, d, y, e, ears):
             K.panel(c, w, q, sash, .03, .04, fielded=True, o=.012, effort=1)
     K.lever(c, w, r.u + .035, op.y0 + .12, .03, "kit_brass", effort=0)
     w.box(c, d["trim"], op.u0 - .05, op.u1 + .05, y, y + .06, 0, .09)
+    if s.band == G.B_HARIRI:
+        return _fan(c, w, s, r, d, e)
     _head(c, w, s, _bare(r) if "head" in d["masked"] else r, d, d["head"], e, ears)
 
 

@@ -18079,7 +18079,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         if rs and not own and 1 <= k <= 2 and rs["head"] != "flat":
             rows_heads(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, rs["head"])
         if rs and rs["shutters"] and k >= 1:
-            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, rs["shutters"])
+            # none at the window behind a balcony: its rail would cross them
+            rail = {hs["door"] for hs in houses} if rs["balcony"] and k == 2 and len(ys) > 3 and not shop else ()
+            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, [i for i in bays if i not in rail], rs["shutters"])
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=course == "thin")
         if course and sy and k > 0:
             row_ledge(det, tm, a, b, nrm, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
