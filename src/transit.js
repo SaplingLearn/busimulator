@@ -1914,6 +1914,7 @@ export function buildTransit(groundData) {
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';
+    glassMesh.renderOrder = 7; // after the lamps' pools of light (6), or these would wash out the pickets in front of them
     glassMesh.matrixAutoUpdate = false;
     group.add(staticMesh, glassMesh, stations.lampBatch(lit.map((B) => B.geometry())));
     stats.triangles.static = S.triangles + Ssh.triangles + Sd.triangles + Sp.triangles; stats.triangles.glass = G.triangles;
