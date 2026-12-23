@@ -1,10 +1,10 @@
 {
   "area": "cas_hayden",
-  "scored_by": "a separate review, from pictures; the three marks it gave 1 (the College's windows, the sides of Hayden and of Stone Science) were scored again by the fixing pass, not by a second reviewer, from pictures at 2 to 14 m after the change",
+  "scored_by": "a separate reviewer who built none of it, from about 65 pictures of the final build at 1.2 to 57 m, by day and at 21:00",
   "points": ["windows", "entrances", "wall", "top", "services", "sides_rear_roof", "itself", "night"],
   "buildings": {
     "way/1007090939": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "arches in cut stones with radial joints, clear glass in the arcade heads; first-floor windows on the avenue and the plaza stand 15 cm back in real holes, those above and at the rear are flush panes in a surround; the coping that floats beside the plaza corner belongs to way/1007090938"},
-    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "ground-storey windows down to eye level in the steel of the tall ones, after the published street photograph; both sidelights of the east door clear by day and at 21:00; the auditorium's walls behind are blind as in the published plan, their piers and base course carried round every corner; the ground-floor windows at the rear are flush panes in a surround"},
-    "way/1007090941": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "services, all generic: card reader, lanterns, tap and grille on the front; inlet with its bell, grilles and floodlights on the flank; rain pipes at the back; meter and cabinet in the yard; ground-floor windows on the street and the flank set back, those on the alley, the yard and in the passage behind Hayden flush, with frames, sills, pier feet and base moulding"}
+    "way/1007090940": {"scores": [1, 2, 2, 2, 2, 1, 2, 2], "note": "ground-storey windows down to eye level in the steel of the tall ones, after the published street photograph; both sidelights of the east door clear by day and at 21:00; the auditorium's walls behind are blind as in the published plan, their piers and base course carried round every corner; the ground-floor windows at the rear are flush panes in a surround"},
+    "way/1007090941": {"scores": [1, 2, 2, 2, 2, 2, 2, 2], "note": "services, all generic: card reader, lanterns, tap and grille on the front; inlet with its bell, grilles and floodlights on the flank; rain pipes at the back; meter and cabinet in the yard; ground-floor windows on the street and the flank set back, those on the alley, the yard and in the passage behind Hayden flush, with frames, sills, pier feet and base moulding"}
   }
 }
