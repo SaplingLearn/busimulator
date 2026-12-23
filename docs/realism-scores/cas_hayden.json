@@ -3,8 +3,8 @@
   "scored_by": "the fixing pass after a separate review, from pictures at 2 to 56 m, front, rear and above, by day and at 21:00",
   "points": ["windows", "entrances", "wall", "top", "services", "sides_rear_roof", "itself", "night"],
   "buildings": {
-    "way/1007090939": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "first-floor street windows are flush panes in a surround, their depth is drawn; the coping that floats beside the plaza corner belongs to way/1007090938"},
-    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "the auditorium's walls behind are blind as in the published plan"},
-    "way/1007090941": {"scores": [2, 2, 2, 2, 1, 2, 2, 2], "note": "services: a card reader and lanterns on the front, two grilles and an inlet on the flank"}
+    "way/1007090939": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "arches in cut stones with radial joints, clear glass in the arcade heads; first-floor street windows are flush panes in a surround, their depth is drawn; the coping that floats beside the plaza corner belongs to way/1007090938"},
+    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "ground-storey windows down to eye level in the steel of the tall ones, after the published street photograph; both sidelights of the east door clear by day and at 21:00; the auditorium's walls behind are blind as in the published plan"},
+    "way/1007090941": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "services, all generic: card reader, lanterns, tap and grille on the front; inlet with its bell, grilles and floodlights on the flank; rain pipes at the back; meter and cabinet in the yard"}
   }
 }

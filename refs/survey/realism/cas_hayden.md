@@ -1,6 +1,7 @@
 > Survey notes for the building detail pass, area `cas_hayden`, written 22 December 2026 from public sources, the map and the
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.
+> **Hayden's front: section 8 replaces what the sections before it say** (7 even bays, a recess, 4 bays, one doorway).
 
 # Dossier: cas_hayden (the limestone range, 675 to 725 Comm Ave)
 
@@ -289,3 +290,20 @@ greys out the glass, reads as fog from 3 m, and stops dead at the Hayden seam, w
 - SAH Archipedia MA-01-WB13 refused automated access; only what the survey already quotes from it is used.
 - Door positions: OpenStreetMap footways as baked in `public/data/ground.json`. No image was copied and nothing was
   measured from satellite or 3D views.
+
+## 8. Hayden's front after the published street photograph (added 23 December 2026)
+
+Source: https://www.bu.edu/tsai/files/2025/08/banner-front-BUbus.jpg (opened and looked at; no copy is kept in the
+repository). A bus hides the ground up to about the doors' heads, trees hide the west half. LOOK, from west to east:
+
+- Three pointed doorways side by side, bronze-coloured lattice in their heads, each in a flat ring of voussoirs with a
+  line round it, between and beside slender buttresses with stepped caps that reach half way up the first tall windows.
+- A tall window bay over each doorway, and two more to the right: blue-green steel windows in three lights (narrow,
+  wide, narrow) with thin glazing bars, a ventilator in the head of some, pale green lattice panels between the storeys.
+- A plain ground storey under a string course. Its windows have the same blue-green steel in three lights, a row of
+  small panes at the top; the one left of the doors is at least 2.3 m high and has a second transom low down.
+- A plain stretch with a narrow, a wide and a narrow column of windows, then a wing of six tall arched bays.
+
+ESTIMATE in the model: the west half as a mirror of the east, every width off the doors' axis, the sill of the
+ground-storey windows (1.45 m), the attic, the back. In the photograph a long flight of steps leads up to the doors;
+the game's ground is flat, so there are two risers.

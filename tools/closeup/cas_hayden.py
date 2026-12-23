@@ -115,6 +115,30 @@ def _base(mesh, m, runs, h=.9, d=.14):
             K.sweep(m, line, [(d, h - .1), (d + .025, h - .08), (d + .025, h - .045), (d - .03, h + .012), (0, h + .03)], TRIM)
 
 
+def _turns(edges, e, least):
+    """The wall after e, if e's last pier goes round the corner on to it, as cas_walls() builds it: both
+    have piers (walls of `least` metres and more) and the outline turns outward. Else None."""
+    n = next((x for x in edges if x["ri"] == e["ri"] and x["a"] == e["b"]), None)
+    if n and not (n["party"] or n["shared"]) and n["L"] >= max(2.01, least) and e["eu"][0] * n["eu"][1] - e["eu"][1] * n["eu"][0] > .5:
+        return n
+    return None
+
+
+def _feet(m, edges, e, w, piers, d, half, profile, least):
+    """A moulded foot round each of the wall's piers, given as (from, to) and d deep; the one at a corner
+    follows its pier round to the next wall, where the pier is `half` wide and is left out in its turn."""
+    after = _turns(edges, e, least)
+    before = any(_turns(edges, x, least) is e for x in edges)
+    for k, (u0, u1) in enumerate(piers):
+        if k == 0 and before:
+            continue
+        line = w.returns(u0, u1, d)
+        if k == len(piers) - 1 and after:
+            n = _wall(after)
+            line = [w.at(u0), w.at(u0, d), w.at(w.L + d, d), n.at(half, d), n.at(half)]
+        K.sweep(m, line, profile, TRIM, ends=False)
+
+
 def _pointed(c, half, y0, spr, rise, n):
     """The outline of a pointed opening, counter-clockwise from its left foot."""
     return [(c - half, y0), (c + half, y0)] + K.arch_points("pointed", c - half, c + half, spr, rise, n)
@@ -465,7 +489,7 @@ def _cas_services(m, edges, bays):
 
 # ---- Charles Hayden Memorial ---------------------------------------------------------------------
 
-# The front, metres along it from its west end, after a photograph from the avenue: a plain stone ground
+# The front, metres along it from its west end, after the published street photograph (survey notes, section 8): a plain stone ground
 # storey under a string course and, over it, seven tall bays on the axis of the auditorium, a plain
 # stretch that stands back by the depth of a pier (a narrow window, a glazed column, a narrow window), and
 # a wing of arched bays. The west half mirrors the east (ESTIMATE: trees hide it); all widths off the
@@ -858,8 +882,8 @@ def _hall_walls(m, ctx, d):
         w = _wall(e)
         n = max(1, round(w.L / G.HAYDEN_HALL_PITCH))
         ends = [(max(0, w.L * k / n - .45), min(w.L, w.L * k / n + .45)) for k in range(n + 1)]
-        for u0, u1 in ends:                     # splayed feet of the piers, the base course's moulding between them
-            K.sweep(m, w.returns(u0, u1, .24), [(.08, -.1), (.08, .6), (.05, .64), (.05, .7), (0, .8)], TRIM, ends=False)
+        # splayed feet of the piers, the base course's moulding between them
+        _feet(m, d["hall"], e, w, ends, .24, .45, [(.08, -.1), (.08, .6), (.05, .64), (.05, .7), (0, .8)], .55 * G.HAYDEN_HALL_PITCH)
         for (_, u0), (u1, _) in zip(ends, ends[1:]):
             K.sweep(m, w.part(u0, u1), [(.14, .8), (.165, .82), (.165, .855), (.11, .912), (0, .93)], TRIM, ends=False)
         K.downspout(m, w, w.L / n * .5, 14.6, foot=.9, mat="kit_lead", hopper=True, over=[(13.8, 14.2, .17)], effort=1)
@@ -907,11 +931,12 @@ def _stone(mesh, b, ctx):
                     K.muntins(m, w, r, [], [r.y0 + r.h * bars[0]], STO, .02, .026, 1)
         for k in range(nb):
             _library_light(mesh, ctx, d, w, (k + .5) * bw, bw / 2 - pw / 2, front, b, k, i > 1)
-        for k in range(nb + 1) if i < 4 else ():    # chamfered arrises and splayed feet of the piers
-            u0, u1 = max(0, w.L * k / nb - pw / 2), min(w.L, w.L * k / nb + pw / 2)
-            if i < 2:
+        if i < 4:                                   # chamfered arrises and splayed feet of the piers
+            piers = [(max(0, w.L * k / nb - pw / 2), min(w.L, w.L * k / nb + pw / 2)) for k in range(nb + 1)]
+            _feet(m, edges, e, w, piers, pd, pw / 2, [(.09, -.1), (.09, .5), (.05, .56), (.05, .62), (0, .74)], .55 * G.NAMED_STO_PITCH)
+            for u0, u1 in piers if i < 2 else ():
+                u0, u1 = -pd if i and u0 == 0 else u0, w.L + pd if u1 == w.L else u1                    # the corner piers from edge to edge
                 w.plan(m, LIME, [(u0 + .1, pd), (u0 + .14, pd + .035), (u1 - .14, pd + .035), (u1 - .1, pd)], .74, ysl[4] + 2)
-            K.sweep(m, w.returns(u0, u1, pd), [(.09, -.1), (.09, .5), (.05, .56), (.05, .62), (0, .74)], TRIM, ends=False)
         if front:
             _stone_front(mesh, ctx, d, w, (door + .5) * bw, bw)
             _roof(mesh.detail, w, d["y_roof"], (6, 9), ((15, 12), (8, 24)), ((13, 19),))
