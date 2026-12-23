@@ -573,9 +573,9 @@ def _door(mesh, ctx, q):
                 k = math.ceil((x1 - x0) / .55)
                 g += [(K.Rect(x0 + (x1 - x0) * j / k, x0 + (x1 - x0) * (j + 1) / k, y, y + h), .030) for j in range(k)]
         if q.fan:
-            rx, ry, k = r.w / 2 - .02, q.rise - .02, 5                       # upright strips whose head slopes with the curve
-            at = [(rx * math.sin(math.pi / 2 * i / k), round(ry * math.cos(math.pi / 2 * i / k), 3)) for i in range(k)]
-            for (x0, h0), (x1, h1) in zip(at, at[1:]):                       # (the last strip is all behind the frame)
+            rx, ry = r.w / 2 - .02, q.rise - .02                             # upright strips whose head slopes with the curve; past 72 degrees the frame hides it
+            at = [(rx * math.sin(a), round(ry * math.cos(a), 3)) for a in map(math.radians, (0, 18, 27, 36, 43, 49, 54, 60, 66, 72))]
+            for (x0, h0), (x1, h1) in zip(at, at[1:]):                       # (narrow where it is steep: a foot that slopes far down shows in the slits round the leaf)
                 y = 0                                                        # down from the curve; the foot slopes as well, behind the door's head
                 while y < h0 - .051:
                     d, y = y, round(min(y + .5, h0 - .05), 3)
