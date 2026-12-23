@@ -480,6 +480,15 @@ def _hayden(mesh, b, ctx):
             _ramp_door(mesh, ctx, r.out(PIER), c)
     _hall_walls(m, d)
     _roof(mesh.detail, w, d["y_roof"], (30, 7), ((22, 13), (58, 12)), ((44, 9),))
+    c, h, y = w.at(.9 * w.L, -8), (4.5, 3.2), d["y_roof"]                # the plant on the roof: a curb, louvred bays, a lid
+    ring = K.ring(c, w.eu, *h)
+    for k in range(4):
+        q = K.Wall(ring[k], ring[(k + 1) % 4], tops=True)
+        q.box(m, "kit_lead", -.05, q.L + .05, y, y + .2, 0, .06, "ft")
+        q.box(m, "kit_steel", -.08, q.L + .08, y + 2.52, y + 2.64, 0, .1, "ftb")
+        n = 3 if q.L > 7 else 2
+        for i in range(n):
+            K.louvre(m, q, K.Rect(q.L * i / n + .25, q.L * (i + 1) / n - .25, y + .5, y + 2.25), pitch=.16, effort=1)
 
 
 def _course(mesh, walls):

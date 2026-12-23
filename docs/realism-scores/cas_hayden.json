@@ -4,7 +4,7 @@
   "points": ["windows", "entrances", "wall", "top", "services", "sides_rear_roof", "itself", "night"],
   "buildings": {
     "way/1007090939": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "first-floor street windows are flush panes in a surround, their depth is drawn; the coping that floats beside the plaza corner belongs to way/1007090938"},
-    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 1, 2, 2], "note": "roof: the plant is a plain box, seen only from above; the auditorium's walls are blind as in the published plan"},
+    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 2, 2, 2], "note": "the auditorium's walls behind are blind as in the published plan"},
     "way/1007090941": {"scores": [2, 2, 2, 2, 1, 2, 2, 2], "note": "services: a card reader and lanterns on the front, two grilles and an inlet on the flank"}
   }
 }
