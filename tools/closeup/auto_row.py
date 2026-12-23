@@ -278,7 +278,7 @@ def _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap=(0.0, 0.0)):
         w.box(m, mat, a, b, top - .035, top, pd - .02, pd + .06, "ftb")
         n = max(2, round((ub - ua) / 1.35))
         for j in range(n):
-            K.ornament(m, wp, ua + (ub - ua) * (j + .5) / n, (yF + top) / 2, .2, "rosette", lk["trim"], d=.03, petals=6, effort=0)
+            K.ornament(m, wp, ua + (ub - ua) * (j + .5) / n, (yF + top) / 2, .15, "rosette", lk["trim"], d=.03, petals=6, effort=0)
         return
     K.sweep(m, [w.at(ua), w.at(ub)], K.string_profile(.10, .04, 1), lk["trim"], y=yF, out=pd)
     K.joints(m, wp, [u for p in piers for u in p], (), ua, ub, yF + .1, top, mat="ar_joint", width=.01, o=.003)
@@ -590,7 +590,7 @@ def _portal(A, w, u0, u1, yF, i, plan="2"):
     K.downlight(m, w, c, -.38, yH, r=.1, rim=lk["sash"], ctx=A.ctx, on=16.4, off=24.5)
     if side > 1.75:                                       # a narrow window on each side
         for a, b in ((u0 + .45, c - hw - .75), (c + hw + .75, u1 - .45)):
-            _window(A, w, a, b, 1.0, min(yF - .35, 3.1), i * 2 + (a > c), sash="show")
+            _window(A, w, a, b, 1.0, min(yF - .35, 3.1), i * 2 + (a > c), sash="show", head="flat" if A.of("pier") != A.wall else None)
 
 
 def _lintel(A, w, r, kind, effort=None, far=False, brick=None):
@@ -612,7 +612,7 @@ def _lintel(A, w, r, kind, effort=None, far=False, brick=None):
         K.head(m, w, r, kind, lk["sill"], h=.22, d=.05, effort=effort, far=A.dm if far and kind == "flat" else None)
 
 
-def _window(A, w, a, b, y0, y1, i, sash="steel", k=0, o=.006, bars=False, effort=None, vent=None):
+def _window(A, w, a, b, y0, y1, i, sash="steel", k=0, o=.006, bars=False, effort=None, vent=None, head=None):
     """One window laid on a plain wall: painted glass, then frame, bars, sill and head."""
     lk, m = A.lk, A.m
     plan = A.lit0 if k == 0 else A.upper_light(k)
@@ -629,7 +629,7 @@ def _window(A, w, a, b, y0, y1, i, sash="steel", k=0, o=.006, bars=False, effort
         K.fixed(m, w.out(o), K.Rect(a, b, y0, y1), mat=lk["sash"], us=glass[2], ys=[.78], effort=effort)
     r = K.Rect(a, b, y0, y1)
     K.sill(m, w, r, lk["sill"], h=.1, d=.08, effort=effort, far=A.dm)
-    _lintel(A, w, r, lk["shead"], effort)
+    _lintel(A, w, r, head or lk["shead"], effort)
     if bars:
         K.window_bars(m, w, K.Rect(a - .02, b + .02, y0 + .02, y1 - .02), effort=1)
 
@@ -1000,7 +1000,15 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
             K.number_plate(mesh.close, w.out(o), u, y, text, h=h, mat="ar_sign_black", ink="kit_plate", effort=1)
     A.number = number
     top, texts = rim, {i: spec["walls"][i] for i in spec["walls"] if i < len(info)}
-    regs = {i: _regions(t, info[i]["L"]) for i, t in texts.items()}
+    cut = {i: K.Wall(info[i]["a"], info[i]["b"]) for i in texts}
+    for i, w in cut.items():
+        la, lb = _lap(A, w)
+        if la or lb:
+            for a, b in ((0, la), (w.L - lb, w.L)):
+                if b > a:
+                    w.rect(mesh, A.wall, a, b, ys[0], y_eave, -.03)
+            cut[i] = w.part(la, w.L - lb)
+    regs = {i: _regions(t, cut[i].L) for i, t in texts.items()}
     main = spec.get("main")
     for i, e in enumerate(info):
         w = K.Wall(e["a"], e["b"])
@@ -1011,6 +1019,7 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
             else:
                 _plain_wall(A, e, w)
             continue
+        w = cut[i]
         todo["on"] = i == main
         todo["left"] = list(nums) if e["n"][1] > 0 else list(nums)[::-1]
         if len(nums) > 1 and sum(t[0] in "DEOQ" for r in reg for t in r[3]) < 2:
@@ -1023,6 +1032,18 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
     if spec.get("extra"):
         top = max(top, spec["extra"](A, info) or 0.0)
     return top
+
+
+def _lap(A, w):
+    """The map's outlines of two neighbours can overlap by half a metre. How much of each end of the
+    wall is the other's: each of the two gives up half, so their end piers stand side by side."""
+    own, out = {A.v.key.split("#")[0]}, []
+    for u0, s in ((0.0, 1), (w.L, -1)):
+        n = 0
+        while n < 24 and A.ctx.footprint_at(w.at(u0 + s * (.02 + .05 * n), -.8), own):
+            n += 1
+        out.append(.025 * n if n < 24 else 0.0)
+    return out
 
 
 def _wrap(A, info, regs, i, end):
