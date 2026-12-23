@@ -1050,8 +1050,8 @@ def walls(mesh, v, ctx, info, ys, y_eave, rim):
         la, lb = LAPS.get(key, {}).get(i, (0, 0))
         if la or lb:
             for a, b in ((0, la), (w.L - lb, w.L)):
-                if b > a:
-                    w.rect(mesh, A.wall, a, b, ys[0], y_eave)
+                if b > a:                                  # a little back, or it flickers through his wall
+                    w.rect(mesh, A.wall, a, b, ys[0], y_eave, -.02)
             cut[i] = w.part(la, w.L - lb)
     regs = {i: _regions(t, cut[i].L) for i, t in texts.items()}
     main = spec.get("main")
