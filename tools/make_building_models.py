@@ -5610,6 +5610,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
     v.style = "gothic"
     v.roof_mat = "chapel_slate"
     ctx.record(ring, 0.0, eave)     # first: tools/test_collision.mjs walks into this front
+    area.step_rail(mesh, ctx, d)
     chapel_plaza(mesh, ctx, F, uc, VF)
     return max(top, apex + 2.4)
 
@@ -5756,11 +5757,7 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
         L = dist(a, bb)
         if L < 0.05:
             continue
-        nrm = (-(bb[1] - a[1]) / L, (bb[0] - a[0]) / L)
-        m = ((a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2)
-        if nrm[0] * (m[0] - cx) + nrm[1] * (m[1] - cy) < 0:
-            nrm = (-nrm[0], -nrm[1])
-        edges.append((L, i, a, bb, nrm))
+        edges.append((L, i, a, bb, right_normal(a, bb)))
     south = max((e for e in edges if e[4][1] < -0.5), key=lambda e: e[0])
     north = max((e for e in edges if e[4][1] > 0.5), key=lambda e: e[0])
     # chapel end: the end of the plaza face nearer Marsh Chapel
