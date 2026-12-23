@@ -179,8 +179,8 @@ def _burns(w, u0, u1, y0, y1, o):
 
 def _burning(w, u0, u1, y0, y1, o):
     """The pane, or a hand's breadth less of it, as the game will light it for certain; None if it never does."""
-    few, e = [.04 * k for k in range(7)], .004            # e: a sum on the brink of the next number may go either way
-    for i, j, k, l in sorted(itertools.product(few, few, few[:4], few[:4]), key=sum):
+    few, e = [.04 * k for k in range(8)], .004           # e: a sum on the brink of the next number may go either way
+    for i, j, k, l in sorted(itertools.product(few, few, few[:7], few[:4]), key=sum):
         t = (u0 + i, u1 - j, y0 + l, y1 - k)
         if t[1] - t[0] > .3 and _burns(w, *t, o) and all(_burns(w, t[0] + a, t[1] + b, t[2] + c, t[3] + c, o + d) for a, b, c, d in ((e, e, e, e), (-e, -e, -e, -e), (e, -e, e, -e), (-e, e, -e, e))):
             return t
