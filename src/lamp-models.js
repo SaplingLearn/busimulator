@@ -11,16 +11,18 @@ export const LAMP_POSTS = { cell: 40, nearFar: 32, far: 380 }; // m: culling squ
 
 const col = new THREE.Color();
 class Shape {
-  constructor() { this.p = []; this.c = []; }
-  tri(a, b, c, hex) { this.p.push(...a, ...b, ...c); col.setHex(hex); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
+  constructor() { this.p = []; this.c = []; this.n = []; }
+  /** n: the normals of the three corners, where the piece is round; else the face's own is worked out later */
+  tri(a, b, c, hex, n = null) { this.p.push(...a, ...b, ...c); if (n) this.n.push(...n[0], ...n[1], ...n[2]); else this.n.push(0, 0, 0, 0, 0, 0, 0, 0, 0); col.setHex(hex); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
   quad(a, b, c, d, hex) { this.tri(a, b, c, hex); this.tri(a, c, d, hex); }
   /** turned round the upright line through (cx, cz): rows [[r, y], ...] bottom up */
-  lathe(rows, n, hex, cx = 0, cz = 0, turn = Math.PI / n) {
+  lathe(rows, n, hex, cx = 0, cz = 0, turn = Math.PI / n, round = false) {
     for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < n; k++) {
       const a = turn + (k / n) * Math.PI * 2, b = turn + ((k + 1) / n) * Math.PI * 2, [r0, y0] = rows[i], [r1, y1] = rows[i + 1];
       const at = (r, t, y) => [cx + r * Math.sin(t), y, cz + r * Math.cos(t)];
-      if (r0 > 1e-4) this.tri(at(r0, a, y0), at(r0, b, y0), at(r1, b, y1), hex);
-      if (r1 > 1e-4) this.tri(at(r0, a, y0), at(r1, b, y1), at(r1, a, y1), hex);
+      const L = Math.hypot(y1 - y0, r0 - r1) || 1, na = [Math.sin(a) * (y1 - y0) / L, (r0 - r1) / L, Math.cos(a) * (y1 - y0) / L], nb = [Math.sin(b) * (y1 - y0) / L, (r0 - r1) / L, Math.cos(b) * (y1 - y0) / L];
+      if (r0 > 1e-4) this.tri(at(r0, a, y0), at(r0, b, y0), at(r1, b, y1), hex, round ? [na, nb, nb] : null);
+      if (r1 > 1e-4) this.tri(at(r0, a, y0), at(r1, b, y1), at(r1, a, y1), hex, round ? [na, nb, na] : null);
     }
   }
   /** a pipe with n sides along points in the plane x = 0 */
@@ -38,17 +40,18 @@ class Shape {
     this.quad(q(1, 0, 1), q(1, 0, 0), q(1, 1, 0), q(1, 1, 1), hex); this.quad(q(0, 0, 0), q(0, 0, 1), q(0, 1, 1), q(0, 1, 0), hex);
     this.quad(q(0, 1, 1), q(1, 1, 1), q(1, 1, 0), q(0, 1, 0), hex); this.quad(q(0, 0, 0), q(1, 0, 0), q(1, 0, 1), q(0, 0, 1), hex);
   }
-  done() { return { pos: new Float32Array(this.p), col: new Float32Array(this.c), tris: this.p.length / 9 }; }
+  done() { return { pos: new Float32Array(this.p), nor: new Float32Array(this.n), col: new Float32Array(this.c), tris: this.p.length / 9 }; }
 }
 
 function build(look, near) {
   const L = LAMP_LOOKS[look], s = new Shape(), P = L.post, H = P.at(-1)[1], arm = L.armColor ?? L.color, A = L.arm, T = L.lantern;
   const foot = P.filter((p) => p[1] < 1), top = P.at(-1);
-  if (near) s.lathe(P, Math.min(8, L.sides), L.color);
+  const round = !['concrete', 'octagon'].includes(look); // (those two have true flats)
+  if (near) s.lathe(P, Math.min(8, L.sides), L.color, 0, 0, undefined, round);
   else { // two frustums: the foot, where it has one, and the shaft
     const wide = Math.max(...foot.map((p) => p[0])), neck = foot.at(-1);
-    if (foot.length > 2) s.lathe([[wide, 0], [neck[0], neck[1]]], 4, L.color);
-    s.lathe([foot.length > 2 ? neck : P[0], top], 4, L.color);
+    if (foot.length > 2) s.lathe([[wide, 0], [neck[0], neck[1]]], 4, L.color, 0, 0, undefined, true);
+    s.lathe([foot.length > 2 ? neck : P[0], top], 4, L.color, 0, 0, undefined, true);
   }
   if (A) {
     const n = near ? 6 : 4, z = -A.reach;
@@ -84,7 +87,7 @@ function banner(near) {
     const z0 = k * 0.13, z1 = k * 1.04, y0 = 4.3, y1 = 5.82;
     s.quad([0.004, y0, z1], [0.004, y0, z0], [0.004, y1, z0], [0.004, y1, z1], 0xffffff); s.quad([-0.004, y0, z0], [-0.004, y0, z1], [-0.004, y1, z1], [-0.004, y1, z0], 0xffffff);
     if (k < 0) { // wind both faces outward on this side too
-      const p = s.p.splice(-36), c = s.c.splice(-36); for (let t = 0; t < 36; t += 9) { s.p.push(...p.slice(t, t + 3), ...p.slice(t + 6, t + 9), ...p.slice(t + 3, t + 6)); } s.c.push(...c);
+      const p = s.p.splice(-36), c = s.c.splice(-36); // (their normals are worked out later) for (let t = 0; t < 36; t += 9) { s.p.push(...p.slice(t, t + 3), ...p.slice(t + 6, t + 9), ...p.slice(t + 3, t + 6)); } s.c.push(...c);
     }
   }
   const tint = s.p.length / 3;
@@ -111,11 +114,13 @@ export function createLampPosts(list, culling) {
     const put = (t, l, hex) => {
       const c = Math.cos(l.h), s = Math.sin(l.h);
       cl.set(t.col, o); if (hex != null) { col.setHex(hex); for (let i = 0; i < t.tint; i++) { cl[o + i * 3] = col.r; cl[o + i * 3 + 1] = col.g; cl[o + i * 3 + 2] = col.b; } }
+      for (let i = 0; i < t.nor.length; i += 3) { const x = t.nor[i], z = t.nor[i + 2]; nor[o + i] = x * c + z * s; nor[o + i + 1] = t.nor[i + 1]; nor[o + i + 2] = -x * s + z * c; }
       for (let i = 0; i < t.pos.length; i += 3) { const x = t.pos[i], z = t.pos[i + 2]; pos[o + i] = l.x + x * c + z * s; pos[o + i + 1] = l.y + t.pos[i + 1]; pos[o + i + 2] = l.z - x * s + z * c; }
       o += t.pos.length;
     };
     for (const l of cell) { put(tpl(l.look)[lod], l, null); if (l.banner != null) put(B[lod], l, l.banner); }
     for (let i = 0; i < n; i += 9) {
+      if (nor[i] || nor[i + 1] || nor[i + 2]) continue;
       const ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
       const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, L = Math.hypot(x, y, z) || 1;
       for (let k = 0; k < 9; k += 3) { nor[i + k] = x / L; nor[i + k + 1] = y / L; nor[i + k + 2] = z / L; }

@@ -1,6 +1,6 @@
 // Close-up faces of the recorded signs that stop or direct a car: STOP, the plate under it, yield, no entry, one way.
 // Also home of the drawing helpers that sign_turns.mjs and sign_warning.mjs share.
-// The game draws a square-cornered flat face from z - 0.003 to z + 0.016 (src/street-signs.js); these cover it.
+// The game draws a square-cornered flat face from z - 0.001 to z + 0.008 (src/street-signs.js); these cover it.
 import { rect, regular, inset } from '../kit.mjs';
 
 export const id = 'sign_stop';
@@ -9,8 +9,8 @@ export const budget = 1500;
 
 // ---- shared helpers ---------------------------------------------------------------------------------------
 /** Depths in front of the plate's z: the sheet's front, then what is laid on it. Overlapping pieces differ. */
-export const Z = [0.021, 0.023, 0.025, 0.0275, 0.030];
-const BACK = -0.002, TAU = Math.PI * 2;
+export const Z = [0.0095, 0.011, 0.0125, 0.014, 0.0155];
+const SHEET = 0.003,  TAU = Math.PI * 2;
 const area = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
 const convex = (p) => p.every((a, i) => turn(a, p[(i + 1) % p.length], p[(i + 2) % p.length]) > -1e-9);
@@ -77,7 +77,9 @@ export function rounded(pts, r, steps = 2) {
 /** The aluminium sheet itself: a coloured front and a bare edge that hides the game's face behind it. */
 export function plateSheet(o, mat, outline, lift = 0) {
   fill(o, mat, outline, Z[0] + lift);
-  outline.forEach((a, i) => { const b = outline[(i + 1) % outline.length]; o.quad('sign_back', [...a, BACK], [...b, BACK], [...b, Z[0] + lift], [...a, Z[0] + lift]); });
+  // 3 mm of bare metal; behind it the outline draws in, so the game's face stays hidden and no thick edge shows
+  const z1 = Z[0] + lift, z0 = z1 - SHEET, k = 0.96, m = outline.reduce((c, q) => [c[0] + q[0] / outline.length, c[1] + q[1] / outline.length], [0, 0]), back = outline.map((q) => [m[0] + (q[0] - m[0]) * k, m[1] + (q[1] - m[1]) * k, 0]);
+  outline.forEach((a, i) => { const j = (i + 1) % outline.length, b = outline[j]; o.quad('aluminium', [...a, z0], [...b, z0], [...b, z1], [...a, z1]); if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.05) o.quad('sign_back', back[i], back[j], [...b, z0], [...a, z0]); });
 }
 export const corner = (w, h) => Math.min(0.03, 0.12 * Math.min(w, h));
 /** A rectangular plate with its border line set in; returns the width of what is left inside. */
@@ -92,7 +94,7 @@ export function bordered(o, w, h, face, line, { inner = face, gap = 0.009, thick
 export function eachPlate(S, out, part, draw) {
   for (const s of S.signs) for (const p of s.plates) if (draw[p.kind]) {
     const rand = (why) => S.rand(part, s.x, s.z, `${why}${Math.round(p.y * 100)}`);
-    out.stand(s.x, s.z, s.h, (o) => o.put([0, p.y, p.z], null, () => draw[p.kind](o, p, rand, s)));
+    out.stand(s.x, s.z, s.h, (o) => o.put([p.x ?? 0, p.y, p.z], null, () => draw[p.kind](o, p, rand, s)));
   }
 }
 

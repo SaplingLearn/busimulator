@@ -136,21 +136,23 @@ diffuseColor.rgb = vLens > 0.5 ? vec3(0.045) : vTint;`).replace('#include <emiss
 }
 /** Prism of eight sides along y, 1 high, 1 across. iShape: x width at the top against the bottom, y 1 square 0 round. */
 function metalGeometry() {
-  const p = [], nrm = [], add = (a, b, c, n) => { for (const v of [a, b, c]) { p.push(...v); nrm.push(...n); } };
+  // two normals: smooth ones round the prism, and each side's own for the square things
+  const p = [], nrm = [], flat = [], add = (a, b, c, n, s = null) => { [a, b, c].forEach((v, i) => { p.push(...v); flat.push(...n); nrm.push(...(s ? s[i] : n)); }); };
+  const out = (k) => [Math.cos(A(k)), 0, Math.sin(A(k))];
   const A = (k) => ((k + 0.5) * Math.PI) / 4, pt = (k, y) => [Math.cos(A(k)) * 0.5, y, Math.sin(A(k)) * 0.5];
   for (let k = 0; k < 8; k++) {
     const a = pt(k, -0.5), b = pt(k + 1, -0.5), c = pt(k + 1, 0.5), d = pt(k, 0.5), m = ((k + 1) * Math.PI) / 4, n = [Math.cos(m), 0, Math.sin(m)];
-    add(a, d, c, n); add(a, c, b, n);
+    const u = out(k), w = out(k + 1); add(a, d, c, n, [u, u, w]); add(a, c, b, n, [u, w, w]);
     if (k > 0 && k < 7) { add(pt(0, 0.5), pt(k + 1, 0.5), pt(k, 0.5), [0, 1, 0]); add(pt(0, -0.5), pt(k, -0.5), pt(k + 1, -0.5), [0, -1, 0]); }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aFlat', new THREE.Float32BufferAttribute(flat, 3));
   return g;
 }
 function metalMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 iShape;').replace('#include <begin_vertex>', `vec3 transformed = position;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 iShape;\nattribute vec3 aFlat;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = iShape.y > 0.5 ? aFlat : normal;').replace('#include <begin_vertex>', `vec3 transformed = position;
 if (iShape.y > 0.5) transformed.xz = sign(position.xz) * 0.5;
 transformed.xz *= mix(1.0, iShape.x, position.y + 0.5);`);
   };

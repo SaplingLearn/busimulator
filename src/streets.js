@@ -32,14 +32,21 @@ export const streetNight = { value: 0 }; // clock.night, for what answers headli
 export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'street';
-  // sign sheeting shows 0.3 of its own colour after dark, as src/street-signs.js SIGN_SHINE does for the far shapes
-  const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1);
+  // sign sheeting shows 0.42 of its own colour after dark, as src/street-signs.js SIGN_SHINE does for the far shapes
+  const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1), tube = STREET_KINDS.indexOf('perforated').toFixed(1);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uStreetNight = streetNight;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying float vSheeting;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSheeting = abs(streetKind.x - ${sheeting}) < 0.5 ? 1.0 : 0.0;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uStreetNight;\nvarying float vSheeting;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vSheeting * uStreetNight * 0.3 * diffuseColor.rgb;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying float vSheeting;\nvarying vec3 vTube;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSheeting = abs(streetKind.x - ${sheeting}) < 0.5 ? 1.0 : 0.0;\nvTube = vec3(uv, abs(streetKind.x - ${tube}) < 0.5 ? 1.0 : 0.0);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uStreetNight;\nvarying float vSheeting;\nvarying vec3 vTube;')
+      // the holes of a sign tube, 11 mm every 25.4 mm; from afar only the tone they leave
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (vTube.z > 0.5) {
+  vec2 q = vec2(vTube.x, (fract(vTube.y / 0.0254) - 0.5) * 0.0254);
+  float w = max(fwidth(vTube.x), fwidth(vTube.y)), hole = 1.0 - smoothstep(0.0055 - w * 0.6, 0.0055 + w * 0.6, length(q));
+  diffuseColor.rgb *= 1.0 - 0.86 * mix(hole, 0.09, smoothstep(0.006, 0.016, w));
+}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vSheeting * uStreetNight * 0.42 * diffuseColor.rgb;');
   };
   return m;
 }
