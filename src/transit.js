@@ -41,6 +41,7 @@
 // nothing about them), the same as any other moving scenery here.
 
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 import { buildTransitLayout, DIMS, STOPS } from './transit-data.js';
 import { ROAD_Y, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
@@ -1240,7 +1241,9 @@ export function transitClock(params = new URLSearchParams(globalThis.location?.s
   return () => Date.now() / 1000;
 }
 
-export function buildTransit(groundData) {
+export const buildTransit = (groundData) => atOnce(transitSteps(groundData));
+/** The same, for inSteps(): the game's start does not stand still meanwhile. */
+export function* transitSteps(groundData) {
   const L = transitLayout(groundData);
   const D = DIMS, C = TRANSIT_COLORS;
   const col = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, rgb(v)]));
@@ -1293,6 +1296,7 @@ export function buildTransit(groundData) {
     }
   };
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- track bed: ballast, ties, rails ---------------------------------------------------------
   const sTrack0 = -40, sTrack1 = L.length;
   const bedS = samplesBetween(sTrack0, sTrack1);
@@ -1476,6 +1480,7 @@ export function buildTransit(groundData) {
     strip(G, ss, (s) => [[lat(s), 0.05], [lat(s), D.fenceHeight - 0.05]], cl, cl, 0);
   }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- stops -----------------------------------------------------------------------------------
   const signs = []; // collected while the shelters are built
   const glass = rgb(C.glass, GLASS_ALPHA);
@@ -1721,6 +1726,7 @@ export function buildTransit(groundData) {
 
   const stations = stations_build({ L, D, P, H, strip, col }); // stations wave 3
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- overhead: poles with one bracket arm each, wires as lines -------------------------------
   const wirePos = [];
   const line = (A, B) => wirePos.push(A[0], A[1], A[2], B[0], B[1], B[2]);
@@ -1766,9 +1772,11 @@ export function buildTransit(groundData) {
     }
   }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- track-wires wave 3: close-up track and overhead hardware, one draw call -----------------
   const nearItems = track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack0, sTrack1, turnouts, polesBySide, spans, line });
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- cut mask: the opening of the cut at street level ----------------------------------------
   const maskB = new Builder();
   strip(maskB, cutS, (s) => [[-(wallLat(s) + 0.01), 0], [wallLat(s) + 0.01, 0]], col.cutFloor, col.cutFloor, 0);
@@ -1795,6 +1803,7 @@ export function buildTransit(groundData) {
     for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far });
     g.dispose();
   }
+  yield; // a frame may pass here (src/baked.js inSteps)
   staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
   const staticMesh = new ChunkedBatch(staticParts, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-static');
   staticMesh.renderOrder = -8; // after the cut mask, see the header comment
@@ -1853,6 +1862,7 @@ export function buildTransit(groundData) {
   wires.matrixAutoUpdate = false;
   wires.userData.chunks = wireChunks;
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- trains ----------------------------------------------------------------------------------
   // every section of every train in one BatchedMesh (one multi-draw call): fifteen geometries (each
   // of the five sections far, near, and near with the platform-side doors open; trains wave 3),

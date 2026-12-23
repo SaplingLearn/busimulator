@@ -29,7 +29,7 @@
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
-import { baked } from './baked.js';
+import { atOnce, baked } from './baked.js';
 
 export const SEAT_HEIGHT = 0.45;
 export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5 };
@@ -77,7 +77,9 @@ const DORMS = [
 
 const hashU = (a, b = 0) => { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); x ^= x >>> 15; x = Math.imul(x, 0x27d4eb2d); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
 
-export function buildPlaces({ net, collision, layout, ground = null, surface = null }) {
+export const buildPlaces = (world) => atOnce(placesSteps(world));
+/** The same, for inSteps() (src/baked.js). */
+export function* placesSteps({ net, collision, layout, ground = null, surface = null }) {
   const W = net.walk, nN = W.nodes.length, nX = W.nodeX, nZ = W.nodeZ;
   const B = net.bounds;
   const deg = (n) => W.adjStart[n + 1] - W.adjStart[n];
@@ -207,6 +209,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   }
   const mainHeading = (x, z) => { const r = net.nearestLane(x, z, nl, (l) => l.main && l.kind === 'lane'); if (!r) return 0; const o = { x: 0, z: 0, heading: 0 }; net.sampleLane(r.lane, r.s, o); return o.heading; };
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- hotspots --------------------------------------------------------------------------------
   const { hotspots, riverNode } = baked('people-hotspots', () => {
   const hotspots = [];
@@ -313,6 +316,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   const onCrossing = new Uint8Array(nN), railEnd = new Uint8Array(nN);
   for (const e of W.edges) if (e.kind === 'crossing') { onCrossing[e.a] = 1; onCrossing[e.b] = 1; if (net.crossings[e.crossing]?.rail) { railEnd[e.a] = 1; railEnd[e.b] = 1; } }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- platforms ---------------------------------------------------------------------------------
   const platforms = [];
   const D = layout?.D;
@@ -365,6 +369,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     });
   }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- height of the walkable surface -------------------------------------------------------
   // platforms: a small raster per stop (0.5 m), ramps included; chapel steps: analytic
   const rasters = [], pw = { s: 0, d: 0 };
@@ -531,6 +536,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     return lat < rq.h + 0.3 ? -1 : lat - (rq.h + D.fenceOffset);
   }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- node weights and frontage --------------------------------------------------------------
   const nodeDay = new Float32Array(nN), nodeNight = new Float32Array(nN), frontage = new Uint8Array(nN);
   for (let n = 0; n < nN; n++) {
@@ -591,6 +597,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     return true;
   }
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- spots -------------------------------------------------------------------------------------
   const sx = [], sz = [], sy = [], sh = [], sk = [], shot = [], snode = [];
   const addSpot = (x, z, y, h, kind, hot, node) => { sx.push(x); sz.push(z); sy.push(y); sh.push(h); sk.push(kind); shot.push(hot); snode.push(node); };
@@ -665,6 +672,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     }
   });
 
+  yield; // a frame may pass here (src/baked.js inSteps)
   // ---- the student union plaza (b5 (e)3, ESTIMATE layout) -------------------------------------
   // A clear paved spine from the doors straight to Comm Ave (x -86.5 .. -80); benches and a low
   // planter (0.46 m sittable rim) on the west flank against the building return; long rack runs

@@ -6,11 +6,11 @@
 //   startRest(ctx)    everything else, a system at a time: yields [name] or [name, system] when one is
 //                     in the scene. main.js then compiles its shaders, lets it join the picture and calls
 //                     its update() from the next frame on. ctx.transit and others are filled in on the way.
-import { breathe } from './baked.js';
+import { breathe, inSteps } from './baked.js';
 import { bakedGround, fetchGround } from './ground.js';
 import { savedSurface } from './surface.js';
 import { streetKerbs } from './street-kerbs.js';
-import { buildTransit, transitRailIds } from './transit.js';
+import { transitSteps, transitRailIds } from './transit.js';
 import { loadRoadnet } from './roadnet.js';
 import { createSignals } from './signals.js';
 import { createCityLights } from './citylights.js';
@@ -31,7 +31,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
   const street = () => (map ??= (async () => {
     const [{ data, river }, roadnet, walls] = await Promise.all([fetchGround(), loadRoadnet(ctx), collision]);
     await breathe();
-    const transit = buildTransit(data); // the Green Line B branch; its rails are omitted from the ground
+    const transit = await inSteps(transitSteps(data)); // the Green Line B branch; its rails are omitted from the ground
     walls.setBounds(data.bounds);
     walls.addWalls(transit.walls, 'transit');
     await breathe();

@@ -37,5 +37,13 @@ export const recordBaked = (fn) => { record = fn; };
  */
 export const SLICE = 6;
 export function breathe() { return wait && performance.now() - last > SLICE ? wait().then(() => { last = performance.now(); }) : null; }
+/** A long builder written as a generator, with a bare `yield` where a frame may pass: its result, a step at a time... */
+export async function inSteps(steps) {
+  for (;;) { const r = steps.next(); if (r.done) return r.value; await breathe(); }
+}
+/** ... or in one go, for who cannot wait (tools, tests). */
+export function atOnce(steps) {
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
 /** Only for src/main.js: how to let a frame through, or null. */
 export const setBreath = (fn) => { wait = fn; last = performance.now(); };

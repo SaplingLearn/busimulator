@@ -24,14 +24,14 @@
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
-import { breathe } from './baked.js';
+import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
 import { createCyclists, createBicycleCrowd, createBikeRacks, people_bikeOptions } from './bicycle.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
-import { buildPlaces } from './people-places.js';
+import { placesSteps } from './people-places.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
 // ---- tunables -----------------------------------------------------------------------------
@@ -53,7 +53,7 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ surface: ctx.surface, net, collision, layout, ground: ctx.ground?.data ?? null });
+  const places = await inSteps(placesSteps({ surface: ctx.surface, net, collision, layout, ground: ctx.ground?.data ?? null }));
   await breathe();
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
   const N = sim.N, NB = sim.NB, bikeY = new Float32Array(NB).fill(9);
