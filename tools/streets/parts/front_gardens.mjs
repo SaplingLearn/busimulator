@@ -73,15 +73,13 @@ const returns = (S, b) => { const F = frontage(S), n = b.cols.length - 1; return
 export function far(S, out) {
   for (const b of gardens(S)) {
     const y = FILL[b.kind], mat = b.kind === 'ivy' ? 'front_gardens_ivyground' : b.kind === 'lawn' ? 'front_gardens_lawn' : 'mulch', e = b.edged ? EDGE.w * 0.8 : 0;
-    // the ground of the bed, in pieces of their own tone
-    pieces(b, b.kind === 'lawn' ? 12 : 5, (i, j, d) => {
-      const o = from(b, i);
-      out.stand(o.x, o.z, 0, (q) => {
-        const A = P2(b, i, b.d0 + e, o), B = P2(b, j, b.d0 + e, o), C = P2(b, j, (d ?? b.cols[j].d1) + (b.cols[j].wall ? 0.06 : 0), o), D = P2(b, i, (d ?? b.cols[i].d1) + (b.cols[i].wall ? 0.06 : 0), o);
-        up(q, mat, [A, B, C, D], y);
-        if (!b.edged) wall(q, mat, A, B, 0, y);
-      });
-    });
+    // the ground of the bed: pieces that share their corners, all from one origin, so that no crack opens between them
+    const m = from(b, b.cols.length >> 1);
+    out.stand(m.x, m.z, 0, (q) => pieces(b, b.kind === 'lawn' ? 6 : 4, (i, j, d) => {
+      const back = (k) => (d ?? b.cols[k].d1) + (b.cols[k].wall ? 0.06 : 0), A = P2(b, i, b.d0 + e, m), B = P2(b, j, b.d0 + e, m);
+      up(q, mat, [A, B, P2(b, j, back(j), m), P2(b, i, back(i), m)], y);
+      if (!b.edged) wall(q, mat, A, B, 0, y);
+    }));
     if (b.edged) line(b, 6, (i, j) => { // the edge stones, one long low block; the close tier lays the single stones over it
       const o = from(b, i);
       out.stand(o.x, o.z, 0, (q) => { const w = EDGE.w - 0.025, h = EDGE.h - 0.02, A = P2(b, i, b.d0 + 0.012, o), B = P2(b, j, b.d0 + 0.012, o), C = P2(b, j, b.d0 + w, o), D = P2(b, i, b.d0 + w, o); up(q, 'front_gardens_stone', [A, B, C, D], h); wall(q, 'front_gardens_stone', A, B, 0, h); wall(q, 'front_gardens_stone', C, D, y, h); }, { tone: 0 });

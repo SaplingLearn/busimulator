@@ -64,7 +64,7 @@ export function build(S, out) {
         for (let i = 0; i < 3; i++) { const x = (i - 1) * W * 0.6 + 0.1 * r(i, 't'); o.quad('timber_dark', [x, 0, -WIDE / 2 * 0.9], [x + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012 + 0.05 * (r(i, 'a') - 0.5), 0.2, -WIDE / 2 - 0.004], [x + 0.012, 0, -WIDE / 2 * 0.9]); }
       }, { y: FOOT });
     }
-    for (const s of [-1, 1]) out.stand(p.x + s * p.L / 2 * C, p.z - s * p.L / 2 * N, p.h, (o) => { for (let i = 0; i < 9; i++) leaf(o, mats[i % 2], [s * 0.012, 0.12 + (p.top - 0.16) * rand(id, i, 'e'), (rand(id, i, 'f') - 0.5) * WIDE * 0.8], [s, rand(id, i, 'g') - 0.3, 0.8 * (rand(id, i, 'k') - 0.5)], 0.1, i); }, { y: FOOT });
+    for (const s of [-1, 1]) out.stand(p.x + s * p.L / 2 * C, p.z - s * p.L / 2 * N, p.h, (o) => { for (let i = 0; i < 24; i++) leaf(o, mats[i % 3 ? 0 : 1], [s * 0.03, 0.12 + (p.top - 0.16) * rand(id, i, 'e'), (rand(id, i, 'f') - 0.5) * WIDE * 0.8], [s, rand(id, i, 'g') - 0.3, 0.8 * (rand(id, i, 'k') - 0.5)], 0.075 + 0.04 * rand(id, i, 'l'), i); }, { y: FOOT });
   }
 }
 export const solid = (S) => hedges(S).map((p) => ({ x: p.x, z: p.z, h: p.h, w: p.L, d: WIDE, top: p.top + FOOT }));

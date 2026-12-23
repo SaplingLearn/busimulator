@@ -16,7 +16,7 @@ const own = (m) => m.replace('leaves_', 'drifts_');
 /** One drift along x, `long` metres, against something at z = 0 on its +z side. */
 function drift(o, mats, size, wide, v, long, n) {
   for (let i = 0; i < n; i++) {
-    const q = (w) => rand('drift', v, i, w), x = ((i + q('x')) / n - 0.5) * long, e = 1 - Math.abs(2 * x / long), z = -0.03 - 0.24 * q('z') * q('z2') - 0.05 * e, up = z > -0.07 ? 0.012 * (1 + e) : 0;
+    const q = (w) => rand('drift', v, i, w), x = ((i + q('x')) / n - 0.5) * long, e = 1 - Math.abs(2 * x / long), z = -0.03 - 0.34 * q('z') * q('z2') - 0.05 * e, up = z > -0.07 ? 0.012 * (1 + e) : 0;
     if (i % 5 === 4) { const s = 0.012 + 0.014 * q('s'), y = 0.55 * s; o.quad('drifts_grit', [x - s, 0, z + s], [x + s * 0.8, 0, z + s], [x + s * 0.6, y, z - s * 0.4], [x - s * 0.7, y, z - s * 0.3]); o.quad('drifts_grit', [x - s * 0.7, y, z - s * 0.3], [x + s * 0.6, y, z - s * 0.4], [x + s, 0, z - s], [x - s, 0, z - s]); continue; }
     fallen(o, own(mats[Math.floor(q('m') * mats.length)]), Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.floor(q('k') * 16), Math.max(0.035, size) * (0.8 + 0.4 * q('l')), 0.005 + (i % 7) * 0.0017 + up, wide);
   }

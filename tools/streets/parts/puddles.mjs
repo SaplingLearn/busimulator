@@ -1,13 +1,12 @@
-// Damp places: a dark wet patch with a little water in it at the foot of some kerb ramps and in a few gutters
-// (docs/streets/planting.md 1.6, sizes ESTIMATE). The close tier has no mirror: the water is the tone of an overcast
-// sky, small, inside a wide damp rim, so that it reads as wet asphalt first.
+// Damp places: a wet patch, darker in the middle, at the foot of some kerb ramps (docs/streets/planting.md 1.6, sizes
+// ESTIMATE). No open water: the close tier has no mirror, and a flat pale disc reads as a cover, not as a puddle.
 import { LAY } from '../kit.mjs';
 import { rand } from '../site.mjs';
 
 export const id = 'puddles';
 export const order = 70;
 export const budget = 160;
-export const materials = { puddles_damp: { color: 0x7d838f, kind: 'plain', vary: 0.04 }, puddles_wet: { color: 0x666d79, kind: 'plain', vary: 0.04 }, puddles_water: { color: 0xa9bccb, kind: 'glass', vary: 0.05 } };
+export const materials = { puddles_damp: { color: 0x858b97, kind: 'plain', vary: 0.04 }, puddles_wet: { color: 0x717886, kind: 'plain', vary: 0.04 } };
 /** The outline of a puddle a long and b wide, uneven, against the kerb at z = +0.0 of the item. */
 const shape = (v, a, b, k, y) => Array.from({ length: 12 }, (_, i) => { const t = -(i / 12) * Math.PI * 2, q = k * (0.82 + 0.3 * rand('puddle', v, i)); return [Math.cos(t) * a * q, y, Math.sin(t) * b * q]; });
 
@@ -21,6 +20,6 @@ export function claim(S) {
 }
 export function build(S, out) {
   for (const p of S.claimed(id)) out.at(p.x, p.z, p.h, (o) => {
-    o.poly('puddles_damp', shape(p.v, p.a * 1.25, 0.32, 1, LAY.sheet)); o.poly('puddles_wet', shape(p.v, p.a, 0.24, 1, LAY.ring)); o.poly('puddles_water', shape(p.v + 9, p.a * 0.72, 0.15, 1, LAY.lid));
+    o.poly('puddles_damp', shape(p.v, p.a * 1.25, 0.32, 1, LAY.sheet)); o.poly('puddles_wet', shape(p.v + 9, p.a * 0.85, 0.2, 1, LAY.ring));
   });
 }
