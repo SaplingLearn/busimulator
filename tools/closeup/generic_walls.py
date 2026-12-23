@@ -13,6 +13,7 @@ Two halves:
 """
 import math
 import random
+import struct
 
 from . import kit as K
 
@@ -347,6 +348,59 @@ def pane(mesh, w, u0, u1, y0, y1, kind="two", top=None, of=None):
         q = [(u0, y0), (u1, y0), (u1, top[1]), (u0, top[0])]
         mesh.face("facade_0", [w.P(*p) for p in q], [(U(u), V(max(min(y, y1), y0))) for u, y in q])
     return K.Rect(u0 + fx, u1 - fx, y0 + fy, y1 - fy, fx, fy, band, 0, (across, up))
+
+
+def _f32(x):
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def room_numbers(room, kind, key):
+    """The four numbers the glass shader gives a room, which say what is in it (glassHash() in src/building-glass.js)."""
+    frac = lambda x: _f32(x - math.floor(x))
+    p = (room, _f32(3.7 + kind), key, room)
+    q = [frac(_f32(a * b)) for a, b in zip(p, (.1031, .1030, .0973, .1099))]
+    d = _f32(sum(a * (b + 33.33) for a, b in zip(q, (q[3], q[2], q[0], q[1]))))
+    x, y, z, w = (_f32(a + d) for a in q)
+    return [frac(_f32(_f32(a + b) * c)) for a, b, c in zip((x, x, y, z), (y, z, z, w), (z, y, w, x))]
+
+
+def round_room(key, walls, start, end, y0, y1, sort=0):
+    """One shop behind the glass of a front that turns a corner in short pieces. The game furnishes a room by its
+    number along the wall and by the place where that wall begins, so each piece of the curve would show a shop of its
+    own. Here every piece looks into a room of the same number, on a wall that begins the same way along: a room so many
+    rooms away that a pane a few hundredths wider makes up for the turn. walls: the pieces in turn; start, end: the
+    glass, in metres along them; sort: 0 goods on shelves, 1 a cafe, 2 things on rails. -> the `of` of pane() for every
+    piece, or None where the front turns too far."""
+    x0, p0, x1, p1, *_ = K._band_rects(G.B_SHOP)[0]
+    h = 2166136261
+    for c in key:
+        h = (h ^ ord(c)) * 16777619 & 0xffffffff
+    seed = (h ^ h >> 13) % 127 * 2 + 1                                       # indexFootprints() in src/building-surface.js
+    foot = y0 + (p1 - G.BAND_H) * (y1 - y0) / (p1 - p0)                       # the floor of the painted storey
+    storey = 131 * math.floor(foot + .37) + 7 * seed                         # glassKey() in src/building-glass.js
+    wide, edge = (end - start) * G.TEX_W / (x1 - x0), x0 / G.TEX_W             # a bay of the band, and the frame before its glass
+    along, zero = 0.0, []
+    for w in walls:
+        zero.append(w.a[0] * w.eu[0] + w.a[1] * w.eu[1] + start - along)
+        along += w.L
+    for n in sorted(range(-60, 61), key=abs):
+        far = 2 * n + edge
+        lo, hi = max(z - max(far * wide, far * wide * 1.06) for z in zero), min(z - min(far * wide, far * wide * 1.06) for z in zero)
+        for k in range(math.ceil(lo * .7 - .19), math.floor(hi * .7 - .19) + 1):
+            r = room_numbers(n, 2, k + storey)
+            a, b = r[2] * 31.1 % 1, r[0] * 17.3 % 1
+            if (0 if r[3] < .45 else 1 if r[3] < .8 else 2) != sort or r[1] > .5:
+                continue
+            if 2 * wide * (.15 + .5 * b if sort == 1 else .12 + .35 * a) < end - start + 1.5:      # a table or a stand would step at every turn
+                continue
+            bays = [(z - (k + .19) / .7) / far for z in zero]
+            out, along = [], 0.0
+            for w, bay in zip(walls, bays):
+                u = start - along - 2 * n * bay
+                out.append(K.Rect(u, u + bay * (x1 - x0) / G.TEX_W, y0, y1))
+                along += w.L
+            return out
+    return None
 
 
 def part(r, u0, u1):
@@ -959,6 +1013,89 @@ def rake_boards(m, w, line, out, depth=.24, thick=.05, mat="gw_trim_paint"):
     K.trim(m, g, line[::-1], [(-.06, thick), (-.045, thick + .025), (.015, thick + .025), (.015, thick)], mat, ends=False)
 
 
+# The cottage's stone: grey to brown, no two blocks quite alike, in pale lime mortar. The colours are not surveyed.
+RUBBLE = (((151, 142, 127), 5), ((139, 132, 120), 4), ((162, 152, 134), 3), ((126, 122, 116), 2), ((149, 134, 113), 2))
+LIME_MORTAR = (164, 157, 142)
+RUBBLE_D = .015                                            # how far a corner stone stands before the mortar
+
+
+def rubble(m, walls, convex, holes, y0, y1, key):
+    """Squared rubble brought to level courses about half a metre high: every stone with worn edges of its own,
+    a little askew, one, two or three to a course; long and short stones in turn at the corners. walls: all of a
+    house in turn; convex[i]: wall i starts at an outer corner; holes[i]: the openings in it."""
+    r = K.rng(key, "rubble")
+    tones = [tone("laid_rockface", c) for c, n in RUBBLE for _ in range(n)]
+    n = round((y1 - y0) / .5)
+    high = [r.choice((.44, .5, .56)) for _ in range(n)]
+    ys = [y0 + (y1 - y0) * sum(high[:k]) / sum(high) for k in range(n + 1)]
+    mortar = tone("trim_stone", LIME_MORTAR)
+
+    def stone(w, a, b, c, d, left=False, right=False):
+        """One stone in a..b, c..d; left, right: it turns the corner there."""
+        g, e, o = .007, .02, RUBBLE_D if left or right else r.choice((.01, .014, .018))
+        lean = (0, 0) if left or right else r.choice(((0, 0), (.004, .003), (-.004, .003), (.004, -.003), (-.004, -.003)))
+        nick = [(0, 0), (0, 0)] if left or right else [(r.choice((0, .006)), r.choice((0, .006))) for _ in range(2)]
+        U0, U1, Y0, Y1 = a + (0 if left else g), b - (0 if right else g), c + g, d - g
+        low = [(U0, Y0 + nick[0][0]), (U1, Y0), (U1, Y1 - nick[1][0]), (U0, Y1)]
+        up = [(U0 + e + nick[0][1], Y0 + e), (U1 - e, Y0 + e + nick[1][1]), (U1 - e, Y1 - e), (U0 + e, Y1 - e)]
+        if left:
+            up[0], up[3] = (a - o, Y0 + e), (a - o, Y1 - e)
+        if right:
+            up[1], up[2] = (b + o, Y0 + e), (b + o, Y1 - e)
+        z = lambda u, y: o + lean[0] * (2 * u - U0 - U1) / (U1 - U0) + lean[1] * (2 * y - Y0 - Y1) / (Y1 - Y0)
+        mat = r.choice(tones)
+        w.face(m, mat, [(u, y, z(u, y)) for u, y in up])
+        for i in range(4):
+            j = (i + 1) % 4
+            if not (i == 1 and right or i == 3 and left):
+                p, q, s, t = low[i], low[j], up[j], up[i]
+                w.face(m, mat, [(*p, .002), (*q, .002), (*s, z(*s))])
+                w.face(m, mat, [(*p, .002), (*s, z(*s)), (*t, z(*t))])
+
+    def fill(w, a, b, c, d):
+        """Stones from a to b in one course."""
+        while b - a > .02:
+            wide = r.choice((.34, .42, .5, .62, .74, .9))
+            if b - a - wide < .3:
+                wide = b - a if b - a < .95 else (b - a) / 2
+            e = a + wide
+            if d - c < .3 or wide < .56 and r.random() < .55:
+                stone(w, a, e, c, d)
+            else:
+                mid = c + (d - c) * r.choice((.36, .44, .5, .58, .66))
+                cut = r.choice((.34, .4, .6, .66))
+                for k, (p, q) in enumerate(((c, mid), (mid, d))):
+                    at = a + wide * (cut if k else 1 - cut)
+                    if wide > .56 and (r.random() < .75 or q - p < .2 and wide > .7):
+                        stone(w, a, at, p, q)
+                        stone(w, at, e, p, q)
+                    else:
+                        stone(w, a, e, p, q)
+            a = e
+
+    N = len(walls)
+    for i, w in enumerate(walls):
+        for q in K._around_gaps(K.Rect(0, w.L, y0, y1), holes[i]):
+            w.rect(m, mortar, *q, .002)
+        for k, (c, d) in enumerate(zip(ys, ys[1:])):
+            for a, b in w.spans([(q.u0, q.u1) for q in holes[i] if q.y0 < d and q.y1 > c]):
+                long = (k + i) % 2
+                if convex[i] and a < .01:
+                    e = min(.62 if long else .34, b)
+                    stone(w, a, e, c, d, left=True)
+                    a = e
+                if convex[(i + 1) % N] and b > w.L - .01 and b - a > .1:
+                    e = max(w.L - (.34 if long else .62), a)
+                    e = a if e - a < .16 else e
+                    stone(w, e, b, c, d, right=True)
+                    b = e
+                fill(w, a, b, c, d)
+            for q in holes[i]:                              # what is left of the course under and over an opening
+                for p, t in ((c, min(d, q.y0)), (max(c, q.y1), d)):
+                    if q.y0 < d and q.y1 > c and t - p > .09:
+                        fill(w, q.u0, q.u1, p, t)
+
+
 def shed_dormer(h, w, u, wide, o, y0, y1, back, kinds, tag, wall, roof, fall=.3):
     """A long dormer under a lean-to roof, its front o behind the wall w, `back` deep. kinds: its windows."""
     mesh, m = h.mesh, h.mesh.close
@@ -1039,8 +1176,16 @@ def cottage(mesh, v, ctx, exclude, rng):
                 beads(m, w, r)
     for w, r in attic + [(f, r) for f, rs in dormers for r in rs]:
         K.window(m, w, r, "casement" if r.w > 1.0 else "hung", mat="kit_white", sill_mat="gw_trim_paint", head_kind="flat", sill_h=.06, sill_d=.07, head_h=.1, head_d=.03, effort=1)
-    # the stone storey's foot and its weathered top, where the stucco begins
+    # the stones of the ground storey, its foot and its weathered top, where the stucco begins
     porch = (door_u - 1.3, door_u + 1.3)
+    convex = [ws[i - 1].eu[0] * ws[i].eu[1] - ws[i - 1].eu[1] * ws[i].eu[0] > .3 for i in range(len(ws))]
+    holes = [[q for q in h.open[i] if q.y0 < 3] + ([K.Rect(door_u - .66, door_u + .66, 0, 2.58)] if i == 4 else []) for i in range(len(ws))]
+    rubble(m, ws, convex, holes, .5, 3.68, key)
+    for i, w in enumerate(ws):                              # joints in the dressed stones of the foot and of the course over it
+        for y0, y1, o, step in ((.0, .42, .081, .95), (3.69, 3.79, .051, 1.3)):
+            for u in (w.L * k / max(1, round(w.L / step)) for k in range(1, round(w.L / step))):
+                if y0 or i != 4 or not porch[0] - .1 < u < porch[1] + .1:
+                    w.rect(m, "kit_mortar", u - .003, u + .003, y0, y1, o)
     for i, w in enumerate(ws):
         for u0, u1 in w.spans([porch] if i == 4 else []):
             K.sweep(far, w.part(u0, u1), [(.08, 0), (.08, .42), (0, .52)], "gw_puddingstone", 0.0, ends=(i == 4 and u0 > .1, i == 4 and u1 < w.L - .1))
@@ -1052,7 +1197,7 @@ def cottage(mesh, v, ctx, exclude, rng):
     cottage_door(h, v, ctx, door_u, stone)
     over = [(-.2, .52, .08), (3.66, 3.86, .06)]
     for i, items, tag in ((5, ("pipe", "louvre"), "w"), (6, ("meter", "gas", "tap", "camera"), "s"), (1, ("dryer", "conduit"), "e"), (0, ("pipe",), "es"), (2, ("pipe",), "en")):
-        services(m, ctx, key, Room(ws[i], h.open[i]), items, tag, eave - .5, pipe="kit_bronze", over=over)
+        services(m, ctx, key, Room(ws[i] if "pipe" in items else ws[i].out(RUBBLE_D), h.open[i]), items, tag, eave - .5, pipe="kit_bronze", over=over)
     h.done([4], eave)
     return 13.6
 
@@ -1094,7 +1239,7 @@ def cottage_door(h, v, ctx, u, stone):
     lamp(m, ctx, w, u + .78, Y + 1.85)
     K.numerals(m, w.out(D - .06), u, top + .1, "141", h=.13, mat="kit_brass", o=.012)
     K.letter_boxes(m, w, u - .89, Y + 1.25, 1, 1, "kit_black", cell=(.24, .3))
-    K.bell_push(m, w, u + .66, Y + 1.15)
+    K.bell_push(m, w.out(RUBBLE_D), u + .74, Y + 1.15)
 
 
 # ---- 150 Mountfort Street ----------------------------------------------------------------------------
@@ -1319,12 +1464,13 @@ def shops(mesh, v, ctx, exclude, rng):
         s = starts[at - first] + u
         door = (s - half, s + half)
         glass, lit = [], []
+        rooms = round_room(key, run, *ends, .12, head, 1 if k == 2 else 0) if len(run) > 1 else None
         for i, w in enumerate(run):
             holes = []
             a0, a1 = max(0.0, ends[0] - starts[i]), min(w.L, ends[1] - starts[i])
             n = max(1, round((a1 - a0) / 1.5))
             bars = [a0 + (a1 - a0) * j / n for j in range(1, n)]              # where K.storefront_run() stands them
-            whole = K.Rect(a0, a1, .12, head)                                 # from the shop's floor, for the door's glass too
+            whole = rooms[i] if rooms else K.Rect(a0, a1, .12, head)          # from the shop's floor, for the door's glass too
             for a, b in w.spans([(door[0] - starts[i], door[1] - starts[i])], a0, a1, .2):
                 # one sheet of glass a wall, so that one shop is seen through all of it; the bars stand before it
                 r = pane(h.mesh, w, a, b, foot, head, "shop", of=whole)
@@ -1338,7 +1484,8 @@ def shops(mesh, v, ctx, exclude, rng):
             low = []
             if w is dw:                                     # its door stands in glass as well, between two posts
                 a, b = (0.0 if u - half < .2 else u - half), (w.L if w.L - u - half < .2 else u + half)
-                lit.append((w, pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .12, head, "shop", of=whole)))
+                r = pane(mesh, w.out(.004), u - width / 2 - .03, u + width / 2 + .03, .12, head, "shop", of=whole)
+                lit.append((w, r if style == "alum" else K.Rect(u - width / 2 + .015, u + width / 2 - .015, 1.07, head)))      # a half-glazed leaf: no light on its panels
                 mesh.wall(paint if k in (2, 3) else frame, w.at(a), w.at(b), -.2, head)
                 holes.append(K.Rect(a, b, foot, head))
                 low.append(K.Rect(a, b, -.2, foot))
@@ -1528,7 +1675,16 @@ def boathouse(mesh, b, ctx, vols, top):
     for x in long:
         f = next(f for f in faces if f.w is x)
         room = Room(x, [K.Rect(z.u0 - .7, z.u1 + .7, z.y0, z.y1) for _, z in f.windows()])
-        services(m, ctx, b, room, ("tap",) if x is long[0] else ("meter", "tap"), f"river{long.index(x)}", eave - .5)
+        services(m, ctx, b, room, ("tap", "pack", "conduit") if x is long[0] else ("meter", "tap", "pack", "louvre"), f"river{long.index(x)}", eave - .5)
+    # after dark: somebody is in the room behind the door, which reaches some way along both sides
+    for f in faces:
+        for q in f.storeys[0].windows:
+            x, _, z = f.w.P(q.u, 0)
+            if (w.a[0] - x) * w.n[0] + (w.a[1] + z) * w.n[1] < 9.0:
+                K.clear_lit(ctx, f.w, q)
+                tries = [(K.Rect(q.u0 + i, q.u1 - j, q.y0 + k, q.y1), mat) for mat in ("lit_warm", "lit_neutral") for k in (0, .02, .04) for i in (0, .015, .03) for j in (0, .015, .03)]
+                r, mat = next((t for t in tries if lights_up(f.w, *t)), (q, "lit_warm"))
+                K.glow(ctx, f.w, r, o=.01, mat=mat, on=16.6, off=22.0)
 
 
 def hips(mesh, v, eave, top):
@@ -1624,7 +1780,12 @@ def finish(mesh, b, ctx, vols, top):
     elif b.ref == ARUNDEL:
         dress(mesh, b, ctx, vols, top, street=(), head="splayed", rich=True, back=True)
     elif b.ref == YARD:
-        dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, street=(), side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
+        got = dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, street=(), side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
+        c, eu, ev, hu, hv = G.obb(vols[0].rings[0])               # a hatch and two vents on its flat roof
+        at = lambda x, y: (c[0] + eu[0] * x * hu + ev[0] * y * hv, c[1] + eu[1] * x * hu + ev[1] * y * hv)
+        G.building_clutter_hatch(mesh.detail, at(.3, -.25), eu, got["ys"][-1])
+        for x, y, high in ((-.45, .35, .8), (-.2, .5, .6)):
+            G.building_clutter_vent(mesh.detail, at(x, y), eu, got["ys"][-1], high)
 
 
 OWN = {CC: lenox, STONE: cottage, KOCH: koch, SHOPS: shops}

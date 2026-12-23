@@ -16550,6 +16550,8 @@ def ordinary_configure(b, v, area):
     ORD_SEEN[b.ref] = kind
     v.front_street = ORD_FRONT_STREET.get(b.ref)
     v.mech = False
+    if kind == "row" and v.use == "office":
+        v.use = "cosy"       # a house in a terrace, though the map only says "building": lit as its neighbours are
     {"row": ord_conf_row, "apt": ord_conf_apt, "shop": ord_conf_shop, "auto": ord_conf_auto}[kind](b, v, r, c)
 
 
