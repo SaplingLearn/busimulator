@@ -21,6 +21,7 @@ PLAIN = {
     "hayden_teal_dk": (118, 137, 127),
     "hayden_steel": (140, 162, 160),     # window steel, a little bluer
     "hayden_bronze": (84, 68, 46),       # doors, grilles and ground-floor windows
+    "cas_joint": (174, 166, 148),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 CAS, HAYDEN, STONE = "way/1007090939", "way/1007090940", "way/1007090941"
 BUILDINGS = {CAS, HAYDEN, STONE}
@@ -32,6 +33,7 @@ LEAF = 2.13
 # (r, o) profiles for trim(), from the opening's edge outward
 ROLL = [(0, 0), (0, .035), (.02, .055), (.05, .055), (.065, .03), (.125, .03), (.155, -.004)]
 ROLL_1 = [(0, 0), (0, .05), (.055, .05), (.055, .025), (.125, .025), (.155, -.004)]
+LABEL = [(yy, oo) for oo, yy in K.drip_profile(.1, .09)]
 SURROUND = [(-.014, .004), (0, .045), (.022, .07), (.1, .07), (.12, .05), (.12, 0)]
 SURROUND_1 = [(-.01, .004), (.01, .065), (.12, .065), (.12, 0)]
 
@@ -62,6 +64,19 @@ class _Without:
     def face(self, mat, *a, **k):
         if mat != self.mat:
             self.m.face(mat, *a, **k)
+
+
+class _Arched:
+    """A mesh that takes the stones of an arch, everything above its springing, without the level courses
+    of the wall: on a curve these come out as short dashes. Their own joints: _arch_joints()."""
+
+    def __init__(self, m, spr):
+        self.m, self.spr = m, spr
+
+    def face(self, mat, pts, *a, **k):
+        if mat == LIME and min(p[1] for p in pts) > self.spr - .001:
+            mat = K.laid(LIME)
+        self.m.face(mat, pts, *a, **k)
 
 
 def _pane(mesh, w, pts, band, px, rows, turn=0, o=0.0):
@@ -99,6 +114,29 @@ def _base(mesh, m, runs, h=.9, d=.14):
 def _pointed(c, half, y0, spr, rise, n):
     """The outline of a pointed opening, counter-clockwise from its left foot."""
     return [(c - half, y0), (c + half, y0)] + K.arch_points("pointed", c - half, c + half, spr, rise, n)
+
+
+def _outside(half, rise, d):
+    """Rise of the arch that runs d outside a pointed one of this half width and rise, at the same distance
+    all the way up."""
+    R = (half * half + rise * rise) / (2 * half)
+    return math.sqrt((R + d) ** 2 - (R - half) ** 2)
+
+
+def _arch_joints(m, w, c, half, spr, rise, profile, n, at, o=0.0):
+    """The radial joints between the stones of a pointed arch, over its moulding `profile` (as for trim()):
+    at: where, as fractions of each side from the springing to the point. The arch has n sides."""
+    arch, k, lift = K.arch_points("pointed", c - half, c + half, spr, rise, n), n // 2, .0015
+    for t in at:
+        i = min(k - 1, int(t * k))
+        for a, b, f in ((arch[i], arch[i + 1], t * k - i), (arch[n - i - 1], arch[n - i], 1 - t * k + i)):
+            L = math.dist(a, b)
+            line = [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q) for q in (f - .003 / L, f + .003 / L)]
+            for (r0, o0), (r1, o1) in zip(profile, profile[1:]):
+                d = math.hypot(r1 - r0, o1 - o0)
+                if d > .012:
+                    x, y = (o0 - o1) / d * lift, (r1 - r0) / d * lift
+                    K.trim(m, w, line, [(r0 + x, o0 + y), (r1 + x, o1 + y)], "cas_joint", ends=False, o=o)
 
 
 def _under(arch, u):
@@ -143,12 +181,18 @@ def _fork(m, w, c, half, spr, rise, mat, prof, k):
     K.trim(m, w, [(c - du, y) for du, y in reversed(fork)], prof, mat, ends=False)
 
 
-def _hood(m, w, c, half, spr, rise, e, far=None):
+def _hood(m, w, c, half, spr, rise, e, n, far=None):
     """The label over a pointed opening, on plain block stops."""
-    a = half + .15
-    K.mould(m, w, c - a, c + a, spr, "pointed", mat=LIME, rise=rise + .17, legs=.04, stops="block", effort=e)
+    a, up = half + .15, _outside(half, rise, .15)
+    K.mould(m, w, c - a, c + a, spr, "pointed", LABEL if e == 2 else None, K.laid(LIME), rise=up, legs=.04, stops="block", n=n, effort=e)
     if far:
-        K.trim(far, w, K.arch_points("pointed", c - a, c + a, spr, rise + .17, 6), [(.004, .065), (.09, .02)], LIME, ends=False)
+        K.trim(far, w, K.arch_points("pointed", c - a, c + a, spr, up, n), [(.034, .045), (.085, .025)], K.laid(LIME), ends=False)
+
+
+def _stones(m, w, c, half, spr, rise, depth, n, at):
+    """Joints of a doorway's or an arcade arch: across its reveal, its roll and its label."""
+    _arch_joints(m, w, c, half, spr, rise, [(0, -depth), *ROLL], n, at)
+    _arch_joints(m, w, c, half + .15, spr, _outside(half, rise, .15), LABEL, n, at)
 
 
 def _plinth(mesh, m, w, spans, d=.14):
@@ -182,7 +226,7 @@ def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, n
     spr = FOOT + LEAF + .075
     r = K.Rect(c - half, c + half, FOOT, spr)
     K.cut(mesh, ctx, w, [_pointed(c, half, FOOT, spr, rise, n)])
-    back, _ = K.recess(mesh, w, r, depth, LIME, None, "pointed", rise, floor="blk_granite", n=n)
+    back, _ = K.recess(_Arched(mesh, spr), w, r, depth, LIME, None, "pointed", rise, floor="blk_granite", n=n)
     _hall(mesh, ctx, back, c, half, spr, rise, n)
     K.door_bank(_Without(m, "glass_dark"), back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=metal, metal="kit_steel", handle="pull",
                 effort=2)
@@ -192,8 +236,9 @@ def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, n
     back.rect(mesh.detail, metal, c - half, c + half, FOOT, FOOT + .28, .046)
     back.rect(mesh.detail, metal, c - half, c + half, spr - .1, spr + .03, .052)
     _glazing(m, back, c, half, FOOT, spr, rise, metal, [], 2, n, lower=False)
-    K.mould(m, w, c - half, c + half, spr, "pointed", ROLL, LIME, rise=rise, legs=spr - base, n=n)
-    _hood(m, w, c, half, spr, rise, 2, far=mesh.detail)
+    K.mould(_Arched(m, spr), w, c - half, c + half, spr, "pointed", ROLL, LIME, rise=rise, legs=spr - base, n=n)
+    _hood(m, w, c, half, spr, rise, 2, n, far=mesh.detail)
+    _stones(m, w, c, half, spr, rise, depth, n, (.01, .33, .67))
     return spr
 
 
@@ -213,7 +258,7 @@ def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=T
     op = r.opening
     far = mesh.detail
     if surround:
-        K.trim(far, w, K.around(op), [(0, .045), (.115, .045), (.115, 0)], LIME, ends=False)
+        K.trim(far, w, K.around(op), [(0, .045), (.115, .045), (.115, 0)][:2 if e == 0 else 3], LIME, ends=False)
     if sill:
         K.sill(m if e is not None else G.Mesh(detail=False), w, r, sill, h=.1, d=.1, ears=.13, effort=e or 0, far=far)
     if e is None:
@@ -310,8 +355,9 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
             continue
         gaps.append((c - half, c + half))
         r = K.Rect(c - half, c + half, FOOT, ARC_SPRING)
-        back, _ = K.recess(mesh, w, r, ARC_DEPTH, LIME, None, "pointed", ARC_RISE, floor=TRIM, n=n)
-        _pane(mesh, back, _pointed(c, half, FOOT, ARC_SPRING, ARC_RISE, n), G.B_CAS_2, (42.4, 85.6), (20.5, 57.8), k)
+        back, _ = K.recess(_Arched(mesh, ARC_SPRING), w, r, ARC_DEPTH, LIME, None, "pointed", ARC_RISE, floor=TRIM, n=n)
+        # the arcade's own band has a mullion painted up into the point, between the forks of the Y
+        _pane(mesh, back, _pointed(c, half, FOOT, ARC_SPRING, ARC_RISE, n), G.B_QUESTROM_BASE, (66, 105), (29, 63.4), k)
         rows = [FOOT + (ARC_SPRING - FOOT) * t for t in (.34, .68)]
         w.box(mesh, TRIM, c - half - .01, c + half + .01, -.2, FOOT, 0, .1, "ft")
         # from across the street: the mullion and one transom, and the label over the arch
@@ -324,8 +370,10 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
             back.bracket(m, LIME, [(ARC_DEPTH + .14, FOOT - .05), (ARC_DEPTH + .14, FOOT + .015), (.05, FOOT + .09), (.0, FOOT + .09)], r.u0, r.u1, caps=False)
         else:
             _glazing(m, back, c, half, FOOT, ARC_SPRING, ARC_RISE, METAL, rows[1:], 1, n)
-        K.mould(m, w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL if close else ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - .93, n=n)
-        _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2 if close else 0, far if close else None)
+        K.mould(_Arched(m, ARC_SPRING), w, r.u0, r.u1, ARC_SPRING, "pointed", ROLL if close else ROLL_1, LIME, rise=ARC_RISE, legs=ARC_SPRING - .93, n=n)
+        _hood(m, w, c, half, ARC_SPRING, ARC_RISE, 2 if close else 0, n, far if close else None)
+        if close:
+            _stones(m, w, c, half, ARC_SPRING, ARC_RISE, ARC_DEPTH, n, (.01, .25, .5, .75))
         if lit and lit[0] and rng.random() > .12:           # one light an arch: the stone hides its corners
             K.glow(ctx, back, K.Rect(r.u0, r.u1, FOOT + .02, ARC_SPRING + ARC_RISE), o=.006, mat="lit_neutral", on=lit[1] + rng.random() * .3, off=lit[2] + rng.random() * .3)
     for k in doors:
@@ -722,7 +770,8 @@ def _portal(mesh, ctx, f, c, half=1.1, rise=1.35, depth=.7, splay=.1, n=14):
     m = mesh.close
     spr = FOOT + LEAF + .075
     K.cut(mesh, ctx, f, [_pointed(c, half, FOOT, spr, rise, n)])
-    back, _ = K.recess(mesh, f, K.Rect(c - half, c + half, FOOT, spr), depth, LIME, None, "pointed", rise, splay=splay, floor="blk_granite", n=n)
+    back, _ = K.recess(_Arched(mesh, spr), f, K.Rect(c - half, c + half, FOOT, spr), depth, LIME, None, "pointed", rise, splay=splay, floor="blk_granite", n=n)
+    _arch_joints(m, f, c, half, spr, rise, [(-splay, -depth), (0, 0)], n, (.01, .2, .4, .6, .8))          # with those of the ring on the face
     g, up = half - splay, rise - splay * 1.3
     _hall(mesh, ctx, back, c, g + .02, spr, up + .03, n)
     K.door_bank(_Without(m, "glass_dark"), back, c, "2", FOOT, .91, LEAF, transom=0, style="entrance", mat=BRONZE, metal="kit_brass", handle="pull", effort=2)
