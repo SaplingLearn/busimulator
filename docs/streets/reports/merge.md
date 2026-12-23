@@ -145,8 +145,8 @@ because the west is open now; the bus routes in `test_roadnet` may change to the
 **The robot does not know the new trees.** `tools/robot/drawn.mjs` looks for the old tree meshes, so it calls trunks invisible walls (135 open
 places) and would not see a limb that a player walks through. Its rules were left alone on purpose: what counts as a limb is for the owner.
 
-**Tests** on 11393bb: surface, river, transit, road network, street records, collision, people, traffic and robot pass; the robot finds nothing of the
-worst kind. `test_world` passed just before that commit. Street kit: 73 parts, all good. After it only a draw distance changed.
+**Tests** on 11393bb and again on the final state: surface, river, transit, road network, street records, collision, people, traffic and robot pass; the robot finds nothing of the
+worst kind. `test_world` passes. Street kit: 73 parts, all good.
 
 **Start**, headless without a graphics card: a player can walk after 1.2 s (2.4 s with other work on the machine). All of it is there much
 later on such a machine (51 s), because every frame between two slices is drawn by the processor. Not known on a real card; `?bench=1` measures frames.
@@ -154,8 +154,8 @@ Files: the close tier is 17 MB zipped (4 before the crews), loaded after the pla
 
 ## 8. The independent look
 
-[independent.md](independent.md): 67 pictures, 16 subjects. Six meet the bar of `TEAM.md` (road paint, signals, signs, covers, bikes, cars), ten do not. Five of
-its first nine faults and three later ones were mended afterwards; the scores are from before that.
+[independent.md](independent.md): 67 pictures, 16 subjects. Six meet the bar of `TEAM.md` (road paint, signals, signs, covers, bikes, cars), ten do not. Six of
+its first nine faults (one of them in part) and two later ones were mended afterwards; the scores are from before that.
 
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 
@@ -174,7 +174,7 @@ Budget 62 calls, 450,000 triangles.
 The start was already over at Kenmore. The rest comes from 1,570 more trees at the old trees' price; crew `trees`
 replaces their shapes and has to earn it back.
 
-### After the ten crews (24e448d)
+### After the ten crews (measured on the final state)
 
 Views and cameras of `tools/busy_views.cjs`, not exactly those of the table above, whose cameras were not written down.
 
@@ -182,7 +182,7 @@ Views and cameras of `tools/busy_views.cjs`, not exactly those of the table abov
 |---|---|---|
 | Kenmore busway, west, 18:00 | 60 | **520,338** (557,511 before the vehicles, by that crew's camera) |
 | the same, east | 55 | 369,279 |
-| Bridge, east, 17:30 | 62 | **455,783** |
+| Bridge, east, 17:30 | 62 | **456,317** |
 | Packard's Corner, 17:30 | 59 | **492,365** |
 | Avenue at Blandford St, east, 18:00 | 61 | 417,769 |
 | the same, west | 61 | 446,623 |
