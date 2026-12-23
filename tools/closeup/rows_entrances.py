@@ -508,6 +508,9 @@ def last(mesh, b, ctx, vols, top):
         if q.ra:
             _areaway(mesh, ctx, q)
     for w, s in shops:
+        if not s.nb:                                                         # a piece too short for a shop window, painted as bare glass: the end pier itself
+            G.row_block(mesh.detail, G.row_trim_mat(vols[0], vols[0].ord.get("pat")), w.at(w.L / 2), w.eu, w.n, w.L / 2, .2, -.1, s.y1 - .12, top=False)
+            continue
         bow = any(q.u is None and q.hs["bows"] and math.dist(q.w.a, w.a) + math.dist(q.w.b, w.b) < .1 for q in todo)
         _shopfront(mesh, w, s, .05 if bow or w.L < 2 else .60, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
         for u, x in ((.01, -.6), (w.L - .30, w.L + .6)) if not bow and w.L >= 2 else ():
@@ -1528,7 +1531,7 @@ def _basement(mesh, b, ctx):
     for f in faces:
         if f.ahead < 1.5 and not any(math.dist(f.w.a, q.w.a) + math.dist(f.w.b, q.w.b) < .1 for q in _TODO if q.shop):    # (an oriel overhead)
             continue
-        _SHOPS.extend((f.w, s) for s in f.storeys if s.band == G.B_SHOP and s.nb)
+        _SHOPS.extend((f.w, s) for s in f.storeys if s.band == G.B_SHOP)
         w = f.w
         front = f.ahead > 3 and any(w.n[0] * n[0] + w.n[1] * n[1] > .35 for n in ahead)
         for s in f.storeys:
