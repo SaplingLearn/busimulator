@@ -6728,7 +6728,7 @@ def hayden_hall(mesh, b, ctx, v, neck):
     cas_plinth(mesh, rings_o, flags, skip={(0, cut["i"])})
     cas_roof(mesh, v, rings_o, flags, y_roof, y_top)
     for e in edges:
-        if not (e["party"] or e["shared"]) and e["L"] >= 2.0:
+        if not (e["party"] or e["shared"]) and e["L"] >= 1.0:
             cas_course(mesh, e, y_roof - 1.05, 0.3, 0.16)
     ctx.record(v.rings[0], 0.0, y_top)
     return edges
