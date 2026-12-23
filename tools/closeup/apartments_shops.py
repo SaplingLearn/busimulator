@@ -81,9 +81,11 @@ def tiles(ctx, w, r, o, on=15.4, off=24.0, mat="lit_soft"):
             K.glow(ctx, w, K.Rect(r.u0 + r.w * i / n, r.u0 + r.w * (i + 1) / n, r.y0 + r.h * j / k, r.y0 + r.h * (j + 1) / k), o=o, on=on, off=off, mat=mat)
 
 
-def see_in(mesh, ctx, w, r, metal=None, posts=(), rails=(), light=None):
+def see_in(mesh, ctx, w, r, metal=None, posts=(), rails=(), light=None, lobby=False):
     """Takes the dark sheets out of a glazed door the kit stood on w, inside the Rect r, so that the wall's own glass shows behind its
     leaves, with the room in it. light: (on, off), the evening light of that room, where no shop window behind gives it already.
+    lobby: that light runs on 0.32 m behind the jambs on both sides, where nobody sees it: at 2.24 m the game takes it for a glazed front,
+    which it always lights, and not for one window among many, of which it leaves half dark.
     metal, posts, rails: a few plain bars on the detail tier, all that is left of the door beyond the close tier's reach."""
     def pane(mat, pts):
         if mat != "glass_dark":
@@ -97,7 +99,8 @@ def see_in(mesh, ctx, w, r, metal=None, posts=(), rails=(), light=None):
         for y in rails:
             w.box(mesh.detail, metal, r.u0, r.u1, y - .04, y + .04, 0, .02, "f")
     if light:
-        G._lit_quad(ctx, w.a, w.b, w.n, .01, r.u0 / w.L, r.u1 / w.L, r.y0, r.y1, "lit_soft", [light])
+        e = .32 if lobby else 0
+        G._lit_quad(ctx, w.a, w.b, w.n, .01, (r.u0 - e) / w.L, (r.u1 + e) / w.L, r.y0, r.y1, "lit_soft", [light])
 
 
 def room(mesh, mat, w, u0, u1, y0, y1, shop=False):
@@ -329,7 +332,7 @@ def entrance(mesh, b, ctx, v, w, u, p, ys, ground):
     back, q = K.recess(mesh, w, hole, .3, reveal=st, back=None, floor="blk_granite")
     room(mesh, ground, back, u - H, u + H, -.03, h1)
     K.door_bank(m, back, u, "2", 0.0, width=.8, height=2.13, transom=.6, mat=metal, handle="pull")
-    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, .02, 2.78), metal, [(u, .1), (u - .76, .05), (u + .76, .05)], [.12, 2.13], light=(15.4, 24.4))
+    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, .02, 2.78), metal, [(u, .1), (u - .76, .05), (u + .76, .05)], [.12, 2.13], light=(15.4, 24.4), lobby=True)
     back.box(m, "blk_granite", u - H, u + H, -.02, .015, 0, .3 + .12, "ft")           # threshold stone, level with the pavement
     # pilasters on plinths, architrave, frieze
     ew = H + .4
@@ -1025,7 +1028,8 @@ def dorm_door(mesh, b, ctx, v, f, r, number, side):
     back, _ = K.recess(mesh, w, hole, .24, reveal=st, back=None, floor="blk_granite")
     room(mesh, f.storeys[0].mat, back, u - H, u + H, y0, y1)
     K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.53, mat="kit_bronze", handle="pull")
-    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.72), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 30.0))
+    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.72), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 24.4),
+           lobby=True)
     face = w.out(.05)
     for s in (-1, 1):                                       # moulded edge of the opening, plinth blocks
         x = u + s * (H + .02)
