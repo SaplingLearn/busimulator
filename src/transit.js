@@ -1923,7 +1923,7 @@ export function buildTransit(groundData) {
         return 9;
       };
       // a sample every metre, and of those the ones the outline needs
-      const all = []; for (let k = 0, n = Math.max(2, Math.ceil(e.s1 - e.s0)); k <= n; k++) { const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
+      const all = []; for (let k = 0, n = Math.max(2, Math.ceil((e.s1 - e.s0) * 2)); k <= n; k++) { const s = e.s0 + ((e.s1 - e.s0) * k) / n; all.push([s, kerb(Math.min(e.s1 - 0.05, Math.max(e.s0 + 0.05, s)))]); }
       const ss = [all[0]]; let i = 0;
       while (i < all.length - 1) {
         let j = i + 1;

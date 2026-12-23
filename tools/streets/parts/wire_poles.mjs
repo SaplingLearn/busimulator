@@ -1,7 +1,7 @@
 // The poles that carry the tram wires from close by: a hand hole with its cover, the earth wire in its pipe, a blank number tag, rust and
 // bare patches in the green paint, straps. The pole, its foot plate, bracket arm and insulators are drawn by src/transit.js.
 // Dark green round steel, paint chipped (docs/streets/central.md section 3); fittings ESTIMATE.
-import { box, bolt, clamp, tube, lathe, plate } from '../kit.mjs';
+import { box, bolt, tube, lathe, plate } from '../kit.mjs';
 import { tramLine } from '../line.mjs';
 import { RAIL_DROP } from '../../../src/surface-levels.js';
 
@@ -25,7 +25,7 @@ export function build(S, out) {
       side(o, k0, () => { box(o, GREEN, 0.1, 0.17, 0.012, { bevel: 0.003, open: '-z', at: [0, -0.085, 0.004] }); for (const v of [-0.065, 0.065]) bolt(o, 0.007, { kind: 'dome', at: [0, v, 0.01], turn: [Math.PI / 2, 0, 0] }); }, 0.55);
       side(o, k0 + 2, () => plate(o, 'wire_poles_tag', 0.07, 0.13, { t: 0.002, bolts: 0, at: [0, 0, 0.001] }), 2.05);
       side(o, k0 + 5, () => { tube(o, 'galvanised', [[0, -0.02, 0.014], [0, 2.6, 0.014]], 0.012, { n: 5 }); }, 0.02);
-      for (const v of [0.6, 1.5, 2.4]) clamp(o, R + 0.001, { h: 0.022, n: 8, lug: false, at: [0, v, 0] });
+      for (const v of [0.6, 1.5, 2.4]) lathe(o, GREEN, [[R, v - 0.012], [R + 0.006, v - 0.012], [R + 0.006, v + 0.012], [R, v + 0.012]], { n: 8, spin: Math.PI / 8 + at.h, cap: false });
       // chips: bare steel or rust, more of them low down
       for (let c = 0; c < 9; c++) side(o, Math.floor(r(`side${c}`) * 8), () => {
         const w = 0.012 + 0.03 * r(`w${c}`), h = 0.015 + 0.05 * r(`h${c}`), x = (r(`x${c}`) - 0.5) * (0.1 - w), m = r(`m${c}`) > 0.55 ? 'wire_poles_bare' : 'wire_poles_rust';

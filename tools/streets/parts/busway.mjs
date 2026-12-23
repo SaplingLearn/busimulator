@@ -18,7 +18,8 @@ function kerbs(S) {
   for (const k of S.core.kerbs) {
     if (k.cls !== 'busway' || k.kind !== 'street') continue;
     const line = []; S.along([...k.pts].reduce((o, _, i, a) => (i % 2 ? o : [a[i], a[i + 1], ...o]), []), TILE, (p) => { if (under(p.x + p.nx * 0.8, p.z + p.nz * 0.8) && under(p.x + p.nx * 1.5, p.z + p.nz * 1.5) && Math.abs(S.y(p.x + p.nx * 0.5, p.z + p.nz * 0.5)) < 0.003) line.push(p); });
-    out.push(...line);
+    const mid = (p) => [p.x + p.nx * 0.47, p.z + p.nz * 0.47]; let last = null; // in a bend the tiles would lie over each other
+    for (const p of line) { const m = mid(p); if (last && Math.hypot(m[0] - last[0], m[1] - last[1]) < TILE - 0.006) continue; last = m; out.push(p); }
   }
   return out;
 }

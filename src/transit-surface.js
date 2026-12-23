@@ -59,7 +59,7 @@ const SURFACE = /* glsl */`
     if (tk == ${TRACK.ballast}) {
       float far = tnoise(tp * 0.55) * 0.55 + tnoise(tp * 2.3) * 0.45;
       tc *= 0.86 + 0.28 * far;
-      float see = tsee(0.055, tm);
+      float see = tsee(0.055, tm); tc *= mix(0.84 + 0.24 * (tnoise(tp * 5.1) - 0.5) * tsee(0.3, tm), 1.0, see); // as dark from afar as the stones and their shadows are
       if (see > 0.0) {
         vec4 s = trubble(tp + 0.012 * vec2(tnoise(tp * 31.0), tnoise(tp * 31.0 + 7.0)), 0.062);
         vec3 sc = tc * (0.66 + 0.74 * s.x); sc = mix(sc, sc * vec3(1.12, 0.96, 0.82), step(0.72, fract(s.x * 7.3)));
