@@ -1389,12 +1389,20 @@ def boathouse(mesh, b, ctx, vols):
             K.corner_board(far, (s, p, q), .2, y1 - .26, .15, .02, white, effort=0)
     K.sweep(far, ring, [(.03, -.26), (.03, 0)], white, y1, ends=False, closed=True)
     K.sweep(m, ring, [(.03, -.27), (.055, -.27), (.055, -.23), (.03, -.21)], white, y1, ends=False, closed=True)
-    K.gutter(m, line + line[:1], BOAT_EAVE + .02, white, .13, ends=False, effort=1)
+    seam = ((line[0][0] + line[-1][0]) / 2, (line[0][1] + line[-1][1]) / 2)        # it meets itself on a straight eave, not at a corner
+    K.gutter(m, [seam] + list(line) + [seam], BOAT_EAVE + .02, white, .13, ends=False, effort=1)
     for a, c, u in (("NE", "NW", .45), ("NE", "NW", -.45), ("SW", "SE", .45), ("SW", "SE", -.45), ("E3", "E2", .45), ("W2", "W3", .45)):
         g = K.Wall(o[a], o[c])
         K.downspout(m, g, u if u > 0 else g.L + u, y1 + .02, foot=.06, over=[(.18, .4, .05), (y1 - .3, y1, .06)], mat=white, effort=1)
     boat_top(mesh, ctx, v, eave)
-    # what a wall like this carries: taps, a meter, a louvre, vents
+    # what a wall like this carries: a sprinkler connection with its bell, an intercom, a camera, taps, a meter, a louvre
+    ps, g = wide_piers(north.storeys[0], .5), north.w.out(SKIN)
+    a, c = ps[2]
+    K.sprinkler_connection(m, g, (a + c) / 2, .85)
+    K.alarm_bell(m, g, (a + c) / 2, 2.75)
+    K.intercom(m, g, r.u1 + .42, 1.4, buttons=(1, 3))
+    a, c = ps[4]
+    K.camera(m, g, (a + c) / 2, 3.55, to=-1)
     a, c = wide_piers(east.storeys[0], .4)[-1]
     K.electric_meter(m, east.w, (a + c) / 2, 1.45, rise=1.4)
     K.hose_bib(m, east.w, a + .15, .7)
