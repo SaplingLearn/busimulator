@@ -1,16 +1,8 @@
 // Fetches and unpacks the baked world (tools/bake_world.mjs) off the main thread. No three.js here.
-import { decodePack, packsOf } from './pack.js';
+import { decodePack, inflated, packsOf } from './pack.js';
 import { decodeValues } from './values.js';
 import { atlasLevels, maskLevels, noisePixels, readPixels, readSurface } from './images.js';
 
-async function inflated(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  let buf = new Uint8Array(await res.arrayBuffer());
-  // gzipped by the bake; a host that already inflated it hands over the bare file
-  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-  return buf;
-}
 /** The atlas's mip chain; null where a worker has no canvas (then the main thread makes it). */
 async function atlas(url, limit) {
   if (typeof OffscreenCanvas === 'undefined') return null;

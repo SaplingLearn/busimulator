@@ -50,7 +50,7 @@ export async function createOccluders(ctx) {
   const skip = new Set(), landmark = new Set();
   try {
     const base = import.meta.env?.BASE_URL ?? '/';
-    const models = await (await fetch(base + 'data/building-models.json')).json();
+    const models = ctx.models ?? await (await fetch(base + 'data/building-models.json')).json();
     for (const c of models.campuses) for (const b of c.buildings) {
       if (b.landmark) landmark.add(b.osm);
       if (OCC.skipLandmarks.includes(b.landmark) || b.deck || b.clip || b.seating) skip.add(b.osm);

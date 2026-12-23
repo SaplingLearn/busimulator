@@ -420,8 +420,8 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
-// For debugging and automated screenshots. `loading` is true until startRest() is through.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+// For debugging and automated screenshots. `loading` is true until startRest() is through and the streets are full.
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 const rest = theRest();
 if (whole) await rest;

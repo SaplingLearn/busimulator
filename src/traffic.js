@@ -2,13 +2,16 @@
 // as obstacles. The simulation is src/traffic-sim.js (pure, tested by tools/test_traffic.mjs);
 // this file draws it and connects it to the frame.
 //
+// Where there is a worker the simulation runs there and `sim` is ctx.life.cars (src/life.js), which carries the
+// fields that are drawn; without one it is stepped here (docs/worker.md).
+//
 // Contract (docs/plan-life-and-light.md): createTraffic(ctx) -> { update(dt, ctx), stats() }.
 // Also exposes:
 //   traffic.vehicles   { count, x, z, heading, speed, kind }  flat typed arrays, refreshed every
 //                      frame (kind = index into TYPES: 0 sedan 1 hatchback 2 suv 3 pickup 4 van
 //                      5 box truck 6 bus)
 //   traffic.reset()    warm start again around ctx.focus
-//   traffic.sim        the simulation (src/traffic-sim.js)
+//   traffic.sim        the simulation (src/traffic-sim.js), or what stands in for it
 //
 // Every frame it adds to ctx.obstacles: one box per vehicle within OBSTACLE_RADIUS of the focus
 // (KIND.car, KIND.bus; heading, half length, half width, velocity), one box per Green Line car
@@ -23,7 +26,7 @@ import { baked, breathe } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
 import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, pickBody, vehicleBits, chance } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
-import { KIND } from './obstacles.js';
+import { carsJumped, createTrainBoxes, createVehicleBodies, trafficTunables } from './life-core.js';
 import { enableShadows } from './daynight.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
@@ -40,8 +43,6 @@ export const DRAW = {
   fadeTime: 0.35,           // ... and one takes over from the other in this time (s), then nothing is left half drawn
   poolDistance: 170,        // headlight pools this near
   shadowDistance: 130,      // m from the camera: a car's own shadow in the shadow map
-  obstacleRadius: 260,      // vehicles added to ctx.obstacles this near the focus
-  teleport: 90,             // a focus jump this large (m in one frame) re-seeds the streets
   parked: {
     enabled: true,
     pitch: [6.3, 7.7],        // m from car to car on side streets (meters stand about 7.6 apart)
@@ -63,9 +64,10 @@ export async function createTraffic(ctx) {
   if (!net || !signals) return { update() {}, stats: () => 'traffic: no road network' };
   const seed = Number(ctx.params?.get?.('seed') ?? 1) || 1;
   // debugging / screenshots: ?busspacing=<m> puts the buses closer together
-  const bs = Number(ctx.params?.get?.('busspacing'));
-  const tunables = bs > 0 ? { ...TRAFFIC, busSpacing: { main: bs, shuttle: bs } } : TRAFFIC;
-  const sim = createTrafficSim({ net, signals, seed, tunables, prepared: await baked('traffic-lanes', () => prepareLanes(net)) });
+  const tunables = trafficTunables(Number(ctx.params?.get?.('busspacing')));
+  let life = ctx.life ?? null; // the worker, if there is one
+  const lanes = () => baked('traffic-lanes', () => prepareLanes(net));
+  let sim = life ? life.cars : createTrafficSim({ net, signals, seed, tunables, prepared: await lanes() });
 
   await breathe();
   // ---- meshes -------------------------------------------------------------------------------------
@@ -198,11 +200,11 @@ export async function createTraffic(ctx) {
 
   const parkBits = new Uint8Array(PARK_CAP);
   for (let k = 0; k < park.n; k++) parkBits[k] = vehicleBits(park.body[k], k + 4096, true);
+  life?.parked(park); // people walk round them
 
   // ---- per-frame state ----------------------------------------------------------------------------
   const vehicles = { count: 0, x: new Float32Array(MAXV), z: new Float32Array(MAXV), heading: new Float32Array(MAXV), speed: new Float32Array(MAXV), kind: new Uint8Array(MAXV) };
-  const boxes = Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 }));
-  boxes.count = 0;
+  const boxes = createTrainBoxes();
   const sphere = new THREE.Sphere();
   // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
   const visible = (x, z, r) => {
@@ -211,17 +213,7 @@ export async function createTraffic(ctx) {
     sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
   const env = { people: ctx.obstacles ?? null, trains: boxes, visible };
-  // Under a bridge deck (lane.under): the ground is flat and the deck is painted over the road
-  // below, so a vehicle down there is neither drawn nor in anyone's way on the deck.
-  const netLanes = net.lanes;
-  const underDeck = (i) => {
-    const u = netLanes[sim.lane[i]].under;
-    if (!u) return false;
-    if (decks && decks.over(sim.x[i], sim.z[i]) > 2.5) return false; // a deck that really stands above
-    const s = sim.s[i];
-    for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
-    return false;
-  };
+  const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');
   const warmSeconds = Number(ctx.params?.get?.('trafficwarm')) || TRAFFIC.warmSeconds; // debugging: a longer settle
@@ -231,6 +223,7 @@ export async function createTraffic(ctx) {
     if (tr && layout) trainBoxes(tr, layout, boxes); else boxes.count = 0;
   }
   function reset() {
+    if (life) { life.again(); return; }
     readTrains();
     sim.reset(ctx.clock.seconds, ctx.focus.x, ctx.focus.z, ctx.clock.hours, env, warmSeconds);
     lastSeconds = ctx.clock.seconds; lastFX = ctx.focus.x; lastFZ = ctx.focus.z; started = true;
@@ -330,7 +323,7 @@ export async function createTraffic(ctx) {
     for (let q = 0; q < n; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       carriage(i, dt);
-      visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !underDeck(i) ? 1 : 0;
+      visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !bodies.underDeck(sim, i) ? 1 : 0;
       if (visT[i]) rank(d2); else lvT[i * 4] = lvT[i * 4 + 2] = -1;
     }
     for (let k = 0; k < park.n; k++) {
@@ -389,34 +382,13 @@ export async function createTraffic(ctx) {
   }
 
   function obstacles() {
-    const ob = ctx.obstacles;
-    if (!ob) return;
-    const R2 = DRAW.obstacleRadius ** 2, fx = ctx.focus.x, fz = ctx.focus.z;
-    const n = sim.count;
     let nv = 0;
-    for (let q = 0; q < n; q++) {
-      const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i];
-      if (nv < MAXV) {
-        vehicles.x[nv] = x; vehicles.z[nv] = z; vehicles.heading[nv] = h; vehicles.speed[nv] = v; vehicles.kind[nv] = sim.type[i]; nv++;
-      }
-      const dx = x - fx, dz = z - fz;
-      if (dx * dx + dz * dz > R2 || underDeck(i)) continue;
-      if (sim.type[i] === ARTIC) {
-        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus);
-        const g = sim.h2[i];
-        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus);
-      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car);
+    for (let q = 0; q < sim.count && nv < MAXV; q++, nv++) {
+      const i = sim.act[q];
+      vehicles.x[nv] = sim.x[i]; vehicles.z[nv] = sim.z[i]; vehicles.heading[nv] = sim.heading[i]; vehicles.speed[nv] = sim.speed[i]; vehicles.kind[nv] = sim.type[i];
     }
     vehicles.count = nv;
-    for (let k = 0; k < boxes.count; k++) {
-      const b = boxes[k];
-      ob.addBox(b.x, b.z, b.heading, b.hl, b.hw, -Math.sin(b.heading) * b.v, -Math.cos(b.heading) * b.v, KIND.train);
-    }
-    for (let k = 0; k < park.n; k++) {
-      const dx = park.x[k] - fx, dz = park.z[k] - fz;
-      if (dx * dx + dz * dz > 80 * 80) continue;
-      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car);
-    }
+    if (ctx.obstacles) bodies.add(ctx.obstacles, sim, boxes, park, ctx.focus.x, ctx.focus.z);
   }
 
   function update(dt) {
@@ -424,8 +396,13 @@ export async function createTraffic(ctx) {
     if (!lampList) { const lamps = globalThis.window?.__sim?.systems?.cityLights?.lamps; if (lamps) readLamps(lamps); }
     readTrains();
     const secs = ctx.clock.seconds; let moved = 0;
-    const jumped = Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ) > DRAW.teleport;
-    if (!started || jumped || secs - lastSeconds < -0.5 || secs - lastSeconds > 20) reset();
+    if (life?.failed) { // go on here
+      const k = sim.share;
+      life = null; started = false; sim = createTrafficSim({ net, signals, seed, tunables, prepared: lanes() }); mSerial.fill(-1);
+      if (k >= 0) sim.setShare?.(k);
+    }
+    if (life) { life.update(); if (started) moved = Math.min(0.1, Math.max(0, secs - lastSeconds)); lastSeconds = secs; started = true; }
+    else if (!started || carsJumped(Math.hypot(ctx.focus.x - lastFX, ctx.focus.z - lastFZ), secs - lastSeconds)) reset();
     else {
       // follow the simulation clock: frozen by ?t= means the streets hold still
       const sdt = Math.min(0.1, Math.max(0, secs - lastSeconds));
@@ -442,7 +419,8 @@ export async function createTraffic(ctx) {
   }
 
   return {
-    update, reset, sim, vehicles, group, hardware,
+    update, reset, setShare: (k) => sim.setShare?.(k), vehicles, group, hardware,
+    get sim() { return sim; },
     get parked() { return park.n; },
     parkedCars: park,   // { n, x, z, h, hl, hw, type, body } of every parked car: hl, hw half its length and width (tools/robot)
     stats: () => `traffic ${sim.count} vehicles, ${park.n} parked, ${fleet.stats.close} close, ${fleet.stats.middle} middle, ${drawCalls + hardware.drawCalls()} calls, ${((tris + hardware.triangles) / 1000).toFixed(1)}k tris, ${ms.toFixed(2)} ms`,

@@ -1,0 +1,190 @@
+// Traffic and people as one thing that is stepped: both simulations with their own list of moving bodies,
+// at a fixed STEP. Pure: src/life-worker.js runs it away from the main thread, tools/test_life.mjs under
+// node. The main side is src/life.js, how it all fits together docs/worker.md.
+//
+//   const core = createLifeCore({ net, signals, layout, decks, places, collision, seed, prepared, ... })
+//   core.go(input, frame, send)   as many steps as reach input[IN.target]; send(frame()) after each of them
+//   core.parked = { n, x, z, h, hl, hw }      the parked cars: people walk round them
+//   core.share({ people, vehicles })          how many of them there are, 0..1, where the simulations can do that
+//
+// `input` is a Float64Array (see IN), a frame a Float32Array (see readFrame()). Both travel back and forth and
+// are used again.
+//
+// The simulations run a little AHEAD of the clock on the screen, so that the picture always lies between two
+// steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
+// not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
+import { createObstacles, KIND } from './obstacles.js';
+import { createPeopleSim, PEOPLE } from './people-sim.js';
+import { ARTIC, ARTIC_FRONT, BUS, TRAFFIC, createTrafficSim, trainBoxes } from './traffic-sim.js';
+import { B_BRANCH_LINE, trainsAt } from './transit-schedule.js';
+
+export const STEP = 1 / 30;       // s
+const LATE = 0.7;                 // s: more than this behind, and the time between is left out (the page was hidden) ...
+const SLOWEST = 0.1;              // ... but for these: what the main thread, too, makes of a picture that took very long
+const PEOPLE_SEEN = 150;          // m: as in src/people.js, beyond this nobody is drawn
+const MOVING = 260, PARKED = 80;  // m from the focus: vehicles, parked cars that are in other people's way
+
+/** Has the focus (m) or the clock (s) jumped so far since the last frame that the streets are filled anew? */
+export const carsJumped = (metres, seconds) => metres > 90 || seconds < -0.5 || seconds > 20;
+export const peopleJumped = (metres, seconds) => metres > 60 || Math.abs(seconds) > 5;
+/** ?busspacing=<m> puts the buses closer together. */
+export const trafficTunables = (spacing) => (spacing > 0 ? { ...TRAFFIC, busSpacing: { main: spacing, shuttle: spacing } } : TRAFFIC);
+
+/** What lies where in `input`. cars, people: a new number asks for a warm start. view, projection: 16 each. */
+export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, length: 71 };
+
+// ---- a frame: HEAD numbers, then the records of the vehicles, the walkers and the cyclists -----------------
+const HEAD = 12, CAR = 21, PERSON = 8, BIKE = 5, HOUR = 4096;
+export const MOST = { cars: 640, people: PEOPLE.capacity, bikes: PEOPLE.bikeCapacity };
+export const FRAME_LENGTH = HEAD + MOST.cars * CAR + MOST.people * PERSON + MOST.bikes * BIKE;
+export const timeOf = (F) => F[0] * HOUR + F[1]; // in two parts: seconds since 1970 do not fit in 32 bits
+/** The numbers at the head of a frame: the warm starts it belongs to, how many of each, ms a step takes there. */
+export const AT = { cars: 2, people: 3, vehicles: 4, alive: 5, cyclists: 6, waiting: 7, carsMs: 8, peopleMs: 9, warmMs: 10 };
+
+function writeFrame(F, T, epCars, epPeople, cars, people, ms) {
+  let o = HEAD, nv = 0, np = 0, nb = 0;
+  for (let q = 0; q < cars.count && nv < MOST.cars; q++, nv++, o += CAR) {
+    const i = cars.act[q], k = i * cars.P;
+    F[o] = i; F[o + 1] = cars.serial[i]; F[o + 2] = cars.x[i]; F[o + 3] = cars.z[i]; F[o + 4] = cars.heading[i]; F[o + 5] = cars.speed[i];
+    F[o + 6] = cars.x2[i]; F[o + 7] = cars.z2[i]; F[o + 8] = cars.h2[i]; F[o + 9] = cars.type[i]; F[o + 10] = cars.color[i]; F[o + 11] = cars.band[i];
+    F[o + 12] = cars.variant[i]; F[o + 13] = cars.brake[i]; F[o + 14] = cars.len[i]; F[o + 15] = cars.wid[i]; F[o + 16] = cars.lane[i]; F[o + 17] = cars.s[i];
+    F[o + 18] = cars.reason[i]; F[o + 19] = cars.plen[i]; F[o + 20] = cars.plen[i] > 1 ? cars.path[k + 1] : -1;
+  }
+  for (let i = 0; i < people.N && np < MOST.people; i++) {
+    if (!people.state[i]) continue;
+    F[o] = i; F[o + 1] = people.look[i]; F[o + 2] = people.x[i]; F[o + 3] = people.y[i]; F[o + 4] = people.z[i]; F[o + 5] = people.hd[i]; F[o + 6] = people.speed[i]; F[o + 7] = people.pose[i];
+    np++; o += PERSON;
+  }
+  for (let i = 0; i < people.NB && nb < MOST.bikes; i++) {
+    if (!people.bAlive[i]) continue;
+    F[o] = i; F[o + 1] = people.bx[i]; F[o + 2] = people.bz[i]; F[o + 3] = people.bh[i]; F[o + 4] = people.bv[i];
+    nb++; o += BIKE;
+  }
+  F[0] = Math.floor(T / HOUR); F[1] = T - F[0] * HOUR; F[AT.cars] = epCars; F[AT.people] = epPeople;
+  F[AT.vehicles] = nv; F[AT.alive] = np; F[AT.cyclists] = nb; F[AT.waiting] = people.waiting; F[AT.carsMs] = ms.cars; F[AT.peopleMs] = ms.people; F[AT.warmMs] = ms.warm;
+  return F;
+}
+/** Calls car(F, o), person(F, o), bike(F, o) for each record: the fields in the order of writeFrame(). */
+export function readFrame(F, car, person, bike) {
+  let o = HEAD;
+  for (let k = F[AT.vehicles]; k > 0; k--, o += CAR) car(F, o);
+  for (let k = F[AT.alive]; k > 0; k--, o += PERSON) person(F, o);
+  for (let k = F[AT.cyclists]; k > 0; k--, o += BIKE) bike(F, o);
+}
+
+/** The vehicles, trains and parked cars as bodies for others to keep clear of; on the main side and in the worker. */
+export function createVehicleBodies({ net, decks = null }) {
+  // Under a bridge deck (lane.under): the ground is flat and the deck is painted over the road
+  // below, so a vehicle down there is neither drawn nor in anyone's way on the deck.
+  function underDeck(sim, i) {
+    const u = net.lanes[sim.lane[i]].under;
+    if (!u) return false;
+    if (decks && decks.over(sim.x[i], sim.z[i]) > 2.5) return false; // a deck that really stands above
+    const s = sim.s[i];
+    for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
+    return false;
+  }
+  function add(ob, sim, trains, park, fx, fz) {
+    for (let q = 0; q < sim.count; q++) {
+      const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
+      if (dx * dx + dz * dz > MOVING * MOVING || underDeck(sim, i)) continue;
+      if (sim.type[i] === ARTIC) {
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus);
+        const g = sim.h2[i];
+        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus);
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car);
+    }
+    for (let k = 0; k < trains.count; k++) {
+      const b = trains[k];
+      ob.addBox(b.x, b.z, b.heading, b.hl, b.hw, -Math.sin(b.heading) * b.v, -Math.cos(b.heading) * b.v, KIND.train);
+    }
+    for (let k = 0; k < park.n; k++) {
+      const dx = park.x[k] - fx, dz = park.z[k] - fz;
+      if (dx * dx + dz * dz > PARKED * PARKED) continue;
+      ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car);
+    }
+  }
+  return { underDeck, add };
+}
+/** Room for trainBoxes(): one box per car of a train. */
+export const createTrainBoxes = () => Object.assign(Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 })), { count: 0 });
+
+export function createLifeCore({ net, signals, layout, decks = null, places, collision, seed = 1, busSpacing = 0, warmSeconds = TRAFFIC.warmSeconds, prepared, occluders = null }) {
+  const cars = createTrafficSim({ net, signals, seed, tunables: trafficTunables(busSpacing), prepared });
+  const people = createPeopleSim({ net, signals, collision, layout, places, seed });
+  const bodies = createObstacles(), vehicleBodies = createVehicleBodies({ net, decks }), trains = createTrainBoxes();
+  const ms = { cars: 0, people: 0, warm: 0 };
+  let T = 0, epCars = -1, epPeople = -1, steps = 0;
+
+  // ---- what the camera sees ---------------------------------------------------------------------------------
+  const plane = () => ({ normal: { x: 0, y: 0, z: 0 }, constant: 0 });
+  const camera = { matrixWorldInverse: { elements: new Float64Array(16) }, projectionMatrix: { elements: new Float64Array(16) }, matrixWorld: { elements: new Float64Array(16) }, near: 0.1, aspect: 1 };
+  const frustum = { planes: Array.from({ length: 6 }, plane) };
+  const was = new Float64Array(7); // eye, the way it looked, when
+  let slack = 0, shift = 0, hides = false; // sine of the angle and metres that the camera may have moved on by; do walls count?
+  function look(I) {
+    const V = camera.matrixWorldInverse.elements, M = camera.matrixWorld.elements;
+    for (let k = 0; k < 16; k++) { V[k] = I[IN.view + k]; camera.projectionMatrix.elements[k] = I[IN.projection + k]; }
+    for (let k = 0; k < 3; k++) M[12 + k] = I[IN.eye + k];
+    camera.near = I[IN.near]; camera.aspect = I[IN.aspect];
+    for (let k = 0; k < 6; k++) { const p = frustum.planes[k], o = IN.planes + k * 4; p.normal.x = I[o]; p.normal.y = I[o + 1]; p.normal.z = I[o + 2]; p.constant = I[o + 3]; }
+    const now = I[IN.now], dt = now - was[6], on = 2 * (Math.max(0, I[IN.target] - now) + STEP) + dt; // twice: a picture may come late
+    if (dt > 0) { // (the third row of the view matrix points back from where it looks)
+      const turn = Math.acos(Math.max(-1, Math.min(1, V[2] * was[3] + V[6] * was[4] + V[10] * was[5]))), far = Math.hypot(M[12] - was[0], M[13] - was[1], M[14] - was[2]);
+      slack = Math.sin(Math.min(Math.PI / 2, (turn / dt) * on)); shift = Math.min(3, (far / dt) * on);
+    }
+    was[0] = M[12]; was[1] = M[13]; was[2] = M[14]; was[3] = V[2]; was[4] = V[6]; was[5] = V[10]; was[6] = now;
+    hides = !!occluders?.enabled && I[IN.occlusion] > 0;
+    if (hides) occluders.update(camera, frustum);
+  }
+  /** As ctx.culling.sphereVisible (src/culling.js), and what may come into view before the step is shown. */
+  function seen(x, y, z, r, most) {
+    const M = camera.matrixWorld.elements, dx = x - M[12], dy = y - M[13], dz = z - M[14], d2 = dx * dx + dy * dy + dz * dz, R = r + shift;
+    if (d2 > (most + R) * (most + R)) return false;
+    const out = -(R + slack * Math.sqrt(d2));
+    for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
+    return !(hides && occluders.sphereHidden(x, y, z, R));
+  }
+  const env = { people: bodies, trains, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
+  people.visible = (x, z) => seen(x, 1, z, 1.2, PEOPLE_SEEN);
+
+  // ---- steps ------------------------------------------------------------------------------------------------
+  let px = 0, pz = 0, fx = 0, fz = 0, hours = 12;
+  /** The order of src/main.js: who moves reads everybody's bodies of the step before and adds its own. */
+  function begin() { bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player); trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains); }
+  function step() {
+    T += STEP; begin();
+    const t0 = performance.now();
+    cars.step(STEP, T, fx, fz, hours, env); vehicleBodies.add(bodies, cars, trains, core.parked, fx, fz);
+    const t1 = performance.now();
+    people.step(STEP, T, hours, fx, fz, bodies); people.writeObstacles(bodies, KIND.person, KIND.bike);
+    ms.cars += (t1 - t0 - ms.cars) * 0.05; ms.people += (performance.now() - t1 - ms.people) * 0.05;
+    steps++;
+  }
+  /** frame(): an empty Float32Array(FRAME_LENGTH) to write to. send(frame): it is full. */
+  function go(I, frame, send) {
+    const target = I[IN.target], newCars = I[IN.cars] !== epCars, newPeople = I[IN.people] !== epPeople;
+    hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; pz = I[IN.pz];
+    if (!newCars && !newPeople && T >= target - 1e-5 && T < target + LATE) return; // it is that far already
+    look(I);
+    if (newCars) T = target; else if (Math.abs(target - T) > LATE) T = target - SLOWEST;
+    if (newCars || newPeople) {
+      const t0 = performance.now();
+      begin();
+      if (newCars) { epCars = I[IN.cars]; cars.reset(T, fx, fz, hours, env, warmSeconds); }
+      vehicleBodies.add(bodies, cars, trains, core.parked, fx, fz);
+      if (newPeople) { epPeople = I[IN.people]; people.reset(T, hours, fx, fz, seed); }
+      people.writeObstacles(bodies, KIND.person, KIND.bike);
+      ms.warm = performance.now() - t0;
+      send(writeFrame(frame(), T, epCars, epPeople, cars, people, ms));
+    }
+    while (T < target - 1e-5) { step(); send(writeFrame(frame(), T, epCars, epPeople, cars, people, ms)); }
+  }
+
+  const core = {
+    go, seen, cars, people, bodies, parked: { n: 0 },
+    share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
+    get steps() { return steps; }, get time() { return T; },
+  };
+  return core;
+}

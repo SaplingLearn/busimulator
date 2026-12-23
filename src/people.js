@@ -3,6 +3,9 @@
 // use (benches at the student union plaza, the dock row outside the dorm towers, bike racks; the bikes
 // parked there: src/parked-bikes.js).
 //
+// Where there is a worker the simulation runs there and `sim` is ctx.life.people (src/life.js), which carries
+// the fields that are drawn; without one it is stepped here (docs/worker.md).
+//
 // Contract (docs/plan-life-and-light.md): createPeople(ctx) -> { update(dt, ctx), stats() }.
 //
 //   - Simulated within PEOPLE.radius of ctx.focus; warm-started (streets full, queues at red
@@ -33,6 +36,7 @@ import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
 import { placesSteps } from './people-places.js';
+import { peopleJumped } from './life-core.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
 // ---- tunables -----------------------------------------------------------------------------
@@ -40,7 +44,6 @@ const LOD_DISTANCE = 11;          // m: nearer people get the detailed body (5,2
 const FAR_DISTANCE = 40;          // m: people beyond this get the distant body (284 triangles)
 const MAX_DISTANCE = 140;         // m: people beyond this are not drawn
 const BIKE_MAX = 150;              // m: ridden bikes (levels of detail: src/bicycle.js LOD_AT)
-const JUMP = 60;                  // m: a focus jump this big warm-starts the street again
 const LOOK_POOL = 320;            // distinct compiled looks, shared by slot
 // Travellers: within this circle (Kenmore Square, the two hotels on it) about this share of the
 // people pull a wheeled suitcase. ESTIMATES.
@@ -54,7 +57,21 @@ export async function createPeople(ctx) {
   const seed = Number(params?.get('seed')) || 1;
   const places = await inSteps(placesSteps({ surface: ctx.surface, decks: ctx.decks ?? null, net, collision, layout, ground: ctx.ground?.data ?? null }));
   await breathe();
-  const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
+  // ---- what the camera can see (people appear and vanish only where it cannot) ----------
+  const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  function simulation() {
+    const s = createPeopleSim({ net, signals, collision, layout, places, seed });
+    s.visible = (x, z) => {
+      const cv = ctx.culling?.sphereVisible;
+      if (cv) return cv(x, 1, z, 1.2, MAX_DISTANCE + 10);
+      const dx = x - camPos.x, dz = z - camPos.z;
+      if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
+      sphere.center.set(x, 1, z);
+      return ctx.frustum.intersectsSphere(sphere);
+    };
+    return s;
+  }
+  let life = ctx.life ?? null, sim = life ? life.people : simulation(); // the worker, if there is one
   const N = sim.N, NB = sim.NB;
 
   const group = new THREE.Group();
@@ -99,19 +116,8 @@ export async function createPeople(ctx) {
   furniture.castShadow = shadowsOn; furniture.receiveShadow = true;
   group.add(furniture);
 
-  // ---- what the camera can see (people appear and vanish only where it cannot) ----------
-  const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
-  sim.visible = (x, z) => {
-    const cv = ctx.culling?.sphereVisible;
-    if (cv) return cv(x, 1, z, 1.2, MAX_DISTANCE + 10);
-    const dx = x - camPos.x, dz = z - camPos.z;
-    if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
-    sphere.center.set(x, 1, z);
-    return ctx.frustum.intersectsSphere(sphere);
-  };
-
   // ---- state ------------------------------------------------------------------------------
-  let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0;
+  let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
 
   function applyShadows(on) {
@@ -129,9 +135,14 @@ export async function createPeople(ctx) {
     const tStart = performance.now();
     c.camera.getWorldPosition(camPos);
     const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
-    const jumped = Math.hypot(fx - lastFx, fz - lastFz) > JUMP || Math.abs(T - lastT) > 5;
+    const jumped = peopleJumped(Math.hypot(fx - lastFx, fz - lastFz), T - lastT);
     let animDt = 0;
-    if (!started || jumped) {
+    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); } // go on here
+    if (life) { // src/traffic.js has asked for this frame's people already
+      if (started) animDt = Math.min(0.1, Math.max(0, T - lastT));
+      if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
+      started = true;
+    } else if (!started || jumped) {
       sim.reset(T, hours, fx, fz, seed);
       started = true;
       for (let i = 0; i < N; i++) shownLook[i] = -1;
@@ -204,8 +215,8 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update,
-    sim, places, crowd, cyclists, object: group,
+    update, setShare: (k) => sim.setShare?.(k),
+    get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;
     },

@@ -14,6 +14,7 @@ import { transitSteps, transitRailIds } from './transit.js';
 import { loadRoadnet } from './roadnet.js';
 import { createSignals } from './signals.js';
 import { createCityLights } from './citylights.js';
+import { startLife } from './life.js';
 import { createTraffic } from './traffic.js';
 import { createPeople } from './people.js';
 import { createMarkings } from './markings.js';
@@ -65,6 +66,7 @@ export async function* startRest(ctx) {
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
   Object.assign(ctx, { roadnet, surface, transit });
+  ctx.life = startLife(ctx); // traffic and people in a worker, which builds its world meanwhile; or null: then they are stepped here
   const add = (o) => { scene.add(o); dayNight.adopt(o); culling.manage(o); };
   // raised ways, water, parkway (src/streets/); first, because the water's openings go into the railway cut's mask
   const riverBridges = await inSteps(riverSteps({ scene, data, river, collision: ctx.collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }));
@@ -116,7 +118,7 @@ export async function* startRest(ctx) {
   if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
   yield ['planting', planting];
   const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-  if (streets?.stairs) people.places.setStairs(streets.stairs);
+  if (streets?.stairs) { people.places.setStairs(streets.stairs); ctx.life?.stairs(streets.floors); }
   yield ['streets', streets];
   streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
   yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
