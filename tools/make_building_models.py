@@ -3243,6 +3243,8 @@ STYLE_BY_ID = {
     "way/29631663": "rowbrick", "way/822626746": "rowbrick",
     # 77 Bay State Rd (Peters and Rice, 1900): a "sheer, monochromatic stone facade" (the city's 1979 study)
     "relation/9679553": "rowlime",
+    # Commonwealth Avenue at the end of Kenmore Square: pale stone, seen in a published photograph (refs/survey/realism/kenmore.md)
+    "way/485214630": "rowlime",
     # Glass and steel
     "way/277434241": "cds", "way/29927783": "glass", "way/155291470": "glass", "way/337489367": "glass",
     "way/697017104": "glass", "way/697017102": "glass", "way/697017103": "glass", "way/825285416": "glass",
@@ -16414,7 +16416,13 @@ ORD_TYPE_BY_ID = {
 }
 # Second-rank rows that must face the street they really stand on, not their address.
 ORD_FRONT_STREET = {"way/29936567": "Bay State Road", "relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road",
+                    # (nearest to a service alley with a name; the footways end on their avenue walls)
                     "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue"}
+# A row front on a corner: its second street wall has the shop storey too.
+ROWS_CORNER = {"way/485214630"}
+# Storeys above the raised basement where a published count beats OSM's: 213 Bay State Road, opened 2005,
+# "four storeys" (READ, BU Bridge 19 May 2005).
+ROWS_LEVELS = {"way/495570628": 4}
 # Rear service and garage ranges of the auto row [167, 178, 179, 192, 194]: no showroom glass.
 ORD_REAR = {"way/1235201681", "way/29889824", "way/1189678830", "way/1189678824", "way/1189678823"}
 # The widest auto-row frontages get a stepped centre panel in the parapet [195 SHA, 199, 201].
@@ -16541,9 +16549,6 @@ ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dent
                 "jacobethan": "parapet", "terrace": "parapet"}
 ROWS_HEAD = {"italianate": "cap", "federal": "key", "classical": "key", "queen": "flat", "jacobethan": "flat",
              "terrace": "flat"}
-ROWS_AREA = 1.6       # m: the areaway railing's line in front of the wall, where the walkway allows
-ROWS_STOOP = 1.65     # m: the stoop's run, likewise
-ROWS_WALK_GAP = 0.15  # m kept clear between the railing and the sidewalk or mapped footway
 
 # Heights to the parapet top, as the manifest's `height` reports them; the overrides below are
 # 1.4 m lower (the model adds 0.5 m of roof and a 0.9 m parapet). Survey b5 second pass (file 10,
@@ -16637,7 +16642,7 @@ def ord_conf_row(b, v, r, c):
     # Storeys above the raised basement: OSM's level count (b5 second pass: the checklist's 17.7 /
     # 15.6 m are 4 levels, 12.0 / 12.2 m are 3). A filed or real tagged height keeps its metres;
     # otherwise 1.4 m of basement, a 3.6 m parlour floor and 3.2 m floors, cornice included.
-    o["levels"] = max(2, int(round(v.levels)))
+    o["levels"] = ROWS_LEVELS.get(b.ref) or max(2, int(round(v.levels)))
     if b.ref not in HEIGHT_OVERRIDES and not tags.get("height"):
         v.top = 3.6 + 3.2 * (o["levels"] - 1) + 0.6
     elif not tags.get("building:levels"):
@@ -17348,7 +17353,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=spec.get("course") == "thin")
         for fi, (s0, s1) in enumerate(facets):
             fn = right_normal(s0, s1)
-            if fi in glazed:
+            if fi in glazed and band != B_ORD_BASE:   # (the basement's: tools/closeup/rows_entrances.py)
                 nw = wins.get(fi, 1)
                 c0, c1 = row_crop(band, dist(s0, s1)) if nw == 1 and spec.get("crop") else (0.0, 1.0)
                 q0, q1 = row_uncrop(s0, s1, c0, c1)
@@ -17872,7 +17877,7 @@ def row_layout(v, e):
             if known.get("bow") and o["bow_share"] > 0:        # (0: its bays are mapped, row_sections)
                 hs["shape"] = "curved"
                 hs["bows"] = [(hs["u0"] + 1, hs["u0"] + 3) if hs["door"] == hs["u0"] else (hs["u0"], hs["u0"] + 2)]
-    return houses
+    return CLOSEUP.rows_entrances.one_house(v.key, houses)
 
 
 def row_lit_runs(units, skip):
@@ -18056,15 +18061,9 @@ def rows_balcony(m, c, eu, nrm, y, hw, depth=0.5, slab="trim_stone", iron="ord_i
         row_bar(m, iron, row_p3(P, y), row_p3(P, yt), 0.01)
 
 
-def row_area_line(e):
-    """How far in front of a front with mapped bays its areaway railing runs (0: no room for one)."""
-    ra = min(max(ROWS_AREA, e["deep"] + 0.45), e["clear"] - ROWS_WALK_GAP)
-    return ra if ra >= e["deep"] + 0.3 else 0.0
-
-
 def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
-    """Houses along the row's street front, or along one piece of it (row_layout, row_sections): stoops with iron railings over a railed
-    areaway, door cases, bows and oriels, sills and lintels round the painted windows, cornice
+    """Houses along the row's street front, or along one piece of it (row_layout, row_sections): the
+    entrances with their stoops and areaways (tools/closeup/rows_entrances.py), bows and oriels, sills and lintels round the painted windows, cornice
     brackets, roof railings and turrets where the survey has them; Flemish gables on some low
     fronts. Returns the top of the gables and turrets."""
     o = v.ord
@@ -18114,7 +18113,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     # sills and lintels round the flat wall's windows (or sill courses), floor by floor
     for k in range(len(ys) - 1):
         band = bands[k]
-        if isinstance(band, str) or band == B_SHOP:
+        if isinstance(band, str) or band in (B_SHOP, B_ORD_BASE):   # (the basement's: tools/closeup/rows_entrances.py)
             continue
         skip = set(covered)
         if k <= 1 and not shop:
@@ -18180,40 +18179,12 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
                 top = max(top, ct + 3.0)
         if hs["door"] is None:
             # a bay or a piece of flat wall without an entrance: the areaway's railing goes on
-            ra = row_area_line(e)
-            if hs["area"] and not shop and ra >= 0.75 and L >= 0.6:
-                ord_rail(mesh, at(0.0, ra), at(1.0, ra))
-                row_face(mesh, "row_area", [row_p3(at(0.0), 0.07), row_p3(at(1.0), 0.07), row_p3(at(1.0, ra - 0.1), 0.07), row_p3(at(0.0, ra - 0.1), 0.07)],
-                         (0, 1, 0))
+            CLOSEUP.rows_entrances.entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat)
             continue
-        # the entrance
-        du = hs["door"]
-        tc = (du + 0.5) / nwin
-        c = at(tc)
-        if hs["kind"] == "arch":
-            hw, yf = min(0.75, unit * 0.27), ys[1]
-        else:
-            hw = min(0.55, unit * 0.3)
-            yf = 0.45 if shop else ys[1]
-        ytop = ys[1] if shop else ys[2]
-        avail = ytop - yf - 0.45
-        h = min(2.6, avail * 0.8)
-        tr = max(0.0, min(0.55, avail - h))
-        row_door(mesh, ctx, v, c, eu, nrm, yf, hw, h, tr, hs["kind"], hs["leaf"], (rs and rs["door_trim"]) or tm, rng, head=ytop)
-        sh = hw + 0.32
-        ra, run = ROWS_AREA, ROWS_STOOP
-        if rs and not shop:
-            # keep the stoop and the areaway railing off the sidewalk or mapped footway in front
-            clr = e["clear"] if "clear" in e else rows_clear([at((u0 + j + 0.5) / nwin) for j in range(n)], nrm)
-            run = max(1.05, min(ROWS_STOOP, clr - 0.05))
-            ra = row_area_line(e) if "clear" in e else min(ROWS_AREA, clr - ROWS_WALK_GAP)
-            doorcut.append((tc - (hw + 0.45) / L, tc + (hw + 0.45) / L))
-            if rs["balcony"] and len(ys) > 3:
-                rows_balcony(det, at(tc), eu, nrm, ys[2] + 0.04, min(0.85, unit * 0.36), slab=tm)
-        if shop:
-            D = ord_stoop(mesh, c, eu, nrm, yf, hw, steps=3, rail=False, depth=0.9)
-        else:
-            D = ord_stoop(mesh, c, eu, nrm, yf, hw, steps=hs["steps"], depth=run)
+        # the entrance, its stoop, the railed areaway and what stands in it: tools/closeup/rows_entrances.py
+        doorcut.append(CLOSEUP.rows_entrances.entrance(mesh, ctx, v, e, hs, ys, bands, nwin, houses, mat))
+        if rs and rs["balcony"] and len(ys) > 3 and not shop:
+            rows_balcony(det, at((hs["door"] + 0.5) / nwin), eu, nrm, ys[2] + 0.04, min(0.85, unit * 0.36), slab=tm)
         if pat.get("awning_unit") is not None and not shop:
             # 475: a dark fabric awning over the opening right of the arch
             ac = at((pat["awning_unit"] + 0.5) / nwin)
@@ -18225,20 +18196,6 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
             mesh.wall("row_awning", lo, ro, y1 - 0.85, y1 - 0.6)
             row_face(mesh, "row_awning", [row_p3(l, y1), row_p3(lo, y1 - 0.6), row_p3(lo, y1 - 0.85)], row_d3((-eu[0], -eu[1])))
             row_face(mesh, "row_awning", [row_p3(r2, y1), row_p3(ro, y1 - 0.6), row_p3(ro, y1 - 0.85)], row_d3(eu))
-        if hs["area"] and not shop and ra >= 0.75:
-            # railed areaway on both sides of the stoop, its floor a step below the pavement
-            sw = (sh + 0.2) / L
-            for t0, t1 in ((u0 / nwin, tc - sw), (tc + sw, (u0 + n) / nwin)):
-                if (t1 - t0) * L < 0.6:
-                    continue
-                p, q = at(t0 + 0.04 / L, ra), at(t1 - 0.04 / L, ra)
-                ord_rail(mesh, p, q)
-                row_face(mesh, "row_area", [row_p3(at(t0), 0.07), row_p3(at(t1), 0.07),
-                                             row_p3(at(t1, ra - 0.1), 0.07), row_p3(at(t0, ra - 0.1), 0.07)], (0, 1, 0))
-                if pat.get("shrubs"):
-                    for f in (0.25, 0.75):
-                        sc = at(t0 + (t1 - t0) * f, ra - 0.45)
-                        mesh.box("row_shrub", sc, eu, min(0.45, (t1 - t0) * L * 0.18), 0.28, 0.0, 0.62, top_mat="row_shrub")
     if rs:
         # the water table over the basement (clear of the stoops) and the belt or string courses,
         # clear of the bows (ord_bow carries them round)
@@ -18252,8 +18209,8 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
                     continue
                 row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not belt, ends=not belt, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
-        for hs in houses:
-            top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
+        for u0 in (hs["u0"] + i for hs in houses for i in range(0, hs["n"], 3)):
+            top = max(top, ord_gable(mesh, at((u0 + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
                                      "wall_" + facade_mats(v)[3], rl=rl))
     return top
 
@@ -18688,35 +18645,9 @@ def building_clutter_eave(v, rim):
     return rim - 0.3
 
 
-def building_clutter_grilles(dm, band, a, b, nrm, y0, y1, nb, units, d=0.14, mat="ord_iron"):
-    """Black steel bars over the raised basement's painted windows (the band already paints a grille
-    behind the glass; these stand proud of the night light so the bars still read after dark): a
-    frame of two returned stiles and two rails, and a bar over each painted bar."""
-    rects = WINDOWS.get(band)
-    if not rects:
-        return
-    x0, py0, x1, py1 = rects[0]
-    h = y1 - y0
-    yb, yt = y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H
-    L = dist(a, b)
-    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    bars = list(range(43, 88, 7))   # the painted bars (paint_ordinary_bands: x = 42..84 step 7, 2 px wide)
-    for i in units:
-        def at(px):
-            return row_off(a, eu, L * (i + px / TEX_W) / nb)
-        for px in (x0 + 1, x1 - 1):
-            row_ledge(dm, mat, row_off(at(px), eu, -0.02), row_off(at(px), eu, 0.02), nrm, yb, yt, d, top=False, bottom=False)
-        for px in bars:
-            dm.wall(mat, row_off(at(px - 1), nrm, d), row_off(at(px + 1), nrm, d), yb, yt)   # a->b runs along eu: faces nrm
-        for y in (yb + 0.04, yt - 0.04):
-            row_ledge(dm, mat, at(x0 + 1), at(x1 - 1), nrm, y - 0.02, y + 0.02, d + 0.005, bottom=False, ends=False)
-        building_clutter_n("grilles")
-
-
 def building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat):
     """Row houses (b5 8a Types A, C, D; 8b Type B; 8c): a downspout at the start of the street front
-    and of the longest exposed rear or side wall, meters at the foot of the rear, bars over the front
-    basement windows, and on the flat roofs a hatch, a vent stack and on some a skylight per house,
+    and of the longest exposed rear or side wall, meters at the foot of the rear, and on the flat roofs a hatch, a vent stack and on some a skylight per house,
     and low coped party walls between the houses and along the shared edges; chimney stacks on the
     mansards."""
     o = v.ord
@@ -18747,13 +18678,6 @@ def building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat):
         rear = main is not None and nrm[0] * main["n"][0] + nrm[1] * main["n"][1] < -0.7
         if rear and L >= 3.5:
             building_clutter_meters(dm, row_off(b, eu, -0.42), eu, nrm, two=L >= 5.0)
-    # ---- the front basement windows' bars (not the shop fronts, not the houses the sheets describe)
-    if main is not None and not o["shop"] and not pat and nwin and (line or main["L"] >= 4.0):
-        for e in line or (main,):
-            nb, houses = e.get("nwin", nwin), e.get("houses", o["houses"])
-            skip = {u for hs in houses for u0, u1 in hs["bows"] for u in range(u0, u1)} | {hs["door"] for hs in houses}
-            units = [i for i in range(nb) if i not in skip and not houses[0].get("blank")]
-            building_clutter_grilles(dm, B_ORD_BASE, e["a"], e["b"], e["n"], ys[0], ys[1], nb, units)
     if rl is not None:
         return
     # ---- roofs
@@ -18922,6 +18846,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                          "mid": ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2), "party": party, "nh": nh, "outer": ri == 0})
     fronts = street_edges(v, info, ctx, tags)
     main = fronts[0] if fronts else None
+    o["party"] = [e for e in info if e["party"]]
     line = []                                # the pieces of a row house's front
     if t == "row":
         if chords:
@@ -18930,6 +18855,8 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
         elif main and main["L"] >= 4.0:
             line = [main]
         front_ids = {id(e) for e in line or [main] if e}
+        if v.key.split("#")[0] in ROWS_CORNER:
+            front_ids |= {id(e) for e in fronts[1:2]}
         if main and not chords:
             o["nh"] = max(1, round(main["L"] / 7.0))
             o["houses"] = row_layout(v, main)
