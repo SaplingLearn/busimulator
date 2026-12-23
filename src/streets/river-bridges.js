@@ -14,7 +14,8 @@ import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
 import { Kit, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
-import { bankY, buildParkway } from './parkway.js';
+import { onBank } from './bank.js';
+import { buildParkway } from './parkway.js';
 import { bankUniforms } from './water-light.js';
 import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
@@ -33,10 +34,7 @@ function* planSteps({ data, river, surface = null, collision = null, net = null 
   yield;
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
   yield;
-  // the noise bank is ground too
-  const { groundY } = decks;
-  decks.groundY = (x, z, y, low = 0) => groundY(x, z, y, low + bankY(x, z));
-  const { standY } = decks; decks.standY = (x, z, low = 0) => standY(x, z, low + bankY(x, z));
+  onBank(decks); // the noise bank is ground too
   const walls = [...decks.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
   return { decks, K, water, walls, paint, lamps: road.lamps };

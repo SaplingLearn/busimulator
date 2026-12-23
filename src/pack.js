@@ -134,11 +134,13 @@ export function* packsOf(bytes) {
 
 export const isPack = (b) => b.length > 8 && b[0] === 0x57 && b[1] === 0x50 && b[2] === 0x4b && b[3] === 0x31;
 
-/** @param {Uint8Array} bytes inflated  @returns {{ meta: any, arrays: Record<string, any> }} */
-export function decodePack(bytes) {
+/** @param {Uint8Array} bytes inflated  @param {(meta: any) => boolean} [wanted] if not: null, and nothing is unpacked
+ *  @returns {{ meta: any, arrays: Record<string, any> }} */
+export function decodePack(bytes, wanted) {
   if (!isPack(bytes)) throw new Error('not a world pack');
   const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const { meta, arrays } = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
+  if (wanted && !wanted(meta)) return null;
   const out = {};
   let o = 8 + jl;
   for (const { name, type, n, k, how, q, mesh, rows } of arrays) {
@@ -183,4 +185,14 @@ export function decodePack(bytes) {
     else out[name] = new T(join(body, WORDS[w], n, k).buffer);
   }
   return { meta, arrays: out };
+}
+
+/** Only for the workers: a file of the bake, unpacked. */
+export async function inflated(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
+  let buf = new Uint8Array(await res.arrayBuffer());
+  // gzipped by the bake; a host that already inflated it hands over the bare file
+  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return buf;
 }
