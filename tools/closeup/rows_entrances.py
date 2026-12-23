@@ -1329,7 +1329,7 @@ def _basement(mesh, b, ctx):
     stone = K.laid("ord_brownstone") if R.random() < .75 else "row_trim_brown"
     barred, iron = R.random() < .16, "ord_iron"
     faces = K.painted(mesh, ctx)
-    _corner_course(mesh, faces)
+    _corner_course(mesh, ctx, faces)
     for f in faces:
         if f.ahead < 1.5 and not any(math.dist(f.w.a, q.w.a) + math.dist(f.w.b, q.w.b) < .1 for q in _TODO if q.shop):    # (an oriel overhead)
             continue
@@ -1359,7 +1359,7 @@ def _basement(mesh, b, ctx):
                         w.box(m, stone, p, t, r.y0, r.y1, 0, d + .003, sides)
                     w.box(m, stone, a - .02 * (c > .1), z + .02 * (c > .1), r.y1, r.y1 + h, 0, d + .012, "flrt" + under)
                     w.bracket(m, stone, [(0, r.y0 - .10), (d + .05, r.y0 - .10), (d + .05, r.y0 - .025), (0, r.y0 + .004)], a - .01 * (c > 0), z + .01 * (c > 0))
-                    w.box(det, stone, a, z, r.y0 - .10, r.y0 - .02, 0, d + .02, "ft")
+                    w.box(det, stone, a, z, r.y0 - .10, r.y0 - .02, 0, d + .02, "f")
                 px, py = r.w / 56, r.h / 30                                    # how paint_ordinary_bands() laid it out
                 for i in range(7):
                     x = r.u0 + (7 + 7 * i) * px
@@ -1373,7 +1373,7 @@ def _basement(mesh, b, ctx):
                     K.frame(m, w, iron, r, r.grow(-.028), .034, 0, returns="")
 
 
-def _corner_course(mesh, faces):
+def _corner_course(mesh, ctx, faces):
     """Where a row ends at a side street, the stone course over the basement goes on round the corner and
     along the side as far as the back: the wall itself has only a painted one, brownstone on every house."""
     q = next((q for q in _TODO if not q.shop), None)
@@ -1388,6 +1388,12 @@ def _corner_course(mesh, faces):
         while True:
             f = next((f for f in faces if math.dist(f.w.a if right else f.w.b, pts[-1]) < .03 and f.w.L > .05), None)
             if f is None or f.storeys[0].band != G.B_ORD_BASE or f.ahead < 2.5 or f.w.n[0] * n[0] + f.w.n[1] * n[1] < -.5 or len(pts) > 40:
+                break
+            k = max(1, round(f.w.L / .25))                                   # as far as the house next door stands clear of it
+            t = next((i / k for i in range(k + 1) if ctx.footprint_at(f.w.at(f.w.L * (i / k if right else 1 - i / k), d + .05), {q.ref}) is not None), None)
+            if t is not None:
+                if t * f.w.L > .5:
+                    pts.append(f.w.at((t * f.w.L - .3) if right else f.w.L - t * f.w.L + .3))
                 break
             pts.append(f.w.b if right else f.w.a)
         if len(pts) < 3:
