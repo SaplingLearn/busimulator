@@ -292,7 +292,10 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
         return _french(c, w, s, r, d, french, e, ears)
     if s.band == G.B_HARIRI:
         _arched(c, w, s, r, d, e, up, None if front or d["rear_head"] == "flat" else s.brick(), key=front or role == "side")
-        _sill(c, w, s, r, d, e, trim=d["trim"], ears=min(ears, .06) if role == "bay" else max(.06, _painted_ear(s, r)[0]))
+        if not course:
+            _sill(c, w, s, r, d, e, trim=d["trim"], ears=min(ears, .06) if role == "bay" else max(.06, _painted_ear(s, r)[0]))
+        elif not d["bare"]:                                        # the bay's sill course is its sill (_bay)
+            _hide_sill(c, s, r, .12, d)
         return
     if front:
         kind = d["head"]
