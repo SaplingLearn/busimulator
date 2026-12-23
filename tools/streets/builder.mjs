@@ -31,6 +31,17 @@ export class Builder {
     this.cap = cap;
   }
 
+  /** Leave out the quads for which test(q) is false. */
+  keep(test) {
+    let n = 0;
+    for (let q = 0; q < this.n; q++) {
+      if (!test(q)) continue;
+      if (n !== q) { this.data.copyWithin(n * FLOATS, q * FLOATS, (q + 1) * FLOATS); this.nrm.copyWithin(n * 3, q * 3, q * 3 + 3); this.mat[n] = this.mat[q]; this.own[n] = this.own[q]; }
+      n++;
+    }
+    this.n = n;
+  }
+
   // ---- placing ------------------------------------------------------------------------------
   /** One thing that lies IN the paving (and leans with it on a ramp) at (x, z), turned by h (S gives h: +z then points away from the
    *  road). fn(o) draws it. Inside another item: the same, but in that item's own metres.

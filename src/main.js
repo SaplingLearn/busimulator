@@ -29,6 +29,7 @@ import { createBirds } from './birds.js';
 import { createParkedBikes } from './parked-bikes.js';
 import { createRiverBridges, markDecks } from './streets/river-bridges.js';
 import { createStreets } from './streets.js';
+import { createPlanting } from './planting.js';
 import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
@@ -201,13 +202,15 @@ forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns,
 const treesLandscape = createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 riverBridges.attach(ctx);
+const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
+if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
 const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
 if (streets?.stairs) people.places.setStairs(streets.stairs);
 streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
 const birds = createBirds(ctx, { places: people.places });
-const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture, parkedBikes, birds };
+const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture, parkedBikes, birds, ...(planting ? { planting } : {}) };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 

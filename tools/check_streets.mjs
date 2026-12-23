@@ -11,13 +11,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createSite, ROOT } from './streets/site.mjs';
-import { loadParts, bakeParts, cellCounts } from './streets/bake.mjs';
+import { loadParts, bakeParts, cellCounts, overlap } from './streets/bake.mjs';
 import { worldQuad } from './streets/builder.mjs';
 import { LAY } from './streets/kit.mjs';
 
 /** Roofs on posts that the map draws as buildings: people walk under them (the bus station's canopy at Kenmore). */
 const OPEN_ROOF = new Set(['way/308329579']);
-const MAX_QUADS = 2_600_000, SHOW = 4;
+const MAX_QUADS = 2_800_000, SHOW = 4;
 const t0 = performance.now(), only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const S = await createSite(), parts = await loadParts(only.length ? only : null), { B, solids } = bakeParts(S, parts);
 const wanted = parts.filter((p) => p.wanted), found = new Map(); // part -> Map(text -> [place, ...])
@@ -58,15 +58,6 @@ for (let q = 0; q < B.n; q++) {
     const x0 = Math.floor((mx - f.r) * 2), x1 = Math.floor((mx + f.r) * 2), z0 = Math.floor((mz - f.r) * 2), z1 = Math.floor((mz + f.r) * 2);
     for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) { const k = a * 100003 + b, l = levels.get(k); if (l) l.push(f); else levels.set(k, [f]); }
   }
-}
-/** Do two convex outlines overlap by more than a millimetre? */
-function overlap(P, Q) {
-  for (const [A, C] of [[P, Q], [Q, P]]) for (let i = 0; i < A.length; i++) {
-    const a = A[i], b = A[(i + 1) % A.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue;
-    const nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L, pa = A.map((p) => p[0] * nx + p[1] * nz), pb = C.map((p) => p[0] * nx + p[1] * nz);
-    if (Math.max(...pa) < Math.min(...pb) + 1e-3 || Math.max(...pb) < Math.min(...pa) + 1e-3) return false;
-  }
-  return true;
 }
 const seen = new Set();
 for (const l of levels.values()) {

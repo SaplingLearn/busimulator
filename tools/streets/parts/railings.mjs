@@ -81,4 +81,4 @@ export function build(S, out) {
 }
 
 export const solid = () => runs.map((r) => ({ x: r.x, z: r.z, h: r.h, w: r.L, d: 0.06, top: r.top }));
-export const far = (S) => runs.map((r) => ({ kind: 'fence', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top, bay: 2.4, color: COLOR[r.kind], body: { rail: 0.9, bars: 0.9, chain: 0.4, wood: 1 }[r.kind], solid: r.kind === 'wood' ? 0.03 : 0 }));
+export const lines = (S) => runs.map((r) => ({ kind: 'fence', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top, bay: 2.4, color: COLOR[r.kind], body: { rail: 0.9, bars: 0.9, chain: 0.4, wood: 1 }[r.kind], solid: r.kind === 'wood' ? 0.03 : 0 }));

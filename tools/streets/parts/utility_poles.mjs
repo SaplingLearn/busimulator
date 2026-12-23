@@ -118,4 +118,4 @@ function top(o, p, at, r) {
   if (p.can) { const s = p.top - 2.3, [px, , pz] = at(s), z = pz + r(s) + 0.3; lathe(o, 'utility_poles_can', [[0.22, 0], [0.25, 0.04], [0.25, 0.82], [0.26, 0.84], ...dome(0.26, 0.86, 0.09, 2)], { n: 12, at: [px, s, z] }); for (const v of [0.2, 0.65]) box(o, 'galvanised', 0.12, 0.08, 0.12, { bevel: 0, at: [px, s + v, pz + r(s) + 0.02] }); for (const k of [-0.09, 0.09]) lathe(o, 'utility_poles_insulator', [[0.03, 0], [0.04, 0.06], [0.025, 0.2]], { n: 6, at: [px + k, s + 0.93, z] }); }
 }
 export const solid = () => poles.map((p) => ({ x: p.x, z: p.z, r: 0.16, top: 3 }));
-export const far = () => [...poles.map((p) => ({ kind: 'pole', x: p.x, z: p.z, y: p.y, lx: p.lx, lz: p.lz, top: p.top, r0: R0, r1: R1, color: WOOD, arm: [p.nx, p.nz] })), ...wires.map(({ a, b, sag, r, color }) => ({ kind: 'wire', a, b, sag: Number(sag.toFixed(3)), r, color }))];
+export const lines = () => [...poles.map((p) => ({ kind: 'pole', x: p.x, z: p.z, y: p.y, lx: p.lx, lz: p.lz, top: p.top, r0: R0, r1: R1, color: WOOD, arm: [p.nx, p.nz] })), ...wires.map(({ a, b, sag, r, color }) => ({ kind: 'wire', a, b, sag: Number(sag.toFixed(3)), r, color }))];

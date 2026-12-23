@@ -37,4 +37,4 @@ export function build(S, out) {
   }
 }
 export const solid = () => runs.map((r) => ({ x: r.x, z: r.z, h: r.h, w: r.L, d: THICK + 0.05, top: r.top }));
-export const far = (S) => runs.map((r) => ({ kind: 'wall', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top - 0.004, solid: THICK, color: LOOK[r.kind][1] }));
+export const lines = (S) => runs.map((r) => ({ kind: 'wall', a: [r.s[0], r.s[1]], b: [r.s[2], r.s[3]], y: S.foot(r.x, r.z), h: r.top - 0.004, solid: THICK, color: LOOK[r.kind][1] }));
