@@ -112,7 +112,7 @@ export async function createStreets(ctx) {
   const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
-    tier,
+    tier, solids: head.solids ?? [],
     update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats(),
   };

@@ -18,7 +18,7 @@ export function parsePlanting(bytes, far = PLANTING.far) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), hl = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + hl)));
   const pos = 8 + hl, attr = pos + H.quads * 24, c = new THREE.Color(); let s = 0;
   return H.cells.map(([i, j, n]) => { // one part for each 60 m square: small enough to be left out behind houses
-    const P = new Float32Array(n * 12), N = new Float32Array(n * 12), C = new Float32Array(n * 12), I = new Uint32Array(n * 6);
+    const P = new Float32Array(n * 12), N = new Float32Array(n * 12), C = new Float32Array(n * 12), I = [];
     for (let k = 0; k < n; k++, s++) {
       const p = pos + s * 24, a = attr + s * 8;
       c.setRGB(bytes[a + 4] / 255, bytes[a + 5] / 255, bytes[a + 6] / 255, THREE.SRGBColorSpace);
@@ -28,11 +28,12 @@ export function parsePlanting(bytes, far = PLANTING.far) {
         for (let e = 0; e < 3; e++) N[o + e] = dv.getInt8(a + e) / 127;
         const t = 0.88 + 0.24 * patchy(Math.round(P[o] * 4), Math.round(P[o + 2] * 4)); C[o] = c.r * t; C[o + 1] = c.g * t; C[o + 2] = c.b * t;
       }
-      const b = k * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], k * 6);
+      const b = k * 4, o = k * 12 + 6; I.push(b, b + 1, b + 2);
+      if (P[o] !== P[o + 3] || P[o + 1] !== P[o + 4] || P[o + 2] !== P[o + 5]) I.push(b, b + 2, b + 3); // a blade repeats its tip: one triangle
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(P, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geometry.setAttribute('color', new THREE.BufferAttribute(C, 3));
-    geometry.setIndex(new THREE.BufferAttribute(I, 1));
+    geometry.setIndex(new THREE.Uint32BufferAttribute(I, 1));
     return { geometry, kind: KIND, far, cell: [i, j] };
   });
 }

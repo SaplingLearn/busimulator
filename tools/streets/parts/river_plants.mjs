@@ -15,7 +15,7 @@ function clumps(S) {
   let L = lists.get(S); if (L) return L; L = [];
   for (const poly of S.ground.areas.water) for (const r of poly) for (let i = 0; i < r.length; i += 2) {
     const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], len = Math.hypot(r[j] - ax, r[j + 1] - az); if (len < 0.5) continue; const ux = (r[j] - ax) / len, uz = (r[j + 1] - az) / len;
-    for (let t = 0.7; t < len; t += 1.4) {
+    for (let t = 0.7; t < len; t += 1.9) {
       const x = ax + ux * t, z = az + uz * t, stretch = rand('bank', Math.round(x / 22), Math.round(z / 22)); if (stretch > 0.55 || rand('bank', x, z) > 0.75) continue;
       for (const s of [1, -1]) { const px = x - uz * s * (0.35 + 0.5 * rand('bank', z, x)), pz = z + ux * s * (0.35 + 0.5 * rand('bank', z, x)); if (!['grass', 'wood', 'base'].includes(S.surface(px, pz)) || S.surface(x + uz * s * 0.8, z - ux * s * 0.8) !== 'water' || S.y(px, pz) !== 0 || !S.free(px, pz, 0.4)) continue; L.push({ x: px, z: pz, reed: stretch < 0.28, v: Math.floor(rand('bank', x, z, 'v') * 5), h: rand('bank', x, z, 'h') }); break; }
     }
@@ -24,9 +24,9 @@ function clumps(S) {
 }
 export function far(S, out) {
   for (const c of clumps(S)) out.stand(c.x, c.z, Math.floor(c.h * 12) * Math.PI / 6, (o) => {
-    const n = c.reed ? 9 : 7, H = c.reed ? 1.3 + 0.7 * c.h : 0.45 + 0.35 * c.h, R = c.reed ? 0.42 : 0.34;
+    const n = c.reed ? 7 : 5, H = c.reed ? 1.3 + 0.7 * c.h : 0.45 + 0.35 * c.h, R = c.reed ? 0.42 : 0.34;
     for (let i = 0; i < n; i++) {
-      const a = i * 2.4, d = R * Math.sqrt((i + 0.5) / n), h = H * (0.7 + 0.4 * rand('reed', c.v, i)), x = Math.cos(a) * d, z = Math.sin(a) * d, l = 0.18 * h * (0.5 + rand('reed', c.v, i, 'l')), w = c.reed ? 0.035 : 0.05, m = c.reed ? (i & 1 ? 'river_plants_reed' : 'river_plants_reed2') : 'river_plants_long', s = Math.sin(a) * w, k = Math.cos(a) * w, T = [x + Math.cos(a) * l, h, z + Math.sin(a) * l];
+      const a = i * 2.4, d = R * Math.sqrt((i + 0.5) / n), h = H * (0.7 + 0.4 * rand('reed', c.v, i)), x = Math.cos(a) * d, z = Math.sin(a) * d, l = 0.18 * h * (0.5 + rand('reed', c.v, i, 'l')), w = c.reed ? 0.045 : 0.065, m = c.reed ? (i & 1 ? 'river_plants_reed' : 'river_plants_reed2') : 'river_plants_long', s = Math.sin(a) * w, k = Math.cos(a) * w, T = [x + Math.cos(a) * l, h, z + Math.sin(a) * l];
       o.tri(m, [x - s, 0, z + k], [x + s, 0, z - k], T); o.tri(m, [x + s, 0, z - k], [x - s, 0, z + k], T);
       if (c.reed && i % 3 === 0) { const q = [T[0], h - 0.02, T[2]]; for (const f of [1, -1]) o.quad('river_plants_plume', [q[0] - 0.03 * f, q[1], q[2]], [q[0], q[1] - 0.05, q[2]], [q[0] + 0.03 * f, q[1], q[2]], [q[0] + 0.02, q[1] + 0.22, q[2]]); }
     }

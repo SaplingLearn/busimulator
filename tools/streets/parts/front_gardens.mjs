@@ -111,7 +111,7 @@ function line(b, long, fn) { const c = b.cols; let i = 0; while (i < c.length - 
 const LONG = [0.75, 0.95, 1.15, 1.4];
 export function build(S, B) {
   // nothing pokes through a wall
-  const out = { stand: (x, z, h, fn, o) => { for (let k = 0; k < 6; k++) if (S.buildingAt(x + 0.2 * Math.cos(k * 1.05), z + 0.2 * Math.sin(k * 1.05))) return; B.stand(x, z, h, fn, o); } };
+  const out = { stand: (x, z, h, fn, o) => { const r = o ? 0.46 : 0.05; for (let k = 0; k < 8; k++) if (S.buildingAt(x + r * Math.cos(k * 0.785), z + r * Math.sin(k * 0.785))) return; B.stand(x, z, h, fn, o); } };
   for (const b of gardens(S)) {
     const R = (x, z, w) => S.rand(id, x, z, w), y = FILL[b.kind];
     if (b.edged) line(b, 1e9, (i, j) => { // single stones, each a little out of line
@@ -148,7 +148,7 @@ export function build(S, B) {
   for (const a of gardens(S).areas) if (S.zone(a.x, a.z) !== 'far') {
     const nx = Math.max(1, Math.floor(a.w / 1)), nz = Math.max(1, Math.floor(a.d / 0.9)), C = Math.cos(a.h), N = Math.sin(a.h);
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * (a.w - 0.5), v = ((k + 0.5) / nz - 0.5) * (a.d - 0.5), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
+      const q = S.rand(id, a.x + i, a.z + k, 'a'), u = ((i + 0.5) / nx - 0.5) * Math.max(0, a.w - 0.9), v = ((k + 0.5) / nz - 0.5) * Math.max(0, a.d - 1), x = a.x + u * C + v * N, z = a.z - u * N + v * C;
       if (S.buildingAt(x, z) || S.buildingAt(x + N * 0.3, z + C * 0.3) || S.buildingAt(x - N * 0.3, z - C * 0.3)) continue;
       if (a.kind === 'ivy') out.stand(x, z, Math.floor(q * 12) * Math.PI / 6, (o) => ivyPatch(o, IVY, Math.floor(q * 5), 1.35), { y: 0.085 });
       else if (q < 0.4) out.stand(x, z, Math.floor(q * 30) * 0.8, (o) => { shrubBody(o, 'front_gardens_shrub', 0.24, 0.3, i & 3); shrubLeaves(o, SPRIGS, 0.24, 0.3, i & 3, 22, 0.09); }, { y: 0.085 });

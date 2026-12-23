@@ -97,6 +97,7 @@ async function build(wantDrawn) {
   const people = await peopleMod.createPeople(ctx);      // gives the player its ground height and its bikes
   const trees = treesMod.createTreesLandscape(ctx);
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
+  const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });
 
@@ -108,6 +109,7 @@ async function build(wantDrawn) {
   const world = {
     THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: people.parked,
     parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals,
+    streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z) => groundOf(x, z),
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,
     press: (code) => page.on.keydown({ code, repeat: false, target: {}, preventDefault() {} }),

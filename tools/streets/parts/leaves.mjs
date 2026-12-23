@@ -37,8 +37,9 @@ export function build(S, out) {
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + r(k, 'a'), d = R * (0.12 + 1.1 * Math.pow(r(k, 'd'), 0.7)), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (Math.abs(S.y(x, z) - y0) > 0.002 || S.slope(x, z) || r(k, 'on') > (SOFT[S.surface(x, z)] ?? 0)) continue;
+      if (list.some((q) => Math.hypot(q[0] + t.x - x, q[1] + t.z - z) < size)) continue; // none on top of another
       list.push([x - t.x, z - t.z, Math.floor(r(k, 't') * 16), Math.round((0.75 + 0.5 * r(k, 's')) * 5) / 5 * size, mats[Math.floor(r(k, 'm') ** 1.4 * mats.length)]]);
     }
-    if (list.length) out.stand(t.x, t.z, 0, (o) => { list.forEach(([x, z, k, s, m], e) => fallen(o, m, x, z, k, s, 0.005 + (e % 9) * 0.0012, wide)); });
+    if (list.length) out.stand(t.x, t.z, 0, (o) => { list.forEach(([x, z, k, s, m], e) => fallen(o, m, x, z, k, s, 0.005 + (e % 11) * 0.0012, wide)); });
   });
 }
