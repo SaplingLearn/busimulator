@@ -517,6 +517,7 @@ def last(mesh, b, ctx, vols, top):
     _joints(mesh, ctx, todo)
     _stone_line(mesh, ctx, todo)
     _party(mesh, ctx, todo)
+    _under_eaves(mesh, vols)
 
 
 def _clear(mesh, ctx, doors):
@@ -581,6 +582,17 @@ def _stone_line(mesh, ctx, todo):
                     w.rect(mesh.detail, "wall_limestone", a, b, y0, y1, .012)
             elif end and is_stone(nb[0]) and not out:
                 q.w.rect(mesh.close, "kit_mortar", u + .037, u + .043, y0, y1, .0165)
+
+
+def _under_eaves(mesh, vols):
+    """Behind a mansard the rear wall ended 3 cm under the brick eave (rows_roofline), and the sky stood in the
+    slit: a strip of the wall's brick closes it."""
+    for v in vols:
+        s = ((getattr(v, "ord", None) or {}).get("rl") or {}).get("house")
+        for run, pts in getattr(s, "eaves", ()) if s and not s.flat else ():
+            y0, y1 = s.eave - .03, s.R - G.CLOSEUP.rows_roofline.EAVE + .01
+            if y1 - y0 > .045:
+                K.sweep(mesh.detail, pts, [(.003, 0), (.003, y1 - y0)], s.back, y0, closed=len(pts) == len(run), ends=False)
 
 
 def _party(mesh, ctx, todo):
