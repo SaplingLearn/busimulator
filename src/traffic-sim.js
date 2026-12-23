@@ -30,6 +30,8 @@
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The mix, colours, densities and bus look are guesses until the street survey has numbers.
+import { STOREY } from './obstacles.js';
+
 export const TRAFFIC = {
   radius: 330,            // m around the focus: vehicles are simulated and spawned inside this
   keepMargin: 60,         // ... and removed this far beyond it
@@ -466,7 +468,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   const cellHead = new Int32Array(gw * gh).fill(-1), cellNext = new Int32Array(CAP), cellOfV = new Int32Array(CAP);
   const cellIdx = (px, pz) => { const i = Math.max(0, Math.min(gw - 1, Math.floor((px - B.minX) / CELL) + 1)); const j = Math.max(0, Math.min(gh - 1, Math.floor((pz - B.minZ) / CELL) + 1)); return j * gw + i; };
   // people from the obstacles list
-  const pX = new Float32Array(PCAP), pZ = new Float32Array(PCAP), pR = new Float32Array(PCAP), pVX = new Float32Array(PCAP), pVZ = new Float32Array(PCAP);
+  const pX = new Float32Array(PCAP), pZ = new Float32Array(PCAP), pR = new Float32Array(PCAP), pVX = new Float32Array(PCAP), pVZ = new Float32Array(PCAP), pY = new Float32Array(PCAP);
   let pN = 0;
   const pCellHead = new Int32Array(gw * gh).fill(-1), pNext = new Int32Array(PCAP), pCell = new Int32Array(PCAP);
 
@@ -814,7 +816,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (kd > 2) continue; // player 0, person 1, bike 2
       const dx = X[k] - FX, dz = Z[k] - FZ;
       if (dx * dx + dz * dz > R * R) continue;
-      pX[pN] = X[k]; pZ[pN] = Z[k]; pR[pN] = ob.r[k]; pVX[pN] = ob.vx[k]; pVZ[pN] = ob.vz[k];
+      pX[pN] = X[k]; pZ[pN] = Z[k]; pR[pN] = ob.r[k]; pVX[pN] = ob.vx[k]; pVZ[pN] = ob.vz[k]; pY[pN] = ob.y ? ob.y[k] : 0;
       const c = cellIdx(X[k], Z[k]); pCell[pN] = c; pNext[pN] = pCellHead[c]; pCellHead[c] = pN; pN++;
     }
   }
@@ -899,6 +901,14 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     if (l < 0) return false;
     const tn = lanes[l].turn; return tn === 'l' || tn === 'r' || tn === 'u';
   }
+  /** Does i, d metres on, at (px, pz), pass below (or above) someone who stands at height y? */
+  function passesUnder(i, d, px, pz, y) {
+    let q = s[i] + d, k = 0; const o = i * P;
+    while (k < plen[i] - 1 && q > lanes[path[o + k]].length) q -= lanes[path[o + k++]].length;
+    const l = lanes[path[o + k]], u = l.under;
+    if (u) for (let j = 0; j < u.length; j += 2) if (q >= u[j] && q <= u[j + 1]) return true; // the bridge over it is painted on the flat ground: whoever is there is on it
+    return !!env?.decks && Math.abs(env.decks.laneY(px, pz, l.layer) - y) > STOREY;
+  }
   function corridor(i, look) {
     CG = Infinity; CV = 0; CKIND = 0; CJ = -1;
     let cg = Infinity, cv = 0, kind = 0, cj = -1; // written back once: a number kept in an outer variable is a new object each time
@@ -974,7 +984,15 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
             if (!hit) { dx = sX[k] - pX[p]; dz = sZ[k] - pZ[p]; hit = dx * dx + dz * dz < R * R; }
             // someone walking toward the path: where they will be when the car gets there
             if (!hit && moving) { const tk = Math.min(2.5, sD[k] / Math.max(v[i], 2)); dx = sX[k] - (pX[p] + pVX[p] * tk); dz = sZ[k] - (pZ[p] + pVZ[p] * tk); hit = dx * dx + dz * dz < R * R; }
-            if (hit) { const g = Math.max(0, sD[k] - 1.8); if (g < cg) { cg = g; cv = 0; kind = 2; } break; }
+            if (hit && passesUnder(i, sD[k], sX[k], sZ[k], pY[p])) break;
+            if (hit) {
+              const g = Math.max(0, sD[k] - 1.8);
+              if (g < cg) { // a cyclist riding the same way is followed, anyone else is waited for
+                const along = -pVX[p] * Math.sin(heading[i]) - pVZ[p] * Math.cos(heading[i]);
+                cg = g; cv = along > 2 && along * along > 0.8 * (pVX[p] * pVX[p] + pVZ[p] * pVZ[p]) ? along * 0.9 : 0; kind = 2;
+              }
+              break;
+            }
           }
         }
       }

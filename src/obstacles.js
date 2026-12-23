@@ -5,19 +5,23 @@
 // before (double buffered, so update order does not matter and nobody sees a half-built list).
 // main.js calls swap() once per frame before the systems run, then adds the player.
 //
-//   obstacles.addCircle(x, z, r, vx, vz, kind)
-//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind)   heading as in collision.js:
+//   obstacles.addCircle(x, z, r, vx, vz, kind, y)      y: how high it stands (on a raised bridge), else 0;
+//                                                   NaN: not known, it is in everyone's way
+//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y)   heading as in collision.js:
 //                                                                           forward = (-sin h, -cos h)
 //   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind (typed arrays of LAST frame's bodies;
 //       for a circle hl = hw = r; r of a box is its bounding radius)
 //   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
 //   obstacles.blocked(x, z, r, ignoreKind?) -> index of a body overlapping the circle, or -1
-//   obstacles.pushOut(x, z, r, out, ignoreKind?) -> out {x, z, hit}: the circle moved out of every body
+//   obstacles.pushOut(x, z, r, out, ignoreKind?, y?) -> out {x, z, hit}: the circle moved out of every body
+//                                                   (y given: not out of those a storey above or below)
 //
 // No allocation after construction.
 
 export const KIND = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 };
 const CAPACITY = 2048;
+/** Metres: two things whose heights differ by more pass over and under each other. */
+export const STOREY = 2.5;
 
 function makeBuffer() {
   return {
@@ -25,7 +29,7 @@ function makeBuffer() {
     x: new Float32Array(CAPACITY), z: new Float32Array(CAPACITY), r: new Float32Array(CAPACITY),
     hl: new Float32Array(CAPACITY), hw: new Float32Array(CAPACITY), heading: new Float32Array(CAPACITY),
     vx: new Float32Array(CAPACITY), vz: new Float32Array(CAPACITY), kind: new Uint8Array(CAPACITY),
-    box: new Uint8Array(CAPACITY),
+    box: new Uint8Array(CAPACITY), y: new Float32Array(CAPACITY),
   };
 }
 
@@ -37,20 +41,20 @@ export function createObstacles() {
     get x() { return read.x; }, get z() { return read.z; }, get r() { return read.r; },
     get hl() { return read.hl; }, get hw() { return read.hw; }, get heading() { return read.heading; },
     get vx() { return read.vx; }, get vz() { return read.vz; }, get kind() { return read.kind; },
-    get box() { return read.box; },
+    get box() { return read.box; }, get y() { return read.y; },
 
     /** main.js only: last frame's writes become this frame's reads. */
     swap() { const t = read; read = write; write = t; write.count = 0; },
 
-    addCircle(x, z, r, vx = 0, vz = 0, kind = KIND.other) {
+    addCircle(x, z, r, vx = 0, vz = 0, kind = KIND.other, y = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = r; write.hl[i] = r; write.hw[i] = r; write.heading[i] = 0;
-      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.count = i + 1; return i;
+      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.y[i] = y; write.count = i + 1; return i;
     },
-    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other) {
+    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other, y = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = Math.hypot(halfLength, halfWidth); write.hl[i] = halfLength; write.hw[i] = halfWidth;
-      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.count = i + 1; return i;
+      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.y[i] = y; write.count = i + 1; return i;
     },
 
     forNear(x, z, radius, fn) {
@@ -70,12 +74,12 @@ export function createObstacles() {
       return -1;
     },
 
-    pushOut(x, z, r, out, ignoreKind = -1) {
+    pushOut(x, z, r, out, ignoreKind = -1, y = NaN) {
       out.x = x; out.z = z; out.hit = -1;
       for (let pass = 0; pass < 3; pass++) {
         let moved = false;
         for (let i = 0; i < read.count; i++) {
-          if (read.kind[i] === ignoreKind) continue;
+          if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY) continue;
           const d = depth(i, out.x, out.z, r);
           if (d > 0) { out.x += tmp.nx * d; out.z += tmp.nz * d; out.hit = i; moved = true; }
         }

@@ -86,6 +86,7 @@
 //       pts, cum, length, next: [bikewayId ...],
 //       exits: [ { lane, s } ],    // or join this car lane / connector at s (cyclists may ride
 //                                  //   any lane with bikeOk)
+//       enter: [ { lane, s } ],    // riders in this car lane can turn into the bikeway's start at s
 //       isSource, isSink } ],
 //   busRoutes: [ { id, dir: 'east'|'west', line: 'main'|'shuttle', lanes: [laneId ...] (in order,
 //       incl. connectors), stops: [ { lane, s } ] } ],  // main = route 57: 8 stops westbound, 7
@@ -124,7 +125,7 @@
 //   crossings: [ { a, b, w, s: signal|-1, l: [lanes], n: [nodes], wa?, wb? (walk) | road: 1,
 //                  r?: [railS, railHalf], wt?: [[start, walkEnd, flashEnd] cycle seconds],
 //                  busy?, minor? } ],
-//   bikeways: [ { k, p, n, x?: [[lane, s]], src?, snk?, sf?: surface, st?: [s, signal, phase, lead] } ],
+//   bikeways: [ { k, p, n, x?: [[lane, s]], e?: [[lane, s]], src?, snk?, sf?: surface, st?: [s, signal, phase, lead] } ],
 //   signals: [ { x, z, n: [nodes], c: cycle, o: offset, p: [[green, yellow, allRed]],
 //                pp: ped phase|-1, m?: main, busy?, ped? } ],
 //   crosswalks: [ { a, b: on the kerb lines, w, s: signal|-1, st: painted 0 not 1 ladder 2 two lines 3 bars,
@@ -205,7 +206,7 @@ export function buildRoadnet(raw) {
   const bikeways = raw.bikeways.map((b, id) => {
     const pts = Float32Array.from(b.p), cum = cumulative(pts);
     return {
-      id, kind: b.k, pts, cum, length: cum[cum.length - 1], next: b.n, exits: (b.x ?? []).map(([lane, s]) => ({ lane, s })), isSource: !!b.src, isSink: !!b.snk,
+      id, kind: b.k, pts, cum, length: cum[cum.length - 1], next: b.n, exits: (b.x ?? []).map(([lane, s]) => ({ lane, s })), enter: (b.e ?? []).map(([lane, s]) => ({ lane, s })), isSource: !!b.src, isSink: !!b.snk,
       surface: b.sf ?? null, contra: !!b.cf, green: b.g ?? 0, stop: b.st ? { s: b.st[0], signal: b.st[1], phase: b.st[2], lead: b.st[3] } : null,
     };
   });
