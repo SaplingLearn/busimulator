@@ -194,6 +194,7 @@ TOPLIT = (.11, ((.22, .92, 2, "panel"), (1.04, 1.62, 2, "panel"), (1.73, 2.0, 3,
 TALL = (.10, ((.20, .44, 1, "panel"), (.54, .92, 1, "panel"), (1.03, 2.0, 1, "glass")))
 THREE = (.10, ((.20, .60, 1, "panel"), (.70, 1.34, 1, "panel"), (1.44, 2.0, 1, "panel")))
 SQUARES = (.10, ((.20, .66, 3, "panel"), (.76, 1.22, 3, "panel"), (1.32, 1.98, 3, "glass")))
+SQUARES_2 = (.10, tuple((lo, hi, 2, what) for lo, hi, _, what in SQUARES[1]))   # on the narrow leaves of a pair
 LEAVES = {  # (pair of leaves?, its style, glazing bars)
     "italianate": ((True, TALL, None), (True, TALL, None), (False, "half", None), (False, TOPLIT, None), (True, THREE, None)),
     "federal": ((False, "panel6", None), (False, "panel6", None), (False, "panel6", None), (False, "panel4", None)),
@@ -279,7 +280,7 @@ def _fit(q):
     R, v, ys = q.fit or q.R, q.v, q.ys
     top = (ys[1] if q.shop else ys[2]) - .04
     room = min(q.room, 1.25)
-    width = R.choice((.62, .66, .70)) if q.pair else R.choice((.94, 1.0, 1.06))
+    width = R.choice((.643, .66, .70)) if q.pair else R.choice((.94, 1.0, 1.06))
     if q.pair and room - width - JAMB < .17:
         q.pair = False
         width = .96
@@ -287,6 +288,8 @@ def _fit(q):
             q.leaf = "panel6"
     if not q.pair:
         width = min(width, max(.84, 2 * (room - .16 - JAMB)))
+    elif q.leaf is SQUARES:
+        q.leaf = SQUARES_2
     if q.ref == "way/495570628":
         width = .91
     q.width, q.leaves = width, 2 if q.pair else 1
@@ -445,6 +448,9 @@ def last(mesh, b, ctx, vols, top):
     for w, s in shops:
         bow = any(q.u is None and q.hs["bows"] and math.dist(q.w.a, w.a) + math.dist(q.w.b, w.b) < .1 for q in todo)
         _shopfront(mesh, w, s, .05 if bow or w.L < 2 else .60, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
+        if not bow and w.L >= 2:                                             # stone on the last hand's width, where an end pier stops short of the house next door
+            for u in (.01, w.L - .30):
+                w.rect(mesh.detail, G.row_trim_mat(vols[0], vols[0].ord.get("pat")), u, u + .29, -.05, s.y1 - .12, .06)
     _joints(mesh, ctx, todo)
     _party(mesh, ctx, todo)
 
@@ -481,14 +487,14 @@ def _wall_over(mesh, q):
     if q.shop:
         # a pier of the front's own stone from the pavement to the band course: the house door is no
         # part of the shop beside it
-        a, b, y1 = *q.pier, q.ys[1] - .12
+        a, b, y1, stone = *q.pier, q.ys[1] - .12, G.row_trim_mat(q.v, q.pat)
         for p, t in ((a, q.r.u0), (q.r.u1, b)):
-            w.box(mesh.close, q.trim, p, t, -.05, y1, 0, .05, "flr")
-            w.rect(det, q.trim, p, t, -.05, y1, .045)
-        w.rect(det, q.trim, q.r.u0, q.r.u1, q.r.y1, y1, .05)      # (behind the lintel)
+            w.box(mesh.close, stone, p, t, -.05, y1, 0, .05, "flr")
+            w.rect(det, stone, p, t, -.05, y1, .045)
+        w.rect(det, stone, q.r.u0, q.r.u1, q.r.y1, y1, .05)      # (behind the lintel)
         p = K.Rect(q.r.u0 - .04, q.r.u1 + .04, q.r.y1 + q.jw + .30, y1 - .16)
         if p.h > .3:                                              # a sunk panel in the stone over the door
-            _bead(mesh.close, w, p, q.trim, .052, .05, .022)
+            _bead(mesh.close, w, p, stone, .052, .05, .022)
         return
     for k in (0, 1):
         if k >= len(band) or isinstance(band[k], str):
@@ -524,14 +530,15 @@ def _door(mesh, ctx, q):
     K.recess(det, lap, h, q.deep + .006, reveal=q.trim, back=None, kind=kind, rise=rise, floor="", n=n)
     if kind:
         K.recess(close, lap, r, q.deep + .006, reveal=q.trim, back=None, kind=kind, rise=q.rise if q.kind == "fan" else None, floor="", n=11)
-    side = q.R.choice("lr")
+    side = q.hand = q.R.choice("lr")
     knob = q.R.choice(("knob", "knob", "lever")) if not q.school else "lever"
     if q.leaf == "glazed":
         knob = "pull"
     q.lights = n = q.leaves if q.pair else R.choice((1, 1, 2, 3))
+    kick, slot, plain = R.random() < .35, not q.school and R.random() < .55, q.shop or q.leaf is SQUARES_2
     K.door(close, back, q.u, r.y0, q.width, q.height, q.leaves, q.leaf, q.colour, q.frame, transom=q.transom, bars=(n,) if q.transom else q.bars,
-           hand=side, handle=knob, metal=q.metal, kick=R.random() < .35, slot=not q.school and R.random() < .55, sill_mat="kit_brass" if R.random() < .4 else "kit_steel",
-           hinged=False, effort=1 if q.shop or q.pair and q.leaf is SQUARES else 2, far=det)
+           hand=side, handle=knob, metal=q.metal, sill_mat="kit_brass" if R.random() < .4 else "kit_steel", hinged=False, effort=1 if plain else 2, far=det)
+    _plates(close, back, q, knob, kick, slot and not plain)
     if not q.pair and not q.school and q.leaf in ("panel6", "panel4") and R.random() < .6:
         K.knocker(close, back, q.u, r.y0 + q.height * .67, .036, q.metal)
     if q.fan:
@@ -565,14 +572,15 @@ def _door(mesh, ctx, q):
                 k = math.ceil((x1 - x0) / .55)
                 g += [(K.Rect(x0 + (x1 - x0) * j / k, x0 + (x1 - x0) * (j + 1) / k, y, y + h), .030) for j in range(k)]
         if q.fan:
-            k, top = 5, r.w / 2 - .02                                        # upright strips, as high as the curve lets them
-            for i in range(k):
-                x0, x1 = (top * math.sin(math.pi / 2 * (i + j) / k) for j in (0, 1))
-                h = (q.rise - .02) * math.cos(math.pi / 2 * (i + .68) / k)
-                n_ = math.ceil((h - .05) / .55) if h > .09 else 0
+            rx, ry, k = r.w / 2 - .02, q.rise - .02, 5                       # upright strips; each ends in a piece that slopes with the curve
+            at = [(rx * math.sin(math.pi / 2 * i / k), ry * math.cos(math.pi / 2 * i / k)) for i in range(k)]
+            for (x0, h0), (x1, h1) in zip(at, at[1:]):                       # (the last strip is all behind the frame)
+                n_ = math.ceil((h1 - .05) / .55)
                 for j in range(n_):
-                    y0, y1 = (r.y1 + .05 + (h - .05) * t / n_ for t in (j, j + 1))
+                    y0, y1 = (r.y1 + .05 + (h1 - .05) * t / n_ for t in (j, j + 1))
                     g += [(K.Rect(q.u + x0, q.u + x1, y0, y1), .021), (K.Rect(q.u - x1, q.u - x0, y0, y1), .021)]
+                for s in (-1, 1):
+                    _slope(ctx, back, *((q.u + x0, q.u + x1, r.y1 + h0, r.y1 + h1) if s > 0 else (q.u - x1, q.u - x0, r.y1 + h1, r.y1 + h0)), .021, mat, on, off)
         cloth = random.Random(G.h32("%s|net|%.1f" % (q.ref, q.u)))
         fold = cloth.choice((.05, .062, .075))
         style = K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf
@@ -592,8 +600,35 @@ def _door(mesh, ctx, q):
                     for jj in range(d):
                         g.append((K.Rect(x + span * c0, x + span * c1, y + tall * jj / d, y + tall * (jj + 1) / d), .0225,
                                   mat if len(cuts) == 2 else ("lit_soft", "lit_warm")[k % 2]))
-        for p, oo, *m in g:
-            K.glow(ctx, back, p, oo, m[0] if m else mat, on, off)
+        for p, oo, *m in g:                                                  # (a hair over each other, or the dark shows between them)
+            K.glow(ctx, back, K.Rect(p.u0 - .001, p.u1 + .001, p.y0 - .001, p.y1 + .001), oo, m[0] if m else mat, on, off)
+
+
+def _slope(ctx, w, u0, u1, h0, h1, o, mat, on, off):
+    """A lit piece whose head runs from (u0, h0) to (u1, h1) and whose foot, parallel to it, is as low as the
+    lower end of the head."""
+    if ctx.lit is not None:
+        d = abs(h1 - h0) + .002
+        ctx.lit.face(mat, [w.P(u0 - .001, h0 - d, o), w.P(u1 + .001, h1 - d, o), w.P(u1 + .001, h1, o), w.P(u0 - .001, h0, o)], [(on, off)] * 4)
+
+
+def _plates(m, back, q, handle, kick, slot):
+    """What is screwed to the leaves: a kick plate no higher than the bottom rail, a letter plate on the rail
+    nearest the hand (none where there is only glass), away from the handle on a narrow leaf, and a lock."""
+    r, o, k = q.r, .036, (q.height - .015) / 2.13
+    rows = (K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf)[1]
+    y = r.y0 + .012
+    for i in range(q.leaves):
+        x = r.u0 + JAMB + i * (q.width + .006)
+        if kick:
+            K.kick_plate(m, back, x + .003, x + q.width - .003, y, rows[0][0] * k - .035, o, q.metal)
+        if handle == "lever" and (i or not q.pair):                          # the keyhole in the handle's plate
+            left = q.hand == "l" and not q.pair
+            u = x + q.width - .068 if left else x + .068
+            back.rect(m, "kit_dark", u - .007, u + .007, r.y0 + .95 - .092, r.y0 + .95 - .064, o + .0075)
+    rails = [(lo + hi) / 2 for (_, lo, _, _), (hi, _, _, _) in zip(rows, rows[1:]) if hi - lo > .085]
+    if slot and rails:
+        K.mail_slot(m, back, r.u0 + JAMB + q.width / 2 - (.045 if q.pair else 0), y + min(rails, key=lambda v: abs(v - .92)) * k, o, q.metal, .20 if q.pair else .26)
 
 
 # ---- the surrounds -------------------------------------------------------------------------------

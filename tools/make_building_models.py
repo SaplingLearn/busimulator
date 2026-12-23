@@ -3243,6 +3243,8 @@ STYLE_BY_ID = {
     "way/29631663": "rowbrick", "way/822626746": "rowbrick",
     # 77 Bay State Rd (Peters and Rice, 1900): a "sheer, monochromatic stone facade" (the city's 1979 study)
     "relation/9679553": "rowlime",
+    # Commonwealth Avenue at the end of Kenmore Square: pale stone, seen in a published photograph (refs/survey/realism/kenmore.md)
+    "way/485214630": "rowlime",
     # Glass and steel
     "way/277434241": "cds", "way/29927783": "glass", "way/155291470": "glass", "way/337489367": "glass",
     "way/697017104": "glass", "way/697017102": "glass", "way/697017103": "glass", "way/825285416": "glass",
