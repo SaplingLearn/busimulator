@@ -848,7 +848,7 @@ def _plaza(m, ctx, d):
             for k in range(1, n):
                 w.rect(m, "chapel_joint", w.L * k / n - .004, w.L * k / n + .004, .1, .44, .003)
         for c, r in d.bushes[sg]:
-            _leaves(m, R, c, r, .52, 1.42 * r / .75 + .1)
+            _leaves(m, R, c, r, .4, .95)
     for w, r in d.board:
         q = r.grow(.02)
         K.frame(m, w, "chapel_frame", r.grow(.06), r.grow(-.02), .035, returns="io")
@@ -881,9 +881,9 @@ def bush(mesh, c, r, y0, h, turn):
 def _leaves(m, R, c, r, y0, h):
     """Leaves lying shingled over a bush, pairs of small folded blades in four greens."""
     p = K.at_point(c, tops=True)
-    prof = [(.0, .72), (.38, 1.0), (.74, .8), (.93, .42), (1.0, .05)]
+    prof = [(.0, .72), (.38, 1.0), (.74, .8), (.99, .3), (1.0, .02)]     # as bush() draws it
     for k in range(270):
-        t, a = 1 - R.random() ** .75, k * 2.39996
+        t, a = 1 - .85 * R.random() ** 1.25, k * 2.39996
         i = next(i for i in range(4) if t <= prof[i + 1][0])
         (t0, r0), (t1, r1) = prof[i], prof[i + 1]
         rr = r * (r0 + (r1 - r0) * (t - t0) / (t1 - t0)) + .012
