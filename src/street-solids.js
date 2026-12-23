@@ -13,6 +13,8 @@
 // A round thing is a 2 cm segment with its radius as `pad`: the player slides round it. Radii are
 // those of the drawn piece at knee to chest height, not of its foot.
 
+import { busStopWalls } from './bus-stops.js';
+
 const POST = 0.01;
 const post = (x, z, r, top, name) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, top, pad: r, name });
 
@@ -44,6 +46,8 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------
   const layout = ctx.transit?.layout, q = {};
   for (const p of layout?.poles ?? []) { layout.at(p.s, q); walls.push(post(q.x + (q.ox / q.h) * p.side * (q.h + p.off), q.z + (q.oz / q.h) * p.side * (q.h + p.off), 0.12, 6, 'trolley pole')); }
+  // ---- the bus stops: posts, shelters (src/bus-stops.js)
+  walls.push(...busStopWalls(ctx.transit?.busStops));
   // where the ramp down to the tunnel begins (the cut is 6 m deep at its mouth and the player's
   // ground stays at street level): across the tracks from parapet to parapet
   if (layout) {

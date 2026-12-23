@@ -1897,13 +1897,15 @@ export function buildTransit(groundData) {
   // finish(), when the heights of the street are known: the verges beside the tracks reach to the road's kerb
   const material = trackMaterial();
   let finished = false;
+  const api = { busStops: null }; // what buildTransit returns; busStops: the places, once finish() has run
   /** Once, after createSurface(): env { surface, net, collision } (each may be missing) adds what needs them and makes the meshes. */
   function finish(env = {}) {
     if (finished) return;
     finished = true;
     if (env.surface) verges(env.surface);
     const lit = []; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
-    if (env.surface && env.net) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision }));
+    if (env.surface && env.net) api.busStops = busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
+    if (api.busStops) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, api.busStops);
     const staticParts = [];
     for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
       if (B.triangles === 0) continue;
@@ -2121,7 +2123,8 @@ export function buildTransit(groundData) {
     fenceRuns: L.fences.length,
   };
   stats.stations = stations.stats; // stations wave 3
-  return { group, walls: L.walls.concat(stations.walls), finish, update, layout: L, stats, state, stationsNight: stations.setNight };
+  Object.assign(api, { group, walls: L.walls.concat(stations.walls), finish, update, layout: L, stats, state, stationsNight: stations.setNight });
+  return api;
 }
 
 /** Plain-text station name boards: one canvas atlas, one row per stop, white on dark green. */

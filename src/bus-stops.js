@@ -72,7 +72,7 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
     for (const b of tracks) for (let i = 0; i + 3 < b.pts.length; i += 2) if (segD(o.x, o.z, b.pts[i], b.pts[i + 1], b.pts[i + 2], b.pts[i + 3]) < 26) bikes.push(b.pts.slice(i, i + 4));
     for (const e of W.edges) { const a = W.nodes[e.a], b = W.nodes[e.b]; if (segD(o.x, o.z, a.x, a.z, b.x, b.z) < 26) walks.push([a.x, a.z, b.x, b.z]); }
     let best = null;
-    for (let a = -1; a <= 18; a += 0.5) for (const z0 of [1.5, 1.2, 1.0, 0.8, 0.6, 1.8, 2.2, 2.6, 3, 3.5, 4, 4.5, 5]) {
+    for (let a = -1; a <= 18; a += 0.5) for (const z0 of [1.5, 1.2, 1.0, 0.8, 0.6, 0.45, 1.8, 2.2, 2.6, 3, 3.5, 4, 4.5, 5]) {
       const cx = o.kx + tx * (a + B.L / 2 + 0.6) + o.nx * (z0 + B.D / 2), cz = o.kz + tz * (a + B.L / 2 + 0.6) + o.nz * (z0 + B.D / 2);
       let ok = true, walk = 9;
       for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) {
@@ -83,11 +83,27 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
         for (const t of obstacles) if (Math.hypot(x - t[0], z - t[1]) < t[2]) { ok = false; break; }
         for (const w of walks) walk = Math.min(walk, segD(x, z, w[0], w[1], w[2], w[3]));
       }
-      if (!ok || walk < 0.2) continue;
+      if (!ok || walk < 0.45) continue;
       const cost = Math.abs(a - 2) * 0.12 + Math.abs(z0 - (o.far ? 1.1 : 1.5)) * 0.5 + Math.max(0, 0.9 - walk) * 3;
       if (!best || cost < best.cost) best = { cost, x: cx, z: cz, h: o.h, L: B.L, D: B.D };
     }
     o.shelter = best;
+  }
+  return out;
+}
+
+/** What stops the player: thin walls { ax, az, bx, bz, top, pad, name } for src/street-solids.js. */
+export function busStopWalls(places) {
+  const out = [];
+  for (const p of places ?? []) {
+    out.push({ ax: p.x - 0.01, az: p.z, bx: p.x + 0.01, bz: p.z, top: 3, pad: 0.05, name: 'bus stop post' });
+    const s = p.shelter; if (!s) continue;
+    const c = Math.cos(s.h), n = Math.sin(s.h), a = BUS_SHELTER.L / 2, d = BUS_SHELTER.D / 2, B = BUS_SHELTER;
+    const wall = (x0, z0, x1, z1, top, pad) => out.push({ ax: s.x + x0 * c + z0 * n, az: s.z - x0 * n + z0 * c, bx: s.x + x1 * c + z1 * n, bz: s.z - x1 * n + z1 * c, top, pad, name: 'bus shelter' });
+    wall(-a, d - 0.05, a, d - 0.05, 2.3, 0.05);                                             // the panes at the back
+    wall(-a + 0.05, -d + 0.05, -a + 0.05, d - 0.05, 2.3, 0.05);                               // the end the bus comes from
+    wall(a - B.caseT / 2, -B.caseW / 2, a - B.caseT / 2, B.caseW / 2, 2.3, B.caseT / 2);      // the poster case
+    wall(-B.seat.w / 2 - 0.1, d - 0.35, B.seat.w / 2 - 0.3, d - 0.35, B.seat.y, 0.17);        // the seat
   }
   return out;
 }
