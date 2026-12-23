@@ -18426,7 +18426,11 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     elif main and t == "shop":
         nbs = max(1, round(main["L"] / 3.2))
         shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, ent=ent)
-    ctx.record(outline, v.base, rim)
+    if chords and fbands[0] == B_SHOP:       # the bays stand over the shops, whose glass runs on under them
+        ctx.record(v.rings[0], v.base, ys[1])
+        ctx.record(outline, ys[1], rim)
+    else:
+        ctx.record(outline, v.base, rim)
     return top
 
 
