@@ -226,6 +226,8 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
         if got:
             gaps[id(f)] = got
     if base:
+        # the low plinth some fronts bring with them stands further out than this base: it goes
+        K.take(mesh, ctx, lambda mat, pts: mat == "blk_granite" and max(q[1] for q in pts) < .39)
         foot = [(.07, -.2), (.07, .6), (.1, .63), (.1, .68), (0, .76)]
         skirt(far, [f.w for f in faces], {i: [gaps[id(f)]] for i, f in enumerate(faces) if id(f) in gaps}, foot, "blk_granite")
     roof = K.roofline(v)
