@@ -4,12 +4,13 @@
 // for all of one station. All faces blank: no operator, sponsor or lettering.
 // Sizes: docs/streets/furniture.md 1.3; shape of a dock: city sign photo P38 (Boylston St), looked at only.
 import * as K from '../../tools/streets/kit.mjs';
+import { BIKE_SHARE } from './shared.js';
 export const id = 'bike_docks';
 export const materials = {
   bike_docks_silver: { color: 0x9ba0a4, kind: 'metal', vary: 0.03 }, bike_docks_silver_dark: { color: 0x7d8387, kind: 'metal', vary: 0.03 },
   bike_docks_plate: { color: 0x3a3d41, kind: 'metal', vary: 0.03 }, bike_docks_wear: { color: 0x54585c, kind: 'metal', vary: 0.03 },
-  bike_docks_patch: { color: 0x4f93c4, kind: 'paint', vary: 0.02 }, bike_docks_screen: { color: 0x20282e, kind: 'paint', vary: 0 }, bike_docks_lamp: { color: 0x86c79a, kind: 'paint', vary: 0 },
-  bike_docks_solar: { color: 0x1d2a40, kind: 'paint', vary: 0 }, bike_docks_map: { color: 0xd9dcd6, kind: 'paint', vary: 0.01 }, bike_docks_map_blue: { color: 0xb3cbd8, kind: 'paint', vary: 0.01 }, bike_docks_map_green: { color: 0xbccfb0, kind: 'paint', vary: 0.01 },
+  bike_docks_cap: { color: BIKE_SHARE.cap, kind: 'paint', vary: 0.02 }, bike_docks_head: { color: BIKE_SHARE.head, kind: 'paint', vary: 0.02 }, bike_docks_screen: { color: 0x20282e, kind: 'paint', vary: 0 }, bike_docks_lamp: { color: 0x86c79a, kind: 'paint', vary: 0 },
+  bike_docks_solar: { color: 0x22262b, kind: 'paint', vary: 0 }, bike_docks_map: { color: 0xd9dcd6, kind: 'paint', vary: 0.01 }, bike_docks_pale: { color: BIKE_SHARE.pale, kind: 'paint', vary: 0.01 }, bike_docks_map_green: { color: 0xbccfb0, kind: 'paint', vary: 0.01 },
 };
 /** Metres. plate: four places long; T its thickness. pair: how far a dock stands off the middle when two are back to back. */
 export const SIZE = { pitch: 0.7625, plate: 3.05, deep: 0.91, T: 0.04, edge: 0.05, top: 0.8, off: 0.3, pair: 0.153, bike: 1.64, kerb: 0.61 };
@@ -26,7 +27,7 @@ function dockMid(o) {                                                           
   body(o, [BODY[0], BODY[2]]);
   o.quad('gap_dark', [0.03, 0.1, -0.152], [-0.03, 0.1, -0.152], [-0.03, 0.74, -0.152], [0.03, 0.74, -0.152]);
   o.quad('gap_dark', [-0.03, 0.05, 0.201], [0.03, 0.05, 0.201], [0.03, 0.72, 0.0885], [-0.03, 0.72, 0.0885]);
-  o.quad('bike_docks_patch', [-0.055, 0.802, 0.03], [0.055, 0.802, 0.03], [0.055, 0.802, -0.12], [-0.055, 0.802, -0.12]);
+  o.quad('bike_docks_cap', [-0.055, 0.802, 0.03], [0.055, 0.802, 0.03], [0.055, 0.802, -0.12], [-0.055, 0.802, -0.12]);
   o.quad('rubber', [-0.08, 0.72, 0.13], [0.08, 0.72, 0.13], [0.078, 0.803, 0.06], [-0.078, 0.803, 0.06]);
   o.quad('rubber', [0.08, 0.72, 0.085], [-0.08, 0.72, 0.085], [-0.08, 0.72, 0.13], [0.08, 0.72, 0.13]);
 }
@@ -41,9 +42,9 @@ function payMid(o) {                                                            
   K.box(o, 'bike_docks_silver', 0.4, 1.66, 0.24, { bevel: 0, open: '-y +y', at: [0, SIZE.T, 0] });
   o.quad('bike_docks_silver_dark', [-0.17, 0.12, 0.122], [0.17, 0.12, 0.122], [0.17, 0.78, 0.122], [-0.17, 0.78, 0.122]);
   o.quad('plastic_black', [-0.17, 0.94, 0.122], [0.17, 0.94, 0.122], [0.17, 1.54, 0.122], [-0.17, 1.54, 0.122]);
-  o.quad('bike_docks_map_blue', [-0.12, 1.3, 0.127], [0.12, 1.3, 0.127], [0.12, 1.48, 0.127], [-0.12, 1.48, 0.127]);
+  o.quad('bike_docks_pale', [-0.12, 1.3, 0.127], [0.12, 1.3, 0.127], [0.12, 1.48, 0.127], [-0.12, 1.48, 0.127]);
   o.quad('bike_docks_wear', [-0.125, 1.01, 0.127], [0.14, 1.01, 0.127], [0.14, 1.19, 0.127], [-0.125, 1.19, 0.127]);
-  K.box(o, 'bike_docks_patch', 0.42, 0.3, 0.26, { bevel: 0, open: '-y', at: [0, 1.7, 0] });
+  K.box(o, 'bike_docks_head', 0.42, 0.3, 0.26, { bevel: 0, open: '-y', at: [0, 1.7, 0] });
   o.quad('bike_docks_silver_dark', [0.15, 0.2, -0.122], [-0.15, 0.2, -0.122], [-0.15, 0.9, -0.122], [0.15, 0.9, -0.122]);
   K.box(o, 'bike_docks_silver', 0.07, 1.26, 0.07, { bevel: 0, at: [0, 2, -0.03] });
   solar(o);
@@ -55,7 +56,7 @@ function mapMid(o) {
   K.box(o, 'bike_docks_silver', 0.78, 1.3, 0.05, { bevel: 0, open: '-x +x', at: [0, 0.56, 0] });
   for (const s of [1, -1]) o.put([0, 0, 0], s < 0 ? [0, Math.PI, 0] : null, () => {
     o.quad('bike_docks_map', [-0.35, 0.62, 0.027], [0.35, 0.62, 0.027], [0.35, 1.8, 0.027], [-0.35, 1.8, 0.027]);
-    o.quad(s > 0 ? 'bike_docks_map_blue' : 'bike_docks_patch', [-0.35, s > 0 ? 1.5 : 1.62, 0.03], [0.35, s > 0 ? 1.5 : 1.62, 0.03], [0.35, 1.8, 0.03], [-0.35, 1.8, 0.03]);
+    o.quad('bike_docks_head', [-0.35, s > 0 ? 1.5 : 1.62, 0.03], [0.35, s > 0 ? 1.5 : 1.62, 0.03], [0.35, 1.8, 0.03], [-0.35, 1.8, 0.03]);
     if (s > 0) for (const [x0, x1, y0, y1] of [[-0.28, -0.08, 0.98, 1.16], [0.1, 0.3, 1.26, 1.4]]) o.quad('bike_docks_map_green', [x0, y0, 0.03], [x1, y0, 0.03], [x1, y1, 0.03], [x0, y1, 0.03]);
   });
 }
@@ -89,6 +90,9 @@ function meet(a, b, g) {
 }
 /** Free all over? P.room lays round discs in a box and leaves its corners out: the two long edges are looked at again. */
 function fits(P, b) {
+  // no trunk in the row, nor the kerbed bed round one
+  const c = Math.cos(b.h), s = Math.sin(b.h), T = P.ground.trees ?? [];
+  for (let i = 0; i + 1 < T.length; i += 2) { const x = T[i] - b.x, z = T[i + 1] - b.z; if (Math.abs(x) < 25 && Math.abs(z) < 25 && Math.abs(x * c - z * s) < b.w + 1.15 && Math.abs(x * s + z * c) < b.d + 1.15) return false; }
   const o = { walkOk: false, apart: 0.2 }; if (!P.room(b.x, b.z, b.h, 2 * b.w, 2 * b.d, o)) return false;
   return [-1, 1].every((s) => P.room(...P.local(b.x, b.z, b.h, 0, s * (b.d - 0.2)), b.h, 2 * b.w, 0.4, o));
 }
@@ -102,9 +106,9 @@ const REACH = 26;
 /** The free place for a row nearest to (x0, z0): along the street or across it, against the kerb where one is near. */
 function find(P, r, x0, z0, limit, others) {
   let best = null;
-  for (let d = 0; d <= Math.min(limit, REACH); d += 0.5) {
+  for (let d = 0; d <= Math.min(limit, REACH); d += d < 6 ? 0.5 : 1) {
     if (best && d - 3 > best.cost) break;
-    const n = d ? Math.max(8, Math.ceil(d * 6)) : 1;
+    const n = d ? Math.max(8, Math.ceil(d * 4)) : 1;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2, px = x0 + Math.cos(a) * d, pz = z0 + Math.sin(a) * d, st = P.street(px, pz); if (!st) continue;
       const h0 = P.headingOf(px - st.x, pz - st.z);
@@ -116,7 +120,7 @@ function find(P, r, x0, z0, limit, others) {
           if (snap) { const by = SIZE.kerb + back - st.d; if (Math.abs(by) > 1.5) continue; x += Math.sin(h0) * by; z += Math.cos(h0) * by; }
           let cost = Math.hypot(x - x0, z - z0) + dear + (snap ? 0 : 1); if (best && cost >= best.cost) continue;
           const s = { x, z, h }, b = box(P, r, s);
-          if (others.some((q) => meet(b, q, 0.6)) || !fits(P, b)) continue;
+          if (!P.level(x, z) || others.some((q) => meet(b, q, 0.6)) || !fits(P, b)) continue;
           cost += 8 * green(P, b); if (best && cost >= best.cost) continue;
           best = { ...s, cost, b };
         }
@@ -147,7 +151,7 @@ export function place(P) {
     for (const { r, at } of l.rows) {
       const to = (a, b) => P.local(at.x, at.z, at.h, a, b), col = (k) => (k - (r.places - 1) / 2) * PITCH, side = r.two ? Math.ceil((r.n + (r.pay ? 1 : 0)) / 2) - (r.pay ? 1 : 0) : r.n, payAt = r.places - 1;
       P.addBox('dockplate', ...to(0, r.two ? 0 : SIZE.off), at.h, 0, r.places * PITCH, SIZE.deep, { n: r.places, two: r.two, docks: r.two ? Math.max(side, r.n - side) : side, shift: (col(0) + col(Math.max(side, r.n - side) - 1)) / 2, station: key });
-      for (let k = 0; k < r.n; k++) { const back = k >= side, [x, z] = to(col(back ? k - side : k), r.two ? (back ? -SIZE.pair : SIZE.pair) : 0); P.add('dock', x, z, at.h + (back ? Math.PI : 0), r.two ? 1 : 0, { station: key }); sx += x; sz += z; }
+      for (let k = 0; k < r.n; k++) { const back = k >= side, [x, z] = to(col(back ? k - side : k), r.two ? (back ? -SIZE.pair : SIZE.pair) : 0); P.add('dock', x, z, at.h + (back ? Math.PI : 0), r.two ? 1 : 0, { station: key }); for (const b of [0.55, 1.1]) P.keep(...P.local(x, z, at.h + (back ? Math.PI : 0), 0, b), 0.3); /* its bike's ground */ sx += x; sz += z; }
       if (r.pay) { P.add('dockpay', ...to(col(payAt), r.two ? SIZE.pair - 0.05 : 0), at.h, 0, { station: key }); P.add('dockmap', ...to((r.places * PITCH) / 2 + 0.2, r.two ? 0 : SIZE.off), at.h + Math.PI / 2, 0, { station: key }); }
     }
     P.tally('station', { d: Math.hypot(sx / s.n - s.x, sz / s.n - s.z), rows: l.rows });

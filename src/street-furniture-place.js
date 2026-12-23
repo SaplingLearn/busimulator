@@ -195,7 +195,7 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -222,7 +222,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   if (W) for (const e of W.edges) {
     if (e.kind === 'crossing') continue;
     const a = W.nodes[e.a], b = W.nodes[e.b];
-    if ((a.layer ?? 0) !== 0) continue;
+    // (every layer: a walk on a bridge or under one is drawn on the same flat ground)
     walkSegs.add(a.x, a.z, b.x, b.z, 0);
   }
   const fixed = new StreetFurniturePoints(8);   // trees, lamps, poles, other systems' things
@@ -259,6 +259,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     if (!opts.walkOk && walkSegs.dist(x, z) < r + C.walk) return false;
     if (!opts.plazaOk && onPlaza(x, z)) return false;
     if (!collision.isFree(x, z, r + 0.12)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < Math.min(0.3, r + 0.1))) return false; // on the road, a ramp, an apron
     if (!opts.walkOk && collision.clearance(x, z, 0, 1.8, 3) < r + C.building) return false;
     return true;
   }
@@ -309,6 +310,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
   function stands(x, z, r, walkOk, apart = 0.35) {
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
       !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
   }
@@ -336,15 +338,48 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   function room(x, z, h, w, d, { walkOk = false, apart = 0.3 } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart)); }
   /** Put a wide thing (w by d): add() and keep its whole box. */
   function addBox(t, x, z, h, v, w, d, extra = null) { const it = add(t, x, z, h, v, extra), D = discs(x, z, h, w, d); for (const [a, b] of D.list) mine.add(a, b, D.r); return it; }
-  const ave = (net.lanes ?? []).filter((l) => l.main && l.kind === 'lane');
-  const aveDist = (x, z) => { let b = Infinity; for (const l of ave) for (let i = 0; i + 3 < l.pts.length; i += 2) b = Math.min(b, segD2(x, z, l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3])); return Math.sqrt(b); };
+  const ave = []; for (const l of net.lanes ?? []) if (l.main && l.kind === 'lane') for (let i = 0; i + 3 < l.pts.length; i += 2) ave.push([l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3]]);
+  /** metres to the avenue's lanes, or Infinity beyond `most` */
+  const aveDist = (x, z, most) => {
+    let b = most * most, hit = false;
+    for (const s of ave) { if (Math.min(s[0], s[2]) > x + most || Math.max(s[0], s[2]) < x - most || Math.min(s[1], s[3]) > z + most || Math.max(s[1], s[3]) < z - most) continue; const d = segD2(x, z, s[0], s[1], s[2], s[3]); if (d < b) { b = d; hit = true; } }
+    return hit ? Math.sqrt(b) : Infinity;
+  };
+  /** Places along both sides of the streets (alley: of the lanes behind the houses) with a wall behind them, about one in
+   *  1/share of those every `step` m: { x, z at the road's edge, nx, nz to the wall, deep (m from edge to wall), corner (m
+   *  along the street to where the wall ends, at most 4.5), main, key }. */
+  function* fronts(step, share = 0.25, alley = false, most = 7.5) {
+    const wallAt = (x, z, nx, nz, to) => { for (let d = 0.1; d <= to; d += 0.12) if (!collision.isFree(x + nx * d, z + nz * d, 0.04)) return d; return 0; };
+    /** under a house: 4 to 8 m up there is a front across the lane, close by both ways */
+    const passage = (x, z, dx, dz) => [1, -1].every((g) => { for (let s = 0.5; s < 26; s += 0.4) if (!collision.isFree(x + dx * s * g, z + dz * s * g, 0.25, 4, 8)) return true; return false; });
+    for (const [ri, r] of roads.entries()) {
+      if ((r.l ?? 0) !== 0 || (alley ? r.k !== 'service' || !(r.w < 6.5) : !SIDE.has(r.k) && !MAIN.has(r.k))) continue;
+      const L = polyLen(r.pts), q = {};
+      for (let s = step / 2, i = 0; s < L; s += step, i++) for (const side of [1, -1]) {
+        const key = hash01(ri + 1, i, side + 3); if (key > share) continue;
+        const p = sampleAt(r.pts, s, q) ?? q, nx = -p.dz * side, nz = p.dx * side, x = p.x + (nx * r.w) / 2, z = p.z + (nz * r.w) / 2;
+        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0)) continue;
+        if (alley && passage(p.x, p.z, p.dx, p.dz)) continue;
+        let corner = 4.5;
+        for (let a = 0.5; a < 4.5 && corner === 4.5; a += 0.5) for (const g of [1, -1]) { const d = wallAt(x + p.dx * a * g, z + p.dz * a * g, nx, nz, deep + 0.6); if (!d || Math.abs(d - deep) > 0.5) corner = a; }
+        yield { x, z, nx, nz, deep, corner, main: MAIN.has(r.k), key: key / share };
+      }
+    }
+  }
   const P = {
     R, ground, net, collision, places, items, town, add, addBox, room, stands, settle, tally, facing, inRings,
     free, kerbSpot, frontage, onPlaza, headingOf, hash01, nearestSeg, polyLen, sampleAt, toWorld,
     /** nearest street (not service) / any road / walking line within 9 m of (x, z): { x, z (nearest point), d (m beyond its edge), ux, uz } or null */
     street: (x, z) => nearestSeg(roadSegs, x, z, 0), road: (x, z) => nearestSeg(roadSegs, x, z), walk: (x, z) => nearestSeg(walkSegs, x, z),
     /** within `pad` m of Commonwealth Avenue's lanes? */
-    commAve: (x, z, pad = 12) => aveDist(x, z) < pad + 1.7,
+    commAve: (x, z, pad = 12) => aveDist(x, z, pad + 1.7) < pad + 1.7,
+    /** the lamp posts: [x, z, kind], kind 1 a path's */
+    lamps: lampAt,
+    /** is (x, z) level paving: no road, no ramp? */
+    level: (x, z) => !(surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.02)) && !roadSegs.hit(x, z, 0) && !bikeSegs.hit(x, z, 0),
+    fronts,
+    /** keep a disc of ground free of everything placed later */
+    keep: (x, z, r) => mine.add(x, z, r),
     /** something of type t within r m of (x, z)? */
     near: (t, x, z, r) => byType[t].near(x, z, r),
     /** turn (x, z, h): local (a along +x, b along +z) to the world */
@@ -353,7 +388,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   for (const m of FURNITURE) m.place?.(P);
 
   if (R) {
-    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z)); }
+    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
     for (const p of R.signs) {
       // strapped to the lamp or signal pole it stands beside, else on its own post
       let at = null, bd = RECORD.lampMount;
@@ -632,7 +667,7 @@ export function streetFurnitureAvoidList(places) {
 
 /** Collision footprint per solid type: half size along the kerb (local x), across it (local z), top. */
 export const SF_SOLID = {
-  pay: [0.2, 0.17, 1.47], cabinet: [0.5, 0.31, 1.62],
+  pay: [0.17, 0.15, 1.5], cabinet: [0.5, 0.31, 1.62],
   ...Object.fromEntries(Object.entries(FURNITURE_TYPES).filter(([, d]) => Array.isArray(d.solid)).map(([t, d]) => [t, d.solid])),
 };
 /** Thin walls (src/collision.js addWalls) closing a rectangle round every solid item. */

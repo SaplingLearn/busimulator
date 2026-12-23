@@ -12,19 +12,19 @@ import { LAY, box, border, disc, level, slab } from '../kit.mjs';
 
 export const id = 'vault_grates';
 export const order = 35;
-export const budget = 250;
+export const budget = 400;
 export const materials = {
   vault_grates_rust: { color: 0x5f4538, kind: 'iron', vary: 0.14 },    // rust brown, duller than the table's (LOOK)
   vault_grates_rusty: { color: 0x6b574b, kind: 'tread', vary: 0.1 },   // an old hatch, brown all over (LOOK, the rust-brown covers at Kenmore)
 };
 
 // w along the wall, d away from it: the opening. All sizes and bar spacings ESTIMATE, common ones of such steelwork.
-// pitch: from bar to bar (truly 30 mm; wider here, or a cell cannot hold them). cost: triangles at most.
+// pitch: from bar to bar (truly 30 mm, the bar 5: a hair wider here, or it breaks up into dots from 3 m). cost: triangles at most.
 const KINDS = {
-  vent1: { vent: true, w: 1.2, d: 0.6, panels: 1, pitch: 0.034, bar: 0.012, cost: 145 },
-  vent2: { vent: true, w: 1.8, d: 0.75, panels: 2, pitch: 0.04, bar: 0.014, cost: 170 },
-  vent3: { vent: true, w: 2.4, d: 1.2, panels: 3, pitch: 0.044, bar: 0.016, cost: 210 },
-  long3: { vent: true, w: 2.4, d: 0.6, panels: 3, pitch: 0.044, bar: 0.016, cost: 195 },
+  vent1: { vent: true, w: 1.2, d: 0.6, panels: 1, pitch: 0.03, bar: 0.008, cost: 155 },
+  vent2: { vent: true, w: 1.8, d: 0.75, panels: 2, pitch: 0.03, bar: 0.008, cost: 200 },
+  vent3: { vent: true, w: 2.4, d: 1.2, panels: 3, pitch: 0.032, bar: 0.009, cost: 260 },
+  long3: { vent: true, w: 2.4, d: 0.6, panels: 3, pitch: 0.032, bar: 0.009, cost: 240 },
   hatch: { w: 1.2, d: 0.6, cost: 110 },
   square: { w: 0.9, d: 0.9, cost: 110 },
   large: { w: 1.5, d: 1.2, cost: 110 },

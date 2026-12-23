@@ -2,6 +2,7 @@
 // left on it, and here and there a small blank plaque in the walk behind.
 // Study: docs/streets/markings_covers.md sections 2 and 3, surfaces.md (inlet stone), west.md (the long grate).
 import { LAY, level, border, slab, disc } from '../kit.mjs';
+import { inRing } from '../../../src/street-records.js';
 
 export const id = 'catch_basins';
 export const order = 20;
@@ -41,7 +42,8 @@ export function claim(S) {
     if (n >= 3) return false;                                    // three to a cell is what the budget holds
     const shade = trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.radius + 4);
     const item = { h, kind, shade, nx, nz, kx: x, kz: z, mouth: r('mouth') < 0.3, key: placed.length };
-    if (!S.claim(id, cx, cz, 0.4, item)) return false;
+    if (S.furniture.length && S.near(S.furniture, cx, cz, 1.6).some((f) => Math.hypot(f.x - cx, f.z - cz) < (f.t === 'hydrant' ? 1.05 : 0.75))) return false;
+    if (!S.claim(id, cx, cz, Math.hypot(half, deep / 2) + 0.13, item, { over: true })) return false; // (a hydrant or lamp behind the kerb is no hindrance)
     inCell.set(cell, n + 1); placed.push({ ...item, s: p.s, why });
     if (r('plaque') < 0.35 && ['sidewalk', 'plaza'].includes(S.surface(x + nx * 1.9, z + nz * 1.9))) { // a real walk, not the strip by the tracks
       const off = 0.34 + 0.2 * r('off'), side = (r('side') - 0.5) * 0.5;
@@ -50,8 +52,14 @@ export function claim(S) {
     return true;
   };
 
-  const kerbs = S.kerbs.filter((k) => k.layer === 0 && k.length > 8), left = [];
-  // one just before each crossing, as the traffic of that side comes to it (the kerb runs that way)
+  // the city's own drains (street-records.json): each at the kerb it was recorded beside. Our kerbs lie up to a few
+  // metres from the surveyed ones, so the record says where along the street, the kerb says how far out
+  const R = S.ground.records, known = (x, z) => !!R?.cover.boston.some((q) => inRing(q, x, z));
+  const list = (R?.catchBasins ?? []).map((c) => ({ c, k: S.nearestKerb(c.x, c.z, 4) })).filter((e) => e.k && e.k.kerb.length > 3).sort((a, b) => Math.abs(a.k.d) - Math.abs(b.k.d));
+  for (const { k } of list) for (const more of [0, 0.5, -0.5, 1, -1, 1.8, -1.8, 2.8, -2.8, 4, -4]) if (take(spot(S, k.kerb, k.s + more), 'record')) break;
+
+  const kerbs = S.kerbs.filter((k) => k.layer === 0 && k.length > 8 && !known(k.pts[0], k.pts[1])), left = [];
+  // where no list exists (Cambridge, Brookline): one just before each crossing, as the traffic of that side comes to it (the kerb runs that way)
   for (const kerb of kerbs) {
     const marks = [];
     S.along(kerb, 0.5, (p) => {
@@ -109,7 +117,7 @@ function grate(o, S, c) {
   const px = (K.w - 0.02) / K.nx, pz = (K.d - 0.02) / K.nz;
   for (let i = 0; i < K.nx; i++) for (let j = 0; j < K.nz; j++) level(o, 'gap_dark', (i - (K.nx - 1) / 2) * px, (j - (K.nz - 1) / 2) * pz, K.sw, K.sl, LAY.lid);
   // grit washed against the kerb end, over the heads of some slots
-  const dirt = r('dirt') < (c.shade ? 0.7 : 0.35);
+  const dirt = r('dirt') < (c.shade ? 0.8 : 0.55);
   if (dirt) {
     // a ragged fan from the kerb: longest at one side, thinning out along the kerb
     const m = r('where') < 0.5 ? -1 : 1, b = K.d / 2, w = K.w * (0.35 + 0.4 * r('wide')), t = 0.06 + 0.09 * r('far'), x0 = m * K.w / 2;
@@ -117,7 +125,7 @@ function grate(o, S, c) {
     o.poly('soil', m < 0 ? P.reverse() : P);
   }
   // leaves: a few on some, more under trees, most of them at the kerb. One to a square, so none lie in each other
-  const n = c.shade ? 5 + Math.floor(6 * r('n')) : r('n') < 0.5 ? 0 : 1 + Math.floor(4 * r('n2')), taken = new Set();
+  const n = c.shade ? 5 + Math.floor(6 * r('n')) : r('n') < 0.25 ? 0 : 1 + Math.floor(4 * r('n2')), taken = new Set();
   for (let i = 0; i < n; i++) {
     const cols = Math.floor((W + 0.3) / 0.11), a = Math.floor(r(`a${i}`) * cols), b = Math.floor(r(`b${i}`) ** 1.7 * 6);
     if (taken.has(a * 9 + b)) continue; taken.add(a * 9 + b);

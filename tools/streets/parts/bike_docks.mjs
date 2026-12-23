@@ -25,7 +25,7 @@ function dock(o, wear, paired) {
   const L = [[0.074, 0.705, z(0.705)], [0.074, 0.735, 0.135], [0.07, 0.806, 0.045]], n = L.map(([x, y, q]) => [-x, y, q]);
   o.quad('rubber', n[0], L[0], L[1], n[1]); o.quad('rubber', n[1], L[1], L[2], n[2]);
   o.tri('rubber', L[1], L[0], L[2]); o.tri('rubber', n[0], n[1], n[2]);
-  const y = 0.803; K.level(o, 'bike_docks_patch', 0, -0.075, 0.115, 0.1, y); K.level(o, wear > 0.5 ? 'bike_docks_lamp' : 'bike_docks_screen', 0, 0.002, 0.07, 0.026, y);
+  const y = 0.803; K.level(o, 'bike_docks_cap', 0, -0.075, 0.115, 0.1, y); K.level(o, wear > 0.5 ? 'bike_docks_lamp' : 'bike_docks_screen', 0, 0.002, 0.07, 0.026, y);
 }
 
 /** The plates under a row: one for every four places, with sloped edges, a dark joint, bolts and a wheel slot a dock. */
@@ -53,11 +53,11 @@ function pay(o) {
   K.box(o, M, 0.4, 1.63, 0.24, { bevel: 0.012, edges: 'all', at: [0, T + 0.03, 0] });
   K.panel(o, DARK, 0.34, 0.66, { fold: 0.006, bevel: 0.003, at: [0, 0.45, 0.12] }); K.disc(o, 'stainless', 0.014, { y: 0, n: 6, at: [0.135, 0.5, 0.1275], turn: [Math.PI / 2, 0, 0] });
   K.box(o, 'plastic_black', 0.34, 0.6, 0.02, { bevel: 0.006, open: '-z', at: [0, 0.94, 0.12] });
-  up(o, 'bike_docks_screen', -0.14, 0.14, 1.28, 1.5, 0.142); up(o, 'bike_docks_map_blue', -0.12, 0.12, 1.3, 1.48, 0.1435);
+  up(o, 'bike_docks_screen', -0.14, 0.14, 1.28, 1.5, 0.142); up(o, 'bike_docks_pale', -0.12, 0.12, 1.3, 1.48, 0.1435);
   for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const x = -0.105 + i * 0.045, q = 1.03 + j * 0.045; up(o, 'stainless', x - 0.017, x + 0.017, q - 0.017, q + 0.017, 0.142); }
   K.box(o, DARK, 0.11, 0.09, 0.025, { bevel: 0.005, open: '-z', at: [0.085, 1.09, 0.14] }); up(o, 'gap_dark', 0.045, 0.125, 1.128, 1.138, 0.167);
   up(o, 'gap_dark', 0.05, 0.12, 0.985, 1.02, 0.142);
-  K.box(o, 'bike_docks_patch', 0.42, 0.3, 0.26, { bevel: 0.012, edges: 'all', at: [0, 1.7, 0] });
+  K.box(o, 'bike_docks_head', 0.42, 0.3, 0.26, { bevel: 0.012, edges: 'all', at: [0, 1.7, 0] });
   o.quad(DARK, [0.15, 0.2, -0.122], [-0.15, 0.2, -0.122], [-0.15, 0.9, -0.122], [0.15, 0.9, -0.122]);
   K.lathe(o, DARK, [[0.06, 2], [0.06, 2.03], [0.036, 2.045]], { n: 8, cap: false, at: [0, 0, -0.03] });
   K.tube(o, M, [[0, 2.02, -0.03], [0, 3.27, -0.03]], 0.035, { n: 8, caps: false });
@@ -70,11 +70,11 @@ function pay(o) {
 function map(o) {
   for (const s of [-1, 1]) { K.box(o, M, 0.06, 1.9, 0.06, { bevel: 0, at: [s * 0.42, 0, 0] }); K.box(o, DARK, 0.13, 0.012, 0.16, { bevel: 0, at: [s * 0.42, 0, 0] }); }
   K.box(o, M, 0.78, 1.3, 0.05, { bevel: 0, open: '-x +x', at: [0, 0.56, 0] });
-  up(o, 'bike_docks_map', -0.35, 0.35, 0.62, 1.8, 0.027); up(o, 'bike_docks_map_blue', -0.35, 0.35, 1.5, 1.8, 0.029);
+  up(o, 'bike_docks_map', -0.35, 0.35, 0.62, 1.8, 0.027); up(o, 'bike_docks_head', -0.35, 0.35, 1.5, 1.8, 0.029);
   up(o, 'bike_docks_map_green', -0.28, -0.08, 0.98, 1.16, 0.029); up(o, 'bike_docks_map_green', 0.1, 0.3, 1.26, 1.4, 0.029);
   for (const y of [0.92, 1.22, 1.45]) up(o, 'white_paint', -0.35, 0.35, y - 0.011, y + 0.011, 0.031);
   for (const x of [-0.05, 0.2]) up(o, 'white_paint', x - 0.009, x + 0.009, 0.72, 1.5, 0.033);
-  o.put([0, 0, 0], [0, Math.PI, 0], () => { up(o, 'bike_docks_map', -0.35, 0.35, 0.62, 1.8, 0.027); up(o, 'bike_docks_patch', -0.35, 0.35, 1.62, 1.8, 0.029); up(o, 'bike_docks_map_blue', -0.27, 0.27, 0.95, 1.5, 0.029); });
+  o.put([0, 0, 0], [0, Math.PI, 0], () => { up(o, 'bike_docks_map', -0.35, 0.35, 0.62, 1.8, 0.027); up(o, 'bike_docks_head', -0.35, 0.35, 1.62, 1.8, 0.029); up(o, 'bike_docks_pale', -0.27, 0.27, 0.95, 1.5, 0.029); });
 }
 
 export function build(S, out) {

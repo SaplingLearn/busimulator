@@ -56,7 +56,7 @@ export function claim(S) {
     if (n + T.cost > budget) return false;
     const square = type !== 'gate' && R('square') < (on === 'sidewalk' ? 0.4 : 0.12);
     const r = type === 'gate' ? 0.37 : T.r + (square ? 0.15 : 0.075);
-    if (!wholly(S, x, z, r + 0.05, [on])) return false;
+    if (!wholly(S, x, z, r + 0.05, [on]) || S.near(S.signs, x, z, r + 0.2).length) return false;
     const item = {
       h: h + (type === 'gate' ? 0.06 : 0.16) * (R('turn') - 0.5), type, square, low: R('low') < 0.4, rim: R('rim') < 0.3 ? 'rust' : 'cast_iron', bed: R('bed') < 0.5 ? 'grout' : 'asphalt_dark', long: 0.03 * Math.floor(R('long') * 3), lip: Math.floor(R('lip') * 4),
       spin: Math.floor(R('spin') * 12), iron: R('iron') < 0.1 ? 'rust' : R('iron') < 0.6 ? 'cast_iron' : 'cast_iron_worn', mark: false, ...more,

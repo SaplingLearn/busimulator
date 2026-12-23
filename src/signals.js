@@ -16,10 +16,13 @@
 //                                                  //   lane's stop (look at lane.stop.control)
 //   crossing(crossId)  -> 'walk' | 'flash' | 'stop' | null   // null: unsignalized (walkers
 //                                                  //   look and cross; cars yield)
+//   crossingLeft(crossId) -> whole seconds left of the flashing hand (the countdown), or -1
 //   trainHold(crossId) -> bool                      // a train is on, or within LEAD s of, the
 //                                                  //   rail crossing (or cleared < CLEAR s ago)
-//   heads:    [ { signal, x, z, heading, lane, poleX, poleZ } ]  // vehicle heads: one over each
-//             // approach lane on the far side (mast arm from the pole at the kerb to x,z);
+//   heads:    [ { signal, x, z, heading, lane, poleX, poleZ, flags, post } ]  // vehicle heads: one over each
+//             // approach lane on the far side (all of an approach on one mast arm from the pole to
+//             // x,z), or on a post at the kerb (post: x,z is the post); flags:
+//             // HEAD_FLAGS of src/signal-shapes.js;
 //             // heading faces the approaching traffic (yaw convention of src/roadnet.js)
 //   pedHeads: [ { signal, x, z, heading, crossing } ]  // one at each end of a signalized
 //             // crosswalk, facing the people waiting at the other end
@@ -165,6 +168,14 @@ export function createSignals(ctx) {
     base ??= 'walk';
     return base === 'walk' && holdSoonWalk[c.id] ? 'flash' : base;
   }
+  /** whole seconds until a flashing hand turns solid; -1 when it does not flash (or a train cut it short) */
+  function crossingLeft(crossId) {
+    const c = crossings[crossId];
+    if (!c || !c.walkTimes || c.signal < 0 || (c.rail && (holdNow[c.id] || holdSoonWalk[c.id]))) return -1;
+    const u = cache[c.signal].t;
+    for (const [, w1, f1] of c.walkTimes) if (u >= w1 && u < f1) return Math.ceil(f1 - u);
+    return -1;
+  }
   const trainHold = (crossId) => holdNow[crossId] === 1;
   const bikeways = net?.bikeways ?? [];
   function bike(bikewayId) {
@@ -178,13 +189,13 @@ export function createSignals(ctx) {
     return bikeState(b, phaseAt(list[b.stop.signal], t, tmp));
   }
 
-  const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ]) => ({ signal, x, z, heading, lane, poleX, poleZ }));
+  const heads = (net?.headData ?? []).map(([signal, x, z, heading, lane, poleX, poleZ, flags = 0]) => ({ signal, x, z, heading, lane, poleX, poleZ, flags, post: !!(flags & 1) }));
   const pedHeads = (net?.pedHeadData ?? []).map(([signal, x, z, heading, crossing]) => ({ signal, x, z, heading, crossing }));
   const bikeHeads = (net?.bikeHeadData ?? []).map(([signal, x, z, heading, bikeway]) => ({ signal, x, z, heading, bikeway }));
 
   let debug = null;
   const api = {
-    update, list, lane, crossing, bike, trainHold, heads, pedHeads, bikeHeads,
+    update, list, lane, crossing, crossingLeft, bike, trainHold, heads, pedHeads, bikeHeads,
     phase: (id) => cache[id],
     laneAt, crossingAt, bikeAt, holdAt,
     get seconds() { return T; },

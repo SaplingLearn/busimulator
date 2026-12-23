@@ -2,7 +2,7 @@
 import * as K from '../kit.mjs';
 import { materials, SIZE, ringLine } from '../../../src/furniture/rack_ring.js';
 import { lostLock } from './rack_hoop.mjs';
-export const id = 'rack_ring', order = 60, budget = 1200, replaces = ['ring'];
+export const id = 'rack_ring', order = 60, budget = 1400, replaces = ['ring'];
 export { materials };
 const N = 14;
 /** Worn paint on the ring from piece a to piece b, on the flat that looks out and to side f, tapering to its ends. */

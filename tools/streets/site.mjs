@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toWorld, fromWorld } from '../../src/frame.js';
+import { applyStreetRecords, RECORDS_PATH } from '../../src/street-records.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -82,8 +83,8 @@ const lazy = (o, name, make) => Object.defineProperty(o, name, { configurable: t
 // ---- S --------------------------------------------------------------------------------------------------
 export async function createSite() {
   const S = { rand, facing, toWorld, fromWorld };
-  const { applyStreetRecords } = await import('../../src/street-records.js');
-  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson('public/data/street-records.json')); // recorded trees, lamps, furniture: as the game has them
+  // the map with the recorded trees, lamps, hydrants and signs, exactly as loadGround() hands it to the game
+  const ground = applyStreetRecords(readJson('public/data/ground.json'), readJson(`public/${RECORDS_PATH}`));
   S.ground = ground; S.bounds = ground.bounds;
   const [{ buildRoadnet }, { buildTransitLayout }] = await Promise.all([import('../../src/roadnet.js'), import('../../src/transit-data.js')]);
   const net = S.net = buildRoadnet(readJson('public/data/roadnet.json'));
@@ -202,23 +203,21 @@ export async function createSite() {
   };
 
   // ---- what the game places --------------------------------------------------------------------------------
-  /** Lamp posts: { x, z, h, kind: 'main' | 'side' | 'path', height, scale, layer, kenmore }. h turns +z away
+  /** Lamp posts: { x, z, h, look, spec, kind: 'main' | 'side' | 'path', height, layer }; look and spec: src/lamp-looks.js. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */
+  let LAMP_LOOKS, lampPostRadius;
   await (async () => {
     const { placeCityLamps, LAMPS } = await import('../../src/citylights.js');
+    ({ LAMP_LOOKS, lampPostRadius } = await import('../../src/lamp-looks.js'));
     const raw = readJson('public/data/building-footprints.json');
-    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net).placed.map((L) => {
-      const kind = L.kind === 1 ? 'path' : /^(motorway|trunk)/.test(L.cls) || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
-      const scale = kind === 'side' ? LAMPS.street.sideScale : 1;
-      return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, scale, layer: L.layer, kenmore: kind === 'main' && L.x >= LAMPS.street.kenmoreX, height: kind === 'path' ? LAMPS.path.height : LAMPS.street.height * scale };
+    lazy(S, 'lamps', () => placeCityLamps(ground, raw, net, S.lowered ? S.core : null).placed.map((L) => {
+      const kind = L.kind === 1 ? 'path' : L.look === 'highway' || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
+      const spec = LAMP_LOOKS[L.look];
+      return { x: L.x, z: L.z, h: facing(-L.dx, -L.dz), kind, look: L.look, spec, scale: 1, layer: L.layer, height: spec.lens.y };
     }));
   })();
-  /** The radius of a lamp post at height y (the plain post the game draws, src/citylights.js). */
-  S.lampRadius = (l, y) => {
-    const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
-    if (l.kind === 'path') return y < 0.4 ? mix(0.13, 0.1, y / 0.4) : mix(0.055, 0.04, (y - 0.4) / (l.height - 0.4));
-    const v = y / l.scale; return l.scale * (v < 1 ? mix(0.22, 0.17, v) : mix(0.12, 0.065, (v - 1) / 8.15));
-  };
+  /** The radius of a lamp post at height y (the post the game draws, src/lamp-looks.js). */
+  S.lampRadius = (l, y) => lampPostRadius(l.look, y);
   /** Trees: { x, z, h, pit: 'none' | 'grate' | 'open' | 'brick' | 'plain', half (of the square pit), trunk
    *  (radius at the ground), trunkH, radius (crown), form }. h turns the pit with its street. */
   const tl = await import('../../src/trees-landscape.js'), { PALETTE } = await import('../../src/ground.js');
@@ -227,16 +226,14 @@ export async function createSite() {
     for (let i = 0; i < p.n; i++) out.push({ x: p.x[i], z: p.z[i], h: p.pitYaw[i], pit: pit[p.pit[i]], half: p.pitHalf[i], trunk: p.girth[i] / 2, trunkH: p.trunkH[i], radius: p.radius[i], form: form[p.form[i]] });
     return out;
   });
-  const { createSignals } = await import('../../src/signals.js'), { HARDWARE } = await import('../../src/signal-hardware.js');
+  const { createSignals } = await import('../../src/signals.js'), { signalLayout, MAST, POST } = await import('../../src/signal-shapes.js');
   /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the
-   *  walk signals that stand alone, bikePosts, and the lists heads, pedHeads, bikeHeads of src/signals.js. */
+   *  walk and vehicle signals that stand alone, bikePosts, and the lists heads, pedHeads, bikeHeads of src/signals.js. */
   lazy(S, 'signals', () => {
-    const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), poles = [], by = new Map();
-    for (const h of g.heads) { const k = `${Math.round(h.poleX * 2)},${Math.round(h.poleZ * 2)}`; let p = by.get(k); if (!p) { by.set(k, (p = { x: h.poleX, z: h.poleZ, h: facing(h.poleX - h.x, h.poleZ - h.z), height: HARDWARE.poleHeight, size: 0.2, heads: [] })); poles.push(p); } p.heads.push(h); }
-    const base = poles.map((p) => ({ x: p.x, z: p.z })); // the walk signals look for a mast pole before the game moves those onto lamps
-    for (const p of poles) { let bd = HARDWARE.sharePole, best = null; for (const l of S.lamps) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < bd) { bd = d; best = l; } } if (best) { p.x = best.x; p.z = best.z; p.onLamp = true; } }
-    const posts = g.pedHeads.filter((p) => !base.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.6)).map((p) => ({ x: p.x, z: p.z, h: p.heading, height: HARDWARE.postHeight, size: 0.12 }));
-    return { poles, posts, bikePosts: g.bikeHeads.map((b) => ({ x: b.x, z: b.z, h: b.heading, height: HARDWARE.bikePost, size: 0.1 })), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
+    const g = createSignals({ roadnet: net, clock: { seconds: 0 } }), L = signalLayout(g), size = POST.r * 2;
+    const poles = L.masts.map((m) => ({ x: m.x, z: m.z, h: m.arms[0].h + Math.PI, height: MAST.height, size: MAST.r0 * 2, heads: m.arms.flatMap((a) => a.heads) }));
+    const post = (p) => ({ x: p.x, z: p.z, h: p.h, height: p.height, size });
+    return { poles, posts: L.posts.filter((p) => p.kind !== 'bike').map(post), bikePosts: L.posts.filter((p) => p.kind === 'bike').map(post), heads: g.heads, pedHeads: g.pedHeads, bikeHeads: g.bikeHeads };
   });
   /** Where people cross: { x, z, h, width, crossing } at every kerb end of every walk crossing; h turns +z
    *  away from the road. S.net.crossings has the crossings themselves. */
@@ -254,7 +251,7 @@ export async function createSite() {
   });
   const { buildPlaces } = await import('../../src/people-places.js');
   /** Benches, racks, docks, planters of src/people-places.js: S.places.benches, .racks, .docks ... */
-  lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground }));
+  lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground, surface: S.lowered ? S.core : null }));
   const sf = await import('../../src/street-furniture-place.js');
   /** Street furniture: { t, x, z, h, v } with t a type of src/furniture (hydrant, compactor, bench ...) or one of pay
    *  cabinet blade bladeLamp sign signpost; +z is the front. */
@@ -262,8 +259,16 @@ export async function createSite() {
     const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
     l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
-    return sf.placeStreetFurniture({ ground, net, collision: S.collision, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places });
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places });
   });
+  /** Recorded sign posts: { x, z, h, strapped, r, top, plates: [{ kind, w, h, y, z }] } in the item's own frame:
+   *  +z is the way the plates look, y the plate's middle, z its face (src/street-signs.js signLayout). strapped:
+   *  they hang on a lamp or signal pole of radius r at that height; else on their own 51 mm square tube. */
+  const { signLayout, SIGN_POST } = await import('../../src/street-signs.js');
+  lazy(S, 'signs', () => S.furniture.filter((f) => f.t === 'signpost').map((f) => {
+    const strapped = f.v === 1, lamp = strapped && S.lamps.find((l) => Math.hypot(l.x - f.x, l.z - f.z) < 0.05);
+    return { x: f.x, z: f.z, h: f.h, strapped, r: strapped ? (lamp ? S.lampRadius(lamp, 2.6) : 0.1) : SIGN_POST.half, on: strapped ? (lamp ? 'lamp' : 'signal') : 'post', ...signLayout(f.plates, strapped) };
+  }));
   /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
   S.furnitureSize = (t, it = null) => { const own = sf.FURNITURE_TYPES[t]?.solid; return typeof own === 'function' ? (it ? own(it) : null) : sf.SF_SOLID[t] ?? null; };
   /** Building walls: { ax, az, bx, bz, h, nx, nz, length, osm }, n and +z away from the building; every wall

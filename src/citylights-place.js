@@ -147,6 +147,9 @@ function sampleAt(p, s, out) {
   return null;
 }
 
+/** No lamp where this says yes: on the road, in a ramp, an apron or a rounded corner, or right at the kerb. */
+export const lampSunk = (surface) => (x, z) => surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.25;
+
 // ---- placement ---------------------------------------------------------------------------------
 
 /**
@@ -190,6 +193,7 @@ export function placeLamps(data, footprints, T, net = null) {
 
   const ok = (x, z, gap, ownRoad, onBridge) =>
     inMap(x, z) &&
+    !T.sunk?.(x, z) &&            // not in a ramp, a driveway's apron or a rounded corner
     !placed.near(x, z, gap) &&
     !buildings.hit(x, z) &&
     (onBridge || !water.hit(x, z)) &&
@@ -205,7 +209,7 @@ export function placeLamps(data, footprints, T, net = null) {
   const R = data.records;
   const recorded = new PointGrid(16);
   for (const l of R?.lamps ?? []) {
-    lamps.push({ x: l.x, z: l.z, kind: l.type === 1 ? 1 : 0, cls: l.type === 1 ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer });
+    lamps.push({ x: l.x, z: l.z, kind: l.look === 'acorn' || l.look === 'path' ? 1 : 0, cls: l.look === 'acorn' || l.look === 'path' ? 'path' : l.cls, dx: l.dx, dz: l.dz, ax: -l.dz, az: l.dx, layer: l.layer, look: l.look });
     placed.add(l.x, l.z); recorded.add(l.x, l.z);
   }
 

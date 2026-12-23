@@ -44,7 +44,7 @@ export function lampLit(material, T = LAMP_LIGHT) {
     sh.uniforms.uLampNight = LAMP_NIGHT;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLamp; // light 0..1, the way to it\nvarying float vLamp;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLamp = aLamp.x * ${(1.6 * T.gain).toFixed(3)} * (${T.ambient.toFixed(3)} + ${(1 - T.ambient).toFixed(3)} * max(0.0, dot(objectNormal, aLamp.yzw * 2.0 - 1.0)));
-if (objectNormal.y > 0.9 && transformed.y < 0.13) vLamp = 0.0; // lies under the pool of light already (citylights.js poolY)`);
+if (objectNormal.y > 0.9 && transformed.y < 0.036) vLamp = 0.0; // lies under the pool of light already (citylights.js poolY)`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLampNight;\nvarying float vLamp;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(${T.color.map((c) => c.toFixed(3)).join(', ')}) * (vLamp * uLampNight);`);
   };

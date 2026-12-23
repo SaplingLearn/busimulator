@@ -10,7 +10,7 @@ export const budget = 500;        // triangles in any one cell, at most
 export function claim(S) {
   // along every street, 1 to 2.5 m in from the kerb, every 45 m or so (ESTIMATE: no public record of covers)
   for (const kerb of S.kerbs) {
-    if (kerb.layer !== 0 || kerb.length < 20) continue;
+    if (kerb.layer !== 0 || kerb.length < 20 || kerb.kind === 'reservation') continue; // not in the railway's bed
     S.along(kerb, 45, ({ x, z, nx, nz, h, i }) => {
       if (S.rand(id, x, z) < 0.35) return;                    // not everywhere
       const into = 1 + 1.5 * S.rand(id, x, z, 'into');

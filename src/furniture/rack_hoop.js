@@ -26,7 +26,7 @@ export const BIKE = { l: 1.75, w: 0.5, off: 0.27 };
  *  plazas and well away from any kerb (the university's own ground), and in the other two towns. */
 export const rackKind = (P, p) => (P.commAve(p.x, p.z, 30) || P.onPlaza(p.x, p.z) || P.town(p.x, p.z) !== 'boston' || !((P.street(p.x, p.z)?.d ?? 9) < 5) ? 'hoop' : 'ring');
 /** Which sides (-z, +z of the item) have room for a bike beside a rack at (x, z). */
-const sidesOf = (P, x, z, h) => [-1, 1].map((s) => { const [a, b] = P.local(x, z, h, 0, s * BIKE.off); return P.room(a, b, h, BIKE.l, BIKE.w, { apart: 0.1 }); });
+const sidesOf = (P, x, z, h) => [-1, 1].map((s) => { const [a, b] = P.local(x, z, h, 0, s * BIKE.off); const [c, d] = P.local(x, z, h, 0, s * 0.95); return P.room(a, b, h, BIKE.l, BIKE.w, { apart: 0.1 }) && P.collision.isFree(c, d, 0.35); }); // (and one can get on it)
 
 /** Recorded racks of one kind: n bikes want n / 2 stands. `ways`: how a group may stand, the usual way first:
  *  { across: hoops square to the kerb, side by side; pitch; cost }. Of the places within reach the one that
@@ -66,7 +66,7 @@ export function placeRacks(P, kind, { t, ways, most, kerb = 0 }) {
 }
 export function place(P) {
   // the hoops other code relies on (people-places.js): they stay where they are
-  const open = (r, h) => [-1, 1].map((s) => [-0.7, 0, 0.7].every((a) => { const [x, z] = P.local(r.x, r.z, h, a, s * BIKE.off); return P.collision.isFree(x, z, 0.2); }));
+  const open = (r, h) => [-1, 1].map((s) => [-0.7, 0, 0.7].every((a) => { const [x, z] = P.local(r.x, r.z, h, a, s * BIKE.off); return P.collision.isFree(x, z, 0.2); }) && (() => { const [x, z] = P.local(r.x, r.z, h, 0, s * 0.95); return P.collision.isFree(x, z, 0.35); })());
   for (const r of P.places?.racks ?? []) P.add('rack', r.x, r.z, r.h + Math.PI / 2, 0, { plaza: true, side: open(r, r.h + Math.PI / 2) });
   placeRacks(P, 'hoop', { t: 'rack', most: 10, ways: [{ across: true, pitch: 1.1, cost: 0 }, { across: false, pitch: 2.1, cost: 0.8 }] });
 }

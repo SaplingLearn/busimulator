@@ -7,7 +7,7 @@ import { LAY, circle, disc } from '../kit.mjs';
 
 export const id = 'survey_marks';
 export const order = 70;
-export const budget = 120;
+export const budget = 720;
 
 const COLORS = { orange: 0xcf9f4a, blue: 0x6f93b0, yellow: 0xcdb95a, red: 0xba7a6c, green: 0x7a9f7c, pink: 0xcb8f9f };
 const ROAD = 0x9aa0ad, WALK = 0xdcd6ca;           // what the thin edge of the spray lets through (the model's ground)
@@ -15,12 +15,14 @@ const mix = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) &
 export const materials = {};
 for (const [name, c] of Object.entries(COLORS)) {
   materials[`survey_marks_${name}`] = { color: c, kind: 'concrete', vary: 0.07 };         // grain of the ground shows through
-  materials[`survey_marks_${name}_road`] = { color: mix(c, ROAD, 0.68), kind: 'concrete', vary: 0.05 };
-  materials[`survey_marks_${name}_walk`] = { color: mix(c, WALK, 0.68), kind: 'concrete', vary: 0.05 };
+  for (const [on, ground] of [['road', ROAD], ['walk', WALK]]) { // two steps of thinning out: the edge of the stroke, the mist round it
+    materials[`survey_marks_${name}_${on}`] = { color: mix(c, ground, 0.45), kind: 'concrete', vary: 0.05 };
+    materials[`survey_marks_${name}_${on}_mist`] = { color: mix(c, ground, 0.8), kind: 'concrete', vary: 0.04 };
+  }
 }
 
 const TAU = Math.PI * 2, CELL = 25, CLUSTERS = 16, AVENUE = 8;
-const COST = { dash: 12, arrow: 14, tag: 16, pin: 34 };
+const COST = { dash: 46, arrow: 74, tag: 20, pin: 34 };
 const PAVED = ['sidewalk', 'plaza', 'path', 'base', 'cycletrack'];
 const LENGTHS = [0.24, 0.32, 0.42];
 const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
@@ -37,7 +39,9 @@ export function claim(S) {
     cells.set(k, n + COST[what]); return true;
   };
 
-  const avenue = []; S.inLanes(4, (p) => { if (p.lane.main && p.lane.cls === 'primary') avenue.push({ x: p.x, z: p.z }); });
+  const wide = new Set(), avenue = []; S.inLanes(4, (p) => { if (p.lane.main && p.lane.cls === 'primary') avenue.push({ x: p.x, z: p.z }); });
+  for (const p of avenue) for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) if (i * i + j * j <= 36) wide.add(`${Math.floor(p.x / 40) + i},${Math.floor(p.z / 40) + j}`);
+  const nearAvenue = (x, z) => wide.has(`${Math.floor(x / 40)},${Math.floor(z / 40)}`);   // within about 260 m of its lanes
   const iron = [...S.claimed('valve_boxes'), ...S.claimed('manholes'), ...S.claimed('hand_holes')];
 
   // ---- where: a kerb with a walk and a building behind it, best where there is iron on both sides of the kerb
@@ -45,7 +49,7 @@ export function claim(S) {
   for (const kerb of S.kerbs) {
     if (kerb.layer !== 0 || kerb.walk < 2 || kerb.length < 14) continue;
     S.along(kerb, 3, (p) => {
-      if (p.gap || p.s < 4 || p.s > kerb.length - 4 || !S.near(avenue, p.x, p.z, 260).length || S.near(S.crossings, p.x, p.z, 5).length) return;
+      if (p.gap || p.s < 4 || p.s > kerb.length - 4 || !nearAvenue(p.x, p.z) || S.near(S.crossings, p.x, p.z, 5).length) return;
       let deep = 0;
       for (let d = 0.4; d < 9; d += 0.3) { const q = S.surface(p.x + p.nx * d, p.z + p.nz * d); if (q === 'building') { deep = d; break; } if (!PAVED.includes(q)) break; }
       if (deep < 1.6) return;
@@ -80,7 +84,7 @@ export function claim(S) {
         if (Math.abs(v) < c + 0.035) return false;                                         // a gap at the kerb line itself
         const t = a + 0.12 * (R(why, s, 'turn') - 0.5) + flip, [dx, dz] = [Math.sin(t), Math.cos(t)];
         const [x, z] = world(u + 0.03 * (R(why, s, 'aside') - 0.5), v);
-        return take(x, z, Math.atan2(p.nz * dx + p.nx * dz, -p.nx * dx + p.nz * dz), len / 2 + 0.02, what, { color, len, shape: Math.floor(R(why, s, 'shape') * 6) });
+        return take(x, z, Math.atan2(p.nz * dx + p.nx * dz, -p.nx * dx + p.nz * dz), len / 2 + 0.045, what, { color, len, shape: Math.floor(R(why, s, 'shape') * 6) });
       };
       let s = 0.02, end = L - 0.02, k = 0;
       // arrows first: they point at what was found
@@ -118,7 +122,7 @@ export function claim(S) {
   for (const m of [...S.claimed('manholes')].filter((c) => c.collar >= 0).sort((a, b) => S.rand(id, a.x, a.z) - S.rand(id, b.x, b.z))) {
     if (tags >= 24) break;
     const a = m.h + (S.rand(id, m.x, m.z, 'way') < 0.5 ? 1 : -1) * Math.PI / 2, d = m.r + 0.3 + 0.5 * S.rand(id, m.x, m.z, 'd');
-    if (!S.near(avenue, m.x, m.z, 260).length || S.near(S.crossings, m.x, m.z, 5).length) continue;
+    if (!nearAvenue(m.x, m.z) || S.near(S.crossings, m.x, m.z, 5).length) continue;
     if (take(m.x + Math.sin(a) * d, m.z + Math.cos(a) * d, m.h, 0.19, 'tag', { color: pick(['green', 'green', 'green', 'blue', 'yellow'], S.rand(id, m.x, m.z, 'c')), shape: tags })) tags++;
   }
 
@@ -126,7 +130,7 @@ export function claim(S) {
   const pins = [];
   for (const j of S.net.intersections) {
     const R = (...w) => S.rand(id, j.x, j.z, ...w);
-    if (j.kind !== 'junction' || R('pin') > 0.28 || !S.near(avenue, j.x, j.z, 300).length || S.near(pins.slice(), j.x, j.z, 40).length) continue;
+    if (j.kind !== 'junction' || R('pin') > 0.28 || !nearAvenue(j.x, j.z) || S.near(pins.slice(), j.x, j.z, 40).length) continue;
     const [x, z] = [j.x, j.z]; let best = null;
     for (const k of kerbPoints(S)(x, z, 18)) { const q = R(k.x, k.z); if (!best || q < best.q) best = { ...k, q }; }
     if (!best) continue;
@@ -145,55 +149,63 @@ function kerbPoints(S) {
   return (x, z, r) => S.near(points.list, x, z, r);
 }
 
-// thin edge of the spray 4 mm, the paint 7, what is worn off it 10
+// the mist of the spray 4 mm, the thin edge of the stroke 7, its full middle 10, what is worn off it 13
 export function build(S, out) {
-  for (const c of S.claimed(id)) out.at(c.x, c.z, c.h, (o) => ({ dash, arrow, tag, pin })[c.what](o, c, `survey_marks_${c.color}`, `survey_marks_${c.color}_${c.road ? 'road' : 'walk'}`));
+  for (const c of S.claimed(id)) { const m = `survey_marks_${c.color}`, thin = `${m}_${c.road ? 'road' : 'walk'}`; out.at(c.x, c.z, c.h, (o) => ({ dash, arrow, tag, pin })[c.what](o, c, m, thin, `${thin}_mist`)); }
 }
 
 /** A number in -1 .. 1 that is always the same for the same shape and corner. */
 const wob = (k, i) => { const v = Math.sin(k * 12.9898 + i * 78.233) * 43758.5453; return 2 * (v - Math.floor(v)) - 1; };
-/** A sprayed stroke along z: blunt where the can started, thinner where it ran out. */
-function stroke(o, mat, z0, z1, w, k, y, end = 0.62, n = 6) {
-  const m = (z0 + z1) / 2 + wob(k, 1) * 0.04, a = w * (0.86 + 0.1 * wob(k, 2)), b = w * (1.02 + 0.1 * wob(k, 3)), c = w * end;
-  const P = n > 6 ? [[-c * 0.7, z1], [-b * 0.97, m + 0.05], [-b, m - 0.03], [-a * 0.86, z0 + 0.016], [-a * 0.3, z0], [a * 0.75, z0 + 0.007], [b, m + 0.02], [c * 0.8, z1 - 0.014]] : [[-c, z1], [-b, m], [-a, z0 + 0.008], [a * 0.8, z0], [b, m + 0.02], [c * 0.8, z1 - 0.012]];
-  o.poly(mat, P.map(([x, z]) => [x, y, z]).reverse());
+// a stroke's half width along its way: [share of the length, plus so many half widths, half width]. Round where the can
+// started, fat just behind, running thin
+const RUNGS = [[0, -1, 0.34], [0, -0.72, 0.74], [0, -0.1, 1], [0.32, 0, 1.03], [0.66, 0, 0.93], [1, -0.4, 0.86], [1, 0.35, 0.62], [1, 0.8, 0.26]];
+/** One sprayed layer along z from z0 to z1, w half its width: a strip whose two edges waver on their own [14]. */
+function stroke(o, mat, z0, z1, w, k, y, rough = 0.1, bow = 0) {
+  const R = RUNGS.map(([t, e, h], i) => { const m = bow * Math.sin(t * Math.PI) + 0.12 * w * wob(k, i + 40); return [m - w * h * (1 + rough * wob(k, i)), m + w * h * (1 + rough * wob(k, i + 20)), z0 + (z1 - z0) * t + e * w]; });
+  for (let i = 0; i + 1 < R.length; i++) { const [a, b, z] = R[i], [c, d, q] = R[i + 1]; o.quad(mat, [c, y, q], [d, y, q], [b, y, z], [a, y, z]); }
 }
-const width = (k) => 0.022 + 0.0025 * (k % 3);     // half of 44 to 54 mm
+const width = (k) => 0.021 + 0.0025 * (k % 3);     // half of 42 to 52 mm
+/** Drops beside the stroke, 4 to 9 mm. */
+function drops(o, mat, l, w, k, n) {
+  for (let i = 0; i < n; i++) { const x = (wob(k, i + 60) > 0 ? 1 : -1) * w * (2.7 + 0.8 * Math.abs(wob(k, i + 70))), z = l * (0.8 * wob(k, i + 80) + 0.2 * i), q = 0.003 + 0.002 * Math.abs(wob(k, i + 90)); o.quad(mat, [x - q, LAY.sheet, z], [x, LAY.sheet, z + q * 1.2], [x + q, LAY.sheet, z], [x, LAY.sheet, z - q]); }
+}
 
-function dash(o, c, mat, pale) {
-  const l = c.len / 2, w = width(c.shape), k = c.shape;
-  stroke(o, pale, -l - 0.012, l + 0.02, w + 0.013, k, LAY.sheet, 0.8);
-  stroke(o, mat, -l, l - 0.02, w - 0.002, k + 7, LAY.ring, 0.62, 8);
-  if (k % 3 === 0) { const z = l * 0.4 * wob(k, 5), e = w + 0.002, m = k ? -1 : 1, P = [[-e, z + 0.035], [-w * 0.1, z + 0.02], [e, z - 0.02], [-e, z - 0.012]].map(([x, q]) => [m * x, LAY.lid, q]); o.poly(pale, m < 0 ? P.reverse() : P); } // a skip: the can sputtered
+function dash(o, c, mat, thin, mist) {
+  const l = c.len / 2, w = width(c.shape), k = c.shape, bow = 0.006 * wob(k, 9);
+  stroke(o, mist, -l, l, w * 1.75, k + 11, LAY.sheet, 0.16, bow);
+  stroke(o, thin, -l, l, w * 1.16, k, LAY.ring, 0.1, bow);
+  stroke(o, mat, -l + 0.008, l * (0.7 + 0.2 * wob(k, 4)), w * 0.74, k + 7, LAY.lid, 0.16, bow);
+  drops(o, thin, l, w, k, 1 + (k % 2));
 }
 
 /** Points along +z. */
-function arrow(o, c, mat, pale) {
-  const l = c.len / 2, w = width(c.shape), h = 0.085, t = w * 2.6, k = c.shape;
-  stroke(o, pale, -l - 0.012, l - t - 0.01, w + 0.012, k, LAY.sheet, 1);
-  const y = LAY.ring, n = l - t - w;               // the shaft ends inside the angle of the head
-  o.quad(mat, [-w * 0.8, y, n], [w * 0.8, y, n], [w, y, -l], [-w * 0.85, y, -l + 0.01]);
-  for (const s of [-1, 1]) {
-    const e = h + 0.012 * wob(k, s + 3), P = [[0, y, l], [s * e, y, l - e], [s * (e - 0.012), y, l - e - t + 0.012], [0, y, l - t]];
-    o.poly(mat, s > 0 ? P : P.reverse());
-  }
+function arrow(o, c, mat, thin, mist) {
+  const l = c.len / 2, w = width(c.shape), k = c.shape, tip = l - w, arm = 0.115;
+  stroke(o, mist, -l, tip - 0.03, w * 1.7, k + 11, LAY.sheet, 0.14);
+  stroke(o, thin, -l, tip, w * 1.12, k, LAY.ring);
+  stroke(o, mat, -l + 0.008, tip - 0.02, w * 0.72, k + 7, LAY.lid, 0.14);
+  // two short strokes from the point backwards, over the shaft's end
+  for (const s of [-1, 1]) o.put([0, 0, tip], [0, Math.PI + s * (0.7 + 0.08 * wob(k, s + 3)), 0], () => {
+    const up = s > 0 ? 0.002 : 0;
+    stroke(o, thin, 0, arm * (1 + 0.12 * wob(k, s + 5)), w * 1.05, k + 3 + s, 0.012 + up); stroke(o, mat, 0.004, arm * 0.8, w * 0.68, k + 5 + s, 0.016 + up, 0.14);
+  });
 }
 
 /** A round plug of new asphalt with a small coloured disc in it. */
-function tag(o, c, mat) {
+function tag(o, c, mat) { // (a cap of plastic, sunk a little)
   o.poly('asphalt_dark', circle(1, 12).map(([x, z], i) => { const r = 0.15 * (1 + 0.035 * wob(c.shape, i)); return [x * r, LAY.sheet, z * r]; }));
   disc(o, mat, 0.022 + 0.003 * (c.shape % 3), { n: 8, y: LAY.ring, at: [0.03 * wob(c.shape, 9), 0, 0.03 * wob(c.shape, 10)] });
 }
 
-function pin(o, c, mat, pale) {
+function pin(o, c, mat, pale, mist) {
   // what is left of the ring of paint: some pieces gone, some thin
-  const n = 9, gone = c.shape;
+  const n = 11, gone = c.shape;
   for (let i = 0; i < n; i++) {
     if (i === gone || i === (gone + 4) % n) continue;
     const a = (i / n) * TAU, b = ((i + 1) / n) * TAU, y = LAY.sheet;
     const r0 = (q) => 0.042 + 0.004 * wob(q % n, gone), r1 = (q) => 0.068 + 0.008 * wob(q % n, gone + 1);
     const p = (r, q) => [r * Math.cos(q), y, -r * Math.sin(q)];
-    o.quad(i % 3 === gone % 3 ? pale : mat, p(r0(i), a), p(r1(i), a), p(r1(i + 1), b), p(r0(i + 1), b));
+    o.quad([mat, pale, mist, pale][(i * 3 + gone) % 4], p(r0(i), a), p(r1(i), a), p(r1(i + 1), b), p(r0(i + 1), b));
   }
   if (c.drill) {                                   // a hole with a cross cut through it
     const y = LAY.sheet, w = 0.0015, l = 0.034;
