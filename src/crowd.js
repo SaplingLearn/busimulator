@@ -136,7 +136,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     want[i] = eff[i] = prev[i] = riders ? POSE.ride : POSE.walk;
     setLookData(i, compileLook(randomLook(i * 7919 + 17)));
   }
-  let count = 0;
+  let count = 0, gapFrom = 0, gapTo = 0;
   const animOut = new Float32Array(5);
 
   function setLookData(i, c) {
@@ -218,6 +218,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     nNear = nFar = nDist = nShadow = 0;
     const kLean = 1 - Math.exp(-LEAN_RATE * dt);
     for (let i = 0; i < count; i++) {
+      if (i >= gapFrom && i < gapTo) { i = gapTo - 1; continue; }
       if (!visible[i]) continue;
       const h = looks[i * LOOK + 2];
       // ---- animation state ----
@@ -303,6 +304,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     get count() { return count; },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
+    /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */
+    setGap(from, to) { gapFrom = from; gapTo = to; },
     setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
     setPosition(i, x, y, z) { px[i] = x; py[i] = y; pz[i] = z; },
     setHeading(i, heading) { hd[i] = heading; },

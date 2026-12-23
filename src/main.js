@@ -40,17 +40,24 @@ const MAX_CANVAS_DPR = 2;
 //               to this distance (src/buildings-close.js, band 'building-close')
 //   streetFar   metres: the street's close tier (covers, bolts, kerb stones; src/streets.js, band
 //               'street-close')
+//   traffic, people   share of the usual moving vehicles, and of people on foot and cyclists, that are simulated
+//               and drawn (setShare in src/traffic-sim.js and src/people-sim.js). Buses, trains and double-parked
+//               vans stay, and the stops keep their people. Parked cars and birds are not cut: 10,000 of 370,000
+//               triangles and 0.1 ms, and 0.05 ms
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
+//   shadowEvery   the shadow map is drawn again every so many frames (src/daynight.js), and at once when the camera
+//               turns or jumps, the hour changes or the map is new. Not 3: at 30 frames a second the player's own
+//               shadow then slips 20 cm off the feet (40 cm running) and back ten times a second; with 2 it is half that
 //   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
 //   bloom, air, finish   light spread round bright things; haze, sunbeams, mist and mirror images; grade and grain
 //               (src/picture.js, src/look.js)
-// Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
+// Low draws the 420,000 px of the game before there were presets. See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, shadowMap: 2048, ao: false, bloom: false, air: false, finish: false },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, shadowMap: 2048, ao: false, bloom: true, air: false, finish: true },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, shadowMap: 4096, ao: true, bloom: true, air: true, finish: true, softSun: true },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, shadowMap: 4096, ao: true, bloom: true, air: true, finish: true, softSun: true },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, traffic: 0.5, people: 0.5, shadowMap: 2048, shadowEvery: 2, ao: false, bloom: false, air: false, finish: false },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: false, bloom: true, air: false, finish: true },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: true, bloom: true, air: true, finish: true, softSun: true },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: true, bloom: true, air: true, finish: true, softSun: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -220,7 +227,7 @@ async function join(name, system = null) {
     await ready;
     THREE.Scene.prototype.add.call(scene, o);
   }
-  if (system) systems[name] = system;
+  if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
   mark(name);
   await pause();
 }
@@ -231,7 +238,7 @@ async function theRest() {
   if (!whole) { setBreath(nextFrame); scene.add = (...objects) => { waiting.push(...objects); return scene; }; }
   await readBaked('later');
   mark('later-files');
-  for await (const [name, system] of startRest(ctx)) { await join(name, system); applyQuality(); }
+  for await (const [name, system] of startRest(ctx)) { await join(name, system); }
   await join('street-solids');
   setBreath(null);
   delete scene.add; // three.js's own again
@@ -253,6 +260,8 @@ function applyQuality() {
   setLookQuality(quality.name);
   systems.forest?.setQuality(quality.name);
   systems.drift?.setQuality(quality.name);
+  systems.traffic?.setShare?.(q.traffic); // (nobody vanishes or appears in view: the simulations see to it)
+  systems.people?.setShare?.(q.people);
   if (keyLight) softSun(keyLight, q.softSun);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
@@ -262,6 +271,7 @@ function applyQuality() {
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
     keyLight.shadow.map = null;
   }
+  dayNight.setShadowEvery(q.shadowEvery);
   if (target && target.samples !== q.samples) resize();
 }
 /** Switch preset. explicit: the player chose it (remembered, and no more automatic changes). */
@@ -384,8 +394,10 @@ function tick(now) {
   renderer.info.reset();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
-  frame.calls = renderer.info.render.calls;       // the 3D scene only, before the upscale pass
-  frame.triangles = renderer.info.render.triangles;
+  // the 3D scene only, before the upscale pass, and always a whole frame: with the shadow map also when this one kept it
+  const kept = dayNight.shadowKept;
+  frame.calls = renderer.info.render.calls + (kept.now ? kept.calls : 0);
+  frame.triangles = renderer.info.render.triangles + (kept.now ? kept.triangles : 0);
   picture.render(camera, scene.fog, ctx);
   if (!ao.render(camera, scene.fog)) {
     renderer.setRenderTarget(null);

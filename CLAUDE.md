@@ -76,7 +76,14 @@ allocation in update loops.
 Buildings come in two files: `public/models/buildings-charles-river.glb` (walls, roofs, the
 facade atlas) and `public/models/buildings-charles-river-detail.bin` (frames, sills, doors,
 railings; drawn only near the camera, never used for collision or occlusion). Quality presets
-(low, medium, high, ultra) set the render size, the detail distance and the shadow map.
+(low, medium, high, ultra: `QUALITY` in `src/main.js`) set the render size, the detail distance, the
+shadow map and the share of the usual traffic and people (low half, medium 70 %, high and ultra all).
+A preset may change while playing: `setShare` of the two simulations lets the number fall and grow only
+where the camera does not see it (`npm test` checks that); buses and the people at the stops stay.
+Low and medium draw the shadow map only every second frame (`shadowEvery`, `planShadow` in
+`src/daynight.js`): whatever moves the light, or puts something new into the view at a jump, must have it
+drawn at once. `frame.calls` and `frame.triangles` always count a whole frame, shadow map included; with
+`&t=` it is drawn every frame.
 
 Something new that stands on the street and is drawn must also stop the player: add it to
 `src/street-solids.js`, then run the robot (`--near x,z,60` for one place, `--replay <walk>` for one

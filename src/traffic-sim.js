@@ -7,6 +7,9 @@
 //   sim.step(dt, t, fx, fz, hours, env)    advance; t is the simulation clock (signals are read
 //                                          with signals.laneAt(lane, t), so they agree with what
 //                                          src/signals.js shows at that moment)
+//   sim.setShare(k)                        k (0..1) of the usual number of vehicles, for a slower computer. Buses
+//                                          and double-parked vans stay. While it runs the number falls out of
+//                                          sight and grows from outside the area; reset() starts with it
 //   env = { people: obstacles reader (ctx.obstacles) | null, trains: [{ x, z, heading, hl, hw, v }]
 //           (boxes, see trainBoxes()), visible(x, z, r) -> bool | null }
 //
@@ -35,6 +38,7 @@ export const TRAFFIC = {
   throughClasses: ['motorway', 'motorway_link', 'trunk', 'trunk_link'],
   spawnInner: 0.62,       // steady state: new vehicles appear beyond this share of the radius ...
   spawnHidden: 260,       // ... and out of the camera's view (or beyond this distance)
+  thinBeyond: 40,         // fewer wanted (setShare): out of view and at least this far from the focus they go
   // vehicles per km per lane at the busiest hour, by road class
   density: {
     primary: 28, secondary: 22, tertiary: 18, unclassified: 12, residential: 14, living_street: 4,
@@ -479,7 +483,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     const d = (T.density[l.cls] ?? T.density.default) / 1000;
     let k = hourly(HOURS);
     if (l.main) k = Math.max(k, T.mainFloor);
-    return d * k;
+    return d * k * share;
   }
   function pickWeighted(list, wfn) {
     let tot = 0; for (let k = 0; k < list.length; k++) tot += wfn(list[k]);
@@ -685,6 +689,24 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   const candLane = new Int32Array(NL), candTarget = new Float32Array(NL), candS0 = new Float32Array(NL), candS1 = new Float32Array(NL), candCum = new Float64Array(NL);
   let nCand = 0, candFX = 1e9, candFZ = 1e9, candHours = -1;
   const routeTarget = new Float32Array(routes.length);
+  // the share of the usual traffic (setShare)
+  let share = 1, thinAt = 0;
+  function setShare(k) {
+    if (k === share) return;
+    share = k;
+    candHours = -1; // the targets again with the next step
+  }
+  /** Below the full share: while there are too many, one a step goes, where nobody sees it. Whoever is in sight
+   *  drives on. (New ones come up to 4 over the target: trySpawn.) */
+  function thinOut() {
+    if (count <= (nCand ? candCum[nCand - 1] : 0) + 6) return;
+    for (let n = 0; n < 8; n++) { // (a few looks a step: visible() is not free)
+      const i = act[thinAt++ % count], dx = x[i] - FX, dz = z[i] - FZ, d2 = dx * dx + dz * dz;
+      if (busRoute[i] >= 0 || dpark[i] > 0 || d2 < T.thinBeyond * T.thinBeyond) continue;
+      if (env?.visible && env.visible(x[i], z[i], len[i])) continue;
+      remove(i); return;
+    }
+  }
   function radiusOf(id) { return isThrough[id] ? T.throughRadius : T.radius; }
   function buildCandidates() {
     nCand = 0;
@@ -1449,6 +1471,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
         remove(i); removedStuck++;
       }
     }
+    if (share < 1) thinOut();
   }
 
   /** Keep one or two double-parked vehicles per Comm Ave block by day (new ones out of sight). */
@@ -1530,7 +1553,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     TYPES, PALETTE, routes,
     get count() { return count; }, act,
     x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
-    reset, step, trainBoxes,
+    reset, step, trainBoxes, setShare, get share() { return share; },
     get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
     closed, badTurn, risky, separated, stopPos, stuckLog, waitingLegally,
     explain(i) {

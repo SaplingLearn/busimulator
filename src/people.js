@@ -112,6 +112,7 @@ export async function createPeople(ctx) {
 
   // ---- state ------------------------------------------------------------------------------
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0;
+  let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out
   let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
 
   function applyShadows(on) {
@@ -148,7 +149,10 @@ export async function createPeople(ctx) {
     const cv = c.culling?.sphereVisible ?? null;
     const st = sim.state;
     nDrawn = 0;
-    for (let i = 0; i < N; i++) {
+    const last = Math.max(nUsed, sim.used), lastB = Math.max(nUsedB, sim.usedB);
+    nUsed = sim.used; nUsedB = sim.usedB;
+    crowd.setGap(nUsed, N);
+    for (let i = 0; i < last; i++) {
       const on = st[i] !== 0 && (!cv || cv(sim.x[i], sim.y[i] + 0.9, sim.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       const lk = sim.look[i] % LOOK_POOL;
@@ -161,7 +165,7 @@ export async function createPeople(ctx) {
     }
 
     // ---- cyclists (culled by hand: the bikes have no distance limit of their own) ----
-    for (let i = 0; i < NB; i++) {
+    for (let i = 0; i < lastB; i++) {
       const on = sim.bAlive[i] === 1;
       let vis = on;
       if (on) {
@@ -204,7 +208,7 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update,
+    update, setShare: sim.setShare,
     sim, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;
