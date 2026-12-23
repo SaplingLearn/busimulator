@@ -3,7 +3,7 @@
 // outline of a bridge or flyover belongs to it (nothing below has room for a post of 9 m). Pure.
 //
 //   deckLamps(decks, placed, { data, extra })   changes `placed` (src/citylights.js placeCityLamps) in place:
-//     - lamps on a deck get `y`, the height of their foot, and stand behind its kerb wall or barrier
+//     - lamps on a deck get `y`, the height of their foot, `floor` and `slope` for their pool of light, and stand behind its kerb wall or barrier
 //     - on the river bridge every recorded lamp has its partner on the other walk (MAP: ten pairs, opposite each
 //       other); between the towers they hang on both arches (LOOK 2018)
 //     - along the parkway and on the bridges they are the tall green ones ('river', src/lamp-looks.js)
@@ -32,7 +32,7 @@ export function deckLamps(decks, placed, { data, extra = [] }) {
   }
   placed.push(...extra.filter((L) => !listed(L.x, L.z) && !placed.some((o) => Math.hypot(o.x - L.x, o.z - L.z) < 14)).map((L) => ({ ...L, look: L.look ?? 'river' })));
 
-  const put = (l, s, u, more = {}) => { const p = decks.station(l, s), e = u < 0 ? -1 : 1; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind: 0, cls: 'trunk', look: 'river', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: l.layer ?? 1, y: p.y, ...more }); };
+  const put = (l, s, u, more = {}) => { const p = decks.station(l, s), e = u < 0 ? -1 : 1; placed.push({ x: p.x + p.nx * u, z: p.z + p.nz * u, kind: 0, cls: 'trunk', look: 'river', dx: -p.nx * e, dz: -p.nz * e, ax: p.tx, az: p.tz, layer: l.layer ?? 1, y: p.y, floor: p.y, slope: (decks.station(l, Math.min(l.length, s + 4)).y - decks.station(l, Math.max(0, s - 4)).y) / 8, ...more }); };
   for (const l of decks.legs) {
     const list = own.get(l) ?? [];
     if (l.kind === 'bridge') {

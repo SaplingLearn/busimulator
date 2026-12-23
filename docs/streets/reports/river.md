@@ -1,7 +1,27 @@
 # Crew river: the bridges, the water, the parkway, the river path
 
-Branch `realism/river-bridges`, with crews `core` and `network` merged in. Contact sheet:
-`docs/streets/reports/river-sheet.jpg`. All of `npm test` passes, with a new part, `tools/test_river.mjs`.
+Branch `realism/river-bridges`, with `realism/streets-next` up to 509b068 merged in. Contact sheet of the first round:
+`docs/streets/reports/river-sheet.jpg`. `tools/test_river.mjs` is part of `npm test`.
+
+## Second round: the bridge as in life
+
+- **True kerbs.** The bridge's road is 12.4 m between its kerb walls: `deckRoads()` in `src/streets/decks.js` gives it, `tools/patch_ground.mjs`
+  writes it into the map as it does for the streets. The approach takes the city's kerbs (16.3 m).
+- **Three lanes, two of them northbound**, 3.1 m each. Not typed in: the map says three lanes and not whose they are, so the bake gives each
+  direction as many as reach it from the next piece of the street. The same rule gave Boylston Street (1407, 380) its third lane.
+- **Green bicycle lanes** both ways, from the crossing at the avenue to Cambridge, and riders use them. They join the avenue's track and the
+  river path. The map calls them a track without a buffer; that is what the bake now reads as a painted lane.
+- **Approach to the avenue:** three lanes south, two north, 2.6 m each beside the green. Two may only turn right in the bake; no arrows are painted.
+- **One source of paint.** `src/streets/deck-paint.js` sorts the network's lines and signs: what lies on the bridge is drawn on the deck by
+  `bridges.js`, the rest by `src/markings.js`. The bridge no longer has lines of its own.
+- **Lamps** (`src/streets/deck-lamps.js`): the recorded ones, ten pairs on the walks, two pairs on the arches, all at the deck's height. New looks
+  `river` (tall, dark green, long bent arm: bridge, parkway, river path) and `arch` in `src/lamp-looks.js`.
+- **Heights for everything placed:** `decks.standY(x, z)`. Signs and furniture, the street kit (`S.y`, `S.foot`), the player's solids and
+  the robot ask the decks.
+- **Pylons** have an arched niche with a blank shield.
+- **One draw call less:** the water's opening is drawn in the railway cut's mask.
+- **Mended on the way:** taking trees off the decks shifted the list of tree records by one for each tree (wrong kinds and pits after it). A
+  bus coming off the bridge counted as hitting cars on the turnpike below (`src/traffic-sim.js`).
 
 ## The decision everything rests on
 
@@ -53,20 +73,22 @@ is in sight. High preset, with and without this crew's objects, headless:
 
 ## Not done, or not right
 
-1. **Lanes on the bridge.** In life three lanes, two of them northbound; the network has one each way, so the paint has too.
-   Riders do not use the green lanes: the network has no bikeway on the bridge.
+1. **Arrows and ONLY** on the approach's two right-turn lanes are missing: the turns sit on a 3 m piece of road inside the junction, too short
+   for a sign. The green band across the avenue is not there either.
 2. **Harvard Bridge, the river road's overpass in Cambridge, and the turnpike viaduct** stay flat. Back Street meets the
    first at street level 12 m before the parkway, so it cannot climb in time.
 3. **The slip roads at Charlesgate that cross the parkway near z -150** are still painted across it.
 4. The turnpike is not sunk: it lies level with the avenue behind walls and fences.
-5. Lamps are the city model's black ones; in life tall and green with a bent arm. No lamps on the arches.
+5. The green lamps have no close-up part of their own yet, only a foot. The lamps of the flyovers have no close-up.
 6. The freight bridge clears the parkway by about 2.7 m, less than in life. No trains use it.
-7. The pylons have no arched niche. The south pair stands up to about 4 m south of its place because the boardwalk needs room.
+7. The south pair of pylons stands up to about 4 m south of its place because the boardwalk needs room.
 8. Lawn wear, brick paths and the pale lamp posts of BU Beach are not built.
 
 ## For other crews
 
 - Ask `places.groundY(x, z, from)` with the height one has now; without `from`, the nearest walking line decides the level.
+- Something that is put somewhere (a sign, a bench) uses `decks.standY(x, z, low)`.
+- `src/streets/ways.js` matches the map's own line (`pts1`), so new true widths do not lose a way.
 - Vehicles use `ctx.decks.laneY(x, z, layer, low)`.
 - Roads, paths and rails marked `deck: true` are not painted, lowered or kerbed by anyone else.
 - Map ways are found by their end points (`src/streets/ways.js`), because a new bake renumbers the lists.

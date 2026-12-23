@@ -7,6 +7,9 @@
 //
 // The flyovers paint their own lines (bridges.js); what the network has for them is left out.
 
+import { PAINT_LINES } from '../road-paint.js';
+
+const RUN_ON = new Set(['centre', 'bike']), JOINT = 32; // m
 const STEP = 1.5, LOW = 0.02; // m: a deck lower than this is still the street
 
 export function splitPaint(net, decks) {
@@ -36,6 +39,22 @@ export function splitPaint(net, decks) {
       }
     }
     flush();
+  }
+  // the lines of the bridge and of its approach are one: over the joint where the lanes open out they run on
+  const end = (p, last) => { const n = p.length, i = last ? n - 2 : 0, j = last ? Math.max(0, n - 8) : Math.min(n - 2, 6), L = Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]) || 1; return [p[i], p[i + 1], (p[i] - p[j]) / L, (p[i + 1] - p[j + 1]) / L]; };
+  const turn = (p) => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
+  for (let again = true; again;) {
+    again = false;
+    for (const A of high.lines) for (const B of high.lines) {
+      if (again || A === B || A[0] !== B[0] || !RUN_ON.has(PAINT_LINES[A[0]].name)) continue;
+      for (const [a, b] of [[A[1], B[1]], [A[1], turn(B[1])], [turn(A[1]), B[1]], [turn(A[1]), turn(B[1])]]) {
+        const [x, z, ux, uz] = end(a, true), [u, v, vx, vz] = end(b, false), dx = u - x, dz = v - z, gap = Math.hypot(dx, dz);
+        if (again || gap > JOINT || gap < 0.01 || (dx * ux + dz * uz) / gap < 0.97 || -(dx * vx + dz * vz) / gap < 0.97) continue;
+        const n = Math.ceil(gap / STEP), mid = []; for (let k = 1; k < n; k++) mid.push(x + (dx * k) / n, z + (dz * k) / n);
+        A[1] = [...a, ...mid, ...b]; high.lines.splice(high.lines.indexOf(B), 1); again = true;
+      }
+      if (again) break;
+    }
   }
   for (const s of net.paint.stops) give(at(s[0], s[1]))?.stops.push(s);
   for (const f of net.marks.fields) { let x = 0, z = 0; for (let i = 1; i < f.length; i += 2) { x += (2 * f[i]) / (f.length - 1); z += (2 * f[i + 1]) / (f.length - 1); } give(at(x, z))?.fields.push(f); }

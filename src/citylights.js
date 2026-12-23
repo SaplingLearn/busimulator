@@ -263,7 +263,7 @@ void main() {
   vUv = position.xz;
   float c = cos(iA.w), s = sin(iA.w);
   vec2 l = vec2(position.x * iB.z, position.z * iB.w);
-  vec3 w = vec3(iA.x + c * l.x - s * l.y, iA.y, iA.z + s * l.x + c * l.y);
+  vec3 w = vec3(iA.x + c * l.x - s * l.y, iA.y + (iB.x - float(k)) * l.x, iA.z + s * l.x + c * l.y);
   vec4 mvPosition = modelViewMatrix * vec4(w, 1.0);
   gl_Position = on < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -455,7 +455,7 @@ export async function createCityLights(ctx) {
     const ps = kind === KIND_MAIN ? GLOW.poolSize.main : kind === KIND_SIDE ? GLOW.poolSize.side : GLOW.poolSize.path;
     heads.push({
       x: L.x + L.dx * reach, y: y0 + hy, z: L.z + L.dz * reach, ang, kind, thr: lampThr[i], lamp: i,
-      poolY: y0 + GLOW.poolY, pool: ps,
+      poolY: (L.floor ?? y0) + GLOW.poolY, pool: ps, slope: L.slope ?? 0, // on a bridge the pool leans with its deck
       lens: [look.lens.r, look.lens.h],
       glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
@@ -504,10 +504,10 @@ export async function createCityLights(ctx) {
 
   const nH = heads.length;
   const hA = new Float32Array(nH * 4), hFlags = new Uint8Array(nH), hLamp = new Int32Array(nH);
-  const hPool = new Float32Array(nH * 3), hLens = new Float32Array(nH * 2), hGlow = new Float32Array(nH), hKind = new Uint8Array(nH), hThr = new Float32Array(nH);
+  const hPool = new Float32Array(nH * 3), hLens = new Float32Array(nH * 2), hGlow = new Float32Array(nH), hKind = new Uint8Array(nH), hSlope = new Float32Array(nH), hThr = new Float32Array(nH);
   heads.forEach((h, j) => {
     hA[j * 4] = h.x; hA[j * 4 + 1] = h.y; hA[j * 4 + 2] = h.z; hA[j * 4 + 3] = h.ang;
-    hKind[j] = h.kind; hThr[j] = h.thr; hLamp[j] = h.lamp;
+    hSlope[j] = Math.max(-0.4, Math.min(0.4, h.slope ?? 0)); hKind[j] = h.kind; hThr[j] = h.thr; hLamp[j] = h.lamp;
     if (h.pool) { hFlags[j] |= 1; hPool[j * 3] = h.pool[0]; hPool[j * 3 + 1] = h.pool[1]; hPool[j * 3 + 2] = h.poolY; }
     if (h.lens) { hFlags[j] |= 2; hLens[j * 2] = h.lens[0]; hLens[j * 2 + 1] = h.lens[1]; }
     if (h.glow) { hFlags[j] |= 4; hGlow[j] = h.glow; }
@@ -590,7 +590,8 @@ export async function createCityLights(ctx) {
         if (fr.intersectsSphere(sphere)) {
           const o = nPo * 4;
           pA[o] = x; pA[o + 1] = hPool[j * 3 + 2]; pA[o + 2] = z; pA[o + 3] = hA[j * 4 + 3];
-          pB[o] = kind; pB[o + 1] = thr; pB[o + 2] = a; pB[o + 3] = b;
+          pB[o] = kind + hSlope[j]; pB[o + 1] = thr; pB[o + 2] = a; // (kind and, under a half, the climb along the road)
+          pB[o + 3] = b;
           nPo++;
         }
       }
