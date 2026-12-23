@@ -1026,7 +1026,8 @@ def bay_state_rear(mesh, b, ctx, vols):
     low.windows[:] = door                                 # the door takes the place of this one; the others keep what the row type gave them
     K.clear_windows(mesh, ctx, rear)
     low.windows[:] = sorted(door + barred, key=lambda r: r.u)
-    K.take(mesh, ctx, lambda mat, pts: mat == G.BUILDING_CLUTTER_PIPE and -.1 < K.on(f.w, pts)[4] and K.on(f.w, pts)[5] < .5 and K.on(f.w, pts)[1] < .7)
+    K.take(mesh, ctx, lambda mat, pts: mat == G.BUILDING_CLUTTER_PIPE and -.1 < K.on(f.w, pts)[4] and K.on(f.w, pts)[5] < .5
+           and -.1 < K.on(f.w, pts)[0] and K.on(f.w, pts)[1] < f.w.L + .1)         # the plain rain pipe, and the riser of the meters that go below
     clear = back_of_house(mesh, b, ctx, v, f, "72rear", reveal="kit_grey", pipe=.25)          # the wall is stone below, brick above: the steel frame goes through
     f.w.box(mesh.detail, "kit_lead", .205, .295, .5, v.top_edges[0]["y_roof"] - .4, 0, .085, "flr")         # its rain pipe from afar, in the place of the plain one
     low.windows[:] = []
@@ -1035,7 +1036,12 @@ def bay_state_rear(mesh, b, ctx, vols):
            and K.on(f.w, pts)[3] < 2.6 and -.05 < K.on(f.w, pts)[4] and K.on(f.w, pts)[5] < 1, "detail")      # the units in front of the basement's grilles
     K.clear_bands(mesh, ctx, rear, -1, .5)
     for line, closed in lines_between(rear, [(f.w, clear[0][0] + .28, clear[0][1] - .28)]):
-        K.sweep(mesh.detail, line, [(.05, -.2), (.05, .3), (0, .34)], "blk_granite", ends=False, closed=closed)
+        K.sweep(mesh.detail, line, [(.05, -.2), (.05, .13), (0, .17)], "blk_granite", ends=False, closed=closed)          # to the foot of the barred windows
+    for r in barred:                                      # the meters, between those and the door
+        if r.u < door[0].u:
+            K.electric_meter(m, f.w, (r.u1 + clear[0][0]) / 2, 1.45, rise=1.0, effort=2)
+        else:
+            K.gas_meter(m, f.w, (clear[0][1] + r.u0) / 2, 0.0, effort=2)
 
 
 def beacon_838(mesh, b, ctx, vols):
@@ -1078,8 +1084,9 @@ def beacon_838(mesh, b, ctx, vols):
         w.box(m, alum, u - bar / 2, u + bar / 2, y_bar, y_sign, 0, .08, "flr")
     for t, d in ((m, .082), (far, .07)):
         w.box(t, alum, e0, e1, y_bar - bar / 2, y_bar + bar / 2, 0, d, "fb")
-    for a, c in zip(over, over[1:]):
-        K.glow(ctx, w, K.Rect(a + .04, c - .04, y_bar + .05, y_sign - .06), o=.026, mat="lit_soft", on=15.6, off=21.6)
+    lights = [K.Rect(a + .04, c - .04, y_bar + .05, y_sign - .06) for a, c in zip(over, over[1:])]
+    for q, lamp in kept(w, .026, (0, .02), [K.Rect(lights[0].u0, lights[-1].u1, lights[0].y0, lights[0].y1)], lights) or [(q, "lit_soft") for q in lights]:
+        K.glow(ctx, w, q, o=.026, mat=lamp, on=15.6, off=21.6)
     # the entry: glazed cheeks, a door in the back wall
     deep = G.SHOPS_RECESS_D
     back = K.Wall(w.at(e0, -deep), w.at(e1, -deep))
