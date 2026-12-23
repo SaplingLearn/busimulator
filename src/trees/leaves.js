@@ -38,21 +38,21 @@ function lobed(g, half, round) {
 
 // size: length of a leaf as a share of the tile; side: side twigs; step: between leaves along a twig
 const TILES = [
-  { shape: 'leaflet', compound: 10, size: 0.05, leaflet: 0.043, side: 6, step: 0.12 },                  // 0 honeylocust
-  { shape: 'oval', size: 0.115, side: 8, step: 0.05 },                                               // 1 elm, zelkova
-  { shape: 'heart', size: 0.105, side: 8, step: 0.055 },                                             // 2 pear
-  { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.075, side: 6, step: 0.13 },                  // 3 pagoda tree
-  { shape: 'oak', size: 0.18, side: 7, step: 0.075 },                                                // 4 swamp white oak, red oak
-  { shape: 'pinoak', size: 0.19, side: 7, step: 0.062 },                                             // 5 pin oak
-  { shape: 'star', size: 0.165, side: 7, step: 0.07 },                                               // 6 sweetgum
-  { shape: 'maple', size: 0.165, side: 7, step: 0.068 },                                             // 7 maples
-  { shape: 'plane', size: 0.22, side: 6, step: 0.09 },                                               // 8 plane
-  { shape: 'lance', size: 0.17, side: 3, step: 0.028, hang: true },                                  // 9 willow
-  { shape: 'fan', size: 0.1, side: 5, step: 0.05, spur: true },                                      // 10 ginkgo
+  { shape: 'leaflet', compound: 10, size: 0.05, leaflet: 0.043, side: 6, step: 0.144 },                  // 0 honeylocust
+  { shape: 'oval', size: 0.115, side: 8, step: 0.06 },                                               // 1 elm, zelkova
+  { shape: 'heart', size: 0.105, side: 8, step: 0.066 },                                             // 2 pear
+  { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.075, side: 6, step: 0.156 },                  // 3 pagoda tree
+  { shape: 'oak', size: 0.18, side: 7, step: 0.09 },                                                // 4 swamp white oak, red oak
+  { shape: 'pinoak', size: 0.19, side: 7, step: 0.0744 },                                             // 5 pin oak
+  { shape: 'star', size: 0.165, side: 7, step: 0.084 },                                               // 6 sweetgum
+  { shape: 'maple', size: 0.165, side: 7, step: 0.0816 },                                             // 7 maples
+  { shape: 'plane', size: 0.22, side: 6, step: 0.108 },                                               // 8 plane
+  { shape: 'lance', size: 0.17, side: 3, step: 0.0336, hang: true },                                  // 9 willow
+  { shape: 'fan', size: 0.1, side: 5, step: 0.06, spur: true },                                      // 10 ginkgo
   { shape: 'lance', size: 0.06, side: 11, step: 0.0085, needles: true },                             // 11 conifer
   { bare: true, side: 7 },                                                                           // 12 bare twigs
   { bare: true, side: 5 },                                                                           // 13 bare twigs, sparse
-  { shape: 'heart', size: 0.12, side: 8, step: 0.055 },                                              // 14 linden
+  { shape: 'heart', size: 0.12, side: 8, step: 0.066 },                                              // 14 linden
   { shape: 'disc', size: 0.075, side: 8, step: 0.032 },                                              // 15 blossom
 ];
 

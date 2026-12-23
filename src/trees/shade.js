@@ -90,9 +90,9 @@ export function treeMaterial(U) {
       // the instance colour is the leaf colour: bark keeps its own
       .replace('#include <color_vertex>', '')
       .replace('#include <beginnormal_vertex>', /* glsl */`
-        int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 2;
+        int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 4;
         ivec2 at = ivec2(treeId % 1024, treeId / 1024);
-        vec4 tree = texelFetch(uTree, at, 0), lamp = texelFetch(uTree, at + ivec2(1, 0), 0); // radius, girth, variant, seed; lamp x y z, 1 white 2 warm 0 none
+        vec4 tree = texelFetch(uTree, at, 0), lamp = texelFetch(uTree, at + ivec2(1, 0), 0), head = texelFetch(uTree, at + ivec2(2, 0), 0); // radius, girth, variant, seed; lantern x y z, 1 white 2 warm 0 none; a lantern in this crown: x y z, room it needs (0 none)
         mat3 bm3 = mat3(batchingMatrix);
         vec3 foot = batchingMatrix[3].xyz;
         vec3 heart = foot + vec3(0.0, tree.x * 0.8, 0.0);
@@ -112,7 +112,17 @@ export function treeMaterial(U) {
           vMore.w = -into;
           if (aK.y >= LEAF) vColor.rgb = leafColor * color.rgb * 1.594;
           else vColor.rgb = color.rgb;
-          placed += aOff * (pieceScale(q, tree.y) - 1.0);
+          float size = pieceScale(q, tree.y);
+          if (head.w > 0.0 && aK.x > 0.0) { // pruned round the lantern and its arm, and more below it than above
+            vec2 post = texelFetch(uTree, at + ivec2(3, 0), 0).xy, arm = post - head.xz;
+            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz, d = c - head.xyz;
+            d.xz -= arm * clamp(dot(d.xz, arm) / max(dot(arm, arm), 0.0001), 0.0, 1.0);
+            if (d.y < 0.0) d.y *= 0.5;
+            float room = length(d) - head.w, reach = length(aOff) * length(bm3[0]);
+            if (aK.y >= LEAF) { float most = room / (reach * 0.8); size = most < 0.3 ? 0.0 : min(size, most); }
+            else size *= smoothstep(0.0, 0.3, room);
+          }
+          placed += aOff * (size - 1.0);
         }
         #include <beginnormal_vertex>`)
       .replace('#include <begin_vertex>', /* glsl */`
@@ -240,7 +250,7 @@ export function treeDepthMaterial(U) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${PARS}${PICTURE_VERT}\nvarying vec2 vFleck;`)
       .replace('#include <begin_vertex>', /* glsl */`
-        int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 2;
+        int treeId = int(getIndirectIndex(gl_DrawID) + 0.5) * 4;
         vec4 tree = texelFetch(uTree, ivec2(treeId % 1024, treeId / 1024), 0);
         vec3 toLight = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), r, u, v, transformed;
         placePicture(mat3(batchingMatrix), toLight, tree.z, transformed, r, u, v);

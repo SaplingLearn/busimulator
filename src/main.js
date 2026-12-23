@@ -187,7 +187,7 @@ const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const forest = createForest({ renderer, camera, plan: ground.treePlan, season: seasonNow(params), quality: quality.name, culling: culling.api });
 scene.add(forest.mesh); // every tree
-forest.setLamps(cityLights.lamps);
+forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
 const treesLandscape = createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
@@ -308,7 +308,7 @@ function tick(now) {
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   streets?.update(dt, camera); // and so does the street's
-  forest.update(ctx.clock.seconds, ctx.clock.night);
+  forest.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
 

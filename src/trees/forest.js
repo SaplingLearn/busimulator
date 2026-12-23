@@ -29,8 +29,12 @@ const DETAIL = {
   high: { lod: 1, picture: 128, leaf: 512 }, ultra: { lod: 1.35, picture: 128, leaf: 512 },
 };
 export const TREE_DETAIL = DETAIL;
-const NEAR_CAP = 70_000;        // triangles of near trees at the high preset: with more in view all of them are
-                                // drawn as if a little farther away, in steps of a tenth
+// Triangles for the trees: what the rest of the game leaves of the whole budget, but never under `least` nor over
+// `most`. With more in view all near trees are drawn as if a little farther away, in steps of a tenth. So a quiet
+// street gets full crowns and Kenmore at rush hour thin ones.
+const SHARE = { high: { budget: 450_000, least: 15_000, most: 70_000 }, ultra: { budget: 500_000, least: 22_000, most: 94_000 },
+  medium: { budget: 450_000, least: 12_000, most: 40_000 }, low: { budget: 450_000, least: 8_000, most: 24_000 } };
+const LAMP_ROOM = 0.35;         // m of air left round a lantern that hangs in a crown
 
 /** Leaf colour, amount and sprays of a kind in a season. */
 export function dressed(kind, season) {
@@ -40,9 +44,9 @@ export function dressed(kind, season) {
     if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.8 };
     return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.55, cardScale: 1.1, bare: true };
   }
-  if (season === 'autumn') return { colors: autumn, leaf: 0.86 };
-  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.9 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85 };
-  return { colors: [kind.leaf.summer] };
+  if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.6 };
+  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.45 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85 };
+  return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1 };
 }
 
 class ForestMesh extends THREE.Mesh {
@@ -87,7 +91,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
   const texN = (n) => Math.max(4, Math.ceil(Math.sqrt(n) / 4) * 4);
   const mSize = texN(NT * 4), matrices = new THREE.DataTexture(new Float32Array(mSize * mSize * 4), mSize, mSize, THREE.RGBAFormat, THREE.FloatType);
   const cSize = texN(NT), colors = new THREE.DataTexture(new Float32Array(cSize * cSize * 4), cSize, cSize, THREE.RGBAFormat, THREE.FloatType);
-  const tRows = Math.max(1, Math.ceil(NT * 2 / 1024)), data = new Float32Array(1024 * tRows * 4);
+  const tRows = Math.max(1, Math.ceil(NT * 4 / 1024)), data = new Float32Array(1024 * tRows * 4);
   U.uTree.value = new THREE.DataTexture(data, 1024, tRows, THREE.RGBAFormat, THREE.FloatType);
   const X = new Float32Array(NT), Y = new Float32Array(NT), Z = new Float32Array(NT), S = new Float32Array(NT), VI = new Uint16Array(NT);
 
@@ -143,9 +147,11 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(o.sx, o.sy, o.sz));
         m.toArray(matrices.image.data, i * 16);
         X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(o.wide, o.high); VI[i] = vi;
-        data.set([S[i], o.girth, vi, h(36)], i * 8);
+        data.set([S[i], o.girth, vi, h(36)], i * 16);
         const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
+        // city leaves in summer: duller and nearer to olive than the colour of a fresh leaf
+        if (v.look.olive && hsl.h > 0.2) { hsl.h -= 0.022; hsl.s *= 0.86; }
         const dull = v.look.dull ?? 1, vary = v.look.bare ? 0.3 : 1;
         c.setHSL(hsl.h + (h(38) - 0.5) * 0.03 * vary, THREE.MathUtils.clamp(hsl.s * dull * (0.92 + h(39) * 0.16), 0, 1), THREE.MathUtils.clamp(hsl.l * (0.9 + h(40) * 0.2), 0, 1));
         // the card tint is stored at 160 of 255
@@ -276,10 +282,12 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     while (lo < hi) { const mid = (lo + hi) >> 1; if (r[mid] <= n * 1.02) lo = mid + 1; else hi = mid; }
     return v.upTo[Math.max(0, lo - 1)];
   }
-  let squeeze = 1;
+  let squeeze = 1, share = SHARE[quality] ?? SHARE.high, others = 0, capUsed = 0;
+  const capWanted = () => Math.max(share.least, Math.min(share.most, share.budget - others));
   /** The list for this view; when the near trees cost too much, again with a shorter reach. */
   function relist() {
-    const t0 = performance.now(), cap = NEAR_CAP * lod0;
+    const t0 = performance.now(), cap = capWanted();
+    capUsed = cap;
     U.uLod.value = lod0 * squeeze; list();
     // room again: step back up only with a margin, so that it does not swing
     while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
@@ -320,23 +328,38 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     mesh, uniforms: U, plan, setSeason,
     get season() { return season; },
     get variants() { return variants; },
-    setQuality(name) { const d = DETAIL[name]; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
-    /** Lamps: x, z, height of the lantern, kind (1: a warm path lantern), stride apart; each tree takes the nearest. */
-    setLamps(lamps, stride = 4) {
+    setQuality(name) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
+    /**
+     * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half
+     * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
+     * the one that hangs deepest in its crown.
+     */
+    setLamps(lamps, heads = null) {
+      let pruned = 0;
       for (let i = 0; i < NT; i++) {
-        let bd = 14 * 14, b = -1;
-        for (let k = 0; k < lamps.length; k += stride) { const d = (lamps[k] - X[i]) ** 2 + (lamps[k + 1] - Z[i]) ** 2; if (d < bd) { bd = d; b = k; } }
-        if (b >= 0) data.set([lamps[b], lamps[b + 2], lamps[b + 1], lamps[b + 3] === 1 ? 2 : 1], i * 8 + 4); else data.set([0, 0, 0, 0], i * 8 + 4);
+        let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i], hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
+        for (let k = 0; k < lamps.length; k += 4) {
+          const d = (hx(k) - X[i]) ** 2 + (hz(k) - Z[i]) ** 2; if (d < bd) { bd = d; b = k; }
+          // in the crown's reach, or its arm is; the sprays themselves decide in the shader
+          if (heads && t.kind !== 'shrub' && heads[k + 1] < t.h + 1) { const deep = t.w * 0.7 + 1.5 - Math.min(Math.sqrt(d), Math.hypot(lamps[k] - X[i], lamps[k + 1] - Z[i])); if (deep > inn) { inn = deep; c = k; } }
+        }
+        const o = i * 16 + 4;
+        if (b >= 0) data.set([hx(b), lamps[b + 2], hz(b), lamps[b + 3] === 1 ? 2 : 1], o); else data.fill(0, o, o + 4);
+        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
       }
       U.uTree.value.needsUpdate = true;
+      return pruned;
     },
-    update(seconds, night = 0) {
+    /** drawn: triangles of the whole last frame, all systems, both passes. */
+    update(seconds, night = 0, drawn = 0) {
       U.uTime.value = seconds; U.uLampOn.value = night;
       const e = camera.matrixWorld.elements;
       eye.set(e[12], e[13], e[14]); dir.set(-e[8], -e[9], -e[10]);
-      if (eye.distanceToSquared(last) > MOVE * MOVE * 0.8 || dir.dot(lastDir) < TURN) { last.copy(eye); lastDir.copy(dir); relist(); }
+      if (drawn) { const o = drawn - tris - mesh.shade.n * 2; others = others ? others + (o - others) * 0.1 : o; }
+      const want = capWanted(), off = Math.abs(want - capUsed) > 0.2 * capUsed && (tris > want || squeeze < 1);
+      if (off || eye.distanceToSquared(last) > MOVE * MOVE * 0.8 || dir.dot(lastDir) < TURN) { last.copy(eye); lastDir.copy(dir); relist(); }
     },
     stats: () => `trees: ${nNear} near, ${nFar} pictures, ${tris.toLocaleString()} tris; ${variants.length} forms (grown ${grownMs.toFixed(0)} ms, pictures ${bakeMs.toFixed(0)} ms); ${lists} lists (${listMs.toFixed(2)} ms)`,
-    numbers: () => ({ near: nNear, far: nFar, tris, forms: variants.length, grownMs, bakeMs, listMs, lists, squeeze, shadow: mesh.shade.n * 2 }),
+    numbers: () => ({ near: nNear, far: nFar, tris, forms: variants.length, grownMs, bakeMs, listMs, lists, squeeze, cap: Math.round(capUsed), shadow: mesh.shade.n * 2 }),
   };
 }

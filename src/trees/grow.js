@@ -56,7 +56,7 @@ class Mesh {
  * @param kind  a rule from src/trees/kinds/ (see docs/streets/reports/trees.md for the fields)
  * @param size  one of kind.sizes: { h, w, dbh, clear, cards } (metres; trunk width at 1.37 m)
  * @param seed  any integer
- * @param opt   { leaf: share of the cards, cardScale, tile, bare }  from the season
+ * @param opt   { leaf: share of the cards, cardScale, tile, bare, uneven: colour spread between sprays }  from the season
  */
 export function growTree(kind, size, seed, opt = {}) {
   const R = rng(seed), rnd = (a, b) => a + (b - a) * R(), M = new Mesh();
@@ -172,7 +172,8 @@ export function growTree(kind, size, seed, opt = {}) {
     let t = R(); const az = rnd(0, TAU);
     const rt = envAt(t, az);
     if (R() > (rt / (half * 1.15)) ** 1.6 + 0.05) continue;     // even in volume
-    const k = R() < shell ? rnd(0.75, 1) : Math.sqrt(R());
+    // one spray in nine stands out of the outline: no crown is a smooth ball
+    const k = i % 9 === 4 ? rnd(1.02, 1.2) : R() < shell ? rnd(0.75, 1) : Math.sqrt(R());
     const c = axisAt(y0 + t * crownH);
     let p = [c[0] + Math.sin(az) * rt * k, c[1], c[2] + Math.cos(az) * rt * k];
     // toward the nearest clump
@@ -290,7 +291,7 @@ export function growTree(kind, size, seed, opt = {}) {
     const e = envAt(t, Math.atan2(c.p[0] - ax[0], c.p[2] - ax[2])) || 1, deep = clamp(1 - Math.hypot(c.p[0] - ax[0], c.p[2] - ax[2]) / e, 0, 1) * (1 - t ** 3);
     const shade = lerp(1, f.dark ?? 0.5, clamp(deep * 1.2, 0, 1)) * lerp(0.78, 1.04, t);
     const nn = norm(add(c.N.map((v) => v * Math.sign(dot(c.N, c.rad) || 1)), c.rad, 1.5));
-    const tint = 1 + (R() - 0.5) * 0.22, warm = (R() - 0.5) * (f.warm ?? 0.16), tl = tiles[Math.floor(R() * tiles.length)], flip = R() < 0.5 ? 1 : 0;
+    const tint = 1 + (R() - 0.5) * (opt.uneven ? 0.4 : 0.22), warm = (R() - 0.5) * (opt.uneven ?? f.warm ?? 0.16), tl = tiles[Math.floor(R() * tiles.length)], flip = R() < 0.5 ? 1 : 0;
     const col = [tint * (1 + warm), tint, tint * (1 - warm)];
     const tx = tl % 4, ty = Math.floor(tl / 4), q = [];
     for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { // v = 1: the foot of the spray
