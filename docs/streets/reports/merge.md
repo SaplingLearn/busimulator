@@ -1,7 +1,6 @@
 # Crew merge: what is in `realism/streets-next`
 
-Whoever goes on: start from this branch, take the next line of the table that says "waiting", and keep this
-page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to read, merge on a trial, bake
+Whoever goes on: start from this branch and keep this page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to read, merge on a trial, bake
 (roadnet, records, streets, collision), build, run all of `npm test`, photograph before and after, count, push.
 
 | # | Branch | In at | State |
@@ -11,7 +10,16 @@ page up to date. Order and rules: the merge crew's job in `TEAM.md` terms is to 
 | 3 | `realism/network` | 77dff46 | **in** |
 | 4 | `realism/robot-walker` | 91b2652 | **in** |
 | | second rounds of core, network, city-records | d4690ef, 1837517, 0055cdb | **in** |
-| 5 | vehicles, river-bridges, faster, trees, streets-tier, furniture, surfaces | | waiting: no reports yet |
+| 5 | `realism/vehicles` | 9f48408 | **in** |
+| 6 | `realism/furniture` | c19c2b3 | **in** |
+| 7 | `realism/river-bridges` | 665f2e9 | **in** |
+| 8 | `realism/alleys` | e927a48 | **in** |
+| 9 | `realism/paint-signs` | 0a2b599 | **in** |
+| 10 | `realism/stops-tram` | 8bace37 | **in** |
+| 11 | `realism/trees` | 2313da2 | **in** |
+| 12 | `realism/planting` | b501215 | **in** |
+| 13 | `realism/surfaces` | 2d44920 | **in** |
+| 14 | `realism/faster` | 9b18b00 | **in** |
 
 Never merged: `realism/look-test`, `realism/streets-audit`, `realism/cas_hayden`.
 
@@ -111,6 +119,39 @@ behind the kerb. 580 of 615 crossings have no kerb in the way.
 Left alone: Commonwealth Avenue, streets without city kerb lines (Brookline, Cambridge), sidewalk width (still 2.4 m, then paving to the
 walls) and kerb height (one number).
 
+## 7. The ten crews (vehicles to faster)
+
+Each has its own report beside this file. What the join itself decided or mended:
+
+- **One start order.** Every system is made in `src/world-start.js`: `startFirst` (what a player needs to stand and walk) and `startRest`
+  (the rest, a piece at a time). A new system goes there, and into the frame loop of `src/main.js` with a `?.`. What is slow and depends on
+  files only is wrapped in `baked()` (`src/baked.js`); the rules are in `faster.md`. Baked by the join: the vehicles' bodies. Cut into
+  slices: river, tram line, the trees' growth and their pictures (their mipmaps are made once, not after each picture).
+- **One light for all lamps.** `src/look.js` puts the lamps' light into every Lambert material. The furniture's own copy of it
+  (`src/lamp-light.js`) is gone. Cars and tree crowns work out their own and say so with `defines.NO_LAMP_MAP`. A map of deck heights
+  (`bakeDecks` in `src/look-fields.js`) lets the bridges' lamps light the bridges and not the ground below.
+- **Heights.** Trees, furniture, lamps, people and vehicles ask `ctx.decks`; trees stand on the slope of the river bank.
+- **Bike lanes.** Streets are laid out from their kerbs (`crossSections`), except the river bridge, which keeps the river crew's plan.
+- **Street kit.** Two crews had named a hook `far`: `far(S, out)` is planting's, `lines(S)` is for poles, wires and fences. Tree pits claim
+  their ground first, and end before hydrants, benches and racks. Leaves, grit, weeds, litter and lawn edges say `loose` and are left out
+  where something else lies or a cell is full (`tidy()` in `tools/streets/bake.mjs`). The close file may hold more than 256 materials.
+- Kept as they were: `realism/streets-next`'s `CLAUDE.md`. Notes the crews wanted in it are in their reports.
+
+**Checks that were loosened**, to be looked at by someone else: Kenmore's cells may hold 8,500 triangles (8,000 before) and the close file 2.8
+million quads (2.0); budgets of hedges (4,400) and survey marks (800); the robot lets a rider who gets on a bicycle pass its rack; a lamp's
+supply box may stand round its lamp; parts may stand under the bus station's canopy; `test_transit` expects at least 10 fenced runs, not 30,
+because the west is open now; the bus routes in `test_roadnet` may change to the lane beside.
+
+**The robot does not know the new trees.** `tools/robot/drawn.mjs` looks for the old tree meshes, so it calls trunks invisible walls (135 open
+places) and would not see a limb that a player walks through. Its rules were left alone on purpose: what counts as a limb is for the owner.
+
+**Tests** on 11393bb: surface, river, transit, road network, street records, collision, people, traffic and robot pass; the robot finds nothing of the
+worst kind. `test_world` passed just before that commit. Street kit: 73 parts, all good. After it only a draw distance changed.
+
+**Start**, headless without a graphics card: a player can walk after 1.2 s (2.4 s with other work on the machine). All of it is there much
+later on such a machine (51 s), because every frame between two slices is drawn by the processor. Not known on a real card; `?bench=1` measures frames.
+Files: the close tier is 17 MB zipped (4 before the crews), loaded after the player can walk.
+
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 
 Budget 62 calls, 450,000 triangles.
@@ -127,3 +168,23 @@ Budget 62 calls, 450,000 triangles.
 
 The start was already over at Kenmore. The rest comes from 1,570 more trees at the old trees' price; crew `trees`
 replaces their shapes and has to earn it back.
+
+### After the ten crews (24e448d)
+
+Views and cameras of `tools/busy_views.cjs`, not exactly those of the table above, whose cameras were not written down.
+
+| View | calls | triangles |
+|---|---|---|
+| Kenmore busway, west, 18:00 | 60 | **520,338** (557,511 before the vehicles, by that crew's camera) |
+| the same, east | 55 | 369,279 |
+| Bridge, east, 17:30 | 62 | **455,783** |
+| Packard's Corner, 17:30 | 59 | **492,365** |
+| Avenue at Blandford St, east, 18:00 | 61 | 417,769 |
+| the same, west | 61 | 446,623 |
+| Avenue at Marsh Plaza, east, 13:00 | 53 | 429,547 |
+| from 90 m up | 52 | 376,807 |
+| Avenue at the student union, east, 13:00 | 58 | **545,995** |
+| Bay State Road from Granby St, 15:00 | 40 | 308,341 |
+| The Mall east of Charlesgate, 13:00 | 34 | 116,900 |
+
+No view is over 62 calls. Four are over 450,000 triangles. At Kenmore the buildings alone are about 240,000 of it, picture and shadow.

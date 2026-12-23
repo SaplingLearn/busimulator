@@ -57,7 +57,7 @@ walks the stairs; nobody has played them by hand.
 
 ## Files changed outside this crew's own
 
-- `tools/streets/bake.mjs`, `builder.mjs`, `tools/bake_streets.mjs`: a part may export `floor(S)` and `far(S)`; both go into the head of the file.
+- `tools/streets/bake.mjs`, `builder.mjs`, `tools/bake_streets.mjs`: a part may export `floor(S)` and `lines(S)` (called `far(S)` before the join; `far(S, out)` is planting's now); both go into the head of the file.
 - `src/streets.js`, `src/main.js`, `src/people-places.js` (`setStairs`): read them.
 - `tools/robot/world.mjs`, `tools/robot/drawn.mjs`: the robot now loads the close tier. Before, it did not know what any part calls solid.
   It takes a part's solids as what is drawn there, so it cannot find a solid without a drawing; `check_streets.mjs` finds the reverse.
