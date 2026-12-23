@@ -643,6 +643,8 @@ def risers(m, v, rings, y, taken, count):
 def finish(mesh, b, ctx, vols, top):
     _doors.clear()
     {A25: aberdeen_25, A19: aberdeen_19, AUD: audubon, W53: worthington, BS97: bay_state_97, DWB: boathouse, BS72: bay_state_rear, B838: beacon_838}[b.ref](mesh, b, ctx, vols)
+    if b.ref == BS72:
+        return                                             # row houses keep no list: with the yard door alone in it, that would pass for the street door
     v = vols[0]
     v.door_at = [d for d in getattr(v, "door_at", None) or () if all(G.dist(d["c"], n["c"]) > .9 for n in _doors)] + _doors[:]
 
