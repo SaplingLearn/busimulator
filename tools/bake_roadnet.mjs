@@ -1949,11 +1949,11 @@ const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, most: 3.5, hatch: 
     const side = {};
     for (const S of ['R', 'L']) {
       const c = a[`cyc${S}`], bike = c === 'lane' || (c === 'sep' && !apart(S));
-      side[S] = { bike: bike ? SEC.bike : 0, outer: c === 'sep', buf: bike && a[`buf${S}`] ? SEC.buffer : 0, park: say(a[`pk${S}`]) ? SEC.park : 0, may: !a.layer && a[`pk${S}`] == null && a.cls !== 'trunk' && !MARKS.NO_PARKING_STREETS.includes(a.name), hatch: 0 };
+      side[S] = { bike: bike ? SEC.bike : 0, outer: c === 'sep', buf: bike && a[`buf${S}`] ? SEC.buffer : 0, park: say(a[`pk${S}`]) ? SEC.park : 0, hatch: 0 };
     }
     // (a street that is mapped as two one-way halves has a kerb on one side only: nothing stands in its middle)
     const d0 = dirAt(e.pts, L / 2), r0 = right(d0), kerb = (sg) => [0.25, 0.5, 0.75].filter((f) => { const q = pointAt(e.pts, L * f), y = (a.w / 2 + 0.7) * sg; return shape.at(q[0] + r0[0] * y, q[1] + r0[1] * y) !== 'street'; }).length >= 2;
-    for (const [S, sg] of [['R', 1], ['L', -1]]) if (!two && !kerb(sg)) Object.assign(side[S], { bike: 0, buf: 0, park: 0, may: false });
+    for (const [S, sg] of [['R', 1], ['L', -1]]) if (!two && !kerb(sg)) Object.assign(side[S], { bike: 0, buf: 0, park: 0 });
     const hatched = MARKS.KERB_HATCH.find((h) => h.name === a.name);
     if (hatched) { const r = right(dirAt(e.pts, L / 2)); if (Math.abs(r[1]) > 0.7) side[(r[1] > 0) === (hatched.side === 'S') ? 'R' : 'L'].hatch = hatched.width; }
     const used = (S) => side[S].bike + side[S].buf + side[S].park + side[S].hatch, free = (lane) => a.w - used('R') - used('L') - n * lane;
@@ -1962,8 +1962,6 @@ const SEC = { bike: 1.62, buffer: 0.9, park: 2.1, lane: 2.95, most: 3.5, hatch: 
     for (const S of a.F ? ['L', 'R'] : ['R', 'L']) if (free(SEC.lane) < 0) side[S].park = 0;
     for (const S of ['R', 'L']) if (free(SEC.lane) < 0) side[S].buf = 0;
     if (free(2.8) < 0) continue;
-    // room for cars where the map does not say: they stand there
-    for (const S of a.F ? ['R', 'L'] : ['L', 'R']) if (side[S].may && !side[S].park && free(3.2) > SEC.park + 0.2) side[S].park = SEC.park;
     if (!used('R') && !used('L') && free(SEC.most) < (two ? SEC.hatch : 1.6)) continue; // nothing to lay out
     let lw = Math.min(SEC.most, (a.w - used('R') - used('L')) / n), left = free(lw), middle = null;
     // more than one lane each way: the rest is hatched, in the middle or on the left of a one-way street. One lane
