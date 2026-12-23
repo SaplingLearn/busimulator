@@ -100,11 +100,11 @@ const body = /* glsl */ `
   if (mid_) {
     vec3 gk = gGrain[kind];
     vec4 G = textureGrad(lookGrain, P / gk.x, Dx / gk.x, Dy / gk.x) * 2.0 - 1.0;
-    int ch = int(gk.y);
-    grain = G[ch];
+    vec4 ch = vec4(equal(ivec4(0, 1, 2, 3), ivec4(int(gk.y))));
+    grain = dot(G, ch);
     if (full && px < 0.007) { // the side of a grain that faces the sun is brighter
       vec4 G2 = textureGrad(lookGrain, (P + lookSun.xz * 0.004) / gk.x, Dx / gk.x, Dy / gk.x) * 2.0 - 1.0;
-      grain += (grain - G2[ch]) * 0.45 * lookSun.w * (1.0 - smoothstep(0.003, 0.007, px));
+      grain += (grain - dot(G2, ch)) * 0.45 * lookSun.w * (1.0 - smoothstep(0.003, 0.007, px));
     }
     grain *= gk.z;
   }

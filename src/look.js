@@ -75,7 +75,7 @@ uniform float lookExposure;
 /** A gentle film curve: soft toe and shoulder; bright colours pale instead of clipping. */
 vec3 lookTone(vec3 c) {
   c = max(c, 0.0) * lookExposure;
-  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.84); // the curve deepens every colour: this takes it back
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.77); // the curve deepens every colour: this takes it back
   return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
 }
 `;

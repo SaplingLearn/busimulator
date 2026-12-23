@@ -29,7 +29,6 @@ function texture(name, data, width, height, format, type) {
 
 /** footprints: public/data/building-footprints.json. */
 export function bakeFields({ bounds, surface, footprints }) {
-  const t0 = performance.now();
   const { minX, maxX, minZ, maxZ } = bounds, w = Math.ceil((maxX - minX) / CELL), h = Math.ceil((maxZ - minZ) / CELL), N = w * h;
   const kerb = new Float32Array(N).fill(FIELD_KERB * FIELD_KERB), side = new Int8Array(N), wall = new Float32Array(N).fill(FIELD_WALL * FIELD_WALL);
   const seg = (dist, sides, ax, az, bx, bz, reach, nx, nz) => { // squares of distances, in metres
@@ -73,7 +72,6 @@ export function bakeFields({ bounds, surface, footprints }) {
   }
   texture('lookField', px, w, h, THREE.RGFormat, THREE.HalfFloatType);
   lookUniforms.lookBox.value.set(minX, minZ, 1 / (w * CELL), 1 / (h * CELL));
-  return performance.now() - t0;
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more

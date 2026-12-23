@@ -195,12 +195,15 @@ const streets = await createStreets(ctx); // the street's close tier; null until
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
 
+const lookT0 = performance.now();
 {
   const grown = growLook(renderer); // the surfaces of the street, made here: no files
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
   bakeFields({ bounds: base.data.bounds, surface, footprints: cityLights.footprints });
   bakeLamps(base.data.bounds, cityLights.lights);
 }
+const lookMs = performance.now() - lookT0; // what all this adds to the start
+
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -358,4 +361,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { lookMs, THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
