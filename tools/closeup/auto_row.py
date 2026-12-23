@@ -202,7 +202,7 @@ def _hole(A, w, mat, U0, U1, Y0, Y1, r, depth, back, reveal=None):
     for u, s in ((r.u0, 1), (r.u1, -1)):
         p = [(u, r.y0, 0), (u, r.y0, -depth), (u, r.y1, -depth), (u, r.y1, 0)]
         w.face(M, rv, p if s > 0 else p[::-1])
-    w.face(M, rv, [(r.u0, r.y1, 0), (r.u1, r.y1, 0), (r.u1, r.y1, -depth), (r.u0, r.y1, -depth)])
+    w.face(M, rv, [(r.u0, r.y1, 0), (r.u1, r.y1, 0), (r.u1, r.y1, -depth), (r.u0, r.y1, -depth)][::-1])
     if r.y0 > Y0 + .001:
         w.face(M, rv, [(r.u0, r.y0, 0), (r.u1, r.y0, 0), (r.u1, r.y0, -depth), (r.u0, r.y0, -depth)])
     else:
@@ -220,8 +220,8 @@ def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
     pd, d, mat = lk["pd"], lk["d"], A.of("pier")
     P = w.box
     P(A.mesh, mat, u0, u1, -.2, yF, 0, pd, "f")
-    P(A.mesh, mat, u0, u1, -.2, yF, -d if left else 0, pd, "l")
-    P(A.mesh, mat, u0, u1, -.2, yF, -d if right else 0, pd, "r")
+    P(A.dm, mat, u0, u1, -.2, yF, -d if left else 0, pd, "l")
+    P(A.dm, mat, u0, u1, -.2, yF, -d if right else 0, pd, "r")
     wp, dress, W = w.out(pd), lk["dress"], u1 - u0
     foot, trim = lk["foot"], lk["trim"]
     if dress in ("panel", "reeded", "stone", "brick"):
@@ -261,8 +261,9 @@ def _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap=(0.0, 0.0)):
     lk, m = A.lk, A.m
     g, pd, d, mat = A.ys[1], lk["pd"], lk["d"], A.of("fascia")
     a, b = ua - wrap[0], ub + wrap[1]
-    w.box(A.mesh, mat, a, b, yF, g, 0, pd, "flr")
-    w.box(A.mesh, mat, a, b, yF, g, -d, pd, "b")
+    w.box(A.mesh, mat, a, b, yF, g, 0, pd, "f")
+    w.box(A.dm, mat, a, b, yF, g, 0, pd, "lr")
+    w.box(A.dm, mat, a, b, yF, g, -d, pd, "b")
     ch, cd = lk["cornice"]
     A.crowns.append((w.at(ua), w.at(ub), pd, g + .04 - ch, ch, cd, lk["trim"]))
     wp, top = w.out(pd), g - ch
@@ -355,17 +356,19 @@ def _crowns(A):
             K.sweep(A.m, line, K.ogee(.07, .035), mat, y=y - .07, out=pd, ends=False)
 
 
-def _parapet(A, w, ua, ub, marks, kind=None, y1=None):
-    """What is laid into the brick above the top storey. marks: the places of the bay lines."""
+def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
+    """What is laid into the brick above the top storey. marks: the places of the bay lines; skip: the
+    bays that keep it plain (lamps over a sign stand there)."""
     lk, m = A.lk, A.m
     kind = kind or lk["parapet"]
     y0, top = A.y_eave, (y1 or A.rim) - .34
     trim, h = lk["trim"], top - A.y_eave
     n = max(1, round((ub - ua) / 1.2))                   # joints in the coping
     K.joints(m, w.out(A.lip), [ua + (ub - ua) * j / n for j in range(1, n)], (), ua, ub, A.rim - .32, A.rim, mat="ar_joint", width=.012, o=.004)
+    w.rect(A.dm, A.wall, ua, ub, y0 - .05, y0 + .05, -.015)     # behind the join of storey and parapet: no light through it
     if h < .45:
         return
-    cells = [(a + .34, b - .34) for a, b in zip(marks, marks[1:]) if b - a > 1.6]
+    cells = [(a + .34, b - .34) for j, (a, b) in enumerate(zip(marks, marks[1:])) if b - a > 1.6 and j not in skip]
     mid = (y0 + top) / 2
     if kind == "panels":                                  # sunk panels with a raised brick border
         for a, b in cells:
@@ -718,7 +721,7 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
         elif t == "O":
             _portal(A, w, u0, u1, yF, i, "s2s" if W > 6 and "w" in o else "2")
         elif t in "GH":
-            _vehicle(A, w, u0, u1, yF, "g" if "x" in o else t, i, mat=A.of("pier"), width=W - .3 if "f" in o else None, height=yF - .3 if "f" in o else None)
+            _vehicle(A, w, u0, u1, yF, "g" if "x" in o else t, i, mat=A.of("pier"), width=W - .3 if "f" in o else lk.get("rollw"), height=yF - .3 if "f" in o else None)
         elif t == "P":
             _service_door(A, w, u0, u1, yF, i, mat=A.of("pier"))
         elif t == "W":                                    # a workroom window over a masonry apron
@@ -1049,7 +1052,7 @@ def _region(A, info, regs, i, w, kind, ua, ub, toks):
         if len(A.ys) > 2:
             m = lk["m"] if (marks[1] - marks[0]) / lk["m"] < 4.4 else lk["m"] + 1
             uppers(A, w, ua, ub, n * m, inset=lk["pw"] / 2, marks=marks, front=whole)
-        _parapet(A, w, ua, ub, marks, None if whole else "plain")
+        _parapet(A, w, ua, ub, marks, None if whole else "plain", skip=[j for j, t in enumerate(toks) if "g" in t[1]] if len(A.ys) == 2 else ())
         _front_kit(A, w, A.fronts[-1][3], toks, A.fronts[-1][5], A.spec.get("kit", ("camera",)) if whole else ())
     elif kind in ("side", "rear", "court"):               # court: a wall seen from a distance or down a slot
         marks, gaps = side_ground(A, w, ua, ub, toks, bars={"rear": 4, "side": 7, "court": 0}[kind], effort=1 if kind == "court" else 2)
@@ -1297,7 +1300,7 @@ SPECS = {
                            style="buff", main=2, steps=2, kit=("camera",),
                            walls={2: "show Sa Drn Sa Drg En Sa Dlg S Dla", 0: "rear P W2 P W X P W2 V P W2 P W", 1: "side W2 Z W P W"}),
     # 850: a two-bay service station (READ)
-    "way/985664753": dict(look=look(METAL, wall="buff", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
+    "way/985664753": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
                           style="buff", main=2, kit=("camera",), walls={2: "show Hf Hf Dln", 3: "show S P"}),
     # 860-872: restaurants and shops in front, the service garage behind (READ)
     "way/212272917": dict(look=look(BRICK, fh=.62, parapet="lozenge", awning=("ar_awning_red", "ar_awning_black", "ar_awning_sand"), sign=("ar_sign_red", "ar_sign_black", "ar_sign_cream"),
@@ -1355,10 +1358,10 @@ SPECS = {
                            style="buff", main=0, kit=("camera", "sprinkler"), steps=0,
                            walls={0: "show Sa Ern S", 1: "show S", 2: "show=7.2 S | side W2 P W2 G W3 X W2 V W"}),
     # 950: a tire store and service shop of 1967 (READ)
-    "way/29827118": dict(look=look(METAL, fascia="ar_metal_red", roll="ar_roll_white", bulkmat="ar_tile_brick", kb=.5), style="brick", main=2, kit=("camera",),
+    "way/29827118": dict(look=look(METAL, fascia="ar_metal_red", roll="ar_roll_white", bulkmat="ar_tile_brick", kb=.5, rollw=4.2), style="brick", main=2, kit=("camera",),
                          walls={2: "show H H H H Drn", 0: "show S S", 5: "side W2 P W", 4: "rear W2 P W3 V W2 P W2", 3: "side W3", 1: "blank"}),
     # 966: a repair shop of 1979 (READ)
-    "way/29941560": dict(look=look(METAL, wall="buff", fascia="ar_metal_blue", roll="ar_roll_grey", bulkmat="ar_trim_concrete", kb=.7), style="buff", main=0, kit=("camera",),
+    "way/29941560": dict(look=look(METAL, fascia="ar_metal_blue", roll="ar_roll_grey", bulkmat="ar_trim_concrete", kb=.7, rollw=4.0), style="brick", main=0, kit=("camera",),
                          walls={0: "show Dln H H H", 2: "rear W P W2 V W2", 1: "side W3", 3: "side W V W"}),
     # 972: a tire store of 1950 (READ) with a rounded corner
     "way/29904687": dict(look=look(METAL, fascia="ar_metal_white", roll="ar_roll_blue", bulkmat="ar_tile_dark", trim="ar_metal_blue", kb=.35, d=.10, pw=.5), style="brick", main=0, kit=("camera",),
@@ -1367,7 +1370,7 @@ SPECS = {
     # the shed behind 966 and 972: one storey
     "way/212273577": dict(look=look(METAL, up="run", sill="ar_trim_concrete", service="ar_door_grey"), style="brick", main=3, one=True, walls={3: "rear P Z", 0: "rear B", 1: "rear Z", 2: "rear B"}),
     # 996: a car sales office of 1951 (READ)
-    "way/29580235": dict(look=look(METAL, wall="buff", fascia="ar_metal_grey", bulkmat="ar_tile_brick", kb=.45), style="buff", main=3, kit=("intercom",),
+    "way/29580235": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_grey", bulkmat="ar_tile_brick", kb=.45), style="buff", main=3, kit=("intercom",),
                          walls={3: "show Sn Dl", 2: "show S S", 1: "rear W P", 0: "side W2"}),
     # 1010: 1950
     "way/29591283": dict(look=look(BRICK, wall="buff", dress="stone", pier=STONE_L, fascia=STONE_L, frieze="panels", trim="ar_trim_stone", sill="ar_trim_stone", m=3, sash="ar_sash_black", trans="2", parapet="tablets",
