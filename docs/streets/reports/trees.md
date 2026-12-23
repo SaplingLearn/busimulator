@@ -1,61 +1,64 @@
-# Crew trees: state when the crews were held (22 Dec 2026)
+# Crew trees: state (22 Dec 2026, second round)
 
-Everything below is on `realism/trees`, which also contains `realism/city-records` (as of fc13150) and
-`realism/streets-tier` (as of c22e04f). Pictures: `trees-sheet.jpg` (streets by day, the same at 21:00, four kinds).
+On `realism/trees`, with `realism/streets-next` as of 509b068 merged in and baked. Pictures: `trees-sheet-2.jpg`
+(before; now; a lantern in a crown; a row of maples; autumn; winter), `trees-sheet.jpg` (first round).
 
-## Done
+## Built
 
-- **All trees are new** (`src/trees/`): 17 kinds of tree and a shrub, each a rule in `kinds/`, 1 to 4 grown sizes, 1 or 2
-  seeds, turned, mirrored and scaled per tree. Trunk width, height and crown from the city's records and the size table of
-  `planting.md` 1.2; unknown kinds by place (`place.js`).
-- **Close up** tapering trunk with flare, bark by kind (ridges, plates, flakes, patches, bands), three orders of branches,
-  sprays of leaves drawn in code, light through the leaves, wind in the vertex shader, stakes on new trees.
-- **Farther away** the number of leaf sprays falls smoothly; from about 11 crown radii one square with a picture of the same
-  tree, baked at load from 21 directions. The shadow is that picture seen from the sun, with sun flecks.
-- **Season** in one place, `src/trees/season.js` (or `?season=winter`): summer (now), autumn, winter, spring.
-- **Night** each crown is lit by its nearest lamp, white or warm.
-- **Jobs 57 to 60**: parts `tree_pits`, `granite_planters`, `bed_rails` (shared rules in `tools/streets/tree_beds.mjs`); the
-  reservation rows and their shrubs in `place.js`. Old balloons, brick-walled pits and grates are gone.
+- **All trees** (`src/trees/`): 17 kinds and a shrub, a rule each in `kinds/`; size from the city's records. Near: trunk,
+  branches, sprays of leaves drawn in code. Far: one square with a picture of the same tree, baked at load. The shadow is that picture.
+- **One rule for how a tree stands** (`stand.js`): form, scale, turn, trunk width. The drawing and `src/street-solids.js` both use it,
+  so the solid is the drawn trunk; new trees count with their stakes; shrubs stop nobody. Low limbs and leaves are not solid.
+- **Lanterns** (`setLamps`, `shade.js`): 116 recorded or ruled lanterns hung in a crown. Each tree gets the one deepest in it from
+  `cityLights.lampHeads`; sprays and limbs round it and its arm shrink away, open to the side away from the trunk. One lantern a
+  tree (one tree in 3,157 has two). Far pictures are not pruned.
+- **Leaves**: a fifth fewer on a spray, one spray in nine stands out of the outline, duller and nearer to olive, sprays seen from
+  their edge fade out. Blossom halved. Autumn sprays differ in colour within a tree.
+- **A share of the whole budget** (`SHARE`, `forest.js`): the trees take what the other systems leave of 450,000 triangles, at
+  least 15,000 and at most 70,000 (high). `main.js` hands over last frame's count. The take-over by pictures comes nearer when little is left.
+- **Pits, beds, rails** as before; pits now end before a sign post's own paving.
 
-## Costs (high preset, 21 views at 18:00, headless; old build against this one, camera pass and shadow together)
+## Cost: calls and triangles, high, headless, `t=40`
 
-| | Old | New |
-|---|---|---|
-| Trees, worst change | 12,162 (Mall) | 47,940: +35,778 |
-| Views from the bridge and the overview | 24,400 and 25,280 | 4,830 and 5,832 |
-| Draw calls for trees | 2 or 3 | 2 |
-| A far tree | 32 triangles | 2 |
+`node tools/busy_views.cjs <port>` counts these views and says which system costs what; the camera places are in it. They are this
+crew's choice, because merge.md does not give its own; streets-next comes within 2 % of merge.md's Kenmore figure. It takes the dearest of six frames.
 
-After this table was measured the cap on near trees went from 55,000 to 70,000 triangles (`NEAR_CAP`, `forest.js`); the Mall
-was the only place that reached the old one, so its change can now be up to about +58,000. NOT measured again.
-Per frame: a few comparisons. The draw list is made anew after 1.3 m or 4 degrees: 0.1 to 1.2 ms in most views, 5.8 ms at worst
-(just after loading). Loading: about 1 s to grow the trees on the main thread; the pictures' time on a real GPU is NOT measured.
+| View | streets-next | with these trees | trees before | trees now |
+|---|---|---|---|---|
+| Kenmore busway, west, 18:00 | 58, 532,478 | 57, 506,276 | 35,308 | 9,484 |
+| Kenmore busway, east, 18:00 | 46, 327,028 | 45, 298,208 | 34,524 | 5,771 |
+| Bridge, east, 17:30 | 58, 461,413 | 58, 424,987 | 44,960 | 8,534 |
+| Packard's Corner, 17:30 | 60, 451,763 | 59, 454,270 | 19,456 | 20,867 (17,025 once settled) |
+| Avenue at Blandford St, east, 18:00 | 55, 387,439 | 55, 360,517 | 38,956 | 11,518 |
+| the same, west | 59, 422,890 | 58, 413,006 | 25,220 | 14,591 |
+| Avenue at Marsh Plaza, east, 13:00 | 56, 382,606 | 55, 379,595 | 35,176 | 25,440 |
+| from 90 m up | 49, 429,911 | 49, 389,847 | 45,776 | 5,712 |
+| The Mall, 13:00 | 32, 100,614 | 31, 107,204 | 15,936 | 21,730 |
 
-## Checked
+**Kenmore at 18:00 stays 56,000 over.** With no tree at all it would be 496,792, still 47,000 over. What is there: buildings 239,000
+(`buildings-plain` alone 169,000, picture and shadow), stations and track 49,000, ground 77,000, traffic, people. The avenue at the
+student union (483,000) is over too, for the same reason. Calls fit in all views but the student union at 21:00 (63).
+Loading: growing the trees 1.4 to 3.6 s here on a shared machine; not measured on a real GPU.
 
-All six parts of `npm test`, `npm run build` and `streets:check` passed, on the commit before the last two small ones (lamp
-colour, the cap); only the build was run after those. Pictures of all kinds at 1, 5, 20, 50 m by day, two kinds at 21:00.
+## Looked at
 
-## Not done, in this order
+In the game: summer at 13:00, 15:00, 18:00 and 21:00; autumn, winter, spring on two streets; low, medium, ultra on two views.
+Seasons change the trees only: lawns, hedges and clipped shrubs stay green.
 
-1. **Lamp heads in crowns** (the orchestrator counted about 59). Plan: in `shade.js`, shrink cards and thin twigs near the
-   lamp head; each tree's nearest lamp is already in `uTree`, but at the pole, so add the arm (`cityLights.lampDirs`).
-2. **From campus photos** (bu.edu, looked at only): real street trees are airier and more olive. Raise `step` in `TILES`
-   (`leaves.js`) by about a fifth, let one spray in nine stand out of the outline, take a little saturation from summer
-   leaves. Autumn trees turn unevenly: more colour spread between sprays. Blossom is too dense: leaf share 0.9 to about 0.45.
-3. **The comparison with photos by kind is NOT done**: Wikimedia refused nearly all requests.
-4. **No independent review**: the helper was stopped before it reported, so there are no scores.
-5. Merge the newer `realism/city-records` (c2e0db2).
-6. Pits rarely touch the kerb: the recorded trees stand 2 to 4 m from the kerb the map draws. Look again after crew `core`.
-7. `src/markings.js:348` still paints a square pit under some trees of the student union block.
-8. Lifted slabs round old roots; winter, spring and autumn seen on single trees only, never in the game; presets low, medium and
-   ultra not looked at; trunks do not stop the walker.
+## Not done, known faults
 
-Guesses to know about: which beds are raised (`BED_SHARE`, a quarter of the avenue's trees) and the kinds in the reservation
-rows are ESTIMATES; the records do not say.
+1. **The robot does not see the new trunks.** `tools/robot/drawn.mjs` looks for the old trees in the ground, so it reports tree
+   solids as "invisible wall" (219 places, 160 before) and cannot report a low limb one walks through. Its zero for that is NOT proof.
+   Teaching it needs a rule for what counts as a limb and what as a twig. That weakens or keeps a check, so it is left for the owner to decide.
+2. When the camera jumps from a quiet to a busy view the share needs about half a second to settle.
+3. No comparison with photographs kind by kind; no independent review.
+4. The kinds in the rows by the track, and which beds are raised (`BED_SHARE`), are ESTIMATES.
+5. `src/markings.js` may still paint a square pit under some trees of the student union block (not looked at again).
 
-## How to test
+## Whoever joins this must keep
 
-`npm run streets && npm run build`, then `npm test`. Single trees: `npx vite --port 4310`, then
-`node tools/shoot_trees.cjs 4310 out.jpg kind=elm size=3 d=1,5,20,80 hours=13,21 row=1`. In the game: `tools/shoot.cjs`; F3
-shows a line "trees".
+`src/trees/`, `src/trees-landscape.js` (streets-next's kerb and fence runs are in it), `src/tree-kinds.js` stays deleted, trunks by
+`trunkRadius()` in `src/street-solids.js`, `cityLights.lampHeads`, the third argument of `forest.update` in `main.js`, and the pit
+numbers 0 none, 1 kerb, 2 plain in street-records.json. After joining: roadnet, records, streets, collision.
+
+Test: `npm test`; single trees `npx vite --port 4310`, then `node tools/shoot_trees.cjs 4310 out.jpg kind=elm size=3 d=1,5,20,80 hours=13,21 row=1`.
