@@ -7,10 +7,10 @@ export const id = 'lawn_edges';
 export const order = 85;
 export const budget = 1600;
 export const materials = {
-  lawn_edges_soil: { color: 0x8d7a5e, kind: 'soil', vary: 0.1 },
-  lawn_edges_thin: { color: 0xa4a878, kind: 'soil', vary: 0.08 },
-  lawn_edges_blade: { color: 0x7ba04f, kind: 'leaf', vary: 0.14 },
-  lawn_edges_blade2: { color: 0x9dbd74, kind: 'leaf', vary: 0.14 },
+  lawn_edges_soil: { color: 0x9c9470, kind: 'soil', vary: 0.06 },
+  lawn_edges_thin: { color: 0xa9bd86, kind: 'soil', vary: 0.05 },
+  lawn_edges_blade: { color: 0x9fc873, kind: 'leaf', vary: 0.14 },
+  lawn_edges_blade2: { color: 0xc0dd98, kind: 'leaf', vary: 0.14 },
 };
 const PAVED = new Set(['sidewalk', 'path', 'plaza', 'base']), BLADES = ['lawn_edges_blade', 'lawn_edges_blade2'];
 
@@ -32,8 +32,8 @@ export function build(S, out) {
         const x = px + nx * d, z = pz + nz * d; if (S.y(x + nx * 0.3, z + nz * 0.3) !== 0 || S.y(x, z) !== 0 || !S.free(x, z, 0.1)) continue;
         const e2 = edge(Math.min(L, t + 0.6)), e0 = edge(Math.max(0, t - 0.6)); if (e2 === null || e0 === null || Math.abs(e2 - d) > 0.25 || Math.abs(e0 - d) > 0.25) continue;
         if (q < 0.5 * busy && S.free(x + nx * 0.2, z + nz * 0.2, 0.3) && alone(x, z)) out.at(x, z, h, (o) => { // a worn tongue: thin grass, bare soil in it
-          const v = Math.floor(q * 40) % 4, W = [0.42, 0.3, 0.5, 0.24][v], w = [0.5, 0.42, 0.56, 0.46][v], s = v & 1 ? -1 : 1, P = (k, y) => [[-w, -0.03], [w, -0.03], [w * 0.75, W * 0.6 * k], [w * 0.2 * s, W * k], [-w * 0.6, W * 0.75 * k]].map(([a, b]) => [a * (k < 1 ? 0.72 : 1), y, b]).reverse();
-          o.poly('lawn_edges_thin', P(1, LAY.sheet)); o.poly('lawn_edges_soil', P(0.55, LAY.ring));
+          const v = Math.floor(q * 40) % 4, W = [0.2, 0.13, 0.26, 0.1][v], w = [0.58, 0.5, 0.6, 0.55][v], s = v & 1 ? -1 : 1, P = (k, y) => [[-w, -0.03], [w, -0.03], [w * 0.62, W * 0.6 * k], [w * 0.2 * s, W * k], [-w * 0.5, W * 0.75 * k]].map(([a, b]) => [a * (k < 1 ? 0.72 : 1), y, b]).reverse();
+          o.poly('lawn_edges_thin', P(1, LAY.sheet)); if (v & 1) o.poly('lawn_edges_soil', P(0.55, LAY.ring));
         });
         for (let k = 0; k < 2; k++) {
           const a = S.rand(id, x, z, k), b = S.rand(id, z, x, k), tx = x + ux * (a - 0.5) * 1.1 + nx * (0.03 + 0.16 * b), tz = z + uz * (a - 0.5) * 1.1 + nz * (0.03 + 0.16 * b);
