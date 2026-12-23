@@ -172,9 +172,9 @@ export const cellAt = (key) => { const j = ((key % 65536) + 65536 + 32768) % 655
 
 // ---- the file --------------------------------------------------------------------------------------
 /** The bytes of the file: format 'BCL1' (write_close_bin in tools/make_building_models.py describes it;
- *  src/buildings-close.js reads it) with one more column, runTone, and `solids` in the head. A run is
+ *  src/buildings-close.js reads it) with one more column, runTone, and `solids` (and what `extra` holds) in the head. A run is
  *  one item's quads of one material in one cell, in the item's own frame. */
-export function encode(B, solids = [], keep = null) {
+export function encode(B, solids = [], keep = null, extra = {}) {
   const cells = new Map(), w = new Float64Array(12);
   for (let q = 0; q < B.n; q++) {
     if (keep && !keep(q)) continue;
@@ -239,7 +239,7 @@ export function encode(B, solids = [], keep = null) {
   add('runMat', 1, 0); add('runTurn', 3, 0); add('runTone', 1, 0); add('runQuads', 3, 0); add('runX', 2, 0); add('runY', 3, 1); add('runZ', 2, 0);
   add('shapeV', 2, 1); add('shapeN', 1, 1); add('quadShape', 3, 0); add('quadX', 2, 1); add('quadY', 2, 1); add('quadZ', 2, 1); add('uv', 2, 0);
   const head = {
-    version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids, replaces: B.replaces ?? [],
+    version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids, replaces: B.replaces ?? [], ...extra,
     materials: B.materials.map((m) => ({ name: m.name, color: linear(m.color), kind: m.kind, vary: m.vary ?? 0.05, textured: true })),
   };
   let js = Buffer.from(JSON.stringify(head));

@@ -12,6 +12,8 @@ import * as THREE from 'three';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
 import { createLampLight, lampLit } from './lamp-light.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
+import { stepFloor } from './street-steps.js';
+import { createStreetLines } from './street-lines.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREETS = {
@@ -117,12 +119,15 @@ export async function createStreets(ctx, extra = {}) {
   if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
   ctx.culling?.manage(tier);
   const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
+  const lines = createStreetLines(ctx, head.far); // poles, wires and fences, seen from afar
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
-    tier,
+    tier, lines, solids: head.solids ?? [],
     /** types of src/furniture whose close-up is in the file (parts say `replaces`) */
     replaces: head.replaces ?? [],
+    /** The height of a stair tread at (x, z) above the paving; null when there are no stairs. */
+    stairs: head.floors?.length ? stepFloor(head.floors) : null,
     update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
-    stats: () => tier.stats(),
+    stats: () => tier.stats() + (lines ? `\n${lines.stats()}` : ''),
   };
 }

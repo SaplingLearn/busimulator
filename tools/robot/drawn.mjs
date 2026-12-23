@@ -141,6 +141,10 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     for (const o of traffic.hardware.meshes) instanced('signal post', o);
     people.object.traverse((o) => { if (o.name === 'people-furniture') mesh('planter', o); });
   }
+  // ---- the street's close tier: what its parts call solid stands for what they draw (tools/check_streets.mjs
+  // fails when a part draws something thick that is not in this list) ----------------------------------------
+  for (const w of world.streetWalls ?? []) geometry(idOf(`street part ${w.name}`), new Float32Array([w.ax, 0, w.az, w.bx, 0, w.bz, w.bx, w.top, w.bz, w.ax, 0, w.az, w.bx, w.top, w.bz, w.ax, w.top, w.az]));
+
   // ---- the Green Line: everything but the trains and the wires --------------------------------------------
   transit.group.traverse((o) => {
     if (!o.isMesh || /train/i.test(o.name)) return;

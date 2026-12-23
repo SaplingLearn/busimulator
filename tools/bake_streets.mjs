@@ -18,8 +18,8 @@ const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.a
 const t0 = performance.now();
 const file = path.resolve(arg('--out') ?? path.join(ROOT, 'public/models/streets-close.bin'));
 const S = await createSite(), parts = await loadParts(arg('--only')?.split(',') ?? null, arg('--with')?.split(',') ?? []);
-const { B, solids } = bakeParts(S, parts, console.log);
-const f = encode(B, solids);
+const { B, solids, extra } = bakeParts(S, parts, console.log);
+const f = encode(B, solids, null, extra);
 fs.writeFileSync(file, f.bytes);
 let full = { all: 0 }; for (const c of cellCounts(B).values()) if (c.all > full.all) full = c;
 console.log(`${path.relative(ROOT, file)}: ${(2 * B.n).toLocaleString()} triangles, ${f.cells} cells (fullest ${full.all.toLocaleString()}${full.x === undefined ? '' : ` at x ${full.x.toFixed(0)} z ${full.z.toFixed(0)}`}), ${f.shapes.toLocaleString()} shapes, ${solids.length} solids, ` +

@@ -195,6 +195,7 @@ const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 riverBridges.attach(ctx);
 const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
+if (streets?.stairs) people.places.setStairs(streets.stairs);
 streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
