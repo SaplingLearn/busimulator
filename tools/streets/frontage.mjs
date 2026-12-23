@@ -4,7 +4,7 @@
 // of every door the models have.
 //
 //   const F = frontage(S)         made once for each S
-//   F.doors    [{ x, z, nx, nz, w, sill }]   door leaves of the models, the normal pointing out
+//   F.doors    [{ x, z, nx, nz, w, sill }]   door leaves of the models and tops of their stoops, the normal pointing out
 //   F.areas    [{ x, z, h, w, d }]           floors of the railed areas in front of row houses (7 cm up)
 //   F.hit(x, z, nx, nz, max)                 metres to the first low piece of a building, or max
 //   F.blocked(x, z, r)                       a low piece of a building within r
@@ -96,6 +96,8 @@ function read(S) {
     return Math.max(0, best);
   };
   F.doors = doorways(faces, S);
+  // a stoop without a leaf among those (another material, one of many small panes): its steps say where the door is
+  for (const f of S.collision.flights) if (!F.doors.some((d) => Math.hypot(d.x - f.x, d.z - f.z) < Math.max(1.3, f.w / 2))) F.doors.push({ x: f.x, z: f.z, nx: f.nx, nz: f.nz, w: f.w, sill: f.y });
   F.areas = joinFloors(floors);
   F.beds = frontBeds(S, F);
   return F;

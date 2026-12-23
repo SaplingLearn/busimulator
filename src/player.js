@@ -34,6 +34,7 @@
 
 import * as THREE from 'three';
 import { CHARACTER_NAMES, DEFAULT_CHARACTER, MOUNT_BACK, MOUNT_SIDE, REFERENCE_HEIGHT, RIDE, createBlobShadow, createCharacter } from './character.js';
+import { GLB_STEP_RISE } from './collision.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // The gait (src/character.js gaitRate) walks up to about 2 m/s and runs from about 2.7 m/s, with
@@ -232,7 +233,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // counting as the street
   const footing = () => (pos.y > 1.5 ? pos.y : 0);
   /** Is the ground at (x, z) at most STEP_UP above the ground the player stands on? */
-  const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= STEP_UP;
+  const stepOk = (x, z) => groundAt(x, z, pos.y) - groundAt(pos.x, pos.z, pos.y) <= (upSteps(x, z) ? (ride === RIDE_ON ? 0 : GLB_STEP_RISE + 0.005) : STEP_UP);
+  /** Up the steps before a door? On foot only, not on the bike; they may be steeper than a kerb. */
+  const upSteps = (x, z) => !!collision.stepAt && collision.stepAt(x, z) > collision.stepAt(pos.x, pos.z) + 0.01;
   /** Move the collision circle by (dx, dz) in steps of at most half a radius, so a long frame cannot tunnel. */
   function moveBy(dx, dz) {
     const dist = Math.hypot(dx, dz);

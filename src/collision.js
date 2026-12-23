@@ -67,6 +67,7 @@ const OPENING_TOP = 2.4;     // m: recesses and passages are open to the camera 
 // most the capsule can sink into anything drawn is GLB_COVER.
 const GLB_STEP_UP = 0.4;
 const GLB_HEAD = 1.6;
+export const GLB_STEP_RISE = 0.28; // m: a higher riser is a wall; some old stoops climb 27 cm at a time (kerbs and platforms: src/player.js STEP_UP)
 const GLB_MIN_SLOPE = 0.97;  // |horizontal part of the unit normal|: within ~14 deg of vertical
 export const GLB_COVER = 0.15;
 const GLB_MIN_LENGTH = 0.08;
@@ -307,6 +308,38 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP) { // data: a glb, 
   return out;
 }
 
+/**
+ * How high a step stands at a place (tools/collision_steps.mjs finds the treads): (x, z) -> metres, 0 beside
+ * the steps. treads: [[y, x0, z0, x1, z1, x2, z2 (, x3, z3)], ...]
+ */
+export function stepHeights(treads) {
+  if (!treads?.length) return () => 0;
+  const C = 4, cells = new Map(), rings = treads.map((t) => Float64Array.from(t.slice(1)));
+  rings.forEach((r, n) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
+  });
+  return (x, z) => {
+    const l = cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let y = 0;
+    if (l) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringContains(rings[l[i]], x, z)) y = treads[l[i]][0];
+    return y;
+  };
+}
+/** Of the glb's wall segments those that are no riser: a riser has a tread at its top and one a step lower (or the ground) before it. */
+function withoutRisers(segs, treads, solidAt) {
+  const at = stepHeights(treads), OUT = 0.07;
+  return segs.filter((g) => {
+    if (g.top > 1.6) return true;
+    const dx = g.bx - g.ax, dz = g.bz - g.az, L = Math.hypot(dx, dz) || 1, nx = -dz / L * OUT, nz = dx / L * OUT;
+    for (const t of [0.2, 0.5, 0.8]) {
+      const x = g.ax + dx * t, z = g.az + dz * t, a = at(x + nx, z + nz), b = at(x - nx, z - nz), hi = Math.max(a, b), lo = Math.min(a, b);
+      if (hi < g.top - 0.03 || hi - lo > GLB_STEP_RISE + 0.005 || hi - lo < 0.02 || solidAt(x + nx, z + nz) || solidAt(x - nx, z - nz)) return true;
+    }
+    return false;
+  });
+}
+
 // ------------------------------------------------------------------------------------------------
 // Baked glb segments (written by tools/bake_collision.mjs, read by loadCollision())
 // ------------------------------------------------------------------------------------------------
@@ -379,6 +412,8 @@ export function decodeGlbSegments(data) {
     };
   }
   if (header.openings) segments.openings = header.openings; // travels with the segments, see buildCollision()
+  if (header.treads) segments.treads = header.treads;
+  if (header.flights) segments.flights = header.flights;
   return { header, segments };
 }
 
@@ -393,9 +428,10 @@ export function decodeGlbSegments(data) {
  *   (decodeGlbSegments(...).segments of the baked file). `glb` wins when both are given.
  *   openings: recesses and passages to cut out of the outlines (tools/collision_openings.mjs); the
  *   baked file brings its own.
+ *   treads, flights: steps one can climb (tools/collision_steps.mjs); the baked file brings its own.
  * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
  */
-export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null }, opts = {}) {
+export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
 
@@ -583,7 +619,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   // are added as they are.)
   if (USE_GLB_DETAIL && (glb || glbSegments)) {
     const covered = coveredBy();
-    for (const g of glb ? glbWallSegments(glb, covered) : glbSegments) {
+    const drawn = glb ? glbWallSegments(glb, covered) : glbSegments;
+    for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;
     }
@@ -863,7 +900,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
   const on = (v) => { extras = false; return v; };
+  const stepAt = stepHeights(treads);
   const forPlayer = {
+    stepAt,
     bounds, spawn, pointInSolid,
     resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feetY, headY)); },
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
@@ -891,6 +930,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     // helpers beyond the basic contract
     move,           // sub-stepped resolve along a segment: what the player uses
     between,        // is anything solid between two places
+    flights: (flights ?? []).map(([x, z, nx, nz, w, y, foot]) => ({ x, z, nx, nz, w, y, foot })), // the steps before doors (tools/collision_steps.mjs): furniture and gardens leave them free
+    stepAt, // (x, z) -> how high a building's step stands there, 0 beside them
     pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
     solidAt,        // the solid whose outline holds (x, z), or null
     clearance,      // signed distance to the nearest blocking surface

@@ -32,9 +32,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, SPAWN_LNGLAT } from '../src/collision.js';
+import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, GLB_STEP_RISE, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
-import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings } from './bake_collision.mjs';
+import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const USE_GLB = !process.argv.includes('--no-glb');
@@ -134,8 +134,12 @@ if (BAKED && !exists(BAKED_PATH)) { console.log(`\nFAIL ${BAKED_PATH} is missing
 const glbSegments = BAKED && USE_GLB ? readBaked().segments : null;
 if (BAKED) console.log(`\n(collision built from the baked segments in ${BAKED_PATH})`);
 
+/** What tools/bake_collision.mjs finds in the raw glb beside the walls: openings in the outlines, steps one can climb. */
+function rawExtras() { const openings = bakeOpenings({ models, footprints, glb }); return { openings, ...bakeTreads({ models, footprints, glb, openings }) }; }
+const extras = !BAKED && glb ? rawExtras() : {};
+
 let t0 = performance.now();
-const col = buildCollision(BAKED ? { models, footprints, river, glbSegments } : { models, footprints, river, glb, openings: glb ? bakeOpenings({ models, footprints, glb }) : null });
+const col = buildCollision(BAKED ? { models, footprints, river, glbSegments } : { models, footprints, river, glb, ...extras });
 const buildMs = performance.now() - t0;
 if (ground?.bounds) col.setBounds(ground.bounds);
 const B = col.bounds;
@@ -400,7 +404,7 @@ if (USE_GLB && glb) {
   const flatBy = new Map();
   const drawn = new Uint8Array(W * H);
   const bins = [0, 0, 0, 0, 0]; // clearance of body-height samples: <=0.05, <=TOL, <=0.6, <=1.5, more
-  let bodySamples = 0, through = 0, tris = 0;
+  let bodySamples = 0, through = 0, tris = 0, risers = 0;
   const throughBy = new Map();
   t0 = performance.now();
   for (const { pos, idx } of readGlbTriangles(glb)) {
@@ -428,6 +432,8 @@ if (USE_GLB && glb) {
             if (reach[k]) { flatReach++; const key = `${Math.round(x / 40)},${Math.round(z / 40)}`; const e = flatBy.get(key) ?? { n: 0, x: 0, z: 0, lo: Infinity, hi: 0 }; e.n++; e.x += x; e.z += z; e.lo = Math.min(e.lo, y); e.hi = Math.max(e.hi, y); flatBy.set(key, e); }
             continue;
           }
+          // (a riser: its top is the tread one stands on next, so it is below the feet, never walked through)
+          if (Math.max(col.stepAt(x + 0.08, z), col.stepAt(x - 0.08, z), col.stepAt(x, z + 0.08), col.stepAt(x, z - 0.08)) >= y - 0.01) { risers++; continue; }
           bodySamples++;
           const cl = col.clearance(x, z, 0, HEAD, 1.5);
           bins[cl <= 0.05 ? 0 : cl <= TOL ? 1 : cl <= 0.6 ? 2 : cl <= 1.5 ? 3 : 4]++;
@@ -619,6 +625,26 @@ if (USE_GLB && glb) {
     check(camIn === 0 && camLow === 0, 'the camera never ends a frame inside a building or under the ground', `${camIn} / ${camLow}`);
     check(maxStep <= RUN_SPEED + 1e-6, 'never faster than RUN_SPEED, even when pushed along walls');
 
+    // the steps before the doors: walk up each flight, stand at its top, walk down again (once: on what the browser loads)
+    if (BAKED) {
+      player.setGround((x, z) => col.stepAt(x, z));
+      let top = 0; // the highest it stood on
+      const walk = (code, seconds) => { key('keydown', code); for (let i = 0; i < seconds * 30; i++) { player.update(1 / 30); top = Math.max(top, col.stepAt(player.position.x, player.position.z)); } key('keyup', code); player.update(1 / 60); };
+      let up = 0, down = 0; const stuck = [];
+      for (const f of col.flights) {
+        const x0 = f.x + f.nx * (f.foot + 0.6), z0 = f.z + f.nz * (f.foot + 0.6);
+        if (!col.isFree(x0, z0, PLAYER_RADIUS)) { stuck.push(`${f.x},${f.z} no room at the foot`); continue; }
+        player.teleport(x0, z0, Math.atan2(f.nx, f.nz)); player.update(1 / 60);
+        top = 0; walk('KeyW', (f.foot + 1.2) / WALK_SPEED + 0.6);
+        if (top < f.y - GLB_STEP_RISE - 0.01) { stuck.push(`${f.x},${f.z} at ${top.toFixed(2)} of ${f.y}`); continue; } // (a shallow top step under a door leaves no room for the body)
+        up++;
+        walk('KeyS', (f.foot + 1.2) / WALK_SPEED + 0.6);
+        if (col.stepAt(player.position.x, player.position.z) < 0.01) down++;
+      }
+      player.setGround(null);
+      check(up === col.flights.length && down === up, 'the steps before the doors can be walked up and down', `${up} of ${col.flights.length} flights up, ${down} down${stuck.length ? '; not: ' + stuck.slice(0, 14).join(' | ') : ''}`);
+    }
+
     // the bicycle: E next to a parked bike gets on (walk to its side, swing a leg over), E again gets off
     const { BIKE_SPEED, BIKE_SPRINT } = mod;
     const built = await player.characterReady;
@@ -728,6 +754,7 @@ if (USE_GLB && glb && !BAKED) {
     check(stale.length === 0, 'baked file fingerprint matches the current inputs',
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
     check(JSON.stringify(header.openings) === JSON.stringify(bakeOpenings({ models, footprints, glb })), 'baked openings (recesses, passages) = those the raw glb gives', `${header.openings?.length} openings`);
+    check(JSON.stringify([header.treads, header.flights]) === JSON.stringify([extras.treads, extras.flights]), 'baked treads and flights (steps to climb) = those the raw glb gives', `${header.treads?.length} treads, ${header.flights?.length} flights`);
     // the same segments, in the same order, as the raw glb gives today
     const raw = col.solids.filter((s) => s.kind === 'glb');
     let worst = 0;

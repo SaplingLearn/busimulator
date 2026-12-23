@@ -471,6 +471,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     }
     return false;
   }
+  const stepAt = collision?.stepAt ?? null;
   let stairs = null; // (x, z) -> how high a stair tread stands there (src/street-steps.js), from setStairs()
   /** from: how high the asker stands now; it tells a bridge from the path under it (src/streets/decks.js). */
   function groundY(x, z, from) {
@@ -485,6 +486,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     if (x > 70 && x < 100 && z > -62 && z < -48) { const y = stepY(x, z); if (y > 0) return y; }
     let low = surface ? surface.surfaceY(x, z) : 0;
     if (stairs && low > -0.005) low += stairs(x, z);
+    if (stepAt) low = Math.max(low, stepAt(x, z)); // the stoops of the houses
     return decks ? decks.groundY(x, z, from, low) : low;
   }
 

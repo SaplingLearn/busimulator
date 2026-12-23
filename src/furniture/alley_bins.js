@@ -48,6 +48,9 @@ export const types = { alleybin: { size: 0.45, solid: (it) => { const b = boxOf(
   far(o, v) { const b = boxOf(v); K.box(o, v < 5 ? COLOR[v] : v === 5 ? 'alley_bins_bag' : 'alley_bins_card', b.w * 0.92, b.h * 0.94, b.d * 0.9, { bevel: 0 }); },
 } };
 
+// two rear doors that only the close models draw (the collision world, which this goes by, has no leaves): kept free
+const DOORS = [[48.9, 361.9], [66.9, 355.1]];
+
 export function place(P) {
   const skips = [], groups = [];
   const near = (list, p, r) => list.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < r);
@@ -57,7 +60,7 @@ export function place(P) {
     const put = (v, a, turn = 0) => {
       const b = boxOf(v), back = p.deep - b.d / 2 - (v < 2 ? 0.17 : 0.1); if (back - b.d / 2 < 0.1) return false;
       const x = p.x + p.nx * back + ux * a, z = p.z + p.nz * back + uz * a;
-      if (!P.room(x, z, h + turn, b.w + 0.02, b.d, { apart: 0.04 })) return false;
+      if (!P.room(x, z, h + turn, b.w + 0.02, b.d, { apart: 0.04 }) || DOORS.some(([a, c]) => Math.hypot(x - a, z - c) < b.w / 2 + 1.1)) return false;
       P.addBox('alleybin', x, z, h + turn, v, b.w, b.d); return true;
     };
     if (p.key < 0.35 && !near(skips, p, 38) && put(R('green') < 0.4 ? 1 : 0, 0)) { skips.push(p); if (R('bags') < 0.4) put(5, 1.5); if (R('card') < 0.5) put(6, -1.35, 0.04); continue; }
