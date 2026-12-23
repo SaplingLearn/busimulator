@@ -451,8 +451,11 @@ def _beside(ctx, q, end):
 
 def _to_the_line(ctx):
     """Two houses stand 8 cm apart, and so did the stone courses over their basements: each now goes on to the
-    party line, or to the side of a house that stands further out, or stops where a taller one laps over it."""
+    party line, or to the side of a house that stands further out, or stops where a taller one laps over it.
+    A taller neighbour of another kind does not lap: _joints() draws the last piece up to it (q.last), which
+    rows_roofline would cut off again."""
     for q in _TODO:
+        q.last = []
         runs = q.v.ord.get("water_flat") or []
         for end in (0, 1):
             p = q.w.at(q.L * end, 0)
@@ -467,6 +470,8 @@ def _to_the_line(ctx):
                 by = -.26 if up > .6 else .04 if step < .15 else .08
             else:
                 by = .08
+                if up > .6:
+                    q.last.append((end, *runs[i][2:]))
             if by and G.dist(runs[i][0], runs[i][1]) + by > .03:
                 runs[i] = tuple(q.w.at(q.L * end + (by if end else -by), 0) if j == end else x for j, x in enumerate(runs[i]))
 
@@ -1381,6 +1386,9 @@ def _joints(mesh, ctx, todo):
     short return joins them, or takes the railing back to the wall. The second of the two draws it."""
     ends = ctx.__dict__.setdefault("rows_entrances_ends", [])
     for q in todo:
+        for end, y0, y1, o in q.last:
+            pts = [q.w.at(u, 0) for u in ((q.L - .27, q.L + .02) if end else (-.02, .27))]
+            K.sweep(mesh.close, pts, [(o, 0), (o, .5 * (y1 - y0)), (.45 * o, .78 * (y1 - y0)), (0, y1 - y0 + .035)], G.row_trim_mat(q.v, q.pat), y0, ends=False)
         parts = _pieces(q) if q.ra else []
         for end in (0, 1):
             u = q.L * end
