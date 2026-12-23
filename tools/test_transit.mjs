@@ -228,5 +228,25 @@ console.log('\n6. ground.js');
   }
 }
 
+console.log('\n7. bus stops');
+{
+  const { buildRoadnet } = await import('../src/roadnet.js'), { createSurface } = await import('../src/surface.js');
+  const { applyStreetRecords, RECORDS_PATH } = await import('../src/street-records.js'), { busStopPlaces, BUS_SHELTER } = await import('../src/bus-stops.js');
+  const net = buildRoadnet(readJson('public/data/roadnet.json')), g = applyStreetRecords(ground, readJson(`public/${RECORDS_PATH}`));
+  const col = buildCollision({ models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json'), river: readJson('public/data/river.json') });
+  col.setBounds(ground.bounds);
+  col.addWalls(L.walls, 'transit');
+  const surface = createSurface({ ground: g, layout: L, net, collision: col }), places = busStopPlaces({ net, ground: g, surface, collision: col });
+  const served = net.places.filter((p) => p.kind === 'bus-stop'), lost = served.filter((p) => !places.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 7));
+  check(lost.length === 0, 'a post beside the front door at every stop the buses serve', `${served.length} stops, ${places.length} posts ${lost.map((p) => `${f1(p.x)},${f1(p.z)}`).join(' ')}`);
+  check(places.every((p) => surface.surfaceY(p.x, p.z) > -0.1), 'every post stands on the sidewalk');
+  const shelters = places.filter((p) => p.shelter), tracks = net.bikeways.filter((b) => b.kind === 'track');
+  const bad = shelters.filter(({ shelter: s }) => [-1, 0, 1].some((u) => [-1, 0, 1].some((v) => {
+    const a = (u * BUS_SHELTER.L) / 2, b = (v * BUS_SHELTER.D) / 2, x = s.x + Math.cos(s.h) * a + Math.sin(s.h) * b, z = s.z - Math.sin(s.h) * a + Math.cos(s.h) * b;
+    return surface.surfaceY(x, z) < -0.01 || tracks.some((t) => { for (let i = 0; i < t.pts.length; i += 2) if (Math.hypot(t.pts[i] - x, t.pts[i + 1] - z) < 0.8) return true; return false; });
+  })));
+  check(shelters.length >= 12 && bad.length === 0, 'the shelters stand clear of the road and of the cycle tracks', `${shelters.length} shelters`);
+}
+
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

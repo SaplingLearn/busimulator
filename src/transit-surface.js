@@ -125,7 +125,7 @@ const SURFACE = /* glsl */`
       vec2 c = abs(fract(tq / 0.045) - 0.5); float see = tsee(0.045, tm);
       tc *= 0.86 + 0.3 * tnoise(tp * 2.1); tc *= mix(1.0, 0.72 + 0.42 * (1.0 - smoothstep(0.30, 0.38, max(c.x, c.y))), see);
       float u = abs(fract(tq.x / 0.914) - 0.5) * 0.914; tc *= 1.0 - 0.7 * smoothstep(0.449, 0.454, u) * tsee(0.03, tm);
-      tc = mix(tc, vec3(0.33, 0.30, 0.26), 0.28 * smoothstep(0.45, 0.8, tnoise(tp * 5.0)));
+      tc = mix(tc, vec3(0.33, 0.30, 0.26), 0.14 * smoothstep(0.45, 0.8, tnoise(tp * 5.0)));
     } else if (tk == ${TRACK.grass}) {
       float a = tnoise(tp * 0.9), b = tnoise(tp * 4.3), worn = smoothstep(0.58, 0.82, a * 0.6 + b * 0.4 + 0.10 * (0.5 - tq.y));
       tc *= 0.82 + 0.36 * b;

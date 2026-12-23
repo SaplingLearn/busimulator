@@ -7,7 +7,7 @@ import { RAIL_PAVING_Y } from '../../../src/surface-levels.js';
 export const id = 'track_crossings';
 export const order = 92;
 export const budget = 2600;
-export const materials = { track_crossings_steel: { color: 0x5b4a3e, kind: 'iron', vary: 0.1 }, track_crossings_joint: { color: 0x1c1b1a, kind: 'rubber', vary: 0.05 } };
+export const materials = { track_crossings_steel: { color: 0x4a4541, kind: 'iron', vary: 0.1 }, track_crossings_joint: { color: 0x1c1b1a, kind: 'rubber', vary: 0.05 } };
 const STEEL = 'track_crossings_steel', PANEL = 0.914;
 
 export function claim() {}
@@ -22,7 +22,7 @@ export function build(S, out) {
         for (const [z, ww] of [[0, w], [RAIL + 0.27, 0.4], [-RAIL - 0.27, 0.4]]) {
           if (road && z) continue;
           bar(o, STEEL, [-0.03, 0.002, z], [0.012, 0.002, z], ww, 0.012, { up: [0, 1, 0] });
-          if (!z) o.quad(STEEL, [0.01, 0.0, ww / 2], [0.3, -0.12, ww / 2], [0.3, -0.12, -ww / 2], [0.01, 0.0, -ww / 2]);
+          if (!z) o.quad(STEEL, [0.01, 0.0, ww / 2], [0.17, -0.1, ww / 2], [0.17, -0.1, -ww / 2], [0.01, 0.0, -ww / 2]);
           for (const k of [-1, 1]) bolt(o, 0.011, { mat: STEEL, kind: 'dome', at: [-0.015, 0.008, z + k * ww * 0.36] });
         }
       }), { tone: 0 });

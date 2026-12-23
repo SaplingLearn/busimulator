@@ -3,7 +3,12 @@
 //   const transit = buildTransit(groundData);  // the parsed ground.json (loadGround() returns it)
 //   scene.add(transit.group);
 //   collision.addWalls(transit.walls);          // reservation fence / barrier, platform backs, windscreens
+//   transit.finish({ surface, net, collision }); // once, after createSurface(): the verges beside the tracks, the bus stops
+//                                               // (src/bus-stops.js) and the static batch itself
 //   every frame: transit.update(clockSeconds)
+//
+// Stones, timber, rust, pavers, worn paint and the pickets of the fences are worked out in the shader
+// (src/transit-surface.js); what stands out close up comes from tools/streets/parts (places: tools/streets/line.mjs).
 //
 // Where things go comes from src/transit-data.js (pure); where the trains are comes from
 // src/transit-schedule.js (pure). This file only builds meshes. Flat colours, no textures except
@@ -1517,10 +1522,10 @@ export function buildTransit(groundData) {
    */
   const fenceRun = (f0, f1, lat, style, foot = () => RAIL_DROP, posts = true) => {
     const F = FENCES[style], c = col[FENCE_COLOR[style]], ss = samplesBetween(f0, f1), n = Math.max(1, Math.round((f1 - f0) / F.post)), ph = style === 'chain' ? 0.028 : 0.025;
-    if (posts) for (let k = 0; k <= n; k++) { const s = f0 + ((f1 - f0) * k) / n, y = foot(s); Sd.beam(P(s, lat(s), y - 0.05), P(s, lat(s), y + F.height + 0.05), ph * 2, ph * 2, c); }
+    if (posts) for (let k = 0; k <= n; k++) { const s = f0 + ((f1 - f0) * k) / n, y = foot(s); Sd.beam(P(s, lat(s), y - 0.05), P(s, lat(s), y + F.height + 0.05), ph * 2, ph * 2, c, false); }
     for (const [y, up] of [[F.rails[0], 0.03], [F.rails[1], 0.036]]) {
-      strip(Sd, ss, (s) => [[lat(s) - 0.016, foot(s) + y + up], [lat(s) + 0.016, foot(s) + y + up]], c);
-      for (const e of [-0.016, 0.016]) strip(Sd, ss, (s) => [[lat(s) + e, foot(s) + y], [lat(s) + e, foot(s) + y + up]], c);
+      if (y > 0.5) strip(Sd, ss, (s) => [[lat(s) - 0.016, foot(s) + y + up], [lat(s) + 0.016, foot(s) + y + up]], c);
+      for (const e of y > 0.5 ? [-0.016, 0.016] : [0]) strip(Sd, ss, (s) => [[lat(s) + e, foot(s) + y], [lat(s) + e, foot(s) + y + up]], c);
     }
     const web = madeOf([...c, 1], TRACK.fence + FENCE_KINDS.indexOf(style)), top = style === 'chain' ? F.rails[1] : F.height;
     strip(G, ss, (s) => [[lat(s), foot(s) + F.rails[0] - 0.06, 0], [lat(s), foot(s) + top, top]], web);
