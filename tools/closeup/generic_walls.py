@@ -39,6 +39,23 @@ def tone(kind, rgb):
     return G.plain_material("%s_%02x%02x%02x" % (kind, *rgb), rgb)
 
 
+GREEN_SLATE = (86, 116, 98)                              # the roofs the map calls green: its shade is not surveyed
+
+
+def skirt(m, walls, gaps, profile, mat, y=0.0):
+    """A course round the foot of `walls`, mitred at every angle and closed where it stops at a door. gaps: the
+    stretches (from, to) left out, by the wall's place in the list."""
+    pieces = [w.part(u0, u1) for i, w in enumerate(walls) for u0, u1 in w.spans(gaps.get(i, []))]
+    for line, closed in K.runs(pieces):
+        K.sweep(m, line, profile, mat, y, closed=closed)
+
+
+def behind(m, w, mat, pts, o=0.0):
+    """The back of a board that hangs clear of the wall w: Wall.slab() draws its face and its edges only, and seen
+    along an eave or from inside a porch it would be a hollow outline. pts: the outline; o: how far out its back is."""
+    K.Wall(w.b, w.a).out(-o).shape(m, mat, K._ccw([(w.L - u, y) for u, y in pts]))
+
+
 # ---- where things fit ----------------------------------------------------------------------------
 
 class Room:
@@ -129,7 +146,7 @@ def rain_pipe(m, w, u, top, over=(), hopper=False, mat="kit_steel"):
     y, o = max(base + .16, .95), .0575
     z = max(out + .075, .085)
     K.downspout(m, w, u, top, foot=y + .33, shoe=False, over=over[1:], hopper=hopper, mat=mat, effort=2)
-    K.tube(m, w, [(u, y + .285, o), (u, y + .13, z), (u, y - .03, z)], K.flat_section(.1, .075), mat, skip_back=True, caps=False)
+    K.tube(m, w, [(u, y + .285, o), (u, y + .13, z), (u, y - .03, z)], K.flat_section(.1, .075), mat, caps=False)
     K.lathe(m, w, (u, -.05, z), [(.055, 0), (.055, y - .05), (.078, y - .05), (.078, y + .05), (.045, y + .05)], "kit_iron", sides=8, back=True)
     if y > .4:
         w.box(m, "kit_iron", u - .1, u + .1, y - .22, y - .18, 0, z + .062, "flrtb")
@@ -210,11 +227,7 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
             gaps[id(f)] = got
     if base:
         foot = [(.07, -.2), (.07, .6), (.1, .63), (.1, .68), (0, .76)]
-        for f in faces:
-            hole = gaps.get(id(f))
-            for u0, u1 in f.w.spans([hole] if hole else []):
-                ends = (bool(hole) and u0 > .1, bool(hole) and u1 < f.w.L - .1)
-                K.sweep(far, f.w.part(u0, u1), foot, "blk_granite", ends=ends)
+        skirt(far, [f.w for f in faces], {i: [gaps[id(f)]] for i, f in enumerate(faces) if id(f) in gaps}, foot, "blk_granite")
     roof = K.roofline(v)
     if roof:
         def band(mat, pts):
@@ -619,7 +632,7 @@ class House:
         m = m or self.mesh
         m.face(mat, [(x, h, -y) for x, y, h in pts])
         if under:
-            m.face(under, [(x, h - t, -y) for x, y, h in reversed(pts)])
+            m.face(under, [(x, h - t, -y) for x, y, h in [pts[0], *pts[:0:-1]]])      # cut along the same diagonal as the top, or a twisted slope comes through itself
         for i in open:
             (ax, ay, ah), (bx, by, bh) = pts[i], pts[(i + 1) % len(pts)]
             m.face(edge, [(ax, ah - t, -ay), (bx, bh - t, -by), (bx, bh, -by), (ax, ah, -ay)])
@@ -728,6 +741,11 @@ def gable_boards(m, w, y, rise, over, out, mat="gw_board", drop=.5):
     s = rise / (w.L / 2)
     K.bargeboard(m, w.part(-over, w.L + over), 0, w.L + 2 * over, y - s * over + .01, rise + s * over, depth=.3, thick=.05, out=out + .055, kind="curved",
                  drop=drop, mat=mat, effort=2)
+    # its back, by the outline K.bargeboard() gives it
+    L, c = math.hypot(w.L / 2 + over, rise + s * over), w.L / 2
+    for g in (1, -1):
+        P = lambda t, k: (c - g * (c + over) * (1 - t) + g * k * (rise + s * over) / L, y - s * over + .01 + (rise + s * over) * t - k * (c + over) / L)
+        behind(m, w, mat, [P(0, 0), P(1, 0), (c, y + rise + .01 - .3 * L / (c + over)), P(.4, .3), P(.2, .324), P(.08, .405), P(0, .48)], out + .005)
 
 
 def stack(mesh, c, eu, y0, y1, hu=.7, hv=.4, pots=2, mat="chimney"):
@@ -762,7 +780,7 @@ def wood_window(m, w, r, kind, paint="kit_white", trim="gw_board", effort=2, cap
 
 def lenox(mesh, v, ctx, exclude, rng):
     h = House(mesh, v, ctx, exclude, [-.2, 4.74, 7.7])
-    ws, eave, green = h.walls, h.ys[-1], v.roof_mat or "roof_copper"
+    ws, eave, green = h.walls, h.ys[-1], tone("slate", GREEN_SLATE)
     siding, plaster = tone("clapboard", (196, 186, 166)), "kenmore_stucco"
     F, U = (1.0, 3.3), (5.6, 6.98)                       # sill and head, below and above
     # wall: ((middle, width, kind) below, the same above)
@@ -810,18 +828,18 @@ def lenox(mesh, v, ctx, exclude, rng):
     tip = eave + 4.2
     ridge = lambda x: (*at(x, mid), tip)
     body_s = [(*s0.at(west), eave), (*s0.at(19.9), eave), ridge(east), ridge(west)]
-    h.plate(green, body_s)
+    h.plate(green, body_s, open=(1, 3))
     g0, g1 = 6.35, 14.65                                    # the cross gable on the south wall
     for u0, u1 in ((0.45, g0), (g1, 19.85)):
         a, b = s0.at(u0), s0.at(u1)
         c, d = s0.at(u0, .45), s0.at(u1, .45)
         h.plate(green, [(*c, eave - .45), (*d, eave - .45), (*b, eave), (*a, eave)], open=(0, 1, 3))
-    h.plate(green, [(*at(19.9, 8.1), eave), (*at(8.42, 8.2), eave), ridge(8.42), ridge(east)])
+    h.plate(green, [(*at(19.9, 8.1), eave), (*at(8.42, 8.2), eave), ridge(8.42), ridge(east)], open=(1, 3))
     h.plate(green, [(*at(8.5, 8.2), eave), (*at(-.6, 8.2), eave), ridge(-.6), ridge(8.5)], under=None)
     a, b, c, d = at(19.9, 8.1), at(8.42, 8.2), at(19.9, 8.55), at(8.42, 8.65)
     h.plate(green, [(*c, eave - .45), (*d, eave - .45), (*b, eave), (*a, eave)], open=(0, 1, 3))
     a, b, c, d = at(-.5, 6.72), at(-4.6, 6.74), at(-.5, 7.17), at(-4.6, 7.19)
-    h.plate(green, [(*a, eave), (*b, eave), ridge(-12.2), ridge(-.5)])
+    h.plate(green, [(*a, eave), (*b, eave), ridge(-12.2), ridge(-.5)], open=(1, 3))
     h.plate(green, [(*c, eave - .5), (*d, eave - .5), (*b, eave), (*a, eave)], open=(0, 1, 3))
     for corner in ([(18.2, -.62), (19.9, -.62), (19.9, 1.34), (18.2, 1.34)], [(18.75, 6.9), (19.9, 6.9), (19.9, 8.15), (18.75, 8.15)]):
         mesh.flat("gw_soffit_paint", [[at(*q) for q in corner]], eave - .02, False)      # over the two nooks beside the east wing
@@ -905,14 +923,9 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
     for w in ws:
         if w.L > 2.2:
             K.brackets(m, w, 4.49, board, pitch=2.4 if w.L > 5 else w.L - .7, h=.3, d=.115, width=.13, style="ogee", margin=.35, effort=2)
-    stone = [(.06, 0), (.06, .5), (.0, .5)]
-    table = [(.06, 0), (.085, .0), (.085, .06), (0, .1)]
-    for i, w in enumerate(ws):
-        gaps = [door] if i == 16 else [out] if i == 15 else [(porch[0] - .02, porch[1] + .02)] if i == 17 else []
-        for u0, u1 in w.spans(gaps):
-            line = [w.at(u0), w.at(u1)]
-            K.sweep(far, line, stone[:2], "blk_granite", -.2 + .2, ends=False)
-            K.sweep(m, line, table, "gw_trim_paint", .5, ends=(bool(gaps) and u0 > .1, bool(gaps) and u1 < w.L - .1))
+    gaps = {16: [door], 15: [out], 17: [(porch[0] - .02, porch[1] + .02)]}
+    skirt(far, ws, gaps, [(.06, 0), (.06, .5)], "blk_granite")
+    skirt(m, ws, gaps, [(.06, 0), (.085, .0), (.085, .06), (0, .1)], "gw_trim_paint", .5)
     lenox_door(h, v, ctx, door_u)
     lenox_porch(h, v, ctx, porch)
     w = ws[15]
@@ -954,7 +967,7 @@ def lenox_door(h, v, ctx, u):
     # the hood
     a, e, y, out = u - 1.75, u + 1.75, 3.2, 1.15
     hood = (w.at(a, out), w.at(e, out), w.at(e), w.at(a))
-    h.gable(*hood, y, 1.05, over=(.15, .15), rake=(.12, 0.0), t=.1, mat="roof_copper")
+    h.gable(*hood, y, 1.05, over=(.15, .15), rake=(.12, 0.0), t=.1, mat=tone("slate", GREEN_SLATE))
     f = w.part(a, e).out(out)
     sheet(mesh, "kenmore_stucco", f, y, 999.0, (), peak(3.5, 1.05, y))
     mesh.face("gw_soffit_paint", [w.P(a, y, out), w.P(a, y, 0), w.P(e, y, 0), w.P(e, y, out)])
@@ -985,25 +998,28 @@ def lenox_porch(h, v, ctx, span):
     posts = [a + .09, gate[0], gate[1], e - .09]
     for u in posts:
         w.box(mesh, paint, u - .07, u + .07, Y, 2.72, D - .16, D - .02, "flrk")
-        for y0, y1 in ((Y, Y + .22), (2.56, 2.72)):
-            w.box(m, paint, u - .095, u + .095, y0, y1, D - .185, D + .005, "flrkt")
+        for y0, y1, lid in ((Y, Y + .22, "t"), (2.56, 2.72, "b")):
+            w.box(m, paint, u - .095, u + .095, y0, y1, D - .185, D + .005, "flrk" + lid)
     for u in (a + .09, e - .09):
         w.box(m, paint, u - .07, u + .07, Y, 2.72, 0, .1, "flr")
     w.box(mesh, paint, a, e, 2.72, 2.95, D - .17, D, "flrkb")
     for u in (a + .08, e - .08):
         w.box(mesh, paint, u - .08, u + .08, 2.72, 2.95, 0, D - .17, "lrb")
     roof = [(*w.at(a - .25, D + .35), 2.95), (*w.at(e + .25, D + .35), 2.95), (*w.at(e + .25), 3.95), (*w.at(a - .25), 3.95)]
-    h.plate("roof_copper", roof, t=.12, open=(0, 1, 3))
+    h.plate(tone("slate", GREEN_SLATE), roof, t=.12, open=(0, 1, 3))
     for u, s in ((a, -1), (e, 1)):                              # its two ends, boarded
         q = [(u, 2.95, 0), (u, 2.95, D), (u, 3.0, D), (u, 3.86, 0)]
-        w.face(mesh, paint, q if s < 0 else q[::-1])
+        w.face(mesh, paint, q)                                  # seen from inside the porch as well
+        w.face(mesh, paint, q[::-1])
     K.flashing(m, w.part(a - .25, e + .25), 3.94, .16, "kit_lead")
     for x in range(int((e - a) / .45) + 1):                     # rafter feet
         u = a + .1 + x * (e - a - .2) / int((e - a) / .45)
         w.box(m, paint, u - .03, u + .03, 2.78, 2.9, D, D + .28, "flrb")
     for u, s in ((posts[0], 1), (posts[1], -1), (posts[1], 1), (posts[2], -1), (posts[2], 1), (posts[3], -1)):
         x = lambda t: u + s * (.07 + t)
-        w.slab(m, paint, [(x(0), 2.72), (x(0), 2.3), (x(.05), 2.3), (x(.12), 2.5), (x(.26), 2.64), (x(.42), 2.68), (x(.42), 2.72)], D - .13, D - .05)
+        knee = [(x(0), 2.72), (x(0), 2.3), (x(.05), 2.3), (x(.12), 2.5), (x(.26), 2.64), (x(.42), 2.68), (x(.42), 2.72)]
+        w.slab(m, paint, knee, D - .13, D - .05)
+        behind(m, w, paint, knee, D - .13)
     rail = lambda p: K.railing(m, w, [(u, Y, o) for u, o in p], h=.9, mat=paint, pitch=.12, bar=.028, top="flat", newels=None, low=.1, effort=2)
     rail([(posts[0] + .07, D - .09), (posts[1] - .07, D - .09)])
     rail([(posts[2] + .07, D - .09), (posts[3] - .07, D - .09)])
@@ -1035,10 +1051,11 @@ def rake_boards(m, w, line, out, depth=.24, thick=.05, mat="gw_trim_paint"):
     """Boards along any gable outline `line` ((u, y) from the left foot over the ridge to the right one)."""
     mit = K._mitres(line, False)
     low = [(u + x * depth, y + z * depth) for (u, y), (x, z) in zip(line, mit)]
-    g = w.out(out - thick)
+    g = K.Wall(w.at(0, out - thick), w.at(w.L, out - thick), tops=True)      # its top edge shows along the slope
     for a, b, c, d in zip(line, line[1:], low[1:], low):
         g.slab(m, mat, [a, b, c, d], 0, thick)
-    K.trim(m, g, line[::-1], [(-.06, thick), (-.045, thick + .025), (.015, thick + .025), (.015, thick)], mat, ends=False)
+        behind(m, w, mat, [a, b, c, d], out - thick)
+    K.trim(m, g, line[::-1], [(-.075, thick), (-.06, thick + .025), (0, thick + .025), (0, thick)], mat)
 
 
 # The cottage's stone: grey to brown, no two blocks quite alike, in pale lime mortar. The colours are not surveyed.
@@ -1214,9 +1231,7 @@ def cottage(mesh, v, ctx, exclude, rng):
             for u in (w.L * k / max(1, round(w.L / step)) for k in range(1, round(w.L / step))):
                 if y0 or i != 4 or not porch[0] - .1 < u < porch[1] + .1:
                     w.rect(m, "kit_mortar", u - .003, u + .003, y0, y1, o)
-    for i, w in enumerate(ws):
-        for u0, u1 in w.spans([porch] if i == 4 else []):
-            K.sweep(far, w.part(u0, u1), [(.08, 0), (.08, .42), (0, .52)], "gw_puddingstone", 0.0, ends=(i == 4 and u0 > .1, i == 4 and u1 < w.L - .1))
+    skirt(far, ws, {4: [porch]}, [(.08, 0), (.08, .42), (0, .52)], "gw_puddingstone")
     K.sweep(far, h.ring, [(0, 0), (.05, .03), (.05, .13), (0, .2)], "gw_puddingstone", 3.66, closed=True)
     # eaves: rafter feet and gutters
     for i, u0, u1 in ((5, 0, ws[5].L), (3, 0, ws[3].L), (7, 0, 2.3), (0, 0, 6.14), (2, 0, 6.2)):
@@ -1247,19 +1262,22 @@ def cottage_door(h, v, ctx, u, stone):
     for s in (-1, 1):
         x = u + s * (half - .12)
         w.box(mesh, wood, x - .08, x + .08, Y, top, D - .24, D - .08, "flrk")
-        for y0, y1 in ((Y, Y + .2), (top - .14, top)):
-            w.box(m, wood, x - .11, x + .11, y0, y1, D - .27, D - .05, "flrkt")
+        for y0, y1, lid in ((Y, Y + .2, "t"), (top - .14, top, "b")):
+            w.box(m, wood, x - .11, x + .11, y0, y1, D - .27, D - .05, "flrk" + lid)
         w.box(m, wood, x - .07, x + .07, Y, top, 0, .08, "flr")
         w.box(mesh, wood, x - .07, x + .07, top, top + .2, 0, D - .06, "lrbf")
         z = -s
-        w.slab(m, wood, [(x + z * .08, top - .55), (x + z * .55, top), (x + z * .41, top), (x + z * .08, top - .39)], D - .2, D - .12)
+        knee = [(x + z * .08, top - .55), (x + z * .55, top), (x + z * .41, top), (x + z * .08, top - .39)]
+        w.slab(m, wood, knee, D - .2, D - .12)
+        behind(m, w, wood, knee, D - .2)
     f = w.part(u - half - .05, u + half + .05).out(D - .02)
     w.box(mesh, wood, u - half, u + half, top, top + .2, D - .22, D - .06, "fkb")
     base, rise = top + .2, .95
     hood = (f.at(0), f.at(f.L), w.at(u + half + .05), w.at(u - half - .05))
     h.gable(*hood, base, rise, over=(.25, .25), rake=(.18, 0.0), t=.1, mat="slate", edge=paint, under=wood)
     g = w.part(u - half - .05, u + half + .05).out(D - .08)
-    sheet(mesh, tone("stucco", (208, 198, 176)), g, base, 999.0, (), peak(g.L, rise, base))
+    for x in (g, K.Wall(g.b, g.a)):                             # seen from inside the porch as well
+        sheet(mesh, tone("stucco", (208, 198, 176)), x, base, 999.0, (), peak(g.L, rise, base))
     s = rise / (f.L / 2)
     rake_boards(m, f, [(-.25, base - .25 * s), (f.L / 2, base + rise), (f.L + .25, base - .25 * s)], .23, depth=.16, thick=.04, mat=paint)
     for x in (f.L * .3, f.L * .5, f.L * .7):
@@ -1345,7 +1363,7 @@ def koch(mesh, v, ctx, exclude, rng):
             ws[i].box(m, beam, u - .045, u + .045, z - .24, z, 0, over - .14, "flrb")
         K.sweep(m, ws[i].part(u0, u1).out(over), [(0, 0), (.02, 0), (.02, .035), (0, .05)], "kit_lead", H(y) - .045)      # the drip edge
     for i, y, u0, u1 in ends:                              # courses of slate, each lapping the one below
-        K.slate_rows(m, ws[i].out(over), H(y), H(ridge), abs(ridge - y), course=.19, u0=u0, u1=u1 if i != 2 else 8.0, effort=1)
+        K.slate_rows(m, ws[i].out(over), H(y), H(ridge), abs(ridge - y), course=.19, u0=u0 + .015, u1=u1 - .015 if i != 2 else 8.0, effort=1)
     K.ridge_cap(m, (*at(E, ridge), H(ridge)), (*at(Wt, ridge), H(ridge)), "kit_lead", .16, (1.0, 1.0), effort=2)
     for x, y in ((-5.2, -3.1), (-12.4, -4.6)):             # plumbing vents, and a small metal flue
         K.vent_stack(m, at(x, y), H(y) - .05, .5, effort=2)
@@ -1413,10 +1431,12 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
         w.rect(far, beam, u0 - .3, u1 + .3, top, top + .24, .045)
         w.box(m, "gw_gravel", u0 - .045, u1 + .045, -.05, .08, 0, .05, "flrt")
         if i in rake:                                     # the floor beam between the two storeys of glass
-            w.box(m, beam, 0, w.L, 3.94, 4.18, 0, .08, "ftb")
             w.rect(far, beam, 0, w.L, 3.94, 4.18, .05)
             mid = 6.75 if i != 1 else 5.6
             w.box(m, beam, u0, u1, mid, mid + .1, 0, .06, "fb")
+    for line, closed in K.runs([ws[i] for i in (1, 2, 3, 5)]):
+        K.sweep(m, line, [(0, 0), (.08, 0), (.08, .24), (0, .24)], beam, 3.94, closed=closed)
+    ws[3].rect(far, beam, 0, ws[3].L, 3.94, 4.18, .05)
     for w, r, y0, y1, sl in upper:
         if sl is None:
             K.fixed(m, w, r, "kit_bronze", us=[], ys=[], bar=.045, proud=.04, effort=2 if y0 < 5 else 1)
@@ -1437,10 +1457,7 @@ def koch_wood(h, v, ctx, banks, door_bay, top, glass, upper, rake):
         p, w = ws[i - 1], ws[i]
         if p.eu[0] * w.eu[1] - p.eu[1] * w.eu[0] > .3:
             K.corner_board(m, (p.a, w.a, w.b), .1, 3.0, .1, .03, beam)
-    for i, w in enumerate(ws):
-        gaps = [(banks[i][0] - .05, banks[i][0] + banks[i][1] * BAY + .05)] if i in banks else []
-        for u0, u1 in w.spans(gaps):
-            K.sweep(m, w.part(u0, u1), [(.02, 0), (.035, .02), (.035, .12), (0, .15)], "gw_gravel", 0.0, ends=False)
+    skirt(m, ws, {i: [(u0 - .05, u0 + k * BAY + .05)] for i, (u0, k) in banks.items()}, [(.02, 0), (.035, .02), (.035, .12), (0, .15)], "gw_gravel")
     # the door: one flush leaf in its bay of the bank, the next pane its sidelight
     w, u0 = ws[0], banks[0][0] + door_bay * BAY
     u = u0 + BAY / 2
@@ -1598,6 +1615,7 @@ def shops_rear(h, v, ctx, brick):
     m, far = mesh.close, mesh.detail
     doors = {22: (3.2, 13.4), 23: (4.6,), 26: (3.0,), 27: (5.6,)}
     windows = {22: (1.3, 6.2, 8.6, 11.2, 16.0), 23: (1.6, 7.6), 24: (2.1,), 26: (1.1, 5.2), 27: (1.5, 3.4)}
+    gaps = {}
     for i, us in windows.items():
         for u in us:
             h.window(i, u, 1.05, 1.55, 2.95, "two", 0)
@@ -1609,7 +1627,6 @@ def shops_rear(h, v, ctx, brick):
             K.window(m, w, r, "hung", mat="kit_white", head_kind="flat", sill_h=.09, head_h=.22, head_d=.03, effort=2, far=far)
             if (i + int(r.u0)) % 2:
                 K.window_bars(m, w, r.opening)
-        K.sweep(m, w, [(.05, -.2), (.05, .28), (0, .33)], "blk_granite", 0.0, ends=False)
         room = Room(w, h.open[i])
         for n, u in enumerate(doors.get(i, ())):
             q = K.door(m, w, u, .1, width=.95, style="flush" if n else "vision", mat=K.pick(key, f"rear{i}{n}", "kit_grey", "kit_green", "kit_bronze", "kit_door_red"), frame_mat="kit_grey",
@@ -1619,8 +1636,10 @@ def shops_rear(h, v, ctx, brick):
             K.wall_pack(m, w, u, q.y1 + .5)
             K.glow(ctx, w, K.Rect(u - .1, u + .1, q.y1 + .4, q.y1 + .5), o=.14, mat="lit_cool", on=17.0, off=30.8)
             room.block(q.u0 - .2, q.u1 + .2, 0, 3.1)
+            gaps.setdefault(i - 22, []).append((q.u0 - .01, q.u1 + .01))
         items = {22: ("pipe", "pipe2", "meter", "gas", "hood", "louvre", "conduit", "camera"), 23: ("pipe", "meter", "tap", "louvre"), 24: ("gas",), 26: ("pipe", "hood", "meter"), 27: ("gas", "louvre", "conduit", "pipe")}
         services(m, ctx, key, room, items.get(i, ()), str(i), 3.5, over=[(-.2, .33, .05)])
+    skirt(m, [w for i, w in enumerate(ws) if i > 21 and not v.edges[0][i][2]], gaps, [(.05, -.2), (.05, .28), (0, .33)], "blk_granite")
 
 
 # ---- the wooden boathouse on the river --------------------------------------------------------------
@@ -1649,6 +1668,7 @@ def boards(m, s, u0, u1, y0, y1, o=.004):
 
 def boathouse(mesh, b, ctx, vols, top):
     m, far, v = mesh.close, mesh.detail, vols[0]
+    K.take(mesh, ctx, lambda mat, pts: mat == "roof_copper", "main", lambda to, mat, pts, uvs: to.face(tone("slate", GREEN_SLATE), pts))
     faces = K.street_faces(K.painted(mesh, ctx), ctx, b)
     front, u = facing(faces, v.door_at[0])
     K.clear_windows(mesh, ctx, faces)
@@ -1694,11 +1714,10 @@ def boathouse(mesh, b, ctx, vols, top):
         p = ring[i - 1]
         if math.dist(p.b, x.a) < .1:
             K.corner_board(m, (p.a, x.a, x.b), .02, eave - .36, .12, .03, paint)
+    skirt(m, ring, {ring.index(w): [(q.u0 - .11, q.u1 + .11)]}, [(.03, 0), (.03, .2), (.055, .22), (.055, .25), (0, .27)], paint)
+    for line, closed in K.runs(ring):                          # K.gutter(kind="half") as one ring, mitred at the hips
+        K.sweep(m, line, K._arc(.06, 0, .06, .06, -180, 0, 6) + [(.128, 0), (.12, .012)], paint, eave - .02, .25, closed=closed)
     for x in ring:
-        for u0, u1 in x.spans([(q.u0 - .11, q.u1 + .11)] if x is w else []):
-            K.sweep(m, x.part(u0, u1), [(.03, 0), (.03, .2), (.055, .22), (.055, .25), (0, .27)], paint, 0.0, ends=False)
-        g = x.part(-.25, x.L + .25)
-        K.gutter(m, g, eave - .02, paint, .12, out=.25, kind="half")
         n = max(1, round(x.L / 1.2))
         for k in range(n + 1):                                # rafter ends below the soffit
             z = .3 + (x.L - .6) * k / n
