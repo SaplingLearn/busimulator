@@ -170,7 +170,7 @@ def _hall(mesh, ctx, back, c, half, spr, rise, n):
     """What closes a doorway behind its leaves and its head: one sheet of glass with an entrance hall
     behind it, and the light of that hall. The light is a little wider than the opening, behind the
     stone: the game keeps panes of 2.2 m and more at a building's foot lit all evening."""
-    _pane(mesh, back, _pointed(c, half, FOOT, spr, rise, n), G.B_CONCRETE_GROUND, (61, 108), (14, 63.4))
+    _pane(mesh, back, _pointed(c, half, FOOT, spr, rise, n), G.B_CONCRETE_GROUND, (66, 109), (14, 63.4))         # right of the mullion painted at 62 to 65
     K.glow(ctx, back, K.Rect(c - 1.15, c + 1.15, FOOT + .02, spr + rise), o=.006, mat="lit_soft", on=15.5, off=29.0)
 
 
@@ -646,7 +646,7 @@ def _low_window(mesh, ctx, v, rng, f, r, depth):
     if not depth:
         K.trim(m, f, K.around(r), SURROUND_1, LIME, ends=False)
     K.sill(m, f, K.opening(r.u0, r.u1, r.y0, r.y1, .02), TRIM, h=.12, d=.09, ears=.12, effort=1)
-    K.frame(m, back, BRONZE, r, r.grow(-.06), .07, .01, returns="i")
+    K.frame(m, back, BRONZE, r, r.grow(-.06), .07, returns="i" if depth else "io")      # flush: its outer edge shows
     for t in MULLIONS[1:3]:
         x = r.u0 + r.w * t
         back.rect(far, BRONZE, x - .03, x + .03, r.y0, r.y1, .05)
