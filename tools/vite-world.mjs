@@ -1,15 +1,17 @@
-// Vite plugin: world/<key>/*, baked by tools/bake_world.mjs, for the dev server and the build.
+// Vite plugin: world/<key>/*, baked by tools/bake_world.mjs, for the dev server and the build; and before a
+// build the street's close tier, when it does not fit the sources (tools/record-inputs.mjs).
 //
 // The key is a hash of everything the bake depends on: every file of public/ it read or missed, and
 // every module it ran (it is noted while it runs, in inputs.json: there is no list to keep). The result
 // is kept in node_modules/.cache/world/<key>. Before it is used all of that is hashed again: if a
 // single byte differs the bake runs anew, so a stale one can never be built or served. The key is
 // also part of the address, so a browser's cache cannot bring an old one back either.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stillFits } from './record-inputs.mjs';
 import { hashOf } from './world-shims.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,12 +78,21 @@ export function baked() {
   }));
 }
 
+/** The street's close tier (npm run streets) is not committed: baked here when it is missing or stale. */
+function bakeStreets() {
+  const bin = path.join(ROOT, 'public/models/streets-close.bin');
+  if (!fs.existsSync(path.join(ROOT, 'tools/bake_streets.mjs')) || stillFits(bin)) return;
+  console.log('[world] public/models/streets-close.bin is missing or stale: baking it');
+  execFileSync(process.execPath, ['--import', path.join(ROOT, 'tools/record-inputs.mjs'), path.join(ROOT, 'tools/bake_streets.mjs')], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+}
+
 export default function world() {
   let dir = null;
   return {
     name: 'world',
     async config(_, { command }) {
       if (command !== 'build') return undefined;
+      bakeStreets();
       dir = await baked();
       return { define: { __WORLD_KEY__: JSON.stringify(path.basename(dir)) } };
     },

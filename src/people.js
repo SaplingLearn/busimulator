@@ -24,6 +24,7 @@
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
+import { breathe } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
 import { createCyclists, createBicycleCrowd, createBikeRacks, people_bikeOptions } from './bicycle.js';
@@ -53,6 +54,7 @@ export async function createPeople(ctx) {
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
   const places = buildPlaces({ surface: ctx.surface, net, collision, layout, ground: ctx.ground?.data ?? null });
+  await breathe();
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
   const N = sim.N, NB = sim.NB, bikeY = new Float32Array(NB).fill(9);
 
@@ -82,6 +84,7 @@ export async function createPeople(ctx) {
   const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
+  await breathe();
   const cyclists = createCyclists({ capacity: NB, lodDistance: BIKE_LOD, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
   let lampsOn = false;
@@ -103,6 +106,7 @@ export async function createPeople(ctx) {
   // player gets off (src/player.js)
   ctx.player?.setBikes?.({ crowd: parked, list: parkedList });
 
+  await breathe();
   const racks = createBikeRacks({ capacity: Math.max(1, places.racks.length) });
   racks.object.castShadow = shadowsOn; racks.object.receiveShadow = true;
   racks.object.frustumCulled = false;

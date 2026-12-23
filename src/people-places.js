@@ -29,6 +29,8 @@
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
+import { baked } from './baked.js';
+
 export const SEAT_HEIGHT = 0.45;
 export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5 };
 /** Seat above the feet in the 'sitStep' pose: two risers (src/character.js SIT_STEP_DROP). */
@@ -112,6 +114,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   // distance from the edge of the nearest car lane: lane segments bucketed in 8 m cells (each
   // segment in every cell its box plus ROAD_CAP touches), exact distance on query
   const ROAD_CAP = 3, RC = 8, rcw = Math.ceil((B.maxX - B.minX) / RC) + 1, rch = Math.ceil((B.maxZ - B.minZ) / RC) + 1;
+  const { segF, segW, rcStart, rcItems } = baked('people-lanes', () => { // at build time: src/baked.js
   const segA = [], segHW = [];
   const buckets = new Map();
   for (const l of net.lanes) {
@@ -142,7 +145,8 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   for (let i = 0; i < rcw * rch; i++) rcStart[i + 1] += rcStart[i];
   const rcItems = new Int32Array(rcStart[rcw * rch]);
   for (const [c, a] of buckets) rcItems.set(a, rcStart[c]);
-  const segF = Float32Array.from(segA), segW = Float32Array.from(segHW);
+  return { segF: Float32Array.from(segA), segW: Float32Array.from(segHW), rcStart, rcItems };
+  });
   // a vehicle on the motorway in its cutting (nothing to people on the street above) against
   // one on a street lane, bridge decks included (Commonwealth Ave crosses the motorway on one):
   // filled lazily on a 2 m grid from the nearest lane
@@ -204,6 +208,7 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   const mainHeading = (x, z) => { const r = net.nearestLane(x, z, nl, (l) => l.main && l.kind === 'lane'); if (!r) return 0; const o = { x: 0, z: 0, heading: 0 }; net.sampleLane(r.lane, r.s, o); return o.heading; };
 
   // ---- hotspots --------------------------------------------------------------------------------
+  const { hotspots, riverNode } = baked('people-hotspots', () => {
   const hotspots = [];
   const nodesWithin = (x, z, r) => { const a = []; for (let n = 0; n < nN; n++) if (deg(n) && (nX[n] - x) ** 2 + (nZ[n] - z) ** 2 <= r * r) a.push(n); return Int32Array.from(a); };
   const spawn = collision.spawn;
@@ -302,6 +307,8 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     }
   }
   for (const d of DORMS) hotspots.push({ kind: 'dorm', name: d.name, x: d.x, z: d.z, r: d.r, day: 0.8, night: 3, nodes: nodesWithin(d.x, d.z, d.r) });
+  return { hotspots, riverNode };
+  });
 
   const onCrossing = new Uint8Array(nN), railEnd = new Uint8Array(nN);
   for (const e of W.edges) if (e.kind === 'crossing') { onCrossing[e.a] = 1; onCrossing[e.b] = 1; if (net.crossings[e.crossing]?.rail) { railEnd[e.a] = 1; railEnd[e.b] = 1; } }

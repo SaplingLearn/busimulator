@@ -187,27 +187,21 @@ mark('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
 
-const inScene = new Set();
-const joined = () => { for (const o of scene.children) inScene.add(o); };
-joined();
 /**
- * What a late system has put into the scene is taken out again until its shaders are compiled (off
- * the main thread where the browser can), then it joins, and from the next frame on it is updated.
+ * What a late system puts into the scene waits outside it until the system is whole and its shaders are
+ * compiled (off the main thread where the browser can); then it joins, and is updated from the next frame on.
  */
+const waiting = [];
 async function join(name, system = null) {
-  const fresh = scene.children.filter((o) => !inScene.has(o));
-  for (const o of fresh) {
+  for (const o of waiting.splice(0)) {
     keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
-    if (whole) continue;
-    scene.remove(o);
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(target); // the program depends on where it draws
     const ready = renderer.compileAsync(o, camera, scene);
     renderer.setRenderTarget(was);
     await ready;
-    scene.add(o);
+    THREE.Scene.prototype.add.call(scene, o);
   }
-  joined();
   if (system) systems[name] = system;
   mark(name);
   await pause();
@@ -216,11 +210,13 @@ async function join(name, system = null) {
 /** The second part of the start: see above. */
 async function theRest() {
   for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
-  if (!whole) setBreath(nextFrame);
+  if (!whole) { setBreath(nextFrame); scene.add = (...objects) => { waiting.push(...objects); return scene; }; }
   await readBaked('later');
   mark('later-files');
   for await (const [name, system] of startRest(ctx)) { await join(name, system); applyQuality(); }
+  await join('street-solids');
   setBreath(null);
+  delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
   cooledDown();
   loading = false;

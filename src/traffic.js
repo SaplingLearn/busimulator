@@ -22,7 +22,7 @@
 // batch) + 1 headlight pools + 3 signal hardware. Parked cars use the same meshes.
 import * as THREE from 'three';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, prepareLanes } from './traffic-sim.js';
-import { baked } from './baked.js';
+import { baked, breathe } from './baked.js';
 import { buildVehicleGeometry, buildArticRearGeometry, createVehicleMaterial, createPoolMesh, createVehicleBatch, vehicleVariantBits, NEAR_ARTIC_FRONT, BATCH_FAR_FROM, BATCH_FAR0 } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { KIND } from './obstacles.js';
@@ -61,6 +61,7 @@ export async function createTraffic(ctx) {
   const tunables = bs > 0 ? { ...TRAFFIC, busSpacing: { main: bs, shuttle: bs } } : TRAFFIC;
   const sim = createTrafficSim({ net, signals, seed, tunables, prepared: await baked('traffic-lanes', () => prepareLanes(net)) });
 
+  await breathe();
   // ---- meshes -------------------------------------------------------------------------------------
   const group = new THREE.Group();
   group.name = 'traffic';
@@ -89,8 +90,10 @@ export async function createTraffic(ctx) {
   const vbatch = createVehicleBatch(mat.userData.uniforms, DRAW.batchCap);
   group.add(vbatch.mesh);
   enableShadows(group, { cast: true, receive: true });
+  await breathe();
   const pools = createPoolMesh(320);
   group.add(pools.mesh);
+  await breathe();
   const hardware = createSignalHardware(ctx);
   enableShadows(hardware.group, { cast: true, receive: true });
   group.add(hardware.group);
@@ -108,6 +111,7 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
+  await breathe();
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   function buildParked() {

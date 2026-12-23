@@ -12,7 +12,7 @@
     "ground:patch": "node tools/patch_ground.mjs",
     "records": "node tools/fetch_street_records.mjs",
     "roadnet": "node tools/bake_roadnet.mjs",
-    "streets": "node tools/bake_streets.mjs",
+    "streets": "node --import ./tools/record-inputs.mjs tools/bake_streets.mjs",
     "streets:check": "node tools/check_streets.mjs",
     "streets:look": "node tools/look_street.mjs",
     "collision": "node tools/bake_collision.mjs",
