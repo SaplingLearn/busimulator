@@ -27,7 +27,7 @@ whose +z points away from the street, `P.headingOf(nx, nz)`, `P.settle(x, z, r)`
 them all, never move one more than you must, never invent one where a record says otherwise. Nothing stands in a road, cycle track,
 crossing, door, trunk, wall or walking line.
 
-At night furniture is lit by the lamp posts near it (`src/lamp-light.js`), nothing to do for that.
+At night furniture is lit by the lamp posts near it (`src/look.js`), nothing to do for that.
 
 Test of places: `node tools/test_street_records.mjs` (20 s). Do they look right from a step back? `node tools/look_street.mjs <name> --wide --at x,z`.
 `--game` shows it in the real game (25 s; a file of its own, so several helpers can run it at once).

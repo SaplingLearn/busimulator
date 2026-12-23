@@ -99,7 +99,7 @@ async function build(wantDrawn) {
   const people = await peopleMod.createPeople(ctx);      // gives the player its ground height
   const trees = treesMod.createTreesLandscape(ctx);
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
-  const streets = await (await src('streets.js')).createStreets(ctx, { lamps: cityLights.lamps }); // what the parts call solid; null until `npm run streets`
+  const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`
   if (streets?.stairs) people.places.setStairs(streets.stairs);
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });

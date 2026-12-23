@@ -10,7 +10,7 @@ export const order = 70;
 export const budget = 800;
 
 const COLORS = { orange: 0xcf9f4a, blue: 0x6f93b0, yellow: 0xcdb95a, red: 0xba7a6c, green: 0x7a9f7c, pink: 0xcb8f9f };
-const ROAD = 0x9aa0ad, WALK = 0xdcd6ca;           // what the thin edge of the spray lets through (the model's ground)
+const ROAD = 0x838489, WALK = 0xcac5ba;           // what the thin edge of the spray lets through (the model's ground)
 const mix = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s), 0);
 export const materials = {};
 for (const [name, c] of Object.entries(COLORS)) {

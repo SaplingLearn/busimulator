@@ -1,8 +1,11 @@
 // The sky dome: one back-facing sphere around the camera, drawn first, coloured by a shader.
 // Zenith/horizon gradient, twilight glow on the sun's side of the horizon, a sun disc with a
-// soft halo, a lit moon disc (its phase comes from the real sun direction), and procedural stars
-// that turn slowly around the celestial pole. daynight.js owns it and feeds the uniforms.
+// soft halo, a lit moon disc (its phase comes from the real sun direction), procedural stars
+// that turn slowly around the celestial pole, and clouds: heaps of a fair day and thin ice above them, read
+// from the blotches of src/look-grain.js a few times a pixel, so they need no baking and follow the light.
+// daynight.js owns it and feeds the uniforms.
 import * as THREE from 'three';
+import { lookUniforms } from './look.js';
 
 const LATITUDE = 42.35 * Math.PI / 180;
 const POLE = new THREE.Vector3(0, Math.sin(LATITUDE), -Math.cos(LATITUDE)); // north is -z
@@ -31,6 +34,9 @@ uniform float sunVis;
 uniform float moonVis;
 uniform float starI;
 uniform mat3 starRot;
+uniform sampler2D lookMarks;
+uniform vec4 lookState;
+uniform vec2 drift;
 varying vec3 vDir;
 
 const float SUN_R = 0.018;   // rad, stylised: about twice the real sun
@@ -53,6 +59,13 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
+/** How much cloud stands over q (km / 1.5 on the cloud floor); fine: with its small lobes. */
+float heap(vec2 q, bool fine) {
+  float big = texture2D(lookMarks, q * 0.031 + 0.11).b, lobes = texture2D(lookMarks, q.yx * 0.083 + 0.37).b;
+  float n = 0.6 * big + 0.4 * lobes;
+  if (fine) n += 0.2 * (texture2D(lookMarks, q * 0.29).b - 0.5) + 0.09 * (texture2D(lookMarks, q.yx * 0.83 + 0.2).b - 0.5);
+  return n;
+}
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
@@ -72,7 +85,7 @@ void main() {
   float wide = exp(-ah * 2.2);
   float glow = twilight * (pow(az, 4.0) * band * 0.95 + pow(az, 3.0) * wide * 0.3 * (1.0 - glowLow));
   col = mix(col, glowColor, clamp(glow, 0.0, 0.92));
-  float anti = twilight * pow(1.0 - az, 2.0) * exp(-abs(h - 0.06) * 9.0) * 0.35;
+  float anti = twilight * pow(1.0 - az, 2.0) * exp(-abs(h - 0.06) * 9.0) * 0.2;
   col = mix(col, antiColor, clamp(anti, 0.0, 1.0));
 
   // ---- sun ------------------------------------------------------------------------------------
@@ -83,6 +96,26 @@ void main() {
   col += sunColor * halo * sunVis * mix(0.6, 1.0, sunHorizon);
   float disc = (cs > 0.0 ? 1.0 : 0.0) * (1.0 - smoothstep(SUN_R - px, SUN_R + px, sAng));
   col = mix(col, sunColor * 6.0, disc * sunVis * sunHorizon);
+
+  // ---- clouds ----------------------------------------------------------------------------------
+  if (h > 0.02) {
+    vec2 q = d.xz / (h + 0.09) + drift, to = sxz * 0.22;
+    bool fine = lookState.y > 0.5;
+    float day = sunVis * (1.0 - 0.75 * twilight), dim = dot(horizon, vec3(0.3333)), low = smoothstep(0.02, 0.14, h);
+    // high ice: thin strands
+    float ice = texture2D(lookMarks, q * vec2(0.07, 0.045)).a * texture2D(lookMarks, q.yx * 0.021 + 0.6).b * 2.0;
+    vec3 iceC = mix(horizon * 1.05, vec3(1.0), 0.45 * day) + glowColor * twilight * pow(az, 3.0) * 0.16 * (1.0 - glowLow);
+    col = mix(col, iceC, smoothstep(0.42, 0.85, ice) * 0.34 * low);
+    // heaps: white where they face the sun, grey below and where they are deep
+    float n = heap(q, fine), body = smoothstep(0.55, 0.64, n);
+    if (body > 0.0) {
+      float toSun = heap(q + to, false), lit = clamp(0.62 + 5.0 * (heap(q, false) - toSun), 0.0, 1.0), deep = smoothstep(0.58, 0.74, n);
+      vec3 shade = mix(horizon, zenith, 0.35) * (0.92 - 0.2 * deep);
+      vec3 sunny = mix(shade * 1.15, mix(vec3(dim), sunColor, 0.5) * 1.12, day);
+      sunny += (glowColor * 0.5 + dim * 0.2) * twilight * pow(az, 4.0) * (1.0 - glowLow) * (1.0 - deep) * 0.4;  // only the rims toward the sun glow
+      col = mix(col, mix(shade, sunny, lit * (1.0 - 0.45 * deep)), body * 0.93 * low);
+    }
+  }
 
   // ---- stars ----------------------------------------------------------------------------------
   if (starI > 0.001 && h > -0.02) {
@@ -142,6 +175,8 @@ export function createSky() {
     sunDir: { value: V() }, moonDir: { value: V() }, moonRight: { value: V() }, moonUp: { value: V() },
     twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 },
     starRot: { value: new THREE.Matrix3() },
+    lookMarks: lookUniforms.lookMarks, lookState: lookUniforms.lookState,
+    drift: { value: new THREE.Vector2() }, // the wind: clouds come from the west
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,
@@ -161,6 +196,7 @@ export function createSky() {
   function update(camera, hours) {
     mesh.position.copy(camera.position);
     mesh.updateMatrix();
+    uniforms.drift.value.set(-hours * 0.9, hours * 0.25);
     // stars: the sky turns 15 degrees an hour about the pole; undo that to get fixed star coords
     q.setFromAxisAngle(POLE, hours * 15 * Math.PI / 180);
     uniforms.starRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q));

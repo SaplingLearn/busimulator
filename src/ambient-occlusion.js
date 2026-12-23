@@ -22,6 +22,7 @@
 // the last pass makes 2 more than the plain upscale per canvas pixel, and 4 on top at the edges of
 // things.
 import * as THREE from 'three';
+import { TONE_GLSL, toneUniforms } from './look.js';
 
 // ---- Tunables --------------------------------------------------------------------------------
 const SAMPLES = 9;
@@ -160,6 +161,7 @@ void main() {
 }`;
 
 const APPLY = /* glsl */`
+${TONE_GLSL}
 ${DEPTH}
 uniform sampler2D tScene;
 uniform sampler2D tAO;
@@ -195,7 +197,11 @@ void main() {
   #else
     if (ambient > 0.004) dark = shade() * ${f(STRENGTH)} * ambient;
   #endif
-  gl_FragColor = vec4(c.rgb * (1.0 - dark), 1.0);
+  #ifdef SHOW_ONLY
+    gl_FragColor = vec4(c.rgb * (1.0 - dark), 1.0);
+  #else
+    gl_FragColor = vec4(lookTone(c.rgb * (1.0 - dark)), 1.0);
+  #endif
   #include <colorspace_fragment>
   // half a step of 8-bit noise, so that the soft edge of the shade does not band on flat colours
   if (dark > 0.0) gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
@@ -240,7 +246,7 @@ export function createAmbientOcclusion(renderer, params) {
   const occlusion = pass(OCCLUSION, { tDepth, uDepth, uSize, uFade, uRay: { value: new THREE.Vector2() }, uScale: { value: 1 } });
   const across = pass(BLUR, { tAO: { value: null }, uStep: { value: new THREE.Vector2(1, 0) } });
   const down = pass(BLUR, { tAO: { value: null }, uStep: { value: new THREE.Vector2(0, 1) } });
-  const apply = pass(APPLY, { tDepth, uDepth, uSize, tScene: { value: null }, tAO: { value: null }, uHalf: { value: new THREE.Vector2() }, uFar: { value: FADE_FAR } }, only ? { SHOW_ONLY: only } : {});
+  const apply = pass(APPLY, { tDepth, uDepth, uSize, tScene: { value: null }, tAO: { value: null }, uHalf: { value: new THREE.Vector2() }, uFar: { value: FADE_FAR }, ...toneUniforms }, only ? { SHOW_ONLY: only } : {});
 
   let source = null, a = null, b = null, ran = false;
   const half = (w, h) => new THREE.WebGLRenderTarget(w, h, {
@@ -256,7 +262,7 @@ export function createAmbientOcclusion(renderer, params) {
   return {
     enabled: true, // for comparing pictures: false leaves the passes out without a new target
     wanted: (preset) => forced ?? preset.ao === true,
-    depthTexture: (w, h) => new THREE.DepthTexture(w, h, THREE.UnsignedIntType), // 24 bits, as without
+    depthTexture: (w, h) => new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat), // 24 bits, as without, and the ground's stencil
     attach(target) {
       a?.dispose(); b?.dispose();
       a = b = null; source = target; ran = false;

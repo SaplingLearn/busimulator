@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
+import { lookUniforms, setLookQuality, toneBlit } from './look.js';
+import { growLook } from './look-grain.js';
+import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { bindGlassSky } from './building-glass.js';
 import { fetchGround, buildGround } from './ground.js';
 import { createSurface } from './surface.js';
@@ -118,6 +121,7 @@ let target = null;
 const blitScene = new THREE.Scene();
 const blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false, fog: false });
+toneBlit(blitMaterial);
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 
@@ -134,6 +138,8 @@ function resize() {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
     samples: quality.preset.samples,
     depthBuffer: true,
+    stencilBuffer: true,       // each ground pixel is shaded once (src/street-surface.js)
+    resolveStencilBuffer: false,
     depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
     resolveDepthBuffer: shaded,
     minFilter: THREE.LinearFilter,
@@ -157,7 +163,7 @@ collision.addWalls(transit.walls, 'transit');
 // what is road, what is sidewalk, and the kerbs between them: everybody's ground height
 const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
 transit.finish({ surface, net: roadnet, collision }); // the verges to the road's kerb, the bus stops
-const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
+const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface, net: roadnet });
 scene.add(ground.group, buildings.group, props.group, transit.group);
 const riverBridges = createRiverBridges({ scene, data: base.data, river: base.river, collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }); // raised ways, water, parkway (src/streets/)
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
@@ -204,13 +210,23 @@ const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: p
 riverBridges.attach(ctx);
 const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
 if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
-const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
+const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
 if (streets?.stairs) people.places.setStairs(streets.stairs);
 streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
 const birds = createBirds(ctx, { places: people.places });
 const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture, parkedBikes, birds, ...(planting ? { planting } : {}) };
+
+const lookT0 = performance.now();
+{
+  const grown = growLook(renderer); // the surfaces of the street, made here: no files
+  for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
+  bakeFields({ bounds: base.data.bounds, surface, footprints: cityLights.footprints });
+  bakeLamps(base.data.bounds, cityLights.lights);
+  bakeDecks(base.data.bounds, ctx.decks);
+}
+const lookMs = performance.now() - lookT0; // what all this adds to the start
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -223,6 +239,7 @@ function applyQuality() {
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
   forest.setQuality(quality.name);
+  setLookQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
@@ -373,4 +390,4 @@ document.getElementById('loading').hidden = true;
 requestAnimationFrame(tick);
 
 // For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+window.__sim = { lookMs, THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };

@@ -7,10 +7,10 @@
 // Everything is static, built once, flat, in vertex colours: one FlatBuilder (src/ground.js) per
 // level and distance class, clipped to the ground's grid cells exactly like the painted ground
 // (chunkFlat), in one ChunkedBatch (one draw call) per level: the sidewalk's (y = 0, renderOrder
-// -9.5, before the openings) and the road's (y = ROAD_Y, -8.85, seen only through them: paint that runs
+// -10.6) and the road's (y = ROAD_Y, -10.8, seen only through the openings: paint that runs
 // over a kerb ends there by itself; the list at the top of src/ground.js). Like the ground they do not write
-// depth: painted in triangle order inside a cell, so they can never z-fight with the ground or with
-// themselves. The warning panels at the ramps are in src/street-kerbs.js. The classes, bottom to top, each with its own distance band
+// depth: they are drawn top first inside a cell and before the ground, each pixel once (the stencil,
+// src/street-surface.js), so they can never z-fight with the ground or with themselves. The warning panels at the ramps are in src/street-kerbs.js. The classes, bottom to top, each with its own distance band
 // (MARKINGS_LOD; markings are small and stop well before the buildings do):
 //   paving   plaza fields and banding, the Marsh Plaza seal disc, brick bands, cycle track
 //            surfaces, the buffer strip, brick crossing surfaces
@@ -43,6 +43,7 @@
 
 import * as THREE from 'three';
 import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { KIND, groundMaterial } from './street-surface.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
 import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
@@ -59,13 +60,13 @@ export const MARKING_COLORS = {
   green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
   seaGreen: 0x3f7d6c,       // the older bluish one
   blue: 0x2b62b8,           // accessible bays
-  ghost: 0xa7acb6,          // what is left of old paint
-  blackout: 0x868c98,       // old paint covered up
+  ghost: 0x929398,          // what is left of old paint
+  blackout: 0x717277,       // old paint covered up
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
   trackBrick: 0xa04c37,     // the red brick track at the student union block
-  buffer: 0xc8c3b9,         // the raised buffer strip west of the bridge
+  buffer: 0x9a4a3c,         // the raised buffer strip west of the bridge: red herringbone pavers (surfaces.md 1c)
   charcoal: 0x3a3a3d,       // bike symbols on brick
   brickBand: 0x9d4f3b,      // sidewalk brick band
   treePit: 0x594a3d,
@@ -147,7 +148,7 @@ export async function createMarkings(ctx) {
   const P = level(0), L = level(0), S = level(0), Pr = level(ROAD_Y), Lr = level(ROAD_Y), Sr = level(ROAD_Y);
   const surface = ctx.surface;
   const col = {};
-  for (const [k, v] of Object.entries(MARKING_COLORS)) col[k] = P.color(v);
+  for (const [k, v] of Object.entries(MARKING_COLORS)) col[k] = Object.assign(P.color(v), { kind: KIND[k] });
   const counts = { laneLines: 0, stopLines: 0, crossings: 0, brickCrossings: 0, bikeLanes: 0, tracks: 0, bikeSymbols: 0 };
 
   const chain = (x, z) => (layout ? layout.project(x, z).s : -1);
@@ -188,8 +189,8 @@ export async function createMarkings(ctx) {
   // ---- 2. lane lines and stop lines ----------------------------------------------------------
   // no two pieces of paint are the same age: from fresh to four years old, by place
   // (green: one tone for a whole lane, its pieces join)
-  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return [c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a]; };
-  const grey = L.color(0x9aa0ad);
+  const worn = (c, x, z, step = 0) => { if (step) { x = Math.round(x / step) * step; z = Math.round(z / step) * step; } const h = Math.sin(x * 0.731 + z * 1.377) * 9631.7, a = 0.26 * (h - Math.floor(h)), g = grey; return Object.assign([c[0] + (g[0] - c[0]) * a, c[1] + (g[1] - c[1]) * a, c[2] + (g[2] - c[2]) * a], { kind: c.kind }); };
+  const grey = L.color(PALETTE.road);
   // (worked out in the bake: src/road-paint.js)
   // (what lies on a raised deck is drawn by src/streets/bridges.js, at its height)
   const low = ctx.decks?.paintLow ?? { ...net.paint, ...net.marks };
@@ -352,20 +353,17 @@ export async function createMarkings(ctx) {
   }
 
   // ---- build: clip to the ground's cells, one batch -------------------------------------------
-  const parts = [], roadParts = [];
-  for (const [B, kind, far] of [[P, 'mk-paving', MARKINGS_LOD.paving], [L, 'mk-line', MARKINGS_LOD.line], [S, 'mk-symbol', MARKINGS_LOD.symbol],
-    [Pr, 'mk-paving', MARKINGS_LOD.paving], [Lr, 'mk-line', MARKINGS_LOD.line], [Sr, 'mk-symbol', MARKINGS_LOD.symbol]]) {
+  const parts = [], roadParts = []; // the top first: symbols, then lines, then paving
+  for (const [B, kind, far] of [[S, 'mk-symbol', MARKINGS_LOD.symbol], [L, 'mk-line', MARKINGS_LOD.line], [P, 'mk-paving', MARKINGS_LOD.paving],
+    [Sr, 'mk-symbol', MARKINGS_LOD.symbol], [Lr, 'mk-line', MARKINGS_LOD.line], [Pr, 'mk-paving', MARKINGS_LOD.paving]]) {
     if (!B.idx.length) continue;
     const list = B.y < 0 ? roadParts : parts;
     for (const piece of chunkFlat(B, ground.bounds)) list.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
-  material.name = 'markings';
-  const worn2 = wornPaint(THREE);
   const group = new THREE.Group();
   group.name = 'markings';
-  const batches = [[parts, 'markings', -9.5], [roadParts, 'markings-road', -8.85]].map(([list, name, order]) => {
-    const batch = new ChunkedBatch(list, name === 'markings-road' ? worn2 : material, name);
+  const batches = [[parts, 'markings', -10.6], [roadParts, 'markings-road', -10.8]].map(([list, name, order]) => {
+    const batch = new ChunkedBatch(list, groundMaterial(name, PALETTE.road, list === roadParts), name);
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);
@@ -389,36 +387,6 @@ export async function createMarkings(ctx) {
       return `markings: ${n}/${all} chunks, ${(tris / 1000).toFixed(1)}k of ${(triangles / 1000).toFixed(1)}k tris, built in ${buildMs.toFixed(0)} ms`;
     },
   };
-}
-
-/**
- * The road's paint: close up it has lost chips, more of them in some places than in others, and the asphalt
- * shows through; from afar the same places are only duller. Told from the paving in the batch by its colour.
- */
-function wornPaint(THREE) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false });
-  m.name = 'markings-road';
-  const road = new THREE.Color(PALETTE.road);
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vPaint;
-float paintHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float paintNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(paintHash(i), paintHash(i + vec2(1.0, 0.0)), f.x), mix(paintHash(i + vec2(0.0, 1.0)), paintHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec3 c = diffuseColor.rgb;
-  bool paint = min(c.r, min(c.g, c.b)) > 0.4 || (c.g > 0.3 && c.b < 0.25 * c.r + 0.03) || c.g > 1.5 * c.r;
-  if (paint) {
-    float w = length(fwidth(vPaint)), place = smoothstep(0.42, 0.85, paintNoise(vPaint * 0.9) * 0.6 + paintNoise(vPaint * 3.1 + 7.0) * 0.4);
-    float close = 1.0 - smoothstep(0.006, 0.03, w), chip = paintNoise(vPaint * 34.0) * 0.6 + paintNoise(vPaint * 83.0) * 0.4;
-    if (chip < mix(0.17, 0.4, place) * close) discard;
-    diffuseColor.rgb = mix(c, vec3(${road.r.toFixed(4)}, ${road.g.toFixed(4)}, ${road.b.toFixed(4)}), place * mix(0.3, 0.12, close)) * (0.96 + 0.08 * paintNoise(vPaint * 140.0) * close);
-  }
-}`);
-  };
-  m.customProgramCacheKey = () => 'markings-worn';
-  return m;
 }
 
 // ---- geometry helpers ------------------------------------------------------------------------
@@ -465,7 +433,9 @@ function transit_ground_patio(P, L, r, q, col) {
 function rect(B, x, z, ux, uz, a0, a1, r0, r1, c) {
   const lx = uz, lz = -ux;
   const p = (a, r) => B.vert(x + ux * a + lx * r, B.y, z + uz * a + lz * r, c);
+  B.frame = [ux, uz];
   B.quad(p(a0, r0), p(a1, r0), p(a1, r1), p(a0, r1));
+  B.frame = null;
 }
 
 function ring(B, x, z, r0, r1, n, c) {
@@ -644,7 +614,7 @@ function clipPolygon(poly, clip) {
 /** Every triangle of `src` cut to the convex polygon `clip`, appended to `dst` at its height (in
  *  its own colour, or `c`). Returns the triangles added. */
 function clipInto(src, dst, clip, c = null) {
-  const P = src.pos, C = src.col, I = src.idx;
+  const P = src.pos, C = src.col, I = src.idx, X = src.ext;
   let n = 0;
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t], b = I[t + 1], d = I[t + 2];
@@ -652,7 +622,13 @@ function clipInto(src, dst, clip, c = null) {
     const out = clipPolygon(tri, clip);
     if (out.length < 3) continue;
     const cc = c ?? [C[a * 3], C[a * 3 + 1], C[a * 3 + 2]];
-    const v = out.map(([x, z]) => dst.vert(x, dst.y, z, cc));
+    if (!c) cc.kind = Math.floor(X[a * 4]);
+    const v = out.map(([x, z]) => { // where the point is on the source's own surface
+      const [[ax, az], [bx, bz], [qx, qz]] = tri, D = (bx - ax) * (qz - az) - (qx - ax) * (bz - az) || 1e-9;
+      const s = ((x - ax) * (qz - az) - (qx - ax) * (z - az)) / D, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / D;
+      const g = (k) => X[a * 4 + k] + s * (X[b * 4 + k] - X[a * 4 + k]) + r * (X[d * 4 + k] - X[a * 4 + k]);
+      dst.at = [g(2), g(3), X[a * 4 + 1] % 64]; const i = dst.vert(x, dst.y, z, cc); dst.at = null; return i;
+    });
     for (let k = 1; k + 1 < v.length; k++) { dst.tri(v[0], v[k], v[k + 1]); n++; }
   }
   return n;

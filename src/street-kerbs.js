@@ -7,7 +7,7 @@
 // One ChunkedBatch (one draw call), Lambert, front faces only, drawn after the openings of
 // src/ground.js and the railway's (renderOrder -8.4; see the list at the top of ground.js). The joints
 // between the stones, their grain and the domes of the warning panels are worked out in the shader
-// from `aStreet` = (metres along, metres across, kind); they fade out before they are a pixel wide.
+// (KERB_GLSL in src/street-surface.js) from `aStreet` = (metres along, metres across, kind); they fade out before they are a pixel wide.
 //
 // Sizes: refs in src/surface.js. Kerb stones 0.15 m wide (Boston item 508.1, 6 in x 24 in), 1.8 to
 // 2.4 m long (ESTIMATE); warning panel 0.61 m deep and as wide as the ramp, yellow
@@ -16,16 +16,18 @@
 import * as THREE from 'three';
 import { ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
+import { lookUniforms } from './look.js';
+import { KERB_GLSL, KERB_PARS } from './street-surface.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
   graniteFace: 0xb2b3b1,
-  concrete: 0xdad5ca,     // ramps: a shade greyer than the sidewalk's 0xebe6db, poured later
-  apron: 0xcfcac0,
+  concrete: 0xcbc6bb,     // ramps: a shade greyer than the sidewalk's 0xd6d1c6, poured later
+  apron: 0xc2bdb3,
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
-  asphalt: 0x9aa0ad,      // PALETTE.road: the slopes of the raised crossing
+  asphalt: 0x838489,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
 /** Metres to a cell's box: beyond these the faces are a pixel high, and the flat pieces less. */
@@ -165,50 +167,14 @@ export function buildStreetKerbs(surface) {
   return { parts: [...M.parts('street', STREETS_LOD.face), ...F.parts('street-flat', STREETS_LOD.flat)], triangles: M.triangles + F.triangles };
 }
 
-const PARS = /* glsl */ `
-varying vec3 vStreet;
-float stHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-float stHash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-// the share of a pixel w metres wide that lies within h metres of a line at distance d
-float stLine(float d, float h, float w) { return clamp((h - d) / max(w, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / max(w, 1e-4)); }`;
-const COLOR = /* glsl */ `
-{
-  int kind = int(vStreet.z + 0.5);
-  vec2 m = vStreet.xy, w = fwidth(m);
-  float px = max(w.x, w.y);
-  if (kind == 1) {
-    // granite: stones 1.8 to 2.4 m long, each its own tone, fine grain
-    float cell = floor(m.x / 2.1), a = cell * 2.1 + (stHash(cell) - 0.5) * 0.3, b = (cell + 1.0) * 2.1 + (stHash(cell + 1.0) - 0.5) * 0.3;
-    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell;
-    float d = min(abs(m.x - a), abs(m.x - b));
-    diffuseColor.rgb *= 0.93 + 0.13 * stHash(id + 7.0);
-    float grain = 1.0 - smoothstep(0.004, 0.012, px);
-    if (grain > 0.0) diffuseColor.rgb *= 1.0 + grain * 0.16 * (stHash2(floor(m * 160.0)) - 0.55);
-    diffuseColor.rgb *= 1.0 - 0.5 * stLine(d, 0.006, w.x);
-  } else if (kind == 2) {
-    // truncated domes, 60 mm apart: a lit crown and a shaded foot
-    float f = 1.0 - smoothstep(0.012, 0.035, px);
-    vec2 q = fract(m / 0.06) - 0.5; float r = length(q) * 0.06;
-    float dome = 1.0 - smoothstep(0.009, 0.014, r), foot = smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r));
-    diffuseColor.rgb *= 1.0 + f * (0.22 * dome - 0.34 * foot);
-  } else if (kind == 3) {
-    float f = 1.0 - smoothstep(0.004, 0.012, px);
-    if (f > 0.0) diffuseColor.rgb *= 1.0 + f * 0.07 * (stHash2(floor(m * 140.0)) - 0.5);
-  } else if (kind == 4) {
-    float row = floor(m.y / 0.1), u = m.x + (mod(row, 2.0)) * 0.1;
-    float joint = max(stLine(abs(fract(m.y / 0.1 + 0.5) - 0.5) * 0.1, 0.005, w.y), stLine(abs(fract(u / 0.2 + 0.5) - 0.5) * 0.2, 0.005, w.x));
-    float f = 1.0 - smoothstep(0.05, 0.12, px);
-    diffuseColor.rgb *= 1.0 + f * (0.16 * (stHash2(vec2(floor(u / 0.2), row)) - 0.5) - 0.3 * joint);
-  }
-}`;
-
 function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'streets';
   m.onBeforeCompile = (sh) => {
-    const swap = (src, chunk, text) => { if (!src.includes(chunk)) throw new Error(`streets: three.js no longer has ${chunk}`); return src.replace(chunk, text); };
+    Object.assign(sh.uniforms, lookUniforms);
+    const swap = (src, chunk, text) => { if (!src.includes(chunk)) throw new Error(`streets: three.js no longer has ${chunk}`); return src.replace(chunk, () => text); };
     sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aStreet;\nvarying vec3 vStreet;'), '#include <begin_vertex>', '#include <begin_vertex>\nvStreet = aStreet;');
-    sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <common>', `#include <common>\n${PARS}`), '#include <color_fragment>', `#include <color_fragment>\n${COLOR}`);
+    sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nvarying vec3 vStreet;\n${KERB_PARS}`), '#include <color_fragment>', `#include <color_fragment>\n${KERB_GLSL}`);
   };
   m.customProgramCacheKey = () => 'streets';
   return m;

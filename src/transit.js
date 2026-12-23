@@ -112,7 +112,7 @@ export const TRANSIT_COLORS = {
   pier: 0xb3aea4,          // cast-in-place pole foundation piers
   // grade crossings: paved full depth, a bare flangeway slot inside each rail, no rubber filler,
   // no tactile strip (b5 (b)5, READ)
-  crossingRoad: 0x9aa0ad,  // the roadway's asphalt (ground.js PALETTE.road)
+  crossingRoad: 0x838489,  // the roadway's asphalt (ground.js PALETTE.road)
   crossingWalk: 0x7d8084,  // walkway crossings: an asphalt deck, with dark rubbery panels between the rails (central.md section 3)
   crossingPanel: 0x3b3c3e,
   crossingStrip: 0xd9a230, // yellow strips across both sides, seen at Blandford Street only
@@ -366,7 +366,7 @@ function transit_ground_pier(B, x, y, z, tx, tz, c) {
 // on its own. The lit lenses of the shelter lamps are a second small batch,
 // 'transit-station-lamps' (unlit, like citylights' lenses), shown only at night
 // (stationsNight(clock.night), from main.js); by day an unlit grey diffuser in the static batch
-// stands in for them. citylights.js already puts the platforms' pools of light on the deck.
+// stands in for them. citylights.js already lights the deck of the platforms.
 // Solid pieces (bins, panels, sign posts, call boxes, ramp handrails) are returned as thin
 // collision walls and added to transit.walls.
 //

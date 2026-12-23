@@ -36,7 +36,7 @@ function measure(B, i) {
   for (let q = 0; q < B.n; q++) { if (B.own[q] !== i) continue; n++; worldQuad(B, q, v); for (let k = 0; k < 12; k++) { lo[k % 3] = Math.min(lo[k % 3], v[k]); hi[k % 3] = Math.max(hi[k % 3], v[k]); } }
   return { lo, hi, tris: 2 * n, mid: lo.map((a, k) => (a + hi[k]) / 2), size: Math.hypot(...lo.map((a, k) => hi[k] - a)) };
 }
-const COLORS = { carriageway: 0x9aa0ad, crossing: 0x9aa0ad, driveway: 0xb1b5bd, sidewalk: 0xebe6db, cycletrack: 0xa04c37, grass: 0xb4d99a };
+const COLORS = { carriageway: 0x838489, crossing: 0x838489, driveway: 0x939392, sidewalk: 0xd6d1c6, cycletrack: 0xa04c37, grass: 0x98bb7d };
 let job, game = null;
 if (opt.kit) {
   const B = new Builder(); B.part = 'kit';
@@ -71,9 +71,9 @@ if (opt.kit) {
   for (const r of rows) for (const d of dist) {
     const look = d < 1.5 ? m.mid : [m.mid[0], Math.min(m.mid[1], ground + 1.5), m.mid[2]];
     const far = d < 1.5 ? d + Math.min(0.4, m.size * 0.3) : d, eye = d < 1.5 ? [look[0] + dir[0] * far * 0.75, look[1] + far * 0.66, look[2] + dir[1] * far * 0.75] : [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d];
-    shots.push({ ...r, eye, look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xd8d2c4, label: `${d} m, ${r.hour}:00${r.lamp ? ', under a lamp' : ''}${d > 40 ? ' (the game stops at 40 m)' : ''}` });
+    shots.push({ ...r, eye, look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xcdc7b8, label: `${d} m, ${r.hour}:00${r.lamp ? ', under a lamp' : ''}${d > 40 ? ' (the game stops at 40 m)' : ''}` });
   }
-  if (mine.pos.length) for (const [d, far] of [[3, true], [3, false], [40, true], [40, false]]) { const look = m.mid; shots.push({ hour: 13, far, fov: d > 10 ? 2 * Math.atan(Math.max(1.4, m.size) / 40) * 57.3 : 60, eye: [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d], look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xd8d2c4, label: `${far ? 'the shape from AFAR' : 'the close-up'}, ${d} m${d > 10 ? ' (zoomed)' : ''}` }); }
+  if (mine.pos.length) for (const [d, far] of [[3, true], [3, false], [40, true], [40, false]]) { const look = m.mid; shots.push({ hour: 13, far, fov: d > 10 ? 2 * Math.atan(Math.max(1.4, m.size) / 40) * 57.3 : 60, eye: [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d], look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xcdc7b8, label: `${far ? 'the shape from AFAR' : 'the close-up'}, ${d} m${d > 10 ? ' (zoomed)' : ''}` }); }
   if (opt.wide) for (const far of [true, false]) shots.push({ hour: 13, far, eye: [it.x + dir[0] * 14, ground + 4, it.z + dir[1] * 14], look: [it.x, ground, it.z], ground, color: 0xd8d2c4, label: `${far ? 'from afar' : 'close-up'}, 14 m, from 4 m up` });
   job = { others, mine, data: encode(B, [], (q) => near[B.own[q]]).raw.toString('base64'), shots, cols: dist.length, w, h, context, title: `${id}: item ${B.items.indexOf(it)} of ${B.items.length} at x ${it.x.toFixed(1)} z ${it.z.toFixed(1)}, ${m.tris} triangles, on ${S.surface(it.x, it.z)}. Seen from ${Number(opt.turn ?? 0)} + 25 degrees off its front (+z); the road is on the other side of the front` };
   console.log(job.title);

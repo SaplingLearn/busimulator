@@ -371,7 +371,7 @@ const FRAG_OUT = /* glsl */`
 /** kind: 'batch' | 'glass' | 'far'. `data`: the per-vehicle texture, or the far shapes. */
 function vehicleMaterial(kind, uniforms, data) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  m.defines = { VEH: 1 };
+  m.defines = { VEH: 1, NO_LAMP_MAP: 1 };
   if (kind === 'far') m.defines.VEH_FAR = 1; else if (kind === 'glass') m.defines.VEH_GLASS = 1; else m.defines.VEH_DENTS = 1;
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {

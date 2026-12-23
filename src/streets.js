@@ -10,10 +10,11 @@
 // collision here, from the same file, so the two cannot disagree.
 import * as THREE from 'three';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
-import { createLampLight, lampLit } from './lamp-light.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { stepFloor } from './street-steps.js';
 import { createStreetLines } from './street-lines.js';
+import { lookUniforms } from './look.js';
+import { KERB_PARS, closeSurface } from './street-surface.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREETS = {
@@ -26,7 +27,7 @@ const KIND = 'street-close';
 // --------------------------------------------------------------------------------------------
 
 /**
- * The material of every piece. Crew `look` gives it the street shader (src/street-surface.js). A vertex has
+ * The material of every piece: what each kind is made of is in closeSurface(), src/street-surface.js. A vertex has
  *   color        the material's flat colour times the item's own tone
  *   uv           metres on the piece (a lid: from its middle; an upright face: along, up)
  *   streetKind   x: the place in STREET_KINDS; y: 0..255, the item's own number (equal within one item)
@@ -37,26 +38,28 @@ export function streetMaterial() {
   m.name = 'street';
   // sign sheeting shows 0.42 of its own colour after dark, as src/street-signs.js SIGN_SHINE does for the far shapes
   const sheeting = STREET_KINDS.indexOf('sheeting').toFixed(1), tube = STREET_KINDS.indexOf('perforated').toFixed(1);
+  const put = (src, at, text) => { if (!src.includes(at)) throw new Error(`streets: ${at} is gone from three.js`); return src.replace(at, () => text); };
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, lookUniforms);
     sh.uniforms.uStreetNight = streetNight;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying float vSheeting;\nvarying vec3 vTube;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSheeting = abs(streetKind.x - ${sheeting}) < 0.5 ? 1.0 : 0.0;\nvTube = vec3(uv, abs(streetKind.x - ${tube}) < 0.5 ? 1.0 : 0.0);`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uStreetNight;\nvarying float vSheeting;\nvarying vec3 vTube;')
-      // the holes of a sign tube, 11 mm every 25.4 mm; from afar only the tone they leave
-      .replace('#include <color_fragment>', `#include <color_fragment>
-if (vTube.z > 0.5) {
-  vec2 q = vec2(vTube.x, (fract(vTube.y / 0.0254) - 0.5) * 0.0254);
-  float w = max(fwidth(vTube.x), fwidth(vTube.y)), hole = 1.0 - smoothstep(0.0055 - w * 0.6, 0.0055 + w * 0.6, length(q));
-  diffuseColor.rgb *= 1.0 - 0.86 * mix(hole, 0.09, smoothstep(0.006, 0.016, w));
-}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vSheeting * uStreetNight * 0.42 * diffuseColor.rgb;');
+    sh.vertexShader = put(put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 streetKind;\nvarying vec2 vUvS;\nflat varying vec2 vKind;'),
+      '#include <begin_vertex>', '#include <begin_vertex>\n  vUvS = uv; vKind = vec2(streetKind.x, streetKind.y / 255.0);');
+    let f = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nuniform float uStreetNight;\nvarying vec2 vUvS;\nflat varying vec2 vKind;\n${KERB_PARS}`);
+    // the holes of a sign tube, 11 mm every 25.4 mm; from afar only the tone they leave
+    f = put(f, '#include <color_fragment>', `${closeSurface(STREET_KINDS)}
+  if (abs(vKind.x - ${tube}) < 0.5) {
+    vec2 q = vec2(vUvS.x, (fract(vUvS.y / 0.0254) - 0.5) * 0.0254);
+    float w = max(fwidth(vUvS.x), fwidth(vUvS.y)), hole = 1.0 - smoothstep(0.0055 - w * 0.6, 0.0055 + w * 0.6, length(q));
+    diffuseColor.rgb *= 1.0 - 0.86 * mix(hole, 0.09, smoothstep(0.006, 0.016, w));
+  }`);
+    sh.fragmentShader = put(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  if (abs(vKind.x - ${sheeting}) < 0.5) totalEmissiveRadiance += uStreetNight * 0.42 * diffuseColor.rgb;`);
   };
+  m.customProgramCacheKey = () => 'street-close';
   return m;
 }
 
 /** Adds colour and streetKind to a page of quads (CloseTier's addAttributes). Exported for the look page. */
-export function streetAttributes(pack, lamps = null) {
-  const lit = lamps ? createLampLight(lamps) : null;
+export function streetAttributes(pack) {
   const c = new THREE.Color();
   const mats = pack.materials.map((m) => {
     const t = STREET_MATERIALS[m.name]; // today's table wins over the baked colour
@@ -64,11 +67,10 @@ export function streetAttributes(pack, lamps = null) {
     return { rgb: [c.r, c.g, c.b], kind: Math.max(0, STREET_KINDS.indexOf(t?.kind ?? m.kind)), vary: t?.vary ?? m.vary ?? 0 };
   });
   return (geometry, ranges) => {
-    const n = geometry.attributes.position.count, color = new Uint16Array(n * 3), kind = new Uint8Array(n * 4), P = geometry.attributes.position, lamp = lit ? new Uint8Array(n * 4) : null;
+    const n = geometry.attributes.position.count, color = new Uint16Array(n * 3), kind = new Uint8Array(n * 4);
     for (const [first, count, , , run] of ranges) {
       const m = mats[run === undefined ? 0 : pack.runMat[run]], own = run === undefined ? 128 : pack.runTone[run];
       const k = 65535 * (1 + m.vary * (own - 128) / 127), r = Math.min(65535, m.rgb[0] * k), g = Math.min(65535, m.rgb[1] * k), b = Math.min(65535, m.rgb[2] * k);
-      if (lamp) { lit.write(lamp, first, P.getX(first), P.getY(first), P.getZ(first)); for (let i = first * 4 + 4; i < (first + count) * 4; i++) lamp[i] = lamp[i - 4]; } // one light a piece
       for (let i = first; i < first + count; i++) {
         color[i * 3] = r; color[i * 3 + 1] = g; color[i * 3 + 2] = b;
         kind[i * 4] = m.kind; kind[i * 4 + 1] = own;
@@ -76,7 +78,6 @@ export function streetAttributes(pack, lamps = null) {
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
     geometry.setAttribute('streetKind', new THREE.BufferAttribute(kind, 4));
-    if (lamp) geometry.setAttribute('aLamp', new THREE.BufferAttribute(lamp, 4, true));
   };
 }
 
@@ -105,7 +106,6 @@ async function fetchTier() {
   } catch { return null; }
 }
 
-/** extra.lamps: cityLights.lamps, whose light falls on the pieces after dark (src/lamp-light.js). */
 export async function createStreets(ctx, extra = {}) {
   const bytes = await fetchTier();
   if (!bytes) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
@@ -115,7 +115,7 @@ export async function createStreets(ctx, extra = {}) {
     head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true))));
     const pack = parseClose(bytes);
     if (!pack.cells) return null;
-    tier = new CloseTier(pack, { plain: null, atlas: lampLit(streetMaterial()) }, streetAttributes(pack, extra.lamps ?? null), { name: 'streets-close', kind: KIND, far, ...numbers });
+    tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
   } catch (err) {
     console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err);
     return null;
