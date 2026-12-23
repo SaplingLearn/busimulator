@@ -20,7 +20,7 @@ PLAIN = {
     "hayden_teal": (154, 170, 160),      # lattice spandrels: weathered pale green
     "hayden_teal_dk": (118, 137, 127),
     "hayden_steel": (140, 162, 160),     # window steel, a little bluer
-    "hayden_bronze": (84, 68, 46),       # doors, grilles and ground-floor windows
+    "hayden_bronze": (84, 68, 46),       # doors and grilles
     "cas_joint": (174, 166, 148),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 CAS, HAYDEN, STONE = "way/1007090939", "way/1007090940", "way/1007090941"
@@ -480,7 +480,7 @@ HAYDEN_DOORS, HAYDEN_EAST_DOOR, HAYDEN_REAR_DOOR = (42.2, 45.5, 48.8), 87.7, 30.
 PIER = .45                                  # m: piers and ground storey stand this far before the glass
 SILL, SPRING, RISE = 4.75, 16.0, 2.1        # the tall windows: sill of the first, springing and rise of the arch
 LEVEL, LIGHT = 3.45, 2.4                    # a storey of them, and the glass in it (ESTIMATE: four up to the arch)
-LOW = (2.35, 3.95)                          # the ground storey's own low windows
+LOW = (1.45, 3.95)                          # the ground storey's own windows: 2.3 m high or more in the photograph (sill ESTIMATE)
 BUTTRESS = .36
 MULLIONS = (0, .29, .71, 1)                 # a narrow, a wide and a narrow light
 STEEL, BRONZE = "hayden_steel", "hayden_bronze"
@@ -516,7 +516,7 @@ def _hayden(mesh, b, ctx):
         _lamp(m, ctx, f, u)
     K.intercom(m, f, c + 1.75, 1.4)
     u = HAYDEN_PLAIN[1][0]                                              # on the plain stretch: blank papers, services
-    K.display_case(m, w, K.Rect(u + 2.5, u + 3.4, 1.2, 2.1), sheets=(2, 2))
+    K.display_case(m, w, K.Rect(u + 2.6, u + 3.5, 1.2, 2.1), sheets=(2, 2))
     K.sprinkler_connection(m, w.out(.09), u + 7.1, .6)
     K.hose_bib(m, w.out(.09), u + .8, .6)
     for a, _, _, mids in blocks:                                        # basement air: small grilles in the base course
@@ -693,7 +693,8 @@ def _honeycomb(m, w, mat, o, bar, r, cells, rows, inside):
 
 
 def _low_window(mesh, ctx, v, rng, f, r, depth):
-    """A low window of the ground storey, three lights in bronze under a flat stone head."""
+    """A low window of the ground storey, three lights in the steel of the tall ones, a row of small panes over them
+    and one under them, under a flat stone head."""
     m, far = mesh.close, mesh.detail
     back = f
     if depth:
@@ -703,16 +704,16 @@ def _low_window(mesh, ctx, v, rng, f, r, depth):
     if not depth:
         K.trim(m, f, K.around(r), SURROUND_1, LIME, ends=False)
     K.sill(m, f, K.opening(r.u0, r.u1, r.y0, r.y1, .02), TRIM, h=.12, d=.09, ears=.12, effort=1)
-    K.frame(m, back, BRONZE, r, r.grow(-.06), .07, returns="i" if depth else "io")      # flush: its outer edge shows
+    K.frame(m, back, STEEL, r, r.grow(-.06), .07, returns="i" if depth else "io")      # flush: its outer edge shows
     for t in MULLIONS[1:3]:
         x = r.u0 + r.w * t
-        back.rect(far, BRONZE, x - .03, x + .03, r.y0, r.y1, .05)
-        back.box(m, BRONZE, x - .028, x + .028, r.y0, r.y1, 0, .066, "flr")
-    y = r.y0 + r.h * .66
-    back.box(m, BRONZE, r.u0, r.u1, y - .025, y + .025, 0, .06, "ftb")
+        back.rect(far, STEEL, x - .03, x + .03, r.y0, r.y1, .05)
+        back.box(m, STEEL, x - .028, x + .028, r.y0, r.y1, 0, .066, "flr")
+    for y in (r.y0 + .5, r.y1 - .55):
+        back.box(m, STEEL, r.u0, r.u1, y - .025, y + .025, 0, .06, "ftb")
     if depth:
         for t in (.145, .43, .57, .855):
-            back.rect(m, BRONZE, r.u0 + r.w * t - .008, r.u0 + r.w * t + .008, r.y0, r.y1, .024)
+            back.rect(m, STEEL, r.u0 + r.w * t - .008, r.u0 + r.w * t + .008, r.y0, r.y1, .024)
 
 
 def _plain_stretch(mesh, ctx, d, rng, w, a, z):
@@ -728,7 +729,7 @@ def _plain_stretch(mesh, ctx, d, rng, w, a, z):
     K.trim(m, w, K.around(r), ROLL_2, LIME, ends=False)
     for u in (c - 3.3, c + 3.3):
         for k, (y0, y1) in enumerate([LOW] + [(SILL + LEVEL * k, SILL + LEVEL * k + LIGHT) for k in range(4)]):
-            _punched(mesh, ctx, d["v"], rng, w, u, .55, y0, y1, k, 2 if k == 0 else 1 if k < 3 else 0, STEEL if k else BRONZE, y0 > 2 and k < 2)
+            _punched(mesh, ctx, d["v"], rng, w, u, .55, y0, y1, k, 2 if k == 0 else 1 if k < 3 else 0, STEEL, k < 2)
     w.box(mesh, TRIM, a, z, d["y_arch"] + .1, d["y_arch"] + .4, 0, .12, "ftb")
 
 
@@ -736,7 +737,8 @@ def _punched(mesh, ctx, v, rng, w, u, hw, y0, y1, floor, e, mat, far):
     """A window flush in plain stone; far: whether the detail tier has its surround."""
     r = K.opening(u - hw, u + hw, y0, y1, frame=.05)
     w = w.out(.015)
-    _pane(mesh, w, [(u - hw, y0), (u + hw, y0), (u + hw, y1), (u - hw, y1)], G.B_BLUEGLASS, (10, 42) if hw < 1 else CLEAR[0], CLEAR[1], rng.randrange(40))
+    sheet = (G.B_BLUEGLASS, (10, 42), CLEAR[1]) if floor else (G.B_QUESTROM_BASE, (66, 88), PLAIN_GLASS[1])
+    _pane(mesh, w, [(u - hw, y0), (u + hw, y0), (u + hw, y1), (u - hw, y1)], *sheet, rng.randrange(40))
     _room(ctx, v, rng, w, r, floor)
     _casement(mesh if far else _Tier(mesh.close), mesh.close, w, r, mat, e, .24 if y1 - y0 > 2 else None, bars=(1, 2))
 
@@ -790,7 +792,9 @@ def _portal(mesh, ctx, f, c, half=1.1, rise=1.35, depth=.7, splay=.1, n=14):
     inner = K.arch_points("pointed", c - g + .12, c + g - .12, spr, up - .16, n)
     _honeycomb(m, back, BRONZE, .05, .028, K.Rect(c - .96, c + .96, spr + .06, spr + .06 + 1.44), 8, 3,
                lambda u, y: abs(u - c) < g - .12 and y < _under(inner, u))
-    K.arch(m, f, c - half, c + half, spr, "pointed", LIME, rise=rise, ring=.38, d=.012, stones=10, effort=2)
+    K.arch(m, f, c - half, c + half, spr, "pointed", LIME, rise=rise, ring=.38, d=.012, stones=10, joint="cas_joint", effort=2)
+    K.trim(m, f, K.arch_points("pointed", c - half, c + half, spr, rise, 10), [(.375, .0145), (.381, .0145)], "cas_joint", ends=False)   # round the ring
+    _arch_joints(m, f, c, half, spr, rise, [(0, .0125), (.38, .0125)], 10, (.01,))
     far = mesh.detail
     for x in (-g, -.05, g - .1):
         back.rect(far, BRONZE, c + x, c + x + .1, FOOT, spr, .05)
