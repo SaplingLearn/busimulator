@@ -137,8 +137,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   }
   scene(cityLights, traffic, people);
   function scene() {
-    let root = null; world.player.object.parent.traverse((o) => { if (o.name === 'citylights') root = o; });
-    root?.traverse((o) => { if (o.name === 'citylights-street-poles' || o.name === 'citylights-path-poles') instanced('lamp', o); });
+    world.player.object.parent.traverse((o) => { if (o.name === 'citylights-posts') for (const b of o.children) if (b.chunks) batch(b, () => 'lamp'); });
     for (const o of traffic.hardware.meshes) instanced('signal post', o);
     people.object.traverse((o) => { if (o.name === 'people-furniture') mesh('bench or bike dock', o); });
     const r = people.racks.object, m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
