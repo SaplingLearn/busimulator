@@ -225,6 +225,17 @@ def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=T
     K.metal_casement(m, w, r, mat, leaves=2, transom=transom, bars=bars, effort=e)
 
 
+def _roof(m, w, y, hatch, vents, fans):
+    """Small fittings on a flat roof at y, for the view from above: a hatch, vent pipes and exhaust fans,
+    generic, at (u, distance behind the wall w)."""
+    p = lambda q: w.at(q[0], -q[1])
+    K.roof_hatch(m, p(hatch), w.eu, y, effort=0)
+    for q in vents:
+        K.vent_stack(m, p(q), y, h=.7, r=.07, effort=0)
+    for q in fans:
+        K.mushroom_fan(m, p(q), y, r=.45, effort=0)
+
+
 # ---- College of Arts and Sciences --------------------------------------------------------------
 
 # Doorways by wall (edge of the outline) and bay, counted from the wall's west end. On wall 4 a mapped
@@ -278,6 +289,8 @@ def _cas(mesh, b, ctx):
     K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
     _belfry(mesh, ctx.cas_tower)
     _cas_services(m, edges, bays)
+    w = _wall(next(e for e in edges if e["i"] == 4))
+    _roof(mesh.detail, w, G.CAS_TOP_STOREY + .05, (12, 9.5), ((20, 8), (22.5, 12), (47, 8)), ((31, 10.5), (36.5, 8.5)))
 
 
 def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
@@ -466,6 +479,7 @@ def _hayden(mesh, b, ctx):
         if east:
             _ramp_door(mesh, ctx, r.out(PIER), c)
     _hall_walls(m, d)
+    _roof(mesh.detail, w, d["y_roof"], (30, 7), ((22, 13), (58, 12)), ((44, 9),))
 
 
 def _course(mesh, walls):
@@ -829,6 +843,7 @@ def _stone(mesh, b, ctx):
             K.sweep(m, w.returns(u0, u1, pd), [(.09, -.1), (.09, .5), (.05, .56), (.05, .62), (0, .74)], TRIM, ends=False)
         if front:
             _stone_front(mesh, ctx, d, w, (door + .5) * bw, bw)
+            _roof(mesh.detail, w, d["y_roof"], (6, 9), ((15, 12), (8, 24)), ((13, 19),))
             continue
         if i < 4:                                                   # the base course's moulding between them
             for k in range(nb):
