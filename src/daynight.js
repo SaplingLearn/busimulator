@@ -53,6 +53,14 @@ const SHADOW_DIST = 1200;        // m: light camera distance from the box centre
 const SHADOW_BIAS = -0.00003;
 const SHADOW_NORMAL_BIAS = 0.09;
 const SHADOW_RADIUS = 1.6;
+// A preset may draw the map only every so many frames (setShadowEvery). In between the map stays, with the matrix it
+// was drawn with (three.js sets the matrix while it draws), so what stands still keeps its shadow in place; the shadow
+// of what moves comes a frame late. (Nothing falls into its own older shadow: the backs of things are drawn into the map.)
+// It is drawn at once when, since the last time, the light or the camera has turned by more, or the camera moved by
+// more, than this. (The camera: only what throws a shadow into the picture is in the map, src/chunks.js.)
+const REDRAW_LIGHT = 0.08 * DEG; // the sun at the normal day speed turns 0.01 degrees a frame, at the fast one 0.2
+const REDRAW_TURN = 1 * DEG;
+const REDRAW_MOVE = 1.5;         // m
 
 const SPEED_FAST = 24 / 60;      // game hours per real second: a day a minute
 const KEY_EARLIER = 'BracketLeft', KEY_LATER = 'BracketRight', KEY_SPEED = 'Backslash', KEY_SHADOWS = 'KeyO';
@@ -135,6 +143,32 @@ export function createDayNight(ctx) {
   sh.normalBias = SHADOW_NORMAL_BIAS;
   sh.radius = SHADOW_RADIUS;
 
+  let every = 1, age = Infinity;   // drawn every so many frames; frames since the last drawing
+  const frozen = params.has('t');  // a still for a picture: which frame it is taken from must not matter
+  const drawnDir = new THREE.Vector3(), drawnEye = new THREE.Vector3(), drawnView = new THREE.Vector3(), eye = new THREE.Vector3(), viewDir = new THREE.Vector3();
+  /** Before the frame is drawn: does it draw the map again? */
+  function planShadow(dir, camera) {
+    const map = renderer.shadowMap, e = camera.matrixWorld.elements;
+    kept.now = false;
+    map.autoUpdate = every <= 1 || frozen;
+    if (map.autoUpdate) { age = Infinity; return; }
+    eye.set(e[12], e[13], e[14]); viewDir.set(-e[8], -e[9], -e[10]).normalize();
+    if (++age < every && sh.map && dir.distanceToSquared(drawnDir) < REDRAW_LIGHT ** 2 && viewDir.distanceToSquared(drawnView) < REDRAW_TURN ** 2 && eye.distanceToSquared(drawnEye) < REDRAW_MOVE ** 2) return;
+    map.needsUpdate = true; // stays set until a frame does draw it (not while neither sun nor moon shines)
+    age = 0; drawnDir.copy(dir); drawnEye.copy(eye); drawnView.copy(viewDir);
+  }
+  // What the last drawing of the map took. now: this frame kept the map; whoever counts whole frames adds the rest
+  // (the F3 numbers, the trees' budget, the measuring tools).
+  const kept = { now: false, calls: 0, triangles: 0 };
+  const drawMap = renderer.shadowMap.render;
+  if (drawMap) renderer.shadowMap.render = function (lights, s, camera) {
+    const info = renderer.info.render, calls = info.calls, triangles = info.triangles, drawn = this.autoUpdate || this.needsUpdate;
+    drawMap.call(this, lights, s, camera);
+    if (!lights.length || !this.enabled) return;
+    kept.now = !drawn;
+    if (drawn) { kept.calls = info.calls - calls; kept.triangles = info.triangles - triangles; }
+  };
+
   const worldGroups = () => [ctx.buildings?.group, ctx.ground?.group, ctx.transit?.group, ctx.props?.group, ctx.player?.object].filter(Boolean);
   for (const g of worldGroups()) enableNew(g);
 
@@ -147,7 +181,7 @@ export function createDayNight(ctx) {
   const speeds = [clock.rate && clock.rate !== SPEED_FAST ? clock.rate : 1 / 60, SPEED_FAST, 0];
   let speedIx = clock.rate === 0 ? 2 : clock.rate === SPEED_FAST ? 1 : 0;
   function setShadows(on) {
-    shadowsOn = on;
+    shadowsOn = on; age = Infinity;
     renderer.shadowMap.enabled = on;
     key.castShadow = on;
     scene.traverse((o) => { if (o.material && o.receiveShadow) for (const m of [o.material].flat()) m.needsUpdate = true; });
@@ -222,7 +256,9 @@ export function createDayNight(ctx) {
       key.shadow.intensity = MOON_SHADOW;
     }
     key.visible = key.intensity > 0.001;
-    placeShadow(dir.y > 0.02 ? dir : tmpDir(dir), camera);
+    dir = dir.y > 0.02 ? dir : tmpDir(dir);
+    placeShadow(dir, camera);
+    planShadow(dir, camera);
 
     // ---- ambient ----
     hemi.color.copy(hs);
@@ -265,10 +301,14 @@ export function createDayNight(ctx) {
   return {
     update,
     stats() {
-      return `sky: ${keyIsMoon ? 'moon' : 'sun'} ${key.intensity.toFixed(2)}  shadows ${shadowsOn ? `on ${SHADOW_MAP}px ${SHADOW_HALF * 2}m` : 'off'}  ${ms.toFixed(3)} ms`;
+      return `sky: ${keyIsMoon ? 'moon' : 'sun'} ${key.intensity.toFixed(2)}  shadows ${shadowsOn ? `on ${sh.mapSize.x}px ${SHADOW_HALF * 2}m${every > 1 ? ` every ${every} frames` : ''}` : 'off'}  ${ms.toFixed(3)} ms`;
     },
     get shadows() { return shadowsOn; },
     setShadows,
+    /** The shadow map is drawn every n frames (1: every one), and at once when something jumps. */
+    setShadowEvery(n) { every = n; age = Infinity; },
+    /** now: this frame kept the shadow map; calls, triangles: what the last drawing of it took. */
+    shadowKept: kept,
     /** Shadows for what joins the world after the sky. */
     adopt: (...groups) => { for (const g of groups) if (g) enableNew(g); },
     key, hemi, sky: sky.mesh, fog,
