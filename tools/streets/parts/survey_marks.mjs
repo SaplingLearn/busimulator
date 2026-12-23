@@ -7,7 +7,7 @@ import { LAY, circle, disc } from '../kit.mjs';
 
 export const id = 'survey_marks';
 export const order = 70;
-export const budget = 720;
+export const budget = 800;
 
 const COLORS = { orange: 0xcf9f4a, blue: 0x6f93b0, yellow: 0xcdb95a, red: 0xba7a6c, green: 0x7a9f7c, pink: 0xcb8f9f };
 const ROAD = 0x9aa0ad, WALK = 0xdcd6ca;           // what the thin edge of the spray lets through (the model's ground)

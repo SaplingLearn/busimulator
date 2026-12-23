@@ -7,6 +7,7 @@
 //   cityLights.lamps      Float32Array [x, z, height, kind, ...]  kind 0 main street lamp,
 //                         1 path / plaza lantern, 2 side-street lamp (same family, shorter).
 //                         height = lantern height (m). For banners, posters ...
+//   cityLights.lampHeads  Float32Array [x, y, z, r, ...]  where the lantern itself hangs, and its half width
 //   cityLights.lampDirs   Float32Array [dx, dz, ...] unit vector the lamp's arm points (toward
 //                         the roadway); the street runs perpendicular to it.
 //   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + colour index into LAMPS.bannerColors
@@ -409,7 +410,7 @@ export async function createCityLights(ctx) {
   ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
-  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), banners = new Uint8Array(nL);
+  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL);
   const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL);
 
   // banners: Comm Ave on the BU stretch only (survey: none east of Kenmore Square; the south side
@@ -451,6 +452,7 @@ export async function createCityLights(ctx) {
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
     if (kind === KIND_MAIN && !highway && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
     const reach = look.arm ? look.arm.reach : 0, hy = look.lens.y;
+    lampHeads.set([L.x + L.dx * reach, y0 + hy, L.z + L.dz * reach, look.lantern.r], i * 4);
     const ang = Math.atan2(L.az, L.ax);
     const ps = kind === KIND_MAIN ? GLOW.poolSize.main : kind === KIND_SIDE ? GLOW.poolSize.side : GLOW.poolSize.path;
     heads.push({
@@ -637,7 +639,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampY0, lampDirs, banners, group, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
+    lamps, lampY0, lampDirs, lampHeads, banners, group, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;

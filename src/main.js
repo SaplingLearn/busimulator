@@ -22,6 +22,8 @@ import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
+import { createForest } from './trees/forest.js';
+import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createBirds } from './birds.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -192,7 +194,11 @@ const cityLights = await createCityLights(ctx);
 ctx.cityLights = cityLights;
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
-const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
+for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
+const forest = createForest({ renderer, camera, plan: ground.treePlan, season: seasonNow(params), quality: quality.name, culling: culling.api });
+scene.add(forest.mesh); // every tree
+forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
+const treesLandscape = createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
 riverBridges.attach(ctx);
 const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
@@ -201,7 +207,7 @@ streetFurniture.connect(streets);         // where a close-up is drawn, the shap
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
 const birds = createBirds(ctx, { places: people.places });
-const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes, birds };
+const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture, parkedBikes, birds };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -213,6 +219,7 @@ function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
+  forest.setQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
@@ -317,6 +324,7 @@ function tick(now) {
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   streets?.update(dt, camera); // and so does the street's
+  forest.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
   treesLandscape.update(dt, ctx);
   streetFurniture.update(dt, ctx);
   parkedBikes.update(dt, ctx);

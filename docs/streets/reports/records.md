@@ -75,7 +75,7 @@ Median distance from a real thing to the nearest one drawn before: **lamps 12.2 
 
 ## 5. What the game does with it
 
-- **Trees** (`src/trees-landscape.js`, `src/tree-kinds.js`): 1,909 have a recorded kind and 1,883 a trunk size. Kind sets
+- **Trees** (`src/trees-landscape.js`, `src/trees/place.js`): 1,909 have a recorded kind and 1,883 a trunk size. Kind sets
   form, height, crown and leaf colour; there is a new cone form. Kinds and trunks are records. The heights and crowns
   are ESTIMATES. The other 948 come from OpenStreetMap without a kind and keep the old rules.
 - **Lamps** (`src/citylights-place.js`): no street lamp by rule inside Boston. 1,060 rule lamps remain in Brookline,
@@ -107,7 +107,7 @@ inside tree crowns (the helper estimates 59; for example -71.123307, 42.351876),
 
 ## 7. For other crews
 
-- `trees`: `R.trees` has x, z, kind, dbh (cm), pit and room (metres to the nearest wall). `treeShape()` is the one place to swap shapes.
+- `trees`: `R.trees` has x, z, kind, dbh (cm), pit and room (metres to the nearest wall). `treeAt()` in `src/trees/place.js` is the one place to swap shapes.
 - `core`: `R.kerbs`, `R.ramps`, `R.sidewalks` (material, width, kerb height), `R.catchBasins`, `R.land`. They are the real lines and
   do **not** match the drawn, wider roads. The height datum of `R.land` is NOT RESOLVED: use differences only.
 - Furniture: `R.docks` (19 stations) is not drawn. The two dock rows in `src/people-places.js` still stand where the old survey had them.

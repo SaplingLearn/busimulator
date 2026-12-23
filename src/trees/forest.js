@@ -1,0 +1,366 @@
+// Every tree of the campus in one mesh, one draw call (plus one in the shadow pass).
+//
+//   const forest = createForest({ renderer, camera, plan, season, quality })
+//   forest.update(ctx)      a few comparisons a frame; the draw list is made anew only when the
+//                           camera has moved MOVE metres or turned TURN degrees
+//   forest.setSeason(name)  grows the crowns again in that season's leaves (about a second)
+//   forest.setLamps(array)  [x, z, height, ...] lamps that light the crowns at night
+//
+// Trees are drawn with one multi-draw: three.js does that for objects with `isBatchedMesh` and the
+// fields below, so the mesh fills them itself. A tree within reach is two ranges of its variant's
+// index (bark, then the first n cards), a far one is two triangles with its picture.
+//
+// The pictures are baked once at load, on the GPU, from the same geometry at the level of detail at
+// which they take over, 21 directions for each variant (red: light and dark, under 0.5 bark, over 0.5
+// leaf; green, blue: normal in the picture's axes; alpha: how much of the pixel is covered).
+import * as THREE from 'three';
+import { hash01 } from './hash.js';
+import { growTree, STYLE } from './grow.js';
+import { formOf, standing } from './stand.js';
+import { leafTexture } from './leaves.js';
+import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
+
+const MOVE = 1.5, TURN = Math.cos(4 * Math.PI / 180);
+const FOV_MARGIN = 0.12;        // rad: trees this far outside the picture stay in the list
+const SHADOW_REACH = 190;       // m: trees this near can throw a shadow into the shadow map's square
+// by quality preset: how far the near trees reach, pixels of one picture, pixels of one leaf tile
+const DETAIL = {
+  low: { lod: 0.55, picture: 64, leaf: 256 }, medium: { lod: 0.8, picture: 96, leaf: 256 },
+  high: { lod: 1, picture: 128, leaf: 512 }, ultra: { lod: 1.35, picture: 128, leaf: 512 },
+};
+export const TREE_DETAIL = DETAIL;
+// Triangles for the trees: what the rest of the game leaves of the whole budget, but never under `least` nor over
+// `most`. With more in view all near trees are drawn as if a little farther away, in steps of a tenth. So a quiet
+// street gets full crowns and Kenmore at rush hour thin ones.
+const SHARE = { high: { budget: 450_000, least: 15_000, most: 70_000 }, ultra: { budget: 500_000, least: 22_000, most: 94_000 },
+  medium: { budget: 450_000, least: 16_000, most: 40_000 }, low: { budget: 450_000, least: 14_000, most: 24_000 } };
+const NEAREST = 0.4;            // however little is left: pictures no nearer than this share of the usual distance
+const LAMP_ROOM = 0.7;         // m of air left round a lantern that hangs in a crown
+
+/** Leaf colour, amount and sprays of a kind in a season. */
+export function dressed(kind, season) {
+  const autumn = kind.leaf.autumn;
+  if (season === 'winter') {
+    if (kind.winter >= 1) return { colors: [kind.leaf.summer] };
+    if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.8 };
+    return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.55, cardScale: 1.1, bare: true };
+  }
+  if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.4, dull: 0.9 };
+  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.45 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85, dull: 0.85 };
+  return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1 };
+}
+
+class ForestMesh extends THREE.Mesh {
+  constructor(geometry, material) {
+    super(geometry, material);
+    this.isBatchedMesh = true;           // see the header
+    this._colorsTexture = this._matricesTexture = this._indirectTexture = null;
+    this._multiDrawStarts = this._multiDrawCounts = null; this._multiDrawCount = 0;
+    this.main = this.shade = null;
+    this.frustumCulled = false; this.matrixAutoUpdate = false;
+    this.name = 'trees';
+  }
+  use(list) { this._multiDrawStarts = list.starts; this._multiDrawCounts = list.counts; this._multiDrawCount = list.n; this._indirectTexture = list.ids; }
+  onBeforeRender() { this.use(this.main); }
+  onBeforeShadow() { this.use(this.shade); }
+}
+class DrawList {
+  constructor(max) {
+    const n = Math.ceil(Math.sqrt(max));
+    this.starts = new Int32Array(max); this.counts = new Int32Array(max); this.n = 0; this.max = max;
+    this.ids = new THREE.DataTexture(new Uint32Array(n * n), n, n, THREE.RedIntegerFormat, THREE.UnsignedIntType);
+  }
+  add(start, count, id) { const i = this.n; if (i >= this.max || count <= 0) return; this.starts[i] = start * 4; this.counts[i] = count; this.ids.image.data[i] = id; this.n = i + 1; }
+  done() { this.ids.needsUpdate = true; }
+}
+
+/**
+ * @param plan  { n, trees: [{ x, y?, z, kind, dbh, h, w }] } metres (src/trees/place.js)
+ */
+export function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null }) {
+  const U = treeUniforms(), D = DETAIL[quality] ?? DETAIL.high;
+  const material = treeMaterial(U), depth = treeDepthMaterial(U);
+  const trees = plan.trees, NT = trees.length;
+  let geometry = null, variants = [], target = null, grownMs = 0, bakeMs = 0;
+  U.uLeaves.value = leafTexture(D.leaf);
+  U.uLod.value = D.lod;
+  let lod0 = D.lod;
+  let software = false; // a renderer without a GPU (every headless picture) gets coarser pictures: four times less to fill
+  try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { /* unknown */ }
+
+  // ---- which form each tree takes -------------------------------------------------------------
+  const texN = (n) => Math.max(4, Math.ceil(Math.sqrt(n) / 4) * 4);
+  const mSize = texN(NT * 4), matrices = new THREE.DataTexture(new Float32Array(mSize * mSize * 4), mSize, mSize, THREE.RGBAFormat, THREE.FloatType);
+  const cSize = texN(NT), colors = new THREE.DataTexture(new Float32Array(cSize * cSize * 4), cSize, cSize, THREE.RGBAFormat, THREE.FloatType);
+  const tRows = Math.max(1, Math.ceil(NT * 4 / 1024)), data = new Float32Array(1024 * tRows * 4);
+  U.uTree.value = new THREE.DataTexture(data, 1024, tRows, THREE.RGBAFormat, THREE.FloatType);
+  const X = new Float32Array(NT), Y = new Float32Array(NT), Z = new Float32Array(NT), S = new Float32Array(NT), VI = new Uint16Array(NT);
+
+  function setSeason(name) {
+    const t0 = performance.now();
+    season = name;
+    const wanted = new Map(); // key -> { kind, size, seed, list }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
+    trees.forEach((t, i) => {
+      const o = formOf(t);
+      let v = wanted.get(o.key); if (!v) wanted.set(o.key, (v = { ...o, list: [] }));
+      v.list.push(i);
+    });
+    variants = [...wanted.values()];
+    // ---- grow them ----
+    let nv = 0, ni = 0;
+    for (const v of variants) {
+      v.K.bark.rgb ??= new THREE.Color(v.K.bark.hex).toArray();
+      v.look = dressed(v.K, season);
+      v.g = growTree(v.K, v.size, v.rngSeed, v.look);
+      v.v0 = nv; v.i0 = ni; nv += v.g.count; ni += v.g.index.length;
+    }
+    const pos = new Float32Array(nv * 3), off = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), k = new Float32Array(nv * 4), col = new Uint8Array(nv * 4), index = new Uint32Array(ni);
+    for (const v of variants) {
+      const g = v.g, o = v.v0;
+      pos.set(g.pos, o * 3); off.set(g.off, o * 3); uv.set(g.uv, o * 2); k.set(g.k, o * 4);
+      for (let i = 0; i < g.count; i++) {
+        for (let c = 0; c < 3; c++) { nor[(o + i) * 4 + c] = Math.round(g.nor[i * 3 + c] * 127); col[(o + i) * 4 + c] = Math.min(255, Math.round(g.col[i * 3 + c] * (g.k[i * 4 + 1] === STYLE.leaf ? 160 : 255))); }
+        col[(o + i) * 4 + 3] = 255;
+      }
+      for (let i = 0; i < g.index.length; i++) index[v.i0 + i] = g.index[i] + o;
+      v.fine = g.fine; v.coarse = g.coarse - g.fine; v.cards = g.cards; v.S = g.S; v.cy = g.cy;
+      v.rank = Float32Array.from(g.ranks, (r) => r[0]); v.upTo = Uint32Array.from(g.ranks, (r) => r[1]);
+      v.at = { fine: v.i0, coarse: v.i0 + g.fine, cards: v.i0 + g.coarse, picture: v.i0 + g.coarse + g.cards * 6 };
+      v.g = null;
+    }
+    geometry?.dispose();
+    geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute('aOff', new THREE.BufferAttribute(off, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geometry.setAttribute('aK', new THREE.BufferAttribute(k, 4));
+    geometry.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    // ---- set them in place ----
+    const c = new THREE.Color(), hsl = {};
+    variants.forEach((v, vi) => {
+      for (const i of v.list) {
+        const t = trees[i], h = (salt) => hash01(t.x, t.z, salt), o = standing(t, v.size);
+        q.setFromEuler(e.set(o.rx, o.yaw, o.rz));
+        m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(o.sx, o.sy, o.sz));
+        m.toArray(matrices.image.data, i * 16);
+        X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(o.wide, o.high); VI[i] = vi;
+        data.set([S[i], o.girth, vi, h(36)], i * 16);
+        const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
+        c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
+        // city leaves in summer: duller and nearer to olive than the colour of a fresh leaf
+        if (v.look.olive && hsl.h > 0.2) { hsl.h = Math.max(Math.min(hsl.h, 0.232), hsl.h - 0.022); hsl.s *= 0.84; }
+        const dull = v.look.dull ?? 1, vary = v.look.bare ? 0.3 : 1;
+        c.setHSL(hsl.h + (h(38) - 0.5) * 0.03 * vary, THREE.MathUtils.clamp(hsl.s * dull * (0.92 + h(39) * 0.16), 0, 1), THREE.MathUtils.clamp(hsl.l * (0.9 + h(40) * 0.2), 0, 1));
+        // the card tint is stored at 160 of 255
+        colors.image.data.set([c.r, c.g, c.b, 1], i * 4);
+      }
+    });
+    matrices.needsUpdate = colors.needsUpdate = U.uTree.value.needsUpdate = true;
+    grownMs = performance.now() - t0;
+    bake();
+    if (mesh) { mesh.geometry = geometry; last.set(1e9, 0, 0); }
+  }
+
+  // ---- the pictures ----------------------------------------------------------------------------
+  function bake() {
+    const t0 = performance.now(), px = software ? Math.min(96, D.picture) : D.picture, SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
+    const across = Math.min(32, Math.floor(renderer.capabilities.maxTextureSize / px)), down = Math.ceil(total / across);
+    U.uAtlas.value.set(across, down);
+    target?.dispose();
+    target = new THREE.WebGLRenderTarget(across * px, down * px, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
+    const cols = 7, rows = Math.ceil(VIEW_COUNT / cols);
+    const big = new THREE.WebGLRenderTarget(cols * px * SS, rows * px * SS, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { uLeaves: U.uLeaves, uLod: { value: 1 }, uTree: U.uTree, uTime: { value: 0 }, uQ: { value: Q.picture + Q.blend * 0.5 }, uCenter: { value: 0 } },
+      vertexColors: true,
+      vertexShader: /* glsl */`${PARS}
+        uniform float uQ; uniform float uCenter; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
+        void main() {
+          vec3 p = position + aOff * (pieceScale(uQ, 1.0) - 1.0);
+          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.594;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p.x, p.y - uCenter, p.z, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uLeaves; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
+        void main() {
+          vec3 n = normalize(vN); float r;
+          if (vLeaf.z >= 15.0) {
+            vec4 t = texture2D(uLeaves, vLeaf.xy);
+            // sprays finer than a pixel: leave out as many pixels as are not covered
+            vec2 px = vLeaf.xy * float(textureSize(uLeaves, 0).x);
+            float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+            float a = t.a * (1.0 + 0.3 * mip), door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            if (a < mix(0.42, 0.12 + 0.6 * door, min(1.0, mip))) discard;
+            n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.55);
+            r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum / 3.8);
+          } else r = min(0.44, 1.04 * vLeaf.w / 2.5);
+          gl_FragColor = vec4(r, n.xy * 0.5 + 0.5, 1.0);
+        }`,
+    });
+    const down4 = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false, uniforms: { tBig: { value: big.texture }, uFrom: { value: new THREE.Vector2() } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */`
+        uniform sampler2D tBig; uniform vec2 uFrom; 
+        void main() {
+          ivec2 cell = ivec2(gl_FragCoord.xy) % ${px}, o = (ivec2(uFrom) * ${px} + cell) * ${SS};
+          ivec2 base = ivec2(uFrom) * ${px * SS};
+          vec4 s = vec4(0.0);
+          for (int y = 0; y < ${SS}; y++) for (int x = 0; x < ${SS}; x++) { vec4 t = texelFetch(tBig, o + ivec2(x, y), 0); s += vec4(t.rgb * t.a, t.a); }
+          vec4 wide = s;
+          if (s.a == 0.0) for (int k = 0; k < 8; k++) { // just outside the outline: the colour of the nearest leaves
+            ivec2 d = ivec2(k % 3 - 1, k / 3 - 1); if (k == 4) d = ivec2(1, 1);
+            vec4 t = texelFetch(tBig, clamp(cell * ${SS} + d * ${SS} + ${SS >> 1}, ivec2(0), ivec2(${px * SS - 1})) + base, 0); wide += vec4(t.rgb * t.a, t.a);
+          }
+          vec3 rgb = wide.a > 0.0 ? wide.rgb / wide.a : vec3(0.68, 0.5, 0.55);
+          gl_FragColor = vec4(rgb, s.a / ${SS * SS}.0);
+        }`,
+    });
+    const mesh1 = new THREE.Mesh(geometry, mat), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), down4);
+    mesh1.frustumCulled = quad.frustumCulled = false;
+    const sc = new THREE.Scene(), sq = new THREE.Scene(); sc.add(mesh1); sq.add(quad);
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const old = { target: renderer.getRenderTarget(), auto: renderer.autoClear, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), sm: renderer.shadowMap.enabled };
+    renderer.autoClear = false; renderer.shadowMap.enabled = false; renderer.setClearColor(0, 0);
+    const views = VIEWS.flatMap(([el, n]) => Array.from({ length: n }, (_, k) => [el * Math.PI / 180, (k / n) * Math.PI * 2]));
+    target.scissorTest = big.scissorTest = false;
+    renderer.setRenderTarget(target); renderer.clear();
+    variants.forEach((v, vi) => {
+      const S_ = v.S / 0.98; // the quad's picture coordinates stop at 0.49 of a cell
+      mat.uniforms.uCenter.value = v.cy;
+      // cards at the share drawn at the take-over, with the coarse bark
+      geometry.setDrawRange(v.at.coarse, v.coarse + Math.ceil(v.cards * cardShare(Q.picture)) * 6);
+      cam.left = cam.bottom = -S_; cam.right = cam.top = S_; cam.updateProjectionMatrix();
+      renderer.setRenderTarget(big); big.viewport.set(0, 0, big.width, big.height); renderer.setRenderTarget(big); renderer.clear();
+      views.forEach(([el, az], k) => {
+        const d = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+        cam.position.set(d[0] * 100, d[1] * 100, d[2] * 100); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+        big.viewport.set((k % cols) * px * SS, Math.floor(k / cols) * px * SS, px * SS, px * SS);
+        renderer.setRenderTarget(big); renderer.render(sc, cam);
+      });
+      views.forEach((_, k) => {
+        const at = vi * VIEW_COUNT + k;
+        down4.uniforms.uFrom.value.set(k % cols, Math.floor(k / cols));
+        target.viewport.set((at % across) * px, Math.floor(at / across) * px, px, px);
+        renderer.setRenderTarget(target); renderer.render(sq, flat);
+      });
+    });
+    geometry.setDrawRange(0, Infinity);
+    target.viewport.set(0, 0, target.width, target.height);
+    renderer.setRenderTarget(target); renderer.setRenderTarget(old.target);
+    renderer.autoClear = old.auto; renderer.shadowMap.enabled = old.sm; renderer.setClearColor(old.color, old.alpha);
+    big.dispose(); mat.dispose(); down4.dispose(); quad.geometry.dispose();
+    U.uPictures.value = target.texture;
+    bakeMs = performance.now() - t0;
+  }
+
+  // ---- mesh and lists --------------------------------------------------------------------------
+  let mesh = null;
+  const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
+  setSeason(season);
+  mesh = new ForestMesh(geometry, material);
+  mesh._matricesTexture = matrices; mesh._colorsTexture = colors;
+  mesh.main = new DrawList(NT * 2 + 8); mesh.shade = new DrawList(NT + 4);
+  mesh.use(mesh.main);
+  mesh.customDepthMaterial = depth;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.shadowSeen = true;       // src/daynight.js leaves the shadow flags alone
+  const near = new Uint32Array(NT), nearQ = new Float32Array(NT);
+  let nNear = 0, nFar = 0, tris = 0, lists = 0, listMs = 0;
+
+  const countAt = (v, q) => {            // [bark triangles, cards] of a variant at q
+    const c = Math.min(v.cards, Math.ceil(v.cards * cardShare(q)) + 1);
+    return c;
+  };
+  function barkAt(v, q) {
+    if (q >= Q.coarse) return v.coarse;
+    const n = barkShare(q), r = v.rank; let lo = 0, hi = r.length;
+    if (n >= 1) return v.fine;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (r[mid] <= n * 1.02) lo = mid + 1; else hi = mid; }
+    return v.upTo[Math.max(0, lo - 1)];
+  }
+  let squeeze = 1, share = SHARE[quality] ?? SHARE.high, others = 0, capUsed = 0;
+  const capWanted = () => Math.max(share.least, Math.min(share.most, share.budget - others));
+  /** The list for this view; when the near trees cost too much, again with a shorter reach. */
+  function relist() {
+    const t0 = performance.now(), cap = capWanted();
+    capUsed = cap;
+    U.uLod.value = lod0 * squeeze; list();
+    // room again: step back up only with a margin, so that it does not swing
+    while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
+    for (let k = 0; tris > cap && k < 9 && lod0 * squeeze * 0.9 > NEAREST; k++) { squeeze *= 0.9; U.uLod.value = lod0 * squeeze; list(); }
+    mesh.main.done(); mesh.shade.done();
+    lists++; listMs = performance.now() - t0;
+  }
+  function list() {
+    const A = mesh.main, B = mesh.shade;
+    A.n = B.n = 0; nNear = nFar = 0;
+    const cx = eye.x, cy = eye.y, cz = eye.z, dx = dir.x, dy = dir.y, dz = dir.z;
+    const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + FOV_MARGIN, cosH = Math.cos(Math.min(3, half)), sinH = Math.sin(Math.min(3, half));
+    const lod = U.uLod.value;
+    for (let i = 0; i < NT; i++) {
+      const s = S[i], x = X[i] - cx, y = Y[i] + s * 0.8 - cy, z = Z[i] - cz, d = Math.sqrt(x * x + y * y + z * z);
+      if (x * x + z * z < SHADOW_REACH * SHADOW_REACH) { const v = variants[VI[i]]; B.add(v.at.picture, 6, i); }
+      // a sphere against the cone round the picture
+      const along = x * dx + y * dy + z * dz, side = Math.sqrt(Math.max(0, d * d - along * along)), r = s * 1.15 + MOVE;
+      if (d > r && along * sinH + r < side * cosH) continue;
+      if (d > r && along < -r) continue;
+      const q = (d - MOVE) / (s * lod), qFar = (d + MOVE) / (s * lod);
+      if (culling && culling.occluded(X[i], Y[i] + s * 0.8, Z[i], s * 1.05 + MOVE)) continue;
+      const v = variants[VI[i]];
+      if (qFar > Q.picture) { A.add(v.at.picture, 6, i); nFar++; }
+      if (q < Q.picture + Q.blend) { near[nNear] = i; nearQ[nNear] = q; nNear++; }
+    }
+    tris = nFar * 2;
+    for (let k = 0; k < nNear; k++) {
+      const i = near[k], v = variants[VI[i]], q = nearQ[k];
+      const bark = barkAt(v, q), cards = countAt(v, q);
+      A.add(q >= Q.coarse ? v.at.coarse : v.at.fine, bark, i);
+      A.add(v.at.cards, cards * 6, i);
+      tris += bark / 3 + cards * 2;
+    }
+  }
+
+  return {
+    mesh, uniforms: U, plan, setSeason,
+    get season() { return season; },
+    get variants() { return variants; },
+    setQuality(name) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
+    /**
+     * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half
+     * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
+     * the one that hangs deepest in its crown.
+     */
+    setLamps(lamps, heads = null) {
+      let pruned = 0;
+      for (let i = 0; i < NT; i++) {
+        let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i], hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
+        for (let k = 0; k < lamps.length; k += 4) {
+          const d = (hx(k) - X[i]) ** 2 + (hz(k) - Z[i]) ** 2; if (d < bd) { bd = d; b = k; }
+          // in the crown's reach, or its arm is; the sprays themselves decide in the shader
+          if (heads && t.kind !== 'shrub' && heads[k + 1] < t.h + 1) { const deep = t.w * 0.7 + 1.5 - Math.min(Math.sqrt(d), Math.hypot(lamps[k] - X[i], lamps[k + 1] - Z[i])); if (deep > inn) { inn = deep; c = k; } }
+        }
+        const o = i * 16 + 4;
+        if (b >= 0) data.set([hx(b), lamps[b + 2], hz(b), lamps[b + 3] === 1 ? 2 : 1], o); else data.fill(0, o, o + 4);
+        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
+      }
+      U.uTree.value.needsUpdate = true;
+      return pruned;
+    },
+    /** drawn: triangles of the whole last frame, all systems, both passes. */
+    update(seconds, night = 0, drawn = 0) {
+      U.uTime.value = seconds; U.uLampOn.value = night;
+      const e = camera.matrixWorld.elements;
+      eye.set(e[12], e[13], e[14]); dir.set(-e[8], -e[9], -e[10]);
+      if (drawn) { const o = drawn - tris - mesh.shade.n * 2; others = others ? others + (o - others) * 0.1 : o; }
+      const want = capWanted(), off = Math.abs(want - capUsed) > 0.2 * capUsed && (tris > want || squeeze < 1);
+      if (off || eye.distanceToSquared(last) > MOVE * MOVE * 0.8 || dir.dot(lastDir) < TURN) { last.copy(eye); lastDir.copy(dir); relist(); }
+    },
+    stats: () => `trees: ${nNear} near, ${nFar} pictures, ${tris.toLocaleString()} tris; ${variants.length} forms (grown ${grownMs.toFixed(0)} ms, pictures ${bakeMs.toFixed(0)} ms); ${lists} lists (${listMs.toFixed(2)} ms)`,
+    numbers: () => ({ near: nNear, far: nFar, tris, forms: variants.length, grownMs, bakeMs, listMs, lists, squeeze, cap: Math.round(capUsed), shadow: mesh.shade.n * 2 }),
+  };
+}

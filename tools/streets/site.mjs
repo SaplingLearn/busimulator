@@ -151,7 +151,7 @@ export async function createSite() {
   S.zone = (x, z) => (zoneMain.hit(x, z) ? 'main' : zoneSide.hit(x, z) ? 'side' : zonePath.hit(x, z) ? 'path' : 'far');
   const [kx, kz] = toWorld(-71.0953, 42.3488);
   /** The most triangles a 25 m cell may hold here. */
-  S.cellMax = (x, z) => (Math.hypot(x - kx, z - kz) < 130 ? 8000 : 12000);
+  S.cellMax = (x, z) => (Math.hypot(x - kx, z - kz) < 130 ? 8500 : 12000);
 
   // ---- kerbs ----------------------------------------------------------------------------------------------
   lazy(S, 'kerbs', () => (S.core?.kerbs?.length ? S.core.kerbs.map(adoptKerb) : kerbLines(roads)));
@@ -225,13 +225,15 @@ export async function createSite() {
   })();
   /** The radius of a lamp post at height y (the post the game draws, src/lamp-looks.js). */
   S.lampRadius = (l, y) => lampPostRadius(l.look, y);
-  /** Trees: { x, z, h, pit: 'none' | 'grate' | 'open' | 'brick' | 'plain', half (of the square pit), trunk
-   *  (radius at the ground), trunkH, radius (crown), form }. h turns the pit with its street. */
-  const tl = await import('../../src/trees-landscape.js'), { PALETTE } = await import('../../src/ground.js');
+  /** Trees: { x, z, h, pit: 'none' | 'kerb' | 'plain', half (of the pit across), trunk (radius at the
+   *  ground), trunkH, radius (crown), kind, dbh, kerb (m from the trunk to the kerb line),
+   *  where ('avenue' 'side' 'plaza' 'lot' 'lawn' ... 'track') }. h: +z away from the street. S.emptyPits: planting places without a tree { x, z, h, kerb }. */
+  const tl = await import('../../src/trees-landscape.js'), plan = () => tl.trees_landscape_plan(ground);
+  lazy(S, 'treePlan', plan);
+  lazy(S, 'emptyPits', () => S.treePlan.emptyPits.map((p) => ({ x: p.x, z: p.z, h: p.away, kerb: p.kerb })));
   lazy(S, 'trees', () => {
-    const p = tl.trees_landscape_plan(ground, PALETTE), pit = Object.keys(tl.TL_PIT), form = Object.keys(tl.TL_FORM), out = [];
-    for (let i = 0; i < p.n; i++) out.push({ x: p.x[i], z: p.z[i], h: p.pitYaw[i], pit: pit[p.pit[i]], half: p.pitHalf[i], trunk: p.girth[i] / 2, trunkH: p.trunkH[i], radius: p.radius[i], form: form[p.form[i]] });
-    return out;
+    const p = S.treePlan, pit = Object.keys(tl.TL_PIT);
+    return p.trees.map((t, i) => ({ x: t.x, z: t.z, h: t.away, where: t.where, row: !!t.row, pit: pit[t.pit], half: p.pitHalf[i], trunk: t.dbh * 0.8, trunkH: p.trunkH[i], radius: t.w / 2, kind: t.kind, dbh: t.dbh, kerb: t.kerb }));
   });
   const { createSignals } = await import('../../src/signals.js'), { signalLayout, MAST, POST } = await import('../../src/signal-shapes.js');
   /** Signals: poles [{ x, z, h, height, size, heads }] with mast arms, posts [{ x, z, h, height, size }] of the
@@ -298,7 +300,7 @@ export async function createSite() {
   const fixed = () => S._fixed ?? (S._fixed = (() => {
     const g = new Grid(4), add = (x, z, r, what) => g.add(x - r, z - r, x + r, z + r, { x, z, r, what });
     for (const l of S.lamps) add(l.x, l.z, l.kind === 'path' ? 0.15 : 0.26, 'lamp');
-    for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : t.half * 1.42, 'tree');
+    for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : 0.95, 'tree');
     for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
     for (const f of S.furniture) if (f.t !== 'bladeLamp' && !(f.t === 'signpost' && f.v === 1)) { const s = S.furnitureSize(f.t, f); if (!s || Math.max(s[0], s[1]) < 0.4) add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : 0.1, f.t); else { // a long thing: discs along it
       const r = Math.min(s[0], s[1]), L = Math.max(s[0], s[1]) - r, n = Math.ceil(L / r), c = Math.cos(f.h), q = Math.sin(f.h); for (let k = -n; k <= n; k++) { const u = (k / n) * L; if (s[0] > s[1]) add(f.x + c * u, f.z - q * u, r, f.t); else add(f.x + q * u, f.z + c * u, r, f.t); } } }

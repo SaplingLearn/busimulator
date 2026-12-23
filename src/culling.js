@@ -39,7 +39,6 @@
 
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
-import { TREE_LOD } from './ground.js';
 import { TRANSIT_LOD } from './transit.js';
 import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
@@ -54,9 +53,6 @@ import { createOccluders, OCC } from './occlusion.js';
 // `far`: not drawn from this distance on. `near`: not drawn before it (the far LOD of a pair).
 export const TUNABLES = {
   bands: {
-    'tree-trunk': { far: TREE_LOD.trunkFar },            // 900: 0.6-0.8 m wide trunks
-    'tree-canopy': { far: TREE_LOD.canopyLod },          // 900: 20-face canopy ...
-    'tree-canopy-far': { near: TREE_LOD.canopyLod },     //      ... then an 8-face one
     'transit-shelter': { far: TRANSIT_LOD.shelterFar },  // 900: stop shelters, benches, cabinets
     'transit-detail': { far: TRANSIT_LOD.detailFar },    // 320: fence bars, railings, roof ribs
     'transit-pole': { far: TRANSIT_LOD.poleFar },        // 800: 0.26 m overhead poles

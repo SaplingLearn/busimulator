@@ -14,6 +14,7 @@
 // those of the drawn piece at knee to chest height, not of its foot.
 
 import { busStopWalls } from './bus-stops.js';
+import { trunkRadius } from './trees/stand.js';
 
 const POST = 0.01;
 const post = (x, z, r, top, name, base = 0) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, base, top: base + top, pad: r, name });
@@ -24,9 +25,8 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   if (!col?.addDrawn) return { walls: 0, ms: 0 };
   const walls = [];
 
-  // ---- trees (src/ground.js: the trunk is 0.5 girth at the foot, 0.35 at the crown) ----------------------
-  const plan = ctx.ground?.treePlan;
-  for (let i = 0; i < (plan?.n ?? 0); i++) walls.push(post(plan.x[i], plan.z[i], Math.min(0.3, plan.girth[i] * 0.42), 3, 'tree'));
+  // ---- trees: the trunk at knee height as src/trees/ draws it; shrubs stop nobody ---------------------------
+  for (const t of ctx.ground?.treePlan?.trees ?? []) { const r = trunkRadius(t); if (r) walls.push(post(t.x, t.z, r, 3, 'tree')); }
   for (const s of treesLandscape?.solid ?? []) walls.push(s);
 
   // ---- lamps; signal poles; walk-signal and cyclist-signal posts ---------

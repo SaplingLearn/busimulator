@@ -61,7 +61,7 @@ export function claim(S) {
       h: h + (type === 'gate' ? 0.06 : 0.16) * (R('turn') - 0.5), type, square, low: R('low') < 0.4, rim: R('rim') < 0.3 ? 'rust' : 'cast_iron', bed: R('bed') < 0.5 ? 'grout' : 'asphalt_dark', long: 0.03 * Math.floor(R('long') * 3), lip: Math.floor(R('lip') * 4),
       spin: Math.floor(R('spin') * 12), iron: R('iron') < 0.1 ? 'rust' : R('iron') < 0.6 ? 'cast_iron' : 'cast_iron_worn', mark: false, ...more,
     };
-    if (!S.claim(id, x, z, r, item, { on })) return false;
+    if (S.claimAt(x, z, r + 0.12)?.id === 'tree_pits' || !S.claim(id, x, z, r, item, { on })) return false;
     cells.set(k, n + T.cost); return true;
   };
   /** In the road: off the parked cars, and not on a line between two lanes. */

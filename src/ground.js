@@ -53,7 +53,7 @@ import { toWorld } from './frame.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
-import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_canopyY } from './trees-landscape.js';
+import { trees_landscape_plan } from './trees-landscape.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -75,9 +75,6 @@ export const PALETTE = {
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
-  trunk: 0x9a7b62,
-  // canopies pick one of these per tree, then vary lightness a little
-  canopy: [0x86c98a, 0x9bd48a, 0x74bd8f, 0xaed98f, 0x8fcf9f],
 };
 
 export const GROUND_OPTIONS = {
@@ -625,94 +622,6 @@ function maskPieces(surface) {
 }
 
 /**
- * Distance bands for the trees, in metres to the nearest point of a cell's box. culling.js reads
- * them from the batch (chunks.near / chunks.far) and may override them with its own tunables.
- *   trunkFar       trunks are not drawn beyond this (under 1 px wide by then at the game's
- *                  render size, and half hidden by the canopy)
- *   canopyLod      beyond this the 20-face canopies switch to an 8-face one of the same size
- */
-export const TREE_LOD = { trunkFar: 900, canopyLod: 900 };
-
-/** The far canopy: an octahedron scaled to cover the same area seen from the side as the
- *  unit icosahedron (about 2.53 vs 2 for a unit octahedron). */
-const FAR_CANOPY_SCALE = 1.12;
-
-function buildTrees(data) {
-  // where each tree stands decides its form, size and colour (src/trees-landscape.js)
-  const plan = trees_landscape_plan(data, PALETTE);
-  const count = plan.n;
-  // unit trunk: base on y = 0, 1 m tall, tapering; unit canopy: a 20-face ball of radius 1, bent
-  // into the tree's form (same 20 faces: the forms cost no triangles)
-  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 1, 6, 1, true).translate(0, 0.5, 0).toNonIndexed();
-  const canopyGeo = new THREE.IcosahedronGeometry(1, 0);
-  const farGeo = new THREE.OctahedronGeometry(FAR_CANOPY_SCALE, 0);
-  // Trunks, canopies and far canopies of each cell are merged into one geometry each, with the
-  // tree's colour in the vertices, and all go into one batch: one draw call for every tree.
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
-
-  const cells = new Map(); // key -> { trunk: [], canopy: [] } of { m, c, form?, sy? }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), t = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-  const trunkColor = new THREE.Color(PALETTE.trunk);
-  for (let i = 0; i < count; i++) {
-    const x = plan.x[i], z = plan.z[i];
-    const key = cellKey(cellIndex(x), cellIndex(z));
-    let cell = cells.get(key);
-    if (!cell) cells.set(key, (cell = { trunk: [], canopy: [] }));
-    const trunkH = plan.trunkH[i], radius = plan.radius[i], girth = plan.girth[i], sy = plan.sy[i];
-    q.setFromAxisAngle(up, plan.yaw[i]);
-    m.compose(t.set(x, 0, z), q, s.set(girth, trunkH + radius * Math.min(sy, 1.2) * 0.4, girth));
-    cell.trunk.push({ m: m.clone(), c: trunkColor });
-    // the canopy: radius scaled, the form's bend applied per vertex in merge()
-    m.compose(t.set(x, trees_landscape_canopyY(plan, i), z), q, s.set(radius, radius, radius));
-    const c = new THREE.Color(plan.color[i * 3], plan.color[i * 3 + 1], plan.color[i * 3 + 2]);
-    cell.canopy.push({ m: m.clone(), c, form: plan.form[i], sy });
-  }
-
-  const merge = (unit, list) => {
-    const src = unit.attributes.position, nrm = unit.attributes.normal, n = src.count;
-    const pos = new Float32Array(list.length * n * 3), nor = new Float32Array(list.length * n * 3), col = new Float32Array(list.length * n * 3);
-    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
-    const bent = { x: 0, y: 0, z: 0 };
-    list.forEach(({ m: mat, c, form, sy }, k) => {
-      nm.getNormalMatrix(mat);
-      for (let i = 0; i < n; i++) {
-        const o = (k * n + i) * 3;
-        v.fromBufferAttribute(src, i);
-        if (form !== undefined) { trees_landscape_canopyVertex(form, v.x, v.y, v.z, sy, bent); v.set(bent.x, bent.y, bent.z); }
-        v.applyMatrix4(mat);
-        pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
-        v.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
-        nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-        col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
-      }
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.computeBoundingBox();
-    g.computeBoundingSphere();
-    return g;
-  };
-
-  const parts = [];
-  for (const key of [...cells.keys()].sort((a, b) => a - b)) {
-    const cell = cells.get(key);
-    parts.push({ geometry: merge(trunkGeo, cell.trunk), kind: 'tree-trunk', far: TREE_LOD.trunkFar });
-    parts.push({ geometry: merge(canopyGeo, cell.canopy), kind: 'tree-canopy', far: TREE_LOD.canopyLod });
-    parts.push({ geometry: merge(farGeo, cell.canopy), kind: 'tree-canopy-far', near: TREE_LOD.canopyLod });
-  }
-  const batch = new ChunkedBatch(parts, material, 'trees');
-  batch.castShadow = true;
-
-  const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  const triangles = count * (tris(trunkGeo) + tris(canopyGeo));
-  trunkGeo.dispose(); canopyGeo.dispose(); farGeo.dispose();
-  return { batch, count, triangles, plan };
-}
-
-/**
  * Build the ground from already loaded data (no fetch, no DOM: also runs under node).
  * @param data  parsed ground.json
  * @param river parsed river.json, or null
@@ -770,21 +679,16 @@ export function buildGround(data, river = null, options = {}) {
     drawCalls += 1; triangles += nx * nz * 2;
   }
 
-  const trees = buildTrees(data);
-  if (trees.count > 0) {
-    group.add(trees.batch);
-    drawCalls += 1;
-    triangles += trees.triangles;
-  }
+  const treePlan = trees_landscape_plan(data); // drawn by src/trees/forest.js (main.js)
 
   return {
     group,
     bounds: { ...data.bounds },
-    stats: { drawCalls, triangles, trees: trees.count },
+    stats: { drawCalls, triangles, trees: treePlan.n },
     attribution: data.attribution,
     data,
     surface,
-    treePlan: trees.plan, // per-tree form, size, colour and pit (src/trees-landscape.js reads it)
+    treePlan, // every tree's kind, size and pit (src/trees-landscape.js)
   };
 }
 

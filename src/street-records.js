@@ -6,8 +6,8 @@
 //   R.trees     [{ x, z, kind, dbh, room, src, pit }]  kind = index into R.treeKinds (-1 not known);
 //                                                  dbh = trunk, cm (0 not known); room = metres from
 //                                                  the trunk to the nearest building (max 9.9);
-//                                                  pit = trees-landscape.js TL_PIT (0 none, 1 grate,
-//                                                  2 open, 3 brick edge, 4 plain), by its place
+//                                                  pit = trees-landscape.js TL_PIT (0 none, 1 at the
+//                                                  kerb, 2 plain), by its place
 //   R.treeKinds [{ name, latin }]
 //   R.pits      [{ x, z }]                         planting places that stand empty
 //   R.lamps     [{ x, z, type, look, dx, dz, cls, layer, height, src }]   look: src/lamp-looks.js (by street)
