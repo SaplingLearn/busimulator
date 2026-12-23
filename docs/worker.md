@@ -41,14 +41,29 @@ console says why.
   done, some tenths of a second, the picture goes on and what was there stands still. It used to be the picture that stood still.
 - **Buffers go back and forth** as transferables and are used again. No SharedArrayBuffer: it needs headers that the host may not send.
 - **The same world.** With the same clock and seed the streets are the same as without a worker, to the millimetre. What
-  the worker cannot read from files is sent: the parked cars, the treads of the stairs, and every wall that a system
+  the worker cannot read from files is sent: the parked cars, and every wall that a system
   gives to `ctx.collision.addWalls()` (not those for the player only, `extra`).
 
 `setShare(k)` of the two simulations (how many people and vehicles a preset has), where they have it, works the same with
-the worker: `systems.traffic.setShare(0.5)` is passed on, and kept for the case that the main thread takes over.
+the worker: `systems.traffic.setShare(0.5)` is passed on, and kept for the case that the main thread takes over. Said for the
+first time, when the streets are full already, the people start anew with so many; later on the number changes out of sight.
 
 ## What it saves
 
-Measured with software drawing thrown away; see the commit for the numbers. `__sim.ctx.life` in the console has
-`ahead`, `starved` (pictures without a step in time), `warmMs` and `failed`; F3 shows the time the steps take in the worker
-as `sim`.
+Main-thread time of both systems per picture, in ms. Built game in headless Chromium, nothing drawn (no graphics card
+here, so this says nothing about pictures a second), clock pinned, quality high, 400 pictures a run, three runs each in turn
+on a shared machine, of every number the middle one. Half of the pictures, 95 % and 99 % of them took no longer than:
+
+| | before: 50 / 95 / 99 % | with the worker |
+|---|---|---|
+| Kenmore Square, 18:00, 203 vehicles, 160 walkers | 3.5 / 4.7 / 8.3 | 1.0 / 1.4 / 5.0 |
+| Marsh Plaza, 13:00, 144 vehicles, 250 walkers | 3.0 / 4.1 / 7.4 | 0.9 / 2.0 / 5.2 |
+
+About four fifths of the time was the two simulations; what is left is filling the instance buffers. The worker itself takes
+about 0.1 s of processor time a second, on another core. It holds its own copy of the world: about 150 MB more memory (720 to
+870 MB for the page after a collection). While the world is built it takes a core that the main thread may want: one wait
+between two pictures at the start (0.6 to 0.7 s) was 0.1 s longer in two of three runs and 0.45 s in the third, when the
+machine was busy. Until everything was there it took as long as before in those two, and longer in the busy one.
+
+`__sim.ctx.life` in the console has `ahead`, `starved` (pictures without a step in time), `warmMs` and `failed`; F3 shows the
+time the steps take in the worker as `sim`.

@@ -4,7 +4,6 @@
 //   in   { start: { base, baked, seed, busSpacing, warmSeconds, trees, walls } }   first
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
-//        { stairs }             the treads of the campus stairs (src/street-steps.js)
 //        { share }              { people, vehicles }: how many of them, 0..1
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
@@ -18,7 +17,6 @@ import { buildPlaces } from './people-places.js';
 import { buildRoadnet } from './roadnet.js';
 import { createSignals } from './signals.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
-import { stepFloor } from './street-steps.js';
 import { onBank } from './streets/bank.js';
 import { createDecks, markDecks } from './streets/decks.js';
 import { savedSurface } from './surface.js';
@@ -76,7 +74,6 @@ async function take(data) {
   else if (data.start) await build(data.start);
   else if (data.walls) world.collision.addWalls(data.walls, data.kind);
   else if (data.parked) begin(data.parked);
-  else if (data.stairs) world.places.setStairs(stepFloor(data.stairs));
   else if (data.share) { wanted = { ...wanted, ...data.share }; core?.share(data.share); }
 }
 // one after the other, also while the world is still being built

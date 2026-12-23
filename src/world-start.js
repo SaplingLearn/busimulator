@@ -118,7 +118,7 @@ export async function* startRest(ctx) {
   if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
   yield ['planting', planting];
   const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-  if (streets?.stairs) { people.places.setStairs(streets.stairs); ctx.life?.stairs(streets.floors); }
+  if (streets?.stairs) people.places.setStairs(streets.stairs);
   yield ['streets', streets];
   streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
   yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock

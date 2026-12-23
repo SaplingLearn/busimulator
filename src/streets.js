@@ -134,7 +134,6 @@ export async function createStreets(ctx, extra = {}) {
     replaces: head.replaces ?? [],
     /** The height of a stair tread at (x, z) above the paving; null when there are no stairs. */
     stairs: head.floors?.length ? stepFloor(head.floors) : null,
-    floors: head.floors ?? null, // the same, as data
     update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats() + (lines ? `\n${lines.stats()}` : ''),
   };
