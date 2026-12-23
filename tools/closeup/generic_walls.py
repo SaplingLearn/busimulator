@@ -1582,9 +1582,24 @@ def shops(mesh, v, ctx, exclude, rng):
     if v.mech:
         G.add_mech(mesh, v, v.rings, eave, rng)
     G.building_clutter_generic(mesh, v, eave)
+    shops_roof(far, ws, eave)
     top = eave + v.parapet
     h.done([0, 1, 21, 20, 14, 4], top)
     return top
+
+
+def shops_roof(dm, ws, y):
+    """What stands on the flat roof behind the parapet: three packaged air units on curbs, a hatch and the plumbing
+    vents, as on any row of shops. Neither their number nor their places are surveyed."""
+    for (x, z), w, hw in (((127.5, -270.5), ws[1], .75), ((135.0, -262.0), ws[10], .95), ((136.8, -249.5), ws[20], .75)):
+        c, eu = (x, z), w.eu
+        dm.box("roof_dark", c, eu, hw - .06, .42, y, y + .2)
+        dm.box("mech", c, eu, hw, .5, y + .2, y + 1.1)
+        dm.box("blk_vent", (x + eu[0] * hw * .4, z + eu[1] * hw * .4), eu, .3, .3, y + 1.1, y + 1.22)      # the fan
+        dm.box("blk_vent", (x - eu[0] * hw * .5, z - eu[1] * hw * .5), eu, .22, .56, y + .35, y + .95)     # its grilles, both sides
+    G.building_clutter_hatch(dm, (130.5, -246.0), ws[21].eu, y)
+    for x, z, high in ((120.6, -270.2, .6), (132.0, -271.6, .8), (137.6, -266.4, .6), (129.6, -256.0, .9), (138.6, -246.2, .6)):
+        G.building_clutter_vent(dm, (x, z), ws[0].eu, y, high)
 
 
 def shop_door(h, v, ctx, k, w, i, u, width, frame, style, head):
