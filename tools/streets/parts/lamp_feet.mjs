@@ -74,11 +74,12 @@ function wrap(o, S, lamp, g, R) {
 }
 /** Steel posts: a square plate on grout, four big nuts, a door. */
 function steel(o, S, lamp, g, R) {
-  const wide = lamp.look === 'octagon', half = wide ? 0.285 : 0.2, k = half - (wide ? 0.045 : 0.05);
+  const wide = lamp.look === 'octagon' || lamp.look === 'river', half = wide ? 0.285 : 0.2, k = half - (wide ? 0.045 : 0.05);
+  const green = lamp.look === 'river', m = green ? 'green_paint' : 'lamp_steel';
   bed(o, 'grout', half + 0.03, g, 0.03, R);
-  box(o, 'galvanised', half * 2, 0.025, half * 2, { bevel: 0.004, at: [0, g + 0.03, 0] });
+  box(o, green ? m : 'galvanised', half * 2, 0.025, half * 2, { bevel: 0.004, at: [0, g + 0.03, 0] });
   for (let i = 0; i < 4; i++) o.put([(i % 2 ? 1 : -1) * k, g + 0.055, (i < 2 ? 1 : -1) * k], null, () => { nut(o, 0.022, 6, R() < 0.35 ? 'rust' : 'cast_iron_worn', R() * 6); lathe(o, 'galvanised', [[0.012, 0.028], [0.011, 0.05]], { n: 4 }); });
-  if (wide) hatch(o, S, lamp, 0.3, 0.11, 0.2, 'lamp_steel', false); else hatch(o, S, lamp, 0.5, 0.085, 0.18, 'lamp_steel', true);
+  if (wide) hatch(o, S, lamp, 0.3, 0.11, 0.2, m, false); else hatch(o, S, lamp, 0.5, 0.085, 0.18, m, true);
   const side = (i) => (i / 8) * TAU;
   for (let i = 0; i < 5; i++) on(o, S, lamp, side(1 + Math.floor(R() * 7)), g + 0.08 + R() * 0.02, 0.005, () => patch(o, 'rust', wide ? 0.12 : 0.07, 0.04 + R() * 0.03, R));
   for (let i = 0; i < 4; i++) on(o, S, lamp, side(1 + Math.floor(R() * 7)), 0.24 + i * 0.09 + R() * 0.03, 0.005, () => patch(o, i % 2 ? 'rust' : 'grey_paint', 0.03 + R() * 0.025, 0.03 + R() * 0.05, R));
@@ -126,13 +127,13 @@ function left(o, S, lamp, v, R) {
   if (v === 4) on(o, S, lamp, Math.PI / 2, y + 0.15, 0.004, () => sheet(o, 'aluminium', rect(0.055, 0.085), 0.003, { at: [0, 0, 0] }));
 }
 const walled = (S, p, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => S.buildingPoly(p.x + a, p.z + b)); // the records put a few against or in a wall
-const DRAW = { avenue: wrap, acorn: wrap, octagon: steel, highway: steel, concrete: stone, timber: pole, path };
+const DRAW = { avenue: wrap, acorn: wrap, octagon: steel, highway: steel, river: steel, concrete: stone, timber: pole, path };
 
 export function build(S, out) {
   const done = [], cell = (l) => `${Math.floor(l.x / 25)},${Math.floor(l.z / 25)}`, crowd = new Map(); // where three stand in one cell they get no extras
   for (const l of S.lamps) crowd.set(cell(l), (crowd.get(cell(l)) ?? 0) + 1);
   for (const lamp of S.lamps) {
-    if (lamp.layer || walled(S, lamp, 0.2)) continue;
+    if (lamp.layer || !DRAW[lamp.look] || walled(S, lamp, 0.2)) continue;
     // a version that no lamp within 45 m has
     const taken = new Set(done.filter((d) => d.look === lamp.look && Math.hypot(d.x - lamp.x, d.z - lamp.z) < 45).map((d) => d.v));
     let v = Math.floor(S.rand(id, lamp.x, lamp.z, 'version') * VERSIONS); for (let i = 0; i < VERSIONS && taken.has(v); i++) v = (v + 1) % VERSIONS;

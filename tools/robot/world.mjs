@@ -72,14 +72,15 @@ async function build(wantDrawn) {
   }
 
   const params = new URLSearchParams();
-  const base = await fetchGround(), collision = await loadCollision(), transit = transitMod.buildTransit(base.data);
+  const base = await fetchGround(), collision = await loadCollision(), river = await src('streets/river-bridges.js');
+  river.markDecks(base.data);
+  const transit = transitMod.buildTransit(base.data);
   collision.setBounds(base.data.bounds);
   collision.addWalls(transit.walls, 'transit');
   const roadnet = await loadRoadnet({ THREE, scene: new THREE.Scene(), params: new URLSearchParams() });
   const surface = (await src('surface.js')).createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
   const ground = buildGround(base.data, base.river, { omitRails: transitMod.transitRailIds, surface });
-
-  const page = fakePage(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 6000);
+  const page = fakePage(), scene = new THREE.Scene(), raised = river.createRiverBridges({ scene, data: base.data, river: base.river, collision, surface, net: roadnet }), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 6000);
   const player = playerMod.createPlayer({ scene, camera, domElement: page.canvas, collision });
   await player.characterReady;
   player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
@@ -89,7 +90,7 @@ async function build(wantDrawn) {
   const ctx = {
     THREE, scene, camera, canvas: page.canvas, params, frame: {}, renderer: { shadowMap: { enabled: true } },
     ground, buildings: { group: new THREE.Group() }, props: { group: new THREE.Group() }, collision, transit, player,
-    clock: { seconds: 40, hours: 13, night: 0 }, focus: new THREE.Vector3(), frustum: always, surface, roadnet, signals: null, culling: null, obstacles,
+    clock: { seconds: 40, hours: 13, night: 0 }, focus: new THREE.Vector3(), frustum: always, surface, roadnet, decks: raised.decks, signals: null, culling: null, obstacles,
   };
   ctx.signals = createSignals(ctx);
   const cityLights = await lightsMod.createCityLights(ctx);
@@ -110,7 +111,7 @@ async function build(wantDrawn) {
   const world = {
     THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
     parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals,
-    groundY: (x, z) => groundOf(x, z),
+    groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,
     press: (code) => page.on.keydown({ code, repeat: false, target: {}, preventDefault() {} }),
     release: (code) => page.on.keyup({ code }),

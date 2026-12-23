@@ -143,6 +143,8 @@ export async function createStreetFurniture(ctx, extra = {}) {
     ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
     avoid: streetFurnitureAvoidList(extra.places), places: extra.places,
   });
+  // what stands on a bridge or a bank stands at its height (src/streets/decks.js)
+  if (ctx.decks) for (const it of items) it.y = ctx.decks.standY(it.x, it.z, 0);
   const T = buildTemplates();
 
   // The close tier (src/streets.js) draws a part of its own for most of these. Where a cell of it is wholly in
@@ -209,7 +211,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
       const c = Math.cos(it.h), s = Math.sin(it.h);
       for (let k = 0; k < t.pos.length; k += 3) {
         const x = t.pos[k], y = t.pos[k + 1], z = t.pos[k + 2];
-        pos[o + k] = it.x + x * c + z * s; pos[o + k + 1] = y; pos[o + k + 2] = it.z - x * s + z * c;
+        pos[o + k] = it.x + x * c + z * s; pos[o + k + 1] = y + (it.y ?? 0); pos[o + k + 2] = it.z - x * s + z * c;
         const nx = t.nrm[k], nz = t.nrm[k + 2];
         nrm[o + k] = nx * c + nz * s; nrm[o + k + 1] = t.nrm[k + 1]; nrm[o + k + 2] = -nx * s + nz * c;
       }

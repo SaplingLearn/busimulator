@@ -84,9 +84,12 @@ export async function createTraffic(ctx) {
   const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), hl: new Float32Array(PARK_CAP), hw: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
   // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
   const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
+  const decks = ctx.decks ?? null; // raised ways (src/streets/decks.js)
+  let layer = 0; // OSM layer of the lane the vehicle being placed drives on: tells a deck from the road under it
+  const heightAt = (x, z) => { const low = surface.surfaceY(x, z); return decks ? decks.laneY(x, z, layer, low) : low; };
   function standOn(x, z, h, half) {
     if (!surface) return rest;
-    const fx = -Math.sin(h) * half, fz = -Math.cos(h) * half, a = surface.surfaceY(x + fx, z + fz), b = surface.surfaceY(x - fx, z - fz);
+    const fx = -Math.sin(h) * half, fz = -Math.cos(h) * half, a = heightAt(x + fx, z + fz), b = heightAt(x - fx, z - fz);
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
@@ -209,6 +212,7 @@ export async function createTraffic(ctx) {
   const underDeck = (i) => {
     const u = netLanes[sim.lane[i]].under;
     if (!u) return false;
+    if (decks && decks.over(sim.x[i], sim.z[i]) > 2.5) return false; // a deck that really stands above
     const s = sim.s[i];
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
@@ -333,6 +337,7 @@ export async function createTraffic(ctx) {
     fleet.begin();
     for (let q = 0; q < n; q++) {
       const i = sim.act[q]; if (!visT[i]) continue;
+      layer = sim.layerOf[sim.lane[i]];
       const x = sim.x[i], z = sim.z[i], h = sim.heading[i], t = sim.type[i], id = mSerial[i], big = t >= BUS;
       // how far: to the nearest point of a long vehicle, not to its middle
       const reach = big ? sim.len[i] / 2 - 2.4 : 0, dx = x - cam.x, dz = z - cam.z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - reach);
@@ -361,6 +366,7 @@ export async function createTraffic(ctx) {
       }
     }
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
+    layer = 0;
     for (let k = 0; k < park.n; k++) {
       if (!visP[k]) continue;
       const x = park.x[k], z = park.z[k], dx = x - cam.x, dz = z - cam.z, d = Math.sqrt(dx * dx + dz * dz), id = k + 4096, B = BODIES[park.body[k]];

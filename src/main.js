@@ -25,6 +25,7 @@ import { createTreesLandscape } from './trees-landscape.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createBirds } from './birds.js';
 import { createParkedBikes } from './parked-bikes.js';
+import { createRiverBridges, markDecks } from './streets/river-bridges.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
@@ -146,6 +147,7 @@ resize();
 
 // ---- World -----------------------------------------------------------------------------------
 const [buildings, base, collision, props, roadnet] = await Promise.all([loadBuildings(), fetchGround(), loadCollision(), loadProps(), loadRoadnet({ THREE, scene, params })]);
+markDecks(base.data); // the ways that stand above the ground are drawn by src/streets/bridges.js
 const transit = buildTransit(base.data); // the Green Line B branch; its rails are omitted from the ground
 collision.setBounds(base.data.bounds);
 collision.addWalls(transit.walls, 'transit');
@@ -153,6 +155,7 @@ collision.addWalls(transit.walls, 'transit');
 const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
 const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface });
 scene.add(ground.group, buildings.group, props.group, transit.group);
+const riverBridges = createRiverBridges({ scene, data: base.data, river: base.river, collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }); // raised ways, water, parkway (src/streets/)
 const transitTime = transitClock(params); // ?t=<seconds> freezes it
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
@@ -169,6 +172,7 @@ const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
   ground, buildings, props, collision, transit, player,
+  decks: riverBridges.decks,
   clock: createClock(params, transitTime),
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
   surface, roadnet, signals: null,
@@ -178,21 +182,24 @@ const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
+riverBridges.bindSky(dayNight.sky.material.uniforms); // and the water
 const culling = await createCulling(ctx);
 ctx.signals = createSignals(ctx);
 const streetKerbs = createStreetKerbs(ctx); // kerbs, ramps, aprons
 const markings = await createMarkings(ctx);
 const cityLights = await createCityLights(ctx);
+ctx.cityLights = cityLights;
 const traffic = await createTraffic(ctx);
 const people = await createPeople(ctx);
 const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
 const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
+riverBridges.attach(ctx);
 const streets = await createStreets(ctx, { lamps: cityLights.lamps }); // the street's close tier; null until `npm run streets`
 streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
 await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
 const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
 const birds = createBirds(ctx, { places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes, birds };
+const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, treesLandscape, streetFurniture, parkedBikes, birds };
 
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 
@@ -304,6 +311,7 @@ function tick(now) {
   markings.update(dt, ctx);
   cityLights.update(dt, ctx);
   transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  riverBridges.update(dt, ctx);
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   streets?.update(dt, camera); // and so does the street's

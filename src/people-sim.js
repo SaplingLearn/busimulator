@@ -295,9 +295,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     jay[i] = rng() < P.jayShare ? 1 : 0;
     phoneWait[i] = rng() < 0.4 ? 1 : 0;
     look[i] = (rng() * 65535) | 0;
-    vx[i] = vz[i] = speed[i] = 0; y[i] = 0;
+    vx[i] = vz[i] = speed[i] = 0; y[i] = 0; newY[i] = 1;
     pose[i] = POSE.walk; idlePose[i] = POSE.stand;
     alive++;
+  }
+  // the ground under a walker, eased; a new one asks which level it is on (a bridge, or the path below)
+  const newY = new Uint8Array(N);
+  function stand(i, dt) {
+    if (newY[i]) { newY[i] = 0; y[i] = places.groundY(x[i], z[i]); return; }
+    y[i] += (places.groundY(x[i], z[i], y[i]) - y[i]) * Math.min(1, dt * 8);
   }
   function kill(i) {
     if (!state[i]) return;
@@ -1041,7 +1047,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // a dodge sideways from the straight line
     const rx = -uz, rz = ux;
     integrate(i, dt, ux * sp + rx * s.dodge * 0.5 + s.sepX * (d < 0.8 ? 0.3 : 1), uz * sp + rz * s.dodge * 0.5 + s.sepZ * (d < 0.8 ? 0.3 : 1), 4);
-    y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+    stand(i, dt);
     pose[i] = POSE.walk;
   }
 
@@ -1143,7 +1149,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const st = steer(i, dt, wx, wz, vmax, 1);
     const k = st.capV < vmax ? st.capV / vmax : 1;
     integrate(i, dt, wx * k + st.sepX * 0.6, wz * k + st.sepZ * 0.6, 5);
-    y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+    stand(i, dt);
     // so the test does not count a follower standing beside a waiting leader as stuck
     if (leaderStill) still[i] = 0;
     pose[i] = POSE.walk;
@@ -1452,7 +1458,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         default: continue;
       }
       if (!state[i]) continue;
-      if (state[i] === ST.walk || state[i] === ST.waitX) y[i] += (places.groundY(x[i], z[i]) - y[i]) * Math.min(1, dt * 8);
+      if (state[i] === ST.walk || state[i] === ST.waitX) stand(i, dt);
       // out of the area: gone
       const dx = x[i] - fx, dz = z[i] - fz;
       if (dx * dx + dz * dz > (R + 8) ** 2 && leader[i] < 0) kill(i);

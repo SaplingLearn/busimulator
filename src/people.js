@@ -51,9 +51,9 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ surface: ctx.surface, net, collision, layout, ground: ctx.ground?.data ?? null });
+  const places = buildPlaces({ surface: ctx.surface, decks: ctx.decks ?? null, net, collision, layout, ground: ctx.ground?.data ?? null });
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
-  const N = sim.N, NB = sim.NB, bikeY = new Float32Array(NB).fill(9);
+  const N = sim.N, NB = sim.NB;
 
   const group = new THREE.Group();
   group.name = 'people';
@@ -85,7 +85,7 @@ export async function createPeople(ctx) {
   cyclists.setCount(NB);
   let lampsOn = false;
   group.add(cyclists.object);
-  const bShown = new Uint8Array(NB);
+  const bShown = new Uint8Array(NB), bikeY = new Float32Array(NB), bikeX = new Float32Array(NB).fill(1e9), bikeZ = new Float32Array(NB);
   for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
 
   // ---- planters and the repair station (racks, benches, docks: src/furniture; parked bikes: src/parked-bikes.js)
@@ -161,15 +161,16 @@ export async function createPeople(ctx) {
       const on = sim.bAlive[i] === 1;
       let vis = on;
       if (on) {
-        if (cv) vis = cv(sim.bx[i], 0.9, sim.bz[i], 1.3, BIKE_MAX);
+        // followed every frame, seen or not: a bridge and the path below it are told apart by where it came from
+        const far = Math.abs(sim.bx[i] - bikeX[i]) + Math.abs(sim.bz[i] - bikeZ[i]) > 6;
+        // and eased, like everybody's height: a kerb takes a bike a moment
+        const g = places.groundY(sim.bx[i], sim.bz[i], far ? undefined : bikeY[i]);
+        bikeY[i] = far || !(dt > 0) ? g : bikeY[i] + (g - bikeY[i]) * Math.min(1, dt * 10); bikeX[i] = sim.bx[i]; bikeZ[i] = sim.bz[i];
+        if (cv) vis = cv(sim.bx[i], bikeY[i] + 0.9, sim.bz[i], 1.3, BIKE_MAX);
         else { const dx = sim.bx[i] - camPos.x, dz = sim.bz[i] - camPos.z; vis = dx * dx + dz * dz < BIKE_MAX * BIKE_MAX; }
       }
       if (vis !== !!bShown[i]) { cyclists.setVisible(i, vis); bShown[i] = vis ? 1 : 0; }
       if (!vis) continue;
-      { // eased, like everybody's height: a kerb takes a bike a moment
-        const g = places.groundY(sim.bx[i], sim.bz[i]), d = g - bikeY[i];
-        bikeY[i] = Math.abs(d) > 0.5 || !(dt > 0) ? g : bikeY[i] + d * Math.min(1, dt * 10);
-      }
       cyclists.setTransform(i, sim.bx[i], bikeY[i], sim.bz[i], sim.bh[i]);
       cyclists.setSpeed(i, sim.bv[i]);
     }

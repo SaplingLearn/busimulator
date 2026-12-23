@@ -53,7 +53,8 @@ export const KERB_CAP = 4;
 
 /** Streets that keep the sidewalk's level: driveways, alleys, and the motorway. Everything else is lowered. */
 const LEVEL_CLASSES = new Set(['service', 'motorway', 'motorway_link']);
-export const isLowered = (r) => !LEVEL_CLASSES.has(r.k) && (r.l ?? 0) >= 0;
+/** `deck`: stands above the ground, src/streets/decks.js answers for it. */
+export const isLowered = (r) => !r.deck && !LEVEL_CLASSES.has(r.k) && (r.l ?? 0) >= 0;
 
 export const CORNER = { radius: 4.5, minor: 3.5, least: 0.6, angle: 24 };
 /** What is tried for a ramp, in this order: metres along the kerb from the walk's middle, half width, least
@@ -193,7 +194,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   };
   for (const p of ground.paths ?? []) {
     const L = p.l ?? 0;
-    if (L <= 0 || p.k === 'x') continue;
+    if (L <= 0 || p.k === 'x' || p.deck) continue;
     ribbonPieces(p.pts, p.w / 2, p.w / 2, (q, s0, s1) => {
       let cx = 0, cz = 0; for (let i = 0; i < q.length; i += 2) { cx += q[i]; cz += q[i + 1]; }
       if (onCrossing(cx / (q.length / 2), cz / (q.length / 2))) return;

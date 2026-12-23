@@ -39,10 +39,15 @@ export function roadMarks(net, shape, at, data) {
     const t = l.turns, k = t === 's' ? 'arrow_s' : t === 'l' ? 'arrow_l' : t === 'r' ? 'arrow_r' : t === 'ls' ? 'arrow_sl' : t === 'rs' ? 'arrow_sr' : t === 'lr' ? 'arrow_lr' : null;
     if (!k) continue;
     const s1 = l.stop.s - 7.6 - 2.44;                      // the head of the first arrow 7.6 m behind the line
-    if (!put(k, l, s1)) continue;
     const only = t.length === 1 && t !== 's';              // then a word where the lane may do nothing else
-    if (only) put('word:ONLY', l, s1 - 4.2 - 2.44);
-    put(k, l, s1 - (only ? 12.2 : 14.6));
+    // (a stop line on a short piece inside the junction, as at the foot of the river bridge: on the lanes that lead to it)
+    const on = l.length > 12 ? [[l, s1]] : net.lanes.filter((p) => p.kind === 'lane' && !p.turns && p.road !== l.road && p.next.some((c) => net.lanes[c].turn === 's' && net.lanes[c].next.includes(l.id))).map((p) => [p, Math.min(p.length - 2.6 - 2.44, s1 + p.length + 4)]);
+    for (let [p, s] of on) {
+      if (p !== l) for (let n = 0; n < 12 && !fits(pose(p, s), k, p.layer ?? 0); n++) s -= 1; // clear of the crossing and of the bridge's edge
+      if (!put(k, p, s)) continue;
+      if (only) put('word:ONLY', p, s - 4.2 - 2.44);
+      put(k, p, s - (only ? 12.2 : 14.6));
+    }
   }
   // ---- where a walk crosses the cycle track: three bars, and yield teeth before them ------------------------
   const walked = []; // [bikeway, s]: no bicycle is painted there
@@ -83,6 +88,8 @@ export function roadMarks(net, shape, at, data) {
     for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && (b.kind === 'track' || shape.layer(p.x, p.z) !== null) && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
     avenue.push({ b, n, q });
   }
+  // green all along (the river bridge), and the mouth of its joints
+  for (const b of net.bikeways) if (b.surface === 'green' && b.length > 0.8) strip(GREEN, b, 0, b.length, -BIKE_W / 2, BIKE_W / 2);
   for (const [side, s0, s1] of data.GREEN) {
     const dark = s0 === 197, c = dark ? SEA : GREEN;
     for (const { b, n, q: list } of avenue) {

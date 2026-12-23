@@ -39,6 +39,7 @@ import { toWorld } from '../src/frame.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { buildCollision } from '../src/collision.js';
 import { restoreWidths, trueWidths } from './true_widths.mjs';
+import { deckRoads } from '../src/streets/decks.js';
 
 // Comm Ave bike facility, by stretch AND by side (survey b5 chunk 1 after corrections #55/#56,
 // change plan (a)1-2, second pass #64). s = chainage, metres along the B branch west of the tunnel
@@ -179,6 +180,11 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
   // a street the tracks cross is left alone, as below; so is all of Comm Ave
   const own = new Map(g.roads.map((r) => [r, !!mainWay(r) || crossesLine(toPairs(r.pts))]));
   const widths = trueWidths(g, { snapshot, kerbs, skip: (r) => own.get(r), inBuilding });
+  // the river bridge between its kerb walls (src/streets/decks.js): the city's kerb lines end at the abutment
+  for (const { road: r, w, shift } of deckRoads(g)) {
+    const p = toPairs(r.pts); r.w1 = r.w; r.pts1 = r.pts; r.kerb = 1; r.w = r1(w);
+    r.pts = flat(p.map((q, k) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - ((b[1] - a[1]) / L) * shift, q[1] + ((b[0] - a[0]) / L) * shift]; }));
+  }
   g.roads.forEach((r, i) => {
     if (r.k !== 'primary' || (r.l ?? 0) !== 0) return;
     const p = toPairs(r.pts), c = cumOf(p), L = c[c.length - 1];

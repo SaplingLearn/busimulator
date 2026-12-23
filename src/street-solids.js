@@ -14,7 +14,7 @@
 // those of the drawn piece at knee to chest height, not of its foot.
 
 const POST = 0.01;
-const post = (x, z, r, top, name) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, top, pad: r, name });
+const post = (x, z, r, top, name, base = 0) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, base, top: base + top, pad: r, name });
 
 export async function addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }) {
   const t0 = performance.now();
@@ -28,8 +28,8 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const s of treesLandscape?.solid ?? []) walls.push(s);
 
   // ---- lamps; signal poles; walk-signal and cyclist-signal posts ---------
-  const L = cityLights?.lamps ?? [];
-  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp'));
+  const L = cityLights?.lamps ?? [], foot = cityLights?.lampY0; // (foot: a lamp on a bridge stands on its deck)
+  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp', foot?.[i / 4] ?? 0));
   const hw = traffic?.hardware;
   for (const p of hw?.poles ?? []) walls.push(post(p.x, p.z, 0.15, 3, 'signal pole'));
   for (const p of hw?.posts ?? []) walls.push(post(p.x, p.z, 0.08, 3, 'signal post'));
@@ -37,7 +37,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // ---- posts of src/street-furniture.js (everything of src/furniture has walls already, by its `solid`) --------
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
   for (const it of streetFurniture?.items ?? []) {
-    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post'));
+    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', it.y ?? 0));
   }
 
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------

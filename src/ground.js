@@ -61,12 +61,13 @@ export const PALETTE = {
   grass: 0xb4d99a,
   wood: 0x9fcf94,
   pitch: 0xa3d6a8,
-  water: 0x9fcfe8,
+  water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
   parking: 0xc6c5c8,
   plaza: 0xf0e4cd,
   sidewalk: 0xebe6db, // the ribbon under streets
   path: 0xebe6db, // mapped footways and paths: the same paving as the ribbon, so that they merge
   cycleway: 0xe3d9c2,
+  pathAsphalt: 0xa39f97, // the river path (LOOK 2025, docs/streets/river.md 6.1)
   steps: 0xd9cdb8,
   road: 0x9aa0ad,
   laneEdge: 0xc4c1b8,
@@ -470,10 +471,11 @@ export function buildFlat(data, river, surface, omitRails = null) {
 
   // 5. paths at ground level. Crossings are drawn here too as plain footway so the walking
   //    network stays connected under the streets; their bars come later, on top of the road.
-  const pathColor = (p) => (p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
+  const pathColor = (p) => (p.asphalt ? col.pathAsphalt : p.k === 'c' ? col.cycleway : p.k === 's' ? col.steps : col.path);
   const pathRank = { c: 0, s: 1 };
   const groundPaths = [], raisedPaths = [];
-  for (const p of data.paths ?? []) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
+  // `deck`: drawn as a real structure by src/streets/bridges.js
+  for (const p of data.paths ?? []) if (!p.deck) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
   groundPaths.sort((p, q) => (pathRank[p.k] ?? 2) - (pathRank[q.k] ?? 2));
   const pavedOver = (() => {
     const G = 6, grid = new Map(), add = (q) => {
@@ -509,7 +511,7 @@ export function buildFlat(data, river, surface, omitRails = null) {
   const layers = new Set([0]);
   for (const list of [data.roads, data.rails, raisedPaths]) for (const f of list ?? []) layers.add(layerOf(f));
   for (const L of [...layers].sort((p, q) => p - q)) {
-    const roads = (data.roads ?? []).filter((r) => layerOf(r) === L);
+    const roads = (data.roads ?? []).filter((r) => layerOf(r) === L && !r.deck);
     roads.sort((p, q) => (ROAD_RANK[p.k] ?? 2) - (ROAD_RANK[q.k] ?? 2));
 
     const caps = new Map();
@@ -541,9 +543,9 @@ export function buildFlat(data, river, surface, omitRails = null) {
     }
 
     for (const [i, r] of (data.rails ?? []).entries()) {
-      if (layerOf(r) !== L || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
+      if (layerOf(r) !== L || r.deck || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
       b.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.railBed, caps, 6);
-      if (O.railTies) ties.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
+      if (O.railTies && !r.track) ties.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
     }
     b.flushCaps(caps, Y, col.railBed, 6);
 
