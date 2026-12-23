@@ -13,6 +13,8 @@ the modules as CLOSEUP.<area>. A module may define
     PLAIN = {"<area>_name": (r, g, b), ...}      flat materials (sRGB), added to the generator's
     BUILDINGS = {"way/123", ...}                 with
     def finish(mesh, b, ctx, vols, top): ...     called once after each of those buildings is built
+    def last(mesh, b, ctx, vols, top): ...       the same, after every module's finish(): for cutting
+                                                 walls that others still read with kit.painted()
 
 Standard library only, deterministic (seed any random.Random from G.h32(b.ref + "|<area>")).
 """
@@ -51,4 +53,7 @@ def finish(closeup, mesh, b, ctx, vols, top):
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "finish"):
             mod.finish(mesh, b, ctx, vols, top)
+    for mod in closeup._modules:
+        if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "last"):
+            mod.last(mesh, b, ctx, vols, top)
     closeup.generic_roofs.tops(mesh, b, ctx, vols)      # roof edges, drains and bulkheads no area has dressed

@@ -252,6 +252,20 @@ def _hole(A, w, mat, U0, U1, Y0, Y1, r, depth, back, reveal=None):
 
 # ---- piers, fascias, parapets -----------------------------------------------------------------------
 
+def _reeds(m, w, u0, u1, y0, y1, n, mat):
+    """Flutes: n hollows in darker, dirtier stone between fillets that stand out only 6 mm. Real hollows
+    a hand's breadth apart turn to blotches where the shade in corners is worked out at half the
+    picture's size."""
+    s, c = (u1 - u0) / n, tuple(round(v * .80) for v in PLAIN[mat])
+    dirt = G.plain_material(mat + "_flute", c)
+    for j in range(n):
+        x = u0 + s * (j + .5)
+        w.rect(m, dirt, x - s * .27, x + s * .27, y0, y1, .002)
+    for j in range(n + 1):
+        x = u0 + s * j
+        w.plan(m, mat, [(x - s * .24, 0), (x - s * .18, .006), (x + s * .18, .006), (x + s * .24, 0)], y0, y1, False, False)
+
+
 def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
     """One ground-storey pier: the block itself, then its foot, face and cap."""
     lk, m = A.lk, A.m
@@ -277,10 +291,7 @@ def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
         if lk["orn"]:
             K.ornament(m, wp, (u0 + u1) / 2, yF - .38, min(.32, W * .5), lk["orn"], trim, effort=1)
     elif dress == "reeded":
-        n = 5
-        for j in range(n):
-            c = u0 + W * (j + 1) / (n + 1)
-            P(m, mat, c - .028, c + .028, .66, yF - .30, pd, pd + .02, "flr")
+        _reeds(m, wp, u0 + .06, u1 - .06, .66, yF - .30, 5, trim)
     elif dress == "stone":
         K.joints(m, wp, (), [.46 + .56 * j for j in range(1, int((yF - .7) / .56) + 1)], u0, u1, mat="ar_joint", width=.01, o=.003)
     elif dress == "brick":
@@ -1423,13 +1434,15 @@ def _monument(A, w, back, u0, u1, yF, i):
         w.box(M, st, u - .001, u + .001, -.2, yF, -lk["d"], 0, "l" if s > 0 else "r")
     _bank(A, bk, c, "2", .15, (.10, [(.2, .8, 1, "panel"), (.92, 2.16, 1, "glass")]), i, .86, 2.3, mat="ar_sash_bronze", metal="kit_brass", frame="ar_sash_bronze")
     w.box(M, lk["foot"], c - ow - .1, c + ow + .1, -.2, .15, -.5, .16, "flrt")        # one granite step
-    K.lattice_panel(m, bk, K.Rect(c - .9, c + .9, 2.56, 3.62), pitch=.12, bar=.018, kind="square", mat="ar_sash_bronze", dark="kit_dark", border=.07, d=.05, effort=1)
+    _pane(A, bk, c - .84, c + .84, 2.62, 3.56, SHOW1, i, .006, A.lit0)               # the hall behind the grille
+    K.lattice_panel(_Bare(m), bk, K.Rect(c - .9, c + .9, 2.56, 3.62), pitch=.12, bar=.018, kind="square", mat="ar_sash_bronze", dark="glass_dark", border=.07, d=.05, effort=1)
     bk.box(m, "ar_sash_bronze", c - .9, c + .9, 3.68, 3.96, 0, .05, "ftb")
     for j in range(6):
         K.ornament(m, bk, c - .75 + .3 * j, 3.71, .22, "leaf", "kit_brass", d=.03, o=.05, effort=1)
     for s in (-1, 1):
         u = c + s * (ow + .06 + pil / 2)
-        K.pilaster(m, w, u, .0, hh, width=pil, d=.13, mat=st, flutes=7, base=.42, cap=.34, order="tuscan", effort=2)
+        K.pilaster(m, w, u, .0, hh, width=pil, d=.13, mat=trim, base=.42, cap=.34, order="tuscan", effort=2)
+        _reeds(m, w.out(.13), u - pil * .42, u + pil * .42, .48, hh - .40, 6, trim)
         w.box(A.dm, st, u - pil / 2 + .02, u + pil / 2 - .02, .0, hh, 0, .1, "flr")
         K.lantern(m, w.out(.13), u, 2.7, mat="ar_sash_bronze", h=.6, o=.02 + .16, square=True, effort=2)
         K.glow(A.ctx, w, K.Rect(u - .1, u + .1, 2.52, 2.86), o=.45)
