@@ -16,6 +16,8 @@ import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12 };
+// (main: only the river bridge is big enough to be seen from everywhere; rails, walls and barriers along the parkway go earlier)
+const BIG = { x: [-340, -180], z: [-420, -130] }, SMALL_FAR = 650;
 export const TIERS = { main: { far: 1500, cell: 100 }, mid: { far: 200, cell: 60 }, close: { far: 55, cell: 30 } };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -91,7 +93,7 @@ export class Kit {
       g.setAttribute('normal', new THREE.Float32BufferAttribute(c.nor, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
       g.setAttribute('aFin', new THREE.Float32BufferAttribute(c.fin, 1));
-      parts.push({ geometry: g, kind: `river-${c.tier}`, far: TIERS[c.tier].far });
+      parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
     const b = new ChunkedBatch(parts, structureMaterial(), name);
