@@ -1012,7 +1012,7 @@ def _arcade(mesh, b, ctx):
         for k in range(n + 1):                                     # none in the corner with a long wall that stands back
             if not (k == 0 and inner(0, 1) or k == n and inner(w.L, -1)):
                 _pier(m, far, w, .42 + (w.L - .84) * k / n, d.top)
-        _crown(m, far, d, w)
+        _crown(m, far, d, w, lip=0)
     _ceiling(m, ctx, d, b)
 
 
@@ -1062,15 +1062,16 @@ def _pier(m, far, w, u, top):
     _block_over(m, far, w, u, top)
 
 
-def _crown(m, far, d, w, inn=None):
-    """The string over the arches and the joints of the coping (inn: the same wall from the other side)."""
+def _crown(m, far, d, w, inn=None, lip=.08):
+    """The string over the arches and the joints of the coping (inn: the same wall from the
+    other side; lip: how far the coping stands over it, nothing on the short walls)."""
     line, n = [w.at(0), w.at(w.L)], max(2, round(w.L / 1.35))
     K.sweep(far, line, [(0, 3.52), (.08, 3.58), (.08, 3.64), (0, 3.68)], T, ends=False)
     K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 3.5, T, every=1.35, ends=False)
     for k in range(1, n):
         for g in (w, inn) if inn else (w,):
             u = g.L * k / n
-            g.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
+            g.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, lip + .004)
 
 
 def _block_over(m, far, w, u, top):
@@ -1204,7 +1205,7 @@ DOOR_WALL, DOOR_U, DOOR_HALF, DOOR_TOP, DOOR_IN = 26, 3.09, 1.6, 3.95, .8       
 WEST_WALL, WEST_U, WEST_ARCH = 11, 10.33, (.95, 2.5, 1.4)                       # the step-free door
 MOULD_2 = [(-.003, -.2), (-.04, -.15), (-.04, -.11), (-.005, -.07), (-.005, .035), (.03, .06), (.07, .055), (.09, .02), (.13, .0)]
 MOULD_1 = [(-.004, -.12), (-.004, .05), (.07, .05), (.12, 0)]
-MOULD_0 = [(0, .04), (.1, .04), (.12, 0)]
+MOULD_0 = [(0, .028), (.08, .028), (.1, 0)]     # inside the other two, which cover it from nearby
 DRIP = [(.13, -.005), (.13, .06), (.17, .1), (.2, .095), (.24, 0)]
 
 
@@ -1244,7 +1245,7 @@ def _theology(mesh, b, ctx):
     for i, (e, w, nb) in walls.items():
         near = i in STREET + PLAZA
         if nb:
-            _ground(mesh, ctx, d, b, w, i, [(k + .5) * w.L / nb for k in ground_bays(i, nb)], w.L / nb, 2 if near else 1)
+            _ground(mesh, ctx, d, b, w, i, [(k + .5) * w.L / nb for k in ground_bays(i, nb)], w.L / nb, 2 if near or i == WEST_WALL else 1)
             _strips(m, d, w, nb, near)
     towers = [K.Wall(*q) for q in d.tower.faces]
     for f in faces:
@@ -1300,7 +1301,7 @@ def _ground(mesh, ctx, d, b, w, i, mids, bw, e, half=None):
             _steel_light(m, back, l, SILL + .03, e)
         w.bracket(m, TRIM, [(.0, SILL - .14), (.03, SILL - .14), (.1, SILL - .1), (.1, SILL - .03), (-.03, SILL + .03), (-DEEP + .02, SILL + .05)], c - h - .001, c + h + .001, caps=True)
         path = _legs(a, SILL, 7 if e == 2 else 5)
-        K.trim(far, w, _legs(a, SILL, 4), MOULD_0, LIME, ends=False)
+        K.trim(far, w, _legs(a, SILL, 5), MOULD_0, LIME, ends=False)
         K.trim(m, w, path, MOULD_2 if e == 2 else MOULD_1, LIME, ends=False)
         if e == 2:
             K.trim(m, w, [(a[0] + h, ys - .12)] + _over(a, 7) + [(a[0] - h, ys - .12)], DRIP, TRIM)
@@ -1433,7 +1434,7 @@ def _west_door(mesh, ctx, w):
     K.trim(m, back, _over(a, 8), [(-.05, .06), (0, .06)], STEEL, ends=False)
     for u in (a[0] - .32, a[0] + .32):
         back.box(m, STEEL, u - .02, u + .02, y, G.chapel_arch_y(a, u) - .02, 0, .05, "flr")
-    K.trim(far, w, _legs(a, .5, 5), MOULD_0, LIME, ends=False)
+    K.trim(far, w, _legs(a, .5, 6), MOULD_0, LIME, ends=False)
     K.trim(m, w, _legs(a, .02, 9), MOULD_2, LIME, ends=False)
     K.trim(m, w, [(a[0] + h, a[2] - .12)] + _over(a, 8) + [(a[0] - h, a[2] - .12)], DRIP, TRIM)
     for sg in (-1, 1):

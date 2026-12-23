@@ -16,7 +16,9 @@ from nearby, and the arches, windows and the tower on the main mesh: `tools/clos
 | Side windows | Two lights under a circle, moulded head, hood; sill 5.4 m | LOOK (side photograph); sizes ESTIMATE |
 | Buttresses | One between two windows, two sloped set-offs, one at each corner | LOOK |
 | Great arch | One deep pointed recess, stepped and moulded, three-light window with a big circle over it, three small lights under it, two doorways | LOOK (front photographs, 1950s to 2024) |
-| Doorways | Pointed, carved leaves in the hollow, plain field with one roundel, brown oak pairs with gilded carved strips | LOOK (1953 and 2017 photographs); the roundels and the shields stay blank |
+| Doorways | Pointed, six tufts of carved leaves along each arch, plain field with one roundel, brown oak pairs with gilded carved strips | LOOK (1953, 1957 and 2017 photographs); the roundels and the shields stay blank |
+| Between the doorways | A corbelled pedestal, a robed stone figure holding a book, a flat-topped canopy that ends under the small lights | LOOK (front photographs of 1957 and 2026); sizes ESTIMATE, whose likeness it is is not said here |
+| Rail up the steps | One dark iron rail on the axis, `step_rail` | LOOK (front photograph of 2026); height, posts and ends ESTIMATE |
 | Small leaded windows beside the arch, downspouts with hoppers | LOOK | sizes ESTIMATE |
 | Gable band | Blank shields up the slope | LOOK (a band is there); motif simplified |
 | River gable | Rose, three lancets, one shut door in a tall recessed arch | READ (survey); tracery generic |
@@ -25,6 +27,8 @@ from nearby, and the arches, windows and the tower on the main mesh: `tools/clos
 **Open.** The published photographs and the architects' cross-section of 1948 show a gable of about 28 to 30 degrees with
 its top near 18.7 m. The model's gable is 50 degrees and 20.3 m high. The ruling says "roof, eave and front stay", so it was
 left; the band, the coping and the pinnacles follow `slope` and `apex`, and will follow a change of the roof.
+The front photograph of 2026 also shows a taller flight of steps than the model's six risers, between low stone cheek
+walls with a lamp on each. `src/people-places.js` seats people on the present steps by number, so they were left.
 
 ## 2. The arcades, `way/1007090934` (west) and `way/1007090938` (east)
 
@@ -46,6 +50,7 @@ left; the band, the coping and the pinnacles follow `slope` and `apex`, and will
 - Main door: u 80.0 in the front wall (ruling). An oak pair under a carved lintel with three small niches between splayed
   walls with a lantern each (LOOK, the School's picture). The lintel is blank. Sizes ESTIMATE.
 - West door: v 12.65, without a step (ruling). READ: the step-free entrance is on the lower level toward the Law School.
+  The lantern on each side of it: generic, ESTIMATE.
 - The wall beside the west arcade was blank to the roof because one test point fell into the 4 m high arcade: it has its
   windows now above the arcade. Walls and windows of the tower that stand inside the building are gone.
 - Belfry lattice, lozenges, spire: the survey. Rolls on the spire's edges, capitals, labels over the first two storeys: generic.
