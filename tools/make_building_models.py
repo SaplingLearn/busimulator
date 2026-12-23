@@ -3876,6 +3876,8 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
     """Parapet, cornice lip and roof slab. Every open edge is noted in v.top_edges for the close-up code
     (closeup/generic_roofs.py tops()). v.cornice_on, when set, is asked cornice_on(a, b) for each wall:
     where it says no the brick parapet goes up plain under a thin coping."""
+    if (getattr(v, "ord", None) or {}).get("rl") is not None:
+        return                                       # a row house: tools/closeup/rows_roofline.py draws its top
     upper, ground, bay, family, cornice, mat = facade_mats(v)
     trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
     blk_off = getattr(v, "blk_off", False)            # a landmark's piece: its area draws the edge
@@ -4127,12 +4129,14 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
     if not inset_ok(ring, offset_ring(ring, -d)):
         return None
     trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
+    o = getattr(v, "ord", None) or {}
+    rl = o.get("rl")                                 # tools/closeup/rows_roofline.py dresses this one
     # cornice at the eave (not on shared party walls: the neighbour's cornice continues it)
     ring_c = offset_ring_var(ring, [0.0 if sh else 0.35 for sh in shared])
     n = len(ring)
     for i in range(n):
         j = (i + 1) % n
-        if shared[i]:
+        if shared[i] or rl is not None:
             continue
         mesh.wall(trim, ring_c[i], ring_c[j], y_eave - 0.45, y_eave + 0.15)
         mesh.face(trim, [(ring[i][0], y_eave - 0.45, -ring[i][1]), (ring[j][0], y_eave - 0.45, -ring[j][1]),
@@ -4140,6 +4144,8 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
         mesh.face(trim, [(ring_c[i][0], y_eave + 0.15, -ring_c[i][1]), (ring_c[j][0], y_eave + 0.15, -ring_c[j][1]),
                          (ring[j][0], y_eave + 0.15, -ring[j][1]), (ring[i][0], y_eave + 0.15, -ring[i][1])])
     y0 = y_eave + 0.15
+    if rl is not None:                               # its slates start higher, over a full cornice; the same top
+        y0, r = y0 + 0.15, r - 0.15
     for i in range(n):
         j = (i + 1) % n
         if shared[i]:
@@ -4151,8 +4157,10 @@ def mansard_top(mesh, v, rings_o, y_eave, front_edges, ctx=None):
         mesh.face("slate", [(ring[i][0], y0, -ring[i][1]), (ring[j][0], y0, -ring[j][1]),
                             (inset[j][0], y0 + r, -inset[j][1]), (inset[i][0], y0 + r, -inset[i][1])])
     mesh.flat("roof_dark", [inset], y0 + r, True)
+    if rl is not None:
+        rl["mansard"] = {"y0": y0, "y1": y0 + r, "d": d, "inset": inset, "fronts": list(front_edges)}
+        return y0 + r
     # dormers
-    o = getattr(v, "ord", None) or {}
     lrng = random.Random(h32(v.key + "|dormers"))
     for e in front_edges:
         a, b = e["a"], e["b"]
@@ -17322,6 +17330,9 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             else:
                 mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
     ring = oriented(list(pts), True)
+    rl = v.ord.get("rl") if spec else None
+    if rl is not None:
+        rl["bows"].append(list(pts))                 # its cornice: tools/closeup/rows_roofline.py
     if spec is None:
         yt = ys[-1]
         for s0, s1 in facets:
@@ -17363,41 +17374,42 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
                      row_d3(right_normal(s0, s1), -1.0))
         row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
     # the oriel's own cornice, continuing the house's: front at `lip` from every facet
-    cb, ct, lip = spec["cornice"]
-    lines = [(row_off(s0, right_normal(s0, s1), lip), row_off(s1, right_normal(s0, s1), lip)) for s0, s1 in facets]
-    wl = (row_off(p0, nrm, lip), row_off(p3, nrm, lip))
+    if rl is None:
+        cb, ct, lip = spec["cornice"]
+        lines = [(row_off(s0, right_normal(s0, s1), lip), row_off(s1, right_normal(s0, s1), lip)) for s0, s1 in facets]
+        wl = (row_off(p0, nrm, lip), row_off(p3, nrm, lip))
 
-    def meet(l1, l2):
-        (a1, b1), (a2, b2) = l1, l2
-        d1 = (b1[0] - a1[0], b1[1] - a1[1])
-        d2 = (b2[0] - a2[0], b2[1] - a2[1])
-        den = d1[0] * d2[1] - d1[1] * d2[0]
-        if abs(den) < 1e-9:
-            return b1
-        t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den
-        return (a1[0] + d1[0] * t, a1[1] + d1[1] * t)
-    q = [meet(wl, lines[0])] + [meet(lines[i], lines[i + 1]) for i in range(len(lines) - 1)] + [meet(lines[-1], wl)]
-    for i in range(len(q) - 1):
-        mesh.wall(spec["cmat"], q[i], q[i + 1], cb, ct)
-        quad = [pts[i], pts[i + 1], q[i + 1], q[i]]
-        row_face(mesh, spec["cmat"], [row_p3(p, cb) for p in quad], (0, -1, 0))
-        row_face(mesh, spec["cmat"], [row_p3(p, ct) for p in quad], (0, 1, 0))
-    if cb > ys[-1] + 0.01:
+        def meet(l1, l2):
+            (a1, b1), (a2, b2) = l1, l2
+            d1 = (b1[0] - a1[0], b1[1] - a1[1])
+            d2 = (b2[0] - a2[0], b2[1] - a2[1])
+            den = d1[0] * d2[1] - d1[1] * d2[0]
+            if abs(den) < 1e-9:
+                return b1
+            t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den
+            return (a1[0] + d1[0] * t, a1[1] + d1[1] * t)
+        q = [meet(wl, lines[0])] + [meet(lines[i], lines[i + 1]) for i in range(len(lines) - 1)] + [meet(lines[-1], wl)]
+        for i in range(len(q) - 1):
+            mesh.wall(spec["cmat"], q[i], q[i + 1], cb, ct)
+            quad = [pts[i], pts[i + 1], q[i + 1], q[i]]
+            row_face(mesh, spec["cmat"], [row_p3(p, cb) for p in quad], (0, -1, 0))
+            row_face(mesh, spec["cmat"], [row_p3(p, ct) for p in quad], (0, 1, 0))
+        if cb > ys[-1] + 0.01:
+            for s0, s1 in facets:
+                mesh.wall(mat, s0, s1, ys[-1], cb, (BLANK_U[0], BLANK_U[1]) + band_v(bands[-1]))
+        mesh.flat(spec["cmat"], [ring], ct, True)
+        rc = spec.get("rows_cornice") or "bracket"
         for s0, s1 in facets:
-            mesh.wall(mat, s0, s1, ys[-1], cb, (BLANK_U[0], BLANK_U[1]) + band_v(bands[-1]))
-    mesh.flat(spec["cmat"], [ring], ct, True)
-    rc = spec.get("rows_cornice") or "bracket"
-    for s0, s1 in facets:
-        L = dist(s0, s1)
-        fe = ((s1[0] - s0[0]) / L, (s1[1] - s0[1]) / L)
-        fn = right_normal(s0, s1)
-        if rc != "bracket":
-            rows_cornice(det, rc, s0, s1, fn, cb, lip, spec["cmat"])
-            continue
-        n = max(1, int(L / 0.8))
-        for j in range(n):
-            row_console(det, spec["cmat"], row_off(s0, fe, L * (j + 0.5) / n), fe, fn,
-                        spec["bw"], lip - 0.06, cb, spec["bh"])
+            L = dist(s0, s1)
+            fe = ((s1[0] - s0[0]) / L, (s1[1] - s0[1]) / L)
+            fn = right_normal(s0, s1)
+            if rc != "bracket":
+                rows_cornice(det, rc, s0, s1, fn, cb, lip, spec["cmat"])
+                continue
+            n = max(1, int(L / 0.8))
+            for j in range(n):
+                row_console(det, spec["cmat"], row_off(s0, fe, L * (j + 0.5) / n), fe, fn,
+                            spec["bw"], lip - 0.06, cb, spec["bh"])
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
         if y0 < ys[k0] - 0.01:
@@ -17584,11 +17596,16 @@ def row_line_gables(mesh, v, line, mat, rim):
     a, b = line[0]["a"], line[-1]["b"]
     L = dist(a, b)
     eu, nrm, k = ((b[0] - a[0]) / L, (b[1] - a[1]) / L), right_normal(a, b), max(1, round(L / 7.0))
-    return max(ord_gable(mesh, row_off(a, eu, L * (i + 0.5) / k), eu, nrm, rim, L / k * 0.84, v.ord["gable_rise"], "wall_" + facade_mats(v)[3]) for i in range(k))
+    return max(ord_gable(mesh, row_off(a, eu, L * (i + 0.5) / k), eu, nrm, rim, L / k * 0.84, v.ord["gable_rise"], "wall_" + facade_mats(v)[3],
+                         rl=v.ord.get("rl")) for i in range(k))
 
 
-def ord_gable(mesh, c, eu, nrm, y, w, rise, wall, cap="trim_stone"):
-    """Stepped (Flemish) gable over one house front: three coped steps on the parapet."""
+def ord_gable(mesh, c, eu, nrm, y, w, rise, wall, cap="trim_stone", rl=None):
+    """Stepped (Flemish) gable over one house front: three coped steps on the parapet. With `rl`, a row
+    house's record, it is only noted there: tools/closeup/rows_roofline.py builds it."""
+    if rl is not None:
+        rl["gables"].append((c, eu, nrm, y, w, rise))
+        return y + rise + 0.14
     steps = 3
     for k in range(steps):
         hw = w / 2 * (1 - 0.27 * k)
@@ -18122,7 +18139,10 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     # cornice brackets and a bed moulding under the soffit, clear of the bows (or the rows pass's
     # dentils, corbel table or plain parapet)
     rc = rs["cornice"] if rs else "bracket"
-    if rc == "bracket":
+    rl = o.get("rl")
+    if rl is not None:
+        rl["courses"] = list(courses)        # the cornice itself: tools/closeup/rows_roofline.py
+    elif rc == "bracket":
         for i in range(nwin):
             if i in covered:
                 continue
@@ -18191,7 +18211,7 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for u0 in (hs["u0"] + i for hs in houses for i in range(0, hs["n"], 3)):
             top = max(top, ord_gable(mesh, at((u0 + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
-                                     "wall_" + facade_mats(v)[3]))
+                                     "wall_" + facade_mats(v)[3], rl=rl))
     return top
 
 
@@ -18639,15 +18659,18 @@ def building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat):
     nwin = o.get("nwin") or 0
     line = o.get("line") or ()                 # a front with mapped bays: its pieces (row_sections)
     covered = {u for hs in o.get("houses") or () for u0, u1 in hs["bows"] for u in range(u0, u1)}
+    rl = o.get("rl")
+    if rl is not None:                         # pipes, meters, chimneys, party walls: tools/closeup/rows_roofline.py
+        rl.update(info=info, main=main, ys=ys, eave=y_eave, rim=rim, flat=flat)
     # ---- walls: a downspout at the start of the street front (one per party line along the row),
     # one on the longest other exposed wall, meters at the foot of that wall when it is the rear
-    if main is not None and 0 not in covered and nwin and main["L"] >= 4.0:
+    if rl is None and main is not None and 0 not in covered and nwin and main["L"] >= 4.0:
         a, b, L, nrm = main["a"], main["b"], main["L"], main["n"]
         eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         y1 = (ys[-1] - 0.47) if mansard else (rim - v.cornice_h - 0.1)
         building_clutter_pipe(dm, row_off(a, eu, 0.15), eu, nrm, (ys[1] + 0.18) if o["shop"] else 0.0, y1)
     walls = [e for e in info if not e["party"] and e["outer"] and e is not main and e not in line and e["L"] >= 3.0]
-    if walls:
+    if walls and rl is None:
         e = max(walls, key=lambda x: x["L"])
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
         eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
@@ -18655,6 +18678,8 @@ def building_clutter_rows(mesh, v, info, main, ys, y_eave, rim, top, flat):
         rear = main is not None and nrm[0] * main["n"][0] + nrm[1] * main["n"][1] < -0.7
         if rear and L >= 3.5:
             building_clutter_meters(dm, row_off(b, eu, -0.42), eu, nrm, two=L >= 5.0)
+    if rl is not None:
+        return
     # ---- roofs
     if mansard:
         # chimney stacks on the party walls, through the slate (facades.json 471-479: "Chimney stacks")
@@ -18782,6 +18807,15 @@ def building_clutter_generic(mesh, v, y_roof):
     CLOSEUP.generic_roofs.risers(mesh.detail, v, rings, y_roof, [], 1)
 
 
+def rows_stone_side(ctx, e, main):
+    """Whether a stone-fronted row house shows its stone on the wall e as well: only round the corner on
+    another street. Backs, yards and party walls are plain brick, as behind every such front."""
+    if e["party"] or e["n"][0] * main["n"][0] + e["n"][1] * main["n"][1] < -0.7:
+        return False
+    d, q = ctx.nearest_street(e["mid"], None, alleys=False)
+    return q is not None and d < 22 and (q[0] - e["mid"][0]) * e["n"][0] + (q[1] - e["mid"][1]) * e["n"][1] > 0.8 * d
+
+
 def build_ordinary(mesh, v, ctx, exclude, rng):
     """Walls, street front and roof of a typed volume (see ordinary_configure). Returns its top (m)."""
     o, t = v.ord, v.otype
@@ -18793,6 +18827,8 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     rings_o = [offset_ring_var(rr, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for rr, fl in zip(v.rings, v.edges)]
     rim = v.top + ROOF_UP + 0.9              # where the generic parapet would top out
+    if t == "row":
+        CLOSEUP.rows_roofline.begin(v, rings_o)
     y_eave = rim - v.parapet
     ys, fbands, obands, bays = ord_storeys(v, y_eave)
     _, _, _, family, cornice, mat = facade_mats(v)
@@ -18827,10 +18863,15 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     else:
         front_ids = {id(e) for e in (fronts[:1] if getattr(v, "one_front", False) else fronts) if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t in ("shop", "auto") else None   # shops-auto
+    stone = family if t == "row" and family != "brick" and main and o.get("rl") is not None else None
     for e in info:
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
         bands = fbands if id(e) in front_ids else obands
         first = 0
+        if stone:
+            family = stone
+            if id(e) not in front_ids and not rows_stone_side(ctx, e, main):
+                family, bands = "brick", [B_BRICK if q == o["body"] else q for q in bands]
         if e["party"]:
             above = [k for k in range(len(ys) - 1) if ys[k] >= e["nh"] + 0.5]
             if not above or y_eave - e["nh"] < 4.0:
@@ -18860,7 +18901,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                                   i1 - i0, nrm, floor=k)
                 continue
             else:
-                bay = bays.get(band, 2.9)
+                bay = bays.get(band, 2.4 if stone else 2.9)
                 nb = 0 if L < bay * 0.55 else max(1, round(L / bay))
             if t in ("shop", "auto") and k == 0 and band in (B_SHOP, B_ORD_SHOW) and nb:
                 shops_auto_storey(mesh, ctx, v, e, band, ys[k], ys[k + 1], nb, mat, ent if e is main else None)
@@ -18871,6 +18912,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, nrm, floor=k)
             else:
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
+    family = stone or family
     if fbands[0] == B_SHOP and main and ctx.storefront is None:
         ctx.storefront = {"top": ys[1], "canopy": None}
     # roof
@@ -18887,7 +18929,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             add_mech(mesh, v, v.rings, y_eave, rng, kit=shops_auto_roof if t in ("shop", "auto") else None)
         if v.chimneys:
             for e in info:
-                if e["party"] and e["L"] > 6 and r.random() < 0.6:
+                if e["party"] and e["L"] > 6 and r.random() < 0.6 and o.get("rl") is None:
                     c = (e["mid"][0] - e["n"][0] * 0.6, e["mid"][1] - e["n"][1] * 0.6)
                     eu = ((e["b"][0] - e["a"][0]) / e["L"], (e["b"][1] - e["a"][1]) / e["L"])
                     mesh.box("chimney", c, eu, 0.9, 0.35, y_eave, rim + 1.3, top_mat="roof_dark")
