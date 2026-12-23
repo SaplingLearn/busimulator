@@ -79,6 +79,25 @@ def tiles(ctx, w, r, o, on=15.4, off=24.0, mat="lit_soft"):
             K.glow(ctx, w, K.Rect(r.u0 + r.w * i / n, r.u0 + r.w * (i + 1) / n, r.y0 + r.h * j / k, r.y0 + r.h * (j + 1) / k), o=o, on=on, off=off, mat=mat)
 
 
+def see_in(mesh, ctx, w, r, metal=None, posts=(), rails=(), light=None):
+    """Takes the dark sheets out of a glazed door the kit stood on w, inside the Rect r, so that the wall's own glass shows behind its
+    leaves, with the room in it. light: (on, off), the evening light of that room, where no shop window behind gives it already.
+    metal, posts, rails: a few plain bars on the detail tier, all that is left of the door beyond the close tier's reach."""
+    def pane(mat, pts):
+        if mat != "glass_dark":
+            return False
+        u0, u1, y0, y1, o0, o1 = K.on(w, pts)
+        return r.u0 - .1 < u0 and u1 < r.u1 + .1 and r.y0 - .1 < y0 and y1 < r.y1 + .1 and .0 < o0 and o1 < .12
+    K.take(mesh, ctx, pane, "close")
+    if metal:
+        for u, h in posts:
+            w.box(mesh.detail, metal, u - h, u + h, r.y0, r.y1, 0, .02, "f")
+        for y in rails:
+            w.box(mesh.detail, metal, r.u0, r.u1, y - .04, y + .04, 0, .02, "f")
+    if light:
+        G._lit_quad(ctx, w.a, w.b, w.n, .01, r.u0 / w.L, r.u1 / w.L, r.y0, r.y1, "lit_soft", [light])
+
+
 def lamp(m, ctx, w, u, y, mat="kit_black", h=.42, o=.2, square=False):
     K.lantern(m, w, u, y, mat, h=h, o=o, square=square)
     K.glow(ctx, w, K.Rect(u - .05, u + .05, y - .1, y + .1), o=o + .1)
@@ -137,6 +156,11 @@ def beacon(mesh, b, ctx, v):
     nb = max(1, round(w.L / 3.4))
     p, ent = w.L / nb, nb // 2                            # a shop bay; the bay of the lobby door
     runs = [(0, ent), (ent + 1, nb)]
+    K.clear_lit(ctx, w, K.Rect(0, w.L, -.2, ys[1] - .1))     # the shops keep shop hours and a shop's warm light, whatever is upstairs
+    for i in range(nb):
+        for x0, y0, x1, y1 in G.SHOPS_SHOP_LITES if i != ent else ():
+            h = ys[1] - ys[0]
+            G._lit_quad(ctx, w.a, w.b, w.n, G.SHOPS_LIT_OUT, (i + x0 / G.TEX_W) / nb, (i + x1 / G.TEX_W) / nb, ys[1] - h * y1 / G.BAND_H, ys[1] - h * y0 / G.BAND_H, "lit_soft", [(15.2, 22.5)])
     entrance(mesh, b, ctx, v, w, (ent + .5) * p, p, ys)
     for i0, i1 in runs:
         if i1 > i0:
@@ -157,7 +181,7 @@ def beacon(mesh, b, ctx, v):
     for f in [front] + facets:
         for s in f.storeys[1:] if f is front else f.storeys:
             k = min(range(len(ys)), key=lambda i: abs(ys[i] - s.y0))
-            e = (2, 2, 1, 1, 0)[k - 1]
+            e = (2, 2, 2, 1, 1)[k - 1]
             kind = look["heads"][k - 1] if k <= 3 else "flat"
             if f is not front and kind == "cap":
                 kind = "flat"
@@ -248,9 +272,8 @@ def shopfront(mesh, b, ctx, v, w, i0, i1, p, first, last, look):
     for a, c in w.spans(gaps, u0, u1):
         w.box(m, "blk_granite", a, c, -.2, .1, 0, .075, "ft")           # the kerb under the bulkhead
     for d in doors:
-        K.door(m, w, d, 0.0, width=.91, style="entrance", mat=metal, frame_mat=metal, transom=.74, handle="pull", metal="kit_steel", kick=True, closed_by=True, far=far)
-        tiles(ctx, w, K.Rect(d - .35, d + .35, .3, 1.98), .05, 15.2, 22.0)
-        tiles(ctx, w, K.Rect(d - .43, d + .43, 2.22, 2.9), .05, 15.2, 22.0)
+        K.door(m, w, d, 0.0, width=.91, style="entrance", mat=metal, frame_mat=metal, transom=.74, handle="pull", metal="kit_steel", kick=True, closed_by=True)
+        see_in(mesh, ctx, w, K.Rect(d - .455, d + .455, .02, 2.95), metal, [(d - .4, .055), (d + .4, .055)], [.12, 2.12])
     w.box(mesh, sign, u0, u1, 3.74, 4.2, 0, .1, "fb")
     k = max(1, round((i1 - i0) / 2))
     for j in range(k):
@@ -277,10 +300,8 @@ def entrance(mesh, b, ctx, v, w, u, p, ys):
     w.box(mesh, st, u + H, c, -.2, 4.2, 0, .03, "flr")
     w.box(mesh, st, u - H, u + H, h1, 4.2, 0, .03, "fb")
     back, q = K.recess(mesh, w, hole, .3, reveal=st, back="glass_dark", floor="blk_granite")
-    K.door_bank(m, back, u, "2", 0.0, width=.8, height=2.13, transom=.6, mat=metal, handle="pull", far=far)
-    for s in (-1, 1):
-        tiles(ctx, back, K.Rect(u + s * .4 - .3, u + s * .4 + .3, .28, 2.0), .06)
-    tiles(ctx, back, K.Rect(u - .78, u + .78, 2.24, 2.76), .06)
+    K.door_bank(m, back, u, "2", 0.0, width=.8, height=2.13, transom=.6, mat=metal, handle="pull")
+    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, .02, 2.78), metal, [(u, .1), (u - .76, .05), (u + .76, .05)], [.12, 2.13], light=(15.4, 24.4))
     back.box(m, "blk_granite", u - H, u + H, -.02, .015, 0, .3 + .12, "ft")           # threshold stone, level with the pavement
     # pilasters on plinths, architrave, frieze
     ew = H + .4
@@ -367,8 +388,8 @@ def alley(mesh, b, ctx, v, f, look):
         blanked(mesh, ctx, f, s0, r)
         s0.windows.remove(r)
         if what == "louvre":
-            K.louvre(m, w, K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", pitch=.09, effort=1)
-            K.louvre(far, w.out(-.01), K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", effort=0)
+            K.louvre(m, w.out(.014), K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", pitch=.09, effort=1)
+            K.louvre(far, w.out(.0), K.Rect(r.u - .6, r.u + .6, 1.7, 2.75), "kit_steel", effort=0)
             vents.append(r.u)
             continue
         wide = what == "freight"
@@ -383,7 +404,7 @@ def alley(mesh, b, ctx, v, f, look):
             if s.k == 0:
                 K.window(m, w, r, "casement", mat="kit_white", head_kind="splayed", head_mat="trim_stone", head_h=.24, head_d=.06, sill_d=.1, effort=1, far=far)
             else:
-                K.window(m, w, r, "hung", mat="kit_white", lights=(2, 1), sill_d=.09, head_h=.2, head_d=.05, effort=1 if s.k < 3 else 0, far=far if s.k < 3 else None)
+                K.window(m, w, r, "hung", mat="kit_white", lights=(2, 1), sill_d=.09, head_h=.2, head_d=.05, effort=(1, 2, 1, 1, 0, 0)[min(s.k, 5)], far=far if s.k < 3 else None)
     base = K.water_table_profile(.45, .07, .1)
     for a, c in w.spans(gaps):
         swept(m, far, w.part(a, c), base, [(.07, -.2), (.07, .35), (0, .45)], "blk_granite", 0.0)
@@ -453,19 +474,22 @@ def shop(mesh, b, ctx, v):
             if all(abs(x - q) > .12 for q in ups):
                 w.box(m, metal, x - .014, x + .014, yh + .05, ysign - .02, 0, .06, "flr")
     w.box(m, metal, u0, u1, yh, yh + .06, 0, .09, "fb")
-    K.storefront(m, w, K.Rect(u0, u1, yh + .02, ysign + .02), metal, mullions=1, bulkhead=0, effort=1)
-    tiles(ctx, w, K.Rect(u0 + .08, u1 - .08, yh + .1, ysign - .03), .012, 15.2, 22.0)
+    K.clear_lit(ctx, w, K.Rect(u0, u1, yh, ysign))           # a panelled board closes the front over the way in, with the number on it where there is one
+    w.box(mesh, metal, u0, u1, yh + .02, ysign + .02, 0, .03, "f")
+    K.panel(m, w, K.Rect(u0 + .07, u1 - .07, yh + .11, ysign - .04), metal, raise_=.03, edge=.05, fielded=True, o=.03, effort=2)
+    number = b.tags.get("addr:housenumber", "")
+    if number.isdigit():
+        K.numerals(m, w, uc, (yh + ysign) / 2 + .1, number, h=.2, mat="kit_brass", o=.078)
     # the recess: glazed returns, door with side lights, a lamp in the soffit, a mat
     for q in (K.Wall(w.at(u0), w.at(u0, -deep)), K.Wall(w.at(u1, -deep), w.at(u1))):
         r = K.Rect(.02, deep - .02, .02, yh)
         K.storefront(m, q, r, metal, mullions=0, bulkhead=.48, base="blk_bulkhead", effort=2)
     back = w.out(-deep)
+    K.clear_box(mesh, ctx, back.out(.004), K.Rect(u0 + .02, u1 - .02, .03, yh - .02), proud=.5, tiers=("detail",))
     side = max(.12, (u1 - u0 - .91 - 4 * .055 - .1) / 2)
-    d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .22, handle="pull", metal="kit_steel", kick=True, closed_by=True, far=far)
-    tiles(ctx, back, K.Rect(uc - .35, uc + .35, .32, 2.0), .06, 15.2, 22.0)
-    for s in (-1, 1):
-        x = uc + s * (.455 + .055 + side / 2)
-        tiles(ctx, back, K.Rect(x - side / 2 + .02, x + side / 2 - .02, .3, 2.05), .05, 15.2, 22.0)
+    d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .22, handle="pull", metal="kit_steel", kick=True, closed_by=True)
+    back.rect(mesh, "glass_dark", d.u0, d.u1, .02, yh, .004)
+    see_in(mesh, ctx, back, K.Rect(d.u0 + .02, d.u1 - .02, .03, yh - .06), metal, [(uc - .455, .05), (uc + .455, .05)], [.12, 2.15], light=(15.2, 22.0))
     K.downlight(m, w, uc, -.5, yh, ctx=ctx)
     up = K.Wall(w.a, w.b, tops=True)
     up.box(m, "kit_rubber", uc - .5, uc + .5, .02, .034, -.85, -.25, "tflr")
@@ -510,7 +534,7 @@ def shop(mesh, b, ctx, v):
             K.gooseneck(m, w, u, yc + .42, reach=.6, drop=.12, mat=metal, shade=.17)
             K.glow(ctx, w, K.Rect(u - .13, u + .13, yc + .16, yc + .23), o=.62, on=15.6, off=23.5)
     if b.ref == "relation/9686033":                          # the slot to its neighbour, 8 cm of sky, closed with the same bands
-        for mat, a, c, o in (("wall_brick", -.2, rl["top"] - .02, .0), (st, -.2, ysign, .13), (fascia, ysign, yc - .06, .1), (st, yc - .06, yc + .14, .24), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
+        for mat, a, c, o in (("wall_brick", -.2, rl["top"] - .02, .0), (st, -.2, ysign, .13), (st, ysign, yc - .06, .115), (st, yc - .06, yc + .14, .24), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
             w.box(mesh, mat, L - .02, L + .1, a, c, -.3, o, "ft" if mat == rl["trim"] else "f")
     for f in faces:
         if f.w.n[0] * n[0] + f.w.n[1] * n[1] < -.9 and f.y0 < 1 and f.w.L > 3:
@@ -524,7 +548,7 @@ def shop_back(mesh, b, ctx, v, f, rl, look):
     x = lambda u: u if left else L - u
     K.clear_box(mesh, ctx, w, K.Rect(-.2, L + .2, -.4, rl["soffit"]), proud=.7)
     if left:                                                 # the slot between the two, on this side
-        for mat, a, c, o in (("wall_brick", -.2, rl["soffit"], 0.0), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
+        for mat, a, c, o in (("wall_brick", -.2, rl["soffit"], 0.0), (rl["trim"], rl["soffit"] - .02, rl["top"] + .005, rl["lip"] + .005)):
             w.box(mesh, mat, -.1, .02, a, c, -.3, o, "ft" if mat == rl["trim"] else "f")
     d = service_door(mesh, ctx, f, x(1.5), .95, style="flush", mat="kit_grey" if left else "kit_green")
     for a, c in w.spans([(d.u0 - .02, d.u1 + .02)]):
@@ -751,6 +775,10 @@ def terrace(mesh, b, ctx, v):
     for p, c, q in (h["bay"][0][1:4], h["bay"][0][2:5]):      # brick piers on the corners of the bay
         K.corner_board(m, (p, c, q), BASE + .05, y - .26, width=.19, d=.03, mat=brick)
 
+    if b.ref in ("way/1189253163", "way/1189253165"):        # one leader pipe between two houses, from the cornice's own gutter
+        q = flat.out(.0)
+        K.downspout(m, q, flat.L - .12, EAVE - .62, foot=BASE + .0, over=[(FLOOR2 - .18, FLOOR2 + .07, .08)], mat="kit_lead", size=(.085, .07), effort=2)
+
     # slates, hips and flashings
     fire = h["fire"]
     f, rr = h["slopes"]
@@ -866,8 +894,8 @@ def dorm(mesh, b, ctx, v):
         blanked(mesh, ctx, rear, s0, r)
         s0.windows.remove(r)
         if i in (5, 7):
-            K.louvre(m, rear.w.out(.012), K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=1)
-            K.louvre(far, rear.w, K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=0)
+            K.louvre(m, rear.w.out(.014), K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=1)
+            K.louvre(far, rear.w.out(.002), K.Rect(r.u - .45, r.u + .45, 1.75, 2.35), "kit_steel", effort=0)
         else:
             q = service_door(mesh, ctx, rear, r.u, 1.0, style="vision" if i == 3 else "flush", mat="kit_grey" if i == 3 else "kit_green")
             gaps[id(rear)].append((q.u0 - .02, q.u1 + .02))
@@ -878,7 +906,7 @@ def dorm(mesh, b, ctx, v):
         for s in f.storeys:
             low = s.k == 0
             for r in s.windows:
-                e = (2, 2, 1, 1, 0)[s.k] if good else (1, 1, 0, 0, 0)[s.k]
+                e = (2, 2, 1, 1, 1)[s.k] if good else (2, 1, 1, 0, 0)[s.k]
                 kw = dict(sill_h=.2 if low else .13, sill_d=.1, head_h=.26 if low else .2, head_d=.07, effort=e, far=far if good and s.k < 2 else None)
                 if low:
                     K.window(m, f.w, r, "casement", mat="kit_white", head_kind="key" if good else "flat", **kw)
@@ -944,16 +972,14 @@ def dorm_door(mesh, b, ctx, v, f, r, number, side):
     frieze, a stone hood on two consoles, lanterns and the entry panel. Returns the span the base course leaves open."""
     m, far, st, w, u = mesh.close, mesh.detail, "trim_stone", f.w, r.u
     H, y0, y1, ew = .86, .15, 2.92, 1.12
-    K.clear_lit(ctx, w, K.Rect(u - ew, u + ew, 0, 3.8))
+    blanked(mesh, ctx, f, f.storeys[0], r)
     hole = K.Rect(u - H, u + H, y0, y1)
     K.cut(mesh, ctx, w, [hole])
-    for a, c, d, e, s in ((u - ew, u - H, -.2, y1, "flr"), (u + H, u + ew, -.2, y1, "flr"), (u - ew, u + ew, y1, 3.76, "flrbt")):
+    for a, c, d, e, s in ((u - ew, u - H, -.2, y1, "flr"), (u + H, u + ew, -.2, y1, "flr"), (u - ew, u + ew, y1, 3.5, "flrb")):
         w.box(mesh, st, a, c, d, e, 0, .05, s)
     back, _ = K.recess(mesh, w, hole, .24, reveal=st, back="glass_dark", floor="blk_granite")
-    K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.42, mat="kit_bronze", handle="pull", far=far)
-    for s in (-1, 1):
-        tiles(ctx, back, K.Rect(u + s * .4 - .3, u + s * .4 + .3, y0 + .28, y0 + 2.0), .06, 16.2, 30.0)
-    tiles(ctx, back, K.Rect(u - .76, u + .76, y0 + 2.24, y0 + 2.58), .06, 16.2, 30.0)
+    K.door_bank(m, back, u, "2", y0, width=.8, height=2.13, transom=.42, mat="kit_bronze", handle="pull")
+    see_in(mesh, ctx, back, K.Rect(u - .8, u + .8, y0 + .02, y0 + 2.6), "kit_bronze", [(u, .1), (u - .76, .05), (u + .76, .05)], [y0 + .12, y0 + 2.13], light=(15.6, 30.0))
     face = w.out(.05)
     for s in (-1, 1):                                       # moulded edge of the opening, plinth blocks
         x = u + s * (H + .02)
