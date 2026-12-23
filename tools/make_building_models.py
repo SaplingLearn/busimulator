@@ -16466,6 +16466,43 @@ ROWS_SHEETS = {"way/825276169", "relation/9712508", "way/825276175", "relation/9
 # 59-61 Bay State Rd (1893, Wheelwright): "red brick, bowfront, revived Federal, one grand residence
 # across two houses" (8b Type B, READ).
 ROWS_FEDERAL_BOW = {"relation/9679544", "relation/9679545"}
+# Fronts that published sources describe, against what the seeds had made of them (plan-realism-pass.md:
+# a style from a hash gives way to a published description). Keys: idiom; bow (True a round bow, False a flat
+# front); square (no arched windows); plain (no stepped gable, no mansard); left (the side the door is on, for
+# rows built as one design); arch (a round-arched entrance); quiet (no shutters, no balcony); base (a pale
+# stone parlour storey under brick, closeup/rows_windows.py). What is not listed here stays seeded. For 39 to 45
+# and 84 to 94 the sources give one group and its style, not the plan: their bows, the side of their doors and
+# the arched entrances of 39 to 45 are the usual thing of that style, chosen once for the whole group.
+#   SR = Bay State Road study report, Boston Landmarks Commission, 1979; HS = BU Housing's residence pages
+_ROWS_15 = dict(idiom="queen", bow=True, square=True, plain=True, arch=False)             # SR p.54, looked at
+_ROWS_39 = dict(idiom="queen", bow=True, square=True, plain=True, left=True, arch=True)   # SR p.13: one group, 1892, Richardsonian Romanesque; plan not known
+_ROWS_84 = dict(idiom="classical", bow=True, square=True, plain=True, left=True, quiet=True)  # SR p.13, HS: one row, 1899, "classically-influenced"; plan not known
+_ROWS_163 = dict(bow=True, square=True, base=True)                                        # SR p.47, 50, looked at: stone below, brick above, round bows
+_ROWS_GEORGIAN = dict(idiom="federal", square=True, plain=True)
+ROWS_KNOWN = {
+    "relation/9679646": _ROWS_15, "relation/9679647": _ROWS_15, "relation/9679648": _ROWS_15,                                 # 15, 17, 19
+    "relation/9679658": _ROWS_39, "relation/9679659": _ROWS_39, "relation/9679660": _ROWS_39, "relation/9679661": _ROWS_39,   # 39 to 45
+    "relation/9679544": dict(square=True),                                                       # 59: square heads like 61 (SR p.53)
+    "relation/9679550": dict(idiom="jacobethan", plain=True),                                    # 71: Tudor Revival details (SR p.15)
+    "relation/9679553": dict(idiom="classical", bow=True, plain=True, quiet=True),               # 77: McKim Classical, 1900 (SR p.13; round bow p.52)
+    "relation/9679555": dict(idiom="classical", square=True, plain=True),                        # 81: Classical Revival, 1904 (SR p.10)
+    "relation/9679572": _ROWS_84, "relation/9679573": _ROWS_84, "relation/9679574": _ROWS_84, "relation/9679575": _ROWS_84,   # 84 to 94
+    "relation/9679576": _ROWS_84, "way/316156070": _ROWS_84,
+    "way/871988068": dict(idiom="federal", quiet=True),                                          # 99: Federal Revival, restrained (SR p.15)
+    "relation/9685869": dict(idiom="classical", square=True, plain=True), "relation/9685870": dict(idiom="classical", square=True, plain=True),   # 121, 125: one palazzo (SR p.14)
+    "way/1006629898": dict(idiom="federal", square=True), "way/1006629899": dict(idiom="federal", square=True),   # 143, 145: one pair of houses, High Georgian
+    "way/697017063": _ROWS_GEORGIAN,                                                             # 147 (SR p.14)
+    "relation/9685967": _ROWS_GEORGIAN,                                                          # 155: Federal Revival, 1889 (SR p.15)
+    "relation/9685971": _ROWS_163, "way/697017309": _ROWS_163, "relation/9685973": _ROWS_163, "relation/9685974": _ROWS_163,  # 163 to 179
+    "relation/9685975": _ROWS_163, "relation/9685976": _ROWS_163, "relation/9685977": _ROWS_163, "relation/9685978": _ROWS_163, "relation/9685979": _ROWS_163,
+    "relation/9685901": dict(idiom="classical", square=True, plain=True),                        # 850 Beacon, 1899 (HS)
+    "relation/9685902": _ROWS_GEORGIAN, "relation/9685904": _ROWS_GEORGIAN,                      # 852, 856, 860, 862 Beacon: one group, 1893 (HS)
+    "relation/9685906": _ROWS_GEORGIAN, "relation/9685907": _ROWS_GEORGIAN,
+    "relation/9685915": dict(idiom="queen", plain=True), "relation/9685916": dict(idiom="queen", plain=True),     # 906, 908 Beacon: a pair, 1891 (HS)
+    "relation/9685892": dict(idiom="queen", plain=True), "way/1258740896": dict(idiom="queen", plain=True),       # 832, 845 Beacon (HS)
+    "relation/9685897": dict(idiom="queen", plain=True), "relation/9685898": dict(idiom="queen", plain=True),     # 822 Beacon (HS)
+    "way/1189420784": dict(idiom="federal", plain=True),                                         # 90 St Mary's St: Georgian Revival (HS)
+}
 ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dentil", "queen": "corbel",
                 "jacobethan": "parapet", "terrace": "parapet"}
 ROWS_HEAD = {"italianate": "cap", "federal": "key", "classical": "key", "queen": "flat", "jacobethan": "flat",
@@ -16597,10 +16634,15 @@ def ord_conf_row(b, v, r, c):
         body = B_HARIRI if (b.ref in ORD_ARCHED or r.random() < 0.1) else B_BRICK
     o["body"] = body
     o["top"] = B_HARIRI if (body == B_BRICK and not v.seeded and r.random() < 0.3) else body
+    known = ROWS_KNOWN.get(b.ref) or {}
+    if known.get("square") and B_HARIRI in (o["body"], o["top"]):
+        o["body"] = o["top"] = B_BRICK
     mansard = b.ref in ORD_MANSARD or ("Bay State Road" in street and num is not None and num % 2 == 1 and r.random() < 0.2)
     v.roof = "mansard" if mansard else "flat"
     o["gable"] = not mansard and b.ref not in ORD_TERRACE_SHOPS and (b.ref in ORD_GABLED or (o["levels"] <= 3 and r.random() < 0.45))
     o["gable_rise"] = r.uniform(2.5, 3.4)
+    if known.get("plain"):
+        v.roof, o["gable"] = "flat", False
     v.parapet = 0.6
     v.lip, v.cornice_h = 0.5, 0.6
     if pat:
@@ -16620,8 +16662,11 @@ def rows_conf(b, v):
     if b.ref in ROWS_SHEETS or o.get("pat"):
         return
     r = random.Random(h32(b.ref + "|rows2"))
-    was = v.seeded
-    if b.ref in ORD_TERRACE_SHOPS:
+    known = ROWS_KNOWN.get(b.ref) or {}
+    was = None if "idiom" in known else v.seeded
+    if "idiom" in known:
+        idiom = known["idiom"]
+    elif b.ref in ORD_TERRACE_SHOPS:
         idiom = "terrace"
     elif b.ref in ROWS_FEDERAL_BOW:
         idiom = "federal"
@@ -16663,6 +16708,10 @@ def rows_conf(b, v):
     if idiom == "queen" and not o["shop"]:
         rs["arch"] = r.random() < 0.5
     rs["box"] = r.random()                   # square bays: on Bay State Road and the C1 terrace blocks
+    if known.get("quiet"):
+        rs["shutters"], rs["balcony"] = None, False
+    rs["arch"] = known.get("arch", rs["arch"])
+    rs["base"] = known.get("base", False)
     o["rows"] = rs
 
 
@@ -17041,18 +17090,45 @@ def row_off(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k)
 
 
-def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True):
+def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True, rise=0.0):
     """A moulding d metres proud of the wall a->b between y0 and y1: front, ends, and the top and
-    underside where they can be seen (no back: it sits on the wall)."""
+    underside where they can be seen (no back: it sits on the wall). rise: how much higher the top is at
+    the wall, so that it sheds water."""
     a2, b2 = row_off(a, nrm, d), row_off(b, nrm, d)
     m.wall(mat, a2, b2, y0, y1)
-    if ends:
+    if ends and rise and top:
+        eu = row_d3((b[0] - a[0], b[1] - a[1]))
+        row_face(m, mat, [row_p3(a, y0), row_p3(a2, y0), row_p3(a2, y1), row_p3(a, y1 + rise)], (-eu[0], 0, -eu[2]))
+        row_face(m, mat, [row_p3(b, y0), row_p3(b2, y0), row_p3(b2, y1), row_p3(b, y1 + rise)], eu)
+    elif ends:
         m.wall(mat, a, a2, y0, y1)
         m.wall(mat, b2, b, y0, y1)
     if top:
-        row_face(m, mat, [row_p3(a, y1), row_p3(b, y1), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
+        row_face(m, mat, [row_p3(a, y1 + rise), row_p3(b, y1 + rise), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
     if bottom:
         row_face(m, mat, [row_p3(a, y0), row_p3(b, y0), row_p3(b2, y0), row_p3(a2, y0)], (0, -1, 0))
+
+
+def row_belt(y0, ys, shop, own):
+    """Is the course at y0 a belt between two storeys that closeup/rows_windows.py lays a moulding over? Its far
+    copy is a front and nothing else then: from 50 m on nobody sees the underside of 7 cm."""
+    return own and ys[1 if shop else 2] - 0.2 < y0 < ys[-1] - 0.2
+
+
+def row_ledge_round(m, mat, pts, nrm, y0, y1, d, top=True, bottom=True, rise=0.0):
+    """row_ledge() round a bay that stands on a wall with the normal nrm: one moulding, mitred at every
+    arris and running into the wall's own at both ends."""
+    lines = [(pts[0], pts[0], nrm)] + [(p, q, right_normal(p, q)) for p, q in zip(pts, pts[1:])] + [(pts[-1], pts[-1], nrm)]
+    out = []
+    for (_, p, m1), (_, _, m2) in zip(lines, lines[1:]):
+        k = d / max(0.2, 1.0 + m1[0] * m2[0] + m1[1] * m2[1])
+        out.append((p[0] + (m1[0] + m2[0]) * k, p[1] + (m1[1] + m2[1]) * k))
+    for p, q, p2, q2 in zip(pts, pts[1:], out, out[1:]):
+        m.wall(mat, p2, q2, y0, y1)
+        if top:
+            row_face(m, mat, [row_p3(p, y1 + rise), row_p3(q, y1 + rise), row_p3(q2, y1), row_p3(p2, y1)], (0, 1, 0))
+        if bottom:
+            row_face(m, mat, [row_p3(p, y0), row_p3(q, y0), row_p3(q2, y0), row_p3(p2, y0)], (0, -1, 0))
 
 
 def row_block(m, mat, c, eu, nrm, hw, d, y0, y1, top=True, bottom=False):
@@ -17121,6 +17197,8 @@ def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=Fals
     L = dist(a, b)
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     kinds = ROW_TRIM[band]
+    if band == B_ORD_BASE:
+        mat = "ord_brownstone"                         # the raised basement's own stone, whatever the house's trim
     s0, s1 = row_sill_y(band, y0, y1)
     lt = y1 - h * max(0, fy0 - 5) / BAND_H
     lb = y1 - h * fy0 / BAND_H
@@ -17130,10 +17208,31 @@ def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=Fals
         if sill:
             row_ledge(m, mat, at(fx0 - 4), at(fx1 + 4), nrm, s0, s1, 0.09, top=s1 < 2.2, bottom=s0 > 1.2, ends=s1 < 2.2)
         if "flat" in kinds:
-            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=True,
+            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=lb > 1.6,
                       ends=deep)
         elif "key" in kinds:
             row_ledge(m, mat, at(60), at(68), nrm, y1 - h * 13 / BAND_H, y1 - h * 4 / BAND_H, 0.08, top=False)
+
+
+ROW_CROP = {B_BRICK: (0.5, 2.35), B_HARIRI: (0.57, 2.35), B_BROWNSTONE: (0.42, 3.1), B_CAS_1: (0.5, 2.3), B_ORD_BASE: (0.5, 2.35)}
+
+
+def row_crop(band, L):
+    """How much of a band's bay a narrow facet of a bow shows (from, to; 0 to 1): the middle of it, so that
+    the window keeps the width it has on the flat wall instead of being squeezed with the whole bay onto 1.3 m.
+    ROW_CROP: the least share that still holds the window with its painted stones, and the bay's own width."""
+    least, bay = ROW_CROP.get(band, (1.0, 1.0))
+    c = max(least, min(1.0, L / bay))
+    return (1.0 - c) / 2, (1.0 + c) / 2
+
+
+def row_uncrop(s0, s1, c0, c1):
+    """The ends the wall s0->s1 would have if it showed the whole bay: for what reads the window's place from its band."""
+    if c0 <= 0.0 and c1 >= 1.0:
+        return s0, s1
+    t0, t1 = -c0 / (c1 - c0), 1.0 + (1.0 - c1) / (c1 - c0)
+    at = lambda t: (s0[0] + (s1[0] - s0[0]) * t, s0[1] + (s1[1] - s0[1]) * t)
+    return at(t0), at(t1)
 
 
 def row_trim_mat(v, pat):
@@ -17162,7 +17261,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         glazed = spec["glazed"]
     elif spec and spec.get("shape") == "box":
         pts = [p0, row_off(p0, nrm, depth), row_off(p3, nrm, depth), p3]
-        glazed = {1}
+        glazed = {0, 1, 2} if spec.get("closeup") and depth >= 0.75 else {1}      # a narrow light in each cheek
         wins = {1: spec.get("wins", 1)}
     elif spec and spec.get("shape") == "curved":
         s = min(depth, w * 0.45)
@@ -17185,8 +17284,10 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         for fi, (s0, s1) in enumerate(facets):
             if fi in glazed:
                 nw = wins.get(fi, 1)
-                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (0.0, float(nw), vb, vt))
-                light_windows(ctx, v, bands[k], s0, s1, ys[k], ys[k + 1], nw, right_normal(s0, s1), floor=k)
+                c0, c1 = row_crop(bands[k], dist(s0, s1)) if nw == 1 and spec and spec.get("crop") else (0.0, 1.0)
+                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (c0, nw - 1 + c1, vb, vt))
+                q0, q1 = row_uncrop(s0, s1, c0, c1)
+                light_windows(ctx, v, bands[k], q0, q1, ys[k], ys[k + 1], nw, right_normal(s0, s1), floor=k)
             else:
                 mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
     ring = oriented(list(pts), True)
@@ -17200,17 +17301,21 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         return
     det = mesh.detail
     tm = spec["trim"]
+    if spec.get("crop"):
+        v.ord.setdefault("bays_built", []).append({"pts": pts, "glazed": glazed, "k0": k0, "ys": list(ys), "shape": spec.get("shape")})
     # sills and lintels on the glazed facets, or sill courses carried round every facet
     for k in range(max(k0, 0), len(ys) - 1):
+        if k and spec.get("crop"):
+            break                                       # above the basement: closeup/rows_windows.py
         band = bands[k]
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=spec.get("course") == "thin")
         for fi, (s0, s1) in enumerate(facets):
             fn = right_normal(s0, s1)
             if fi in glazed:
                 nw = wins.get(fi, 1)
-                row_win_trim(det, band, s0, s1, fn, ys[k], ys[k + 1], nw, range(nw), tm, sill=not spec.get("course"))
-                if spec.get("head") and 1 <= k <= 2:
-                    rows_heads(det, band, s0, s1, fn, ys[k], ys[k + 1], nw, range(nw), tm, spec["head"])
+                c0, c1 = row_crop(band, dist(s0, s1)) if nw == 1 and spec.get("crop") else (0.0, 1.0)
+                q0, q1 = row_uncrop(s0, s1, c0, c1)
+                row_win_trim(det, band, q0, q1, fn, ys[k], ys[k + 1], nw, range(nw), tm, sill=not spec.get("course"))
             if spec.get("course") and sy and k > 0:
                 row_ledge(det, tm, s0, s1, fn, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
     if k0 > 0:
@@ -17222,7 +17327,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
             return row_off(p0, eu, t)
         for s0, s1 in facets:
-            row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb), row_p3(chord(s1), yb - drop), row_p3(chord(s0), yb - drop)],
+            foot = [chord(p) for p in (s1, s0) if dist(p, chord(p)) > 0.02]      # an end on the wall has none: it would lie in the wall
+            row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb)] + [row_p3(p, yb - drop) for p in foot],
                      row_d3(right_normal(s0, s1), -1.0))
         row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
     # the oriel's own cornice, continuing the house's: front at `lip` from every facet
@@ -17263,9 +17369,14 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
                         spec["bw"], lip - 0.06, cb, spec["bh"])
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
-        if y0 >= ys[k0] - 0.01:
-            for s0, s1 in facets:
-                row_ledge(det, tm, s0, s1, right_normal(s0, s1), y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+        if y0 < ys[k0] - 0.01:
+            continue
+        if y1 < 2.2 and spec.get("closeup"):
+            # the water table: a front for the distance, the moulding itself is closeup/rows_windows.py's
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d - 0.012, top=False, bottom=False)
+            v.ord.setdefault("water_bays", []).append((pts, y0, y1, d))
+        else:
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not row_belt(y0, ys, v.ord["shop"], spec.get("closeup")), rise=0.03)
     if spec.get("turret"):
         # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
         drum = ct + 0.9
@@ -17665,6 +17776,7 @@ def row_layout(v, e):
     o = v.ord
     pat = o.get("pat")
     rng = random.Random(h32(v.key + "|rows"))
+    known = ROWS_KNOWN.get(v.key.split("#")[0]) or {}
     houses = []
     if pat:
         n = pat["nwin"]
@@ -17683,7 +17795,7 @@ def row_layout(v, e):
     nh = o["nh"]
     unit = e["L"] / (3 * nh)
     for h in range(nh):
-        left = rng.random() < 0.5
+        left = known.get("left", rng.random() < 0.5)
         u0 = 3 * h
         hs = {"u0": u0, "n": 3, "door": u0 if left else u0 + 2, "k0": 1 if o["shop"] else 0,
               "kind": "hood" if rng.random() < 0.35 else "case",
@@ -17714,6 +17826,9 @@ def row_layout(v, e):
                 hs["shape"] = "curved"
                 if not hs["bows"]:
                     hs["bows"] = [(hs["u0"] + 1, hs["u0"] + 3) if hs["door"] == hs["u0"] else (hs["u0"], hs["u0"] + 2)]
+            if known.get("bow") and o["bow_share"] > 0:        # (0: its bays are mapped, row_sections)
+                hs["shape"] = "curved"
+                hs["bows"] = [(hs["u0"] + 1, hs["u0"] + 3) if hs["door"] == hs["u0"] else (hs["u0"], hs["u0"] + 2)]
     return houses
 
 
@@ -17864,8 +17979,9 @@ def rows_heads(m, band, a, b, nrm, y0, y1, nb, bays, mat, kind):
 
 
 def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
-    """A pair of shutters beside each painted window of the listed bays, each half the window's
-    width (Detail rules: "shutters half the window width"), between its lintel and its sill."""
+    """A pair of shutters beside each painted window of the listed bays, each half the window's width (Detail
+    rules: "shutters half the window width"): flat copies 0.02 out for the distance. The louvred ones with
+    their irons stand in front of them on the close tier (closeup/rows_windows.py, which reads the places here)."""
     f = row_window_px(band)
     if f is None:
         return
@@ -17873,36 +17989,28 @@ def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
     h = y1 - y0
     L = dist(a, b)
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    w = (fx1 - fx0) / 2
-    yb, yt = y1 - h * fy1 / BAND_H + 0.02, y1 - h * fy0 / BAND_H - 0.02
+    w = L * (fx1 - fx0) / TEX_W / nb / 2
+    yb, yt = y1 - h * fy1 / BAND_H + 0.1, y1 - h * fy0 / BAND_H - 0.09
     for i in bays:
-        for x0, x1 in ((fx0 - w, fx0 - 0.5), (fx1 + 0.5, fx1 + w)):
-            row_ledge(m, mat, row_off(a, eu, L * (i + x0 / TEX_W) / nb), row_off(a, eu, L * (i + x1 / TEX_W) / nb), nrm,
-                      yb, yt, 0.05, top=False, bottom=False)
+        u0, u1 = (L * (i + x / TEX_W) / nb for x in (fx0, fx1))
+        CLOSEUP.rows_windows.SHUTTERS.append((row_off(a, eu, (u0 + u1) / 2), y0, mat))
+        for p, q in ((u0 - 0.03 - w, u0 - 0.03), (u1 + 0.03, u1 + 0.03 + w)):
+            m.wall(mat, row_off(row_off(a, eu, p), nrm, 0.02), row_off(row_off(a, eu, q), nrm, 0.02), yb, yt)
 
 
 def rows_balcony(m, c, eu, nrm, y, hw, depth=0.5, slab="trim_stone", iron="ord_iron"):
-    """A simple wrought-iron balcony on a stone slab whose top is at y: a top rail round three
-    sides, corner posts, a bottom rail and plain pickets (Detail rules: "simple wrought-iron
-    balconies")."""
-    row_block(m, slab, c, eu, nrm, hw, depth, y - 0.12, y, top=True, bottom=True)
+    """A simple wrought-iron balcony on a stone slab whose top is at y ("simple wrought-iron balconies",
+    Detail rules): slab, top rail and corner posts, what is seen of it from across the street. Its
+    pickets, mouldings and the French window behind it are on the close tier (closeup/rows_windows.py)."""
+    CLOSEUP.rows_windows.BALCONIES.append((c, eu, nrm, y, hw, depth, slab, iron))
+    row_block(m, slab, c, eu, nrm, hw - 0.02, depth - 0.02, y - 0.12, y - 0.01, top=False, bottom=True)
     l, r = row_off(c, eu, -hw + 0.04), row_off(c, eu, hw - 0.04)
     lo, ro = row_off(l, nrm, depth - 0.04), row_off(r, nrm, depth - 0.04)
     yt = y + 0.95
     for P, Q in ((l, lo), (lo, ro), (ro, r)):
-        row_bar(m, iron, row_p3(P, yt), row_p3(Q, yt), 0.02)
+        row_bar(m, iron, row_p3(P, yt), row_p3(Q, yt), 0.012)
     for P in (lo, ro):
-        row_bar(m, iron, row_p3(P, y), row_p3(P, yt), 0.025)
-    m.wall(iron, row_off(lo, nrm, 0.012), row_off(ro, nrm, 0.012), y + 0.08, y + 0.12)
-    k = max(2, int(2 * hw / 0.13))
-    for j in range(1, k):
-        pc = row_off(lo, eu, (2 * hw - 0.08) * j / k)
-        m.wall(iron, row_off(row_off(pc, eu, -0.011), nrm, 0.012), row_off(row_off(pc, eu, 0.011), nrm, 0.012), y, yt)
-    for P, sg in ((l, -1), (r, 1)):
-        for j in (1, 2):
-            pc = row_off(P, nrm, (depth - 0.04) * j / 3)
-            p0, p1 = row_off(pc, nrm, -0.011), row_off(pc, nrm, 0.011)
-            row_face(m, iron, [row_p3(p0, y), row_p3(p1, y), row_p3(p1, yt), row_p3(p0, yt)], row_d3((eu[0] * sg, eu[1] * sg)))
+        row_bar(m, iron, row_p3(P, y), row_p3(P, yt), 0.01)
 
 
 def row_area_line(e):
@@ -17922,7 +18030,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     nwin, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
+    o.setdefault("front_walls", []).append((a, b))         # for closeup/rows_windows.py
     unit = L / nwin
+    own = bool(o.get("rows")) and v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS
     tm = row_trim_mat(v, pat)
     cmat = getattr(v, "trim_mat", None) or CORNICE_MAT[STYLES[v.style][4]]
 
@@ -17967,11 +18077,14 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         if k <= 1 and not shop:
             skip.update(hs["door"] for hs in houses)
         bays = [i for i in range(nwin) if i not in skip]
-        row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
-        if rs and 1 <= k <= 2 and rs["head"] != "flat":
+        if not own or (k == 0 and not shop):           # the other storeys: closeup/rows_windows.py
+            row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
+        if rs and not own and 1 <= k <= 2 and rs["head"] != "flat":
             rows_heads(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, rs["head"])
         if rs and rs["shutters"] and k >= 1:
-            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, rs["shutters"])
+            # none at the window behind a balcony: its rail would cross them
+            rail = {hs["door"] for hs in houses} if rs["balcony"] and k == 2 and len(ys) > 3 and not shop else ()
+            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, [i for i in bays if i not in rail], rs["shutters"])
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=course == "thin")
         if course and sy and k > 0:
             row_ledge(det, tm, a, b, nrm, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
@@ -18003,9 +18116,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     if pat.get("roof_rail"):
         ord_rail(mesh, at(0.0, lip - 0.15), at(1.0, lip - 0.15), h=0.95, base=ct, curb=False)
     bspec = {"trim": tm, "course": course, "cornice": (cb, ct, lip), "cmat": cmat, "bw": bw, "bh": bh,
-             "turret": pat.get("turrets")}
+             "turret": pat.get("turrets"), "crop": v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS}
     if rs:
-        bspec.update({"rows_cornice": rc, "rows_courses": courses, "head": rs["head"] if rs["head"] != "flat" else None})
+        bspec.update({"rows_cornice": rc, "rows_courses": courses, "closeup": own})
     doorcut = []
     for hs in houses:
         u0, n = hs["u0"], hs["n"]
@@ -18085,8 +18198,13 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         # clear of the bows (ord_bow carries them round)
         for y0, y1, d in courses:
             cuts = bowcut + (doorcut if y1 <= ys[1] + 0.05 else [])
+            belt = row_belt(y0, ys, shop, own)
             for t0, t1 in rows_runs(cuts):
-                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+                if y1 < 2.2 and own:
+                    row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d - 0.012, top=False, bottom=False, ends=False)
+                    o.setdefault("water_flat", []).append((at(t0), at(t1), y0, y1, d))
+                    continue
+                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not belt, ends=not belt, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for hs in houses:
             top = max(top, ord_gable(mesh, at((hs["u0"] + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
