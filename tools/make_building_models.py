@@ -6543,10 +6543,8 @@ def cas_tower_east(mesh, ctx, spec, axis, body_top):
                 _face_toward(mesh, "cas_louvre", [P(s0 - hw, y, 0.07), P(s0 + hw, y, 0.07),
                                                   P(s0 + hw, y + 0.16, 0.09), P(s0 - hw, y + 0.16, 0.09)], want)
                 y += 0.32
-        # mullion and a small lozenge of tracery in the head
-        mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.45)
-        ym = spring + 0.8
-        _face_toward(mesh, "cas_lime", [P(0, ym - 0.35, 0.08), P(0.26, ym, 0.08), P(0, ym + 0.35, 0.08), P(-0.26, ym, 0.08)], want)
+        # the mullion; its Y in the head is in tools/closeup/cas_hayden.py
+        mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.05)
         mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, half + 0.3, 0.12, bot - 0.3, bot)
     # corner buttresses with set-offs, capped by gablets at the belfry
     for p in shaft:

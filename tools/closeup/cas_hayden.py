@@ -17,9 +17,9 @@ from . import kit as K
 G = None
 
 PLAIN = {
-    "hayden_teal": (134, 156, 143),      # lattice spandrels: weathered pale green
-    "hayden_teal_dk": (78, 98, 88),
-    "hayden_steel": (128, 150, 147),     # window steel, a little bluer
+    "hayden_teal": (154, 170, 160),      # lattice spandrels: weathered pale green
+    "hayden_teal_dk": (118, 137, 127),
+    "hayden_steel": (140, 162, 160),     # window steel, a little bluer
     "hayden_bronze": (84, 68, 46),       # doors, grilles and ground-floor windows
 }
 CAS, HAYDEN, STONE = "way/1007090939", "way/1007090940", "way/1007090941"
@@ -214,7 +214,8 @@ def _casement(mesh, m, w, r, mat, e, transom, sill=LIME, bars=(1, 2), surround=T
     far = mesh.detail
     if surround:
         K.trim(far, w, K.around(op), [(0, .045), (.115, .045), (.115, 0)], LIME, ends=False)
-    K.sill(m if e is not None else G.Mesh(detail=False), w, r, sill, h=.1, d=.1, ears=.13, effort=e or 0, far=far)
+    if sill:
+        K.sill(m if e is not None else G.Mesh(detail=False), w, r, sill, h=.1, d=.1, ears=.13, effort=e or 0, far=far)
     if e is None:
         return
     if r.storey:                                # the weather stain painted on under the old sill
@@ -275,7 +276,7 @@ def _cas(mesh, b, ctx):
     K.sweep(m, walls, [(0, y - .12), (.03, y - .12), (.09, y - .03), (.1, y)], LIME, ends=False)
     y = d["y_top"] - .3
     K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
-    _belfry(m, ctx.cas_tower)
+    _belfry(mesh, ctx.cas_tower)
     _cas_services(m, edges, bays)
 
 
@@ -333,23 +334,33 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
     return gaps
 
 
-def _belfry(m, t):
-    """The square tower's belfry: sloping louvre blades, a moulded opening, moulded courses."""
-    shaft = t["shaft"]
+def _belfry(mesh, t):
+    """The square tower's belfry: sloping louvre blades, a moulded opening of two lights under a Y,
+    moulded courses, a chamfered slit below."""
+    m, far, shaft = mesh.close, mesh.detail, t["shaft"]
     for k in range(4):
         w = K.Wall(shaft[k], shaft[(k + 1) % 4])
         c = w.L / 2
         half, bot, spr, apex = t["opening"]
         arch = [(c + s, y) for s, y in G.cas_arch_pts(half, bot, spr, apex)[1:]] + [(c - half, bot)]
         K.trim(m, w, arch, [(-.03, .06), (-.03, .13), (.03, .17), (.1, .17), (.2, .08), (.25, .02)], LIME, ends=False)
+        rise = apex - spr
+        R = (half * half + rise * rise) / (2 * half)
+        wide = lambda y: half - .05 - (R - math.sqrt(R * R - max(0, y - spr) ** 2))      # half the opening at y
         y = bot + .12
-        while y + .2 < spr + .35:
-            for u0, u1 in ((c - half + .06, c - .11), (c + .11, c + half - .06)):
+        while wide(y + .32) > .2:
+            x, x1 = wide(y + .17), wide(y + .32)
+            for u0, u1, v0, v1 in ((c - x, c, c - x1, c), (c, c + x, c, c + x1)):
                 w.face(m, "cas_louvre", [(u0, y, .16), (u1, y, .16), (u1, y + .17, .05), (u0, y + .17, .05)])
-                w.rect(m, "cas_void", u0, u1, y + .17, y + .32, .095)
+                w.rect(m, "cas_void", v0, v1, y + .17, y + .32, .095)
                 w.rect(m, "cas_louvre", u0, u1, y - .025, y, .16)
+            if y > spr:
+                w.rect(far, "cas_louvre", c - x, c + x, y, y + .15, .06)
             y += .32
-        w.box(m, LIME, c - .13, c + .13, bot, spr + .3, .1, .2, "flr")
+        w.box(m, LIME, c - .13, c + .13, bot, spr + .05, .1, .2, "flr")
+        _fork(m, w, c, half, spr, rise, LIME, [(-.11, .04), (-.11, .16), (-.06, .2), (.06, .2), (.11, .16), (.11, .04)], 5)
+        _fork(far, w, c, half, spr, rise, LIME, [(-.1, .13), (.1, .13)], 3)
+        K.trim(m, w, K.around(K.Rect(c - .25, c + .25, t["y_s0"] + .6, t["y_s1"] - .6), "ring"), [(-.02, .034), (.05, .07), (.13, .07), (.13, 0)], LIME, closed=True)
     ring = list(shaft)
     for y, o in ((t["y_s1"] + .4, .3), (t["y_s0"], .2)):
         K.sweep(m, ring, [(o, y - .02), (o + .03, y), (o - .02, y + .05), (0, y + .16)], TRIM, closed=True, tops=True)
@@ -470,7 +481,7 @@ def _room(ctx, v, rng, w, r, floor):
 def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front):
     """A block of tall arched bays on the glass line w: the stone before it, cut open at each bay, the
     glazed columns in the openings, a low window under each bay that has no doorway."""
-    m, f, y1, n = mesh.close, w.out(PIER), d["y_arch"] + .1, 6 if front else 3
+    m, f, y1, n = mesh.close, w.out(PIER), d["y_arch"] + .1, 8 if front else 6
     f.rect(mesh, LIME, a, z, -.2, SILL)
     f.rect(mesh, LIME, a, z, SILL, y1)
     w.box(mesh, LIME, a, z, -.2, y1, 0, PIER, "lr")
@@ -533,18 +544,18 @@ def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front):
         if k < 3:
             for i in range(3):
                 r = K.Rect(xs[i] + .035, xs[i + 1] - .035, y + LIGHT + .035, y + LEVEL - .035)
-                _lattice(m, w, r, 2 if i == 1 else 1, front, front and k == 0)
+                _lattice(m, w, r, 2 if i == 1 else 1, front and k == 0)
+            if front and rng.random() < .15:                            # a ventilator in the head of the middle light
+                K.louvre(m, w.out(.015), K.Rect(xs[1] + .035, xs[2] - .035, yy + .025, y + LIGHT - .035), mat=STEEL, pitch=.05, rim=.03, depth=.035, effort=1)
     side = [(c + g, SILL)] + [(c + (x - c) * g / hw, yy - (inset if yy > SPRING else 0)) for x, yy in head] + [(c - g, SILL)]
     K.trim(m, w, side, [(-.05, .006), (-.05, .07), (.004, .07)] if front else [(-.05, .07), (.004, .07)], STEEL, ends=False)
 
 
-def _lattice(m, w, r, cells, front, near):
+def _lattice(m, w, r, cells, near):
     """One cast panel: broad flat stiles round a sunk field of long six-sided cells, `cells` side by side,
     that meet in crosses at two heights; a short bar on the stiles at each."""
     q = K.Rect(r.u0 + r.w * (.27 if cells == 1 else .17), r.u1 - r.w * (.27 if cells == 1 else .17), r.y0 + r.h * .13, r.y1 - r.h * .13)
     w.rect(m, "hayden_teal_dk", q.u0, q.u1, q.y0, q.y1, .004)
-    if not front:
-        return
     K.trim(m, w, K.around(r, "ring"), [(-.05, .004), (-.03, .03), (0, .03)], "hayden_teal", closed=True)
     K.trim(m, w, K.around(q, "ring"), [(0, .004), (0, .03), (.03, .03), (.03, .004)] if near else [(0, .03), (.03, .03), (.03, .004)], "hayden_teal", closed=True)
     a, t, bar, bars = q.w / cells, q.h * .11, .022, []
@@ -801,8 +812,8 @@ def _stone(mesh, b, ctx):
                     op, y0 = r.opening, 1.0
                     bars = [(r.y0 + r.h * t - y0) / (r.y1 - y0) for t in bars]
                     r = K.Rect(r.u0, r.u1, y0, r.y1, r.fx, .05)
-                    w.bracket(m, TRIM, [(.14, .88), (.16, .9), (.16, .93), (.0, .985)], op.u0 - .12, op.u1 + .12)
-                _casement(mesh if i < 2 else _Tier(m), m, w, r, STO, (2 if low or s.y0 < 5 else 1) if front else (1 if s.y0 < 6 else 0), bars[1], bars=(1, 1))
+                    w.bracket(m, TRIM, [(.14, .88), (.17, .9), (.17, .935), (.0, .975)], op.u0 - .15, op.u1 + .15)
+                _casement(mesh if i < 2 else _Tier(m), m, w, r, STO, (2 if low or s.y0 < 5 else 1) if front else (1 if s.y0 < 6 else 0), bars[1], None if low else LIME, (1, 1))
                 if front or s.y0 < 6:
                     K.muntins(m, w, r, [], [r.y0 + r.h * bars[0]], STO, .02, .026, 1)
         for k in range(nb):
