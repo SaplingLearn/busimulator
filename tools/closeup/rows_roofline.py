@@ -1516,7 +1516,7 @@ def _bare_wall(s, e, w, u0, r):
         y = ys[1] + r.uniform(1.0, 1.7)
         x = _spot(s, w, .6, y - .2, y + .4, w.L * r.random(), 4.0)
         if x is not None:
-            K.louvre(m, w, K.Rect(x - .2, x + .2, y, y + .3), r.choice(("kit_steel", "kit_white")), depth=.035, effort=2)
+            K.louvre(m, w, K.Rect(x - .2, x + .2, y, y + .3), r.choice(("kit_steel", "kit_white")), pitch=.045, rim=.03, depth=.035, effort=2)
     if w.L > 3:
         x = _spot(s, w, .24, .4, ys[2] if len(ys) > 2 else 4, w.L * r.random(), 6.0)
         if x is not None:
@@ -1563,7 +1563,7 @@ def _open_sides(s):
             if e.L > 6 and r.random() < .36:                               # clear of the cable; some rods never had a mate on every floor
                 cols = [e.L * (i + .5) / round(e.L / 4) for i in range(round(e.L / 4)) if r.random() < .7]
                 for j in range(3 if wired else 2, len(ys) - 1):
-                    for u in cols if r.random() < .75 else ():
+                    for u in cols if r.random() < .5 else ():
                         g = _spot(s, w, .3, ys[j] - .16, ys[j] + .16, u, 1.0)
                         if g is not None:
                             K.anchor_plate(m, w, g, ys[j] - .02, star=n % 2 == 0, effort=int(j < 3 or n % 2 == 0))
