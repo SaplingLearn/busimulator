@@ -92,6 +92,7 @@ THRIFT = {
     "relation/9685962", "relation/9685963", "relation/9686005", "relation/9686008", "relation/9712512", "relation/9712513",
     "relation/9712517", "way/1189253166", "way/1189420781", "way/1189420783", "way/1258740884", "way/1258740892",
     "way/1258740893", "way/1258740894", "way/1258740886", "way/1258740896", "relation/9685881",
+    "relation/9685965", "relation/9685973", "relation/9685976",
     "way/1237917174", "way/29680872", "way/29802915", "way/495570628", "way/825276184", "way/871988068"}
 
 # The parapets of the wide brick blocks of the terrace at 700 to 728 Commonwealth Avenue. The survey reads a flat
@@ -130,7 +131,15 @@ def finish(mesh, b, ctx, vols, top):
     for v in vols:
         rl = (getattr(v, "ord", None) or {}).get("rl")
         if rl and rl.get("info"):
-            _dress(_house(mesh, b, ctx, v, rl))
+            rl["house"] = _house(mesh, b, ctx, v, rl)
+            _dress(rl["house"])
+
+
+def last(mesh, b, ctx, vols, top):
+    for v in vols:
+        s = ((getattr(v, "ord", None) or {}).get("rl") or {}).get("house")
+        if s:
+            _trim_laps(s)
 
 
 def _house(mesh, b, ctx, v, rl):
@@ -183,6 +192,17 @@ def _neighbour(s, p):
     return None if key in NOT_BUILT else key
 
 
+def _top_of(s, key):
+    """The height the generator gives the building `key`. ctx.heights counts 3.6 m a storey, but a row house
+    without a tagged height is built with a basement of 1.4 m and storeys of 3.2 m (ord_conf_row): at five
+    storeys the two are a metre apart."""
+    h = s.ctx.heights.get(key, s.v.top)
+    n = round(h / G.METRES_PER_LEVEL)
+    if key in G.HEIGHT_OVERRIDES:
+        return G.HEIGHT_OVERRIDES[key]
+    return 3.2 * max(2, n) + 1.0 if key in BUILDINGS and abs(h - n * G.METRES_PER_LEVEL) < .01 else h
+
+
 def _edges(s):
     """Sort the outline. Each edge becomes a record: w (its Wall as built), raw (its Wall on the footprint),
     L, nb (the modelled neighbour behind it), open (the spans along it with none), h (the height its wall ends
@@ -207,6 +227,7 @@ def _edges(s):
                 keys = [_neighbour(s, e.raw.at(e.raw.L * (t + .5) / k, .6)) for t in range(k)]
                 seen = [q for q in keys if q]
                 e.nb = max(set(seen), key=lambda q: (seen.count(q), q)) if seen else None
+                e.nh = _top_of(s, e.nb) if e.nb else nh
                 run = None
                 for t, q in enumerate(keys + ["end"]):
                     if q is None and run is None:
@@ -291,9 +312,13 @@ def _next(s, e, step=1):
 
 
 def _stretch(pts, end, by):
-    """A line drawn out by `by` metres at its end (1) or its start (0)."""
+    """A line drawn out by `by` metres at its end (1) or its start (0), or drawn in where that is negative."""
     p, q = (pts[-2], pts[-1]) if end else (pts[1], pts[0])
     L = math.dist(p, q)
+    if by < 0:
+        if L < .1 - by:                                               # a bow stands right there
+            return pts
+        pts = pts[:-1] if end else pts[1:]
     r = (q[0] + (q[0] - p[0]) / L * by, q[1] + (q[1] - p[1]) / L * by)
     return pts + [r] if end else [r] + pts
 
@@ -417,7 +442,7 @@ def _front_line(s):
         street = [e for e in chain if e.street]
         e = next((q for q in chain if q.L > .05), None) or _next(s, s.front[-1 if end else 0], 1 if end else -1)
         if e.what == "party":
-            pts = _stretch(pts, end, SLIT)
+            pts = _stretch(pts, end, _reach(s, e))
         elif street:
             more = [q for q in street if q.L > .05]
             pts = pts + [q.w.b for q in more] if end else [q.w.a for q in reversed(more)] + pts
@@ -672,7 +697,7 @@ def _rear_eaves(s):
         if not closed:
             for end, e in ((0, _next(s, run[0], -1)), (1, _next(s, run[-1], 1))):
                 if e.what == "party":
-                    pts = _stretch(pts, end, SLIT)
+                    pts = _stretch(pts, end, _reach(s, e))
         else:
             pts = pts[:-1]
         y = s.R
@@ -710,7 +735,24 @@ def _abuts(s, e):
     """Whether the neighbour behind the party wall e keeps to its own side of the line, 8 cm from this house. One
     that is much taller does not: the generator stands its wall 0.3 m out over the lower house, and the two
     fronts lie in one plane there for 26 cm (party_edges() in make_building_models.py)."""
-    return e.what == "party" and e.nb is not None and s.v.top >= e.nh - .6
+    return e.what == "party" and e.nb is not None and s.ctx.heights.get(s.v.key, s.v.top) >= e.nh - .6
+
+
+def _faces(s, key, p, n):
+    """Whether the building `key` has a wall that starts at the plan point p in the plane with the normal n, and so
+    can close the joint there itself."""
+    for k, rings in s.ctx.grid.get((int(p[0] // s.ctx.cell), int(p[1] // s.ctx.cell)), ()):
+        for a, b in ((r[i - 1], r[i]) for r in (rings if k == key else ()) for i in range(len(r))):
+            w = K.Wall(a, b) if math.dist(a, b) > .3 else None
+            if w and abs(w.n[0] * n[0] + w.n[1] * n[1]) > .97 and min(math.dist(a, p), math.dist(b, p)) < .35:
+                return True
+    return False
+
+
+def _reach(s, e):
+    """How far what this house carries along its walls (cornice, eave, courses) goes on past the end of the wall at
+    the party wall e: to the line, or short of the front of a taller neighbour that laps over this one's."""
+    return SLIT if _abuts(s, e) or e.nb is None else SLIT - WALL
 
 
 def _party_walls(s):
@@ -752,16 +794,11 @@ def _meet(s):
     their outer corners go to the mitre. Moves the corners of what is there; nothing is added."""
     courses, moves = s.rl["courses"], []                      # (where a corner of a course may be, how near, how far it moves)
     for e in s.edges[0]:
-        if _abuts(s, e):
-            for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
-                if q.what == "front" and q.L > .3:
-                    p, by = (q.w.b, SLIT) if end else (q.w.a, -SLIT)
-                    moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * by, q.w.eu[1] * by)) for d in {0.0, *(c[2] for c in courses)}]
-        elif e.what == "party" and e.nb in BUILDINGS and e.nh - s.v.top > .6:      # the taller one's wall stands before the end of this front
-            for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
-                if q.what == "front" and q.L > 1:
-                    p, by = (q.w.b, SLIT - WALL) if end else (q.w.a, WALL - SLIT)
-                    moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * by, q.w.eu[1] * by)) for d in {0.0, *(c[2] for c in courses)}]
+        by = _reach(s, e) if e.what == "party" and e.nb else 0
+        for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)) if by else ():
+            if q.what == "front" and q.L > .3 + abs(by):
+                p, go = (q.w.b, by) if end else (q.w.a, -by)
+                moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * go, q.w.eu[1] * go)) for d in {0.0, *(c[2] for c in courses)}]
     for bow in s.rl["bows"]:
         for p, q, r in zip(bow, bow[1:], bow[2:]):
             n0, n1 = K.Wall(p, q).n, K.Wall(q, r).n
@@ -787,6 +824,36 @@ def _meet(s):
                         break
 
 
+def _trim_laps(s):
+    """What the other modules carry along a front to its end (belts, a water table) is cut off, like the courses in
+    _meet(), where the wall of a taller neighbour laps over it. Moves corners; nothing is added."""
+    for e in s.edges[0]:
+        if e.what != "party" or _reach(s, e) > 0:
+            continue
+        for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
+            if q.what != "front" or q.L < 1:
+                continue
+            w, sg = q.w, 1 if end else -1
+            lim = w.L + _reach(s, e) if end else -_reach(s, e)
+            for tier, x in (("detail", s.far), ("close", s.m)):
+                for mat, p in x.prims.items():
+                    if mat in G.TEXTURED:
+                        continue
+                    v, b0 = (tuple(s.ctx.start[tier].get(mat, (0, 0))) + (0,))[:2]
+                    for n in p.polys[b0:]:
+                        at, v = range(3 * v, 3 * (v + n), 3), v + n
+                        r = [(p.pos[i] - w.a[0], -p.pos[i + 2] - w.a[1]) for i in at]
+                        if any(not -.02 < x * w.n[0] + y * w.n[1] < .7 for x, y in r):
+                            continue
+                        over = [(x * w.eu[0] + y * w.eu[1] - lim) * sg for x, y in r]
+                        if not .01 < max(over) < WALL + .1 or not (min(over) < -.15 or min(over) > .2 and max(over) - min(over) < .006):
+                            continue                                  # clear of the line, or a small thing of its own
+                        for i, d in zip(at, over):
+                            if d > 0:
+                                p.pos[i] -= w.eu[0] * d * sg
+                                p.pos[i + 2] += w.eu[1] * d * sg
+
+
 def _joints(s):
     """Two fronts stand 8 cm apart, each a little inside its party line: the masonry of this one goes on across
     the gap, stone foot and all, and a straight joint of mortar up its middle parts the two houses. Beside a
@@ -794,10 +861,10 @@ def _joints(s):
     joint is at its corner."""
     for e in s.edges[0]:
         laps = e.what == "over" and e.nb in BUILDINGS
-        if e.L < .3 or not laps and not (_abuts(s, e) and _mine(s, e)):
+        if e.L < .3 or not laps and not _abuts(s, e):
             continue
         for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
-            if q.what in ("party", "over") or q.L < .3:
+            if q.what in ("party", "over") or q.L < .3 or not laps and not _mine(s, e) and _faces(s, e.nb, q.raw.b if end else q.raw.a, q.w.n):
                 continue
             if laps:
                 a, b = (q.L - WALL + SLIT - .01, q.L) if end else (0, WALL - SLIT + .01)
@@ -810,7 +877,12 @@ def _joints(s):
             y1 = min(q.h or s.T, s.T + _level(s, e)) - (.1 if q.what == "front" else .14)
             foot = next((f.storeys[0] for f in s.faces if f.storeys and math.dist(f.w.a, q.w.a) < .03 and math.dist(f.w.b, q.w.b) < .03), None)
             y = foot.y1 if foot and foot.y1 < 2 and foot.masonry(s.far, a, b, foot.y0, foot.y1, .003) else -.2
-            q.w.rect(s.far, s.brick if q.what == "front" else s.back, a, b, y, y1, .003)
+            if laps and foot:                                         # wide enough to be seen: the wall's own paint
+                for st in next(f for f in s.faces if foot in f.storeys).storeys:
+                    if st.y1 > y + .01 and st.y0 < y1 - .01 and st.masonry(s.far, a, b, max(y, st.y0), min(y1, st.y1), .003):
+                        y = min(y1, st.y1)
+            if y1 - y > .01:
+                q.w.rect(s.far, s.brick if q.what == "front" else s.back, a, b, y, y1, .003)
             x = (q.L if end else 0) if laps else (a + b) / 2
             q.w.rect(s.m, "rows_roofline_joint", x - .006, x + .006, -.2, y1, .0055)
 
@@ -980,21 +1052,23 @@ def _front_pipe(s):
     e = s.front[0]
     piece = (s.o.get("line") or [s.main])[0]
     houses, unit = piece.get("houses", s.o["houses"]), piece["L"] / piece.get("nwin", s.o["nwin"])
-    if e.L < 1.5 or any(u0 < .45 for u0, _, _ in e.bows) or s.main["L"] < 4.0:
+    before = _next(s, e, -1)
+    lap = max(0.0, -_reach(s, before)) if before.what == "party" else 0.0        # so much of it lies under a taller neighbour's
+    if e.L < 1.5 or any(u0 < .45 + lap for u0, _, _ in e.bows) or s.main["L"] < 4.0:
         return
     door = {hs["door"]: hs for hs in houses}.get(0)
-    if door and not s.shop and unit * .5 - (min(.75, unit * .27) if door["kind"] == "arch" else min(.55, unit * .3)) - .34 < .42:
+    if door and not s.shop and unit * .5 - (min(.75, unit * .27) if door["kind"] == "arch" else min(.55, unit * .3)) - .34 < .42 + lap:
         return
-    if any(q.u0 < .3 for q in _openings(s, e.w, 0, s.eave)):
+    if any(q.u0 < .3 + lap for q in _openings(s, e.w, 0, s.eave)):
         return
-    u, r = .1, K.rng(s.b, "front pipe")
+    u, r = .1 + lap, K.rng(s.b, "front pipe")
     foot = s.ys[1] + .22 if s.shop else 0.0
     over = [(y0, y1, d) for y0, y1, d in s.rl["courses"] if y0 > foot + .1 and y1 < s.frieze - .5]
     head = r.random() < .4
     top = s.frieze - (.3 if head else .02)
     _spout(s, e.w, u, top, foot, over, head, r.choice((2.7, 3.0, 3.4)))
     K.downspout(s.far, e.w, u, top, foot, s.pipe, size=(.085, .055), shoe=False, effort=0)
-    _book(s, e.w, 0, .22, -1, 99)
+    _book(s, e.w, 0, .22 + lap, -1, 99)
 
 
 def _spout(s, w, u, top, foot, over=(), head=False, every=2.4):
@@ -1107,8 +1181,9 @@ def _band(s, e, lines):
                 door = c < -.15 and b - a > 1
                 gaps.append(((a + b) / 2 - .482, (a + b) / 2 + .482) if door else (a, b))
         for a, b in e.w.spans(gaps, least=.2):
-            a -= SLIT if a < .01 and _abuts(s, _next(s, e, -1)) else 0
-            b += SLIT if b > e.L - .01 and _abuts(s, _next(s, e, 1)) else 0
+            p, q = _next(s, e, -1), _next(s, e, 1)
+            a -= _reach(s, p) if a < .01 and p.what == "party" else 0
+            b += _reach(s, q) if b > e.L - .01 and q.what == "party" else 0
             K.sweep(s.m, K.Wall(e.w.at(a), e.w.at(b)), [(0, 0), (d, .01), (d, y1 - y0 - .02), (0, y1 - y0)], "row_trim_brown", y0)
 
 
@@ -1252,6 +1327,8 @@ def _low_door(s, w, u0, u1, near, plan, r, k):
     _, x, st, q, h, over = min(found, key=lambda t: t[:2])
     K.clear_box(s.mesh, s.ctx, w, q.grow(.2, .16, .2), proud=.3, tiers=("detail", "close"))      # its bars, its sill
     st.blank(s.far, q, .003)
+    if q.y1 > h + .4:                                                 # a tall one is bricked up over the door
+        w.rect(s.far, st.brick(), q.painted.u0 - .12, q.painted.u1 + .12, h + .06, st.y1, .016)
     K.clear_lit(s.ctx, w, q)
     s.windows = [t for t in s.windows if t[2] is not q]
     tall = over - h > .7
