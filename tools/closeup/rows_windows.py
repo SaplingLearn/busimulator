@@ -203,7 +203,7 @@ def _fan(c, w, s, r, d, e, trim=None, key=True):
             w.face(c, sash, [(q0[0] + t[1] * .012, q0[1] - t[0] * .012, .028), (q1[0] + t[1] * .012, q1[1] - t[0] * .012, .028),
                              (q1[0] - t[1] * .012, q1[1] + t[0] * .012, .028), (q0[0] - t[1] * .012, q0[1] + t[0] * .012, .028)])
     if e or s.y0 < 9:
-        K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row) + (.05 if trim != d["trim"] else 0), d=.05, key=trim if key else None, effort=e)      # brick covers the painted stone, from the side too
+        K.arch(c, w, r.u - hw - .012, r.u + hw + .012, y, "elliptic", trim, rise=rise + .012, ring=max(.14, 3.2 * row) + (.07 if trim != "trim_stone" else 0), d=.05, key=trim if key else None, effort=e)      # brick covers the painted stone, from the side too
 
 
 def _same_stone(s, d):
