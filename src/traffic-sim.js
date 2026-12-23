@@ -258,7 +258,8 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
       }
       // lanes meeting without a node (unmarked bridges, slip lanes): watch them with the corridor
       if (linked || (a.road >= 0 && a.road === b.road)) continue;
-      const xx = segX(a, b, a.cls.startsWith('motorway') !== b.cls.startsWith('motorway') ? 4.0 : 3.0);
+      // (9 m: the tail of a bus that has just come off the bridge over the turnpike still hangs above its lanes)
+      const xx = segX(a, b, a.cls.startsWith('motorway') !== b.cls.startsWith('motorway') ? 9.0 : 3.0);
       if (!xx) continue;
       // crossing at an angle without a node, or the turnpike (in its trench) beside anything:
       // an unmarked grade separation; they ignore each other

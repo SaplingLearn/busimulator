@@ -230,7 +230,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     avoid: streetFurnitureAvoidList(extra.places),
   });
   // what stands on a bridge or a bank stands at its height (src/streets/decks.js)
-  if (ctx.decks) for (const it of items) it.y = ctx.decks.groundY(it.x, it.z, undefined, 0);
+  if (ctx.decks) for (const it of items) it.y = ctx.decks.standY(it.x, it.z, 0);
   const T = buildTemplates();
 
   // near / far template per item

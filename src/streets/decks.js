@@ -6,6 +6,7 @@
 //     D.groundY(x, z, y)   height of the ground a walker at height y stands on: the deck's or the
 //                          ground's (0), whichever is nearer to y. y undefined: the deck, except beside
 //                          a way that runs at ground level under it. 0 away from every deck.
+//     D.standY(x, z)       for things that are put somewhere: on the river bridge its deck, under a flyover the street
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
 //     D.arch(leg)          [s0, s1] of the bridge's arch
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
@@ -268,6 +269,14 @@ export function createDecks(g) {
     if (y === undefined) return nearLow(x, z) ? low : best;
     return Math.abs(y - low) < bd ? low : best;
   }
+  /**
+   * The height for a thing that stands at (x, z) and says nothing of its level (a sign, a hydrant, a bench): the
+   * bridges people walk on; under a flyover the street, because nothing but its own lamps stands up there.
+   */
+  function standY(x, z, low = 0) {
+    for (let k = 0; k < walk.length; k++) { if (walk[k].kind === 'flyover') continue; on(walk[k], x, z, 0, q); if (q.hit) return groundY(x, z, undefined, low); }
+    return groundY(x, z, 0, low);
+  }
   function laneY(x, z, layer, low = 0) {
     let top = NaN;
     for (let k = 0; k < walk.length; k++) {
@@ -391,5 +400,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, on, groundY, laneY, over, walls, edges, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, on, groundY, standY, laneY, over, walls, edges, joined, station, piers, isOpen, nearLow, arch };
 }

@@ -29,6 +29,7 @@ export function planRiverBridges({ data, river, surface = null, collision = null
   // the noise bank is ground too
   const { groundY } = decks;
   decks.groundY = (x, z, y, low = 0) => groundY(x, z, y, low + bankY(x, z));
+  const { standY } = decks; decks.standY = (x, z, low = 0) => standY(x, z, low + bankY(x, z));
   const walls = [...decks.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
   return { decks, K, water, walls, paint, lamps: road.lamps };

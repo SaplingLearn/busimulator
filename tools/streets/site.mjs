@@ -100,7 +100,7 @@ export async function createSite() {
   const surfaceFile = path.join(ROOT, 'src/surface.js'), has = fs.existsSync(surfaceFile), surface = has ? await import(pathToFileURL(surfaceFile)) : null;
   S.lowered = has && /from '\.\/surface(-levels)?\.js'/.test(fs.readFileSync(path.join(ROOT, 'src/ground.js'), 'utf8'));
   lazy(S, 'core', () => (surface ? surface.createSurface({ ground, net, layout, collision: S.collision }) : null));
-  const over = (f) => (decks ? (x, z) => decks.groundY(x, z, undefined, f(x, z)) : f); // on a bridge: its deck
+  const over = (f) => (decks ? (x, z) => decks.standY(x, z, f(x, z)) : f); // on a bridge: its deck
   S.y = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => DRAWN_Y);
   S.foot = over(S.lowered ? (x, z) => S.core.surfaceY(x, z) : () => STAND_Y);
   /** The uphill gradient of the paving, [per m of x, per m of z], or null where it is level. */
@@ -179,7 +179,7 @@ export async function createSite() {
     const raw = readJson('public/data/building-footprints.json');
     lazy(S, 'lamps', () => (() => {
       const { placed } = placeCityLamps(ground, raw, net, S.lowered ? S.core : null);
-      return (decks ? deckLamps(decks, placed, { data: ground }) : placed).filter((L) => L.look !== 'arch'); // (those hang on the bridge's arches)
+      return (decks ? deckLamps(decks, placed, { data: ground }) : placed).filter((L) => L.y === undefined || (L.look !== 'arch' && Math.abs(L.y - S.foot(L.x, L.z)) < 0.1)); // (not those on the arches and the flyovers: no close-up of them)
     })().map((L) => {
       const kind = L.kind === 1 ? 'path' : L.look === 'highway' || L.look === 'river' || LAMPS.street.mainClasses.includes(L.cls) ? 'main' : 'side';
       const spec = LAMP_LOOKS[L.look];
