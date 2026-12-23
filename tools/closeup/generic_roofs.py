@@ -756,9 +756,10 @@ def bare_side(mesh, b, w, ys, top, flues):
         K.dryer_vent(m, w, a + .3 + .4 * r.random(), y, r.choice(("kit_white", "kit_grey")), effort=1)
 
 
-def back_of_house(mesh, b, ctx, v, f, tag, reveal=None):
+def back_of_house(mesh, b, ctx, v, f, tag, reveal=None, pipe=None):
     """A rear wall of flats: a steel door with its lamp in place of one window, a drain at one end, meters.
-    reveal: what lines the door's opening, if not the wall's brick."""
+    reveal: what lines the door's opening, if not the wall's brick. pipe: the drain's place along the wall,
+    if not on the first pier of the ground storey."""
     m, w = mesh.close, f.w
     y_roof = v.top_edges[0]["y_roof"]
     rs = f.storeys[0].windows
@@ -771,8 +772,7 @@ def back_of_house(mesh, b, ctx, v, f, tag, reveal=None):
     pack_lamp(mesh, ctx, w, u, r.y1 + .5)
     clear = [(r.u0 - .3, r.u1 + .3)]
     piers = wide_piers(f.storeys[0], .3, .2, .3)
-    a, c = piers[0]
-    u = a + .25
+    u = piers[0][0] + .25 if pipe is None else pipe
     drain(m, w, u, y_roof, effort=1)
     clear.append((u - .3, u + .3))
     services(mesh, ctx, b, f, tag, clear)
@@ -986,10 +986,37 @@ def bay_state_97(mesh, b, ctx, vols):
     services(mesh, ctx, b, rear, "rear", [(q.u0 - .3, q.u1 + .3)], gas=False)
 
 
+def stepped_gable(mesh, ctx, w, y):
+    """The stepped gable the row type puts on this house's parapet, whose roof edge is ours to finish: joints
+    and a drip on the three copings, a stone roundel in the brick. w: the street front; y: the parapet's top.
+    The roundel is an ESTIMATE, ordinary on such gables."""
+    m, caps = mesh.close, []
+
+    def look(mat, pts):
+        u0, u1, y0, y1, o0, o1 = K.on(w, pts)
+        if mat == "trim_stone" and y0 > y + .3 and o1 - o0 < .01 < y1 - y0 and u1 - u0 > 1 and o0 > .1:
+            caps.append((u0, u1, y0, y1, o1))
+        return False
+    K.take(mesh, ctx, look, "main")
+    caps.sort(key=lambda c: c[2])
+    for u0, u1, y0, y1, o in caps:
+        n = max(2, round((u1 - u0) / .95))
+        for i in range(1, n):
+            w.rect(m, "kit_mortar", u0 + (u1 - u0) * i / n - .006, u0 + (u1 - u0) * i / n + .006, y0 + .002, y1 - .002, o + .003)
+        w.box(m, "trim_stone", u0, u1, y0 - .03, y0, o - .035, o - .005, "flrb")
+    if len(caps) > 1:
+        (u0, u1, _, low, o), (_, _, high, *_) = caps[:2]
+        K.ornament(m, w.out(o - .09), (u0 + u1) / 2, (low + high) / 2, .56, "roundel", mat="trim_stone", effort=1)      # the brick stands .09 behind its coping
+
+
 def bay_state_rear(mesh, b, ctx, vols):
-    """The row house between 70 and 74 Bay State Rd: its yard wall. The front is the row type's own."""
+    """The row house between 70 and 74 Bay State Rd: its yard wall and the gable over its front, which is
+    the row type's own."""
     v, m = vols[0], mesh.close
     faces = K.street_faces(K.painted(mesh, ctx), ctx, b)
+    front = next((e for e in v.top_edges if G.right_normal(e["a"], e["b"])[1] > .7), None)
+    if front:
+        stepped_gable(mesh, ctx, _wall(front), front["top"])
     rear = [f for f in faces if f.w.n[1] < -.7]
     if not rear:
         return
@@ -999,7 +1026,9 @@ def bay_state_rear(mesh, b, ctx, vols):
     low.windows[:] = door                                 # the door takes the place of this one; the others keep what the row type gave them
     K.clear_windows(mesh, ctx, rear)
     low.windows[:] = sorted(door + barred, key=lambda r: r.u)
-    clear = back_of_house(mesh, b, ctx, v, f, "72rear", reveal="kit_grey")          # the wall is stone below, brick above: the steel frame goes through
+    K.take(mesh, ctx, lambda mat, pts: mat == G.BUILDING_CLUTTER_PIPE and -.1 < K.on(f.w, pts)[4] and K.on(f.w, pts)[5] < .5 and K.on(f.w, pts)[1] < .7)
+    clear = back_of_house(mesh, b, ctx, v, f, "72rear", reveal="kit_grey", pipe=.25)          # the wall is stone below, brick above: the steel frame goes through
+    f.w.box(mesh.detail, "kit_lead", .205, .295, .5, v.top_edges[0]["y_roof"] - .4, 0, .085, "flr")         # its rain pipe from afar, in the place of the plain one
     low.windows[:] = []
     dress_windows(mesh, ctx, b, rear, efforts=(2, 2, 1), far=0, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
     K.take(mesh, ctx, lambda mat, pts: mat == "east_ac" and -.1 < K.on(f.w, pts)[0] and K.on(f.w, pts)[1] < f.w.L + .1
@@ -1044,9 +1073,13 @@ def beacon_838(mesh, b, ctx, vols):
         w.rect(mesh, base, u0, u1, -.2, .47, .02)
         for a, c in ((u0, mid), (mid, u1)):
             K.glow(ctx, w, K.Rect(a + .04, c - .04, .56, y_sign - .06), o=.026, mat="lit_soft", on=15.6, off=21.6)      # the transom bar stands in front of it
-    for u in painted:                                       # and over the entry, in the lights above its ceiling
-        if e0 + .1 < u < e1 - .1:
-            w.box(m, alum, u - bar / 2, u + bar / 2, y_bar, y_sign, 0, .08, "flr")
+    over = [e0] + [u for u in painted if e0 + .1 < u < e1 - .1] + [e1]       # and over the entry, in the lights above its ceiling
+    for u in over[1:-1]:
+        w.box(m, alum, u - bar / 2, u + bar / 2, y_bar, y_sign, 0, .08, "flr")
+    for t, d in ((m, .082), (far, .07)):
+        w.box(t, alum, e0, e1, y_bar - bar / 2, y_bar + bar / 2, 0, d, "fb")
+    for a, c in zip(over, over[1:]):
+        K.glow(ctx, w, K.Rect(a + .04, c - .04, y_bar + .05, y_sign - .06), o=.026, mat="lit_soft", on=15.6, off=21.6)
     # the entry: glazed cheeks, a door in the back wall
     deep = G.SHOPS_RECESS_D
     back = K.Wall(w.at(e0, -deep), w.at(e1, -deep))
@@ -1220,23 +1253,25 @@ def shingles():
 COURSE = .115                                         # m: `clapboard` in src/building-surface.js; its courses begin at height 0
 
 
-def shingle_gaps(m, b, f, gaps, low=.4, full=2.3, high=4.1):
+def shingle_gaps(m, b, f, gaps, low=.4, full=2.3, high=BOAT_EAVE - .55):
     """The upright gaps between the shingles of a wall, one dark sliver each: shingles are of any width from
-    a hand to two, and no gap stands over another. All of them up to the height `full`, then fewer and
-    fewer and as slivers, for a gap of 5 mm is gone from sight 5 m off. gaps: [(Wall, u0, u1)] to leave out
-    (doorways)."""
+    a hand to two, and no gap stands over another, it moves a finger on. All of them up to the height
+    `full`; above that single slivers, wider and by degrees fewer up to the frieze, because a gap of 5 mm is
+    gone from sight 5 m off. gaps: [(Wall, u0, u1)] to leave out (doorways)."""
     w, r = f.w, K.rng(b, f"shingles{f.w.a[0]:.1f},{f.w.a[1]:.1f}")
     shut = [(q.u0 - .13, q.u1 + .13, q.y0 - .1, q.y1 + .16) for s in f.storeys for q in (t.opening for t in s.windows)]
     shut += [(u0, u1, 0, 2.95) for g, u0, u1 in gaps if g is w]
     last = []
     for k in range(math.ceil(low / COURSE), int(high / COURSE)):
         y0, y1, here, u = k * COURSE + .004, (k + 1) * COURSE - .005, [], .17 + .15 * r.random()
-        share = 1.0 if y1 < full else 1 - .8 * (y1 - full) / (high - full)
+        share, near = 1 - .5 * max(0.0, y1 - full) / (high - full), y1 < full
         while u < w.L - .18:
-            if all(abs(u - t) > .025 for t in last) and r.random() < share and not any(a < u < c and z0 < y1 and y0 < z1 for a, c, z0, z1 in shut):
-                top = [(u, y1)] if y1 > full else [(u + .0023, y1), (u - .0019, y1)]
-                w.face(m, "generic_roofs_gap", [(x, y, SKIN + .004) for x, y in [(u - .0024, y0), (u + .0026, y0)] + top])
+            u = next((t + .027 for t in last if abs(u - t) < .025), u)
             here.append(u)
+            if r.random() < share and not any(a < u < c and z0 < y1 and y0 < z1 for a, c, z0, z1 in shut):
+                foot = [(u - .0024, y0), (u + .0026, y0)] if near else [(u - .004, y0), (u + .004, y0)]
+                top = [(u + .0023, y1), (u - .0019, y1)] if near else [(u, y1)]
+                w.face(m, "generic_roofs_gap", [(x, y, SKIN + .004) for x, y in foot + top])
             u += .1 + .15 * r.random()
         last = here
 
