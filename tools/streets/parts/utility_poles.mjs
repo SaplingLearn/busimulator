@@ -75,7 +75,7 @@ const tip = (p, u, y) => { const t = y / p.top; return [p.x + p.lx * t + p.nx * 
 function span(S, a, b) {
   for (let t = 0.05; t < 1; t += 0.05) if (S.buildingAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false;
   const L = Math.hypot(a.x - b.x, a.z - b.z), put = (u, ya, yb, r, k) => wires.push({ a: tip(a, u, ya), b: tip(b, u, yb), sag: L * k, r, color: WIRE });
-  for (const u of ARM) put(u, a.top - 0.335, b.top - 0.335, 0.011, 0.012 + (u + 1.1) * 0.001);
+  for (const u of ARM) put(u, a.top - 0.335, b.top - 0.335, 0.015, 0.012 + (u + 1.1) * 0.001);
   put(-0.14, a.top - 3.1, b.top - 3.1, 0.018, 0.015); put(-0.16, a.top - 4.2, b.top - 4.2, 0.03, 0.013); // the black bundles below
   return true;
 }
@@ -85,7 +85,7 @@ function drops(S) {
     for (const k of [1, -1]) if ((i + (k > 0 ? 0 : 1)) % 2 === 0) for (let d = 1; d < 21; d += 0.25) {
       const a = (S.rand(id, p.x, p.z, k) - 0.5) * 0.7, dx = p.nx * k * Math.cos(a) + p.ux * Math.sin(a), dz = p.nz * k * Math.cos(a) + p.uz * Math.sin(a), x = p.x + dx * d, z = p.z + dz * d;
       if (!S.buildingAt(x, z)) continue;
-      if (d > 4) { wires.push({ a: tip(p, 0.12 * k, p.top - 3.3), b: [x - dx * 0.2, 5.3, z - dz * 0.2], sag: d * 0.02, r: 0.011, color: WIRE, drop: true }); p.drop = true; }
+      if (d > 4) { wires.push({ a: tip(p, 0.12 * k, p.top - 3.3), b: [x - dx * 0.2, 5.3, z - dz * 0.2], sag: d * 0.02, r: 0.014, color: WIRE, drop: true }); p.drop = true; }
       break;
     }
   });

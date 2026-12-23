@@ -10,6 +10,7 @@ export const budget = 1500;
 export const materials = {
   low_walls_brick: { color: 0x94503d, kind: 'brick', vary: 0.09 },
   low_walls_stone: { color: 0x8a877f, kind: 'stone', vary: 0.12 },
+  low_walls_stone_b: { color: 0x7c7a73, kind: 'stone', vary: 0.12 },
   low_walls_concrete: { color: 0xb5b0a5, kind: 'concrete', vary: 0.07 },
   low_walls_joint: { color: 0x6d6a64, kind: 'concrete', vary: 0.05 },
 };
@@ -28,9 +29,9 @@ export function build(S, out) {
       box(o, r.kind === 'wall_brick' ? 'granite' : m, w - 0.008, 0.085, T + 0.09, { bevel: 0.012, edges: 'top', at: [0, r.top - 0.07, 0] });
       box(o, 'low_walls_joint', w, 0.05, T + 0.05, { bevel: 0.01, edges: 'top', open: '-y' });
       if (r.kind === 'wall_concrete') for (const z of [1, -1]) o.put([0, 0, 0], z > 0 ? null : [0, Math.PI, 0], () => o.quad('low_walls_joint', [w / 2 - 0.02, 0.05, T / 2 + 0.002], [w / 2, 0.05, T / 2 + 0.002], [w / 2, r.top - 0.07, T / 2 + 0.002], [w / 2 - 0.02, r.top - 0.07, T / 2 + 0.002]));
-      if (r.kind === 'wall_stone' || r.kind === 'wall_masonry') for (let k = 0; k < 5; k++) { // some blocks stand proud
+      if (r.kind === 'wall_stone' || r.kind === 'wall_masonry') for (let k = 0; k < 7; k++) { // some blocks stand proud
         const a = S.rand(id, r.x, i, k, 'x'), b = S.rand(id, r.z, i, k, 'y'), bw = 0.25 + a * 0.3, bh = 0.14 + b * 0.12, y = 0.08 + b * (r.top - 0.1 - bh - 0.1); if (y + bh > r.top - 0.08) continue;
-        for (const z of [1, -1]) box(o, k % 2 ? 'granite_dark' : m, bw, bh, 0.03, { bevel: 0, open: z > 0 ? '-z' : '+z', at: [(a - 0.5) * (w - bw), y, z * (T / 2 + 0.01)] });
+        for (const z of [1, -1]) box(o, k % 2 ? 'low_walls_stone_b' : m, bw, bh, 0.03, { bevel: 0, open: z > 0 ? '-z' : '+z', at: [(a - 0.5) * (w - bw), y, z * (T / 2 + 0.01)] });
       }
     });
   }
