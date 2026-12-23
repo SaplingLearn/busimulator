@@ -5542,7 +5542,7 @@ def landmark_chapel(mesh, b, ctx, rng, vols):
 
     # what tools/closeup/chapel_theology.py needs of it
     d = ctx.chapel = types.SimpleNamespace(F=F, uc=uc, FU0=FU0, FU1=FU1, U0=U0, U1=U1, VF=VF, VB=VB, VK=VK, apex=apex, slope=slope,
-                                           shoulder=ftop(FU1), corners=[], flanks=[])
+                                           shoulder=ftop(FU1), corners=[], flanks=[], bushes={-1: [], 1: []}, board=[])
     d.front = CLOSEUP.kit.Wall(chapel_xy(F, FU0, VF), chapel_xy(F, FU1, VF))
     d.river = CLOSEUP.kit.Wall(chapel_xy(F, U1, VK), chapel_xy(F, U0, VK))
     area = CLOSEUP.chapel_theology
@@ -5625,21 +5625,15 @@ def chapel_plaza(mesh, ctx, F, uc, VF):
                                               chapel_p(F, uu + 0.25, v1 - 0.25, 0.52), chapel_p(F, uu, v1 - 0.25, 0.52)], (0, 1, 0))
         chapel_face(mesh, "chapel_soil", [chapel_p(F, u0 + 0.25, v0 + 0.25, 0.4), chapel_p(F, u1 - 0.25, v0 + 0.25, 0.4),
                                           chapel_p(F, u1 - 0.25, v1 - 0.25, 0.4), chapel_p(F, u0 + 0.25, v1 - 0.25, 0.4)], (0, 1, 0))
-        for k in range(3):                     # shrub blobs: low-poly hexagonal bipyramids
-            c = chapel_xy(F, u0 + (u1 - u0) * (k + 0.5) / 3, (v0 + v1) / 2)
-            r = 0.72 + 0.08 * ((k + (sgn > 0)) % 2)
-            hexr = [(c[0] + r * math.cos(k2 * math.pi / 3 + k), c[1] + r * math.sin(k2 * math.pi / 3 + k)) for k2 in range(6)]
-            mesh.pyramid("chapel_shrub", hexr, 0.75, 1.45)
-            for k2 in range(6):
-                pa, pb = hexr[k2], hexr[(k2 + 1) % 6]
-                m = ((pa[0] + pb[0]) / 2 - c[0], 0.0, -((pa[1] + pb[1]) / 2 - c[1]))
-                chapel_face(mesh, "chapel_shrub", [(pa[0], 0.75, -pa[1]), (pb[0], 0.75, -pb[1]), (c[0], 0.3, -c[1])],
-                            (m[0], -0.5, m[2]))
+        for k in range(3):                     # clipped shrubs
+            c, r = chapel_xy(F, u0 + (u1 - u0) * (k + 0.5) / 3, (v0 + v1) / 2), 0.6 + 0.08 * ((k + (sgn > 0)) % 2)
+            CLOSEUP.chapel_theology.bush(mesh, c, r, 0.4, 0.95, 20.0 * k)
+            ctx.chapel.bushes[sgn].append((c, r))
         rec = [chapel_xy(F, u0 + 0.25, v0 + 0.25), chapel_xy(F, u1 - 0.25, v0 + 0.25), chapel_xy(F, u1 - 0.25, v1 - 0.25),
                chapel_xy(F, u0 + 0.25, v1 - 0.25)]
         ctx.record(oriented(rec, True), 0.0, 0.52)
     # the flagpole: stone base, plain metal pole, ball finial; no flag
-    c = ctx.frame.to_local(*CHAPEL_FLAGPOLE)
+    c = ctx.chapel.pole = ctx.frame.to_local(*CHAPEL_FLAGPOLE)
     base = [(c[0] + 0.6 * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + 0.6 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
     mesh.prism("chapel_stone", base, 0.0, 0.5, "chapel_trim")
     pole = [(c[0] + 0.09 * math.cos(k * math.pi / 3), c[1] + 0.09 * math.sin(k * math.pi / 3)) for k in range(6)]
@@ -5659,6 +5653,7 @@ def chapel_plaza(mesh, ctx, F, uc, VF):
     chapel_face(mesh, "chapel_panel", [chapel_p(F, uc - 7.07, VF - 3.09, 1.08), chapel_p(F, uc - 6.13, VF - 3.09, 1.08),
                                        chapel_p(F, uc - 6.13, VF - 3.09, 1.97), chapel_p(F, uc - 7.07, VF - 3.09, 1.97)],
                 chapel_dir(F, 0, -1))
+    ctx.chapel.board.append((CLOSEUP.kit.Wall(chapel_xy(F, uc - 7.07, VF - 3.09), chapel_xy(F, uc - 6.13, VF - 3.09)), CLOSEUP.kit.Rect(0.0, 0.94, 1.08, 1.97)))
     rec = [chapel_xy(F, uc - 6.85, VF - 3.02), chapel_xy(F, uc - 6.35, VF - 3.02), chapel_xy(F, uc - 6.35, VF - 2.98),
            chapel_xy(F, uc - 6.85, VF - 2.98)]
     ctx.record(oriented(rec, True), 0.0, 2.05)
@@ -5684,23 +5679,6 @@ def chapel_plaza(mesh, ctx, F, uc, VF):
                                                  (b0[0], hgt, -b0[1])], mid)
         mesh.pyramid("chapel_granite", hi, hgt, hgt + 0.06)
         ctx.record(oriented(sq(0.02), True), 0.0, hgt)
-
-
-def arcade_layout(L, ref):
-    """Arch openings (centre, half width, springing, rise) along an arcade's plaza face, from the
-    chapel end (s = 0). East arcade: 3 large pointed arches between solid end piers. West arcade:
-    4 arches plus a partial one cut off where it meets the chapel."""
-    if ref == "way/1007090934":
-        n, p, pe = 4, 1.2, 1.5
-        o = (L - n * p - pe) / (n + 0.45)
-        ys = 2.0
-        ops = [(0.45 * o - o / 2, o / 2, ys, 3.35 - ys)]
-        ops += [(0.45 * o + p + o / 2 + k * (o + p), o / 2, ys, 3.35 - ys) for k in range(n)]
-        return ops
-    n, p, pe = 3, 2.0, 1.8
-    o = (L - 2 * pe - (n - 1) * p) / n
-    ys = 1.7
-    return [(pe + o / 2 + k * (o + p), o / 2, ys, 3.4 - ys) for k in range(n)]
 
 
 def chapel_hood(mesh, mat, pt, out3, o, t, proud, stop=0.3, y_stop=0.18):
@@ -5729,32 +5707,24 @@ def chapel_hood(mesh, mat, pt, out3, o, t, proud, stop=0.3, y_stop=0.18):
                     tuple(sg * (b_ - a_) for a_, b_ in zip(pt(c, 0.0), pt(c + 1.0, 0.0))))
 
 
-def arcade_detail(mesh, onl, pout, pin, nrm, T, ops, solid, s0, s1, ys, top_wall):
-    """Close-up depth on one long face of an arcade (detail tier): hood moulds over the arches on
-    both faces and a base course round every pier."""
-    D = mesh.detail
-    Tm = "chapel_trim"
-    out3, in3 = (nrm[0], 0.0, -nrm[1]), (-nrm[0], 0.0, nrm[1])
-    for o in ops:
-        if o[0] - o[1] < s0 - 0.05 or o[0] + o[1] > s1 + 0.05:
-            continue   # the partial arch where the west arcade meets the chapel
-        chapel_hood(D, Tm, pout, out3, o, 0.15, 0.09)
-        chapel_hood(D, Tm, pin, in3, o, 0.15, 0.09)
+# The arcades' arches along the plaza, from the chapel: the solid stretch with a slot window, then the width of
+# an arch and of a pier, four arches each. Measured on two published photographs of the 1950s (bu.edu, the
+# chapel's history); the west one is shifted 0.2 m so that the mapped path runs well inside its third arch.
+ARCADE_BAYS = {"way/1007090934": (3.4, 3.4, 0.9), "way/1007090938": (3.95, 3.5, 1.25)}
+ARCADE_ARCH = (1.45, 1.92)      # springing, rise: they peak at 3.37 m under the 3.45 m ceiling
 
-    def ring(sa, sb, d_out, d_in):
-        p0, p1 = onl(sa), onl(sb)
-        return [(p0[0] + nrm[0] * d_out, p0[1] + nrm[1] * d_out), (p1[0] + nrm[0] * d_out, p1[1] + nrm[1] * d_out),
-                (p1[0] - nrm[0] * (T + d_in), p1[1] - nrm[1] * (T + d_in)), (p0[0] - nrm[0] * (T + d_in), p0[1] - nrm[1] * (T + d_in))]
-    for p_lo, p_hi in solid:
-        lo = p_lo - (0.08 if p_lo > s0 + 0.05 else 0.0)
-        hi = p_hi + (0.08 if p_hi < s1 - 0.05 else 0.0)
-        D.prism(Tm, ring(lo, hi, 0.08, 0.08), -0.2, 0.42, Tm)
+
+def arcade_layout(ref):
+    """Arch openings (centre, half width, springing, rise) along an arcade's plaza face, from the
+    chapel end (s = 0)."""
+    first, o, p = ARCADE_BAYS[ref]
+    return [(first + o / 2 + k * (o + p), o / 2, *ARCADE_ARCH) for k in range(4)]
 
 
 def landmark_arcade(mesh, b, ctx, rng, vols):
     """The two one-storey limestone arcades that tie Marsh Chapel to CAS (east) and the School of
-    Theology (west): square piers with simple imposts carrying pointed arches on both long faces,
-    a flat roof behind a parapet with a stepped coping, 4.1 m high. Open: from Marsh Plaza you walk
+    Theology (west): piers with buttresses carrying four pointed arches on both long faces, a flat
+    roof behind a parapet with a coping, 4.1 m high. Open: from Marsh Plaza you walk
     north through the arches to BU Beach, so only the piers and the end walls are solid."""
     v = vols[0]
     ring = oriented(v.rings[0], True)
@@ -5789,9 +5759,9 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
         sa, sb = sb, sa
     Ls = dist(sa, sb)
     ax = ((sb[0] - sa[0]) / Ls, (sb[1] - sa[1]) / Ls)
-    ops = arcade_layout(Ls, b.ref)
-    ribs = []
-    top_wall, h_top = 3.75, CHAPEL_ARCADE_TOP
+    ops = arcade_layout(b.ref)
+    top_wall, h_top = CHAPEL_ARCADE_TOP - 0.15, CHAPEL_ARCADE_TOP
+    faces = []                      # for tools/closeup/chapel_theology.py
     S, Tm = "chapel_stone", "chapel_trim"
     up = (0.0, 1.0, 0.0)
     for (_, _, a, bb, nrm) in (south, north):
@@ -5827,16 +5797,14 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
             along = tuple(q - p for p, q in zip(pout(s0, 0), pout(s1, 0)))
             chapel_face(mesh, S, [pout(s, 0.0), pin(s, 0.0), pin(s, top_wall), pout(s, top_wall)],
                         tuple(sg * c for c in along))
-        # stepped coping on the parapet
+        # the coping on the parapet
         def strip(sa_, sb_, d0, d1, h0, h1, mat):
             p0, p1 = onl(sa_), onl(sb_)
             rr = [(p0[0] + nrm[0] * d0, p0[1] + nrm[1] * d0), (p1[0] + nrm[0] * d0, p1[1] + nrm[1] * d0),
                   (p1[0] + nrm[0] * d1, p1[1] + nrm[1] * d1), (p0[0] + nrm[0] * d1, p0[1] + nrm[1] * d1)]
-            mesh.prism(mat, rr, h0, h1, mat)
-            return rr
-        strip(s0, s1, 0.12, -T - 0.12, top_wall, top_wall + 0.15, Tm)
-        strip(s0, s1, 0.0, -T, top_wall + 0.15, h_top, Tm)
-        # piers: imposts at the springing; the solid stretches are what the walk code blocks
+            mesh.prism(mat, rr, h0, h1, mat, True)
+        strip(s0, s1, 0.08, -T - 0.08, top_wall, h_top, Tm)
+        # the solid stretches are what the walk code blocks
         solid, cur = [], s0
         for o in sorted(mine):
             lo, hi = max(s0, o[0] - o[1]), min(s1, o[0] + o[1])
@@ -5845,51 +5813,31 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
             cur = max(cur, hi)
         if s1 - cur > 0.05:
             solid.append((cur, s1))
-        ys = min(o[2] for o in mine) if mine else 2.0
         for p_lo, p_hi in solid:
-            if p_hi - p_lo < 4.0:
-                strip(p_lo - 0.08, p_hi + 0.08, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
-            else:   # the end piers: the impost only where an arch springs from them
-                if p_lo > s0 + 0.05:
-                    strip(p_lo - 0.08, p_lo + 0.5, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
-                if p_hi < s1 - 0.05:
-                    strip(p_hi - 0.5, p_hi + 0.08, 0.1, -T - 0.1, ys - 0.2, ys, Tm)
             p0, p1 = onl(p_lo + W), onl(max(p_lo + W + 0.1, p_hi - W))
             rec = [(p0[0] - nrm[0] * W, p0[1] - nrm[1] * W), (p1[0] - nrm[0] * W, p1[1] - nrm[1] * W),
                    (p1[0] - nrm[0] * (T - W), p1[1] - nrm[1] * (T - W)), (p0[0] - nrm[0] * (T - W), p0[1] - nrm[1] * (T - W))]
             ctx.record(oriented(rec, True), 0.0, h_top)
-        arcade_detail(mesh, onl, pout, pin, nrm, T, mine, solid, s0, s1, ys, top_wall)
-        if nrm[1] < 0:
-            ribs = [(onl((lo_ + hi_) / 2), nrm) for lo_, hi_ in solid if lo_ > s0 + 0.05 and hi_ < s1 - 0.05]
-    # transverse ribs under the walk's ceiling, one over each free-standing pier (detail)
-    _, _, na, nb_, nn = north
-    du_n = ((nb_[0] - na[0]) / dist(na, nb_), (nb_[1] - na[1]) / dist(na, nb_))
-    A_n = (na[0] - nn[0] * T, na[1] - nn[1] * T)
-    for p, sn in ribs:
-        ps = (p[0] - sn[0] * T, p[1] - sn[1] * T)
-        dv = (-sn[0], -sn[1])
-        det = dv[0] * (-du_n[1]) - dv[1] * (-du_n[0])
-        if abs(det) < 1e-6:
-            continue
-        rx, ry = A_n[0] - ps[0], A_n[1] - ps[1]
-        lam = (rx * (-du_n[1]) - ry * (-du_n[0])) / det
-        if not 0.5 < lam < 8.0:
-            continue
-        c = (ps[0] + dv[0] * lam / 2, ps[1] + dv[1] * lam / 2)
-        mesh.detail.box(Tm, c, dv, lam / 2, 0.17, 3.18, 3.45, bottom=True)
+        w = CLOSEUP.kit.Wall(a, bb, nrm)
+        at = lambda s: (s - s_a) / k if w.a == tuple(a) else w.L - (s - s_a) / k
+        faces.append(types.SimpleNamespace(w=w, ops=[(at(o[0]), *o[1:]) for o in mine], solid=[tuple(sorted((at(lo), at(hi)))) for lo, hi in solid],
+                                           chapel_first=at(1.0) < at(2.0), plaza=nrm[1] < 0))
+    ctx.arcade = types.SimpleNamespace(faces=faces, T=T, ceiling=3.45, top=h_top, chapel=chap)
+    CLOSEUP.chapel_theology.arcade_bench(mesh, ctx.arcade)
     # the other edges: solid walls where the arcade meets the chapel and the classroom blocks
     for (L, i, a, bb, nrm) in edges:
         if i in (south[1], north[1]):
             continue
         mesh.wall(S, a, bb, 0.0, top_wall)
         mesh.prism(Tm, [a, bb, (bb[0] - nrm[0] * 0.5, bb[1] - nrm[1] * 0.5), (a[0] - nrm[0] * 0.5, a[1] - nrm[1] * 0.5)],
-                   top_wall, h_top, Tm)
+                   top_wall, h_top, Tm, True)
         if L > 0.8:
             ra, rb = ring[i], ring[(i + 1) % n]
             ctx.record(oriented([ra, rb, (rb[0] - nrm[0] * 0.2, rb[1] - nrm[1] * 0.2), (ra[0] - nrm[0] * 0.2, ra[1] - nrm[1] * 0.2)], True), 0.0, h_top)
-    # flat roof over the walk: ceiling below, lead-grey roof above
-    mesh.flat("chapel_stone", [ring], 3.45, up=False)
-    mesh.flat("chapel_roof", [ring], top_wall + 0.1, up=True)
+    # flat roof over the walk: a ceiling of glazed tile below, lead-grey roof above
+    mesh.flat("arcade_tile", [ring], 3.45, up=False)
+    mesh.flat("chapel_roof", [ring], 3.75, up=True)
+    mesh.flat("arcade_flag", [ring], 0.045, up=True)
     ctx.record(ring, 3.45, h_top)  # overhead only: never blocks walking
     return h_top
 
@@ -6419,7 +6367,48 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
 
 
 def landmark_theology(mesh, b, ctx, rng, vols):
-    return landmark_cas(mesh, b, ctx, rng, vols, plaza_side="east")
+    """School of Theology (745 Comm Ave, 1949), per the batch 2 survey: smooth Indiana limestone, pointed
+    arches at the ground only, six storeys of plain rectangular windows over them, a flat parapet, a
+    penthouse with a mast and the octagonal plaza tower at its east end. This draws the plain walls; the
+    ground windows, the doors, the courses and the tower come from tools/closeup/chapel_theology.py."""
+    top, own = 0.0, CLOSEUP.chapel_theology
+    for vi, v in enumerate(vols):
+        v.style = "gothic"
+        rings_o, flags, edges = cas_edges(v, ctx, b)
+        y_roof, y_arc = v.top - CAS_PARAPET, 4.6
+        rows = cas_rows(y_roof, y_arc, THEOLOGY_LEVELS)[1:]
+        vb, vt = band_v(B_CAS_1)
+        bays = []
+        for e in edges:
+            a, bb, L, nrm = e["a"], e["b"], e["L"], e["n"]
+            if e["shared"]:
+                continue
+            # the plaza tower stands on walls 28 and 29; the arcade against wall 0 is no higher than the ground storey
+            nb = int(round(L / CAS_BAY_PITCH)) if L >= CAS_BAY_PITCH * 0.55 and not (vi == 0 and e["i"] in (28, 29)) else 0
+            bays.append((e, nb))
+            mesh.wall("cas_lime", a, bb, -0.2, y_arc)
+            if not nb:
+                mesh.wall("cas_lime", a, bb, y_arc, y_roof)
+                continue
+            for k, (y0, y1, band) in enumerate(rows):
+                mesh.wall("facade_0", a, bb, y0, y1, (0.0, float(nb), vb, vt))
+                light_windows(ctx, v, band, a, bb, y0, y1, nb, nrm, floor=k + 1)
+            F = lma_wall(a, bb, nrm)
+            for m in range(1, nb):      # flat strips between the window columns
+                lma_bar(mesh, "cas_lime", F, L * m / nb - 0.21, L * m / nb + 0.21, y_arc + 0.32, y_roof, 0.0, 0.16, bottom=False)
+        cas_roof(mesh, v, rings_o, flags, y_roof, v.top)
+        ctx.record(v.rings[0], 0.0, v.top)
+        top = max(top, v.top)
+        if vi:
+            continue
+        top = max(top, cas_upper(mesh, ctx, edges, y_roof, y_roof + 3.0, 6.0, 8.0, None, CAS_BAY_PITCH, 0.8))
+        fr = max((e for e in edges if e["front"]), key=lambda e: e["L"])
+        mesh.box("trim_metal", cas_at(fr, 0.62, -9.5), fr["eu"], 0.12, 0.12, y_roof, y_roof + 9.5)      # the antenna mast (survey)
+        tower = own.tower_main(mesh, ctx, THEOLOGY_TOWER, obb(v.rings[0])[1], rows, y_arc, y_roof, v.top, v)
+        top = max(top, y_roof + 9.5, tower.tip + 0.7)
+        ctx.theology = types.SimpleNamespace(bays=bays, ring=rings_o[0], y_arc=y_arc, y_roof=y_roof, y_top=v.top, tower=tower,
+                                             lit=_floor_plan(ctx, v, 0) or (False, 0.0, 0.0))
+    return top
 
 
 def hayden_notch(ring):

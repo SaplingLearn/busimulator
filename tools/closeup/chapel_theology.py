@@ -21,11 +21,14 @@ PLAIN = {
     "chapel_gilt": (170, 134, 74),          # the carved, gilded strips on them
     "chapel_gilt_dark": (104, 78, 44),
     "chapel_leaf_dark": (52, 86, 44),
+    "chapel_leaf_lt": (112, 146, 76),
     "arcade_tile": (28, 104, 108),          # the arcades' ceilings: glazed blue-green tile
     "arcade_tile_lt": (40, 122, 124),
     "arcade_flag": (156, 148, 132),         # their flagstones
     "arcade_flag_dk": (138, 130, 115),
+    "theology_pierced": (112, 106, 94),     # the belfry's pierced stone from afar: stone and shade
     "theology_steel_frame": (52, 86, 88),   # blue-green steel casements
+    "chapel_joint": (148, 139, 120),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 CHAPEL, WEST, EAST, THEOLOGY = "way/1007090937", "way/1007090934", "way/1007090938", "way/1007090933"
 BUILDINGS = {CHAPEL, WEST, EAST, THEOLOGY}
@@ -37,6 +40,10 @@ FAR = 0                                     # effort of what stands on the detai
 def finish(mesh, b, ctx, vols, top):
     if b.ref == CHAPEL:
         _chapel(mesh, b, ctx)
+    elif b.ref in (WEST, EAST):
+        _arcade(mesh, b, ctx)
+    elif b.ref == THEOLOGY:
+        _theology(mesh, b, ctx)
 
 
 # ---- arches and openings -------------------------------------------------------------------------
@@ -77,7 +84,52 @@ def _loft(m, w, mat, p, o0, q, o1, closed=False, sill=None):
         w.face(m, sill if sill and i == 0 else mat, [p[i] + (o0,), p[j] + (o0,), q[j] + (o1,), q[i] + (o1,)])
 
 
-def _sheet(m, ctx, w, u0, u1, y0, y1, o, hi=True, lit="lit_soft", off=22.5):
+def _hash01(a, b):
+    """hash01(a, b) of src/citylights-place.js."""
+    imul = lambda x, y: (x & 0xffffffff) * (y & 0xffffffff) & 0xffffffff
+    h = imul(a ^ 0x9e3779b9, 374761393) ^ imul(b + 0x632be5ab, 668265263) ^ imul(1, 2246822519)
+    h = imul(h ^ (h >> 13), 1274126177)
+    h = imul(h ^ (h >> 15), 2654435761)
+    return (h ^ (h >> 16)) / 4294967296
+
+
+def _chance(w, r, o):
+    """What the game draws for the lit pane r of the Wall w (src/citylights-windows.js): the number that
+    decides whether it is on, and the one for its brightness. None where a millimetre could change them."""
+    (x, _, z), y = w.P((r.u0 + r.u1) / 2, 0, o), (r.y0 + r.y1) / 2
+    q = [(2 * x, 73856093), (2 * z, 19349663), (2 * y, 83492791), (4 * (r.u1 - r.u0), 2246822519)]
+    if any(abs((v + .5) % 1 - .5) > .42 for v, _ in q):
+        return None
+    s = 0
+    for v, k in q:
+        s ^= (math.floor(v + .5) * k) & 0xffffffff
+    return _hash01(s, 91), _hash01(s, 93)
+
+
+def _lit_whole(ctx, w, r, o, on, off):
+    """Light all of the pane r, in one quad or in two. The game leaves a share of all windows dark by a hash
+    of where they stand; a church window cannot be half lit, so the quads are cut where all of them burn."""
+    best = None
+    for t in [None] + [k / 40 for k in range(9, 32)] + [-k / 40 for k in range(9, 32)]:
+        if t is None:
+            parts = [r]
+        elif t > 0:
+            m = r.y0 + (r.y1 - r.y0) * t
+            parts = [K.Rect(r.u0, r.u1, r.y0, m), K.Rect(r.u0, r.u1, m, r.y1)]
+        else:
+            m = r.u0 - (r.u1 - r.u0) * t
+            parts = [K.Rect(r.u0, m, r.y0, r.y1), K.Rect(m, r.u1, r.y0, r.y1)]
+        odds = [_chance(w, q, o) for q in parts]
+        if None in odds or any(k >= .68 for k, _ in odds) or any(min(q.u1 - q.u0, q.y1 - q.y0) < .22 for q in parts):
+            continue
+        miss = max(abs(g - .55) for _, g in odds)
+        if best is None or miss < best[0]:
+            best = (miss, parts)
+    for q in best[1] if best else [r]:
+        K.glow(ctx, w, q, o, "lit_neutral", on, off)
+
+
+def _sheet(m, ctx, w, u0, u1, y0, y1, o, hi=True, lit=True, off=22.5):
     """A sheet of leaded glass cut from the clear part of the chapel's painted light, with the light of a
     service behind it in the evening. hi: the upper of the two clear parts."""
     a, b = (25.6, 38.8) if hi else (42.0, 57.0)
@@ -86,7 +138,7 @@ def _sheet(m, ctx, w, u0, u1, y0, y1, o, hi=True, lit="lit_soft", off=22.5):
     m.face("facade_0", [w.P(u0, y0, o), w.P(u1, y0, o), w.P(u1, y1, o), w.P(u0, y1, o)],
            [(44.6 / 128, v(b)), (62.4 / 128, v(b)), (62.4 / 128, v(a)), (44.6 / 128, v(a))])
     if lit:
-        K.glow(ctx, w, K.Rect(u0 + .01, u1 - .01, y0 + .01, y1 - .01), o + .02, lit, 16.6, off)
+        _lit_whole(ctx, w, K.Rect(u0, u1, y0, y1), o + .006, 16.6, off)
 
 
 def _cusped(m, w, o, width, o0, o1, mat, n=14, deep=.34):
@@ -126,7 +178,7 @@ def _foiled(m, w, u, y, r, lobes, o0, o1, mat, n=6, turn=0.0, reach=.93):
         w.face(m, mat, [q0 + (o0,), q0 + (o1,), q1 + (o1,), q1 + (o0,)])
 
 
-def _voussoirs(m, w, o, t0, t1, n, at=.004, mat="kit_mortar", stone=S):
+def _voussoirs(m, w, o, t0, t1, n, at=.004, mat="chapel_joint", stone=S):
     """The ring of stones round an arch, from t0 to t1 outside its line, laid flush in the wall: plain
     faces over the wall's own courses, a joint between them and one along their backs."""
     p = _over(o, 9)
@@ -582,7 +634,7 @@ def _gable_band(m, d):
         # the stones of the coping over it
         for k in range(1, 9):
             s = L * k / 9
-            t.rect(m, "kit_mortar", s - .005, s + .005, .02, .27, .153)
+            t.rect(m, "chapel_joint", s - .005, s + .005, .02, .27, .153)
     K.ornament(m, w, c, d.apex - 1.35, .5, "rosette", T, d=.07, petals=4, effort=1)
     # the cross on the apex: its arms end in little flowers
     y = d.apex + 1.7
@@ -781,3 +833,705 @@ def _river(mesh, d):
 
 def _plaza(m, ctx, d):
     """The planters' and the notice board's small parts, the bushes' leaves, the flagpole's fittings."""
+    F, uc, VF = d.F, d.uc, d.VF
+    R = K.rng("plaza", "leaves")
+    for sg in (-1, 1):
+        u0, u1 = (uc + 9.0, uc + 14.0) if sg > 0 else (uc - 14.0, uc - 9.0)
+        v0, v1 = VF - 4.2, VF - 2.4
+        ring = [G.chapel_xy(F, *q) for q in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+        K.sweep(m, ring, [(.05, .43), (.075, .45), (.075, .5), (.05, .525), (-.02, .525)], T, closed=True, tops=True)
+        K.sweep(m, ring, [(.0, .0), (.05, .0), (.05, .07), (.0, .1)], T, closed=True, tops=True)
+        for i in range(4):
+            w = K.Wall(ring[i], ring[(i + 1) % 4])
+            n = max(2, round(w.L / .95))
+            for k in range(1, n):
+                w.rect(m, "chapel_joint", w.L * k / n - .004, w.L * k / n + .004, .1, .44, .003)
+        for c, r in d.bushes[sg]:
+            _leaves(m, R, c, r, .52, 1.42 * r / .75 + .1)
+    for w, r in d.board:
+        q = r.grow(.02)
+        K.frame(m, w, "chapel_frame", r.grow(.06), r.grow(-.02), .035, returns="io")
+        for k, (a, b_, c, e) in enumerate(((.06, .44, .52, .93), (.54, .93, .6, .9), (.07, .4, .08, .44), (.5, .92, .1, .5))):       # blank sheets
+            t = K.Rect(q.u0 + q.w * a, q.u0 + q.w * b_, q.y0 + q.h * c, q.y0 + q.h * e)
+            w.rect(m, ("kit_plate", "kit_cream")[k % 2], t.u0, t.u1, t.y0, t.y1, .012)
+            for x, y in ((t.u0 + .02, t.y1 - .02), (t.u1 - .02, t.y1 - .02)):
+                w.box(m, "kit_brass", x - .006, x + .006, y - .006, y + .006, .012, .02)
+        w.box(m, "chapel_frame", r.u0 - .1, r.u1 + .1, r.y1 + .07, r.y1 + .11, -.16, .1, "flrt")
+        K.glow(ctx, w, r, .02, "lit_neutral")
+    c, pole = d.pole, K.at_point(d.pole, F[1], tops=True)
+    K.lathe(m, pole, (0, .5, 0), [(.17, 0), (.17, .05), (.12, .1), (.12, .22), (.1, .26)], "chapel_pole", sides=10, back=True)
+    for y in (4.6, 9.4):
+        K.lathe(m, pole, (0, y, 0), [(.092, 0), (.104, .01), (.104, .07), (.092, .08)], "chapel_pole", sides=8, back=True, caps=False)
+    pole.box(m, "lma_metal", .09, .13, 1.32, 1.5, -.015, .015, "flrtbk")
+    pole.box(m, "lma_metal", .1, .16, 1.38, 1.41, -.05, .05, "flrtbk")
+    K.tube(m, pole, [(.125, 1.42, 0), (.115, 7.0, .01), (.12, 14.1, 0)], K.round_section(.007, 4), "kit_plate")
+    K.lathe(m, pole, (0, 14.2, 0), [(.1, 0), (.13, .04), (.13, .16), (.1, .2)], "chapel_pole", sides=8, back=True, caps=False)
+    for a in range(6):
+        g = _facing(pole, .6 * math.cos(math.pi / 8) * .97, math.pi * a / 3)
+        g.box(m, "lma_metal", -.02, .02, .5, .53, -.14, -.1, "flrtk")
+
+
+def bush(mesh, c, r, y0, h, turn):
+    """A clipped shrub: a dome of eight sides, for the main mesh."""
+    p = K.at_point(c, tops=True)
+    K.lathe(mesh, p, (0, y0, 0), [(r * .72, 0), (r, h * .38), (r * .8, h * .74), (r * .3, h)], "chapel_shrub", sides=8, turn=turn, back=True)
+
+
+def _leaves(m, R, c, r, y0, h):
+    """Leaves lying shingled over a bush, pairs of small folded blades in four greens."""
+    p = K.at_point(c, tops=True)
+    prof = [(.0, .72), (.38, 1.0), (.74, .8), (.93, .42), (1.0, .05)]
+    for k in range(330):
+        t, a = 1 - R.random() ** .75, k * 2.39996
+        i = next(i for i in range(4) if t <= prof[i + 1][0])
+        (t0, r0), (t1, r1) = prof[i], prof[i + 1]
+        rr = r * (r0 + (r1 - r0) * (t - t0) / (t1 - t0)) + .012
+        run, rise = r * (r1 - r0), h * (t1 - t0)                 # the surface there, going up
+        L = math.hypot(run, rise)
+        d, e = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        q, z = (R.random() - .5) * 2.4, .055 + .045 * R.random()
+        lift = .3 + .5 * R.random()                               # how far the tip stands off
+        up = lambda s, x, o: (d[0] * (rr + s * run / L + o * rise / L) + e[0] * x, y0 + h * t + s * rise / L - o * run / L, d[1] * (rr + s * run / L + o * rise / L) + e[1] * x)
+        cs, sn = math.cos(q), math.sin(q)
+        at = lambda s, x, o: up(s * cs - x * sn, s * sn + x * cs, o)
+        A, B, C, D = at(0, 0, .0), at(z * .9, -z * .55, .35 * lift * z), at(z * 1.9, 0, lift * z), at(z * .9, z * .55, .35 * lift * z)
+        mat = ("chapel_shrub", "chapel_leaf_lt", "chapel_leaf_dark", "kit_vine")[int(R.random() * 4)]
+        for q4 in ([A, B, C], [A, C, D]):
+            n = [(q4[1][j] - q4[0][j], q4[2][j] - q4[0][j]) for j in (0, 1, 2)]
+            nx = n[1][0] * n[2][1] - n[2][0] * n[1][1]
+            nz = n[0][0] * n[1][1] - n[1][0] * n[0][1]
+            p.face(m, mat, q4 if nx * d[0] + nz * d[1] > 0 else q4[::-1])
+
+
+# ---- the arcades ---------------------------------------------------------------------------------
+# Flat ceilings of glazed blue-green tile, plain piers, arches moulded on the outside only: a photograph of
+# the School of Theology's own page. The slot window, the buttresses with their sloped caps and the small
+# gabled blocks over the piers: two photographs of the 1950s.
+
+PIER = ((1.5, .24), (2.62, .16)), .62         # the buttress on a pier: its two stages (top, depth), its width
+ARCH_MOULD = [(-.004, -.4), (-.05, -.36), (-.05, -.31), (-.02, -.27), (-.02, -.24), (-.075, -.2), (-.085, -.15), (-.055, -.1), (-.03, -.085), (-.03, -.05), (-.05, -.03), (-.04, .004), (.0, .014)]
+
+
+def _inner(f, T):
+    """The inner side of an arcade's long wall, seen from the walk; u runs the other way."""
+    w = f.w
+    return K.Wall(w.at(w.L, -T), w.at(0, -T))
+
+
+def arcade_bench(mesh, d):
+    """A stone bench in the walk, on the blank wall next to the chapel."""
+    f = next(f for f in d.faces if f.plaza)
+    w = _inner(f, d.T)
+    u = 1.55 if not f.chapel_first else w.L - 1.55
+    d.bench = (w, u)
+    t = K.Wall(w.a, w.b, tops=True)
+    t.box(mesh, T, u - .9, u + .9, .36, .46, 0, .45, "flrtb")
+    for x in (-.62, .62):
+        t.box(mesh, S, u + x - .12, u + x + .12, 0, .36, .04, .38, "flr")
+
+
+def _arcade(mesh, b, ctx):
+    d, m, far = ctx.arcade, mesh.close, mesh.detail
+    for f in d.faces:
+        _arcade_face(mesh, ctx, m, far, d, f, b)
+    _ceiling(m, ctx, d, b)
+
+
+def _arcade_face(mesh, ctx, m, far, d, f, b):
+    w, inn, T_ = f.w, _inner(f, d.T), d.T
+    piers = sorted(f.solid)
+    for o in f.ops:
+        K.trim(far, w, _legs(o, .42, 4), [(-.004, -.4), (-.045, -.2), (0, .012)], T, ends=False)
+        K.trim(m, w, _legs(o, .5, 11), ARCH_MOULD, T, ends=False)
+        _voussoirs(m, w, o, .012, .34, 13)
+        q = (w.L - o[0], *o[1:])
+        _voussoirs(m, inn, q, .0, .32, 13)
+        for sg in (-1, 1):                                         # the mouldings' foot
+            a, e = sorted((o[0] + sg * o[1], o[0] + sg * (o[1] - .1)))
+            w.box(m, T, a, e, 0, .5, -.42, .02, "flrt")
+    for lo, hi in piers:
+        if lo > .05 or hi < w.L - .05:
+            for g, a, e in ((w, lo, hi), (inn, w.L - hi, w.L - lo)):
+                a, e = max(a, 0.0), min(e, w.L)
+                far.face(T, [g.P(a, -.2, .06), g.P(e, -.2, .06), g.P(e, .42, .06), g.P(a, .42, .06)])
+                far.face(T, [g.P(a, .42, .06), g.P(e, .42, .06), g.P(e, .5, 0), g.P(a, .5, 0)])
+                K.sweep(m, [g.at(a), g.at(e)], [(.06, .33), (.08, .36), (.08, .41), (.03, .5), (.0, .53)], T, tops=True)
+    # a buttress on every pier between two arches and at the outer ends of the row
+    spots = [(p[1] + q[0]) / 2 for p, q in zip(sorted((o[0] - o[1], o[0] + o[1]) for o in f.ops), sorted((o[0] - o[1], o[0] + o[1]) for o in f.ops)[1:])]
+    ends = [min(o[0] - o[1] for o in f.ops) - .5, max(o[0] + o[1] for o in f.ops) + .5]
+    stages, width = PIER
+    for u in [x for x in spots + ends if .34 < x < w.L - .34]:
+        K.buttress(far, w, u, stages, width, -.2, S, pitch=1.6, effort=0)
+        h = width / 2
+        for (t, d0), d1 in zip(stages, (stages[1][1], 0.0)):
+            y1 = t + (d0 - d1) * 1.6
+            w.bracket(m, T, [(d0 - .02, t - .07), (d0 + .035, t - .06), (d0 + .035, t - .01), (d1 + .01, y1 + .012)], u - h - .03, u + h + .03, caps=False)
+            for x, s in ((u - h - .03, 1), (u + h + .03, -1)):
+                w.face(m, T, [(x, t - .07, max(0, d1 - .02)), (x, t - .06, d0 + .035), (x, t - .01, d0 + .035), (x, y1 + .012, d1 + .01)][::s])
+        K.sweep(m, [w.at(u - h, 0), w.at(u - h, .235), w.at(u + h, .235), w.at(u + h, 0)], [(.05, -.2), (.05, .4), (.0, .5)], T, ends=False, tops=True)
+        for y in (.86, 1.2, 1.94, 2.28):                           # its courses
+            w.box(m, "chapel_joint", u - h - .002, u + h + .002, y - .004, y + .004, 0, stages[y > 1.5][1] + .002, "f")
+        _block_over(m, far, w, u, d.top)
+    line = [w.at(0), w.at(w.L)]
+    K.sweep(far, line, [(0, 3.52), (.08, 3.58), (.08, 3.64), (0, 3.68)], T, ends=False)
+    K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 3.5, T, every=1.35, ends=False)
+    for k in range(1, round(w.L / 1.35)):
+        u = w.L * k / round(w.L / 1.35)
+        w.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
+        inn.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
+    if f.plaza:
+        _slot_window(mesh, ctx, m, w, 1.75 if f.chapel_first else w.L - 1.75)
+    else:
+        u = 1.2 if f.chapel_first else w.L - 1.2
+        K.downspout(m, w, u, 3.46, .5, "lma_metal", (.09, .08), hopper=True, every=1.3)
+
+
+def _block_over(m, far, w, u, top):
+    """The little gabled block that stands on the parapet over a pier, a sunk quatrefoil on its face."""
+    y0, y1, y2, h = 3.66, top + .1, top + .42, .3
+    pts = [(u - h, y0), (u + h, y0), (u + h, y1), (u, y2), (u - h, y1)]
+    t = K.Wall(w.a, w.b, tops=True)
+    t.slab(far, T, pts, -.42, .1)
+    back = K.Wall(w.at(w.L, -.42), w.at(0, -.42), tops=True)
+    back.shape(far, T, [(w.L - x, y) for x, y in reversed(pts)], 0)
+    f = w.out(.1)
+    K.trim(m, f, [(u + h + .02, y1 - .03), (u, y2), (u - h - .02, y1 - .03)], [(-.03, 0), (-.03, .03), (.02, .04), (.045, .0)], T)
+    cy = (y0 + y1) / 2 + .03
+    _foiled(m, f, u, cy, .2, 4, 0, .035, S, 6, math.pi / 4, .96)
+    K.lathe(m, f, (u, cy, 0), [(.05, 0), (.045, .025), (0, .04)], T, axis="o", sides=8)
+    K.trim(m, f, K.circle(u, cy, .2, 16), [(0, .035), (.02, .045), (.045, 0)], T, closed=True)
+
+
+def _slot_window(mesh, ctx, m, w, u):
+    """The narrow window in the solid stretch next to the chapel: a cusped, ogee-headed light in a
+    square frame."""
+    r = K.Rect(u - .3, u + .3, .95, 2.75)
+    if K.cut(mesh, ctx, w, [r]) < 1:
+        return
+    back, q = K.recess(mesh, w, r, .32, S, "glass_dark")
+    K.trim(m, w, K.around(r), [(-.035, -.2), (-.04, -.04), (0, .012), (.09, .012), (.11, 0)], T, ends=False)
+    w.bracket(m, T, [(0, r.y0 - .15), (.05, r.y0 - .13), (.05, r.y0 - .04), (-.2, r.y0 + .05)], r.u0 - .12, r.u1 + .12)
+    g = w.out(-.2)
+    o = (u, .3, 2.3, .34)
+    g.shape(m, S, [(r.u0, 2.3), (r.u0, 2.75), (u, 2.75), (u, 2.64)] + _over(o, 5)[6:], .05)
+    g.shape(m, S, [(r.u1, 2.75), (r.u1, 2.3)] + _over(o, 5)[1:6] + [(u, 2.75)], .05)
+    _cusped(m, g, o, .02, -.03, .07, T, 14, .4)
+    for y in (1.35, 1.75, 2.15):
+        back.box(m, "lma_metal", r.u0, r.u1, y - .01, y + .01, 0, .03, "ftb")
+    for x in (u - .1, u + .1):
+        back.box(m, "lma_metal", x - .006, x + .006, r.y0, 2.6, 0, .014, "flr")
+
+
+def _ceiling(m, ctx, d, b):
+    """The glazed tiles of the ceiling in running bond, flagstones with a border, a lantern in every bay
+    and the notice case."""
+    f = next(f for f in d.faces if f.plaza)
+    g = next(x for x in d.faces if not x.plaza)
+    w = f.w
+    P0, P1 = (g.w.at(0, -d.T), g.w.at(g.w.L, -d.T))
+    away = lambda p: -((p[0] - w.a[0]) * w.n[0] + (p[1] - w.a[1]) * w.n[1])
+    deep = min(away(P0), away(P1))                                 # to the inner side of the other wall
+    R = K.rng(b, "tiles")
+    y, a, e = d.ceiling - .002, .02, w.L - .02
+    rows = int((deep - d.T) / .125)
+    under = lambda mat, u0, u1, o0, o1, yy: w.face(m, mat, [(u0, yy, -o0), (u0, yy, -o1), (u1, yy, -o1), (u1, yy, -o0)])
+    for k in range(rows + 1):
+        o = d.T + .125 * k
+        under("arcade_flag", a, e, o - .004, o + .004, y)
+        if k == rows:
+            break
+        n = int((e - a) / .3)
+        for i in range(n):
+            x = a + .3 * (i + .5 * (k % 2))
+            under("arcade_flag", x - .004, x + .004, o + .004, o + .121, y)
+            if R.random() < .16:
+                under("arcade_tile_lt", x + .004, min(e, x + .296), o + .004, o + .121, y)
+    # the floor: a border course, then flags of 0.9 by 0.6
+    t = K.Wall(w.a, w.b, tops=True)
+    top = lambda mat, u0, u1, o0, o1, yy: t.face(m, mat, [(u0, yy, -o1), (u0, yy, -o0), (u1, yy, -o0), (u1, yy, -o1)])
+    yy = .048                                                      # over the main mesh's paving
+    top("kit_soot", a, e, d.T, deep, yy)
+    for o0, o1 in ((d.T, d.T + .4), (deep - .4, deep)):
+        n = round((e - a) / 1.2)
+        for i in range(n):
+            x0, x1 = a + (e - a) * i / n, a + (e - a) * (i + 1) / n
+            top("arcade_flag_dk", x0 + .004, x1 - .004, o0 + .004, o1 - .004, yy + .004)
+    n = max(1, round((deep - d.T - .8) / .6))
+    h = (deep - d.T - .8) / n
+    for k in range(n):
+        x, o = a - .45 * (k % 2), d.T + .4 + h * k
+        while x < e - .01:
+            x1 = min(e, x + .9)
+            if x1 - max(a, x) > .05:
+                top(("arcade_flag", "arcade_flag", "arcade_flag_dk")[int(R.random() * 3)], max(a, x) + .004, x1 - .004, o + .004, o + h - .004, yy + .004)
+            x = x1
+    for q in f.ops:                                                # a lantern in the middle of every bay
+        c = w.at(q[0], -(d.T + deep) / 2)
+        _hanging(m, ctx, c, w.eu, d.ceiling, 2.62)
+    inn, u = d.bench
+    K.sweep(m, [inn.at(u - .9, .0), inn.at(u - .9, .45), inn.at(u + .9, .45), inn.at(u + .9, .0)], [(0, .34), (.02, .37), (.02, .44), (0, .465)], T, ends=False, tops=True)
+    if b.ref == WEST:
+        K.display_case(m, inn, K.Rect(u - .55, u + .55, 1.15, 2.05), "chapel_oak_wood", d=.09, sheets=(3, 2))
+
+
+def _hanging(m, ctx, c, eu, top, y):
+    """An iron lantern hanging from a ceiling at `top`, its foot at y; it burns at night."""
+    p = K.at_point(c, eu, tops=True)
+    h, r = .42, .13
+    K.lathe(m, p, (0, y + .05, 0), [(r * .7, 0), (r, h * .72)], "kit_lamp", sides=6, back=True, caps=False)
+    K.lathe(m, p, (0, y - .02, 0), [(0, 0), (.03, .02), (.02, .035), (r * .74, .07), (r * .74, .085)], "kit_iron", sides=6, back=True, caps=False)
+    K.lathe(m, p, (0, y + .05 + h * .72, 0), [(r, -.01), (r * 1.14, 0), (r * 1.14, .02), (r * .5, .1), (.02, .15), (.02, .19)], "kit_iron", sides=6, back=True, caps=False)
+    for k in range(6):
+        a = math.pi * k / 3
+        x0, z0, x1, z1 = math.sin(a) * r * .72, math.cos(a) * r * .72, math.sin(a) * (r + .004), math.cos(a) * (r + .004)
+        K.tube(m, p, [(x0, y + .06, z0), (x1, y + .05 + h * .72, z1)], K.round_section(.008, 4), "kit_iron", caps=False)
+    K.tube(m, p, [(0, y + .5, 0), (0, top - .03, 0)], K.round_section(.012, 4), "kit_iron", caps=False)
+    K.lathe(m, p, (0, top - .04, 0), [(.02, 0), (.07, .02), (.07, .04)], "kit_iron", sides=8, back=True, caps=False)
+    for a in (0, math.pi):
+        K.glow(ctx, _facing(p, r * .95, a + math.pi / 2), K.Rect(-.09, .09, y + .08, y + .33), .02)
+
+
+# ---- the School of Theology ----------------------------------------------------------------------
+# Counts, storeys and the tower as in the generator. The ground windows (two narrow lights with pointed
+# heads in blue-green steel, high sills, in a moulded arch) follow photographs of the School's own page; which
+# wall those show is not said, so using them all round is an ESTIMATE. The main door follows the School's
+# picture of it: an oak pair under a carved lintel with three small niches, between splayed walls with a
+# lantern each. The lintel is blank.
+
+LIME, TRIM, STEEL = "cas_lime", "cas_trim", "theology_steel_frame"
+PLAIN_GLASS = (66, 105), (29, 63.4)         # a clear sheet of the atlas band B_QUESTROM_BASE: an office behind it
+SILL, ARCH, DEEP, SCREEN = .98, (.72, 2.5, 1.4), .42, .2       # ground windows: sill, (half width, springing, rise), depth of the glass, of the stone lights
+STREET, PLAZA, SIDE = (12, 16, 18, 20, 22, 24, 26, 27), (28, 29, 30, 31, 32, 0), (11,)      # walls by the edge of the outline
+DOOR_WALL, DOOR_U, DOOR_HALF, DOOR_TOP, DOOR_IN = 26, 3.09, 1.6, 3.95, .8       # the main door's opening, 80.0 m from the west corner
+WEST_WALL, WEST_U, WEST_ARCH = 11, 10.33, (.95, 2.5, 1.4)                       # the step-free door
+MOULD_2 = [(-.003, -.2), (-.04, -.15), (-.04, -.11), (-.005, -.07), (-.005, .035), (.03, .06), (.07, .055), (.09, .02), (.13, .0)]
+MOULD_1 = [(-.004, -.12), (-.004, .05), (.07, .05), (.12, 0)]
+MOULD_0 = [(0, .04), (.1, .04), (.12, 0)]
+DRIP = [(.13, -.005), (.13, .06), (.17, .1), (.2, .095), (.24, 0)]
+
+
+def ground_bays(i, nb):
+    """The bays of wall i that have a window at the ground: not at a door, nor under the arcade."""
+    return {DOOR_WALL: (), 0: (2, 3)}.get(i, [k for k in range(nb) if (i, k) != (WEST_WALL, 3)])
+
+
+def _pane(m, w, pts, o, turn=0):
+    """A convex sheet of plain window glass, `turn` whole bays along so that it has a room of its own."""
+    (p0, p1), (r0, r1) = PLAIN_GLASS
+    us, ys = [u for u, _ in pts], [y for _, y in pts]
+    ku, ky = (p1 - p0) / (max(us) - min(us)), (r1 - r0) / (max(ys) - min(ys))
+    m.face("facade_0", [w.P(u, y, o) for u, y in pts],
+           [(turn + (p0 + (u - min(us)) * ku) / G.TEX_W, (G.B_QUESTROM_BASE * G.BAND_H + r1 - (y - min(ys)) * ky) / (G.BAND_H * G.NBANDS)) for u, y in pts])
+
+
+class _Without:
+    """A mesh that leaves the glass of a door out, where it stands before a pane of its own."""
+
+    def __init__(self, m):
+        self.m = m
+
+    def face(self, mat, *a, **k):
+        if mat != "glass_dark":
+            self.m.face(mat, *a, **k)
+
+    def __getattr__(self, name):
+        return getattr(self.m, name)
+
+
+def _theology(mesh, b, ctx):
+    d, m, far = ctx.theology, mesh.close, mesh.detail
+    faces = K.painted(mesh, ctx)
+    _tower_low(mesh, ctx, d)
+    walls = {e["i"]: (e, K.Wall(e["a"], e["b"]), nb) for e, nb in d.bays}
+    for i, (e, w, nb) in walls.items():
+        near = i in STREET + PLAZA
+        if nb:
+            _ground(mesh, ctx, d, b, w, i, [(k + .5) * w.L / nb for k in ground_bays(i, nb)], w.L / nb, 2 if near else 1)
+            _strips(m, d, w, nb, near)
+    towers = [K.Wall(*q) for q in d.tower.faces]
+    for f in faces:
+        tower = any(math.dist(f.w.a, t.a) < .02 for t in towers)
+        i = next((i for i, (_, w, _) in walls.items() if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02), None)
+        if i is None and not tower:
+            continue
+        near = tower or i in STREET + PLAZA
+        for s in f.storeys:
+            if s.band == G.B_CAS_1:
+                k = round((s.y0 - d.y_arc) / (s.y1 - s.y0))
+                for r in s.windows:
+                    _steel(m, far, f.w, r, s, k, near)
+    _main_door(mesh, ctx, walls[DOOR_WALL][1])
+    _west_door(mesh, ctx, walls[WEST_WALL][1])
+    _courses(mesh, d, walls)
+    _tower_top(m, d)
+    _theology_services(m, far, ctx, d, walls)
+
+
+def _ground(mesh, ctx, d, b, w, i, mids, bw, e, half=None):
+    """The ground windows of one wall: a moulded arch cut into it, a stone screen of two pointed lights
+    in the arch, blue-green steel behind."""
+    m, far = mesh.close, mesh.detail
+    h0, spring, rise = ARCH
+    h = half or min(h0, .25 * bw)
+    o = lambda c: (c, h, spring + (h0 - h) * .9, rise * h / h0)
+    K.cut(mesh, ctx, w, [_ring(o(c), SILL, 5) for c in mids])
+    R = K.rng(b, f"ground{i}")
+    for k, c in enumerate(mids):
+        a = o(c)
+        ys = a[2]
+        ring = _ring(a, SILL, 5)
+        _loft(mesh, w, LIME, ring, 0, ring, -DEEP, closed=True)
+        _pane(mesh, w, ring, -DEEP, k)
+        # the screen: two lights, the plate over them, the mullion
+        t = .065
+        q = (h - t) / 2
+        L = [(c + s * (t + q), q, ys, q * 1.25) for s in (-1, 1)]
+        flat = lambda n, n1: _over(a, n)[:-1] + [p for l in L for p in reversed(_over(l, n1))][:-1]
+        s_ = w.out(-SCREEN)
+        s_.shape(far, LIME, flat(5, 3), 0)
+        s_.rect(far, LIME, c - t, c + t, SILL, ys, -.02)
+        s_.plan(m, LIME, [(c - t, -.2), (c - t, -.07), (c - t * .5, .0), (c + t * .5, .0), (c + t, -.07), (c + t, -.2)], SILL, ys + .03)
+        for l in L:
+            K.trim(m, s_, _over(l, 5 if e == 2 else 4), [(0, -.21), (0, -.05), (.045, .012), (.06, .0)] if e == 2 else [(0, -.21), (0, -.03), (.03, .006)], LIME, ends=False)
+        if e == 2 and h > .6:                                       # a sunk foil in the plate
+            y, r = ys + .7 * rise * h / h0, .2 * h / h0
+            s_.shape(m, "theology_pierced", K.circle(c, y, r - .01, 12), .003)
+            _foiled(m, s_, c, y, r, 4, .003, .03, LIME, 6, math.pi / 4, .97)
+        back = w.out(-DEEP)
+        for l in L:
+            _steel_light(m, back, l, SILL + .03, e)
+        w.bracket(m, TRIM, [(.0, SILL - .14), (.03, SILL - .14), (.1, SILL - .1), (.1, SILL - .03), (-.03, SILL + .03), (-DEEP + .02, SILL + .05)], c - h - .001, c + h + .001, caps=True)
+        path = _legs(a, SILL, 8 if e == 2 else 5)
+        K.trim(far, w, _legs(a, SILL, 4), MOULD_0, LIME, ends=False)
+        K.trim(m, w, path, MOULD_2 if e == 2 else MOULD_1, LIME, ends=False)
+        if e == 2:
+            K.trim(m, w, [(a[0] + h, ys - .12)] + _over(a, 7) + [(a[0] - h, ys - .12)], DRIP, TRIM)
+            for sg in (-1, 1):                                      # label stops
+                u = c + sg * (h + .185)
+                w.box(m, TRIM, u - .075, u + .075, ys - .28, ys - .12, 0, .1, "flrb")
+                w.face(m, TRIM, [(u - .05, ys - .25, .1), (u + .05, ys - .25, .1), (u, ys - .2, .125)])
+                w.face(m, TRIM, [(u + .05, ys - .25, .1), (u, ys - .14, .1), (u, ys - .2, .125)])
+                w.face(m, TRIM, [(u, ys - .14, .1), (u - .05, ys - .25, .1), (u, ys - .2, .125)])
+            _jambs(m, w, a, h, ys)
+        if d.lit[0] and R.random() > .12:
+            K.glow(ctx, back, K.Rect(c - h, c + h, SILL + .02, ys + a[3]), o=.006, mat="lit_neutral", on=d.lit[1] + R.random() * .3, off=d.lit[2] + R.random() * .3)
+
+
+def _steel_light(m, w, o, y0, e):
+    """A narrow pointed light in blue-green steel: the frame, one upright, bars, and a hopper that opens in
+    the middle of it."""
+    c, h, ys, _ = o
+    ring = _ring(o, y0, 5 if e == 2 else 3)
+    K.trim(m, w, ring, [(-.03, .0), (-.03, .035), (.015, .035)], STEEL, closed=True)
+    w.box(m, STEEL, c - .009, c + .009, y0, G.chapel_arch_y(o, c) - .02, 0, .026, "flr" if e == 2 else "f")
+    n = 4
+    for k in range(1, n + 1):
+        y = y0 + (ys - y0) * k / n
+        t = .018 if e == 2 and k in (1, 3) else .009
+        w.box(m, STEEL, c - h + .02, c + h - .02, y - t, y + t, 0, .032 if t > .01 else .026, "ftb" if e == 2 else "f")
+    if e == 2:
+        a, b = y0 + (ys - y0) / n, y0 + (ys - y0) * 3 / n
+        for sg in (-1, 1):
+            w.box(m, STEEL, c + sg * (h - .055) - .014, c + sg * (h - .055) + .014, a, b, 0, .04, "flr")
+        w.box(m, "lma_metal", c - .012, c + .012, a + .03, a + .13, .03, .055, "flrt")
+
+
+def _jambs(m, w, a, h, ys):
+    """The stones of the jambs, long and short, by their joints; and three over the arch."""
+    for sg in (-1, 1):
+        for k in range(4):
+            y0, y1 = SILL + (ys - .28 - SILL) * k / 4, SILL + (ys - .28 - SILL) * (k + 1) / 4
+            u0, u1 = a[0] + sg * (h + .13), a[0] + sg * (h + (.34 if k % 2 else .5))
+            w.rect(m, K.laid(LIME), min(u0, u1), max(u0, u1), y0, y1, .004)
+            w.rect(m, "chapel_joint", min(u0, u1), max(u0, u1), y1 - .004, y1 + .004, .006)
+            w.rect(m, "chapel_joint", u1 - .004, u1 + .004, y0, y1, .006)
+
+
+def _strips(m, d, w, nb, near):
+    """The flat stone strips between the window columns: chamfered, on a sloped foot."""
+    for k in range(1, nb):
+        u = w.L * k / nb
+        w.plan(m, LIME, [(u - .21, .16), (u - .15, .2), (u + .15, .2), (u + .21, .16)], d.y_arc + .5, d.y_roof - .02, top=False, bottom=False)
+        w.bracket(m, TRIM, [(.0, d.y_arc + .3), (.24, d.y_arc + .3), (.24, d.y_arc + .37), (.16, d.y_arc + .56)], u - .24, u + .24)
+        if near:
+            w.bracket(m, TRIM, [(.16, d.y_roof - .2), (.23, d.y_roof - .14), (.23, d.y_roof - .05), (0, d.y_roof)], u - .235, u + .235)
+
+
+def _steel(m, far, w, r, s, k, near):
+    """A blue-green steel casement on a painted pane of the storey k over the ground floor: a flat stone
+    surround and a sill, both also from afar; the first storeys carry a label over the head."""
+    op, row = r.opening, s.y1 - (s.y1 - s.y0) * 31 / 64
+    e = (2 if k == 0 else 1 if k < 3 else 0) if near else 1 if k == 0 else 0
+    K.trim(far, w, K.around(op), [(0, .045), (.115, .045)], LIME, ends=False)
+    s.masonry(m, op.u0 - .13, op.u1 + .13, s.y0, op.y0 - .09, .012)
+    K.sill(m, w, r, TRIM, h=.1, d=.1, ears=.13, effort=e, far=far)
+    if e or near:
+        K.trim(m, w, K.around(op), [(-.012, .004), (0, .045), (.02, .062), (.095, .062), (.115, .045), (.115, 0)] if e == 2 else [(-.01, .004), (.012, .055), (.1, .055), (.118, 0)], LIME, ends=False)
+    if near and k in (0, 1):
+        K.mould(m, w, op.u0 - .115, op.u1 + .115, op.y1 + .13, "square", legs=.34, stops="block", mat=TRIM, effort=2 if k == 0 else 1)
+    K.metal_casement(m, w, r, STEEL, leaves=2, transom=(row - r.y0) / r.h, bars=(2, 2) if k == 0 else (1, 2), effort=e)
+
+
+def _main_door(mesh, ctx, w):
+    """The main door: a square opening with splayed walls and a lantern on each, an oak pair at the back
+    under a blank lintel and three small niches."""
+    m, far, c, h, D = mesh.close, mesh.detail, DOOR_U, DOOR_HALF, DOOR_IN
+    K.cut(mesh, ctx, w, [K.Rect(c - h, c + h, -.2, DOOR_TOP)])
+    n, y0 = h - .5, .13
+    left, back, right = (K.Wall(w.at(*p), w.at(*q)) for p, q in (((c - h, 0), (c - n, -D)), ((c - n, -D), (c + n, -D)), ((c + n, -D), (c + h, 0))))
+    for t in (left, back, right):
+        t.rect(mesh, LIME, 0, t.L, 0, DOOR_TOP)
+    w.face(mesh, LIME, [(c - h, DOOR_TOP, 0), (c - n, DOOR_TOP, -D), (c + n, DOOR_TOP, -D), (c + h, DOOR_TOP, 0)])
+    w.face(mesh, "arcade_flag", [(c - h, .02, .0), (c + h, .02, .0), (c + n, y0, -D), (c - n, y0, -D)])
+    q = n
+    back.rect(mesh, "chapel_oak_wood", q - .95, q + .95, y0, 2.35, .01)
+    # the oak pair, its glazed panels and pulls
+    K.door(m, back, q, y=y0, width=.93, height=2.17, leaves=2, style="half", mat="chapel_oak_wood", frame_mat="chapel_oak_wood", glass="glass_dark",
+           bars=(2, 3), handle="pull", metal="lma_metal", kick=True, sill_mat="lma_metal", o=.045, effort=2)
+    K.glow(ctx, back, K.Rect(q - .8, q + .8, 1.2, 2.05), .03, "lit_warm", 16.4, 23.3)
+    # lintel, niches, cornice
+    y = 2.42
+    K.trim(m, back, [(q + .99, y0), (q + .99, y), (q - .99, y), (q - .99, y0)], [(0, .0), (0, .09), (.03, .11), (.06, .08), (.08, .05), (.1, 0)], LIME, ends=False)
+    back.bracket(m, LIME, [(0, y + .08), (.05, y + .1), (.05, y + .42), (.09, y + .46), (.09, y + .5), (0, y + .54)], .001, 2 * n - .001, caps=False)
+    back.rect(far, TRIM, .02, 2 * n - .02, y + .1, y + .42, .04)
+    for k in (-1, 0, 1):
+        a = (q + k * .62, .2, y + .98, .22)
+        ring = _ring(a, y + .6, 5)
+        back.shape(m, "theology_pierced", ring, .003)
+        _cusped(m, back, a, .05, .004, .05, LIME, 10, .3)
+        K.trim(m, back, _legs(a, y + .6, 6), [(-.02, .0), (-.02, .05), (.02, .07), (.05, .06), (.06, 0)], LIME, ends=False)
+        back.bracket(m, TRIM, [(0, y + .53), (.09, y + .58), (.09, y + .62), (0, y + .64)], a[0] - .25, a[0] + .25)
+        K.lathe(m, back, (a[0], y + .62, .0), [(.09, 0), (.09, .03), (.06, .05), (.07, .1), (.0, .13)], TRIM, sides=8)
+    back.bracket(m, TRIM, [(0, DOOR_TOP - .16), (.05, DOOR_TOP - .13), (.09, DOOR_TOP - .06), (.09, DOOR_TOP)], .001, 2 * n - .001, caps=False)
+    for t, u in ((left, .42), (right, right.L - .42)):
+        K.lantern(m, t, u, 2.05, "lma_metal", .5, .15, square=True)
+        K.glow(ctx, t, K.Rect(u - .07, u + .07, 1.93, 2.17), .235)
+        t.bracket(m, LIME, [(0, .0), (.05, .0), (.05, .42), (0, .5)], .001, t.L - .001, caps=False)
+        t.bracket(m, TRIM, [(0, 3.1), (.05, 3.14), (.05, 3.2), (0, 3.26)], .001, t.L - .001, caps=False)
+    # the frame on the wall: mouldings to the ground on a block, a square label over them
+    path = [(c + h, .5), (c + h, DOOR_TOP), (c - h, DOOR_TOP), (c - h, .5)]
+    K.trim(far, w, path, [(0, .06), (.2, .06), (.22, 0)], LIME, ends=False)
+    K.trim(m, w, path, [(-.004, -.12), (-.05, -.08), (-.05, -.03), (0, .01), (.0, .07), (.04, .1), (.09, .1), (.12, .06), (.16, .055), (.19, .08), (.22, .08), (.24, 0)], LIME, ends=False)
+    for sg in (-1, 1):
+        a, e = sorted((c + sg * (h - .06), c + sg * (h + .26)))
+        w.box(m, TRIM, a, e, .0, .5, -.03, .13, "flrt")
+        K.numerals(m, w, c + sg * 2.45, 2.02, "745", h=.2, mat="lma_metal", o=.012, effort=2) if sg > 0 else K.bell_push(m, w, c + sg * 2.2, 1.2, "kit_black", "reader")
+    K.mould(m, w, c - h - .27, c + h + .27, DOOR_TOP + .3, "square", legs=.6, stops="block", mat=TRIM, effort=2)
+    for k in (-1, 1):                                              # blank shields in the corners under the label
+        K.ornament(m, w, c + k * (h + .02), DOOR_TOP + .145, .16, "rosette", TRIM, d=.04)
+
+
+def _west_door(mesh, ctx, w):
+    """The step-free door on the west side: a glazed leaf and a sidelight in a ground arch, with a push plate."""
+    m, far, h = mesh.close, mesh.detail, WEST_ARCH[0]
+    a = (WEST_U, *WEST_ARCH)
+    ring = _ring(a, -.2, 6)
+    K.cut(mesh, ctx, w, [ring])
+    _loft(mesh, w, LIME, ring, 0, ring, -DEEP, closed=True, sill="arcade_flag")
+    back = w.out(-DEEP)
+    _pane(mesh, w, _ring(a, .02, 6), -DEEP, 5)
+    w.face(mesh, "arcade_flag", [(a[0] - h, .02, 0), (a[0] + h, .02, 0), (a[0] + h, .02, -DEEP), (a[0] - h, .02, -DEEP)])
+    r = K.door_bank(_Without(m), back, a[0], "1s", y=.02, width=.98, height=2.13, side=2 * h - .98 - 3 * .055, transom=.25, style="entrance", mat=STEEL, handle="pull", opener=False, effort=2)
+    back.box(far, STEEL, a[0] - h, a[0] + h, 2.15, 2.21, 0, .05, "ftb")
+    y = r.y1
+    K.trim(m, back, _over(a, 8), [(-.05, .06), (0, .06)], STEEL, ends=False)
+    for u in (a[0] - .32, a[0] + .32):
+        back.box(m, STEEL, u - .02, u + .02, y, G.chapel_arch_y(a, u) - .02, 0, .05, "flr")
+    K.trim(far, w, _legs(a, .5, 5), MOULD_0, LIME, ends=False)
+    K.trim(m, w, _legs(a, .02, 9), MOULD_2, LIME, ends=False)
+    K.trim(m, w, [(a[0] + h, a[2] - .12)] + _over(a, 8) + [(a[0] - h, a[2] - .12)], DRIP, TRIM)
+    for sg in (-1, 1):
+        w.box(m, TRIM, a[0] + sg * (h + .185) - .075, a[0] + sg * (h + .185) + .075, a[2] - .28, a[2] - .12, 0, .1, "flrb")
+    K.intercom(m, w, a[0] + h + .55, 1.35)
+    K.bell_push(m, w, a[0] + h + .55, 1.0, "lma_metal", "plate")
+    K.wall_pack(m, w, a[0], 4.15, "lma_metal")
+    K.glow(ctx, w, K.Rect(a[0] - .1, a[0] + .1, 4.1, 4.2), .2)
+    K.glow(ctx, back, K.Rect(a[0] - h, a[0] + h, .1, a[2] + a[3]), .006, "lit_neutral", 16.2, 23.4)
+
+
+def _courses(mesh, d, walls):
+    """What runs round the building: the base with its splayed top, open at the two doors, the string over
+    the ground storey, the mouldings under the coping."""
+    m, ring = mesh.close, d.ring
+    n = len(ring)
+    at = {i: k for k in range(n) for i, (e, _, _) in walls.items() if math.dist(ring[k], e["a"]) < 1e-3}
+    k0, k1 = at[DOOR_WALL], at[WEST_WALL]
+    wd, ww = walls[DOOR_WALL][1], walls[WEST_WALL][1]
+
+    def run(i, u, j, v, wi, wj):
+        out, k = [wi.at(u)], (i + 1) % n
+        while True:
+            out.append(ring[k])
+            if k == j:
+                break
+            k = (k + 1) % n
+        return out + [wj.at(v)]
+    g, h = DOOR_HALF + .24, WEST_ARCH[0] + .12
+    for path in (run(k0, DOOR_U + g, k1, WEST_U - h, wd, ww), run(k1, WEST_U + h, k0, DOOR_U - g, ww, wd)):
+        K.sweep(mesh, path, [(.14, -.2), (.14, .76), (0, .9)], TRIM, tops=True)
+        K.sweep(m, path, [(.14, .66), (.175, .69), (.175, .75), (.15, .78), (.06, .9), (.0, .94)], TRIM, tops=True)
+        K.sweep(m, path, [(.14, .0), (.19, .0), (.19, .16), (.14, .22)], TRIM, tops=True)
+    y = d.y_arc - .05
+    loop = lambda x, prof, mat, **k: K.sweep(x, ring, prof, mat, closed=True, **k)
+    loop(mesh, [(0, y), (.14, y), (.14, y + .3), (0, y + .3)], TRIM, tops=True)
+    loop(m, [(0, y - .17), (.03, y - .17), (.03, y - .12), (.07, y - .07), (.12, y - .04), (.12, y)], LIME)
+    loop(m, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM)
+    y = d.y_top - .3
+    loop(m, [(0, y - .22), (.035, y - .22), (.035, y - .16), (.08, y - .08), (.13, y - .03), (.13, y)], LIME)
+    y = d.y_roof - .02
+    loop(m, [(0, y), (.05, y), (.07, y + .05), (.05, y + .1), (0, y + .12)], LIME)
+
+
+def tower_main(mesh, ctx, spec, axis, rows, y_arc, y_roof, body_top, v):
+    """The octagonal tower on the plaza end: the storeys of the building on the three faces that stand
+    free, two stages over the roof, the belfry's tall pointed openings, a spire. Walls inside the building
+    are left out."""
+    c = ctx.frame.to_local(*spec["ll"])
+    rot = math.atan2(axis[1], axis[0])
+    octo = lambda r: [(c[0] + r / math.cos(math.pi / 8) * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + r / math.cos(math.pi / 8) * math.sin(rot + math.pi / 8 + k * math.pi / 4)) for k in range(8)]
+    t = types.SimpleNamespace(c=c, octo=octo, half=spec["width"] / 2, y1=body_top + spec["stage"], faces=[], tip=spec["tip"])
+    ring = octo(t.half)
+    for i in range(8):
+        a, b = ring[i], ring[(i + 1) % 8]
+        free = i in (0, 6, 7)
+        low = -.2 if i in (0, 1, 5, 6, 7) else y_roof
+        if free:
+            t.faces.append((a, b))
+            mesh.wall(LIME, a, b, low, y_arc)
+            vb, vt = G.band_v(G.B_CAS_1)
+            for k, (y0, y1, _) in enumerate(rows):
+                mesh.wall("facade_0", a, b, y0, y1, (0.0, 1.0, vb, vt))
+                G.light_windows(ctx, v, G.B_CAS_1, a, b, y0, y1, 1, G.right_normal(a, b), floor=k + 1)
+            low = y_roof
+        mesh.wall(LIME, a, b, low, t.y1)
+    collar = lambda r, y0, y1: mesh.prism(TRIM, octo(r), y0, y1, top_mat=TRIM, bottom=True)
+    collar(t.half + .2, body_top - .35, body_top)
+    collar(t.half + .22, t.y1, t.y1 + .3)
+    t.yb, t.rb = t.y1 + .3, t.half * .94
+    t.yt = t.yb + spec["belfry"]
+    bell = octo(t.rb)
+    t.bell = [(bell[i], bell[(i + 1) % 8]) for i in range(8)]
+    for a, b in t.bell:
+        w = K.Wall(a, b)
+        w.rect(mesh, LIME, 0, w.L, t.yb, t.yt)
+        o = (w.L / 2, .74, t.yt - 1.15, .8)
+        w.shape(mesh, "theology_pierced", _ring(o, t.yb + .45, 4), .012)
+        for u, y, hu, hy in _holes(t, w.L / 2):                    # the dark holes of the stone lattice
+            w.rect(mesh.detail, "cas_void", u - hu, u + hu, y, y + hy, .03)
+        w.shape(mesh.detail, TRIM, _ring(o, t.yb + .45, 4), .02)
+    for p in octo(t.rb + .04):                                     # a shaft on every corner
+        q = K.at_point(p, tops=True)
+        K.lathe(mesh, q, (0, t.yb, 0), [(.17, 0), (.17, t.yt - t.yb)], TRIM, sides=6, back=True, caps=False)
+    collar(t.rb + .25, t.yt, t.yt + .35)
+    t.y2 = t.yt + 1.1
+    lb = octo(t.rb * .72)
+    t.band = [(lb[i], lb[(i + 1) % 8]) for i in range(8)]
+    for a, b in t.band:
+        w = K.Wall(a, b)
+        w.rect(mesh, LIME, 0, w.L, t.yt + .35, t.y2)
+        y = (t.yt + .35 + t.y2) / 2
+        w.shape(mesh, TRIM, [(w.L / 2, y - .27), (w.L / 2 + .24, y), (w.L / 2, y + .27), (w.L / 2 - .24, y)], .04)
+    collar(t.rb * .76, t.y2, t.y2 + .2)
+    mesh.pyramid(LIME, octo(t.rb * .7), t.y2 + .2, t.tip)
+    mesh.box(TRIM, c, (math.cos(rot), math.sin(rot)), .09, .09, t.tip - .6, t.tip + .7)
+    ctx.record(G.oriented(ring, True), 0.0, t.y2)
+    return t
+
+
+def _holes(t, c):
+    """The holes in a belfry opening: (centre, foot, half width, height)."""
+    out, y, spring = [], t.yb + .7, t.yt - 1.15
+    while y + .22 < spring + .35:
+        out += [(c + s, y, .11, .22) for s in (-.38, 0.0, .38)]
+        y += .42
+    return out + [(c - .19, spring + .32, .09, .18), (c + .19, spring + .32, .09, .18), (c, spring + .56, .07, .12)]
+
+
+def _tower_low(mesh, ctx, d):
+    """The tower at the ground: a narrow window like its neighbours' on each of the three free faces, the
+    base, the string and a foot to the corners."""
+    m, t = mesh.close, d.tower
+    for k, (a, b) in enumerate(t.faces):
+        w = K.Wall(a, b)
+        _ground(mesh, ctx, d, THEOLOGY, w, f"tower{k}", [w.L / 2], w.L, 2, half=.54)
+    ring = [t.octo(t.half)[k] for k in (5, 6, 7, 0, 1, 2)]
+    K.sweep(mesh, ring, [(.14, -.2), (.14, .76), (0, .9)], TRIM, tops=True)
+    K.sweep(m, ring, [(.14, .66), (.175, .69), (.175, .75), (.15, .78), (.06, .9), (.0, .94)], TRIM, tops=True)
+    K.sweep(m, ring, [(.14, .0), (.19, .0), (.19, .16), (.14, .22)], TRIM, tops=True)
+    y = d.y_arc - .05
+    K.sweep(mesh, ring, [(0, y), (.14, y), (.14, y + .3), (0, y + .3)], TRIM, tops=True)
+    K.sweep(m, ring, [(0, y - .17), (.03, y - .17), (.03, y - .12), (.07, y - .07), (.12, y - .04), (.12, y)], LIME, ends=False)
+    K.sweep(m, ring, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM, ends=False)
+    for p in ring[1:-1]:                                          # a slim shaft on every free corner
+        q = K.at_point(p, tops=True)
+        K.lathe(mesh.detail, q, (0, .9, 0), [(.09, 0), (.09, d.y_arc - .97)], TRIM, sides=5, back=True, caps=False)
+        K.lathe(m, q, (0, .84, 0), [(.17, 0), (.17, .08), (.13, .12), (.15, .17), (.1, .24)], TRIM, sides=8, back=True, caps=False)
+        K.lathe(m, q, (0, d.y_arc - .42, 0), [(.095, 0), (.12, .02), (.095, .05), (.1, .1), (.16, .22), (.16, .3)], TRIM, sides=8, back=True, caps=False)
+        K.lathe(mesh.detail, q, (0, d.y_arc + .3, 0), [(.09, 0), (.09, d.y_top - .35 - d.y_arc - .3)], TRIM, sides=5, back=True, caps=False)
+
+
+def _tower_top(m, d):
+    """Mouldings of the tower's stages, the stone frames of the belfry's openings, ribs on the spire."""
+    t = d.tower
+    ring = lambda r, prof, mat=LIME: K.sweep(m, t.octo(r), prof, mat, closed=True)
+    ring(t.half, [(0, d.y_top - .62), (.03, d.y_top - .62), (.08, d.y_top - .5), (.17, d.y_top - .4), (.18, d.y_top - .35)])
+    ring(t.half, [(0, t.y1 - .3), (.03, t.y1 - .3), (.08, t.y1 - .15), (.19, t.y1 - .04), (.2, t.y1)])
+    ring(t.rb, [(0, t.yt - .22), (.03, t.yt - .22), (.1, t.yt - .1), (.22, t.yt - .02), (.23, t.yt)])
+    for a, b in t.bell:
+        w = K.Wall(a, b)
+        o = (w.L / 2, .74, t.yt - 1.15, .8)
+        K.trim(m, w, _legs(o, t.yb + .45, 6), [(-.05, .02), (-.05, .1), (.0, .14), (.06, .12), (.09, 0)], LIME, ends=False)
+        w.bracket(m, TRIM, [(0, t.yb + .28), (.12, t.yb + .32), (.12, t.yb + .38), (0, t.yb + .5)], o[0] - .85, o[0] + .85)
+        for u, y, hu, hy in _holes(t, w.L / 2):
+            K.trim(m, w, K.around(K.Rect(u - hu, u + hu, y, y + hy)), [(0, .03), (0, .055), (.035, .085), (.05, .021)], TRIM, ends=False)
+    for p in t.octo(t.rb + .04):
+        q = K.at_point(p, tops=True)
+        K.lathe(m, q, (0, t.yb, 0), [(.25, 0), (.25, .1), (.2, .16), (.18, .3)], TRIM, sides=8, back=True, caps=False)
+        K.lathe(m, q, (0, t.yt - .55, 0), [(.18, 0), (.21, .03), (.18, .07), (.19, .2), (.26, .4), (.26, .55)], TRIM, sides=8, back=True, caps=False)
+    for a, b in t.band:
+        w = K.Wall(a, b)
+        y = (t.yt + .35 + t.y2) / 2
+        q = [(w.L / 2, y - .27), (w.L / 2 + .24, y), (w.L / 2, y + .27), (w.L / 2 - .24, y)]
+        K.trim(m, w, q, [(-.05, .04), (-.04, .07), (.0, .07), (.02, 0)], TRIM, closed=True)
+    foot, y0 = t.octo(t.rb * .7), t.y2 + .2
+    for i, p in enumerate(foot):                                  # a roll up every edge of the spire
+        d0 = (p[0] - t.c[0], p[1] - t.c[1])
+        L = math.hypot(*d0)
+        q = K.at_point(p, tops=True)
+        top = (t.tip - .55 - y0) / (t.tip - y0)
+        to = q.at(0, 0)
+        e = [(p[0] - d0[0] * f - to[0], p[1] - d0[1] * f - to[1]) for f in (0, top)]
+        K.tube(m, q, [((e[0][0]) * q.eu[0] + e[0][1] * q.eu[1], y0, e[0][0] * q.n[0] + e[0][1] * q.n[1]),
+                      ((e[1][0]) * q.eu[0] + e[1][1] * q.eu[1], t.tip - .55, e[1][0] * q.n[0] + e[1][1] * q.n[1])], K.round_section(.05, 5), TRIM, caps=False)
+    q = K.at_point(t.c, tops=True)
+    K.lathe(m, q, (0, t.tip - .75, 0), [(.12, 0), (.2, .06), (.2, .12), (.13, .2)], TRIM, sides=8, back=True)
+    K.lathe(m, q, (0, t.tip + .35, 0), [(.0, 0), (.16, .08), (.16, .16), (.0, .3)], TRIM, sides=8, back=True, caps=False)
+
+
+def _theology_services(m, far, ctx, d, walls):
+    """Generic services of a building of this kind: rainwater pipes in the angles, taps, vents, an alarm bell
+    and a hose connection by the main door, lamps on the court side, fittings on the roof."""
+    wall = lambda i: walls[i][1]
+    for i, end in ((12, 1), (18, 0), (20, 1), (24, 0), (24, 1), (3, 0), (6, 0), (6, 1), (10, 0), (11, 0)):
+        w = wall(i)
+        u = .22 if not end else w.L - .22
+        K.downspout(m, w, u, d.y_roof - .3, .5, "lma_metal", (.11, .1), hopper=True, every=3.0, over=[(d.y_arc - .05, d.y_arc + .25, .14)], effort=1)
+    w = wall(DOOR_WALL)
+    K.alarm_bell(m, wall(24), wall(24).L - .75, 2.1, r=.11)
+    K.sprinkler_connection(m, wall(24).out(.14), wall(24).L - .75, .5)
+    K.camera(m, w, w.L - .4, 3.6)
+    for i, u in ((12, 3.3), (20, 5.9), (24, 8.75), (11, 6.0), (6, 9.3), (6, 27.9), (10, 12.05), (31, 2.98)):
+        if u < wall(i).L:
+            K.hose_bib(m, wall(i).out(.14), u, .5)
+    for i, u in ((20, 11.8), (24, 14.55), (12, 9.7), (6, 15.5), (6, 21.7), (10, 6.05), (11, 14.95)):
+        K.sleeve_grille(m, wall(i).out(.14), K.Rect(u - .3, u + .3, .28, .55), "lma_metal", fins=6)
+    for i, u in ((6, 6.2), (6, 18.6), (6, 31.0), (10, 9.05), (10, 21.1), (3, 3.33)):
+        K.wall_pack(m, wall(i), u, 4.1, "lma_metal")
+        K.glow(ctx, wall(i), K.Rect(u - .1, u + .1, 4.05, 4.15), .2)
+    w, y = wall(20), d.y_roof
+    p = lambda u, o: w.at(u, -o)
+    K.roof_hatch(far, p(-6, 12), w.eu, y, effort=0)
+    for q in ((-14, 9), (26, 11), (3, 14.0)):
+        K.vent_stack(far, p(*q), y, h=.7, r=.07, effort=0)
+    for q in ((-9, 17), (-17, 15), (41, 9), (48, 11)):
+        K.mushroom_fan(far, p(*q), y, r=.45, effort=0)
