@@ -216,12 +216,19 @@ def dress(mesh, b, ctx, vols, top, door="house", base=True, blocks=True, head=No
                 ends = (bool(hole) and u0 > .1, bool(hole) and u1 < f.w.L - .1)
                 K.sweep(far, f.w.part(u0, u1), foot, "blk_granite", ends=ends)
     roof = K.roofline(v)
+    if roof:
+        def band(mat, pts):
+            if mat == roof["trim"] and min(p[1] for p in pts) > roof["soffit"] - .21 and max(p[1] for p in pts) < roof["soffit"] + .01:
+                at = [K.on(f.w, pts) for f in faces]
+                return any(-.05 < q[0] and q[1] < f.w.L + .05 and q[4] > -.01 and .17 < q[5] < .19 for f, q in zip(faces, at))
+        K.take(mesh, ctx, band, "main")
     for line, closed in K.runs(faces):
         if base:
             K.sweep(m if door == "service" else far, line, K.string_profile(.24, .1, 1), stone, ys[1] - .12, closed=closed, ends=False)
             if len(ys) > 3:
                 K.sweep(m, line, K.string_profile(.12, .06, 1), stone, ys[-2] - .06, closed=closed, ends=False)
         if roof:
+            frieze(mesh, line, closed, roof)
             crown(m, line, closed, roof, blocks)
     # services: the best street front stays clean but for its rain pipe
     eave = (roof["soffit"] if roof else ys[-1]) - .62
@@ -257,13 +264,18 @@ def back_door(mesh, b, ctx, f):
 
 def crown(m, line, closed, roof, blocks=True, pitch=.62):
     """The mouldings of a plain box cornice (K.roofline): an ogee under it, blocks below its soffit and a
-    cyma along its top, and a face over the generic code's frieze, whose pieces stop square and leave a slit at every corner."""
-    K.sweep(m, line, [(.15, -.2), (.184, -.2), (.184, 0)], roof["trim"], roof["soffit"], closed=closed, ends=False)
+    cyma along its top."""
     K.sweep(m, line, K.ogee(.16, .15), roof["trim"], roof["soffit"] - .36, closed=closed)
     if blocks:
         K.modillions(m, line, roof["soffit"], roof["trim"], pitch=pitch, d=.17, h=.12, out=.18, effort=1)
     K.sweep(m, line, K.stack(K.step(.02), K.step(0, .05), K.cyma(.2, .13, 2), K.step(0, .06), K.step(-.15)), roof["trim"], roof["top"] - .31,
             out=roof["lip"], closed=closed, ends=False)
+
+
+def frieze(mesh, line, closed, roof):
+    """The flat band under a box cornice, mitred at the corners. The generic code's own pieces stop square there and
+    leave a slit at every angle: take them away first."""
+    K.sweep(mesh, line, [(0, -.2), (.18, -.2), (.18, 0)], roof["trim"], roof["soffit"], closed=closed)
 
 
 def parapet(m, line, roof, brick):
@@ -916,7 +928,7 @@ def lenox_dress(h, v, ctx, plan, attic, porch, door_u, siding, eave):
     for i, (u0, u1) in {15: (.6, 22.0), 17: (.2, 26.2), 7: (.4, 5.4), 10: (.4, 9.6)}.items():
         w = ws[i].part(u0, u1)
         rafters(m, ws[i], eave, .45, .25 if i in (15, 17) else .45, u0, u1, .85, (.08, .13), "gw_board")
-        K.gutter(m, w, eave - (.22 if i in (15, 17) else .42), "kit_lead", .13, out=.45, kind="half")
+        K.gutter(m, w, eave - (.22 if i in (15, 17) else .42), "kit_lead", .13, out=.44, kind="half")        # 1 cm into the fascia: no sky between them
     over = [(-.2, .6, .09), (4.48, 4.74, .13)]
     for i, items, tag in ((15, ("pipe", "meter", "louvre"), "e"), (17, ("pipe", "pipe2"), "w"), (0, ("gas", "tap", "conduit", "pack"), "s"),
                           (10, ("pipe", "tap"), "n"), (7, ("pipe",), "ew"), (4, ("louvre",), "se"), (18, ("dryer",), "sw")):
@@ -1209,7 +1221,7 @@ def cottage(mesh, v, ctx, exclude, rng):
     # eaves: rafter feet and gutters
     for i, u0, u1 in ((5, 0, ws[5].L), (3, 0, ws[3].L), (7, 0, 2.3), (0, 0, 6.14), (2, 0, 6.2)):
         rafters(m, ws[i], eave, .5, .225, u0 + .12, u1 - .05)
-        K.gutter(m, ws[i].part(u0, u1), eave - .24, "kit_bronze", .12, out=.5, kind="half")
+        K.gutter(m, ws[i].part(u0, u1), eave - .24, "kit_bronze", .12, out=.49, kind="half")
     cottage_door(h, v, ctx, door_u, stone)
     over = [(-.2, .52, .08), (3.66, 3.86, .06)]
     for i, items, tag in ((5, ("pipe", "louvre"), "w"), (6, ("meter", "gas", "tap", "camera"), "s"), (1, ("dryer", "conduit"), "e"), (0, ("pipe",), "es"), (2, ("pipe",), "en")):
@@ -1542,7 +1554,11 @@ def shops(mesh, v, ctx, exclude, rng):
     K.awning(mesh, w, .25, w.L - .55, 3.02, proj=1.05, drop=.55, valance=.2, mat="kit_canvas", scallops=0, ribs=3)
     shops_rear(h, v, ctx, brick)
     shops_piers(h, v)
+    v.blk_off = True                                       # its frieze in one piece round the curve, not by the generic code
     G.build_flat_top(mesh, v, [h.ring], eave, h.info, rng)
+    v.blk_off = False
+    for line, closed in K.runs([w for w, edge in zip(ws, v.edges[0]) if not edge[2]]):
+        frieze(mesh, line, closed, K.roofline(v))
     crown(m, K.along(ws[:22], .02, sum(w.L for w in ws[:22]) - .02), False, K.roofline(v), pitch=.7)
     if v.mech:
         G.add_mech(mesh, v, v.rings, eave, rng)
