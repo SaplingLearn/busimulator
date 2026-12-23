@@ -1,80 +1,52 @@
-// Trees and soft landscape: tree forms chosen by place, and the close-up layer around the camera
-// (trunk flare, limbs, canopy lobes, tree pits, mall kerbs and fence, bed edging, shrubs, hedges).
+// Soft landscape close up, and the plan of every tree. The trees themselves (shape, leaves, shadow,
+// far pictures) are drawn by src/trees/; their pits, stakes' ground and planters by the parts of the
+// street kit (tools/streets/parts/tree_pits.mjs and others).
 //
-//   ground.js     const plan = trees_landscape_plan(data, PALETTE)   per-tree form, size, colour, pit
-//                 trees_landscape_canopyVertex(form, x, y, z, out)    deforms the unit canopy
-//   main.js       const trees = createTreesLandscape(ctx)             -> { update(dt, ctx), stats() }
+//   ground.js     const plan = trees_landscape_plan(data)       kind, trunk, height, crown, pit
+//   main.js       const land = createTreesLandscape(ctx)        -> { update(dt, ctx), stats() }
 //
-// The far trees stay where they were: ground.js draws every tree (trunk + 20-face canopy, then
-// an 8-face one past TREE_LOD) in one batch, one draw call, the same triangles as before. What
-// changes there is the SHAPE: four forms chosen by where the tree stands (see PLACE below), made
-// by moving the same 12 canopy vertices, so the form costs nothing.
-//
-// The near layer is ONE dynamic mesh (one draw call, no shadow pass). It is rebuilt only when the
-// camera has moved a couple of metres or turned a few degrees: the pieces of every group (a tree's
-// flare, limbs and lobes; a pit; a run of kerb, fence, hedge or shrubs) whose sphere is in the
-// frustum and within its distance are written into preallocated buffers, nearest radii first
+// The near layer (mall kerbs and fence, bed edging, shrubs, hedges) is ONE dynamic mesh (one draw
+// call, no shadow pass). It is rebuilt only when the camera has moved a couple of metres or turned a
+// few degrees: the pieces of every group (a run of kerb, fence, hedge or shrubs) whose sphere is in
+// the frustum and within its distance are written into preallocated buffers, nearest radii first
 // shrunk until the triangles fit the cap. Nothing is allocated while it runs.
 //
-// Sources: refs/survey/street-life-and-night.md (tree pits in the brick band every 8-9 m "open or
-// with a metal grate"; GSU plaza "brick-edged planting beds"; low planter walls with shrubs),
-// refs/survey/sidewalks.json (east of Kenmore: open pits with low planting, canopies about 6 m
-// south and 7 m north; the Commonwealth Ave Mall "granite kerbs, low black iron fence at the edge,
-// lawn, mature shade trees"; the GSU frontage: "open pit set within the brick paving, edged by low
-// brick retaining walls and planted with shrubs", canopy about 8 m), refs/survey/b5/04-west-end.md
-// (Phase 2 west of the BU Bridge planted 70 trees in 2019: young trees; species NOT RESOLVED),
-// refs/survey/b5/03-gathering-places.md (BU Beach trees planted in the 1970s, mature; Leventhal
-// plaza red maple and honey locust; lawn species NOT RESOLVED). No species anywhere is resolved,
-// so the four forms are generic types (ESTIMATE), not species.
-// Trunks do not collide (they never have: collision.js knows buildings, props and transit walls
-// only), and nothing here is solid. Bay State Rd has no mapped trees in ground.json and the
-// survey says nothing about its planting, so none are added there.
+// Sources: refs/survey/street-life-and-night.md, refs/survey/sidewalks.json (the Commonwealth Ave
+// Mall "granite kerbs, low black iron fence at the edge, lawn, mature shade trees"),
+// docs/streets/planting.md (kinds, sizes, pits). Trunks, lawn fences and hedges stop the player
+// through src/street-solids.js; nothing else here is solid.
 
 import * as THREE from 'three';
+import { baked } from './baked.js';
+import { reservationTrees, treeAt } from './trees/place.js';
+import { hash01 } from './trees/hash.js';
+import { leafy } from './foliage.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
   // near-layer distances (m, camera to a group's sphere) at the high preset; the quality preset's
   // building-detail band (main.js QUALITY.detailFar, 220 at high) scales them, and the cap
-  tree: 75,             // flare, limbs, canopy lobes
-  pit: 55,              // tree pits, grates, edging
   land: 90,             // kerbs, fence, bed edging, hedges, shrubs
   capTris: 6500,        // triangles in the near mesh at the high preset (scaled like the radii)
   refDetailFar: 220,
   rebuildMove: 2,       // m the camera moves before the near mesh is rebuilt
   rebuildTurnCos: Math.cos(5 * Math.PI / 180),
   mallX: [1035, 1575],  // east of Kenmore: the Commonwealth Ave Mall's lawns lie between these x
-  gsuBlock: [-140, -35, -75, 0], // minX maxX minZ maxZ: GSU frontage, north side (brick-edged pits)
-  westOfBridgeX: -285,  // Phase 2 (2019) trees west of the BU Bridge: young
   // Newbury St between Kenmore and Charlesgate West (its north side: low shrubs at the wall)
   backOfBlock: { x: [1020, 1570], z: [195, 225], doors: [[1128.5, 206.8]] }, // doors: kept clear, 1.4 m round (531's service door)
 };
 
 const COL = {
-  soil: 0x5b4a3a,
-  mulch: 0x4a3b2e,
-  grate: 0x3d4043,      // cast-iron grate (ESTIMATE colour)
   brick: 0x9a4b38,      // brick edging, a little darker than the brick band
   granite: 0xb9b8b2,    // pale grey granite kerb (survey: "pale grey granite kerb")
   fence: 0x24272a,      // low black iron fence
   hedge: 0x4f7d45,
   shrub: [0x5d8f4e, 0x6b9a52, 0x527f4a, 0x77a35a],
-  groundcover: 0x6f9c56,
-  trunk: 0x9a7b62,      // ground.js PALETTE.trunk
 };
 
-/** Tree forms (index into the canopy shapes). */
-export const TL_FORM = { round: 0, vase: 1, column: 2, small: 3 };
 /** Tree pit types. */
-export const TL_PIT = { none: 0, grate: 1, open: 2, brick: 3, plain: 4 };
+export const TL_PIT = { none: 0, kerb: 1, plain: 2 };
 
-// ---- deterministic randomness: the same hash as ground.js, so untouched trees keep their sizes
-function hash01(x, z, salt = 0) {
-  let h = Math.imul(Math.round(x * 10) | 0, 374761393) ^ Math.imul(Math.round(z * 10) | 0, 668265263) ^ Math.imul(salt + 1, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = Math.imul(h ^ (h >>> 15), 2654435761);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 // ---- 2D helpers ----------------------------------------------------------------------------
 function inRing(r, x, z) {
@@ -185,149 +157,67 @@ function trees_landscape_index(data) {
   };
 }
 
-// ---- per-tree plan (ground.js and the near layer both read it) ----------------------------
+// ---- per-tree plan (src/trees/, the street kit and the near layer read it) -----------------
 
 /**
- * Form, size, colour and pit of every tree, decided by where it stands.
- *   PLACE                      form      size                                   pit
- *   Comm Ave Mall lawn (E of   vase      11-15 m tall, broad crown (ESTIMATE)   none (lawn)
- *     Kenmore, mallX)
- *   river edge and BU Beach    round,    8-14 m, mature (READ 1970s planting    none
- *     lawns (by Storrow)        1 in 5 vase  at BU Beach; sizes ESTIMATE)
- *   other lawns               round,    as before                              none
- *                              1 in 4 vase
- *   main-street sidewalks      round     E of Kenmore canopy 6-7 m (READ);       E of Kenmore open with
- *                                        GSU block 8 m (READ); W of the bridge   planting (READ); GSU block
- *                                        young, 5-6.5 m (ESTIMATE from the 2019  brick-edged with shrubs
- *                                        planting); elsewhere 8-10.5 m           (READ); else grate or open
- *   side streets               small     4.5-6 m ornamental on narrow streets,   plain open pit
- *                              / round   half of them on wider ones
- *   car parks, by driveways    column    narrow, 7-10 m (ESTIMATE)               plain open pit
- *   plazas                     small     5-6.5 m                                 grate
- *   anywhere else              round     as before                               none
+ * Every tree: x, z, kind, trunk width at 1.37 m, height, crown width (m), summer tint or 0, and its pit.
+ * `plan.trees` is the list; the typed arrays hold the same for quick reading:
+ *   girth   trunk width (m)     trunkH  height of the first limbs     radius  half the crown's width
+ *   pit     none (lawn, reservation), kerb (a street tree: the long pit that touches the kerb) or
+ *           plain (car parks, plazas); pitYaw turns it along the street
+ *   kerb    distance from the trunk to the kerb line; kerbX, kerbZ point from the trunk to it
  */
-export function trees_landscape_plan(data, palette) {
-  const T = data.trees ?? [];
-  const n = T.length >> 1;
-  const plan = {
-    n,
-    x: new Float32Array(n), z: new Float32Array(n),
-    form: new Uint8Array(n), pit: new Uint8Array(n), pitYaw: new Float32Array(n), pitHalf: new Float32Array(n),
-    height: new Float32Array(n), trunkH: new Float32Array(n), radius: new Float32Array(n),
-    girth: new Float32Array(n), sy: new Float32Array(n), yaw: new Float32Array(n),
-    color: new Float32Array(n * 3),
-  };
-  const ix = trees_landscape_index(data);
-  const L = TREES_LANDSCAPE;
-  const near = {}, motor = {}, svc = {};
-  const c = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 };
-  const isMain = (r) => MAIN.has(r.k), isMotor = (r) => MOTOR.has(r.k), isSvc = (r) => r.k === 'service';
-  for (let i = 0; i < n; i++) {
-    const x = T[i * 2], z = T[i * 2 + 1];
-    plan.x[i] = x; plan.z[i] = z;
-    const h1 = hash01(x, z, 1), h2 = hash01(x, z, 2), h3 = hash01(x, z, 3), h9 = hash01(x, z, 9);
-    // as before (ground.js)
-    let height = 5.5 + h1 * 5;
-    let trunkH = height * (0.34 + h2 * 0.1);
-    let radius = height * (0.28 + h3 * 0.1);
-    let form = TL_FORM.round, pit = TL_PIT.none, pitHalf = 0.6; // 1.2 m pits, as markings.js draws them
-    const lawn = polyHit(ix.lawn, x, z) >= 0;
-    ix.roads.nearest(x, z, 16, null, near);
+export function trees_landscape_plan(data) {
+  const T = data.trees ?? [], ix = trees_landscape_index(data), L = TREES_LANDSCAPE;
+  const near = {}, motor = {}, svc = {}, list = [], pits = [];
+  const isMain = (r) => MAIN.has(r.k), isMotor = (r) => MOTOR.has(r.k), isSvc = (r) => r.k === 'service', isWay = (r) => r.k !== 'service' && !MOTOR.has(r.k);
+  const kinds = data.records?.treeKinds ?? [];
+  const water = polySet(data.areas?.water);
+  for (let i = 0; i + 1 < T.length; i += 2) {
+    const x = T[i], z = T[i + 1], info = data.treeInfo?.[i >> 1] ?? null;
+    let where = 'side', pit = TL_PIT.none;
+    ix.roads.nearest(x, z, 16, isWay, near);
     const r = near.seg ? near.seg[5] : null;
-    if (lawn) {
+    if (polyHit(ix.lawn, x, z) >= 0) {
       ix.roads.nearest(x, z, 45, isMotor, motor);
-      const mainNear = r && MAIN.has(r.k) && near.d < 14;
-      if (x > L.mallX[0] && x < L.mallX[1] && mainNear && r.k.startsWith('primary')) {
-        form = TL_FORM.vase;
-        height = 11 + h1 * 4; trunkH = height * (0.36 + h2 * 0.08); radius = height * (0.25 + h3 * 0.06);
-      } else if (motor.d < 45) {
-        form = h9 < 0.2 ? TL_FORM.vase : TL_FORM.round;
-        height = 8 + h1 * 6; trunkH = height * (0.32 + h2 * 0.1); radius = height * (0.27 + h3 * 0.09);
-      } else if (h9 < 0.25) {
-        form = TL_FORM.vase;
-        trunkH = height * (0.4 + h2 * 0.08);
-      }
+      let wet = false; if (z < -100 && water.length) for (let a = 0; a < 6.2 && !wet; a += 0.785) wet = polyHit(water, x + Math.cos(a) * 7, z + Math.sin(a) * 7) >= 0;
+      where = x > L.mallX[0] && x < L.mallX[1] && r && near.d < 14 && r.k.startsWith('primary') ? 'mall' : wet ? 'bank' : motor.d < 45 ? 'river' : 'lawn';
     } else {
       const inPlaza = polyHit(ix.plaza, x, z) >= 0, inParking = polyHit(ix.parking, x, z) >= 0;
       ix.roads.nearest(x, z, 15, isMain, motor);
       ix.roads.nearest(x, z, 3, isSvc, svc);
-      if (motor.seg && motor.d < 15 && !MOTOR.has(motor.seg[5].k)) {
-        // a main street's sidewalk (or a plaza at its kerb line)
-        const [gx0, gx1, gz0, gz1] = L.gsuBlock;
-        if (x > L.mallX[0]) {
-          height = 9 + h1 * 2; radius = 3 + h3 * 0.5; trunkH = height * (0.36 + h2 * 0.06);
-          pit = TL_PIT.open; pitHalf = 0.75; // 1.5 m (ESTIMATE)
-        } else if (x < L.westOfBridgeX) {
-          // young trees of the 2019 planting: small crowns (ESTIMATE)
-          form = TL_FORM.small;
-          height = 5 + h1 * 1.5; radius = 1.6 + h3 * 0.5; trunkH = height * (0.4 + h2 * 0.06);
-          pit = h9 < 0.5 ? TL_PIT.grate : TL_PIT.plain;
-        } else if (x > gx0 && x < gx1 && z > gz0 && z < gz1) {
-          height = 10 + h1 * 1.5; radius = 3.6 + h3 * 0.6; trunkH = height * (0.36 + h2 * 0.04);
-          pit = TL_PIT.brick; pitHalf = 0.75;
-        } else {
-          height = 8 + h1 * 2.5; radius = height * (0.3 + h3 * 0.06); trunkH = height * (0.36 + h2 * 0.06);
-          pit = h9 < 0.5 ? TL_PIT.grate : TL_PIT.open;
-        }
-        plan.pitYaw[i] = segYaw(motor.seg);
-      } else if (inParking || svc.d < 2.5) {
-        form = TL_FORM.column;
-        height = 7 + h1 * 3; radius = 1.4 + h3 * 0.4; trunkH = height * 0.16;
-        pit = inParking ? TL_PIT.plain : TL_PIT.none;
-      } else if (inPlaza) {
-        form = TL_FORM.small;
-        height = 5 + h1 * 1.5; radius = 2 + h3 * 0.6; trunkH = height * (0.36 + h2 * 0.06);
-        pit = TL_PIT.grate;
-      } else if (r && SIDE.has(r.k) && near.d < 7) {
-        if (r.w < 7 || h9 < 0.5) { form = TL_FORM.small; height = 4.5 + h1 * 1.5; radius = 1.8 + h3 * 0.5; trunkH = height * (0.34 + h2 * 0.06); }
-        pit = TL_PIT.plain;
-      }
-      if (pit !== TL_PIT.none && !(motor.seg && motor.d < 15) && near.seg) plan.pitYaw[i] = segYaw(near.seg);
+      if (motor.seg && motor.d < 15 && !MOTOR.has(motor.seg[5].k)) where = 'avenue';
+      else if (inParking || svc.d < 2.5) where = 'lot';
+      else if (inPlaza) where = 'plaza';
+      pit = r && near.d > 0.2 && near.d < 3.4 ? TL_PIT.kerb : inParking || inPlaza || where === 'avenue' || (r && near.d < 7) ? TL_PIT.plain : TL_PIT.none;
     }
-    const squash = 0.95 + hash01(x, z, 5) * 0.35;
-    // off the lawns the crown clears a walker's head: its lowest point (about trunkH - 0.05 R)
-    // stays above 2.2 m, so nothing hangs into a sidewalk, a crossing or a doorway
-    if (!lawn && trunkH < 2.3) { height += 2.3 - trunkH; trunkH = 2.3; }
-    plan.form[i] = form; plan.pit[i] = pit; plan.pitHalf[i] = pitHalf;
-    plan.height[i] = height; plan.trunkH[i] = trunkH; plan.radius[i] = radius;
-    plan.girth[i] = 0.45 + height * 0.035;
-    plan.sy[i] = FORM_SY[form] * (form === TL_FORM.round ? squash : 1);
-    plan.yaw[i] = hash01(x, z, 4) * Math.PI * 2;
-    // colour exactly as before (ground.js)
-    const pal = palette.canopy;
-    c.setHex(pal[Math.floor(hash01(x, z, 6) * pal.length) % pal.length]);
-    c.getHSL(hsl);
-    c.setHSL(hsl.h + (hash01(x, z, 7) - 0.5) * 0.03, hsl.s, THREE.MathUtils.clamp(hsl.l + (hash01(x, z, 8) - 0.5) * 0.08, 0, 1));
-    plan.color[i * 3] = c.r; plan.color[i * 3 + 1] = c.g; plan.color[i * 3 + 2] = c.b;
+    const t = treeAt(x, z, where, info, kinds);
+    t.pit = pit; t.yaw = near.seg ? segYaw(near.seg) : 0;
+    t.kerb = near.d; t.where = where; t.away = away(near.seg, x, z);
+    list.push(t);
   }
-  plan.index = ix;
-  return plan;
+  for (const t of reservationTrees(data, (x, z) => ix.roads.nearest(x, z, 6, null, near).d)) { t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = 'track'; list.push(t); }
+  // planting places that stand empty (city records)
+  for (const { x, z } of data.records?.pits ?? []) {
+    ix.roads.nearest(x, z, 15, isWay, near);
+    if (near.seg && polyHit(ix.lawn, x, z) < 0) pits.push({ x, z, away: away(near.seg, x, z), kerb: near.d });
+  }
+  const n = list.length, F = (f) => Float32Array.from(list, f);
+  return {
+    n, trees: list, emptyPits: pits, index: ix,
+    x: F((t) => t.x), z: F((t) => t.z), pit: Uint8Array.from(list, (t) => t.pit), pitYaw: F((t) => t.yaw), pitHalf: F(() => 0.61),
+    height: F((t) => t.h), trunkH: F((t) => Math.min(t.h * 0.34, 4)), radius: F((t) => t.w / 2), girth: F((t) => t.dbh),
+    form: new Uint8Array(n),
+  };
 }
 
+/** The turn that points +z from the street toward (x, z). */
+function away(s, x, z) {
+  if (!s) return 0;
+  const ex = s[2] - s[0], ez = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * ex + (z - s[1]) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.atan2(x - s[0] - ex * t, z - s[1] - ez * t);
+}
 function segYaw(s) { return Math.atan2(s[2] - s[0], s[3] - s[1]); }
-
-// vertical scale of each form's canopy (the round one also gets the old per-tree squash)
-const FORM_SY = [1, 0.8, 1.7, 0.85];
-
-/** The unit canopy (radius 1, centred) bent into a form. Writes out.x/y/z (before radius). */
-export function trees_landscape_canopyVertex(form, x, y, z, sy, out) {
-  if (form === TL_FORM.vase) {
-    // narrow where the limbs leave the trunk, widest at the top: the elm / zelkova type
-    const s = 0.55 + 0.6 * (y + 1) / 2;
-    out.x = x * s; out.y = y * sy; out.z = z * s;
-  } else if (form === TL_FORM.column) {
-    out.x = x * 0.5; out.y = y * sy; out.z = z * 0.5;
-  } else if (form === TL_FORM.small) {
-    out.x = x * 1.05; out.y = y * sy; out.z = z * 1.05;
-  } else {
-    out.x = x; out.y = y * sy; out.z = z;
-  }
-  return out;
-}
-/** Height of the canopy centre above the ground. */
-export function trees_landscape_canopyY(plan, i) {
-  return plan.trunkH[i] + plan.radius[i] * plan.sy[i] * 0.8;
-}
 
 // ---- templates: flat triangle lists in a unit frame ----------------------------------------
 function tplFrustum(sides, r0, r1, phase = 0) {
@@ -391,11 +281,13 @@ function makeTemplates() {
  * @param ctx  needs ctx.ground (with treePlan from ground.js), ctx.collision, ctx.scene,
  *             ctx.camera, ctx.frustum; reads ctx.culling's building-detail band for the preset
  */
-export function createTreesLandscape(ctx) {
+/** seats: benches ({ x, z }) that no shrub grows through. */
+export async function createTreesLandscape(ctx, { seats = [] } = {}) {
+  const atSeat = (x, z) => seats.some((s) => Math.abs(s.x - x) < 1.8 && Math.abs(s.z - z) < 1.8);
   const t0 = performance.now();
   const L = TREES_LANDSCAPE;
   const data = ctx.ground.data;
-  const plan = ctx.ground.treePlan ?? trees_landscape_plan(data, { canopy: [0x86c98a] });
+  const plan = ctx.ground.treePlan ?? trees_landscape_plan(data);
   const ix = plan.index ?? trees_landscape_index(data);
   const tpl = makeTemplates();
   const tplTris = tpl.map((a) => a.length / 9);
@@ -404,8 +296,10 @@ export function createTreesLandscape(ctx) {
   const pTpl = [], pMat = [], pCol = [];
   // groups: x, y, z, radius (sphere), kind, first piece, piece count, triangles
   const gX = [], gY = [], gZ = [], gR = [], gKind = [], gFirst = [], gCount = [], gTris = [];
-  const KIND_TREE = 0, KIND_PIT = 1, KIND_LAND = 2;
-  const counts = { trees: 0, pits: 0, kerbM: 0, fenceM: 0, hedges: 0, rows: 0, shrubs: 0, beds: 0, at: [] };
+  const KIND_LAND = 0;
+  const solid = []; // what of it stops the player (src/street-solids.js): the lawn fences and hedges
+  const edging = []; // the mall's kerbs and fences, [height, ax, az, bx, bz, ...] (tools/test_roadnet.mjs)
+  const counts = { kerbM: 0, fenceM: 0, hedges: 0, rows: 0, shrubs: 0, beds: 0, at: [] };
 
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), tv = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
@@ -442,89 +336,7 @@ export function createTreesLandscape(ctx) {
     put(t, (ax + bx) / 2, y0, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + Math.PI / 2, len, h, w, rgb);
   }
 
-  // ---- 1. trees: flare, limbs, canopy lobes; then their pits --------------------------------
-  const trunkRGB = lin(COL.trunk), soilRGB = lin(COL.soil), grateRGB = lin(COL.grate), brickRGB = lin(COL.brick);
-  const coverRGB = lin(COL.groundcover), shrubRGB = COL.shrub.map(lin);
-  const LIMBS = [3, 4, 2, 3];          // per form
-  const LIMB_TILT = [0.68, 0.5, 0.2, 0.72];   // radians from vertical
-  const LOBES = [2, 3, 1, 1];
-  const LIMB_REACH = [0.55, 0.45, 0.25, 0.55];  // of the crown radius, horizontally
-  for (let i = 0; i < plan.n; i++) {
-    const x = plan.x[i], z = plan.z[i], form = plan.form[i];
-    const tH = plan.trunkH[i], R = plan.radius[i], sy = plan.sy[i], girth = plan.girth[i], yaw = plan.yaw[i];
-    const cy = trees_landscape_canopyY(plan, i);
-    beginGroup(KIND_TREE);
-    // trunk flare: the trunk is a 6-sided cylinder, radius 0.5 girth at the foot (ground.js)
-    put(TPL.flare, x, 0, z, yaw, girth * 0.7, 0.5, girth * 0.7, trunkRGB);
-    // limbs: from the upper trunk out and up into the canopy, under its lower faces
-    const nl = LIMBS[form], tilt = LIMB_TILT[form];
-    const y0 = tH * (form === TL_FORM.vase ? 0.62 : 0.72);
-    for (let k = 0; k < nl; k++) {
-      const az = yaw + (k / nl) * Math.PI * 2 + (hash01(x, z, 20 + k) - 0.5) * 0.9;
-      const tk = tilt * (0.8 + hash01(x, z, 30 + k) * 0.4);
-      const ty = cy - R * sy * 0.15;
-      // the end stays well inside the crown: no limb pokes out through a canopy face
-      const reachH = Math.min(Math.tan(tk) * (ty - y0), R * LIMB_REACH[form]);
-      const ex = x + Math.sin(az) * reachH, ez = z + Math.cos(az) * reachH;
-      between(TPL.limb, x, y0, z, ex, ty, ez, girth * 0.24, trunkRGB);
-    }
-    // canopy lobes: a lumpier crown up close
-    const nb = LOBES[form];
-    const base = [plan.color[i * 3], plan.color[i * 3 + 1], plan.color[i * 3 + 2]];
-    for (let k = 0; k < nb; k++) {
-      const az = yaw + 0.6 + (k / nb) * Math.PI * 2 + hash01(x, z, 40 + k) * 0.8;
-      const shade = 0.92 + hash01(x, z, 50 + k) * 0.14;
-      const rgb = [base[0] * shade, base[1] * shade, base[2] * shade];
-      let lr, ly, lo;
-      if (form === TL_FORM.vase) { lr = R * 0.5; ly = cy + R * sy * (k === 1 ? 0 : 0.3); lo = R * 0.68; }
-      else if (form === TL_FORM.column) { lr = R * 0.55; ly = cy + R * sy * 0.6; lo = 0; }
-      else if (form === TL_FORM.small) { lr = R * 0.5; ly = cy + R * sy * 0.3; lo = R * 0.6; }
-      else { lr = R * 0.52; ly = cy + R * sy * (k ? -0.1 : 0.3); lo = R * 0.72; }
-      put(TPL.ico, x + Math.sin(az) * lo, ly, z + Math.cos(az) * lo, az, lr, lr * (form === TL_FORM.column ? 1.5 : 0.85), lr, rgb);
-    }
-    const reach = R * (form === TL_FORM.vase ? 1.25 : 1.2);
-    endGroup(x, cy * 0.6, z, Math.max(reach, cy));
-    counts.trees++;
-
-    // pit, square to the street
-    const pit = plan.pit[i];
-    if (pit === TL_PIT.none) continue;
-    beginGroup(KIND_PIT);
-    const py = plan.pitYaw[i], hs = plan.pitHalf[i], ux = Math.sin(py), uz = Math.cos(py); // u along the street
-    put(TPL.quad, x, 0.088, z, py, hs * 2, 1, hs * 2, pit === TL_PIT.open || pit === TL_PIT.brick ? lin(COL.mulch) : soilRGB);
-    if (pit === TL_PIT.grate) {
-      // a cast-iron grate: a frame and bars across the pit (no pattern: plain bars)
-      const fw = 0.09;
-      // (local z runs along the street, u; local x across it)
-      for (const s of [-1, 1]) {
-        put(TPL.quad, x + ux * s * (hs - fw / 2), 0.1, z + uz * s * (hs - fw / 2), py, hs * 2, 1, fw, grateRGB);
-        put(TPL.quad, x + uz * s * (hs - fw / 2), 0.1, z - ux * s * (hs - fw / 2), py, fw, 1, hs * 2 - fw * 2, grateRGB);
-      }
-      for (let b = -2; b <= 2; b++) {
-        const o = b * hs * 0.36;
-        put(TPL.quad, x + uz * o, 0.096, z - ux * o, py, 0.05, 1, hs * 2 - fw * 2, grateRGB);
-      }
-    } else if (pit === TL_PIT.brick) {
-      // low brick retaining wall round the pit (READ, GSU frontage), shrubs inside
-      const w = 0.2, h = 0.3;
-      for (const s of [-1, 1]) {
-        put(TPL.box, x + ux * s * (hs - w / 2), 0, z + uz * s * (hs - w / 2), py, hs * 2, h, w, brickRGB);
-        put(TPL.box, x + uz * s * (hs - w / 2), 0, z - ux * s * (hs - w / 2), py, w, h, hs * 2 - w * 2, brickRGB);
-      }
-      for (const s of [-1, 1]) {
-        const o = hs * 0.48;
-        put(TPL.dome, x + ux * s * o + uz * 0.25 * s, 0.25, z + uz * s * o - ux * 0.25 * s, py + s, 0.32, 0.4, 0.3, shrubRGB[(i + (s > 0)) % 4]);
-      }
-    } else if (pit === TL_PIT.open) {
-      // low planting in the pit (READ east of Kenmore): clumps of groundcover in the corners
-      for (const [a, b] of [[1, 1], [-1, -1], [1, -1]]) {
-        const o = hs * 0.68;
-        put(TPL.dome, x + (ux * a + uz * b) * o, 0.07, z + (uz * a - ux * b) * o, py + a, 0.24, 0.16, 0.22, coverRGB);
-      }
-    }
-    endGroup(x, 0.2, z, hs * 1.5);
-    counts.pits++;
-  }
+  const brickRGB = lin(COL.brick), shrubRGB = COL.shrub.map(lin);
 
   // ---- 2. Commonwealth Ave Mall lawns: granite kerb and low black iron fence -----------------
   const granRGB = lin(COL.granite), fenceRGB = lin(COL.fence), hedgeRGB = lin(COL.hedge);
@@ -532,6 +344,24 @@ export function createTreesLandscape(ctx) {
   /** clear of every mapped path, crossing and carriageway by `pad` (m) */
   const pathClear = (x, z, pad) => ix.paths.nearest(x, z, pad + 4, null, pathTmp).d > pad;
   const roadClear = (x, z, pad) => ix.roads.nearest(x, z, pad + 8, null, roadTmp).d > pad;
+  // The mall lies among carriageways of every level (the flyover too, drawn flat across it): metres
+  // to the nearest one, less where two kerbs meet and the corner between them is rounded off
+  const mallRoads = (data.roads ?? []).filter((r) => { for (let i = 0; i < r.pts.length; i += 2) if (r.pts[i] > L.mallX[0] - 200 && r.pts[i] < L.mallX[1] + 200) return true; return false; });
+  const CORNER_R = 4.5;
+  const streetClear = (x, z, pad) => {
+    const near = [];
+    for (const r of mallRoads) {
+      const p = r.pts; let d = Infinity, nx = 0, nz = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * ex + (z - p[i + 1]) * ez) / (ex * ex + ez * ez || 1)));
+        const dx = x - p[i] - ex * t, dz = z - p[i + 1] - ez * t, q = Math.hypot(dx, dz); if (q < d) { d = q; nx = dx / (q || 1); nz = dz / (q || 1); }
+      }
+      d -= r.w / 2; if (d < pad) return false;
+      if (d < CORNER_R) near.push([d, nx, nz]);
+    }
+    for (let i = 0; i < near.length; i++) for (let j = 0; j < i; j++) if (Math.abs(near[i][1] * near[j][1] + near[i][2] * near[j][2]) < 0.6 && Math.hypot(CORNER_R - near[i][0], CORNER_R - near[j][0]) > CORNER_R - pad) return false;
+    return true;
+  };
   const treeCells = new Map(); // 4 m cells -> tree indices
   for (let i = 0; i < plan.n; i++) {
     const k = Math.floor(plan.x[i] / 4) * 100003 + Math.floor(plan.z[i] / 4);
@@ -567,8 +397,38 @@ export function createTreesLandscape(ctx) {
       }
     }
   }
+  /**
+   * The stretches of a ring's edges where keep(x, z, nx, nz) holds (n: inwards), at least `least` m
+   * long, moved `off` m inwards with their corners mitred, in pieces of at most 6 m:
+   * emit(ax, az, bx, bz, nx, nz, last) (last: nothing follows on from b).
+   */
+  function edgeRuns(ring, flip, keep, least, off, emit) {
+    const sg = (ringArea(ring) > 0 ? 1 : -1) * flip, E = [];
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const ax = ring[j], az = ring[j + 1], ex = ring[i] - ax, ez = ring[i + 1] - az, len = Math.hypot(ex, ez); if (len < 0.02) continue;
+      const ux = ex / len, uz = ez / len, nx = -uz * sg, nz = ux * sg, n = Math.max(1, Math.round(len / 0.4)), runs = []; let cur = null;
+      for (let k = 0; k < n; k++) { const s = ((k + 0.5) * len) / n; if (keep(ax + ux * s, az + uz * s, nx, nz)) { if (!cur) runs.push((cur = [(k * len) / n, 0])); cur[1] = ((k + 1) * len) / n; } else cur = null; }
+      E.push({ ax, az, ux, uz, nx, nz, len, runs });
+    }
+    const m = E.length;
+    for (let i = 0; i < m; i++) {
+      const e = E[i], p = E[(i + m - 1) % m], q = E[(i + 1) % m];
+      for (const [s0, s1] of e.runs) {
+        const fromP = s0 < 1e-6 && p.runs.some((r) => r[1] > p.len - 1e-6), toQ = s1 > e.len - 1e-6 && q.runs.some((r) => r[0] < 1e-6);
+        if (s1 - s0 < least && !fromP && !toQ) continue;
+        // where the inner lines of two edges meet: off * tan(half the turn) along the edge
+        const cut = (a, b) => { const c = a.ux * b.ux + a.uz * b.uz, t = (a.ux * b.nx + a.uz * b.nz); return Math.max(-0.6, Math.min(1.5, (-off * t) / Math.max(0.15, 1 + c))); };
+        const a0 = s0 + (fromP ? cut(p, e) : 0), a1 = s1 - (toQ ? cut(e, q) : 0); if (a1 - a0 < 0.05) continue;
+        const k = Math.max(1, Math.ceil((a1 - a0) / 6));
+        for (let h = 0; h < k; h++) { const t0 = a0 + ((a1 - a0) * h) / k, t1 = a0 + ((a1 - a0) * (h + 1)) / k; emit(e.ax + e.ux * t0 + e.nx * off, e.az + e.uz * t0 + e.nz * off, e.ax + e.ux * t1 + e.nx * off, e.az + e.uz * t1 + e.nz * off, e.nx, e.nz, h === k - 1 && !toQ); }
+      }
+    }
+  }
   function inwardOk(ring, nx, nz, x, z) { return inRing(ring, x + nx * 0.8, z + nz * 0.8); }
 
+  // (where they run is the slow part of all this: found at build time, src/baked.js)
+  const mall = await baked('mall-edges', () => {
+  const kerbs = [], fences = [];
   for (const p of ix.grass) {
     const ring = p.rings[0], b = p.box;
     const cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
@@ -588,26 +448,36 @@ export function createTreesLandscape(ctx) {
       const nx = (-(bz - az) / len) * sg, nz = ((bx - ax) / len) * sg;
       if (!inwardOk(ring, nx, nz, (ax + bx) / 2, (az + bz) / 2)) flip = -1;
     }
-    walkRing(ring, 3, (x, z) => pathClear(x, z, 0.35), (ax, az, bx, bz, nx0, nz0) => {
-      const nx = nx0 * flip, nz = nz0 * flip;
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    // The kerb runs where the lawn really ends: not across a street or a path, and not where the lawn
+    // of the next ring goes on outside this one. The fence only along the carriageways.
+    const lawnOn = (x, z) => polyHit(ix.grass, x, z) >= 0 && pathClear(x, z, 0);
+    const kerbHere = (x, z, nx, nz) => pathClear(x, z, 0.12) && streetClear(x, z, 0.5) && !lawnOn(x - nx * 0.4, z - nz * 0.4);
+    // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
+    const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
+    const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
+    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (...run) => { kerbs.push(run.map(Number)); });
+    edgeRuns(ring, flip, fenceHere, 2, 0.45, (...run) => { fences.push(run.map(Number)); });
+  }
+  return { kerbs, fences };
+  });
+    for (const [ax, az, bx, bz] of mall.kerbs) {
       beginGroup(KIND_LAND);
       // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
-      run(TPL.kerb, ax + nx * 0.075, az + nz * 0.075, bx + nx * 0.075, bz + nz * 0.075, 0.15, 0.12, 0, granRGB);
-      counts.kerbM += Math.hypot(bx - ax, bz - az);
-      // low black iron fence 0.45 m in, on the edges along the carriageways only (READ "low black
-      // iron fence at the edge"; 0.6 m high, posts every ~1.5 m ESTIMATE), never across a path
-      const fx0 = ax + nx * 0.45, fz0 = az + nz * 0.45, fx1 = bx + nx * 0.45, fz1 = bz + nz * 0.45;
-      if (!roadClear(mx, mz, 4) && pathClear(mx + nx * 0.45, mz + nz * 0.45, 0.9) && pathClear(fx0, fz0, 0.6) && pathClear(fx1, fz1, 0.6)) {
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.035, 0.035, 0.58, fenceRGB);
-        run(TPL.kerb, fx0, fz0, fx1, fz1, 0.03, 0.03, 0.22, fenceRGB);
-        put(TPL.post, fx0, 0, fz0, Math.atan2(nx, nz), 0.05, 0.62, 0.05, fenceRGB);
-        put(TPL.post, (fx0 + fx1) / 2, 0, (fz0 + fz1) / 2, Math.atan2(nx, nz), 0.035, 0.6, 0.035, fenceRGB);
-        counts.fenceM += Math.hypot(bx - ax, bz - az);
-      }
-      endGroup(mx, 0.3, mz, Math.hypot(bx - ax, bz - az) / 2 + 0.5);
-    });
-  }
+      run(TPL.kerb, ax, az, bx, bz, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
+      const len = Math.hypot(bx - ax, bz - az); counts.kerbM += len;
+      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
+    }
+    // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
+    // every ~1.5 m ESTIMATE), a post at every end and corner
+    for (const [ax, az, bx, bz, nx, nz, last] of mall.fences) {
+      beginGroup(KIND_LAND);
+      const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 1.5));
+      run(TPL.kerb, ax, az, bx, bz, 0.035, 0.035, 0.58, fenceRGB); edging.push(0.6, ax, az, bx, bz);
+      run(TPL.kerb, ax, az, bx, bz, 0.03, 0.03, 0.22, fenceRGB);
+      for (let q = 0; q < k + (last ? 1 : 0); q++) { const t = q / k, w = q === 0 || q === k ? 0.05 : 0.035; put(TPL.post, ax + (bx - ax) * t, 0, az + (bz - az) * t, Math.atan2(nx, nz), w, 0.62, w, fenceRGB); }
+      counts.fenceM += len; solid.push({ ax, az, bx, bz, top: 0.62, pad: 0.03, name: 'lawn fence' });
+      endGroup((ax + bx) / 2, 0.3, (az + bz) / 2, len / 2 + 0.5);
+    }
 
   // ---- 3. planting beds in plazas: brick edging and shrubs (READ at GSU: "brick-edged planting
   //         beds"; elsewhere the same treatment for a small lawn inside or against a plaza) -----
@@ -639,7 +509,7 @@ export function createTreesLandscape(ctx) {
       run(TPL.kerb, ax + nx * 0.1, az + nz * 0.1, bx + nx * 0.1, bz + nz * 0.1, 0.2, 0.16, 0, brickRGB);
       // a shrub just inside the edging, not under a trunk
       const sx = mx + nx * 0.75, sz = mz + nz * 0.75;
-      if (inRing(ring, sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
+      if (inRing(ring, sx, sz) && !atSeat(sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
         const h = 0.45 + hash01(sx, sz, 61) * 0.3;
         put(TPL.dome, sx, 0, sz, hash01(sx, sz, 62) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 63) * 4)]);
         counts.shrubs++;
@@ -707,12 +577,14 @@ export function createTreesLandscape(ctx) {
             const h = 0.8 + hash01(x0, z0, 71) * 0.25;
             run(TPL.box, x0, z0, x1, z1, 0.75, h, 0, hedgeRGB);
             counts.hedges++;
+            solid.push({ ax: x0, az: z0, bx: x1, bz: z1, top: h, pad: 0.3, name: 'hedge' });
             if (counts.at.length < 12) counts.at.push([+x0.toFixed(1), +z0.toFixed(1), 'hedge']);
           } else {
             counts.rows++;
             if (counts.at.length < 12) counts.at.push([+x0.toFixed(1), +z0.toFixed(1), 'row']);
             for (let u = 0; u < n; u++) {
               const tt = (u + 0.5) / n, sx = x0 + (x1 - x0) * tt, sz = z0 + (z1 - z0) * tt;
+              if (atSeat(sx, sz)) continue;
               const h = 0.55 + hash01(sx, sz, 72) * 0.4;
               put(TPL.dome, sx, 0, sz, hash01(sx, sz, 73) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 74) * 4)]);
               counts.shrubs++;
@@ -827,7 +699,7 @@ export function createTreesLandscape(ctx) {
   geo.setAttribute('position', aPos); geo.setAttribute('normal', aNor); geo.setAttribute('color', aCol);
   geo.setDrawRange(0, 0);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), { bright: 0.5 });
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'trees-landscape-near';
   mesh.frustumCulled = false;     // the groups were tested one by one when the mesh was built
@@ -841,7 +713,7 @@ export function createTreesLandscape(ctx) {
   const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), lastPos = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3();
   const sel = new Uint32Array(NG), selD = new Float32Array(NG);
   let lastScale = -1, nTris = 0, nGroups = 0, rebuilds = 0, lastMs = 0;
-  const radii = new Float32Array(3);
+  const radii = new Float32Array(1);
 
   function scaleNow() {
     const far = ctx.culling?.tunables?.bands?.['building-detail']?.far ?? L.refDetailFar;
@@ -851,7 +723,7 @@ export function createTreesLandscape(ctx) {
   function rebuild(scale) {
     const t = performance.now();
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
-    const rMax = Math.max(L.tree, L.pit, L.land) * scale;
+    const rMax = L.land * scale;
     const reach = rMax + maxGR;
     // candidates: in range and in (a slightly widened) frustum
     let ns = 0;
@@ -872,13 +744,13 @@ export function createTreesLandscape(ctx) {
     }
     // shrink the radii until the triangles fit
     const cap = L.capTris * scale;
-    radii[0] = L.tree * scale; radii[1] = L.pit * scale; radii[2] = L.land * scale;
+    radii[0] = L.land * scale;
     let total = 0;
     for (let it = 0; it < 8; it++) {
       total = 0;
       for (let k = 0; k < ns; k++) { const g = sel[k]; if (selD[k] <= radii[G.kind[g]]) total += G.tris[g]; }
       if (total <= cap) break;
-      radii[0] *= 0.85; radii[1] *= 0.85; radii[2] *= 0.85;
+      radii[0] *= 0.85;
     }
     // write
     let o = 0, ng = 0;
@@ -925,13 +797,14 @@ export function createTreesLandscape(ctx) {
     lastMs = performance.now() - t;
   }
 
-  console.info(`[trees-landscape] ${counts.trees} trees, ${counts.pits} pits, ${counts.kerbM.toFixed(0)} m mall kerb, ` +
+  console.info(`[trees-landscape] ${counts.kerbM.toFixed(0)} m mall kerb, ` +
     `${counts.fenceM.toFixed(0)} m fence, ${counts.beds} beds, ${counts.hedges} hedges, ${counts.rows} shrub rows, ${counts.shrubs} shrubs: ` +
     `${NG} groups, ${NP} pieces in ${(performance.now() - t0).toFixed(0)} ms`);
 
   return {
     mesh,
-    counts,
+    counts, edging,
+    solid,
     update(dt, ctx2) {
       const cam = ctx2.camera;
       camPos.setFromMatrixPosition(cam.matrixWorld);

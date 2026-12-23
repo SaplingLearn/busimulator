@@ -66,6 +66,8 @@ function overlap(sim, i, j, shrink = 0.08) {
   for (const a of BA) for (const b of BB) if (obb(a, b, shrink)) return true;
   return false;
 }
+/** vehicle i is on a stretch of its lane that lies under a bridge deck */
+function below(sim, i) { const u = net.lanes[sim.lane[i]].under; if (u) for (let k = 0; k < u.length; k += 2) if (sim.s[i] >= u[k] && sim.s[i] <= u[k + 1]) return true; return false; }
 const trackAt = {};
 function boxOnTracks(sim, i, c) { // box i over the two tracks where road crossing c crosses them?
   const q = layout.at(c.railS, trackAt), tx = q.tx, tz = q.tz;
@@ -135,6 +137,7 @@ function run(name, lng, lat, hours, t0) {
         const dx = sim.x[i] - sim.x[j], dz = sim.z[i] - sim.z[j], R = (sim.len[i] + sim.len[j]) / 2 + 1;
         if (dx * dx + dz * dz > R * R) continue;
         if (sim.layerOf[sim.lane[i]] !== sim.layerOf[sim.lane[j]] || sim.separated(sim.lane[i], sim.lane[j])) continue; // grade separated
+        if (below(sim, i) !== below(sim, j)) continue; // one is under a deck, the other's rear is still on it
         if (overlap(sim, i, j)) { overlaps++; if (firsts.length < 18) firsts.push(`overlap: ${TYPES[sim.type[i]].name} lane ${sim.lane[i]} s ${sim.s[i].toFixed(1)} v ${sim.speed[i].toFixed(1)} r${sim.reason[i]} n${sim.near[i]} g${sim.gap[i].toFixed(1)} / ${TYPES[sim.type[j]].name} lane ${sim.lane[j]} s ${sim.s[j].toFixed(1)} v ${sim.speed[j].toFixed(1)} r${sim.reason[j]} n${sim.near[j]} g${sim.gap[j].toFixed(1)} at ${sim.x[i].toFixed(0)},${sim.z[i].toFixed(0)}`); }
       }
       // rail

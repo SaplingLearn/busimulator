@@ -18,6 +18,8 @@
 //     h   rotation about +y (Object3D.rotation.y) that turns the item's local +z (its front, the
 //         side people use) away from the roadway, toward the sidewalk
 //     v   variant (colour or sign kind)
+//     plates  sign posts ('signpost', from the records): [{ kind, w, h }] (m), top to bottom; v 1: no
+//             post of its own, strapped to the lamp or signal pole at (x, z)
 //     a1, a2  blade sets: the two blades' rotations about +y (each blade's long side runs along
 //             the street it would name)
 //
@@ -31,14 +33,23 @@
 //   drawn as plain generic forms of the type, at ESTIMATE positions and densities (below). The
 //   Brookline south side (west of St Mary's St) gets the same generic hydrant and sign posts.
 // No lettering anywhere: plates, blades and screens are blank colour.
+//
+// Public records first (ground.records, src/street-records.js): hydrants, sign posts, pay machines,
+// bins, benches, bike stands and post boxes stand where the records have them (nudged at most
+// RECORD.reach m clear of the game's own trees, lamps, tracks and walking lines), and a rule adds one
+// only where the records are not complete. items.records says how many were placed, nudged, dropped.
 
 import { toWorld } from './frame.js';
+import { inRing } from './street-records.js';
+import { FURNITURE } from './furniture/index.js';
 
-/** Item types (index = draw order only). */
-export const SF_TYPE = {
-  hydrant: 0, bin: 1, recycle: 2, pay: 3, bollard: 4, news: 5, cabinet: 6, postbox: 7, rack: 8,
-  blade: 9, bladeLamp: 10, sign: 11,
-};
+/** Every type of item from src/furniture (one file a thing), by its name: { size, solid, mid, far, each, of: the file's module }. */
+export const FURNITURE_TYPES = Object.fromEntries(FURNITURE.flatMap((m) => Object.entries(m.types).map(([t, d]) => [t, { ...d, of: m }])));
+/** The types this file still places and src/street-furniture.js draws itself (signs, pay stations and signal
+ *  cabinets belong to other crews). */
+export const SF_TYPE = ['pay', 'cabinet', 'blade', 'bladeLamp', 'sign', 'signpost'];
+/** Recorded things: nearest a rule may put one of the same type (m), and how far a record may move. */
+export const RECORD = { reach: 2.2, lampMount: 1.0, benchWalk: 9 };
 /** Sign post variants (v of a 'sign'): blank plates. */
 export const SF_SIGN = { parking: 0, parkingEnd: 1, speed: 2 };
 
@@ -48,24 +59,20 @@ export const SF_PLACE = {
   // half the footprint used for the placement tests (m) and the kerb distance range searched
   // (centre of the item, metres beyond the kerb line, k0 .. kMax)
   size: {
-    hydrant: 0.22, bin: 0.32, recycle: 0.32, pay: 0.26, bollard: 0.14, news: 0.26, cabinet: 0.5,
-    postbox: 0.32, rack: 0.42, blade: 0.12, bladeLamp: 0, sign: 0.1,
+    pay: 0.26, cabinet: 0.5, blade: 0.12, bladeLamp: 0, sign: 0.1, signpost: 0.06,
+    ...Object.fromEntries(Object.entries(FURNITURE_TYPES).map(([t, d]) => [t, d.size])),
   },
-  k0: { hydrant: 0.45, bin: 0.5, recycle: 0.5, pay: 0.45, news: 0.45, cabinet: 0.55, postbox: 0.5, rack: 0.55, blade: 0.35, sign: 0.3 },
+  k0: { hydrant: 0.62, pay: 0.45, cabinet: 0.55, blade: 0.35, sign: 0.3 },
   kMax: 3.4,
   frontage: 32,    // m: see needFrontage
-  needFrontage: ['pay', 'news', 'postbox', 'rack'],
+  needFrontage: ['pay'],
   slack: 0.6,      // m into the sidewalk beyond its kerb-side edge that an item may be pushed
   // minimum distance between two items of one type (m)
-  gap: { hydrant: 40, bin: 22, recycle: 0, pay: 28, bollard: 0, news: 70, cabinet: 25, postbox: 160, rack: 45, blade: 14, bladeLamp: 14, sign: 22 },
+  gap: { hydrant: 40, pay: 28, cabinet: 25, blade: 14, bladeLamp: 14, sign: 22 },
   // corners (share of corners that get one), main streets / side streets
-  corner: {
-    hydrant: [0.45, 0.3], bin: [0.6, 0.18], pair: 0.55, news: [0.22, 0], postbox: [0.09, 0],
-  },
+  corner: { hydrant: [0.45, 0.3] },
   // mid-block spacing along a kerb (m), main streets / side streets; 0 = none
-  along: {
-    hydrant: [125, 115], bin: [75, 210], rack: [105, 0], sign: [0, 75], speed: [260, 0],
-  },
+  along: { hydrant: [125, 115], sign: [0, 75], speed: [260, 0] },
   pay: { spacingEast: 42, spacingWest: 85 },   // m along Comm Ave's parking strips, east / west of bridgeLng
   // pay stations: the survey ESTIMATE is "Kenmore to the bridge metered; west of the bridge more
   // resident permit, metered at retail clusters". West of this lng the spacing is spacingWest.
@@ -73,7 +80,7 @@ export const SF_PLACE = {
   // clearances (m, beyond the item's own half size)
   clear: {
     road: 0.3, service: 1.4, rail: 3.0, crossing: 0.9, crossingEnd: 1.8, bike: 1.0, tree: 1.05,
-    lamp: 0.7, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.45,
+    lamp: 0.9, pole: 0.7, avoid: 1.2, busStop: 13, walk: 0.32, building: 1.0, own: 0.6,
   },
   mainClasses: ['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link'],
   sideClasses: ['unclassified', 'residential', 'living_street', 'road', 'busway'],
@@ -131,6 +138,17 @@ class StreetFurnitureSegs {
     return best;
   }
 }
+/** Nearest segment within 9 m of (x, z) (edge distance), among those whose tag passes: its nearest point. */
+function nearestSeg(segs, x, z, tag = null) {
+  let best = null, bd = 9;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of segs.map.get((Math.floor(x / segs.cell) + i) * 100003 + Math.floor(z / segs.cell) + j) ?? []) {
+    if (tag !== null && s[5] !== tag) continue;
+    const dx = s[2] - s[0], dz = s[3] - s[1], L = dx * dx + dz * dz, t = L > 0 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L)) : 0;
+    const px = s[0] + dx * t, pz = s[1] + dz * t, d = Math.hypot(px - x, pz - z) - s[4];
+    if (d < bd) { bd = d; best = { x: px, z: pz, d, ux: dx / Math.sqrt(L || 1), uz: dz / Math.sqrt(L || 1) }; }
+  }
+  return best;
+}
 class StreetFurniturePoints {
   constructor(cell = 16) { this.cell = cell; this.map = new Map(); }
   add(x, z, r = 0) {
@@ -177,7 +195,7 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, lamps = null, poles = [], avoid = [] }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -204,7 +222,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   if (W) for (const e of W.edges) {
     if (e.kind === 'crossing') continue;
     const a = W.nodes[e.a], b = W.nodes[e.b];
-    if ((a.layer ?? 0) !== 0) continue;
+    // (every layer: a walk on a bridge or under one is drawn on the same flat ground)
     walkSegs.add(a.x, a.z, b.x, b.z, 0);
   }
   const fixed = new StreetFurniturePoints(8);   // trees, lamps, poles, other systems' things
@@ -225,7 +243,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
 
   const mine = new StreetFurniturePoints(8);
   const byType = {};
-  for (const k of Object.keys(SF_TYPE)) byType[k] = new StreetFurniturePoints(32);
+  for (const k of [...SF_TYPE, ...Object.keys(FURNITURE_TYPES)]) byType[k] = new StreetFurniturePoints(32);
   const items = [];
 
   /** Can an item of half size r stand at (x, z)? opts: walkOk (may stand on a walk line), plazaOk */
@@ -241,6 +259,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     if (!opts.walkOk && walkSegs.dist(x, z) < r + C.walk) return false;
     if (!opts.plazaOk && onPlaza(x, z)) return false;
     if (!collision.isFree(x, z, r + 0.12)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < Math.min(0.3, r + 0.1))) return false; // on the road, a ramp, an apron
     if (!opts.walkOk && collision.clearance(x, z, 0, 1.8, 3) < r + C.building) return false;
     return true;
   }
@@ -270,6 +289,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   function add(t, x, z, h, v = 0, extra = null) {
     const it = { t, x, z, h, v };
     if (extra) Object.assign(it, extra);
+    FURNITURE_TYPES[t]?.dress?.(it, P);
     items.push(it);
     mine.add(x, z, SZ[t] ?? 0.2);
     byType[t].add(x, z, 0);
@@ -278,54 +298,131 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   const tooClose = (t, x, z) => T.gap[t] > 0 && byType[t].near(x, z, T.gap[t]);
   const headingOf = (nx, nz) => Math.atan2(nx, nz);
 
+  // ---- recorded things ---------------------------------------------------------------------------
+  const R = ground.records ?? null;
+  const count = (items.records = {});
+  const own = new StreetFurniturePoints(8);     // what other systems already stand there (their benches, hoops)
+  for (const a of avoid) own.add(a.x, a.z, a.r ?? 0);
+  const posts = new StreetFurniturePoints(8);   // trunks, lamps and signal poles by their own size
+  for (let i = 0; i + 1 < tr.length; i += 2) posts.add(tr[i], tr[i + 1], 0.35);
+  for (const L of lampAt) posts.add(L[0], L[1], 0.25);
+  for (const p of poles) posts.add(p.x, p.z, 0.25);
+  /** Looser than free(): a record is a fact, so only what would look wrong in this map moves it. */
+  function stands(x, z, r, walkOk, apart = 0.35) {
+    if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
+    if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
+    return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05);
+  }
+  function settle(x, z, r, walkOk = false, apart = 0.35) {
+    if (stands(x, z, r, walkOk, apart)) return { x, z, d: 0 };
+    for (let d = 0.2; d <= RECORD.reach; d += 0.2) {
+      const n = Math.max(8, Math.ceil(d * 10));
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart)) return { x: px, z: pz, d }; }
+    }
+    return null;
+  }
+  const tally = (t, p) => { const c = (count[t] ??= { records: 0, placed: 0, nudged: 0, dropped: 0 }); c.records++; if (!p) c.dropped++; else { c.placed++; if (p.d > 0) c.nudged++; } return p; };
+  /** rotation that turns the front away from the nearest street, else toward the nearest walk line */
+  const facing = (x, z) => { const s = nearestSeg(roadSegs, x, z, 0) ?? nearestSeg(roadSegs, x, z); return s ? headingOf(x - s.x, z - s.z) : 0; };
+  // ---- what the files of src/furniture place, each its own things, in the order of index.js ----------
+  /** Which town (x, z) is in: 'boston', 'cambridge' or 'brookline'. */
+  const town = (x, z) => (!R ? 'boston' : R.cover.boston.some((r) => inRing(r, x, z)) ? 'boston' : R.cover.cambridge.some((r) => inRing(r, x, z)) ? 'cambridge' : 'brookline');
+  /** The discs that cover a box w (along local x) by d at (x, z) turned by h: [[x, z], ...] of radius r. */
+  function discs(x, z, h, w, d) {
+    const r = Math.min(w, d) / 2, L = Math.max(w, d) / 2 - r, n = Math.max(1, Math.ceil(L / r)), c = Math.cos(h), s2 = Math.sin(h), out = [];
+    for (let k = L > 0.01 ? -n : 0; k <= (L > 0.01 ? n : 0); k++) { const u = (k / n) * L; out.push(w > d ? [x + c * u, z - s2 * u] : [x + s2 * u, z + c * u]); }
+    return { r, list: out };
+  }
+  /** Is there room for a box w by d? walkOk: it may stand on a walking line. apart: metres to other things. */
+  function room(x, z, h, w, d, { walkOk = false, apart = 0.3 } = {}) { const D = discs(x, z, h, w, d); return D.list.every(([a, b]) => stands(a, b, D.r, walkOk, apart)); }
+  /** Put a wide thing (w by d): add() and keep its whole box. */
+  function addBox(t, x, z, h, v, w, d, extra = null) { const it = add(t, x, z, h, v, extra), D = discs(x, z, h, w, d); for (const [a, b] of D.list) mine.add(a, b, D.r); return it; }
+  const ave = []; for (const l of net.lanes ?? []) if (l.main && l.kind === 'lane') for (let i = 0; i + 3 < l.pts.length; i += 2) ave.push([l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3]]);
+  /** metres to the avenue's lanes, or Infinity beyond `most` */
+  const aveDist = (x, z, most) => {
+    let b = most * most, hit = false;
+    for (const s of ave) { if (Math.min(s[0], s[2]) > x + most || Math.max(s[0], s[2]) < x - most || Math.min(s[1], s[3]) > z + most || Math.max(s[1], s[3]) < z - most) continue; const d = segD2(x, z, s[0], s[1], s[2], s[3]); if (d < b) { b = d; hit = true; } }
+    return hit ? Math.sqrt(b) : Infinity;
+  };
+  /** Places along both sides of the streets (alley: of the lanes behind the houses) with a wall behind them, about one in
+   *  1/share of those every `step` m: { x, z at the road's edge, nx, nz to the wall, deep (m from edge to wall), corner (m
+   *  along the street to where the wall ends, at most 4.5), main, key }. */
+  function* fronts(step, share = 0.25, alley = false, most = 7.5) {
+    const wallAt = (x, z, nx, nz, to) => { for (let d = 0.1; d <= to; d += 0.12) if (!collision.isFree(x + nx * d, z + nz * d, 0.04)) return d; return 0; };
+    /** under a house: 4 to 8 m up there is a front across the lane, close by both ways */
+    const passage = (x, z, dx, dz) => [1, -1].every((g) => { for (let s = 0.5; s < 26; s += 0.4) if (!collision.isFree(x + dx * s * g, z + dz * s * g, 0.25, 4, 8)) return true; return false; });
+    for (const [ri, r] of roads.entries()) {
+      if ((r.l ?? 0) !== 0 || (alley ? r.k !== 'service' || !(r.w < 6.5) : !SIDE.has(r.k) && !MAIN.has(r.k))) continue;
+      const L = polyLen(r.pts), q = {};
+      for (let s = step / 2, i = 0; s < L; s += step, i++) for (const side of [1, -1]) {
+        const key = hash01(ri + 1, i, side + 3); if (key > share) continue;
+        const p = sampleAt(r.pts, s, q) ?? q, nx = -p.dz * side, nz = p.dx * side, x = p.x + (nx * r.w) / 2, z = p.z + (nz * r.w) / 2;
+        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0)) continue;
+        if (alley && passage(p.x, p.z, p.dx, p.dz)) continue;
+        let corner = 4.5;
+        for (let a = 0.5; a < 4.5 && corner === 4.5; a += 0.5) for (const g of [1, -1]) { const d = wallAt(x + p.dx * a * g, z + p.dz * a * g, nx, nz, deep + 0.6); if (!d || Math.abs(d - deep) > 0.5) corner = a; }
+        yield { x, z, nx, nz, deep, corner, main: MAIN.has(r.k), key: key / share };
+      }
+    }
+  }
+  const P = {
+    R, ground, net, collision, places, items, town, add, addBox, room, stands, settle, tally, facing, inRings,
+    free, kerbSpot, frontage, onPlaza, headingOf, hash01, nearestSeg, polyLen, sampleAt, toWorld,
+    /** nearest street (not service) / any road / walking line within 9 m of (x, z): { x, z (nearest point), d (m beyond its edge), ux, uz } or null */
+    street: (x, z) => nearestSeg(roadSegs, x, z, 0), road: (x, z) => nearestSeg(roadSegs, x, z), walk: (x, z) => nearestSeg(walkSegs, x, z),
+    /** within `pad` m of Commonwealth Avenue's lanes? */
+    commAve: (x, z, pad = 12) => aveDist(x, z, pad + 1.7) < pad + 1.7,
+    /** the lamp posts: [x, z, kind], kind 1 a path's */
+    lamps: lampAt,
+    /** is (x, z) level paving: no road, no ramp? */
+    level: (x, z) => !(surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < 0.02)) && !roadSegs.hit(x, z, 0) && !bikeSegs.hit(x, z, 0),
+    fronts,
+    /** keep a disc of ground free of everything placed later */
+    keep: (x, z, r) => mine.add(x, z, r),
+    /** something of type t within r m of (x, z)? */
+    near: (t, x, z, r) => byType[t].near(x, z, r),
+    /** turn (x, z, h): local (a along +x, b along +z) to the world */
+    local: (x, z, h, a, b) => [x + a * Math.cos(h) + b * Math.sin(h), z - a * Math.sin(h) + b * Math.cos(h)],
+  };
+  for (const m of FURNITURE) m.place?.(P);
+
+  if (R) {
+    for (const p of R.pay) { const q = tally('pay', settle(p.x, p.z, SZ.pay)); if (q) add('pay', q.x, q.z, facing(q.x, q.z), hash01(Math.round(p.x), Math.round(p.z), 5) < 0.2 ? 1 : 0); } // v 1: kiosk (share ESTIMATE)
+    for (const p of R.signs) {
+      // strapped to the lamp or signal pole it stands beside, else on its own post
+      let at = null, bd = RECORD.lampMount;
+      for (const L of lampAt) { const d = Math.hypot(L[0] - p.x, L[1] - p.z); if (d < bd && L[2] !== 1) { bd = d; at = { x: L[0], z: L[1], d: 0 }; } }
+      for (const L of poles) { const d = Math.hypot(L.x - p.x, L.z - p.z); if (d < bd) { bd = d; at = { x: L.x, z: L.z, d: 0 }; } }
+      const q = tally('signpost', at ?? settle(p.x, p.z, SZ.signpost, true, 0.15)); if (!q) continue;
+      let h = p.dir;
+      if (h === null) { const s = nearestSeg(roadSegs, q.x, q.z, 0); h = s ? Math.atan2(s.ux, s.uz) : 0; }
+      // records that share a pole and look the same way are one stack
+      const mate = at && items.find((o) => o.t === 'signpost' && o.v === 1 && o.x === q.x && o.z === q.z && Math.cos(o.h - h) > 0.6);
+      if (mate) { mate.plates = [...mate.plates, ...p.plates]; continue; }
+      const it = { t: 'signpost', x: q.x, z: q.z, h, v: at ? 1 : 0, plates: p.plates };
+      items.push(it); byType.sign.add(q.x, q.z, 0);
+      if (!at) mine.add(q.x, q.z, SZ.signpost);
+    }
+  }
+  /** may a rule put a t here, or do the records speak for the place? */
+  const ruleOff = (t, x, z) => {
+    if (!R) return false;
+    if (t === 'hydrant') return R.covered('hydrants', x, z);
+    if (t === 'pay') return R.covered('pay', x, z);
+    if (t === 'sign' || t === 'blade') return R.covered('signs', x, z);
+    return false;
+  };
+
   // Try type t along a kerb: kerb point (kx, kz), along-kerb unit (ax, az), outward normal (nx, nz).
   // Returns the items placed (bins in pairs, paper boxes in a row, hoops in a run).
   function tryKerb(t, kx, kz, ax, az, nx, nz, seed) {
-    if (tooClose(t, kx, kz)) return null;
+    if (tooClose(t, kx, kz) || ruleOff(t, kx, kz)) return null;
     const r = SZ[t], h = headingOf(nx, nz);
     const spot = kerbSpot(kx, kz, nx, nz, r, T.k0[t] ?? 0.45);
     if (!spot) return null;
     if (T.needFrontage.includes(t) && !frontage(spot.x, spot.z, nx, nz)) return null;
-    if (t === 'bin') {
-      const pair = hash01(seed, 5) < T.corner.pair;
-      if (pair) {
-        // recycling beside it, along the kerb (either side)
-        for (const s of [0.72, -0.72]) {
-          const x2 = spot.x + ax * s, z2 = spot.z + az * s;
-          if (!free(x2, z2, SZ.recycle)) continue;
-          add('bin', spot.x, spot.z, h, 0);
-          add('recycle', x2, z2, h, 0);
-          return true;
-        }
-      }
-      add('bin', spot.x, spot.z, h, 0);
-      return true;
-    }
-    if (t === 'news') {
-      const n = 2 + Math.floor(hash01(seed, 6) * 3);
-      const pts = [];
-      for (let i = 0; i < n; i++) {
-        const x = spot.x + ax * i * 0.56, z = spot.z + az * i * 0.56;
-        if (i > 0 && !free(x, z, r)) break;
-        pts.push([x, z]);
-      }
-      if (pts.length < 2) return null;
-      pts.forEach(([x, z], i) => add('news', x, z, h, Math.floor(hash01(seed, 7, i) * 6)));
-      return true;
-    }
-    if (t === 'rack') {
-      const n = 2 + Math.floor(hash01(seed, 8) * 3);
-      const pts = [];
-      for (let i = 0; i < n; i++) {
-        const x = spot.x + ax * i * 1.25, z = spot.z + az * i * 1.25;
-        if (i > 0 && !free(x, z, r)) break;
-        pts.push([x, z]);
-      }
-      if (pts.length < 2) return null;
-      for (const [x, z] of pts) add('rack', x, z, h, 0);
-      return true;
-    }
-    add(t, spot.x, spot.z, h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
+    add(t, spot.x, spot.z, t === 'hydrant' ? h + Math.PI : h, t === 'cabinet' ? (hash01(seed, 9) < 0.5 ? 0 : 1) : 0);
     return true;
   }
 
@@ -417,6 +514,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
   }
   for (const j of junctions) {
     if (j.sig || (j.nArms < 3 && j.corners.length < 1)) continue;
+    if (ruleOff('blade', j.x, j.z)) continue;   // recorded street-name plates
     const order = j.corners.map((c, i) => [hash01(S, j.id, 40 + i), c]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
     let done = false;
     for (const c of order) {
@@ -444,9 +542,6 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     j.corners.forEach((c, i) => {
       const m = j.main && (c.a1.main || c.a2.main) ? 0 : 1, seed = S + j.id * 101 + i * 7;
       if (hash01(seed, 1) < CP.hydrant[m]) tryCorner('hydrant', j, c, seed + 1);
-      if (hash01(seed, 2) < CP.bin[m]) tryCorner('bin', j, c, seed + 2);
-      if (hash01(seed, 3) < CP.news[m]) tryCorner('news', j, c, seed + 3);
-      if (hash01(seed, 4) < CP.postbox[m]) tryCorner('postbox', j, c, seed + 4);
     });
   }
 
@@ -478,7 +573,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
       for (const nudge of [0, 1.5, -1.5, 3]) {
         const ss = Math.min(pk.s1, Math.max(pk.s0, s0 + nudge));
         const k = kerbAt(ss);
-        if (byType.sign.near(k.x, k.z, 8)) break;
+        if (byType.sign.near(k.x, k.z, 8) || ruleOff('sign', k.x, k.z)) break;
         const spot = kerbSpot(k.x, k.z, k.nx, k.nz, SZ.sign, T.k0.sign);
         if (spot) { add('sign', spot.x, spot.z, headingOf(k.nx, k.nz), v); break; }
       }
@@ -495,7 +590,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
     // ns: 1 no sidewalk either side, 2 none on the left, 3 none on the right
     const sides = r.ns === 1 ? [] : r.ns === 2 ? [-1] : r.ns === 3 ? [1] : [1, -1];
     for (const side of sides) {
-      const plan = [['hydrant', AL.hydrant[m]], ['bin', AL.bin[m]], ['rack', AL.rack[m]], ['sign', AL.sign[m]], ['speed', AL.speed[m]]];
+      const plan = [['hydrant', AL.hydrant[m]], ['sign', AL.sign[m]], ['speed', AL.speed[m]]];
       plan.forEach(([t, spacing], ti) => {
         if (!spacing) return;
         for (let s = 10 + hash01(S, ri * 2 + (side > 0 ? 1 : 0), ti) * spacing; s < L - 10; s += spacing) {
@@ -507,6 +602,7 @@ export function placeStreetFurniture({ ground, net, collision, lamps = null, pol
             const kx = q.x + nx * r.w / 2, kz = q.z + nz * r.w / 2;
             const seed = ri * 1009 + ti * 97 + Math.round(ss) * 3 + (side > 0 ? 1 : 0);
             if (t === 'sign' || t === 'speed') {
+              if (ruleOff('sign', kx, kz)) break;
               if (byType.sign.near(kx, kz, t === 'speed' ? 60 : T.gap.sign)) break;
               const spot = kerbSpot(kx, kz, nx, nz, SZ.sign, T.k0.sign);
               if (spot) { add('sign', spot.x, spot.z, headingOf(nx, nz), t === 'speed' ? SF_SIGN.speed : SF_SIGN.parking); break; }
@@ -562,7 +658,6 @@ export function streetFurnitureAvoidList(places) {
   if (!places) return out;
   for (const r of places.racks ?? []) out.push({ x: r.x, z: r.z, r: 0.5 });
   for (const b of places.benches ?? []) out.push({ x: b.x, z: b.z, r: 1.0 });
-  for (const d of places.docks ?? []) out.push({ x: d.x, z: d.z, r: 0.7 });
   for (const s of places.stations ?? []) out.push({ x: s.x, z: s.z, r: 0.5 });
   for (const p of places.planters ?? []) out.push({ x: p.x, z: p.z, r: Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2 });
   const sp = places.spots;
@@ -572,20 +667,20 @@ export function streetFurnitureAvoidList(places) {
 
 /** Collision footprint per solid type: half size along the kerb (local x), across it (local z), top. */
 export const SF_SOLID = {
-  hydrant: [0.17, 0.17, 0.78], bin: [0.29, 0.29, 1.0], recycle: [0.29, 0.29, 1.0], pay: [0.2, 0.17, 1.47],
-  bollard: [0.11, 0.11, 0.9], news: [0.23, 0.2, 0.93], cabinet: [0.5, 0.31, 1.62], postbox: [0.26, 0.27, 1.16],
+  pay: [0.17, 0.15, 1.5], cabinet: [0.5, 0.31, 1.62],
+  ...Object.fromEntries(Object.entries(FURNITURE_TYPES).filter(([, d]) => Array.isArray(d.solid)).map(([t, d]) => [t, d.solid])),
 };
 /** Thin walls (src/collision.js addWalls) closing a rectangle round every solid item. */
 export function streetFurnitureWalls(items) {
   const walls = [];
   for (const it of items) {
-    const s = SF_SOLID[it.t];
+    const own = FURNITURE_TYPES[it.t]?.solid, s = typeof own === 'function' ? own(it) : SF_SOLID[it.t];
     if (!s) continue;
     const c = Math.cos(it.h), sn = Math.sin(it.h);
     const pts = [[-s[0], -s[1]], [s[0], -s[1]], [s[0], s[1]], [-s[0], s[1]]].map(([lx, lz]) => [it.x + lx * c + lz * sn, it.z - lx * sn + lz * c]);
     for (let k = 0; k < 4; k++) {
       const a = pts[k], b = pts[(k + 1) % 4];
-      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: 0, top: s[2], name: it.t });
+      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: it.y ?? 0, top: (it.y ?? 0) + s[2], name: it.t });
     }
   }
   return walls;

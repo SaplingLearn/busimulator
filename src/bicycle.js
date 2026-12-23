@@ -1,336 +1,335 @@
-// Bicycles: a low-poly bike built in code, drawn instanced (one draw call for any number of
-// bikes, ridden or parked), cyclists (a bike crowd plus a rider crowd in the 'ride' pose, kept
-// in step), and bike racks.
+// Bicycles: thirteen kinds of bike built in code (the shapes: src/bicycle-models.js), drawn as one
+// multi-draw call for any number of bikes, ridden or parked, near or far; cyclists (a bike crowd
+// plus a rider crowd in the 'ride' pose, kept in step), and bike racks.
 //
-// The bike is built around RIDE (src/character.js): saddle, grips, bottom bracket and crank
-// length are the numbers the rider's 'ride' pose reaches for, so hands and feet land on the
-// bars and pedals. Scale a bike with its rider's height (frame sizes).
+// The kinds that are ridden share the numbers of RIDE (src/character.js): saddle, grips, bottom
+// bracket and crank length are what the rider's 'ride' pose reaches for, so hands and feet land on
+// the bars and pedals. Scale a bike with its rider's height (frame sizes).
 //
-// Moving parts are animated in the vertex shader from four numbers per bike: wheel angle,
-// crank angle, steering angle and lean. Wheels turn with distance, cranks with the rider's
-// pedalling (RIDE.metresPerCrank), the bars steer toward the turn, the whole bike leans into it.
-// No brand marks, no lettering.
+// Moving parts are animated in the vertex shader from four numbers per bike: wheel angle, crank
+// angle, steering angle and lean. Wheels turn with distance, cranks with the rider's pedalling
+// (RIDE.metresPerCrank), the bars steer toward the turn, the whole bike leans into it.
 //
-// Each bike also carries an options mask (BIKE_OPT): a front basket, a rear rack with or without
-// two panniers (one of a few plain colours), mudguards, lamps, and whether the lamps are lit (a
-// ridden bike at night: a white front and a red rear lamp, emissive). The parts are in the one
-// geometry and collapse when off, like the people's overlays. Sizes are ESTIMATES of ordinary
-// city bikes; plain colours, no marks.
+// How it is drawn: all kinds, all levels of detail and all things a bike can carry are ranges of ONE
+// index buffer. Every frame each visible bike adds its ranges to a list, and the list is drawn with
+// one WEBGL_multi_draw call (three.js does this for objects marked isBatchedMesh; without the
+// extension it draws them one by one). A bike's numbers are four texels of a texture, found through
+// a second texture by draw number. So a basket nobody has costs nothing, and four levels cost no
+// more calls than one. The sun's shadow map gets a list of its own, all at the coarsest level.
+//
+// Which bikes: bikeSpec() below (kind, paint, what it carries, wear); shares are ESTIMATES from
+// street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
+// marks, no lettering; the shared scheme's bikes are plain blue.
 
+import { BIKE_SHARE } from './furniture/shared.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RIDE, blobMaterial, BLOB_SHADOW_Y, randomLook, makeRng } from './character.js';
 import { createCrowd, POSE } from './crowd.js';
+import { bikeModels, bikeTriangles, BIKE_KIND, BIKE_KINDS, BIKE_LODS, ITEM, ITEMS, KIND_AXLES, KIND_HEADS, NOT_RIDEABLE, SLOT } from './bicycle-models.js';
+
+export { BIKE_KIND, BIKE_KINDS };
 
 /** Frame colours (plain paint, no marks). */
 export const BIKE_COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
+/** The shared scheme's blue (docs/streets/furniture.md 1.3). */
+export const SHARE_COLOR = BIKE_SHARE.frame; // (the invented scheme of the docks: src/furniture/shared.js)
 
-const PART = { frame: 0, rearWheel: 1, frontWheel: 2, steer: 3, crank: 4, pedalL: 5, pedalR: 6 };
-const COLOR = { frame: 0, tire: 1, metal: 2, black: 3, dark: 4, basket: 5, pannier: 6, lampFront: 7, lampRear: 8 };
-/** Bits of a bike's options mask (bits 8..10: the panniers' colour, an index into PANNIERS). */
-export const BIKE_OPT = { basket: 1, rack: 2, panniers: 4, fenders: 8, lamps: 16, lit: 32 };
-const PANNIERS = [0x1d1f22, 0x3a3d42, 0xc9a23a, 0x9a2e2a, 0x27344f, 0x4f5a3a, 0xc2662e, 0x2d6b70]; // ESTIMATE: plain
-const BIKE_FLOATS = 12;
-const LEAN_RATE = 6;
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-let _opt = 0; // the option bit the parts made now belong to (0: always there)
-const tag = (g, part, slot) => {
-  const n = g.getAttribute('position').count;
-  const a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { a[i * 3] = part; a[i * 3 + 1] = slot; a[i * 3 + 2] = _opt; }
-  g.setAttribute('aBike', new THREE.BufferAttribute(a, 3));
-  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'aBike'].includes(k)) g.deleteAttribute(k);
-  return g.index ? g.toNonIndexed() : g;
+/**
+ * Bits of a bike's options mask. Bits 8..10: the panniers' colour, an index into PANNIERS. The
+ * locks through a rack, the bag over the saddle and the stand's position belong to a parked bike:
+ * they go when it is taken (setTransform). noFront / noSeat: that part has been stolen.
+ */
+export const BIKE_OPT = {
+  basket: 1, rack: 2, panniers: 4, fenders: 8, lamps: 16, lit: 32,
+  bottle: 1 << 11, cover: 1 << 12, lockFrame: 1 << 13, lockLeft: 1 << 14, lockRight: 1 << 15, stand: 1 << 16, crate: 1 << 17, box: 1 << 18,
+  reflectors: 1 << 19, bell: 1 << 20, guard: 1 << 21, noFront: 1 << 22, noSeat: 1 << 23,
 };
-/** A cylinder from a to b. */
-function rod(a, b, r, part, slot, segs = 6) {
-  const d = new THREE.Vector3().subVectors(b, a);
-  const g = new THREE.CylinderGeometry(r, r, d.length(), segs, 1, false);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()));
-  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-  return tag(g, part, slot);
-}
-function wheel(z, part, near) {
-  const R = RIDE.wheelRadius, y = R;
-  const parts = [];
-  const tire = new THREE.TorusGeometry(R - 0.017, 0.019, near ? 4 : 3, near ? 18 : 10).rotateY(Math.PI / 2).translate(0, y, z);
-  parts.push(tag(tire, part, COLOR.tire));
-  if (near) parts.push(tag(new THREE.TorusGeometry(R - 0.042, 0.008, 3, 14).rotateY(Math.PI / 2).translate(0, y, z), part, COLOR.metal));
-  const spokes = near ? 9 : 3; // near: 18 spokes
-  for (let k = 0; k < spokes; k++) {
-    const a = (k / spokes) * Math.PI;
-    const s = new THREE.BoxGeometry(0.004, 2 * (R - 0.04), 0.006).rotateX(a).translate(0, y, z);
-    parts.push(tag(s, part, COLOR.metal));
-  }
-  parts.push(tag(new THREE.CylinderGeometry(0.022, 0.022, 0.1, 6).rotateZ(Math.PI / 2).translate(0, y, z), part, COLOR.dark));
-  return parts;
-}
+const O = BIKE_OPT;
+const PARKED_ONLY = O.cover | O.lockLeft | O.lockRight;
+// option bit -> item, and the coarsest level of detail it is still drawn at
+const OPTION_ITEMS = [['basket', 3], ['rack', 3], ['panniers', 3], ['fenders', 2], ['lamps', 1], ['bottle', 2], ['cover', 3], ['lockFrame', 1], ['lockLeft', 2], ['lockRight', 2], ['crate', 3], ['box', 3], ['reflectors', 1], ['bell', 1], ['guard', 2]]
+  .map(([n, lod]) => ({ bit: O[n], item: ITEM[n], lod }));
+const PANNIERS = [0x1d1f22, 0x3a3d42, 0xc9a23a, 0x9a2e2a, 0x27344f, 0x4f5a3a, 0xc2662e, 0x2d6b70]; // ESTIMATE: plain
 
-/** The bike geometry (reference size, facing -z, ground at y = 0). lod 0 near, 1 far. */
-export function buildBicycleGeometry(lod = 0) {
-  const near = lod === 0;
-  const [, by, bz] = RIDE.bb;
-  const BB = V(0, by, bz);
-  const seat = V(0, RIDE.saddle[1], RIDE.saddle[2]);
-  const cluster = new THREE.Vector3().lerpVectors(BB, seat, 0.8);
-  const headTop = V(...RIDE.headTop), headBot = V(...RIDE.headBottom);
-  const rear = V(0, RIDE.wheelRadius, RIDE.rearAxleZ), front = V(0, RIDE.wheelRadius, RIDE.frontAxleZ);
-  const s = near ? 6 : 4;
-  const F = PART.frame;
-  const g = [
-    rod(BB, cluster, 0.017, F, COLOR.frame, s),
-    rod(cluster, headTop.clone().add(V(0, -0.025, 0)), 0.016, F, COLOR.frame, s),
-    rod(BB, headBot.clone().add(V(0, 0.02, 0.005)), 0.02, F, COLOR.frame, s),
-    rod(headBot, headTop, 0.022, F, COLOR.frame, s),
-    rod(cluster, seat.clone().add(V(0, -0.03, 0)), 0.012, F, COLOR.metal, s),
-  ];
-  for (const x of near ? [-0.06, 0.06] : [0]) {
-    g.push(rod(BB.clone().add(V(x * 0.5, 0, 0)), rear.clone().add(V(x, 0, 0)), 0.011, F, COLOR.frame, s));
-    g.push(rod(cluster.clone().add(V(x * 0.3, -0.01, 0)), rear.clone().add(V(x, 0, 0)), 0.01, F, COLOR.frame, s));
-  }
-  // saddle
-  g.push(tag(new THREE.SphereGeometry(1, near ? 8 : 5, near ? 4 : 3).scale(0.07, 0.024, 0.13).translate(0, RIDE.saddle[1], RIDE.saddle[2] - 0.01), F, COLOR.black));
-  // wheels
-  g.push(...wheel(RIDE.rearAxleZ, PART.rearWheel, near), ...wheel(RIDE.frontAxleZ, PART.frontWheel, near));
-  // fork, stem, bars (steer)
-  const ST = PART.steer;
-  for (const x of near ? [-0.045, 0.045] : [0]) g.push(rod(headBot.clone().add(V(x, 0, 0)), front.clone().add(V(x * 1.1, 0, 0)), 0.012, ST, COLOR.frame, s));
-  const barC = V(0, RIDE.grip[1] - 0.025, RIDE.grip[2] - 0.035);
-  g.push(rod(headTop, barC, 0.015, ST, COLOR.metal, s));
-  const gx = RIDE.grip[0];
-  for (const sx of [-1, 1]) {
-    const mid = V(sx * 0.17, RIDE.grip[1] - 0.012, RIDE.grip[2] - 0.035);
-    const end = V(sx * (gx + 0.035), RIDE.grip[1] + 0.004, RIDE.grip[2] + 0.012);
-    const gripStart = new THREE.Vector3().lerpVectors(mid, end, 0.35);
-    g.push(rod(barC, mid, 0.011, ST, COLOR.metal, s));
-    g.push(rod(mid, gripStart, 0.011, ST, COLOR.metal, s));
-    g.push(rod(gripStart, end, 0.016, ST, COLOR.black, s));
-  }
-  // cranks and pedals: right arm forward, left back (bind = crank angle 0)
-  const c = RIDE.crank, px = RIDE.pedalX;
-  g.push(rod(V(0.07, by, bz), V(0.07, by, bz - c), 0.011, PART.crank, COLOR.metal, 4));
-  g.push(rod(V(-0.07, by, bz), V(-0.07, by, bz + c), 0.011, PART.crank, COLOR.metal, 4));
-  g.push(tag(new THREE.CylinderGeometry(0.095, 0.095, 0.008, near ? 12 : 6).rotateZ(Math.PI / 2).translate(0.06, by, bz), PART.crank, COLOR.dark));
-  g.push(tag(new THREE.BoxGeometry(0.09, 0.02, 0.06).translate(px, by, bz - c), PART.pedalR, COLOR.black));
-  g.push(tag(new THREE.BoxGeometry(0.09, 0.02, 0.06).translate(-px, by, bz + c), PART.pedalL, COLOR.black));
-  if (near) {
-    // chain
-    g.push(rod(V(0.06, by + 0.095, bz), V(0.06, RIDE.wheelRadius + 0.04, RIDE.rearAxleZ), 0.005, F, COLOR.dark, 3));
-    g.push(rod(V(0.06, by - 0.095, bz), V(0.06, RIDE.wheelRadius - 0.04, RIDE.rearAxleZ), 0.005, F, COLOR.dark, 3));
-  }
-  people_bikeOptionParts(g, near, { barC, seat, rear, front });
-  const geo = mergeGeometries(g);
-  geo.computeBoundingSphere();
-  geo.name = `bicycle-lod${lod}`;
-  return geo;
-}
+const BIKE_FLOATS = 16;           // per bike: x y z heading | wheel crank steer lean | colour scale pitch kind | flags wear seed 0
+const LEAN_RATE = 6;
+const LOD_AT = [2.8, 7.5, 20];      // m: level 0 nearer than the first, then 1, 2 and 3 (distances for lodDistance 14 or more)
+const LOD_SLACK = 1.07;           // a level is left only this far past its distance: no flicker at the edge
+const MAX_NEAR = 5, MAX_MIDDLE = 16; // bikes at level 0 and 1 at once; a full rack beside the camera pulls the distances in
+const DRAWS_PER_BIKE = 11;        // the most ranges one bike is drawn as
+const NO_WHEEL_PITCH = -0.3, NO_WHEEL_DROP = 0.38; // rad, and metres down per radian (the back wheel stays on the ground)
+const IND_W = 256;                // width of the draw-number -> bike texture
 
-/** A box (centre, size) as a tagged, non-indexed geometry. */
-function slab(c, sz, part, slot) { return tag(new THREE.BoxGeometry(sz[0], sz[1], sz[2]).translate(c[0], c[1], c[2]), part, slot); }
-/** An open-topped box (five faces, seen from inside and out). */
-function openBox(c, sz, part, slot) {
-  const [w, h, d] = sz, out = [];
-  const faces = [[[0, -h / 2, 0], [w, 0.004, d]], [[-w / 2, 0, 0], [0.004, h, d]], [[w / 2, 0, 0], [0.004, h, d]], [[0, 0, -d / 2], [w, h, 0.004]], [[0, 0, d / 2], [w, h, 0.004]]];
-  for (const [o, s] of faces) out.push(slab([c[0] + o[0], c[1] + o[1], c[2] + o[2]], s, part, slot));
-  return out;
-}
-/** A mudguard: an arc of a thin torus over a wheel, from angle a0 (0 = forward, pi/2 = up) through `arc`. */
-function fender(z, a0, arc, part) {
-  const R = RIDE.wheelRadius;
-  const g = new THREE.TorusGeometry(R + 0.022, 0.012, 3, 9, arc).rotateZ(a0).rotateY(Math.PI / 2).translate(0, R, z);
-  g.scale(1.6, 1, 1); // a little wider than the tyre (scales the x of the cross-section only: the arc lies in x = 0)
-  return tag(g, part, COLOR.dark);
-}
-
-/** The optional parts (BIKE_OPT), appended to the part list `g` of buildBicycleGeometry. */
-function people_bikeOptionParts(g, near, { barC, seat, rear, front }) {
-  const F = PART.frame, ST = PART.steer;
-  // front basket on the bars, over the front wheel (ESTIMATE 0.30 x 0.20 x 0.24 m, black wire)
-  _opt = BIKE_OPT.basket;
-  const bc = [0, 0.845, -0.665];
-  if (near) {
-    g.push(...openBox(bc, [0.3, 0.2, 0.24], ST, COLOR.basket));
-    g.push(rod(V(0, bc[1] + 0.06, bc[2] + 0.12), barC.clone().add(V(0, -0.01, 0)), 0.006, ST, COLOR.dark, 3));
-    g.push(rod(V(0, bc[1] - 0.1, bc[2] + 0.06), front.clone().add(V(0, 0.05, 0)), 0.006, ST, COLOR.dark, 3));
-  } else g.push(slab(bc, [0.3, 0.2, 0.24], ST, COLOR.basket));
-  // rear rack: a flat grid over the rear wheel on two pairs of struts
-  _opt = BIKE_OPT.rack;
-  const ry = 0.735, rz0 = 0.24, rz1 = 0.6;
-  if (near) {
-    for (const x of [-0.065, 0.065]) {
-      g.push(rod(V(x, ry, rz0), V(x, ry, rz1), 0.006, F, COLOR.dark, 3));
-      g.push(rod(V(x, ry, rz1 - 0.02), rear.clone().add(V(x * 1.05, 0, 0)), 0.006, F, COLOR.dark, 3));
-      g.push(rod(V(x, ry, rz0 + 0.01), seat.clone().add(V(x * 0.4, -0.2, 0.04)), 0.005, F, COLOR.dark, 3));
-    }
-    for (const z of [rz0, (rz0 + rz1) / 2, rz1]) g.push(rod(V(-0.068, ry, z), V(0.068, ry, z), 0.005, F, COLOR.dark, 3));
-  } else g.push(slab([0, ry, (rz0 + rz1) / 2], [0.13, 0.012, rz1 - rz0], F, COLOR.dark));
-  // panniers either side of the rack (ESTIMATE 0.10 x 0.30 x 0.27 m each)
-  _opt = BIKE_OPT.panniers;
-  for (const x of [-0.125, 0.125]) {
-    g.push(slab([x, 0.59, 0.43], [0.1, 0.29, 0.27], F, COLOR.pannier));
-    if (near) g.push(slab([x * 1.06, 0.69, 0.43], [0.11, 0.07, 0.275], F, COLOR.pannier)); // the flap
-  }
-  // mudguards
-  if (near) {
-    _opt = BIKE_OPT.fenders;
-    g.push(fender(RIDE.rearAxleZ, 0.45 * Math.PI, 0.72 * Math.PI, F));
-    g.push(fender(RIDE.frontAxleZ, 0.18 * Math.PI, 0.72 * Math.PI, ST));
-  }
-  // lamps: front on the bars, rear on the seat post (they glow when the bike is ridden at night)
-  _opt = BIKE_OPT.lamps;
-  g.push(tag(new THREE.CylinderGeometry(0.024, 0.02, 0.05, near ? 8 : 4).rotateX(Math.PI / 2).translate(0, barC.y - 0.035, barC.z - 0.04), ST, COLOR.lampFront));
-  g.push(slab([0, seat.y - 0.15, seat.z + 0.035], [0.04, 0.05, 0.022], F, COLOR.lampRear));
-  _opt = 0;
-}
+// colour (linear), gloss, metal: by SLOT
+const SLOTS = {
+  frame: [0, 0.55, 0], tire: [0x26262a, 0.05, 0], alu: [0xb4b8bb, 0.5, 0.75], black: [0x1b1c1e, 0.16, 0], dark: [0x3c3f43, 0.35, 0.4], basket: [0x222427, 0.25, 0],
+  pannier: [0, 0.06, 0], lampFront: [0xdfe2e0, 0.9, 0.2], lampRear: [0x8c1512, 0.8, 0], chrome: [0xd4d8da, 0.9, 1], rimAlu: [0xbfc3c6, 0.5, 0.7], rimBlack: [0x1a1b1d, 0.4, 0],
+  chain: [0x5b574f, 0.4, 0.5], cog: [0x8d9091, 0.5, 0.7], leather: [0x5b3a22, 0.25, 0], red: [0xa81812, 0.9, 0], white: [0xd9d7cd, 0.4, 0], amber: [0xd97a14, 0.9, 0], tan: [0xa98455, 0.08, 0],
+  cable: [0x17181a, 0.3, 0], bottle: [0, 0.4, 0], bag: [0, 0.35, 0], fork: [0, 0.5, 0], crate: [0, 0.2, 0], box: [0, 0.1, 0], lock: [0, 0.3, 0], grip: [0, 0.08, 0], rotor: [0xa6aaad, 0.7, 0.8],
+  battery: [0x141517, 0.6, 0], grey: [0xa4a8aa, 0.3, 0.2],
+};
+const lin = (hex) => { const k = new THREE.Color(hex); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; };
+const names = Object.keys(SLOT), f4 = (v) => v.toFixed(4);
+// parts whose colour differs from bike to bike: four choices each, by the bike's seed
+const CHOICES = {
+  bottle: [0x2c3036, 0xbfd3dc, 0xd8d8d4, 0x7fa9c4], bag: [0xe4e4e0, 0xe4e4e0, 0x23252a, 0xc9b48c], fork: [0, 0x17181a, 0, 0x17181a], crate: [0x2a2d33, 0x2b4a86, 0x8c8f92, 0x9a2c26],
+  box: [0x1a1b1e, 0x1a1b1e, 0x2c3138, 0x7d2420], lock: [0x17181a, 0x17181a, 0x202329, 0xc4791c], grip: [0x17181a, 0x17181a, 0x5b3a22, 0x3a3c40],
+};
 
 const VERT_HEAD = /* glsl */ `
-attribute vec3 aBike;   // part, colour slot, option bit (0: always)
-attribute vec4 iPos;    // x, y, z, heading
-attribute vec4 iBike;   // wheel angle, crank angle, steering angle, lean (roll)
-attribute vec4 iCol;    // frame colour 0xRRGGBB, scale, pitch, options (BIKE_OPT)
+attribute vec4 aBike;   // part, colour slot, shade 0..255, 0
 #ifdef BIKE_COLOR
 flat varying vec3 vBikeColor;
-flat varying vec3 vBikeGlow;
-const vec3 PANNIERS[8] = vec3[8](${PANNIERS.map((c) => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; }).join(', ')});
+flat varying vec4 vBikeInfo;  // slot, wear, seed, lit
+varying vec4 vBikeAt;         // the point on the bike, at rest, and the shade
+const vec3 SLOT_COLOR[${names.length}] = vec3[${names.length}](${names.map((n) => lin(SLOTS[n][0])).join(', ')});
+const vec3 PANNIERS[8] = vec3[8](${PANNIERS.map(lin).join(', ')});
+${Object.entries(CHOICES).map(([n, c]) => `const vec3 PICK_${n}[4] = vec3[4](${c.map(lin).join(', ')});`).join('\n')}
 #endif
-const vec3 REAR = vec3(0.0, ${RIDE.wheelRadius.toFixed(4)}, ${RIDE.rearAxleZ.toFixed(4)});
-const vec3 FRONT = vec3(0.0, ${RIDE.wheelRadius.toFixed(4)}, ${RIDE.frontAxleZ.toFixed(4)});
-const vec3 BB = vec3(${RIDE.bb.map((v) => v.toFixed(4)).join(', ')});
-const vec3 HEAD_TOP = vec3(${RIDE.headTop.map((v) => v.toFixed(4)).join(', ')});
-const vec3 HEAD_AXIS = normalize(vec3(${RIDE.headTop.map((v, i) => (v - RIDE.headBottom[i]).toFixed(4)).join(', ')}));
+const vec4 AXLES[${KIND_AXLES.length}] = vec4[${KIND_AXLES.length}](${KIND_AXLES.map((a) => `vec4(${a.map(f4).join(', ')})`).join(', ')});
+const vec4 HEADS[${KIND_HEADS.length}] = vec4[${KIND_HEADS.length}](${KIND_HEADS.map((a) => `vec4(${a.map(f4).join(', ')})`).join(', ')});
+const vec3 BB = vec3(${RIDE.bb.map(f4).join(', ')});
 vec3 bikeRotX(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
 vec3 bikeRotAxis(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
 void bikeTransform(out vec3 P, out vec3 N) {
-  int part = int(aBike.x + 0.5);
+  ivec2 size = textureSize(batchingIdTexture, 0);
+  int draw = gl_DrawID;
+#ifndef BIKE_COLOR
+  draw += size.x * (size.y / 2);   // the shadow map's own list: the second half
+#endif
+  int bike = int(texelFetch(batchingIdTexture, ivec2(draw % size.x, draw / size.x), 0).r) * 4;
+  int w = textureSize(batchingTexture, 0).x;
+  ivec2 at = ivec2(bike % w, bike / w);
+  vec4 iPos = texelFetch(batchingTexture, at, 0), iBike = texelFetch(batchingTexture, at + ivec2(1, 0), 0), iCol = texelFetch(batchingTexture, at + ivec2(2, 0), 0);
+  int part = int(aBike.x + 0.5), kind = int(iCol.w + 0.5);
+  vec4 ax = AXLES[kind], hd = HEADS[kind];
   vec3 p = position, n = normal;
-  if (part == 1) { p = bikeRotX(p - REAR, -iBike.x) + REAR; n = bikeRotX(n, -iBike.x); }
-  else if (part == 2) { p = bikeRotX(p - FRONT, -iBike.x) + FRONT; n = bikeRotX(n, -iBike.x); }
+  if (part == 1) { vec3 c = vec3(0.0, ax.y, ax.x); float a = -iBike.x * ${f4(RIDE.wheelRadius)} / ax.y; p = bikeRotX(p - c, a) + c; n = bikeRotX(n, a); }
+  else if (part == 2) { vec3 c = vec3(0.0, ax.w, ax.z); float a = -iBike.x * ${f4(RIDE.wheelRadius)} / ax.w; p = bikeRotX(p - c, a) + c; n = bikeRotX(n, a); }
   else if (part == 4) { p = bikeRotX(p - BB, -iBike.y) + BB; n = bikeRotX(n, -iBike.y); }
   else if (part == 5 || part == 6) {
-    vec3 arm = vec3(0.0, 0.0, part == 6 ? -${RIDE.crank.toFixed(4)} : ${RIDE.crank.toFixed(4)});
+    vec3 arm = vec3(0.0, 0.0, part == 6 ? -${f4(RIDE.crank)} : ${f4(RIDE.crank)});
     p += bikeRotX(arm, -iBike.y) - arm;
   }
-  if (part == 2 || part == 3) { p = bikeRotAxis(p - HEAD_TOP, HEAD_AXIS, iBike.z) + HEAD_TOP; n = bikeRotAxis(n, HEAD_AXIS, iBike.z); }
+  if (part == 2 || part == 3) { vec3 o = vec3(0.0, hd.xy), k = vec3(0.0, hd.zw); p = bikeRotAxis(p - o, k, iBike.z) + o; n = bikeRotAxis(n, k, iBike.z); }
   p *= iCol.y;
   float cr = cos(iBike.w), sr = sin(iBike.w), cp = cos(iCol.z), sp = sin(iCol.z), ch = cos(iPos.w), sh = sin(iPos.w);
   p = vec3(p.x * cr - p.y * sr, p.x * sr + p.y * cr, p.z); n = vec3(n.x * cr - n.y * sr, n.x * sr + n.y * cr, n.z);
   p = vec3(p.x, p.y * cp - p.z * sp, p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp - n.z * sp, n.y * sp + n.z * cp);
   P = vec3(p.x * ch + p.z * sh, p.y, -p.x * sh + p.z * ch) + iPos.xyz;
   N = normalize(vec3(n.x * ch + n.z * sh, n.y, -n.x * sh + n.z * ch));
-  int opts = int(iCol.w + 0.5);
-  if (iCol.y <= 0.0 || (aBike.z > 0.5 && (opts & int(aBike.z + 0.5)) == 0)) P = vec3(0.0, -100.0, 0.0);
 #ifdef BIKE_COLOR
-  int slot = int(aBike.y + 0.5);
-  bool lit = (opts & ${BIKE_OPT.lit}) != 0;
-  vBikeGlow = slot == 7 && lit ? vec3(1.6, 1.5, 1.3) : slot == 8 && lit ? vec3(1.5, 0.06, 0.04) : vec3(0.0);
-  if (slot == 0) {
-    float c = iCol.x; float r = floor(c / 65536.0); float g = floor((c - r * 65536.0) / 256.0); float b = c - r * 65536.0 - g * 256.0;
-    vec3 s = vec3(r, g, b) / 255.0;
-    vBikeColor = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
-  } else if (slot == 6) vBikeColor = PANNIERS[(opts >> 8) & 7];
-  else vBikeColor = slot == 1 ? vec3(0.012) : slot == 2 ? vec3(0.42, 0.44, 0.46) : slot == 3 ? vec3(0.01) : slot == 5 ? vec3(0.03, 0.032, 0.035)
-    : slot == 7 ? vec3(0.75, 0.74, 0.7) : slot == 8 ? vec3(0.35, 0.02, 0.02) : vec3(0.05, 0.052, 0.056);
+  vec4 iMore = texelFetch(batchingTexture, at + ivec2(3, 0), 0);
+  int slot = int(aBike.y + 0.5), flags = int(iMore.x + 0.5);
+  float c = iCol.x; float r = floor(c / 65536.0); float g = floor((c - r * 65536.0) / 256.0); float b = c - r * 65536.0 - g * 256.0;
+  vec3 s = vec3(r, g, b) / 255.0;
+  vec3 paint = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
+  vBikeColor = SLOT_COLOR[slot];
+  if (slot == ${SLOT.frame}) vBikeColor = paint;
+  else if (slot == ${SLOT.pannier}) vBikeColor = PANNIERS[(flags >> 1) & 7];
+${Object.keys(CHOICES).map((n, i) => `  else if (slot == ${SLOT[n]}) { int q = int(fract(iMore.z * ${(7.31 + i * 3.77).toFixed(2)}) * 4.0); vBikeColor = ${n === 'fork' ? 'q == 0 || q == 2 ? paint : ' : ''}PICK_${n}[q]; }`).join('\n')}
+  vBikeInfo = vec4(float(slot), iMore.y, iMore.z, float(flags & 1));
+  vBikeAt = vec4(position, aBike.z / 255.0);
 #endif
 }
 `;
+const FRAG_HEAD = /* glsl */ `
+flat varying vec3 vBikeColor;
+flat varying vec4 vBikeInfo;
+varying vec4 vBikeAt;
+const vec2 SLOT_GLOSS[${names.length}] = vec2[${names.length}](${names.map((n) => `vec2(${f4(SLOTS[n][1])}, ${f4(SLOTS[n][2])})`).join(', ')});
+float bikeHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float bikeNoise(vec3 p) {
+  vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(bikeHash(i), bikeHash(i + vec3(1, 0, 0)), f.x), mix(bikeHash(i + vec3(0, 1, 0)), bikeHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(bikeHash(i + vec3(0, 0, 1)), bikeHash(i + vec3(1, 0, 1)), f.x), mix(bikeHash(i + vec3(0, 1, 1)), bikeHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+`;
+// paint, dirt and rust: dust on what is low, brown specks on worn steel, the chain's links; fine
+// grain fades out with distance (it would shimmer)
+const FRAG_COLOR = /* glsl */ `
+  int bikeSlot = int(vBikeInfo.x + 0.5);
+  float bikeWear = vBikeInfo.y, bikeNear = 1.0 - smoothstep(3.0, 9.0, vViewPosition.z);
+  vec2 bikeGloss = SLOT_GLOSS[bikeSlot];
+  vec3 bikeCol = vBikeColor * vBikeAt.w;
+  {
+    vec3 q = vBikeAt.xyz + vBikeInfo.z * 17.0;
+    float coarse = bikeNear > 0.0 ? mix(0.5, bikeNoise(q * 38.0), bikeNear) : 0.5, fine = bikeNear > 0.0 ? mix(0.5, bikeNoise(q * 210.0), bikeNear) : 0.5;
+    if (bikeSlot == ${SLOT.chain}) {
+      float link = abs(fract(vBikeAt.z / 0.0254) - 0.5) * 2.0;
+      bikeCol *= mix(1.0, 0.45 + 0.9 * smoothstep(0.25, 0.5, link), bikeNear);
+      bikeCol = mix(bikeCol, vec3(0.16, 0.055, 0.02), smoothstep(0.35, 0.9, bikeWear) * (0.5 + 0.5 * coarse));
+    }
+    bool steel = bikeSlot == ${SLOT.cog} || bikeSlot == ${SLOT.dark} || bikeSlot == ${SLOT.chrome} || bikeSlot == ${SLOT.alu} || bikeSlot == ${SLOT.basket} || bikeSlot == ${SLOT.rotor};
+    float rust = steel ? smoothstep(0.5, 1.0, bikeWear) * smoothstep(0.45, 0.75, coarse * 0.6 + fine * 0.4) * 0.85
+      : bikeSlot == ${SLOT.frame} ? 0.8 * smoothstep(0.5, 1.0, bikeWear) * smoothstep(0.66, 0.79, coarse * 0.55 + fine * 0.45 + 0.05 * bikeWear) * bikeNear : 0.0;
+    bikeCol = mix(bikeCol, vec3(0.14, 0.062, 0.03) * (0.6 + 0.8 * fine), rust);
+    bool tyre = bikeSlot == ${SLOT.tire};
+    float low = tyre ? 0.55 : 1.0 - smoothstep(0.12, 0.62, vBikeAt.y);
+    float dust = (0.1 + 0.6 * bikeWear) * low * (0.35 + 0.9 * coarse);
+    bikeCol = mix(bikeCol, vec3(0.15, 0.125, 0.095), clamp(dust * (tyre ? 0.6 : 0.62), 0.0, 0.8));
+    bikeGloss *= (1.0 - 0.9 * max(rust, clamp(dust * 1.3, 0.0, 1.0))) * (1.0 - 0.45 * bikeWear);
+  }
+  vec4 diffuseColor = vec4( diffuse * bikeCol, opacity );`;
+// gloss: the sky (and the ground, darker) mirrored in paint and metal, and the sun's glint, both
+// scaled by the light that falls on the spot, so nothing shines in the dark
+const FRAG_GLOSS = /* glsl */ `
+  #include <aomap_fragment>
+  if (bikeGloss.x > 0.02) {
+    vec3 k = 1.0 / max(diffuseColor.rgb, vec3(0.002)), amb = reflectedLight.indirectDiffuse * k, dir = reflectedLight.directDiffuse * k;
+    vec3 V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, M = reflect(-V, normal);
+    float sky = smoothstep(-0.12, 0.35, dot(M, up)), edge = pow(1.0 - clamp(dot(normal, V), 0.0, 1.0), 4.0);
+    float mirror = bikeGloss.x * (0.045 + 0.4 * edge) * (0.12 + 0.88 * sky);
+    vec3 metal = diffuseColor.rgb * bikeGloss.y;
+    reflectedLight.directDiffuse *= 1.0 - 0.55 * bikeGloss.y; reflectedLight.indirectDiffuse *= 1.0 - 0.45 * bikeGloss.y;
+    reflectedLight.indirectDiffuse += (amb + 0.35 * dir) * (mirror + metal * bikeGloss.x * (0.15 + 1.0 * sky));
+    #if NUM_DIR_LIGHTS > 0
+      float glint = pow(max(dot(M, directionalLights[0].direction), 0.0), 48.0);
+      reflectedLight.directDiffuse += dir * glint * bikeGloss.x * (0.5 + 1.5 * metal);
+    #endif
+  }`;
 
 let _materials = null;
 function bikeMaterials() {
   if (_materials) return _materials;
+  const identity = 'mat4 batchingMatrix = mat4(1.0);'; // the bikes place themselves
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   material.name = 'bicycle';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n#define BIKE_COLOR\n${VERT_HEAD}`)
+      .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n#define BIKE_COLOR\n${VERT_HEAD}`)
+      .replace('#include <batching_vertex>', identity)
       .replace('#include <beginnormal_vertex>', 'vec3 bikeP, bikeN; bikeTransform(bikeP, bikeN); vec3 objectNormal = bikeN;')
       .replace('#include <begin_vertex>', 'vec3 transformed = bikeP;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nflat varying vec3 vBikeColor;\nflat varying vec3 vBikeGlow;')
-      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vBikeColor, opacity );')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vBikeGlow;');
+      .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', FRAG_COLOR)
+      .replace('#include <aomap_fragment>', FRAG_GLOSS)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vBikeInfo.w > 0.5) totalEmissiveRadiance += bikeSlot == ${SLOT.lampFront} ? vec3(1.6, 1.5, 1.3) : bikeSlot == ${SLOT.lampRear} ? vec3(1.5, 0.06, 0.04) : vec3(0.0);`);
   };
   material.customProgramCacheKey = () => 'bicycle';
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
+      .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${VERT_HEAD}`)
+      .replace('#include <batching_vertex>', identity)
       .replace('#include <begin_vertex>', 'vec3 bikeP, bikeN; bikeTransform(bikeP, bikeN); vec3 transformed = bikeP;');
   };
   depth.customProgramCacheKey = () => 'bicycle-depth';
   _materials = { material, depth };
   return _materials;
 }
-const _geo = new Map();
-const bikeGeometry = (lod) => { if (!_geo.has(lod)) _geo.set(lod, buildBicycleGeometry(lod)); return _geo.get(lod); };
+/** The default bike's geometry at a level of detail (0 near .. 3 far), as a geometry of its own. */
+export function buildBicycleGeometry(lod = 0, kind = 0) {
+  const { geometry, ranges } = bikeModels(), b = (kind * BIKE_LODS + lod) * ITEMS.length * 2, g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'aBike']) g.setAttribute(k, geometry.getAttribute(k));
+  g.setIndex(new THREE.BufferAttribute(geometry.index.array.slice(ranges[b], ranges[b + 4] + ranges[b + 5]), 1));
+  return g;
+}
 
-function instanced(geo, capacity) {
-  const ig = new THREE.InstancedBufferGeometry();
-  for (const k of ['position', 'normal', 'aBike']) ig.setAttribute(k, geo.getAttribute(k));
-  const data = new Float32Array(capacity * BIKE_FLOATS);
-  const buf = new THREE.InstancedInterleavedBuffer(data, BIKE_FLOATS, 1);
-  buf.setUsage(THREE.DynamicDrawUsage);
-  ig.setAttribute('iPos', new THREE.InterleavedBufferAttribute(buf, 4, 0));
-  ig.setAttribute('iBike', new THREE.InterleavedBufferAttribute(buf, 4, 4));
-  ig.setAttribute('iCol', new THREE.InterleavedBufferAttribute(buf, 4, 8));
-  ig.instanceCount = 0;
-  ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-  return { geometry: ig, data, buffer: buf };
+/** The mesh three.js draws with one multi-draw call: two draw lists (camera, shadow map) over the shared geometry. */
+class BikeBatch extends THREE.Mesh {
+  constructor(capacity) {
+    const { material, depth } = bikeMaterials(), max = capacity * DRAWS_PER_BIKE;
+    super(bikeModels().geometry, material);
+    this.isBatchedMesh = true;
+    this.customDepthMaterial = depth;
+    this.frustumCulled = false;
+    this.name = 'bicycles';
+    const rows = Math.ceil(max / IND_W), w = Math.max(4, Math.ceil(Math.sqrt(capacity)) * 4);
+    this.half = rows * IND_W;
+    this.data = new Float32Array(w * Math.ceil((capacity * 4) / w) * 4);
+    this.ids = new Uint32Array(this.half * 2);
+    this._matricesTexture = new THREE.DataTexture(this.data, w, this.data.length / 4 / w, THREE.RGBAFormat, THREE.FloatType);
+    this._indirectTexture = new THREE.DataTexture(this.ids, IND_W, rows * 2, THREE.RedIntegerFormat, THREE.UnsignedIntType);
+    this._matricesTexture.needsUpdate = this._indirectTexture.needsUpdate = true;
+    this._colorsTexture = null;
+    this._multiDrawBytesPerElement = 4;
+    this.lists = [0, 1].map(() => ({ starts: new Int32Array(max), counts: new Int32Array(max), n: 0 }));
+    this.use(0);
+  }
+  use(k) { const l = this.lists[k]; this._multiDrawStarts = l.starts; this._multiDrawCounts = l.counts; this._multiDrawCount = l.n; }
+  onBeforeShadow() { this.use(1); }
+  onAfterShadow() { this.use(0); }
+  dispose() { this._matricesTexture.dispose(); this._indirectTexture.dispose(); } // the geometry is shared
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 /**
- * Many bikes, ridden or parked, in one or two draw calls (near and far detail).
- * Per bike: position, heading, colour, scale, and either a speed (wheels and cranks then turn,
- * bars steer and the bike leans from the heading changes) or fixed angles for a parked bike.
+ * Many bikes, ridden or parked, in one draw call. Per bike: kind, position, heading, colour, scale,
+ * what it carries, wear, and either a speed (wheels and cranks then turn, bars steer and the bike
+ * leans from the heading changes) or fixed angles for a parked bike.
+ * lodDistance: below 14 m it pulls the detail distances in proportion. occlude: leave out what stands behind
+ * a building (view.culling), for bikes nobody else has tested.
  */
-export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistance = 350, castShadow = false, receiveShadow = true, camera = null } = {}) {
-  const { material, depth } = bikeMaterials();
-  const near = instanced(bikeGeometry(0), capacity), far = instanced(bikeGeometry(1), capacity);
+export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistance = 350, castShadow = false, receiveShadow = true, camera = null, occlude = false } = {}) {
+  const { ranges } = bikeModels(), I2 = ITEMS.length * 2;
   const object = new THREE.Group();
   object.name = 'bicycles';
-  const meshes = [near, far].map((g, k) => {
-    const m = new THREE.Mesh(g.geometry, material);
-    m.customDepthMaterial = depth; m.frustumCulled = false; m.castShadow = castShadow; m.receiveShadow = receiveShadow;
-    m.name = k ? 'bicycles-far' : 'bicycles-near';
-    object.add(m);
-    return m;
-  });
-  const N = capacity;
+  const mesh = new BikeBatch(capacity);
+  mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+  object.add(mesh);
+  const N = capacity, data = mesh.data, ids = mesh.ids, half = mesh.half, main = mesh.lists[0], shade = mesh.lists[1];
   const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N), hd = new Float32Array(N);
   const speed = new Float32Array(N), wheelA = new Float32Array(N), crankA = new Float32Array(N), steer = new Float32Array(N);
   const roll = new Float32Array(N), pitch = new Float32Array(N), lastHd = new Float32Array(N);
-  const color = new Float32Array(N), scale = new Float32Array(N).fill(1), opts = new Float32Array(N);
-  const visible = new Uint8Array(N).fill(1), auto = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
-  for (let i = 0; i < N; i++) { color[i] = BIKE_COLORS[i % BIKE_COLORS.length]; crankA[i] = (i * 2.399) % (2 * Math.PI); wheelA[i] = i * 1.3; }
-  let count = 0, nNear = 0, nFar = 0, lastMs = 0;
+  const color = new Float32Array(N), scale = new Float32Array(N).fill(1), opts = new Int32Array(N), kind = new Uint8Array(N), wear = new Float32Array(N).fill(0.2), seed = new Float32Array(N);
+  const visible = new Uint8Array(N).fill(1), auto = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1), dirty = new Uint8Array(N).fill(1), moved = new Uint8Array(N), lodOf = new Uint8Array(N).fill(3);
+  for (let i = 0; i < N; i++) { color[i] = BIKE_COLORS[i % BIKE_COLORS.length]; crankA[i] = (i * 2.399) % (2 * Math.PI); wheelA[i] = i * 1.3; seed[i] = (i * 0.61803) % 1; }
+  let count = 0, nNear = 0, nFar = 0, nTris = 0, triNear = 0, triFar = 0, lastMs = 0, idDirty = false, pull = 1, held = -1;
+  const at = LOD_AT.map((d) => d * Math.min(1, lodDistance / 14)), nLod = new Int32Array(BIKE_LODS);
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere();
-  const upload = (g, n, m) => {
-    g.geometry.instanceCount = n; m.visible = n > 0;
-    if (n) { g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * BIKE_FLOATS); g.buffer.needsUpdate = true; }
-  };
 
-  function write(d, slot, i) {
-    const o = slot * BIKE_FLOATS;
-    d[o] = px[i]; d[o + 1] = py[i]; d[o + 2] = pz[i]; d[o + 3] = hd[i];
-    d[o + 4] = wheelA[i]; d[o + 5] = crankA[i]; d[o + 6] = steer[i]; d[o + 7] = roll[i];
-    d[o + 8] = color[i]; d[o + 9] = scale[i]; d[o + 10] = pitch[i]; d[o + 11] = opts[i];
+  /** Add one range to a list, joining it to the one before when they touch and belong to the same bike. */
+  function draw(list, off, i, base, item) {
+    const c = ranges[base + item * 2 + 1];
+    if (!c) return 0;
+    const s = ranges[base + item * 2] * 4, n = list.n;
+    if (n && ids[off + n - 1] === i && list.starts[n - 1] + list.counts[n - 1] * 4 === s) { list.counts[n - 1] += c; return c; }
+    list.starts[n] = s; list.counts[n] = c;
+    if (ids[off + n] !== i) { ids[off + n] = i; idDirty = true; }
+    list.n = n + 1;
+    return c;
+  }
+  function drawBike(list, off, i, lod) {
+    const base = (kind[i] * BIKE_LODS + lod) * I2, o = opts[i];
+    let n = draw(list, off, i, base, ITEM.body);
+    if (!(o & O.noFront)) n += draw(list, off, i, base, ITEM.front);
+    if (!(o & O.noSeat)) n += draw(list, off, i, base, ITEM.seat);
+    for (let k = 0; k < OPTION_ITEMS.length; k++) {
+      const q = OPTION_ITEMS[k];
+      if ((o & q.bit) && (lod <= q.lod || (q.bit === O.lamps && (o & O.lit)))) n += draw(list, off, i, base, q.item);
+    }
+    if ((o & O.stand) && lod < 2) n += draw(list, off, i, base, !auto[i] && !moved[i] && roll[i] > -0.02 && roll[i] < 0.135 ? ITEM.standDown : ITEM.standUp);
+    return n / 3;
+  }
+  function write(i) {
+    const o = i * BIKE_FLOATS, nose = opts[i] & O.noFront ? NO_WHEEL_PITCH : 0; // no front wheel: down on the fork's ends
+    data[o] = px[i]; data[o + 1] = py[i] + nose * NO_WHEEL_DROP; data[o + 2] = pz[i]; data[o + 3] = hd[i];
+    data[o + 4] = wheelA[i]; data[o + 5] = crankA[i]; data[o + 6] = steer[i]; data[o + 7] = roll[i];
+    data[o + 8] = color[i]; data[o + 9] = scale[i]; data[o + 10] = pitch[i] + nose; data[o + 11] = kind[i];
+    data[o + 12] = ((opts[i] & O.lit) ? 1 : 0) + ((opts[i] >> 8) & 7) * 2; data[o + 13] = wear[i]; data[o + 14] = seed[i];
+    dirty[i] = 0;
   }
 
   function update(dt, view = null) {
     const t0 = performance.now();
     dt = Math.min(Math.max(dt, 0), 0.1);
-    const cam = view?.camera ?? camera, frustum = view?.frustum ?? null;
+    const cam = view?.camera ?? camera, frustum = view?.frustum ?? null, see = occlude ? view?.culling?.sphereVisible ?? null : null;
     if (cam) cam.getWorldPosition(camPos);
-    nNear = nFar = 0;
+    main.n = shade.n = 0; nTris = triNear = triFar = 0; idDirty = false;
+    nLod.fill(0);
     const k = 1 - Math.exp(-LEAN_RATE * dt);
+    let any = false;
     for (let i = 0; i < count; i++) {
       if (!visible[i]) continue;
       if (auto[i]) {
         const v = speed[i];
-        wheelA[i] = (wheelA[i] + v / (RIDE.wheelRadius * scale[i]) * dt) % (2 * Math.PI);
+        wheelA[i] = (wheelA[i] + v / (RIDE.wheelRadius * scale[i]) * dt) % (200 * Math.PI);
         if (fresh[i]) { lastHd[i] = hd[i]; fresh[i] = 0; }
         const turn = dt > 0 ? wrapAngle(hd[i] - lastHd[i]) / dt : 0;
         lastHd[i] = hd[i];
@@ -338,13 +337,34 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
         const steerT = v > 0.3 ? clamp(Math.atan(wb * turn / v), -0.5, 0.5) : steer[i];
         steer[i] += (steerT - steer[i]) * k;
         roll[i] += (clamp(Math.atan(turn * v / 9.81), -0.45, 0.45) - roll[i]) * k;
+        dirty[i] = 1;
       }
-      let d = 0;
-      if (cam) { const dx = px[i] - camPos.x, dy = py[i] + 0.5 - camPos.y, dz = pz[i] - camPos.z; d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > maxDistance) continue; }
-      if (frustum) { sphere.center.set(px[i], py[i] + 0.55 * scale[i], pz[i]); sphere.radius = 1.0 * scale[i]; if (!frustum.intersectsSphere(sphere)) continue; }
-      if (!cam || d < lodDistance) write(near.data, nNear++, i); else write(far.data, nFar++, i);
+      let lod = 0;
+      if (cam) {
+        const dx = px[i] - camPos.x, dy = py[i] + 0.5 - camPos.y, dz = pz[i] - camPos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > maxDistance) continue;
+        // the level by distance; the one it has now holds a little longer
+        const old = lodOf[i];
+        for (lod = 0; lod < 3; lod++) if (d < at[lod] * (lod < 2 ? pull : 1) * (old <= lod ? LOD_SLACK : 1)) break;
+        if (held >= 0) lod = held;
+        lodOf[i] = lod;
+      }
+      if (see) { if (!see(px[i], py[i] + 0.55 * scale[i], pz[i], 1.0 * scale[i])) { moved[i] = 0; continue; } } // (behind a building too)
+      else if (frustum) { sphere.center.set(px[i], py[i] + 0.55 * scale[i], pz[i]); sphere.radius = 1.0 * scale[i]; if (!frustum.intersectsSphere(sphere)) { moved[i] = 0; continue; } }
+      nLod[lod]++;
+      if (dirty[i]) { write(i); any = true; }
+      const n = drawBike(main, 0, i, lod);
+      if (lod < 2) triNear += n; else triFar += n;
+      if (mesh.castShadow) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
+      moved[i] = 0;
     }
-    upload(near, nNear, meshes[0]); upload(far, nFar, meshes[1]);
+    nNear = nLod[0] + nLod[1]; nFar = nLod[2] + nLod[3]; nTris = triNear + triFar;
+    // a full rack beside the camera: bring the near distances in, gently; let them out again later
+    if (nLod[0] > MAX_NEAR || nLod[1] > MAX_MIDDLE) pull = Math.max(0.6, pull * 0.96); else if (pull < 1 && nLod[0] < MAX_NEAR && nLod[1] < MAX_MIDDLE - 3) pull = Math.min(1, pull * 1.002);
+    if (any) mesh._matricesTexture.needsUpdate = true;
+    if (idDirty) mesh._indirectTexture.needsUpdate = true;
+    mesh.visible = main.n > 0;
+    mesh.use(0);
     lastMs = performance.now() - t0;
   }
 
@@ -352,53 +372,116 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
     object, capacity,
     get count() { return count; },
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
-    setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; },
+    /** Move a bike. A parked one that is moved has been taken: its lock, saddle bag and stand come off or up. */
+    setTransform(i, x, y, z, heading) { px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; dirty[i] = moved[i] = 1; opts[i] &= ~PARKED_ONLY; },
     /** m/s; turns the wheels (and, for a ridden bike, steering and lean follow the heading). */
     setSpeed(i, v) { speed[i] = v; },
-    setColor(i, hex) { color[i] = hex; },
+    setColor(i, hex) { color[i] = hex; dirty[i] = 1; },
+    /** Which kind of bike (BIKE_KIND). */
+    setKind(i, k) { kind[i] = k; dirty[i] = 1; },
+    getKind(i) { return kind[i]; },
+    /** Everything about a bike but where it is: { kind, color, options, wear } (bikeSpec). */
+    setSpec(i, s) { kind[i] = s.kind; color[i] = s.color; opts[i] = s.options; wear[i] = s.wear; seed[i] = s.seed; dirty[i] = 1; },
+    /** 0 new .. 1 rusty and dirty. */
+    setWear(i, w) { wear[i] = w; dirty[i] = 1; },
     /** Options mask (BIKE_OPT bits, panniers' colour index << 8). */
-    setOptions(i, mask) { opts[i] = mask; },
+    setOptions(i, mask) { opts[i] = mask; dirty[i] = 1; },
     getOptions(i) { return opts[i]; },
     /** Light (or put out) the lamps of every bike that has them. */
-    setLit(on) { for (let i = 0; i < N; i++) { const m = opts[i] | 0; opts[i] = on && (m & BIKE_OPT.lamps) ? m | BIKE_OPT.lit : m & ~BIKE_OPT.lit; } },
+    setLit(on) { for (let i = 0; i < N; i++) { const m = opts[i], b = on && (m & O.lamps) ? m | O.lit : m & ~O.lit; if (b !== m) { opts[i] = b; dirty[i] = 1; } } },
     /** Frame size: the rider's build height (1 = reference). */
-    setScale(i, s) { scale[i] = s; },
+    setScale(i, s) { scale[i] = s; dirty[i] = 1; },
     /** Crank angle, radians (0 = right pedal forward, then down). */
-    setCrank(i, a) { crankA[i] = a; },
-    setWheel(i, a) { wheelA[i] = a; },
-    setSteer(i, a) { steer[i] = a; },
-    setLean(i, r, p = 0) { roll[i] = r; pitch[i] = p; },
+    setCrank(i, a) { crankA[i] = a; dirty[i] = 1; },
+    setWheel(i, a) { wheelA[i] = a; dirty[i] = 1; },
+    setSteer(i, a) { steer[i] = a; dirty[i] = 1; },
+    setLean(i, r, p = 0) { roll[i] = r; pitch[i] = p; dirty[i] = 1; },
     getCrank(i) { return crankA[i]; }, getWheel(i) { return wheelA[i]; }, getSteer(i) { return steer[i]; }, getLean(i) { return roll[i]; }, getScale(i) { return scale[i]; },
     /** false: a parked bike: nothing is derived from speed or heading; set the angles yourself. */
     setAuto(i, on) { auto[i] = on ? 1 : 0; },
     setVisible(i, v) { visible[i] = v ? 1 : 0; },
-    /** A parked bike in one call: still, front wheel turned a little. */
-    park(i, x, y, z, heading, colorHex = color[i], turned = 0.25) {
+    /** A parked bike in one call: still, front wheel turned a little; lean (radians, + to its left) against a rack. */
+    park(i, x, y, z, heading, colorHex = color[i], turned = 0.25, lean = 0) {
       px[i] = x; py[i] = y; pz[i] = z; hd[i] = heading; color[i] = colorHex;
-      auto[i] = 0; speed[i] = 0; roll[i] = 0; pitch[i] = 0; steer[i] = turned;
+      auto[i] = 0; speed[i] = 0; roll[i] = lean; pitch[i] = 0; steer[i] = turned; dirty[i] = 1;
     },
+    /** Draw every bike at one level of detail (0..3; -1: by distance again), for looking at them. */
+    holdLod(k) { held = k; },
     update,
-    stats() { return `bikes ${count}: ${nNear} near ${nFar} far, ${(nNear ? 1 : 0) + (nFar ? 1 : 0)} calls, ${((nNear * near.geometry.attributes.position.count + nFar * far.geometry.attributes.position.count) / 3000).toFixed(1)}k tris, ${lastMs.toFixed(2)} ms`; },
-    get info() { return { count, near: nNear, far: nFar, ms: lastMs, trianglesNear: near.geometry.attributes.position.count / 3, trianglesFar: far.geometry.attributes.position.count / 3 }; },
-    dispose() { object.removeFromParent(); near.geometry.dispose(); far.geometry.dispose(); },
+    stats() { return `bikes ${count}: ${nLod.join('/')} by detail, ${main.n ? 1 : 0} call (${main.n} ranges), ${(nTris / 1000).toFixed(1)}k tris, ${lastMs.toFixed(2)} ms`; },
+    get info() { return { count, near: nNear, far: nFar, ms: lastMs, calls: main.n ? 1 : 0, triangles: nTris, trianglesNear: nNear ? triNear / nNear : bikeTriangles(0, 1), trianglesFar: nFar ? triFar / nFar : bikeTriangles(0, 3) }; },
+    dispose() { object.removeFromParent(); mesh.dispose(); },
   };
   return api;
 }
 
+// ==== which bikes there are =========================================================================
+// weight of each kind among parked and among ridden bikes, percent (ESTIMATES; e-bikes together one in
+// eight and a scooter or two at a busy rack: furniture.md 1.4). Shared bikes park only at docks.
+const K = BIKE_KIND;
+const PARKED_MIX = [[K.city, 17], [K.hybrid, 19], [K.mountain, 13], [K.road, 11], [K.fixed, 9], [K.stepthrough, 8], [K.electric, 8.5], [K.delivery, 3], [K.folding, 3], [K.cruiser, 2.5], [K.bmx, 1.5], [K.scooter, 4.5]];
+const RIDDEN_MIX = [[K.city, 13], [K.hybrid, 17], [K.mountain, 8], [K.road, 12], [K.fixed, 8], [K.stepthrough, 6], [K.electric, 9], [K.delivery, 8], [K.folding, 2], [K.cruiser, 1], [K.share, 16]];
+// paint: mostly black, grey and dark blue
+const COMMON = [[0x17181a, 30], [0x1f2226, 10], [0x4a4e53, 13], [0x83888c, 9], [0x1f2d4a, 15], [0x2a3b5c, 6], [0x7a2322, 5], [0xc9c8c1, 5], [0x24483a, 4], [0x2f6a94, 2], [0xa8561f, 1]];
+const LADIES = [[0x17181a, 26], [0x9fc0b4, 12], [0xcfccc0, 16], [0x1f2d4a, 14], [0x7a2322, 10], [0x7fa6bd, 8], [0x5b6066, 14]];
+const ELECTRIC = [[0x17181a, 48], [0x2b2e33, 14], [0xd8d6cc, 26], [0x4a4e53, 12]];
+const DARK = [[0x17181a, 80], [0x3a3d42, 20]];
+const PAINT = { [K.stepthrough]: LADIES, [K.cruiser]: LADIES, [K.electric]: ELECTRIC, [K.delivery]: DARK, [K.scooter]: DARK };
+const pick = (list, u) => { let sum = 0; for (const [, w] of list) sum += w; u *= sum; for (const [v, w] of list) if ((u -= w) < 0) return v; return list[0][0]; };
+// chance of each extra by kind: [lamps, mudguards, rack, basket, bottle cage, bell, reflectors, chain guard]
+const EXTRAS = {
+  [K.city]: [0.55, 0.55, 0.4, 0.14, 0.15, 0.5, 0.75, 0.45], [K.stepthrough]: [0.5, 0.7, 0.4, 0.45, 0.05, 0.6, 0.75, 0.7], [K.road]: [0.5, 0.08, 0.05, 0, 0.75, 0.15, 0.2, 0], [K.fixed]: [0.6, 0.12, 0.1, 0.05, 0.2, 0.15, 0.15, 0],
+  [K.mountain]: [0.4, 0, 0.2, 0.04, 0.35, 0.2, 0.7, 0], [K.hybrid]: [0.6, 0.35, 0.42, 0.08, 0.5, 0.4, 0.75, 0], [K.folding]: [0.6, 0.7, 0.4, 0.05, 0, 0.6, 0.6, 0], [K.electric]: [1, 0.9, 0.9, 0.15, 0.1, 0.8, 0.6, 0],
+  [K.delivery]: [1, 1, 1, 0.06, 0, 0.4, 0.5, 0], [K.share]: [1, 1, 0, 1, 0, 1, 1, 1], [K.cruiser]: [0.2, 0.7, 0.2, 0.4, 0, 0.6, 0.6, 0.9], [K.bmx]: [0, 0, 0, 0, 0, 0, 0.3, 0], [K.scooter]: [1, 0, 0, 0, 0, 0, 0, 0],
+};
 /**
- * A plausible mix of options for bike `i` (ESTIMATES: lamps on most, mudguards on half, a rack on
- * a third with panniers on half of those, a basket on one in seven). `dock`: a shared-scheme bike
- * (basket, mudguards, lamps, no marks).
+ * One bike of the street: { kind, color, options, wear, seed, ride } from a number (always the same
+ * for the same number). where: 'rack' (parked; rackSide -1 / 1: the rack is on its left / right),
+ * 'dock' (the shared scheme) or 'ride'. ride false: nobody can take it (a wheel or the saddle gone,
+ * a child's bike, a kick scooter). kind: ask for one kind.
  */
-export function people_bikeOptions(i, dock = false) {
-  if (dock) return BIKE_OPT.basket | BIKE_OPT.fenders | BIKE_OPT.lamps;
+export function bikeSpec(i, where = 'rack', { rackSide = 0, kind: want = -1 } = {}) {
   const r = makeRng(i * 2654435761 + 977);
+  r(); // the first number follows i too closely
+  const seed = r(), uKind = r(), uPaint = r();
+  if (where === 'dock') return { kind: K.share, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  const riding = where === 'ride', k = want >= 0 ? want : pick(riding ? RIDDEN_MIX : PARKED_MIX, uKind);
+  if (k === K.share) return { kind: k, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  const e = EXTRAS[k];
   let m = 0;
-  if (r() < 0.8) m |= BIKE_OPT.lamps;
-  if (r() < 0.5) m |= BIKE_OPT.fenders;
-  if (r() < 0.33) { m |= BIKE_OPT.rack; if (r() < 0.5) m |= BIKE_OPT.panniers | (Math.floor(r() * 8) << 8); }
-  if (r() < 0.14) m |= BIKE_OPT.basket;
-  return m;
+  if (r() < e[0] * (riding ? 1.3 : 1)) m |= O.lamps;
+  if (r() < e[1]) m |= O.fenders;
+  if (r() < e[2]) m |= O.rack;
+  if (r() < e[3]) m |= O.basket;
+  if (r() < e[4]) m |= O.bottle;
+  if (r() < e[5]) m |= O.bell;
+  if (r() < e[6]) m |= O.reflectors;
+  if (r() < e[7]) m |= O.guard;
+  const load = r();
+  if (k === K.delivery) m |= riding || load < 0.75 ? O.box : O.crate;
+  else if ((m & O.rack) && load < (riding ? 0.5 : 0.14)) m |= O.panniers | (Math.floor(r() * 8) << 8);
+  else if ((m & O.rack) && load > 0.86) m |= O.crate;
+  if (r() < (k === K.road || k === K.fixed ? 0.04 : 0.7)) m |= O.stand;
+  let wear = riding ? 0.08 + 0.4 * r() : 0.06 + 0.62 * r() ** 1.4;
+  let ride = !NOT_RIDEABLE.has(k);
+  const motor = k === K.electric || k === K.delivery || k === K.scooter;
+  if (!riding) {
+    const u = r();
+    if (!motor && u < 0.09) { // left behind
+      wear = 0.75 + 0.25 * r();
+      if (u < 0.05) { m |= O.noFront; m &= ~(O.basket | O.lamps | O.fenders | O.stand); ride = false; } else if (u < 0.075) { m |= O.noSeat; m &= ~(O.lamps | O.reflectors); ride = false; }
+    }
+    const lock = r();
+    if (k !== K.scooter) { if (lock < 0.72 && rackSide) m |= rackSide < 0 ? O.lockLeft : O.lockRight; else if (lock > 0.86) m |= O.lockFrame; }
+    if (r() < 0.07 && !(m & O.noSeat) && k !== K.scooter) m |= O.cover;
+  } else if (r() < 0.3) m |= O.lockFrame;
+  if (m & O.lockFrame) m &= ~O.bottle;
+  return { kind: k, color: pick(PAINT[k] ?? COMMON, uPaint), options: m, wear, seed, ride };
+}
+
+/** The options of bikeSpec alone, for kind 0 (`dock`: a shared-scheme bike). */
+export function people_bikeOptions(i, dock = false) {
+  return dock ? O.basket | O.fenders | O.lamps : bikeSpec(i, 'ride', { kind: 0 }).options;
 }
 
 /** Riders kept in someone else's crowd, at slots offset .. offset + capacity (createCyclists({ crowd })). */
@@ -425,7 +508,7 @@ function people_riderView(crowd, offset, capacity) {
 
 /**
  * Cyclists: bikes with riders, kept in step (one crank phase, one lean, frame sized to the
- * rider). Four or five draw calls for any number: riders near/far, their shadows, bikes near/far.
+ * rider). Three or four draw calls for any number: riders near/far, their shadows, and the bikes.
  * `crowd` (optional): draw the riders as people offset .. offset + capacity of that crowd instead
  * (no draw calls of their own; its owner then updates it BEFORE calling update() here, which reads
  * the riders' crank phase).
@@ -439,7 +522,7 @@ export function createCyclists({ capacity = 32, lodDistance = 30, castShadow = f
   const N = capacity;
   for (let i = 0; i < N; i++) {
     riders.setPose(i, POSE.ride, true); riders.setLook(i, randomLook(i * 104729 + 3, { rider: true }));
-    bikes.setScale(i, riders.height(i) / 1.76); bikes.setAuto(i, 1); bikes.setOptions(i, people_bikeOptions(i));
+    bikes.setScale(i, riders.height(i) / 1.76); bikes.setAuto(i, 1); bikes.setSpec(i, bikeSpec(i + 31, 'ride'));
   }
   let count = 0;
   const api = {
@@ -472,26 +555,30 @@ export function createCyclists({ capacity = 32, lodDistance = 30, castShadow = f
   return api;
 }
 
+const HOOP_HALF = 0.205;   // m: half the width of a hoop, between the middles of its legs
+/** How far off a rack's centre line a bike's wheels stand, and how far it leans over onto it (rad). */
+export const RACK_OFFSET = 0.2, RACK_LEAN = 0.17;
 /**
- * Bike racks: 'hoop' (an inverted U, bikes lean on either side, parallel to it, about 0.22 m
- * off its centre line) or 'post' (a short bollard with a ring). One draw call.
+ * Bike racks, black pipe: 'hoop' (an inverted U 0.47 m wide and 0.90 m tall, bikes lean on either
+ * side, parallel to it) or 'post' (a 0.87 m post, 60 mm thick, with a ring 0.42 m across, in line
+ * with the heading): furniture.md section 1.1. One draw call.
  * rack.slots(x, z, heading) -> the two parking spots of a hoop as [x, z, heading, x, z, heading].
  */
 export function createBikeRacks({ capacity = 32, style = 'hoop' } = {}) {
   let geo;
   if (style === 'post') {
     geo = mergeGeometries([
-      new THREE.CylinderGeometry(0.05, 0.05, 0.9, 8).translate(0, 0.45, 0),
-      new THREE.TorusGeometry(0.2, 0.02, 4, 12).translate(0, 0.62, 0),
+      new THREE.CylinderGeometry(0.03, 0.03, 0.87, 10).translate(0, 0.435, 0),
+      new THREE.TorusGeometry(0.191, 0.019, 6, 20).rotateY(Math.PI / 2).translate(0, 0.62, 0), // the ring lies along the rack's heading, as a hoop does
     ].map((g) => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
   } else {
-    const pts = [];
-    for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; pts.push(new THREE.Vector3(0, 0.62 + 0.2 * Math.sin(a), -0.35 * Math.cos(a) * (1 + 0.0))); }
-    pts.unshift(new THREE.Vector3(0, 0, -0.35)); pts.push(new THREE.Vector3(0, 0, 0.35));
-    geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), 20, 0.025, 6, false);
+    const pts = [new THREE.Vector3(0, 0, -HOOP_HALF)];
+    for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; pts.push(new THREE.Vector3(0, 0.665 + HOOP_HALF * Math.sin(a), -HOOP_HALF * Math.cos(a))); }
+    pts.push(new THREE.Vector3(0, 0, HOOP_HALF));
+    geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), 22, 0.03, 8, false);
     geo.deleteAttribute('uv');
   }
-  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0x8e9398 }), capacity);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0x17181a }), capacity);
   mesh.name = `bike-racks-${style}`;
   mesh.count = 0;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -501,7 +588,7 @@ export function createBikeRacks({ capacity = 32, style = 'hoop' } = {}) {
     set(i, x, y, z, heading) { mesh.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromAxisAngle(up, heading), one)); mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); },
     slots(x, z, heading, out = new Array(6)) {
       const c = Math.cos(heading), s = Math.sin(heading);
-      for (let k = 0; k < 2; k++) { const off = k ? 0.22 : -0.22; out[k * 3] = x + c * off; out[k * 3 + 1] = z - s * off; out[k * 3 + 2] = heading; }
+      for (let k = 0; k < 2; k++) { const off = k ? RACK_OFFSET : -RACK_OFFSET; out[k * 3] = x + c * off; out[k * 3 + 1] = z - s * off; out[k * 3 + 2] = heading; }
       return out;
     },
     dispose() { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); },

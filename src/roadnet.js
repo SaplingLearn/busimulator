@@ -109,7 +109,12 @@
 // { version: 1, attribution, bounds,
 //   lanes: [ { k: 0 lane | 1 connector, c: class, w: width, v: speed, p: [x,z,...],
 //              n: [next], f: from node, t: to node, y?: layer, b?: 1 bus, bk?: 1 bikeOk,
-//              u?: [s0, s1, ...] under a deck,
+//              u?: [s0, s1, ...] under a deck, a?: turns marked on it ('l' 'r' 's' in that order),
+//              cy?: 1 double yellow centre line, sh?: 1 shared lane marks, bx?: 1 a bicycle box at its stop,
+//              hx?: [[r0, r1, kind], ...] hatched strips and edges of parked cars, r m right of the lane's
+//              middle; tk?: 1 painted places for parked cars; kind 0 a bicycle buffer 1 the middle of the street 2 along a kerb 3 left of a
+//              one-way street 4 only a line, at r0 (src/road-paint.js),
+//              cx?: 1 a bicycle lane against the traffic on its left (that bikeway has cf: 1),
 //              m?: 1 main, e/d/i/o: road, dir, index, offset (k 0), tn/sl: turn 0 s 1 l 2 r 3 u,
 //              source lane (k 1), st?: [s, signal|-1, control 0 signal 1 stop 2 yield
 //              3 priority 4 rail, phase, [crossings], [yieldCrossings], delay?] } ],
@@ -122,7 +127,14 @@
 //   bikeways: [ { k, p, n, x?: [[lane, s]], src?, snk?, sf?: surface, st?: [s, signal, phase, lead] } ],
 //   signals: [ { x, z, n: [nodes], c: cycle, o: offset, p: [[green, yellow, allRed]],
 //                pp: ped phase|-1, m?: main, busy?, ped? } ],
-//   heads: [[signal, x, z, heading, lane, poleX, poleZ]], pedHeads: [[signal, x, z, heading, crossing]],
+//   crosswalks: [ { a, b: on the kerb lines, w, s: signal|-1, st: painted 0 not 1 ladder 2 two lines 3 bars,
+//                   e: [left side s0, s1, right side s0, s1, bars s0, s1] m from a along a -> b (the
+//                   sides of the walk meet the kerb elsewhere than its middle), y?: layer, busy?,
+//                   x: [crossing ids] } ],
+//   ramps: [[x, z on the kerb line, nx, nz kerb's normal to the sidewalk, ux, uz the walk's direction
+//            outwards, w, crosswalk, tactile pad: m from the kerb to its front edge, 0 none]]
+//   paint: { lines, stops } (src/road-paint.js), marks: { glyphs, fields, bays } (src/road-marks.js),
+//   heads: [[signal, x, z, heading, lane, poleX, poleZ, flags?]] (HEAD_FLAGS, src/signal-shapes.js), pedHeads: [[signal, x, z, heading, crossing]],
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
@@ -149,6 +161,7 @@ export function buildRoadnet(raw) {
       next: r.n, prev: [], from: r.f, to: r.t, isSource: false, isSink: false,
       layer: r.y ?? 0, bus: !!r.b, bikeOk: !!r.bk, main: !!r.m, under: r.u ? Float32Array.from(r.u) : null,
       road: r.k === 0 ? r.e : -1, dir: r.d ?? 0, index: r.i ?? 0, offset: r.o ?? 0,
+      turns: r.a ?? null, centre: !!r.cy, shared: !!r.sh, box: !!r.bx, contra: !!r.cx, strips: r.hx ?? null, stalls: !!r.tk,
       turn: r.k === 1 ? TURN[r.tn] : null, source: r.k === 1 ? r.sl : -1,
       stop: r.st ? { s: r.st[0], signal: r.st[1], control: CONTROL[r.st[2]], phase: r.st[3], crossings: r.st[4], yieldCrossings: r.st[5], delay: r.st[6] ?? 0 } : null,
     };
@@ -193,7 +206,7 @@ export function buildRoadnet(raw) {
     const pts = Float32Array.from(b.p), cum = cumulative(pts);
     return {
       id, kind: b.k, pts, cum, length: cum[cum.length - 1], next: b.n, exits: (b.x ?? []).map(([lane, s]) => ({ lane, s })), isSource: !!b.src, isSink: !!b.snk,
-      surface: b.sf ?? null, stop: b.st ? { s: b.st[0], signal: b.st[1], phase: b.st[2], lead: b.st[3] } : null,
+      surface: b.sf ?? null, contra: !!b.cf, green: b.g ?? 0, stop: b.st ? { s: b.st[0], signal: b.st[1], phase: b.st[2], lead: b.st[3] } : null,
     };
   });
   const busRoutes = raw.busRoutes.map((r, id) => ({ id, dir: r.dir, line: r.line ?? 'main', lanes: r.l, stops: r.s.map(([lane, s]) => ({ lane, s })) }));
@@ -318,6 +331,13 @@ export function buildRoadnet(raw) {
     bounds, lanes, intersections, walk, crossings, bikeways, busRoutes, places,
     // kerbside parking strips: { lane, s0, s1, offset (m right of the lane centre), width }
     parking: raw.parking ?? [],
+    // crosswalks as painted: { a, b (kerb points), width, signal, style 'none' | 'ladder' | 'lines' | 'bars',
+    // left: [s0, s1], right: [s0, s1], bars: [s0, s1] (m from a), layer, busy, crossings: [ids] };
+    // ramps: { x, z (kerb point), nx, nz (kerb normal), ux, uz (the walk outwards), width, crosswalk, pad }
+    crosswalks: (raw.crosswalks ?? []).map((c, id) => ({ id, a: c.a, b: c.b, width: c.w, signal: c.s, style: ['none', 'ladder', 'lines', 'bars'][c.st], left: c.e.slice(0, 2), right: c.e.slice(2, 4), bars: c.e.slice(4, 6), layer: c.y ?? 0, busy: !!c.busy, crossings: c.x })),
+    ramps: (raw.ramps ?? []).map(([x, z, nx, nz, ux, uz, width, crosswalk, pad]) => ({ x, z, nx, nz, ux, uz, width, crosswalk, pad })),
+    paint: raw.paint ?? { lines: [], stops: [] },
+    marks: raw.marks ?? { glyphs: [], fields: [], bays: [] },
     signalData: raw.signals, headData: raw.heads, pedHeadData: raw.pedHeads, bikeHeadData: raw.bikeHeads ?? [],
     sampleLane, nearestLane, nearestBikeway, nearestWalkNode, walkPath, lanePath,
   };

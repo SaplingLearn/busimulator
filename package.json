@@ -10,9 +10,15 @@
     "ground": "node tools/fetch_ground.mjs",
     "buildings": "python tools/make_building_models.py --lights",
     "ground:patch": "node tools/patch_ground.mjs",
+    "records": "node tools/fetch_street_records.mjs",
     "roadnet": "node tools/bake_roadnet.mjs",
+    "streets": "node --import ./tools/record-inputs.mjs tools/bake_streets.mjs",
+    "streets:check": "node tools/check_streets.mjs",
+    "streets:look": "node tools/look_street.mjs",
     "collision": "node tools/bake_collision.mjs",
-    "test": "node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5"
+    "test": "node tools/test_world.mjs && node tools/test_surface.mjs && node tools/test_river.mjs && node tools/test_collision.mjs && node tools/test_transit.mjs && node tools/test_roadnet.mjs && node tools/test_people.mjs --minutes 2 && node tools/test_traffic.mjs 5 && node tools/test_street_records.mjs && node tools/robot.mjs --check",
+    "world": "node tools/bake_world.mjs",
+    "robot": "node tools/robot.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

@@ -39,7 +39,9 @@
 
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
-import { TREE_LOD } from './ground.js';
+import { STREETS_LOD } from './street-kerbs.js';
+import { TIERS } from './streets/mesh-kit.js';
+import { PLANTING } from './planting.js';
 import { TRANSIT_LOD } from './transit.js';
 import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
@@ -54,11 +56,8 @@ import { createOccluders, OCC } from './occlusion.js';
 // `far`: not drawn from this distance on. `near`: not drawn before it (the far LOD of a pair).
 export const TUNABLES = {
   bands: {
-    'tree-trunk': { far: TREE_LOD.trunkFar },            // 900: 0.6-0.8 m wide trunks
-    'tree-canopy': { far: TREE_LOD.canopyLod },          // 900: 20-face canopy ...
-    'tree-canopy-far': { near: TREE_LOD.canopyLod },     //      ... then an 8-face one
     'transit-shelter': { far: TRANSIT_LOD.shelterFar },  // 900: stop shelters, benches, cabinets
-    'transit-detail': { far: TRANSIT_LOD.detailFar },    // 450: fence bars, railings, roof ribs
+    'transit-detail': { far: TRANSIT_LOD.detailFar },    // 320: fence bars, railings, roof ribs
     'transit-pole': { far: TRANSIT_LOD.poleFar },        // 800: 0.26 m overhead poles
     'transit-wire': { far: TRANSIT_LOD.wireFar },        // never: 1-pixel lines, cost nothing
     'transit-station': { far: STATIONS_LOD.near, always: true },       // 130: platform furniture, close-up only
@@ -71,6 +70,11 @@ export const TUNABLES = {
     // so it keeps its own distance state: here its cells only leave the camera pass `pad` metres
     // beyond the far edge, and frustum and occlusion work as for everything else
     'building-close': { far: CLOSE_FAR, always: true, pad: CLOSE.hysteresis + 12 },
+    // small things of the streets, not drawn from high above either
+    'street-flat': { far: STREETS_LOD.flat, always: true },   // ramps, aprons, warning panels
+    'river-mid': { far: TIERS.mid.far, always: true },        // rails, fences, steps of the bridges and the parkway
+    'river-close': { far: TIERS.close.far, always: true },
+    planting: { far: PLANTING.far, always: true },            // hedges, front gardens
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free
@@ -95,7 +99,8 @@ export async function createCulling(ctx) {
 
   const batches = findChunkedBatches(ctx.ground?.group, ctx.buildings?.group, ctx.transit?.group, ctx.props?.group);
   let wires = null;
-  ctx.transit?.group?.traverse((o) => { if (o.isLineSegments && o.userData.chunks) wires = o; });
+  const findWires = (root) => root?.traverse((o) => { if (o.isLineSegments && o.userData.chunks) wires = o; });
+  findWires(ctx.transit?.group);
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
@@ -161,6 +166,8 @@ export async function createCulling(ctx) {
     if (frozen) return;
     const t0 = performance.now();
     cam.setFromMatrixPosition(camera.matrixWorld);
+    // after a jump (a query view, getting off a train) the hysteresis would leave both shapes of a pair undrawn
+    const fresh = !inited || Math.abs(cam.x - C[0]) + Math.abs(cam.z - C[2]) > 6;
     C[0] = cam.x; C[1] = cam.y; C[2] = cam.z;
     const frustum = c.frustum;
     for (let p = 0; p < 6; p++) {
@@ -199,7 +206,7 @@ export async function createCulling(ctx) {
         const ez = Math.max(bx[o6 + 2] - C[2], 0, C[2] - bx[o6 + 5]);
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         let inBand;
-        if (!inited || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
+        if (fresh || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
         else if (band[s]) inBand = !(d >= far + h || d < near - h);
         else inBand = d < far - h && (near <= 0 || d >= near + h); // no near edge: also when a jump of the camera lands in it
         band[s] = inBand ? 1 : 0;
@@ -279,6 +286,7 @@ export async function createCulling(ctx) {
     /** Cull the ChunkedBatches under these roots too (systems created after culling: markings). */
     manage(...roots) {
       let added = 0;
+      for (const r of roots) findWires(r);
       for (const b of findChunkedBatches(...roots)) if (!batches.includes(b)) { batches.push(b); added++; }
       if (added) rebuild();
       return added;

@@ -26,6 +26,7 @@
 //      extra track. The portal is where the two main tracks end in the east: OpenStreetMap stops
 //      the surface rails where the line goes into tunnel.
 
+import { ROAD_Y, RAIL_DROP, RESERVATION } from './surface-levels.js';
 import { toWorld, fromWorld } from './frame.js';
 
 /**
@@ -48,11 +49,15 @@ export const STOPS = [
  * refs/survey/transit.json, which wins where they differ). Sides: +1 the outbound (north)
  * platform, -1 the inbound (south) one.
  *   length   wanted platform length, m (capped by the crossings either side)
- *   height   platform top above the street, m. MBTA standard: top of rail + 8 in (railTop + 0.20);
+ *   height   platform top above the bottom of the track bed, m. MBTA standard: top of rail + 8 in (railTop + 0.20);
  *            Blandford and Packard's Corner are "at or below top of rail"
  *   width    platform depth, m; ramp: length of the slope at each end (0: a kerb step, no ramp)
- *   back     what stands along the back of each platform: 'bar' black vertical-bar fence,
- *            'pipe' pipe railing, 'jersey' concrete barrier, null nothing
+ *   back     what stands along the back of each platform: 'bar' black vertical-bar fence, 'barwall' the same
+ *            on a low concrete wall, 'shrubs' a clipped row of rose bushes, 'pipe' pipe railing,
+ *            'jersey' concrete barrier, null nothing (docs/streets/central.md section 3)
+ *   floor    'asphalt' (black) or 'pavers' (grey concrete, running bond)
+ *   edge     the 0.6 m yellow band: 'paint' on the asphalt, 'domes' tactile plates
+ *   middle   the fence between the two tracks along the platforms, or null
  *   shelters [{ kind, side, at (m from the platform middle) | east (m from the top of the east
  *            ramp), length }]. kind: 'redgreen' the red-frame green-screen shelter, 'bus' a small
  *            bus-stop shelter, 'canopy' a simple open canopy, 'wavy' the long canopy with wavy
@@ -64,20 +69,22 @@ export const STOPS = [
 export const STOP_DESIGN = {
   blandford: {
     // ~62.5 / 65.8 m (ESTIMATE): the cut and the Blandford St crossing leave about 57 m
-    length: 62.5, height: 0.22, width: 3.0, ramp: 2.5, back: { 1: 'pipe', [-1]: 'pipe' },
+    length: 62.5, height: 0.22, width: 3.0, ramp: 2.5, back: { 1: 'shrubs', [-1]: 'shrubs' },
+    floor: 'asphalt', edge: 'paint', middle: 'chain',
     shelters: [{ kind: 'bus', side: 1, at: 4, length: 4.2 }, { kind: 'bus', side: -1, at: 4, length: 4.2 }],
     endBarrier: true,  // concrete jersey barrier across the east (portal) end of each platform
     cabinet: true,     // tall stainless equipment cabinet at the east end of the outbound platform
     sign: false,       // "no signage showing the station name"
   },
   'bu-east': {
-    length: 62, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    length: 79.5, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
     shelters: [-9, 9].flatMap((at) => [1, -1].map((side) => ({ kind: 'canopy', side, at, length: 6 }))),
     lifts: true,       // a stored mobile lift (0.97 m) on each platform
     sign: true,
   },
   'bu-central': {
-    length: 62, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    length: 74.1, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'barwall', [-1]: 'barwall' },
+    floor: 'pavers', edge: 'domes', middle: 'greybar',
     shelters: [-10, 10].flatMap((at) => [1, -1].map((side) => ({ kind: 'redgreen', side, at, length: 9 }))),
     // wooden mini-high on the inbound platform, one car door long (3-4.5 m ESTIMATE: 3 m), deck at
     // the old high-floor door height, ramp up from the west
@@ -86,11 +93,13 @@ export const STOP_DESIGN = {
   },
   amory: {
     length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    floor: 'concrete', edge: 'domes', middle: 'tall',
     shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
     sign: true,
   },
   babcock: {
     length: 68.6, height: 0.44, width: 3.0, ramp: 5, back: { 1: 'bar', [-1]: 'bar' },
+    floor: 'concrete', edge: 'domes', middle: 'tall',
     shelters: [1, -1].map((side) => ({ kind: 'wavy', side, at: 0, length: 45.7 })),
     sign: true,
   },
@@ -104,16 +113,35 @@ export const STOP_DESIGN = {
 };
 
 /**
- * What separates the reservation from the roadway, by stretch (refs/survey/b5 CHANGE-PLAN (c) 1):
- * chain link both sides from the top of the cut to `fenceEnd` (Kenmore to the BU Bridge READ;
- * BU Bridge to Babcock is "kerb-separated, no fence" in the NTSB report but "continuously fenced"
- * in the repo survey: NOT RESOLVED, so the built chain link stays), then at Packard's Corner a
- * concrete jersey barrier on the inbound side only, nothing on the outbound side.
+ * The edge of the reservation, by stretch, east to west (docs/streets/central.md section 3, west.md section 1). from, to: names
+ * worked out from the layout (`where` in buildTransitLayout). fence: what stands FENCE_OFFSET beyond the track, on
+ * both sides or { 1: outbound, [-1]: inbound }; guard: a weathered guard rail in front of it; verge: what covers the ground
+ * from the fence to the road's kerb (null: bare paving); middle: the fence between the two tracks.
+ * An island between two crossings shorter than ISLAND has no fence, only its kerb; nor has a piece shorter than STUB
+ * (between a platform's end and the crossing beside it).
  */
-export const BARRIER_STRETCHES = [
-  { from: 'cut', to: 'fenceEnd', kind: 'chain', sides: [1, -1] },
-  { from: 'fenceEnd', to: 'end', kind: 'jersey', sides: [-1] },
+export const EDGE_STRETCHES = [
+  { from: 'cut', to: 'bu-east', fence: 'rust', guard: true, verge: 'grass', middle: null },
+  { from: 'bu-east', to: 'bu-central', fence: 'picket', verge: 'grass', middle: null },
+  { from: 'bu-central', to: 'campusEnd', fence: 'greypicket', verge: 'grass', middle: null },
+  { from: 'campusEnd', to: 'bridge', fence: { 1: null, [-1]: 'black' }, verge: null, middle: null },
+  { from: 'bridge', to: 'fenceEnd', fence: null, verge: 'ballast', middle: 'tall' },
+  { from: 'fenceEnd', to: 'lastCrossing', fence: 'jersey', verge: null, middle: null },
+  { from: 'lastCrossing', to: 'end', fence: { 1: null, [-1]: 'jersey' }, verge: null, middle: null },
 ];
+const ISLAND = 12, STUB = 6;
+/** Heights, m, and how each fence is made: pickets every `pitch`, `bar` wide, rails, a post every `post`. */
+export const FENCES = {
+  rust: { height: 1.35, post: 2.4, pitch: 0.125, bar: 0.02, rails: [0.12, 1.22] },
+  black: { height: 1.15, post: 2.4, pitch: 0.12, bar: 0.018, rails: [0.12, 1.08] },
+  picket: { height: 1.1, post: 2.4, pitch: 0.11, bar: 0.013, rails: [0.14, 0.98] },
+  greypicket: { height: 1.1, post: 2.4, pitch: 0.11, bar: 0.013, rails: [0.14, 0.98] },
+  greybar: { height: 1.1, post: 2.0, pitch: 0.12, bar: 0.018, rails: [0.12, 1.06] },
+  tall: { height: 1.83, post: 2.4, pitch: 0.125, bar: 0.018, rails: [0.16, 1.66] },
+  chain: { height: 1.15, post: 2.5, pitch: 0, bar: 0, rails: [0.06, 1.13] },
+};
+/** Weathered guard rail in front of the rust-brown fence: metres beyond the track, top of the beam. */
+export const GUARD = { offset: 3.05, top: 0.7, beam: 0.31, post: 1.9 };
 
 /** Kenmore (underground): only used to check the portal lies between it and Blandford Street. */
 export const KENMORE_LNGLAT = [-71.095169, 42.348949];
@@ -141,8 +169,6 @@ export const DIMS = {
   railHead: 0.07,
   // reservation
   fenceOffset: 2.4,       // beyond each main track's centre
-  fenceHeight: 1.2,
-  fencePostSpacing: 3,
   poleOffset: 2.05,
   poleSpacing: 30,
   poleHeight: 6.6,
@@ -376,12 +402,16 @@ export function slowZones(gaps, stops) {
   return out.map(([a, b]) => [Math.round(a * 10) / 10, Math.round(b * 10) / 10]);
 }
 
-/** Track bed height offset at chainage s: 0 on the street, down the open cut, level in the tunnel. */
+/**
+ * Track bed height at chainage s: every height in DIMS counts from it. On the street it is RAIL_DROP
+ * under the sidewalk, so that the rail heads lie 0.05 m above the carriageway;
+ * then down the open cut, level in the tunnel.
+ */
 export function profileY(s, D = DIMS) {
-  if (s >= D.cutLength) return 0;
+  if (s >= D.cutLength) return -RAIL_DROP;
   if (s <= 0) return -D.cutDepth;
   const u = s / D.cutLength; // 0 at the mouth, 1 at the top
-  return -D.cutDepth * (1 - u * u * (3 - 2 * u));
+  return -D.cutDepth + (D.cutDepth - RAIL_DROP) * (u * u * (3 - 2 * u));
 }
 
 /**
@@ -543,13 +573,14 @@ export function buildTransitLayout(ground, D = DIMS) {
       back: des.back ? { 1: des.back[1] ?? null, [-1]: des.back[-1] ?? null } : { 1: 'bar', [-1]: 'bar' },
       shelter, shelters,
       miniHigh: mh ? { side: mh.side, s0: s0 + ramp + mh.east, s1: s0 + ramp + mh.east + mh.deck, rampEnd: s0 + ramp + mh.east + mh.deck + mh.ramp, deckHeight: mh.deckHeight } : null,
+      floor: des.floor ?? 'asphalt', edge: des.edge ?? 'paint',
       endBarrier: !!des.endBarrier, cabinet: !!des.cabinet, lifts: !!des.lifts, sign: des.sign !== false,
     };
   });
 
   // ---- what separates the reservation from the roadway ----------------------------------------
-  // chain link from the top of the cut to where the line leaves the straight reservation in the
-  // west (the crossover east of Packard's Corner), then the jersey barrier (BARRIER_STRETCHES);
+  // EDGE_STRETCHES, from the top of the cut to the map's edge; fenceEnd is where the line leaves the
+  // straight reservation in the west (the crossover east of Packard's Corner), from there jersey barriers;
   // both open at every crossing and stop at the platforms, whose own back treatment takes over
   // (at Packard's Corner the inbound platform's back is the same jersey barrier).
   const lastStop = stops[stops.length - 1];
@@ -567,23 +598,41 @@ export function buildTransitLayout(ground, D = DIMS) {
     const out = [];
     let cur = from;
     for (const [a, b] of sorted) {
-      if (a > cur && a < to) out.push([cur, Math.min(a, to)]);
+      if (a >= to) break; // (what lies beyond must not swallow the last run)
+      if (a > cur) out.push([cur, a]);
       cur = Math.max(cur, b);
     }
     if (cur < to) out.push([cur, to]);
     return out.filter(([a, b]) => b - a > 1);
   };
   const gapBlocks = gapList.map((g) => [g.s0, g.s1]);
-  const where = { cut: D.cutLength, fenceEnd, end: length };
-  const barriers = [];
-  for (const st of BARRIER_STRETCHES) {
-    for (const side of st.sides) {
-      const blocks = [...gapBlocks, ...stops.map((x) => [x.s0, x.s1])];
-      for (const [s0, s1] of runsBetween(where[st.from], where[st.to], blocks)) barriers.push({ s0, s1, kind: st.kind, side });
+  const stopAt = Object.fromEntries(stops.map((st) => [st.id, (st.s0 + st.s1) / 2])), firstGap = (s, or) => gapList.find((g) => g.s0 > s)?.s0 ?? or;
+  const where = {
+    cut: D.cutLength, ...stopAt, campusEnd: firstGap(stopAt['bu-central'], length),
+    bridge: gapList.filter((g) => g.s1 < stops.find((st) => st.id === 'amory').s0 - 100).pop()?.s1 ?? 0, // the crossings at the bridge are the last ones well before Amory
+    fenceEnd, lastCrossing: firstGap(fenceEnd, length), end: length,
+  };
+  // edges: every piece of the reservation's edge between the crossings, both sides; barriers: those with something on them;
+  // middle: the runs of fence between the tracks
+  const edges = [], barriers = [], middle = [], blocks = [...gapBlocks, ...stops.map((x) => [x.s0, x.s1])];
+  const both = (v, side) => (v && typeof v === 'object' ? v[side] : v) ?? null;
+  for (const e of EDGE_STRETCHES) {
+    for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) {
+      const between = (s, sg) => gapList.some((g) => Math.abs((sg > 0 ? g.s0 : g.s1) - s) < 0.01);
+      const island = s1 - s0 < STUB || (s1 - s0 < ISLAND && between(s0, -1) && between(s1, 1));
+      for (const side of [1, -1]) {
+        const style = island ? null : both(e.fence, side);
+        edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: island && s1 - s0 >= STUB ? null : e.verge });
+        if (style) barriers.push({ s0, s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
+      }
     }
+    if (e.middle) for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) if (s1 - s0 > ISLAND) middle.push({ s0, s1, style: e.middle });
   }
-  // chain link runs (both sides alike), as before
-  const fences = barriers.filter((b) => b.kind === 'chain' && b.side === 1).map((b) => [b.s0, b.s1]);
+  for (const st of stops) if (STOP_DESIGN[st.id]?.middle) middle.push({ s0: st.s0, s1: st.s1, style: STOP_DESIGN[st.id].middle });
+  middle.sort((a, b) => a.s0 - b.s0);
+  for (let i = middle.length - 1; i > 0; i--) if (middle[i].style === middle[i - 1].style && middle[i].s0 - middle[i - 1].s1 < 0.01) { middle[i - 1].s1 = middle[i].s1; middle.splice(i, 1); }
+  // the runs that are fenced on both sides
+  const fences = barriers.filter((b) => b.kind === 'fence' && b.side === 1).map((b) => [b.s0, b.s1]);
 
   // ---- overhead poles -------------------------------------------------------------------------
   // one on each side every poleSpacing, nudged out of crossings and shelters. side +1: outbound
@@ -631,10 +680,18 @@ export function buildTransitLayout(ground, D = DIMS) {
     walls.push({ ax, az, bx, bz, base: 0, top, name });
   };
   for (const b of barriers) {
-    const top = b.kind === 'jersey' ? D.jerseyHeight : D.fenceWallTop;
+    const top = b.kind === 'jersey' ? D.jerseyHeight : FENCES[b.style].height;
     wallAlong(b.s0, b.s1, b.side, D.fenceOffset, top, b.kind === 'jersey' ? 'jersey barrier' : 'reservation fence');
+    if (b.guard) wallAlong(b.s0 + 0.6, b.s1 - 0.6, b.side, GUARD.offset, GUARD.top, 'guard rail');
   }
-  const backTop = { bar: D.fenceWallTop, pipe: D.pipeRailHeight + 0.1, jersey: D.jerseyHeight };
+  for (const m of middle) {
+    const n = Math.max(1, Math.ceil((m.s1 - m.s0) / 4));
+    for (let k = 0; k < n; k++) {
+      const a = at(m.s0 + ((m.s1 - m.s0) * k) / n, {}), b = at(m.s0 + ((m.s1 - m.s0) * (k + 1)) / n, {});
+      walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, base: 0, top: FENCES[m.style].height, name: 'fence between the tracks' });
+    }
+  }
+  const backTop = { bar: D.fenceWallTop, barwall: D.fenceWallTop + 0.2, shrubs: 0.9, pipe: D.pipeRailHeight + 0.1, jersey: D.jerseyHeight };
   for (const st of stops) {
     const backOff = D.platformEdge + st.width - 0.08;
     const screenOff = D.platformEdge + st.width - 0.45;
@@ -645,7 +702,7 @@ export function buildTransitLayout(ground, D = DIMS) {
         // whole length
         const r = kind === 'jersey' ? 0 : st.ramp;
         const off = kind === 'jersey' ? D.platformEdge + st.width + D.jerseyBase / 2 : backOff; // on the street behind
-        wallAlong(st.s0 + r, st.s1 - r, side, off, backTop[kind] + (kind === 'jersey' ? 0 : st.height), `${st.id} back ${kind === 'bar' ? 'fence' : kind}`);
+        wallAlong(st.s0 + r, st.s1 - r, side, off, backTop[kind] + (kind === 'jersey' ? 0 : st.height), `${st.id} back ${kind.startsWith('bar') ? 'fence' : kind}`);
       }
       if (st.endBarrier) wallAcross(st.s0 - 0.4, side, D.platformEdge, D.platformEdge + st.width, D.jerseyHeight, `${st.id} end barrier`);
     }
@@ -661,6 +718,34 @@ export function buildTransitLayout(ground, D = DIMS) {
   const portal = at(0);
   const [plng, plat] = fromWorld(portal.x, portal.z);
 
+  // ---- heights of the platforms, and the edges of the trough the track lies in -------------------
+  // A ramp that comes down beside a crossing ends at the crossing's level, any other on the sidewalk's.
+  const LOW = D.railTop; // a platform at or below the rail heads lies in the trough, behind a kerb
+  for (const st of stops) {
+    st.low = st.height <= LOW;
+    const beside = (s, sg) => gapList.some((g) => (sg > 0 ? g.s0 - s : s - g.s1) > -0.1 && (sg > 0 ? g.s0 - s : s - g.s1) < 3.2);
+    const top = st.height - RAIL_DROP;
+    st.foot = [beside(st.s0, -1) ? ROAD_Y : Math.min(0, top), beside(st.s1, 1) ? ROAD_Y : Math.min(0, top)];
+  }
+  /** Height of stop st's platform at chainage s (world y), its ramps included. */
+  const platformY = (st, s) => {
+    const top = st.height - RAIL_DROP;
+    if (!(st.ramp > 0)) return top;
+    const a = Math.max(0, Math.min(1, (s - st.s0) / st.ramp)), b = Math.max(0, Math.min(1, (st.s1 - s) / st.ramp));
+    return a < b ? st.foot[0] + (top - st.foot[0]) * a : st.foot[1] + (top - st.foot[1]) * b;
+  };
+  // where a ramp comes up through the sidewalk's level: below it the platform lies in the trough
+  for (const st of stops) {
+    const top = st.height - RAIL_DROP, at0 = (foot) => (foot < 0 && top > 0 ? st.ramp * (-foot / (top - foot)) : 0);
+    st.up = [st.s0 + at0(st.foot[0]), st.s1 - at0(st.foot[1])];
+  }
+  /** Metres beyond the main tracks' centres to the edge of the trough at chainage s. */
+  const bedEdge = (s) => {
+    const st = stops.find((x) => s > x.s0 && s < x.s1);
+    if (st) return st.low || s < st.up[0] || s > st.up[1] ? D.platformEdge + st.width : D.platformEdge;
+    return s > fenceEnd ? RESERVATION.innerJersey : RESERVATION.inner;
+  };
+
   return {
     D, length, step, at, project, profileY: (s) => profileY(s, D),
     centre: { X, Z, OX, OZ, N },
@@ -670,8 +755,8 @@ export function buildTransitLayout(ground, D = DIMS) {
     gaps: gapList,
     stops,
     fences,
-    barriers,
-    fenceEnd,
+    barriers, edges, middle,
+    fenceEnd, platformY, bedEdge,
     slow: slowZones(gapList, stops),
     poles,
     walls,

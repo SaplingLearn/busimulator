@@ -19,11 +19,14 @@
 // border: frames, sills and mullions, which lie on texel borders, come out sharp and antialiased.
 // Bands with painted curves keep a softer filter (atlasLookupGlsl's `soft`), or their steps would show.
 import * as THREE from 'three';
+import { ATLAS_BANDS, atlasLevels, halve, readPixels } from './images.js';
 
-export const ATLAS_BANDS = 62; // NBANDS in tools/make_building_models.py
+export { ATLAS_BANDS } from './images.js';
 export const ANISOTROPY = 16; // three.js clamps this to what the device supports
 
 let deviceMax = 0;
+/** The renderer knows it already: asking takes a whole new WebGL context. */
+export function setMaxTextureSize(n) { deviceMax = n; }
 export function maxTextureSize() {
   if (deviceMax) return deviceMax;
   deviceMax = 4096;
@@ -39,27 +42,7 @@ export function maxTextureSize() {
   return deviceMax;
 }
 
-/** Halve an RGBA image with a 2 x 2 box filter (rows pair up inside each band). */
-export function halve(src, w, h) {
-  const w2 = Math.max(1, w >> 1);
-  const h2 = h >> 1;
-  const dst = new Uint8ClampedArray(w2 * h2 * 4);
-  const sx = w > 1 ? 2 : 1;
-  for (let y = 0; y < h2; y++) {
-    const r0 = 2 * y * w * 4;
-    const r1 = r0 + w * 4;
-    let o = y * w2 * 4;
-    for (let x = 0; x < w2; x++) {
-      const a = x * sx * 4;
-      const b = a + (sx - 1) * 4;
-      for (let c = 0; c < 4; c++) {
-        dst[o + c] = (src[r0 + a + c] + src[r0 + b + c] + src[r1 + a + c] + src[r1 + b + c] + 2) >> 2;
-      }
-      o += 4;
-    }
-  }
-  return { data: dst, width: w2, height: h2 };
-}
+export { halve };
 
 /**
  * Set up the atlas texture: sRGB, trilinear with anisotropy, and (in a browser) a band-safe mip
@@ -75,36 +58,16 @@ export function prepareAtlas(map) {
   const img = map.image;
   if (typeof document === 'undefined' || !img || !img.width || !img.height) return;
 
-  // base level: the whole atlas, halved until it fits (band by band, so no band bleeds)
-  let w = img.width;
-  let h = img.height;
-  let k = 1;
-  const limit = maxTextureSize();
-  while ((w / k > limit || h / k > limit) && (h / k / ATLAS_BANDS) % 2 === 0) k *= 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = w / k;
-  canvas.height = h / k;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  if (!g) return;
-  g.imageSmoothingEnabled = true;
-  if (k === 1) {
-    g.drawImage(img, 0, 0);
-  } else {
-    const bh = h / ATLAS_BANDS;
-    for (let b = 0; b < ATLAS_BANDS; b++) g.drawImage(img, 0, b * bh, w, bh, 0, (b * bh) / k, w / k, bh / k);
-  }
-  w /= k;
-  h /= k;
-  const base = g.getImageData(0, 0, w, h);
+  const levels = atlasLevels(readPixels(img, maxTextureSize(), () => document.createElement('canvas')));
   if (typeof img.close === 'function') img.close(); // the ImageBitmap from GLTFLoader is no longer needed
+  setLevels(map, levels);
+}
 
-  const levels = [base];
-  let level = { data: base.data, width: w, height: h };
-  while (level.height / ATLAS_BANDS >= 2 && level.height % (2 * ATLAS_BANDS) === 0) {
-    level = halve(level.data, level.width, level.height);
-    levels.push(new ImageData(level.data, level.width, level.height));
-  }
-  map.image = base;
+/** The finished mip chain (from here or from src/world-worker.js) as the texture's image. */
+export function setAtlasLevels(map, levels) { prepareAtlas(map); setLevels(map, levels); }
+function setLevels(map, levels) {
+  levels = levels.map((l) => new ImageData(l.data, l.width, l.height));
+  map.image = levels[0];
   map.mipmaps = levels;
   map.generateMipmaps = false;
   map.needsUpdate = true;

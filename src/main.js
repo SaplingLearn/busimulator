@@ -3,24 +3,22 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
+import { lookUniforms, setLookQuality, toneBlit } from './look.js';
+import { growLook } from './look-grain.js';
 import { bindGlassSky } from './building-glass.js';
-import { loadGround } from './ground.js';
+import { setMaxTextureSize } from './atlas.js';
+import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
-import { buildTransit, transitRailIds, transitClock } from './transit.js';
+import { transitClock } from './transit.js';
+import { startFirst, startRest } from './world-start.js';
+import { setBreath } from './baked.js';
+import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
-import { loadRoadnet } from './roadnet.js';
-import { createSignals } from './signals.js';
-import { createCityLights } from './citylights.js';
-import { createTraffic } from './traffic.js';
-import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
-import { createMarkings } from './markings.js';
-import { createTreesLandscape } from './trees-landscape.js';
-import { createStreetFurniture } from './street-furniture.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -38,15 +36,17 @@ const MAX_CANVAS_DPR = 2;
 //               this distance (src/buildings.js, band 'building-detail' in src/culling.js)
 //   closeFar    metres: the close tier (recesses, mouldings, hardware) is streamed in and drawn up
 //               to this distance (src/buildings-close.js, band 'building-close')
+//   streetFar   metres: the street's close tier (covers, bolts, kerb stones; src/streets.js, band
+//               'street-close')
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
 //   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
 // Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, shadowMap: 2048, ao: false },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, shadowMap: 2048, ao: false },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, shadowMap: 4096, ao: true },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, shadowMap: 4096, ao: true },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, shadowMap: 2048, ao: false },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, shadowMap: 2048, ao: false },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, shadowMap: 4096, ao: true },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, shadowMap: 4096, ao: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -58,12 +58,17 @@ const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
 
+/** Stages of the start, read by tools/measure_load.cjs (performance marks 'load:<name>'). */
+const mark = (name) => performance.mark(`load:${name}`);
+mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
+setMaxTextureSize(renderer.capabilities.maxTextureSize);
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
 // ---- Quality ---------------------------------------------------------------------------------
 const store = {
@@ -106,6 +111,7 @@ let target = null;
 const blitScene = new THREE.Scene();
 const blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, depthWrite: false, fog: false });
+toneBlit(blitMaterial);
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
 
@@ -122,6 +128,8 @@ function resize() {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
     samples: quality.preset.samples,
     depthBuffer: true,
+    stencilBuffer: true,       // each ground pixel is shaded once (src/street-surface.js)
+    resolveStencilBuffer: false,
     depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
     resolveDepthBuffer: shaded,
     minFilter: THREE.LinearFilter,
@@ -137,16 +145,13 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, ground, collision, props] = await Promise.all([loadBuildings(), loadGround({ omitRails: transitRailIds }), loadCollision(), loadProps()]);
-const transit = buildTransit(ground.data); // the Green Line B branch; its rails are omitted from the ground
-scene.add(ground.group, buildings.group, props.group, transit.group);
-collision.setBounds(ground.bounds);
-collision.addWalls(transit.walls, 'transit');
-const transitTime = transitClock(params); // ?t=<seconds> freezes it
-
-if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
-const player = createPlayer({ scene, camera, domElement: canvas, collision });
-player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+// The start has two parts, both in src/world-start.js. The first loads what a player needs to stand and
+// walk; then the picture starts. The second adds everything else a piece at a time between frames. A
+// picture with a fixed camera or a frozen clock (?view, ?t) waits for all of it: always the finished one.
+const whole = params.has('view') || params.has('t');
+let loading = true;
+const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+const pause = whole ? () => Promise.resolve() : nextFrame;
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -157,39 +162,91 @@ const view = params.get('view');
 const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
-  ground, buildings, props, collision, transit, player,
-  clock: createClock(params, transitTime),
+  ground: null, buildings: null, props: null, collision: null, transit: null, player: null, // filled in as they come
+  clock: createClock(params, transitClock(params)), // ?t=<seconds> freezes it
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
-  roadnet: null, signals: null,
+  surface: null, roadnet: null, signals: null, decks: null,
+  get preset() { return quality.name; }, // low, medium, high or ultra, now
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
-const dayNight = createDayNight(ctx);
+const dayNight = ctx.dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
-const culling = await createCulling(ctx);
-ctx.roadnet = await loadRoadnet(ctx);
-ctx.signals = createSignals(ctx);
-const markings = await createMarkings(ctx);
-const cityLights = await createCityLights(ctx);
-const traffic = await createTraffic(ctx);
-const people = await createPeople(ctx);
-const treesLandscape = createTreesLandscape(ctx); // trees' close-up layer, pits, kerbs, shrubs
-const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-const systems = { dayNight, culling, signals: ctx.signals, markings, cityLights, traffic, people, treesLandscape, streetFurniture };
+const props = loadProps();
+props.catch(() => {}); // reported where it is awaited
+const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+{ // the surfaces of the street, made by the graphics card: no files
+  const grown = growLook(renderer);
+  for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
+}
+const cooledDown = warmUp(renderer, camera, scene, target);
+mark('shaders-asked');
 
-keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
+await first;
+const { buildings, ground, collision } = ctx;
+mark('world-files');
+
+if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
+const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+mark('player');
+dayNight.adopt(ground.group, buildings.group, player.object);
+const culling = await createCulling(ctx);
+mark('culling');
+/** What runs every frame. The second part of the start fills it in; until then a system is missing. */
+const systems = { dayNight, culling };
+
+/**
+ * What a late system puts into the scene waits outside it until the system is whole and its shaders are
+ * compiled (off the main thread where the browser can); then it joins, and is updated from the next frame on.
+ */
+const waiting = [];
+async function join(name, system = null) {
+  for (const o of waiting.splice(0)) {
+    keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(target); // the program depends on where it draws
+    const ready = renderer.compileAsync(o, camera, scene);
+    renderer.setRenderTarget(was);
+    await ready;
+    THREE.Scene.prototype.add.call(scene, o);
+  }
+  if (system) systems[name] = system;
+  mark(name);
+  await pause();
+}
+
+/** The second part of the start: see above. */
+async function theRest() {
+  for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
+  if (!whole) { setBreath(nextFrame); scene.add = (...objects) => { waiting.push(...objects); return scene; }; }
+  await readBaked('later');
+  mark('later-files');
+  for await (const [name, system] of startRest(ctx)) { await join(name, system); applyQuality(); }
+  await join('street-solids');
+  setBreath(null);
+  delete scene.add; // three.js's own again
+  keepAmbientAlpha(scene);
+  cooledDown();
+  loading = false;
+  mark('complete');
+  if (params.has('bench')) startBench();
+}
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
 const bandFromUrl = (kind) => new RegExp(`(^|,)${kind}:`).test(params.get('cullBands') ?? '');
-const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close');
+const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close'), streetBandFromUrl = bandFromUrl('street-close');
 function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
+  setLookQuality(quality.name);
+  systems.forest?.setQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
+  if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
@@ -207,7 +264,7 @@ function setQuality(name, explicit) {
   applyQuality();
 }
 applyQuality();
-const detailBatches = buildings.detail ?? [];
+const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */
 function countDetail() {
   let t = 0;
@@ -239,7 +296,8 @@ if (help) help.textContent += ' · Q quality';
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
-// optional &eye= metres and &pitch= degrees, negative looks down).
+// optional &eye= metres above the ground there and &pitch= degrees, negative looks down).
+const groundHeight = (x, z) => player.groundAt?.(x, z) ?? 0; // eye heights are above the ground there
 function applyFixedView() {
   if (view === 'top') {
     scene.fog = null; // the whole campus from 1 km up would be all haze
@@ -248,17 +306,30 @@ function applyFixedView() {
     camera.position.set(cx, alt, cz + alt * 0.45);
     camera.lookAt(cx, 0, cz);
   } else if (view === 'street') {
-    const [x, z] = toWorld(Number(params.get('lng')), Number(params.get('lat')));
-    const yaw = (Number(params.get('yaw')) || 0) * Math.PI / 180;
-    camera.position.set(x, Number(params.get('eye')) || 1.7, z);
-    const pitch = (Number(params.get('pitch')) || 0) * Math.PI / 180; // degrees, negative looks down
-    camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+    placeCamera(Number(params.get('lng')), Number(params.get('lat')), Number(params.get('yaw')) || 0, Number(params.get('eye')) || 1.7, Number(params.get('pitch')) || 0);
   }
+}
+function placeCamera(lng, lat, yawDeg, eye, pitchDeg) {
+  const [x, z] = toWorld(lng, lat), yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+  camera.position.set(x, groundHeight(x, z) + eye, z);
+  camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+}
+
+// ?bench=1: src/bench.js flies the camera and measures, once everything is there
+let bench = null, flying = false;
+async function startBench() {
+  const { createBench } = await import('./bench.js');
+  if (quality.source === 'auto') quality.source = 'bench'; // no automatic step down meanwhile
+  document.getElementById('hint')?.remove();
+  bench = createBench({
+    renderer, frame, clock: ctx.clock, presets: QUALITY_ORDER, quality: () => quality.name, setQuality: (name) => setQuality(name, false), place: placeCamera, target: () => target,
+  }, params.get('bench'));
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
-let last = performance.now(), acc = 0, n = 0;
+let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
+  bench?.begin(performance.now());
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) {
@@ -271,26 +342,33 @@ function tick(now) {
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
   if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
+  flying = bench?.camera(now) ?? false;
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
-  ctx.signals.update(ctx.clock.seconds);
-  transit.update(ctx.clock.seconds, ctx);
-  traffic.update(dt, ctx);
-  people.update(dt, ctx);
+  systems.signals?.update(ctx.clock.seconds);
+  ctx.transit?.update(ctx.clock.seconds, ctx);
+  systems.traffic?.update(dt, ctx);
+  systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
-  markings.update(dt, ctx);
-  cityLights.update(dt, ctx);
-  transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  systems.markings?.update(dt, ctx);
+  systems.cityLights?.update(dt, ctx);
+  ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  systems.riverBridges?.update(dt, ctx);
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
-  treesLandscape.update(dt, ctx);
-  streetFurniture.update(dt, ctx);
+  systems.streets?.update(dt, camera); // and so does the street's
+  systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
+  systems.treesLandscape?.update(dt, ctx);
+  systems.streetFurniture?.update(dt, ctx);
+  systems.parkedBikes?.update(dt, ctx);
+  systems.birds?.update(dt, ctx);
 
+  bench?.beforeDraw();
   renderer.info.reset();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
@@ -300,6 +378,7 @@ function tick(now) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
   }
+  bench?.afterDraw();
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -313,6 +392,7 @@ function tick(now) {
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
+  if (firstFrame) { firstFrame = false; mark('first-frame'); }
   requestAnimationFrame(tick);
 }
 // One preset down when frames stay slow (only while nobody chose a preset).
@@ -327,8 +407,12 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
-document.getElementById('loading').hidden = true;
-requestAnimationFrame(tick);
+// For debugging and automated screenshots. `loading` is true until startRest() is through.
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
-// For debugging and automated screenshots.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, ground, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+const rest = theRest();
+if (whole) await rest;
+document.getElementById('loading').hidden = true;
+mark('ready');
+last = performance.now();
+requestAnimationFrame(tick);

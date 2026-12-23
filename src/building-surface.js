@@ -22,10 +22,11 @@
 
 import * as THREE from 'three';
 import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
+import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
 
-const TABLES_URL = '/models/facade-surface.bin';
+export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
 
 // ---- kinds of surface ------------------------------------------------------------------------
@@ -209,67 +210,37 @@ export function setSurfaceQuality(preset) {
 
 // ---- loading ------------------------------------------------------------------------------------
 /** Fetch the tables and the footprints. Never rejects: without them the walls are drawn plain. */
-export async function loadSurface() {
+export async function loadSurface({ footprints = true, made = null } = {}) { // false: thawWalls() brings them
   const get = (url, as) => fetch(url).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
-  const [bin, feet] = await Promise.all([get(TABLES_URL, 'arrayBuffer'), get(FOOTPRINTS_URL, 'json')]);
+  const [bin, feet] = await Promise.all([get(TABLES_URL, 'arrayBuffer'), footprints ? get(FOOTPRINTS_URL, 'json') : null]);
   try {
     let bytes = new Uint8Array(bin ?? []);
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
       bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     }
-    setSurfaceTables(bytes);
+    setSurfaceTables(bytes, await made);
   } catch (err) {
     console.warn('[surface] facade-surface.bin unreadable, walls stay plain:', err);
   }
-  if (feet) buildingIndex = indexFootprints(feet); // (after the tables: they say which are homes)
+  if (feet) indexWalls(feet); // (after the tables: they say which are homes)
 }
 
-const LEDGE_ROWS = 20; // rows of a band's 64 over which the mask's alpha falls from 1 to 0 below a sill
+export function indexWalls(feet) { buildingIndex = indexFootprints(feet); }
 
-/** Decode facade-surface.bin (inflated bytes; format: write_surface_bin in the generator). */
-export function setSurfaceTables(bytes) {
-  if (bytes.length < 8 || String.fromCharCode(...bytes.subarray(0, 4)) !== 'SRF1') throw new Error('not a surface file');
-  const jl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
-  const head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + jl)));
-  if (head.bands !== ATLAS_BANDS) throw new Error(`${head.bands} bands, expected ${ATLAS_BANDS}`);
-  const { width: w, height: h, cell } = head;
-  const cls = bytes.subarray(8 + jl, 8 + jl + w * h);
-  if (cls.length !== w * h) throw new Error('short class image');
+
+/**
+ * Decode facade-surface.bin (inflated bytes; format: write_surface_bin in the generator).
+ * made: { mask: the mask's mip levels, noise: the grain's pixels }, when the world came baked.
+ */
+export function setSurfaceTables(bytes, made = null) {
+  const { head, cls } = readSurface(bytes), { width: w, height: h, cell } = head;
   homes = new Set(head.homes);
   Object.assign(surfaceRects, { cell, windows: head.windows, openings: head.openings, glazing: head.glazing, ledges: head.ledges });
 
-  // class image -> coverage per class, so it can be filtered and mipmapped like a colour
-  const px = new Uint8ClampedArray(w * h * 4);
-  const soft = new Uint8Array(ATLAS_BANDS);
-  const bh = h / ATLAS_BANDS;
-  for (let i = 0; i < cls.length; i++) {
-    const v = cls[i];
-    if (v === 0) continue;
-    const a = v & 3, share = v >> 4;
-    if (a) px[i * 4 + a - 1] = 255 - share * 17;
-    if (share) {
-      const b = (v >> 2) & 3;
-      if (b) px[i * 4 + b - 1] += share * 17;
-      soft[Math.floor(i / w / bh)] = 1;
-    }
-  }
-  const sx = w / cell[0], sy = bh / cell[1];
-  for (const [band, list] of Object.entries(head.ledges)) {
-    for (const [x0, x1, y] of list) {
-      for (let r = Math.round(y * sy); r < Math.min(bh, (y + LEDGE_ROWS) * sy); r++) {
-        const v = 255 * (1 - (r + 0.5 - y * sy) / (LEDGE_ROWS * sy));
-        for (let c = Math.round(x0 * sx); c < Math.round(x1 * sx); c++) {
-          const o = ((Number(band) * bh + r) * w + c) * 4 + 3;
-          if (px[o] < v) px[o] = v;
-        }
-      }
-    }
-  }
-  let level = { data: px, width: w, height: h };
-  const limit = maxTextureSize();
-  while ((level.width > limit || level.height > limit) && (level.height / ATLAS_BANDS) % 2 === 0) level = halve(level.data, level.width, level.height);
-  const levels = [level];
-  while (level.height / ATLAS_BANDS >= 2 && level.height % (2 * ATLAS_BANDS) === 0) levels.push((level = halve(level.data, level.width, level.height)));
+  const soft = new Uint8Array(ATLAS_BANDS), limit = maxTextureSize();
+  for (let i = 0; i < cls.length; i++) if (cls[i] >> 4) soft[Math.floor(i / w / (h / ATLAS_BANDS))] = 1;
+  const levels = made ? [...made.mask] : maskLevels(cls, head);
+  while ((levels[0].width > limit || levels[0].height > limit) && levels.length > 1) levels.shift();
   const mask = new THREE.DataTexture(levels[0].data, levels[0].width, levels[0].height, THREE.RGBAFormat);
   mask.mipmaps = levels;
   mask.generateMipmaps = false;
@@ -288,49 +259,12 @@ export function setSurfaceTables(bytes) {
     put(table[b * 3 + 1], slots[1]);
     table[b * 3 + 2].set(slots[1] ? slots[1][1] / cell[1] : 2, slots[1] ? slots[1][2] / cell[1] : 2, soft[b], (head.windows[b] ?? []).length);
   }
-  surfaceUniforms.surfNoise.value ??= makeNoise();
+  surfaceUniforms.surfNoise.value ??= noiseTexture(made?.noise);
   ready = true;
 }
 
-/** 512 x 512 tiling grain. Each channel averages 0.5, so it vanishes with distance on its own. */
-function makeNoise(n = 512) {
-  let s = 0x9e3779b9;
-  const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const m = n - 1, ch = [0, 1, 2, 3].map(() => new Float32Array(n * n));
-  const lattice = (cx, cy) => { // smooth value noise on a cx x cy lattice
-    const g = Float32Array.from({ length: cx * cy }, () => rnd() * 2 - 1);
-    const f = (t) => t * t * (3 - 2 * t);
-    return (x, y) => {
-      const u = (x * cx) / n, v = (y * cy) / n, i = Math.floor(u), j = Math.floor(v), a = f(u - i), b = f(v - j);
-      const i1 = (i + 1) % cx, j1 = (j + 1) % cy;
-      return (g[j * cx + i] * (1 - a) + g[j * cx + i1] * a) * (1 - b) + (g[j1 * cx + i] * (1 - a) + g[j1 * cx + i1] * a) * b;
-    };
-  };
-  const fine = lattice(256, 256), b1 = lattice(8, 8), b2 = lattice(20, 20), b3 = lattice(52, 52), s1 = lattice(6, 128), s2 = lattice(14, 256);
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      ch[0][i] = 0.75 * fine(x, y) + 0.5 * (rnd() * 2 - 1);
-      ch[1][i] = 0.55 * b1(x, y) + 0.5 * b2(x, y) + 0.35 * b3(x, y);
-      ch[2][i] = 0.8 * s1(x, y) + 0.6 * s2(x, y);
-    }
-  }
-  for (let k = 0; k < 2600; k++) { // stones and pits: soft discs, two dark to one pale
-    const cx = rnd() * n, cy = rnd() * n, r = 1.2 + 2.6 * rnd() * rnd(), v = rnd() < 0.67 ? -1 : 0.9;
-    for (let y = Math.floor(cy - r); y <= cy + r; y++) {
-      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-        const d = Math.hypot(x - cx, y - cy);
-        if (d < r) ch[3][(y & m) * n + (x & m)] = v * Math.min(1, (r - d) * 1.2);
-      }
-    }
-  }
-  const data = new Uint8Array(n * n * 4);
-  ch.forEach((a, c) => {
-    let mean = 0;
-    for (const v of a) mean += v;
-    mean /= a.length;
-    for (let i = 0; i < a.length; i++) data[i * 4 + c] = Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * (a[i] - mean))));
-  });
+/** The grain (src/images.js noisePixels), made here or by src/world-worker.js. */
+function noiseTexture(data = noisePixels(), n = NOISE_SIZE) {
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -343,6 +277,24 @@ function makeNoise(n = 512) {
 
 // ---- which building, and which way its walls run ------------------------------------------------
 let buildingIndex = null, homes = new Set();
+
+/** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
+export function freezeWalls() {
+  const { grid, w, h, x0, z0, seed, axis } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, angles: [...wallAngles] };
+}
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, angles }) {
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis);
+  addWallAngles(angles);
+}
+export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
+const buildingLookup = (grid, w, h, x0, z0, seed, axis) => ({
+  grid, w, h, x0, z0, seed, axis,
+  at(x, z) {
+    const c = Math.floor(x - x0), r = Math.floor(z - z0);
+    return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
+  },
+});
 
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
@@ -392,13 +344,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return {
-    seed, axis,
-    at(x, z) {
-      const c = Math.floor(x - x0), r = Math.floor(z - z0);
-      return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
-    },
-  };
+  return buildingLookup(grid, w, h, x0, z0, seed, axis);
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -826,8 +772,8 @@ const body = /* glsl */ `
  * tables are missing. The geometry needs addSurfaceAttributes().
  * @param {THREE.MeshLambertMaterial} material  with or without the facade atlas as `map`
  */
-export function patchSurfaceMaterial(material) {
-  if (!ready || !(material.map ? material.map.userData.atlasBands === ATLAS_BANDS : true)) {
+export function patchSurfaceMaterial(material, early = false) { // early: the tables are on their way (src/warm-up.js)
+  if (!(ready || early) || !(material.map ? material.map.userData.atlasBands === ATLAS_BANDS : true)) {
     if (material.map) patchAtlasMaterial(material);
     return;
   }

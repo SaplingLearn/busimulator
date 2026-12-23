@@ -13,6 +13,7 @@
 // light in every lit shader. Colours below are sRGB hex; they are blended in linear space.
 import * as THREE from 'three';
 import { createSky } from './sky.js';
+import { updateLook } from './look.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const DEG = Math.PI / 180;
@@ -21,20 +22,20 @@ const DEG = Math.PI / 180;
 //   zen/hor/below: sky dome; fog follows `hor`.  hs/hg/hi: hemisphere sky, ground, intensity.
 //   sun/si: sun colour and intensity (key light while the sun is up).
 const KEYS = [
-  { e: -90, zen: 0x03081a, hor: 0x111a33, below: 0x0b1222, hs: 0x4a5f96, hg: 0x1a1d2a, hi: 0.72, sun: 0xff6a2a, si: 0 },
-  { e: -14, zen: 0x03081a, hor: 0x111a33, below: 0x0b1222, hs: 0x4a5f96, hg: 0x1a1d2a, hi: 0.72, sun: 0xff6a2a, si: 0 },
-  { e: -7,  zen: 0x0b1634, hor: 0x2b3256, below: 0x151a2c, hs: 0x56679c, hg: 0x22232e, hi: 0.85, sun: 0xff6a2a, si: 0 },
-  { e: -3,  zen: 0x1d2e5c, hor: 0x6c5f78, below: 0x2c2a38, hs: 0x7480b0, hg: 0x3a3438, hi: 1.05, sun: 0xff6a2a, si: 0 },
-  { e: 0,   zen: 0x34528c, hor: 0xc8988a, below: 0x5a5058, hs: 0x9aa0c4, hg: 0x5a4c44, hi: 1.1, sun: 0xff7a38, si: 0.15 },
-  { e: 4,   zen: 0x3e6aac, hor: 0xecb48c, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xff9448, si: 1.15 },
-  { e: 10,  zen: 0x4f86c8, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.15, sun: 0xffb46c, si: 1.55 },
-  { e: 22,  zen: 0x6aa2d8, hor: 0xdde4e8, below: 0xc6c8c4, hs: 0xd8e6fa, hg: 0xb3aa98, hi: 1.4, sun: 0xffe0b8, si: 1.6 },
-  { e: 40,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.5, sun: 0xfff3dc, si: 1.6 },
-  { e: 90,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.5, sun: 0xfff3dc, si: 1.6 },
+  { e: -90, zen: 0x03081a, hor: 0x111a33, below: 0x0b1222, hs: 0x4c638c, hg: 0x1c1f28, hi: 0.6, sun: 0xff6a2a, si: 0 },
+  { e: -14, zen: 0x03081a, hor: 0x111a33, below: 0x0b1222, hs: 0x4c638c, hg: 0x1c1f28, hi: 0.6, sun: 0xff6a2a, si: 0 },
+  { e: -7,  zen: 0x0b1634, hor: 0x2a3654, below: 0x151b2b, hs: 0x586c94, hg: 0x22242c, hi: 0.78, sun: 0xff6a2a, si: 0 },
+  { e: -3,  zen: 0x1c335c, hor: 0x6e6870, below: 0x2c2c36, hs: 0x7685a8, hg: 0x3a3636, hi: 1.0, sun: 0xff6a2a, si: 0 },
+  { e: 0,   zen: 0x34528c, hor: 0xbf9b90, below: 0x5a5058, hs: 0x9aa0c4, hg: 0x5a4c44, hi: 1.1, sun: 0xff7a38, si: 0.15 },
+  { e: 4,   zen: 0x3e6aac, hor: 0xe6bb9a, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xffa060, si: 1.5 },
+  { e: 10,  zen: 0x4078bc, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.1, sun: 0xffbe80, si: 2.1 },
+  { e: 22,  zen: 0x4a86c6, hor: 0xcfdde8, below: 0xc6c8c4, hs: 0xe0e6f2, hg: 0xb3aa98, hi: 1.25, sun: 0xffe2c0, si: 2.3 },
+  { e: 40,  zen: 0x4585cc, hor: 0xcce0f0, below: 0xccd4d6, hs: 0xe6edf6, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
+  { e: 90,  zen: 0x4585cc, hor: 0xcce0f0, below: 0xccd4d6, hs: 0xe6edf6, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
 ];
 const GLOW_COLOR = 0xff8a3c;     // sunset glow on the sun's side of the horizon
-const GLOW_COLOR_LOW = 0xd2504a; // ...as the sun sinks below
-const ANTI_COLOR = 0xb08aa8;     // pinkish band opposite the sun
+const GLOW_COLOR_LOW = 0xcc6640; // ...as the sun sinks below
+const ANTI_COLOR = 0xa892a4;     // pinkish band opposite the sun
 const FOG_GLOW = 0.3;            // how much of the sunset glow the (uniform) fog picks up
 const TWILIGHT_HALF = 17 * DEG;  // sky glow fades out this far from the horizon
 const FOG_DAY = [500, 2600];     // near, far (m)
@@ -243,6 +244,7 @@ export function createDayNight(ctx) {
     U.moonVis.value = THREE.MathUtils.smoothstep(clock.moonDir.y, -0.03, 0.02) * (0.3 + 0.7 * night);
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
     sky.update(camera, clock.hours);
+    updateLook(clock);
 
     fog.color.copy(hor).lerp(tmp.copy(U.glowColor.value), FOG_GLOW * tw * 0.6);
     fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * night;
@@ -267,6 +269,8 @@ export function createDayNight(ctx) {
     },
     get shadows() { return shadowsOn; },
     setShadows,
+    /** Shadows for what joins the world after the sky. */
+    adopt: (...groups) => { for (const g of groups) if (g) enableNew(g); },
     key, hemi, sky: sky.mesh, fog,
   };
 }
