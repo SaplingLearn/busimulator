@@ -32,9 +32,10 @@ const DETAIL = {
 export const TREE_DETAIL = DETAIL;
 // Triangles for the trees: what the rest of the game leaves of the whole budget, but never under `least` nor over
 // `most`. With more in view all near trees are drawn as if a little farther away, in steps of a tenth. So a quiet
-// street gets full crowns and Kenmore at rush hour thin ones.
+// street gets full crowns and Kenmore at rush hour thin ones. (MARGIN: for whoever walks or drives into the picture next.)
 const SHARE = { high: { budget: 450_000, least: 15_000, most: 70_000 }, ultra: { budget: 500_000, least: 22_000, most: 94_000 },
   medium: { budget: 450_000, least: 16_000, most: 40_000 }, low: { budget: 450_000, least: 14_000, most: 24_000 } };
+const MARGIN = 15_000;
 const NEAREST = 0.4;            // however little is left: pictures no nearer than this share of the usual distance
 const LAMP_ROOM = 0.7;         // m of air left round a lantern that hangs in a crown
 
@@ -295,7 +296,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     return v.upTo[Math.max(0, lo - 1)];
   }
   let squeeze = 1, share = SHARE[quality] ?? SHARE.high, others = 0, capUsed = 0;
-  const capWanted = () => Math.max(share.least, Math.min(share.most, share.budget - others));
+  const roomLeft = () => share.budget - MARGIN - others - mesh.shade.n * 2, capWanted = () => Math.max(share.least, Math.min(share.most, roomLeft()));
   /** The list for this view; when the near trees cost too much, again with a shorter reach. */
   function relist() {
     const t0 = performance.now(), cap = capWanted();
@@ -340,6 +341,8 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     mesh, uniforms: U, plan, setSeason: (name) => atOnce(seasonSteps(name)),
     get season() { return season; },
     get variants() { return variants; },
+    /** Triangles that the rest of the game leaves over once the trees have their least; below 0: too few. */
+    get spare() { return others ? roomLeft() - share.least : Infinity; },
     setQuality(name) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },
     /**
      * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half

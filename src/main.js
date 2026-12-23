@@ -253,9 +253,27 @@ async function theRest() {
 const keyLight = scene.getObjectByName('daynight-key');
 const bandFromUrl = (kind) => new RegExp(`(^|,)${kind}:`).test(params.get('cullBands') ?? '');
 const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close'), streetBandFromUrl = bandFromUrl('street-close');
+/**
+ * The triangle budget (src/trees/forest.js). The trees take what the rest leaves of it; where even their least is too much
+ * (Kenmore at rush hour) the finest detail of walls and streets is drawn a little less far, in steps of a twentieth.
+ */
+const REACH = { least: 0.6, step: 0.05, frames: 20, again: 25_000 }; // again: so much must be spare before it reaches out again
+let reach = 1, reachIn = 0;
+function setReach(r) {
+  const q = quality.preset, bands = culling.api.tunables.bands;
+  reach = r; reachIn = REACH.frames;
+  if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar * r;
+  if (!closeBandFromUrl) bands['building-close'].far = q.closeFar * r;
+  if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar * r;
+}
+function keepBudget() {
+  if (--reachIn > 0 || !systems.forest) return;
+  const spare = systems.forest.spare;
+  if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step));
+  else if (spare > REACH.again && reach < 1) setReach(Math.min(1, reach + REACH.step));
+}
 function applyQuality() {
   const q = quality.preset;
-  const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   systems.forest?.setQuality(quality.name);
@@ -263,9 +281,7 @@ function applyQuality() {
   systems.traffic?.setShare?.(q.traffic); // (nobody vanishes or appears in view: the simulations see to it)
   systems.people?.setShare?.(q.people);
   if (keyLight) softSun(keyLight, q.softSun);
-  if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
-  if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
-  if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
+  setReach(1);
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
@@ -383,7 +399,7 @@ function tick(now) {
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
-  systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
+  systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();
   systems.drift?.update(dt, ctx);
   systems.treesLandscape?.update(dt, ctx);
   systems.streetFurniture?.update(dt, ctx);
@@ -411,7 +427,7 @@ function tick(now) {
       `${frame.fps.toFixed(0)} fps  ${frame.ms.toFixed(1)} ms\n` +
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
-      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}\n${picture.stats()}` +
+      `detail tier ${(quality.preset.detailFar * reach).toFixed(0)} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}\n${picture.stats()}` +
       (buildings.close ? `\n${buildings.close.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +

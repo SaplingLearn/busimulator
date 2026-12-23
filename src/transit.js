@@ -52,12 +52,14 @@ import { TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { busStopPlaces, drawBusStops } from './bus-stops.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
-import { ChunkedBatch, splitByCell, cellIndex, cellKey } from './chunks.js';
+import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
 /**
  * Distance classes of the static parts, metres to the nearest point of a grid cell's box
  * (src/chunks.js). culling.js applies them and can override them from its own tunables.
  */
+/** Metres: the fixed parts are cut into pieces of this size, so that those beside and behind the camera drop out. */
+const PIECE = 50;
 export const TRANSIT_LOD = { shelterFar: 900, detailFar: 320, tieFar: 420, poleFar: 800, wireFar: Infinity };
 
 /** Flat colours (sRGB hex). Survey values from refs/survey/transit.json where it gives them. */
@@ -1921,7 +1923,7 @@ export function* transitSteps(groundData) {
     for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
       if (B.triangles === 0) continue;
       const g = B.geometry();
-      for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St });
+      for (const piece of splitGeometry(g, (x, z) => cellKey(Math.floor(x / PIECE), Math.floor(z / PIECE))).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St });
       g.dispose();
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch

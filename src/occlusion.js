@@ -23,8 +23,10 @@
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
 export const OCC = {
-  width: 80,               // buffer width in pixels; height follows the camera's aspect
-  range: 200,              // buildings farther than this (metres) are not drawn into the buffer
+  // 80 pixels and 200 m drew some 80,000 triangles at Kenmore of pieces without a pixel in the picture;
+  // 128 and 700 m leave out 36,000 of them
+  width: 128,              // buffer width in pixels; height follows the camera's aspect
+  range: 700,              // buildings farther than this (metres) are not drawn into the buffer
   minEdge: 0.6,            // outline edges shorter than this are skipped (leaves a gap: safe)
   minHeight: 3,            // solids lower than this are skipped
   inset: 0.5,              // outline pulled this far inward (the drawn wall is 0.3 m outward)
@@ -103,7 +105,7 @@ export async function createOccluders(ctx) {
     if (bad) continue;
     const ok = new Uint8Array(n);
     for (let i = 0; i < n; i++) ok[i] = len[i] >= OCC.minEdge ? 1 : 0;
-    occ.push({ x, z, nx: enx, nz: enz, ok, n, y0, y1, minX: s.minX, minZ: s.minZ, maxX: s.maxX, maxZ: s.maxZ });
+    occ.push({ x, z, nx: enx, nz: enz, ok, n, y0, y1, minX: s.minX, minZ: s.minZ, maxX: s.maxX, maxZ: s.maxZ, box: Float64Array.of(s.minX, y0, s.minZ, s.maxX, y1, s.maxZ) });
   }
   const wallCount = occ.reduce((a, o) => a + o.n, 0);
 
@@ -339,7 +341,7 @@ export async function createOccluders(ctx) {
       const o = occ[si];
       // range (to the outline's box) and not a building the camera is in or right next to
       const dx = Math.max(o.minX - F[0], 0, F[0] - o.maxX), dz = Math.max(o.minZ - F[2], 0, F[2] - o.maxZ);
-      if (dx * dx + dz * dz > R2) continue;
+      if (dx * dx + dz * dz > R2 || outsideFrustum(o.box, 0)) continue;
       if (dx < 1 && dz < 1 && F[1] > o.y0 - 2 && F[1] < o.y1 + 2) continue;
       const n = o.n;
       // walk the ring once; slot `cur` holds edge i, `nxt` edge i+1, reused for the next step
