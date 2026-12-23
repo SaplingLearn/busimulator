@@ -113,9 +113,10 @@ export function treeMaterial(U) {
           if (aK.y >= LEAF) vColor.rgb = leafColor * color.rgb * 1.594;
           else vColor.rgb = color.rgb;
           float size = pieceScale(q, tree.y);
-          if (head.w > 0.0 && aK.x > 0.0) { // pruned round the lantern and its arm, and more below it than above
+          if (head.w > 0.0 && aK.x > 0.0) { // pruned round the lantern and its arm, more below it than above, and open to the side away from the trunk
             vec2 post = texelFetch(uTree, at + ivec2(3, 0), 0).xy, arm = post - head.xz;
             vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz, d = c - head.xyz;
+            vec2 open = normalize(head.xz - foot.xz + vec2(0.0001, 0.0)); d.xz -= open * max(dot(d.xz, open), 0.0);
             d.xz -= arm * clamp(dot(d.xz, arm) / max(dot(arm, arm), 0.0001), 0.0, 1.0);
             if (d.y < 0.0) d.y *= 0.5;
             float room = length(d) - head.w, reach = length(aOff) * length(bm3[0]);
@@ -196,6 +197,8 @@ export function treeMaterial(U) {
           float soft = min(1.0, t.a * (1.0 + mip * 0.3)), a = t.a * (1.0 + mip * 0.22);
           a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
           a = mix(a, max(a, soft), smoothstep(0.3, 1.5, mip)); // needles, leaflets and bare twigs must not vanish
+          // a spray seen from its edge is a dark stick: let it go
+          a *= smoothstep(0.05, 0.2, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
           if (a < 0.02) discard;
           leafy = 1.0;
           diffuseColor = vec4(vColor.rgb * t.r * 1.85 * vLeaf.w, a);

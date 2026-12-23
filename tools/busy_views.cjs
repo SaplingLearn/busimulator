@@ -1,7 +1,7 @@
 // What the busy views of docs/streets/reports/merge.md cost, and which system costs it.
 //
 //   npm run build && npx vite preview --port 4301 --strictPort &
-//   node tools/busy_views.cjs 4301 [out.json] [--quality high] [--only kenmore] [--shots dir] [--extra '&season=winter']
+//   node tools/busy_views.cjs 4301 [out.json] [--quality high] [--only kenmore] [--shots dir] [--extra '&season=winter']  (union, baystate: for looking at the trees)
 //
 // Per view: draw calls and triangles of one whole frame (all passes, as the F3 line counts them), then the
 // systems by triangles, picture and shadow pass together. Counts do not depend on the size of the picture.
@@ -16,6 +16,8 @@ const VIEWS = {
   'blandford-west-18': ['the same, west', 'lng=-71.1005&lat=42.34937&yaw=80&eye=1.7&pitch=2&hour=18'],
   'marsh-east-13': ['Avenue at Marsh Plaza, east, 13:00', 'lng=-71.1062&lat=42.34992&yaw=-95&eye=1.7&pitch=2&hour=13'],
   'overview-13': ['from 90 m up', 'lng=-71.1125&lat=42.3492&yaw=-70&eye=90&pitch=-18&hour=13'],
+  'union-13': ['Avenue at the student union, east, 13:00', 'lng=-71.108480&lat=42.350412&yaw=-104.8&eye=1.65&pitch=6&hour=13'],
+  'baystate-15': ['Bay State Road from Granby St, 15:00', 'lng=-71.103597&lat=42.350571&yaw=-93&eye=1.65&pitch=8&hour=15'],
   'mall-13': ['The Mall east of Charlesgate, 13:00', 'lng=-71.0905&lat=42.35005&yaw=-105&eye=1.7&pitch=2&hour=13'],
 };
 const argv = process.argv.slice(2), port = argv.shift(), opt = { quality: 'high', only: '', shots: '', extra: '' }; let out = '';

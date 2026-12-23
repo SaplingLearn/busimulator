@@ -33,8 +33,9 @@ export const TREE_DETAIL = DETAIL;
 // `most`. With more in view all near trees are drawn as if a little farther away, in steps of a tenth. So a quiet
 // street gets full crowns and Kenmore at rush hour thin ones.
 const SHARE = { high: { budget: 450_000, least: 15_000, most: 70_000 }, ultra: { budget: 500_000, least: 22_000, most: 94_000 },
-  medium: { budget: 450_000, least: 12_000, most: 40_000 }, low: { budget: 450_000, least: 8_000, most: 24_000 } };
-const LAMP_ROOM = 0.35;         // m of air left round a lantern that hangs in a crown
+  medium: { budget: 450_000, least: 16_000, most: 40_000 }, low: { budget: 450_000, least: 14_000, most: 24_000 } };
+const NEAREST = 0.4;            // however little is left: pictures no nearer than this share of the usual distance
+const LAMP_ROOM = 0.7;         // m of air left round a lantern that hangs in a crown
 
 /** Leaf colour, amount and sprays of a kind in a season. */
 export function dressed(kind, season) {
@@ -44,8 +45,8 @@ export function dressed(kind, season) {
     if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.8 };
     return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.55, cardScale: 1.1, bare: true };
   }
-  if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.6 };
-  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.45 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85 };
+  if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.4, dull: 0.9 };
+  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.45 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85, dull: 0.85 };
   return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1 };
 }
 
@@ -151,7 +152,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
         // city leaves in summer: duller and nearer to olive than the colour of a fresh leaf
-        if (v.look.olive && hsl.h > 0.2) { hsl.h -= 0.022; hsl.s *= 0.86; }
+        if (v.look.olive && hsl.h > 0.2) { hsl.h = Math.max(Math.min(hsl.h, 0.232), hsl.h - 0.022); hsl.s *= 0.84; }
         const dull = v.look.dull ?? 1, vary = v.look.bare ? 0.3 : 1;
         c.setHSL(hsl.h + (h(38) - 0.5) * 0.03 * vary, THREE.MathUtils.clamp(hsl.s * dull * (0.92 + h(39) * 0.16), 0, 1), THREE.MathUtils.clamp(hsl.l * (0.9 + h(40) * 0.2), 0, 1));
         // the card tint is stored at 160 of 255
@@ -291,7 +292,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     U.uLod.value = lod0 * squeeze; list();
     // room again: step back up only with a margin, so that it does not swing
     while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
-    for (let k = 0; tris > cap && k < 9; k++) { squeeze *= 0.9; U.uLod.value = lod0 * squeeze; list(); }
+    for (let k = 0; tris > cap && k < 9 && lod0 * squeeze * 0.9 > NEAREST; k++) { squeeze *= 0.9; U.uLod.value = lod0 * squeeze; list(); }
     mesh.main.done(); mesh.shade.done();
     lists++; listMs = performance.now() - t0;
   }
