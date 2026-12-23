@@ -9,11 +9,14 @@ import { markDecks } from '../src/streets/decks.js';
 import { way } from '../src/streets/ways.js';
 import { planRiverBridges } from '../src/streets/river-bridges.js';
 import { waterEdges } from '../src/street-solids.js';
+import { deckLamps } from '../src/streets/deck-lamps.js';
+import { placeCityLamps } from '../src/citylights.js';
+import { applyStreetRecords } from '../src/street-records.js';
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
 let bad = 0;
 const check = (ok, name, note = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${note ? `  (${note})` : ''}`); if (!ok) bad++; };
-const data = J('ground.json'), river = J('river.json'), net = buildRoadnet(J('roadnet.json'));
+const data = applyStreetRecords(J('ground.json'), J('street-records.json')), river = J('river.json'), net = buildRoadnet(J('roadnet.json'));
 const buf = fs.readFileSync(new URL('../public/data/collision-glb-segments.bin', import.meta.url));
 const collision = buildCollision({ models: J('building-models.json'), footprints: J('building-footprints.json'), river, glbSegments: decodeGlbSegments(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)).segments ?? decodeGlbSegments(buf) });
 collision.setBounds(data.bounds);
@@ -39,6 +42,27 @@ steps = [];
 const o = {};
 for (const l of net.lanes) { let y = NaN; for (let s = 0; s <= l.length; s += 0.5) { net.sampleLane(l, s, o); const h = decks.laneY(o.x, o.z, l.layer, surface.surfaceY(o.x, o.z)); if (Math.abs(h - y) > 0.3) steps.push(`lane ${l.id} layer ${l.layer} ${o.x.toFixed(0)},${o.z.toFixed(0)}: ${y.toFixed(1)} to ${h.toFixed(1)}`); y = h; } }
 check(steps.length === 0, 'no lane jumps', `${steps.length}: ${steps.slice(0, 14).join('; ')}`);
+
+// ---- the bridge's lanes, riders, paint and lamps ----
+{
+  const B = decks.legs.find((l) => l.kind === 'bridge'), q = {}, mid = (l) => { net.sampleLane(l, l.length / 2, o); return decks.on(B, o.x, o.z, 0, q).hit && q.top > 1 ? { u: q.u, s: q.s, north: Math.cos(o.heading) > 0 } : null; };
+  const cars = net.lanes.filter((l) => l.kind === 'lane' && l.layer === 3).map((l) => ({ l, at: mid(l) })).filter((e) => e.at), n = cars.filter((e) => e.at.north).length;
+  check(n === 2 && cars.length === 3, 'the bridge has three lanes, two of them northbound', `${n} and ${cars.length - n}`);
+  const rides = net.bikeways.filter((b) => b.kind === 'lane' && b.surface === 'green').map((b) => ({ b, at: mid(b) })).filter((e) => e.at && e.b.length > 100);
+  check(rides.length === 2 && rides[0].at.north !== rides[1].at.north && rides.every((e) => (e.at.u > 0) === e.at.north), 'riders have a green lane each way, on their own side');
+  const strips = [...cars.map((e) => [e.at.u, e.l.width]), ...rides.map((e) => [e.at.u, 1.5])].sort((x, y) => x[0] - y[0]), p = decks.station(B, B.length / 2);
+  check(strips.every(([u, w], i) => u - w / 2 > -p.rl - 0.06 && u + w / 2 < p.rr + 0.06 && (!i || u - w / 2 > strips[i - 1][0] + strips[i - 1][1] / 2 - 0.06)), 'lanes and green fill the road from kerb to kerb without overlap', strips.map(([u, w]) => `${u.toFixed(1)}/${w}`).join(' '));
+  const led = new Set(), go = (i) => { if (led.has(i)) return; led.add(i); for (const j of net.bikeways[i].next) go(j); }; for (const e of rides) go(e.b.id);
+  check(rides.every((e) => e.b.next.length && net.bikeways.some((x) => x.next.includes(e.b.id))) && led.size > 12, 'the green lanes lead on at both ends', `${led.size} bikeways reached`);
+  const jumps = []; for (const i of led) { const b = net.bikeways[i]; let y; for (let s = 0; s <= b.length; s += 0.4) { net.sampleLane(b, s, o); const h = H(o.x, o.z, y); if (y !== undefined && Math.abs(h - y) > 0.3) jumps.push(`${o.x.toFixed(0)},${o.z.toFixed(0)}: ${y.toFixed(1)} to ${h.toFixed(1)}`); y = h; } }
+  check(!jumps.length, 'no rider jumps up or down', jumps.slice(0, 6).join('; '));
+  const high = plan.paint.high, low = plan.paint.low, on = (x, z) => decks.on(B, x, z, 0, q).hit && q.road && q.top > 0.1;
+  check(high.lines.length > 5 && high.lines.every(([, l]) => l.every((v, i) => i % 2 || on(v, l[i + 1]) || decks.on(B, v, l[i + 1], 1.7, q).hit)) && !low.lines.some(([, l]) => l.some((v, i) => i % 2 === 0 && i > 1 && i < l.length - 2 && on(v, l[i + 1]))), 'paint of the bridge is on its deck, none of it below', `${high.lines.length} lines, ${high.glyphs.length} signs`);
+  const { placed } = placeCityLamps(data, J('building-footprints.json'), net, surface); deckLamps(decks, placed, { data, extra: plan.lamps });
+  const own = placed.filter((L) => L.y !== undefined && decks.on(B, L.x, L.z, 0, q).hit), posts = own.filter((L) => L.look === 'river'), off = posts.filter((L) => { decks.on(B, L.x, L.z, 0, q); return q.road || Math.abs(q.top - L.y) > 0.05; });
+  check(posts.length === 20 && !off.length, 'ten pairs of lamps stand on the walks of the bridge, at its height', `${posts.length}, ${own.length - posts.length} on the arches`);
+  const under = placed.filter((L) => L.y === undefined && decks.over(L.x, L.z) < (L.kind === 1 ? 4.5 : 9.5)); check(!under.length, 'no lamp stands up through a deck', under.map((L) => `${L.x.toFixed(0)},${L.z.toFixed(0)}`).join(' '));
+}
 
 // ---- where can the player get to? flood from the river path at walking steps, on every level ----
 const S = 0.6, R = 0.35, box = { x0: -430, x1: 640, z0: -430, z1: -60 }, seen = new Map();

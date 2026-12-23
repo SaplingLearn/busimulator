@@ -31,7 +31,7 @@ export function planRiverBridges({ data, river, surface = null, collision = null
   decks.groundY = (x, z, y, low = 0) => groundY(x, z, y, low + bankY(x, z));
   const walls = [...decks.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
-  return { decks, K, water, walls, lamps: road.lamps };
+  return { decks, K, water, walls, paint, lamps: road.lamps };
 }
 
 export function createRiverBridges({ scene, data, river, collision, surface, net = null, cutMask = null }) {
