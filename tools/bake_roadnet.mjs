@@ -2999,7 +2999,8 @@ const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) 
       if (!s) return [0, L];
       return [s[0] <= -lim + 0.05 ? 0 : s[0], s[1] >= L + lim - 0.05 ? L : s[1]];
     };
-    x.sides = [-1, 1].map((sg) => { const p = along(sg * (x.w / 2 - 0.3)), q = along(sg * (x.w / 2)); return [Math.max(p[0], q[0]), Math.min(p[1], q[1])]; });
+    x.sides = [-1, 1].map((sg) => { const p = along(sg * (x.w / 2 - 0.3)), q = along(sg * (x.w / 2)); const e = [Math.max(p[0], q[0]), Math.min(p[1], q[1])], m = sg * (x.w / 2 - 0.15), on = (t) => shape.layer(x.a[0] + x.n[0] * m + x.u[0] * t, x.a[1] + x.n[1] * m + x.u[1] * t) !== null;
+      for (let k = 0; k < 10 && !on(e[0] + 0.1); k++) e[0] += 0.1; for (let k = 0; k < 10 && !on(e[1] - 0.1); k++) e[1] -= 0.1; return e; }); // (a line's own middle too)
     const in2 = [-0.25, 0.25].map((v) => along(v * x.w));
     x.bars = [Math.max(0, x.sides[0][0], x.sides[1][0], in2[0][0], in2[1][0]), Math.min(L, x.sides[0][1], x.sides[1][1], in2[0][1], in2[1][1])];
   }
@@ -3034,7 +3035,7 @@ const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) 
       if (ramps.some((o) => Math.hypot(o.x - r.x, o.z - r.z) < 1.3)) { shared++; continue; }
       // the pad lies wholly on the sidewalk: back from the kerb where that is rounded or runs askew
       r.pad = 0;
-      for (let in0 = 0.05; in0 < 0.9 && !r.pad; in0 += 0.1) if ([[in0, -PAD[0]], [in0, 0], [in0, PAD[0]], [in0 + 0.6, -PAD[0]], [in0 + 0.6, PAD[0]]].every(([a, b]) => shape.at(p[0] + nx * a - nz * b, p[1] + nz * a + nx * b) === 'walk')) r.pad = in0;
+      for (let in0 = 0.05; in0 < 0.9 && !r.pad; in0 += 0.1) if ([[in0 - 0.03, -PAD[0]], [in0 - 0.03, PAD[0]], [in0, -PAD[0]], [in0, 0], [in0, PAD[0]], [in0 + 0.6, -PAD[0]], [in0 + 0.6, PAD[0]]].every(([a, b]) => shape.at(p[0] + nx * a - nz * b, p[1] + nz * a + nx * b) === 'walk')) r.pad = in0;
       ramps.push(r);
     }
   });
@@ -3297,8 +3298,9 @@ const parking = [];
     let cur = null;
     const flush = () => {
       if (cur && cur.s1 - cur.s0 >= 6) {
+        const asWritten = l.pts.map((q) => [r1(q[0]), r1(q[1])]), cw = cumOf(asWritten); // (to the decimetre, as the game reads it)
         // whole cars on the carriageway: a bend or a rounded corner takes places out of the row
-        const fits = (s) => { const q = pointAt(l.pts, s, c), d = dirAt(l.pts, s, c), r = right(d); return [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1]].every(([a, b]) => shape.street(q[0] + r[0] * (cur.offset + b * 1.03) + d[0] * a * 2.75, q[1] + r[1] * (cur.offset + b * 1.03) + d[1] * a * 2.75)); };
+        const fits = (s) => { const q = pointAt(asWritten, s, cw), d = dirAt(asWritten, s, cw), r = right(d); return [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1]].every(([a, b]) => shape.street(q[0] + r[0] * (cur.offset + b * 1.03) + d[0] * a * 2.75, q[1] + r[1] * (cur.offset + b * 1.03) + d[1] * a * 2.75)); };
         let from = null; const H = 2.7, end = cur.s1 - H;
         for (let s = cur.s0 + H; ; s = Math.min(end, s + 0.4)) {
           const ok = fits(s);

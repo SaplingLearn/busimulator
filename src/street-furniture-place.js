@@ -224,7 +224,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   if (W) for (const e of W.edges) {
     if (e.kind === 'crossing') continue;
     const a = W.nodes[e.a], b = W.nodes[e.b];
-    if ((a.layer ?? 0) !== 0) continue;
+    // (every layer: a walk on a bridge or under one is drawn on the same flat ground)
     walkSegs.add(a.x, a.z, b.x, b.z, 0);
   }
   const fixed = new StreetFurniturePoints(8);   // trees, lamps, poles, other systems' things
