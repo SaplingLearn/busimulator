@@ -26,12 +26,12 @@ const KEYS = [
   { e: -14, zen: 0x03081a, hor: 0x111a33, below: 0x0b1222, hs: 0x4a5f96, hg: 0x1a1d2a, hi: 0.72, sun: 0xff6a2a, si: 0 },
   { e: -7,  zen: 0x0b1634, hor: 0x2b3256, below: 0x151a2c, hs: 0x56679c, hg: 0x22232e, hi: 0.85, sun: 0xff6a2a, si: 0 },
   { e: -3,  zen: 0x1d2e5c, hor: 0x6c5f78, below: 0x2c2a38, hs: 0x7480b0, hg: 0x3a3438, hi: 1.05, sun: 0xff6a2a, si: 0 },
-  { e: 0,   zen: 0x34528c, hor: 0xc8988a, below: 0x5a5058, hs: 0x9aa0c4, hg: 0x5a4c44, hi: 1.1, sun: 0xff7a38, si: 0.15 },
-  { e: 4,   zen: 0x3e6aac, hor: 0xecb48c, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xffa060, si: 1.5 },
-  { e: 10,  zen: 0x4f86c8, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.1, sun: 0xffbe80, si: 2.1 },
-  { e: 22,  zen: 0x6aa2d8, hor: 0xdde4e8, below: 0xc6c8c4, hs: 0xd8e6fa, hg: 0xb3aa98, hi: 1.25, sun: 0xffe2c0, si: 2.3 },
-  { e: 40,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
-  { e: 90,  zen: 0x6fa8dc, hor: 0xdcebf5, below: 0xccd4d6, hs: 0xdfefff, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
+  { e: 0,   zen: 0x34528c, hor: 0xbf9b90, below: 0x5a5058, hs: 0x9aa0c4, hg: 0x5a4c44, hi: 1.1, sun: 0xff7a38, si: 0.15 },
+  { e: 4,   zen: 0x3e6aac, hor: 0xe6bb9a, below: 0x8a7c74, hs: 0xb4b8d4, hg: 0x86705a, hi: 0.95, sun: 0xffa060, si: 1.5 },
+  { e: 10,  zen: 0x4078bc, hor: 0xead0b4, below: 0xb0aaa0, hs: 0xc8d4ec, hg: 0xa49278, hi: 1.1, sun: 0xffbe80, si: 2.1 },
+  { e: 22,  zen: 0x4a86c6, hor: 0xcfdde8, below: 0xc6c8c4, hs: 0xe0e6f2, hg: 0xb3aa98, hi: 1.25, sun: 0xffe2c0, si: 2.3 },
+  { e: 40,  zen: 0x4585cc, hor: 0xcce0f0, below: 0xccd4d6, hs: 0xe6edf6, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
+  { e: 90,  zen: 0x4585cc, hor: 0xcce0f0, below: 0xccd4d6, hs: 0xe6edf6, hg: 0xb9b3a4, hi: 1.3, sun: 0xfff0dc, si: 2.3 },
 ];
 const GLOW_COLOR = 0xff8a3c;     // sunset glow on the sun's side of the horizon
 const GLOW_COLOR_LOW = 0xd2504a; // ...as the sun sinks below
