@@ -770,6 +770,7 @@ def terrace(mesh, b, ctx, v):
                     y = r.opening.y0 - .11
                     q = K.Rect(r.opening.u0 - .02, r.opening.u1 + .02, max(s.y0 + (.1 if s.y0 < 3 else .16), y - .52), y - .07)
                     K.trim(m, f.w, K.around(q, "ring"), [(0, 0), (0, .035), (.05, .045), (.07, .045), (.07, 0)], brick, closed=True)
+                    f.w.box(m, K.laid(brick), q.u0, q.u1, q.y0, q.y0 + .004, 0, .035, "t")   # its ledge without the game's joints, which run askew there
                     if s.y0 > 3 and q.w > .8:
                         K.panel(m, f.w, K.Rect(q.u - .13, q.u + .13, (q.y0 + q.y1) / 2 - .1, (q.y0 + q.y1) / 2 + .1), brick, raise_=.03, fielded=True, edge=.04)
 
