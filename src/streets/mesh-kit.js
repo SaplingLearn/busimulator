@@ -175,7 +175,8 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (vFin > 8.5 && vFin < 9.5) totalEmissiveRadiance += diffuseColor.rgb * (uNight * 1.6);
 float hW = vWp.y + 1.05;
-vec2 qW = (vWp.xz + skySun.xz / max(skySun.y, 0.25) * hW + (vWn.y > -0.4 ? vec2(0.0, hW * 0.8) : vec2(0.0))) * (0.42 / (1.0 + 0.1 * hW));
+// (under a deck: where the ray comes from; on a wall: along it and up it, or a low sun would squeeze the net into lines)
+vec2 qW = (vWn.y < -0.4 ? vWp.xz + skySun.xz / max(skySun.y, 0.25) * hW : vec2(dot(vWp.xz, normalize(vec2(-vWn.z, vWn.x) + 1e-5)), hW * 0.62)) * 0.36; // (one scale at every height: the places are hundreds of metres from the origin)
 float softW = causticLod(qW);
 if (skySunVis > 0.0 && vWn.y < 0.4 && vWp.y < 9.0) { // sunlight thrown up by the ripples: on the undersides of bridges and on walls that stand in the water
   float over = bankAt(vWp.xz + vWn.xz * 2.5);

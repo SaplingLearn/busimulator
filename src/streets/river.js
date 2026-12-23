@@ -379,17 +379,18 @@ void main() {
     vec3 bed = mix(vec3(0.050, 0.043, 0.027), mix(vec3(0.115, 0.098, 0.066), vec3(0.19, 0.175, 0.14), smoothstep(0.42, 0.6, tone)), stone * (1.0 - 0.8 * smoothstep(0.47, 0.6, big))) * (0.75 + 0.5 * G.g);
     bed = mix(bed, vec3(0.040, 0.056, 0.018) * (0.6 + 0.8 * G.a), smoothstep(0.50, 0.62, big) * 0.75); // weed
     float light = (0.10 + 0.95 * day) * (0.75 + sunVis * smoothstep(0.02, 0.3, sunDir.y) * 0.85 * caustic(lookMarks, q * 0.62, uT, 0.0) * exp(-0.4 * D));
-    // fish: one to a pond of 4.5 m here and there, slowly round; dark back, paler flank, its shadow on the stones
-    vec2 c0 = floor(q / 4.5); float hf = h2(c0 + 3.7);
-    if (hf < 0.4 && shore > 1.4 && px < 0.03) {
-      float r = 0.7 + 0.9 * h2(c0 + 9.1), dirn = hf < 0.2 ? 1.0 : -1.0, an = dirn * uT * (0.16 + 0.2 * h2(c0 + 5.3)) / r + hf * 90.0;
-      vec2 mid = (c0 + 0.5) * 4.5, at = mid + r * vec2(cos(an), sin(an)), dir = dirn * vec2(-sin(an), cos(an)), side = vec2(-dir.y, dir.x);
-      for (int k = 0; k < 2; k++) { // its shadow first
-        vec2 o = (k == 0 ? q - sunDir.xz / max(sunDir.y, 0.3) * 0.22 : p + bent * D * 0.55) - at;
-        float u = dot(o, dir) / 0.21, v = (dot(o, side) - 0.022 * sin(uT * 7.0 + hf * 40.0 + u * 2.4) * (0.6 - u) * 0.6) / 0.21;
+    // fish: threes going slowly round in a pond of 4.5 m here and there; dark back, silver flank, their shadows on the stones
+    if (shore > 1.2 && px < 0.03) for (int k = 0; k < 2; k++) { // the shadows first
+      vec2 w = k == 0 ? q - sunDir.xz / max(sunDir.y, 0.3) * 0.22 : p + bent * D * 0.55, c0 = floor(w / 4.5);
+      float hf = h2(c0 + 3.7); if (hf > 0.6) continue;
+      float r0 = 0.75 + 0.65 * h2(c0 + 9.1), turn = hf < 0.3 ? 1.0 : -1.0, go = uT * (0.16 + 0.2 * h2(c0 + 5.3)) / r0 + hf * 90.0;
+      for (int j = 0; j < 3; j++) {
+        float n = float(j), size = 0.25 - 0.035 * n, r = r0 + (n - 1.0) * 0.27, an = turn * (go - n * 0.42 / r0 + 0.12 * sin(uT * 0.4 + n * 2.1));
+        vec2 dir = turn * vec2(-sin(an), cos(an)), side = vec2(-dir.y, dir.x), o = w - (c0 + 0.5) * 4.5 - r * vec2(cos(an), sin(an));
+        float u = dot(o, dir) / size, v = (dot(o, side) - 0.024 * sin(uT * 7.0 + hf * 40.0 + n * 1.7 + u * 2.4) * (0.6 - u) * 0.6) / size;
         float body = 0.27 * sqrt(max(0.0, 1.0 - u * u)) * (0.75 + 0.25 * u), tail = u < -0.72 && u > -1.35 ? 0.05 + (-0.72 - u) * 0.5 : 0.0;
-        float in_ = smoothstep(px / 0.21, -px / 0.21, abs(v) - max(u > -1.0 ? body : 0.0, tail));
-        bed = k == 0 ? bed * (1.0 - 0.45 * in_ * sunVis) : mix(bed, mix(vec3(0.045, 0.047, 0.030), vec3(0.20, 0.17, 0.10), smoothstep(0.05, 0.22, abs(v))) , in_ * 0.9);
+        float in_ = smoothstep(px / size, -px / size, abs(v) - max(u > -1.0 ? body : 0.0, tail));
+        bed = k == 0 ? bed * (1.0 - 0.5 * in_ * sunVis) : mix(bed, mix(vec3(0.030, 0.034, 0.026), vec3(0.40, 0.37, 0.27), smoothstep(0.05, 0.2, abs(v))), in_ * 0.95);
       }
     }
     float way_ = D * sqrt(1.0 + dot(bent, bent));
