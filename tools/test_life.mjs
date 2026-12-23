@@ -8,7 +8,8 @@
 //   1. streets that stay empty at the start, or after a jump to another place
 //   2. a vehicle, walker or cyclist that moves farther between two pictures than its speed allows, and not
 //      because the simulation itself set it over in one step (it does so now and then: counted, not failed)
-//   3. a vehicle or walker that appears or vanishes in the camera's sight while the camera turns
+//   3. a vehicle or walker that appears or vanishes in the camera's sight while the camera turns, and not beside a
+//      bus or a train: there people get on and off (counted, not failed)
 //   4. a walker who walks into a moving vehicle, as shown on the screen
 //   5. steps that are not there in time at a steady rate
 //   6. a player who does not get out of the way of what is shown, or a car that drives through him
@@ -25,7 +26,7 @@ import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildRoadnet } from '../src/roadnet.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
-import { ARTIC, ARTIC_FRONT, trainBoxes } from '../src/traffic-sim.js';
+import { ARTIC, ARTIC_FRONT, BUS, trainBoxes } from '../src/traffic-sim.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
 
@@ -111,9 +112,19 @@ await fill('start, Kenmore Square');
 // ---- pictures at several rates, the camera turning all the time -----------------------------------------------
 const sphere = new THREE.Sphere();
 const inSight = (x, y, z, r, most) => { if (Math.hypot(x - camera.position.x, z - camera.position.z) > most) return false; sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere); };
+/** Beside a bus or a train? There the simulation lets people in and out at the doors. */
+const beside = (x, z, bx, bz, h, hl, hw) => { const dx = x - bx, dz = z - bz, s = Math.sin(h), k = Math.cos(h); return Math.abs(dx * s + dz * k) < hl + DOOR && Math.abs(dx * k - dz * s) < hw + DOOR; };
+const DOOR = 1.5; // m
+function atDoors(x, z) {
+  const c = life.cars;
+  for (let q = 0; q < c.count; q++) { const i = c.act[q]; if (c.type[i] >= BUS && beside(x, z, c.x[i], c.z[i], c.heading[i], c.len[i] / 2, c.wid[i] / 2)) return true; }
+  for (let k = 0; k < trains.count; k++) { const b = trains[k]; if (beside(x, z, b.x, b.z, b.heading, b.hl, b.hw)) return true; }
+  return false;
+}
 const SIDEWAYS = 1.6; // m/s: pulling out, stepping aside, taking a place in a queue: not in anybody's `speed`
 function watch() {
-  const c = life.cars, p = life.people, was = { car: new Map(), walker: new Map(), bike: new Map() }, seen = { jumps: [], pops: [], hits: 0, n: 0, own: [] };
+  const c = life.cars, p = life.people, was = { car: new Map(), walker: new Map(), bike: new Map() }, seen = { jumps: [], pops: [], hits: 0, n: 0, own: [], boarded: 0 };
+  const pop = (kind, a, text) => { if (kind === 'walker' && atDoors(a[0], a[1])) seen.boarded++; else seen.pops.push(text); };
   let behind = 0; // s: how late the picture before was
   return {
     seen,
@@ -128,9 +139,9 @@ function watch() {
           const far = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0, may = (Math.max(a[2], b?.[2] ?? 0) + SIDEWAYS) * (dt + behind + 0.04) * 1.3 + 0.05;
           const set = own.get(`${kind} ${id}`)?.find(([T, m]) => T > ctx.clock.seconds - dt - behind - 0.134 && T < ctx.clock.seconds + 0.034 && far < may + m), excused = !!set; // in the time that went by between the two pictures (up to 0.1 s of it was guessed)
           if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s`);
-          if (!b && was[kind].size && kind !== 'bike' && inSight(a[0], 1, a[1], 0.3, kind === 'car' ? 180 : 140)) seen.pops.push(`${kind} ${id} appears at ${Math.hypot(a[0] - camera.position.x, a[1] - camera.position.z).toFixed(0)} m`);
+          if (!b && was[kind].size && kind !== 'bike' && inSight(a[0], 1, a[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, a, `${kind} ${id} appears at ${Math.hypot(a[0] - camera.position.x, a[1] - camera.position.z).toFixed(0)} m`);
         }
-        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) seen.pops.push(`${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m`);
+        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, b, `${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m`);
         was[kind] = is[kind];
       }
       behind = life.behind;
@@ -151,7 +162,7 @@ for (const [name, rate, late] of [['60 a second', () => 1 / 60, 0.004], ['20 a s
   for (let t = 0; t < SECONDS;) { const dt = rate(); yaw += dt * 1.6 * (1 + Math.sin(t)); await picture(dt); w.look(dt); t += dt; n++; }
   console.log(`${name}: ${n} pictures, ${life.cars.count} vehicles, ${life.people.alive} walkers, ${life.people.cyclists} cyclists, ${(life.ahead * 1000).toFixed(0)} ms ahead`);
   check(w.seen.n > 1000 && !w.seen.jumps.length, 'nobody jumps', w.seen.jumps.length ? w.seen.jumps.slice(0, 3).join('; ') : `${w.seen.own.filter((s) => s.startsWith('bike')).length} new cyclists; set over by the simulation itself: ${[...new Set(w.seen.own.filter((s) => !s.startsWith('bike')))].join(', ') || 'nobody'}`);
-  check(!w.seen.pops.length, 'nobody appears or vanishes in sight', w.seen.pops.slice(0, 4).join('; '));
+  check(!w.seen.pops.length, 'nobody appears or vanishes in sight', w.seen.pops.slice(0, 4).join('; ') || `${w.seen.boarded} got on or off beside a bus or train`);
   check(!w.seen.hits, 'nobody walks into a moving vehicle', w.seen.hits ? `${w.seen.hits} pictures` : '');
   check(life.starved - starved <= (name.startsWith('uneven') ? n * 0.04 : 2), 'the steps are there in time', `${life.starved - starved} of ${n} pictures without`);
 }
