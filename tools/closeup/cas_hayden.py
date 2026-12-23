@@ -281,7 +281,8 @@ def _glazing(m, w, c, half, y0, spr, rise, mat, rows, e, n, y_tracery=True, lowe
 def _fork(m, w, c, half, spr, rise, mat, prof, k):
     """The Y in a pointed head: each fork is the opposite side of the arch, moved in by half the opening."""
     R = (half * half + rise * rise) / (2 * half)
-    fork = [(-half / 2 * i / k, spr + math.sqrt(max(0.0, R * R - (R - half / 2 * i / k) ** 2))) for i in range(k + 1)]
+    t = math.acos(1 - half / 2 / R) / k
+    fork = [(R * math.cos(t * i) - R, spr + R * math.sin(t * i)) for i in range(k + 1)]
     K.trim(m, w, [(c + du, y) for du, y in fork], prof, mat, ends=False)
     K.trim(m, w, [(c - du, y) for du, y in reversed(fork)], prof, mat, ends=False)
 
@@ -304,15 +305,28 @@ def _plinth(mesh, m, w, spans, d=.14):
     _base(mesh, m, [[w.at(a), w.at(b)] for a, b in spans], d=d)
 
 
+def _rail(mesh, w, path, h=.9, every=1.5):
+    """A square two-bar rail along (u, y, o) foot points: its bars on the main mesh, where they stop a player,
+    its posts and their foot plates on the close tier. A post at an end closes the bars."""
+    m, sec, t = mesh.close, K.flat_section(.04, .04), K.Wall(w.a, w.b, tops=True)
+    for y1 in (h, h / 2):
+        K.tube(mesh, t, [(u, y + y1, o) for u, y, o in path], sec, "kit_iron", caps=False)
+    for p, q in zip(path, path[1:]):
+        n = max(1, round(math.dist(p, q) / every))
+        for k in range(n + (q is path[-1])):
+            u, y, o = (a + (b - a) * k / n for a, b in zip(p, q))
+            end = p is path[0] and k == 0 or k == n
+            r = .0215 if end else .02
+            t.box(m, "kit_iron", u - r, u + r, y, y + h + (r if end else -.01), o - r, o + r, "flrkt" if end else "flrk")
+            w.box(m, "kit_iron", u - .05, u + .05, y, y + .012, o - .05, o + .05, "flrt")
+
+
 def _landing(mesh, w, u0, u1, rails, depth=1.3, start=.19):
     """Two granite risers to a landing at FOOT, with a square rail down each side: rails, their u;
     start: how far out they begin, clear of the base course or of a buttress."""
-    K.steps(mesh, w, u0, u1, FOOT, 2, tread=.32, landing=depth, effort=2)
+    K.nosings(mesh.close, w, u0, u1, K.steps(mesh, w, u0, u1, FOOT, 2, tread=.32, landing=depth, effort=0))
     for u in rails:
-        posts = [(u, FOOT, start), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)]
-        K.pipe_rail(mesh, w, posts, h=.9, rails=2, mat="kit_iron", r=.02, every=1.2, square=True, effort=1)
-        for _, y, o in posts:                                   # their foot plates
-            w.box(mesh.close, "kit_iron", u - .05, u + .05, y, y + .012, o - .05, o + .05, "flrt")
+        _rail(mesh, w, [(u, FOOT, start), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)])
 
 
 def _hall(mesh, ctx, back, c, half, spr, rise):
@@ -321,6 +335,12 @@ def _hall(mesh, ctx, back, c, half, spr, rise):
     stone: the game keeps panes of 2.2 m and more at a building's foot lit all evening."""
     _pane(mesh, back, _coarse(c, half, FOOT, spr, rise), G.B_CONCRETE_GROUND, (66, 109), (14, 63.4))         # right of the mullion painted at 62 to 65
     K.glow(ctx, back, K.Rect(c - 1.15, c + 1.15, FOOT + .02, spr + rise), o=.006, mat="lit_soft", on=15.5, off=29.0)
+
+
+def _cheeks(m, back, frame, u0, u1, y1, metal):
+    """What the frame of a pair of doors leaves open at either side, closed: lamplight showed through it."""
+    for a, b in ((u0 - .02, frame.u0 + .01), (frame.u1 - .01, u1 + .02)):
+        back.rect(m, metal, a, b, FOOT, y1, .075)
 
 
 def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, base=.93, metal=METAL):
@@ -334,8 +354,9 @@ def _doorway(mesh, ctx, w, c, half, rise, depth, plan="2", leaf=.91, side=.15, b
     back = _opening(mesh, w, hole, depth, "blk_granite")
     _soffit(m, w, c, half, spr, rise, depth, n)
     _hall(mesh, ctx, back, c, half, spr, rise)
-    K.door_bank(_Without(m, "glass_dark"), back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=metal, metal="kit_steel", handle="pull",
-                effort=2)
+    frame = K.door_bank(_Without(m, "glass_dark"), back, c, plan, FOOT, leaf, LEAF, side=side, transom=0, style="entrance", mat=metal, metal="kit_steel", handle="pull",
+                        effort=2)
+    _cheeks(m, back, frame, c - half, c + half, spr, metal)
     for x in (-half, 0):                                       # what is seen of it from across the street
         back.rect(mesh.detail, metal, c + x + (0 if x else -.05), c + x + (.1 if x else .05), FOOT, spr, .05)
     back.rect(mesh.detail, metal, c + half - .1, c + half, FOOT, spr, .05)
@@ -441,12 +462,13 @@ def _cas(mesh, b, ctx):
             for j, r in enumerate(s.windows):
                 back = _sunk(mesh, ctx, f.w, r, G.B_BLUEGLASS, (10, 42), CLEAR[1], 7 * i + j) if deep else None
                 _casement(mesh, m, f.w, r, METAL, (2 if deep else 1 if s.y0 < 12 else 0) if close else 1 if s.y0 < 6 else 0, (row - r.y0) / r.h, back=back)
-        if close and nb > 1:                        # the strips between the windows: chamfered face, sloped foot
+        if nb > 1:                        # the strips between the windows: chamfered face, sloped foot
             w = f.w
             y0, y1 = d["y_arc"] + .32, d["y_fr"]
             for k in range(1, nb):
                 u = w.L * k / nb
-                w.plan(m, LIME, [(u - .17, .16), (u - .13, .195), (u + .13, .195), (u + .17, .16)], y0 + .12, y1)
+                if close:
+                    w.plan(m, LIME, [(u - .17, .16), (u - .13, .195), (u + .13, .195), (u + .17, .16)], y0 + .12, y1)
                 w.bracket(m, TRIM, [(.0, y0 - .06), (.24, y0 - .06), (.24, y0), (.16, y0 + .16)], u - .24, u + .24)
     # what runs round the corners: the base course, two string courses and their mouldings, the coping's
     walls = [_wall(e) for e in chain]
@@ -913,9 +935,10 @@ def _portal(mesh, ctx, f, c, half=1.1, rise=1.35, depth=.7, splay=.1):
     _arch_joints(m, f, c, half, spr, rise, [(-splay, -depth), (0, 0)], n, (.01, .2, .4, .6, .8))          # with those of the ring on the face
     g, up = half - splay, rise - splay * 1.3
     _hall(mesh, ctx, back, c, g + .02, spr, up + .03)
-    K.door_bank(_Without(m, "glass_dark"), back, c, "2", FOOT, .91, LEAF, transom=0, style="entrance", mat=BRONZE, metal="kit_brass", handle="pull", effort=2)
+    frame = K.door_bank(_Without(m, "glass_dark"), back, c, "2", FOOT, .91, LEAF, transom=0, style="entrance", mat=BRONZE, metal="kit_brass", handle="pull", effort=2)
+    _cheeks(m, back, frame, c - g, c + g, spr, BRONZE)
     arch = K.arch_points("pointed", c - g, c + g, spr, up, n)
-    K.trim(m, back, arch, [(-.13, .006), (-.13, .06), (-.09, .09), (-.05, .09), (-.05, .12), (.01, .12)], BRONZE, ends=False)
+    K.trim(m, back, arch, [(-.13, .006), (-.13, .06), (-.09, .09), (-.05, .09), (-.05, .12), (.05, .12)], BRONZE, ends=False)
     back.box(m, BRONZE, c - g, c + g, spr - .05, spr + .07, 0, .13, "ftb")
     inner = K.arch_points("pointed", c - g + .12, c + g - .12, spr, up - .16, n)
     _honeycomb(m, back, BRONZE, .05, .028, K.Rect(c - .96, c + .96, spr + .06, spr + .06 + 1.44), 8, 3,
@@ -973,7 +996,7 @@ def _ramp_door(mesh, ctx, f, c):
     t.box(mesh, "trim_concrete", a, z, -.1, FOOT, 0, 1.6, "frt")
     t.face(mesh, "trim_concrete", [(foot, 0, 1.6), (a, FOOT, 1.6), (a, FOOT, 0), (foot, 0, 0)])
     t.face(mesh, "trim_concrete", [(foot, -.1, 1.6), (a, -.1, 1.6), (a, FOOT, 1.6), (foot, 0, 1.6)])
-    K.pipe_rail(mesh, f, [(foot, 0, 1.52), (a, FOOT, 1.52), (z - .08, FOOT, 1.52), (z - .08, FOOT, .15)], h=.9, rails=2, mat="kit_iron", square=True, effort=1)
+    _rail(mesh, f, [(foot, 0, 1.52), (a, FOOT, 1.52), (z - .08, FOOT, 1.52), (z - .08, FOOT, .15)])
     for u in (c - 1.5, c + 1.5):
         _lamp(m, ctx, f, u)
     K.bell_push(m, f, c + 1.35, 1.35, "kit_black", "reader")
