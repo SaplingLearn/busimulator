@@ -700,7 +700,7 @@ def _rear_eaves(s):
         if not closed:
             for end, e in ((0, _next(s, run[0], -1)), (1, _next(s, run[-1], 1))):
                 if e.what == "party":
-                    pts = _stretch(pts, end, _reach(s, e))
+                    pts = _stretch(pts, end, _to_line(s, run[-end], e, pts[-end]))
         else:
             pts = pts[:-1]
         y = s.R
@@ -1214,9 +1214,15 @@ def _band(s, e, lines):
                 gaps.append(((a + b) / 2 - .482, (a + b) / 2 + .482) if door else (a, b))
         for a, b in e.w.spans(gaps, least=.2):
             p, q = _next(s, e, -1), _next(s, e, 1)
-            a -= _reach(s, p) if a < .01 and p.what == "party" else 0
-            b += _reach(s, q) if b > e.L - .01 and q.what == "party" else 0
+            a -= _to_line(s, e, p, e.w.at(0)) if a < .01 and p.what == "party" else 0
+            b += _to_line(s, e, q, e.w.at(e.L)) if b > e.L - .01 and q.what == "party" else 0
             K.sweep(s.m, K.Wall(e.w.at(a), e.w.at(b)), [(0, 0), (d, .01), (d, y1 - y0 - .02), (0, y1 - y0)], "row_trim_brown", y0)
+
+
+def _to_line(s, e, q, end):
+    """_reach() for a course or an eave on the rear wall e, whose `end` is at the party wall q: a taller neighbour
+    that has no wall in this plane laps over nothing here, and they run up to its side."""
+    return _reach(s, q) if _reach(s, q) > 0 or _faces(s, q.nb, end, e.w.n) else 2 * SLIT
 
 
 _DOORS = ("kit_green", "door", "kit_black", "kit_grey", "kit_door_blue", "kit_door_red")
