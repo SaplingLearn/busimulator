@@ -1843,6 +1843,15 @@ def terrace_back(mesh, b, ctx, vols, top):
     K.junction_box(m, w, w.L * .5, 4.52, .16, .07, "kit_grey")
 
 
+def hatch_and_vents(mesh, v, y, hatch, vents):
+    """A hatch and plumbing vents on a flat roof, at places given as shares of its half length and half width."""
+    c, eu, ev, hu, hv = G.obb(v.rings[0])
+    at = lambda x, z: (c[0] + eu[0] * x * hu + ev[0] * z * hv, c[1] + eu[1] * x * hu + ev[1] * z * hv)
+    G.building_clutter_hatch(mesh.detail, at(*hatch), eu, y)
+    for x, z, high in vents:
+        G.building_clutter_vent(mesh.detail, at(x, z), eu, y, high)
+
+
 def finish(mesh, b, ctx, vols, top):
     if b.ref == TERRACE:
         terrace_back(mesh, b, ctx, vols, top)
@@ -1851,14 +1860,11 @@ def finish(mesh, b, ctx, vols, top):
     elif b.ref == BOATS:
         boathouse(mesh, b, ctx, vols, top)
     elif b.ref == ARUNDEL:
-        dress(mesh, b, ctx, vols, top, street=(), head="splayed", rich=True, back=True)
+        got = dress(mesh, b, ctx, vols, top, street=(), head="splayed", rich=True, back=True)
+        hatch_and_vents(mesh, vols[0], got["ys"][-1], (-.35, .3), ((.4, .1, .7), (.15, -.45, .6)))
     elif b.ref == YARD:
         got = dress(mesh, b, ctx, vols, top, door="service", blocks=False, head="flat", number=False, street=(), side=("pipe", "meter", "louvre"), rear=("gas", "tap", "conduit"))
-        c, eu, ev, hu, hv = G.obb(vols[0].rings[0])               # a hatch and two vents on its flat roof
-        at = lambda x, y: (c[0] + eu[0] * x * hu + ev[0] * y * hv, c[1] + eu[1] * x * hu + ev[1] * y * hv)
-        G.building_clutter_hatch(mesh.detail, at(.3, -.25), eu, got["ys"][-1])
-        for x, y, high in ((-.45, .35, .8), (-.2, .5, .6)):
-            G.building_clutter_vent(mesh.detail, at(x, y), eu, got["ys"][-1], high)
+        hatch_and_vents(mesh, vols[0], got["ys"][-1], (.3, -.25), ((-.45, .35, .8), (-.2, .5, .6)))
 
 
 OWN = {CC: lenox, STONE: cottage, KOCH: koch, SHOPS: shops}
