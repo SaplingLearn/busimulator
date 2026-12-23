@@ -339,7 +339,7 @@ export function mergeBuildings(root, options = {}) {
       if (options.chunked) {
         const parts = [...splitGeometry(dg, detailCellKey).values()]
           .map((g) => ({ geometry: g, kind: 'building-detail', far: DETAIL_FAR, occluder: false }));
-        dm = new ChunkedBatch(parts, material, `${material.name}-detail`);
+        dm = new ChunkedBatch(parts, material, `${material.name}-detail`, { facing: opaqueFront(material) });
       } else {
         dm = new THREE.Mesh(dg.clone(), material);
         dm.name = `${material.name}-detail`;
@@ -360,7 +360,7 @@ export function mergeBuildings(root, options = {}) {
       const parts = [...splitGeometry(geometry, buildingCellKey).values()]
         .map((g) => ({ geometry: g, kind: 'building', occluder: true }));
       geometry.dispose();
-      mesh = new ChunkedBatch(parts, material, material.name);
+      mesh = new ChunkedBatch(parts, material, material.name, { facing: opaqueFront(material) });
     } else {
       mesh = new THREE.Mesh(geometry, material);
       mesh.name = material.name;
@@ -408,6 +408,7 @@ export function makeMaterial(recipe, map, early = false) {
   return material;
 }
 
+const opaqueFront = (m) => !m.transparent && m.side === THREE.FrontSide;
 const buildingCellKey = (x, z) => cellKey(Math.floor(x / BUILDING_CELL), Math.floor(z / BUILDING_CELL));
 const detailCellKey = (x, z) => cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
 

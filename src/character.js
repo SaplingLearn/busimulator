@@ -1096,6 +1096,7 @@ const edge = (front, side, back) => (th) => {
  * 2: distant (beyond ~40 m, about half the triangles of 1; see people_distantGeometry).
  */
 export function buildPersonGeometry(lod = 0) {
+  if (lod === 3) return people_shadowGeometry();
   if (lod >= 2) return people_distantGeometry();
   const near = lod === 0;
   const B = new Builder();
@@ -1739,8 +1740,81 @@ function people_distantGeometry() {
   return packGeometry(B, 'person-lod2');
 }
 
+/**
+ * What a distant person throws a shadow with: the distant body again, coarser still, without what lies inside
+ * its outline (neck, hands, hair). A texel of the shadow map is 13 cm. About 120 triangles.
+ */
+function people_shadowGeometry() {
+  const B = new Builder(), T = SLOT;
+  B.begin({ region: REGION.torso, part: 0 });
+  tube(B, [
+    { y: 0.84, rx: 0.15, rz: 0.1, cz: 0.012, bind: [P_.pelvis], slot: T.waist },
+    { y: 1.38, rx: 0.178, rz: 0.108, cz: -0.002, bind: [P_.chest], slot: T.top, infl: 1 },
+    { y: 1.56, rx: 0.05, rz: 0.05, cz: 0.018, bind: [P_.head], slot: T.skin, region: REGION.none },
+  ], { segs: 4, exp: 2.5, caps: [true, false] });
+  B.end();
+  for (const side of [-1, 1]) {
+    const [ua, fa, ha] = side < 0 ? [P_.uarmL, P_.farmL, P_.handL] : [P_.uarmR, P_.farmR, P_.handR];
+    B.begin({ region: REGION.arm, side });
+    tube(B, [
+      { y: 1.45, rx: 0.05, rz: 0.055, bind: [P_.chest, ua, 0.5], slot: T.sleeve, infl: 1 },
+      { y: 1.12, rx: 0.046, rz: 0.046, bind: [ua, fa, 0.5], slot: T.forearm, infl: 1 },
+      { y: 0.76, rx: 0.024, rz: 0.032, bind: [ha], slot: T.skin, region: REGION.armShift },
+    ].map((st) => ({ ...st, cx: side * ARM_X })), { segs: 3, caps: [false, true] });
+    B.end();
+    const [th, sh, ft] = side < 0 ? [P_.thighL, P_.shinL, P_.footL] : [P_.thighR, P_.shinR, P_.footR];
+    B.begin({ region: REGION.leg, side });
+    tube(B, [
+      { y: 0.92, rx: 0.084, rz: 0.086, bind: [P_.pelvis, th, 0.6], slot: T.thigh },
+      { y: 0.5, rx: 0.058, rz: 0.06, bind: [sh, th, 0.48], slot: T.shin },
+      { y: 0.06, rx: 0.036, rz: 0.038, bind: [ft, sh, 0.3], slot: T.sock },
+    ].map((st) => ({ ...st, cx: side * HIP_X })), { segs: 3, caps: [false, false] });
+    B.end();
+    B.begin({ region: REGION.legShift, side });
+    tube(B, [
+      { z: 0.072, rx: 0.036, top: 0.095, bot: 0.012 },
+      { z: -0.177, rx: 0.034, top: 0.055, bot: 0.014 },
+    ].map((st) => ({ ...st, cx: side * (HIP_X + 0.004), bind: [ft], slot: T.shoe })), { segs: 3, axis: 'z', caps: [false, false] });
+    B.end();
+  }
+  B.begin({ region: REGION.none }); // the head with its hair
+  {
+    const verts = [], pt = [0, 0, 0];
+    for (let i = 0; i <= 2; i++) {
+      const row = [], n = i === 0 || i === 2 ? 1 : 5;
+      for (let k = 0; k < n; k++) { headPoint((i / 2) * Math.PI, (k / 5) * TAU + 0.3, 1.08, pt); row.push(B.v(pt[0], pt[1], pt[2], [P_.head], T.skin)); }
+      verts.push(row);
+    }
+    gridTris(B, verts, 5, HEAD_C);
+  }
+  B.end();
+  B.begin({ region: REGION.none, part: PART.hijab });
+  tube(B, [
+    { y: 1.6, rx: 0.09, rz: 0.09, cz: 0.012, bind: [P_.head, P_.chest, 0.3], slot: T.headwear },
+    { y: 1.42, rx: 0.18, rz: 0.12, cz: 0.01, bind: [P_.chest], slot: T.headwear },
+  ], { segs: 4, caps: [false, false], exp: 2.3 });
+  B.end();
+  B.begin({ region: REGION.none, part: -PART2.hatAny }); headShell(B, { segs: 5, rings: 1, th0: -Math.PI + 0.3, th1: Math.PI + 0.3, s: 1.2, phiMax: edge(1.3, 1.4, 1.5), slot: T.headwear }); B.end();
+  B.begin({ region: REGION.torso, part: -PART2.packAny });
+  tube(B, [
+    { y: 1.08, rx: 0.13, rz: 0.06, cz: 0.19, bind: [P_.chest, P_.pelvis, 0.2], slot: T.bag },
+    { y: 1.42, rx: 0.13, rz: 0.06, cz: 0.19, bind: [P_.chest], slot: T.bag },
+  ], { segs: 4, exp: 3.5 });
+  B.end();
+  const legBind = (x, y) => [P_.pelvis, x < 0 ? P_.thighL : P_.thighR, 0.55 * smoothstep(1.0 - y, 0.0, 0.42) * Math.min(1, Math.abs(x) / 0.12)];
+  for (const [bit, slot] of [[PART2.hemAny, T.hips], [PART2.coatFar, T.top]]) {
+    B.begin({ region: REGION.torso, part: -bit, infl: slot === T.top ? 1 : 0 });
+    tube(B, [
+      { y: 1.02, rx: 0.17, rz: 0.11, cz: 0.008, slot },
+      { y: 0.55, rx: 0.212, rz: 0.16, cz: 0.014, slot },
+    ], { segs: 4, exp: 2.2, caps: [false, false], bindFn: legBind });
+    B.end();
+  }
+  return packGeometry(B, 'person-shadow');
+}
+
 const _geoCache = new Map();
-/** Shared body geometry per LOD (do not dispose). */
+/** Shared body geometry per LOD (do not dispose). 3: only for shadows. */
 export function personGeometry(lod = 0) {
   if (!_geoCache.has(lod)) _geoCache.set(lod, buildPersonGeometry(lod));
   return _geoCache.get(lod);
@@ -1897,11 +1971,21 @@ export function createPersonMaterials({ texture = null } = {}) {
   return { material, depth, uniforms };
 }
 
-/** Instance geometry: the body geometry's attributes plus the interleaved per-instance buffer. */
-export function createPersonInstanceGeometry(geo, capacity) {
-  const ig = new THREE.InstancedBufferGeometry();
-  for (const name of ['position', 'normal', 'aSkin', 'aInfo', 'aCenter']) ig.setAttribute(name, geo.getAttribute(name));
-  ig.setIndex(geo.index);
+/**
+ * Instance geometry: the body geometry's attributes plus the interleaved per-instance buffer. shadow: a coarser
+ * body, kept in the same buffers behind the first, for the shadow map (castWith).
+ */
+export function createPersonInstanceGeometry(geo, capacity, shadow = null) {
+  const ig = new THREE.InstancedBufferGeometry(), n = geo.index.count, v = geo.getAttribute('position').count;
+  for (const name of ['position', 'normal', 'aSkin', 'aInfo', 'aCenter']) {
+    const a = geo.getAttribute(name), b = shadow?.getAttribute(name);
+    if (!b) { ig.setAttribute(name, a); continue; }
+    const both = new Float32Array(a.array.length + b.array.length);
+    both.set(a.array); both.set(b.array, a.array.length);
+    ig.setAttribute(name, new THREE.BufferAttribute(both, a.itemSize));
+  }
+  ig.setIndex(shadow ? new THREE.BufferAttribute(Uint16Array.from({ length: n + shadow.index.count }, (_, i) => i < n ? geo.index.array[i] : shadow.index.array[i - n] + v), 1) : geo.index);
+  ig.setDrawRange(0, n);
   const data = new Float32Array(capacity * INSTANCE_FLOATS);
   const buf = new THREE.InstancedInterleavedBuffer(data, INSTANCE_FLOATS, 1);
   buf.setUsage(THREE.DynamicDrawUsage);
@@ -1909,7 +1993,15 @@ export function createPersonInstanceGeometry(geo, capacity) {
   at('iPos', 0); at('iAnim', 4); at('iMix', 8); at('iBuild', 12); at('iColA', 16); at('iColB', 20); at('iColC', 24); at('iColD', 28);
   ig.instanceCount = 0;
   ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-  return { geometry: ig, data, buffer: buf };
+  return {
+    geometry: ig, data, buffer: buf, triangles: n / 3, shadowTriangles: (shadow ?? geo).index.count / 3,
+    /** The mesh of this geometry throws its shadow with the other body. */
+    castWith(mesh) {
+      if (!shadow) return;
+      mesh.onBeforeShadow = () => ig.setDrawRange(n, shadow.index.count);
+      mesh.onAfterShadow = () => ig.setDrawRange(0, n);
+    },
+  };
 }
 
 /** Write a compiled look (compileLook) into instance `i` of an instance buffer. */

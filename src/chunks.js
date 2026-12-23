@@ -19,6 +19,8 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
+import { orderTriangles, packFacing } from './facing.js';
+import { FacedBatch, orderByFacing } from './faced-batch.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -95,6 +97,8 @@ export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellK
 /**
  * One material, many cells. parts: [{ geometry, kind?, near?, far?, occluder?, noShadow? }], all with the
  * same attributes, all indexed or all not. The geometries are copied and disposed.
+ * facing: put each part's triangles in order of the direction they face and draw only those that can show
+ * their front (src/facing.js). For opaque geometry that does not move; nothing looks different by it.
  *
  *   chunks.box     Float32Array, 6 per instance: minX minY minZ maxX maxY maxZ (world)
  *   chunks.near/far  distance band (metres, to the nearest point of the box) the instance is drawn in
@@ -102,9 +106,10 @@ export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellK
  *   chunks.tris    triangles per instance
  *   chunks.main    Uint8Array, 1 = draw in the camera pass (written by culling.js)
  *   chunks.shadow  Uint8Array, 1 = draw in the shadow pass (distance band only)
+ *   chunks.facing  packFacing()'s tables, or null
  */
-export class ChunkedBatch extends THREE.BatchedMesh {
-  constructor(parts, material, name = '') {
+export class ChunkedBatch extends FacedBatch {
+  constructor(parts, material, name = '', { facing = false } = {}) {
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -138,11 +143,14 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       main: new Uint8Array(n).fill(1),
       shadow: new Uint8Array(n).fill(1),
       noShadow: new Uint8Array(n),  // 1: lies flat on the ground, never drawn into the shadow map
+      facing: null,
       managed: false, // set by culling.js once it writes `main` every frame
       camera: null,   // the camera `main` is for
     };
+    const sorted = [];
     parts.forEach((p, i) => {
       const g = p.geometry;
+      if (facing) sorted.push(orderByFacing(g));
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox;
       chunks.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], i * 6);
@@ -160,6 +168,11 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       chunks.main[i] = chunks.shadow[i] = chunks.near[i] > 0 ? 0 : 1;
       g.dispose();
     });
+    if (facing) {
+      chunks.facing = packFacing(sorted);
+      // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
+      if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
+    }
     this._setChunks(chunks);
   }
 
@@ -174,6 +187,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
     for (let i = 0; i < n; i++) this.order[i] = i;
     this._orderKey = new Int32Array(n);
     this._orderCell = null;
+    this.useFacing(chunks.facing);
   }
 
   /**
@@ -185,8 +199,10 @@ export class ChunkedBatch extends THREE.BatchedMesh {
     const attributes = {};
     for (const [k, a] of Object.entries(this.geometry.attributes)) attributes[k] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
     const info = this._geometryInfo;
+    let index = this.geometry.index?.array ?? null;
+    if (chunks.facing?.group) { index = index.slice(); for (const g of info) orderTriangles(index, g.indexStart, 3, chunks.facing.group, g.indexStart / 3, g.indexCount / 3, true); }
     return {
-      name: this.name, attributes, index: this.geometry.index?.array ?? null, chunks,
+      name: this.name, attributes, index, chunks,
       verts: Uint32Array.from(info, (g) => g.vertexCount), indices: Uint32Array.from(info, (g) => Math.max(0, g.indexCount)),
     };
   }
@@ -211,7 +227,9 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       this.addInstance(i);
     }
     this._nextVertexStart = v; this._nextIndexStart = x;
-    this._setChunks({ noShadow: new Uint8Array(n), ...f.chunks, managed: false, camera: null });
+    const facing = f.chunks.facing;
+    if (facing?.group) { for (const p of this._geometryInfo) orderTriangles(f.index, p.indexStart, 3, facing.group, p.indexStart / 3, p.indexCount / 3); facing.group = null; }
+    this._setChunks({ noShadow: new Uint8Array(n), facing: null, ...f.chunks, managed: false, camera: null });
   }
 
   /**
@@ -345,6 +363,6 @@ export function findChunkedBatches(...roots) {
  * @param name   of the baked value, and of the batch
  * @param parts  () => [{ geometry, kind, near?, far?, cell? }], or a promise of it: what the constructor takes
  */
-export async function bakedBatch(name, parts, material) {
-  return ChunkedBatch.thaw(await baked(name, async () => new ChunkedBatch(await parts(), material, name).freeze()), material);
+export async function bakedBatch(name, parts, material, options) {
+  return ChunkedBatch.thaw(await baked(name, async () => new ChunkedBatch(await parts(), material, name, options).freeze()), material);
 }
