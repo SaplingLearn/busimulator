@@ -745,6 +745,8 @@ def bare_side(mesh, b, w, ys, top, flues):
             u, h = a + (c - a) * (.36 if i % 2 else .6), min(1.7, ys[k + 1] - ys[k] - 1.35)
             q = K.Rect(u - .45, u + .45, ys[k] + .85, ys[k] + .85 + h)
             K.bricked_up(m, w, q, new, effort=2 if k < 2 else 1)
+            w.rect(mesh.detail, new, q.u0, q.u1, q.y0, q.y1, .006)
+            w.box(mesh.detail, "trim_stone", q.u0 - .08, q.u1 + .08, q.y0 - .095, q.y0 - .005, 0, .048, "f")
             K.head(m, w, q, "segmental", old, h=.22, d=.02, rise=.14, fill=new, effort=1)
         for y in ys[1:-1]:
             n = max(1, round((c - a) / 2.6))
@@ -1221,7 +1223,8 @@ COURSE = .115                                         # m: `clapboard` in src/bu
 def shingle_gaps(m, b, f, gaps, low=.4, full=2.3, high=4.1):
     """The upright gaps between the shingles of a wall, one dark sliver each: shingles are of any width from
     a hand to two, and no gap stands over another. All of them up to the height `full`, then fewer and
-    fewer, for a gap of 5 mm is gone from sight 5 m off. gaps: [(Wall, u0, u1)] to leave out (doorways)."""
+    fewer and as slivers, for a gap of 5 mm is gone from sight 5 m off. gaps: [(Wall, u0, u1)] to leave out
+    (doorways)."""
     w, r = f.w, K.rng(b, f"shingles{f.w.a[0]:.1f},{f.w.a[1]:.1f}")
     shut = [(q.u0 - .13, q.u1 + .13, q.y0 - .1, q.y1 + .16) for s in f.storeys for q in (t.opening for t in s.windows)]
     shut += [(u0, u1, 0, 2.95) for g, u0, u1 in gaps if g is w]
@@ -1231,7 +1234,8 @@ def shingle_gaps(m, b, f, gaps, low=.4, full=2.3, high=4.1):
         share = 1.0 if y1 < full else 1 - .8 * (y1 - full) / (high - full)
         while u < w.L - .18:
             if all(abs(u - t) > .025 for t in last) and r.random() < share and not any(a < u < c and z0 < y1 and y0 < z1 for a, c, z0, z1 in shut):
-                w.face(m, "generic_roofs_gap", [(u - .0028, y0, SKIN + .004), (u + .0028, y0, SKIN + .004), (u, y1, SKIN + .004)])
+                top = [(u, y1)] if y1 > full else [(u + .0023, y1), (u - .0019, y1)]
+                w.face(m, "generic_roofs_gap", [(x, y, SKIN + .004) for x, y in [(u - .0024, y0), (u + .0026, y0)] + top])
             here.append(u)
             u += .1 + .15 * r.random()
         last = here
