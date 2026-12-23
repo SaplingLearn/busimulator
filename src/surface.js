@@ -514,6 +514,18 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     }
   }
   roundCorners(chain(boundary()));
+  // hairs of sidewalk left between a rounded corner and the edge of a street that bends there (a few centimetres)
+  {
+    const HAIR = 0.05;
+    for (const b of boundary()) {
+      const L = hyp(b.bx - b.ax, b.bz - b.az); if (L < 0.2 || b.piece.rank >= 860) continue;
+      let thin = true;
+      for (const t of [0.15, 0.5, 0.85]) if (!openAt(b.ax + (b.bx - b.ax) * t + b.nx * HAIR, b.az + (b.bz - b.az) * t + b.nz * HAIR) || topPiece.rank >= 860) thin = false;
+      if (!thin) continue;
+      const u = [-0.02, HAIR + 0.02], q = [b.ax + b.nx * u[0], b.az + b.nz * u[0], b.bx + b.nx * u[0], b.bz + b.nz * u[0], b.bx + b.nx * u[1], b.bz + b.nz * u[1], b.ax + b.nx * u[1], b.az + b.nz * u[1]], c = convexity(q);
+      if (c) { addPiece({ q: c > 0 ? q : reversed(q), open: true, rank: b.piece.rank, road: b.piece.road, s0: 0, s1: 0, kind: 'sliver' }); slivers++; }
+    }
+  }
   let lines = chain(boundary());
   // crumbs: closed rings of sidewalk (or of road) too small to be anything, where ribbons nearly meet
   let crumbs = 0;
@@ -703,10 +715,11 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       const ux = dx / L, uz = dz / L;
       for (const [px, pz, wx, wz] of [[c.a[0], c.a[1], -ux, -uz], [c.b[0], c.b[1], ux, uz]]) {
         // outwards from 2.5 m inside the crossing to 3.5 m past its end: the last step up on to the sidewalk
-        const back = Math.min(2.5, L * 0.45), ox = px - wx * back, oz = pz - wz * back;
-        if (!openAt(ox, oz)) continue; // a driveway, a path: nothing to climb
+        // (or from the first place on the road near there: the end may lie well behind the kerb of a wide street)
+        const back = [2.5, 2, 1.5, 3, 3.5, 4].map((v) => Math.min(v, L * 0.45)).find((v) => openAt(px - wx * v, pz - wz * v)); if (!back) continue; // a driveway, a path: nothing to climb
+        const ox = px - wx * back, oz = pz - wz * back;
         const h = cast(ox, oz, wx, wz, back + 3.5, true);
-        if (!h) { noRamp.island++; continue; }
+        if (!h) { noRamp.island++; refused.push({ crossing: c.id, crosswalk: -1, x: ox, z: oz, why: 'no kerb to climb within reach of its end' }); continue; }
         if (want.some((w) => hyp(w.h.x - h.x, w.h.z - h.z) < 1.5 && w.h.nx * h.nx + w.h.nz * h.nz > 0.5)) continue;
         want.push({ c: { id: c.id, crosswalk: undefined, width: c.width, signal: c.signal }, h, wx, wz });
       }
@@ -718,7 +731,7 @@ export function createSurface({ ground, layout = null, net = null, collision = n
       if (ramps.some((r) => (r.crossing === c.id && r.crosswalk === c.crosswalk) && r.wx * wx + r.wz * wz > 0.5 && hyp(r.x - h.x, r.z - h.z) < 3)) continue;
       const half = Math.min(RAMP.half, Math.max(RAMP.narrow, (c.width || 3) / 2 - 0.2));
       if (ramps.some((r) => hyp(r.x - h.x, r.z - h.z) < r.half + 0.6 && r.nx * h.nx + r.nz * h.nz > 0.5)) { shared++; continue; } // that ramp serves this walk too
-      if (tables.some((T) => Math.abs((h.x - T.x) * T.ux + (h.z - T.z) * T.uz) < T.half + T.slope && hyp(T.x - h.x, T.z - h.z) < T.width)) continue; // level already
+      if (tables.some((T) => Math.abs((h.x - T.x) * T.ux + (h.z - T.z) * T.uz) < T.half + T.slope && hyp(T.x - h.x, T.z - h.z) < T.width)) { refused.push({ crossing: c.id, crosswalk: c.crosswalk ?? -1, x: h.x, z: h.z, why: 'it lies on the raised table' }); continue; } // level already
       let made = false, why = 'blocked';
       // straight ahead first; where another ramp, a post or a wall is in the way narrower, then a step along the kerb
       for (const [u0, width, least, along] of RAMP_TRIES) {
@@ -775,6 +788,8 @@ export function createSurface({ ground, layout = null, net = null, collision = n
         const room = roomBehind(x, z, s.nx, s.nz, 0.3, ramped ? 6 : 1.2, 0.05).room;
         if (room < 0.4) continue;
         const depth = Math.min(ramped ? 6 : APRON.depth, room), f = ramped ? 0.4 : APRON.flare;
+        // a walkers' ramp whose middle it would cut stays whole: the car takes that one
+        if (!ramped && ramps.some((q) => [0, 0.5, 1].some((t) => { const dx = q.x + q.nx * q.depth * t - x, dz = q.z + q.nz * q.depth * t - z; return Math.abs(-dx * s.nz + dz * s.nx) < half + f && Math.abs(dx * s.nx + dz * s.nz) < depth + 0.1; }))) continue;
         const m = mouth('apron', x, z, s.nx, s.nz, half, f, f, depth, ramped ? 0 : APRON.lip, { road: i });
         if (m) aprons.push(m);
       }
