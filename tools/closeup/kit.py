@@ -822,8 +822,23 @@ def _clear_strip(band):
             gaps.append((a - at, at, a))
             at = max(at, b)
         w, a, b = max(gaps)
-        _CLEAR[band] = (a, b) if w >= 3 else None
+        _CLEAR[band] = None if w < 3 else _between_shutters(band, a, b) if cut else (a, b)
     return _CLEAR[band]
+
+
+def _between_shutters(band, a, b):
+    """The longest stretch of the plain strip a..b that is all one colour: painted shutters or a
+    coloured panel reach into some, and what masonry() hangs over a wall showed slivers of them."""
+    oy = band * G.BAND_H
+    n = round(b - a)
+    cols = [G.ATLAS.mean(x, oy + G.BAND_H * .35, x + 1, oy + G.BAND_H * .65) for x in ((a + k) % G.TEX_W for k in range(n))]
+    runs = [[0, 1]]
+    for k in range(1, n):
+        if max(abs(i - j) for i, j in zip(cols[k], cols[runs[-1][0]])) > 20:
+            runs.append([k, k + 1])
+        runs[-1][1] = k + 1
+    k0, k1 = max(runs, key=lambda r: r[1] - r[0])
+    return (a, b) if k1 - k0 >= n - 1 else (a + k0 + .5, a + k1 - .5)
 
 
 def _paint_reach(band, x0, y0, x1, y1):
@@ -3056,8 +3071,8 @@ def panel(m, w, r, mat="trim_stone", raise_=0.02, edge=0.05, fielded=False, fiel
         w.rect(m, field or mat, q.u0, q.u1, q.y0, q.y1, o + raise_)
         return
     q = r.grow(-edge)
-    w.rect(m, field or mat, q.u0, q.u1, q.y0, q.y1, o + .004)
-    trim(m, w, around(q, "ring"), [(0, .004), (.3 * edge, raise_), (edge, raise_), (edge, 0)] if e else [(0, raise_), (edge, raise_)], mat, closed=True, o=o)
+    w.rect(m, field or mat, q.u0, q.u1, q.y0, q.y1, o + .008)      # (clear of Storey.hide(), which lies at .004)
+    trim(m, w, around(q, "ring"), [(0, .008), (.3 * edge, raise_), (edge, raise_), (edge, 0)] if e else [(0, raise_), (edge, raise_)], mat, closed=True, o=o)
 
 
 def joints(m, w, us=(), ys=(), u0=0.0, u1=None, y0=0.0, y1=3.0, mat="kit_dark", width=0.012, o=0.004):

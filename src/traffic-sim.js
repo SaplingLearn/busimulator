@@ -204,14 +204,14 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         }
       }
     }
-    const pairSeen = new Set(), cand = [];
+    const pairSeen = new Set(), cand = [], decks = [];
     for (const set of G.values()) {
       if (set.size < 2) continue;
       const arr = [...set];
       for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
         const a = Math.min(arr[i], arr[j]), b = Math.max(arr[i], arr[j]), key = a * NL + b;
         if (pairSeen.has(key)) continue; pairSeen.add(key);
-        if (lanes[a].layer !== lanes[b].layer) continue;
+        if (lanes[a].layer !== lanes[b].layer) { if (lanes[a].cls.startsWith('motorway') !== lanes[b].cls.startsWith('motorway')) decks.push(a, b); continue; }
         cand.push(a, b);
       }
     }
@@ -275,7 +275,20 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
         if (a2 === b2 || A2.layer !== B2.layer || (A2.kind === 'connector' && B2.kind === 'connector')) continue;
         if (A2.from === B2.from || A2.from === B2.to || A2.to === B2.from || A2.to === B2.to) continue;
         sepSet.add(a2 * NL + b2); sepSet.add(b2 * NL + a2);
-      }    }
+      }
+    }
+    // and for a street that comes off a bridge over the turnpike: the front of a bus is on the
+    // street already while its body is still on the deck above the traffic in the trench
+    for (let k = 0; k < decks.length; k += 2) {
+      const mw = lanes[decks[k]].cls.startsWith('motorway') ? decks[k] : decks[k + 1], deck = decks[k] === mw ? decks[k + 1] : decks[k];
+      const off = new Set([...lanes[deck].prev, ...lanes[deck].next]);
+      for (const c of [...off]) if (lanes[c].kind === 'connector') for (const c2 of [...lanes[c].prev, ...lanes[c].next]) off.add(c2);
+      for (const m of [mw, ...lanes[mw].prev, ...lanes[mw].next]) for (const c of off) {
+        const M = lanes[m], C = lanes[c];
+        if (C.cls.startsWith('motorway') || M.layer !== C.layer || M.from === C.from || M.from === C.to || M.to === C.from || M.to === C.to) continue;
+        sepSet.add(m * NL + c); sepSet.add(c * NL + m);
+      }
+    }
     for (let i = 0; i < NL; i++) {
       confStart[i] = confList.length;
       for (const [o, sa, sb, m, K, dd] of per[i]) { confList.push(o); confSA.push(sa); confSB.push(sb); confMerge.push(m); confK.push(K ?? 1); confX.push(dd === 0 ? 1 : 0); }
@@ -835,6 +848,13 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
   const nb = new Int32Array(64);
   let CG = Infinity, CV = 0, CKIND = 0, CJ = -1;
   function onPath(i, laneId) { const o = i * P; for (let k = 0; k < plen[i]; k++) if (path[o + k] === laneId) return true; return false; }
+  /** a vehicle still in a turn, with its front or (front past the connector) its tail */
+  const TAIL_SWING = 0.6; // m: the tail of a bus in a turn swings out into the lane beside; cars stay behind it until it is round
+  function turning(j) {
+    const l = isConn[lane[j]] ? lane[j] : s[j] < len[j] && hist0[j] >= 0 && isConn[hist0[j]] ? hist0[j] : -1;
+    if (l < 0) return false;
+    const tn = lanes[l].turn; return tn === 'l' || tn === 'r' || tn === 'u';
+  }
   function corridor(i, look) {
     CG = Infinity; CV = 0; CKIND = 0; CJ = -1;
     const step = 1.5;
@@ -861,7 +881,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC })
     }
     for (let q = 0; q < nn; q++) {
       const j = nb[q];
-      const sh = Math.sin(heading[j]), ch = Math.cos(heading[j]), hl = len[j] / 2 + rr, hw = wid[j] / 2 + rr;
+      const sh = Math.sin(heading[j]), ch = Math.cos(heading[j]), hl = len[j] / 2 + rr, hw = wid[j] / 2 + rr + (len[j] > 8 && turning(j) ? TAIL_SWING : 0);
       for (let k = 0; k < n; k++) {
         if (sD[k] - 1.5 >= CG) break;
         const dx = sX[k] - x[j], dz = sZ[k] - z[j];

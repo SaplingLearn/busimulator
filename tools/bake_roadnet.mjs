@@ -1664,9 +1664,17 @@ function laneOffsets(e) {
   if (F > 0 && Bk > 0) {
     // a narrow two-way street still keeps opposing traffic apart: lanes at least 2.8 m (service 2.4)
     const minW = a.cls === 'service' ? 2.4 : 2.8;
-    const lwF = clamp((w / 2 - bikeR) / F, minW, 3.3), lwB = clamp((w / 2 - bikeL) / Bk, minW, 3.3);
-    for (let i = 0; i < F; i++) fwd.push((F - 1 - i + 0.5) * lwF);
-    for (let i = 0; i < Bk; i++) bwd.push((Bk - 1 - i + 0.5) * lwB);
+    // the line between the two directions: the middle, but with more lanes one way than the other,
+    // where the lanes and the painted bike lane still fit between the kerbs (metres right of the
+    // centre). On the Carlton St bridge the outer lane lay on the bike lane before.
+    let mid = 0;
+    if (F !== Bk) {
+      const each = clamp((w - bikeR - bikeL) / (F + Bk), minW, 3.3), hi = w / 2 - bikeR - F * each, lo = -w / 2 + bikeL + Bk * each; // mid at most hi: the forward lanes fit; at least lo: the others do
+      mid = hi < 0 ? Math.max(hi, lo) : lo > 0 ? Math.min(lo, hi) : 0;
+    }
+    const lwF = clamp((w / 2 - mid - bikeR) / F, minW, 3.3), lwB = clamp((w / 2 + mid - bikeL) / Bk, minW, 3.3);
+    for (let i = 0; i < F; i++) fwd.push(mid + (F - 1 - i + 0.5) * lwF);
+    for (let i = 0; i < Bk; i++) bwd.push(-mid + (Bk - 1 - i + 0.5) * lwB);
     lw = Math.min(lwF, lwB);
   } else {
     const n = F || Bk, bike = F ? bikeR : bikeL;

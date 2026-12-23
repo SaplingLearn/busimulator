@@ -167,7 +167,9 @@ def _sill(c, w, s, r, d, e, corbels=False, trim=None, ears=0.06):
 
 def _sash(c, w, s, r, d, e, up=0.0):
     """Casing and double-hung sash in the colour painted behind them."""
-    K.casing(c, w, r, d["sash"], effort=e)
+    # (in the cheek of a bay the light stands close to the corner: seen from in front, a casing of full depth
+    # there shows as a thin pale line down the corner)
+    K.casing(c, w, r, d["sash"], proud=.05 if r.w >= .62 and w.L > 1.5 else .014, effort=e)
     lights = d["lights"]
     if s.band in (G.B_BROWNSTONE, ):
         lights = (1, 1)

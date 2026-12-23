@@ -23,6 +23,7 @@ import math
 from types import SimpleNamespace
 
 from . import kit as K
+from . import rows_entrances as E
 
 G = None
 
@@ -1082,15 +1083,13 @@ def _front_pipe(s):
     """A rain pipe down the party line at the start of the front, from under the cornice; left out where the
     front door or a bow stands against that line (such a house drains at the back)."""
     e = s.front[0]
-    piece = (s.o.get("line") or [s.main])[0]
-    houses, unit = piece.get("houses", s.o["houses"]), piece["L"] / piece.get("nwin", s.o["nwin"])
     before = _next(s, e, -1)
     lap = max(0.0, -_reach(s, before)) if before.what == "party" else 0.0        # so much of it lies under a taller neighbour's
     if e.L < 1.5 or any(u0 < .45 + lap for u0, _, _ in e.bows) or s.main["L"] < 4.0:
         return
-    door = {hs["door"]: hs for hs in houses}.get(0)
-    if door and not s.shop and unit * .5 - (min(.75, unit * .27) if door["kind"] == "arch" else min(.55, unit * .3)) - .34 < .42 + lap:
-        return
+    for q in E._TODO if not s.shop else ():                       # the door cases as rows_entrances laid them out
+        if q.u is not None and any(-.3 < u < .42 + lap and abs(o) < .1 for u, o in (E._along(e.w, q.w.at(x)) for x in (q.r.u0 - q.jw, q.r.u1 + q.jw))):
+            return
     if any(q.u0 < .3 + lap for q in _openings(s, e.w, 0, s.eave)):
         return
     u, r = .1 + lap if lap else .065, K.rng(s.b, "front pipe")     # hard by the line: the shutters start at .11
