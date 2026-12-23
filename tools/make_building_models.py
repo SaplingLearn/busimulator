@@ -13622,7 +13622,7 @@ def named_west_sto_arches(mesh, e, nb, pw, pd, spring, apex, ytop):
     hr = bw / 2 - pw / 2
     if hr < 0.3:
         return
-    arc = cas_arch_pts(hr, spring, spring, apex, n=5)[2:]
+    arc = cas_arch_pts(hr, spring, spring, apex, n=5 if e["i"] < 2 else 3)[2:]
     for m in range(nb):
         uc = (m + 0.5) * bw
         for (s0, y0), (s1, y1) in zip(arc, arc[1:]):

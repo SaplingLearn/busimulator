@@ -327,8 +327,8 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
         K.bell_push(m, w, at(1) + 1.5, 1.2, "kit_black", "reader")
     elif doors:
         _landing(mesh, w, .12, at(0) + 1.2, (.2, at(0) + 1.1))
-        _lamp(m, ctx, w, at(0) + 1.5)
-        _lamp(m, ctx, w, at(0) - 1.36)
+        _lamp(m, ctx, w, at(0) + 1.43)
+        _lamp(m, ctx, w, at(0) - 1.43)
         K.numerals(m, w, at(0) + 1.5, 1.95, "705", h=.18, mat="kit_bronze", o=.012, effort=2)
         K.bell_push(m, w, at(0) + 1.5, 1.2, "kit_black", "reader")
     return gaps
@@ -449,6 +449,10 @@ def _hayden(mesh, b, ctx):
     K.display_case(m, w, K.Rect(u + 2.5, u + 3.4, 1.2, 2.1), sheets=(2, 2))
     K.sprinkler_connection(m, w.out(.09), u + 7.1, .6)
     K.hose_bib(m, w.out(.09), u + .8, .6)
+    for a, _, _, mids in blocks:                                        # basement air: small grilles in the base course
+        for c in mids[1::4] if a else mids[1::3]:
+            if all(abs(c - x) > 3 for x in doors):
+                K.louvre(m, f.out(.09), K.Rect(c - .4, c + .4, .26, .64), mat=BRONZE, pitch=.05, depth=.02)
     # the back: the same bays (ESTIMATE), plainer. The last pier closes the gap to the College of Arts and Sciences
     for east, e in enumerate(sorted(d["rear"], key=lambda e: e["a"][0])):
         r = _wall(e)
