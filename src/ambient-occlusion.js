@@ -200,7 +200,7 @@ void main() {
   #ifdef SHOW_ONLY
     gl_FragColor = vec4(c.rgb * (1.0 - dark), 1.0);
   #else
-    gl_FragColor = vec4(lookTone(c.rgb * (1.0 - dark)), 1.0);
+    gl_FragColor = vec4(lookFilm(lookTone(lookOver(c.rgb * (1.0 - dark), vUv)), vUv), 1.0);
   #endif
   #include <colorspace_fragment>
   // half a step of 8-bit noise, so that the soft edge of the shade does not band on flat colours

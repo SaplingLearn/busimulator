@@ -27,9 +27,10 @@ export function build(S, out) {
   S.trees.forEach((t, i) => { const k = key(t.x, t.z), e = [t, i]; if (grid.has(k)) grid.get(k).push(e); else grid.set(k, [e]); });
   const nearest = (x, z) => { let b = null, bd = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of grid.get(key(x + i * C, z + j * C)) ?? []) { const d = Math.hypot(e[0].x - x, e[0].z - z); if (d < bd) { bd = d; b = e; } } return b && [leafOf(S, ...b), bd]; };
   const put = (x, z, h, many) => {
-    if ([-0.6, 0, 0.6].some((e) => S.buildingAt(x + Math.cos(h) * e - Math.sin(h) * 0.12, z - Math.sin(h) * e - Math.cos(h) * 0.12))) return;
-    const t = nearest(x, z), L = t?.[0] ?? [0.07, 0.65, ['leaves_brown', 'leaves_dark', 'leaves_tan']], q = S.rand(id, x, z);
-    out.stand(x, z, h, (o) => drift(o, L[2], L[0], L[1], Math.floor(q * 6), 0.7 + 0.5 * Math.floor(q * 3), many));
+    const t = nearest(x, z), L = t?.[0] ?? [0.07, 0.65, ['leaves_brown', 'leaves_dark', 'leaves_tan']], q = S.rand(id, x, z), long = 0.7 + 0.5 * Math.floor(q * 3);
+    // no leaf of it inside a house: over its whole length and depth
+    for (const e of [-0.5, -0.25, 0, 0.25, 0.5]) for (const d of [0.12, 0.42]) if (S.buildingAt(x + Math.cos(h) * e * long - Math.sin(h) * d, z - Math.sin(h) * e * long - Math.cos(h) * d)) return;
+    out.stand(x, z, h, (o) => drift(o, L[2], L[0], L[1], Math.floor(q * 6), long, many));
   };
   // against the kerb, on the road's side
   for (const kerb of S.kerbs) {

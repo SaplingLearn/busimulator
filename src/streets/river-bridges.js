@@ -15,6 +15,7 @@ import { splitPaint } from './deck-paint.js';
 import { Kit, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
 import { bankY, buildParkway } from './parkway.js';
+import { bankUniforms } from './water-light.js';
 import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
 export { markDecks };
@@ -107,7 +108,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       water.water.visible = see; if (!shared) water.maskMesh.visible = see;
       row(c.clock.seconds);
       const u = U(), night = c.clock.night;
-      u.uT.value = c.clock.seconds % 3600; u.uNight.value = night;
+      u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
       heads ??= c.cityLights?.headPoints ?? null;
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }

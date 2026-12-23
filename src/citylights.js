@@ -251,22 +251,27 @@ float fogK() {
 const LENS_VERT = LIGHT_COMMON + /* glsl */ `
 uniform float uGain[6];
 uniform vec3 uOff;
-varying vec3 vColor;
+varying vec3 vColor; varying vec3 vOut, vEye; varying float vOn;
 #include <fog_pars_vertex>
 void main() {
   float on = lampOn();
   int k = int(iB.x + 0.5);
   vColor = mix(uOff, uColors[k] * uGain[k], on);
   vec3 w = iA.xyz + position * vec3(iB.z, iB.w, iB.z);
+  vOut = position / vec3(iB.z, iB.w, iB.z); vEye = cameraPosition - w; vOn = on;
   vec4 mvPosition = modelViewMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
+// Frosted glass with the light inside it: hot where the eye looks through to the middle, dimmer and warmer toward
+// the rim, where the light has come a longer way through the glass.
 const LENS_FRAG = /* glsl */ `
-varying vec3 vColor;
+varying vec3 vColor; varying vec3 vOut, vEye; varying float vOn;
 #include <fog_pars_fragment>
 void main() {
-  gl_FragColor = vec4(vColor, 1.0);
+  float mid = abs(dot(normalize(vOut + vec3(0.0, 1e-4, 0.0)), normalize(vEye)));
+  vec3 glass = mix(vec3(0.62, 0.45, 0.27), vec3(1.22), smoothstep(0.05, 0.85, mid));
+  gl_FragColor = vec4(vColor * mix(vec3(1.0), glass, vOn), 1.0);
   #include <fog_fragment>
 }`;
 

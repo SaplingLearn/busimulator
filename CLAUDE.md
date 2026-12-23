@@ -57,6 +57,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
+| The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`, `src/streets/water-light.js` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
@@ -99,7 +100,7 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 `&seed=`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
 `&pixels=2000000` (render size for one page load; headless runs default to low). In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
-`\` day speed, `O` shadows, `C` character, F3 stats, `E` gets on the parked bike within reach
+`\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are

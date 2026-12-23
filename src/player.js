@@ -83,6 +83,7 @@ const BIKE_STEER_RATE = 7;         // 1/s
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
 const PULL_OUT = [[1, 0], [-1, 0], [0, 0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0.9], [0.5, 0.9], [-0.5, 0.9], [0, -0.9], [1, 0.9], [-1, 0.9]]; // [share of that, m aside from the rack] tried in this order
+const BIKE_STANDS = new Set(['bike hoop', 'rack', 'ring', 'dock']); // what a bike leans on: one reaches past it
 const BIKE_APPROACH_SPEED = 2.2;   // m/s walking round to its left side
 const BIKE_MOUNT_TIME = 1.1;       // s to swing the leg over
 const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
@@ -376,7 +377,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let best = -1, bd = BIKE_REACH * BIKE_REACH;
     for (let k = 0; k < L.length; k++) {
       const dx = L[k].x - pos.x, dz = L[k].z - pos.z, d = dx * dx + dz * dz;
-      if (d < bd) { bd = d; best = k; }
+      if (d < bd && !collision.between?.(pos.x, pos.z, L[k].x, L[k].z, footing(), footing() + 1.7, BIKE_STANDS)) { bd = d; best = k; } // not through a railing
     }
     return best;
   }
@@ -397,7 +398,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let roll = null, aside = 0;
     for (const [u, v] of PULL_OUT) {
       const a = u * out, q = v * away, x = b.x + fx * a + lx * q, z = b.z + fz * a + lz * q;
-      if ((!collision.isFree || collision.isFree(x, z, 0.3)) && !(groundAt && groundAt(x, z) < groundAt(b.x, b.z) - 0.05)) { roll = a; aside = q; break; }
+      if ((!collision.isFree || collision.isFree(x, z, 0.3)) && !(groundAt && groundAt(x, z) < groundAt(b.x, b.z) - 0.05)
+        && !collision.between?.(pos.x, pos.z, x + (lx * MOUNT_SIDE - fx * MOUNT_BACK) * h, z + (lz * MOUNT_SIDE - fz * MOUNT_BACK) * h, footing(), footing() + 1.7, BIKE_STANDS)) { roll = a; aside = q; break; }
     }
     if (roll === null) return; // hemmed in: it stays where it is
     aRoll = roll;

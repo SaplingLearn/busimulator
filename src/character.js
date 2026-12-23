@@ -33,6 +33,7 @@
 // This file imports only three.js, so it also runs under node.
 
 import * as THREE from 'three';
+import { SKY_GLSL, skyUniforms } from './look.js';
 
 // ==== skeleton ===================================================================================
 export const BONE = {
@@ -1850,6 +1851,15 @@ void personTransform(out vec3 P, out vec3 N) {
 }
 `;
 
+/** Cloth and hair catch the light at their edges: the sky's all round, the sun's when it stands behind. */
+const RIM_GLSL = /* glsl */ `
+{
+  vec3 E = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  float edge = pow(1.0 - clamp(dot(n, -E), 0.0, 1.0), 3.0), behind = pow(max(dot(E, skySun), 0.0), 2.0);
+  vec3 cloth = mix(diffuseColor.rgb, vec3(0.5), 0.35);
+  totalEmissiveRadiance += cloth * edge * (0.16 * lookSky(vec3(n.x, max(n.y, 0.25), n.z)) + skySunC * (0.55 * behind * skySunVis * max(dot(n, skySun) + 0.55, 0.0)));
+}`;
+
 /**
  * The person material pair: a MeshLambertMaterial (lit, fogged, shadow-receiving like the rest
  * of the scene) and a MeshDepthMaterial for casting into a shadow map, both with the skinning
@@ -1870,7 +1880,10 @@ export function createPersonMaterials({ texture = null } = {}) {
       .replace('#include <begin_vertex>', 'vec3 transformed = personP;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nflat varying vec3 vPersonColor;')
-      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );');
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vPersonColor, opacity );')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${RIM_GLSL}`);
+    Object.assign(shader.uniforms, skyUniforms);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SKY_GLSL}`);
   };
   material.customProgramCacheKey = () => key;
   const depth = new THREE.MeshDepthMaterial();

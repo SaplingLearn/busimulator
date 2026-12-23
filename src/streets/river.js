@@ -15,6 +15,9 @@ import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
 import { way } from './ways.js';
 import { ROAD_Y } from '../surface-levels.js';
+import { lookUniforms, skyUniforms } from '../look.js';
+import { MIRROR_GLSL, mirrorUniforms } from '../look-mirror.js';
+import { BANK_CELL, BANK_FAR, CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 
 export const WATER_Y = -1.05;
 export const SKY = {}; // filled by bindWaterSky()
@@ -85,6 +88,24 @@ export function createRiver({ data, river, decks, K }) {
     edges.push({ ax, az, bx, bz, nx, nz, L, p, i: i / 2 });
   }
   const bankDist = (x, z) => { let d = 60; for (const e of edges) { const t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, hyp(e.ax + (e.bx - e.ax) * t - x, e.az + (e.bz - e.az) * t - z)); } return d; };
+  { // the map of the banks: distances along each edge, no more than BANK_FAR away
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
+    x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR);
+    for (const e of edges) {
+      const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - BANK_FAR - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + BANK_FAR - x0) / BANK_CELL));
+      const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - BANK_FAR - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + BANK_FAR - z0) / BANK_CELL));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const x = x0 + (c + 0.5) * BANK_CELL, z = z0 + (r + 0.5) * BANK_CELL, t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L)));
+        const dx = x - e.ax - (e.bx - e.ax) * t, dz = z - e.az - (e.bz - e.az) * t, d = hyp(dx, dz), i = r * w + c;
+        if (d < Math.abs(D[i]) - 1e-6) D[i] = dx * e.nx + dz * e.nz >= 0 ? d : -d; // below 0 on land
+      }
+    }
+    const px = new Uint8Array(w * h);
+    for (let i = 0; i < px.length; i++) px[i] = D[i] === BANK_FAR && !wet(x0 + (i % w + 0.5) * BANK_CELL, z0 + (Math.floor(i / w) + 0.5) * BANK_CELL) ? 0 : Math.round(255 * Math.max(0, D[i]) / BANK_FAR);
+    const t = new THREE.DataTexture(px, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+    bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
+  }
   const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
   const seen = new Set();
@@ -121,10 +142,11 @@ export function createRiver({ data, river, decks, K }) {
     if (o) { mx += o.nx; mz += o.nz; const l = hyp(mx, mz) || 1; mx /= l; mz /= l; const c = Math.max(0.45, mx * e.nx + mz * e.nz); mx /= c; mz /= c; }
     return [(end ? e.bx : e.ax) + mx * d, (end ? e.bz : e.az) + mz * d];
   };
+  // the ground stops a little short of the water's edge: the first strip runs under it, or water shows through the lawn
   const PROF = {
-    wall: [[0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -1.9]],
-    riprap: [[0, 0.0, FIN.grass, 0x86a263], [0.5, -0.12, FIN.ballast, 0x8f8b80], [2.3, -1.25, FIN.ballast, 0x5f5e56], [3.2, -1.9]],
-    earth: [[0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -1.15, FIN.grass, 0x4f4a38], [2.8, -1.9]],
+    wall: [[-0.8, -0.03, FIN.stone, C.stoneCap], [0, 0.0, FIN.stone, C.stoneCap], [0.45, 0.0, FIN.stone, C.stone], [0.6, -1.9]],
+    riprap: [[-0.8, -0.03, FIN.grass, 0x86a263], [0, 0.0, FIN.grass, 0x86a263], [0.5, -0.12, FIN.ballast, 0x8f8b80], [2.3, -1.25, FIN.ballast, 0x5f5e56], [3.2, -1.9]],
+    earth: [[-0.8, -0.03, FIN.grass, 0x7f9c5c], [0, 0.0, FIN.grass, 0x7f9c5c], [0.9, -0.35, FIN.grass, 0x6f7d4c], [2.0, -1.15, FIN.grass, 0x4f4a38], [2.8, -1.9]],
   };
   for (const e of edges) {
     const steps = Math.max(1, Math.round(e.L / 14)), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2), prof = PROF[k0];
@@ -299,6 +321,7 @@ export function waterMaterial() {
     zenith: SKY.zenith ?? col(0x6fa8dc), horizon: SKY.horizon ?? col(0xdcebf5), glowColor: SKY.glowColor ?? col(0xff8a3c), sunColor: SKY.sunColor ?? col(0xfff3dc),
     sunDir: SKY.sunDir ?? v3(), twilight: SKY.twilight ?? { value: 0 }, sunVis: SKY.sunVis ?? { value: 1 }, moonDir: SKY.moonDir ?? v3(), moonVis: SKY.moonVis ?? { value: 0 },
   });
+  Object.assign(uniforms, lookUniforms, skyUniforms, mirrorUniforms, bankUniforms);
   return new THREE.ShaderMaterial({
     uniforms, fog: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
@@ -311,7 +334,10 @@ void main() { vBank = aBank; vW = position; vec4 mvPosition = modelViewMatrix * 
 uniform float uT, uNight, twilight, sunVis, moonVis; uniform vec4 uLamps[${LIGHTS}];
 uniform vec3 zenith, horizon, glowColor, sunColor, sunDir, moonDir;
 varying float vBank; varying vec3 vW;
+uniform sampler2D lookMarks, lookGrain; uniform vec4 lookState;
 #include <fog_pars_fragment>
+${MIRROR_GLSL}
+${CAUSTIC_GLSL}
 float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 // value noise with its slope: x value, yz gradient
 vec3 nd(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
@@ -339,13 +365,45 @@ void main() {
   vec3 bank = mix(vec3(0.050, 0.075, 0.045) * (0.35 + 0.9 * dot(horizon, vec3(0.33))), horizon, 0.12);
   sky = mix(bank, sky, smoothstep(e - 0.03 - rough, e + 0.05 + rough, R.y));
   float day = clamp(dot(horizon, vec3(0.4)), 0.0, 1.0);
-  vec3 deep = mix(vec3(0.020, 0.036, 0.036), vec3(0.052, 0.062, 0.040), exp(-max(vBank, 0.0) * 0.35)) * (0.06 + 1.7 * day);
+  vec3 deep = mix(vec3(0.022, 0.034, 0.032), vec3(0.050, 0.055, 0.032), exp(-max(vBank, 0.0) * 0.35)) * (0.06 + 1.7 * day);
+  // the shallows: a ray bent at the surface goes on to the bed of stones; the net of light the ripples throw lies on them
+  float shore = bankAt(p), clear = (1.0 - smoothstep(4.0, 8.5, shore)) * (1.0 - smoothstep(0.03, 0.12, px)) * step(0.5, lookState.y);
+  if (clear > 0.01 && shore > 0.0) {
+    vec3 T = refract(-V, N, 0.75); vec2 bent = T.xz / max(-T.y, 0.25);
+    float D = clamp(0.18 + 0.27 * shore, 0.18, 2.2); vec2 q = p + bent * D;
+    D = clamp(0.18 + 0.27 * bankAt(q), 0.18, 2.2); q = p + bent * D;
+    vec2 qs = q + 0.05 * (texture2D(lookMarks, q * 0.21).ba - 0.5);
+    vec4 M = texture2D(lookMarks, qs * 0.085), M2 = texture2D(lookMarks, qs.yx * 0.23 + 0.4), G = texture2D(lookGrain, q * 0.6);
+    float tone = texture2D(lookMarks, q * 0.36 + 0.3).b, big = texture2D(lookMarks, q * 0.031).b;
+    float stone = max(smoothstep(0.05, 0.75, M.g) * step(0.47, tone), 0.75 * smoothstep(0.05, 0.6, M2.g)); // cobbles, gravel between them
+    vec3 bed = mix(vec3(0.050, 0.043, 0.027), mix(vec3(0.115, 0.098, 0.066), vec3(0.19, 0.175, 0.14), smoothstep(0.42, 0.6, tone)), stone * (1.0 - 0.8 * smoothstep(0.47, 0.6, big))) * (0.75 + 0.5 * G.g);
+    bed = mix(bed, vec3(0.040, 0.056, 0.018) * (0.6 + 0.8 * G.a), smoothstep(0.50, 0.62, big) * 0.75); // weed
+    float light = (0.10 + 0.95 * day) * (0.75 + sunVis * smoothstep(0.02, 0.3, sunDir.y) * 0.85 * caustic(lookMarks, q * 0.62, uT, 0.0) * exp(-0.4 * D));
+    // fish: one to a pond of 4.5 m here and there, slowly round; dark back, paler flank, its shadow on the stones
+    vec2 c0 = floor(q / 4.5); float hf = h2(c0 + 3.7);
+    if (hf < 0.4 && shore > 1.4 && px < 0.03) {
+      float r = 0.7 + 0.9 * h2(c0 + 9.1), dirn = hf < 0.2 ? 1.0 : -1.0, an = dirn * uT * (0.16 + 0.2 * h2(c0 + 5.3)) / r + hf * 90.0;
+      vec2 mid = (c0 + 0.5) * 4.5, at = mid + r * vec2(cos(an), sin(an)), dir = dirn * vec2(-sin(an), cos(an)), side = vec2(-dir.y, dir.x);
+      for (int k = 0; k < 2; k++) { // its shadow first
+        vec2 o = (k == 0 ? q - sunDir.xz / max(sunDir.y, 0.3) * 0.22 : p + bent * D * 0.55) - at;
+        float u = dot(o, dir) / 0.21, v = (dot(o, side) - 0.022 * sin(uT * 7.0 + hf * 40.0 + u * 2.4) * (0.6 - u) * 0.6) / 0.21;
+        float body = 0.27 * sqrt(max(0.0, 1.0 - u * u)) * (0.75 + 0.25 * u), tail = u < -0.72 && u > -1.35 ? 0.05 + (-0.72 - u) * 0.5 : 0.0;
+        float in_ = smoothstep(px / 0.21, -px / 0.21, abs(v) - max(u > -1.0 ? body : 0.0, tail));
+        bed = k == 0 ? bed * (1.0 - 0.45 * in_ * sunVis) : mix(bed, mix(vec3(0.045, 0.047, 0.030), vec3(0.20, 0.17, 0.10), smoothstep(0.05, 0.22, abs(v))) , in_ * 0.9);
+      }
+    }
+    float way_ = D * sqrt(1.0 + dot(bent, bent));
+    vec3 through = exp(-way_ * vec3(0.62, 0.66, 1.25));                       // what is left of the light in this tea-brown river
+    deep = mix(deep, bed * light * through + deep * (1.0 - through), clear);
+  }
+  float open; vec4 seen = lookMirror(vW, R, 700.0, clamp(0.15 + rough * 3.0, 0.0, 1.0), 0.5, open);
+  sky = mix(sky, seen.rgb, seen.a);
   vec3 col = mix(deep, sky, fres);
-  col *= mix(0.62, 1.0, smoothstep(-0.5, 5.0, vBank));                 // shade under the bank
+  col *= mix(mix(0.62, 1.0, smoothstep(-0.5, 5.0, vBank)), 1.0, max(clear, seen.a));   // shade under the bank
   // the sun's road, and the moon's
   float w = mix(900.0, 60.0, clamp(rough * 6.0, 0.0, 1.0));
-  col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, clamp(rough * 6.0, 0.0, 1.0)) * sunVis;
-  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis;
+  col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, clamp(rough * 6.0, 0.0, 1.0)) * sunVis * (1.0 - seen.a);
+  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis * (1.0 - seen.a);
   // lamps: each a broken column of light standing on the water below its far lamp
   if (uNight > 0.02) for (int i = 0; i < ${LIGHTS}; i++) {
     if (uLamps[i].w <= 0.0) continue;

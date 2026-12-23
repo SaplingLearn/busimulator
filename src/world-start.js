@@ -19,6 +19,7 @@ import { createPeople } from './people.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
+import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
 import { createParkedBikes } from './parked-bikes.js';
@@ -104,6 +105,8 @@ export async function* startRest(ctx) {
     scene.add(forest.mesh); // every tree
     forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
     yield ['forest', forest];
+    const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
+    if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind
   }
   const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
   yield ['streetFurniture', streetFurniture];

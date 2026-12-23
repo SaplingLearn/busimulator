@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { toWorld } from './frame.js';
 import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
-import { lookUniforms, setLookQuality, toneBlit } from './look.js';
+import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './look.js';
+import { createPicture } from './picture.js';
+import { createWeather } from './weather.js';
 import { growLook } from './look-grain.js';
 import { bindGlassSky } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
@@ -40,13 +42,15 @@ const MAX_CANVAS_DPR = 2;
 //               'street-close')
 //   shadowMap   sun / moon shadow map size, texels, over the same 260 m box (src/daynight.js)
 //   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
+//   bloom, air, finish   light spread round bright things; haze, sunbeams, mist and mirror images; grade and grain
+//               (src/picture.js, src/look.js)
 // Low is the game as it was before presets (420,000 px). See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, shadowMap: 2048, ao: false },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, shadowMap: 2048, ao: false },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, shadowMap: 4096, ao: true },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, shadowMap: 4096, ao: true },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, shadowMap: 2048, ao: false, bloom: false, air: false, finish: false },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, shadowMap: 2048, ao: false, bloom: true, air: false, finish: true },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, shadowMap: 4096, ao: true, bloom: true, air: true, finish: true, softSun: true },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, shadowMap: 4096, ao: true, bloom: true, air: true, finish: true, softSun: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -114,6 +118,7 @@ const blitMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest:
 toneBlit(blitMaterial);
 blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMaterial));
 const ao = createAmbientOcclusion(renderer, params); // draws the upscale itself while it is on
+const picture = createPicture(renderer, params);
 
 function resize() {
   const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
@@ -122,7 +127,7 @@ function resize() {
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
   const scale = Math.min(1, Math.sqrt(quality.pixels / (bw * bh)));
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
-  const shaded = ao.wanted(quality.preset);
+  const shaded = ao.wanted(quality.preset), deep = shaded || picture.wantsDepth(quality.preset);
   target?.dispose();
   target = new THREE.WebGLRenderTarget(tw, th, {
     type: THREE.HalfFloatType, // linear colour without banding; converted to sRGB in the upscale pass
@@ -130,14 +135,15 @@ function resize() {
     depthBuffer: true,
     stencilBuffer: true,       // each ground pixel is shaded once (src/street-surface.js)
     resolveStencilBuffer: false,
-    depthTexture: shaded ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
-    resolveDepthBuffer: shaded,
+    depthTexture: deep ? ao.depthTexture(tw, th) : null, // the multisampled depth is resolved into it
+    resolveDepthBuffer: deep,
     minFilter: THREE.LinearFilter,
     magFilter: UPSCALE_SMOOTH ? THREE.LinearFilter : THREE.NearestFilter,
   });
   blitMaterial.map = target.texture;
   blitMaterial.needsUpdate = true;
   ao.attach(shaded ? target : null);
+  picture.attach(target, quality.preset);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -173,6 +179,8 @@ const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
 const dayNight = ctx.dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
+bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
+const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
@@ -244,6 +252,8 @@ function applyQuality() {
   setSurfaceQuality(quality.name);
   setLookQuality(quality.name);
   systems.forest?.setQuality(quality.name);
+  systems.drift?.setQuality(quality.name);
+  if (keyLight) softSun(keyLight, q.softSun);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
   if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
@@ -355,6 +365,7 @@ function tick(now) {
   systems.traffic?.update(dt, ctx);
   systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
+  weather.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
@@ -363,6 +374,7 @@ function tick(now) {
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
+  systems.drift?.update(dt, ctx);
   systems.treesLandscape?.update(dt, ctx);
   systems.streetFurniture?.update(dt, ctx);
   systems.parkedBikes?.update(dt, ctx);
@@ -374,6 +386,7 @@ function tick(now) {
   renderer.render(scene, camera);
   frame.calls = renderer.info.render.calls;       // the 3D scene only, before the upscale pass
   frame.triangles = renderer.info.render.triangles;
+  picture.render(camera, scene.fog, ctx);
   if (!ao.render(camera, scene.fog)) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
@@ -386,7 +399,7 @@ function tick(now) {
       `${frame.fps.toFixed(0)} fps  ${frame.ms.toFixed(1)} ms\n` +
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
-      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}` +
+      `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}\n${picture.stats()}` +
       (buildings.close ? `\n${buildings.close.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
@@ -408,7 +421,7 @@ function autoStep() {
 }
 
 // For debugging and automated screenshots. `loading` is true until startRest() is through.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 const rest = theRest();
 if (whole) await rest;

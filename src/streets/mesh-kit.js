@@ -14,6 +14,8 @@
 
 import * as THREE from 'three';
 import { ChunkedBatch } from '../chunks.js';
+import { lookUniforms, skyUniforms } from '../look.js';
+import { CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 
 export const FIN = { plain: 0, concrete: 1, asphalt: 2, steel: 3, wood: 4, stone: 5, grass: 6, ballast: 7, mesh: 8, lamp: 9, bars: 10, lattice: 11, picket: 12 };
 // (main: only the river bridge is big enough to be seen from everywhere; rails, walls and barriers along the parkway go earlier)
@@ -107,14 +109,17 @@ export function structureMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.userData.uniforms = { uNight: { value: 0 } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, m.userData.uniforms);
+    Object.assign(sh.uniforms, m.userData.uniforms, bankUniforms, { lookMarks: lookUniforms.lookMarks, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFin;\nvarying float vFin;\nvarying vec3 vWp;\nvarying vec3 vWn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vWp = position; vWn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vFin;
 varying vec3 vWp;
 varying vec3 vWn;
-uniform float uNight;
+uniform float uNight, uWaterT, skySunVis;
+uniform vec3 skySun, skySunC;
+uniform sampler2D lookMarks;
+${CAUSTIC_GLSL}
 float rbHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float rbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(rbHash(i), rbHash(i + vec2(1, 0)), f.x), mix(rbHash(i + vec2(0, 1)), rbHash(i + vec2(1, 1)), f.x), f.y); }
@@ -167,7 +172,18 @@ float rbLine(float v, float w) { float d = abs(fract(v - 0.5) - 0.5), a = fwidth
   }
   diffuseColor.rgb *= clamp(k, 0.25, 1.6);
 }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vFin > 8.5 && vFin < 9.5) totalEmissiveRadiance += diffuseColor.rgb * (uNight * 1.6);');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (vFin > 8.5 && vFin < 9.5) totalEmissiveRadiance += diffuseColor.rgb * (uNight * 1.6);
+float hW = vWp.y + 1.05;
+vec2 qW = (vWp.xz + skySun.xz / max(skySun.y, 0.25) * hW + (vWn.y > -0.4 ? vec2(0.0, hW * 0.8) : vec2(0.0))) * (0.42 / (1.0 + 0.1 * hW));
+float softW = causticLod(qW);
+if (skySunVis > 0.0 && vWn.y < 0.4 && vWp.y < 9.0) { // sunlight thrown up by the ripples: on the undersides of bridges and on walls that stand in the water
+  float over = bankAt(vWp.xz + vWn.xz * 2.5);
+  if (over > 0.05) {
+    float high = smoothstep(0.05, 0.35, skySun.y);
+    totalEmissiveRadiance += diffuseColor.rgb * skySunC * (caustic(lookMarks, qW, uWaterT, max(softW, 0.35 * hW)) * high * skySunVis * smoothstep(0.0, 2.0, over) * exp(-0.18 * max(hW, 0.0)) * (vWn.y < -0.4 ? 0.62 : 0.26));
+  }
+}`);
   };
   m.customProgramCacheKey = () => 'river-structures';
   return m;

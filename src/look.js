@@ -21,7 +21,35 @@ export const lookUniforms = {
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
   lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: height of a bridge deck there, a share of DECK_MAX
   lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
+  lookSunSoft: { value: shared(new THREE.Vector4()) },       // softSun(): share of the shadow map's depth in a metre, share of its width in a metre
+  lookWet: { value: 0 },                                     // src/weather.js: 0 dry .. 1 just after rain
+  lookNearLamps: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, // src/weather.js: place and strength
 };
+export const NEAR_LAMPS = 12;
+
+/** The sky dome's own uniforms under names of their own: bindLookSky(), before the first material is compiled. */
+const plainC = (h) => ({ value: new THREE.Color(h) });
+export const skyUniforms = {
+  skyZenith: plainC(0x6fa8dc), skyHorizon: plainC(0xdcebf5), skyGlow: plainC(0xff8a3c), skySunC: plainC(0xfff3dc),
+  skySun: { value: new THREE.Vector3(0, 1, 0) }, skyMoon: { value: new THREE.Vector3(0, -1, 0) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 }, skyMoonVis: { value: 0 },
+};
+export function bindLookSky(U) {
+  Object.assign(skyUniforms, { skyZenith: U.zenith, skyHorizon: U.horizon, skyGlow: U.glowColor, skySunC: U.sunColor, skySun: U.sunDir, skyMoon: U.moonDir, skyTwilight: U.twilight, skySunVis: U.sunVis, skyMoonVis: U.moonVis });
+}
+/** lookSky(r): the sky in direction r without its clouds; lookGlint(r, w): the sun and the moon in a mirror, w how sharp. */
+export const SKY_GLSL = /* glsl */ `
+uniform vec3 skyZenith, skyHorizon, skyGlow, skySunC, skySun, skyMoon;
+uniform float skyTwilight, skySunVis, skyMoonVis;
+vec3 lookSky(vec3 r) {
+  float h = max(r.y, 0.0);
+  vec3 c = mix(skyHorizon, skyZenith, pow(h, 0.55));
+  float az = dot(normalize(skySun.xz + 1e-5), normalize(r.xz + 1e-5)) * 0.5 + 0.5;
+  return mix(c, skyGlow, clamp(skyTwilight * pow(az, 4.0) * exp(-h * 8.0) * 0.9, 0.0, 0.9));
+}
+vec3 lookGlint(vec3 r, float w) {
+  return skySunC * (pow(max(dot(r, skySun), 0.01), w) * skySunVis) + vec3(0.7, 0.8, 1.0) * (pow(max(dot(r, skyMoon), 0.01), w * 0.6) * 0.12 * skyMoonVis);
+}
+`;
 
 /** For the shaders of the ground, the kerbs and the close parts (their materials get lookUniforms). */
 export const LOOK_GLSL = /* glsl */ `
@@ -57,8 +85,8 @@ vec3 lookLampLight(vec3 p, vec3 n) {
 }
 `;
 {
-  const { lookLamps, lookDeck, lookBox, lookState } = lookUniforms;
-  Object.assign(THREE.ShaderLib.lambert.uniforms, { lookLamps, lookDeck, lookBox, lookState });
+  const { lookLamps, lookDeck, lookBox, lookState, lookSunSoft } = lookUniforms;
+  Object.assign(THREE.ShaderLib.lambert.uniforms, { lookLamps, lookDeck, lookBox, lookState, lookSunSoft });
   const C = THREE.ShaderChunk;
   C.lights_lambert_pars_fragment += LAMP_GLSL;
   C.lights_fragment_end += /* glsl */ `
@@ -69,14 +97,87 @@ vec3 lookLampLight(vec3 p, vec3 n) {
 `;
 }
 
+// ---- the sun's shadows ---------------------------------------------------------------------------------
+// The sun is a disc: a shadow is sharp at the foot of what throws it and soft far from it. The shadow map only
+// answers "lit or not at this depth", so four places round the pixel are asked twice: is something 3 m nearer to the
+// sun in the way, or something 20 m nearer? That gives the width of the edge. Every place is asked at the depth that
+// the surface itself has there (its slope, from the triangle), so that a wide edge neither shades its own ground nor
+// lets light in at the foot of a wall.
+// It is part of three.js's own shadow lookup; a material without the uniform (value 0) keeps the plain one.
+{
+  const C = THREE.ShaderChunk, at = 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;', head = 'float getShadow( sampler2DShadow shadowMap,', first = 'shadowCoord.xyz /= shadowCoord.w;';
+  let t = C.shadowmap_pars_fragment;
+  if (![at, head, first].every((x) => t.includes(x)) || t.indexOf(first) < t.indexOf(head)) console.warn('look: three.js has another shadow lookup now, the edges stay as they are');
+  else {
+    t = t.replace(head, `uniform vec4 lookSunSoft;\n\t\t${head}`).replace(first, /* glsl */ `${first}
+        vec3 sx = dFdx(shadowCoord.xyz), sy = dFdy(shadowCoord.xyz); float det = sx.x * sy.y - sx.y * sy.x;
+        vec2 slope = vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / (abs(det) < 1e-14 ? 1e-14 : det);`).replace(at, /* glsl */ `
+        if (lookSunSoft.y > 0.0) {
+          slope *= min(1.0, 8.0 * lookSunSoft.x / (lookSunSoft.y * max(length(slope), 1e-9)));
+          float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0;
+          for (int i = 0; i < 4; i++) {
+            vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * 0.9; vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
+            near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 3.0 * lookSunSoft.x)); near20 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 20.0 * lookSunSoft.x));
+          }
+          float wide = shadowRadius / shadowMapSize.x + (0.13 * min(near3 * 0.5, 1.0) + 0.55 * min(near20 * 0.5, 1.0)) * lookSunSoft.y, sum = 0.0;
+          int n = near3 > 0.0 ? 14 : 5; // a sharp edge needs few
+          for (int i = 0; i < n; i++) { vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + (n > 5 ? dot(o, slope) - 0.04 * lookSunSoft.x : 0.0))); }
+          return mix(1.0, sum / float(n), shadowIntensity);
+        }
+        ${at}`);
+    C.shadowmap_pars_fragment = t;
+  }
+}
+/** light: the key light with its shadow box; on: this preset has the soft edges. */
+export function softSun(light, on) {
+  const c = light.shadow.camera;
+  const v = lookUniforms.lookSunSoft.value; v.x = 1 / (c.far - c.near); v.y = on ? 1 / (c.right - c.left) : 0;
+}
+
 const LEVEL = { low: 0, medium: 1 };
 export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[preset] ?? 2; }
 
 // ---- the tone of the finished picture ----------------------------------------------------------------
 const EXPOSURE = { day: 0.8, night: 1.25 };
-export const toneUniforms = { lookExposure: { value: EXPOSURE.day } };
+/** What src/picture.js lays over the frame. lookFinish: x bloom, y air, z film (grade, vignette, grain), w seconds. */
+export const finishUniforms = {
+  lookBloom: { value: null }, lookAir: { value: null }, lookAirDepth: { value: null }, lookDepthK: { value: new THREE.Vector2() },
+  lookFinish: { value: new THREE.Vector4() },
+};
+export const toneUniforms = { lookExposure: { value: EXPOSURE.day }, ...finishUniforms };
 export const TONE_GLSL = /* glsl */ `
 uniform float lookExposure;
+uniform sampler2D lookBloom, lookAir;
+uniform highp sampler2D lookAirDepth;
+uniform vec2 lookDepthK;
+uniform vec4 lookFinish;
+/** The air and the spread light over a colour of the frame (uv: across the picture), before the film curve. */
+vec3 lookOver(vec3 c, vec2 uv) {
+  if (lookFinish.y > 0.5) { // half size: of the four neighbours, those at this pixel's own distance
+    ivec2 last = textureSize(lookAirDepth, 0) - 1, p = min(ivec2(uv * vec2(last + 1)), last), h = textureSize(lookAir, 0) - 1;
+    float n = lookDepthK.x - lookDepthK.y * texelFetch(lookAirDepth, p, 0).r;
+    ivec2 a = min(p / 2, h), b = min(a + (p & 1), h); vec4 s = vec4(0.0); float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = ivec2((i & 1) == 0 ? a.x : b.x, i < 2 ? a.y : b.y);
+      float m = lookDepthK.x - lookDepthK.y * texelFetch(lookAirDepth, min(q * 2, last), 0).r, w = 1.0 / (abs(m - n) / (n + 0.0002) + 0.02);
+      s += texelFetch(lookAir, q, 0) * w; sum += w;
+    }
+    s /= sum; c = c * s.a + s.rgb;
+  }
+  if (lookFinish.x > 0.0) c += texture2D(lookBloom, uv).rgb * lookFinish.x;
+  return c;
+}
+/** After the film curve: shadows a breath cooler and lights warmer, corners darker, the grain of film. */
+vec3 lookFilm(vec3 c, vec2 uv) {
+  if (lookFinish.z < 0.5) return c;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(mix(vec3(l), c, 1.0 + 0.16 * lookFinish.z), 0.0);                                      // colours a little fuller
+  c *= mix(vec3(0.95, 1.0, 1.07), vec3(1.02, 1.0, 0.985), smoothstep(0.02, 0.5, l));
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);                                                    // shadows deeper, lights clearer
+  vec2 q = (uv - 0.5) * vec2(1.0, 0.86); c *= 1.0 - 0.20 * smoothstep(0.16, 0.62, dot(q, q) * 1.55);
+  float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 17.0 * floor(lookFinish.w * 24.0), vec2(0.06711056, 0.00583715)))) - 0.5;
+  return max(c * (1.0 + g * 0.035 * (1.0 - l)), 0.0);
+}
 /** A gentle film curve: soft toe and shoulder; bright colours pale instead of clipping. */
 vec3 lookTone(vec3 c) {
   c = max(c, 0.0) * lookExposure;
@@ -90,7 +191,7 @@ export function toneBlit(material) {
     Object.assign(sh.uniforms, toneUniforms);
     for (const at of ['#include <common>', '#include <colorspace_fragment>']) if (!sh.fragmentShader.includes(at)) throw new Error(`look: ${at} is gone from three.js`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${TONE_GLSL}`)
-      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookTone(gl_FragColor.rgb);\n#include <colorspace_fragment>');
+      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookFilm(lookTone(lookOver(gl_FragColor.rgb, vMapUv)), vMapUv);\n#include <colorspace_fragment>');
   };
 }
 

@@ -668,6 +668,25 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     return pushed;
   }
 
+  /** Does a wall, a railing or anything else solid stand between two places? skip: a Set of names that do not count. */
+  function between(x0, z0, x1, z1, feetY = 0, headY = DEFAULT_HEAD, skip = null) {
+    const ids = query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)), dx = x1 - x0, dz = z1 - z0;
+    for (let k = 0; k < candN; k++) {
+      const s = solids[ids[k]];
+      if (!blocks(s, feetY, headY) || skip?.has(s.name)) continue;
+      for (let r = 0; r < s.rings.length; r++) {
+        const ring = s.rings[r], n = ring.length;
+        for (let i = 0; i + (s.open ? 3 : 0) < n; i += 2) {
+          const j = (i + 2) % n, ex = ring[j] - ring[i], ez = ring[j + 1] - ring[i + 1], d = dx * ez - dz * ex;
+          if (d === 0) continue;
+          const px = ring[i] - x0, pz = ring[i + 1] - z0, t = (px * ez - pz * ex) / d, u = (px * dz - pz * dx) / d;
+          if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** Is a circle at (x, z) inside the bounds and clear of every blocking solid? */
   function isFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
@@ -850,6 +869,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feetY, headY)); },
     findFree(x, z, radius, feetY, headY) { extras = true; return on(findFree(x, z, radius, feetY, headY)); },
+    between(x0, z0, x1, z1, feetY, headY, skip) { extras = true; return on(between(x0, z0, x1, z1, feetY, headY, skip)); },
     clearance(x, z, feetY, headY, reach) { extras = true; return on(clearance(x, z, feetY, headY, reach)); },
     solidAt(x, z, feetY, headY) { extras = true; return on(solidAt(x, z, feetY, headY)); },
   };
@@ -870,6 +890,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     debugGroup,
     // helpers beyond the basic contract
     move,           // sub-stepped resolve along a segment: what the player uses
+    between,        // is anything solid between two places
     pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
     solidAt,        // the solid whose outline holds (x, z), or null
     clearance,      // signed distance to the nearest blocking surface
