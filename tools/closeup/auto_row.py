@@ -15,6 +15,7 @@ holds what, pier material, colours and parapet ornament are recorded for none of
 except 808 (the National Register form): they are generic for the type, and set so that neighbours
 differ. Sizes are ESTIMATES from ordinary building practice.
 """
+import itertools
 import math
 import random
 import re
@@ -58,12 +59,15 @@ PLAIN.update({
     "ar_sign_cream": _c("D6CDB6"), "ar_sign_grey": _c("7C7F7D"), "ar_sign_brown": _c("4C382C"),
     "ar_metal_white": _c("CDD0CF"), "ar_metal_grey": _c("8B9093"), "ar_metal_red": _c("8A3E34"), "ar_metal_blue": _c("44566A"),
     "ar_joint": _c("857F73"),
+    # concrete farther and farther from the daylight (744)
+    "ar_shade_1": _c("6E6B64"), "ar_shade_2": _c("4B4945"), "ar_shade_3": _c("2F2E2C"), "ar_shade_4": _c("1B1B1A"),
 })
 
 # ---- atlas rectangles: glass with its painted bars, in band pixels (x0, row0, x1, row1) ---------
 SHOW3 = ("B_ORD_SHOW", (12, 23, 116, 56), (34 / 104, 71 / 104))       # three display lites
 SHOW1 = ("B_ORD_SHOW", (49, 23, 81, 56), ())                          # its middle lite
 SHOW2 = ("B_SHOP", (4, 14, 125, 57), (.5,))                           # two lites
+LOBBY1 = ("B_CONCRETE_GROUND", (67, 14, 109, 62), ())                 # a clear lite with a lobby behind it
 LITES8 = tuple((27 + 13 * k - 12) / 104 for k in range(7))             # the bars of a transom of eight small lites
 SASH_RECT = (13, 10, 115, 50)                                         # the steel window of the two upper bands, frame included
 
@@ -79,7 +83,8 @@ BASE_LOOK = dict(
     door="ar_door_black", metal="kit_brass", entry=2.35, deep=1.1, splay=.18, floor="ar_tile_floor",
     up="run", m=2, head="flat", sill="ar_trim_cream", usash=None, foot="ar_granite",
     parapet="panels", awning="ar_awning_green", sign="ar_sign_black", rim="kit_bronze", scallops=0,
-    roll="ar_roll_grey", rollkind="slats", service="ar_door_grey", shead="soldier", number=None,
+    roll="ar_roll_grey", rollkind="slats", service="ar_door_grey", shead="soldier",
+    lobby=False,             # a hall behind the main doors, not a shop
 )
 
 
@@ -128,7 +133,7 @@ class _Build:
             self.wall = STONE_LL
         kind, _, hexa = self.brick.rpartition("_")
         if len(hexa) == 6 and kind:                      # the newer brick of a blocked opening
-            c = tuple(max(0, min(255, round(x * f))) for x, f in zip(_c(hexa), (.93, .90, .88)))
+            c = tuple(max(0, min(255, round(x * f))) for x, f in zip(_c(hexa), (.89, .85, .83)))
             self.newer = G.plain_material("%s_%02x%02x%02x" % ((kind,) + c), c)
         else:
             self.newer = self.brick
@@ -136,7 +141,7 @@ class _Build:
         self.lip = getattr(v, "lip", None) or .12
         self.crowns = []        # stretches of cornice, joined round corners at the end
         self.work = G.shops_auto_schedule(ctx, v)
-        self.lit0 = self.work and ("lit_soft",) + self.work[1:]       # shops: the game keeps these on till closing
+        self.lit0 = self.work and ("lit_soft", self.work[1], max(self.work[2], 22.3))      # shops and entrances: on till closing
         self.jit = None         # hours on and off later than that, and dark or not, of the bay in hand
 
     def of(self, name):
@@ -155,23 +160,54 @@ class _Build:
         return ("lit_neutral" if floor % 2 else "lit_cool", plan[1], plan[2]) if plan and plan[0] else None
 
 
+def _imul(a, b):
+    return (a * b) & 0xffffffff
+
+
+def _burns(w, u0, u1, y0, y1, o):
+    """Does the game light this pane at night? It puts out four in ten of those that start above 1.2 m,
+    by a hash of where they are (seedOf() and hash01() in src/citylights-windows.js, repeated here)."""
+    (ax, ay), (bx, by) = w.at(u0, o), w.at(u1, o)
+    near = lambda v: math.floor(v + .5) & 0xffffffff
+    s = _imul(near(ax + bx), 73856093) ^ _imul(near(-(ay + by)), 19349663) ^ _imul(near(y0 + y1), 83492791) ^ _imul(near((u1 - u0) * 4), 2246822519)
+    h = _imul(s ^ 0x9e3779b9, 374761393) ^ _imul((91 + 0x632be5ab) & 0xffffffff, 668265263) ^ _imul(1, 2246822519)
+    h = _imul(h ^ (h >> 13), 1274126177)
+    h = _imul(h ^ (h >> 15), 2654435761)
+    return (h ^ (h >> 16)) / 4294967296 < .55
+
+
 def _light(A, w, u0, u1, y0, y1, o, plan, dark=.08):
     """The night light of one pane of glass. All the glass of one shop bay goes on and off together."""
-    if not plan or u1 - u0 < .2 or (A.jit[2] if A.jit else A.rng.random() < dark):
+    if not plan or u1 - u0 < .2 or (A.jit[2] if A.jit else dark < 1 and A.rng.random() < dark):
         return
     on, off = A.jit[:2] if A.jit else (A.rng.random() * .3, A.rng.random() * .25)
-    G._lit_quad(A.ctx, w.at(0), w.at(w.L), w.n, o + .02, (u0 + .03) / w.L, (u1 - .03) / w.L, y0 + .03, y1 - .03, plan[0],
+    q = (u0 + .03, u1 - .03, y0 + .03, y1 - .03)
+    if plan is A.lit0 and y0 > 1.1:                       # a transom burns with its shop: a hand's breadth less of it, if that helps
+        few = [.04 * k for k in range(7)]
+        tries = [(q[0] + i, q[1] - j, q[2], q[3] - k) for i, j, k in sorted(itertools.product(few, few, few[:4]), key=sum)]
+        t = next((t for t in tries if t[1] - t[0] > .3 and _burns(w, *t, o + .006)), None)
+        if not t and u1 - u0 > .8 and dark < 1:           # or two halves of it
+            for a, b in ((u0, (u0 + u1) / 2 + .03), ((u0 + u1) / 2 - .03, u1)):
+                _light(A, w, a, b, y0, y1, o, plan, 1)
+            return
+        q = t or q
+    G._lit_quad(A.ctx, w.at(0), w.at(w.L), w.n, o + .02, q[0] / w.L, q[1] / w.L, q[2], q[3], plan[0],
                 [(plan[1] + on, plan[2] + off)])
 
 
-def _pane(A, w, u0, u1, y0, y1, glass, i, o=0.0, plan=None, m=None):
-    """Glass with its painted bars (a crop of an atlas band) on the wall w, and its light."""
+def _pane(A, w, u0, u1, y0, y1, glass, i, o=0.0, plan=None, m=None, doors=(), head=0.0):
+    """Glass with its painted bars (a crop of an atlas band) on the wall w, and its light. doors: spans
+    that a door with its own light stands in up to head: lights add up, so this one stays clear of them."""
     band, (x0, r0, x1, r1), _ = glass
     n = getattr(G, band) if isinstance(band, str) else band
     N = G.NBANDS
     (m or A.mesh).wall(A.mat, w.at(u0, o), w.at(u1, o), y0, y1,
                        (i + x0 / G.TEX_W, i + x1 / G.TEX_W, (n + r1 / G.BAND_H) / N, (n + r0 / G.BAND_H) / N))
-    _light(A, w, u0, u1, y0, y1, o, plan)
+    for a, b in w.spans(doors, u0, u1) if doors else ((u0, u1),):
+        _light(A, w, a, b, y0, y1, o, plan)
+    for a, b in doors:
+        if y1 - head > .25:
+            _light(A, w, max(a, u0), min(b, u1), head, y1, o, plan)
 
 
 def _run(A, w, u0, u1, k, band, i0, n, light=True):
@@ -280,7 +316,7 @@ def _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap=(0.0, 0.0)):
         w.box(m, mat, a, b, top - .035, top, pd - .02, pd + .06, "ftb")
         n = max(2, round((ub - ua) / 1.35))
         for j in range(n):
-            K.ornament(m, wp, ua + (ub - ua) * (j + .5) / n, (yF + top) / 2, .15, "rosette", lk["trim"], d=.03, petals=6, effort=0)
+            K.ornament(m, wp, ua + (ub - ua) * (j + .5) / n, (yF + top) / 2, .15, "rosette", "ar_sash_bronze" if mat == "ar_sash_black" else mat, d=.03, petals=6, effort=0)
         return
     K.sweep(m, [w.at(ua), w.at(ub)], K.string_profile(.10, .04, 1), lk["trim"], y=yF, out=pd)
     K.joints(m, wp, [u for p in piers for u in p], (), ua, ub, yF + .1, top, mat="ar_joint", width=.01, o=.003)
@@ -444,9 +480,9 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, t
         yt = top or (yT if trans == "prism" else yF)
         if glass is SHOW2 and lk["sash"].startswith("kit_"):       # pale metal does not hide a dark painted bar
             for k, lite in enumerate(((5, 14, 60, 57), (69, 14, 124, 57))):
-                _pane(A, back, a + (b - a) * k / 2, a + (b - a) * (k + 1) / 2, kb, yt, ("B_SHOP", lite, ()), i * 2 + h + k, 0.0, plan, M)
+                _pane(A, back, a + (b - a) * k / 2, a + (b - a) * (k + 1) / 2, kb, yt, ("B_SHOP", lite, ()), i * 2 + h + k, 0.0, plan, M, doors, yT)
         else:
-            _pane(A, back, a, b, kb, yt, glass, i * 2 + h, 0.0, plan, M)
+            _pane(A, back, a, b, kb, yt, glass, i * 2 + h, 0.0, plan, M, doors, yT)
         bars += [(h + f) / halves for f in glass[2]] + ([1 / halves] if h + 1 < halves else [])
     if trans in ("8", "2"):
         back.rect(A.dm, lk["sash"], u0, u1, yT - .03, yT + .03, .02)        # the transom bar, for the distance
@@ -481,24 +517,65 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, t
     return yT
 
 
-def _door_light(A, w, leaves, y0, y1, top, o):
-    """The light behind a glazed door and its transom. The generator lays a night pane on the surface
-    of the main mesh behind it, so there is a sheet of glass there, a hair in front of the leaf's own."""
-    for a, b in leaves:
-        w.rect(A.mesh, "glass_dark", a, b, y0, y1, o)
-    _light(A, w, leaves[0][0], leaves[-1][1], y0, top, o, A.lit0)
+class _Bare:
+    """A tier that takes everything but the kit's plain door glass: _door_glass() hangs a pane there."""
+
+    def __init__(self, m):
+        self._m = m
+
+    def __getattr__(self, name):
+        f = getattr(self._m, name)
+        return (lambda mat, *a, **k: None if mat == "glass_dark" else f(mat, *a, **k)) if callable(f) else f
 
 
-def _bank_light(A, w, c, plan, leaf, side, top, st=.09):
-    """_door_light() for a door_bank() centred at c, its glass sheet by sheet."""
-    j = .055
-    widths = [{"2": 2 * leaf + .006, "1": leaf, "s": side}[k] for k in plan]
-    x, panes = c - (sum(widths) + j * (len(plan) + 1)) / 2, []
-    for k, W in zip(plan, widths):
+def _door_glass(A, w, panes, y1, o, i=0):
+    """The glass of a door with its sidelights and transom, on the main mesh between stiles and frame:
+    each pane [u0, u1, foot] up to y1 is a piece of one painted sheet, so that one room is seen behind
+    the whole door and one light burns there. o: the face of the leaves."""
+    u0, u1, y0 = panes[0][0], panes[-1][1], min(p[2] for p in panes)
+    band, (x0, r0, x1, r1), _ = LOBBY1 if A.lk.get("lobby") and u1 - u0 > 2.3 else SHOW1
+    n, N, o = getattr(G, band), G.NBANDS, o - .010
+    at = lambda y: (n + (r1 + (r0 - r1) * (y - y0) / (y1 - y0)) / G.BAND_H) / N
+    for a, b, foot in panes:
+        ua, ub = (i + (x0 + (x1 - x0) * (u - u0) / (u1 - u0)) / G.TEX_W for u in (a, b))
+        A.mesh.wall(A.mat, w.at(a, o), w.at(b, o), foot, y1, (ua, ub, at(foot), at(y1)))
+    _light(A, w, u0, u1, y0, y1, o, A.lit0, 0.0)
+
+
+def _leaf_glass(style):
+    """(width of the stiles, foot, head) of the glass in a leaf of that style."""
+    st, rows = K.LEAVES[style] if isinstance(style, str) else style
+    ys = [q[:2] for q in rows if q[3] == "glass"]
+    return st, min(q[0] for q in ys), max(q[1] for q in ys)
+
+
+def _bank(A, w, c, plan, y, style, i=0, leaf=.91, height=DOOR_H, side=.5, transom=0.0, o=.03, mat=None, metal=None, frame=None):
+    """kit.door_bank() centred at c with its glass, a kick plate on every leaf and the street number over
+    the leaf nearest the middle. Returns its Rect."""
+    lk, m, j = A.lk, A.m, .055
+    q = K.door_bank(_Bare(m), w, c, plan, y, leaf, height, side=side, transom=transom, style=style, mat=mat or lk["door"], frame_mat=frame or lk["sash"],
+                    metal=metal or lk["metal"], handle="pull", o=o, effort=2, far=_Bare(A.dm))
+    st, g0, g1 = _leaf_glass(style)
+    k, x, panes, leaves = height / 2.13, q.u0, [], []
+    for what in plan:
         x += j
-        panes += [(x, x + side)] if k == "s" else [(x + n * (leaf + .006) + st, x + n * (leaf + .006) + leaf - st) for n in range(int(k))]
-        x += W
-    _door_light(A, w, panes, .29, 2.03, top, .017)
+        if what == "s":
+            panes.append((x, x + side, y + .15))
+            x += side
+            continue
+        for n in range(int(what)):
+            a = x + n * (leaf + .006)
+            panes.append((a + st, a + leaf - st, y + .012 + g0 * k))
+            leaves.append((a, a + leaf))
+        x += int(what) * leaf + (.006 if what == "2" else 0)
+    _door_glass(A, w, panes, q.y1 - j if transom else y + g1 * k, o, i)
+    if g0 < .5:                                            # not on a leaf with a solid foot
+        for a, b in leaves:
+            K.kick_plate(m, w, a, b, y + .02, min(.2, g0 - .07), o)
+    a, b = min(leaves, key=lambda p: (abs((p[0] + p[1]) / 2 - c - .01)))
+    if transom:
+        A.number(w, (a + b) / 2, y + height + j + max(.12, transom / 2), o=o + .012)
+    return q
 
 
 def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
@@ -508,11 +585,11 @@ def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
     style = style or ("alum" if lk["sash"].startswith("kit_") else ("glazed", K.grid(1, 2, .10, .30, None, "glass"), "entrance")[i % 3])
     if isinstance(style, tuple):
         style = (.11, [(.24, .74, 1, "panel"), (.88, 2.0, 1, "glass")])
-    q = K.door(A.m, back, u, .02, .91, DOOR_H, leaves, style, lk["door"], lk["sash"], transom=t if t > .2 else 0.0, handle="pull", metal=lk["metal"],
-               kick=True, closed_by=True, hand="lr"[i % 2], o=.05, effort=2, far=A.dm)
+    q = K.door(_Bare(A.m), back, u, .02, .91, DOOR_H, leaves, style, lk["door"], lk["sash"], transom=t if t > .2 else 0.0, handle="pull", metal=lk["metal"],
+               kick=True, closed_by=True, hand="lr"[i % 2], o=.05, effort=2, far=_Bare(A.dm))
     K.threshold(A.m, back, u - .55, u + .55, .015, d=.12, h=.02)
-    st, y0, y1 = (.11, .9, 2.0) if isinstance(style, tuple) else (.055, .22, 2.07) if style == "alum" else (.12, .28, 2.0) if style == "glazed" else (.09, .27, 2.03)
-    _door_light(A, back, [(u - .455 + st, u + .455 - st)], y0 + .02, y1, yT - .1, .05 - .013)
+    st, y0, y1 = _leaf_glass(style)
+    _door_glass(A, back, [(u - .455 + st, u + .455 - st, .032 + y0)], q.y1 - .055 if t > .2 else .032 + y1, .05, i)
     if plate:
         A.number(back, u, q.y1 - (t / 2 if t > .2 else .2), o=.06)
     return q
@@ -557,8 +634,10 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
             back.box(m, sash, u0, u1, y - (.045 if y == yT else 0), y + .05, 0, .085, "fb")
         if halves == 2:
             back.box(m, sash, (u0 + u1) / 2 - .025, (u0 + u1) / 2 + .025, yT, yF, 0, .08, "flr")
-    elif yF - yT > .05:
-        back.rect(M, sash, e0, e1, yT, yF)
+    elif yF - yT > .05:                                    # the glass goes on up over a lower way in
+        _pane(A, back, e0, e1, yT, yF, ("B_ORD_SHOW", (49, 24, 81, 24 + 32 * min(1.0, (yF - yT) / 2)), ()), i * 2, 0.0, A.lit0, M)
+        for y in (yT, yF - .05):
+            back.box(m, sash, e0, e1, y, y + .05, 0, .085, "ftb")
     # the recess
     q0, q1 = back.at(e0 + splay, -deep), back.at(e1 - splay, -deep)
     M.flat("shops_floor", [[back.at(e0, d), back.at(e1, d), q1, q0]], .02, True)
@@ -580,13 +659,8 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
     pair = bw.L > 2.02
     plan = lk.get("plan") or ("s2s" if bw.L > 3.0 else "2" if pair else "1s" if bw.L > 1.55 else "1")
     side = min(.5, (bw.L - .91 - .2) if plan == "1s" else .5)
-    K.door_bank(m, bw, bw.L / 2, plan, .025, leaf, DOOR_H, side=side, transom=t if t > .22 else 0.0, style="alum" if sash.startswith("kit_") else "entrance",
-                mat=lk["door"], frame_mat=sash, metal=lk["metal"], handle="pull", o=.03, effort=2, far=A.dm)
-    _bank_light(A, bw, bw.L / 2, plan, leaf, side, yT - .12, .055 if sash.startswith("kit_") else .09)
+    _bank(A, bw, bw.L / 2, plan, .025, "alum" if sash.startswith("kit_") else "entrance", i * 2, leaf, side=side, transom=t if t > .22 else 0.0)
     bw.box(m, "kit_steel", bw.L / 2 - .95, bw.L / 2 + .95, .02, .035, .0, .14, "ft")
-    K.kick_plate(m, bw, bw.L / 2 - .83, bw.L / 2 - .1, .05, .2, .032)
-    K.kick_plate(m, bw, bw.L / 2 + .1, bw.L / 2 + .83, .05, .2, .032)
-    A.number(bw, bw.L / 2, yT - .03 - max(.12, t / 2), o=.06)
     if "k" in opts:                                       # a flat metal canopy over the way in
         c, hw = (e0 + e1) / 2, min(ew / 2 + .3, 2.6)
         K.canopy(M, w, c - hw, c + hw, min(yT, 3.0), depth=1.15, thick=.16, mat=sash, edge=lk["rim"], seams=1.2, soffit=None, lines=0, lamps=3, rods=2, ctx=A.ctx, small=m)
@@ -602,16 +676,13 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
 def _portal(A, w, u0, u1, yF, i, plan="2"):
     """The street door of the offices upstairs: a doorway of its own in a masonry bay."""
     lk, m, M = A.lk, A.m, A.mesh
-    c, hw = (u0 + u1) / 2, 1.12 if plan == "2" else 1.7
+    c, hw = (u0 + u1) / 2, 1.0 if plan == "2" else 1.54
     mat, yH = A.of("pier"), min(yF - .35, 3.05)
     side = (u1 - u0) / 2 - hw
     r = K.Rect(c - hw, c + hw, -.2, yH)
-    bk = _hole(A, w, mat, u0, u1, -.2, yF, r, .75, "ar_sash_black", reveal=lk["trim"])
+    bk = _hole(A, w, mat, u0, u1, -.2, yF, r, .75, lk["sash"], reveal=lk["trim"])
     t = yH - .03 - DOOR_H - .055 * 3
-    K.door_bank(m, bk, c, plan, .02, .91, DOOR_H, side=.48, transom=max(0.0, t), style="entrance", mat=lk["door"], frame_mat=lk["sash"], metal=lk["metal"], handle="pull",
-                o=.03, effort=2, far=A.dm)
-    _bank_light(A, bk, c, plan, .91, .48, yH - .1)
-    A.number(bk, c, yH - .03 - max(.12, t / 2), o=.06)
+    _bank(A, bk, c, plan, .02, "entrance", i * 2, side=.48, transom=max(0.0, t))
     K.trim(m, w, K.around(K.Rect(c - hw, c + hw, 0, yH)), K.orders_profile([(.09, .05), (.14, .11)]), lk["trim"])
     w.box(A.dm, lk["trim"], c - hw - .3, c + hw + .3, yH + .23, yH + .33, 0, .2, "flrb")
     K.sweep(m, w.part(c - hw - .27, c + hw + .27), K.ogee(.07, .05), lk["trim"], y=yH + .16, out=.1)
@@ -638,11 +709,11 @@ def _lintel(A, w, r, kind, effort=None, far=False, brick=None):
         if e == 2:
             n = max(1, round((b - a) / .15))
             K.joints(m, w, [a + (b - a) * j / n for j in range(1, n)], (), a, b, y, y + .225, mat="kit_mortar", width=.009, o=.021)
-        if r.storey:
-            r.storey.hide(m, r, "over", over=.225)
-    elif kind == "steel":
+        if r.storey:                                      # the painted one is gone from afar too
+            r.storey.hide(A.dm, r, "over", over=.225)
+    elif kind == "steel":                                 # a channel as high as the painted lintel it covers
         q = r.opening
-        w.box(m, "ar_sash_black", q.u0 - .12, q.u1 + .12, q.y1, q.y1 + .13, 0, .022, "flrb")
+        w.box(A.dm, "ar_sash_black", q.u0 - .12, q.u1 + .12, q.y1, q.y1 + .235, 0, .022, "flrb")
     elif kind == "flat" and effort == 0:                  # out of reach: a plain block
         q = r.opening
         w.box(m, lk["sill"], q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "flrb" if r.y1 < 9 else "fb")
@@ -710,10 +781,13 @@ def _service_door(A, w, U0, U1, Y1, i, office=False, mat=None):
     mat = mat or A.wall
     c = (U0 + U1) / 2
     if office:
-        r = K.Rect(c - .62, c + .62, -.2, 2.72)
+        r = K.Rect(c - .53, c + .53, -.2, 2.62)
         bk = _hole(A, w, mat, U0, U1, -.2, Y1, r, .22, "ar_sash_black", reveal=mat)
-        K.door(m, bk, c, .02, .91, DOOR_H, 1, (.12, [(.24, .8, 1, "panel"), (.94, 2.0, 1, "glass")]) if i % 2 else "glazed", lk["door"], lk["sash"], transom=.34, handle="lever",
-               metal="kit_steel", kick=True, closed_by=True, o=.04, effort=2, far=A.dm)
+        style = (.12, [(.24, .8, 1, "panel"), (.94, 2.0, 1, "glass")]) if i % 2 else "glazed"
+        q = K.door(_Bare(m), bk, c, .02, .91, DOOR_H, 1, style, lk["door"], lk["sash"], transom=.34, handle="lever",
+                   metal="kit_steel", kick=True, closed_by=True, o=.04, effort=2, far=_Bare(A.dm))
+        st, y0, _ = _leaf_glass(style)
+        _door_glass(A, bk, [(c - .455 + st, c + .455 - st, .032 + y0)], q.y1 - .055, .04, i)
         A.number(w, c + .95, 1.72, o=0.0)
         K.canopy(A.dm, w, c - .85, c + .85, 2.95, depth=.7, thick=.09, mat=lk["sash"], edge=None, seams=0, soffit=None, lines=0, lamps=0, rods=0, effort=0)
         K.downlight(m, w, c, .4, 2.86, r=.09, rim=lk["sash"], ctx=A.ctx)
@@ -1247,14 +1321,24 @@ def deck_front(A, w, ua, ub, toks):
     lines = [(yF, g + 1.05)]                             # deck edge and spandrel over the ground storey
     yh = A.y_eave - .55
     for a, b in lines:
-        w.rect(M, conc, ua, ub, a, g + .12, .02)
+        w.box(M, conc, ua, ub, a, g + .12, 0, .02, "fb")
         w.rect(M, A.wall, ua, ub, g + .12, b, .0)
         w.box(m, lk["trim"], ua, ub, b - .10, b, 0, .06, "ftb")
-    w.rect(M, conc, ua, ub, yh, A.y_eave, .02)
-    # the dark of the upper deck, its floor and ceiling
+    w.box(M, conc, ua, ub, yh, A.y_eave, -.2, .02, "fb")
     bk = w.out(-deep)
-    bk.rect(M, "kit_dark", ua, ub, g + .12, yh + .3)
-    M.flat(conc, [[w.at(ua), w.at(ub), bk.at(ub), bk.at(ua)]], yh + .28, False)
+
+    def depth(u0, u1, y0, y1):
+        """The deck behind an opening: floor, ceiling and end walls, darker the farther from the daylight."""
+        steps = ((0.0, conc), (1.3, "ar_shade_1"), (2.8, "ar_shade_2"), (4.6, "ar_shade_3"), (7.0, "ar_shade_4"))
+        for (d0, mat), (d1, _) in zip(steps, steps[1:]):
+            q = [w.at(u0, -d0), w.at(u1, -d0), w.at(u1, -d1), w.at(u0, -d1)]
+            M.flat(mat, [q], y0, True)
+            M.flat(mat, [q], y1, False)
+            for u, s in ((u0, 1), (u1, -1)):
+                K.Wall(w.at(u, -d0), w.at(u, -d1), n=(w.eu[0] * s, w.eu[1] * s)).rect(M, mat, 0, d1 - d0, y0 - .2, y1)
+        w.rect(M, "ar_shade_4", u0, u1, y0 - .2, y1, -7.0)
+
+    depth(ua, ub, g + .3, yh + .28)
     top = K.Wall(w.a, w.b, tops=True)
     top.box(M, A.wall, ua, ub, g + .3, g + 1.05, -.2, 0, "kt")
     for u0, u1 in zip(marks, marks[1:]):
@@ -1273,22 +1357,23 @@ def deck_front(A, w, ua, ub, toks):
     for i, (t, o) in enumerate(toks):
         a, b = marks[i] + pw / 2, marks[i + 1] - pw / 2
         if t == "Y":                                      # the way in and out
-            w.rect(M, "kit_dark", a, b, -.2, yF, -deep)
-            M.flat("shops_floor", [[w.at(a), w.at(b), w.at(b, -deep), w.at(a, -deep)]], .015, True)
-            M.flat(conc, [[w.at(a), w.at(b), w.at(b, -deep), w.at(a, -deep)]], yF, False)
+            depth(a, b, .015, yF)
             for u, s in ((a, 1), (b, -1)):
-                rw = K.Wall(w.at(u), w.at(u, -deep), n=(w.eu[0] * s, w.eu[1] * s))
-                rw.rect(M, conc, 0, rw.L, -.2, yF)
                 K.corner_guard(m, w, u, side=-s, h=1.2, o=.0, stripes="kit_yellow")
             K.clearance_bar(m, w, a + .5, b - .5, y=2.72, o=.10, effort=1)
             c = (a + b) / 2
             w.box(m, "kit_yellow", c - .1, c + .1, 0, .14, -1.1, -.05, "flrt")
             K.ticket_post(m, w.at(c, -.75), w.eu, .14, island=0, effort=1)
+            w.box(M, "kit_grey", c - .07, c + .07, .14, 1.3, -.8, -.7, "fblr")      # its core, all there is of it from afar
             for k in (-1, 1):
                 K.signal(m, w, c + k * (b - a) * .3, yF + .2, effort=1)
             w.box(m, "ar_sign_navy", c - .32, c + .32, yF + .02, yF + .5, .02, .06, "flrtb")      # a blank square plate
-            for k in (.3, .7):
-                K.glow(A.ctx, w.out(-deep + .05), K.Rect(a + (b - a) * k - .5, a + (b - a) * k + .5, yF - .32, yF - .24), o=.02, mat="lit_neutral", on=16.0, off=30.9)
+            for k, d in ((.3, 1.2), (.7, 1.2), (.3, 3.4), (.7, 3.4), (.5, 5.6)):        # tubes under the ceiling
+                u = a + (b - a) * k
+                m.flat("kit_lamp", [[w.at(u - .5, -d), w.at(u + .5, -d), w.at(u + .5, -d - .12), w.at(u - .5, -d - .12)]], yF - .01, False)
+                if A.ctx.lit is not None:
+                    A.ctx.lit.face("lit_neutral", [w.P(u - .5, yF - .018, -d - .12), w.P(u + .5, yF - .018, -d - .12), w.P(u + .5, yF - .018, -d), w.P(u - .5, yF - .018, -d)],
+                                   [(16.0, 30.9)] * 4)
         elif t == "P":
             _service_door(A, w, a, b, yF, i, office=True)
         elif t == "V":                                    # louvred openings over a masonry apron
@@ -1336,10 +1421,8 @@ def _monument(A, w, back, u0, u1, yF, i):
     bk = _hole(A, w, st, a, b, -.2, yF, r, .55, "ar_sash_bronze", reveal=st)
     for u, s in ((a, 1), (b, -1)):
         w.box(M, st, u - .001, u + .001, -.2, yF, -lk["d"], 0, "l" if s > 0 else "r")
-    q = K.door_bank(m, bk, c, "2", .15, .86, 2.3, transom=0.0, style=(.10, [(.2, .8, 1, "panel"), (.92, 2.16, 1, "glass")]), mat="ar_sash_bronze", metal="kit_brass", handle="pull",
-                    o=.03, effort=2, far=A.dm)
+    _bank(A, bk, c, "2", .15, (.10, [(.2, .8, 1, "panel"), (.92, 2.16, 1, "glass")]), i, .86, 2.3, mat="ar_sash_bronze", metal="kit_brass", frame="ar_sash_bronze")
     w.box(M, lk["foot"], c - ow - .1, c + ow + .1, -.2, .15, -.5, .16, "flrt")        # one granite step
-    _door_light(A, bk, [(c - .76, c - .103), (c + .103, c + .76)], 1.09, 2.29, 2.29, .017)
     K.lattice_panel(m, bk, K.Rect(c - .9, c + .9, 2.56, 3.62), pitch=.12, bar=.018, kind="square", mat="ar_sash_bronze", dark="kit_dark", border=.07, d=.05, effort=1)
     bk.box(m, "ar_sash_bronze", c - .9, c + .9, 3.68, 3.96, 0, .05, "ftb")
     for j in range(6):
@@ -1409,12 +1492,12 @@ SPECS = {
     "way/468538536": dict(look=look(FRAME, pier=CONC, fascia=CONC, trim="ar_trim_concrete", sash="ar_sash_black", service="ar_door_grey", door="ar_door_grey", foot="ar_granite_dark"),
                           style="brick", n_up=1, main=5, walls={5: "deck V X P V Y V S V V"}),
     # 750, 766: the public workshop (READ), its front all glass
-    "way/29513001": dict(look=look(STEEL, sash="ar_sash_black", lites="6", trans="2", kb=.18, bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_grey", th=.95, entry=2.6,
+    "way/29513001": dict(look=look(STEEL, lobby=True, sash="ar_sash_black", lites="6", trans="2", kb=.18, bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_grey", th=.95, entry=2.6,
                                    deep=1.2, parapet="diamonds", door="ar_sash_black", metal="kit_steel", service="ar_door_grey", m=3),
                          style="brick", main=2, kit=("intercom", "camera"),
                          walls={2: "show Hf S Enl", 3: "side W2 V W P W2 V W2", 4: "rear P", 5: "court W V", 6: "court W2 G W3 P", 7: "court W X W2 V W"}),
     # 808: see _fuller()
-    "relation/65269": dict(look=look(GREY, wall="buff", stone=STONE_LL, pier=STONE_LL, fascia=STONE_LL, trim="ar_trim_lime", sill="ar_trim_lime", pw=1.1, pd=.14, fh=.62, cornice=(.32, .16),
+    "relation/65269": dict(look=look(GREY, lobby=True, wall="buff", stone=STONE_LL, pier=STONE_LL, fascia=STONE_LL, trim="ar_trim_lime", sill="ar_trim_lime", pw=1.1, pd=.14, fh=.62, cornice=(.32, .16),
                                      dress="base", frieze="none", orn=None, sash="ar_sash_bronze", trans="8", th=.85, kb=.9, bulk="panel", bulkmat="ar_granite",
                                      foot="ar_granite", m=3, second="show", parapet="none", roll="ar_roll_tan", service="ar_door_grey", up="run", shead="soldier", head="flat"),
                            style="buff", n_up=4, g=5.6, main=0, extra=_fuller,
@@ -1438,7 +1521,7 @@ SPECS = {
                            style="buff", main=0, kit=("sprinkler",),
                            walls={0: "show Sg Dln S Er Sb", 2: "rear G W P W V G", 1: "side W4 P W3 X W4 V W3 P W2", 3: "court W3 V W2 P W3 X W2", 4: "rear W P W", 6: "court W2 V W"}),
     # 163-173 Amory Street: two storeys of small offices in the filed 24 feet
-    "way/1189678830": dict(look=look(BRICK, wall="buff", sash="ar_sash_green", usash="ar_sash_green", door="ar_door_green", service="ar_door_green", parapet="plain", head="soldier"),
+    "way/1189678830": dict(look=look(BRICK, lobby=True, wall="buff", sash="ar_sash_green", usash="ar_sash_green", door="ar_door_green", service="ar_door_green", parapet="plain", head="soldier"),
                            style="buff", n_up=1, g=3.15, main=0, walls={3: "side=9.0 W P W | blank", 0: "side W Q W2 Q W2 Q W2", 1: "rear Z", 2: "rear P W"}),
     "way/29889824": dict(look=look(STEEL, wall="buff", roll="ar_roll_green", service="ar_door_brown", door="ar_door_brown", shead="steel", head="steel", sill="ar_trim_concrete", foot="ar_trim_concrete"),
                          style="buff", main=5, walls={4: "blank=22.6 | side W P W", 5: "side G W Q W", 2: "rear L W P W V", 3: "side W3 X W2 V W3 P W2"}),
@@ -1469,7 +1552,7 @@ SPECS = {
     "way/1189678824": dict(look=look(FRAME, wall="buff", sash="ar_sash_green", roll="ar_roll_green", service="ar_door_green", door="ar_door_green", shead="flat", head="steel", sill="ar_trim_concrete", rollw=3.0),
                            style="buff", main=0, walls={0: "rear L W L Q W W X W Z", 2: "court W4 V W4"}),
     # 928: BU's School of Hospitality, 1949: plain steel sash, no classical trim
-    "way/1189678822": dict(look=look(BRICK, dress="plain", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", frieze="none", sash="ar_sash_grey", trans="none", lites="3", kb=.55, bulk="panel",
+    "way/1189678822": dict(look=look(BRICK, lobby=True, dress="plain", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", frieze="none", sash="ar_sash_grey", trans="none", lites="3", kb=.55, bulk="panel",
                                      bulkmat=STONE_G, orn=None, parapet="plain", door="ar_door_oak", metal="kit_steel", pilasters=False, m=2, up="run", entry=2.6, pd=.05, cornice=(.12, .06), deep=1.0, splay=0.0,
                                      floor="ar_trim_concrete", sign="ar_sign_red", rim="ar_trim_grey"),
                            style="brick", main=2, kit=("lamps", "intercom", "camera"), walls={0: "blank=12.0 | court W2", 2: "show Enkl S S", 1: "side W3 V W2 P W3 X W2"}),
@@ -1498,7 +1581,7 @@ SPECS = {
     "way/29580235": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_grey", bulkmat="ar_tile_brick", kb=.45), style="buff", main=3, kit=("intercom",),
                          walls={3: "show Sn Dl", 2: "show S S", 1: "rear W P", 0: "side W2"}),
     # 1010: 1950
-    "way/29591283": dict(look=look(BRICK, wall="buff", dress="stone", pier=STONE_L, fascia=STONE_L, frieze="panels", trim="ar_trim_stone", sill="ar_trim_stone", m=3, sash="ar_sash_black", trans="2", parapet="tablets",
+    "way/29591283": dict(look=look(BRICK, lobby=True, wall="buff", dress="stone", pier=STONE_L, fascia=STONE_L, frieze="panels", trim="ar_trim_stone", sill="ar_trim_stone", m=3, sash="ar_sash_black", trans="2", parapet="tablets",
                                    door="ar_door_black", metal="kit_steel", bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_dark", sign="ar_sign_black", orn="block"),
                          style="buff", main=2, kit=("intercom", "camera", "sprinkler"),
                          walls={2: "show S S S S Ekl", 3: "show=8.2 S | side W P W2 G W2 V", 1: "side W3 X W2 V W3", 0: "rear W L W P W", 4: "rear W G W", 5: "rear P", 6: "rear W V", 7: "blank"}),
@@ -1507,12 +1590,12 @@ SPECS = {
                                      awning="ar_awning_green", sign=("ar_sign_cream", "ar_sign_green"), door="ar_door_blue", bulkmat="ar_bulkhead_blue"),
                            style="buff", main=2, kit=("lamps",), walls={3: "flush=22.3 W2 X W2 V W2 | side X W2 V", 1: "blank=2.9 | court=6.2 W2 | blank=19.3 | side X W", 2: "show Dra E Dl", 0: "rear G W P W"}),
     # 871: BU's College of General Studies, 1924; three pairs of doors (the look is generic)
-    "way/29939094": dict(look=look(CAST, dress="brick", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", trans="8", sash="ar_sash_green", bulk="panel", bulkmat="ar_bulkhead_green", orn="roundel",
+    "way/29939094": dict(look=look(CAST, lobby=True, dress="brick", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", trans="8", sash="ar_sash_green", bulk="panel", bulkmat="ar_bulkhead_green", orn="roundel",
                                    parapet="blocks", m=2, entry=5.5, splay=.06, leaf=.80, plan="222", door="ar_door_oak", metal="kit_brass", frieze="panels", deep=1.2, pw=.8, roll="ar_roll_green"),
                          style="brick", n_up=3, main=1, kit=("lamps", "intercom", "camera", "sprinkler"),
                          walls={1: "show S S S Ek S S", 0: "side W3 V W3 P W3 X W4", 2: "side W3 V", 4: "side W P W", 3: "blank", 5: "blank", 7: "blank=3.6 | court L W2 P W3 G W"}),
     # 881: 1926, offices, seven storeys (READ)
-    "way/29822911": dict(look=look(CREAM, pier=TERRA_GREY, fascia=TERRA_GREY, trim="ar_trim_grey", sill="ar_trim_grey", dress="panel", orn="cartouche", sash="ar_sash_black", bulk="tile", bulkmat="ar_tile_dark", m=2, parapet="shield",
+    "way/29822911": dict(look=look(CREAM, lobby=True, pier=TERRA_GREY, fascia=TERRA_GREY, trim="ar_trim_grey", sill="ar_trim_grey", dress="panel", orn="cartouche", sash="ar_sash_black", bulk="tile", bulkmat="ar_tile_dark", m=2, parapet="shield",
                                    door="ar_door_oak", belt=True, sign="ar_sign_grey", roll="ar_roll_dark", frieze="ornament"),
                          style="brick", n_up=6, main=6, kit=("camera", "sprinkler"),
                          walls={6: "show S Sn S O S Drn S S", 5: "side G W P W2 V W | show=6.3 S", 7: "show=6.3 S | side W2 V W2 P W", 0: "rear W L W", 1: "blank", 2: "rear W P W3", 3: "blank", 4: "rear G W2 P"}),
@@ -1535,7 +1618,7 @@ SPECS = {
     "way/29930124": dict(look=look(STEEL, m=2, sash="ar_sash_bronze", lites="3", trans="prism", orn="roundel", parapet="panels", bulk="tile", bulkmat="ar_tile_buff", door="ar_door_oak", sign="ar_sign_brown", roll="ar_roll_grey", head="soldier"),
                          style="brick", main=2, kit=("camera", "sprinkler"), walls={2: "show S Sn E S G", 0: "rear L W P W X W G W", 3: "side W3 V W3 P W3 X W2"}),
     # 989: a public health office (READ): no vehicle door in its front
-    "way/29828853": dict(look=look(WHITE, pier=STONE_G, fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", dress="stone", frieze="panels", orn=None, m=2, sash="ar_sash_blue", trans="2", bulk="panel", bulkmat="ar_bulkhead_blue",
+    "way/29828853": dict(look=look(WHITE, lobby=True, pier=STONE_G, fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", dress="stone", frieze="panels", orn=None, m=2, sash="ar_sash_blue", trans="2", bulk="panel", bulkmat="ar_bulkhead_blue",
                                    parapet="blocks", door="ar_door_blue", metal="kit_steel", sign="ar_sign_navy", roll="ar_roll_blue"),
                          style="brick", main=2, kit=("camera",), walls={2: "show S O S S", 0: "rear G W P W V W", 1: "side W3 X W3 V W3 P W2"}),
 }
