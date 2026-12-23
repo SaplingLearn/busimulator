@@ -40,6 +40,7 @@ Found on the way: the code that cuts the fence into runs lost the last run of a 
 
 | View | before (509b068) | after |
 |---|---|---|
+| Kenmore busway, west | 58, 499,562 | 58, 495,712 |
 | Kenmore end of the line, looking west from the ramp | 53, 347,850 | 54, 345,675 |
 | Avenue at Blandford St, east | 57, 431,698 | 57, 452,296 |
 | the same, west | 59, 489,897 | 59, 499,436 |
@@ -49,7 +50,7 @@ Found on the way: the code that cuts the fence into runs lost the last run of a 
 | Avenue east of Babcock St, west | 51, 219,864 | 53, 225,179 |
 | Packard's Corner, west | 50, 127,661 | 50, 140,412 |
 
-These are my own views, not the nine of `merge.md`, whose exact cameras are not written down there. So the line is up to 25,000 triangles dearer on a
+The cameras are my own (`merge.md` names its views but I found no coordinates for them); before and after are the same camera. So the line is up to 25,000 triangles dearer on a
 platform and about even elsewhere; several of these views were over the budget of 450,000 before. Paid back in part: the flat track no longer goes into the shadow map
 (`noShadow` in `src/chunks.js`), fine parts end at 320 m and ties at 420 m. Close tier: 440,000 triangles more in the file, 1 MB zipped more, fullest cell of the campus 9,394.
 
