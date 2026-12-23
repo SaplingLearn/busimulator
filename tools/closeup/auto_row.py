@@ -64,7 +64,7 @@ PLAIN.update({
 SHOW3 = ("B_ORD_SHOW", (12, 23, 116, 56), (34 / 104, 71 / 104))       # three display lites
 SHOW1 = ("B_ORD_SHOW", (49, 23, 81, 56), ())                          # its middle lite
 SHOW2 = ("B_SHOP", (4, 14, 125, 57), (.5,))                           # two lites
-LITES8 = ("B_ORD_SHOW", (12, 13, 116, 20), tuple((27 + 13 * k - 12) / 104 for k in range(7)))   # a transom of eight small lites
+LITES8 = tuple((27 + 13 * k - 12) / 104 for k in range(7))             # the bars of a transom of eight small lites
 SASH_RECT = (13, 10, 115, 50)                                         # the steel window of the two upper bands, frame included
 
 BUILDINGS = set()      # filled from SPECS below
@@ -135,7 +135,9 @@ class _Build:
         v.wall_mat = self.wall                           # the parapet in the brick of the storeys under it
         self.lip = getattr(v, "lip", None) or .12
         self.crowns = []        # stretches of cornice, joined round corners at the end
-        self.lit0 = G.shops_auto_schedule(ctx, v)
+        self.work = G.shops_auto_schedule(ctx, v)
+        self.lit0 = self.work and ("lit_soft",) + self.work[1:]       # shops: the game keeps these on till closing
+        self.jit = None         # hours on and off later than that, and dark or not, of the bay in hand
 
     def of(self, name):
         """A material of the look: "brick" is the wall's own."""
@@ -154,12 +156,12 @@ class _Build:
 
 
 def _light(A, w, u0, u1, y0, y1, o, plan, dark=.08):
-    """The night light of one pane of glass."""
-    if not plan or u1 - u0 < .2 or A.rng.random() < dark:
+    """The night light of one pane of glass. All the glass of one shop bay goes on and off together."""
+    if not plan or u1 - u0 < .2 or (A.jit[2] if A.jit else A.rng.random() < dark):
         return
-    r = A.rng
+    on, off = A.jit[:2] if A.jit else (A.rng.random() * .3, A.rng.random() * .25)
     G._lit_quad(A.ctx, w.at(0), w.at(w.L), w.n, o + .02, (u0 + .03) / w.L, (u1 - .03) / w.L, y0 + .03, y1 - .03, plan[0],
-                [(plan[1] + r.random() * .3, plan[2] + r.random() * .25)])
+                [(plan[1] + on, plan[2] + off)])
 
 
 def _pane(A, w, u0, u1, y0, y1, glass, i, o=0.0, plan=None, m=None):
@@ -363,7 +365,7 @@ def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
     kind = kind or lk["parapet"]
     y0, top = A.y_eave, (y1 or A.rim) - .34
     trim, h = lk["trim"], top - A.y_eave
-    n = max(1, round((ub - ua) / 1.2))                   # joints in the coping
+    n = max(1, round((ub - ua) / 1.4))                   # joints in the coping
     K.joints(m, w.out(A.lip), [ua + (ub - ua) * j / n for j in range(1, n)], (), ua, ub, A.rim - .32, A.rim, mat="ar_joint", width=.012, o=.004)
     w.rect(A.dm, A.wall, ua, ub, y0 - .05, y0 + .05, -.015)     # behind the join of storey and parapet: no light through it
     if h < .45:
@@ -412,9 +414,10 @@ def _parapet(A, w, ua, ub, marks, kind=None, y1=None, skip=()):
 DOOR_H = 2.13
 
 
-def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, light=.06):
-    """Display glass between two piers: the painted panes and bulkhead on the main mesh; frame,
-    glazing beads, transom bars and what the bulkhead is made of on the close tier."""
+def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, top=None):
+    """Display glass between two piers: one painted sheet and the bulkhead on the main mesh, so that one
+    light burns behind display and transom; frame, glazing beads, transom bars and what the bulkhead
+    is made of on the close tier. top: how high the sheet goes, when that is not the frame's yF."""
     lk, m, M = A.lk, A.m, A.mesh
     kb = lk["kb"] if kb is None else kb
     trans, W = lk["trans"], u1 - u0
@@ -434,12 +437,10 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, l
     bars = []
     for h in range(halves):
         a, b = u0 + W * h / halves, u0 + W * (h + 1) / halves
-        _pane(A, back, a, b, kb, yT, glass, i * 2 + h, 0.0, plan, M)
+        _pane(A, back, a, b, kb, top or (yT if trans == "prism" else yF), glass, i * 2 + h, 0.0, plan, M)
         bars += [(h + f) / halves for f in glass[2]] + ([1 / halves] if h + 1 < halves else [])
-        if trans == "8":
-            _pane(A, back, a, b, yT, yF, LITES8, i * 2 + h, 0.0, plan, M)
-        elif trans == "2":
-            _pane(A, back, a, b, yT, yF, SHOW2 if halves == 1 and glass is not SHOW3 else SHOW3, i * 2 + h, 0.0, plan, M)
+    if trans in ("8", "2"):
+        back.rect(A.dm, lk["sash"], u0, u1, yT - .03, yT + .03, .02)        # the transom bar, for the distance
     if trans == "prism":
         back.rect(M, "ar_prism", u0, u1, yT, yF)
         _light(A, back, u0 + .05, u1 - .05, yT, yF, 0.0, plan)
@@ -448,8 +449,7 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, l
     K.storefront(m, back, r, mat=sash, mullions=bars, transom=yT if trans != "none" else None, bulkhead=kb, base=lk["bulkmat"], bar=.05,
                  proud=.085, beads=True, doors=doors, effort=2)
     if trans == "8":
-        n = 8 * halves
-        K.muntins(m, back, K.Rect(u0, u1, yT + .03, yF - .05), [u0 + W * (h + f) / halves for h in range(halves) for f in LITES8[2]] if n else [], [],
+        K.muntins(m, back, K.Rect(u0, u1, yT + .03, yF - .05), [u0 + W * (h + f) / halves for h in range(halves) for f in LITES8], [],
                   sash, o=.03, width=.026, effort=1)
     elif trans == "2":
         K.muntins(m, back, K.Rect(u0, u1, yT + .03, yF - .05), [u0 + W * f for f in bars], [], sash, o=.05, width=.04, effort=1)
@@ -472,6 +472,26 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, l
     return yT
 
 
+def _door_light(A, w, leaves, y0, y1, top, o):
+    """The light behind a glazed door and its transom. The generator lays a night pane on the surface
+    of the main mesh behind it, so there is a sheet of glass there, a hair in front of the leaf's own."""
+    for a, b in leaves:
+        w.rect(A.mesh, "glass_dark", a, b, y0, y1, o)
+    _light(A, w, leaves[0][0], leaves[-1][1], y0, top, o, A.lit0)
+
+
+def _bank_light(A, w, c, plan, leaf, side, top, st=.09):
+    """_door_light() for a door_bank() centred at c, its glass sheet by sheet."""
+    j = .055
+    widths = [{"2": 2 * leaf + .006, "1": leaf, "s": side}[k] for k in plan]
+    x, panes = c - (sum(widths) + j * (len(plan) + 1)) / 2, []
+    for k, W in zip(plan, widths):
+        x += j
+        panes += [(x, x + side)] if k == "s" else [(x + n * (leaf + .006) + st, x + n * (leaf + .006) + leaf - st) for n in range(int(k))]
+        x += W
+    _door_light(A, w, panes, .29, 2.03, top, .017)
+
+
 def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
     """A door in the glass line: glazed leaf, transom light, pull, closer, threshold, its number."""
     lk = A.lk
@@ -482,6 +502,8 @@ def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1):
     q = K.door(A.m, back, u, .02, .91, DOOR_H, leaves, style, lk["door"], lk["sash"], transom=t if t > .2 else 0.0, handle="pull", metal=lk["metal"],
                kick=True, closed_by=True, hand="lr"[i % 2], o=.05, effort=2, far=A.dm)
     K.threshold(A.m, back, u - .55, u + .55, .015, d=.12, h=.02)
+    st, y0, y1 = (.11, .9, 2.0) if isinstance(style, tuple) else (.055, .22, 2.07) if style == "alum" else (.12, .28, 2.0) if style == "glazed" else (.09, .27, 2.03)
+    _door_light(A, back, [(u - .455 + st, u + .455 - st)], y0 + .02, y1, yT - .1, .05 - .013)
     if plate:
         A.number(back, u, q.y1 - (t / 2 if t > .2 else .2), o=.06)
     return q
@@ -505,7 +527,7 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
     A.lk = {**lk, "trans": "none"}
     for a, b in ((u0, e0), (e1, u1)):
         if b - a > .3:
-            _glazing(A, back, a, b, yT if trans != "none" else yF, i * 3 + (a > u0), lites="1" if b - a < 1.7 else "2" if b - a < 3.4 else "3")
+            _glazing(A, back, a, b, yT if trans != "none" else yF, i * 3 + (a > u0), top=yF if trans in ("8", "2") else None, lites="1" if b - a < 1.7 else "2" if b - a < 3.4 else "3")
     A.lk = lk = keep
     if trans != "none":
         halves = 2 if W > 6.5 else 1
@@ -517,9 +539,11 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
                 n = max(3, round((b - a) / .42))
                 K.muntins(m, back, K.Rect(a, b, yT + .03, yF - .05), [a + (b - a) * j / n for j in range(1, n)], [(yT + yF) / 2], "ar_prism_line", o=.022, width=.016, effort=1)
             else:
-                glass = LITES8 if trans == "8" else SHOW2
-                _pane(A, back, a, b, yT, yF, glass, i * 2 + h, 0.0, A.lit0, M)
-                K.muntins(m, back, K.Rect(a, b, yT + .03, yF - .05), [a + (b - a) * f for f in glass[2]], [], sash, o=.03, width=.03, effort=1)
+                K.muntins(m, back, K.Rect(a, b, yT + .03, yF - .05), [a + (b - a) * f for f in (LITES8 if trans == "8" else (.5,))], [], sash, o=.03, width=.03, effort=1)
+        if trans != "prism":                              # the glass over the way in itself
+            a, b = e0 if e0 - u0 > .3 else u0, e1 if u1 - e1 > .3 else u1
+            _pane(A, back, a, b, yT, yF, SHOW2, i * 2, 0.0, A.lit0, M)
+            back.rect(A.dm, sash, u0, u1, yT - .03, yT + .03, .02)
         for y in (yT, yF - .05):
             back.box(m, sash, u0, u1, y - (.045 if y == yT else 0), y + .05, 0, .085, "fb")
         if halves == 2:
@@ -549,6 +573,7 @@ def _entry(A, w, back, u0, u1, yF, i, where, opts=""):
     side = min(.5, (bw.L - .91 - .2) if plan == "1s" else .5)
     K.door_bank(m, bw, bw.L / 2, plan, .025, leaf, DOOR_H, side=side, transom=t if t > .22 else 0.0, style="alum" if sash.startswith("kit_") else "entrance",
                 mat=lk["door"], frame_mat=sash, metal=lk["metal"], handle="pull", o=.03, effort=2, far=A.dm)
+    _bank_light(A, bw, bw.L / 2, plan, leaf, side, yT - .12, .055 if sash.startswith("kit_") else .09)
     bw.box(m, "kit_steel", bw.L / 2 - .95, bw.L / 2 + .95, .02, .035, .0, .14, "ft")
     K.kick_plate(m, bw, bw.L / 2 - .83, bw.L / 2 - .1, .05, .2, .032)
     K.kick_plate(m, bw, bw.L / 2 + .1, bw.L / 2 + .83, .05, .2, .032)
@@ -576,6 +601,7 @@ def _portal(A, w, u0, u1, yF, i, plan="2"):
     t = yH - .03 - DOOR_H - .055 * 3
     K.door_bank(m, bk, c, plan, .02, .91, DOOR_H, side=.48, transom=max(0.0, t), style="entrance", mat=lk["door"], frame_mat=lk["sash"], metal=lk["metal"], handle="pull",
                 o=.03, effort=2, far=A.dm)
+    _bank_light(A, bk, c, plan, .91, .48, yH - .1)
     A.number(bk, c, yH - .03 - max(.12, t / 2), o=.06)
     K.trim(m, w, K.around(K.Rect(c - hw, c + hw, 0, yH)), K.orders_profile([(.09, .05), (.14, .11)]), lk["trim"])
     w.box(A.dm, lk["trim"], c - hw - .3, c + hw + .3, yH + .23, yH + .33, 0, .2, "flrb")
@@ -584,7 +610,7 @@ def _portal(A, w, u0, u1, yF, i, plan="2"):
         u = c + s * (hw + .42)
         if side > .7:
             K.lantern(m, w, u, 2.25, mat=lk["sash"], h=.46, o=.2, effort=2)
-            K.glow(A.ctx, w, K.Rect(u - .08, u + .08, 2.12, 2.36), o=.26)
+            K.glow(A.ctx, w, K.Rect(u - .08, u + .08, 2.12, 2.36), o=.315)
     if side > .5:
         K.intercom(m, w, c + hw + .34, 1.42, effort=2)
     K.downlight(m, w, c, -.38, yH, r=.1, rim=lk["sash"], ctx=A.ctx, on=16.4, off=24.5)
@@ -712,6 +738,7 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
     _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap)
     for i, ((u0, u1), (t, o)) in enumerate(zip(opens, toks)):
         W = u1 - u0
+        A.jit = (A.rng.random() * .3, A.rng.random() * .4, t == "S" and A.rng.random() < .08)
         if t == "S":
             _glazing(A, back, u0, u1, yF, i)
         elif t == "D":
@@ -735,7 +762,7 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
             n = max(1, round(W / 3.0))
             for j in range(n):
                 a, b = u0 + W * j / n + (.06 if j else 0), u0 + W * (j + 1) / n - (.06 if j < n - 1 else 0)
-                _pane(A, back, a, b, apron, yF, (A.band, SASH_RECT, ()), i * 3 + j, 0.0, A.lit0)
+                _pane(A, back, a, b, apron, yF, (A.band, SASH_RECT, ()), i * 3 + j, 0.0, A.work)
                 K.steel_sash(A.m, back, K.Rect(a + .05, b - .05, apron + .03, yF - .03), mat=lk["sash"], cols=6, rows=3 if yF - apron < 3 else 4, vent=(1, 4, 1, 2), effort=2)
                 if j:
                     back.box(A.mesh, mat, a - .12, a, apron, yF, 0, .1, "flr")
@@ -743,6 +770,7 @@ def show_ground(A, w, ua, ub, toks, wrap=(0.0, 0.0), sheds=(False, False)):
         else:
             w.rect(A.mesh, A.of("pier"), u0, u1, -.2, yF)
         _signs(A, w, u0, u1, yF, o, i)
+    A.jit = None
     A.fronts.append((w, ua, ub, piers, toks, yF))
     return marks
 
@@ -795,12 +823,11 @@ def uppers(A, w, ua, ub, n, inset=0.0, k0=1, effort=None, marks=(), front=True, 
             w.rect(M, stone or A.wall, x0, x1, y0, y1)
             for j, (a, b) in enumerate(zip(marks, marks[1:])):
                 a, b, yb, yt = a + lk["pw"] * .5, b - lk["pw"] * .5, y0 + .55, y1 - .45
-                _pane(A, w, a, b, yb, yt - .6, SHOW3 if b - a > 3.6 else SHOW2, j, .006, A.upper_light(1), M)
-                _pane(A, w, a, b, yt - .6, yt, LITES8, j, .006, None, M)
                 glass = SHOW3 if b - a > 3.6 else SHOW2
+                _pane(A, w, a, b, yb, yt, glass, j, .006, A.upper_light(1), M)
                 q = w.out(.006)
                 K.storefront(m, q, K.Rect(a, b, yb, yt), mat=lk["sash"], mullions=list(glass[2]), transom=yt - .6, bulkhead=0, proud=.07, effort=1)
-                K.muntins(m, q, K.Rect(a, b, yt - .57, yt - .05), [a + (b - a) * f for f in LITES8[2]], [], lk["sash"], o=.03, width=.026, effort=1)
+                K.muntins(m, q, K.Rect(a, b, yt - .57, yt - .05), [a + (b - a) * f for f in LITES8], [], lk["sash"], o=.03, width=.026, effort=1)
                 K.sill(m, w, K.Rect(a, b, yb, yt), lk["sill"], h=.13, d=.09, effort=1, far=A.dm)
             continue
         if stone:
@@ -849,7 +876,7 @@ def side_ground(A, w, ua, ub, toks, bars=3, effort=2):
                 j += 1
             s = _run(A, w, a, ua + cw * j, 0, A.band, 60 + i, j - i, light=False)
             for q in s.windows:
-                _light(A, s.w, q.u0, q.u1, q.y0, q.y1, 0.0, A.lit0, .25)
+                _light(A, s.w, q.u0, q.u1, q.y0, q.y1, 0.0, A.work, .25)
             _dress(A, s.w, s, 0, lk["shead"], effort, every=bars)
             i = j
             continue
@@ -947,7 +974,7 @@ def _front_kit(A, w, piers, toks, yF, what):
         for q in (piers[j], piers[j + 1]):
             u = (q[0] + q[1]) / 2
             K.lantern(m, wp, u, 2.35, mat=A.lk["sash"], h=.44, o=.0 + .17, square=A.rng.random() < .5, effort=2)
-            K.glow(A.ctx, wp, K.Rect(u - .08, u + .08, 2.22, 2.46), o=.24)
+            K.glow(A.ctx, wp, K.Rect(u - .08, u + .08, 2.22, 2.46), o=.28)
 
 
 # ---- one wall after another -----------------------------------------------------------------------
@@ -1108,7 +1135,7 @@ def _plain_wall(A, e, w):
         if ahead > 3.0:
             _dress(A, s.w, s, k, "none", 0)
     if ahead > 2.0 and w.L > 4:
-        K.joints(A.m, w.out(A.lip), [w.L * j / max(1, round(w.L / 1.2)) for j in range(1, max(1, round(w.L / 1.2)))], (), 0, w.L, A.rim - .32, A.rim,
+        K.joints(A.m, w.out(A.lip), [w.L * j / max(1, round(w.L / 1.6)) for j in range(1, max(1, round(w.L / 1.6)))], (), 0, w.L, A.rim - .32, A.rim,
                  mat="ar_joint", width=.012, o=.004)
 
 
@@ -1237,6 +1264,7 @@ def _monument(A, w, back, u0, u1, yF, i):
     q = K.door_bank(m, bk, c, "2", .15, .86, 2.3, transom=0.0, style=(.10, [(.2, .8, 1, "panel"), (.92, 2.16, 1, "glass")]), mat="ar_sash_bronze", metal="kit_brass", handle="pull",
                     o=.03, effort=2, far=A.dm)
     w.box(M, lk["foot"], c - ow - .1, c + ow + .1, -.2, .15, -.5, .16, "flrt")        # one granite step
+    _door_light(A, bk, [(c - .76, c - .103), (c + .103, c + .76)], 1.09, 2.29, 2.29, .017)
     K.lattice_panel(m, bk, K.Rect(c - .9, c + .9, 2.56, 3.62), pitch=.12, bar=.018, kind="square", mat="ar_sash_bronze", dark="kit_dark", border=.07, d=.05, effort=1)
     bk.box(m, "ar_sash_bronze", c - .9, c + .9, 3.68, 3.96, 0, .05, "ftb")
     for j in range(6):
@@ -1246,7 +1274,7 @@ def _monument(A, w, back, u0, u1, yF, i):
         K.pilaster(m, w, u, .0, hh, width=pil, d=.13, mat=st, flutes=7, base=.42, cap=.34, order="tuscan", effort=2)
         w.box(A.dm, st, u - pil / 2 + .02, u + pil / 2 - .02, .0, hh, 0, .1, "flr")
         K.lantern(m, w.out(.13), u, 2.7, mat="ar_sash_bronze", h=.6, o=.02 + .16, square=True, effort=2)
-        K.glow(A.ctx, w, K.Rect(u - .1, u + .1, 2.52, 2.86), o=.13 + .26)
+        K.glow(A.ctx, w, K.Rect(u - .1, u + .1, 2.52, 2.86), o=.45)
     e0, e1 = a + .02, b - .02                             # the entablature, .3 proud, and the medallion on it
     w.box(M, st, e0, e1, hh, hh + .72, 0, .2, "flrb")
     K.sweep(A.dm, w.part(e0, e1), K.cornice_profile(.26, .16, 1), trim, y=hh + .72, out=.2)
