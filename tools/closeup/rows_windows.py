@@ -221,13 +221,14 @@ def _far(c, far, s, r, d, kind):
     up, down, row, a, b, q, op = found
     same, brick = _same_stone(s, d), kind in ("brick_key", "brick_splayed", "soldier", "segmental")
     ear, over = _painted_ear(s, r)
+    a0, b0 = max(0.0, a - .035), min(s.w.L, b + .035)              # the strips reach further: seen from the side, what lies 1 cm behind their ends would show
     if up >= 1 and (brick or not same):
         s.w.rect(far, s.brick() if brick else d["trim"], max(a + .004, op.u0 - over), min(b - .004, op.u1 + over), q.y1, q.y1 + (up + .3) * row, PLATE)
-        s.masonry(c, a, b, q.y1 - .002, q.y1 + (up + .6) * row, LAP)
+        s.masonry(c, a0, b0, q.y1 - .002, q.y1 + (up + .6) * row, LAP)
         d["masked"] += "head "
     if down >= 1 and not same:
         s.w.rect(far, d["trim"], max(a + .004, op.u0 - ear), min(b - .004, op.u1 + ear), q.y0 - down * row, q.y0, PLATE)
-        s.masonry(c, a, b, q.y0 - (down + 1.6) * row, op.y0 - .1, LAP)
+        s.masonry(c, a0, b0, q.y0 - (down + 1.6) * row, op.y0 - .1, LAP)
         d["masked"] += "sill "
 
 
