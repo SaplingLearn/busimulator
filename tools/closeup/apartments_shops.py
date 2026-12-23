@@ -485,7 +485,7 @@ def shop(mesh, b, ctx, v):
         r = K.Rect(.02, deep - .02, .02, yh)
         K.storefront(m, q, r, metal, mullions=0, bulkhead=.48, base="blk_bulkhead", effort=2)
     back = w.out(-deep)
-    K.clear_box(mesh, ctx, back.out(.004), K.Rect(u0 + .02, u1 - .02, .03, yh - .02), proud=.5, tiers=("detail",))
+    K.clear_box(mesh, ctx, back.out(.004), K.Rect(u0 - .02, u1 + .02, -.02, yh + .02), proud=.5, tiers=("detail",))
     side = max(.12, (u1 - u0 - .91 - 4 * .055 - .1) / 2)
     d = K.door(m, back, uc, .02, width=.91, style="entrance", mat=metal, frame_mat=metal, side=side, transom=yh - 2.13 - .02 - .22, handle="pull", metal="kit_steel", kick=True, closed_by=True)
     back.rect(mesh, "glass_dark", d.u0, d.u1, .02, yh, .004)
