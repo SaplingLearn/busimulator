@@ -409,20 +409,25 @@ def _belts(c, v, d, flats, bays):
 
 def _water_table(c, d, runs, bays):
     """The stone course over the raised basement: an upright face, a splay and a wash up to the wall, carried along
-    the front and round its bays and corners in one piece, over the plain front the generator leaves for the distance.
-    runs: (from, to, foot, top, depth) on the flat walls, clear of the stoops; bays: the same courses round a bay."""
-    lines = [[list(pts), False, False, y0, y1, o] for pts, y0, y1, o in bays]        # points, an end at the left, at the right
-    lines += [[[a, b], True, True, y0, y1, o] for a, b, y0, y1, o in runs]
-    for q in lines[:]:
-        for p in lines:                                             # p runs on into q: one line, with the bay's own point where they meet
-            if p is not q and abs(p[3] - q[3]) < .01 and G.dist(p[0][-1], q[0][0]) < .15:
-                p[0] = p[0] + q[0][1:] if q[1] else p[0][:-1] + q[0]
-                p[2] = q[2]
-                lines = [x for x in lines if x is not q]
-                break
+    the front and round its bays in one piece, over the plain front the generator leaves for the distance.
+    runs: (from, to, foot, top, depth) on the flat wall, clear of the stoops; bays: the same courses round a bay."""
+    lines = [[list(pts), True, True, y0, y1, o] for pts, y0, y1, o in bays]          # points, open at the left, at the right
+    for a, b, y0, y1, o in runs:
+        joined = False
+        for q in lines[:len(bays)]:
+            if abs(q[3] - y0) > .01:
+                continue
+            if G.dist(b, q[0][0]) < .15 and q[1]:
+                q[0].insert(0, a)
+                q[1], joined = False, True
+            elif G.dist(a, q[0][-1]) < .15 and q[2]:
+                q[0].append(b)
+                q[2], joined = False, True
+        if not joined:
+            lines.append([[a, b], False, False, y0, y1, o])
     for pts, left, right, y0, y1, o in lines:
         h = y1 - y0
-        K.sweep(c, pts, [(o, 0), (o, .5 * h), (.45 * o, .78 * h), (0, h + .035)], d["trim"], y0, ends=(left, right))
+        K.sweep(c, pts, [(o, 0), (o, .5 * h), (.45 * o, .78 * h), (0, h + .035)], d["trim"], y0, ends=(not left, not right))
 
 
 # ---- balconies -------------------------------------------------------------------------------------
@@ -577,16 +582,7 @@ def finish(mesh, b, ctx, vols, top):
                     gaps.append((min(u), max(u)))
             flats.append((f.w, f.w.spans(gaps)))
     _belts(c, v, d, flats, bays)
-    runs, round_ = list(o.get("water_flat") or []), o.get("water_bays") or []
-    low = next((x[-3:] for x in runs + round_), None)
-    for f, role, _ in rest if low else ():                          # on a corner house it turns the corner and runs along the street side
-        if role == "side":
-            y0, y1, out = low
-            gaps = [(q.opening.u0 - .1, q.opening.u1 + .1) for s in f.storeys for q in s.windows if q.opening.y0 < y1 + .04 and q.opening.y1 > y0 - .02]
-            for u0, u1 in f.w.spans(gaps):
-                runs.append((f.w.at(u0), f.w.at(u1), y0, y1, out))
-                f.w.rect(far, d["trim"], u0, u1, y0, y1, out - .012)
-    _water_table(c, d, runs, round_)
+    _water_table(c, d, o.get("water_flat") or [], o.get("water_bays") or [])
     for x in balc:
         _balcony(c, b, d, x)
 
