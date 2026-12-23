@@ -117,3 +117,4 @@
 
 Everything else in the list stands. Fault 1 needs a decision: the model's ground is flat, so a mapped flight has no height to climb
 (`src/street-steps.js`). Either the ground gets levels there, or the free-standing flights go.
+**Decided: they went** (`decisions.md`).

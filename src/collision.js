@@ -871,13 +871,13 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    * Thin walls added after the build, e.g. src/transit.js's shelter windscreens and platform back
    * fences: [{ ax, az, bx, bz, base?, top, name? }] in world metres. They stop the player and are
    * not baked (they come from ground.json, not from the bake inputs). Returns how many were added.
-   * w.pad: extra clearance round the segment (a post is a short segment with its radius as pad, at
-   * most WALL_OUT). opts.extra: only the player is stopped (see `extras`).
+   * w.pad: extra clearance round the segment (a post is a short segment with its radius as pad).
+   * opts.extra: only the player is stopped (see `extras`).
    */
   function addWalls(walls, kind = 'wall', { extra = false } = {}) {
     let n = 0;
     for (const w of walls) {
-      if (addSolid(Float64Array.of(w.ax, w.az, w.bx, w.bz), w.base ?? 0, w.top, null, w.name ?? null, kind, { open: true, pad: Math.min(w.pad ?? 0, WALL_OUT), extra })) n++;
+      if (addSolid(Float64Array.of(w.ax, w.az, w.bx, w.bz), w.base ?? 0, w.top, null, w.name ?? null, kind, { open: true, pad: w.pad ?? 0, extra })) n++;
     }
     indexNew();
     stats.walls = (stats.walls ?? 0) + n;

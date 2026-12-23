@@ -10,6 +10,7 @@
 // The shadow is that picture too, seen from the sun: two triangles, the true outline, the gaps of
 // light between the leaves. Wind is a sum of two sines in the vertex shader.
 import * as THREE from 'three';
+import { FORK, HEAD } from './stand.js';
 
 export const Q = {
   full: 2.8,          // cards: all of them up to here
@@ -113,7 +114,7 @@ export function treeMaterial(U) {
           vMore.w = -into;
           if (aK.y >= LEAF) vColor.rgb = leafColor * color.rgb * 1.594;
           else vColor.rgb = color.rgb;
-          float size = pieceScale(q, tree.y);
+          float size = pieceScale(q, tree.y), cutUp = 0.0;
           if (head.w > 0.0 && aK.x > 0.0) { // pruned round the lantern and its arm, more below it than above, and open to the side away from the trunk
             vec2 post = texelFetch(uTree, at + ivec2(3, 0), 0).xy, arm = post - head.xz;
             vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz, d = c - head.xyz;
@@ -124,8 +125,11 @@ export function treeMaterial(U) {
             if (aK.y >= LEAF) { float most = room / (reach * 0.8); size = most < 0.3 ? 0.0 : min(size, most); }
             else size *= smoothstep(0.0, 0.3, room);
           }
-          if (tree.w > 1.5 && (aK.y >= LEAF || aK.x > 0.0) && (batchingMatrix * vec4(position - aOff, 1.0)).y - foot.y < 2.25) size = 0.0; // pruned to let people pass
-          placed += aOff * (size - 1.0);
+          if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 on a lawn, there only wood
+            vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool wood = aK.y < LEAF && aK.x > 0.0;
+            if (c.y < ${F(HEAD)} && (tree.w < 3.5 ? wood || aK.y >= LEAF : wood && length(c.xz) > ${F(FORK)})) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
+          }
+          placed += aOff * (size - 1.0); placed.y += cutUp;
         }
         #include <beginnormal_vertex>`)
       .replace('#include <begin_vertex>', /* glsl */`

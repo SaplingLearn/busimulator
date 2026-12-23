@@ -141,7 +141,7 @@ export function invisibleWalls(w, D, reach, edges, add) {
 export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
   const col = w.collision, R = w.RADIUS, H = w.HEIGHT;
   for (let i = from; i < to; i++) {
-    if (D.soft[D.src[i]] || D.hi[i] < 0.45 || D.lo[i] > 1.45) continue;
+    if (D.soft[D.src[i]] || D.hi[i] < 0.45 || (D.lo[i] > 1.45 && D.names[D.src[i]] !== 'tree limb')) continue; // (limbs come cut off at head height)
     const ex = D.bx[i] - D.ax[i], ez = D.bz[i] - D.az[i], n = Math.max(1, Math.ceil(hyp(ex, ez) / 0.3));
     for (let k = 0; k <= n; k++) {
       const x = D.ax[i] + ex * k / n, z = D.az[i] + ez * k / n;

@@ -8,7 +8,7 @@ export default {
     leader: 0.99, limbs: 26, last: 0.96, angle: [96, 62], ends: [0.02, 0.96], arch: 0.4, second: 4, droop: -0.1, limbR: 0.2, skirt: 1,
     lumpy: 0.2, gather: 0.3, clumps: 40, shell: 0.5, layers: 11, dark: 0.45, crook: 0.002,
   },
-  sizes: [
-    { h: 11, w: 5.6, dbh: 0.3, clear: 0.7, cards: 520, seeds: 1 },
+  sizes: [ // skirt: m from the trunk where the lowest boughs stop the player
+    { h: 11, w: 5.6, dbh: 0.3, clear: 0.7, cards: 520, seeds: 1, skirt: 2.3 },
   ],
 };

@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { treePieces } from './trees.mjs';
 
 /** m above the ground: lower things are stepped over (as src/collision.js GLB_STEP_UP), higher pass overhead. */
 export const LO = 0.4, HI = 1.6;
@@ -32,10 +33,10 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
       if (ia !== ib) { const t = (y - ya) / (yb - ya); d.push(s[i] + (s[j] - s[i]) * t, y, s[i + 2] + (s[j + 2] - s[i + 2]) * t); }
     }
   };
-  function tri(id, x0, y0, z0, x1, y1, z1, x2, y2, z2, door) {
+  function tri(id, x0, y0, z0, x1, y1, z1, x2, y2, z2, door, over = HI) {
     const top = Math.max(y0, y1, y2), bot = Math.min(y0, y1, y2);
-    if (top < LO - 0.3 || bot > HI + 1.2) return;
-    const g = groundY((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3), lo = g + LO, hi = g + HI;
+    if (top < LO - 0.3 || bot > over + 1.2) return;
+    const g = groundY((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3), lo = g + LO, hi = g + over;
     if (top <= lo || bot >= hi) return;
     A.length = 0; A.push(x0, y0, z0, x1, y1, z1, x2, y2, z2);
     clip(A, T, lo, true); clip(T, A, hi, false);
@@ -112,8 +113,9 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   }
   const art = buildArtProps(propsData.PROPS);
   if (art.batch) batch(art.batch, () => 'sculpture or fence');
-  // ---- trees: trunks, then the close-up layer by the colour of the piece (fence, kerb, hedge, shrub) --
-  ground.group.traverse((o) => { if (o.name === 'trees') batch(o, (k) => (k === 'tree-trunk' ? 'tree' : null)); });
+  // ---- trees (src/trees/), then the close-up layer by the colour of the piece (fence, kerb, hedge, shrub) --
+  const { HEAD } = await src('trees/stand.js');
+  for await (const p of treePieces(THREE, ground.treePlan, src)) { const t = p.tri; tri(idOf(p.name), t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], false, p.name === 'tree limb' ? HEAD : HI); }
   {
     const g = trees.mesh.geometry, pos = g.attributes.position.array, col = g.attributes.color.array, n = g.drawRange.count, c = new THREE.Color();
     const like = (hex, i) => { c.setHex(hex); return Math.abs(col[i] - c.r) + Math.abs(col[i + 1] - c.g) + Math.abs(col[i + 2] - c.b) < 0.004; };

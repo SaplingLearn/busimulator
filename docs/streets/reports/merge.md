@@ -137,12 +137,14 @@ Each has its own report beside this file. What the join itself decided or mended
   where something else lies or a cell is full (`tidy()` in `tools/streets/bake.mjs`). The close file may hold more than 256 materials.
 - Kept as they were: `realism/streets-next`'s `CLAUDE.md`. Notes the crews wanted in it are in their reports.
 
+(The questions below are answered in `decisions.md`.)
+
 **Checks that were loosened**, to be looked at by someone else: Kenmore's cells may hold 8,500 triangles (8,000 before) and the close file 2.8
 million quads (2.0); budgets of hedges (4,400) and survey marks (800); the robot lets a rider who gets on a bicycle pass its rack; a lamp's
 supply box may stand round its lamp; parts may stand under the bus station's canopy; `test_transit` expects at least 10 fenced runs, not 30,
 because the west is open now; the bus routes in `test_roadnet` may change to the lane beside.
 
-**The robot does not know the new trees.** `tools/robot/drawn.mjs` looks for the old tree meshes, so it calls trunks invisible walls (135 open
+**The robot does not know the new trees.** (It does now: `decisions.md`.) `tools/robot/drawn.mjs` looks for the old tree meshes, so it calls trunks invisible walls (135 open
 places) and would not see a limb that a player walks through. Its rules were left alone on purpose: what counts as a limb is for the owner.
 
 **Tests** on 11393bb and again on the final state: surface, river, transit, road network, street records, collision, people, traffic and robot pass; the robot finds nothing of the

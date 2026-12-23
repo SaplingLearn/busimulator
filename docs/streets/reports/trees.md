@@ -47,7 +47,7 @@ Seasons change the trees only: lawns, hedges and clipped shrubs stay green.
 
 ## Not done, known faults
 
-1. **The robot does not see the new trunks.** `tools/robot/drawn.mjs` looks for the old trees in the ground, so it reports tree
+1. **The robot does not see the new trunks.** (Done since: `decisions.md`.) `tools/robot/drawn.mjs` looks for the old trees in the ground, so it reports tree
    solids as "invisible wall" (219 places, 160 before) and cannot report a low limb one walks through. Its zero for that is NOT proof.
    Teaching it needs a rule for what counts as a limb and what as a twig. That weakens or keeps a check, so it is left for the owner to decide.
 2. When the camera jumps from a quiet to a busy view the share needs about half a second to settle.

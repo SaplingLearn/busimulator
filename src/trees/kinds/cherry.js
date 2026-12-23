@@ -10,5 +10,7 @@ export default {
   },
   sizes: [
     { h: 5.4, w: 5.4, dbh: 0.13, clear: 1.7, cards: 320, seeds: 2 },
+    // on the street: grafted high, people pass under it
+    { h: 6.2, w: 5.2, dbh: 0.13, clear: 2.6, cards: 320, seeds: 2, street: true, form: { leader: 0.47 } },
   ],
 };
