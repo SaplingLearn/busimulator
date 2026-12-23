@@ -8,7 +8,7 @@
 **Cross-sections** (`tools/bake_roadnet.mjs`, "laid out from both kerbs"). The wider streets had their old lanes in the middle and bare
 asphalt beside them. 253 street pieces (15.5 km) are now laid out from both kerbs inwards: bicycle lane, hatched buffer, parked cars,
 travel lanes, as the map's own tags say (`cycleway:*`, `cycleway:*:buffer`, `parking:*`). What is left over becomes a yellow hatched middle
-(more than one lane each way), a hatched strip on the left (one way), or a wider lane. Commonwealth Avenue keeps its own layout.
+(more than one lane each way), a hatched strip on the left (one way), or a wider lane. Where the map says nothing of parked cars on a street that is not residential, none stand. Commonwealth Avenue keeps its own layout.
 
 | Street | Now |
 |---|---|
@@ -58,15 +58,19 @@ after a jump, so part of the rise is that repair.
 
 | View | base: calls, triangles | now |
 |---|---|---|
-| Kenmore, west, 18:00 | 60, 569,948 | 60, 572,619 |
-| Bridge, 17:30 | 58, 493,731 | 56, 490,509 |
-| Packard's Corner, 17:30 | 55, 454,059 | 57, 464,872 |
-| Blandford, 18:00 | 55, 399,639 | 55, 406,862 |
-| Beacon at Arundel, 13:00 | 43, 129,351 | 45, 139,358 |
-| Audubon Circle, 17:30 | 48, 227,201 | 50, 236,083 |
+| Kenmore, west, 18:00 | 60, 569,948 | 60, 573,458 |
+| Bridge, 17:30 | 58, 493,731 | 56, 489,525 |
+| Packard's Corner, 17:30 | 55, 454,059 | 57, 470,064 |
+| Blandford, 18:00 | 55, 399,639 | 55, 407,358 |
+| Beacon at Arundel, 13:00 | 43, 129,351 | 45, 140,036 |
+| Audubon Circle, 17:30 | 48, 227,201 | 50, 232,579 |
 
-Measured before the chips in the paint, which are shader only. The close tier has 2,326,000 triangles (2,365,000 before), the network file
+The close tier has 2,326,000 triangles (2,365,000 before), the network file
 1.8 MB (1.6). Kenmore, the bridge and Packard's Corner were over 450,000 before and still are.
+
+`npm test` passes on the final state (all eight suites, the robot check included), `npm run streets:check` is all good for 21 parts, the build passes.
+Rows of cars I had first guessed on streets the map says nothing of were taken out: on Ipswich Street one stood so close to a sign post that a
+running player was thrown between the two.
 
 ## Not done
 
