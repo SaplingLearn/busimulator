@@ -155,16 +155,14 @@ def _plinth(mesh, m, w, spans, d=.14):
     _base(mesh, m, [[w.at(a), w.at(b)] for a, b in spans], d=d)
 
 
-def _landing(mesh, w, u0, u1, rails, depth=1.3, start=0):
+def _landing(mesh, w, u0, u1, rails, depth=1.3, start=.19):
     """Two granite risers to a landing at FOOT, with a square rail down each side: rails, their u;
-    start: how far out they begin, where a buttress stands."""
+    start: how far out they begin, clear of the base course or of a buttress."""
     K.steps(mesh, w, u0, u1, FOOT, 2, tread=.32, landing=depth, effort=2)
     for u in rails:
-        K.pipe_rail(mesh, w, [(u, FOOT, start + .02), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)], h=.9, rails=2, mat="kit_iron", r=.02, every=1.2,
-                    square=True, effort=1)
-        for y in (.9, .45):                                     # its flanges on the wall, its foot plates
-            w.box(mesh.close, "kit_iron", u - .045, u + .045, FOOT + y - .045, FOOT + y + .045, start, start + .012, "flrt")
-        for o, y in ((depth - .05, FOOT), (depth + .27, FOOT / 2)):
+        posts = [(u, FOOT, start), (u, FOOT, depth - .05), (u, FOOT / 2, depth + .27)]
+        K.pipe_rail(mesh, w, posts, h=.9, rails=2, mat="kit_iron", r=.02, every=1.2, square=True, effort=1)
+        for _, y, o in posts:                                   # their foot plates
             w.box(mesh.close, "kit_iron", u - .05, u + .05, y, y + .012, o - .05, o + .05, "flrt")
 
 
@@ -423,7 +421,7 @@ def _hayden(mesh, b, ctx):
     walls, gaps, at = [w.out(1.2).part(-.2, .6), K.Wall(w.at(.6, 1.2), w.at(.6, PIER))], {}, .6
     for z in sorted({z for _, z in HAYDEN_PLAIN} | {a for a, _ in HAYDEN_PLAIN} | {w.L}):
         plain = any(p <= at < q for p, q in HAYDEN_PLAIN)
-        gaps[len(walls)] = [(c - h - at, c + h - at) for c, h in [(c, 1.1) for c in HAYDEN_DOORS] + [(HAYDEN_EAST_DOOR, 1.2)] if at < c < z]
+        gaps[len(walls)] = [(c - 1.2 - at, c + 1.2 - at) for c in (*HAYDEN_DOORS, HAYDEN_EAST_DOOR) if at < c < z]
         walls.append((w if plain else f).part(at, z))
         walls.append(K.Wall(w.at(z, 0 if plain else PIER), w.at(z, PIER if plain else 0)))
         at = z
@@ -438,7 +436,7 @@ def _hayden(mesh, b, ctx):
     K.intercom(m, f, c + 1.75, 1.4)
     u = HAYDEN_PLAIN[1][0]                                              # on the plain stretch: blank papers, services
     K.display_case(m, w, K.Rect(u + 2.5, u + 3.4, 1.2, 2.1), sheets=(2, 2))
-    K.sprinkler_connection(m, w, u + 7.1, .75)
+    K.sprinkler_connection(m, w.out(.09), u + 7.1, .6)
     K.hose_bib(m, w.out(.09), u + .8, .6)
     # the back: the same bays (ESTIMATE), plainer. The last pier closes the gap to the College of Arts and Sciences
     for east, e in enumerate(sorted(d["rear"], key=lambda e: e["a"][0])):
@@ -675,14 +673,14 @@ def _portals(mesh, ctx, f):
         _portal(mesh, ctx, f, c)
     for u in at:
         _buttress(mesh, f, u, u in at[1:3])
-    _landing(mesh, f, a - .1, z + .1, at, start=BUTTRESS)
+    _landing(mesh, f, a - .1, z + .1, at, start=BUTTRESS + .13)
     p = f.out(BUTTRESS)
     for u in at[1:3]:
         _lamp(m, ctx, p, u)
     K.numerals(m, p, z, 1.95, "685", h=.16, mat="kit_bronze", o=.012, effort=2)
 
 
-def _portal(mesh, ctx, f, c, half=1.1, rise=1.35, depth=.7, splay=.1, n=10):
+def _portal(mesh, ctx, f, c, half=1.1, rise=1.35, depth=.7, splay=.1, n=14):
     m = mesh.close
     spr = FOOT + LEAF + .075
     K.cut(mesh, ctx, f, [_pointed(c, half, FOOT, spr, rise, n)])
@@ -746,7 +744,7 @@ def _ramp_door(mesh, ctx, f, c):
     t.box(mesh, "trim_concrete", a, z, -.1, FOOT, 0, 1.6, "frt")
     t.face(mesh, "trim_concrete", [(foot, 0, 1.6), (a, FOOT, 1.6), (a, FOOT, 0), (foot, 0, 0)])
     t.face(mesh, "trim_concrete", [(foot, -.1, 1.6), (a, -.1, 1.6), (a, FOOT, 1.6), (foot, 0, 1.6)])
-    K.pipe_rail(mesh, f, [(foot, 0, 1.52), (a, FOOT, 1.52), (z - .08, FOOT, 1.52), (z - .08, FOOT, .02)], h=.9, rails=2, mat="kit_iron", square=True, effort=1)
+    K.pipe_rail(mesh, f, [(foot, 0, 1.52), (a, FOOT, 1.52), (z - .08, FOOT, 1.52), (z - .08, FOOT, .15)], h=.9, rails=2, mat="kit_iron", square=True, effort=1)
     for u in (c - 1.5, c + 1.5):
         _lamp(m, ctx, f, u)
     K.bell_push(m, f, c + 1.35, 1.35, "kit_black", "reader")
@@ -759,6 +757,11 @@ def _hall_walls(m, d):
             continue
         w = _wall(e)
         n = max(1, round(w.L / G.HAYDEN_HALL_PITCH))
+        ends = [(max(0, w.L * k / n - .45), min(w.L, w.L * k / n + .45)) for k in range(n + 1)]
+        for u0, u1 in ends:                     # splayed feet of the piers, the base course's moulding between them
+            K.sweep(m, w.returns(u0, u1, .24), [(.08, -.1), (.08, .6), (.05, .64), (.05, .7), (0, .8)], TRIM, ends=False)
+        for (_, u0), (u1, _) in zip(ends, ends[1:]):
+            K.sweep(m, w.part(u0, u1), [(.14, .8), (.165, .82), (.165, .855), (.11, .912), (0, .93)], TRIM, ends=False)
         K.downspout(m, w, w.L / n * .5, 14.6, foot=.9, mat="kit_lead", hopper=True, over=[(13.8, 14.2, .17)], effort=1)
         if n > 1:
             K.louvre(m, w, K.Rect(w.L / n * 1.5 - .6, w.L / n * 1.5 + .6, 2.3, 3.2), mat="kit_steel", pitch=.12)
