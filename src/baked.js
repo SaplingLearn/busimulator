@@ -32,11 +32,17 @@ export const setBaked = (name, value) => values.set(name, value);
 export const recordBaked = (fn) => { record = fn; };
 
 /**
- * For a slow builder that cannot be baked: `await breathe()` in its loop lets a frame through whenever
- * SLICE ms have gone since the last one. It costs nothing where nobody watches (fixed views, tests, bakes).
+ * For a slow builder that cannot be baked: `await breathe()` in its loop lets a frame through after
+ * every few ms of work (SLICE: the least and the most). It costs nothing where nobody watches (fixed views, tests, bakes).
  */
-export const SLICE = 6;
-export function breathe() { return wait && performance.now() - last > SLICE ? wait().then(() => { last = performance.now(); }) : null; }
+export const SLICE = [6, 30];
+let slice = SLICE[0];
+export function breathe() {
+  const t0 = performance.now();
+  if (!wait || t0 - last < slice) return null;
+  // work for as long as a frame took, so that a slow machine does not need for ever
+  return wait().then(() => { last = performance.now(); slice = Math.min(SLICE[1], Math.max(SLICE[0], last - t0)); });
+}
 /** A long builder written as a generator, with a bare `yield` where a frame may pass: its result, a step at a time... */
 export async function inSteps(steps) {
   for (;;) { const r = steps.next(); if (r.done) return r.value; await breathe(); }
