@@ -567,6 +567,8 @@ def _door(mesh, ctx, q):
                 for j in range(n_):
                     y0, y1 = (r.y1 + .05 + (h - .05) * t / n_ for t in (j, j + 1))
                     g += [(K.Rect(q.u + x0, q.u + x1, y0, y1), .021), (K.Rect(q.u - x1, q.u - x0, y0, y1), .021)]
+        cloth = random.Random(G.h32("%s|net|%.1f" % (q.ref, q.u)))
+        fold = cloth.choice((.05, .062, .075))
         style = K.LEAVES[q.leaf] if isinstance(q.leaf, str) else q.leaf
         for lo, hi, cols, what in style[1]:
             if what != "glass":
@@ -575,12 +577,17 @@ def _door(mesh, ctx, q):
             for i in range(q.leaves):
                 x = r.u0 + JAMB + i * (q.width + .006) + st + .012
                 span, tall = q.width - 2 * st - .024, (hi - lo) * f - .03
-                a, d = max(1, math.ceil(span / .55)), max(1, math.ceil(tall / .55))
-                for ii in range(a):
+                d, y = max(1, math.ceil(tall / .55)), r.y0 + lo * f + .02
+                cuts = [0.0, 1.0]
+                if span > .3 and tall > .5:                                  # the light comes through a net curtain, fold by fold
+                    c = max(4, round(span / fold))
+                    cuts = [0.0] + [(k + cloth.uniform(-.26, .26)) / c for k in range(1, c)] + [1.0]
+                for k, (c0, c1) in enumerate(zip(cuts, cuts[1:])):
                     for jj in range(d):
-                        g.append((K.Rect(x + span * ii / a, x + span * (ii + 1) / a, r.y0 + lo * f + .02 + tall * jj / d, r.y0 + lo * f + .02 + tall * (jj + 1) / d), .0225))
-        for p, oo in g:
-            K.glow(ctx, back, p, oo, mat, on, off)
+                        g.append((K.Rect(x + span * c0, x + span * c1, y + tall * jj / d, y + tall * (jj + 1) / d), .0225,
+                                  mat if len(cuts) == 2 else ("lit_soft", "lit_warm")[k % 2]))
+        for p, oo, *m in g:
+            K.glow(ctx, back, p, oo, m[0] if m else mat, on, off)
 
 
 # ---- the surrounds -------------------------------------------------------------------------------
