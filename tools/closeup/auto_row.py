@@ -1367,9 +1367,10 @@ def _fuller(A, info):
         o, y0, y1 = lk["pd"] * .8, A.ys[1] + .42, A.y_eave - .14
         for p0, p1 in piers:
             c, hw = (p0 + p1) / 2, lk["pw"] * .36
-            for j in range(7):                            # raised fillets between eight flutes
+            w.rect(A.dm, "named_ful_flute", c - hw, c + hw, y0, y1, o + .004)
+            for j in range(7):                            # raised fillets between eight flutes, to be seen from across the avenue
                 x = c - hw + 2 * hw * (j + 1) / 8
-                w.box(m, lk["stone"], x - .026, x + .026, y0, y1, o, o + .032, "flr")
+                w.box(A.dm, lk["stone"], x - .026, x + .026, y0, y1, o, o + .032, "flr")
             K.ornament(m, w.out(.012), c, (A.y_eave + A.rim - .6) / 2 + .04, .62, "rosette", lk["trim"], d=.07, petals=12, effort=1)
         for (p0, p1), (q0, q1), t in zip(piers, piers[1:], toks):
             K.panel(m, w.out(.012), K.Rect(p1 + .5, q0 - .5, A.y_eave + .16, A.rim - .74), lk["trim"], raise_=.03, edge=.06, fielded=True, effort=1)

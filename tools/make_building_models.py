@@ -2867,7 +2867,6 @@ PLAIN.update({
     "named_sto_casement": (74, 80, 72),     # [143] Stone Science metal casements #4A5048 (8b)
     "named_sto_reveal": (168, 160, 144),    # [143] Stone Science reveals #A8A090 (8b)
     "named_ful_flute": (175, 168, 150),     # [174] Peter Fuller Building, pilaster fluting #AFA896 (8b)
-    "named_cgs_trim": (201, 192, 176),      # [183] CGS cast-stone trim #C9C0B0 (b5 10, inferred from the type)
 })
 
 
