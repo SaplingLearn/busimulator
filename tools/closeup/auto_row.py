@@ -511,8 +511,9 @@ def _glazing(A, back, u0, u1, yF, i, lites=None, doors=(), plan=None, kb=None, t
         _light(A, back, u0 + .05, u1 - .05, yT, yF, 0.0, plan)
     sash = lk["sash"]
     r = K.Rect(u0, u1, 0.0, yF)
-    K.storefront(m, back, r, mat=sash, mullions=bars, transom=yT if trans != "none" else None, bulkhead=kb, base=lk["bulkmat"], bar=.05,
-                 proud=.085, beads=True, doors=doors, effort=2)
+    posts = sorted(bars + [(u - u0) / W for d in doors for u in d if u0 + .2 < u < u1 - .2])      # an upright at the side of a door
+    K.storefront(m, back, r, mat=sash, mullions=posts, transom=yT if trans != "none" else None, bulkhead=kb, base=lk["bulkmat"], bar=.05,
+                 proud=.085, beads=not doors, doors=doors, effort=2)
     if trans == "8":
         K.muntins(m, back, K.Rect(u0, u1, yT + .03, yF - .05), [u0 + W * (h + f) / halves for h in range(halves) for f in LITES8], [],
                   sash, o=.03, width=.026, effort=1)
@@ -549,24 +550,23 @@ class _Bare:
 
 
 def _door_glass(A, w, panes, y1, o, i=0):
-    """The glass of a door with its sidelights and transom, on the main mesh between stiles and frame:
-    each pane [u0, u1, foot] up to y1 is a piece of one painted sheet, so that one room is seen behind
-    the whole door and one light burns there. o: the face of the leaves."""
+    """The glass of a door with its sidelights and transom, on the main mesh, just behind the faces of
+    stiles and frame: each pane [u0, u1, foot, top or else y1] is a piece of one painted sheet, so that
+    one room is seen behind the whole door and one light burns there. o: the face of the leaves."""
     u0, u1, y0 = panes[0][0], panes[-1][1], min(p[2] for p in panes)
     band, (x0, r0, x1, r1), _ = LOBBY1 if A.lk.get("lobby") and u1 - u0 > 2.3 else SHOW1
     n, N, o = getattr(G, band), G.NBANDS, o - .010
     at = lambda y: (n + (r1 + (r0 - r1) * (y - y0) / (y1 - y0)) / G.BAND_H) / N
-    for a, b, foot in panes:
+    for a, b, foot, *top in panes:
         ua, ub = (i + (x0 + (x1 - x0) * (u - u0) / (u1 - u0)) / G.TEX_W for u in (a, b))
-        A.mesh.wall(A.mat, w.at(a, o), w.at(b, o), foot, y1, (ua, ub, at(foot), at(y1)))
+        A.mesh.wall(A.mat, w.at(a, o), w.at(b, o), foot, *(top or [y1]), (ua, ub, at(foot), at(*(top or [y1]))))
     _light(A, w, u0, u1, y0, y1, o, A.lit0, 0.0)
 
 
 def _leaf_glass(style):
-    """(width of the stiles, foot, head) of the glass in a leaf of that style."""
-    st, rows = K.LEAVES[style] if isinstance(style, str) else style
-    ys = [q[:2] for q in rows if q[3] == "glass"]
-    return st, min(q[0] for q in ys), max(q[1] for q in ys)
+    """(foot, head) of the glass in a leaf of that style."""
+    ys = [q[:2] for q in (K.LEAVES[style] if isinstance(style, str) else style)[1] if q[3] == "glass"]
+    return min(q[0] for q in ys), max(q[1] for q in ys)
 
 
 def _bank(A, w, c, plan, y, style, i=0, leaf=.91, height=DOOR_H, side=.5, transom=0.0, o=.03, mat=None, metal=None, frame=None):
@@ -575,7 +575,7 @@ def _bank(A, w, c, plan, y, style, i=0, leaf=.91, height=DOOR_H, side=.5, transo
     lk, m, j = A.lk, A.m, .055
     q = K.door_bank(_Bare(m), w, c, plan, y, leaf, height, side=side, transom=transom, style=style, mat=mat or lk["door"], frame_mat=frame or lk["sash"],
                     metal=metal or lk["metal"], handle="pull", o=o, effort=2, far=_Bare(A.dm))
-    st, g0, g1 = _leaf_glass(style)
+    g0, g1 = _leaf_glass(style)
     k, x, panes, leaves = height / 2.13, q.u0, [], []
     for what in plan:
         x += j
@@ -585,7 +585,7 @@ def _bank(A, w, c, plan, y, style, i=0, leaf=.91, height=DOOR_H, side=.5, transo
             continue
         for n in range(int(what)):
             a = x + n * (leaf + .006)
-            panes.append((a + st, a + leaf - st, y + .012 + g0 * k))
+            panes.append((a, a + leaf, y + .012 + g0 * k))
             leaves.append((a, a + leaf))
         x += int(what) * leaf + (.006 if what == "2" else 0)
     _door_glass(A, w, panes, q.y1 - j if transom else y + g1 * k, o, i)
@@ -608,8 +608,8 @@ def _shop_door(A, back, u, yT, i, plate=False, style=None, leaves=1, awning=Fals
     q = K.door(_Bare(A.m), back, u, .02, .91, DOOR_H, leaves, style, lk["door"], lk["sash"], transom=t if t > .2 else 0.0, handle="pull", metal=lk["metal"],
                kick=True, closed_by=True, hand="lr"[i % 2], o=.05, effort=2, far=_Bare(A.dm))
     K.threshold(A.m, back, u - .55, u + .55, .015, d=.12, h=.02)
-    st, y0, y1 = _leaf_glass(style)
-    _door_glass(A, back, [(u - .455 + st, u + .455 - st, .032 + y0)], q.y1 - .055 if t > .2 else .032 + y1, .05, i)
+    y0, y1 = _leaf_glass(style)
+    _door_glass(A, back, [(u - .455, u + .455, .032 + y0)], q.y1 - .055 if t > .2 else .032 + y1, .05, i)
     if plate:
         A.number(back, u, 1.84 if awning else q.y1 - (t / 2 if t > .2 else .2), o=.06)       # under an awning: on the glass of the leaf
     return q
@@ -821,8 +821,8 @@ def _service_door(A, w, U0, U1, Y1, i, office=False, mat=None):
         style = (.12, [(.24, .8, 1, "panel"), (.94, 2.0, 1, "glass")]) if i % 2 else "glazed"
         q = K.door(_Bare(m), bk, c, .02, .91, DOOR_H, 1, style, lk["door"], lk["sash"], transom=.34, handle="lever",
                    metal="kit_steel", kick=True, closed_by=True, o=.04, effort=2, far=_Bare(A.dm))
-        st, y0, _ = _leaf_glass(style)
-        _door_glass(A, bk, [(c - .455 + st, c + .455 - st, .032 + y0)], q.y1 - .055, .04, i)
+        y0, y1 = _leaf_glass(style)
+        _door_glass(A, bk, [(c - .455, c + .455, .032 + y0, .032 + y1), (c - .455, c + .455, .02 + DOOR_H + .03)], q.y1 - .055, .04, i)
         A.number(w, c + .95, 1.72, o=0.0)
         K.canopy(A.dm, w, c - .85, c + .85, 2.95, depth=.7, thick=.09, mat=lk["sash"], edge=None, seams=0, soffit=None, lines=0, lamps=0, rods=0, effort=0)
         K.downlight(m, w, c, .4, 2.86, r=.09, rim=lk["sash"], ctx=A.ctx)
