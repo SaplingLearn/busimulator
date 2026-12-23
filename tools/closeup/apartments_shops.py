@@ -105,6 +105,15 @@ def lamp(m, ctx, w, u, y, mat="kit_black", h=.42, o=.2, square=False):
     K.glow(ctx, w, K.Rect(u - .05, u + .05, y - .1, y + .1), o=o + .1)
 
 
+def sign_lamp(m, w, u, y, reach, drop, mat, shade, effort=None):
+    """A gooseneck lamp over a sign, with the turned-in rim of its shade round the glass."""
+    K.gooseneck(m, w, u, y, reach=reach, drop=drop, mat=mat, shade=shade, effort=effort)
+    y, n = y - drop - .104, 10
+    ring = [[(u + r * math.sin(2 * math.pi * k / n), y, reach + r * math.cos(2 * math.pi * k / n)) for k in range(n + 1)] for r in (shade + .004, shade * .7)]
+    for k in range(n):
+        w.face(m, mat, [ring[0][k + 1], ring[0][k], ring[1][k], ring[1][k + 1]])
+
+
 # ---- the Beacon Street block ----------------------------------------------------------------------
 
 BOW_D, BOW_S = .75, .62       # m: how far a bow stands out, and how much of its width a slanting side takes
@@ -177,7 +186,7 @@ def beacon(mesh, b, ctx, v):
     K.joints(m, w.out(.3), [w.L * k / nb for k in range(1, nb)], y0=y - .4, y1=y - .17, mat="kit_mortar", width=.01, o=.003)
     for i in look["lamps"]:
         u = (i + .5) * p
-        K.gooseneck(m, w.out(.3), u, y - .28, reach=.42, drop=.12, mat=look["metal"], shade=.15, effort=2)
+        sign_lamp(m, w.out(.3), u, y - .28, .42, .12, look["metal"], .15, effort=2)
         K.glow(ctx, w.out(.3), K.Rect(u - .12, u + .12, y - .5, y - .44), o=.42, on=15.6, off=24.5)
 
     # the windows of the flat wall and of the bows
@@ -327,13 +336,13 @@ def entrance(mesh, b, ctx, v, w, u, p, ys):
         K.sweep(m, line, K.cornice_profile(.255, .26, 2), st, 3.62, ends=False)
         for s in (-1, 1):
             K.console(m, face.out(.13), u + s * (ew - .13), 3.63, st, h=.34, d=.2, width=.16, effort=2)
-    # on the stone beside it: a lantern each side, the entry panel, a blank plate, the fire connection
+    # on the stone beside it: a lantern each side, the entry panel, a key safe, the fire connection
     x = (H + .4 + p / 2) / 2
     for s in (-1, 1):
         lamp(m, ctx, face, u + s * x, 2.3, metal, square=v.ord["hood"] == "metal")
         face.box(m, "blk_granite", u + s * x - (p / 2 - H - .4) / 2 + .0, u + s * x + (p / 2 - H - .4) / 2, -.2, .42, 0, .035, "ftlr")
     K.intercom(m, face, u + x, 1.38, mat="kit_alum" if metal != "kit_bronze" else "kit_brass")
-    K.number_plate(m, face, u - x, 1.62, "", h=.12)
+    K.cabinet(m, face, u - x - .085, u - x + .085, 1.52, 1.72, d=.07, mat="kit_iron", effort=2)      # the key safe
     K.sprinkler_connection(m, face, u - x, .78)
     K.ashlar(m, face, a, u - H - .36, .42, 4.18, course=.47, block=3.0, effort=1)
     K.ashlar(m, face, u + H + .36, c, .42, 4.18, course=.47, block=3.0, effort=1)
@@ -504,8 +513,9 @@ def shop(mesh, b, ctx, v):
     up.box(m, "kit_rubber", uc - .5, uc + .5, .02, .034, -.85, -.25, "tflr")
     # the fascia: a blank board in a slim frame under a moulded cap
     K.sign_panel(m, w.out(.1), K.Rect(end + .06, L - end - .06, ysign + .1, yc - .12), fascia, rim=metal, d=.04)
-    swept(m, far, w, K.stack(K.step(.02), K.step(0, .03), K.ogee(.07, .06), K.step(.02), K.step(-.1)), [(.0, 0), (.1, .08), (.1, .1), (0, .1)], st, yc - .155, out=.1)
-    K.sweep(m, w, K.stack(K.step(.012), K.step(0, .05), K.cyma(.08, .05), K.step(0, .03), K.step(-.062)), st, yc - .04, out=.24, ends=False)
+    run = K.Wall(w.a, w.at(L + .09)) if b.ref == "relation/9686033" else w         # on over the slot to the neighbour
+    swept(m, far, run, K.stack(K.step(.02), K.step(0, .03), K.ogee(.07, .06), K.step(.02), K.step(-.1)), [(.0, 0), (.1, .08), (.1, .1), (0, .1)], st, yc - .155, out=.1)
+    K.sweep(m, run, K.stack(K.step(.012), K.step(0, .05), K.cyma(.08, .05), K.step(0, .03), K.step(-.062)), st, yc - .04, out=.24, ends=False)
     K.joints(m, w.out(.24), [L * k / 5 for k in range(1, 5)], y0=yc - .06, y1=yc + .14, mat="kit_mortar", o=.016)
     K.flashing(m, w, yc + .14, h=.12, effort=1)
     for u in (.3, L - .3):
@@ -540,11 +550,11 @@ def shop(mesh, b, ctx, v):
     else:
         for i in range(3):
             u = L * (i + .5) / 3
-            K.gooseneck(m, w, u, yc + .42, reach=.6, drop=.12, mat=metal, shade=.17)
+            sign_lamp(m, w, u, yc + .42, .6, .12, metal, .17)
             K.glow(ctx, w, K.Rect(u - .13, u + .13, yc + .16, yc + .23), o=.62, on=15.6, off=23.5)
     if b.ref == "relation/9686033":                          # the slot to its neighbour, 8 cm of sky, closed with the same bands
-        for mat, a, c, o in (("wall_brick", -.2, rl["top"] - .02, .0), (st, -.2, ysign, .13), (st, ysign, yc - .06, .115), (st, yc - .06, yc + .14, .24), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
-            w.box(mesh, mat, L - .02, L + .1, a, c, -.3, o, "ft" if mat == rl["trim"] else "f")
+        for mat, a, c, o in (("wall_brick", -.2, rl["top"] - .02, .0), (st, -.2, ysign, .13), (st, ysign, yc + .08, .115), (st, yc - .06, yc + .14, .24), (rl["trim"], rl["soffit"], rl["top"], rl["lip"])):
+            w.box(mesh, mat, L - .02, L + .1, a, c, -.3, o, "ft" if mat == rl["trim"] else "fb" if o == .24 else "f")
         w.box(m, st, L - .02, L + .1, rl["top"] - .01, rl["top"] + .056, -.3, rl["lip"] + .027, "f")
     for f in faces:
         if f.w.n[0] * n[0] + f.w.n[1] * n[1] < -.9 and f.y0 < 1 and f.w.L > 3:
