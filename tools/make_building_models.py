@@ -4968,6 +4968,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
     if getattr(v, "otype", None):
         return build_ordinary(mesh, v, ctx, exclude, rng)  # one of the street types (ordinary_configure)
     exclude = set(exclude) | getattr(v, "open_beside", set())      # an open roof on posts is no neighbour to share a wall with
+    if v.key in CLOSEUP.generic_walls.OWN:
+        return CLOSEUP.generic_walls.OWN[v.key](mesh, v, ctx, exclude, rng)  # a house drawn from the ground up
     v.edges = party_edges(v, ctx, exclude)
     rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for r, fl in zip(v.rings, v.edges)]
@@ -4996,9 +4998,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
         fronts.extend(street_edges(v, info, ctx, v.tags))
         shop = blk_on and fronts and fronts[0]["st"] and fronts[0]["st"][0][:2] == (0, B_SHOP)      # blk_shopfront has the door
         if fronts and v.door and not shop:
-            first = door_edge(fronts)
-            fronts.remove(first)
-            fronts.insert(0, first)
+            first = CLOSEUP.generic_walls.door_wall(v, info, door_edge(fronts))
+            fronts[:] = [first] + [e for e in fronts if e is not first]
             kind = ("service" if note.get("service") else "row" if v.stoop
                     else "big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
             for e in fronts[:1 if kind == "service" else note.get("canopies", 1)]:
@@ -16620,6 +16621,8 @@ def ordinary_configure(b, v, area):
     ORD_SEEN[b.ref] = kind
     v.front_street = ORD_FRONT_STREET.get(b.ref)
     v.mech = False
+    if kind == "row" and v.use == "office":
+        v.use = "cosy"       # a house in a terrace, though the map only says "building": lit as its neighbours are
     {"row": ord_conf_row, "apt": ord_conf_apt, "shop": ord_conf_shop, "auto": ord_conf_auto}[kind](b, v, r, c)
 
 
