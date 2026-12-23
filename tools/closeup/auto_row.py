@@ -100,12 +100,12 @@ CREAM = look(pier=TERRA, fascia=TERRA, dress="panel", trim="ar_trim_cream", sill
 WHITE = look(pier=TERRA_WHITE, fascia=TERRA_WHITE, dress="panel", trim="ar_trim_white", sill="ar_trim_white", frieze="lozenge",
              sash="ar_sash_black", orn="lozenge", bulk="panel", bulkmat="ar_bulkhead_green")
 CAST = look(pier=STONE_L, fascia=STONE_L, dress="reeded", trim="ar_trim_stone", sill="ar_trim_stone", frieze="panels", sash="ar_sash_bronze",
-            orn="roundel", bulk="panel", bulkmat="ar_bulkhead_cream", trans="prism")
+            orn="roundel", bulk="panel", bulkmat="ar_bulkhead_cream", trans="prism", shead="flat")
 BRICK = look(dress="brick", fascia="brick", frieze="soldier", trim="ar_trim_stone", sill="ar_trim_stone", orn="lozenge", trans="2")
 STEEL = look(dress="brick", fascia="ar_sash_black", frieze="steel", fh=.60, cornice=(.12, .08), trim="ar_trim_grey", sill="ar_trim_grey",
-             trans="8", orn="block")
+             trans="8", orn="block", shead="steel")
 GREY = look(pier=TERRA_GREY, fascia=TERRA_GREY, dress="panel", trim="ar_trim_grey", sill="ar_trim_grey", frieze="ornament", orn="rosette",
-            sash="ar_sash_black", bulk="tile", bulkmat="ar_tile_buff")
+            sash="ar_sash_black", bulk="tile", bulkmat="ar_tile_buff", shead="flat")
 FRAME = look(pier=CONC_CREAM, fascia=CONC_CREAM, dress="plain", trim="ar_trim_concrete", sill="ar_trim_concrete", frieze="panels", orn="block",
              sash="ar_sash_green", foot="ar_trim_concrete", head="none", shead="none", bulk="vent", bulkmat="ar_bulkhead_green")
 METAL = look(pier="brick", fascia="ar_metal_white", dress="plain", frieze="metal", trim="ar_metal_grey", sill="ar_trim_concrete", fh=.95,
@@ -129,6 +129,7 @@ class _Build:
         vb, vt = G.band_v(self.band)
         self.brick = K.Storey(K.Wall((0, 0), (3, 0)), 0, 3, (0.0, 1.0, vb, vt), self.mat).brick()
         self.wall = self.brick
+        self.street = True
         if self.lk["wall"] == "limestone":
             self.wall = STONE_LL
         kind, _, hexa = self.brick.rpartition("_")
@@ -335,9 +336,7 @@ def _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap=(0.0, 0.0)):
     if hh < .16:
         return
     if kind == "soldier":
-        w.box(m, A.wall, a, b, yF + .11, yF + .33, pd, pd + .018, "ftb")
-        n = int((ub - ua) / .225)
-        K.joints(m, wp, [ua + (ub - ua) * j / n for j in range(1, n)], (), ua, ub, yF + .11, yF + .33, mat="kit_mortar", width=.009, o=.021)
+        _soldiers(m, wp, A.wall, a, b, yF + .11)
     for j, (p0, p1) in enumerate(piers):
         if kind in ("ornament", "lozenge") and lk["orn"]:
             K.ornament(m, wp, (p0 + p1) / 2, mid, min(.34, hh * .9), "rosette" if kind == "ornament" else "lozenge", lk["trim"], effort=1)
@@ -710,21 +709,35 @@ def _portal(A, w, u0, u1, yF, i, plan="2"):
             _window(A, w, a, b, 1.0, min(yF - .35, 3.1), i * 2 + (a > c), sash="show", head="flat" if A.of("pier") != A.wall else None)
 
 
+def _soldiers(m, w, brick, u0, u1, y, h=.225, o=.008):
+    """A course of bricks on end, flush with the wall: every second one a shade darker, which draws
+    their edges for half the triangles that joints cost."""
+    unit, joint = K._units(brick)
+    dark = G.plain_material(unit + "_dark", tuple(round(c * .87) for c in G.PLAIN[unit]))
+    n = max(1, round((u1 - u0) / (2 * K.COURSE)))
+    s = (u1 - u0) / n
+    w.rect(m, unit, u0, u1, y, y + h, o)
+    w.rect(m, joint, u0, u1, y + h - .01, y + h, o + .003)
+    for j in range(n if y < 8 else 0):
+        w.rect(m, dark, u0 + s * j, u0 + s * (j + .47), y, y + h - .01, o + .002)
+
+
 def _lintel(A, w, r, kind, effort=None, far=False, brick=None):
     """What carries the wall over an opening: "soldier", "steel" (a painted angle), "none", or a head() kind."""
     m, lk = A.m, A.lk
-    if kind == "soldier":                                 # bricks on end, a finger's breadth proud
-        q, e = r.opening, K.effort_at(r.y1) if effort is None else effort
-        a, b, y = q.u0 - .11, q.u1 + .11, q.y1
-        w.box(m, brick or A.wall, a, b, y, y + .225, 0, .018, "flrtb" if e else "fb")
-        if e == 2:
-            n = max(1, round((b - a) / .15))
-            K.joints(m, w, [a + (b - a) * j / n for j in range(1, n)], (), a, b, y, y + .225, mat="kit_mortar", width=.009, o=.021)
+    if kind == "soldier":
+        q = r.opening
+        if A.street:
+            _soldiers(m, w, brick or A.wall, q.u0 - .11, q.u1 + .11, q.y1 + .004)
+        else:                                             # up an alley: a steel channel
+            w.box(m, "ar_sash_black", q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .12, 0, .012, "fb")
         if r.storey:                                      # the painted one is gone from afar too
             r.storey.hide(A.dm, r, "over", over=.225)
-    elif kind == "steel":                                 # a channel as high as the painted lintel it covers
+    elif kind == "steel":                                 # a deep channel
         q = r.opening
         w.box(A.dm, "ar_sash_black", q.u0 - .12, q.u1 + .12, q.y1, q.y1 + .235, 0, .022, "flrb")
+        if r.storey:
+            r.storey.hide(A.dm, r, "over", over=.22)
     elif kind == "flat" and effort == 0:                  # out of reach: a plain block
         q = r.opening
         w.box(m, lk["sill"], q.u0 - .1, q.u1 + .1, q.y1, q.y1 + .22, 0, .05, "flrb" if r.y1 < 9 else "fb")
@@ -807,9 +820,9 @@ def _service_door(A, w, U0, U1, Y1, i, office=False, mat=None):
         r = K.Rect(c - .54, c + .54, -.2, 2.24)
         bk = _hole(A, w, mat, U0, U1, -.2, Y1, r, .12, lk["service"])
         K.door(m, bk, c, .02, .91, DOOR_H, 1, "vision" if i % 3 == 2 else "flush", lk["service"], lk["service"], handle="lever", metal="kit_steel", kick=True, closed_by=i % 2 == 0,
-               hinged=True, o=.03, effort=2, far=A.dm)
+               hinged=True, o=.03, effort=2 if A.street else 1, far=A.dm)
         _lintel(A, w, K.Rect(c - .54, c + .54, 0, 2.24), lk["shead"], 1)
-        K.wall_pack(m, w, c, 2.75, effort=2)
+        K.wall_pack(m, w, c, 2.75, effort=2 if A.street else 1)
         K.glow(A.ctx, w, K.Rect(c - .1, c + .1, 2.66, 2.78), o=.14, mat="lit_soft")
     K.threshold(m, bk, c - .5, c + .5, .015, d=.12, h=.02)
     w.box(m, "ar_trim_concrete", c - .75, c + .75, -.05, .015, 0, .3, "flrt")
@@ -995,8 +1008,8 @@ def side_ground(A, w, ua, ub, toks, bars=3, effort=2):
             elif t == "V":                                 # extract louvres in an old opening
                 r = K.Rect(c - ww / 2, c + ww / 2, yb + .5, yt)
                 w.rect(A.dm, "ar_sash_grey", r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02, .008)
-                K.louvre(m, w.out(.01), K.Rect(r.u0, c - .04, r.y0, r.y1), mat="ar_sash_grey", pitch=.12, effort=1)
-                K.louvre(m, w.out(.01), K.Rect(c + .04, r.u1, r.y0, r.y1), mat="ar_sash_grey", pitch=.12, effort=1)
+                K.louvre(m, w.out(.01), K.Rect(r.u0, c - .04, r.y0, r.y1), mat="ar_sash_grey", pitch=.16, effort=1)
+                K.louvre(m, w.out(.01), K.Rect(c + .04, r.u1, r.y0, r.y1), mat="ar_sash_grey", pitch=.16, effort=1)
                 K.sill(m, w, r, lk["sill"], effort=1)
             elif t == "Z":                                 # small windows high up: a store or a lavatory
                 for x0, x1 in ((c - ww * .42, c - .25), (c + .25, c + ww * .42)):
@@ -1209,6 +1222,7 @@ def _region(A, info, regs, i, w, kind, ua, ub, toks):
     lk = A.lk
     n = len(toks)
     whole = ua < .01 and ub > w.L - .01
+    A.street = kind in ("show", "side", "deck")           # people walk along it
     if kind == "show" and w.L < 2.6:
         _facet(A, info, regs, i, w)
     elif kind == "show":
@@ -1392,7 +1406,7 @@ def deck_front(A, w, ua, ub, toks):
             r = K.Rect(a + .25, b - .25, 1.2, yF - .25)
             w.rect(dm, "ar_sash_grey", r.u0 + .03, r.u1 - .03, r.y0 + .03, r.y1 - .03, .008)
             for j in range(3):
-                K.louvre(m, w.out(.01), K.Rect(r.u0 + r.w * j / 3 + .02, r.u0 + r.w * (j + 1) / 3 - .02, r.y0, r.y1), mat="ar_sash_grey", pitch=.11, effort=1)
+                K.louvre(m, w.out(.01), K.Rect(r.u0 + r.w * j / 3 + .02, r.u0 + r.w * (j + 1) / 3 - .02, r.y0, r.y1), mat="ar_sash_grey", pitch=.16, effort=1)
             K.sill(m, w, r, lk["sill"], effort=2)
             w.box(dm, lk["foot"], a, b, -.2, .4, 0, .05, "ft")
         elif t == "X":
