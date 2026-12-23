@@ -20,6 +20,8 @@
 //   5. a walker not moving for more than 90 s while not waiting, standing or sitting
 //   6. no walkers at a hotspot (plaza, busy crossing, platform) within the area at 13:00
 //   7. a walker or cyclist moving into the body of a moving vehicle (overlap while heading into it)
+//   8. the share of the usual number (setShare, the low and medium presets) changed while running: somebody
+//      vanishing or appearing in view, the number not following, nobody waiting at the stops
 // Exit code 1 if any check fails. Prints a summary.
 
 import fs from 'node:fs';
@@ -326,6 +328,54 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
   check(!overlapFail, 'no two walkers overlap for more than 3 s', `${overlapFail}, longest ${worstOverlap.toFixed(1)} s`);
   check(!stuckLong, 'nobody stands still for 90 s unless waiting, standing or sitting', `${stuckLong}`);
   check(!hotEmpty.length, 'every hotspot in the area has people at 13:00', hotEmpty.join(', '));
+}
+
+// ---- 8. fewer people, and more again, while running ------------------------------------------------
+// The camera stands at the focus and looks round once in 90 s. Whoever is in view may neither vanish nor appear
+// (but for those who step into a train or a bus, or out of one).
+if ('share'.includes(SITE_FILTER.toLowerCase())) {
+  const site = SITES[0], sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED }), N = sim.N, notes = [], counts = [], bikes = [];
+  let yaw = 0, k = 0, vanished = 0, appeared = 0, waitLow = 0, waitN = 0, stray = 0, over = 0;
+  const seen = (x, z) => { const dx = x - site.x, dz = z - site.z, d = Math.hypot(dx, dz); return d < 150 && (d < 1.2 || -dx * Math.sin(yaw) - dz * Math.cos(yaw) > d * 0.6 - 1.2); };
+  sim.visible = seen;
+  const atStop = (i) => sim.state[i] === ST.idle && sim.spotOf[i] >= 0 && [SPOT.platform, SPOT.bus].includes(places.spots.kind[sim.spotOf[i]]);
+  const stops = () => { let n = 0; for (let i = 0; i < N; i++) if (atStop(i)) n++; return n; };
+  const nearStop = (x, z) => places.hotspots.some((h) => (h.kind === 'platform' || h.kind === 'bus') && Math.hypot(h.x - x, h.z - z) < h.r + 25);
+  sim.setShare(0.5); sim.reset(T0, 13, site.x, site.z); const half = sim.alive, halfStops = stops(), halfBikes = sim.cyclists;
+  sim.setShare(1); sim.reset(T0, 13, site.x, site.z); const full = sim.alive, fullStops = stops(), fullBikes = sim.cyclists;
+  const was = new Int32Array(N), px = new Float32Array(N), pz = new Float32Array(N), bWas = new Int32Array(sim.NB), bpx = new Float32Array(sim.NB), bpz = new Float32Array(sim.NB);
+  const walking = () => { let n = 0; for (let i = 0; i < N; i++) if (sim.state[i] && sim.act[i] !== sim.ACT.spot && sim.act[i] !== sim.ACT.groupStand) n++; return n; };
+  const watch = (seconds, low = false) => {
+    for (const end = k + seconds * HZ; k < end; k++) {
+      yaw = k * DT / 90 * 2 * Math.PI;
+      for (let i = 0; i < N; i++) { was[i] = sim.state[i] && sim.act[i] !== sim.ACT.vanish ? sim.look[i] + 1 : 0; if (sim.state[i] && !was[i]) was[i] = -1; px[i] = sim.x[i]; pz[i] = sim.z[i]; }
+      for (let i = 0; i < sim.NB; i++) { bWas[i] = sim.bAlive[i] ? sim.bLook[i] + 1 : 0; bpx[i] = sim.bx[i]; bpz[i] = sim.bz[i]; }
+      sim.step(DT, T0 + (k + 1) * DT, 13 + (k + 1) * DT / 3600, site.x, site.z, null);
+      for (let i = 0; i < N; i++) {
+        const now = sim.state[i] ? sim.look[i] + 1 : 0;
+        if (now && i >= sim.used) stray++;
+        if (was[i] === now || (was[i] < 0 && now)) continue;
+        if (was[i] > 0 && seen(px[i], pz[i])) { vanished++; if (notes.length < 6) notes.push(`walker vanished at ${px[i].toFixed(0)}, ${pz[i].toFixed(0)}, second ${(k * DT).toFixed(1)}`); }
+        if (now && seen(sim.x[i], sim.z[i]) && !nearStop(sim.x[i], sim.z[i])) { appeared++; if (notes.length < 6) notes.push(`walker appeared at ${sim.x[i].toFixed(0)}, ${sim.z[i].toFixed(0)}, second ${(k * DT).toFixed(1)}`); }
+      }
+      for (let i = 0; i < sim.NB; i++) {
+        const now = sim.bAlive[i] ? sim.bLook[i] + 1 : 0;
+        if (now && i >= sim.usedB) stray++;
+        if (bWas[i] !== now && ((bWas[i] && seen(bpx[i], bpz[i])) || (now && seen(sim.bx[i], sim.bz[i])))) { if (now) appeared++; else vanished++; if (notes.length < 6) notes.push(`cyclist ${now ? 'appeared' : 'vanished'} in view, second ${(k * DT).toFixed(1)}`); }
+      }
+      if (low && k % HZ === 0) { waitLow += stops(); waitN++; over = Math.max(over, walking() - sim.target); }
+    }
+    counts.push(walking()); bikes.push(sim.cyclists);
+  };
+  watch(10); sim.setShare(0.5); watch(90); watch(60, true); sim.setShare(1); watch(120);
+  console.log(`\nshare of the usual number, ${site.name}, seed ${SEED}: starts with ${full} people (${fullStops} at stops, ${fullBikes} cyclists) at 1, ${half} (${halfStops}, ${halfBikes}) at 0.5; walking ${counts.join(', ')} and cycling ${bikes.join(', ')} after 10 s at 1, 90 s and 150 s at 0.5, 120 s at 1; ${(waitLow / waitN).toFixed(0)} at the stops at 0.5`);
+  for (const n of notes) console.log(`    ${n}`);
+  check(half < full * 0.7 && half > full * 0.4 && halfBikes < fullBikes * 0.62, 'half the share starts with about half the people', `${half} of ${full}, ${halfBikes} of ${fullBikes} cyclists`);
+  // (a train that empties puts some over the target for a moment)
+  check(counts[1] < counts[0] * 0.75 && over <= 25 && bikes[1] <= sim.NB / 2 && counts[3] > counts[0] * 0.85 && bikes[3] > bikes[1] * 1.5, 'the number follows the share while running', `${counts.join(', ')}, at most ${over} over the target; cyclists ${bikes.join(', ')}`);
+  check(!vanished && !appeared, 'nobody vanishes or appears in view', `${vanished}, ${appeared}`);
+  check(waitLow / waitN >= Math.min(6, fullStops / 3) && halfStops >= fullStops * 0.6, 'people wait at the stops at half the share', `${(waitLow / waitN).toFixed(1)}, ${halfStops} of ${fullStops} at the start`);
+  check(!stray, 'everybody is in the slots the loops walk over', `${stray}`);
 }
 
 console.log('\nsummary');

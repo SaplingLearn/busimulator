@@ -7,6 +7,9 @@
 //                                        WARM_SECONDS simulated so queues at reds have formed
 //   sim.step(dt, T, hours, fx, fz)       advance; T = clock seconds after the step
 //   sim.writeObstacles(obstacles)        add every walker and cyclist (ctx.obstacles)
+//   sim.setShare(k)                      k (0..1) of the usual number, for a slower computer. The stops keep their
+//                                        people. While it runs the number falls out of sight and grows from
+//                                        outside the area; reset() starts with it
 //   sim.visible = (x, y, z) => bool      set by the renderer: can the camera see this point?
 //                                        (people appear and vanish only where it cannot)
 //
@@ -39,6 +42,7 @@ const K = { player: 0, person: 1, bike: 2, car: 3, bus: 4, train: 5, other: 6 };
 export const PEOPLE = {
   capacity: 250,
   bikeCapacity: 30,
+  thinBeyond: 25,          // m: fewer wanted (setShare): out of view and at least this far from the focus they go
   radius: 220,             // m: walkers are simulated within this of the focus
   bikeRadius: 240,
   WARM_SECONDS: 36,
@@ -117,6 +121,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const waitMask = new Uint32Array(crossings.length * 2);
   const hwCache = new Float32Array(edges.length).fill(NaN);
   let alive = 0;
+  let used = 0, usedB = 0; // walkers' and cyclists' slots in use lie below these: the loops of a step stop there
 
   // ---- cyclist state ----------------------------------------------------------------------
   const bAlive = new Uint8Array(NB), bw = new Int32Array(NB).fill(-1), bs = new Float32Array(NB), bv = new Float32Array(NB), bPref = new Float32Array(NB);
@@ -192,6 +197,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (let k = 0; k < hot.length; k++) {
       const h = hot[k], d = hyp(h.x - fx, h.z - fz);
       hotW[k] = d < R - 10 && h.nodes.length ? (h.day * (1 - night) + h.night * night) * (h.kind === 'lawn' ? lawnFactor(hours) / 0.5 : 1) : 0;
+      if (h.kind === 'platform' || h.kind === 'bus') hotW[k] /= share; // of fewer people more go to the stops
       hotSum += hotW[k];
     }
     nLocalB = 0; wLocalB = 0;
@@ -297,7 +303,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     look[i] = (rng() * 65535) | 0;
     vx[i] = vz[i] = speed[i] = 0; y[i] = 0; newY[i] = 1;
     pose[i] = POSE.walk; idlePose[i] = POSE.stand;
-    alive++;
+    alive++; if (i >= used) used = i + 1;
   }
   // the ground under a walker, eased; a new one asks which level it is on (a bridge, or the path below)
   const newY = new Uint8Array(N);
@@ -312,7 +318,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     spotOf[i] = -1;
     state[i] = ST.dead; alive--;
     // followers of a leader that leaves: go with it when unseen, else walk on alone
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; j < used; j++) {
       if (state[j] && leader[j] === i) {
         if (!isVisible(x[j], z[j]) || warming) kill(j);
         else { leader[j] = -1; gsize[j] = 1; state[j] = ST.walk; walkOn(j); }
@@ -475,7 +481,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const size = gsize[i];
     const a0 = rng() * TAU;
     const members = [i];
-    for (let j = 0; j < N; j++) if (state[j] && leader[j] === i) members.push(j);
+    for (let j = 0; j < used; j++) if (state[j] && leader[j] === i) members.push(j);
     const rad = size === 2 ? 0.42 : 0.55;
     members.forEach((m, k) => {
       const a = a0 + (k / members.length) * TAU;
@@ -507,15 +513,35 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     formStandingGroup(i, pt.x, pt.z, 20 + rng() * 200);
     // already standing
-    for (let j = 0; j < N; j++) if (state[j] && (j === i || leader[j] === i)) { x[j] = tx[j]; z[j] = tz[j]; hd[j] = tYaw[j]; y[j] = ty[j]; state[j] = ST.idle; }
+    for (let j = 0; j < used; j++) if (state[j] && (j === i || leader[j] === i)) { x[j] = tx[j]; z[j] = tz[j]; hd[j] = tYaw[j]; y[j] = ty[j]; state[j] = ST.idle; }
   }
 
   // ---- population targets -------------------------------------------------------------------
   function targets() {
-    const walking = Math.round(P.capacity * 0.68 * busy * areaFactor);
+    const walking = Math.round(P.capacity * 0.68 * busy * areaFactor * share);
     return walking;
   }
-  function countWalking() { let n = 0; for (let i = 0; i < N; i++) if (state[i] && act[i] !== ACT.spot && act[i] !== ACT.groupStand) n++; return n; }
+  const bikeTarget = () => Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor) * share);
+  // the share of the usual number (setShare)
+  let share = 1, thinAt = 0;
+  function setShare(k) {
+    if (k === share) return;
+    share = k;
+    lastListH = -1; // the lists again with the next step
+  }
+  const unseen = (px, pz) => hyp(px - fx, pz - fz) > P.thinBeyond && !isVisible(px, pz);
+  /** Below the full share: while there are too many, a walker (with companions) and a cyclist a step go, where
+   *  nobody sees it. Whoever is in sight, waits for a ride or is on the way to one stays. */
+  function thinOut(walking) {
+    const people = walking > targets() + 4, riders = nBikes > bikeTarget();
+    for (let n = 0; people && n < 8; n++) { // (a few looks a step: visible() is not free)
+      const i = thinAt++ % used, k = spotOf[i] >= 0 ? spots.kind[spotOf[i]] : -1;
+      if ((state[i] !== ST.walk && state[i] !== ST.waitX) || leader[i] >= 0 || k === SPOT.platform || k === SPOT.bus) continue;
+      if (unseen(x[i], z[i])) { kill(i); break; }
+    }
+    for (let i = 0; riders && i < usedB; i++) if (bAlive[i] && unseen(bx[i], bz[i])) { bAlive[i] = 0; nBikes--; break; }
+  }
+  function countWalking() { let n = 0; for (let i = 0; i < used; i++) if (state[i] && act[i] !== ACT.spot && act[i] !== ACT.groupStand) n++; return n; }
 
   // ---- crossings ----------------------------------------------------------------------------
   // vehicles near the focus, from last frame's obstacles
@@ -637,7 +663,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function buildGrid() {
     gHead.fill(-1);
     gx0 = fx - (R + 20); gz0 = fz - (R + 20);
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < used; i++) {
       if (!state[i]) continue;
       const cx = Math.floor((x[i] - gx0) / CELL), cz = Math.floor((z[i] - gz0) / CELL);
       if (cx < 0 || cz < 0 || cx >= GH || cz >= GH) { gNext[i] = -1; continue; }
@@ -649,7 +675,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const MIN_GAP = 2 * BODY - 0.12;
   const SIDES = [1, -1];
   function relaxOverlaps() {
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < used; i++) {
       if (!state[i]) continue;
       const cx = Math.floor((x[i] - gx0) / CELL), cz = Math.floor((z[i] - gz0) / CELL);
       const gi = leader[i] >= 0 ? leader[i] : i;
@@ -1080,7 +1106,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if (timer[i] <= 0) {
       if (act[i] === ACT.groupStand) {
         // the group walks on together
-        for (let j = 0; j < N; j++) if (state[j] && leader[j] === i) { state[j] = ST.follow; act[j] = ACT.none; }
+        for (let j = 0; j < used; j++) if (state[j] && leader[j] === i) { state[j] = ST.follow; act[j] = ACT.none; }
         act[i] = ACT.none;
         if (!walkOn(i)) kill(i);
         return;
@@ -1174,7 +1200,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (hyp(h.x - fx, h.z - fz) > R) continue;
       // boarding: waiting people walk to the nearest door and are gone
       if (u > 1.5 && u < 16) {
-        for (let i = 0; i < N; i++) {
+        for (let i = 0; i < used; i++) {
           if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0) continue;
           const s = spotOf[i];
           if (spots.kind[s] !== SPOT.platform || spots.hot[s] !== pl.hot) continue;
@@ -1218,7 +1244,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         // the front door: the bus's front right corner (right = (cos h, -sin h))
         const doorX = OB.x[k] - s * (OB.hl[k] - 1.2) + c * (OB.hw[k] + 0.25), doorZ = OB.z[k] - c * (OB.hl[k] - 1.2) - s * (OB.hw[k] + 0.25);
         // a stop may serve more than one line: most of the queue boards, a few wait for another
-        for (let i = 0; i < N; i++) {
+        for (let i = 0; i < used; i++) {
           if (state[i] !== ST.idle || act[i] !== ACT.spot || spotOf[i] < 0 || spots.hot[spotOf[i]] !== hi) continue;
           if (h.lines.length > 1 && ((i * 13 + hi) % 10) < 4) continue;
           spotOcc[spotOf[i]] = -1; spotOf[i] = -1; toBus++;
@@ -1291,7 +1317,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       }
       // never on top of (or right beside) a vehicle sharing the lane
       if (OB) { net.sampleLane(bw0, s, bq); if (nearVehicle(bq.x, bq.z, 2.5)) continue; }
-      bAlive[i] = 1; bw[i] = b; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
+      bAlive[i] = 1; if (i >= usedB) usedB = i + 1;
+      bw[i] = b; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
       net.sampleLane(bw0, s, bq);
@@ -1316,7 +1343,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     return false;
   }
   function stepBikes(dt) {
-    for (let i = 0; i < NB; i++) {
+    for (let i = 0; i < usedB; i++) {
       if (!bAlive[i]) continue;
       const b = bikes[bw[i]];
       let vT = bPref[i];
@@ -1377,7 +1404,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           }
         }
       }
-      for (let j = 0; j < NB; j++) {
+      for (let j = 0; j < usedB; j++) {
         if (j === i || !bAlive[j]) continue;
         const dx = bx[j] - bx[i], dz = bz[j] - bz[i];
         const ahead = dx * fwdX + dz * fwdZ, side = Math.abs(-dx * fwdZ + dz * fwdX);
@@ -1419,9 +1446,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       bvx[i] = dt > 0 ? (bx[i] - ox) / dt : 0; bvz[i] = dt > 0 ? (bz[i] - oz) / dt : 0;
       if (hyp(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
     }
-    let n = 0; for (let i = 0; i < NB; i++) n += bAlive[i];
-    const target = Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor));
-    if (n < target && !warming) spawnBike(false);
+    let n = 0; for (let i = 0; i < usedB; i++) n += bAlive[i];
+    if (n < bikeTarget() && !warming) spawnBike(false);
     return n;
   }
 
@@ -1434,12 +1460,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     night = nightness(h); busy = busyness(h);
     if (hyp(fx - lfx, fz - lfz) > 15 || Math.abs(h - lastListH) > 0.25) refreshLists();
     gatherVehicles(ob);
+    while (used > 0 && !state[used - 1]) used--;
+    while (usedB > 0 && !bAlive[usedB - 1]) usedB--;
     // The warm start put this walker on a crossing where a vehicle is, or right in front of one
     // that cannot stop any more (the two warm starts are independent; the first frames showed a
     // car driving through someone on a crosswalk). Gone in the first frames, before anyone has
     // looked: the same as the cyclists in stepBikes.
     if (OB && nV && !warming && frame - resetFrame <= 6) {
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < used; i++) {
         if (!state[i]) continue;
         const L = leader[i] >= 0 ? leader[i] : i;
         if ((onEdgeCrossing[i] !== -1 || onEdgeCrossing[L] !== -1) && inVehiclePath(x[i], z[i])) kill(i);
@@ -1448,7 +1476,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     buildGrid();
     stepTransit(dt);
     nWaiting = 0;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < used; i++) {
       switch (state[i]) {
         case ST.walk: stepRoute(i, dt); break;
         case ST.waitX: stepWaitX(i, dt); nWaiting++; break;
@@ -1464,7 +1492,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (dx * dx + dz * dz > (R + 8) ** 2 && leader[i] < 0) kill(i);
     }
     relaxOverlaps();
-    for (let i = 0; i < N; i++) if (state[i]) keepOnPlatform(i);
+    for (let i = 0; i < used; i++) if (state[i]) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
     // keep the streets populated: new walkers where nobody can see them appear
     const want = targets();
@@ -1478,13 +1506,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (i >= 0) walking += gsize[i];
     }
     nBikes = stepBikes(dt);
+    if (share < 1) thinOut(walking);
     lastMs = performance.now() - t0;
   }
 
   /** Warm start: a settled street around (focusX, focusZ) at seconds T. */
   function reset(tNow, h, focusX, focusZ, s = seed) {
     rng = mulberry((s * 2654435761) ^ Math.floor(tNow * 10) ^ (Math.round(focusX) * 73856093) ^ (Math.round(focusZ) * 19349663));
-    state.fill(0); alive = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
+    state.fill(0); alive = used = usedB = 0; spotOcc.fill(-1); busCool.fill(0); waitMask.fill(0); bAlive.fill(0); leader.fill(-1);
     fx = focusX; fz = focusZ; hours = h; T = tNow - P.WARM_SECONDS;
     night = nightness(h); busy = busyness(h);
     refreshLists();
@@ -1495,13 +1524,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (hyp(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
-        : k === SPOT.grass ? lawnFactor(h) : hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6);
+        : k === SPOT.grass ? lawnFactor(h) * share : (hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6)) * share;
       if (rng() < p) spawnAtSpot(s, k === SPOT.sit || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {
       if (hot[hi].kind !== 'plaza' || !hotW[hi]) continue;
-      const n = Math.round((1 + 4 * busy) * (1 - 0.7 * night));
+      const all = (1 + 4 * busy) * (1 - 0.7 * night), n = Math.max(Math.min(1, Math.round(all)), Math.round(all * share));
       for (let g = 0; g < n; g++) spawnStandingGroup(hi);
     }
     // walkers on their way, spread along their routes
@@ -1513,7 +1542,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (i >= 0) walking += gsize[i];
     }
     // cyclists
-    const bt = Math.round(P.bikeCapacity * busy * 0.95 * (0.5 + 0.5 * areaFactor));
+    const bt = bikeTarget();
     for (let k = 0; k < bt; k++) spawnBike(true);
     // let it settle: queues at red lights form, groups line up
     for (let t = 0; t < P.WARM_SECONDS; t += P.WARM_DT) step(P.WARM_DT, tNow - P.WARM_SECONDS + t + P.WARM_DT, h, focusX, focusZ, null);
@@ -1522,15 +1551,17 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   function writeObstacles(ob, kindPerson = K.person, kindBike = K.bike) {
-    for (let i = 0; i < N; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson);
-    for (let i = 0; i < NB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike);
+    for (let i = 0; i < used; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson);
+    for (let i = 0; i < usedB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike);
   }
 
   return {
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rK, spotOf,
     bAlive, bx, bz, bh, bv, bLook, bw,
-    step, reset, writeObstacles,
+    step, reset, writeObstacles, setShare, get share() { return share; },
+    /** Slots in use lie below these. */
+    get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },
     get alive() { return alive; },
     get waiting() { return nWaiting; },

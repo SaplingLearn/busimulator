@@ -11,6 +11,8 @@
 //   - a vehicle stationary for more than 120 s with no red light, train hold, bus stop or
 //     double-parked vehicle to wait for (itself or at the head of the queue it is in)
 //   - no vehicle on Commonwealth Ave by day
+//   - the share of the usual traffic (setShare, the low and medium presets) changed while running: a vehicle
+//     vanishing or appearing in view, the number not following, no bus left, a vehicle left standing
 // Prints a summary: vehicles spawned, mean speed, longest queue, update ms.
 
 import fs from 'node:fs';
@@ -21,7 +23,7 @@ import { createSignals } from '../src/signals.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
 import { toWorld } from '../src/frame.js';
-import { createTrafficSim, trainBoxes, REASON, TYPES, ARTIC, ARTIC_FRONT } from '../src/traffic-sim.js';
+import { createTrafficSim, trainBoxes, REASON, TYPES, BUS, ARTIC, ARTIC_FRONT } from '../src/traffic-sim.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -254,5 +256,53 @@ function walkersTest(name, lng, lat, hours, t0, crossIds, period = 45) {
 // the busy signalized crossing at St Mary's St (and its neighbours), and an unsignalized crosswalk
 walkersTest('Walkers, St Mary\'s St', -71.1056, 42.35, 13, 2000, net.crossings.filter((c) => c.busy && c.walk).map((c) => c.id));
 walkersTest('Walkers, unsignalized', -71.1049, 42.3497, 13, 2600, net.crossings.filter((c) => c.walk && c.signal < 0 && !c.rail && !c.minor && net.lanes.some((l) => l.stop?.crossings.includes(c.id))).filter((c) => Math.hypot(c.a[0] - toWorld(-71.1049, 42.3497)[0], c.a[1] - toWorld(-71.1049, 42.3497)[1]) < 150).slice(0, 3).map((c) => c.id), 30);
+
+// ---- fewer vehicles, and more again, while running ----------------------------------------------
+// The camera stands at the focus and looks round once in 90 s. Whoever is in view may neither vanish nor appear.
+// Left out, at any share the same: whoever drives out of the simulated range (420 m) or into a tunnel at the end of its lane.
+function shareTest(name, lng, lat, hours, t0) {
+  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return;
+  const [fx, fz] = toWorld(lng, lat), sim = createTrafficSim({ net, signals, seed: SEED });
+  let yaw = 0;
+  const seen = (x, z, r) => { const dx = x - fx, dz = z - fz, d = Math.hypot(dx, dz); return d < 420 && (d < r || -dx * Math.sin(yaw) - dz * Math.cos(yaw) > d * 0.6 - r); };
+  const env = { people: null, trains: boxes, visible: seen }, dt = 1 / HZ;
+  const prev = new Map(), notes = [], counts = [];
+  let k = 0, vanished = 0, appeared = 0, stuck = 0, overlaps = 0, noBus = 0;
+  trainBoxes(trainsAt(t0), layout, boxes);
+  sim.setShare(0.5); sim.reset(t0, fx, fz, hours, env); const half = sim.count;
+  sim.setShare(1); sim.reset(t0, fx, fz, hours, env); const full = sim.count;
+  const watch = (seconds) => {
+    for (const end = k + seconds * HZ; k < end; k++) {
+      const t = t0 + k * dt; yaw = k * dt / 90 * 2 * Math.PI;
+      prev.clear(); for (let q = 0; q < sim.count; q++) { const i = sim.act[q]; prev.set(sim.serial[i], [sim.x[i], sim.z[i], sim.len[i] / 2, net.lanes[sim.lane[i]]?.isSink]); }
+      trainBoxes(trainsAt(t), layout, boxes);
+      const gone = sim.removedStuck; sim.step(dt, t, fx, fz, hours, env);
+      let buses = 0;
+      for (let q = 0; q < sim.count; q++) {
+        const i = sim.act[q]; if (sim.type[i] >= BUS) buses++;
+        if (sim.still[i] > STILL_LIMIT && sim.still[i] < STILL_LIMIT + dt * 1.5 && !sim.waitingLegally(i)) stuck++;
+        // (a new one may appear in view beyond spawnHidden, 260 m: too far away to notice)
+        if (!prev.delete(sim.serial[i]) && seen(sim.x[i], sim.z[i], 0) && Math.hypot(sim.x[i] - fx, sim.z[i] - fz) < 255) { appeared++; if (notes.length < 6) notes.push(`appeared at ${sim.x[i].toFixed(0)},${sim.z[i].toFixed(0)}, second ${(k * dt).toFixed(1)}`); }
+        if (k % 6 === 0) for (let r = q + 1; r < sim.count; r++) {
+          const j = sim.act[r], R = (sim.len[i] + sim.len[j]) / 2 + 1;
+          if ((sim.x[i] - sim.x[j]) ** 2 + (sim.z[i] - sim.z[j]) ** 2 > R * R || sim.layerOf[sim.lane[i]] !== sim.layerOf[sim.lane[j]] || sim.separated(sim.lane[i], sim.lane[j]) || below(sim, i) !== below(sim, j)) continue;
+          if (overlap(sim, i, j)) overlaps++;
+        }
+      }
+      if (sim.removedStuck === gone) for (const [x, z, r, tunnel] of prev.values()) if (!tunnel && Math.hypot(x - fx, z - fz) < 415 && seen(x, z, r)) { vanished++; if (notes.length < 6) notes.push(`vanished at ${x.toFixed(0)},${z.toFixed(0)}, second ${(k * dt).toFixed(1)}`); }
+      if (!buses) noBus++;
+    }
+    counts.push(sim.count);
+  };
+  watch(10); sim.setShare(0.5); watch(10); const soon = counts.pop(); watch(50); sim.setShare(0.7); watch(60); sim.setShare(1); watch(90);
+  console.log(`\n${name}, share of the traffic: starts with ${full} vehicles at 1, ${half} at 0.5; running ${counts[0]}, after 10 s at 0.5 ${soon}, after 60 s ${counts[1]}, after 60 s at 0.7 ${counts[2]}, after 90 s at 1 ${counts[3]}`);
+  for (const n of notes) console.log('    ' + n);
+  check(half < full * 0.62 && half > full * 0.4, `${name}: half the share starts with about half the vehicles`, `${half} of ${full}`);
+  check(soon < counts[0] * 0.62 && counts[1] < counts[0] * 0.62 && counts[2] > counts[1] * 1.15 && counts[3] > counts[0] * 0.85, `${name}: the number follows the share while running, down within 10 s`, `${soon}; ${counts.join(', ')}`);
+  check(!vanished && !appeared, `${name}: nobody vanishes or appears in view`, `${vanished}, ${appeared}`);
+  check(!noBus, `${name}: buses run at any share`, `${noBus}`);
+  check(!stuck && !overlaps, `${name}: nobody left standing, no overlaps`, `${stuck}, ${overlaps}`);
+}
+if (!process.argv.includes('walkers')) { shareTest('Share, St Mary\'s St', -71.1040, 42.34955, 13, 4000); shareTest('Share, Kenmore', -71.0953, 42.3488, 18, 7000); }
 console.log(failures ? `\n${failures} check(s) failed` : '\nall traffic checks passed');
 process.exit(failures ? 1 : 0);
