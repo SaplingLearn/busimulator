@@ -140,6 +140,8 @@ def last(mesh, b, ctx, vols, top):
         s = ((getattr(v, "ord", None) or {}).get("rl") or {}).get("house")
         if s:
             _trim_laps(s)
+            for w, q in s.ways:
+                _part_course(s, w, q)
 
 
 def _house(mesh, b, ctx, v, rl):
@@ -162,6 +164,7 @@ def _house(mesh, b, ctx, v, rl):
     s.back = s.brick if family == "brick" else _brick(s, -1)      # a stone front has brick behind it (rows_stone_side)
     s.windows = [(st.w, st, r) for f in s.faces for st in f.storeys for r in st.windows + st.hidden]
     s.taken = {}                                                  # wall -> places already used on it
+    s.ways = []                                                   # the doors at the back and in the yard: (Wall, Rect of the frame)
     s.pipe = _pipe_colour(s)
     s.thrift = v.key in THRIFT
     _edges(s)
@@ -854,6 +857,35 @@ def _trim_laps(s):
                                 p.pos[i + 2] += w.eu[1] * d * sg
 
 
+def _part_course(s, w, q):
+    """The stone course over the basement that another module carries along a side wall (rows_entrances: round the
+    corner from the front) ran on across the doors there: it is parted at the frame q, and its ends are closed."""
+    for tier, x in (("detail", s.far), ("close", s.m)):
+        ends = {}
+        for mat, p in list(x.prims.items()):
+            if mat in G.TEXTURED:
+                continue
+            v, b0 = (tuple(s.ctx.start[tier].get(mat, (0, 0))) + (0,))[:2]
+            for n in p.polys[b0:]:
+                at, v = range(3 * v, 3 * (v + n), 3), v + n
+                r = [((p.pos[i] - w.a[0]) * w.eu[0] + (-p.pos[i + 2] - w.a[1]) * w.eu[1], p.pos[i + 1],
+                      (p.pos[i] - w.a[0]) * w.n[0] + (-p.pos[i + 2] - w.a[1]) * w.n[1]) for i in at]
+                left = [u < q.u0 - .02 for u, _, _ in r]
+                if n != 4 or sum(left) != 2 or not all(k or u > q.u1 + .02 for k, (u, _, _) in zip(left, r)) or not all(q.y0 + .1 < y < q.y1 and -.01 < o < .2 for _, y, o in r):
+                    continue
+                w.face(x, mat, [(q.u1 if k else u, y, o) for k, (u, y, o) in zip(left, r)])
+                for i, k, (u, y, o) in zip(at, left, r):
+                    if not k:
+                        p.pos[i] -= w.eu[0] * (u - q.u0)
+                        p.pos[i + 2] += w.eu[1] * (u - q.u0)
+                ends.setdefault(mat, set()).update((round(y, 4), round(o, 4)) for _, y, o in r)
+        for mat, c in ends.items() if tier == "close" else ():
+            c = sorted(c, key=lambda e: (e[0], -e[1]))
+            c = [(c[0][0], 0.0)] + [e for i, e in enumerate(c) if e[0] > c[0][0] + .001 or not i]
+            w.face(x, mat, [(q.u0, y, o) for y, o in reversed(c)])
+            w.face(x, mat, [(q.u1, y, o) for y, o in c])
+
+
 def _joints(s):
     """Two fronts stand 8 cm apart, each a little inside its party line: the masonry of this one goes on across
     the gap, stone foot and all, and a straight joint of mortar up its middle parts the two houses. Beside a
@@ -1061,7 +1093,7 @@ def _front_pipe(s):
         return
     if any(q.u0 < .3 + lap for q in _openings(s, e.w, 0, s.eave)):
         return
-    u, r = .1 + lap, K.rng(s.b, "front pipe")
+    u, r = .1 + lap if lap else .065, K.rng(s.b, "front pipe")     # hard by the line: the shutters start at .11
     foot = s.ys[1] + .22 if s.shop else 0.0
     over = [(y0, y1, d) for y0, y1, d in s.rl["courses"] if y0 > foot + .1 and y1 < s.frieze - .5]
     head = r.random() < .4
@@ -1138,7 +1170,7 @@ def _rears(s):
             made += out
             if not out and turn < whole < len(units):
                 whole += 1                                            # no room for a door here: the next wall has it
-        if i == n - 1 and free > .9:
+        if i == n - 1 and free > .9 and e.w.n[0] * mn[0] + e.w.n[1] * mn[1] < -.5:       # (a yard wall beside the front has the front's course)
             bands.append((e, lines))
         turn += 1
     if 0 < made < _houses(s):
@@ -1246,10 +1278,10 @@ def _rear(s, e, u0, u1, plan, r, ahead, k):
             if drop is not None:
                 K.junction_box(m, w, drop, y - .02, .13, .05, "kit_grey", effort=1)
             elif r.random() < (.4 if plan == "plain" else .9):
-                g = _spot(s, w, .16, 1.3, y, at(.55), 3.0)
-                if g is not None:
-                    K.conduit(m, w, [(g, y), (g, 1.45)], "rows_roofline_cable", r=.01, off=.02, effort=1)
-                    K.junction_box(m, w, g, 1.36, .2, .08, "kit_grey", effort=2)
+                g = _spot(s, w, .16, 1.5, y, at(.55), 3.0)
+                if g is not None:                                      # over the stone course, not in it
+                    K.conduit(m, w, [(g, y), (g, 1.69)], "rows_roofline_cable", r=.01, off=.02, effort=1)
+                    K.junction_box(m, w, g, 1.6, .2, .08, "kit_grey", effort=2)
     if r.random() < .22:                                               # the plates of tie rods at the floors
         for j in range(3 if wired else 2, len(ys) - 1):
             for t in (.3, .72):
@@ -1282,7 +1314,7 @@ def _meters(s, w, near, plan, r):
         return None
     n = 1 if what < .6 else 2 if what < .8 or len(ys) < 5 else r.choice((3, 4))
     others = [q for q in _used(s, w) if q[2] < y + .6 and q[3] > y - .45][:-1]
-    shut = [(q.u0 - .03, q.u1 + .03) for q in _openings(s, w, y - .45, y + .6)] + [(p - .03, q + .03) for p, q, _, _ in others]
+    shut = [(q.u0 - EAR - .03, q.u1 + EAR + .03) for q in _openings(s, w, y - .45, y + .6 + SILL)] + [(p - .03, q + .03) for p, q, _, _ in others]
     for n, a in [(k, x - .15 - .3 * d) for k in range(n, 0, -1) for d in (0, k - 1)]:      # as many as fit, to either side of it
         if n == 1 or a > .08 and a + .3 * n < w.L - .08 and not any(p < a + .3 * n and q > a for p, q in shut):
             break
@@ -1349,6 +1381,7 @@ def _back_door(s, w, x, plan, r, k, y=.16, h=2.03, under=False):
     q = K.door(m, w, x, y, wide, h, style=style, mat=paint, frame_mat=frame,
                hand=r.choice("lr"), handle="lever" if style == "flush" or storm else "knob", metal=r.choice(("kit_steel", "kit_brass")), kick=style == "flush" or storm,
                closed_by=style == "flush", effort=2 if r.random() < .4 else 1)
+    s.ways.append((w, q))
     w.rect(s.far, frame, q.u0 + .015, q.u1 - .015, y, q.y1 - .015, .01)       # the far copy lies behind the leaf's
     w.rect(s.far, paint, x - wide / 2, x + wide / 2, y, y + h, .0175)          # glass (.02) and its sunk panels (.022)
     w.box(m, "rows_roofline_step", x - .62, x + .62, -.12, y - .001, 0, .3)
@@ -1509,10 +1542,10 @@ def _open_sides(s):
                 g = _spot(s, w, .66, -.1, 1.02, e.L * r.uniform(.4, .9), 5.0)
                 if g is not None:
                     K.gas_meter(m, w, g, 0.0, effort=1)
-                g = _spot(s, w, .36, 1.0, 3.2, e.L * r.uniform(.4, .9), 5.0)
-                if g is not None:
-                    _electric_meter(m, w, g, 1.55, 1.2)
-                    K.junction_box(m, w, g, 2.97, .12, .09, "kit_grey", effort=1)
+                g = _spot(s, w, .36, 1.4, 3.4, e.L * r.uniform(.4, .9), 5.0)
+                if g is not None:                                      # its foot on the stone course that comes round the corner
+                    _electric_meter(m, w, g, 1.78, 1.15)
+                    K.junction_box(m, w, g, 3.15, .12, .09, "kit_grey", effort=1)
             for j in range(1, len(ys) - 1):
                 for i in range(max(1, round(e.L / 8))):
                     if r.random() < .5:
