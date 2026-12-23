@@ -4,11 +4,19 @@
 //               g metres to a building. Slab joints, gutters, the fading of lanes inside a junction and the shade beside walls
 //               come from it, so they lie where the kerbs and walls lie. A straight kerb is exact at any pixel size: the
 //               distance is a straight slope across it, which is what the sampler draws between pixels.
+//   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
+//               clock.night at which the lamps that light this spot come on.
 import * as THREE from 'three';
-import { lookUniforms } from './look.js';
+import { LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
 
-const CELL = 1.5;
+const CELL = 1.5, LAMP_CELL = 2;
+/** Colour of the light, strength on the ground right under the lamp, how far it reaches (m). */
+export const LAMP_LIGHT = {
+  street: { color: 0xfff0dc, top: 2.3, far: 28 },
+  path: { color: 0xffd3a0, top: 1.9, far: 15 },
+  platform: { color: 0xf2f2ea, top: 1.3, far: 11 },
+};
 export const FIELD_KERB = 9, FIELD_WALL = 7;   // m: how far the two reach
 
 function texture(name, data, width, height, format, type) {
@@ -66,4 +74,29 @@ export function bakeFields({ bounds, surface, footprints }) {
   texture('lookField', px, w, h, THREE.RGFormat, THREE.HalfFloatType);
   lookUniforms.lookBox.value.set(minX, minZ, 1 / (w * CELL), 1 / (h * CELL));
   return performance.now() - t0;
+}
+
+const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
+/** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT, thr the clock.night at which it comes on. */
+export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
+  const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), sum = new Float32Array(w * h * 5), c = new THREE.Color();
+  for (const L of heads) {
+    const { color, top, far } = LAMP_LIGHT[L.light], y = Math.max(2.2, L.y), y2 = y * y, f2 = far * far;
+    c.setHex(color);
+    const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(w - 1, Math.ceil((L.x + far - minX) / S));
+    const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(h - 1, Math.ceil((L.z + far - minZ) / S));
+    for (let r = z0; r <= z1; r++) for (let q = x0; q <= x1; q++) {
+      const dx = (q + 0.5) * S + minX - L.x, dz = (r + 0.5) * S + minZ - L.z, d2 = dx * dx + dz * dz;
+      if (d2 > f2) continue;
+      const k = y2 / (y2 + d2), e = top * k * Math.sqrt(k) * (1 - d2 / f2), i = (r * w + q) * 5;
+      sum[i] += c.r * e; sum[i + 1] += c.g * e; sum[i + 2] += c.b * e; sum[i + 3] += e; sum[i + 4] += e * L.thr;
+    }
+  }
+  const px = new Uint8Array(w * h * 4);
+  for (let i = 0, a = 0, b = 0; i < w * h; i++, a += 4, b += 5) {
+    const e = sum[b + 3], soft = e > 0 ? LAMP_MOST * (1 - Math.exp(-e / LAMP_MOST)) / e : 0;
+    for (let k = 0; k < 3; k++) px[a + k] = Math.min(255, Math.round(255 * Math.sqrt(sum[b + k] * soft / LAMP_MAX)));
+    px[a + 3] = e > 0 ? Math.round(255 * sum[b + 4] / e) : 128;
+  }
+  texture('lookLamps', px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
 }

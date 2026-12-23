@@ -5,7 +5,7 @@ import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
 import { lookUniforms, setLookQuality, toneBlit } from './look.js';
 import { growLook } from './look-grain.js';
-import { bakeFields } from './look-fields.js';
+import { bakeFields, bakeLamps } from './look-fields.js';
 import { bindGlassSky } from './building-glass.js';
 import { fetchGround, buildGround } from './ground.js';
 import { createSurface } from './surface.js';
@@ -199,6 +199,7 @@ const systems = { dayNight, culling, signals: ctx.signals, streetKerbs, markings
   const grown = growLook(renderer); // the surfaces of the street, made here: no files
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
   bakeFields({ bounds: base.data.bounds, surface, footprints: cityLights.footprints });
+  bakeLamps(base.data.bounds, cityLights.lights);
 }
 keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
 

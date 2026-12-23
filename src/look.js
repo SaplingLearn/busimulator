@@ -3,6 +3,7 @@
 //
 //   toneUniforms, TONE_GLSL, toneBlit()   the last step of a frame: src/ambient-occlusion.js, or main.js's plain upscale
 //   lookUniforms                          textures and numbers shared by the ground, the kerbs and the close parts
+//   LAMP_GLSL                             the light of the street's lamps on everything lit, at night
 //   updateLook(clock)                     once a frame, from src/daynight.js
 import * as THREE from 'three';
 
@@ -16,6 +17,7 @@ export const lookUniforms = {
   lookGrain: { value: blank(128, 128, 128, 128) },           // src/look-grain.js
   lookMarks: { value: blank(255, 255, 128, 128) },
   lookField: { value: blank(255, 255, 0, 0) },               // src/look-fields.js: r metres to the kerb line, below 0 on the road; g to a wall
+  lookLamps: { value: blank(0, 0, 0, 0) },                   // src/look-fields.js: light of the lamps on the ground; a: when they come on
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
   lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
 };
@@ -25,14 +27,42 @@ export const LOOK_GLSL = /* glsl */ `
 uniform sampler2D lookGrain;
 uniform sampler2D lookMarks;
 uniform sampler2D lookField;
+uniform vec4 lookSun;
+float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+`;
+
+// ---- lamps ---------------------------------------------------------------------------------------------
+// One map of all the lamps in place of discs of light laid over the paving: the light is multiplied by the colour
+// it falls on, so a white line stays white beside the asphalt, and cars, people, walls and trees stand in it too.
+// It is part of three.js's own Lambert shader, so EVERY MeshLambertMaterial has it, also one made later.
+export const LAMP_MAX = 2.5;     // the light that the map's white stands for
+export const LAMP_FADE = 0.05;   // of clock.night: how long a lamp takes to come on
+const LAMP_GLSL = /* glsl */ `
+uniform sampler2D lookLamps;
 uniform vec4 lookBox;
 uniform vec4 lookState;
-uniform vec4 lookSun;
 vec2 lookAt(vec2 xz) { return (xz - lookBox.xy) * lookBox.zw; }
-float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /** Where this pixel is: metres from the eye, along the world's axes. */
 vec3 lookFromEye(vec3 view) { return (vec4(-view, 0.0) * viewMatrix).xyz; }
+/** Light of the street and path lamps at p on a surface facing n (world). */
+vec3 lookLampLight(vec3 p, vec3 n) {
+  vec4 c = textureLod(lookLamps, lookAt(p.xz + n.xz * 1.5), 0.0);
+  float up = n.y > 0.0 ? 0.55 + 0.45 * n.y : 0.55 + 0.35 * n.y;     // what faces up takes the light in full
+  return c.rgb * c.rgb * (${LAMP_MAX.toFixed(1)} * up * smoothstep(c.a, c.a + ${LAMP_FADE}, lookState.x) * (1.0 - 0.9 * smoothstep(4.0, 11.0, p.y)));
+}
 `;
+{
+  const { lookLamps, lookBox, lookState } = lookUniforms;
+  Object.assign(THREE.ShaderLib.lambert.uniforms, { lookLamps, lookBox, lookState });
+  const C = THREE.ShaderChunk;
+  C.lights_lambert_pars_fragment += LAMP_GLSL;
+  C.lights_fragment_end += /* glsl */ `
+#ifdef LAMBERT
+  if (lookState.x > 0.05) reflectedLight.directDiffuse += diffuseColor.rgb * RECIPROCAL_PI
+    * lookLampLight(cameraPosition + lookFromEye(vViewPosition), normalize((vec4(normal, 0.0) * viewMatrix).xyz));
+#endif
+`;
+}
 
 const LEVEL = { low: 0, medium: 1 };
 export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[preset] ?? 2; }
