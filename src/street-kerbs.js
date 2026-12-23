@@ -27,7 +27,7 @@ export const STREET_COLORS = {
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
-  asphalt: 0x8c8d91,      // PALETTE.road: the slopes of the raised crossing
+  asphalt: 0x838489,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
 /** Metres to a cell's box: beyond these the faces are a pixel high, and the flat pieces less. */

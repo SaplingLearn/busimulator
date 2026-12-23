@@ -63,9 +63,9 @@ import { trees_landscape_plan, trees_landscape_canopyVertex, trees_landscape_can
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
   base: 0xcdc7b8, // everything that is not something else: pale warm pavement / earth
-  grass: 0xb4d99a,
-  wood: 0x9fcf94,
-  pitch: 0xa3d6a8,
+  grass: 0x98bb7d,
+  wood: 0x8bb07c,
+  pitch: 0x8cbc90,
   water: 0x9fcfe8,
   parking: 0xc6c5c8,
   plaza: 0xddd2bd,
@@ -73,9 +73,9 @@ export const PALETTE = {
   path: 0xd6d1c6, // mapped footways and paths: the same paving as the ribbon, so that they merge
   cycleway: 0xe3d9c2,
   steps: 0xd9cdb8,
-  road: 0x8c8d91,
+  road: 0x838489,
   laneEdge: 0xc4c1b8,
-  roadService: 0x9b9b9a, // driveways, alleys, parking aisles
+  roadService: 0x939392, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,

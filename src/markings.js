@@ -60,8 +60,8 @@ export const MARKING_COLORS = {
   green: 0x5c9a48,          // fresh green on the bike lanes (markings_covers.md 1c)
   seaGreen: 0x3f7d6c,       // the older bluish one
   blue: 0x2b62b8,           // accessible bays
-  ghost: 0x9a9b9f,          // what is left of old paint
-  blackout: 0x797a7f,       // old paint covered up
+  ghost: 0x929398,          // what is left of old paint
+  blackout: 0x717277,       // old paint covered up
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs

@@ -135,10 +135,12 @@ const body = /* glsl */ `
       }
     }
     if (mid_ && px < 0.1 && kind != ${K.fresh}) { // cracks: here and there, thin; the widest sealed with a narrow band of tar
-      float where_ = main_ || paint_ ? smoothstep(0.17, 0.25, slow + 0.5 * mid) : smoothstep(0.08, 0.2, slow + 0.5 * mid);
+      float where_ = smoothstep(0.15, 0.25, slow + 0.4 * mid);
       if (where_ > 0.0) {
-        float d = M.r * 0.25 + 0.012 * abs(grain), wide = slow > 0.2 ? 0.04 : 0.006;
-        c *= 1.0 - where_ * (slow > 0.2 ? 0.38 : 0.5) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.006), 0.0, 1.0) * min(1.0, wide / px + 0.05);
+        where_ *= smoothstep(0.5, 0.6, textureLod(lookMarks, P / 6.1 + 0.7, 0.0).b);  // broken off, so that they never close to a net
+        bool tarred = slow > 0.24;
+        float d = M.r * 0.25 + 0.012 * abs(grain), wide = tarred ? 0.026 : 0.005;
+        c *= 1.0 - where_ * (tarred ? 0.34 : 0.45) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.006), 0.0, 1.0) * min(1.0, wide / px + 0.05);
       }
     }
     if (kind != ${K.fresh} && kind != ${K.lot}) { // the gutter: dust, damp and leaves
@@ -154,20 +156,22 @@ const body = /* glsl */ `
     c *= 1.0 + grain + 0.12 * slow + 0.1 * mid;
     if (kind >= ${K.slab}) {
       float s = kind == ${K.flag} ? 1.2 : 1.5;
+      float corner = 0.0;
       if (kind == ${K.slab} && edge > 0.0 && edge < 7.6 && max(W.x, W.y) < s) { // slabs count from the back of the kerb, where that runs straight on
         vec2 d = vec2(dFdx(g.x), dFdy(g.x)), T = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x);
         T *= 1.5 / max(length(T), 1e-12);
         float e0 = textureLod(lookField, lookAt(P - T), 0.0).r, e1 = textureLod(lookField, lookAt(P + T), 0.0).r;
         if (abs(e0 + e1 - 2.0 * edge) < 0.05 && abs(e1 - e0) < 0.25) g.y = edge - 0.15;
+        else corner = 1.0 - smoothstep(5.0, 7.0, edge); // round a corner the walk is poured in one piece with the ramps
       }
       vec2 id = floor(g / s), o = 0.5 * s - abs(g - s * (id + 0.5));
       float h = lookHash(id * 1.7 + 11.0), h2 = fract(h * 57.3), wide = max(W.x, W.y) / s;
-      float seen = 1.0 - smoothstep(0.35, 0.9, wide);
+      float seen = (1.0 - corner) * (1.0 - smoothstep(0.35, 0.9, wide));
       c *= 1.0 + seen * (0.1 * (h - 0.5) + (h2 < 0.05 ? 0.09 : 0.0));            // each cast by itself; one in twenty anew
       c = mix(c, c * vec3(1.04, 0.98, 0.9), seen * step(0.94, h2));
       float e = min(o.x, o.y);
       c *= 1.0 + 0.04 * smoothstep(0.07, 0.05, e) * (1.0 - smoothstep(0.012, 0.04, px)); // the smooth rim beside a joint
-      vec2 jw = 1.0 - smoothstep(vec2(0.06), vec2(0.3), W / s);
+      vec2 jw = (1.0 - corner) * (1.0 - smoothstep(vec2(0.06), vec2(0.3), W / s));
       c *= 1.0 - 0.5 * max(sLine(o.x, 0.01, W.x) * jw.x, sLine(o.y, 0.01, W.y) * jw.y);
       if (full && px < 0.03) { // gum trodden flat: two sizes of loose cells, so that no row of it shows
         vec2 gc = floor(P / 1.9 + 0.35 * slow), gq = P / 1.9 + 0.35 * slow - gc; float gh_ = lookHash(gc + 0.5);
