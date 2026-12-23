@@ -5,35 +5,20 @@ import { loadBuildings } from './buildings.js';
 import { setSurfaceQuality } from './building-surface.js';
 import { lookUniforms, setLookQuality, toneBlit } from './look.js';
 import { growLook } from './look-grain.js';
-import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { bindGlassSky } from './building-glass.js';
-import { fetchGround, buildGround } from './ground.js';
-import { createSurface } from './surface.js';
-import { createStreetKerbs } from './street-kerbs.js';
+import { setMaxTextureSize } from './atlas.js';
+import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
 import { loadCollision } from './collision.js';
 import { createPlayer } from './player.js';
-import { buildTransit, transitRailIds, transitClock } from './transit.js';
+import { transitClock } from './transit.js';
+import { startFirst, startRest } from './world-start.js';
+import { setBreath } from './baked.js';
+import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
-import { loadRoadnet } from './roadnet.js';
-import { createSignals } from './signals.js';
-import { createCityLights } from './citylights.js';
-import { createTraffic } from './traffic.js';
-import { createPeople } from './people.js';
 import { createObstacles, KIND } from './obstacles.js';
-import { createMarkings } from './markings.js';
-import { createTreesLandscape } from './trees-landscape.js';
-import { createForest } from './trees/forest.js';
-import { seasonNow } from './trees/season.js';
-import { createStreetFurniture } from './street-furniture.js';
-import { createBirds } from './birds.js';
-import { createParkedBikes } from './parked-bikes.js';
-import { createRiverBridges, markDecks } from './streets/river-bridges.js';
-import { createStreets } from './streets.js';
-import { createPlanting } from './planting.js';
-import { addStreetSolids } from './street-solids.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -73,12 +58,17 @@ const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
 
+/** Stages of the start, read by tools/measure_load.cjs (performance marks 'load:<name>'). */
+const mark = (name) => performance.mark(`load:${name}`);
+mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
+setMaxTextureSize(renderer.capabilities.maxTextureSize);
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
 // ---- Quality ---------------------------------------------------------------------------------
 const store = {
@@ -155,22 +145,13 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-const [buildings, base, collision, props, roadnet] = await Promise.all([loadBuildings(), fetchGround(), loadCollision(), loadProps(), loadRoadnet({ THREE, scene, params })]);
-markDecks(base.data); // the ways that stand above the ground are drawn by src/streets/bridges.js
-const transit = buildTransit(base.data); // the Green Line B branch; its rails are omitted from the ground
-collision.setBounds(base.data.bounds);
-collision.addWalls(transit.walls, 'transit');
-// what is road, what is sidewalk, and the kerbs between them: everybody's ground height
-const surface = createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
-transit.finish({ surface, net: roadnet, collision }); // the verges to the road's kerb, the bus stops
-const ground = buildGround(base.data, base.river, { omitRails: transitRailIds, surface, net: roadnet });
-scene.add(ground.group, buildings.group, props.group, transit.group);
-const riverBridges = createRiverBridges({ scene, data: base.data, river: base.river, collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }); // raised ways, water, parkway (src/streets/)
-const transitTime = transitClock(params); // ?t=<seconds> freezes it
-
-if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
-const player = createPlayer({ scene, camera, domElement: canvas, collision });
-player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+// The start has two parts, both in src/world-start.js. The first loads what a player needs to stand and
+// walk; then the picture starts. The second adds everything else a piece at a time between frames. A
+// picture with a fixed camera or a frozen clock (?view, ?t) waits for all of it: always the finished one.
+const whole = params.has('view') || params.has('t');
+let loading = true;
+const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+const pause = whole ? () => Promise.resolve() : nextFrame;
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -181,54 +162,77 @@ const view = params.get('view');
 const frame = { calls: 0, triangles: 0, fps: 0, ms: 0 };
 const ctx = {
   THREE, renderer, scene, camera, canvas, params, frame,
-  ground, buildings, props, collision, transit, player,
-  decks: riverBridges.decks,
-  clock: createClock(params, transitTime),
+  ground: null, buildings: null, props: null, collision: null, transit: null, player: null, // filled in as they come
+  clock: createClock(params, transitClock(params)), // ?t=<seconds> freezes it
   focus: new THREE.Vector3(), frustum: new THREE.Frustum(),
-  surface, roadnet, signals: null,
+  surface: null, roadnet: null, signals: null, decks: null,
+  get preset() { return quality.name; }, // low, medium, high or ultra, now
   obstacles: createObstacles(), // moving bodies, see src/obstacles.js
 };
 const viewProj = new THREE.Matrix4();
 const pushTmp = { x: 0, z: 0, hit: -1 };
-const dayNight = createDayNight(ctx);
+const dayNight = ctx.dayNight = createDayNight(ctx);
 bindGlassSky(dayNight.sky.material.uniforms); // what the windows mirror
-riverBridges.bindSky(dayNight.sky.material.uniforms); // and the water
-const culling = await createCulling(ctx);
-ctx.signals = createSignals(ctx);
-const streetKerbs = createStreetKerbs(ctx); // kerbs, ramps, aprons
-const markings = await createMarkings(ctx);
-const cityLights = await createCityLights(ctx);
-ctx.cityLights = cityLights;
-const traffic = await createTraffic(ctx);
-const people = await createPeople(ctx);
-for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
-const forest = createForest({ renderer, camera, plan: ground.treePlan, season: seasonNow(params), quality: quality.name, culling: culling.api });
-scene.add(forest.mesh); // every tree
-forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
-const treesLandscape = createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
-const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
-riverBridges.attach(ctx);
-const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
-if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
-const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
-if (streets?.stairs) people.places.setStairs(streets.stairs);
-streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
-await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
-const parkedBikes = createParkedBikes(ctx, { items: streetFurniture.items, places: people.places }); // at every rack and dock
-const birds = createBirds(ctx, { places: people.places });
-const systems = { riverBridges, dayNight, culling, signals: ctx.signals, streetKerbs, markings, cityLights, traffic, people, forest, treesLandscape, streetFurniture, parkedBikes, birds, ...(planting ? { planting } : {}) };
-
-const lookT0 = performance.now();
-{
-  const grown = growLook(renderer); // the surfaces of the street, made here: no files
+const props = loadProps();
+props.catch(() => {}); // reported where it is awaited
+const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
+{ // the surfaces of the street, made by the graphics card: no files
+  const grown = growLook(renderer);
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
-  bakeFields({ bounds: base.data.bounds, surface, footprints: cityLights.footprints });
-  bakeLamps(base.data.bounds, cityLights.lights);
-  bakeDecks(base.data.bounds, ctx.decks);
 }
-const lookMs = performance.now() - lookT0; // what all this adds to the start
+const cooledDown = warmUp(renderer, camera, scene, target);
+mark('shaders-asked');
 
-keepAmbientAlpha(scene); // blended materials leave the target's alpha to the ambient occlusion
+await first;
+const { buildings, ground, collision } = ctx;
+mark('world-files');
+
+if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
+const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
+mark('player');
+dayNight.adopt(ground.group, buildings.group, player.object);
+const culling = await createCulling(ctx);
+mark('culling');
+/** What runs every frame. The second part of the start fills it in; until then a system is missing. */
+const systems = { dayNight, culling };
+
+/**
+ * What a late system puts into the scene waits outside it until the system is whole and its shaders are
+ * compiled (off the main thread where the browser can); then it joins, and is updated from the next frame on.
+ */
+const waiting = [];
+async function join(name, system = null) {
+  for (const o of waiting.splice(0)) {
+    keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(target); // the program depends on where it draws
+    const ready = renderer.compileAsync(o, camera, scene);
+    renderer.setRenderTarget(was);
+    await ready;
+    THREE.Scene.prototype.add.call(scene, o);
+  }
+  if (system) systems[name] = system;
+  mark(name);
+  await pause();
+}
+
+/** The second part of the start: see above. */
+async function theRest() {
+  for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
+  if (!whole) { setBreath(nextFrame); scene.add = (...objects) => { waiting.push(...objects); return scene; }; }
+  await readBaked('later');
+  mark('later-files');
+  for await (const [name, system] of startRest(ctx)) { await join(name, system); applyQuality(); }
+  await join('street-solids');
+  setBreath(null);
+  delete scene.add; // three.js's own again
+  keepAmbientAlpha(scene);
+  cooledDown();
+  loading = false;
+  mark('complete');
+  if (params.has('bench')) startBench();
+}
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
 const keyLight = scene.getObjectByName('daynight-key');
@@ -238,11 +242,11 @@ function applyQuality() {
   const q = quality.preset;
   const bands = culling.api.tunables.bands;
   setSurfaceQuality(quality.name);
-  forest.setQuality(quality.name);
   setLookQuality(quality.name);
+  systems.forest?.setQuality(quality.name);
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar;
-  if (streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
+  if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar;
   if (keyLight && keyLight.shadow.mapSize.x !== q.shadowMap) {
     keyLight.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     keyLight.shadow.map?.dispose(); // three.js makes a new one at the new size
@@ -260,7 +264,7 @@ function setQuality(name, explicit) {
   applyQuality();
 }
 applyQuality();
-const detailBatches = buildings.detail ?? [];
+const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */
 function countDetail() {
   let t = 0;
@@ -293,7 +297,7 @@ if (help) help.textContent += ' · Q quality';
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
 // optional &eye= metres above the ground there and &pitch= degrees, negative looks down).
-const groundHeight = (x, z) => people.places.groundY(x, z); // eye heights are above the ground there
+const groundHeight = (x, z) => player.groundAt?.(x, z) ?? 0; // eye heights are above the ground there
 function applyFixedView() {
   if (view === 'top') {
     scene.fog = null; // the whole campus from 1 km up would be all haze
@@ -302,17 +306,30 @@ function applyFixedView() {
     camera.position.set(cx, alt, cz + alt * 0.45);
     camera.lookAt(cx, 0, cz);
   } else if (view === 'street') {
-    const [x, z] = toWorld(Number(params.get('lng')), Number(params.get('lat')));
-    const yaw = (Number(params.get('yaw')) || 0) * Math.PI / 180;
-    camera.position.set(x, groundHeight(x, z) + (Number(params.get('eye')) || 1.7), z);
-    const pitch = (Number(params.get('pitch')) || 0) * Math.PI / 180; // degrees, negative looks down
-    camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+    placeCamera(Number(params.get('lng')), Number(params.get('lat')), Number(params.get('yaw')) || 0, Number(params.get('eye')) || 1.7, Number(params.get('pitch')) || 0);
   }
+}
+function placeCamera(lng, lat, yawDeg, eye, pitchDeg) {
+  const [x, z] = toWorld(lng, lat), yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+  camera.position.set(x, groundHeight(x, z) + eye, z);
+  camera.lookAt(x - Math.sin(yaw) * Math.cos(pitch) * 10, camera.position.y + Math.sin(pitch) * 10, z - Math.cos(yaw) * Math.cos(pitch) * 10);
+}
+
+// ?bench=1: src/bench.js flies the camera and measures, once everything is there
+let bench = null, flying = false;
+async function startBench() {
+  const { createBench } = await import('./bench.js');
+  if (quality.source === 'auto') quality.source = 'bench'; // no automatic step down meanwhile
+  document.getElementById('hint')?.remove();
+  bench = createBench({
+    renderer, frame, clock: ctx.clock, presets: QUALITY_ORDER, quality: () => quality.name, setQuality: (name) => setQuality(name, false), place: placeCamera, target: () => target,
+  }, params.get('bench'));
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
-let last = performance.now(), acc = 0, n = 0;
+let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
+  bench?.begin(performance.now());
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) {
@@ -325,31 +342,33 @@ function tick(now) {
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player);
   if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
+  flying = bench?.camera(now) ?? false;
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player);
-  ctx.signals.update(ctx.clock.seconds);
-  transit.update(ctx.clock.seconds, ctx);
-  traffic.update(dt, ctx);
-  people.update(dt, ctx);
+  systems.signals?.update(ctx.clock.seconds);
+  ctx.transit?.update(ctx.clock.seconds, ctx);
+  systems.traffic?.update(dt, ctx);
+  systems.people?.update(dt, ctx);
   dayNight.update(dt, ctx);
-  markings.update(dt, ctx);
-  cityLights.update(dt, ctx);
-  transit.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
-  riverBridges.update(dt, ctx);
+  systems.markings?.update(dt, ctx);
+  systems.cityLights?.update(dt, ctx);
+  ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
+  systems.riverBridges?.update(dt, ctx);
   culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
-  streets?.update(dt, camera); // and so does the street's
-  forest.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
-  treesLandscape.update(dt, ctx);
-  streetFurniture.update(dt, ctx);
-  parkedBikes.update(dt, ctx);
-  birds.update(dt, ctx);
+  systems.streets?.update(dt, camera); // and so does the street's
+  systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles);
+  systems.treesLandscape?.update(dt, ctx);
+  systems.streetFurniture?.update(dt, ctx);
+  systems.parkedBikes?.update(dt, ctx);
+  systems.birds?.update(dt, ctx);
 
+  bench?.beforeDraw();
   renderer.info.reset();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
@@ -359,6 +378,7 @@ function tick(now) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
   }
+  bench?.afterDraw();
 
   if (!statsEl.hidden) {
     const p = player.position;
@@ -367,11 +387,12 @@ function tick(now) {
       `${frame.calls} draw calls  ${frame.triangles.toLocaleString()} tris\n` +
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
       `detail tier ${quality.preset.detailFar} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}` +
-      (buildings.close ? `\n${buildings.close.stats()}` : '') + (streets ? `\n${streets.stats()}` : '') +
+      (buildings.close ? `\n${buildings.close.stats()}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
+  if (firstFrame) { firstFrame = false; mark('first-frame'); }
   requestAnimationFrame(tick);
 }
 // One preset down when frames stay slow (only while nobody chose a preset).
@@ -386,8 +407,12 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
-document.getElementById('loading').hidden = true;
-requestAnimationFrame(tick);
+// For debugging and automated screenshots. `loading` is true until startRest() is through.
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, get loading() { return loading; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
-// For debugging and automated screenshots.
-window.__sim = { lookMs, THREE, renderer, scene, camera, player, collision, buildings, close: buildings.close, streets, ground, surface, props, transit, frame, ctx, systems, quality, setQuality, ao, get clock() { return ctx.clock; }, get target() { return target; } };
+const rest = theRest();
+if (whole) await rest;
+document.getElementById('loading').hidden = true;
+mark('ready');
+last = performance.now();
+requestAnimationFrame(tick);

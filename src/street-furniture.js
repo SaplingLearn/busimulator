@@ -27,6 +27,7 @@
 // no lettering, logos or marks on anything: plates, blades, screens and box fronts are blank.
 
 import * as THREE from 'three';
+import { baked, breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { Pen, toneAt } from './furniture/shared.js';
 import { payParts, signpostParts } from './street-signs.js';
@@ -138,12 +139,13 @@ export async function createStreetFurniture(ctx, extra = {}) {
     ...(sig?.pedHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
     ...(sig?.bikeHeads ?? []).map((h) => ({ x: h.x, z: h.z })),
   ];
-  const items = placeStreetFurniture({
+  const items = await baked('furniture-places', () => placeStreetFurniture({
     ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
     avoid: streetFurnitureAvoidList(extra.places), places: extra.places,
-  });
+  }));
   // what stands on a bridge or a bank stands at its height (src/streets/decks.js)
   if (ctx.decks) for (const it of items) it.y = ctx.decks.standY(it.x, it.z, 0);
+  await breathe();
   const T = buildTemplates();
 
   // The close tier (src/streets.js) draws a part of its own for most of these. Where a cell of it is wholly in
@@ -197,6 +199,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
     return c;
   };
   for (const it of items) {
+    await breathe();
     const [near, far] = pick(it);
     const c = cellOf(it.x, it.z);
     if (near) { c.near.push([near, it]); c.nearN += near.pos.length; }
@@ -232,6 +235,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
   }
   const parts = [];
   for (const c of cells.values()) {
+    await breathe();
     if (c.nearN) parts.push({ geometry: geometryOf(c.near, c.nearN), kind: 'street-furniture', far: SF.nearFar });
     if (c.farN) parts.push({ geometry: geometryOf(c.far, c.farN), kind: 'street-furniture-far', near: SF.nearFar, far: SF.far });
   }
@@ -254,6 +258,7 @@ if (aSwap >= 0.0) { // its close-up is drawn: this shape folds up to nothing
 totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
 totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
+  await breathe();
   const batch = new ChunkedBatch(parts, material, 'street-furniture');
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;

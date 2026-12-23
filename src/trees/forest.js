@@ -1,6 +1,6 @@
 // Every tree of the campus in one mesh, one draw call (plus one in the shadow pass).
 //
-//   const forest = createForest({ renderer, camera, plan, season, quality })
+//   const forest = await createForest({ renderer, camera, plan, season, quality })
 //   forest.update(ctx)      a few comparisons a frame; the draw list is made anew only when the
 //                           camera has moved MOVE metres or turned TURN degrees
 //   forest.setSeason(name)  grows the crowns again in that season's leaves (about a second)
@@ -14,6 +14,7 @@
 // which they take over, 21 directions for each variant (red: light and dark, under 0.5 bark, over 0.5
 // leaf; green, blue: normal in the picture's axes; alpha: how much of the pixel is covered).
 import * as THREE from 'three';
+import { atOnce, inSteps } from '../baked.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
 import { formOf, standing } from './stand.js';
@@ -77,7 +78,7 @@ class DrawList {
 /**
  * @param plan  { n, trees: [{ x, y?, z, kind, dbh, h, w }] } metres (src/trees/place.js)
  */
-export function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null }) {
+export async function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null }) {
   const U = treeUniforms(), D = DETAIL[quality] ?? DETAIL.high;
   const material = treeMaterial(U), depth = treeDepthMaterial(U);
   const trees = plan.trees, NT = trees.length;
@@ -96,7 +97,8 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
   U.uTree.value = new THREE.DataTexture(data, 1024, tRows, THREE.RGBAFormat, THREE.FloatType);
   const X = new Float32Array(NT), Y = new Float32Array(NT), Z = new Float32Array(NT), S = new Float32Array(NT), VI = new Uint16Array(NT);
 
-  function setSeason(name) {
+  /** Grow the forms and paint their pictures; a frame may pass at every yield (src/baked.js). */
+  function* seasonSteps(name) {
     const t0 = performance.now();
     season = name;
     const wanted = new Map(); // key -> { kind, size, seed, list }
@@ -114,6 +116,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
       v.look = dressed(v.K, season);
       v.g = growTree(v.K, v.size, v.rngSeed, v.look);
       v.v0 = nv; v.i0 = ni; nv += v.g.count; ni += v.g.index.length;
+      yield;
     }
     const pos = new Float32Array(nv * 3), off = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), k = new Float32Array(nv * 4), col = new Uint8Array(nv * 4), index = new Uint32Array(ni);
     for (const v of variants) {
@@ -128,6 +131,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
       v.rank = Float32Array.from(g.ranks, (r) => r[0]); v.upTo = Uint32Array.from(g.ranks, (r) => r[1]);
       v.at = { fine: v.i0, coarse: v.i0 + g.fine, cards: v.i0 + g.coarse, picture: v.i0 + g.coarse + g.cards * 6 };
       v.g = null;
+      yield;
     }
     geometry?.dispose();
     geometry = new THREE.BufferGeometry();
@@ -161,12 +165,12 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     });
     matrices.needsUpdate = colors.needsUpdate = U.uTree.value.needsUpdate = true;
     grownMs = performance.now() - t0;
-    bake();
+    yield* bakeSteps();
     if (mesh) { mesh.geometry = geometry; last.set(1e9, 0, 0); }
   }
 
   // ---- the pictures ----------------------------------------------------------------------------
-  function bake() {
+  function* bakeSteps() {
     const t0 = performance.now(), px = software ? Math.min(96, D.picture) : D.picture, SS = software ? 2 : 4, total = variants.length * VIEW_COUNT;
     const across = Math.min(32, Math.floor(renderer.capabilities.maxTextureSize / px)), down = Math.ceil(total / across);
     U.uAtlas.value.set(across, down);
@@ -224,12 +228,18 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
     mesh1.frustumCulled = quad.frustumCulled = false;
     const sc = new THREE.Scene(), sq = new THREE.Scene(); sc.add(mesh1); sq.add(quad);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const old = { target: renderer.getRenderTarget(), auto: renderer.autoClear, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), sm: renderer.shadowMap.enabled };
-    renderer.autoClear = false; renderer.shadowMap.enabled = false; renderer.setClearColor(0, 0);
+    let old = null;
+    const enter = () => {
+      old = { target: renderer.getRenderTarget(), auto: renderer.autoClear, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), sm: renderer.shadowMap.enabled };
+      renderer.autoClear = false; renderer.shadowMap.enabled = false; renderer.setClearColor(0, 0);
+    };
+    const leave = () => { renderer.setRenderTarget(old.target); renderer.autoClear = old.auto; renderer.shadowMap.enabled = old.sm; renderer.setClearColor(old.color, old.alpha); };
     const views = VIEWS.flatMap(([el, n]) => Array.from({ length: n }, (_, k) => [el * Math.PI / 180, (k / n) * Math.PI * 2]));
     target.scissorTest = big.scissorTest = false;
-    renderer.setRenderTarget(target); renderer.clear();
-    variants.forEach((v, vi) => {
+    target.texture.generateMipmaps = false; // once, with the last picture: three.js would make them after every one
+    enter(); renderer.setRenderTarget(target); renderer.clear(); leave();
+    for (const [vi, v] of variants.entries()) {
+      enter();
       const S_ = v.S / 0.98; // the quad's picture coordinates stop at 0.49 of a cell
       mat.uniforms.uCenter.value = v.cy;
       // cards at the share drawn at the take-over, with the coarse bark
@@ -246,13 +256,14 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
         const at = vi * VIEW_COUNT + k;
         down4.uniforms.uFrom.value.set(k % cols, Math.floor(k / cols));
         target.viewport.set((at % across) * px, Math.floor(at / across) * px, px, px);
+        target.texture.generateMipmaps = at === total - 1;
         renderer.setRenderTarget(target); renderer.render(sq, flat);
       });
-    });
+      leave();
+      yield;
+    }
     geometry.setDrawRange(0, Infinity);
     target.viewport.set(0, 0, target.width, target.height);
-    renderer.setRenderTarget(target); renderer.setRenderTarget(old.target);
-    renderer.autoClear = old.auto; renderer.shadowMap.enabled = old.sm; renderer.setClearColor(old.color, old.alpha);
     big.dispose(); mat.dispose(); down4.dispose(); quad.geometry.dispose();
     U.uPictures.value = target.texture;
     bakeMs = performance.now() - t0;
@@ -261,7 +272,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
   // ---- mesh and lists --------------------------------------------------------------------------
   let mesh = null;
   const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
-  setSeason(season);
+  await inSteps(seasonSteps(season));
   mesh = new ForestMesh(geometry, material);
   mesh._matricesTexture = matrices; mesh._colorsTexture = colors;
   mesh.main = new DrawList(NT * 2 + 8); mesh.shade = new DrawList(NT + 4);
@@ -326,7 +337,7 @@ export function createForest({ renderer, camera, plan, season = 'summer', qualit
   }
 
   return {
-    mesh, uniforms: U, plan, setSeason,
+    mesh, uniforms: U, plan, setSeason: (name) => atOnce(seasonSteps(name)),
     get season() { return season; },
     get variants() { return variants; },
     setQuality(name) { const d = DETAIL[name]; share = SHARE[name] ?? share; if (d && d.lod !== lod0) { lod0 = d.lod; squeeze = 1; last.set(1e9, 0, 0); } },

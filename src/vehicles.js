@@ -8,7 +8,7 @@
 //
 //   BODIES                    every body: { name, type (traffic-sim TYPES), share, len, wid, hei, rims, axles, ... }
 //   pickBody(type, id)        a stable body for a type and an id;  vehicleBits(body, id): its extras
-//   createVehicles(uniforms)  { group, begin(), put(...), end(), ... }: the meshes and their per-frame lists
+//   createVehicles(shapes)  { group, begin(), put(...), end(), ... }: the meshes and their per-frame lists
 //     vehicles-batch   BatchedMesh, one multi-draw call: close and middle bodies, close wheels
 //     vehicles-glass   BatchedMesh: the clear glass of the close ones
 //     vehicles-far     InstancedMesh, one draw call for ALL kinds: the vertex shader reads the body's
@@ -389,14 +389,18 @@ function vehicleMaterial(kind, uniforms, data) {
 }
 
 // ---- the meshes ---------------------------------------------------------------------------------
-export function createVehicles({ closeCap = 16, farMost = 196, batchCap = 420, farCap = 900 } = {}) {
-  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 } }, group = new THREE.Group();
-  group.name = 'vehicles';
+/**
+ * All the bodies' vertices, as plain data (src/baked.js 'vehicles'): cutting and rounding them takes seconds.
+ * @returns {{ bodies: { lamps, wheels, rims }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[] }}
+ */
+export function vehicleShapes({ farMost = 196 } = {}) {
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
   // where the lamps are, for their haloes: mean height of the lit faces of the middle model
   const lampAt = (faces, m, z0) => { let x = 0, y = 0, z = 0, n = 0; for (const f of faces) if (f.m === m) for (const v of f.v) { x += Math.abs(v[0]); y += v[1]; z += v[2]; n++; } return n ? [x / n, y / n, z / n] : [0.6, 0.8, z0]; };
-  BODIES.forEach((b, k) => { const f = built[k][1].faces; b.lamps = [lampAt(f, M.lampHead, -b.len / 2), lampAt(f, M.tail, b.len / 2)]; }); // [head, tail]: [x, y, z]
-  BODIES.forEach((b, k) => { b.wheels = built[k][0].wheels; if (!b.rims) b.rims = built[k][0].S.rim; });
+  const bodies = BODIES.map((b, k) => { const f = built[k][1].faces; return {
+    lamps: [lampAt(f, M.lampHead, -b.len / 2), lampAt(f, M.tail, b.len / 2)], // [head, tail]: [x, y, z]
+    wheels: built[k][0].wheels.map(({ x, r, u, w }) => ({ x, r, u, w })), rims: [...(b.rims ?? built[k][0].S.rim)],
+  }; });
 
   // ---- far: every body's points in one texture, one row each
   const farFaces = built.map((l) => [...l[2].faces, ...flatWheels(l[2].wheels, 2)]);
@@ -417,6 +421,28 @@ export function createVehicles({ closeCap = 16, farMost = 196, batchCap = 420, f
     };
     for (const f of faces) for (let k = 1; k + 1 < f.v.length; k++) { put(f.v[0], f.m); put(f.v[k], f.m); put(f.v[k + 1], f.m); }
   });
+  // close and middle bodies and the close wheels; the close glass
+  const NB = BODIES.length, geos = [], plain = (g) => ({ index: g.index.array, attributes: Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, { array: a.array, itemSize: a.itemSize, normalized: a.normalized }])) });
+  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(plain(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces))));
+  for (let p = 0; p < RIMS; p++) geos.push(plain(pack(buildWheel(p))));
+  const glass = built.map((l) => plain(pack(l[0].glass.length ? l[0].glass : [{ v: flat([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], M.glass)[0].v, m: M.glass }])));
+  return { bodies, shapes, FV, farTris, geos, glass };
+}
+/** pack()'s geometry again, from plain data. */
+function unpack({ index, attributes }) {
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 10); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.5, 0, -7), new THREE.Vector3(1.5, 3.5, 7));
+  return g;
+}
+
+export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap = 420, farCap = 900 } = {}) {
+  const uniforms = { uNight: { value: 0 }, uBlink: { value: 0 } }, group = new THREE.Group();
+  group.name = 'vehicles';
+  BODIES.forEach((b, k) => Object.assign(b, made.bodies[k]));
+  // ---- far: every body's points in one texture, one row each
+  const { shapes, FV, farTris } = made;
   const shapeTex = new THREE.DataTexture(shapes, FV * 2, BODIES.length, THREE.RGBAFormat, THREE.FloatType); shapeTex.needsUpdate = true;
   const fg = new THREE.InstancedBufferGeometry();
   fg.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(FV * 3), 3));
@@ -441,9 +467,7 @@ export function createVehicles({ closeCap = 16, farMost = 196, batchCap = 420, f
   group.add(far);
 
   // ---- close and middle bodies and the close wheels: one batch; the close glass: another
-  const NB = BODIES.length, geos = [], wheelTris = [];
-  for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces)));
-  for (let p = 0; p < RIMS; p++) geos.push(pack(buildWheel(p)));
+  const NB = BODIES.length, geos = made.geos.map(unpack);
   const makeBatch = (gs, cap, kind) => {
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
     const mesh = new THREE.BatchedMesh(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex));
@@ -467,7 +491,7 @@ export function createVehicles({ closeCap = 16, farMost = 196, batchCap = 420, f
     };
   };
   const batch = makeBatch(geos, batchCap, 'batch');
-  const glass = makeBatch(built.map((l, b) => pack(l[0].glass.length ? l[0].glass : [{ v: flat([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], M.glass)[0].v, m: M.glass }])), closeCap, 'glass');
+  const glass = makeBatch(made.glass.map(unpack), closeCap, 'glass');
   glass.mesh.renderOrder = 1;
   batch.mesh.castShadow = false; batch.mesh.receiveShadow = true; glass.mesh.castShadow = glass.mesh.receiveShadow = false;
   group.add(batch.mesh, glass.mesh);

@@ -19,8 +19,9 @@
 // the clear glass of the close ones, and 1 instanced mesh for everything far away (plus 1 for all
 // shadows) + 1 for headlight pools and the dark under each vehicle + 3 signal hardware.
 import * as THREE from 'three';
-import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON } from './traffic-sim.js';
-import { createVehicles, createPoolMesh, BODIES, BODY, LIGHT, VAR, pickBody, vehicleBits, chance } from './vehicles.js';
+import { baked, breathe } from './baked.js';
+import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
+import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, pickBody, vehicleBits, chance } from './vehicles.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { KIND } from './obstacles.js';
 import { enableShadows } from './daynight.js';
@@ -64,15 +65,18 @@ export async function createTraffic(ctx) {
   // debugging / screenshots: ?busspacing=<m> puts the buses closer together
   const bs = Number(ctx.params?.get?.('busspacing'));
   const tunables = bs > 0 ? { ...TRAFFIC, busSpacing: { main: bs, shuttle: bs } } : TRAFFIC;
-  const sim = createTrafficSim({ net, signals, seed, tunables });
+  const sim = createTrafficSim({ net, signals, seed, tunables, prepared: await baked('traffic-lanes', () => prepareLanes(net)) });
 
+  await breathe();
   // ---- meshes -------------------------------------------------------------------------------------
   const group = new THREE.Group();
   group.name = 'traffic';
-  const fleet = createVehicles(), V = fleet.v;
+  const fleet = createVehicles(await baked('vehicles', vehicleShapes)), V = fleet.v;
   group.add(fleet.group);
+  await breathe();
   const pools = createPoolMesh(640);
   group.add(pools.mesh);
+  await breathe();
   const hardware = createSignalHardware(ctx);
   enableShadows(hardware.group, { cast: true, receive: true });
   group.add(hardware.group);
@@ -93,6 +97,7 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
+  await breathe();
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
   function buildParked() {

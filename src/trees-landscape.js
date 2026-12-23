@@ -17,6 +17,7 @@
 // through src/street-solids.js; nothing else here is solid.
 
 import * as THREE from 'three';
+import { baked } from './baked.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { hash01 } from './trees/hash.js';
 
@@ -279,7 +280,7 @@ function makeTemplates() {
  * @param ctx  needs ctx.ground (with treePlan from ground.js), ctx.collision, ctx.scene,
  *             ctx.camera, ctx.frustum; reads ctx.culling's building-detail band for the preset
  */
-export function createTreesLandscape(ctx) {
+export async function createTreesLandscape(ctx) {
   const t0 = performance.now();
   const L = TREES_LANDSCAPE;
   const data = ctx.ground.data;
@@ -422,6 +423,9 @@ export function createTreesLandscape(ctx) {
   }
   function inwardOk(ring, nx, nz, x, z) { return inRing(ring, x + nx * 0.8, z + nz * 0.8); }
 
+  // (where they run is the slow part of all this: found at build time, src/baked.js)
+  const mall = await baked('mall-edges', () => {
+  const kerbs = [], fences = [];
   for (const p of ix.grass) {
     const ring = p.rings[0], b = p.box;
     const cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2;
@@ -448,16 +452,21 @@ export function createTreesLandscape(ctx) {
     // where the lawn runs up to the carriageway the street's own kerb is its edge (src/street-kerbs.js)
     const edgeHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !(ctx.surface?.kerbDist(x, z) < 0.7);
     const fenceHere = (x, z, nx, nz) => kerbHere(x, z, nx, nz) && !roadClear(x, z, 4) && streetClear(x + nx * 0.45, z + nz * 0.45, 0.8) && pathClear(x + nx * 0.45, z + nz * 0.45, 0.6);
-    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (ax, az, bx, bz) => {
+    edgeRuns(ring, flip, edgeHere, 0.4, 0.075, (...run) => { kerbs.push(run.map(Number)); });
+    edgeRuns(ring, flip, fenceHere, 2, 0.45, (...run) => { fences.push(run.map(Number)); });
+  }
+  return { kerbs, fences };
+  });
+    for (const [ax, az, bx, bz] of mall.kerbs) {
       beginGroup(KIND_LAND);
       // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
       run(TPL.kerb, ax, az, bx, bz, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
       const len = Math.hypot(bx - ax, bz - az); counts.kerbM += len;
       endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
-    });
+    }
     // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
     // every ~1.5 m ESTIMATE), a post at every end and corner
-    edgeRuns(ring, flip, fenceHere, 2, 0.45, (ax, az, bx, bz, nx, nz, last) => {
+    for (const [ax, az, bx, bz, nx, nz, last] of mall.fences) {
       beginGroup(KIND_LAND);
       const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 1.5));
       run(TPL.kerb, ax, az, bx, bz, 0.035, 0.035, 0.58, fenceRGB); edging.push(0.6, ax, az, bx, bz);
@@ -465,8 +474,7 @@ export function createTreesLandscape(ctx) {
       for (let q = 0; q < k + (last ? 1 : 0); q++) { const t = q / k, w = q === 0 || q === k ? 0.05 : 0.035; put(TPL.post, ax + (bx - ax) * t, 0, az + (bz - az) * t, Math.atan2(nx, nz), w, 0.62, w, fenceRGB); }
       counts.fenceM += len; solid.push({ ax, az, bx, bz, top: 0.62, pad: 0.03, name: 'lawn fence' });
       endGroup((ax + bx) / 2, 0.3, (az + bz) / 2, len / 2 + 0.5);
-    });
-  }
+    }
 
   // ---- 3. planting beds in plazas: brick edging and shrubs (READ at GSU: "brick-edged planting
   //         beds"; elsewhere the same treatment for a small lawn inside or against a plaza) -----

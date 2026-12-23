@@ -54,6 +54,7 @@
 
 import * as THREE from 'three';
 import { toWorld } from './frame.js';
+import { baked } from './baked.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { KIND, groundMaterial } from './street-surface.js';
@@ -690,30 +691,43 @@ function maskPieces(surface) {
  * @param options.surface   src/surface.js createSurface(...); without it one is made from the map alone
  */
 export function buildGround(data, river = null, options = {}) {
-  const group = new THREE.Group();
-  group.name = 'ground';
-  const O = GROUND_OPTIONS;
-
   const surface = options.surface ?? createSurface({ ground: data });
+  const ground = assembleGround(groundValue(data, river, { ...options, surface }));
+  return Object.assign(ground, { data, surface });
+}
+
+/**
+ * The same as a value of the build's bake (src/baked.js): the game's first picture. `args()` gives
+ * [data, river, options] and is only asked when there is no bake. The map itself and the surface are
+ * not here yet: src/world-start.js adds them (`data`, `surface`) when the rest of the world is made.
+ */
+export async function bakedGround(args) {
+  return assembleGround(await baked('ground', async () => groundValue(...await args())));
+}
+
+/** Everything about the ground that takes work, as plain data. */
+function groundValue(data, river, { surface, omitRails, net }) {
   // the map has a few trees up to 0.6 m inside a carriageway: on to the sidewalk with them. In the data
   // itself, so that whoever reads the trees (pits, lamps, furniture) finds them there
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask, ties } = buildFlat(data, river, surface, options.omitRails?.(data) ?? null, options.net ?? null);
-  let drawCalls = 0, triangles = 0; // before clipping: what is drawn when nothing is culled
+  const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null);
+  let triangles = 0; // before clipping: what is drawn when nothing is culled
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
-  const paint = (builder, name, kind, order, material, first = []) => {
-    const batch = new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask).map((p) => ({ geometry: p.geometry, kind, cell: p.cell }))], material, name);
-    batch.renderOrder = order;
-    group.add(batch);
-    drawCalls += 1; triangles += builder.idx.length / 3;
-    return batch;
+  const paint = (builder, name, first = []) => {
+    triangles += builder.idx.length / 3;
+    return new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
   };
-  const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: O.tiesFar })) : [];
-  const flat = paint(pave, 'ground-flat', 'ground', -10.5, groundMaterial('ground', PALETTE.road, false), tieParts);
+  const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;
-  flat.receiveShadow = true;
+  const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road')];
+  const { index, ...treePlan } = trees_landscape_plan(data); // drawn by src/trees/forest.js; the index: only for who asks for a plan itself
+  return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan, batches, triangles };
+}
+
+/** The ground's materials. src/warm-up.js asks for a set of its own, to have their shaders compiled during the download. */
+export function groundMaterials() {
   const opening = new THREE.ShaderMaterial({ // see the header comment
     // the far plane is written through z = w, not gl_FragDepth: every multisample keeps its own depth.
     // 0.9999 is still 6 km away; closer to 1 the clipping of long quads under the camera goes wrong
@@ -721,33 +735,38 @@ export function buildGround(data, river = null, options = {}) {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
     vertexColors: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
-  paint(mask, 'ground-depth', 'ground', -11, opening);
-  paint(road, 'ground-road', 'ground', -10.7, groundMaterial('ground-road', PALETTE.road, true)).receiveShadow = true;
+  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }) };
+}
+
+function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles }) {
+  const group = new THREE.Group();
+  group.name = 'ground';
+  const { pave, road, opening, plate: plateMaterial } = groundMaterials();
+  const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true] }; // material, renderOrder, shadows on it
+  for (const frozen of batches) {
+    const [material, order, receives] = HOW[frozen.name], batch = ChunkedBatch.thaw(frozen, material);
+    batch.renderOrder = order; batch.receiveShadow = receives;
+    group.add(batch);
+  }
   {
     // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
     // to 0.2 m too high near the camera, more than the kerb
-    const { minX, maxX, minZ, maxZ } = data.bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
+    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
-      new THREE.MeshBasicMaterial({ colorWrite: false }),
+      plateMaterial,
     );
     plate.name = 'road-depth';
     plate.renderOrder = -8.8;
     plate.matrixAutoUpdate = false;
     group.add(plate);
-    drawCalls += 1; triangles += nx * nz * 2;
+    triangles += nx * nz * 2;
   }
-
-  const treePlan = trees_landscape_plan(data); // drawn by src/trees/forest.js (main.js)
-
   return {
-    group,
-    bounds: { ...data.bounds },
-    stats: { drawCalls, triangles, trees: treePlan.n },
-    attribution: data.attribution,
-    data,
-    surface,
+    group, bounds, attribution,
+    stats: { drawCalls: batches.length + 1, triangles, trees: treePlan.n },
+    trees,    // [x, z, ...] as drawn: off the carriageways
     treePlan, // every tree's kind, size and pit (src/trees-landscape.js)
   };
 }

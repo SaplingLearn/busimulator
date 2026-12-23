@@ -506,15 +506,16 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   let stamp = new Int32Array(0);
   let stampNow = 0;
-  const cand = [];
+  const cand = [];      // the answer of query(): the first candN of it (never shortened: that would throw its memory away)
+  let candN = 0;
 
   /** Ids of the solids whose grid cells touch the box, into `cand` (deduplicated). */
   function query(minX, minZ, maxX, maxZ) {
-    cand.length = 0;
+    candN = 0;
     const x0 = cellX(minX), x1 = cellX(maxX), z0 = cellZ(minZ), z1 = cellZ(maxZ);
     if (x0 === x1 && z0 === z1) {
       const c = cells[z0 * nx + x0];
-      if (c) for (let k = 0; k < c.length; k++) cand.push(c[k]);
+      if (c) for (let k = 0; k < c.length; k++) cand[candN++] = c[k];
       return cand;
     }
     stampNow++;
@@ -524,7 +525,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
         if (!c) continue;
         for (let k = 0; k < c.length; k++) {
           const id = c[k];
-          if (stamp[id] !== stampNow) { stamp[id] = stampNow; cand.push(id); }
+          if (stamp[id] !== stampNow) { stamp[id] = stampNow; cand[candN++] = id; }
         }
       }
     }
@@ -545,7 +546,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   function clearance(x, z, feetY = 0, headY = DEFAULT_HEAD, reach = 3) {
     let best = Infinity;
     const ids = query(x - reach, z - reach, x + reach, z + reach);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (!blocks(s, feetY, headY)) continue;
       const m = reach + s.pad;
@@ -564,7 +565,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     return (x, z) => {
       const cover = reach;
       const ids = query(x - cover, z - cover, x + cover, z + cover);
-      for (let k = 0; k < ids.length; k++) {
+      for (let k = 0; k < candN; k++) {
         const s = solids[ids[k]];
         if (!blocks(s, 0, DEFAULT_HEAD)) continue;
         if (x + cover <= s.minX || x - cover >= s.maxX || z + cover <= s.minZ || z - cover >= s.maxZ) continue;
@@ -603,7 +604,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   /** The solid whose polygon holds (x, z) and whose span overlaps [feetY, headY], or null. */
   function solidAt(x, z, feetY = 0, headY = DEFAULT_HEAD) {
     const ids = query(x, z, x, z);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (blocks(s, feetY, headY) && solidContains(s, x, z)) return s;
     }
@@ -616,7 +617,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    */
   function pointInSolid(x, y, z) {
     const ids = query(x - WALL_OUT, z - WALL_OUT, x + WALL_OUT, z + WALL_OUT);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (s.walkOnly || s.open || y < s.base || y > s.top) continue;
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
@@ -638,7 +639,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
     const q = radius + WALL_OUT;
     const ids = query(p.x - q, p.z - q, p.x + q, p.z + q);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (!blocks(s, feetY, headY)) continue;
       const r = radius + s.pad;
@@ -677,7 +678,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   function isClear(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     const q = radius + WALL_OUT;
     const ids = query(x - q, z - q, x + q, z + q);
-    for (let k = 0; k < ids.length; k++) {
+    for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (!blocks(s, feetY, headY)) continue;
       const r = radius + s.pad;
@@ -832,11 +833,13 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    * in `list` ([{ pos, idx|null }], world metres) that no solid covers, as for the buildings' glb.
    * minTop: leave out faces that end below this height. For the player only.
    */
-  function addDrawn(list, kind, name = kind, minTop = GLB_STEP_UP) {
+  const addDrawn = (list, kind, name = kind, minTop = GLB_STEP_UP) => addWalls(drawnWalls(list, name, minTop), kind, { extra: true });
+  /** The walls alone, as plain data for addWalls(..., { extra: true }): slow, so src/street-solids.js has them baked. */
+  function drawnWalls(list, name, minTop = GLB_STEP_UP) {
     extras = true;
     let segs;
     try { segs = glbWallSegments(list, coveredBy(0.12), minTop); } finally { extras = false; }
-    return addWalls(segs.map((g) => ({ ...g, base: Math.max(0, g.base), name })), kind, { extra: true });
+    return segs.map((g) => ({ ...g, base: Math.max(0, g.base), name }));
   }
 
   /** What src/player.js is given: the same world with the extras. (Written out: no allocation per call.) */
@@ -856,6 +859,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     bounds,
     addWalls,
     addDrawn,
+    drawnWalls,
     forPlayer,
     /** main.js passes the ground's rectangle here; the player is clamped inside it. */
     setBounds(b) {

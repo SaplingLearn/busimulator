@@ -25,13 +25,14 @@
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
+import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
 import { createCyclists } from './bicycle.js';
 import { randomLook, compileLook, withSuitcase } from './character.js';
 import { toWorld } from './frame.js';
 import { KIND } from './obstacles.js';
-import { buildPlaces } from './people-places.js';
+import { placesSteps } from './people-places.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 
 // ---- tunables -----------------------------------------------------------------------------
@@ -51,7 +52,8 @@ export async function createPeople(ctx) {
   const { scene, roadnet: net, signals, collision, params } = ctx;
   const layout = ctx.transit?.layout ?? null;
   const seed = Number(params?.get('seed')) || 1;
-  const places = buildPlaces({ surface: ctx.surface, decks: ctx.decks ?? null, net, collision, layout, ground: ctx.ground?.data ?? null });
+  const places = await inSteps(placesSteps({ surface: ctx.surface, decks: ctx.decks ?? null, net, collision, layout, ground: ctx.ground?.data ?? null }));
+  await breathe();
   const sim = createPeopleSim({ net, signals, collision, layout, places, seed });
   const N = sim.N, NB = sim.NB;
 
@@ -81,6 +83,7 @@ export async function createPeople(ctx) {
   const shownLook = new Int32Array(N).fill(-1), shown = new Uint8Array(N);
   for (let i = 0; i < N; i++) crowd.setVisible(i, false);
 
+  await breathe();
   const cyclists = createCyclists({ capacity: NB, castShadow: shadowsOn, crowd, offset: N });
   cyclists.setCount(NB);
   let lampsOn = false;
@@ -88,6 +91,7 @@ export async function createPeople(ctx) {
   const bShown = new Uint8Array(NB), bikeY = new Float32Array(NB), bikeX = new Float32Array(NB).fill(1e9), bikeZ = new Float32Array(NB);
   for (let i = 0; i < NB; i++) cyclists.setVisible(i, false);
 
+  await breathe();
   // ---- planters and the repair station (racks, benches, docks: src/furniture; parked bikes: src/parked-bikes.js)
   const furniture = buildFurniture(places);
   // the player walks on the same raised ground (platforms, the chapel steps)

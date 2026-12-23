@@ -37,9 +37,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ChunkedBatch, splitGeometry, cellKey } from './chunks.js';
-import { prepareAtlas } from './atlas.js';
+import { maxTextureSize, prepareAtlas, setAtlasLevels } from './atlas.js';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
-import { addSurfaceAttributes, loadSurface, patchSurfaceMaterial, surfaceClass } from './building-surface.js';
+import { addSurfaceAttributes, addWallAngles, loadSurface, patchSurfaceMaterial, surfaceClass, TABLES_URL, thawWalls } from './building-surface.js';
+import { dropPack, loadImages, loadPack, packedAngles, thawBatch } from './world-pack.js';
 
 const MODEL_URL = '/models/buildings-charles-river.glb';
 /** Name of the glb node that holds the detail tier (tools/make_building_models.py write_glb). */
@@ -54,40 +55,85 @@ export const DETAIL_CELL = 50;
 export const DETAIL_FAR = 140;
 
 /**
- * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number } }>}
+ * @returns {Promise<{ group: THREE.Group, detail: THREE.Object3D[], close: CloseTier | null, stats: { sourcePrimitives: number, drawCalls: number, triangles: number, detailTriangles: number }, loadTiers: (pause?: () => Promise<void>) => Promise<void> }>}
  */
 export async function loadBuildings(url = MODEL_URL) {
-  const detailBytes = fetchPacked(url.replace(/\.glb$/, '-detail.bin'), isDetail, detailStats);
+  const images = loadImages(maxTextureSize(), TABLES_URL), nearPack = loadPack('near');
+  const surface = loadSurface({ footprints: false, made: images });
+  const near = await nearPack, levels = (await images)?.levels;
+  // only now: until then they would take their share of the line from what the first picture needs
   const closeBytes = fetchPacked(url.replace(/\.glb$/, '-close.bin'), isClose, closeStats);
-  const surface = loadSurface();
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const bytes = await detailBytes;
-  if (bytes) {
-    try {
-      const t0 = performance.now();
-      gltf.scene.add(decodeDetail(bytes, findAtlas(gltf.scene)));
-      detailStats.decodeMs = performance.now() - t0;
-    } catch (err) {
-      console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
+  const detailPack = loadPack('detail');
+  let out, detailBytes = null, atlas = null;
+  if (near && levels) {
+    // worked out at build time (tools/bake_world.mjs)
+    await surface;
+    const { meta } = near;
+    thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], angles: packedAngles(near) });
+    atlas = new THREE.Texture(); // as GLTFLoader would make it
+    atlas.flipY = false;
+    atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;
+    setAtlasLevels(atlas, levels);
+    const materials = { plain: null, atlas: null }, group = new THREE.Group();
+    group.name = 'buildings';
+    for (const head of meta.buildings) {
+      const { slot, plainKind } = head.material;
+      const mesh = thawBatch(near, head, makeMaterial(head.material, slot === 'atlas' ? atlas : null));
+      if (plainKind) materials[slot] ??= mesh.material;
+      group.add(mesh);
     }
+    out = { group, detail: [], close: null, materials, stats: { ...meta.stats } };
+  } else {
+    detailBytes = fetchPacked(url.replace(/\.glb$/, '-detail.bin'), isDetail, detailStats);
+    const [gltf] = await Promise.all([new GLTFLoader().loadAsync(url), loadSurface()]); // the materials and the vertex attributes need its tables
+    atlas = findAtlas(gltf.scene);
+    out = mergeBuildings(gltf.scene, { chunked: true });
   }
-  await surface; // the materials and the vertex attributes below need its tables
-  const out = mergeBuildings(gltf.scene, { chunked: true });
-  out.stats.detailBytes = detailStats.bytes;
-  out.stats.detailDecodeMs = detailStats.decodeMs;
-  const packed = await closeBytes;
-  if (packed) {
-    try {
-      const t0 = performance.now();
-      out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
-      out.group.add(out.close);
-      closeStats.decodeMs = performance.now() - t0;
-    } catch (err) {
-      console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
+  /** The two finer tiers, added to the group when they are ready. The silhouette stands without them. */
+  out.loadTiers = async (pause = () => {}) => {
+    const pack = await detailPack, bytes = detailBytes && await detailBytes;
+    await pause();
+    if (pack && !detailBytes) {
+      addWallAngles(packedAngles(pack));
+      for (const head of pack.meta.buildings) {
+        const mesh = thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
+        asDetail(mesh);
+        out.group.add(mesh);
+        out.detail.push(mesh);
+      }
+      out.stats.detailTriangles = pack.meta.stats.detailTriangles;
+      out.stats.drawCalls += out.detail.length;
+      dropPack('detail'); dropPack('near');
+    } else if (bytes) {
+      try {
+        const t0 = performance.now();
+        const d = mergeBuildings(decodeDetail(bytes, atlas), { chunked: true, materials: out.materials });
+        for (const m of d.detail) out.group.add(m);
+        out.detail.push(...d.detail);
+        out.stats.detailTriangles = d.stats.detailTriangles;
+        out.stats.drawCalls += d.detail.length;
+        detailStats.decodeMs = performance.now() - t0;
+      } catch (err) {
+        console.warn('[buildings] detail file unreadable, drawing without the detail tier:', err);
+      }
     }
-  }
-  out.stats.closeBytes = closeStats.bytes;
-  out.stats.closeParseMs = closeStats.decodeMs;
+    out.stats.detailBytes = detailStats.bytes;
+    out.stats.detailDecodeMs = detailStats.decodeMs;
+    const packed = await closeBytes;
+    await pause();
+    if (packed) {
+      try {
+        const t0 = performance.now();
+        out.close = new CloseTier(parseClose(packed), out.materials, addVertexAttributes);
+        out.group.add(out.close);
+        closeStats.decodeMs = performance.now() - t0;
+      } catch (err) {
+        console.warn('[buildings] close file unreadable, drawing without the close tier:', err);
+      }
+    }
+    out.stats.closeBytes = closeStats.bytes;
+    out.stats.closeParseMs = closeStats.decodeMs;
+  };
   return out;
 }
 
@@ -269,25 +315,21 @@ export function mergeBuildings(root, options = {}) {
     const map = bucket.textured ? src.map : null;
     if (map) {
       // band-safe mip chain, sized for the device, trilinear + anisotropic (src/atlas.js)
-      if (!keptMaps.has(map)) prepareAtlas(map);
+      if (!keptMaps.has(map) && !map.userData.atlasBands) prepareAtlas(map);
       keptMaps.add(map);
     }
     const blended = isBlended(src);
-    const material = new THREE.MeshLambertMaterial({
-      vertexColors: true, // carries each source material's baseColorFactor (linear)
-      map,
-      side: src.side,
-      transparent: blended,
-      opacity: blended ? src.opacity : 1,
-      alphaTest: src.alphaTest,
-    });
-    if (src.emissive && src.emissive.getHex() !== 0) {
-      material.emissive.copy(src.emissive);
-      material.emissiveIntensity = src.emissiveIntensity ?? 1;
+    // opaque, one-sided and dark: what nearly everything is, one material for all three tiers
+    const plainKind = !blended && !src.alphaTest && src.side === THREE.FrontSide && !(src.emissive && src.emissive.getHex() !== 0);
+    const slot = map ? 'atlas' : 'plain';
+    let material = plainKind ? options.materials?.[slot] : null;
+    if (!material) {
+      material = makeMaterial({
+        slot, plainKind, side: src.side, transparent: blended, opacity: blended ? src.opacity : 1, alphaTest: src.alphaTest,
+        emissive: src.emissive && src.emissive.getHex() !== 0 ? src.emissive.toArray() : null, emissiveIntensity: src.emissiveIntensity ?? 1,
+      }, map);
     }
-    material.name = map ? 'buildings-atlas' : 'buildings-plain';
-    patchSurfaceMaterial(material); // brick, stone, weathering; keeps lookups inside their atlas band
-    if (!blended && !src.alphaTest && src.side === THREE.FrontSide && material.emissive.getHex() === 0) materials[map ? 'atlas' : 'plain'] ??= material;
+    if (plainKind) materials[slot] ??= material;
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
@@ -303,12 +345,7 @@ export function mergeBuildings(root, options = {}) {
         dm.name = `${material.name}-detail`;
       }
       dg.dispose();
-      dm.castShadow = false;            // too small to matter, and it would double the shadow pass
-      dm.receiveShadow = true;
-      dm.userData.shadowSeen = true;    // daynight.js enableShadows: leave this choice alone
-      dm.userData.tier = 'detail';
-      dm.frustumCulled = true;
-      dm.matrixAutoUpdate = false;
+      asDetail(dm);
       group.add(dm);
       detail.push(dm);
     }
@@ -343,6 +380,32 @@ export function mergeBuildings(root, options = {}) {
   }
 
   return { group, detail, close: null, materials, stats: { sourcePrimitives: sources.length, drawCalls: group.children.length, triangles, detailTriangles } };
+}
+
+function asDetail(mesh) {
+  mesh.castShadow = false;            // too small to matter, and it would double the shadow pass
+  mesh.receiveShadow = true;
+  mesh.userData.shadowSeen = true;    // daynight.js enableShadows: leave this choice alone
+  mesh.userData.tier = 'detail';
+  mesh.frustumCulled = true;
+  mesh.matrixAutoUpdate = false;
+}
+
+/** The material of a bucket, from plain data that tools/bake_world.mjs can keep (userData.recipe). */
+export function makeMaterial(recipe, map, early = false) {
+  const { side, transparent, opacity, alphaTest, emissive, emissiveIntensity } = recipe;
+  const material = new THREE.MeshLambertMaterial({
+    vertexColors: true, // carries each source material's baseColorFactor (linear)
+    map, side, transparent, opacity, alphaTest,
+  });
+  if (emissive) {
+    material.emissive.fromArray(emissive);
+    material.emissiveIntensity = emissiveIntensity;
+  }
+  material.name = map ? 'buildings-atlas' : 'buildings-plain';
+  material.userData.recipe = recipe;
+  patchSurfaceMaterial(material, early); // brick, stone, weathering; keeps lookups inside their atlas band
+  return material;
 }
 
 const buildingCellKey = (x, z) => cellKey(Math.floor(x / BUILDING_CELL), Math.floor(z / BUILDING_CELL));

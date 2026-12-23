@@ -13,6 +13,7 @@
 // A round thing is a 2 cm segment with its radius as `pad`: the player slides round it. Radii are
 // those of the drawn piece at knee to chest height, not of its foot.
 
+import { baked, breathe } from './baked.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
 
@@ -57,17 +58,23 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   }
 
   // ---- water nobody fenced ------------------------------------------------------------------------------------
-  if (ctx.ground?.data) for (const w of waterEdges(ctx.ground.data)) walls.push(w);
+  if (ctx.ground?.data) for (const w of await baked('water-edges', () => waterEdges(ctx.ground.data))) walls.push(w);
 
+  await breathe();
   let n = col.addWalls(walls, 'street-solid', { extra: true });
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
+  // (what is worked out from drawn triangles is found at build time: src/baked.js)
+  const drawn = async (name, list, what, minTop) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop) : []; }), 'street-solid', { extra: true }); await breathe(); };
+  await drawn('furniture', () => {
   const list = [];
   people?.object?.traverse((o) => { if (o.name === 'people-furniture') list.push({ pos: o.geometry.attributes.position.array, idx: null }); });
-  if (list.length) n += col.addDrawn(list, 'street-solid', 'planter');
+  return list;
+  }, 'planter');
 
   // ---- the stations: shelters, benches, cabinets, lifts, the tunnel's parapets -----------------------------------
   // (everything still that ends above 0.6 m: the platforms' own faces are steps, not walls)
+  await drawn('stations', () => {
   const station = [];
   ctx.transit?.group?.traverse((o) => {
     if (!o.isBatchedMesh || !o.chunks || /train|wire|lamp/i.test(o.name)) return;
@@ -78,13 +85,13 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
       station.push(idx ? { pos, idx: idx.subarray(r.start, r.start + r.count) } : { pos: pos.subarray(r.start * 3, (r.start + r.count) * 3), idx: null });
     }
   });
-  if (station.length) n += col.addDrawn(station, 'street-solid', 'station', 0.6);
+  return station;
+  }, 'station', 0.6);
 
   // ---- iron railings of the buildings ---------------------------------------------------------------------------
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
-  const iron = await ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; });
-  if (iron?.length) n += col.addDrawn(iron, 'street-solid', 'railing', 0.6);
+  await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
 
   const ms = performance.now() - t0;
   console.info(`[street-solids] ${n} walls for the player in ${ms.toFixed(0)} ms`);

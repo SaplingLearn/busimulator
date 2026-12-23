@@ -4,6 +4,7 @@
 // the close-up detail (flutes, scrolls, bolts, doors) is the job of tools/streets/parts/lamp_*.mjs,
 // which fits on the near shape.
 import * as THREE from 'three';
+import { breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
 
@@ -100,7 +101,7 @@ function banner(near) {
  * All lamp posts in one batch.
  * @param list [{ x, y, z, h, look, banner: hex | null }]   h: +z of the lamp away from the road
  */
-export function createLampPosts(list, culling) {
+export async function createLampPosts(list, culling) {
   const T = {}, B = [banner(true), banner(false)], cells = new Map();
   const tpl = (look) => (T[look] ??= [build(look, true), build(look, false)]);
   for (const l of list) {
@@ -130,9 +131,11 @@ export function createLampPosts(list, culling) {
     return g;
   };
   const parts = [];
-  for (const cell of cells.values()) {
+  for (const cell of cells.values()) { // a few shapes, a thousand places: quick, and 7 MB if it were baked
+    await breathe();
     parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
+  await breathe();
   const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true }), 'lamp-posts');
   batch.castShadow = false;
   batch.name = 'citylights-posts';

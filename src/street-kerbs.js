@@ -2,7 +2,7 @@
 // their warning panels, driveway aprons, cycle track ramps, street ends, the raised crossing. Everything comes from the lists of
 // src/surface.js, so what is drawn is what surfaceY answers.
 //
-//   createStreetKerbs(ctx) -> { group, batch, stats() }      ctx.surface, ctx.scene, ctx.culling
+//   streetKerbs(async () => surface) -> batch      baked (src/baked.js), part of the first picture
 //
 // One ChunkedBatch (one draw call), Lambert, front faces only, drawn after the openings of
 // src/ground.js and the railway's (renderOrder -8.4; see the list at the top of ground.js). The joints
@@ -14,7 +14,7 @@
 // by the city's standard (brick red only in historic districts), domes 60 mm apart.
 
 import * as THREE from 'three';
-import { ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
+import { bakedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
 import { lookUniforms } from './look.js';
 import { KERB_GLSL, KERB_PARS } from './street-surface.js';
@@ -167,7 +167,7 @@ export function buildStreetKerbs(surface) {
   return { parts: [...M.parts('street', STREETS_LOD.face), ...F.parts('street-flat', STREETS_LOD.flat)], triangles: M.triangles + F.triangles };
 }
 
-function streetMaterial() {
+export function streetMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.name = 'streets';
   m.onBeforeCompile = (sh) => {
@@ -180,17 +180,10 @@ function streetMaterial() {
   return m;
 }
 
-export function createStreetKerbs(ctx) {
-  const t0 = performance.now(), { parts, triangles } = buildStreetKerbs(ctx.surface);
-  const batch = new ChunkedBatch(parts, streetMaterial(), 'streets');
+/** The batch alone, for the first picture. surface(): only asked for when nothing is baked. */
+export async function streetKerbs(surface) {
+  const batch = await bakedBatch('streets', async () => buildStreetKerbs(await surface()).parts, streetMaterial());
   batch.renderOrder = -8.4;
   batch.receiveShadow = true;
-  const group = new THREE.Group(); group.name = 'streets'; group.add(batch);
-  ctx.scene.add(group);
-  ctx.culling?.manage?.(group);
-  const ms = performance.now() - t0;
-  return {
-    group, batch, triangles, update() {},
-    stats() { const c = batch.chunks; let n = 0; for (let i = 0; i < c.count; i++) if (c.main[i]) n += c.tris[i]; return `streets: ${(n / 1000).toFixed(1)}k of ${(triangles / 1000).toFixed(1)}k tris, built in ${ms.toFixed(0)} ms`; },
-  };
+  return batch;
 }

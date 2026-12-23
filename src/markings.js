@@ -42,6 +42,7 @@
 //     street trees that stand in it.
 
 import * as THREE from 'three';
+import { baked } from './baked.js';
 import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { ChunkedBatch } from './chunks.js';
@@ -142,6 +143,7 @@ export async function createMarkings(ctx) {
   if (!net || !ground?.data || !ctx.surface) return { update() {}, stats: () => 'markings: off' };
   const layout = ctx.transit?.layout ?? null;
   const t0 = performance.now();
+  const { frozen, counts } = await baked('markings', () => { // everything to the end of `build`, once, at build time
 
   // P, L, S: paving, lines, symbols on the sidewalk's level; Pr, Lr, Sr: on the road
   const level = (y) => { const b = new FlatBuilder(); b.y = y; return b; };
@@ -360,10 +362,12 @@ export async function createMarkings(ctx) {
     const list = B.y < 0 ? roadParts : parts;
     for (const piece of chunkFlat(B, ground.bounds)) list.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
+  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze()] };
+  });
   const group = new THREE.Group();
   group.name = 'markings';
-  const batches = [[parts, 'markings', -10.6], [roadParts, 'markings-road', -10.8]].map(([list, name, order]) => {
-    const batch = new ChunkedBatch(list, groundMaterial(name, PALETTE.road, list === roadParts), name);
+  const batches = [[frozen[0], -10.6], [frozen[1], -10.8]].map(([f, order]) => {
+    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f === frozen[1]));
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);

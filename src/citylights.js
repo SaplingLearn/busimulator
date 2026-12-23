@@ -29,6 +29,7 @@ import { toWorld } from './frame.js';
 import { placeLamps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
+import { breathe } from './baked.js';
 import { buildWindows } from './citylights-windows.js';
 import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
@@ -401,6 +402,7 @@ export async function createCityLights(ctx) {
     return true;
   }
 
+  await breathe();
   // light sources ("heads"): every lamp's lantern, then the extras (platforms, floodlights, chapel)
   const heads = []; // init-time only: { x, y, z, ang, kind, thr, lamp, light: LAMP_LIGHT name|null, lens:[s,h]|null, glow:size|null }
   placed.forEach((L, i) => {
@@ -478,8 +480,9 @@ export async function createCityLights(ctx) {
     if (h.glow) { hFlags[j] |= 4; hGlow[j] = h.glow; }
   });
 
+  await breathe();
   // ---- meshes ----
-  const posts = createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? LAMPS.bannerColors[banners[i] - 1] : null })), ctx.culling);
+  const posts = await createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? LAMPS.bannerColors[banners[i] - 1] : null })), ctx.culling);
   const nPath = placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === KIND_PATH ? 1 : 0), 0), nStreet = nL - nPath, nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
   const postGroup = new THREE.Group();
   postGroup.name = 'citylights-posts';
@@ -507,6 +510,7 @@ export async function createCityLights(ctx) {
   group.add(lenses.mesh, glows.mesh);
 
   // ---- windows ----
+  await breathe();
   const windows = litBuf ? await buildWindows(litBuf, WINDOWS)
     .catch((err) => { console.warn('[citylights] no lit windows:', err); return null; }) : null;
   if (windows) group.add(windows.mesh);

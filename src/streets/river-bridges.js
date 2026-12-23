@@ -8,6 +8,7 @@
 //     R.bindSky(skyUniforms); R.attach(ctx) once culling and the player exist; R.update(dt, ctx); R.stats()
 
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
+import { atOnce } from '../baked.js';
 import { KERB, createDecks, markDecks } from './decks.js';
 import { deckLamps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
@@ -19,13 +20,18 @@ import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial }
 export { markDecks };
 
 /** Everything without a browser: also used by tools/test_river.mjs. */
-export function planRiverBridges({ data, river, surface = null, collision = null, net = null }) {
+export const planRiverBridges = (o) => atOnce(planSteps(o));
+function* planSteps({ data, river, surface = null, collision = null, net = null }) {
   const decks = createDecks(data), K = new Kit();
   if (!decks.legs.length) return null;
   const paint = net ? splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
+  yield; // a frame may pass here (src/baked.js inSteps)
   buildBridges(decks, K, paint?.high ?? null);
+  yield;
   const water = createRiver({ data, river, decks, K });
+  yield;
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
+  yield;
   // the noise bank is ground too
   const { groundY } = decks;
   decks.groundY = (x, z, y, low = 0) => groundY(x, z, y, low + bankY(x, z));
@@ -35,8 +41,10 @@ export function planRiverBridges({ data, river, surface = null, collision = null
   return { decks, K, water, walls, paint, lamps: road.lamps };
 }
 
-export function createRiverBridges({ scene, data, river, collision, surface, net = null, cutMask = null }) {
-  const plan = planRiverBridges({ data, river, surface, collision, net });
+export const createRiverBridges = (o) => atOnce(riverSteps(o));
+/** The same, for inSteps() (src/baked.js). */
+export function* riverSteps({ scene, data, river, collision, surface, net = null, cutMask = null }) {
+  const plan = yield* planSteps({ data, river, surface, collision, net });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, K, water } = plan, counts = K.stats();
   const batch = K.batch();

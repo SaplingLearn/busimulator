@@ -1,0 +1,122 @@
+// The order in which the world comes to be. src/main.js runs it in the browser, tools/bake_world.mjs
+// under node to work out ahead whatever is wrapped in baked() (src/baked.js). One list for both: a
+// system that is added here is baked and deferred without another word anywhere.
+//
+//   startFirst(ctx)   what a player needs to stand and walk: buildings, collision, ground, kerbs
+//   startRest(ctx)    everything else, a system at a time: yields [name] or [name, system] when one is
+//                     in the scene. main.js then compiles its shaders, lets it join the picture and calls
+//                     its update() from the next frame on. ctx.transit and others are filled in on the way.
+import { breathe, inSteps } from './baked.js';
+import { bakedGround, fetchGround } from './ground.js';
+import { savedSurface } from './surface.js';
+import { streetKerbs } from './street-kerbs.js';
+import { transitSteps, transitRailIds } from './transit.js';
+import { loadRoadnet } from './roadnet.js';
+import { createSignals } from './signals.js';
+import { createCityLights } from './citylights.js';
+import { createTraffic } from './traffic.js';
+import { createPeople } from './people.js';
+import { createMarkings } from './markings.js';
+import { createTreesLandscape } from './trees-landscape.js';
+import { createForest } from './trees/forest.js';
+import { seasonNow } from './trees/season.js';
+import { createStreetFurniture } from './street-furniture.js';
+import { createParkedBikes } from './parked-bikes.js';
+import { createBirds } from './birds.js';
+import { markDecks, riverSteps } from './streets/river-bridges.js';
+import { createPlanting } from './planting.js';
+import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
+import { createStreets } from './streets.js';
+import { addStreetSolids } from './street-solids.js';
+
+/** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
+export async function startFirst(ctx, load, mark = () => {}) {
+  const timed = (name, promise) => promise.then((v) => { mark(name); return v; });
+  const buildings = timed('buildings', load.buildings()), collision = timed('collision', load.collision());
+  let map = null;
+  /** The map and what is worked out from it, once. In the built game nobody asks before the first picture. */
+  const street = () => (map ??= (async () => {
+    const [{ data, river }, roadnet, walls] = await Promise.all([fetchGround(), loadRoadnet(ctx), collision]);
+    markDecks(data); // the ways that stand above the ground are drawn by src/streets/bridges.js
+    await breathe();
+    const transit = await inSteps(transitSteps(data)); // the Green Line B branch; its rails are omitted from the ground
+    walls.setBounds(data.bounds);
+    walls.addWalls(transit.walls, 'transit');
+    await breathe();
+    // what is road, what is sidewalk, and the kerbs between them: everybody's ground height
+    const surface = await savedSurface(data, () => ({ ground: data, layout: transit.layout, net: roadnet, collision: walls }));
+    await breathe();
+    await inSteps(transit.finishSteps({ surface, net: roadnet, collision: walls })); // the verges to the road's kerb, the bus stops
+    return { data, river, roadnet, transit, surface };
+  })());
+  ctx.start = { street, props: load.props };
+  const ground = timed('ground', (load.baked?.() ?? Promise.resolve()).then(() => bakedGround(async () => { const s = await street(); return [s.data, s.river, { omitRails: transitRailIds, surface: s.surface, net: s.roadnet }]; })));
+  const kerbs = ground.then(() => streetKerbs(async () => (await street()).surface));
+  Object.assign(ctx, { buildings: await buildings, ground: await ground, collision: await collision });
+  ctx.ground.group.add(await kerbs);
+  ctx.collision.setBounds(ctx.ground.bounds);
+  ctx.scene.add(ctx.ground.group, ctx.buildings.group);
+}
+
+export async function* startRest(ctx) {
+  const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
+  const { data, river, roadnet, transit, surface } = await start.street();
+  data.trees = ground.trees;
+  Object.assign(ground, { data, surface });
+  Object.assign(ctx, { roadnet, surface, transit });
+  const add = (o) => { scene.add(o); dayNight.adopt(o); culling.manage(o); };
+  // raised ways, water, parkway (src/streets/); first, because the water's openings go into the railway cut's mask
+  const riverBridges = await inSteps(riverSteps({ scene, data, river, collision: ctx.collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }));
+  if (riverBridges.batch) dayNight.adopt(riverBridges.batch);
+  ctx.decks = riverBridges.decks;
+  if (dayNight.sky) riverBridges.bindSky(dayNight.sky.material.uniforms); // what the water mirrors
+  // until people.js knows the platforms and steps too
+  ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.groundY(x, z, from, low) : low; });
+  riverBridges.attach(ctx);
+  await breathe();
+  add(transit.group);
+  yield ['riverBridges', riverBridges];
+  ctx.props = await start.props();
+  add(ctx.props.group);
+  yield ['props'];
+  await buildings.loadTiers(breathe);
+  culling.manage(buildings.group);
+  yield ['building-tiers'];
+  ctx.signals = createSignals(ctx);
+  yield ['signals', ctx.signals];
+  yield ['markings', await createMarkings(ctx)];
+  const cityLights = ctx.cityLights = await createCityLights(ctx);
+  yield ['cityLights', cityLights];
+  // the maps that the street's surfaces and the lamps' light go by (src/look.js)
+  bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
+  await breathe();
+  bakeLamps(data.bounds, cityLights.lights);
+  await breathe();
+  bakeDecks(data.bounds, ctx.decks);
+  yield ['look-fields'];
+  const traffic = await createTraffic(ctx);
+  yield ['traffic', traffic];
+  const people = await createPeople(ctx);
+  yield ['people', people];
+  if (ctx.decks) for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
+  if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: ground.treePlan, season: seasonNow(params), quality: ctx.preset, culling });
+    scene.add(forest.mesh); // every tree
+    forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
+    yield ['forest', forest];
+  }
+  const treesLandscape = await createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
+  yield ['treesLandscape', treesLandscape];
+  const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
+  yield ['streetFurniture', streetFurniture];
+  const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
+  if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
+  yield ['planting', planting];
+  const streets = await createStreets(ctx); // the street's close tier; null until `npm run streets`
+  if (streets?.stairs) people.places.setStairs(streets.stairs);
+  yield ['streets', streets];
+  streetFurniture.connect(streets);         // where a close-up is drawn, the shape seen from afar steps aside
+  yield ['parkedBikes', createParkedBikes(ctx, { items: streetFurniture.items, places: people.places })]; // at every rack and dock
+  yield ['birds', createBirds(ctx, { places: people.places })];
+  await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture }); // what of all this stops the player
+}

@@ -583,7 +583,7 @@ console.log('\n11. on the streets as drawn');
     const wrong = lamps.filter((l) => G.clear(l.x, l.z) < -0.3).map((l) => where(l.x, l.z));
     check(lamps.length > 300 && wrong.length <= LAMPS_IN_ROAD, 'no street lamp in a carriageway', `${lamps.length} lamps, ${wrong.length} in a road; ${show(wrong, 3)}`);
     const THREE = await import('three'), { createTreesLandscape } = await import('../src/trees-landscape.js'), info = console.info; console.info = () => {};
-    const tl = createTreesLandscape({ THREE, ground: { data: ground, bounds: ground.bounds }, collision: col, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), frustum: new THREE.Frustum() }); console.info = info;
+    const tl = await createTreesLandscape({ THREE, ground: { data: ground, bounds: ground.bounds }, collision: col, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), frustum: new THREE.Frustum() }); console.info = info;
     const E = tl.edging, cut = []; let m = 0;
     for (let i = 0; i < E.length; i += 5) { const [h, ax, az, bx, bz] = E.slice(i, i + 5), L = hyp(bx - ax, bz - az); m += L; for (let s = 0; s <= L; s += 0.4) if (G.clear(ax + ((bx - ax) * s) / (L || 1), az + ((bz - az) * s) / (L || 1)) < 0.25) { cut.push(`${h > 0.3 ? 'fence' : 'kerb'} ${where(ax, az)}`); break; } }
     check(m > 100 && !cut.length, "the Mall's fences and kerbs stay out of every street", `${m.toFixed(0)} m; ${show(cut)}`);

@@ -46,6 +46,7 @@
 // platforms lie over everything. The kerb is every stretch of a piece's edge with open ground on one
 // side and closed ground on the other.
 
+import { baked } from './baked.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 export { ROAD_Y, KERB_WIDTH, RAIL_BED_Y, RAIL_PAVING_Y, RESERVATION };
 
@@ -137,6 +138,7 @@ function inConvex(q, x, z, pad = 0) {
 
 // ---- buckets -----------------------------------------------------------------------------------
 class Grid {
+  static from(plain) { return plain ? Object.assign(Object.create(Grid.prototype), plain) : null; }
   constructor(b, pad = 0) {
     this.x0 = b.minX - EDGE - 40; this.z0 = b.minZ - EDGE - 40; this.pad = pad;
     this.w = Math.ceil((b.maxX + EDGE + 40 - this.x0) / CELL); this.h = Math.ceil((b.maxZ + EDGE + 40 - this.z0) / CELL);
@@ -164,12 +166,24 @@ const EDGE = 150; // m that a street runs on past the edge of the map, so that n
 
 // --------------------------------------------------------------------------------------------------
 
-export function createSurface({ ground, layout = null, net = null, collision = null, posts = null }) {
+export function createSurface({ ground, layout = null, net = null, collision = null, posts = null, saved = null }) {
   const bounds = ground.bounds, roads = ground.roads ?? [];
-  const pieces = [];            // { q, open, rank, road, s0, s1, kind }
-  const grid = new Grid(bounds, 0.1);
-  let topPiece = null;
-  const addPiece = (p) => { const q = p.q; p.x0 = p.z0 = Infinity; p.x1 = p.z1 = -Infinity; for (let i = 0; i < q.length; i += 2) { p.x0 = Math.min(p.x0, q[i]); p.x1 = Math.max(p.x1, q[i]); p.z0 = Math.min(p.z0, q[i + 1]); p.z1 = Math.max(p.z1, q[i + 1]); } p.id = pieces.length; pieces.push(p); grid.addPoly(p.id, p.q); return p; };
+  // `saved`: what save() gave at build time (savedSurface below). Only the questions are left to answer.
+  const pieces = saved?.lists.pieces ?? []; // { q, open, rank, road, s0, s1, kind }
+  const grid = Grid.from(saved?.grid) ?? new Grid(bounds, 0.1);
+  const facets = saved?.lists.facets ?? [], facetGrid = Grid.from(saved?.facetGrid) ?? new Grid(bounds, 0.05);
+  const kerbs = saved?.lists.kerbs ?? [], segs = saved?.lists.segs ?? [], kerbGrid = Grid.from(saved?.kerbGrid) ?? new Grid(bounds, KERB_CAP);
+  let topPiece = null, hitFacet = null;
+  const nk = {};
+  const answers = (lists) => ({
+    ROAD_Y, surfaceY, kerbDist, slopeAt, nearestKerb, offRoad, cast,
+    isRoad: (x, z) => openAt(x, z), pieceAt: (x, z) => { openAt(x, z); return topPiece; },
+    piecesAt: (x, z) => grid.near(x, z).map((id) => pieces[id]).filter((p) => inConvex(p.q, x, z)),
+    roads, ...lists,
+    save: () => ({ lists, grid: { ...grid }, facetGrid: { ...facetGrid }, kerbGrid: { ...kerbGrid } }),
+  });
+  if (saved) return answers(saved.lists);
+  const addPiece = (p) => { box(p); p.id = pieces.length; pieces.push(p); grid.addPoly(p.id, p.q); return p; };
 
   // ---- 1. what opens and what closes ------------------------------------------------------------
   // rank: layer * 10 + 0 ways at sidewalk level on a bridge, and the bridge's own sidewalks;
@@ -213,7 +227,6 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     }, [false, false]);
   }
 
-  const facets = [], facetGrid = new Grid(bounds, 0.05);
   const addFacet = (f) => {
     const k = convexity(f.poly); if (!k) return null;
     if (k < 0) f.poly = reversed(f.poly);
@@ -552,7 +565,6 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     const o = { x: 0, z: 0, heading: 0 };
     for (let s = 2; s < l.length; s += 8) { net.sampleLane(l, s, o); openAt(o.x, o.z); if (topPiece?.road >= 0 && roads[topPiece.road].k === l.cls) mainRoad[topPiece.road] = 1; }
   }
-  const kerbs = [], segs = [], kerbGrid = new Grid(bounds, KERB_CAP);
   const along = (p, x, z, out) => { // distance along the street of piece p, and the side
     const r = roads[p.road].pts; let best = Infinity, s = 0;
     for (let i = 0; i + 3 < r.length; i += 2) {
@@ -846,7 +858,6 @@ export function createSurface({ ground, layout = null, net = null, collision = n
   for (const k of kerbs) k.gaps = merged(k.gaps);
 
   // ---- 7. the questions -----------------------------------------------------------------------------
-  let hitFacet = null;
   function surfaceY(x, z) {
     const list = facetGrid.near(x, z), open = openAt(x, z), base = open ? (topPiece.kind === 'bed' ? RAIL_BED_Y : ROAD_Y) : 0;
     let y = base, cut = -Infinity; hitFacet = null;
@@ -865,7 +876,6 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     out.nx = hitFacet ? hitFacet.a : 0; out.nz = hitFacet ? hitFacet.b : 0;
     return out;
   }
-  const nk = {};
   function offRoad(x, z, margin, out = {}) {
     out.x = x; out.z = z; out.moved = false;
     const h = nearestKerb(x, z, Math.max(KERB_CAP, margin), nk);
@@ -877,13 +887,22 @@ export function createSurface({ ground, layout = null, net = null, collision = n
     return out;
   }
 
-  return {
-    ROAD_Y, surfaceY, kerbDist, slopeAt, nearestKerb, offRoad, cast,
-    isRoad: (x, z) => openAt(x, z), pieceAt: (x, z) => { openAt(x, z); return topPiece; },
-    piecesAt: (x, z) => grid.near(x, z).map((id) => pieces[id]).filter((p) => inConvex(p.q, x, z)),
-    kerbs, segs, refused, islands, ramps, aprons, tables, ends, bikeRamps, bikeLinks, facets, pieces, roads, ways,
+  return answers({
+    kerbs, segs, refused, islands, ramps, aprons, tables, ends, bikeRamps, bikeLinks, facets, pieces, ways,
     stats: { corners, walls, cuts, slivers, crumbs, noRamp, shared, open: lines.filter((l) => !l.closed).length, lines: lines.length },
-  };
+  });
+}
+function box(p) { const q = p.q; p.x0 = p.z0 = Infinity; p.x1 = p.z1 = -Infinity; for (let i = 0; i < q.length; i += 2) { p.x0 = Math.min(p.x0, q[i]); p.x1 = Math.max(p.x1, q[i]); p.z0 = Math.min(p.z0, q[i + 1]); p.z1 = Math.max(p.z1, q[i + 1]); } }
+/** The same, worked out at build time (src/baked.js). args(): the arguments, only asked for when it is not. */
+export async function savedSurface(ground, args) {
+  let whole = null;
+  const part = (name, pick) => baked(`surface-${name}`, async () => pick(await (whole ??= (async () => createSurface(await args()).save())()))); // in parts: each is handed over between two frames
+  const third = (k) => part(`pieces-${k}`, (s) => { const p = s.lists.pieces, n = Math.ceil(p.length / 3); return p.slice(k * n, k * n + n).map(({ x0, x1, z0, z1, ...o }) => o); });
+  const pieces = [...await third(0), ...await third(1), ...await third(2)], segs = await part('segs', (s) => s.lists.segs);
+  const grids = await part('grids', ({ grid, facetGrid, kerbGrid }) => ({ grid, facetGrid, kerbGrid }));
+  const rest = await part('rest', ({ lists: { pieces: p, segs: g, ...l } }) => l);
+  for (const p of pieces) box(p);
+  return createSurface({ ground, saved: { ...grids, lists: { ...rest, pieces, segs } } });
 }
 
 /** Where ways end: on past the edge of the map; cut back, with a slope, where a street runs into a lane. */
