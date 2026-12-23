@@ -1,7 +1,7 @@
 # Crew river: the bridges, the water, the parkway, the river path
 
-Branch `realism/river-bridges`, with `realism/streets-next` up to 509b068 merged in. Contact sheet of the first round:
-`docs/streets/reports/river-sheet.jpg`. `tools/test_river.mjs` is part of `npm test`.
+Branch `realism/river-bridges`, with `realism/streets-next` up to 509b068 merged in. Contact sheets:
+`river-sheet.jpg` (first round), `river-sheet-2.jpg` (this one). `tools/test_river.mjs` is part of `npm test`.
 
 ## Second round: the bridge as in life
 
@@ -11,7 +11,7 @@ Branch `realism/river-bridges`, with `realism/streets-next` up to 509b068 merged
   direction as many as reach it from the next piece of the street. The same rule gave Boylston Street (1407, 380) its third lane.
 - **Green bicycle lanes** both ways, from the crossing at the avenue to Cambridge, and riders use them. They join the avenue's track and the
   river path. The map calls them a track without a buffer; that is what the bake now reads as a painted lane.
-- **Approach to the avenue:** three lanes south, two north, 2.6 m each beside the green. Two may only turn right in the bake; no arrows are painted.
+- **Approach to the avenue:** three lanes south, two north, 2.6 m each beside the green, with arrows and ONLY where the cars obey them.
 - **One source of paint.** `src/streets/deck-paint.js` sorts the network's lines and signs: what lies on the bridge is drawn on the deck by
   `bridges.js`, the rest by `src/markings.js`. The bridge no longer has lines of its own.
 - **Lamps** (`src/streets/deck-lamps.js`): the recorded ones, ten pairs on the walks, two pairs on the arches, all at the deck's height. New looks
@@ -51,19 +51,23 @@ B29 (Packard's Corner) got nothing beyond real rails where the street's own line
 
 ## Cost
 
-One batch of structures (plus its shadow pass), one mask, one sheet of water. Mask and water are skipped when no water
-is in sight. High preset, with and without this crew's objects, headless:
+One batch of structures, its shadow pass, and one sheet of water: **3 draw calls** where water is in sight, 2 elsewhere (one more while
+the rowing boat is near). Measured in one page at the high preset, headless, with this crew's objects and then without them:
 
-| View | Draw calls | Triangles, shadow pass included | of these in the camera pass |
+| View | With | Without | Difference |
 |---|---|---|---|
-| Kenmore west, 18:00 (the busiest in triangles) | 60 (+2) | 496,900 (+22,600) | 20,200 |
-| Bridge junction east, 8:30 (the most calls) | **61 (+4)** | 445,300 (+30,900) | 18,700 |
-| Bridge junction north, 8:30 | 54 (+4) | 200,800 (+79,000) | 40,200 |
-| On the deck, 13:00 | 39 (+4) | 127,800 (+69,100) | 32,100 |
+| Kenmore busway, west, 18:00 | 60, 543,679 | 58, 527,105 | +2, +16,574 |
+| Bridge, east, 17:30 | **65**, 504,922 | 62, 465,459 | +3, +39,463 |
+| Bridge, north, 8:30 | 43, 185,525 | 40, 109,662 | +3, +75,863 |
+| On the deck, 13:00 | 43, 151,894 | 40, 80,706 | +3, +71,188 |
 
-**Over the brief:** where water is in sight it is 4 more calls, not 3 (5 while the rowing boat is near). No real GPU was measured.
+Triangles count the shadow pass too. The bridge looking east stands at the limit of 62 calls without us and goes over it with us.
+Changes in other systems (lamps, riders on the bridge) are in both columns. No real GPU was measured.
 
 ## Checked
+
+- Second round: 27 pictures looked at, by day and at 21:00, on the deck, on the approach, from the river, the parkway and above. `test_river.mjs` has eight
+  new checks: lanes, green lanes and where they lead, riders' heights, paint, lamps. No fresh pair of eyes, no scores; flicker in motion not tested.
 
 - Pictures from the bridge, under it, the path, the parkway's edge and the footbridges, at 13:00 and 21:00, compared with
   the open photographs listed in the code and in the study.
@@ -73,8 +77,8 @@ is in sight. High preset, with and without this crew's objects, headless:
 
 ## Not done, or not right
 
-1. **Arrows and ONLY** on the approach's two right-turn lanes are missing: the turns sit on a 3 m piece of road inside the junction, too short
-   for a sign. The green band across the avenue is not there either.
+1. **The approach's lanes:** in life two lanes turn right, here one, because the short piece inside the junction has two lanes on the
+   map; the arrows show what the cars do. The green band across the avenue is missing.
 2. **Harvard Bridge, the river road's overpass in Cambridge, and the turnpike viaduct** stay flat. Back Street meets the
    first at street level 12 m before the parkway, so it cannot climb in time.
 3. **The slip roads at Charlesgate that cross the parkway near z -150** are still painted across it.
