@@ -789,7 +789,7 @@ def terrace(mesh, b, ctx, v):
     number = b.tags.get("addr:housenumber", "")
     if number.isdigit():
         K.numerals(m, back, u, d.y1 - .27, number, h=.14, mat="kit_brass", o=.045)
-    tiles(ctx, back, K.Rect(u - .4, u + .4, d.y1 - .45, d.y1 - .08), .05, 16.2, 25.0, "lit_warm")
+    tiles(ctx, back, K.Rect(u - .4, u + .4, d.y1 - .45, d.y1 - .08), .034, 16.2, 25.0, "lit_warm")
     side = 1 if flat.L - u > u - .01 else -1
     K.steps(mesh, w, u - .78, u + .78, BASE, 3, effort=0)
     K.nosings(m, w, u - .78, u + .78, [(.35, BASE), (.65, BASE * 2 / 3), (.95, BASE / 3)])
