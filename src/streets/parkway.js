@@ -234,11 +234,11 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       set('mid', FIN.steel, 0x7a5b48); K.quad(P(p, -0.036, ya - 0.14), P(p, -0.036, ya), P(q, -0.036, yb), P(q, -0.036, yb - 0.14)); K.quad(P(p, 0.036, ya), P(p, 0.036, ya - 0.14), P(q, 0.036, yb - 0.14), P(q, 0.036, yb));
       K.col = C.railHead; K.quad(P(p, -0.036, ya), P(p, 0.036, ya), P(q, 0.036, yb), P(q, -0.036, yb));
     }
-    for (const all of runs(r.pts, 1, 0, 3, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 0.3 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bends(all, 0.05, 12); i + 1 < run.length; i++) {
+    for (const all of runs(r.pts, 1, 0, 3, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bends(all, 0.05, 12); i + 1 < run.length; i++) {
       const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, h, o.z + o.nz * u];
       set('mid', FIN.ballast, C.ballast); K.quad(P(p, -1.75, 0.006), P(p, -1.35, 0.03), P(q, -1.35, 0.03), P(q, -1.75, 0.006)); K.quad(P(p, -1.35, 0.03), P(p, 1.35, 0.03), P(q, 1.35, 0.03), P(q, -1.35, 0.03)); K.quad(P(p, 1.35, 0.03), P(p, 1.75, 0.006), P(q, 1.75, 0.006), P(q, 1.35, 0.03));
     }
-    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 0 && paths.gap(x, z) > 0.1)) for (const p of run) {
+    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
       const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
     }
   }
