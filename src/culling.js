@@ -39,6 +39,9 @@
 
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';
+import { STREETS_LOD } from './street-kerbs.js';
+import { TIERS } from './streets/mesh-kit.js';
+import { PLANTING } from './planting.js';
 import { TRANSIT_LOD } from './transit.js';
 import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
@@ -67,6 +70,11 @@ export const TUNABLES = {
     // so it keeps its own distance state: here its cells only leave the camera pass `pad` metres
     // beyond the far edge, and frustum and occlusion work as for everything else
     'building-close': { far: CLOSE_FAR, always: true, pad: CLOSE.hysteresis + 12 },
+    // small things of the streets, not drawn from high above either
+    'street-flat': { far: STREETS_LOD.flat, always: true },   // ramps, aprons, warning panels
+    'river-mid': { far: TIERS.mid.far, always: true },        // rails, fences, steps of the bridges and the parkway
+    'river-close': { far: TIERS.close.far, always: true },
+    planting: { far: PLANTING.far, always: true },            // hedges, front gardens
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free

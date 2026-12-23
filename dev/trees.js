@@ -34,7 +34,7 @@ names.forEach((k, i) => KINDS[k].sizes.forEach((s, j) => {
   for (let n = 0; n < 3; n++) { const x = i * 400 + j * 100, z = n * 100; trees.push({ x, z, kind: k, h: s.h * [1, 0.93, 1.08][n], w: s.w * [1, 1.06, 0.95][n], dbh: s.dbh }); where[`${k}/${j}/${n}`] = [x, z, s]; }
   for (let n = 0; n < 12; n++) trees.push({ x: i * 400 + j * 100 - 5 - (n % 2) * 12, z: -60 - n * 4.5, kind: k, h: s.h * (0.88 + ((n * 7) % 5) * 0.06), w: s.w * (0.9 + ((n * 3) % 5) * 0.05), dbh: s.dbh });
 }));
-const forest = createForest({ renderer, camera, plan: { n: trees.length, trees }, season: seasonNow(params), quality: params.get('quality') ?? 'high' });
+const forest = await createForest({ renderer, camera, plan: { n: trees.length, trees }, season: seasonNow(params), quality: params.get('quality') ?? 'high' });
 scene.add(forest.mesh);
 forest.setLamps(new Float32Array(trees.flatMap((t) => [t.x + 3, t.z + 2, 8, 0])));
 
