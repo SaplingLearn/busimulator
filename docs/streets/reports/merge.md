@@ -152,6 +152,11 @@ worst kind. `test_world` passed just before that commit. Street kit: 73 parts, a
 later on such a machine (51 s), because every frame between two slices is drawn by the processor. Not known on a real card; `?bench=1` measures frames.
 Files: the close tier is 17 MB zipped (4 before the crews), loaded after the player can walk.
 
+## 8. The independent look
+
+[independent.md](independent.md): 67 pictures, 16 subjects. Six meet the bar of `TEAM.md` (road paint, signals, signs, covers, bikes, cars), ten do not. Five of
+its first nine faults and three later ones were mended afterwards; the scores are from before that.
+
 ## Cost: calls and triangles at the high preset, headless, `t=40`
 
 Budget 62 calls, 450,000 triangles.

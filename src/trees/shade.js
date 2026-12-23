@@ -124,6 +124,7 @@ export function treeMaterial(U) {
             if (aK.y >= LEAF) { float most = room / (reach * 0.8); size = most < 0.3 ? 0.0 : min(size, most); }
             else size *= smoothstep(0.0, 0.3, room);
           }
+          if (tree.w > 1.5 && (aK.y >= LEAF || aK.x > 0.0) && (batchingMatrix * vec4(position - aOff, 1.0)).y - foot.y < 2.25) size = 0.0; // pruned to let people pass
           placed += aOff * (size - 1.0);
         }
         #include <beginnormal_vertex>`)

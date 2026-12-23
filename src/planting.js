@@ -6,6 +6,7 @@
 //   await createPlanting(ctx) -> { batch, stats() } or null     one ChunkedBatch, one draw call, no shadow cast
 import * as THREE from 'three';
 import { ChunkedBatch } from './chunks.js';
+import { leafy } from './foliage.js';
 
 /** 0..1, the same for the same place: how light the plants are there, so that no lawn and no hedge is one flat tone. */
 const patchy = (x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return q - Math.floor(q); };
@@ -49,7 +50,7 @@ export async function createPlanting(ctx, file = 'planting-far.bin') {
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
   if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }
-  const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true }), 'planting');
+  const batch = new ChunkedBatch(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true }), 'planting');
   batch.castShadow = false; batch.receiveShadow = true;
   ctx.scene.add(batch);
   ctx.culling?.manage?.(batch);

@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { baked } from './baked.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { hash01 } from './trees/hash.js';
+import { leafy } from './foliage.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const TREES_LANDSCAPE = {
@@ -280,7 +281,9 @@ function makeTemplates() {
  * @param ctx  needs ctx.ground (with treePlan from ground.js), ctx.collision, ctx.scene,
  *             ctx.camera, ctx.frustum; reads ctx.culling's building-detail band for the preset
  */
-export async function createTreesLandscape(ctx) {
+/** seats: benches ({ x, z }) that no shrub grows through. */
+export async function createTreesLandscape(ctx, { seats = [] } = {}) {
+  const atSeat = (x, z) => seats.some((s) => Math.abs(s.x - x) < 1.8 && Math.abs(s.z - z) < 1.8);
   const t0 = performance.now();
   const L = TREES_LANDSCAPE;
   const data = ctx.ground.data;
@@ -506,7 +509,7 @@ export async function createTreesLandscape(ctx) {
       run(TPL.kerb, ax + nx * 0.1, az + nz * 0.1, bx + nx * 0.1, bz + nz * 0.1, 0.2, 0.16, 0, brickRGB);
       // a shrub just inside the edging, not under a trunk
       const sx = mx + nx * 0.75, sz = mz + nz * 0.75;
-      if (inRing(ring, sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
+      if (inRing(ring, sx, sz) && !atSeat(sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
         const h = 0.45 + hash01(sx, sz, 61) * 0.3;
         put(TPL.dome, sx, 0, sz, hash01(sx, sz, 62) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 63) * 4)]);
         counts.shrubs++;
@@ -581,6 +584,7 @@ export async function createTreesLandscape(ctx) {
             if (counts.at.length < 12) counts.at.push([+x0.toFixed(1), +z0.toFixed(1), 'row']);
             for (let u = 0; u < n; u++) {
               const tt = (u + 0.5) / n, sx = x0 + (x1 - x0) * tt, sz = z0 + (z1 - z0) * tt;
+              if (atSeat(sx, sz)) continue;
               const h = 0.55 + hash01(sx, sz, 72) * 0.4;
               put(TPL.dome, sx, 0, sz, hash01(sx, sz, 73) * 3, 0.6, h, 0.55, shrubRGB[Math.floor(hash01(sx, sz, 74) * 4)]);
               counts.shrubs++;
@@ -695,7 +699,7 @@ export async function createTreesLandscape(ctx) {
   geo.setAttribute('position', aPos); geo.setAttribute('normal', aNor); geo.setAttribute('color', aCol);
   geo.setDrawRange(0, 0);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+  const material = leafy(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), { bright: 0.5 });
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'trees-landscape-near';
   mesh.frustumCulled = false;     // the groups were tested one by one when the mesh was built

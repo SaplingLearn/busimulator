@@ -105,10 +105,10 @@ export async function* startRest(ctx) {
     forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
     yield ['forest', forest];
   }
-  const treesLandscape = await createTreesLandscape(ctx); // mall kerbs and fence, beds, shrubs, hedges
-  yield ['treesLandscape', treesLandscape];
   const streetFurniture = await createStreetFurniture(ctx, { cityLights, places: people.places });
   yield ['streetFurniture', streetFurniture];
+  const treesLandscape = await createTreesLandscape(ctx, { seats: streetFurniture.items.filter((it) => /^bench/.test(it.t)) }); // mall kerbs and fence, beds, shrubs, hedges
+  yield ['treesLandscape', treesLandscape];
   const planting = await createPlanting(ctx); // hedges and front gardens from afar; null until `npm run streets`
   if (params.get('snow') === '1') await createPlanting(ctx, 'planting-snow.bin'); // banks at the kerbs, white lawns: `npm run streets -- --winter`
   yield ['planting', planting];

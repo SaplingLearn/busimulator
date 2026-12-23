@@ -152,7 +152,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
         m.compose(p.set(t.x, t.y ?? 0, t.z), q, s.set(o.sx, o.sy, o.sz));
         m.toArray(matrices.image.data, i * 16);
         X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(o.wide, o.high); VI[i] = vi;
-        data.set([S[i], o.girth, vi, h(36)], i * 16);
+        data.set([S[i], o.girth, vi, h(36) + (t.pit ? 2 : 0)], i * 16); // over 2: a street tree, its crown kept off people's heads
         const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
         // city leaves in summer: duller and nearer to olive than the colour of a fresh leaf
