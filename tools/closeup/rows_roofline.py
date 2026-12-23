@@ -94,6 +94,10 @@ THRIFT = {
     "way/1258740893", "way/1258740894", "way/1258740886", "way/1258740896", "relation/9685881",
     "way/1237917174", "way/29680872", "way/29802915", "way/495570628", "way/825276184", "way/871988068"}
 
+# The parapets of the wide brick blocks of the terrace at 700 to 728 Commonwealth Avenue. The survey reads a flat
+# roof behind a parapet there and leaves its ornament open: these three shapes for the middle are a choice.
+_TERRACE = {"way/1189253166": "step", "way/1189253161": "steps", "way/1189253159": "raked"}
+
 CROWN = {"bracket": (.36, .50), "dentil": (.38, .46), "corbel": (.13, .27), "parapet": (.12, .08)}   # height and reach of a cornice's top
 EAVE = 0.27          # m: a rear wall ends this far above the roof
 WALL = 0.3           # m: the thickness of a parapet, from the wall's face back to the footprint
@@ -562,7 +566,9 @@ def _front_cornice(s):
         else:
             K.sweep(m, pts, [(0, 0), (.03, 0), (.03, .07), (.06, .07), (.06, .14)], s.brick, cb - .14)
             K.sweep(far, pts, [(0, 0), (.04, .02), (.04, .14)], s.brick, cb - .14, ends=False)
-            if cb - .2 - s.eave > .45:                                # sunk panels in the brick of a tall parapet
+            if s.v.key in _TERRACE:
+                low = _terrace_parapet(s, pts, walls, cb, low, shut)
+            elif cb - .2 - s.eave > .45:                              # sunk panels in the brick of a tall parapet
                 for w in walls:
                     k = max(1, round(w.L / 2.3)) if w.L > .9 else 0
                     for i in range(k):
@@ -570,7 +576,43 @@ def _front_cornice(s):
     if s.flat and s.kind in ("bracket", "dentil"):                     # the wall between the frieze and a tall parapet's roof line stays brick
         s.frieze = yf
     else:
-        s.frieze = cb - .6
+        s.frieze = low if s.v.key in _TERRACE else cb - .6
+
+
+def _terrace_parapet(s, pts, walls, cb, low, shut):
+    """The top of a wide block of the avenue's terrace: a stone cornice at the roof line over a course of brick
+    dentils, sunk panels in the parapet, and the parapet raised over the middle of the front round a blank tablet.
+    Returns the height the wall below is free to."""
+    m, b = s.m, s.brick
+    h, d = .24, .2
+    y = min(max(low + .1, s.eave - .12), cb - h - .52)
+    K.sweep(s.mesh, pts, _crown(h, d), s.stone, y, tops=True, ends=shut)
+    K.sweep(m, pts, K.cornice_profile(h, d, 1), s.stone, y)
+    K.sweep(m, pts, [(0, -.16), (.03, -.16), (.03, -.09), (.045, -.09), (.045, .02)], b, y)
+    K.dentils(m, pts, y, b, h=.09, width=.1, d=.05, pitch=.2, out=.045, effort=1)
+    w = max(walls, key=lambda q: q.L)
+    for q in walls:
+        k = max(1, round(q.L / 1.9)) if q.L > .9 else 0
+        for i in range(k):
+            K.panel(m, q, K.Rect(q.L * i / k + .16, q.L * (i + 1) / k - .16, y + h + .08, cb - .2), b, raise_=.03, edge=.06, effort=1)
+    a, c, T = min(2.5, w.L * .3), w.L / 2, s.T
+    half = {"step": [(a, 0), (a, .55)], "steps": [(a, 0), (a, .32), (a * .55, .32), (a * .55, .68)], "raked": [(a, 0), (a, .22), (.3, .74)]}[_TERRACE[s.v.key]]
+    path = [(c + u, T - .02 + yy) for u, yy in half] + [(c - u, T - .02 + yy) for u, yy in reversed(half)]
+    _raised(s, w, path, 0.0)
+    K.gable_coping(m, w, path, WALL + .12, .09, .06, s.trim, every=1.2, kneelers=False, effort=2)
+    q = K.Rect(c - .62, c + .62, T + .1, T + (.42 if _TERRACE[s.v.key] != "steps" else .5))
+    K.panel(m, w, q, s.stone, raise_=.045, edge=.055, effort=2)
+    return y - .2
+
+
+def _raised(s, w, path, o):
+    """A piece of parapet that stands over the rest: brick on all sides, along the outline `path` (from its right
+    foot over the top to the left one), its face `o` in front of the Wall w."""
+    w.shape(s.mesh, s.brick, path, o)
+    back = K.Wall(w.at(w.L, -WALL), w.at(0, -WALL))
+    back.shape(s.mesh, s.back, [(w.L - u, yy) for u, yy in reversed(path)], 0)    # the parapet's own, which it meets in one plane
+    for (ua, ya), (ub, yb) in zip(path, path[1:]):
+        w.face(s.mesh, s.brick, [(ua, ya, o), (ua, ya, -WALL), (ub, yb, -WALL), (ub, yb, o)])
 
 
 def _dogtooth(s, pts, cb, deep):
@@ -704,7 +746,8 @@ def _stone_end(s, w, x, y):
 
 def _meet(s):
     """The plain string courses the generator lays on a front, on the detail tier, made to meet. At a party line
-    they stop with the wall, 4 cm short, and the two houses' stones stood 8 cm apart: they are drawn out to it.
+    they stop with the wall, 4 cm short, and the two houses' stones stood 8 cm apart: they are drawn out to it,
+    or back from the front of a taller neighbour, which laps over this one's (_abuts).
     At the corners of a bow every facet has its own piece, square at the ends, with an open wedge between two:
     their outer corners go to the mitre. Moves the corners of what is there; nothing is added."""
     courses, moves = s.rl["courses"], []                      # (where a corner of a course may be, how near, how far it moves)
@@ -713,6 +756,11 @@ def _meet(s):
             for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
                 if q.what == "front" and q.L > .3:
                     p, by = (q.w.b, SLIT) if end else (q.w.a, -SLIT)
+                    moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * by, q.w.eu[1] * by)) for d in {0.0, *(c[2] for c in courses)}]
+        elif e.what == "party" and e.nb in BUILDINGS and e.nh - s.v.top > .6:      # the taller one's wall stands before the end of this front
+            for q, end in ((_next(s, e, -1), 1), (_next(s, e, 1), 0)):
+                if q.what == "front" and q.L > 1:
+                    p, by = (q.w.b, SLIT - WALL) if end else (q.w.a, WALL - SLIT)
                     moves += [((p[0] + q.w.n[0] * d, p[1] + q.w.n[1] * d), (q.w.eu[0] * by, q.w.eu[1] * by)) for d in {0.0, *(c[2] for c in courses)}]
     for bow in s.rl["bows"]:
         for p, q, r in zip(bow, bow[1:], bow[2:]):
@@ -794,11 +842,7 @@ def _gables(s):
         shape = ("steps", "scroll", "straight")[(first + i) % 3]
         w = K.Wall(G.row_off(c, eu, -wide / 2), G.row_off(c, eu, wide / 2))
         path = [(u + wide / 2, y - .02 + yy) for u, yy in _gable_path(shape, wide, rise + .04)]
-        w.shape(mesh, s.brick, path, .05)
-        back = K.Wall(w.at(w.L, -.3), w.at(0, -.3))
-        back.shape(mesh, s.back, [(wide - u, yy) for u, yy in reversed(path)], 0)     # the parapet's own, which it meets in one plane
-        for (ua, ya), (ub, yb) in zip(path, path[1:]):
-            w.face(mesh, s.brick, [(ua, ya, .05), (ua, ya, -.3), (ub, yb, -.3), (ub, yb, .05)])
+        _raised(s, w, path, .05)
         K.trim(mesh if s.thrift else far, w, path, [(0, .012), (.09, .012)], s.stone, ends=False, o=.05)
         K.gable_coping(m, w, path, .39, .1, .055, s.stone, o=.05, every=.9, kneelers=shape != "steps", effort=2)
         if shape == "steps":
@@ -948,7 +992,7 @@ def _front_pipe(s):
     over = [(y0, y1, d) for y0, y1, d in s.rl["courses"] if y0 > foot + .1 and y1 < s.frieze - .5]
     head = r.random() < .4
     top = s.frieze - (.3 if head else .02)
-    _spout(s, e.w, u, top, foot, over, head, r.choice((2.2, 2.6, 3.0)))
+    _spout(s, e.w, u, top, foot, over, head, r.choice((2.7, 3.0, 3.4)))
     K.downspout(s.far, e.w, u, top, foot, s.pipe, size=(.085, .055), shoe=False, effort=0)
     _book(s, e.w, 0, .22, -1, 99)
 
@@ -970,7 +1014,7 @@ def _rain_pipe(s, w, u, r, over=()):
     """A rain pipe from the gutter of a rear eave: a swan neck back to the wall, then straight down."""
     y = s.R - .07
     K.tube(s.m, w, [(u, y, .2), (u, y - .16, .2), (u, y - .62, .0575)], K.flat_section(.1, .075), s.pipe, caps=False)
-    _spout(s, w, u, y - .6, 0.0, over, every=r.choice((2.6, 3.0, 3.4)))
+    _spout(s, w, u, y - .6, 0.0, over, every=r.choice((3.0, 3.4, 3.8)))
     K.downspout(s.far, w, u, y - .2, 0.0, s.pipe, size=(.085, .055), shoe=False, effort=0)
     _book(s, w, u - .16, u + .16, -1, 99)
 
@@ -980,6 +1024,12 @@ def _rain_pipe(s, w, u, r, over=()):
 def _number(s):
     no = "".join(c for c in s.b.tags.get("addr:housenumber", "").replace(";", " ").replace(",", " ").replace("-", " ").split(" ")[0] if c.isdigit())
     return int(no) // 2 if no else G.h32(s.b.ref + "|number") % 97
+
+
+def _houses(s):
+    """How many houses stand in this outline: as many as it has front doors."""
+    pieces = [p["houses"] for p in s.o.get("line") or () if p.get("houses")] or [s.o.get("houses") or ()]
+    return max(1, sum(hs.get("door") is not None for houses in pieces for hs in houses))
 
 
 def _rears(s):
@@ -998,6 +1048,7 @@ def _rears(s):
     walls.sort(key=lambda e: (ahead[id(e)] < .9, -e.L))
     units = [(e, i, max(1, round(e.L / 7.5))) for e in walls for i in range(max(1, round(e.L / 7.5)))]
     whole = max(1, round(sum(e.L for e in walls if ahead[id(e)] > .9) / 8.5))      # so many houses' worth of doors and meters
+    made, bands = 0, []
     turn = 0
     for e, i, n in units:
         r, free = K.rng(s.b, f"rear{turn}"), ahead[id(e)]
@@ -1009,11 +1060,36 @@ def _rears(s):
                 _rain_pipe(s, e.w, x, r, over=lines)
         if free > .9:
             plan = ("service", "kitchen", "cellar")[(k + k // 4 + turn) % 3] if turn < whole else "plain"
-            if not _rear(s, e, u0, u1, plan, r, free, k + turn) and turn < whole < len(units):
+            out = _rear(s, e, u0, u1, plan, r, free, k + turn)
+            made += out
+            if not out and turn < whole < len(units):
                 whole += 1                                            # no room for a door here: the next wall has it
         if i == n - 1 and free > .9:
-            _band(s, e, lines)
+            bands.append((e, lines))
         turn += 1
+    if 0 < made < _houses(s):
+        _more_doors(s, [e for e in walls if ahead[id(e)] > .9], _houses(s) - made, k)
+    for e, lines in bands:
+        _band(s, e, lines)
+
+
+def _more_doors(s, walls, n, k):
+    """Several houses in one outline have a way out each: `n` more doors, in what room is left between the first ones
+    on the backs, and then on the walls of the yard beside them."""
+    yard = [e for e in s.edges[0] if e.what in ("rear", "side") and e not in walls and not e.street and e.L > 4 and K.open_ahead(e.w, s.ctx) > 2 and not _on_street(s, e)]
+    for e in walls + sorted(yard, key=lambda e: -e.L):
+        cuts = max(1, round(e.L / 5))
+        for i in range(cuts) if e.L > 3 else ():
+            u0, u1 = e.L * i / cuts, e.L * (i + 1) / cuts
+            if n < 1 or any(u0 - .6 < (a + b) / 2 < u1 + .6 and y0 < 0 and 1 < b - a < 2 for a, b, y0, y1 in _used(s, e.w)):
+                continue                                              # one there already
+            r = K.rng(s.b, f"door{e.i}{i}")
+            x = _spot(s, e.w, 1.06, -.2, 2.36, (u0 + u1) / 2, 2.2, pad=0)
+            if x is not None:
+                _back_door(s, e.w, x, "service", r, k + i + 1)
+            elif _low_door(s, e.w, u0, u1, (u0 + u1) / 2, "service", r, k + i + 1) is None:
+                continue
+            n -= 1
 
 
 def _string(s, e):
