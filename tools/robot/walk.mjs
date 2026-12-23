@@ -82,7 +82,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && e.s.name === 'bike hoop')) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
+    if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && /^(bike hoop|rack|ring|dock)$/.test(e.s.name))) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
     D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= 0.45 && D.lo[i] < 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });

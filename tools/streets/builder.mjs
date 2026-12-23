@@ -239,7 +239,7 @@ export function encode(B, solids = [], keep = null) {
   add('runMat', 1, 0); add('runTurn', 3, 0); add('runTone', 1, 0); add('runQuads', 3, 0); add('runX', 2, 0); add('runY', 3, 1); add('runZ', 2, 0);
   add('shapeV', 2, 1); add('shapeN', 1, 1); add('quadShape', 3, 0); add('quadX', 2, 1); add('quadY', 2, 1); add('quadZ', 2, 1); add('uv', 2, 0);
   const head = {
-    version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids,
+    version: 1, cell: CELL, unit: UNIT, uv: { min: [UV_MIN, UV_MIN], step: [UNIT, UNIT] }, columns, solids, replaces: B.replaces ?? [],
     materials: B.materials.map((m) => ({ name: m.name, color: linear(m.color), kind: m.kind, vary: m.vary ?? 0.05, textured: true })),
   };
   let js = Buffer.from(JSON.stringify(head));

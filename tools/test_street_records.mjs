@@ -99,7 +99,7 @@ console.log('4. everything placed, by record or by rule');
     check(n === 0, `${name}: none in a road, on a ramp, in a cycle track, crossing or wall`, n ? `${Object.entries(bad).map(([k, l]) => `${k} ${l.length}`).join(', ')}; first ${first[1][0].t ?? ''} ${first[1][0].x.toFixed(1)}, ${first[1][0].z.toFixed(1)}` : list.length);
   }
   const touch = (a, b, r) => a.filter((p) => b.some((q) => q !== p && Math.abs(p.x - q.x) < r && Math.hypot(p.x - q.x, p.z - q.z) < r));
-  for (const [label, a, b, r] of [['lamps in a trunk', lamps, R.trees, 0.8], ['furniture in a trunk', own, R.trees, 0.3], ['signal poles in a trunk', poles, R.trees, 0.6], ['lamps in a signal pole', lamps, poles, 0.4], ['furniture in a lamp post', own, lamps, 0.25], ['two lamps in one place', lamps, lamps, 1.5], ['furniture in furniture', own, own, 0.15], ['hydrants right by a lamp', hyd, lamps, 0.5]]) {
+  for (const [label, a, b, r] of [['lamps in a trunk', lamps, R.trees, 0.8], ['furniture in a trunk', own, R.trees, 0.3], ['signal poles in a trunk', poles, R.trees, 0.6], ['lamps in a signal pole', lamps, poles, 0.4], ['furniture in a lamp post', own.filter((i) => !(i.t === 'streetbox' && i.v === 0)), lamps, 0.25] /* (the lamp's own supply box stands round its post) */, ['two lamps in one place', lamps, lamps, 1.5], ['furniture in furniture', own, own, 0.15], ['hydrants right by a lamp', hyd, lamps, 0.5]]) {
     const n = touch(a, b, r); check(n.length === 0, `no ${label}`, n.length ? `${n.length}, first ${n[0].t ?? ''} ${n[0].x.toFixed(1)}, ${n[0].z.toFixed(1)}` : a.length);
   }
 }

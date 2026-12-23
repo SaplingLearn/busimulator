@@ -2,7 +2,7 @@
 // public/models/streets-close.bin, which src/streets.js draws within 40 m of the camera.
 //
 //   node tools/bake_streets.mjs                  all parts (npm run streets)
-//   node tools/bake_streets.mjs --only covers    only these (comma between); the others keep their ground
+//   node tools/bake_streets.mjs --only manholes    only these (comma between); the others keep their ground
 //   node tools/bake_streets.mjs --with _standing  all parts and this draft (files starting with _ are left out)
 //   node tools/bake_streets.mjs --out FILE       somewhere else
 //

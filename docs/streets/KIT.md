@@ -1,6 +1,6 @@
 # Making a part of the street
 
-Read this page and `tools/streets/parts/covers.mjs` (lies in the paving) or `tools/streets/parts/_standing.mjs`
+Read this page and `tools/streets/parts/_covers.mjs` (lies in the paving) or `tools/streets/parts/_standing.mjs`
 (stands up, stops the player). That is enough. Nothing else has to be opened or edited.
 
 **A part is one file, `tools/streets/parts/<name>.mjs`.** The bake finds it by listing the folder. Never edit a
@@ -34,6 +34,7 @@ export const solid = (S) => [];      // optional: what the player bumps into
 
 - `S.claim(id, x, z, radius, { anything }, { on: 'sidewalk' })` takes a disc of ground, or returns `false` when another
   part or something of the game's is there, or it is not wholly on that surface. `S.claimed(id)` gives them back in `build`.
+  A long piece: `S.claimRect(id, x, z, h, w, d, { anything }, { on, margin })`, `w` along its +x.
 - **What you add to a thing the game already stands there** (bolts on a lamp foot) needs no claim: loop over `S.lamps`.
 - `solid` returns `{ x, z, r, top }` (a post) or `{ x, z, h, w, d, top }` (a box; `w` along the kerb). Give it for
   anything thicker than 0.18 m and higher than 0.4 m that the game does not already make solid. Furniture is already solid.
@@ -102,10 +103,10 @@ sill is at 0.1 goes `at: [0, 0.35, z]`. `clamp` has the middle of its strap at y
 | a flat door on a round post | first a frame sunk into the post, `box(o, mat, w + .03, h + .03, d, { open: '-y -z', at: [0, sill, z] })` with its front just outside the post, then `door` on that front |
 | `onKerb(S, kerb, every, back, fn, { jitter })`, `onWall(S, wall, every, off, fn)` | places along a kerb line or a building; `fn(p)` usually claims `p.x, p.z` with `p.h` |
 
-**Materials** (`src/street-materials.js`): `cast_iron` `cast_iron_worn` `cast_iron_lid` `rust` `galvanised` `stainless`
+**Materials** (`src/street-materials.js`): `cast_iron` `cast_iron_worn` `cast_iron_lid` (diamonds) `cast_iron_weave` `tread_plate` `polymer_concrete` `rust` `galvanised` `stainless`
 `aluminium` `bronze` `brass` · `lamp_black` (the lamp posts) `black_paint` `green_paint` `grey_paint` `white_paint` `red_paint` `blue_paint`
 `hydrant_yellow` `hydrant_cap` `signal_yellow` `signal_black` `tactile_yellow` `tactile_red` · `granite` `granite_dark`
-`concrete` `grout` `asphalt_patch` `brick` `soil` `mulch` · `timber` `timber_dark` `rubber` `glass` `plastic_black`
+`asphalt_dark` `concrete` `grout` `asphalt_patch` `brick` `soil` `mulch` · `timber` `timber_dark` `rubber` `glass` `plastic_black`
 `plastic_white` `plastic_orange` `leaf_green` `leaf_brown` `paper` · `gap_dark` (holes and slots). Say what it is made of
 and never what colour it is; the looks are changed in that one table. Nothing here glows or is see-through.
 
@@ -115,20 +116,24 @@ and never what colour it is; the looks are changed in that one table. Nothing he
 |---|---|
 | `S.kerbs` | kerb lines `{ pts, cls, main, avenue, kind, layer, walk, length, closed, gaps }`, sidewalk on the right; `walk` is the sidewalk's drawn width. Side streets, main streets and bridges (`layer` > 0: skip these unless you mean them) |
 | `S.along(kerb, every, fn, from)` | `fn({ x, z, h, nx, nz, s, i, gap })` along it; `gap`: in the mouth of a ramp or driveway; `n` points to the sidewalk. Also for `S.walls` |
+| `S.inLanes(every, fn)`, `S.parked(x, z)` | points in the middle of every traffic lane `{ x, z, h, tx, tz, nx, nz, s, i, lane }`, +x the way cars go, +z to the kerb; is this a strip of parked cars |
 | `S.surface(x, z)` | `carriageway` `crossing` `driveway` `track` `cycletrack` `sidewalk` `path` `plaza` `parking` `pitch` `grass` `wood` `water` `building` `base` |
 | `S.y(x, z)`, `S.foot(x, z)` | height of the paving; of what stands on it. `out.at` and `out.stand` ask them for you |
 | `S.zone(x, z)` | `main` `side` `path` `far`: how much to spend |
 | `S.ramps`, `S.aprons`, `S.slope(x, z)` | kerb ramps and driveway aprons `{ x, z, h, half, flare, depth, ... }` (empty until `src/surface.js` is there); the lean of the paving, which `out.at` follows by itself |
 | `S.lamps` | `{ x, z, h, kind: 'main' 'side' 'path', height, scale, layer }`; `S.lampRadius(lamp, y)`, y from the lamp's foot, for what hugs the post (material `lamp_black`) |
 | `S.trees` | `{ x, z, h, pit: 'none' 'grate' 'open' 'brick' 'plain', half, trunk, trunkH, radius, form }` |
-| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }`, square posts `size` wide; `.heads .pedHeads .bikeHeads` |
+| `S.signals` | `.poles .posts .bikePosts`: `{ x, z, h, height, size }` (`onLamp`: the game has hung this one on a street lamp), square posts `size` wide; `.heads .pedHeads .bikeHeads` |
 | `S.furniture`, `S.furnitureSize(t)` | `{ t, x, z, h, v }`, `t`: hydrant bin recycle pay bollard news cabinet postbox rack blade bladeLamp sign. Shapes: `src/street-furniture.js` buildTemplates. Size: half width, half depth, height |
 | `S.crossings`, `S.stops` | every kerb end of every walk crossing `{ x, z, h, width, crossing }`; bus stops |
 | `S.places`, `S.walls` | benches, racks, docks, planters; building walls that face a sidewalk `{ ax, az, bx, bz, h, length, osm }` |
+| `S.nearestKerb(x, z, max)` | the kerb point nearest to a place `{ x, z, h, nx, nz, d, s, kerb }`, `d` negative on the road; or `null` |
+| `S.near(list, x, z, r)` | what of a list (`S.trees`, `S.crossings` ...) stands within r: use it in loops, a scan of the whole list for every metre of kerb takes minutes |
 | `S.claim`, `S.claimed`, `S.free`, `S.rand`, `S.facing` | above |
 | `S.net`, `S.ground`, `S.transit`, `S.toWorld(lng, lat)`, `S.fromWorld` | the raw road network, map, tracks; coordinates |
 
 Today the paving is drawn at 8 cm and everything the game stands on it stands at 0, so `at` and `stand` differ by 8 cm.
+Nothing at 0 is hidden by the paving (it writes no depth): never lift a foot by those 8 cm, it would float.
 When the roads are lowered (`src/ground.js` reads crew `core`'s `src/surface.js`; `S.lowered` is then true) both give the
 true surface: 0 on the sidewalk, -0.15 on the road. The kerb lines, ramps and aprons are `core`'s as soon as that file is
 there. A part that never writes a height needs no change.

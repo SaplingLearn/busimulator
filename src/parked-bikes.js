@@ -14,7 +14,7 @@ export const PARKED_BIKES = {
   max: 110,                                // m: seen this far, as far as their racks
   rackShare: 0.5, dockShare: 0.62,         // of the places taken (ESTIMATE; furniture.md 1.4)
   busy: 0.55,                              // m of ... a busy rack and an empty one: the share varies by this much from group to group
-  leg: { rack: 0.33, ring: 0 },            // m from the middle of a stand to its leg (T.rack of src/street-furniture.js)
+  leg: { rack: 0.18, ring: 0 },            // m from the middle of a stand to its leg (src/furniture/)
   lock: 0.15,                              // m behind the bike's middle: where the lock goes round that leg
   dock: 0.75,                              // m from a dock to its bike's middle
   long: 1.72, wide: 0.42,                  // m: the ground a parked bike needs to itself
@@ -35,6 +35,9 @@ export function placeParkedBikes(items, places = null, room = () => true) {
     return false;
   };
   for (const b of places?.parked ?? []) put(b);
+  // something else so near that the walk round to the saddle would go through it
+  const others = items.filter((o) => ['scooter', 'bench', 'benchOther', 'streetbox', 'bin', 'compactor'].includes(o.t));
+  const tight = (it, g) => { const x = it.x + Math.sin(it.h) * 0.9 * g, z = it.z + Math.cos(it.h) * 0.9 * g; return others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.95 || Math.hypot(o.x - it.x, o.z - it.z) < (/bench/.test(o.t) ? 2.4 : 1.8)); };
   for (const it of items) {
     if (it.t === 'dock') {
       const x = it.x + Math.sin(it.h) * T.dock, z = it.z + Math.cos(it.h) * T.dock;
@@ -46,7 +49,7 @@ export function placeParkedBikes(items, places = null, room = () => true) {
     const share = T.rackShare + (hash(Math.round(it.x / 14), Math.round(it.z / 14), 5) - 0.5) * T.busy;
     const way = hash(it.x, it.z, 3) < 0.5 ? 0 : Math.PI;
     for (const g of [-1, 1]) {
-      if (hash(it.x, it.z, g + 7) > share) continue;
+      if (it.side?.[g > 0 ? 1 : 0] === false || hash(it.x, it.z, g + 7) > share || tight(it, g)) continue;
       // along the stand, head to tail (their bars would meet), a leg of the stand where the lock is
       const h = it.h + Math.PI / 2 + (g > 0 ? way : Math.PI - way), back = leg - T.lock, s = Math.sin(it.h), c = Math.cos(it.h);
       const x = it.x + s * RACK_OFFSET * g + Math.sin(h) * back, z = it.z + c * RACK_OFFSET * g + Math.cos(h) * back;

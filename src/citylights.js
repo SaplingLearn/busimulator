@@ -90,7 +90,7 @@ export const GLOW = {
   },
   pool: { street: 0.5, path: 0.42, platform: 0.34 },
   poolSize: { main: [12, 8.5], side: [9.5, 7], path: [6.5, 6.5], platform: [5.5, 1.9] }, // half-axes: along, across
-  poolY: 0.12,             // above the ground (roads at 0.045); bridges add 0.03 per layer
+  poolY: 0.035,            // above the sidewalk, just over what lies in the paving (2 cm, tools/streets/kit.mjs LAY.most): any higher and it veils the feet of posts and furniture; bridges add 0.03 per layer
   lens: { street: 2.2, path: 2.4, platform: 1.6 },
   glow: { street: 0.75, path: 0.45, platform: 0.45, flood: 7, chapel: 4 }, // world half-size (m): just around the lantern
   haloPerLens: { bell: 3.1, flat: 3.6, globe: 2.4 }, // halo half-size of a lamp, in lens half-sizes

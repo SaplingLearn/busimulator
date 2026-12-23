@@ -1,12 +1,14 @@
 // Look at one part alone: 0.5, 2, 10 and 50 m away, by day, at night, and at night under a lamp, on one
 // sheet, in a few seconds. No server and no build needed.
 //
-//   node tools/look_street.mjs covers                      the first item of the part -> tools/cache/look/covers.png
-//   node tools/look_street.mjs covers --item 12            another one
-//   node tools/look_street.mjs covers --at 323,10          the one nearest to world x, z
-//   node tools/look_street.mjs covers --turn 180           from the other side (degrees; 0: from the front)
-//   node tools/look_street.mjs covers --game               the same item in the real game too (about 40 s more)
+//   node tools/look_street.mjs manholes                      the first item of the part -> tools/cache/look/manholes.png
+//   node tools/look_street.mjs manholes --item 12            another one
+//   node tools/look_street.mjs manholes --at 323,10          the one nearest to world x, z
+//   node tools/look_street.mjs manholes --turn 180           from the other side (degrees; 0: from the front)
+//   node tools/look_street.mjs manholes --game               the same item in the real game too (about 40 s more)
 //   node tools/look_street.mjs --kit                       every shape of the kit -> docs/streets/kit.png
+//   node tools/look_street.mjs manholes --wide               two more pictures from 4 m up
+//   The last row compares the shape the game draws from afar (src/furniture) with the close-up.
 //   --out FILE   --hours 13,21   --dist 0.5,2,10,50   --size 480x320
 //
 // It uses the game's light, sky and material (src/streets.js). What the game itself stands at that place (lamp
@@ -14,14 +16,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
 import { createSite, ROOT } from './streets/site.mjs';
 import { loadParts, bakeParts } from './streets/bake.mjs';
 import { Builder, encode, worldQuad } from './streets/builder.mjs';
+import { FURNITURE_TYPES } from '../src/street-furniture-place.js';
+import { Pen, toneAt } from '../src/furniture/shared.js';
 import { GALLERY } from './streets/gallery.mjs';
 
 const args = process.argv.slice(2), opt = {}; let id = null;
-while (args.length) { const a = args.shift(); if (a === '--kit' || a === '--game') opt[a.slice(2)] = true; else if (a.startsWith('--')) opt[a.slice(2)] = args.shift(); else id = a; }
+while (args.length) { const a = args.shift(); if (a === '--kit' || a === '--game' || a === '--wide') opt[a.slice(2)] = true; else if (a.startsWith('--')) opt[a.slice(2)] = args.shift(); else id = a; }
 if (!id && !opt.kit) { console.error('usage: node tools/look_street.mjs <part> [--item n | --at x,z] [--turn deg] [--game] | --kit'); process.exit(2); }
 const [w, h] = (opt.size ?? (opt.kit ? '300x220' : '480x320')).split('x').map(Number);
 const file = path.resolve(opt.out ?? path.join(ROOT, opt.kit ? 'docs/streets/kit.png' : `tools/cache/look/${id}${opt.item ? `-${opt.item}` : opt.at ? `-at${opt.at.replace(',', '_')}` : ''}${opt.turn ? `-turn${opt.turn}` : ''}.png`));
@@ -45,7 +48,7 @@ if (opt.kit) {
   });
   job = { data: encode(B).raw.toString('base64'), shots, cols: 6, w, h, title: 'The street kit (tools/streets/kit.mjs). In brackets: triangles of the whole picture.' };
 } else {
-  const S = await createSite(), { B } = bakeParts(S, await loadParts([id]));
+  const S = await createSite(), { B, solids } = bakeParts(S, await loadParts([id]));
   if (!B.items.length) { console.error(`${id} drew nothing`); process.exit(1); }
   let i = Number(opt.item ?? 0);
   if (opt.at) { const [x, z] = opt.at.split(',').map(Number); let best = Infinity; B.items.forEach((t, k) => { const d = Math.hypot(t.x - x, t.z - z); if (d < best) { best = d; i = k; } }); }
@@ -54,7 +57,14 @@ if (opt.kit) {
   const context = [], close = (o) => Math.hypot(o.x - it.x, o.z - it.z) < 12;
   for (const l of S.lamps.filter(close)) for (let y = 0; y < l.height; y += y < 1 ? 1 * l.scale : l.height) context.push({ x: l.x, z: l.z, y, h: y < 0.5 ? 1 * l.scale : l.height - y, r: S.lampRadius(l, y + 0.001), top: S.lampRadius(l, y < 0.5 ? l.scale * 0.999 : l.height) });
   for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts].filter(close)) context.push({ x: p.x, z: p.z, y: 0, w: p.size, d: p.size, h: p.height });
-  for (const f of S.furniture.filter(close)) { const s = S.furnitureSize(f.t) ?? (f.t === 'sign' || f.t === 'blade' ? [0.025, 0.025, 2.6] : null); if (s) context.push({ x: f.x, z: f.z, y: 0, w: 2 * s[0], d: 2 * s[1], h: s[2], turn: f.h }); }
+  // the shapes of src/furniture as the game draws them from afar: of the other things round it, and of this part itself
+  const others = { pos: [], nrm: [], col: [] }, mine = { pos: [], nrm: [], col: [] };
+  for (const f of S.furniture) {
+    const d = FURNITURE_TYPES[f.t], to = B.replaces.includes(f.t) ? mine : others; if (!d?.mid || Math.hypot(f.x - it.x, f.z - it.z) > 45) continue;
+    const o = new Pen(d.of.materials); d.mid(o, f.v, f); const c = Math.cos(f.h), s = Math.sin(f.h), tone = toneAt(d.of.id, f.x, f.z), y = S.foot(f.x, f.z);
+    for (let k = 0; k < o.pos.length; k += 3) { const [x, yy, z] = o.pos.slice(k, k + 3), [a, b, e] = o.nrm.slice(k, k + 3); to.pos.push(f.x + x * c + z * s, y + yy, f.z - x * s + z * c); to.nrm.push(a * c + e * s, b, -a * s + e * c); for (let q = 0; q < 3; q++) to.col.push(o.col[k + q] * (1 + o.vary[k / 3] * tone)); }
+  }
+  for (const f of S.furniture.filter(close)) { if (FURNITURE_TYPES[f.t]) continue; const s = S.furnitureSize(f.t) ?? (f.t === 'sign' || f.t === 'blade' ? [0.025, 0.025, 2.6] : null); if (s) context.push({ x: f.x, z: f.z, y: 0, w: 2 * s[0], d: 2 * s[1], h: s[2], turn: f.h }); }
   for (const t of S.trees.filter(close)) context.push({ x: t.x, z: t.z, y: 0, r: t.trunk, top: t.trunk * 0.7, h: t.trunkH });
   const dist = (opt.dist ?? '0.5,2,10,50').split(',').map(Number), hours = (opt.hours ?? '13,21').split(',').map(Number), shots = [];
   const rows = [...hours.map((hour) => ({ hour })), ...(hours.some((x) => x > 19 || x < 6) ? [{ hour: 21, lamp: true }] : [])];
@@ -63,9 +73,12 @@ if (opt.kit) {
     const far = d < 1.5 ? d + Math.min(0.4, m.size * 0.3) : d, eye = d < 1.5 ? [look[0] + dir[0] * far * 0.75, look[1] + far * 0.66, look[2] + dir[1] * far * 0.75] : [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d];
     shots.push({ ...r, eye, look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xd8d2c4, label: `${d} m, ${r.hour}:00${r.lamp ? ', under a lamp' : ''}${d > 40 ? ' (the game stops at 40 m)' : ''}` });
   }
-  job = { data: encode(B, [], (q) => near[B.own[q]]).raw.toString('base64'), shots, cols: dist.length, w, h, context, title: `${id}: item ${B.items.indexOf(it)} of ${B.items.length} at x ${it.x.toFixed(1)} z ${it.z.toFixed(1)}, ${m.tris} triangles, on ${S.surface(it.x, it.z)}. Seen from ${Number(opt.turn ?? 0)} + 25 degrees off its front (+z); the road is on the other side of the front` };
+  if (mine.pos.length) for (const [d, far] of [[3, true], [3, false], [40, true], [40, false]]) { const look = m.mid; shots.push({ hour: 13, far, fov: d > 10 ? 2 * Math.atan(Math.max(1.4, m.size) / 40) * 57.3 : 60, eye: [look[0] + dir[0] * d, ground + 1.65, look[2] + dir[1] * d], look, ground, color: COLORS[S.surface(it.x, it.z)] ?? 0xd8d2c4, label: `${far ? 'the shape from AFAR' : 'the close-up'}, ${d} m${d > 10 ? ' (zoomed)' : ''}` }); }
+  if (opt.wide) for (const far of [true, false]) shots.push({ hour: 13, far, eye: [it.x + dir[0] * 14, ground + 4, it.z + dir[1] * 14], look: [it.x, ground, it.z], ground, color: 0xd8d2c4, label: `${far ? 'from afar' : 'close-up'}, 14 m, from 4 m up` });
+  job = { others, mine, data: encode(B, [], (q) => near[B.own[q]]).raw.toString('base64'), shots, cols: dist.length, w, h, context, title: `${id}: item ${B.items.indexOf(it)} of ${B.items.length} at x ${it.x.toFixed(1)} z ${it.z.toFixed(1)}, ${m.tris} triangles, on ${S.surface(it.x, it.z)}. Seen from ${Number(opt.turn ?? 0)} + 25 degrees off its front (+z); the road is on the other side of the front` };
   console.log(job.title);
-  if (opt.game) game = shots.filter((s) => !s.lamp && Math.hypot(s.eye[0] - s.look[0], s.eye[2] - s.look[2]) < 15).map((s, k) => { const [lng, lat] = S.fromWorld(s.eye[0], s.eye[2]), dx = s.look[0] - s.eye[0], dz = s.look[2] - s.eye[2]; return `${String(k).padStart(2, '0')}-${s.hour}h=view=street&lng=${lng.toFixed(7)}&lat=${lat.toFixed(7)}&yaw=${((Math.atan2(-dx, -dz) * 180) / Math.PI).toFixed(2)}&eye=${s.eye[1].toFixed(3)}&pitch=${((Math.atan2(s.look[1] - s.eye[1], Math.hypot(dx, dz)) * 180) / Math.PI).toFixed(2)}&hour=${s.hour}`; });
+  if (opt.game) game = shots.filter((s) => !s.lamp && s.far === undefined && Math.hypot(s.eye[0] - s.look[0], s.eye[2] - s.look[2]) < 15).map((s, k) => { const [lng, lat] = S.fromWorld(s.eye[0], s.eye[2]), dx = s.look[0] - s.eye[0], dz = s.look[2] - s.eye[2]; return `${String(k).padStart(2, '0')}-${s.hour}h=view=street&lng=${lng.toFixed(7)}&lat=${lat.toFixed(7)}&yaw=${((Math.atan2(-dx, -dz) * 180) / Math.PI).toFixed(2)}&eye=${s.eye[1].toFixed(3)}&pitch=${((Math.atan2(s.look[1] - s.eye[1], Math.hypot(dx, dz)) * 180) / Math.PI).toFixed(2)}&hour=${s.hour}`; });
+  if (opt.game) fs.writeFileSync(path.join(ROOT, `tools/cache/look/${id}.bin`), encode(B, solids).bytes); // the game is shown this file
 }
 
 // a page of vite's own, on a free port
@@ -85,12 +98,9 @@ try {
   console.log(path.relative(ROOT, file));
 } finally { await browser.close(); }
 if (game) { // the real game, everything baked afresh; the 50 m picture shows nothing of the tier there
-  const bin = path.join(ROOT, 'public/models/streets-close.bin');
-  execFileSync('node', [path.join(ROOT, 'tools/bake_streets.mjs'), '--with', id], { stdio: 'inherit' });
-  if (!fs.existsSync(bin)) throw new Error('nothing baked');
   const { spawn } = await import('node:child_process');
   const dir = file.replace(/\.png$/, '-game');
-  await new Promise((ok, no) => spawn('node', [path.join(ROOT, 'tools/shoot.cjs'), String(port), dir, '--size', '960x540', '--sheet', ...game], { stdio: 'inherit' }).on('close', (c) => (c ? no(new Error('shoot.cjs failed')) : ok())));
+  await new Promise((ok, no) => spawn('node', [path.join(ROOT, 'tools/shoot.cjs'), String(port), dir, '--size', '960x540', '--sheet', '--also', `streetsFile=tools/cache/look/${id}.bin`, ...game], { stdio: 'inherit' }).on('close', (c) => (c ? no(new Error('shoot.cjs failed')) : ok())));
 }
 await server.close();
 process.exit(failed ? 1 : 0);

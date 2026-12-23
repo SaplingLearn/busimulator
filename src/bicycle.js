@@ -21,6 +21,7 @@
 // street photographs (docs/streets/furniture.md): most are black, grey or dark blue. No brand
 // marks, no lettering; the shared scheme's bikes are plain blue.
 
+import { BIKE_SHARE } from './furniture/shared.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RIDE, blobMaterial, BLOB_SHADOW_Y, randomLook, makeRng } from './character.js';
@@ -32,7 +33,7 @@ export { BIKE_KIND, BIKE_KINDS };
 /** Frame colours (plain paint, no marks). */
 export const BIKE_COLORS = [0x1f2226, 0x2a3b5c, 0x8c2a2a, 0x2e5a44, 0xd8d6cf, 0x6b6f75, 0x3f7fa8, 0xc9a23a, 0x5e3a6e, 0x9cc4b2, 0xb85c2c, 0x14161a];
 /** The shared scheme's blue (docs/streets/furniture.md 1.3). */
-export const SHARE_BLUE = 0x1f6fb5;
+export const SHARE_COLOR = BIKE_SHARE.frame; // (the invented scheme of the docks: src/furniture/shared.js)
 
 /**
  * Bits of a bike's options mask. Bits 8..10: the panniers' colour, an index into PANNIERS. The
@@ -443,9 +444,9 @@ export function bikeSpec(i, where = 'rack', { rackSide = 0, kind: want = -1 } = 
   const r = makeRng(i * 2654435761 + 977);
   r(); // the first number follows i too closely
   const seed = r(), uKind = r(), uPaint = r();
-  if (where === 'dock') return { kind: K.share, color: SHARE_BLUE, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  if (where === 'dock') return { kind: K.share, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
   const riding = where === 'ride', k = want >= 0 ? want : pick(riding ? RIDDEN_MIX : PARKED_MIX, uKind);
-  if (k === K.share) return { kind: k, color: SHARE_BLUE, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
+  if (k === K.share) return { kind: k, color: SHARE_COLOR, options: O.lamps | O.bell | O.reflectors, wear: 0.12 + 0.3 * r(), seed, ride: true };
   const e = EXTRAS[k];
   let m = 0;
   if (r() < e[0] * (riding ? 1.3 : 1)) m |= O.lamps;

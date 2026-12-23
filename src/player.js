@@ -387,12 +387,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const fx = -Math.sin(b.h), fz = -Math.cos(b.h);      // the way the bike points
     const lx = -Math.cos(b.h), lz = Math.sin(b.h);       // its left
     // roll it out of the rack toward the rider (forwards or backwards), or the other way, or, in a row of racks
-    // with the next one in the way, a step aside from the stand it leans on: the first place with room for the rider
+    // with the next one in the way, a step aside from the stand it leans on: the first place with room for the
+    // rider, and never off the kerb among the cars
     const out = (pos.x - b.x) * fx + (pos.z - b.z) * fz >= 0 ? BIKE_PULL_OUT : -BIKE_PULL_OUT, away = b.side > 0 ? 1 : -1;
     let roll = null, aside = 0;
     for (const [u, v] of PULL_OUT) {
       const a = u * out, q = v * away, x = b.x + fx * a + lx * q, z = b.z + fz * a + lz * q;
-      if (!collision.isFree || collision.isFree(x, z, 0.3)) { roll = a; aside = q; break; }
+      if ((!collision.isFree || collision.isFree(x, z, 0.3)) && !(groundAt && groundAt(x, z) < groundAt(b.x, b.z) - 0.05)) { roll = a; aside = q; break; }
     }
     if (roll === null) return; // hemmed in: it stays where it is
     aRoll = roll;

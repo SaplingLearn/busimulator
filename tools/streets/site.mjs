@@ -165,6 +165,43 @@ export async function createSite() {
     }
   };
 
+  /** Points every `every` m along the middle of every traffic lane at street level: fn({ x, z, h, tx, tz, nx, nz,
+   *  s, i, lane }). t: the way cars go (an item's +x); n: to the right of it, towards the kerb (its +z). */
+  S.inLanes = (every, fn, from = every / 2) => {
+    const o = {};
+    for (const l of net.lanes) {
+      if (l.kind !== 'lane' || l.layer !== 0 || NO_KERB.has(l.cls)) continue;
+      for (let s = from, i = 0; s < l.length; s += every, i++) { net.sampleLane(l, s, o); const tx = -Math.sin(o.heading), tz = -Math.cos(o.heading); fn({ x: o.x, z: o.z, tx, tz, nx: -tz, nz: tx, h: facing(-tz, tx), s, i, lane: l }); }
+    }
+  };
+  const parkSegs = new Segs(16), po = {};
+  for (const p of net.parking ?? []) { const l = net.lanes[p.lane], pts = []; if (!l) continue; for (let s = p.s0; ; s = Math.min(p.s1, s + 4)) { net.sampleLane(l, s, po); pts.push(po.x + Math.cos(po.heading) * p.offset, po.z - Math.sin(po.heading) * p.offset); if (s >= p.s1) break; } parkSegs.line(pts, p.width / 2, p); }
+  /** Is (x, z) in a strip where the game parks cars? What lies there is mostly hidden. */
+  S.parked = (x, z, pad = 0) => !!parkSegs.hit(x, z, null, pad);
+
+  /** The things of a list ({ x, z } each, e.g. S.trees, S.crossings) within r of (x, z), in the list's order.
+   *  Use it inside loops: going through a whole list for every metre of kerb takes minutes. */
+  const nearGrids = new WeakMap();
+  S.near = (list, x, z, r) => {
+    let g = nearGrids.get(list);
+    if (!g) { nearGrids.set(list, (g = new Grid(8))); list.forEach((o, i) => g.add(o.x, o.z, o.x, o.z, [i, o])); }
+    const out = [];
+    for (let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for (let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++) for (const e of g.map.get(i * 100003 + j) ?? NONE) if (Math.hypot(e[1].x - x, e[1].z - z) <= r) out.push(e);
+    return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  };
+
+  /** The nearest point of a kerb line at street level within `max` m: { x, z, h, nx, nz (to the sidewalk), d, s,
+   *  kerb }, or null. d is negative where (x, z) is on the road side. */
+  let kerbSegs = null;
+  S.nearestKerb = (x, z, max = 8) => {
+    if (!kerbSegs) { kerbSegs = new Segs(8); for (const k of S.kerbs) if (k.layer === 0) { let s = 0; const p = k.pts; for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L > 1e-6) kerbSegs.line([p[i], p[i + 1], p[i + 2], p[i + 3]], 0, { k, s, L }); s += L; } } }
+    let best = null, bd = max;
+    for (let i = Math.floor((x - max) / 8); i <= Math.floor((x + max) / 8); i++) for (let j = Math.floor((z - max) / 8); j <= Math.floor((z + max) / 8); j++) for (const q of kerbSegs.map.get(i * 100003 + j) ?? NONE) { const d = Math.sqrt(segD2(x, z, q)); if (d < bd) { bd = d; best = q; } }
+    if (!best) return null;
+    const { k, s, L } = best.tag, tx = (best.c - best.a) / L, tz = (best.d - best.b) / L, t = Math.max(0, Math.min(L, (x - best.a) * tx + (z - best.b) * tz)), kx = best.a + tx * t, kz = best.b + tz * t;
+    return { x: kx, z: kz, nx: -tz, nz: tx, h: facing(-tz, tx), d: ((x - kx) * -tz + (z - kz) * tx < 0 ? -1 : 1) * bd, s: s + t, kerb: k };
+  };
+
   // ---- what the game places --------------------------------------------------------------------------------
   /** Lamp posts: { x, z, h, look, spec, kind: 'main' | 'side' | 'path', height, layer }; look and spec: src/lamp-looks.js. h turns +z away
    *  from the road (the arm reaches over the road, along -z). */
@@ -216,13 +253,13 @@ export async function createSite() {
   /** Benches, racks, docks, planters of src/people-places.js: S.places.benches, .racks, .docks ... */
   lazy(S, 'places', () => buildPlaces({ net, collision: S.collision, layout, ground, surface: S.lowered ? S.core : null }));
   const sf = await import('../../src/street-furniture-place.js');
-  /** Street furniture: { t, x, z, h, v } with t one of hydrant bin recycle pay bollard news cabinet postbox
-   *  rack blade bladeLamp sign; +z is the front. */
+  /** Street furniture: { t, x, z, h, v } with t a type of src/furniture (hydrant, compactor, bench ...) or one of pay
+   *  cabinet blade bladeLamp sign signpost; +z is the front. */
   lazy(S, 'furniture', () => {
     const l = S.lamps, lamps = new Float32Array(l.length * 4), g = S.signals;
     l.forEach((e, i) => lamps.set([e.x, e.z, e.height, e.kind === 'path' ? 1 : e.kind === 'side' ? 2 : 0], i * 4));
     const poles = [...g.heads.map((h) => ({ x: h.poleX, z: h.poleZ })), ...g.pedHeads, ...g.bikeHeads];
-    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places) });
+    return sf.placeStreetFurniture({ ground, net, collision: S.collision, surface: S.lowered ? S.core : null, lamps, poles, avoid: sf.streetFurnitureAvoidList(S.places), places: S.places });
   });
   /** Recorded sign posts: { x, z, h, strapped, r, top, plates: [{ kind, w, h, y, z }] } in the item's own frame:
    *  +z is the way the plates look, y the plate's middle, z its face (src/street-signs.js signLayout). strapped:
@@ -233,7 +270,7 @@ export async function createSite() {
     return { x: f.x, z: f.z, h: f.h, strapped, r: strapped ? (lamp ? S.lampRadius(lamp, 2.6) : 0.1) : SIGN_POST.half, on: strapped ? (lamp ? 'lamp' : 'signal') : 'post', ...signLayout(f.plates, strapped) };
   }));
   /** The size of a piece of furniture the player bumps into: [half width, half depth, height]. */
-  S.furnitureSize = (t) => sf.SF_SOLID[t] ?? null;
+  S.furnitureSize = (t, it = null) => { const own = sf.FURNITURE_TYPES[t]?.solid; return typeof own === 'function' ? (it ? own(it) : null) : sf.SF_SOLID[t] ?? null; };
   /** Building walls: { ax, az, bx, bz, h, nx, nz, length, osm }, n and +z away from the building; every wall
    *  over 2 m with a sidewalk, path or plaza in front of it. Going along +x keeps the building behind. */
   lazy(S, 'walls', () => {
@@ -256,10 +293,8 @@ export async function createSite() {
     for (const l of S.lamps) add(l.x, l.z, l.kind === 'path' ? 0.15 : 0.26, 'lamp');
     for (const t of S.trees) add(t.x, t.z, t.pit === 'none' ? 0.5 : t.half * 1.42, 'tree');
     for (const p of [...S.signals.poles, ...S.signals.posts, ...S.signals.bikePosts]) add(p.x, p.z, p.size + 0.1, 'signal');
-    for (const f of S.furniture) if (f.t !== 'bladeLamp') { const s = sf.SF_SOLID[f.t]; add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : f.t === 'rack' ? 0.4 : 0.1, f.t); }
-    for (const b of S.places.benches ?? []) add(b.x, b.z, 0.9, 'bench');
-    for (const b of S.places.docks ?? []) add(b.x, b.z, 0.5, 'dock');
-    for (const b of S.places.racks ?? []) add(b.x, b.z, 0.4, 'rack');
+    for (const f of S.furniture) if (f.t !== 'bladeLamp' && !(f.t === 'signpost' && f.v === 1)) { const s = S.furnitureSize(f.t, f); if (!s || Math.max(s[0], s[1]) < 0.4) add(f.x, f.z, s ? Math.hypot(s[0], s[1]) : 0.1, f.t); else { // a long thing: discs along it
+      const r = Math.min(s[0], s[1]), L = Math.max(s[0], s[1]) - r, n = Math.ceil(L / r), c = Math.cos(f.h), q = Math.sin(f.h); for (let k = -n; k <= n; k++) { const u = (k / n) * L; if (s[0] > s[1]) add(f.x + c * u, f.z - q * u, r, f.t); else add(f.x + q * u, f.z + c * u, r, f.t); } } }
     for (const p of S.places.planters ?? []) add(p.x, p.z, Math.hypot(p.w ?? 1.4, p.l ?? 3) / 2, 'planter');
     return g;
   })());
@@ -267,7 +302,7 @@ export async function createSite() {
   /** Is a disc of radius r clear of claims and of what the game stands there? on: the surfaces it must lie on
    *  wholly, e.g. 'sidewalk' or ['carriageway']. over: true to ignore the game's own things; ground: true to ignore claims. */
   S.free = (x, z, r, { on = null, over = false, ground = false } = {}) => {
-    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
+    if (on) { const ok = Array.isArray(on) ? on : [on]; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) if (!ok.includes(S.surface(x + a, z + b))) return false; }
     return (ground || !clash(claimGrid, x, z, r)) && (over || !clash(fixed(), x, z, r));
   };
   /** Take a disc of ground for part `id`. false when it is not free. `item` is kept for S.claimed(id). */
@@ -277,6 +312,19 @@ export async function createSite() {
     claims.push(c); claimGrid.add(x - r, z - r, x + r, z + r, c);
     if (!byId.has(id)) byId.set(id, []);
     byId.get(id).push(c);
+    return true;
+  };
+  /** The same for a rectangle w (along the item's +x) by d, turned by h: one entry in S.claimed(id), { ...item, x, z, h,
+   *  w, d }. opts.on is tested every 15 cm or so, up to `margin` m beyond the edges. */
+  S.claimRect = (id, x, z, h, w, d, item = {}, { on = null, over = false, margin = 0 } = {}) => {
+    const c = Math.cos(h), s = Math.sin(h), at = (a, b) => [x + a * c + b * s, z - a * s + b * c], W = w + 2 * margin, D = d + 2 * margin;
+    if (on) { const ok = Array.isArray(on) ? on : [on], n = Math.max(2, Math.ceil(W / 0.15)), m = Math.max(2, Math.ceil(D / 0.15)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (!ok.includes(S.surface(...at((i / n - 0.5) * W, (j / m - 0.5) * D)))) return false; }
+    const short = Math.min(w, d), long = Math.max(w, d), n = Math.max(1, Math.ceil(long / short)), r = Math.hypot(short, long / n) / 2, P = [];
+    for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * long; P.push(w >= d ? at(t, 0) : at(0, t)); }
+    if (!P.every(([a, b]) => S.free(a, b, r, { over }))) return false;
+    for (const [a, b] of P) { const q = { id, x: a, z: b, r }; claims.push(q); claimGrid.add(a - r, b - r, a + r, b + r, q); }
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push({ ...item, id, x, z, h, w, d });
     return true;
   };
   S.claimed = (id) => byId.get(id) ?? [];

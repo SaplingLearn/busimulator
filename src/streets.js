@@ -10,6 +10,7 @@
 // collision here, from the same file, so the two cannot disagree.
 import * as THREE from 'three';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
+import { createLampLight, lampLit } from './lamp-light.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -45,7 +46,8 @@ export function streetMaterial() {
 }
 
 /** Adds colour and streetKind to a page of quads (CloseTier's addAttributes). Exported for the look page. */
-export function streetAttributes(pack) {
+export function streetAttributes(pack, lamps = null) {
+  const lit = lamps ? createLampLight(lamps) : null;
   const c = new THREE.Color();
   const mats = pack.materials.map((m) => {
     const t = STREET_MATERIALS[m.name]; // today's table wins over the baked colour
@@ -53,10 +55,11 @@ export function streetAttributes(pack) {
     return { rgb: [c.r, c.g, c.b], kind: Math.max(0, STREET_KINDS.indexOf(t?.kind ?? m.kind)), vary: t?.vary ?? m.vary ?? 0 };
   });
   return (geometry, ranges) => {
-    const n = geometry.attributes.position.count, color = new Uint16Array(n * 3), kind = new Uint8Array(n * 4);
+    const n = geometry.attributes.position.count, color = new Uint16Array(n * 3), kind = new Uint8Array(n * 4), P = geometry.attributes.position, lamp = lit ? new Uint8Array(n * 4) : null;
     for (const [first, count, , , run] of ranges) {
       const m = mats[run === undefined ? 0 : pack.runMat[run]], own = run === undefined ? 128 : pack.runTone[run];
       const k = 65535 * (1 + m.vary * (own - 128) / 127), r = Math.min(65535, m.rgb[0] * k), g = Math.min(65535, m.rgb[1] * k), b = Math.min(65535, m.rgb[2] * k);
+      if (lamp) { lit.write(lamp, first, P.getX(first), P.getY(first), P.getZ(first)); for (let i = first * 4 + 4; i < (first + count) * 4; i++) lamp[i] = lamp[i - 4]; } // one light a piece
       for (let i = first; i < first + count; i++) {
         color[i * 3] = r; color[i * 3 + 1] = g; color[i * 3 + 2] = b;
         kind[i * 4] = m.kind; kind[i * 4 + 1] = own;
@@ -64,6 +67,7 @@ export function streetAttributes(pack) {
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
     geometry.setAttribute('streetKind', new THREE.BufferAttribute(kind, 4));
+    if (lamp) geometry.setAttribute('aLamp', new THREE.BufferAttribute(lamp, 4, true));
   };
 }
 
@@ -82,7 +86,9 @@ export function solidWalls(solids) {
 
 async function fetchTier() {
   try {
-    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
+    // tools/look_street.mjs --game shows a file of its own (dev server only), so that several can look at once
+    const own = import.meta.env?.DEV ? new URLSearchParams(location.search).get('streetsFile') : null;
+    const res = await fetch(own ? `/${own}` : `${import.meta.env?.BASE_URL ?? '/'}models/streets-close.bin`);
     if (!res.ok) return null;
     let buf = new Uint8Array(await res.arrayBuffer());
     if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -90,7 +96,8 @@ async function fetchTier() {
   } catch { return null; }
 }
 
-export async function createStreets(ctx) {
+/** extra.lamps: cityLights.lamps, whose light falls on the pieces after dark (src/lamp-light.js). */
+export async function createStreets(ctx, extra = {}) {
   const bytes = await fetchTier();
   if (!bytes) { console.info('[streets] no public/models/streets-close.bin: npm run streets'); return null; }
   const { far, ...numbers } = STREETS;
@@ -99,7 +106,7 @@ export async function createStreets(ctx) {
     head = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true))));
     const pack = parseClose(bytes);
     if (!pack.cells) return null;
-    tier = new CloseTier(pack, { plain: null, atlas: streetMaterial() }, streetAttributes(pack), { name: 'streets-close', kind: KIND, far, ...numbers });
+    tier = new CloseTier(pack, { plain: null, atlas: lampLit(streetMaterial()) }, streetAttributes(pack, extra.lamps ?? null), { name: 'streets-close', kind: KIND, far, ...numbers });
   } catch (err) {
     console.warn('[streets] streets-close.bin is unreadable, drawing without it:', err);
     return null;
@@ -113,6 +120,8 @@ export async function createStreets(ctx) {
   console.info(`[streets] ${tier.pack.cells} cells, ${head.solids?.length ?? 0} solids (${walls} walls), ${(bytes.length / 1e6).toFixed(1)} MB in memory`);
   return {
     tier,
+    /** types of src/furniture whose close-up is in the file (parts say `replaces`) */
+    replaces: head.replaces ?? [],
     update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats(),
   };

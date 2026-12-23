@@ -19,15 +19,11 @@
 //                                                  most 3: where somebody may stand
 //   benches:  [ { x, z, h } ]                      plain benches at the student union plaza
 //   racks:    [ { x, z, h } ]                      inverted-U hoops (src/bicycle.js createBikeRacks)
-//   docks:    [ { x, z, h } ]                      the dock row outside the dorm towers
-//   parked:   [ { x, z, h, side, dock } ]          parked bikes (in racks: side -1 / 1, the hoop is on their left /
-//                                                right; or in docks); which bike: src/bicycle.js bikeSpec
 //   plazaPoint(hot, rng, out) -> out { x, z } | null   a free standing point on a plaza
 // }
 //
 // HEADING: as everywhere (src/roadnet.js), forward = (-sin h, -cos h).
 
-import { RACK_OFFSET } from './bicycle.js';
 
 /** Seat height of the 'sit' pose (src/character.js SIT_SEAT_HEIGHT; not imported: no three.js here). */
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
@@ -67,8 +63,6 @@ const UNION_ROOMS = [
 // grass inside this box. Busy on fine afternoons, sparse otherwise, empty at night.
 const BEACH_BOX = { x0: -62, x1: 250, z0: -162, z1: -100 };
 
-// the second dock row, 725 Comm Ave (the BU Central block, north side)
-const DOCK_725 = { x: 128, z: -17 };
 
 // dorms: never quite empty, busiest late at night (lng/lat of the street front)
 const DORMS = [
@@ -666,10 +660,10 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
   // planter (0.46 m sittable rim) on the west flank against the building return; long rack runs
   // parallel to the east face, near the east door, with a bike repair station; two benches on the
   // east flank by the sidewalk. Pieces that would not stand free are dropped.
+  const benches = [], racks = [], planters = [], stations = [];
   // nothing of this stands in a trunk (collision does not know the trees)
   const tr = ground?.trees ?? [];
   const treeFree = (x, z, r) => { for (let i = 0; i + 1 < tr.length; i += 2) if (Math.abs(tr[i] - x) < r && Math.abs(tr[i + 1] - z) < r && hyp(tr[i] - x, tr[i + 1] - z) < r) return false; return true; };
-  const benches = [], racks = [], docks = [], parked = [], planters = [], stations = [];
   const uh = hotOf('union');
   if (uh >= 0) {
     const EAST = -Math.PI / 2, WEST = Math.PI / 2; // headings facing +x / -x
@@ -698,45 +692,6 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     }
   }
 
-  // bike-share dock rows (b5 (e)5): outside the dorm towers (700 Comm Ave) and in the BU Central
-  // block (725): 18 docks a metre apart in one straight row at the kerb (the furniture zone), each
-  // facing the road with its bike standing behind it; a pay pillar at one end
-  const dockRows = [];
-  function placeDockRow(cx, cz, n) {
-    const rh = mainHeading(cx, cz), c = Math.cos(rh), s = Math.sin(rh);
-    const near = edgesNear(cx, cz, 40);
-    let best = null;
-    for (let v = -12; v <= 12; v += 0.25) {      // across the street (right of the lane heading)
-      for (const u0 of [0, -5, 5, -10, 10]) {
-        let good = 0;
-        const x0 = cx + c * v - s * u0, z0 = cz - s * v - c * u0;
-        const lc = laneClear(x0, z0);
-        if (lc < 1.5 || lc > 7) continue;
-        const roadRight = laneClear(x0 + c, z0 - s) < laneClear(x0 - c, z0 + s);
-        const bx = roadRight ? -c : c, bz = roadRight ? s : -s; // toward the buildings
-        for (let k = 0; k < n; k++) {
-          const u = u0 + (k - (n - 1) / 2) * 1.0;
-          const x = cx + c * v - s * u, z = cz - s * v - c * u;
-          if (collision.isFree(x, z, 0.45) && collision.isFree(x + bx * 0.7, z + bz * 0.7, 0.45) && laneClear(x, z) > 0.8 && bikeClear(x, z) > 0.9 && bikeClear(x + bx * 0.7, z + bz * 0.7) > 0.9 && edgeDist(x + bx * 0.7, z + bz * 0.7, near) > 0.7 && edgeDist(x, z, near) < 3.2 && railClear(x, z) > 8) good++;
-        }
-        // on the sidewalk (within 3.2 m of its walking line, so never in the parking lane), and of
-        // those the row nearest the traffic: the kerbside furniture zone
-        if (good === n) { const sc = lc + Math.abs(u0) * 0.15; if (!best || sc < best.sc) best = { v, u0, sc, roadRight }; }
-      }
-    }
-    if (!best) return;
-    const h = best.roadRight ? rh - Math.PI / 2 : rh + Math.PI / 2;
-    const row = [];
-    for (let k = 0; k < n; k++) {
-      const u = best.u0 + (k - (n - 1) / 2) * 1.0;
-      const d = { x: cx + c * best.v - s * u, z: cz - s * best.v - c * u, h, row: dockRows.length };
-      docks.push(d); row.push(d);
-    }
-    dockRows.push(row);
-  }
-  placeDockRow(DORMS[0].x, DORMS[0].z, 18);
-  placeDockRow(DOCK_725.x, DOCK_725.z, 17);
-
   // small racks by building entrances along Comm Ave and on the plazas
   {
     const near = new Map();
@@ -757,26 +712,6 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
         }
       }
     }
-  }
-
-  // bikes: most hoops have one or two, docks about two in three
-  {
-    racks.forEach((r, k) => {
-      const c = Math.cos(r.h), s = Math.sin(r.h);
-      for (const off of [-RACK_OFFSET, RACK_OFFSET]) {
-        if (hashU(k, off > 0 ? 1 : 2) > (r.union ? 0.78 : 0.5)) continue;
-        // a hoop's bikes stand parallel to it, head to tail (their bars would meet), a little back,
-        // so that the hoop's leg is beside the seat tube, where the lock goes round both
-        const turned = (hashU(k, 3) < 0.5) === off > 0, h = r.h + (turned ? Math.PI : 0), back = 0.055;
-        parked.push({ x: r.x + c * off + Math.sin(h) * back, z: r.z - s * off + Math.cos(h) * back, h, side: (off > 0) === turned ? 1 : -1 });
-      }
-    });
-    docks.forEach((d, k) => {
-      if (hashU(k, 11) > 0.68) return;
-      // the bike stands across the row, front wheel in the dock
-      const f = { x: -Math.sin(d.h), z: -Math.cos(d.h) };
-      parked.push({ x: d.x - f.x * 0.8, z: d.z - f.z * 0.8, h: d.h, side: 0, dock: true });
-    });
   }
 
   // the lawns: people sitting on the grass (singles and little clusters facing the sun or each other)
@@ -864,5 +799,5 @@ export function buildPlaces({ net, collision, layout, ground = null, surface = n
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, dockRows, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, docks, parked, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
 }

@@ -34,11 +34,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const p of hw?.poles ?? []) walls.push(post(p.x, p.z, 0.15, 3, 'signal pole'));
   for (const p of hw?.posts ?? []) walls.push(post(p.x, p.z, 0.08, 3, 'signal post'));
 
-  // ---- posts and hoops of src/street-furniture.js (its bins, hydrants and boxes have walls already) --------
+  // ---- posts of src/street-furniture.js (everything of src/furniture has walls already, by its `solid`) --------
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
   for (const it of streetFurniture?.items ?? []) {
     if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post'));
-    else if (it.t === 'rack') walls.push(along(it.x, it.z, it.h, 0.33, 0.04, 0.88, 'bike hoop'));
   }
 
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------
@@ -58,12 +57,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   let n = col.addWalls(walls, 'street-solid', { extra: true });
 
-  // ---- bike hoops, benches, docks and planters of src/people.js -------------------------------------------------
-  const pl = people?.places;
-  if (pl) n += col.addWalls(pl.racks.map((r) => along(r.x, r.z, r.h + Math.PI / 2, 0.33, 0.03, 0.85, 'bike hoop')), 'street-solid', { extra: true });
+  // ---- planters and the repair station of src/people.js -------------------------------------------------
   const list = [];
   people?.object?.traverse((o) => { if (o.name === 'people-furniture') list.push({ pos: o.geometry.attributes.position.array, idx: null }); });
-  if (list.length) n += col.addDrawn(list, 'street-solid', 'bench or bike dock');
+  if (list.length) n += col.addDrawn(list, 'street-solid', 'planter');
 
   // ---- the stations: shelters, benches, cabinets, lifts, the tunnel's parapets -----------------------------------
   // (everything still that ends above 0.6 m: the platforms' own faces are steps, not walls)

@@ -2,7 +2,7 @@
 // bolts, the seam and screws of the black two-piece wrap, the hand-hole door on the sidewalk side, and the
 // wear: paint chips at shoe height, rust low down. The game draws the post; flutes and mouldings are other parts.
 // Sizes: docs/streets/poles_signs.md 1.1 and 2; what is not there (doors, wear, plates of the steel posts) is an estimate.
-import { box, lathe } from '../kit.mjs';
+import { box, lathe, circle, sheet, rect } from '../kit.mjs';
 
 export const id = 'lamp_feet';
 export const order = 60;
@@ -109,11 +109,28 @@ function path(o, S, lamp, g, R) {
   on(o, S, lamp, 0, 0.24, 0.005, () => { const q = (m, w, h, z) => o.quad(m, [-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]); q('cast_iron_worn', 0.035, 0.075, 0); q('black_paint', 0.031, 0.071, 0.004); });
   for (let i = 0; i < 3; i++) on(o, S, lamp, ((1 + Math.floor(R() * 7)) / 8) * TAU, i ? 0.17 + R() * 0.18 : g + 0.05, 0.005, () => patch(o, i === 1 ? 'cast_iron_worn' : 'rust', 0.03 + R() * 0.03, 0.02 + R() * 0.02, R));
 }
+/** Wound round the shaft at height y: a steel band all round, or a torn strip of old tape on `some` of its 12 sides [4 a side]. */
+function wound(o, mat, r, y, h, t, from = 0, some = 12) {
+  const a = circle((r + t) / Math.cos(Math.PI / 12), 12), b = circle(r * 0.86, 12), torn = some < 12;
+  for (let i = 0; i < some; i++) {
+    const j = (from + i) % 12, k = (j + 1) % 12, y0 = y - h / 2 + (torn ? 0.004 * i : 0), y1 = y0 + h, cut = torn && i === some - 1 ? h * 0.45 : 0;
+    o.quad(mat, [a[j][0], y0, a[j][1]], [a[k][0], y0 + cut, a[k][1]], [a[k][0], y1, a[k][1]], [a[j][0], y1, a[j][1]]);
+    o.quad(mat, [a[j][0], y1, a[j][1]], [a[k][0], y1, a[k][1]], [b[k][0], y1, b[k][1]], [b[j][0], y1, b[j][1]]);
+  }
+}
+/** What years leave on a post at eye and hand height: tape, the band of a sign that is gone, a small blank tag. By version, so half the posts have none. */
+function left(o, S, lamp, v, R) {
+  const y = 1.25 + 0.45 * R(), r = S.lampRadius(lamp, y);
+  if (v === 0) wound(o, R() < 0.5 ? 'grey_paint' : 'paper', r, y, 0.045, 0.002, Math.floor(R() * 12), 5 + Math.floor(R() * 3));
+  if (v === 2) wound(o, 'stainless', r, y + 0.5, 0.019, 0.002);
+  if (v === 4) on(o, S, lamp, Math.PI / 2, y + 0.15, 0.004, () => sheet(o, 'aluminium', rect(0.055, 0.085), 0.003, { at: [0, 0, 0] }));
+}
 const walled = (S, p, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => S.buildingPoly(p.x + a, p.z + b)); // the records put a few against or in a wall
 const DRAW = { avenue: wrap, acorn: wrap, octagon: steel, highway: steel, concrete: stone, timber: pole, path };
 
 export function build(S, out) {
-  const done = [];
+  const done = [], cell = (l) => `${Math.floor(l.x / 25)},${Math.floor(l.z / 25)}`, crowd = new Map(); // where three stand in one cell they get no extras
+  for (const l of S.lamps) crowd.set(cell(l), (crowd.get(cell(l)) ?? 0) + 1);
   for (const lamp of S.lamps) {
     if (lamp.layer || walled(S, lamp, 0.2)) continue;
     // a version that no lamp within 45 m has
@@ -121,6 +138,6 @@ export function build(S, out) {
     let v = Math.floor(S.rand(id, lamp.x, lamp.z, 'version') * VERSIONS); for (let i = 0; i < VERSIONS && taken.has(v); i++) v = (v + 1) % VERSIONS;
     done.push({ x: lamp.x, z: lamp.z, look: lamp.look, v });
     let k = 0; const R = () => S.rand(id, v, k++, lamp.look), g = S.y(lamp.x, lamp.z) - S.foot(lamp.x, lamp.z); // g: the paving above the post's foot
-    out.stand(lamp.x, lamp.z, lamp.h, (o) => DRAW[lamp.look](o, S, lamp, g, R));
+    out.stand(lamp.x, lamp.z, lamp.h, (o) => { DRAW[lamp.look](o, S, lamp, g, R); if (crowd.get(cell(lamp)) < 3 && lamp.look !== 'timber') left(o, S, lamp, v, R); });
   }
 }

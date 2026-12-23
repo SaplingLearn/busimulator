@@ -128,7 +128,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     // each piece keeps its own name: nearest item
     const grid = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
     for (const it of furniture.items) { const k = key(it.x, it.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(it); }
-    const nameAt = (x, z) => { let b = null, bd = 4; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const it of grid.get(key(x + i * 4, z + j * 4)) ?? []) { const d = Math.hypot(it.x - x, it.z - z); if (d < bd) { bd = d; b = it; } } return b ? { blade: 'street-name post', bladeLamp: 'lamp', sign: 'sign post', rack: 'bike hoop', news: 'paper box', pay: 'pay station', recycle: 'bin', postbox: 'post box' }[b.t] ?? b.t : 'street furniture'; };
+    const nameAt = (x, z) => { let b = null, bd = 4; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const it of grid.get(key(x + i * 4, z + j * 4)) ?? []) { const d = Math.hypot(it.x - x, it.z - z); if (d < bd) { bd = d; b = it; } } return b ? { blade: 'street-name post', bladeLamp: 'lamp', sign: 'sign post', rack: 'bike hoop', ring: 'bike ring', benchOther: 'bench', dock: 'bike dock', dockplate: 'bike dock', dockpay: 'bike dock', dockmap: 'bike dock', pay: 'pay station', postbox: 'post box' }[b.t] ?? b.t : 'street furniture'; };
     const b = furniture.batch, pos = b.geometry.attributes.position.array;
     for (let i = 0; i < b.chunks.count; i++) if (!(b.chunks.near[i] > 0)) {
       const r = b.getGeometryRangeAt(i);
@@ -139,9 +139,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   function scene() {
     world.player.object.parent.traverse((o) => { if (o.name === 'citylights-posts') for (const b of o.children) if (b.chunks) batch(b, () => 'lamp'); });
     for (const o of traffic.hardware.meshes) instanced('signal post', o);
-    people.object.traverse((o) => { if (o.name === 'people-furniture') mesh('bench or bike dock', o); });
-    const r = people.racks.object, m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
-    for (const k of world.places.racks) geometry(idOf('bike hoop'), r.geometry.attributes.position.array, r.geometry.index?.array ?? null, m4.compose(new THREE.Vector3(k.x, groundY(k.x, k.z), k.z), q.setFromAxisAngle(up, k.h), one).elements);
+    people.object.traverse((o) => { if (o.name === 'people-furniture') mesh('planter', o); });
   }
   // ---- the Green Line: everything but the trains and the wires --------------------------------------------
   transit.group.traverse((o) => {
