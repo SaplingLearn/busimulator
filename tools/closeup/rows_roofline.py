@@ -33,7 +33,8 @@ _WAYS = """
 825276180 825276182 825276184 836247399 871988068 1006629898 1006629899 1119478979 1189253159 1189253161 1189253166
 1189270381 1189270382 1189270383 1189420778 1189420779 1189420780 1189420781 1189420782 1189420783 1189420784
 1235203386 1237917174 1258740884 1258740885 1258740886 1258740887 1258740892 1258740893 1258740894 1258740895
-1258740896"""
+1258740896
+1235203387 1258740883 1258740891 29513109 722271645"""
 _RELATIONS = """
 9679543 9679544 9679545 9679546 9679547 9679548 9679549 9679550 9679551 9679552 9679553 9679554 9679555 9679556
 9679557 9679558 9679559 9679560 9679561 9679562 9679563 9679564 9679565 9679567 9679568 9679569 9679570 9679572
@@ -49,7 +50,8 @@ _RELATIONS = """
 9685998 9685999 9686000 9686001 9686002 9686003 9686004 9686005 9686006 9686007 9686008 9686009 9686010 9686011
 9686012 9686013 9686014 9686015 9686016 9686017 9686018 9686019 9686020 9686021 9686022 9686023 9686024 9686025
 9686026 9686027 9686028 9686029 9686030 9686031 9712504 9712505 9712506 9712507 9712512 9712513 9712517 9712519
-9712521 9712522 9712523 9712524 9712525 9811331 9811332 9811333 11268507"""
+9712521 9712522 9712523 9712524 9712525 9811331 9811332 9811333 11268507
+9685917 9685926 9685928 9685931"""
 BUILDINGS = {"way/" + i for i in _WAYS.split()} | {"relation/" + i for i in _RELATIONS.split()}
 
 PLAIN = {
@@ -82,8 +84,8 @@ GROUPS = {ref: (kind, paint, refs[0]) for refs, kind, paint in _GROUPS for ref i
 
 # Neighbours that OpenStreetMap maps against these houses and the model does not build: the wall towards them
 # stands open to view.
-NOT_BUILT = {"relation/9685913", "relation/9685917", "relation/9685926", "relation/9685928", "relation/9685931", "way/29513109",
-             "way/722271645", "way/1235203387", "way/1258740883", "way/1258740891"}
+NOT_BUILT = {"relation/9685918", "relation/9685925", "relation/9685929", "relation/9685932", "way/1235203388", "way/1258740882",
+             "way/1258740890", "way/29885636"}
 
 # Houses whose detail tier has no room for chimney pots and for copies of the consoles, copings and gutters: beyond
 # the close tier's reach they show only what the main mesh has of them.
@@ -692,11 +694,23 @@ def _side_copings(s):
                 K.flashing(s.m, e.w, e.nh + .55, .22, effort=1)
 
 
+def _without_slots(chains):
+    """The chains, parted where a notch of the outline is no wider than the walls stand out: its two sides lie
+    on each other there, and a moulding cannot turn back on itself."""
+    back = lambda e, g: e.w.n[0] * g.w.n[0] + e.w.n[1] * g.w.n[1] < -.9
+    for run, closed in chains:
+        cuts = [i for i in range(0 if closed else 1, len(run)) if back(run[i - 1], run[i])]
+        if cuts and closed:
+            run, cuts, closed = run[cuts[0]:] + run[:cuts[0]], [i - cuts[0] for i in cuts[1:]], False
+        for i, j in zip([0] + cuts, cuts + [len(run)]):
+            yield run[i:j], closed
+
+
 def _rear_eaves(s):
     """Three brick courses stepping out and a half-round gutter: what a plain rear wall ends in."""
     kinds = ("rear",) if s.flat else ("rear", "side", "over", "blind")
     s.eaves = []
-    for run, closed in _chains(s, kinds):
+    for run, closed in _without_slots(_chains(s, kinds)):
         pts = [run[0].w.a] + [e.w.b for e in run]
         if not closed:
             for end, e in ((0, _next(s, run[0], -1)), (1, _next(s, run[-1], 1))):
@@ -1458,9 +1472,10 @@ def _bare_wall(s, e, w, u0, r):
         x = u - u0
         if a is e and .9 < x < w.L - .9:
             h = hu + .1
-            w.bracket(s.mesh, "wall_brick", [(0, 2.3), (.28, 2.62), (.28, top - 1.7), (0, top - 1.1)], x - h, x + h)
-            for y, d in ((2.5, .31), (top - 1.78, .32)):
-                w.box(m, s.back, x - h - .03, x + h + .03, y, y + .14, .2, d, "flrb")
+            d0 = .1 if s.ctx.footprint_at(w.at(x, -.1), (s.v.key,)) else .28      # less where the wall stands on the plot next door
+            w.bracket(s.mesh, "wall_brick", [(0, 2.3), (d0, 2.62), (d0, top - 1.7), (0, top - 1.1)], x - h, x + h)
+            for y, d in ((2.5, d0 + .03), (top - 1.78, d0 + .04)):
+                w.box(m, s.back, x - h - .03, x + h + .03, y, y + .14, d0 - .08, d, "flrb")
             _book(s, w, x - h - .15, x + h + .15, 2.2, 99)
     K.sweep(m, w, [(.022, -.2), (.022, .56), (0, .6)], "rows_roofline_parge", 0)
     # the rain pipe, from an outlet in the parapet
