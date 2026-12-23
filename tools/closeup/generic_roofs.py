@@ -270,16 +270,38 @@ def door_step(mesh, w, u0, u1, y=.14, out=.45):
     K.nosings(mesh.close, w, u0, u1, [(out, y)])
 
 
+def shine(ctx, w, pts, mat="lit_warm", on=16.3, off=30.5):
+    """A lit quad on the glass of a lamp, lying as the glass does. pts: (u, y, o) of its corners as seen from
+    in front: foot left, foot right, head right, head left."""
+    if ctx.lit is not None:
+        ctx.lit.face(mat, [w.P(*p) for p in pts], [(on, off)] * 4)
+
+
 def lit_lantern(mesh, ctx, w, u, y, o=.2, far=True, **kw):
+    """A lantern whose own panes are lit, the four that do not face the wall: between its corner bars, so
+    that it is a body of light from any side and not a card in front of a dark one."""
     K.lantern(mesh.close, w, u, y, o=o, effort=2, **kw)
     if far:
         K.lantern(mesh.detail, w, u, y, h=.4, o=o - .012, effort=0, **kw)
-    K.glow(ctx, w, K.Rect(u - .055, u + .055, y - .1, y + .1), o=o + .11)
+    h = kw.get("h", .42)
+    g = h * .55
+    if kw.get("square"):                                 # K.lantern()'s measures: the glass at .88 of its half width, posts to .74
+        a, rows, turns = h * .2, 1, (-90, 0, 90)
+        reach, half = (lambda t: a * .88 + .003), (lambda t: a * .74)
+    else:                                                # six sides, narrower at the foot, a corner to the street
+        r, rows, turns = h * .22, 6, (-90, -30, 30, 90)      # (upright rows: the game lights parallelograms, and where two overlap they are twice as bright)
+        reach, half = (lambda t: r * (.62 + .38 * t) * math.cos(math.pi / 6) + .003), (lambda t: r * (.62 + .38 * t) / 2 - .01)
+    for deg in turns:
+        s, c = math.sin(math.radians(deg)), math.cos(math.radians(deg))
+        for k in range(rows):
+            t0, t1, q = k / rows, (k + 1) / rows, half((k + .5) / rows)
+            shine(ctx, w, [(u + s * reach(t) + c * x, y + g * (t - .5), o + c * reach(t) - s * x) for t, x in ((t0, -q), (t0, q), (t1, q), (t1, -q))])
 
 
 def pack_lamp(mesh, ctx, w, u, y):
+    """A K.wall_pack() with the light on its sloping glass."""
     K.wall_pack(mesh.close, w, u, y)
-    K.glow(ctx, w, K.Rect(u - .13, u + .13, y - .06, y + .08), o=.17, mat="lit_neutral")
+    shine(ctx, w, [(u + x, y + dy - .002, o + .003) for x, dy, o in ((-.13, -.065, .034), (.13, -.065, .034), (.13, .085, .146), (-.13, .085, .146))], "lit_neutral")
 
 
 def old_door_out(mesh, ctx, v, faces, wide=1.8, high=4.4, proud=2.2):
@@ -342,13 +364,13 @@ def services(mesh, ctx, b, f, tag, clear=(), low=True, gas=True):
                 K.dryer_vent(m, f.w, a + .2 + r.random() * (c - a - .4), s.y0 + r.choice((.55, 2.35)), r.choice(("kit_white", "kit_grey")), effort=1)
 
 
-def base_and_course(mesh, ctx, faces, ys, gaps, base="blk_granite", trim="trim_stone", course=None, top=.44):
+def base_and_course(mesh, ctx, faces, ys, gaps, base="blk_granite", trim="trim_stone", course=None, top=.44, slot=()):
     """The generic code's granite and stone bands replaced by a water table and a moulded string course,
     on the detail tier: a sweep costs no more than they did. Both stop at the gaps, and at a party
     wall that stands in the open, so their ends are shut. course: the faces with a string course, if
-    not all of them."""
+    not all of them. slot: walls without windows that the base goes on along (Walls)."""
     K.clear_bands(mesh, ctx, faces, -1, ys[1] + .35)
-    for line, closed in lines_between(faces, gaps):
+    for line, closed in lines_between(list(faces) + list(slot), gaps):
         K.sweep(mesh.detail, line, [(.07, -.2), (.07, top - .14), (.1, top - .12), (.1, top - .06), (0, top)], base, ends=True, closed=closed)
     if course or course is None:
         for line, closed in K.runs(faces if course is None else course):
@@ -688,17 +710,16 @@ def aberdeen_25(mesh, b, ctx, vols):
     dress_windows(mesh, ctx, b, [front], head_kind="key", head_h=.26, head_d=.085, sill_d=.1)
     clear = back_of_house(mesh, b, ctx, v, rear, "25rear")
     dress_windows(mesh, ctx, b, [rear], efforts=(2, 1, 1), far=0, cool=.2, head_kind="segmental", head_mat=lambda s: s.brick(), head_h=.2, head_d=.02, sill_d=.08)
-    base_and_course(mesh, ctx, [front], ys, [(w, u - hw - .3, u + hw + .3)])
-    base_and_course(mesh, ctx, [rear], ys, [(rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=())
+    side = party_walls(v, 8)
+    south, slot = sorted(side, key=lambda w: w.n[1])                   # south the map has a house and the model none; north is a slot a metre wide
+    bare, slot = open_party_wall(mesh, v, south), open_party_wall(mesh, v, slot)
+    base_and_course(mesh, ctx, [front, rear], ys, [(w, u - hw - .3, u + hw + .3), (rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=[front], slot=[slot])
     # the top: dentils under the bed moulding on the street front, a plain brick parapet at the back
     e = next(e for e in v.top_edges if e["cornice"])
     soffit = e["top"] - e["ch"]
     K.sweep(m, front.w, K.stack(K.step(.05), K.step(0, .16), K.step(-.05)), "trim_stone", soffit - .4)
     K.dentils(m, front.w, soffit - .26, "trim_stone", h=.1, width=.075, d=.06, pitch=.15, out=.05, effort=1)
     K.sweep(m, front.w, K.string_profile(.12, .05, 1), "trim_stone", soffit - .78)
-    side = party_walls(v, 8)
-    south = min(side, key=lambda w: w.n[1])                            # the map has a house there, the model none
-    bare = open_party_wall(mesh, v, south)
     bare_side(mesh, b, bare, ys, v.top_edges[-1]["top"] - v.top_edges[-1]["ch"], [v.top_edges[-1]["deep"] + south.L * t for t in (.27, .7)])
     finish_edges(mesh, b, v)
     chimneys(mesh, v, front.storeys[0].brick(), [(w, w.L * t, .5) for w in side for t in (.27, .7)])
@@ -810,7 +831,8 @@ def aberdeen_19(mesh, b, ctx, vols):
     clear = back_of_house(mesh, b, ctx, v, rear, "19rear")
     dress_windows(mesh, ctx, b, [rear], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=0, cool=.2, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
     dress_windows(mesh, ctx, b, [north], mat=dark, lights=(2, 1), efforts=(2, 1, 1), far=1, cool=.1, head_kind="soldier", head_mat=lambda s: s.brick(), head_h=.2, head_d=.012, sill_d=.08)
-    base_and_course(mesh, ctx, [front, rear, north], ys, [(w, a - .2, c + .2), (rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=[front, north])
+    slot = [open_party_wall(mesh, v, q) for q in party_walls(v, 8)]    # a metre from the house beside it: in sight from both ends
+    base_and_course(mesh, ctx, [front, rear, north], ys, [(w, a - .2, c + .2), (rear.w, clear[0][0] + .28, clear[0][1] - .28)], course=[front, north], slot=slot)
     x = (north.storeys[0].piers()[2][0] + north.storeys[0].piers()[2][1]) / 2
     drain(m, north.w, x, v.top_edges[0]["y_roof"], over=[(ys[1] - .12, ys[1] + .12, .1)], effort=1)
     services(mesh, ctx, b, north, "19north", [(x - .3, x + .3)], low=False)
@@ -1064,6 +1086,8 @@ def beacon_838(mesh, b, ctx, vols):
         return -1.3 < o0 and o1 < .3 and c < y_sign + .1 and u0 > -.1 and u1 < w.L + .1 and (o1 > .002 or o0 < -.02 and o1 < -.001)
     K.take(mesh, ctx, old, "detail")
     K.take(mesh, ctx, lambda mat, pts: mat == "blk_bulkhead" and old(mat, pts) and K.on(w, pts)[4] > -.05, "main")
+    K.take(mesh, ctx, lambda mat, pts: mat == v.ord.get("fascia") and K.on(w, pts)[1] - K.on(w, pts)[0] < .01 and K.on(w, pts)[4] > -.01
+           and K.on(w, pts)[5] < .3, "main")                # the sign board's ends, in one plane with the end piers' own
     K.clear_lit(ctx, w, K.Rect(-.1, w.L + .1, -1, y1), reach=1.4)
     alum, base, bar = "kit_bronze", "blk_granite", .075
     tile = w.L / max(1, round(w.L / 3.2))                   # the painted glass has a bar at the start and in the middle of every tile,
@@ -1108,7 +1132,13 @@ def beacon_838(mesh, b, ctx, vols):
     K.sweep(m, K.Wall(w.at(0, .1), w.at(w.L, .1)), K.cavetto(.09, .12, 3), street["trim"], y1 - .15)
     for u in (w.L * .27, w.L * .73):
         K.gooseneck(m, w, u, y1 + .32, reach=.72, drop=.0, effort=2)
-        K.glow(ctx, w, K.Rect(u - .13, u + .13, y1 + .205, y1 + .235), o=.72)
+        side = [(.102 * math.cos(math.pi * k / 5), .102 * math.sin(math.pi * k / 5)) for k in range(5)]
+        from_ = [(-sum(e[n] for e in side) / 2) for n in (0, 1)]
+        for j in range(1, 5):                                 # the lens in its mouth: ten sides, laid out in ten rhombs without a lap
+            for i in range(j):
+                p = [from_[n] + sum(e[n] for e in side[i + 1:j]) for n in (0, 1)]
+                shine(ctx, w, [(u + p[0] + s * side[i][0] + t * side[j][0], y1 + .216, .72 + p[1] + s * side[i][1] + t * side[j][1])
+                               for s, t in ((0, 0), (1, 0), (1, 1), (0, 1))])
     for s, u in ((-1, .3), (1, w.L - .3)):                    # caps and feet of the end piers
         q = w.returns(u - .3, u + .3, G.BLK_PROUD)
         K.sweep(m, q, K.string_profile(.16, .05, 1), street["trim"], y_sign - .12, ends=False)
