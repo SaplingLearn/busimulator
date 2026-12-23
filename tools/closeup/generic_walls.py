@@ -255,9 +255,11 @@ def back_door(mesh, b, ctx, f):
     return q.u0 - .02, q.u1 + .02
 
 
-def crown(m, line, closed, roof, blocks=True, pitch=.62):
+def crown(m, line, closed, roof, blocks=True, pitch=.62, frieze=True):
     """The mouldings of a plain box cornice (K.roofline): an ogee under it, blocks below its soffit and a
-    cyma along its top."""
+    cyma along its top. frieze: a face over the generic code's frieze, whose pieces stop square and leave a slit at every corner."""
+    if frieze:
+        K.sweep(m, line, [(.15, -.2), (.184, -.2), (.184, 0)], roof["trim"], roof["soffit"], closed=closed, ends=False)
     K.sweep(m, line, K.ogee(.16, .15), roof["trim"], roof["soffit"] - .36, closed=closed)
     if blocks:
         K.modillions(m, line, roof["soffit"], roof["trim"], pitch=pitch, d=.17, h=.12, out=.18, effort=1)
@@ -723,6 +725,9 @@ def wood_window(m, w, r, kind, paint="kit_white", trim="gw_board", effort=2, cap
     if kind != "one":
         beads(m, w, r, paint)
     q = r.opening
+    if cap:                                                # behind the joints of cap and lintel, where the pale wall would glint through
+        high = max(.14, r.painted.y1 - q.y1 + .012)
+        w.rect(m, trim, q.u0 - .098, q.u1 + .098, q.y1 + high - .03, q.y1 + high + .8 * (.09 + .3 * high), .042)
     for u0, u1 in ((q.u0 - .11, q.u0 - .02), (q.u1 + .02, q.u1 + .11)):
         w.box(m, trim, u0, u1, q.y0 - .02, q.y1, 0, .032, "flr")
 
@@ -1515,10 +1520,12 @@ def shops(mesh, v, ctx, exclude, rng):
                 K.gooseneck(m, w, w.L * t, 3.72, reach=.62, mat="kit_black")
                 K.glow(ctx, w, K.Rect(w.L * t - .08, w.L * t + .08, 3.42, 3.5), o=.62, on=16.3, off=26.0)
         elif k in (0, 3):                                    # a strip light under a hood along the panel
-            for x in ([w] if k == 0 else [ws[20], ws[7], ws[11], ws[14]]):
-                L = min(3.0, x.L * .8)
-                x.box(m, "kit_black", x.L / 2 - L / 2, x.L / 2 + L / 2, band[1] + .1, band[1] + .16, .02, .2)
-                K.glow(ctx, x, K.Rect(x.L / 2 - L / 2 + .05, x.L / 2 + L / 2 - .05, band[1] + .085, band[1] + .1), o=.12, mat="lit_soft", on=16.3, off=26.0)
+            mid = starts[run.index(w)] + w.L / 2
+            for c in ([mid] if k == 0 else [mid * .14, mid * .43, mid * .72, mid]):
+                K.sweep(m, K.along(run, c - 1.3, c + 1.3), [(.02, 0), (.2, 0), (.2, .06), (.02, .06)], "kit_black", band[1] + .1)
+                line = K.along(run, c - 1.25, c + 1.25)       # neutral: the game takes such a strip for a lamp and never leaves one dark
+                for x in (K.Wall(p, q) for p, q in zip(line, line[1:])):
+                    K.glow(ctx, x, K.Rect(0, x.L, band[1] + .085, band[1] + .1), o=.12, mat="lit_neutral", on=16.3, off=26.0)
     # the awning of the round shop, over the pavement above head height
     w = ws[20]
     K.awning(mesh, w, .25, w.L - .55, 3.02, proj=1.05, drop=.55, valance=.2, mat="kit_canvas", scallops=0, ribs=3)
@@ -1546,8 +1553,11 @@ def shop_door(h, v, ctx, k, w, i, u, width, frame, style, head):
 def shops_piers(h, v):
     """Brick piers between the shops, a little in front of the wall, with a stone foot and a cap."""
     m, ws = h.mesh.close, h.walls
-    for i, u0, u1 in ((0, .02, .46), (0, ws[0].L - .38, ws[0].L - .02), (1, .02, .38), (1, ws[1].L - .38, ws[1].L - .02), (2, .02, .38), (6, ws[6].L - .38, ws[6].L - .02),
-                      (7, .02, .38), (20, ws[20].L - .38, ws[20].L - .02), (21, .02, .38), (21, ws[21].L - .46, ws[21].L - .02)):
+    for i in (0, 1, 6, 20):                                  # one pier bent round the angle between two shops
+        L = ws[i].L
+        for x, mat, y0, y1, d in ((0, "wall_brick", .46, 3.0, .055), (.015, "blk_granite", 0, .46, .085), (.02, "trim_stone", 3.0, 3.58, .1), (.035, "trim_stone", 3.58, 3.66, .15)):
+            K.sweep(m, K.along(ws[i:i + 2], L - .38 - x, L + .38 + x), [(0, y0), (d, y0), (d, y1), (0, y1)], mat)
+    for i, u0, u1 in ((0, .02, .46), (21, ws[21].L - .46, ws[21].L - .02)):
         w = ws[i]
         w.box(m, "wall_brick", u0, u1, .46, 3.0, 0, .055, "flr")
         w.box(m, "blk_granite", u0 - .015, u1 + .015, 0, .46, 0, .085, "flrt")
@@ -1733,7 +1743,7 @@ def terrace_back(mesh, b, ctx, vols, top):
     front = [f for f in faces if f is not back and f.w.n[1] > .3 and f.ys[-1] < 12.5]
     roof = K.roofline(v)
     for line, closed in K.runs([f for f in front if f.w.L > 4]):
-        crown(m, line, closed, roof, pitch=.45)
+        crown(m, line, closed, roof, pitch=.45, frieze=False)
     w = back.w
     K.clear_windows(mesh, ctx, [back])
     brick = back.storeys[1].brick()
