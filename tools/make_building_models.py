@@ -3873,29 +3873,51 @@ def _lit_quad(ctx, a, b, nrm, out, t0, t1, ya, yb, mat, spans):
 
 
 def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
-    """Parapet, cornice lip and roof slab."""
+    """Parapet, cornice lip and roof slab. Every open edge is noted in v.top_edges for the close-up code
+    (closeup/generic_roofs.py tops()). v.cornice_on, when set, is asked cornice_on(a, b) for each wall:
+    where it says no the brick parapet goes up plain under a thin coping."""
     upper, ground, bay, family, cornice, mat = facade_mats(v)
     trim = getattr(v, "trim_mat", None) or CORNICE_MAT[cornice]
+    blk_off = getattr(v, "blk_off", False)            # a landmark's piece: its area draws the edge
+    cornice_on = getattr(v, "cornice_on", None)
+    notes = v.__dict__.setdefault("top_edges", [])
     p = v.parapet
     lip = getattr(v, "lip", None) or (0.15 if family == "glass" else 0.4)
     ch = getattr(v, "cornice_h", None) or (0.35 if family == "glass" else 0.55)
     top = y_roof + p
     edges = getattr(v, "edges", None) or [[(False, 0, False)] * len(r) for r in rings_o]
-    rings_c = [offset_ring_var(r, [0.0 if f[2] else lip for f in fl]) for r, fl in zip(rings_o, edges)]
+    bare = [[cornice_on is not None and not f[2] and not cornice_on(r[i], r[(i + 1) % len(r)]) for i, f in enumerate(fl)]
+            for r, fl in zip(rings_o, edges)]
+    rings_c = [offset_ring_var(r, [0.0 if f[2] or no else lip for f, no in zip(fl, nos)]) for r, fl, nos in zip(rings_o, edges, bare)]
     rings_in = v.rings
-    for ro, rc, ri, fl in zip(rings_o, rings_c, rings_in, edges):
+    for ro, rc, ri, fl, nos in zip(rings_o, rings_c, rings_in, edges, bare):
         n = len(ro)
         for i in range(n):
             j = (i + 1) % n
             if dist(ro[i], ro[j]) < 0.05 or fl[i][2]:
                 continue
+            boxed = v.cornice and not nos[i]
+            notes.append({"a": ro[i], "b": ro[j], "y_roof": y_roof, "top": top, "ch": ch if boxed else 0.14, "lip": lip if boxed else 0.06,
+                          "trim": trim, "cornice": boxed, "family": family, "off": blk_off, "deep": wall_out(v.top),
+                          "ends": tuple(bool(fl[k][2] or nos[k]) for k in ((i - 1) % n, j)), "party": tuple(bool(fl[k][2]) for k in ((i - 1) % n, j)),
+                          "rail": bool(v.rail)})
             # frieze between the top storey and the cornice
             if top - ch > y_roof:
                 mesh.wall("wall_" + family, ro[i], ro[j], y_roof, top - ch)
-            if v.cornice:
-                if lip >= 0.3 and family != "glass" and not getattr(v, "blk_off", False):   # blocks: a bed moulding under the cornice
-                    blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - ch - 0.2, top - ch, lip * 0.45,
-                             ends=False, top=False, bottom=True)
+            if boxed:
+                bed = lip >= 0.3 and family != "glass" and not blk_off      # blocks: a bed moulding under the cornice, one sloped face
+                bi, bj = ((ro[k][0] + (rc[k][0] - ro[k][0]) * 0.45, ro[k][1] + (rc[k][1] - ro[k][1]) * 0.45) for k in (i, j))
+                if bed:
+                    mesh.face(trim, [(ro[i][0], top - ch - 0.2, -ro[i][1]), (ro[j][0], top - ch - 0.2, -ro[j][1]), (bj[0], top - ch, -bj[1]), (bi[0], top - ch, -bi[1])])
+                for k, m, left, corner, bc in ((i, (i - 1) % n, True, rc[i], bi), (j, j, False, rc[j], bj)):
+                    if not (fl[m][2] or nos[m]) or dist(ro[k], corner) < 0.02:
+                        continue
+                    # the cornice ends here, against a neighbour or a plain side wall: shut its end
+                    f, g = (ro[k], corner) if left else (corner, ro[k])
+                    mesh.wall(trim, f, g, top - ch, top)
+                    if bed:
+                        tri = [(ro[k][0], top - ch - 0.2, -ro[k][1]), (bc[0], top - ch, -bc[1]), (ro[k][0], top - ch, -ro[k][1])]
+                        mesh.face(trim, tri if left else tri[::-1])
                 mesh.wall(trim, rc[i], rc[j], top - ch, top)
                 # soffit under the lip (faces down)
                 mesh.face(trim, [(ro[i][0], top - ch, -ro[i][1]), (ro[j][0], top - ch, -ro[j][1]),
@@ -3903,20 +3925,15 @@ def build_flat_top(mesh, v, rings_o, y_roof, edges, rng):
                 # cap from the lip back to the parapet's inner face
                 mesh.face(trim, [(rc[i][0], top, -rc[i][1]), (rc[j][0], top, -rc[j][1]),
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
-                # its end is closed where it stops against a party wall: nothing under the cap hides the sky
-                if fl[i - 1][2]:
-                    mesh.wall(trim, ro[i], rc[i], top - ch, top)
-                if fl[j][2]:
-                    mesh.wall(trim, rc[j], ro[j], top - ch, top)
             else:
                 mesh.wall("wall_" + family, ro[i], ro[j], top - ch, top)
-                if not getattr(v, "blk_off", False):   # blocks: a coping on the plain parapet
+                if not blk_off:   # blocks: a coping on the plain parapet
                     blk_slab(mesh, trim, ro[i], ro[j], right_normal(ro[i], ro[j]), top - 0.14, top, 0.06, ends=False, bottom=True)
                 mesh.face(trim, [(ro[i][0], top, -ro[i][1]), (ro[j][0], top, -ro[j][1]),
                                  (ri[j][0], top, -ri[j][1]), (ri[i][0], top, -ri[i][1])])
             # inner face of the parapet (faces into the roof)
             mesh.wall("wall_" + family, ri[j], ri[i], y_roof, top)
-            if v.rail:
+            if v.rail:                   # on the cornice's edge, or on the parapet where there is no cornice
                 at = rc if v.cornice else ro
                 mesh.wall("glass_rail", at[i], at[j], top, top + 1.05)
                 mesh.wall("glass_rail", at[j], at[i], top, top + 1.05)
@@ -3946,17 +3963,18 @@ def add_mech(mesh, v, rings, y_roof, rng, kit=None):
     if kit is not None:
         kit(mesh, v, rings, y_roof, rng)
         return
-    plant = roof_plant(mesh, v, rings, y_roof, rng)
-    if not getattr(v, "blk_off", False):
-        blk_roof(mesh, v, rings, y_roof, rng, plant)
+    if getattr(v, "blk_off", False):                   # a landmark's piece: plain boxes, its area draws the rest
+        roof_plant(mesh, v, rings, y_roof, rng)
+    else:
+        roof_plant(mesh, v, rings, y_roof, rng, blk_roof(mesh, v, rings, y_roof, rng))
 
 
-def roof_plant(mesh, v, rings, y_roof, rng):
-    """add_mech's big boxes. Returns [(centre, half length, half depth)], along the axes of obb(), for
-    blk_roof to keep clear of."""
+def roof_plant(mesh, v, rings, y_roof, rng, taken=None):
+    """add_mech's big pieces. taken, [(plan point, radius)] from blk_roof: air handlers and cooling towers
+    (closeup/generic_roofs.py plant()), clear of what stands there and of each other. None: plain boxes."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(h)) for h in rings[1:])
     if v.top < 14 or area < 150:
-        return []
+        return
     centre, eu, ev, hu, hv = obb(rings[0])
     count = 1 + (area > 1200) + (area > 3000)
     if v.top < 22:
@@ -3971,6 +3989,17 @@ def roof_plant(mesh, v, rings, y_roof, rng):
             if poly_contains(rings, p):
                 cands.append((min_edge_dist(rings, p), p))
     cands.sort(reverse=True)
+    if taken is not None:
+        # clear of the bulkheads and of each other: each time the spot with the most free roof round it
+        for _ in range(count):
+            free, p = max(((min([d] + [dist(p, q) - s for q, s in taken]), p) for d, p in cands), default=(0.0, None))
+            if free < 1.6:
+                break
+            s = min(free * 0.72, math.sqrt(area) * (0.16 if v.top < 22 else 0.22))
+            su, sv = min(free * 0.8, s * (0.9 + 0.5 * rng.random())), min(free * 0.6, s * (0.6 + 0.3 * rng.random()))
+            CLOSEUP.generic_roofs.plant(mesh, v, p, eu, su, sv, y_roof, rng)
+            taken.append((p, math.hypot(su, sv) + 1.0))
+        return
     placed, boxes = [], []
     for d, p in cands:
         if len(placed) >= count:
@@ -3990,7 +4019,6 @@ def roof_plant(mesh, v, rings, y_roof, rng):
                      y_roof + hgt, y_roof + hgt + 1.0, top_mat="glass_dark")
         placed.append(p)
         boxes.append((p, su, sv))
-    return boxes
 
 
 def box_gap(p, q, eu, ev, su, sv):
@@ -4001,7 +4029,10 @@ def box_gap(p, q, eu, ev, su, sv):
 
 
 def pitched_top(mesh, v, ring_o, y_eave, shape, rise=None):
-    """Gabled / hipped / pyramidal / vaulted roof on the footprint's bounding rectangle."""
+    """Gabled / hipped / pyramidal / vaulted roof on the footprint's bounding rectangle. v.roof_fn, when
+    set, draws a roof of the building's own instead."""
+    if getattr(v, "roof_fn", None):
+        return v.roof_fn(mesh, v, ring_o, y_eave)
     _, _, _, family, cornice, _ = facade_mats(v)
     centre, eu, ev, hu, hv = obb(ring_o)
     if rise is None:
@@ -4786,13 +4817,14 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
     return shop_front
 
 
-def blk_roof(mesh, v, rings, y_roof, rng, plant=()):
+def blk_roof(mesh, v, rings, y_roof, rng):
     """Roof furniture on flat roofs, set back from every edge: a stair bulkhead with its door, a
-    lift overrun on the taller ones, a few vents and condensing units (no water tanks: Boston roofs
-    carry hatches and plant, not New York tanks). Clear of the boxes of roof_plant."""
+    lift overrun on the taller ones, and exhaust risers where they show from the street (no water
+    tanks: Boston roofs carry hatches and plant, not New York tanks). The bulkheads are noted in
+    v.bulkheads for closeup/generic_roofs.py. Returns what is taken: [(plan point, radius)]."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 80 or v.top < 6:
-        return
+        return []
     note = blk_note(v)
     centre, eu, ev, hu, hv = obb(rings[0])
     r = random.Random(h32(v.key + "|blkroof"))
@@ -4803,8 +4835,7 @@ def blk_roof(mesh, v, rings, y_roof, rng, plant=()):
         for _ in range(tries):
             su, sv = r.uniform(-0.85, 0.85), r.uniform(-0.85, 0.85)
             p = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken) \
-                    and all(box_gap(p, q, eu, ev, qu, qv) >= sep for q, qu, qv in plant):
+            if poly_contains(rings, p) and min_edge_dist(rings, p) >= mind and all(dist(p, q) >= sep + s for q, s in taken):
                 return p
         return None
     if note.get("plant"):
@@ -4817,10 +4848,12 @@ def blk_roof(mesh, v, rings, y_roof, rng, plant=()):
                      (centre[0] + eu[0] * pw / 2 - ev[0] * pd / 2, centre[1] + eu[1] * pw / 2 - ev[1] * pd / 2),
                      (-ev[0], -ev[1]), yy, yy + 0.12, 0.06, ends=False)
         taken.append((centre, max(pw, pd) / 2 + 1.0))
-    if v.top >= 9.5 and area >= 140:
-        p = spot(3.0, 2.5)
+    bulkheads = v.__dict__.setdefault("bulkheads", [])
+    if v.top >= 9.5 and area >= 140 and 2 * min(hu, hv) >= 10.0:      # a narrow roof has a hatch, not a stair house
+        p = spot(3.2, 2.5)
         if p:
             mat = "wall_" + family if family not in ("glass",) else "mech"
+            bulkheads.append({"c": p, "eu": eu, "hu": 1.3, "hv": 1.6, "y0": y_roof, "y1": y_roof + 2.7, "mat": mat, "kind": "stair"})
             mesh.box(mat, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
             door_c = (p[0] + eu[0] * 1.31, p[1] + eu[1] * 1.31)
             n = eu
@@ -4833,24 +4866,14 @@ def blk_roof(mesh, v, rings, y_roof, rng, plant=()):
             taken.append((p, 2.2))
             if v.top >= 16 and area >= 300:
                 p2 = (p[0] - eu[0] * 2.5, p[1] - eu[1] * 2.5)
-                if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6 and all(box_gap(p2, q, eu, ev, qu, qv) >= 1.6 for q, qu, qv in plant):
+                if poly_contains(rings, p2) and min_edge_dist(rings, p2) >= 2.6:
                     mesh.box(mat, p2, eu, 1.2, 1.3, y_roof, y_roof + 3.5, top_mat="roof_dark")
+                    bulkheads.append({"c": p2, "eu": eu, "hu": 1.2, "hv": 1.3, "y0": y_roof, "y1": y_roof + 3.5, "mat": mat, "kind": "lift"})
                     taken.append((p2, 1.8))
-    dm = mesh.detail
-    for _ in range(min(6, 1 + int(area // 260))):
-        p = spot(1.2, 0.8, 30)
-        if p:
-            hgt = r.uniform(0.45, 0.9)
-            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
-            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
-            taken.append((p, 0.4))
-    if area >= 180 and v.top >= 8:
-        for _ in range(min(3, 1 + int(area // 900))):
-            p = spot(2.0, 1.0, 30)
-            if p:
-                dm.box("blk_unit", p, eu, 0.55, 0.4, y_roof, y_roof + 0.95, top_mat="blk_vent")
-                dm.box("blk_iron", (p[0] + ev[0] * 0.41, p[1] + ev[1] * 0.41), eu, 0.3, 0.005, y_roof + 0.25, y_roof + 0.8)
-                taken.append((p, 0.9))
+    # vents, condensers and hatches stood here on the detail tier: none of them shows over a parapet from
+    # the ground. What does is a riser near the edge.
+    CLOSEUP.generic_roofs.risers(mesh.detail, v, rings, y_roof, taken, min(3, 1 + int(area // 400)))
+    return taken
 
 
 def blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, main, doors=None, gaps=None, cap=True):
@@ -4938,6 +4961,9 @@ def build_volume(mesh, v, ctx, exclude, rng):
     """Walls, ground floor, doors and roof for one volume. Returns the top of the model (m)."""
     if getattr(v, "otype", None):
         return build_ordinary(mesh, v, ctx, exclude, rng)  # one of the street types (ordinary_configure)
+    exclude = set(exclude) | getattr(v, "open_beside", set())      # an open roof on posts is no neighbour to share a wall with
+    if v.key in CLOSEUP.generic_walls.OWN:
+        return CLOSEUP.generic_walls.OWN[v.key](mesh, v, ctx, exclude, rng)  # a house drawn from the ground up
     v.edges = party_edges(v, ctx, exclude)
     rings_o = [offset_ring_var(r, [-SHARED_INSET if f[2] else wall_out(v.top) for f in fl])
                for r, fl in zip(v.rings, v.edges)]
@@ -4966,9 +4992,8 @@ def build_volume(mesh, v, ctx, exclude, rng):
         fronts.extend(street_edges(v, info, ctx, v.tags))
         shop = blk_on and fronts and fronts[0]["st"] and fronts[0]["st"][0][:2] == (0, B_SHOP)      # blk_shopfront has the door
         if fronts and v.door and not shop:
-            first = door_edge(fronts)
-            fronts.remove(first)
-            fronts.insert(0, first)
+            first = CLOSEUP.generic_walls.door_wall(v, info, door_edge(fronts))
+            fronts[:] = [first] + [e for e in fronts if e is not first]
             kind = ("service" if note.get("service") else "row" if v.stoop
                     else "big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
             for e in fronts[:1 if kind == "service" else note.get("canopies", 1)]:
@@ -16274,6 +16299,7 @@ def configure(b, v, area):
     if b.context:
         configure_context(b, v, area)
     ordinary_configure(b, v, area)
+    CLOSEUP.generic_roofs.configure(b, v)
 
 
 # Context buildings on these streets with no residential tag have shops at street level.
@@ -16308,21 +16334,21 @@ def configure_context(b, v, area):
 
 
 def build_canopy(mesh, v):
-    """building=roof: a slab on columns (covered walkways)."""
+    """building=roof: a slab on columns (covered walkways). The columns stand square to the sides, one at
+    every corner and at most 3.5 m apart between them."""
     ring_o = offset_ring(v.rings[0], 0.2)
     top = min(v.top, 5.0) + ROOF_UP
     mesh.prism("trim_stone", ring_o, top - 0.45, top, top_mat="roof_light", bottom=True)
     n = len(v.rings[0])
-    long = max(((v.rings[0][i - 1], v.rings[0][i]) for i in range(n)), key=lambda e: dist(*e))
-    eu = ((long[1][0] - long[0][0]) / dist(*long), (long[1][1] - long[0][1]) / dist(*long))
     for i in range(n):
         a, b = v.rings[0][i], v.rings[0][(i + 1) % n]
         L = dist(a, b)
+        if L < 0.6:
+            continue
+        eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         k = max(1, int(L // 3.5))
-        for m in range(k + 1):
-            t = m / k
-            c = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-            mesh.box("trim_stone", c, eu, 0.22, 0.22, -0.1, top - 0.45)
+        for m in range(k):                               # the far corner is the next side's first
+            mesh.box("trim_stone", blk_at(a, b, m / k, right_normal(a, b)), eu, 0.22, 0.22, -0.1, top - 0.45, top_mat=None)
     return top
 
 
@@ -16360,6 +16386,7 @@ ORD_TYPE_BY_ID = {
     "way/29559484": "apt",
     # 8a Type E, one tall retail storey [118 Noodle Street, 120; Kenmore south 83, 87, 88]
     "relation/9686032": "shop", "relation/9686033": "shop", "way/485214631": "shop", "way/29802508": "shop",
+    "relation/9685889": "shop",    # 838 Beacon St, one storey, mapped as retail
     "way/485214628": "shop",
     # 8a Types C and D that OSM does not tag as houses [77, 81 Comm Ave south at Kenmore; 91; 103; 82]
     "way/29745294": "row", "way/485214630": "row", "way/29802915": "row", "way/836247399": "row",
@@ -16473,6 +16500,43 @@ ROWS_SHEETS = {"way/825276169", "relation/9712508", "way/825276175", "relation/9
 # 59-61 Bay State Rd (1893, Wheelwright): "red brick, bowfront, revived Federal, one grand residence
 # across two houses" (8b Type B, READ).
 ROWS_FEDERAL_BOW = {"relation/9679544", "relation/9679545"}
+# Fronts that published sources describe, against what the seeds had made of them (plan-realism-pass.md:
+# a style from a hash gives way to a published description). Keys: idiom; bow (True a round bow, False a flat
+# front); square (no arched windows); plain (no stepped gable, no mansard); left (the side the door is on, for
+# rows built as one design); arch (a round-arched entrance); quiet (no shutters, no balcony); base (a pale
+# stone parlour storey under brick, closeup/rows_windows.py). What is not listed here stays seeded. For 39 to 45
+# and 84 to 94 the sources give one group and its style, not the plan: their bows, the side of their doors and
+# the arched entrances of 39 to 45 are the usual thing of that style, chosen once for the whole group.
+#   SR = Bay State Road study report, Boston Landmarks Commission, 1979; HS = BU Housing's residence pages
+_ROWS_15 = dict(idiom="queen", bow=True, square=True, plain=True, arch=False)             # SR p.54, looked at
+_ROWS_39 = dict(idiom="queen", bow=True, square=True, plain=True, left=True, arch=True)   # SR p.13: one group, 1892, Richardsonian Romanesque; plan not known
+_ROWS_84 = dict(idiom="classical", bow=True, square=True, plain=True, left=True, quiet=True)  # SR p.13, HS: one row, 1899, "classically-influenced"; plan not known
+_ROWS_163 = dict(bow=True, square=True, base=True)                                        # SR p.47, 50, looked at: stone below, brick above, round bows
+_ROWS_GEORGIAN = dict(idiom="federal", square=True, plain=True)
+ROWS_KNOWN = {
+    "relation/9679646": _ROWS_15, "relation/9679647": _ROWS_15, "relation/9679648": _ROWS_15,                                 # 15, 17, 19
+    "relation/9679658": _ROWS_39, "relation/9679659": _ROWS_39, "relation/9679660": _ROWS_39, "relation/9679661": _ROWS_39,   # 39 to 45
+    "relation/9679544": dict(square=True),                                                       # 59: square heads like 61 (SR p.53)
+    "relation/9679550": dict(idiom="jacobethan", plain=True),                                    # 71: Tudor Revival details (SR p.15)
+    "relation/9679553": dict(idiom="classical", bow=True, plain=True, quiet=True),               # 77: McKim Classical, 1900 (SR p.13; round bow p.52)
+    "relation/9679555": dict(idiom="classical", square=True, plain=True),                        # 81: Classical Revival, 1904 (SR p.10)
+    "relation/9679572": _ROWS_84, "relation/9679573": _ROWS_84, "relation/9679574": _ROWS_84, "relation/9679575": _ROWS_84,   # 84 to 94
+    "relation/9679576": _ROWS_84, "way/316156070": _ROWS_84,
+    "way/871988068": dict(idiom="federal", quiet=True),                                          # 99: Federal Revival, restrained (SR p.15)
+    "relation/9685869": dict(idiom="classical", square=True, plain=True), "relation/9685870": dict(idiom="classical", square=True, plain=True),   # 121, 125: one palazzo (SR p.14)
+    "way/1006629898": dict(idiom="federal", square=True), "way/1006629899": dict(idiom="federal", square=True),   # 143, 145: one pair of houses, High Georgian
+    "way/697017063": _ROWS_GEORGIAN,                                                             # 147 (SR p.14)
+    "relation/9685967": _ROWS_GEORGIAN,                                                          # 155: Federal Revival, 1889 (SR p.15)
+    "relation/9685971": _ROWS_163, "way/697017309": _ROWS_163, "relation/9685973": _ROWS_163, "relation/9685974": _ROWS_163,  # 163 to 179
+    "relation/9685975": _ROWS_163, "relation/9685976": _ROWS_163, "relation/9685977": _ROWS_163, "relation/9685978": _ROWS_163, "relation/9685979": _ROWS_163,
+    "relation/9685901": dict(idiom="classical", square=True, plain=True),                        # 850 Beacon, 1899 (HS)
+    "relation/9685902": _ROWS_GEORGIAN, "relation/9685904": _ROWS_GEORGIAN,                      # 852, 856, 860, 862 Beacon: one group, 1893 (HS)
+    "relation/9685906": _ROWS_GEORGIAN, "relation/9685907": _ROWS_GEORGIAN,
+    "relation/9685915": dict(idiom="queen", plain=True), "relation/9685916": dict(idiom="queen", plain=True),     # 906, 908 Beacon: a pair, 1891 (HS)
+    "relation/9685892": dict(idiom="queen", plain=True), "way/1258740896": dict(idiom="queen", plain=True),       # 832, 845 Beacon (HS)
+    "relation/9685897": dict(idiom="queen", plain=True), "relation/9685898": dict(idiom="queen", plain=True),     # 822 Beacon (HS)
+    "way/1189420784": dict(idiom="federal", plain=True),                                         # 90 St Mary's St: Georgian Revival (HS)
+}
 ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dentil", "queen": "corbel",
                 "jacobethan": "parapet", "terrace": "parapet"}
 ROWS_HEAD = {"italianate": "cap", "federal": "key", "classical": "key", "queen": "flat", "jacobethan": "flat",
@@ -16554,6 +16618,8 @@ def ordinary_configure(b, v, area):
     ORD_SEEN[b.ref] = kind
     v.front_street = ORD_FRONT_STREET.get(b.ref)
     v.mech = False
+    if kind == "row" and v.use == "office":
+        v.use = "cosy"       # a house in a terrace, though the map only says "building": lit as its neighbours are
     {"row": ord_conf_row, "apt": ord_conf_apt, "shop": ord_conf_shop, "auto": ord_conf_auto}[kind](b, v, r, c)
 
 
@@ -16599,10 +16665,15 @@ def ord_conf_row(b, v, r, c):
         body = B_HARIRI if (b.ref in ORD_ARCHED or r.random() < 0.1) else B_BRICK
     o["body"] = body
     o["top"] = B_HARIRI if (body == B_BRICK and not v.seeded and r.random() < 0.3) else body
+    known = ROWS_KNOWN.get(b.ref) or {}
+    if known.get("square") and B_HARIRI in (o["body"], o["top"]):
+        o["body"] = o["top"] = B_BRICK
     mansard = b.ref in ORD_MANSARD or ("Bay State Road" in street and num is not None and num % 2 == 1 and r.random() < 0.2)
     v.roof = "mansard" if mansard else "flat"
     o["gable"] = not mansard and b.ref not in ORD_TERRACE_SHOPS and (b.ref in ORD_GABLED or (o["levels"] <= 3 and r.random() < 0.45))
     o["gable_rise"] = r.uniform(2.5, 3.4)
+    if known.get("plain"):
+        v.roof, o["gable"] = "flat", False
     v.parapet = 0.6
     v.lip, v.cornice_h = 0.5, 0.6
     if pat:
@@ -16622,8 +16693,11 @@ def rows_conf(b, v):
     if b.ref in ROWS_SHEETS or o.get("pat"):
         return
     r = random.Random(h32(b.ref + "|rows2"))
-    was = v.seeded
-    if b.ref in ORD_TERRACE_SHOPS:
+    known = ROWS_KNOWN.get(b.ref) or {}
+    was = None if "idiom" in known else v.seeded
+    if "idiom" in known:
+        idiom = known["idiom"]
+    elif b.ref in ORD_TERRACE_SHOPS:
         idiom = "terrace"
     elif b.ref in ROWS_FEDERAL_BOW:
         idiom = "federal"
@@ -16665,6 +16739,10 @@ def rows_conf(b, v):
     if idiom == "queen" and not o["shop"]:
         rs["arch"] = r.random() < 0.5
     rs["box"] = r.random()                   # square bays: on Bay State Road and the C1 terrace blocks
+    if known.get("quiet"):
+        rs["shutters"], rs["balcony"] = None, False
+    rs["arch"] = known.get("arch", rs["arch"])
+    rs["base"] = known.get("base", False)
     o["rows"] = rs
 
 
@@ -16984,9 +17062,9 @@ def ord_storeys(v, y_eave):
         front, other = [B_SHOP] + [B_HOTEL] * n, [B_BRICK_GROUND] + [B_BRICK] * n
         bays = {B_SHOP: 3.4, B_HOTEL: 3.1, B_BRICK_GROUND: 2.9, B_BRICK: 2.9}
     elif t == "shop":
-        g = min(4.4, y_eave - 1.0)
+        g = y_eave if o.get("low") else min(4.4, y_eave - 1.0)      # low: no room for a fascia storey over the shopfront
         f = min(g + 1.1, y_eave)
-        ys = [-0.2, g, f] + ([y_eave] if y_eave - f > 0.3 else [])
+        ys = [-0.2, g] + ([f] if f > g else []) + ([y_eave] if y_eave - f > 0.3 else [])
         front = [B_SHOP, o["fascia"], "wall_brick"][:len(ys) - 1]
         other = ["wall_brick"] * (len(ys) - 1)
         bays = {B_SHOP: 3.2}
@@ -17043,18 +17121,45 @@ def row_off(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k)
 
 
-def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True):
+def row_ledge(m, mat, a, b, nrm, y0, y1, d, top=True, bottom=True, ends=True, rise=0.0):
     """A moulding d metres proud of the wall a->b between y0 and y1: front, ends, and the top and
-    underside where they can be seen (no back: it sits on the wall)."""
+    underside where they can be seen (no back: it sits on the wall). rise: how much higher the top is at
+    the wall, so that it sheds water."""
     a2, b2 = row_off(a, nrm, d), row_off(b, nrm, d)
     m.wall(mat, a2, b2, y0, y1)
-    if ends:
+    if ends and rise and top:
+        eu = row_d3((b[0] - a[0], b[1] - a[1]))
+        row_face(m, mat, [row_p3(a, y0), row_p3(a2, y0), row_p3(a2, y1), row_p3(a, y1 + rise)], (-eu[0], 0, -eu[2]))
+        row_face(m, mat, [row_p3(b, y0), row_p3(b2, y0), row_p3(b2, y1), row_p3(b, y1 + rise)], eu)
+    elif ends:
         m.wall(mat, a, a2, y0, y1)
         m.wall(mat, b2, b, y0, y1)
     if top:
-        row_face(m, mat, [row_p3(a, y1), row_p3(b, y1), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
+        row_face(m, mat, [row_p3(a, y1 + rise), row_p3(b, y1 + rise), row_p3(b2, y1), row_p3(a2, y1)], (0, 1, 0))
     if bottom:
         row_face(m, mat, [row_p3(a, y0), row_p3(b, y0), row_p3(b2, y0), row_p3(a2, y0)], (0, -1, 0))
+
+
+def row_belt(y0, ys, shop, own):
+    """Is the course at y0 a belt between two storeys that closeup/rows_windows.py lays a moulding over? Its far
+    copy is a front and nothing else then: from 50 m on nobody sees the underside of 7 cm."""
+    return own and ys[1 if shop else 2] - 0.2 < y0 < ys[-1] - 0.2
+
+
+def row_ledge_round(m, mat, pts, nrm, y0, y1, d, top=True, bottom=True, rise=0.0):
+    """row_ledge() round a bay that stands on a wall with the normal nrm: one moulding, mitred at every
+    arris and running into the wall's own at both ends."""
+    lines = [(pts[0], pts[0], nrm)] + [(p, q, right_normal(p, q)) for p, q in zip(pts, pts[1:])] + [(pts[-1], pts[-1], nrm)]
+    out = []
+    for (_, p, m1), (_, _, m2) in zip(lines, lines[1:]):
+        k = d / max(0.2, 1.0 + m1[0] * m2[0] + m1[1] * m2[1])
+        out.append((p[0] + (m1[0] + m2[0]) * k, p[1] + (m1[1] + m2[1]) * k))
+    for p, q, p2, q2 in zip(pts, pts[1:], out, out[1:]):
+        m.wall(mat, p2, q2, y0, y1)
+        if top:
+            row_face(m, mat, [row_p3(p, y1 + rise), row_p3(q, y1 + rise), row_p3(q2, y1), row_p3(p2, y1)], (0, 1, 0))
+        if bottom:
+            row_face(m, mat, [row_p3(p, y0), row_p3(q, y0), row_p3(q2, y0), row_p3(p2, y0)], (0, -1, 0))
 
 
 def row_block(m, mat, c, eu, nrm, hw, d, y0, y1, top=True, bottom=False):
@@ -17123,6 +17228,8 @@ def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=Fals
     L = dist(a, b)
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     kinds = ROW_TRIM[band]
+    if band == B_ORD_BASE:
+        mat = "ord_brownstone"                         # the raised basement's own stone, whatever the house's trim
     s0, s1 = row_sill_y(band, y0, y1)
     lt = y1 - h * max(0, fy0 - 5) / BAND_H
     lb = y1 - h * fy0 / BAND_H
@@ -17132,10 +17239,31 @@ def row_win_trim(m, band, a, b, nrm, y0, y1, nb, bays, mat, sill=True, deep=Fals
         if sill:
             row_ledge(m, mat, at(fx0 - 4), at(fx1 + 4), nrm, s0, s1, 0.09, top=s1 < 2.2, bottom=s0 > 1.2, ends=s1 < 2.2)
         if "flat" in kinds:
-            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=True,
+            row_ledge(m, mat, at(fx0 - 5), at(fx1 + 5), nrm, lb, lt, 0.13 if deep else 0.07, top=lt < 1.7, bottom=lb > 1.6,
                       ends=deep)
         elif "key" in kinds:
             row_ledge(m, mat, at(60), at(68), nrm, y1 - h * 13 / BAND_H, y1 - h * 4 / BAND_H, 0.08, top=False)
+
+
+ROW_CROP = {B_BRICK: (0.5, 2.35), B_HARIRI: (0.57, 2.35), B_BROWNSTONE: (0.42, 3.1), B_CAS_1: (0.5, 2.3), B_ORD_BASE: (0.5, 2.35)}
+
+
+def row_crop(band, L):
+    """How much of a band's bay a narrow facet of a bow shows (from, to; 0 to 1): the middle of it, so that
+    the window keeps the width it has on the flat wall instead of being squeezed with the whole bay onto 1.3 m.
+    ROW_CROP: the least share that still holds the window with its painted stones, and the bay's own width."""
+    least, bay = ROW_CROP.get(band, (1.0, 1.0))
+    c = max(least, min(1.0, L / bay))
+    return (1.0 - c) / 2, (1.0 + c) / 2
+
+
+def row_uncrop(s0, s1, c0, c1):
+    """The ends the wall s0->s1 would have if it showed the whole bay: for what reads the window's place from its band."""
+    if c0 <= 0.0 and c1 >= 1.0:
+        return s0, s1
+    t0, t1 = -c0 / (c1 - c0), 1.0 + (1.0 - c1) / (c1 - c0)
+    at = lambda t: (s0[0] + (s1[0] - s0[0]) * t, s0[1] + (s1[1] - s0[1]) * t)
+    return at(t0), at(t1)
 
 
 def row_trim_mat(v, pat):
@@ -17164,7 +17292,7 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         glazed = spec["glazed"]
     elif spec and spec.get("shape") == "box":
         pts = [p0, row_off(p0, nrm, depth), row_off(p3, nrm, depth), p3]
-        glazed = {1}
+        glazed = {0, 1, 2} if spec.get("closeup") and depth >= 0.75 else {1}      # a narrow light in each cheek
         wins = {1: spec.get("wins", 1)}
     elif spec and spec.get("shape") == "curved":
         s = min(depth, w * 0.45)
@@ -17187,8 +17315,10 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         for fi, (s0, s1) in enumerate(facets):
             if fi in glazed:
                 nw = wins.get(fi, 1)
-                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (0.0, float(nw), vb, vt))
-                light_windows(ctx, v, bands[k], s0, s1, ys[k], ys[k + 1], nw, right_normal(s0, s1), floor=k)
+                c0, c1 = row_crop(bands[k], dist(s0, s1)) if nw == 1 and spec and spec.get("crop") else (0.0, 1.0)
+                mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (c0, nw - 1 + c1, vb, vt))
+                q0, q1 = row_uncrop(s0, s1, c0, c1)
+                light_windows(ctx, v, bands[k], q0, q1, ys[k], ys[k + 1], nw, right_normal(s0, s1), floor=k)
             else:
                 mesh.wall(mat, s0, s1, ys[k], ys[k + 1], (BLANK_U[0], BLANK_U[1], vb, vt))
     ring = oriented(list(pts), True)
@@ -17202,17 +17332,21 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
         return
     det = mesh.detail
     tm = spec["trim"]
+    if spec.get("crop"):
+        v.ord.setdefault("bays_built", []).append({"pts": pts, "glazed": glazed, "k0": k0, "ys": list(ys), "shape": spec.get("shape")})
     # sills and lintels on the glazed facets, or sill courses carried round every facet
     for k in range(max(k0, 0), len(ys) - 1):
+        if k and spec.get("crop"):
+            break                                       # above the basement: closeup/rows_windows.py
         band = bands[k]
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=spec.get("course") == "thin")
         for fi, (s0, s1) in enumerate(facets):
             fn = right_normal(s0, s1)
             if fi in glazed and band != B_ORD_BASE:   # (the basement's: tools/closeup/rows_entrances.py)
                 nw = wins.get(fi, 1)
-                row_win_trim(det, band, s0, s1, fn, ys[k], ys[k + 1], nw, range(nw), tm, sill=not spec.get("course"))
-                if spec.get("head") and 1 <= k <= 2:
-                    rows_heads(det, band, s0, s1, fn, ys[k], ys[k + 1], nw, range(nw), tm, spec["head"])
+                c0, c1 = row_crop(band, dist(s0, s1)) if nw == 1 and spec.get("crop") else (0.0, 1.0)
+                q0, q1 = row_uncrop(s0, s1, c0, c1)
+                row_win_trim(det, band, q0, q1, fn, ys[k], ys[k + 1], nw, range(nw), tm, sill=not spec.get("course"))
             if spec.get("course") and sy and k > 0:
                 row_ledge(det, tm, s0, s1, fn, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
     if k0 > 0:
@@ -17224,7 +17358,8 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
             t = (p[0] - p0[0]) * eu[0] + (p[1] - p0[1]) * eu[1]
             return row_off(p0, eu, t)
         for s0, s1 in facets:
-            row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb), row_p3(chord(s1), yb - drop), row_p3(chord(s0), yb - drop)],
+            foot = [chord(p) for p in (s1, s0) if dist(p, chord(p)) > 0.02]      # an end on the wall has none: it would lie in the wall
+            row_face(mesh, tm, [row_p3(s0, yb), row_p3(s1, yb)] + [row_p3(p, yb - drop) for p in foot],
                      row_d3(right_normal(s0, s1), -1.0))
         row_ledge(det, tm, row_off(p0, eu, -0.05), row_off(p3, eu, 0.05), nrm, yb - drop - 0.12, yb - drop, 0.06, top=False)
     # the oriel's own cornice, continuing the house's: front at `lip` from every facet
@@ -17265,9 +17400,14 @@ def ord_bow(mesh, ctx, v, p0, p3, nrm, ys, bands, k0, mat, depth, trim="trim_sto
                         spec["bw"], lip - 0.06, cb, spec["bh"])
     for y0, y1, d in spec.get("rows_courses") or ():
         # the house's water table and belt courses carried round the bay
-        if y0 >= ys[k0] - 0.01:
-            for s0, s1 in facets:
-                row_ledge(det, tm, s0, s1, right_normal(s0, s1), y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+        if y0 < ys[k0] - 0.01:
+            continue
+        if y1 < 2.2 and spec.get("closeup"):
+            # the water table: a front for the distance, the moulding itself is closeup/rows_windows.py's
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d - 0.012, top=False, bottom=False)
+            v.ord.setdefault("water_bays", []).append((pts, y0, y1, d))
+        else:
+            row_ledge_round(det, tm, pts, nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not row_belt(y0, ys, v.ord["shop"], spec.get("closeup")), rise=0.03)
     if spec.get("turret"):
         # copper turret cap over the oriel, standing about 3 m above the parapet (facades.json 468)
         drum = ct + 0.9
@@ -17667,6 +17807,7 @@ def row_layout(v, e):
     o = v.ord
     pat = o.get("pat")
     rng = random.Random(h32(v.key + "|rows"))
+    known = ROWS_KNOWN.get(v.key.split("#")[0]) or {}
     houses = []
     if pat:
         n = pat["nwin"]
@@ -17685,7 +17826,7 @@ def row_layout(v, e):
     nh = o["nh"]
     unit = e["L"] / (3 * nh)
     for h in range(nh):
-        left = rng.random() < 0.5
+        left = known.get("left", rng.random() < 0.5)
         u0 = 3 * h
         hs = {"u0": u0, "n": 3, "door": u0 if left else u0 + 2, "k0": 1 if o["shop"] else 0,
               "kind": "hood" if rng.random() < 0.35 else "case",
@@ -17716,6 +17857,9 @@ def row_layout(v, e):
                 hs["shape"] = "curved"
                 if not hs["bows"]:
                     hs["bows"] = [(hs["u0"] + 1, hs["u0"] + 3) if hs["door"] == hs["u0"] else (hs["u0"], hs["u0"] + 2)]
+            if known.get("bow") and o["bow_share"] > 0:        # (0: its bays are mapped, row_sections)
+                hs["shape"] = "curved"
+                hs["bows"] = [(hs["u0"] + 1, hs["u0"] + 3) if hs["door"] == hs["u0"] else (hs["u0"], hs["u0"] + 2)]
     return CLOSEUP.rows_entrances.one_house(v.key, houses)
 
 
@@ -17866,8 +18010,9 @@ def rows_heads(m, band, a, b, nrm, y0, y1, nb, bays, mat, kind):
 
 
 def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
-    """A pair of shutters beside each painted window of the listed bays, each half the window's
-    width (Detail rules: "shutters half the window width"), between its lintel and its sill."""
+    """A pair of shutters beside each painted window of the listed bays, each half the window's width (Detail
+    rules: "shutters half the window width"): flat copies 0.02 out for the distance. The louvred ones with
+    their irons stand in front of them on the close tier (closeup/rows_windows.py, which reads the places here)."""
     f = row_window_px(band)
     if f is None:
         return
@@ -17875,36 +18020,28 @@ def rows_shutters(m, band, a, b, nrm, y0, y1, nb, bays, mat):
     h = y1 - y0
     L = dist(a, b)
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    w = (fx1 - fx0) / 2
-    yb, yt = y1 - h * fy1 / BAND_H + 0.02, y1 - h * fy0 / BAND_H - 0.02
+    w = L * (fx1 - fx0) / TEX_W / nb / 2
+    yb, yt = y1 - h * fy1 / BAND_H + 0.1, y1 - h * fy0 / BAND_H - 0.09
     for i in bays:
-        for x0, x1 in ((fx0 - w, fx0 - 0.5), (fx1 + 0.5, fx1 + w)):
-            row_ledge(m, mat, row_off(a, eu, L * (i + x0 / TEX_W) / nb), row_off(a, eu, L * (i + x1 / TEX_W) / nb), nrm,
-                      yb, yt, 0.05, top=False, bottom=False)
+        u0, u1 = (L * (i + x / TEX_W) / nb for x in (fx0, fx1))
+        CLOSEUP.rows_windows.SHUTTERS.append((row_off(a, eu, (u0 + u1) / 2), y0, mat))
+        for p, q in ((u0 - 0.03 - w, u0 - 0.03), (u1 + 0.03, u1 + 0.03 + w)):
+            m.wall(mat, row_off(row_off(a, eu, p), nrm, 0.02), row_off(row_off(a, eu, q), nrm, 0.02), yb, yt)
 
 
 def rows_balcony(m, c, eu, nrm, y, hw, depth=0.5, slab="trim_stone", iron="ord_iron"):
-    """A simple wrought-iron balcony on a stone slab whose top is at y: a top rail round three
-    sides, corner posts, a bottom rail and plain pickets (Detail rules: "simple wrought-iron
-    balconies")."""
-    row_block(m, slab, c, eu, nrm, hw, depth, y - 0.12, y, top=True, bottom=True)
+    """A simple wrought-iron balcony on a stone slab whose top is at y ("simple wrought-iron balconies",
+    Detail rules): slab, top rail and corner posts, what is seen of it from across the street. Its
+    pickets, mouldings and the French window behind it are on the close tier (closeup/rows_windows.py)."""
+    CLOSEUP.rows_windows.BALCONIES.append((c, eu, nrm, y, hw, depth, slab, iron))
+    row_block(m, slab, c, eu, nrm, hw - 0.02, depth - 0.02, y - 0.12, y - 0.01, top=False, bottom=True)
     l, r = row_off(c, eu, -hw + 0.04), row_off(c, eu, hw - 0.04)
     lo, ro = row_off(l, nrm, depth - 0.04), row_off(r, nrm, depth - 0.04)
     yt = y + 0.95
     for P, Q in ((l, lo), (lo, ro), (ro, r)):
-        row_bar(m, iron, row_p3(P, yt), row_p3(Q, yt), 0.02)
+        row_bar(m, iron, row_p3(P, yt), row_p3(Q, yt), 0.012)
     for P in (lo, ro):
-        row_bar(m, iron, row_p3(P, y), row_p3(P, yt), 0.025)
-    m.wall(iron, row_off(lo, nrm, 0.012), row_off(ro, nrm, 0.012), y + 0.08, y + 0.12)
-    k = max(2, int(2 * hw / 0.13))
-    for j in range(1, k):
-        pc = row_off(lo, eu, (2 * hw - 0.08) * j / k)
-        m.wall(iron, row_off(row_off(pc, eu, -0.011), nrm, 0.012), row_off(row_off(pc, eu, 0.011), nrm, 0.012), y, yt)
-    for P, sg in ((l, -1), (r, 1)):
-        for j in (1, 2):
-            pc = row_off(P, nrm, (depth - 0.04) * j / 3)
-            p0, p1 = row_off(pc, nrm, -0.011), row_off(pc, nrm, 0.011)
-            row_face(m, iron, [row_p3(p0, y), row_p3(p1, y), row_p3(p1, yt), row_p3(p0, yt)], row_d3((eu[0] * sg, eu[1] * sg)))
+        row_bar(m, iron, row_p3(P, y), row_p3(P, yt), 0.01)
 
 
 def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
@@ -17918,7 +18055,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
     eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     nwin, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
+    o.setdefault("front_walls", []).append((a, b))         # for closeup/rows_windows.py
     unit = L / nwin
+    own = bool(o.get("rows")) and v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS
     tm = row_trim_mat(v, pat)
     cmat = getattr(v, "trim_mat", None) or CORNICE_MAT[STYLES[v.style][4]]
 
@@ -17963,11 +18102,14 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         if k <= 1 and not shop:
             skip.update(hs["door"] for hs in houses)
         bays = [i for i in range(nwin) if i not in skip]
-        row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
-        if rs and 1 <= k <= 2 and rs["head"] != "flat":
+        if not own or (k == 0 and not shop):           # the other storeys: closeup/rows_windows.py
+            row_win_trim(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, sill=not course, deep=(k == 1 and not shop))
+        if rs and not own and 1 <= k <= 2 and rs["head"] != "flat":
             rows_heads(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, tm, rs["head"])
         if rs and rs["shutters"] and k >= 1:
-            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, bays, rs["shutters"])
+            # none at the window behind a balcony: its rail would cross them
+            rail = {hs["door"] for hs in houses} if rs["balcony"] and k == 2 and len(ys) > 3 and not shop else ()
+            rows_shutters(det, band, a, b, nrm, ys[k], ys[k + 1], nwin, [i for i in bays if i not in rail], rs["shutters"])
         sy = row_sill_y(band, ys[k], ys[k + 1], thin=course == "thin")
         if course and sy and k > 0:
             row_ledge(det, tm, a, b, nrm, sy[0], sy[1], 0.08, top=sy[1] < 2.2, bottom=True)
@@ -17999,9 +18141,9 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
     if pat.get("roof_rail"):
         ord_rail(mesh, at(0.0, lip - 0.15), at(1.0, lip - 0.15), h=0.95, base=ct, curb=False)
     bspec = {"trim": tm, "course": course, "cornice": (cb, ct, lip), "cmat": cmat, "bw": bw, "bh": bh,
-             "turret": pat.get("turrets")}
+             "turret": pat.get("turrets"), "crop": v.key.split("#")[0] in CLOSEUP.rows_windows.BUILDINGS}
     if rs:
-        bspec.update({"rows_cornice": rc, "rows_courses": courses, "head": rs["head"] if rs["head"] != "flat" else None})
+        bspec.update({"rows_cornice": rc, "rows_courses": courses, "closeup": own})
     doorcut = []
     for hs in houses:
         u0, n = hs["u0"], hs["n"]
@@ -18039,8 +18181,13 @@ def ord_row_front(mesh, ctx, v, e, ys, bands, mat, rng, rim):
         # clear of the bows (ord_bow carries them round)
         for y0, y1, d in courses:
             cuts = bowcut + (doorcut if y1 <= ys[1] + 0.05 else [])
+            belt = row_belt(y0, ys, shop, own)
             for t0, t1 in rows_runs(cuts):
-                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.2)
+                if y1 < 2.2 and own:
+                    row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d - 0.012, top=False, bottom=False, ends=False)
+                    o.setdefault("water_flat", []).append((at(t0), at(t1), y0, y1, d))
+                    continue
+                row_ledge(det, tm, at(t0), at(t1), nrm, y0, y1, d, top=y1 < 2.2, bottom=y0 > 1.6 and not belt, ends=not belt, rise=0.03)
     if o["gable"] and unit * 3 > 4.0 and not pat and "clear" not in e:
         for u0 in (hs["u0"] + i for hs in houses for i in range(0, hs["n"], 3)):
             top = max(top, ord_gable(mesh, at((u0 + 1.5) / nwin), eu, nrm, rim, unit * 3 * 0.84, o["gable_rise"],
@@ -18099,7 +18246,7 @@ def shops_auto_entry(v, t, main, fbands, ys, bays):
         yh = y1 - h * 22 / BAND_H                      # under the transom of small lites
         kick = y1 - h * 55.5 / BAND_H
         d = SHOPS_SHOW_RECESS_D
-    t0, t1 = (bay + x0 / TEX_W) / nb, (bay + x1 / TEX_W) / nb
+    t0, t1 = getattr(v, "entry_at", None) or ((bay + x0 / TEX_W) / nb, (bay + x1 / TEX_W) / nb)
     if (t1 - t0) * L < 1.2 or yh < 2.6 or t0 * L < 0.65 or (1 - t1) * L < 0.65:
         return None
     return {"bay": bay, "nb": nb, "x0": x0, "x1": x1, "t0": t0, "t1": t1, "yh": yh, "kick": kick, "d": d}
@@ -18357,7 +18504,7 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
     """Roof kit of the shop and auto types (replaces blk_roof and the generic plant boxes there, so
     nothing lands on top of anything): on the tall blocks one plant box, a stair bulkhead with its
     door on those of two storeys or more, packaged rooftop units (ESTIMATE ~2.2 x 1.4 x 1.1 m, a fan
-    opening on top and a louvred side) spread along the roof, a few vents and hoods."""
+    opening on top and a louvred side) spread along the roof, and exhaust risers near the street."""
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 60 or v.top < 4:
         return
@@ -18378,12 +18525,14 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
         p = spot(4.0, 0.0, 80)
         if p:
             s = min(min_edge_dist(rings, p) * 0.6, math.sqrt(area) * 0.14)
-            mesh.box("mech", p, eu, s, s * 0.7, y_roof, y_roof + 1.6, top_mat="roof_metal")
-            taken.append((p, s + 0.8))
+            CLOSEUP.generic_roofs.plant(mesh, v, p, eu, s, s * 0.7, y_roof, r)
+            taken.append((p, s + 1.6))
     if v.top >= 9.5 and area >= 140:
         p = spot(3.0, 2.5)
         if p:
             mesh.box("wall_" + family, p, eu, 1.3, 1.6, y_roof, y_roof + 2.7, top_mat="roof_dark")
+            v.__dict__.setdefault("bulkheads", []).append({"c": p, "eu": eu, "hu": 1.3, "hv": 1.6, "y0": y_roof, "y1": y_roof + 2.7,
+                                                           "mat": "wall_" + family, "kind": "stair"})
             dl = (p[0] + eu[0] * 1.31 - ev[0] * 0.45, p[1] + eu[1] * 1.31 - ev[1] * 0.45)
             dr = (p[0] + eu[0] * 1.31 + ev[0] * 0.45, p[1] + eu[1] * 1.31 + ev[1] * 0.45)
             dl, dr = shops_auto_pair(dl, dr, eu)
@@ -18395,20 +18544,9 @@ def shops_auto_roof(mesh, v, rings, y_roof, rng):
             break
         mesh.box("shops_rtu", p, eu, 1.1, 0.7, y_roof + 0.15, y_roof + 1.25, top_mat="shops_rtu")
         mesh.box("shops_fan", p, eu, 1.15, 0.75, y_roof, y_roof + 0.15, top_mat=None)   # the curb
-        dm.box("shops_fan", (p[0] + eu[0] * 0.45, p[1] + eu[1] * 0.45), eu, 0.4, 0.4, y_roof + 1.25, y_roof + 1.33,
-               top_mat="shops_fan")
-        lo, hi = shops_auto_pair((p[0] - eu[0] * 0.9 + ev[0] * 0.71, p[1] - eu[1] * 0.9 + ev[1] * 0.71),
-                                 (p[0] - eu[0] * 0.1 + ev[0] * 0.71, p[1] - eu[1] * 0.1 + ev[1] * 0.71), ev)
-        dm.wall("shops_fan", (lo[0] + ev[0] * 0.01, lo[1] + ev[1] * 0.01), (hi[0] + ev[0] * 0.01, hi[1] + ev[1] * 0.01),
-                y_roof + 0.4, y_roof + 1.0)
         taken.append((p, 1.5))
-    for _ in range(min(5, 1 + int(area // 300))):
-        p = spot(1.2, 0.8, 30)
-        if p:
-            hgt = r.uniform(0.45, 0.9)
-            dm.box("blk_vent", p, eu, 0.18, 0.18, y_roof, y_roof + hgt, top_mat="blk_vent")
-            dm.box("blk_vent", p, eu, 0.28, 0.28, y_roof + hgt, y_roof + hgt + 0.08, top_mat="roof_dark", bottom=True)
-            taken.append((p, 0.4))
+    # the units' louvres and fan lids and the small vents were on the detail tier: no eye on the ground sees them
+    CLOSEUP.generic_roofs.risers(dm, v, rings, y_roof, taken, min(3, 1 + int(area // 500)))
 
 
 # ---- building-clutter: the small things on ordinary buildings (detail wave 3) ------------------------
@@ -18633,34 +18771,15 @@ def building_clutter_ordinary(mesh, v, info, fronts, ys, y_eave, rim, top, flat)
 
 
 def building_clutter_generic(mesh, v, y_roof):
-    """Flat roofs of generic blocks that carry nothing yet (no plant, no chimneys): a roof hatch and a
-    few vent stacks, set back from every edge so they stay below the parapet line from the street."""
+    """Flat roofs of generic blocks that carry no plant (v.mech off, no chimneys): one riser near the
+    edge, where it shows from the street. The hatch and the low vents that stood here never did."""
     if v.mech or v.chimneys or v.rail or v.terrace or facade_mats(v)[3] == "glass":
         return
     rings = v.rings
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(hh)) for hh in rings[1:])
     if area < 60 or v.top < 4 or v.top > 45:
         return
-    centre, eu, ev, hu, hv = obb(rings[0])
-    r = random.Random(h32(v.key + "|clutter"))
-    dm = mesh.detail
-    taken = []
-
-    def spot(clear, sep):
-        for _ in range(30):
-            p = (centre[0] + eu[0] * r.uniform(-0.8, 0.8) * hu + ev[0] * r.uniform(-0.8, 0.8) * hv,
-                 centre[1] + eu[1] * r.uniform(-0.8, 0.8) * hu + ev[1] * r.uniform(-0.8, 0.8) * hv)
-            if building_clutter_spot(rings, p, clear) and all(dist(p, q) >= sep for q in taken):
-                taken.append(p)
-                return p
-        return None
-    p = spot(1.6, 0.0)
-    if p:
-        building_clutter_hatch(dm, p, eu, y_roof)
-    for _ in range(min(3, 1 + int(area // 400))):
-        p = spot(1.0, 1.2)
-        if p:
-            building_clutter_vent(dm, p, eu, y_roof, r.uniform(0.55, 0.9))
+    CLOSEUP.generic_roofs.risers(mesh.detail, v, rings, y_roof, [], 1)
 
 
 def build_ordinary(mesh, v, ctx, exclude, rng):
@@ -18706,7 +18825,7 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             o["nh"] = max(1, round(main["L"] / 7.0))
             o["houses"] = row_layout(v, main)
     else:
-        front_ids = {id(e) for e in fronts if e["L"] > 2.5}
+        front_ids = {id(e) for e in (fronts[:1] if getattr(v, "one_front", False) else fronts) if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t in ("shop", "auto") else None   # shops-auto
     for e in info:
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]

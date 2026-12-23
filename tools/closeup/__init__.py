@@ -56,3 +56,4 @@ def finish(closeup, mesh, b, ctx, vols, top):
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "last"):
             mod.last(mesh, b, ctx, vols, top)
+    closeup.generic_roofs.tops(mesh, b, ctx, vols)      # roof edges, drains and bulkheads no area has dressed
