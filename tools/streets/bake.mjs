@@ -22,9 +22,9 @@ export async function loadParts(only = null, drafts = []) {
 }
 
 /** All claims in order, then all builds. extra: what parts hand to the game itself, in the head of the file:
- *  floors (a part's floor(S): treads, src/street-steps.js) and far (its lines(S): poles, wires, fences, src/street-lines.js). */
+ *  far (a part's lines(S): poles, wires, fences, src/street-lines.js). */
 export function bakeParts(S, parts, log = () => {}) {
-  const B = new Builder(S), solids = [], extra = { floors: [], far: [] };
+  const B = new Builder(S), solids = [], extra = { far: [] };
   B.replaces = []; // types of src/furniture that a part draws wholly: the game folds up its far shape there
   for (const p of parts) if (p.claim) { const t = performance.now(); p.claim(S); p.ms = performance.now() - t; }
   for (const p of parts) {
@@ -35,7 +35,7 @@ export function bakeParts(S, parts, log = () => {}) {
     p.build(S, B);
     if (p.replaces) B.replaces.push(...p.replaces);
     if (p.solid) for (const s of p.solid(S) ?? []) solids.push({ part: p.id, x: s.x, z: s.z, h: s.h ?? 0, w: s.w ?? 2 * s.r, d: s.d ?? 2 * s.r, top: s.top ?? 1, r: s.r ?? 0 });
-    extra.floors.push(...(p.floor?.(S) ?? [])); extra.far.push(...(p.lines?.(S) ?? []));
+    extra.far.push(...(p.lines?.(S) ?? []));
     p.quads = B.n - n0; p.items = B.items.length - i0;
     log(`  ${p.id.padEnd(22)} ${String(p.items).padStart(7)} items ${(2 * p.quads).toLocaleString().padStart(11)} triangles  ${((p.ms ?? 0) + performance.now() - t).toFixed(0).padStart(5)} ms`);
   }

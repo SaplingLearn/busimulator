@@ -100,7 +100,6 @@ async function build(wantDrawn) {
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
   const trees = await treesMod.createTreesLandscape(ctx, { seats: furniture.items.filter((it) => /^bench/.test(it.t)) });
   const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`
-  if (streets?.stairs) people.places.setStairs(streets.stairs);
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });
 

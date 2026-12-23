@@ -11,7 +11,6 @@
 import * as THREE from 'three';
 import { CloseTier, isClose, parseClose } from './buildings-close.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
-import { stepFloor } from './street-steps.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
 import { KERB_PARS, closeSurface } from './street-surface.js';
@@ -132,8 +131,6 @@ export async function createStreets(ctx, extra = {}) {
     tier, lines, solids: head.solids ?? [],
     /** types of src/furniture whose close-up is in the file (parts say `replaces`) */
     replaces: head.replaces ?? [],
-    /** The height of a stair tread at (x, z) above the paving; null when there are no stairs. */
-    stairs: head.floors?.length ? stepFloor(head.floors) : null,
     update(dt, camera) { streetNight.value = ctx.clock?.night ?? 0; tier.update(dt, camera, bands?.[KIND].far ?? far); },
     stats: () => tier.stats() + (lines ? `\n${lines.stats()}` : ''),
   };
