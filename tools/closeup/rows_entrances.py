@@ -448,8 +448,9 @@ def last(mesh, b, ctx, vols, top):
     for w, s in shops:
         bow = any(q.u is None and q.hs["bows"] and math.dist(q.w.a, w.a) + math.dist(q.w.b, w.b) < .1 for q in todo)
         _shopfront(mesh, w, s, .05 if bow or w.L < 2 else .60, [q for q in todo if q.u is not None and abs(_along(w, q.w.at(q.u))[1]) < .1], K.rng(b, "shop"))
-        if not bow and w.L >= 2:                                             # stone on the last hand's width, where an end pier stops short of the house next door
-            for u in (.01, w.L - .30):
+        for u, x in ((.01, -.6), (w.L - .30, w.L + .6)) if not bow and w.L >= 2 else ():
+            nb = ctx.footprint_at(w.at(x, -1.0), {b.ref})                    # an end pier stops short of a taller house next door: stone on the hand's width beside it
+            if nb and ctx.heights.get(nb, 0) > vols[0].top + .6:
                 w.rect(mesh.detail, G.row_trim_mat(vols[0], vols[0].ord.get("pat")), u, u + .29, -.05, s.y1 - .12, .06)
     _joints(mesh, ctx, todo)
     _party(mesh, ctx, todo)
