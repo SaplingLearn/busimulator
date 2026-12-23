@@ -9,9 +9,10 @@
 //
 // Each instance carries a world box, a distance band [near, far) and a kind. culling.js writes
 // the instance's visibility for the camera pass (frustum, distance, occlusion) into chunks.main.
-// The shadow pass (onBeforeShadow) ignores the camera's frustum and occlusion: something behind
-// the camera or behind a building can still throw a shadow into view. It only keeps the distance
-// band, and three.js culls it against the shadow camera.
+// The shadow pass (onBeforeShadow) ignores the camera's occlusion: something behind a building can
+// still throw a shadow into view. It keeps the distance band, tests the boxes against the shadow
+// camera, and leaves out a cell whose shadow cannot reach the camera's frustum: neither the box nor
+// the box moved along the light down to under the ground comes inside it (within SHADOW_VIEW).
 //
 // Without culling.js the batch draws everything, frustum-culled per cell by three.js itself.
 // No DOM use here: ground.js imports this under node (tools/test_transit.mjs).
@@ -191,6 +192,22 @@ export class ChunkedBatch extends THREE.BatchedMesh {
     this._visibilityChanged = true;
   }
 
+  /** chunks.shadow, less the cells that cannot matter to this light and this view. No allocation. */
+  _shadowMask(camera, shadowCamera) {
+    const c = this.chunks, bx = c.box, out = this._casts ??= new Uint8Array(c.count);
+    planesOf(shadowCamera, lightPlanes, Infinity);
+    planesOf(camera, viewPlanes, SHADOW_VIEW + 3 * Math.max(0, camera.matrixWorld.elements[13]));
+    const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
+    const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;
+    for (let i = 0, o = 0; i < c.count; i++, o += 6) {
+      out[i] = 0;
+      if (!c.shadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
+      const t = (bx[o + 4] + SHADOW_FLOOR) / Math.max(0.01, -dy); // metres along the light to the floor
+      if (boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
+    }
+    return out;
+  }
+
   onBeforeRender(renderer, scene, camera, geometry, material, group) {
     const c = this.chunks;
     // culling.js did the frustum test (with boxes, tighter than three's spheres) for this camera
@@ -200,10 +217,41 @@ export class ChunkedBatch extends THREE.BatchedMesh {
   }
 
   onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
-    this.perObjectFrustumCulled = true;
-    this._applyMask(this.chunks.shadow);
+    this.perObjectFrustumCulled = false; // done here, by box (three's per-object test is by sphere)
+    this._applyMask(this._shadowMask(camera, shadowCamera));
     super.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
   }
+}
+
+const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
+const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
+// Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a
+// street of buildings up to a kilometre away throws shadows into the map (70,000 triangles at the
+// bridge at 18:00) that nobody can make out: 20 of 230,000 pixels changed, by a shade.
+const SHADOW_VIEW = 400;
+const lightPlanes = new Float64Array(28), viewPlanes = new Float64Array(28);
+const planeMatrix = new THREE.Matrix4(), planeFrustum = new THREE.Frustum();
+
+/** The frustum planes of a camera, world space, as nx ny nz d, and a seventh: no further than `far`. */
+function planesOf(camera, out, far) {
+  const m = camera.matrixWorld.elements; // the camera looks along -z
+  out[24] = m[8]; out[25] = m[9]; out[26] = m[10];
+  out[27] = Math.min(far, 1e6) - m[8] * m[12] - m[9] * m[13] - m[10] * m[14];
+  planeFrustum.setFromProjectionMatrix(planeMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+  for (let p = 0; p < 6; p++) {
+    const { normal, constant } = planeFrustum.planes[p];
+    out[p * 4] = normal.x; out[p * 4 + 1] = normal.y; out[p * 4 + 2] = normal.z; out[p * 4 + 3] = constant;
+  }
+}
+
+/** Is any of the box (6 numbers at bx[o]), swept along (mx, my, mz), inside every plane? (Or near it: conservative.) */
+function boxReaches(planes, bx, o, mx, my, mz) {
+  for (let p = 0; p < planes.length; p += 4) {
+    const nx = planes[p], ny = planes[p + 1], nz = planes[p + 2];
+    const d = nx * bx[nx > 0 ? o + 3 : o] + ny * bx[ny > 0 ? o + 4 : o + 1] + nz * bx[nz > 0 ? o + 5 : o + 2] + planes[p + 3];
+    if (d + Math.max(0, nx * mx + ny * my + nz * mz) < -PCF_MARGIN) return false;
+  }
+  return true;
 }
 
 /** Sub-boxes per part for the occlusion test (see ChunkedBatch chunks.sub). */
@@ -232,9 +280,10 @@ function subBoxes(g, b, out, o) {
   }
 }
 
-/** Every ChunkedBatch under the given roots. */
+/** Every ChunkedBatch under the given roots, and anything else that keeps a table of cells for
+ *  culling.js in `chunks` (isCellTable: the buildings' close tier, src/buildings-close.js). */
 export function findChunkedBatches(...roots) {
   const out = [];
-  for (const r of roots) r?.traverse((o) => { if (o instanceof ChunkedBatch) out.push(o); });
+  for (const r of roots) r?.traverse((o) => { if (o instanceof ChunkedBatch || o.isCellTable) out.push(o); });
   return out;
 }

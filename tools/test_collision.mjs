@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
-import { BAKED_PATH, fingerprint, staleInputs } from './bake_collision.mjs';
+import { BAKED_PATH, INPUTS, fingerprint, staleInputs } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const USE_GLB = !process.argv.includes('--no-glb');
@@ -724,6 +724,7 @@ if (USE_GLB && glb && !BAKED) {
   } else {
     const { header, segments } = readBaked();
     const stale = staleInputs(header.inputs, fingerprint());
+    check(!Object.values(INPUTS).some((p) => /-(detail|close)\.bin$/.test(p)), 'the bake does not depend on the detail and close tiers');
     check(stale.length === 0, 'baked file fingerprint matches the current inputs',
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
     // the same segments, in the same order, as the raw glb gives today

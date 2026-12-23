@@ -18,7 +18,7 @@
 // ctx.culling's occlusion test when it is there.
 //
 // Draw calls with everything on: windows 1, poles 2 + banners 1, lenses 1, pools 1, glows 1,
-// chapel front 1. Lamp placement is static (citylights-place.js); per frame only the instances
+// the light on walls none (src/wall-lights.js). Lamp placement is static (citylights-place.js); per frame only the instances
 // near ctx.focus and inside ctx.frustum are copied into the instance buffers (no allocation).
 //
 // Files: citylights-place.js (lamp rules), citylights-windows.js (lit windows; data from
@@ -27,7 +27,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toWorld } from './frame.js';
 import { placeLamps, hash01 } from './citylights-place.js';
-import { buildWindows, washQuads } from './citylights-windows.js';
+import { buildWindows } from './citylights-windows.js';
+import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Shape and spacing follow a survey of the Comm Ave lamps (acorn lantern on one curved arm, black
@@ -104,6 +105,8 @@ export const GLOW = {
   floodlights: [15.0, 23.5],   // ballpark lamps (manifest `floodlights` overrides)
 };
 
+const LED_TINTS = [0xab97cf, 0xcf98ac, 0x92a8d2, 0x9cc4bd, 0xdca070]; // violet, rose, blue, teal, amber
+
 export const WINDOWS = {
   intensity: 1.15,
   onSpread: 1.6,      // hours: a window that switches on before lateOn waits a random share of this
@@ -114,12 +117,12 @@ export const WINDOWS = {
   // so dorms peak around 45 % lit and offices/classrooms fewer
   keep: [0.56, 0.56, 0.7, 0.45],
   whiteColor: 0xf2efe6,  // homes: most lit windows are white (half this, half the cool white) ...
-  colourShare: 0.05,     // ... a few have coloured LED strips ...
-  ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a],   // purple, magenta, blue, teal, orange
+  colourShare: 0.03,     // ... a few have a coloured lamp or an LED strip, seen as a tint of the whole room ...
+  ledColors: LED_TINTS,
   dimShare: 0.18,        // ... some are only a soft glow, the rest warm yellow
   officeGain: 0.8,       // offices and classrooms (cool), a little dimmer
   shopMinWidth: 2.2,     // a ground-floor lit pane at least this wide is a shopfront ...
-  shopColor: 0xffcf98,   // ... a warm interior (about 3000 K) ...
+  shopColor: 0xf0d3ae,   // ... a warm interior (about 3000 K) ...
   shopBoost: 0.72,       // ... a little brighter than the windows above, not a white light box
   // Per-building night looks (survey b5 chunk 7; every colour temperature there is an estimate).
   // Keyed by OSM id; fields are documented at applyLook() in citylights-windows.js. Buildings not
@@ -130,7 +133,7 @@ export const WINDOWS = {
     // stays dark), floors 1-2 brightest, the upper floors a looser scatter thinning upward; soft
     // and even across a floor rather than bay-sized patches. 3500-4000 K, warm pockets low.
     'way/277434241': {
-      groups: 'block', blockHeight: 12, share: 0.72, within: 0.97, thinUp: 0.35,
+      groups: 'block', blockBreaks: [6, 21.2, 30.2, 43.8, 52.8, 66.4, 75.4], share: 0.72, within: 0.97, thinUp: 0.35,
       colors: [[0xf6eee0, 4], [0xffe6c8, 1]], gain: 0.25, jitter: 0.1,
       brightShare: 0.18, brightGain: 1.9,
       low: [9, 2.4, 1, 0xffe2b8], on: [16.5, 17.5], off: [22.0, 24.5],
@@ -143,8 +146,8 @@ export const WINDOWS = {
     // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
     // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
     'relation/20512578': {
-      share: 0.56, colors: [[0xf2efe6, 3], [0xc8d6ec, 3], [0xecaa68, 2], [0xf0cc96, 1]],
-      leds: 0.05, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], dim: 0.18,
+      share: 0.56, colors: [[0xf2efe6, 3], [0xcfd6db, 3], [0xdab07e, 2], [0xeacda7, 1]],
+      leds: 0.03, ledColors: LED_TINTS, dim: 0.18,
       zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 8.75, y1: 12.6, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 },
         // the glazed main entrance (warren_entrance): lit late, even, never an LED colour
         { x0: 293, x1: 306, z0: 56, z1: 63, y1: 8.5, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 }],
@@ -158,13 +161,13 @@ export const WINDOWS = {
     // GSU: the brightest, whitest interior after CDS, even strips through the dark frame (~4000 K),
     // stays lit late, a small coloured note from stained glass.
     'way/130209090': { groups: 'floor', share: 0.92, within: 0.97, color: 0xfff4e6, gain: 1.0, jitter: 0.03,
-      offMin: 24.2, leds: 0.025, ledColors: [0xc0392b, 0x2e5fd0, 0xe0a020] },
+      offMin: 24.2, leds: 0.025, ledColors: [0xc48a78, 0x8c9fc6, 0xd6b67a] },
     // StuVi 1 and 2: apartments, larger softer warmer patches (2700-3000 K), more of them late;
     // StuVi 2's top (event / lounge) level a bright warm crown band.
-    'way/29927783': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
-      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5 },
-    'way/155291470': { share: 0.52, colors: [[0xffd29a, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
-      dim: 0.12, leds: 0.04, ledColors: [0x9b4dff, 0xff3fb4, 0x3f6bff, 0x2fd6c8, 0xff8a2a], lateShare: 0.35, lateOff: 27.5,
+    'way/29927783': { share: 0.52, colors: [[0xf6d4ac, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5 },
+    'way/155291470': { share: 0.52, colors: [[0xf6d4ac, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
+      dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5,
       crown: [4.5, 0xffd8a0, 1.15, 23.5] },
     // Agganis Arena on an ordinary night: the darkest large object on the corridor. Only the glazed
     // entrance pavilion at the Comm Ave corner glows, even and bright (3000-3500 K).
@@ -177,28 +180,27 @@ export const WINDOWS = {
     // One Kenmore Square: an even continuous warm base band behind the ground-floor glass, brighter
     // than the shopfronts either side; offices above a sparse scatter, mostly dark after hours.
     'way/1188211556': { share: 0.15, color: 0xe6ecf6, gain: 0.7, shops: false, off: [19.5, 21.5],
-      low: [6, 1.6, 1, 0xffd6a0] },
+      low: [6, 1.6, 1, 0xffd6a0, 24.5] }, // (the band outlasts the offices; hour ESTIMATE)
   },
   // Light falling on a facade from outside (survey b5 CHANGE-PLAN (f)1.7 and 07-night, the CAS
   // row; every value an ESTIMATE, CAS floodlighting itself NOT RESOLVED so none is added): the pale
   // limestone of CAS and Theology picks up a cool grey bounce from the roadway LEDs on its lower
   // two to three storeys on the Comm Ave side (~5000 K apparent), and CAS's west end, across
   // Marsh Plaza, an amber bleed from the chapel's floodlit front. The stone above stays dark.
-  // Fields at washQuads() in citylights-windows.js.
-  washes: [
-    { osm: 'way/1007090939', facing: [0, 1], y: 10.5, color: 0xc8d2e2, gain: 0.055, out: 0.8 },
-    { osm: 'way/1007090933', facing: [0, 1], y: 10.5, color: 0xc8d2e2, gain: 0.055, out: 0.8 },
-    { osm: 'way/1007090939', source: 'chapel', reach: 45, y: 15, color: 0xffc27a, gain: 0.32 },
-  ],
+  // Worked out on the walls themselves (src/wall-lights.js); gain is light on white.
+  washes: {
+    street: { osm: ['way/1007090939', 'way/1007090933'], facing: [0, 1], top: 10.5, colour: 0xc8d2e2, gain: 0.11 },
+    chapel: { nearest: 14, reach: 45, top: 15, colour: 0xffc27a, gain: 0.6 },
+  },
 };
 
 // Marsh Chapel floodlighting: warm amber uplight on the plaza front, strongest low, falling off to
-// the gable peak; the entrance and the big window glow.
+// the gable peak (src/wall-lights.js); the entrance and the big window glow.
 export const CHAPEL = {
   enabled: true,
   osm: 'way/1007090937',
-  eave: 13.0, ridge: 19.8, halfWidth: 5.9,
-  strength: 0.42,      // at the foot of the wall
+  ridge: 19.8, halfWidth: 5.9,
+  strength: 0.8,       // on white, at the foot of the wall
   entrance: [0, 2.8],  // (u along the front from its centre, height) of the entrance glow
   window: [0, 9.5],    // ... and of the big window's glow
   onAt: 0.3,           // clock.night at which the floodlights are fully on
@@ -392,30 +394,6 @@ void main() {
   gl_FragColor = vec4(vColor * a * fogK(), 1.0);
 }`;
 
-const CHAPEL_VERT = /* glsl */ `
-attribute vec2 fl;   // (u across the front -1..1, height 0..1 of the ridge)
-varying vec2 vFl;
-#include <fog_pars_vertex>
-void main() {
-  vFl = fl;
-  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
-}`;
-const CHAPEL_FRAG = /* glsl */ `
-uniform vec3 uColor;
-uniform float uOn;
-varying vec2 vFl;
-#include <fog_pars_fragment>
-${FOG_FRAG}
-void main() {
-  float h = vFl.y;
-  float v = pow(1.0 - h, 1.35) * (0.55 + 0.45 * smoothstep(0.0, 0.12, h));
-  float e = 1.0 - smoothstep(0.55, 1.0, abs(vFl.x));
-  float corner = smoothstep(0.75, 0.95, abs(vFl.x)) * 0.5 * (1.0 - h);   // pinnacles catch light
-  gl_FragColor = vec4(uColor * uOn * (v * (0.35 + 0.65 * e) + corner) * fogK(), 1.0);
-}`;
-
 function lightMaterial(vert, frag, uniforms) {
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, fog: true,
@@ -573,10 +551,7 @@ export async function createCityLights(ctx) {
   }
 
   // Marsh Chapel front
-  let chapelMesh = null;
   if (chapel) {
-    chapelMesh = chapel.mesh;
-    group.add(chapelMesh);
     for (const [px, py, pz, size] of chapel.glows) {
       heads.push({ x: px, y: py, z: pz, ang: 0, kind: KIND_CHAPEL, thr: 0, lamp: -1, poolY: 0, pool: null, lens: null, glow: size });
     }
@@ -654,9 +629,21 @@ export async function createCityLights(ctx) {
   group.add(pools.mesh, lenses.mesh, glows.mesh);
 
   // ---- windows ----
-  const washSources = chapel ? { chapel: [chapel.at(0, 0, -3)[0], chapel.at(0, 0, -3)[2]] } : {};
-  const windows = litBuf ? buildWindows(litBuf, WINDOWS, washQuads(footprints, WINDOWS.washes, toWorld, washSources)) : null;
+  const windows = litBuf ? await buildWindows(litBuf, WINDOWS)
+    .catch((err) => { console.warn('[citylights] no lit windows:', err); return null; }) : null;
   if (windows) group.add(windows.mesh);
+  {
+    const { street, chapel: spill } = WINDOWS.washes;
+    if (chapel) {
+      addFrontLight(chapel.front, { half: CHAPEL.halfWidth, top: CHAPEL.ridge, colour: GLOW.colors.chapel, gain: CHAPEL.strength });
+      const [x, , z] = chapel.at(0, 0, -3);
+      addPointLight(x, z, spill);
+    }
+    for (const osm of street.osm) {
+      const fp = footprints.find((f) => f.osm === osm), front = fp && frontOf(fp.rings[0].map((p) => toWorld(p[0], p[1])), street.facing);
+      if (front) addStreetLight(front, street);
+    }
+  }
 
   // ---- per-frame ----
   const sphere = new THREE.Sphere();
@@ -664,7 +651,6 @@ export async function createCityLights(ctx) {
   let lastLit = -1, lightsOn = false, poleTris = 0, ms = 0, litCount = 0, winLit = 0, winT = -1;
   const dPole2 = GLOW.drawDistance.pole ** 2, dLens2 = GLOW.drawDistance.lens ** 2, dPool2 = GLOW.drawDistance.pool ** 2, dGlow2 = GLOW.drawDistance.glow ** 2;
   const allMats = [pools, lenses, glows].map((l) => l.mesh.material);
-  if (chapelMesh) allMats.push(chapelMesh.material);
   const e = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
 
   function cull(fx, fz, lightsVisible) {
@@ -771,7 +757,7 @@ export async function createCityLights(ctx) {
         const u = m.uniforms;
         if (u.uNight) { u.uNight.value = night; u.uFlood.value = flood; u.uChapel.value = chapelOn; }
       }
-      if (chapelMesh) { chapelMesh.material.uniforms.uOn.value = chapelOn * CHAPEL.strength; chapelMesh.visible = chapelOn > 0.002; }
+      wallLightUniforms.wallLightOn.value = chapelOn;
       const vis = night > LAMPS.rippleFrom || flood > 0.002 || chapelOn > 0.002;
       pools.mesh.visible = glows.mesh.visible = vis;
 
@@ -807,7 +793,6 @@ export async function createCityLights(ctx) {
       if (pools.mesh.visible && pools.n) { calls++; tris += pools.n * 2; }
       if (lenses.n) { calls++; tris += lenses.n * lenses.tris; }
       if (glows.mesh.visible && glows.n) { calls++; tris += glows.n * 2; }
-      if (chapelMesh?.visible) { calls++; tris += 3; }
       let w = '';
       if (windows) {
         if (windows.mesh.visible) { calls++; tris += windows.range.count * 2; }
@@ -826,53 +811,14 @@ export async function createCityLights(ctx) {
   return api;
 }
 
-/** Marsh Chapel's plaza front: a gable-shaped additive gradient just in front of the wall, and
- *  glow points for the entrance and the big window. */
+/** Marsh Chapel's plaza front: its axis, and glow points for the entrance and the big window. */
 function buildChapelFront(ring) {
-  const pts = ring.map(([lng, lat]) => toWorld(lng, lat));
-  let cx = 0, cz = 0;
-  for (const [x, z] of pts) { cx += x; cz += z; }
-  cx /= pts.length; cz /= pts.length;
-  // principal axis (the nave runs roughly north-south)
-  let sxx = 0, szz = 0, sxz = 0;
-  for (const [x, z] of pts) { sxx += (x - cx) ** 2; szz += (z - cz) ** 2; sxz += (x - cx) * (z - cz); }
-  const a = 0.5 * Math.atan2(2 * sxz, sxx - szz);
-  let ax = Math.cos(a), az = Math.sin(a);
-  if (az > 0) { ax = -ax; az = -az; }          // nax: toward the river (north, -z)
-  const ux = -az, uz = ax;                      // across the front
-  const uv = pts.map(([x, z]) => [(x - cx) * ux + (z - cz) * uz, (x - cx) * ax + (z - cz) * az]);
-  const vf = Math.min(...uv.map((q) => q[1]));
-  const front = uv.filter((q) => q[1] < vf + 0.6);
-  const uc = (Math.min(...front.map((q) => q[0])) + Math.max(...front.map((q) => q[0]))) / 2;
-  const v = vf - 0.45; // just in front of the wall (the model sits ~0.3 m outside the footprint)
-  const W = (u, y, dv = 0) => [cx + ux * (uc + u) + ax * (v + dv), y, cz + uz * (uc + u) + az * (v + dv)];
-  const hw = CHAPEL.halfWidth, E = CHAPEL.eave, Rg = CHAPEL.ridge;
-  // pentagon fan from the middle of the base
-  const poly = [[-hw, 0], [hw, 0], [hw, E], [0, Rg], [-hw, E]];
-  const pos = [], fl = [];
-  const base = [0, 0];
-  const push = ([u, y]) => { pos.push(...W(u, y)); fl.push(u / hw, y / Rg); };
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length];
-    if (p[1] === 0 && q[1] === 0) continue;
-    push(base); push(p); push(q);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('fl', new THREE.Float32BufferAttribute(fl, 2));
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: CHAPEL_VERT, fragmentShader: CHAPEL_FRAG, fog: true, side: THREE.DoubleSide,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(GLOW.colors.chapel) }, uOn: { value: 0 } }]),
-  });
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.name = 'citylights-chapel-front';
-  mesh.matrixAutoUpdate = false;
-  mesh.renderOrder = 6;
+  const front = frontOf(ring.map(([lng, lat]) => toWorld(lng, lat)), [0, 1], 1), { x, z, nx, nz } = front;
+  // u across the front, y up, dv into the building from 0.45 m in front of the wall
+  const W = (u, y, dv = 0) => [x + nz * u + nx * (0.45 - dv), y, z - nx * u + nz * (0.45 - dv)];
   const glows = [
     [...W(CHAPEL.entrance[0], CHAPEL.entrance[1]), GLOW.glow.chapel],
     [...W(CHAPEL.window[0], CHAPEL.window[1]), GLOW.glow.chapel * 0.6],
   ];
-  return { mesh, glows, at: W };
+  return { front, glows, at: W };
 }
-

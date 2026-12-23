@@ -44,6 +44,7 @@ async function openView(page, port, q) {
 const GRAB = () => {
   const s = window.__sim, r = s.renderer, t = s.target;
   s.systems.culling?.update?.(0, s.ctx);
+  s.close?.update(0, s.camera); // the buildings' close tier lists its cells after the culling
   r.info.reset();
   r.setRenderTarget(t);
   r.render(s.scene, s.camera);

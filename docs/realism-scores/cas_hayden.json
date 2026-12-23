@@ -1,0 +1,10 @@
+{
+  "area": "cas_hayden",
+  "scored_by": "builder; the separate review is still to do",
+  "points": ["windows", "entrances", "wall", "top", "services", "sides_rear_roof", "itself", "night"],
+  "buildings": {
+    "way/1007090939": {"scores": [2, 2, 2, 2, 2, 2, 2, 2]},
+    "way/1007090940": {"scores": [2, 2, 2, 2, 2, 1, 2, 2], "note": "rear: auditorium walls are plain, windows not resolved"},
+    "way/1007090941": {"scores": [2, 2, 2, 2, 1, 2, 2, 2], "note": "services: a card reader and lamps only"}
+  }
+}
