@@ -5728,6 +5728,14 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
     north through the arches to BU Beach, so only the piers and the end walls are solid."""
     v = vols[0]
     ring = oriented(v.rings[0], True)
+    # the long sides are mapped in two or three pieces with kinks of 0.1 m: one straight wall each
+    k = 0
+    while k < len(ring):
+        if point_seg_dist(ring[k], ring[k - 1], ring[(k + 1) % len(ring)])[0] < 0.15:
+            ring = ring[:k] + ring[k + 1:]
+            k = max(0, k - 1)
+        else:
+            k += 1
     W, T = WALL_OUT, 0.9
     ringo = offset_ring(ring, W)
     n = len(ring)
@@ -5822,7 +5830,8 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
         at = lambda s: (s - s_a) / k if w.a == tuple(a) else w.L - (s - s_a) / k
         faces.append(types.SimpleNamespace(w=w, ops=[(at(o[0]), *o[1:]) for o in mine], solid=[tuple(sorted((at(lo), at(hi)))) for lo, hi in solid],
                                            chapel_first=at(1.0) < at(2.0), plaza=nrm[1] < 0))
-    ctx.arcade = types.SimpleNamespace(faces=faces, T=T, ceiling=3.45, top=h_top, chapel=chap)
+    sides = []
+    ctx.arcade = types.SimpleNamespace(sides=sides, ring=ring, faces=faces, T=T, ceiling=3.45, top=h_top, chapel=chap)
     CLOSEUP.chapel_theology.arcade_bench(mesh, ctx.arcade)
     # the other edges: solid walls where the arcade meets the chapel and the classroom blocks
     for (L, i, a, bb, nrm) in edges:
@@ -5831,8 +5840,13 @@ def landmark_arcade(mesh, b, ctx, rng, vols):
         mesh.wall(S, a, bb, 0.0, top_wall)
         mesh.prism(Tm, [a, bb, (bb[0] - nrm[0] * 0.5, bb[1] - nrm[1] * 0.5), (a[0] - nrm[0] * 0.5, a[1] - nrm[1] * 0.5)],
                    top_wall, h_top, Tm, True)
+        near = ctx.footprint_at(((a[0] + bb[0]) / 2 + nrm[0] * 0.8, (a[1] + bb[1]) / 2 + nrm[1] * 0.8), {b.ref})
         if L > 0.8:
             ra, rb = ring[i], ring[(i + 1) % n]
+            if not near:
+                sides.append(CLOSEUP.kit.Wall(a, bb, nrm))
+            if near != "way/1007090937":    # its inner side; the chapel's own wall closes the other end
+                mesh.wall(S, (rb[0] - nrm[0] * 0.2, rb[1] - nrm[1] * 0.2), (ra[0] - nrm[0] * 0.2, ra[1] - nrm[1] * 0.2), 0.0, 3.45)
             ctx.record(oriented([ra, rb, (rb[0] - nrm[0] * 0.2, rb[1] - nrm[1] * 0.2), (ra[0] - nrm[0] * 0.2, ra[1] - nrm[1] * 0.2)], True), 0.0, h_top)
     # flat roof over the walk: a ceiling of glazed tile below, lead-grey roof above
     mesh.flat("arcade_tile", [ring], 3.45, up=False)

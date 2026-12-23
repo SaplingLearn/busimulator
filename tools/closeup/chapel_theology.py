@@ -386,7 +386,7 @@ def _chapel(mesh, b, ctx):
         _corner(m, mesh.detail, d, q)
     for w, mids, butts in d.flanks:
         _flank(m, mesh.detail, d, w, mids, butts)
-    _river(mesh, d)
+    _river(mesh, ctx, d)
     _plaza(m, ctx, d)
 
 
@@ -781,7 +781,7 @@ def _setoffs(m, w, u, half=.4):
     K.sweep(m, path, [(.1, -.2), (.1, .52), (.125, .55), (.125, .59), (.07, .68), (0, .78)], T, ends=False)
 
 
-def _river(mesh, d):
+def _river(mesh, ctx, d):
     """The gable towards the river: the round window's stone rings, the lancets, the door that stays shut."""
     m, far, w = mesh.close, mesh.detail, d.river
     c, cy = d.U1 - d.uc, G.CHAPEL_ROSE[0]
@@ -827,8 +827,9 @@ def _river(mesh, d):
         K.sweep(m, [w.at(q[0]), w.at(q[1])], [(.2, -.2), (.2, .5), (.225, .53), (.225, .57), (.18, .64), (.03, .74), (0, .78)], T, ends=(q[0] > c, q[1] < c))
     for u in (.5, w.L - .5):
         _setoffs(m, w, u)
-    K.flood(m, w, c - 3.6, 3.2, mat="lma_metal")
-    K.flood(m, w, c + 3.6, 3.2, mat="lma_metal")
+    for u in (c - 3.6, c + 3.6):
+        K.flood(m, w, u, 3.2, mat="lma_metal")
+        K.glow(ctx, w, K.Rect(u - .09, u + .09, 3.08, 3.22), .37)
 
 
 def _plaza(m, ctx, d):
@@ -881,7 +882,7 @@ def _leaves(m, R, c, r, y0, h):
     """Leaves lying shingled over a bush, pairs of small folded blades in four greens."""
     p = K.at_point(c, tops=True)
     prof = [(.0, .72), (.38, 1.0), (.74, .8), (.93, .42), (1.0, .05)]
-    for k in range(330):
+    for k in range(270):
         t, a = 1 - R.random() ** .75, k * 2.39996
         i = next(i for i in range(4) if t <= prof[i + 1][0])
         (t0, r0), (t1, r1) = prof[i], prof[i + 1]
@@ -934,6 +935,16 @@ def _arcade(mesh, b, ctx):
     d, m, far = ctx.arcade, mesh.close, mesh.detail
     for f in d.faces:
         _arcade_face(mesh, ctx, m, far, d, f, b)
+    for w in d.sides:                                              # the short outer walls, as far as they stand free
+        free = [u for u in (w.L * k / 40 for k in range(41)) if not ctx.footprint_at(w.at(u, .15), {b.ref})]
+        w = K.Wall(w.at(free[0]), w.at(free[-1]))
+        far.face(T, [w.P(0, -.2, .06), w.P(w.L, -.2, .06), w.P(w.L, .42, .06), w.P(0, .42, .06)])
+        far.face(T, [w.P(0, .42, .06), w.P(w.L, .42, .06), w.P(w.L, .5, 0), w.P(0, .5, 0)])
+        K.sweep(m, [w.at(0), w.at(w.L)], [(.06, .33), (.08, .36), (.08, .41), (.03, .5), (.0, .53)], T, tops=True)
+        n = max(1, round(w.L / 3.7))
+        for k in range(n + 1):
+            _pier(m, far, w, .42 + (w.L - .84) * k / n, d.top)
+        _crown(m, far, d, w)
     _ceiling(m, ctx, d, b)
 
 
@@ -959,31 +970,41 @@ def _arcade_face(mesh, ctx, m, far, d, f, b):
     # a buttress on every pier between two arches and at the outer ends of the row
     spots = [(p[1] + q[0]) / 2 for p, q in zip(sorted((o[0] - o[1], o[0] + o[1]) for o in f.ops), sorted((o[0] - o[1], o[0] + o[1]) for o in f.ops)[1:])]
     ends = [min(o[0] - o[1] for o in f.ops) - .5, max(o[0] + o[1] for o in f.ops) + .5]
-    stages, width = PIER
     for u in [x for x in spots + ends if .34 < x < w.L - .34]:
-        K.buttress(far, w, u, stages, width, -.2, S, pitch=1.6, effort=0)
-        h = width / 2
-        for (t, d0), d1 in zip(stages, (stages[1][1], 0.0)):
-            y1 = t + (d0 - d1) * 1.6
-            w.bracket(m, T, [(d0 - .02, t - .07), (d0 + .035, t - .06), (d0 + .035, t - .01), (d1 + .01, y1 + .012)], u - h - .03, u + h + .03, caps=False)
-            for x, s in ((u - h - .03, 1), (u + h + .03, -1)):
-                w.face(m, T, [(x, t - .07, max(0, d1 - .02)), (x, t - .06, d0 + .035), (x, t - .01, d0 + .035), (x, y1 + .012, d1 + .01)][::s])
-        K.sweep(m, [w.at(u - h, 0), w.at(u - h, .235), w.at(u + h, .235), w.at(u + h, 0)], [(.05, -.2), (.05, .4), (.0, .5)], T, ends=False, tops=True)
-        for y in (.86, 1.2, 1.94, 2.28):                           # its courses
-            w.box(m, "chapel_joint", u - h - .002, u + h + .002, y - .004, y + .004, 0, stages[y > 1.5][1] + .002, "f")
-        _block_over(m, far, w, u, d.top)
-    line = [w.at(0), w.at(w.L)]
-    K.sweep(far, line, [(0, 3.52), (.08, 3.58), (.08, 3.64), (0, 3.68)], T, ends=False)
-    K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 3.5, T, every=1.35, ends=False)
-    for k in range(1, round(w.L / 1.35)):
-        u = w.L * k / round(w.L / 1.35)
-        w.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
-        inn.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
+        _pier(m, far, w, u, d.top)
+    _crown(m, far, d, w, inn)
     if f.plaza:
         _slot_window(mesh, ctx, m, w, 1.75 if f.chapel_first else w.L - 1.75)
     else:
         u = 1.2 if f.chapel_first else w.L - 1.2
         K.downspout(m, w, u, 3.46, .5, "lma_metal", (.09, .08), hopper=True, every=1.3)
+
+
+def _pier(m, far, w, u, top):
+    """A buttress in two stages with sloped caps, and the gabled block over it."""
+    stages, width = PIER
+    K.buttress(far, w, u, stages, width, -.2, S, pitch=1.6, effort=0)
+    h = width / 2
+    for (t, d0), d1 in zip(stages, (stages[1][1], 0.0)):
+        y1 = t + (d0 - d1) * 1.6
+        w.bracket(m, T, [(d0 - .02, t - .07), (d0 + .035, t - .06), (d0 + .035, t - .01), (d1 + .01, y1 + .012)], u - h - .03, u + h + .03, caps=False)
+        for x, s in ((u - h - .03, 1), (u + h + .03, -1)):
+            w.face(m, T, [(x, t - .07, max(0, d1 - .02)), (x, t - .06, d0 + .035), (x, t - .01, d0 + .035), (x, y1 + .012, d1 + .01)][::s])
+    K.sweep(m, [w.at(u - h, 0), w.at(u - h, .235), w.at(u + h, .235), w.at(u + h, 0)], [(.05, -.2), (.05, .4), (.0, .5)], T, ends=False, tops=True)
+    for y in (.86, 1.2, 1.94, 2.28):                               # its courses
+        w.box(m, "chapel_joint", u - h - .002, u + h + .002, y - .004, y + .004, 0, stages[y > 1.5][1] + .002, "f")
+    _block_over(m, far, w, u, top)
+
+
+def _crown(m, far, d, w, inn=None):
+    """The string over the arches and the joints of the coping (inn: the same wall from the other side)."""
+    line, n = [w.at(0), w.at(w.L)], max(2, round(w.L / 1.35))
+    K.sweep(far, line, [(0, 3.52), (.08, 3.58), (.08, 3.64), (0, 3.68)], T, ends=False)
+    K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 3.5, T, every=1.35, ends=False)
+    for k in range(1, n):
+        for g in (w, inn) if inn else (w,):
+            u = g.L * k / n
+            g.rect(m, "chapel_joint", u - .004, u + .004, d.top - .148, d.top - .004, .083)
 
 
 def _block_over(m, far, w, u, top):
@@ -1028,50 +1049,59 @@ def _ceiling(m, ctx, d, b):
     f = next(f for f in d.faces if f.plaza)
     g = next(x for x in d.faces if not x.plaza)
     w = f.w
-    P0, P1 = (g.w.at(0, -d.T), g.w.at(g.w.L, -d.T))
     away = lambda p: -((p[0] - w.a[0]) * w.n[0] + (p[1] - w.a[1]) * w.n[1])
-    deep = min(away(P0), away(P1))                                 # to the inner side of the other wall
+    along = lambda p: (p[0] - w.a[0]) * w.eu[0] + (p[1] - w.a[1]) * w.eu[1]
+    deep = min(away(g.w.at(0, -d.T)), away(g.w.at(g.w.L, -d.T)))   # to the inner side of the other wall
+    us = [along(p) for p in d.ring]
+    # the walk, and the wider end of it away from the chapel
+    end = (min(us) + .2, .0) if min(us) < -1 else (w.L, max(us) - .2)
+    out = min(away(p) for p in d.ring) + .2
     R = K.rng(b, "tiles")
-    y, a, e = d.ceiling - .002, .02, w.L - .02
-    rows = int((deep - d.T) / .125)
-    under = lambda mat, u0, u1, o0, o1, yy: w.face(m, mat, [(u0, yy, -o0), (u0, yy, -o1), (u1, yy, -o1), (u1, yy, -o0)])
-    for k in range(rows + 1):
-        o = d.T + .125 * k
-        under("arcade_flag", a, e, o - .004, o + .004, y)
-        if k == rows:
-            break
-        n = int((e - a) / .3)
-        for i in range(n):
-            x = a + .3 * (i + .5 * (k % 2))
-            under("arcade_flag", x - .004, x + .004, o + .004, o + .121, y)
-            if R.random() < .16:
-                under("arcade_tile_lt", x + .004, min(e, x + .296), o + .004, o + .121, y)
-    # the floor: a border course, then flags of 0.9 by 0.6
-    t = K.Wall(w.a, w.b, tops=True)
-    top = lambda mat, u0, u1, o0, o1, yy: t.face(m, mat, [(u0, yy, -o1), (u0, yy, -o0), (u1, yy, -o0), (u1, yy, -o1)])
-    yy = .048                                                      # over the main mesh's paving
-    top("kit_soot", a, e, d.T, deep, yy)
-    for o0, o1 in ((d.T, d.T + .4), (deep - .4, deep)):
-        n = round((e - a) / 1.2)
-        for i in range(n):
-            x0, x1 = a + (e - a) * i / n, a + (e - a) * (i + 1) / n
-            top("arcade_flag_dk", x0 + .004, x1 - .004, o0 + .004, o1 - .004, yy + .004)
-    n = max(1, round((deep - d.T - .8) / .6))
-    h = (deep - d.T - .8) / n
-    for k in range(n):
-        x, o = a - .45 * (k % 2), d.T + .4 + h * k
-        while x < e - .01:
-            x1 = min(e, x + .9)
-            if x1 - max(a, x) > .05:
-                top(("arcade_flag", "arcade_flag", "arcade_flag_dk")[int(R.random() * 3)], max(a, x) + .004, x1 - .004, o + .004, o + h - .004, yy + .004)
-            x = x1
-    for q in f.ops:                                                # a lantern in the middle of every bay
-        c = w.at(q[0], -(d.T + deep) / 2)
-        _hanging(m, ctx, c, w.eu, d.ceiling, 2.62)
+    for u0, u1, o0 in ((0, w.L, d.T), (*end, out)):
+        _tiles(m, R, w, u0, u1, o0, deep, d.ceiling - .002)
+        _flags(m, R, w, u0, u1, o0, deep, .048)                    # over the main mesh's paving
+    for u in [q[0] for q in f.ops] + [sum(end) / 2]:               # a lantern in the middle of every bay
+        _hanging(m, ctx, w.at(u, -(d.T + deep) / 2 if 0 < u < w.L else -(out + deep) / 2), w.eu, d.ceiling, 2.62)
     inn, u = d.bench
     K.sweep(m, [inn.at(u - .9, .0), inn.at(u - .9, .45), inn.at(u + .9, .45), inn.at(u + .9, .0)], [(0, .34), (.02, .37), (.02, .44), (0, .465)], T, ends=False, tops=True)
     if b.ref == WEST:
         K.display_case(m, inn, K.Rect(u - .55, u + .55, 1.15, 2.05), "chapel_oak_wood", d=.09, sheets=(3, 2))
+
+
+def _tiles(m, R, w, a, e, o0, o1, y):
+    """Glazed tiles of 0.30 by 0.125 m in running bond under a ceiling: the joints, and some tiles of a
+    lighter firing. o0 to o1: how far behind the wall w."""
+    under = lambda mat, u0, u1, p, q, yy: w.face(m, mat, [(u0, yy, -p), (u0, yy, -q), (u1, yy, -q), (u1, yy, -p)])
+    rows = int((o1 - o0) / .125)
+    for k in range(rows + 1):
+        o = o0 + .125 * k
+        under("arcade_flag", a, e, o - .004, o + .004, y)
+        for i in range(int((e - a) / .3)) if k < rows else ():
+            x = a + .3 * (i + .5 * (k % 2))
+            if x > a + .01:
+                under("arcade_flag", x - .004, x + .004, o + .004, o + .121, y)
+            if R.random() < .16:
+                under("arcade_tile_lt", x + .004, min(e, x + .296), o + .004, o + .121, y)
+
+
+def _flags(m, R, w, a, e, o0, o1, y):
+    """Flagstones of 0.9 by 0.6 m between two courses of darker ones."""
+    t = K.Wall(w.a, w.b, tops=True)
+    top = lambda mat, u0, u1, p, q, yy: t.face(m, mat, [(u0, yy, -q), (u0, yy, -p), (u1, yy, -p), (u1, yy, -q)])
+    top("kit_soot", a, e, o0, o1, y)
+    n = round((e - a) / 1.2)
+    for p, q in ((o0, o0 + .4), (o1 - .4, o1)):
+        for i in range(n):
+            top("arcade_flag_dk", a + (e - a) * i / n + .004, a + (e - a) * (i + 1) / n - .004, p + .004, q - .004, y + .004)
+    n = max(1, round((o1 - o0 - .8) / .6))
+    h = (o1 - o0 - .8) / n
+    for k in range(n):
+        x, o = a - .45 * (k % 2), o0 + .4 + h * k
+        while x < e - .01:
+            x1 = min(e, x + .9)
+            if x1 - max(a, x) > .05:
+                top(("arcade_flag", "arcade_flag", "arcade_flag_dk")[int(R.random() * 3)], max(a, x) + .004, x1 - .004, o + .004, o + h - .004, y + .004)
+            x = x1
 
 
 def _hanging(m, ctx, c, eu, top, y):
@@ -1196,12 +1226,12 @@ def _ground(mesh, ctx, d, b, w, i, mids, bw, e, half=None):
         if e == 2 and h > .6:                                       # a sunk foil in the plate
             y, r = ys + .7 * rise * h / h0, .2 * h / h0
             s_.shape(m, "theology_pierced", K.circle(c, y, r - .01, 12), .003)
-            _foiled(m, s_, c, y, r, 4, .003, .03, LIME, 6, math.pi / 4, .97)
+            _foiled(m, s_, c, y, r, 4, .003, .03, LIME, 5, math.pi / 4, .97)
         back = w.out(-DEEP)
         for l in L:
             _steel_light(m, back, l, SILL + .03, e)
         w.bracket(m, TRIM, [(.0, SILL - .14), (.03, SILL - .14), (.1, SILL - .1), (.1, SILL - .03), (-.03, SILL + .03), (-DEEP + .02, SILL + .05)], c - h - .001, c + h + .001, caps=True)
-        path = _legs(a, SILL, 8 if e == 2 else 5)
+        path = _legs(a, SILL, 7 if e == 2 else 5)
         K.trim(far, w, _legs(a, SILL, 4), MOULD_0, LIME, ends=False)
         K.trim(m, w, path, MOULD_2 if e == 2 else MOULD_1, LIME, ends=False)
         if e == 2:
@@ -1286,9 +1316,12 @@ def _main_door(mesh, ctx, w):
     q = n
     back.rect(mesh, "chapel_oak_wood", q - .95, q + .95, y0, 2.35, .01)
     # the oak pair, its glazed panels and pulls
-    K.door(m, back, q, y=y0, width=.93, height=2.17, leaves=2, style="half", mat="chapel_oak_wood", frame_mat="chapel_oak_wood", glass="glass_dark",
+    for sg in (-1, 1):                                             # its glass, on the main mesh so that it lights up
+        g = K.Rect(q + sg * .465 - .37, q + sg * .465 + .37, y0 + 1.0, y0 + 2.06)
+        _pane(mesh, back, [(g.u0, g.y0), (g.u1, g.y0), (g.u1, g.y1), (g.u0, g.y1)], .03, 26)
+        K.glow(ctx, back, g, .036, "lit_neutral", 16.2, 23.6)
+    K.door(_Without(m), back, q, y=y0, width=.93, height=2.17, leaves=2, style="half", mat="chapel_oak_wood", frame_mat="chapel_oak_wood", glass="glass_dark",
            bars=(2, 3), handle="pull", metal="lma_metal", kick=True, sill_mat="lma_metal", o=.045, effort=2)
-    K.glow(ctx, back, K.Rect(q - .8, q + .8, 1.2, 2.05), .03, "lit_warm", 16.4, 23.3)
     # lintel, niches, cornice
     y = 2.42
     K.trim(m, back, [(q + .99, y0), (q + .99, y), (q - .99, y), (q - .99, y0)], [(0, .0), (0, .09), (.03, .11), (.06, .08), (.08, .05), (.1, 0)], LIME, ends=False)
@@ -1305,7 +1338,9 @@ def _main_door(mesh, ctx, w):
     back.bracket(m, TRIM, [(0, DOOR_TOP - .16), (.05, DOOR_TOP - .13), (.09, DOOR_TOP - .06), (.09, DOOR_TOP)], .001, 2 * n - .001, caps=False)
     for t, u in ((left, .42), (right, right.L - .42)):
         K.lantern(m, t, u, 2.05, "lma_metal", .5, .15, square=True)
-        K.glow(ctx, t, K.Rect(u - .07, u + .07, 1.93, 2.17), .235)
+        p = K.at_point(t.at(u, .15), t.eu)
+        for a in (0, .5, 1):                                       # lit on its three free sides
+            K.glow(ctx, _facing(p, .096, math.pi * a), K.Rect(-.07, .07, 1.93, 2.17), .008)
         t.bracket(m, LIME, [(0, .0), (.05, .0), (.05, .42), (0, .5)], .001, t.L - .001, caps=False)
         t.bracket(m, TRIM, [(0, 3.1), (.05, 3.14), (.05, 3.2), (0, 3.26)], .001, t.L - .001, caps=False)
     # the frame on the wall: mouldings to the ground on a block, a square label over them
@@ -1512,12 +1547,12 @@ def _theology_services(m, far, ctx, d, walls):
     """Generic services of a building of this kind: rainwater pipes in the angles, taps, vents, an alarm bell
     and a hose connection by the main door, lamps on the court side, fittings on the roof."""
     wall = lambda i: walls[i][1]
-    for i, end in ((12, 1), (18, 0), (20, 1), (24, 0), (24, 1), (3, 0), (6, 0), (6, 1), (10, 0), (11, 0)):
+    for i, end in ((12, 1), (18, 0), (20, 1), (24, 0), (24, 1), (3, 1), (6, 1), (10, 0), (11, 0)):
         w = wall(i)
         u = .22 if not end else w.L - .22
         K.downspout(m, w, u, d.y_roof - .3, .5, "lma_metal", (.11, .1), hopper=True, every=3.0, over=[(d.y_arc - .05, d.y_arc + .25, .14)], effort=1)
     w = wall(DOOR_WALL)
-    K.alarm_bell(m, wall(24), wall(24).L - .75, 2.1, r=.11)
+    K.alarm_bell(m, w, .5, 3.0, r=.1)
     K.sprinkler_connection(m, wall(24).out(.14), wall(24).L - .75, .5)
     K.camera(m, w, w.L - .4, 3.6)
     for i, u in ((12, 3.3), (20, 5.9), (24, 8.75), (11, 6.0), (6, 9.3), (6, 27.9), (10, 12.05), (31, 2.98)):
