@@ -92,7 +92,7 @@ export function splitGeometry(geometry, keyOf) {
 export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellKey(cellIndex(x), cellIndex(z)));
 
 /**
- * One material, many cells. parts: [{ geometry, kind?, near?, far?, occluder? }], all with the
+ * One material, many cells. parts: [{ geometry, kind?, near?, far?, occluder?, noShadow? }], all with the
  * same attributes, all indexed or all not. The geometries are copied and disposed.
  *
  *   chunks.box     Float32Array, 6 per instance: minX minY minZ maxX maxY maxZ (world)
@@ -133,6 +133,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       sub: new Float32Array(n * SUB * SUB * 6),
       main: new Uint8Array(n).fill(1),
       shadow: new Uint8Array(n).fill(1),
+      noShadow: new Uint8Array(n),  // 1: lies flat on the ground, never drawn into the shadow map
       managed: false, // set by culling.js once it writes `main` every frame
       camera: null,   // the camera `main` is for
     };
@@ -145,6 +146,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
       chunks.far[i] = p.far ?? Infinity;
       chunks.kind.push(p.kind ?? name);
       chunks.occluder[i] = p.occluder ? 1 : 0;
+      chunks.noShadow[i] = p.noShadow ? 1 : 0;
       if (p.cell) { chunks.cellX[i] = p.cell[0]; chunks.cellZ[i] = p.cell[1]; } else chunks.outside[i] = 1;
       chunks.tris[i] = (indexed ? g.index.count : g.attributes.position.count) / 3;
       subBoxes(g, b, chunks.sub, i * SUB * SUB * 6);
@@ -201,7 +203,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;
     for (let i = 0, o = 0; i < c.count; i++, o += 6) {
       out[i] = 0;
-      if (!c.shadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
+      if (!c.shadow[i] || c.noShadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
       const t = (bx[o + 4] + SHADOW_FLOOR) / Math.max(0.01, -dy); // metres along the light to the floor
       if (boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
     }

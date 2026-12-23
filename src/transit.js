@@ -57,7 +57,7 @@ import { ChunkedBatch, splitByCell, cellIndex, cellKey } from './chunks.js';
  * Distance classes of the static parts, metres to the nearest point of a grid cell's box
  * (src/chunks.js). culling.js applies them and can override them from its own tunables.
  */
-export const TRANSIT_LOD = { shelterFar: 900, detailFar: 450, poleFar: 800, wireFar: Infinity };
+export const TRANSIT_LOD = { shelterFar: 900, detailFar: 320, tieFar: 420, poleFar: 800, wireFar: Infinity };
 
 /** Flat colours (sRGB hex). Survey values from refs/survey/transit.json where it gives them. */
 export const TRANSIT_COLORS = {
@@ -1301,7 +1301,9 @@ export function buildTransit(groundData) {
   group.name = 'transit';
 
   // static opaque, one builder per distance class (see src/culling.js for the distances):
-  const S = new Builder();           // track bed, ties, rails, platforms, cut, tunnel: always
+  const S = new Builder();           // platforms, cut, tunnel: always
+  const Sb = new Builder();          // track bed, rails, crossings, verges: always, but they throw no shadow
+  const St = new Builder();          // ties: to tieFar, no shadow
   const Ssh = new Builder();         // shelters, benches, cabinets: to SHELTER_FAR
   const Sd = new Builder();          // fences, railings, back fence bars, ribs, frames: to DETAIL_FAR
   const Sp = new Builder();          // overhead poles and arms: to POLE_FAR
@@ -1364,21 +1366,21 @@ export function buildTransit(groundData) {
       const ss = [...samplesBetween(a, b), ...ends].sort((p, q) => p - q), bh = D.ballastHalf;
       for (const m of [-1, 1]) {
         // the shoulder: down to the kerb the trough lies between, or up over it where the ground beside the tracks is grass or ballast
-        strip(S, ss, (s) => [[m * (H(s) + bh), D.ballastTop, bh], vergeAt(s, m) ? [m * (H(s) + VERGE.from), RAIL_DROP + VERGE.lift, VERGE.from] : [m * toe(s), 0.03, toe(s) - H(s)]], col.ballast);
-        strip(S, ss, (s) => [[0, D.ballastTop, -H(s)], [m * (H(s) + bh), D.ballastTop, bh]], col.ballast);
+        strip(Sb, ss, (s) => [[m * (H(s) + bh), D.ballastTop, bh], vergeAt(s, m) ? [m * (H(s) + VERGE.from), RAIL_DROP + VERGE.lift, VERGE.from] : [m * toe(s), 0.03, toe(s) - H(s)]], col.ballast);
+        strip(Sb, ss, (s) => [[0, D.ballastTop, -H(s)], [m * (H(s) + bh), D.ballastTop, bh]], col.ballast);
       }
     }
     if (i < xGaps.length) a = xGaps[i].s1;
   }
-  transit_ground_crossings(S, xGaps, { strip, at: P, H, D, col });
+  transit_ground_crossings(Sb, xGaps, { strip, at: P, H, D, col });
 
   let tieN = 0;
   const tieTones = [0.72, 0.84, 0.92, 1, 1.06, 1.16].map((k) => shadeOf(col.tie, k));
   const tie = (cx, cy, cz, tx, tz, len, lift = 0) => {
     const nx = -tz, nz = tx, hl = len / 2, hw = D.tieWidth / 2, y = cy + D.tieTop + lift, n = tieN++, s = n * 0.75;
     const old = ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1;
-    S.uvq = [[-hl, s - hw], [hl, s - hw], [hl, s + hw], [-hl, s + hw]];
-    S.quad(
+    St.uvq = [[-hl, s - hw], [hl, s - hw], [hl, s + hw], [-hl, s + hw]];
+    St.quad(
       [cx - nx * hl - tx * hw, y, cz - nz * hl - tz * hw], [cx + nx * hl - tx * hw, y, cz + nz * hl - tz * hw],
       [cx + nx * hl + tx * hw, y, cz + nz * hl + tz * hw], [cx - nx * hl + tx * hw, y, cz - nz * hl + tz * hw], tieTones[Math.floor(old * tieTones.length)]);
   };
@@ -1394,13 +1396,13 @@ export function buildTransit(groundData) {
       // the web down into the bed, so it also lines the flangeway slots at the crossings. The foot,
       // tie plates and spikes are close-up detail (TrackWiresNear).
       const yHead = D.railTop - TRACK_WIRES.headDepth;
-      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, D.railTop, -D.railHead / 2], [lat(s) + D.railHead / 2, D.railTop, D.railHead / 2]], col.railTop);
-      strip(S, bedS, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
-      strip(S, bedS, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
-      strip(S, bedS, (s) => [[lat(s), TRANSIT_GROUND.slotFloor], [lat(s), yHead]], col.railWeb);
+      strip(Sb, bedS, (s) => [[lat(s) - D.railHead / 2, D.railTop, -D.railHead / 2], [lat(s) + D.railHead / 2, D.railTop, D.railHead / 2]], col.railTop);
+      strip(Sb, bedS, (s) => [[lat(s) - D.railHead / 2, yHead], [lat(s) - D.railHead / 2, D.railTop]], col.railSide);
+      strip(Sb, bedS, (s) => [[lat(s) + D.railHead / 2, yHead], [lat(s) + D.railHead / 2, D.railTop]], col.railSide);
+      strip(Sb, bedS, (s) => [[lat(s), TRANSIT_GROUND.slotFloor], [lat(s), yHead]], col.railWeb);
     }
   }
-  track_wires_restraining(S, { L, D, col, strip, H, inCrossing, s0: sTrack0, s1: sTrack1 });
+  track_wires_restraining(Sb, { L, D, col, strip, H, inCrossing, s0: sTrack0, s1: sTrack1 });
   // extra track (the centre pocket track, the crossover): ties and rails along its own line, a
   // hair above the main ties where they overlap
   // (track-wires wave 3: the rails have the main rails' head and web; at a switch the inner rail
@@ -1421,11 +1423,11 @@ export function buildTransit(groundData) {
           if (tw.end === 0 && i === 0) u0 = Math.max(u0, TRACK_WIRES.bladeLength);
           if (tw.end === 1 && i + 3 === pts.length - 1) u1 = Math.min(u1, len - TRACK_WIRES.bladeLength);
         }
-        if (u1 - u0 > 1e-3) track_wires_rail(S, ax + tx * u0 + nx * o, az + tz * u0 + nz * o, ax + tx * u1 + nx * o, az + tz * u1 + nz * o, -RAIL_DROP, D.tieTop, D, col);
+        if (u1 - u0 > 1e-3) track_wires_rail(Sb, ax + tx * u0 + nx * o, az + tz * u0 + nz * o, ax + tx * u1 + nx * o, az + tz * u1 + nz * o, -RAIL_DROP, D.tieTop, D, col);
       }
     }
   });
-  for (const tw of turnouts) track_wires_blade(S, tw, D, col);
+  for (const tw of turnouts) track_wires_blade(Sb, tw, D, col);
 
   // ---- portal: open cut, parapets, tunnel mouth ------------------------------------------------
   const cutS = samplesBetween(0, D.cutLength, true);
@@ -1903,10 +1905,10 @@ export function buildTransit(groundData) {
     const lit = []; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
     if (env.surface && env.net) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision }));
     const staticParts = [];
-    for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
+    for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
       if (B.triangles === 0) continue;
       const g = B.geometry();
-      for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far });
+      for (const piece of splitByCell(g).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St });
       g.dispose();
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
@@ -1917,7 +1919,7 @@ export function buildTransit(groundData) {
     glassMesh.renderOrder = 7; // after the lamps' pools of light (6), or these would wash out the pickets in front of them
     glassMesh.matrixAutoUpdate = false;
     group.add(staticMesh, glassMesh, stations.lampBatch(lit.map((B) => B.geometry())));
-    stats.triangles.static = S.triangles + Ssh.triangles + Sd.triangles + Sp.triangles; stats.triangles.glass = G.triangles;
+    stats.triangles.static = S.triangles + Sb.triangles + St.triangles + Ssh.triangles + Sd.triangles + Sp.triangles; stats.triangles.glass = G.triangles;
   }
   /** Grass or ballast from the edge of the trough to the road's kerb. */
   function verges(surface) {
@@ -1941,8 +1943,8 @@ export function buildTransit(groundData) {
         const [a, da] = ss[k], [b, db] = ss[k + 1];
         if (Math.max(da, db) < VERGE.from + 0.25) continue;
         const D0 = (s) => (s === a ? da : db), to = (s) => Math.max(VERGE.from + 0.02, D0(s)), mid = (s) => (VERGE.from + to(s)) / 2;
-        strip(S, [a, b], (s) => [[m * (H(s) + VERGE.from), up, VERGE.from], [m * (H(s) + mid(s)), up + (e.verge === 'grass' ? 0.035 : 0.0), mid(s)]], cc);
-        strip(S, [a, b], (s) => [[m * (H(s) + mid(s)), up + (e.verge === 'grass' ? 0.035 : 0.0), mid(s)], [m * (H(s) + to(s)), RAIL_DROP + 0.006, to(s)]], cc);
+        strip(Sb, [a, b], (s) => [[m * (H(s) + VERGE.from), up, VERGE.from], [m * (H(s) + mid(s)), up + (e.verge === 'grass' ? 0.035 : 0.0), mid(s)]], cc);
+        strip(Sb, [a, b], (s) => [[m * (H(s) + mid(s)), up + (e.verge === 'grass' ? 0.035 : 0.0), mid(s)], [m * (H(s) + to(s)), RAIL_DROP + 0.006, to(s)]], cc);
       }
     }
   }

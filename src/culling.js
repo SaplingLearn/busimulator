@@ -58,7 +58,7 @@ export const TUNABLES = {
     'tree-canopy': { far: TREE_LOD.canopyLod },          // 900: 20-face canopy ...
     'tree-canopy-far': { near: TREE_LOD.canopyLod },     //      ... then an 8-face one
     'transit-shelter': { far: TRANSIT_LOD.shelterFar },  // 900: stop shelters, benches, cabinets
-    'transit-detail': { far: TRANSIT_LOD.detailFar },    // 450: fence bars, railings, roof ribs
+    'transit-detail': { far: TRANSIT_LOD.detailFar },    // 320: fence bars, railings, roof ribs
     'transit-pole': { far: TRANSIT_LOD.poleFar },        // 800: 0.26 m overhead poles
     'transit-wire': { far: TRANSIT_LOD.wireFar },        // never: 1-pixel lines, cost nothing
     'transit-station': { far: STATIONS_LOD.near, always: true },       // 130: platform furniture, close-up only
