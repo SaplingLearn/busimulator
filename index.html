@@ -26,6 +26,18 @@
     <div id="hint" hidden><span></span></div>
     <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Independent fan project, not affiliated with Boston University</span></div>
     <div id="loading">Loading campus…</div>
+    <script>
+      // The start can fail: no 3D graphics in this browser, a file that does not come. Say so, instead of "Loading" for ever.
+      (() => {
+        const box = document.getElementById('loading');
+        const say = (text) => { if (!box.hidden) { box.textContent = text; box.style.padding = '0 24px'; box.style.textAlign = 'center'; } };
+        const failed = (e) => say(/webgl/i.test(String(e.reason?.message ?? e.reason ?? e.message)) ? NO_3D : 'The campus could not be loaded. Check your connection and reload the page.');
+        const NO_3D = 'This browser cannot show 3D graphics (WebGL 2). Turn on hardware acceleration in its settings, or try another browser.';
+        if (!document.createElement('canvas').getContext('webgl2')) say(NO_3D);
+        addEventListener('error', failed);
+        addEventListener('unhandledrejection', failed);
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
