@@ -105,9 +105,9 @@ const quality = {
   source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
   pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
   note: '',             // last automatic change, for F3
-  scale: 1,             // share of the preset's pixels (src/auto-quality.js)
+  scale: 1,             // share of the pixels that the preset and the window allow (src/auto-quality.js)
   get preset() { return QUALITY[this.name]; },
-  get pixels() { return this.pixelOverride || this.preset.pixels * this.scale; },
+  get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') ? createAutoQuality({ presets: QUALITY_ORDER, start: quality.name }) : null;
@@ -131,7 +131,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR));
   renderer.setSize(w, h, false);
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
-  const scale = Math.min(1, Math.sqrt(quality.pixels / (bw * bh)));
+  const scale = Math.sqrt(Math.min(1, quality.pixels / (bw * bh)) * (quality.pixelOverride ? 1 : quality.scale)); // of a small window too
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
   const shaded = ao.wanted(quality.preset), deep = shaded || picture.wantsDepth(quality.preset);
   target?.dispose();
