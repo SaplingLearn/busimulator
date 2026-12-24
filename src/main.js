@@ -353,10 +353,12 @@ function placeCamera(lng, lat, yawDeg, eye, pitchDeg) {
 let bench = null, flying = false;
 async function startBench() {
   const { createBench } = await import('./bench.js');
-  if (quality.source === 'auto') quality.source = 'bench'; // no automatic step down meanwhile
+  const chosen = `${quality.name}, ${Math.round(quality.scale * 100)} % of its pixels (${quality.source})`; // while it loaded
+  if (quality.source === 'auto') quality.source = 'bench'; // nothing automatic meanwhile
+  quality.scale = 1;
   document.getElementById('hint')?.remove();
   bench = createBench({
-    renderer, frame, clock: ctx.clock, presets: QUALITY_ORDER, quality: () => quality.name, setQuality: (name) => setQuality(name, false), place: placeCamera, target: () => target,
+    renderer, frame, clock: ctx.clock, presets: QUALITY_ORDER, quality: () => quality.name, setQuality: (name) => setQuality(name, false), place: placeCamera, target: () => target, chosen,
   }, params.get('bench'));
 }
 

@@ -17,7 +17,7 @@ export const BENCH_VIEWS = [ // name, lng, lat, yaw, eye m, pitch, hour: those o
   ['from 90 m up', -71.1125, 42.3492, -70, 90, -18, 13],
 ];
 
-/** @param game { renderer, frame, clock, presets, quality, setQuality(name), place(lng, lat, yaw, eye, pitch), target() } */
+/** @param game { renderer, frame, clock, presets, quality, setQuality(name), place(lng, lat, yaw, eye, pitch), target(), chosen } */
 export function createBench(game, only = '') {
   const { renderer, frame, clock } = game, gl = renderer.getContext();
   const wanted = only.split(',').filter((n) => game.presets.includes(n)), presets = wanted.length ? wanted : game.presets, before = game.quality();
@@ -55,6 +55,7 @@ export function createBench(game, only = '') {
     const info = gl.getExtension('WEBGL_debug_renderer_info'), gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     const lines = [`BU campus simulator, frame times in ms, ${new Date().toISOString().slice(0, 16)}`, `graphics: ${gpu}`, `browser: ${navigator.userAgent}`,
       `window ${innerWidth}x${innerHeight}, ${devicePixelRatio} device pixels to one, ${navigator.hardwareConcurrency ?? '?'} cores, many draws in one call: ${gl.getExtension('WEBGL_multi_draw') ? 'yes' : 'NO'}`];
+    lines.push(`quality when it was loaded: ${game.chosen}`);
     if (hidden) lines.push('NOT VALID: the page was hidden while it measured');
     lines.push('', `${'preset'.padEnd(8)}${'view'.padEnd(25)}average  worst  >33 ms    fps   work  graphics  calls  triangles  size`);
     for (const r of rows) lines.push(`${r.preset.padEnd(8)}${r.view.padEnd(25)}${num(r.sum / r.n, 7)}${num(r.worst, 7)}${num(r.slow, 8, 0)}${num((1000 * r.n) / r.sum, 7, 0)}${num(r.cpu / r.n, 7)}${num(r.gpuN ? r.gpu / r.gpuN : NaN, 10)}${num(r.calls / r.n, 7, 0)}${num(r.tris / r.n, 11, 0)}  ${r.size}`);
