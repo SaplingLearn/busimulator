@@ -13,7 +13,7 @@
 // The simulations run a little AHEAD of the clock on the screen, so that the picture always lies between two
 // steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
-import { createObstacles, KIND } from './obstacles.js';
+import { createObstacles, KIND, STOREY } from './obstacles.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { ARTIC, ARTIC_FRONT, BUS, TRAFFIC, createTrafficSim, trainBoxes } from './traffic-sim.js';
 import { B_BRANCH_LINE, trainsAt } from './transit-schedule.js';
@@ -31,7 +31,7 @@ export const peopleJumped = (metres, seconds) => metres > 60 || Math.abs(seconds
 export const trafficTunables = (spacing) => (spacing > 0 ? { ...TRAFFIC, busSpacing: { main: spacing, shuttle: spacing } } : TRAFFIC);
 
 /** What lies where in `input`. cars, people: a new number asks for a warm start. view, projection: 16 each. */
-export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, length: 71 };
+export const IN = { cars: 0, people: 1, now: 2, target: 3, hours: 4, fx: 5, fz: 6, px: 7, pz: 8, occlusion: 9, near: 10, aspect: 11, eye: 12, view: 15, projection: 31, planes: 47, py: 71, length: 72 };
 
 // ---- a frame: HEAD numbers, then the records of the vehicles, the walkers and the cyclists -----------------
 const HEAD = 12, CAR = 21, PERSON = 8, BIKE = 5, HOUR = 4096;
@@ -79,7 +79,8 @@ export function createVehicleBodies({ net, decks = null }) {
   function underDeck(sim, i) {
     const u = net.lanes[sim.lane[i]].under;
     if (!u) return false;
-    if (decks && decks.over(sim.x[i], sim.z[i]) > 2.5) return false; // a deck that really stands above
+    const h = decks ? decks.over(sim.x[i], sim.z[i]) : Infinity; // (Infinity: nothing above)
+    if (h > STOREY && h < Infinity) return false; // a deck that really stands above: one sees the road below it
     const s = sim.s[i];
     for (let k = 0; k < u.length; k += 2) if (s >= u[k] && s <= u[k + 1]) return true;
     return false;
@@ -88,11 +89,12 @@ export function createVehicleBodies({ net, decks = null }) {
     for (let q = 0; q < sim.count; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
       if (dx * dx + dz * dz > MOVING * MOVING || underDeck(sim, i)) continue;
+      const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0;
       if (sim.type[i] === ARTIC) {
-        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus);
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y);
         const g = sim.h2[i];
-        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus);
-      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car);
+        ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus, y);
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y);
     }
     for (let k = 0; k < trains.count; k++) {
       const b = trains[k];
@@ -145,13 +147,13 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
-  const env = { people: bodies, trains, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
+  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
   people.visible = (x, z) => seen(x, 1, z, 1.2, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
-  let px = 0, pz = 0, fx = 0, fz = 0, hours = 12;
+  let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;
   /** The order of src/main.js: who moves reads everybody's bodies of the step before and adds its own. */
-  function begin() { bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player); trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains); }
+  function begin() { bodies.swap(); bodies.addCircle(px, pz, 0.35, 0, 0, KIND.player, py); trainBoxes(trainsAt(T, B_BRANCH_LINE), layout, trains); }
   function step() {
     T += STEP; begin();
     const t0 = performance.now();
@@ -164,7 +166,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
   /** frame(): an empty Float32Array(FRAME_LENGTH) to write to. send(frame): it is full. */
   function go(I, frame, send) {
     const target = I[IN.target], newCars = I[IN.cars] !== epCars, newPeople = I[IN.people] !== epPeople;
-    hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; pz = I[IN.pz];
+    hours = I[IN.hours]; fx = I[IN.fx]; fz = I[IN.fz]; px = I[IN.px]; py = I[IN.py]; pz = I[IN.pz];
     if (!newCars && !newPeople && T >= target - 1e-5 && T < target + LATE) return; // it is that far already
     look(I);
     if (newCars) T = target; else if (Math.abs(target - T) > LATE) T = target - SLOWEST;

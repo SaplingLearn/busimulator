@@ -42,6 +42,7 @@ const TABLES = ['box', 'near', 'far', 'occluder', 'tris', 'cellX', 'cellZ', 'out
 export function frozenBatch({ arrays: A }, { key, name, attributes, indexed, count, kinds }) {
   const chunks = { count, kind: Array.from(A[`${key}/kind`], (k) => kinds[k]) };
   for (const t of TABLES) chunks[t] = A[`${key}/${t}`];
+  if (A[`${key}/facing.counts`]) chunks.facing = { counts: A[`${key}/facing.counts`], first: A[`${key}/facing.first`], planes: A[`${key}/facing.planes`], group: A[`${key}/facing.group`] ?? null };
   return {
     name, chunks, index: indexed ? A[`${key}.index`] : null, verts: A[`${key}.verts`], indices: A[`${key}.indices`],
     attributes: Object.fromEntries(Object.entries(attributes).map(([k, a]) => [k, { ...a, array: A[`${key}.${k}`] }])),

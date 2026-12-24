@@ -109,7 +109,7 @@ export function createLife(port, ctx, files = {}) {
     if (!I) return; // it is busy (filling the streets, or a slow machine): next frame
     const f = ctx.focus, cam = ctx.camera, eye = cam.matrixWorld.elements, cull = ctx.culling?.tunables;
     I[IN.cars] = epCars; I[IN.people] = epPeople; I[IN.now] = T; I[IN.target] = T + life.ahead; I[IN.hours] = ctx.clock.hours; I[IN.fx] = f.x; I[IN.fz] = f.z;
-    I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; // where he will be by then, if he goes on like this
+    I[IN.px] = playerX + playerVX * life.ahead; I[IN.pz] = playerZ + playerVZ * life.ahead; I[IN.py] = ctx.player?.position.y ?? 0; // where he will be by then, if he goes on like this
     I[IN.occlusion] = cull?.occlusion === false ? 0 : 1; I[IN.near] = cam.near; I[IN.aspect] = cam.aspect;
     for (let i = 0; i < 3; i++) I[IN.eye + i] = eye[12 + i];
     I.set(cam.matrixWorldInverse.elements, IN.view); I.set(cam.projectionMatrix.elements, IN.projection);
@@ -205,8 +205,8 @@ function mirrorPeople() {
   }
   function at(k) { for (let i = 0; i < m.used; i++) if (m.state[i]) W.at(i, k); for (let i = 0; i < m.usedB; i++) if (m.bAlive[i]) C.at(i, k); }
   function writeObstacles(ob, person, bike) {
-    for (let i = 0; i < m.used; i++) if (m.state[i]) ob.addCircle(m.x[i], m.z[i], PEOPLE.radiusBody, W.speed(0, i), W.speed(1, i), person);
-    for (let i = 0; i < m.usedB; i++) if (m.bAlive[i]) ob.addBox(m.bx[i], m.bz[i], m.bh[i], 0.9, 0.32, C.speed(0, i), C.speed(1, i), bike);
+    for (let i = 0; i < m.used; i++) if (m.state[i]) ob.addCircle(m.x[i], m.z[i], PEOPLE.radiusBody, W.speed(0, i), W.speed(1, i), person, m.y[i]);
+    for (let i = 0; i < m.usedB; i++) if (m.bAlive[i]) ob.addBox(m.bx[i], m.bz[i], m.bh[i], 0.9, 0.32, C.speed(0, i), C.speed(1, i), bike, NaN); // (its height is not sent)
   }
   return m;
 }

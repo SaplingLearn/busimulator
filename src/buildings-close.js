@@ -20,6 +20,7 @@
 // It uses the very materials of the other tiers (same programs, atlas and plain: one draw call
 // each), receives light and shadow, casts none, and nothing here is an occluder or collision.
 import * as THREE from 'three';
+import { Facing, GROUPS, visibleRuns } from './facing.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Far distance (m) until the quality preset sets its own (src/main.js QUALITY closeFar). */
@@ -40,7 +41,16 @@ export const CLOSE = {
   fadePush: 3,       // metres pushed back at the start (enough for 0.3 m pieces seen along a wall)
 };
 /** Quads per page. A cell's quads of one material kind fill whole pages; the last one is part empty. */
-const PAGE = 128;
+const PAGE_BITS = 7, PAGE = 1 << PAGE_BITS;
+/**
+ * What of a cell is drawn: it is cut into SIDE x SIDE blocks, and of the blocks inside the picture only the quads
+ * that can show their front (src/facing.js) go into the draw list, in at most MOST_RUNS runs a material kind.
+ */
+const SIDE = 3, BLOCKS = SIDE * SIDE, MOST_RUNS = 16;
+const WAYS = BLOCKS * GROUPS;
+/** Cells of a batch that can be loaded at once: each has its tables (9 KB). 35 are within 70 m. */
+const SLOTS = 192;
+const viewPlanes = new Float64Array(16), viewMatrix = new THREE.Matrix4(), viewFrustum = new THREE.Frustum();
 // --------------------------------------------------------------------------------------------
 
 const EMPTY = 0, LOADING = 1, READY = 2;
@@ -117,7 +127,7 @@ function quadIndex(index) {
 class CloseBatch extends THREE.BatchedMesh {
   constructor(quads, cells, material, textured, addAttributes, name) {
     const pages = Math.ceil(quads / PAGE);
-    super(Math.max(pages, cells), 1, 1, material); // instances: as many draw ranges as pages, a matrix per cell
+    super(Math.max(pages * 3, cells), 1, 1, material); // instances: as many as there can be draw ranges, a matrix per cell
     this.name = name;
     const n = pages * PAGE * 4, g = this.geometry;
     const add = (key, array, size, normalized) => {
@@ -130,6 +140,7 @@ class CloseBatch extends THREE.BatchedMesh {
     this.normal4 = add('normal', new Int8Array(n * 4), 4, true); // the 4th is padding
     this.uv4 = textured ? add('uv', new Float32Array(n * 2), 2, false) : null;
     g.setIndex(new THREE.BufferAttribute(quadIndex(new Uint32Array(pages * PAGE * 6)), 1));
+    g.index.setUsage(THREE.DynamicDrawUsage);
     // Quads are expanded into this page first (all floats, like the other tiers' geometry), so that
     // addAttributes (addVertexAttributes in buildings.js) can add what it adds to them; one call
     // now tells which attributes those are
@@ -154,6 +165,21 @@ class CloseBatch extends THREE.BatchedMesh {
     this.next = new Int32Array(pages).fill(-1);      // the page after this one in its cell's list
     this.used = new Uint8Array(pages);
     this.head = new Int32Array(cells).fill(-1);      // per cell: its first page
+    // Which way the quads face (src/facing.js): a cell's index lists them block by block and direction by
+    // direction, over all its pages. The tables of a cell stand in its slot.
+    const slots = this.slots = Math.min(SLOTS, cells, pages);
+    this.slot = new Int16Array(cells).fill(-1);
+    this.taken = new Uint8Array(slots);
+    this.box = new Float32Array(slots * BLOCKS * 6); // of each block's quads
+    this.blockTris = new Uint32Array(slots * BLOCKS);
+    this.making = new Facing(BLOCKS);
+    this.group = new Uint8Array(pages * PAGE);       // per quad
+    this.x0 = this.z0 = 0;                           // the corner of the cell being loaded
+    const k = slots * WAYS;
+    this.facing = { counts: new Uint32Array(k), first: Uint32Array.from({ length: k + 1 }, (_, i) => i * 4), planes: new Float32Array(k * 16) };
+    this.at = new Uint32Array(WAYS);
+    this.sequence = new Int32Array(pages);           // scratch: a cell's pages in order
+    this.runs = new Int32Array(MOST_RUNS * 2);
     this.attrs = Object.values(g.attributes);
     this.frustumCulled = false; // culling.js does it, per cell
     this.castShadow = false;
@@ -168,8 +194,15 @@ class CloseBatch extends THREE.BatchedMesh {
   onBeforeRender() {}
   onBeforeShadow() {}
 
-  /** Give cell c room for n quads (the caller checked `free`): lowest free pages first. */
+  /** Is there room for n quads more? */
+  fits(n) { return !n || (this.free >= Math.ceil(n / PAGE) && this.taken.indexOf(0) >= 0); }
+
+  /** Give cell c room for n quads (the caller asked fits()): lowest free pages first. */
   allocate(c, n) {
+    if (!n) return;
+    const slot = this.slot[c] = this.taken.indexOf(0), box = this.box;
+    this.taken[slot] = 1;
+    for (let o = slot * BLOCKS * 6, e = o + BLOCKS * 6; o < e; o += 3) { const v = o % 6 ? -Infinity : Infinity; box[o] = box[o + 1] = box[o + 2] = v; }
     let left = Math.ceil(n / PAGE), prev = -1;
     this.free -= left;
     for (let p = 0; left > 0; p++) {
@@ -185,6 +218,49 @@ class CloseBatch extends THREE.BatchedMesh {
   release(c) {
     for (let p = this.head[c]; p >= 0; p = this.next[p]) { this.used[p] = 0; this.free++; }
     this.head[c] = -1;
+    if (this.slot[c] >= 0) { this.taken[this.slot[c]] = 0; this.slot[c] = -1; }
+  }
+
+  /** After the last page of cell c is in: page p's corners (n quads), for the blocks' boxes and the directions' limits. */
+  bound(c, p, n) {
+    const F = this.making, P = this.position4, B = this.box, at = this.slot[c] * BLOCKS * 6;
+    for (let q = p * PAGE, e = q + n; q < e; q++) {
+      const g = this.group[q], b = at + Math.floor(g / GROUPS) * 6, many = F.many[g];
+      for (let k = 0, o = q * 12; k < 4; k++, o += 3) {
+        const x = P[o], y = P[o + 1], z = P[o + 2];
+        if (x < B[b]) B[b] = x; if (x > B[b + 3]) B[b + 3] = x;
+        if (y < B[b + 1]) B[b + 1] = y; if (y > B[b + 4]) B[b + 4] = y;
+        if (z < B[b + 2]) B[b + 2] = z; if (z > B[b + 5]) B[b + 5] = z;
+        if (many) F.bound(P, o, g);
+      }
+    }
+  }
+
+  /** And then: the cell's tables, and its index, direction by direction. */
+  arrange(c, quads) {
+    const F = this.making, T = this.facing, h = this.slot[c] * WAYS, at = this.at, index = this.geometry.index;
+    for (let b = 0; b < BLOCKS; b++) this.blockTris[this.slot[c] * BLOCKS + b] = 0;
+    for (let g = 0, sum = 0; g < WAYS; g++) {
+      this.blockTris[this.slot[c] * BLOCKS + Math.floor(g / GROUPS)] += F.counts[g];
+      T.counts[h + g] = F.counts[g]; at[g] = sum; sum += F.counts[g] / 2;
+      for (let k = 0; k < 4; k++) { // four directions each: the first one again where there are fewer
+        const o = (h + g) * 16 + k * 4, i = g * 16 + (k < F.many[g] ? k * 4 : 0);
+        for (let q = 0; q < 3; q++) T.planes[o + q] = F.many[g] ? F.planes[i + q] : 0;
+        T.planes[o + 3] = F.many[g] ? F.least(i) : -Infinity;
+      }
+    }
+    let n = 0;
+    const list = this.sequence;
+    for (let p = this.head[c]; p >= 0; p = this.next[p]) list[n++] = p;
+    for (let k = 0, left = quads; k < n; k++, left -= PAGE) {
+      for (let q = list[k] * PAGE, e = q + Math.min(left, PAGE); q < e; q++) {
+        const to = at[this.group[q]]++, i = (list[to >> PAGE_BITS] * PAGE + (to & (PAGE - 1))) * 6, v = q * 4, I = index.array;
+        I[i] = v; I[i + 1] = v + 1; I[i + 2] = v + 2; I[i + 3] = v; I[i + 4] = v + 2; I[i + 5] = v + 3;
+      }
+      index.addUpdateRange(list[k] * PAGE * 6, Math.min(left, PAGE) * 6);
+    }
+    index.needsUpdate = true;
+    F.reset();
   }
 
   /** The first n quads of the scratch page as a geometry with every attribute. */
@@ -206,6 +282,13 @@ class CloseBatch extends THREE.BatchedMesh {
     const nrm = attributes.normal.array, to = this.normal4;
     for (let i = 0, o = v * 4; i < n * 12; i += 3, o += 4) { to[o] = Math.round(nrm[i] * 127); to[o + 1] = Math.round(nrm[i + 1] * 127); to[o + 2] = Math.round(nrm[i + 2] * 127); }
     if (this.uv4) this.uv4.set(attributes.uv.array, v * 2);
+    const F = this.making, P = this.page.position, k = SIDE / this.side;
+    for (let q = 0, o = 0; q < n; q++, o += 12) {
+      const bx = Math.min(SIDE - 1, Math.max(0, Math.floor((P[o] - this.x0) * k))), bz = Math.min(SIDE - 1, Math.max(0, Math.floor((P[o + 2] - this.z0) * k)));
+      const a = F.add(P, o, o + 3, o + 6, -1, bz * SIDE + bx);
+      if (F.add(P, o, o + 6, o + 9, a) < 0) { F.counts[a]++; F.spoil(a); } // bent: its group is always drawn
+      this.group[p * PAGE + q] = a;
+    }
     for (const e of this.extra) e.array.set(attributes[e.key].array, v * e.size);
     this.page.quads = 0;
     this.page.ranges.length = 0;
@@ -260,7 +343,7 @@ export class CloseTier extends THREE.Group {
     this.fade = new Float32Array(n);     // 0 .. 1 (in place)
     this.moved = new Uint8Array(n);      // its matrix is not the identity
     this.dist = new Float32Array(n);
-    this.job = { cell: -1, run: 0, quad: 0, ax: 0, ay: 0, az: 0, page: [0, 0] };
+    this.job = { cell: -1, run: 0, quad: 0, ax: 0, ay: 0, az: 0, page: [0, 0], batch: -1, left: 0 };
     this.last = new THREE.Vector3(Infinity, 0, 0);
     this.cam = new THREE.Vector3();
     this.numbers = { drawn: 0, drawnCells: 0, loaded: 0, loadedCells: 0, waiting: 0, decoded: 0, ms: 0, worstMs: 0, jumps: 0 };
@@ -298,6 +381,8 @@ export class CloseTier extends THREE.Group {
     }
 
     // fades, and what to draw
+    viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (let p = 0; p < 4; p++) { const { normal: v, constant } = viewFrustum.planes[p]; viewPlanes[p * 4] = v.x; viewPlanes[p * 4 + 1] = v.y; viewPlanes[p * 4 + 2] = v.z; viewPlanes[p * 4 + 3] = constant; } // the four sides
     const step = jump || !(this.tune.fadeS > 0) ? 1 : dt / this.tune.fadeS, main = this.chunks.main;
     for (const b of this.batches) if (b) b._multiDrawCount = 0;
     let drawn = 0, drawnCells = 0, loaded = 0, loadedCells = 0;
@@ -308,8 +393,8 @@ export class CloseTier extends THREE.Group {
       if (f === 0) continue;
       if (f < 1 || this.moved[c]) this._push(c, f);
       if (!main[c]) continue;
-      drawnCells++; drawn += this.chunks.tris[c];
-      for (let t = 0; t < 2; t++) if (this.batches[t]) this._list(this.batches[t], c, this.pack.quads[t][c]);
+      drawnCells++;
+      for (let t = 0; t < 2; t++) if (this.batches[t]) drawn += this._list(this.batches[t], c);
     }
     for (const b of this.batches) if (b) b.visible = b._multiDrawCount > 0;
     N.drawn = drawn; N.drawnCells = drawnCells; N.loaded = loaded; N.loadedCells = loadedCells; N.waiting = waiting;
@@ -321,7 +406,7 @@ export class CloseTier extends THREE.Group {
   _drop(c) {
     if (this.job.cell === c) {
       this.job.cell = -1;
-      for (const b of this.batches) if (b) b.page.quads = b.page.ranges.length = 0;
+      for (const b of this.batches) if (b) { b.page.quads = b.page.ranges.length = 0; b.making.reset(); }
     }
     for (const b of this.batches) if (b) b.release(c);
     this.state[c] = EMPTY;
@@ -336,8 +421,8 @@ export class CloseTier extends THREE.Group {
     if (c < 0) return false;
     // a full batch: the farthest cells make room, if they are farther than this one
     for (let t = 0; t < 2; t++) {
-      const b = this.batches[t], need = Math.ceil(this.pack.quads[t][c] / PAGE);
-      while (b && b.free < need) {
+      const b = this.batches[t];
+      while (b && !b.fits(this.pack.quads[t][c])) {
         let far = -1, worst = best;
         for (let i = 0; i < n; i++) if (state[i] !== EMPTY && b.head[i] >= 0 && dist[i] > worst) { worst = dist[i]; far = i; }
         if (far < 0) return false;
@@ -345,10 +430,12 @@ export class CloseTier extends THREE.Group {
       }
     }
     const j = this.job;
-    j.cell = c; j.run = this.pack.cellRun[c]; j.quad = 0;
+    j.cell = c; j.run = this.pack.cellRun[c]; j.quad = 0; j.batch = -1;
     for (let t = 0; t < 2; t++) {
       if (!this.batches[t]) continue;
-      this.batches[t].allocate(c, this.pack.quads[t][c]);
+      const b = this.batches[t], P = this.pack;
+      b.x0 = P.cellX[c] * P.cell; b.z0 = P.cellZ[c] * P.cell; b.side = P.cell;
+      b.allocate(c, P.quads[t][c]);
       j.page[t] = this.batches[t].head[c];
     }
     state[c] = LOADING;
@@ -397,7 +484,20 @@ export class CloseTier extends THREE.Group {
       if (j.quad === P.runQuads[r]) { j.run++; j.quad = 0; }
     }
     if (j.run < end) return;
-    for (let t = 0; t < 2; t++) if (this.batches[t] && this.batches[t].page.quads > 0) this.batches[t].flush(j.page[t]);
+    // all quads are in place: now which way they face, a page at a time as well
+    for (;; budget -= PAGE) {
+      if (j.batch < 0) for (let t = 0; t < 2; t++) if (this.batches[t] && this.batches[t].page.quads > 0) this.batches[t].flush(j.page[t]);
+      while (j.batch < 2 && (j.batch < 0 || j.left <= 0)) {
+        if (j.batch >= 0 && P.quads[j.batch][c] && this.batches[j.batch]) this.batches[j.batch].arrange(c, P.quads[j.batch][c]);
+        const b = this.batches[++j.batch];
+        j.left = b ? P.quads[j.batch][c] : 0;
+        if (j.left) { j.page[j.batch] = b.head[c]; b.making.close(); }
+      }
+      if (j.batch > 1) break;
+      if (budget <= 0) return;
+      const b = this.batches[j.batch], p = j.page[j.batch];
+      b.bound(c, p, Math.min(j.left, PAGE)); j.left -= PAGE; j.page[j.batch] = b.next[p];
+    }
     this.state[c] = READY;
     j.cell = -1;
   }
@@ -418,21 +518,38 @@ export class CloseTier extends THREE.Group {
     this.moved[c] = f < 1 ? 1 : 0;
   }
 
-  /** Append a cell's pages to the draw list, runs of neighbouring pages as one range. */
-  _list(b, c, quads) {
-    const starts = b._multiDrawStarts, counts = b._multiDrawCounts, ids = b._indirectTexture.image.data;
-    let k = b._multiDrawCount, end = -1;
-    for (let p = b.head[c], left = quads; left > 0; p = b.next[p], left -= PAGE) {
-      const count = Math.min(left, PAGE) * 6;
-      if (p === end) counts[k - 1] += count;
-      else {
-        starts[k] = p * PAGE * 24; counts[k] = count;
-        if (ids[k] !== c) { ids[k] = c; b._indirectTexture.needsUpdate = true; } // which matrix
-        k++;
+  /** Append to the draw list what a cell can show, runs of neighbouring pages as one range. */
+  _list(b, c) {
+    const slot = b.slot[c];
+    if (slot < 0) return 0;
+    const starts = b._multiDrawStarts, counts = b._multiDrawCounts, ids = b._indirectTexture.image.data, runs = b.runs, cam = this.cam, B = b.box, V = viewPlanes;
+    let n = 0;
+    // (while it appears, the cell is scaled about the camera: that turns no face round and moves nothing on the screen)
+    for (let q = 0, at = 0, i = slot * BLOCKS; q < BLOCKS; q++, i++) {
+      const tris = b.blockTris[i], o = i * 6;
+      let inside = tris > 0;
+      for (let p = 0; inside && p < 16; p += 4) if (V[p] * B[V[p] > 0 ? o + 3 : o] + V[p + 1] * B[V[p + 1] > 0 ? o + 4 : o + 1] + V[p + 2] * B[V[p + 2] > 0 ? o + 5 : o + 2] + V[p + 3] < -0.1) inside = false;
+      if (inside) n = visibleRuns(b.facing, i, cam.x, cam.y, cam.z, 1, runs, n, at, 0, MOST_RUNS);
+      at += tris;
+    }
+    let k = b._multiDrawCount, tris = 0, p = b.head[c], p0 = 0; // p: the page with the cell's quads from p0 on
+    for (let r = 0; r < n; r += 2) {
+      let q = runs[r] / 2, left = runs[r + 1] / 2, end = -1;
+      tris += runs[r + 1];
+      while (left > 0) {
+        while (q >= p0 + PAGE) { p = b.next[p]; p0 += PAGE; }
+        const from = p * PAGE + q - p0, take = Math.min(left, p0 + PAGE - q);
+        if (from === end) counts[k - 1] += take * 6;
+        else {
+          starts[k] = from * 24; counts[k] = take * 6;
+          if (ids[k] !== c) { ids[k] = c; b._indirectTexture.needsUpdate = true; } // which matrix
+          k++;
+        }
+        end = from + take; q += take; left -= take;
       }
-      end = p + 1;
     }
     b._multiDrawCount = k;
+    return tris;
   }
 
   /** One line for the F3 overlay. */

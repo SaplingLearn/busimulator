@@ -66,13 +66,23 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
 preset (500,000 at ultra), of which at most 60,000 are the buildings' detail tier. No per-frame
-allocation in update loops.
+allocation in update loops. What keeps a view under it:
+
+- `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
+  groups that face away (`tools/test_facing.mjs`).
+- `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m. After a change there,
+  compare the picture with it on and off (`tools/measure_culling.cjs --occlusion`).
+- Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
+  add half a megabyte to the first download).
+- The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,
+  `keepBudget` in `src/main.js` draws the finest detail of walls and streets less far.
 
 Buildings come in two files: `public/models/buildings-charles-river.glb` (walls, roofs, the
 facade atlas) and `public/models/buildings-charles-river-detail.bin` (frames, sills, doors,
@@ -120,19 +130,10 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 - Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
-- Measured on a real GPU, a busy view goes over budget: 460,000 to 510,000 triangles at Kenmore at
-  rush hour and in the top view, and 66 or 67 draw calls at the peaks. The building-detail pass
-  (OPEN-ITEMS g, h, i) added about 19,000 main and 135,000 detail triangles campus-wide; headless at
-  the high preset Kenmore at 18:00 went from 431,000 to 499,000 triangles and the top view from
-  520,000 to 550,000 (draw calls unchanged, at most 57 at the standard views). The second wave
-  (row, apartment and shop types, the east-of-Kenmore sheets, named buildings) added another 12,000
-  main and 96,000 detail triangles: Kenmore at 18:00 is now 519,000 triangles and 49 draw calls, the
-  top view 561,000 and 41, the bridge looking east 464,000 and 55. The third wave (trains, stations,
-  track and wires, street furniture, vehicles, trees, building clutter, people) gave vehicles, people
-  and trains a near and a far version, so the views got lighter: Kenmore at 18:00 486,000 triangles
-  and 47 draw calls, the bridge looking east 431,000 and 53, the top view 539,000 and 37. The update loops allocate
-  about 250 KB a frame (traffic and people about 80 KB each, the renderer 45 KB, the player
-  30 KB); no frame time is lost to it on a fast machine.
+- Triangles at the high preset, the most in any frame while the game runs (headless, software drawing):
+  Kenmore at 18:00 425,000, the student union 434,000, Packard's Corner 396,000, the other standard
+  street views under 370,000, 57 to 66 draw calls. `?view=top` is over (541,000); nobody gets there in
+  the game. Not measured on a real graphics card since (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
   cars overlap there.
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the

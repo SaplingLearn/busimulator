@@ -212,7 +212,7 @@ export async function createTraffic(ctx) {
     if (sv) return sv(x, 1.2, z, r);
     sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
-  const env = { people: ctx.obstacles ?? null, trains: boxes, visible };
+  const env = { people: ctx.obstacles ?? null, trains: boxes, decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
   let started = false, lastSeconds = 0, lastFX = 0, lastFZ = 0, ms = 0, frames = 0, drawCalls = 0, tris = 0;
   const frozen = ctx.params?.has?.('t');

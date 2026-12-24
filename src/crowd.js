@@ -91,9 +91,9 @@ const PHONE_OFF2 = PART2.book;
 export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null } = {}) {
   const anim = animationTexture();
   const { material, depth } = sharedMaterials();
-  const near = createPersonInstanceGeometry(personGeometry(0), capacity);
-  const far = createPersonInstanceGeometry(personGeometry(1), capacity);
-  const dist = createPersonInstanceGeometry(personGeometry(2), capacity);
+  const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
+  const far = createPersonInstanceGeometry(personGeometry(1), capacity, personGeometry(2));
+  const dist = createPersonInstanceGeometry(personGeometry(2), capacity, personGeometry(3));
   const nearMesh = new THREE.Mesh(near.geometry, material);
   const farMesh = new THREE.Mesh(far.geometry, material);
   const distMesh = new THREE.Mesh(dist.geometry, material);
@@ -102,6 +102,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     m.castShadow = castShadow; m.receiveShadow = receiveShadow;
     m.customDepthMaterial = depth;
   }
+  near.castWith(nearMesh); far.castWith(farMesh); dist.castWith(distMesh);
   nearMesh.name = 'crowd-near'; farMesh.name = 'crowd-far'; distMesh.name = 'crowd-distant';
   const object = new THREE.Group();
   object.name = riders ? 'riders' : 'crowd';
@@ -338,11 +339,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     poseOf(i) { return POSE_NAMES[eff[i]]; },
     update,
     stats() {
-      const tn = near.geometry.index.count / 3, tf = far.geometry.index.count / 3, td = dist.geometry.index.count / 3;
+      const tn = near.triangles, tf = far.triangles, td = dist.triangles;
       return `${riders ? 'riders' : 'crowd'} ${count}: ${nNear} near ${nFar} mid ${nDist} distant, ${(nNear ? 1 : 0) + (nFar ? 1 : 0) + (nDist ? 1 : 0) + (nShadow ? 1 : 0)} calls, ${((tn * nNear + tf * nFar + td * nDist) / 1000).toFixed(0)}k tris, ${lastMs.toFixed(2)} ms`;
     },
     get info() {
-      return { count, near: nNear, far: nFar, distant: nDist, shadows: nShadow, ms: lastMs, trianglesNear: near.geometry.index.count / 3, trianglesFar: far.geometry.index.count / 3, trianglesDistant: dist.geometry.index.count / 3 };
+      return { count, near: nNear, far: nFar, distant: nDist, shadows: nShadow, ms: lastMs, trianglesNear: near.triangles, trianglesFar: far.triangles, trianglesDistant: dist.triangles };
     },
     dispose() {
       object.removeFromParent();

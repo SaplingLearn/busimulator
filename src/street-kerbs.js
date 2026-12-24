@@ -182,7 +182,7 @@ export function streetMaterial() {
 
 /** The batch alone, for the first picture. surface(): only asked for when nothing is baked. */
 export async function streetKerbs(surface) {
-  const batch = await bakedBatch('streets', async () => buildStreetKerbs(await surface()).parts, streetMaterial());
+  const batch = await bakedBatch('streets', async () => buildStreetKerbs(await surface()).parts, streetMaterial(), { facing: true });
   batch.renderOrder = -8.4;
   batch.receiveShadow = true;
   return batch;

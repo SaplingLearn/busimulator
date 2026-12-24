@@ -23,6 +23,8 @@
 //   where the street lamps about it pull from (world), how strongly
 // fade: 1 whole; 0..1 only the pixels whose dither is below it; -1..0 only those above; 2 shadow only.
 import * as THREE from 'three';
+import { FacedBatch } from './faced-batch.js';
+import { groupsOf, orderTriangles, packFacing } from './facing.js';
 import { TYPES, ARTIC, BUS } from './traffic-sim.js';
 import { CARS, car, CLS, LAMP, VAR, MATS } from './vehicle-bodies.js';
 import { BIG } from './vehicle-big.js';
@@ -391,7 +393,7 @@ function vehicleMaterial(kind, uniforms, data) {
 // ---- the meshes ---------------------------------------------------------------------------------
 /**
  * All the bodies' vertices, as plain data (src/baked.js 'vehicles'): cutting and rounding them takes seconds.
- * @returns {{ bodies: { lamps, wheels, rims }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[] }}
+ * @returns {{ bodies: { lamps, wheels, rims }[], shapes: Float32Array, FV: number, farTris: number[], geos: object[], glass: object[], facing: object }}
  */
 export function vehicleShapes({ farMost = 196 } = {}) {
   const built = BODIES.map((b) => [0, 1, 2].map((L) => b.build(L)));
@@ -426,7 +428,8 @@ export function vehicleShapes({ farMost = 196 } = {}) {
   for (let L = 0; L < 2; L++) for (let b = 0; b < NB; b++) geos.push(plain(pack(L ? [...built[b][1].faces, ...flatWheels(built[b][1].wheels, 1)] : heal(built[b][0].faces))));
   for (let p = 0; p < RIMS; p++) geos.push(plain(pack(buildWheel(p))));
   const glass = built.map((l) => plain(pack(l[0].glass.length ? l[0].glass : [{ v: flat([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], M.glass)[0].v, m: M.glass }])));
-  return { bodies, shapes, FV, farTris, geos, glass };
+  const facing = packFacing(geos.map((g) => { const f = groupsOf(g.attributes.position.array, g.index); orderTriangles(g.index, 0, 3, f.group, 0, f.group.length); return f; }));
+  return { bodies, shapes, FV, farTris, geos, glass, facing };
 }
 /** pack()'s geometry again, from plain data. */
 function unpack({ index, attributes }) {
@@ -468,10 +471,11 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
 
   // ---- close and middle bodies and the close wheels: one batch; the close glass: another
   const NB = BODIES.length, geos = made.geos.map(unpack);
-  const makeBatch = (gs, cap, kind) => {
+  const makeBatch = (gs, cap, kind, facing = null) => {
     const TW = 96, data = new Float32Array(TW * Math.ceil((cap * 4) / TW) * 4), tex = new THREE.DataTexture(data, TW, data.length / 4 / TW, THREE.RGBAFormat, THREE.FloatType);
-    const mesh = new THREE.BatchedMesh(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex));
+    const mesh = new FacedBatch(cap, gs.reduce((a, g) => a + g.attributes.position.count, 0), gs.reduce((a, g) => a + g.index.count, 0), vehicleMaterial(kind, uniforms, tex));
     mesh.name = `vehicles-${kind}`; mesh.frustumCulled = false; mesh.perObjectFrustumCulled = false; mesh.sortObjects = false;
+    mesh.useFacing(facing, true); // (the shader moves nothing of the bodies and wheels)
     const ids = gs.map((g) => mesh.addGeometry(g)), tris = gs.map((g) => g.index.count / 3), geoOf = new Int16Array(cap), shown = new Uint8Array(cap);
     for (let i = 0; i < cap; i++) { mesh.addInstance(ids[0]); mesh.setVisibleAt(i, false); }
     let n = 0, prev = 0, tri = 0;
@@ -490,7 +494,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
       data, get count() { return n; }, get triangles() { return tri; },
     };
   };
-  const batch = makeBatch(geos, batchCap, 'batch');
+  const batch = makeBatch(geos, batchCap, 'batch', made.facing);
   const glass = makeBatch(made.glass.map(unpack), closeCap, 'glass');
   glass.mesh.renderOrder = 1;
   batch.mesh.castShadow = false; batch.mesh.receiveShadow = true; glass.mesh.castShadow = glass.mesh.receiveShadow = false;

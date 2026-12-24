@@ -25,6 +25,7 @@ import { encodeValues } from '../src/values.js';
 import { recordBaked } from '../src/baked.js';
 import { startFirst, startRest } from '../src/world-start.js';
 import { loadCollision } from '../src/collision.js';
+import { GROUPS } from '../src/facing.js';
 import { createObstacles } from '../src/obstacles.js';
 
 const read = (f) => readPublic(f) ?? (() => { throw new Error(`no public/${f}`); })();
@@ -90,6 +91,10 @@ function putBatch(batch, key, arrays, { wide = false } = {}) {
   }
   arrays.push({ name: `${key}.verts`, array: f.verts }, { name: `${key}.indices`, array: f.indices });
   for (const c of chunkArrays) arrays.push({ name: `${key}/${c}`, array: c === 'sub' ? outward(f.chunks.sub) : f.chunks[c], k: c === 'box' || c === 'sub' ? 6 : 1, ...(c === 'sub' ? { how: 'step', q: 64 } : {}) });
+  if (f.chunks.facing) {
+    const { counts, first, planes, group } = f.chunks.facing;
+    arrays.push({ name: `${key}/facing.counts`, array: counts, k: GROUPS }, { name: `${key}/facing.first`, array: first }, { name: `${key}/facing.planes`, array: planes, k: 4 }, { name: `${key}/facing.group`, array: group });
+  }
   const kinds = [...new Set(f.chunks.kind)];
   arrays.push({ name: `${key}/kind`, array: Uint8Array.from(f.chunks.kind, (k) => kinds.indexOf(k)) });
   return { key, name: f.name, attributes, indexed: Boolean(f.index), count: f.chunks.count, kinds, material: batch.material.userData.recipe ?? null };

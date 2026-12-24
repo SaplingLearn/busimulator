@@ -128,6 +128,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const bx = new Float32Array(NB), bz = new Float32Array(NB), bh = new Float32Array(NB), bLat = new Float32Array(NB), bObey = new Uint8Array(NB);
   const bvx = new Float32Array(NB), bvz = new Float32Array(NB), bFresh = new Uint8Array(NB), bLook = new Uint16Array(NB);
   const bikes = net.bikeways;
+  // where no bikeway leads on a rider takes the car lane (b.exits), near its right edge, until one begins again (b.enter)
+  const bl = new Int32Array(NB).fill(-1), bFree = new Uint8Array(NB), by = new Float32Array(NB), bSide = new Float32Array(NB), bNext = new Int32Array(NB).fill(-1); // the car lane (-1: on bikeway bw); steering for its line; height; metres it wants to be right of the lane's middle
+  const joins = new Map(); // car lane -> [s, bikeway, s, bikeway ...]
+  // a bikeway that ends where only cars may go on, and those that lead to nothing else: nobody turns into them
+  const blind = new Uint8Array(bikes.length), goesOn = (b) => b.isSink || b.exits.length > 0 || b.next.some((n) => !blind[n]);
+  for (let more = true; more;) { more = false; for (const b of bikes) if (!blind[b.id] && !goesOn(b)) { blind[b.id] = 1; more = true; } }
+  const after = bikes.map((b) => b.next.filter((n) => !blind[n]));
+  for (const b of bikes) if (!blind[b.id]) for (const e of b.enter ?? []) { if (!joins.has(e.lane)) joins.set(e.lane, []); joins.get(e.lane).push(e.s, b.id); }
   // per bikeway: the signalized car lane whose stop line it waits at, and where (s) to wait
   const bStopLane = new Int32Array(bikes.length).fill(-1), bStopS = new Float32Array(bikes.length);
   {
@@ -202,6 +210,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     nLocalB = 0; wLocalB = 0;
     for (const b of bikes) {
+      if (blind[b.id]) continue;
       const dx = bikeMid[2 * b.id] - fx, dz = bikeMid[2 * b.id + 1] - fz;
       if (dx * dx + dz * dz > RB * RB || b.kind === 'connector') continue;
       const w = b.length * (b.kind === 'track' ? 3 : b.kind === 'lane' ? 2 : 0.6);
@@ -1318,11 +1327,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       // never on top of (or right beside) a vehicle sharing the lane
       if (OB) { net.sampleLane(bw0, s, bq); if (nearVehicle(bq.x, bq.z, 2.5)) continue; }
       bAlive[i] = 1; if (i >= usedB) usedB = i + 1;
-      bw[i] = b; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
+      bw[i] = b; bl[i] = bNext[i] = -1; bFree[i] = 0; bs[i] = s; bPref[i] = 4 + rng() * 3; bv[i] = bPref[i];
       bLat[i] = bw0.kind === 'lane' ? 0.25 : bw0.kind === 'path' ? 0.5 : 0;
       bObey[i] = rng() < 0.88 ? 1 : 0; bFresh[i] = 1; bLook[i] = (rng() * 65535) | 0;
       net.sampleLane(bw0, s, bq);
-      bh[i] = bq.heading; bx[i] = bq.x; bz[i] = bq.z;
+      bh[i] = bq.heading; bx[i] = bq.x; bz[i] = bq.z; by[i] = places.groundY(bq.x, bq.z);
       return;
     }
   }
@@ -1342,10 +1351,129 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     return false;
   }
+  const trackOf = (i) => (bl[i] >= 0 ? net.lanes[bl[i]] : bikes[bw[i]]);
+  /** What the light at the end of its track shows rider i: '' (none, or the rider does not care), 'g', 'y' or 'r'; stopAt: metres along the track. */
+  let stopAt = 0;
+  function bikeLight(i) {
+    if (!signals) return '';
+    if (bl[i] >= 0) {
+      const l = net.lanes[bl[i]], st = l.stop;
+      if (!st || st.signal < 0 || (!bObey[i] && st.control !== 'rail')) return '';
+      stopAt = st.s; return signals.laneAt(l.id, T) ?? '';
+    }
+    if (!bObey[i]) return '';
+    const b = bikes[bw[i]];
+    if (b.stop && b.stop.signal >= 0 && signals.bikeAt) { stopAt = b.stop.s - 0.8; return signals.bikeAt(b.id, T) ?? ''; }
+    if (bStopLane[b.id] < 0) return '';
+    stopAt = bStopS[b.id]; return signals.laneAt(bStopLane[b.id], T) ?? '';
+  }
+  const keepRight = (l) => (l.turn === 'l' ? 0.4 : Math.max(0.3, l.width / 2 - 0.65));
+  /** The car lane to go on in: straight on or to the right rather than left, and rather where a bikeway begins. */
+  function pickLane(list, from, look = false) {
+    let best = 1e9, id = -1, at = 0;
+    for (let k = 0; k < list.length; k++) {
+      const n = from ? list[k] : list[k].lane, l = net.lanes[n];
+      if (!l.bikeOk || (bNext[i_] >= 0 && n !== bNext[i_])) continue;
+      let c = rng() * 1.2 + (l.turn === 'l' ? 3 : l.turn === 'u' ? 9 : l.turn === 'r' ? 1 : 0);
+      for (let q = 0; q < l.next.length; q++) if (joins.has(l.next[q])) { c -= 1.5; break; }
+      if (c < best) { best = c; id = n; at = from ? 0 : list[k].s; }
+    }
+    if (id < 0) return false;
+    if (look) { bNext[i_] = id; return true; }
+    const l = net.lanes[id];
+    bNext[i_] = -1; bl[i_] = id; bs[i_] = at + Math.max(0, bs[i_]); bFree[i_] = 1;
+    bLat[i_] = bSide[i_] = keepRight(l);
+    return true;
+  }
+  let i_ = 0;
+  /** Rider i has come to the end of its track: on to the next. False: there is none. */
+  function rideOn(i) {
+    const cur = trackOf(i); i_ = i;
+    bs[i] = Math.max(0, bs[i] - cur.length);
+    if (bl[i] >= 0) return pickLane(cur.next, true);
+    const next = after[bw[i]];
+    if (!next.length) return pickLane(cur.exits, false);
+    // the straightest, sometimes another
+    let pick = next[0];
+    if (next.length > 1) {
+      if (rng() < 0.75) {
+        let best = 9;
+        for (const nb of next) { net.sampleLane(bikes[nb], 1, bq); const d = Math.abs(wrap(bq.heading - bh[i])); if (d < best) { best = d; pick = nb; } }
+      } else pick = next[(rng() * next.length) | 0];
+    }
+    takeBikeway(i, pick);
+    return true;
+  }
+  function takeBikeway(i, b) {
+    const p = bikes[b];
+    bw[i] = b; bl[i] = -1; bNext[i] = -1;
+    bLat[i] = p.kind === 'lane' ? 0.25 : p.kind === 'path' ? 0.5 : bLat[i];
+    if (hyp(p.pts[0] - bx[i], p.pts[1] - bz[i]) > 0.9) bFree[i] = 1; // it does not begin just here
+  }
+  /** In a car lane, from s0 to where rider i is now: does a bikeway begin? */
+  function turnIn(i, s0) {
+    const j = bl[i] >= 0 ? joins.get(bl[i]) : null;
+    if (j) for (let q = 0; q < j.length; q += 2) if (j[q] >= s0 && j[q] <= bs[i]) { bs[i] -= j[q]; takeBikeway(i, j[q + 1]); bFree[i] = 1; return; }
+  }
+  /**
+   * A rider who is not on its line steers for a point of it a few metres on (bs runs ahead of the rider), until it is there.
+   * hold: do not look beyond the end of this track (a red light, or nothing after it).
+   */
+  const AHEAD = 3.6;
+  function findLine(i, dt, hold) {
+    let tx = 0, tz = 0;
+    for (let k = 0; k < 24; k++) {
+      const tr = trackOf(i); net.sampleLane(tr, Math.min(bs[i], tr.length), bq);
+      const c = Math.cos(bq.heading), s = Math.sin(bq.heading);
+      tx = bq.x + c * bLat[i]; tz = bq.z - s * bLat[i];
+      if (hyp(tx - bx[i], tz - bz[i]) >= AHEAD) break;
+      if (bs[i] + 0.4 > tr.length) { if (hold) { bs[i] = tr.length; break; } bs[i] += 0.4; if (!rideOn(i)) { bs[i] = tr.length; break; } } else { const s0 = bs[i]; bs[i] += 0.4; turnIn(i, s0); }
+    }
+    const mx = (1.2 + bv[i] * 0.4) * dt;
+    if (hyp(tx - bx[i], tz - bz[i]) > 0.3) bh[i] = wrap(bh[i] + clamp(wrap(Math.atan2(bx[i] - tx, bz[i] - tz) - bh[i]), -mx, mx));
+    bx[i] -= Math.sin(bh[i]) * bv[i] * dt; bz[i] -= Math.cos(bh[i]) * bv[i] * dt;
+    // there? then it keeps to the line again
+    const s = Math.sin(bq.heading), c = Math.cos(bq.heading), ex = bx[i] - tx, ez = bz[i] - tz, on = -ex * s - ez * c, side = ex * c - ez * s;
+    if (Math.abs(side) < 0.25 && Math.abs(wrap(bq.heading - bh[i])) < 0.2 && bs[i] + on > 0) { bs[i] += on; bFree[i] = 0; }
+  }
+  /**
+   * Rider i in a car lane with a standing car in front of it: where to ride past, in metres right of the lane's middle. On the
+   * right, between the queue and the kerb, else on the left, else stay (what it has now).
+   */
+  function pastStanding(i, l) {
+    const usual = keepRight(l);
+    let k0 = -1, near = 16, mid = 0;
+    for (let q = 0; q < nV; q++) {
+      const k = vList[q];
+      if (OB.kind[k] !== K.car && OB.kind[k] !== K.bus) continue;
+      const dx = OB.x[k] - bx[i], dz = OB.z[k] - bz[i];
+      if (dx * dx + dz * dz > 20 * 20 || hyp(OB.vx[k], OB.vz[k]) > 0.6 || Math.abs(wrap(OB.heading[k] - bh[i])) > 0.7) continue;
+      const sn = Math.sin(OB.heading[k]), cs = Math.cos(OB.heading[k]), on = -dx * sn - dz * cs, side = dx * cs - dz * sn; // the car as it stands: metres ahead, and to the right
+      if (on < -OB.hl[k] - 0.6 || on - OB.hl[k] > near || Math.abs(side + bLat[i] - usual) > OB.hw[k] + 0.45) continue; // (from the usual line)
+      near = on - OB.hl[k]; k0 = k; mid = side + bLat[i];
+    }
+    if (k0 < 0) return usual;
+    const right = mid + OB.hw[k0] + 0.45, left = mid - OB.hw[k0] - 0.6;
+    if (right < l.width / 2 + 0.25 && gapAt(i, right - bLat[i], k0)) return right;
+    if (left > -l.width / 2 - 0.35 && gapAt(i, left - bLat[i], k0)) return left;
+    return bSide[i];
+  }
+  /** Does a rider stand (or creep) at the beginning of car lane l, where rider i would come out? */
+  function full(i, l) {
+    for (let j = 0; j < usedB; j++) if (j !== i && bAlive[j] && bv[j] < 0.8 && ((bl[j] === l.id && bs[j] < 6) || (bl[j] >= 0 && net.lanes[bl[j]].kind === 'connector' && net.lanes[bl[j]].next[0] === l.id))) return true;
+    return false;
+  }
+  /** Is there room beside vehicle k0 for rider i, `side` metres to its right? */
+  function gapAt(i, side, k0) {
+    const sn = Math.sin(OB.heading[k0]), cs = Math.cos(OB.heading[k0]), px = bx[i] + cs * side, pz = bz[i] - sn * side;
+    const on = -(OB.x[k0] - bx[i]) * sn - (OB.z[k0] - bz[i]) * cs, a1 = on + OB.hl[k0] + 1;
+    for (let a = Math.max(0, on - OB.hl[k0] - 1); a <= a1; a += 1.2) for (let q = 0; q < nV; q++) if (OB.kind[vList[q]] >= K.car && insideBox(vList[q], px - sn * a, pz - cs * a, 0.3)) return false;
+    return true;
+  }
   function stepBikes(dt) {
     for (let i = 0; i < usedB; i++) {
       if (!bAlive[i]) continue;
-      const b = bikes[bw[i]];
+      const b = trackOf(i);
       let vT = bPref[i];
       // the warm start placed this rider inside a vehicle (the two warm starts are independent):
       // gone within the first second, before anyone has looked
@@ -1353,20 +1481,26 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const fwdX = -Math.sin(bh[i]), fwdZ = -Math.cos(bh[i]);
       // red at the junction ahead: the cyclist signal where the bikeway has one (with its head
       // start), else the signal of the car lane beside it
-      const sl = bStopLane[b.id];
-      if (b.stop && b.stop.signal >= 0 && bObey[i] && signals?.bikeAt) {
-        const gap = b.stop.s - 0.8 - bs[i];
-        if (gap > -0.5 && gap < 30) {
-          const st = signals.bikeAt(b.id, T);
-          if (st === 'r' || (st === 'y' && gap > bv[i] * 1.2)) vT = Math.min(vT, Math.sqrt(Math.max(0, gap) * 2 * 2.2));
-        }
-      } else if (sl >= 0 && bObey[i] && signals) {
-        const gap = bStopS[b.id] - bs[i];
-        if (gap > -0.5 && gap < 30) {
-          const st = signals.laneAt(sl, T);
-          if (st === 'r' || (st === 'y' && gap > bv[i] * 1.2)) vT = Math.min(vT, Math.sqrt(Math.max(0, gap) * 2 * 2.2));
+      const light = bikeLight(i);
+      let hold = false;
+      if (light === 'r' || light === 'y') {
+        let gap = stopAt - bs[i];
+        if (bFree[i]) { net.sampleLane(b, Math.min(bs[i], b.length), bq); gap += hyp(bq.x - bx[i], bq.z - bz[i]); }
+        if (gap > -0.5 && gap < 30 && (light === 'r' || gap > bv[i] * 1.2)) { vT = Math.min(vT, Math.sqrt(Math.max(0, gap) * 2 * 2.2)); hold = true; }
+      }
+      if (bl[i] >= 0 && b.stop && b.stop.signal < 0 && b.stop.s - bs[i] < 12 && b.stop.s > bs[i]) vT = Math.min(vT, 2.6); // a stop sign, a side street: slowly
+      // on to the road over a junction: not before there is room behind it
+      if (b.kind !== 'connector' && b.length - bs[i] < 14 && (bl[i] >= 0 || !after[bw[i]].length)) {
+        i_ = i;
+        if (bNext[i] < 0) { if (bl[i] >= 0) pickLane(b.next, true, true); else pickLane(b.exits, false, true); }
+        const c = bNext[i] >= 0 ? net.lanes[bNext[i]] : null;
+        if (c && c.kind === 'connector' && c.next.length && full(i, net.lanes[c.next[0]])) {
+          const gap = (b.stop && b.stop.s > 0 ? b.stop.s : b.length) - 0.6 - bs[i];
+          if (gap > -1) { vT = Math.min(vT, Math.sqrt(Math.max(0, gap) * 2 * 2.2)); hold = true; }
         }
       }
+      // nothing leads on: to a halt there (and gone as soon as nobody looks)
+      if (!b.isSink && !b.next.length && (bl[i] >= 0 || !b.exits.length)) vT = Math.min(vT, Math.sqrt(Math.max(0, b.length - 0.3 - bs[i]) * 2 * 1.6));
       // people ahead (on or crossing the track)
       const lx = bx[i] + fwdX * 3, lz = bz[i] + fwdZ * 3;
       const cx = Math.floor((lx - gx0) / CELL), cz = Math.floor((lz - gz0) / CELL);
@@ -1375,7 +1509,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         for (let j = gHead[gzI * GH + gxI]; j >= 0; j = gNext[j]) {
           const dx = x[j] - bx[i], dz = z[j] - bz[i];
           const ahead = dx * fwdX + dz * fwdZ, side = Math.abs(-dx * fwdZ + dz * fwdX);
-          if (ahead > 0.3 && ahead < 7 && side < 1.1) vT = Math.min(vT, Math.max(0, ahead - 1.6) * 0.9);
+          if (ahead > 0.3 && ahead < 7 && side < 1.1) {
+            const stands = vx[j] * vx[j] + vz[j] * vz[j] < 0.02 && side > 0.62; // beside the way, not on it: past, slowly
+            vT = Math.min(vT, stands ? Math.max(1.6, (ahead - 1.6) * 0.9) : Math.max(0, ahead - 1.6) * 0.9);
+          }
         }
       }
       // vehicles and other bikes ahead
@@ -1386,11 +1523,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
           if (ddx * ddx + ddz * ddz > (OB.r[k] + 9) ** 2) continue;
           if (OB.kind[k] === K.bike) continue; // bikes: below, from this frame
           for (let a = 1.2; a <= 6; a += 1.6) {
-            if (insideBox(k, bx[i] + fwdX * a, bz[i] + fwdZ * a, 0.35)) { vT = Math.min(vT, Math.max(0, a - 1.4) * 0.8); break; }
+            if (insideBox(k, bx[i] + fwdX * a, bz[i] + fwdZ * a, bl[i] >= 0 ? 0.25 : 0.35)) { vT = Math.min(vT, Math.max(0, a - 1.4) * 0.8); break; }
           }
           // a vehicle about to cross the path ahead (across a junction): where will it be when we
           // get there? Give way if that is about where we will be.
           const cvx = OB.vx[k], cvz = OB.vz[k];
+          if (cvx * fwdX + cvz * fwdZ > 0.94 * hyp(cvx, cvz)) continue; // it goes the same way: beside, ahead or behind
           // a moving vehicle sweeping across right in front: hold until it has gone by
           if (cvx * cvx + cvz * cvz > 1 && (insideBox(k, bx[i] + fwdX * 0.8, bz[i] + fwdZ * 0.8, 0.9) || insideBox(k, bx[i] + fwdX * 2, bz[i] + fwdZ * 2, 0.6))) vT = 0;
           if (cvx * cvx + cvz * cvz > 1) {
@@ -1414,35 +1552,42 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       // a hard stop when something is right in the way (a car nosing out of a side street)
       const acc = vT > bv[i] ? 1.4 : vT < bv[i] * 0.4 ? 7 : 3.5;
       bv[i] += clamp(vT - bv[i], -acc * dt, acc * dt);
-      bs[i] += bv[i] * dt;
-      // on to the next bikeway: the straightest, sometimes another
-      let guard = 0;
-      while (bs[i] > bikes[bw[i]].length && guard++ < 4) {
-        const cur = bikes[bw[i]];
-        if (!cur.next.length) { bAlive[i] = 0; break; }
-        let pick = cur.next[0];
-        if (cur.next.length > 1) {
-          if (rng() < 0.75) {
-            let best = 9;
-            for (const nb of cur.next) { net.sampleLane(nb, 1, bq); const d = Math.abs(wrap(bq.heading - bh[i])); if (d < best) { best = d; pick = nb; } }
-          } else pick = cur.next[(rng() * cur.next.length) | 0];
-        }
-        bs[i] -= cur.length; bw[i] = pick;
-        bLat[i] = bikes[pick].kind === 'lane' ? 0.25 : bikes[pick].kind === 'path' ? 0.5 : bLat[i];
+      if (bl[i] >= 0 && OB) {
+        bSide[i] = pastStanding(i, b);
+        const most = Math.max(0.4, bv[i] * 0.35) * dt, d = clamp(bSide[i] - bLat[i], -most, most), sx = Math.cos(bh[i]) * d, sz = -Math.sin(bh[i]) * d;
+        if (bFree[i] ? bv[i] < 1 && Math.abs(bSide[i] - keepRight(b)) > 0.05 && !nearVehicle(bx[i] + sx * 4, bz[i] + sz * 4, 0.25) : bv[i] > 1 || !nearVehicle(bx[i] + sx * 4, bz[i] + sz * 4, 0.25)) {
+          bLat[i] += d;
+          if (bFree[i]) { bx[i] += sx; bz[i] += sz; } // on foot, round the car it stands behind
+        } else if (bFree[i]) bLat[i] = bSide[i];
       }
-      if (!bAlive[i]) continue;
-      net.sampleLane(bikes[bw[i]], bs[i], bq);
       const ox = bx[i], oz = bz[i];
-      const c = Math.cos(bq.heading), s = Math.sin(bq.heading);
-      const nxp = bq.x + c * bLat[i], nzp = bq.z - s * bLat[i];
-      if (bFresh[i]) { bh[i] = bq.heading; bFresh[i] = 0; bx[i] = nxp; bz[i] = nzp; }
-      else {
-        // smooth the polyline corners
-        const k = Math.min(1, dt * 8);
-        bx[i] += (nxp - bx[i]) * k + (bv[i] * dt) * 0; bz[i] += (nzp - bz[i]) * k;
-        const d = wrap(bq.heading - bh[i]), mx = (1.2 + bv[i] * 0.4) * dt;
-        bh[i] = wrap(bh[i] + clamp(d, -mx, mx));
+      if (!bFree[i] || bFresh[i]) {
+        const s0 = bs[i]; bs[i] += bv[i] * dt; turnIn(i, s0);
+        for (let k = 0; k < 4 && bs[i] > trackOf(i).length; k++) {
+          const end = trackOf(i).length;
+          if (rideOn(i)) continue;
+          const out = trackOf(i).isSink; // the edge of the map
+          bs[i] = end; if (!out) bv[i] = 0;
+          if (out || !isVisible(bx[i], bz[i])) bAlive[i] = 0;
+          break;
+        }
+        if (!bAlive[i]) continue;
       }
+      if (bFree[i] && !bFresh[i]) findLine(i, dt, hold);
+      else {
+        net.sampleLane(trackOf(i), bs[i], bq);
+        const c = Math.cos(bq.heading), s = Math.sin(bq.heading);
+        const nxp = bq.x + c * bLat[i], nzp = bq.z - s * bLat[i];
+        if (bFresh[i]) { bh[i] = bq.heading; bFresh[i] = 0; bx[i] = nxp; bz[i] = nzp; }
+        else {
+          // smooth the polyline corners
+          const k = Math.min(1, dt * 8);
+          bx[i] += (nxp - bx[i]) * k; bz[i] += (nzp - bz[i]) * k;
+          const d = wrap(bq.heading - bh[i]), mx = (1.2 + bv[i] * 0.4) * dt;
+          bh[i] = wrap(bh[i] + clamp(d, -mx, mx));
+        }
+      }
+      by[i] = places.groundY(bx[i], bz[i], by[i]);
       bvx[i] = dt > 0 ? (bx[i] - ox) / dt : 0; bvz[i] = dt > 0 ? (bz[i] - oz) / dt : 0;
       if (hyp(bx[i] - fx, bz[i] - fz) > RB + 10) bAlive[i] = 0;
     }
@@ -1551,14 +1696,14 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   }
 
   function writeObstacles(ob, kindPerson = K.person, kindBike = K.bike) {
-    for (let i = 0; i < used; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson);
-    for (let i = 0; i < usedB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike);
+    for (let i = 0; i < used; i++) if (state[i]) ob.addCircle(x[i], z[i], BODY, vx[i], vz[i], kindPerson, y[i]);
+    for (let i = 0; i < usedB; i++) if (bAlive[i]) ob.addBox(bx[i], bz[i], bh[i], 0.9, 0.32, bvx[i], bvz[i], kindBike, by[i]);
   }
 
   return {
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rK, spotOf,
-    bAlive, bx, bz, bh, bv, bLook, bw,
+    bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
     step, reset, writeObstacles, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },

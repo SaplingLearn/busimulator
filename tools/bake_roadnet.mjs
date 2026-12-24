@@ -3038,6 +3038,31 @@ for (const b of bikeways) {
   if (b.from >= 0 && nodes[b.from]?.kind === 'edge' && b.kind !== 'connector') b.source = true;
   if (b.to >= 0 && nodes[b.to]?.kind === 'edge' && b.kind !== 'connector') b.sink = true;
 }
+// Where a bikeway ends with nothing after it the riders go on in the car lane that lies there, and where one begins
+// they come back out of it: b.exits and b.enter, { lane, s }.
+{
+  const rides = (l, deep = 2) => l.bikeOk && liveLane(l.id) && (!deep || l.sink || l.next.some((n) => rides(lanes[n], deep - 1)));
+  const beside = (q, h, reach, ok) => {
+    let best = null;
+    for (const id of laneSegGrid.query(q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach)) {
+      const ls = laneSegs[id], r = projSeg(q, ls.a, ls.b); if (r.d > reach || (best && r.d >= best.d) || !ok(ls.l)) continue;
+      if (Math.abs(turnAngle(h, [(ls.b[0] - ls.a[0]) / ls.L, (ls.b[1] - ls.a[1]) / ls.L])) < 0.8) best = { d: r.d, lane: ls.l.id, s: ls.s0 + r.t * ls.L };
+    }
+    return best && { lane: best.lane, s: best.s };
+  };
+  let on = 0, off = 0; const still = [];
+  for (const b of bikeways) {
+    b.enter = [];
+    if (b.kind === 'connector' || polyLen(b.pts) < 1) continue;
+    const L = polyLen(b.pts), h0 = dirAt(b.pts, 0.3), h1 = dirAt(b.pts, L - 0.3);
+    if (b.kind !== 'path') { const e = beside(b.pts[0], h0, 7, (l) => l.kind === 'lane' && l.bikeOk && liveLane(l.id)); if (e) { b.enter.push(e); off++; } }
+    if (b.next.length || b.sink) continue;
+    b.exits = b.exits.filter((x) => rides(lanes[x.lane]));
+    if (!b.exits.length) { const e = beside(b.pts[b.pts.length - 1], h1, 12, (l) => rides(l)); if (e) b.exits.push(e); }
+    if (b.exits.length) on++; else still.push(b.pts[b.pts.length - 1].map(Math.round).join(','));
+  }
+  console.log(`bikeways: ${on} lead on to a car lane, ${off} can be joined from one, ${still.length} stop dead${still.length ? ` at ${still.join(' ')}` : ''}`);
+}
 
 // =================================================================================================
 // 7b. crosswalks as marked, kerb ramps, and where the signals stand
@@ -3474,12 +3499,17 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
 // Under a deck: the ground is drawn flat, layer over layer, so a bridge's surface hides the road
 // beneath it but not the vehicles on that road. The turnpike's traffic drove across the Comm Ave
 // deck, through the tracks. Per lane, the stretches (s0, s1 pairs) that lie under a higher road or
-// under the tracks where those are higher; the renderer leaves vehicles out there.
+// under the tracks where those are higher, or under the walking lines and bikeways of a bridge (its sidewalks reach
+// further than its lanes, and a footbridge has none); the renderer leaves vehicles out there.
 {
   const o = {};
   const prevOf = new Map();
   for (const l of lanes) if (alive[l.id]) for (const j of l.next) { if (!prevOf.has(j)) prevOf.set(j, []); prevOf.get(j).push(l.id); }
   let nUnder = 0, mUnder = 0;
+  const overhead = [], overGrid = new Grid(40); // { a, b, layer, r }: r metres to either side
+  const above = (a, b, layer, r) => { overGrid.add(overhead.length, Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r); overhead.push({ a, b, layer, r }); };
+  for (const e of W.edges) above([W.nodes[e.a].x, W.nodes[e.a].z], [W.nodes[e.b].x, W.nodes[e.b].z], e.layer, e.w / 2 + 1);
+  for (const b of bikeways) for (let i = 1; i < b.pts.length; i++) above(b.pts[i - 1], b.pts[i], b.edge >= 0 ? edges[b.edge].attrs.layer : 0, 2);
   for (const l of lanes) {
     if (!alive[l.id]) continue;
     const c = cumOf(l.pts), L = c[c.length - 1], runs = [];
@@ -3495,6 +3525,10 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
         if (ls.l.layer <= l.layer || !alive[ls.l.id] || own.has(ls.l.from) || own.has(ls.l.to)) continue;
         const ax = ls.b[0] - ls.a[0], az = ls.b[1] - ls.a[1], t = clamp(((p[0] - ls.a[0]) * ax + (p[1] - ls.a[1]) * az) / (ax * ax + az * az || 1), 0, 1);
         if (Math.hypot(p[0] - ls.a[0] - ax * t, p[1] - ls.a[1] - az * t) < ls.l.width / 2 + 5) { hit = true; break; } // (+ the kerb strip and the sidewalk)
+      }
+      if (!hit) for (const id of overGrid.query(p[0], p[1], p[0], p[1])) {
+        const g = overhead[id];
+        if (g.layer > l.layer && projSeg(p, g.a, g.b).d < g.r) { hit = true; break; }
       }
       if (!hit) {
         const s = T.project(p[0], p[1]).s;
@@ -3611,6 +3645,8 @@ const outBikes = (() => {
     if (b.stop) o.st = [r1(b.stop.s), b.stop.signal, b.stop.phase, b.stop.lead];
     const ex = b.exits.map((x) => [laneMap[x.lane], r1(x.s)]).filter((x) => x[0] >= 0);
     if (ex.length) o.x = ex;
+    const en = b.enter.map((x) => [laneMap[x.lane], r1(x.s)]).filter((x) => x[0] >= 0);
+    if (en.length) o.e = en;
     if (b.source) o.src = 1;
     if (b.sink) o.snk = 1;
     return o;
