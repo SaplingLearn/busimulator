@@ -238,6 +238,27 @@ export class ChunkedBatch extends THREE.BatchedMesh {
     for (let i = 0; i < n; i++) this.setGeometryIdAt(i, order[i]);
   }
 
+  /**
+   * Solid things the other way round, near to far: what a near house hides is then thrown away by the depth test
+   * before it is shaded. By the distance to each part's box, sorted anew when the camera has gone NEAR_STEP metres.
+   */
+  orderNearFirst(camX, camZ) {
+    if (this._orderX !== undefined && (camX - this._orderX) ** 2 + (camZ - this._orderZ) ** 2 < NEAR_STEP ** 2) return;
+    this._orderX = camX; this._orderZ = camZ;
+    const c = this.chunks, bx = c.box, order = this.order, key = this._nearKey ??= new Float64Array(c.count);
+    for (let i = 0, o = 0; i < c.count; i++, o += 6) {
+      const dx = Math.max(bx[o] - camX, 0, camX - bx[o + 3]), dz = Math.max(bx[o + 2] - camZ, 0, camZ - bx[o + 5]);
+      key[i] = dx * dx + dz * dz;
+    }
+    for (let i = 1; i < c.count; i++) { // nearly sorted from the last time
+      const v = order[i], k = key[v];
+      let j = i - 1;
+      while (j >= 0 && key[order[j]] > k) { order[j + 1] = order[j]; j--; }
+      order[j + 1] = v;
+    }
+    for (let i = 0; i < c.count; i++) this.setGeometryIdAt(i, order[i]);
+  }
+
   _applyMask(mask) {
     const info = this._instanceInfo, order = this.order;
     for (let i = 0, n = info.length; i < n; i++) info[i].visible = mask[order[i]] === 1;
@@ -275,6 +296,7 @@ export class ChunkedBatch extends THREE.BatchedMesh {
   }
 }
 
+const NEAR_STEP = 20;     // metres, see orderNearFirst()
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
 // Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a

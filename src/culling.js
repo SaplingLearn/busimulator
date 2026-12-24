@@ -108,7 +108,10 @@ export async function createCulling(ctx) {
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
     total = 0;
-    for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
+    for (const b of batches) {
+      total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera;
+      b.nearFirst = !b.painter && b.material && !b.material.transparent && b.chunks.count > 1 && /^building/.test(b.chunks.kind[0]);
+    }
     band = new Uint8Array(total);        // inside its distance band (with hysteresis)
     hiddenRun = new Uint8Array(total);   // frames in a row the occlusion test said hidden
     occludedNow = new Uint8Array(total);
@@ -194,6 +197,7 @@ export async function createCulling(ctx) {
     for (let bi = 0; bi < batches.length; bi++) {
       const batch = batches[bi];
       if (batch.painter) batch.orderBackToFront(C[0], C[2]);
+      else if (batch.nearFirst) batch.orderNearFirst(C[0], C[2]);
       const ch = batch.chunks;
       const bx = ch.box, tris = ch.tris, main = ch.main, shadow = ch.shadow, sub = ch.sub;
       for (let i = 0; i < ch.count; i++, s++) {

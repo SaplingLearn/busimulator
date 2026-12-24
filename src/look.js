@@ -119,6 +119,8 @@ vec3 lookLampLight(vec3 p, vec3 n) {
             vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * 0.9; vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
             near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 3.0 * lookSunSoft.x)); near20 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 20.0 * lookSunSoft.x));
           }
+          // all four places behind something 20 m nearer to the sun: in the middle of a building's shadow, no edge to find
+          if (near20 > 3.99 && near3 > 3.99) return 1.0 - shadowIntensity;
           float wide = shadowRadius / shadowMapSize.x + (0.13 * min(near3 * 0.5, 1.0) + 0.55 * min(near20 * 0.5, 1.0)) * lookSunSoft.y, sum = 0.0;
           int n = near3 > 0.0 ? 14 : 5; // a sharp edge needs few
           for (int i = 0; i < n; i++) { vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + (n > 5 ? dot(o, slope) - 0.04 * lookSunSoft.x : 0.0))); }
@@ -127,6 +129,12 @@ vec3 lookLampLight(vec3 p, vec3 n) {
         ${at}`);
     C.shadowmap_pars_fragment = t;
   }
+  // A surface turned away from the sun gets none of its light, in shadow or not: its shadow is not looked up (up to 22
+  // places in the map, for about half of all walls). Leaves let light through from behind and say so (LIT_FROM_BEHIND).
+  const ask = '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+  if (!C.lights_fragment_begin.includes(ask)) console.warn('look: three.js words its sun loop otherwise now, shadows are looked up everywhere');
+  else C.lights_fragment_begin = C.lights_fragment_begin.replace(ask, '( directLight.visible && receiveShadow && SUN_REACHES( geometryNormal, directLight.direction ) ) ? getShadow( directionalShadowMap[ i ]')
+    .replace(/^/, '#if defined( LAMBERT ) && ! defined( LIT_FROM_BEHIND )\n#define SUN_REACHES( n, l ) ( dot( n, l ) > 0.0 )\n#else\n#define SUN_REACHES( n, l ) true\n#endif\n');
 }
 /** light: the key light with its shadow box; on: this preset has the soft edges. */
 export function softSun(light, on) {

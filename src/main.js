@@ -19,6 +19,7 @@ import { setBreath } from './baked.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
 import { createDayNight } from './daynight.js';
+import { createAutoQuality, weakGraphics } from './auto-quality.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
@@ -62,10 +63,8 @@ export const QUALITY = {
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
 const QUALITY_STORAGE_KEY = 'busimulator.quality';
-// Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
-// one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
-// windows in a row. The first AUTO_SETTLE windows after loading or after a change don't count.
-const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
+// While the player has not chosen a preset, and never in a fixed ?view, src/auto-quality.js finds the pixels and the
+// preset that this computer holds at 60 pictures a second.
 
 // --------------------------------------------------------------------------------------------
 
@@ -86,7 +85,7 @@ const store = {
   get() { try { return globalThis.localStorage?.getItem(QUALITY_STORAGE_KEY) ?? null; } catch { return null; } },
   set(v) { try { globalThis.localStorage?.setItem(QUALITY_STORAGE_KEY, v); } catch { /* private window, blocked storage */ } },
 };
-/** high on a desktop-class device, medium on others, low on a software renderer. */
+/** high on a desktop-class device, medium on others and on graphics built into the processor, low on a software renderer. */
 function defaultQuality() {
   let gpu = '';
   try {
@@ -97,7 +96,7 @@ function defaultQuality() {
   const fine = globalThis.matchMedia?.('(pointer: fine)').matches ?? true;
   const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? '');
   const cores = navigator.hardwareConcurrency ?? 4, memory = navigator.deviceMemory ?? 8;
-  return fine && !mobile && cores >= 4 && memory >= 4 ? 'high' : 'medium';
+  return fine && !mobile && cores >= 4 && memory >= 4 && !weakGraphics(gpu) ? 'high' : 'medium';
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
 const savedQuality = QUALITY[store.get()] ? store.get() : null;
@@ -106,12 +105,12 @@ const quality = {
   source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
   pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
   note: '',             // last automatic change, for F3
-  slow: 0, settle: AUTO_SETTLE,
+  scale: 1,             // share of the preset's pixels (src/auto-quality.js)
   get preset() { return QUALITY[this.name]; },
-  get pixels() { return this.pixelOverride || this.preset.pixels; },
+  get pixels() { return this.pixelOverride || this.preset.pixels * this.scale; },
 };
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
-const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
+const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') ? createAutoQuality({ presets: QUALITY_ORDER, start: quality.name }) : null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
@@ -278,8 +277,7 @@ function applyQuality() {
 function setQuality(name, explicit) {
   if (!QUALITY[name]) return;
   quality.name = name;
-  if (explicit) { quality.source = 'chosen'; store.set(name); }
-  quality.slow = 0; quality.settle = AUTO_SETTLE;
+  if (explicit) { quality.source = 'chosen'; quality.scale = 1; store.set(name); }
   resize();
   applyQuality();
 }
@@ -347,14 +345,15 @@ async function startBench() {
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
-let last = performance.now(), acc = 0, n = 0, firstFrame = true;
+let last = performance.now(), acc = 0, n = 0, best = Infinity, firstFrame = true;
 function tick(now) {
   bench?.begin(performance.now());
   const dt = Math.min(0.1, (now - last) / 1000);
-  acc += now - last; n++; last = now;
+  acc += now - last; n++; best = Math.min(best, now - last); last = now;
   if (acc >= 500) {
-    frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0;
-    if (autoQuality && quality.source === 'auto') autoStep();
+    frame.ms = acc / n; frame.fps = 1000 / frame.ms;
+    if (autoQuality && quality.source === 'auto' && !document.hidden && !flying && acc < 2000) autoStep(best); // longer: the page was in the background
+    acc = 0; n = 0; best = Infinity;
   }
 
   ctx.clock.update(dt);
@@ -420,16 +419,13 @@ function tick(now) {
   if (firstFrame) { firstFrame = false; mark('first-frame'); }
   requestAnimationFrame(tick);
 }
-// One preset down when frames stay slow (only while nobody chose a preset).
-function autoStep() {
-  if (document.hidden) { quality.slow = 0; return; }
-  if (quality.settle > 0) { quality.settle--; return; }
-  quality.slow = frame.ms > AUTO_MS ? quality.slow + 1 : 0;
-  if (quality.slow < AUTO_WINDOWS) return;
-  const i = QUALITY_ORDER.indexOf(quality.name);
-  if (i <= 0) { quality.slow = 0; return; }
-  quality.note = `auto: ${quality.name} -> ${QUALITY_ORDER[i - 1]} (frames ${frame.ms.toFixed(0)} ms, over ${AUTO_MS} ms for ${AUTO_WINDOWS / 2} s)`;
-  setQuality(QUALITY_ORDER[i - 1], false);
+/** Every half second, while nobody chose a preset. */
+function autoStep(best) {
+  const to = autoQuality.window({ ms: frame.ms, best, busy: loading || !!ctx.life?.empty });
+  if (!to) return;
+  quality.note = `auto: ${to.preset}, ${Math.round(to.scale * 100)} % of its pixels (${to.why})`;
+  quality.scale = to.scale;
+  if (to.preset !== quality.name) setQuality(to.preset, false); else resize();
 }
 
 // For debugging and automated screenshots. `loading` is true until startRest() is through and the streets are full.

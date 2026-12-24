@@ -80,7 +80,7 @@ export function treeUniforms() {
 
 export function treeMaterial(U) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaToCoverage: true });
-  m.defines = { NO_LAMP_MAP: 1 }; // (its lantern: setLamps)
+  m.defines = { NO_LAMP_MAP: 1, LIT_FROM_BEHIND: 1 }; // (its lantern: setLamps); src/look.js: leaves need their shadow on both sides
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
