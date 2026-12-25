@@ -81,9 +81,10 @@ allocation in update loops. What keeps a view under it:
 
 - `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
   groups that face away (`tools/test_facing.mjs`).
-- The basic tier's small separate things (vents, chimneys, dormers under 2, 4 and 8 m) are parts of their own, drawn up
-  to 400, 750 and 1,300 m (`SMALL` in `src/buildings.js`). `tools/building_small.mjs` finds them at build time and
-  leaves out every one behind which a hole into the building would open.
+- The basic tier's small separate things are parts of their own (`SMALL` in `src/buildings.js`): what stands on a roof
+  (vents, chimneys, dormers under 2, 4 and 8 m) is drawn up to 400, 750 and 1,300 m, windows and bands up to 1,000 and
+  1,700 m. `tools/building_small.mjs` finds them at build time and keeps every one behind which a hole into the building
+  would open. Look at a change from a roof, not only from the street.
 - `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m, and behind the long sheets inside
   rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
   buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it

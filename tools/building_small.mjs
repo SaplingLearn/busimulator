@@ -1,15 +1,16 @@
-// The small separate things of the buildings' basic tier (vents, chimneys, dormers, sills), by size, for tools/bake_world.mjs:
+// The small separate things of the buildings' basic tier (vents, chimneys, dormers, windows), by size, for tools/bake_world.mjs:
 // a few pixels far down a street, and a quarter of the tier's triangles. src/culling.js stops drawing each class from
 // its own distance on (SMALL in src/buildings.js). Never one that closes a wall: where it goes, a sight line has to meet
 // the front of something, or nothing at all, but not the back of a face, which would be a hole into the building.
 const CELL = 3, REACH = 90, NEAR = 3, PITCH = [-0.03, 0.12]; // m; slopes of the sight lines: from a roof, from the street
+const THIN = 0.4; // m: flat things on a wall are no thicker
 const HEADINGS = Array.from({ length: 8 }, (_, i) => [Math.cos((i + 0.5) * Math.PI / 4), Math.sin((i + 0.5) * Math.PI / 4)]);
 
 /**
- * geometries: indexed, in metres; sizes: the greatest extent of each class, rising.
- * Returns for each geometry the class of every triangle: 0 always drawn, k: a thing smaller than sizes[k - 1].
+ * geometries: indexed, in metres; classes: { size, flat } by the distance they go at, rising (SMALL in src/buildings.js).
+ * Returns for each geometry the class of every triangle: 0 always drawn, k: a thing of classes[k - 1].
  */
-export function smallParts(geometries, sizes) {
+export function smallParts(geometries, classes) {
   const ids = new Map(), up = [], root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   const count = geometries.reduce((n, g) => n + g.index.count / 3, 0), P = new Float64Array(count * 9), body = new Int32Array(count);
   let t = 0;
@@ -30,7 +31,19 @@ export function smallParts(geometries, sizes) {
     members.get(r).push(t);
     for (let k = 0; k < 9; k++) { const a = k % 3, v = P[t * 9 + k]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v; }
   }
-  const cls = new Map(); for (const [r, b] of box) { const s = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]), k = sizes.findIndex((m) => s < m); if (k >= 0) cls.set(r, k + 1); }
+  const normal = (i) => { const e = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], g = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]]; return [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]]; };
+  /** How far a body reaches along the normal of its largest upright face; Infinity: it has none. */
+  const depth = (r) => {
+    let n = null, l = 0; for (const f of members.get(r)) { const m = normal(f * 9), a = Math.hypot(...m); if (a > l && Math.abs(m[1]) < 0.3 * a) { l = a; n = m; } }
+    if (!n) return Infinity;
+    let lo = Infinity, hi = -Infinity; for (const f of members.get(r)) for (let k = f * 9; k < f * 9 + 9; k += 3) { const d = (P[k] * n[0] + P[k + 1] * n[1] + P[k + 2] * n[2]) / l; if (d < lo) lo = d; if (d > hi) hi = d; }
+    return hi - lo;
+  };
+  const cls = new Map(), largest = Math.max(...classes.map((c) => c.size));
+  for (const [r, b] of box) {
+    const s = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]); if (s >= largest) continue;
+    const flat = depth(r) < THIN, k = classes.findIndex((c) => !c.flat === !flat && s < c.size); if (k >= 0) cls.set(r, k + 1);
+  }
 
   const lowest = new Float32Array(count), highest = new Float32Array(count);
   for (t = 0; t < count; t++) { const o = t * 9; lowest[t] = Math.min(P[o + 1], P[o + 4], P[o + 7]) - 0.01; highest[t] = Math.max(P[o + 1], P[o + 4], P[o + 7]) + 0.01; }
@@ -58,14 +71,14 @@ export function smallParts(geometries, sizes) {
   }
   /** Does a hole open where this body goes, with all classes up to `gone` gone? */
   const opens = (r, gone) => members.get(r).some((f) => {
-    const i = f * 9, e = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], g = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]], n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]], l = Math.hypot(...n) || 1;
+    const i = f * 9, n = normal(i), l = Math.hypot(...n) || 1;
     const o = [0, 1, 2].map((k) => (P[i + k] + P[i + 3 + k] + P[i + 6 + k]) / 3 + n[k] / l * 0.01);
     return HEADINGS.some(([hx, hz]) => PITCH.some((y) => { const d = [hx, y, hz]; return n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < -0.2 * l && hole(o, d, gone); }));
   });
   // one that has to stay may show its own back where its neighbour goes: look at those again, until none is left
   let look = [...cls.keys()];
   while (look.length) {
-    const stay = look.filter((r) => { for (let gone = sizes.length; gone >= cls.get(r); gone--) if (opens(r, gone)) return true; return false; });
+    const stay = look.filter((r) => { for (let gone = classes.length; gone >= cls.get(r); gone--) if (opens(r, gone)) return true; return false; });
     for (const r of stay) { cls.delete(r); for (const f of members.get(r)) kind[f] = 0; }
     const near = new Set(); for (const r of stay) { const b = box.get(r); for (let x = Math.floor((b[0] - NEAR) / CELL); x <= (b[3] + NEAR) / CELL; x++) for (let z = Math.floor((b[2] - NEAR) / CELL); z <= (b[5] + NEAR) / CELL; z++) for (const f of cells.get(at(x, z)) ?? []) if (kind[f]) near.add(body[f]); }
     look = [...near];

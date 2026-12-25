@@ -50,8 +50,9 @@ export const DETAIL_NODE = 'detail';
  *  26,000 to 49,000 more of them in a busy view than 200 m ones, for some 700 more boxes to test. */
 export const BUILDING_CELL = 50;
 /** Small separate things of the silhouette tier (tools/building_small.mjs): up to `size` metres across, not drawn from
- *  `far` metres on, where they are five pixels or less. Parts of their own in the same batch, so no draw call more. */
-export const SMALL = [{ size: 2, far: 400 }, { size: 4, far: 750 }, { size: 8, far: 1300 }];
+ *  `far` metres on. What stands on a roof is about five pixels then; flat things on a wall (windows, bands) make the
+ *  wall's look from afar and stay until they are one. Parts of their own in the same batch: no draw call more. By `far`. */
+export const SMALL = [{ size: 2, far: 400 }, { size: 4, far: 750 }, { size: 2, far: 1000, flat: true }, { size: 8, far: 1300 }, { size: 4, far: 1700, flat: true }];
 /** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
 export const DETAIL_CELL = 50;
 /** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
@@ -313,7 +314,7 @@ export function mergeBuildings(root, options = {}) {
   const detail = [];
   const materials = { plain: null, atlas: null }; // the opaque ones, for the close tier
   const near = [...buckets.values()].filter((b) => b.parts.length), merged = near.map(mergeBucket);
-  const small = options.small?.(merged, SMALL.map((s) => s.size)) ?? []; // tools/bake_world.mjs only: takes seconds
+  const small = options.small?.(merged, SMALL) ?? []; // tools/bake_world.mjs only: takes seconds
 
   for (const bucket of buckets.values()) {
     const src = bucket.material;
@@ -364,7 +365,7 @@ export function mergeBuildings(root, options = {}) {
       // cell edge is split between two cells, each with its own (correct) box
       const parts = [...splitGeometry(geometry, (x, z, t) => buildingCellKey(x, z) + (sizes?.[t] ?? 0) * SMALL_KEY)].map(([key, g]) => {
         const s = SMALL[Math.floor(key / SMALL_KEY) - 1];
-        return s ? { geometry: g, kind: `building-under-${s.size}`, far: s.far, occluder: false } : { geometry: g, kind: 'building', occluder: true };
+        return s ? { geometry: g, kind: `building-${s.flat ? 'flat' : 'small'}-${s.size}`, far: s.far, occluder: false } : { geometry: g, kind: 'building', occluder: true };
       });
       geometry.dispose();
       mesh = new ChunkedBatch(parts, material, material.name, { facing: opaqueFront(material) });

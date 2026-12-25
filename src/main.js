@@ -303,9 +303,10 @@ const bandFromUrl = (kind) => new RegExp(`(^|,)${kind}:`).test(params.get('cullB
 const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = bandFromUrl('building-close'), streetBandFromUrl = bandFromUrl('street-close');
 /**
  * The triangle budget (src/trees/forest.js). The trees take what the rest leaves of it; where even their least is too much
- * (Kenmore at rush hour) the finest detail of walls and streets is drawn a little less far, in steps of a twentieth.
+ * (Kenmore at rush hour) the finest detail of walls and streets is drawn a little less far, in steps of a twentieth,
+ * several at once when much is over: a crowd at the crossing gathers faster than one step a third of a second.
  */
-const REACH = { least: 0.6, step: 0.05, frames: 20, again: 25_000 }; // again: so much must be spare before it reaches out again
+const REACH = { least: 0.6, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
 let reach = 1, reachIn = 0;
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
@@ -317,7 +318,7 @@ function setReach(r) {
 function keepBudget() {
   if (--reachIn > 0 || !systems.forest) return;
   const spare = systems.forest.spare;
-  if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step));
+  if (spare < 0 && reach > REACH.least) setReach(Math.max(REACH.least, reach - REACH.step * Math.min(REACH.most, Math.ceil(-spare / REACH.each))));
   else if (spare > REACH.again && reach < 1) setReach(Math.min(1, reach + REACH.step));
 }
 function applyQuality() {
