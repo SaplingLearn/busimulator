@@ -188,6 +188,10 @@ const FRAG_GLOSS = /* glsl */ `
       float glint = pow(max(dot(M, directionalLights[0].direction), 0.0), 48.0);
       reflectedLight.directDiffuse += dir * glint * bikeGloss.x * (0.5 + 1.5 * metal);
     #endif
+    if (lookState.x > 0.05 && lookState.y > 0.5) { // after dark, from medium up, the lamps stand in it: along every edge, and on what faces up
+      vec3 n = (vec4(normal, 0.0) * viewMatrix).xyz;
+      reflectedLight.directDiffuse += lookLampLight(cameraPosition + lookFromEye(vViewPosition), vec3(n.x, 0.6, n.z)) * bikeGloss.x * (0.32 * edge + 0.1 * smoothstep(0.75, 1.0, dot(M, up)) * (0.2 + metal));
+    }
   }`;
 
 let _materials = null;
