@@ -49,6 +49,9 @@ export const DETAIL_NODE = 'detail';
  *  its triangles are drawn twice, for the camera and for the shadow map, and 50 m cells leave out
  *  26,000 to 49,000 more of them in a busy view than 200 m ones, for some 700 more boxes to test. */
 export const BUILDING_CELL = 50;
+/** Small separate things of the silhouette tier (tools/building_small.mjs): up to `size` metres across, not drawn from
+ *  `far` metres on, where they are five pixels or less. Parts of their own in the same batch, so no draw call more. */
+export const SMALL = [{ size: 2, far: 400 }, { size: 4, far: 750 }, { size: 8, far: 1300 }];
 /** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
 export const DETAIL_CELL = 50;
 /** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
@@ -309,6 +312,8 @@ export function mergeBuildings(root, options = {}) {
   const keptMaps = new Set();
   const detail = [];
   const materials = { plain: null, atlas: null }; // the opaque ones, for the close tier
+  const near = [...buckets.values()].filter((b) => b.parts.length), merged = near.map(mergeBucket);
+  const small = options.small?.(merged, SMALL.map((s) => s.size)) ?? []; // tools/bake_world.mjs only: takes seconds
 
   for (const bucket of buckets.values()) {
     const src = bucket.material;
@@ -350,15 +355,17 @@ export function mergeBuildings(root, options = {}) {
       detail.push(dm);
     }
     if (!bucket.parts.length) continue;
-    const geometry = mergeBucket(bucket);
+    const geometry = merged[near.indexOf(bucket)], sizes = small[near.indexOf(bucket)];
     triangles += geometry.index.count / 3;
 
     let mesh;
     if (options.chunked) {
       // one instance per cell; the triangles go to the cell of their centroid, so a building on a
       // cell edge is split between two cells, each with its own (correct) box
-      const parts = [...splitGeometry(geometry, buildingCellKey).values()]
-        .map((g) => ({ geometry: g, kind: 'building', occluder: true }));
+      const parts = [...splitGeometry(geometry, (x, z, t) => buildingCellKey(x, z) + (sizes?.[t] ?? 0) * SMALL_KEY)].map(([key, g]) => {
+        const s = SMALL[Math.floor(key / SMALL_KEY) - 1];
+        return s ? { geometry: g, kind: `building-under-${s.size}`, far: s.far, occluder: false } : { geometry: g, kind: 'building', occluder: true };
+      });
       geometry.dispose();
       mesh = new ChunkedBatch(parts, material, material.name, { facing: opaqueFront(material) });
     } else {
@@ -409,6 +416,7 @@ export function makeMaterial(recipe, map, early = false) {
 }
 
 const opaqueFront = (m) => !m.transparent && m.side === THREE.FrontSide;
+const SMALL_KEY = 2 ** 30; // above every cellKey()
 const buildingCellKey = (x, z) => cellKey(Math.floor(x / BUILDING_CELL), Math.floor(z / BUILDING_CELL));
 const detailCellKey = (x, z) => cellKey(Math.floor(x / DETAIL_CELL), Math.floor(z / DETAIL_CELL));
 

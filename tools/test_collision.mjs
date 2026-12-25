@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, GLB_STEP_RISE, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
-import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads } from './bake_collision.mjs';
+import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads, bakeHiding } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const USE_GLB = !process.argv.includes('--no-glb');
@@ -754,6 +754,7 @@ if (USE_GLB && glb && !BAKED) {
     check(stale.length === 0, 'baked file fingerprint matches the current inputs',
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
     check(JSON.stringify(header.openings) === JSON.stringify(bakeOpenings({ models, footprints, glb })), 'baked openings (recesses, passages) = those the raw glb gives', `${header.openings?.length} openings`);
+    check(JSON.stringify(header.hiding) === JSON.stringify(bakeHiding({ models, footprints, glb, openings: header.openings })), 'baked sheets to hide behind (src/occlusion.js) = those the raw glb gives', `${header.hiding?.sheets.length} sheets`);
     check(JSON.stringify([header.treads, header.flights]) === JSON.stringify([extras.treads, extras.flights]), 'baked treads and flights (steps to climb) = those the raw glb gives', `${header.treads?.length} treads, ${header.flights?.length} flights`);
     // the same segments, in the same order, as the raw glb gives today
     const raw = col.solids.filter((s) => s.kind === 'glb');

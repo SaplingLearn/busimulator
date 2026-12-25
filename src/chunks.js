@@ -32,7 +32,7 @@ export const cellKey = (ix, iz) => (ix + 16384) * 32768 + (iz + 16384);
 export const keyCell = (k) => [Math.floor(k / 32768) - 16384, (k % 32768) - 16384];
 
 /**
- * Split a geometry's triangles into groups by keyOf(centroidX, centroidZ). Works for indexed and
+ * Split a geometry's triangles into groups by keyOf(centroidX, centroidZ, triangle). Works for indexed and
  * non-indexed geometry and any attribute set; triangle order inside a group is kept.
  * @returns {Map<any, THREE.BufferGeometry>}
  */
@@ -46,7 +46,7 @@ export function splitGeometry(geometry, keyOf) {
     const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2);
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const key = keyOf(cx, cz);
+    const key = keyOf(cx, cz, t);
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
     list.push(t);
