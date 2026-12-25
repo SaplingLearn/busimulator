@@ -17,6 +17,7 @@
 // Set-back doors, arcades and passages through buildings are found in the same triangles
 // (tools/collision_openings.mjs) and kept in the header as `openings`; so are the steps a player can
 // climb (tools/collision_steps.mjs), as `treads`. Risers between treads are left out of the segments.
+// `hiding` is for src/occlusion.js: what things may be hidden behind (tools/collision_sheets.mjs).
 //
 // The header carries a fingerprint of the inputs (byte length + SHA-256 of each file that can
 // change the segments): the glb, the manifest and footprints (they decide which faces are
@@ -36,6 +37,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildCollision, encodeGlbSegments, decodeGlbSegments, readGlbTriangles, BAKED_SEGMENTS_PATH, GLB_DETAIL_NODE } from '../src/collision.js';
 import { findOpenings } from './collision_openings.mjs';
 import { findSteps } from './collision_steps.mjs';
+import { findSheets } from './collision_sheets.mjs';
+import { outlinesOf, seeThrough } from '../src/occlusion.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const GLB_PATH = 'public/models/buildings-charles-river.glb';
@@ -87,6 +90,13 @@ export function staleInputs(baked, current = fingerprint()) {
 export const bakeTreads = ({ models, footprints, glb, openings }) => findSteps(buildCollision({ models, footprints, openings }), readGlbTriangles(glb));
 export const bakeOpenings = ({ models, footprints, glb }) => findOpenings(buildCollision({ models, footprints }), readGlbTriangles(glb));
 
+/** What things may be hidden behind (src/occlusion.js): sheets inside the rows of buildings, and walls that are not drawn. */
+export function bakeHiding({ models, footprints, glb, openings }) {
+  const solids = buildCollision({ models, footprints, openings }).solids, skip = seeThrough(models);
+  const { sheets, bare, lower } = findSheets(solids, readGlbTriangles(glb), skip, outlinesOf(solids, skip));
+  return { sheets, bare, lower };
+}
+
 function main() {
   const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
   const t0 = performance.now();
@@ -97,6 +107,7 @@ function main() {
   const models = readJson(INPUTS.models), footprints = readJson(INPUTS.footprints);
   const openings = bakeOpenings({ models, footprints, glb });
   const { treads, flights } = bakeTreads({ models, footprints, glb, openings });
+  const hiding = bakeHiding({ models, footprints, glb, openings });
   const col = buildCollision({ models, footprints, river, glb, openings, treads });
   // the glb segments, in the order buildCollision added them
   const segs = col.solids.filter((s) => s.kind === 'glb').map((s) => {
@@ -105,7 +116,7 @@ function main() {
   });
   if (segs.length !== col.stats.glbSegments) throw new Error('segment count does not match stats.glbSegments');
 
-  const bytes = encodeGlbSegments(segs, { generator: 'tools/bake_collision.mjs', inputs, openings, treads, flights });
+  const bytes = encodeGlbSegments(segs, { generator: 'tools/bake_collision.mjs', inputs, openings, treads, flights, hiding });
 
   // round trip: same count, nothing moved more than half a millimetre
   const back = decodeGlbSegments(bytes).segments;
@@ -116,7 +127,7 @@ function main() {
   if (back.length !== segs.length || worst > 0.0005 + 1e-9) throw new Error(`round trip failed: ${back.length} segments, worst error ${worst} m`);
 
   fs.writeFileSync(path.join(ROOT, BAKED_PATH), bytes);
-  console.log(`${BAKED_PATH}: ${segs.length} segments, ${openings.length} openings, ${treads.length} treads in ${flights.length} flights, ${bytes.length} bytes (largest quantization error ${(worst * 1000).toFixed(3)} mm) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${BAKED_PATH}: ${segs.length} segments, ${openings.length} openings, ${treads.length} treads in ${flights.length} flights, ${hiding.sheets.length} sheets to hide behind (${hiding.bare.length} walls not drawn), ${bytes.length} bytes (largest quantization error ${(worst * 1000).toFixed(3)} mm) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   for (const [role, f] of Object.entries(inputs)) console.log(`  ${role.padEnd(10)} ${f.path}  ${f.bytes} bytes  sha256 ${f.sha256.slice(0, 16)}...`);
 }
 

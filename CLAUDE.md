@@ -81,8 +81,10 @@ allocation in update loops. What keeps a view under it:
 
 - `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
   groups that face away (`tools/test_facing.mjs`).
-- `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m. After a change there,
-  compare the picture with it on and off (`tools/measure_culling.cjs --occlusion`).
+- `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m, and behind the long sheets inside
+  rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
+  buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it
+  on and off (`tools/measure_culling.cjs --occlusion`).
 - Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
   add half a megabyte to the first download).
 - The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,

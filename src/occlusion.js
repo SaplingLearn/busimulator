@@ -9,7 +9,13 @@
 // 1.5 m; volumes: the recorded top of the walls). So every occluder lies inside a drawn, opaque
 // building or under the ground. Only walls, never roofs: enclosed courtyards are solid in the
 // data but open from above. Landmarks with see-through parts (arcades, the chapel, the stadium,
-// the garage deck) are left out; other landmarks count only through their recorded volumes.
+// the garage deck) are left out.
+//
+// Two more things come from the bake (tools/collision_sheets.mjs, `collision.hiding`): which of these
+// walls are not really drawn, or not up to their top, and long upright sheets inside whole rows of
+// buildings. A row's walls leave a slit at every joint (each stands half a metre inside its outline)
+// and far bay windows are narrower than a pixel here; one sheet closes a block.
+// tools/test_occlusion.mjs follows sight lines to prove that nothing in sight is hidden.
 //
 // Each frame the camera-facing walls within OCC.range are rasterised into a W x H buffer with
 // INNER coverage: a buffer pixel takes a wall (or a pair of neighbouring walls, so the seam
@@ -26,6 +32,7 @@ export const OCC = {
   // 80 pixels and 200 m drew some 80,000 triangles at Kenmore of pieces without a pixel in the picture;
   // 128 and 700 m leave out 36,000 of them
   width: 128,              // buffer width in pixels; height follows the camera's aspect
+  rows: 72,                // and its height at 16 : 9
   range: 700,              // buildings farther than this (metres) are not drawn into the buffer
   minEdge: 0.6,            // outline edges shorter than this are skipped (leaves a gap: safe)
   minHeight: 3,            // solids lower than this are skipped
@@ -40,34 +47,25 @@ export const OCC = {
                            // so without this no far wall would ever cover that row
   hideAfter: 2,            // frames a chunk must test hidden in a row before it is hidden
   maxEye: 150,             // camera higher than this (m): walls seen from above hide little, skip
-  // landmarks with see-through or open parts, never occluders. Other landmarks only through
-  // their recorded volumes, never through their outline at full height.
+  // landmarks with see-through or open parts, never occluders
   skipLandmarks: ['arcade', 'chapel', 'garage', 'ballpark'],
 };
 
-export async function createOccluders(ctx) {
-  const solids = ctx.collision?.solids;
-  if (!solids || !ctx.camera) return disabled();
+/** The buildings one can see through somewhere: nothing is hidden behind them. models: building-models.json. */
+export function seeThrough(models) {
+  const skip = new Set();
+  for (const c of models.campuses) for (const b of c.buildings) if (OCC.skipLandmarks.includes(b.landmark) || b.deck || b.clip || b.seating) skip.add(b.osm);
+  return skip;
+}
 
-  const skip = new Set(), landmark = new Set();
-  try {
-    const base = import.meta.env?.BASE_URL ?? '/';
-    const models = ctx.models ?? await (await fetch(base + 'data/building-models.json')).json();
-    for (const c of models.campuses) for (const b of c.buildings) {
-      if (b.landmark) landmark.add(b.osm);
-      if (OCC.skipLandmarks.includes(b.landmark) || b.deck || b.clip || b.seating) skip.add(b.osm);
-    }
-  } catch (err) {
-    console.warn('[occlusion] no building manifest, occlusion off:', err);
-    return disabled();
-  }
-
+/** The walls of the building solids, pulled inward. Pure: the bake (tools/collision_sheets.mjs) looks which of them are drawn. */
+export function outlinesOf(solids, skip) {
   // ---- occluder solids: inset outline (mitred, so neighbouring walls share corners) ------------
-  const occ = []; // { x: Float64Array, z, nx, nz, ok: Uint8Array, n, y0, y1, minX, minZ, maxX, maxZ }
-  for (const s of solids) {
+  const occ = []; // { solid: its number, x: Float64Array, z, nx, nz, ok: Uint8Array, n, y0, y1, minX, minZ, maxX, maxZ }
+  for (let q = 0; q < solids.length; q++) {
+    const s = solids[q];
     if (s.kind !== 'volume' && s.kind !== 'footprint') continue;
     if (s.open || s.walkOnly || skip.has(s.osm)) continue;
-    if (s.kind === 'footprint' && landmark.has(s.osm)) continue;
     const y0 = s.base > 0.5 ? s.base + OCC.baseRaised : -OCC.below;
     const y1 = s.top - (s.kind === 'footprint' ? OCC.topFootprint : OCC.topVolume);
     if (y1 - Math.max(0, y0) < OCC.minHeight) continue;
@@ -105,14 +103,37 @@ export async function createOccluders(ctx) {
     if (bad) continue;
     const ok = new Uint8Array(n);
     for (let i = 0; i < n; i++) ok[i] = len[i] >= OCC.minEdge ? 1 : 0;
-    occ.push({ x, z, nx: enx, nz: enz, ok, n, y0, y1, minX: s.minX, minZ: s.minZ, maxX: s.maxX, maxZ: s.maxZ, box: Float64Array.of(s.minX, y0, s.minZ, s.maxX, y1, s.maxZ) });
+    occ.push({ solid: q, x, z, nx: enx, nz: enz, ok, n, y0, y1, minX: s.minX, minZ: s.minZ, maxX: s.maxX, maxZ: s.maxZ, box: Float64Array.of(s.minX, y0, s.minZ, s.maxX, y1, s.maxZ) });
   }
+  return occ;
+}
+
+export async function createOccluders(ctx) {
+  const solids = ctx.collision?.solids, hiding = ctx.collision?.hiding;
+  if (!solids || !ctx.camera) return disabled();
+  if (!hiding) { console.warn('[occlusion] no baked sheets (npm run collision), occlusion off'); return disabled(); }
+  let skip;
+  try {
+    const base = import.meta.env?.BASE_URL ?? '/';
+    skip = seeThrough(ctx.models ?? await (await fetch(base + 'data/building-models.json')).json());
+  } catch (err) {
+    console.warn('[occlusion] no building manifest, occlusion off:', err);
+    return disabled();
+  }
+  const occ = outlinesOf(solids, skip), bySolid = new Map(occ.map((o) => [o.solid, o]));
+  for (const [solid, edge] of hiding.bare) { const o = bySolid.get(solid); if (o) o.ok[edge] = 0; }
+  for (const [solid, top] of hiding.lower) { const o = bySolid.get(solid); if (o) o.box[4] = o.y1 = top; }
+  // sheets: { x: [a, b], z: [a, b], y0, y1, box }, see tools/collision_sheets.mjs
+  const sheets = hiding.sheets.map(([ax, az, bx, bz, h]) => {
+    const x = Float64Array.of(ax / 20, bx / 20), z = Float64Array.of(az / 20, bz / 20), y1 = h / 20;
+    return { x, z, n: 2, y0: -OCC.below, y1, box: Float64Array.of(Math.min(x[0], x[1]), -OCC.below, Math.min(z[0], z[1]), Math.max(x[0], x[1]), y1, Math.max(z[0], z[1])) };
+  });
   const wallCount = occ.reduce((a, o) => a + o.n, 0);
 
   // ---- buffer -----------------------------------------------------------------------------------
-  const MAXW = 256, MAXH = 256;
+  const MAXW = 512, MAXH = 256;
   const levels = [];
-  for (let w = MAXW, h = MAXH; w >= 1 && h >= 1; w >>= 1, h >>= 1) levels.push({ d: new Float32Array(w * h) });
+  for (let w = MAXW, h = MAXH; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) { levels.push({ d: new Float32Array(w * h) }); if (w === 1 && h === 1) break; }
   let W = 0, H = 0, nLevels = 0;
   const lw = new Int32Array(levels.length), lh = new Int32Array(levels.length);
 
@@ -313,6 +334,9 @@ export async function createOccluders(ctx) {
     return false;
   }
 
+  /** Too far off to rise a pixel row above the horizon: it would hide nothing. */
+  const low = (top, d2) => { const h = (top - F[1]) * P[5] * H * 0.5; return h > 0 && h * h < d2; };
+
   function update(camera, frustum) {
     const t0 = performance.now();
     for (let i = 0; i < 6; i++) {
@@ -325,7 +349,7 @@ export async function createOccluders(ctx) {
     const me = camera.matrixWorld.elements;
     F[0] = me[12]; F[1] = me[13]; F[2] = me[14];
     W = Math.min(MAXW, OCC.width);
-    H = Math.max(8, Math.min(MAXH, Math.round(W / (camera.aspect || 1))));
+    H = Math.max(8, Math.min(MAXH, Math.round(OCC.rows * W / OCC.width * 16 / 9 / (camera.aspect || 1))));
     nLevels = 0;
     for (let w = W, h = H; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
       lw[nLevels] = w; lh[nLevels] = h; nLevels++;
@@ -348,7 +372,7 @@ export async function createOccluders(ctx) {
       const o = occ[si];
       // range (to the outline's box) and not a building the camera is in or right next to
       const dx = Math.max(o.minX - F[0], 0, F[0] - o.maxX), dz = Math.max(o.minZ - F[2], 0, F[2] - o.maxZ);
-      if (dx * dx + dz * dz > R2 || outsideFrustum(o.box, 0)) continue;
+      if (dx * dx + dz * dz > R2 || low(o.y1, dx * dx + dz * dz) || outsideFrustum(o.box, 0)) continue;
       if (dx < 1 && dz < 1 && F[1] > o.y0 - 2 && F[1] < o.y1 + 2) continue;
       const n = o.n;
       // walk the ring once; slot `cur` holds edge i, `nxt` edge i+1, reused for the next step
@@ -369,6 +393,15 @@ export async function createOccluders(ctx) {
         const t = cur; cur = nxt; nxt = t;
         curOk = nOk;
       }
+    }
+
+    // the sheets inside the rows: from below their top one can only look at them through a wall
+    for (let si = F[1] < 0.3 ? sheets.length : 0; si < sheets.length; si++) {
+      const o = sheets[si], b = o.box;
+      if (F[1] > o.y1) continue;
+      const dx = Math.max(b[0] - F[0], 0, F[0] - b[3]), dz = Math.max(b[2] - F[2], 0, F[2] - b[5]);
+      if (dx * dx + dz * dz > R2 || dx + dz < 1 || low(o.y1, dx * dx + dz * dz) || outsideFrustum(b, 0)) continue;
+      if (proj(o, 0, slot[0])) { draw(slot[0], null); stats.walls++; }
     }
 
     // pyramid: each cell keeps the smallest 1/depth (the farthest bound) of its four
@@ -454,6 +487,7 @@ export async function createOccluders(ctx) {
 
   return {
     enabled: wallCount > 0,
+    sheetCount: sheets.length,
     params: OCC,
     wallCount,
     solidCount: occ.length,

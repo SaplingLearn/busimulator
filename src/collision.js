@@ -470,6 +470,7 @@ export function decodeGlbSegments(data) {
   if (header.openings) segments.openings = header.openings; // travels with the segments, see buildCollision()
   if (header.treads) segments.treads = header.treads;
   if (header.flights) segments.flights = header.flights;
+  if (header.hiding) segments.hiding = header.hiding;
   return { header, segments };
 }
 
@@ -485,9 +486,10 @@ export function decodeGlbSegments(data) {
  *   openings: recesses and passages to cut out of the outlines (tools/collision_openings.mjs); the
  *   baked file brings its own.
  *   treads, flights: steps one can climb (tools/collision_steps.mjs); the baked file brings its own.
+ *   hiding: what src/occlusion.js may hide things behind (tools/collision_sheets.mjs); likewise.
  * @param {{ THREE?: object }} [opts]  three.js, only needed for debugGroup()
  */
-export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null }, opts = {}) {
+export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null, hiding = glbSegments?.hiding ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
 
@@ -996,6 +998,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     findFree,       // nearest free spot
     none: noneList, // the buildings counted in stats.none
     solids,
+    hiding,
   };
 }
 
