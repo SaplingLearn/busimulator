@@ -81,6 +81,8 @@ const KINDS = {
   paving: kind({ tile: 0.9, grain: [0.07, 0.07, 0, 0.08], dirt: 0, tint: 0 }),
   trim_brick: kind({ tile: BRICK.tile, grain: BRICK.grain }), // bricks modelled one by one
   mirror: kind({ dirt: 0, tint: 0 }),           // polished metal panels: drawn as glass that hardly lets anything through
+  // light through and in things (src/building-glass.js): awnings, sign boards, coloured tubes, lamp glass
+  cloth: kind({ dirt: 0.3, tint: 0 }), sign: kind({ dirt: 0.2, tint: 0 }), neon: kind({ dirt: 0, tint: 0 }), lampglass: kind({ dirt: 0, tint: 0 }),
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -111,6 +113,10 @@ const BY_NAME = {
   bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
+  [/awning|canvas|noren/, 'cloth'],
+  [/neon/, 'neon'],
+  [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
+  [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
   [/glass_(rail|sheet|canopy|under)|canopy_glass/, 'glass_sheet'],
   [/mirror/, 'mirror'],
