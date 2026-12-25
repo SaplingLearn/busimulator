@@ -1,7 +1,8 @@
 // Cherries, crabapples, serviceberry, dogwood: small ornamental trees, low forked, wide for their height.
 export default {
   tiles: [2], card: [0.8, 0.82],
-  leaf: { summer: 0x5a7a40, spring: 0xf0c4cc, autumn: [0xb5582e, 0xa8432f, 0xc08a3a] }, winter: 0, blossom: true,
+  leaf: { summer: 0x5a7a40, spring: 0xa8b062, autumn: [0xb5582e, 0xa8432f, 0xc08a3a] }, winter: 0, blossom: true,
+  flower: { season: 'spring', tile: 12, hex: 0xf0c4cc, second: 0x7a5a48, leaf: 0.45, scale: 1.15 },
   bark: { hex: 0x5a4640, style: 'banded', step: 0.05 },
   form: {
     env: [[0, 0.42], [0.2, 0.8], [0.45, 1], [0.7, 0.9], [0.9, 0.56], [1, 0.15]],

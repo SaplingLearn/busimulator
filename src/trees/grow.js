@@ -255,7 +255,10 @@ export function growTree(kind, size, seed, opt = {}) {
       const tip = i < ends.length, s = tip ? ends[i] : rest[(i - ends.length) % rest.length], rad = norm(sub(s[0], mid)), T = s[1], turn = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1));
       let D = tip ? norm(add(add(T, turn, 0.25), rad, 0.25)) : norm(add(add(add(V(0, 0, 0), T, 0.55), norm(add(turn, T, -dot(turn, T))), 0.75), rad, 0.45));
       if (layers) D = norm([D[0], D[1] * 0.4, D[2]]);
-      const s_ = rnd(0.78, 1.2) * (tip ? 1 : 0.88), H = ch * s_, W = cw * s_, p = add(s[0], D, H * 0.47), face = norm(add(add(turn, rad, 0.5), V(0, 1, 0), layers ? 1.4 : 0.3)), X = norm(cross(D, face));
+      let s_ = rnd(0.78, 1.2) * (tip ? 1 : 0.88);
+      const e = add(s[0], D, ch * s_), t = clamp((e[1] - y0) / crownH, 0, 1), c = axisAt(e[1]), over = Math.max(Math.hypot(e[0] - c[0], e[2] - c[2]) / (envAt(t, Math.atan2(e[0] - c[0], e[2] - c[2])) * 1.08 + 0.1), e[1] / h);
+      if (over > 1) s_ *= Math.max(0.55, 1 - (over - 1) * 4);        // shorter where it would stand out of the outline
+      const H = ch * s_, W = cw * s_, p = add(s[0], D, H * 0.47), face = norm(add(add(turn, rad, 0.5), V(0, 1, 0), layers ? 1.4 : 0.3)), X = norm(cross(D, face));
       cards.push({ p, D, X, N: cross(X, D), W, H, rad, s, base: s[0], bd: 0 });
     }
   } else for (let i = 0, tries = 0; i < nCards && tries < nCards * 8; tries++) {
