@@ -29,7 +29,7 @@ export const KIND = {
   white: K.paint, yellow: K.paint, green: K.paint, seaGreen: K.paint, blue: K.paint, ghost: K.paint, blackout: K.paint, kenmoreAsphalt: K.road,
   granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.plain, brickBand: K.brick,
   treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
-  unionBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
+  unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
 };
 const KINDS = Object.keys(K).length;

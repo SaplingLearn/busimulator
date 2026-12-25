@@ -23,7 +23,7 @@ Checked against the open-licence photos and Street View on 2026-12-05. Where thi
 
 ## The arcades
 - Separate one-storey structures, already their own OSM polygons: `way/1007090938` (east, rows 161)
-  and `way/1007090934` (west, row 164), 4.1 m to the parapet.
+  and `way/1007090934` (west, row 164), 4.1 m to the parapet (**wrong: 6.7 m**, `realism/chapel-law-as-built.md`).
 - East arcade: 3 large pointed arches. West arcade: 4, plus a partial one where it meets the chapel.
 - Both can be walked through to BU Beach.
 - Square piers with simple imposts, flat parapet with a stepped coping. The parapet is about level
@@ -41,6 +41,8 @@ Checked against the open-licence photos and Street View on 2026-12-05. Where thi
 - Bay counts for both blocks are still not taken.
 
 ## CDS (row 138)
+**Superseded, 25 December 2026: `refs/survey/cds-as-built.md` (from the finished building) wins over this entry.**
+
 - Generate the stack from the engineer's rule: 23 ft (7.01 m) structural bay, typical plate 5 x 5
   bays, overall footprint about 6 bays, plates shift one bay counterclockwise around the core every
   two or three storeys, cantilevers project one bay. 19 storeys, 93 m. Podium 5 storeys, about
@@ -70,6 +72,8 @@ Confidence words are the researcher's: READ = seen, ESTIMATE = partly obscured c
   arcade arches west (CAS), at the 685/705 break near lng -71.1050.
 
 ### The two plaza towers are NOT a matched pair
+**Theology, corrected:** its tower stands about 4 m behind the plaza face (tip about 40.5 m), and the plaza side is plain
+stone with its own doorway under a tall window: `realism/chapel-law-as-built.md`.
 - East tower (CAS west end): SQUARE shaft, 2 stages above the roofline plus spire. Belfry: one
   tall two-light pointed opening per face with green louvres behind tracery. Corner buttresses
   with set-offs, capped by small gablets at the belfry stage. Corbels at the stage change.
@@ -81,6 +85,8 @@ Confidence words are the researcher's: READ = seen, ESTIMATE = partly obscured c
 - Theology body height without tower: not published. OSM says 7 levels, flat roof.
 
 ### CDS
+**Superseded, 25 December 2026: `refs/survey/cds-as-built.md` (from the finished building) wins over this entry.**
+
 - Plan north is up. L12 terrace is on the EAST, L17 terrace is on the WEST.
 - Main entrance on the SOUTH (Comm Ave) wall near the tower/podium junction, multi-leaf or
   revolving doors. A second door group further east along the podium's south wall.

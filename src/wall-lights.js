@@ -1,15 +1,15 @@
 // Light that lamps outside throw on the buildings' walls at night: the uplights of Marsh Chapel's
 // front, what of them reaches the walls round the plaza, and the cool bounce of the street lamps on
-// the limestone of CAS and Theology. It is worked out in the buildings' own shader
+// the limestone of CAS and Theology, and the lamps under the overhang of CDS. It is worked out in the buildings' own shader
 // (src/building-surface.js), so buttresses, sills and reveals catch it each in its own way, and the
 // glass does not: there is no sheet of light in front of the wall. No draw call, nothing by day.
 //
 // src/citylights.js describes the lights (CHAPEL, WINDOWS.washes) and sets wallLightUniforms.wallLightOn.
 import * as THREE from 'three';
 
-const MOST = 4;
-const FRONT = 0, STREET = 1, POINT = 2;
-/** Per light three vec4: where [x, z, normal x, normal z] (POINT: [x, z, reach, nearest]);
+const MOST = 6;
+const FRONT = 0, STREET = 1, POINT = 2, UNDER = 3, AROUND = 4;
+/** Per light three vec4: where [x, z, normal x, normal z] (POINT: [x, z, reach, nearest]; AROUND: [x, z, reach, foot]);
  *  shape [half width, top, how far behind the plane it reaches, in front of it]; [colour, kind]. */
 export const wallLightUniforms = {
   wallLightOn: { value: 0 },                                    // 0 by day .. 1
@@ -34,6 +34,16 @@ vec3 wallLights(vec3 p, vec3 n) {
     if (kind == ${POINT}) {
       float far = length(d), k = max(1.0 - far / at.z, 0.0);
       sum += col.rgb * k * k * smoothstep(at.w, at.w + 5.0, far) * max(-dot(n.xz, d) / max(far, 0.1), 0.0) * (h < 0.45 ? 0.75 + 0.55 * h : (1.0 - h) * 1.82);
+      continue;
+    }
+    if (kind == ${UNDER}) { // an underside, lit from below
+      float in_ = -dot(d, at.zw), u = abs(dot(d, vec2(-at.w, at.z)));
+      if (u < shape.x && in_ > -0.5 && in_ < shape.z) sum += col.rgb * smoothstep(0.5, 0.9, -n.y);
+      continue;
+    }
+    if (kind == ${AROUND}) { // a tower's own lamps, lit from its foot all round and up to its top
+      float far = length(d), v = (p.y - at.w) / (shape.y - at.w);
+      if (far < at.z && v > 0.0 && v < 1.0) sum += col.rgb * (1.0 - 0.75 * v) * (0.3 + 0.7 * max(dot(n.xz, d) / max(far, 0.1), 0.0));
       continue;
     }
     float out_ = dot(d, at.zw), u = abs(dot(d, vec2(-at.w, at.z))) / shape.x, facing = dot(n.xz, at.zw);
@@ -91,7 +101,15 @@ export function addFrontLight({ x, z, nx, nz }, { half, top, colour, gain }) {
 export function addStreetLight(front, { top, colour, gain }) {
   put([front.x, front.z, front.nx, front.nz], [front.half + 0.5, top, front.back + 1.5, 2.5], colour, gain, STREET);
 }
+/** Light on every underside below `top` metres, from a front (frontOf()) to `deep` metres behind it. */
+export function addUnderLight(front, { top, deep, colour, gain }) {
+  put([front.x, front.z, front.nx, front.nz], [front.half + 0.5, top, deep, 0], colour, gain, UNDER);
+}
 /** Light from one spot on every wall that faces it, beyond `nearest` metres and up to `reach`. */
 export function addPointLight(x, z, { nearest, reach, top, colour, gain }) {
   put([x, z, reach, nearest], [1, top, 0, 0], colour, gain, POINT);
+}
+/** Light all round a tower at (x, z), on what of it stands within `reach` metres between `foot` and `top`. */
+export function addTowerLight({ x, z, reach, foot, top, colour, gain }) {
+  put([x, z, reach, foot], [1, top, 0, 0], colour, gain, AROUND);
 }

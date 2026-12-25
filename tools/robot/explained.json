@@ -3,5 +3,9 @@
   {"kind": "edge", "near": "platform", "why": "the edge of a 0.44 m platform: one can hop down to the track but not climb up; the way up is the ramp, which the robot walks (platform:<n>)"},
   {"kind": "invisible wall", "touch": "top of the tunnel ramp", "why": "the tracks go down 6 m into the tunnel here and the player's ground does not follow them; stopped at the top of the ramp instead of walking on air (src/street-solids.js)"},
   {"kind": "stuck", "near": "platform", "why": "a mapped path that runs along or across a platform and its fence; the platform itself is reached by its ramp"},
-  {"kind": "walk-through", "touch": "station", "near": "platform", "why": "a name board at head height, a hand's breadth in front of the fence that stops the player"}
+  {"kind": "walk-through", "touch": "station", "near": "platform", "why": "a name board at head height, a hand's breadth in front of the fence that stops the player"},
+  {"kind": "invisible wall", "touch": "scooter", "most": 0.6, "why": "a parked scooter stops the player as one box as long as the scooter, over its low deck: at most half a metre of air between post and tail, and one walks round it (src/street-solids.js)"},
+  {"kind": "closed recess", "touch": "scooter", "most": 0.85, "why": "a parked scooter stops the player as one box as long as the scooter, over its low deck: at most half a metre of air between post and tail, and one walks round it (src/street-solids.js)"},
+  {"kind": "walk-through", "touch": "building", "most": 0.5, "x": 832, "z": 385, "r": 80, "why": "the painted foul lines of the ballpark: flat chalk 0.2 m wide, which tools/make_building_models.py lays over the turf at 0.48 m (Y_LINE); paint is walked over, there is no wall"},
+  {"kind": "door out of reach", "x": 128.8, "z": 36.3, "r": 2, "why": "the basement pub at 722: closed since January 2026, a chain hangs across its steps (tools/closeup/comm_shops.py)"}
 ]

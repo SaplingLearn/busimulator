@@ -155,7 +155,7 @@ Detail total afterwards about 13,400 (now 24,598). Mesh: about 7,540 - 3,100 + 4
 
 ## 5. Unresolved, and what to use instead
 
-- Finished Comm Ave ground floor: only BU's rendering exists. Number and division of shops, door places, wall treatment between shops: NOT RESOLVED. Keep the 12 doors and even bays.
+- Finished Comm Ave ground floor: only BU's rendering exists. Door places, shop widths and the wall treatment between shops: NOT RESOLVED. Keep the 12 doors and even bays. Which shops, and their order: section 6.
 - CPO notes say "Curtainwall window replacement on level 4" on Commonwealth Ave (READ), the rendering shows punched windows with orange surrounds. Keep the rendering (applied).
 - Tower end walls: the survey says two columns of paired windows; the deck's street photo p. 5 suggests a central strip with single small windows either side on the south ends, and the south stairs are being infilled (READ). NOT RESOLVED: keep what is built. One phone photo from Cummington Mall settles it.
 - Pier material (precast or brick) on the long faces: survey says pale precast or concrete. Keep, joints one a storey.
@@ -164,3 +164,95 @@ Detail total afterwards about 13,400 (now 24,598). Mesh: about 7,540 - 3,100 + 4
 - Size and places of the 12 digital screens: NOT RESOLVED (item 11 is generic).
 - Do not model: shop names, university plates (they are on the real garage wall), the scaffold, the covered walkway, the escalators (the glass is opaque).
 - OPEN-ITEMS (g) 2 is stale: podium B+3, the 7.6 m penthouse and the two-storey screen are already built.
+
+## 6. The shops on the Commonwealth Avenue front (25 December 2026)
+
+Built in `tools/closeup/warren.py` (`SHOPS`), the rooms behind the glass in `glassUnit()` of `src/building-glass.js`. Real names stand
+here only so that the sources can be found again; nothing in the game carries a name, a logo, lettering or a chain's own colours.
+u as in section 1, metres from the west corner. MAP: the point an OpenStreetMap contributor set for the shop, mostly inside the building,
+so its u is good to several metres at best.
+
+| East to west | What it is | Place | Confidence | Built at |
+|---|---|---|---|---|
+| 1 | Coffee shop (Starbucks) | MAP u 153.5; "right next door" to the lawn at 640 (READ [1]); its signs on the windows nearest Hinsdale Mall (LOOK [2] p. 2). Open 2026 (READ [3]) | order high, width ESTIMATE | u 145.0 to 166.3, 7 bays |
+| 2 | Sushi and rice-bowl counter (Basho Express) | "between Starbucks Coffee and the entrance to Warren Towers", "next to Starbucks" (READ [4], 2015); MAP u 138.2, checked 2025. Listed by BU Dining, shut for the winter break (READ [5]) | order high, width ESTIMATE | u 129.8 to 145.0, 5 bays |
+| 3 | Cash machines | A bank's hanging sign a few metres east of the entrance, a doorway and poster cases beside it (LOOK [6]); "Bank of America and Citizens Bank ATMs" (READ [7]) | place of the one sign high, the rest ESTIMATE | u 102.5 to 111.6, 3 bays |
+| - | Main entrance | | | u 88.5 to 99.5, as before |
+| 4 | Convenience store (City Convenience, 702) | MAP u 34.5; "street level of Warren Towers"; late hours 7 am to 1 or 2 am (READ [8]) | side of the entrance high, exact place ESTIMATE | u 20.7 to 41.3, 7 bays |
+| 5 | Sandwich shop (Subway) | "will be located within City Convenience, which will also contain a Dunkin' Donuts counter" (READ [9], 2014); the store "features both" (READ [8]); own hours, to midnight; MAP u 14.5, west of the store's point, checked 2025; named as an open ground-floor store in [10] | inside or beside the store high; that it is the WEST end rests on the map alone | u 5.9 to 20.7, 5 bays |
+
+- The sandwich shop is a counter INSIDE the convenience store. It is drawn as a front of its own beside it, with its own board and the
+  door that was there, because the map gives it a point of its own: ESTIMATE. The 2016 article that has the sushi counter replace "the
+  Subway" (READ [11]) means its old unit; it had moved into the store in 2014.
+- Look. LOOK, sushi counter [11] and [5]: a long steel and glass chilled case with rows of small trays, pale level timber boards, a dark
+  wall, lamps with flat dark shades, few tables. Built so. The other rooms (store: shelves, coolers along the back, a till; sandwich
+  shop: a counter with tubs behind a guard, picture boards over it; coffee: a timber bar, machine, cake case, slates, globe lamps; cash
+  machines in a panelled wall) are ordinary fittings: ESTIMATE, as are all colours. The sandwich shop is red and cream and the coffee
+  shop brown on purpose, not the chains' colours; the split cloth over the sushi door is generic.
+- The renovation promises "new storefronts ... for the ground floor retail stores" and that the stores stay open, with the street-level
+  work late in the project, perhaps into summer 2029 (READ [10], [12]). So the finished fronts exist nowhere yet; until 2024 the front was
+  brick with openings under curved metal awnings (LOOK [2], [6]). The continuous glass follows the rendering (READ, section 2 item 2).
+
+NOT RESOLVED:
+- Widths, dividing piers, fascias, colours and door places of every finished shop; whether each keeps its place after the renovation.
+- What stands at u 41 to 88 (between the store and the entrance), u 112 to 130 (between the cash machines and the sushi counter) and
+  u 0 to 6: left as the plain glazed lobby. Where the second bank's machine is. Whether the sandwich shop has a street door of its own.
+- The copy shop at 115 Cummington Mall: the map puts it in the west corner of Warren (u 5, 12 m back). Its address is on the side street; not built.
+
+Sources: [1] bu.edu/articles/2024/guide-to-commonwealth-ave-shops-dining. [2] BU town-hall deck, 7 Nov 2024 (bu.edu/cpo/files/2024/11/).
+[3] bu.edu/articles/2026/where-to-eat-when-youre-hungry-at-bu. [4] Daily Free Press, 16 Sep 2015 (dailyfreepress.com/?p=99941).
+[5] bu.edu/dining/location/basho-express. [6] Wikimedia Commons, "BUGWU and Res Life Strike.jpg". [7] Wikipedia, Warren Towers (undated).
+[8] citycoboston.com/locations. [9] bu.edu/bostonia/2014/summertime-is-construction-time. [10] bu.edu/cpo/warren-faq.
+[11] bu.edu/articles/2016/lunch-anyone-basho-express. [12] bu.edu/articles/2025/what-to-know-about-warren-towers-renovation.
+MAP: OpenStreetMap nodes 1977409949, 4738734574, 1455616907, 4630612325, 4738716732, read on 25 December 2026.
+
+### The next buildings west, 704 to 744 (25 December 2026)
+Built in `tools/closeup/comm_shops.py`; rooms in `glassTrade()` (`src/building-glass.js`). How a fact is known: *stated* (written in a source), *seen* (in a
+photo, date given), *inferred*. Sizes, fittings and all colours are ESTIMATES; boards are blank.
+
+| Number | What is there | How known | Confidence |
+|---|---|---|---|
+| 704 `way/1189253166` | **no shops**: university offices, tan brick, raised ground floor over a stone half-basement, a large round-arched stone doorway | seen 2024-03, 2025-09 [14] | high |
+| 708 up `..165` | cookie shop in the bay, up about eight steps; brown steel stairs with black rails | stated MAP; seen 2020, 2025-10 [14] [15] | high |
+| 708 low | the independent student newspaper's office: glazed door, dark grey board, behind a brick area wall | seen 2020 [15]; today inferred | middling |
+| 710 up `..164` | a brow salon with an awning | seen 2025-10 [14] | high |
+| 710 low | a small convenience store with an orange board (another tenant with a long white board in 2020) | seen 2025-10, 2020 | high |
+| 712 up `..163` | grill and pizza: grey upright boards round the bay, red and green lights in the windows, white light box on an arm, door at the west side, steep concrete steps | stated [1] MAP; seen 2023, 2025-10 [14] | high |
+| 712 low | barber, black board with a white strip | stated MAP; seen 2025-10 [14] | high |
+| 714 up `..162` | crepe cafe: dark green-grey glazed front, long white board, deep flat canopy over the door at the west end, black open steel stairs; red walls, white tiles, long dark tables | stated [1] MAP; seen 2016, 2023, 2025-10 | high |
+| 714 low | florist: dark board, pots and crates on the pavement | stated MAP; seen 2023, 2025-10 | high |
+| 718 `..161` | **no shops**: a university department, cream brick, stone half-basement, garden | seen 2023 [14] | high |
+| 722 `..160` | the basement pub, "just three steps below street level" [13]; plum door with two small lites, pipe rails, dark board; just west of the canted bay. **Closed January 2026** [13]; its garden board is blank black in 2026-11 | stated, seen | high |
+| 726 | dormitory only | seen | high |
+| 728 `..159` | **no shop windows**: brown brick, sash, stone half-basement with sash windows | seen 2023 [14] | high |
+| 728A | barber "in the basement level", known only by a modest red sign over the door, and a barber's pole [16]; the west part of the front | stated; place from MAP | high; place middling |
+| 728 | Chinese restaurant; the east end | stated [1] MAP | that it is there high; door and level LOW |
+| 730 `way/1235201680` | a university building since 2020 or later (the pharmacy closed in December 2020) | stated, seen | high |
+| 736 `way/468538536` | coffee house at the east end of the car park, under its deck | stated [1] MAP; seen 2012, 2026-11 | high |
+| 738 | Thai restaurant, next to it to the west, with an awning | stated [1] MAP; seen 2012, 2026-11 | high |
+| 744 | the rest is an open car park with a concrete deck, no shops | seen | high |
+
+So the generic shop windows that 704, 718 and 728 had were wrong, and they went (`ORD_TERRACE` in `tools/make_building_models.py`). 736 to 744 had one shop
+window in the wrong place.
+
+What the game does differently on purpose:
+- **Nothing is really sunk.** The ground is one flat plane (`src/surface.js`, `src/ground.js`), so the lower shops cannot be walked down to. Doors and panes
+  have their true depth and the pavement hides their feet; the area before them is walled and gated (chained at 722), with a dark floor. Real pits need the
+  ground, the surface heights and the player to know them.
+- Upper shops stand 1.44 m up, eight risers: 1.5 m is the most `tools/collision_steps.mjs` lets the player climb. The houses grew 0.95 m for it.
+- 704 and 718 have the row houses' stone front and plain doorway, not their arched portals; 722 and 726 are still red (really cream).
+
+- At night every pane of a shop told apart by `glassUnit()` or `glassTrade()` is lit together, with that shop's own (estimated) hours:
+  `isGlassUnit()` in `src/citylights-windows.js`.
+- Flower crates stand clear of the wall and the steps, or the bake takes them for part of the flight (`flowers()`).
+
+NOT RESOLVED:
+- 728's restaurant: which door, whether its floor is below the pavement, its board. Built as a half-basement door at the east end.
+- The exact door of 728A along the front; whether steps lead down to it.
+- Who has 722's basement since January 2026. 708's half-basement today.
+- The exact bays of 736 and 738 (the map's points fit two bays and one), their boards, awning colours and rooms today.
+- Order of door and window in every half-basement; all the dimensions; the fire balconies on the upper floors of 712 and 714 (seen, not built).
+
+Further sources: [13] bu.edu/articles/2026/the-dugout-closes. [14] City of Boston, street sign inventory, field photos 2014 to 2026 (looked at only). [15] Wikimedia
+Commons, "I NEED SPACE! (50800567928).jpg" (December 2020); "Dugout Cafe - panoramio.jpg", "BU Central station.JPG" (about 2012).
+[16] bu.edu/articles/2019/university-barber-shop. MAP: OpenStreetMap, read through api.openstreetmap.org on 25 December 2026.

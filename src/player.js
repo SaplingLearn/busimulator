@@ -43,6 +43,9 @@ import { GLB_STEP_RISE } from './collision.js';
 // expects W to reach the chapel within 8 s, which 2 m/s does not).
 export const WALK_SPEED = 3;       // m/s
 export const RUN_SPEED = 6;        // m/s, with Shift
+// At its natural step rate the jog of W is a long float that looks like slow motion from behind:
+// the player takes quicker, shorter steps than the crowd does at the same speed.
+const WALK_QUICK = 1.25, RUN_QUICK = 1.1; // times the natural step rate, at WALK_SPEED and RUN_SPEED
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
 export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
@@ -171,7 +174,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let dragging = false;
   const held = (codes) => codes.some((c) => keys.has(c));
   const isLocked = () => doc.pointerLockElement === domElement;
-  const typingIn = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''));
+  const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
   function onKeyDown(e) {
     if (!GAME_KEYS.has(e.code) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
@@ -342,9 +345,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const i = CHARACTER_NAMES.indexOf(wantedName ?? characterName ?? DEFAULT_CHARACTER);
     return setCharacter(CHARACTER_NAMES[(i + 1) % CHARACTER_NAMES.length]);
   }
-  const motion = { speed: 0, turnRate: 0, mount: 1, pedal: 1, crank: null, lean: null };
+  const motion = { speed: 0, turnRate: 0, quick: 1, mount: 1, pedal: 1, crank: null, lean: null };
   function updateCharacter(dt) {
     motion.speed = vel.length(); motion.turnRate = turnRate;
+    motion.quick = WALK_QUICK + (RUN_QUICK - WALK_QUICK) * clamp((motion.speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
     const on = ride >= RIDE_MOUNT;
     motion.mount = on ? mountU : 1; motion.pedal = on ? pedalW : 1;
     motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null;

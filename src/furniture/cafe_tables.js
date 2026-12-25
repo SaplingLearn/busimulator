@@ -31,7 +31,7 @@ function picnicMid(o) {
   for (const s of [-1, 1]) { K.box(o, m, P.l, 0.04, 0.26, { bevel: 0, open: '', at: [0, P.seat - 0.04, s * (P.reach - 0.11)] });
     const x = s * 0.62; for (const z of [-1, 1]) K.bar(o, 'cafe_tables_wood_frame', [x, 0, z * 0.6], [x, P.h - 0.04, z * 0.2], 0.09, 0.04, { up: [1, 0, 0] }); K.bar(o, 'cafe_tables_wood_frame', [x, P.seat - 0.08, -P.reach], [x, P.seat - 0.08, P.reach], 0.04, 0.09); }
 }
-export const types = { cafe: { size: 0.4, solid: (it) => (it.v === 3 ? [0.92, 0.78, SIZE.h] : [SIZE.top / 2, SIZE.top / 2, SIZE.h]),
+export const types = { cafe: { size: 0.4, solid: (it) => (it.v === 3 ? [0.92, 0.78, SIZE.h] : it.v === 2 ? [0.86, 0.6, SIZE.back, -0.26] : [0.86, SIZE.top / 2, SIZE.back]),
   mid(o, v) { if (v === 3) picnicMid(o); else setMid(o, v); },
   far(o, v) {
     const P = SIZE.picnic;

@@ -104,7 +104,7 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
-  let total = 0, band, hiddenRun, occludedNow, kindOf, isLod, kNear, kFar, kPad;
+  let total = 0, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0;
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
     total = 0;
@@ -113,15 +113,19 @@ export async function createCulling(ctx) {
     hiddenRun = new Uint8Array(total);   // frames in a row the occlusion test said hidden
     occludedNow = new Uint8Array(total);
     // kinds, resolved to numbers so the per-frame loop reads typed arrays only
-    kindOf = new Uint8Array(total); isLod = new Uint8Array(total);
+    kindOf = new Uint8Array(total);
+    // Most of the 15,000 instances are far outside their band, and the camera has to travel a while before that
+    // changes: `wake` says how far (on the scale of path[0]). Until then nothing about their distance is worked out
+    wake = new Float64Array(total);
     let s = 0;
+    trisAll = 0;
     for (const b of batches) {
       const ch = b.chunks;
       for (let i = 0; i < ch.count; i++, s++) {
         let k = kinds.indexOf(ch.kind[i]);
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
         kindOf[s] = k;
-        isLod[s] = ch.near[i] > 0 ? 1 : 0;
+        if (!(ch.near[i] > 0)) trisAll += ch.tris[i];
       }
     }
     kNear = new Float64Array(kinds.length); kFar = new Float64Array(kinds.length);
@@ -137,6 +141,10 @@ export async function createCulling(ctx) {
   const cam = new THREE.Vector3();
   const C = new Float64Array(3);   // camera position, unboxed
   const FP = new Float64Array(24); // frustum planes: nx ny nz d
+  const path = new Float64Array(1); // metres the camera has travelled
+  const seen = new Float64Array(33); // the last frame's view, projection and whether occlusion was on
+  let same = 0;                     // frames in a row that everything has been as it was
+  const SAFE = 0.001;               // m: rounding of `wake`
   const N = new Int32Array(8);     // counters: drawn, trisDrawn, trisAll, occluded, trisOccluded, trisFrustum
   const times = new Float32Array(600); // last update() durations, ms
   let tn = 0;
@@ -162,12 +170,26 @@ export async function createCulling(ctx) {
     return true;
   }
 
+  /** Is it the view of the last call? Exact: a camera that is still easing into place is a new view. */
+  function sameView(doOcc) {
+    const V = camera.matrixWorldInverse.elements, P = camera.projectionMatrix.elements, on = doOcc ? 1 : 2;
+    let eq = seen[32] === on;
+    seen[32] = on;
+    for (let i = 0; i < 16; i++) {
+      if (seen[i] !== V[i]) { seen[i] = V[i]; eq = false; }
+      if (seen[16 + i] !== P[i]) { seen[16 + i] = P[i]; eq = false; }
+    }
+    return eq;
+  }
+
   function update(dt, c = ctx) {
     if (frozen) return;
     const t0 = performance.now();
     cam.setFromMatrixPosition(camera.matrixWorld);
     // after a jump (a query view, getting off a train) the hysteresis would leave both shapes of a pair undrawn
-    const fresh = !inited || Math.abs(cam.x - C[0]) + Math.abs(cam.z - C[2]) > 6;
+    const dx = cam.x - C[0], dy = cam.y - C[1], dz = cam.z - C[2];
+    const fresh = !inited || Math.abs(dx) + Math.abs(dz) > 6;
+    path[0] += Math.sqrt(dx * dx + dy * dy + dz * dz);
     C[0] = cam.x; C[1] = cam.y; C[2] = cam.z;
     const frustum = c.frustum;
     for (let p = 0; p < 6; p++) {
@@ -178,18 +200,25 @@ export async function createCulling(ctx) {
     const fog = c.scene?.fog;
     const fogFar = T.fogCull && fog && fog.isFog ? fog.far : Infinity;
     const noBands = T.bandsNeedFog && !fog;
+    let changed = fresh; // look at every instance anew
     for (let k = 0; k < kinds.length; k++) {
+      const wasNear = kNear[k], wasFar = kFar[k];
       const o = T.bands[kinds[k]];
       const off = noBands && !(o && o.always);
       kNear[k] = off ? (defNear[k] > 0 ? Infinity : 0) : (o && o.near !== undefined ? o.near : defNear[k]);
       kPad[k] = o && o.pad !== undefined ? o.pad : 0;
       kFar[k] = off ? Infinity : Math.min(o && o.far !== undefined ? o.far + kPad[k] : defFar[k], fogFar);
+      if (kNear[k] !== wasNear || kFar[k] !== wasFar) changed = true;
     }
     const doOcc = T.occlusion && occ.enabled;
+    // the same view as the last frames, and everything that was to be hidden after a few of them is: nothing to do
+    if (sameView(doOcc) && !changed && !debugTint && !tinted) same++; else same = 0;
+    if (same > OCC.hideAfter + 1) { times[tn++ % times.length] = performance.now() - t0; return; }
     if (doOcc) occ.update(camera, frustum);
     const hideAfter = OCC.hideAfter;
 
     N.fill(0);
+    N[2] = trisAll;
     let s = 0;
     for (let bi = 0; bi < batches.length; bi++) {
       const batch = batches[bi];
@@ -197,27 +226,28 @@ export async function createCulling(ctx) {
       const ch = batch.chunks;
       const bx = ch.box, tris = ch.tris, main = ch.main, shadow = ch.shadow, sub = ch.sub;
       for (let i = 0; i < ch.count; i++, s++) {
-        if (!isLod[s]) N[2] += tris[i];
-        const near = kNear[kindOf[s]], far = kFar[kindOf[s]];
-        // distance from the camera to the nearest point of the box (inlined: no boxed doubles)
-        const o6 = i * 6;
-        const ex = Math.max(bx[o6] - C[0], 0, C[0] - bx[o6 + 3]);
-        const ey = Math.max(bx[o6 + 1] - C[1], 0, C[1] - bx[o6 + 4]);
-        const ez = Math.max(bx[o6 + 2] - C[2], 0, C[2] - bx[o6 + 5]);
-        const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
-        let inBand;
-        if (fresh || near === Infinity || kPad[kindOf[s]] > 0) inBand = d >= near && d < far;
-        else if (band[s]) inBand = !(d >= far + h || d < near - h);
-        else inBand = d < far - h && (near <= 0 || d >= near + h); // no near edge: also when a jump of the camera lands in it
-        band[s] = inBand ? 1 : 0;
-        shadow[i] = band[s];
+        let inBand = band[s] === 1;
+        if (changed || !(path[0] < wake[s])) {
+          const near = kNear[kindOf[s]], far = kFar[kindOf[s]], slack = kPad[kindOf[s]] > 0 ? 0 : h;
+          // distance from the camera to the nearest point of the box (inlined: no boxed doubles)
+          const o6 = i * 6;
+          const ex = Math.max(bx[o6] - C[0], 0, C[0] - bx[o6 + 3]);
+          const ey = Math.max(bx[o6 + 1] - C[1], 0, C[1] - bx[o6 + 4]);
+          const ez = Math.max(bx[o6 + 2] - C[2], 0, C[2] - bx[o6 + 5]);
+          const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          if (fresh || near === Infinity || slack === 0) inBand = d >= near && d < far;
+          else if (inBand) inBand = !(d >= far + slack || d < near - slack);
+          else inBand = d < far - slack && (near <= 0 || d >= near + slack); // no near edge: also when a jump of the camera lands in it
+          band[s] = shadow[i] = inBand ? 1 : 0;
+          // no box comes nearer, or gets farther away, by more than the camera travels
+          const room = inBand ? Math.min(far + slack - d, near > 0 ? d - near + slack : Infinity) : d >= far - slack ? d - far + slack : near + slack - d;
+          wake[s] = path[0] + room - SAFE;
+          if (!inBand) { main[i] = 0; occludedNow[s] = 0; hiddenRun[s] = 0; continue; }
+        } else if (!inBand) continue;
 
-        let vis = inBand;
         occludedNow[s] = 0;
-        if (vis) {
-          vis = inFrustum(bx, i * 6);
-          if (!vis) N[5] += tris[i];
-        }
+        let vis = inFrustum(bx, i * 6);
+        if (!vis) N[5] += tris[i];
         if (vis && doOcc) {
           // the whole box first (cheap, and settles far cells at once), then its tight sub-boxes
           if (occ.boxHidden(bx, i * 6) || (sub !== null && occ.boxesHidden(sub, i * SUB * SUB * 6, SUB * SUB))) {
@@ -302,7 +332,7 @@ export async function createCulling(ctx) {
   return {
     update,
     api,
-    setOcclusion(on) { T.occlusion = !!on; hiddenRun.fill(0); },
+    setOcclusion(on) { T.occlusion = !!on; hiddenRun.fill(0); same = 0; },
     freeze(on) { frozen = !!on; },
     hiddenCount: () => N[3],
     occluders: occ,

@@ -278,6 +278,7 @@ export function placeLamps(data, footprints, T, net = null) {
         const nx = q.dz * side, nz = -q.dx * side;
         const x = q.x + nx * off, z = q.z + nz * off;
         if (!ok(x, z, P.minGap, -1, onBridge)) continue;
+        if (onBridge && p.w < 4 && water.hit(x, z)) continue; // beside a footbridge's rail there is only the river
         if (thinned(x, z, pi * 31 + Math.round(s))) break;
         placed.add(x, z);
         lamps.push({ x, z, kind: 1, cls: 'path', dx: -nx, dz: -nz, ax: q.dx, az: q.dz, layer: 0 });

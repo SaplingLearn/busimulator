@@ -71,6 +71,10 @@ export const GLB_STEP_RISE = 0.28; // m: a higher riser is a wall; some old stoo
 const GLB_MIN_SLOPE = 0.97;  // |horizontal part of the unit normal|: within ~14 deg of vertical
 export const GLB_COVER = 0.15;
 const GLB_MIN_LENGTH = 0.08;
+// A slope too steep to be a ramp that climbs past the knee (the slanting doors of a cellar hatch) stops the
+// player where it comes to GLB_STEP_UP.
+const GLB_LEAST_SLOPE = 0.26; // |horizontal part of the unit normal|: 15 deg from level
+const GLB_SLOPE_TOP = 0.6;    // m
 
 // Spawn: Marsh Plaza, the open square between Marsh Chapel's south front and the Commonwealth
 // Avenue sidewalk. Picked by measuring: the chapel's volume ring (way/1007090937) has its south
@@ -126,13 +130,61 @@ function solidContains(s, x, z, rings = s.rings) {
   return inside;
 }
 
+function ringArea(r) { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return a / 2; }
+function turned(r) { const o = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); return Float64Array.from(o); }
+
+/** Take the splinters off a cut ring: corners from which the outline runs straight back, and pieces thinner than SPLINTER. */
+const SPLINTER = 0.03; // m
+function smooth(ring) {
+  for (let i = 0; i < ring.length && ring.length >= 6;) {
+    const n = ring.length, p = (i + n - 2) % n, q = (i + 2) % n, ax = ring[p] - ring[i], az = ring[p + 1] - ring[i + 1], bx = ring[q] - ring[i], bz = ring[q + 1] - ring[i + 1], a = Math.hypot(ax, az), b = Math.hypot(bx, bz);
+    if (Math.min(a, b) < 1e-3 || (ax * bx + az * bz > 0 && Math.abs(ax * bz - az * bx) / Math.max(a, b) < SPLINTER)) { ring.splice(i, 2); i = 0; } else i += 2;
+  }
+  if (ring.length < 6 || Math.abs(ringArea(ring)) < 0.05) ring.length = 0;
+}
+
+/** Take the convex quad [a, b, b2, a2] out of the solid with the directed edges E (area positive: see
+ *  ringArea). Its mouth, a passage's two mouths, reach a little out over the outline. */
+function subtract(E, [a, b, b2, a2], pass) {
+  const OUT = 0.05, L = Math.hypot(a2[0] - a[0], a2[1] - a[1]), ux = (a2[0] - a[0]) / L * OUT, uz = (a2[1] - a[1]) / L * OUT, f = pass ? 1 : 0;
+  let q = Float64Array.of(a[0] - ux, a[1] - uz, b[0] - ux, b[1] - uz, b2[0] + ux * f, b2[1] + uz * f, a2[0] + ux * f, a2[1] + uz * f);
+  if (ringArea(q) > 0) q = turned(q); // round a hole
+  const old = E.slice(), holds = (x, z) => { let c = false; for (const e of old) if ((e[1] > z) !== (e[3] > z) && x < ((e[0] - e[2]) * (z - e[3])) / (e[1] - e[3]) + e[2]) c = !c; return c; };
+  const at = (e, t) => [e[0] + (e[2] - e[0]) * t, e[1] + (e[3] - e[1]) * t];
+  E.length = 0;
+  for (const e of old) { // what of the outline lies outside the quad
+    let t0 = 0, t1 = 1;
+    for (let i = 0, j = 6; i < 8; j = i, i += 2) {
+      const nx = q[j + 1] - q[i + 1], nz = q[i] - q[j], d0 = (e[0] - q[j]) * nx + (e[1] - q[j + 1]) * nz, d1 = (e[2] - q[j]) * nx + (e[3] - q[j + 1]) * nz; // > 0: outside
+      if (d0 >= 0 && d1 >= 0) { t0 = 1; t1 = 0; break; }
+      if (d0 > 0) t0 = Math.max(t0, d0 / (d0 - d1)); else if (d1 > 0) t1 = Math.min(t1, d0 / (d0 - d1));
+    }
+    if (t0 >= t1) { E.push(e); continue; }
+    if (t0 > 0) E.push([e[0], e[1], ...at(e, t0)]);
+    if (t1 < 1) E.push([...at(e, t1), e[2], e[3]]);
+  }
+  for (let i = 0, j = 6; i < 8; j = i, i += 2) { // what of the quad's sides lies in the solid
+    const s = [q[j], q[j + 1], q[i], q[i + 1]], dx = s[2] - s[0], dz = s[3] - s[1], ts = [0, 1];
+    for (const e of old) {
+      const ex = e[2] - e[0], ez = e[3] - e[1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-12) continue;
+      const t = ((e[0] - s[0]) * ez - (e[1] - s[1]) * ex) / den, w = ((e[0] - s[0]) * dz - (e[1] - s[1]) * dx) / den;
+      if (t > 0 && t < 1 && w >= 0 && w <= 1) ts.push(t);
+    }
+    ts.sort((x, y) => x - y);
+    for (let k = 0; k + 1 < ts.length; k++) if (ts[k + 1] - ts[k] > 1e-7 && holds(...at(s, (ts[k] + ts[k + 1]) / 2))) E.push([...at(s, ts[k]), ...at(s, ts[k + 1])]);
+  }
+}
+
 /**
  * Cut openings (tools/collision_openings.mjs) out of a solid's rings. Each is [a, b, b2, a2]: the
  * outline is taken away between a and b, and leads in to a2, b2 and back; for a passage a2, b2 lie on
- * the outline too and it is taken away there as well (which can leave two rings where one was).
+ * the outline too and it is taken away there as well (which can leave two rings where one was). One
+ * marked `over` overlaps one before it: what is left of its area is taken away.
  */
 export function cutOpenings(rings, openings) {
   const E = []; // directed edges [ax, az, bx, bz]
+  if (openings.some((o) => o.all)) return []; // a roof on posts: the posts are walls of their own
+  if (openings.some((o) => o.over)) rings = rings.map((r, k) => ((ringArea(r) > 0) === (k === 0) ? r : turned(r))); // the solid on one side of every edge
   for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) E.push([r[j], r[j + 1], r[i], r[i + 1]]);
   const on = (e, p) => { const ex = e[2] - e[0], ez = e[3] - e[1], L2 = ex * ex + ez * ez, t = ((p[0] - e[0]) * ex + (p[1] - e[1]) * ez) / L2; return t > -1e-6 && t < 1 + 1e-6 && Math.hypot(e[0] + ex * t - p[0], e[1] + ez * t - p[1]) < 0.01 ? t : -1; };
   /** take the piece between p and q out of the edge that holds both; -> the ends in the edge's direction */
@@ -145,7 +197,8 @@ export function cutOpenings(rings, openings) {
     }
     return null;
   };
-  for (const { pts: [a, b, b2, a2], pass } of openings) {
+  for (const { pts: [a, b, b2, a2], pass, over } of openings) {
+    if (over) { subtract(E, [a, b, b2, a2], pass); continue; }
     const before = E.slice(), near = open(a, b); if (!near) continue;
     const inA = near[0] === a ? a2 : b2, inB = near[0] === a ? b2 : a2;
     if (!pass) { E.push([...near[0], ...inA], [...inA, ...inB], [...inB, ...near[1]]); continue; }
@@ -161,6 +214,7 @@ export function cutOpenings(rings, openings) {
       let next = null, bd = 1e-3; for (const q of left) { const d = Math.hypot(q[0] - e[2], q[1] - e[3]); if (d < bd) { bd = d; next = q; } }
       e = next;
     }
+    if (openings.some((o) => o.over)) smooth(ring);
     if (ring.length >= 6) out.push(Float64Array.from(ring));
   }
   return out;
@@ -250,7 +304,7 @@ export function readGlbTriangles(data, opts = {}) {
  * building outline; a segment is dropped when every sample along it is covered.
  * Returns [{ ax, az, bx, bz, base, top }].
  */
-function glbWallSegments(data, covered, minTop = GLB_STEP_UP) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
+function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
   const segs = new Map();
   const P = new Float64Array(9), poly = [], tmp = [];
   const clip = (src, dst, y, keepAbove) => {
@@ -275,9 +329,11 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP) { // data: a glb, 
       const vx = P[6] - P[0], vy = P[7] - P[1], vz = P[8] - P[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const nh = Math.hypot(nx, nz), nl = Math.hypot(nh, ny);
-      if (nl < 1e-9 || nh / nl < GLB_MIN_SLOPE) continue;
+      if (nl < 1e-9) continue;
+      const slant = nh / nl < GLB_MIN_SLOPE; // slopes: the line on which it comes to knee height stops the feet
+      if (slant && !(slopes && nh / nl > GLB_LEAST_SLOPE && yMin < GLB_STEP_UP && yMax >= GLB_SLOPE_TOP)) continue;
       clip(P, tmp, GLB_STEP_UP, true);
-      clip(tmp, poly, GLB_HEAD, false);
+      clip(tmp, poly, slant ? GLB_STEP_UP + 1e-6 : GLB_HEAD, false);
       if (poly.length < 6) continue;
       // extent of the cut face along the wall's horizontal direction
       const dx = -nz / nh, dz = nx / nh;
@@ -476,7 +532,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
       for (const v of b.volumes) if (addSolid(ringToWorld(v.ring), v.base, v.top, b.osm, b.name, 'volume', { pad: WALL_OUT })) made++;
       if (made) stats.volumes++;
     } else if (fpById.has(b.osm)) {
-      for (const ring of fpById.get(b.osm)) if (addSolid(ringToWorld(ring), 0, b.height, b.osm, b.name, 'footprint', { pad: WALL_OUT })) made++;
+      for (const ring of fpById.get(b.osm)) if (addSolid(ringToWorld(ring), 0, b.height, b.osm, b.name, 'footprint', { pad: WALL_OUT, plain: !!b.backdrop })) made++;
       if (made) stats.footprints++;
     }
     if (!made) {
@@ -491,6 +547,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     const by = new Map();
     for (const o of openings) if (solids[o.solid]?.osm === o.osm) { if (!by.has(o.solid)) by.set(o.solid, []); by.get(o.solid).push(o); }
     for (const [k, list] of by) { solids[k].whole = solids[k].rings; solids[k].rings = cutOpenings(solids[k].rings, list); }
+    for (let k = solids.length - 1; k >= 0; k--) if (!solids[k].open && !solids[k].rings.length) solids.splice(k, 1); // (a roof on posts has no outline)
     stats.openings = openings.length;
   }
   stats.raised = solids.filter((s) => s.base >= DEFAULT_HEAD).length;
@@ -619,7 +676,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   // are added as they are.)
   if (USE_GLB_DETAIL && (glb || glbSegments)) {
     const covered = coveredBy();
-    const drawn = glb ? glbWallSegments(glb, covered) : glbSegments;
+    const drawn = glb ? glbWallSegments(glb, covered, GLB_STEP_UP, true) : glbSegments;
     for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;

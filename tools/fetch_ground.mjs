@@ -98,6 +98,7 @@ async function buildingBBox() {
   const campus = data.campuses[0];
   let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
   for (const b of campus.buildings) {
+    if (b.backdrop) continue; // scenery picked by the map's own edge (tools/closeup/backdrop.py)
     const [lng, lat] = b.center;
     if (lng < w) w = lng;
     if (lng > e) e = lng;

@@ -1,6 +1,7 @@
 > Survey notes for the building detail pass, area `arena_fitrec`, written 22 December 2026 from public sources, the map and the
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.
+> **The arena and FitRec parts are out of date** (December 25): see `arena_fitrec_as_built.md`, which lists what here is wrong.
 
 # Dossier: arena_fitrec (Agganis Arena 925, FitRec 915, Langsam Garage, 25 Buick St, one canopy)
 

@@ -80,6 +80,7 @@ const KINDS = {
   wood: kind({ l: 0.14, jl: 0.005, relief: 0.003, joint: 0.55, tone: 0.06, tile: 1.3, grain: [0.03, 0.05, 0.05, 0], dirt: 0.4, tint: 0 }),
   paving: kind({ tile: 0.9, grain: [0.07, 0.07, 0, 0.08], dirt: 0, tint: 0 }),
   trim_brick: kind({ tile: BRICK.tile, grain: BRICK.grain }), // bricks modelled one by one
+  mirror: kind({ dirt: 0, tint: 0 }),           // polished metal panels: drawn as glass that hardly lets anything through
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -101,16 +102,18 @@ const BY_NAME = {
   ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'none', morse_vine_dk: 'none',
   roof_gravel: 'gravel', roof_dark: 'membrane', roof_light: 'membrane', roof_green: 'none', roof_metal: 'seam', roof_copper: 'copper',
   slate: 'slate', slate_grey: 'slate', chapel_slate: 'slate', copper: 'copper', copper_green: 'copper', morse_copper: 'copper',
-  row_copper: 'copper', myles_copper: 'panel', fin_sand: 'panel', fin_rust: 'panel', cds_russet: 'panel', cds_soffit: 'panel',
+  row_copper: 'copper', myles_copper: 'panel', fin_sand: 'panel', fin_rust: 'panel',
   penthouse: 'panel', cds_pent: 'panel', mech: 'panel', shops_rtu: 'panel', photonics_hvac: 'panel', morse_booth_alu: 'panel',
   morse_booth_alu_warm: 'panel', morse_booth_alu_cool: 'panel', morse_booth_ipe: 'wood', water_tank: 'wood', door: 'painted',
   gsu_paving: 'paving', row_area: 'paving', shops_floor: 'paving', kenmore_stucco: 'stucco', glass_rail: 'glass_sheet',
-  kenmore_glass_under: 'glass_sheet', photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
-  grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cds_gap: 'none', cas_void: 'none', cds_terrace: 'none',
+  photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
+  grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cas_void: 'none', cds_terrace: 'none',
+  bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
   [/glass_(rail|sheet|canopy|under)|canopy_glass/, 'glass_sheet'],
+  [/mirror/, 'mirror'],
   [/glass|glazing|pane\b/, 'glass'],
   [/frame|sash|door|muntin|mullion|casing|shutter|paint|leaf|board|bulkhead/, 'painted'],
   [/brick/, 'brick'],
@@ -641,7 +644,7 @@ const body = /* glsl */ `
   float surfFoot = surfDim.z, surfTop = surfDim.w;
 #else
   int surfK = int(vSurfT.w + 0.5);
-  vec4 surfW = surfK == ${SURFACE_KIND.glass} || surfK == ${SURFACE_KIND.glass_sheet} ? vec4(1.0, 0.0, 0.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
+  vec4 surfW = surfK == ${SURFACE_KIND.glass} || surfK == ${SURFACE_KIND.glass_sheet} || surfK == ${SURFACE_KIND.mirror} ? vec4(1.0, 0.0, 0.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
   vec3 surfJoint = vec3(surfKind[surfK * 4 + 3].x);
   if (surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old}) {
     // plain brick has no painted joint colour: a pale mortar taking after the brick, as bright and as
@@ -761,7 +764,7 @@ const body = /* glsl */ `
     diffuseColor.rgb *= wall * surfW.w + trim * surfW.z + paint * surfW.y + surfW.x;
     surfAO = mix(1.0, surfAO, stone + 0.6 * surfW.y);
     #else
-    if (surfK > ${SURFACE_KIND.glass_sheet}) diffuseColor.rgb *= wall * tint * soil;
+    if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;
     else { surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0); }
     #endif
   }

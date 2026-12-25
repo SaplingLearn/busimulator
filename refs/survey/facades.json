@@ -1255,6 +1255,7 @@
       "street_address": "665 Commonwealth Avenue",
       "name": "Center for Computing & Data Sciences",
       "flowcast_landmark": "cds",
+      "superseded_by": "refs/survey/cds-as-built.md: the finished building, from photos and the architect's drawings; it wins over this row",
       "bu_or_context": "bu",
       "depth_level": "full",
       "side_of_comm_ave": "north",

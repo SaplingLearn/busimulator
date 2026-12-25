@@ -28,6 +28,7 @@ import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { carsJumped, createTrainBoxes, createVehicleBodies, trafficTunables } from './life-core.js';
 import { enableShadows } from './daynight.js';
+import { send } from './send.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
@@ -377,7 +378,7 @@ export async function createTraffic(ctx) {
     fleet.end();
     drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;
     pools.geometry.instanceCount = np; pools.mesh.visible = np > 0;
-    pools.iA.needsUpdate = pools.iB.needsUpdate = pools.iY.needsUpdate = pools.iC.needsUpdate = pools.iHead.needsUpdate = pools.iTail.needsUpdate = true;
+    send(pools.iA, np); send(pools.iB, np); send(pools.iY, np); send(pools.iC, np); send(pools.iHead, np); send(pools.iTail, np);
     if (np) { drawCalls++; tris += np * 14; }
   }
 

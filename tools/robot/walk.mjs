@@ -61,7 +61,8 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     ring.fill(NaN); ringK = 0;
     if (obst.blocked(pos.x, pos.z, R, obst.KIND.player) >= 0) return false; // inside a parked car: nobody starts there
     // (a mapped node can lie inside a closed pier or a wall: nobody gets there)
-    return hyp(pos.x - x, pos.z - z) < 1.2 && reach.near(pos.x, pos.z, 0.25) && col.isFree(pos.x, pos.z, R - 0.01, 0, HEIGHT);
+    const f = pos.y > 1.5 ? pos.y : 0; // (up on a deck: the reach grid is the street's)
+    return hyp(pos.x - x, pos.z - z) < 1.2 && (f > 0 || reach.near(pos.x, pos.z, 0.25)) && col.isFree(pos.x, pos.z, R - 0.01, f, f + HEIGHT);
   }
   const find = (kind, x, z, more) => add({ kind, x, z, dir: look * 180 / Math.PI, size: 0.5, much: 1, gait, how: `--replay ${task}`, step, ...more });
 
@@ -87,8 +88,8 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     // through something drawn?
     hits.drawn = -1;
     D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= foot + 0.45 && D.lo[i] < foot + 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
-    // (getting on or off a bike that stands in a hoop goes through the hoop)
-    if (hits.drawn >= 0 && !(mounting && D.names[D.src[hits.drawn]] === 'bike hoop')) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
+    // (getting on or off a bike that stands in a hoop or a dock goes through it)
+    if (hits.drawn >= 0 && !(mounting && /^bike (hoop|ring|dock)$/.test(D.names[D.src[hits.drawn]]))) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet
     const g = w.groundY(x, z, y0) - g0;
     if (Math.abs(g) > MAX_STEP + 0.005 && d < 0.6) find(g < -w.STEP_UP ? 'edge' : 'high step', x, z, { much: Math.abs(g), touch: `step of ${Math.abs(g).toFixed(2)} m ${g > 0 ? 'up' : 'down'}` });
@@ -194,7 +195,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const RUN = {
     edge(id, [k, way, g]) {
       const e = w.net.walk.edges[k], a = WN[way === 'b' ? e.b : e.a], b = WN[way === 'b' ? e.a : e.b];
-      if (!reach.near(a.x, a.z, 0.5) || !begin(id, a.x, a.z, yawTo(a.x, a.z, b.x, b.z), g)) return;
+      if (!(reach.near(a.x, a.z, 0.5) || w.groundY(a.x, a.z) > 1.5) || !begin(id, a.x, a.z, yawTo(a.x, a.z, b.x, b.z), g)) return;
       goto(b.x, b.z, 0.45, reach.near(b.x, b.z, 0.35)); // (a path that ends inside a building ends at its door)
     },
     platform(id, [k]) { // from the street onto the platform, by its ramp or its kerb step
@@ -290,6 +291,8 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     },
   };
 
+  /** Does a parked car stand there? */
+  const carAt = (cars, x, z, r) => cars.some((c) => { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 25) return false; const s = Math.sin(c.h), q = Math.cos(c.h); return Math.abs(-dx * s - dz * q) < c.hl + r && Math.abs(dx * q - dz * s) < c.hw + r; });
   /** A way on the reach grid from the walking network to the spot in front of a door, as waypoints. */
   function doorWay(d) {
     const { W, free } = reach, B = w.bounds, ii = (x) => Math.floor((x - B.minX) / RES), jj = (z) => Math.floor((z - B.minZ) / RES);
@@ -297,9 +300,10 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     // a door at the top of a stoop counts when one can stand at the foot of its steps
     for (const out of [R + 0.15, 0.7, 0.9, 1.1, 1.35, ...(d.sill > 0.35 ? [1.6, 1.85, 2.1, 2.4, 2.7] : [])]) { for (const o of [0, 0.25, -0.25, 0.5, -0.5]) { const x = d.x + d.nx * out - d.nz * o, z = d.z + d.nz * out + d.nx * o; if (reach.at(x, z) === 2) { s = jj(z) * W + ii(x); break; } } if (s >= 0) break; }
     if (s < 0) return null;
+    const cars = w.parked.filter((c) => hyp(c.x - d.x, c.z - d.z) < 70);
     const goal = new Set(); for (const n of WN) if (Math.abs(n.x - d.x) < 40 && Math.abs(n.z - d.z) < 40 && reach.at(n.x, n.z) === 2) goal.add(jj(n.z) * W + ii(n.x));
     const from = new Map([[s, -1]]), q = [s]; let end = s;
-    for (let h = 0; h < q.length && h < 60000; h++) { const k = q[h]; if (goal.has(k)) { end = k; break; } end = k; for (const o of [1, -1, W, -W]) { const c = k + o; if (free[c] === 2 && !from.has(c)) { from.set(c, k); q.push(c); } } }
+    for (let h = 0; h < q.length && h < 60000; h++) { const k = q[h]; if (goal.has(k)) { end = k; break; } end = k; for (const o of [1, -1, W, -W]) { const c = k + o; if (free[c] === 2 && !from.has(c) && !carAt(cars, B.minX + (c % W + 0.5) * RES, B.minZ + (Math.floor(c / W) + 0.5) * RES, R + 0.05)) { from.set(c, k); q.push(c); } } }
     const way = []; for (let k = end, n = 0; k !== -1; k = from.get(k), n++) if (n % 4 === 0 || from.get(k) === -1) { const i = k % W; way.push(B.minX + (i + 0.5) * RES, B.minZ + ((k - i) / W + 0.5) * RES); }
     return way.length > 60 ? way.slice(-60) : way;
   }

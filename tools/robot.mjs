@@ -12,6 +12,7 @@
 // Writes robot-report.md (read this), robot-findings.json (every place) and robot-map.png.
 // Exit code 1 when something of the worst kind is left that tools/robot/explained.json does not
 // explain: trapped, thrown, slipped through a wall, no floor.
+// An entry there may name kind, touch, a place (x, z, r) and `most`: the largest finding (m) it still explains.
 //
 // Parts: robot/world.mjs builds the world, robot/drawn.mjs lists what is drawn at body height,
 // robot/static.mjs does the checks that need no walking, robot/walk.mjs walks, robot/report.mjs writes.
@@ -105,7 +106,7 @@ async function main() {
   if (!box) for (const c of S.cutOff(w, S.openReach(reach, w.bounds))) all.push({ kind: 'cut off', x: c.x, z: c.z, much: c.area, size: 1, n: 1, len: 1, touch: S.blockerAt(w, c.x, c.z), osm: S.blockerAt(w, c.x, c.z, true), how: 'static: open ground no route reaches' });
 
   const places = join(all, w), explained = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/robot/explained.json'), 'utf8'));
-  for (const f of places) f.explained = explained.find((e) => (!e.kind || e.kind === f.kind) && (!e.touch || String(f.touch).includes(e.touch)) && (e.near !== 'platform' || w.places.platformAt(f.x, f.z, {}) >= 0 || w.groundY(f.x, f.z) > 0.1) && (e.x === undefined || Math.hypot(e.x - f.x, e.z - f.z) <= (e.r ?? 3)))?.why ?? null;
+  for (const f of places) f.explained = explained.find((e) => (!e.kind || e.kind === f.kind) && (!e.touch || String(f.touch).includes(e.touch)) && (e.most === undefined || f.much <= e.most) && (e.near !== 'platform' || w.places.platformAt(f.x, f.z, {}) >= 0 || w.groundY(f.x, f.z) > 0.1) && (e.x === undefined || Math.hypot(e.x - f.x, e.z - f.z) <= (e.r ?? 3)))?.why ?? null;
   const open = places.filter((f) => !f.explained), worst = open.filter((f) => WORST.has(f.kind));
   const count = {}; for (const f of open) count[f.kind] = (count[f.kind] ?? 0) + 1;
   console.log(`${places.length} places, ${places.length - open.length} explained; open: ${Object.entries(count).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
@@ -137,7 +138,7 @@ function plan(w, D, edges, reach, quick) {
   });
   for (let i = Math.floor(B.minX / 50); i <= B.maxX / 50; i++) for (let j = Math.floor(B.minZ / 50); j <= B.maxZ / 50; j++) for (let k = 0; k < (quick ? 2 : 30); k++) add(`line:${i},${j}:${k}:${GAIT[k % 3]}`, (i + 0.5) * 50, (j + 0.5) * 50);
   (w.places.platforms ?? []).forEach((pl, i) => out.push({ id: `platform:${i}`, at: [0, 0], cell: 2e6 + i }));
-  D.doors.forEach((d, i) => add(`door:${i}:${i % 2 ? 'run' : 'walk'}`, d.x, d.z));
+  D.doors.forEach((d, i) => d.x > w.bounds.minX + 2 && d.x < w.bounds.maxX - 2 && d.z > w.bounds.minZ + 2 && d.z < w.bounds.maxZ - 2 && add(`door:${i}:${i % 2 ? 'run' : 'walk'}`, d.x, d.z));
   const T = { tree: w.trees.n, lamp: w.lamps.length / 4, item: w.items.filter((i) => i.t !== 'bladeLamp').length, post: w.signals.pedHeads.length + w.signals.heads.length };
   const at = { tree: (i) => [w.trees.x[i], w.trees.z[i]], lamp: (i) => [w.lamps[i * 4], w.lamps[i * 4 + 1]] };
   const its = w.items.filter((i) => i.t !== 'bladeLamp'), posts = [...w.signals.pedHeads.map((h) => [h.x, h.z]), ...w.signals.heads.map((h) => [h.poleX, h.poleZ])];

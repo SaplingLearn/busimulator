@@ -25,7 +25,7 @@ const lists = new WeakMap();
 function pots(S) {
   let P = lists.get(S); if (P) return P; P = []; const F = frontage(S);
   for (const D of F.doors) {
-    if (D.sill > 0.25 || D.w < 0.9 || S.zone(D.x, D.z) === 'far' || S.rand(id, D.x, D.z) > 0.5) continue;
+    if (D.plain || D.sill > 0.25 || D.w < 0.9 || S.zone(D.x, D.z) === 'far' || S.rand(id, D.x, D.z) > 0.5) continue;
     for (const s of [-1, 1]) {
       const e = D.w / 2 + 0.62; let out = 0.3; // off the wall beside the door, however far that stands out
       for (; out < 0.9; out += 0.1) { const x = D.x - D.nz * s * e + D.nx * out, z = D.z + D.nx * s * e + D.nz * out; if (!F.blocked(x, z, 0.27) && !S.buildingAt(x, z) && !S.buildingAt(x - D.nx * 0.1, z - D.nz * 0.1)) break; }

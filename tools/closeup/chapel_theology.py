@@ -28,6 +28,10 @@ PLAIN = {
     "arcade_flag_dk": (138, 130, 115),
     "theology_pierced": (112, 106, 94),     # the belfry's pierced stone from afar: stone and shade
     "theology_steel_frame": (52, 86, 88),   # blue-green steel casements
+    "chapel_pink_granite": (190, 158, 146),  # the plaza's bench walls
+    "chapel_band_stone": (140, 130, 112),    # the shaded ground behind the gable's shields
+    "chapel_cross_stone": (92, 92, 82),
+    "chapel_lamp_metal": (70, 81, 76),       # the stair lamps: dark green bronze
     "chapel_joint": (148, 139, 120),        # joints between the stones of an arch, as dark as those the game draws on the walls
 }
 CHAPEL, WEST, EAST, THEOLOGY = "way/1007090937", "way/1007090934", "way/1007090938", "way/1007090933"
@@ -221,33 +225,23 @@ HOOD = [(0, -.02), (0, .1), (.05, .17), (.17, .19), (.27, .12), (.33, -.02)]
 LABEL = [(0, -.01), (.01, .07), (.05, .11), (.12, .1), (.18, 0)]
 
 
-class _Tilt(K.Wall):
-    """A wall's plane turned by `ang` in itself round the point (u0, y0): for bands along a gable."""
-    __slots__ = ("w", "u0", "y0", "c", "s")
-
-    def __init__(self, w, u0, y0, ang):
-        K.Wall.__init__(self, w.a, w.b, tops=True)
-        self.w, self.u0, self.y0, self.c, self.s = w, u0, y0, math.cos(ang), math.sin(ang)
-
-    def P(self, u, y, o=0.0):
-        return self.w.P(self.u0 + u * self.c - y * self.s, self.y0 + u * self.s + y * self.c, o)
-
-    def _hid(self, ny, no, y):
-        return False
-
-
 # ---- the chapel: main shapes ---------------------------------------------------------------------
 
-GREAT = 3.8, 11.4, 4.8                      # the great arch: half width, springing, rise; it peaks at 16.2 m
+GREAT = 2.6, 12.0, 3.6                      # the great arch: half width, springing, rise; it peaks at 15.6 m
 RECESS = 1.4                                # how deep it is cut into the front
-STEP, SPLAY = .28, .95                      # its moulded outer step, and how much narrower it is at the back
-LANDING = .78                               # the top of the steps inside it
-DOOR = 1.4, 1.12, 3.55, 1.3                 # the doorways: centre from the axis, half width, springing, rise
-DOOR_HEAD, DOOR_BACK, DOOR_LEAF = 3.16, .5, .72      # head of the leaves; depth of the tympanum, of the leaves
-GREAT_WINDOW, GREAT_SILL = (1.8, 12.2, 2.4), 8.6     # three lights under a foiled circle
-LOW_LIGHTS, LOW_SILL = (1.2, .4, 7.85, .42), 7.0     # three small lights under it: pitch, half width, springing, rise
-GREAT_BARS = [[(-.6, 8.6), (-.6, 11.2)], [(.6, 8.6), (.6, 11.2)]]
-FOILS = (0.0, 13.25, .93), ((-1.17, 12.56, .37), (1.17, 12.56, .37))
+STEP, SPLAY = .2, .4                        # its moulded outer step, and how much narrower it is at the back
+RISERS, RISER, TREAD = 10, .148, .34        # the flight, as wide as the arch (the real one: about 12 risers to 1.78 m;
+LANDING = RISERS * RISER                    # over 1.5 m the walk code and the collision bake take a floor for a bridge)
+FLIGHT = 2.25                               # its clear half width
+CHEEK, CHEEK_CAP = .95, .34                 # width of the walls beside it; how high they stand over the landing
+PIER = .95, 1.28                            # the square block at the foot of each, for a lamp: side, height
+DOOR = 1.14, .875, 4.1, 1.15                # the doorways: centre from the axis, half width, springing, rise
+DOOR_HEAD, DOOR_BACK, DOOR_LEAF = 3.6, .5, .72       # head of the leaves; depth of the tympanum, of the leaves
+GREAT_WINDOW, GREAT_SILL = (1.41, 12.2, 2.4), 8.6    # three lights under a foiled circle
+LIGHT = GREAT_WINDOW[0] * 2 / 3             # pitch of its lights
+LOW_LIGHTS, LOW_SILL = (LIGHT, .33, 7.85, .36), 7.0  # three small lights under it: pitch, half width, springing, rise
+GREAT_BARS = [[(-LIGHT / 2, 8.6), (-LIGHT / 2, 11.2)], [(LIGHT / 2, 8.6), (LIGHT / 2, 11.2)]]
+FOILS = (0.0, 13.1, .72), ((-.9, 12.42, .3), (.9, 12.42, .3))
 SIDE_LIGHT = .75                            # rise of the two lights of a side window
 
 
@@ -280,10 +274,10 @@ def front_main(mesh, ctx, d):
     _loft(mesh, w, S, _ring(win, GREAT_SILL, 6), -RECESS, _ring(_inset(win, .1), GREAT_SILL + .12, 6), -RECESS - .35, closed=True, sill=T)
     for k in range(3):
         for i, (y0, y1) in enumerate(((GREAT_SILL, 10.8), (10.8, 12.75), (12.75, 14.62))):
-            _sheet(mesh, ctx, w, c - 1.8 + 1.2 * k, c - .6 + 1.2 * k, y0, y1, -RECESS - .35, hi=i > 0)
+            _sheet(mesh, ctx, w, c + LIGHT * (k - 1.5), c + LIGHT * (k - .5), y0, y1, -RECESS - .35, hi=i > 0)
     for o in lights:
         _loft(mesh, w, S, _ring(o, LOW_SILL, 3), -RECESS, _ring(o, LOW_SILL + .05, 3), -RECESS - .25, closed=True, sill=T)
-        _sheet(mesh, ctx, w, o[0] - o[1], o[0] + o[1], LOW_SILL, LOW_SILL + 1.3, -RECESS - .25)
+        _sheet(mesh, ctx, w, o[0] - o[1], o[0] + o[1], LOW_SILL, LOW_SILL + 1.22, -RECESS - .25)
     for o in doors:
         u0, u1 = o[0] - o[1], o[0] + o[1]
         q = _legs(o, LANDING, 5)
@@ -364,9 +358,9 @@ def corner_main(mesh, d, us):
     """A front corner buttress: two stages with a weathered set-off, and an octagonal pinnacle growing
     out of its top. Returns the pinnacle's tip."""
     uw = d.FU0 if us < 0 else d.FU1
-    o0 = uw - .95 if us < 0 else uw - .65
+    o0 = d.uc + us * d.tower - .8
     lo, hi = (o0, o0 + 1.6, d.VF - .95, d.VF + .85), (o0 + .25, o0 + 1.35, d.VF - .7, d.VF + .65)
-    y1, y2, ytop = CORNER_SETOFF[0], CORNER_SETOFF[1], d.shoulder + 1.3
+    y1, y2, ytop = CORNER_SETOFF[0], CORNER_SETOFF[1], CORNER_TOP
     G.chapel_box(mesh, S, d.F, *lo, -.2, y1, top=False)
     G.chapel_box(mesh, S, d.F, *hi, y2, ytop)
     P = lambda r, y: [(r[0], r[2], y), (r[1], r[2], y), (r[1], r[3], y), (r[0], r[3], y)]
@@ -376,14 +370,72 @@ def corner_main(mesh, d, us):
         G.chapel_face(mesh, T, [G.chapel_p(d.F, *q) for q in (a[i], a[j], b[j], b[i])], G.chapel_dir(d.F, *want, 1))
     c = G.chapel_xy(d.F, o0 + .8, d.VF - .05)
     p = K.at_point(c, d.F[1], tops=True)
-    r, h = PINNACLE
-    K.lathe(mesh, p, (0, ytop, 0), [(r, 0), (r, h * .5), (r * 1.2, h * .515), (r * 1.2, h * .535), (r * .86, h * .56), (.03, h)], T, sides=8, turn=22.5, back=True)
+    r, h, hs = PINNACLE
+    K.lathe(mesh, p, (0, ytop, 0), [(r, 0), (r, hs), (r * 1.2, hs + .11), (r * 1.2, hs + .27), (r * .86, hs + .46), (.03, h)], T, sides=8, turn=22.5, back=True)
     d.corners.append(types.SimpleNamespace(c=c, lo=lo, hi=hi, us=us, ytop=ytop))
     return ytop + h
 
 
 CORNER_SETOFF = 7.5, 8.05
-PINNACLE = .42, 7.7                         # radius of the shaft, height with its spirelet
+CORNER_TOP = 12.9                           # of the corner buttresses, under the pinnacles
+PINNACLE = .42, 7.4, 4.6                    # radius of the shaft, height with its spirelet, height of the shaft
+
+
+def cross_main(mesh, d):
+    """The cross on the plaza gable, on a slender gabled pedestal that stands before the band. Returns its top."""
+    F, uc, v, y = d.F, d.uc, d.VF, d.apex + .4
+    G.chapel_box(mesh, T, F, uc - .22, uc + .22, v - .2, v + .24, y - 1.35, y + .75, bottom=True)
+    ring = [G.chapel_xy(F, uc + a, v + b) for a, b in ((-.22, -.2), (.22, -.2), (.22, .24), (-.22, .24))]
+    mesh.pyramid(T, ring, y + .75, y + 1.35)
+    G.chapel_box(mesh, "chapel_cross_stone", F, uc - .06, uc + .06, v - .04, v + .08, y + .9, y + 2.0)
+    G.chapel_box(mesh, "chapel_cross_stone", F, uc - .26, uc + .26, v - .04, v + .08, y + 1.55, y + 1.67, bottom=True)
+    return y + 2.0
+
+
+def _tread(k):
+    """The nosing of step k (0 the first): how far out it stands, and its height."""
+    return TREAD * (RISERS - k), RISER * (k + 1)
+
+
+def steps_main(mesh, ctx, d):
+    """The flight up to the doors, its landing going on into the arch, between two cheek walls that end in
+    square blocks; the iron rail up the middle."""
+    w, c = d.front, d.uc - d.FU0
+    for k in range(RISERS):
+        o, y = _tread(k)
+        w.rect(mesh, "chapel_step", c - FLIGHT, c + FLIGHT, y - RISER, y, o)
+        # (the landing is one piece back to the doors: tools/collision_steps.mjs takes a narrow strip for no landing)
+        back = o - TREAD if k < RISERS - 1 else -RECESS
+        w.face(mesh, "chapel_step", [(c - FLIGHT, y, o), (c + FLIGHT, y, o), (c + FLIGHT, y, back), (c - FLIGHT, y, back)])
+    for u0, u1 in ((-GREAT[0], -FLIGHT), (FLIGHT, GREAT[0])):
+        w.face(mesh, "chapel_step", [(c + u0, y, 0), (c + u1, y, 0), (c + u1, y, back), (c + u0, y, back)])
+    side, high = PIER
+    foot, y1 = TREAD * RISERS + .1, LANDING + CHEEK_CAP
+    for sg in (-1, 1):
+        a, b = sorted((c + sg * FLIGHT, c + sg * (FLIGHT + CHEEK)))
+        w.bracket(mesh, S, [(-.05, 0), (foot, 0), (foot, high - .14), (foot - .55, high - .14), (.45, y1), (-.05, y1)][::-1], a, b)
+        ring = [w.at(u, o) for u, o in ((a - .02, foot - side + .3), (b + .02, foot - side + .3), (b + .02, foot + .3), (a - .02, foot + .3))]
+        mesh.prism(S, G.oriented(ring, True), 0.0, high - .12)
+        mesh.prism(S, G.oriented([w.at(u, o) for u, o in ((a + .06, foot - side + .38), (b - .06, foot - side + .38), (b - .06, foot + .22), (a + .06, foot + .22))], True), high - .12, high, S)
+        lamp_main(mesh, w, (a + b) / 2, foot + .3 - side / 2, high)
+    step_rail(mesh, d)
+
+
+def lamp_main(mesh, w, u, o, y):
+    """A lamp of the plaza's stairs: a flared foot, a slim post, a flat wide cap over its glass (2.4 m)."""
+    p = K.at_point(w.at(u, o), w.eu, tops=True)
+    K.lathe(mesh, p, (0, y, 0), [(.21, 0), (.2, .04), (.1, .14), (.085, .3), (.08, 1.0), (.055, 1.04), (.05, 1.98)], "chapel_lamp_metal", sides=8, back=True, caps=False)
+    K.lathe(mesh, p, (0, y, 0), [(.06, 1.98), (.2, 2.1), (.2, 2.13)], "kit_cream", sides=8, back=True, caps=False)
+    K.lathe(mesh, p, (0, y, 0), [(.2, 2.1), (.36, 2.12), (.36, 2.16), (.2, 2.26), (.09, 2.3), (.09, 2.36), (0, 2.4)], "chapel_lamp_metal", sides=8, back=True)
+
+
+def steps_solids(ctx, d):
+    """What of the flight stops a walker: the cheek walls with their blocks. (The rail stops him as it is
+    drawn: a solid in the middle of the risers would keep them from being found as steps.)"""
+    w, c, foot = d.front, d.uc - d.FU0, TREAD * RISERS + .1
+    for sg in (-1, 1):
+        a, b = sorted((c + sg * FLIGHT, c + sg * (FLIGHT + CHEEK)))
+        ctx.record(G.oriented([w.at(a, .02), w.at(b, .02), w.at(b, foot + .3), w.at(a, foot + .3)], True), 0.0, LANDING + CHEEK_CAP)
 
 
 # ---- the chapel up close -------------------------------------------------------------------------
@@ -430,7 +482,7 @@ def _great_front(mesh, ctx, d):
         x = u + sg * .16
         K.lathe(m, w, (x, a0[2] - .1, 0), [(.21, 0), (.24, .1), (.16, .24), (0, .27)], T, axis="o", sides=10)
         K.ornament(m, w, x, a0[2] - .1, .3, "rosette", T, d=.05, o=.22, petals=6, effort=1)
-        _blind_pinnacle(m, w, x, 7.6, a0[2] - .38)
+        _blind_pinnacle(m, w, x, 4.9, a0[2] - .6)
     # the back wall: strings under and over the small lights, the sill of the great window
     back = w.out(-RECESS)
     lo, hi = back.at(c - a2[1]), back.at(c + a2[1])
@@ -441,10 +493,10 @@ def _great_front(mesh, ctx, d):
     K.trim(m, back, _legs(win, GREAT_SILL, 12), [(-.05, -.12), (-.05, -.05), (0, .02), (.05, .075), (.12, .08), (.17, .03), (.17, 0)], T, ends=False)
     K.trim(m, back, _over(_inset(win, -.2), 12), LABEL, T)
     for sg in (-1, 1):
-        K.ornament(m, back, c + sg * (win[1] + .3), win[2] - .04, .24, "rosette", T, d=.12, petals=6)
+        K.ornament(m, back, c + sg * (win[1] + .22), win[2] - .04, .2, "rosette", T, d=.12, petals=6)
     _voussoirs(m, back, win, .3, .58, 15)
     bars = [[(c + u, y) for u, y in p] for p in GREAT_BARS]
-    heads = [(c + 1.2 * k, .6, 11.2, .95) for k in (-1, 0, 1)]
+    heads = [(c + LIGHT * k, LIGHT / 2, 11.2, .8) for k in (-1, 0, 1)]
     big, small = FOILS
     far_bars = bars + [_over(o, 3) for o in heads] + [(K.circle(c + big[0], big[1], big[2], 14), True)] + [(K.circle(c + u, y, r, 8), True) for u, y, r in small]
     K.tracery(far, glass, far_bars, S, .17, o1=.2, effort=FAR)
@@ -459,7 +511,7 @@ def _great_front(mesh, ctx, d):
         _foiled(m, glass, c + u, y, r - .05, 4, 0, .13, S, 7, math.pi / 4)
     # iron saddle bars across the lights, one stay up each
     for k in range(3):
-        u0, u1 = c - 1.8 + 1.2 * k + (.12 if k == 0 else .07), c - .6 + 1.2 * k - (.12 if k == 2 else .07)
+        u0, u1 = c + LIGHT * (k - 1.5) + (.12 if k == 0 else .07), c + LIGHT * (k - .5) - (.12 if k == 2 else .07)
         for i in range(1, 6):
             glass.box(m, "lma_metal", u0, u1, GREAT_SILL + .5 * i - .012, GREAT_SILL + .5 * i + .012, .005, .035, "ftb")
     # the three small lights: a square label over each cusped head
@@ -471,25 +523,29 @@ def _great_front(mesh, ctx, d):
         back.box(m, "lma_metal", o[0] - .01, o[0] + .01, LOW_SILL + .04, LOW_SILL + 1.2, -.24, -.215, "flr")
         for y in (7.35, 7.7):
             back.box(m, "lma_metal", u0 + .02, u1 - .02, y - .01, y + .01, -.24, -.21, "ftb")
-    K.trim(m, back, [(c + 1.72, 7.75), (c + 1.72, 8.33), (c - 1.72, 8.33), (c - 1.72, 7.75)], LABEL[:4] + [(.12, 0)], T)
+    K.trim(m, back, [(c + 1.45, 7.75), (c + 1.45, 8.33), (c - 1.45, 8.33), (c - 1.45, 7.75)], LABEL[:4] + [(.12, 0)], T)
     _pedestal(m, back, c)
 
 
-def step_rail(mesh, ctx, d):
-    """The iron rail up the middle of the steps (LOOK, photograph of 2026; its height is ours): two pipes on
-    four posts, from the first step to the landing. On the main mesh, for it stands free and stops a walker."""
+def step_rail(mesh, d):
+    """The double iron rail up the middle of the steps, level for a pace half way up (photograph of 2021). On the
+    main mesh, for it stands free and stops a walker."""
     w, c = d.front, d.uc - d.FU0
-    at = [(1.62, .13), (.9, .26), (.12, .39), (-.86, LANDING)]     # (out, the tread it stands on)
-    a, b = (1.62, .13), (-.86, LANDING)
-    line = lambda o, h: a[1] + (b[1] - a[1]) * (a[0] - o) / (a[0] - b[0]) + h
-    sec, thin = K.round_section(.024, 6), K.flat_section(.03, .03)
-    K.tube(mesh, w, [(c, line(1.62, .5), 1.68), (c, line(1.74, .8), 1.84), (c, line(1.62, .9), 1.72), (c, line(1.5, .9), 1.5), (c, line(-.86, .9), -.86), (c, line(-.86, .9), -.98)], sec, "chapel_frame")
-    K.tube(mesh, w, [(c, line(1.62, .5), 1.62), (c, line(-.86, .5), -.86)], thin, "chapel_frame", caps=False)
-    for o, y in at:
-        K.tube(mesh, w, [(c, y, o), (c, line(o, .9), o)], thin, "chapel_frame", caps=False)
-        K.lathe(mesh.close, w, (c, y, o), [(.055, 0), (.055, .012), (.03, .03), (.024, .05)], "chapel_frame", sides=8, back=True, caps=False)
-    q = [w.at(c + u, o) for u, o in ((-.02, -.9), (.02, -.9), (.02, 1.7), (-.02, 1.7))]
-    ctx.record(G.oriented(q, True), 0.0, 1.3)
+    (o0, y0), (o1, y1) = _tread(1), _tread(RISERS - 1)
+    mid = (o0 + o1) / 2
+    ym = (y0 + y1) / 2
+    line = [(o0 - .1, y0), (mid + .2, ym - .04), (mid - .2, ym - .04), (o1 - .02, y1), (.22, y1)]
+    sec, thin = K.round_section(.022, 6), K.flat_section(.028, .028)
+    for sg in (-1, 1):
+        u = c + sg * .09
+        K.tube(mesh, w, [(u, y0 + .62, o0 + .1), (u, y0 + .84, o0 + .1)] + [(u, y + .92, o) for o, y in line] + [(u, y1 + .7, .18)], sec, "chapel_frame")
+        K.tube(mesh, w, [(u, y + .45, o) for o, y in line], thin, "chapel_frame", caps=False)
+    for o, y in (line[0], (mid, RISER * round(ym / RISER)), line[3]):
+        K.tube(mesh, w, [(c, y, o), (c, y + .5, o)], K.round_section(.03, 6), "chapel_frame", caps=False)
+        for yy in (.45, .9):
+            w.box(mesh.close, "chapel_frame", c - .1, c + .1, y + yy - .015, y + yy + .015, o - .015, o + .015)
+        K.lathe(mesh.close, w, (c, y, o), [(.07, 0), (.07, .012), (.04, .03), (.03, .05)], "chapel_frame", sides=8, back=True, caps=False)
+        K.lathe(mesh.close, w, (c, y + .5, o), [(.03, 0), (.05, .06), (.02, .16), (.05, .27), (.02, .4), (.04, .47), (0, .53)], "chapel_frame", sides=6, back=True)
 
 
 def _blind_pinnacle(m, w, u, y0, y1):
@@ -578,10 +634,8 @@ def _doorway(m, ctx, w, o, k):
         a = math.atan2(y1 - y0, x1 - x0) + math.pi / 2             # square to the arch, away from the opening
         _tuft(m, back, x, y, a if math.sin(a) > 0 else a + math.pi)
     tymp = back.out(-DOOR_BACK)
-    K.ornament(m, tymp, c, 4.02, .62, "roundel", T, d=.045)
-    K.ornament(m, tymp, c, 4.0, .4, "shield", T, d=.05)
-    for sg in (-1, 1):
-        tymp.box(m, T, *sorted((c + sg * .31, c + sg * .37)), 3.98, 4.04, 0, .03, "flrtb")
+    K.ornament(m, tymp, c, 4.48, .5, "roundel", T, d=.045)
+    K.ornament(m, tymp, c, 4.46, .32, "shield", T, d=.05)
     K.moulding(m, [tymp.at(c - half + .055), tymp.at(c + half - .055)], [(0, 0), (.035, .01), (.035, .06), (0, .09)], DOOR_HEAD + .01, T, every=0, ends=False)
     # the leaves
     f = w.out(-RECESS - DOOR_LEAF)
@@ -592,19 +646,6 @@ def _doorway(m, ctx, w, o, k):
         _gilt_leaf(m, f, r, i)
     f.box(m, "chapel_oak_wood", c - .022, c + .022, LANDING + .02, DOOR_HEAD - .07, .03, .056, "flr")
     f.box(m, "kit_bronze", u0, u1, LANDING, LANDING + .022, 0, .16, "ft")
-    # a small bronze lantern on each side in the outer splay
-    j = _splay(w, k)
-    y, u = 3.05, j.L * .72 if k else j.L * .28
-    j.box(m, "lma_metal", u - .09, u + .09, y - .24, y + .24, 0, .03, "flrtb")
-    K.lantern(m, j, u, y, "lma_metal", .5, .12, square=True)
-    K.glow(ctx, j, K.Rect(u - .07, u + .07, y - .12, y + .12), .235)
-
-
-def _splay(w, k):
-    """The left (0) or the right (1) splayed side of the great arch, as a Wall seen from the plaza."""
-    c = w.L / 2
-    a, b = GREAT[0] - STEP, GREAT[0] - SPLAY
-    return K.Wall(w.at(c - a, -.3), w.at(c - b, -RECESS)) if k == 0 else K.Wall(w.at(c + b, -RECESS), w.at(c + a, -.3))
 
 
 def _gilt_leaf(m, f, r, i):
@@ -651,7 +692,7 @@ def _gilt_leaf(m, f, r, i):
     K.hinges(m, f, r.u0 if i == 0 else r.u1, r.y0, r.y1, o, "kit_bronze", 4)
 
 
-FRONT_LIGHT = 5.2, .34, 2.86, 4.55          # the small leaded window beside each side of the arch: centre from the axis, half width, sill, head
+FRONT_LIGHT = 3.75, .33, 2.95, 3.9          # the small leaded window beside each side of the arch: centre from the axis, half width, sill, head
 
 
 def _front_lights(mesh, ctx, d):
@@ -675,44 +716,57 @@ def _front_lights(mesh, ctx, d):
 
 
 def _gable_band(m, d):
-    """The band under the gable's coping: square panels, each with a blank shield, over a string."""
+    """The band under the gable's coping: six shields a side, upright and blank, between plain uprights, over a
+    string that steps down at its foot and runs on to the pinnacles."""
     w, c = d.front, d.uc - d.FU0
-    ang = math.atan(d.slope)
-    deep, gap = .74, .06
-    foot = d.FU1 - d.uc - .62                                       # from the axis to the pinnacle's shaft
-    L = foot / math.cos(ang)
-    stop = L - (deep + .1) * math.tan(ang) + .12
+    deep, n, half = .92, 6, d.foot
+    top = lambda x: d.apex - d.slope * x                           # x: from the axis
     for sg in (-1, 1):
-        t = _Tilt(w, c - foot, d.apex - d.slope * foot, ang) if sg < 0 else _Tilt(w, c, d.apex, -ang)
-        put = (lambda s0, s1: (s0, s1)) if sg < 0 else (lambda s0, s1: (L - s1, L - s0))
-        n = round(stop / .86)
-        a, b = put(0, stop + .5)
-        for y, prof in ((-gap - deep - .14, [(0, 0), (.05, .02), (.09, .07), (.09, .1), (0, .15)]), (-gap - .02, [(0, 0), (.03, .01), (.05, .06), (.05, .09)])):
-            t.bracket(m, T, [(o, y + v) for o, v in prof], a, b, caps=False)
+        at = lambda x, y, o=0.0: (c + sg * x, y, o)
+
+        def quad(mat, x0, x1, lo, hi, o0, o1, ends=True):
+            """A plate on the slope from lo to hi under the coping, standing out from o0 to o1."""
+            p = [(x0, top(x0) - lo), (x1, top(x1) - lo), (x1, top(x1) - hi), (x0, top(x0) - hi)]
+            f = lambda q: w.face(m, mat, q if sg > 0 else q[::-1])
+            f([at(*p[3], o1), at(*p[2], o1), at(*p[1], o1), at(*p[0], o1)])
+            for i in (0, 2) if not ends else range(4):
+                a_, b_ = p[i], p[(i + 1) % 4]
+                f([at(*a_, o0), at(*a_, o1), at(*b_, o1), at(*b_, o0)])
+        quad(T, .22, half, deep, deep + .09, 0, .11)
+        quad(T, .22, half, deep + .09, deep + .16, 0, .06)
+        quad(T, .22, half, .0, .07, 0, .07)
+        w.rect(m, "chapel_band_stone", *sorted((c + sg * half, c + sg * (half + .001))), top(half) - deep, top(half), .004)
+        quad("chapel_band_stone", .22, half, .07, deep, 0, .005, ends=False)
+        x0, step = .3, (half - .3) / n
+        for k in range(n + 1):
+            x = x0 + step * k
+            quad(T, x - .035, x + .035, .07, deep, 0, .06)
         for k in range(n):
-            u0, u1 = put(stop * k / n, stop * (k + 1) / n)
-            r = K.Rect(u0 + .025, u1 - .025, -gap - deep, -gap)
-            K.frame(m, t, T, r, r.grow(-.06), .05, returns="i")
-            q = r.grow(-.06)
-            cu, cy, rr = (q.u0 + q.u1) / 2, (q.y0 + q.y1) / 2, min(q.u1 - q.u0, q.y1 - q.y0) / 2
-            _foiled(m, t, cu, cy, rr * 1.02, 4, 0, .03, T, 5, math.pi / 4, .97)
-            K.ornament(m, t, cu, cy + .01, rr * 1.05, "shield", S, d=.05, effort=1)
-        # the stones of the coping over it
-        for k in range(1, 9):
-            s = L * k / 9
-            t.rect(m, "chapel_joint", s - .005, s + .005, .02, .27, .153)
-    K.ornament(m, w, c, d.apex - 1.35, .5, "rosette", T, d=.07, petals=4, effort=1)
-    # the cross on the apex: its arms end in little flowers
-    y = d.apex + 1.7
-    p = K.at_point(G.chapel_xy(d.F, d.uc, d.VF + .25), d.F[1], tops=True)
-    for u, yy in ((-.45, y), (.45, y), (0, d.apex + 2.4)):
-        for o, k in ((.081, 1), (-.081, -1)):
-            q = [(u - .15, yy), (u, yy - .15), (u + .15, yy), (u, yy + .15)]
+            x = x0 + step * (k + .5)
+            y, h = top(x) - .5, .235
+            pts = [(-h, h), (-h, -.02), (-h * .72, -.2), (0, -.33), (h * .72, -.2), (h, -.02), (h, h)]
+            w.slab(m, S, [(c + sg * x + u, y + v) for u, v in pts], 0, .1)
+            K.ornament(m, w, c + sg * x, y - .02, .24, "lozenge", T, d=.03, o=.1, effort=1)
+        # the string's foot: down a step, then level to the corner buttress
+        a_, y = c + sg * (half - .06), top(half) - deep - .16
+        w.box(m, T, *sorted((a_, a_ + sg * .12)), y - .62, y + .12, 0, .1, "flrtb")
+        w.box(m, T, *sorted((a_, c + sg * (d.tower - .5))), y - .72, y - .6, 0, .12, "flrtb")
+        b_ = c + sg * (d.tower - .62)
+        w.box(m, T, *sorted((b_, b_ + sg * .1)), 12.6, y - .7, 0, .09, "flr")
+        for k in range(1, 8):                                      # the stones of the coping over it
+            x = half * k / 8
+            quad("chapel_joint", x - .005, x + .005, -.36, -.02, .15, .153, ends=False)
+    # the cross: its arms end in little flowers
+    y = d.apex + .4 + 1.61
+    p = K.at_point(G.chapel_xy(d.F, d.uc, d.VF + .02), d.F[1], tops=True)
+    for u, yy in ((-.26, y), (.26, y), (0, y + .33)):
+        for k in (1, -1):
+            q = [(u - .11, yy), (u, yy - .11), (u + .11, yy), (u, yy + .11)]
             for i in range(4):
-                p.face(m, T, [(*q[i], o), (*q[(i + 1) % 4], o), (u, yy, o + k * .06)][::k])
-    K.lathe(m, p, (0, y, 0), [(.24, -.05), (.24, .05), (.16, .06)], T, axis="o", sides=12, back=True)
-    b = w.out(.1)
-    b.box(m, T, c - .42, c + .42, d.apex + .38, d.apex + .5, -.75, .07, "flrtb")
+                p.face(m, "chapel_cross_stone", [(*q[i], .061 * k), (*q[(i + 1) % 4], .061 * k), (u, yy, k * .13)][::k])
+    b = w.out(.2)
+    for g in (b,):
+        g.slab(m, T, [(c - .2, d.apex + .7), (c + .2, d.apex + .7), (c, d.apex + 1.3)], 0, .05)
 
 
 def _corner(m, far, d, q):
@@ -742,16 +796,16 @@ def _corner(m, far, d, q):
         o = (g, w.L * .24, q.ytop - 1.5, w.L * .3)
         K.trim(m, w, _legs(o, y2 + .9, 6), [(-.05, 0), (-.03, .035), (.02, .035), (.045, 0)], T)
         w.bracket(m, T, [(0, y2 + .8), (.05, y2 + .84), (.05, y2 + .88), (0, y2 + .94)], g - w.L * .28, g + w.L * .28)
-    r, h = PINNACLE
+    r, h, hs = PINNACLE
     p = K.at_point(q.c, F[1], tops=True)
     y = q.ytop
     for k in range(8):                                             # ribs on the arrises
         a = math.radians(22.5 + 45 * k)
         x, z = r * math.cos(a), r * math.sin(a)
-        K.lathe(m, p, (x, y + .3, z), [(.05, 0), (.05, h * .5 - .32)], T, sides=5, turn=math.degrees(-a), back=True, caps=False)
-    for yy, rr in ((y + .62, r + .06), (y + h * .27, r + .07), (y + h * .485, r + .1)):
+        K.lathe(m, p, (x, y + .3, z), [(.05, 0), (.05, hs - .32)], T, sides=5, turn=math.degrees(-a), back=True, caps=False)
+    for yy, rr in ((y + .62, r + .06), (y + hs * .54, r + .07), (y + hs - .115, r + .1)):
         K.lathe(m, p, (0, yy, 0), [(r, 0), (rr, .03), (rr + .02, .08), (rr, .13), (r, .17)], T, sides=8, turn=22.5, back=True, caps=False)
-    hs, ap = h * .5, r * math.cos(math.pi / 8)
+    ap = r * math.cos(math.pi / 8)
     for k in range(8):                                             # a ring of gablets, crockets up every arris
         a = math.pi * k / 4
         g = _facing(p, ap * 1.18, a)
@@ -759,7 +813,7 @@ def _corner(m, far, d, q):
         g.slab(m, T, [(-hw, y + hs - .55), (hw, y + hs - .55), (hw, y + hs - .1), (0, y + hs + .42), (-hw, y + hs - .1)], 0, .035)
         K.lathe(m, g, (0, y + hs + .4, .02), [(.02, 0), (.05, .04), (.02, .09), (0, .12)], T, sides=5, back=True)
         g.rect(m, "kit_soot", -hw * .5, hw * .5, y + hs - .5, y + hs - .12, .037)
-        y0, y3, r0, r3 = y + h * .56, y + h, r * .86, .03
+        y0, y3, r0, r3 = y + hs + .46, y + h, r * .86, .03
         for j in range(8):
             t = (j + .5 + .5 * (k % 2)) / 9.2
             _crocket(m, p, r0 + (r3 - r0) * t, y0 + (y3 - y0) * t, a + math.pi / 8, .15 * (1.1 - .6 * t))
@@ -833,7 +887,8 @@ def _flank(m, far, d, w, mids, butts):
 
 def _setoffs(m, w, u, half=.4):
     """The weathering stones of a two-stage buttress, laid in courses, and its plinth."""
-    for (t, d0), d1, y1 in (((5.6, .9), .5, 5.6 + .4 * 2.2), ((10.6, .5), 0.0, 10.6 + .5 * 2.2)):
+    (t0, e0), (t1, e1) = G.CHAPEL_BUTTRESS
+    for (t, d0), d1, y1 in (((t0, e0), e1, t0 + (e0 - e1) * 2.2), ((t1, e1), 0.0, t1 + e1 * 2.2)):
         n = 3
         for k in range(n):                                         # each course laps over the one under it
             f0, f1 = k / n, (k + 1) / n
@@ -906,8 +961,8 @@ def _plaza(m, ctx, d):
         u0, u1 = (uc + 9.0, uc + 14.0) if sg > 0 else (uc - 14.0, uc - 9.0)
         v0, v1 = VF - 4.2, VF - 2.4
         ring = [G.chapel_xy(F, *q) for q in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-        K.sweep(m, ring, [(.05, .43), (.075, .45), (.075, .5), (.05, .525), (-.02, .525)], T, closed=True, tops=True)
-        K.sweep(m, ring, [(.0, .0), (.05, .0), (.05, .07), (.0, .1)], T, closed=True, tops=True)
+        K.sweep(m, ring, [(.05, .43), (.075, .45), (.075, .5), (.05, .525), (-.02, .525)], "chapel_pink_granite", closed=True, tops=True)
+        K.sweep(m, ring, [(.0, .0), (.05, .0), (.05, .07), (.0, .1)], "chapel_pink_granite", closed=True, tops=True)
         for i in range(4):
             w = K.Wall(ring[i], ring[(i + 1) % 4])
             n = max(2, round(w.L / .95))
@@ -975,7 +1030,7 @@ def _leaves(m, R, c, r, y0, h):
 # the School of Theology's own page. The slot window, the buttresses with their sloped caps and the small
 # gabled blocks over the piers: two photographs of the 1950s.
 
-PIER = ((1.5, .24), (2.62, .16)), .62         # the buttress on a pier: its two stages (top, depth), its width
+ARCADE_PIER = ((2.05, .24), (4.2, .16)), .62         # the buttress on a pier: its two stages (top, depth), its width
 ARCH_MOULD = [(-.004, -.4), (-.05, -.36), (-.05, -.31), (-.02, -.27), (-.02, -.24), (-.075, -.2), (-.085, -.15), (-.055, -.1), (-.03, -.085), (-.03, -.05), (-.05, -.03), (-.04, .004), (.0, .014)]
 
 
@@ -1045,12 +1100,12 @@ def _arcade_face(mesh, ctx, m, far, d, f, b):
         _slot_window(mesh, ctx, m, w, 1.75 if f.chapel_first else w.L - 1.75)
     else:
         u = 1.2 if f.chapel_first else w.L - 1.2
-        K.downspout(m, w, u, 3.46, .5, "lma_metal", (.09, .08), hopper=True, every=1.3)
+        K.downspout(m, w, u, 5.36, .5, "lma_metal", (.09, .08), hopper=True, every=1.3)
 
 
 def _pier(m, far, w, u, top):
     """A buttress in two stages with sloped caps, and the gabled block over it."""
-    stages, width = PIER
+    stages, width = ARCADE_PIER
     K.buttress(far, w, u, stages, width, -.2, S, pitch=1.6, effort=0)
     h = width / 2
     for (t, d0), d1 in zip(stages, (stages[1][1], 0.0)):
@@ -1066,8 +1121,8 @@ def _crown(m, far, d, w, inn=None, lip=.08):
     """The string over the arches and the joints of the coping (inn: the same wall from the
     other side; lip: how far the coping stands over it, nothing on the short walls)."""
     line, n = [w.at(0), w.at(w.L)], max(2, round(w.L / 1.35))
-    K.sweep(far, line, [(0, 3.52), (.08, 3.58), (.08, 3.64), (0, 3.68)], T, ends=False)
-    K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 3.5, T, every=1.35, ends=False)
+    K.sweep(far, line, [(0, 5.42), (.08, 5.48), (.08, 5.54), (0, 5.58)], T, ends=False)
+    K.moulding(m, line, [(.0, 0), (.03, .01), (.05, .045), (.095, .07), (.1, .12), (.06, .15), (0, .2)], 5.4, T, every=1.35, ends=False)
     for k in range(1, n):
         for g in (w, inn) if inn else (w,):
             u = g.L * k / n
@@ -1076,7 +1131,7 @@ def _crown(m, far, d, w, inn=None, lip=.08):
 
 def _block_over(m, far, w, u, top):
     """The little gabled block that stands on the parapet over a pier, a sunk quatrefoil on its face."""
-    y0, y1, y2, h = 3.66, top + .1, top + .42, .3
+    y0, y1, y2, h = top - .44, top + .1, top + .42, .3
     pts = [(u - h, y0), (u + h, y0), (u + h, y1), (u, y2), (u - h, y1)]
     t = K.Wall(w.a, w.b, tops=True)
     t.slab(far, T, pts, -.42, .1)
@@ -1093,21 +1148,22 @@ def _block_over(m, far, w, u, top):
 def _slot_window(mesh, ctx, m, w, u):
     """The narrow window in the solid stretch next to the chapel: a cusped, ogee-headed light in a
     square frame."""
-    r = K.Rect(u - .3, u + .3, .95, 2.75)
+    y = 2.2                                                        # its sill
+    r = K.Rect(u - .3, u + .3, y, y + 1.8)
     if K.cut(mesh, ctx, w, [r]) < 1:
         return
     back, q = K.recess(mesh, w, r, .32, S, "glass_dark")
     K.trim(m, w, K.around(r), [(-.035, -.2), (-.04, -.04), (0, .012), (.09, .012), (.11, 0)], T, ends=False)
     w.bracket(m, T, [(0, r.y0 - .15), (.05, r.y0 - .13), (.05, r.y0 - .04), (-.2, r.y0 + .05)], r.u0 - .12, r.u1 + .12)
     g = w.out(-.2)
-    o = (u, .3, 2.3, .34)
-    g.shape(m, S, [(r.u0, 2.3), (r.u0, 2.75), (u, 2.75), (u, 2.64)] + _over(o, 5)[6:], .05)
-    g.shape(m, S, [(r.u1, 2.75), (r.u1, 2.3)] + _over(o, 5)[1:6] + [(u, 2.75)], .05)
+    o = (u, .3, y + 1.35, .34)
+    g.shape(m, S, [(r.u0, y + 1.35), (r.u0, r.y1), (u, r.y1), (u, y + 1.69)] + _over(o, 5)[6:], .05)
+    g.shape(m, S, [(r.u1, r.y1), (r.u1, y + 1.35)] + _over(o, 5)[1:6] + [(u, r.y1)], .05)
     _cusped(m, g, o, .02, -.03, .07, T, 14, .4)
-    for y in (1.35, 1.75, 2.15):
-        back.box(m, "lma_metal", r.u0, r.u1, y - .01, y + .01, 0, .03, "ftb")
+    for h in (y + .4, y + .8, y + 1.2):
+        back.box(m, "lma_metal", r.u0, r.u1, h - .01, h + .01, 0, .03, "ftb")
     for x in (u - .1, u + .1):
-        back.box(m, "lma_metal", x - .006, x + .006, r.y0, 2.6, 0, .014, "flr")
+        back.box(m, "lma_metal", x - .006, x + .006, r.y0, y + 1.65, 0, .014, "flr")
 
 
 def _ceiling(m, ctx, d, b):
@@ -1130,7 +1186,7 @@ def _ceiling(m, ctx, d, b):
         _tiles(m, R, w, u0, u1, o0, o1, d.ceiling - .002)
         _flags(m, R, w, u0, u1, o0, o1, .048)                      # over the main mesh's paving
     for u in [q[0] for q in f.ops] + [sum(end) / 2]:               # a lantern in the middle of every bay
-        _hanging(m, ctx, w.at(u, -(d.T + deep) / 2 if 0 < u < w.L else -(out + deep) / 2), w.eu, d.ceiling, 2.62)
+        _hanging(m, ctx, w.at(u, -(d.T + deep) / 2 if 0 < u < w.L else -(out + deep) / 2), w.eu, d.ceiling, 3.98)
     inn, u = d.bench
     K.sweep(m, [inn.at(u - .9, .0), inn.at(u - .9, .45), inn.at(u + .9, .45), inn.at(u + .9, .0)], [(0, .34), (.02, .37), (.02, .44), (0, .465)], T, ends=False, tops=True)
     if b.ref == WEST:
@@ -1200,7 +1256,7 @@ def _hanging(m, ctx, c, eu, top, y):
 LIME, TRIM, STEEL = "cas_lime", "cas_trim", "theology_steel_frame"
 PLAIN_GLASS = (66, 105), (29, 63.4)         # a clear sheet of the atlas band B_QUESTROM_BASE: an office behind it
 SILL, ARCH, DEEP, SCREEN = .98, (.72, 2.5, 1.4), .42, .2       # ground windows: sill, (half width, springing, rise), depth of the glass, of the stone lights
-STREET, PLAZA, SIDE = (12, 16, 18, 20, 22, 24, 26, 27), (28, 29, 30, 31, 32, 0), (11,)      # walls by the edge of the outline
+STREET, PLAZA, SIDE = (12, 16, 18, 20, 22, 24, 26), (32, 0), (11,)      # walls by the edge of the outline; 27 to 31: theology_plaza.py
 DOOR_WALL, DOOR_U, DOOR_HALF, DOOR_TOP, DOOR_IN = 26, 3.09, 1.6, 3.95, .8       # the main door's opening, 80.0 m from the west corner
 WEST_WALL, WEST_U, WEST_ARCH = 11, 10.33, (.95, 2.5, 1.4)                       # the step-free door
 MOULD_2 = [(-.003, -.2), (-.04, -.15), (-.04, -.11), (-.005, -.07), (-.005, .035), (.03, .06), (.07, .055), (.09, .02), (.13, .0)]
@@ -1240,20 +1296,17 @@ class _Without:
 def _theology(mesh, b, ctx):
     d, m, far = ctx.theology, mesh.close, mesh.detail
     faces = K.painted(mesh, ctx)
-    _tower_low(mesh, ctx, d)
     walls = {e["i"]: (e, K.Wall(e["a"], e["b"]), nb) for e, nb in d.bays}
     for i, (e, w, nb) in walls.items():
         near = i in STREET + PLAZA
         if nb:
             _ground(mesh, ctx, d, b, w, i, [(k + .5) * w.L / nb for k in ground_bays(i, nb)], w.L / nb, 2 if near or i == WEST_WALL else 1)
             _strips(m, d, w, nb, near)
-    towers = [K.Wall(*q) for q in d.tower.faces]
     for f in faces:
-        tower = any(math.dist(f.w.a, t.a) < .02 for t in towers)
         i = next((i for i, (_, w, _) in walls.items() if math.dist(f.w.a, w.a) < .02 and math.dist(f.w.b, w.b) < .02), None)
-        if i is None and not tower:
+        if i is None:
             continue
-        near = tower or i in STREET + PLAZA
+        near = i in STREET + PLAZA
         for s in f.storeys:
             if s.band == G.B_CAS_1:
                 k = round((s.y0 - d.y_arc) / (s.y1 - s.y0))
@@ -1262,7 +1315,8 @@ def _theology(mesh, b, ctx):
     _main_door(mesh, ctx, walls[DOOR_WALL][1])
     _west_door(mesh, ctx, walls[WEST_WALL][1])
     _courses(mesh, d, walls)
-    _tower_top(m, d)
+    G.CLOSEUP.theology_plaza.plaza_close(mesh, ctx)
+    G.CLOSEUP.theology_plaza.tower_close(mesh, ctx)
     _theology_services(m, far, ctx, d, walls)
 
 
@@ -1447,7 +1501,7 @@ def _west_door(mesh, ctx, w):
 
 
 def _courses(mesh, d, walls):
-    """What runs round the building: the base with its splayed top, open at the two doors, the string over
+    """What runs round the building: the base with its splayed top, open at the three doors, the string over
     the ground storey, the mouldings under the coping."""
     m, ring = mesh.close, d.ring
     n = len(ring)
@@ -1464,7 +1518,9 @@ def _courses(mesh, d, walls):
             k = (k + 1) % n
         return out + [wj.at(v)]
     g, h = DOOR_HALF + .24, WEST_ARCH[0] + .12
-    for path in (run(k0, DOOR_U + g, k1, WEST_U - h, wd, ww), run(k1, WEST_U + h, k0, DOOR_U - g, ww, wd)):
+    pw, pu, half = walls[31][1], G.CLOSEUP.theology_plaza.AXIS, 1.95
+    k2 = at[31]
+    for path in (run(k0, DOOR_U + g, k2, pu - half, wd, pw), run(k2, pu + half, k1, WEST_U - h, pw, ww), run(k1, WEST_U + h, k0, DOOR_U - g, ww, wd)):
         K.sweep(mesh, path, [(.14, -.2), (.14, .76), (0, .9)], TRIM, tops=True)
         K.sweep(m, path, [(.14, .66), (.175, .69), (.175, .75), (.15, .78), (.06, .9), (.0, .94)], TRIM, tops=True)
         K.sweep(m, path, [(.14, .0), (.19, .0), (.19, .16), (.14, .22)], TRIM, tops=True)
@@ -1479,132 +1535,6 @@ def _courses(mesh, d, walls):
     loop(m, [(0, y), (.05, y), (.07, y + .05), (.05, y + .1), (0, y + .12)], LIME)
 
 
-def tower_main(mesh, ctx, spec, axis, rows, y_arc, y_roof, body_top, v):
-    """The octagonal tower on the plaza end: the storeys of the building on the three faces that stand
-    free, two stages over the roof, the belfry's tall pointed openings, a spire. Walls inside the building
-    are left out."""
-    c = ctx.frame.to_local(*spec["ll"])
-    rot = math.atan2(axis[1], axis[0])
-    octo = lambda r: [(c[0] + r / math.cos(math.pi / 8) * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + r / math.cos(math.pi / 8) * math.sin(rot + math.pi / 8 + k * math.pi / 4)) for k in range(8)]
-    t = types.SimpleNamespace(c=c, octo=octo, half=spec["width"] / 2, y1=body_top + spec["stage"], faces=[], tip=spec["tip"])
-    ring = octo(t.half)
-    for i in range(8):
-        a, b = ring[i], ring[(i + 1) % 8]
-        free = i in (0, 6, 7)
-        low = -.2 if i in (0, 1, 5, 6, 7) else y_roof
-        if free:
-            t.faces.append((a, b))
-            mesh.wall(LIME, a, b, low, y_arc)
-            vb, vt = G.band_v(G.B_CAS_1)
-            for k, (y0, y1, _) in enumerate(rows):
-                mesh.wall("facade_0", a, b, y0, y1, (0.0, 1.0, vb, vt))
-                G.light_windows(ctx, v, G.B_CAS_1, a, b, y0, y1, 1, G.right_normal(a, b), floor=k + 1)
-            low = y_roof
-        mesh.wall(LIME, a, b, low, t.y1)
-    collar = lambda r, y0, y1: mesh.prism(TRIM, octo(r), y0, y1, top_mat=TRIM, bottom=True)
-    collar(t.half + .2, body_top - .35, body_top)
-    collar(t.half + .22, t.y1, t.y1 + .3)
-    t.yb, t.rb = t.y1 + .3, t.half * .94
-    t.yt = t.yb + spec["belfry"]
-    bell = octo(t.rb)
-    t.bell = [(bell[i], bell[(i + 1) % 8]) for i in range(8)]
-    for a, b in t.bell:
-        w = K.Wall(a, b)
-        w.rect(mesh, LIME, 0, w.L, t.yb, t.yt)
-        o = (w.L / 2, .74, t.yt - 1.15, .8)
-        w.shape(mesh, "theology_pierced", _ring(o, t.yb + .45, 4), .012)
-        for u, y, hu, hy in _holes(t, w.L / 2):                    # the dark holes of the stone lattice
-            w.rect(mesh.detail, "cas_void", u - hu, u + hu, y, y + hy, .03)
-        w.shape(mesh.detail, TRIM, _ring(o, t.yb + .45, 4), .02)
-    for p in octo(t.rb + .04):                                     # a shaft on every corner
-        q = K.at_point(p, tops=True)
-        K.lathe(mesh, q, (0, t.yb, 0), [(.17, 0), (.17, t.yt - t.yb)], TRIM, sides=6, back=True, caps=False)
-    collar(t.rb + .25, t.yt, t.yt + .35)
-    t.y2 = t.yt + 1.1
-    lb = octo(t.rb * .72)
-    t.band = [(lb[i], lb[(i + 1) % 8]) for i in range(8)]
-    for a, b in t.band:
-        w = K.Wall(a, b)
-        w.rect(mesh, LIME, 0, w.L, t.yt + .35, t.y2)
-        y = (t.yt + .35 + t.y2) / 2
-        w.shape(mesh, TRIM, [(w.L / 2, y - .27), (w.L / 2 + .24, y), (w.L / 2, y + .27), (w.L / 2 - .24, y)], .04)
-    collar(t.rb * .76, t.y2, t.y2 + .2)
-    mesh.pyramid(LIME, octo(t.rb * .7), t.y2 + .2, t.tip)
-    mesh.box(TRIM, c, (math.cos(rot), math.sin(rot)), .09, .09, t.tip - .6, t.tip + .7)
-    ctx.record(G.oriented(ring, True), 0.0, t.y2)
-    return t
-
-
-def _holes(t, c):
-    """The holes in a belfry opening: (centre, foot, half width, height)."""
-    out, y, spring = [], t.yb + .7, t.yt - 1.15
-    while y + .22 < spring + .35:
-        out += [(c + s, y, .11, .22) for s in (-.38, 0.0, .38)]
-        y += .42
-    return out + [(c - .19, spring + .32, .09, .18), (c + .19, spring + .32, .09, .18), (c, spring + .56, .07, .12)]
-
-
-def _tower_low(mesh, ctx, d):
-    """The tower at the ground: a narrow window like its neighbours' on each of the three free faces, the
-    base, the string and a foot to the corners."""
-    m, t = mesh.close, d.tower
-    for k, (a, b) in enumerate(t.faces):
-        w = K.Wall(a, b)
-        _ground(mesh, ctx, d, THEOLOGY, w, f"tower{k}", [w.L / 2], w.L, 2, half=.54)
-    ring = [t.octo(t.half)[k] for k in (5, 6, 7, 0, 1, 2)]
-    K.sweep(mesh, ring, [(.14, -.2), (.14, .76), (0, .9)], TRIM, tops=True)
-    K.sweep(m, ring, [(.14, .66), (.175, .69), (.175, .75), (.15, .78), (.06, .9), (.0, .94)], TRIM, tops=True)
-    K.sweep(m, ring, [(.14, .0), (.19, .0), (.19, .16), (.14, .22)], TRIM, tops=True)
-    y = d.y_arc - .05
-    K.sweep(mesh, ring, [(0, y), (.14, y), (.14, y + .3), (0, y + .3)], TRIM, tops=True)
-    K.sweep(m, ring, [(0, y - .17), (.03, y - .17), (.03, y - .12), (.07, y - .07), (.12, y - .04), (.12, y)], LIME, ends=False)
-    K.sweep(m, ring, [(.14, y + .3), (.1, y + .33), (.03, y + .4), (0, y + .4)], TRIM, ends=False)
-    for p in ring[1:-1]:                                          # a slim shaft on every free corner
-        q = K.at_point(p, tops=True)
-        K.lathe(mesh.detail, q, (0, .9, 0), [(.09, 0), (.09, d.y_arc - .97)], TRIM, sides=5, back=True, caps=False)
-        K.lathe(m, q, (0, .84, 0), [(.17, 0), (.17, .08), (.13, .12), (.15, .17), (.1, .24)], TRIM, sides=8, back=True, caps=False)
-        K.lathe(m, q, (0, d.y_arc - .42, 0), [(.095, 0), (.12, .02), (.095, .05), (.1, .1), (.16, .22), (.16, .3)], TRIM, sides=8, back=True, caps=False)
-        K.lathe(mesh.detail, q, (0, d.y_arc + .3, 0), [(.09, 0), (.09, d.y_top - .35 - d.y_arc - .3)], TRIM, sides=5, back=True, caps=False)
-
-
-def _tower_top(m, d):
-    """Mouldings of the tower's stages, the stone frames of the belfry's openings, ribs on the spire."""
-    t = d.tower
-    ring = lambda r, prof, mat=LIME: K.sweep(m, t.octo(r), prof, mat, closed=True)
-    ring(t.half, [(0, d.y_top - .62), (.03, d.y_top - .62), (.08, d.y_top - .5), (.17, d.y_top - .4), (.18, d.y_top - .35)])
-    ring(t.half, [(0, t.y1 - .3), (.03, t.y1 - .3), (.08, t.y1 - .15), (.19, t.y1 - .04), (.2, t.y1)])
-    ring(t.rb, [(0, t.yt - .22), (.03, t.yt - .22), (.1, t.yt - .1), (.22, t.yt - .02), (.23, t.yt)])
-    for a, b in t.bell:
-        w = K.Wall(a, b)
-        o = (w.L / 2, .74, t.yt - 1.15, .8)
-        K.trim(m, w, _legs(o, t.yb + .45, 6), [(-.05, .02), (-.05, .1), (.0, .14), (.06, .12), (.09, 0)], LIME, ends=False)
-        w.bracket(m, TRIM, [(0, t.yb + .28), (.12, t.yb + .32), (.12, t.yb + .38), (0, t.yb + .5)], o[0] - .85, o[0] + .85)
-        for u, y, hu, hy in _holes(t, w.L / 2):
-            K.trim(m, w, K.around(K.Rect(u - hu, u + hu, y, y + hy)), [(0, .03), (0, .055), (.035, .085), (.05, .021)], TRIM, ends=False)
-    for p in t.octo(t.rb + .04):
-        q = K.at_point(p, tops=True)
-        K.lathe(m, q, (0, t.yb, 0), [(.25, 0), (.25, .1), (.2, .16), (.18, .3)], TRIM, sides=8, back=True, caps=False)
-        K.lathe(m, q, (0, t.yt - .55, 0), [(.18, 0), (.21, .03), (.18, .07), (.19, .2), (.26, .4), (.26, .55)], TRIM, sides=8, back=True, caps=False)
-    for a, b in t.band:
-        w = K.Wall(a, b)
-        y = (t.yt + .35 + t.y2) / 2
-        q = [(w.L / 2, y - .27), (w.L / 2 + .24, y), (w.L / 2, y + .27), (w.L / 2 - .24, y)]
-        K.trim(m, w, q, [(-.05, .04), (-.04, .07), (.0, .07), (.02, 0)], TRIM, closed=True)
-    foot, y0 = t.octo(t.rb * .7), t.y2 + .2
-    for i, p in enumerate(foot):                                  # a roll up every edge of the spire
-        d0 = (p[0] - t.c[0], p[1] - t.c[1])
-        L = math.hypot(*d0)
-        q = K.at_point(p, tops=True)
-        top = (t.tip - .55 - y0) / (t.tip - y0)
-        to = q.at(0, 0)
-        e = [(p[0] - d0[0] * f - to[0], p[1] - d0[1] * f - to[1]) for f in (0, top)]
-        K.tube(m, q, [((e[0][0]) * q.eu[0] + e[0][1] * q.eu[1], y0, e[0][0] * q.n[0] + e[0][1] * q.n[1]),
-                      ((e[1][0]) * q.eu[0] + e[1][1] * q.eu[1], t.tip - .55, e[1][0] * q.n[0] + e[1][1] * q.n[1])], K.round_section(.05, 5), TRIM, caps=False)
-    q = K.at_point(t.c, tops=True)
-    K.lathe(m, q, (0, t.tip - .75, 0), [(.12, 0), (.2, .06), (.2, .12), (.13, .2)], TRIM, sides=8, back=True)
-    K.lathe(m, q, (0, t.tip + .35, 0), [(.0, 0), (.16, .08), (.16, .16), (.0, .3)], TRIM, sides=8, back=True, caps=False)
-
-
 def _theology_services(m, far, ctx, d, walls):
     """Generic services of a building of this kind: rainwater pipes in the angles, taps, vents, an alarm bell
     and a hose connection by the main door, lamps on the court side, fittings on the roof."""
@@ -1617,7 +1547,7 @@ def _theology_services(m, far, ctx, d, walls):
     K.alarm_bell(m, w, .5, 3.0, r=.1)
     K.sprinkler_connection(m, wall(24).out(.14), wall(24).L - .75, .5)
     K.camera(m, w, w.L - .4, 3.6)
-    for i, u in ((12, 3.3), (20, 5.9), (24, 8.75), (11, 6.0), (6, 9.3), (6, 27.9), (10, 12.05), (31, 2.98)):
+    for i, u in ((12, 3.3), (20, 5.9), (24, 8.75), (11, 6.0), (6, 9.3), (6, 27.9), (10, 12.05)):
         if u < wall(i).L:
             K.hose_bib(m, wall(i).out(.14), u, .5)
     for i, u in ((20, 11.8), (24, 14.55), (12, 9.7), (6, 15.5), (6, 21.7), (10, 6.05), (11, 14.95)):

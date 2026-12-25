@@ -55,6 +55,8 @@ export function place(P) {
   const skips = [], groups = [];
   const near = (list, p, r) => list.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < r);
   for (const p of P.fronts(5, 0.6, true, 5)) {
+    // behind the plain background houses (tools/closeup/backdrop.py) only a third as many
+    if (p.key % 0.1 > 0.03 && P.collision.solidAt(p.x + p.nx * (p.deep + 0.4), p.z + p.nz * (p.deep + 0.4))?.plain) continue;
     const h = P.headingOf(-p.nx, -p.nz), R = (w) => rand(id, p.x, p.z, w), ux = p.nz, uz = -p.nx;
     /** against the wall at `a` m along it: does it fit? */
     const put = (v, a, turn = 0) => {

@@ -90,9 +90,11 @@ from a hash of the id gives way to any published description. The area's owner a
 |---|---|
 | CDS | Block order as OSM's `building:part` data and the architect's 2019 review deck have it: NW 5-6, NE 7-9, SE 10-11, SW 12-14, NW 15-16, NE 17. Two facades: louvres where a block overhangs, sawtooth panels on its recessed sides. Doors in the two recesses; the undocumented canopies go |
 | Photonics | Nine storeys in total, four crowned towers in a row along the long sides, not at the corners |
-| Cummington Mall | Filed heights and storeys (table H1 of the dossier); fins only where a source shows them |
-| Questrom, 2 Silber Way, 100 Bay State Rd, 565 Comm Ave | Filed heights and storeys (Questrom's top storey a set-back penthouse); Questrom's entrance where the footway ends |
+| Cummington Mall | Filed heights and storeys; 24, 30-38, 44 and 48-52 as in refs/survey/com-cummington-as-built.md, the rest by table H1 of the dossier; fins only where a source shows them |
+| Questrom, 100 Bay State Rd, 565 Comm Ave | Filed heights and storeys (Questrom's top storey a set-back penthouse); Questrom's entrance where the footway ends |
 | Kilachand, Danielsen, The Towers, 580 Comm Ave | Filed heights. The HoJo tower keeps its height: the filed figure cannot hold its storeys |
+| BU Wheelock, 2 Silber Way | Plain brick, four storeys (15.8 m) and three at the Silber Way corner (11.4 m) as photographed; the filed B+8 and 85 ft fit no photograph and are not applied (`refs/survey/realism/bay_state.md`) |
+| School of Social Work, 264 and 270 Bay State Rd | Two mirrored houses of buff brick on pale stone round a court, 17.7 m, green fire escapes, the door in the court (same note) |
 | Leventhal Center | Rebuilt as the 1953 International Style building it is, in its 2014 state. The pub inside the Castle is not a volume of its own |
 | Booth Theatre | The glass wall leans toward Commonwealth Avenue. Its lobby outline must reach the collision data |
 | Morse Auditorium | Seven bays on the north front, door on the axis. Dome unchanged |
@@ -107,7 +109,7 @@ from a hash of the id gives way to any published description. The area's owner a
 | Sargent College | One brick box of six visible storeys in the filed 75 ft, separate windows, stone ground floor and portico |
 | CILSE | Square corners, ten glazed rows and penthouse in the filed 100 ft, cutouts at both ends of the front; the fins' cuts are level |
 | Myles Standish Hall | Prow in flat facets as the filed drawings show; the Annex a separate block of three storeys; one-storey shopfronts the length of Beacon Street |
-| BU Academy | Its 1931 Art Deco front, finished: strip windows between plain and fluted piers under the shell frieze; no pointed arches |
+| BU Academy | Its 1931 Art Deco front, finished: strip windows between plain and fluted piers under the shell frieze; no pointed arches. Two tall storeys and 12.0 m, not the filed three and 46 ft; the door in the south wall (`refs/survey/realism/bay_state.md`) |
 | Row houses with no front (17) | Each gets its bow or flat front, door and stoop like its neighbours |
 | Bay State Road row houses | Stone fronts only on the nine the 1979 city study names; the others that a hash made stone are brick |
 | Row-house areaway rails | A top bar on the main mesh stops the player (about 1,000 triangles) |
@@ -115,13 +117,13 @@ from a hash of the id gives way to any published description. The area's owner a
 | The nine buildings of the generic_walls dossier (BU Children's Center and others, listed there by code) | Its decisions S1 to S5 and S7 as proposed; S6 stays as it is |
 | The eight buildings of the generic_roofs dossier (DeWolfe Boathouse and others, listed there by code) | Its decisions S1 to S5 as proposed; DeWolfe is 12 m to the ridge, as its map tag says |
 | Outsides that the inside surveys corrected (details in the inside dossiers) | The rows below. Published plans and sections beat the present model; filed heights stay. Doors go where the published plan has them, because the insides are entered there |
-| way/29936567 | It is the concrete law library wing with saw-tooth rooflights, not a brick block. Same outline |
-| Law Tower | Storeys of about 3.7 m under a plant crown, total height unchanged; its first five floor lines are Redstone's; the link to the library wing is two storeys only; three pairs of lobby doors on the east face |
+| way/29936567 | The Law library wing is concrete with four curved (quarter-round) north-light monitors running east-west, metal to the south and glass to the north; dark brick only in the ground storey. Same outline. Top 14.4 m |
+| Law Tower | Storeys of about 3.8 m; shoulders 63.6, end slabs 71.3, blank shaft 80.8 (the filed height), chimney on the west side, guyed lattice mast; its first five floor lines are Redstone's; the link to the library wing is two storeys only; three pairs of lobby doors on the east face |
 | Redstone Building | South atrium door in the notch; fifth floor set back behind a terrace; the west strip is the fifth floor overhanging an open lane |
 | The Castle | Front door in the projection on the east side as published; the river terrace is open air; the separate pub block goes, only its one-storey glass room shows |
 | Leventhal Center | Also: entrance at the east end of the street front under its red canopy; glass ground floor and stair tower to the river |
 | Mugar Library | Floors 4 to 6 step back on the east side as in the published section; only the stair and plant tower reaches full height |
-| StuVi 1 | Slabs of 15, 9 and 18 storeys from east to west (they stand the wrong way round now); main door stays on Buick Street |
+| StuVi 1 | Slabs of 15, 9 and 18 storeys from east to west (built 25 December 2026). Main door: ruled here to stay on Buick Street, but every photograph shows it on the south court and none a door on Buick Street, so it is built on the court; owner to confirm (refs/survey/stuvi-dorms.md) |
 | CDS ground floor | Glass line as in the published plan (step at u 40.4) |
 | Booth Theatre | Glass foot about 4.2 m behind the outline, leaning out; two door boxes; the production wing with its real lower roofs |
 | Case, 120 Ashford, Track and Tennis, 300 Babcock | Filed heights: 20.7, 9.1, 9.1 and 12.8 m |
@@ -130,12 +132,12 @@ from a hash of the id gives way to any published description. The area's owner a
 | Kilachand Hall, 10 Kenmore Street, Questrom, Yawkey, Danielsen Hall, HoJo | Front doors where the inside dossier schools_halls.md puts them; Yawkey's wing and block share one set of floor lines |
 | Myles Standish court | One-storey roof over the multipurpose room |
 | Hotel footbridge | Raised to join the second floors of both blocks |
-| 640 Commonwealth | Pale stone or buff walls with a steel and glass stair tower, not red brick, where the cummington dossier agrees or is silent; Mall door at u 2.4 |
+| 640 Commonwealth | Lawn side: cream panels over granite with a stone and glass stair tower; Hinsdale Mall and Cummington Mall: painted Deco fronts, white and blue-grey, cream and mauve east of the chimney (refs/survey/com-cummington-as-built.md); a plain Mall door at u 2.4, NOT RESOLVED |
 | Metcalf | The outside pipes are teal and about 1.3 m across |
 | CILSE, 96-100 Cummington Mall | Main doors on the walls that the inside dossier science.md gives (CILSE: the west wall) |
 | Rooms that are closed | Never named in code, comments or commit messages |
 | Marsh Chapel | Full-height side walls with four tall windows a side, no aisles, low roof (inside dossier chapel_cas.md, fit B); the river door stays shut |
-| Marsh Chapel, side windows | Where the published side photograph puts them, the first one in the first bay behind the front: about 5.15, 10.55, 15.95 and 21.35 m from the front (ESTIMATE), heads near 10.1 m as in the published section. The chapel_theology builder looks at the photograph and the section first and measures again; both sides alike. The places built before (9.5 to 24.0) only repeated the old seven bays. Roof, eave and front stay. The inside follows the outside |
+| Marsh Chapel, side windows | Where the published side photograph puts them, the first one in the first bay behind the front: about 5.15, 10.55, 15.95 and 21.35 m from the front (ESTIMATE), heads near 10.1 m as in the published section. The chapel_theology builder looks at the photograph and the section first and measures again; both sides alike. The places built before (9.5 to 24.0) only repeated the old seven bays. Superseded at the owner's request: roof, gables, great arch and front steps are rebuilt. The architect's section (Cram & Ferguson, 1948) and photos of 1956, 1989, 2021 and 2025 agree on a slope of about 29 degrees: eave 13.65, ridge 18.0, coping 18.7 m above the plaza. The filed 65 ft is taken to be from the lower ground beside the chapel. The inside follows the outside |
 | 704, 718 and 728 Commonwealth | Heights by the map's own addresses: 16.5, 17.7, and by storeys at 728 |
 | CILSE, Babcock Tower (way/1282655709), way/1188211556 | A main door must open on to clear ground: at CILSE and Babcock Tower the generic one opens into the building's own podium; at way/1188211556 a window bar crosses it. Their areas put it right |
 | Hayden and Tsai | Three pointed doorways side by side on the hall's axis (u 42.2, 45.5, 48.8) with narrower bays; the east door stays as the second one |

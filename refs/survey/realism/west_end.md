@@ -118,6 +118,9 @@ brick ground 1.22 x 2.36, +1.33 (bay 2.9), upper 1.04 x 1.78, +0.81; buff ground
 
 Close-tier triangles unless a line says otherwise. Costs use the kit's measured prices (hung window 84 / 50 / 28 at effort 2 / 1 / 0, fixed 52 / 22 / 18, steel 88 / 34 / 16, single door 134, double glazed door 270, storefront 84, downspout about 45, wall pack 22). Kit part names are those of the kit branch; check them after the merge.
 
+> The Packard Building was rebuilt since (`tools/closeup/west_front.py`, `refs/survey/west-front.md`): what W1 and W18 to W21
+> say about its colours, piers and windows no longer holds.
+
 ### W1. Packard Building: make the shopfronts shopfronts: 5,300
 Where: shop storey (y -0.2 to 4.47) of the three Comm Ave walls (6 bays each: 28.1, 27.6, 25.6 m) and the west wall (23 bays, 101.8 m). Today there is no frame, bulkhead or shop door on any of the 41 bays: `lmb_windows` skips this storey because its band `B_SHOP` is a curtain band.
 Model, in each bay between the cream piers (clear width about 3.7 to 4.0 m; painted panes are 2 x 2.10 m wide, y 0.31 to 3.52):

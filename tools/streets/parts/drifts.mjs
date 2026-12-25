@@ -44,13 +44,13 @@ export function build(S, out) {
     }, 1);
   }
   // at the foot of the garden edging, and where it meets the walk to a door
-  for (const b of gardens(S)) for (const i of [0, b.cols.length >> 1, b.cols.length - 1]) {
+  for (const b of gardens(S)) if (b.kind !== 'plain') for (const i of [0, b.cols.length >> 1, b.cols.length - 1]) {
     const c = b.cols[i], q = S.rand(id, c.x, c.z, 'g'), d = b.d0 - 0.01; if (q > 0.55) continue;
     put(c.x + c.nx * d, c.z + c.nz * d, S.facing(c.nx, c.nz), 9);
   }
   // beside the stoops and doors
   for (const D of frontage(S).doors) for (const s of [-1, 1]) {
-    if (D.sill > 0.35) continue; // (the corner of a stoop lies elsewhere)
+    if (D.plain || D.sill > 0.35) continue; // (the corner of a stoop lies elsewhere)
     const e = D.w / 2 + 0.7, x = D.x - D.nz * s * e + D.nx * 0.05, z = D.z + D.nx * s * e + D.nz * 0.05;
     if (S.rand(id, x, z, 'd') > 0.6 || S.buildingAt(x + D.nx * 0.1, z + D.nz * 0.1) || S.y(x, z) !== 0) continue;
     put(x, z, S.facing(-D.nx, -D.nz), 8);

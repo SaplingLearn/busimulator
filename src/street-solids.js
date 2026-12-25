@@ -14,8 +14,10 @@
 // those of the drawn piece at knee to chest height, not of its foot.
 
 import { baked, breathe } from './baked.js';
+import { GARDEN, hang } from './furniture/bollards.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
+import { ARENA_MASTS } from './arena-plaza.js';
 
 const POST = 0.01;
 const post = (x, z, r, top, name, base = 0) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, base, top: base + top, pad: r, name });
@@ -37,9 +39,12 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const p of hw?.poles ?? []) walls.push(post(p.x, p.z, 0.15, 3, 'signal pole'));
   for (const p of hw?.posts ?? []) walls.push(post(p.x, p.z, 0.08, 3, 'signal post'));
 
+  for (const [x, z] of ARENA_MASTS) walls.push(post(x, z, 0.12, 3, 'mast'));
+
   // ---- posts of src/street-furniture.js (everything of src/furniture has walls already, by its `solid`) --------
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
   for (const it of streetFurniture?.items ?? []) {
+    if (it.t === 'bollard' && it.v === 3) { const c = Math.cos(it.h), s = Math.sin(it.h), a = hang(0), b = hang(1); walls.push({ ax: it.x + a[0] * c, az: it.z - a[0] * s, bx: it.x + b[0] * c, bz: it.z - b[0] * s, base: (it.y ?? 0) + GARDEN.y - GARDEN.sag, top: (it.y ?? 0) + GARDEN.y, name: 'chain between bollards' }); }
     if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', it.y ?? 0));
   }
 
@@ -56,6 +61,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
     const w = q.h + D.cutWall + 0.35, nx = q.ox / q.h, nz = q.oz / q.h;
     walls.push({ ax: q.x - nx * w, az: q.z - nz * w, bx: q.x + nx * w, bz: q.z + nz * w, top: 3, name: 'top of the tunnel ramp' });
   }
+
+  // ---- the iron rail up the middle of Marsh Chapel's steps (step_rail in tools/closeup/chapel_theology.py) ----
+  // Its upper half lies above the slab the bake looks at, and a solid of the building there would hide the risers.
+  walls.push({ ax: 83.7, az: -53.15, bx: 84.1, bz: -55.75, top: 2.4, pad: 0.1, name: 'chapel stair rail' });
 
   // ---- water nobody fenced ------------------------------------------------------------------------------------
   if (ctx.ground?.data) for (const w of await baked('water-edges', () => waterEdges(ctx.ground.data))) walls.push(w);
@@ -88,7 +97,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   return station;
   }, 'station', 0.6);
 
-  // ---- iron railings of the buildings ---------------------------------------------------------------------------
+  // ---- iron railings and free-standing columns of the buildings ---------------------------------------------------------------------------
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
   await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
@@ -105,8 +114,21 @@ async function ironwork() {
   if (!res.ok) return null;
   let buf = new Uint8Array(await res.arrayBuffer());
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-  return decodeDetail(buf, null).children.filter((m) => IRON.test(m.name.replace(/^detail-/, '')))
-    .map((m) => ({ pos: m.geometry.attributes.position.array, idx: m.geometry.index.array }));
+  return decodeDetail(buf, null).children.map((m) => {
+    const pos = m.geometry.attributes.position.array, idx = m.geometry.index.array;
+    return { pos, idx: IRON.test(m.name.replace(/^detail-/, '')) ? idx : standing(pos, idx) };
+  }).filter((l) => l.idx.length);
+}
+
+/** Of the other materials only what stands like a post: faces from knee height or lower to above the head. */
+const FOOT = 1, OVERHEAD = 2; // m
+function standing(pos, idx) {
+  const out = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = pos[idx[t] * 3 + 1], b = pos[idx[t + 1] * 3 + 1], c = pos[idx[t + 2] * 3 + 1];
+    if (Math.min(a, b, c) <= FOOT && Math.max(a, b, c) >= OVERHEAD) out.push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  return out;
 }
 
 /**

@@ -786,8 +786,8 @@ def spaced(line, pitch, margin=0.0, out=0.0, centred=True):
 _PAINTED = {
     "B_BRICK": (3, 1, 1), "B_BRICK_GROUND": (3, 2, 0), "B_BROWNSTONE": (3, 0, 1), "B_WOOD": (3, 1, 1), "B_BUFF": (2, 1, 0),
     "B_WARREN": (3, 0, 1), "B_SERT_TOWER": (4, 1, 0), "B_SERT_TOWER_G": (4, 1, 0), "B_HARIRI": (3, 2, 1), "B_HOTEL": (3, 0, 1),
-    "B_TERRA": [(3, 0, 0), (2, 0, 0)], "B_TERRACOTTA": (4, 2, 1), "B_PHOTONICS": (2, 0, 1), "B_QUESTROM": [(2, 1, 0), (2, 0, 0)],
-    "B_WARREN_1": (3, 1, 0), "B_WARREN_3": (3, 0, 0), "B_CAS_1": (2, 1, 1), "B_WEST_1": [(3, 0, 0), (2, 0, 0)], "B_WEST_3": (3, 3, 0),
+    "B_TERRA": [(2, 0, 0)] * 4, "B_TERRACOTTA": (4, 2, 1), "B_PHOTONICS": (2, 0, 1), "B_QUESTROM": [(2, 1, 0), (2, 0, 0)],
+    "B_WARREN_1": (3, 1, 0), "B_WARREN_3": (3, 0, 0), "B_CAS_1": (2, 1, 1), "B_WEST_1": [(3, 0, 0)] + [(2, 0, 0)] * 3, "B_WEST_3": (3, 3, 0),
     "B_ORD_BASE": (3, 0, 0), "B_ORD_UPPER": (3, 5, 2), "B_ORD_UPPER_BUFF": (3, 5, 2),
 }
 _FRAMES = {}

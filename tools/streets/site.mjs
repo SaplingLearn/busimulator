@@ -94,6 +94,10 @@ export async function createSite() {
   const layout = S.transit = buildTransitLayout(ground);
   const footprints = readJson('public/data/building-footprints.json').map((f) => ({ osm: f.osm, rings: f.rings.map((r) => r.flatMap(([a, b]) => toWorld(a, b))) }));
 
+  /** OSM ids of the plain background houses (tools/closeup/backdrop.py): a hedge at most, and nothing at
+   *  the foot of their walls (S.walls leaves them out), so that the close tier stays within its limit. */
+  S.backdrop = new Set(readJson('public/data/building-models.json').campuses[0].buildings.filter((b) => b.backdrop).map((b) => b.osm));
+
   // ---- the height: crew core's src/surface.js as soon as it exists
   // (built when first asked for: it wants the collision world). Its kerbs, ramps and aprons are used at once;
   // its heights only when the game draws them too, that is when src/ground.js reads src/surface.js
@@ -284,7 +288,7 @@ export async function createSite() {
    *  over 2 m with a sidewalk, path or plaza in front of it. Going along +x keeps the building behind. */
   lazy(S, 'walls', () => {
     const out = [];
-    for (const f of footprints) for (const r of f.rings) for (let i = 0; i < r.length; i += 2) {
+    for (const f of footprints) if (!S.backdrop.has(f.osm)) for (const r of f.rings) for (let i = 0; i < r.length; i += 2) {
       const k = (i + 2) % r.length; let ax = r[i], az = r[i + 1], bx = r[k], bz = r[k + 1]; const L = Math.hypot(bx - ax, bz - az);
       if (L < 2) continue;
       let nx = -(bz - az) / L, nz = (bx - ax) / L; const mx = (ax + bx) / 2, mz = (az + bz) / 2;

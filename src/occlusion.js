@@ -119,6 +119,7 @@ export async function createOccluders(ctx) {
   const V = new Float64Array(16), P = new Float64Array(16);
   // per-frame numbers live in typed arrays: no boxed doubles, no allocation in the frame loop
   const F = new Float64Array(4); // camera x y z, near plane
+  const D = new Float64Array(16); // world -> depth, buffer column, buffer row (these two times w), w: a row of four each
   const I = new Int32Array(4);   // rowRange result lo, hi; excluded-vertex count
   const msBox = new Float64Array(1);
   const stats = { walls: 0, get ms() { return msBox[0]; } };
@@ -247,25 +248,24 @@ export async function createOccluders(ctx) {
     // the corner of a pixel where each plane's 1/depth is smallest (it is affine)
     const aox = a.m[0] < 0 ? 1 : 0, aoy = a.m[1] < 0 ? 1 : 0;
     const box = two && b.m[0] < 0 ? 1 : 0, boy = two && b.m[1] < 0 ? 1 : 0;
+    const a0 = a.m[0], a1 = a.m[1], a2 = a.m[2], b0 = two ? b.m[0] : 0, b1 = two ? b.m[1] : 0, b2 = two ? b.m[2] : 0, parts = two ? 4 : 1;
     for (let y = py0; y < py1; y++) {
       const k = y - py0;
       // pixels of this row that hold a vertex of either polygon: never taken
       I[2] = 0;
       rowVertices(a, y);
       if (two) rowVertices(b, y);
-      for (let c = 0; c < 4; c++) {
+      const ay = a1 * (y + aoy), by = b1 * (y + boy), row = y * W, holds = I[2] > 0;
+      for (let c = 0; c < parts; c++) {
         // pixel columns x with [x, x+1] inside a range of corner row y and one of row y + 1
         const lo = Math.max(c & 1 ? R2l[k] : R1l[k], c & 2 ? R2l[k + 1] : R1l[k + 1]);
         const hi = Math.min(c & 1 ? R2h[k] : R1h[k], c & 2 ? R2h[k + 1] : R1h[k + 1]) - 1;
         for (let x = Math.max(0, lo); x <= hi && x < W; x++) {
-          let m = a.m[2] + a.m[0] * (x + aox) + a.m[1] * (y + aoy);
-          if (two) { const mb = b.m[2] + b.m[0] * (x + box) + b.m[1] * (y + boy); if (mb < m) m = mb; }
-          if (!(m > 0)) continue;
-          if (I[2] && excluded(x)) continue;
+          let m = a2 + a0 * (x + aox) + ay;
+          if (two) { const mb = b2 + b0 * (x + box) + by; if (mb < m) m = mb; }
           // stored as 1 / (farthest depth), a hair smaller so float rounding stays on the safe side
-          const v = m * 0.999;
-          const p = y * W + x;
-          if (v > d[p]) d[p] = v;
+          const v = m * 0.999, p = row + x;
+          if (v > d[p] && !(holds && excluded(x))) d[p] = v; // (never below 0, what an empty pixel holds)
         }
       }
     }
@@ -330,6 +330,13 @@ export async function createOccluders(ctx) {
     for (let w = W, h = H; ; w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
       lw[nLevels] = w; lh[nLevels] = h; nLevels++;
       if ((w === 1 && h === 1) || nLevels === levels.length) break;
+    }
+    for (let k = 0; k < 4; k++) {
+      const x = V[k * 4], y = V[k * 4 + 1], z = V[k * 4 + 2], e = k === 3 ? 1 : 0, w = P[3] * x + P[7] * y + P[11] * z + P[15] * e;
+      D[k] = -z;
+      D[4 + k] = ((P[0] * x + P[4] * y + P[8] * z + P[12] * e) * 0.5 + 0.5 * w) * W;
+      D[8 + k] = (0.5 * w - (P[1] * x + P[5] * y + P[9] * z + P[13] * e) * 0.5) * H;
+      D[12 + k] = w;
     }
     levels[0].d.fill(0, 0, W * H); // 1 / farthest depth; 0 = nothing hides anything
     stats.walls = 0;
@@ -405,22 +412,19 @@ export async function createOccluders(ctx) {
   function rectHidden(b, o) {
     if (W === 0 || empty) return false;
     const x0 = b[o], y0 = b[o + 1], z0 = b[o + 2], x1 = b[o + 3], y1 = b[o + 4], z1 = b[o + 5];
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, zmin = Infinity;
+    // the nearest corner: the least depth along each axis (it is a sum of the three)
+    const zx0 = D[0] * x0, zx1 = D[0] * x1, zy0 = D[1] * y0, zy1 = D[1] * y1, zz0 = D[2] * z0, zz1 = D[2] * z1;
+    const zmin = (zx0 < zx1 ? zx0 : zx1) + (zy0 < zy1 ? zy0 : zy1) + (zz0 < zz1 ? zz0 : zz1) + D[3];
+    if (zmin < F[3]) return false; // reaches the camera: never hidden
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < 8; i++) {
       const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
-      const ex = V[0] * x + V[4] * y + V[8] * z + V[12];
-      const ey = V[1] * x + V[5] * y + V[9] * z + V[13];
-      const dz = -(V[2] * x + V[6] * y + V[10] * z + V[14]);
-      if (dz < F[3]) return false; // reaches the camera: never hidden
-      const X = P[0] * ex + P[4] * ey - P[8] * dz + P[12];
-      const Y = P[1] * ex + P[5] * ey - P[9] * dz + P[13];
-      const w = P[3] * ex + P[7] * ey - P[11] * dz + P[15];
-      const px = (X / w * 0.5 + 0.5) * W, py = (0.5 - Y / w * 0.5) * H;
+      const w = 1 / (D[12] * x + D[13] * y + D[14] * z + D[15]);
+      const px = (D[4] * x + D[5] * y + D[6] * z + D[7]) * w, py = (D[8] * x + D[9] * y + D[10] * z + D[11]) * w;
       if (px < minX) minX = px;
       if (px > maxX) maxX = px;
       if (py < minY) minY = py;
       if (py > maxY) maxY = py;
-      if (dz < zmin) zmin = dz;
     }
     // pixels the projected box can touch, clamped to the buffer
     let ax = Math.floor(minX), bxp = Math.floor(maxX), ay = Math.floor(minY), byp = Math.floor(maxY);

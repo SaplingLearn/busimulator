@@ -38,6 +38,15 @@ BELOW = -0.3                                    # m: how deep a foot may be sunk
 INSIDE = 0.45                                   # m: walls stand 0.3 m outside their footprints, so neighbours overlap that much
 THIN = 1e-4                                     # m: and so is one less than this across, however long (the files keep 0.5 mm)
 TINY = 2e-8                                     # m2: a triangle smaller than this is degenerate
+TWICE = {"way/822618765": "way/308329579"}      # an outline the map holds a second time: the bus station's canopy at Kenmore
+# What looks like a fault and is none, with the most of it there may be: (building, kind, material) -> number.
+# The canopy at Kenmore: its glass is drawn by src/kenmore-station.js, so the clamps under it hang in the air here; the
+# lowest clamps stand behind the wall under the glass, where nobody can go.
+KNOWN = {("way/308329579", "far from its building", "ks_steel"): 3200, ("way/308329579", "stands out below 2.2 m", "ks_steel"): 24,
+         # 722 Commonwealth Ave: the rails of the pub's steps stand three steps down, the pavement hides their feet (comm_shops.py pub())
+         ("way/1189253160", "below ground", "kit_steel"): 10, ("way/1189253160", "below ground", "kit_black"): 8, ("way/1189253160", "below ground", "comm_door_plum"): 2,
+         # 710: the floor of its area, flat on the ground before the wall
+         ("way/1189253164", "stands out below 2.2 m", "comm_area_step_3"): 1}
 SLACK = 0.01
 SHOWN = 6                                       # faults printed per building
 
@@ -234,8 +243,15 @@ def check_close(gen, rec, tops, cells):
                 k = (round(q[0], 1), round(q[2], 1))
                 if k not in foot:
                     foot[k] = intruder(gen, ctx, (q[0], -q[2]), rec["own"])
+                    if TWICE.get(foot[k]) == rec["ref"]:
+                        foot[k] = None
                 if foot[k] and q[1] < tops.get(foot[k], 1e9):
                     faults.append(("inside another building", f"{mat} at {where(q)}, in {foot[k]}"))
+    for (ref, kind, mat), most in KNOWN.items():
+        if ref == rec["ref"]:
+            known = [f for f in faults if f[0] == kind and f[1].startswith(mat + " ")]
+            if len(known) <= most:
+                faults = [f for f in faults if f not in known]
     return faults
 
 

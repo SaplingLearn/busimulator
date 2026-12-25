@@ -3,7 +3,7 @@
 Every part of `tools/closeup/kit.py` in a line. Costs are triangles at effort 2/1/0 for the sizes the
 gallery uses. `python3 tools/closeup/gallery.py out --only "text|text"` prints a part's cost,
 `--shoot` photographs it. The docstring has all the arguments; how walls, tiers and `effort` work is at
-the top of `kit.py`; a whole building done this way is `tools/closeup/example.py`.
+the top of `kit.py`; a whole building done this way is `tools/closeup/example.py` (it runs on no building now; copy it).
 
 `m` is the mesh of a tier: `mesh.close` for what is seen within 50 m and stands out less than 0.3 m,
 `mesh.detail` to 150 m, `mesh` for what blocks the way or has a silhouette. `w` is a `Wall`, `r` a

@@ -79,7 +79,12 @@ export function buildReach(w, edges) {
     return area;
   };
   const sp = w.collision.spawn;
-  const area = flood(jj(sp.z) * W + ii(sp.x), 1, 2);
+  let area = flood(jj(sp.z) * W + ii(sp.x), 1, 2);
+  // (the river behind its shore walls is such a piece too, and stays shut)
+  const dry = (v) => { let n = 0, wet = 0; for (let k = 0; k < W * H; k += 997) if (free[k] === v) { n++; if (inWater(w, X(k % W), Z(Math.floor(k / W)))) wet++; } return n > 0 && wet < n * 0.3; };
+  // the other bank: a large piece one walks to over a bridge's deck, which this flat map does not know
+  for (let k = 0; k < W * H; k++) if (free[k] === 1) { const n = flood(k, 1, 3); if (n * RES * RES > 5e4 && dry(3)) area += flood(k, 3, 2); else if (n * RES * RES > 5e4) flood(k, 3, 4); }
+  for (let k = 0; k < W * H; k++) if (free[k] > 2) free[k] = 1;
   return { buf, W, H, area: area * RES * RES };
 }
 export function openReach(r, B) {
@@ -137,6 +142,9 @@ export function invisibleWalls(w, D, reach, edges, add) {
   }
 }
 
+/** What the feet's height counts as for the walls, as footing() of src/player.js: on a deck its own, else the street's. */
+const footing = (y) => (y > 1.5 ? y : 0);
+
 /** (b) Drawn at body height, and the player walks through it. */
 export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
   const col = w.collision, R = w.RADIUS, H = w.HEIGHT;
@@ -145,7 +153,8 @@ export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
     const ex = D.bx[i] - D.ax[i], ez = D.bz[i] - D.az[i], n = Math.max(1, Math.ceil(hyp(ex, ez) / 0.3));
     for (let k = 0; k <= n; k++) {
       const x = D.ax[i] + ex * k / n, z = D.az[i] + ez * k / n;
-      if (reach.at(x, z) !== 2 || !col.isFree(x, z, R - 0.05, 0, H)) continue;
+      if (reach.at(x, z) !== 2) continue;
+      const f = footing(w.groundY(x, z)); if (!col.isFree(x, z, R - 0.05, f, f + H)) continue;
       add({ kind: 'walk-through', x, z, size: 0.3, much: D.hi[i], touch: D.names[D.src[i]], how: 'static: drawn piece in open ground' });
     }
   }
@@ -156,9 +165,11 @@ export function corridor(w, e, solidCars, add) {
   const N = w.net.walk.nodes, a = N[e.a], b = N[e.b], L = hyp(b.x - a.x, b.z - a.z);
   if (L < 0.8) return;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, G = 0.15, r = 0.3, n = Math.ceil(L / G);
+  // the path's own height along it: up a stair, over a bridge, or under it
+  const foot = new Float64Array(n + 1); for (let i = 0, y; i <= n; i++) { const s = Math.min(L, i * G); y = w.groundY(a.x + ux * s, a.z + uz * s, y); foot[i] = footing(y); }
   const tryWidth = (half) => {
     const m = Math.floor(half / G), W = 2 * m + 1, seen = new Uint8Array((n + 1) * W), st = [];
-    const free = (i, k) => { const s = Math.min(L, i * G), d = (k - m) * G, x = a.x + ux * s - uz * d, z = a.z + uz * s + ux * d; return w.collision.isFree(x, z, r, 0, w.HEIGHT) && !solidCars(x, z, r); };
+    const free = (i, k) => { const s = Math.min(L, i * G), d = (k - m) * G, x = a.x + ux * s - uz * d, z = a.z + uz * s + ux * d; return w.collision.isFree(x, z, r, foot[i], foot[i] + w.HEIGHT) && !(foot[i] === 0 && solidCars(x, z, r)); };
     for (let k = 0; k < W; k++) if (free(0, k)) { seen[k] = 1; st.push(k); }
     let far = st.length ? 0 : -1;
     while (st.length) {
@@ -169,8 +180,8 @@ export function corridor(w, e, solidCars, add) {
     return Math.max(0, far) * G;
   };
   // a path that leads up to a door, off the map or down to the water ends there: nothing is wrong
-  const ends = (n) => !w.collision.isFree(n.x, n.z, 0.05, 0, w.HEIGHT) || w.collision.clearance(n.x, n.z, 0, w.HEIGHT, 2) < 0.31 || n.x < w.bounds.minX + 1 || n.x > w.bounds.maxX - 1 || n.z < w.bounds.minZ + 1 || n.z > w.bounds.maxZ - 1;
-  if (ends(a) || ends(b)) return;
+  const ends = (n, f) => !w.collision.isFree(n.x, n.z, 0.05, f, f + w.HEIGHT) || w.collision.clearance(n.x, n.z, f, f + w.HEIGHT, 2) < 0.31 || n.x < w.bounds.minX + 1 || n.x > w.bounds.maxX - 1 || n.z < w.bounds.minZ + 1 || n.z > w.bounds.maxZ - 1;
+  if (ends(a, foot[0]) || ends(b, foot[n])) return;
   const at = tryWidth(1.2);
   if (at < 0) return;
   const wide = tryWidth(3);

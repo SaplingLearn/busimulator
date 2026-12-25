@@ -17,7 +17,6 @@ G = None
 # Buildings whose party lines are looked at: a slot is closed where both of its houses are in here.
 BUILDINGS = {
     "way/1189253162", "way/1189253163", "way/1189253164", "way/1189253165",             # 708 to 714 Commonwealth Avenue
-    "way/29559484", "way/485216309", "way/485216311", "way/485216313", "way/485216314",     # 650 to 660 Beacon Street
     "way/1235201680", "way/468538536",                                                    # the auto row by the car park
 }
 DEEP = 0.07        # m: how far inside the slot the strip stands

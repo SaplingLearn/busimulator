@@ -51,6 +51,7 @@ import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD } from './transit-data.j
 import { TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { busStopPlaces, drawBusStops } from './bus-stops.js';
+import { OPENINGS, stationGlass } from './kenmore-station.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
 
@@ -1898,6 +1899,7 @@ export function* transitSteps(groundData) {
       strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, 0);
     }
   }
+  for (const [a, b, c, d] of OPENINGS) maskB.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [c[0], 0, c[1]], [d[0], 0, d[1]], col.cutFloor); // and over the stairs at Kenmore
 
   // ---- sign boards: plain text on a canvas atlas -----------------------------------------------
   const signGeo = buildSignGeometry(signs);
@@ -1918,6 +1920,7 @@ export function* transitSteps(groundData) {
     const lit = []; // stations wave 3: shelter lamp lenses, and the panels of the bus shelters, night only
     if (env.surface && env.net) api.busStops = busStopPlaces({ net: env.net, ground: groundData, surface: env.surface, collision: env.collision });
     if (api.busStops) stats.busStops = drawBusStops({ solid: Ssh, detail: Sd, glass: G, rgb, glassAlpha: GLASS_ALPHA, lamp: () => { const B = new Builder(); lit.push(B); return B; } }, api.busStops);
+    stationGlass(G, rgb);
     yield;
     const staticParts = [];
     for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar]]) {
@@ -1928,7 +1931,7 @@ export function* transitSteps(groundData) {
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
     yield;
-    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static');
+    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true });
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';

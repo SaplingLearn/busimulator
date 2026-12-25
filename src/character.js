@@ -2103,8 +2103,9 @@ function people_wornIndex(c) {
  * @returns {{
  *   object: THREE.Group,  faces -z, feet at y = 0; the lean is applied to it
  *   mesh: THREE.Mesh,     castShadow / receiveShadow set
- *   update(dt, motion: { speed, turnRate?, mount?, pedal?, crank?, lean? }): void,
- *                         the last four only matter in the 'ride' pose: mount 0..1 runs poseMount
+ *   update(dt, motion: { speed, turnRate?, quick?, mount?, pedal?, crank?, lean? }): void,
+ *                         quick: times the natural step rate (default 1), the stride shortened to
+ *                         match, so the feet still hold the ground; the last four only matter in the 'ride' pose: mount 0..1 runs poseMount
  *                         (1, the default: on the bike), pedal 0..1 blends from astride with a
  *                         foot down to pedalling (default 1), crank sets the crank turn instead
  *                         of advancing it from speed, lean sets the roll instead of deriving it
@@ -2158,6 +2159,8 @@ export function createCharacter(look = LOOKS[0]) {
     const speed = motion.speed ?? 0, turnRate = motion.turnRate ?? 0;
     const h = compiled.build[0];
     gaitRate(speed, h, rate);
+    const quick = motion.quick ?? 1; // same ground speed in more, shorter steps
+    rate.cadence *= quick; rate.stride /= quick;
     if (poseName === 'ride') {
       const mount = motion.mount ?? 1, pedal = motion.pedal ?? 1;
       if (motion.crank != null) ridePhase = ((motion.crank % 1) + 1) % 1;

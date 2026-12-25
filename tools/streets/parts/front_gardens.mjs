@@ -36,6 +36,8 @@ export function gardens(S) {
     const r = b.seed, deep = b.depth, kind = b.row ? (r < 0.42 ? 'ivy' : r < 0.74 || deep < 1.4 ? 'mulch' : 'lawn') : deep < 1.2 ? 'mulch' : r < 0.6 ? 'lawn' : 'mulch';
     // a clipped hedge behind the edge stone of some, never of the thin ones
     const hedge = deep > 1.5 && b.len > 2 && kind !== 'ivy' && R(b, 'hedge') < (b.row ? 0.45 : 0.55);
+    // a background house has its lawn from the ground bake, and here a hedge or nothing
+    if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24, shrubs: [], edged: false };
     const shrubs = [], n = b.cols.length, at = (i, d) => { const c = b.cols[i]; return [c.x + c.nx * d, c.z + c.nz * d]; };
     if (kind !== 'lawn') for (let i = 0; i < n; i += kind === 'ivy' ? 5 : 2) {
       const c = b.cols[i], room = c.d1 - b.d0 - EDGE.w, q = S.rand('garden', c.x, c.z, 'shrub'); if (q > (kind === 'ivy' ? 0.3 : b.row ? 0.66 : 0.4)) continue;
@@ -45,7 +47,7 @@ export function gardens(S) {
       shrubs.push({ x, z, r: rad, h: rad * (1.25 + 0.7 * S.rand('garden', c.x, c.z, 'h')), v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4 });
     }
     return { ...b, kind, hedge, shrubs, edged: b.row || kind === 'mulch' };
-  });
+  }).filter((b) => b.kind !== 'plain' || b.hedge);
   // the railed areas: planted, or left as stone
   P.areas = F.areas.filter((a) => a.w > 0.8 && a.d > 0.6 && S.rand('garden', a.x, a.z, 'area') < 0.72).map((a) => ({ ...a, kind: S.rand('garden', a.x, a.z, 'kind') < 0.6 ? 'ivy' : 'mulch' }));
   plans.set(S, P);
@@ -71,7 +73,7 @@ const P2 = (b, i, d, o) => { const c = b.cols[i]; return [c.x + c.nx * d - o.x, 
 const returns = (S, b) => { const F = frontage(S), n = b.cols.length - 1; return [0, n].map((i) => { const c = b.cols[i], s = i ? 1 : -1, d = b.d0 + 0.45; return !F.blocked(c.x + c.nx * d - c.nz * -s * 0.25, c.z + c.nz * d + c.nx * -s * 0.25, 0.22); }); };
 
 export function far(S, out) {
-  for (const b of gardens(S)) {
+  for (const b of gardens(S)) if (b.kind !== 'plain') {
     const y = FILL[b.kind], mat = b.kind === 'ivy' ? 'front_gardens_ivyground' : b.kind === 'lawn' ? 'front_gardens_lawn' : 'mulch', e = b.edged ? EDGE.w * 0.8 : 0;
     // the ground of the bed: pieces that share their corners, all from one origin, so that no crack opens between them
     const m = from(b, b.cols.length >> 1);
@@ -110,7 +112,7 @@ const LONG = [0.75, 0.95, 1.15, 1.4];
 export function build(S, B) {
   // nothing pokes through a wall
   const out = { stand: (x, z, h, fn, o) => { const r = o ? 0.46 : 0.05; for (let k = 0; k < 8; k++) if (S.buildingAt(x + r * Math.cos(k * 0.785), z + r * Math.sin(k * 0.785))) return; B.stand(x, z, h, fn, o); } };
-  for (const b of gardens(S)) {
+  for (const b of gardens(S)) if (b.kind !== 'plain') {
     const R = (x, z, w) => S.rand(id, x, z, w), y = FILL[b.kind];
     if (b.edged) line(b, 1e9, (i, j) => { // single stones, each a little out of line
       const a = P2(b, i, b.d0, { x: 0, z: 0 }), e = P2(b, j, b.d0, { x: 0, z: 0 }), L = Math.hypot(e[0] - a[0], e[1] - a[1]), ux = (e[0] - a[0]) / L, uz = (e[1] - a[1]) / L, c = b.cols[i];

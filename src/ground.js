@@ -492,8 +492,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
-  for (const kind of ['grass', 'wood', 'pitch']) {
-    for (const rings of areas[kind] ?? []) b.polygon(rings, Y, col[kind]);
+  // (yard, walk: the lawns round the houses behind the avenue and the way to their doors, tools/patch_ground.mjs)
+  for (const [kind, colour] of [['yard', col.grass], ['walk', col.path], ['grass', col.grass], ['wood', col.wood], ['pitch', col.pitch]]) {
+    for (const rings of areas[kind] ?? []) b.polygon(rings, Y, colour);
   }
 
   // 3. water: the river from river.json, then OSM water (ponds, and the river again so there is
@@ -670,15 +671,33 @@ function lanesOf(net, surface) {
 const mod = (a, b) => a - b * Math.floor(a / b);
 const STREET_RIBBON = new Set(['road', 'bed']);
 
+const DISC_GRID = 0.2; // m
+function inConvex(q, x, z) {
+  let side = 0;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
+    const c = (q[i] - q[j]) * (z - q[j + 1]) - (q[i + 1] - q[j + 1]) * (x - q[j]);
+    if (c * side < 0) return false;
+    if (c) side = Math.sign(c);
+  }
+  return true;
+}
+
 /** The surface's pieces, lowest rank first, without the round ends that lie wholly inside other road. */
-function maskPieces(surface) {
+export function maskPieces(surface) {
   const inside = (p, x, z) => surface.piecesAt(x, z).some((o) => o !== p && o.open && o.rank === p.rank && o.kind !== 'disc');
   return surface.pieces.filter((p) => {
     if (p.kind !== 'disc') return true;
     const q = p.q, n = q.length / 2; let cx = 0, cz = 0;
     for (let i = 0; i < q.length; i += 2) { cx += q[i] / n; cz += q[i + 1] / n; }
-    for (let i = 0; i < q.length; i += 2) for (const t of [0.35, 0.7, 0.995]) if (!inside(p, cx + (q[i] - cx) * t, cz + (q[i + 1] - cz) * t)) return true;
-    return !inside(p, cx + 0.01, cz + 0.013);
+    if (!inside(p, cx + 0.01, cz + 0.013)) return true;
+    let r = 0;
+    for (let i = 0; i < q.length; i += 2) {
+      r = Math.max(r, Math.hypot(q[i] - cx, q[i + 1] - cz));
+      for (const t of [0.35, 0.7, 0.995]) if (!inside(p, cx + (q[i] - cx) * t, cz + (q[i + 1] - cz) * t)) return true;
+    }
+    // and nowhere a gap between them: the sidewalk would show in it, a pale chip on the road
+    for (let x = cx - r + 0.01; x < cx + r; x += DISC_GRID) for (let z = cz - r + 0.013; z < cz + r; z += DISC_GRID) if (inConvex(q, x, z) && !inside(p, x, z)) return true;
+    return false;
   }).sort((a, b) => a.rank - b.rank || a.id - b.id);
 }
 

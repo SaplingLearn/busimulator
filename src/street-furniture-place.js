@@ -678,8 +678,8 @@ export function streetFurnitureWalls(items) {
   for (const it of items) {
     const own = FURNITURE_TYPES[it.t]?.solid, s = typeof own === 'function' ? own(it) : SF_SOLID[it.t];
     if (!s) continue;
-    const c = Math.cos(it.h), sn = Math.sin(it.h);
-    const pts = [[-s[0], -s[1]], [s[0], -s[1]], [s[0], s[1]], [-s[0], s[1]]].map(([lx, lz]) => [it.x + lx * c + lz * sn, it.z - lx * sn + lz * c]);
+    const c = Math.cos(it.h), sn = Math.sin(it.h), z0 = s[3] ?? 0;
+    const pts = [[-s[0], z0 - s[1]], [s[0], z0 - s[1]], [s[0], z0 + s[1]], [-s[0], z0 + s[1]]].map(([lx, lz]) => [it.x + lx * c + lz * sn, it.z - lx * sn + lz * c]);
     for (let k = 0; k < 4; k++) {
       const a = pts[k], b = pts[(k + 1) % 4];
       walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: it.y ?? 0, top: (it.y ?? 0) + s[2], name: it.t });

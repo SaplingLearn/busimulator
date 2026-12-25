@@ -28,7 +28,7 @@ export function hedges(S) {
       let j = i + 1; while (j < c.length - 1 && c[j + 1].nx * c[i].nx + c[j + 1].nz * c[i].nz > 0.9995) j++;
       const at = (k, e) => [c[k].x + c[k].nx * d + c[k].nz * e, c[k].z + c[k].nz * d - c[k].nx * e], A = at(i, i ? 0 : -0.12), B = at(j, j < c.length - 1 ? 0 : 0.12), L = Math.hypot(B[0] - A[0], B[1] - A[1]);
       // Never where a wall or bay comes that far forward, nor over a trunk
-      if (L > 0.8 && !c.slice(i, j + 1).some((q) => q.d1 < d + WIDE / 2)) out.push({ x: (A[0] + B[0]) / 2, z: (A[1] + B[1]) / 2, h: S.facing(c[i].nx, c[i].nz), L, top, kind, seed: S.rand('hedge', A[0], A[1]) });
+      if (L > 0.8 && !c.slice(i, j + 1).some((q) => q.d1 < d + WIDE / 2)) out.push({ x: (A[0] + B[0]) / 2, z: (A[1] + B[1]) / 2, h: S.facing(c[i].nx, c[i].nz), L, top, kind, plain: b.kind === 'plain', seed: S.rand('hedge', A[0], A[1]) });
       i = j;
     }
   }
@@ -49,7 +49,7 @@ export function far(S, out) {
 }
 
 export function build(S, out) {
-  for (const p of hedges(S)) {
+  for (const p of hedges(S)) if (!p.plain) { // (before a background house: the clipped body alone)
     const { n, w } = cut(p), mats = [`hedges_${p.kind}`, `hedges_${p.kind}2`], C = Math.cos(p.h), N = Math.sin(p.h);
     for (let k = 0; k < n; k++) {
       const u = -p.L / 2 + (k + 0.5) * w, v = Math.floor(S.rand(id, p.x + k, p.z) * 4), top = p.top;

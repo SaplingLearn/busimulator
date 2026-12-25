@@ -6,17 +6,20 @@
 // Part of the collision bake (tools/bake_collision.mjs): the result is stored in the header of
 // public/data/collision-glb-segments.bin.
 //
-//   findOpenings(col, triangles) -> [{ solid, osm, pass, pts: [a, b, b2, a2] }]
+//   findOpenings(col, triangles) -> [{ solid, osm, pass, pts: [a, b, b2, a2] } or { solid, osm, all: true }]
 //     col        buildCollision({ models, footprints, river }): outlines only
 //     triangles  readGlbTriangles(glb)
 //     solid      index in col.solids (the outlines come first and in a fixed order)
+//     over       it overlaps one before it in the list, or was found in what those before it leave
+//     all        a roof on posts: nothing of the outline stops anybody, the posts come back as drawn walls
 //     pts        world x, z: a, b on the outline (in its direction), a2, b2 the matching points inside
 //                (a recess) or on the far edge (pass: a passage)
 //
 // How: from every outline edge a ray goes in every 10 cm. It ends at the first drawn face that looks
-// back at it. A face seen from behind means the ray is inside a hollow model: never opened.
+// back at it. A face seen from behind means the ray is inside a hollow model: never opened. Then the
+// same again from the edges of what is left (a corner between two arcades, the open end of a porch).
 
-import { WALL_OUT } from '../src/collision.js';
+import { WALL_OUT, cutOpenings } from '../src/collision.js';
 
 const LO = 0.4, HI = 1.6;         // m: body height, as in src/collision.js
 export const OPENING = {
@@ -25,6 +28,9 @@ export const OPENING = {
   minDepth: 0.6,    // m behind the drawn face: less is a window between two piers, nobody steps into it
   maxDepth: 12,     // m: deeper only when it goes right through
   maxPass: 45,      // m
+  rounds: 4,        // how often what is left is looked at again
+  strip: 2.5,       // m: how thick a rest before an outer wall is
+  roof: 0.6,        // of the rays: so many run clear through under a roof on posts
 };
 
 export function findOpenings(col, triangles, O = OPENING) {
@@ -68,9 +74,10 @@ export function findOpenings(col, triangles, O = OPENING) {
     return sign === 0 ? Infinity : best * sign;
   }
 
-  const out = [];
-  col.solids.forEach((s, si) => {
-    if (s.open || s.walkOnly || s.kind === 'prop' || s.base > LO) return;
+  /** the openings of one solid as its rings are now; again: they have been cut before */
+  function openingsOf(s, si, again) {
+    const out = []; let rays = 0, clear = 0;
+    const END = again ? -0.05 : 0.02; // how near an opening comes to the end of its edge: up to it, or what is left there is a splinter
     const taken = []; // far ends of passages already found from the other side
     s.rings.forEach((r) => { for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
       const ax = r[j], az = r[j + 1], L = Math.hypot(r[i] - ax, r[i + 1] - az); if (L < O.minWidth) continue;
@@ -83,18 +90,33 @@ export function findOpenings(col, triangles, O = OPENING) {
         const d = (k + 0.5) * L / n, px = ax + ux * d, pz = az + uz * d, sx = px - nx * (WALL_OUT + 0.12), sz = pz - nz * (WALL_OUT + 0.12);
         if (col.solidAt(sx, sz)) continue;                        // another building stands against this wall
         const end = exit(s, px, pz, nx, nz, r, j), h = ray(sx, sz, nx, nz, O.maxPass + 1) - 0.12;
-        if (h <= 0) continue;                         // seen from behind
+        rays++;
+        if (h <= 0) {                                 // seen from behind
+          if (again && end && end.t <= O.strip && -h > end.t + WALL_OUT / 2) far[k] = end; // (the outer wall on the far side of a strip that was left before it)
+          continue;
+        }
+        if (end && end.t > O.minDepth * 3 && h > end.t - 2 * WALL_OUT) clear++; // (a thin screen is no roof)
         if (end && h > end.t + 2 * WALL_OUT - 0.05) { if (end.t <= O.maxPass && !col.solidAt(end.x + nx * (WALL_OUT + 0.4), end.z + nz * (WALL_OUT + 0.4))) far[k] = end; continue; }
         if (h > O.minDepth && h <= O.maxDepth && (!end || h < end.t - 0.3)) depth[k] = h;
       }
       const w = L / n;
+      // passages through a rest, whichever edges they leave by
+      if (again) for (let k = 0; k < n;) {
+        if (!far[k]) { k++; continue; }
+        let e = k + 1, D = far[k].t; while (e < n && far[e] && Math.abs(far[e].t - far[e - 1].t) < 0.5) { D = Math.max(D, far[e].t); e++; }
+        if ((e - k) * w >= O.minWidth) {
+          const g0 = Math.max(END, k * w - WALL_OUT), g1 = Math.min(L - END, e * w + WALL_OUT), at = (d, t) => [ax + ux * d + nx * t, az + uz * d + nz * t];
+          out.push({ solid: si, osm: s.osm, pass: true, pts: [at(g0, 0), at(g1, 0), at(g1, D), at(g0, D)] });
+        }
+        k = e;
+      }
       // passages: runs that leave by one and the same edge
-      for (let k = 0; k < n;) {
+      else for (let k = 0; k < n;) {
         if (!far[k]) { k++; continue; }
         let e = k; while (e < n && far[e] && far[e].edge === far[k].edge) e++;
         const d0 = k * w, d1 = e * w;
         if (d1 - d0 >= O.minWidth) {
-          const g0 = Math.max(0.02, d0 - WALL_OUT), g1 = Math.min(L - 0.02, d1 + WALL_OUT), at = (d) => [ax + ux * d, az + uz * d];
+          const g0 = Math.max(END, d0 - WALL_OUT), g1 = Math.min(L - END, d1 + WALL_OUT), at = (d) => [ax + ux * d, az + uz * d];
           const A = at(g0), B = at(g1), E0 = exit(s, A[0], A[1], nx, nz, r, j), E1 = exit(s, B[0], B[1], nx, nz, r, j);
           if (E0 && E1 && E0.edge === E1.edge && !taken.some((t) => Math.hypot(t[0] - (A[0] + B[0]) / 2, t[1] - (A[1] + B[1]) / 2) < 1)) {
             out.push({ solid: si, osm: s.osm, pass: true, pts: [A, B, [E1.x, E1.z], [E0.x, E0.z]] });
@@ -108,11 +130,14 @@ export function findOpenings(col, triangles, O = OPENING) {
       for (let k = 0; k < n;) {
         if (!depth[k]) { k++; continue; }
         let e = k; while (e < n && depth[e]) e++;
-        let best = null;
-        for (let p = k; p < e; p++) { let m = Infinity; for (let q = p; q < e; q++) { m = Math.min(m, depth[q]); const W = (q + 1 - p) * w; if (W < O.minWidth) continue; const area = W * m; if (!best || area > best.area) best = { area, p, q: q + 1, m }; } }
-        if (best) {
-          bays.push({ d0: best.p * w, d1: best.q * w, m: best.m });
-        }
+        // (and what is left of the run beside it, when that is wide enough too: a post stands in the middle of some)
+        const widest = (from, to) => {
+          let best = null;
+          for (let p = from; p < to; p++) { let m = Infinity; for (let q = p; q < to; q++) { m = Math.min(m, depth[q]); const W = (q + 1 - p) * w; if (W < O.minWidth) continue; const area = W * m; if (!best || area > best.area) best = { area, p, q: q + 1, m }; } }
+          if (!best) return;
+          widest(from, best.p); bays.push({ d0: best.p * w, d1: best.q * w, m: best.m }); widest(best.q, to);
+        };
+        widest(k, e);
         k = e;
       }
       // an arcade: deep bays with only a pier between them, and nothing drawn behind the pier, are one
@@ -124,21 +149,39 @@ export function findOpenings(col, triangles, O = OPENING) {
           const dep = Math.max(0.9, m * f - 0.35), x0 = ax + ux * (p.d1 - 0.3) + nx * (dep - WALL_OUT), z0 = az + uz * (p.d1 - 0.3) + nz * (dep - WALL_OUT);
           if (Math.abs(ray(x0, z0, ux, uz, gap + 0.7)) < gap + 0.6) open = f < 0.9 ? open : false;
         }
+        if (open && m * (q.d1 - p.d0) < Math.max(p.m * (p.d1 - p.d0), q.m * (q.d1 - q.d0))) open = false; // (never at the cost of the deeper one)
         if (open) bays.splice(k, 2, { d0: p.d0, d1: q.d1, m }); else k++;
       }
       for (const best of bays) {
-        const g0 = Math.max(0.02, best.d0 - WALL_OUT), g1 = Math.min(L - 0.02, best.d1 + WALL_OUT), D = best.m;
+        const g0 = Math.max(END, best.d0 - WALL_OUT), g1 = Math.min(L - END, best.d1 + WALL_OUT), D = best.m;
         const at = (d, dep) => [ax + ux * d + nx * dep, az + uz * d + nz * dep], A2 = at(g0, D), B2 = at(g1, D);
-        if ([0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * g0 + nx * D * t, az + uz * g0 + nz * D * t) && inside(s, ax + ux * g1 + nx * D * t, az + uz * g1 + nz * D * t))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
+        if (again || [0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * g0 + nx * D * t, az + uz * g0 + nz * D * t) && inside(s, ax + ux * g1 + nx * D * t, az + uz * g1 + nz * D * t))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
       }
     } });
-  });
-  // two openings of one building that meet (an inner corner): keep the larger
+    return !again && rays > 20 && clear > O.roof * rays ? [{ solid: si, osm: s.osm, all: true }] : out;
+  }
+  // two openings of one building that meet (round a corner): the larger as it is, the smaller cut out
+  // of what that leaves (`over`)
   const size = (o) => Math.hypot(o.pts[0][0] - o.pts[1][0], o.pts[0][1] - o.pts[1][1]) * Math.hypot(o.pts[0][0] - o.pts[3][0], o.pts[0][1] - o.pts[3][1]);
-  out.sort((a, b) => a.solid - b.solid || size(b) - size(a));
-  const kept = [];
-  for (const o of out) if (!kept.some((k) => k.solid === o.solid && meet(k.pts, o.pts))) kept.push(o);
-  return kept.map((o) => ({ ...o, pts: o.pts.map((p) => p.map((v) => +v.toFixed(3))) }));
+  const round = (o) => ({ ...o, pts: o.pts.map((p) => p.map((v) => +v.toFixed(3))) });
+  const first = [], over = [];
+  col.solids.forEach((s, si) => {
+    if (s.open || s.walkOnly || s.kind === 'prop' || s.base > LO) return;
+    let out = openingsOf(s, si, false); if (!out.length) return;
+    if (out[0].all) { first.push(out[0]); return; }
+    const whole = s.rings, mine = [];
+    for (const o of out.sort((a, b) => size(b) - size(a))) mine.push(round(mine.some((k) => !k.over && meet(k.pts, o.pts)) ? { ...o, over: true } : o));
+    mine.sort((a, b) => !!a.over - !!b.over);
+    try {
+      for (let n = 0; n < O.rounds; n++) {
+        s.rings = cutOpenings(whole, mine);
+        out = openingsOf(s, si, true); if (!out.length) break;
+        for (const o of out) mine.push(round({ ...o, over: true }));
+      }
+    } finally { s.rings = whole; }
+    for (const o of mine) (o.over ? over : first).push(o);
+  });
+  return [...first, ...over];
 }
 
 function inside(s, x, z) { let c = false; for (const r of s.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; }

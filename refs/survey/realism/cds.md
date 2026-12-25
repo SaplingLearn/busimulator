@@ -2,6 +2,10 @@
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.
 
+> **Superseded, 25 December 2026:** the building was rebuilt from photos and the architect's published drawings of the finished
+> building. See `refs/survey/cds-as-built.md`; where this dossier differs (panel spacing, lean of the louvres, glass podium, the
+> open crown, doors), that file wins.
+
 # Dossier: cds (Center for Computing & Data Sciences, 665 Comm Ave)
 
 For the builder. Study only: nothing in the repository was changed. Code read at commit 3bb485e.

@@ -1,0 +1,71 @@
+// node tools/test_loading.mjs: the loading screen's parts that need no browser (src/loading.js): downloads that fail, stop or
+// are cut are begun anew and then reported; the bar only grows and ends at 100 %; its stages are those of the start.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { STAGES, createProgress, patientFetch } from '../src/loading.js';
+import { createPace } from '../src/pace.js';
+import { defaultQuality, oneLower } from '../src/default-quality.js';
+
+const quick = { tries: 3, again: 0.001, stall: 0.05 };
+const body = (n, { stop = false, close = true } = {}) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n)); if (stop) c.error(new Error('cut')); else if (close) c.close(); } });
+const file = (n, o) => new Response(body(n, o), { headers: { 'content-length': String(o?.of ?? n) } });
+/** A server that gives these answers one after the other; the last one for ever. */
+function server(...answers) {
+  const S = { asked: 0, async fetch(_, { signal }) {
+    const r = answers[Math.min(S.asked++, answers.length - 1)]();
+    if (r === 'silent') return new Promise((ok, no) => { signal.addEventListener('abort', () => no(signal.reason)); });
+    if (r instanceof Error) throw r;
+    return r;
+  } };
+  return S;
+}
+async function ask(S, init) {
+  const seen = { bytes: [], failed: [] };
+  const get = patientFetch(S.fetch, { bytes: (n, got, all) => seen.bytes.push([n, got, all]), failed: (n, why) => seen.failed.push([n, why]) }, quick);
+  try { const r = await get('http://x/models/a.bin?v=1', init); seen.status = r.status; seen.size = (await r.arrayBuffer()).byteLength; } catch (err) { seen.error = err; }
+  return seen;
+}
+
+{ const s = await ask(server(() => file(100))); assert.deepEqual([s.size, s.bytes, s.failed], [100, [['a.bin', 100, 100]], []]); }
+{ const S = server(() => new Response('', { status: 503 }), () => new TypeError('no line'), () => file(9)), s = await ask(S); assert.deepEqual([S.asked, s.size, s.failed.length], [3, 9, 0]); }
+{ const S = server(() => 'silent', () => file(9)), s = await ask(S); assert.deepEqual([S.asked, s.size, s.failed.length], [2, 9, 0]); }
+{ const S = server(() => file(5, { of: 9 }), () => file(5, { stop: true }), () => file(9)), s = await ask(S); assert.deepEqual([S.asked, s.size], [3, 9], 'a short or cut file is not taken for a whole one'); }
+{ const S = server(() => new Response('', { status: 503 })), s = await ask(S); assert.equal(S.asked, 3); assert.ok(s.error); assert.deepEqual(s.failed, [['a.bin', 'HTTP 503']]); }
+{ const S = server(() => 'silent'), s = await ask(S); assert.equal(S.asked, 3); assert.ok(s.error); assert.match(s.failed[0][1], /nothing came/); }
+{ const S = server(() => new Response('', { status: 404 })), s = await ask(S); assert.deepEqual([S.asked, s.status, s.failed.length], [1, 404, 1], 'what is not there is not asked for again'); }
+{ const S = server(() => 'silent'), stop = new AbortController(), p = ask(S, { signal: stop.signal }); stop.abort(); const s = await p; assert.deepEqual([S.asked, s.failed.length], [1, 0], 'who asked may call it off'); assert.ok(s.error); }
+
+{ // the bar
+  const p = createProgress([['a', 1, 'A'], ['b', 1, 'B']], [['models/f.bin', 2]]);
+  assert.deepEqual([p.value, p.text], [0, 'A']);
+  p.file('f.bin', 0.5); assert.equal(p.value, 0.25);
+  p.file('f.bin', 0.1); assert.equal(p.value, 0.25, 'begun anew: it does not go back');
+  p.done('b'); assert.equal(p.value, 1); assert.equal(p.text, '');
+}
+{ // every stage is a mark that the start sets, and in that order
+  const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const main = read('main.js'), rest = [...read('world-start.js').matchAll(/yield \['([\w-]+)'/g)].map((m) => m[1]);
+  const said = (after) => [...main.matchAll(/(?:stage|join)\('([\w-]+)'\)/g)].map((m) => m[1]).filter((n) => (after ? ['world-files', 'culling', 'later-files'] : ['street-solids', 'shaders', 'settled']).includes(n));
+  const order = [...said(true), ...rest, ...said(false)];
+  let at = -1;
+  for (const [name] of STAGES) { const i = order.indexOf(name); assert.ok(i > at, `stage ${name} is missing or out of order in ${order.join(' ')}`); at = i; }
+}
+for (const [hz, want] of [[30, 30], [59.94, 59.94], [60, 60], [60.05, 60.05], [75, 60], [120, 60], [144, 60], [165, 60], [240, 60]]) { // the limit of 60 pictures a second
+  const due = createPace(60); let drawn = 0, worst = 0, before = 0;
+  for (let i = 0; i < hz * 60; i++) { const now = 1000 * i / hz + Math.sin(i * 7.3) * 0.4; if (due(now)) { drawn++; worst = Math.max(worst, now - before); before = now; } }
+  assert.ok(Math.abs(drawn / 60 - want) < 1.5, `${hz} Hz: ${drawn / 60} pictures a second`);
+  assert.ok(worst < Math.max(1000 / hz, 1000 / 60) + 1000 / hz + 1, `${hz} Hz: a gap of ${worst} ms`);
+}
+{ const due = createPace(0); assert.ok(due(0) && due(0.1)); }
+// the preset of a player who chose none, by the name the browser gives the graphics
+for (const [gpu, want] of [
+  ['ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)', 'high'], ['NVIDIA GeForce GTX 980, or similar', 'high'],
+  ['ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (RPL-P), OpenGL ES 3.2)', 'low'], ['Intel(R) HD Graphics, or similar', 'low'], ['Intel(R) Arc(TM) Graphics', 'low'],
+  ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)', 'high'], ['Apple M2', 'high'], ['AMD Radeon RX 7800 XT', 'high'], ['Radeon R9 200 Series, or similar', 'high'],
+  ['AMD Radeon(TM) Graphics', 'low'], ['AMD Radeon RX Vega 8 Graphics', 'low'], ['AMD Radeon 780M (radeonsi)', 'low'], ['Google SwiftShader', 'low'], ['', 'high'],
+]) assert.equal(defaultQuality({ gpu, cores: 16 }), want, gpu);
+assert.equal(defaultQuality({ gpu: 'Apple GPU', mobile: true }), 'medium');
+assert.equal(defaultQuality({ gpu: 'NVIDIA', lowered: oneLower('high') }), 'medium');
+assert.equal(defaultQuality({ gpu: 'Intel', lowered: 'medium' }), 'low');
+
+console.log('loading: ok');

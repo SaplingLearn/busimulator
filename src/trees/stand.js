@@ -42,11 +42,14 @@ export function standing(t, size) {
   };
 }
 
+const KNEE = 0.5; // m
 /** What stops the player: the trunk's half width at knee height as drawn, or as far as its low limbs reach; new
  *  trees with their three stakes. 0: nothing (shrubs are pushed through). */
 export function trunkRadius(t) {
   if (t.kind === 'shrub') return 0;
-  const { size } = formOf(t), s = standing(t, size), r = (size.dbh / 2) * s.girth * s.wide;
+  const { size, K } = formOf(t), s = standing(t, size), r0 = size.dbh / 2;
+  // the flare of its foot (src/trees/grow.js), which reaches a hand's breadth or two out at a great elm
+  const r = r0 * s.girth * s.wide * (1 + Math.exp(-KNEE / s.high / (0.14 + r0 * 0.7)) * ({ ...K.form, ...size.form }.flare ?? 0.55) * 0.8);
   // (limbs that start low: as far out as they are below HEAD; a conifer: its lowest boughs)
   const low = HEAD - (size.clear ?? size.h * 0.3) * s.high, out = size.skirt ? size.skirt * s.wide : low > 0 ? Math.min(FORK, low * 2) : 0;
   return Math.max(r, out, size.stakes ? 0.36 * s.wide : 0);

@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { signalLayout, armY, MAST, POST, HEAD, PED, BUTTON } from './signal-shapes.js';
+import { send } from './send.js';
 
 export const HARDWARE = {
   poleHeight: MAST.height, postHeight: POST.height, bikePost: POST.height, // (read by tools/streets/site.mjs)
@@ -263,7 +264,7 @@ export function createSignalHardware(ctx) {
       ms[n * 2] = shapes[k * 3]; ms[n * 2 + 1] = shapes[k * 3 + 1];
       n++;
     }
-    metal.count = n; metal.instanceMatrix.needsUpdate = true; metal.instanceColor.needsUpdate = true; metalShape.needsUpdate = true;
+    metal.count = n; send(metal.instanceMatrix, n); send(metal.instanceColor, n); send(metalShape, n);
     tris = n * triPer.metal;
     n = 0;
     const hm = headMesh.instanceMatrix.array, hs = headState.array;
@@ -275,7 +276,7 @@ export function createSignalHardware(ctx) {
       hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
       n++;
     }
-    headMesh.count = n; headMesh.instanceMatrix.needsUpdate = true; headState.needsUpdate = true;
+    headMesh.count = n; send(headMesh.instanceMatrix, n); send(headState, n);
     tris += n * triPer.head;
     n = 0;
     const pm = pedMesh.instanceMatrix.array, ps = pedState.array;
@@ -287,7 +288,7 @@ export function createSignalHardware(ctx) {
       ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
       n++;
     }
-    pedMesh.count = n; pedMesh.instanceMatrix.needsUpdate = true; pedState.needsUpdate = true;
+    pedMesh.count = n; send(pedMesh.instanceMatrix, n); send(pedState, n);
     tris += n * triPer.ped;
   }
 

@@ -98,7 +98,7 @@ export class Kit {
       parts.push({ geometry: g, kind: `river-${c.tier}`, far: c.tier === 'main' && !(c.pos[0] > BIG.x[0] && c.pos[0] < BIG.x[1] && c.pos[2] > BIG.z[0] && c.pos[2] < BIG.z[1]) ? SMALL_FAR : TIERS[c.tier].far });
     }
     this.cells.clear();
-    const b = new ChunkedBatch(parts, structureMaterial(), name, { facing: true });
+    const b = new ChunkedBatch(parts, structureMaterial(), name, { facing: true, small: true });
     b.castShadow = true; b.receiveShadow = true;
     return b;
   }

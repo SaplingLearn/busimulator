@@ -1,6 +1,8 @@
 """The worked example: one brick building finished with the kit, from the ground to the cornice.
 
-way/29936567 is a plain three-storey brick block with a stone cornice, made by the generic code: flat
+It ran on way/29936567 while that was taken for a plain three-storey brick block with a stone cornice (it is
+the concrete Law library: tools/closeup/law.py). It runs on nothing now and stays here to be copied: put
+your own building into BUILDINGS. The block was made by the generic code: flat
 painted windows with box sills and lintels, a flat door, a box of a cornice. This module takes the
 parts that were only good enough from across the street out again and puts the kit's in. Copy the
 order of the steps; every step says what to look out for. Nothing here is surveyed: the door, the
@@ -19,7 +21,7 @@ from . import kit as K
 
 G = None
 
-BUILDINGS = {"way/29936567"}
+BUILDINGS = set()
 
 
 def finish(mesh, b, ctx, vols, top):

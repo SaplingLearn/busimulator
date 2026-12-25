@@ -66,7 +66,8 @@ export const PROPS = [
 // around the centre island"). The island is the strip between westbound and eastbound Comm Ave
 // that holds the busway and the station headhouse. Runs follow the kerbs 1.5 m inside (clear of
 // the street lamps at the kerb), from ground.json's carriageways; open at the west tip and the
-// east end (the crossings land there) and where the busway joins eastbound Comm Ave. The pier
+// east end (the crossings land there) and where the busway joins eastbound Comm Ave. The island's south side
+// has a low pipe rail instead (tools/closeup/kenmore_station.py). The pier
 // spacing, heights and the picket pattern are ESTIMATE. [lng, lat] points, west to east or as run.
 export const FENCES = [
   {
@@ -76,8 +77,6 @@ export const FENCES = [
       [-71.0969132, 42.3489334]],
   },
   { id: 'kenmore-island-south-west', path: [[-71.0969192, 42.3488328], [-71.0968036, 42.3488319]] },
-  // (behind the feet of the busway canopy's ribs, not through them)
-  { id: 'kenmore-island-south', path: [[-71.0960492, 42.3488482], [-71.0959713, 42.3488614], [-71.0954359, 42.3488671], [-71.0952947, 42.3488669]] },
 ];
 /** Fence dimensions (ESTIMATE): granite piers every `pierEvery` m, steel pickets between. */
 export const FENCE_DIMS = { pierEvery: 2.6, pierHalf: 0.2, pierTop: 1.15, capHalf: 0.25, capH: 0.08, railTop: 1.0, railLow: 0.14, picketEvery: 0.16 };

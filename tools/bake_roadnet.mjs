@@ -336,7 +336,9 @@ function bezierTry(p0, d0, p3, d3, mode) {
   return out;
 }
 function uturn(p0, d0, p3) {
-  const w = dist(p0, p3), r = Math.max(w, 5);
+  const w = dist(p0, p3); let r = Math.max(w, 5);
+  // a house close behind the end of the street: a tighter turn
+  for (const m = [(p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2]; r > 2.5 && [0, 0.4, 0.8].some((k) => inBuilding(m[0] + d0[0] * (r * 0.75 + k), m[1] + d0[1] * (r * 0.75 + k)));) r -= 0.25;
   return bezier(p0, d0, p3, [-d0[0], -d0[1]]).length && (() => {
     const p1 = [p0[0] + d0[0] * r, p0[1] + d0[1] * r], p2 = [p3[0] + d0[0] * r, p3[1] + d0[1] * r];
     const out = [];

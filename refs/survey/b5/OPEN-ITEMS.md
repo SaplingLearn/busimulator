@@ -174,14 +174,14 @@ Checked and applied: 9 items.
 1. **NOT APPLIED. City street lamps at the Kenmore end:** 24 ft 10 in (7.57 m) steel posts with a 5 ft 1 in (1.55 m) single arm (READ, from a Kenmore Square / Mall source).
    - Built: `LAMPS.street.height 8.6`, `armReach 1.35`.
    - Apply at the Kenmore end; elsewhere this is an ESTIMATE.
-2. **NOT APPLIED (low). The CDS crown at night:** the open-air pavilion as a lit framed void (ESTIMATE). `WINDOWS.looks['way/277434241']` has no crown entry; StuVi 2's `crown` is the pattern to copy.
+2. **DROPPED, 25 December 2026. The CDS crown at night:** there is no open-air pavilion on top, the finished building ends in a closed box (`refs/survey/cds-as-built.md`).
 3. **PARTLY (low). CAS / Theology limestone at night:** a cool grey wash on the lower 2-3 storeys and an amber bleed from the chapel floodlight at CAS's west end (ESTIMATE). Missing from the `looks` entries.
 4. **SKIPPED (D1). Warren:** Tower B dark, construction floods, the lit covered walkway.
 5. **SKIPPED (D2). The Kenmore roof sign and its two night states.**
 
 Checked and applied: 10 items.
 - no facade washes
-- CDS banded by block
+- CDS banded by block (since replaced: `refs/survey/cds-as-built.md`)
 - GSU even, white and late
 - CAS/Theology by bay
 - StuVi patches and crown
@@ -201,9 +201,8 @@ Checked and applied: 10 items.
    - Podium B+3 (READ). Built `WARREN_POD_YS` has 4 storeys to 15.5 m.
    - The roof element is a mechanical penthouse up to 25 ft, 7.6 m (READ, "up to"). Built `WARREN_ROOF_BAND 3.6` is about 1.25 storeys.
    - Tower roof 184 ft (56.1 m): built 55.4 m, fine.
-3. **NOT APPLIED. FitRec rotunda.**
-   - A three-storey drum glazed on its upper two floors, at the FitRec/arena junction, with the climbing wall visible (READ).
-   - Built: FitRec (`way/102385045`) is generic brick. The night zone exists, but there is no drum geometry.
+3. **DONE. FitRec rotunda** (December 2026, `tools/closeup/arena_fitrec.py`; facts in `../realism/arena_fitrec_as_built.md`).
+   - Glass and pale metal with no brick; the doors are in the lobby box west of it. The climbing wall is not drawn (opaque glass).
 4. **NOT APPLIED. Mugar.**
    - Filed B+6+P, 114 ft, 34.7 m, measured from the Bay State Rd grade; it reads as about 6 storeys plus a penthouse above the Comm Ave plaza (READ).
    - Built: the OSM 23.4 m tag; there is no `HEIGHT_OVERRIDES` entry for `way/130209089`.
@@ -214,13 +213,9 @@ Checked and applied: 10 items.
    - That inference rests on putting Mugar and the Law Tower WEST of the GSU; they are EAST (checklist longitudes). So the evidence is weak either way.
    - To settle: one photo of the GSU's west end.
 7. **CONFLICT. GSU two-storey east link to Mugar** (built). The second pass says the GSU "abuts Mugar directly", inferred only from no source describing a link. To settle: a photo.
-8. **CONFLICT. Agganis entrance corner.**
-   - Built: the glazed pavilion at the Harry Agganis Way (south-west) corner.
-   - The promoter's guide: main entrance and box office at the arena's SOUTH-EAST corner (READ).
-   - The statue: "at the entrance to Agganis Way" (READ).
-   - To settle: a photo.
-9. **CONFLICT. One Kenmore Square.** Built from photos: six brick storeys plus two set-back glass storeys. Documents: precast, a stepped curved corner on raked columns, five roof terraces. Photos win until someone looks.
-10. **PHOTO. Agganis flagpole count and spacing.** Built: one per wall segment (`ARENA_FLAG`), count NOT RESOLVED after 18 attempts.
+8. **SETTLED. Agganis entrance corner: both.** Main entrance and box office at the south-east corner (READ), a second canopied entrance with the statue at the south-west (photos). Both built; there is no pavilion in the middle.
+9. **SETTLED 25 December 2026: brick, straight columns (`refs/survey/kenmore-buildings.md`). One Kenmore Square.** Built from photos: six brick storeys plus two set-back glass storeys. Documents: precast, a stepped curved corner on raked columns, five roof terraces. Photos win until someone looks.
+10. **SETTLED. Flagpoles:** eight on the arena, twelve on FitRec's avenue front (photos of March 2022). Built.
 11. **PHOTO. StuVi 1 cladding** (built "buff"; ESTIMATE red-brown brick).
 
 On the limestone range (the researcher's note 2): **no conflict.** Filed heights are CAS 80 ft and Hayden 79 ft overall. Built: CAS front parapet 21.6 m with a set-back top storey to 24.4 m, Hayden 24.1 m, Theology body 24.4 m. That gives the "visible height step at the seam" seen in the photos and still one 80 ft cornice band. The "seven storeys" is B+6+P. Stone Science is lower (19.4 m built against 62 ft = 18.9 m filed), as filed.
@@ -232,7 +227,7 @@ Checked and applied: 12 items.
 - StuVi 2 at 86.6 m with two towers, darker terracotta and a crown band
 - Agganis crown at 20.4 m, curved front and flags
 - Fenway's seven towers with two in the Lansdowne sidewalk
-- CDS: five blocks, 4-storey podium, open crown, louvres and corner terraces
+- CDS: five blocks, 4-storey podium, open crown, louvres and corner terraces (since rebuilt as finished, six blocks and a closed top: `refs/survey/cds-as-built.md`)
 - CAS, Hayden and Theology heights
 - Law Tower red/green panels
 - West Campus dorm heights
@@ -263,7 +258,7 @@ Checked and applied: 12 items.
 10. **PARTLY. CILSE (`way/337489367`).**
     - Built: glass with fins at (1.3, 0.7, 0.35). The survey's fins are U-channel, about 0.10 m wide and projecting 0.36 m (READ).
     - Missing: the grey diagonal floor-line cuts `#8E8E8B`, the copper soffit `#A6603C`, the rounded corner.
-11. **NOT APPLIED (low). Hotel Buckminster (`way/286531247`).** Storeys step by elevation: 6 on a raised basement at Beacon St, 6 at Kenmore, 5 at the Brookline Ave corner. A rounded Kenmore corner; bow stacks in bays 1/4/6/9 on Brookline Ave (READ). Today only the bow rhythm via the `apt` type, if it is typed at all.
+11. **BUILT 25 December 2026 (`refs/survey/kenmore-buildings.md`); the steps in height are not. Hotel Buckminster (`way/286531247`).** Storeys step by elevation: 6 on a raised basement at Beacon St, 6 at Kenmore, 5 at the Brookline Ave corner. A rounded Kenmore corner; bow stacks in bays 1/4/6/9 on Brookline Ave (READ). Today only the bow rhythm via the `apt` type, if it is typed at all.
 12. **NOT APPLIED (low). 497 Comm Ave:** a round corner with a conical cap answering the Buckminster (READ that the corner is rounded; the conical roofs are not confirmed by the BLC report).
 13. **PHOTO / OSM. Row 90, "Kenmore Tower" (`way/29613388`, 38.4 m).**
     - Filings: 560-574 is a ~1954 commercial block or a one-storey bank. The geometry may belong to another building.
@@ -290,8 +285,8 @@ Checked and applied: 14 items.
    - The original 1915 Braves Field outer wall encloses the field, except a 2008 wrought-iron section along Harry Agganis Way (READ).
    - The Spanish Colonial ticket office survives on Harry Agganis Way with its ground-level arches walled in (READ).
    - Today the field's stands come from the sports layer; there is no wall and no ticket office. Code: the generator, a new context landmark.
-2. **NOT APPLIED (low). Auto-row corners:** 1065 Comm Ave's Art Deco centre and the Packard Building (Albert Kahn; showroom with fluted columns and condos over shops) at the west edge (READ).
-3. **PHOTO. 996 Comm Ave is triangular:** which skew street makes it so is NOT RESOLVED.
+2. **NOT APPLIED (low). Auto-row corners:** 1065 Comm Ave's Art Deco centre and the Packard Building (Albert Kahn; showroom with fluted columns and condos over shops) at the west edge (READ). The Packard Building is done (`refs/survey/west-front.md`); 1065 is still open.
+3. **SETTLED. 996 Comm Ave "triangular":** the lot is not; the note most likely means the street gable. Side street: Crowninshield Road. Built, see `refs/survey/west-small-as-built.md`.
 4. **PHOTO. Brookline south side street furniture** (lamp, sign and hydrant types): NOT RESOLVED. Do not copy the BU lamp blindly.
 
 Checked and applied: 6 items.

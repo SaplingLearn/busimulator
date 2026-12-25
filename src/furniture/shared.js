@@ -8,7 +8,7 @@
 //   export const materials = { hydrants_black: { color, kind, vary } };   what src/street-materials.js lacks
 //   export const types = { hydrant: {                                     one entry per type of item it places
 //     size: 0.22,                       radius (m) kept for it when things are placed
-//     solid: [0.17, 0.17, 0.85],        half width, half depth, height the player bumps into; null: none;
+//     solid: [0.17, 0.17, 0.85],        half width, half depth, height the player bumps into (a fourth number moves the box along z); null: none;
 //                                       or (it) => [...]
 //     mid(o, v, it) {},                 seen from the close tier's edge (25 to 60 m) to 65 m, and before
 //                                       the close file has loaded. o: the pen; v: the item's variant

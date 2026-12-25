@@ -2,6 +2,8 @@
 > code of that day. Line numbers of tools/make_building_models.py have moved since: search for the function names.
 > The rulings in docs/plan-realism-pass.md win over these notes. READ: has a source. LOOK: seen in a photo. ESTIMATE: ours.
 
+> 25 December 2026: the Buckminster and One Kenmore Square have been rebuilt since; `refs/survey/kenmore-buildings.md` is the newer note on both.
+
 # Dossier: area "kenmore" (7 buildings, close-tier allowance 65,000 triangles)
 
 Code read at commit 3bb485e. Nothing in the repository was edited.

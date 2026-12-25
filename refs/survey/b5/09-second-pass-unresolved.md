@@ -53,6 +53,8 @@ Resolutions (all READ unless marked):
 
 ## B. CDS (corrections to `landmark-corrections.md`)
 
+**Superseded, 25 December 2026: `refs/survey/cds-as-built.md` (from the finished building) wins over this entry.**
+
 | # | Finding | Tag |
 |---|---|---|
 | 9 | **FIVE stacked "vertical neighbourhoods", one per department, not four** (+ crown). 19 / 5 = ~3.8 floors each, consistent with "shift one bay every 2-3 storeys" | READ (architects' interview, BU Today 2022) |

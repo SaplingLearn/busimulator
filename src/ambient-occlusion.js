@@ -277,6 +277,11 @@ export function createAmbientOcclusion(renderer, params) {
       apply.uniforms.tAO.value = a.texture;
       apply.uniforms.uHalf.value.set(w, h);
     },
+    /** Have the passes' shaders made, ahead of the first picture (call attach first). */
+    ask() {
+      if (!source) return;
+      for (const [material, to] of [[occlusion, a], [across, b], [apply, null]]) { quad.material = material; renderer.setRenderTarget(to); renderer.compile(scene, flat); }
+    },
     render(camera, fog) {
       ran = false;
       if (!source || !this.enabled) return false;

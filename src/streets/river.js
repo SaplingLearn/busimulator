@@ -23,6 +23,23 @@ export const WATER_Y = -1.05;
 export const SKY = {}; // filled by bindWaterSky()
 
 const hyp = Math.hypot;
+/** inRing for a long shore that is asked thousands of times: the same answer from only the edges that cross that z. */
+function ringTest(r) {
+  let z0 = Infinity, z1 = -Infinity;
+  for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
+  const n = Math.max(1, Math.min(2000, r.length >> 2)), k = n / (z1 - z0 || 1), row = (z) => Math.min(n - 1, Math.floor((z - z0) * k));
+  const rows = Array.from({ length: n }, () => []); // the two ends of each edge
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const zi = r[i + 1], zj = r[j + 1]; if (zi === zj) continue;
+    for (let b = row(Math.min(zi, zj)); b <= row(Math.max(zi, zj)); b++) rows[b].push(i, j);
+  }
+  return (x, z) => {
+    if (!(z >= z0 && z <= z1)) return false;
+    let c = false; const e = rows[row(z)];
+    for (let q = 0; q < e.length; q += 2) { const i = e[q], j = e[q + 1]; if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; }
+    return c;
+  };
+}
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 
 /** Ways at street level over the water: [kind, index, half width, parapet]. */
@@ -34,13 +51,16 @@ const LEVEL = [
   { id: 'ipswich', at: [[1266, 275.5], [1296, 275.6]], half: 5.2, right: 9, style: 'steel' },
   { id: 'pike', at: [[1262, 239.5], [1300, 239.5]], half: 15.2, right: 28.5, style: 'barrier' },
 ];
+/** Footways the map leads over the water at street level: a plain footbridge with a railing. */
+const FOOTWAYS = ['p171', 'p172', 'p173', 'p733'];
 
 export function createRiver({ data, river, decks, K }) {
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const polys = [];
   for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
   const outer = (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b)));
-  const wet = (x, z) => polys.some((p) => inRing(p.ring, x, z)) || outer.some((r) => inRing(r, x, z));
+  const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
+  const wet = (x, z) => waters.some((t) => t(x, z));
   const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
 
   // ---- level bridges -------------------------------------------------------------------------------
@@ -55,6 +75,12 @@ export function createRiver({ data, river, decks, K }) {
     const L = hyp(mass[2] - mass[0], mass[3] - mass[1]), tx = (mass[2] - mass[0]) / L, tz = (mass[3] - mass[1]) / L, nx = -tz, nz = tx, o = -30;
     const P = (s, u) => [mass[0] + tx * (s + o) + nx * u, mass[1] + tz * (s + o) + nz * u];
     level.push({ id: 'east', L: L + 60, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(L + 60, -12.2), ...P(L + 60, 12.2), ...P(0, 12.2)], piers: 26 });
+  }
+  for (const id of FOOTWAYS) {
+    const w = way(data, id); if (!w || w.pts.length !== 4) continue;
+    const [ax, az, bx, bz] = w.pts, L = hyp(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx, h = w.w / 2 + 0.05, P = (s, u) => [ax + tx * s + nx * u, az + tz * s + nz * u];
+    // (it goes on by half its width: where two meet at a corner, the corner is floor)
+    level.push({ id: `footway-${id}`, foot: true, L, tx, tz, nx, nz, P, left: -h, right: h, style: 'steel', quad: [...P(-h, -h), ...P(L + h, -h), ...P(L + h, h), ...P(-h, h)] });
   }
   const covered = (x, z) => level.some((l) => inRing(l.quad, x, z));
 
@@ -177,7 +203,8 @@ export function createRiver({ data, river, decks, K }) {
       if (n % 4 === 1 && e.p.big) { K.tier = 'close'; K.fin = FIN.steel; K.col = C.iron; ring(x + e.nx * 0.56, -0.42, z + e.nz * 0.56, 0.13, (e.bx - e.ax) / e.L, (e.bz - e.az) / e.L); }
     }
     // nobody walks into the water: the bank is a wall for feet, not for the camera
-    const n = Math.max(1, Math.round(e.L / (onBoards((e.ax + e.bx) / 2, (e.az + e.bz) / 2, e.L / 2 + 3) ? 0.5 : 4)));
+    const footway = level.some((l) => { if (!l.foot) return false; const s = Math.max(0, Math.min(l.L, ((e.ax + e.bx) / 2 - l.P(0, 0)[0]) * l.tx + ((e.az + e.bz) / 2 - l.P(0, 0)[1]) * l.tz)), c = l.P(s, 0); return hyp(c[0] - (e.ax + e.bx) / 2, c[1] - (e.az + e.bz) / 2) < e.L / 2 + 3; });
+    const n = Math.max(1, Math.round(e.L / (footway || onBoards((e.ax + e.bx) / 2, (e.az + e.bz) / 2, e.L / 2 + 3) ? 0.5 : 4)));
     for (let k = 0; k < n; k++) {
       const x0 = e.ax + ((e.bx - e.ax) * k) / n, z0 = e.az + ((e.bz - e.az) * k) / n, x1 = e.ax + ((e.bx - e.ax) * (k + 1)) / n, z1 = e.az + ((e.bz - e.az) * (k + 1)) / n, mx = (x0 + x1) / 2 + e.nx * 0.3, mz = (z0 + z1) / 2 + e.nz * 0.3;
       if (!covered(mx, mz) && !onBoards(mx, mz, 0.2)) walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -2, top: 0.9, name: 'bank' });
@@ -218,13 +245,18 @@ export function createRiver({ data, river, decks, K }) {
   }
 
   // ---- parapets, faces and piers of the bridges at street level --------------------------------------------
+  for (const [k, l] of level.filter((v) => v.foot).entries()) { // the slab of a footway
+    const q = l.quad, y = 0.012 + k * 0.001; K.tier = 'main'; K.fin = FIN.concrete; K.col = C.concrete;
+    K.quad([q[0], y, q[1]], [q[6], y, q[7]], [q[4], y, q[5]], [q[2], y, q[3]]);
+  }
   for (const l of level) for (const side of [-1, 1]) {
-    const u = side < 0 ? l.left : l.right, step = 1.5, n = Math.floor(l.L / step), ax = [l.tx, l.tz];
+    // (a footway: to the hand's breadth, so that the railings of two that meet end at the corner)
+    const u = side < 0 ? l.left : l.right, step = l.foot ? 0.15 : 1.5, e = l.foot ? l.right : 0, n = Math.floor((l.L + 2 * e) / step), slack = l.foot ? 0 : 0.8, ax = [l.tx, l.tz];
     let run = null;
     const flush = (k) => {
       if (run === null) return;
-      const s0 = Math.max(0, run * step - 0.8), s1 = Math.min(l.L, k * step + 0.8), c = l.P((s0 + s1) / 2, u - side * 0.17), half = (s1 - s0) / 2; run = null;
-      if (half < 1) return;
+      const s0 = Math.max(-e, run * step - e - slack), s1 = Math.min(l.L + e, k * step - e + slack), c = l.P((s0 + s1) / 2, u - side * 0.17), half = (s1 - s0) / 2; run = null;
+      if (half < (l.foot ? 0.2 : 1)) return;
       K.tier = 'main';
       const deckFace = l.P((s0 + s1) / 2, u); K.fin = l.style === 'stone' ? FIN.stone : FIN.concrete; K.col = l.style === 'stone' ? C.stone : C.concrete;
       K.box([deckFace[0], -0.42, deckFace[1]], [half, 0.42, 0.06], ax, 't');
@@ -238,7 +270,7 @@ export function createRiver({ data, river, decks, K }) {
       }
       const a = l.P(s0, u - side * 0.17), b = l.P(s1, u - side * 0.17); walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: -1, top: 1.1, name: l.id });
     };
-    for (let k = 0; k <= n; k++) { const [x, z] = l.P(k * step, u), over = wet(x, z) && !level.some((m) => m !== l && inRing(m.quad, x, z)); if (over && run === null) run = k; else if (!over) flush(k); }
+    for (let k = 0; k <= n; k++) { const [x, z] = l.P(k * step - e, l.foot ? u + side * 0.08 : u), over = wet(x, z) && !level.some((m) => m !== l && inRing(m.quad, x, z)); if (over && run === null) run = k; else if (!over) flush(k); }
     flush(n);
     if (l.piers && side < 0) for (let s = 45; s < l.L; s += l.piers) { const [x, z] = l.P(s, 0); if (!wet(x, z)) continue; K.tier = 'main'; K.fin = FIN.stone; K.col = C.stone; K.box([x, -1.4, z], [1.5, 0.9, 10.5], ax, 'b'); }
   }

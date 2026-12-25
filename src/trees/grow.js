@@ -250,7 +250,7 @@ export function growTree(kind, size, seed, opt = {}) {
   }
   const sway = (p) => clamp(p[1] / h, 0, 1) ** 1.6 * (0.3 + 0.7 * clamp(Math.hypot(p[0], p[2]) / half, 0, 1)) * h * 0.05;
 
-  // three timber stakes and a tie (new trees)
+  // three timber stakes and a tie (new trees); rank 0 like the trunk, or the pruning over a walk (shade.js) lifts their feet
   const extras = [];
   if (size.stakes) {
     for (let k = 0; k < 3; k++) {
@@ -259,10 +259,10 @@ export function growTree(kind, size, seed, opt = {}) {
       const box = (cx, y0_, cz, hx, y1, hz, yaw, colr) => {
         const ca = Math.cos(yaw), sa = Math.sin(yaw), P = (u, y, v) => { const o = [u * ca + v * sa, 0, -u * sa + v * ca]; return [[cx + o[0], y, cz + o[2]], o]; };
         for (const [u, v] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-          const n = P(u, 0, v)[1], q = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([e, y]) => { const [p, o] = P(u * hx + e * v * hx, y ? y1 : y0_, v * hz - e * u * hz); return M.vert(p, [0, 0, 0], n, e, y, 0.05, STYLE.plain, 0, 1, colr); });
+          const n = P(u, 0, v)[1], q = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([e, y]) => { const [p, o] = P(u * hx + e * v * hx, y ? y1 : y0_, v * hz - e * u * hz); return M.vert(p, [0, 0, 0], n, e, y, 0, STYLE.plain, 0, 1, colr); });
           idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
         }
-        const q = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([u, v]) => M.vert(P(u * hx, y1, v * hz)[0], [0, 0, 0], [0, 1, 0], u, v, 0.05, STYLE.plain, 0, 1.1, colr));
+        const q = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([u, v]) => M.vert(P(u * hx, y1, v * hz)[0], [0, 0, 0], [0, 1, 0], u, v, 0, STYLE.plain, 0, 1.1, colr));
         idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       };
       box(x, 0, z, s, 2.13, s, a, c);

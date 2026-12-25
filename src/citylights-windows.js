@@ -15,7 +15,7 @@
 // T.drawDistance) is drawn, through the index draw range: no per-frame allocation.
 import * as THREE from 'three';
 import { ATLAS_BANDS, atlasLookupGlsl } from './atlas.js';
-import { GLASS_GLSL, GLASS_KEY, GLASS_ROW, glassRow, glassUniforms } from './building-glass.js';
+import { GLASS_GLSL, GLASS_KEY, GLASS_ROW, glassRow, glassUniforms, isGlassUnit } from './building-glass.js';
 import { surfaceRects, surfaceUniforms, wallNumbers } from './building-surface.js';
 import { hash01 } from './citylights-place.js';
 
@@ -333,7 +333,8 @@ export async function buildWindows(buf, T) {
     const L = lookOf[d.bld[i]];
     // a ground-floor shopfront: painted as one, a wide pane (or merged run) starting low, or the glass
     // at the side of a shop's set-back door
-    const shop = (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5
+    const own = isGlassUnit(d.band[i], d.u[i]); // a shop told apart: all its panes, up a flight or below the pavement, with its own hours
+    const shop = own || (m === 0 || m === 1) && y0 < 1.2 && y0 + h < 5
       && (w >= T.shopMinWidth || glassRow(d.band[i]) === 'shop' || (m === 1 && d.band[i] === BAND_PLAIN && y0 < 0.8 && h > 1.9));
     if (lamp) {
       out.keep = true; out.k = 1; c.copy(palette[m]);
@@ -342,7 +343,7 @@ export async function buildWindows(buf, T) {
     } else {
       out.keep = shop || rk < T.keep[m];
       out.k = 0.62 + 0.38 * r2;
-      if (shop) { c.copy(shopCol); out.k = T.shopBoost; shopHours(out, s); }
+      if (shop) { c.copy(shopCol); out.k = T.shopBoost; if (!own) shopHours(out, s); }
       else if ((m === 0 || m === 1) && !isHome(d, i)) c.copy(palette[r1 < 0.6 ? 2 : m]); // the lamps of an institution
       else if (m === 0 || m === 1) { // homes: mostly white, some warm, a few LED colours, some dim
         if (r1 < T.colourShare) { c.copy(leds[Math.floor(r2 * leds.length)]); out.k = 0.6; }

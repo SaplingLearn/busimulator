@@ -98,6 +98,7 @@ function read(S) {
   F.doors = doorways(faces, S);
   // a stoop without a leaf among those (another material, one of many small panes): its steps say where the door is
   for (const f of S.collision.flights) if (!F.doors.some((d) => Math.hypot(d.x - f.x, d.z - f.z) < Math.max(1.3, f.w / 2))) F.doors.push({ x: f.x, z: f.z, nx: f.nx, nz: f.nz, w: f.w, sill: f.y });
+  for (const d of F.doors) d.plain = S.backdrop.has(S.buildingAt(d.x - d.nx * 0.6, d.z - d.nz * 0.6)); // a background house: nothing beside its door
   F.areas = joinFloors(floors);
   F.beds = frontBeds(S, F);
   return F;
@@ -145,6 +146,11 @@ function joinFloors(tris) {
 }
 
 const PAVED = new Set(['sidewalk', 'path', 'cycletrack', 'plaza']);
+/** Brick or paving runs up to these walls, no garden or hedge: the arena and the recreation center (src/arena-plaza.js);
+ *  Cummington Mall 24, 30-38, 44 and 48 in the photographs (refs/survey/com-cummington-as-built.md). */
+const PAVED_TO_THE_WALL = new Set(['way/102384832', 'way/102385045', 'way/697017104', 'way/697017103', 'way/697017102', 'way/29825269']);
+/** The kerb at the arena's south-west corner, where the statue's bed is met before the building. */
+const statueCorner = (x, z) => x > -902 && x < -880 && z > -215 && z < -170;
 function frontBeds(S, F) {
   const beds = [], { step, walk, deep, reach, thin, short } = FRONT;
   // what stands about: its surroundings stay free
@@ -192,7 +198,7 @@ function frontBeds(S, F) {
       const far = F.hit(x + nx * 2, z + nz * 2, nx, nz, reach - 2) + 2;
       let wall = far, osm = null;
       for (let d = 2; d <= Math.min(far + 5, reach + 2); d += 0.5) if ((osm = S.buildingAt(x + nx * d, z + nz * d))) { let lo = d - 0.5, hi = d; for (let i = 0; i < 5; i++) { const c = (lo + hi) / 2; if (S.buildingAt(x + nx * c, z + nz * c)) hi = c; else lo = c; } wall = Math.min(wall, hi); break; }
-      if (wall >= reach - 0.01 || wall < walk + thin) return stop();
+      if (wall >= reach - 0.01 || wall < walk + thin || PAVED_TO_THE_WALL.has(osm) || statueCorner(x, z)) return stop();
       let d0 = walk, d = 2.2; while (d < wall && PAVED.has(S.surface(x + nx * d, z + nz * d))) d += 0.2;
       d0 = Math.max(walk, d - 0.1);
       let d1 = Math.min(wall, d0 + deep);

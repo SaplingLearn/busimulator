@@ -147,7 +147,7 @@ New geometry goes in `tools/closeup/kenmore_towers.py` (`PLAIN`, `BUILDINGS`, `f
 
 Do them in this order.
 
-**A1. Two wrong centuries.** Style is picked by a hash in `style_for` because the ids are not listed. Add entries to `SPECIAL` (15846).
+**A1. Two wrong centuries.** (Kenmore Tower is built since, see `refs/survey/kenmore-buildings.md`: the stack places given here for it are wrong.) Style is picked by a hash in `style_for` because the ids are not listed. Add entries to `SPECIAL` (15846).
 - Kenmore Tower `way/29613388`: `style="brick"`, a plain upper band, `B_LOBBY` base, bay 3.3; `BLK_NOTES` `cornice=False`, a flat metal-capped parapet 1.0 high. `SPECIAL` takes `style`, `bands`, `tint`, `lit` and `top_band`. If the plain brick band shows painted keystones, cover them with a flat lintel (`K.head`). The pointed windows go. Brick is READ; its colour is NOT RESOLVED, use the plain red of the avenue.
 - Kenmore Tower **balconies**, `mesh`: slabs 2.6 x 1.2 x 0.18 m at every floor from storey 1 to 12, on the south wall, four stacks at bays 3, 6, 10 and 13 of 15; and two stacks on the north wall at bays 4 and 12. Slabs 0.05 below each storey line. About 720 triangles. That there are balconies is READ, and that some face south is READ; the stacks are an ESTIMATE.
 - Braemore `relation/11293728`: `style="brick"`, `B_BRICK` over `B_BRICK_GROUND`, bay 2.8, stone cornice on, no shop band, canopy kept. It gets its lit windows back, because this band registers them and the concrete one does not.
@@ -243,9 +243,9 @@ Do them in this order.
 
 #### Kenmore Tower, 6,500
 
-**K1. Balcony railings (1,450).** Storeys 1 and 2, 12 balconies: steel pickets 0.016 at 0.11 as single quads on three sides, top rail at 1.07, posts, 104 triangles each. Storey 3: pickets at 0.33, 33 triangles. Every balcony also gets a top and bottom rail on detail, 12 triangles, so that they do not vanish at 50 m.
+**K1. Balcony railings (1,450).** WRONG: the fronts are solid concrete with one dark rail above (photos, 25 December 2026). Storeys 1 and 2, 12 balconies: steel pickets 0.016 at 0.11 as single quads on three sides, top rail at 1.07, posts, 104 triangles each. Storey 3: pickets at 0.33, 33 triangles. Every balcony also gets a top and bottom rail on detail, 12 triangles, so that they do not vanish at 50 m.
 
-**K2. Lobby and entrance (1,400).** Middle of N. Aluminium pair 0.91 x 2.13, sidelights, transom to 2.9; storefront mullions on the three lobby bays; flat canopy 0.2 thick, 5.0 x 1.6 at 3.0 m on `mesh.detail`, with six flush downlights (concierge READ, so the lobby is lit all night); buzzer panel, blank plate, mat.
+**K2. Lobby and entrance (1,400).** WRONG: a deep concrete portal two storeys high with steps, no flat canopy. Middle of N. Aluminium pair 0.91 x 2.13, sidelights, transom to 2.9; storefront mullions on the three lobby bays; flat canopy 0.2 thick, 5.0 x 1.6 at 3.0 m on `mesh.detail`, with six flush downlights (concierge READ, so the lobby is lit all night); buzzer panel, blank plate, mat.
 
 **K3. Ground windows (900)**, N and S 30 bays at 30 triangles: aluminium frame, one mullion, thin concrete sill.
 

@@ -299,15 +299,45 @@ export function createDecks(g) {
     for (const m of legs) { if (m === l || m.closed !== l.closed) continue; on(m, x, z, 0, o2); if (o2.hit && Math.abs(o2.top - y) < tol) return true; }
     return false;
   }
-  /** Runs of a leg's edge that need a parapet: emit(k, side, a, b) for each station interval. */
+  /** The pieces of a station interval that leads onto another deck where that deck does not reach (its corner, the
+   *  foot of a ramp beside it): nobody may step off there. [[from, to]] as fractions. */
+  const HOLE = 12;
+  function holes(l, a, b, w, side) {
+    const out = []; let from = -1;
+    for (let k = 0; k <= HOLE; k++) {
+      const t = (k + 0.5) / HOLE, m = (p, q) => p + (q - p) * t, y = m(a.y, b.y), u = m(w(a), w(b)) + side * 0.12, nx = m(a.nx, b.nx), nz = m(a.nz, b.nz);
+      const hole = k < HOLE && y > 1.5 && !joined(l, m(a.x, b.x) + nx * u, m(a.z, b.z) + nz * u, y);
+      if (hole && from < 0) from = k;
+      if (!hole && from >= 0) { out.push([from / HOLE, k / HOLE]); from = -1; }
+    }
+    return out;
+  }
+  const between = (a, b, t) => { const o = { ...a }; for (const k of ['s', 'x', 'z', 'y', 'tx', 'tz', 'nx', 'nz', 'l', 'rl', 'rr', 'r']) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
+  /** Runs of a leg's edge that need a parapet: emit(k, side, a, b) for each station interval, or a piece of one. */
   function edges(l, emit) {
     for (const side of [-1, 1]) for (let i = 0; i + 1 < l.st.length; i++) {
       const a = l.st[i], b = l.st[i + 1], w = (p) => (side < 0 ? p.l : p.r) * side;
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, nx = (a.nx + b.nx) / 2, nz = (a.nz + b.nz) / 2, mu = (w(a) + w(b)) / 2, my = (a.y + b.y) / 2;
-      if (joined(l, mx + nx * (mu + side * 0.25), mz + nz * (mu + side * 0.25), my) || joined(l, mx + nx * (mu - side * 0.3), mz + nz * (mu - side * 0.3), my, 0.3) && l.kind === 'flyover') continue;
-      if (l.gaps?.some(([sd, x, z, h]) => sd === side && Math.abs(l.project(x, z) - (a.s + b.s) / 2) < h)) continue;
+      if (joined(l, mx + nx * (mu + side * 0.25), mz + nz * (mu + side * 0.25), my) || joined(l, mx + nx * (mu - side * 0.3), mz + nz * (mu - side * 0.3), my, 0.3) && l.kind === 'flyover') { for (const [f, t] of holes(l, a, b, w, side)) emit(i, side, between(a, b, f), between(a, b, t), w); continue; }
+      if (l.gaps?.some(([sd, x, z, h]) => sd === side && Math.abs(l.project(x, z) - (a.s + b.s) / 2) < h)) { for (const [f, t] of holes(l, a, b, w, side)) emit(i, side, between(a, b, f), between(a, b, t), w); continue; }
       emit(i, side, a, b, w);
     }
+  }
+
+  /** Where a flyover, a footbridge or a landing ends high up, the parts of that end nobody goes on from: [{ p, end, u0, u1 }]. */
+  function shoulders(l) {
+    const out = [];
+    if (l.kind !== 'flyover' && l.kind !== 'footbridge' && l.kind !== 'landing') return out;
+    for (const [p, end] of [[l.st[0], -1], [l.st[l.st.length - 1], 1]]) {
+      if (p.y < 1 || (end > 0 && l.endRail)) continue;
+      const n = Math.ceil((p.l + p.r) / 0.1); let from = null;
+      for (let k = 0; k <= n; k++) {
+        const u = -p.l + ((p.l + p.r) * (k + 0.5)) / n, free = k < n && !joined(l, p.x + p.nx * u + p.tx * end * 0.3, p.z + p.nz * u + p.tz * end * 0.3, p.y);
+        if (free && from === null) from = u;
+        if (!free && from !== null) { if (u - from > 0.3) out.push({ p, end, u0: from, u1: u }); from = null; }
+      }
+    }
+    return out;
   }
 
   const RAIL_H = 1.3;
@@ -320,11 +350,13 @@ export function createDecks(g) {
         const lo = Math.min(a.y, b.y), hi = Math.max(a.y, b.y), open = isOpen(l, sm);
         add(a.x + a.nx * u(a), a.z + a.nz * u(a), b.x + b.nx * u(b), b.z + b.nz * u(b), open ? lo - 0.3 : 0, hi + (l.closed ? 2 : RAIL_H), l.id);
       });
+      for (const { p, end, u0, u1 } of shoulders(l)) { const e = -end * 0.12; add(p.x + p.nx * u0 + p.tx * e, p.z + p.nz * u0 + p.tz * e, p.x + p.nx * u1 + p.tx * e, p.z + p.nz * u1 + p.tz * e, p.y - 0.3, p.y + RAIL_H, l.id); }
       // a solid part under a side that joins another leg still closes the way from below
       for (const side of [-1, 1]) for (let i = 0; i + 1 < l.st.length; i++) {
         const a = l.st[i], b = l.st[i + 1], lo = Math.min(a.y, b.y);
         if (isOpen(l, (a.s + b.s) / 2) || lo < 1.9) continue;
-        const u = (p) => (side < 0 ? -p.l : p.r) - side * 0.12;
+        // (nothing beside it: a little before its face, where the ground on() gives already is the deck's)
+        const m = (p) => (side < 0 ? -p.l : p.r), alone = !joined(l, (a.x + b.x) / 2 + a.nx * (m(a) + side * 0.3), (a.z + b.z) / 2 + a.nz * (m(a) + side * 0.3), 0, 99), u = (p) => m(p) + side * (alone ? 0.1 : -0.12);
         add(a.x + a.nx * u(a), a.z + a.nz * u(a), b.x + b.nx * u(b), b.z + b.nz * u(b), 0, lo - 0.6, `${l.id} foot`);
       }
       const across = (p, base, top, name) => add(p.x - p.nx * p.l, p.z - p.nz * p.l, p.x + p.nx * p.r, p.z + p.nz * p.r, base, top, name);
@@ -400,5 +432,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, on, groundY, standY, laneY, over, walls, edges, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, on, groundY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
 }

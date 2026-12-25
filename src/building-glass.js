@@ -12,19 +12,22 @@
 //   glass lies and where its panes are (BANDS below, and the rectangles the generator painted).
 // - Reflections use the sky's own uniforms (bindGlassSky), so they follow dusk and night.
 //
-// The rooms are ours, not surveyed: ordinary homes, offices, shops and lobbies, picked by a hash.
+// The rooms are ours, not surveyed: ordinary homes, offices, shops and lobbies, picked by a hash. Only
+// the shops of Warren Towers and of 708 to 744 Commonwealth Avenue are told apart one by one (glassUnit, glassTrade).
 //
 // ?glass=0 turns it off, 1 is the cheap path of the low preset (reveal and reflection, no room by
 // day), 2 the full one. It follows surfLevel (?surface= and the quality preset) otherwise.
 
 import * as THREE from 'three';
 import { ATLAS_BANDS } from './atlas.js';
-import { surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
+import { SURFACE_KIND, surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
 
 // ---- which band has which glass ----------------------------------------------------------------
 // room: what is behind the panes. deep: how far the glass lies behind the wall's face (m). bays: how
 // many bays share a room. far: depth of the room (m). f0: how much the glass reflects square on
 // (float glass about 0.09 for two panes, coated curtain walls more).
+// louvres: blades before a third of a bay, negative where they lean to the left. Beyond the detail tier, which has the
+// blades themselves (tools/closeup/cds.py), they still hide the glass from whoever looks at the wall aslant.
 const PLAIN = 0, ROOM = 1, SHOP = 2, LOBBY = 3, CHURCH = 4, OFFICE = 5, HOME = 6; // ROOM: a home or an office, by building
 const MASONRY = { room: ROOM, deep: 0.11, bays: 1, far: 4.6, f0: 0.09 };
 const CURTAIN = { room: OFFICE, deep: 0.03, bays: 3, far: 7, f0: 0.15 };
@@ -34,22 +37,26 @@ const LEADED = { room: CHURCH, deep: 0.14, bays: 1, far: 8, f0: 0.05 };
 const BANDS = { // by number in tools/make_building_models.py (B_...); the rest are MASONRY
   4: { ...HALL, deep: 0.1, bays: 1, far: 5 },   // LIME_GROUND: a glazed door
   5: CURTAIN, 6: HALL, 8: { ...CURTAIN, deep: 0.05 }, 9: SHOPS,
-  11: { ...CURTAIN, deep: 0.05 }, 13: { ...HALL, bays: 2, deep: 0.1 }, 14: CURTAIN, 15: { ...MASONRY, far: 6 },
-  17: { ...MASONRY, room: PLAIN }, 18: CURTAIN, 19: { ...CURTAIN, deep: 0.1 }, 23: { ...MASONRY, room: LOBBY, far: 7 },
+  11: { ...CURTAIN, deep: 0.05 }, 13: { ...HALL, bays: 2, deep: 0.1 }, 14: { ...CURTAIN, louvres: -1 }, 15: { ...MASONRY, far: 6 },
+  17: { ...MASONRY, room: PLAIN }, 18: { ...CURTAIN, louvres: 1 }, 19: { ...CURTAIN, deep: 0.1 }, 23: { ...MASONRY, room: LOBBY, far: 7 },
   25: { ...MASONRY, room: OFFICE, far: 6 }, 27: { ...CURTAIN, deep: 0.08 }, 28: { ...MASONRY, room: OFFICE, far: 6 },
   30: { ...MASONRY, room: OFFICE, far: 6 }, 31: CURTAIN, 32: { ...MASONRY, room: OFFICE, far: 6 }, 33: { ...MASONRY, room: OFFICE, far: 7 },
-  35: CURTAIN, 37: CURTAIN, 38: { ...HALL, deep: 0.03 }, 39: LEADED, 40: LEADED, 42: LEADED, 46: HALL,
+  35: { ...CURTAIN, louvres: 2 }, 36: { ...CURTAIN, louvres: -2 }, 37: CURTAIN, 38: { ...HALL, deep: 0.03 }, 39: LEADED, 40: LEADED, 42: LEADED, 46: HALL,
   47: { ...MASONRY, room: OFFICE, bays: 2, far: 7 }, 48: { ...MASONRY, room: OFFICE, bays: 2, far: 7, deep: 0.16 },
   49: { ...MASONRY, room: OFFICE, far: 7, deep: 0.16 }, 50: { ...HALL, bays: 1, deep: 0.16 },
   51: { ...HALL, deep: 0.08 }, 53: HALL, 54: { ...MASONRY, room: OFFICE, far: 6 },
   59: { ...SHOPS, far: 11 }, 60: { ...MASONRY, room: OFFICE, deep: 0.09, bays: 2, far: 8 }, 61: { ...MASONRY, room: OFFICE, deep: 0.09, bays: 2, far: 8 },
 };
+/** Warren Towers' storefront band, and the atlas u its shops start at (tools/closeup/warren.py unit_u): UNIT_U * (8 * kind + bays - 1). */
+const UNIT_BAND = 46, UNIT_U = 16;
 const MAX_PANES = 4;
 const TABLE_W = 4 + MAX_PANES;
 /** Rows of glassTable for a lit pane on glass without paint: the quad is the pane. */
 export const GLASS_ROW = { window: ATLAS_BANDS, shop: ATLAS_BANDS + 1, hall: ATLAS_BANDS + 2 };
 const UNPAINTED = [{ ...MASONRY, deep: 0.03 }, { ...SHOPS, deep: 0.03 }, { ...HALL, bays: 1, deep: 0.03, far: 5 }];
 const TABLE_H = ATLAS_BANDS + UNPAINTED.length;
+/** Is a pane at atlas u of a band one of the shops told apart (glassUnit, glassTrade)? */
+export const isGlassUnit = (band, u) => band === UNIT_BAND && u > UNIT_U * 7.5;
 /** 'shop' or '' : what stands behind the panes of an atlas band. */
 export const glassRow = (band) => (BANDS[band]?.room === SHOP ? 'shop' : '');
 
@@ -122,7 +129,7 @@ function fillTable(map) {
     const panes = painted ? panesOf(b) : [], [glass, frame] = paintOf(painted ? map : null, b);
     const at = (t) => (b * TABLE_W + t) * 4;
     D.set([k.room, k.deep, k.bays, k.far], at(0));
-    D.set([panes.length, k.f0, 0, 0], at(1));
+    D.set([panes.length, k.f0, k.louvres ?? 0, 0], at(1));
     D.set([...glass, 0], at(2));
     D.set([...frame, 0], at(3));
     panes.forEach((p, i) => D.set([p[0] / cw, 1 - p[3] / ch, p[2] / cw, 1 - p[1] / ch], at(4 + i)));
@@ -337,6 +344,316 @@ vec3 glassRoom(vec3 o, vec3 d, vec3 S, int kind, vec4 r, vec4 win, vec3 day, vec
 }
 
 /**
+ * The room of one shop in Warren Towers' front, as wide as the shop: 1 a convenience store, 2 a sandwich
+ * counter, 3 a sushi counter, 4 a coffee bar, 5 cash machines (tools/closeup/warren.py SHOPS). Ordinary
+ * fittings, not surveyed; boards and packets are blank. Same arguments as glassRoom.
+ */
+vec3 glassUnit(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float px) {
+  vec3 S = vec3(wide, 3.25, shop == 1 ? 8.0 : shop == 5 ? 2.6 : shop == 4 ? 5.8 : 5.0);
+  o.y = clamp(o.y - 0.2, 0.01, S.y - 0.01);              // its floor is level with the pavement
+  d = mix(d, vec3(1e-4), vec3(lessThan(abs(d), vec3(1e-4))));
+  vec3 inv = 1.0 / d, to = (step(0.0, d) * S - o) * inv, m, lo, hi;
+  float t = min(to.x, min(to.y, to.z)), tb, glow = 0.0;
+  vec3 n = -sign(d) * (t == to.z ? vec3(0.0, 0.0, 1.0) : t == to.y ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
+  int hit = 0;
+  #define UNIT_BOX(ID, LO, HI) lo = LO; hi = HI; tb = glassBox(o, inv, lo, hi, m); if (tb < t) { t = tb; n = m; hit = ID; }
+  if (shop == 1) {
+    UNIT_BOX(1, vec3(wide * 0.06, 0.0, 1.7), vec3(wide * 0.33, 1.35, 2.5))      // two rows of shelves
+    UNIT_BOX(1, vec3(wide * 0.40, 0.0, 1.7), vec3(wide * 0.68, 1.35, 2.5))
+    UNIT_BOX(1, vec3(wide * 0.16, 0.0, 4.4), vec3(wide * 0.62, 1.6, 5.2))
+    UNIT_BOX(2, vec3(wide * 0.76, 0.0, 2.0), vec3(wide * 0.95, 1.0, 2.7))       // the till
+    UNIT_BOX(3, vec3(wide * 0.82, 1.0, 2.2), vec3(wide * 0.82 + 0.45, 1.4, 2.5))
+  } else if (shop == 2) {
+    UNIT_BOX(1, vec3(wide * 0.10, 0.0, 2.9), vec3(wide * 0.86, 0.95, 3.7))      // the counter
+    UNIT_BOX(2, vec3(wide * 0.10, 0.95, 3.0), vec3(wide * 0.74, 1.32, 3.6))     // tubs behind the guard
+    UNIT_BOX(3, vec3(wide * 0.78, 0.95, 3.1), vec3(wide * 0.78 + 0.45, 1.35, 3.4))
+    UNIT_BOX(4, vec3(wide * 0.08, 0.70, 0.7), vec3(wide * 0.08 + 0.8, 0.75, 1.5))
+    UNIT_BOX(4, vec3(wide * 0.26, 0.70, 0.7), vec3(wide * 0.26 + 0.8, 0.75, 1.5))
+    UNIT_BOX(4, vec3(wide * 0.84, 0.70, 0.7), vec3(wide * 0.84 + 0.8, 0.75, 1.5))
+  } else if (shop == 3) {
+    UNIT_BOX(1, vec3(wide * 0.06, 0.0, 2.1), vec3(wide * 0.60, 1.28, 3.0))      // the chilled case
+    UNIT_BOX(2, vec3(wide * 0.64, 0.0, 2.3), vec3(wide * 0.94, 1.05, 3.0))      // the counter
+    UNIT_BOX(4, vec3(wide * 0.10, 0.70, 0.6), vec3(wide * 0.10 + 0.8, 0.75, 1.3))
+    UNIT_BOX(4, vec3(wide * 0.30, 0.70, 0.6), vec3(wide * 0.30 + 0.8, 0.75, 1.3))
+  } else if (shop == 4) {
+    UNIT_BOX(1, vec3(wide * 0.30, 0.0, 3.3), vec3(wide * 0.84, 1.08, 4.0))      // the bar
+    UNIT_BOX(2, vec3(wide * 0.31, 0.0, 3.2), vec3(wide * 0.31 + 1.8, 1.36, 3.9)) // cakes
+    UNIT_BOX(3, vec3(wide * 0.58, 1.08, 3.4), vec3(wide * 0.58 + 0.95, 1.55, 3.9)) // the machine
+    UNIT_BOX(4, vec3(wide * 0.44, 1.0, 0.3), vec3(wide * 0.82, 1.05, 0.7))      // a bar along the window
+    UNIT_BOX(4, vec3(wide * 0.04, 0.70, 1.0), vec3(wide * 0.04 + 0.7, 0.75, 1.7))
+    UNIT_BOX(4, vec3(wide * 0.13, 0.70, 1.0), vec3(wide * 0.13 + 0.7, 0.75, 1.7))
+    UNIT_BOX(5, vec3(wide * 0.08, 0.0, 3.6), vec3(wide * 0.22, 0.95, 4.4))      // a settle
+  }
+  vec3 p = o + d * t, c;
+  float per = px * (1.0 + 0.35 * t), seen = 1.0 - smoothstep(0.05, 0.16, per);
+  bool front = n.z != 0.0;
+  float along = n.x != 0.0 ? p.z : p.x;
+  if (hit == 0) {
+    if (n.y > 0.0) {                                       // floors: pale tiles, or boards
+      vec2 q = shop == 4 || shop == 3 ? vec2(p.x / 1.7 + 0.37 * floor(p.z / 0.16), p.z / 0.16) : p.xz / 0.45;
+      float h = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.55);
+      c = shop == 4 ? vec3(0.32, 0.2, 0.12) : shop == 3 ? vec3(0.42, 0.36, 0.29) : shop == 2 ? vec3(0.42, 0.3, 0.23) : vec3(0.52, 0.53, 0.53);
+      c *= 1.0 + 0.24 * (h - 0.5) * seen;
+    } else if (n.y < 0.0) {
+      c = shop == 4 || shop == 3 ? vec3(0.16, 0.15, 0.14) : vec3(0.76);
+      if (shop == 1 || shop == 5) {                        // long tubes
+        vec2 q = abs(fract(p.xz / vec2(3.4, 1.7)) - 0.5) * vec2(3.4, 1.7) - vec2(1.35, 0.09);
+        glow = 4.6 * clamp(0.5 - max(q.x, q.y) / max(per, 0.02), 0.0, 1.0);
+      } else {
+        vec2 q = (fract(p.xz / vec2(1.5, 1.6)) - 0.5) * vec2(1.5, 1.6);
+        glow = 5.0 * clamp(0.5 - (length(q) - 0.09) / max(per, 0.02), 0.0, 1.0);
+      }
+    } else if (shop == 1) {
+      if (front && p.y < 2.15) {                           // glass doors of the coolers, lit inside
+        float x = fract(p.x / 0.8);
+        bool rim = x < 0.07 || x > 0.93 || p.y > 2.05 || p.y < 0.16;
+        c = rim ? vec3(0.05) : glassShelves(vec2(p.x, p.y), 0.31, per) * vec3(1.0, 1.1, 1.2) + 0.1;
+        if (!rim) glow = 0.55 * (0.4 + c.g);
+      } else if (p.y < 2.0) c = glassShelves(vec2(along, p.y), 0.77, per);
+      else c = p.y < 2.5 && p.y > 2.2 ? vec3(0.03, 0.12, 0.34) : vec3(0.76, 0.78, 0.79);
+    } else if (shop == 2) {
+      c = p.y < 2.0 ? vec3(0.7, 0.62, 0.48) * (1.0 - 0.22 * seen * step(0.9, max(fract(along / 0.2), fract(p.y / 0.2)))) : vec3(0.36, 0.07, 0.04);
+      if (front && p.x > wide * 0.12 && p.x < wide * 0.84) {
+        float k = floor(p.x / 1.5), x = p.x - k * 1.5;
+        if (p.y > 2.1 && p.y < 2.85 && x > 0.06 && x < 1.44) {   // lit boards: a dish in blocks of colour, blank
+          vec2 q = (vec2(x, p.y) - vec2(0.5, 2.47)) / vec2(0.32, 0.17);
+          c = vec3(0.86, 0.82, 0.72);
+          if (dot(q, q) < 1.0) c = q.y > 0.25 ? vec3(0.66, 0.38, 0.14) : q.y > -0.05 ? vec3(0.2, 0.42, 0.1) : q.y > -0.35 ? vec3(0.62, 0.1, 0.06) : vec3(0.6, 0.34, 0.12);
+          else if (x > 0.95 && x < 1.32) c = mod(floor(p.y / 0.12), 2.0) < 0.5 ? vec3(0.7, 0.24, 0.12) : c;
+          glow = 0.8 * (0.25 + c.g);
+          c *= 0.6;
+        } else if (p.y < 1.75 && p.y > 0.95 && mod(k, 3.0) < 0.5 && x > 0.2 && x < 1.3) {  // ovens
+          c = max(abs(x - 0.75) - 0.42, abs(p.y - 1.35) - 0.26) < 0.0 ? vec3(0.3, 0.12, 0.04) : vec3(0.48);
+        }
+      }
+    } else if (shop == 3) {                                // pale boards laid level, a dark bay, a lit niche
+      c = vec3(0.6, 0.44, 0.27) * (1.0 - 0.45 * seen * step(0.9, fract(p.y / 0.27)));
+      if (front) {
+        float x = p.x / wide;
+        if (x > 0.62) c = vec3(0.05, 0.055, 0.065);
+        if (x > 0.66 && x < 0.92 && p.y > 1.95 && p.y < 2.6) {
+          float k = fract((x - 0.66) / 0.0867);
+          c = k < 0.06 || k > 0.94 ? vec3(0.05) : vec3(0.84, 0.8, 0.72);
+          vec2 q = vec2((k - 0.5) * 0.0867 * wide, p.y - 2.28) / vec2(0.34, 0.17);
+          if (dot(q, q) < 1.0) c = q.y > 0.1 ? vec3(0.78, 0.22, 0.1) : vec3(0.1, 0.12, 0.1); // a bowl
+          glow = 0.7 * c.r;
+        }
+      }
+    } else if (shop == 4) {
+      c = p.y < 1.1 ? vec3(0.2, 0.12, 0.07) : vec3(0.5, 0.42, 0.33);
+      if (front) {
+        float x = p.x / wide;
+        if (x > 0.28 && x < 0.86) {
+          c = vec3(0.09, 0.1, 0.11) * (1.0 + 0.5 * seen * step(0.88, max(fract(p.x / 0.24), fract(p.y / 0.1))));
+          if (p.y > 2.15 && p.y < 2.85) {                  // slates over the bar
+            float k = fract((x - 0.28) / 0.145);
+            if (k > 0.04 && k < 0.96) c = k < 0.3 && p.y > 2.3 && p.y < 2.7 ? vec3(0.5, 0.34, 0.2) : vec3(0.02);
+          } else if (abs(p.y - 1.72) < 0.03) c = vec3(0.4, 0.25, 0.13);
+          else if (p.y > 1.75 && p.y < 1.95 && fract(p.x / 0.17) < 0.6) c = mix(vec3(0.8, 0.77, 0.7), vec3(0.4, 0.26, 0.16), step(0.5, fract(p.x / 1.36)));
+        } else if (abs(x - 0.15) < 0.055 && abs(p.y - 1.9) < 0.5) c = abs(x - 0.15) > 0.05 ? vec3(0.1, 0.07, 0.05) : mix(vec3(0.6, 0.3, 0.14), vec3(0.16, 0.24, 0.3), step(1.8 + 0.25 * sin(p.x * 3.0), p.y));
+      }
+    } else {
+      c = p.y < 2.3 ? vec3(0.34, 0.38, 0.43) : vec3(0.66);
+      if (front) {                                         // the machines in their wall
+        vec2 q = vec2((fract(p.x / 1.8) - 0.5) * 1.8, p.y);
+        if (abs(q.x) < 0.42 && q.y > 0.35 && q.y < 2.1) {
+          c = q.y > 1.85 ? vec3(0.75, 0.42, 0.1) : vec3(0.72, 0.73, 0.74);
+          if (q.y > 1.85) glow = 0.45;
+          if (abs(q.x) < 0.24 && abs(q.y - 1.42) < 0.2) { c = vec3(0.1, 0.42, 0.62); glow = 0.8; }
+          if (abs(q.x) < 0.2 && abs(q.y - 1.05) < 0.07) c = vec3(0.14);
+          if (abs(q.x) < 0.26 && abs(q.y - 0.8) < 0.025) c = vec3(0.03);
+        }
+      }
+    }
+  } else if (shop == 1) c = hit == 1 ? (n.y > 0.0 ? vec3(0.5) : glassShelves(vec2(along, p.y), 0.13 + lo.x, per) * 1.25) : hit == 2 ? (p.y > 0.93 ? vec3(0.7) : vec3(0.04, 0.14, 0.36)) : vec3(0.06);
+  else if (shop == 2) {
+    if (hit == 1) c = p.y > 0.88 ? vec3(0.62) : p.y < 0.12 ? vec3(0.1) : vec3(0.42, 0.09, 0.05);
+    else if (hit == 2) {                                   // a steel rail over a row of tubs
+      float h = fract(sin(floor(p.x / 0.34) * 12.9898) * 43758.55);
+      c = h < 0.3 ? vec3(0.22, 0.44, 0.1) : h < 0.5 ? vec3(0.66, 0.12, 0.07) : h < 0.7 ? vec3(0.8, 0.62, 0.24) : h < 0.85 ? vec3(0.66, 0.42, 0.36) : vec3(0.36, 0.14, 0.3);
+      if (fract(p.x / 0.34) < 0.12 || p.y > 1.24 || p.y < 1.0) c = vec3(0.6);
+      else glow = 0.35 * c.r;
+    } else c = hit == 3 ? vec3(0.06) : vec3(0.52, 0.36, 0.2);
+  } else if (shop == 3) {
+    if (hit == 1) {
+      float y = p.y;
+      if (front && y > 0.5 && y < 1.2) {                   // three lit shelves of little trays
+        float row = floor((y - 0.5) / 0.234), up = fract((y - 0.5) / 0.234), k = floor(p.x / 0.2 + row * 0.5);
+        float h = fract(sin(k * 12.9898 + row * 78.233) * 43758.55), x = fract(p.x / 0.2 + row * 0.5);
+        c = vec3(0.7, 0.74, 0.76);
+        if (up < 0.1) c = vec3(0.4);
+        else if (up < 0.55 && x > 0.1 && x < 0.9) c = up < 0.2 ? vec3(0.03) : h < 0.35 ? vec3(0.86, 0.36, 0.2) : h < 0.6 ? vec3(0.05, 0.09, 0.06) : h < 0.8 ? vec3(0.86, 0.84, 0.78) : vec3(0.3, 0.5, 0.16);
+        glow = 1.1 * (0.15 + 0.6 * c.r);
+      } else c = y > 1.2 ? vec3(0.5) : vec3(0.3, 0.31, 0.32);
+    } else c = hit == 2 ? (p.y > 0.98 ? vec3(0.14) : vec3(0.58, 0.42, 0.26) * (1.0 - 0.4 * seen * step(0.86, fract(p.x / 0.12)))) : vec3(0.58, 0.42, 0.26);
+  } else {
+    if (hit == 1) c = p.y > 1.02 ? vec3(0.62, 0.58, 0.52) : vec3(0.3, 0.17, 0.09) * (1.0 - 0.35 * seen * step(0.9, fract(p.x / 0.16)));
+    else if (hit == 2) {
+      c = vec3(0.16, 0.1, 0.07);
+      if (front && p.y > 0.55 && p.y < 1.3) {
+        float up = fract(p.y / 0.25), x = fract(p.x / 0.15 + floor(p.y / 0.25) * 0.4);
+        c = up < 0.12 ? vec3(0.5) : up < 0.5 && x > 0.15 ? vec3(0.62, 0.36, 0.14) : vec3(0.78, 0.68, 0.5);
+        glow = 0.9 * c.r;
+      }
+    } else c = hit == 3 ? (p.y > 1.4 ? vec3(0.7) : vec3(0.44, 0.45, 0.46)) : hit == 4 ? vec3(0.36, 0.22, 0.12) : vec3(0.4, 0.14, 0.09);
+  }
+  if (shop == 3 || shop == 4) {                            // shades hanging in a row over the counter
+    float z = (shop == 3 ? 2.0 : 3.0), s = (z - o.z) * inv.z, gap = shop == 3 ? 1.7 : 1.45;
+    if (s > 0.0 && s < t) {
+      vec3 q = o + d * s;
+      float x = (fract(q.x / gap) - 0.5) * gap, y = q.y - 2.12, on = step(wide * 0.06, q.x) * step(q.x, wide * 0.94);
+      if (shop == 3) {
+        if (abs(x) < 0.24 && abs(y) < 0.06 && on > 0.5) { c = vec3(0.03); glow = y < -0.035 ? 4.0 : 0.0; }
+      } else if (x * x + y * y < 0.018 && on > 0.5) { c = vec3(0.8, 0.6, 0.35); glow = 3.0; }
+      if (abs(x) < 0.008 + 0.3 * per && y > 0.06 && on > 0.5) c *= 0.4;
+    }
+  }
+  vec3 e = min(p, S - p);
+  float near = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
+  c *= 1.0 - 0.32 * exp(-4.5 * max(near, 0.0));
+  lamp *= shop == 1 ? vec3(1.0, 1.1, 1.26) : shop == 5 ? vec3(0.95, 1.06, 1.22) : shop == 4 ? vec3(1.0, 0.86, 0.68) : vec3(1.0, 0.95, 0.86);
+  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022);
+  light += lamp * (n.y > 0.0 ? 0.95 : n.y < 0.0 ? 0.7 : 0.72 + 0.4 * p.y / S.y);
+  return c * light + (lamp + day * 0.03) * glow;
+}
+
+/**
+ * The rooms of the shops west of Warren Towers, laid out like glassUnit()'s: 6 a cookie counter, 7 a row of
+ * chairs before mirrors (barber, brow salon), 8 a grill and pizza counter, 9 a red cafe with a counter,
+ * 10 a florist, 11 a dining room (tools/closeup/comm_shops.py). Ordinary fittings, not surveyed; boards blank.
+ */
+vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float px) {
+  vec3 S = vec3(wide, 3.05, shop == 11 ? 7.5 : shop == 7 ? 4.2 : shop == 10 ? 4.0 : 5.2);
+  o.y = clamp(o.y - 0.2, 0.01, S.y - 0.01);
+  d = mix(d, vec3(1e-4), vec3(lessThan(abs(d), vec3(1e-4))));
+  vec3 inv = 1.0 / d, to = (step(0.0, d) * S - o) * inv, m, lo, hi;
+  float t = min(to.x, min(to.y, to.z)), tb, glow = 0.0;
+  vec3 n = -sign(d) * (t == to.z ? vec3(0.0, 0.0, 1.0) : t == to.y ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
+  int hit = 0;
+  if (shop == 6 || shop == 8 || shop == 9) {
+    UNIT_BOX(1, vec3(wide * 0.12, 0.0, 2.7), vec3(wide * 0.88, 0.98, 3.4))      // the counter
+    UNIT_BOX(2, vec3(wide * 0.16, 0.98, 2.75), vec3(wide * 0.58, 1.36, 3.3))    // what is on show on it, lit
+    UNIT_BOX(3, vec3(wide * 0.7, 0.98, 2.9), vec3(wide * 0.7 + 0.42, 1.34, 3.2)) // the till
+    if (shop != 6) { UNIT_BOX(4, vec3(wide * 0.06, 0.72, 0.6), vec3(wide * 0.44, 0.78, 1.25)) } // long tables
+    if (shop == 9) { UNIT_BOX(4, vec3(wide * 0.56, 0.72, 0.6), vec3(wide * 0.9, 0.78, 1.25)) }
+    if (shop == 9) { UNIT_BOX(5, vec3(wide * 0.9, 0.0, 3.5), vec3(wide * 0.99, 1.9, 4.4)) }     // a drinks cooler
+  } else if (shop == 7) {
+    float x = clamp(floor((o.x + d.x * max((2.3 - o.z) * inv.z, 0.0)) / 1.6), 0.0, floor(wide / 1.6) - 1.0) * 1.6 + 0.45;
+    UNIT_BOX(1, vec3(x, 0.42, 2.0), vec3(x + 0.66, 0.6, 2.6))                     // the chair the ray comes nearest
+    UNIT_BOX(1, vec3(x + 0.06, 0.6, 1.95), vec3(x + 0.6, 1.24, 2.08))
+    UNIT_BOX(2, vec3(x + 0.26, 0.0, 2.2), vec3(x + 0.4, 0.42, 2.34))
+    UNIT_BOX(3, vec3(0.0, 0.82, 3.85), vec3(wide, 0.9, 4.2))                      // the shelf under the mirrors
+  } else if (shop == 10) {
+    UNIT_BOX(1, vec3(wide * 0.04, 0.0, 1.0), vec3(wide * 0.42, 0.55, 1.6))      // stands of buckets
+    UNIT_BOX(1, vec3(wide * 0.04, 0.0, 1.6), vec3(wide * 0.42, 1.0, 2.1))
+    UNIT_BOX(1, vec3(wide * 0.62, 0.0, 1.2), vec3(wide * 0.96, 0.8, 1.9))
+    UNIT_BOX(2, vec3(wide * 0.5, 0.0, 2.7), vec3(wide * 0.86, 0.95, 3.2))       // the bench
+  } else {
+    float x = clamp(floor((o.x + d.x * max((1.5 - o.z) * inv.z, 0.0)) / 1.9), 0.0, floor(wide / 1.9) - 1.0) * 1.9 + 0.5;
+    UNIT_BOX(1, vec3(x, 0.7, 1.1), vec3(x + 0.9, 0.76, 1.9))                      // a table by the window, its chairs
+    UNIT_BOX(2, vec3(x + 0.2, 0.0, 2.0), vec3(x + 0.66, 0.92, 2.12))
+    UNIT_BOX(2, vec3(x + 0.2, 0.0, 0.88), vec3(x + 0.66, 0.92, 1.0))
+    UNIT_BOX(1, vec3(wide * 0.08, 0.7, 3.6), vec3(wide * 0.36, 0.76, 4.4))
+    UNIT_BOX(3, vec3(wide * 0.06, 0.0, 4.6), vec3(wide * 0.64, 1.15, 5.0))      // a bench seat
+    UNIT_BOX(4, vec3(wide * 0.74, 0.0, 4.6), vec3(wide * 0.96, 1.1, 5.4))       // the desk
+  }
+  vec3 p = o + d * t, c;
+  float per = px * (1.0 + 0.35 * t), seen = 1.0 - smoothstep(0.05, 0.16, per);
+  bool front = n.z != 0.0;
+  float along = n.x != 0.0 ? p.z : p.x, x = p.x / wide;
+  if (hit == 0) {
+    if (n.y > 0.0) {
+      vec2 q = shop == 11 || shop == 9 ? vec2(p.x / 1.6 + 0.37 * floor(p.z / 0.15), p.z / 0.15) : p.xz / 0.33;
+      float h = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.55);
+      c = shop == 7 ? mix(vec3(0.6), vec3(0.14), step(0.5, fract((floor(q.x) + floor(q.y)) * 0.5))) : shop == 6 ? vec3(0.56, 0.52, 0.46) : shop == 10 ? vec3(0.36, 0.35, 0.33) : vec3(0.3, 0.19, 0.12);
+      c *= 1.0 + 0.24 * (h - 0.5) * seen;
+    } else if (n.y < 0.0) {
+      c = shop == 9 || shop == 11 ? vec3(0.22, 0.17, 0.13) : vec3(0.72);
+      vec2 q = (fract(p.xz / vec2(1.5, 1.5)) - 0.5) * 1.5;
+      glow = 5.0 * clamp(0.5 - (length(q) - 0.09) / max(per, 0.02), 0.0, 1.0);
+    } else if (shop == 7) {                                // mirrors with lamps over them
+      c = vec3(0.68, 0.66, 0.62);
+      if (front) {
+        vec2 q = vec2((fract(p.x / 1.6) - 0.485) * 1.6, p.y - 1.55);
+        float e = max(abs(q.x) - 0.42, abs(q.y) - 0.55);
+        if (e < 0.0) c = e > -0.04 ? vec3(0.09, 0.08, 0.08) : mix(vec3(0.3, 0.32, 0.33), vec3(0.62, 0.64, 0.64), smoothstep(-0.5, 0.5, q.y + 0.5 * q.x));
+        if (abs(q.x) < 0.3 && abs(q.y - 0.68) < 0.04) { c = vec3(0.9); glow = 2.4; }
+      }
+    } else if (shop == 10) {                               // shelves of pots, leaves over them
+      c = vec3(0.6, 0.6, 0.54);
+      if (p.y < 2.2) {
+        float row = floor(p.y / 0.55), up = fract(p.y / 0.55), k = floor(along / 0.28 + row * 0.4), h = fract(sin(k * 12.9898 + row * 78.233) * 43758.55);
+        c = up < 0.07 ? vec3(0.34, 0.24, 0.15) : up < 0.35 ? mix(vec3(0.5, 0.26, 0.16), vec3(0.6, 0.6, 0.57), step(0.5, h)) : up < 0.6 + 0.35 * h ? vec3(0.1, 0.24, 0.08) * (0.7 + 0.9 * h) : c;
+      }
+    } else {
+      vec3 low = shop == 6 ? vec3(0.8, 0.77, 0.7) : shop == 8 ? vec3(0.76, 0.74, 0.7) : shop == 9 ? vec3(0.78, 0.77, 0.74) : vec3(0.2, 0.11, 0.07);
+      vec3 high = shop == 6 ? vec3(0.62, 0.44, 0.24) : shop == 8 ? vec3(0.44, 0.13, 0.08) : shop == 9 ? vec3(0.46, 0.07, 0.05) : vec3(0.56, 0.4, 0.24);
+      float rail = shop == 11 ? 1.05 : shop == 9 ? 1.25 : 2.0;
+      c = p.y < rail ? low * (1.0 - (shop == 11 ? 0.3 : 0.2) * seen * step(0.9, shop == 11 ? fract(along / 0.5) : max(fract(along / 0.2), fract(p.y / 0.1)))) : high;
+      if (abs(p.y - rail) < 0.03) c = shop == 11 ? vec3(0.12, 0.07, 0.04) : vec3(0.3);
+      if (shop == 11) {                                    // framed pictures, a doorway
+        vec2 q = abs(vec2((fract(along / 2.1) - 0.5) * 2.1, p.y - 1.75)) - vec2(0.42, 0.3);
+        float e = max(q.x, q.y);
+        if (e < 0.0) c = e > -0.04 ? vec3(0.1, 0.06, 0.03) : mix(vec3(0.62, 0.5, 0.26), vec3(0.2, 0.3, 0.26), step(1.7 + 0.12 * sin(along * 5.0), p.y));
+        if (front && abs(x - 0.7) < 0.07 && p.y < 2.05) { c = vec3(0.5, 0.44, 0.36); glow = 0.25; }
+      } else if (front && x > 0.1 && x < 0.9) {
+        float k = floor(p.x / 1.2), v = p.x - k * 1.2;
+        if (p.y > 2.08 && p.y < 2.76 && v > 0.05 && v < 1.15) { // lit boards, blank: a round, a slice or a roll in flat colours
+          vec2 q = (vec2(v, p.y) - vec2(0.42, 2.42)) / 0.23;
+          c = shop == 9 ? vec3(0.07, 0.07, 0.08) : vec3(0.86, 0.82, 0.72);
+          float r = length(q);
+          if (shop == 6) { if (r < 1.0) c = fract(sin(dot(floor(q * 3.5), vec2(12.9898, 78.233))) * 43758.55) < 0.24 ? vec3(0.16, 0.08, 0.04) : vec3(0.66, 0.42, 0.2); }
+          else if (shop == 8) { if (r < 1.0) c = r > 0.82 ? vec3(0.7, 0.44, 0.18) : fract(sin(dot(floor(q * 2.6), vec2(12.9898, 78.233))) * 43758.55) < 0.35 ? vec3(0.55, 0.1, 0.05) : vec3(0.86, 0.66, 0.24); }
+          else if (abs(q.y) < 0.8 && abs(q.x) < 0.8) c = q.y < q.x ? vec3(0.76, 0.56, 0.28) : vec3(0.5, 0.12, 0.08);
+          if (v > 0.78 && v < 1.06) c = mod(floor(p.y / 0.11), 2.0) < 0.5 ? c * 0.55 : c;
+          glow = 0.75 * (0.15 + c.g);
+          c *= 0.6;
+        } else if (p.y > 0.9 && p.y < 1.85 && mod(k, 2.0) < 0.5 && v > 0.08 && v < 1.12) { // ovens
+          bool in0 = max(abs(v - 0.6) - 0.4, abs(fract((p.y - 0.9) / 0.475) - 0.5) - 0.28) < 0.0;
+          c = in0 ? vec3(0.42, 0.18, 0.05) : vec3(0.5, 0.5, 0.49);
+          if (in0) glow = 0.35;
+        }
+      }
+    }
+  } else if (shop == 7) c = hit == 1 ? vec3(0.13, 0.06, 0.05) * (p.y > 0.6 ? 1.6 : 1.0) : hit == 2 ? vec3(0.6) : vec3(0.3, 0.2, 0.13);
+  else if (shop == 10) {
+    if (hit == 1) {                                        // heads of flowers over the buckets
+      vec2 q = n.y > 0.0 ? p.xz / 0.17 : vec2(along / 0.17, p.y / 0.17 + 3.0);
+      float h = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.55), k = fract(sin(floor(along / 0.5) * 7.7 + lo.z) * 917.3), r = length(fract(q) - 0.5);
+      vec3 bloom = k < 0.25 ? vec3(0.62, 0.08, 0.1) : k < 0.45 ? vec3(0.82, 0.56, 0.1) : k < 0.65 ? vec3(0.76, 0.36, 0.46) : k < 0.85 ? vec3(0.82, 0.8, 0.72) : vec3(0.36, 0.2, 0.48);
+      bool heads = n.y > 0.0 || p.y > hi.y - 0.3;
+      c = heads ? mix(vec3(0.1, 0.24, 0.08), bloom, step(r, 0.42) * step(0.25, h)) : fract(along / 0.34) < 0.12 ? vec3(0.08) : vec3(0.42, 0.44, 0.44);
+    } else c = vec3(0.42, 0.3, 0.19);
+  } else if (shop == 11) c = hit == 1 ? (n.y > 0.0 ? vec3(0.72, 0.68, 0.6) : vec3(0.3, 0.17, 0.1)) : hit == 2 ? vec3(0.16, 0.08, 0.05) : hit == 3 ? vec3(0.34, 0.09, 0.07) : vec3(0.28, 0.16, 0.09);
+  else if (hit == 1) c = p.y > 0.92 ? vec3(0.66, 0.63, 0.58) : shop == 6 ? vec3(0.66, 0.48, 0.28) * (1.0 - 0.3 * seen * step(0.9, fract(p.x / 0.18))) : shop == 8 ? vec3(0.46, 0.46, 0.45) : vec3(0.2, 0.12, 0.08);
+  else if (hit == 2) {                                     // trays behind glass
+    float k = floor(p.x / 0.15), h = fract(sin(k * 12.9898 + floor(p.y / 0.19) * 78.233) * 43758.55), u = fract(p.x / 0.15), v = fract((p.y - 0.98) / 0.19);
+    c = vec3(0.72, 0.7, 0.66);
+    if (v < 0.12 || p.y > 1.33) c = vec3(0.45);
+    else if (u > 0.1 && v < 0.6) c = shop == 6 ? mix(vec3(0.62, 0.38, 0.17), vec3(0.22, 0.12, 0.06), step(0.6, h)) : shop == 8 ? mix(vec3(0.78, 0.52, 0.18), vec3(0.6, 0.14, 0.06), step(0.5, h)) : mix(vec3(0.78, 0.6, 0.32), vec3(0.6, 0.2, 0.2), step(0.6, h));
+    glow = 0.8 * (0.15 + 0.6 * c.r);
+  } else if (hit == 5) {
+    c = p.y > 1.8 || p.y < 0.2 ? vec3(0.1) : glassShelves(vec2(along, p.y), 0.31, per) + 0.1;
+    if (c.g > 0.15) glow = 0.6 * c.g;
+  } else c = hit == 3 ? vec3(0.06) : shop == 9 ? vec3(0.13, 0.08, 0.06) : vec3(0.46, 0.31, 0.18);
+  if (shop == 9 || shop == 11) {                           // shades hanging over the tables
+    float s = (1.2 - o.z) * inv.z, gap = 1.9;
+    if (s > 0.0 && s < t) {
+      vec3 q = o + d * s;
+      float a = (fract(q.x / gap) - 0.5) * gap, y = q.y - 1.95;
+      if (abs(a) < 0.17 - 0.5 * y && abs(y) < 0.1) { c = shop == 9 ? vec3(0.1) : vec3(0.76, 0.4, 0.2); glow = y < -0.06 ? 3.5 : shop == 11 ? 0.8 : 0.0; }
+    }
+  }
+  vec3 e = min(p, S - p);
+  float near = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
+  c *= 1.0 - 0.32 * exp(-4.5 * max(near, 0.0));
+  lamp *= shop == 7 || shop == 10 ? vec3(1.0, 1.04, 1.08) : shop == 11 ? vec3(1.0, 0.82, 0.6) : vec3(1.0, 0.92, 0.78);
+  vec3 light = day * (n.y > 0.0 ? 1.1 : 0.85) * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022);
+  light += lamp * (n.y > 0.0 ? 0.95 : n.y < 0.0 ? 0.7 : 0.72 + 0.4 * p.y / S.y);
+  return c * light + (lamp + day * 0.03) * glow;
+}
+
+/**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
  * day, sun: the sky's and the sun's light outside, as an upright white surface sends it back; lamp: the
  * light of the room's lamps, works: more of it that shops and halls keep on by day.
@@ -350,6 +667,16 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     float seen = 1.0 - smoothstep(0.02, 0.08, a.px), lead = max(f.x, f.y) > 0.43 ? 1.0 : 0.0;
     vec3 tint = mix(vec3(0.6, 0.55, 0.42), 0.42 + 0.3 * cos(6.283 * (h + vec3(0.0, 0.3, 0.62))), 0.35 * seen) * (0.75 + 0.5 * mix(0.5, fract(h * 5.7), seen));
     return tint * mix(1.0 - 0.14, 1.0 - lead, seen) * (day * 0.035 + lamp * 1.5);
+  }
+  if (a.band == ${UNIT_BAND}) { // a shop told apart: its u says which, and how wide
+    float unit = floor(a.p.x / a.bay / ${UNIT_U.toFixed(1)});
+    if (unit > 7.5) {
+      vec3 o = vec3(w.at - vec2(unit * ${UNIT_U.toFixed(1)} * a.bay, 0.0), 0.0), d = vec3(a.V.xy, -a.V.z);
+      float wide = (mod(unit, 8.0) + 1.0) * a.bay;
+      int shop = int(unit / 8.0);
+      if (shop > 5) return glassTrade(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px);
+      return glassUnit(o, d, wide, shop, day + sun * 0.3, lamp + works * 2.2, a.px);
+    }
   }
   float bays = max(w.kind.z, 1.0), room = floor(a.p.x / a.bay / bays), storey = a.storey;
   vec4 r = glassHash(vec3(room, 3.7, 0.0) + vec3(0.0, w.kind.x, a.key));
@@ -500,14 +827,23 @@ const after = /* glsl */ `
       a.V = V; a.px = px;
       vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
       vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
-      f0 = texelFetch(glassTable, ivec2(1, a.band), 0).y;
+      vec4 row = texelFetch(glassTable, ivec2(1, a.band), 0);
+      f0 = row.y;
+      float blades = 0.0;
+      if (abs(row.z) > 0.5 && dist > 90.0) {
+        // 0.44 m deep, a third of a bay to the side per storey
+        float third = a.bay / 3.0, len = length(vec2(third, a.storey));
+        float across = (V.x * a.storey - sign(row.z) * V.y * third) / len;
+        blades = min(0.44 * abs(across) / -V.z * abs(row.z) * len / (third * a.storey), 0.95) * smoothstep(90.0, 150.0, dist);
+      }
       behind = mix(old, paint, smoothstep(0.9, 1.0, surfW.x)) * (sunOn + skyOn); // as painted
       if (near > 0.0) {
         GlassPane w = glassFind(a, vec4(0.0));
         side = w.side * near;
         at = surfP + (w.at - a.p);
         float hot = sunOn.r + sunOn.g > 0.004 ? glassSun(w.at, w.kind.y, w.rect, surfL) : 0.0;
-        if (full && w.kind.x > 0.5) {
+        bool unit = a.band == ${UNIT_BAND} && vMapUv.x > ${(UNIT_U * 7.5).toFixed(1)}; // the shops told apart show on the low preset too
+        if ((full || unit) && w.kind.x > 0.5) {
           // shops and lobbies keep their lights on by day; after dark the lit quads do it
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.17 * smoothstep(0.12, 0.3, skyOn.g);
           vec3 room = glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works) * vec3(0.8, 0.84, 0.82);
@@ -538,7 +874,7 @@ const after = /* glsl */ `
       // glass without paint: its own colour, and a sheet that is never quite flat
       behind = paint * (sunOn + skyOn) * 0.75;
       vec3 rest = vec3(0.0);
-      f0 = 0.1;
+      f0 = surfK == ${SURFACE_KIND.mirror} ? 0.8 : 0.1;    // polished metal
       if (full) tilt = 0.006 * vec2(sin(surfP.x * 1.9 + surfP.y * 0.6 + surfSeed * 40.0), sin(surfP.y * 1.3 - surfP.x * 0.5));
     #endif
     vec3 n = normalize(vec3(tilt, 1.0));
@@ -547,6 +883,12 @@ const after = /* glsl */ `
     vec3 R = V + 2.0 * c * n;
     R.z = abs(R.z);
     vec3 mirror = glassMirror(R, at, axes, surfL, surfSeed, abs(surfN.y) < 0.3, full, min(surfF.x, surfF.y) / dist * 2.0);
+    if (surfK == ${SURFACE_KIND.mirror} && surfN.y < -0.5) { // over one's head it shows roofs and planting, dim and wavering
+      vec2 sheet = surfP / vec2(1.72, 3.44), seam = min(fract(sheet), 1.0 - fract(sheet)) * vec2(1.72, 3.44);
+      vec4 far = textureLod(surfNoise, (surfP + 0.3 * sin(surfP.yx * 1.3)) * vec2(0.02, 0.035), 3.0);
+      mirror = skyHorizon * mix(vec3(0.135, 0.12, 0.1), vec3(0.085, 0.088, 0.066), smoothstep(0.35, 0.65, far.g)) * (0.9 + 0.2 * surfHash(floor(sheet)));
+      mirror *= 1.0 - 0.5 * clamp(0.5 - (min(seam.x, seam.y) - 0.012) / max(px, 0.004), 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.4, px));
+    }
     float glint = max(dot(axes * R, skySunDir), 0.0);
     if (glint > 0.9 && sunOn.r > 0.0) {
       float g8 = glint * glint; g8 *= g8; g8 *= g8;
@@ -556,6 +898,15 @@ const after = /* glsl */ `
     }
     fresnel *= 1.0 - side;
     vec3 pane = mix(behind, mirror, fresnel) + film * (1.0 - side);
+    #ifdef USE_MAP
+      if (blades > 0.0) {
+        vec3 on = skyOn * 0.8;
+        #if NUM_DIR_LIGHTS > 0
+          on += directionalLights[0].color * RECIPROCAL_PI * max(-sign(V.x) * surfL.x, 0.0) * clamp(surfL.z * 2.0, 0.0, 1.0) * step(0.004, sunOn.r + sunOn.g);
+        #endif
+        pane = mix(pane, vec3(0.262, 0.080, 0.048) * on, blades); // cds_louvre
+      }
+    #endif
     reflectedLight.directDiffuse *= rest;
     reflectedLight.indirectDiffuse *= rest;
     totalEmissiveRadiance += pane * surfW.x;
@@ -579,7 +930,7 @@ ${GLASS_KEY}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-1`,
+  key: `glass-3`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },

@@ -21,7 +21,7 @@ with the reason given; **NOT RESOLVED** = no source, use the generic treatment a
    three-storey brick block pokes out through the Castle's east wall. The pub is the Castle's garden
    level (READ).
 3. **The Castle's roof is broken towards the street**: blank limestone slabs stand above the eaves.
-4. **`tools/closeup/example.py` and `kit.py` are not in the main checkout** at 3bb485e (only `__init__.py`
+4. (Old: example.py no longer runs on 29936567.) **`tools/closeup/example.py` and `kit.py` are not in the main checkout** at 3bb485e (only `__init__.py`
    is). The kit is being written in the `wt/kit` worktree. If example.py has landed when you start, take it
    over; else create `tools/closeup/lawtower_castle.py`.
 
@@ -305,12 +305,7 @@ Trees, benches and the plaza to the west belong to the ground and props, not to 
 
 ### G. 29936567, 4,500 close
 
-What it is, is NOT RESOLVED (section 5). Until someone looks: keep brick, but plain and institutional.
-- **G1. 1,500.** Break the 38 m east wall: a recessed glazed exit door in the middle of e1 with a flat metal
-  canopy, a pair of service doors on e0, expansion joints every 9 m with a downspout at each.
-- **G2. 2,200.** Sash in reveals on the ground and first storeys of e0, e1, e2, but only if `generic_walls`
-  does not already supply them.
-- **G3. 800.** Vents, meters, wall lights, hose bibs, basement grilles on e1 and e2.
+**Superseded:** it is the concrete Law library (`chapel-law-as-built.md`), drawn by `tools/closeup/law.py`.
 
 ### H, J. Small ones
 
@@ -380,14 +375,9 @@ No z-fighting showed in the 42 pictures.
 
 ## 5. Unresolved, and what to do instead
 
-- **29936567: what is it?** The survey guessed a Bay State Road terrace (b5/08b "probably", "address NOT
-  RESOLVED"). Against that: it shares a 9.6 m wall with the Law Tower, carries the same OSM number (767) and
-  is tagged university, 3 levels. The school has a 396-seat fixed-seat auditorium listed at 765 (READ, BU
-  classroom page); this 862 m2 block beside the Tower could be it (ESTIMATE; four searches found no text
-  that places the auditorium). If so it is Sert concrete, not brick. Someone should look at one photograph.
-  Until then: plain brick, no stoop, no bays, no row-house trim, and do not make the dead `"row"` entry work.
+- **29936567: resolved.** The Law library, concrete, 1961-66, with four curved roof monitors: `chapel-law-as-built.md`.
 - **Tower**: balconies, the lobby and base design, fin depth and spacing, the true storey count (17 or 18:
-  sources differ). Keep what is built.
+  sources differ). Storeys, tops, chimney, mast and link: `chapel-law-as-built.md`.
 - **Castle**: the position of the stone bay (e6 is an ESTIMATE); whether the first builder's square tower and
   the "stone bay" are one thing; places of the gargoyles; how many dormers. Text saying "south wing and stone
   bay" is READ; do not claim more in a comment.

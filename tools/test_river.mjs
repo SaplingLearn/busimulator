@@ -86,4 +86,26 @@ check(inWater === 0, 'nobody walks on the water', `${inWater} cells ${wetAt.join
 const cut = []; for (let n = 0; n < net.walk.nodes.length; n++) { const x = net.walk.nodeX[n], z = net.walk.nodeZ[n]; if (x > box.x0 + 5 && x < box.x1 - 5 && z > box.z0 + 5 && z < box.z1 - 5 && !at(x, z, H(x, z)) && !at(x, z, 0)) cut.push(`${x.toFixed(0)},${z.toFixed(0)}`); }
 check(cut.length < 4, 'the walking network is not cut off', `${cut.length}: ${cut.slice(0, 10).join(' ')}`);
 
+// ---- nobody steps off the edge of a deck, on any of them ----
+const falls = []; let stood = 0;
+for (const l of decks.legs) for (let s = 0; s <= l.length; s += 0.3) {
+  const p = decks.station(l, s); if (p.y < 1.8) continue;
+  for (let u = -p.l + 0.15; u < p.r; u += 0.3) {
+    const x = p.x + p.nx * u, z = p.z + p.nz * u, y = H(x, z, p.y); if (Math.abs(y - p.y) > 0.5 || !free(x, z, y)) continue;
+    stood++;
+    for (const [a, b] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) { const n = H(x + a, z + b, y); if (n < y - 1 && free(x + a, z + b, y)) { if (!falls.some((f) => Math.hypot(f[0] - x, f[1] - z) < 3)) falls.push([x, z, l.id, y - n]); } }
+  }
+}
+check(stood > 5000 && !falls.length, 'nobody steps off the edge of a deck', `${stood} places; ${falls.slice(0, 12).map(([x, z, id, d]) => `${id} ${x.toFixed(1)},${z.toFixed(1)}: ${d.toFixed(1)} m`).join('; ')}`);
+
+// ---- the footways the map leads over the water have a floor and railings: to the far end, and not into the water ----
+for (const [n, sx, sz, tx, tz] of [['the loop at the Cambridge-bound bridge', 1448.9, -231.2, 1445.2, -264.1], ['the footbridge over the Muddy River', 1246.5, -19.6, 1224.1, -11.6]]) {
+  const T = 0.3, got = new Set(['0,0']), q = [[0, 0]]; let there = false, wet = 0;
+  for (let h = 0; h < q.length; h++) { const [i, j] = q[h], x = sx + i * T, z = sz + j * T;
+    if (Math.hypot(x - tx, z - tz) < 0.5) there = true;
+    if (water.wet(x, z) && !water.covered(x, z)) wet++;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${i + a},${j + b}`, X = x + a * T, Z = z + b * T; if (got.has(k) || Math.abs(X - sx) > 45 || Math.abs(Z - sz) > 45 || !collision.isFree(X, Z, R - 0.03, 0, 1.75)) continue; got.add(k); q.push([i + a, j + b]); } }
+  check(there && !wet, `one can walk over ${n}, dry`, `${there ? '' : 'the far end is not reached; '}${wet} places in the water`);
+}
+
 console.log(bad ? `${bad} check(s) FAILED` : 'all river checks passed'); process.exit(bad ? 1 : 0);

@@ -259,7 +259,7 @@ totalEmissiveRadiance += max(0.0, -vGlow) * uNight * diffuseColor.rgb;
 totalEmissiveRadiance += max(0.0, vGlow) * uNight * vec3(${glowC.r.toFixed(4)}, ${glowC.g.toFixed(4)}, ${glowC.b.toFixed(4)}) * 0.8;`);
   };
   await breathe();
-  const batch = new ChunkedBatch(parts, material, 'street-furniture', { facing: true });
+  const batch = new ChunkedBatch(parts, material, 'street-furniture', { facing: true, small: true });
   batch.castShadow = true;           // one draw call more; a thing without a shadow floats
   batch.userData.shadowSeen = true;
   batch.receiveShadow = true;

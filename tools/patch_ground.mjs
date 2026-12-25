@@ -67,6 +67,8 @@ export const MAIN_NAME = 'Commonwealth Avenue';
 const SIDEWALK_RIBBON = 2.4;       // src/ground.js GROUND_OPTIONS.sidewalkWidth
 const TREE_OUT = 0.9;              // a tree pushed out of the carriageway stands this far beyond the kerb
 const VERSION = 2;
+/** Car parks the map lacks, as rings of world x, z: round 996 Comm Ave (aerials of 2023 and 2025, +-1.5 m; refs/survey/west-small-as-built.md). */
+const LOTS = [[[-1090, -166, -1059, -162, -1069, -124, -1096, -126]]];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GROUND = path.join(ROOT, 'public/data/ground.json');
@@ -142,6 +144,7 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
   g.paths = joinCut(g.paths);
   if (g.trees0) { g.trees = g.trees0; delete g.trees0; }
   delete g.patch;
+  for (const lot of LOTS) if (!g.areas.parking.some((r) => r[0][0] === lot[0][0] && r[0][1] === lot[0][1])) g.areas.parking.push(structuredClone(lot));
 
   // the named Comm Ave carriageways of the snapshot (one-way primaries)
   const mainWays = snapshot.filter((el) => el.type === 'way' && el.tags?.name === MAIN_NAME && el.tags.highway === 'primary' && el.tags.oneway === 'yes' && el.geometry)
@@ -274,6 +277,11 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
     }
     if (changed) { pth.pts0 = pth.pts; pth.pts = flat(p); }
   }
+  // the footway from the avenue into the alley beside the arena is mapped through a raised bed and a gate pier
+  // (tools/closeup/arena_fitrec.py): round them, between the two beds
+  for (const p of g.paths) if (p.k === 'f' && Math.hypot(p.pts[0] + 808.4, p.pts[1] + 167.5) < 1 && Math.hypot(p.pts[2] + 791.9, p.pts[3] + 272.8) < 1) {
+    p.pts0 = p.pts; p.pts = [-804.4, -166.8, -803.6, -181, -802.4, -190, ...p.pts.slice(2)];
+  }
   const deckCrossings = cutDeckFootways(g);
   // trees standing in the widened carriageway: out to just beyond the new kerb
   let moved = 0;
@@ -286,12 +294,41 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
     moved++;
   }
   if (moved) { g.trees0 = g.trees; g.trees = trees; }
+  g.areas = { ...g.areas, ...yardsOf(models, footprints) };
   g.patch = {
     version: VERSION,
     comment: 'tools/patch_ground.mjs: Comm Ave carriageways widened toward the kerb (w0/pts0/shift keep the originals); other streets measured from kerb to kerb (w1/pts1/k1 keep the originals)',
     roads: report.filter((x) => x.w !== x.w0).map((x) => ({ i: x.i, w0: x.w0, w: x.w, shift: r1(x.shift * 100) / 100, ...(x.tight ? { tight: 1 } : {}) })),
   };
   return { ground: g, report, widths, pushed, lengthened, moved, deckCrossings };
+}
+
+/**
+ * Lawns round the houses of the side streets (manifest: `yard`, metres of it; `walk`, from the door to the
+ * street; tools/closeup/backdrop.py). Drawn under everything the map knows, so a rough shape will do: the
+ * hull of the outline, moved outwards.
+ */
+function yardsOf(models, footprints) {
+  const rings = new Map(footprints.map((f) => [f.osm, f.rings])), yard = [], walk = [];
+  for (const b of models.campuses[0].buildings) {
+    if (!b.yard) continue;
+    const pts = rings.get(b.osm)[0].map(([lng, lat]) => toWorld(lng, lat)).sort((p, q) => p[0] - q[0] || p[1] - q[1]), hull = [];
+    for (const side of [pts, [...pts].reverse()]) {
+      const from = hull.length;
+      for (const p of side) {
+        while (hull.length >= from + 2) { const [a, c] = hull.slice(-2); if ((c[0] - a[0]) * (p[1] - a[1]) - (c[1] - a[1]) * (p[0] - a[0]) > 0) break; hull.pop(); }
+        hull.push(p);
+      }
+      hull.pop();
+    }
+    const c = hull.reduce((s, p) => [s[0] + p[0] / hull.length, s[1] + p[1] / hull.length], [0, 0]);
+    yard.push([hull.flatMap((p) => { const dx = p[0] - c[0], dz = p[1] - c[1], k = 1 + (b.yard * 1.3) / Math.hypot(dx, dz); return [r1(c[0] + dx * k), r1(c[1] + dz * k)]; })]);
+    if (b.walk) {
+      const [x, z, nx, nz, L] = b.walk, w = 0.65;
+      walk.push([[x - nz * w, z + nx * w, x + nz * w, z - nx * w, x + nx * L + nz * w, z + nz * L - nx * w, x + nx * L - nz * w, z + nz * L + nx * w].map(r1)]);
+    }
+  }
+  return { yard, walk };
 }
 
 /** Footways cut at a deck's carriageways (below), whole again. */
@@ -332,6 +369,7 @@ export function unpatched(ground) {
     roads: plain.roads.map((r) => (r.w0 != null ? { ...r, w: r.w0, pts: r.pts0, w0: undefined, pts0: undefined, shift: undefined } : r)),
     paths: joinCut(ground.paths).map((p) => (p.pts0 ? { ...p, pts: p.pts0, pts0: undefined } : p)),
     trees: ground.trees0 ?? ground.trees,
+    areas: { ...ground.areas, yard: undefined, walk: undefined },
   };
 }
 

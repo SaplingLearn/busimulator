@@ -306,7 +306,7 @@ Layout length 2264, fence end 2072.
    unlit (today `lit_share 0.35`, drop toward 0); the glazed SE corner entrance box even and bright
    (3000-3500 K); the **FitRec rotunda drum at the junction brighter (~4000 K)**. Event nights: crowd
    and entrance light. Source: 07.
-5. **CDS**: banded by block, not uniform up the stack: rotated blocks show a full glazed face or a
+5. **CDS** (superseded: `refs/survey/cds-as-built.md`): banded by block, not uniform up the stack: rotated blocks show a full glazed face or a
    dark sliver; floors 1-2 brightest; soffits, terraces, parapets, core and roof black (READ
    geometry; ESTIMATE 3500-4000 K, cafe 2700-3000 K). Soffit lighting NOT RESOLVED: default dark.
 6. **GSU**: the brightest, whitest interior after CDS, even continuous strips through a dark concrete
@@ -399,7 +399,7 @@ Layout length 2264, fence end 2072.
   (`way/1007090941`) 19.4 m is the low end, ~5 m below Hayden, against the glass CDS (READ).
 
 ### CDS
-- No geometry change. Night only: (f)5.
+- Superseded: `refs/survey/cds-as-built.md`. No geometry change. Night only: (f)5.
 
 ### Marsh Chapel (and plaza props, `CHAPEL_*`)
 - Already built from the repo survey: flagpole east side, notice board by the steps, ~30 bollards
@@ -519,8 +519,8 @@ marble** (READ); **CILSE's GFRC fin screen with grey diagonal floor cuts and cop
    60 m per side, READ arithmetic); 30 benches (READ).
 7. West Campus towers Claflin (E) 38.1 m, Sleeper 41.5 m (dining hall on the ground floor), Rich (W)
    41.5 m, following the old grandstand arc (READ order; ESTIMATE arc).
-8. Packard's Corner: the Packard Building (Albert Kahn) and the off-centre station; 996 Comm Ave is
-   triangular (which cross street: NOT RESOLVED).
+8. Packard's Corner: the Packard Building (Albert Kahn) and the off-centre station; 996 Comm Ave
+   (a cottage with its gable to the avenue: `refs/survey/west-small-as-built.md`).
 
 ---
 
@@ -567,9 +567,8 @@ Kenmore to StuVi 1; BU East, Amory, Babcock, Packard's fence / sign / edge / she
     grade crossing), and which junctions have striped left-turn pockets.
 14. Route 57 and BU shuttle stop positions on each side, and the boarding islands' size.
 15. BU Beach: berm height, path lines, lamps, the footbridge stair, Point Counterpoint's position.
-16. The south side west of St Mary's: Brookline lamp posts and street signs; the auto-row parapets;
-    996 Comm Ave's triangle.
-17. CDS at night: are the cantilever soffits lit.
+16. The south side west of St Mary's: Brookline lamp posts and street signs; the auto-row parapets.
+17. CDS at night: are the cantilever soffits lit. (Settled for the podium: yes, `refs/survey/cds-as-built.md`.)
 
 ---
 
@@ -726,7 +725,7 @@ Format for changed items: **Old** (what this plan said before) / **New** / **Win
    arm** (READ, from the Kenmore / Mall area source). Built `LAMPS.street.height 8.6`, `armReach
    1.35`. **Wins: new for the Kenmore end; ESTIMATE elsewhere.** Lamp spacing 25-30 m per side is
    confirmed by the Phase 2A count (~30 m per side over 1,042 m; intake arithmetic).
-3. CDS crown: an **open-air three-storey pavilion over an event space** (see (g)): at night a lit
+3. CDS crown (superseded, the top is closed: `refs/survey/cds-as-built.md`): an **open-air three-storey pavilion over an event space** (see (g)): at night a lit
    framed void at the top, not a dark penthouse box (ESTIMATE).
 4. Banners: the merged rule (BU stretch only, none on the south side from St Mary's west, none east
    of Kenmore) matches old (i)1. No change.
@@ -758,7 +757,7 @@ Format for changed items: **Old** (what this plan said before) / **New** / **Win
    (7.6 m)** per tower, total to **215 ft (65.5 m)**; podium parking and retail **outside the
    renovation: the garage stays as it is**; one garage entry, one exit, one dock. CONTRADICTS BUILT
    (podium storeys, penthouse height). **Wins: new.**
-7. **CDS** (`way/277434241`). Built (`landmark_cds`): 5-storey podium; plates shifting in four
+7. **CDS** (`way/277434241`; superseded: `refs/survey/cds-as-built.md`). Built (`landmark_cds`): 5-storey podium; plates shifting in four
    groups (SE 6-8, NE 9-11, NW 12-14, SW 15-16) then SE 17 + a **rounded mechanical penthouse**;
    "russet metal with closely spaced fins"; terraces on the step-backs. New (READ):
    - **CONTRADICTS BUILT: five vertical neighbourhoods**, one per department (~3.8 floors each);
@@ -883,6 +882,6 @@ Other building facts: Metcalf = a 1910s loft converted 1983 by **John Carl Warne
 20. Packard's Corner: where the platforms actually are relative to the Brighton Ave junction.
 21. Row 90 at 560-574 Comm Ave: what building is there and how tall.
 22. Photonics: the four tower crowns and the main cladding.
-23. CDS: the open-air crown pavilion and the corner terraces from Comm Ave.
+23. CDS: the open-air crown pavilion and the corner terraces from Comm Ave. (Settled: `refs/survey/cds-as-built.md`.)
 24. Amory / Babcock: platform edge (tactile domes or paint), fence pattern, canopy panel colours.
 25. Lamp and tree spacing paced on one block each side of the BU Bridge.

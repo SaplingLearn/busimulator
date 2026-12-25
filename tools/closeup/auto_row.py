@@ -1412,6 +1412,9 @@ def deck_front(A, w, ua, ub, toks):
                                    [(16.0, 30.9)] * 4)
         elif t == "P":
             _service_door(A, w, a, b, yF, i, office=True)
+        elif t in "CT":                                   # a shop under the deck
+            mine = [j for j, (q, _) in enumerate(toks) if q == t]
+            G.CLOSEUP.comm_shops.deck_shop(A.mesh, A.ctx, w, a, b, yF, t, mine.index(i), len(mine), A.wall)
         elif t == "V":                                    # louvred openings over a masonry apron
             w.rect(M, A.wall, a, b, -.2, yF)
             r = K.Rect(a + .25, b - .25, 1.2, yF - .25)
@@ -1526,9 +1529,9 @@ SPECS = {
     # 15 St Mary's Street: one low storey, a parking and service shed
     "way/1235201681": dict(look=look(FRAME, wall="buff", sash="ar_sash_grey", roll="ar_roll_grey", rollw=3.3, rollh=2.6, service="ar_door_blue", door="ar_door_blue", sill="ar_trim_concrete"),
                            style="buff", main=2, walls={0: "blank=14.0 | side W P X", 3: "slot=16.0 | blank", 2: "side G Q W W G", 1: "court W4 X W3 P W4 V W2 X W3"}),
-    # 744: the car park
+    # 744: the car park; 736 a coffee house in its two east bays, 738 a restaurant in the third (comm_shops.py deck_shop())
     "way/468538536": dict(look=look(FRAME, pier=CONC, fascia=CONC, trim="ar_trim_concrete", sash="ar_sash_black", service="ar_door_grey", door="ar_door_grey", foot="ar_granite_dark"),
-                          style="brick", n_up=1, main=5, walls={5: "deck V X P V Y V S V V"}),
+                          style="brick", n_up=1, main=5, walls={5: "deck C C T V Y V P V V"}),
     # 750, 766: the public workshop (READ), its front all glass
     "way/29513001": dict(look=look(STEEL, lobby=True, sash="ar_sash_black", lites="6", trans="2", kb=.18, bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_grey", th=.95, entry=2.6,
                                    deep=1.2, parapet="diamonds", door="ar_sash_black", metal="kit_steel", service="ar_door_grey", m=3),
@@ -1548,12 +1551,6 @@ SPECS = {
     # 850: a two-bay service station (READ)
     "way/985664753": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
                           style="buff", main=2, kit=("camera",), walls={2: "show Hf Hf Dln", 3: "show S P"}),
-    # 860-872: restaurants and shops in front, the service garage behind (READ)
-    "way/212272917": dict(look=look(BRICK, fh=.62, parapet="lozenge", awning=("ar_awning_red", "ar_awning_black", "ar_awning_sand"), sign=("ar_sign_red", "ar_sign_black", "ar_sign_cream"),
-                                    door="ar_door_red", lites="3", trans="2", th=.6, roll="ar_roll_dark", rollh=3.3),
-                          style="brick", main=1, kit=("lamps", "camera"),
-                          walls={1: "show Drg Sa Dln S Eg Sa Dln", 0: "side W3 X W2 P W4 V W2 B W3 Z | show=6.9 S", 11: "rear G W P G", 5: "rear G V G P",
-                                 8: "rear W P W2", 9: "rear P W", 10: "court W3 V W2 P W3 X W4", 4: "court W2 P W4 V W2 X W3 Z", 6: "court W2 V W P W3 X W2"}),
     # 874-880: shops on the avenue; workshops to Dummer Street
     "way/1189678818": dict(look=look(GREY, m=2, parapet="blocks", awning="ar_awning_black", sign=("ar_sign_grey", "ar_sign_red"), door="ar_door_green", sash="ar_sash_green", roll="ar_roll_tan", rollkind="slats"),
                            style="buff", main=0, kit=("sprinkler",),
@@ -1615,9 +1612,6 @@ SPECS = {
                                 12: "side W3 X W2 V W"}),
     # the shed behind 966 and 972: one storey
     "way/212273577": dict(look=look(METAL, up="run", sill="ar_trim_concrete", service="ar_door_grey"), style="brick", main=3, one=True, walls={3: "rear P Z", 0: "rear B", 1: "rear Z", 2: "rear B"}),
-    # 996: a car sales office of 1951 (READ)
-    "way/29580235": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_grey", bulkmat="ar_tile_brick", kb=.45), style="buff", main=3, kit=("intercom",),
-                         walls={3: "show Sn Dl", 2: "show S S", 1: "rear W P", 0: "side W2"}),
     # 1010: 1950
     "way/29591283": dict(look=look(BRICK, lobby=True, wall="buff", dress="stone", pier=STONE_L, fascia=STONE_L, frieze="panels", trim="ar_trim_stone", sill="ar_trim_stone", m=3, sash="ar_sash_black", trans="2", parapet="tablets",
                                    door="ar_door_black", metal="kit_steel", bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_dark", sign="ar_sign_black", orn="block"),
@@ -1677,7 +1671,6 @@ LAPS = {
     "way/1189678825": {0: (0.31, 0)},
     "way/1189678827": {0: (0.14, 0), 2: (0, 0.14)},
     "way/1189678830": {0: (0.14, 0)},
-    "way/212272917": {1: (0, 0.14)},
     "way/29513001": {2: (0.14, 0)},
     "way/29630322": {0: (0.14, 0), 4: (0.31, 0)},
     "way/29889824": {5: (0, 0.14)},

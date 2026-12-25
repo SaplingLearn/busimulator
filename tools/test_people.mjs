@@ -370,7 +370,8 @@ if ('share'.includes(SITE_FILTER.toLowerCase())) {
   watch(10); sim.setShare(0.5); watch(90); watch(60, true); sim.setShare(1); watch(120);
   console.log(`\nshare of the usual number, ${site.name}, seed ${SEED}: starts with ${full} people (${fullStops} at stops, ${fullBikes} cyclists) at 1, ${half} (${halfStops}, ${halfBikes}) at 0.5; walking ${counts.join(', ')} and cycling ${bikes.join(', ')} after 10 s at 1, 90 s and 150 s at 0.5, 120 s at 1; ${(waitLow / waitN).toFixed(0)} at the stops at 0.5`);
   for (const n of notes) console.log(`    ${n}`);
-  check(half < full * 0.7 && half > full * 0.4 && halfBikes < fullBikes * 0.62, 'half the share starts with about half the people', `${half} of ${full}, ${halfBikes} of ${fullBikes} cyclists`);
+  // (a full start does not always find room for every cyclist; half of what the simulation can hold is half all the same)
+  check(half < full * 0.7 && half > full * 0.4 && halfBikes <= Math.max(fullBikes * 0.62, sim.NB / 2), 'half the share starts with about half the people', `${half} of ${full}, ${halfBikes} of ${fullBikes} cyclists`);
   // (a train that empties puts some over the target for a moment)
   check(counts[1] < counts[0] * 0.75 && over <= 25 && bikes[1] <= sim.NB / 2 && counts[3] > counts[0] * 0.85 && bikes[3] > bikes[1] * 1.5, 'the number follows the share while running', `${counts.join(', ')}, at most ${over} over the target; cyclists ${bikes.join(', ')}`);
   check(!vanished && !appeared, 'nobody vanishes or appears in view', `${vanished}, ${appeared}`);

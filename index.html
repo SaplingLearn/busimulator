@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Campus Simulator</title>
     <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      @font-face { font-family: Overpass; src: url(/fonts/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd9ee; font: 13px/1.4 system-ui, sans-serif; color: #1d2733; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
       #stats { position: fixed; top: 8px; left: 8px; padding: 6px 9px; background: rgba(255,255,255,.78); border-radius: 6px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
@@ -15,7 +17,77 @@
       #credit { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; }
       #credit span { display: inline-block; padding: 3px 9px; background: rgba(255,255,255,.78); border-radius: 6px; }
       #credit a { pointer-events: auto; color: inherit; }
-      #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #bfd9ee; font-size: 16px; }
+      #loading { --ink: #17251f; --green: #1d6b45; --land: #dde4da; position: fixed; inset: 0; z-index: 10; overflow: hidden; background: var(--land); color: var(--ink); font: 500 16px/1.35 Overpass, system-ui, sans-serif; }
+      #loading.ready { background: none; }
+      body:has(#loading:not([hidden])) :is(#help, #hint, #stats) { display: none; }
+      #menu-map { position: absolute; inset: 0; clip-path: inset(0); transition: transform .8s cubic-bezier(.3,0,.1,1), clip-path .8s cubic-bezier(.3,0,.1,1); }
+      #menu-map > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .ready #menu-map { transform: translateY(var(--drop)); clip-path: inset(var(--cut) 0 0 0); }
+      #menu-map path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+      #menu-map .bed { stroke: #fff; stroke-width: 10; }
+      #menu-map .done { stroke: var(--green); stroke-width: 6; }
+      .ready #menu-map .train { visibility: hidden; }
+      #menu-stops { margin: 0; padding: 0; border: 0; }
+      #menu-stops label { position: absolute; width: 0; height: 0; cursor: pointer; }
+      #menu-stops input { appearance: none; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; margin: 0; box-sizing: border-box; border: 4px solid var(--green); border-radius: 50%; background: #fff; cursor: inherit; }
+      #menu-stops input:disabled, #menu-stops input:disabled + span { cursor: default; }
+      #menu-stops input:checked:enabled { left: -13px; top: -13px; width: 26px; height: 26px; border-width: 8px; }
+      #menu-stops span { position: absolute; bottom: 15px; left: 0; transform: translateX(-50%); padding: 3px 7px 1px; white-space: nowrap; background: #fff; border-radius: 3px; font-size: 15px; font-weight: 600; }
+      #menu-stops .under span { bottom: auto; top: 15px; }
+      #menu-stops input:checked:enabled + span { color: #fff; background: var(--green); }
+      #menu-stops input:enabled:not(:checked):hover + span { background: #cfe3d6; }
+      #menu-sign { position: absolute; top: 28px; left: 28px; width: min(340px, calc(100% - 56px)); }
+      #menu-sign h1 { margin: 0; padding: 20px 22px 14px; color: #fff; background: var(--green); border-radius: 8px 8px 0 0; font-size: 44px; font-weight: 800; line-height: .98; letter-spacing: -.02em; }
+      #menu-sign .body { padding: 14px 22px 16px; background: #fff; border-radius: 0 0 8px 8px; }
+      #loading .now { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .ready #loading-percent { display: none; }
+      #loading-bar { display: none; height: 6px; margin-top: 6px; overflow: hidden; background: #cfdad2; border-radius: 3px; }
+      #loading-bar div { width: 0; height: 100%; background: var(--green); }
+      #loading dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin: 10px 0 0; font-size: 15px; }
+      #loading dt { font-weight: 700; }
+      #loading dd { margin: 0; }
+      #menu-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 14px 28px 44px; background: #fff; transform: translateY(100%); visibility: hidden; transition: transform .8s cubic-bezier(.3,0,.1,1); }
+      .ready #menu-foot { transform: none; visibility: visible; }
+      #menu-time { display: flex; margin: 0; padding: 0; border: 0; }
+      #menu-time label { cursor: pointer; }
+      #menu-time input { position: absolute; opacity: 0; }
+      #menu-time span { display: block; padding: 9px 13px 7px; border-radius: 6px; }
+      #menu-time label:hover span { background: #e8eeea; }
+      #menu-time input:checked + span { color: #fff; background: var(--ink); }
+      #menu-foot select, #menu-character { height: 40px; padding: 2px 12px 0; font: inherit; color: inherit; background: #e8eeea; border: 0; border-radius: 6px; cursor: pointer; }
+      #menu-character:hover, #menu-foot select:hover { background: #d5e0d9; }
+      #loading-enter { margin-left: auto; height: 52px; padding: 4px 30px 0; font: inherit; font-size: 20px; font-weight: 700; color: #fff; background: var(--green); border: 0; border-radius: 6px; cursor: pointer; }
+      #loading-enter:hover { background: #14512f; }
+      #loading :is(button, select, #menu-stops input):focus-visible, #menu-time input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+      #loading-trouble { margin-top: 12px; padding: 11px 12px 9px; background: #fbe3a6; border-radius: 6px; overflow-wrap: anywhere; }
+      #loading-trouble p { margin: 0; }
+      #loading-again { margin-top: 8px; padding: 8px 14px 6px; font: inherit; font-weight: 700; color: #fff; background: var(--ink); border: 0; border-radius: 6px; cursor: pointer; }
+      #loading + #credit { z-index: 11; }
+      @media (max-height: 620px) { #menu-sign dl { display: none; } #menu-sign h1 { font-size: 32px; } }
+      @media (max-width: 860px) {
+        #menu-stops span { font-size: 12px; padding: 2px 4px 0; }
+        #menu-stops input:not(:checked) + span { opacity: 0; pointer-events: none; }
+        #menu-sign { top: 12px; left: 12px; width: calc(100% - 24px); }
+        #menu-sign h1 { font-size: 30px; padding: 14px 16px 9px; }
+        #menu-sign .body { padding: 10px 16px 12px; }
+        #menu-sign dl { display: none; }
+        #loading-bar { display: block; }
+        .ready #loading-bar { display: none; }
+        #menu-foot { padding: 12px 12px 76px; gap: 10px; }
+        #loading-enter { width: 100%; }
+      }
+      @media (min-width: 861px) and (max-width: 940px) { #menu-foot { padding-bottom: 60px; } }
+      @media (max-height: 480px) {
+        .ready #menu-sign:not(:has(#loading-trouble:not([hidden]))) { display: none; }
+        #menu-foot { padding: 6px 12px 62px; gap: 6px 10px; }
+        #loading-enter { width: auto; height: 40px; }
+      }
+      #lost { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: start; gap: 14px; padding: 24px; background: #dde4da; color: #17251f; font: 500 18px/1.4 Overpass, system-ui, sans-serif; }
+      #lost p { max-width: 46ch; margin: 0; }
+      #lost b { font-size: 28px; line-height: 1.1; }
+      #lost button { padding: 11px 18px 9px; font: inherit; font-weight: 700; color: #fff; background: #1d6b45; border: 0; border-radius: 6px; cursor: pointer; }
+      .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      @media (prefers-reduced-motion: reduce) { #loading *, #loading { transition: none !important; } }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -24,8 +96,70 @@
     <div id="stats" hidden></div>
     <div id="help">Click to look around · WASD move · Shift run · E bike · Wheel zoom · Esc release · C character · F3 stats</div>
     <div id="hint" hidden><span></span></div>
+    <div id="lost" role="alert" hidden><b>The 3D graphics stopped</b><p>The graphics driver reset, so nothing can be drawn. Reload the game. If this comes back, quit the browser completely and open it again.</p><button type="button" onclick="location.reload()">Reload the game</button></div>
+    <main id="loading">
+      <div id="menu-map">
+        <canvas aria-hidden="true"></canvas>
+        <svg aria-hidden="true"><path class="line bed" /><path class="done" /><g class="train"><rect x="-26" y="-9" width="52" height="18" rx="5" fill="#fff" /><rect x="-24" y="-7" width="48" height="14" rx="3.5" fill="#1d6b45" /><path d="M-18 0H-8M-4 0H6M10 0H18" stroke="#fff" stroke-width="5" style="stroke-linecap: butt" /></g></svg>
+        <fieldset id="menu-stops"><legend class="heard">Where to start</legend></fieldset>
+      </div>
+      <div id="menu-sign">
+        <h1>Campus Simulator</h1>
+        <div class="body">
+          <p class="now"><span id="loading-text">Loading the game</span><span id="loading-percent">0%</span></p>
+          <div id="loading-bar" role="progressbar" aria-label="Loading the campus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+          <p id="loading-say" class="heard" role="status">Loading the campus. This can take a minute.</p>
+          <div role="alert"><div id="loading-trouble" hidden><p></p><button id="loading-again" type="button">Try again</button></div></div>
+          <dl>
+            <dt>W A S D</dt><dd>walk</dd>
+            <dt>Shift</dt><dd>hold to run</dd>
+            <dt>Mouse</dt><dd>look around, wheel to zoom</dd>
+            <dt>E</dt><dd>get on or off a parked bike</dd>
+            <dt>Esc</dt><dd>free the mouse</dd>
+          </dl>
+          <noscript>This game needs JavaScript.</noscript>
+        </div>
+      </div>
+      <div id="menu-foot">
+        <fieldset id="menu-time"><legend class="heard">Time of day</legend>
+          <label><input type="radio" name="time" value="morning" checked /><span>Morning</span></label>
+          <label><input type="radio" name="time" value="midday" /><span>Midday</span></label>
+          <label><input type="radio" name="time" value="evening" /><span>Evening</span></label>
+          <label><input type="radio" name="time" value="night" /><span>Night</span></label>
+        </fieldset>
+        <button id="menu-character" type="button">Change character</button>
+        <label>Graphics <select id="menu-graphics"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
+        <button id="loading-enter" type="button" hidden>Start walking</button>
+      </div>
+    </main>
     <div id="credit"><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Street records: <a href="https://data.boston.gov/" target="_blank" rel="noopener">City of Boston</a>, <a href="https://data.cambridgema.gov/" target="_blank" rel="noopener">City of Cambridge</a> · Independent fan project, not affiliated with Boston University</span></div>
-    <div id="loading">Loading campus…</div>
+    <script>
+      // What goes wrong before or beside the game's own script; src/loading.js uses it too.
+      { // the graphics driver takes the picture away: without a word there would be an empty page
+        const lost = document.getElementById('lost'), view = document.getElementById('view');
+        let back = 0;
+        view.addEventListener('webglcontextlost', () => { clearTimeout(back); lost.hidden = false; document.exitPointerLock?.(); lost.querySelector('button').focus(); });
+        view.addEventListener('webglcontextrestored', () => { back = setTimeout(() => { lost.hidden = true; }, 3000); }); // it may be lost again at once
+      }
+      window.__trouble = (() => {
+        const box = document.getElementById('loading-trouble'), again = document.getElementById('loading-again');
+        const T = { mine: false, dead: false, over: false, lost: '', show(text) { box.firstElementChild.textContent = text; box.hidden = false; }, hide() { box.hidden = true; } };
+        again.onclick = () => location.reload();
+        const stopped = (what) => {
+          if (T.over) return;
+          T.dead = true;
+          T.show(/webgl/i.test(what) ? 'This browser could not start 3D graphics (WebGL). Hardware acceleration may be switched off.'
+            : T.lost ? T.lost + ' did not arrive, and the game cannot go on without it.' : 'The game could not start: ' + what.replace(/^Uncaught (Error: )?/, ''));
+        };
+        addEventListener('error', (e) => {
+          if (e.target && e.target.tagName === 'SCRIPT') stopped('its script did not arrive.');
+          else if (e.message && (!e.filename || e.filename.startsWith(location.origin))) stopped(e.message);
+        }, true);
+        addEventListener('unhandledrejection', (e) => stopped(String((e.reason && e.reason.message) || e.reason)));
+        setTimeout(() => { if (!T.mine) T.show('The game has not arrived after 30 seconds. Still waiting.'); }, 30000);
+        return T;
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

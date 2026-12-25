@@ -243,6 +243,11 @@ export function buildBridges(D, K, paint = null) {
       strip(a, b, face);
       if (a.y > 1 && b.y > 1) { set('mid', FIN.steel, C.grey); strip(a, b, (p) => { const u = w(p) - side * 0.09, y = p.y + 1.16; return [[u - 0.05, y - 0.04], [u - 0.05, y + 0.04], [u + 0.05, y + 0.04], [u + 0.05, y - 0.04], [u - 0.05, y - 0.04]]; }); }
     });
+    for (const { p, end, u0, u1 } of D.shoulders(l)) { // the barrier goes round the corner to the narrower deck's
+      const at = (d, y) => { const c = pt(p, (u0 + u1) / 2, p.y + y); return [c[0] - p.tx * end * d, c[1], c[2] - p.tz * end * d]; }, half = (u1 - u0) / 2;
+      set('main', FIN.concrete, C.concrete); K.box(at(0.1, 0.205), [half, 0.655, 0.1], [p.nx, p.nz]);
+      set('mid', FIN.steel, C.grey); K.box(at(0.09, 1.16), [half, 0.04, 0.05], [p.nx, p.nz]);
+    }
     for (const side of [-1, 1]) postsAlong(l, side, 2.6, (p, w) => { if (p.y > 1.1) { set('mid', FIN.steel, C.grey); K.box(pt(p, w - side * 0.09, p.y + 1.0), [0.05, 0.15, 0.05], [p.tx, p.tz], 'tb'); } });
     const e = (d, side) => (p) => side * ((side < 0 ? p.rl : p.rr) - d);
     line(l, 1, l.length - 1, e(0.35, -1), 0.12, l.lanes === 'two' ? C.white : C.yellow, 0.025); line(l, 1, l.length - 1, e(0.35, 1), 0.12, C.white, 0.025);
@@ -306,7 +311,8 @@ export function buildBridges(D, K, paint = null) {
       if (!cream) { K.fin = solid ? FIN.steel : FIN.bars; K.sheet(pt(a, u(a), a.y + 0.1), pt(b, u(b), b.y + 0.1), pt(b, u(b), b.y + 0.92), pt(a, u(a), a.y + 0.92)); }
       K.fin = FIN.steel; for (const p of i === l.st.length - 2 ? [a, b] : [a]) K.box(pt(p, u(p), p.y + tall / 2), [0.035, tall / 2, 0.035], [p.tx, p.tz], 'tb');
     });
-    if (l.endRail) { const p = l.st[l.st.length - 1], A = pt(p, -p.l, 0), B = pt(p, p.r, 0), y = (q, h) => [q[0], p.y + h, q[2]]; set('mid', FIN.steel, col); for (const h of cream ? [0.18, 0.46, 0.74, 1.02] : [0.1, 0.92, tall]) K.beam(y(A, h), y(B, h), 0.05, 0.05); K.fin = FIN.bars; if (!cream) K.sheet(y(A, 0.1), y(B, 0.1), y(B, 0.92), y(A, 0.92)); }
+    const ends = D.shoulders(l).map(({ p, u0, u1 }) => [p, u0, u1]); if (l.endRail) { const p = l.st[l.st.length - 1]; ends.push([p, -p.l, p.r]); }
+    for (const [p, u0, u1] of ends) { const A = pt(p, u0, 0), B = pt(p, u1, 0), y = (q, h) => [q[0], p.y + h, q[2]]; set('mid', FIN.steel, col); for (const h of cream ? [0.18, 0.46, 0.74, 1.02] : [0.1, 0.92, tall]) K.beam(y(A, h), y(B, h), 0.05, 0.05); K.fin = FIN.bars; if (!cream) K.sheet(y(A, 0.1), y(B, 0.1), y(B, 0.92), y(A, 0.92)); }
   }
   function foot(l) {
     const iron = l.id.startsWith('bu-');

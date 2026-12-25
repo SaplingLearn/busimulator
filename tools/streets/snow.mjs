@@ -37,7 +37,7 @@ export function drawSnow(S, out) {
       if (from !== null && (!on || i - from >= 5)) { const x0 = from * G, x1 = i * G; out.stand((x0 + x1) / 2, z, 0, (o) => { const w = (x1 - x0) / 2, d = G / 2; o.quad('snow_clean', [-w, 0.05, d], [w, 0.05, d], [w, 0.05, -d], [-w, 0.05, -d]); }); from = on ? i : null; }
     }
   }
-  for (const b of gardens(S)) { // the front beds
+  for (const b of gardens(S)) if (b.kind !== 'plain') { // the front beds
     const c = b.cols; let i = 0;
     while (i < c.length - 1) {
       const j = Math.min(c.length - 1, i + 3), o0 = { x: c[i].x + c[i].nx * (b.d0 + 0.3), z: c[i].z + c[i].nz * (b.d0 + 0.3) }, d1 = Math.min(...c.slice(i, j + 1).map((q) => q.d1)) - 0.02, P = (k, d) => [c[k].x + c[k].nx * d - o0.x, 0.115, c[k].z + c[k].nz * d - o0.z];

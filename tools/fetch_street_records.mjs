@@ -362,6 +362,8 @@ without(osmNodes, osmTrees, 4, (n, t) => {
   if (n.t.species || n.t.genus) t.kind = treeKind(n.t.genus ?? n.t.species, n.t.species ?? n.t.genus);
   else if (n.t.leaf_type === 'needleleaved') t.kind = treeKind('Conifer', 'Pinopsida');
 });
+// two that no list has: beside the steps of Marsh Chapel (photographs of 2021, 2022 and 2025; kind NOT RESOLVED)
+for (const [x, z] of [[79.0, -53.5], [88.3, -52.0]]) osmTrees.push({ x, z, kind: -1, dbh: 0, src: 2 });
 const treeT = { track: 0.8, road: 0.5,   // the brick round a tree (0.75 m) stays out of the cycle track too
   drive: 0.2, wall: 0.8, rail: 2.4, reach: 4, gap: 1.2 };
 const trees = clean('trees', [...cityTrees, ...without(cityTrees, osmTrees, 3.5)], treeT, [[signalPoles, 0.9]]);

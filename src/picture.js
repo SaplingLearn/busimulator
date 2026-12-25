@@ -134,6 +134,7 @@ export function createPicture(renderer, params) {
   let source = null, levels = [], airA = null, airB = null, ran = '';
   const make = (w, h, type = THREE.HalfFloatType) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   function draw(material, to) { quad.material = material; renderer.setRenderTarget(to); renderer.render(scene, flat); }
+  function ask(material, to) { quad.material = material; renderer.setRenderTarget(to); renderer.compile(scene, flat); }
   const smoothstep = THREE.MathUtils.smoothstep, viewProj = new THREE.Matrix4(), toSun = new THREE.Vector3();
 
   return {
@@ -158,6 +159,11 @@ export function createPicture(renderer, params) {
         finishUniforms.lookAir.value = airA.texture;
         finishUniforms.lookAirDepth.value = target.depthTexture;
       }
+    },
+    /** Have the passes' shaders made, ahead of the first picture (call attach first). */
+    ask() {
+      if (levels.length) { ask(down, levels[0]); ask(up, levels[0]); }
+      if (airA) { ask(air, airA); ask(smooth, airB); }
     },
     /** After the scene is drawn, before the last pass. fog null (?view=top): no air. */
     render(camera, fog, ctx) {

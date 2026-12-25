@@ -102,7 +102,7 @@ not; exact parcel line NOT RESOLVED.
 | 1040-1050 | Hinchcliff Motor Car Co | 1919 |
 
 - **996 is a triangular building** (now a car rental agency) (READ). Which skew street makes it
-  triangular (Crowninshield Rd or Pleasant St): NOT RESOLVED.
+  triangular (Crowninshield Rd or Pleasant St): settled, it is the gable; see `../west-small-as-built.md`.
 - The IMP lists **900-940 (Brookline) as one holding: 1916, B+3, 233,000 gsf on 165,000 sq ft**
   (READ): a very large, very low mass directly opposite Agganis. Treat the south side opposite the
   arena as one long three-storey wall, not narrow shopfronts.

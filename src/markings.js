@@ -50,6 +50,7 @@ import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
 import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
 import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyph } from './road-glyphs.js';
+import { arenaPlaza } from './arena-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -79,10 +80,12 @@ export const MARKING_COLORS = {
   sealRing: 0x9a958e,
   unionBrick: 0xa45b45,     // student union plaza, running bond
   unionCourse: 0x8b4a38,
+  arenaBrick: 0x9a675b,     // the plaza at the arena (src/arena-plaza.js)
+  arenaBand: 0xb5b0a6,
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
-  kenmorePaver: 0x8c5646,
+  kenmorePaver: 0xada398,   // pale warm grey to tan (photos: docs/streets/kenmore.md 2.4)
   kenmoreBrick: 0xa8604a,
   kenmoreSoldier: 0x8e4d3b,
   // "Grow Your Future" (2022), interwoven turf strips at the west end of the Booth Theatre plaza
@@ -119,10 +122,12 @@ const UNION_BAND_S = [780, 872];     // the student union block, north side (rep
 // paving Hanover Prest Brick pavers; sidewalks wire-cut brick"; OPEN-ITEMS (b)1). World x, z.
 // zone: the square between its cross streets, Brookline Ave / Beacon St to the east cross street
 // (ESTIMATE extent); every sidewalk, footway and plaza inside it is brick and every crossing a
-// paver path. box: the main junction's carriageway inside its crosswalks (convex; ESTIMATE).
+// paver path. boxes: the carriageways of the two paved junctions inside their crosswalks (each convex;
+// ESTIMATE; docs/streets/kenmore.md 2.4): Brookline Ave and Beacon in the west, Kenmore St and Raleigh in the east.
 const KENMORE = {
   zone: [[805, 60], [1036, 60], [1036, 168], [805, 168]],
-  box: [[831, 102], [865, 104.5], [865, 145.5], [856, 151.5], [842, 151.5], [819, 141], [813, 128]],
+  boxes: [[[831, 102], [865, 104.5], [865, 145.5], [856, 151.5], [842, 151.5], [819, 141], [813, 128]],
+    [[1020, 60], [1036, 60], [1036, 142], [1020, 142]]],
   banded: [[787, 136], [849, 101], [849, 153], [1026, 62]],   // the short crossings with red bands (photos)
   soldier: 0.3,              // the darker brick course along the kerb
 };
@@ -298,6 +303,7 @@ export async function createMarkings(ctx) {
       }
     }
   }
+  arenaPlaza(P, L, rect, segmentInside, col);
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
@@ -553,11 +559,11 @@ function subPolyline(l, s0, s1, net, o) {
 // below. Here the sidewalk level is painted again inside KENMORE.zone in brick (footways, plazas,
 // ribbons), with a soldier course behind the granite of every kerb, and the driveways over it in the
 // ground's own colour; the openings cut all of it at the kerbs. On the road, the junction's
-// carriageway inside KENMORE.box is in pavers and the crossings are paver paths. Everything is clipped
+// carriageways inside KENMORE.boxes are in pavers and the crossings are paver paths. Everything is clipped
 // to the zone (and the pavers to the box) triangle by triangle, so the edges are straight cuts.
 
 function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
-  const O = GROUND_OPTIONS, zone = KENMORE.zone, box = KENMORE.box;
+  const O = GROUND_OPTIONS, zone = KENMORE.zone;
   const near = (pts) => { for (let i = 0; i < pts.length; i += 2) if (pts[i] > zone[0][0] - 40 && pts[i] < zone[1][0] + 40 && pts[i + 1] > zone[0][1] - 40 && pts[i + 1] < zone[2][1] + 40) return true; return false; };
   const roads = (data.roads ?? []).filter((r) => (r.l ?? 0) === 0 && near(r.pts));
   const K = new FlatBuilder();
@@ -575,7 +581,7 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
   K.flushCaps(caps, 0, service);
   for (const k of surface.kerbs) if (near(k.pts)) K.ribbon(offsetPolyline(k.pts, KERB_WIDTH + KENMORE.soldier / 2), KENMORE.soldier / 2, KENMORE.soldier / 2, 0, soldier, null, 6);
   let tris = clipInto(K, P, zone);
-  // 3. the junction in pavers: its carriageways inside the box, in one tone (two-tone bands read
+  // 3. the junctions in pavers: their carriageways inside the boxes, in one tone (two-tone bands read
   //    as a fan of stripes from street level)
   const J = new FlatBuilder();
   for (const p of surface.pieces) {
@@ -583,7 +589,7 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
     const v = []; for (let i = 0; i < p.q.length; i += 2) v.push(J.vert(p.q[i], 0, p.q[i + 1], col.kenmorePaver));
     for (let k = 1; k + 1 < v.length; k++) J.tri(v[0], v[k], v[k + 1]);
   }
-  tris += clipInto(J, Pr, box);
+  for (const box of KENMORE.boxes) tris += clipInto(J, Pr, box);
   // 4. the crossings (docs/streets/kenmore.md 2.4): a strip of asphalt through the pavers between two white
   //    lines; the short ones have two bands of red pavers along the walk, a dark band between them
   for (const c of crossings) {

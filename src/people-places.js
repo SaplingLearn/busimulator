@@ -29,6 +29,8 @@
 /** sqrt(a² + b²): Math.hypot takes a rest argument and allocates on every call. */
 const hyp = (a, b) => Math.sqrt(a * a + b * b);
 import { atOnce, baked } from './baked.js';
+import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
+import { stationShut } from './kenmore-station.js';
 
 export const SEAT_HEIGHT = 0.45;
 export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5 };
@@ -37,14 +39,14 @@ const STEP_SEAT_DROP = 0.26;
 /** Sitting on the grass: the sit pose lowered so the seat is the ground (legs folded under). */
 export const GRASS_SIT_Y = -0.36;
 
-// Marsh Chapel's front steps and planters, read from the building glb (horizontal faces between
-// 0.1 and 0.8 m near the chapel's south front). Steps: three 0.13 m risers, 0.6 m treads, along
-// the line from STEP_A to STEP_B; a narrower stair of three more between u 4.2 and 11.8 m.
-const STEP_A = [75.95, -55.36], STEP_B = [91.75, -52.87];
+// Marsh Chapel's front steps and planters, as tools/closeup/chapel_theology.py builds them (steps_main):
+// ten risers up to a landing before the doors, between two cheek walls, from the line STEP_A to STEP_B
+// (the foot) towards the chapel.
+const STEP_A = [81.38, -52.89], STEP_B = [85.83, -52.19];
+const STEP_COUNT = 10, STEP_RISE = 0.148, STEP_TREAD = 0.34, STEP_DEEP = 4.7;
 const STEP_LEN = hyp(STEP_B[0] - STEP_A[0], STEP_B[1] - STEP_A[1]);
 const STEP_U = [(STEP_B[0] - STEP_A[0]) / STEP_LEN, (STEP_B[1] - STEP_A[1]) / STEP_LEN];
 const STEP_N = [-STEP_U[1], STEP_U[0]];          // outward (south, toward the plaza)
-const STEP_NARROW = [4.2, 11.8];
 // planter rims 0.52 m high: the plaza-facing (south) edge of each, west then east
 const PLANTER_EDGES = [[[69.59, -53.89], [74.63, -53.09]], [[92.31, -50.30], [97.35, -49.51]]];
 const PLANTER_RIM = 0.52;
@@ -394,14 +396,8 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   function stepY(x, z) {
     const dx = x - STEP_A[0], dz = z - STEP_A[1];
     const u = dx * STEP_U[0] + dz * STEP_U[1], n = dx * STEP_N[0] + dz * STEP_N[1];
-    if (u < 0 || u > STEP_LEN || n > 0 || n < -2.6) return 0;
-    if (n > -0.6) return 0.13;
-    if (n > -1.2) return 0.26;
-    if (n > -1.8) return 0.39;
-    if (u < STEP_NARROW[0] || u > STEP_NARROW[1]) return 0.39;
-    if (n > -2.15) return 0.52;
-    if (n > -2.5) return 0.65;
-    return 0.78;
+    if (u < 0 || u > STEP_LEN || n > 0 || n < -STEP_DEEP) return 0;
+    return STEP_RISE * Math.min(STEP_COUNT, 1 + Math.floor(-n / STEP_TREAD));
   }
   // ---- the platforms as polygons: each stop's own extent (s0..s1) and depth (st.width) ----------
   // platformAt(x, z, out) -> platform index (places.platforms) or -1, with out.s, out.lat (metres
@@ -503,6 +499,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   // walk edges that run inside the fenced rail reservation away from a platform (a chord of the
   // mapped footway cutting inside the fence): never used
   const banned = new Uint8Array(W.edges.length);
+  for (const e of W.edges) if (stationShut(nX[e.a], nZ[e.a], nX[e.b], nZ[e.b])) banned[e.id] = 1; // closed stairs at Kenmore
   if (layout) {
     const fq = {}, fp = { s: 0, d: 0 };
     for (const e of W.edges) {
@@ -605,20 +602,17 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   const hotOf = (name) => hotspots.findIndex((h) => h.name === name);
   const headingTo = (dx, dz) => Math.atan2(-dx, -dz);
 
-  // Marsh Plaza: chapel steps (on the top tread's front edge, clear of the entrance stair) and the
-  // plaza side of the two planters
+  // Marsh Plaza: the sides of the chapel's steps and the plaza side of the two planters
   const mh = hotOf('marsh');
   if (mh >= 0) {
     const out = headingTo(STEP_N[0], STEP_N[1]);
     // On the steps people sit low (SPOT.step, the 'sitStep' pose): on the front edge of a tread
-    // with their feet two risers down, in two groups either side of the middle. The upper row
-    // sits on the edge of the third tread with their feet on the first, the lower row (staggered,
-    // out of the way of those legs) on the second tread with their feet on the plaza. (The ordinary sit pose needs a 0.45 m seat: it
-    // is used on the planter rims.)
-    for (const [u, edge] of [[3.3, -1.2], [4.4, -1.2], [11.6, -1.2], [12.7, -1.2], [5.5, -0.6], [6.5, -0.6], [9.5, -0.6], [10.5, -0.6]]) {
+    // with their feet two risers down, beside the cheek walls, so that the way up stays free. (The
+    // ordinary sit pose needs a 0.45 m seat: it is used on the planter rims.)
+    for (const [u, edge] of [[0.45, -4], [4.05, -2], [4.0, -6]].map(([a, k]) => [a, k * STEP_TREAD])) {
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * edge, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * edge;
       const seatY = stepY(x - STEP_N[0] * 0.2, z - STEP_N[1] * 0.2);
-      if (Math.abs(seatY - STEP_SEAT_DROP - stepY(x + STEP_N[0] * 0.69, z + STEP_N[1] * 0.69)) > 0.02 || !collision.isFree(x, z, 0.25)) continue; // (the glb's steps, not these numbers, have the last word)
+      if (Math.abs(seatY - STEP_SEAT_DROP - stepY(x + STEP_N[0] * 0.6, z + STEP_N[1] * 0.6)) > 0.05 || !collision.isFree(x, z, 0.25)) continue; // (the glb's steps, not these numbers, have the last word)
       addSpot(x, z, seatY - STEP_SEAT_DROP, out + (hashU(u * 10, 5) - 0.5) * 0.3, SPOT.step, mh, nearestClearNode(x + STEP_N[0] * 2, z + STEP_N[1] * 2));
     }
     for (const [a, b] of PLANTER_EDGES) {
@@ -638,10 +632,8 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
         addSpot(x, z, PLANTER_RIM - SEAT_HEIGHT, headingTo(ux * sg, uz * sg), SPOT.sit, mh, nearestClearNode(x + ux * sg * 0.8, z + uz * sg * 0.8));
       }
     }
-    // standing on the steps, on the treads (heights from stepY)
-    // (in the middle, between the two groups of sitters; the plinths either side of the steps and
-    // the stair up to the doors are solid in the collision data)
-    for (const [u, n] of [[7.3, -1.5], [8.7, -0.9], [7.8, -0.3], [8.4, -1.55]]) {
+    // standing on the landing, beside the doors (heights from stepY)
+    for (const [u, n] of [[0.6, -3.75]]) {
       const x = STEP_A[0] + STEP_U[0] * u + STEP_N[0] * n, z = STEP_A[1] + STEP_U[1] * u + STEP_N[1] * n;
       if (collision.isFree(x, z, 0.25)) addSpot(x, z, stepY(x - 0, z), out + (hashU(u * 10, 3) - 0.5) * 1.2, SPOT.stand, mh, nearestClearNode(x - STEP_N[0] * 2, z - STEP_N[1] * 2));
     }
@@ -710,6 +702,10 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       stations.push({ x, z, h: WEST }); break;
     }
   }
+
+  // the plaza at the arena (src/arena-plaza.js)
+  for (const b of ARENA_BENCHES) if (collision.isFree(b.x, b.z, 0.35)) benches.push({ ...b });
+  for (const r of ARENA_RACKS) if (collision.isFree(r.x, r.z, 0.7)) racks.push({ ...r });
 
   // small racks by building entrances along Comm Ave and on the plazas
   {

@@ -15,6 +15,7 @@
 // leaf; green, blue: normal in the picture's axes; alpha: how much of the pixel is covered).
 import * as THREE from 'three';
 import { atOnce, inSteps } from '../baked.js';
+import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
 import { formOf, pruning, standing } from './stand.js';
@@ -74,6 +75,15 @@ class DrawList {
   }
   add(start, count, id) { const i = this.n; if (i >= this.max || count <= 0) return; this.starts[i] = start * 4; this.counts[i] = count; this.ids.image.data[i] = id; this.n = i + 1; }
   done() { this.ids.needsUpdate = true; }
+  /** Trees of one form side by side: without WEBGL_multi_draw they are then one instanced call (src/multi-draw.js). Of the first n entries; form: of each tree. */
+  byForm(n, form, forms) {
+    const { starts, counts } = this, ids = this.ids.image.data, at = (this._at ??= new Uint32Array(1024)), old = (this._old ??= new Uint32Array(this.max * 3));
+    if (forms >= at.length) return;
+    at.fill(0);
+    for (let i = 0; i < n; i++) { at[form[ids[i]] + 1]++; old[i * 3] = starts[i]; old[i * 3 + 1] = counts[i]; old[i * 3 + 2] = ids[i]; }
+    for (let f = 1; f < forms; f++) at[f] += at[f - 1];
+    for (let i = 0; i < n; i++) { const k = at[form[old[i * 3 + 2]]]++; starts[k] = old[i * 3]; counts[k] = old[i * 3 + 1]; ids[k] = old[i * 3 + 2]; }
+  }
 }
 
 /**
@@ -282,7 +292,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.shadowSeen = true;       // src/daynight.js leaves the shadow flags alone
   const near = new Uint32Array(NT), nearQ = new Float32Array(NT);
-  let nNear = 0, nFar = 0, tris = 0, lists = 0, listMs = 0;
+  let nNear = 0, nFar = 0, nPictures = 0, tris = 0, lists = 0, listMs = 0;
 
   const countAt = (v, q) => {            // [bark triangles, cards] of a variant at q
     const c = Math.min(v.cards, Math.ceil(v.cards * cardShare(q)) + 1);
@@ -305,6 +315,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     // room again: step back up only with a margin, so that it does not swing
     while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
     for (let k = 0; tris > cap && k < 9 && lod0 * squeeze * 0.9 > NEAREST; k++) { squeeze *= 0.9; U.uLod.value = lod0 * squeeze; list(); }
+    if (drawsAreDear.value) { mesh.main.byForm(nPictures, VI, variants.length); mesh.shade.byForm(mesh.shade.n, VI, variants.length); }
     mesh.main.done(); mesh.shade.done();
     lists++; listMs = performance.now() - t0;
   }
@@ -327,6 +338,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
       if (qFar > Q.picture) { A.add(v.at.picture, 6, i); nFar++; }
       if (q < Q.picture + Q.blend) { near[nNear] = i; nearQ[nNear] = q; nNear++; }
     }
+    nPictures = A.n;
     tris = nFar * 2;
     for (let k = 0; k < nNear; k++) {
       const i = near[k], v = variants[VI[i]], q = nearQ[k];

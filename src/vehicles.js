@@ -30,6 +30,7 @@ import { CARS, car, CLS, LAMP, VAR, MATS } from './vehicle-bodies.js';
 import { BIG } from './vehicle-big.js';
 import { lathe, flat, circle, box, triangles, turn, grid } from './vehicle-kit.js';
 import { glassUniforms } from './building-glass.js';
+import { send } from './send.js';
 
 export { VAR };
 export const LIGHT = { on: 1, brake: 2, left: 4, right: 8, cabin: 16, reverse: 32, drl: 64 };
@@ -557,7 +558,7 @@ export function createVehicles(made = vehicleShapes(), { closeCap = 16, batchCap
     },
     end() {
       batch.end(); glass.end(); far.count = nf; far.visible = nf > 0;
-      far.instanceMatrix.needsUpdate = true; farS.needsUpdate = true; for (let k = 0; k < 4; k++) farI[k].needsUpdate = true;
+      send(far.instanceMatrix, nf); send(farS, nf); for (let k = 0; k < 4; k++) send(farI[k], nf);
     },
     stats: { get close() { return nc; }, get middle() { return nm; }, get far() { return nf; }, get calls() { return (batch.count ? 1 : 0) + (glass.count ? 1 : 0) + (nf ? 2 : 0); }, get triangles() { return batch.triangles + glass.triangles + farTri; } },
     tris: { far: farTris, batch: batch.tris },

@@ -139,6 +139,8 @@
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
+import { onStationWalk } from './kenmore-station.js';
+
 const LANE_KIND = ['lane', 'connector'];
 const CONTROL = ['signal', 'stop', 'yield', 'priority', 'rail'];
 const TURN = ['s', 'l', 'r', 'u'];
@@ -183,6 +185,8 @@ export function buildRoadnet(raw) {
   const wnodes = new Array(nN);
   for (let i = 0; i < nN; i++) {
     nodeX[i] = raw.walk.n[2 * i]; nodeZ[i] = raw.walk.n[2 * i + 1];
+    const at = onStationWalk(nodeX[i], nodeZ[i]);
+    if (at) [nodeX[i], nodeZ[i]] = at;
     wnodes[i] = { id: i, x: nodeX[i], z: nodeZ[i], layer: raw.walk.y ? raw.walk.y[i] : 0 };
   }
   const E = raw.walk.e, wedges = [];

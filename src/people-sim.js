@@ -548,7 +548,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if ((state[i] !== ST.walk && state[i] !== ST.waitX) || leader[i] >= 0 || k === SPOT.platform || k === SPOT.bus) continue;
       if (unseen(x[i], z[i])) { kill(i); break; }
     }
-    for (let i = 0; riders && i < usedB; i++) if (bAlive[i] && unseen(bx[i], bz[i])) { bAlive[i] = 0; nBikes--; break; }
+    for (let i = 0; riders && i < usedB; i++) if (bAlive[i] && unseen(bx[i], bz[i]) && unseen(bx[i] - bvx[i] * 0.05, bz[i] - bvz[i] * 0.05)) { bAlive[i] = 0; /* (nor a moment ago) */ nBikes--; break; }
   }
   function countWalking() { let n = 0; for (let i = 0; i < used; i++) if (state[i] && act[i] !== ACT.spot && act[i] !== ACT.groupStand) n++; return n; }
 
@@ -1065,7 +1065,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     if (d < 0.12 || (d < 0.6 && still[i] > 1.5) || (act[i] === ACT.spot && d < 1.0 && still[i] > 0.8)) {
       vx[i] = vz[i] = speed[i] = 0; still[i] = 0;
-      if (act[i] === ACT.vanish) { kill(i); return; }
+      if (act[i] === ACT.vanish) {
+        // the bus or train left without them: nobody dissolves in sight, they walk on
+        if (isVisible(x[i], z[i]) && !nearVehicle(x[i], z[i], 1.2)) { act[i] = ACT.none; if (walkOn(i)) return; }
+        kill(i); return;
+      }
       if (act[i] === ACT.route) { act[i] = ACT.none; if (!walkOn(i)) kill(i); return; }
       if (d < 0.12 || act[i] === ACT.spot) { x[i] = tx[i]; z[i] = tz[i]; } // sit down where the seat is
       state[i] = ST.idle;
@@ -1081,7 +1085,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const sp = Math.min(v, s.capV);
     // a dodge sideways from the straight line
     const rx = -uz, rz = ux;
+    const x0 = x[i], z0 = z[i], onWalk = act[i] !== ACT.vanish && places.roadClear(x0, z0) >= 0;
     integrate(i, dt, ux * sp + rx * s.dodge * 0.5 + s.sepX * (d < 0.8 ? 0.3 : 1), uz * sp + rz * s.dodge * 0.5 + s.sepZ * (d < 0.8 ? 0.3 : 1), 4);
+    // nor does making room for others push anybody off it
+    if (onWalk && places.roadClear(x[i], z[i]) < 0) { x[i] = x0; z[i] = z0; vx[i] *= 0.3; vz[i] *= 0.3; }
     stand(i, dt);
     pose[i] = POSE.walk;
   }

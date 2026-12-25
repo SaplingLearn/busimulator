@@ -16,9 +16,14 @@ import { createPlayer } from './player.js';
 import { transitClock } from './transit.js';
 import { startFirst, startRest } from './world-start.js';
 import { setBreath } from './baked.js';
+import { createLoading } from './loading.js';
+import { createMenu } from './menu.js';
+import { createPace } from './pace.js';
+import { standInForMultiDraw } from './multi-draw.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
-import { createDayNight } from './daynight.js';
+import { defaultQuality, oneLower } from './default-quality.js';
+import { askShadows, createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
@@ -61,10 +66,10 @@ export const QUALITY = {
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
-const QUALITY_STORAGE_KEY = 'busimulator.quality';
+const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimulator.quality.lowered'; // the second: after a lost context
 // Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
 // one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
-// windows in a row. The first AUTO_SETTLE windows after loading or after a change don't count.
+// windows in a row. Nothing counts before the player is in, nor the first AUTO_SETTLE windows after that or a change.
 const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
@@ -75,34 +80,40 @@ mark('script');
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
 const params = new URLSearchParams(location.search);
+// The screen that is up until everything is there (src/loading.js). First of all: it counts what is fetched, and its
+// listener for keys comes before everybody else's. A picture, a measurement or a debug view needs no click.
+const unasked = ['view', 't', 'bench', 'debug'].some((k) => params.has(k));
+const menu = unasked ? null : createMenu();
+const screen = createLoading({
+  canvas, auto: unasked, onProgress: menu?.progress,
+  ahead: params.has('streetsFile') ? [] : ['models/streets-close.bin'], // by far the biggest, and asked for last
+});
+const stage = (name) => { mark(name); screen.done(name); };
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
+standInForMultiDraw(renderer);
 setMaxTextureSize(renderer.capabilities.maxTextureSize);
 renderer.debug.checkShaderErrors = import.meta.env.DEV; // reading a program's log waits for the driver
 
 // ---- Quality ---------------------------------------------------------------------------------
 const store = {
-  get() { try { return globalThis.localStorage?.getItem(QUALITY_STORAGE_KEY) ?? null; } catch { return null; } },
-  set(v) { try { globalThis.localStorage?.setItem(QUALITY_STORAGE_KEY, v); } catch { /* private window, blocked storage */ } },
+  get(key = QUALITY_STORAGE_KEY) { try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; } },
+  set(v, key = QUALITY_STORAGE_KEY) { try { globalThis.localStorage?.setItem(key, v); } catch { /* private window, blocked storage */ } },
 };
-/** high on a desktop-class device, medium on others, low on a software renderer. */
-function defaultQuality() {
-  let gpu = '';
+function gpuName() {
   try {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-    gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-  } catch { /* unknown */ }
-  if (/swiftshader|llvmpipe|softpipe|software/i.test(gpu)) return 'low';
-  const fine = globalThis.matchMedia?.('(pointer: fine)').matches ?? true;
-  const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? '');
-  const cores = navigator.hardwareConcurrency ?? 4, memory = navigator.deviceMemory ?? 8;
-  return fine && !mobile && cores >= 4 && memory >= 4 ? 'high' : 'medium';
+    return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  } catch { return ''; }
 }
 const urlQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
 const savedQuality = QUALITY[store.get()] ? store.get() : null;
 const quality = {
-  name: urlQuality ?? savedQuality ?? defaultQuality(),
+  name: urlQuality ?? savedQuality ?? defaultQuality({
+    gpu: gpuName(), fine: globalThis.matchMedia?.('(pointer: fine)').matches ?? true, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent ?? ''),
+    cores: navigator.hardwareConcurrency ?? 4, memory: navigator.deviceMemory ?? 8, lowered: store.get(QUALITY_LOWERED_KEY),
+  }),
   source: urlQuality ? 'url' : savedQuality ? 'saved' : 'auto',
   pixelOverride: Number(params.get('pixels')) > 0 ? Math.max(50_000, Number(params.get('pixels'))) : 0,
   note: '',             // last automatic change, for F3
@@ -112,6 +123,8 @@ const quality = {
 };
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
+// the graphics driver gave up (index.html says so to the player): the next start is easier on it, unless the player chose a preset
+canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
@@ -158,13 +171,13 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---- World -----------------------------------------------------------------------------------
-// The start has two parts, both in src/world-start.js. The first loads what a player needs to stand and
-// walk; then the picture starts. The second adds everything else a piece at a time between frames. A
-// picture with a fixed camera or a frozen clock (?view, ?t) waits for all of it: always the finished one.
+// The start has two parts, both in src/world-start.js: what a player needs to stand and walk, and everything
+// else, a system at a time. Nothing is drawn before both are through. Then a few pictures are drawn behind the
+// loading screen (settle() below), and the player comes in. A picture with a fixed camera or a frozen clock (?view, ?t)
+// does without those: whoever takes it waits for what he needs.
 const whole = params.has('view') || params.has('t');
-let loading = true;
-const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
-const pause = whole ? () => Promise.resolve() : nextFrame;
+let loading = true, playing = false;
+setBreath(screen.breath); // long work lets the loading screen be drawn
 
 // ---- Systems ---------------------------------------------------------------------------------
 // Everything that lives in the world gets the same context. See docs/plan-life-and-light.md.
@@ -196,11 +209,13 @@ const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollisi
   for (const k of ['lookGrain', 'lookMarks']) lookUniforms[k].value = grown[k];
 }
 const cooledDown = warmUp(renderer, camera, scene, target);
+picture.ask(); ao.ask();
+renderer.setRenderTarget(null);
 mark('shaders-asked');
 
 await first;
 const { buildings, ground, collision } = ctx;
-mark('world-files');
+stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
@@ -208,45 +223,78 @@ player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
 const culling = await createCulling(ctx);
-mark('culling');
+stage('culling');
 /** What runs every frame. The second part of the start fills it in; until then a system is missing. */
 const systems = { dayNight, culling };
 
 /**
- * What a late system puts into the scene waits outside it until the system is whole and its shaders are
- * compiled (off the main thread where the browser can); then it joins, and is updated from the next frame on.
+ * What a late system puts into the scene waits outside it until the system is whole; its shaders are asked for (the
+ * driver makes them beside the work that goes on here), then it joins.
  */
-const waiting = [];
+const waiting = [], shaders = [];
+function askShaders(o) {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); // the program depends on where it draws
+  shaders.push(renderer.compileAsync(o, camera, scene), askShadows(renderer, o, camera, scene));
+  renderer.setRenderTarget(was);
+}
+askShaders(player.object); askShaders(ground.group); askShaders(buildings.group);
 async function join(name, system = null) {
   for (const o of waiting.splice(0)) {
     keepAmbientAlpha(o); // blended materials leave the target's alpha to the ambient occlusion
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target); // the program depends on where it draws
-    const ready = renderer.compileAsync(o, camera, scene);
-    renderer.setRenderTarget(was);
-    await ready;
+    askShaders(o);
     THREE.Scene.prototype.add.call(scene, o);
   }
   if (system) { systems[name] = system; applyQuality(); } // before its first update: it starts with the preset's numbers
-  mark(name);
-  await pause();
+  stage(name);
+  await screen.breath();
 }
 
 /** The second part of the start: see above. */
 async function theRest() {
-  for (let i = 0; i < 4; i++) await pause(); // a few frames first: the player walks before the work goes on
-  if (!whole) { setBreath(nextFrame); scene.add = (...objects) => { waiting.push(...objects); return scene; }; }
+  scene.add = (...objects) => { waiting.push(...objects); return scene; };
   await readBaked('later');
-  mark('later-files');
-  for await (const [name, system] of startRest(ctx)) { await join(name, system); }
+  stage('later-files');
+  for await (const [name, system] of startRest(ctx)) await join(name, system);
   await join('street-solids');
   setBreath(null);
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
-  cooledDown();
-  loading = false;
-  mark('complete');
-  if (params.has('bench')) startBench();
+  askShaders(scene); // whatever has changed since it joined
+  await Promise.race([Promise.all(shaders), patience(SETTLE.most)]); // (one that is not ready is waited for when it is drawn)
+  stage('shaders');
+}
+
+/**
+ * Pictures behind the loading screen, until nothing new comes: once round, so that everything has been drawn (and
+ * sent to the graphics card) before the player looks there; then until the streets are full and the close tiers near him
+ * are in. most: s that this may take; the worker of traffic and people has its own limit (src/life.js).
+ */
+const SETTLE = { turns: 6, still: 3, most: 20 };
+/**
+ * The first picture of everything would send 300 MB to the graphics card at once, a second in which nothing answers. So
+ * the big meshes stay out of the pictures behind the loading screen until it is their turn, some MB at each picture.
+ */
+const SEND = 40e6, NOWHERE = 1 << 30; // bytes at a time; a layer that no camera sees
+function holdBack() {
+  const queue = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || o.layers.mask !== 1) return;
+    let bytes = o.geometry.index?.array?.byteLength ?? 0;
+    for (const a of Object.values(o.geometry.attributes)) bytes += (a.array ?? a.data?.array)?.byteLength ?? 0;
+    if (bytes > 1e6) { queue.push([o, bytes]); o.layers.mask = NOWHERE; }
+  });
+  return () => { let sum = 0; while (queue.length && sum < SEND) { const [o, bytes] = queue.shift(); o.layers.mask = 1; sum += bytes; } return queue.length > 0; };
+}
+const patience = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
+let turn = 0, drawn = null;
+const nextPicture = () => new Promise((ok) => { drawn = ok; });
+async function settle() {
+  while (more()) await nextPicture();
+  for (let i = 1; i < SETTLE.turns; i++) { turn = (i * 2 * Math.PI) / SETTLE.turns; await nextPicture(); }
+  turn = 0;
+  const end = performance.now() + SETTLE.most * 1000, coming = () => (buildings.close?.numbers.waiting ?? 0) + (systems.streets?.tier.numbers.waiting ?? 0) > 0;
+  for (let still = 0; still < SETTLE.still;) { await nextPicture(); still = ctx.life?.empty || (coming() && performance.now() < end) ? 0 : still + 1; }
 }
 
 // The parts of a preset that live in other systems: the two building bands and the shadow map.
@@ -363,22 +411,26 @@ async function startBench() {
 }
 
 // ---- Frame loop ------------------------------------------------------------------------------
+// At most 60 pictures a second: a fast screen would only make the computer hot. ?fps=<n> for another limit, 0 for none; ?bench has none.
+const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = createPace(most);
 let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
+  if (!due(now)) { requestAnimationFrame(tick); return; }
   bench?.begin(performance.now());
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) {
     frame.ms = acc / n; frame.fps = 1000 / frame.ms; acc = 0; n = 0;
-    if (autoQuality && quality.source === 'auto') autoStep();
+    if (playing && autoQuality && quality.source === 'auto') autoStep();
   }
 
   ctx.clock.update(dt);
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
   ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
-  if (pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
+  if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z);
   flying = bench?.camera(now) ?? false;
+  if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -433,14 +485,15 @@ function tick(now) {
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
-  if (firstFrame) { firstFrame = false; mark('first-frame'); }
+  if (firstFrame) { firstFrame = false; mark('first-frame'); cooledDown(); }
+  if (drawn) { const ok = drawn; drawn = null; if (turn || !ctx.life?.empty) screen.sign(); ok(); } // (pictures of empty streets are no sign of life)
   requestAnimationFrame(tick);
 }
 // One preset down when frames stay slow (only while nobody chose a preset).
 function autoStep() {
   if (document.hidden) { quality.slow = 0; return; }
   if (quality.settle > 0) { quality.settle--; return; }
-  quality.slow = frame.ms > AUTO_MS ? quality.slow + 1 : 0;
+  quality.slow = frame.ms > Math.max(AUTO_MS, most > 0 ? 1500 / most : 0) ? quality.slow + 1 : 0;
   if (quality.slow < AUTO_WINDOWS) return;
   const i = QUALITY_ORDER.indexOf(quality.name);
   if (i <= 0) { quality.slow = 0; return; }
@@ -448,12 +501,21 @@ function autoStep() {
   setQuality(QUALITY_ORDER[i - 1], false);
 }
 
-// For debugging and automated screenshots. `loading` is true until startRest() is through and the streets are full.
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+// For debugging and automated screenshots. `loading` is true until everything is
+// there and the streets are full, `playing` once the player is in (src/loading.js).
+window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
-const rest = theRest();
-if (whole) await rest;
-document.getElementById('loading').hidden = true;
+await theRest();
+const more = whole ? null : holdBack();
+if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
+loading = false;
+stage('settled');
+mark('complete');
+menu?.open({ player, collision, clock: ctx.clock, quality, setQuality });
+await screen.ready(); // until the player comes in
+menu?.close();
 mark('ready');
-last = performance.now();
-requestAnimationFrame(tick);
+playing = true;
+acc = n = 0; quality.slow = 0; quality.settle = AUTO_SETTLE; // slow pictures of the start say nothing about the game
+if (whole) { last = performance.now(); requestAnimationFrame(tick); }
+if (params.has('bench')) startBench();

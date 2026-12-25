@@ -26,6 +26,7 @@ import { applyStreetRecords } from '../src/street-records.js';
 import { buildCollision, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
+import { stationShut } from '../src/kenmore-station.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -118,7 +119,9 @@ console.log('\n3. out of buildings');
   const inside = (pts) => { let n = 0; for (let i = 0; i + 3 < pts.length; i += 2) { const L = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]); for (let s = 0.5; s < L; s += 1) if (inB(pts[i] + (pts[i + 2] - pts[i]) * s / L, pts[i + 1] + (pts[i + 3] - pts[i + 1]) * s / L)) n++; } return n; };
   const badL = lanes.filter((l) => inside(l.pts) >= 3).map((l) => `lane ${l.id} (${l.cls}) at ${xy(l, 0).map((v) => v.toFixed(0))}`);
   check(!badL.length, 'no lane or connector runs 3 m or more inside a building', show(badL));
-  const badW = walk.edges.filter((e) => inside([walk.nodeX[e.a], walk.nodeZ[e.a], walk.nodeX[e.b], walk.nodeZ[e.b]]) >= 2).map((e) => `edge ${e.id} at ${walk.nodeX[e.a].toFixed(0)},${walk.nodeZ[e.a].toFixed(0)}`);
+  // (the map's lines into Kenmore station's closed stairs are shut to walkers: src/people-places.js)
+  const shut = (e) => stationShut(walk.nodeX[e.a], walk.nodeZ[e.a], walk.nodeX[e.b], walk.nodeZ[e.b]);
+  const badW = walk.edges.filter((e) => !shut(e) && inside([walk.nodeX[e.a], walk.nodeZ[e.a], walk.nodeX[e.b], walk.nodeZ[e.b]]) >= 2).map((e) => `edge ${e.id} at ${walk.nodeX[e.a].toFixed(0)},${walk.nodeZ[e.a].toFixed(0)}`);
   check(!badW.length, 'no walk edge runs 2 m or more inside a building', show(badW));
 }
 

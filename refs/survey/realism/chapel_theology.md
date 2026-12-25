@@ -12,7 +12,7 @@ from nearby, and the arches, windows and the tower on the main mesh: `tools/clos
 
 | part | what it follows | status |
 |---|---|---|
-| Side walls | Full height, no aisles, four windows a side; `CHAPEL_WINDOW_AT` 5.15, 10.55, 15.95, 21.35 m from the front, heads near 10.1 m | ruling; places ESTIMATE from the side photograph |
+| Side walls | Full height, no aisles, four windows a side; `CHAPEL_WINDOW_AT` 9.1, 13.7, 18.25, 22.8 m from the front, heads near 10.1 m | ruling; places: `chapel-law-as-built.md` |
 | Side windows | Two lights under a circle, moulded head, hood; sill 5.4 m | LOOK (side photograph); sizes ESTIMATE |
 | Buttresses | One between two windows, two sloped set-offs, one at each corner | LOOK |
 | Great arch | One deep pointed recess, stepped and moulded, three-light window with a big circle over it, three small lights under it, two doorways | LOOK (front photographs, 1950s to 2024) |
@@ -24,11 +24,8 @@ from nearby, and the arches, windows and the tower on the main mesh: `tools/clos
 | River gable | Rose, three lancets, one shut door in a tall recessed arch | READ (survey); tracery generic |
 | Pinnacles | Panelled shaft, gablets, crocketed spirelet | LOOK; sizes ESTIMATE |
 
-**Open.** The published photographs and the architects' cross-section of 1948 show a gable of about 28 to 30 degrees with
-its top near 18.7 m. The model's gable is 50 degrees and 20.3 m high. The ruling says "roof, eave and front stay", so it was
-left; the band, the coping and the pinnacles follow `slope` and `apex`, and will follow a change of the roof.
-The front photograph of 2026 also shows a taller flight of steps than the model's six risers, between low stone cheek
-walls with a lamp on each. `src/people-places.js` seats people on the present steps by number, so they were left.
+**Closed.** The gable (about 29 degrees, coping 18.7 m), the great arch and the flight of steps between cheek walls were
+rebuilt at the owner's request: `chapel-law-as-built.md`, which also has what stays NOT RESOLVED.
 
 ## 2. The arcades, `way/1007090934` (west) and `way/1007090938` (east)
 
@@ -40,9 +37,11 @@ walls with a lamp on each. `src/people-places.js` seats people on the present st
   blue-green tile** in running bond (LOOK, photograph on the School's page). This replaces the plaster ceiling of the
   inside survey.
 - Paving, benches, the notice case and one lantern a bay: ESTIMATE (ruling: open structures).
-- Every arch leaves 3.4 m or more, 2.4 m between the walk's walls.
+- Parapet 6.7 m, arches to 5.05 m: `chapel-law-as-built.md`. Every arch leaves 3.4 m or more, 2.4 m between the walk's walls.
 
 ## 3. School of Theology, `way/1007090933`
+
+The plaza side (walls 27 to 31) and the tower are now `tools/closeup/theology_plaza.py`: `chapel-law-as-built.md`.
 
 - Storeys, bays (3 m), casements, pointed arches at the ground only, tower: the survey (`landmark-corrections.md`, batch 2).
 - Ground windows: two narrow lights with pointed heads, blue-green steel, high sills, dark weathered sills (LOOK, two
@@ -51,7 +50,7 @@ walls with a lamp on each. `src/people-places.js` seats people on the present st
   walls with a lantern each (LOOK, the School's picture). The lintel is blank. Sizes ESTIMATE.
 - West door: v 12.65, without a step (ruling). READ: the step-free entrance is on the lower level toward the Law School.
   The lantern on each side of it: generic, ESTIMATE.
-- The wall beside the west arcade was blank to the roof because one test point fell into the 4 m high arcade: it has its
+- The wall beside the west arcade was blank to the roof because one test point fell into the arcade: it has its
   windows now above the arcade. Walls and windows of the tower that stand inside the building are gone.
 - Belfry lattice, lozenges, spire: the survey. Rolls on the spire's edges, capitals, labels over the first two storeys: generic.
 

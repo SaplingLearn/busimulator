@@ -50,7 +50,7 @@ export async function createPlanting(ctx, file = 'planting-far.bin') {
     }
   } catch (err) { console.warn('[planting] unreadable, drawing without it:', err); }
   if (!parts?.length) { console.info(`[planting] no public/models/${file}: npm run streets`); return null; }
-  const batch = new ChunkedBatch(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true }), 'planting');
+  const batch = new ChunkedBatch(parts, leafy(new THREE.MeshLambertMaterial({ vertexColors: true }), { mulch: true }), 'planting', { small: true });
   batch.castShadow = false; batch.receiveShadow = true;
   ctx.scene.add(batch);
   ctx.culling?.manage?.(batch);

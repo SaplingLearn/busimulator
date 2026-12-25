@@ -30,8 +30,9 @@ import { placeLamps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
 import { breathe } from './baked.js';
+import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
-import { addFrontLight, addPointLight, addStreetLight, frontOf, wallLightUniforms } from './wall-lights.js';
+import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Shape and spacing follow a survey of the Comm Ave lamps (acorn lantern on one curved arm, black
@@ -123,19 +124,21 @@ export const WINDOWS = {
   // listed get the material's ordinary look above. Only interiors glow, apart from the few walls
   // in `washes` below.
   looks: {
-    // CDS: lit from inside, banded by block (rotated volumes: a block shows a full glazed face or
-    // stays dark), floors 1-2 brightest, the upper floors a looser scatter thinning upward; soft
-    // and even across a floor rather than bay-sized patches. 3500-4000 K, warm pockets low.
+    // CDS: lit from inside, warm, nearly every storey from end to end and the top block thinner (that share is
+    // in the bake: cds_lights()), the lobby and floor 2 brightest and amber from the timber (photos after dark,
+    // refs/survey/cds-as-built.md).
     'way/277434241': {
-      groups: 'block', blockBreaks: [6, 21.2, 30.2, 43.8, 52.8, 66.4, 75.4], share: 0.72, within: 0.97, thinUp: 0.35,
-      colors: [[0xf6eee0, 4], [0xffe6c8, 1]], gain: 0.25, jitter: 0.1,
-      brightShare: 0.18, brightGain: 1.9,
-      low: [9, 2.4, 1, 0xffe2b8], on: [16.5, 17.5], off: [22.0, 24.5],
-      // the crown: the floor-17 event space under the open three-storey pavilion frame, lit
-      // whole and warm so the frame reads as a lit void, not a dark penthouse box (survey b5
-      // CHANGE-PLAN (f)2.3 / 09 #12; colour and switch-off ESTIMATE, 2700-3000 K)
-      crown: [4.0, 0xffdcb0, 1.25, 23.5],
+      share: 0.96, colors: [[0xffe2b6, 4], [0xffd49a, 1]], gain: 0.3, jitter: 0.2,
+      low: [10.4, 1.8, 1, 0xffd79a], on: [16.5, 17.5], off: [22.0, 24.5],
     },
+    // 860-872 Commonwealth Ave: shop glass bright and warm over its full height, amber at 870's door, the west shop
+    // cool white, the centre one dim (photos of 2016 and August 2022, refs/survey/west-small-as-built.md)
+    'way/212272917': { shops: false, share: 1, color: 0xffeccb, gain: 0.95, jitter: 0.04, zones: [{ x0: -552, x1: -547.5, z0: -80, z1: -73, share: 1, color: 0xff8c2e, gain: 0.9 },
+      { x0: -569, x1: -563.5, z0: -82, z1: -75, share: 1, color: 0xeef3ff, gain: 1.15 }, { x0: -563, x1: -558, z0: -82, z1: -74, share: 1, color: 0xffeccb, gain: 0.4 }] },
+    // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
+    // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
+    'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
+    'way/1563657701': { share: 1, color: 0xffd9a0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [23.5, 25], shops: false },
     // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
     // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
     // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
@@ -162,15 +165,27 @@ export const WINDOWS = {
       dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5 },
     'way/155291470': { share: 0.52, colors: [[0xf6d4ac, 5], [0xffe6c4, 3], [0xf2efe6, 2]], gain: 0.8, grow: 1.15,
       dim: 0.12, leds: 0.025, ledColors: LED_TINTS, lateShare: 0.35, lateOff: 27.5,
-      crown: [4.5, 0xffd8a0, 1.15, 23.5] },
-    // Agganis Arena on an ordinary night: the darkest large object on the corridor. Only the glazed
-    // entrance pavilion at the Comm Ave corner glows, even and bright (3000-3500 K).
-    'way/102384832': { share: 0, shops: false,
-      zones: [{ x0: -870, x1: -800, z0: -205, z1: -150, share: 1, color: 0xffdcb0, gain: 1.05, jitter: 0, off: 23.5 }] },
-    // FitRec: gym windows as offices; the glazed rotunda at the junction with the arena brighter (~4000 K).
-    // The zone is the drum of landmark_fitrec (centre x -771.8, z -183.5, radius 17.9: its outside arc).
-    'way/102385045': { share: 0.45, color: 0xe8eefa, gain: 0.7,
-      zones: [{ x0: -790.5, x1: -773, z0: -187, z1: -163.5, share: 1, color: 0xf6f4ee, gain: 0.6, jitter: 0, off: 23.5 }] },
+      // the corridor's end window on every storey: one upright line on the core over the south tower, one below it
+      // in that tower's short north wall; then the hall of storey 26 and the crown
+      zones: [{ x0: -844.2, x1: -839.5, z0: -369.5, z1: -357, y0: 63, y1: 88, share: 1, color: 0xf6e6c8, gain: 0.9, jitter: 0 },
+        { x0: -842.2, x1: -837.6, z0: -371.8, z1: -369.6, y0: 7, y1: 63, share: 1, color: 0xffd890, gain: 0.9, jitter: 0 },
+        { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 80.4, share: 1, color: 0xffce7a, gain: 1.15, jitter: 0, off: 24.5 },
+        // the hall behind the main entrance
+        { x0: -858, x1: -850, z0: -347, z1: -331, y1: 5.2, share: 1, color: 0xffe6c4, gain: 0.7, jitter: 0 }] },
+    // The West Campus slabs (tools/closeup/west_slabs.py): dorm scatter over a softly lit podium; the dining link.
+    // No photograph after dark was found: every value an ESTIMATE.
+    ...Object.fromEntries(['way/29889456', 'way/813732836', 'way/29680668'].map((id) => [id, { share: 0.52,
+      colors: [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], leds: 0.03, ledColors: LED_TINTS, dim: 0.18,
+      zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y1: 4.6, share: 1, color: 0xf4e2c4, gain: 0.42, jitter: 0.1 }] }])),
+    'way/813732837': { share: 1, shops: false, color: 0xffe8c8, gain: 0.6, jitter: 0.08, off: [22.5, 23.5] },
+    // Agganis Arena on an ordinary evening (a published dusk photo of the south-west entrance): the ground
+    // floor and the two glazed corner lobbies warm and even, the glass above them a dim blue-grey.
+    'way/102384832': { share: 0, shops: false, lateShare: 0,
+      zones: [{ x0: -900, x1: -790, z0: -240, z1: -150, y0: -1, y1: 5, share: 1, color: 0xffd9a0, gain: 0.95, jitter: 0, off: 23.5 },
+        { x0: -900, x1: -790, z0: -240, z1: -150, y0: 5, y1: 16, share: 1, color: 0x8ea6bd, gain: 0.26, jitter: 0, off: 23 }] },
+    // FitRec: the drum and the lobby box beside it even and bright (~4000 K, ESTIMATE), the gyms dimmer.
+    'way/102385045': { share: 0.8, color: 0xe8eefa, gain: 0.5,
+      zones: [{ x0: -800, x1: -766, z0: -198, z1: -163, share: 1, color: 0xf4ead6, gain: 0.52, jitter: 0, off: 23.5 }] },
     // One Kenmore Square: an even continuous warm base band behind the ground-floor glass, brighter
     // than the shopfronts either side; offices above a sparse scatter, mostly dark after hours.
     'way/1188211556': { share: 0.15, color: 0xe6ecf6, gain: 0.7, shops: false, off: [19.5, 21.5],
@@ -184,7 +199,11 @@ export const WINDOWS = {
   // Worked out on the walls themselves (src/wall-lights.js); gain is light on white.
   washes: {
     street: { osm: ['way/1007090939', 'way/1007090933'], facing: [0, 1], top: 10.5, colour: 0xc8d2e2, gain: 0.11 },
+    // CDS: the timber underside of the podium, warm from the lamps in it and from the lobby (photos after dark)
+    under: { osm: 'way/277434241', facing: [0, 1], top: 5.3, deep: 37, colour: 0xffd8a6, gain: 0.42 },
     chapel: { nearest: 14, reach: 45, top: 15, colour: 0xffc27a, gain: 0.6 },
+    // Theology's belfry: strong orange floodlight up to the foot of its dark spire (photo from the river after dusk; hours NOT RESOLVED)
+    belfry: { x: 46.6, z: -49.5, reach: 5.6, foot: 27.0, top: 35.45, colour: 0xff8a2a, gain: 0.9 },
   },
 };
 
@@ -193,13 +212,17 @@ export const WINDOWS = {
 export const CHAPEL = {
   enabled: true,
   osm: 'way/1007090937',
-  ridge: 19.8, halfWidth: 5.9,
+  ridge: 18.7, halfWidth: 5.9,
   strength: 0.8,       // on white, at the foot of the wall
-  entrance: [0, 2.8],  // (u along the front from its centre, height) of the entrance glow
-  window: [0, 9.5],    // ... and of the big window's glow
+  entrance: [0, 4.2],  // (u along the front from its centre, height) of the entrance glow
+  window: [0, 10.5],    // ... and of the big window's glow
   onAt: 0.3,           // clock.night at which the floodlights are fully on
-  stepLamps: [[-7.2, -4.5], [7.2, -4.5]],   // short warm lamps flanking the steps: (u, metres out from the front)
+  // the lamps on the blocks at the foot of the steps (the building's own model draws them): (u, metres from the front, height)
+  stepLamps: [[-2.725, -2.95, 3.36], [2.725, -2.95, 3.36]],
 };
+
+// Theology's plaza door: the lamps on the blocks at the foot of its steps, [x, height, z] of the heads (its own model draws them)
+export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
 
 // --------------------------------------------------------------------------------------------
 
@@ -339,8 +362,8 @@ function lightMesh(base, material, cap, name) {
   return { mesh: m, iA, iB, n: 0, tris: (base.index ? base.index.count : base.attributes.position.count) / 3 };
 }
 
-/** Every lamp the game stands on the ground: placeLamps() with this file's tunables, and the two at the
- *  chapel steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
+/** Every lamp the game stands on the ground: placeLamps() with this file's tunables, without the plaza
+ *  lanterns that would stand in the chapel's steps. Pure, so that tools/bake_streets.mjs finds the very same posts. */
 export function placeCityLamps(groundData, footprints, net = null, surface = null) {
   const placeT = {
     buildingClear: LAMPS.buildingClear, railClear: LAMPS.railClear, roadClear: LAMPS.roadClear,
@@ -351,11 +374,8 @@ export function placeCityLamps(groundData, footprints, net = null, surface = nul
   const chapelFp = CHAPEL.enabled ? footprints.find((f) => f.osm === CHAPEL.osm) : null;
   const chapel = chapelFp ? buildChapelFront(chapelFp.rings[0]) : null;
   if (chapel) {
-    for (const [u, dv] of CHAPEL.stepLamps) {
-      const [x, , z] = chapel.at(u, 0, dv);
-      // drop any plaza lantern standing right there
+    for (const [x, z] of [...CHAPEL.stepLamps.map(([u, dv]) => { const p = chapel.at(u, 0, dv); return [p[0], p[2]]; }), ...THEOLOGY_LAMPS.map((p) => [p[0], p[2]])]) {
       for (let i = placed.length - 1; i >= 0; i--) if (placed[i].kind === 1 && Math.hypot(placed[i].x - x, placed[i].z - z) < 6) placed.splice(i, 1);
-      placed.push({ x, z, kind: 1, cls: 'plaza', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 });
     }
   }
   for (const l of placed) l.look ??= lampLookFor(l.kind, l.cls, LAMPS.street.mainClasses);
@@ -456,6 +476,8 @@ export async function createCityLights(ctx) {
       }
     }
   }
+  // the pendants under the canopy at Kenmore
+  for (const [i, p] of STATION_LAMPS.entries()) heads.push({ ...p, ang: 0, kind: KIND_PLATFORM, thr: LAMPS.rippleFrom + 0.05 * hash01(i, 77), lamp: -1, light: 'platform', lens: null, glow: GLOW.glow.platform });
 
   // ballpark floodlights (manifest `floodlights`)
   let floodOn = GLOW.floodlights;
@@ -468,8 +490,11 @@ export async function createCityLights(ctx) {
     }
   }
 
-  // Marsh Chapel front
+  // Marsh Chapel front, and the lamps at its steps
   if (chapel) {
+    for (const [x, y, z] of [...CHAPEL.stepLamps.map(([u, dv, y]) => { const p = chapel.at(u, 0, dv); return [p[0], y, p[2]]; }), ...THEOLOGY_LAMPS]) {
+      heads.push({ x, y, z, ang: 0, kind: KIND_PATH, thr: LAMPS.rippleFrom, lamp: -1, light: 'path', floor: 0, lens: [0.2, 0.04], glow: 0.2 * GLOW.haloPerLens.globe });
+    }
     for (const [px, py, pz, size] of chapel.glows) {
       heads.push({ x: px, y: py, z: pz, ang: 0, kind: KIND_CHAPEL, thr: 0, lamp: -1, light: null, lens: null, glow: size });
     }
@@ -520,7 +545,8 @@ export async function createCityLights(ctx) {
     .catch((err) => { console.warn('[citylights] no lit windows:', err); return null; }) : null;
   if (windows) group.add(windows.mesh);
   {
-    const { street, chapel: spill } = WINDOWS.washes;
+    const { street, chapel: spill, under, belfry } = WINDOWS.washes;
+    addTowerLight(belfry);
     if (chapel) {
       addFrontLight(chapel.front, { half: CHAPEL.halfWidth, top: CHAPEL.ridge, colour: GLOW.colors.chapel, gain: CHAPEL.strength });
       const [x, , z] = chapel.at(0, 0, -3);
@@ -530,6 +556,8 @@ export async function createCityLights(ctx) {
       const fp = footprints.find((f) => f.osm === osm), front = fp && frontOf(fp.rings[0].map((p) => toWorld(p[0], p[1])), street.facing);
       if (front) addStreetLight(front, street);
     }
+    const cds = footprints.find((f) => f.osm === under.osm), front = cds && frontOf(cds.rings[0].map((p) => toWorld(p[0], p[1])), under.facing);
+    if (front) addUnderLight(front, under);
   }
 
   // ---- per-frame ----

@@ -33,9 +33,9 @@ RISER, TREAD, SILL = 0.179, 0.28, 0.15          # metres; the sill step is a sto
 HALF, CHEEK = 0.70, 0.20                        # half the clear width of a flight, a cheek wall
 JAMB = 0.055                                    # the door frame, as K.door() draws it
 # Built as rows of 7 m houses, but one house each: which window bay keeps the door.
-ONE_DOOR = {"way/495570628": 6, "way/697017063": 2, "way/29631663": None, "way/822626746": None}
+ONE_DOOR = {"way/495570628": 6, "way/697017063": 2}
 # Houses the survey and the map give to an institution, though nothing in their tags says so.
-SCHOOLS = {"way/495570628", "way/697017063", "way/29631663", "way/822626746"}
+SCHOOLS = {"way/495570628", "way/697017063"}
 # At grade behind the building line: no steps, no hood.
 AT_GRADE = {"way/495570628", "way/836247399"}
 # Double houses of one design and year (143 and 145, 121 and 125 Bay State Road): both take the choices of one
@@ -1452,6 +1452,8 @@ def _behind(mesh, q, a, b, s, R):
     w, m, det, ra = q.w, mesh.close, mesh.detail, q.ra
     y, o1 = .024, ra - .12
     kind = "bed" if q.pat.get("shrubs") else R.choice(("flags", "flags", "bed", "bed", "bins", "hedge", "plain"))
+    if q.ref == "way/1189253159":                            # 728: people walk through to the two shop doors (comm_shops.py)
+        kind = "flags"
     joint = "kit_mortar"
     bows = [((b0 + .12) * q.unit, (b1 - .12) * q.unit) for b0, b1 in q.hs["bows"]]
     if kind != "hedge":
@@ -1635,9 +1637,9 @@ BUILDINGS = {
     "relation/9686031", "relation/9712504", "relation/9712505", "relation/9712506", "relation/9712507", "relation/9712512", "relation/9712513",
     "relation/9712515", "relation/9712517", "relation/9712519", "relation/9712521", "relation/9712522", "relation/9712523", "relation/9712524",
     "relation/9712525", "relation/9811331", "relation/9811332", "relation/9811333", "relation/11268507", "way/29627896", "way/29629081",
-    "way/29631663", "way/29635323", "way/29650727", "way/29650729", "way/29680758", "way/29680872", "way/29745294", "way/29786702", "way/29793868",
+    "way/29635323", "way/29650727", "way/29650729", "way/29680758", "way/29680872", "way/29745294", "way/29786702", "way/29793868",
     "way/29802915", "way/29829063", "way/29904193", "way/228160352", "way/300854780", "way/316156070", "way/485214630", "way/495570628",
-    "way/697017063", "way/697017309", "way/822626746", "way/822626748", "way/825276174", "way/825276176", "way/825276180", "way/825276182",
+    "way/697017063", "way/697017309", "way/822626748", "way/825276174", "way/825276176", "way/825276180", "way/825276182",
     "way/825276184", "way/836247399", "way/871988068", "way/1006629898", "way/1006629899", "way/1119478979", "way/1189253159", "way/1189253161",
     "way/1189253166", "way/1189270381", "way/1189270382", "way/1189270383", "way/1189420778", "way/1189420779", "way/1189420780", "way/1189420781",
     "way/1189420782", "way/1189420783", "way/1189420784", "way/1235203386", "way/1237917174", "way/1258740884", "way/1258740885", "way/1258740886",

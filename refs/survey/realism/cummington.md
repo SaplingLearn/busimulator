@@ -4,6 +4,10 @@
 
 # Dossier: area "cummington" (12 buildings, close-tier allowance 70,000 triangles)
 
+> 25 December 2026: 640 Commonwealth Avenue and Cummington Mall 24, 30-38, 44 and 48-52 are rebuilt from photographs. For these five
+> `refs/survey/com-cummington-as-built.md` holds, not H1, H2, L1, L2, M1 and C1 to C3 below: 24 has no set-back penthouse, 44 is brick
+> only to 29.6 m, 30-38, 48 and the Mall side of 640 are painted concrete frames, 24 has one glass bay, 640 has a fire escape.
+
 Code read at commit 3bb485e. Nothing in the repository was changed.
 Pictures: (a scratch file, not in the repository) s1 (48, 24), s2 (111, 2, 640), s3 (110-112, Warren Hall, 22-24 Buswell), s4 (Mall both ways, LSEB from the Turnpike, 111 alley, 640 Hinsdale side, Warren Hall court), night (21:00). Each has a `sheet.png`. 30 pictures. 30-38, 44, 64 and 96-100 were judged from the Mall views and the code, not from their own front views. Roofs were not looked at from above.
 Confidence words: READ (a published text, a filing or map data says it), ESTIMATE (mine), NOT RESOLVED.

@@ -15,10 +15,10 @@ engine, no other dependencies.
 Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
     npm run ground        fetch map data -> public/data/ground.json   (needs the internet: Overpass)
-    npm run ground:patch  widen Commonwealth Ave in ground.json       (always after `ground`; idempotent)
+    npm run ground:patch  widen Commonwealth Ave in ground.json       (after `ground`, and after `buildings`: the lawns; idempotent)
     npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
-    npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch or src/transit-data.js changes)
+    npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
                           (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
                           `-- --refresh` fetches the public records again)
@@ -52,10 +52,14 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
+| Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
+| Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
+| Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
+| Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`, `src/streets/water-light.js` |
 | Lamps, lit windows | `src/citylights*.js` |
@@ -91,6 +95,10 @@ railings; drawn only near the camera, never used for collision or occlusion). Qu
 shadow map and the share of the usual traffic and people (low half, medium 70 %, high and ultra all).
 A preset may change while playing: `setShare` of the two simulations lets the number fall and grow only
 where the camera does not see it (`npm test` checks that); buses and the people at the stops stay.
+A player who has not chosen gets the preset of `src/default-quality.js`: high with a graphics card, low on graphics inside the
+processor (Intel, AMD), one lower than last time after the browser lost the graphics.
+Shaders are asked for while the rest loads (`askShaders` in `src/main.js`, with the shadow map's and the picture's own): a shader
+first met in a picture stops the game. `renderer.info.programs` before and after the first picture shows what was missed.
 Low and medium draw the shadow map only every second frame (`shadowEvery`, `planShadow` in
 `src/daynight.js`): whatever moves the light, or puts something new into the view at a jump, must have it
 drawn at once. `frame.calls` and `frame.triangles` always count a whole frame, shadow map included; with
@@ -115,8 +123,10 @@ Then `refs/survey/landmark-corrections.md` and
 Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 north, positive
 turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
 of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
-`&seed=`, `&shadows=0`, `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
-`&pixels=2000000` (render size for one page load; headless runs default to low). In the game: `Q`
+`&seed=`, `&shadows=0`, `&fps=` (the game draws at most 60 pictures a second, `src/pace.js`; 0: no limit), `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
+`&pixels=2000000` (render size for one page load; headless runs default to low). The game waits behind the loading
+screen (the start menu) for "Start walking", Enter or a fresh W A S D; with `view`, `t`, `bench` or `debug` in the address it does not.
+`__sim.loading` is false once everything is there, `__sim.playing` true once the player is in. In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
@@ -131,11 +141,15 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
 - Triangles at the high preset, the most in any frame while the game runs (headless, software drawing):
-  Kenmore at 18:00 425,000, the student union 434,000, Packard's Corner 396,000, the other standard
-  street views under 370,000, 57 to 66 draw calls. `?view=top` is over (541,000); nobody gets there in
-  the game. Not measured on a real graphics card since (`?bench=1`).
+  Kenmore at 18:00 447,000 (settled after some 160 frames, once `keepBudget` has drawn the finest detail less far),
+  the student union 436,000, Packard's Corner 414,000, the other standard street views under 380,000, 35 to 63 draw calls.
+  Over the budget: the crossing east of Kenmore station, looking west into its crowd at 18:00 (456,000, 65 calls), and
+  `?view=top` (nobody gets there in the game). Not measured on a real graphics card since (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
   cars overlap there.
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the
   brick cycle track are unconfirmed.
-- Draw calls stay low only where the browser supports WEBGL_multi_draw (Chrome does).
+- Without WEBGL_multi_draw (Firefox) the start view takes about 360 draw calls instead of 50 (it was 1,260 before
+  `src/multi-draw.js`).
+- On 25 December 2026 the kernel logged six GPU hangs of an Intel chip (i915) within ten minutes: one with a headless
+  Chromium, then five with Firefox at 2560x1429. The cause is not known and nothing since has been tried on such a chip.

@@ -84,6 +84,36 @@ function isFlat(mesh) {
 }
 
 /**
+ * three.js draws the shadow map with one material for all, and looks its program up anew (0.05 ms) at every change
+ * from a batch to a plain mesh or an instanced one. So each sort of mesh gets its own copy of that material.
+ */
+const depthMaterials = new Map();
+function depthMaterialFor(o) {
+  const sort = `${o.isBatchedMesh ? 'batched' : o.isInstancedMesh ? 'instanced' : ''}${o._colorsTexture || o.instanceColor ? ' coloured' : ''}`;
+  if (!depthMaterials.has(sort)) depthMaterials.set(sort, new THREE.MeshDepthMaterial());
+  return depthMaterials.get(sort);
+}
+
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+/**
+ * Have the shadow map's shaders for everything under `object` made ahead of the first picture: renderer.compile() leaves
+ * them out. What three.js will set on the depth material (getDepthMaterial in its WebGLShadowMap) is set here too, or the
+ * program would be another one. Returns a promise: they are ready.
+ */
+export function askShadows(renderer, object, camera, scene) {
+  const casters = [];
+  object.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || Array.isArray(o.material)) return;
+    const m = o.material, d = o.customDepthMaterial ?? new THREE.MeshDepthMaterial();
+    d.side = m.shadowSide ?? SHADOW_SIDE[m.side];
+    d.map = m.map; d.alphaMap = m.alphaMap; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;
+    casters.push(o, m); o.material = d;
+  });
+  const fog = scene.fog; scene.fog = null; // (the shadow map is drawn without)
+  try { return renderer.compileAsync(object, camera, scene); } finally { scene.fog = fog; for (let i = 0; i < casters.length; i += 2) casters[i].material = casters[i + 1]; }
+}
+
+/**
  * Turn shadow casting / receiving on for every suitable mesh under `object`. Skips transparent,
  * additive, colourless and shader meshes, and anything with userData.noShadow. Flat meshes never
  * cast. Call it for meshes made after daynight (cars, people, lamps...). Returns the mesh count.
@@ -96,6 +126,7 @@ export function enableShadows(object, { cast = true, receive = true } = {}) {
     if (!shadowSafe(o.material)) return;
     o.castShadow = cast && !isFlat(o);
     o.receiveShadow = receive;
+    if (o.castShadow && !o.material.alphaToCoverage && !(o.material.alphaTest > 0)) o.customDepthMaterial ??= depthMaterialFor(o); // (three.js makes a copy of its own for those)
     n++;
   });
   return n;

@@ -19,7 +19,8 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
-import { orderTriangles, packFacing } from './facing.js';
+import { orderTriangles, packFacing, visibleRuns } from './facing.js';
+import { drawsAreDear, sameForAll } from './multi-draw.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
@@ -108,8 +109,25 @@ export const splitByCell = (geometry) => splitGeometry(geometry, (x, z) => cellK
  *   chunks.shadow  Uint8Array, 1 = draw in the shadow pass (distance band only)
  *   chunks.facing  packFacing()'s tables, or null
  */
+/**
+ * Normals and colours made here come as floats; as 16-bit numbers (what the buildings' files hold) they take half the
+ * memory, here and on the graphics card, and are exact to 1/32,000. null: leave it as it is (a colour above 1).
+ */
+function slim(name, { array: a, itemSize }) {
+  if (!(a instanceof Float32Array) || itemSize !== 3 || (name !== 'normal' && name !== 'color')) return null;
+  const n = a.length / 3;
+  if (name === 'normal') {
+    const b = new Int16Array(n * 4); // the 4th is padding
+    for (let i = 0, o = 0; o < a.length; i += 4, o += 3) { b[i] = Math.round(a[o] * 32767); b[i + 1] = Math.round(a[o + 1] * 32767); b[i + 2] = Math.round(a[o + 2] * 32767); }
+    return new THREE.BufferAttribute(b, 4, true);
+  }
+  const b = new Uint16Array(a.length);
+  for (let i = 0; i < a.length; i++) { if (!(a[i] >= 0 && a[i] <= 1)) return null; b[i] = Math.round(a[i] * 65535); }
+  return new THREE.BufferAttribute(b, 3, true);
+}
+
 export class ChunkedBatch extends FacedBatch {
-  constructor(parts, material, name = '', { facing = false } = {}) {
+  constructor(parts, material, name = '', { facing = false, small = false } = {}) { // small: slim() its normals and colours (not for a batch that will freeze())
     if (parts.frozen) { // ChunkedBatch.thaw()
       const f = parts.frozen, n = f.chunks.count;
       super(Math.max(1, n), f.attributes.position.array.length / f.attributes.position.itemSize, f.index ? f.index.length : 0, material);
@@ -173,6 +191,7 @@ export class ChunkedBatch extends FacedBatch {
       // indexed: freeze() needs them, a mesh is stored smallest in the order it was made in
       if (indexed) { const all = new Uint8Array(indices / 3); let o = 0; for (const f of sorted) { all.set(f.group, o); o += f.group.length; } chunks.facing.group = all; }
     }
+    if (small) for (const [k, a] of Object.entries(this.geometry.attributes)) { const b = slim(k, a); if (b) this.geometry.setAttribute(k, b); }
     this._setChunks(chunks);
   }
 
@@ -188,6 +207,11 @@ export class ChunkedBatch extends FacedBatch {
     this._orderKey = new Int32Array(n);
     this._orderCell = null;
     this.useFacing(chunks.facing);
+    // for _list(): where each part stands in the buffer
+    this._runs ??= new Int32Array(2);
+    this._first = Uint32Array.from(this._geometryInfo, (g) => g.start); this._size = Uint32Array.from(this._geometryInfo, (g) => g.count);
+    this._indirectTexture.needsUpdate = true; // once: every matrix is the identity, so it does not matter which one a part takes
+    sameForAll.add(this._multiDrawCounts);
   }
 
   /**
@@ -210,7 +234,7 @@ export class ChunkedBatch extends FacedBatch {
   _thaw(f) {
     this.name = f.name;
     const g = this.geometry, n = f.chunks.count, bx = f.chunks.box;
-    for (const [k, a] of Object.entries(f.attributes)) g.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+    for (const [k, a] of Object.entries(f.attributes)) g.setAttribute(k, slim(k, a) ?? new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
     if (f.index) g.setIndex(new THREE.BufferAttribute(f.index, 1));
     this._geometryInitialized = true;
     let v = 0, x = 0;
@@ -278,21 +302,54 @@ export class ChunkedBatch extends FacedBatch {
     return out;
   }
 
-  onBeforeRender(renderer, scene, camera, geometry, material, group) {
-    const c = this.chunks;
-    // culling.js did the frustum test (with boxes, tighter than three's spheres) for this camera
-    this.perObjectFrustumCulled = !c.managed || camera !== c.camera;
-    this._applyMask(c.managed && camera === c.camera ? c.main : c.shadow);
-    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  /**
+   * The draw list: the parts in `mask`, in instance order, of each the runs that can show their front. What
+   * three.js and FacedBatch would list, without their objects and without sending the parts' numbers to the graphics
+   * card. Ranges that touch are one. Where draw calls are dear (src/multi-draw.js) so are ranges with little between
+   * them, as long as all of that may be drawn: seen from behind, hidden or outside the picture, but not another shape of the same thing.
+   */
+  _list(mask, camera, geometry, material, forShadow) {
+    const c = this.chunks, order = this.order, first = this._first, size = this._size, starts = this._multiDrawStarts, counts = this._multiDrawCounts, runs = this._runs;
+    const bytes = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1, faced = this._seenFrom(camera, material), E = this.seen, gap = drawsAreDear.value ? JOIN * 3 : 0;
+    let o = 0, end = -1, open = -1; // where the last range ends; up to where everything after it may be drawn too
+    for (let k = 0, n = c.count; k < n; k++) {
+      const i = order[k], from = first[i], to = from + size[i];
+      if (mask[i] !== 1) { if (from === open && c.shadow[i] && !(forShadow && c.noShadow[i])) open = to; continue; }
+      if (from !== open) end = -1;
+      let r = 2;
+      if (faced) r = visibleRuns(c.facing, i, E[0], E[1], E[2], E[3], runs, 0); else { runs[0] = 0; runs[1] = size[i] / 3; }
+      for (let q = 0; q < r; q += 2) {
+        const s = from + runs[q] * 3, l = runs[q + 1] * 3;
+        if (end >= 0 && s - end <= gap) counts[o - 1] = s + l - starts[o - 1]; else { starts[o] = s; counts[o++] = l; }
+        end = s + l;
+      }
+      open = to;
+    }
+    for (let k = 0; k < o; k++) starts[k] *= bytes;
+    this._multiDrawCount = o;
+    this._multiDrawBytesPerElement = bytes;
   }
 
-  onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
-    this.perObjectFrustumCulled = false; // done here, by box (three's per-object test is by sphere)
-    this._applyMask(this._shadowMask(camera, shadowCamera));
-    super.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
+  _show(mask, tested, camera, geometry, material, forShadow) {
+    this.perObjectFrustumCulled = !tested;
+    if (tested && !this._colorsTexture && !material.wireframe) { this._list(mask, camera, geometry, material, forShadow); return; }
+    this._applyMask(mask);
+    this._updateDrawParameters(camera, geometry, material);
+  }
+
+  onBeforeRender(renderer, scene, camera, geometry, material) {
+    const c = this.chunks, ours = c.managed && camera === c.camera;
+    // culling.js did the frustum test (with boxes, tighter than three's spheres) for this camera
+    this._show(ours ? c.main : c.shadow, ours, camera, geometry, material, false);
+  }
+
+  onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial) {
+    this._show(this._shadowMask(camera, shadowCamera), true, shadowCamera, geometry, depthMaterial, true); // tested by box (three's per-object test is by sphere)
   }
 }
 
+/** Triangles drawn along between two ranges, rather than a draw call more, where the browser has no WEBGL_multi_draw. */
+const JOIN = 200;
 const SHADOW_FLOOR = 15; // metres below the ground: nothing lower receives a shadow
 const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neighbouring texels
 // Shadows are kept this far (metres) in front of the camera, more from a height. With the sun low a

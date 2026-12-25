@@ -79,9 +79,9 @@ for (let i = 0; i < N; i++) {
     if (lo < -0.0011) fail(it.part, 'an item in the paving reaches below it: the ground will hide that part', x, z);
     if (hi > LAY.most + 0.0011) fail(it.part, `an item placed with out.at() is higher than ${LAY.most} m: use out.stand() for things that stand up`, x, z);
     const r = Math.hypot(x1 - x0, z1 - z0) / 2 * 0.7, k = Math.floor(x / 3) * 100003 + Math.floor(z / 3);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get(k + a * 100003 + b) ?? []) if (o.part !== it.part && Math.hypot(o.x - x, o.z - z) < o.r + r) fail(it.part, `on the same spot as ${o.part}: claim the ground (S.claim)`, x, z);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get(k + a * 100003 + b) ?? []) if (o.part !== it.part && Math.hypot(o.x - x, o.z - z) < o.r + r && o.x0 < x1 && x0 < o.x1 && o.z0 < z1 && z0 < o.z1) fail(it.part, `on the same spot as ${o.part}: claim the ground (S.claim)`, x, z);
     const c = S.claimAt(x, z, r * 0.9, it.part); if (c) fail(it.part, `on ground that ${c.id} has claimed: claim it first (S.claim)`, x, z);
-    if (r < 1.5) { if (!near.has(k)) near.set(k, []); near.get(k).push({ x, z, r, part: it.part }); }
+    if (r < 1.5) { if (!near.has(k)) near.set(k, []); near.get(k).push({ x, z, r, x0, x1, z0, z1, part: it.part }); }
   } else {
     if (lo < -0.05) warn(it.part, `reaches ${(-lo).toFixed(2)} m below the ground`, x, z);
     const h = it.h, C = Math.abs(Math.cos(h)), D = Math.abs(Math.sin(h)), thin = Math.min((x1 - x0) / Math.max(C, D), (z1 - z0) / Math.max(C, D));
