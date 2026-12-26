@@ -16,6 +16,12 @@ World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds
 - Red brick walks through clipped lawns, beds and small trees, not concrete (high). The lawn before the main door is a rounded
   triangle between three walks, not an oval (high).
 - North court: paving rings round (-695, -282.5), a raised edge at r 9.5 with a planted bank half a metre up, a wall to the street (high).
+- North court, from the 2025 photo brightened (it lies in shade; medium): planted strips between the paving and the raised edge
+  and along the wall south of the way out. The way out looks reddish there, the map says concrete: drawn like the court.
+- Brick from the steps to the recreation center's wall; the planted patch at x -703 to -694 belongs to the raised landing (medium).
+  The south-west walk ends in a paved corner at that wall (medium).
+- Car parks (`src/stuvi-lot.js`; 2021 and 2025, high): one sheet of asphalt with two grass islands, a concrete apron before the
+  arena's docks, double and single rows of bays about 2.7 m wide in worn yellow, five hatched places. To about 1 m.
 - A brick square joins the alley, x -794 to -770, then a long lawn, with a wall and no way through towards the car park (high).
 - Alley: thirteen squares framed in pale stone, five surely planted (which, medium). The row of eight trees drawn before is gone.
 - One upright rough pale stone on a low block in tall grass and orange lilies. Here a plain tapered shaft; its hollows are left out.
@@ -29,8 +35,7 @@ tower (its railing stands on level ground), the slope of the lawns.
 
 ## Estimates
 All colours; the stone's height (2.3 m); the wall's look; the places of the three tables and the two benches on the terrace; the
-size of the shrubs. Outlines are within about 1 m of the air photo; the terrace, the east bed, the north bank and the walls were
-not laid over it again. A few trees were moved off a walk or behind the bank's wall.
+size of the shrubs. Outlines, walls and beds were laid over the 2021 air photo and lie within about 1 m of it. A few trees were moved off a walk or behind the bank's wall.
 One recorded lamp, (-694.6, -245.4), stands in the brick of the east walk; the walk or the record is about 1 m out.
 
 ## NOT RESOLVED
@@ -38,5 +43,7 @@ One recorded lamp, (-694.6, -245.4), stands in the brick of the east walk; the w
 4. Bike racks: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to
 -695, z -219 to -216; not built) lead to. 6. Whether the edge at r 9.5 is a seat; what furniture the north court has (in shadow).
 7. The step-free way from Buick Street to the south court. 8. The parapet's material, any fence on it. 9. Which alley squares are
-planted today. 10. FitRec's north wall and the arena's alley wall at eye level: no windows invented. 11. The car park's true rows:
-only its asphalt is new, the bays are the ones worked out before.
+planted today. 10. FitRec's north wall and the arena's alley wall at eye level: no windows invented. 11. Left out at the car parks: the
+pay booths and gates at the way in (x -767 to -757, z -340 to -329), the signs of the accessible bays under the wall, the fence and
+low wall between the western car park and the yard, parked cars, the framed opening by the north court's wall (x -690 to -684,
+z -277 to -272), use unknown.
