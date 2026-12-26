@@ -11,7 +11,7 @@ CITY: the city's roofprint data. ESTIMATE: ours, from proportions. All colours a
 | Building | Source |
 |---|---|
 | All | BU filing 2023-2033 (storeys, feet): https://www.bu.edu/community/files/2022/11/2023-2033-BU-CRC-IMPNF.pdf |
-| All, heights only | "Boston Buildings with Roof Breaks", City Planning Department: https://data.boston.gov/dataset/boston-buildings-with-roof-breaks . Used as a check on heights and on which parts are lower. Its licence has NOT been checked: none of its outlines is in the game |
+| All, heights only | "Boston Buildings with Roof Breaks", City Planning Department: https://data.boston.gov/dataset/boston-buildings-with-roof-breaks . Used as a check on heights and on which parts are lower. Licence: PDDL 1.0 (checked 26 December 2026) |
 | Leventhal | https://www.goodyclancy.com/project/alan-and-sherry-leventhal-center/ ; https://www.bu.edu/articles/2015/leventhal-center-wins-boston-preservation-award/ |
 | Glass room beside the Castle | https://www.traditionalbuilding.com/projects/bu-castle |
 | BU Academy | https://www.bu.edu/articles/2026/campus-construction-projects-you-should-know-about/ ; https://www.bu.edu/cpo/2026/06/03/2026-summer-projects/ |
@@ -24,7 +24,7 @@ CITY: the city's roofprint data. ESTIMATE: ours, from proportions. All colours a
 | Building | Height | Shape and looks (SEEN unless marked) |
 |---|---|---|
 | Leventhal Center, `way/822625894` | rubble to 15.2 m (filed 50 ft; CITY 14.6), stair tower 16, plant room 18.3 | Blank limestone round the prow over a glass and slate ground storey on a rubble foot; rubble above with four wide windows; slot window; doors near the east end under a red canopy on one slate pier. Prow: terrace, rail, timber drum under a round-ended roof. River side: channel-glass stair, a bay of clear glass, a one-storey glass room in line with them (its 5.7 m depth is the map's stub; with 16.6 m of length it fits the STATED 2,500 sq ft; not in the map's outline, so it is recorded as a volume of its own) |
-| Glass room, `way/1563657701` | 3.4 m, guard to 4.5 | STATED "simple glass box" of about 1,000 sq ft with a terrace on top. The 12.2 m block of the map is gone. It stands against the Castle's river wall as the game draws it |
+| Glass room, `way/1563657701` (superseded: `cas-castle-722.md`) | 3.4 m, guard to 4.5 | STATED "simple glass box" of about 1,000 sq ft with a terrace on top. The 12.2 m block of the map is gone. It stands against the Castle's river wall as the game draws it |
 | BU Academy, `way/29922737` | 12.0 m (CITY) | Two tall storeys; three bays to the lawn (counted), five to University Road (ESTIMATE); fluted piers, ribbed panels, a shell over each pier and sea life between (our own drawing), plain top course; the way in at the west end of the south wall |
 | Social Work, `way/29631663` (264) and `way/822626746` (270) | 17.7 m (filed 58 ft; CITY 18.5) | Buff brick on grooved pale stone; round bay at the court's corner, three-sided bays, hoods over the first floor's windows, deep cornice, green fire escapes, door in the court behind a two-column porch. 270 is the mirror image of 264, which is the one photographed |
 | Sargent, `way/29579939` | 22.9 m (filed 75 ft; CITY 24.4) | One box of six storeys, no low wing. Two end windows and four groups a storey (counted; places ESTIMATE); a pale bar in each opening, stone sills; arcade with sunk brick panels; flat stone portico; blank west wall |
@@ -39,8 +39,7 @@ found: they have ordinary scattered windows.
   whole street), so canopy and pier are drawn 2.5 and 1.65 m deep and not the 3.5 to 4 m of the photographs. Whoever corrects the kerb there
   may put them back (`leventhal` in `tools/closeup/bay_state.py`: `cd`, `PIER`).
 - Leventhal: exact heights, sizes of canopy and pier, depth of the glass room, ground floor at the back of the prow.
-- Glass room: exact place and length. The Castle's own river wall is probably drawn about 6 m too far north (the map has it at
-  y 111 to 113, the city's main wall is near y 105.7). The Castle was not touched: whoever changes it must move this room too.
+- Glass room: settled on 26 December 2026 with the Castle's river wall, see `cas-castle-722.md` (it is `tools/closeup/castle.py` now).
 - Academy: 12.0 m against the filed 46 ft and three storeys; where a third storey is; bays of the east, north and west walls (same bay by
   length, plain); which leaf of the entrance opens; the mural on the west wall (left off); the order of the frieze's panels.
 - Social Work: whether the fire escapes outlived the 2023 repairs; 270's door; outer side walls and south ends (plain, same rows); exact place
