@@ -951,7 +951,7 @@ const after = /* glsl */ `
     }
     if (surfK == ${SURFACE_KIND.mirror} && surfN.y > -0.5) { // upright it is brushed, not silvered: a step darker than the
       float j = abs(fract((surfP.y - 21.2) / 4.18 + 0.5) - 0.5) * 4.18; // sky it stands before, with a joint at every slab, or the storeys are lost in the clouds
-      mirror *= vec3(0.68, 0.72, 0.76) * (1.0 - 0.55 * clamp(0.5 - (j - 0.05) / max(px, 0.004), 0.0, 1.0));
+      mirror *= vec3(0.42, 0.46, 0.51) * (1.0 - 0.7 * clamp(0.5 - (j - 0.09) / max(px, 0.004), 0.0, 1.0));
     }
     float glint = max(dot(axes * R, skySunDir), 0.0);
     if (glint > 0.9 && sunOn.r > 0.0) {

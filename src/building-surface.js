@@ -792,7 +792,7 @@ const body = /* glsl */ `
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
       wall *= max(0.0, 1.0 + dot(n, kc));
       if (best) { // near by the grain is rough to the light as well: grains that know nothing of each other say which way it leans
-        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.x + kc.z) - 0.5 * n.a * kc.w) * 2.6;
+        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.z > 0.0 ? min(kc.x + kc.z, 4.0 * kc.z) : kc.x) - 0.5 * n.a * kc.w) * 2.6; // (b runs along the course: smooth stone must not look like brushed wood)
         surfSlope.xy += clamp(lean, -0.35, 0.35) * (1.0 - smoothstep(0.004, 0.01, max(surfF.x, surfF.y))) * (surfW.w + surfW.z);
       }
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
