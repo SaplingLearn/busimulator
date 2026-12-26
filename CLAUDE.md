@@ -8,7 +8,7 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             surface (kerbs), collision, transit, road network, people (3 seeds), traffic, street records,
+    npm test             surface (kerbs), collision, insides, transit, road network, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -16,7 +16,9 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
     npm run ground        fetch map data -> public/data/ground.json   (needs the internet: Overpass)
     npm run ground:patch  widen Commonwealth Ave in ground.json       (after `ground`, and after `buildings`: the lawns; idempotent)
-    npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
+    npm run buildings     tools/make_building_models.py --lights --facades -> buildings glb, the detail file, building json,
+                          lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
+    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
@@ -74,6 +76,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/seats.js` (every place held against what is drawn), `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`. Does everything flow? `tools/test_flow.mjs [seconds] [--at kenmore,packards,bridge,blandford,marsh,charlesgate,fenway,circle]`: leaps, stutters, dead stops, cars in walls, cars taken away. On a lawn people sit at `places.groundY`, tilted with the slope |
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
+| Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js`. `docs/plan-interiors.md` is the contract |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
@@ -140,6 +143,10 @@ screen (the start menu) for "Start walking", Enter or a fresh W A S D; with `vie
 cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
+
+Inside a building: `?inside=way/29936567`, with `&floor=1&room=<name>`, `&at=u,v&yaw=..`, `&out=3` (from the street at its
+open front door) or `&walk=1`; `?interiors=0` switches the insides off. `tools/shoot_inside.cjs` takes pictures of rooms.
+In the game doors open for whoever walks up to them; `E` opens or closes one and moves a lift.
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are
 one-sided, so from inside a building they vanish and the backs of its detail-tier window frames

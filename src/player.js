@@ -153,7 +153,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   scene.add(object);
   // With the sun's shadow map on, the character casts a real shadow: fade the blob out just before
   // it is drawn (setLift() puts the opacity back every frame, so turning shadows off restores it).
-  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled) shadow.mesh.material.opacity = 0; };
+  shadow.mesh.onBeforeRender = (renderer) => { if (renderer.shadowMap.enabled && !indoors) shadow.mesh.material.opacity = 0; };
 
   const pos = object.position;
   const vel = new THREE.Vector2(); // x, z in m/s
@@ -182,7 +182,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
-    if (e.code === KEY_BIKE) { if (!e.repeat) toggleBike(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat && !(ride === RIDE_NONE && interact?.act())) toggleBike(); return; }
     if (e.code.startsWith('Arrow')) e.preventDefault(); // would scroll the page
     if (!e.repeat) keys.add(e.code);
   }
@@ -246,6 +246,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const steps = Math.min(200, Math.max(1, Math.ceil(dist / (PLAYER_RADIUS * 0.5))));
     let hit = false;
     for (let i = 0; i < steps; i++) {
+      if (indoors) {
+        const r = indoors.resolve(pos.x + dx / steps, pos.z + dz / steps, pos.x, pos.z);
+        pos.x = r.x; pos.z = r.z;
+        if (r.hit) hit = true;
+        continue;
+      }
       const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT); // 2D: as from the street
       if (groundAt && !stepOk(r.x, r.z)) {
         // the face of a platform: along it if there is a way, never up it
@@ -275,7 +281,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const n = 1 / Math.hypot(ix, iz);
       const s = Math.sin(lookYaw), c = Math.cos(lookYaw);
       // forward = (-s, -c), right = (c, -s)
-      const speed = held(KEY_RUN) ? RUN_SPEED : WALK_SPEED;
+      const speed = held(KEY_RUN) ? indoors?.run ?? RUN_SPEED : indoors?.walk ?? WALK_SPEED;
       wantX = (-s * iz + c * ix) * n * speed;
       wantZ = (-c * iz - s * ix) * n * speed;
     }
@@ -379,7 +385,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** The parked bike within reach, or -1. */
   function nearestBike() {
-    if (!bikes || !character) return -1;
+    if (!bikes || !character || indoors) return -1;
     const L = bikes.list;
     let best = -1, bd = BIKE_REACH * BIKE_REACH;
     for (let k = 0; k < L.length; k++) {
@@ -540,8 +546,15 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
       if (settleT >= 0.5) settleK = -1;
     }
-    setHint(ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
+    setHint(ride === RIDE_NONE && interact?.hint ? interact.hint : ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
+
+  // ---- indoors ---------------------------------------------------------------------------------
+  // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
+  // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
+  let indoors = null;
+  let interact = null;             // { act(): boolean, hint: string }: E is offered to it first
+  const solidAt = (x, y, z) => !indoors && !!collision.pointInSolid?.(x, y, z);
 
   // ---- camera ----------------------------------------------------------------------------------
   /**
@@ -551,6 +564,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
    * can be 0: the camera then sits at the focus, inside the (hidden) character.
    */
   function freeBoom(wanted) {
+    if (indoors) return indoors.reach(focus, dir, wanted);
     let limit = wanted;
     if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : 0)) / -dir.y));
     limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
@@ -578,7 +592,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const kLook = snap ? 1 : damp(CAM_LOOK_RATE, dt);
     camYaw += wrapAngle(lookYaw - camYaw) * kLook;
     camPitch += (lookPitch - camPitch) * kLook;
-    camDistance += (zoom - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
+    camDistance += ((indoors ? Math.min(zoom, indoors.boom) : zoom) - camDistance) * (snap ? 1 : damp(CAM_ZOOM_RATE, dt));
 
     const fx = pos.x, fy = pos.y + CAM_FOCUS_HEIGHT, fz = pos.z;
     if (snap) focus.set(fx, fy, fz);
@@ -586,7 +600,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const k = damp(CAM_FOLLOW_RATE, dt);
       focus.x += (fx - focus.x) * k; focus.y += (fy - focus.y) * k; focus.z += (fz - focus.z) * k;
       // the lagging focus must not cut a corner through a building: the player's own chest never does
-      if (collision.pointInSolid?.(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
+      if (solidAt(focus.x, focus.y, focus.z)) focus.set(fx, fy, fz);
     }
 
     // from the focus back to the camera: -forward(camYaw), raised by the pitch
@@ -596,7 +610,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const reach = freeBoom(camDistance);
     // pull in at once (never show the inside of a wall), let out gently
     boom = snap || reach < boom ? reach : boom + (reach - boom) * damp(CAM_BOOM_OUT_RATE, dt);
-    if (boom !== reach && collision.pointInSolid?.(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
+    if (boom !== reach && solidAt(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom)) boom = reach;
 
     camera.position.set(focus.x + dir.x * boom, focus.y + dir.y * boom, focus.z + dir.z * boom);
     // Same as lookAt(focus), but well defined when the boom is 0.
@@ -609,8 +623,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
-    if (!groundAt) return;
-    const g = groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
+    if (!groundAt && !indoors) return;
+    const g = indoors ? indoors.feet : groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
     pos.y = Math.abs(d) < 0.002 ? g : pos.y + d * (1 - Math.exp(-GROUND_RATE * dt));
   }
 
@@ -684,6 +698,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     set yaw(v) { yaw = wrapAngle(v); object.rotation.y = yaw; },
     /** Current speed over the ground, m/s. */
     get speed() { return vel.length(); },
+    /** The same as a vector: x and z (as y), m/s. */
+    get velocity() { return vel; },
     /** Where the camera looks (same convention as yaw) and how high it sits, radians. */
     get cameraYaw() { return camYaw; },
     get cameraPitch() { return camPitch; },
@@ -711,6 +727,20 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
     displace(dx, dz) { moveBy(dx, dz); },
+    /** Inside a building (src/interiors.js): what answers instead of the outdoors' collision; null: outdoors. */
+    setIndoors(way) { indoors = way; },
+    get indoors() { return !!indoors; },
+    /** { act(), hint }: gets the E key before the bikes do. */
+    setInteract(i) { interact = i; },
+    /** Up or down by dy at once, camera and all (a lift). */
+    lift(dy) { pos.y += dy; focus.y += dy; updateCamera(0.001); },
+    /** Put the player exactly here, without asking the outdoors' collision. */
+    place(x, y, z, newYaw = yaw) {
+      pos.set(x, y, z); vel.set(0, 0); turnRate = 0;
+      yaw = lookYaw = camYaw = wrapAngle(newYaw);
+      object.rotation.y = yaw;
+      updateCamera(0, true);
+    },
   };
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);
