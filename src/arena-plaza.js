@@ -10,6 +10,8 @@
 const PAVED = [
   -898.2, -183.6, -766.5, -162.1, -687.2, -149.2, -688.4, -156.5, -768, -173, -776, -192, -790, -200, -789, -230, -782.4, -275, -794, -277, -806, -200, -822, -195, -868, -203, -868, -306, -877.7, -308, -889.2, -238, -896.6, -199,
 ];
+/** The part of it with bands: not the alley, whose squares src/stuvi-grounds.js draws. */
+const BANDED = [...PAVED.slice(0, 14), ...PAVED.slice(20)];
 /** Pale granite bands that make rectangles: along and across the avenue. The spacing is an ESTIMATE. */
 const GRID = { o: [-803.6, -168.2], e: [0.98692, 0.16121], every: 6.1, half: 0.17 };
 
@@ -22,16 +24,15 @@ export function arenaPlaza(P, L, rect, inside, col) {
     for (let k = -20; k <= 20; k++) {
       const cx = o[0] + vx * k * every, cz = o[1] + vz * k * every;
       const ax = cx - ux * 140, az = cz - uz * 140;
-      for (const [s0, s1] of inside(PAVED, ax, az, cx + ux * 140, cz + uz * 140)) rect(L, ax, az, ux, uz, s0 * 280, s1 * 280, -half, half, col.arenaBand);
+      for (const [s0, s1] of inside(BANDED, ax, az, cx + ux * 140, cz + uz * 140)) rect(L, ax, az, ux, uz, s0 * 280, s1 * 280, -half, half, col.arenaBand);
     }
   }
 }
 
-/** Small trees in the raised beds, and the row in the alley (places from the state's air photo; kinds NOT
+/** Small trees in the raised beds (the row in the alley: src/stuvi-grounds.js; places from the state's air photo; kinds NOT
  *  RESOLVED). [x, z, trunk in cm, in a pit] */
 export const ARENA_TREES = [
   [-808.5, -179.4, 9, 0], [-798.9, -175.4, 11, 0], [-889.1, -193.8, 6, 0], [-827.4, -174, 7, 0],
-  ...Array.from({ length: 8 }, (_, k) => [-790.3 - k * 0.66, -259.3 + k * 5.6, 14, 1]),
 ];
 
 /** Bike hoops at the alley's mouth beside the recreation center, black benches by its doors.

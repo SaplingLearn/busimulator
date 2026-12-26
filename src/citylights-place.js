@@ -17,6 +17,7 @@
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
 //   the roadway of another street, on a road crossing, or too close to another lamp.
 import { toWorld } from './frame.js';
+import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
 
 /** Small deterministic hash -> [0, 1). */
 export function hash01(a, b = 0, c = 0) {
@@ -253,6 +254,9 @@ export function placeLamps(data, footprints, T, net = null) {
     });
   }
 
+  // the grounds of Student Village I have their own (src/stuvi-grounds.js)
+  for (const [x, z] of STUVI_LAMPS) if (!buildings.hit(x, z)) { placed.add(x, z); lamps.push({ x, z, kind: 1, cls: 'path', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 }); }
+
   // footpaths, cycle paths and footbridges that are not a street's sidewalk
   const P = T.path;
   // lawns kept dark on purpose: only a share of the path lamps there (P.thin boxes)
@@ -277,7 +281,7 @@ export function placeLamps(data, footprints, T, net = null) {
         if (streetGrid.hit(q.x, q.z, P.sidewalkClear)) break;
         const nx = q.dz * side, nz = -q.dx * side;
         const x = q.x + nx * off, z = q.z + nz * off;
-        if (!ok(x, z, P.minGap, -1, onBridge)) continue;
+        if (stuviZone(x, z) || !ok(x, z, P.minGap, -1, onBridge)) continue;
         if (onBridge && p.w < 4 && water.hit(x, z)) continue; // beside a footbridge's rail there is only the river
         if (thinned(x, z, pi * 31 + Math.round(s))) break;
         placed.add(x, z);
