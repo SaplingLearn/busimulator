@@ -26,7 +26,7 @@ const SLOW_ZONES = [
   [694.2, 698.4], [700.4, 774.5], [910.9, 916], [922.6, 933.9], [1030.6, 1034.8], [1041, 1052],
   [1063.3, 1067.5], [1283.7, 1287.9], [1328.5, 1397.1], [1434.8, 1439], [1444.4, 1454.2], [1458, 1462.2],
   [1644.7, 1648.9], [1651.7, 1661.6], [1672.5, 1682.3], [1687.5, 1691.7], [1759.5, 1828.1], [1893.1, 1897.3],
-  [1902.1, 1911.9], [1913.9, 1918.1], [2175.5, 2193.5], [2196.8, 2211], [2215.7, 2223.6], [2225.6, 2262.3],
+  [1902.1, 1911.9], [1913.9, 1918.1], [2175.5, 2194.1], [2196.2, 2210.7], [2215.7, 2223.6], [2225.6, 2262.3],
 ];
 
 /**
@@ -38,7 +38,7 @@ const SLOW_ZONES = [
 export const B_BRANCH_LINE = Object.freeze({
   length: 2264.3,                      // portal mouth to the west map edge
   enter: -150,                         // trains appear / vanish here, deep in the tunnel
-  exit: 2264.3 + 60,                   // ... and here, past the west map edge
+  exit: 2264.3 + 820,                  // ... and here, past the west map edge, where they are too small to see
   stops: Object.freeze([
     Object.freeze({ id: 'blandford', s: 138.7 }),
     Object.freeze({ id: 'bu-east', s: 494.3 }),

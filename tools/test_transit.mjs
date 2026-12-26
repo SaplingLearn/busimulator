@@ -71,8 +71,8 @@ console.log('\n2. stops and platforms');
   const fence = L.barriers.filter((r) => r.kind === 'fence'), jersey = L.barriers.filter((r) => r.kind === 'jersey'), at = (id) => L.stops.find((st) => st.id === id);
   const styles = (from, to, side) => [...new Set(L.edges.filter((e) => e.s0 >= from && e.s1 <= to && e.side === side && e.s1 - e.s0 > 12).map((e) => e.style ?? 'open'))].join();
   const bridge = L.middle.find((m) => m.style === 'tall')?.s0 ?? 0;
-  check(styles(at('blandford').s1, at('bu-east').s0, 1) === 'rust' && styles(at('bu-east').s1, at('bu-central').s0, -1) === 'picket' && styles(at('bu-central').s1, at('bu-central').s1 + 140, 1) === 'greypicket' && styles(at('bu-central').s1 + 140, bridge, -1) === 'black' && styles(at('bu-central').s1 + 140, bridge, 1) === 'open' && styles(bridge, L.fenceEnd, 1) === 'open',
-    'five kinds of edge, east to west: rust, picket, grey picket, black on the south only, open', `${fence.length} fenced runs`);
+  check(styles(at('blandford').s1, at('bu-east').s0, 1) === 'rust' && styles(at('bu-east').s1, at('bu-central').s0, -1) === 'picket' && styles(at('bu-central').s1, at('bu-central').s1 + 140, 1) === 'greypicket' && styles(at('bu-central').s1 + 140, bridge, -1) === 'black' && styles(at('bu-central').s1 + 140, bridge, 1) === 'open' && [1, -1].every((side) => styles(bridge, L.fenceEnd, side) === 'open,black'),
+    'five kinds of edge, east to west: rust, picket, grey picket, black on the south only, open but for the walks up to the platforms', `${fence.length} fenced runs`);
   check(fence.every((r) => r.s1 <= L.fenceEnd + 1e-6 && r.s1 - r.s0 > 1), 'no fence west of the crossover, none on the little islands between two crossings');
   const tall = L.middle.filter((m) => m.style === 'tall').reduce((a, m) => a + m.s1 - m.s0, 0);
   check(tall > 700 && L.middle.every((m) => !L.gaps.some((g) => g.s0 < m.s1 - 1e-6 && g.s1 > m.s0 + 1e-6)), 'a fence between the tracks west of the bridge, at Blandford Street and BU Central, open at every crossing', `${f1(tall)} m tall, ${L.middle.length} runs`);
