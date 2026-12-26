@@ -3,7 +3,7 @@
 // (src/sky.js), the river, wet ground and window panes only read that map: twice a pixel, whatever the clouds cost.
 //
 //   const C = createClouds()
-//   C.update(renderer, sunDir, hours, level)     once a picture; draws a tile when there is something to do
+//   C.update(renderer, sunDir, hours, seconds, level)   once a picture; draws a tile when there is something to do
 //   cloudUniforms, CLOUD_GLSL                    vec4 cloudAt(d, lod): what stands in direction d (normalised, d.y > 0):
 //                                                r the sun's light in it, g the sky's, b haze before it, a cover; r, g, b times a
 //                                                vec3 cloudsLit(sky, cloudAt(d, lod), d, ...): the sky with them, in the light of the hour
@@ -17,7 +17,8 @@ const SIZE = [384, 768, 1024];  // pixels a side of one sky, by level (lookState
 const TILE = 64;
 const FIRST = 16;               // tiles a picture while there is no sky at all yet, or the hour was set
 const EVERY = 7, SOFT = 2.5;    // s between two skies; s that they take to change over
-const WIND = [1.35, -0.38];     // km an hour of the clock: they come from the west
+const WIND = [0.0068, -0.0019]; // km a second: they come from the west
+const OTHER = [1.35, -0.38];    // km: another piece of sky for every hour of the clock
 const BASE = 1.25, TOP = 2.5;   // km: foot and highest crown
 const NOISE = 64;
 
@@ -91,7 +92,7 @@ float dense(vec3 p, bool fine) {
   vec3 q = vec3(p.x - at.x, p.y, p.z - at.y);
   vec4 w = textureLod(lumps, q / 5.3 + 0.2, 0.0); q.xz += (vec2(w.b, w.r) - 0.5) * 0.9; // nothing stands quite straight
   float field = textureLod(lumps, vec3(q.xz / 27.0, 0.13 + hour * 0.004), 0.0).b, heaps = textureLod(lumps, vec3(q.xz / 6.6 + 0.31, 0.61 + hour * 0.006), 0.0).r;
-  float m = heaps * 0.75 + (field - 0.5) * 1.15 - (0.52 - cover); if (m <= 0.0) return 0.0; // how much stands over this place
+  float m = heaps * 0.95 + (clamp(field, 0.3, 0.62) - 0.5) * 0.7 - (0.632 - cover); if (m <= 0.0) return 0.0; // how much stands over this place
   m = min(1.0, m * 3.6);
   float crown = (0.12 + 0.88 * sqrt(m * (2.0 - m))) * (0.5 + 0.5 * smoothstep(0.3, 0.75, textureLod(lumps, vec3(q.xz / 11.0, 0.83), 0.0).b + 0.35 * m)), side = 1.0 - z / crown; if (side <= 0.0) return 0.0;
   float d = sqrt(m) * min(1.0, 1.6 * sqrt(side)) * smoothstep(0.0, 0.06, z);
@@ -130,7 +131,8 @@ void main() {
 export function createClouds() {
   let scene = null, cam = null, quad = null, march = null, map = null, lumps = null, size = 0;
   let side = 1, tile = -1, first = true, rush = false, last = 0, wait = 0, soft = 1;
-  const drawn = [{ at: [0, 0] }, { at: [0, 0] }], next = { at: [0, 0] }, was = { sun: new THREE.Vector3(9, 9, 9), hours: NaN, level: -1 };
+  const drawn = [{ at: 0 }, { at: 0 }], next = { at: 0 }, // the second each was drawn for
+     was = { sun: new THREE.Vector3(9, 9, 9), hours: NaN, level: -1 };
 
   function setUp(renderer) {
     scene = new THREE.Scene(); cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -146,10 +148,12 @@ export function createClouds() {
   /** More of them in the afternoon than in the morning, few at night. */
   const coverAt = (h) => 0.262 + 0.045 * Math.exp(-(((h - 15) / 4) ** 2)) - 0.03 * Math.exp(-(((h - 8) / 2.5) ** 2));
 
-  function begin(sun, hours, level) {
+  function begin(sun, hours, seconds, level) {
     const u = march.uniforms, l = Math.max(sun.y, 0.06), k = Math.sqrt((1 - l * l) / Math.max(1e-6, sun.x * sun.x + sun.z * sun.z));
     u.sun.value.set(sun.x * k, l, sun.z * k); u.hour.value = hours; u.cover.value = coverAt(hours); u.steps.value = level ? 48 : 32;
-    next.at[0] = hours * WIND[0]; next.at[1] = hours * WIND[1]; u.at.value.set(next.at[0], next.at[1]);
+    next.at = seconds;
+    const blown = seconds % 36000; // (they count from 1970: too many for a shader's numbers)
+    u.at.value.set(hours * OTHER[0] + blown * WIND[0], hours * OTHER[1] + blown * WIND[1]);
     was.sun.copy(sun); was.hours = hours; tile = 0; side = 1 - side;
   }
   function draw(renderer) {
@@ -158,11 +162,11 @@ export function createClouds() {
     map.texture.generateMipmaps = tile === n * n - 1; // the smaller ones, for mirrors, once a sky is whole
     renderer.setRenderTarget(map); renderer.render(scene, cam);
     if (++tile < n * n) return;
-    tile = -1; drawn[side].at[0] = next.at[0]; drawn[side].at[1] = next.at[1]; soft = first ? 1 : 0; first = false; wait = EVERY;
+    tile = -1; drawn[side].at = next.at; soft = first ? 1 : 0; first = false; wait = EVERY;
   }
 
   /** still: the clock stands (a picture that must come out the same): everything at once. */
-  function update(renderer, sun, hours, level, still = false) {
+  function update(renderer, sun, hours, seconds, level, still = false) {
     const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - last)); last = now;
     const before = renderer.getRenderTarget(), auto = renderer.autoClear; let touched = false;
     if (level !== was.level) {
@@ -174,7 +178,7 @@ export function createClouds() {
     }
     wait -= dt;
     const leap = Math.abs(hours - was.hours) > 0.3; // the hour was set: the next sky at once
-    if (tile < 0 && (first || ((wait <= 0 || leap || still) && soft >= 1 && (was.sun.distanceToSquared(sun) > 1e-6 || hours !== was.hours)))) { rush = first || leap; begin(sun, hours, level); }
+    if (tile < 0 && (first || ((wait <= 0 || leap || still) && soft >= 1 && (was.sun.distanceToSquared(sun) > 1e-6 || hours !== was.hours)))) { rush = first || leap; begin(sun, hours, seconds, level); }
     if (tile >= 0) {
       renderer.autoClear = false; touched = true;
       for (let k = still ? Infinity : rush ? FIRST : 1; k > 0 && tile >= 0; k--) draw(renderer);
@@ -184,7 +188,7 @@ export function createClouds() {
     if (soft < 1) soft = Math.min(1, soft + dt / SOFT);
     const U = cloudUniforms, up = first ? 0 : still ? 1 : Math.min(1, U.cloudMix.value.y + dt / SOFT), shown = tile >= 0 ? 1 - side : side, k = soft * soft * (3 - 2 * soft);
     U.cloudMix.value.set(shown === 1 ? k : 1 - k, up);
-    for (let i = 0; i < 2; i++) { const a = drawn[i].at, x = (hours * WIND[0] - a[0]) / BASE, z = (hours * WIND[1] - a[1]) / BASE, k = 1 / Math.max(1, Math.hypot(x, z) / 2); U.cloudDrift.value.setComponent(i * 2, x * k); U.cloudDrift.value.setComponent(i * 2 + 1, z * k); }
+    for (let i = 0; i < 2; i++) { const t = (seconds - drawn[i].at) / BASE; U.cloudDrift.value.setComponent(i * 2, t * WIND[0]).setComponent(i * 2 + 1, t * WIND[1]); }
   }
   return { update, get busy() { return tile >= 0; }, get size() { return size; } };
 }

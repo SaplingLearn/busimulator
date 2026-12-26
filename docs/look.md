@@ -9,6 +9,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Grooves (normal relief) | joints between bricks, slabs and boards, roof tiles and shingles are cut in and catch the sun on one side | `src/street-surface.js`, `src/building-surface.js` | streets: high, walls and roofs: medium |
 | Roughness | wet film and standing pools beside dry paving; the pools stand where the ground dips | `WET_GLSL` in `src/street-surface.js`, `src/weather.js` | low |
 | Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | medium (a cheap form), high in full |
+| Clouds | heaps of a fair day with flat feet and lit crowns, marched through as a volume, more of them in the afternoon; they drift with the wind, take the colours of dusk, and stand in the river, window panes and wet ground too | `src/clouds.js`, `src/sky.js` | low (a smaller map) |
+| Mended roads | stretches of different age, trenches closed again, tar over cracks and seams, braking marks, worn blotches; in junctions and parking lots cut-out patches, and oil where cars stand. Invented, not surveyed | `src/street-surface.js` | medium |
 | Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | medium (a cheap form), high in full |
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
 | The far bank in the river | houses, trees, bridges and lit windows beyond the picture, from a narrow picture painted on the processor | `src/streets/skyline.js` | medium |
@@ -45,6 +47,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   edge is taken to go on above it.
 - `src/streets/skyline.js` surveys houses and trees in small pieces while the game runs, so after a jump the far bank comes
   into the water over some frames. `node tools/test_water.mjs` tests it without a browser.
+- Clouds: marching for every pixel of the sky would cost far too much, so `src/clouds.js` works out a map of the whole sky, one
+  tile of 64 x 64 a frame, and starts the next one some seconds after the last is done. Two maps lie side by side and change over softly; between
+  them the wind moves what is shown. What reads the map pays two texture reads. A picture with `?t=` works it out whole.
 - `src/look.js` changes two pieces of three.js's own shaders: the light of `MeshLambertMaterial` (lamp map) and the
   shadow lookup. If a new three.js words them otherwise, the console says so and the plain version stays.
 - A production build does not report a shader that fails to compile. Look at the console of `npm run dev` after

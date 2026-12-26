@@ -190,8 +190,8 @@ export function createSky() {
 
   const clouds = createClouds();
   /** @param camera  the dome is centred on it every frame. renderer: draws the map of the clouds. still: all of it now */
-  function update(camera, hours, renderer, still) {
-    if (renderer) clouds.update(renderer, uniforms.sunDir.value, hours, lookUniforms.lookState.value.y, still);
+  function update(camera, hours, renderer, seconds, still) {
+    if (renderer) clouds.update(renderer, uniforms.sunDir.value, hours, seconds, lookUniforms.lookState.value.y, still);
     mesh.position.copy(camera.position);
     mesh.updateMatrix();
     uniforms.drift.value.set(-hours * 0.9, hours * 0.25);
