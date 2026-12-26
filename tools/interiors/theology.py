@@ -78,10 +78,10 @@ def book_hall(D):
     a = r.rect[0] + 1.6
     q = D.box("stack_double")
     L = q[1] - q[0]
-    while a < r.rect[2] - 12.6:                              # rows across, two stacks long, an aisle at both ends
+    while a < r.rect[2] - 14.9:                              # rows across, two stacks long, an aisle at both ends
         for i in range(3):
             D.spot("stack_double", a, r.rect[1] + 2.0 + L * (i + 0.5), 90, tint="metal")
-        a += 1.55
+        a += 1.95
     for i in range(6):
         m = D.middle(2.4, 2.4, (0, 90), 0.35, near=(D.rng.uniform(r.rect[0] + 2, r.rect[2] - 2), r.rect[3] - 2.6))
         t = D.spot("table_library", *m, tint="wood") if m else None

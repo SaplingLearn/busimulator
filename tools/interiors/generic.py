@@ -376,7 +376,16 @@ def drawing_office(D, n=1):
     """Desks in fours, samples on shelves, a board full of sheets."""
     for _ in range(n):
         m = D.middle(3.0, 2.7, (0, 90), 0.15)
-        D.spot("flats_desks_4", *m, tint="cloth") if m else _sets.study_corner(D)
+        if m:
+            D.spot("flats_desks_4", *m, tint="cloth")
+            continue
+        _sets.study_corner(D)
+        for i in range(2):                                  # too small for four: a desk each along the walls
+            d = D.wall(("desk_office", "desk_standing")[i], "any", front=0.95, tint="wood")
+            D.at(d, "chair_task", 0, 0.75, 180, tint="cloth")
+            D.on(d, ("computer_set", "lamp_desk")[i], 0, 0), D.on(d, "papers", 0.45, 0.1, 12)
+        c = D.wall("cabinet_lateral", "any", front=0.6, tint="metal")
+        D.on(c, "flats_model", 0, 0)
     sketches(D, 1)
     _sets.shelves(D, 2)
     _sets.plant(D, 2)
@@ -415,17 +424,21 @@ def arundel(I, b):
 
 def yard_kitchen(D):
     """Kitchen and table in one with the stair."""
-    _sets.kitchen_wall(D)
+    k = _sets.kitchen_wall(D)
+    D.beside(k, "fridge_white", 1, front=0.7) or D.beside(k, "fridge_white", -1, front=0.7) or D.wall("fridge_white", "corner", D.walls(blank=True), front=0.7)
     m = D.middle(1.12, 1.12, margin=0.5)
+    D.spot("rug_round", *m, tint="rug") if m else None
     t = D.spot("table_round", *m, tint="wood") if m else None
     _sets.seats(D, t, "chair_windsor", 3, tint="wood")
     D.on(t, "fruit_bowl")
     D.wall("coat_hooks", "any", front=0.2, tint="wood")
     D.wall("generic_shoe_rack", "any", front=0.3, tint="wood")
     D.wall("shelf_wall", "any", y=1.6, front=0, tint="wood")
-    _sets.plant(D)
+    for part in ("cabinet_glass", "chest_drawers", "armchair_wing", "laundry_basket", "umbrella_stand", "bin_swing"):
+        D.wall(part, "any", front=0.5, tint="wood" if part != "armchair_wing" else "cloth")
+    _sets.plant(D, 2)
     D.lamp("pendant_cone", n=2)
-    _sets.fittings(D, pictures=2)
+    _sets.fittings(D, pictures=4)
     D.finish()
 
 

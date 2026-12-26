@@ -312,6 +312,73 @@ def lobby(D):
     D.finish()
 
 
+def island(D, w, d, margin=0.7, near=None):
+    """The free place for a group of w x d nearest a point, or None."""
+    return D.middle(w, d, (0, 90), margin, near=near)
+
+
+def big_lobby(D):
+    """The hall of an office house: seats on a rug, a desk, tall plants; then as in the smaller ones."""
+    r = D.r
+    for at in ((r.rect[0] + 1.9, r.rect[1] + 6.0), (r.rect[0] + 5.2, r.rect[3] - 3.0)):
+        m = island(D, 3.4, 2.6, 0.75, at)
+        t = D.spot("table_coffee", *m, tint="wood") if m else None
+        if t:
+            D.spot("rug_large", *m, tint="rug", tint2="cloth2")
+            D.on(t, "books_pile", 0.25, 0), D.on(t, "flowers", -0.25, 0)
+            for x, z, a in ((0, 1.15, 180), (0, -1.15, 0)):
+                D.at(t, "sofa_2", x, z, a, tint="cloth")
+    c = D.wall("desk_concierge", "any", D.walls(blank=True), gap=0.95, front=0.9, tint="wood", tint2="top")
+    D.at(c, "chair_task", 0, -0.75, 0, tint="cloth")
+    for part in ("clock_tall", "stand_brochures", "credenza", "bench_pad"):
+        D.wall(part, "any", front=0.5, tint="wood" if part != "bench_pad" else "cloth")
+    D.pictures(5)
+    lobby(D)
+
+
+def show_rooms(D):
+    """A furniture shop as large as this shows whole rooms: a table laid, a bed made, a corner to sit, a desk."""
+    S, r = _sets, D.r
+    span = lambda a, b, k: a + (b - a) * k
+    sets = (("table_dining_large", 3.2, 2.6), ("bed_queen", 3.2, 2.7), ("table_coffee", 3.6, 3.2), ("table_round", 2.4, 2.4), ("desk_writing", 2.2, 2.2), ("bed_twin", 2.6, 2.5), ("table_coffee", 3.6, 3.2))
+    for i, (part, w, d) in enumerate(sets):
+        m = island(D, w, d, 0.55, (span(r.rect[0], r.rect[2], (0.25, 0.72, 0.5, 0.8, 0.2, 0.45, 0.1)[i]), span(r.rect[1], r.rect[3], (0.3, 0.75, 0.5, 0.25, 0.8, 0.85, 0.5)[i])))
+        t = D.spot(part, *m, tint="wood" if "bed" not in part else "cover") if m else None
+        if not t:
+            continue
+        D.spot("rug_large" if w > 3 else "rug_round", *m, tint=("rug", "cloth2", "accent")[i % 3], tint2="rug2")
+        if part.startswith("table_din") or part == "table_round":
+            S.seats(D, t, ("chair_dining", "chair_windsor")[i % 2], 6 if i == 0 else 4, tint="cloth", tint2="wood")
+            D.on(t, "flowers", 0, 0), D.on(t, "place_setting", 0.45, 0.25) if i == 0 else None
+        elif part == "table_coffee":
+            D.on(t, "books_open", 0.2, 0)
+            D.at(t, ("sofa_3", "sofa_modern")[i % 2], 0, -1.25, 0, tint=("cloth", "accent")[i % 2]), D.at(t, "armchair_wing", 0, 1.3, 180, tint="cloth2")
+        elif part == "desk_writing":
+            D.at(t, "chair_executive", 0, 0.75, 180, tint="cloth"), D.on(t, "lamp_banker", 0.4, -0.1)
+        else:
+            for x in (-1, 1):
+                q = D.at(t, "nightstand", x * (D.box(part)[1] + 0.32), D.box(part)[4] + 0.25, 0, tint="wood")
+                D.on(q, "lamp_table", 0, 0)
+    for part in ("wardrobe", "dresser_mirror", "bookcase_wide", "chest_drawers", "credenza", "cabinet_glass", "mirror_full", "clock_tall"):
+        D.wall(part, "any", D.walls(blank=True), front=0.6, tint="wood")
+    D.pictures(6)
+    S.plant(D, 4)
+    S.shop(D, "furniture")
+
+
+def long_library(D):
+    """Where a firm keeps its books: more than one table, chairs at the windows, a catalogue."""
+    for _ in range(2):
+        m = island(D, 2.4, 2.4, 0.5, (D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
+        t = D.spot("table_library", *m, tint="wood") if m else None
+        _sets.seats(D, t, "chair_library", 4, tint="wood")
+        D.on(t, "lamp_banker", 0, 0), D.on(t, "books_open", 0.6, 0.2)
+    for part in ("bookcase_low", "bookcase_low", "armchair_wing", "armchair_wing", "map_wall", "cabinet_lateral", "whiteboard"):
+        D.wall(part, "any", D.walls(blank=True), front=0.5, tint="wood" if "arm" not in part else "cloth")
+    D.pictures(4)
+    _sets.library(D)
+
+
 def cycles(D):
     """Where the bicycles of a house stand."""
     for k in range(3):
@@ -571,7 +638,7 @@ def showroom(I, b):
     S = _sets
     x0, x1, f, z = 16.5, 19.3, 11.0, 21.4                   # the hall before the lifts
     y1 = f + 2.4
-    H = [P.room(0, "lobby", "hall", (13.0, None, 23.7, z), lobby, always=True, cut=[(None, 9.6, x0, None), (17.0, None, None, 8.0), (x1, None, None, f), (x1, y1, None, None)])]
+    H = [P.room(0, "lobby", "hall", (13.0, None, 23.7, z), big_lobby, always=True, cut=[(None, 9.6, x0, None), (17.0, None, None, 8.0), (x1, None, None, f), (x1, y1, None, None)])]
     for k in range(1, 6):
         H.append(P.room(k, "lift hall", "hall", (x0, f, 23.7, z), corridor, always=True, plants=2, board=True, like="lifts", cut=[(x1, y1, None, None)]))
     P.stairs(H, (x1 + 0.35, f + 0.05, 23.65, y1 - 0.05), up="right", turn="left")
@@ -599,14 +666,14 @@ def showroom(I, b):
             m = P.room(k, "workshop" if k == 5 else "open office", "best", (None, cut + G, x0 - G, None), desks, 5, not long, False, cut=[(c, z, None, None)])
             P.door(a, m, w=1.5, leaves=2, glazed=0.9, at=8.0), P.door(H[k], m, glazed=0.6, at=17.5)
         else:
-            m = P.room(k, "library", "best", (None, cut + G, c, None), S.library)
+            m = P.room(k, "library", "best", (None, cut + G, c, None), long_library)
             P.door(a, m, glazed=0.6)
         n = P.room(k, "office", "room", (c + G, z + G, e, None), S.office, 5)
         q = P.room(k, "small meeting room" if k != 3 else "director's room", "room", (e + G, z + G, None, None), S.seminar if k != 3 else S.study)
         P.door(H[k], n, at=17.4, glazed=0.6), P.door(n, q, glazed=0.6)
         P.mood()
     P.mood("rooms", "S5", 1)
-    sh = P.room(0, "furniture shop", "shop", (None, None, x0 - G, 13.0), S.shop, "furniture", always=True, cut=[(13.0 - G, None, None, 9.6 + G)])
+    sh = P.room(0, "furniture shop", "shop", (None, None, x0 - G, 13.0), show_rooms, always=True, cut=[(13.0 - G, None, None, 9.6 + G)])
     P.mood("cafe", "S2", 2)
     ca = P.room(0, "cafe", "shop", (17.0 + G, None, None, f - G), S.shop, "cafe", always=True, cut=[(None, 8.0 - G, x1 + G, None)])
     P.mood("yoga", "S12", 3)
