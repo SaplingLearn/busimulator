@@ -6,10 +6,10 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 ## Done
 - The engine: walk in through the real front door, stairs, lifts, doors, light by day and night, `?inside=<osm id>`.
 - The shared kit of furniture and fittings.
-- 264 row houses and Marsh Chapel: 11,799 rooms, 7.1 MB in all.
+- 264 row houses and Marsh Chapel: 11,451 rooms, 7.0 MB in all.
 
 The scores of these 265 were given by the builder, mostly from the automatic test. Nobody else has judged them, and only 27 of the 264
-houses were looked at in pictures.
+houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
 
 ## Left: 67 of the first 332 buildings
 
