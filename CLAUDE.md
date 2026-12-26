@@ -25,6 +25,9 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
 
+    npm run rooms         paint public/models/rooms.png, the furniture behind the ground-floor windows
+                          (a few seconds; after a change of tools/bake_rooms.mjs or of the list in src/room-sheet.js)
+
 The road network reads the recorded signals from street-records.json, and the records are cleaned against
 its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
 `npm test` fails if the collision bake is stale. `buildings` runs offline from `tools/osm-snapshot/`.
@@ -52,6 +55,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
+| Rooms behind windows | `src/building-glass.js` (panes, mirror, which room), `src/room-kits.js` (what stands where in each of the furnished rooms, and which look of front gets which), `src/room-shader.js` (draws them), `src/room-sheet.js` + `tools/bake_rooms.mjs` (the painted sheet). No geometry: a room costs no triangle and no draw call. The lit windows at night draw the same room. Look at all of them at `/dev/rooms.html` |
 | Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
