@@ -10232,28 +10232,6 @@ def hojo_end_wall(mesh, ctx, v, a, b, nrm, floors, y_top):
     mesh.wall("photonics_spandrel", w.xy(u0), w.xy(u1), y, y_top)
 
 
-def hojo_core_wall(mesh, ctx, p, q, y_d):
-    """The wall at the back of the parking decks: painted blockwork over a dark band at bumper height, a
-    sprinkler main and lamps under each ceiling, steel doors to the stairs."""
-    K = CLOSEUP.kit
-    w, dm = K.Wall(p, q), mesh.detail
-    mesh.wall(plain_material("block_a9a79f", (169, 167, 159)), p, q, -0.2, y_d)
-    if w.L < 8.0:
-        return
-    n = max(1, round(w.L / HOJO_SPAN))
-    for y0, y1 in ((0.0, HOJO_DECK - 0.35), (HOJO_DECK, y_d - 0.4)):
-        w.rect(dm, "photonics_deck_core", 0, w.L, y0 - (0.2 if y0 < 1 else 0), y0 + 1.1, 0.008)
-        w.box(dm, "photonics_mullion", 0, w.L, y1 - 0.13, y1 - 0.05, 0.1, 0.18, "flrtb")          # the main, over the doors
-        for i in range(n):
-            u = w.L * (i + 0.5) / n
-            w.box(dm, "kit_lamp", u - 0.6, u + 0.6, y1 - 0.1, y1, 1.2, 1.38, "flrb")               # a long lamp over each bay
-            w.box(mesh.close, "photonics_mullion", u - 0.03, u + 0.03, y1 - 0.05, y1, 0.12, 0.17, "flr")   # its hanger
-        for u in (w.L * 0.18, w.L * 0.62):
-            q = K.door(mesh.close, w.out(0.012), u, y0 + 0.02, width=0.95, height=1.98, style="flush", mat="photonics_mullion",
-                       frame_mat="photonics_mullion", handle="lever", metal="kit_steel", kick=True, closed_by=True, far=dm)
-            K.bell_push(mesh.close, w, q.u1 + 0.22, y0 + 1.25, "kit_steel")
-
-
 def landmark_hojo(mesh, b, ctx, rng, vols):
     """The HoJo: the slab's long faces are two open parking decks (columns, deck edges with a
     guard wall, a dim core behind) under seven floors of ribbon windows and spandrels; the end
@@ -10306,7 +10284,7 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
             if hv > HOJO_CORE + 1.0:
                 for i in range(len(core)):
                     p, q = core[i], core[(i + 1) % len(core)]
-                    hojo_core_wall(mesh, ctx, p, q, y_d)
+                    mesh.wall("photonics_deck_core", p, q, -0.2, y_d)
                 inner = offset_ring(raw, out - 0.25)
                 hole = list(reversed(core))
                 mesh.flat("photonics_deck_floor", [inner, hole], 0.04, True)
