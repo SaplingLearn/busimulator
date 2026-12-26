@@ -283,6 +283,7 @@ const body = /* glsl */ `
   } else { // lawn, playing field: patches of dry and lush, blades near by
     c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
     if (kind != ${K.turf}) c = mix(c, c * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid));
+    c *= mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x); // after dark the light comes from the side: it catches the tips, and between the blades it is dark
   }
   if (full && rim.z > 0.0 && px < 0.02) c = mix(c, c * vec3(0.62, 0.8, 0.42), rim.z * (1.0 - tread) * smoothstep(-0.12, 0.2, mid + slow)); // moss where nobody walks
   gE = E; gPx = px;
