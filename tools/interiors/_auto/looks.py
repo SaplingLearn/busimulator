@@ -4,9 +4,9 @@ office wash garage stage kitchen store."""
 
 LOOK = {
     "floor": {"hall": "auto_floor_terrazzo", "way": "auto_floor_college", "stair": "auto_floor_pale", "class": "auto_vinyl_studio", "studio": "auto_floor_grey", "shop": "auto_floor_pale", "sale": "auto_floor_ply",
-              "office": "auto_carpet_slate", "wash": "tile_grey", "garage": "auto_floor_grey", "stage": "auto_floor_black", "kitchen": "tile_white", "store": "auto_floor_grey"},
+              "office": "auto_carpet_slate", "wash": "tile_grey", "garage": "auto_floor_grey", "stage": "auto_floor_black", "kitchen": "tile_dark", "store": "auto_floor_grey"},
     "wall": {"hall": "paint_white", "way": "paint_white", "stair": "paint_white", "class": "paint_white", "studio": "plaster_white", "shop": "auto_brick_painted", "sale": "paint_white", "office": "paint_white",
-             "wash": "tile_white", "garage": "auto_brick_painted", "stage": "auto_black", "kitchen": "tile_white", "store": "paint_grey"},
+             "wash": "tile_white", "garage": "auto_brick_painted", "stage": "auto_black", "kitchen": "tile_subway", "store": "paint_grey"},
     "ceil": {"hall": "auto_ceiling_open", "way": "ceiling_white", "stair": "ceiling_white", "class": "ceiling_white", "studio": "auto_ceiling_open", "shop": "auto_ceiling_open", "sale": "auto_ceiling_open",
              "office": "auto_ceiling_open", "wash": "ceiling_white", "garage": "auto_ceiling_open", "stage": "auto_ceiling_dark", "kitchen": "ceiling_white", "store": "auto_ceiling_open"},
     "low_ceiling": "ceiling_grid",
@@ -19,7 +19,7 @@ LOOK = {
     # lamps by kind of room: part, metres between them along and across, colour
     "lamp": {"hall": ("auto_globe", 4.5, 4.5, None), "way": ("auto_down", 2.8, 2.8, None), "stair": ("auto_strip", 4.0, 4.0, None), "class": ("auto_strip", 3.2, 2.6, None), "studio": ("auto_strip", 3.6, 3.0, None),
              "shop": ("auto_bay", 4.8, 4.8, "#4C5358"), "sale": ("auto_track", 3.2, 3.0, None), "office": ("auto_line", 4.0, 3.2, None), "wash": ("auto_down", 2.0, 2.0, None), "garage": ("auto_strip", 5.0, 4.4, None),
-             "stage": ("auto_track", 3.4, 3.2, None), "kitchen": ("auto_strip", 3.0, 2.6, None), "store": ("auto_strip", 4.0, 3.6, None)},
+             "stage": ("auto_track", 3.4, 3.2, None), "kitchen": ("auto_strip", 3.6, 3.4, None), "store": ("auto_strip", 4.0, 3.6, None)},
     "heating": "auto_convect", "radiator": "#E6E2D8", "blinds": "roller", "blind": "#D9D5C8",
     # colours that rooms choose from
     "seats": ("#41607E", "#7D8A6A", "#B5673E", "#6A6F75"), "woods": ("#B08655", "#8A6242"), "paints": ("#5F7480", "#D8D4C8", "#8C5B48"), "pots": ("#B9663F", "#DDD6C6", "#4C6A6E", "#C99A3B"), "metal": "#4A4E52",

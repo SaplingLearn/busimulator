@@ -6,7 +6,7 @@ from .looks import look
 def showroom_hall(I, b):
     """relation/65269: five floors of a showroom palace. A tall hall with mushroom columns and a gallery at the street, workshops behind
     it, studios above; the uppermost ones have daylight from the roof."""
-    P = Plan(I, b, look(floor={"hall": "auto_floor_terrazzo", "way": "auto_floor_terrazzo", "studio": "auto_floor_pale", "shop": "auto_floor_grey"}, wall={"hall": "plaster_white", "studio": "auto_white_matt"},
+    P = Plan(I, b, look(floor={"hall": "auto_floor_terrazzo", "way": "auto_floor_terrazzo", "studio": "auto_floor_grey", "shop": "auto_floor_grey"}, wall={"hall": "plaster_white", "studio": "auto_white_matt"},
                         columns="mushroom", column=0.62, beams=None, lamp={"hall": ("auto_globe", 4.9, 4.9, None)}, accents={"way": "auto_mustard", "class": "auto_teal"}, rail="iron", stair="terrazzo", leaf="door_oak",
                         frame="trim_dark", heating="auto_rad", woods=("#A77B4A", "#7B5636", "#C9A671"), pots=("#C4552F", "#D9A53A", "#2F6F73", "#E3DBC9")))
     W, D = P.W, P.D
@@ -152,7 +152,7 @@ def makers(I, b):
 
 def music_club(I, b):
     """way/408045310: a hall for music with a bar behind two shops; rehearsal and mixing rooms above."""
-    P = Plan(I, b, look(floor={"way": "auto_floor_black", "hall": "auto_floor_black", "studio": "auto_floor_ply"}, wall={"way": "auto_plum", "hall": "auto_plum", "stage": "auto_dark_red"}, ceil={"way": "auto_ceiling_dark", "hall": "auto_ceiling_dark"},
+    P = Plan(I, b, look(floor={"way": "auto_floor_black", "hall": "auto_floor_black", "studio": "auto_floor_ply", "stage": "oak_boards_dark"}, wall={"way": "auto_plum", "hall": "auto_plum", "stage": "auto_dark_red"}, ceil={"way": "auto_ceiling_dark", "hall": "auto_ceiling_dark"},
                         columns="steel", column=0.32, column_mat="trim_black", beams="steel", beam_mat="trim_black", duct="steel_dark", leaf="door_dark", frame="trim_black", rail="iron", lamp={"hall": ("auto_globe", 3.6, 3.6, None), "way": ("auto_dome", 3.0, 3.0, "#B8862F")},
                         seats=("#7A2430", "#2C3A52", "#A5682E"), woods=("#5A3A26", "#7E5534"), pots=("#C08A2C", "#8E2F3A", "#4C6B57")))
     W, D = P.W, P.D

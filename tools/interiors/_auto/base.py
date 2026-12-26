@@ -104,6 +104,9 @@ class Room(Dress):
         nu, nv = int((u1 - u0 + 0.02) / w), int((v1 - v0 + 0.02) / d)
         if nu < 1 or nv < 1:
             return 0
+        if nu * nv > most * 1.25:                         # too many: wider apart over the whole room, not a part of it left bare
+            k = math.sqrt(nu * nv / most)
+            nu, nv = max(1, round(nu / k)), max(1, round(nv / k))
         n = 0
         for j in range(nv):
             for i in range(nu):

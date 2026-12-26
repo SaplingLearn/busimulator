@@ -50,7 +50,16 @@ def rows(P, D, c, e, part, seat, dx, dz, first=2.6, chairs=(-0.38, 0.38), dz_cha
                 n += 1
                 for x in chairs if seat else ():
                     D.at(p, seat, x + D.rng.uniform(-0.04, 0.04), b[5] + dz_chair - 0.12, 180 + D.rng.randint(-10, 10), tint=cloth)
+                if seat and part == "auto_table_class":
+                    left_on(D, p)
     return n
+
+
+def left_on(D, p, share=0.22):
+    """What somebody has left on a class table: books or a laptop."""
+    for x in (-0.38, 0.38):
+        if p and D.rng.random() < share:
+            D.on(p, D.rng.choice(("auto_laid_books", "auto_laid_books", "auto_laid_work")), x, 0.06, D.rng.randint(-9, 9), top=0.742, tint=any_of(D, "paints"))
 
 
 @use("class", cat="class", h=3.1, glimpse=0, name="classroom")
@@ -85,11 +94,13 @@ def seminar(P, D, c, ring=None):
                 p = D.spot("auto_table_class", u, v, a + 90 * s, tint=wood)
                 for q in (-0.38, 0.38):
                     D.at(p, "auto_shell", q, 0.55, 180, tint=cloth) if p else None
+                left_on(D, p)
         for i in range(k):
             u, v = f(L / 2 + (i - (k - 1) / 2) * 1.5, z0 + m * 1.5 + 0.3)
             p = D.spot("auto_table_class", u, v, a + 180, tint=wood)
             for q in (-0.38, 0.38):
                 D.at(p, "auto_shell", q, 0.55, 180, tint=cloth) if p else None
+            left_on(D, p)
     else:
         tables(P, D, c, "auto_table_long" if max(L, deep) > 7 else "auto_table_meet", "auto_shell", (5.0, 3.2), a=0 if r.rect[2] - r.rect[0] > r.rect[3] - r.rect[1] else 90, tint=wood, seat=cloth, ends=True)
     others = [x for x in sides(D)[0] if x != e]
@@ -151,7 +162,10 @@ def library(P, D, c):
         t = D.spot("auto_table_long" if r.area > 60 else "auto_table_meet", u, v, a, tint=wood)
         around(D, t, "auto_woodchair", None, wood, pitch=0.8, laid="auto_laid_books")
         return bool(t)
-    D.field(3.3 if a == 0 else 4.6, 4.6 if a == 0 else 3.3, stack)
+    D.field(3.0 if a == 0 else 4.4, 4.4 if a == 0 else 3.0, stack)
+    if r.area > 60:                                   # armchairs in the corners that stay free
+        for x, y in ((u1 - 2.1, v0 + 2.0), (u1 - 2.1, v1 - 2.0), (u0 + 2.1, v1 - 2.0)):
+            settle(P, D, c, x, y, 0, big=False)
     basics(P, D, c, prints=1, plants=2, exting=True)
 
 

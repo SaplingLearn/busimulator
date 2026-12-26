@@ -212,6 +212,25 @@ def desks(K):
         p.quad("paper", (min(0, 0.17 * s) + 0.08, 0.02, 0.12), (max(0, 0.17 * s) + 0.08, 0.02, 0.12), (max(0, 0.17 * s) + 0.08, 0.02, -0.12), (min(0, 0.17 * s) + 0.08, 0.02, -0.12))
     p.box("auto_wood_tint", -0.1, 0, -0.13, 0.26, 0.018, 0.13, "-y")
     p.rod("auto_yellow", (0.32, 0.006, 0.08), (0.36, 0.006, -0.08), 0.006, 4)
+    p = K.part("auto_laid_phones", tags="table-top shop")            # small devices on stands and a flat one, 1.1 wide
+    for k, x in enumerate((-0.44, -0.18, 0.08)):
+        p.box("plastic_white", x - 0.05, 0, -0.03, x + 0.05, 0.03, 0.05, "-y")
+        with p.at(x, 0.03, 0.0, rx=-25):
+            p.box("plastic_black", -0.045, 0, -0.008, 0.045, 0.15, 0, "-y")
+            p.quad(("auto_screen_lit", "screen", "auto_soap")[k], (-0.038, 0.01, 0.002), (0.038, 0.01, 0.002), (0.038, 0.14, 0.002), (-0.038, 0.14, 0.002))
+    with p.at(0.4, 0, 0.02, ry=-8):
+        p.box("aluminium", -0.15, 0, -0.1, 0.15, 0.014, 0.12, "-y")
+        with p.at(0, 0.014, -0.1, rx=-14):
+            p.box("aluminium", -0.15, 0, -0.008, 0.15, 0.2, 0, "-y")
+            p.quad("auto_screen_lit", (-0.135, 0.015, 0.002), (0.135, 0.015, 0.002), (0.135, 0.185, 0.002), (-0.135, 0.185, 0.002))
+    p = K.part("auto_laid_mirror", tags="table-top shop")            # a mirror on a foot, a tray with spectacles
+    p.cyl("steel_dark", -0.2, 0, 0, 0.015, 0.09, n=8)
+    p.rod("steel_dark", (-0.2, 0.01, 0), (-0.2, 0.16, 0), 0.008, 4)
+    p.box("mirror", -0.31, 0.14, -0.012, -0.09, 0.44, 0.012)
+    p.box("auto_wood_tint", 0.02, 0, -0.12, 0.4, 0.02, 0.12, "-y")
+    for k in range(3):
+        for s in (-0.035, 0.035):
+            p.box("plastic_black", 0.09 + 0.12 * k + s * 0.7 - 0.02, 0.021, -0.05, 0.09 + 0.12 * k + s * 0.7 + 0.02, 0.05, -0.04, "-y")
     p = K.part("auto_table_low", tags="lounge table")
     p.box("auto_wood_tint", -0.5, 0.34, -0.3, 0.5, 0.38, 0.3)
     four(p, "steel_dark", 0.9, 0.5, 0.34, 0.03)
@@ -1205,9 +1224,9 @@ def kitchen(K):
     p.solid(-1.35, 0, 1.37, 0.66, 1.0)
     p.solid(-1.35, 0, -0.72, 0.66, 1.85)
     p = K.part("auto_steel_table", tags="kitchen")                   # 1.8 x 0.7 with a shelf and pans
-    four(p, "stainless", 1.75, 0.65, 0.86, 0.04)
-    p.box("auto_stainless", -0.9, 0.86, -0.35, 0.9, 0.9, 0.35)
-    p.box("auto_stainless", -0.86, 0.3, -0.31, 0.86, 0.32, 0.31)
+    four(p, "steel_dark", 1.75, 0.65, 0.86, 0.04)
+    p.box("steel", -0.9, 0.86, -0.35, 0.9, 0.9, 0.35)
+    p.box("steel_dark", -0.86, 0.3, -0.31, 0.86, 0.32, 0.31)
     for k in range(3):
         p.cyl("auto_pan", -0.55 + k * 0.5, 0, 0.32, 0.5 + 0.06 * (k % 2), 0.17, n=8)
     p.box("plastic_white", -0.6, 0.9, -0.15, -0.15, 0.92, 0.18, "-y")

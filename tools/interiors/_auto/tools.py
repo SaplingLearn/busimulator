@@ -127,7 +127,7 @@ def around(D, t, chair, n=None, tint=None, ends=False, gap=0.03, pitch=0.62, lai
         for s in (R.choice((0.0, 0.0, 0.05, 0.14)), 0.06, 0.14, 0.24):
             p = D.at(t, chair, x + math.sin(a) * (far + s), z + math.cos(a) * (far + s), turn + 180 + R.choice((0, 0, 0, -9, 8, 14)), tint=tint)
             if p:
-                if laid and R.random() < 0.55:
+                if laid and laid != "none" and R.random() < 0.55:
                     f = 0.2 if "round" in t["part"] else -0.22
                     D.on(t, laid, x + math.sin(a) * f, z + math.cos(a) * f, turn + R.randint(-8, 8), top=0.742, tint=any_of(D, "paints"))
                 return p

@@ -2,7 +2,7 @@
 import math
 
 from .._builder import rot_of
-from .tools import along, any_of, around, basics, corner, lights, lounge, settle, sides, stand, tables, teaching_wall, use, wall_things
+from .tools import along, any_of, around, basics, corner, lights, lounge, nearby, settle, sides, stand, tables, teaching_wall, use, wall_things
 
 
 def street_side(D):
@@ -65,7 +65,7 @@ def windows_dressed(P, D, c, part="auto_window_stage", tint=None):
                 n += bool(p)
 
 
-def shop(P, D, c, wall=("auto_shelf_goods",), mid=("auto_gondola",), pitch=(2.8, 2.4), counter=1, shelf="auto_shelf_goods", stage="auto_window_stage", tint=None, hang=None, most=40, a=None, gap=0.05):
+def shop(P, D, c, wall=("auto_shelf_goods",), mid=("auto_gondola",), pitch=(2.8, 2.4), counter=1, shelf="auto_shelf_goods", stage="auto_window_stage", tint=None, hang=None, most=40, a=None, gap=0.05, laid=None, chairs=None):
     """The plan of most shops: things to see in the windows, the counter at a side, shelves round the walls, islands between."""
     r = D.r
     lights(P, D, c)
@@ -84,7 +84,16 @@ def shop(P, D, c, wall=("auto_shelf_goods",), mid=("auto_gondola",), pitch=(2.8,
     if mid:
         u0, v0, u1, v1 = r.rect
         a = (0 if u1 - u0 > v1 - v0 else 90) if a is None else a
-        D.field(*pitch, lambda u, v, i, j: bool(D.spot(mid[(i + j * 2) % len(mid)], u, v, a, tint=lambda_tint(D, mid[(i + j * 2) % len(mid)], wood), tint2=any_of(D, "seats"))), a=a, most=most)
+
+        def one(u, v, i, j):
+            part = mid[(i + j * 2) % len(mid)]
+            p = D.spot(part, u, v, a, tint=lambda_tint(D, part, wood), tint2=any_of(D, "seats"))
+            if p and part.startswith("auto_table_") and part != "auto_table_goods":       # a bare table: things to try on it, chairs beside it
+                for z, turn in ((0.18, 0), (-0.18, 180)) if laid == "auto_laid_phones" else ((0, 0),):
+                    D.on(p, laid, 0, z, turn, top=0.742, tint=wood) if laid else None
+                around(D, p, chairs, None, any_of(D, "seats"), laid="none") if chairs else None
+            return bool(p)
+        D.field(*pitch, one, a=a, most=most)
     if hang:
         wall_things(P, D, c, hang, 6)
     basics(P, D, c, exting=True, prints=1, plants=1, blinds=False)
@@ -109,7 +118,7 @@ def clothes(P, D, c):
 
 @use("records", name="record shop", **S)
 def records(P, D, c):
-    shop(P, D, c, ("auto_bin_records", "auto_shelf"), ("auto_bin_records",), (1.6, 2.5), 1, shelf="auto_shelf", hang=("auto_print", "auto_photo_row"))
+    shop(P, D, c, ("auto_bin_records", "auto_shelf"), ("auto_bin_records",), (1.6, 2.5), 1, shelf="auto_shelf", hang=("auto_print", "auto_photo_row"), most=90)
 
 
 @use("books", name="book shop", **S)
@@ -134,13 +143,13 @@ def bikes(P, D, c):
             along(D, ("auto_shelf_goods", "auto_shelf"), e, gap=0.3, front=0.9, most=8, tint=any_of(D, "woods"))
     u0, v0, u1, v1 = r.rect
     a = 0 if u1 - u0 > v1 - v0 else 90
-    D.field(0.75 if r.area < 90 else 0.85, 2.7, lambda u, v, i, j: bool(D.spot("auto_bicycle", u, v, a + 72, tint=any_of(D, "pots"))), a=a, most=34)
+    D.field(0.75 if r.area < 90 else 0.85, 2.7, lambda u, v, i, j: bool(D.spot("auto_bicycle", u, v, a + 72, tint=any_of(D, "pots"))), a=a, most=70)
     basics(P, D, c, exting=True, prints=2, blinds=False)
 
 
 @use("optician", name="optician's shop", **S)
 def optician(P, D, c):
-    shop(P, D, c, ("auto_shelf_frames",), ("auto_show", "auto_table_small"), (3.0, 2.8), 1, shelf=None, stage="auto_window_stage", hang=("auto_print",))
+    shop(P, D, c, ("auto_shelf_frames",), ("auto_show", "auto_table_small"), (3.0, 2.8), 1, shelf=None, stage="auto_window_stage", hang=("auto_print",), laid="auto_laid_mirror", chairs="auto_shell")
     corner(D, "auto_scope", any_of(D, "seats"), gap=0.5)
 
 
@@ -195,7 +204,7 @@ def artshop(P, D, c):
 
 @use("phones", name="electronics shop", **S)
 def phones(P, D, c):
-    shop(P, D, c, ("auto_shelf_goods", "auto_tv"), ("auto_show", "auto_table_small"), (2.6, 2.4), 1, hang=("auto_tv", "auto_print"))
+    shop(P, D, c, ("auto_shelf_goods", "auto_tv"), ("auto_show", "auto_table_small"), (2.6, 2.4), 1, hang=("auto_tv", "auto_print"), laid="auto_laid_phones")
 
 
 @use("barber", name="barber's shop", **S)
@@ -205,14 +214,15 @@ def barber(P, D, c):
     lights(P, D, c)
     e0 = street_side(D)
     es = sorted((e for e in range(len(r.ring)) if e != e0), key=lambda e: -r.edge(e)[2])
-    e = es[0]
-    L, n = r.edge(e)[2], 0
-    for i in range(int((L - 0.6) / 1.75)):
-        t = 1.1 + 1.75 * i
-        if D.wall("auto_mirror_bulbs" if i % 1 == 0 else "auto_mirror", t, e, front=0):
-            n += bool(stand(D, "auto_chair_barber", e, t, 1.35, 180, tint=any_of(D, "seats")))
-        if n > 7:
-            break
+    both = min(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1]) > 6 and len(es) > 2
+    for e in es[:2 if both else 1]:
+        n, m = 0, int((r.edge(e)[2] - 0.6) / 1.75)
+        for i in range(m):
+            t = 1.1 + 1.75 * i
+            if (e == es[0] or i < m - 2) and D.wall("auto_mirror_bulbs", t, e, front=0):
+                n += bool(stand(D, "auto_chair_barber", e, t, 1.35, 180, tint=any_of(D, "seats")))
+            if n > 7:
+                break
     if len(es) > 1:
         along(D, "auto_shell", es[1], gap=0.1, front=0.5, most=7, tint=any_of(D, "seats"))
     counter_at(P, D, c, es[-1], 0.6, 1)
@@ -351,7 +361,7 @@ def dance(P, D, c, mats=True, kind=None):
     hue = any_of(D, "seats")
     long_ = 0 if r.rect[2] - r.rect[0] > r.rect[3] - r.rect[1] else 90
     if kind == "barres":
-        D.field(3.6, 2.4, lambda u, v, i, j: bool(D.spot("auto_barre", u, v, long_)), most=12, a=long_)
+        D.field(3.6, 2.4, lambda u, v, i, j: bool(D.spot("auto_barre", u, v, long_)), most=24, a=long_)
     elif kind == "bags" and 2.75 < r.h < 5:
         def bag(u, v, i, j):
             if i % 2:
@@ -366,7 +376,7 @@ def dance(P, D, c, mats=True, kind=None):
             return True
         D.field(2.3, 2.6, bag, most=18)
     elif mats:
-        D.field(2.0, 2.7, lambda u, v, i, j: bool(D.spot("auto_mat", u, v, 0, tint=hue)), most=16)
+        D.field(2.0, 2.7, lambda u, v, i, j: bool(D.spot("auto_mat", u, v, 0, tint=hue)), most=36)
     others = [x for x in D.walls(blank=True) if x != e]
     if kind == "bags":
         for x in others[:2]:
@@ -517,7 +527,12 @@ def club(P, D, c):
             D.at(p, "auto_stool_high", x, 0.7, 180, tint=any_of(D, "seats"))
     for x in others:
         along(D, ("auto_sofa_2", "auto_baffle"), x, gap=1.0, front=1.0, most=4, tint=any_of(D, "seats"))
-    D.field(3.2, 3.0, lambda u, v, i, j: (i + j) % 2 == 0 and bool(D.spot("auto_table_round", u, v, 0, tint=any_of(D, "woods"))), most=8)
+
+    def stand_by(u, v, i, j):
+        t = D.spot("auto_table_round", u, v, 0, tint=any_of(D, "woods")) if (i + j) % 2 == 0 else None
+        around(D, t, "auto_stool", 2 + (i + j * 2) % 3, any_of(D, "seats"), laid="auto_laid_cafe")
+        return bool(t)
+    D.field(2.9, 2.8, stand_by, most=16)
     p = f(L / 2, D.deep(e) - 1.4)
     basics(P, D, c, blinds=False, heat=False, exting=True, clock=False)
 
@@ -588,7 +603,14 @@ def dressing(P, D, c):
     q = D.middle(2.0, 1.4)
     if q:
         D.spot("auto_sofa_2", *q, tint=any_of(D, "seats"))
-    D.wall("auto_coats", "any", front=0, tint=any_of(D, "woods"))
+        if D.r.area > 28:
+            for s in (-1, 1):
+                nearby(D, "auto_rail_clothes", q[0] + 1.9 * s, q[1] + 0.9 * s, 90, tint=any_of(D, "seats"), tint2=any_of(D, "paints"))
+            t = nearby(D, "auto_table_round", q[0] + 0.4, q[1] - 1.9, tint=any_of(D, "woods"))
+            around(D, t, "auto_woodchair", 3, any_of(D, "seats"))
+    for _ in range(1 + int(D.r.area / 30)):
+        D.wall("auto_coats", "any", front=0, tint=any_of(D, "woods"))
+    corner(D, "auto_boxes")
     basics(P, D, c, prints=1, plants=1)
 
 

@@ -7,7 +7,7 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The engine: walk in through the real front door, stairs, lifts, doors, light by day and night, `?inside=<osm id>`.
 - The shared kit of furniture and fittings.
 - 264 row houses and Marsh Chapel: 11,799 rooms, 7.1 MB in all.
-- The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.35 MB.
+- The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.40 MB.
   `tools/interiors/auto.py` lists them; `tools/interiors/_auto/base.py` lays a floor out from cells, `uses.py`, `learn.py`, `work.py` and
   `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building. All checks pass.
 

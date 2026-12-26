@@ -311,7 +311,11 @@ def lounge_room(P, D, c):
             around(D, t, "auto_woodchair", 3, wood)
             n += bool(t)
         return n > 0
-    D.field(4.3, 4.1, group, most=24)
+    if not D.field(4.3, 4.1, group, most=24):             # too narrow for a group: armchairs in a row, a table between
+        for e in sides(D)[0][:2]:
+            seat = any_of(D, "seats")
+            if along(D, ("auto_armchair", "auto_table_low", "auto_armchair"), e, gap=0.12, front=0.7, most=9, tint=lambda k: wood if k % 3 == 1 else seat):
+                break
     for e in sides(D)[0][:2]:
         along(D, "auto_books_low", e, front=0.8, most=3, tint=any_of(D, "woods"))
     wall_things(P, D, c, ("auto_print", "auto_photo_row", "auto_tv"), 4)
