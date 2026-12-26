@@ -17,7 +17,8 @@ from . import kit as K
 
 G = None
 
-PLAIN = {"apt_slate_band": (88, 80, 86), "apt_path": (176, 170, 158), "apt_path_edge": (150, 92, 72)}
+PLAIN = {"apt_slate_band": (88, 80, 86), "apt_path": (176, 170, 158), "apt_path_edge": (150, 92, 72),
+         "court_cream_brick": (214, 205, 186)}           # 722 and 726: pale cream brick (city photograph, 17 November 2026)
 
 SHOPS = {  # which of the two has which colour is not known: they are only told apart
     "relation/9686032": dict(fascia="ord_fascia_red", awning=False, metal="kit_black"),
@@ -123,9 +124,9 @@ def window(m, far, f, s, r, kind, course, e, sash="kit_white"):
 def blanked(mesh, ctx, f, s, r):
     """Plain wall, the whole storey high, over a painted window that makes way for a door or a louvre; its light goes out."""
     K.clear_lit(ctx, f.w, r.painted.grow(.05))
-    w, V, (a, b) = f.w, s.uv[2:], G.blank_u(s.band)
-    u0, u1 = max(0.0, r.painted.u0 - .12), min(w.L, r.painted.u1 + .12)
-    mesh.face(s.mat, [w.P(u0, s.y0, .012), w.P(u1, s.y0, .012), w.P(u1, s.y1, .012), w.P(u0, s.y1, .012)], [(a, V[0]), (b, V[0]), (b, V[1]), (a, V[1])])
+    u0, u1 = max(0.0, r.painted.u0 - .02), min(f.w.L, r.painted.u1 + .02)
+    f.w.rect(mesh, CREAM, u0, u1, STONE_TOP, s.y1, SKIN)
+    f.w.rect(mesh, "trim_stone", u0, u1, s.y0, STONE_TOP, SKIN)
 
 
 def grille(m, far, w, r):
@@ -564,11 +565,32 @@ def terrace_back(mesh, b, ctx, v, h, faces):
 
 # ---- 722 and 726 Commonwealth Avenue ----------------------------------------------------------------
 
+CREAM, SKIN, STONE_TOP = "court_cream_brick", .012, .8      # the brick, how far it lies before the painted wall, the top of the stone base
+
+
+def cream(mesh, faces):
+    """The walls in cream brick over the red that is painted, with a stone base; the painted windows stay (kit.py, skin())."""
+    for f in faces:
+        K.skin(mesh, f, CREAM, SKIN)
+        if f.y0 < 0:
+            low = min([r.painted.y0 for r in f.storeys[0].windows] + [9])
+            f.w.rect(mesh, "trim_stone", 0, f.w.L, f.y0, min(STONE_TOP, low), SKIN + .008)
+
+
+def fire_balconies(mesh, w, s, pairs):
+    """Black iron balconies before pairs of windows in the flat walls of the front (seen; which pairs is ESTIMATE)."""
+    for a, c in pairs:
+        K.balcony(mesh, w, a.painted.u0 - .25, c.painted.u1 + .25, a.painted.y0 - .16, .85, kind="iron", rail="iron", h=.85, small=mesh.close, effort=1, light=True)
+
 def dorm(mesh, b, ctx, v):
     """The five-storey dormitory round its court: a stone doorway in each wing, a way in from the court, sash in every wall
     a player can stand before, stone courses in blocks, and a service side on the street behind."""
     m, far, st, rl = mesh.close, mesh.detail, "trim_stone", K.roofline(v)
-    faces = [f for f in K.painted(mesh, ctx) if f.y0 < 0]
+    faces = K.painted(mesh, ctx)
+    cream(mesh, faces)
+    K.take(mesh, ctx, lambda mat, pts: mat == "wall_brick" and 18.4 < min(q[1] for q in pts) and max(q[1] for q in pts) < 19.6, "main",
+           lambda source, mat, pts, uvs: source.face(CREAM, pts))             # the strip under the cornice
+    faces = [f for f in faces if f.y0 < 0]
     mid = lambda f: f.w.at(f.w.L / 2)
     rear = max((f for f in faces if f.w.n[1] < -.9), key=lambda f: f.w.L)
     inner = [f for f in faces if f is not rear and 108 < mid(f)[0] < 119.8 and f.w.L > 9]        # the three walls of the court
@@ -654,7 +676,11 @@ def dorm(mesh, b, ctx, v):
                 for r in s.windows:
                     q = K.Rect(r.opening.u0, r.opening.u1, s.y0 + .2, r.opening.y0 - .17)
                     if q.h > .25:
-                        K.trim(m, f.w, K.around(q, "ring"), [(0, 0), (0, .03), (.05, .04), (.07, .04), (.07, 0)], s.brick(), closed=True)
+                        K.trim(m, f.w, K.around(q, "ring"), [(0, 0), (0, .03), (.05, .04), (.07, .04), (.07, 0)], CREAM, closed=True)
+
+    for f in flat:
+        for s in f.storeys[2:]:
+            fire_balconies(mesh, f.w, s, [s.windows[:2]] if len(s.windows) > 1 else [])
 
     court_ground(mesh, ctx, end, court.u, [f for f in inner if f is not end], rl)
     # the back
