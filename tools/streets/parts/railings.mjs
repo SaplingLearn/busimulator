@@ -3,6 +3,8 @@
 // goes through. Sizes of posts and pickets ESTIMATE (docs/streets/service.md 2). From afar: src/street-lines.js.
 import { box, tube } from '../kit.mjs';
 import { DATA, freeRuns, claimRun, lay } from '../alleys.mjs';
+import { FENCES } from '../../../src/props-data.js';
+import { toWorld } from '../../../src/frame.js';
 
 export const id = 'railings';
 export const order = 27;
@@ -14,12 +16,20 @@ export const materials = {
 };
 const COLOR = { rail: 0x25282b, bars: 0x25282b, chain: 0x8c9296, wood: 0x7d6a55 };
 const runs = [];
+/** The fence with the stone piers (src/props-art.js) is one of the mapped railings, a little off its line: it is not drawn twice. */
+const PIERS = FENCES.map((f) => f.path.map(([lng, lat]) => toWorld(lng, lat))), SAME = 1.6;
+const isPierFence = (x, z) => PIERS.some((P) => P.some((b, i) => {
+  if (!i) return false; const a = P[i - 1], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z) < SAME;
+}));
+/** Bars of a bay: a multiple of the eight of the far form (src/street-lines.js, `body` 0.9), so that both stand in the same places. */
+const bars = (w, every) => 8 * Math.max(1, Math.round(w / every / 8));
 
 export function claim(S) {
   runs.length = 0;
   for (const b of DATA.barriers) {
     if (b.kind.startsWith('wall')) continue;
-    const P = b.pts, free = freeRuns(S, P), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
+    const P = b.pts, free = freeRuns(S, P, { not: isPierFence }), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
     let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
     if (free.length && Math.hypot(P[0] - P.at(-2), P[1] - P.at(-1)) < 1 && round - free.reduce((n, s) => n + len(s), 0) < 1.5) { // a closed ring without a mapped gate: leave a way in
       const s = free.reduce((a, c) => (len(c) > len(a) ? c : a)), L = len(s), k = (L - 1.3) / L; if (L > 4) { s[2] = s[0] + (s[2] - s[0]) * k; s[3] = s[1] + (s[3] - s[1]) * k; }
@@ -31,13 +41,13 @@ export function claim(S) {
 /** One bay from x = 0 to w, posts apart. */
 const BAY = {
   rail(o, w, h) {
-    const m = 'railings_iron', n = Math.max(2, Math.round(w / 0.15));
+    const m = 'railings_iron', n = bars(w, 0.15);
     box(o, m, w, 0.012, 0.045, { bevel: 0, at: [w / 2, h - 0.012, 0] });
     box(o, m, w, 0.012, 0.035, { bevel: 0, at: [w / 2, 0.1, 0] });
     for (let i = 1; i < n; i++) box(o, m, 0.014, h - 0.124, 0.014, { bevel: 0, open: '-y +y', at: [(w * i) / n, 0.112, 0] });
   },
   bars(o, w, h) {
-    const m = 'railings_iron', n = Math.max(2, Math.round(w / 0.14));
+    const m = 'railings_iron', n = bars(w, 0.14);
     for (const y of [0.16, h - 0.2]) box(o, m, w, 0.03, 0.03, { bevel: 0, at: [w / 2, y, 0] });
     for (let i = 1; i < n; i++) box(o, m, 0.018, h - 0.06, 0.018, { bevel: 0, open: '-y', at: [(w * i) / n, 0.06, 0] });
   },

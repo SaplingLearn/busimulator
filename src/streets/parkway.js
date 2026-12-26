@@ -14,6 +14,7 @@ import { C } from './bridges.js';
 import { way } from './ways.js';
 import { BANK, bankY } from './bank.js';
 import { PALETTE } from '../ground.js';
+import { identifyBBranch } from '../transit-data.js';
 
 const hyp = Math.hypot;
 const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -111,9 +112,19 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       const f = [[0.0, 0.72], [-0.06, 0.65], [0.0, 0.57], [-0.06, 0.48], [0.0, 0.41]];
       for (let k = 0; k + 1 < f.length; k++) { const P = (r, j) => [r.x + r.nx * f[j][0], y + f[j][1], r.z + r.nz * f[j][0]]; K.sheet(P(p, k), P(q, k), P(q, k + 1), P(p, k + 1)); }
     }
-    // ends: turned down and away, with a striped plate
-    for (const [p, d] of [[run[0], -1], [run[n - 1], 1]]) {
-      const y = low(p.x, p.z), e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 };
+    railEnds.push([run[0], -1, col, run], [run[n - 1], 1, col, run]);
+  }
+  /** Once every guard rail stands: its ends, turned down and away with a striped plate. Where two rails meet (the tip between a road and its ramp) there is no room for that: a rounded shoe. */
+  const railEnds = [];
+  function drawRailEnds() {
+    for (const [p, d, col, own] of railEnds) {
+      const y = low(p.x, p.z);
+      if (railEnds.some(([q, , , o]) => o !== own && hyp(q.x - p.x, q.z - p.z) < 6)) {
+        set('mid', FIN.steel, col); let a = V(p, y + 0.565);
+        for (const [f, u] of [[0.16, 0.03], [0.26, 0.1], [0.27, 0.2]]) { const b = [p.x + p.tx * d * f + p.nx * u, y + 0.565, p.z + p.tz * d * f + p.nz * u]; K.beam(a, b, 0.03, 0.31, true); a = b; }
+        continue;
+      }
+      const e = { x: p.x + p.tx * d * 2.4 + p.nx * 0.5, z: p.z + p.tz * d * 2.4 + p.nz * 0.5 };
       set('mid', FIN.steel, col); K.beam([p.x, y + 0.56, p.z], [e.x, y + 0.12, e.z], 0.06, 0.3, true);
       set('close', FIN.plain, 0xe0b429); K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.02, 0.16, 0.14], [p.tx, p.tz]);
       K.col = 0x1f2020; for (const k of [-0.08, 0.04]) K.box([p.x + p.tx * d * 0.2 - p.nx * 0.05, y + 0.6 + k, p.z + p.tz * d * 0.2 - p.nz * 0.05], [0.024, 0.025, 0.142], [p.tx, p.tz]);
@@ -160,7 +171,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
       // the parkway (docs/streets/river.md 3): the green picket fence on the river side, a guard rail on
       // the city side only west of the bridge, the rough stone wall from x 337 to 720
       const main = r.k === 'motorway' && !pike;
-      for (const run of runs(r.pts, side, h + (main ? 1.5 : 0.75), main ? 2.4 : 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (!main || nz < 0 || x < -240 || x > 990))) if (run.length > 4) { if (pike) jersey(run); else if (main && run[0].nz < 0 && run[0].x > -760) pickets(run); else guardRail(run, C.teal); }
+      for (const run of runs(r.pts, side, h + (main ? 1.5 : 0.75), main ? 2.4 : 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.5) && !facing(x, z, nx, nz) && rails.gap(x, z) > 0.4 && (!main || nz < 0 || x < -240 || x > 990))) if (run.length > (pike || main ? 4 : 7)) { if (pike) jersey(run); else if (main && run[0].nz < 0 && run[0].x > -760) pickets(run); else guardRail(run, C.teal); }
       if (main) for (const run of runs(r.pts, side, h + 0.02, 2.4, (x, z, nx, nz) => clear(x + nx * 0.2, z + nz * 0.2, nx, nz, 0.15))) if (run.length > 4) kerb(run);
       // between the carriageways: on the parkway one green rail for each, on the turnpike one barrier for both
       if (main) { for (const run of runs(r.pts, side, h + 0.5, 1.9, (x, z, nx, nz) => clear(x, z, nx, nz, 0.4) && facing(x, z, nx, nz))) if (run.length > 4) guardRail(run, C.teal); }
@@ -213,27 +224,32 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     for (let s = 0; s < L - 0.1; s += 6) for (let k = 0; k < 8; k++) { const s1 = Math.min(L, s + 6), a = P(s, cos[k] * BANK.half), b = P(s, cos[k + 1] * BANK.half), c = P(s1, cos[k + 1] * BANK.half), d = P(s1, cos[k] * BANK.half); K.quad(a, b, c, d); }
   }
 
-  // ---- track: rails, ties and their fastenings on the painted bed ---------------------------------------------------
+  // ---- track: rails, and ties sunk to their tops in a bed of crushed stone ------------------------------------------
+  const BED = [[-2.35, 0.006], [-1.6, 0.05], [1.6, 0.05], [2.35, 0.006]], TIE_TOP = 0.068, RAIL_TOP = 0.2; // (across, height)
   function track(r, wide = 0.75) {
     // (down in the cutting the bed is the cutting's floor, whatever passes over it)
-    const bed = (x, z) => { const c = decks.cut.floorY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + 0.15; const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
+    const bed = (x, z) => { const c = decks.cut.floorY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + RAIL_TOP; const l = low(x, z); return l < -0.05 ? l + 0.012 : RAIL_TOP; };
     const sunk = (x, z) => dug(x, z) && hidden(x, z) < 14, hidden = (x, z) => { if (decks.cut.open(x, z)) return 0; for (const d of [3, 6, 10, 14]) if (decks.cut.open(x, z, d)) return d; return 99; };
     for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => sunk(x, z) || !dug(x, z) && !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = dug(all[0].x, all[0].z) || dug(all[all.length - 1].x, all[all.length - 1].z) ? bendsIn(all, y, 0.02, 8) : bends(all, 0.02, 8); i + 1 < run.length; i++) {
-      const p = run[i], q = run[i + 1], ya = y(p.x, p.z), yb = y(q.x, q.z), P = (o, u, h) => [o.x + o.nx * u * side, h, o.z + o.nz * u * side];
+      const p = run[i], q = run[i + 1], ya = y(p.x, p.z), yb = y(q.x, q.z), P = (o, u, h, v = 0) => [o.x + o.nx * u * side, h, o.z + o.nz * u * side, v];
       if (hyp(q.x - p.x, q.z - p.z) > 60) continue;
-      set('mid', FIN.steel, 0x7a5b48); K.quad(P(p, -0.036, ya - 0.14), P(p, -0.036, ya), P(q, -0.036, yb), P(q, -0.036, yb - 0.14)); K.quad(P(p, 0.036, ya), P(p, 0.036, ya - 0.14), P(q, 0.036, yb - 0.14), P(q, 0.036, yb));
-      K.col = C.railHead; K.quad(P(p, -0.036, ya), P(p, 0.036, ya), P(q, 0.036, yb), P(q, -0.036, yb));
+      const face = (u0, h0, u1, h1, v = 0) => K.quad(P(p, u0, ya + h0, -v), P(p, u1, ya + h1, v), P(q, u1, yb + h1, v), P(q, u0, yb + h0, -v));
+      set('mid', FIN.rail, 0x6b4d3c); face(-0.036, -0.15, -0.036, 0); face(0.036, 0, 0.036, -0.15);
+      K.col = C.railHead; face(-0.036, 0, 0.036, 0, 0.18);
+      set('close', FIN.rail, 0x5d4434); face(-0.075, -0.125, -0.036, -0.1); face(0.036, -0.1, 0.075, -0.125); // its foot
     }
     for (const all of runs(r.pts, 1, 0, 3, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bendsIn(all, bed, 0.05, 12); i + 1 < run.length; i++) {
-      const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, bed(o.x, o.z) + h, o.z + o.nz * u];
-      set('mid', FIN.ballast, C.ballast); K.quad(P(p, -1.75, 0.006), P(p, -1.35, 0.03), P(q, -1.35, 0.03), P(q, -1.75, 0.006)); K.quad(P(p, -1.35, 0.03), P(p, 1.35, 0.03), P(q, 1.35, 0.03), P(q, -1.35, 0.03)); K.quad(P(p, 1.35, 0.03), P(p, 1.75, 0.006), P(q, 1.75, 0.006), P(q, 1.35, 0.03));
+      const p = run[i], q = run[i + 1], P = (o, [u, h]) => [o.x + o.nx * u, bed(o.x, o.z) + h, o.z + o.nz * u, u / 10];
+      set('mid', FIN.bed, C.ballast); for (let k = 0; k < 3; k++) K.quad(P(p, BED[k]), P(p, BED[k + 1]), P(q, BED[k + 1]), P(q, BED[k]));
     }
     for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
-      const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, bed(p.x, p.z) + 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
+      const j = hash(p.x * 3.7 + p.z), b = [p.x + p.nx * (j - 0.5) * 0.08, bed(p.x, p.z) + TIE_TOP - 0.03, p.z + p.nz * (j - 0.5) * 0.08], h = [0.115, 0.03, 1.24 + j * 0.06]; K.fin = FIN.wood; K.col = j > 0.5 ? C.tie : 0x65584a;
+      K.tier = 'mid'; K.box(b, h, [p.tx, p.tz], 'bfklr'); K.tier = 'close'; K.box(b, h, [p.tx, p.tz], 'bt');
     }
   }
+  const own = identifyBBranch(data).ids; // (the trolley line draws its own: a second track here lay like a lid over its ramp)
   const nearCampus = (r) => { const p = r.pts; for (let i = 0; i < p.length; i += 2) if (p[i] > -760 && p[i] < 1400) return true; return false; };
-  for (const r of data.rails) if (r.track && nearCampus(r)) track(r);
+  data.rails.forEach((r, i) => { if (r.track && !own.has(i) && nearCampus(r)) track(r); });
 
   // ---- the tram line in Beacon Street: poles between the tracks, wires, two low platforms -----------------------------
   if (way(data, 't39')?.track) {
@@ -338,5 +354,6 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   // ---- lamps along the parkway: on the median side of nothing, behind the outer guard rails ------------------------------
   for (const r of data.roads) if (r.k === 'motorway' && !isPike(r) && !r.deck && !r.l) for (const run of runs(r.pts, 1, r.w / 2 + 1.35, 1, (x, z, nx, nz) => roads.gap(x, z) > 0.8 && paths.gap(x, z) > 0.4 && !onDeck(x, z) && decks.over(x, z) > 20 && !wet(x, z) && nz !== 0)) for (let i = 14; i < run.length - 6; i += 42) { const q = run[i]; if (lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < 26)) continue; lamps.push({ x: q.x, z: q.z, kind: 0, cls: 'trunk', dx: -q.nx, dz: -q.nz, ax: q.tx, az: q.tz, layer: 0 }); }
 
+  drawRailEnds();
   return { walls, lamps };
 }

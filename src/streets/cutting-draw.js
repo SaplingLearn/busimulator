@@ -50,7 +50,7 @@ export function drawCutting(cut, K, data) {
       // short pieces across, so that the dark under a deck has something to be painted on
       const bands = sec.lanes ? [[from, (q) => q.up.u], [(q) => q.up.u, (q) => q.r]] : [[from, (q) => q.up.u + q.up.h], [(q) => q.up.u + q.up.h, (q) => q.down.u - q.down.h], [(q) => q.down.u - q.down.h, edge]];
       set('main', FIN.asphalt, ASPHALT); for (const [f, t] of bands) K.quad(P(a, f(a), a.y), P(a, t(a), a.y), P(b, t(b), b.y), P(b, f(b), b.y));
-      if (!sec.lanes) set('main', FIN.ballast, GRAVEL); if (!sec.lanes) K.quad(P(a, edge(a), a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, edge(b), b.y));
+      if (!sec.lanes) set('main', FIN.crushed, GRAVEL); if (!sec.lanes) K.quad(P(a, edge(a), a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, edge(b), b.y));
       const ya = shelf ? a.slip.y : a.y, yb = shelf ? (b.slip ?? { y: 0 }).y : b.y, sb = b.slip ?? a.slip;
       if (shelf) {
         const y1 = b.slip ? b.slip.y : 0, lb = b.head ? sb.u - sb.h - 0.3 : b.l;
