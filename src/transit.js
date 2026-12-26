@@ -2759,6 +2759,15 @@ else if (aLamp > 5.5) vTrainE = color.rgb * (0.75 + 0.45 * tLit);               
 else if (aLamp > 4.5) vTrainE = color.rgb * vec3(1.0, 0.93, 0.81) * (0.16 + 0.62 * tLit); // what they light
 else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((position.y - 1.2) / 1.3, 0.0, 1.0)) * tLit; // interior glow, brighter toward the ceiling lights
 #endif`)
+      // Riders and seats sit a hand behind the side one looks at. Of a face seen edge-on the depth is not exact enough for that, and
+      // single pixels of it came through the closed side: what is inside on the near side counts as a little farther away.
+      .replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_BATCHING
+if (aLamp > 4.5) {
+  mat4 car = modelMatrix * batchingMatrix; float eyeZ = dot(car[2].xyz, cameraPosition - car[3].xyz);
+  if (abs(eyeZ) > 1.33 && sign(eyeZ) * position.z > 0.3) { vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1.0 + 0.25 / length(mvPosition.xyz)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }
+}
+#endif`)
       .replace('#include <shadowmap_vertex>', FACING);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
