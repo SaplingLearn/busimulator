@@ -43,6 +43,9 @@ const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}
 { // always just too much at one step: tried again more and more seldom
   const r = run({ gpu: (s) => (s > 0.9 ? 18 : 12), seconds: 600 }); assert.ok(r.changes.length <= 14, `changes ${r.changes.length}`); assert.ok(r.uneven < 0.02, `uneven ${r.uneven}`);
 }
+{ // a very slow computer, a picture a second: down to the least within a quarter of a minute
+  const r = run({ gpu: (s) => 1000 * s, seconds: 40 }); assert.equal(r.S.share, SHARES.at(-1)); assert.ok(r.changes[0] < 12 && r.changes.length <= 6, `changes ${r.changes}`);
+}
 { // a pause (hidden page, loading) is no slow picture
   const S = createSteady({}); let t = 0; for (let i = 0; i < 300; i++) { if (S.turn(t)) S.drawn(4); t += i === 200 ? 5000 : 16.67; } assert.equal(S.share, 1); assert.equal(S.ease, 1); assert.equal(S.every, 1);
 }

@@ -16,13 +16,14 @@
 // than 40 uneven ones.
 export const SHARES = [1, 0.82, 0.66, 0.53, 0.42], EASES = [1, 0.8, 0.6];
 const WINDOW = 45, TRIAL = 12; // pictures judged together; so few are enough to see that trying more was wrong
+const LONG = 2000, PAUSE = 400; // ms: pictures that take long are judged after this time, however few; a longer wait is a pause
 const SETTLE = 20, START = 120; // pictures after a change, and after a new beginning, that say nothing
 const LATE = 0.12, BAD = 0.5, FINE = 0.03; // share of late ones: too many; far too many; good
 const CALM = 7, FIRST = 20_000, LONGEST = 320_000; // good windows before more is tried; ms before what failed is tried again, twice as long each time
 const SLOWEST = 34;       // ms between pictures at the most
 const USUAL = 1000 / 60;  // a screen is taken to turn 60 times a second until it shows that it turns faster
 export function createSteady({ most = 60, halve = () => true } = {}) {
-  let period = USUAL, known = false, k = 1, base = 1, last = -Infinity, before = -Infinity, seen = [], pixel = 0, near = 0, skip = START, good = 0, bad = 0, n = 0, late = 0, work = 0, trial = false, now = 0, gap = 0, times = new Map();
+  let period = USUAL, known = false, k = 1, base = 1, last = -Infinity, before = -Infinity, seen = [], pixel = 0, near = 0, skip = START, good = 0, bad = 0, n = 0, late = 0, work = 0, time = 0, pauses = 0, trial = false, now = 0, gap = 0, times = new Map();
   const S = {
     changed: false, late: 0, spent: false,
     get share() { return SHARES[pixel]; }, get ease() { return EASES[near]; }, get every() { return k; }, get period() { return period; },
@@ -33,12 +34,12 @@ export function createSteady({ most = 60, halve = () => true } = {}) {
       gap = t - last; last = t; return true;
     },
     drawn(ms) {
-      if (gap > 400) return; // the page was hidden, or something was loaded
-      if (skip > 0) { skip--; return; }
-      n++; work += ms; if (gap > (k + 0.5) * period) late++;
-      if (n >= WINDOW || trial && n >= TRIAL && late > n * BAD) { S.late = late / n; judge(late / n, work / n); n = late = work = 0; }
+      if (gap < PAUSE) pauses = 0; else if (++pauses < 3) return; // the page was hidden, or something was loaded; several on end: a slow computer
+      if (skip > 0) { skip -= Math.max(1, gap / 50); return; }
+      n++; work += ms; time += gap; if (gap > (k + 0.5) * period) late++;
+      if (n >= WINDOW || time > LONG && n >= 3 || trial && n >= TRIAL && late > n * BAD) { S.late = late / n; judge(late / n, work / n); n = late = work = time = 0; }
     },
-    reset() { pixel = near = good = bad = n = late = work = 0; trial = false; k = base; skip = START; S.spent = false; times.clear(); S.changed = true; },
+    reset() { pixel = near = good = bad = n = late = work = time = pauses = 0; trial = false; k = base; skip = START; S.spent = false; times.clear(); S.changed = true; },
   };
   /** How often the screen turns: the usual short gap. (One picture that takes long hides turns: only the shortest quarter counts.) */
   function learn(d) {
