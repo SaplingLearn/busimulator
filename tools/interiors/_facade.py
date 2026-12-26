@@ -107,7 +107,7 @@ class Recorder:
     def __init__(self, G, kit=None):
         """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
         import inspect
-        self.G, self.rows, self.doors, self.on = G, [], [], False
+        self.G, self.rows, self.doors, self.panes, self.on = G, [], [], [], False
         here, there = _wrappers(G, self._note)
 
         def wrap(fn, tell):
@@ -134,6 +134,40 @@ class Recorder:
                 for k, v in list(vars(mod).items()):
                     if v is old:
                         setattr(mod, k, new)
+        self._fronts()
+
+    def _fronts(self):
+        """The fronts of closeup/kenmore_front.py: a wall with real openings before one sheet of glass. The openings are the
+        windows, not the sheet; and its pairs of glazed doors."""
+        def put(old, tell):
+            def wrapped(*a, **k):
+                out = old(*a, **k)
+                if self.on:
+                    tell(a, k, out)
+                return out
+            wrapped.__doc__, wrapped.__name__ = old.__doc__, old.__name__
+            for mod in [m for k, m in sys.modules.items() if k.split(".")[0] == "closeup" and m]:
+                for k, v in list(vars(mod).items()):
+                    if v is old:
+                        setattr(mod, k, wrapped)
+
+        def holes(a, k, out):
+            f, depth = a[1], k.get("depth", a[8] if len(a) > 8 else 0.15)
+            if k.get("back", True):
+                for s0, s1, y0, y1 in out:
+                    self.panes += [(f.at(p, -depth), f.at(q, -depth), y0, y1) for p, q in f.pieces(s0, s1)]
+
+        def pair(a, k, _):
+            names = ("T", "f", "s", "o", "y", "width", "height", "mat")
+            p = {"y": 0.0, "width": 1.9, "height": 2.35, "mat": "painted_3a3f44", **dict(zip(names, a)), **k}
+            q0, q1 = (p["f"].at(p["s"] + d, p["o"]) for d in (-0.1, 0.1))
+            t = _eu(q0, q1)
+            self._note(p["f"].at(p["s"], p["o"]), (t[1], -t[0]), p["width"] / 2, p["y"], p["y"] + p["height"], p["mat"], True, "block", "glass", 2)
+        front, ken = sys.modules.get("closeup.kenmore_front"), sys.modules.get("closeup.kenmore")
+        if front:
+            put(front.holes, holes)
+        if ken:
+            put(ken.pair, pair)
 
     def _note(self, c, n, hw, y0, y1, leaf, glazed, kind, look="", leaves=0, hand=""):
         d = [c[0], c[1], n[0], n[1], hw, y0, y1, leaf, bool(glazed), kind, look, leaves, hand]
@@ -145,7 +179,7 @@ class Recorder:
         self.doors.append(d)
 
     def begin(self):
-        self.doors, self.on = [], True
+        self.doors, self.panes, self.on = [], [], True
 
     # -- after the building is drawn ------------------------------------------------------------
 
@@ -157,7 +191,7 @@ class Recorder:
         for tier, x in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close)):
             for m, q in x.prims.items():
                 v0, k0, _ = ctx.start[tier].get(m, (0, 0, 0))
-                pane = "glass" in m and "rail" not in m and "under" not in m
+                pane = "glass" in m and not any(x in m for x in ("rail", "under", "blind"))
                 if tier != "main" and not pane:
                     continue
                 v = v0
@@ -206,6 +240,8 @@ class Recorder:
                     p, q = _at(a, bb, t0), _at(a, bb, t1)
                     if math.dist(p, q) > 0.25:
                         win.append((p, q, yb, yt, nx, ny, 0))
+        glass = [g for g in glass if not any(self._behind(g, h) for h in self.panes)]        # a sheet behind openings: the openings
+        glass += [(p, q, y0, y1, *(lambda t: (t[1], -t[0]))(_eu(p, q))) for p, q, y0, y1 in self.panes]
         win += [(a, bb, y0, y1, nx, ny, 1) for a, bb, y0, y1, nx, ny in glass]
         win = self._seen(win, front)
         doors = [self._door(d, ups, front) for d in self.doors]
@@ -220,6 +256,15 @@ class Recorder:
                           "doors": doors,
                           # [x0, y0, x1, y1, foot, head, glass?]: left to right seen from inside, outside is on the right of 0 -> 1
                           "windows": [[cm(p[0]), cm(p[1]), cm(q[0]), cm(q[1]), cm(y0), cm(y1), g] for p, q, y0, y1, nx, ny, g in win]})
+
+    @staticmethod
+    def _behind(g, h):
+        """Is the pane g the sheet in which the opening h lies?"""
+        a, b, y0, y1, nx, ny = g
+        p, q, h0, h1 = h
+        m, L, t = _at(p, q, 0.5), math.dist(a, b), _eu(a, b)
+        s = (m[0] - a[0]) * t[0] + (m[1] - a[1]) * t[1]
+        return -0.05 < s < L + 0.05 and y0 < (h0 + h1) / 2 < y1 and abs((m[0] - a[0]) * nx + (m[1] - a[1]) * ny) < 0.06
 
     def _ys(self, v):
         G = self.G
