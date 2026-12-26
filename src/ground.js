@@ -84,13 +84,13 @@ export const PALETTE = {
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
   // what the map says nothing about (src/cover.js)
-  coverLot: 0x9b9a98, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa69c8d, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
+  coverLot: 0x9b9a98, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
 };
 
 export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
-  tiesFar: 220, // m: the ties of the commuter railway are drawn this near; each is a stripe 0.35 m wide
+  tiesFar: 150, // m: the ties of the commuter railway and the edges of the cover (src/cover.js) are drawn this near; stripes 0.1 to 0.35 m wide
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
   laneEdge: 0.15, // the flush stone edge of driveways and lanes (Back Street), m
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk

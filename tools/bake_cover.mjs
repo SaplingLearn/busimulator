@@ -40,7 +40,7 @@ const T = {
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 14, [COURT]: 10, [BRICK]: 10, [GRAVEL]: 30, [WOOD]: 24, [LAWN]: 9 }, // m2
   even: { [LOT]: 0.8, [COURT]: 0.8, [BRICK]: 0.7, [GRAVEL]: 1.2, [WOOD]: 1.3, [LAWN]: 0.9 }, // m: how far the steps are blurred
-  line: { [LOT]: 0.45, [COURT]: 0.45, [BRICK]: 0.35, [GRAVEL]: 0.9, [WOOD]: 0.7, [LAWN]: 0.5 }, // m: how far the outline may lie off
+  line: { [LOT]: 0.6, [COURT]: 0.6, [BRICK]: 0.4, [GRAVEL]: 1.1, [WOOD]: 0.9, [LAWN]: 0.62 }, // m: how far the outline may lie off
   turn: 16,           // degrees: an edge this near the way of the wall or street beside it is turned along it
 };
 
@@ -106,7 +106,7 @@ say('under trees');
   const kindOf = P.list.map((p, k) => {
     const area = p.n * m2, rest = hash(p.x, p.z);
     if (touch[k] > 5) return LOT;
-    if (area > 60 && built[k] < 0.15 * p.n) return green[k] > 0.35 * Math.sqrt(area) * 4 ? GRAVEL : LOT; // paving far from any house, no way to it: trodden or driven ground among green, else asphalt
+    if (area > 60 && built[k] < 0.15 * p.n) return area < 2500 && green[k] > 0.35 * Math.sqrt(area) * 4 ? GRAVEL : LOT; // paving far from any house, no way to it: trodden or driven ground among green, else asphalt
     if (area < T.yard) return home[k] > p.n / 2 && area < 180 && rest < 0.45 ? BRICK : COURT;
     return college[k] > p.n / 2 && area < 4000 ? COURT : LOT;
   });
@@ -173,7 +173,7 @@ let points = 0;
 for (let k = 1; k <= 6; k++) {
   // each lies a little under the next, which is drawn over it: no gap between two outlines
   const over = nearest(mask((i) => label[i] === k), g).d2, M = mask((i) => label[i] === k || (label[i] > k && over[i] * m2 < 2.5)), rings = outlines(blur(M, T.even[k], g), 0.5, g);
-  const list = rings.map((r) => straighten(simplify(simplify(r, (x, z) => (hidden(x, z) ? 2 : T.line[k])), () => 0.15))).filter((r) => r.length >= 6 && Math.abs(areaOf(r)) >= T.least[k] * 0.8);
+  const list = rings.map((r) => straighten(simplify(simplify(r, (x, z) => (hidden(x, z) ? 3 : T.line[k])), () => 0.15))).filter((r) => r.length >= 6 && Math.abs(areaOf(r)) >= T.least[k] * 0.8);
   const outer = list.filter((r) => areaOf(r) > 0).map((r) => [r]), holes = list.filter((r) => areaOf(r) < 0);
   outer.sort((a, b) => areaOf(a[0]) - areaOf(b[0])); // a hole belongs to the smallest that holds it
   for (const q of holes) {

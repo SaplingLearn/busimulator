@@ -369,7 +369,7 @@ const body = /* glsl */ `
   } else if (kind == ${K.ballast}) { // broken stone and cinders, driven over: grey, rusty and earthy by turns, weeds where nobody drives
     float b1 = textureGrad(lookMarks, P / 9.3 + 0.21, Dx / 9.3, Dy / 9.3).b - 0.5, b2 = textureGrad(lookMarks, P.yx / 47.0 + 0.63, Dx.yx / 47.0, Dy.yx / 47.0).b - 0.5;
     c *= 1.0 + grain + 0.26 * mid + 0.3 * b1 + 0.45 * b2;
-    c = mix(c, c * vec3(1.08, 0.98, 0.86), smoothstep(-0.05, 0.2, b2 + 0.5 * mid));
+    c = mix(c, c * vec3(1.05, 0.99, 0.9), smoothstep(-0.05, 0.2, b2 + 0.5 * mid));
     c = mix(c, c * vec3(0.76, 0.87, 0.58), 0.85 * smoothstep(0.06, 0.24, slow + 0.6 * b1 - 0.5 * b2));
     if (mid_ && px < 0.035) { // the stones themselves: two sizes, each a little off its place, dark between them
       float show = 1.0 - smoothstep(0.012, 0.035, px); vec3 ground_ = c; c *= 1.0 - 0.2 * show;
