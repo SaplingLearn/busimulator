@@ -454,8 +454,8 @@ def platform(mesh, S):
     e0, e1, r0, r1 = 4.2, 19.3, *RECESS
     out = PORCH["edge"]
     f.top(mesh, gr, r0, r1, STAND, -2.1, -.3)
-    f.top(mesh, gr, e0, e1, STAND, -.3, out)
-    f.box(mesh, gr, r0, r1, -.2, STAND, -.4, 0, "f")
+    f.top(mesh, gr, e0, e1, STAND, -.36, out)                  # (laps over the recess's floor: no crack for the feet)
+    f.box(mesh, gr, r0, e1, -.2, STAND, -.4, 0, "f")
     f.side(mesh, gr, e1, -.2, STAND, 0, out, 1)
     # two risers before the doors
     a, b = 13.3, 18.1
@@ -466,6 +466,7 @@ def platform(mesh, S):
     f.box(mesh, st, e0 - .3, e0, -.2, 1.0, 0, out, "lrt")
     f.box(mesh, st, 18.9, e1 + .3, -.2, 1.0, out - .45, out + .3, "flrtk")
     f.box(mesh, st, e1, e1 + .3, -.2, 1.0, 0, out - .45, "lrt")
+    f.box(mesh, st, e1, r1, -.2, 1.0, -.3, 0, "flkt")          # and on to the recess's side: the steps are the only way up
     for c in (12.9, 18.5):
         f.box(mesh, st, c - .4, c + .4, -.2, 1.7, out - .5, out + .3, "flrk")
         f.box(mesh, "phot_ledge_concrete", c - .45, c + .45, 1.7, 1.8, out - .55, out + .35, "flrktb")

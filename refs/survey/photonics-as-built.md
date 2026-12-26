@@ -43,7 +43,7 @@ X = 75.43 + 0.988 x - 0.152 v, Z = 69.45 + 0.152 x + 0.988 v (z south; the dossi
 Left out on purpose: the building's name on its south and west walls, the date beside the doors, both flags, the red notices at
 the steps. "Fiber-optic signage" is STATED, but no photograph shows a lit band: the one the model had is gone.
 The street climbs to the bridge, so the real front door is a storey above the one on Babbitt St and its landing more than a metre
-over the pavement. The game is flat: two steps, and the ramp is only its wall and rail.
+over the pavement. The game is flat: two steps, and the ramp is only its wall and rail. A low wall closes the landing's south side (ESTIMATE).
 Services on Babbitt St (louvre, sprinkler connection, bumpers, lamps over the docks) are ordinary ones, ESTIMATE. The lamps on
 the piers are from a night photograph that is probably, not certainly, this lane.
 
