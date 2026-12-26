@@ -60,7 +60,7 @@ vec3 driftTurn(vec3 v, vec3 a) {
 export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
   const max = COUNT[season] ?? 0; if (!max) return null;
   const petals = season === 'spring';
-  const trees = plan.trees.filter((t) => !BARE.has(t.kind) && t.h > 3 && KINDS[t.kind] && (!petals || KINDS[t.kind].blossom));
+  const trees = plan.trees.filter((t) => !BARE.has(t.kind) && t.h > 3 && KINDS[t.kind] && (!petals || (KINDS[t.kind].blossom && t.bloom !== -1))); // bloom -1: not in flower then, though it has the shape (src/trees/place.js)
   if (!trees.length) return null;
   const geometry = petals ? petalGeometry() : leafGeometry(), A = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   const from = A(4), way = A(4), look = A(4), swept = A(2);
@@ -100,6 +100,10 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
     const l = KINDS[k].leaf, list = petals ? [0xf6dfe3, 0xf0c4cc, 0xfaf0ee] : season === 'autumn' ? [].concat(l.autumn) : [l.summer, 0x9a9a42, 0xb39a3c];
     colours[k] = list.map((h) => c0.setHex(h).toArray());
   }
+  // petals of a tree with a colour of its own (its `bloom`), some of them paler
+  const white = new THREE.Color(1, 1, 1), tinted = new Map();
+  if (petals) for (const { bloom } of trees) if (bloom > 0 && !tinted.has(bloom)) tinted.set(bloom, [0, 0.12, 0.3].map((k) => c0.setHex(bloom).lerp(white, k).toArray()));
+  const coloursOf = (t) => tinted.get(t.bloom) ?? colours[t.kind];
   const shape = petals ? PETAL : LEAF;
   const near = new Int32Array(160); let nNear = 0, waitTrees = 0, aimX = 0, aimZ = 0, share = 1, next = 0, dice = 1, first = true, turn = 0, since = null;
   const R = () => hash01(dice = (dice + 1) % 1e6, 71), between = ([a, b]) => a + (b - a) * R();
@@ -141,7 +145,7 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
       const kerb = field(lx, lz, 0), wall = field(lx, lz, 1), rest = R() * R();
       if ((kerb < -0.05 && kerb > -SWEEP.kerb && toward(lx, lz, 0, kerb, -0.05 - 0.4 * rest)) || (wall < SWEEP.wall && toward(lx, lz, 1, wall, 0.08 + 0.4 * rest))) lie *= SWEEP.longer;
     }
-    const ground = heightAt?.(lx + off.x, lz + off.z) ?? y0, list = colours[t.kind], c = list[Math.floor(R() * list.length) % list.length], tone = 0.8 + 0.4 * R();
+    const ground = heightAt?.(lx + off.x, lz + off.z) ?? y0, list = coloursOf(t), c = list[Math.floor(R() * list.length) % list.length], tone = 0.8 + 0.4 * R();
     from.setXYZW(i, x, y, z, t0); swept.setXY(i, off.x, off.z);
     way.setXYZW(i, ground, air, lie, own);
     look.setXYZW(i, c[0] * tone, c[1] * tone, c[2] * tone, between(shape.size));
