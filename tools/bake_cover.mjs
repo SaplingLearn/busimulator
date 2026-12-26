@@ -97,15 +97,16 @@ for (let i = 0; i < N; i++) if (bare(i) && !paved[i]) { if (g.kind[i] === 2) lab
 say('under trees');
 // paving: wide or narrow
 {
-  const hard = mask((i) => paved[i] || own[i] === DRIVE || own[i] === HARD), wide = open(hard, T.wide, g), P = pieces(mask((i) => wide[i] && paved[i]), g), touch = new Float32Array(P.list.length), college = new Float32Array(P.list.length), home = new Float32Array(P.list.length), front = new Float32Array(P.list.length);
+  const hard = mask((i) => paved[i] || own[i] === DRIVE || own[i] === HARD), wide = open(hard, T.wide, g), P = pieces(mask((i) => wide[i] && paved[i]), g), touch = new Float32Array(P.list.length), college = new Float32Array(P.list.length), home = new Float32Array(P.list.length), front = new Float32Array(P.list.length), built = new Float32Array(P.list.length), green = new Float32Array(P.list.length), houses = nearest(mask((i) => own[i] === HOUSE), g).d2;
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     const c = j * w + i, k = P.id[c]; if (k < 0) continue;
-    if (g.use[c] === 4) college[k]++; if (g.use[c] === 2) home[k]++; if (near(toStreet, c, 9)) front[k]++;
-    for (const d of [c - 1, c + 1, c - w, c + w]) if (own[d] === DRIVE || (own[d] === HARD && P.id[d] < 0)) touch[k] += step;
+    if (g.use[c] === 4) college[k]++; if (g.use[c] === 2) home[k]++; if (near(toStreet, c, 9)) front[k]++; if (near(houses, c, 14)) built[k]++;
+    for (const d of [c - 1, c + 1, c - w, c + w]) if (own[d] === DRIVE || (own[d] === HARD && P.id[d] < 0)) touch[k] += step; else if (own[d] === SOFT || own[d] === YARD || label[d] >= WOOD) green[k] += step;
   }
   const kindOf = P.list.map((p, k) => {
     const area = p.n * m2, rest = hash(p.x, p.z);
     if (touch[k] > 5) return LOT;
+    if (area > 60 && built[k] < 0.15 * p.n) return green[k] > 0.35 * Math.sqrt(area) * 4 ? GRAVEL : LOT; // paving far from any house, no way to it: trodden or driven ground among green, else asphalt
     if (area < T.yard) return home[k] > p.n / 2 && area < 180 && rest < 0.45 ? BRICK : COURT;
     return college[k] > p.n / 2 && area < 4000 ? COURT : LOT;
   });

@@ -14,8 +14,8 @@ export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
 export const COVER_KINDS = ['lot', 'court', 'brick', 'gravel', 'wood', 'lawn'];
 const UNIT = 0.1; // m
-/** Where a tree of the cover stands, the names of BY_PLACE in src/trees/place.js. */
-export const TREE_PLACES = ['yard', 'grove', 'lawn', 'back', 'needles'];
+/** Where a tree of the cover stands, the names of BY_PLACE in src/trees/place.js; shrub: a bush under the trees of a grove. */
+export const TREE_PLACES = ['yard', 'grove', 'lawn', 'back', 'needles', 'shrub'];
 
 const SIGN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', VALUE = new Uint8Array(128); for (let i = 0; i < 64; i++) VALUE[SIGN.charCodeAt(i)] = i;
 /** Whole numbers as letters: five bits in each, the smallest first, the sixth says that more follow; the lowest bit is the sign. */

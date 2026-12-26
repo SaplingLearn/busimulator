@@ -27,7 +27,7 @@ import { MARKS_TILE } from './look-grain.js';
 const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, paint: 7, brick: 8, herring: 9, brickRoad: 10, paver: 11, granite: 12, soil: 13, gravel: 14, grass: 15, turf: 16, water: 17, litter: 18, ballast: 19 };
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
 export const KIND = {
-  base: K.base, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
+  base: K.base, outside: K.litter, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
   cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, roadService: K.lot, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
   white: K.paint, yellow: K.paint, green: K.paint, seaGreen: K.paint, blue: K.paint, ghost: K.paint, blackout: K.paint, kenmoreAsphalt: K.road,
   granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.plain, brickBand: K.brick,
@@ -369,11 +369,16 @@ const body = /* glsl */ `
   } else if (kind == ${K.ballast}) { // broken stone and cinders, driven over: grey, rusty and earthy by turns, weeds where nobody drives
     float b1 = textureGrad(lookMarks, P / 9.3 + 0.21, Dx / 9.3, Dy / 9.3).b - 0.5, b2 = textureGrad(lookMarks, P.yx / 47.0 + 0.63, Dx.yx / 47.0, Dy.yx / 47.0).b - 0.5;
     c *= 1.0 + grain + 0.26 * mid + 0.3 * b1 + 0.45 * b2;
-    c = mix(c, c * vec3(1.14, 0.98, 0.8), smoothstep(-0.05, 0.2, b2 + 0.5 * mid));
-    c = mix(c, c * vec3(0.72, 0.86, 0.5), 0.85 * smoothstep(0.06, 0.24, slow + 0.6 * b1 - 0.5 * b2));
-    if (mid_ && px < 0.05) { // the stones themselves
-      vec2 id = floor(P / 0.055 + 0.6 * grain); float h = lookHash(id + 41.0);
-      c *= 1.0 + 0.55 * (h - 0.5) * (1.0 - smoothstep(0.012, 0.045, px));
+    c = mix(c, c * vec3(1.08, 0.98, 0.86), smoothstep(-0.05, 0.2, b2 + 0.5 * mid));
+    c = mix(c, c * vec3(0.76, 0.87, 0.58), 0.85 * smoothstep(0.06, 0.24, slow + 0.6 * b1 - 0.5 * b2));
+    if (mid_ && px < 0.035) { // the stones themselves: two sizes, each a little off its place, dark between them
+      float show = 1.0 - smoothstep(0.012, 0.035, px); vec3 ground_ = c; c *= 1.0 - 0.2 * show;
+      for (int k = 0; k < 2; k++) {
+        float s = k == 0 ? 0.037 : 0.071; vec2 id = floor(P / s); float h = lookHash(id + 41.0 + 17.0 * float(k)), a = 6.2832 * fract(h * 71.0);
+        vec2 q = P / s - id - 0.5 - 0.24 * (vec2(fract(h * 37.0), fract(h * 113.0)) * 2.0 - 1.0); q = vec2(q.x * cos(a) + q.y * sin(a), (q.y * cos(a) - q.x * sin(a)) * 1.35);
+        float on = clamp(0.5 - (max(length(q), 1.1 * max(abs(q.x), abs(q.y))) - 0.2 - 0.2 * fract(h * 151.0)) / max(1.4 * px / s, 0.06), 0.0, 1.0) * (k == 0 ? 1.0 : step(fract(h * 19.0), 0.6));
+        c = mix(c, ground_ * (0.78 + 0.5 * fract(h * 211.0)) * mix(vec3(1.0), vec3(1.07, 1.0, 0.9), fract(h * 307.0)), on * show);
+      }
     }
   } else { // lawn, playing field: patches of dry and lush, blades near by
     c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);

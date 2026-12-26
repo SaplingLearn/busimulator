@@ -3,7 +3,7 @@
 // from the place (src/trees-landscape.js, src/trees/place.js), as with every tree that no list names.
 //
 //   setTrees({ g, own, seen, S, SOFT, PITCH, YARD, ... }) -> [{ x, z, place, room }]
-//   place: yard, grove, lawn, back (of a house: alleys, courts), needles
+//   place: yard, grove, lawn, back (of a house: alleys, courts), needles; shrub: a bush
 //   room: metres to the wall
 import { nearest } from './grid.mjs';
 
@@ -35,6 +35,13 @@ export function setTrees({ g, own, seen, S, code, green }) {
     put(x, z, r);
     const o = own[c], place = g.ever[c] && R(c, 5) < 0.7 ? 'needles' : o === code.SOFT ? 'lawn' : o === code.YARD ? 'yard' : seen[c] === code.WOOD ? 'grove' : way(c) < 9 && g.use[c] !== 2 ? 'back' : 'yard';
     out.push({ x, z, place, room: Math.min(9.9, r1(wall(c))) });
+  }
+  // bushes in the groves, between the trunks and along the edge
+  for (let j = 3; j < h - 3; j += 9) for (let i = 3; i < w - 3; i += 9) {
+    const c = j * w + i; if (seen[c] !== code.WOOD || R(c, 6) > 0.34) continue;
+    const x = r1(g.x0 + (i + 7 * (R(c, 7) - 0.5)) * step), z = r1(g.z0 + (j + 7 * (R(c, 8) - 0.5)) * step), at = Math.floor((z - g.z0) / step) * w + Math.floor((x - g.x0) / step);
+    if (own[at] !== 0 || wall(at) < 1.3 || way(at) < 1.2 || !S.free(x, z, 0.6) || !S.collision.isFree(x, z, 0.8) || out.some((t) => Math.hypot(t.x - x, t.z - z) < 1.5)) continue;
+    out.push({ x, z, place: 'shrub', room: Math.min(9.9, r1(wall(at))) });
   }
   return out;
 }

@@ -65,6 +65,7 @@ import { trees_landscape_plan } from './trees-landscape.js';
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
   base: 0xcdc7b8, // everything that is not something else: pale warm pavement / earth
+  outside: 0xa09d84, // beyond the map: land, seen from afar only
   grass: 0x98bb7d,
   wood: 0x8bb07c,
   pitch: 0x8cbc90,
@@ -485,7 +486,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   const lanes = lanesOf(net, surface);
 
   // 1. base plane with its skirt
-  b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
+  b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.outside);
+  b.rect(minX, minZ, maxX, maxZ, Y, col.base);
 
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
   //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
