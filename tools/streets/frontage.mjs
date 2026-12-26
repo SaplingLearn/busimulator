@@ -150,7 +150,7 @@ const PAVED = new Set(['sidewalk', 'path', 'cycletrack', 'plaza']);
  *  Cummington Mall 24, 30-38, 44 and 48 in the photographs (refs/survey/com-cummington-as-built.md); the Photonics
  *  Center, brick up to its ramp and steps (refs/survey/photonics-as-built.md). */
 const PAVED_TO_THE_WALL = new Set(['way/102384832', 'way/102385045', 'way/697017104', 'way/697017103', 'way/697017102', 'way/29825269', 'way/29927783', 'way/29581513',
-  'way/221299025', 'way/221299026', 'way/1189269258', 'way/29680807']);  // ... 64, 96-100, 110-112 and 111 (refs/survey/mall-warren-back-as-built.md)
+  'way/221299025', 'way/221299026', 'way/1189269258', 'way/29680807', 'way/29887049']);  // ... 64, 96-100, 110-112 and 111 (refs/survey/mall-warren-back-as-built.md); the Castle, whose garden lies behind a wall
 /** The kerb at the arena's south-west corner, where the statue's bed is met before the building. */
 const statueCorner = (x, z) => x > -902 && x < -880 && z > -215 && z < -170;
 function frontBeds(S, F) {
