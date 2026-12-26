@@ -30,7 +30,7 @@ BLOCKED = (0.7, 1.7, 2.6)       # m out from the wall: where something solid the
 FINE = .25                      # m: the squares a wall is looked at by
 CELL = 6.0                      # m: of the grid the walls are looked up in
 NOT_WALL = ("roof", "glass", "slate", "copper", "grass", "seat", "pole", "door", "frame", "awning", "canvas", "paving", "floor", "area", "step", "iron",
-            "lamp", "sign", "kit_", "water", "soffit", "mech", "hatch", "void", "vine", "mirror", "shingle", "sash", "steel", "deck_core", "board_black", "field", "ks_")
+            "lamp", "sign", "kit_", "water", "soffit", "mech", "hatch", "void", "vine", "mirror", "shingle", "sash", "steel", "deck_", "board_black", "field", "ks_")
 
 
 class Bare:
