@@ -136,13 +136,13 @@ export function place(P) {
   // second one (ESTIMATE; at most six benches a place).
   for (const [r] of P.ground.areas?.plaza ?? []) {
     let a = 0, cx = 0, cz = 0; const m = r.length / 2; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; cx += r[i] / m; cz += r[i + 1] / m; }
-    if (Math.abs(a) / 2 < 150 || ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14))) continue;
+    if (Math.abs(a) / 2 < 150 || (Math.abs(a) / 2 < 900 && ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14)))) continue;
     let n = 0, run = 5; const inn = Math.sign(a);
     for (let i = 0; i < r.length && n < 6; i += 2) {
       const j = (i + 2) % r.length, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1], L = Math.hypot(ex, ez), ux = ex / L, uz = ez / L, nx = -uz * inn, nz = ux * inn; // inwards
       for (; run < L - 2.5 && n < 6; run += 11) {
         const x = r[i] + ux * run + nx * 1.3, z = r[i + 1] + uz * run + nz * 1.3, h = P.headingOf(nx, nz);
-        if (!P.level(x, z) || ['bench', 'benchOther'].some((t) => P.near(t, x, z, 6)) || !P.room(x, z, h, LENGTH[4], DEPTH[4] + 0.5, { apart: 0.5 })) continue;
+        if (!P.level(x, z) || ['bench', 'benchOther'].some((t) => P.near(t, x, z, 9)) || !P.room(x, z, h, LENGTH[4], DEPTH[4] + 0.5, { apart: 0.5 })) continue;
         P.addBox('benchOther', x, z, h, 4, LENGTH[4], DEPTH[4]); n++;
         const bx = x + ux * 1.75, bz = z + uz * 1.75; if (n % 2 && !P.near('bin', bx, bz, 16) && P.level(bx, bz) && P.stands(bx, bz, 0.38, false, 0.3)) P.add('bin', bx, bz, h, P.town(bx, bz) === 'boston' ? 0 : 2);
       }
