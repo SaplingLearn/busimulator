@@ -344,10 +344,48 @@ export function boat(K, x, z, a, kind, tier) {
   K.sheet(P(-L / 2, -0.15, w[0] * W * 0.36), P(-L / 2, H, w[0] * W / 2), P(-L / 2, H, -w[0] * W / 2), P(-L / 2, -0.15, -w[0] * W * 0.36));
   K.col = { dinghy: 0xb9b2a0, launch: 0xc9ccca, sail: 0xd9d6cc, shell: 0x9a8b66 }[kind]; // the deck, or the floor of an open boat
   const dy = kind === 'dinghy' ? H * 0.45 : H * 0.94;
+  if (kind === 'launch') return launch(K, P, [c, s], { L, W, H, S, w });
   for (let i = 0; i + 1 < S.length; i++) K.quad(P(S[i] * L, dy, w[i] * W * 0.46), P(S[i + 1] * L, dy, w[i + 1] * W * 0.46), P(S[i + 1] * L, dy, -w[i + 1] * W * 0.46), P(S[i] * L, dy, -w[i] * W * 0.46));
   if (kind === 'dinghy') { K.fin = FIN.wood; K.col = 0x927a56; for (const u of [-1.1, 0.3]) K.box(P(u, 0.33, 0), [0.14, 0.02, 0.66], [c, s]); K.fin = FIN.steel; K.col = 0xb8bcbc; K.beam(P(0.95, 0.2, 0), P(0.95, 4.9, 0), 0.05, 0.05); }
-  if (kind === 'launch') { K.col = 0x9aa4a8; K.box(P(0.4, H + 0.3, 0), [0.5, 0.3, 0.45], [c, s], 'b'); K.col = 0x30363a; K.box(P(-L / 2 - 0.15, H * 0.7, 0), [0.2, 0.42, 0.18], [c, s]); }
   if (kind === 'sail') { K.col = 0xe4e2da; K.box(P(0.7, H + 0.16, 0), [1.0, 0.17, 0.55], [c, s], 'b'); K.fin = FIN.steel; K.col = 0xc4c8c8; K.beam(P(0.6, H, 0), P(0.6, 9, 0), 0.09, 0.09); K.beam(P(0.6, 1.7, 0), P(-2.6, 1.6, 0), 0.08, 0.08); K.fin = FIN.plain; K.col = 0x4c5f73; K.beam(P(0.45, 1.82, 0), P(-2.5, 1.72, 0), 0.2, 0.22); K.col = 0xa9adad; K.beam(P(0.6, 8.9, 0), P(3.35, H + 0.1, 0), 0.025, 0.025); K.beam(P(0.6, 8.9, 0), P(-3.3, H + 0.1, 0), 0.025, 0.025); }
+}
+
+/** An open motor boat: a floor to stand on between the sides, a deck over the bow, the wheel behind a screen, a bench, the motor. */
+function launch(K, P, ax, { L, W, H, S, w }) {
+  const floor = H * 0.34, deck = H * 0.98, bow = 3, far = K.tier; // S[bow]: where the deck over the bow begins
+  const half = (u) => { let i = 0; while (i + 2 < S.length && S[i + 1] * L < u) i++; return (w[i] + (w[i + 1] - w[i]) * (u / L - S[i]) / (S[i + 1] - S[i])) * W / 2; };
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = S[i] * L, b = S[i + 1] * L, A = w[i] * W / 2, B = w[i + 1] * W / 2, top = (u) => H * (1 + 0.25 * Math.max(0, u)) + 0.005;
+    K.fin = FIN.plain; K.col = 0xc9ccca;
+    if (i >= bow) K.quad(P(a, deck, A * 0.97), P(b, deck, B * 0.97), P(b, deck, -B * 0.97), P(a, deck, -A * 0.97));
+    else {
+      K.col = 0xaab0b0; K.quad(P(a, floor, A * 0.84), P(b, floor, B * 0.84), P(b, floor, -B * 0.84), P(a, floor, -A * 0.84));
+      K.col = 0xd5d8d6; for (const e of [-1, 1]) { // the sides from within, and the rail on top of them
+        const q = [P(a, floor, e * A * 0.84), P(b, floor, e * B * 0.84), P(b, top(S[i + 1]), e * (B - 0.1)), P(a, top(S[i]), e * (A - 0.1))], t = [P(a, top(S[i]), e * (A - 0.1)), P(b, top(S[i + 1]), e * (B - 0.1)), P(b, top(S[i + 1]), e * B), P(a, top(S[i]), e * A)];
+        if (e > 0) { K.quad(q[3], q[2], q[1], q[0]); K.quad(t[3], t[2], t[1], t[0]); } else { K.quad(...q); K.quad(...t); }
+      }
+    }
+    K.tier = 'close'; K.col = 0x2b3a4a; for (const e of [-1, 1]) K.beam(P(a, H * (0.8 + 0.2 * Math.max(0, S[i])), e * (A * 0.965 + 0.012)), P(b, H * (0.8 + 0.2 * Math.max(0, S[i + 1])), e * (B * 0.965 + 0.012)), 0.03, 0.05); // the rubbing strake
+    K.tier = far;
+  }
+  const u0 = S[bow] * L; K.col = 0xc9ccca; K.quad(P(u0, floor, -half(u0) * 0.84), P(u0, floor, half(u0) * 0.84), P(u0, deck, half(u0) * 0.97), P(u0, deck, -half(u0) * 0.97)); // the bulkhead under the deck
+  // the wheel's stand with its screen, and the bench
+  K.col = 0xdfe3e4; K.box(P(0.55, floor + 0.38, 0), [0.24, 0.38, 0.34], ax, 'b'); K.col = 0x3c4449; K.box(P(0.44, floor + 0.79, 0), [0.17, 0.035, 0.3], ax, 'b');
+  K.col = 0x7f98a4; K.sheet(P(0.62, floor + 0.8, 0.33), P(0.62, floor + 0.8, -0.33), P(0.5, floor + 1.16, -0.3), P(0.5, floor + 1.16, 0.3));
+  K.col = 0xdfe3e4; K.box(P(-0.75, floor + 0.17, 0), [0.24, 0.17, 0.5], ax, 'b'); K.col = 0x3f5668; K.box(P(-0.75, floor + 0.39, 0), [0.25, 0.05, 0.52], ax, 'b'); K.box(P(-0.98, floor + 0.62, 0), [0.04, 0.17, 0.5], ax);
+  // the motor on the stern: hood, leg, bracket
+  const m = -L / 2 - 0.2; K.col = 0x2b3034; K.box(P(m, H + 0.28, 0), [0.21, 0.17, 0.15], ax); K.col = 0x3d444a; K.box(P(m - 0.02, H + 0.47, 0), [0.16, 0.03, 0.115], ax, 'b'); K.col = 0x23282b; K.box(P(m - 0.03, H * 0.35, 0), [0.075, H * 0.75, 0.05], ax, 'tb'); K.box(P(m + 0.13, H * 0.86, 0), [0.1, 0.13, 0.12], ax);
+  K.tier = 'close';
+  K.col = 0xb9bec0; K.box(P(m, H + 0.27, 0), [0.213, 0.022, 0.153], ax, 'tb'); // the stripe round the hood
+  K.col = 0x1f2326; const rim = Array.from({ length: 11 }, (_, i) => { const t = i * Math.PI / 5; return P(0.29 + 0.05 * Math.cos(t), floor + 0.74 + 0.15 * Math.cos(t), 0.16 * Math.sin(t)); }); for (let i = 0; i < 10; i++) K.beam(rim[i], rim[i + 1], 0.022, 0.022); K.beam(P(0.29, floor + 0.74, 0), P(0.42, floor + 0.7, 0), 0.03, 0.03);
+  // rail round the bow, cleats
+  K.fin = FIN.steel; K.col = 0xc9cdce; const at = [0.31, 0.38, 0.44, 0.485].map((u) => u * L), post = (u, e, y) => P(u, y, e * Math.max(0.02, half(u) - 0.09));
+  for (const e of [-1, 1]) at.forEach((u, i) => { if (i < 3) K.beam(post(u, e, deck), post(u, e, deck + 0.3), 0.022, 0.022); if (i) K.beam(post(at[i - 1], e, deck + 0.3), post(u, e, deck + 0.3), 0.024, 0.024); });
+  K.beam(post(at[3], -1, deck + 0.3), post(at[3], 1, deck + 0.3), 0.024, 0.024);
+  for (const [u, e] of [[u0 + 0.3, 0], [-L / 2 + 0.25, -1], [-L / 2 + 0.25, 1]]) K.box(P(u, (e ? H : deck) + 0.035, e * (half(u) - 0.05)), [0.09, 0.014, 0.014], ax);
+  // on the landing's side: fenders on their cords, two lines to it
+  K.fin = FIN.plain; for (const u of [-1.7, 0.9]) { const v = half(u) + 0.07; K.col = 0xe9e7df; K.tube(P(u, H * 0.25, v), P(u, H * 0.8, v), 0.07, 8); K.col = 0x4a4f55; K.beam(P(u, H * 0.8, v), P(u, H + 0.02, v - 0.1), 0.012, 0.012); }
+  K.col = 0xd9d2bd; for (const [u, e] of [[u0 + 0.3, 0.5], [-L / 2 + 0.25, -0.5]]) K.beam(P(u, H + 0.04, u > 0 ? 0 : half(u) - 0.05), P(u + e, 0.48, W / 2 + 0.75), 0.02, 0.02);
 }
 
 // ---- the water's look ------------------------------------------------------------------------------------------
