@@ -197,6 +197,7 @@ def build(I, b, s, floors, cellar):
                 p.v1 = q.v0 - G
                 p.size()
     rng = b.rng("block")
+    front = _house.front_doors(b)
 
     def own(*a):
         try:
@@ -207,7 +208,7 @@ def build(I, b, s, floors, cellar):
     used = set()
     lines = [None, None]
     for p in [p for p in parts if p.kind == "house"]:       # a house of its own in the block
-        d = next((d for d in b.doors if p.u0 - 0.3 < d.u < p.u1 + 0.3), None)
+        d = next((d for d in front if p.u0 - 0.3 < d.u < p.u1 + 0.3), None)
         if d:
             used.add(d.i)
             own(d, floors, cellar, (p.u0 - 0.12, p.u1 + 0.12), p.name + " ", odd)
@@ -216,15 +217,25 @@ def build(I, b, s, floors, cellar):
     cores = [p for p in parts if p.kind == "core"]
     rest = [p for p in parts if p.kind not in ("house", "spare")]
     B = Block(I, b, s, fin, rng, floors)
+    for p in lob:                                           # what of a lobby lies behind its vestibule
+        p.hall = p.rect
     B.parts = [p for p in parts if p.kind != "spare"]
-    entries = [(p, d) for p in lob + cores for d in b.doors if d.i not in used and p.u0 - 0.2 < d.u < p.u1 + 0.2 and p.v0 - 2.2 < d.v < p.v0 + 0.3]
+    entries = [(p, d) for p in lob + cores for d in front if d.i not in used and p.u0 - 0.2 < d.u < p.u1 + 0.2 and p.v0 - 2.2 < d.v < p.v0 + 0.3]
     taken = {d.i for _, d in entries} | used
-    if not b.doors:
+    if not front:
         u = _rows_data.FRONTS[b.ref][1]
         entries = [(next(p for p in lob if p.u0 <= u <= p.u1), None)]
+    for p, d in entries:
+        W = _house.Way(d, I.floors[0][0]) if d and p.kind == "lobby" else None
+        if W and W.n:
+            v1 = max(p.v0, *(q[1] for q in (B.front(p, d) or [(p.u0, p.v0), (p.u1, p.v0)])[:2])) + W.depth
+            v1 += 0.8 * (p.v1 - v1 - G > 4.5)               # in a deep hall the steps need not stand at the door
+            p.step = v1 if p.v1 - v1 - G >= 1.3 else None   # None: no room for both, the steps go up to the hall itself
+            if p.step:
+                p.hall = (p.u0, v1 + G, p.u1, p.v1)
     # a door without a hall of its own: a house in that part of the front, where there is room for one
     later = []
-    for d in b.doors:
+    for d in front:
         if d.i in taken:
             continue
         lo = max([p.u1 for p in parts if p.v0 < 3 and p.u1 < d.u] + [q for q in lines if q], default=None)
@@ -246,9 +257,9 @@ def build(I, b, s, floors, cellar):
 class Block:
     def __init__(self, I, b, s, fin, rng, floors):
         self.I, self.b, self.s, self.fin, self.rng, self.floors = I, b, s, fin, rng, floors
-        self.jobs, self.names, self.seen, self.done, self.part = [], {}, set(), set(), None
+        self.jobs, self.names, self.seen, self.done, self.part, self.lobbies = [], {}, set(), set(), None, {}
 
-    def room(self, k, label, finish, rect, what, *a, poly=None, always=False, **kw):
+    def room(self, k, label, finish, rect, what, *a, poly=None, always=False, over=None, **kw):
         n = self.names[label, k] = self.names.get((label, k), 0) + 1
         o = self.fin.room(finish, k)
         if always or not self._lit(rect, k):
@@ -256,7 +267,7 @@ class Block:
         if self.part and not poly:                          # a room of a flat, at the outer side of the flat
             out = [i for i in (1, 3, 0, 2) if abs(rect[i] - self.part.rect[i]) < 0.02]
             poly = follow(self.b, rect, [x.rect for x in self.I.rooms if x.k == k] + [x.rect for x in self.parts if x is not self.part], out)
-        r = self.I.room(f"{label} {k}" + ("" if n == 1 else f" ({n})"), k, **(dict(poly=poly) if poly else dict(rect=rect)), **o)
+        r = self.I.room(f"{label} {k}" + ("" if n == 1 else f" ({n})"), k, **(dict(poly=poly) if poly else dict(rect=rect)), **{**o, **(over or {})})
         self.jobs.append((r, what, a, kw))
         return r
 
@@ -282,14 +293,37 @@ class Block:
 
     # ---- the common parts -------------------------------------------------------------------------------
 
+    def lobby(self, p, d, to, wall):
+        """The lobby behind the front door d, and its door to a hall or a corridor in the piece of wall (side of `to`, from, to).
+        Where the threshold is not at the height of the floor, a vestibule with the steps lies between (_house.Way)."""
+        I, S, letters = self.I, _sets, self.s["use"] != "O"
+        ring, y0, h0 = self.front(p, d), *I.floors[0][:2]
+        W = _house.Way(d, y0) if d else None
+        if not W or not W.n:
+            r = self.lobbies[id(p)] = self.room(0, "lobby", "hall", p.rect, S.hall, letters=letters, board=True, always=True, poly=ring)
+            I.entry(r, d) if d else I.entry(r, wall="front", at=_rows_data.FRONTS[self.b.ref][1])
+            self.join(to, r, wall, w=0.95, glazed=0.6)
+            return
+        y, h = W.room(h0)
+        v1 = p.step or p.v1
+        ve = self.room(0, "vestibule", "hall", (p.u0, p.v0, p.u1, v1), S.vestibule, letters=letters and not p.step, always=True, over=dict(y=y, h=h), poly=ring and [*ring[:2], (p.u1, v1), (p.u0, v1)])
+        I.entry(ve, d, y=W.y)
+        W.steps(I, ve, p.u0, p.u1, v1)
+        if not p.step:
+            self.join(to, ve, wall, w=0.95, glazed=0.6, into=to)
+            return
+        r = self.lobbies[id(p)] = self.room(0, "lobby", "hall", p.hall, S.hall, letters=letters, board=True, always=True)
+        self.join(r, ve, ("front", p.u0, p.u1), w=0.95, glazed=0.6, into=r)
+        self.join(to, r, wall, w=0.95, glazed=0.6)
+
     def core(self, c, rest, entries):
         I, S, use = self.I, _sets, self.s["use"]
         kind = "office" if use == "O" else "dorm"
         near = lambda x, ps: [p for p in ps if shared(x.rect, p.rect)]
-        lob = [p for p, _ in entries if p.kind == "lobby" and shared(c.rect, p.rect)]
+        lob = [p for p, _ in entries if p.kind == "lobby" and shared(c.rect, p.hall)]
         cor = near(c, [p for p in rest if p.kind == "corridor"])
         rise = max([I.floors[j][0] - I.floors[i][0] for i, j in zip(self.floors, self.floors[1:])] or [3.2])
-        at = _stair_in(c.rect, [p.rect for p in lob + cor] * 3 + [p.rect for p in near(c, [p for p in rest if p.kind in "FO"])], round(rise / 0.175))
+        at = _stair_in(c.rect, [p.hall for p in lob] * 3 + [p.rect for p in cor] * 3 + [p.rect for p in near(c, [p for p in rest if p.kind in "FO"])], round(rise / 0.175))
         if not at:
             return
         up, st = at
@@ -301,14 +335,11 @@ class Block:
                     I.entry(ha, d)
             if k == 0:
                 for p in lob:
-                    wall = _free(c.rect, st, p.rect)
+                    wall = _free(c.rect, st, p.hall)
                     if id(p) in self.seen or not wall:
                         continue
                     self.seen.add(id(p))
-                    d = next(d for q, d in entries if q is p)
-                    r = self.room(0, "lobby", "hall", p.rect, S.hall, letters=use != "O", board=True, always=True, poly=self.front(p, d))
-                    I.entry(r, d) if d else I.entry(r, wall="front", at=_rows_data.FRONTS[self.b.ref][1])
-                    self.join(ha, r, wall, w=0.95, glazed=0.6)
+                    self.lobby(p, next(d for q, d in entries if q is p), ha, wall)
             if prev:
                 self.I.stair(prev, ha, st, up=up, kind="dogleg", turn="left", gap=0.1, **self.fin.stair)
             prev = ha
@@ -331,14 +362,12 @@ class Block:
                 ways.append((q, m, None))
                 todo += [y for y in left if y is not q and shared(q.rect, y.rect)]
                 for p, d in entries:                        # a lobby that lies on the corridor
-                    way = shared(q.rect, p.rect)
+                    way = shared(q.rect, p.hall) if p.kind == "lobby" else None
                     if k == 0 and p.kind == "lobby" and id(p) not in self.seen and way and way[2] - way[1] > 1.0:
                         self.seen.add(id(p))
-                        r = self.room(0, "lobby", "hall", p.rect, S.hall, letters=use != "O", board=True, always=True, poly=self.front(p, d))
-                        I.entry(r, d) if d else I.entry(r, wall="front", at=_rows_data.FRONTS[self.b.ref][1])
-                        self.join(m, r, way, w=0.95, glazed=0.6)
+                        self.lobby(p, d, m, way)
             if k == 0:
-                ways += [(p, r, None) for p in lob for r, *_ in self.jobs if r.k == 0 and r.name.startswith("lobby") and abs(r.rect[0] - p.u0) < 0.01 and abs(r.rect[3] - p.v1) < 0.01]
+                ways += [(p, r, None) for p in lob for r in [self.lobbies.get(id(p))] if r]
             self.around(k, ways, rest)
 
     def around(self, k, ways, rest):

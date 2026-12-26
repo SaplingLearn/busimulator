@@ -31,8 +31,8 @@ def fittings(D, curtains=None, radiators=True, pictures=1, switch=True):
     D.curtains(D.look["curtains"] if curtains is None else curtains)
     if switch:
         D.switches()
-    if pictures:
-        D.pictures(pictures)
+    if pictures:                                            # more of them on the long walls of a big room
+        D.pictures(pictures + min(4, int(D.r.area / 20)))
 
 
 def seats(D, t, chair, n=None, gap=None, tint=None, tint2=None, ends=True):
@@ -193,6 +193,9 @@ def classroom(D):
             D.spot("chair_tablet", a[0] + d[0] * t + n[0] * z, a[1] + d[1] * t + n[1] * z, turn, tint="cloth")
         z += 1.05 * far
     D.wall("clock_wall", "any", front=0, tint="frame")
+    D.wall("noticeboard_large", "any", D.walls(blank=True), front=0, tint="wood")
+    D.wall("bookcase_low", "any", front=0.4, tint="wood")
+    D.wall("coat_hooks", "any", D.walls(blank=True), front=0.2, tint="wood")
     D.wall("bin_waste", "corner", front=0)
     D.lamp("troffer" if r.h < 2.9 else "pendant_school", spacing=2.8)
     fittings(D, curtains="slats", pictures=1)

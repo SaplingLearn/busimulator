@@ -184,7 +184,11 @@ and light, sight and walking go from room to room only through the openings you 
     I.shut_door(r, wall, at, w=0.86, h=2.05, leaf=..., sign=None, style=None)   a closed door with nothing behind it (private rooms)
     I.entry(r, door=0, ...)      joins room r to facade door b.doors[door] (or a Door): the real front door. Size, colour,
                                  look, number of leaves and hinge side are the facade's; leaf=, leaves=, style=, glazed=
-                                 override them. Every building needs at least one. Without a drawn door:
+                                 override them. Every building needs at least one. The floor behind it has to be within
+                                 0.25 m of the threshold: where it is not, a vestibule at the height of the threshold with
+                                 I.steps up to the hall (_house.Way counts them), or a platform behind the door, whose height
+                                 is y=. Take the front doors from _house.front_doors(b): b.doors also holds the doors to the
+                                 yard, and a door that no room is joined to stays shut. Without a drawn door:
                                  I.entry(r, wall="front", at=u, w=1.8, h=2.2, leaves=2, style="glass") and say so in your report
     I.skip_window(i, why)        a window of the facade that stays blind on purpose (behind a stair, a shaft, a stage)
 
@@ -383,7 +387,9 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
   between two buildings, the other becomes the one he is in; seen through an open way both are drawn. `?interiors=0` switches all of it off.
 - **Drawing.** The inside is a scene of its own, drawn into the same target after the outdoors. From within: the depth is
   cleared first and the outdoors only drawn where a window or an open door shows it, so the building's own shell, its glass
-  and its night panes never appear in a room. From the street: only within the rectangle of an open front door. Nothing of
+  and its night panes never appear in a room. In an open doorway the drawn front door, which stays shut, and all that stands
+  out of it are cut off by the near plane of the outdoors (`cutLeaf`). A window that lets less than 0.45 of the light by
+  (`light=` of `I.window`: coloured glass) shows nothing of the outdoors, so nothing is drawn for it. From the street: only within the rectangle of an open front door. Nothing of
   the outdoors is changed, and with every door shut nothing is added.
 - **What is drawn.** From the camera's room through openings, open doors, windows and voids, as far as each shows; near
   parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.

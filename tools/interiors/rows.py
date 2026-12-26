@@ -177,13 +177,18 @@ def _take(rs, *zones, least=0.0, light=None, small=False):
 
 
 def _spares(rs):
-    """What is left over: closets where it is dark, small rooms with a window for work."""
+    """What is left over: closets where it is dark, small rooms with a window for work, and where a dark one is too large for a
+    closet a games room, a laundry, a store."""
+    S = _sets
+    large = [("games room", "room", S.games), ("laundry", "kitchen", S.laundry, 2)]
     for r in rs:
         if not r.job:
             if r.light and r.area > 4 and r.narrow > 1.5:
-                r.use("study", "room", _sets.study)
+                r.use("study", "room", S.study)
+            elif r.area > 11 and r.narrow > 2.2:
+                r.use(*(large.pop(0) if large and r.k >= 0 else ("store", "bed", S.store)))
             else:
-                r.use("closet", "bed", _sets.closet)
+                r.use("closet", "bed", S.closet)
 
 
 def _baths(rs, n, shared=0):
@@ -429,8 +434,8 @@ def alike():
 
 def build(I, b):
     s = TABLE[b.ref]
-    floors, cellar = _house.floors_of(I, b)
-    doors = list(b.doors) or [_rows_data.FRONTS[b.ref][1]]
+    floors, cellar = _house.floors_of(I, b, given=_rows_data.FLOORS.get(b.ref))
+    doors = _house.front_doors(b) or [_rows_data.FRONTS[b.ref][1]]
     odd = sum(map(ord, b.ref)) % 2 == 1
     if s["plans"] == ["R8"]:
         from . import _block
@@ -441,14 +446,48 @@ def build(I, b):
             I.skip_window(w.i, "behind the front door")
     n = len(s["plans"])
     lims = _house.split(b, n, _rows_data.LINES.get(b.ref)) if n > 1 else [(None, None)]
-    if n > 1 and len(doors) != n:                           # the door that stands in each part of the front
-        mids = [((a if a is not None else 0) + (z if z is not None else b.W)) / 2 for a, z in lims]
-        doors = [min(doors, key=lambda d: abs(d.u - m)) for m in mids]
-    for i, plan in enumerate(s["plans"]):
+    if n > 1:
+        doors, lims = _share(b, doors, lims)
+    plans, shops = list(s["plans"]), list(s["shops"])
+    while None in doors and len(doors) > 1:                 # no door before it: it is one house with the narrower one beside it
+        i = doors.index(None)
+        wide = lambda j: (lims[j][1] or b.W) - (lims[j][0] or 0) if 0 <= j < len(lims) and doors[j] else 1e9
+        j = min((i - 1, i + 1), key=wide)
+        if wide(j) > 1e8:
+            j = i - 1 if i else 1
+        I.warnings.append(f"no door is drawn before house {i + 1}: it is one with house {j + 1}")
+        lims[j] = (lims[min(i, j)][0], lims[max(i, j)][1])
+        del doors[i], lims[i], plans[i], shops[i:i + 1]
+    n = len(plans)
+    for i, plan in enumerate(plans):
         tag = f"{i + 1} " if n > 1 else ""
-        one = dict(s, shops=s["shops"][i:i + 1]) if s["shops"] else s
+        one = dict(s, shops=shops[i:i + 1]) if shops else s
         house(I, b, one, plan, doors[i], floors, cellar, lims[i], tag, odd if n == 1 else (odd + i) % 2 == 1)
     after(I, b, s)
+
+
+def _share(b, doors, lims):
+    """The door of each house of a row, and where the walls between the houses stand so that every door is on its own
+    side of them: ([door or None], [(u0, u1)]). None: no door is drawn in that part of the front."""
+    mids = [((a if a is not None else 0) + (z if z is not None else b.W)) / 2 for a, z in lims]
+    mine = [None] * len(lims)
+    for d in doors:
+        i = next((i for i, (a, z) in enumerate(lims) if (a is None or a < d.u) and (z is None or d.u < z)), 0)
+        if mine[i] is None:
+            mine[i] = d
+        else:                                               # a second one there: the next house has none of its own, perhaps
+            j = i + (1 if d.u > mids[i] else -1)
+            if 0 <= j < len(lims) and mine[j] is None and not any(o is not d and (lims[j][0] or 0) < o.u < (lims[j][1] or b.W) for o in doors):
+                mine[j] = d
+    lims = [list(x) for x in lims]
+    for i in range(len(lims) - 1):
+        d, e, x = mine[i], mine[i + 1], lims[i][1]
+        if d is not None:
+            x = max(x, d.u + d.w / 2 + 0.3)
+        if e is not None:
+            x = min(x, e.u - e.w / 2 - 0.3)
+        lims[i][1] = lims[i + 1][0] = x
+    return mine, [tuple(x) for x in lims]
 
 
 def after(I, b, s):
@@ -481,6 +520,7 @@ def walls(b, kit, mats, given, s, plan, door, floors, cellar, lim, tag, odd):
 
 
 MEET = {"hall", "stair hall", "entrance hall", "landing", "passage", "common room", "study room", "games room", "music room", "seminar room", "meeting room"}
+MEET2 = MEET | {"living room", "drawing room", "parlour", "family room", "library", "dining room", "dining hall", "kitchen", "shared kitchen", "reception", "office", "copy room", "study", "workshop", "laundry", "store"}
 
 
 _met = {}
@@ -489,7 +529,7 @@ _met = {}
 def meeting(one, two, kit, mats):
     """Where two joined houses have doors into each other: [(floor in one, floor in two, u, v of one, height)]. The
     first two floors that lie level get one, as near to 7.5 m behind the front as there are halls, landings
-    or common rooms on both sides. Both houses ask in the same order and get the same answer."""
+    or common rooms on both sides; where there are none, one between other rooms that are nobody's own. Both houses ask in the same order and get the same answer."""
     if (one, two) in _met:
         return _met[one, two]
     A, B = [_facade.of(r, FRONT.get(r)) for r in (one, two)]
@@ -497,22 +537,22 @@ def meeting(one, two, kit, mats):
     for b in (A, B):
         s, I = TABLE[b.ref], Interior(b, kit, dict(mats))
         floors, cellar = _house.floors_of(I, b)
-        T, _, _, rooms, jobs = walls(b, kit, I.mats, I.floors, s, s["plans"][0], b.doors[0], floors, cellar, (None, None), "", sum(map(ord, b.ref)) % 2 == 1)
+        T, _, _, rooms, jobs = walls(b, kit, I.mats, I.floors, s, s["plans"][0], _house.front_doors(b)[0], floors, cellar, (None, None), "", sum(map(ord, b.ref)) % 2 == 1)
         drawn.append((T, [j[0] for j in jobs]))
     side = A.W if A.local(*B.world(B.W / 2, B.D / 2))[0] > A.W / 2 else 0.0
 
-    def room(n, p, y):
+    def room(n, p, y, may):
         """The room of a house whose wall has the hole of a door at p, on the line between the two."""
-        T, jobs = drawn[n]
+        (T, jobs), rim = drawn[n], 0.62 if may is MEET else 0.5
         for r, what in zip(T.rooms, jobs):
-            if what not in MEET or abs(r.y - y) > 0.03:
+            if what not in may or abs(r.y - y) > 0.03:
                 continue
             for e in range(len(r.ring)):
                 a, _, L, d, m = r.edge(e)
                 gap, t = -((p[0] - a[0]) * m[0] + (p[1] - a[1]) * m[1]), (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]
-                if not (0 <= gap < 1.2 and 0.62 < t < L - 0.62):
+                if not (0 <= gap < 1.2 and rim < t < L - rim):
                     continue
-                free = [(a[0] + d[0] * (t + x) + m[0] * z, a[1] + d[1] * (t + x) + m[1] * z) for x in (-0.55, 0, 0.55) for z in (0.1, 0.5, 1.0)]
+                free = [(a[0] + d[0] * (t + x) + m[0] * z, a[1] + d[1] * (t + x) + m[1] * z) for x in (-rim + 0.07, 0, rim - 0.07) for z in (0.1, 0.5, 1.0 if may is MEET else 0.8)]
                 busy = [q for q, y0, y1, _ in T.solids if y0 < y + 2.1 and y1 > y + 0.1] + [q for q, y0, y1, _, _ in T.walks if min(y0, y1) < y + 2.1 and max(y0, y1) > y - 0.3]
                 busy += [[(v[0], v[1]), (v[2], v[1]), (v[2], v[3]), (v[0], v[3])] for v in r.floor_voids]
                 busy += [q for q, y0, y1, w in T.zones if y0 < y + 1 < y1 and w.startswith("the swing")]
@@ -520,7 +560,9 @@ def meeting(one, two, kit, mats):
                     return r
         return None
     out = []
-    for r in sorted({r.k for r in drawn[0][0].rooms if r.k >= 0}):
+    for may, r in [(may, r) for may in (MEET, MEET2) for r in sorted({r.k for r in drawn[0][0].rooms if r.k >= 0})]:
+        if may is MEET2 and out:
+            break
         y = drawn[0][0].floors[r][0]
         k2 = next((k for k, f in drawn[1][0].floors.items() if k >= 0 and abs(f[0] - y) < 0.03), None)
         if k2 is None or len(out) == 2:
@@ -538,11 +580,38 @@ def meeting(one, two, kit, mats):
                 m = A.local(*B.world(n, w[1]))
                 if abs(m[0] - u) < 0.8:
                     q = ((u + m[0]) / 2, v)
-            if q and room(0, q, y) and room(1, B.local(*A.world(*q)), y):
+            if q and room(0, q, y, may) and room(1, B.local(*A.world(*q)), y, may):
                 out.append((r, k2, *q, y))
                 break
     _met[one, two] = out
     return out
+
+
+PRIVATE = ("bed", "bath", "room", "stud", "closet", "pantry", "vestibule")
+
+
+def _yard(I, b, H, jobs):
+    """A door at the back or the side that stands level with the ground floor leads into the room behind it, where that is a
+    hall, a kitchen, a shop or the like. All other doors but the front ones stay shut."""
+    front = _house.front_doors(b)
+    for d in b.doors:
+        if d in front or any(o.kind == "entry" and o.facade is d for o in I.ports):
+            continue
+        f = math.radians(d.facing)
+        out = (math.sin(f), -math.cos(f))
+        for (_, k, r), (label, *_) in zip(H.rooms, jobs):
+            if k != 0 or abs(d.y - r.y) > 0.2 or any(w in label for w in PRIVATE):
+                continue
+            for e in range(len(r.ring)):
+                a, _, L, t, n = r.edge(e)
+                at = (d.u - a[0]) * t[0] + (d.v - a[1]) * t[1]
+                gap = -((d.u - a[0]) * n[0] + (d.v - a[1]) * n[1])
+                if n[0] * out[0] + n[1] * out[1] < -0.97 and 0 < gap < 1.2 and d.w / 2 < at < L - d.w / 2 and not any(h[0] - 0.6 < at < h[1] + 0.6 for h in r.openings[e]):
+                    I.entry(r, d)
+                    break
+            else:
+                continue
+            break
 
 
 def house(I, b, s, plan, door, floors, cellar, lim, tag, odd):
@@ -559,6 +628,7 @@ def house(I, b, s, plan, door, floors, cellar, lim, tag, odd):
     H = _house.House(I, b, door, style, lim, tag, fin.doors)
     H.flat = flat
     H.build(plan, floors, cellar, fin.stair)
+    _yard(I, b, H, jobs)
     if s["joined"]:
         one, two = sorted((b.ref, s["joined"]))
         A = _facade.of(one, FRONT.get(one))

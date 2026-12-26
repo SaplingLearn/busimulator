@@ -521,8 +521,9 @@ class Interior:
             self._letters(o.trim, sign, w / 2, r.y + 1.55, 0.0, 0.16, 0.055, -0.04)
         return o
 
-    def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame="trim_dark", glazed=None, leaf=None, style=None):
-        """Room r is joined to a facade door: the way in from the street."""
+    def entry(self, r, door=0, wall=None, at=None, w=1.0, h=2.2, leaves=None, frame="trim_dark", glazed=None, leaf=None, style=None, y=None):
+        """Room r is joined to a facade door: the way in from the street. y: the height of the landing one steps on to
+        behind it, where that is a platform and not the room's floor."""
         if wall is not None:
             e, t = self._on_wall(r, wall, at)
             a, b, L, d, n = r.edge(e)
@@ -550,8 +551,9 @@ class Interior:
         W = min(D.w, L - 0.02)
         t = min(max(t, W / 2 + 0.01), L - W / 2 - 0.01)
         y0, y1 = max(D.y, r.y), min(D.y + D.h, r.y + r.h - 0.02)
-        if abs(D.y - r.y) > 0.25:
-            self.error(f"entry: the floor of {r.name} is {r.y - D.y:+.2f} m off the threshold")
+        on = r.y if y is None else y
+        if abs(D.y - on) > 0.25:
+            self.error(f"entry: the floor of {r.name} is {on - D.y:+.2f} m off the threshold")
         P = lambda t: (a[0] + d[0] * t, a[1] + d[1] * t)
         pa = (P(t + W / 2), P(t - W / 2))
         o = Opening("entry", r, e, (t - W / 2, t + W / 2), None, None, None, y0, y1, pa, tuple((p[0] - n[0] * gap, p[1] - n[1] * gap) for p in pa), n)

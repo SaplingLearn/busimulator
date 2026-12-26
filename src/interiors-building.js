@@ -14,6 +14,7 @@ const FAR = 12;                 // m: beyond this a part is drawn in its simple 
 const TINY = 0.004;             // of the distance: smaller furniture is left out
 const DOOR_TURN = 88 * Math.PI / 180;
 const FULL = [-1, -1, 1, 1];
+export const DIM = 0.45;          // a window that lets less light by (coloured, painted over) shows nothing of the outdoors
 
 class Batch extends THREE.BatchedMesh { // the draw list is written by look()
   onBeforeRender() {}
@@ -366,7 +367,7 @@ export class Inside {
       if (((cx - face[0][0]) * o.n[0] + (cz - face[0][1]) * o.n[1]) * k < -0.01 && this.world.portAt(cx, cy, cz) !== o) continue; // seen from behind
       const q = this._rect(o, side, rect);
       if (!q) continue;
-      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q;
+      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) { if (o.kind !== 'window' || o.light >= DIM) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q; }
       else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o);
     }
     for (const v of r.voids) {

@@ -31,7 +31,7 @@
 
 import * as THREE from 'three';
 import { decodeBuilding, decodeKit } from './interiors-data.js';
-import { Inside } from './interiors-building.js';
+import { DIM, Inside } from './interiors-building.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const FETCH = 40;                 // m from a front door: its building is loaded
@@ -40,6 +40,8 @@ const KEEP = 3;                   // buildings on the graphics card at most
 const BUDGET = 3;                 // ms a frame for building one
 const NEAR = 0.04;                // m: the near plane indoors
 const BOOM = 2.7;                 // m: the longest boom indoors
+const BEYOND = 60;                // m: how far away the outdoors is taken to be where it shows through a window or a door
+const LEAF = 0.12;                // m before the drawn front door's leaf: what stands out of it is not seen from indoors
 const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
@@ -48,8 +50,8 @@ const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
-const DAY_GAIN = 1.95;            // what the eye makes of a room by day, against the light outdoors
-const LAMP_GAIN = 3.5;            // and of a room lit by lamps
+const DAY_GAIN = 2.1;             // what the eye makes of a room by day, against the light outdoors
+const LAMP_GAIN = 2.4;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
 const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
 // --------------------------------------------------------------------------------------------
@@ -113,10 +115,25 @@ export function createInteriors(ctx, target) {
   }));
   wall.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   wall.renderOrder = 1;
-  for (const m of [holes, wall]) { m.frustumCulled = false; m.matrixAutoUpdate = false; }
-  const behind = new THREE.Scene();
-  behind.matrixWorldAutoUpdate = false;
+  // The depth of the outdoors is lost when the inside is drawn over it. Without any, the picture's last passes (src/picture.js)
+  // take a street seen through an open door for the sky and lay all the haze and the glow of the street lamps over it.
+  const far = new THREE.Mesh(wall.geometry, new THREE.ShaderMaterial({
+    uniforms: { z: { value: 1 } }, colorWrite: false,
+    vertexShader: 'uniform float z; void main() { gl_Position = vec4(position.xy, z, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+  }));
+  for (const m of [holes, wall, far]) { m.frustumCulled = false; m.matrixAutoUpdate = false; }
+  const behind = new THREE.Scene(), beyond = new THREE.Scene();
+  behind.matrixWorldAutoUpdate = beyond.matrixWorldAutoUpdate = false;
   behind.add(holes, wall);
+  beyond.add(far);
+  let byEye = false;               // whose depth is in the target: the eye's, or the camera's
+  /** Gives every pixel that the inside has left free the depth of something BEYOND metres away. */
+  function giveDepth() {
+    const e = eye.projectionMatrix.elements;
+    far.material.uniforms.z.value = e[14] / BEYOND - e[10];
+    renderer.render(beyond, eye);
+    byEye = true;
+  }
   const planes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const NONE = [];
 
@@ -498,15 +515,44 @@ export function createInteriors(ctx, target) {
 
   /** Just before the outdoors is drawn. */
   function before() {
-    if (mode === 'inside') target().viewport.copy(port);
+    if (mode !== 'inside') return;
+    target().viewport.copy(port);
+    if (outRect) cutLeaf();
+  }
+
+  /** The holes to the outdoors that are in view. */
+  function* outer(J) {
+    for (const o of J.data.ports) if (o.b < 0 && !o.link && o.kind !== 'shut' && J.seen[o.a].on && (o.kind !== 'window' || o.light >= DIM) && (!o.door || o.door.open > 0 || o.door.clear)) yield o;
+  }
+  /**
+   * The drawn front door is shut, and its knobs, strips and mouldings stand out of it: from indoors they would hang in the open
+   * doorway. So the near plane of the outdoors is laid just before that leaf, where no other hole in view lies behind it.
+   * (clearViewOffset() in render() makes the camera whole again.)
+   */
+  function cutLeaf() {
+    const I = shown, c = I.toLocal(camera.position.x, camera.position.z);
+    let door = null;
+    const at = (o, q) => (q[0] - o.pb[0][0]) * -o.n[0] + (q[1] - o.pb[0][1]) * -o.n[1]; // metres outside of the leaf
+    for (const o of outer(I)) if (o.kind === 'entry' && at(o, c) < -0.1 && (!door || at(o, c) > at(door, c))) door = o;
+    if (!door) return;
+    for (const J of [I, ...beside]) for (const o of outer(J)) for (const q of o.pb) if (at(door, J === I ? q : I.toLocal(...J.toWorld(q[0], q[1]))) < -0.02) return;
+    const [x0, z0] = I.toWorld(door.pb[0][0], door.pb[0][1]), [x1, z1] = I.toWorld(door.pb[0][0] - door.n[0], door.pb[0][1] - door.n[1]);
+    planes[0].normal.set(x1 - x0, 0, z1 - z0).normalize();
+    planes[0].constant = -(planes[0].normal.x * x0 + planes[0].normal.z * z0) - LEAF;
+    planes[0].applyMatrix4(camera.matrixWorldInverse);
+    // an oblique near plane, as three's Reflector does it: the far plane still takes in all that was in view
+    const { normal: n, constant } = planes[0], m = camera.projectionMatrix, e = m.elements;
+    const k = 2 / (n.x * (Math.sign(n.x) + e[8]) / e[0] + n.y * (Math.sign(n.y) + e[9]) / e[5] - n.z + constant * (1 + e[10]) / e[14]);
+    e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = constant * k;
+    camera.projectionMatrixInverse.copy(m).invert();
   }
 
   function backdrop(I) {
     const a = holes.geometry.attributes.position;
     let k = 0;
     const cut = (J) => {
-      for (const o of J.data.ports) {
-        if (o.b >= 0 || o.link || o.kind === 'shut' || !J.seen[o.a].on || k >= HOLES || o.door && o.door.open <= 0 && !o.door.clear) continue;
+      for (const o of outer(J)) {
+        if (k >= HOLES) break;
         for (let i = 0; i < 4; i++) {
           let q = o.pb[i === 1 || i === 2 ? 1 : 0];
           if (J !== I) q = I.toLocal(...J.toWorld(q[0], q[1]));
@@ -528,6 +574,7 @@ export function createInteriors(ctx, target) {
   const v = [0, 1, 2, 3].map(() => new THREE.Vector3()), n = new THREE.Vector3(), q = new THREE.Vector3(), m4 = new THREE.Matrix4();
   /** Just after it. */
   function render() {
+    byEye = false;
     if (mode === 'none') return;
     const t0 = performance.now(), into = target();
     const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
@@ -550,6 +597,7 @@ export function createInteriors(ctx, target) {
       renderer.render(behind, eye);
       renderer.clearDepth();
       renderer.render(inner, eye);
+      giveDepth();
     } else {
       // the door's rectangle, pulled a little towards the camera so that it clears the drawn door
       const o = gate, c = camera.position, [cx, cz] = I.toLocal(c.x, c.z), { d } = I.world.atEntry(o, cx, cz);
@@ -559,7 +607,8 @@ export function createInteriors(ctx, target) {
         planes[i].setFromCoplanarPoints(c, v[i], v[(i + 1) % 4]);
         if (planes[i].distanceToPoint(v[(i + 2) % 4]) < 0) planes[i].negate();
       }
-      if (d < 0.45) { renderer.setRenderTarget(into); renderer.clearDepth(); eye.near = NEAR; eye.updateProjectionMatrix(); } else {
+      const close = d < 0.45;
+      if (close) { renderer.setRenderTarget(into); renderer.clearDepth(); eye.near = NEAR; eye.updateProjectionMatrix(); } else {
         const a = mark.geometry.attributes.position;
         v.forEach((x, i) => a.setXYZ(i, x.x, x.y, x.z));
         a.needsUpdate = true;
@@ -582,6 +631,7 @@ export function createInteriors(ctx, target) {
       renderer.clippingPlanes = planes;
       renderer.render(inner, eye);
       renderer.clippingPlanes = NONE;
+      if (close) giveDepth();
     }
     if (with_) inner.children.pop();
     renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows;
@@ -659,7 +709,7 @@ export function createInteriors(ctx, target) {
     before, render, visit,
     get ready() { return ready; },
     /** The camera whose depth is in the target after render(): with another near plane indoors. */
-    depthCamera: () => (mode === 'inside' ? eye : camera),
+    depthCamera: () => (byEye ? eye : camera),
     get fixed() { return !!fixed; },
     set fixed(f) { if (!f) fixed = null; },
     get inside() { return here && room >= 0 ? here : null; },

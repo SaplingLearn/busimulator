@@ -1,4 +1,4 @@
-# Insides: where they stand (2026-12-22)
+# Insides: where they stand (2026-12-26)
 
 Branch `realism/interiors`, built on `claude/realism-pass` at 9fd0854. Read `docs/interiors-kit.md` first (a worked example that builds as it
 stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
@@ -27,12 +27,24 @@ Unfinished code for the first three groups is in `tools/interiors/_drafts/`.
 The schools, halls, science, sport, Kenmore and landmark buildings. No inside has been started. Build an inside only after its outside is
 finished: doors, windows and storeys come from the outside by themselves.
 
+## The way in (2026-12-26)
+The outsides were redrawn after the 265 insides had been built: 72 of them no longer fitted. Now the way in follows the drawn door by
+itself (`docs/interiors-kit.md`, "The way in"):
+- The vestibule lies at the height of the drawn threshold, and as many steps as are needed lead up inside it to the hall. A shop's floor
+  is as high as its threshold.
+- Only doors to the street count as front doors. A yard door is a way in where a hall, a kitchen or a shop lies behind it at the same
+  height; otherwise it stays closed.
+- In a row, each house gets the door that is drawn before it. A house without a door is one with its neighbour (way/697017063).
+- way/29631663 and way/822626746 are blocks with floors of their own (`FLOORS` in `_rows_data.py`): their windows do not stand at the
+  usual heights.
+- The chapel takes its floor from the threshold and its windows from the outside.
+
 ## Known faults
-- 25 wide blocks: 19 to 90 percent of the drawn windows have no room behind them, because most flats are closed doors. From outside nothing shows.
-- Six houses miss 38 to 53 percent of theirs: relation/9712521, relation/9679654, relation/9685985, relation/9685966, way/1189420783, way/871988068.
-- Pale walls are a little too bright; halls and classrooms have bare walls; large rooms have too little in them.
-- Two joined pairs have no door between them: relation/9679575 with 9679576, relation/9712512 with 9712513.
-- way/29802915 has 329,488 triangles of furniture on one floor. What it costs to draw was not measured.
+- 3,573 of the 15,205 windows of the row houses have no room behind them: 3,050 in the 27 wide blocks, where most flats are closed
+  doors, the rest at corner towers and canted corners outside of the plan's right angles (most: relation/9685985 half of them,
+  relation/9685966 44 percent, way/871988068 38). From outside nothing shows.
+- relation/9712512 and 9712513 have no door between them: only closets, washrooms and bedrooms touch there.
+- way/29802915 has 268,499 triangles of furniture on one floor, but in five separate houses: at most 59,560 can be seen together.
 - No stairs inside a round void. A front door set back more than about 3 m is not supported by `I.entry`.
 - Rows of seats save bytes, not triangles. The arena and the large halls need rows of seats as parts of their own.
 - 26 buildings have no drawn front door (list in `docs/plan-interiors.md`); their modules have to place it.
@@ -42,5 +54,5 @@ finished: doors, windows and storeys come from the outside by themselves.
     npm run buildings
     python3 tools/make_interiors.py --jobs 3
     node tools/test_interiors.mjs
-The outsides are being rebuilt now, so front doors and windows will move and some houses will show new errors. If a merge touches
+`npm run buildings` also renews `tools/interiors/facades.json`. If a merge touches
 `public/interiors/kit.bin` or `index.json`, take either side and run the generator again.
