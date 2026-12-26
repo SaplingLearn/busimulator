@@ -88,5 +88,7 @@ def last(mesh, b, ctx, vols, top):
                 g = [land_y(q_[0] + (o[0] - q_[0]) * .03 + nx * .35, q_[2] + (o[2] - q_[2]) * .03 + nz * .35) for q_, o in ((p, r), (r, p))]
                 if min(g) > -.12:
                     continue
+                if abs(g[0] - g[1]) > .8:           # a step in the ground, a wall there: down to the lower side
+                    g = [min(g)] * 2
                 y0, y1 = [min(q_[1] - .01, h - UNDER) for q_, h in zip((p, r), g)]
                 mesh.face(mat, [(p[0], y0, p[2]), (r[0], y1, r[2]), (r[0], r[1], r[2]), (p[0], p[1], p[2])])
