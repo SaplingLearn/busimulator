@@ -118,8 +118,9 @@ def _walls(p, ring, ctx, beside, eave_of):
         # seen from afar: from a street, or over open ground
         e.open = e.faces and e.street < (LIGHT if e.L > 6.0 else 34.0) and e.L > 3.6 or not e.near and e.L > 7.0 and p.levels > 3 and not any(any(tall(p, a, b, e.n, d)) for d in OVER)
         # and what somebody can stand before, in a yard, an alley, a car park: anything but a slot between two houses
-        x, y = (a[0] + b[0]) / 2 + 3.0 * e.n[0], (a[1] + b[1]) / 2 + 3.0 * e.n[1]
-        e.seen = e.open or not e.blind and REACH[0] < x < REACH[1] and REACH[2] < y < REACH[3]
+        # (outside the walkable map: what faces it from up to 150 m)
+        x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        e.seen = e.open or not e.blind and any(REACH[0] < x + d * e.n[0] < REACH[1] and REACH[2] < y + d * e.n[1] < REACH[3] for d in ((3.0,) if e.near else (3.0, 50.0, 100.0, 150.0)))
         out.append(e)
     return out
 
@@ -327,6 +328,11 @@ class Site:
         mat = mat or self.p.tint
         w.quad(m or self.mesh, mat, s0, w.L if s1 is None else s1, y0, y1, o, G.blank_u(self.p.band) + G.band_v(self.p.band) if mat in G.TEXTURED else None)
 
+    def sheet(self, w, y0, y1, s0=0.0, s1=None):
+        """Plain wall in one piece beside one that is cut into storeys: a hair past its ends, or daylight shows
+        in specks along the corner."""
+        self.blank(w, y0, y1, s0 - 0.006, (w.L if s1 is None else s1) + 0.006)
+
     def sides(self, but=()):
         """Every wall but the front."""
         yard = max((e for e in self.lot.walls if e not in but and e.seen and not e.open and not any(e.cut)), key=lambda e: e.w.L, default=None)
@@ -339,25 +345,29 @@ class Site:
             w = e.w if not any(e.cut) else e.w.cut(e.cut[0], e.w.L - e.cut[1])
             nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
             if not nb or not e.seen:
-                self.blank(w, e.shut or -0.25, self.top)
+                self.sheet(w, e.shut or -0.25, self.top)
                 continue
             if not e.open:
-                self.back(w, nb, e is yard)
+                self.back(e, w, nb, e is yard)
                 continue
             self.storeys(w, nb, e.faces and e.street < LIGHT)
             if e.faces and e.street < 30:
                 self.coolers(w, nb)
         self.boards()
 
-    def back(self, w, nb, door):
+    def back(self, e, w, nb, door):
         """A wall over a yard or an alley: the same storeys, plainer. No shop below, now and then a bay without
-        windows, the back door there or between two windows."""
+        windows, but not at a corner seen from the street; the back door there or between two windows."""
         p, r, step = self.p, self.r, w.L / nb
         a, b, at = 0.0, w.L, step * (nb // 2)
+        free = [not any(q.open and min(G.dist(q.w.a, end), G.dist(q.w.b, end)) < 0.4 for q in self.lot.walls) for end in (e.w.a, e.w.b)]
         if nb > 2 and r.random() < 0.45 and not self.tints:
-            a, b = (step, b) if r.random() < 0.5 else (a, b - step)
-            self.blank(w, -0.25, self.top, *((0.0, a) if a else (b, w.L)))
-            at = step / 2 if a else w.L - step / 2
+            left = r.random() < 0.5
+            if any(free):
+                left = left if all(free) else free[0]
+                a, b = (step, b) if left else (a, b - step)
+                self.sheet(w, -0.25, self.top, *((0.0, a) if left else (b, w.L)))
+                at = step / 2 if left else w.L - step / 2
         own = self.bands.get(0)
         if self.band(0) == G.B_SHOP:
             self.bands[0] = p.band
@@ -396,7 +406,7 @@ class Site:
     def party(self, e):
         """What the neighbour leaves bare of the wall between them, up to where that one ends."""
         for a, b in e.bare:
-            self.blank(e.w, -0.25, min(e.shut, self.top), a, b)
+            self.sheet(e.w, -0.25, min(e.shut, self.top), a, b)
 
     def foundation(self):
         """The strip of masonry under the front of a timber house."""
