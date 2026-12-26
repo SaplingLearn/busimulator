@@ -35,6 +35,7 @@ const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycl
 const RUN_STRIDES = [2.1, 3.4];
 const LEAN_RATE = 6;
 const SHADOW_DISTANCE = 90;      // m: no blob shadow beyond this
+const CAST_DISTANCE = 120;       // m: nor one from the sun (a person is 14 pixels tall there, the shadow a line; it is the same body once more)
 
 // ---- the animation texture -------------------------------------------------------------------
 let _anim = null;
@@ -102,7 +103,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     m.castShadow = castShadow; m.receiveShadow = receiveShadow;
     m.customDepthMaterial = depth;
   }
-  near.castWith(nearMesh); far.castWith(farMesh); dist.castWith(distMesh);
+  near.castWith(nearMesh); far.castWith(farMesh); dist.castWith(distMesh, () => nCast);
   nearMesh.name = 'crowd-near'; farMesh.name = 'crowd-far'; distMesh.name = 'crowd-distant';
   const object = new THREE.Group();
   object.name = riders ? 'riders' : 'crowd';
@@ -191,7 +192,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const sphere = new THREE.Sphere();
   const upload = (g, n) => { if (!n) return; g.buffer.clearUpdateRanges(); g.buffer.addUpdateRange(0, n * INSTANCE_FLOATS); g.buffer.needsUpdate = true; };
   const camPos = new THREE.Vector3();
-  let nNear = 0, nFar = 0, nDist = 0, nShadow = 0, lastMs = 0;
+  let nNear = 0, nFar = 0, nDist = 0, nCast = 0, nShadow = 0, lastMs = 0; // nCast: the first of the distant ones, those near enough to throw a shadow
 
   function writeRecord(dst, slot, i) {
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
@@ -216,7 +217,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     if (cam) cam.getWorldPosition(camPos);
     const nd = near.data, fd = far.data, dd = dist.data;
     const sm = shadowMesh?.instanceMatrix.array;
-    nNear = nFar = nDist = nShadow = 0;
+    nNear = nFar = nDist = nCast = nShadow = 0;
     const kLean = 1 - Math.exp(-LEAN_RATE * dt);
     for (let i = 0; i < count; i++) {
       if (i >= gapFrom && i < gapTo) { i = gapTo - 1; continue; }
@@ -275,7 +276,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
 
       if (!cam || d < lodDistance) writeRecord(nd, nNear++, i);
       else if (d < farDistance) writeRecord(fd, nFar++, i);
-      else writeRecord(dd, nDist++, i);
+      else if (d >= CAST_DISTANCE) writeRecord(dd, nDist++, i);
+      else { // the first one that throws no shadow makes room at the end
+        if (nCast < nDist) dd.copyWithin(nDist * INSTANCE_FLOATS, nCast * INSTANCE_FLOATS, (nCast + 1) * INSTANCE_FLOATS);
+        writeRecord(dd, nCast++, i); nDist++;
+      }
 
       if (sm && d < SHADOW_DISTANCE) {
         const o = nShadow++ * 16;

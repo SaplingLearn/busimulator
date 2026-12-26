@@ -55,6 +55,7 @@ const PANNIERS = [0x1d1f22, 0x3a3d42, 0xc9a23a, 0x9a2e2a, 0x27344f, 0x4f5a3a, 0x
 const BIKE_FLOATS = 16;           // per bike: x y z heading | wheel crank steer lean | colour scale pitch kind | flags wear seed 0
 const LEAN_RATE = 6;
 const LOD_AT = [2.8, 7.5, 20];      // m: level 0 nearer than the first, then 1, 2 and 3 (distances for lodDistance 14 or more)
+const CAST_DISTANCE = 120;        // m: no shadow from the sun beyond this (as for people, src/crowd.js)
 const LOD_SLACK = 1.07;           // a level is left only this far past its distance: no flicker at the edge
 const MAX_NEAR = 5, MAX_MIDDLE = 16; // bikes at level 0 and 1 at once; a full rack beside the camera pulls the distances in
 const DRAWS_PER_BIKE = 11;        // the most ranges one bike is drawn as
@@ -343,9 +344,9 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
         roll[i] += (clamp(Math.atan(turn * v / 9.81), -0.45, 0.45) - roll[i]) * k;
         dirty[i] = 1;
       }
-      let lod = 0;
+      let lod = 0, d = 0;
       if (cam) {
-        const dx = px[i] - camPos.x, dy = py[i] + 0.5 - camPos.y, dz = pz[i] - camPos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const dx = px[i] - camPos.x, dy = py[i] + 0.5 - camPos.y, dz = pz[i] - camPos.z; d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d > maxDistance) continue;
         // the level by distance; the one it has now holds a little longer
         const old = lodOf[i];
@@ -359,7 +360,7 @@ export function createBicycleCrowd({ capacity = 64, lodDistance = 30, maxDistanc
       if (dirty[i]) { write(i); any = true; }
       const n = drawBike(main, 0, i, lod);
       if (lod < 2) triNear += n; else triFar += n;
-      if (mesh.castShadow) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
+      if (mesh.castShadow && d < CAST_DISTANCE) drawBike(shade, half, i, 3); // the coarsest: a shadow map texel is 6 to 13 cm
       moved[i] = 0;
     }
     nNear = nLod[0] + nLod[1]; nFar = nLod[2] + nLod[3]; nTris = triNear + triFar;

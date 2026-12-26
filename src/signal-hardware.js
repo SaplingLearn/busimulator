@@ -21,6 +21,7 @@ export const HARDWARE = {
   black: 0x1a1c1e, galvanised: 0x9fa5a9, housing: 0x17181a, inside: 0x0e0f10, edge: 0xf2d91a,
   bladeGreen: 0x0e7a5c, bladeWhite: 0xeeeeea, button: 0xb9bdc0, footing: 0xa9a59b,
   drawDistance: 330, smallDistance: 90,   // m; push buttons, hangers and collars only this near
+  castDistance: 130,                      // m: no shadow from the sun beyond this (as for cars, src/traffic.js)
   lamps: { r: 0xff2a1a, y: 0xffae1f, g: 0x2bffb0, hand: 0xff7a1a, walk: 0xf3f6ff },
 };
 
@@ -227,6 +228,13 @@ export function createSignalHardware(ctx) {
   const pedState = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, peds.length) * 3), 3).setUsage(THREE.DynamicDrawUsage);
   pedMesh.geometry.setAttribute('iState', pedState);
 
+  // those near enough to throw a shadow come first in each list; the shadow pass draws only them
+  const casters = { metal: 0, head: 0, ped: 0 };
+  for (const [mesh, key] of [[metal, 'metal'], [headMesh, 'head'], [pedMesh, 'ped']]) {
+    let all = 0;
+    mesh.onBeforeShadow = () => { all = mesh.count; mesh.count = casters[key]; };
+    mesh.onAfterShadow = () => { mesh.count = all; };
+  }
   const tri = (g) => g.attributes.position.count / 3;
   const triPer = { metal: tri(metal.geometry), head: tri(headMesh.geometry), ped: tri(pedMesh.geometry) };
 
@@ -239,6 +247,8 @@ export function createSignalHardware(ctx) {
   }
   const sphere = new THREE.Sphere(), SIG = { g: 2, y: 1, r: 0 }, PEDS = { stop: 0, flash: 1, walk: 2 };
   let tris = 0;
+  /** Is it this round's turn? The first (0) takes what is near enough to throw a shadow, the second the rest. */
+  const turn = (round, x, z, cam) => ((x - cam.x) ** 2 + (z - cam.z) ** 2 < H.castDistance * H.castDistance) === (round === 0);
   function visible(x, y, z, r, cam, D2) {
     const dx = x - cam.x, dz = z - cam.z;
     if (dx * dx + dz * dz > D2) return false;
@@ -255,38 +265,47 @@ export function createSignalHardware(ctx) {
     pedMat.userData.uniforms.uBlink.value = (ctx.clock.seconds % 1) < 0.55 ? 1 : 0;
     let n = 0;
     const mm = metal.instanceMatrix.array, mc = metal.instanceColor.array, ms = metalShape.array;
-    for (let k = 0; k < nM; k++) {
-      const o = k * 16, D = shapes[k * 3 + 2] ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
-      if (dx * dx + dz * dz > D) continue; // most of them: before a call that has to pack its numbers
-      if (!visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, D)) continue;
-      for (let i = 0; i < 16; i++) mm[n * 16 + i] = mats[o + i];
-      mc[n * 3] = cols[k * 3]; mc[n * 3 + 1] = cols[k * 3 + 1]; mc[n * 3 + 2] = cols[k * 3 + 2];
-      ms[n * 2] = shapes[k * 3]; ms[n * 2 + 1] = shapes[k * 3 + 1];
-      n++;
+    for (let round = 0; round < 2; round++) {
+      if (round === 1) casters.metal = n;
+      for (let k = 0; k < nM; k++) {
+        const o = k * 16, D = shapes[k * 3 + 2] ? S2 : D2, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z;
+        if (dx * dx + dz * dz > D) continue; // most of them: before a call that has to pack its numbers
+        if (!turn(round, mats[o + 12], mats[o + 14], cam) || !visible(mats[o + 12], mats[o + 13], mats[o + 14], R[k], cam, D)) continue;
+        for (let i = 0; i < 16; i++) mm[n * 16 + i] = mats[o + i];
+        mc[n * 3] = cols[k * 3]; mc[n * 3 + 1] = cols[k * 3 + 1]; mc[n * 3 + 2] = cols[k * 3 + 2];
+        ms[n * 2] = shapes[k * 3]; ms[n * 2 + 1] = shapes[k * 3 + 1];
+        n++;
+      }
     }
     metal.count = n; send(metal.instanceMatrix, n); send(metal.instanceColor, n); send(metalShape, n);
     tris = n * triPer.metal;
     n = 0;
     const hm = headMesh.instanceMatrix.array, hs = headState.array;
-    for (let k = 0; k < heads.length; k++) {
-      const h = heads[k];
-      if (!visible(h.x, h.y, h.z, 0.8, cam, D2)) continue;
-      writeM(hm, n * 16, h.x, h.y, h.z, h.scale, h.h);
-      const st = h.bike >= 0 ? signals.bike?.(h.bike) : signals.lane(h.lane);
-      hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
-      n++;
+    for (let round = 0; round < 2; round++) {
+      if (round === 1) casters.head = n;
+      for (let k = 0; k < heads.length; k++) {
+        const h = heads[k];
+        if (!turn(round, h.x, h.z, cam) || !visible(h.x, h.y, h.z, 0.8, cam, D2)) continue;
+        writeM(hm, n * 16, h.x, h.y, h.z, h.scale, h.h);
+        const st = h.bike >= 0 ? signals.bike?.(h.bike) : signals.lane(h.lane);
+        hs[n * 3] = st ? SIG[st] : -1; hs[n * 3 + 1] = h.plate ? (h.edge ? 2 : 1) : 0; hs[n * 3 + 2] = h.arrow ? 1 : 0;
+        n++;
+      }
     }
     headMesh.count = n; send(headMesh.instanceMatrix, n); send(headState, n);
     tris += n * triPer.head;
     n = 0;
     const pm = pedMesh.instanceMatrix.array, ps = pedState.array;
-    for (let k = 0; k < peds.length; k++) {
-      const p = peds[k];
-      if (!visible(p.x, p.y, p.z, 0.5, cam, D2)) continue;
-      writeM(pm, n * 16, p.x, p.y, p.z, 1, p.h);
-      const st = signals.crossing(p.crossing), left = st === 'flash' && signals.crossingLeft ? Math.min(99, signals.crossingLeft(p.crossing)) : -1;
-      ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
-      n++;
+    for (let round = 0; round < 2; round++) {
+      if (round === 1) casters.ped = n;
+      for (let k = 0; k < peds.length; k++) {
+        const p = peds[k];
+        if (!turn(round, p.x, p.z, cam) || !visible(p.x, p.y, p.z, 0.5, cam, D2)) continue;
+        writeM(pm, n * 16, p.x, p.y, p.z, 1, p.h);
+        const st = signals.crossing(p.crossing), left = st === 'flash' && signals.crossingLeft ? Math.min(99, signals.crossingLeft(p.crossing)) : -1;
+        ps[n * 3] = st ? PEDS[st] : -1; ps[n * 3 + 1] = left >= 10 ? DIGITS[Math.floor(left / 10)] : 0; ps[n * 3 + 2] = left >= 0 ? DIGITS[left % 10] : 0;
+        n++;
+      }
     }
     pedMesh.count = n; send(pedMesh.instanceMatrix, n); send(pedState, n);
     tris += n * triPer.ped;

@@ -1997,11 +1997,12 @@ export function createPersonInstanceGeometry(geo, capacity, shadow = null) {
   ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   return {
     geometry: ig, data, buffer: buf, triangles: n / 3, shadowTriangles: (shadow ?? geo).index.count / 3,
-    /** The mesh of this geometry throws its shadow with the other body. */
-    castWith(mesh) {
+    /** The mesh of this geometry throws its shadow with the other body; casters(): how many of the first instances do (all). */
+    castWith(mesh, casters = null) {
       if (!shadow) return;
-      mesh.onBeforeShadow = () => ig.setDrawRange(n, shadow.index.count);
-      mesh.onAfterShadow = () => ig.setDrawRange(0, n);
+      let all = 0;
+      mesh.onBeforeShadow = () => { ig.setDrawRange(n, shadow.index.count); all = ig.instanceCount; if (casters) ig.instanceCount = casters(); };
+      mesh.onAfterShadow = () => { ig.setDrawRange(0, n); ig.instanceCount = all; };
     },
   };
 }
