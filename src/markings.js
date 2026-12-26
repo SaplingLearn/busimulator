@@ -580,14 +580,14 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
   const near = (pts) => { for (let i = 0; i < pts.length; i += 2) if (pts[i] > zone[0][0] - 40 && pts[i] < zone[1][0] + 40 && pts[i + 1] > zone[0][1] - 40 && pts[i + 1] < zone[2][1] + 40) return true; return false; };
   const roads = (data.roads ?? []).filter((r) => (r.l ?? 0) === 0 && near(r.pts));
   const K = new FlatBuilder();
-  const brick = col.kenmoreBrick, soldier = col.kenmoreSoldier, service = K.color(PALETTE.roadService);
+  const brick = col.kenmoreBrick, soldier = col.kenmoreSoldier, service = Object.assign(K.color(PALETTE.roadService), { kind: KIND.roadService });
   // 1. plazas
   for (const rings of data.areas?.plaza ?? []) if (near(rings[0])) K.polygon(rings, 0, brick);
   const caps = new Map();
   // 2. sidewalk ribbons, lawns, the footways over them (as src/ground.js has it), then the soldier course behind every kerb
   for (const r of roads) if (isLowered(r)) K.ribbon(r.pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, 0, brick, caps);
   K.flushCaps(caps, 0, brick);
-  for (const [kind, hex] of [['grass', PALETTE.grass], ['parking', PALETTE.parking]]) for (const rings of data.areas?.[kind] ?? []) if (near(rings[0])) K.polygon(rings, 0, K.color(hex));
+  for (const [kind, hex] of [['grass', PALETTE.grass], ['parking', PALETTE.parking]]) for (const rings of data.areas?.[kind] ?? []) if (near(rings[0])) K.polygon(rings, 0, Object.assign(K.color(hex), { kind: KIND[kind] })); // (their grain with them: plain green looked like a painted floor)
   for (const p of data.paths ?? []) if ((p.l ?? 0) === 0 && (p.k === 'f' || p.k === 'x') && near(p.pts)) K.ribbon(p.pts, p.w / 2, p.w / 2, 0, brick, caps, 8);
   K.flushCaps(caps, 0, brick, 8);
   for (const r of roads) if (r.k === 'service') K.ribbon(r.pts, r.w / 2, r.w / 2, 0, service, caps);

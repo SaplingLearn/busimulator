@@ -27,6 +27,7 @@ import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
+import { LEAVES_GLSL } from './foliage.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -99,6 +100,7 @@ const KINDS = {
   render: kind({ h: 3.3, l: 4.9, jh: 0.016, jl: 0.016, off: 0, tone: 0.015, relief: 0.005, joint: 0.55, tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }), // stucco or paint, with the joints that keep it from cracking
   indoor: kind({ tile: 1.1, grain: [0.045, 0.05, 0, 0.05], dirt: 0, tint: 0 }), // open parking levels: under lamps that burn day and night
   indoorlamp: kind({ dirt: 0, tint: 0 }),       // those lamps
+  greens: kind({ dirt: 0, tint: 0 }),           // clipped hedges and shrubs, modelled as plain bodies: leaves (src/foliage.js)
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -134,6 +136,7 @@ const RULES = [
   [/neon/, 'neon'],
   [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
   [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
+  [/shrub|heather_plant|pink_plant|flower_plant/, 'greens'],
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
   [/glass_(rail|sheet|canopy|under)|canopy_glass/, 'glass_sheet'],
   [/mirror/, 'mirror'],
@@ -862,7 +865,21 @@ const body = /* glsl */ `
     diffuseColor.rgb *= wall * surfW.w + trim * surfW.z + paint * surfW.y + surfW.x;
     surfAO = mix(1.0, surfAO, stone + 0.6 * surfW.y);
     #else
-    if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;
+    if (surfK == ${SURFACE_KIND.greens}) {
+      vec3 P = cameraPosition + (vec4(surfE, 0.0) * viewMatrix).xyz, N = abs(surfN); // by the place in the world, so that two faces have one pattern
+      vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
+      float see = 1.0 - smoothstep(0.35, 0.9, min(length(surfEx), length(surfEy)) / 0.055);
+      diffuseColor.rgb *= 1.25; surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0);
+      if (see > 0.0) {
+        vec4 a = flLeaves(p, 0.055), b = flLeaves(p.yx * 1.03 + 3.7, 0.034);
+        float on = step(0.4, fract(a.x * 5.71)) * smoothstep(0.08, 0.2, a.y);
+        vec4 s = mix(vec4(b.x * 0.8, b.y * 0.7, b.zw), a, on);
+        vec3 shade = (0.62 + 0.95 * s.x) * (0.3 + 0.95 * s.y) * mix(vec3(1.0), vec3(1.25, 1.08, 0.8), step(0.7, fract(s.x * 7.3)));
+        diffuseColor.rgb *= mix(vec3(1.0), shade, see) * (1.0 + 0.12 * (flHash(floor(p * 3.0)) - 0.5) * see);
+        surfSlope = vec3(-0.7 * see * s.zw, 0.0);
+      }
+    }
+    else if (surfK > ${SURFACE_KIND.glass_sheet} && surfK != ${SURFACE_KIND.mirror}) diffuseColor.rgb *= wall * tint * soil;
     else { surfAO = 1.0; surfSun = 1.0; surfSlope = vec3(0.0); }
     #endif
   }
@@ -913,7 +930,7 @@ ${surfaceHooks.vertexPars}`);
     #endif
   }
 ${surfaceHooks.vertex}`);
-    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
+    f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${LEAVES_GLSL}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);
     f = put(f, '#include <lights_fragment_end>', `  reflectedLight.indirectDiffuse *= surfAO;\n  reflectedLight.directDiffuse *= surfSun;
