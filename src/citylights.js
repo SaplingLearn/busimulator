@@ -370,7 +370,7 @@ void main() {
   if (r >= 1.0) discard;
   // the lamp itself, small and white; round it the light that hangs in the air, wider and warmer. Close by the glass
   // is there to be seen (LENS_FRAG), and the light before it steps back.
-  float a = (1.0 - r * r) * exp(-r * r * 4.2) * (1.0 - vNear * (0.25 + 0.5 * exp(-r * r * 14.0)));
+  float a = (1.0 - r * r) * exp(-r * r * 4.2) * (1.0 - 0.45 * vNear);
   gl_FragColor = vec4(vColor * (a * mix(vec3(0.95, 0.97, 1.0), vec3(1.06, 0.74, 0.46), smoothstep(0.05, 0.75, r)) + 0.9 * (1.0 - vNear) * exp(-r * r * 60.0)) * fogK(), 1.0);
 }`;
 
