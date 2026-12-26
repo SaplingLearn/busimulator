@@ -73,7 +73,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
-| Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/test_snags.mjs` (cars, posts and bikes), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
+| Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
