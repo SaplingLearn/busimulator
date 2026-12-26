@@ -240,7 +240,7 @@ def open_office(P, D, c, desk="auto_desks", lounge_=True):
         if t:
             for x in (-w / 4, w / 4):
                 for s in (1, -1):
-                    D.at(t, "auto_chair", x + D.rng.uniform(-0.12, 0.12), s * (d / 2 + 0.32), (180 if s > 0 else 0) + D.rng.randint(-25, 25), tint=cloth)
+                    D.at(t, "auto_chair", x + D.rng.uniform(-0.12, 0.12), s * (d / 2 + 0.44), (180 if s > 0 else 0) + D.rng.randint(-20, 20), tint=cloth)
         return bool(t)
     D.field(w + 1.35, d + 2.0, island, a=a)
     blank, _ = sides(D)
@@ -286,7 +286,9 @@ def pantry(P, D, c):
     r = D.r
     lights(P, D, c, "auto_dome", 2.6, 2.6, any_of(D, "pots"))
     D.wall("auto_pantry", "corner", sides(D)[0] or None, front=0.9, tint=any_of(D, "paints"), tint2=any_of(D, "woods"))
-    tables(P, D, c, "auto_table_round", "auto_woodchair", (2.1, 2.1), most=9)
+    tables(P, D, c, "auto_table_round", "auto_woodchair", (2.2, 2.2), most=max(6, int(r.area / 8)), n=3)
+    if r.area > 45:
+        settle(P, D, c, (r.rect[0] + r.rect[2]) / 2, (r.rect[1] + r.rect[3]) / 2)
     D.wall("auto_cooler", "corner", gap=0.2, front=0.5)
     D.wall("auto_bins", "corner", gap=0.2, front=0.5)
     D.wall("auto_vending", "corner", front=0.8, tint=any_of(D, "paints")) if r.area > 24 else None

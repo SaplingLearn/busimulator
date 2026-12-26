@@ -777,6 +777,46 @@ def things(K):
     p.solid(-0.62, -0.32, 0.32, 0.33, 1.1)
     p = K.part("auto_mat", tags="floor mat")                         # exercise mat 1.0 x 2.0
     p.box("fabric_tint", -0.5, 0, -1.0, 0.5, 0.025, 1.0)
+    with p.at(0.3, 0.025, -0.82, ry=12):                             # a block and a folded towel on it
+        p.box("auto_foam", -0.12, 0, -0.08, 0.12, 0.1, 0.08)
+    p.box("plastic_white", -0.36, 0.025, 0.62, -0.06, 0.06, 0.86)
+    p = K.part("auto_barre", tags="studio dance")                    # barre on two feet, 2.4 long
+    for x in (-1.05, 1.05):
+        p.box("steel_dark", x - 0.03, 0, -0.3, x + 0.03, 0.04, 0.3)
+        p.rod("steel", (x, 0.02, 0), (x, 1.08, 0), 0.02, 5)
+    for y in (0.82, 1.08):
+        p.rod("oak_light", (-1.2, y, 0), (1.2, y, 0), 0.022, 6, True)
+    p.solid(-1.2, -0.12, 1.2, 0.12, 1.1)
+    p = K.part("auto_wall_bars", "wall", tags="gym")                 # climbing bars on a wall, 1.0 wide, 2.5 high
+    for x in (-0.5, 0.44):
+        p.box("auto_wood_tint", x, 0, 0, x + 0.06, 2.5, 0.14, "-z")
+    for k in range(12):
+        p.box("oak_light", -0.44, 0.16 + 0.2 * k, 0.06, 0.44, 0.195 + 0.2 * k, 0.1)
+    p.solid(-0.5, 0, 0.5, 0.16, 2.5)
+    p = K.part("auto_balls", "wall", tags="gym")                     # a rack with two rows of large balls, 1.8 wide
+    for x in (-0.9, 0.86):
+        p.box("steel_dark", x, 0, 0, x + 0.04, 1.75, 0.5, "-z")
+    for y, m in ((0.14, 0), (0.95, 1)):
+        for z in (0.1, 0.42):
+            p.rod("steel_dark", (-0.88, y, z), (0.88, y, z), 0.015, 4)
+        for k in range(3):
+            prof = [(0.05, 0.02), (0.2, 0.09), (0.28, 0.28), (0.2, 0.47), (0.05, 0.54)]
+            p.lathe(("fabric_tint", "auto_orange", "plastic_grey", "auto_soap")[(k + m) % 4], -0.57 + 0.57 * k, 0.27, [(a, b + y - 0.02) for a, b in prof], 8)
+    p.solid(-0.9, 0, 0.9, 0.55, 1.75)
+    p = K.part("auto_mat_rolls", "wall", tags="gym store")           # shelf with rolled mats, 1.4 wide
+    for x in (-0.7, 0.67):
+        p.box("auto_wood_tint", x, 0, 0, x + 0.03, 1.3, 0.62, "-z")
+    for k in range(3):
+        y = 0.06 + 0.42 * k
+        p.box("auto_wood_tint", -0.67, y - 0.03, 0, 0.67, y, 0.62, "-z")
+        for i in range(6):
+            p.rod(("fabric_tint", "fabric_tint2", "auto_foam")[(i + k * 2) % 3], (-0.55 + 0.22 * i, y + 0.095, 0.04), (-0.55 + 0.22 * i, y + 0.095, 0.6 - 0.03 * ((i * 5 + k) % 3)), 0.09, 7, True)
+    p.box("auto_wood_tint", -0.7, 1.3, 0, 0.7, 1.33, 0.62, "-z")
+    p.solid(-0.7, 0, 0.7, 0.62, 1.33)
+    p = K.part("auto_bag", "ceiling", tags="gym")                    # a heavy bag that hangs in a room of about 3.2 m
+    p.rod("steel_dark", (0, 0, 0), (0, -0.75, 0), 0.012, 4)
+    p.cyl("fabric_tint", 0, 0, -1.95, -0.75, 0.17, n=9)
+    p.cyl("plastic_black", 0, 0, -1.2, -1.12, 0.174, n=9, caps=False)
     p = K.part("auto_rug", tags="floor rug")                         # rug under a group of seats, 3.4 x 2.6, a border in the second colour
     p.quad("fabric_tint", (-1.7, 0.008, 1.3), (1.7, 0.008, 1.3), (1.7, 0.008, -1.3), (-1.7, 0.008, -1.3))
     for z0, z1 in ((-1.12, -1.02), (1.02, 1.12), (-0.05, 0.05)):

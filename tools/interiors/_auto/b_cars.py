@@ -9,15 +9,16 @@ def parking_house(I, b):
     """way/468538536: two decks of parked cars with a glazed hall at the avenue."""
     P = Plan(I, b, look(wall={"garage": "auto_brick_painted", "hall": "paint_white"}, floor={"hall": "auto_floor_dark"}, columns="square", column=0.56, column_mat="plaster_white", beams="concrete", duct="auto_duct_white", lamp={"garage": ("auto_strip", 5.6, 4.6, None)}, pots=("#3E6C8C", "#D9A53A"), rail="steel", accents={}))
     W, D = P.W, P.D
-    a = P.core(38.0, 9.0, "back", "A", wash=0)
+    a = P.core(38.0, 9.0, "back", "A", wash=0) + 4.2      # beside the stair and the lift for people: one for cars, behind a roller door
+    dep = 9.0 + P.depth
     F = P.floor(0)
     F.z("lobby", "lobby", 34.0, 0, 47.0, 9.0, **{"with": {"seats": 2}})
     F.z("bicycle hall", "bikes", 47.0, 0, W, 9.0, to="lobby")
     F.z("office", "office", 27.0, 0, 34.0, 9.0, to="lobby")
-    F.ring("parking hall", "parking", [(0, 0), (27.0, 0), (27.0, 9.0), (38.0, 9.0), (38.0, 9.0 + P.depth), (a, 9.0 + P.depth), (a, 9.0), (W, 9.0), (W, D), (0, D)], **{"with": {"along_": "u"}})
+    F.ring("parking hall", "parking", [(0, 0), (27.0, 0), (27.0, 9.0), (38.0, 9.0), (38.0, dep), (a, dep), (a, 9.0), (W, 9.0), (W, D), (0, D)], **{"with": {"along_": "u", "lift": (a - 2.1, dep)}})
     F = P.floor(1)
-    F.z("lobby", "lobby", 34.0, 0, 47.0, 9.0, **{"with": {"desk": False, "seats": 1}})
-    F.ring("parking hall", "parking", [(0, 0), (34.0, 0), (34.0, 9.0), (38.0, 9.0), (38.0, 9.0 + P.depth), (a, 9.0 + P.depth), (a, 9.0), (47.0, 9.0), (47.0, 0), (W, 0), (W, D), (0, D)], **{"with": {"along_": "u", "fill": 0.55}})
+    F.z("lobby", "lobby", 34.0, 0, 45.6, 9.0, **{"with": {"desk": False, "seats": 1}})
+    F.ring("parking hall", "parking", [(0, 0), (34.0, 0), (34.0, 9.0), (38.0, 9.0), (38.0, dep), (a, dep), (a, 9.0), (45.6, 9.0), (45.6, 0), (W, 0), (W, D), (0, D)], **{"with": {"along_": "u", "fill": 0.55, "lift": (a - 2.1, dep)}})
     P.finish()
 
 

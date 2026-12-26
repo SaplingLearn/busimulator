@@ -25,6 +25,7 @@ from .._dress import Dress
 from . import geo
 from .looks import LOOK
 
+DAY = 0.2                      # less glass than this seen from the middle of a room (_daylight): lamps on by day
 T = 0.06                       # half of a partition's thickness
 DOOR = {"door": 0.92, "double": 1.7, "glass": 1.7, "steel": 1.0, "wide": 2.4, "roller": 2.6}
 
@@ -140,7 +141,8 @@ class Room(Dress):
             if not solid or len(gone) > 24:
                 break
             most = max(set(w), key=lambda x: (x is not None, w.count(x)))
-            stuck = [q for q, x in zip(doors, w) if x is None or x != most] or doors
+            tie = most is not None and sum(w.count(x) == w.count(most) for x in set(w) if x is not None) > 1
+            stuck = [q for q, x in zip(doors, w) if x is None or tie or x != most] or doors
             p = min(solid, key=lambda p: min(min(math.dist(q, c) for c in self.foot(p["part"], p["u"], p["v"], p["rot"])) for q in stuck))
             gone.append(p["part"])
             for q in [q for q in self.placed if q is not p and q["how"] == "floor" and q["y"] > p["y"] + 0.3 and math.dist((q["u"], q["v"]), (p["u"], p["v"])) < 1.0]:
@@ -270,6 +272,7 @@ class Plan:
             self._links(F)
         for F in self.floors:
             self._glimpses(F)
+        self._daylight()
         for k, upper, tall, w, sill in self.looks:
             hall = next(c for F in self.floors[:k + 1][::-1] for c in F.cells.values() if c.name == tall and c.room)
             self._glass(self.floors[k].cells[upper].room, hall.room, w, sill)
@@ -284,6 +287,23 @@ class Plan:
                     self._furnish(c)
         for fn in self.after:
             fn(self)
+
+    def _daylight(self):
+        """Lamps on by day too in corridors and in deep rooms, where little of the sky is seen from the middle."""
+        got = {}
+        for F in self.floors:
+            for c in F.cells.values():
+                r = c.room
+                for w in self.b.windows if r else ():
+                    y0, y1 = max(w.y0, r.y), min(w.y1, r.y + r.h)
+                    if y1 - y0 > 0.3 and min(seg_dist((w.u, w.v), *r.edge(e)[:2]) for e in range(len(r.ring))) < 0.7:
+                        u0, v0, u1, v1 = r.rect
+                        got[r] = got.get(r, 0.0) + w.w * (y1 - y0) / (1 + math.dist((w.u, w.v), ((u0 + u1) / 2, (v0 + v1) / 2)) ** 2)
+        for F in self.floors:
+            for c in F.cells.values():
+                if c.room and c.room.o["lamps"] is None and (self.uses[c.use].get("cat") == "way" or got.get(c.room, 0.0) < DAY):
+                    c.room.o["lamps"] = "always"
+        self.sky = got
 
     def _openings(self, F):
         """What the facade has in this storey: (u, v, width, facing, how much more to keep clear)."""

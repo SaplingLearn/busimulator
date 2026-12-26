@@ -1,6 +1,7 @@
 """Workshops of a makers' building, garages for cars, showrooms, movers' halls."""
 import math
 
+from .._builder import seg_dist
 from .tools import along, any_of, around, basics, corner, lights, lounge, sides, stand, tables, use, wall_things
 
 
@@ -217,9 +218,13 @@ def a_car(D, u, v, a, i=0, part=None):
 
 
 @use("parking", cat="garage", h=None, door="steel", way=True, lamps="always", name="parking hall")
-def parking(P, D, c, along_=None, fill=0.72, tint=None):
-    """Bays along both sides of lanes, wheel stops, painted lines; two bays in ten are empty, more where asked."""
+def parking(P, D, c, along_=None, fill=0.72, tint=None, lift=None):
+    """Bays along both sides of lanes, wheel stops, painted lines; some are empty. lift: a point by the wall with the cars' lift."""
     r = D.r
+    if lift:
+        e = min(range(len(r.ring)), key=lambda e: abs((lift[0] - r.edge(e)[0][0]) * r.edge(e)[4][0] + (lift[1] - r.edge(e)[0][1]) * r.edge(e)[4][1]) + (r.edge(e)[2] < 3.4) * 9 + seg_dist(lift, *r.edge(e)[:2]))
+        a, b, L, d, n = r.edge(e)
+        D.wall("auto_roller_door", (lift[0] - a[0]) * d[0] + (lift[1] - a[1]) * d[1], e, front=5.2)
     lights(P, D, c)
     u0, v0, u1, v1 = r.rect
     lane_u = (u1 - u0 >= v1 - v0) if along_ is None else along_ == "u"           # lanes run along u

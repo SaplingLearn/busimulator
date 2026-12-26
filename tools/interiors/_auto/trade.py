@@ -329,8 +329,9 @@ def gym(P, D, c):
 
 
 @use("dance", cat="studio", h=None, floor="auto_floor_ply", door="double", glimpse=0, name="movement studio")
-def dance(P, D, c, mats=True):
-    """Mirrors on one wall with a barre, an even wooden floor, mats."""
+def dance(P, D, c, mats=True, kind=None):
+    """Mirrors on one wall with a barre, an even wooden floor; then mats, or barres in rows, or bags and wall bars."""
+    kind = kind or D.rng.choice(("mats", "barres", "bags"))
     r = D.r
     lights(P, D, c, "auto_line", 3.6, 3.2)
     e, t, w = teaching_wall(D, 4)
@@ -348,8 +349,32 @@ def dance(P, D, c, mats=True):
                 p, q = f(a, 0.2), f(b, 0.2)
                 m.rod("oak_light", (p[0], r.y + y, p[1]), (q[0], r.y + y, q[1]), 0.022, 6, True)
     hue = any_of(D, "seats")
-    if mats:
+    long_ = 0 if r.rect[2] - r.rect[0] > r.rect[3] - r.rect[1] else 90
+    if kind == "barres":
+        D.field(3.6, 2.4, lambda u, v, i, j: bool(D.spot("auto_barre", u, v, long_)), most=12, a=long_)
+    elif kind == "bags" and 2.75 < r.h < 5:
+        def bag(u, v, i, j):
+            if i % 2:
+                return bool(D.spot("auto_mat", u, v, long_, tint=hue))
+            y = r.y + min(r.h, 3.0)
+            if not D.clear(u, v, 0.35) or any(a - 0.3 < u < c + 0.3 and b - 0.3 < v < d + 0.3 for a, b, c, d in r.ceil_voids):
+                return False
+            if r.h > 3.0:
+                D.I.mesh(r).box("steel_dark", u - 0.012, y, v - 0.012, u + 0.012, r.y + r.h, v + 0.012, "+y-y")
+            D.I._place(r, "auto_bag", u, v, y, 0, any_of(D, "seats"), None, False, "ceiling")
+            D.I.solid(r, (u - 0.17, v - 0.17, u + 0.17, v + 0.17), y - r.y - 1.95, 1.9)
+            return True
+        D.field(2.3, 2.6, bag, most=18)
+    elif mats:
         D.field(2.0, 2.7, lambda u, v, i, j: bool(D.spot("auto_mat", u, v, 0, tint=hue)), most=16)
+    others = [x for x in D.walls(blank=True) if x != e]
+    if kind == "bags":
+        for x in others[:2]:
+            along(D, "auto_wall_bars", x, gap=0.02, front=0.9, most=5, tint=any_of(D, "woods"))
+    D.wall("auto_mat_rolls", "any", others or None, front=0.8, tint=any_of(D, "woods"), tint2=any_of(D, "seats"))
+    D.wall("auto_balls", "any", others or None, front=0.8, tint=hue) if r.area > 50 else None
+    D.wall("auto_coats", "any", others or None, front=0.4)
+    corner(D, "auto_speakers") if r.area > 60 else None
     D.wall("auto_piano", "corner", front=0.8, tint=any_of(D, "woods"))
     corner(D, "auto_amp")
     corner(D, "auto_boxes") if mats else None

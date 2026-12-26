@@ -91,7 +91,7 @@ def media_house(I, b):
     F.run(x1, 19, W, 38, ["office", "meeting", "office", "office"])
     F.z("loading hall", "loading", x1, z, W, 66)
     F.z("model workshop", "model", x1, 66, W, D)
-    south = {1: ["open office", "control", "open office"], 2: ["class", "seminar", "class", "seminar", "pc"], 3: ["design", "crit", "design"]}
+    south = {1: ["open office", "rehearsal", "open office"], 2: ["class", "seminar", "class", "seminar", "pc"], 3: ["design", "crit", "design"]}
     north = {1: ["control", "control", "photo", "control"], 2: ["seminar", "office", "office", "class"], 3: ["paint", "draw"]}
     for F in P.floors[1:]:
         k = F.k
