@@ -980,7 +980,7 @@ def leventhal(mesh, b, ctx, rng, vols):
         if not G.point_in_ring(w.out(.05).at(w.L / 2), big_roof):
             w.rect(mesh, "bay_edge_metal", 0, w.L, L0, L1)
     side = K.Wall(at(iS + 1), at(iS + 2))
-    fill(mesh, side, R, 4.8, LEV_TOP, u1=side.L - stub_w.L)                   # the Castle's back stands 6 m south of its map outline
+    fill(mesh, side, R, -.2, LEV_TOP, u1=side.L - stub_w.L)                   # the Castle's back stands 6 m south of its map outline
     for w in (st.part(s(.07), st.L), wr.part(0, cut)):
         K.sweep(mesh, w, [(0, 0), (.06, 0), (.06, .14), (-.35, .14)], "bay_edge_metal", LEV_TOP - .1)
         w.out(-.35)

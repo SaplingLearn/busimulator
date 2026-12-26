@@ -19,7 +19,7 @@ CASTLE, ROOM = "way/29887049", "way/1563657701"
 BUILDINGS = {CASTLE, ROOM}
 PLAIN = {
     "castle_slate": (126, 135, 127), "castle_metal_roof": (85, 87, 90), "castle_oak_door": (138, 74, 43), "castle_dark_frame": (62, 58, 52),
-    "castle_sash_paint": (96, 92, 82), "castle_paving": (176, 170, 158), "castle_clad_stone": (190, 178, 152), "castle_party_brick": (142, 88, 68),
+    "castle_sash_paint": (96, 92, 82), "castle_paving": (176, 170, 158), "castle_clad_stone": (190, 178, 152), "castle_clad_door": (168, 157, 134), "castle_party_brick": (142, 88, 68),
     "castle_earth_grass": (112, 128, 78),
 }
 STONE, TRIM, SLATE, FRAME = "sandstone", "sand_trim", "castle_slate", "castle_dark_frame"
@@ -466,6 +466,7 @@ def roofs(t):
     stack(t, (307.5, 101.6), .42, .42, 14.5, 16.7, 1, STONE)
     stack(t, (305.95, 91.4), .5, .75, 9.5, 18.3, 1, "castle_party_brick")
     p = K.Wall((306.55, 106.9), (305.2, 88.2), tops=True)
+    K.Wall(NW_W, SW).rect(m, STONE, 0, 20.0, -.2, 10.2)
     p.box(m, "castle_party_brick", 0, p.L, 9.6, 15.55, -.4, 0, "flrk"), p.box(m, TRIM, 0, p.L, 15.55, 15.67, -.45, .05, "flrkt")
 
 
@@ -564,9 +565,17 @@ def room(mesh, b, ctx, rng, vols):
     for y in (.9, 1.7, 2.5):
         K.joints(t.m, n_, (), [y], 0, n_.L, 0, 3.3, "kit_dark", .014)
     K.joints(t.m, e_, [1.45, 2.9, 4.35], [3.3, 4.2], 0, e_.L, DECK, H, "kit_dark", .014)
-    K.door(t.m, n_, 1.35, .0, 1.7, 2.2, 2, "flush", FRAME, FRAME, far=far)
-    K.door(t.m, n_, 3.3, .0, .95, 2.2, 1, "flush", FRAME, FRAME, far=far)
+    K.door(t.m, n_, 1.35, .0, 1.7, 2.2, 2, "flush", "castle_clad_door", FRAME, far=far)
+    K.door(t.m, n_, 3.3, .0, .95, 2.2, 1, "flush", "castle_clad_door", FRAME, far=far)
     m.flat("castle_metal_roof", [frame_ring([nw, s_nw, s_sw, sw])], H - .05, True)
+    K.Wall(s_nw, s_sw).rect(m, "castle_clad_stone", 0, 5.8, -.2, H)
+    g = K.Wall(s_nw, (306.42, 113.09))                          # the barred gate of the passage along the building to the west
+    g.rect(m, "kit_dark", 0, g.L, -.2, 3.3, -.25)
+    for k in range(8):
+        u = .03 + (g.L - .06) * k / 7
+        g.box(far, FRAME, u - .02, u + .02, .05, 3.3, -.06, 0, "flr")
+    for y in (.1, 1.1, 3.27):
+        g.box(m, FRAME, 0, g.L, y - .04, y + .04, -.06, .01, "ftb")
     patio(t, ne)
     ctx.record(frame_ring([nw, s_nw, s_sw, sw]), 0.0, H)
     ctx.record(frame_ring([nw, sw, se, ne]), 0.0, DECK)
