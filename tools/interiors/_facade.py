@@ -37,6 +37,41 @@ def _eu(a, b):
     return ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
 
 
+def _chapel(area, note, pane):
+    """The same for the functions that draw the chapel's own doorways and leaded glass (tools/closeup/chapel_theology.py), which use
+    neither the kit's doors nor plain glass. pane: notes a window, as the upright rectangle round it."""
+    A = area
+
+    def doorway(p, _):
+        c, half = p["o"][:2]
+        w = p["w"].out(-A.RECESS - A.DOOR_LEAF)
+        note(w.at(c), w.n, half, A.LANDING, A.DOOR_HEAD, "chapel_oak_wood", False, "landmark", "panel", 2)
+
+    def box(w, o, sill):
+        pane(w.at(o[0] - o[1]), w.at(o[0] + o[1]), sill, o[2] + o[3], w.n)
+
+    def flank_glass(p, _):
+        for c in p["mids"]:
+            _, i = A.side_window(c)
+            box(p["w"].out(-A.G.CHAPEL_WINDOW_DEEP), i, A.G.CHAPEL_WINDOW[1] + 0.22)
+
+    def front_main(p, _):
+        d = p["d"]
+        c, w = A.great(d)[0][0], d.front.out(-A.RECESS - 0.35)
+        box(w, (c, *A.GREAT_WINDOW), A.GREAT_SILL)
+        for k in (-1, 0, 1):
+            box(w, (c + k * A.LOW_LIGHTS[0], *A.LOW_LIGHTS[1:]), A.LOW_SILL)
+
+    def river_main(p, _):
+        d = p["d"]
+        c, w = d.U1 - d.uc, d.river.out(-0.8)
+        box(w, (c, A.ROSE_OUTER, A.G.CHAPEL_ROSE[0], A.ROSE_OUTER), A.G.CHAPEL_ROSE[0] - A.ROSE_OUTER)
+        for k in (-1, 0, 1):
+            box(w, (c + k * 1.5, 0.42, 6.3, 0.62), 4.78)
+
+    return {"_doorway": doorway, "flank_glass": flank_glass, "front_main": front_main, "river_main": river_main}
+
+
 def _wrappers(G, note):
     """{function name: maker of its note()s}. Each gets the call's bound arguments (a dict) and its
     result, and says where the clear opening is: centre on the wall, outward normal, half width,
@@ -107,7 +142,7 @@ class Recorder:
     def __init__(self, G, kit=None):
         """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
         import inspect
-        self.G, self.rows, self.doors, self.on = G, [], [], False
+        self.G, self.rows, self.doors, self.panes, self.on = G, [], [], [], False
         here, there = _wrappers(G, self._note)
 
         def wrap(fn, tell):
@@ -125,6 +160,9 @@ class Recorder:
         for name, tell in here.items():
             if name in G:
                 G[name] = wrap(G[name], tell)
+        chapel = sys.modules.get("closeup.chapel_theology")
+        for name, tell in (_chapel(chapel, self._note, lambda *w: self.panes.append(w)) if chapel else {}).items():
+            setattr(chapel, name, wrap(getattr(chapel, name), tell))
         for name, tell in there.items():
             old = getattr(kit, name, None)
             if old is None:
@@ -145,7 +183,7 @@ class Recorder:
         self.doors.append(d)
 
     def begin(self):
-        self.doors, self.on = [], True
+        self.doors, self.panes, self.on = [], [], True
 
     # -- after the building is drawn ------------------------------------------------------------
 
@@ -207,7 +245,7 @@ class Recorder:
                     if math.dist(p, q) > 0.25:
                         win.append((p, q, yb, yt, nx, ny, 0))
         win += [(a, bb, y0, y1, nx, ny, 1) for a, bb, y0, y1, nx, ny in glass]
-        win = self._seen(win, front)
+        win = self._seen(win, front) + [(a, bb, y0, y1, *n, 1) for a, bb, y0, y1, n in self.panes]
         doors = [self._door(d, ups, front) for d in self.doors]
         vs = []
         for v in vols:
