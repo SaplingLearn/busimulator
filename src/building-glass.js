@@ -57,8 +57,8 @@ const TABLE_W = 4 + MAX_PANES;
 const TABLE_H = ATLAS_BANDS; // (glass without paint has no row: src/glass-sheets.js)
 /** Is a pane at atlas u of a band one of the shops told apart (glassUnit, glassTrade)? */
 export const isGlassUnit = (band, u) => band === UNIT_BAND && u > UNIT_U * 7.5;
-/** 'shop' or '' : what stands behind the panes of an atlas band. */
-export const glassRow = (band) => (BANDS[band]?.room === SHOP ? 'shop' : '');
+/** 'shop', 'hall' or '' : what stands behind the panes of an atlas band. */
+export const glassRow = (band) => (BANDS[band]?.room === SHOP ? 'shop' : BANDS[band]?.room === LOBBY ? 'hall' : '');
 
 const table = new THREE.DataTexture(new Float32Array(TABLE_W * TABLE_H * 4), TABLE_W, TABLE_H, THREE.RGBAFormat, THREE.FloatType);
 table.minFilter = table.magFilter = THREE.NearestFilter;
@@ -870,7 +870,7 @@ const after = /* glsl */ `
       if (near > 0.0 || px < 0.6) {
         GlassPane w = glassFind(a, vec4(0.0));
         // shops and lobbies keep their lights on by day; after dark the lit quads do it
-        vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * smoothstep(0.12, 0.3, skyOn.g);
+        vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
         if (w.kind.x > 0.5 && w.kind.x != ${CHURCH}.0) behind = mix(behind, glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
         side = w.side * near;
         at = surfP + (w.at - a.p);
@@ -920,9 +920,10 @@ const after = /* glsl */ `
         } else if (room > 0) {
           GlassAt a; a.V = V; a.px = px;
           GlassPane w = glassSheet(a, size, q, surfP, room, vSheet.w, surfSeed * 97.0);
-          vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * smoothstep(0.12, 0.3, skyOn.g);
+          vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
+          if (room == ${SHEET.lobby}) works = max(works, vec3(0.8, 0.74, 0.62) * glassShops);  // no lit quads there: src/citylights-windows.js
           vec3 body = behind * 0.3;                                       // what the glass itself sends back
-          behind = mix(vec3(0.03) * skyOn, glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
+          behind = mix(vec3(0.03) * skyOn + works * (room == ${SHEET.shop} || room == ${SHEET.lobby} ? 0.25 : 0.0), glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
           if (full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
           behind = behind * glassHue(paint) + body;
           if (vSheet.x > 0.05) { // the bead of rubber that holds it

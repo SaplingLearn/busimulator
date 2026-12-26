@@ -63,6 +63,7 @@ export async function decodeLitWindows(buf) {
   scaled(4096, 'u');
   return d;
 }
+const SHOP_ON = 17;                       // hours: before any dusk
 const BAND_PLAIN = 254, BAND_LOOSE = 255; // LIT_PLAIN, LIT_LOOSE there: a window without paint, no window at all
 const LAMP_SIZE = 0.57;                   // LIT_LAMP there, metres: what is smaller each way is a lamp
 
@@ -92,6 +93,7 @@ void main() {
   // someone gets up and puts the light on when it has grown too dark in the room, each at another moment (and out at
   // dawn); what is no window comes on slowly with the dusk
   float wait = fract(sin(dot(vec3(sched.xy, who.y), vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 0.9;
+  if (abs(sched.x - ${((SHOP_ON - 12) * 10).toFixed(1)}) < 0.5) wait = 0.03; // shops and halls have had their lights on all day: they only take over from the wall's shader
   float come = who.x > 254.5 ? uFade : smoothstep(wait, wait + 0.03, uFade) * (0.4 + 0.6 * uFade);
   float k = lit * come * uIntensity * 2.0;
   vColor = wcol.rgb * k;
@@ -462,16 +464,14 @@ export async function buildWindows(buf, T) {
     }
     // a house door and the light over it: one warm lamp in the hall
     if (m === 0 && d.band[i] === BAND_PLAIN && !shop && (h > 1.9 || h < 0.9)) { c.copy(palette[1]); out.k = 0.45 + 0.15 * r2; }
-    const hall = d.band[i] === BAND_PLAIN && !(shop && isShopfront(d.refs[d.bld[i]])) && sheetOf(d, i, isHome(d, i)) === SHEET.lobby;
-    if (hall) { // one room behind many panes: all lit, and alike
-      out.keep = true; c.copy(palette[2]); out.k = 0.8;
-      out.on = T.lateOn; out.off = 23 + hash01(d.bld[i], 87) * 2;
-    }
+    // a hall behind plain glass is one room: the wall's own shader lights it as a whole, by day and by night
+    if (d.band[i] === BAND_PLAIN && !(shop && isShopfront(d.refs[d.bld[i]])) && sheetOf(d, i, isHome(d, i)) === SHEET.lobby) continue;
     if (!out.keep) continue;
+    if (shop || glassRow(d.band[i]) === 'hall') out.on = SHOP_ON;
     // no two rooms have quite the same bulb
     const home = !lamp && !shop && d.band[i] !== BAND_LOOSE && (m === 0 || m === 1) && (!L || L.dim > 0) && isHome(d, i);
     if (home) { const t = hash01(s, 90) * 2 - 1; c.r *= 1 + 0.05 * t; c.g *= 1 - 0.02 * t; c.b *= 1 - 0.2 * t; }
-    if (shop && !hall && (!L || L.neon)) {
+    if (shop && (!L || L.neon)) {
       neonOf(d, i, saltOf[d.bld[i]], tube);
       if (tube.code) {
         c.multiplyScalar(0.6); // where tubes glow the lamps are turned down, or their colour would drown
