@@ -21,7 +21,7 @@ const collision = buildCollision({
 collision.setBounds(ground.bounds); collision.addWalls(layout.walls, 'transit');
 const t0 = performance.now(), S = createSurface({ ground, layout, net, collision }), ms = performance.now() - t0;
 const sum = (list) => list.reduce((a, k) => a + k.length, 0);
-console.log(`surface built in ${ms.toFixed(0)} ms: ${S.pieces.length} pieces, ${S.kerbs.length} kerb lines, ${(sum(S.kerbs) / 1000).toFixed(1)} km, ${S.ramps.length} ramps, ${S.aprons.length} aprons, ${S.stats.corners} rounded corners`);
+console.log(`surface built in ${ms.toFixed(0)} ms: ${S.pieces.length} pieces, ${S.kerbs.length} kerb lines, ${(sum(S.kerbs) / 1000).toFixed(1)} km, ${S.ramps.length} ramps, ${S.aprons.length} aprons, ${S.stats.corners} rounded corners, ${S.stats.smoothed} steps made good`);
 
 const hyp = Math.hypot, o = { x: 0, z: 0, heading: 0 };
 const rail = (x, z, pad = 3.4) => { const p = layout.project(x, z); return p.d < layout.at(p.s, {}).h + pad; };
