@@ -36,6 +36,7 @@ const T = {
   wide: 3,            // m: half the width from which paving is a yard or lot, not a passage or forecourt
   yard: 420,          // m2: an enclosed yard up to this size is paved in slabs
   front: 7.5,         // m from a street: what a crown hides here is as what lies beside it (a street tree stands in the walk)
+  fore: 22, stoop: 12, neck: 7, // m from a street and from a house: a forecourt, where it is open to other asphalt no wider than this
   bed: 1.75,          // m that a crown hangs out over the paving beside its bed
   grove: 260,         // m2: from this on the ground under trees is a grove's
   least: { [LOT]: 14, [COURT]: 10, [BRICK]: 10, [GRAVEL]: 30, [WOOD]: 24, [LAWN]: 9 }, // m2
@@ -111,6 +112,14 @@ say('under trees');
     return college[k] > p.n / 2 && area < 4000 ? COURT : LOT;
   });
   for (let i = 0; i < N; i++) if (paved[i]) label[i] = wide[i] ? kindOf[P.id[i]] : near(drives, i, 3.5) && !near(toStreet, i, 5) ? LOT : COURT;
+}
+{ // asphalt that comes round a house to its street side ends there: between a house and the walk lie slabs, where no driveway leads in
+  const houses = nearest(mask((i) => own[i] === HOUSE), g).d2, P = pieces(mask((i) => paved[i] && label[i] === LOT && near(toStreet, i, T.fore) && near(houses, i, T.stoop)), g), way = new Uint8Array(P.list.length), join = new Float32Array(P.list.length); let m = 0;
+  for (let i = w; i < N - w; i++) if (P.id[i] >= 0) for (const d of [i - 1, i + 1, i - w, i + w]) if (P.id[d] < 0 && label[d] === LOT) join[P.id[i]] += step;
+  P.list.forEach((p, k) => { if (join[k] > T.neck && join[k] > 0.35 * Math.sqrt(p.n * m2)) way[k] = 1; }); // (the near part of a lot, no forecourt)
+  for (let i = 0; i < N; i++) if (P.id[i] >= 0 && near(drives, i, 3)) way[P.id[i]] = 1;
+  for (let i = 0; i < N; i++) if (P.id[i] >= 0 && !way[P.id[i]]) { label[i] = COURT; m++; if (argv.includes('--fore') && P.list[P.id[i]].n) { const q = P.list[P.id[i]]; if (q.n * m2 > 40) console.log('  forecourt', Math.round(q.x), Math.round(q.z), Math.round(q.n * m2), 'm2, open to asphalt', join[P.id[i]].toFixed(0), 'm'); q.n = 0; } }
+  say(`forecourts: ${Math.round(m * m2)} m2 of slabs instead of asphalt`);
 }
 function hash(x, z) { const s = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233) * 43758.5453; return s - Math.floor(s); }
 say(`first reading: ${COVER_KINDS.map((k, i) => `${k} ${count((c) => label[c] === i + 1)}`).join(', ')}, open ${count((i) => bare(i) && !label[i])}`);

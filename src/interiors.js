@@ -414,9 +414,9 @@ export function createInteriors(ctx, target) {
   // ---- the pictures ---------------------------------------------------------------------------------
   let eyes = 1, dtNow = 0;
   function lights(night) {
-    // eyes get used to a room with little daylight (small windows, a deep hall) within half a second
-    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, m = mode === 'inside' && r >= 0 ? shown.light.rooms[r].bounce : null;
-    const want = m ? clamp((0.36 / Math.max(0.01, m[0] + m[2] / 2)) ** 0.75, 1, 2.6) : 1;
+    // eyes get used to a room with little daylight (small windows, a deep hall) or dark walls within half a second
+    const r = typeof gate === 'number' ? gate : gate?.a ?? -1, room = mode === 'inside' && r >= 0 ? shown.light.rooms[r] : null;
+    const want = room ? clamp((0.27 / Math.max(0.01, (room.bounce[0] + room.bounce[2] / 2) * room.rho)) ** 0.85, 1, 3.4) : 1;
     eyes += (want - eyes) * (fixed ? 1 : 1 - Math.exp(-dtNow / 0.2));
     const on = smooth(0.12, 0.5, night), U = uniforms;
     U.uDay.value.copy(hemi.color).lerp(hemi.groundColor, 0.4).multiplyScalar(hemi.intensity * DAY_GAIN * eyes);

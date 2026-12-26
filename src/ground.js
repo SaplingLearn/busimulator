@@ -378,12 +378,15 @@ function clipPoly(poly, axis, v, sign) {
 const OUTER = 160; // m: so far past the edge there may still be streets of this kind (src/beyond-ways.js)
 const grown = (b, m) => ({ minX: b.minX - m, maxX: b.maxX + m, minZ: b.minZ - m, maxZ: b.maxZ + m });
 
+/** m: the ground's own cells. With yards, lots and lawns in it (src/cover.js) a cell of 200 m brought 24,000 triangles behind the houses along. */
+const GROUND_CELL = CELL_SIZE / 2;
+
 export function chunkFlat(b, bounds, bottomFirst = false) {
   const { minX, maxX, minZ, maxZ } = bounds;
   // slab edges: the map edges plus the grid lines inside the map; slab i spans edges[i-1]..edges[i]
   const edges = (lo, hi) => {
     const e = [lo];
-    for (let k = cellIndex(lo) + 1; k * CELL_SIZE < hi; k++) if (k * CELL_SIZE > lo) e.push(k * CELL_SIZE);
+    for (let k = cellIndex(lo, GROUND_CELL) + 1; k * GROUND_CELL < hi; k++) if (k * GROUND_CELL > lo) e.push(k * GROUND_CELL);
     e.push(hi);
     return e;
   };
@@ -391,7 +394,7 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
   // slab index: 0 = before the map, 1..len-1 inside, len = after
   const slab = (e, v) => { let i = 0; while (i < e.length && v >= e[i]) i++; return i; };
   const keyOf = (ix, iz) => (ix === 0 || iz === 0 || ix === xe.length || iz === ze.length
-    ? OUTSIDE : cellKey(cellIndex(xe[ix - 1]), cellIndex(ze[iz - 1])));
+    ? OUTSIDE : cellKey(cellIndex(xe[ix - 1], GROUND_CELL), cellIndex(ze[iz - 1], GROUND_CELL)));
 
   const chunks = new Map();
   const get = (key) => {
@@ -778,7 +781,7 @@ function groundValue(data, river, { surface, omitRails, net, layout, collision }
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {
     triangles += builder.idx.length / 3;
-    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
+    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name, { cell: GROUND_CELL }).freeze();
   };
   const tieParts = ties.idx.length ? chunkFlat(ties, wide).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;
