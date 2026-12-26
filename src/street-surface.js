@@ -28,7 +28,7 @@ const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, pain
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
 export const KIND = {
   base: K.base, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
-  cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, roadService: K.lot, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
+  cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, driveWalk: K.slab, wallCourse: K.paver, kerbBrick: K.brick, roadService: K.lot, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
   white: K.paint, yellow: K.paint, green: K.paint, seaGreen: K.paint, blue: K.paint, ghost: K.paint, blackout: K.paint, kenmoreAsphalt: K.road,
   granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.plain, brickBand: K.brick,
   treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
@@ -68,14 +68,24 @@ vec3 sTilt(vec3 N, vec3 p, vec2 m, vec2 rim) {
   d *= min(1.0, 0.8 * sqrt(abs(det)) / max(length(d), 1e-9)); // never steeper than some 40 degrees
   return normalize(abs(det) * N - sign(det) * (d.x * a + d.y * b));
 }
+/** What is left of a paving of small units (h: the size of one) where they are too small to be seen: the lots they came in, a
+ *  few tones in ever larger patches, each gone before it is a pixel high itself. So a pattern does not end in a flat sheet. */
+float sLots(vec2 g, vec2 w, float h) {
+  float c = 0.0, a = 0.13, s = h * 6.0;
+  for (int k = 0; k < 3; k++) {
+    vec2 id = floor(g / s + 0.31 * float(k)), gone = smoothstep(vec2(0.12), vec2(0.6), w / s);
+    c += a * (lookHash(id + 17.0 * float(k + 1)) - 0.5) * (1.0 - max(gone.x, gone.y)); s *= 4.3; a *= 0.8;
+  }
+  return 1.0 + c;
+}
 /** Units laid flat, courses along g.x: x length, y height, z joint. Colour over its average.
  *  rim: slope along g, and the share of joint; worn: 0..1 how much grit feet have rubbed into the joints. */
 vec3 sBricks(vec2 g, vec2 w, vec3 size, float dark, float worn, out float id, out vec3 rim) {
   float row = floor(g.y / size.y), x = g.x + 0.5 * size.x * mod(row, 2.0), col = floor(x / size.x);
   vec2 q = vec2(x - size.x * (col + 0.5), g.y - size.y * (row + 0.5)), o = 0.5 * size.xy - abs(q);
   id = lookHash(vec2(col, row));
-  // gone well before a course is a pixel high: at a flat angle that is what shimmers
-  vec2 gone = smoothstep(vec2(0.25), vec2(0.6), w / size.xy);
+  // gone well before a course is a pixel high: at a flat angle that is what shimmers. And little by little: no line where it ends
+  vec2 gone = smoothstep(vec2(0.1), vec2(0.65), w / size.xy);
   float ax = mix(sLine(o.x, size.z, w.x), size.z / size.x, gone.x), ay = mix(sLine(o.y, size.z, w.y), size.z / size.y, gone.y);
   float joint = 1.0 - (1.0 - ax) * (1.0 - ay), seen = 1.0 - max(gone.x, gone.y), id2 = fract(id * 57.3);
   float share = size.z / size.x + size.z / size.y;
@@ -98,7 +108,7 @@ vec3 sHerring(vec2 g, float w, float h, float jointW, float dark, float worn, ou
   else if (r < 2.5) { e.y = 9.0; unit = c - vec2(0.0, 1.0) + 0.5; }
   else { e.w = 9.0; unit = c + 0.5; }
   vec2 s = min(e.xy, e.zw); float d = min(s.x, s.y);
-  float id = lookHash(unit * 1.7 + 3.0), id2 = fract(id * 57.3), gone = smoothstep(0.22, 0.55, w / h);
+  float id = lookHash(unit * 1.7 + 3.0), id2 = fract(id * 57.3), gone = smoothstep(0.1, 0.62, w / h);
   float joint = mix(sLine(d, jointW, w), 1.5 * jointW / h, gone);
   rim = vec3(0.0, 0.0, joint);
   if (lookState.y > 0.5 && w < 0.02) {
@@ -291,10 +301,11 @@ const body = /* glsl */ `
     }
   } else if (kind <= ${K.flag}) {
     c *= 1.0 + grain * (1.0 - 0.3 * tread) + 0.12 * slow + 0.1 * mid + 0.05 * (tread - 0.6);
-    if (kind >= ${K.slab}) {
+    // (bare ground beside a street or a house is poured in slabs as well)
+    if (kind >= ${K.slab} || (kind == ${K.base} && (F.g < 6.5 || (edge > 0.0 && edge < 8.5)))) {
       float s = kind == ${K.flag} ? 1.2 : 1.5;
       float corner = 0.0;
-      if (kind == ${K.slab} && edge > 0.0 && edge < 7.6 && max(W.x, W.y) < s) { // slabs count from the back of the kerb, where that runs straight on
+      if (kind <= ${K.slab} && edge > 0.0 && edge < 7.6 && max(W.x, W.y) < s) { // slabs count from the back of the kerb, where that runs straight on
         vec2 d = vec2(dFdx(g.x), dFdy(g.x)), T = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x);
         T *= 1.5 / max(length(T), 1e-12);
         float e0 = textureLod(lookField, lookAt(P - T), 0.0).r, e1 = textureLod(lookField, lookAt(P + T), 0.0).r;
@@ -304,13 +315,15 @@ const body = /* glsl */ `
       vec2 id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
       float h = lookHash(id * 1.7 + 11.0), h2 = fract(h * 57.3), wide = max(W.x, W.y) / s;
       float seen = (1.0 - corner) * (1.0 - smoothstep(0.35, 0.9, wide));
-      c *= 1.0 + seen * (0.1 * (h - 0.5) + (h2 < 0.05 ? 0.09 : 0.0));            // each cast by itself; one in twenty anew
+      c *= 1.0 + seen * (0.13 * (h - 0.5) + (h2 < 0.05 ? 0.09 : 0.0));           // each cast by itself; one in twenty anew
+      { vec2 bay = floor(id / 4.0); float b_ = lookHash(bay * 1.3 + 29.0); c *= 1.0 + (1.0 - corner) * (1.0 - smoothstep(0.1, 0.5, wide * 0.25)) * 0.08 * (b_ - 0.5); } // sixteen in one day's pour
       c = mix(c, c * vec3(1.04, 0.98, 0.9), seen * step(0.94, h2));
       float e = min(o.x, o.y);
       c *= 1.0 + 0.04 * smoothstep(0.07, 0.05, e) * (1.0 - smoothstep(0.012, 0.04, px)); // the smooth rim beside a joint
-      vec2 jw = (1.0 - corner) * (1.0 - smoothstep(vec2(0.06), vec2(0.3), W / s));
+      vec2 jw = (1.0 - corner) * (1.0 - smoothstep(vec2(0.1), vec2(0.5), W / s));
       float groove = max(sLine(o.x, 0.01, W.x) * jw.x, sLine(o.y, 0.01, W.y) * jw.y);
       c *= 1.0 - 0.5 * groove;
+      c *= 1.0 - 0.13 * max(sLine(o.x, 0.09, W.x + 0.05) * jw.x, sLine(o.y, 0.09, W.y + 0.05) * jw.y);    // and the dirt that lies along it: seen from farther off
       if (mid_ && px < 0.03) rim = vec3(-sign(q) * vec2(sRim(o.x, 0.012, 0.005, W.x), sRim(o.y, 0.012, 0.005, W.y)) * jw + (vec2(h2, fract(h * 91.7)) - 0.5) * 0.012 * seen, groove);
       if (full && px < 0.03) { // gum trodden flat: two sizes of loose cells, so that no row of it shows
         vec2 gc = floor(P / 1.9 + 0.35 * slow), gq = P / 1.9 + 0.35 * slow - gc; float gh_ = lookHash(gc + 0.5);
@@ -327,12 +340,12 @@ const body = /* glsl */ `
     float id; bool turn = kind == ${K.brickRoad};
     vec3 b = sBricks(turn ? g.yx : g, turn ? W.yx : W, vec3(0.206, 0.104, 0.004), 0.05, tread, id, rim);
     if (turn) rim.xy = rim.yx;
-    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
+    c *= b * sLots(g, W, 0.15) * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
   } else if (kind == ${K.herring}) {
     mat2 turn = mat2(0.70711, -0.70711, 0.70711, 0.70711);
     vec3 b = sHerring(turn * g, max(W.x, W.y), 0.104, 0.004, 0.16, tread, rim);
     rim.xy = rim.xy * turn;
-    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
+    c *= b * sLots(g, W, 0.15) * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
   } else if (kind == ${K.paver}) {
     vec2 s = vec2(0.92, 0.61), id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
     float h = lookHash(id * 1.7 + 11.0), gone = smoothstep(0.25, 0.7, max(W.x / s.x, W.y / s.y));

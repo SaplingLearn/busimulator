@@ -59,7 +59,10 @@ import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.j
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
+import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
+import { isDrive } from './drive-shape.js';
 
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
@@ -76,7 +79,11 @@ export const PALETTE = {
   pathAsphalt: 0xa39f97, // the river path (LOOK 2025, docs/streets/river.md 6.1)
   steps: 0xd9cdb8,
   road: 0x838489,
-  laneEdge: 0xc4c1b8,
+  laneEdge: 0xb3b1ab, // the flush granite along a driveway, and the joint in front of it
+  edgeJoint: 0x5f5e5d,
+  driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
+  wallCourse: 0xa9a49a, // the pavers along the walls
+  kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
   roadService: 0x939392, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
@@ -88,7 +95,6 @@ export const GROUND_OPTIONS = {
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
   tiesFar: 220, // m: the ties of the commuter railway are drawn this near; each is a stripe 0.35 m wide
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
-  laneEdge: 0.15, // the flush stone edge of driveways and lanes (Back Street), m
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
   // Road crossing bars come from src/markings.js now, driven by the road network's crossings
@@ -277,7 +283,7 @@ export class FlatBuilder {
   }
 
   /** Bars across a polyline: `on` metres long every `on + off`, skipping `trim` at both ends. */
-  dashes(pts, hw, y, c, on, off, trim = 0) {
+  dashes(pts, hw, y, c, on, off, trim = 0, skip = null) {
     const n = pts.length >> 1;
     let total = 0;
     for (let i = 0; i < n - 1; i++) total += Math.hypot(pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]);
@@ -299,6 +305,7 @@ export class FlatBuilder {
         if (de - ds < 0.05) continue;
         this.frame = [ux, uz];
         const ax = x0 + ux * ds, az = z0 + uz * ds, bx = x0 + ux * de, bz = z0 + uz * de;
+        if (skip?.((ax + bx) / 2, (az + bz) / 2)) continue;
         this.quad(
           this.vert(ax + nx, y, az + nz, c), this.vert(bx + nx, y, bz + nz, c),
           this.vert(bx - nx, y, bz - nz, c), this.vert(ax - nx, y, az - nz, c),
@@ -474,12 +481,12 @@ export function chunkFlat(b, bounds, bottomFirst = false) {
  * The painted ground in three builders: `pave` (the sidewalk level, y = 0), `road` (the lowered
  * carriageways, y = ROAD_Y) and `mask` (the plane y = 0 and the openings in it; red = open).
  */
-export function buildFlat(data, river, surface, omitRails = null, net = null) {
+export function buildFlat(data, river, surface, omitRails = null, net = null, { layout = null, collision = null } = {}) {
   const b = new FlatBuilder(), road = new FlatBuilder(), ties = new FlatBuilder();
   const P = PALETTE, O = GROUND_OPTIONS, Y = 0;
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Object.assign(b.color(v), { kind: KIND[k] })]));
-  const lanes = lanesOf(net, surface);
+  const lanes = lanesOf(net, surface), cut = createCutting(data), fronts = collision ? walkFronts({ surface, collision }) : [];
 
   // 1. base plane with its skirt
   b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
@@ -489,6 +496,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   for (const [i, r] of (data.roads ?? []).entries()) {
     if (isLowered(r)) b.ribbon(surface.ways[i].pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, Y, col.sidewalk);
   }
+  paintWalks(b, col, Y, fronts); // and on to the houses, where they stand farther back
+  // the decks over the turnpike's cutting: what runs down there is not painted on them
+  for (const sec of cut.sections) for (const c of sec.covers ?? []) if (c.ring?.length > 2) b.polygon([c.ring.flat()], Y, col.sidewalk);
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
@@ -508,7 +518,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
 
   // 4. hard ground: parking, plazas
   for (const rings of areas.parking ?? []) b.polygon(rings, Y, col.parking);
-  for (const rings of areas.plaza ?? []) b.polygon(rings, Y, col.plaza);
+  for (const rings of areas.plaza ?? []) { b.polygon(rings, Y, col.plaza); paintBorder(b, rings[0], 0.45, col.wallCourse, Y); }
   // the lawns and planted beds inside a plaza lie in it, not under it
   for (const rings of areas.grass ?? []) if (inPlaza(rings[0], areas.plaza ?? [])) b.polygon(rings, Y, col.grass);
 
@@ -520,6 +530,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   // `deck`: drawn as a real structure by src/streets/bridges.js
   for (const p of data.paths ?? []) if (!p.deck) ((p.l ?? 0) > 0 ? raisedPaths : groundPaths).push(p);
   groundPaths.sort((p, q) => (pathRank[p.k] ?? 2) - (pathRank[q.k] ?? 2));
+  // a mapped cycleway that src/markings.js draws as a track is not painted beside it once more
+  const trackAt = net ? (x, z) => net.nearestBikeway(x, z, near)?.dist < 3.4 && net.bikeways[near.bikeway].kind === 'track' : null, near = {};
   const pavedOver = (() => {
     const G = 6, grid = new Map(), add = (q) => {
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -543,7 +555,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
     for (const p of groundPaths) {
       const c = pathColor(p);
       if (c !== cur) { flush(); cur = c; }
-      b.ribbon(p.pts, p.w / 2, p.w / 2, Y, c, caps, 8);
+      for (const pts of p.k === 'c' && trackAt ? without(p.pts, trackAt) : [p.pts]) b.ribbon(pts, p.w / 2, p.w / 2, Y, c, caps, 8);
     }
     flush();
   }
@@ -570,26 +582,29 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
     }
     b.flushCaps(caps, Y, col.sidewalk);
 
-    if (O.laneEdge) for (const r of roads) if (r.k === 'service') b.ribbon(way(r), r.w / 2 + O.laneEdge, r.w / 2 + O.laneEdge, Y, col.laneEdge);
+    if (L === 0) paintDrives(b, col, Y, drivePlan({ data, surface })); // in the place of their ribbons
     // carriageways, minor to major: driveways and motorways at the sidewalk's level, streets below it
     for (const lowered of [false, true]) {
       const B = lowered ? road : b, y = lowered ? ROAD_Y : Y, done = new Map();
       let rank = -1, cur = col.road;
       for (const r of roads) {
-        if (isLowered(r) !== lowered) continue;
+        if (isLowered(r) !== lowered || (isDrive(r) && !lowered)) continue;
         const k = ROAD_RANK[r.k] ?? 2;
         if (k !== rank) { B.flushCaps(caps, y, cur, 10, done); rank = k; }
         cur = r.k === 'service' ? col.roadService : col.road;
         B.lane = lowered ? lanes(way(r), r.w / 2) : null;
-        B.ribbon(way(r), r.w / 2, r.w / 2, y, cur, lowered ? null : caps); B.lane = null; // the round ends of streets: step 7
+        for (const pts of lowered ? [way(r)] : aboveGround(way(r), cut)) B.ribbon(pts, r.w / 2, r.w / 2, y, cur, lowered ? null : caps);
+        B.lane = null; // (the round ends of streets: step 7)
       }
       B.flushCaps(caps, y, cur, 10, done);
     }
 
     for (const [i, r] of (data.rails ?? []).entries()) {
       if (layerOf(r) !== L || r.deck || omitRails?.has(i)) continue; // omitRails: drawn elsewhere (transit.js)
-      b.ribbon(r.pts, r.w / 2, r.w / 2, Y, col.railBed, caps, 6);
-      if (O.railTies && !r.track) ties.dashes(r.pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
+      for (const pts of aboveGround(r.pts, cut)) {
+        b.ribbon(pts, r.w / 2, r.w / 2, Y, col.railBed, caps, 6);
+        if (O.railTies && !r.track) ties.dashes(pts, r.w / 2 - 0.3, Y, col.railTie, 0.35, 1.05);
+      }
     }
     b.flushCaps(caps, Y, col.railBed, 6);
 
@@ -613,6 +628,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
     for (const g of areas.grass ?? []) { const r = g[0]; for (let i = 0; i < r.length && !green; i += 2) green = inRing(ring, r[i], r[i + 1]); for (let i = 0; i < ring.length && !green; i += 2) green = inRing(r, ring[i], ring[i + 1]); }
     if (!green) b.polygon([ring], Y, col.sidewalk);
   }
+
+  paintCourses(b, col, Y, { fronts, surface, layout });
 
   // 7. what the streets have besides their ribbons (rounded corners, cut islands, the way over the
   //    railway), first: the ribbons paint over it
@@ -718,6 +735,8 @@ export function maskPieces(surface) {
  * @param river parsed river.json, or null
  * @param options.omitRails (data) => Set of indices into data.rails not to draw here
  * @param options.net       src/roadnet.js: where the lanes run (wheel tracks); without it the roads have none
+ * @param options.layout, options.collision  the railway's line and the walls: with them the sidewalks are paved up to the
+ *                          houses, and the avenue has its brick strip (src/ground-paving.js)
  * @param options.surface   src/surface.js createSurface(...); without it one is made from the map alone
  */
 export function buildGround(data, river = null, options = {}) {
@@ -736,13 +755,13 @@ export async function bakedGround(args) {
 }
 
 /** Everything about the ground that takes work, as plain data. */
-function groundValue(data, river, { surface, omitRails, net }) {
+function groundValue(data, river, { surface, omitRails, net, layout, collision }) {
   // the map has a few trees up to 0.6 m inside a carriageway: on to the sidewalk with them. In the data
   // itself, so that whoever reads the trees (pits, lamps, furniture) finds them there
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null);
+  const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null, { layout, collision });
   let triangles = 0; // before clipping: what is drawn when nothing is culled
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {

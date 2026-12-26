@@ -58,6 +58,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
+| Sidewalks up to the houses, driveways, cycle tracks as paved | `src/ground-paving.js` (the walk on to the walls and its course of pavers, the avenue's brick strip, plaza borders, `trackRuns`), `src/drive-shape.js` (even sides and square ends of driveways; bollards at dead ends in `src/street-furniture-place.js`). Pure, run in the bake |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |

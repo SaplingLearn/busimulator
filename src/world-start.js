@@ -52,8 +52,8 @@ export async function startFirst(ctx, load, mark = () => {}) {
     return { data, river, roadnet, transit, surface };
   })());
   ctx.start = { street, props: load.props };
-  const ground = timed('ground', (load.baked?.() ?? Promise.resolve()).then(() => bakedGround(async () => { const s = await street(); return [s.data, s.river, { omitRails: transitRailIds, surface: s.surface, net: s.roadnet }]; })));
-  const kerbs = ground.then(() => streetKerbs(async () => (await street()).surface));
+  const ground = timed('ground', (load.baked?.() ?? Promise.resolve()).then(() => bakedGround(async () => { const s = await street(); return [s.data, s.river, { omitRails: transitRailIds, surface: s.surface, net: s.roadnet, layout: s.transit.layout, collision: await collision }]; })));
+  const kerbs = ground.then(() => streetKerbs(street));
   Object.assign(ctx, { buildings: await buildings, ground: await ground, collision: await collision });
   ctx.ground.group.add(await kerbs);
   ctx.collision.setBounds(ctx.ground.bounds);
