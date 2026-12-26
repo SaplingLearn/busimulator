@@ -1,7 +1,7 @@
 // The big vehicles: city bus / shuttle (40 ft), the two halves of the articulated shuttle, the small
 // school or shuttle bus, the box truck and the delivery step van. Same skin, levels and materials as
 // src/vehicle-bodies.js. No lettering: displays and plates are blank.
-import { shell, cut, cutSeam, cutPatch, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
+import { shell, cut, cutSeam, cutPatch, arch, mend, VIEW, rect, circle, inset, mirrorX, inside, probe, flat, box, blob, tube, grid, move, lerp, smooth, turn, faceNormal } from './vehicle-kit.js';
 import { MATS as T, CLS, LAMP, VAR, seamOf, tint, grille, car, CAB, delivery } from './vehicle-bodies.js';
 
 const as = (m, o) => ({ ...m, ...o });
@@ -24,11 +24,11 @@ function hull(o, L) {
   const near = L === 0, far = L === 2, hl = o.len / 2, hw = o.wid / 2, H = o.hei, r = o.r ?? 0.5, tw = o.tw ?? 0.3, ra = r + 0.08;
   const P = o.body ?? T.paint, out = [], glass = [], fr = o.front !== false, re = o.rear !== false;
   const { belt = 1.22, head = 2.42 } = o, gc = o.gc ?? 0.3, rake = o.rake ?? 0.1;
-  const sts = []; const n = far ? 1 : Math.max(2, Math.round(o.len / (near ? 1.0 : 3.2))); for (let k = 0; k <= n; k++) sts.push(lerp(hl - 0.25, -hl + 0.2, k / n));
+  const sts = []; const n = far ? 1 : Math.max(2, Math.round(o.len / (near ? 1.0 : 3.2))); for (let k = 0; k <= n; k++) sts.push(lerp(hl - (fr ? 0.301 : 0.02), -hl + (re ? 0.171 : 0.02), k / n)); // (from the end of one corner to the other)
   for (const sd of [1, -1]) {
     let S = shell({
-      F: () => hl, R: () => -hl, w: () => hw, y0: () => gc, y1: () => H, bow: [fr ? 0.13 : 0.001, re ? 0.05 : 0.001], corner: [[fr ? 0.72 : 0.99, fr ? 0.17 : 0.004], [re ? 0.86 : 0.99, re ? 0.12 : 0.004]], rr: o.rr ?? 0.13, crown: () => 0.03,
-      ins: (e, c, y, v) => (e === 2 ? 0.03 * smooth(1.2, H, y) : e === 0 && fr ? rake * smooth(1.0, H, y) * (1 - c * c) + 0.03 * smooth(1.2, H, y) * c * c : 0.03 * smooth(1.2, H, y)),
+      F: (v) => hl - (fr ? rake * smooth(1.0, H, lerp(gc, H, v)) : 0), R: () => -hl, w: () => hw, y0: () => gc, y1: () => H, bow: [fr ? 0.13 : 0.001, re ? 0.05 : 0.001], corner: [[fr ? 0.72 : 0.99, fr ? 0.17 : 0.004], [re ? 0.86 : 0.99, re ? 0.12 : 0.004]], rr: o.rr ?? 0.13, crown: () => 0.03,
+      ins: (e, c, y, v) => 0.03 * smooth(1.2, H, y) * (e === 0 && fr ? c * c : 1),
       n: { f: near ? 4 : 1, c: near ? 5 : far ? 1 : 2, s: sts, v: near ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1], r: near ? 4 : far ? 0 : 1, lid: [1] },
     }, P, o.roofM ?? ROOFG);
     const side = (p, m, into) => { S = cut(S, VIEW.side, p, m, { pick: isSide, into }); };
@@ -50,21 +50,22 @@ function hull(o, L) {
           else if (o.dest && i % 2 === 0) { side(rect(p[0][0], p[0][1], p[1][0], head - 0.36), GLASSB, glassOf(glass, sd)); side(rect(p[0][0], head - 0.325, p[1][0], p[2][1]), GLASSB, glassOf(glass, sd)); } // the upper part tips open
           else side(p, GLASSB, glassOf(glass, sd)); }
       }
-    } else if (o.cabWin && fr) { const p = [[hl - 1.35, 1.35], [hl - 0.42, 1.3], [hl - 0.42, head], [hl - 1.35, head]]; if (!far) side(inset(p, 0.03), T.gloss); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, T.glass); }
+    } else if (o.cabWin && fr) { const p = [[hl - 1.4, 1.35], [hl - 0.5, 1.3], [hl - 0.66, head], [hl - 1.4, head]]; if (!far) side(inset(p, 0.03), T.gloss); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, T.glass); }
     for (const [u, w, leaves] of doors) {
       side(rect(u - w / 2 - 0.04, gc + 0.02, u + w / 2 + 0.04, o.doorTop ?? 2.5), DOOR);
       for (let k = 0; k < leaves; k++) { const c = u - w / 2 + (w / leaves) * (k + 0.5), q = w / leaves / 2 - 0.06; for (const [y0, y1] of far ? [[0.5, 2.4]] : [[gc + 0.16, 1.12], [1.2, (o.doorTop ?? 2.5) - 0.07]]) { const p = rect(c - q, y0, c + q, y1); if (near) side(p, GLASSB, glassOf(glass, sd)); else side(p, GLASSN); } }
       if (near && leaves > 1) S = cut(S, VIEW.side, rect(u - 0.011, gc + 0.03, u + 0.011, 2.5), T.seam, { pick: isSide });
     }
     for (const u of o.axles) if (!far) {
-      side(circle(u, r, ra, near ? 18 : 10, 0.1), null);
-      const m = near ? 12 : 6, Q = [[], []]; for (let k = 0; k <= m; k++) { const a = -0.3 + ((Math.PI + 0.6) * k) / m; const y = Math.max(gc + 0.03, r + ra * Math.sin(a)); Q[0].push([hw - 0.002, y, -u - ra * Math.cos(a)]); Q[1].push([hw - tw - 0.15, y, -u - ra * Math.cos(a)]); }
-      const w = [...grid(Q, T.liner, (a, b) => [0, r - (a[1] + b[1]) / 2, -u - (a[2] + b[2]) / 2]), ...flat(circle(-u, r, ra, 10).map(([z, y]) => [hw - tw - 0.15, y, z]).reverse(), T.well, [1, 0, 0])];
+      const m = near ? 14 : 6, low = gc + 0.03, Q = [[], []];
+      side(arch(u, r, ra, m), null);
+      for (let k = -1; k <= m + 1; k++) { const a = (Math.min(m, Math.max(0, k)) / m) * Math.PI, y = k < 0 || k > m ? low : Math.max(low, r + ra * Math.sin(a)), z = -u - ra * Math.cos(a); Q[0].push([hw - 0.002, y, z]); Q[1].push([hw - tw - 0.15, y, z]); }
+      const w = [...grid(Q, T.liner, (a, b) => [0, r - (a[1] + b[1]) / 2, -u - (a[2] + b[2]) / 2]), ...flat(Q[1].map(([x, y, z]) => [x, y, z]), T.well, [1, 0, 0])];
       out.push(...(sd > 0 ? w : mirrorX(w)));
     }
     if (fr) {
       const y1 = o.screenTop ?? H - 0.56, y0 = o.screenBot ?? 1.08, wx = hw * 0.86;
-      if (!far) front([[-0.001, y0 - 0.05], [hw * 0.99, y0 - 0.02], [hw * 0.99, o.dest ? H - 0.1 : y1 + 0.05], [-0.001, o.dest ? H - 0.1 : y1 + 0.05]], T.frit);
+      if (!far) S = cut(S, VIEW.front, [[-0.001, y0 - 0.05], [hw * 1.1, y0 - 0.02], [hw * 1.1, o.dest ? H - 0.1 : y1 + 0.05], [-0.001, o.dest ? H - 0.1 : y1 + 0.05]], T.frit, { pick: (f) => isFront(f) && f.v.some((v) => v[5] < -0.25) });
       const p = [[-0.001, y0], [wx, y0 + 0.02], [wx, y1], [-0.001, y1]]; if (near) front(p, tint(0.3), glassOf(glass, sd)); else front(p, T.glass);
       if (o.dest) front(rect(-0.001, y1 + 0.08, hw * 0.72, y1 + 0.33), DEST);
       const ly = o.lampY ?? 0.72, lx = hw - 0.42;
@@ -81,10 +82,13 @@ function hull(o, L) {
       else for (const [y, m] of [[1.15, T.tail], [0.94, sd > 0 ? T.redR : T.redL], [0.75, T.reverse]]) back(circle((x0 + x1) / 2, y, 0.085, 6), m);
       if (o.rearDoors && near) { S = cutSeam(S, VIEW.front, [[0.009, 0.55], [0.009, H - 0.2]], 0.017, seamOf, { pick: isRear }); S = cutSeam(S, VIEW.front, [[-0.001, 0.6], [hw - 0.35, 0.6], [hw - 0.35, H - 0.2], [-0.001, H - 0.2]], 0.017, seamOf, { pick: isRear }); }
     }
-    if (near) { for (const u of o.seams ?? []) line([[u, gc], [u, H - 0.16]]); line([[-hl + 0.4, belt - 0.12], [hl - 0.4, belt - 0.12]]); if (o.win !== false) line([[-hl + 0.4, head + 0.12], [hl - 0.4, head + 0.12]]); }
-    out.push(...(sd > 0 ? S : mirrorX(S)));
+    if (near) {
+      for (const u of o.seams ?? []) line([[u, gc], [u, H - 0.16]]);
+      if (o.dest) for (let u = ends[0] - 1.1; u > -hl + 0.5; u -= 1.27) if (!doors.some(([d, w]) => Math.abs(u - d) < w / 2 + 0.12) && !o.axles.some((a) => Math.abs(u - a) < ra + 0.06)) line([[u, gc], [u, belt - 0.12]]); // the skirt's panels
+ line([[-hl + 0.4, belt - 0.12], [hl - 0.4, belt - 0.12]]); if (o.win !== false) line([[-hl + 0.4, head + 0.12], [hl - 0.4, head + 0.12]]); }
+    S = mend(S); out.push(...(sd > 0 ? S : mirrorX(S)));
     if (near) { // inside wall below and above the glass
-      const x = hw - 0.07, q = (y0, y1, m) => { const f = flat([[x, y0, hl - 0.15], [x, y1, hl - 0.15], [x, y1, -hl + 0.3], [x, y0, -hl + 0.3]], m, [-1, 0, 0]); out.push(...(sd > 0 ? f : mirrorX(f))); };
+      const x = hw - 0.07, q = (y0, y1, m) => { const z0 = -hl + (fr ? 0.36 + rake : 0.06), f = flat([[x, y0, hl - 0.15], [x, y1, hl - 0.15], [x, y1, z0], [x, y0, z0]], m, [-1, 0, 0]); out.push(...(sd > 0 ? f : mirrorX(f))); };
       if (o.win !== false || o.cabWin) { q(gc + 0.05, belt, o.win === false ? T.room : ROOM); q(head, H - 0.12, o.win === false ? T.ceil : CEIL); const pil = inside(S.filter((f) => f.m === T.gloss || f.m === DOOR), T.trim, 0.05); out.push(...(sd > 0 ? pil : mirrorX(pil))); }
     }
   }
@@ -101,7 +105,7 @@ function hull(o, L) {
   level(gc + 0.02, hw - 0.1, zs[0], zs[1], T.under, false);
   if (near) {
     level(gc + 0.08, hw - 0.07, zs[0] + 0.1, zs[1], o.win === false ? T.carpet : FLOOR, true);
-    out.push(...flat([[-hw + 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[0] + 0.1], [hw - 0.07, H - 0.12, zs[1]], [-hw + 0.07, H - 0.12, zs[1]]], o.win === false ? T.ceil : CEIL, [0, -1, 0]));
+    out.push(...flat([[-hw + 0.07, H - 0.12, zs[0] + 0.1 + (fr ? rake : 0)], [hw - 0.07, H - 0.12, zs[0] + 0.1 + (fr ? rake : 0)], [hw - 0.07, H - 0.12, zs[1]], [-hw + 0.07, H - 0.12, zs[1]]], o.win === false ? T.ceil : CEIL, [0, -1, 0]));
     if (re) out.push(...flat([[-hw + 0.07, gc, zs[1] - 0.1], [-hw + 0.07, 1.62, zs[1] - 0.1], [hw - 0.07, 1.62, zs[1] - 0.1], [hw - 0.07, gc, zs[1] - 0.1]], ROOM, [0, 0, -1]));
     if (o.win !== false) {
       const fl = gc + 0.08; let k = 0;
@@ -171,8 +175,19 @@ function dress(h, o, L) {
       for (const x of [-0.55, 0.05]) bar([[x, 0.72, z - 0.03], [x + 0.03, 1.12, z - 0.035], [x + 0.13, 1.14, z - 0.035]], 0.012);
     }
   }
+  if (near) {
+    for (const [u, w, leaves] of o.doors ?? []) { // the rubber lips where two leaves meet and at their hinges, a bar to hold inside
+      const top = (o.doorTop ?? 2.5) - 0.04, y0 = (o.gc ?? 0.3) + 0.05, ym = (top + y0) / 2;
+      for (const [x, b] of leaves > 1 ? [[u - 0.022, 0.036], [u + 0.022, 0.036], [u - w / 2, 0.03], [u + w / 2, 0.03]] : [[u - w / 2, 0.03], [u + w / 2, 0.03]]) out.push(...box(hw - 0.004, ym, -x, 0.03, top - y0, b, T.rubber, '-x-y'));
+      for (const x of [u - w * 0.2, u + w * 0.2]) out.push(...tube([[hw - 0.12, 0.95, -x], [hw - 0.12, 1.75, -x]], 0.014, POLE, 5, false));
+    }
+    if (o.dest) for (const s of [-1, 1]) {
+      out.push(...box(s * (hw - 0.012), (o.head ?? 2.42) + 0.19, 0, 0.034, 0.018, o.len - 0.9, T.trim, s > 0 ? '-x' : '+x')); // the gutter over the windows
+      for (const u of [hl - 0.62, 0, -hl + 0.62]) out.push(...box(s * (hw + 0.004), 0.7, -u, 0.02, 0.04, 0.12, u > -hl + 1 ? MARK : MARKR, s > 0 ? '-x' : '+x'));
+    }
+  }
   if (o.rear !== false) out.push(...box(0, 0.45, hl + 0.03, hw * 1.9, 0.22, 0.1, T.clad), ...plate(1, hl + 0.085, 0.47));
-  if (near) for (const s of [-1, 1]) for (const e of [o.front !== false ? -1 : 0, o.rear !== false ? 1 : 0]) if (e) out.push(...box(s * (hw - 0.18), H + 0.005, e * (hl - 0.22), 0.1, 0.04, 0.05, e < 0 ? MARK : MARKR));
+  if (near) for (const s of [-1, 1]) for (const e of [o.front !== false ? -1 : 0, o.rear !== false ? 1 : 0]) if (e) out.push(...box(s * (hw - 0.18), H + 0.005, e * (hl - 0.22 - (e < 0 ? o.rake ?? 0.1 : 0)), 0.1, 0.04, 0.05, e < 0 ? MARK : MARKR));
 }
 const plate = (e, z, y) => { const q = (w, h, d, m) => flat([[-w * e, y - h, e * (z + d)], [w * e, y - h, e * (z + d)], [w * e, y + h, e * (z + d)], [-w * e, y + h, e * (z + d)]], m); return [...q(0.17, 0.09, 0, T.plateDark), ...q(0.152, 0.076, 0.004, T.plate)]; };
 
@@ -254,7 +269,17 @@ function miniBus(L) {
 /** The parcel step van: a tall box with a snub front, a sliding door each side. */
 function stepVan(L) {
   const len = 7.0, h = len / 2, o = { len, wid: 2.25, hei: 2.95, axles: [h - 1.15, -h + 1.9], win: false, cabWin: true, body: T.paint, roofM: own(0xd2d4d4), skirt: 0.5, belt: 1.3, head: 2.2, screenBot: 1.4, screenTop: 2.3, rake: 0.34, r: 0.41, tw: 0.27, gc: 0.42, rearGlass: false, rearDoors: true, grille: true, lampY: 0.86, seams: [h - 1.5, h - 2.3], rr: 0.09, cockpitY: 0.45, plateY: 0.6 };
-  const p = hull(o, L); dress(p, o, L); if (L < 2) p.out.push(...delivery(h, L === 0)); if (L === 0) p.out.push(...flat([[-1.05, 0.5, -h + 2.2], [1.05, 0.5, -h + 2.2], [1.05, 2.8, -h + 2.2], [-1.05, 2.8, -h + 2.2]].reverse(), T.room, [0, 0, -1]));
+  const p = hull(o, L), out = p.out; dress(p, o, L); if (L < 2) p.out.push(...delivery(h, L === 0)); if (L === 0) p.out.push(...flat([[-1.05, 0.5, -h + 2.2], [1.05, 0.5, -h + 2.2], [1.05, 2.8, -h + 2.2], [-1.05, 2.8, -h + 2.2]].reverse(), T.room, [0, 0, -1]));
+  const hw = o.wid / 2;
+  if (L < 2) for (const s of [1, -1]) { // rub rails along the box, a sliding door's rail and handle, the step under it
+    for (const [y, a, b] of [[0.96, -h + 2.32, h - 0.15], [0.68, -h + 2.32, h - 2.42]]) out.push(...box(s * (hw + 0.004), y, (a + b) / 2, 0.02, 0.06, b - a, T.alu, s > 0 ? '-x-y' : '+x-y'));
+    if (L === 0) {
+      out.push(...box(s * (hw - 0.012), 2.56, -h + 1.75, 0.034, 0.05, 2.2, T.alu, s > 0 ? '-x' : '+x'), ...box(s * (hw + 0.012), 1.2, -h + 1.42, 0.03, 0.05, 0.16, T.trim), ...box(s * (hw - 0.02), 0.44, -h + 1.72 + 0.35, 0.1, 0.05, 0.62, T.steel));
+      for (const y of [0.85, 1.55, 2.4]) out.push(...box(s * (hw - 0.33), y, h + 0.012, 0.13, 0.05, 0.02, T.satin)); // the rear doors' hinges
+      out.push(...box(s * 0.07, 1.25, h + 0.016, 0.03, 0.2, 0.03, T.satin));
+      for (const z of [-h + 2.9, h - 0.3]) out.push(...box(s * (hw + 0.004), 0.55, z, 0.02, 0.04, 0.12, z < 0 ? MARK : MARKR, s > 0 ? '-x' : '+x'));
+    }
+  }
   return { faces: p.out, glass: p.glass, wheels: wheelsOf(o.axles, o, [1]), S: { ...o, rim: [7] } };
 }
 

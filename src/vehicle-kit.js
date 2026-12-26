@@ -179,7 +179,7 @@ export function inset(poly, d) {
   for (let i = 0; i < n; i++) {
     const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
     const e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]], l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
-    const n1 = [-e1[1] / l1, e1[0] / l1], n2 = [-e2[1] / l2, e2[0] / l2], k = Math.max(0.35, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
+    const n1 = [e1[1] / l1, -e1[0] / l1], n2 = [e2[1] / l2, -e2[0] / l2], k = Math.max(0.35, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
     out.push([b[0] + (d * (n1[0] + n2[0])) / k, b[1] + (d * (n1[1] + n2[1])) / k]);
   }
   return out;

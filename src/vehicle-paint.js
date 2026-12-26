@@ -308,7 +308,7 @@ const FRAG_NORMAL = /* glsl */`
     // no two panels hang quite alike, and lacquer is not quite flat: a mirror shows it where the light goes over a gap
     float own = vh(vec2(float(panel) * 3.1 + step(0.0, vLoc.x), vSeed.x * 77.0)) - 0.5, own2 = vh(vec2(float(panel) * 5.7 + step(0.0, vLoc.x), vSeed.y * 77.0)) - 0.5;
     vec3 off = vehUp * own * 0.011 + vec3(own2 * 0.008, 0.0, 0.0);
-    if (vDist < 6.0) { vec2 q = (vLoc.zy + vLoc.xx * 0.7) * 95.0; off += (vec3(vn(q), vn(q + 17.0), vn(q + 41.0)) - 0.5) * 0.011 * smoothstep(6.0, 2.0, vDist); }
+    if (vDist < 4.0) { vec2 q = (vLoc.zy + vLoc.xx * 0.7) * 70.0; off += (vec3(vn(q), vn(q + 17.0), vn(q + 41.0)) - 0.5) * 0.0035 * smoothstep(4.0, 1.5, vDist); }
     normal = normalize(normal + off);
     if (panel == 5) { // the bonnet: two pressed lines running out to the lamps
       float x = abs(vLoc.x), at = 0.3 + 0.1 * smoothstep(-0.4, -2.0, vLoc.z) + 0.12 * vSeed.y, d = (x - at) / 0.022; vec3 side = (viewMatrix * vec4(cos(vLack.w), 0.0, -sin(vLack.w), 0.0)).xyz * sign(vLoc.x);
