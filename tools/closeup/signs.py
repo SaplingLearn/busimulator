@@ -480,7 +480,8 @@ def blade(s):
         else:
             words(s, q, mid, r["y"], r["w"] * (.74 if r.get("round") else .86), r["h"] * (.62 if r.get("round") else 1), .02, thick=False)
     for y in (y1 - .12, y0 + .12) if tall else (y1 + .02,):
-        w.box(s.close, iron, s.u - .02, s.u + .02, y - .02, y + .02, s.front - .02, s.front + out + (0 if tall else r["w"]), "flrtb")
+        arm = s.close if tall or out + r["w"] < 1.0 else s.det                  # (the close tier stays within 1.2 m of the walls)
+        w.box(arm, iron, s.u - .02, s.u + .02, y - .02, y + .02, s.front - .02, s.front + out + (0 if tall else r["w"]), "flrtb")
     w.box(s.close, iron, s.u - .05, s.u + .05, y1 - .1, y1 + .12, s.front - .02, s.front + .015, "flrtb")
 
 
@@ -636,7 +637,7 @@ def _tidy(mesh, ctx, w, r, front):
     """Take away the little lamps and brackets that would stick out through the face of a new board."""
     def sticks(mat, pts):
         u0, u1, y0, y1, a, b = K.on(w, pts)
-        return b > front + .1 and b < front + 1.3 and a > front - .3 and r.u0 < u1 and u0 < r.u1 and r.y0 + .04 < y1 and y0 < r.y1 - .04 and u1 - u0 < .8 and not mat.startswith("sg_")
+        return b > front + .1 and b < front + 1.3 and a > front - .8 and r.u0 < (u0 + u1) / 2 < r.u1 and r.y0 + .04 < y1 and y0 < r.y1 - .04 and u1 - u0 < .8 and not mat.startswith("sg_")
     spots = []
 
     def see(mat, pts):
@@ -651,7 +652,7 @@ def _tidy(mesh, ctx, w, r, front):
 
     def gone(mat, pts):
         u0, u1, y0, y1, a, b = K.on(w, pts)
-        return u1 - u0 < .8 and r.y0 < y0 and y1 < r.y1 + .95 and front - .3 < a and front + .003 < b < front + 1.3 and any(abs((u0 + u1) / 2 - x) < .3 for x in spots) and not mat.startswith("sg_") and mat not in G.TEXTURED
+        return u1 - u0 < .8 and r.y0 < y0 and y1 < r.y1 + .95 and front - .8 < a and front + .003 < b < front + 1.3 and any(abs((u0 + u1) / 2 - x) < .3 for x in spots) and not mat.startswith("sg_") and mat not in G.TEXTURED
     for tier in ("main", "detail", "close"):
         K.take(mesh, ctx, gone, tier)
     for x in set(round(x, 1) for x in spots):
