@@ -83,8 +83,7 @@ export const PALETTE = {
   pathAsphalt: 0xa39f97, // the river path (LOOK 2025, docs/streets/river.md 6.1)
   steps: 0xd9cdb8,
   road: 0x838489,
-  laneEdge: 0xb3b1ab, // the flush granite along a driveway, and the joint in front of it
-  edgeJoint: 0x5f5e5d,
+  laneEdge: 0xb3b1ab, // the flush granite along a driveway
   driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
   wallCourse: 0xa9a49a, // the pavers along the walls
   kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
