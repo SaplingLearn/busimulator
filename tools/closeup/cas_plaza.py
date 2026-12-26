@@ -75,15 +75,17 @@ def _front(mesh, ctx, d, rng, w, i):
         H._low_window(mesh, ctx, v, rng, w, r, .28, 5)
     for k, r in enumerate(slim):
         _slim(mesh, ctx, v, rng, w, r, 4 - k)
+    gaps = [(small - .8, small + .8)] + [(r.u0, r.u1) for r in low]
     for r in low:                                       # wide low windows in the base, barred
+        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, -.2, r.y0, 0, .1, "ft")
+        w.box(mesh, TRIM, r.u0 - .01, r.u1 + .01, r.y1, BASE, 0, .1, "ftb")
         back, _ = K.recess(mesh, w, r, .3, LIME, "glass_dark", floor=TRIM)
         K.frame(mesh.detail, back, STEEL, r, r.grow(-.06), .06)
         for k in range(1, 8):
             x = r.u0 + r.w * k / 8
             back.box(m, STEEL, x - .02, x + .02, r.y0, r.y1, 0, .05, "flr")
-        back.box(m, STEEL, r.u0, r.u1, r.u and (r.y0 + r.y1) / 2 - .02, (r.y0 + r.y1) / 2 + .02, 0, .055, "ft")
+        back.box(m, STEEL, r.u0, r.u1, (r.y0 + r.y1) / 2 - .02, (r.y0 + r.y1) / 2 + .02, 0, .055, "ft")
     H._doorway(mesh, ctx, w, small, .8, 1.05, .45, plan="1" if i == 6 else "2", leaf=.91 if i == 6 else .72, side=.15 if i == 6 else 0, base=BASE)
-    gaps = [(small - .8, small + .8)]
     a, z = max(.12, small - 1.35), small + 1.35
     H._landing(mesh, w, a, z, (a + .1, z - .1))
     H._lamp(m, ctx, w, small + 1.15)
