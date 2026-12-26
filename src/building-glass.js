@@ -852,7 +852,7 @@ const through = /* glsl */ `
         }
       }
     } else if (surfK == ${SURFACE_KIND.signlit}) { // its own colour, a pale one held back so that the words on it stay readable
-      totalEmissiveRadiance += own * mix(vec3(1.0, 0.86, 0.7), vec3(1.0), 0.6) * (glassShops * 1.5 * (1.0 - 0.5 * dot(own, vec3(0.333))));
+      totalEmissiveRadiance += own * mix(vec3(1.0, 0.86, 0.7), vec3(1.0), 0.6) * (glassShops * 1.2 * (1.0 - 0.6 * dot(own, vec3(0.333))));
     } else if (surfK == ${SURFACE_KIND.neon}) { // a glass tube: on by day too, though hardly seen then
       vec3 tone = own / max(own.r, max(own.g, own.b)); tone *= tone;
       float to = abs(dot(surfV, vec3(0.0, 0.0, 1.0)));
