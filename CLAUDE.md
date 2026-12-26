@@ -25,6 +25,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run cover         bake public/data/cover.json: what lies where the map names nothing (yards, courts, lots, lawns, rail yard), its
                           trees, parking bays and the railway's fence (2 min; after ground, ground:patch, buildings, roadnet, records;
                           --look file.ppm draws it, --check measures the ground that is still bare)
+    npm run beyond        bake public/data/beyond.json, beyond.bin: the town round the map (after `ground` or `ground:patch`;
+                          offline from tools/beyond-snapshot/; tools/fetch_beyond.mjs fetches that again)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
 
@@ -55,6 +57,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
+| The town outside the map | `tools/bake_beyond.mjs` (what is where), `src/beyond-ways.js` (the first 130 m of its streets are ordinary ground, and traffic drives out there and comes from there), `src/beyond.js` (houses, painted ground, river banks, bridges; trees and lamps go into the forest and the city lights), `src/beyond-walls.js` (windows by shader). Nobody can go there. `?beyond=0` leaves out all but the streets |
 | Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |

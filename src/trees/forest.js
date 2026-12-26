@@ -379,6 +379,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
       const CELL = 16, squares = new Map(), key = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
       for (let k = 0; k < lamps.length; k += 4) { const at = key(hx(k), hz(k)); if (!squares.has(at)) squares.set(at, []); squares.get(at).push(k); }
       for (let i = 0; i < NT; i++) {
+        if (trees[i].out) { data.fill(0, i * 16 + 4, i * 16 + 16); continue; } // far outside the map: no lamp of ours
         let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i];
         for (let sx = -1; sx <= 1; sx++) for (let sz = -1; sz <= 1; sz++) for (const k of squares.get(key(X[i] + sx * CELL, Z[i] + sz * CELL)) ?? []) {
           const d = (hx(k) - X[i]) ** 2 + (hz(k) - Z[i]) ** 2; if (d < bd) { bd = d; b = k; }

@@ -60,7 +60,7 @@ export function createRiver({ data, river, decks, K }) {
   const { minX, maxX, minZ, maxZ } = data.bounds;
   const polys = [];
   for (const p of data.areas.water) polys.push({ ring: p[0], big: p[0].length > 100 && p[0].some((v, i) => i % 2 && v < -300) });
-  const outer = (river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b)));
+  const outer = [...(river?.polygons ?? []).map((p) => p.polygon.flatMap(([a, b]) => toWorld(a, b))), ...(river?.outer ?? [])]; // the second: past the edge of the map
   const waters = [...polys.map((p) => p.ring), ...outer].map(ringTest);
   const wet = (x, z) => waters.some((t) => t(x, z));
   const boundary = (ax, az, bx, bz) => [[ax, bx, minX], [ax, bx, maxX], [az, bz, minZ], [az, bz, maxZ]].some(([p, q, e]) => Math.abs(p - e) < 1.5 && Math.abs(q - e) < 1.5);
@@ -76,7 +76,9 @@ export function createRiver({ data, river, decks, K }) {
   if (mass?.length === 4 && Math.abs(mass[0] - 1436.4) < 0.5) {
     const L = hyp(mass[2] - mass[0], mass[3] - mass[1]), tx = (mass[2] - mass[0]) / L, tz = (mass[3] - mass[1]) / L, nx = -tz, nz = tx, o = -30;
     const P = (s, u) => [mass[0] + tx * (s + o) + nx * u, mass[1] + tz * (s + o) + nz * u];
-    level.push({ id: 'east', L: L + 60, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(L + 60, -12.2), ...P(L + 60, 12.2), ...P(0, 12.2)], piers: 26 });
+    // it goes on past the edge of the map (100 m from the end of this way) as far as the ground is drawn like ours; the rest is in src/beyond.js
+    const all = L + 30 + (data.beyond ? 100 + 126 : 102);
+    level.push({ id: 'east', L: all, tx, tz, nx, nz, P, left: -12.2, right: 12.2, style: 'steel', quad: [...P(0, -12.2), ...P(all, -12.2), ...P(all, 12.2), ...P(0, 12.2)], piers: 26 });
   }
   for (const id of FOOTWAYS) {
     const w = way(data, id); if (!w || w.pts.length !== 4) continue;

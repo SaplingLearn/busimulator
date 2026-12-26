@@ -165,7 +165,7 @@ class Grid {
   }
 }
 const NONE = [];
-const EDGE = 150; // m that a street runs on past the edge of the map, so that none ends in sight in a round blob
+const EDGE = 150, OUTER = 130; // m that a street runs on past the edge of the map, so that none ends in sight in a round blob
 
 // --------------------------------------------------------------------------------------------------
 
@@ -962,7 +962,9 @@ function shapeEnds(roads, B, ways, streetEnds) {
       let ux = x - p[q], uz = z - p[q + 1]; const l = hyp(ux, uz) || 1; ux /= l; uz /= l;
       const put = (pts, cap) => { ways[i].pts = pts; ways[i].ends[last ? 1 : 0] = cap; };
       const out = (x < B.minX + 1 && ux < -0.2) || (x > B.maxX - 1 && ux > 0.2) || (z < B.minZ + 1 && uz < -0.2) || (z > B.maxZ - 1 && uz > 0.2);
-      if (out) { const add = [x + ux * EDGE, z + uz * EDGE]; put(last ? [...p, ...add] : [...add, ...p], false); continue; }
+      if (r.out || r.goes?.[last ? 1 : 0]) { // the town outside goes on with it (src/beyond-ways.js), as far as the ground is drawn like ours
+        if (r.out && Math.max(B.minX - x, x - B.maxX, B.minZ - z, z - B.maxZ) > OUTER - 1) put(p, false);
+      } else if (out) { const run = r.goes && !isLowered(r) ? 8 : EDGE, add = [x + ux * run, z + uz * run]; put(last ? [...p, ...add] : [...add, ...p], false); continue; }
       if (!isLowered(r)) continue;
       let lane = null, street = false;
       roads.forEach((o, k) => {

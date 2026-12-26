@@ -121,6 +121,7 @@ const P = 8;              // lanes kept in each vehicle's path
 const LOOK = 90;          // m: path planned at least this far ahead
 const PCAP = 1024;        // people read per step
 const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9 };
+const THIN = 0.5;
 export const REASON = R_;
 export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c)
   .concat([BUS_COLORS.body, BUS_COLORS.band, SHUTTLE_COLORS.body, SHUTTLE_COLORS.band], SHUTTLE_COLORS.wraps);
@@ -742,7 +743,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       const dens = densityOf(l);
       if (dens <= 0 || s1 - s0 < 6) continue;
       candLane[nCand] = id; candS0[nCand] = s0; candS1[nCand] = s1;
-      candTarget[nCand] = dens * (s1 - s0);
+      candTarget[nCand] = dens * (s1 - s0) * (1 - THIN * l.past / l.length); // fewer on their way in from outside the map: as many drive in as without it
       candCum[nCand] = (nCand ? candCum[nCand - 1] : 0) + candTarget[nCand];
       nCand++;
     }

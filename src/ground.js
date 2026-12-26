@@ -45,6 +45,7 @@
 //   -10.7  ground-road   the carriageways at ROAD_Y: the same
 //   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
 //   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
+//   -10.4  ground-skirt  bare ground outside the map; src/beyond.js puts the town's ground in its place
 //   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer
 //   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
@@ -58,6 +59,7 @@ import { baked } from './baked.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
 import { COVER_PATH, paintCover, withCover } from './cover.js';
+import { joinWays, WAYS_PATH } from './beyond-ways.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
@@ -374,6 +376,9 @@ function clipPoly(poly, axis, v, sign) {
   return out;
 }
 
+const OUTER = 160; // m: so far past the edge there may still be streets of this kind (src/beyond-ways.js)
+const grown = (b, m) => ({ minX: b.minX - m, maxX: b.maxX + m, minZ: b.minZ - m, maxZ: b.maxZ + m });
+
 export function chunkFlat(b, bounds, bottomFirst = false) {
   const { minX, maxX, minZ, maxZ } = bounds;
   // slab edges: the map edges plus the grid lines inside the map; slab i spans edges[i-1]..edges[i]
@@ -492,8 +497,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   const col = Object.fromEntries(Object.entries(P).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Object.assign(b.color(v), { kind: KIND[k] })]));
   const lanes = lanesOf(net, surface), cut = createCutting(data), fronts = collision ? walkFronts({ surface, collision }) : [];
 
-  // 1. base plane with its skirt
-  b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.outside);
+  // 1. base plane; round it lies a skirt (assembleGround), until the town outside is there (src/beyond.js)
   b.rect(minX, minZ, maxX, maxZ, Y, col.base);
 
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
@@ -571,7 +575,6 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // 6. streets, one OSM layer at a time (cuttings, ground, bridges): sidewalk ribbons, then
   //    carriageways minor to major, then tracks, crossing bars and footbridges of that layer
   const layerOf = (f) => f.l ?? 0, wayOf = new Map((data.roads ?? []).map((r, i) => [r, surface.ways[i].pts])), way = (r) => wayOf.get(r);
-  // an aisle of a lot, a lane through a paved yard: one asphalt with what lies beside it, no stone edge between
   const layers = new Set([0]);
   for (const list of [data.roads, data.rails, raisedPaths]) for (const f of list ?? []) layers.add(layerOf(f));
   for (const L of [...layers].sort((p, q) => p - q)) {
@@ -772,12 +775,13 @@ function groundValue(data, river, { surface, omitRails, net, layout, collision }
   }
   const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null, { layout, collision });
   let triangles = 0; // before clipping: what is drawn when nothing is culled
+  const wide = grown(data.bounds, OUTER); // the streets outside are culled like the rest
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {
     triangles += builder.idx.length / 3;
-    return new ChunkedBatch([...first, ...chunkFlat(builder, data.bounds, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
+    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: 'ground', cell: p.cell }))], null, name).freeze();
   };
-  const tieParts = ties.idx.length ? chunkFlat(ties, data.bounds).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
+  const tieParts = ties.idx.length ? chunkFlat(ties, wide).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;
   const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road')];
   const { index, ...treePlan } = trees_landscape_plan(data); // drawn by src/trees/forest.js; the index: only for who asks for a plan itself
@@ -809,7 +813,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
   {
     // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
     // to 0.2 m too high near the camera, more than the kerb
-    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
+    const { minX, maxX, minZ, maxZ } = grown(bounds, OUTER), w = maxX - minX, d = maxZ - minZ;
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
@@ -821,9 +825,17 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     group.add(plate);
     triangles += nx * nz * 2;
   }
+  { // bare ground all round, wherever nothing is yet
+    const S = GROUND_OPTIONS.skirt, b = new FlatBuilder();
+    b.rect(bounds.minX - S, bounds.minZ - S, bounds.maxX + S, bounds.maxZ + S, 0, Object.assign(b.color(PALETTE.base), { kind: KIND.base }));
+    const skirt = new THREE.Mesh(b.geometry(), pave);
+    skirt.name = 'ground-skirt'; skirt.renderOrder = -10.4; skirt.receiveShadow = true; skirt.matrixAutoUpdate = false;
+    group.add(skirt);
+    triangles += 2;
+  }
   return {
     group, bounds, attribution,
-    stats: { drawCalls: batches.length + 1, triangles, trees: treePlan.n },
+    stats: { drawCalls: batches.length + 2, triangles, trees: treePlan.n },
     trees,    // [x, z, ...] as drawn: off the carriageways
     treePlan, // every tree's kind, size and pit (src/trees-landscape.js)
   };
@@ -840,7 +852,8 @@ export async function fetchGround() {
     }
     return res.json();
   };
-  const [data, river, records, cover] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true), getJson(COVER_PATH, true)]);
+  const [data, river, records, cover, beyond] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true), getJson(COVER_PATH, true), getJson(WAYS_PATH, true)]);
+  joinWays(data, river, beyond); // the streets and the river go on past the edge
   // recorded trees replace the map's list; lamps and furniture read data.records
   return { data: withCover(applyStreetRecords(data, records), cover), river };
 }
