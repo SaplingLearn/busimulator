@@ -92,6 +92,8 @@ allocation in update loops. What keeps a view under it:
   on and off (`tools/measure_culling.cjs --occlusion`).
 - Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
   add half a megabyte to the first download).
+- People and bicycles throw a shadow up to 120 m (`CAST_DISTANCE` in `src/crowd.js`, `src/bicycle.js`), cars and traffic lights
+  up to 130 m: the shadow pass draws each caster once more. Those that cast stand first in their lists.
 - The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,
   `keepBudget` in `src/main.js` draws the finest detail of walls and streets less far.
 
