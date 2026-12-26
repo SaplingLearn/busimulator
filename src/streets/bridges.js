@@ -20,7 +20,7 @@ import { PALETTE } from '../ground.js';
 
 export const C = {
   road: PALETTE.road, walk: PALETTE.sidewalk, kerb: 0xbcbdbb, white: 0xe4e3dc, yellow: 0xd9b048,
-  archGreen: 0x93a097, tan: 0xc4b99f, tanCap: 0xcec4ad, bikeGreen: 0x5a8a4e, bikeNew: 0x86b85c, teal: 0x2f5a50, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
+  archGreen: 0x93a097, tan: 0xc4b99f, tanCap: 0xcec4ad, bikeGreen: 0x5a8a4e, bikeNew: 0x5c9a48, teal: 0x2f5a50, steelDark: 0x3f4a47, stone: 0xa59d8c, stoneCap: 0xb8b1a1, concrete: 0xa7a49b, concreteDark: 0x8d8b84,
   rail: 0x5a6a70, rust: 0x646b64, girder: 0x5d5f5e, tie: 0x5a4b3c, railHead: 0xa3a4a4, ballast: 0x8b857b, grey: 0x8c9296, dark: 0x2c2e2e, timber: 0x8c7a62, iron: 0x3b4543,
 };
 
@@ -53,11 +53,8 @@ export function buildBridges(D, K, paint = null) {
       const ry = (p) => p.y - KERB;
       set('main', FIN.asphalt, C.road); strip(a, b, (p) => [[-p.rl, ry(p)], [p.rr, ry(p)]]);
       set('main', FIN.concrete, C.kerb); strip(a, b, (p) => [[-p.rl - 0.15, p.y], [-p.rl, p.y], [-p.rl, ry(p)]]); strip(a, b, (p) => [[p.rr, ry(p)], [p.rr, p.y], [p.rr + 0.15, p.y]]);
-      // a grass strip where the approach is wider than road and sidewalk
-      const wide = (p) => Math.max(0, p.l - p.rl - 3.6);
-      set('main', FIN.concrete, C.walk);
-      strip(a, b, (p) => [[-p.l, p.y], [-p.rl - 0.15 - wide(p), p.y]]); strip(a, b, (p) => [[p.rr + 0.15, p.y], [p.r, p.y]]);
-      if (wide(a) + wide(b) > 0.2) { set('main', FIN.grass, 0x7c9a5e); strip(a, b, (p) => [[-p.rl - 0.15 - wide(p), p.y], [-p.rl - 0.15, p.y]]); }
+      set('main', FIN.concrete, C.walk); // (from the kerb to the parapet, also where the approach is wider: a strip of grass at the kerb looked like a part of the road)
+      strip(a, b, (p) => [[-p.l, p.y], [-p.rl - 0.15, p.y]]); strip(a, b, (p) => [[p.rr + 0.15, p.y], [p.r, p.y]]);
       const sm = (a.s + b.s) / 2;
       if (isOpen(l, a, b)) { // the slab's underside and fascia
         set('main', FIN.concrete, C.concreteDark); strip(a, b, (p) => [[p.r, p.y - 0.42], [-p.l, p.y - 0.42]]);
