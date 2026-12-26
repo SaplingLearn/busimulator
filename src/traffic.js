@@ -29,6 +29,8 @@ import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { carsJumped, createTrainBoxes, createVehicleBodies, trafficTunables } from './life-core.js';
 import { enableShadows } from './daynight.js';
 import { send } from './send.js';
+import { landY } from './land.js';
+import { stuviBays } from './stuvi-lot.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
@@ -53,6 +55,7 @@ export const DRAW = {
     laneKeep: 0.1,            // m of the lane beside it a parked car may take at most
     passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
     barrierClear: 2.0,        // m from the Green Line's barriers
+    lotFill: 0.62,            // the car park under Student Village I (src/stuvi-lot.js): share of its bays, ESTIMATE
     drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
@@ -205,6 +208,15 @@ export async function createTraffic(ctx) {
         if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
       }
     }
+    // the car park under Student Village I: clear of its aisles, its walks and its lamps
+    const lamps = ctx.ground?.data?.records?.lamps ?? [];
+    for (const [x, z, h] of stuviBays()) {
+      const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
+      if (rnd() > P.lotFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
+      const t = pickW(P.types), n = park.n++, body = pickBody(t, n + 4096), B = BODIES[body];
+      park.x[n] = x; park.z[n] = z; park.h[n] = nose + (rnd() - 0.5) * 0.05; park.type[n] = t; park.body[n] = body; park.steer[n] = (rnd() - 0.5) * 0.3; park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
+      park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
+    }
   }
 
   const parkBits = new Uint8Array(PARK_CAP);
@@ -218,8 +230,8 @@ export async function createTraffic(ctx) {
   // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
   const visible = (x, z, r) => {
     const sv = ctx.culling?.sphereVisible;
-    if (sv) return sv(x, 1.2, z, r);
-    sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
+    const y = 1.2 + landY(x, z); if (sv) return sv(x, y, z, r);
+    sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
   const env = { people: ctx.obstacles ?? null, trains: boxes, decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });

@@ -28,6 +28,7 @@
 // It also hands the ground-height lookup (src/people-places.js groundY: platforms with each
 // stop's own height and ramps, the chapel steps) to the player: ctx.player.setGround(fn).
 
+import { landY } from './land.js';
 import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
 import { createCrowd } from './crowd.js';
@@ -63,10 +64,11 @@ export async function createPeople(ctx) {
     const s = createPeopleSim({ net, signals, collision, layout, places, seed });
     s.visible = (x, z, r = 1.2) => {
       const cv = ctx.culling?.sphereVisible;
-      if (cv) return cv(x, 1, z, r, MAX_DISTANCE + 10);
+      const y = 1 + landY(x, z);
+      if (cv) return cv(x, y, z, r, MAX_DISTANCE + 10);
       const dx = x - camPos.x, dz = z - camPos.z;
       if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
-      sphere.center.set(x, 1, z);
+      sphere.center.set(x, y, z);
       return ctx.frustum.intersectsSphere(sphere);
     };
     return s;

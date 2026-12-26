@@ -2,7 +2,7 @@
 // Village II: asphalt, two grass islands, the concrete apron before the arena's docks, the rows of bays. One drawing call for
 // src/stuvi-grounds.js. World metres, x east, z south; read off the state's air photos of 2021 and 2025 to about 1 m. The bays are
 // drawn here and not by tools/streets/parts/bay_lines.mjs, which guesses them from the mapped aisles. Notes:
-// refs/survey/stuvi-grounds.md. The ground is flat; in truth it lies 8.4 m below the lawn.
+// refs/survey/stuvi-grounds.md. It is drawn at 0 like all paving; src/land.js lets it down to its level, 4 to 6 m under the lawn.
 
 /** The two mapped car parks, by a point in each. */
 const LOTS = [[-760, -300], [-815, -349]];
@@ -33,6 +33,18 @@ const HATCHED = [
   [-813.2, -370.4, -803.4, -362.6, -808.4, -363.6, -813.2, -366.4],
 ];
 
+/** Where a car can stand: [x, z, heading], nose or tail to the end of the bay; none on a hatched place, an island or the bed. */
+export function stuviBays() {
+  const out = [], inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+  for (const [ax, az, bx, bz, n, left, right] of ROWS) for (const [side, len] of [[1, left], [-1, right]]) if (len) {
+    const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+    for (let k = 0; k < n; k++) {
+      const a = (l * (k + 0.5)) / n, r = side * len / 2, at = (u, v) => [ax + ux * (a + u) + uz * (r + v), az + uz * (a + u) - ux * (r + v)];
+      if (![[0, 0], [-1, -2.2], [1, -2.2], [-1, 2.2], [1, 2.2]].some(([u, v]) => [...HATCHED, ...GRASS, BED].some((g) => inside(g, ...at(u, v))))) out.push([...at(0, 0), Math.atan2(-uz, ux)]);
+    }
+  }
+  return out;
+}
 export const inStuviLot = (x, z) => x > -831 && x < -721 && z > -386 && z < -267;
 
 /** @param h  { rect, inside, hit } of src/markings.js; P paving, L lines on it */
