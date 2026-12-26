@@ -149,7 +149,8 @@ for (const [ref, bytes, doors] of index.buildings) {
     const B = (nextDoor.get(l.ref) ?? nextDoor.set(l.ref, await decodeBuilding(read(f))).get(l.ref)), m = B.links.find((q) => q.ref === ref && Math.hypot(q.x - l.x, q.z - l.z) < 0.05 && Math.abs(q.port.y0 - l.port.y0) < 0.04 && Math.abs(q.port.w - l.port.w) < 0.04 && Math.abs(q.port.y1 - l.port.y1) < 0.05);
     if (!check(!!m, `${at}: the other half is there, at the same place`)) continue;
     const o = l.port, q = m.port;
-    if (!entered(b) && !starts.length) { const s = 0.6; starts.push([(o.pa[0][0] + o.pa[1][0]) / 2 + o.n[0] * s, (o.pa[0][1] + o.pa[1][1]) / 2 + o.n[1] * s, o.y0]); }
+    // no door of its own: one comes in from next door, on every floor that has a way in from a house that is entered from the street
+    if (!entered(b) && (!starts.length || entered(B))) { const s = 0.6; starts.push([(o.pa[0][0] + o.pa[1][0]) / 2 + o.n[0] * s, (o.pa[0][1] + o.pa[1][1]) / 2 + o.n[1] * s, o.y0]); }
     const w = { b, W, twin: l }, v = { b: B, W: createWorld(B, kit), twin: m };
     for (const [p, g] of [[l, m], [m, l]]) { p.twin = g; if (p.port.door) p.port.door.open = 1; }
     const go = (from, to, y) => { // positions in the world
