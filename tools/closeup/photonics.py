@@ -414,6 +414,7 @@ def west_base(mesh, ctx, S):
     f.rect(mesh, "phot_glass", p0, p1, STAND, top, front)
     for c, way in ((p0, -1), (p1, 1)):
         f.side(mesh, "phot_glass", c, STAND, top, -D, front, way)
+    porch_glow(ctx, f, p0, p1, STAND + .1, top - .1, -D, front)
     f.box(mesh, "phot_box_alu", p0 - .25, p1 + .25, top, top + .45, -D, front + .3, "flrtb")
     f.light(ctx, p0 + .1, p1 - .1, STAND + .1, top - .1, front + .006, "lit_soft")
     for a, b in ((r0, p0), (p1, r1)):
@@ -430,6 +431,17 @@ def west_base(mesh, ctx, S):
     canopy(mesh, S)
     for c in (21.9, 23.1):                                    # two bare poles
         K.flagpole(d, f.w, f.u(c), 5.0, 2.6, 42, "phot_frame", iron="phot_canopy_steel", ball="phot_frame", effort=0)
+
+
+def porch_glow(ctx, f, p0, p1, y0, y1, back, front):
+    """The glass cheeks of a porch, lit from inside like its front."""
+    if ctx.lit is None:
+        return
+    for c, way in ((p0, -1), (p1, 1)):
+        a, b = f.at(c + way * .006, back + .1), f.at(c + way * .006, front - .06)
+        n, m = f.at(c + way, 0), f.at(c, 0)
+        s = K.Wall(a, b, n=(n[0] - m[0], n[1] - m[1]))
+        ctx.lit.wall("lit_soft", s.a, s.b, y0, y1, (NIGHT[0][0],) * 2 + (NIGHT[0][1],) * 2)
 
 
 PORCH = dict(back=-2.1, edge=1.75, ramp=(4.2, 12.4), pier=((12.8, 13.05), (18.35, 18.6)))
@@ -562,6 +574,7 @@ def babbitt(mesh, ctx, S):
         for y in (.09, 2.43, top - .05):
             f.box(d, "phot_frame", lo, hi, y - .05, y + .05, D, front, "lrtb")
     f.light(ctx, p0 + .1, p1 - .1, .15, top - .1, front + .006, "lit_soft")
+    porch_glow(ctx, f, p0, p1, .15, top - .1, D, front)
     for c0, c1 in ((a, p0), (p1, b)):
         f.light(ctx, c0 + .1, c1 - .1, .6, 3.6, D + .006, "lit_soft")
         n = round((c1 - c0) / 1.3)

@@ -231,10 +231,10 @@ export const CHAPEL = {
 // Theology's plaza door: the lamps on the blocks at the foot of its steps, [x, height, z] of the heads (its own model draws them)
 export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
 
-// The Photonics Center's wall lamps along Babbitt St and in the soffit of its way in, [x, height, z]: their light on the
+// The Photonics Center's wall lamps along Babbitt St and in the soffits of both ways in, [x, height, z]: their light on the
 // ground only, the building's own model draws them (tools/closeup/photonics.py, lane(); metres from its north-west corner)
 export const PHOTONICS_LAMPS = [...[1.0, 5.6, 9.9, 16.25, 22.5, 28.9, 35.3, 41.65, 48.05, 54.5, 60.8, 67.2, 73.5, 79.7].map((x) => [x, 4, -0.45]),
-  ...[37.4, 39.4, 44.8, 50.6, 52.6].map((x) => [x, 4.6, 2.1])].map(([x, y, v]) => [75.43 + 0.9883 * x - 0.1524 * v, y, 69.45 + 0.1524 * x + 0.9883 * v]);
+  ...[37.4, 39.4, 44.8, 50.6, 52.6].map((x) => [x, 4.6, 2.1]), [0.4, 4.4, 12.2], [0.4, 4.4, 15.6], [0.4, 4.4, 19]].map(([x, y, v]) => [75.43 + 0.9883 * x - 0.1524 * v, y, 69.45 + 0.1524 * x + 0.9883 * v]);
 
 // --------------------------------------------------------------------------------------------
 
