@@ -65,6 +65,7 @@ heights win; the lead may decide otherwise in `HEIGHTS`.
 - The alley is a sunken areaway in F, crossed by four small bridges (R). In the game it stays flat and passable: the map has a footway in it.
   Facing steel doors stand where the bridges are.
 - The steel stair of 111 cannot be climbed (`STAIR_111` in src/cummington-court.js); a sheet closes the space under its upper flight.
+- The shrub beds (court, 111) stop the player: `COURT_SHRUBS` in src/cummington-court.js; move both together.
 - Fence, containers and skips of the works of 2024 to 2028 are not shown. All plates and fascias are blank. Night looks: I.
 - Rendered colours come out stronger than the numbers in the table, so the panels were set paler than the photographs' own values.
 
