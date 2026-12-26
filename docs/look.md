@@ -13,7 +13,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
 | The far bank in the river | houses, trees, bridges and lit windows beyond the picture, from a narrow picture painted on the processor | `src/streets/skyline.js` | medium |
 | Fish, rings, a wake | shoals by the bank that dart off, rings on the surface, the wake of the rowing boat | `src/streets/water-life.js` | medium |
-| Clear shallows | the river near its bank is seen into, bent by the ripples: stones, weed, fish | `src/streets/river.js` | medium |
+| Clear shallows | the river near its bank is seen into, bent by the ripples and darker with depth: rounded stones, weed, shoals that shy away | `src/streets/river.js`, `src/streets/water-life.js` | medium |
 | Caustics | a net of light on those stones, and thrown up onto bridge undersides and river walls | `src/streets/water-light.js`, `src/streets/mesh-kit.js` | medium (undersides and walls: low) |
 | Air | haze that pushes far roofs back; mist that lies low over ground and river in the morning; sunbeams between trees and houses, mist round lamps | `src/picture.js`; how much by the hour: `FOG` in `src/weather.js` | medium (haze and mist, inside the last pass), high (beams as well, a pass of its own) |
 | Lens | what lies far behind the point looked at goes a little out of focus | `src/picture.js` | ultra |
