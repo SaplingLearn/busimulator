@@ -434,7 +434,7 @@ def build(mesh, b, ctx):
         v = G.Volume(p.key, [p.ring], 0.0, p.eave, p.levels, "brick")
         v.use = {"home": "cosy", "flats": "cosy", "shop": "retail", "decks": "none", "hall": "church"}.get(p.use, "office")
         vols.append(v)
-        drawn.append((p, grammar.build(mesh, ctx, p, v, _beside, _eave_of, _snap)))
+        drawn.append((p, grammar.build(mesh, ctx, p, v, _beside, _eave_of, _plans_of, _snap)))
         top = max(top, p.eave)
     if any(d.volumes for _, d in drawn):            # a porch cut into an outline: body and porch apart
         for p, d in drawn:
@@ -449,8 +449,13 @@ def _beside(p, a, b, n, d):
     return [_at((a[0] + (b[0] - a[0]) * t + n[0] * d, a[1] + (b[1] - a[1]) * t + n[1] * d), own) for t in (0.12, 0.5, 0.88)]
 
 
+def _plans_of(ref):
+    """The outlines of a background house, or the one of a step ("way/1#2"); none for a building that is not ours."""
+    ref, _, step = (ref or "").partition("#")
+    plans = _plans.get(ref, [])
+    return [plans[int(step)]] if step else plans
+
+
 def _eave_of(ref):
     """How high a background house or a step of one stands; 0 for a building that is not ours."""
-    ref, _, step = (ref or "").partition("#")
-    plans = _plans.get(ref, ())
-    return plans[int(step)].eave if step else min((q.eave for q in plans), default=0.0)
+    return min((q.eave for q in _plans_of(ref)), default=0.0)
