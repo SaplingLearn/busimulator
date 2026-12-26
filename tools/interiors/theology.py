@@ -8,7 +8,7 @@ The two arcades beside it have no inside: the outside draws them as what they ar
 their floor and ceiling, and one walks through them as it is.
 """
 from . import _sets
-from ._plans import G, Plan, behind, bins, box, corridor, doors_first, tame, ways_in, works
+from ._plans import G, Plan, behind, bins, box, corridor, doors_first, filled, tame, ways_in, works
 
 
 # ---- rooms that only this house has ---------------------------------------------------------------------------------
@@ -99,6 +99,16 @@ def book_hall(D):
     S.plant(D, 4)
     D.lamp("pendant_school", spacing=3.3)
     S.fittings(D, curtains="none", pictures=3)
+    D.finish()
+
+
+def gathering(D):
+    """A long evening's room: a set table, round tables to talk at, sofas by a piano."""
+    filled(D, (("table_dining_large", 3.4, 2.8, "chair_ladder", 8, ("flowers", "place_setting")), ("table_coffee", 3.4, 3.0, "sofa_3", 2, ("books_pile", "mug")), ("table_round", 2.5, 2.5, "chair_windsor", 4, ("fruit_bowl",)),
+               ("table_round", 2.5, 2.5, "chair_windsor", 4, ("books_open", "mug")), ("table_coffee", 3.4, 3.0, "sofa_2", 2, ("flowers", "books_open")), ("table_round", 2.5, 2.5, "chair_windsor", 4, ("flowers",))),
+           ("piano_upright", "bookcase_wide", "bookcase_wide", "cabinet_glass", "credenza", "lamp_floor", "lamp_floor", "lamp_arc", "armchair_wing", "armchair_wing", "noticeboard", "clock_tall", "plant_palm", "plant_floor"), 6)
+    D.lamp("pendant_school", spacing=3.6)
+    _sets.fittings(D, curtains="tied", pictures=2)
     D.finish()
 
 
@@ -205,7 +215,7 @@ def school(I, b):
     P.mood()
     side(0, False, (5.12, 26.0), (w0 - G, "lecture hall", "best", lecture, dict(wide=True)))
     side(0, False, (w1 + G, 69.4), (34.0, "store", "cellar", S.store, dict(deep=15.0)), (40.0, None), (50.0, "archive", "cellar", S.store), (55.0, "boiler room", "cellar", works), (62.0, "washroom", "bath", S.washroom, 4), (70.0, "washroom", "bath", S.washroom, 4))
-    com = P.room(0, "gathering room", "best", (e1 + G, B, None, None), S.dining)
+    com = P.room(0, "gathering room", "best", (e1 + G, B, None, None), gathering)
     P.door(mh, com, w=1.5, leaves=2, glazed=0.6)
     st = P.room(0, "store", "cellar", (None, 14.4 + G, 5.0, None), S.store)
     P.door(wh, st)
