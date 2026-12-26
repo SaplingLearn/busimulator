@@ -7,7 +7,9 @@ arcaded altar before a carved oak screen, pipes in a V beside it, a round window
 of forty chairs with a shallow vault, a lounge with chairs in a circle, a dining room. ESTIMATE: where the
 stairs and the lift stand, the gallery, the places of loose furniture.
 
-The plan stands on the axis of the front doors, u 8.70. Heights below are above the pavement.
+The plan stands on the axis of the front doors, u 8.70, and every height follows their threshold (levels()): the nave is level
+with the top of the steps outside. The windows, the great one of the front, the three small ones under it and the river
+side's round one are the outside's own.
 """
 import math
 
@@ -18,12 +20,22 @@ from .kit import _draw as kit
 
 REF = "way/1007090937"
 BUILDINGS = {REF}
+FRONT = {REF: 189.0}                            # the plaza side
 
 AXIS = 8.70
-NAVE, CHANCEL, STALLS, SANCTUARY, ALTAR, GALLERY, LOWER = 0.78, 1.39, 1.64, 1.70, 1.86, 4.35, -3.33
-HALF, EAVE, RIDGE = 7.05, 11.40, 16.30          # half the nave's width; its ceiling at the wall and at the ridge
+HALF = 7.05                                     # half the nave's width
 FRONT_WALL, BACK_WALL = 7.1, 26.3               # the nave, from the narthex to the chancel arch
-VAULT = (3.0, 9.3)                              # the sanctuary's barrel vault: radius, springing
+
+
+def levels(nave):
+    """The heights above the pavement from that of the nave's floor. EAVE, RIDGE: its ceiling at the wall and at the ridge;
+    VAULT: the sanctuary's barrel vault, radius and springing."""
+    global NAVE, CHANCEL, STALLS, SANCTUARY, ALTAR, GALLERY, LOWER, EAVE, RIDGE, VAULT
+    NAVE, CHANCEL, STALLS, SANCTUARY, ALTAR = nave, nave + 0.61, nave + 0.86, nave + 0.92, nave + 1.08
+    GALLERY, LOWER, EAVE, RIDGE, VAULT = nave + 3.57, nave - 4.11, nave + 10.62, nave + 15.52, (3.0, nave + 8.52)
+
+
+levels(1.48)
 
 MATERIALS = {
     "chapel_plaster": M("#F2E2C2", "plaster"), "chapel_shaft": M("#E4D3B0", "stone", 0.5, 0.06), "chapel_arch": M("#DCCBA6", "stone", 0.5, 0.08),
@@ -193,8 +205,9 @@ def face(m, mat, pts, towards):
     m.poly(mat, pts if d < 0 else pts[::-1])
 
 
-def roof(m, v0, v1, u0, u1, top=RIDGE, along=2):
+def roof(m, v0, v1, u0, u1, top=None, along=2):
     """The white panels of the open roof over v0..v1 between u0 and u1, purlins, ridge beam."""
+    top = RIDGE if top is None else top
     y = lambda u: NAVE + slope(u - AXIS)
     stops = [HALF * k / 6 for k in range(7)]
     for s in (-1, 1):
@@ -223,16 +236,19 @@ def pointed_doors(I, r1, r2, at, w, h, **k):
 # ---- the building -------------------------------------------------------------------------------------
 
 def build(I, b):
+    ways = [d for d in b.doors if abs((d.facing + 180) % 360 - 180) < 30]       # the doors on the plaza
+    levels(ways[0].y)
+    v0 = max(d.v for d in ways) + 0.13                                          # they stand deep in the great arch
     I.floor(-1, y=LOWER, h=2.95, label="L")
     I.floor(0, y=NAVE, h=3.30, label="1")
     I.floor(1, y=GALLERY, h=10.6, label="2")
     stone = dict(floor_mat="chapel_slab", wall_mat="chapel_plaster", ceil_mat="chapel_panel", skirting="chapel_base", crown=None, window_trim=None)
-    narthex = I.room("narthex", 0, rect=(3.6, 1.45, 13.8, 6.85), lamps="always", **stone)
+    narthex = I.room("narthex", 0, rect=(3.6, v0, 13.8, 6.85), lamps="always", **stone)
     gstair = I.room("gallery stair", 0, rect=(1.35, 2.95, 3.4, 6.85), lamps="always", **{**stone, "floor_mat": "chapel_cork"})
     cloak = I.room("cloakroom", 0, rect=(14.0, 2.95, 16.65, 6.85), lamps="always", **{**stone, "floor_mat": "chapel_cork"})
     nave = I.room("nave", 0, rect=(AXIS - HALF, 7.1, AXIS + HALF, 26.3), h=RIDGE - NAVE, use="church", lamps="always", **stone)
     chancel = I.room("chancel", 0, rect=(3.5, 26.6, 13.9, 31.2), y=CHANCEL, h=RIDGE - CHANCEL, use="church", lamps="always", **{**stone, "floor_mat": "chapel_marble"})
-    sanctuary = I.room("sanctuary", 0, rect=(AXIS - 3.0, 31.5, AXIS + 3.0, 35.4), y=SANCTUARY, h=10.8, use="church", lamps="always", **{**stone, "floor_mat": "chapel_marble", "ceil_mat": "chapel_vault"})
+    sanctuary = I.room("sanctuary", 0, rect=(AXIS - 3.0, 31.5, AXIS + 3.0, 35.2), y=SANCTUARY, h=10.8, use="church", lamps="always", **{**stone, "floor_mat": "chapel_marble", "ceil_mat": "chapel_vault"})
     hall_w = I.room("stair hall", 0, rect=(0.85, 26.6, 3.15, 31.4), lamps="always", **stone)
     lobby = I.room("lift lobby", 0, rect=(14.25, 26.6, 17.2, 28.9), lamps="always", **stone)
     gallery = I.room("gallery", 1, rect=(3.6, 1.6, 13.8, 6.85), use="church", lamps="always", **{**stone, "floor_mat": "oak_boards_dark"})
@@ -247,8 +263,8 @@ def build(I, b):
     lobby_low = I.room("lower lobby", -1, rect=(14.25, 26.6, 17.2, 28.9), floor_mat="chapel_tile", **low)
 
     # ---- ways
-    for k in (k for k in (0, 2) if k < len(b.doors)):    # the outside draws one door or three
-        I.entry(narthex, k)
+    for d in ways:
+        I.entry(narthex, d)
     for u in (5.3, AXIS, 12.1):
         pointed_doors(I, narthex, nave, u, 1.6, 2.35, state="open", into=nave)
     oak = dict(leaf="chapel_carve", frame="chapel_screen")
@@ -276,34 +292,34 @@ def build(I, b):
     I.door(hall, lounge, at=4.0, into=lounge, **oak)
     I.door(hall, dining, at=11.9, w=1.5, leaves=2, into=dining, **oak)
 
-    _narthex(I, narthex, gstair, cloak, landing)
+    _narthex(I, narthex, gstair, cloak, landing, ways)
     _nave(I, b, nave)
-    _gallery(I, gallery)
+    _gallery(I, b, gallery)
     _chancel(I, chancel)
-    _sanctuary(I, sanctuary)
+    _sanctuary(I, b, sanctuary)
     _halls(I, hall_w, lobby, stair_low, lobby_low)
     _lower(I, hall, small, recess, lounge, dining)
 
 
-def _narthex(I, r, gstair, cloak, landing):
+def _narthex(I, r, gstair, cloak, landing, ways):
     m = I.mesh(r)
-    top = r.y + r.h
+    top, v0 = r.y + r.h, r.rect[1]
     for k in range(8):                                   # a flat ceiling of oak beams
-        v = 1.95 + 0.63 * k
+        v = v0 + 0.3 + (6.35 - v0 - 0.3) * k / 7
         m.box("chapel_screen", 3.6, top - 0.22, v - 0.09, 13.8, top, v + 0.09, "+y-x+x")
     for u in (6.15, 11.25):
-        m.box("chapel_screen", u - 0.13, top - 0.3, 1.45, u + 0.13, top, 6.85, "+y-z+z")
+        m.box("chapel_screen", u - 0.13, top - 0.3, v0, u + 0.13, top, 6.85, "+y-z+z")
     for u in (4.9, AXIS, 12.5):
         I.ceil_put(r, "pendant_dome", u, 4.0, tint="#5A4632")
-    I.put(r, "doormat", 7.49, 2.05, 0)
-    I.put(r, "doormat", 9.86, 2.05, 0)
+    for d in ways:
+        I.put(r, "doormat", d.u, v0 + 0.6, 0)
     for u in (6.9, 10.5):
         I.wall_put(r, "sconce_candle", "back", u, tint="#5A4632")
-    for v, w in ((4.95, "left"), (2.6, "right")):
+    for v, w in ((4.95, "left"), (v0 + 1.0, "right")):
         I.put(r, "bench_wood", 3.95 if w == "left" else 13.45, v, 90 if w == "left" else 270, tint=OAK)
     I.wall_put(r, "table_console", "front", 5.1, tint=OAK)
-    I.put(r, "flowers", 5.1, 1.7, y=0.8)
-    I.put(r, "papers", 4.75, 1.65, y=0.8)
+    I.put(r, "flowers", 5.1, v0 + 0.25, y=0.8)
+    I.put(r, "papers", 4.75, v0 + 0.2, y=0.8)
     I.wall_put(r, "stand_brochures", "front", 12.3, tint=OAK)
     I.put(r, "umbrella_stand", 13.5, 4.35, 0)
     I.wall_put(r, "noticeboard", "left", 6.0, tint=OAK)
@@ -365,7 +381,7 @@ def _nave(I, b, r):
                     band(w, "chapel_arch", [(a + 0.06, 0.62)] + pts + [(c - 0.06, 0.62)], 0.05, 0.0, 0.07)
                 w.box("chapel_arch", -1.12, 0.5, 0, 1.12, 0.62, 0.12, "-z")
             if i % 2 == 0:
-                I.wall_put(r, "radiator_column", wall, v - 0.55, y=0.0, tint="#8E8373", loose=False)
+                I.wall_put(r, "radiator_column", wall, v - 0.55 * s, y=0.0, tint="#8E8373", loose=False)
         for v in trusses[1:-1]:
             I.wall_put(r, "sconce_candle", wall, v, y=0.35, off=0.13, tint="#5A4632")
     # ---- windows, each with its own main colour
@@ -374,18 +390,15 @@ def _nave(I, b, r):
     robes = ["stained_red", "stained_green", "stained_gold", "stained_blue"]
     for w in b.windows:
         side = _side(w)
-        if side is None:
-            I.skip_window(w.i, "blank wall behind the carved screen")
+        if side is None:                                 # those of the front and of the river side: _gallery(), _sanctuary()
             continue
         k = min(range(len(at)), key=lambda i: abs(at[i] - w.v))
         if abs(at[k] - w.v) > 1.0:                       # beside the gallery or the chancel: stone inside
             I.skip_window(w.i, "blank wall beside the nave")
             continue
-        wide = w.w / 0.783                               # the export has the largest upright rectangle of a pointed window
-        head = min(w.y1 + 1.01 * wide, y0 + 10.6)
         f = order[side][k % 4]
         turn = robes[k % 4:] + robes[:k % 4]
-        I.window(w.i, light=0.30, arch=("pointed", 1.02 * wide), size=(wide, w.y0 + 0.06, head), draw=_glass.two_lights(f, "stained_red" if f[0] != "stained_red" else "stained_gold", turn, "chapel_arch"))
+        I.window(w.i, light=0.30, arch=("pointed", 0.873 * w.w), draw=_glass.two_lights(f, "stained_red" if f[0] != "stained_red" else "stained_gold", turn, "chapel_arch"))
     # ---- pews: 17 rows, 340 places, two of them short for wheelchairs
     for i in range(17):
         v = 23.45 - 0.9 * i
@@ -443,11 +456,14 @@ def _nave(I, b, r):
     I.light(r, AXIS + 2, 25.6, 8.5, 1.8)
 
 
-def _gallery(I, r):
+def _gallery(I, b, r):
     m = I.mesh(r)
     roof(m, 1.6, 6.85, 3.6, 13.8, top=r.y + r.h - 0.01, along=3)
-    # ---- the great south window, over it nothing but the gable
-    I.pane(r, "front", AXIS, 6.33 - r.y, 5.94, 8.3, draw=_south, light=0.22, arch=("pointed", 5.2), gap=0.35)
+    # ---- the great south window and the three small ones at its foot
+    for w in b.windows:
+        if abs((w.facing + 180) % 360 - 180) < 30:
+            great = w.w > 1.5
+            I.window(w.i, light=0.3, arch=("pointed", 0.851 * w.w if great else 0.545 * w.w), draw=_south if great else _low)
     # ---- the oak front, pointed panels to the nave
     I.item(r, (3.62, 6.66, 0, 13.78, 6.74, 0.98), "chapel_carve")
     I.item(r, (3.62, 6.58, 0.98, 13.78, 6.82, 1.04), "chapel_carve", solid=False)
@@ -471,24 +487,28 @@ def _gallery(I, r):
 
 
 def _south(m, o):
-    """Three tall lights under a rosette, three small square ones at the foot."""
+    """Three lights under a rosette and two small foils."""
     W, y0, y1, z = o.w, o.y0, o.y1, -o.gap + 0.05
-    s, st = y1 - 5.2, "chapel_arch"
-    m.poly(st, [(0, y0, z - 0.01), (W, y0, z - 0.01)] + [(x, y, z - 0.01) for x, y in arch_curve("pointed", W, s, 5.2, 9)[::-1]])
-    w = (W - 0.24 * 4) / 3
+    s, st = y1 - 0.851 * W, "chapel_arch"
+    m.poly(st, [(0, y0, z - 0.01), (W, y0, z - 0.01)] + [(x, y, z - 0.01) for x, y in arch_curve("pointed", W, s, y1 - s, 9)[::-1]])
+    w = (W - 0.09 * 4) / 3
     fields = (("stained_blue", "stained_navy"), ("stained_navy", "stained_blue"), ("stained_blue", "stained_navy"))
     for k in range(3):
-        x0 = 0.24 + k * (w + 0.24)
-        _glass.lancet(m, [(x0, y0 + 0.12), (x0 + w, y0 + 0.12), (x0 + w, y0 + 0.95), (x0, y0 + 0.95)], z, ("stained_gold", "stained_red"), "stained_blue", border=0.07)
-        top = s + (1.0 if k == 1 else 0.2)
-        ring = _glass.light_outline(x0, x0 + w, y0 + 1.15, top - 0.2, w * 0.95)
+        x0 = 0.09 + k * (w + 0.09)
+        top = s + (0.08 if k == 1 else -0.22) - 0.95 * w
+        ring = _glass.light_outline(x0, x0 + w, y0 + 0.1, top, w * 0.95)
         _glass.lancet(m, ring, z, fields[k], "stained_red" if k % 2 == 0 else "stained_gold",
-                      [(y0 + 1.95, w * 0.34, "stained_red"), (y0 + 3.05, w * 0.34, "stained_green" if k != 1 else "stained_gold")], pitch=(0.27, 0.37), border=0.11)
-        band(m, st, [(x0, y0 + 1.15)] + [(x0 + a, h) for a, h in arch_curve("pointed", w, top - 0.2, w * 0.95, 6)] + [(x0 + w, y0 + 1.15)], 0.07, z, z + 0.12)
-    cx, cy = W / 2, s + 3.55
-    _glass.quatrefoil(m, cx, cy, 0.62, z, ("stained_blue", "stained_red"), st, 0.1)
-    for x in (cx - 1.35, cx + 1.35):
-        _glass.quatrefoil(m, x, s + 2.35, 0.36, z, ("stained_red", "stained_blue"), st, 0.08)
+                      [(y0 + 0.95, w * 0.34, "stained_red"), (y0 + 1.95, w * 0.34, "stained_green" if k != 1 else "stained_gold")], pitch=(0.2, 0.28), border=0.08)
+        band(m, st, [(x0, y0 + 0.1)] + [(x0 + a, h) for a, h in arch_curve("pointed", w, top, w * 0.95, 6)] + [(x0 + w, y0 + 0.1)], 0.05, z, z + 0.09)
+    _glass.quatrefoil(m, W / 2, s + 0.9, 0.62, z, ("stained_blue", "stained_red"), st, 0.08)
+    for x in (W / 2 - 0.9, W / 2 + 0.9):
+        _glass.quatrefoil(m, x, s + 0.2, 0.27, z, ("stained_red", "stained_blue"), st, 0.05)
+
+
+def _low(m, o):
+    """One small light."""
+    z = -o.gap + 0.05
+    _glass.lancet(m, _glass.light_outline(0.0, o.w, o.y0, o.y1 - 0.545 * o.w, 0.545 * o.w), z, ("stained_gold", "stained_red"), "stained_blue", border=0.06)
 
 
 def _chancel(I, r):
@@ -537,7 +557,7 @@ def _chancel(I, r):
         I.ceil_put(r, "chapel_lantern_short", u, 28.9, drop=1.55)
 
 
-def _sanctuary(I, r):
+def _sanctuary(I, b, r):
     m = I.mesh(r)
     R, spring = VAULT
     v0, v1 = r.rect[1], r.rect[3]
@@ -571,7 +591,12 @@ def _sanctuary(I, r):
         for v in (32.15, 33.45):
             I.wall_put(r, "panelling", wall, v, tint=OAK)
     # ---- the round window
-    I.pane(r, "back", AXIS, 8.5 - r.y, 3.2, 3.2, draw=_glass.rose("chapel_arch"), light=0.35, gap=0.3)
+    for w in b.windows:
+        if abs(w.facing - 180) < 30:
+            if w.w > 2:
+                I.window(w.i, light=0.35, draw=_glass.rose("chapel_arch"))
+            else:
+                I.skip_window(w.i, "blank wall behind the carved screen")
     # ---- the carved screen under it: five niches, five plain figures
     with I.on_wall(r, "back", AXIS) as w:
         w.box("chapel_carve", -1.62, 0, 0, 1.62, 1.95, 0.3, "-z-y")
@@ -597,26 +622,26 @@ def _sanctuary(I, r):
             band(w, "chapel_pew", [(x - 0.27, head + 0.31), (x, head + 1.16), (x + 0.27, head + 0.31)], 0.05, 0.26, 0.34)
             w.cyl("chapel_pew", x, 0.3, head + 1.16, head + 1.42, 0.05, 0.0 + 0.012, n=5)
             w.cyl("chapel_carve", x, 0.18, 2.09, 2.3, 0.2, 0.17, n=8)
-    I.solid(r, (AXIS - 1.7, 35.02, AXIS + 1.7, 35.4), 0, 4)
+    I.solid(r, (AXIS - 1.7, 34.82, AXIS + 1.7, 35.2), 0, 4)
     for k in range(5):
-        I.put(r, "chapel_saint", AXIS - 1.26 + 0.63 * k, 35.21, 0, y=2.38 + (0.0, 0.06, 0.2, 0.06, 0.0)[k])
+        I.put(r, "chapel_saint", AXIS - 1.26 + 0.63 * k, 35.01, 0, y=2.38 + (0.0, 0.06, 0.2, 0.06, 0.0)[k])
     # ---- the pipes beside it, their tops rising outward
     for s in (-1, 1):
         for k in range(12):
             t = k / 11
             u, rad = AXIS + s * (1.78 + 1.12 * t), 0.045 + 0.018 * (k % 3 == 0) + 0.012 * t
             top = 5.6 + 2.0 * t
-            v = 35.24 - 0.09 * (k % 2)
+            v = 35.04 - 0.09 * (k % 2)
             m.cyl("chapel_pipe", u, v, r.y + 2.75, r.y + top, rad, n=7, caps=True)
             m.cyl("chapel_pipe", u, v, r.y + 2.3, r.y + 2.75, 0.018, rad, n=7, caps=False)
             m.box("iron_black", u - rad * 0.55, r.y + 2.86, v - rad - 0.004, u + rad * 0.55, r.y + 2.93, v - rad + 0.02, "+z")
         a, c = sorted((AXIS + s * 1.7, AXIS + s * 2.98))
-        m.box("chapel_carve", a, r.y, 35.0, c, r.y + 2.3, 35.4, "+z-y")
-        m.box("chapel_pew", a, r.y + 2.3, 34.96, c, r.y + 2.4, 35.4, "+z")
-        m.box("chapel_pew", a, r.y + 4.55, 35.05, c, r.y + 4.68, 35.36, "+z")
-        I.solid(r, (a, 34.98, c, 35.4), 0, 2.4)
+        m.box("chapel_carve", a, r.y, 34.8, c, r.y + 2.3, 35.2, "+z-y")
+        m.box("chapel_pew", a, r.y + 2.3, 34.76, c, r.y + 2.4, 35.2, "+z")
+        m.box("chapel_pew", a, r.y + 4.55, 34.85, c, r.y + 4.68, 35.16, "+z")
+        I.solid(r, (a, 34.78, c, 35.2), 0, 2.4)
     # ---- the altar on its step
-    I.platform(r, (AXIS - 2.1, 32.55, AXIS + 2.1, 34.95), ALTAR, "chapel_marble", "chapel_strip")
+    I.platform(r, (AXIS - 2.1, 32.55, AXIS + 2.1, 34.78), ALTAR, "chapel_marble", "chapel_strip")
     with I.frame(r, AXIS, 33.75, 0, y=ALTAR - SANCTUARY) as w:
         w.box("chapel_carve", -1.3, 0, -0.42, 1.3, 0.92, 0.42, "-y")
         w.box("chapel_pew", -1.36, 0.92, -0.47, 1.36, 1.0, 0.47)

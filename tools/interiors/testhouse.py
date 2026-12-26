@@ -63,11 +63,12 @@ def parts(K):
 def build(I, b):
     I.floor(0)
     I.floor(1, h=2.8)
-    hall = I.room("hall", 0, rect=(6.2, 0.4, 16.2, 11.0), floor_mat="checker_bw", wall_mat="paint_cream", crown="trim_white", dado=("wood_panel", 1.0), lamps="always")
+    front = min(max(0.4, b.doors[0].v + 0.36), 2.6)          # the hall begins behind the door, wherever that stands
+    hall = I.room("hall", 0, rect=(6.2, front, 16.2, 11.0), floor_mat="checker_bw", wall_mat="paint_cream", crown="trim_white", dado=("wood_panel", 1.0), lamps="always")
     lounge = I.room("lounge", 0, rect=(0.62, 0.4, 6.05, 11.0), floor_mat="oak_boards", wall_mat="paint_sage", crown="trim_white")
     upper = I.room("reading room", 1, rect=(0.62, 0.4, 16.2, 11.0), floor_mat="parquet", wall_mat="paint_blue", crown="trim_white")
     I.entry(hall, 0)
-    I.door(hall, lounge, at=3.0, leaf="door_panel")
+    I.door(hall, lounge, at=3.2, leaf="door_panel")
     I.opening(hall, lounge, at=8.0, w=2.4, h=2.6)
     I.stair(hall, upper, (13.6, 3.6, 15.9, 9.0), up="back", kind="dogleg", turn="left")
     I.lift((8.0, 11.2, 9.7, 12.8), [(0, hall), (1, upper)])
