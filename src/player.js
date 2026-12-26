@@ -91,6 +91,8 @@ const BIKE_BRAKE = 6.5;            // m/s^2 braking: to get off, or when asked t
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
 const BIKE_STEER_RATE = 7;         // 1/s
+const STILL = 0.02;                // m: a step back smaller than this, with the same key held, is a tremble in a corner
+const BIKE_SLIDE_RATE = 14;        // 1/s: how fast the bike turns along a wall or a post it brushes
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
 const PULL_OUT = [[1, 0], [-1, 0], [0, 0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0.9], [0.5, 0.9], [-0.5, 0.9], [0, -0.9], [1, 0.9], [-1, 0.9]]; // [share of that, m aside from the rack] tried in this order
@@ -327,6 +329,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let hit = false;
     for (let i = 0; i < steps; i++) {
       const r = collision.resolve(pos.x + dx / steps, pos.z + dz / steps, PLAYER_RADIUS, footing(), footing() + PLAYER_HEIGHT); // 2D: as from the street
+      // wedged: two things leave less room than the body needs. It stays where it had room, or it would creep in
+      // and be put somewhere else (resolve's last resort)
+      if (r.wedged && collision.isFree(pos.x, pos.z, PLAYER_RADIUS - 0.01, footing(), footing() + PLAYER_HEIGHT)) { hit = true; break; }
       if (groundAt && !stepOk(r.x, r.z)) {
         // the face of a platform: along it if there is a way, never up it
         hit = true;
@@ -354,6 +359,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (Math.abs(keyPitch) > 1e-3) lookPitch = clamp(lookPitch + keyPitch * dt, CAM_MIN_PITCH, CAM_MAX_PITCH); else keyPitch = 0;
   }
 
+  let stepX = 0, stepZ = 0, wishX = 0, wishZ = 0; // the last step along a wall and what was wished then
   function updateMovement(dt) {
     // wish direction from the keys, relative to where the camera looks
     const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0);
@@ -380,6 +386,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       const x0 = pos.x, z0 = pos.z;
       if (moveBy(vel.x * dt, vel.y * dt)) {
         // keep only the velocity that actually happened: no pushing into walls, no speed stored up
+        // (two walls that answer each other push to and fro: there it stands still)
+        const mx = pos.x - x0, mz = pos.z - z0, same = Math.abs(wantX - wishX) + Math.abs(wantZ - wishZ) < 0.3;
+        if (same && mx * stepX + mz * stepZ < 0 && Math.hypot(mx, mz) < STILL) { pos.x = x0; pos.z = z0; }
+        else { stepX = mx; stepZ = mz; }
+        wishX = wantX; wishZ = wantZ;
         const ax = (pos.x - x0) / dt, az = (pos.z - z0) / dt;
         const a = Math.hypot(ax, az);
         const k = a > speed ? speed / a : 1;
@@ -479,6 +490,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     return best;
   }
 
+  let bodyAt = null, lastX = 0, lastZ = 0; // setBodies(); where the frame began
+  /** Is a bike rolled out to (x, z) in a car or in somebody, or the rider (rx, rz) beside it? */
+  const inBody = (x, z, rx, rz) => !!bodyAt && (bodyAt(x, z, 0.5) || bodyAt(rx, rz, 0.35));
+
   /** E: get on the bike within reach, or get off the one being ridden (it brakes to a stop first). */
   function toggleBike() {
     if (ride === RIDE_ON) { wantOff = !wantOff; return; }
@@ -495,8 +510,9 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let roll = null, aside = 0;
     for (const [u, v] of PULL_OUT) {
       const a = u * out, q = v * away, x = b.x + fx * a + lx * q, z = b.z + fz * a + lz * q;
+      const rx = x + (lx * MOUNT_SIDE - fx * MOUNT_BACK) * h, rz = z + (lz * MOUNT_SIDE - fz * MOUNT_BACK) * h; // where the rider stands
       if ((!collision.isFree || collision.isFree(x, z, 0.3)) && !(groundAt && groundAt(x, z) < groundAt(b.x, b.z) - 0.05)
-        && !collision.between?.(pos.x, pos.z, x + (lx * MOUNT_SIDE - fx * MOUNT_BACK) * h, z + (lz * MOUNT_SIDE - fz * MOUNT_BACK) * h, footing(), footing() + 1.7, BIKE_STANDS)) { roll = a; aside = q; break; }
+        && !collision.between?.(pos.x, pos.z, rx, rz, footing(), footing() + 1.7, BIKE_STANDS) && !inBody(x, z, rx, rz)) { roll = a; aside = q; break; }
     }
     if (roll === null) return; // hemmed in: it stays where it is
     aRoll = roll;
@@ -579,8 +595,12 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     if (bSpeed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
-      // against a wall only the part of the speed that went forward is kept
-      if (moveBy(fx * bSpeed * dt, fz * bSpeed * dt)) bSpeed = clamp(((pos.x - x0) * fx + (pos.z - z0) * fz) / dt, 0, bSpeed);
+      if (moveBy(fx * bSpeed * dt, fz * bSpeed * dt)) {
+        // slid along something: the bike turns that way and keeps the speed it slid with; head-on it stops
+        const mx = pos.x - x0, mz = pos.z - z0, a = Math.hypot(mx, mz) / dt;
+        if (a > 0.02 && mx * fx + mz * fz > 0) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-mx, -mz) - yaw) * damp(BIKE_SLIDE_RATE, dt));
+        bSpeed = mx * fx + mz * fz > 0 ? Math.min(a, bSpeed) : 0;
+      }
     }
     vel.set(fx * bSpeed, fz * bSpeed);
     bLean += (clamp(Math.atan(omega * bSpeed / 9.81), -0.45, 0.45) - bLean) * damp(BIKE_LEAN_RATE, dt);
@@ -708,6 +728,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function update(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
+    lastX = pos.x; lastZ = pos.z;
     updateLook(dt);
     if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
     followGround(dt);
@@ -803,7 +824,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
-    displace(dx, dz) { if (!fly) moveBy(dx, dz); },
+    displace(dx, dz) {
+      if (fly || (ride !== RIDE_NONE && ride !== RIDE_ON)) return; // (getting on or off a bike is one movement, never pushed about)
+      moveBy(dx, dz);
+      // between a car and a post with less room than the body: back to where it had room, not on through
+      if (bodyAt?.(pos.x, pos.z, PLAYER_RADIUS - 0.03) && !bodyAt(lastX, lastZ, PLAYER_RADIUS - 0.03)) { pos.x = lastX; pos.z = lastZ; vel.set(0, 0); bSpeed = 0; }
+    },
+    /** fn(x, z, r) -> does a car or anybody stand there? (a bike is not rolled out into it) */
+    setBodies(fn) { bodyAt = fn; },
     /** May F take off? (src/main.js: only in the development server) */
     get canFly() { return canFly; },
     set canFly(v) { canFly = !!v; },

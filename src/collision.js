@@ -304,7 +304,7 @@ export function readGlbTriangles(data, opts = {}) {
  * building outline; a segment is dropped when every sample along it is covered.
  * Returns [{ ax, az, bx, bz, base, top }].
  */
-function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
+function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false, least = GLB_MIN_LENGTH) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
   const segs = new Map();
   const P = new Float64Array(9), poly = [], tmp = [];
   const clip = (src, dst, y, keepAbove) => {
@@ -343,7 +343,7 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { 
         if (s < lo) { lo = s; ax = poly[i]; az = poly[i + 2]; }
         if (s > hi) { hi = s; bx = poly[i]; bz = poly[i + 2]; }
       }
-      if (hi - lo < GLB_MIN_LENGTH) continue;
+      if (hi - lo < least) continue;
       const q = (v) => Math.round(v * 50); // 2 cm
       let ka = `${q(ax)},${q(az)}`, kb = `${q(bx)},${q(bz)}`;
       if (ka > kb) [ka, kb] = [kb, ka];
@@ -764,10 +764,16 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   /** Does a wall, a railing or anything else solid stand between two places? skip: a Set of names that do not count. */
   function between(x0, z0, x1, z1, feetY = 0, headY = DEFAULT_HEAD, skip = null) {
-    const ids = query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)), dx = x1 - x0, dz = z1 - z0;
+    const ids = query(Math.min(x0, x1) - WALL_OUT, Math.min(z0, z1) - WALL_OUT, Math.max(x0, x1) + WALL_OUT, Math.max(z0, z1) + WALL_OUT), dx = x1 - x0, dz = z1 - z0;
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (!blocks(s, feetY, headY) || skip?.has(s.name)) continue;
+      if (s.open && s.pad > 0) { // a post or a trunk: as thick as it is
+        const ring = s.rings[0], mx = (ring[0] + ring[2]) / 2, mz = (ring[1] + ring[3]) / 2, L2 = dx * dx + dz * dz;
+        const t = L2 > 0 ? Math.min(1, Math.max(0, ((mx - x0) * dx + (mz - z0) * dz) / L2)) : 0;
+        closestOnSolid(s, x0 + dx * t, z0 + dz * t);
+        if (hitC.d2 < s.pad * s.pad) return true;
+      }
       for (let r = 0; r < s.rings.length; r++) {
         const ring = s.rings[r], n = ring.length;
         for (let i = 0; i + (s.open ? 3 : 0) < n; i += 2) {
@@ -847,7 +853,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
         P.x = f.x; P.z = f.z;
       }
     }
-    return { x: P.x, z: P.z, hit };
+    return { x: P.x, z: P.z, hit, wedged: !settled };
   }
 
   /**
@@ -948,10 +954,10 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    */
   const addDrawn = (list, kind, name = kind, minTop = GLB_STEP_UP) => addWalls(drawnWalls(list, name, minTop), kind, { extra: true });
   /** The walls alone, as plain data for addWalls(..., { extra: true }): slow, so src/street-solids.js has them baked. */
-  function drawnWalls(list, name, minTop = GLB_STEP_UP) {
+  function drawnWalls(list, name, minTop = GLB_STEP_UP, least = GLB_MIN_LENGTH) { // least: m, narrower faces are left out
     extras = true;
     let segs;
-    try { segs = glbWallSegments(list, coveredBy(0.12), minTop); } finally { extras = false; }
+    try { segs = glbWallSegments(list, coveredBy(0.12), minTop, false, least); } finally { extras = false; }
     return segs.map((g) => ({ ...g, base: Math.max(0, g.base), name }));
   }
 

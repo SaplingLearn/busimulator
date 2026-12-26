@@ -153,9 +153,12 @@ export function findOpenings(col, triangles, O = OPENING) {
         if (open) bays.splice(k, 2, { d0: p.d0, d1: q.d1, m }); else k++;
       }
       for (const best of bays) {
-        const g0 = Math.max(END, best.d0 - WALL_OUT), g1 = Math.min(L - END, best.d1 + WALL_OUT), D = best.m;
+        let g0 = Math.max(END, best.d0 - WALL_OUT), g1 = Math.min(L - END, best.d1 + WALL_OUT); const D = best.m;
+        // (at a corner narrower than square the bay's side would leave the building: that much shorter)
+        const fits = (d) => [0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * d + nx * D * t, az + uz * d + nz * D * t));
+        if (!again) { while (g1 - g0 > O.minWidth && !fits(g0)) g0 += O.step; while (g1 - g0 > O.minWidth && !fits(g1)) g1 -= O.step; }
         const at = (d, dep) => [ax + ux * d + nx * dep, az + uz * d + nz * dep], A2 = at(g0, D), B2 = at(g1, D);
-        if (again || [0.1, 0.3, 0.5, 0.7, 0.9, 1].every((t) => inside(s, ax + ux * g0 + nx * D * t, az + uz * g0 + nz * D * t) && inside(s, ax + ux * g1 + nx * D * t, az + uz * g1 + nz * D * t))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
+        if (again || (fits(g0) && fits(g1))) out.push({ solid: si, osm: s.osm, pass: false, pts: [at(g0, 0), at(g1, 0), B2, A2] });
       }
     } });
     return !again && rays > 20 && clear > O.roof * rays ? [{ solid: si, osm: s.osm, all: true }] : out;

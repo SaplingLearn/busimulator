@@ -219,6 +219,7 @@ stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
