@@ -871,7 +871,7 @@ const after = /* glsl */ `
         GlassPane w = glassFind(a, vec4(0.0));
         // shops and lobbies keep their lights on by day; after dark the lit quads do it
         vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
-        if (w.kind.x > 0.5 && w.kind.x != ${CHURCH}.0) behind = mix(behind, glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
+        if (!(full && near >= 1.0) && w.kind.x > 0.5 && w.kind.x != ${CHURCH}.0) behind = mix(behind, glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
         side = w.side * near;
         at = surfP + (w.at - a.p);
         float hot = sunOn.r + sunOn.g > 0.004 ? glassSun(w.at, w.kind.y, w.rect, surfL) : 0.0;
@@ -923,7 +923,7 @@ const after = /* glsl */ `
           vec3 works = vec3(1.0, 0.86, 0.68) * 0.3 * (1.0 - smoothstep(0.08, 0.3, lookState.x));
           if (room == ${SHEET.lobby}) works = max(works, vec3(0.8, 0.74, 0.62) * glassShops);  // no lit quads there: src/citylights-windows.js
           vec3 body = behind * 0.3;                                       // what the glass itself sends back
-          behind = mix(vec3(0.03) * skyOn + works * (room == ${SHEET.shop} || room == ${SHEET.lobby} ? 0.25 : 0.0), glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
+          if (!(full && near >= 1.0)) behind = mix(vec3(0.03) * skyOn + works * (room == ${SHEET.shop} || room == ${SHEET.lobby} ? 0.25 : 0.0), glassAfar(a, w, skyOn, sunOn, works), 1.0 - smoothstep(0.35, 0.6, px));
           if (full) behind = mix(behind, glassBehind(a, w, surfL, skyOn, sunOn, vec3(0.0), works), near);
           behind = behind * glassHue(paint) + body;
           if (vSheet.x > 0.05) { // the bead of rubber that holds it
