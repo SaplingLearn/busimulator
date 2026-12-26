@@ -205,7 +205,7 @@ const body = /* glsl */ `
         if (mid_) {
           // laid a stretch at a time, each half of the road by itself: the new is dark and whole, the old pale and mended
           float side = step(0.0, g.y), from = g.x + 31.0 * side, y = (fract(u) - 0.5) * lane, tar = 0.0;
-          age = lookHash(vec2(floor(from / 83.0 + 0.5), 3.0 + side + floor(halfW * 3.0)));
+          age = lookHash(vec2(floor(from / 83.0), 3.0 + side + floor(halfW * 3.0)));
           c *= 1.0 + own * 0.36 * (age - 0.55);
           tar = sLine(sNear(from, 83.0) + 0.03 * mid, 0.05, W.x);
           float old = smoothstep(0.25, 0.6, age), w1 = textureLod(lookMarks, vec2(g.x / 23.0, 0.31 + 0.17 * side), 0.0).b - 0.5;
@@ -267,7 +267,7 @@ const body = /* glsl */ `
       if (h < 0.3) {
         vec2 o = P - 2.7 * (id + 0.25 + 0.5 * vec2(fract(h * 71.0), fract(h * 113.0))); float r = 0.07 + 0.16 * fract(h * 37.0);
         float d = length(o) + 0.5 * r * (textureLod(lookMarks, P / 1.7, 1.0).b * 4.0 - 2.0) + 0.05 * grain;
-        c *= 1.0 - (0.16 + 0.16 * fract(h * 151.0)) * smoothstep(r + 0.5 * px, 0.3 * r - 0.5 * px, d) * min(1.0, 0.3 / px);
+        c *= 1.0 - (0.16 + 0.16 * fract(h * 151.0)) * (1.0 - smoothstep(0.3 * r - 0.5 * px, r + 0.5 * px, d)) * min(1.0, 0.3 / px);
       }
     }
     if (mid_ && px < 0.3 && kind != ${K.fresh}) { // cracks: here and there, thin; the widest sealed with a narrow band of tar
@@ -275,7 +275,7 @@ const body = /* glsl */ `
       if (where_ > 0.0) {
         bool tarred = slow > (kind == ${K.lot} ? 0.05 : 0.09);
         where_ *= smoothstep(0.46, 0.53, textureLod(lookMarks, P / (tarred ? 14.0 : 6.1) + 0.7, 0.0).b);  // broken off, so that they never close to a net
-        if (!tarred) where_ *= smoothstep(0.1, 0.06, px);
+        if (!tarred) where_ *= 1.0 - smoothstep(0.06, 0.1, px);
         float d = M.r * 0.25 + 0.012 * abs(grain), wide = tarred ? 0.06 : 0.005;
         c *= 1.0 - where_ * (tarred ? 0.5 : 0.45) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.006), 0.0, 1.0) * min(1.0, wide / px + 0.05);
       }
