@@ -526,7 +526,7 @@ def _porch(s, w):
             for t in spots:
                 if 0.1 <= t <= q.L - 0.1:
                     P.post(m, q, t, y, foot, thick, s.trim, fancy)
-        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap)
+        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap, back=k != 1)
     P.steps(m, w, a + sum(way) / 2, 1.3, y, deep, FLOOR)
     s.gap = a, b
     return a, b, deep, y
@@ -887,7 +887,7 @@ def decker(s):
                     spots = [t for t in spots if not gap[0] - 0.1 < t < gap[1] + 0.1] + [gap[1] + 0.06]
                 for t in spots:
                     P.post(m, q, t, y0, y1, thick, s.trim, fancy=k == p.levels - 1)
-            P.rail(m, q, y0, style, s.trim, gap)
+            P.rail(m, q, y0, style, s.trim, gap, back=not main)
         s.way_in(back, min(max(sd - a, 0.75), back.L - 0.75), y0 + 0.02, "plain", p.door, k=k, nb=nb)
     P.steps(m, w, sd, 1.3, floor, 0.0, FLOOR)
     s.sides(but=(f,))

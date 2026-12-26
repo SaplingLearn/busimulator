@@ -196,8 +196,10 @@ def run(w, line):
     return [Side(w.p(*p), w.p(*q)) for p, q in zip(line, line[1:])]
 
 
-def rail(m, e, y, style, mat, gap=None, h=0.88):
-    """A balustrade along the side e; gap: (from, to) left open for the steps."""
+def rail(m, e, y, style, mat, gap=None, h=0.88, back=False):
+    """A balustrade along the side e; gap: (from, to) left open for the steps; back: seen from the porch's other side too."""
+    if back:                                                            # the same from behind: right to left
+        rail(m, Side(e.p(e.L, -0.1), e.p(0.0, -0.1)), y, style, mat, gap and (e.L - gap[1], e.L - gap[0]), h)
     spans = [(0.06, e.L - 0.06)] if not gap else [(0.06, gap[0]), (gap[1], e.L - 0.06)]
     for a, b in spans:
         if b - a < 0.25:
