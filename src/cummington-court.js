@@ -13,7 +13,7 @@ const BED = { x: 186.7, z: 115.3, r: 2.2 };
 
 /** @param P paving, L lines on it, from src/markings.js */
 export function cummingtonCourt(P, L, col) {
-  P.polygon([PAVED], P.y, col.unionBrick);
+  P.polygon([PAVED], P.y, col.arenaBrick);
   const ring = (r) => Array.from({ length: 48 }, (_, i) => { const a = (Math.floor(i / 2) / 24) * 2 * Math.PI; return i % 2 ? BED.z + Math.sin(a) * r : BED.x + Math.cos(a) * r; });
   L.polygon([ring(BED.r + 0.22), ring(BED.r)], L.y, col.unionCourse);   // the course of bricks on end round the bed
   L.polygon([ring(BED.r)], L.y, col.treePit);
@@ -24,6 +24,6 @@ export const COURT_TREES = [[BED.x, BED.z, 24, 0]];
 /** Two white-slatted black benches on the east side, their backs to 96-100. h: heading, PI / 2 faces west */
 export const COURT_BENCHES = [{ x: 191.35, z: 112.6, h: Math.PI / 2 - 0.2 }, { x: 190.85, z: 115.0, h: Math.PI / 2 - 0.2 }];
 /** Hoops on the paved apron before the steel stair of 111. */
-export const COURT_RACKS = [{ x: 341.0, z: 126.0, h: 0.167 }, { x: 343.4, z: 126.4, h: 0.167 }];
+export const COURT_RACKS = [{ x: 341.7, z: 128.6, h: 0.167 }, { x: 344.1, z: 129.0, h: 0.167 }];
 /** The steel stair: nobody climbs it. The rectangle its flights and landings fill, as [x, z] corners. */
 export const STAIR_111 = [[69.7, 0], [76.8, 0], [76.8, 2.95], [69.7, 2.95]].map(([u, o]) => [271.65 + 0.9858 * u - 0.1678 * o, 111 + 0.1678 * u + 0.9858 * o]);

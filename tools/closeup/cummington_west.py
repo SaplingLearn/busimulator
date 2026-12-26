@@ -23,21 +23,21 @@ BUILDINGS = set(HEIGHTS)
 
 PLAIN = {
     "cmw_white_paint": (230, 230, 224), "cmw_frame_paint": (220, 221, 213), "cmw_pike_paint": (223, 224, 220),
-    "cmw_blue_paint": (88, 127, 149), "cmw_bluebar_frame": (111, 142, 156), "cmw_salmon_paint": (168, 120, 106),
-    "cmw_salmonbar_frame": (160, 128, 112), "cmw_cream_paint": (236, 223, 184), "cmw_green_paint": (100, 144, 124),
-    "cmw_greenframe_paint": (221, 214, 184), "cmw_greybar_frame": (150, 160, 160), "cmw_westblue_paint": (150, 166, 176),
-    "cmw_creambar_frame": (232, 220, 176), "cmw_peach_paint": (220, 196, 158), "cmw_mauve_paint": (179, 156, 148),
-    "cmw_alley_brick": (214, 199, 156), "cmw_alleybar_frame": (120, 132, 122), "cmw_lining_paint": (220, 220, 214),
-    "cmw_brown_paint": (90, 58, 52), "cmw_creamblock_paint": (201, 178, 124), "cmw_rowlock_paint": (201, 203, 198),
+    "cmw_blue_paint": (122, 146, 160), "cmw_bluebar_frame": (132, 152, 162), "cmw_salmon_paint": (182, 146, 134),
+    "cmw_salmonbar_frame": (170, 146, 134), "cmw_cream_paint": (232, 223, 196), "cmw_green_paint": (126, 154, 140),
+    "cmw_greenframe_paint": (220, 215, 194), "cmw_greybar_frame": (150, 160, 160), "cmw_westblue_paint": (150, 166, 176),
+    "cmw_creambar_frame": (228, 220, 190), "cmw_peach_paint": (216, 200, 174), "cmw_mauve_paint": (180, 164, 158),
+    "cmw_alley_brick": (208, 200, 180), "cmw_alleybar_frame": (120, 132, 122), "cmw_lining_paint": (220, 220, 214),
+    "cmw_brown_paint": (90, 58, 52), "cmw_creamblock_paint": (204, 190, 154), "cmw_rowlock_paint": (201, 203, 198),
     "cmw_coping_metal": (44, 44, 46), "cmw_stair_steel": (141, 151, 156), "cmw_stair_metal": (122, 130, 136),
-    "block_8f6c62": (143, 108, 98), "block_75605f": (117, 96, 95), "block_b5ac98": (181, 172, 152),
-    "cmw_stable_brick": (163, 86, 63), "cmw_later_brick": (150, 80, 60), "cmw_archring_brick": (140, 70, 52),
-    "cmw_buffpaint_brick": (179, 154, 126), "cmw_worn_brick": (110, 58, 52), "cmw_rough_granite": (185, 177, 163),
+    "block_a0867d": (160, 134, 125), "block_8a7876": (138, 120, 118), "block_b5ac98": (181, 172, 152),
+    "cmw_stable_brick": (158, 106, 90), "cmw_later_brick": (148, 98, 84), "cmw_archring_brick": (136, 88, 75),
+    "cmw_buffpaint_brick": (184, 168, 148), "cmw_wornbuff_brick": (164, 146, 128), "cmw_worn_brick": (116, 78, 72), "cmw_rough_granite": (185, 177, 163),
     "cmw_sash_frame": (37, 39, 43), "cmw_cap_metal": (142, 151, 156), "cmw_sill_concrete": (200, 194, 180),
     "cmw_slot_glass": (58, 66, 74),
     "cmw_door_steel": (183, 192, 196), "cmw_door_pale": (226, 224, 214), "cmw_door_dark": (52, 56, 60), "cmw_door_grey": (120, 126, 128),
 }
-MAUVE, PIKE = "block_8f6c62", "block_75605f"        # painted concrete block: the name gives it the joints of blockwork
+MAUVE, PIKE = "block_a0867d", "block_8a7876"        # painted concrete block: the name gives it the joints of blockwork
 
 
 class Gap:
@@ -174,7 +174,7 @@ def one_eleven(mesh, ctx, key, ring):
     deep = Front(mesh, ctx, key, f.w.out(BACK - 2.0))
     deep.leaf(entrance, .95, 2.4, "cmw_door_dark", "cmw_sash_frame", 1, "entrance", transom=.5, handle="pull")
     K.glow(ctx, deep.w, K.Rect(entrance - .4, entrance + .4, .5, 2.9), .06, "lit_soft", 15.5, 30.5)
-    f.w.out(SHOW).rect(f.d, "cum_44_sill", entrance + 1.25, entrance + 1.65, 1.35, 2.2, .02)       # a plate without letters
+    f.w.out(SHOW).rect(f.d, "cum_44_sill", entrance + 1.0, entrance + 1.36, 1.35, 2.2, .02)       # a plate without letters
     K.glow(ctx, f.w.out(BACK - 1.95), K.Rect(entrance - .8, entrance - .55, 2.8, 3.0), .02, "lit_neutral", 16.2, 30.6)
 
     # the Mall, east half: cream, then green; u from the bend
@@ -204,7 +204,7 @@ def one_eleven(mesh, ctx, key, ring):
     f.box("d", SAGE[0], L - .75, L - .4, .5, 8.3, SHOW, SHOW + .012, "f")
     stair(f, 11 * s + 2.6, SAGE)
     bed = [f.w.at(9.2 * s, 0), f.w.at(11.2 * s, 0)]
-    K.planting(f.d, [bed[1], bed[0]] if K.Wall(*bed).n[0] * f.w.n[0] + K.Wall(*bed).n[1] * f.w.n[1] < 0 else bed, depth=1.5, out=SHOW + .04, pitch=.42, h=.95, seed=key, kinds=("shrub", "shrub", "shrub", "grass"), edge=None, effort=1)
+    K.planting(f.d, [bed[1], bed[0]] if K.Wall(*bed).n[0] * f.w.n[0] + K.Wall(*bed).n[1] * f.w.n[1] < 0 else bed, depth=1.5, out=SHOW + .04, pitch=.42, h=.95, seed=key, kinds=("shrub", "shrub", "shrub", "grass"), edge=None, effort=2)
 
     # Hinsdale Mall: three bays and the corner strip, green; u from the south
     f = Front(mesh, ctx, key, W[2], share=.45)
@@ -480,13 +480,13 @@ NORTH = 8.2                         # top of the two-storey block, and how deep 
 DEPTH = 7.5
 
 
-def arched(f, h, brick, rise=.2, o=0.0):
+def arched(f, h, brick, rise=.2, o=0.0, ring="cmw_archring_brick"):
     """A square opening becomes a segmental one: brick in its two upper corners, a ring of bricks on edge over it."""
     n = 6
     arc = [(h.u0 + (h.u1 - h.u0) * k / n, h.y1 - rise * (2 * k / n - 1) ** 2) for k in range(n + 1)]
     for p, q in zip(arc, arc[1:]):                           # up to the head of the opening
         f.w.face(f.m, brick, [(p[0], p[1], o - .02), (q[0], q[1], o - .02), (q[0], h.y1 + .01, o - .02), (p[0], h.y1 + .01, o - .02)])
-        f.w.face(f.d, "cmw_archring_brick", [(p[0], p[1] + .01, o + .02), (q[0], q[1] + .01, o + .02), (q[0], q[1] + .34, o + .02), (p[0], p[1] + .34, o + .02)])
+        f.w.face(f.d, ring, [(p[0], p[1] + .01, o + .02), (q[0], q[1] + .01, o + .02), (q[0], q[1] + .34, o + .02), (p[0], p[1] + .34, o + .02)])
 
 
 def lintel(f, u0, u1, y, seed, h=.34):
@@ -582,14 +582,14 @@ def stable(mesh, ctx, key, ring):
     rng = K.rng(key, "worn")
     x = 0.0
     while x < L - .3:                                        # the paint's ragged lower edge
-        d, h = .5 + rng.random() * 1.6, .25 + rng.random() * 1.1
+        d, h = .6 + rng.random() * 2.2, .12 + rng.random() * .5
         e = min(L, x + d)
         if not any(w.u0 - .1 < e and w.u1 + .1 > x and w.y0 < line + h for w in wins):
-            f.w.face(f.d, "cmw_worn_brick", [(x, line - .02, .015), (e, line - .02, .015), (x + (e - x) * .8, line + h * .6, .015), (x + (e - x) * .3, line + h, .015)])
+            f.w.face(f.d, "cmw_worn_brick", [(x, line - .02, .015), (e, line - .02, .015), (x + (e - x) * .9, line + h * .7, .015), (x + (e - x) * .12, line + h, .015)])
         x = e
     for h in wins:
         if h.y1 - h.y0 > 1.2 and h.u1 - h.u0 > .7:
-            arched(f, h, "cmw_buffpaint_brick", .14)
+            arched(f, h, "cmw_buffpaint_brick", .14, ring="cmw_wornbuff_brick")
     f.box("m", "cmw_coping_metal", 0, L, top - .3, top, -.1, .06, "flrb")
     mesh.wall(red, west.a, west.b, -.3, top)
     K.tube(f.d, f.w, [(.7, 0, .1), (.7, top - .4, .1)], K.round_section(.07, 5), "cmw_coping_metal")
