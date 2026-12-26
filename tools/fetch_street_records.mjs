@@ -346,8 +346,11 @@ function treeKind(common, latin) {
 }
 const EMPTY = /empty pit|planting site|stump|vacant/i;
 const cityTrees = [], emptyPits = [];
+// six red maples on the south footway of Cummington Mall: only cut stumps in their pits in photographs of 2022, 2023 and 2026
+const felled = ([x, z]) => (p) => Math.hypot(p.x - x, p.z - z) < 1.5;
+const FELLED = [[266.6, 124], [292.6, 130.1], [306.1, 132.6], [316.4, 135], [325.4, 137.5], [339.4, 140.1]].map(felled);
 for (const { x, z, a: [common, latin, dbh] } of pts('boston-trees')) {
-  if (EMPTY.test(common)) emptyPits.push({ x, z });
+  if (EMPTY.test(common) || FELLED.some((f) => f({ x, z }))) emptyPits.push({ x, z });
   else cityTrees.push({ x, z, kind: treeKind(common, latin), dbh: Math.round((Number(dbh) || 0) * 2.54), src: 0 });
 }
 for (const { x, z, a: [common, latin, dia, site] } of pts('cambridge-trees')) {

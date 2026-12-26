@@ -6720,7 +6720,9 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
         L = dist(a, bb)
         eu = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
         front = nrm[0] * n_ax[0] + nrm[1] * n_ax[1] > 0.7
-        segs = [(a, bb, False)]
+        segs = [(a, bb, False)] if front else []
+        if not front:                       # the alley wall and the two ends
+            CLOSEUP.warren_back.podium(mesh, ctx, a, bb, y_par)
         if front:
             ua, ub = (a[0] * s_ax[0] + a[1] * s_ax[1]), (bb[0] * s_ax[0] + bb[1] * s_ax[1])
             if abs(ub - ua) > 1e-6:
@@ -6748,11 +6750,8 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
                 tile = wl.L / max(1, ns)
                 for m in range(2, ns - 1, 4):
                     warren_doors(mesh.detail, wl, tile * m + tile * 0.5 - 1.0, tile * m + tile * 0.5 + 1.0, 2, 2.6)
-            else:
-                # back and ends (no photo or rendering checked): plain brick
-                warren_brick(mesh, p, q, ys[0] - 0.2, ys[-2])
-        warren_brick(mesh, a, bb, ys[-2], y_par)
         if front:
+            warren_brick(mesh, a, bb, ys[-2], y_par)
             warren_canopy(mesh, ctx, a, bb, nrm)
             # groups of terracotta fins, clear of the entrance; punched windows between them
             fs, fn, fp, fw, fd = WARREN_FINS
@@ -6781,8 +6780,6 @@ def warren_podium(mesh, ctx, vp, ring, n_ax, s_ax, entrance_u):
                     mesh.box("warren_crimson", (c[0] + nrm[0] * 0.06, c[1] + nrm[1] * 0.06), eu, 0.9, 0.06, ys[1] + 0.4, ys[-2] - 0.4,
                              top_mat="warren_crimson")
             warren_punched(mesh, ctx, a, bb, nrm, ys[-2], WARREN_DINING_WIN, "lit_warm", [(16.6, 21.3)], fin_t, lights=2)
-        else:
-            warren_punched(mesh, ctx, a, bb, nrm, ys[-2], WARREN_DINING_WIN, "lit_warm", [(16.6, 21.3)], lights=2)
         # concrete belt under the dining floor, coping on the parapet, the parapet's inner face
         ba, bq = rb[i], rb[j]
         mesh.wall("warren_trim", ba, bq, ys[-2] - 0.25, ys[-2] + 0.05)
@@ -6880,8 +6877,10 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
                 c = warren_lerp(a, b, m / nb)
                 mesh.box("warren_rib_pale", (c[0] + nrm[0] * 0.22, c[1] + nrm[1] * 0.22), eu, 0.36, 0.22, y0, y_roof,
                          top_mat="warren_rib_pale")
+        elif nrm[0] * n_ax[0] + nrm[1] * n_ax[1] < 0:
+            CLOSEUP.warren_back.tower_end(mesh, ctx, a, b, ys, v.key)
         else:
-            # end wall: tan brick with two columns of paired windows
+            # the end over the avenue: tan brick with two columns of paired windows
             w = WARREN_BAY / L
             cuts = [0.0, 0.3 - w / 2, 0.3 + w / 2, 0.7 - w / 2, 0.7 + w / 2, 1.0]
             pts = [warren_lerp(a, b, t) for t in cuts]
@@ -14369,6 +14368,8 @@ LANDMARK_FN.update({
 # ---- 640 Commonwealth Avenue, Cummington Mall 24, 30-38, 44 and 48 (drawn whole in closeup/cummington.py) ----
 LANDMARKS.update({ref: "cummington" for ref in CLOSEUP.cummington.HEIGHTS})
 LANDMARK_FN["cummington"] = CLOSEUP.cummington.build
+LANDMARKS.update({ref: "cummington_west" for ref in CLOSEUP.cummington_west.HEIGHTS})   # 64, 96-100, 110-112 and 111
+LANDMARK_FN["cummington_west"] = CLOSEUP.cummington_west.build
 # ---- bay-state: the Leventhal Center and the Castle's glass room, BU Academy, Social Work, Sargent, Wheelock ----
 LANDMARKS.update({
     "way/822625894": "bay_leventhal", "way/1563657701": "bay_pub", "way/29922737": "bay_academy", "way/29579939": "bay_sargent",
@@ -17727,6 +17728,7 @@ def main():
             if "building" in el.get("tags", {}):
                 ctx.heights[f"{el['type']}/{el['id']}"] = tag_height(el["tags"])[0]
         ctx.heights.update(CLOSEUP.cummington.HEIGHTS)
+        ctx.heights.update(CLOSEUP.cummington_west.HEIGHTS)
         ctx.lit = Mesh()
         ctx.lit_owner, ctx.lit_refs = {}, []  # per material: the building index of every lit quad
         ctx.floor_plans = {}
