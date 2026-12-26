@@ -2598,13 +2598,13 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   }
   return B;
 }
-/** The corners of a lit panel, for uvq; litFace(): its light sits in the middle and is dimmer and warmer along the rim, as behind frosted plastic. */
+/** The corners of a lit panel, for uvq; litFace(): two tubes behind frosted plastic, dimmer and warmer along the rim, and never so bright that it is a white hole. */
 const LIT_FACE = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 function litFace(m) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTrack; varying vec2 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = aTrack.xy;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFace;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec2 face = 1.0 - pow(min(abs(vFace), 1.0), vec2(5.0)); diffuseColor.rgb *= mix(vec3(0.62, 0.47, 0.32), vec3(1.5, 1.46, 1.36), face.x * face.y);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec2 face = 1.0 - pow(min(abs(vFace), 1.0), vec2(3.0)); float tubes = abs(vFace.x) - 0.42; diffuseColor.rgb *= mix(vec3(0.24, 0.155, 0.085), vec3(0.74, 0.70, 0.62), face.x * face.y * (0.66 + 0.34 * exp(-14.0 * tubes * tubes)));');
   };
   m.customProgramCacheKey = () => 'transit-lit-face';
 }
