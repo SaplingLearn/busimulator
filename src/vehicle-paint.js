@@ -9,6 +9,7 @@
 //             not painted, b 1 on lacquer
 //   head  11  aCol.rg the place in the lamp (inner to outer end, foot to top), b which kind
 //   tail  12  the same
+//   grille 14 aCol.r the tone of its slats, b which kind
 //   pane   2  of a middle body: aCol.r the belt, g the window's top (height / 4 m), b where the front seat stands
 // aMat.y: the paint code, plus 4 x the number of the panel (PANEL).
 import * as THREE from 'three';
@@ -381,7 +382,7 @@ const FRAG_OUT = /* glsl */`
         if (vInst.x > 15.5) { // flakes in the paint: they mirror a wide piece of the sky, and glint one by one close by
           vec3 H = normalize(V + skySunDir); float flop = max(dot(N, H), 0.0), glint = 0.0;
           if (vDist < 3.0) { vec2 q = (abs(N.y) > 0.6 ? vLoc.xz : abs(N.x) > abs(N.z) ? vLoc.zy : vLoc.xy) * 420.0; float px = max(fwidth(q.x), fwidth(q.y)); glint = smoothstep(0.965, 1.0, vh(floor(q) + floor(V.xy * 24.0))) * smoothstep(1.6, 0.5, px) * smoothstep(3.0, 1.0, vDist); }
-          outgoingLight += (vehSky(normalize(R + N * 0.6), 1.0) * 0.26 * under * (0.35 + 0.65 * nv) + skySun * skySunVis * lit * (0.3 * pow(flop, 18.0) + 1.6 * glint * pow(flop, 6.0))) * vLack.rgb * vGloss * (1.0 - seamGap);
+          outgoingLight += (vehSoft(normalize(R + N * 0.6)) * 0.26 * under * (0.35 + 0.65 * nv) + skySun * skySunVis * lit * (0.3 * pow(flop, 18.0) + 1.6 * glint * pow(flop, 6.0))) * vLack.rgb * vGloss * (1.0 - seamGap);
         }
         // the lacquer: toward the edge of a panel the light of sky and lamps lies on it like a skin
         float skin = 1.0 - nv; skin *= skin; skin *= skin * vGloss * under;

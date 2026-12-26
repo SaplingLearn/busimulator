@@ -11,7 +11,7 @@
 import { curve, clamp, lerp, smooth, VIEW, cut, cutLine, cutSeam, cutPatch, cutRing, mend, clipX, circle, arch, rect, inset, shell, probe, mirrorX, inside, move, turn, flat, box, blob, tube, lathe, grid } from './vehicle-kit.js';
 
 // ---- materials --------------------------------------------------------------------------------------
-/** Surface classes (src/vehicles.js). */
+/** Surface classes (src/vehicle-paint.js). */
 export const CLS = { matte: 0, paint: 1, glass: 2, metal: 3, lens: 4, room: 5, mesh: 6, gloss: 7, face: 8, tyre: 9, seam: 10, head: 11, tail: 12, disc: 13, grille: 14 };
 /** Panels, as far as the lacquer tells them apart (each hangs a little differently, one may come from another car). */
 export const PANEL = { wing: 1, front: 2, rear: 3, quarter: 4, bonnet: 5, boot: 6, bumperF: 7, bumperR: 8, roof: 9, pillar: 10 };
@@ -370,7 +370,11 @@ function car(spec, L) {
         if (S.van) line([[0.009, y0], [0.009, topC(-hl)]], VIEW.arcR, rp);
         if (S.trunk) line([[0.66 * hw, -hl + 0.12], [0.66 * hw, S.trunk + 0.03]], VIEW.top, isUp);
       }
-      if (S.bed) line([[-0.001, 0.72], [0.8 * hw, 0.72]], VIEW.arcR, (f) => isRear(f) && f.v[0][6] < 90);
+      if (S.bed) { // the tailgate, its handle in a hollow
+        const rp = (f) => isRear(f) && f.v[0][6] < 90, x = S.lampR[0][0] - 0.03, y = topC(-hl) - 0.13;
+        line([[-0.001, 0.72], [x, 0.72], [x, topC(-hl)]], VIEW.arcR, rp); tub = cut(tub, VIEW.arcR, rect(-0.001, y - 0.045, 0.15, y + 0.045), T.trim, { pick: rp });
+        const p = probe(tub, VIEW.front, 0, y, isRear); if (p) O.push(...box(0.055, y + 0.012, p[2] + 0.008, 0.11, 0.035, 0.02, T.clad, '-x-z'));
+      }
       // side reflectors: amber ahead of the front wheel, red behind the rear
       tub = cut(tub, VIEW.side, rect(axles[0] + ra + 0.07, S.r + 0.17, axles[0] + ra + 0.17, S.r + 0.2), T.reflA, { pick: isSide });
       if (archR > -90) tub = cut(tub, VIEW.side, rect(archR - ra - 0.2, S.r + 0.17, archR - ra - 0.08, S.r + 0.2), T.reflR, { pick: (f) => f.v[0][3] > 0.2 });
@@ -469,7 +473,7 @@ function car(spec, L) {
     pl(0, S.plateF); if (S.lampR) pl(1, S.plateR);
   }
   if (S.spoiler && !far) { // the lip over the rear glass, with the high stop lamp in it
-    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.93, z = -u, d = S.spoiler, P = [[], [], [], []];
+    const u = g.rg[1] + 0.05, y = roofC(u) + 0.012, w = g.w[1] * 0.87, z = -u, d = S.spoiler, P = [[], [], [], []];
     const n = near ? 6 : 2; for (let k = 0; k <= n; k++) { const x = lerp(-w, w, k / n), s = 1 - 0.35 * (x / w) ** 4, b = 0.05 * (1 - (x / w) ** 2); P[0].push([x, y - 0.02 + b * 0.3, z - 0.12]); P[1].push([x, y - 0.012 + b * 0.3, z + d * 0.4 * s]); P[2].push([x, y - 0.045 + b * 0.3, z + d * s]); P[3].push([x, y - 0.075 + b * 0.2, z + d * 0.75 * s]); }
     all.push(...grid(P, T.paint, (a, b) => [0, 1, (a[2] + b[2]) / 2 - z - d * 0.4]));
     if (near) all.push(...flat([[-0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.052, z + d + 0.004], [0.17, y - 0.03, z + d + 0.004], [-0.17, y - 0.03, z + d + 0.004]], T.stop));
