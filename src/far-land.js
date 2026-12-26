@@ -20,7 +20,7 @@ export const FAR_Y = 0;             // m: the height of the land beyond the map
 export const FINE = 440;            // m: single houses up to here, blocks beyond
 const CELL = 300, GROUND_CELL = 1000;
 const KEEP = 0.8;                   // the haze never swallows more of the top of a tower than this: the skyline (its foot is lost in it)
-export const GONE = 2750;           // m: the haze (src/daynight.js, 2,600 m by day) has swallowed everything else
+export const GONE = 2600;           // m: the haze (src/daynight.js, 2,600 m by day) has swallowed everything else
 
 const lin = (hex) => new THREE.Color(hex).toArray();
 /** What the numbers in the file mean. Walls, then roofs: low colours like those of the map's own background houses. */
