@@ -5028,7 +5028,7 @@ def cabinet(m, w, u0, u1, y0, y1, d=0.2, mat="kit_grey", doors=1, effort=None):
     """A wall cabinet (switchgear, telephone, irrigation): body, doors with a gap round them, latch,
     sloping top (22 / 10 / 6 triangles with one door)."""
     e = _eff(effort, y0)
-    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)] if y0 > LOW else [(d, y0), (d, y1 - .03), (0, y1)], u0, u1)
+    w.bracket(m, mat, [(0, y0), (d, y0), (d, y1 - .03), (0, y1)], u0, u1)
     for k in range(doors) if e else ():
         a, b = u0 + (u1 - u0) * k / doors + .015, u0 + (u1 - u0) * (k + 1) / doors - .015
         w.box(m, mat, a, b, y0 + .02, y1 - .06, d, d + .012, "flrt" if e == 2 else "ft")

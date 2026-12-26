@@ -30,14 +30,14 @@ PLAIN = {
     "cmw_alley_brick": (208, 200, 180), "cmw_alleybar_frame": (120, 132, 122), "cmw_lining_paint": (220, 220, 214),
     "cmw_brown_paint": (90, 58, 52), "cmw_creamblock_paint": (204, 190, 154), "cmw_rowlock_paint": (201, 203, 198),
     "cmw_coping_metal": (44, 44, 46), "cmw_stair_mesh": (158, 168, 175), "cmw_stair_steel": (141, 151, 156), "cmw_stair_metal": (122, 130, 136),
-    "block_a0867d": (160, 134, 125), "block_8a7876": (138, 120, 118), "block_b5ac98": (181, 172, 152),
+    "block_b29a91": (178, 154, 145), "block_8a7876": (138, 120, 118), "block_b5ac98": (181, 172, 152),
     "cmw_stable_brick": (158, 106, 90), "cmw_later_brick": (148, 98, 84), "cmw_archring_brick": (136, 88, 75),
-    "cmw_buffpaint_brick": (184, 168, 148), "cmw_wornbuff_brick": (164, 146, 128), "cmw_worn_brick": (116, 78, 72), "cmw_rough_granite": (185, 177, 163),
+    "cmw_buffpaint_brick": (182, 164, 150), "cmw_halfworn_brick": (150, 118, 108), "cmw_wornbuff_brick": (164, 146, 128), "cmw_worn_brick": (116, 78, 72), "cmw_rough_granite": (185, 177, 163),
     "cmw_sash_frame": (37, 39, 43), "cmw_cap_metal": (142, 151, 156), "cmw_sill_concrete": (200, 194, 180),
     "cmw_slot_glass": (58, 66, 74),
     "cmw_door_steel": (183, 192, 196), "cmw_door_pale": (226, 224, 214), "cmw_door_dark": (52, 56, 60), "cmw_door_grey": (120, 126, 128),
 }
-MAUVE, PIKE = "block_a0867d", "block_8a7876"        # painted concrete block: the name gives it the joints of blockwork
+MAUVE, PIKE = "block_b29a91", "block_8a7876"        # painted concrete block: the name gives it the joints of blockwork
 
 
 class Gap:
@@ -202,27 +202,34 @@ def one_eleven(mesh, ctx, key, ring):
     f.box("m", white, 0, 9 * s, 8.55, 8.62, SHOW, SHOW + .06, "ftb")
     f.box("m", green, 9 * s, L, 8.55, 8.62, SHOW, SHOW + .06, "ftb")
     f.box("d", SAGE[0], L - .75, L - .4, .5, 8.3, SHOW, SHOW + .012, "f")
-    stair(f, 11 * s + 2.6, SAGE)
-    bed = [f.w.at(9.2 * s, 0), f.w.at(11.2 * s, 0)]
+    stair(f, 13 * s + 2.6, SAGE)                             # its landing ends some 3 m from the corner
+    bed = [f.w.at(10.4 * s, 0), f.w.at(13 * s, 0)]
     K.planting(f.d, [bed[1], bed[0]] if K.Wall(*bed).n[0] * f.w.n[0] + K.Wall(*bed).n[1] * f.w.n[1] < 0 else bed, depth=1.5, out=SHOW + .04, pitch=.42, h=.95, seed=key, kinds=("shrub", "shrub", "shrub", "grass"), edge=None, effort=2)
 
-    # Hinsdale Mall: three bays and the corner strip, green; u from the south
+    # Hinsdale Mall: a wide bay between two narrow ones that carry low gables, green; u from the south
     f = Front(mesh, ctx, key, W[2], share=.45)
-    L, s = f.w.L, f.w.L / 3
-    for k in range(3):
-        a, c, low = k * s, (k + 1) * s, None
-        if k == 2:
-            low = [Win(a + .5, a + 2.6, *LOW, 2, 1, .12, bar=SAGE[1], blind=.5, wide=.07), Win(a + 3.2, a + 4.3, 0, 2.35, deep=.12, glass="cmw_door_grey", bar="cmw_door_grey", lit=False)]
+    L = f.w.L
+    q = (0, L / 4, L * 3 / 4, L)
+    for k, (a, c) in enumerate(zip(q, q[1:])):
+        low = None
+        if k == 1:                                           # a long window over a plain foot, and the entrance in a recess
+            low = [Win(a + .6, a + 5.6, *LOW, 4, 1, .12, bar=SAGE[1], blind=.5, wide=.07), Gap(a + 6.1, c - .6, 3.3, 1.2, green)]
+            door = (a + 6.1 + c - .6) / 2
         bay(f, a, c, SAGE, low)
-        if k == 2:
-            f.leaf(a + 3.75, .95, 2.2, "cmw_door_grey", "cmw_sash_frame", 1, "vision", o=BACK - .1)
-            f.lamp_at(a + 3.75, 2.75)
-    C.frame(f, green, [(.45, .9, top + .3), (s, .75, None), (2 * s, .75, None), (L - .4, .8, top + .3)], [], top)
-    f.box("m", green, 0, L, 8.55, 8.62, SHOW, SHOW + .06, "ftb")
-    f.box("d", SAGE[0], .4, .75, .5, 8.3, SHOW, SHOW + .012, "f")
-    for k in range(3):                                       # raised lozenges in the panel between the storeys
-        m = (k + .5) * s
+        m = (a + c) / 2                                      # a raised lozenge in the panel between the storeys
         f.w.face(f.d, "cmw_greybar_frame", [(m - .32, 4.03, BACK + .02), (m, 3.75, BACK + .02), (m + .32, 4.03, BACK + .02), (m, 4.32, BACK + .02)])
+        if k == 1:
+            f.box("m", green, a + .375, a + 6.1, .22, .86, BACK, SHOW - .05, "f")
+            f.box("m", green, a + .375, c - .375, 3.36, 3.5, SHOW - .03, SHOW + .2, "flrtb")
+        else:
+            f.gable(green, [(a, top), (c, top), (c, top + .45), (c - .8, top + .45), (m, top + .95), (a + .8, top + .45), (a, top + .45)], -.3, SHOW)
+    deep = f.w.out(BACK - 1.2)
+    Front(mesh, ctx, key, deep).leaf(door, .95, 2.2, "cmw_door_grey", "cmw_sash_frame", 1, "vision")
+    K.glow(ctx, deep, K.Rect(door - .13, door + .13, 2.72, 2.86), .1, "lit_neutral", 16.2, 30.6)
+    C.frame(f, green, [(.45, .9, None), (q[1], .8, None), (q[2], .8, None), (L - .4, .8, None)], [], top)
+    f.box("m", green, 0, L, 8.55, 8.62, SHOW, SHOW + .06, "ftb")
+    for u in (.57, q[1], q[2], L - .4):                      # an upright strip of the green in every pier
+        f.box("d", SAGE[0], u - .17, u + .17, .95, 8.3, SHOW, SHOW + .012, "f")
 
     # the west end: white and pale blue, one large window over the drive, a stepped gablet
     f = Front(mesh, ctx, key, W[4], share=.45)
@@ -563,11 +570,12 @@ def stable(mesh, ctx, key, ring):
             face.box("m", "cmw_sill_concrete", h.u0 - .08, h.u1 + .08, h.y0 - .3, h.y0, -.35, .05, "flrtb")
             face.w.rect(face.d, "cmw_archring_brick", h.u0 - .1, h.u1 + .1, h.y1 + .01, h.y1 + .42, .012)
         face.box("m", "cmw_cap_metal", u0, u1, NORTH - .22, NORTH, -.1, .07, "flrb")
-    openings(f, [cut + 3.6], 2.4, cut, east.L)
+    openings(f, [east.L - 2.0], 2.4, cut, east.L)
     f.w.rect(f.d, "cum_44_sill", cut + .3, cut + .75, 1.75, 2.1, .02)
-    f.w.rect(f.d, "cmw_rowlock_paint", cut + 5.6, cut + 5.63, 0, NORTH - .3, .008)
+    f.w.rect(f.d, "cmw_rowlock_paint", east.L - .73, east.L - .7, 0, NORTH - .3, .008)
     fn = Front(mesh, ctx, key, north, share=.4)
-    openings(fn, [north.L - 27.7 + 3.07 * k + 1.6 for k in range(8)] if north.L > 27 else [north.L * (k + .5) / 8 for k in range(8)], 1.0, 0, north.L)
+    pitch = 2.4                                              # wide openings with slim brick between them, from 2.8 m off the corner
+    openings(fn, [3.75 + pitch * k for k in range(int((north.L - 5.2) // pitch) + 1)], 1.9, 0, north.L)
     # above it the old north wall, nearly blank
     up = Front(mesh, ctx, key, K.Wall(p, q), share=.3)
     hs = [Win(u - .5, u + .5, y, y + 1.7, 1, 2, blind=.4, sill=stone, **kw) for u in (4.5, 14.0, 21.0) for y in (9.0, 13.0)]
@@ -591,33 +599,46 @@ def stable(mesh, ctx, key, ring):
         if j:
             wins.append(Win(25.4 * k - .5, 25.4 * k + .5, y - 1.25, y - .5, 1, 1, .14, bar="cmw_rowlock_paint", wide=.05))
     low = [Win(u * k - .55, u * k + .55, .3, 1.05, 1, 1, .14, "cum_dark", "cmw_worn_brick", lit=False) for u in (2.3, 5.0, 8.0, 11.4, 13.0, 17.0)]
-    line = 2.35
+    line, high = 2.35, 4.75                                  # brick laid bare, then half bare, then paint
     f.field("cmw_worn_brick", 0, L, -.3, line, low)
-    f.field("cmw_buffpaint_brick", 0, L, line, top - .3, wins)
+    f.field("cmw_halfworn_brick", 0, L, line, high, [h for h in wins if h.y1 < high])
+    f.field("cmw_buffpaint_brick", 0, L, high, top - .3, [h for h in wins if h.y1 > high])
     rng = K.rng(key, "worn")
-    x = 0.0
-    while x < L - .3:                                        # the paint's ragged lower edge
-        d, h = .6 + rng.random() * 2.2, .12 + rng.random() * .5
-        e = min(L, x + d)
-        if not any(w.u0 - .1 < e and w.u1 + .1 > x and w.y0 < line + h for w in wins):
-            f.w.face(f.d, "cmw_worn_brick", [(x, line - .02, .015), (e, line - .02, .015), (x + (e - x) * .9, line + h * .7, .015), (x + (e - x) * .12, line + h, .015)])
-        x = e
+    def clear(x0, x1, y0, y1):
+        return not any(h.u0 - .1 < x1 and h.u1 + .1 > x0 and h.y0 - .1 < y1 and h.y1 + .4 > y0 for h in wins)
+
+    for y, mat in ((line, "cmw_worn_brick"), (high, "cmw_halfworn_brick")):      # the ragged edges
+        x = 0.0
+        while x < L - .3:
+            d, h = .6 + rng.random() * 2.2, .12 + rng.random() * .5
+            e = min(L, x + d)
+            if clear(x, e, y, y + h):
+                f.w.face(f.d, mat, [(x, y - .02, .015), (e, y - .02, .015), (x + (e - x) * .9, y + h * .7, .015), (x + (e - x) * .12, y + h, .015)])
+            x = e
+    for k2 in range(60):                                     # flat flakes: bare brick low down and under the stair's head, paint left on the bare part
+        low_down = k2 < 38
+        x, y = rng.random() * (L - 2) if low_down else 17.5 * k + rng.random() * 6, (.9 + rng.random() * 3.9) if low_down else 9 + rng.random() * 6.6
+        d, h = .5 + rng.random() * 1.2, .1 + rng.random() * .22
+        mat = "cmw_halfworn_brick" if not low_down or y < line - h else "cmw_worn_brick" if k2 % 3 else "cmw_buffpaint_brick"
+        if clear(x, x + d, y, y + h) and not any(h0.u0 < x + d and h0.u1 > x and h0.y1 + .1 > y for h0 in low) and (y + h < line or y > line + .02):
+            f.w.face(f.d, mat, [(x, y, .02), (x + d * .85, y + .02, .02), (x + d, y + h, .02), (x + d * .2, y + h * .9, .02)])
     for h in wins:
         if h.y1 - h.y0 > 1.2 and h.u1 - h.u0 > .7:
-            arched(f, h, "cmw_buffpaint_brick", .14, ring="cmw_wornbuff_brick")
+            arched(f, h, "cmw_halfworn_brick" if h.y1 < high else "cmw_buffpaint_brick", .14, ring="cmw_wornbuff_brick")
     f.box("m", "cmw_coping_metal", 0, L, top - .3, top, -.1, .06, "flrb")
     mesh.wall(red, west.a, west.b, -.3, top)
     K.tube(f.d, f.w, [(.7, 0, .1), (.7, top - .4, .1)], K.round_section(.07, 5), "cmw_coping_metal")
     # the head of the stair and an older brick housing on the roof
-    for u, o, l, dp, h in ((21.6 * k, 2.0, 3.6, 3.0, 3.0), (10.5 * k, 11.0, 5.5, 5.0, 3.1)):
-        mesh.box(red, f.w.at(u, -o), f.w.eu, l / 2, dp / 2, top - .8, top + h, top_mat="cum_roof")
+    for u, o, l, dp, h, mat in ((21.6 * k, 1.52, 3.6, 3.0, 3.0, "cmw_wornbuff_brick"), (10.5 * k, 11.0, 5.5, 5.0, 3.1, red)):
+        mesh.box(mat, f.w.at(u, -o), f.w.eu, l / 2, dp / 2, top - .8, top + h, top_mat="cum_roof")
     C.roof_boxes(f, top - .8, ((15.5, 6.0, 2.4, 1.6, 1.2), (5.0, 8.0, 2.0, 1.5, 1.1)), "mech")
 
     # the court's wall toward the Turnpike, from this corner to 96-100
     e = (192.3, -124.75)
     a = south.at(L - .1, -.15)
     w = K.Wall(a, e, tops=True)
-    w.box(mesh, "block_b5ac98", 0, w.L, -.3, 1.85, -.2, .0, "fk")
+    w.box(mesh, "cmw_white_paint", 0, w.L, -.3, 1.85, -.2, .0, "f")       # painted white toward the Turnpike
+    w.box(mesh, "block_b5ac98", 0, w.L, -.3, 1.85, -.2, .0, "k")
     w.box(mesh, "cmw_sill_concrete", 0, w.L, 1.85, 1.95, -.24, .04, "fktb")
     w = K.Wall(e, a)                                         # its other face: a bush at either end
     for p, q in ((2.2, 5.4), (w.L - 3.4, w.L - .9)):

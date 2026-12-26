@@ -25,12 +25,12 @@ export const COURT_TREES = [[BED.x, BED.z, 28, 0, { kind: 'cherry', h: 6.8, w: 7
 /** Two white-slatted black benches on the east side, their backs to 96-100. h: heading, PI / 2 faces west */
 export const COURT_BENCHES = [{ x: 191.35, z: 112.6, h: Math.PI / 2 - 0.2 }, { x: 190.85, z: 115.0, h: Math.PI / 2 - 0.2 }];
 /** Hoops on the paved apron before the steel stair of 111. */
-export const COURT_RACKS = [{ x: 341.7, z: 128.6, h: 0.167 }, { x: 344.1, z: 129.0, h: 0.167 }];
+export const COURT_RACKS = [{ x: 353.8, z: 130.65, h: 0.167 }, { x: 356.2, z: 131.05, h: 0.167 }];
 /** The steel stair: nobody climbs it. The rectangle its flights and landings fill, as [x, z] corners. */
-export const STAIR_111 = [[69.7, 0], [76.8, 0], [76.8, 2.95], [69.7, 2.95]].map(([u, o]) => [271.65 + 0.9858 * u - 0.1678 * o, 111 + 0.1678 * u + 0.9858 * o]);
+export const STAIR_111 = [[81.95, 0], [89.05, 0], [89.05, 2.95], [81.95, 2.95]].map(([u, o]) => [271.65 + 0.9858 * u - 0.1678 * o, 111 + 0.1678 * u + 0.9858 * o]);
 /** Middle lines of the shrub beds that cummington_west.py plants (two at the
  *  court's wall, two along 96-100, one before 111), and how far to each side a player is kept off: [ax, az, bx, bz, half]. */
 export const COURT_SHRUBS = [
   [190.36, 123.45, 187.25, 122.68, 0.45], [181.79, 121.33, 179.36, 120.72, 0.45],
-  [193.59, 110.05, 192.93, 113.94, 0.5], [192.41, 117, 191.61, 121.7, 0.5], [327.14, 121.29, 339.24, 123.35, 0.6],
+  [193.59, 110.05, 192.93, 113.94, 0.5], [192.41, 117, 191.61, 121.7, 0.5], [334.31, 122.51, 350.02, 125.18, 0.6],
 ];

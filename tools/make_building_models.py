@@ -6894,17 +6894,17 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
     # close up: pale window frames with their centre mullions and precast sills on the lowest
     # four residential floors, only the sills above (the painted frames stay where they are)
     lmb_windows(mesh.detail, recs, "lmb_frame_pale", "warren_trim", full=4, upper="sill")
-    # the new roof screen: a terracotta band wrapping the whole tower at the top, standing just
+    # the new roof screen: a band of copper-tan metal wrapping the whole tower at the top, standing just
     # proud of the faces and the piers
     y_band = y_roof + WARREN_ROOF_BAND
     outer = offset_ring(T, 0.5)
     inner = offset_ring(T, -0.25)
     for i in range(n):
         j = (i + 1) % n
-        mesh.wall("warren_terra", outer[i], outer[j], y_roof - 0.4, y_band)
-        mesh.wall("warren_terra", inner[j], inner[i], y_roof, y_band)
-    mesh.flat("warren_terra_cap", [outer, oriented(inner, False)], y_band, True)
-    mesh.flat("warren_terra", [oriented(outer), oriented(T, False)], y_roof - 0.4, False)
+        mesh.wall("warren_screen_copper", outer[i], outer[j], y_roof - 0.4, y_band)
+        mesh.wall("warren_screen_copper", inner[j], inner[i], y_roof, y_band)
+    mesh.flat("warren_screen_rib", [outer, oriented(inner, False)], y_band, True)
+    mesh.flat("warren_screen_copper", [oriented(outer), oriented(T, False)], y_roof - 0.4, False)
     warren_screen_ribs(mesh, outer, y_roof - 0.4, y_band)
     mesh.flat("warren_roof", [inner], y_roof, True)
     # a low set-back brick penthouse toward the back (south) end, behind the band
@@ -6927,7 +6927,7 @@ def warren_tower(mesh, ctx, v, n_ax, y0):
 
 def warren_screen_ribs(mesh, ring, y0, y1):
     """Vertical ribs standing off the roof screen's outer face (ring CCW, outside to the right),
-    one every WARREN_SCREEN_RIB[0] m, in a slightly darker terracotta so the panels read from afar."""
+    one every WARREN_SCREEN_RIB[0] m, in a slightly darker tone so the panels read from afar."""
     step, w, d = WARREN_SCREEN_RIB
     n = len(ring)
     for i in range(n):
@@ -6939,7 +6939,7 @@ def warren_screen_ribs(mesh, ring, y0, y1):
         pad = (wl.L - (k - 1) * step) / 2
         for m in range(k):
             u = pad + m * step
-            wl.block(mesh, "warren_terra_cap", u - w / 2, u + w / 2, y0 + 0.35, y1 - 0.05, 0.0, d, "flr")
+            wl.block(mesh, "warren_screen_rib", u - w / 2, u + w / 2, y0 + 0.35, y1 - 0.05, 0.0, d, "flr")
 
 
 # FitRec and Agganis Arena are built whole in tools/closeup/arena_fitrec.py
