@@ -11,6 +11,7 @@ import math
 import random
 
 from . import kit as K
+from .land import foot, lowered
 from .generic_walls import sheet
 
 G = None  # the generator's namespace, set by closeup.load()
@@ -337,7 +338,7 @@ def insets(f, cols, last):
             f.w.rect(f.t.mesh, PRECAST, u - .32, u + .32, F1(last - 1) + PAIR, F1(last) + PAIR + 1.9, .05)
 
 
-def base1(f, spots, u0=0.0, u1=None):
+def base1(f, spots, u0=0.0, u1=None, skip=()):
     """The ground storey: pale precast in broad courses, separate gridded windows."""
     u1 = f.w.L if u1 is None else u1
     for c in spots:
@@ -345,6 +346,41 @@ def base1(f, spots, u0=0.0, u1=None):
         frames(f.t.far, f.w, c - 1.25, c + 1.25, .5, 3.7, "stuvi_frame", [(c, .04)], [1.3, 2.1, 2.9], .08, .07)
     f.close(PRECAST, -.2, BASE1, u0, u1)
     courses(f, u0, u1, [.62, 1.4, 2.18, 2.96, 3.74], "stuvi_joint_seal", BASE1)
+    foot1(f, spots, u0, u1, skip)
+
+
+def foot1(f, spots, u0, u1, skip):
+    """The storey under the court's level, where the ground is as low as Buick Street: windows and courses as above on
+    the skirt that land.py builds. Which windows are really there is NOT RESOLVED."""
+    w = Facade(f.t, f.w.out(.02), f.tag + "foot")
+    low = lambda u: foot(f.w, u) < -3.6
+    for c in spots:
+        if low(c - 1.3) and low(c + 1.3) and all(abs(c - s) > 2.1 for s in skip):
+            y = foot(f.w, c)
+            lo = max(-4.0, y + .35)
+            w.window("grid", c - 1.25, c + 1.25, lo, -.8, lit=0)
+            frames(f.t.far, w.w, c - 1.25, c + 1.25, lo, -.8, "stuvi_frame", [(c, .04)], [-3.2, -2.4, -1.6], .08, .07)
+    for s in skip:
+        w.hole(s - .7, s + .7, -9, foot(f.w, s) + 2.4)
+    n = max(1, round((u1 - u0) / 2))
+    for y in (-.16, -.94, -1.72, -2.5, -3.28, -4.06):
+        runs = []                                   # only where the wall shows down there
+        for k in range(n):
+            a, z = u0 + (u1 - u0) * k / n, u0 + (u1 - u0) * (k + 1) / n
+            if max(foot(f.w, a + .05), foot(f.w, z - .05)) < y - .1:
+                if runs and abs(runs[-1][1] - a) < .01:
+                    runs[-1][1] = z
+                else:
+                    runs.append([a, z])
+        for a, z in runs:
+            for p, q in w.w.spans([(h.u0, h.u1) for h in w.holes if h.y0 < y < h.y1], a, z):
+                w.w.rect(f.t.far, "stuvi_joint_seal", p, q, y - .015, y + .015, .0)
+
+
+def low_door(f, u):
+    """A plain door on the north court, which lies a storey lower than the south one."""
+    with lowered(f.t.mesh, foot(f.w, u)):
+        service(Facade(f.t, f.w.out(.02), "low"), u, "stuvi_frame")
 
 
 def courses(f, u0, u1, ys, mat, top):
@@ -402,9 +438,8 @@ def slab(t, ring, storeys, link_roof, east):
         spots = spots[1:]
     else:                                           # a plain door where the mapped footway ends
         u = max(nearest(inside.w, (-707.5, 284.4)), open_ + 1.2)
-        service(inside, u, "stuvi_frame")
-        spots = [s for s in spots if abs(s - u) > 2.0]
-    base1(inside, spots, open_)
+        low_door(inside, u)
+    base1(inside, spots, open_, skip=() if east else (u,))
 
     face = t.facade(walls[outer].a, walls[outer].b, "outer")
     cols = fit(LONG_OUT[::-1], face.w.L) if not east else fit((("g", 6.6), ("w", 5.2), ("w", 5.3), ("g", 3.9), ("w", 5.2), ("w", 5.7), ("w", 5.2), ("g", 6.5)), face.w.L)
@@ -574,8 +609,8 @@ def link(t, north, south, roof):
             base1(f, [u - 4.6, u + 4.6, u - 9.4, u + 9.4])
         else:
             u = nearest(w, (-696.4, 275.6))             # a plain door where the mapped footway ends
-            service(f, u, "stuvi_frame")
-            base1(f, [c for c in ((a + z) / 2 for _, a, z in cc) if abs(c - u) > 2.1])
+            low_door(f, u)
+            base1(f, [c for c in ((a + z) / 2 for _, a, z in cc)], skip=(u,))
         w.box(t.far, "stuvi_cornice_metal", 0, L, roof + .85, roof + 1.0, 0, .3, "fb")
     ring = G.oriented([north.a, north.b, south.a, south.b], True)
     ring_top(t, ring, roof + .98)
