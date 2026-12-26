@@ -24,7 +24,8 @@ PLAIN = {
     "phot_base_concrete": (201, 192, 174),       # the pale base, sills and copings
     "phot_ledge_concrete": (184, 176, 160),      # its projecting courses, soffits
     "phot_granite": (142, 142, 136),
-    "phot_rib_brick": (112, 58, 46),             # the corbelled bands over and under the narrow windows
+    "phot_wall_brick": (148, 108, 88),            # its brick: browner and paler than the red of the houses around it
+    "phot_rib_brick": (138, 94, 76),             # the corbelled bands over and under the narrow windows
     "phot_crown_alu": (198, 195, 181),           # the crowns' panels
     "phot_box_alu": (189, 185, 172),             # the box windows
     "phot_frame": (200, 202, 195),               # window aluminium, slats, rails
@@ -32,7 +33,7 @@ PLAIN = {
     "phot_joint": (128, 122, 112),               # open joints of base and crowns
     "phot_canopy_steel": (169, 167, 158),
     "phot_canopy_panel": (186, 202, 200),        # its frosted glass from below, with the sky behind it
-    "phot_louvre": (156, 147, 134),
+    "phot_louvre": (178, 168, 154),
     "phot_louvre_void": (70, 65, 61),
     "phot_lantern_panel": (226, 233, 229),       # white glass by day
     "phot_mast_metal": (217, 217, 210),
@@ -289,7 +290,7 @@ def long_base(mesh, S, f, north):
     lo, hi = min(lo, hi), max(lo, hi)
     f.wall(mesh, "phot_base_concrete", lo, hi, -.2, PALE, holes)
     f.wall(mesh, "phot_base_concrete", lo, 1.6, PALE, BASE, holes)
-    f.wall(mesh, "wall_brick", 1.6, hi, PALE, BASE, holes)
+    f.wall(mesh, "phot_wall_brick", 1.6, hi, PALE, BASE, holes)
     open_ = [(*ALLEY, 0, 1)] + [(*c, 0, 1) for c in DOCKS] if north else []
     f.wall(mesh, "phot_granite", lo, hi, -.2, .5, open_, .05)
     for a, b in [(lo, ALLEY[0]), (ALLEY[1], DOCKS[0][0]), (DOCKS[0][1], DOCKS[1][0]), (DOCKS[1][1], hi)] if north else [(lo, hi)]:
@@ -324,22 +325,28 @@ def long_upper(mesh, S, f, north):
     S.panes += mine
     holes = [hole(p) for p in mine if p.face == 0] + flush + plates
     back = [hole(p) for p in mine if p.face != 0]
-    f.wall(mesh, "wall_brick", lo, xe, BASE, FLUSH, holes)
+    f.wall(mesh, "phot_wall_brick", lo, xe, BASE, FLUSH, holes)
     links = list(LINKS) + [(XN if north else 6.5, 8.9), (80.4, xe)]
     towers = list(TOWERS) + ([] if north else [(XW, 6.5)])
     for a, b in towers:
-        f.wall(mesh, "wall_brick", a, b, FLUSH, HEAD, holes)
+        f.wall(mesh, "phot_wall_brick", a, b, FLUSH, HEAD, holes)
         for c, way in ((a, -1), (b, 1)):
             if c > XW + .1:
-                f.side(mesh, "wall_brick", c, FLUSH, HEAD, -IN, 0, way)
+                f.side(mesh, "phot_wall_brick", c, FLUSH, HEAD, -IN, 0, way)
                 f.box(mesh.detail, "phot_base_concrete", c - .25, c + .25, FLUSH - .3, FLUSH + .05, 0, .3)
     for a, b in links:
         e = far if b == xe else b
-        f.wall(mesh, "wall_brick", a, e, FLUSH, HEAD, back, -IN)
+        f.wall(mesh, "phot_wall_brick", a, e, FLUSH, HEAD, back, -IN)
         f.top(mesh, "phot_base_concrete", a, b, FLUSH, -IN, 0)
     # the pale band under the crowns runs in and out with the wall
     for a, b, o in [(a, b, 0) for a, b in towers] + [(a, far if b == xe else b, -IN) for a, b in links]:
         f.box(mesh, "phot_base_concrete", a, b, HEAD - .1, HEAD + .3, o - 2.2, o + .07, "ftb" if o else "ftblr")
+
+
+def halves(mesh, f, y0, y1):
+    """The pale post between the two halves of the wide window under a box window."""
+    f.rect(mesh, "phot_base_concrete", 15.35, 15.65, y0 - .24, y1, .012)
+    f.box(mesh.detail, "phot_base_concrete", 15.4, 15.6, y0 - .24, y1, .012, .14, "flrt")
 
 
 def ends(mesh, S):
@@ -351,26 +358,29 @@ def ends(mesh, S):
             Pane(f, 26.0, 27.1, 33.0, 34.1, posts=()),
             Pane(f, 11.0, 15.35, 18.8, 26.2, 0, "wide"), Pane(f, 15.65, 20.0, 18.8, 26.2, 0, "wide")]
     f.wall(mesh, "phot_base_concrete", s, n, -.2, PALE)
-    f.wall(mesh, "wall_brick", s, n, PALE, FLUSH)
-    f.wall(mesh, "wall_brick", s - IN, n + IN, FLUSH, HEAD, [hole(p) for p in mine])
+    f.wall(mesh, "phot_wall_brick", s, n, PALE, FLUSH)
+    f.wall(mesh, "phot_wall_brick", s - IN, n + IN, FLUSH, HEAD, [hole(p) for p in mine])
     f.box(mesh, "phot_base_concrete", s - IN, n + IN, HEAD - .1, HEAD + .3, -2.2, .07, "ftb")
     S.panes += mine
+    halves(mesh, f, 18.8, 26.2)
     f = S.U
     s = S.south(XW)
     mine = [Pane(f, 5.05, 6.15, 33.0, 34.1, posts=()),
             Pane(f, 11.0, 15.35, 18.8, 26.2, 0, "wide"), Pane(f, 15.65, 20.0, 18.8, 26.2, 0, "wide"),
             Pane(f, 11.0, 15.35, 14.0, 17.2, 0, "short"), Pane(f, 15.65, 20.0, 14.0, 17.2, 0, "short")]
-    f.wall(mesh, "wall_brick", VN, s, BASE, HEAD, [hole(p) for p in mine])
+    f.wall(mesh, "phot_wall_brick", VN, s, BASE, HEAD, [hole(p) for p in mine])
     f.box(mesh, "phot_base_concrete", VN, s, HEAD - .1, HEAD + .3, -2.2, .07, "ftb")
     S.panes += mine
+    halves(mesh, f, 14.0, 17.2)
+    halves(mesh, f, 18.8, 26.2)
     # the notch: its brick side toward Babbitt St, and the corner window's short side
     back = K.Wall(S.X(XN, VN), S.X(XW, VN))
-    back.rect(mesh, "wall_brick", 0, back.L, BASE, HEAD)
+    back.rect(mesh, "phot_wall_brick", 0, back.L, BASE, HEAD)
     f = S.C
     mine = [Pane(f, S.vn, VN - .35, 14.4, 16.8, 0, posts=()), Pane(f, S.vn + IN, VN - .35, 18.8, 26.2, 0, "tall", posts=()),
             Pane(f, S.vn + IN, VN - .35, 28.0, 39.2, 0, "link", posts=())]
-    f.wall(mesh, "wall_brick", S.vn, VN, BASE, FLUSH, [hole(p) for p in mine])
-    f.wall(mesh, "wall_brick", S.vn + IN, VN, FLUSH, HEAD, [hole(p) for p in mine])
+    f.wall(mesh, "phot_wall_brick", S.vn, VN, BASE, FLUSH, [hole(p) for p in mine])
+    f.wall(mesh, "phot_wall_brick", S.vn + IN, VN, FLUSH, HEAD, [hole(p) for p in mine])
     f.box(mesh, "phot_base_concrete", S.vn + IN, VN, HEAD - .1, HEAD + .3, -2.2, .07, "ftb")
     S.panes += mine
     # corner posts where glass meets glass
@@ -641,7 +651,8 @@ def louvred(mesh, f, a, b, y0, y1, o, back=.35, posts=()):
     for k in range(n):
         y = y0 + (y1 - y0) * k / n
         w, (u0, u1) = f.w, f.us(a, b)
-        w.face(mesh.detail, "phot_louvre", [(u0, y + .02, o - .05), (u1, y + .02, o - .05), (u1, y + .25, o - .22), (u0, y + .25, o - .22)])
+        w.face(mesh.detail, "phot_louvre", [(u0, y + .02, o - .05), (u1, y + .02, o - .05), (u1, y + .16, o - .05), (u0, y + .16, o - .05)])
+        w.face(mesh.detail, "phot_louvre", [(u0, y + .16, o - .05), (u1, y + .16, o - .05), (u1, y + .27, o - .22), (u0, y + .27, o - .22)])
         w.face(mesh.detail, "phot_louvre", [(u0, y + .02, o - .22), (u1, y + .02, o - .22), (u1, y + .02, o - .05), (u0, y + .02, o - .05)])
     for c in posts:
         f.box(mesh.detail, "phot_crown_alu", c - .07, c + .07, y0, y1, o - .2, o + .01, "flr")
@@ -771,9 +782,10 @@ def ribs(d, S):
 
 
 def marks(d, S):
-    """Small white lamps at the towers' edges, and the level joints of the pale base."""
+    """Small white lamps at the towers' edges, a pale block under each crown, and the level joints of the pale base."""
     for f in (S.N, S.S):
         for t0, t1 in TOWERS:
+            f.box(d, "phot_base_concrete", (t0 + t1) / 2 - .2, (t0 + t1) / 2 + .2, HEAD - .5, HEAD - .1, .06, .16, "flrb")
             for y in (13.95, 27.25):
                 for c in (t0 + .9, t1 - .9):
                     f.box(d, "phot_lantern_panel", c - .1, c + .1, y, y + .2, 0, .12, "flrb")
@@ -898,7 +910,6 @@ def lane(m, d, ctx, S):
         f.box(m, "kit_steel", c0, c1, 4.2, 4.28, 0, .02, "fb")
         for c, s in ((c0, 1), (c1, -1)):
             f.box(m, "kit_steel", c - .1 if s > 0 else c, c if s > 0 else c + .1, .5, 1.7, 0, .012, "flrt")
-            f.box(m, "kit_rubber", min(c + s * .5, c + s * .75), max(c + s * .5, c + s * .75), .55, 1.05, -.4, -.29, "flrtb")
         K.wall_pack(m, w, f.u((c0 + c1) / 2), 4.75, "phot_canopy_steel", effort=1)
         K.glow(ctx, w, K.Rect(f.u((c0 + c1) / 2) - .14, f.u((c0 + c1) / 2) + .14, 4.68, 4.84), .16, "lit_neutral")
     K.door(m, w, f.u(81.55), 0, 1.0, 2.13, 1, "flush", "phot_dock_door", "phot_frame", handle="lever", metal="kit_steel", kick=True, closed_by=True, far=d)

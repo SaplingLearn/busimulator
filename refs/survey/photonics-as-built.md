@@ -23,12 +23,14 @@ X = 75.43 + 0.988 x - 0.152 v, Z = 69.45 + 0.152 x + 0.988 v (z south; the dossi
 
 | Part | Built | Basis |
 |---|---|---|
+| Brick | a browner, paler brick of its own, not the red of the houses around it; the ribs a little darker | SEEN (sun and shade); colour by eye |
 | Storeys | nine in all: base 13.4 m (three), six above it to 40.8, crowns to 49.5 (filed height), links' crowns 48.0 | STATED, SEEN; levels ESTIMATE |
 | Upper west wall | 5.1 m behind the base: a terrace over the entrance | PLAN, SEEN |
 | Towers | four each side, 14.5 wide, 19.0 apart, in the plane of the base; links 4.5 wide, 0.65 back, from above storey 4 | PLAN, SEEN |
 | North side | the same as the south | SEEN (two photographs) |
 | Windows | storeys 1, 2+3, 4, 5+6, then 7 and 8+9 in one pale frame; the links' 7 to 9 one window; corner windows turn the corner | SEEN; places PLAN, heights ESTIMATE |
 | Slats | about five pale ones across each tall window at the floor behind it | SEEN |
+| Under the box windows | the wide window in two halves with a pale post between them | SEEN |
 | Box windows | 11.4 x 13.7 m, 1.27 out, on both ends; four lights, seven rows, slatted glass cheeks | PLAN, SEEN |
 | East wall's square window | south of the box (v 26), on the west wall north of it (v 5.6) | SEEN |
 | Crowns | pale panels with level joints; a louvre three fifths of each tower's width and height; west: white window between two louvres on a flat plate; east: wide louvre between two narrow ones | SEEN |
@@ -44,7 +46,7 @@ Left out on purpose: the building's name on its south and west walls, the date b
 the steps. "Fiber-optic signage" is STATED, but no photograph shows a lit band: the one the model had is gone.
 The street climbs to the bridge, so the real front door is a storey above the one on Babbitt St and its landing more than a metre
 over the pavement. The game is flat: two steps, and the ramp is only its wall and rail. A low wall closes the landing's south side (ESTIMATE).
-Services on Babbitt St (louvre, sprinkler connection, bumpers, lamps over the docks) are ordinary ones, ESTIMATE. The lamps on
+Services on Babbitt St (louvre, sprinkler connection, lamps over the docks) are ordinary ones, ESTIMATE. The lamps on
 the piers are from a night photograph that is probably, not certainly, this lane.
 
 ## NOT RESOLVED
