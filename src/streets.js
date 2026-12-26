@@ -13,7 +13,7 @@ import { CloseTier, isClose, parseClose } from './buildings-close.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
-import { KERB_PARS, closeSurface } from './street-surface.js';
+import { KERB_PARS, RELIEF_GLSL, closeSurface } from './street-surface.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 export const STREETS = {
@@ -51,6 +51,7 @@ export function streetMaterial() {
     float w = max(fwidth(vUvS.x), fwidth(vUvS.y)), hole = 1.0 - smoothstep(0.0055 - w * 0.6, 0.0055 + w * 0.6, length(q));
     diffuseColor.rgb *= 1.0 - 0.86 * mix(hole, 0.09, smoothstep(0.006, 0.016, w));
   }`);
+    f = put(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF_GLSL}`);
     sh.fragmentShader = put(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  if (abs(vKind.x - ${sheeting}) < 0.5) totalEmissiveRadiance += uStreetNight * 0.42 * diffuseColor.rgb;`);
   };
   m.customProgramCacheKey = () => 'street-close';

@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { bakedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
 import { lookUniforms } from './look.js';
-import { KERB_GLSL, KERB_PARS } from './street-surface.js';
+import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
@@ -175,6 +175,7 @@ export function streetMaterial() {
     const swap = (src, chunk, text) => { if (!src.includes(chunk)) throw new Error(`streets: three.js no longer has ${chunk}`); return src.replace(chunk, () => text); };
     sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aStreet;\nvarying vec3 vStreet;'), '#include <begin_vertex>', '#include <begin_vertex>\nvStreet = aStreet;');
     sh.fragmentShader = swap(swap(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\nvarying vec3 vStreet;\n${KERB_PARS}`), '#include <color_fragment>', `#include <color_fragment>\n${KERB_GLSL}`);
+    sh.fragmentShader = swap(sh.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF_GLSL}`);
   };
   m.customProgramCacheKey = () => 'streets';
   return m;
