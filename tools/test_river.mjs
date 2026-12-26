@@ -30,6 +30,17 @@ const t = K.stats(); let nan = 0; const cells = [];
 for (const c of K.cells.values()) { for (const v of c.pos) if (v !== v) nan++; if (c.tier === 'close') cells.push(c.pos.length / 9); }
 check(nan === 0, 'no broken vertices'); check(t.main < 60000, 'far tier under 60,000 triangles', `${t.main}`); check(Math.max(...cells) < 4000, 'close cells under 4,000 triangles', `${Math.max(...cells)}`);
 
+// ---- nothing of the cuttings comes up through the road over them (a black line across the street, black boxes in it) ----
+{
+  const road = (x, z) => [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].every(([a, b]) => surface.isRoad(x + a, z + b)) && !decks.cut.open(x, z) && ![-3, 0, 3].some((a) => water.wet(x + a, z) || water.covered(x + a, z)), up = []; // (the stone bridges have a floor of their own)
+  for (const { pos: p } of K.cells.values()) for (let i = 0; i < p.length; i += 9) {
+    const y = [p[i + 1], p[i + 4], p[i + 7]], hi = Math.max(...y); if (Math.min(...y) > -0.4 || hi < -0.145 || hi > 0.3) continue;
+    let x = 0, z = 0, n = 0; y.forEach((v, k) => { if (v > hi - 0.02) { x += p[i + k * 3]; z += p[i + k * 3 + 2]; n++; } }); x /= n; z /= n;
+    if (road(x, z) && !up.some((q) => Math.hypot(q[0] - x, q[1] - z) < 3)) up.push([x, z]);
+  }
+  check(up.length < 5, 'nothing from under the streets stands out of them', `${up.length}: ${up.slice(0, 8).map((q) => q.map((v) => v.toFixed(1)).join()).join(' ')}`);
+}
+
 // ---- heights ----
 const H = (x, z, y) => decks.groundY(x, z, y, surface.surfaceY(x, z));
 let steps = [];
