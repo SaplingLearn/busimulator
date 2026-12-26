@@ -25,6 +25,7 @@ import { ROAD_Y } from './surface.js';
 import { treeAt } from './trees/place.js';
 
 const SKIRT = 6000; // m of ground past the painted map
+const LIT = 0.65;   // of the shares in beyond-walls.js: as many lit windows as the houses inside the map show (counted in pictures)
 
 /** { meta, arrays, px: the ground's map, town: a frozen batch }, made in a worker; null when the file is missing. */
 export function loadBeyond() {
@@ -147,7 +148,7 @@ export async function createBeyond(ctx, load) {
     group, town, trees, lamps,
     update() { // when the lamps go out: at home from ten on, at work from six
       const h = ctx.clock.hours, t = h < 12 ? h + 24 : h;
-      late[0] = 1 - 0.88 * ease(21.8, 25.5, t) + 0.5 * ease(29.2, 31, t); late[1] = 1 - 0.72 * ease(18, 23, t);
+      late[0] = LIT * (1 - 0.88 * ease(21.8, 25.5, t) + 0.5 * ease(29.2, 31, t)); late[1] = LIT * (1 - 0.72 * ease(18, 23, t));
     },
     stats: () => `beyond: ${A.counts.length} houses, ${town.chunks.count} parts, made in ${ms.toFixed(0)} ms`,
     ms,
