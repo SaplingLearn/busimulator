@@ -3,17 +3,16 @@
 // Here is what does not belong to a building: paving, lawns and the soil of the beds (drawn by src/markings.js), trees
 // (src/trees-landscape.js), benches (src/people-places.js), lamps (src/citylights-place.js), the terrace's tables
 // (src/furniture/cafe_tables.js). Shrubs and grasses: tools/streets/parts/stuvi_grounds.mjs. Walls, railing, seat edge
-// and the stone: grounds() in tools/closeup/stuvi.py. World metres, x east, z south. The ground is flat here and falls
+// and the stone: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The ground is flat here and falls
 // 8 m in truth. Sources, and what is not known: refs/survey/stuvi-grounds.md.
 
 /** Outlines, flat x, z lists: read off the state's air photos of 2021 and 2025. */
 export const AREA = {
   // everything south of the car park's wall that is not paved is lawn or bed; runs on under the buildings
-  green: [-794, -276.8, -782, -274.8, -766, -272, -750, -269.6, -733.6, -267, -728.6, -262.3, -726, -253, -707, -250, -686, -247, -686, -224.6, -676, -222.8, -676, -209, -748, -221, -745, -245, -778, -250, -782, -262],
+  green: [-794, -276.8, -782, -274.8, -766, -272, -750, -269.6, -733.6, -267, -728.2, -262.3, -724.5, -262, -724.5, -253, -707, -250, -686, -247, -684, -226, -677.5, -225, -675.3, -209, -749, -221, -745, -245, -778, -250, -782, -262],
   square: [-794, -277, -770.3, -273, -770.6, -265, -773, -262.2, -785.5, -261, -792, -260],
-  terrace: [-715, -260.5, -684, -255.5, -686, -246.6, -698.4, -247, -702, -247.6, -706.5, -246.8, -711, -250, -713.4, -254],
+  terrace: [-716, -261, -684, -255.5, -686, -246.6, -698.4, -247, -702, -247.6, -706.5, -246.8, -711, -250, -712.6, -252.6, -716, -253],
   steps: [-689.6, -222.9, -688.6, -218.4, -673.2, -216.2, -673.8, -220.6],
-  sidewalk: null, // Buick Street's west side, from wall to kerb: buick() below
 };
 /** The walks: [half width, x, z, ...] along the mapped footways. */
 export const WALKS = {
@@ -26,12 +25,15 @@ export const WALKS = {
 export const BEDS = {
   clump: [-706.3, -246, -705, -243, -702.5, -240.3, -699.2, -241, -697.6, -244, -698.2, -246.9, -702, -247.5],
   ring: [-733.6, -266.6, -731, -258, -730.5, -250, -727.5, -246.4, -722, -245, -717.5, -245.2, -722.7, -239, -725.6, -238.4, -729.5, -244, -731.7, -249, -734, -255, -737.5, -259.6],
-  sunken: [-731, -258, -730.5, -250, -727.5, -246.4, -722, -245, -717.5, -245.2, -713, -248.5, -711, -250.5, -713.5, -255, -726.9, -257, -725.9, -261.6],
+  sunken: [-731, -264.4, -731, -258, -730.5, -250, -727.5, -246.4, -722, -245, -717.5, -245.2, -713, -248.5, -711, -250.5, -712.5, -252.4, -715.5, -255, -724.5, -256, -724.5, -262, -728.2, -262.3],
   gym: [-775, -254, -742, -248.8, -741, -241, -737.5, -243, -736.2, -246.6, -738.4, -252.3, -742.5, -255.8, -746, -257.7, -757.6, -256.2, -764.2, -256.7, -770, -259.4],
   east: [-691.8, -247, -686, -246.6, -688.9, -224.6, -691.4, -224.6],
   wall: [-741, -223.8, -741, -221, -704, -214.8, -704.5, -218.2],   // the foot of the gym's north wall
   bank: [-706, -300.3, -698, -298.9, -690, -293.9, -682, -288.4, -673.2, -284, -673.2, -281.4, -685.6, -283.5, -686.6, -287.5, -690.2, -291.2, -695, -292.3, -699.6, -291.4, -706, -294.5],
 };
+/** The raised bed beside the steps' place and the upright stone (both built in tools/closeup/stuvi_grounds.py). */
+export const STEPS_BED = [-694, -218.5, -681.5, -218.5, -681.5, -214.5, -694, -216];
+export const STUVI_STONE = [-703.9, -243.9];
 /** The round north court: middle, the pale rings' radii, the raised edge's. */
 export const COURT = { c: [-695, -282.5], r: 7.5, rings: [2.2, 4, 6, 7.35], way: [1.6, -707.5, -284.4, -660.5, -276.5] };
 

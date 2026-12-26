@@ -146,9 +146,9 @@ function joinFloors(tris) {
 }
 
 const PAVED = new Set(['sidewalk', 'path', 'cycletrack', 'plaza']);
-/** Brick or paving runs up to these walls, no garden or hedge: the arena and the recreation center (src/arena-plaza.js);
+/** Brick or paving runs up to these walls, no garden or hedge: the arena and the recreation center (src/arena-plaza.js), Student Village I (src/stuvi-grounds.js);
  *  Cummington Mall 24, 30-38, 44 and 48 in the photographs (refs/survey/com-cummington-as-built.md). */
-const PAVED_TO_THE_WALL = new Set(['way/102384832', 'way/102385045', 'way/697017104', 'way/697017103', 'way/697017102', 'way/29825269']);
+const PAVED_TO_THE_WALL = new Set(['way/102384832', 'way/102385045', 'way/697017104', 'way/697017103', 'way/697017102', 'way/29825269', 'way/29927783']);
 /** The kerb at the arena's south-west corner, where the statue's bed is met before the building. */
 const statueCorner = (x, z) => x > -902 && x < -880 && z > -215 && z < -170;
 function frontBeds(S, F) {
