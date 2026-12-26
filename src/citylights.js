@@ -172,6 +172,13 @@ export const WINDOWS = {
         { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 80.4, share: 1, color: 0xffce7a, gain: 1.15, jitter: 0, off: 24.5 },
         // the hall behind the main entrance
         { x0: -858, x1: -850, z0: -347, z1: -331, y1: 5.2, share: 1, color: 0xffe6c4, gain: 0.7, jitter: 0 }] },
+    // The Photonics Center: both doors, the box windows, the window under the west one and the crown's all lit, the
+    // laboratories a scatter (a photograph of 2005 from the turnpike, refs/survey/photonics-as-built.md; hours ESTIMATE)
+    'way/29581513': { share: 0.55, shops: false, colors: [[0xf2efe6, 3], [0xdfe6ee, 2], [0xf4e2c0, 2]], gain: 0.7, lateShare: 0.12, lateOff: 30,
+      zones: [{ x0: 71, x1: 76.5, z0: 78, z1: 92, y1: 8.7, share: 1, color: 0xffe4b8, gain: 0.75, jitter: 0, off: 30.5 },
+        { x0: 110, x1: 130, z0: 77, z1: 84, y1: 3.9, share: 1, color: 0xffe4b8, gain: 0.8, jitter: 0, off: 30.5 },
+        { x0: 74, x1: 80.5, z0: 79, z1: 92, y0: 13.6, share: 1, color: 0xfff0d2, gain: 0.85, jitter: 0.04, off: 29 },
+        { x0: 153, x1: 159, z0: 91, z1: 104, y0: 18, share: 1, color: 0xfff0d2, gain: 0.8, jitter: 0.04, off: 29 }] },
     // The West Campus slabs (tools/closeup/west_slabs.py): dorm scatter over a softly lit podium; the dining link.
     // No photograph after dark was found: every value an ESTIMATE.
     ...Object.fromEntries(['way/29889456', 'way/813732836', 'way/29680668'].map((id) => [id, { share: 0.52,
@@ -223,6 +230,11 @@ export const CHAPEL = {
 
 // Theology's plaza door: the lamps on the blocks at the foot of its steps, [x, height, z] of the heads (its own model draws them)
 export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
+
+// The Photonics Center's wall lamps along Babbitt St and in the soffits of both ways in, [x, height, z]: their light on the
+// ground only, the building's own model draws them (tools/closeup/photonics.py, lane(); metres from its north-west corner)
+export const PHOTONICS_LAMPS = [...[1.0, 5.6, 9.9, 16.25, 22.5, 28.9, 35.3, 41.65, 48.05, 54.5, 60.8, 67.2, 73.5, 79.7].map((x) => [x, 4, -0.45]),
+  ...[37.4, 39.4, 44.8, 50.6, 52.6].map((x) => [x, 4.6, 2.1]), [0.4, 4.4, 12.2], [0.4, 4.4, 15.6], [0.4, 4.4, 19]].map(([x, y, v]) => [75.43 + 0.9883 * x - 0.1524 * v, y, 69.45 + 0.1524 * x + 0.9883 * v]);
 
 // --------------------------------------------------------------------------------------------
 
@@ -489,6 +501,8 @@ export async function createCityLights(ctx) {
       heads.push({ x, y: h, z, ang: 0, kind: KIND_FLOOD, thr: 0, lamp: -1, light: null, lens: null, glow: GLOW.glow.flood });
     }
   }
+
+  for (const [x, y, z] of PHOTONICS_LAMPS) heads.push({ x, y, z, ang: 0, kind: KIND_PATH, thr: LAMPS.rippleFrom, lamp: -1, light: 'path', floor: 0, lens: null, glow: null });
 
   // Marsh Chapel front, and the lamps at its steps
   if (chapel) {
