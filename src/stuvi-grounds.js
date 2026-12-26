@@ -47,7 +47,8 @@ export const BEDS = {
   clump: [-706.4, -246.2, -705, -243, -702.5, -240.3, -699.2, -241, -697.2, -244, -697.6, -247.4, -702, -248.1, -706.4, -247.2],
   ring: [-733.6, -266.6, -731, -264.4, -731, -258, -730.5, -250, -727.5, -246.4, -722, -245, -717.5, -245.2, -716.6, -244.2, -722, -237.8, -723.5, -235.3, -725.8, -237.2, -730.4, -243.4, -732.8, -248.8, -735.1, -254.5, -738.7, -259.1],
   sunken: [-731, -264.4, -731, -258, -730.5, -250, -727.5, -246.4, -722, -245, -717.5, -245.2, -713, -248.5, -711, -250.5, -712.5, -252.4, -715.5, -255, -724.5, -256, -724.5, -262, -728.2, -262.3],
-  gym: [-775, -254, -742, -248.8, -741, -241, -737.3, -242.6, -735.4, -246.6, -737.6, -252.9, -741.9, -256.6, -746, -258.5, -757.6, -257, -764.2, -257.6, -770.4, -260.3],
+  gym: [-775, -254, -742, -248.8, -741, -241, -737.3, -242.6, -735.4, -246.6, -737.6, -252.9, -741.9, -256.6, -746, -258.5, -757.6, -257, -764.2, -257.6, -770.4, -260.3, -774, -262.2, -776, -262],
+  lot: [-735.5, -274.8, -729.5, -273.8, -728.2, -268, -729, -262.9, -733.6, -267, -735.4, -267.3], // below the lawn's wall, at the car park's corner
   east: [-691.8, -247, -686, -246.6, -688.9, -224.6, -691.4, -224.6],
   wall: [-741, -223.8, -741, -221, -704, -214.8, -704.5, -218.2],   // the foot of the gym's north wall
   landing: [-702.6, -219.2, -693.8, -217.7, -693.8, -214, -702.6, -215.4],
@@ -62,9 +63,9 @@ export const STUVI_STONE = [-703.9, -243.9];
 /** The round north court: middle, the pale rings' radii, the raised edge's. */
 export const COURT = { c: [-695, -282.5], r: 7.5, rings: [2.2, 4, 6, 7.35], way: [1.6, -707.5, -284.4, -660.5, -276.5] };
 
-/** Alley: thirteen squares framed in pale stone, five of them planted (air photo 2021; a sixth is unsure, and which are planted today is
- *  NOT RESOLVED). The middle of number k. */
-const PIT = { n: 13, x: -788.3, z: -272.2, dx: -1.02, dz: 6.02, half: 1.5, rim: 0.3, planted: [1, 2, 4, 7, 8] };
+/** Alley: fourteen squares framed in pale stone, six of them grass with a small tree and a broader rim (the same six in the air
+ *  photos of 2021, 2023 and 2025); bike hoops stand in the southern ones (src/arena-plaza.js). The middle of number k. */
+const PIT = { n: 14, x: -788.3, z: -272.2, dx: -1.02, dz: 6.02, half: 1.8, rim: 0.24, broad: 0.42, planted: [1, 2, 4, 5, 7, 8] };
 const pit = (k) => [PIT.x + PIT.dx * k, PIT.z + PIT.dz * k];
 
 /** @param paint  { rect, ring, inside, hit } of src/markings.js; P paving, L lines on it */
@@ -89,8 +90,8 @@ export function stuviGrounds(P, L, paint, col, data, surface) {
   // the alley's squares
   const ux = 0.9859, uz = 0.167;
   for (let k = 0; k < PIT.n; k++) {
-    const [x, z] = pit(k), h = PIT.half, m = h - PIT.rim;
-    if (PIT.planted.includes(k)) rect(P, x, z, ux, uz, -m, m, -m, m, col.stuviMulch);
+    const [x, z] = pit(k), h = PIT.half, green = PIT.planted.includes(k), m = h - (green ? PIT.broad : PIT.rim);
+    if (green) rect(P, x, z, ux, uz, -m, m, -m, m, col.stuviLawn);
     for (const [a0, a1, r0, r1] of [[-h, h, -h, -m], [-h, h, m, h], [-h, -m, -m, m], [m, h, -m, m]]) rect(L, x, z, ux, uz, a0, a1, r0, r1, col.arenaBand);
   }
 }
@@ -124,7 +125,11 @@ export function stuviTree(treeAt, [x, z, h]) {
 }
 
 /** Black benches on the terrace's east side (seen; places ESTIMATE). h: heading, PI / 2 faces west. */
-export const STUVI_BENCHES = [{ x: -688.6, z: -251.2, h: Math.PI / 2 - 0.16 }, { x: -688.9, z: -248.7, h: Math.PI / 2 - 0.16 }];
+export const STUVI_BENCHES = [{ x: -688.6, z: -251.2, h: Math.PI / 2 - 0.16 }, { x: -688.9, z: -248.7, h: Math.PI / 2 - 0.16 },
+  // one north of each planted square, one at the lawn's end, two at the wall: long dark things in the air photos of all three
+  // years, read as benches; which way they face: ESTIMATE
+  ...PIT.planted.map((k) => { const [x, z] = pit(k); return { x: x + 0.41, z: z - 2.42, h: -0.167 }; }),
+  { x: -771.1, z: -268.4, h: Math.PI / 2 - 0.16 }, { x: -777.6, z: -273.1, h: Math.PI - 0.167 }, { x: -773.2, z: -272.3, h: Math.PI - 0.167 }];
 /** The terrace's round tables (seen; places ESTIMATE): x, z, how many, round. */
 export const STUVI_TABLES = [[-704.6, -253.2, 1, true], [-708.4, -253.6, 1, true], [-691.9, -252.4, 1, true]];
 

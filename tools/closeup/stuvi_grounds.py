@@ -21,6 +21,7 @@ NORTH_WALL = [(-706, -300.5), (-698, -299), (-690, -294), (-682, -288.5), (-673,
 STEPS_BED = [(-689.2, -218.6), (-681.5, -217.4), (-681.5, -212.2), (-689.2, -213.3)]
 COURT, SEAT_R = (-695, -282.5), 9.5
 STONE_AT = (-703.9, -243.9)
+ALLEY_WALL = [(-798.7, -221.5), (-794.9, -220.85)]     # stands free across the middle of the arena's alley
 
 
 def loc(p):
@@ -30,6 +31,7 @@ def loc(p):
 def finish(mesh, b, ctx, vols, top):
     low_wall(mesh, PARAPET, 1.02, .175)
     low_wall(mesh, NORTH_WALL, .92, .15)
+    low_wall(mesh, ALLEY_WALL, .85, .2)
     # the bank behind the court's raised edge (seat or kerb: NOT RESOLVED), half a metre up as measured
     arc = [(COURT[0] + SEAT_R * math.cos(math.radians(a)), COURT[1] - SEAT_R * math.sin(math.radians(a))) for a in range(14, 121, 7)]
     raised(mesh, NORTH_WALL[:-1] + [(-673, -282.3)] + arc + [(-706, -294.6)], .45, .4)

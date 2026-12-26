@@ -35,9 +35,10 @@ export const ARENA_TREES = [
   [-808.5, -179.4, 9, 0], [-798.9, -175.4, 11, 0], [-889.1, -193.8, 6, 0], [-827.4, -174, 7, 0],
 ];
 
-/** Bike hoops at the alley's mouth beside the recreation center, black benches by its doors.
+/** Bike hoops across four of the alley's southern squares (rows seen there in the air photos of 2021 and 2025, bikes along the
+ *  alley; the exact rows move from year to year), black benches by the recreation center's doors.
  *  h: heading, PI / 2 faces west */
-export const ARENA_RACKS = [0, 1, 2, 3, 4].map((k) => ({ x: -797.9 + k * 0.15, z: -198.6 - k * 0.9, h: -Math.PI / 2 + 0.16 }));
+export const ARENA_RACKS = [[-798.5, -212], [-799.5, -206], [-800.5, -200], [-801.6, -193.9]].flatMap(([x, z]) => [-1.2, -0.4, 0.4, 1.2].map((o) => ({ x: x + 0.986 * o, z: z + 0.167 * o, h: -0.167 })));
 export const ARENA_BENCHES = [{ x: -792.75, z: -174.3, h: Math.PI / 2 - 0.18 }, { x: -792.3, z: -171.4, h: Math.PI / 2 - 0.18 }];
 
 /** The two silver poles, too thin for the walls taken from the buildings' mesh; drawn by mast() in arena_fitrec.py. */

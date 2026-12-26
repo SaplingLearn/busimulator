@@ -7,7 +7,7 @@ import { AREA, BEDS, STEPS_BED, STUVI_STONE, STUVI_TREES, WALKS } from '../../..
 
 export const id = 'stuvi_grounds';
 export const order = 26;
-export const budget = 5200;
+export const budget = 6500;
 export const materials = {
   stuvi_grounds_body: { color: 0x44602f, kind: 'leaf', vary: 0.16 }, stuvi_grounds_body2: { color: 0x5c7a42, kind: 'leaf', vary: 0.16 },
   stuvi_grounds_leaf: { color: 0x6b8b4b, kind: 'leaf', vary: 0.18 }, stuvi_grounds_leaf2: { color: 0x4b6c38, kind: 'leaf', vary: 0.18 },
@@ -15,7 +15,7 @@ export const materials = {
   stuvi_grounds_lily: { color: 0x5d8f4e, kind: 'leaf', vary: 0.12 }, stuvi_grounds_flower: { color: 0xe07b2e, kind: 'leaf', vary: 0.08 },
 };
 /** Per bed: metres between shrubs, least and most height, height of the soil. */
-const GROWS = { ring: [1.7, 0.5, 0.9, 0], sunken: [1.8, 0.6, 1.1, 0], gym: [1.6, 0.6, 1.2, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.5, 0.7, 1.2, 0], landing: [1.4, 0.5, 0.9, 0], arc: [1.1, 0.35, 0.6, 0], court: [1.3, 0.5, 1, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
+const GROWS = { ring: [1.15, 0.5, 0.95, 0], sunken: [1.6, 0.6, 1.1, 0], gym: [1.15, 0.8, 1.7, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.25, 0.8, 1.6, 0], lot: [1.5, 0.6, 1.1, 0], landing: [1.4, 0.5, 0.9, 0], arc: [1.1, 0.35, 0.6, 0], court: [1.3, 0.5, 1, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
 
 const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
@@ -34,7 +34,7 @@ export function plants(S) {
     const ring = name === 'steps' ? STEPS_BED : BEDS[name], [x0, z0, x1, z1] = box(ring); let row = 0;
     for (let z = z0; z < z1; z += step * 0.87, row++) for (let x = x0 + (row & 1) * step / 2; x < x1; x += step) {
       const px = x + (rand(id, x, z, 'x') - 0.5) * step * 0.6, pz = z + (rand(id, x, z, 'z') - 0.5) * step * 0.6, q = rand(id, x, z, 'q'); if (q < 0.12) continue;
-      const h = lo + (hi - lo) * rand(id, x, z, 'h'), r = Math.min(0.75, h * (0.55 + 0.25 * q)), rim = y ? 0.5 : 0.05;
+      const h = lo + (hi - lo) * rand(id, x, z, 'h'), r = Math.min(0.95, h * (0.55 + 0.25 * q)), rim = y ? 0.5 : 0.05;
       if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'landing' && name !== 'steps' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
       L.shrubs.push({ x: px, z: pz, r, h, y, v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4, m: rand(id, Math.round(px / 4), Math.round(pz / 4), name) < 0.6 ? '' : '2' });
     }
@@ -46,6 +46,8 @@ export function plants(S) {
     // the grass stands round the stone and to its east, the lilies along the lawn's side
     (d < 2 && rand(id, x, z, 'k') < 0.75 || rand(id, x, z, 'k') < 0.3 ? L.grass : L.lilies).push({ x: px, z: pz, v: Math.floor(rand(id, x, z, 'v') * 4), h: Math.floor(rand(id, z, x, 'h') * 12) * Math.PI / 6 });
   }
+  // lilies along the way to the main door, before the shrubs
+  for (let z = -245; z < -226; z += 0.5) { const x = -691.4 + 0.35 * rand(id, z, 'east') + (z + 247) * 0.01; if (!paved(x, z, 0.2) && !near(STUVI_TREES, x, z, 0.4)) L.lilies.push({ x, z, v: Math.floor(rand(id, z, 'v') * 4), h: Math.floor(rand(id, z, 'h') * 12) * Math.PI / 6 }); }
   // the lawns' edges: short blades that lean over the brick
   for (const [h, ...p] of Object.values(WALKS)) for (let i = 0; i + 3 < p.length; i += 2) {
     const ex = p[i + 2] - p[i], ez = p[i + 3] - p[i + 1], l = Math.hypot(ex, ez);
@@ -68,7 +70,7 @@ function blades(o, mats, v, n, H, lean, w) {
 export function far(S, out) {
   const L = plants(S);
   for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubBody(o, `stuvi_grounds_body${s.m}`, s.r, s.h, s.v), { y: s.y - 0.02 });
-  for (const g of L.grass) out.stand(g.x, g.z, g.h, (o) => blades(o, ['stuvi_grounds_grass', 'stuvi_grounds_grass2'], g.v, 11, 1.2, 0.5, 0.022));
+  for (const g of L.grass) out.stand(g.x, g.z, g.h, (o) => blades(o, ['stuvi_grounds_grass', 'stuvi_grounds_grass2'], g.v, 12, 1.15, 0.7, 0.02));
   for (const g of L.lilies) out.stand(g.x, g.z, g.h, (o) => {
     blades(o, ['stuvi_grounds_lily'], g.v, 7, 0.48, 0.3, 0.025);
     for (let i = 0; i < 3; i++) { const a = i * 2.1 + g.v, x = 0.16 * Math.cos(a), z = 0.16 * Math.sin(a), y = 0.56 + 0.05 * i; for (const n of [[Math.cos(a), 0.6, Math.sin(a)], [-Math.cos(a), 0.6, -Math.sin(a)]]) leaf(o, 'stuvi_grounds_flower', [x, y, z], n, 0.12, i, 0.8); }
@@ -76,7 +78,8 @@ export function far(S, out) {
 }
 export function build(S, out) {
   const L = plants(S);
-  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, s.m ? ['stuvi_grounds_leaf', 'stuvi_grounds_leaf', 'stuvi_grounds_leaf2'] : ['stuvi_grounds_leaf2', 'stuvi_grounds_leaf2', 'stuvi_grounds_leaf'], s.r, s.h, s.v, 30, 0.15), { y: s.y - 0.02 });
+  for (const s of L.shrubs) out.stand(s.x, s.z, s.turn, (o) => shrubLeaves(o, s.m ? ['stuvi_grounds_leaf', 'stuvi_grounds_leaf', 'stuvi_grounds_leaf2'] : ['stuvi_grounds_leaf2', 'stuvi_grounds_leaf2', 'stuvi_grounds_leaf'], s.r, s.h, s.v, 22, 0.16), { y: s.y - 0.02 });
+  for (const g of L.grass) out.stand(g.x, g.z, g.h, (o) => blades(o, ['stuvi_grounds_grass', 'stuvi_grounds_grass', 'stuvi_grounds_grass2'], g.v + 5, 9, 1.25, 0.9, 0.014));
   for (const e of L.edge) out.stand(e.x, e.z, e.h, (o) => tuft(o, ['stuvi_grounds_leaf', 'stuvi_grounds_grass2'], e.v, 0.08, 0.09, 6));
 }
-export const solid = (S) => plants(S).shrubs.map((s) => ({ x: s.x, z: s.z, h: 0, w: s.r * 1.3, d: s.r * 1.3, top: s.y + s.h + 0.05 }));
+export const solid = (S) => [...plants(S).shrubs.map((s) => ({ x: s.x, z: s.z, h: 0, w: s.r * 1.3, d: s.r * 1.3, top: s.y + s.h + 0.05 })), ...plants(S).grass.map((g) => ({ x: g.x, z: g.z, h: 0, w: 0.5, d: 0.5, top: 1.1 }))];
