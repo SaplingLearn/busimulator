@@ -239,7 +239,6 @@ def shops(K):
     p.solid(-0.9, -0.4, 0.9, 0.4, 1.0)
 
     p = K.part("auto_stand_fruit", tags="shop grocer")               # sloping stand with six crates, 1.5 wide
-    p.slab("auto_wood_tint", [(-0.5, 0), (0.42, 0), (0.42, 0.45), (-0.5, 0.95)], -0.75, 0.75) if False else None
     for s in (-1, 1):
         p.box("auto_wood_tint", s * 0.73 - 0.02, 0, -0.42, s * 0.73 + 0.02, 0.5, 0.42)
     for r, (y, z) in enumerate(((0.55, 0.22), (0.8, -0.2))):
@@ -355,7 +354,7 @@ def garage(K):
     p.rod("auto_tyre", (0.05, -0.6, 0.1), (0.05, -1.6, 0.1), 0.012, 4)
 
     p = K.part("auto_wheelstop", tags="garage parking")
-    p.slab("auto_floor_pale", [(-0.09, 0), (0.09, 0), (0.05, 0.12), (-0.05, 0.12)], -0.9, 0.9) if False else p.box("concrete", -0.9, 0, -0.08, 0.9, 0.11, 0.08)
+    p.box("concrete", -0.9, 0, -0.08, 0.9, 0.11, 0.08)
     p = K.part("auto_barrier", tags="garage parking")                # barrier with its arm down across +x
     p.box("auto_yellow", -0.18, 0, -0.16, 0.18, 1.05, 0.16)
     p.box("steel_dark", -0.2, 1.05, -0.18, 0.2, 1.1, 0.18)
