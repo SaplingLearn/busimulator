@@ -258,6 +258,8 @@ export async function createTraffic(ctx) {
   const lampTo = (A, o) => { V.lampX = A[o]; V.lampY = A[o + 1]; V.lampZ = A[o + 2]; V.lamp = A[o + 3]; };
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
   const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint8Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
+  // the body on its springs: nose down (rad), leaning (rad), and how fast each changes. It goes a little past where it belongs and settles
+  const mDip = new Float32Array(CAP), mDipV = new Float32Array(CAP), mLean = new Float32Array(CAP), mLeanV = new Float32Array(CAP), SPRING = 8.5, DAMP = 0.32;
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
   function carriage(i, dt) {
     const id = sim.serial[i], h = sim.heading[i], v = sim.speed[i];
@@ -267,7 +269,7 @@ export async function createTraffic(ctx) {
       mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
       if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
       const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
-      mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = 0; mRoll[i] = chance(id, 11) * 6;
+      mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = mDip[i] = mDipV[i] = mLean[i] = mLeanV[i] = 0; mRoll[i] = chance(id, 11) * 6;
     }
     if (!(dt > 0)) return;
     let dh = h - mH[i]; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
@@ -276,6 +278,9 @@ export async function createTraffic(ctx) {
     if (v > 0.3) mYaw[i] += (Math.max(-1.2, Math.min(1.2, dh / dt)) - mYaw[i]) * k; // standing: the wheels stay as they were
     mRoll[i] = (mRoll[i] + (v * dt) / BODIES[mBody[i]].wheels[0].r) % (2 * Math.PI);
     mH[i] = h; mV[i] = v;
+    const heavy = sim.type[i] >= BUS, w = heavy ? SPRING * 0.65 : SPRING, dip = -mAcc[i] * (heavy ? 0.003 : 0.0062), lean = -mYaw[i] * v * (heavy ? 0.004 : 0.0065) * (BODIES[mBody[i]].hei > 2 ? 1.3 : 1), T = Math.min(dt, 0.1);
+    mDipV[i] += ((dip - mDip[i]) * w * w - 2 * DAMP * w * mDipV[i]) * T; mDip[i] += mDipV[i] * T;
+    mLeanV[i] += ((lean - mLean[i]) * w * w - 2 * DAMP * w * mLeanV[i]) * T; mLean[i] += mLeanV[i] * T;
   }
   /** Indicators: before and through a turn, pulling into and out of a stop, and the hazards. */
   function signalsOf(i) {
@@ -357,7 +362,7 @@ export async function createTraffic(ctx) {
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
       const v = sim.speed[i];
-      V.dip = -mAcc[i] * (big ? 0.003 : 0.006); V.lean = -mYaw[i] * v * (big ? 0.004 : 0.0065) * (B.hei > 2 ? 1.3 : 1);
+      V.dip = mDip[i]; V.lean = mLean[i];
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
         let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y;
