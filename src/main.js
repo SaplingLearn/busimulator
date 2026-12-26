@@ -53,16 +53,17 @@ const MAX_CANVAS_DPR = 2;
 //   shadowEvery   the shadow map is drawn again every so many frames (src/daynight.js), and at once when the camera
 //               turns or jumps, the hour changes or the map is new. Not 3: at 30 frames a second the player's own
 //               shadow then slips 20 cm off the feet (40 cm running) and back ten times a second; with 2 it is half that
-//   ao          ambient occlusion (src/ambient-occlusion.js); ?ao=0 and ?ao=1 override it
-//   bloom, air, finish   light spread round bright things; haze, sunbeams, mist and mirror images; grade and grain
-//               (src/picture.js, src/look.js)
+//   ao          ambient occlusion (src/ambient-occlusion.js), 1 the cheap form, 2 all of it; ?ao=0 and ?ao=1 override it
+//   softSun     edges of the sun's shadows (src/look.js): 0 plain, 1 soft the cheap way, 2 soft
+//   bloom, air, finish, lens   light spread round bright things; 1 haze and mist, 2 also sunbeams, light round lamps and
+//               mirror images; grade and grain; the very near and the very far a little soft (src/picture.js, src/look.js)
 // Low draws the 420,000 px of the game before there were presets. See the measurements in the facade pass
 // report: the detail tier costs triangles, not draw calls (2 more), and the pixel cap costs fill.
 export const QUALITY = {
-  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, traffic: 0.5, people: 0.5, shadowMap: 2048, shadowEvery: 2, ao: false, bloom: false, air: false, finish: false },
-  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: false, bloom: true, air: false, finish: true },
-  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: true, bloom: true, air: true, finish: true, softSun: true },
-  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: true, bloom: true, air: true, finish: true, softSun: true },
+  low: { pixels: 420_000, samples: 4, detailFar: 90, closeFar: 25, streetFar: 25, traffic: 0.5, people: 0.5, shadowMap: 2048, shadowEvery: 2, ao: 0, bloom: false, air: 0, finish: false, softSun: 0 },
+  medium: { pixels: 1_000_000, samples: 4, detailFar: 140, closeFar: 35, streetFar: 35, traffic: 0.7, people: 0.7, shadowMap: 2048, shadowEvery: 2, ao: 1, bloom: true, air: 1, finish: true, softSun: 1 },
+  high: { pixels: 2_100_000, samples: 4, detailFar: 150, closeFar: 50, streetFar: 40, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2 },
+  ultra: { pixels: Infinity, samples: 2, detailFar: 240, closeFar: 80, streetFar: 60, traffic: 1, people: 1, shadowMap: 4096, shadowEvery: 1, ao: 2, bloom: true, air: 2, finish: true, softSun: 2, lens: true },
 };
 const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 const QUALITY_KEY = 'KeyQ';
@@ -162,7 +163,7 @@ function resize() {
   });
   blitMaterial.map = target.texture;
   blitMaterial.needsUpdate = true;
-  ao.attach(shaded ? target : null);
+  ao.attach(shaded ? target : null, quality.preset);
   picture.attach(target, quality.preset);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();

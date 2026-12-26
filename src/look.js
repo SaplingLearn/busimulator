@@ -2,6 +2,7 @@
 // Everything is worked out in code; no picture is loaded.
 //
 //   toneUniforms, TONE_GLSL, toneBlit()   the last step of a frame: src/ambient-occlusion.js, or main.js's plain upscale
+//   AIR_GLSL                              how air loses and scatters light: src/picture.js and the thin air of medium
 //   lookUniforms                          textures and numbers shared by the ground, the kerbs and the close parts
 //   LAMP_GLSL                             the light of the street's lamps on everything lit, at night
 //   updateLook(clock)                     once a frame, from src/daynight.js
@@ -21,8 +22,10 @@ export const lookUniforms = {
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
   lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: height of a bridge deck there, a share of DECK_MAX
   lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
-  lookSunSoft: { value: shared(new THREE.Vector4()) },       // softSun(): share of the shadow map's depth in a metre, share of its width in a metre
+  lookSunSoft: { value: shared(new THREE.Vector4()) },       // softSun(): share of the shadow map's depth in a metre, share of its width in a metre, level
   lookWet: { value: 0 },                                     // src/weather.js: 0 dry .. 1 just after rain
+  lookFog: { value: 0 },                                     // src/weather.js: 0 clear .. 1 a thick morning mist
+  lookLow: { value: blank(0, 0, 0, 0) },                     // src/weather.js: where mist gathers near the ground (river, railway cut, lawns), a share
   lookNearLamps: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, // src/weather.js: place and strength
 };
 export const NEAR_LAMPS = 12;
@@ -103,6 +106,8 @@ vec3 lookLampLight(vec3 p, vec3 n) {
 // sun in the way, or something 20 m nearer? That gives the width of the edge. Every place is asked at the depth that
 // the surface itself has there (its slope, from the triangle), so that a wide edge neither shades its own ground nor
 // lets light in at the foot of a wall.
+// The cheap form (medium): three places are asked once, about what is 8 m nearer to the sun, and the edge has 8 samples
+// where something is, 4 in the open.
 // It is part of three.js's own shadow lookup; a material without the uniform (value 0) keeps the plain one.
 {
   const C = THREE.ShaderChunk, at = 'vec2 texelSize = vec2( 1.0 ) / shadowMapSize;', head = 'float getShadow( sampler2DShadow shadowMap,', first = 'shadowCoord.xyz /= shadowCoord.w;';
@@ -114,24 +119,28 @@ vec3 lookLampLight(vec3 p, vec3 n) {
         vec2 slope = vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / (abs(det) < 1e-14 ? 1e-14 : det);`).replace(at, /* glsl */ `
         if (lookSunSoft.y > 0.0) {
           slope *= min(1.0, 8.0 * lookSunSoft.x / (lookSunSoft.y * max(length(slope), 1e-9)));
-          float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0;
+          float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2, near3 = 0.0, near20 = 0.0; bool fine = lookSunSoft.z > 1.5;
           for (int i = 0; i < 4; i++) {
-            vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * 0.9; vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
-            near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 3.0 * lookSunSoft.x)); near20 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 20.0 * lookSunSoft.x));
+            vec2 o = vogelDiskSample(i, 4, turn) * lookSunSoft.y * (fine ? 0.9 : 0.6); vec3 q = vec3(shadowCoord.xy + o, shadowCoord.z + dot(o, slope));
+            if (fine) { near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 3.0 * lookSunSoft.x)); near20 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 20.0 * lookSunSoft.x)); }
+            else if (i < 3) near3 += 1.0 - texture(shadowMap, q - vec3(0.0, 0.0, 8.0 * lookSunSoft.x));
           }
-          float wide = shadowRadius / shadowMapSize.x + (0.13 * min(near3 * 0.5, 1.0) + 0.55 * min(near20 * 0.5, 1.0)) * lookSunSoft.y, sum = 0.0;
-          int n = near3 > 0.0 ? 14 : 5; // a sharp edge needs few
-          for (int i = 0; i < n; i++) { vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + (n > 5 ? dot(o, slope) - 0.04 * lookSunSoft.x : 0.0))); }
+          float wide = shadowRadius / shadowMapSize.x + (fine ? 0.13 * min(near3 * 0.5, 1.0) + 0.55 * min(near20 * 0.5, 1.0) : 0.24 * min(near3 * 0.6, 1.0)) * lookSunSoft.y, sum = 0.0;
+          int n = fine ? (near3 > 0.0 ? 14 : 5) : near3 > 0.0 ? 8 : 4; // a sharp edge needs few
+          for (int i = 0; i < 14; i++) {
+            if (i >= n) break;
+            vec2 o = vogelDiskSample(i, n, turn) * wide; sum += texture(shadowMap, vec3(shadowCoord.xy + o, shadowCoord.z + (n > 5 ? dot(o, slope) - 0.04 * lookSunSoft.x : 0.0)));
+          }
           return mix(1.0, sum / float(n), shadowIntensity);
         }
         ${at}`);
     C.shadowmap_pars_fragment = t;
   }
 }
-/** light: the key light with its shadow box; on: this preset has the soft edges. */
-export function softSun(light, on) {
+/** light: the key light with its shadow box; level: 0 plain edges, 1 soft ones the cheap way, 2 soft ones. */
+export function softSun(light, level) {
   const c = light.shadow.camera;
-  const v = lookUniforms.lookSunSoft.value; v.x = 1 / (c.far - c.near); v.y = on ? 1 / (c.right - c.left) : 0;
+  const v = lookUniforms.lookSunSoft.value; v.x = 1 / (c.far - c.near); v.y = level ? 1 / (c.right - c.left) : 0; v.z = Number(level) || 0;
 }
 
 const LEVEL = { low: 0, medium: 1 };
@@ -139,44 +148,100 @@ export function setLookQuality(preset) { lookUniforms.lookState.value.y = LEVEL[
 
 // ---- the tone of the finished picture ----------------------------------------------------------------
 const EXPOSURE = { day: 0.8, night: 1.25 };
-/** What src/picture.js lays over the frame. lookFinish: x bloom, y air, z film (grade, vignette, grain), w seconds. */
+/** What src/picture.js lays over the frame. lookFinish: x bloom, y air (0 none, 1 its own half-size picture, 2 worked out here), z film (grade, corners, grain), w bloom in full mist. */
 export const finishUniforms = {
   lookBloom: { value: null }, lookAir: { value: null }, lookAirDepth: { value: null }, lookDepthK: { value: new THREE.Vector2() },
-  lookFinish: { value: new THREE.Vector4() },
+  lookFinish: { value: new THREE.Vector4() }, lookGrainAt: { value: new THREE.Vector2() },
+  lookCool: { value: new THREE.Vector3(1, 1, 1) }, lookWarm: { value: new THREE.Vector3(1, 1, 1) }, // what the dark and the light parts are multiplied by: updateLook()
+  // the thin air of medium
+  lookRays: { value: new THREE.Matrix3() }, lookEye: { value: new THREE.Vector3() }, lookSunTo: { value: new THREE.Vector3(0, 1, 0) }, lookSunLight: { value: new THREE.Color() }, lookFogC: { value: new THREE.Color() },
+  lookHaze: { value: new THREE.Vector4() }, lookLow: lookUniforms.lookLow, lookBox: lookUniforms.lookBox,
+  // the lens: x and y blur (pixels) of what is very near and very far, 0 none; the texel holds 1 / distance of what the eye rests on
+  lookLens: { value: new THREE.Vector2() }, lookFocus: { value: null },
 };
 export const toneUniforms = { lookExposure: { value: EXPOSURE.day }, ...finishUniforms };
+
+export const AIR_HEIGHT = 34;    // m: the haze is e times thinner this much higher
+export const LOW_HEIGHT = 2.8;   // m: and so the mist over the water
+/** airMean(a, b, h): the mean of exp(-y / h) on a straight way from height a to height b. airPhase(mu): the sun's light that air sends on, mu the cosine to the sun. */
+export const AIR_GLSL = /* glsl */ `
+float airMean(float a, float b, float h) { a = max(a, 0.0) / h; b = max(b, 0.0) / h; float d = b - a; return abs(d) < 0.02 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d; }
+float airPhase(float mu) { float m = max(mu, 0.0), m2 = m * m; return 0.06 + 0.10 * m2 * m + 0.17 * m2 * m2 * m2 + 0.75 * exp(38.0 * (mu - 1.0)); }
+`;
 export const TONE_GLSL = /* glsl */ `
 uniform float lookExposure;
-uniform sampler2D lookBloom, lookAir;
+uniform sampler2D lookBloom, lookAir, lookLow, lookFocus;
 uniform highp sampler2D lookAirDepth;
-uniform vec2 lookDepthK;
-uniform vec4 lookFinish;
+uniform vec2 lookDepthK, lookGrainAt, lookLens;
+uniform vec4 lookFinish, lookHaze, lookBox;
+uniform mat3 lookRays;
+uniform vec3 lookEye, lookSunTo, lookSunLight, lookFogC, lookCool, lookWarm;
+${AIR_GLSL}
+/** Haze and low mist without a pass of its own (medium): how much light a straight way loses is known, no sample is taken but two of the map of the mist. */
+vec4 lookThin(vec2 uv) {
+  ivec2 last = textureSize(lookAirDepth, 0) - 1;
+  float d = texelFetch(lookAirDepth, min(ivec2(uv * vec2(last + 1)), last), 0).r;
+  vec3 ray = lookRays * vec3(uv * 2.0 - 1.0, 1.0);
+  float slant = length(ray); ray /= slant;
+  bool sky = d >= 0.99999;
+  float far = sky ? 1400.0 : slant / (lookDepthK.x - lookDepthK.y * d), y = lookEye.y + ray.y * far;
+  float loss = ((sky ? 0.0 : lookHaze.x) + lookHaze.y) * airMean(lookEye.y, y, ${AIR_HEIGHT.toFixed(1)});
+  if (lookHaze.z > 0.0) {
+    vec2 a = (lookEye.xz - lookBox.xy) * lookBox.zw, b = ray.xz * min(far, 700.0) * lookBox.zw;
+    loss += lookHaze.z * 0.5 * min(1.0, 0.1 + far / 140.0) * (textureLod(lookLow, a + b * 0.3, 0.0).r + textureLod(lookLow, a + b * 0.95, 0.0).r) * airMean(lookEye.y + 1.0, y + 1.0, ${LOW_HEIGHT.toFixed(1)});
+  }
+  float seen = exp(-loss * far);
+  return vec4((lookSunLight * (min(airPhase(dot(ray, lookSunTo)), 0.5) * lookHaze.w) + lookFogC * (0.4 + 0.6 * lookHaze.w)) * (1.0 - seen), seen);
+}
 /** The air and the spread light over a colour of the frame (uv: across the picture), before the film curve. */
 vec3 lookOver(vec3 c, vec2 uv) {
-  if (lookFinish.y > 0.5) { // half size: of the four neighbours, those at this pixel's own distance
+  vec4 s = vec4(0.0, 0.0, 0.0, 1.0);
+  if (lookFinish.y > 1.5) s = lookThin(uv);
+  else if (lookFinish.y > 0.5) { // half size: of the four neighbours, those at this pixel's own distance
     ivec2 last = textureSize(lookAirDepth, 0) - 1, p = min(ivec2(uv * vec2(last + 1)), last), h = textureSize(lookAir, 0) - 1;
     float n = lookDepthK.x - lookDepthK.y * texelFetch(lookAirDepth, p, 0).r;
-    ivec2 a = min(p / 2, h), b = min(a + (p & 1), h); vec4 s = vec4(0.0); float sum = 0.0;
+    ivec2 a = min(p / 2, h), b = min(a + (p & 1), h); float sum = 0.0; s = vec4(0.0);
     for (int i = 0; i < 4; i++) {
       ivec2 q = ivec2((i & 1) == 0 ? a.x : b.x, i < 2 ? a.y : b.y);
       float m = lookDepthK.x - lookDepthK.y * texelFetch(lookAirDepth, min(q * 2, last), 0).r, w = 1.0 / (abs(m - n) / (n + 0.0002) + 0.02);
       s += texelFetch(lookAir, q, 0) * w; sum += w;
     }
-    s /= sum; c = c * s.a + s.rgb;
+    s /= sum;
   }
-  if (lookFinish.x > 0.0) c += texture2D(lookBloom, uv).rgb * lookFinish.x;
+  c = c * s.a + s.rgb;
+  // light spreads farther in mist: signs, signals and windows bleed into it as much as it hides
+  if (lookFinish.x > 0.0) c += texture2D(lookBloom, uv).rgb * (lookFinish.x + lookFinish.w * (1.0 - s.a));
   return c;
 }
-/** After the film curve: shadows a breath cooler and lights warmer, corners darker, the grain of film. */
+/** The lens: what is very near, or very far while the eye rests on something near, is a little soft. Never the middle of the picture. */
+vec3 lookSoften(sampler2D map, vec3 c, vec2 uv) {
+  if (lookLens.x <= 0.0) return c;
+  ivec2 last = textureSize(lookAirDepth, 0) - 1; vec2 size = vec2(last + 1);
+  float d = texelFetch(lookAirDepth, min(ivec2(uv * size), last), 0).r, n = lookDepthK.x - lookDepthK.y * d, eye = texelFetch(lookFocus, ivec2(0), 0).r;
+  if (d >= 0.99999) return c;
+  float near = smoothstep(0.7, 2.2, n) * (1.0 - smoothstep(0.35, 0.9, eye)), far = (1.0 - smoothstep(0.0016, 0.005, n)) * smoothstep(0.008, 0.022, eye);
+  vec2 q = uv - 0.5; float r = max(near * lookLens.x, far * lookLens.y) * smoothstep(0.012, 0.09, dot(q, q));
+  if (r < 0.4) return c;
+  float turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))), sum = 1.0;
+  for (int i = 0; i < 8; i++) {
+    float a = turn + float(i) * 2.399963; vec2 at = uv + vec2(cos(a), sin(a)) * (r * sqrt((float(i) + 0.5) / 8.0)) / size;
+    float m = lookDepthK.x - lookDepthK.y * texelFetch(lookAirDepth, clamp(ivec2(at * size), ivec2(0), last), 0).r, w = m < n * 1.5 + 0.0005 ? 1.0 : 0.0; // what stands in front stays out of it
+    c += min(texture2D(map, at).rgb, vec3(12.0)) * w; sum += w;
+  }
+  return c / sum;
+}
+float lookSpeck(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+/** After the film curve: dark parts a breath cooler and light ones warmer (by the hour), corners darker, the grain of film. */
 vec3 lookFilm(vec3 c, vec2 uv) {
   if (lookFinish.z < 0.5) return c;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = max(mix(vec3(l), c, 1.0 + 0.16 * lookFinish.z), 0.0);                                      // colours a little fuller
-  c *= mix(vec3(0.95, 1.0, 1.07), vec3(1.02, 1.0, 0.985), smoothstep(0.02, 0.5, l));
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);                                                    // shadows deeper, lights clearer
+  c *= mix(mix(lookCool, lookWarm, smoothstep(0.02, 0.5, l)), vec3(1.0), smoothstep(0.8, 1.0, l)); // (white stays white)
+  c = min(c, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);                                    // shadows deeper, lights clearer
   vec2 q = (uv - 0.5) * vec2(1.0, 0.86); c *= 1.0 - 0.20 * smoothstep(0.16, 0.62, dot(q, q) * 1.55);
-  float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 17.0 * floor(lookFinish.w * 24.0), vec2(0.06711056, 0.00583715)))) - 0.5;
-  return max(c * (1.0 + g * 0.035 * (1.0 - l)), 0.0);
+  // Another speck at every pixel and every picture of the film (24 a second): it lives, but nothing in it travels.
+  float g = lookSpeck(gl_FragCoord.xy + lookGrainAt) + lookSpeck(gl_FragCoord.xy + lookGrainAt.yx + 71.7) - 1.0;
+  return max(c * (1.0 + g * 0.026 * (1.0 - l)), 0.0);
 }
 /** A gentle film curve: soft toe and shoulder; bright colours pale instead of clipping. */
 vec3 lookTone(vec3 c) {
@@ -191,16 +256,21 @@ export function toneBlit(material) {
     Object.assign(sh.uniforms, toneUniforms);
     for (const at of ['#include <common>', '#include <colorspace_fragment>']) if (!sh.fragmentShader.includes(at)) throw new Error(`look: ${at} is gone from three.js`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\n${TONE_GLSL}`)
-      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookFilm(lookTone(lookOver(gl_FragColor.rgb, vMapUv)), vMapUv);\n#include <colorspace_fragment>');
+      .replace('#include <colorspace_fragment>', () => 'gl_FragColor.rgb = lookFilm(lookTone(lookOver(lookSoften(map, gl_FragColor.rgb, vMapUv), vMapUv)), vMapUv);\n#include <colorspace_fragment>');
   };
 }
 
 const smooth = THREE.MathUtils.smoothstep;
+// the split of the film by the hour: [dark parts, light parts]
+const SPLIT = { noon: [[0.97, 1, 1.045], [1.012, 1, 0.99]], low: [[0.945, 0.99, 1.085], [1.045, 1, 0.945]], night: [[0.935, 0.995, 1.085], [1.035, 1, 0.955]] };
+function split(out, i, low, night) { const { noon: a, low: b, night: c } = SPLIT, at = (k) => { const x = a[i][k] + (b[i][k] - a[i][k]) * low; return x + (c[i][k] - x) * night; }; out.set(at(0), at(1), at(2)); }
 export function updateLook(clock) {
   const s = lookUniforms.lookState.value, d = clock.sunDir, e = clock.sunElevation * 180 / Math.PI;
   s.x = clock.night;
   s.z = smooth(e, -2, 12);
   const flat = Math.hypot(d.x, d.z) || 1;
   lookUniforms.lookSun.value.set(d.x / flat, d.y, d.z / flat, s.z * smooth(70 - e, 0, 40));
+  const low = smooth(e, -7, 2) * (1 - smooth(e, 9, 26));
+  split(toneUniforms.lookCool.value, 0, low, clock.night); split(toneUniforms.lookWarm.value, 1, low, clock.night);
   toneUniforms.lookExposure.value = EXPOSURE.day + (EXPOSURE.night - EXPOSURE.day) * smooth(-e, -6, 10);
 }
