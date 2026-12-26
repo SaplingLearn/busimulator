@@ -581,15 +581,15 @@ function kenmorePaving(P, Pr, Lr, col, data, crossings, surface) {
   const roads = (data.roads ?? []).filter((r) => (r.l ?? 0) === 0 && near(r.pts));
   const K = new FlatBuilder();
   const brick = col.kenmoreBrick, soldier = col.kenmoreSoldier, service = K.color(PALETTE.roadService);
-  // 1. plazas and footways
+  // 1. plazas
   for (const rings of data.areas?.plaza ?? []) if (near(rings[0])) K.polygon(rings, 0, brick);
   const caps = new Map();
-  for (const p of data.paths ?? []) if ((p.l ?? 0) === 0 && (p.k === 'f' || p.k === 'x') && near(p.pts)) K.ribbon(p.pts, p.w / 2, p.w / 2, 0, brick, caps, 8);
-  K.flushCaps(caps, 0, brick, 8);
-  // 2. sidewalk ribbons, then the soldier course behind every kerb
+  // 2. sidewalk ribbons, lawns, the footways over them (as src/ground.js has it), then the soldier course behind every kerb
   for (const r of roads) if (isLowered(r)) K.ribbon(r.pts, r.w / 2 + O.pavedReach, r.w / 2 + O.pavedReach, 0, brick, caps);
   K.flushCaps(caps, 0, brick);
   for (const [kind, hex] of [['grass', PALETTE.grass], ['parking', PALETTE.parking]]) for (const rings of data.areas?.[kind] ?? []) if (near(rings[0])) K.polygon(rings, 0, K.color(hex));
+  for (const p of data.paths ?? []) if ((p.l ?? 0) === 0 && (p.k === 'f' || p.k === 'x') && near(p.pts)) K.ribbon(p.pts, p.w / 2, p.w / 2, 0, brick, caps, 8);
+  K.flushCaps(caps, 0, brick, 8);
   for (const r of roads) if (r.k === 'service') K.ribbon(r.pts, r.w / 2, r.w / 2, 0, service, caps);
   K.flushCaps(caps, 0, service);
   for (const k of surface.kerbs) if (near(k.pts)) K.ribbon(offsetPolyline(k.pts, KERB_WIDTH + KENMORE.soldier / 2), KENMORE.soldier / 2, KENMORE.soldier / 2, 0, soldier, null, 6);
