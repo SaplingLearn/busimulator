@@ -242,8 +242,9 @@ def gambrel(mesh, cover, T, r0, r1, half, rise, e, ends, tint):
         for (w0, h0), (w1, h1) in (((W, low), (k, kh)), ((k, kh), (0, rise))):
             q = [T.at(a, s * w0, h0), T.at(b, s * w0, h0), T.at(b, s * w1, h1), T.at(a, s * w1, h1)]
             mesh.face(cover, q if s < 0 else [q[1], q[0], q[3], q[2]])
+    foot = half + 0.06 * (half - k) / kh            # of the end walls, behind the top of the walls below (grammar.py: _gable_end)
     for r, s in ((r1, 1), (r0, -1)):
-        mesh.face(tint, [T.at(r, -s * half, 0), T.at(r, s * half, 0), T.at(r, s * k, kh), T.at(r, 0, rise), T.at(r, -s * k, kh)])
+        mesh.face(tint, [T.at(r - s * 0.008, -s * foot, -0.06), T.at(r - s * 0.008, s * foot, -0.06), T.at(r, s * k, kh), T.at(r, 0, rise), T.at(r, -s * k, kh)])
     return rise
 
 

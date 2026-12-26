@@ -17,9 +17,10 @@ Everything the map does not say is an ESTIMATE: what is usual for that kind of h
 _sort), picked by a seed and not as the neighbours have it (_vary). No house stands for a particular one.
 
 Two tiers. The main one is drawn at any distance and pays for its silhouette by what it leaves out: no trim lines,
-no undersides (but a porch is closed below), windows only on walls that can be seen from afar (a wall with a neighbour close by is one plain
-quad), the door painted over by the detail tier. mesh.detail has the rest, and the windows of those plain walls
-that somebody in the street before the house can see (Site.shown).
+no undersides (but a porch is closed below), the door painted over by the detail tier. mesh.detail has the rest.
+Every wall somebody can stand before has its windows on the main tier: on a street, over open ground (Wall.open), or
+in a yard, an alley, a car park (Wall.seen, Site.back). Bare is only what touches a neighbour or stands within 2.6 m
+of one, and what faces away beyond the walkable map.
 
 What a player can bump into stands inside the mapped outline, or is on the main tier, which collision is baked
 from: stoops, bays from the ground, porches of houses. A house with porches cut into its outline gets volumes
@@ -40,6 +41,7 @@ KERB = 7.4              # m from the middle of a street to the back of its pavem
 WIDE = {"Beacon Street": 13.5, "Commonwealth Avenue": 13.0, "Marlborough Street": 8.2, "Hemenway Street": 9.0, "Boylston Street": 12.5, "Massachusetts Avenue": 13.0, "Brookline Avenue": 11.0,
         "Harvard Street": 11.0, "Harvard Avenue": 11.0, "Brighton Avenue": 14.0, "Park Drive": 11.0, "Fenway": 11.0, "Saint Paul Street": 8.5}
 RAKE = 0.03             # m: a gabled roof over its gable end: the thickness of its boards, so that nothing is open below
+LAP = 0.1               # m: likewise over a wall without a board under the eave: just enough that no daylight shows between them
 REACH = (-1480.0, 1575.0, -620.0, 670.0)        # west, east, south, north of the walkable map: nobody stands close to what lies farther out
 LIGHT = 45.0            # m from a street: walls farther off stay dark
 
@@ -91,7 +93,7 @@ class Lot:
 
 class Wall:
     """An outline's edge and what stands before it."""
-    __slots__ = ("a", "b", "n", "L", "shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "w", "cut", "by", "bare")
+    __slots__ = ("a", "b", "n", "L", "shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "seen", "w", "cut", "by", "bare")
 
 
 def _walls(p, ring, ctx, beside, eave_of):
@@ -115,6 +117,9 @@ def _walls(p, ring, ctx, beside, eave_of):
                 e.street, e.faces = d, ((q[0] - mid[0]) * e.n[0] + (q[1] - mid[1]) * e.n[1]) > 0.35 * d
         # seen from afar: from a street, or over open ground
         e.open = e.faces and e.street < (LIGHT if e.L > 6.0 else 34.0) and e.L > 3.6 or not e.near and e.L > 7.0 and p.levels > 3 and not any(any(tall(p, a, b, e.n, d)) for d in OVER)
+        # and what somebody can stand before, in a yard, an alley, a car park: anything but a slot between two houses
+        x, y = (a[0] + b[0]) / 2 + 3.0 * e.n[0], (a[1] + b[1]) / 2 + 3.0 * e.n[1]
+        e.seen = e.open or not e.blind and REACH[0] < x < REACH[1] and REACH[2] < y < REACH[3]
         out.append(e)
     return out
 
@@ -178,7 +183,7 @@ def _lot(p, ctx, beside, eave_of, snap):
     walls = []
     for i, k in enumerate(src):
         e, o = Wall(), old[k]
-        for name in ("shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "by"):
+        for name in ("shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "seen", "by"):
             setattr(e, name, getattr(o, name))
         e.a, e.b = ring[i], ring[(i + 1) % len(ring)]
         e.n, e.L, e.cut = G.right_normal(e.a, e.b), G.dist(e.a, e.b), [0.0, 0.0]
@@ -324,6 +329,7 @@ class Site:
 
     def sides(self, but=()):
         """Every wall but the front."""
+        yard = max((e for e in self.lot.walls if e not in but and e.seen and not e.open and not any(e.cut)), key=lambda e: e.w.L, default=None)
         for e in self.lot.walls:
             if e in but or e.w.L < 0.05:
                 continue
@@ -332,15 +338,37 @@ class Site:
                 continue
             w = e.w if not any(e.cut) else e.w.cut(e.cut[0], e.w.L - e.cut[1])
             nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
-            if not nb or not e.open:
+            if not nb or not e.seen:
                 self.blank(w, e.shut or -0.25, self.top)
-                if nb and w.L > 8.5 and not e.near and self.shown(*e.n):       # its windows: from near by only
-                    self.storeys(w, nb, False, m=self.m, o=0.01, base=False)
+                continue
+            if not e.open:
+                self.back(w, nb, e is yard)
                 continue
             self.storeys(w, nb, e.faces and e.street < LIGHT)
             if e.faces and e.street < 30:
                 self.coolers(w, nb)
         self.boards()
+
+    def back(self, w, nb, door):
+        """A wall over a yard or an alley: the same storeys, plainer. No shop below, now and then a bay without
+        windows, the back door there or between two windows."""
+        p, r, step = self.p, self.r, w.L / nb
+        a, b, at = 0.0, w.L, step * (nb // 2)
+        if nb > 2 and r.random() < 0.45 and not self.tints:
+            a, b = (step, b) if r.random() < 0.5 else (a, b - step)
+            self.blank(w, -0.25, self.top, *((0.0, a) if a else (b, w.L)))
+            at = step / 2 if a else w.L - step / 2
+        own = self.bands.get(0)
+        if self.band(0) == G.B_SHOP:
+            self.bands[0] = p.band
+        self.storeys(w.cut(a, b) if b - a < w.L else w, round((b - a) / step), False)
+        self.bands.pop(0, None)
+        if own is not None:
+            self.bands[0] = own
+        if door and 1.2 < at < w.L - 1.2 and not self.base:
+            if len(G.WINDOWS.get(p.band, ())) == 1:
+                w.quad(self.m, self.stone_trim, at - 0.58, at + 0.58, -0.05, 2.26, 0.02)
+                w.quad(self.m, p.door, at - 0.46, at + 0.46, 0.0, 2.14, 0.035)
 
     # ---- openings
     def coolers(self, w, nb):
@@ -356,15 +384,13 @@ class Site:
     def boards(self):
         """Corner boards of a timber house, and the coping of a flat-roofed one."""
         p, m, f, walls = self.p, self.m, self.lot.front, self.lot.walls
-        if self.far:
-            return
         for e in walls:
-            if e.w.L < 1.5 or e.blind or not (e is f or e.faces and e.street < 30):
+            if e.w.L < 1.5 or e.blind:
                 continue
-            if p.stuff == "wood" and e is f and not any(e.cut):
+            if p.stuff == "wood" and e is f and not any(e.cut) and not self.far:
                 for x in (0.0, e.w.L - 0.14):
                     e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.02)
-            if p.roof == "flat" and e.open and e is not f and self.shown(*e.n) and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
+            if p.roof == "flat" and (e.open and self.shown(*e.n) or e.seen and e.w.L > 6.0) and e is not f and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
                 e.w.quad(m, self.trim if p.stuff == "wood" else self.stone_trim, 0.0, e.w.L, self.top - 0.16, self.top + 0.04, 0.05)
 
     def party(self, e):
@@ -588,7 +614,7 @@ def _house_roof(s):
     if p.attic:
         pitch = max(pitch, min(2.6 * p.attic, 1.1 * half) / half)
     pitch = min(pitch, 6.6 / half)
-    over = 0.34 if any(s.shown(v[0] * k, v[1] * k) for v in (T.er, T.ew) for k in (-1, 1)) else 0.0       # (_eaves closes it)
+    over = 0.34 if any(s.shown(v[0] * k, v[1] * k) for v in (T.er, T.ew) for k in (-1, 1)) else LAP       # (_eaves closes it)
     if form == "gabled" and s.style == "colonial" and not p.high and p.levels <= 2 and half > 3.2 and r.random() < 0.18:
         rise = _gambrel(s, T, R, half)
         pitch, main = rise / half, "gambrel"
@@ -621,7 +647,7 @@ def _house_roof(s):
 
 def _gambrel(s, T, R, half):
     rise = min(half * 0.95, 4.6)
-    gambrel(s.mesh, s.p.cover, T, *R, half, rise, 0.0, 0.0, s.shingle or SHINGLES[0])      # flush: no eaves close it
+    gambrel(s.mesh, s.p.cover, T, *R, half, rise, LAP, 0.0, s.shingle or SHINGLES[0])      # no eaves close it
     for end, to in ((R[1], 1), (R[0], -1)):
         _attic(s, T, end, to, 0.6, 1.4)
     return rise
@@ -639,13 +665,14 @@ def _over(s, T, over):
     """How far a gabled roof stands over its walls at w < 0 and w > 0, and over its ends: only where boards close it
     from below (_eaves, _gable_end), which is where it is seen."""
     side, end = [[s.shown(v[0] * k, v[1] * k) for k in (-1, 1)] for v in (T.ew, T.er)]
-    return [over * k for k in side], [RAKE * k for k in end]
+    return [over if k else LAP for k in side], [RAKE * k for k in end]
 
 
 def _gable_end(s, T, x, to, half, rise, pitch, over):
     """The wall in a gable: shingled or as the wall below; with its windows, its boards and a belt under it."""
     p, m = s.p, s.m
-    tri = [T.at(x, -to * half, 0), T.at(x, to * half, 0), T.at(x, 0, rise)]
+    foot, out = x - to * 0.008, to * half * (1 + 0.06 / rise)       # behind the top of the wall below, or the seam lets daylight through
+    tri = [T.at(foot, -out, -0.06), T.at(foot, out, -0.06), T.at(x, 0, rise)]
     if s.shingle:
         s.mesh.face(s.shingle, tri)
     else:
@@ -1167,7 +1194,7 @@ def mass(s):
         seen = street or ((here[0] - p.x) * e.n[0] - p.y * e.n[1]) / away > -0.12
         first = next(k for k in range(p.levels) if s.ys[k + 1] > foot + 0.5 or k == p.levels - 1)
         door = min(nb - 1, int(lot.sd / w.L * nb)) if e is f else None
-        if nb and seen:
+        if nb and (seen or e.seen):
             s.storeys(w, nb, e.faces, ks=range(first, p.levels), door=door, base=False)
         else:
             s.blank(w, foot or -0.25, s.top)
