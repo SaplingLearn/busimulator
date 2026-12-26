@@ -29,6 +29,19 @@ export function drawCutting(cut, K, data) {
     const gloom = (p) => { const d = covered(p[0], p[2]); return d <= 0 ? 1 : 1 - 0.93 * Math.min(1, d / 15) ** 0.7; };
     const st = sec.st, lit = st.map((q) => [q.l, 0, q.r].some((u) => { const [x, , z] = P(q, u, 0); return seen(x, z); }));
     K.shade = gloom;
+    // How high a wall may come: up to the street under the open sky, into the thickness of the deck where one lies over it (the
+    // carriageways up there are a kerb lower than the sidewalks: what came up to 0 stood in the road as a black ledge)
+    const head = (q, u) => (covered(...P(q, u, 0).filter((_, k) => k !== 1)) > 0.05 ? -DECK + 0.1 : 0);
+    const mix = (a, b, t) => { const o = {}; for (const k of ['x', 'z', 'nx', 'nz', 'y']) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
+    /** A wall from station a to b, `ua` and `ub` metres to the right, its foot at ya and yb; `back`: it faces the other way. */
+    const wall = (a, b, ua, ub, ya, yb, back = false) => {
+      const ha = head(a, ua), hb = head(b, ub), n = ha === hb ? 1 : 16;
+      for (let k = 0, p = a, up = ua, yp = ya; k < n; k++) {
+        const t = (k + 1) / n, q = n === 1 ? b : mix(a, b, t), uq = ua + (ub - ua) * t, yq = ya + (yb - ya) * t, h = n === 1 ? ha : Math.min(head(p, up), head(q, uq));
+        if (yp < h - 0.02 || yq < h - 0.02) { const A = P(p, up, Math.min(yp, h)), B = P(q, uq, Math.min(yq, h)), C = P(q, uq, h), D = P(p, up, h); if (back) K.quad(B, A, D, C); else K.quad(A, B, C, D); }
+        p = q; up = uq; yp = yq;
+      }
+    };
 
     for (let i = 0; i + 1 < st.length; i++) {
       const a = st[i], b = st[i + 1]; if ((!lit[i] && !lit[i + 1]) || b.s - a.s < 0.01) continue;
@@ -50,15 +63,15 @@ export function drawCutting(cut, K, data) {
         if (b.head) { K.quad(P(b, from(b), b.y), P(b, b.l, b.y), P(b, b.l, 0), P(b, from(b), 0)); }
       }
       // the walls: concrete towards the town, the railway's old stone on the other side
-      set('main', FIN.concrete, WALL); { const lb = shelf && b.head ? sb.u - sb.h - 0.3 : b.l, y1 = shelf && b.head ? 0 : yb; if (ya < -0.02 || y1 < -0.02) K.quad(P(a, a.l, ya), P(b, lb, y1), P(b, lb, 0), P(a, a.l, 0)); }
-      if (!sec.lanes) set('main', FIN.stone, OLD); if (a.y < -0.02 || b.y < -0.02) K.quad(P(b, b.r, b.y), P(a, a.r, a.y), P(a, a.r, 0), P(b, b.r, 0));
+      set('main', FIN.concrete, WALL); { const lb = shelf && b.head ? sb.u - sb.h - 0.3 : b.l, y1 = shelf && b.head ? 0 : yb; wall(a, b, a.l, lb, ya, y1); }
+      if (!sec.lanes) set('main', FIN.stone, OLD); wall(a, b, a.r, b.r, a.y, b.y, true);
       // ribs in the concrete, every 8 m
-      if (ya < -1.2 && !a.head) { set('mid', FIN.concrete, CAP); const p = P(a, a.l + 0.1, ya / 2); K.box(p, [0.28, -ya / 2, 0.12], [a.tx, a.tz], 'tbl'); }
+      if (ya < -1.2 && !a.head) { set('mid', FIN.concrete, CAP); const y1 = head(a, a.l + 0.1); K.box(P(a, a.l + 0.1, (ya + y1) / 2), [0.28, (y1 - ya) / 2, 0.12], [a.tx, a.tz], 'tbl'); } // (under a deck no higher than the deck's lower side)
     }
     // the far end, in the dark; and where a deck is so wide that what lies under its middle is not built, the dark itself
     set('main', FIN.plain, 0x101010);
-    for (let i = 0; i + 1 < st.length; i++) if (lit[i] !== lit[i + 1]) { const q = lit[i] ? st[i + 1] : st[i]; if (lit[i]) K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, 0), P(q, q.l, 0)); else K.quad(P(q, q.r, q.y), P(q, q.l, q.y), P(q, q.l, 0), P(q, q.r, 0)); }
-    { const q = st[st.length - 1]; if (sec.closed && lit[st.length - 1]) { set('main', FIN.plain, 0x111111); K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, 0), P(q, q.l, 0)); } }
+    for (let i = 0; i + 1 < st.length; i++) if (lit[i] !== lit[i + 1]) { const q = lit[i] ? st[i + 1] : st[i]; const h = -DECK + 0.1; if (lit[i]) K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, h), P(q, q.l, h)); else K.quad(P(q, q.r, q.y), P(q, q.l, q.y), P(q, q.l, h), P(q, q.r, h)); }
+    { const q = st[st.length - 1]; if (sec.closed && lit[st.length - 1]) { set('main', FIN.plain, 0x111111); const h = -DECK + 0.1; K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, h), P(q, q.l, h)); } }
 
     // ---- the barrier between the carriageways, the lines on them
     const line = (u, w, col, dash = 0) => {

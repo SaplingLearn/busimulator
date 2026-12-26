@@ -1897,9 +1897,11 @@ export function* transitSteps(groundData) {
     for (let i = 0; i + 1 < marks.length; i++) {
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
-      const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.15 : L.bedEdge(m), ss = [a];
+      const gap = L.gaps.some((g) => m > g.s0 && m < g.s1), w = gap ? RESERVATION.outer + 0.15 : L.bedEdge(m), ss = [a];
       for (let k = 1, n = Math.max(1, Math.ceil((b - a) / 4)); k <= n; k++) ss.push(a + ((b - a) * k) / n); // the samples of src/surface.js
-      strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, 0);
+      // (at a crossing the road beside the paving lies a kerb lower, and the hole with it: from the sidewalk's level one saw
+      // under the road past its far edge, a strip half black, half white)
+      strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, gap ? ROAD_Y : 0);
     }
   }
   for (const [a, b, c, d] of OPENINGS) maskB.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [c[0], 0, c[1]], [d[0], 0, d[1]], col.cutFloor); // and over the stairs at Kenmore
