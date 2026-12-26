@@ -281,6 +281,12 @@ def pavilion(I, b):
         D.wall("bench_wood", "any", lo + front, gap=0.02, front=0.5, tint="#A9814F")
     D.wall("generic_vests", "mid", D.side("right") + front, front=0.3, y=0.0)
     D.wall("umbrella_stand", "corner", front, front=0)
+    m_ = D.middle(2.6, 1.7, (0, 90), 0.7)
+    t = D.spot("table_canteen", *m_, tint="wood") if m_ else None      # where one waits for the wind
+    _sets.seats(D, t, "chair_folding", 4, tint="#4F6A80")
+    D.on(t, "books_open", 0.35, 0), D.on(t, "mug", -0.4, 0.1)
+    for part in ("generic_vests", "lockers_box", "stand_brochures", "plant_floor", "noticeboard"):
+        D.wall(part, "any", lo + hi + front, front=0.4, tint="wood" if part != "generic_vests" else None, over=False)
     D.wall("generic_rope", "any", front + D.side("back"), front=0)
     D.wall("extinguisher", "any", front=0)
     D.wall("shelf_wall", "any", D.side("back"), y=2.1, front=0, tint="wood")
@@ -310,6 +316,11 @@ def pavilion(I, b):
     D.on(t, "papers", 0.4, 0.05, 30)
     D.at(t, "stool_wood", -0.3, 0.72, 180, tint="wood")
     D.wall("shelf_stock", "any", front=0.6, over=False)
+    m_ = D.middle(2.0, 1.0, (90, 0), 0.7)
+    t = D.spot("workbench", *m_, tint="wood") if m_ else None
+    D.on(t, "bag_duffel", 0.3, 0, 20), D.on(t, "generic_sewing", -0.5, 0, 0)
+    for part in ("generic_sails", "generic_paddles", "bench_wood", "box_carton", "bag_duffel", "shelf_wall", "stepladder"):
+        D.wall(part, "any", front=0.4, tint="wood" if part in ("bench_wood", "shelf_wall") else None, y=1.5 if part == "shelf_wall" else 0, over=False)
     D.wall("generic_rope", "any", D.side("front") + D.side("back"), front=0)
     D.wall("generic_rope", "any", D.side("front") + D.side("back"), front=0)
     D.wall("extinguisher", "any", front=0)

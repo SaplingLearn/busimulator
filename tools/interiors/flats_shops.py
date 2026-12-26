@@ -6,7 +6,7 @@ Closed doors are closed doors.
 """
 from . import _flats_kit, _plans, _sets
 from ._materials import M
-from ._plans import G, Plan, bare, box, bins, corridor, doors_first, ducts, tame, ways_in, works
+from ._plans import G, Plan, bare, box, bins, corridor, doors_first, ducts, filled, island, tame, ways_in, works
 
 parts = _flats_kit.parts
 MATERIALS = {
@@ -312,11 +312,6 @@ def lobby(D):
     D.finish()
 
 
-def island(D, w, d, margin=0.7, near=None):
-    """The free place for a group of w x d nearest a point, or None."""
-    return D.middle(w, d, (0, 90), margin, near=near)
-
-
 def big_lobby(D):
     """The hall of an office house: seats on a rug, a desk, tall plants; then as in the smaller ones."""
     r = D.r
@@ -364,6 +359,38 @@ def show_rooms(D):
     D.pictures(6)
     S.plant(D, 4)
     S.shop(D, "furniture")
+
+
+def copy_shop(D):
+    """Tables to sort and cut on, screens to print from, a place to wait."""
+    filled(D, (("table_high", 2.2, 2.0, "stool_counter", 4, ("papers", "computer_set")), ("workbench", 2.0, 1.0, None, 0, ("printer", "flats_reams")), ("table_coffee", 3.2, 2.9, "sofa_2", 2, ("books_pile", "cup_paper")),
+               ("table_display", 1.6, 1.1, None, 0, ("parcels", "papers")), ("table_high", 2.2, 2.0, "stool_counter", 4, ("computer_set", "papers")), ("workbench", 2.0, 1.0, None, 0, ("printer_3d", "papers"))),
+           ("copier", "copier", "shelf_shop", "shelf_shop", "shelf_stock", "noticeboard_large", "bin_recycling", "drinks_machine", "clock_wall", "plant_floor", "plant_palm"))
+    _sets.shop(D, "copies")
+
+
+def eyewear(D):
+    """Frames on tables in the middle and on lit shelves, mirrors between them, seats to wait on."""
+    filled(D, (("table_display", 1.7, 1.2, None, 0, ("lamp_desk", "flowers")), ("table_display", 1.7, 1.2, None, 0, ("lamp_desk", "books_pile")), ("table_coffee", 3.2, 2.9, "sofa_2", 2, ("books_open", "flowers")),
+               ("table_optical", 1.8, 1.8, None, 0, ()), ("display_case", 1.7, 1.2, None, 0, ()), ("table_display", 1.7, 1.2, None, 0, ("flowers", "lamp_desk"))),
+           ("mirror_full", "shelf_wall", "mirror_full", "shelf_shop", "cabinet_glass", "dresser_mirror", "shelf_shop", "credenza", "coat_stand", "plant_palm", "plant_floor", "clock_wall"), 5)
+    _sets.shop(D, "optician")
+
+
+def record_shop(D):
+    """Bins of records in rows, guitars on the walls, a corner to listen in."""
+    bins_ = ("table_display", 1.7, 1.2, None, 0, ("books_pile", "books_pile"))
+    filled(D, (bins_, bins_, ("table_coffee", 3.2, 2.9, "sofa_2", 2, ("cup_paper", "books_open")), bins_, bins_, bins_, bins_),
+           ("bookcase_wide", "bookcase_wide", "shelf_shop", "shelf_shop", "bookcase_low", "piano_upright", "guitar", "guitar", "speaker_floor", "poster", "poster", "armchair_club", "magazine_rack", "plant_floor", "clock_wall"), 3)
+    _sets.shop(D, "records")
+
+
+def large_cafe(D):
+    """A cafe with room for soft seats and a long table besides the small ones."""
+    filled(D, (("table_library_long", 3.4, 2.4, "chair_bentwood", 8, ("laptop", "mug", "papers")), ("table_coffee", 3.2, 2.9, "sofa_2", 2, ("mug", "books_pile")), ("table_high", 2.2, 2.0, "stool_counter", 4, ("flowers", "cup_paper")),
+               ("table_cafe_square", 1.9, 1.0, "chair_bentwood", 2, ("mug",)), ("table_cafe", 1.9, 1.0, "chair_bentwood", 2, ("cup_paper",)), ("table_cafe", 1.9, 1.0, "chair_bentwood", 2, ("flowers",)), ("table_cafe_square", 1.9, 1.0, "chair_bentwood", 2, ("laptop",))),
+           ("bookcase_low", "coat_stand", "bin_recycling", "armchair_club", "armchair_club", "plant_palm", "plant_floor", "plant_snake"), 5)
+    _sets.shop(D, "cafe")
 
 
 def long_library(D):
@@ -542,7 +569,7 @@ def lofts(I, b):
     re = P.room(0, "restaurant", "shop", (None, None, x0 - G, y0 - G), restaurant, always=True, opts=dict(floor_mat="row_boards_dark", walls={"left": "flats_brick"}))
     ki = P.room(0, "restaurant kitchen", "bath", (None, y0, x0 - G, 24.0), big_kitchen, cut=[(4.78, None, None, y1 + 2 * G + 1.7)], opts=dict(floor_mat="tile_grey"))
     P.mood("shop", "U4", 2)
-    sh = P.room(0, "record shop", "shop", (x1 + 0.6 + G, None, None, 16.0), S.shop, "records", always=True, cut=[(None, None, 13.4 + G, 9.5 + G)])
+    sh = P.room(0, "record shop", "shop", (x1 + 0.6 + G, None, None, 16.0), record_shop, always=True, cut=[(None, None, 13.4 + G, 9.5 + G)])
     st = P.room(0, "store", "cellar", (x1 + 0.6 + G, 16.0 + G, None, 21.0), S.store)
     P.mood()
     P.door(H[0], re, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(re, ki, w=0.9, at=2.6), P.door(H[0], sh, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(sh, st)
@@ -675,7 +702,7 @@ def showroom(I, b):
     P.mood("rooms", "S5", 1)
     sh = P.room(0, "furniture shop", "shop", (None, None, x0 - G, 13.0), show_rooms, always=True, cut=[(13.0 - G, None, None, 9.6 + G)])
     P.mood("cafe", "S2", 2)
-    ca = P.room(0, "cafe", "shop", (17.0 + G, None, None, f - G), S.shop, "cafe", always=True, cut=[(None, 8.0 - G, x1 + G, None)])
+    ca = P.room(0, "cafe", "shop", (17.0 + G, None, None, f - G), large_cafe, always=True, cut=[(None, 8.0 - G, x1 + G, None)])
     P.mood("yoga", "S12", 3)
     yo = P.room(0, "yoga studio", "best", (None, 13.0 + G, x0 - G, 24.4), yoga, opts=dict(floor_mat="maple_strip"))
     ch = P.room(0, "changing room", "bath", (None, 24.4 + G, 7.0, None), S.washroom, 3)
@@ -735,7 +762,7 @@ def plots(I, b):
     if n:
         c, e = 15.6, 21.6
         P.mood("shop", "S8" if n < 0 else "S10", 1)
-        a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, c), S.shop, "copies" if n < 0 else "optician", always=True)
+        a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, c), copy_shop if n < 0 else eyewear, always=True)
         P.mood()
         t = P.room(0, "store", "cellar", (None, c + G, 5.0 if n > 0 else None, e), S.store)
         w = P.room(0, "washroom", "bath", (None, e + G, None, e + 3.2), S.washroom, 2)
@@ -752,7 +779,7 @@ def plots(I, b):
             P.mood(f"team {(n * k) % 3}", ("O1", "S9", "O4")[(k + n) % 3], k)
             f = P.room(k, "open office", "best", (None, top if k == 6 else None, None, c), desks, 5, k % 2 == 0, k in (2, 6))
             m = P.room(k, "meeting room" if n < 0 else "break room", "room" if n < 0 else "kitchen", (None, c + G, None if n < 0 else 5.0, e), S.seminar if n < 0 else break_room)
-            g = P.room(k, "library" if (k, n) == (2, 1) else "open office", "best", (None, e + G, None, None), *((S.library,) if (k, n) == (2, 1) else (desks, 3, k % 2 == 1)))
+            g = P.room(k, "library" if (k, n) == (2, 1) else "open office", "best", (None, e + G, None, None), *((long_library,) if (k, n) == (2, 1) else (desks, 3, k % 2 == 1)))
             P.door(f, m, w=1.4, leaves=2, glazed=0.9), P.door(m, g, w=1.4, leaves=2, glazed=0.9)
             if back:
                 P.door(f, back[k], at=6.2, glazed=0.6)

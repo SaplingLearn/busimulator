@@ -457,6 +457,33 @@ def ducts(D, side=0.24):
         x += 3.0
 
 
+def island(D, w, d, margin=0.7, near=None):
+    """The free place for a group of w x d nearest a point, or None."""
+    return D.middle(w, d, (0, 90), margin, near=near)
+
+
+def filled(D, islands, along, pictures=4):
+    """Groups in the free middle of a large room, then pieces along its walls. islands: (part, w, d, seat, seats, things on it)."""
+    r = D.r
+    for i, (part, w, d, seat, n, things) in enumerate(islands):
+        k = (i + 0.5) / len(islands)
+        m = island(D, w, d, 0.6, (r.rect[0] + (r.rect[2] - r.rect[0]) * (0.3, 0.7)[i % 2], r.rect[1] + (r.rect[3] - r.rect[1]) * k))
+        t = D.spot(part, *m, tint="wood", tint2="metal") if m else None
+        if not t:
+            continue
+        if seat and seat.startswith("sofa"):
+            D.spot("rug_large", *m, tint="rug", tint2="cloth2")
+            for z, a in ((1.15, 180), (-1.15, 0)):
+                D.at(t, seat, 0, z, a, tint="cloth")
+        elif seat:
+            _sets.seats(D, t, seat, n, tint="cloth", tint2="wood")
+        for j, q in enumerate(things):
+            D.on(t, q, (0.35, -0.35, 0.0)[j % 3], (0.0, 0.08, 0.2)[j % 3])
+    for part in along:
+        D.wall(part, "any", D.walls(blank=True), front=0.6, tint="wood")
+    D.pictures(pictures)
+
+
 def works(D):
     """The boiler, the meters and the pipes of a house."""
     for p in ("boiler", "water_heater", "panel_electric", "pipe_riser", "pipe_riser", "shelf_stock", "mop_sink", "broom_set", "stepladder", "box_carton"):
