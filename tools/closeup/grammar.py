@@ -17,7 +17,7 @@ Everything the map does not say is an ESTIMATE: what is usual for that kind of h
 _sort), picked by a seed and not as the neighbours have it (_vary). No house stands for a particular one.
 
 Two tiers. The main one is drawn at any distance and pays for its silhouette by what it leaves out: no trim lines,
-no undersides, windows only on walls that can be seen from afar (a wall with a neighbour close by is one plain
+no undersides (but a porch is closed below), windows only on walls that can be seen from afar (a wall with a neighbour close by is one plain
 quad), the door painted over by the detail tier. mesh.detail has the rest, and the windows of those plain walls
 that somebody in the street before the house can see (Site.shown).
 
@@ -39,7 +39,7 @@ DEEP = 1.7              # m: a porch
 KERB = 7.4              # m from the middle of a street to the back of its pavement, and of the wide ones:
 WIDE = {"Beacon Street": 13.5, "Commonwealth Avenue": 13.0, "Marlborough Street": 8.2, "Hemenway Street": 9.0, "Boylston Street": 12.5, "Massachusetts Avenue": 13.0, "Brookline Avenue": 11.0,
         "Harvard Street": 11.0, "Harvard Avenue": 11.0, "Brighton Avenue": 14.0, "Park Drive": 11.0, "Fenway": 11.0, "Saint Paul Street": 8.5}
-RAKE = 0.12             # m: a gabled roof over its gable end
+RAKE = 0.03             # m: a gabled roof over its gable end: the thickness of its boards, so that nothing is open below
 REACH = (-1480.0, 1575.0, -620.0, 670.0)        # west, east, south, north of the walkable map: nobody stands close to what lies farther out
 LIGHT = 45.0            # m from a street: walls farther off stay dark
 
@@ -91,7 +91,7 @@ class Lot:
 
 class Wall:
     """An outline's edge and what stands before it."""
-    __slots__ = ("a", "b", "n", "L", "shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "w", "cut")
+    __slots__ = ("a", "b", "n", "L", "shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "w", "cut", "by", "bare")
 
 
 def _walls(p, ring, ctx, beside, eave_of):
@@ -103,7 +103,7 @@ def _walls(p, ring, ctx, beside, eave_of):
         touch, slot = beside(p, a, b, e.n, 0.3), tall(p, a, b, e.n, 2.6)
         # against a neighbour: only what rises over it is drawn (the whole wall where that one is not ours)
         e.shut = min(eave_of(r) for r in touch) if all(touch) else 0.0
-        e.touch, e.blind = any(touch), all(slot) or all(tall(p, a, b, e.n, 0.3))
+        e.touch, e.blind, e.by = any(touch), all(slot) or all(tall(p, a, b, e.n, 0.3)), sorted({r for r in touch if r})
         e.slit = e.blind or all(tall(p, a, b, e.n, 4.5))
         e.near = e.slit or all(tall(p, a, b, e.n, NEAR))
         e.out = 0.0 if e.touch or any(beside(p, a, b, e.n, 0.75)) else 0.25
@@ -117,6 +117,30 @@ def _walls(p, ring, ctx, beside, eave_of):
         e.open = e.faces and e.street < (LIGHT if e.L > 6.0 else 34.0) and e.L > 3.6 or not e.near and e.L > 7.0 and p.levels > 3 and not any(any(tall(p, a, b, e.n, d)) for d in OVER)
         out.append(e)
     return out
+
+
+def _bare(e, rings):
+    """The stretches [(s0, s1), ...] of a party wall with none of these outlines before them."""
+    w, n = e.w, max(4, math.ceil(e.w.L / 0.3))
+    free = lambda s: not any(G.point_in_ring(w.p(s, d), ring) for ring in rings for d in (0.06, 0.3))
+    spots = [min(max(w.L * k / n, 0.04), w.L - 0.04) for k in range(n + 1)]
+    out, last = [], None
+    for k, s in enumerate(spots):
+        if free(s):
+            if last is None:
+                out.append([_edge(free, s, spots[k - 1]) - 0.05 if k else 0.0, w.L])
+            last = s
+        elif last is not None:
+            out[-1][1], last = _edge(free, last, s) + 0.05, None
+    return [(max(a, 0.0), min(b, w.L)) for a, b in out if b - a > 0.15]
+
+
+def _edge(free, a, b):
+    """Between a, where it holds, and b, where it does not."""
+    for _ in range(5):
+        c = (a + b) / 2
+        a, b = (c, b) if free(c) else (a, c)
+    return b
 
 
 def _entry(p, walls, snap):
@@ -154,7 +178,7 @@ def _lot(p, ctx, beside, eave_of, snap):
     walls = []
     for i, k in enumerate(src):
         e, o = Wall(), old[k]
-        for name in ("shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch"):
+        for name in ("shut", "blind", "slit", "near", "open", "out", "street", "faces", "touch", "by"):
             setattr(e, name, getattr(o, name))
         e.a, e.b = ring[i], ring[(i + 1) % len(ring)]
         e.n, e.L, e.cut = G.right_normal(e.a, e.b), G.dist(e.a, e.b), [0.0, 0.0]
@@ -223,12 +247,20 @@ class Drawn:
     volumes = ()
 
 
-def build(mesh, ctx, p, v, beside, eave_of, snap):
+def build(mesh, ctx, p, v, beside, eave_of, plans_of, snap):
     """Draws one outline p of a building; v: its Volume, for the lit windows."""
-    r = random.Random(G.h32(p.key + "|grammar"))
-    p.big = p.steps or p.foot > 0 or p.levels >= 8
-    lot = _lot(p, ctx, beside, eave_of, snap)
-    p.sort, out = "mass" if p.big else _sort(p, lot), Drawn()
+    def lot_of(q):
+        if not hasattr(q, "lot"):
+            q.big = q.steps or q.foot > 0 or q.levels >= 8
+            q.lot = _lot(q, ctx, beside, eave_of, snap)
+            q.sort = "mass" if q.big else _sort(q, q.lot)
+            q.upto = q.eave + (0.09 if q.roof == "flat" and q.sort not in ("mass", "house") else 0.0)       # its walls: over the edge of the roof
+        return q.lot
+    r, lot, out = random.Random(G.h32(p.key + "|grammar")), lot_of(p), Drawn()
+    for e in lot.walls:                             # where a party wall is not covered by the neighbour as it is drawn
+        by = [q for ref in e.by for q in plans_of(ref) if lot_of(q)] if e.shut else []
+        e.bare = _bare(e, [q.drawn for q in by]) if by else []
+        e.shut = min((q.upto for q in by), default=e.shut)
     s = Site(mesh, ctx, p, v, lot, r, out)
     {"house": house, "decker": decker, "row": row, "block": block, "shop": shop, "mass": mass}.get(p.sort, plain)(s)
     s.foundation()
@@ -293,14 +325,17 @@ class Site:
     def sides(self, but=()):
         """Every wall but the front."""
         for e in self.lot.walls:
-            if e in but or e.w.L < 0.05 or e.shut >= self.top - 0.05:
+            if e in but or e.w.L < 0.05:
+                continue
+            self.party(e)
+            if e.shut >= self.top - 0.05:
                 continue
             w = e.w if not any(e.cut) else e.w.cut(e.cut[0], e.w.L - e.cut[1])
             nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
             if not nb or not e.open:
                 self.blank(w, e.shut or -0.25, self.top)
-                if nb and w.L > 8.0 and not e.near and self.shown(*e.n):       # its windows: from near by only
-                    self.storeys(w, nb, False, m=self.m, o=0.04, base=False)
+                if nb and w.L > 8.5 and not e.near and self.shown(*e.n):       # its windows: from near by only
+                    self.storeys(w, nb, False, m=self.m, o=0.01, base=False)
                 continue
             self.storeys(w, nb, e.faces and e.street < LIGHT)
             if e.faces and e.street < 30:
@@ -328,9 +363,14 @@ class Site:
                 continue
             if p.stuff == "wood" and e is f and not any(e.cut):
                 for x in (0.0, e.w.L - 0.14):
-                    e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.05)
+                    e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.02)
             if p.roof == "flat" and e.open and e is not f and self.shown(*e.n) and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
                 e.w.quad(m, self.trim if p.stuff == "wood" else self.stone_trim, 0.0, e.w.L, self.top - 0.16, self.top + 0.04, 0.05)
+
+    def party(self, e):
+        """What the neighbour leaves bare of the wall between them, up to where that one ends."""
+        for a, b in e.bare:
+            self.blank(e.w, -0.25, min(e.shut, self.top), a, b)
 
     def foundation(self):
         """The strip of masonry under the front of a timber house."""
@@ -428,9 +468,11 @@ def _porch(s, w):
     for q in runs:                                  # the floor: on the main tier, it stops the player
         q.quad(mesh, FLOOR, 0.0, q.L, -0.1, y)
     roof = p.cover
-    A, B, C, D = at(a - e, head, 0.0), at(a - e, head, deep + e), at(b + e, head, deep + e), at(b + e, head, 0.0)
+    foot = head - 0.28                              # of the beam, where roof and ceiling meet: closed all round from afar
+    A, B, C, D = at(a - e, foot, 0.0), at(a - e, foot, deep + e), at(b + e, foot, deep + e), at(b + e, foot, 0.0)
+    mesh.face(s.trim, [A, D, C, B])
     if form == "small" and r.random() < 0.6:        # a gable over the door
-        peak = head + (half + e) * 0.62
+        peak = foot + (half + e) * 0.7
         mesh.face(s.shingle or s.trim, [B, C, at(c, peak, deep + e)])
         mesh.face(roof, [A, B, at(c, peak, deep + e), at(c, peak, 0.0)])
         mesh.face(roof, [C, D, at(c, peak, 0.0), at(c, peak, deep + e)])
@@ -440,12 +482,12 @@ def _porch(s, w):
         mesh.face(roof, [B, C, V, U])
         mesh.face(roof, [A, B, U])
         mesh.face(roof, [C, D, V])
-    m.face(s.trim, [A, D, C, B])                    # the ceiling
+    for q in P.run(w, [(a - e, 0.0), (a - e, deep + e), (b + e, deep + e), (b + e, 0.0)]):  # the beam, at the edge of the roof
+        q.quad(m, s.trim, 0.0, q.L, foot, head if form != "small" else foot + 0.2)
     m.face(FLOOR, [at(a, y, deep), at(b, y, deep), at(b, y, 0.0), at(a, y, 0.0)])
     style, fancy = _vary(p, r, "rail", ("slats", "bars", "solid", "bars")), s.style == "victorian"
     thick = 0.13 if fancy else r.choice((0.2, 0.26))
     for k, q in enumerate(runs):
-        q.quad(m, s.trim, 0.0, q.L, head - 0.3, head, 0.02)
         gap = None
         if k == 1:
             g = min(max(sd - a, 0.75), q.L - 0.75)
@@ -457,7 +499,7 @@ def _porch(s, w):
                 spots += [t for t in (gap[0] - 0.05, gap[1] + 0.05) if min(abs(t - q) for q in spots) > 0.8]
             for t in spots:
                 if 0.1 <= t <= q.L - 0.1:
-                    P.post(m, q, t, y, head - 0.3, thick, s.trim, fancy)
+                    P.post(m, q, t, y, foot, thick, s.trim, fancy)
         P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap)
     P.steps(m, w, a + sum(way) / 2, 1.3, y, deep, FLOOR)
     s.gap = a, b
@@ -546,21 +588,22 @@ def _house_roof(s):
     if p.attic:
         pitch = max(pitch, min(2.6 * p.attic, 1.1 * half) / half)
     pitch = min(pitch, 6.6 / half)
-    over = 0.34
+    over = 0.34 if any(s.shown(v[0] * k, v[1] * k) for v in (T.er, T.ew) for k in (-1, 1)) else 0.0       # (_eaves closes it)
     if form == "gabled" and s.style == "colonial" and not p.high and p.levels <= 2 and half > 3.2 and r.random() < 0.18:
-        rise = _gambrel(s, T, R, half, over)
+        rise = _gambrel(s, T, R, half)
         pitch, main = rise / half, "gambrel"
     elif half > (7.8 if form == "gabled" else 6.4) or form == "hipped":
         cut = None if half <= 6.4 else r.choice((2.4, 3.0))
         rise, main = hip(mesh, p.cover, T, *R, half, pitch, over, flat=cut), "hipped"
         _eaves(s, T, *R, half, pitch, over, None)
     else:
-        rise, main = gable(mesh, p.cover, T, *R, half, pitch, over, (RAKE, RAKE), lambda *a: _gable_end(s, *a, pitch, over)), "gabled"
-        _eaves(s, T, *R, half, pitch, over, (RAKE, RAKE))
+        e, ends = _over(s, T, over)
+        rise, main = gable(mesh, p.cover, T, *R, half, pitch, e, ends, lambda *a: _gable_end(s, *a, pitch, e)), "gabled"
+        _eaves(s, T, *R, half, pitch, over, ends)
     if not found:                                   # corners the roof leaves out, and others it hangs over
         mesh.flat("roof_dark", [p.drawn], p.eave - 0.02, True)
-        W, y = half + over, -over * pitch + 0.02
-        m.face(s.trim, [T.at(R[0], W, y), T.at(R[1], W, y), T.at(R[1], -W, y), T.at(R[0], -W, y)])
+        a, y = (half + over, -over * pitch + 0.02) if main == "hipped" else (half, 0.0)     # up to the foot of what closes its eaves
+        m.face(s.trim, [T.at(R[0], a, y), T.at(R[1], a, y), T.at(R[1], -a, y), T.at(R[0], -a, y)])
     _wings(s, c, eu, ev, boxes, along, half, pitch if main != "gambrel" else 1.0, rise, main)
     if abs(face) > 0.8 and main != "gambrel":       # something on the slope over the street
         side = -1 if face > 0 else 1
@@ -576,9 +619,9 @@ def _house_roof(s):
         s.stack((c1[0], -c1[2]), er, p.eave + rise * 0.5, p.eave + rise + 0.8)
 
 
-def _gambrel(s, T, R, half, over):
+def _gambrel(s, T, R, half):
     rise = min(half * 0.95, 4.6)
-    gambrel(s.mesh, s.p.cover, T, *R, half, rise, over, 0.25, s.shingle or SHINGLES[0])
+    gambrel(s.mesh, s.p.cover, T, *R, half, rise, 0.0, 0.0, s.shingle or SHINGLES[0])      # flush: no eaves close it
     for end, to in ((R[1], 1), (R[0], -1)):
         _attic(s, T, end, to, 0.6, 1.4)
     return rise
@@ -592,6 +635,13 @@ def _attic(s, T, x, to, y0, tall, spots=(0.0,)):
         P.pane(s.m, s.p.tint, band, q)
 
 
+def _over(s, T, over):
+    """How far a gabled roof stands over its walls at w < 0 and w > 0, and over its ends: only where boards close it
+    from below (_eaves, _gable_end), which is where it is seen."""
+    side, end = [[s.shown(v[0] * k, v[1] * k) for k in (-1, 1)] for v in (T.ew, T.er)]
+    return [over * k for k in side], [RAKE * k for k in end]
+
+
 def _gable_end(s, T, x, to, half, rise, pitch, over):
     """The wall in a gable: shingled or as the wall below; with its windows, its boards and a belt under it."""
     p, m = s.p, s.m
@@ -603,20 +653,21 @@ def _gable_end(s, T, x, to, half, rise, pitch, over):
         s.mesh.face(s.tint(p.levels - 1), tri, [(u0, vb), (u1, vb), ((u0 + u1) / 2, vb + (vt - vb) * 0.95)])
     if rise > 2.7 and s.shown(T.er[0] * to, T.er[1] * to):
         _attic(s, T, x, to, 0.55, min(1.35, rise * 0.4), (-0.62, 0.62) if half > 4.4 and rise > 3.3 else (0.0,))
-    W, low, far = half + over, -over * pitch, x + to * RAKE
+    far = x + to * RAKE
     if not s.shown(T.er[0] * to, T.er[1] * to):
         return
     for sign in (-1, 1):                            # the bargeboards; they close the ends of the eaves (_eaves)
-        a, b = sign * W, sign * half
-        q = [T.at(far, a, low + 0.01), T.at(far, 0.0, rise), T.at(far, 0.0, rise - 0.26), T.at(far, b, -0.26), T.at(far, b, low - 0.34)]
-        m.face(s.trim, q if sign * to > 0 else q[::-1])
+        e = over[sign > 0]
+        a, b, low = sign * (half + e), sign * half, -e * pitch
+        q = [T.at(far, a, low), T.at(far, 0.0, rise), T.at(far, 0.0, rise - 0.26), T.at(far, b, -0.26)] + ([T.at(far, b, low - 0.34)] if e else [])
+        m.face(s.trim, q if sign * to > 0 else q[:1] + q[:0:-1])            # (cut up as a fan from its first corner)
     a, b = T.at(x, -to * half, 0), T.at(x, to * half, 0)
     w = Side((a[0], -a[2]), (b[0], -b[2]))
     if s.shingle:
         w.quad(m, s.trim, 0.0, w.L, p.eave - 0.14, p.eave + 0.1, 0.05)
     if s.style == "victorian" and rise > 2.6 and s.r.random() < 0.45:            # the peak filled in
-        h = rise * 0.3
-        q = [T.at(far - to * 0.02, -to * h / pitch, rise - h), T.at(far - to * 0.02, to * h / pitch, rise - h), T.at(far - to * 0.02, 0, rise)]
+        h, y = rise * 0.3, x + to * RAKE / 2
+        q = [T.at(y, -to * h / pitch, rise - h), T.at(y, to * h / pitch, rise - h), T.at(y, 0, rise)]
         m.face(s.trim, q)
 
 
@@ -657,13 +708,14 @@ def _wings(s, c, eu, ev, boxes, along, half, pitch, rise, main):
             tilt = min(max(pitch, 0.6), 0.94 * rise / h)
             into = pitch if long or main == "hipped" else 0.0
             if s.p.roof != "hipped" or deep < h * 1.4:
-                gable(mesh, p.cover, T, 0.0, deep, h, tilt, 0.3, (None, RAKE), lambda *a: _gable_end(s, *a, tilt, 0.3), into)
-                _eaves(s, T, 0.0, deep, h, tilt, 0.3, (0.0, RAKE))
+                e, ends = _over(s, T, 0.3)
+                gable(mesh, p.cover, T, 0.0, deep, h, tilt, e, (None, ends[1]), lambda *a: _gable_end(s, *a, tilt, e), into)
+                _eaves(s, T, 0.0, deep, h, tilt, 0.3, (0.0, ends[1]))
             else:
                 _hip_wing(s, T, deep, h, tilt, into)
         else:                                       # a lean-to or a bay: a low flat roof under the eaves
             ring = [xy(a0, b0), xy(a1, b0), xy(a1, b1), xy(a0, b1)]
-            mesh.flat("roof_dark", [G.offset_ring(ring, 0.12)], p.eave + 0.03, True)
+            mesh.flat("roof_dark", [ring], p.eave, True)
 
 
 def _hip_wing(s, T, deep, h, tilt, into):
@@ -703,7 +755,7 @@ def _cross_gable(s, T, x, side, half, pitch, over):
     tilt = min(1.05, 0.92 * half * pitch / h)
     a = T.at(x, side * half, 0)
     U = Slopes((a[0], -a[2]), (T.ew[0] * side, T.ew[1] * side), p.eave)
-    gable(s.mesh, p.cover, U, 0.0, 0.01, h, tilt, 0.24, (None, RAKE), lambda *q: _gable_end(s, *q, tilt, 0.24), pitch)
+    gable(s.mesh, p.cover, U, 0.0, 0.01, h, tilt, (0.0, 0.0), (None, RAKE), lambda *q: _gable_end(s, *q, tilt, (0.0, 0.0)), pitch)
 
 
 def _odd_roof(s):
@@ -742,8 +794,9 @@ def decker(s):
     w, L, sd = f.w, f.w.L, lot.sd
     i = lot.walls.index(f)
     prev, nxt = lot.walls[i - 1], lot.walls[(i + 1) % len(lot.walls)]
-    square = lambda e: abs(e.n[0] * f.n[0] + e.n[1] * f.n[1]) < 0.25 and e.L > DEEP + 1.2 and not e.touch and e.shut <= 0
-    left, right = square(prev), square(nxt)
+    def square(e, far):                             # a free side that runs back from the front, not forward along a wing
+        return abs(e.n[0] * f.n[0] + e.n[1] * f.n[1]) < 0.25 and (far[0] - f.a[0]) * f.n[0] + (far[1] - f.a[1]) * f.n[1] < 0 and e.L > DEEP + 1.2 and not e.touch and e.shut <= 0
+    left, right = square(prev, prev.a), square(nxt, nxt.b)
     a, b = (0.0 if left else 0.4), (L if right else L - 0.4)
     if L > 7.2:                                     # a bay beside it, or one on each side
         wide = min(max(L * 0.5, 3.0), 4.8)
@@ -1101,7 +1154,11 @@ def mass(s):
     away = G.dist(here, (p.x, p.y)) or 1.0
     for e in lot.walls:
         w = e.w
-        if w.L < 0.05 or e.shut >= s.top - 0.05:
+        if w.L < 0.05:
+            continue
+        if not p.foot:
+            s.party(e)
+        if e.shut >= s.top - 0.05:
             continue
         foot = max(e.shut, s.base)
         under = under or p.foot and not e.shut
@@ -1115,7 +1172,7 @@ def mass(s):
         else:
             s.blank(w, foot or -0.25, s.top)
             if nb and not s.far and e.faces:
-                s.storeys(w, nb, False, ks=range(first, p.levels), m=m, o=0.04, base=False)
+                s.storeys(w, nb, False, ks=range(first, p.levels), m=m, o=0.01, base=False)
         if e is f and not s.far:
             s.way_in(w, lot.sd, 0.02, "hood", p.door)
         if nb and street and not s.far:

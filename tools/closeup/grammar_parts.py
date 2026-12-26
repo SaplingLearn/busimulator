@@ -127,19 +127,21 @@ def small_roof(m, w, s, y, wide, deep, cover, trim, gabled=False):
         m.face(cover, [P(a, y, 0.0), P(a, y, deep), P(s, y + h, deep), P(s, y + h, 0.0)])
         m.face(cover, [P(b, y, deep), P(b, y, 0.0), P(s, y + h, 0.0), P(s, y + h, deep)])
     else:
-        w.box(m, trim, a, b, y, y + 0.14, 0.0, deep, "flr")
+        w.quad(m, trim, a, b, y, y + 0.14, deep)
+        m.face(trim, [P(a, y, 0.0), P(a, y, deep), P(a, y + 0.14, deep), P(a, y + 0.42, 0.0)])
+        m.face(trim, [P(b, y, deep), P(b, y, 0.0), P(b, y + 0.42, 0.0), P(b, y + 0.14, deep)])
         m.face(cover, [P(a, y + 0.14, deep), P(b, y + 0.14, deep), P(b, y + 0.42, 0.0), P(a, y + 0.42, 0.0)])
     w.box(m, trim, a, b, y, y, 0.0, deep, "b")
 
 
 def awning(m, w, s0, s1, y, deep, mat, drop=0.75):
-    P = w.at
-    top = [P(s0, y - drop, deep), P(s1, y - drop, deep), P(s1, y, 0.04), P(s0, y, 0.04)]
-    m.face(mat, top)
-    m.face(mat, top[::-1])
-    w.quad(m, mat, s0, s1, y - drop - 0.2, y - drop, deep)
-    m.face(mat, [P(s0, y - drop, 0.04), P(s0, y - drop, deep), P(s0, y, 0.04)])
-    m.face(mat, [P(s1, y - drop, deep), P(s1, y - drop, 0.04), P(s1, y, 0.04)])
+    """Canvas over a shop window: a wedge, closed all round (nothing is seen through it from below)."""
+    P, low = w.at, y - 0.3
+    A, B, C, D, E, F = P(s0, y - drop, deep), P(s1, y - drop, deep), P(s1, y, 0.0), P(s0, y, 0.0), P(s1, low, 0.0), P(s0, low, 0.0)
+    m.face(mat, [A, B, C, D])
+    m.face(mat, [F, E, B, A])
+    m.face(mat, [F, A, D])
+    m.face(mat, [B, E, C])
 
 
 def stoop(mesh, m, w, s, top, wide, rails, stone, iron="kit_black"):
@@ -215,8 +217,11 @@ def rail(m, e, y, style, mat, gap=None, h=0.88):
 
 
 def post(m, e, s, y0, y1, d, mat, fancy=False):
-    """A square post, its outer face on the line of e; fancy: with sawn brackets at its head."""
-    e.box(m, mat, s - d / 2, s + d / 2, y0, y1, -d, 0.0, "flr")
+    """A post, its outer face on the line of e, its other two running together behind (three faces, closed all
+    round); fancy: with sawn brackets at its head."""
+    q = [e.p(s - d / 2), e.p(s + d / 2), e.p(s - d / 2, -d)]
+    for a, b in zip(q, q[1:] + q[:1]):
+        m.wall(mat, a, b, y0, y1)
     if fancy:
         P, x, h = e.at, 0.42, 0.42
         for t in (-1, 1):

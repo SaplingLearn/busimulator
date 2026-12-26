@@ -195,21 +195,19 @@ class Slopes:
 
 
 def gable(mesh, cover, T, r0, r1, half, pitch, e, ends, wall, into=None):
-    """A gabled roof between r0 and r1. ends: metres it stands over each end (None: that end runs into another
-    roof, `into`: that one's pitch, or 0 for a wall). wall(T, r, to, half, rise): draws the gable at a free end."""
-    rise, low = half * pitch, -e * pitch
-    E, R = [], []
+    """A gabled roof between r0 and r1. e: metres it stands over the wall on the side of w < 0 and of w > 0; ends:
+    likewise over each end (None: that end runs into another roof, `into`: that one's pitch, or 0 for a wall).
+    wall(T, r, to, half, rise): draws the gable at a free end."""
+    rise = half * pitch
     for r, over, to in ((r0, ends[0], -1), (r1, ends[1], 1)):
-        if over is None:
-            E.append(r + to * (low / into if into else 0.0))
-            R.append(r + to * (rise / into if into else 0.0))
-        else:
-            E.append(r + to * over)
-            R.append(r + to * over)
+        if over is not None:
             wall(T, r, to, half, rise)
-    W = half + e
-    mesh.face(cover, [T.at(E[0], -W, low), T.at(E[1], -W, low), T.at(R[1], 0, rise), T.at(R[0], 0, rise)])
-    mesh.face(cover, [T.at(E[1], W, low), T.at(E[0], W, low), T.at(R[0], 0, rise), T.at(R[1], 0, rise)])
+    for s, out in ((-1, e[0]), (1, e[1])):
+        W, low, q = s * (half + out), -out * pitch, []
+        for r, over, to in ((r0, ends[0], -1), (r1, ends[1], 1)):
+            q.append((r + to * (over if over is not None else low / into if into else 0.0), r + to * (over if over is not None else rise / into if into else 0.0)))
+        (a, A), (b, B) = q[::-s]
+        mesh.face(cover, [T.at(a, W, low), T.at(b, W, low), T.at(B, 0, rise), T.at(A, 0, rise)])
     return rise
 
 
@@ -265,9 +263,9 @@ def dormer(mesh, m, T, r, s, half, pitch, width, back, tall, cover, cheek, front
     in1 = y1 / pitch
     mesh.face(cheek, [T.at(L, w(in1), y1), A, D])
     mesh.face(cheek, [B, T.at(R, w(in1), y1), C])
-    out, side = back - 0.16, 0.14 * (1 if s < 0 else -1)
+    out, side = back - 0.02, 0.02 * (1 if s < 0 else -1)          # hardly over its walls: nothing closes it below
     if form == "gable":
-        drop = 0.14 * 0.84
+        drop = 0.02 * 0.84
         p, q = T.at(r, w(out), peak), T.at(r, w(peak / pitch), peak)
         mesh.face(cover, [T.at(L - side, w(in1), y1 - drop), T.at(L - side, w(out), y1 - drop), p, q])
         mesh.face(cover, [T.at(R + side, w(out), y1 - drop), T.at(R + side, w(in1), y1 - drop), q, p])
