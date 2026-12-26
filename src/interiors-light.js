@@ -158,7 +158,7 @@ function isConvex(ring) {
 }
 
 /** Soften what is brighter than a well lit room, so that a window sill does not burn out. */
-const soft = (x) => (x < 0.5 ? x : 0.5 + (1 - Math.exp(-(x - 0.5) / 0.7)) * 0.7);
+const soft = (x) => (x < 0.5 ? x : 0.5 + (1 - Math.exp(-(x - 0.5) / 0.5)) * 0.5);
 
 /**
  * The light map: { width, height, data (RGBA8), place: [x, y, w, h, o, s, t] of every surface }.
