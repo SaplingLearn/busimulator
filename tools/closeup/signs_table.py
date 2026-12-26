@@ -115,7 +115,7 @@ SIGNS = [
     S("CREP", "way/1189253162", 149.7, 41.1, (0.17, -0.99), "sheet", 2.6, 0.42, 4.21, "crepes", "#F1F1EE", "#2B5C9A", "box", face="script", stripes=("#C4342B",), letter=0.75, du=-2.8),
     S("FLOR", "way/1189253162", 149.7, 41.1, (0.17, -0.99), "sheet", 2.6, 0.42, 1.15, "flowers", "#1D1D1F", "#F2EEDF", "off", face="script", letter=0.75, du=-2.8),
     S("GRIL", "way/1189253163", 156.7, 42.3, (0.17, -0.99), "sheet", 2.6, 0.42, 4.21, "PIZZA & GRILL", "#F4F3EE", "#1B1B1D", "box", sub="SUBS SALADS PASTA", du=-2.8),
-    S("GRIL+tube", "way/1189253163", 156.2, 42.2, (0.17, -0.99), "tube", 0.52, 0.17, 2.34, "OPEN", "#F4F3EE", "#FF3A2A", "letters", du=-3.9),
+    S("GRIL+tube", "way/1189253163", 156.2, 42.2, (0.17, -0.99), "tube", 0.52, 0.17, 2.34, "OPEN", "#F4F3EE", "#FF3A2A", "letters", du=-4.23),
     S("GRIL+tube2", "way/1189253163", 156.2, 42.2, (0.17, -0.99), "tube", 0.52, 0.17, 2.34, "PIZZA", "#F4F3EE", "#3BE07A", "letters", du=-3.25),
     S("BARB12", "way/1189253163", 156.7, 42.3, (0.17, -0.99), "sheet", 2.6, 0.42, 1.15, "HAIRCUTS", "#17171A", "#F3F2EE", "off", face="slab", du=-2.8),
     S("BROW", "way/1189253164", 163.8, 43.5, (0.14, -0.99), "awning", 2.6, 0.45, 4.2, "BROWS", "#6B2F86", "#F3EAF6", "off", on="valance", valance=0.3, du=-2.8),
