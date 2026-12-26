@@ -3,7 +3,7 @@
 // Here is what does not belong to a building: paving, lawns and the soil of the beds (drawn by src/markings.js), trees
 // (src/trees-landscape.js), benches (src/people-places.js), the terrace's tables
 // (src/furniture/cafe_tables.js). Shrubs and grasses: tools/streets/parts/stuvi_grounds.mjs. Walls, railing, seat edge
-// and the stone: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The ground is flat here and falls
+// and the stone, the alley's free wall: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The ground is flat here and falls
 // 8 m in truth. Sources, and what is not known: refs/survey/stuvi-grounds.md.
 
 import { stuviLot } from './stuvi-lot.js';

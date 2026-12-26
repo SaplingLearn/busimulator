@@ -51,6 +51,9 @@ plain metal panels, without louvres, over two wide windows.
 
 The mapped footway into the alley ran through a bed and a pier; `tools/patch_ground.mjs` leads it between the beds.
 
+Checked again on 26 December 2026 (photo set D, air photos 2021 to 2025): FitRec's pool wing is brick down to the ground at the lawn;
+seven bare poles and tall brick recesses on the arena's low alley side; hoops in the alley's southern squares. See `refs/survey/stuvi-grounds.md`.
+
 ## ESTIMATE
 
 Spacing of the pale bands (6.1 m), also along FitRec and Harry Agganis Way; size and turn of the blank sign wall in the west bed; upright joints in the plain walls; FitRec's walls on Buick Street, to the north and along

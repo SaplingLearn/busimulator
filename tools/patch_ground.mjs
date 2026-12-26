@@ -278,9 +278,10 @@ export function patchGround(ground, { snapshot, models, footprints, kerbs = [] }
     if (changed) { pth.pts0 = pth.pts; pth.pts = flat(p); }
   }
   // the footway from the avenue into the alley beside the arena is mapped through a raised bed and a gate pier
-  // (tools/closeup/arena_fitrec.py): round them, between the two beds
+  // (tools/closeup/arena_fitrec.py): round them, between the two beds, then along the arena's wall, clear of the
+  // alley's hoops, free-standing wall, benches and trees (src/stuvi-grounds.js, src/arena-plaza.js)
   for (const p of g.paths) if (p.k === 'f' && Math.hypot(p.pts[0] + 808.4, p.pts[1] + 167.5) < 1 && Math.hypot(p.pts[2] + 791.9, p.pts[3] + 272.8) < 1) {
-    p.pts0 = p.pts; p.pts = [-804.4, -166.8, -803.6, -181, -802.4, -190, ...p.pts.slice(2)];
+    p.pts0 = p.pts; p.pts = [-804.4, -166.8, -803.6, -181, -804.4, -190, -800.2, -221, -792.6, -272.9, ...p.pts.slice(4)];
   }
   const deckCrossings = cutDeckFootways(g);
   // trees standing in the widened carriageway: out to just beyond the new kerb

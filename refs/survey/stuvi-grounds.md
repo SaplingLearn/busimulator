@@ -23,10 +23,21 @@ World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds
 - Car parks (`src/stuvi-lot.js`; 2021 and 2025, high): one sheet of asphalt with two grass islands, a concrete apron before the
   arena's docks, double and single rows of bays about 2.7 m wide in worn yellow, five hatched places. To about 1 m.
 - A brick square joins the alley, x -794 to -770, then a long lawn, with a wall and no way through towards the car park (high).
-- Alley: thirteen squares framed in pale stone, five surely planted (which, medium). The row of eight trees drawn before is gone.
+- Alley: fourteen squares about 3.6 m wide framed in pale stone. Six are grass with a small tree and a broader rim: the second, third,
+  fifth, sixth, eighth and ninth from the north, the same in 2021, 2023 and 2025 (high). A long dark thing lies north of each, one at the
+  lawn's west end and two at the wall: read as benches (medium; which way they face: ESTIMATE).
+- A free-standing stone wall about 3.9 m long and waist-high crosses the middle of the alley south of the last planted square (all
+  three years; its south face in one of the architect's photos; high; height by eye).
+- Bike hoops: rows in the southern squares, with bikes in 2025 (high for the place, the rows move; 16 hoops drawn, number ESTIMATE).
+- The arena's low alley side: seven bare poles lean out over the alley, 6 m apart (2023, 2025; high), with tall brick recesses between
+  them over the pale base (one of the architect's photos, small and partly hidden; medium; size by eye). The mapped walk ran through
+  the hoops and the wall's end; `tools/patch_ground.mjs` leads it along the arena's wall.
+- Planted patch at the car park's corner under the west tower (2021, 2025; high).
 - One upright rough pale stone on a low block in tall grass and orange lilies. Here a plain tapered shaft; its hollows are left out.
 - Buick Street's west sidewalk is brick from wall to kerb (high).
-- FitRec's wall to the lawn is plain, without windows (one photo, high).
+- FitRec's wall to the lawn (the pool wing, x -776 to -742) is plain brick down to the ground, without the pale base it had here before,
+  and tall dense shrubs stand before it (one photo, high). Its east side to the south-west walk is drawn alike (same corner, medium).
+- The grass round the stone is a full, arching clump; lilies also line the east walk (one photo, high).
 
 ## What the flat ground costs
 The real ground falls 8 m to the river. Left out: the 4.2 m of steps to Buick Street (two pale bands mark head and foot), the
@@ -40,10 +51,11 @@ One recorded lamp, (-694.6, -245.4), stands in the brick of the east walk; the w
 
 ## NOT RESOLVED
 1. The stone's artist, title and true height. 2. Kinds of trees and shrubs. 3. Number and places of tables and benches on the terrace.
-4. Bike racks: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to
+4. Bike racks in the two courts: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to
 -695, z -219 to -216; not built) lead to. 6. Whether the edge at r 9.5 is a seat; what furniture the north court has (in shadow).
-7. The step-free way from Buick Street to the south court. 8. The parapet's material, any fence on it. 9. Which alley squares are
-planted today. 10. FitRec's north wall and the arena's alley wall at eye level: no windows invented. 11. Left out at the car parks: the
+7. The step-free way from Buick Street to the south court. 8. The parapet's material, any fence on it. 9. A row of pale
+stripes along the wall at x -785 to -777, z -274 in 2025 only (loose tables or seats?): not drawn. 10. FitRec's wall to the south court and along
+the alley, and the two higher ends of the arena's alley wall, at eye level: no windows invented. A ledge with a row of white dots runs along FitRec's alley side: unknown. 11. Left out at the car parks: the
 pay booths and gates at the way in (x -767 to -757, z -340 to -329), the signs of the accessible bays under the wall, the fence and
 low wall between the western car park and the yard, parked cars, the framed opening by the north court's wall (x -690 to -684,
 z -277 to -272), use unknown.
