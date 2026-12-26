@@ -429,8 +429,9 @@ def _roof(m, w, y, hatch, vents, fans):
 
 # Doorways by wall (edge of the outline) and bay, counted from the wall's west end. On wall 4 a mapped
 # footway ends on the pier between bays 9 and 10: both are doorways, on one landing.
-CAS_DOORS = {4: (1, 9, 10), 6: (0,)}
-CAS_STREET, CAS_PLAZA = (4, 6), (20, 1, 2, 3)
+# (The avenue and the plaza side: cas_plaza.py. What is left here is the back.)
+CAS_DOORS = {}
+CAS_STREET, CAS_PLAZA = (), ()
 ARC_SPRING, ARC_RISE, ARC_DEPTH = 2.5, 2.15, .45
 
 
@@ -441,7 +442,7 @@ def _cas(mesh, b, ctx):
     faces = K.painted(mesh, ctx)
     # every wall that is not against Hayden, in the order they follow each other round the building
     at = next(k for k, e in enumerate(edges) if e["party"] or e["shared"])
-    chain = edges[at + 1:] + edges[:at]
+    chain = [e for e in edges[at + 1:] + edges[:at] if not e.get("own")]
     lit, gaps = G._floor_plan(ctx, v, 1), {}
     for k, e in enumerate(chain):
         i, nb, w = e["i"], bays.get(id(e), 0), _wall(e)
@@ -482,10 +483,10 @@ def _cas(mesh, b, ctx):
     K.sweep(m, walls, [(0, y - .12), (.03, y - .12), (.09, y - .03), (.1, y)], LIME, ends=False)
     y = d["y_top"] - .3
     K.sweep(m, walls, [(0, y - .2), (.03, y - .2), (.03, y - .15), (.07, y - .08), (.13, y - .03), (.13, y)], LIME, ends=False)
-    _belfry(mesh, ctx.cas_tower)
+    G.CLOSEUP.cas_plaza.close(mesh, b, ctx)
     _cas_services(m, edges, bays)
     w = _wall(next(e for e in edges if e["i"] == 4))
-    _roof(mesh.detail, w, G.CAS_TOP_STOREY + .05, (12, 9.5), ((20, 8), (22.5, 12), (47, 8)), ((31, 10.5), (36.5, 8.5)))
+    _roof(mesh.detail, w, G.CAS_TOP_STOREY + .05, (44, 9.5), ((46, 8), (49, 12), (56, 8)), ((52, 10.5), (54.5, 8.5)))
 
 
 def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
@@ -547,40 +548,6 @@ def _arcade(mesh, b, ctx, e, nb, doors, close, lit):
     return gaps
 
 
-def _belfry(mesh, t):
-    """The square tower's belfry: sloping louvre blades, a moulded opening of two lights under a Y,
-    moulded courses, a chamfered slit below."""
-    m, far, shaft = mesh.close, mesh.detail, t["shaft"]
-    for k in range(4):
-        w = K.Wall(shaft[k], shaft[(k + 1) % 4])
-        c = w.L / 2
-        half, bot, spr, apex = t["opening"]
-        arch = [(c + s, y) for s, y in G.cas_arch_pts(half, bot, spr, apex)[1:]] + [(c - half, bot)]
-        K.trim(m, w, arch, [(-.03, .06), (-.03, .13), (.03, .17), (.1, .17), (.2, .08), (.25, .02)], LIME, ends=False)
-        rise = apex - spr
-        R = (half * half + rise * rise) / (2 * half)
-        wide = lambda y: half - .05 - (R - math.sqrt(R * R - max(0, y - spr) ** 2))      # half the opening at y
-        y = bot + .12
-        while wide(y + .32) > .2:
-            x, x1 = wide(y + .17), wide(y + .32)
-            for u0, u1, v0, v1 in ((c - x, c, c - x1, c), (c, c + x, c, c + x1)):
-                w.face(m, "cas_louvre", [(u0, y, .16), (u1, y, .16), (u1, y + .17, .05), (u0, y + .17, .05)])
-                w.rect(m, "cas_void", v0, v1, y + .17, y + .32, .095)
-                w.rect(m, "cas_louvre", u0, u1, y - .025, y, .16)
-            if y > spr:
-                w.rect(far, "cas_louvre", c - x, c + x, y, y + .15, .06)
-            y += .32
-        w.box(m, LIME, c - .13, c + .13, bot, spr + .05, .1, .2, "flr")
-        _fork(m, w, c, half, spr, rise, LIME, [(-.11, .04), (-.11, .16), (-.06, .2), (.06, .2), (.11, .16), (.11, .04)], 5)
-        _fork(far, w, c, half, spr, rise, LIME, [(-.1, .13), (.1, .13)], 3)
-        K.trim(m, w, K.around(K.Rect(c - .25, c + .25, t["y_s0"] + .6, t["y_s1"] - .6), "ring"), [(-.02, .034), (.05, .07), (.13, .07), (.13, 0)], LIME, closed=True)
-    ring = list(shaft)
-    for y, o in ((t["y_s1"] + .4, .3), (t["y_s0"], .2)):
-        K.sweep(m, ring, [(o, y - .02), (o + .03, y), (o - .02, y + .05), (0, y + .16)], TRIM, closed=True, tops=True)
-    y = t["y_b1"]
-    K.sweep(m, ring, [(0, y - .22), (.05, y - .22), (.05, y - .16), (.14, y - .08), (.24, y - .03), (.24, y)], LIME, closed=True)
-
-
 def _cas_services(m, edges, bays):
     for e in edges:
         i, nb = e["i"], bays.get(id(e), 0)
@@ -624,6 +591,7 @@ PIER = .45                                  # m: piers and ground storey stand t
 SILL, SPRING, RISE = 4.75, 16.0, 2.1        # the tall windows: sill of the first, springing and rise of the arch
 LEVEL, LIGHT = 3.45, 2.4                    # a storey of them, and the glass in it (ESTIMATE: four up to the arch)
 LOW = (1.45, 3.95)                          # the ground storey's own windows: 2.3 m high or more in the photograph (sill ESTIMATE)
+TALL = SPRING, RISE, LEVEL, LIGHT, 4         # of a tall window: springing, rise, a storey, its glass, how many storeys
 BUTTRESS = .36
 MULLIONS = (0, .29, .71, 1)                 # a narrow, a wide and a narrow light
 STEEL, BRONZE = "hayden_steel", "hayden_bronze"
@@ -705,9 +673,11 @@ def _room(ctx, v, rng, w, r, floor):
         K.glow(ctx, w, r, o=.006, mat="lit_neutral", on=plan[1] + rng.random() * .3, off=plan[2] + rng.random() * .3)
 
 
-def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front):
+def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front, form=TALL, weathered=True):
     """A block of tall arched bays on the glass line w: the stone before it, cut open at each bay, the
-    glazed columns in the openings, a low window under each bay that has no doorway."""
+    glazed columns in the openings, a low window under each bay that has no doorway. form: see TALL; weathered:
+    whether the wall over the bays stands back."""
+    SPRING, RISE = form[:2]
     m, f, y1, n = mesh.close, w.out(PIER), d["y_arch"] + .1, _sides(hw, RISE, .12 if front else .33)
     f.rect(mesh, LIME, a, z, -.2, SILL)
     f.rect(mesh, LIME, a, z, SILL, y1)
@@ -728,24 +698,28 @@ def _tall_block(mesh, ctx, d, rng, w, a, z, hw, mids, doors, front):
         if front:                           # a roll on the arris, a second chamfered order before the steel
             K.trim(m, f, path[1:] + path[:1], ROLL_2, LIME, ends=False)
             K.trim(m, back, path[1:] + path[:1], [(-.1, .0), (-.1, .22), (-.03, .3), (.01, .3)], LIME, ends=False)
-        _column(mesh, ctx, d["v"], rng, back, c, hw, .1 if front else 0, path, front, hole)
+        _column(mesh, ctx, d["v"], rng, back, c, hw, .1 if front else 0, path, front, hole, form)
+    if not weathered:
+        return
     K.Wall(w.a, w.b, tops=True).bracket(mesh, TRIM, [(0, y1), (PIER, y1), (0, y1 + .35)], a, z)
     if front:
         K.sweep(m, w.returns(a, z, PIER), [(0, y1 - .16), (.03, y1 - .16), (.03, y1 - .11), (.09, y1 - .03), (.09, y1 + .02), (0, y1 + .06)], LIME)
 
 
-def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front, hole):
+def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front, hole, form=TALL):
     """What fills a tall opening on the glass line w: four storeys of steel windows in three lights with
     lattice panels between them. path: the opening, hole: as the main mesh has it; inset: how much of each
     side the stone covers."""
     m, far = mesh.close, mesh.detail
+    SPRING, _, LEVEL, LIGHT, n = form
+    last = n - 1
     head = path[2:]                                                     # from the right springing over the top
     top = max(y for _, y in head)
-    levels = [SILL + LEVEL * k for k in range(4)]
+    levels = [SILL + LEVEL * k for k in range(n)]
     turn = rng.randrange(40)
     for k, y in enumerate(levels):
         y1 = y + LIGHT
-        if k < 3:
+        if k < last:
             _pane(mesh, w, [(c - hw, y), (c + hw, y), (c + hw, y1), (c - hw, y1)], G.B_BLUEGLASS, *CLEAR, turn)
             w.rect(mesh, "hayden_teal", c - hw, c + hw, y1, y + LEVEL)
         else:
@@ -759,21 +733,21 @@ def _column(mesh, ctx, v, rng, w, c, hw, inset, path, front, hole):
         w.rect(far, STEEL, x - .04, x + .04, SILL, t, .05)
         w.box(m, STEEL, x - .035, x + .035, SILL, t, 0, .075, "flr")
     for k, y in enumerate(levels):
-        for t in ([.24] if k else [0, .24]) + ([1, LEVEL / LIGHT] if k < 3 else []):
+        for t in ([.24] if k else [0, .24]) + ([1, LEVEL / LIGHT] if k < last else []):
             yy = y + LIGHT * t
             w.rect(far, STEEL, c - g, c + g, yy - .04, yy + .04, .052)
             w.box(m, STEEL, c - g, c + g, yy - .035, yy + .035, 0, .07, "ftb" if front else "fb")
-        ef = front and k < 3
+        ef = front and k < last
         yy = y + LIGHT * .78
         w.box(m, STEEL, c - g, c + g, yy - .025, yy + .025, 0, .06, "ftb" if ef else "f")
         if front:                                                       # the leads
             for i, ks in ((0, (.5,)), (1, (1 / 3, 2 / 3)), (2, (.5,))):
                 for q in ks:
                     x = xs[i] + (xs[i + 1] - xs[i]) * q
-                    w.rect(m, STEEL, x - .009, x + .009, y, y + LIGHT if k < 3 else _under(head, x), .022)
+                    w.rect(m, STEEL, x - .009, x + .009, y, y + LIGHT if k < last else _under(head, x), .022)
             for q in (.42, .6):
                 w.rect(m, STEEL, c - g, c + g, y + LIGHT * q - .009, y + LIGHT * q + .009, .024)
-        if k < 3:
+        if k < last:
             for i in range(3):
                 r = K.Rect(xs[i] + .035, xs[i + 1] - .035, y + LIGHT + .035, y + LEVEL - .035)
                 _lattice(m, w, r, 2 if i == 1 else 1, front and k == 0)
@@ -840,7 +814,7 @@ def _honeycomb(m, w, mat, o, bar, r, cells, rows, inside):
         _strip(m, w, mat, p0, p1, bar, o)
 
 
-def _low_window(mesh, ctx, v, rng, f, r, depth):
+def _low_window(mesh, ctx, v, rng, f, r, depth, floor=0):
     """A low window of the ground storey, three lights in the steel of the tall ones, a row of small panes over them
     and one under them, under a flat stone head."""
     m, far = mesh.close, mesh.detail
@@ -848,7 +822,7 @@ def _low_window(mesh, ctx, v, rng, f, r, depth):
     if depth:
         back, _ = K.recess(mesh, f, r, depth, LIME, None, floor=TRIM)
     _pane(mesh, back, [(r.u0, r.y0), (r.u1, r.y0), (r.u1, r.y1), (r.u0, r.y1)], G.B_QUESTROM_BASE, *PLAIN_GLASS, rng.randrange(40), 0 if depth else .012)
-    _room(ctx, v, rng, back.out(0 if depth else .012), K.Rect(r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02), 0)
+    _room(ctx, v, rng, back.out(0 if depth else .012), K.Rect(r.u0 + .02, r.u1 - .02, r.y0 + .02, r.y1 - .02), floor)
     if not depth:
         K.trim(m, f, K.around(r), SURROUND_1, LIME, ends=False)
     K.sill(m, f, K.opening(r.u0, r.u1, r.y0, r.y1, .02), TRIM, h=.12, d=.09, ears=.12, effort=1)

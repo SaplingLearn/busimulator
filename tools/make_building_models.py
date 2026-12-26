@@ -5877,7 +5877,7 @@ THEOLOGY_LEVELS = 7             # OSM building:levels; arcade storey + 6
 # shaft (m), heights of the stages above the parapet, spire tip (m). Tips 1.75-1.8 x the chapel's
 # 19.8 m ridge.
 # CAS's stands on the 5.82 m corner of the outline beside the plaza (ESTIMATE, from the map).
-CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82, stage=2.8, belfry=4.4, tip=35.0)
+CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82)     # its stages: tools/closeup/cas_plaza.py
 THEOLOGY_TOWER = dict(ll=(-71.106933, 42.350445), tip=40.5)     # its stages: tools/closeup/theology_plaza.py
 
 
@@ -6202,87 +6202,6 @@ def cas_shaft(mesh, ring, rows, y_top, nb):
         mesh.wall("cas_lime", a, bb, rows[-1][1], y_top)
 
 
-def cas_tower_east(mesh, ctx, spec, axis, body_top):
-    """The tower on CAS's west end, east of Marsh Plaza: a SQUARE shaft rising two stages over the
-    roofline, a corbel table at the stage change, a belfry with one tall two-light pointed opening
-    per face with green louvres behind, corner buttresses with set-offs capped by small gablets, and
-    an octagonal straight-sided stone spire."""
-    c = ctx.frame.to_local(*spec["ll"])
-    L = math.hypot(*axis)
-    eu = (axis[0] / L, axis[1] / L)
-    ev = (-eu[1], eu[0])
-
-    def sq(r):
-        return oriented([(c[0] + sx * r * eu[0] + sy * r * ev[0], c[1] + sx * r * eu[1] + sy * r * ev[1])
-                         for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
-    h = spec["width"] / 2
-    shaft = sq(h)
-    y_s1 = body_top + spec["stage"]
-    # the building's own walls are the shaft below the roof; it starts under their coping
-    for i in range(4):
-        mesh.wall("cas_lime", shaft[i], shaft[(i + 1) % 4], body_top - CAS_PARAPET - 0.05, y_s1)
-    mesh.prism("cas_trim", sq(h + 0.2), body_top - 0.35, body_top, top_mat="cas_trim", bottom=True)
-    # stage 1: a narrow slit per face
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        _face_toward(mesh, "cas_metal", [P(-0.25, body_top + 0.6, 0.03), P(0.25, body_top + 0.6, 0.03),
-                                         P(0.25, y_s1 - 0.6, 0.03), P(-0.25, y_s1 - 0.6, 0.03)], (fn[0], 0.0, -fn[1]))
-    # corbel table at the stage change
-    y_b0 = y_s1 + 0.4
-    mesh.prism("cas_trim", sq(h + 0.3), y_s1, y_b0, top_mat="cas_trim", bottom=True)
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        for k in range(6):
-            s = -h + 0.5 + (2 * h - 1.0) * k / 5
-            mesh.box("cas_trim", (fc[0] + fe[0] * s + fn[0] * 0.15, fc[1] + fe[1] * s + fn[1] * 0.15), fe, 0.14, 0.15,
-                     y_s1 - 0.45, y_s1)
-    # belfry
-    y_b1 = y_b0 + spec["belfry"]
-    half, bot, spring, apex = opening = (0.95, y_b0 + 0.5, y_b1 - 2.15, y_b1 - 0.45)      # tall and pointed (ESTIMATE)
-    for i in range(4):
-        a, bb = shaft[i], shaft[(i + 1) % 4]
-        mesh.wall("cas_lime", a, bb, y_b0, y_b1)
-        fc, fe, fn, P = cas_face_frame(a, bb)
-        want = (fn[0], 0.0, -fn[1])
-        _face_toward(mesh, "cas_trim", [P(s, y, 0.02) for s, y in cas_arch_pts(half + 0.22, bot - 0.15, spring, apex + 0.3)], want)
-        _face_toward(mesh, "cas_metal", [P(s, y, 0.04) for s, y in cas_arch_pts(half, bot, spring, apex)], want)
-        for s0 in (-half / 2, half / 2):
-            hw = half / 2 - 0.1
-            y = bot + 0.15
-            while y + 0.14 < spring + 0.2:
-                _face_toward(mesh, "cas_louvre", [P(s0 - hw, y, 0.07), P(s0 + hw, y, 0.07),
-                                                  P(s0 + hw, y + 0.16, 0.09), P(s0 - hw, y + 0.16, 0.09)], want)
-                y += 0.32
-        # the mullion; its Y in the head is in tools/closeup/cas_hayden.py
-        mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.05)
-        mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, half + 0.3, 0.12, bot - 0.3, bot)
-    # corner buttresses with set-offs, capped by gablets at the belfry
-    for p in shaft:
-        d = (p[0] - c[0], p[1] - c[1])
-        Ld = math.hypot(*d)
-        d = (d[0] / Ld, d[1] / Ld)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.25, p[1] + d[1] * 0.25), d, 0.6, 0.42, body_top - 1.5, y_b0 + 0.6, top_mat="cas_trim", bottom=True)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b0 + 0.6, y_b1 - 1.1, top_mat="cas_trim")
-        cas_gablet(mesh, (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b1 - 1.1, 0.95)
-        for k, (rl, rw) in enumerate(((0.52, 0.36), (0.36, 0.26))):       # stepped corbels carry each one
-            y = body_top - 1.5 - 0.3 * k
-            mesh.box("cas_trim", (p[0] + d[0] * (rl - 0.35), p[1] + d[1] * (rl - 0.35)), d, rl, rw, y - 0.3, y, bottom=True)
-    ctx.cas_tower = dict(shaft=shaft, y_s0=body_top, y_s1=y_s1, y_b0=y_b0, y_b1=y_b1, opening=opening)      # for tools/closeup/cas_hayden.py
-    # cornice and spire
-    y_sp = y_b1 + 0.5
-    mesh.prism("cas_trim", sq(h + 0.3), y_b1, y_sp, top_mat="cas_trim", bottom=True)
-    rot = math.atan2(eu[1], eu[0])
-    R = h * 0.62 / math.cos(math.pi / 8)
-    octo = [(c[0] + R * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + R * math.sin(rot + math.pi / 8 + k * math.pi / 4))
-            for k in range(8)]
-    mesh.prism("cas_trim", octo, y_sp, y_sp + 0.35)
-    tip = spec["tip"]
-    mesh.pyramid("cas_lime", octo, y_sp + 0.35, tip)
-    mesh.box("cas_trim", c, eu, 0.09, 0.09, tip - 0.6, tip + 0.7)
-    ctx.record(shaft, 0.0, y_sp)
-    return tip + 0.7
-
-
 def cas_tower_west(mesh, ctx, spec, axis, rows, body_top):
     """The tower on Theology's east end, west of Marsh Plaza: an OCTAGONAL shaft rising two stages
     over the roofline, the belfry's tall pointed openings filled with pierced stone tracery (a
@@ -6378,6 +6297,7 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
             rows.append((y_fr, y_roof, None))
             for e in edges:
                 e["open"] = True
+                e["own"] = vi == 0 and e["i"] in CLOSEUP.cas_plaza.OWN
         bays = cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
         if not theology and not vi:
             ctx.cas_walls = dict(v=v, edges=edges, bays=bays, y_arc=y_arc, y_fr=y_fr, y_roof=y_roof, y_top=y_top)
@@ -6400,8 +6320,10 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
                 top = max(top, y_roof + 9.5)
             top = max(top, cas_tower_west(mesh, ctx, THEOLOGY_TOWER, eu, rows, y_top))
         else:
-            top = max(top, cas_upper(mesh, ctx, edges, y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.9, v=v))
-            top = max(top, cas_tower_east(mesh, ctx, CAS_TOWER, eu, y_top))
+            # the set-back storey: on the east part only (none shows behind the west end in the photographs of 1956 and 2009)
+            fr = max((e for e in edges if e["front"]), key=lambda e: e["L"])
+            top = max(top, cas_upper(mesh, ctx, [dict(fr, a=cas_at(fr, 0.62), L=fr["L"] * 0.38)], y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.96, v=v))
+            top = max(top, CLOSEUP.cas_plaza.main(mesh, b, ctx, CAS_TOWER, eu, y_top))
     return top
 
 
