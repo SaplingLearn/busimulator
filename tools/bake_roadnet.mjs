@@ -1217,9 +1217,29 @@ function alongMain(pts) {
   return mainSegsW.some(([a, b, e]) => { const r = projSeg(q, a, b); if (r.d > e.attrs.w / 2 + 5) return false; const l = dist(a, b); return Math.abs(((b[0] - a[0]) * d[0] + (b[1] - a[1]) * d[1]) / l) > 0.85; });
 }
 const mappedFoot = new Grid(20), mappedFootSegs = [];
+/**
+ * A mapped path that runs beside the tracks from crossing to crossing over a platform: along the paved walks
+ * (T.edges, verge 'walk') in the middle between their fence and the kerb, over the platform, and where there is no
+ * walk not at all, for there lies ballast. Any other path as it is.
+ */
+function besideTracks(pts) {
+  const q = {}, on = pts.map(([x, z]) => { const s = T.project(x, z).s; T.at(s, q); return { s, lat: ((x - q.x) * q.ox + (z - q.z) * q.oz) / (q.h || 1) }; });
+  if (pts.length !== 2 || on.some((o) => Math.abs(o.lat) > 7 || Math.abs(o.lat) < 2)) return pts;
+  const side = Math.sign(on[0].lat), [a, b] = on[0].s < on[1].s ? [0, 1] : [1, 0], st = T.stops.find((x) => x.reach && x.s0 > on[a].s && x.s1 < on[b].s);
+  if (!st || Math.sign(on[1].lat) !== side) return pts;
+  const at = (s, d) => { T.at(s, q); return [q.x + (q.ox / q.h) * side * (q.h + d), q.z + (q.oz / q.h) * side * (q.h + d)]; };
+  const walk = (s) => { let d = T.D.fenceOffset + 0.4; while (d < 5.5 && shape.S.kerbDist(...at(s, d)) > 0.02) d += 0.05; return T.D.fenceOffset + Math.min((d - T.D.fenceOffset) / 2, 1.3); };
+  const out = [], mid = T.D.platformEdge + st.width / 2, along = (s0, s1) => { const n = Math.max(1, Math.round((s1 - s0) / 9)); for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; out.push(at(s, walk(s))); } };
+  if (st.reach[side].includes('east')) { out.push(pts[a]); along(on[a].s + 3.2, st.s0 - 1); }
+  for (const s of [st.s0 + st.ramp + 1, st.s, st.s1 - st.ramp - 1]) out.push(at(s, mid));
+  if (st.reach[side].includes('west')) { along(st.s1 + 1, on[b].s - 3.2); out.push(pts[b]); }
+  console.log(`walk beside the tracks: ${st.id} ${side > 0 ? 'outbound' : 'inbound'}, ${st.reach[side].join(' and ')} end, ${polyLen(out).toFixed(0)} of ${polyLen(pts).toFixed(0)} m`);
+  return out;
+}
 for (const p of ground.paths) {
   if (!PATH_KIND[p.k]) continue;
-  const pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
+  let pts = []; for (let i = 0; i < p.pts.length; i += 2) pts.push([p.pts[i], p.pts[i + 1]]);
+  if (p.k === 'f') pts = besideTracks(pts);
   if (p.k === 'c' && alongMain(pts)) continue;
   walkPolys.push({ pts, kind: PATH_KIND[p.k], layer: p.l ?? 0, w: p.k === 'x' ? 3 : p.w, rankX: p.k === 'x' && !p.bare ? 3 : 2 });
   for (let i = 0; i + 1 < pts.length; i++) {
