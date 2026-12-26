@@ -118,8 +118,9 @@ def _walls(p, ring, ctx, beside, eave_of):
         # seen from afar: from a street, or over open ground
         e.open = e.faces and e.street < (LIGHT if e.L > 6.0 else 34.0) and e.L > 3.6 or not e.near and e.L > 7.0 and p.levels > 3 and not any(any(tall(p, a, b, e.n, d)) for d in OVER)
         # and what somebody can stand before, in a yard, an alley, a car park: anything but a slot between two houses
-        x, y = (a[0] + b[0]) / 2 + 3.0 * e.n[0], (a[1] + b[1]) / 2 + 3.0 * e.n[1]
-        e.seen = e.open or not e.blind and REACH[0] < x < REACH[1] and REACH[2] < y < REACH[3]
+        # (outside the walkable map: what faces it from up to 150 m)
+        x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        e.seen = e.open or not e.blind and any(REACH[0] < x + d * e.n[0] < REACH[1] and REACH[2] < y + d * e.n[1] < REACH[3] for d in ((3.0,) if e.near else (3.0, 50.0, 100.0, 150.0)))
         out.append(e)
     return out
 
@@ -342,22 +343,26 @@ class Site:
                 self.blank(w, e.shut or -0.25, self.top)
                 continue
             if not e.open:
-                self.back(w, nb, e is yard)
+                self.back(e, w, nb, e is yard)
                 continue
             self.storeys(w, nb, e.faces and e.street < LIGHT)
             if e.faces and e.street < 30:
                 self.coolers(w, nb)
         self.boards()
 
-    def back(self, w, nb, door):
+    def back(self, e, w, nb, door):
         """A wall over a yard or an alley: the same storeys, plainer. No shop below, now and then a bay without
-        windows, the back door there or between two windows."""
+        windows, but not at a corner seen from the street; the back door there or between two windows."""
         p, r, step = self.p, self.r, w.L / nb
         a, b, at = 0.0, w.L, step * (nb // 2)
+        free = [not any(q.open and min(G.dist(q.w.a, end), G.dist(q.w.b, end)) < 0.4 for q in self.lot.walls) for end in (e.w.a, e.w.b)]
         if nb > 2 and r.random() < 0.45 and not self.tints:
-            a, b = (step, b) if r.random() < 0.5 else (a, b - step)
-            self.blank(w, -0.25, self.top, *((0.0, a) if a else (b, w.L)))
-            at = step / 2 if a else w.L - step / 2
+            left = r.random() < 0.5
+            if any(free):
+                left = left if all(free) else free[0]
+                a, b = (step, b) if left else (a, b - step)
+                self.blank(w, -0.25, self.top, *((0.0, a) if left else (b, w.L)))
+                at = step / 2 if left else w.L - step / 2
         own = self.bands.get(0)
         if self.band(0) == G.B_SHOP:
             self.bands[0] = p.band
