@@ -17,7 +17,7 @@ import * as THREE from 'three';
 export const COLS = 2048, ROWS = 128, BLOCK = 32;
 export const STEEP = 0.62, BEND = 1.5;         // the steepest row (rise over run); rows lie closer near the horizon
 export const LIGHT = 4;                        // the light that white stands for
-const LEAP = 6;                                // blocks a frame when everything has changed
+const LEAP = 6, SPENT = 3;                     // blocks a frame when everything has changed, but no new one after so many ms
 const NEAR = 12, FAR = 950;                    // m: what is nearer than NEAR is in the last frame or nowhere
 const CELL = 2, BOX = { x0: -1500, x1: 1560, z0: -730, z1: 250 };
 const LAND = 1, HALF = 0.5;                    // heights: 0 water, 1 land at y = 0, then half metres
@@ -264,7 +264,7 @@ export function createSkyline() {
       n = wide >= Math.PI ? blocks : Math.min(blocks, Math.ceil((wide / Math.PI) * blocks) + 1); first = wide >= Math.PI ? 0 : Math.floor(((mid - wide) / (2 * Math.PI)) * blocks);
       let far = 0; for (let i = 0; i < n; i++) if (stale(name(i), eye, hour) === 2) far++;
       if (far > 5) { // a leap, or the first time: LEAP of them a frame
-        for (let i = 0; i < n && (still || drawn < LEAP); i++) if (stale(name(i), eye, hour) === 2) block(name(i), eye, light, hour);
+        for (let i = 0; i < n && (still || (drawn < LEAP && performance.now() - t0 < SPENT)); i++) if (stale(name(i), eye, hour) === 2) block(name(i), eye, light, hour);
         whole.needsUpdate = true;
       } else for (let i = 0; i < n; i++) { // one a frame, the worst first
         const b = name((turn + i) % n); if (stale(b, eye, hour) < (far ? 2 : 1)) continue;

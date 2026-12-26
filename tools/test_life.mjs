@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { buildCollision, BAKED_SEGMENTS_PATH, decodeGlbSegments } from '../src/collision.js';
 import { toWorld } from '../src/frame.js';
+import { createClock } from '../src/clock.js';
 import { createLife, startLife } from '../src/life.js';
 import { createTrainBoxes, createVehicleBodies, readFrame, timeOf } from '../src/life-core.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
@@ -67,7 +68,8 @@ function noteStep(F) {
   stepN++;
   const T = timeOf(F), note = (kind, id, x, z, v) => {
     const b = steps[kind].get(id);
-    if (b && b[3] === stepN - 1 && Math.hypot(x - b[0], z - b[1]) > Math.max(v, b[2]) * (T - b[4]) * 1.3 + 0.15) { const k = `${kind} ${id}`; own.set(k, [...own.get(k) ?? [], [T, Math.hypot(x - b[0], z - b[1])]]); }
+    // a bike has no name but its slot: one that was empty for a step has somebody else in it, though no picture may have shown it empty
+    if (b && (b[3] < stepN - 1 ? kind === 'bike' : Math.hypot(x - b[0], z - b[1]) > Math.max(v, b[2]) * (T - b[4]) * 1.3 + 0.15)) { const k = `${kind} ${id}`; own.set(k, [...own.get(k) ?? [], [T, Math.hypot(x - b[0], z - b[1])]]); }
     steps[kind].set(id, [x, z, v, stepN, T]);
   };
   readFrame(F, (f, o) => note('car', f[o + 1], f[o + 2], f[o + 3], f[o + 5]), (f, o) => note('walker', f[o] * 65536 + f[o + 1], f[o + 2], f[o + 4], f[o + 6]), (f, o) => note('bike', f[o], f[o + 1], f[o + 2], f[o + 4]));
@@ -212,6 +214,14 @@ await fill('after a jump to the plaza');
   const top = (list) => list.reduce((m, s, i) => (s ? i + 1 : m), 0);
   check(p.used === top(p.state) && p.usedB === top(p.bAlive), 'the slots in use are counted', `${p.used} and ${p.usedB}`);
   port.postMessage = postMessage;
+}
+
+// ---- the clock: the world goes on by as much as the player does ------------------------------------------------------
+{
+  let wall = 1770000000; const at = (q) => createClock(params(q), () => wall), c = at(''), still = at('t=5'), empty = at('t=');
+  let gone = 0; for (const dt of [0.016, 0.1, 0.033]) { wall += dt === 0.1 ? 0.8 : dt; c.update(dt); empty.update(dt); gone += dt; } // one picture took 0.8 s: the player walked on by 0.1 s
+  check(Math.abs(c.seconds - 1770000000 - gone) < 1e-4 && empty.seconds === c.seconds, 'after a picture that took long nobody is farther on than the player', `${(c.seconds - 1770000000).toFixed(3)} s`);
+  still.seconds = 5; still.update(0.1); check(still.seconds === 5, '?t= stands still');
 }
 
 // ---- when there is to be no worker, and when it breaks -----------------------------------------------------------

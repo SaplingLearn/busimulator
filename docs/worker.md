@@ -35,6 +35,9 @@ console says why.
   there already. So cars, signals and trains stay on the same clock, and nothing is shown late. The price: whoever has to
   react to the player learns that much later where he is; he is sent where he will be if he goes on as he does.
 - **When no new step has come**, things move on as they did for up to 0.1 s, and the worker is asked for more.
+- **One time for all.** The clock (`src/clock.js`) starts at the wall clock and then goes on by the `dt` of each picture, at
+  most 0.1 s, as the player does. Read off the wall clock at every picture, as it used to be, everybody leapt on whenever a
+  picture took long: walkers by 0.3 m and cars by 4 m after a quarter of a second, while the player stood where he was.
 - **Nobody appears in sight.** The worker has the camera and the buildings that hide things (`src/occlusion.js`).
   Because its camera is a little old, it takes it to see farther by as much as it was turning and moving.
 - **A jump** (60 m for people, 90 m for vehicles, or the clock) fills the streets anew, in the worker. Until that is
