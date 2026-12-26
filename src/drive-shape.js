@@ -117,7 +117,7 @@ function laid(roads, ways, streetAt) {
     for (let i = 0; i + 1 < n; i++) { const a = cross[i], b = cross[i + 1]; add([a[0], a[1], b[0], b[1], b[2], b[3], a[2], a[3]]); }
   }
   // ends that lie on no other drive and on no street (nor on a motorway's slip road, which lies as high as the sidewalk)
-  const others = roads.map((r, i) => (r.k === 'service' || (r.l ?? 0) ? null : ways[i].pts));
+  const others = roads.map((r, i) => (r.k === 'service' ? null : ways[i].pts)); // (of any level: what crosses above is painted there too)
   const onRoad = (x, z) => others.some((p, i) => { if (p) for (let k = 0, h = roads[i].w / 2 + 0.3; k + 3 < p.length; k += 2) { const ex = p[k + 2] - p[k], ez = p[k + 3] - p[k + 1], t = Math.max(0, Math.min(1, ((x - p[k]) * ex + (z - p[k + 1]) * ez) / (ex * ex + ez * ez || 1))); if (hyp(p[k] + ex * t - x, p[k + 1] + ez * t - z) < h) return true; } return false; });
   for (const { line, a, b } of runs) for (const [e, p, q] of [[a, line[0], line[1]], [b, line[line.length - 1], line[line.length - 2]]]) {
     if (e.mate || !q) continue;
