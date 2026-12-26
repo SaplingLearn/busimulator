@@ -19,6 +19,7 @@ import { GARDEN, hang } from './furniture/bollards.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
 import { ARENA_MASTS } from './arena-plaza.js';
+import { checkedPlaces } from './seats.js';
 
 const POST = 0.01;
 const post = (x, z, r, top, name, base = 0) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, base, top: base + top, pad: r, name });
@@ -103,6 +104,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
   await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
+
+  // ---- and where, with all that standing there, people sit, stand and lie -------------------------------------------------
+  await breathe();
+  if (people?.places) people.setSpots?.(await baked('people-spots', () => checkedPlaces({ places: people.places, collision: col, items: streetFurniture?.items ?? [], trees: ctx.ground?.treePlan?.trees, ground: ctx.ground?.data, standY: (x, z) => ctx.decks?.standY(x, z, 0) ?? 0 }).spots));
 
   const ms = performance.now() - t0;
   console.info(`[street-solids] ${n} walls for the player in ${ms.toFixed(0)} ms`);

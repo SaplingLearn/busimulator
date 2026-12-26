@@ -100,6 +100,8 @@ async function build(wantDrawn) {
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
   const trees = await treesMod.createTreesLandscape(ctx, { seats: furniture.items.filter((it) => /^bench/.test(it.t)) });
   const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`
+  const told = {}; // what the simulation of the people is told last (src/street-solids.js)
+  for (const k of ['Posts', 'Spots']) { const set = people[`set${k}`]; people[`set${k}`] = (l) => { told[k.toLowerCase()] = l; set?.(l); }; }
   const solidsFile = path.join(ROOT, 'src/street-solids.js');
   if (fs.existsSync(solidsFile)) await (await src('street-solids.js')).addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape: trees, streetFurniture: furniture });
 
@@ -112,7 +114,7 @@ async function build(wantDrawn) {
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
     THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
-    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals,
+    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, ...told,
     streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,

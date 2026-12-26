@@ -4,7 +4,7 @@
 // Query: view=lineup|close|back|side|poses|crowd|far|bikes|parked|top (camera preset),
 //        cam=orbit (orbit the preset's target), t=<seconds to pre-run>, freeze=1 (stop there),
 //        hour=<0..24>, shadows=1 (turn on a sun shadow map), n=<crowd size, default 200>,
-//        cx,cy,cz,tx,ty,tz (camera and target override).
+//        cx,cy,cz,tx,ty,tz (camera and target override), pixels=<most drawn, 420000>, view=seats: turn, look, at (s).
 import * as THREE from 'three';
 import { createCharacter, LOOKS, randomLook, makeRng, SIT_SEAT_HEIGHT } from '../src/character.js';
 import { createCrowd, POSE } from '../src/crowd.js';
@@ -12,7 +12,7 @@ import { createCyclists, createBicycleCrowd, createBikeRacks, BIKE_COLORS } from
 import { createClock } from '../src/clock.js';
 import { createDayNight } from '../src/daynight.js';
 
-const PIXEL_CAP = 420_000;
+const PIXEL_CAP = Number(new URLSearchParams(location.search).get('pixels')) || 420_000;
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
 const statsEl = document.getElementById('stats');
@@ -95,6 +95,22 @@ POSES.forEach(([p, v], k) => {
 const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, SIT_SEAT_HEIGHT, 1.2), new THREE.MeshLambertMaterial({ color: 0x7a6a55 }));
 bench.position.set(3 * 1.4 - 0.25, SIT_SEAT_HEIGHT / 2, POSE_Z);
 scene.add(bench);
+
+// ---- 2b. every way to sit, lie and stand (view=seats: ?u=0..1 a moment of sitting down) ----
+const SEATS = ['sit', 'sitPhone', 'sitLegs', 'sitForward', 'sitTable', 'sitStep', 'cross', 'stretched', 'knees', 'lie', 'talk', 'arms', 'call'], SEAT_X = 60;
+const seats = createCrowd({ capacity: 32, lodDistance: 15, castShadow: SHADOWS });
+scene.add(seats.object); seats.setCount(SEATS.length);
+const wood = new THREE.MeshLambertMaterial({ color: 0x7a6a55 }), put = (w, h, d, x, y, z, tilt = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.position.set(x, y, z); m.rotation.x = tilt; m.castShadow = m.receiveShadow = SHADOWS; scene.add(m); };
+const turnSeats = Number(params.get('turn')) || 0, seatLook = params.has('look') ? Number(params.get('look')) : 40;
+SEATS.forEach((p, k) => {
+  const x = SEAT_X + (k % 7) * 1.7, z = k < 7 ? 0 : 3.2; // facing +z: the origin below the seat's front edge
+  seats.set(k, { x, y: 0, z, heading: Math.PI + turnSeats, speed: 0, pose: p, look: randomLook(seatLook + k) }); seats.setIdleTime(k, (Number(params.get('at')) || 0));
+  if (turnSeats) return;
+  if (/^sit(?!Step)/.test(p)) put(1.2, 0.05, 0.37, x, 0.42, z - 0.185); // the seat's top at 0.445
+  if (p === 'sit' || p === 'sitPhone' || p === 'sitLegs') put(1.2, 0.4, 0.03, x, 0.635, z - 0.37 - 0.064, -0.24);
+  if (p === 'sitTable') put(0.68, 0.03, 0.68, x, 0.725, z + 0.075 + 0.34);
+  if (p === 'sitStep') { put(1.2, 0.26, 0.5, x, 0.13, z - 0.25); put(1.2, 0.13, 0.6, x, 0.065, z + 0.3); }
+});
 
 // ---- 3. a crowd of N walking loops ----
 const N = Number(params.get('n')) || 200;
@@ -190,6 +206,7 @@ const VIEWS = {
   poses: [[0.6, 1.5, -7.6], [0.6, 0.85, -14]],
   posesback: [[0.6, 1.5, -20.5], [0.6, 0.85, -14]],
   crowd: [[0, 1.7, -27], [0, 1.0, -62]],
+  seats: [[65.1, 2.3, 7.6], [65.1, 0.75, 1.2]],
   far: [[0, 12, -5], [0, 0, -62]],
   top: [[0, 60, -30], [0, 0, -62]],
   bikes: [[40, 2.4, -24], [40, 0.8, -40]],
@@ -228,7 +245,7 @@ function step(dt) {
   crowd.update(dt, ctx);
   crowdMs.push(performance.now() - a);
   if (crowdMs.length > 600) crowdMs.shift();
-  lineup.update(dt, ctx);
+  lineup.update(dt, ctx); seats.update(dt, ctx);
   cyclists.update(dt, ctx);
   poseBikes.update(dt, ctx);
   parked.update(dt, ctx);
@@ -255,4 +272,4 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-window.__dev = { THREE, scene, camera, renderer, crowd, lineup, cyclists, parked, presets, frame, step, crowdMs, ctx };
+window.__dev = { THREE, scene, camera, renderer, crowd, lineup, seats, cyclists, parked, presets, frame, step, crowdMs, ctx, camPos, camTarget };

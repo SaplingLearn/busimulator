@@ -28,6 +28,7 @@
 
 import { stopTimes, B_BRANCH_LINE, SERVICE } from './transit-schedule.js';
 import { SPOT, SEAT_HEIGHT } from './people-places.js';
+import { SPOT_FIELDS } from './poses.js';
 import { POSE, FEET, SIT_TIME, seated, ease } from './poses.js';
 export { POSE };
 
@@ -95,7 +96,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const N = P.capacity, NB = P.bikeCapacity, MR = P.maxRoute;
   const W = net.walk, nX = W.nodeX, nZ = W.nodeZ, nN = W.nodes.length;
   const edges = W.edges, crossings = net.crossings;
-  const spots = places.spots, hot = places.hotspots, roadEdge = places.roadEdge;
+  let spots = places.spots; const hot = places.hotspots, roadEdge = places.roadEdge;
   const R = P.radius, RB = P.bikeRadius, BODY = P.radiusBody;
 
   // ---- walker state ------------------------------------------------------------------------
@@ -115,9 +116,22 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const enteredX = new Int32Array(N).fill(-1);  // crossing id entered (events for tests)
   const enteredAt = new Float64Array(N), enteredState = new Uint8Array(N), enteredJay = new Uint8Array(N);
   const onEdgeCrossing = new Int32Array(N).fill(-1);
-  const spotOcc = new Int32Array(spots.n).fill(-1);
+  let spotOcc = new Int32Array(spots.n).fill(-1);
   const spotsPerHot = new Float32Array(hot.length);
-  for (let s = 0; s < spots.n; s++) spotsPerHot[spots.hot[s]]++;
+  const countSpots = () => { spotsPerHot.fill(0); for (let s = 0; s < spots.n; s++) if (spots.hot[s] >= 0) spotsPerHot[spots.hot[s]]++; };
+  countSpots();
+  /** The places to be used instead of places.spots (src/seats.js). Who is at one goes on standing or sitting there. */
+  function setSpots(list) {
+    const n = (list.length / SPOT_FIELDS) | 0, of = (k, A) => A.from({ length: n }, (_, s) => list[s * SPOT_FIELDS + k]), old = spots;
+    spots = { n, x: of(0, Float32Array), z: of(1, Float32Array), y: of(2, Float32Array), h: of(3, Float32Array), kind: of(4, Uint8Array), hot: of(5, Int16Array), node: of(6, Int32Array) };
+    spotOcc = new Int32Array(n).fill(-1);
+    for (let i = 0; i < used; i++) { // (they are the same place if they are on it)
+      const o = state[i] ? spotOf[i] : -1; if (o < 0) continue;
+      let to = -1; for (let s = 0; s < n && to < 0; s++) if (spotOcc[s] < 0 && spots.kind[s] === old.kind[o] && hyp(spots.x[s] - old.x[o], spots.z[s] - old.z[o]) < 0.05) to = s;
+      spotOf[i] = to; if (to >= 0) spotOcc[to] = i; else kill(i);
+    }
+    countSpots(); lastListH = -99; // (the lists round the player anew)
+  }
   const waitMask = new Uint32Array(crossings.length * 2);
   const hwCache = new Float32Array(edges.length).fill(NaN);
   let alive = 0;
@@ -185,6 +199,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   let lfx = 1e9, lfz = 1e9, lastListH = -1, areaWeight = 0;
   const AREA_REF = options.areaRef ?? 330; // the summed node weight of a busy stretch of Comm Ave (Marsh Plaza: about 390)
 
+  const SEAT_KIND = (k) => k === SPOT.bench || k === SPOT.sit || k === SPOT.table, seatN = []; // the seats round the player
+  /** The share of the seats that is taken: about noon more than at breakfast, few at night. */
+  const seatShare = () => (0.06 + 0.42 * busy * (1 - 0.8 * night)) * share;
   function refreshLists() {
     nLocal = 0; wLocal = 0; nEdge = 0; nFront = 0;
     const R2 = R * R, Re = (R * 0.8) ** 2;
@@ -208,6 +225,8 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       if (h.kind === 'platform' || h.kind === 'bus') hotW[k] /= share; // of fewer people more go to the stops
       hotSum += hotW[k];
     }
+    seatN.length = 0;
+    for (let s = 0; s < spots.n; s++) if (SEAT_KIND(spots.kind[s]) && hyp(spots.x[s] - fx, spots.z[s] - fz) < R - 12) seatN.push(s);
     nLocalB = 0; wLocalB = 0;
     for (const b of bikes) {
       if (blind[b.id]) continue;
@@ -370,6 +389,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (let attempt = 0; attempt < 5; attempt++) {
       const r = rng();
       let b = -1, g = GOAL.edge, sp = -1;
+      if (attempt === 0 && seatN.length && !warming && gsize[i] === 1 && pref[i] < 2 && rng() < 0.12) { // to a bench, as long as not too many are taken
+        let taken = 0, n = 0; for (const s of seatN) { if (spotOcc[s] >= 0) taken++; else if (spots.kind[s] !== SPOT.table && hyp(spots.x[s] - x[i], spots.z[s] - z[i]) < 120 && rng() * ++n < 1) sp = s; }
+        if (sp >= 0 && taken < seatN.length * seatShare() && plan(i, from, spots.node[sp])) { goal[i] = GOAL.spot; spotOf[i] = sp; spotOcc[sp] = i; state[i] = ST.walk; return true; }
+        sp = -1;
+      }
       const pHot = 0.5 * (1 - 0.5 * night), pFront = 0.28;
       if (r < pHot && hotSum > 0) {
         let pick = rng() * hotSum, hi = 0;
@@ -377,7 +401,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         const h = hot[hi];
         if (hotW[hi] <= 0) continue;
         if (h.kind === 'platform' || h.kind === 'bus' || (h.kind === 'plaza' && rng() < 0.3) || (h.kind === 'dorm' && rng() < 0.35) || (h.kind === 'lawn' && rng() < 0.6)) {
-          sp = freeSpotAt(hi, h.kind === 'plaza' ? SPOT.sit : h.kind === 'dorm' ? SPOT.stand : h.kind === 'lawn' ? SPOT.grass : -1, h.kind === 'plaza' ? SPOT.step : -2);
+          sp = freeSpotAt(hi, h.kind === 'plaza' ? SPOT.sit : h.kind === 'dorm' ? SPOT.stand : h.kind === 'lawn' ? SPOT.grass : h.kind === 'bus' ? SPOT.bus : SPOT.platform, h.kind === 'plaza' ? SPOT.step : -2);
           if (sp >= 0) { b = spots.node[sp]; g = GOAL.spot; }
         }
         if (b < 0 && (h.kind === 'plaza' || h.kind === 'lawn')) {
@@ -489,13 +513,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     timer[i] = remaining;
     return i;
   }
+  /** What they do at a place of each kind (SPOT), the likelier the more often it is here. */
+  const WAYS = [];
+  WAYS[SPOT.sit] = ['sitForward', 'sitForward', 'sitPhone']; WAYS[SPOT.bench] = ['sit', 'sit', 'sitPhone', 'sitPhone', 'sitLegs', 'sitLegs', 'sitForward'];
+  WAYS[SPOT.table] = ['sitTable', 'sitTable', 'sitPhone']; WAYS[SPOT.step] = ['sitStep']; WAYS[SPOT.grass] = ['cross', 'cross', 'stretched', 'stretched', 'knees', 'knees', 'lie'];
+  WAYS[SPOT.stand] = ['stand', 'phone', 'phone', 'call', 'arms', 'wait']; WAYS[SPOT.platform] = WAYS[SPOT.bus] = ['phone', 'phone', 'phone', 'wait', 'wait', 'stand', 'arms', 'call'];
+  const oneOf = (l) => POSE[l[(rng() * l.length) | 0]];
   function settleAtSpot(i, s) {
     spotOf[i] = s; spotOcc[s] = i;
     state[i] = ST.idle; act[i] = ACT.spot;
     tx[i] = spots.x[s]; tz[i] = spots.z[s]; tYaw[i] = spots.h[s]; ty[i] = spots.y[s];
     const k = spots.kind[s];
-    idlePose[i] = k === SPOT.step ? POSE.sitStep : k === SPOT.sit || k === SPOT.grass ? POSE.sit : k === SPOT.stand ? (rng() < 0.5 ? POSE.stand : POSE.phone) : (rng() < 0.45 ? POSE.phone : POSE.wait);
-    timer[i] = k === SPOT.sit || k === SPOT.step ? 60 + rng() * 360 : k === SPOT.stand ? 30 + rng() * 120 : 1e9; // platforms and stops: until the ride comes
+    idlePose[i] = oneOf(WAYS[k]);
+    timer[i] = SEAT_KIND(k) || k === SPOT.step ? 60 + rng() * 360 : k === SPOT.stand ? 30 + rng() * 120 : 1e9; // platforms and stops: until the ride comes
     if (k === SPOT.bus) timer[i] = 120 + rng() * 400; // some give up and walk
     if (k === SPOT.grass) timer[i] = 180 + rng() * 1200;
   }
@@ -506,7 +536,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const a0 = rng() * TAU;
     const members = [i];
     for (let j = 0; j < used; j++) if (state[j] && leader[j] === i) members.push(j);
-    const rad = size === 2 ? 0.42 : 0.55;
+    const rad = size === 2 ? 0.52 : size === 3 ? 0.62 : 0.72; // (room for the hands of who talks)
     members.forEach((m, k) => {
       const a = a0 + (k / members.length) * TAU;
       tx[m] = cx + Math.cos(a) * rad; tz[m] = cz + Math.sin(a) * rad;
@@ -519,7 +549,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       tYaw[m] = Math.atan2(-(cx - tx[m]), -(cz - tz[m])) + (rng() - 0.5) * 0.5;
       ty[m] = places.groundY(tx[m], tz[m]);
       state[m] = ST.goto; act[m] = ACT.groupStand;
-      idlePose[m] = rng() < 0.25 ? POSE.phone : POSE.stand;
+      idlePose[m] = k === 0 ? POSE.talk : oneOf(['stand', 'stand', 'arms', 'talk', 'phone']); // one of them always talks
       timer[m] = duration;
     });
   }
@@ -1128,6 +1158,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     pose[i] = POSE.walk;
   }
 
+  /** At the tables people come and go while nobody looks. */
+  function refillTables() {
+    let all = 0, taken = 0, pick = -1, n = 0;
+    for (const s of seatN) { if (spots.kind[s] !== SPOT.table) continue; all++; if (spotOcc[s] >= 0) taken++; else if (!isVisible(spots.x[s], spots.z[s], 3) && rng() * ++n < 1) pick = s; }
+    if (pick >= 0 && taken < all * seatShare()) spawnAtSpot(pick, 60 + rng() * 360);
+  }
   function leaveSpot(i) {
     const s = spotOf[i];
     if (s >= 0 && spotOcc[s] === i) spotOcc[s] = -1;
@@ -1165,6 +1201,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         return;
       }
       if (act[i] === ACT.spot) {
+        if (spots.kind[spotOf[i]] === SPOT.table) { if (warming || !isVisible(x[i], z[i], 3)) kill(i); else timer[i] = 5 + rng() * 10; return; } // (from a table nobody goes in view: he would walk through it)
         if (!seated(idlePose[i]) || warming) { leaveSpot(i); return; }
         x[i] -= Math.sin(tYaw[i]) * FEET[idlePose[i]]; z[i] -= Math.cos(tYaw[i]) * FEET[idlePose[i]]; // he gets up: over his feet
         idlePose[i] = POSE.stand; rise[i] = SIT_TIME + 0.1; return;
@@ -1754,6 +1791,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     relaxOverlaps(dt);
     for (let i = 0; i < used; i++) if (state[i]) keepOnPlatform(i);
     if (frame % 240 === 0) refillPlatforms();
+    if (frame % 150 === 75) refillTables();
     // keep the streets populated: new walkers where nobody can see them appear
     const want = targets();
     let walking = countWalking();
@@ -1781,12 +1819,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     warming = true;
     // sitting, standing and waiting at their spots
     for (let s = 0; s < spots.n; s++) {
-      const hs = hot[spots.hot[s]];
+      const hs = spots.hot[s] >= 0 ? hot[spots.hot[s]] : null;
       if (hyp(spots.x[s] - fx, spots.z[s] - fz) > R - 5) continue;
       const k = spots.kind[s];
       const p = k === SPOT.platform ? (2 + 9 * busy * (1 - 0.6 * night)) / spotsPerHot[spots.hot[s]] : k === SPOT.bus ? 0.15 + 0.45 * busy
-        : k === SPOT.grass ? lawnFactor(h) * share : (hs.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6)) * share;
-      if (rng() < p) spawnAtSpot(s, k === SPOT.sit || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
+        : k === SPOT.grass ? lawnFactor(h) * share : SEAT_KIND(k) ? seatShare() : (hs?.kind === 'dorm' ? 0.3 + 0.25 * night : 0.08 + 0.7 * busy * (1 - night * 0.6)) * share;
+      if (rng() < p) spawnAtSpot(s, SEAT_KIND(k) || k === SPOT.step || k === SPOT.stand ? 10 + rng() * 300 : k === SPOT.bus ? 30 + rng() * 300 : k === SPOT.grass ? 60 + rng() * 900 : 1e9);
     }
     // groups talking on the plazas
     for (let hi = 0; hi < hot.length; hi++) {
@@ -1820,7 +1858,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rN, rK, rLen, goal, tx, tz, tYaw, spotOf,
     bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
-    shown, step, reset, writeObstacles, setPosts, setShare, get share() { return share; },
+    shown, step, reset, writeObstacles, setPosts, setSpots, get spots() { return spots; }, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },

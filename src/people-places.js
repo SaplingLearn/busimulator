@@ -33,11 +33,10 @@ import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
 import { stationShut } from './kenmore-station.js';
 
 export const SEAT_HEIGHT = 0.45;
-export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5 };
+/** sit: a rim or a seat without a back; bench: one with a back; table: a chair or bench at a table (src/seats.js). */
+export const SPOT = { sit: 0, stand: 1, platform: 2, bus: 3, grass: 4, step: 5, bench: 6, table: 7 };
 /** Seat above the feet in the 'sitStep' pose: two risers (src/character.js SIT_STEP_DROP). */
 const STEP_SEAT_DROP = 0.26;
-/** Sitting on the grass: the sit pose lowered so the seat is the ground (legs folded under). */
-export const GRASS_SIT_Y = -0.36;
 
 // Marsh Chapel's front steps and planters, as tools/closeup/chapel_theology.py builds them (steps_main):
 // ten risers up to a landing before the doors, between two cheek walls, from the line STEP_A to STEP_B
@@ -569,6 +568,15 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     const fill = ncStart.slice(0, ncw * nch);
     for (let n = 0; n < nN; n++) ncItems[fill[cellOf(n)]++] = n;
   }
+  /** Walk nodes off the road that one reaches from (x, z) straight on, the nearest first. */
+  function clearNodes(x, z, maxD) {
+    const l = [], r = Math.ceil(maxD / NC), ci = Math.floor((x - B.minX) / NC), cj = Math.floor((z - B.minZ) / NC);
+    for (let j = Math.max(0, cj - r); j <= Math.min(nch - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(ncw - 1, ci + r); i++) for (let k = ncStart[j * ncw + i]; k < ncStart[j * ncw + i + 1]; k++) {
+      const n = ncItems[k], d = hyp(nX[n] - x, nZ[n] - z);
+      if (d < maxD && deg(n) && roadClear(nX[n], nZ[n]) >= 0.5 && !kerbNode[n]) l.push([d, n]);
+    }
+    return l.sort((a, b) => a[0] - b[0]).map((e) => e[1]).filter((n) => straightClear(x, z, nX[n], nZ[n])).slice(0, 8);
+  }
   function nearestClearNode(x, z, maxD = 40, strict = false) {
     let best = -1, bd = maxD;
     const r = Math.ceil(maxD / NC), ci = Math.floor((x - B.minX) / NC), cj = Math.floor((z - B.minZ) / NC);
@@ -683,7 +691,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       ...[-69.5, -66.6].map((z) => ({ x: -75.5, z, h: WEST })),
     ];
     for (const b of want) if (collision.isFree(b.x, b.z, 0.9) && treeFree(b.x, b.z, 1.1) && laneClear(b.x, b.z) > 1.5) benches.push(b);
-    for (const b of benches) for (const off of [-0.45, 0.45]) {
+    for (const b of benches) for (const off of [-0.45, 0.45]) { // (as every other bench once src/seats.js has been through)
       const c = Math.cos(b.h), sn = Math.sin(b.h);
       // the seat's front edge: 0.22 m in front of the bench centre line
       const x = b.x + c * off - sn * 0.22, z = b.z - sn * off - c * 0.22;
@@ -741,8 +749,8 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       const n = nearestClearNode(x, z, 40);
       // a friend beside some of them, facing the same way or turned in
       const h0 = hashU(k, hi) * 6.28;
-      addSpot(x, z, GRASS_SIT_Y, h0, SPOT.grass, hi, n);
-      if (hashU(k, hi + 5) < 0.4) addSpot(x + Math.cos(h0) * 0.85, z - Math.sin(h0) * 0.85, GRASS_SIT_Y, h0 + (hashU(k, 9) - 0.5) * 1.2, SPOT.grass, hi, n);
+      addSpot(x, z, 0, h0, SPOT.grass, hi, n);
+      if (hashU(k, hi + 5) < 0.4) addSpot(x + Math.cos(h0) * 0.85, z - Math.sin(h0) * 0.85, 0, h0 + (hashU(k, 9) - 0.5) * 1.2, SPOT.grass, hi, n);
     }
   });
 
@@ -793,7 +801,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     if (!h.pts || !h.pts.length) return null;
     const k = (Math.floor(rng() * (h.pts.length >> 1))) * 2;
     out.x = h.pts[k] + (rng() - 0.5) * 1.5; out.z = h.pts[k + 1] + (rng() - 0.5) * 1.5;
-    return collision.isFree(out.x, out.z, 0.6) ? out : null;
+    return (collision.forPlayer ?? collision).isFree(out.x, out.z, 0.6) ? out : null; // (furniture, trees and hedges too)
   }
   function plazaPoint(hi, rng, out) {
     const h = hotspots[hi];
@@ -802,7 +810,7 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     for (let k = 0; k < 12; k++) {
       const a = rng() * 2 * Math.PI, r = Math.sqrt(rng()) * h.r * 0.85;
       const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
-      if (!collision.isFree(x, z, 1.1) || laneClear(x, z) < 2.9 || bikeClear(x, z) < 2.5 || railClear(x, z) < 8 || edgeDist(x, z, near) < 1.6) continue;
+      if (!(collision.forPlayer ?? collision).isFree(x, z, 1.1) || laneClear(x, z) < 2.9 || bikeClear(x, z) < 2.5 || railClear(x, z) < 8 || edgeDist(x, z, near) < 1.6) continue;
       let clash = false;
       for (const a of AVOID) if (hyp(a.x - x, a.z - z) < a.r + 1.4) clash = true;
       for (const b of benches) if (hyp(b.x - x, b.z - z) < 2.2) clash = true;
@@ -814,5 +822,5 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, clearNodes, nX, nZ, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
 }

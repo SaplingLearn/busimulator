@@ -24,11 +24,14 @@ import {
   createPersonMaterials, createPersonInstanceGeometry, blobMaterial, BLOB_SHADOW_Y, randomLook, PART, PART2,
 } from './character.js';
 
-/** What a person is doing. walk and run pick their gait from the speed; 'walk' at 0 m/s stands. */
-export const POSE = { stand: 0, walk: 1, run: 2, wait: 3, phone: 4, sit: 5, ride: 6, sitStep: 7 };
+import { POSE, SIT_TIME, seated, ease } from './poses.js';
+export { POSE };
 const POSE_NAMES = Object.keys(POSE);
+/** The loop of each idle pose, and how he gets into it from standing; by pose number. */
+const LOOP = POSE_NAMES.map((n) => CLIP[n] ?? CLIP.stand), DOWN = POSE_NAMES.map((n) => CLIP[`${n}Down`] ?? -1);
 
 const BLEND_TIME = 0.3;          // s, cross-fade between poses
+const SEAT = 0.45, LOW = POSE_NAMES.map((n) => /^sit(?!Step)/.test(n)); // m; poses on a seat of that height
 const STOP_SPEED = 0.12;         // m/s: a walker slower than this stands
 const RUN_FROM = 2.4;            // m/s: a 'walk' faster than this runs (hysteresis 0.2)
 const WALK_STRIDES = [0.95, 1.6];   // the two baked walk clips (metres per cycle, reference size)
@@ -50,7 +53,7 @@ export function animationTexture() {
   CLIPS.forEach((c, ci) => {
     for (let f = 0; f <= c.frames; f++) {
       pose.reset();
-      c.pose(pose, (f % c.frames) / c.frames);
+      c.pose(pose, c.once ? f / c.frames : (f % c.frames) / c.frames);
       writeSkinRows(pose, f32, (start[ci] + f) * SKIN_ROWS * 4);
     }
   });
@@ -77,8 +80,9 @@ function sharedMaterials() {
 }
 
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
-const SEATED_OFF2 = PART2.suitcase;
-const PHONE_OFF2 = PART2.book;
+const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
+const OFF = POSE_NAMES.map((n) => (/^(sit|sitPhone|sitLegs|sitTable|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)); // a phone in the left hand
 
 /**
  * @param {{ capacity?: number, lodDistance?: number, farDistance?: number, maxDistance?: number,
@@ -130,6 +134,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const roll = new Float32Array(N), pitch = new Float32Array(N);
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
+  const seat = new Int8Array(N).fill(-1), sat = new Float32Array(N); // the seated pose he is in, on the way to or from; how far (s of SIT_TIME, 0..1)
   const LOOK = 23; // mask, inflate, build x4, colours x16, mask2
   const looks = new Float32Array(N * LOOK);
   const lookObj = new Array(N).fill(null);
@@ -150,7 +155,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   }
 
   /** Texture v of clip `ci` at `phase`. */
-  const vOf = (ci, phase) => (anim.start[ci] + (phase - Math.floor(phase)) * anim.frames[ci] + 0.5) / anim.rows;
+  const vOf = (ci, phase) => (anim.start[ci] + (CLIPS[ci].once ? phase : phase - Math.floor(phase)) * anim.frames[ci] + 0.5) / anim.rows;
   const idlePhase = (ci, i) => idleT[i] / CLIPS[ci].duration;
 
   /** The one clip that best stands for pose p of person i, and its phase (into animOut[0..1]). */
@@ -158,12 +163,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
     switch (p) {
       case POSE.walk: { const w = strideWeight(i, false); out[o] = w < 0.5 ? CLIP.walkShort : CLIP.walkLong; out[o + 1] = gait[i]; break; }
       case POSE.run: { const w = strideWeight(i, true); out[o] = w < 0.5 ? CLIP.runShort : CLIP.runLong; out[o + 1] = gait[i]; break; }
-      case POSE.wait: out[o] = CLIP.wait; out[o + 1] = idlePhase(CLIP.wait, i); break;
-      case POSE.phone: out[o] = CLIP.phone; out[o + 1] = idlePhase(CLIP.phone, i); break;
-      case POSE.sit: out[o] = CLIP.sit; out[o + 1] = idlePhase(CLIP.sit, i); break;
-      case POSE.sitStep: out[o] = CLIP.sitStep; out[o + 1] = idlePhase(CLIP.sitStep, i); break;
       case POSE.ride: out[o] = CLIP.ride; out[o + 1] = ride[i]; break;
-      default: out[o] = CLIP.stand; out[o + 1] = idlePhase(CLIP.stand, i);
+      default: out[o] = LOOP[p]; out[o + 1] = idlePhase(LOOP[p], i);
     }
   }
   /** 0..1 between the short and the long baked stride for person i at its speed. */
@@ -196,11 +197,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
 
   function writeRecord(dst, slot, i) {
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    dst[o] = px[i]; dst[o + 1] = py[i]; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
-    const e = eff[i], m2 = looks[l + 22];
+    const e = eff[i], m2 = looks[l + 22] & ~OFF2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
-    dst[o + 7] = m2 === 0 ? 0 : e === POSE.sit || e === POSE.sitStep ? m2 & ~SEATED_OFF2 : e === POSE.phone ? m2 & ~PHONE_OFF2 : m2;
-    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = e === POSE.phone ? (looks[l] | PART.phone) : looks[l]; dst[o + 11] = looks[l + 1];
+    dst[o + 7] = m2;
+    dst[o + 8] = roll[i]; dst[o + 9] = pitch[i]; dst[o + 10] = (looks[l] & ~OFF[e]) | HOLDS[e]; dst[o + 11] = looks[l + 1];
     for (let k = 0; k < 20; k++) dst[o + 12 + k] = looks[l + 2 + k];
   }
 
@@ -224,11 +225,13 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       if (!visible[i]) continue;
       const h = looks[i * LOOK + 2];
       // ---- animation state ----
-      const p = effectivePose(i);
+      const p = effectivePose(i), was = fresh[i];
       if (fresh[i]) { eff[i] = prev[i] = p; blend[i] = 1; lastHd[i] = hd[i]; lastSpeed[i] = speed[i]; fresh[i] = 0; }
       else if (p !== eff[i]) { prev[i] = eff[i]; eff[i] = p; blend[i] = 0; }
       if (blend[i] < 1) blend[i] = Math.min(1, blend[i] + dt / BLEND_TIME);
-      const e = eff[i], pr = blend[i] < 1 ? prev[i] : e;
+      const e = eff[i], pr = blend[i] < 1 ? prev[i] : e, down = seated(e);
+      if (was) { seat[i] = down ? e : -1; sat[i] = down ? 1 : 0; } else if (down) { if (seat[i] !== e && sat[i] <= 0) idleT[i] = -SIT_TIME; seat[i] = e; if (sat[i] < 1) sat[i] = Math.min(1, sat[i] + dt / SIT_TIME); } // (the loop starts as he has sat down)
+      else if (seat[i] >= 0 && (sat[i] -= dt / SIT_TIME) <= 0) { sat[i] = 0; seat[i] = -1; }
       const gaitOn = e === POSE.walk || e === POSE.run || pr === POSE.walk || pr === POSE.run;
       if (gaitOn && speed[i] > 1e-3) gait[i] = (gait[i] + cadence(i, e === POSE.run || (e !== POSE.walk && pr === POSE.run)) * dt) % 1;
       idleT[i] += dt;
@@ -257,7 +260,12 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       }
 
       // ---- clips ----
-      if (blend[i] >= 1) {
+      if (seat[i] >= 0 && sat[i] < 1) { // sitting down or getting up
+        const k = ease(sat[i]), first = Math.min(1, sat[i] * 5); // (out of the pose he stood in)
+        dominant(down ? pr : e, i, animOut, 0);
+        if (seated(down ? pr : e)) { animOut[0] = CLIP.stand; animOut[1] = 0; }
+        animOut[2] = vOf(animOut[0], animOut[1]); animOut[3] = vOf(DOWN[seat[i]], k); animOut[4] = first;
+      } else if (blend[i] >= 1) {
         if (e === POSE.walk || e === POSE.run) {
           const run = e === POSE.run;
           animOut[0] = run ? CLIP.runShort : CLIP.walkShort; animOut[1] = run ? CLIP.runLong : CLIP.walkLong;

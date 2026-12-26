@@ -43,7 +43,7 @@ export function createLife(port, ctx, files = {}) {
   const plain = (list) => Array.from(list, ({ ax, az, bx, bz, base, top, name, pad }) => ({ ax, az, bx, bz, base, top, name, pad }));
   const collision = ctx.collision, addWalls = collision.addWalls;
   collision.addWalls = (walls, kind, o) => { // (`extra` ones stop only the player)
-    if (!o?.extra && !life.failed) port.postMessage({ walls: plain(walls), kind });
+    if (!life.failed) port.postMessage({ walls: plain(walls), kind, extra: !!o?.extra });
     return addWalls(walls, kind, o);
   };
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls) } });
@@ -56,6 +56,7 @@ export function createLife(port, ctx, files = {}) {
     m.share = k;
   };
   people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
+  people.setSpots = (spots) => { if (!life.failed) port.postMessage({ spots }); };
 
   function fail(why) {
     if (life.failed) return;

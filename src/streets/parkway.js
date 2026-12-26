@@ -8,6 +8,7 @@
 // photographs and dates in docs/streets/river.md (branch realism/streets) sections 3, 6 and 8; ESTIMATE
 // the turnpike's barriers and fences. No lettering but the plain words SLOW and LOOK.
 
+import { RIVER_BENCHES as BENCHES } from './river-benches.js';
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
 import { way } from './ways.js';
@@ -17,7 +18,7 @@ import { PALETTE } from '../ground.js';
 const hyp = Math.hypot;
 const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
 const motor = (r) => r.k === 'motorway' || r.k === 'motorway_link';
-const BENCHES = [[-182.4, -223.1], [-118.4, -226.3], [-105.4, -221.3], [-90.3, -220.5], [-77.2, -219], [-55, -212.4], [256, -157.3], [461.6, -170.2], [481.1, -165.9], [511.6, -176.4], [523.6, -178.2], [537.6, -175.3], [544.6, -129], [549.6, -141.5], [552.9, -156], [553.6, -177.6], [564.1, -128.6], [578.7, -181.5], [607.4, -169.2], [627.3, -161.6], [645.4, -151], [686.7, -143.4], [702, -128.5], [720.5, -124.5], [751.2, -116.5]];
+
 
 /** Lines of the map in 16 m cells: who is near a point? */
 class Near {
