@@ -1,28 +1,20 @@
 # Insides: where they stand (2026-12-26)
 
-Branch `realism/interiors`, built on `claude/realism-pass` at 9fd0854. Read `docs/interiors-kit.md` first (a worked example that builds as it
+Read `docs/interiors-kit.md` first (a worked example that builds as it
 stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 
 ## Done
 - The engine: walk in through the real front door, stairs, lifts, doors, light by day and night, `?inside=<osm id>`.
 - The shared kit of furniture and fittings.
-- 264 row houses and Marsh Chapel: 11,799 rooms, 7.1 MB in all.
+- 264 row houses and Marsh Chapel: 11,451 rooms, 7.0 MB in all.
 - The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.40 MB.
   `tools/interiors/auto.py` lists them; `tools/interiors/_auto/base.py` lays a floor out from cells, `uses.py`, `learn.py`, `work.py` and
-  `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building. All checks pass.
+  `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building.
+- Apartment buildings and shops (`flats_shops.py`, 12), other generic buildings (`generic.py`, 15) and the School of Theology (`theology.py`),
+  2026-12-26. The two open arcades beside it (way/1007090934, way/1007090938) have nothing inside.
 
-The scores of the houses and the chapel (265) were given by the builder, mostly from the automatic test. Nobody else has judged them, and only 27 of the 264
-houses were looked at in pictures.
-
-## Left: 30 of the first 332 buildings
-
-**Apartment buildings and shops (`flats_shops`, 12)**: way/29559484 (660 Beacon Street), way/485216309, way/485216311, way/485216313, way/485216314, relation/9686033, relation/9686032, way/1189253160 (722;726 Commonwealth Avenue), way/1189253162 (714 Commonwealth Avenue), way/1189253163 (712 Commonwealth Avenue), way/1189253164 (710 Commonwealth Avenue), way/1189253165 (708 Commonwealth Avenue).
-
-**Other generic buildings (`generic`, 15)**: way/29584368 (12 Arundel Street), way/29635363 (141 Carlton Street), way/29786804 (Boston University Sailing Pavilion), way/29793571 (BU Children's Center), way/29820161 (150 Mountfort Street), way/212272574, relation/65059, relation/9685954, way/29588011 (25;23 Aberdeen Street), way/29680834, way/29792470 (19;21 Aberdeen Street), way/29793580 (53 Worthington Road), way/29949141, way/263551761 (DeWolfe Boathouse), relation/9685889 (838 Beacon Street).
-
-**School of Theology and the two arcades (`chapel_theology`, 3)**: way/1007090934, way/1007090938, way/1007090933 (School of Theology).
-
-Unfinished code for the first two groups is in `tools/interiors/_drafts/`.
+That is every one of the first 332 buildings. The scores of the houses and the chapel (265) were given by the builder, mostly from the
+automatic test; 27 of the 264 houses were looked at in pictures then, and 34 on 2026-12-26 inside today's game.
 
 ## Left: the other 120 buildings
 The schools, halls, science, sport, Kenmore and landmark buildings. No inside has been started. Build an inside only after its outside is
