@@ -213,7 +213,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
             float a = t.a * (1.0 + 0.3 * mip), door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (a < mix(0.42, 0.12 + 0.6 * door, min(1.0, mip))) discard;
             float two = vLeaf.z > 16.5 ? clamp((t.b - 0.62) * 2.8, 0.0, 1.0) : 0.0; t.b = mix(t.b, 0.5, two);
-            n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.55);
+            n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.7);
             // the second colour: so much lighter than the leaves, or (0) twigs, which go with the bark
             if (two > 0.5 && uSecond == 0.0) r = min(0.44, t.r * vLeaf.w);
             else r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum * mix(1.0, uSecond, two) / 3.8);

@@ -23,6 +23,16 @@ export const Q = {
 export const cardShare = (q) => Math.min(1, Math.max(Q.least, (Q.full / Math.max(q, 0.01)) ** Q.power));
 export const barkShare = (q) => Math.min(1, Math.max(Q.barkLeast, (Q.bark / Math.max(q, 0.01)) ** Q.barkPower));
 
+/** How much of the sun reaches a place in a crown: less the more leaves stand between. p: place in a ball for a crown; both shaders. */
+const SUNLIT = /* glsl */`
+float sunlit(vec3 p, vec3 sun) {
+  float b = dot(p, sun), through = max(0.0, sqrt(max(b * b + 1.0 - dot(p, p), 0.0)) - b);
+  vec3 w = p * 5.2; // whole boughs in light or in shade
+  float bough = sin(w.x + 1.3 * sin(w.y * 1.1 + 0.7)) * sin(w.y * 1.2 + sin(w.z * 0.9)) * sin(w.z + 1.1 * sin(w.x * 0.8));
+  return clamp(exp(-1.15 * through) * (1.0 + 0.7 * bough) + 0.12 * bough, 0.03, 1.0);
+}`;
+const CROWN = [1.15, 0.9]; // that ball: its middle over the foot and its radius, in the tree's radii
+
 /** Views in the picture atlas: rows of [elevation in degrees, how many directions round]. */
 export const VIEWS = [[3, 8], [30, 5], [57, 5], [82, 3]];
 export const VIEW_COUNT = VIEWS.reduce((n, v) => n + v[1], 0);
@@ -84,11 +94,11 @@ export function treeMaterial(U) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${PARS}${PICTURE_VERT}
+      .replace('#include <common>', `#include <common>\n${PARS}${PICTURE_VERT}${SUNLIT}
         varying vec4 vLeaf;                       // uv, style, shade
         varying vec4 vMore;                       // bark colour (picture) or second colour (spray in flower), dither fade
         varying vec3 vR, vUp;                     // the picture's axes in view space; bark: local place
-        varying vec3 vLamp;`)
+        varying vec4 vLamp;                       // light of the nearest lantern; w: share of the sun (the picture's is worked out for each pixel)`)
       // the instance colour is the leaf colour: bark keeps its own
       .replace('#include <color_vertex>', '')
       .replace('#include <beginnormal_vertex>', /* glsl */`
@@ -126,6 +136,7 @@ export function treeMaterial(U) {
             if (aK.y >= LEAF) { float most = room / (reach * 0.8); size = most < 0.3 ? 0.0 : min(size, most); }
             else size *= smoothstep(0.0, 0.3, room);
           }
+          if (aK.y >= LEAF) size *= smoothstep(0.5, 1.9, distance(cameraPosition, (batchingMatrix * vec4(position - aOff, 1.0)).xyz)); // no spray in the camera's face
           if (tree.w > 1.5) { // pruned to let people pass (stand.js pruning): over 4 on a lawn, there only wood
             vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz - foot; bool wood = aK.y < LEAF && aK.x > 0.0;
             if (c.y < ${F(HEAD)} && (tree.w < 3.5 ? wood || aK.y >= LEAF : wood && length(c.xz) > ${F(FORK)})) { size = 0.0; cutUp = (${F(HEAD)} - c.y) / length(bm3[1]); } // the limb ends in a point at that height
@@ -153,11 +164,15 @@ export function treeMaterial(U) {
           vec3 wp = (batchingMatrix * vec4(transformed, 1.0)).xyz, d = lamp.xyz - wp;
           float dd = dot(d, d);
           vec3 wn = normalize(bm3 * (aK.y >= PICTURE ? vec3(0.0, -0.6, 0.0) + picV * 0.4 : normal));
-          vLamp = (lamp.w > 1.5 ? vec3(1.0, 0.74, 0.44) : vec3(0.95, 0.94, 0.9)) * (min(lamp.w, 1.0) * 1.2) * (0.35 + 0.65 * max(dot(wn, d) * inversesqrt(dd), 0.0)) / (1.0 + dd * 0.11);
+          vLamp.rgb = (lamp.w > 1.5 ? vec3(1.0, 0.74, 0.44) : vec3(0.95, 0.94, 0.9)) * (min(lamp.w, 1.0) * 1.2) * (0.35 + 0.65 * max(dot(wn, d) * inversesqrt(dd), 0.0)) / (1.0 + dd * 0.11);
+          vLamp.w = 1.0;
+          #if NUM_DIR_LIGHTS > 0
+            if (aK.y >= LEAF && aK.y < PICTURE) vLamp.w = sunlit(((wp - foot) / tree.x - vec3(0.0, ${F(CROWN[0])}, 0.0)) / ${F(CROWN[1])} + (tree.w - floor(tree.w)) * 0.001, transformNormalByInverseViewMatrix(directionalLights[0].direction, viewMatrix));
+          #endif
         }`);
     // directionalLights is a fragment-side struct in the Lambert shader: declare what the vertex needs
     sh.vertexShader = sh.vertexShader.replace('void main() {', /* glsl */`
-      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      #if NUM_DIR_LIGHTS > 0
         struct DirectionalLight { vec3 direction; vec3 color; };
         uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
       #endif
@@ -169,7 +184,10 @@ export function treeMaterial(U) {
         uniform sampler2D uLeaves;
         uniform float uLampOn;
         varying vec4 vLeaf, vMore;
-        varying vec3 vR, vUp, vLamp;
+        varying vec3 vR, vUp;
+        varying vec4 vLamp;
+        ${SUNLIT}
+        float sunny = 1.0, glow = 0.0; // share of the sun on this leaf; 1: near enough to see it shine through
         float leafy = 0.0, petal = 0.0, pale = 0.0; // 1: leaf, 0: bark; 1: no green in it; 1: a petal, white to pink
         vec3 tilt = vec3(0.0);
         float hash2(vec2 p) { p = fract(p * vec2(0.1031, 0.11369)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
@@ -179,7 +197,7 @@ export function treeMaterial(U) {
         float barkHeight(vec2 p, int style, out float w) {
           w = 0.0;
           if (style == 1) { float x = p.x + 0.9 * noise2(vec2(p.x * 0.7, p.y * 4.0)) + 0.35 * noise2(p * vec2(1.3, 13.0)); float r = abs(fract(x) - 0.5) * 2.0; return smoothstep(0.1, 0.75, r) * (0.75 + 0.25 * noise2(vec2(p.x, p.y * 30.0))); }
-          if (style == 2) { float x = p.x * 0.8 + 0.7 * noise2(vec2(p.x * 0.6, p.y * 2.2)); float r = abs(fract(x) - 0.5) * 2.0, c = noise2(vec2(floor(x) * 7.0, p.y * 3.5)); return smoothstep(0.06, 0.3, r) * smoothstep(0.2, 0.32, abs(c - 0.5) + 0.12) * (0.8 + 0.2 * c); }
+          if (style == 2) { float x = p.x * 0.8 + 0.7 * noise2(vec2(p.x * 0.6, p.y * 2.2)); float r = abs(fract(x) - 0.5) * 2.0, c = noise2(vec2(floor(x) * 7.0 + 0.9 * fract(x), p.y * 3.5 + 0.7 * noise2(p * vec2(2.0, 7.0)))); return smoothstep(0.06, 0.3, r) * smoothstep(0.09, 0.2, abs(c - 0.5) + 0.12) * (0.8 + 0.2 * c); }
           if (style == 3 || style == 6) { float a = noise2(p * vec2(0.9, 9.0)), b = noise2(p * vec2(1.7, 17.0) + 7.0); w = smoothstep(0.56, 0.6, a * 0.65 + b * 0.35); return 0.75 + 0.25 * step(0.45, b) - 0.35 * w; }
           if (style == 4) { float r = noise2(vec2(p.x * 0.9, p.y * 60.0)); return 1.0 - 0.45 * smoothstep(0.7, 0.82, r) * step(0.4, noise2(p * vec2(0.8, 20.0))); }
           if (style == 0) return 0.72 + 0.28 * noise2(p * vec2(0.8, 5.0)) - 0.12 * smoothstep(0.55, 0.8, noise2(p * vec2(2.2, 6.0))) - 0.2 * smoothstep(0.75, 0.9, noise2(p * vec2(0.5, 2.0)));
@@ -198,6 +216,13 @@ export function treeMaterial(U) {
           pale = petal * smoothstep(0.25, 0.35, vColor.b);
           diffuseColor = vec4(c, pic.a);
           tilt = vec3(pic.gb * 2.0 - 1.0, 0.0);
+          #if NUM_DIR_LIGHTS > 0
+            vec3 pv = normalize(cross(vR, vUp)), up = vec3(viewMatrix[1].xyz);
+            vec3 inBall = vR * vLeaf.x + vUp * vLeaf.y; inBall += up * (0.98 - ${F(CROWN[0])}); inBall += pv * sqrt(max(0.0, 0.62 - dot(inBall, inBall))); inBall /= ${F(CROWN[1])};
+            // (in the world's axes, as in the vertex shader: the same boughs are light)
+            float s = sunlit(inBall * mat3(viewMatrix), directionalLights[0].direction * mat3(viewMatrix));
+            sunny = mix(1.0, 0.21 + s, leafy);
+          #endif
         } else if (vLeaf.z >= 15.0) {
           vec4 t = texture2D(uLeaves, vLeaf.xy);
           // small in the distance the leaves blur together: keep the share that is covered
@@ -206,14 +231,20 @@ export function treeMaterial(U) {
           float soft = min(1.0, t.a * (1.0 + mip * 0.3)), a = t.a * (1.0 + mip * 0.22);
           a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
           a = mix(a, max(a, soft), smoothstep(0.3, 1.5, mip)); // needles, leaflets and bare twigs must not vanish
-          // a spray seen from its edge is a dark stick: let it go
-          a *= smoothstep(0.05, 0.2, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
+          // a spray seen from its edge is a dark stick, and before that a comb of leaves drawn out long: let it go, leaf by leaf
+          float facing = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)));
+          float rank = (t.r - 0.49) * 2.6; // 0..1: how far up in the spray this leaf lies (leaves.js: the upper ones are the lighter)
+          bool loose = vLeaf.y > 0.75 && (vLeaf.x < 0.5 || vLeaf.x > 0.75); // bare twigs or blossom: no such order
+          float fine = 0.5 * log2(max(min(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 0.0001)), afar = loose ? 1.0 : smoothstep(0.6, 1.8, fine);
+          a *= mix(smoothstep(-0.12, 0.12, rank - 1.0 + 1.25 * smoothstep(0.1, 0.48, facing)), smoothstep(0.05, 0.2, facing), afar);
           if (a < 0.02) discard;
           leafy = 1.0;
           vec3 tone = vColor.rgb;
           if (vLeaf.z > 16.5) { float two = clamp((t.b - 0.62) * 2.8, 0.0, 1.0); tone = mix(tone, vMore.rgb, two); t.b = mix(t.b, 0.5, two); } // (leaves.js SECOND)
           petal = smoothstep(0.9, 1.1, tone.b * 1.4 / max(tone.g, 0.001)); pale = petal * smoothstep(0.25, 0.35, tone.b);
           diffuseColor = vec4(tone * t.r * 1.85 * vLeaf.w, a);
+          // the upper leaves of a spray catch the sun, the more of them the less stands before it
+          glow = 1.0; sunny = loose ? 0.5 + 0.7 * vLamp.w : 0.16 + 1.26 * smoothstep(-0.16, 0.16, rank - (1.0 - vLamp.w) * 1.05 + 0.02);
           tilt = vec3(t.gb * 2.0 - 1.0, 1.0);
         } else {
           float w, h = barkHeight(vLeaf.xy, int(vLeaf.z + 0.5), w);
@@ -230,7 +261,7 @@ export function treeMaterial(U) {
         if (vLeaf.z >= 31.0) normal = normalize(vR * tilt.x + vUp * tilt.y + cross(vR, vUp) * sqrt(max(0.02, 1.0 - dot(tilt.xy, tilt.xy))));
         else if (leafy > 0.5) {
           // each leaf lies a little differently
-          normal = normalize(normal + vec3(tilt.x, tilt.y * 0.8, 0.0) * 0.55);
+          normal = normalize(normal + vec3(tilt.x, tilt.y * 0.8, 0.0) * 0.7);
         } else if (dot(tilt, tilt) > 0.0) {
           vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
           float det = dot(dx, a);
@@ -245,12 +276,12 @@ export function treeMaterial(U) {
           // leaves scatter: the light wraps round, and against the sun it comes through, yellower (petals and twigs: as they are)
           float front = saturate((dotNL + 0.35 + 0.25 * pale) / (1.35 + 0.25 * pale));
           float against = pow(saturate(0.5 - 0.5 * dot(geometryViewDir, directLight.direction)), 3.0);
-          vec3 through = mix(vec3(1.25, 1.2, 0.35), vec3(1.05, 1.0, 1.0), petal) * (0.18 * saturate(0.35 - dotNL) + 0.75 * against);
-          irradiance = mix(vec3(saturate(dotNL)), front + through, leafy) * directLight.color;
+          vec3 through = mix(vec3(1.25, 1.2, 0.35), vec3(1.05, 1.0, 1.0), petal) * (0.18 * saturate(0.35 - dotNL) + 0.75 * against + 0.3 * saturate(-dotNL - 0.1) * glow);
+          irradiance = mix(vec3(saturate(dotNL)), front * sunny + through * mix(1.0, sunny, 0.7), leafy) * directLight.color;
         } else irradiance = saturate(dotNL) * directLight.color;`))
       .replace('#include <aomap_fragment>', /* glsl */`
-        reflectedLight.indirectDiffuse *= mix(1.0, mix(0.92, 1.15, pale), leafy);
-        totalEmissiveRadiance += diffuseColor.rgb * vLamp * uLampOn;`);
+        reflectedLight.indirectDiffuse *= mix(1.0, mix(0.92, 1.3, pale), leafy);
+        totalEmissiveRadiance += diffuseColor.rgb * vLamp.rgb * uLampOn;`);
     if (!sh.fragmentShader.includes('float against')) console.warn('[trees] the Lambert light chunk has changed: no light through the leaves');
   };
   m.customProgramCacheKey = () => 'trees';

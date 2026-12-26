@@ -23,6 +23,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
 | Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
+| Leaves up close | leaves of their true size on forked twigs, each folded along its midrib, rolled and with its shadow on those below; sprays bent, not flat cards; of each spray the upper leaves catch the sun, the fewer the deeper in the crown and away from the sun; no spray in the camera's face | `src/trees/leaves.js`, `src/trees/grow.js`, `sunlit` in `src/trees/shade.js` | low |
 | Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicles.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
@@ -60,6 +61,8 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   drifts by it stands still. Hand a shader `seconds % 3600`, or count from the first frame.
 - Trees: a kind's `colony` says how its wood grows (`stiff`, `light`, `droop`, `push`, `wild`), `wood` the most triangles of
   its four steps from near to far, `flower` its blossom; which trees blossom stands in `BLOOM` in `src/trees/place.js`.
+  A leaf's lightness in the texture also says how high it lies in its spray (the shader gives the sun to the lightest first, and
+  thins a spray seen edge-on from the lowest leaf up): keep that order when a tile changes. Bare twigs and blossom (tiles 12, 13, 15) have none.
 - Walls: at medium the relief costs no further look into a table; high adds one on roofs (water marks) and one on brick
   close by.
 - Lamps: a lens is a card of two triangles; the shader finds the globe on it and writes its own depth. Neon is drawn in the

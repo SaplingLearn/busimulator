@@ -41,33 +41,34 @@ function lobed(g, half, round) {
   g.closePath();
 }
 
-// size: length of a leaf as a share of the tile; side: side twigs; step: between leaves along a twig
+// size: length of a leaf as a share of the tile (a tile is some 1.2 m: an oak leaf is 15 cm); side: side twigs; fork: twigs on
+// each of those; step: between leaves along a twig
 const TILES = [
-  { shape: 'leaflet', compound: 10, size: 0.05, leaflet: 0.043, side: 6, step: 0.144 },                  // 0 honeylocust
-  { shape: 'oval', size: 0.115, side: 8, step: 0.06 },                                               // 1 elm, zelkova
-  { shape: 'heart', size: 0.105, side: 8, step: 0.066 },                                             // 2 pear
-  { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.075, side: 6, step: 0.156 },                  // 3 pagoda tree
-  { shape: 'oak', size: 0.18, side: 7, step: 0.09 },                                                // 4 swamp white oak, red oak
-  { shape: 'pinoak', size: 0.19, side: 7, step: 0.0744 },                                             // 5 pin oak
-  { shape: 'star', size: 0.165, side: 7, step: 0.084 },                                               // 6 sweetgum
-  { shape: 'maple', size: 0.165, side: 7, step: 0.0816 },                                             // 7 maples
-  { shape: 'plane', size: 0.22, side: 6, step: 0.108 },                                               // 8 plane
-  { shape: 'lance', size: 0.17, side: 3, step: 0.0336, hang: true },                                  // 9 willow
-  { shape: 'fan', size: 0.1, side: 5, step: 0.06, spur: true },                                      // 10 ginkgo
+  { shape: 'leaflet', compound: 11, size: 0.05, leaflet: 0.031, side: 8, step: 0.098 },                // 0 honeylocust
+  { shape: 'oval', size: 0.08, side: 9, step: 0.044, fork: 2 },                                      // 1 elm, zelkova
+  { shape: 'heart', size: 0.078, side: 9, step: 0.05, fork: 2 },                                     // 2 pear
+  { shape: 'oval', compound: 7, size: 0.075, leaflet: 0.05, side: 8, step: 0.112 },                   // 3 pagoda tree
+  { shape: 'oak', size: 0.128, side: 8, step: 0.062, fork: 2 },                                      // 4 swamp white oak, red oak
+  { shape: 'pinoak', size: 0.132, side: 8, step: 0.05, fork: 2 },                                    // 5 pin oak
+  { shape: 'star', size: 0.118, side: 8, step: 0.058, fork: 2 },                                     // 6 sweetgum
+  { shape: 'maple', size: 0.118, side: 8, step: 0.056, fork: 2 },                                    // 7 maples
+  { shape: 'plane', size: 0.136, side: 7, step: 0.066, fork: 2 },                                    // 8 plane
+  { shape: 'lance', size: 0.13, side: 4, step: 0.026, hang: true },                                   // 9 willow
+  { shape: 'fan', size: 0.075, side: 7, step: 0.045, spur: true },                                   // 10 ginkgo
   { shape: 'lance', size: 0.06, side: 11, step: 0.0085, needles: true },                             // 11 conifer
   null, null,                                                                                        // 12, 13: by season
-  { shape: 'heart', size: 0.12, side: 8, step: 0.066 },                                              // 14 linden
+  { shape: 'heart', size: 0.088, side: 9, step: 0.05, fork: 2 },                                              // 14 linden
   null,                                                                                              // 15: by season
 ];
 export const SECOND = 250;      // blue: this pixel takes the second colour
 const SEASONAL = {
   winter: { 12: { bare: true, side: 7 }, 13: { bare: true, side: 5 } },                              // bare twigs, and sparse ones
   spring: {
-    12: { shape: 'oval', size: 0.07, side: 7, step: 0.06, flowers: 3, tuft: 0.024, petal: 0.033, notch: 0.75, young: 0.10 }, // cherry, apple: tufts of notched petals
+    12: { shape: 'oval', size: 0.06, side: 7, step: 0.115, fork: 2, flowers: 9, tuft: 0.04, petal: 0.0195, notch: 0.75, young: 0.10 }, // cherry, apple: tufts of notched petals
     13: { shape: 'oval', size: 0.05, side: 7, step: 0.07, tassels: 7, young: 0 },                                  // maples: threads and wings on the bare twig
-    15: { shape: 'oval', size: 0.065, side: 8, step: 0.05, flowers: 4, tuft: 0.02, petal: 0.026, notch: 1, young: 0.2 },      // pear: smaller, rounder, thick along the twig, leaves coming
+    15: { shape: 'oval', size: 0.055, side: 7, step: 0.1, fork: 2, flowers: 10, tuft: 0.033, petal: 0.016, notch: 1, young: 0.2 },      // pear: smaller, rounder, thick along the twig, leaves coming
   },
-  summer: { 15: { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.07, side: 6, step: 0.156, panicle: 90 } },   // pagoda tree: leaves, and at the end a loose panicle
+  summer: { 15: { shape: 'oval', compound: 6, size: 0.075, leaflet: 0.048, side: 8, step: 0.112, panicle: 90 } },   // pagoda tree: leaves, and at the end a loose panicle
 };
 
 function drawTile(g, T, seed) {
@@ -84,13 +85,14 @@ function drawTile(g, T, seed) {
       const t = 0.12 + 0.8 * (i + rnd(0.2, 0.8)) / T.side, [bx, by, ba] = at(t), s = i % 2 ? 1 : -1;
       run(bx, by, ba + s * (T.hang ? rnd(0.1, 0.25) : rnd(0.65, 1.05)), (T.hang ? 0.62 : 0.5) * (1.12 - t * 0.75) * rnd(0.8, 1.1), w * 0.6, 1);
     } else if (T.bare && depth < 3) for (let i = 0; i < 4; i++) { const t = 0.2 + 0.2 * i, [bx, by, ba] = at(t); run(bx, by, ba + (i % 2 ? 1 : -1) * rnd(0.4, 0.8), L * 0.45 * rnd(0.7, 1.1), w * 0.65, depth + 1); }
+    else if (T.fork && depth === 1) for (let i = 0; i < T.fork; i++) { const [bx, by, ba] = at(0.3 + 0.36 * (i + rnd(0, 0.6))); run(bx, by, ba + (i % 2 ? 1 : -1) * rnd(0.5, 0.95), L * rnd(0.38, 0.55), w * 0.7, 2); }
     if (T.bare) return;
     const m = Math.floor(L / T.step);
     if (two) { // on wood without leaves: tufts all along it, thickest toward the end
       for (let i = 0; i <= m; i++) {
         const [bx, by, ba] = at(Math.min(0.999, (i + rnd(0, 0.8)) / (m + 0.8))); if (depth === 0 && i < 1) continue;
         if (T.tassels) { flowers.push([bx, by, ba, rnd(0.7, 1.15)]); continue; }
-        for (let j = Math.round(T.flowers * rnd(0.6, 1.25)); j > 0; j--) { const fa = rnd(0, 6.283), fr = T.tuft * Math.sqrt(R()) + 0.006; flowers.push([bx + Math.sin(fa) * fr, by - Math.cos(fa) * fr, rnd(0, 6.283), rnd(0.8, 1.15)]); }
+        for (let j = Math.round(T.flowers * rnd(0.6, 1.25)); j > 0; j--) { const fa = rnd(0, 6.283), fr = T.tuft * Math.sqrt(R()) + 0.006; flowers.push([bx + Math.sin(fa) * fr, by - Math.cos(fa) * fr, rnd(0, 6.283), rnd(0.8, 1.15), Math.sin(fa) * fr / T.tuft, Math.cos(fa) * fr / T.tuft]); } // (last: where in its tuft, a ball of them)
         if (R() < T.young) leaf(bx, by, ba + rnd(-0.9, 0.9), T.size * rnd(0.6, 1.1));
       }
       return;
@@ -116,19 +118,32 @@ function drawTile(g, T, seed) {
   for (let i = leaves.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [leaves[i], leaves[j]] = [leaves[j], leaves[i]]; }
   leaves.forEach(([x, y, a, s], i) => {
     // below: darker; the last ones drawn lie on top
-    const l = (T.needles ? 150 : 128) + 100 * (i / leaves.length) * rnd(0.75, 1.1), tx = 128 + rnd(-85, 85), ty = two ? SECOND : 128 + rnd(-60, T.panicle ? 28 : 90);
-    const fill = (k) => `rgb(${Math.min(255, l * k) | 0},${tx | 0},${ty | 0})`;
-    g.save(); g.translate(x, y); g.rotate(a); g.scale(s * (T.needles ? 1 : rnd(0.8, 1.1)), s);
+    const l = (T.needles ? 150 : 124) + 106 * (i / leaves.length) * rnd(0.75, 1.1);
+    // no leaf lies flat in the spray: it is rolled about its midrib and nods, so it is drawn narrower and shorter, and folded along the midrib
+    const roll = T.needles ? rnd(-0.6, 0.6) : rnd(-1.15, 1.15), nod = rnd(-0.75, 0.55), c = Math.cos(a), d = Math.sin(a), fold = T.needles ? 0 : 0.34;
+    const lean = (k) => { // which way that half of it looks: across and up in the tile, 128 = straight out
+      const u = Math.sin(roll + k * fold), v = Math.sin(nod) * 0.8;
+      return [128 + 104 * (u * c + v * d), two ? SECOND : Math.min(T.panicle ? 156 : 250, 128 + 104 * (-u * d + v * c))];
+    };
+    const paint = (k, [tx, ty]) => `rgb(${Math.min(255, l * k) | 0},${tx | 0},${ty | 0})`, L = lean(1), Q = lean(-1);
+    g.save(); g.translate(x, y); g.rotate(a); g.scale(s * (T.needles ? 1 : Math.max(0.36, Math.cos(roll)) * rnd(0.95, 1.1)), s * Math.cos(nod));
+    if (!T.needles && i > leaves.length * 0.3) { // its shadow on those below
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(40,128,128,0.36)'; g.save(); g.translate(0.13, 0.1); g.beginPath(); SHAPES[T.shape](g); g.fill(); g.restore(); g.globalCompositeOperation = 'source-over';
+    }
     g.beginPath(); SHAPES[T.shape](g);
-    const grad = g.createLinearGradient(0, 0, 0, -1); grad.addColorStop(0, fill(0.76)); grad.addColorStop(0.5, fill(1)); grad.addColorStop(1, fill(1.06));
-    g.fillStyle = grad; g.fill();
-    if (s > 0.09) { g.strokeStyle = fill(1.22); g.lineWidth = 0.025; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -0.9); g.stroke(); }
+    if (T.needles) g.fillStyle = paint(1, L);
+    else { const across = g.createLinearGradient(-0.5, 0, 0.5, 0); across.addColorStop(0, paint(0.95, L)); across.addColorStop(0.495, paint(1.04, L)); across.addColorStop(0.505, paint(0.9, Q)); across.addColorStop(1, paint(1, Q)); g.fillStyle = across; }
+    g.fill();
+    if (s > 0.06 && !T.compound) { // midrib and side veins
+      g.strokeStyle = paint(1.2, [(L[0] + Q[0]) / 2, (L[1] + Q[1]) / 2]); g.lineWidth = 0.028; g.clip(); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -0.92); g.stroke();
+      g.lineWidth = 0.014; g.beginPath(); for (let k = 1; k < 6; k++) for (const e of [-1, 1]) { g.moveTo(0, -0.13 * k); g.lineTo(e * 0.42, -0.13 * k - 0.26); } g.stroke();
+    }
     g.restore();
   });
   // ---- flowers -----------------------------------------------------------------------------------
   const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 6.284); g.fill(); };
-  flowers.forEach(([x, y, a, s], i) => {
-    const top = i / flowers.length, tx = 128 + rnd(-70, 70), ty = 128 + rnd(-40, 26), l = 126 + 34 * top * rnd(0.7, 1.2); // (blue stays under the second colour's)
+  flowers.forEach(([x, y, a, s, ox = 0, oy = 0], i) => {
+    const top = i / flowers.length, tx = 128 + 84 * ox + rnd(-40, 40), ty = Math.min(154, 128 + 70 * oy + rnd(-30, 30)), l = 124 + 26 * oy - 12 * ox + 34 * top * rnd(0.4, 1.4); // (blue stays under the second colour's)
     const fill = (k) => `rgb(${Math.min(255, l * k) | 0},${tx | 0},${ty | 0})`;
     g.save(); g.translate(x, y); g.rotate(a);
     if (T.tassels) { // threads with a wing or a stamen at the end, hanging from one bud
@@ -136,6 +151,7 @@ function drawTile(g, T, seed) {
       for (let j = 0; j < T.tassels; j++) { const b = rnd(-1.5, 1.5) + (j % 2 ? Math.PI * 0.5 : -Math.PI * 0.5), q = rnd(0.025, 0.055) * s, ex = Math.sin(b) * q, ey = -Math.cos(b) * q; g.beginPath(); g.moveTo(0, 0); g.lineTo(ex, ey); g.stroke(); g.beginPath(); g.ellipse(ex, ey, 0.0075, 0.013, b, 0, 6.284); g.fill(); }
     } else { // five petals, turned a little out of the picture
       const r = T.petal * s, flat = rnd(0.55, 1); g.scale(1, flat);
+      if (i > flowers.length * 0.2) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(66,128,128,0.26)'; dot(r * 0.22, r * 0.2, r * 0.95); g.globalCompositeOperation = 'source-over'; } // its shadow on those below
       for (let j = 0; j < 5; j++) {
         g.save(); g.rotate((j / 5) * 6.2832); const w = r * 0.62;
         const grad = g.createLinearGradient(0, 0, 0, -r); grad.addColorStop(0, fill(0.74)); grad.addColorStop(0.45, fill(1)); grad.addColorStop(1, fill(1.1)); g.fillStyle = grad;

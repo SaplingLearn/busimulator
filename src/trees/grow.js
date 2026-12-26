@@ -74,12 +74,15 @@ export function growTree(kind, size, seed, opt = {}) {
 
   // ---- outline: half width at a height and a direction, with clumps ----------------------------
   const lobes = Array.from({ length: 5 }, () => ({ a: rnd(0, TAU), y: rnd(0.1, 0.95), s: rnd(0.55, 1) }));
+  const boughs = Array.from({ length: 11 }, () => ({ a: rnd(0, TAU), y: rnd(0.05, 1), s: rnd(-0.6, 1) })); // smaller ones: a crown is no ball
   const lean = [rnd(-1, 1) * (f.lean ?? 0.03) * h, rnd(-1, 1) * (f.lean ?? 0.03) * h];
   const envAt = (t, az) => {
     let r = curve(f.env, t);
     let b = 0;
     for (const l of lobes) b += l.s * Math.exp(-(((t - l.y) / 0.22) ** 2)) * Math.max(0, Math.cos(az - l.a)) ** 2;
-    return half * r * (1 + (f.lumpy ?? 0.22) * (b - 0.45));
+    let c = 0;
+    for (const l of boughs) { const d = (t - l.y) / 0.11; if (d * d < 6) c += l.s * Math.exp(-d * d) * Math.max(0, Math.cos(az - l.a)) ** 7; }
+    return half * r * (1 + (f.lumpy ?? 0.22) * (b - 0.45 + 1.15 * (c - 0.12) * Math.min(1, t * 4)));
   };
   const axisAt = (y) => { const k = (y / h) ** 1.4; return [lean[0] * k, y, lean[1] * k]; };
 
@@ -379,10 +382,11 @@ export function growTree(kind, size, seed, opt = {}) {
     const tint = 1 + (R() - 0.5) * (opt.uneven ? 0.4 : 0.22), warm = (R() - 0.5) * (opt.uneven ?? f.warm ?? 0.16), flip = R() < 0.5 ? 1 : 0;
     const bloom = F && (inFlower >= 1 || (R() < inFlower * 2 && t > 0.35 && deep < 0.45 && c.D[1] > -0.3)), tl = bloom ? F.tile : tiles[Math.floor(R() * tiles.length)];
     const col = bloom ? F.second : [tint * (1 + warm), tint, tint * (1 - warm)], bright = bloom ? (F.share ? shade : Math.sqrt(shade)) * tint : shade; // (white throws the light about inside the crown)
-    const tx = tl % 4, ty = Math.floor(tl / 4), q = [];
+    const tx = tl % 4, ty = Math.floor(tl / 4), q = [], bend = (R() < 0.5 ? -1 : 1) * lerp(0.07, 0.17, R()) * (f.hang ? 0.4 : 1) * c.W;
     for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { // v = 1: the foot of the spray
-      const o = add(c.X.map((k) => k * u * c.W / 2), c.D, -v * c.H / 2);
-      q.push(M.vert(add(c.p, o), o, nn, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
+      // folded along its diagonal, and its light turned outward toward each corner: no spray is a flat card
+      const o = add(add(c.X.map((k) => k * u * c.W / 2), c.D, -v * c.H / 2), c.N, u * v * bend), n = norm(add(add(nn, c.X, u * 0.45), c.D, -v * 0.4));
+      q.push(M.vert(add(c.p, o), o, n, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
     }
     index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });
