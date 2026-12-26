@@ -16,6 +16,7 @@ import { C } from './bridges.js';
 import { way } from './ways.js';
 import { ROAD_Y } from '../surface-levels.js';
 import { lookUniforms, skyUniforms } from '../look.js';
+import { CLOUD_GLSL, cloudUniforms } from '../clouds.js';
 import { MIRROR_GLSL, mirrorUniforms } from '../look-mirror.js';
 import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, bankUniforms } from './water-light.js';
 import { FAR_GLSL, farUniforms } from './skyline.js';
@@ -406,7 +407,7 @@ export function waterMaterial() {
     sunDir: SKY.sunDir ?? v3(), twilight: SKY.twilight ?? { value: 0 }, sunVis: SKY.sunVis ?? { value: 1 }, moonDir: SKY.moonDir ?? v3(), moonVis: SKY.moonVis ?? { value: 0 },
     drift: SKY.drift ?? { value: new THREE.Vector2() },
   });
-  Object.assign(uniforms, lookUniforms, skyUniforms, mirrorUniforms, bankUniforms, farUniforms, lifeUniforms);
+  Object.assign(uniforms, lookUniforms, skyUniforms, cloudUniforms, mirrorUniforms, bankUniforms, farUniforms, lifeUniforms);
   return new THREE.ShaderMaterial({
     uniforms, fog: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
@@ -436,15 +437,14 @@ float windAt(vec2 p) {
   float a = nd(w * vec2(0.0062, 0.0145) + vec2(-uT * 0.010, 3.1)).x, b = nd(w * vec2(0.021, 0.058) + vec2(-uT * 0.042, uT * 0.005)).x;
   return smoothstep(0.30, 0.72, a * 0.6 + b * 0.4);
 }
-/** The clouds of src/sky.js in the mirror, without their finest lobes. Four reads. */
+${CLOUD_GLSL}
+/** The clouds of src/sky.js in the mirror. */
 vec3 cloudsOver(vec3 sky, vec3 r, float lod) {
   if (r.y < 0.02) return sky;
-  vec2 q = r.xz / (r.y + 0.09) + drift; float low = smoothstep(0.02, 0.14, r.y), day = sunVis * (1.0 - 0.75 * twilight), dim = dot(horizon, vec3(0.3333));
+  vec2 q = r.xz / (r.y + 0.09) + drift; float low = smoothstep(0.02, 0.14, r.y), day = sunVis * (1.0 - 0.75 * twilight);
   float ice = textureLod(lookMarks, q * vec2(0.07, 0.045), lod).a * textureLod(lookMarks, q.yx * 0.021 + 0.6, lod).b * 2.0;
-  sky = mix(sky, mix(horizon * 1.05, vec3(1.0), 0.45 * day), smoothstep(0.42, 0.85, ice) * 0.34 * low);
-  float n = 0.6 * textureLod(lookMarks, q * 0.031 + 0.11, lod).b + 0.4 * textureLod(lookMarks, q.yx * 0.083 + 0.37, lod).b;
-  vec3 shade = mix(horizon, zenith, 0.35) * (0.92 - 0.2 * smoothstep(0.58, 0.74, n)), sunny = mix(shade * 1.15, mix(vec3(dim), sunColor, 0.5) * 1.12, day);
-  return mix(sky, mix(shade, sunny, 0.62), smoothstep(0.54, 0.66, n) * 0.93 * low);
+  sky = mix(sky, mix(horizon * 1.05, vec3(1.0), 0.45 * day), smoothstep(0.46, 0.9, ice) * 0.3 * low);
+  return cloudsLit(sky, cloudAt(r, min(lod, 4.0)), r, horizon, zenith, sunColor, glowColor, sunDir, twilight, sunVis);
 }
 /** Rounded stones on the bed, p in cells: xy the way their top leans, z how high (0: the gap), w a number of each stone's own. */
 vec4 pebbles(vec2 p) {

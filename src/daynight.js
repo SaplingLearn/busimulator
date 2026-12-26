@@ -310,7 +310,7 @@ export function createDayNight(ctx) {
     U.sunVis.value = THREE.MathUtils.smoothstep(e, -3 * DEG, 0);
     U.moonVis.value = THREE.MathUtils.smoothstep(clock.moonDir.y, -0.03, 0.02) * (0.3 + 0.7 * night);
     U.starI.value = night * THREE.MathUtils.smoothstep(-e, 6 * DEG, 14 * DEG);
-    sky.update(camera, clock.hours);
+    sky.update(camera, clock.hours, renderer, ctx.params?.has('t') ?? false);
     updateLook(clock);
 
     fog.color.copy(hor).lerp(tmp.copy(U.glowColor.value), FOG_GLOW * tw * 0.6);

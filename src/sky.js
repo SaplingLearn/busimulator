@@ -4,10 +4,11 @@
 // ground (src/ground.js, src/transit.js) writes 0.9999.
 // Zenith/horizon gradient, twilight glow on the sun's side of the horizon, a sun disc with a
 // soft halo, a lit moon disc (its phase comes from the real sun direction), procedural stars
-// that turn slowly around the celestial pole, and clouds: heaps of a fair day and thin ice above them, read
-// from the blotches of src/look-grain.js a few times a pixel, so they need no baking and follow the light.
+// that turn slowly around the celestial pole, and clouds: thin ice, read from the blotches of src/look-grain.js, and
+// before it the heaps of a fair day (src/clouds.js).
 // daynight.js owns it and feeds the uniforms.
 import * as THREE from 'three';
+import { CLOUD_GLSL, cloudUniforms, createClouds } from './clouds.js';
 import { lookUniforms } from './look.js';
 
 const LATITUDE = 42.35 * Math.PI / 180;
@@ -63,13 +64,7 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-/** How much cloud stands over q (km / 1.5 on the cloud floor); fine: with its small lobes. */
-float heap(vec2 q, bool fine) {
-  float big = texture2D(lookMarks, q * 0.031 + 0.11).b, lobes = texture2D(lookMarks, q.yx * 0.083 + 0.37).b;
-  float n = 0.6 * big + 0.4 * lobes;
-  if (fine) n += 0.2 * (texture2D(lookMarks, q * 0.29).b - 0.5) + 0.09 * (texture2D(lookMarks, q.yx * 0.83 + 0.2).b - 0.5);
-  return n;
-}
+${CLOUD_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
@@ -102,23 +97,20 @@ void main() {
   col = mix(col, sunColor * 6.0, disc * sunVis * sunHorizon);
 
   // ---- clouds ----------------------------------------------------------------------------------
-  if (h > 0.02) {
-    vec2 q = d.xz / (h + 0.09) + drift, to = sxz * 0.22;
-    bool fine = lookState.y > 0.5;
-    float day = sunVis * (1.0 - 0.75 * twilight), dim = dot(horizon, vec3(0.3333)), low = smoothstep(0.02, 0.14, h);
+  float open = 1.0; // what of the stars and the moon comes through
+  if (h > 0.012) {
+    vec2 q = d.xz / (h + 0.09) + drift;
+    float day = sunVis * (1.0 - 0.75 * twilight), low = smoothstep(0.02, 0.14, h);
     // high ice: thin strands
     float ice = texture2D(lookMarks, q * vec2(0.07, 0.045)).a * texture2D(lookMarks, q.yx * 0.021 + 0.6).b * 2.0;
     vec3 iceC = mix(horizon * 1.05, vec3(1.0), 0.45 * day) + glowColor * twilight * pow(az, 3.0) * 0.16 * (1.0 - glowLow);
-    col = mix(col, iceC, smoothstep(0.42, 0.85, ice) * 0.34 * low);
-    // heaps: white where they face the sun, grey below and where they are deep
-    float n = heap(q, fine), body = smoothstep(0.55, 0.64, n);
-    if (body > 0.0) {
-      float toSun = heap(q + to, false), lit = clamp(0.62 + 5.0 * (heap(q, false) - toSun), 0.0, 1.0), deep = smoothstep(0.58, 0.74, n);
-      vec3 shade = mix(horizon, zenith, 0.35) * (0.92 - 0.2 * deep);
-      vec3 sunny = mix(shade * 1.15, mix(vec3(dim), sunColor, 0.5) * 1.12, day);
-      sunny += (glowColor * 0.5 + dim * 0.2) * twilight * pow(az, 4.0) * (1.0 - glowLow) * (1.0 - deep) * 0.4;  // only the rims toward the sun glow
-      col = mix(col, mix(shade, sunny, lit * (1.0 - 0.45 * deep)), body * 0.93 * low);
-    }
+    col = mix(col, iceC, smoothstep(0.46, 0.9, ice) * 0.3 * low);
+    // heaps: src/clouds.js. Their edges are frayed here, finer than the map is
+    vec3 e = d;
+    if (lookState.y > 0.5) { vec2 w = d.xz / h; e.xz += h * 0.012 * vec2(texture2D(lookMarks, w * 0.9 + drift).b - 0.5, texture2D(lookMarks, w.yx * 0.9 + drift + 0.5).b - 0.5) * 2.0; }
+    vec4 C = cloudAt(normalize(e), 0.0);
+    col = cloudsLit(col, C, d, horizon, zenith, sunColor, glowColor, sunDir, twilight, sunVis);
+    open = 1.0 - C.a;
   }
 
   // ---- stars ----------------------------------------------------------------------------------
@@ -136,7 +128,7 @@ void main() {
       float b = exp(-dist * dist / (sigma * sigma)) * (size * size) / (sigma * sigma);
       float mag = 0.25 + 2.2 * pow(hash13(cell + 41.0), 8.0);
       vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), hash13(cell + 77.0));
-      col += tint * b * mag * starI * 2.2 * smoothstep(0.0, 0.22, h);
+      col += tint * b * mag * starI * open * 2.2 * smoothstep(0.0, 0.22, h);
     }
   }
 
@@ -155,7 +147,7 @@ void main() {
                   + smoothstep(0.22, 0.12, length(uv - vec2(-0.05, -0.45))) * 0.15;
       vec3 moonCol = vec3(1.0, 0.97, 0.9) * 0.95 * (1.0 - maria);
       vec3 dark = col * 0.9 + vec3(0.004, 0.006, 0.012);
-      col = mix(col, mix(dark, moonCol, lit), edge * moonVis * smoothstep(-0.005, 0.01, h));
+      col = mix(col, mix(dark, moonCol, lit), edge * moonVis * open * smoothstep(-0.005, 0.01, h));
     }
   }
   col += vec3(0.55, 0.65, 0.9) * pow(max(cm, 0.0), 1500.0) * 0.06 * moonVis
@@ -179,7 +171,7 @@ export function createSky() {
     sunDir: { value: V() }, moonDir: { value: V() }, moonRight: { value: V() }, moonUp: { value: V() },
     twilight: { value: 0 }, glowLow: { value: 0 }, sunVis: { value: 1 }, moonVis: { value: 0 }, starI: { value: 0 },
     starRot: { value: new THREE.Matrix3() },
-    lookMarks: lookUniforms.lookMarks, lookState: lookUniforms.lookState,
+    lookMarks: lookUniforms.lookMarks, lookState: lookUniforms.lookState, ...cloudUniforms,
     drift: { value: new THREE.Vector2() }, // the wind: clouds come from the west
   };
   const material = new THREE.ShaderMaterial({
@@ -196,8 +188,10 @@ export function createSky() {
 
   const q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), worldUp = new THREE.Vector3(0, 1, 0);
 
-  /** @param camera  the dome is centred on it every frame */
-  function update(camera, hours) {
+  const clouds = createClouds();
+  /** @param camera  the dome is centred on it every frame. renderer: draws the map of the clouds. still: all of it now */
+  function update(camera, hours, renderer, still) {
+    if (renderer) clouds.update(renderer, uniforms.sunDir.value, hours, lookUniforms.lookState.value.y, still);
     mesh.position.copy(camera.position);
     mesh.updateMatrix();
     uniforms.drift.value.set(-hours * 0.9, hours * 0.25);
@@ -210,5 +204,5 @@ export function createSky() {
     uniforms.moonUp.value.crossVectors(uniforms.moonRight.value, md).normalize();
   }
 
-  return { mesh, uniforms, update };
+  return { mesh, uniforms, update, clouds };
 }

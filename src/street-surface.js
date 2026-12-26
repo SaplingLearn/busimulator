@@ -19,6 +19,7 @@
 // The relief tilts the normal (sRim, sTilt: worked out from the pattern and from the grain that is read anyway), so it
 // follows the sun and goes flat in the shade; 2 high and ultra: gum, cracked slabs, moss in the joints.
 import * as THREE from 'three';
+import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { LOOK_GLSL, NEAR_LAMPS, SKY_GLSL, lookUniforms, skyUniforms } from './look.js';
 import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
 import { MARKS_TILE } from './look-grain.js';
@@ -47,6 +48,13 @@ const BASE = /* glsl */ `
 /** Share of a pixel w wide at r that lies within d / 2 of 0. */
 float sLine(float r, float d, float w) { return clamp((min(r + 0.5 * w, 0.5 * d) - max(r - 0.5 * w, -0.5 * d)) / w, 0.0, 1.0); }
 float sNear(float x, float s) { return x - s * floor(x / s + 0.5); }
+/** Share of a pixel w wide that lies inside an edge, o metres beyond it. Along and across apart: down a road a pixel is long but narrow. */
+float sIn(float o, float w) { return clamp(0.5 - o / w, 0.0, 1.0); }
+/** A piece of road dug up and closed again; o: metres beyond its sides. x: how much of the pixel it is, y: the tar poured along its edge. */
+vec2 sDug(vec2 o, vec2 w) {
+  float in_ = sIn(o.x, w.x) * sIn(o.y, w.y);
+  return vec2(in_, max(sLine(o.x, 0.07, w.x) * sIn(o.y - 0.035, w.y), sLine(o.y, 0.07, w.y) * sIn(o.x - 0.035, w.x)));
+}
 /** Rounded edge of a unit, r wide and k deep, o metres in from its joint: how steeply it rises inward, over the pixel.
  *  The two edges at one joint take each other away once a pixel covers both, so it fades by itself. */
 float sRim(float o, float r, float k, float w) {
@@ -106,6 +114,7 @@ vec3 sHerring(vec2 g, float w, float h, float jointW, float dark, float worn, ou
 /** Wet ground: a film of water that darkens what is porous, and pools in the low places. wetLight() is what they mirror. */
 export const WET_GLSL = /* glsl */ `
 ${SKY_GLSL}
+${CLOUD_GLSL}
 ${MIRROR_GLSL}
 uniform float lookWet;
 uniform vec4 lookNearLamps[${NEAR_LAMPS}];
@@ -121,7 +130,8 @@ vec4 wetLight(vec3 p, vec3 E, float px) {
   if (share < 0.004) return vec4(0.0);
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), open;
   vec4 m = lookMirror(p + vec3(0.0, 0.02, 0.0), R, 140.0, clamp(rough * 0.9 + 0.1, 0.0, 1.0), jitter, open);
-  vec3 sky = lookSky(R) * mix(0.42, 1.0, open);            // beside the picture there are more often walls than sky
+  vec3 sky = lookSky(R);
+  sky = cloudsLit(sky, cloudAt(R, 3.0 * rough), R, skyHorizon, skyZenith, skySunC, skyGlow, skySun, skyTwilight, skySunVis) * mix(0.42, 1.0, open);            // beside the picture there are more often walls than sky
   vec3 c = mix(sky, m.rgb, m.a);
   c += lookGlint(R, mix(90.0, 1400.0, calm)) * mix(0.8, 7.0, calm) * (1.0 - m.a) * open;
   if (lookState.x > 0.05) for (int i = 0; i < ${NEAR_LAMPS}; i++) { // a lamp stands in the wet as a column of light toward the eye
@@ -179,14 +189,53 @@ const body = /* glsl */ `
   if (kind >= ${K.road} && kind <= ${K.paint}) {
     bool main_ = kind == ${K.road}, paint_ = kind == ${K.paint};
     if (paint_) c = gAsphalt;
-    c *= 1.0 + grain + 0.2 * slow + 0.13 * mid;
+    c *= 1.0 + grain + 0.3 * slow + 0.24 * mid;
+    if (mid_) { // worn bare in blotches a step or two wide, and stained
+      float b1 = textureGrad(lookMarks, P / 5.3 + 0.21, Dx / 5.3, Dy / 5.3).b - 0.5, b2 = textureGrad(lookMarks, P.yx / 17.0 + 0.63, Dx.yx / 17.0, Dy.yx / 17.0).b - 0.5;
+      c *= (1.0 + 0.2 * b1) * (1.0 - 0.2 * smoothstep(0.05, 0.22, b2 + 0.3 * b1));
+    }
+    float whose = 0.0; // 1: a street's own lanes
     if (lane > 0.0) {
       // in a junction, where the kerb is farther than the ribbon's own side, a street's own pattern fades out
       float own = 1.0 - smoothstep(0.3, 2.0, -edge - (halfW - abs(g.y)));
       float u = g.y / lane - fract(vMade.x) / 0.95, x = (fract(u) - 0.5) * lane + 0.1 * slow;
+      whose = own;
       if (own > 0.0) {
-        float t = abs(x) - 0.85, driven = own * smoothstep(1.2, 2.6, -edge);
-        c *= 1.0 + driven * (0.07 * exp(-t * t * 8.0) - 0.09 * exp(-x * x * 5.0) * (0.7 + mid));  // polished where tyres roll, oil between
+        float t = abs(x) - 0.85, driven = own * smoothstep(1.2, 2.6, -edge), age = 0.5;
+        if (mid_) {
+          // laid a stretch at a time, each half of the road by itself: the new is dark and whole, the old pale and mended
+          float side = step(0.0, g.y), from = g.x + 31.0 * side, y = (fract(u) - 0.5) * lane, tar = 0.0;
+          age = lookHash(vec2(floor(from / 83.0 + 0.5), 3.0 + side + floor(halfW * 3.0)));
+          c *= 1.0 + own * 0.36 * (age - 0.55);
+          tar = sLine(sNear(from, 83.0) + 0.03 * mid, 0.05, W.x);
+          float old = smoothstep(0.25, 0.6, age), w1 = textureLod(lookMarks, vec2(g.x / 23.0, 0.31 + 0.17 * side), 0.0).b - 0.5;
+          { // a trench along the lane, for a pipe
+            vec2 id = vec2(floor(g.x / 67.0), floor(u)); float h = lookHash(id + 19.0);
+            if (h < 0.4) {
+              vec2 size = vec2(8.0 + 20.0 * fract(h * 37.0), 0.42 + 0.25 * fract(h * 71.0));
+              vec2 d = sDug(abs(vec2(g.x - 67.0 * (id.x + 0.5), y) - (vec2(fract(h * 113.0), fract(h * 151.0)) - 0.5) * (vec2(66.0, lane - 0.3) - 2.0 * size)) - size, W);
+              c *= 1.0 + own * d.x * (fract(h * 211.0) < 0.65 ? -0.25 : 0.15); tar = max(tar, 0.8 * d.y); M.r = mix(M.r, 1.0, own * d.x);
+            }
+          }
+          { // and one from the main to a house
+            float id = floor(from / 29.0), h = lookHash(vec2(id, 41.0 + side));
+            if (h < 0.4) {
+              vec2 d = sDug(vec2(abs(from - 29.0 * (id + 0.2 + 0.6 * fract(h * 37.0))) - 0.4 - 0.25 * fract(h * 71.0), 0.7 - abs(g.y)), W);
+              c *= 1.0 + own * d.x * (fract(h * 211.0) < 0.5 ? -0.24 : 0.14); tar = max(tar, 0.8 * d.y); M.r = mix(M.r, 1.0, own * d.x);
+            }
+          }
+          { // cold winters tear the road across, and it opens beside the lines: sealed with a band of tar
+            float id = floor(from / 11.0), h = lookHash(vec2(id, 67.0 + side)), bend = textureLod(lookMarks, vec2(g.y / 11.0, id * 0.37), 0.0).b - 0.5;
+            if (h < 0.55 * old) tar = max(tar, sLine(from - 11.0 * (id + 0.25 + 0.5 * fract(h * 37.0)) - 1.5 * bend + 0.05 * grain, 0.05 + 0.06 * fract(h * 71.0), W.x) * step(fract(h * 113.0) * 0.8 - 0.4, abs(fract(u) - 0.5)));
+            tar = max(tar, 0.85 * old * smoothstep(-0.04, 0.02, w1) * sLine(sNear(u * lane, lane) + 0.2 + 0.5 * w1 + 0.04 * grain, 0.075, W.y));
+          }
+          { // somebody braked hard
+            vec2 id = vec2(floor(g.x / 43.0), floor(u) + 0.5); float h = lookHash(id + 83.0), len = 3.0 + 5.0 * fract(h * 37.0), a = g.x - 43.0 * (id.x + 0.5);
+            if (h < 0.12) c *= 1.0 - own * 0.3 * smoothstep(-len, 0.3 * len, a) * sIn(a - len, max(W.x, 0.6)) * sLine(abs(y + 0.3 * (fract(h * 71.0) - 0.5) + 0.02 * a) - 0.78, 0.19, W.y);
+          }
+          c *= 1.0 - own * 0.58 * tar;
+        }
+        c *= 1.0 + driven * (0.09 * exp(-t * t * 8.0) - 0.15 * exp(-x * x * 5.0) * (0.7 + mid));  // polished where tyres roll, oil between
         c *= 1.0 - own * 0.32 * sLine(sNear(u * lane, lane) + 0.03 * mid, 0.009, max(px, 0.004)) * (1.0 - smoothstep(0.02, 0.09, px)); // the paver's seam
         // repairs: rectangles of another mix, cut square with a saw, their edge sealed. Few
         vec2 cell = vec2(31.0, lane), id = floor(vec2(g.x / cell.x, u)), q = vec2(g.x - cell.x * (id.x + 0.5), (fract(u) - 0.5) * lane);
@@ -201,13 +250,34 @@ const body = /* glsl */ `
         }
       }
     }
-    if (mid_ && px < 0.1 && kind != ${K.fresh}) { // cracks: here and there, thin; the widest sealed with a narrow band of tar
-      float where_ = smoothstep(0.15, 0.25, slow + 0.4 * mid);
+    float loose = kind == ${K.fresh} ? 0.0 : 1.0 - whose; // junctions and parking lots, where no lane says how things lie
+    if (mid_ && loose > 0.01) {
+      const mat2 TURN = mat2(0.985, 0.174, -0.174, 0.985); // near enough the way the avenue runs
+      vec2 A = TURN * P, wa = vec2(length(vec2((TURN * Dx).x, (TURN * Dy).x)), length(vec2((TURN * Dx).y, (TURN * Dy).y))) + 1e-4;
+      for (int k = 0; k < 2; k++) { // small ones, and wide ones under them
+        vec2 cell = k == 0 ? vec2(23.0, 15.0) : vec2(9.5, 7.0), id = floor(A / cell + 0.37 * float(k)); float h = lookHash(id + 5.0 + 31.0 * float(k));
+        if (h > 0.55) continue;
+        vec2 size = cell * (k == 0 ? vec2(0.2, 0.12) : vec2(0.08, 0.07)) + cell * vec2(0.26, 0.24) * vec2(fract(h * 37.0), fract(h * 71.0));
+        vec2 d = loose * sDug(abs(A - (id + 0.5 - 0.37 * float(k)) * cell - (vec2(fract(h * 113.0), fract(h * 151.0)) - 0.5) * (cell - 2.0 * size - 0.2)) - size, wa);
+        c *= (1.0 + d.x * (fract(h * 211.0) < 0.6 ? -0.22 : 0.14)) * (1.0 - 0.5 * d.y); M.r = mix(M.r, 1.0, d.x);
+      }
+    }
+    if (mid_ && kind == ${K.lot}) { // where cars stand they drip
+      vec2 id = floor(P / 2.7); float h = lookHash(id + 9.0);
+      if (h < 0.3) {
+        vec2 o = P - 2.7 * (id + 0.25 + 0.5 * vec2(fract(h * 71.0), fract(h * 113.0))); float r = 0.07 + 0.16 * fract(h * 37.0);
+        float d = length(o) + 0.5 * r * (textureLod(lookMarks, P / 1.7, 1.0).b * 4.0 - 2.0) + 0.05 * grain;
+        c *= 1.0 - (0.16 + 0.16 * fract(h * 151.0)) * smoothstep(r + 0.5 * px, 0.3 * r - 0.5 * px, d) * min(1.0, 0.3 / px);
+      }
+    }
+    if (mid_ && px < 0.3 && kind != ${K.fresh}) { // cracks: here and there, thin; the widest sealed with a narrow band of tar
+      float where_ = smoothstep(0.0, 0.12, slow + 0.4 * mid + (kind == ${K.lot} ? 0.1 : 0.0));
       if (where_ > 0.0) {
-        where_ *= smoothstep(0.5, 0.6, textureLod(lookMarks, P / 6.1 + 0.7, 0.0).b);  // broken off, so that they never close to a net
-        bool tarred = slow > 0.24;
-        float d = M.r * 0.25 + 0.012 * abs(grain), wide = tarred ? 0.026 : 0.005;
-        c *= 1.0 - where_ * (tarred ? 0.34 : 0.45) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.006), 0.0, 1.0) * min(1.0, wide / px + 0.05);
+        bool tarred = slow > (kind == ${K.lot} ? 0.05 : 0.09);
+        where_ *= smoothstep(0.46, 0.53, textureLod(lookMarks, P / (tarred ? 14.0 : 6.1) + 0.7, 0.0).b);  // broken off, so that they never close to a net
+        if (!tarred) where_ *= smoothstep(0.1, 0.06, px);
+        float d = M.r * 0.25 + 0.012 * abs(grain), wide = tarred ? 0.06 : 0.005;
+        c *= 1.0 - where_ * (tarred ? 0.5 : 0.45) * clamp(0.5 - (d - 0.5 * wide) / max(px, 0.006), 0.0, 1.0) * min(1.0, wide / px + 0.05);
       }
     }
     if (kind != ${K.fresh} && kind != ${K.lot}) { // the gutter: dust, damp and leaves
@@ -324,7 +394,7 @@ export function groundMaterial(name, asphalt, sunk) {
 const vec3 gAsphalt = vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')});
 const vec3 gGrain[${KINDS}] = vec3[](${Object.keys(K).map((k) => `vec3(${f(GRAIN[k][0])}, ${f('rgba'.indexOf(GRAIN[k][1]))}, ${f(GRAIN[k][2])})`).join(', ')});`;
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, lookUniforms, skyUniforms, mirrorUniforms);
+    Object.assign(sh.uniforms, lookUniforms, skyUniforms, cloudUniforms, mirrorUniforms);
     sh.vertexShader = put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 ground;\nflat varying vec2 vMade;\nvarying vec2 vOn;');
     sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vMade = ground.xy; vOn = ground.zw;');
     sh.fragmentShader = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${pars}${tables}`);

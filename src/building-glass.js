@@ -19,6 +19,7 @@
 // day), 2 the full one. It follows surfLevel (?surface= and the quality preset) otherwise.
 
 import * as THREE from 'three';
+import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { ATLAS_BANDS } from './atlas.js';
 import { SURFACE_KIND, surfaceHooks, surfaceRects, surfaceUniforms } from './building-surface.js';
 
@@ -78,7 +79,7 @@ export const glassUniforms = {
   glassShops: { value: 0 },                   // 0 .. 1: how much of the light of shopfronts is on (src/citylights.js)
   // the sky's own (src/sky.js), once bindGlassSky() has been called
   skyZenith: colour(0x6fa8dc), skyHorizon: colour(0xdcebf5), skyGlow: colour(0xff8a3c), skySun: colour(0xfff3dc),
-  skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 },
+  skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 }, ...cloudUniforms,
 };
 /** Share the sky dome's uniforms, before the first frame. @param U  uniforms of src/sky.js createSky() */
 export function bindGlassSky(U) {
@@ -749,6 +750,7 @@ float glassKey(float start, float floorY, float building) {
 
 const pars = /* glsl */ `
 ${GLASS_GLSL}
+${CLOUD_GLSL}
 uniform vec3 skyZenith;
 uniform vec3 skyHorizon;
 uniform vec3 skyGlow;
@@ -761,18 +763,15 @@ uniform float glassShops;
 flat varying vec2 vGlass;
 #endif
 
-/** The sky dome's colours (src/sky.js) without its stars and discs, with a few soft clouds. */
+/** The sky dome's colours (src/sky.js) without its stars and discs. full: with its clouds. */
 vec3 glassSky(vec3 d, bool full) {
   float h = max(d.y, 0.0);
   vec3 c = mix(skyHorizon, skyZenith, sqrt(h));
-  if (full) {
-    float puff = textureLod(surfNoise, d.xz / (h + 0.22) * 0.09, 2.0).g;
-    c = mix(c, mix(skyHorizon, vec3(dot(skyHorizon, vec3(0.34))), 0.5) * 1.08, 0.5 * smoothstep(0.5, 0.72, puff) * smoothstep(0.03, 0.25, h));
-  }
   if (skyTwilight > 0.01) {
     float az = dot(normalize(skySunDir.xz + 1e-5), normalize(d.xz + 1e-5)) * 0.5 + 0.5;
     c = mix(c, skyGlow, clamp(skyTwilight * az * az * az * exp(-h * 6.0), 0.0, 0.9));
   }
+  if (full) c = cloudsLit(c, cloudAt(d, 1.0), d, skyHorizon, skyZenith, skySun, skyGlow, skySunDir, skyTwilight, skySunVis);
   return c;
 }
 
