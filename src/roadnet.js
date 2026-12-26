@@ -140,6 +140,7 @@
 //   bikeHeads: [[signal, x, z, heading, bikeway]],
 //   busRoutes: [ { dir, line, l: [lanes], s: [[lane, s]] } ], places: [ { kind, x, z, r, h?, len?, far? } ] }
 
+import { WAYS_PATH, joinLanes } from './beyond-ways.js';
 import { onStationWalk } from './kenmore-station.js';
 
 const LANE_KIND = ['lane', 'connector'];
@@ -354,7 +355,9 @@ export async function loadRoadnet(ctx) {
   const base = import.meta.env?.BASE_URL ?? '/';
   const res = await fetch(`${base}data/roadnet.json`);
   if (!res.ok) throw new Error(`roadnet: data/roadnet.json -> HTTP ${res.status}`);
-  const net = buildRoadnet(await res.json());
+  const raw = await res.json(), more = await fetch(`${base}${WAYS_PATH}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  joinLanes(raw, more); // out over the edge of the map
+  const net = buildRoadnet(raw);
   if (ctx?.params?.get('debug') === 'roadnet' && ctx.THREE && ctx.scene) {
     const { buildRoadnetDebug } = await import('./roadnet-debug.js');
     ctx.scene.add(buildRoadnetDebug(ctx.THREE, net));
