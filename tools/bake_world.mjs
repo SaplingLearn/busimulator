@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { files, installShims, read as readPublic } from './world-shims.mjs';
 import { decodeDetail, mergeBuildings } from '../src/buildings.js';
+import { smallParts } from './building_small.mjs';
 import { freezeWalls, indexWalls, setSurfaceTables } from '../src/building-surface.js';
 import { encodePack, joinPacks } from '../src/pack.js';
 import { encodeValues } from '../src/values.js';
@@ -106,7 +107,7 @@ function bakeBuildings(out) {
   setSurfaceTables(inflate(read('models/facade-surface.bin')));
   indexWalls(JSON.parse(read('data/building-footprints.json')));
   const { root, atlas, image } = readGlb(read('models/buildings-charles-river.glb'));
-  const near = mergeBuildings(root, { chunked: true });
+  const near = mergeBuildings(root, { chunked: true, small: smallParts });
   const arrays = [], meta = { stats: near.stats, buildings: near.group.children.map((b, i) => putBatch(b, `b${i}`, arrays)) };
   const walls = freezeWalls();
   meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis };

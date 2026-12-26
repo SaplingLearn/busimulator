@@ -11,29 +11,31 @@
 // and the upscale to the canvas (main.js's last pass) is replaced by one that also lays the shade
 // over the picture. So three passes more than without, and none of them counts in frame.calls.
 //
-// Only ambient light is shaded. Every opaque lit material writes the luminance of the hemisphere
-// light in its colour into the target's alpha (see the shader chunk below), so the last pass knows
-// which share of a pixel is ambient and darkens just that. What the sun, the moon, lamp pools,
-// headlights and lit windows add is never darkened, nor are the sky, lamp glasses and other unlit
-// things. A shader that adds light of its own (a room behind glass, a reflection) should add it to
-// totalEmissiveRadiance; what it adds to reflectedLight.indirectDiffuse counts as ambient.
+// Ambient light is shaded, and a little (DIRECT) of what the sun and the lamps give. Every opaque
+// lit material writes the luminance of the hemisphere light in its colour into the target's alpha
+// (see the shader chunk below), so the last pass knows which share of a pixel is ambient and darkens
+// that. The sky, lamp glasses, lit windows and other unlit things are never darkened. A shader that
+// adds light of its own (a room behind glass, a reflection) should add it to totalEmissiveRadiance;
+// what it adds to reflectedLight.indirectDiffuse counts as ambient.
 //
-// Texture fetches: 1 + 4 + SAMPLES in the first pass and 5 in each blur, so 24 per half-size pixel;
-// the last pass makes 2 more than the plain upscale per canvas pixel, and 4 on top at the edges of
-// things.
+// Texture fetches: 1 + 4 + SAMPLES in the first pass and 5 in each blur, so 24 per half-size pixel
+// (21 with the preset's `ao: 1`); the last pass makes 2 more than the plain upscale per canvas pixel,
+// and 4 on top at the edges of things.
 import * as THREE from 'three';
 import { TONE_GLSL, toneUniforms } from './look.js';
 
 // ---- Tunables --------------------------------------------------------------------------------
-const SAMPLES = 9;
+const SAMPLES = { 1: 6, 2: 9 };             // by the preset's `ao`
+const WIDE = 3, WIDER = 2.4, WEIGH = 1.7;   // every third tap reaches so much farther: the shade under a car, in a porch, at the foot of a house
 const RADIUS_NEAR = 0.3, RADIUS_FAR = 0.8;  // m: how far a surface shades another...
 const RADIUS_GROW = 0.04;                   // ...growing by this much per metre from the camera
 const RADIUS_MAX = 0.15;                    // of the picture's height: keeps taps close together
 const FADE_NEAR = 55, FADE_FAR = 125;       // m from the camera: fades out between these
 const FOG_CLEAR = 0.3;                      // gone where the fog is this dense, if that is nearer
 const BIAS = 0.1;                           // sine of the angle below which a bend is flat
-const GAIN = 5;                             // about 2.4 is half shade at the foot of a wall; the blur takes some back
-const STRENGTH = 0.9, MOST = 0.8;           // share of the shade that is shown; its limit
+const GAIN = 6.5;                           // about 2.4 is half shade at the foot of a wall; the blur takes some back
+const STRENGTH = 0.95, MOST = 0.8;          // share of the shade that is shown; its limit
+const DIRECT = 0.2;                         // and of that, how much falls on the light of sun and lamps: a crease in the sun is one too
 const SAME_SURFACE = 0.015;                 // relative distance: more than this is another surface
 const HIGHEST = 100;                        // m: no roof is higher (for skipping the passes)
 const UNLIT = [0.6, 0.9];                   // alpha above any ambient light: not a lit material
@@ -124,17 +126,17 @@ void main() {
   float start = fract(k * 0.4375 + 0.03125);
   vec2 dir = vec2(cos(turn), sin(turn));
   float sum = 0.0;
-  for (int i = 0; i < ${SAMPLES}; i++) {
-    float r = (float(i) + start) * ${f(1 / SAMPLES)};
-    ivec2 q = clamp(p + ivec2(round(dir * (1.5 + r * reach))), ivec2(0), last);
+  for (int i = 0; i < SAMPLES; i++) {
+    float r = (float(i) + start) / float(SAMPLES), much = i % ${WIDE} == ${WIDE - 1} ? ${f(WIDER)} : 1.0, R = radius * much;
+    ivec2 q = clamp(p + ivec2(round(dir * (1.5 + r * reach * much))), ivec2(0), last);
     dir = mat2(${f(Math.cos(2.399963))}, ${f(Math.sin(2.399963))}, ${f(-Math.sin(2.399963))}, ${f(Math.cos(2.399963))}) * dir;
     vec3 v = viewPos(q) - at;
     float d2 = dot(v, v) + 1e-7;
     // how far the tap stands above this surface; nothing from beyond the radius, so a post or a
     // person in front of a distant wall leaves no rim on it
-    sum += max(dot(v, n) * inversesqrt(d2) - ${f(BIAS)}, 0.0) * max(1.0 - d2 / (radius * radius), 0.0);
+    sum += max(dot(v, n) * inversesqrt(d2) - ${f(BIAS)}, 0.0) * max(1.0 - d2 / (R * R), 0.0) * (much > 1.0 ? ${f(WEIGH)} : 1.0);
   }
-  float occ = min(sum * ${f(GAIN / SAMPLES / (1 - BIAS))}, ${f(MOST)});
+  float occ = min(sum * ${f(GAIN / (1 - BIAS))} / float(SAMPLES), ${f(MOST)});
   occ *= 1.0 - smoothstep(uFade.x, uFade.y, dist);
   occ *= smoothstep(1.0, 4.0, reach);
   gl_FragColor.r = occ;
@@ -187,9 +189,9 @@ float shade() {
   return dot(w, occ) / (dot(w, vec4(1.0)) + 60.0);
 }
 void main() {
-  vec4 c = texture2D(tScene, vUv);
-  float ambient = min(c.a / max(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4), 1.0)
-    * (1.0 - smoothstep(${f(UNLIT[0])}, ${f(UNLIT[1])}, c.a));
+  vec4 c = texture2D(tScene, vUv); c.rgb = lookSoften(tScene, c.rgb, vUv);
+  float light = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), ambient = min(c.a / max(light, 1e-4), 1.0);
+  ambient = mix(ambient, 1.0, ${f(DIRECT)} * (1.0 - smoothstep(0.8, 1.6, light))) * (1.0 - smoothstep(${f(UNLIT[0])}, ${f(UNLIT[1])}, c.a)); // (brighter than that no sun makes a wall: it shines itself)
   float dark = 0.0;
   #ifdef SHOW_ONLY
     dark = shade() * ${f(STRENGTH)} * (SHOW_ONLY > 1 ? ambient : 1.0);
@@ -215,9 +217,9 @@ function f(x) { return Number.isInteger(x) ? `${x}.0` : String(+x.toFixed(7)); }
  * The shade for one renderer. `params` is the page's query: ?ao=0 and ?ao=1 win over the quality
  * preset; ?ao=only shows the shade alone, ?ao=ambient the shade as it is laid over the ambient light.
  *
- *   wanted(preset)              should it run with this preset ({ ao: true })?
+ *   wanted(preset)              should it run with this preset ({ ao: 1 or 2 }, 1 the cheap form)?
  *   depthTexture(w, h)          for the scene target's `depthTexture` option
- *   attach(target)              the scene target to work on (with a depth texture), or null for off;
+ *   attach(target, preset)      the scene target to work on (with a depth texture), or null for off;
  *                               call it whenever the target is made anew
  *   render(camera, fog)         draws the finished picture on the canvas and returns true, or
  *                               returns false when there is nothing to do and the plain upscale will
@@ -243,7 +245,9 @@ export function createAmbientOcclusion(renderer, params) {
     depthTest: false, depthWrite: false, blending: THREE.NoBlending, fog: false, toneMapped: false,
   });
   const { tDepth, uDepth, uSize, uFade } = shared;
-  const occlusion = pass(OCCLUSION, { tDepth, uDepth, uSize, uFade, uRay: { value: new THREE.Vector2() }, uScale: { value: 1 } });
+  const rays = { uRay: { value: new THREE.Vector2() }, uScale: { value: 1 } };
+  const levels = { 1: pass(OCCLUSION, { tDepth, uDepth, uSize, uFade, ...rays }, { SAMPLES: SAMPLES[1] }), 2: pass(OCCLUSION, { tDepth, uDepth, uSize, uFade, ...rays }, { SAMPLES: SAMPLES[2] }) };
+  let occlusion = levels[2];
   const across = pass(BLUR, { tAO: { value: null }, uStep: { value: new THREE.Vector2(1, 0) } });
   const down = pass(BLUR, { tAO: { value: null }, uStep: { value: new THREE.Vector2(0, 1) } });
   const apply = pass(APPLY, { tDepth, uDepth, uSize, tScene: { value: null }, tAO: { value: null }, uHalf: { value: new THREE.Vector2() }, uFar: { value: FADE_FAR }, ...toneUniforms }, only ? { SHOW_ONLY: only } : {});
@@ -261,12 +265,13 @@ export function createAmbientOcclusion(renderer, params) {
 
   return {
     enabled: true, // for comparing pictures: false leaves the passes out without a new target
-    wanted: (preset) => forced ?? preset.ao === true,
+    wanted: (preset) => forced ?? preset.ao > 0,
     depthTexture: (w, h) => new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat), // 24 bits, as without, and the ground's stencil
-    attach(target) {
+    attach(target, preset) {
       a?.dispose(); b?.dispose();
       a = b = null; source = target; ran = false;
       if (!target) return;
+      occlusion = levels[preset?.ao] ?? levels[2];
       const w = Math.ceil(target.width / 2), h = Math.ceil(target.height / 2);
       a = half(w, h); b = half(w, h);
       tDepth.value = target.depthTexture;
@@ -289,8 +294,8 @@ export function createAmbientOcclusion(renderer, params) {
       if (camera.position.y > HIGHEST + far) return false; // ?view=top: everything is too far away
       const { near: n, far: z } = camera, e = camera.projectionMatrix.elements;
       uDepth.value.set(1 / n, (z - n) / (z * n));
-      occlusion.uniforms.uRay.value.set(1 / e[0], 1 / e[5]);
-      occlusion.uniforms.uScale.value = source.height * e[5] / 2;
+      rays.uRay.value.set(1 / e[0], 1 / e[5]);
+      rays.uScale.value = source.height * e[5] / 2;
       uFade.value.set(Math.min(FADE_NEAR, far * 0.5), far);
       apply.uniforms.uFar.value = far;
       draw(occlusion, a);
@@ -301,7 +306,7 @@ export function createAmbientOcclusion(renderer, params) {
     },
     stats() {
       if (!source) return `ambient occlusion off${forced === false ? ' (?ao=0)' : ''}`;
-      return `ambient occlusion ${ran ? 'on' : 'idle'}${forced ? ' (?ao)' : ''}  ${a.width}x${a.height}  ${SAMPLES} samples, 3 passes`;
+      return `ambient occlusion ${ran ? 'on' : 'idle'}${forced ? ' (?ao)' : ''}  ${a.width}x${a.height}  ${occlusion.defines.SAMPLES} samples, 3 passes`;
     },
   };
 }

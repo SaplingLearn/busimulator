@@ -61,9 +61,9 @@ export async function createPeople(ctx) {
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
   function simulation() {
     const s = createPeopleSim({ net, signals, collision, layout, places, seed });
-    s.visible = (x, z) => {
+    s.visible = (x, z, r = 1.2) => {
       const cv = ctx.culling?.sphereVisible;
-      if (cv) return cv(x, 1, z, 1.2, MAX_DISTANCE + 10);
+      if (cv) return cv(x, 1, z, r, MAX_DISTANCE + 10);
       const dx = x - camPos.x, dz = z - camPos.z;
       if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
       sphere.center.set(x, 1, z);
@@ -81,7 +81,7 @@ export async function createPeople(ctx) {
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
   // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1
-  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true });
+  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
   crowd.setCount(N + NB);
   group.add(crowd.object);
   const looks = [], travellers = [];
@@ -117,6 +117,7 @@ export async function createPeople(ctx) {
   group.add(furniture);
 
   // ---- state ------------------------------------------------------------------------------
+  let posts = null, spots = null; // what people walk round (src/street-solids.js); where they sit, stand and lie (src/seats.js)
   let started = false, lastT = 0, lastFx = 0, lastFz = 0, shadowCheck = 0, fills = 0;
   let nUsed = 0, nUsedB = 0; // slots looked at in the last frame: those since given up are hidden once, then left out
   let ms = 0, msAcc = 0, msN = 0, nDrawn = 0, nCalls = 0, nTris = 0;
@@ -138,7 +139,7 @@ export async function createPeople(ctx) {
     const T = c.clock.seconds, hours = c.clock.hours, fx = c.focus.x, fz = c.focus.z;
     const jumped = peopleJumped(Math.hypot(fx - lastFx, fz - lastFz), T - lastT);
     let animDt = 0;
-    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); } // go on here
+    if (life?.failed) { const k = sim.share; life = null; started = false; sim = simulation(); if (k >= 0) sim.setShare?.(k); if (posts) sim.setPosts(posts); if (spots) sim.setSpots(spots); } // go on here
     if (life) { // src/traffic.js has asked for this frame's people already
       if (started) animDt = Math.min(0.1, Math.max(0, T - lastT));
       if (life.fills !== fills) { fills = life.fills; shownLook.fill(-1); } // other people
@@ -158,20 +159,20 @@ export async function createPeople(ctx) {
     // ---- walkers to the crowd ----
     // ctx.culling (src/culling.js, when present): also hide people behind buildings
     const cv = c.culling?.sphereVisible ?? null;
-    const st = sim.state;
+    const st = sim.state, B = sim.shown ?? sim; // (the worker sends the shown bodies)
     nDrawn = 0;
     const last = Math.max(nUsed, sim.used), lastB = Math.max(nUsedB, sim.usedB);
     nUsed = sim.used; nUsedB = sim.usedB;
     crowd.setGap(nUsed, N);
     for (let i = 0; i < last; i++) {
-      const on = st[i] !== 0 && (!cv || cv(sim.x[i], sim.y[i] + 0.9, sim.z[i], 1.0, MAX_DISTANCE));
+      const on = st[i] !== 0 && (!cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       const lk = sim.look[i] % LOOK_POOL;
       if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, traveller(i) ? travellers[lk] : looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
       if (!shown[i]) { crowd.setVisible(i, true); shown[i] = 1; }
-      crowd.setTransform(i, sim.x[i], sim.y[i], sim.z[i], sim.hd[i]);
-      crowd.setSpeed(i, sim.speed[i]);
-      crowd.setPose(i, sim.pose[i]);
+      crowd.setTransform(i, B.x[i], B.y[i], B.z[i], B.hd[i]);
+      crowd.setSpeed(i, B.speed[i]);
+      crowd.setPose(i, B.pose[i]);
       nDrawn++;
     }
 
@@ -219,7 +220,7 @@ export async function createPeople(ctx) {
   console.info(`[people] ready in ${(performance.now() - t0).toFixed(0)} ms: ${places.spots.n} spots, ${places.benches.length} benches, ${places.racks.length} racks`);
 
   return {
-    update, setShare: (k) => sim.setShare?.(k),
+    update, setShare: (k) => sim.setShare?.(k), setPosts(list) { posts = list; sim.setPosts?.(list); }, setSpots(list) { spots = list; sim.setSpots?.(list); }, get spots() { return spots; },
     get sim() { return sim; }, places, crowd, cyclists, object: group,
     stats() {
       return `people ${sim.alive} (${nDrawn} drawn) cyclists ${sim.cyclists} waiting ${sim.waiting}: ${nCalls} calls, ${(nTris / 1000).toFixed(0)}k tris, ${ms.toFixed(2)} ms (sim ${sim.ms.toFixed(2)})`;

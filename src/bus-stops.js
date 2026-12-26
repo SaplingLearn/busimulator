@@ -108,6 +108,7 @@ export function busStopWalls(places) {
   return out;
 }
 
+const LIT_FACE = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; // where on the panel, for the shader (src/transit.js litFace)
 const COLOR = { silver: 0xb9bbbb, black: 0x15171a, case: 0x1b1d20, face: 0xdadcd6, lit: 0xc9cdc4, seat: 0x8e3a3e, plate: 0xe9ebe8, disc: 0xe8b32c, post: 0x9aa0a2 };
 
 /** The far shapes. out: { solid, detail, glass (builders of src/transit.js), rgb, glassAlpha }. */
@@ -138,7 +139,7 @@ export function drawBusStops(out, places) {
     box(S, g, a - B.caseT, a, B.caseH[0], B.caseH[1], -B.caseW / 2, B.caseW / 2, C.case, true);            // the poster case closes one end
     for (const pz of [-B.caseW / 2 + 0.06, B.caseW / 2 - 0.06]) { const w = g(a - B.caseT / 2, 0, pz); S.post(w[0], w[1], w[2], B.H - B.roof, r, 6, C.silver); }
     const lamp = out.lamp?.();
-    for (const [Q, e, c] of [[S, 0.004, C.face], ...(lamp ? [[lamp, 0.01, C.lit]] : [])]) for (const px of [a + e, a - B.caseT - e]) Q.quad(g(px, B.caseH[0] + 0.12, -B.caseW / 2 + 0.08), g(px, B.caseH[0] + 0.12, B.caseW / 2 - 0.08), g(px, B.caseH[1] - 0.12, B.caseW / 2 - 0.08), g(px, B.caseH[1] - 0.12, -B.caseW / 2 + 0.08), c);
+    for (const [Q, e, c] of [[S, 0.004, C.face], ...(lamp ? [[lamp, 0.01, C.lit]] : [])]) for (const px of [a + e, a - B.caseT - e]) { Q.uvq = Q === lamp ? LIT_FACE : null; Q.quad(g(px, B.caseH[0] + 0.12, -B.caseW / 2 + 0.08), g(px, B.caseH[0] + 0.12, B.caseW / 2 - 0.08), g(px, B.caseH[1] - 0.12, B.caseW / 2 - 0.08), g(px, B.caseH[1] - 0.12, -B.caseW / 2 + 0.08), c); }
     const gz = d - 0.05, pay = (A, Bp) => G.quad(g(A[0], B.glass[0], A[1]), g(Bp[0], B.glass[0], Bp[1]), g(Bp[0], B.glass[1], Bp[1]), g(A[0], B.glass[1], A[1]), pane);
     const pitch = (B.L - 0.2) / 3; for (let k = 0; k < 3; k++) pay([-a + 0.1 + k * pitch + 0.02, gz], [-a + 0.1 + (k + 1) * pitch - 0.02, gz]); // the back, three panes
     pay([-a + 0.05, -d + 0.35], [-a + 0.05, gz - 0.04]);                                                   // the end the bus comes from

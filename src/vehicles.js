@@ -267,13 +267,14 @@ const FRAG_PARS = /* glsl */`#include <common>
 centroid varying vec4 vCol; centroid varying vec3 vLoc; centroid varying vec3 vWorld; flat varying vec3 vSeed;
 flat varying vec4 vKind; flat varying vec4 vInst; flat varying float vFade; flat varying vec4 vStreet;
 uniform float uNight; uniform float uBlink;
-uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis;
+uniform vec3 skyZenith; uniform vec3 skyHorizon; uniform vec3 skyGlow; uniform vec3 skySun; uniform vec3 skySunDir; uniform float skySunVis; uniform float skyTwilight;
 float vh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vh(i), vh(i + vec2(1, 0)), f.x), mix(vh(i + vec2(0, 1)), vh(i + vec2(1, 1)), f.x), f.y); }
 /** What the bodywork mirrors: sky, a row of houses along the street, the road. soft: 0 mirror .. 1 blurred */
 vec3 vehSky(vec3 r, float soft) {
   float a = atan(r.z, r.x), h = r.y;
   vec3 sky = mix(skyHorizon, skyZenith, pow(max(h, 0.0), 0.55));
+  if (skyTwilight > 0.01) { float t = dot(normalize(skySunDir.xz + 1e-5), normalize(r.xz + 1e-5)) * 0.5 + 0.5; sky = mix(sky, skyGlow, clamp(skyTwilight * t * t * t * exp(-max(h, 0.0) * 5.0) * 0.9, 0.0, 0.9)); }
   float c = a * 5.0 + dot(vWorld.xz, vec2(0.021, 0.017)), k = floor(c), j = smoothstep(0.44 - 0.4 * soft, 0.56 + 0.4 * soft, fract(c)), roof = mix(mix(0.16, 0.4, vh(vec2(k, 3.0))), mix(0.16, 0.4, vh(vec2(k + 1.0, 3.0))), j);
   vec3 wall = skyHorizon * mix(mix(0.24, 0.36, vh(vec2(k, 9.0))), mix(0.24, 0.36, vh(vec2(k + 1.0, 9.0))), j) * vec3(1.0, 0.93, 0.86);
   float e = 0.05 + 0.3 * soft;
@@ -361,6 +362,10 @@ const FRAG_OUT = /* glsl */`
       outgoingLight = outgoingLight * (1.0 - F * 0.9) + env * F * (cls == 3 ? vec3(0.95, 0.97, 1.0) : vec3(1.0));
       if (cls == 1 && vInst.x > 15.5) outgoingLight += vehSky(normalize(R + N * 0.6), 1.0) * vCol.rgb * 0.3 * vGloss * under * (0.35 + 0.65 * nv); // flakes in the paint
       if (cls == 2) outgoingLight += vec3(0.012) * dot(skyHorizon, vec3(0.33));
+      if (cls == 1) { // the lacquer: toward the edge of a panel the light of sky and lamps lies on it like a skin
+        float skin = 1.0 - nv; skin *= skin; skin *= skin * vGloss * under;
+        outgoingLight += skin * (0.1 * mix(skyHorizon, skyZenith, clamp(N.y, 0.0, 1.0)) + 0.045 * lampLight * (0.25 + max(dot(N, toLamp), 0.0)));
+      }
     #endif
     outgoingLight += lampLight * vGloss * (F * 14.0 * pow(max(dot(R, toLamp), 0.0), 500.0) + (cls == 1 ? 0.12 : 0.03) * pow(max(dot(R, toLamp), 0.0), 40.0));
     float sun = max(dot(R, skySunDir), 0.0);
@@ -379,7 +384,7 @@ function vehicleMaterial(kind, uniforms, data) {
   if (kind === 'glass') { m.transparent = true; m.premultipliedAlpha = true; m.depthWrite = false; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
-    for (const k of ['skyZenith', 'skyHorizon', 'skySun', 'skySunDir', 'skySunVis']) sh.uniforms[k] = glassUniforms[k];
+    for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <uv_vertex>', VERT_DATA)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vehNor;').replace('#include <begin_vertex>', 'vec3 transformed = vehPos;')
       .replace('#include <color_vertex>', VERT_COLOR).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_WORLD}`);

@@ -27,6 +27,7 @@ import { buildCollision, BAKED_SEGMENTS_PATH } from '../src/collision.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
 import { stationShut } from '../src/kenmore-station.js';
+import { DEEP } from '../src/streets/cutting.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -117,7 +118,7 @@ console.log('\n3. out of buildings');
   const col = buildCollision({ models: readJson('public/data/building-models.json'), footprints: readJson('public/data/building-footprints.json') });
   const inB = (x, z) => { const s = col.solidAt(x, z, 0.2, 2); return !!s && s.kind !== 'river'; };
   const inside = (pts) => { let n = 0; for (let i = 0; i + 3 < pts.length; i += 2) { const L = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]); for (let s = 0.5; s < L; s += 1) if (inB(pts[i] + (pts[i + 2] - pts[i]) * s / L, pts[i + 1] + (pts[i + 3] - pts[i + 1]) * s / L)) n++; } return n; };
-  const badL = lanes.filter((l) => inside(l.pts) >= 3).map((l) => `lane ${l.id} (${l.cls}) at ${xy(l, 0).map((v) => v.toFixed(0))}`);
+  const badL = lanes.filter((l) => l.layer > DEEP && inside(l.pts) >= 3).map((l) => `lane ${l.id} (${l.cls}) at ${xy(l, 0).map((v) => v.toFixed(0))}`);
   check(!badL.length, 'no lane or connector runs 3 m or more inside a building', show(badL));
   // (the map's lines into Kenmore station's closed stairs are shut to walkers: src/people-places.js)
   const shut = (e) => stationShut(walk.nodeX[e.a], walk.nodeZ[e.a], walk.nodeX[e.b], walk.nodeZ[e.b]);
@@ -509,7 +510,7 @@ console.log('\n11. on the streets as drawn');
   {
     let n = 0, nS = 0; const out = [], outS = [];
     for (const l of lanes) {
-      if (l.kind !== 'lane') continue;
+      if (l.kind !== 'lane' || l.layer <= DEEP) continue; // (the cuttings lie under the streets and go on into their tunnels: tools/test_river.mjs)
       let miss = 0, k = 0;
       for (let s = 1; s < l.length; s += 2) {
         net.sampleLane(l, s, o); k++;

@@ -8,6 +8,7 @@
 // photographs and dates in docs/streets/river.md (branch realism/streets) sections 3, 6 and 8; ESTIMATE
 // the turnpike's barriers and fences. No lettering but the plain words SLOW and LOOK.
 
+import { RIVER_BENCHES as BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES } from './river-things.js';
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
 import { way } from './ways.js';
@@ -17,7 +18,7 @@ import { PALETTE } from '../ground.js';
 const hyp = Math.hypot;
 const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
 const motor = (r) => r.k === 'motorway' || r.k === 'motorway_link';
-const BENCHES = [[-182.4, -223.1], [-118.4, -226.3], [-105.4, -221.3], [-90.3, -220.5], [-77.2, -219], [-55, -212.4], [256, -157.3], [461.6, -170.2], [481.1, -165.9], [511.6, -176.4], [523.6, -178.2], [537.6, -175.3], [544.6, -129], [549.6, -141.5], [552.9, -156], [553.6, -177.6], [564.1, -128.6], [578.7, -181.5], [607.4, -169.2], [627.3, -161.6], [645.4, -151], [686.7, -143.4], [702, -128.5], [720.5, -124.5], [751.2, -116.5]];
+
 
 /** Lines of the map in 16 m cells: who is near a point? */
 class Near {
@@ -66,7 +67,8 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     end(); return out;
   }
   /** Every point of a run where it bends more than `tol` m from the chord: long straight pieces stay one. */
-  function bends(run, tol = 0.08, most = 12) {
+  const bends = (run, tol, most) => bendsIn(run, low, tol, most);
+  function bendsIn(run, low, tol = 0.08, most = 12) {
     const out = [0];
     for (let i = 0; i < run.length - 1;) {
       let j = i + 1;
@@ -144,12 +146,13 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
 
   // ---- the two fast roads ------------------------------------------------------------------------------
   const isPike = (r) => motor(r) && r.w > 14;
+  const dug = (x, z, pad = 0) => decks.cut.within(x, z, pad); // in the turnpike's cutting: cutting-draw.js builds what is there
   for (const r of data.roads) {
     if (!motor(r) || r.deck || (r.l ?? 0) < 0) continue;
     const pike = isPike(r), h = r.w / 2;
     for (const side of [-1, 1]) {
       const clear = (x, z, nx, nz, d) => { // nothing else within the strip that a rail needs
-        if (onDeck(x, z) || wet(x, z) || inBuilding(x, z)) return false;
+        if (onDeck(x, z) || wet(x, z) || inBuilding(x, z) || dug(x, z, 3)) return false;
         return roads.gap(x, z, (o) => o !== r) > d && paths.gap(x, z, null) > 0.35;
       };
       const facing = (x, z, nx, nz) => { for (let d = 0.5; d < 8; d += 0.75) if (roads.gap(x + nx * d, z + nz * d, (o) => o !== r && motor(o)) < 0) return true; return false; };
@@ -165,7 +168,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
         if (medianFree(run)) jersey(run);
       }
       // the edge lines, solid: yellow beside the median, white at the outer kerb (LOOK 2018, 2022)
-      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
+      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z) && !dug(x, z))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
       // the lane line: 4.4 m dashes every 12.2 m (LOOK 2018; the network's paint leaves the parkway out)
       if (main && side > 0) for (const run of runs(r.pts, 1, 0, 1.1, (x, z) => roads.gap(x, z, (o) => o !== r) > 1.5)) for (let i = 1; i + 4 < run.length; i += 11) paint(run.slice(i, i + 5), 0.13, C.white);
       // a fence behind: chain-link on a low wall along the turnpike, on the town side of the parkway
@@ -180,13 +183,6 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     const m = run[run.length >> 1], near = (p) => medians.some((q) => hyp(q.x - p.x, q.z - p.z) < 5.5);
     if (near(m) && near(run[0])) return false;
     medians.push(...run); return true;
-  }
-
-  // ---- parapets where the avenue and its walks pass over the turnpike -------------------------------------
-  const pikeAt = (x, z) => roads.gap(x, z, isPike) < 0 || rails.gap(x, z) < 0.6;
-  const cover = (x, z) => roads.gap(x, z, (o) => !motor(o)) < 0.15 || paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0.05;
-  for (const p of data.paths) if (!p.deck && (p.l ?? 0) === 1 && p.k === 'b' && p.pts[1] > -140 && p.pts[0] > -480) for (const side of [-1, 1]) {
-    for (const run of runs(p.pts, side, p.w / 2 + 0.12, 2.4, (x, z, nx, nz) => pikeAt(x + nx * 0.5, z + nz * 0.5) && !cover(x + nx * 0.3, z + nz * 0.3) && !wet(x, z))) if (run.length > 3) { fence(run, 1.5, 1.0); }
   }
 
   // ---- gantries and height bars over the parkway: blank boards -----------------------------------------------
@@ -219,19 +215,21 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
 
   // ---- track: rails, ties and their fastenings on the painted bed ---------------------------------------------------
   function track(r, wide = 0.75) {
-    const y = (x, z) => { const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
-    for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = bends(all, 0.02, 8); i + 1 < run.length; i++) {
+    // (down in the cutting the bed is the cutting's floor, whatever passes over it)
+    const bed = (x, z) => { const c = decks.cut.floorY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + 0.15; const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
+    const sunk = (x, z) => dug(x, z) && hidden(x, z) < 14, hidden = (x, z) => { if (decks.cut.open(x, z)) return 0; for (const d of [3, 6, 10, 14]) if (decks.cut.open(x, z, d)) return d; return 99; };
+    for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => sunk(x, z) || !dug(x, z) && !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = dug(all[0].x, all[0].z) || dug(all[all.length - 1].x, all[all.length - 1].z) ? bendsIn(all, y, 0.02, 8) : bends(all, 0.02, 8); i + 1 < run.length; i++) {
       const p = run[i], q = run[i + 1], ya = y(p.x, p.z), yb = y(q.x, q.z), P = (o, u, h) => [o.x + o.nx * u * side, h, o.z + o.nz * u * side];
       if (hyp(q.x - p.x, q.z - p.z) > 60) continue;
       set('mid', FIN.steel, 0x7a5b48); K.quad(P(p, -0.036, ya - 0.14), P(p, -0.036, ya), P(q, -0.036, yb), P(q, -0.036, yb - 0.14)); K.quad(P(p, 0.036, ya), P(p, 0.036, ya - 0.14), P(q, 0.036, yb - 0.14), P(q, 0.036, yb));
       K.col = C.railHead; K.quad(P(p, -0.036, ya), P(p, 0.036, ya), P(q, 0.036, yb), P(q, -0.036, yb));
     }
-    for (const all of runs(r.pts, 1, 0, 3, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bends(all, 0.05, 12); i + 1 < run.length; i++) {
-      const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, h, o.z + o.nz * u];
+    for (const all of runs(r.pts, 1, 0, 3, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bendsIn(all, bed, 0.05, 12); i + 1 < run.length; i++) {
+      const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, bed(o.x, o.z) + h, o.z + o.nz * u];
       set('mid', FIN.ballast, C.ballast); K.quad(P(p, -1.75, 0.006), P(p, -1.35, 0.03), P(q, -1.35, 0.03), P(q, -1.75, 0.006)); K.quad(P(p, -1.35, 0.03), P(p, 1.35, 0.03), P(q, 1.35, 0.03), P(q, -1.35, 0.03)); K.quad(P(p, 1.35, 0.03), P(p, 1.75, 0.006), P(q, 1.75, 0.006), P(q, 1.35, 0.03));
     }
-    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
-      const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
+    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
+      const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, bed(p.x, p.z) + 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
     }
   }
   const nearCampus = (r) => { const p = r.pts; for (let i = 0; i < p.length; i += 2) if (p[i] > -760 && p[i] < 1400) return true; return false; };
@@ -294,13 +292,13 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   }
   // MAP: the benches, green timber, facing the river; the bin, the fountain, the map boards (blank)
   for (const [x, z] of BENCHES) bench({ x, z, nx: 0, nz: -1, tx: 1, tz: 0 });
-  bin({ x: -136.6, z: -216.4 }); for (const [x, z] of [[258.6, -157.1], [540.4, -175.6], [604, -168.6]]) bin({ x, z });
-  fountain({ x: 598, z: -132.7 });
+  for (const [x, z] of RIVER_BINS) bin({ x, z });
+  for (const [x, z] of RIVER_FOUNTAINS) fountain({ x, z });
   for (const [x, z] of [[-149.1, -214.9], [543.5, -131.5]]) { set('mid', FIN.steel, 0x3b4a43); for (const e of [-0.8, 0.8]) K.box([x + e, 0.95, z], [0.05, 0.95, 0.05], [1, 0], 'b'); K.box([x, 1.35, z], [0.75, 0.5, 0.05], [1, 0]); K.fin = FIN.plain; K.col = 0xd9d6c8; K.box([x, 1.35, z], [0.68, 0.43, 0.056], [1, 0]); post({ x, z }, 0.8, 1.8); }
   // the foot of the chapel stair: two short timber rails (LOOK); the exercise place: bars
   for (const [x0, z0, x1, z1] of [[74.2, -176.9, 76.2, -177.05], [74.2, -179.5, 77.1, -179.35]]) { set('mid', FIN.wood, 0x9b9486); K.beam([x0, 0.44, z0], [x1, 0.44, z1], 0.14, 0.14, true); for (const [x, z] of [[x0 + 0.2, z0], [x1 - 0.2, z1]]) K.box([x, 0.2, z], [0.09, 0.22, 0.09], [1, 0], 'b'); walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -1, top: 0.5, name: 'timber rail' }); }
   for (const [x, z, h] of [[613.5, -134.5, 2.2], [634.3, -139, 1.1], [640, -137.2, 1.4], [646.9, -141.9, 2.4]]) { set('mid', FIN.steel, 0x4d6a60); for (const e of [-0.7, 0.7]) K.tube([x + e, 0, z], [x + e, h, z], 0.05, 6); K.beam([x - 0.7, h, z], [x + 0.7, h, z], 0.05, 0.05); post({ x, z }, 0.7, h); }
-  picnic(708.9, -125.1); picnic(121.1, -125.7);
+  for (const [x, z] of RIVER_TABLES) picnic(x, z);
   // painted warnings of October 2025: SLOW in a triangle, LOOK in a box (READ, LOOK): plain words
   warn(-211, -217, 1, 'SLOW'); warn(-245.8, -220.2, 1, 'SLOW'); warn(73.5, -176.4, 1, 'LOOK'); warn(556, -130.6, -1, 'LOOK');
 

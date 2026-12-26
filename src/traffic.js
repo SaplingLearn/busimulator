@@ -100,6 +100,14 @@ export async function createTraffic(ctx) {
     rest.y = (a + b) / 2; rest.py = (a - b) / (2 * half);
     return rest;
   }
+  // on its springs: a kerb or a rail crossing is taken in a few pictures, not in one. By slot; two places for the two halves of a long bus.
+  const springs = sim.x.length * 2, springY = new Float32Array(springs), springP = new Float32Array(springs), springOf = new Float64Array(springs).fill(-1);
+  function ride(k, serial, r, speed, dt) {
+    if (springOf[k] !== serial || Math.abs(springY[k] - r.y) > 0.6) { springOf[k] = serial; springY[k] = r.y; springP[k] = r.py; return r; }
+    const u = 1 - Math.exp(-dt * (5 + speed * 1.6)); // (faster, or he would float over a slope)
+    springY[k] += (r.y - springY[k]) * u; springP[k] += (r.py - springP[k]) * u; r.y = springY[k]; r.py = springP[k];
+    return r;
+  }
   await breathe();
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
@@ -153,7 +161,7 @@ export async function createTraffic(ctx) {
       if (most < 0.04) return false;
       const d = (edge - Math.min(most, P.kerb[0] + (P.kerb[1] - P.kerb[0]) * g0 ** 1.6) - B.wid / 2 - skew) * side;
       x += rx * d; z += rz * d;
-      if (onPath(x, z, h)) return false;
+      if (onPath(x, z, h) || decks?.cut.open(x, z, 2.6)) return false;
       if (K) for (const list of [K.aprons, K.ramps]) for (const m of list) { // not across a driveway or a kerb ramp
         const ex = x - m.x, ez = z - m.z; if (Math.abs(ex) + Math.abs(ez) < 16 && Math.abs(ex * m.nx + ez * m.nz) < 3 && Math.abs(ez * m.nx - ex * m.nz) < m.half + B.len / 2 + 0.4) return false;
       }
@@ -325,7 +333,7 @@ export async function createTraffic(ctx) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
       carriage(i, dt);
       visT[i] = d2 <= D2 && visible(x, z, sim.len[i] / 2 + 1) && !bodies.underDeck(sim, i) ? 1 : 0;
-      if (visT[i]) rank(d2); else lvT[i * 4] = lvT[i * 4 + 2] = -1;
+      if (visT[i]) rank(d2); else { lvT[i * 4] = lvT[i * 4 + 2] = -1; springOf[i * 2] = springOf[i * 2 + 1] = -1; }
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
@@ -352,14 +360,14 @@ export async function createTraffic(ctx) {
       V.dip = -mAcc[i] * (big ? 0.003 : 0.006); V.lean = -mYaw[i] * v * (big ? 0.004 : 0.0065) * (B.hei > 2 ? 1.3 : 1);
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
-        let r = standOn(x, z, h, ARTIC_FRONT * 0.32); const y0 = r.y;
+        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y;
         V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; put(lvT, i * 4);
-        r = standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5);
+        r = ride(i * 2 + 1, id, standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5), v, dt);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; levels(lvT, i * 4 + 2, e, cd, nd, step); put(lvT, i * 4 + 2);
         if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
-        const r = standOn(x, z, h, sim.len[i] * 0.3), y = r.y;
+        const r = ride(i * 2, id, standOn(x, z, h, sim.len[i] * 0.3), v, dt), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; put(lvT, i * 4);
         if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
       }

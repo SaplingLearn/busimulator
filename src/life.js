@@ -10,6 +10,7 @@
 //   life.update()                    first thing in a frame, before anything reads cars or people
 //   life.parked(park)                what the worker cannot know by itself
 //   life.cars.setShare(k), life.people.setShare(k)   as of the simulations: how many of them there are, 0..1
+//   life.people.setPosts(list)       and what they walk round
 //   life.empty                       true until the streets have been filled for the first time
 //   life.failed                      the worker is gone: go on without it
 import { AT, carsJumped, IN, MOST, peopleJumped, readFrame, STEP, timeOf } from './life-core.js';
@@ -42,7 +43,7 @@ export function createLife(port, ctx, files = {}) {
   const plain = (list) => Array.from(list, ({ ax, az, bx, bz, base, top, name, pad }) => ({ ax, az, bx, bz, base, top, name, pad }));
   const collision = ctx.collision, addWalls = collision.addWalls;
   collision.addWalls = (walls, kind, o) => { // (`extra` ones stop only the player)
-    if (!o?.extra && !life.failed) port.postMessage({ walls: plain(walls), kind });
+    if (!life.failed) port.postMessage({ walls: plain(walls), kind, extra: !!o?.extra });
     return addWalls(walls, kind, o);
   };
   port.postMessage({ start: { ...files, seed: num('seed') || 1, busSpacing: num('busspacing'), warmSeconds: num('trafficwarm') || undefined, trees: ctx.ground.data.trees, walls: plain(ctx.transit.walls) } });
@@ -54,6 +55,8 @@ export function createLife(port, ctx, files = {}) {
     if (m.share === undefined && k !== 1 && started && m === people) { epPeople++; people.clear(); }
     m.share = k;
   };
+  people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
+  people.setSpots = (spots) => { if (!life.failed) port.postMessage({ spots }); };
 
   function fail(why) {
     if (life.failed) return;

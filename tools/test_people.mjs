@@ -282,7 +282,8 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
         const eNow = sim.rE[L * MR + sim.rK[L]];
         const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2 || (eNow >= 0 && places.roadEdge[eNow] === 2 && sim.state[L] === ST.walk) || (eNext >= 0 && places.roadEdge[eNext] === 2 && sim.state[L] !== ST.idle);
         const boarding = sim.act[i] === sim.ACT.vanish && sim.state[i] === ST.goto; // stepping up into a bus at the kerb
-        if (places.roadClear(x, z) < -0.4 && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
+        const crossingAlley = sim.state[i] === ST.goto && places.level(x, z); // (level with the lawn, once nothing is coming)
+        if (places.roadClear(x, z) < -0.4 && !crossingAlley && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
         const c = ti(x, z);
         if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
       }
@@ -377,6 +378,26 @@ if ('share'.includes(SITE_FILTER.toLowerCase())) {
   check(!vanished && !appeared, 'nobody vanishes or appears in view', `${vanished}, ${appeared}`);
   check(waitLow / waitN >= Math.min(6, fullStops / 3) && halfStops >= fullStops * 0.6, 'people wait at the stops at half the share', `${(waitLow / waitN).toFixed(1)}, ${halfStops} of ${fullStops} at the start`);
   check(!stray, 'everybody is in the slots the loops walk over', `${stray}`);
+}
+
+// ---- 9. trunks and lamp posts ------------------------------------------------------------------------
+// Posts put where people were seen walking: once the simulation knows of them, they step round nearly all of them.
+if ('posts'.includes(SITE_FILTER.toLowerCase())) {
+  const site = SITES[0], list = [], R = 0.12, cells = new Map(); let told = null, blind = null;
+  for (const mode of ['look', 'blind', 'told']) {
+    const sim = createPeopleSim({ net, signals, collision, layout, places, seed: SEED }); sim.setPosts(mode === 'told' ? Float32Array.from(list) : null);
+    sim.reset(T0, 13, site.x, site.z); let inside = 0, walked = 0, still = 0;
+    for (let k = 0; k < 60 * HZ; k++) {
+      sim.step(DT, T0 + (k + 1) * DT, 13, site.x, site.z, null); if (k % 5) continue;
+      for (let i = 0; i < sim.N; i++) {
+        if (!sim.state[i] || sim.speed[i] < 0.5) { if (sim.state[i] && sim.still[i] > 30 && sim.state[i] === ST.follow) still++; continue; }
+        const x = sim.x[i], z = sim.z[i], cell = `${Math.floor(x / 5)},${Math.floor(z / 5)}`; walked++;
+        if (mode === 'look') { if (k > 10 * HZ && !cells.has(cell) && places.roadClear(x, z) > 0.8 && places.straightClear(x - 0.8, z - 0.8, x + 0.8, z + 0.8) && places.straightClear(x - 0.8, z + 0.8, x + 0.8, z - 0.8)) { cells.set(cell, [x, z]); list.push(x, z, R, 0); } } else { const c = cells.get(cell); if (c && Math.hypot(x - c[0], z - c[1]) < R + 0.05) inside++; }
+      }
+    }
+    if (mode === 'blind') blind = { inside, walked }; else if (mode === 'told') told = { inside, walked, still };
+  }
+  check(cells.size > 50 && blind.inside > 20 && told.inside < blind.inside * 0.1 && told.walked > blind.walked * 0.93, 'people step round trunks and posts', `${cells.size} posts; inside one ${told.inside} times of ${told.walked}, without knowing of them ${blind.inside} of ${blind.walked}`);
 }
 
 console.log('\nsummary');

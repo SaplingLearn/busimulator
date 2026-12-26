@@ -89,11 +89,11 @@ export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
-/** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT, thr the clock.night at which it comes on. */
+/** heads: [{ x, y, z, light, thr }], light one of LAMP_LIGHT (or own: the same numbers), thr the clock.night at which it comes on. */
 export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), sum = new Float32Array(w * h * 5), c = new THREE.Color();
   for (const L of heads) {
-    const { color, top, far } = LAMP_LIGHT[L.light], y = Math.max(2.2, L.y), y2 = y * y, f2 = far * far;
+    const { color, top, far } = L.own ?? LAMP_LIGHT[L.light], y = Math.max(2.2, L.y), y2 = y * y, f2 = far * far;
     c.setHex(color);
     const x0 = Math.max(0, Math.floor((L.x - far - minX) / S)), x1 = Math.min(w - 1, Math.ceil((L.x + far - minX) / S));
     const z0 = Math.max(0, Math.floor((L.z - far - minZ) / S)), z1 = Math.min(h - 1, Math.ceil((L.z + far - minZ) / S));

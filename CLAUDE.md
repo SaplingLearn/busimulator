@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             surface (kerbs), collision, transit, road network, people (3 seeds), traffic, street records,
-                         robot (quick); about 5 minutes
+                         lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
 Bakes, in dependency order. Run the ones downstream of whatever you changed:
@@ -52,7 +52,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
-| Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
+| Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
@@ -61,16 +61,18 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
-| The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`, `src/streets/water-light.js` |
+| The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
+| Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
-| Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js` |
+| Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
+| Bridges, underpasses | Which level a lane is on: `src/streets/decks.js` (`laneY`, `groundY`); lanes under the avenue lie in a cutting, layer `DEEP` (`src/streets/cutting.js`, drawn by `cutting-draw.js`) |
 | Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
-| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js` |
+| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/seats.js` (every place held against what is drawn), `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`. Does everything flow? `tools/test_flow.mjs [seconds] [--at kenmore,packards,bridge,blandford,marsh,charlesgate,fenway,circle]`: leaps, stutters, dead stops, cars in walls, cars taken away. On a lawn people sit at `places.groundY`, tilted with the slope |
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
@@ -82,10 +84,18 @@ allocation in update loops. What keeps a view under it:
 
 - `src/facing.js` sorts a mesh's triangles by the side they face and `src/faced-batch.js` leaves out the
   groups that face away (`tools/test_facing.mjs`).
-- `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m. After a change there,
-  compare the picture with it on and off (`tools/measure_culling.cjs --occlusion`).
+- The basic tier's small separate things are parts of their own (`SMALL` in `src/buildings.js`): what stands on a roof
+  (vents, chimneys, dormers under 2, 4 and 8 m) is drawn up to 400, 750 and 1,300 m, windows and bands up to 1,000 and
+  1,700 m. `tools/building_small.mjs` finds them at build time and keeps every one behind which a hole into the building
+  would open. Look at a change from a roof, not only from the street.
+- `src/occlusion.js` leaves out what is certainly hidden behind walls within 700 m, and behind the long sheets inside
+  rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
+  buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it
+  on and off (`tools/measure_culling.cjs --occlusion`).
 - Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
   add half a megabyte to the first download).
+- People and bicycles throw a shadow up to 120 m (`CAST_DISTANCE` in `src/crowd.js`, `src/bicycle.js`), cars and traffic lights
+  up to 130 m: the shadow pass draws each caster once more. Those that cast stand first in their lists.
 - The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,
   `keepBudget` in `src/main.js` draws the finest detail of walls and streets less far.
 
@@ -141,11 +151,13 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 - Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
-- Triangles at the high preset, the most in any frame while the game runs (headless, software drawing):
-  Kenmore at 18:00 447,000 (settled after some 160 frames, once `keepBudget` has drawn the finest detail less far),
-  the student union 436,000, Packard's Corner 414,000, the other standard street views under 380,000, 35 to 63 draw calls.
-  Over the budget: the crossing east of Kenmore station, looking west into its crowd at 18:00 (456,000, 65 calls), and
-  `?view=top` (nobody gets there in the game). Not measured on a real graphics card since (`?bench=1`).
+- Triangles at the high preset, the most in any frame while the game runs, once `keepBudget` has settled (headless, software
+  drawing at 2 pictures a second): Kenmore at 18:00 422,000, the student union 429,000, Packard's Corner 421,000, Blandford
+  404,000, Marsh Plaza 341,000, the BU Bridge 332,000; 57 to 65 draw calls. The crossing east of Kenmore station, looking west
+  into its crowd at 18:00, is the tightest: 436,000 on average and 449,900 at most in 201 frames; in
+  another run a rush of cars took it to 459,000 for one frame of 116. The
+  first pictures after arriving may be over (Blandford 464,000). Over the budget: `?view=top` (nobody gets there in the game).
+  Not measured on a real graphics card (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
   cars overlap there.
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the

@@ -11,6 +11,7 @@
 //     D.arch(leg)          [s0, s1] of the bridge's arch
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
+//     D.cut                the turnpike's cutting below the streets (cutting.js)
 //   markDecks(groundData)  sets `deck: true` on every road, path and rail that is drawn here instead of
 //                          painted by src/ground.js, and takes out the trees that stand in the way
 //
@@ -24,6 +25,7 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
+import { DEEP, clipWater, createCutting } from './cutting.js';
 import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
@@ -63,6 +65,10 @@ export const SPECS = [
     half: 4.5, road: 4.05, open: [[1244.8, 53.5], [1277, -76]], thick: 1.0, lanes: 'one', taper: 2.6 },
   { id: 'storrow-over', kind: 'flyover', chain: [['r', 267], ['r', 610], ['r', 268, false, 4]], profile: [[1103, -83.6, 0], [1183, -111.6, 4.9], [1264, -128.3, 4.9], [1343, -139.8, 0]],
     half: 4.5, road: 4.05, open: [[1160, -104.6], [1291, -131.8]], thick: 1.0, lanes: 'one' },
+  // the parkway on the Cambridge side, over the traffic circle at the end of the river bridge (its two carriageways' middle line)
+  { id: 'circle-over', kind: 'flyover', line: [[-414.7, -581.8], [-343.5, -528.2], [-232.4, -445.9], [-216.5, -436], [-193.7, -423.5], [-174.2, -415], [-151.6, -407], [-128.4, -400.4]],
+    profile: [[-381, -556.4, -KERB], [-319, -510, 4.9], [-215, -435.2, 4.9], [-147, -405.7, -KERB]],
+    half: 8.4, road: 7.95, open: [[-322, -512.3], [-213, -434.1]], thick: 1.0, lanes: 'two' },
 
   // the stairs-only footbridge on the chapel's axis (READ: stairs, no ramps; heights ESTIMATE)
   { id: 'chapel-foot', kind: 'footbridge', line: [[82.15, -173.6], [78.56, -152.55]], w: 2.2, y: 4.2, thick: 0.55 },
@@ -88,7 +94,7 @@ export const SPECS = [
 
 const hyp = Math.hypot;
 // what is not painted on the ground any more: whole ways, with the legs above standing in for them
-const PAINTED_HERE = ['r311', 'r286', 'r812', 'r266', 'r814', 'r610', 'p51', 'p358', 'p40', 'p2', 'p7', 'p437', 'p440', 'p29', 't3', 't10', 't11', 't12', 't57'];
+const PAINTED_HERE = ['r226', 'r3', 'r311', 'r286', 'r812', 'r266', 'r814', 'r610', 'p51', 'p358', 'p40', 'p2', 'p7', 'p437', 'p440', 'p29', 't3', 't10', 't11', 't12', 't57'];
 /** Does the map still have every way this rests on? If not, nothing is raised and tools/test_river.mjs fails. */
 export const anchored = (g) => wayIds.every((id) => way(g, id) !== null);
 
@@ -102,14 +108,18 @@ export function markDecks(g) {
   for (const r of g.roads) if (r.k === 'motorway' && r.w === 8.1) { r.w = 7.2; r.parkway = true; }
   for (const p of g.paths) if (p.k === 'c' && p.w >= 4 && p.pts[1] < -80) p.asphalt = true;
   g.rails.forEach((r) => { if (!r.deck && (r.l ?? 0) >= 0) r.track = true; });
+  clipWater(g);
   const D = createDecks(g), q = {};
   const t = [], info = g.treeInfo && []; // (treeInfo[i] is the record of tree i: src/street-records.js)
   for (let i = 0; i < g.trees.length; i += 2) {
     let hit = false;
     for (const l of D.legs) { D.on(l, g.trees[i], g.trees[i + 1], 1.2, q); if (q.hit) hit = true; }
+    if (D.cut.open(g.trees[i], g.trees[i + 1], 1)) hit = true;
     if (!hit) { t.push(g.trees[i], g.trees[i + 1]); info?.push(g.treeInfo[i / 2]); }
   }
   g.trees = t; if (info) g.treeInfo = info;
+  // nor does anything of the city's records stand in the air over a cutting
+  if (g.records) for (const k of ['trees', 'lamps', 'hydrants', 'signals', 'signs', 'pay', 'meters', 'bins', 'benches', 'racks', 'docks', 'postboxes', 'fountains', 'tables', 'busStops', 'catchBasins', 'pits']) g.records[k] = g.records[k]?.filter((o) => !D.cut.open(o.x, o.z, 0.4));
   return true;
 }
 
@@ -154,7 +164,7 @@ const linear = (keys) => (s) => { // linear between keys, flat beyond
 };
 
 export function createDecks(g) {
-  const legs = [];
+  const legs = [], cut = createCutting(g);
   if (anchored(g)) for (const spec of SPECS) legs.push(buildLeg(spec));
 
   function buildLeg(spec) {
@@ -278,6 +288,7 @@ export function createDecks(g) {
     return groundY(x, z, 0, low);
   }
   function laneY(x, z, layer, low = 0) {
+    if (layer <= DEEP) { const y = cut.floorY(x, z); if (y === y) return y; layer = 0; } // (before and after it, a road like any other)
     let top = NaN;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
@@ -432,5 +443,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, on, groundY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, cut, on, groundY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
 }

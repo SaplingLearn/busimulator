@@ -13,6 +13,7 @@ import { createSignals } from '../src/signals.js';
 import { buildPlaces } from '../src/people-places.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
+import { DEEP } from '../src/streets/cutting.js';
 import { createLifeCore, createVehicleBodies, FRAME_LENGTH, IN } from '../src/life-core.js';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -43,6 +44,8 @@ const check = (ok, what, more = '') => { if (!ok) failed++; console.log(`  ${ok 
         const t = ((px - ax) * dz - (pz - az) * dx) / d, u = ((px - ax) * ez - (pz - az) * ex) / d; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
         const s = l.cum[i / 2] + t * Math.hypot(ex, ez), U = l.under; let hidden = false;
         if (U) for (let k = 0; k < U.length; k += 2) hidden ||= s >= U[k] && s <= U[k + 1];
+        if (l.layer <= DEEP && !decks.cut.open(ax + t * ex, az + t * ez)) hidden = true; // (down in the cutting, a deck over it)
+        if (decks.groundY(ax + t * ex, az + t * ez, 4.5) > 3.5) hidden = true; // (a footbridge)
         if (hidden) covered++; else { open++; at.push(`${(ax + t * ex).toFixed(0)}, ${(az + t * ez).toFixed(0)}`); }
       }
     }

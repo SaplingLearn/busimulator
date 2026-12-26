@@ -6,17 +6,26 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Effect | What it does here | Where | From |
 |---|---|---|---|
 | Procedural grain | asphalt, concrete, brick, stone and grass have their own grain | `src/look-grain.js`, `src/street-surface.js` | low |
-| Grooves (normal relief) | joints between bricks and slabs are cut in and catch the sun on one side | `src/street-surface.js` | high |
+| Grooves (normal relief) | joints between bricks, slabs and boards, roof tiles and shingles are cut in and catch the sun on one side | `src/street-surface.js`, `src/building-surface.js` | streets: high, walls and roofs: medium |
 | Roughness | wet film and standing pools beside dry paving; the pools stand where the ground dips | `WET_GLSL` in `src/street-surface.js`, `src/weather.js` | low |
-| Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | high |
-| Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | high |
+| Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | medium (a cheap form), high in full |
+| Clouds | heaps of a fair day with flat feet and lit crowns, marched through as a volume, more of them in the afternoon; they drift with the wind, take the colours of dusk, and stand in the river, window panes and wet ground too | `src/clouds.js`, `src/sky.js` | low (a smaller map) |
+| Mended roads | stretches of different age, trenches closed again, tar over cracks and seams, braking marks, worn blotches; in junctions and parking lots cut-out patches, and oil where cars stand. Invented, not surveyed | `src/street-surface.js` | medium |
+| Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | medium (a cheap form), high in full |
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
-| Clear shallows | the river near its bank is seen into, bent by the ripples: stones, weed, fish | `src/streets/river.js` | medium |
+| The far bank in the river | houses, trees, bridges and lit windows beyond the picture, from a narrow picture painted on the processor | `src/streets/skyline.js` | medium |
+| Fish, rings, a wake | shoals by the bank that dart off, rings on the surface, the wake of the rowing boat | `src/streets/water-life.js` | medium |
+| Clear shallows | the river near its bank is seen into, bent by the ripples and darker with depth: rounded stones, weed, shoals that shy away | `src/streets/river.js`, `src/streets/water-life.js` | medium |
 | Caustics | a net of light on those stones, and thrown up onto bridge undersides and river walls | `src/streets/water-light.js`, `src/streets/mesh-kit.js` | medium (undersides and walls: low) |
-| Air | haze that pushes far roofs back, sunbeams between trees and houses, mist round lamps | `src/picture.js` | high |
+| Air | haze that pushes far roofs back; mist that lies low over ground and river in the morning; sunbeams between trees and houses, mist round lamps | `src/picture.js`; how much by the hour: `FOG` in `src/weather.js` | medium (haze and mist, inside the last pass), high (beams as well, a pass of its own) |
+| Lens | what lies far behind the point looked at goes a little out of focus | `src/picture.js` | ultra |
 | Bloom | light spreads round lamps, windows and the low sun | `src/picture.js` | medium |
-| Light through things | leaves against the sun, falling petals, blinds, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
-| Edge light | a thin line of sky light round people | `src/character.js` | low |
+| Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
+| Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
+| Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
+| Leaves up close | leaves of their true size on forked twigs, each folded along its midrib, rolled and with its shadow on those below; sprays bent, not flat cards; of each spray the upper leaves catch the sun, the fewer the deeper in the crown and away from the sun; no spray in the camera's face | `src/trees/leaves.js`, `src/trees/grow.js`, `sunlit` in `src/trees/shade.js` | low |
+| Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicles.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
+| Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
@@ -25,17 +34,38 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | In the address | |
 |---|---|
 | `wet=0` .. `wet=1` | how wet the ground is; without it the hour decides (dry by day, wet from about 19:00 to the morning). The `P` key steps through by the hour, dry, damp, after rain |
+| `fog=0` .. `fog=1` | how much mist; without it the hour decides (most about 6 in the morning, none by day) |
 | `season=spring`, `autumn`, `winter` | trees, and what falls from them |
+| `dof=1`, `dof=0` | the lens blur on or off (from medium) |
+| `surface=0` .. `surface=3` | how much of the walls' relief is drawn: 0 flat, 3 everything |
 | `bloom=0`, `air=0`, `mirror=0`, `ao=0`, `shadows=0` | switches one effect off |
 | `bench=1` | measures every preset on this computer (`src/bench.js`) |
 
 ## Things to know
 
-- The mirrors read the frame before. What was outside that picture is not in them; `lookSky()` stands in, and an image
-  fades toward the picture's edge.
+- The mirrors read the frame before. What was outside that picture is not in them; `lookSky()` stands in, for the river the
+  far bank of `src/streets/skyline.js`, and an image fades toward the picture's edge. Only a wall or crown cut off by the upper
+  edge is taken to go on above it.
+- `src/streets/skyline.js` surveys houses and trees in small pieces while the game runs, so after a jump the far bank comes
+  into the water over some frames. `node tools/test_water.mjs` tests it without a browser.
+- Clouds: marching for every pixel of the sky would cost far too much, so `src/clouds.js` works out a map of the whole sky, one
+  tile of 64 x 64 a frame, and starts the next one some seconds after the last is done. Two maps lie side by side and change over softly; between
+  them the wind moves what is shown. What reads the map pays two texture reads. A picture with `?t=` works it out whole.
 - `src/look.js` changes two pieces of three.js's own shaders: the light of `MeshLambertMaterial` (lamp map) and the
   shadow lookup. If a new three.js words them otherwise, the console says so and the plain version stays.
 - A production build does not report a shader that fails to compile. Look at the console of `npm run dev` after
   changing one.
 - No draw call is added for haze, bloom or mirrors in the scene itself; the leaves are one.
 - `src/weather.js` only changes the look. Nobody walks or drives differently on wet ground.
+- `clock.seconds` counts from 1970. In a shader's 32-bit number that moves in steps of 128 seconds: whatever sways or
+  drifts by it stands still. Hand a shader `seconds % 3600`, or count from the first frame.
+- Trees: a kind's `colony` says how its wood grows (`stiff`, `light`, `droop`, `push`, `wild`), `wood` the most triangles of
+  its four steps from near to far, `flower` its blossom; which trees blossom stands in `BLOOM` in `src/trees/place.js`.
+  A leaf's lightness in the texture also says how high it lies in its spray (the shader gives the sun to the lightest first, and
+  thins a spray seen edge-on from the lowest leaf up): keep that order when a tile changes. Bare twigs and blossom (tiles 12, 13, 15) have none.
+- Walls: at medium the relief costs no further look into a table; high adds one on roofs (water marks) and one on brick
+  close by.
+- Lamps: a lens is a card of two triangles; the shader finds the globe on it and writes its own depth. Neon is drawn in the
+  shop window's own rectangle (`neonOf`, `NEON_SHARE` in `src/citylights-windows.js`): tubes and blank rings, never letters.
+  Every room lights up at its own darkness (`wait` there).
+- A material whose name ends in awning, neon, sign or lamp lets light through by that name (rules in `src/building-surface.js`).

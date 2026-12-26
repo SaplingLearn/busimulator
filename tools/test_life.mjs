@@ -20,11 +20,13 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { buildCollision, BAKED_SEGMENTS_PATH, decodeGlbSegments } from '../src/collision.js';
 import { toWorld } from '../src/frame.js';
+import { createClock } from '../src/clock.js';
 import { createLife, startLife } from '../src/life.js';
 import { createTrainBoxes, createVehicleBodies, readFrame, timeOf } from '../src/life-core.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildRoadnet } from '../src/roadnet.js';
 import { applyStreetRecords } from '../src/street-records.js';
+import { DEEP } from '../src/streets/cutting.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
 import { ARTIC, ARTIC_FRONT, BUS, trainBoxes } from '../src/traffic-sim.js';
 import { buildTransitLayout } from '../src/transit-data.js';
@@ -67,7 +69,8 @@ function noteStep(F) {
   stepN++;
   const T = timeOf(F), note = (kind, id, x, z, v) => {
     const b = steps[kind].get(id);
-    if (b && b[3] === stepN - 1 && Math.hypot(x - b[0], z - b[1]) > Math.max(v, b[2]) * (T - b[4]) * 1.3 + 0.15) { const k = `${kind} ${id}`; own.set(k, [...own.get(k) ?? [], [T, Math.hypot(x - b[0], z - b[1])]]); }
+    // a bike has no name but its slot: one that was empty for a step has somebody else in it, though no picture may have shown it empty
+    if (b && (b[3] < stepN - 1 ? kind === 'bike' : Math.hypot(x - b[0], z - b[1]) > Math.max(v, b[2]) * (T - b[4]) * 1.3 + 0.15)) { const k = `${kind} ${id}`; own.set(k, [...own.get(k) ?? [], [T, Math.hypot(x - b[0], z - b[1])]]); }
     steps[kind].set(id, [x, z, v, stepN, T]);
   };
   readFrame(F, (f, o) => note('car', f[o + 1], f[o + 2], f[o + 3], f[o + 5]), (f, o) => note('walker', f[o] * 65536 + f[o + 1], f[o + 2], f[o + 4], f[o + 6]), (f, o) => note('bike', f[o], f[o + 1], f[o + 2], f[o + 4]));
@@ -91,7 +94,7 @@ life.parked(parked);
 ctx.focus.copy(KENMORE); ctx.player.position.copy(KENMORE); aim(); life.update();
 for (let k = 0; k < 3000 && !post.some((p) => p.to === 'main'); k++) { now += lag; await deliver(); await new Promise((ok) => setTimeout(ok, 10)); }
 
-const bodies = createVehicleBodies({ net, decks: createDecks(data) }), trains = createTrainBoxes(), out = { x: 0, z: 0, hit: -1 };
+const decks = createDecks(data), bodies = createVehicleBodies({ net, decks }), trains = createTrainBoxes(), out = { x: 0, z: 0, hit: -1 };
 /** One picture, `dt` seconds after the last. */
 async function picture(dt) {
   now += dt; ctx.clock.seconds += dt;
@@ -124,13 +127,13 @@ function atDoors(x, z) {
 const SIDEWAYS = 1.6; // m/s: pulling out, stepping aside, taking a place in a queue: not in anybody's `speed`
 function watch() {
   const c = life.cars, p = life.people, was = { car: new Map(), walker: new Map(), bike: new Map() }, seen = { jumps: [], pops: [], hits: 0, n: 0, own: [], boarded: 0 };
-  const pop = (kind, a, text) => { if (kind === 'walker' && atDoors(a[0], a[1])) seen.boarded++; else seen.pops.push(text); };
+  const pop = (kind, a, text) => { if (kind === 'car' && a[5] <= DEEP && !decks.cut.open(a[0], a[1])) return; /* (down in the cutting, a deck over it) */ if (kind === 'walker' && atDoors(a[0], a[1])) seen.boarded++; else seen.pops.push(text); };
   let behind = 0; // s: how late the picture before was
   return {
     seen,
     look(dt) {
       const is = { car: new Map(), walker: new Map(), bike: new Map() };
-      for (let q = 0; q < c.count; q++) { const i = c.act[q]; is.car.set(c.serial[i], [c.x[i], c.z[i], c.speed[i], c.heading[i], c.len[i]]); }
+      for (let q = 0; q < c.count; q++) { const i = c.act[q]; is.car.set(c.serial[i], [c.x[i], c.z[i], c.speed[i], c.heading[i], c.len[i], net.lanes[c.lane[i]].layer, c.lane[i]]); }
       for (let i = 0; i < p.N; i++) if (p.state[i]) is.walker.set(i * 65536 + p.look[i], [p.x[i], p.z[i], p.speed[i], p.hd[i], 0]);
       for (let i = 0; i < p.NB; i++) if (p.bAlive[i]) is.bike.set(i, [p.bx[i], p.bz[i], p.bv[i], p.bh[i], 0]);
       for (const kind of ['car', 'walker', 'bike']) {
@@ -138,10 +141,10 @@ function watch() {
           const b = was[kind].get(id); seen.n++;
           const far = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0, may = (Math.max(a[2], b?.[2] ?? 0) + SIDEWAYS) * (dt + behind + 0.04) * 1.3 + 0.05;
           const set = own.get(`${kind} ${id}`)?.find(([T, m]) => T > ctx.clock.seconds - dt - behind - 0.134 && T < ctx.clock.seconds + 0.034 && far < may + m), excused = !!set; // in the time that went by between the two pictures (up to 0.1 s of it was guessed)
-          if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s`);
+          if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s (${b[0].toFixed(1)}, ${b[1].toFixed(1)} to ${a[0].toFixed(1)}, ${a[1].toFixed(1)}${kind === 'car' ? `, lane ${b[6]} to ${a[6]}, heading ${b[3].toFixed(2)} to ${a[3].toFixed(2)}` : ''})`);
           if (!b && was[kind].size && kind !== 'bike' && inSight(a[0], 1, a[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, a, `${kind} ${id} appears at ${Math.hypot(a[0] - camera.position.x, a[1] - camera.position.z).toFixed(0)} m`);
         }
-        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, b, `${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m`);
+        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, b, `${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m (${b[0].toFixed(0)}, ${b[1].toFixed(0)}${kind === 'car' ? `, lane ${b[6]}` : ''})`);
         was[kind] = is[kind];
       }
       behind = life.behind;
@@ -176,7 +179,7 @@ await fill('after a jump to the plaza');
   const c = life.cars, P = ctx.player.position, tried = new Set(); let nearest = Infinity, came = 0;
   for (let round = 0; round < 8 && came < 3; round++) {
     let best = -1, d = Infinity;
-    for (let q = 0; q < c.count; q++) { const i = c.act[q], e = Math.hypot(c.x[i] - PLAZA.x, c.z[i] - PLAZA.z); if (c.speed[i] > 6 && c.type[i] !== ARTIC && !tried.has(c.serial[i]) && !bodies.underDeck(c, i) && e < d) { d = e; best = i; } }
+    for (let q = 0; q < c.count; q++) { const i = c.act[q], e = Math.hypot(c.x[i] - PLAZA.x, c.z[i] - PLAZA.z); if (c.speed[i] > 6 && c.type[i] !== ARTIC && net.lanes[c.lane[i]].layer > DEEP && !tried.has(c.serial[i]) && !bodies.underDeck(c, i) && e < d) { d = e; best = i; } }
     if (best < 0) { await picture(1 / 60); continue; }
     const id = c.serial[best], h = c.heading[best]; tried.add(id);
     P.set(c.x[best] - Math.sin(h) * 30, 0, c.z[best] - Math.cos(h) * 30); ctx.focus.copy(P);
@@ -191,7 +194,7 @@ await fill('after a jump to the plaza');
   }
   check(came > 0 && nearest > 0, 'cars stop for the player', `${came} came up to him, nearest ${nearest.toFixed(1)} m`);
   ctx.obstacles.swap();
-  const i = c.act[0], x = c.x[i], z = c.z[i];
+  const i = Array.from(c.act.slice(0, c.count)).find((k) => net.lanes[c.lane[k]].layer > DEEP && !bodies.underDeck(c, k)), x = c.x[i], z = c.z[i]; // (not one down in the cutting)
   ctx.obstacles.swap(); bodies.add(ctx.obstacles, c, trains, parked, x, z); ctx.obstacles.swap();
   ctx.obstacles.pushOut(x + 0.2, z, 0.35, out, KIND.player);
   const s = Math.sin(c.heading[i]), q = Math.cos(c.heading[i]), dx = out.x - x, dz = out.z - z, half = (c.type[i] === ARTIC ? ARTIC_FRONT : c.len[i]) / 2;
@@ -212,6 +215,14 @@ await fill('after a jump to the plaza');
   const top = (list) => list.reduce((m, s, i) => (s ? i + 1 : m), 0);
   check(p.used === top(p.state) && p.usedB === top(p.bAlive), 'the slots in use are counted', `${p.used} and ${p.usedB}`);
   port.postMessage = postMessage;
+}
+
+// ---- the clock: the world goes on by as much as the player does ------------------------------------------------------
+{
+  let wall = 1770000000; const at = (q) => createClock(params(q), () => wall), c = at(''), still = at('t=5'), empty = at('t=');
+  let gone = 0; for (const dt of [0.016, 0.1, 0.033]) { wall += dt === 0.1 ? 0.8 : dt; c.update(dt); empty.update(dt); gone += dt; } // one picture took 0.8 s: the player walked on by 0.1 s
+  check(Math.abs(c.seconds - 1770000000 - gone) < 1e-4 && empty.seconds === c.seconds, 'after a picture that took long nobody is farther on than the player', `${(c.seconds - 1770000000).toFixed(3)} s`);
+  still.seconds = 5; still.update(0.1); check(still.seconds === 5, '?t= stands still');
 }
 
 // ---- when there is to be no worker, and when it breaks -----------------------------------------------------------

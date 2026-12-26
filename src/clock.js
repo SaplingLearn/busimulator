@@ -1,8 +1,10 @@
 // The world clock: one source of time for everything that moves or changes with the day.
 //
 //   clock.seconds   simulation seconds. Drives the train schedule, traffic signals and anything
-//                   else that must be a pure function of time. Same value as before this file
-//                   existed (wall-clock seconds, or frozen by ?t=<seconds>).
+//                   else that must be a pure function of time. Starts at the wall clock and then
+//                   goes on by the dt of each picture, as the player does: read off the wall clock
+//                   every time, everybody leapt on after a picture that took long and he did not.
+//                   (Frozen by ?t=<seconds>.)
 //   clock.hours     time of day, 0..24 (10.5 = 10:30). Advances at clock.rate game hours per real
 //                   second. ?hour=<h> starts there AND freezes it (add &dayrate=<game hours per
 //                   real second> to keep it moving).
@@ -39,10 +41,11 @@ export function skyDir(hours, decl, out = new THREE.Vector3()) {
 
 /**
  * @param {URLSearchParams} params
- * @param {() => number} secondsFn  the simulation-seconds source (src/transit.js transitClock)
+ * @param {() => number} secondsFn  where the simulation seconds start (src/transit.js transitClock)
  */
 export function createClock(params, secondsFn) {
   const fixedHour = params.has('hour') ? Number(params.get('hour')) : null;
+  const frozen = !!params.get('t') && Number.isFinite(Number(params.get('t')));
   const clock = {
     seconds: secondsFn(),
     hours: ((fixedHour ?? DEFAULT_HOUR) % 24 + 24) % 24,
@@ -52,7 +55,7 @@ export function createClock(params, secondsFn) {
     setHours(h) { clock.hours = ((h % 24) + 24) % 24; refresh(); },
     addHours(d) { clock.setHours(clock.hours + d); },
     update(dt) {
-      clock.seconds = secondsFn();
+      if (!frozen) clock.seconds += dt;
       if (clock.rate) clock.hours = (((clock.hours + clock.rate * dt) % 24) + 24) % 24;
       refresh();
     },

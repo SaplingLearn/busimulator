@@ -47,6 +47,7 @@
 
 import * as THREE from 'three';
 import { atOnce } from './baked.js';
+import { SKY_GLSL, skyUniforms } from './look.js';
 import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD } from './transit-data.js';
 import { TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
@@ -477,6 +478,7 @@ function stations_build({ L, D, P, H, strip, col }) {
       const lamp = (W, a, d, under, len) => {
         stations_box(B, W, a - len / 2, a + len / 2, d - 0.08, d + 0.08, under - 0.07, under, C.steel, true);
         B.quad(W(a - len / 2 + 0.03, d - 0.055, under - 0.074), W(a + len / 2 - 0.03, d - 0.055, under - 0.074), W(a + len / 2 - 0.03, d + 0.055, under - 0.074), W(a - len / 2 + 0.03, d + 0.055, under - 0.074), C.lensDay);
+        LB.uvq = LIT_FACE;
         LB.quad(W(a - len / 2 + 0.03, d - 0.055, under - 0.078), W(a + len / 2 - 0.03, d - 0.055, under - 0.078), W(a + len / 2 - 0.03, d + 0.055, under - 0.078), W(a - len / 2 + 0.03, d + 0.055, under - 0.078), C.lensNight);
         stats.lamps++;
       };
@@ -705,6 +707,7 @@ function stations_build({ L, D, P, H, strip, col }) {
 
   // the lit lenses: unlit colour, drawn over the day diffusers (polygon offset), night only
   const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  litFace(lampMat);
   let lampMesh = null;
   /** Made last, so that the lit panels of the bus shelters can go into the same batch: more = [geometry]. */
   const lampBatch = (more = []) => {
@@ -2595,6 +2598,16 @@ function trains_buildSectionNear({ len, cab, pantograph, doors, role = null, fac
   }
   return B;
 }
+/** The corners of a lit panel, for uvq; litFace(): two tubes behind frosted plastic, dimmer and warmer along the rim, and never so bright that it is a white hole. */
+const LIT_FACE = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+function litFace(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTrack; varying vec2 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = aTrack.xy;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFace;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec2 face = 1.0 - pow(min(abs(vFace), 1.0), vec2(3.0)); float tubes = abs(vFace.x) - 0.42; diffuseColor.rgb *= mix(vec3(0.24, 0.155, 0.085), vec3(0.74, 0.70, 0.62), face.x * face.y * (0.66 + 0.34 * exp(-14.0 * tubes * tubes)));');
+  };
+  m.customProgramCacheKey = () => 'transit-lit-face';
+}
 /**
  * The trains' material: MeshLambertMaterial with vertex colours, double-sided as before, plus the
  * lamp emission (see TRAINS_LAMP). uniforms.uNight: 0 day .. 1 night (ctx.clock.night).
@@ -2603,7 +2616,7 @@ function trains_material() {
   const uniforms = { uNight: { value: 0 } };
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = uniforms.uNight;
+    sh.uniforms.uNight = uniforms.uNight; Object.assign(sh.uniforms, skyUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLamp;
@@ -2623,9 +2636,18 @@ else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((pos
 #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vTrainE;`)
+varying vec3 vTrainE; uniform float uNight;
+${SKY_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vTrainE;`);
+totalEmissiveRadiance += vTrainE;`)
+      // the lacquer of the painted sides: at a slant it mirrors the sky, after dark the lamps of the platform and the street
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{
+  vec3 E = lookFromEye(vViewPosition), V = normalize(E), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz), R = reflect(V, n);
+  float edge = 1.0 - abs(dot(n, V)), skin = 0.03 + 0.42 * edge * edge * edge * edge;
+  totalEmissiveRadiance += skin * (R.y > 0.0 ? 1.0 : 0.3) * lookSky(R);
+  if (uNight > 0.05 && lookState.y > 0.5) totalEmissiveRadiance += (0.5 * skin + 0.05 * edge) * lookLampLight(cameraPosition + E, vec3(n.x, 0.4, n.z));
+}`);
   };
   m.customProgramCacheKey = () => 'transit-train';
   m.userData.uniforms = uniforms;

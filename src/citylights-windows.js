@@ -9,7 +9,15 @@
 // (GLASS_GLSL in src/building-glass.js). The quad lies right on the wall, so sashes and mullions
 // modelled in front of it stand in front of the light; those only painted on the wall are left dark
 // by the surface shader's mask. From about 60 to 90 m it turns into the plain sheet of its colour
-// that a distant window looks like. Lamps and signs always are plain.
+// that a distant window looks like.
+//
+// What has no window behind it is a lamp, a tube or a lit panel: its light sits in the middle, a tube's along its
+// length, and grows dimmer and warmer toward the edge, as it does inside frosted glass (LAMP_SHAPE).
+//
+// Neon: some shopfronts have a coloured tube round the pane or a blank sign of bent tube in it, an outline, never a
+// letter (NEON in neonOf()). It is drawn in the pane's own quad, brighter than the frame, so that the bloom, the wet
+// ground and the mist take its colour; neons() gives its light for the lamp map. A tube burns all night.
+// Television: a few homes flicker.
 //
 // The quads are sorted by x in the file; each frame only the x-range the camera can see (within
 // T.drawDistance) is drawn, through the index draw range: no per-frame allocation.
@@ -58,7 +66,7 @@ const BAND_PLAIN = 254, BAND_LOOSE = 255; // LIT_PLAIN, LIT_LOOSE there: a windo
 const LAMP_SIZE = 0.57;                   // LIT_LAMP there, metres: what is smaller each way is a lamp
 
 const VERT = /* glsl */ `
-attribute vec2 sched;          // on, off (tenths of an hour after 12:00, on the 12..36 h axis)
+attribute vec4 sched;          // on, off (tenths of an hour after 12:00, on the 12..36 h axis), neon (0 none), television (0 none, or a seed)
 attribute vec4 wcol;           // linear colour * brightness / 2, share of it seen from far away
 attribute vec4 cell;           // metres: along the wall from its start, above the storey's floor, width of a bay, height of the storey
 attribute vec4 pane;           // the pane in the same metres, where the wall has none painted
@@ -66,8 +74,10 @@ attribute vec4 who;            // row of glassTable (255: no window), building n
 uniform float uT;              // time of day on the 12..36 h axis
 uniform float uFade;           // 0 by day .. 1 at night
 uniform float uIntensity;
+uniform float uSec;            // seconds, for what flickers
 varying vec3 vColor;
 flat varying float vFar;
+flat varying float vNeon;
 varying vec2 vAt;
 varying vec3 vEye;             // from the eye to here
 flat varying vec4 vPane;
@@ -78,8 +88,19 @@ void main() {
   float on = 12.0 + sched.x / 10.0;
   float off = 12.0 + sched.y / 10.0;
   float lit = smoothstep(on, on + 0.06, uT) * (1.0 - smoothstep(off - 0.06, off, uT));
-  float k = lit * uFade * uIntensity * 2.0;
+  // someone gets up and puts the light on when it has grown too dark in the room, each at another moment (and out at
+  // dawn); what is no window comes on slowly with the dusk
+  float wait = fract(sin(dot(vec3(sched.xy, who.y), vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 0.9;
+  float come = who.x > 254.5 ? uFade : smoothstep(wait, wait + 0.03, uFade) * (0.4 + 0.6 * uFade);
+  float k = lit * come * uIntensity * 2.0;
   vColor = wcol.rgb * k;
+  if (sched.w > 0.5) { // the picture cuts from shot to shot, now and then it goes nearly dark
+    float t = uSec * 0.55 + sched.w * 7.31, cut = floor(t);
+    vec2 h = fract(sin(vec2(cut, cut + 1.0) * 12.9898 + sched.w * 78.233) * 43758.55);
+    float show = mix(h.x, h.y, smoothstep(0.93, 1.0, t - cut)) * (0.92 + 0.08 * sin(uSec * 5.0 + sched.w));
+    vColor = k * mix(vec3(0.10, 0.17, 0.34), vec3(0.30, 0.36, 0.42), fract(show * 7.3)) * (0.18 + 0.75 * show);
+  }
+  vNeon = uFade > 0.05 ? sched.z : 0.0;
   vFar = wcol.a;
   float a = ((who.z * 256.0 + who.w) / 65536.0 - 0.5) * 6.283185307179586;
   vDim = vec4(cell.zw, cos(a), -sin(a));
@@ -92,16 +113,18 @@ void main() {
   // fights with the wall it lies on, and does not move on the screen
   float far = length(mvPosition.xyz);
   mvPosition.xyz *= 1.0 - min(0.3, (0.003 + 1.5e-6 * far * far) / max(far, 0.1));
-  gl_Position = k < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
+  gl_Position = max(k, vNeon) < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 
 const FRAG = /* glsl */ `
 precision highp int;
 uniform int surfLevel;
+uniform float uFade;
 uniform sampler2D surfMask;
 varying vec3 vColor;
 flat varying float vFar;
+flat varying float vNeon;
 varying vec2 vAt;
 varying vec3 vEye;
 flat varying vec4 vPane;
@@ -111,6 +134,40 @@ flat varying vec4 vDim;
 ${GLASS_GLSL}
 ${GLASS_KEY}
 #define map surfMask
+/** A lamp, a tube or a lit panel. at: metres from its middle; size: half its width and height. */
+vec3 lampShape(vec2 at, vec2 size) {
+  float large = max(size.x, size.y), small = min(size.x, size.y), hot, edge;
+  vec2 q = at / max(size, 1e-3);
+  if (small < 0.2 && large > 2.4 * small) { // a tube behind its cover
+    float a = size.x < size.y ? q.x : q.y, l = (large - abs(size.x < size.y ? at.y : at.x)) / small;
+    hot = exp(-a * a * 5.0) * smoothstep(0.0, 1.6, l); edge = 0.34;
+  } else if (large < ${(LAMP_SIZE / 2).toFixed(3)}) { hot = exp(-dot(q, q) * 2.6); edge = 0.3; } // a lantern: the bulb in it
+  else { // a panel lit from behind: even, a little weaker along its rim
+    vec2 e = 1.0 - exp(-(size - abs(at)) / 0.11);
+    hot = 0.3 * e.x * e.y; edge = 0.34;
+  }
+  return mix(vec3(0.95, 0.62, 0.34) * edge, vec3(1.7, 1.62, 1.5), hot);
+}
+const vec3 NEON[7] = vec3[7](vec3(1.0, 0.11, 0.05), vec3(1.0, 0.10, 0.34), vec3(0.10, 0.72, 1.0), vec3(0.14, 0.24, 1.0), vec3(1.0, 0.42, 0.06), vec3(0.10, 1.0, 0.42), vec3(1.0, 0.72, 0.46));
+float neonBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r); }
+/** Light of the tubes in a pane. at: metres from its middle; size: half its width and height; px: a pixel there. */
+vec3 neonLight(vec2 at, vec2 size, float px) {
+  int code = int(vNeon + 0.5) - 1, form = code / 8; vec3 tone = NEON[min(code - form * 8, 6)];
+  float d = 1e3, tube = 0.011;
+  if (form != 1) d = neonBox(at, size - 0.09, 0.07);                                        // round the pane
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    if (i == 1) { // a sign in the pane: a long ring with a lozenge in it, in another colour than the frame. Never anything that could be read
+      if (form < 1) break;
+      vec2 b = vec2(min(0.42, size.x * 0.62), 0.2), p = at - vec2(0.0, min(0.35, size.y - b.y - 0.2)); tone = NEON[(code * 3 + 2) % 7];
+      float lozenge = abs(abs(p.x) * 0.1 + abs(p.y) * b.x * 0.62 - 0.062 * b.x) / length(vec2(0.1, b.x * 0.62));
+      d = min(neonBox(p, b, 0.19), lozenge);
+    }
+    float line = clamp((tube - d) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * tube / px);       // the tube, no matter how thin on the screen
+    c += mix(tone, vec3(1.0), 0.09) * (6.5 * line) + tone * (1.5 * exp(-d / 0.04) + 0.3 * exp(-d / 0.2)); // and its light on the glass
+  }
+  return c * uFade;
+}
 void main() {
   float f = 0.0;
   #ifdef USE_FOG
@@ -124,6 +181,12 @@ void main() {
   vec2 atX = dFdx(vAt), atY = dFdy(vAt);
   int glassLevel = glassForce < 0 ? surfLevel : glassForce;
   float dist = length(vEye);
+  if (vWho.x > 254.5) col *= lampShape(vAt, vDim.xy);
+  if (vNeon > 0.5) { // from afar as much light as all of it together
+    vec2 size = max(vPane.zw - vPane.xy, 0.1);
+    int code = int(vNeon + 0.5) - 1;
+    col += NEON[min(code - code / 8 * 8, 6)] * (uFade * min(0.62 * (size.x + size.y) / (size.x * size.y), 1.2));
+  }
   float near = glassLevel < 1 || vWho.x > 254.5 ? 0.0 : glassLevel > 1 ? 1.0 - smoothstep(60.0, 90.0, dist) : 1.0 - smoothstep(35.0, 50.0, dist);
   if (near > 0.0) {
     GlassAt a;
@@ -147,7 +210,8 @@ void main() {
       GlassPane w = glassFind(a, vPane);
       vec3 room = glassBehind(a, w, vec3(0.0), vec3(0.0), vec3(0.0), vColor, vec3(0.0));
       // the reveal catches a little of it
-      room = mix(room, vColor * 0.16 * (1.0 - 0.6 * w.deep), w.side);
+      room = mix(room, vColor * vec3(0.21, 0.165, 0.12) * (1.0 - 0.45 * w.deep), w.side);
+      if (vNeon > 0.5) room += neonLight(vAt - 0.5 * (vPane.xy + vPane.zw), 0.5 * (vPane.zw - vPane.xy), max(a.px, 1e-4)) * (1.0 - 0.75 * w.side);
       col = mix(col, room * glass, near);
     } else col *= 1.0 - near;
   }
@@ -264,8 +328,12 @@ const isHome = (d, i) => numbersOf(d, i)[0] % 2 === 0;
  */
 function placeOnWall(d, i, shop, cell, pane, who, qi) {
   const band = d.band[i], o = qi * 16;
-  if (band === BAND_LOOSE) return;
   const w = Math.hypot(d.ux[i], d.uz[i]), h = d.vy[i];
+  if (band === BAND_LOOSE) { // a lamp: where on it, from its middle, and half its size
+    const a = Math.hypot(d.ux[i], d.uy[i], d.uz[i]) / 2, b = Math.hypot(d.vx[i], h, d.vz[i]) / 2;
+    for (let v = 0; v < 4; v++) cell.set([v === 1 || v === 2 ? a : -a, v > 1 ? b : -b, a, b], o + v * 4);
+    return;
+  }
   let row = band, bay = d.bay[i], storey = d.storey[i], x0 = d.u[i] * bay, y0 = d.above[i];
   if (band === BAND_PLAIN) {
     // tall panes are doors and halls, low ones the light over a door, the rest windows
@@ -290,6 +358,28 @@ function placeOnWall(d, i, shop, cell, pane, who, qi) {
     pane[c + 3] = Math.max(y0, y0 + h);
     who[c] = row; who[c + 1] = number; who[c + 2] = turn >> 8; who[c + 3] = turn & 255;
   }
+}
+
+/**
+ * The neon of a shop's pane, as NEON and neonLight() read it: 0 none, else 1 + colour + 8 * form (0 a tube round the
+ * pane, 1 a sign in it, 2 both). A front decides as a whole: what lies within 7 m on one face of a building.
+ * Which fronts have any is ours, by a hash: nothing here was surveyed.
+ */
+const NEON_SHARE = 0.34, NEON_FRONT = 7;
+export const NEON_COLOR = [0xff5c40, 0xff5a9e, 0x59dcff, 0x6787ff, 0xffad46, 0x59ffad, 0xffdcb5]; // the same tones, for the light they throw (sRGB)
+function neonOf(d, i, salt, out) {
+  const w = Math.hypot(d.ux[i], d.uz[i]), h = Math.abs(d.vy[i]);
+  out.code = 0;
+  if (w < 0.8 || w > 6 || h < 1.1 || d.y[i] < -0.5) return out;
+  const ux = d.ux[i] / w, uz = d.uz[i] / w, along = (d.x[i] + d.ux[i] / 2) * ux + (d.z[i] + d.uz[i] / 2) * uz;
+  const front = Math.floor(along / NEON_FRONT) * 8 + Math.round(Math.atan2(uz, ux) / (Math.PI / 4)) + 4;
+  if (hash01(front, salt, 11) >= NEON_SHARE) return out;
+  const form = Math.floor(hash01(front, salt, 13) * 3), colour = Math.floor(hash01(front, salt, 12) * NEON_COLOR.length);
+  // a sign hangs in one pane of a front, not in all of them
+  const sign = form > 0 && w > 1.0 && hash01(Math.round(along * 2), salt, 14) < 0.5;
+  if (form === 1 && !sign) return out;
+  out.code = 1 + colour + 8 * (form === 1 ? 1 : sign ? 2 : 0); out.colour = colour; out.front = front;
+  return out;
 }
 
 /**
@@ -319,13 +409,14 @@ export async function buildWindows(buf, T) {
 
   // pass 1: decide every quad (kept or not, colour, brightness, times, scale)
   const out = { keep: false, k: 1, on: 0, off: 0, grow: 1 };
-  const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [], shopArr = [];
+  const keepIdx = [], kArr = [], onArr = [], offArr = [], growArr = [], colArr = [], shopArr = [], neonArr = [], tvArr = [];
+  const tube = { code: 0, colour: 0, front: 0 }, fronts = new Map();
   for (let i = 0; i < d.n; i++) {
     const m = d.mat[i];
     const w = Math.hypot(d.ux[i], d.uz[i]), y0 = d.y[i], h = Math.abs(d.vy[i]);
     const s = seedOf(i);
     const r1 = hash01(s, 92), r2 = hash01(s, 93), rk = hash01(s, 91);
-    out.keep = false; out.grow = 1;
+    out.keep = false; out.grow = 1; tube.code = 0;
     out.on = 12 + d.on[i] / 10; out.off = 12 + d.off[i] / 10;
     // lamps, strips of light and score boards (no window behind them): all on together, as they are
     const lamp = d.band[i] === BAND_LOOSE && (m === 2 || Math.max(w, h) < LAMP_SIZE);
@@ -356,6 +447,18 @@ export async function buildWindows(buf, T) {
     // a house door and the light over it: one warm lamp in the hall
     if (m === 0 && d.band[i] === BAND_PLAIN && !shop && (h > 1.9 || h < 0.9)) { c.copy(palette[1]); out.k = 0.45 + 0.15 * r2; }
     if (!out.keep) continue;
+    // no two rooms have quite the same bulb
+    const home = !lamp && !shop && d.band[i] !== BAND_LOOSE && (m === 0 || m === 1) && (!L || L.dim > 0) && isHome(d, i);
+    if (home) { const t = hash01(s, 90) * 2 - 1; c.r *= 1 + 0.05 * t; c.g *= 1 - 0.02 * t; c.b *= 1 - 0.2 * t; }
+    if (shop && (!L || L.neon)) {
+      neonOf(d, i, saltOf[d.bld[i]], tube);
+      if (tube.code) {
+        c.multiplyScalar(0.6); // where tubes glow the lamps are turned down, or their colour would drown
+        const k = `${d.bld[i]}|${tube.front}`, w1 = 1 / w, f = fronts.get(k) ?? { x: 0, z: 0, n: 0, colour: tube.colour, y: 0 };
+        f.x += d.x[i] + d.ux[i] / 2 - d.uz[i] * w1 * Math.sign(d.vy[i]); f.z += d.z[i] + d.uz[i] / 2 + d.ux[i] * w1 * Math.sign(d.vy[i]); f.y += y0 + h / 2; f.n++; fronts.set(k, f);
+      }
+    }
+    neonArr.push(tube.code); tvArr.push(home && out.k > 0.4 && hash01(s, 89) < T.tvShare ? 1 + Math.floor(hash01(s, 88) * 254) : 0);
     keepIdx.push(i); kArr.push(out.k); onArr.push(out.on); offArr.push(out.off); growArr.push(out.grow);
     colArr.push(c.r, c.g, c.b);
     shopArr.push(shop);
@@ -363,7 +466,7 @@ export async function buildWindows(buf, T) {
 
   const n = keepIdx.length; // in x order, as the file is
   const pos = new Float32Array(n * 12);
-  const sched = new Uint8Array(n * 8);
+  const sched = new Uint8Array(n * 16);
   const col = new Uint8Array(n * 16).fill(255);
   const cell = new Float32Array(n * 16), pane = new Float32Array(n * 16), who = new Uint8Array(n * 16).fill(255);
   const index = new Uint32Array(n * 6);
@@ -391,9 +494,10 @@ export async function buildWindows(buf, T) {
     }
     onT[qi] = onArr[fi]; offT[qi] = offArr[fi];
     for (let v = 0; v < 4; v++) {
-      const o = qi * 8 + v * 2;
+      const o = qi * 16 + v * 4;
       sched[o] = Math.max(0, Math.min(255, Math.round((onArr[fi] - 12) * 10)));
       sched[o + 1] = Math.max(0, Math.min(255, Math.round((offArr[fi] - 12) * 10)));
+      sched[o + 2] = neonArr[fi]; sched[o + 3] = tvArr[fi];
     }
   }
   // quads are sorted by P0.x; the running minimum keeps qx monotonic for the binary search
@@ -401,7 +505,7 @@ export async function buildWindows(buf, T) {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geometry.setAttribute('sched', new THREE.BufferAttribute(sched, 2));
+  geometry.setAttribute('sched', new THREE.BufferAttribute(sched, 4));
   geometry.setAttribute('wcol', new THREE.BufferAttribute(col, 4, true));
   geometry.setAttribute('cell', new THREE.BufferAttribute(cell, 4));
   geometry.setAttribute('pane', new THREE.BufferAttribute(pane, 4));
@@ -412,7 +516,7 @@ export async function buildWindows(buf, T) {
     vertexShader: VERT, fragmentShader: FRAG, fog: true,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uT: { value: 12 }, uFade: { value: 0 }, uIntensity: { value: T.intensity },
+      uT: { value: 12 }, uFade: { value: 0 }, uSec: { value: 0 }, uIntensity: { value: T.intensity },
     }]),
   });
   for (const k of ['glassTable', 'glassForce']) material.uniforms[k] = glassUniforms[k]; // shared, not copies
@@ -431,6 +535,8 @@ export async function buildWindows(buf, T) {
   const range = { first: 0, count: n };
   return {
     mesh, count: n, range,
+    /** the shop fronts with neon: { x, y, z } a metre before the glass, its colour */
+    neons: [...fronts.values()].map((f) => ({ x: f.x / f.n, y: f.y / f.n, z: f.z / f.n, color: NEON_COLOR[f.colour] })),
     /** draw only quads whose x lies in [xMin, xMax] */
     setXRange(xMin, xMax) {
       const a = lowerBound(xMin - T.maxQuadWidth), b = lowerBound(xMax);

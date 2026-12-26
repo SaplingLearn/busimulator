@@ -4,7 +4,8 @@
 //
 // Nothing is drawn here. Each piece takes its place from the system that draws it, so what a player
 // sees and what stops them stay together when a system moves something. Everything is added as an
-// `extra` of src/collision.js: only the player meets it, walkers and cyclists keep their own rules.
+// `extra` of src/collision.js: only the player meets it, walkers and cyclists keep their own rules. Of the round things
+// walkers are told, too: they step round them (setPosts() in src/people-sim.js).
 // tools/robot.mjs checks the result: it reports drawn things one can walk through, and the reverse.
 //
 //   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture })
@@ -19,6 +20,7 @@ import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
 import { ARENA_MASTS } from './arena-plaza.js';
 import { COURT_SHRUBS, STAIR_111 } from './cummington-court.js';
+import { checkedPlaces } from './seats.js';
 
 const POST = 0.01;
 const post = (x, z, r, top, name, base = 0) => ({ ax: x - POST, az: z, bx: x + POST, bz: z, base, top: base + top, pad: r, name });
@@ -74,6 +76,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   await breathe();
   let n = col.addWalls(walls, 'street-solid', { extra: true });
+  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, w.base ?? 0])));
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)
@@ -104,6 +107,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
   await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
+
+  // ---- and where, with all that standing there, people sit, stand and lie -------------------------------------------------
+  await breathe();
+  if (people?.places) people.setSpots?.(await baked('people-spots', () => checkedPlaces({ places: people.places, collision: col, items: streetFurniture?.items ?? [], trees: ctx.ground?.treePlan?.trees, ground: ctx.ground?.data, standY: (x, z) => ctx.decks?.standY(x, z, 0) ?? 0 }).spots));
 
   const ms = performance.now() - t0;
   console.info(`[street-solids] ${n} walls for the player in ${ms.toFixed(0)} ms`);

@@ -55,6 +55,9 @@ import { roadMarks } from '../src/road-marks.js';
 import * as MARKS from './street-marks.mjs';
 import { BIKE_PLAN, BIKE_LANE_W, PARKING_W, unpatched } from './patch_ground.mjs';
 import { streetClass } from './true_widths.mjs';
+import { createDecks, markDecks } from '../src/streets/decks.js';
+import { DEEP } from '../src/streets/cutting.js';
+import { STOREY } from '../src/obstacles.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/roadnet.json');
@@ -418,7 +421,7 @@ for (const el of snapshot) {
   }
   for (const pc of clipKeyed(P, el.nodes.map((n) => `n${n}`))) {
     if ((t.highway === 'service' || t.covered === 'yes') && throughBuilding(pc.pts)) continue; // through a building
-    ways.push({ ...pc, tags: t, cls: t.highway, name: t.name ?? null, layer: layerOf(t), w: roadWidth(t), osm: true });
+    ways.push({ ...pc, tags: t, cls: t.highway, name: t.name ?? null, layer: t.highway === 'service' ? Math.max(0, layerOf(t)) : layerOf(t), w: roadWidth(t), osm: true }); // (an alley the map puts a layer down lies on the ground here)
   }
 }
 // unnamed ground roads: those not lying on a snapshot way
@@ -3343,7 +3346,8 @@ const busRoutes = [], shuttle = [], crosstown = [];
     const farSink = sinks.sort((a, b) => (eastbound ? b.pts[b.pts.length - 1][0] - a.pts[a.pts.length - 1][0] : a.pts[a.pts.length - 1][0] - b.pts[b.pts.length - 1][0]));
     const r = route(src, new Set(farSink.slice(0, 3).map((l) => l.id)));
     if (!r) continue;
-    const placeStops = (list) => { const stops = [];
+    // (whole: the longest bus of the line and a little: past a crossing the whole of it has to stand clear, or its tail blocks the crossing)
+    const placeStops = (list, whole = 15) => { const stops = [];
     for (const st of list) {
       // near-side stops sit NEAR_SIDE m before the cross street in the direction of travel
       const sAdj = st.kenmore || st.far ? st.s : st.s + (eastbound ? NEAR_SIDE : -NEAR_SIDE);
@@ -3355,7 +3359,7 @@ const busRoutes = [], shuttle = [], crosstown = [];
         const nr = nearestOnPoly(l.pts, sp);
         if (nr.d > 40) continue;
         const sMax = (l.stop ? l.stop.s : L) - 12;
-        const s = clamp(nr.s, 8, sMax);
+        const s = clamp(nr.s, Math.min(whole, sMax), sMax);
         if (sMax < 8) continue;
         const d = nr.d + l.idx * 6; // (at the kerb, where the route has both lanes)
         if (!best || d < best.d) best = { lane: li, s, d };
@@ -3367,7 +3371,7 @@ const busRoutes = [], shuttle = [], crosstown = [];
     const stops = placeStops(eastbound ? BUS_STOPS.east : BUS_STOPS.west);
     busRoutes.push({ id: busRoutes.length, dir: eastbound ? 'east' : 'west', line: 'main', lanes: r, stops });
     // the university shuttle runs the same lanes with its own stops (second pass #64)
-    const sh = placeStops(eastbound ? SHUTTLE_STOPS.east : SHUTTLE_STOPS.west);
+    const sh = placeStops(eastbound ? SHUTTLE_STOPS.east : SHUTTLE_STOPS.west, 21);
     if (sh.length) shuttle.push({ dir: eastbound ? 'east' : 'west', line: 'shuttle', lanes: r, stops: sh });
     // the cross-town routes' one Comm Ave stop (University Rd, north kerb): a place only, their
     // route turns off over the bridge
@@ -3498,16 +3502,44 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
 // =================================================================================================
 // output: renumber live lanes, pack
 // =================================================================================================
-// Under a deck: the ground is drawn flat, layer over layer, so a bridge's surface hides the road
-// beneath it but not the vehicles on that road. The turnpike's traffic drove across the Comm Ave
-// deck, through the tracks. Per lane, the stretches (s0, s1 pairs) that lie under a higher road or
-// under the tracks where those are higher, or under the walking lines and bikeways of a bridge (its sidewalks reach
-// further than its lanes, and a footbridge has none); the renderer leaves vehicles out there.
+// Two levels. Where one way passes over another, one of them has to stand higher or lie lower: the decks of
+// src/streets/decks.js and the cuttings of src/streets/cutting.js. A lane that runs down in a cutting gets the layer
+// DEEP, and where it goes into a tunnel it goes on for 26 m, so that nobody sees its cars come and go.
+// Any place left where two ways cross on two layers of the map without a storey between them is listed here:
+// per lane the stretches (s0, s1 pairs) in which the renderer has to leave vehicles out. There should be none.
+const LEVELS = JSON.parse(JSON.stringify({ roads: ground.roads, paths: ground.paths, rails: ground.rails, trees: [], areas: ground.areas }));
+markDecks(LEVELS);
+const DECKS = createDecks(LEVELS);
+{
+  const TUNNEL = 26; let deep = 0;
+  for (const l of lanes) {
+    if (!alive[l.id] || !DECKS.cut.lane(l)) continue;
+    l.layer = DEEP; deep++;
+    const p = l.pts, n = p.length, on = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [b[0] + ((b[0] - a[0]) / L) * TUNNEL, b[1] + ((b[1] - a[1]) / L) * TUNNEL]; };
+    const lost = !l.next.length && DECKS.cut.within(...p[n - 1], 4), found = !lanes.some((o) => alive[o.id] && o.next.includes(l.id)) && DECKS.cut.within(...p[0], 4);
+    if (lost) p[n - 1] = on(p[n - 2], p[n - 1]);
+    if (found) p[0] = on(p[1], p[0]);
+  }
+  console.log(`down in a cutting: ${deep} lanes`);
+}
+// (the generated sidewalks beside a cutting keep clear of its parapet)
+{
+  let n = 0;
+  for (const q of W.nodes) if (DECKS.cut.open(q.x, q.z, 0.95)) for (let k = 1; k <= 8; k++) { const a = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dz]) => [q.x + dx * k * 0.15, q.z + dz * k * 0.15]).find(([x, z]) => !DECKS.cut.open(x, z, 0.95)); if (a) { q.x = a[0]; q.z = a[1]; n++; break; } }
+  console.log(`walking nodes moved off a cutting's edge: ${n}`);
+}
 {
   const o = {};
   const prevOf = new Map();
   for (const l of lanes) if (alive[l.id]) for (const j of l.next) { if (!prevOf.has(j)) prevOf.set(j, []); prevOf.get(j).push(l.id); }
   let nUnder = 0, mUnder = 0;
+  // a storey between the lane at p and what passes over it, whose own line is nearest at q; or a deck of any kind
+  // stands above one of them (p may be beside it: its rail and the air next to it are no reason to hide a car)
+  const apart = (p, l, layer, q) => l.layer === DEEP || DECKS.over(p[0], p[1]) < 50 || DECKS.over(q[0], q[1]) < 50 || Math.abs(DECKS.laneY(q[0], q[1], layer) - DECKS.laneY(p[0], p[1], l.layer)) > STOREY || atGrade(q, l.layer);
+  // where a higher way comes down: within 20 m of a point at which it is joined to one of the lower layer
+  const landings = [];
+  for (const w of [...ground.roads, ...ground.paths]) if ((w.l ?? 0) > 0) for (const i of [0, w.pts.length - 2]) for (const o of [...ground.roads, ...ground.paths]) if ((o.l ?? 0) < w.l) { const n = o.pts.length; if (Math.hypot(o.pts[0] - w.pts[i], o.pts[1] - w.pts[i + 1]) < 1 || Math.hypot(o.pts[n - 2] - w.pts[i], o.pts[n - 1] - w.pts[i + 1]) < 1) landings.push([w.pts[i], w.pts[i + 1], o.l ?? 0]); }
+  const atGrade = (q, layer) => landings.some(([x, z, l]) => l >= layer && Math.hypot(x - q[0], z - q[1]) < 20);
   const overhead = [], overGrid = new Grid(40); // { a, b, layer, r }: r metres to either side
   const above = (a, b, layer, r) => { overGrid.add(overhead.length, Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r); overhead.push({ a, b, layer, r }); };
   for (const e of W.edges) above([W.nodes[e.a].x, W.nodes[e.a].z], [W.nodes[e.b].x, W.nodes[e.b].z], e.layer, e.w / 2 + 1);
@@ -3521,22 +3553,24 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
     for (const a of [...l.next, ...(prevOf.get(l.id) ?? [])]) { own.add(lanes[a].from); own.add(lanes[a].to); for (const b of [...lanes[a].next, ...(prevOf.get(a) ?? [])]) { own.add(lanes[b].from); own.add(lanes[b].to); } }
     for (let d = 0; d <= L; d += 2) {
       const p = pointAt(l.pts, d, c);
-      let hit = false;
+      let hit = false, why = 'tracks';
       for (const id of laneSegGrid.query(p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10)) {
         const ls = laneSegs[id];
         if (ls.l.layer <= l.layer || !alive[ls.l.id] || own.has(ls.l.from) || own.has(ls.l.to)) continue;
         const ax = ls.b[0] - ls.a[0], az = ls.b[1] - ls.a[1], t = clamp(((p[0] - ls.a[0]) * ax + (p[1] - ls.a[1]) * az) / (ax * ax + az * az || 1), 0, 1);
-        if (Math.hypot(p[0] - ls.a[0] - ax * t, p[1] - ls.a[1] - az * t) < ls.l.width / 2 + 5) { hit = true; break; } // (+ the kerb strip and the sidewalk)
+        if (apart(p, l, ls.l.layer, [ls.a[0] + ax * t, ls.a[1] + az * t])) continue;
+        if (Math.hypot(p[0] - ls.a[0] - ax * t, p[1] - ls.a[1] - az * t) < ls.l.width / 2 + 5) { hit = true; why = `lane ${ls.l.id} ${ls.l.cls} L${ls.l.layer}`; break; } // (+ the kerb strip and the sidewalk)
       }
       if (!hit) for (const id of overGrid.query(p[0], p[1], p[0], p[1])) {
         const g = overhead[id];
-        if (g.layer > l.layer && projSeg(p, g.a, g.b).d < g.r) { hit = true; break; }
+        if (g.layer > l.layer && projSeg(p, g.a, g.b).d < g.r) { const t = projSeg(p, g.a, g.b).t; if (!apart(p, l, g.layer, [g.a[0] + (g.b[0] - g.a[0]) * t, g.a[1] + (g.b[1] - g.a[1]) * t])) { hit = true; why = `walk ${g.a.map((v) => v.toFixed(0))} L${g.layer}`; break; } }
       }
       if (!hit) {
         const s = T.project(p[0], p[1]).s;
-        if (s > T.D.cutLength && s < T.length - 1) { const q = T.at(s, o); hit = (q.layer ?? 0) > l.layer && Math.hypot(p[0] - q.x, p[1] - q.z) < q.h + T.D.fenceOffset + 1; }
+        if (s > T.D.cutLength && s < T.length - 1) { const q = T.at(s, o); hit = (q.layer ?? 0) > l.layer && !apart(p, l, q.layer, [q.x, q.z]) && Math.hypot(p[0] - q.x, p[1] - q.z) < q.h + T.D.fenceOffset + 1; }
       }
       if (!hit) continue;
+      l.why = why;
       if (runs.length && d - runs[runs.length - 1] <= 14) runs[runs.length - 1] = d; else runs.push(d, d); // (gaps between two carriageways close)
     }
     if (!runs.length) continue;
@@ -3544,6 +3578,7 @@ for (const r of [...busRoutes, { line: 'crosstown', stops: crosstown }]) for (co
     l.under = runs; nUnder++;
   }
   console.log(`under a deck: ${nUnder} lanes, ${mUnder.toFixed(0)} m`);
+  for (const l of lanes) if (l.under && alive[l.id]) for (let k = 0; k < l.under.length; k += 2) { const q = pointAt(l.pts, (l.under[k] + l.under[k + 1]) / 2); console.log(`  NO STOREY BETWEEN at ${q[0].toFixed(0)}, ${q[1].toFixed(0)}: lane ${l.id} (${l.cls}, layer ${l.layer}) under ${l.why}, ${(l.under[k + 1] - l.under[k]).toFixed(0)} m`); }
 }
 const laneMap = new Int32Array(lanes.length).fill(-1);
 const liveList = lanes.filter((l) => alive[l.id]);

@@ -14,6 +14,7 @@
 // steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
 import { createObstacles, KIND, STOREY } from './obstacles.js';
+import { DEEP } from './streets/cutting.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { ARTIC, ARTIC_FRONT, BUS, TRAFFIC, createTrafficSim, trainBoxes } from './traffic-sim.js';
 import { B_BRANCH_LINE, trainsAt } from './transit-schedule.js';
@@ -50,9 +51,10 @@ function writeFrame(F, T, epCars, epPeople, cars, people, ms) {
     F[o + 12] = cars.variant[i]; F[o + 13] = cars.brake[i]; F[o + 14] = cars.len[i]; F[o + 15] = cars.wid[i]; F[o + 16] = cars.lane[i]; F[o + 17] = cars.s[i];
     F[o + 18] = cars.reason[i]; F[o + 19] = cars.plen[i]; F[o + 20] = cars.plen[i] > 1 ? cars.path[k + 1] : -1;
   }
+  const B = people.shown ?? people; // the bodies, not the places they go after
   for (let i = 0; i < people.N && np < MOST.people; i++) {
     if (!people.state[i]) continue;
-    F[o] = i; F[o + 1] = people.look[i]; F[o + 2] = people.x[i]; F[o + 3] = people.y[i]; F[o + 4] = people.z[i]; F[o + 5] = people.hd[i]; F[o + 6] = people.speed[i]; F[o + 7] = people.pose[i];
+    F[o] = i; F[o + 1] = people.look[i]; F[o + 2] = B.x[i]; F[o + 3] = B.y[i]; F[o + 4] = B.z[i]; F[o + 5] = B.hd[i]; F[o + 6] = B.speed[i]; F[o + 7] = B.pose[i];
     np++; o += PERSON;
   }
   for (let i = 0; i < people.NB && nb < MOST.bikes; i++) {
@@ -88,7 +90,7 @@ export function createVehicleBodies({ net, decks = null }) {
   function add(ob, sim, trains, park, fx, fz) {
     for (let q = 0; q < sim.count; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
-      if (dx * dx + dz * dz > MOVING * MOVING || underDeck(sim, i)) continue;
+      if (dx * dx + dz * dz > MOVING * MOVING || net.lanes[sim.lane[i]].layer <= DEEP || underDeck(sim, i)) continue; // (down in the cutting: in nobody's way)
       const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0;
       if (sim.type[i] === ARTIC) {
         ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y);
@@ -148,7 +150,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
   const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
-  people.visible = (x, z) => seen(x, 1, z, 1.2, PEOPLE_SEEN);
+  people.visible = (x, z, r = 1.2) => seen(x, 1, z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
   let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;
@@ -185,6 +187,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
 
   const core = {
     go, seen, cars, people, bodies, parked: { n: 0 },
+    posts(list) { people.setPosts?.(list); }, spots(list) { people.setSpots?.(list); },
     share({ people: p, vehicles: v }) { if (p >= 0) people.setShare?.(p); if (v >= 0) cars.setShare?.(v); },
     get steps() { return steps; }, get time() { return T; },
   };

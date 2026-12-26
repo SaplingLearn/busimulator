@@ -145,6 +145,11 @@ class _Build:
         self.lit0 = self.work and ("lit_soft", self.work[1], max(self.work[2], 22.3))      # shops and entrances: on till closing
         self.jit = None         # hours on and off later than that, and dark or not, of the bay in hand
 
+    @property
+    def edge(self):
+        """The mesh of what closes the step between piers, shop band and set-back windows."""
+        return self.mesh if self.lk.get("closed") else self.dm
+
     def of(self, name):
         """A material of the look: "brick" is the wall's own."""
         k = self.lk[name]
@@ -282,8 +287,8 @@ def _pier(A, w, u0, u1, yF, idx, left=True, right=True):
     pd, d, mat = lk["pd"], lk["d"], A.of("pier")
     P = w.box
     P(A.mesh, mat, u0, u1, -.2, yF, 0, pd, "f")
-    P(A.dm, mat, u0, u1, -.2, yF, -d if left else 0, pd, "l")
-    P(A.dm, mat, u0, u1, -.2, yF, -d if right else 0, pd, "r")
+    P(A.edge, mat, u0, u1, -.2, yF, -d if left else 0, pd, "l")
+    P(A.edge, mat, u0, u1, -.2, yF, -d if right else 0, pd, "r")
     wp, dress, W = w.out(pd), lk["dress"], u1 - u0
     foot, trim = lk["foot"], lk["trim"]
     if dress in ("panel", "reeded", "stone", "brick"):
@@ -322,7 +327,7 @@ def _fascia(A, w, ua, ub, yF, piers, opens, toks, wrap=(0.0, 0.0)):
     a, b = ua - wrap[0], ub + wrap[1]
     w.box(A.mesh, mat, a, b, yF, g, 0, pd, "f")
     w.box(A.dm, mat, a, b, yF, g, 0, pd, "lr")
-    w.box(A.dm, mat, a, b, yF, g, -d, pd, "b")
+    w.box(A.edge, mat, a, b, yF, g, -d, pd, "b")
     ch, cd = lk["cornice"]
     A.crowns.append((w.at(ua), w.at(ub), pd, g + .04 - ch, ch, cd, lk["trim"]))
     wp, top = w.out(pd), g - ch
@@ -1540,7 +1545,8 @@ SPECS = {
     # 808: see _fuller()
     "relation/65269": dict(look=look(GREY, lobby=True, wall="buff", stone=STONE_LL, pier=STONE_LL, fascia=STONE_LL, trim="ar_trim_lime", sill="ar_trim_lime", pw=1.1, pd=.14, fh=.62, cornice=(.32, .16),
                                      dress="base", frieze="none", orn=None, sash="ar_sash_bronze", trans="8", th=.85, kb=.9, bulk="panel", bulkmat="ar_granite",
-                                     foot="ar_granite", m=3, second="show", parapet="none", roll="ar_roll_tan", service="ar_door_grey", up="run", shead="soldier", head="flat"),
+                                     foot="ar_granite", m=3, second="show", parapet="none", roll="ar_roll_tan", service="ar_door_grey", up="run", shead="soldier", head="flat",
+                                     closed=True),           # seen from far across the avenue: no daylight beside its deep windows
                            style="buff", n_up=4, g=5.6, main=0, extra=_fuller,
                            walls={0: "show S3 M S3 Gf", 4: "show W2 S W S S", 3: "court W2 G W3 P W2 L W3 X W2 V", 2: "rear W P W", 1: "side W3 V W P W3 X W2"}),
     # 830-846A: five shops under one roof
