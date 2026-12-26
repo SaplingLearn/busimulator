@@ -1009,8 +1009,12 @@ export function compileLook(look) {
   if (hair.style === 'bob') mask2 |= PART2.bob;
   if (hair.style === 'afro') mask2 |= PART2.afro;
   const hw = look.headwear?.kind;
-  if (hw && hw !== 'hijab' && mask & PART.hairShort) mask = (mask & ~PART.hairShort) | PART.hairBuzz; // it lies flat under a hat
-  if (hw === 'cap') mask |= PART.cap | (mask & PART.hairCurly ? PART.hairBuzz : 0);
+  if (hw && hw !== 'hijab') { // under a hat it lies flat, and a bun is worn low
+    if (mask & PART.hairBun) mask = (mask & ~PART.hairBun) | PART.hairPony;
+    if (mask & (PART.hairShort | PART.hairCurly)) mask = (mask & ~(PART.hairShort | PART.hairCurly)) | PART.hairBuzz;
+    mask2 &= ~PART2.afro;
+  }
+  if (hw === 'cap') mask |= PART.cap;
   if (hw === 'beanie') mask |= PART.beanie;
   if (hw === 'beanie' && look.headwear.pompom) mask2 |= PART2.pompom;
   if (hw === 'hijab') { mask = (mask & ~0x3f) | PART.hijab; mask2 &= ~(PART2.bob | PART2.afro); }
@@ -1023,9 +1027,9 @@ export function compileLook(look) {
     || top.kind === 'cardigan' || top.kind === 'coat') mask |= PART.placket;
   if (!LONG_SLEEVES.has(top.kind) && top.kind !== 'tank') mask2 |= PART2.hem;
   if (top.kind === 'coat') mask2 |= PART2.coat | PART2.coatFar;
-  if (bottom.kind === 'skirt') mask |= PART.skirt;
-  if (bottom.kind === 'dress') mask |= PART.dress;
-  if (bottom.kind === 'skirt' || bottom.kind === 'dress') mask2 |= PART2.hemAny;
+  else if (bottom.kind === 'skirt') mask |= PART.skirt; // (under a coat it is not seen)
+  else if (bottom.kind === 'dress') mask |= PART.dress;
+  if (mask & (PART.skirt | PART.dress)) mask2 |= PART2.hemAny;
   if (look.bag) { const [b1, b2] = BAG_BITS[look.bag.kind] ?? [0, 0]; mask |= b1; mask2 |= b2; }
   if (look.headphones != null) mask |= PART.headphones;
   if (look.hand === 'cup') mask |= PART.cup;
@@ -1048,7 +1052,7 @@ export function compileLook(look) {
   colors[SLOT.top] = top.color;
   colors[SLOT.sleeve] = top.kind === 'tank' ? skin : top.kind === 'vest' || top.kind === 'raglan' ? under : top.color;
   colors[SLOT.forearm] = LONG_SLEEVES.has(top.kind) ? (top.kind === 'vest' || top.kind === 'raglan' ? under : top.color) : skin;
-  colors[SLOT.hips] = bottom.color;
+  colors[SLOT.hips] = top.kind === 'coat' ? top.color : bottom.color;
   colors[SLOT.thigh] = bottom.kind === 'skirt' || bottom.kind === 'dress' ? legs : bottom.color;
   colors[SLOT.shin] = longPants ? bottom.color : legs;
   colors[SLOT.shoe] = look.shoes?.color ?? 0xeeeeea;
@@ -1258,8 +1262,10 @@ function pathTube(B, pts, { w, t = w, bindFn, slot, segs = 4, caps = true, up = 
 }
 
 // --- the head and what sits on it -------------------------------------------------------------------
-/** Cloth that hangs over the legs (coat, skirt, dress) goes with the thigh on its side, all but the seam at the back: so no knee comes out through it, walking or sitting. */
-const legBind = (x, y, z) => [P_.pelvis, x < 0 ? P_.thighL : P_.thighR, smoothstep(1 - y, 0, 0.12) * Math.max(z < 0 ? 0.8 : 0.3, smoothstep(Math.abs(x), 0, 0.04))];
+/** Cloth that hangs over the legs (coat, skirt, dress) goes with the thigh on its side; between them it lies on whichever thigh is
+ *  further out, ahead before and behind at the back (DRAPE, in the shader): so no knee comes out through it, walking or sitting. */
+const DRAPE = 2; // added to the weight of the second bone
+const legBind = (x, y) => (y > 0.95 ? [P_.pelvis] : [P_.thighL, P_.thighR, DRAPE + smoothstep(x, -0.1, 0.1)]);
 const HEAD_C = [0, 1.645, -0.002], HEAD_R = [0.082, 0.121, 0.104];
 /** A point on the head (s = 1) or on a shell around it (s > 1). phi from the crown, theta 0 = face. */
 const dent = (a, w) => Math.exp(-(a * a) / (w * w));
@@ -1746,7 +1752,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
   ]), { segs: near ? 14 : 6, exp: 2.3, caps: [false, false], bindFn: legBind });
   if (near) { // the front edges of the coat, a shade darker (accent)
     pathTube(B, [[0, 1.0, -0.104], [0, 0.86, -0.111], [0, 0.69, -0.107], [0, 0.535, -0.105]],
-      { w: 0.012, t: 0.004, slot: T.accent, segs: 4, up: [0, 0, -1], bindFn: (p) => legBind(0.01, p.y, p.z), ctrFn: axis });
+      { w: 0.012, t: 0.004, slot: T.accent, segs: 4, up: [0, 0, -1], bindFn: (p) => legBind(0, p.y), ctrFn: axis });
   }
   B.end();
 
@@ -1826,7 +1832,7 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
     B.end();
     // bucket hat: crown and a sloping brim, both faces drawn
     part(PART2.bucket);
-    headShell(B, { s: 1.15, segs: 12, rings: 3, phiMax: edge(1.25, 1.36, 1.42), slot: T.headwear, bump: (ph) => -0.04 * smoothstep(0.55 - ph, 0, 0.55) });
+    headShell(B, { s: 1.15, segs: 12, rings: 3, phiMax: edge(1.37, 1.38, 1.42), slot: T.headwear, bump: (ph) => -0.04 * smoothstep(0.55 - ph, 0, 0.55) });
     for (const flip of [false, true]) {
       tube(B, [
         { y: 1.676, rx: 0.094, rz: 0.118, cz: -0.004, bind: [P_.head], slot: T.headwear },
@@ -2099,7 +2105,7 @@ export function visibleTriangles(geo, mask, mask2 = 0) {
 export const INSTANCE_FLOATS = 32;
 
 const PERSON_VERTEX_HEAD = /* glsl */ `
-attribute vec4 aSkin;   // bone 0, bone 1, weight of bone 1, colour slot
+attribute vec4 aSkin;   // bone 0, bone 1, weight of bone 1 (+ DRAPE: hanging cloth), colour slot
 attribute vec4 aInfo;   // part mask, side (-1 left, 1 right), region, inflatable
 attribute vec3 aCenter; // the limb or torso axis at this vertex, for girth
 attribute vec4 iPos;    // x, y, z, heading
@@ -2161,9 +2167,13 @@ void personTransform(out vec3 P, out vec3 N) {
   vec3 q = vec3(dot(r0, hp), dot(r1, hp), dot(r2, hp));
   vec3 n = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));
   if (aSkin.z > 0.001) {
+    float w = aSkin.z, za = q.z;
+    if (w > 1.5) w -= 2.0;
     personBone(aSkin.y, r0, r1, r2);
-    q = mix(q, vec3(dot(r0, hp), dot(r1, hp), dot(r2, hp)), aSkin.z);
-    n = mix(n, vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)), aSkin.z);
+    vec3 q2 = vec3(dot(r0, hp), dot(r1, hp), dot(r2, hp));
+    q = mix(q, q2, w);
+    n = mix(n, vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)), w);
+    if (aSkin.z > 1.5) q.z = mix(q.z, position.z < aCenter.z ? min(za, q2.z) : max(za, q2.z), 1.0 - abs(2.0 * w - 1.0));
   }
   q *= iBuild.x;
   // lean: roll about the forward axis, then pitch, both about the feet; then heading
