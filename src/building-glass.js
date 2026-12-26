@@ -949,6 +949,10 @@ const after = /* glsl */ `
       mirror = skyHorizon * mix(vec3(0.135, 0.12, 0.1), vec3(0.085, 0.088, 0.066), smoothstep(0.35, 0.65, far.g)) * (0.9 + 0.2 * surfHash(floor(sheet)));
       mirror *= 1.0 - 0.5 * clamp(0.5 - (min(seam.x, seam.y) - 0.012) / max(px, 0.004), 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.4, px));
     }
+    if (surfK == ${SURFACE_KIND.mirror} && surfN.y > -0.5) { // upright it is brushed, not silvered: a step darker than the
+      float j = abs(fract((surfP.y - 21.2) / 4.18 + 0.5) - 0.5) * 4.18; // sky it stands before, with a joint at every slab, or the storeys are lost in the clouds
+      mirror *= vec3(0.68, 0.72, 0.76) * (1.0 - 0.55 * clamp(0.5 - (j - 0.05) / max(px, 0.004), 0.0, 1.0));
+    }
     float glint = max(dot(axes * R, skySunDir), 0.0);
     if (glint > 0.9 && sunOn.r > 0.0) {
       float g8 = glint * glint; g8 *= g8; g8 *= g8;

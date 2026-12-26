@@ -51,8 +51,8 @@ const KINDS = {
   // masonry
   brick: kind(BRICK),                           // running bond
   brick_old: kind(BRICK),                       // running, Flemish or common bond, by building
-  ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.045, 0.045, 0.03, 0.02] }),
-  ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.045, 0.045, 0.025, 0.02] }),
+  ashlar: kind({ h: 0.406, l: 0.84, jh: 0.005, jl: 0.005, off: -1, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.055, 0.045, 0.01, 0.03] }),
+  ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.055, 0.045, 0.006, 0.03] }),
   block: kind({ h: 0.38, l: 0.56, jh: 0.005, jl: 0.005, off: 0.5, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.035, 0.05, 0, 0.02] }),
   sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.05, 0.02] }),
   rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
@@ -95,6 +95,8 @@ const KINDS = {
   sign: kind({ dirt: 0.2, tint: 0 }),
   neon: kind({ dirt: 0, tint: 0 }),
   lampglass: kind({ dirt: 0, tint: 0 }),
+  // large bare sheets (tools/closeup/bare_walls.py)
+  render: kind({ h: 3.3, l: 4.9, jh: 0.016, jl: 0.016, off: 0, tone: 0.015, relief: 0.005, joint: 0.55, tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }), // stucco or paint, with the joints that keep it from cracking
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
