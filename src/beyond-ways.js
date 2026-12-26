@@ -69,9 +69,9 @@ export function joinLanes(raw, json) {
   const moved = new Float64Array(raw.lanes.length); let n = 0;
   raw.lanes.forEach((l, i) => {
     if (l.k) return;
-    if (raw.nodes[l.t].k === 3 && !l.n.length && grow(l.p, false)) n++;
+    if (raw.nodes[l.t].k === 3 && !l.n.length) { const m = grow(l.p, false); if (m) { l.past = m; n++; } }
     if (raw.nodes[l.f].k !== 3) return;
-    const m = moved[i] = grow(l.p, true); if (!m) return; n++;
+    const m = moved[i] = grow(l.p, true); if (!m) return; n++; l.past = (l.past ?? 0) + m; // (metres outside the map)
     if (l.st) l.st[0] += m;
     if (l.u) for (let k = 0; k < l.u.length; k++) l.u[k] += m;
   });

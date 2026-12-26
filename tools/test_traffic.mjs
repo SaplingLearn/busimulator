@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRoadnet } from '../src/roadnet.js';
+import { joinLanes } from '../src/beyond-ways.js';
 import { createSignals } from '../src/signals.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { trainsAt } from '../src/transit-schedule.js';
@@ -32,7 +33,8 @@ const SEED = Number((process.argv.find((a) => a.startsWith('seed=')) ?? 'seed=7'
 const ONLY = (process.argv.find((a) => a.startsWith('site=')) ?? '').slice(5);   // a name fragment
 const HZ = 30, YELLOW_GRACE = 4.5, STILL_LIMIT = 120;
 
-const net = buildRoadnet(readJson('public/data/roadnet.json'));
+const raw = readJson('public/data/roadnet.json'); joinLanes(raw, readJson('public/data/beyond.json')); // as the game drives: out over the edge of the map
+const net = buildRoadnet(raw);
 const signals = createSignals({ roadnet: net, clock: { seconds: 0 } });
 const layout = buildTransitLayout(readJson('public/data/ground.json'));
 const boxes = Array.from({ length: 16 }, () => ({ x: 0, z: 0, heading: 0, hl: 0, hw: 0, v: 0 }));

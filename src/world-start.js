@@ -30,6 +30,7 @@ import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
+import { createBeyond, loadBeyond } from './beyond.js';
 
 /** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
 export async function startFirst(ctx, load, mark = () => {}) {
@@ -62,6 +63,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
 
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
+  const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
@@ -103,7 +105,10 @@ export async function* startRest(ctx) {
   yield ['people', people];
   if (ctx.decks) for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
-    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: ground.treePlan, season: seasonNow(params), quality: ctx.preset, culling });
+    const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
+    if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); yield ['beyond', beyond]; }
+    const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
     scene.add(forest.mesh); // every tree
     forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
     yield ['forest', forest];
