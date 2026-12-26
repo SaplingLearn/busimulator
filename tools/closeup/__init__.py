@@ -21,6 +21,7 @@ Standard library only, deterministic (seed any random.Random from G.h32(b.ref + 
 import importlib
 import pathlib
 import types
+import typing
 
 
 class _Namespace:
@@ -47,6 +48,22 @@ def load(generator_globals):
         setattr(out, path.stem, mod)
         out._modules.append(mod)
     return out
+
+
+class Done(typing.NamedTuple):
+    """A finished building, for a pass over all of them (bare_walls.run()). start: where its geometry begins, as
+    ctx.start; massing: [(ring, base, top)], its volumes as plan points (east, north); vol: its first Volume;
+    kind: "backdrop", "own" for one drawn after pictures of it (a landmark, a module's building), or "generic"."""
+    ref: str
+    start: dict
+    massing: list
+    top: float
+    kind: str
+    vol: object
+
+
+def kind_of(closeup, b, backdrop, landmark):
+    return "backdrop" if backdrop else "own" if landmark or any(b.ref in getattr(mod, "BUILDINGS", ()) for mod in closeup._modules) else "generic"
 
 
 def finish(closeup, mesh, b, ctx, vols, top):
