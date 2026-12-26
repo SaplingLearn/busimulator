@@ -75,7 +75,7 @@ export const PALETTE = {
   wood: 0x8bb07c,
   pitch: 0x8cbc90,
   water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
-  parking: 0x9d9c9b, // worn asphalt, like the aisles through it
+  parking: 0x8a8988, // worn asphalt, like the aisles through it
   plaza: 0xddd2bd,
   sidewalk: 0xd6d1c6, // the ribbon under streets
   path: 0xd6d1c6, // mapped footways and paths: the same paving as the ribbon, so that they merge
@@ -92,7 +92,7 @@ export const PALETTE = {
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
   // what the map says nothing about (src/cover.js)
-  coverLot: 0x9b9a98, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
+  coverLot: 0x888785, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
 };
 
 export const GROUND_OPTIONS = {

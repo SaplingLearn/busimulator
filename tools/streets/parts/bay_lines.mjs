@@ -20,7 +20,7 @@ export function claim(S) {
   };
   for (const run of bayRuns(S, (x, z) => { const on = S.surface(x, z); return on === 'parking' || (on === 'base' && S.cover(x, z) === 'lot'); })) for (const l of run.lines) line(l.x, l.z, run.h);
   // lots without a mapped aisle: a line on both sides of every bay that tools/bake_cover.mjs laid out
-  for (const q of S.ground.cover?.stalls ?? []) if (q.kind) for (const s of [-1, 1]) line(q.x + Math.cos(q.h) * 1.3 * s, q.z - Math.sin(q.h) * 1.3 * s, q.h);
+  for (const q of S.ground.cover?.stalls ?? []) if (q.kind) for (const s of [-1, 1]) line(q.x + Math.cos(q.h) * 1.35 * s, q.z - Math.sin(q.h) * 1.35 * s, q.h);
 }
 export function build(S, out) {
   for (const c of S.claimed(id)) out.at(c.x, c.z, c.h, (o) => {
