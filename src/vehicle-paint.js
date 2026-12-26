@@ -337,7 +337,7 @@ const FRAG_LIGHT = /* glsl */`
   else if (lamp == 5 || lamp == 8) totalEmissiveRadiance += ((lights & (lamp == 5 ? 8 : 4)) != 0 ? amber : 0.0) * (vCol.g > 0.05 ? vec3(1.0, 0.5, 0.06) : vec3(1.0, 0.06, 0.03));
   else if (lamp == 9) totalEmissiveRadiance += (lights & 32) != 0 ? vec3(1.2) : vec3(0.0);
   else if (lamp == 4) { if (cls == 2) totalEmissiveRadiance += lampOn ? vec3(0.95, 0.88, 0.7) * 0.3 * uNight : vec3(0.0); else totalEmissiveRadiance += lampOn ? diffuseColor.rgb * vec3(1.0, 0.94, 0.8) * 1.5 * uNight : vec3(0.0); }
-  else if (lamp == 6) { vec2 q = fract((abs(vLoc.x) > 1.29 ? vLoc.zy : vLoc.xy) / 0.014) - 0.5; float px = fwidth(vLoc.y) / 0.014; totalEmissiveRadiance += lampOn ? vec3(1.0, 0.58, 0.14) * (0.035 + 0.2 * uNight) * mix(0.35, smoothstep(0.42, 0.2, length(q)), smoothstep(0.7, 0.3, px)) : vec3(0.0); } // rows of points, lit, blank
+  else if (lamp == 6) { vec2 q = fract((abs(vLoc.x) > 1.29 ? vLoc.zy : vLoc.xy) / 0.014) - 0.5; float px = fwidth(vLoc.y) / 0.014; totalEmissiveRadiance += lampOn ? vec3(1.0, 0.58, 0.14) * (0.13 + 0.12 * uNight) * mix(0.35, smoothstep(0.42, 0.2, length(q)), smoothstep(0.7, 0.3, px)) : vec3(0.0); } // rows of points, lit, blank
   else if (lamp == 11) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.9, 0.7) * (0.25 + 0.9 * uNight) : vec3(0.0);
   else if (lamp == 7) totalEmissiveRadiance += lampOn ? vec3(1.0, 0.45, 0.06) * 0.9 * uNight : vec3(0.0);
   if (cls == 5 && (lights & 16) != 0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.86, 0.62) * (0.3 + 1.6 * uNight);
