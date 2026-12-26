@@ -133,5 +133,7 @@ export const STUVI_BENCHES = [{ x: -688.6, z: -251.2, h: Math.PI / 2 - 0.16 }, {
 /** The terrace's round tables (seen; places ESTIMATE): x, z, how many, round. */
 export const STUVI_TABLES = [[-704.6, -253.2, 1, true], [-708.4, -253.6, 1, true], [-691.9, -252.4, 1, true]];
 
-/** No lamp is made up along the footpaths here: every one is in the public record (public/data/street-records.json). */
+/** The alley's lamps, along the recreation center's wall: none is in the public record, so places and number are an ESTIMATE. */
+export const STUVI_LAMPS = [[-787.1, -255], [-790.1, -237], [-793, -219], [-795.6, -203]];
+/** East of the alley no lamp is made up: every one is in the public record (public/data/street-records.json). */
 export const stuviZone = (x, z) => x > -779 && x < -672 && z > -301 && z < -214 && !(x < -728 && z < -276);

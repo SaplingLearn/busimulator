@@ -49,6 +49,8 @@ All colours; the stone's height (2.3 m); the wall's look; the places of the thre
 size of the shrubs. Outlines, walls and beds were laid over the 2021 air photo and lie within about 1 m of it. A few trees were moved off a walk or behind the bank's wall.
 One recorded lamp, (-694.6, -245.4), stands in the brick of the east walk; the walk or the record is about 1 m out.
 
+The alley's four lamps are not in the public record: number and places are estimates.
+
 ## NOT RESOLVED
 1. The stone's artist, title and true height. 2. Kinds of trees and shrubs. 3. Number and places of tables and benches on the terrace.
 4. Bike racks in the two courts: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to

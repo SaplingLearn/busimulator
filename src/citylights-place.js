@@ -17,7 +17,7 @@
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
 //   the roadway of another street, on a road crossing, or too close to another lamp.
 import { toWorld } from './frame.js';
-import { stuviZone } from './stuvi-grounds.js';
+import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
 
 /** Small deterministic hash -> [0, 1). */
 export function hash01(a, b = 0, c = 0) {
@@ -287,6 +287,9 @@ export function placeLamps(data, footprints, T, net = null) {
       }
     }
   });
+
+  // the alley beside the arena: too narrow for the rule above
+  for (const [x, z] of STUVI_LAMPS) { placed.add(x, z); lamps.push({ x, z, kind: 1, cls: 'path', dx: -0.987, dz: -0.162, ax: -0.162, az: 0.987, layer: 0 }); }
 
   // plazas: lanterns on a loose grid
   (data.areas?.plaza ?? []).forEach((poly, ai) => {
