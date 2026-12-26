@@ -81,7 +81,8 @@ export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
     const R = Math.max(p.l, p.r) + 6, c0 = Math.max(0, Math.floor((p.x - R - minX) / S)), c1 = Math.min(w - 1, Math.floor((p.x + R - minX) / S)), r0 = Math.max(0, Math.floor((p.z - R - minZ) / S)), r1 = Math.min(h - 1, Math.floor((p.z + R - minZ) / S));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const i = r * w + c; if (seen[i]) continue; seen[i] = 1;
-      px[i] = Math.min(255, Math.max(0, Math.round(decks.standY((c + 0.5) * S + minX, (r + 0.5) * S + minZ, 0) / DECK_MAX * 255)));
+      const x = (c + 0.5) * S + minX, z = (r + 0.5) * S + minZ, up = l.pike || l.slip ? decks.laneY(x, z, 1) : decks.standY(x, z, 0); // (the turnpike's own lamps stand up there, none below)
+      px[i] = Math.min(255, Math.max(0, Math.round(up / DECK_MAX * 255)));
     }
   }
   texture('lookDeck', px, w, h, THREE.RedFormat, THREE.UnsignedByteType);
