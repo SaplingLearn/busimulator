@@ -52,13 +52,14 @@ export const DRAW = {
     kerb: [0.12, 0.38],       // m from the kerb to the tyres; less where the car would stand in its lane
     laneKeep: 0.1,            // m of the lane beside it a parked car may take at most
     passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
+    lotFill: [0.3, 0.88], backedIn: 0.22, // in lots: share of the bays used, by lot; share of cars that were backed in
     barrierClear: 2.0,        // m from the Green Line's barriers
     drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
-const MAXV = 640, PARK_CAP = 2400;
+const MAXV = 640, PARK_CAP = 6000;
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -176,14 +177,18 @@ export async function createTraffic(ctx) {
         const dx = park.x[q] - x, dz = park.z[q] - z; if (dx * dx + dz * dz > 40) continue;
         const fx = Math.sin(h), fz = Math.cos(h); if (Math.abs(dx * fx + dz * fz) < B.len / 2 + park.hl[q] + 0.3 && Math.abs(dx * fz - dz * fx) < B.wid / 2 + park.hw[q] + 0.1) return false;
       }
-      const n = park.n++;
-      park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
+      keep(x, z, h + crooked, t, body, turned, ci0);
+      return true;
+    };
+    /** One more parked car; paint: 0..1, which colour it has. */
+    const keep = (x, z, h, t, body, steer, paint) => {
+      const n = park.n++, B = BODIES[body];
+      park.x[n] = x; park.z[n] = z; park.h[n] = h; park.type[n] = t; park.body[n] = body; park.steer[n] = steer;
       park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
       const tbl = t === 4 ? PAINT_WORK : PAINT, off = t === 4 ? PAINT.length : 0;
       let tot = 0; for (const [, w] of tbl) tot += w;
-      let r = ci0 * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
+      let r = paint * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
       park.color[n] = off + ci;
-      return true;
     };
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
     // crossings, bus stops and driveways, and always inside the drawn carriageway, along
@@ -204,6 +209,14 @@ export async function createTraffic(ctx) {
         for (let b = 0; b < barrierPts.length; b += 2) if (Math.hypot(barrierPts[b] - x, barrierPts[b + 1] - z) < P.barrierClear + 1) { skip = true; break; }
         if (!skip) addCar(st, l, s, x, z, o.heading, rx, rz);
       }
+    }
+    // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
+    for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
+      if (park.n >= PARK_CAP) break;
+      const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.06, steer = (rnd() - 0.5) * 0.3, tone = rnd();
+      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
+      const x = q.x + Math.cos(q.h) * off * 0.24, z = q.z - Math.sin(q.h) * off * 0.24, h = q.h + (back ? 0 : Math.PI);
+      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) keep(x, z, h + skew, t, pickBody(t, id), steer, tone);
     }
   }
 

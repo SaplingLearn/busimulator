@@ -17,7 +17,8 @@ const runs = [];
 
 export function claim(S) {
   runs.length = 0;
-  for (const b of DATA.barriers) {
+  // the map's own, and along the railway what the ground beside it asks for (src/cover.js; tools/cover/things.mjs)
+  for (const b of [...DATA.barriers, ...(S.ground.cover?.fences ?? []).map((pts) => ({ kind: 'chain', h: 2, pts }))]) {
     if (b.kind.startsWith('wall')) continue;
     const P = b.pts, free = freeRuns(S, P), len = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
     let round = 0; for (let i = 0; i + 3 < P.length; i += 2) round += Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
