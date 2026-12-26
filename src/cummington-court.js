@@ -4,10 +4,10 @@
 // stair are built with the buildings, in tools/closeup/cummington_west.py. World metres, x east, z south.
 // Sources, and what is not known: refs/survey/mall-warren-back-as-built.md.
 
-/** Red brick from the kerb of the Mall's bend to the walls and to the Turnpike wall. It runs on under the buildings. */
+/** Red brick from the kerb of the Mall's bend to the walls and to the middle of the Turnpike wall. It runs on under the buildings. */
 const PAVED = [
   189.7, 82.6, 188.2, 91, 187.1, 96.8, 186.4, 97.9, 185.75, 100.4, 186.4, 102.9, 188.2, 104.65, 189.6, 105, 198.4, 107.2,
-  197.2, 112.6, 194, 126, 176, 121.8, 183, 84.6, 184.6, 81.6,
+  197.2, 112.6, 194, 125.1, 176, 119.85, 183, 84.6, 184.6, 81.6,
 ];
 const BED = { x: 186.7, z: 115.3, r: 2.2 };
 
@@ -19,8 +19,9 @@ export function cummingtonCourt(P, L, col) {
   L.polygon([ring(BED.r)], L.y, col.treePit);
 }
 
-/** One broad tree in the bed (kind NOT RESOLVED). [x, z, trunk in cm, in a pit] */
-export const COURT_TREES = [[BED.x, BED.z, 24, 0]];
+/** One low, broad tree in the bed (its kind is NOT RESOLVED; the habit of a cherry comes near).
+ *  [x, z, trunk in cm, in a pit, what is known of its shape] */
+export const COURT_TREES = [[BED.x, BED.z, 28, 0, { kind: 'cherry', h: 6.8, w: 7 }]];
 /** Two white-slatted black benches on the east side, their backs to 96-100. h: heading, PI / 2 faces west */
 export const COURT_BENCHES = [{ x: 191.35, z: 112.6, h: Math.PI / 2 - 0.2 }, { x: 190.85, z: 115.0, h: Math.PI / 2 - 0.2 }];
 /** Hoops on the paved apron before the steel stair of 111. */

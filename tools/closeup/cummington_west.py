@@ -399,6 +399,10 @@ def sixty_four(mesh, ctx, key, ring):
     return top + .55
 
 
+def bushes(m, w, a, c, out, seed, depth=1.3, h=1.0):
+    K.planting(m, [w.at(a), w.at(c)], depth=depth, out=out, pitch=.5, h=h, seed=f"{seed}{a:.1f}", kinds=("shrub", "shrub", "shrub", "grass"), edge=None, effort=2)
+
+
 def ninety_six(mesh, ctx, key, ring):
     top, pale, brown = HEIGHTS[key], "cmw_frame_paint", "cmw_brown_paint"
     out, W = walls_of(ring, [(219.6, 116.1), (216.5, 131.1), (193.4, 117.6), (242.7, 129.6)], [.3, .3, .3, 0])
@@ -469,6 +473,8 @@ def ninety_six(mesh, ctx, key, ring):
             f.lamp_at(mid, 2.8)
     C.frame(f, mauve, [(k * s, .55, None) for k in range(n + 1)], [(4.0, 4.55), (8.6, top)], top)
     f.gable(mauve, [(L - x, y) for x, y in ((0, top), (2.7 * s, top), (2.7 * s, top + .35), (1.6 * s, top + .35), (1.6 * s, top + .8), (.7 * s, top + .8), (.7 * s, top + 1.3), (0, top + 1.3))], -.3, SHOW)
+    for a, c in ((.5, 1.12 * s), (1.9 * s, 3.1 * s)):       # bushes at its foot, clear of the two doors, behind the benches
+        bushes(f.d, f.w, a, c, SHOW + .04, key)
     C.solid(ctx, ring, top)
     return top + 1.3
 
@@ -604,6 +610,9 @@ def stable(mesh, ctx, key, ring):
     w = K.Wall(a, e, tops=True)
     w.box(mesh, "block_b5ac98", 0, w.L, -.3, 1.85, -.2, .0, "fk")
     w.box(mesh, "cmw_sill_concrete", 0, w.L, 1.85, 1.95, -.24, .04, "fktb")
+    w = K.Wall(e, a)                                         # its other face: a bush at either end
+    for p, q in ((2.2, 5.4), (w.L - 3.4, w.L - .9)):
+        bushes(mesh.detail, w, p, q, .24, key, 1.1, 1.15)
     ctx.record(old, 0.0, top)
     ctx.record(old, 0.0, 4.0)
     ctx.record(new, 0.0, NORTH)
