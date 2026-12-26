@@ -54,10 +54,7 @@ const BANDS = { // by number in tools/make_building_models.py (B_...); the rest 
 const UNIT_BAND = 46, UNIT_U = 16;
 const MAX_PANES = 4;
 const TABLE_W = 4 + MAX_PANES;
-/** Rows of glassTable for a lit pane on glass without paint: the quad is the pane. */
-export const GLASS_ROW = { window: ATLAS_BANDS, shop: ATLAS_BANDS + 1, hall: ATLAS_BANDS + 2 };
-const UNPAINTED = [{ ...MASONRY, deep: 0.03 }, { ...SHOPS, deep: 0.03 }, { ...HALL, bays: 1, deep: 0.03, far: 5 }];
-const TABLE_H = ATLAS_BANDS + UNPAINTED.length;
+const TABLE_H = ATLAS_BANDS; // (glass without paint has no row: src/glass-sheets.js)
 /** Is a pane at atlas u of a band one of the shops told apart (glassUnit, glassTrade)? */
 export const isGlassUnit = (band, u) => band === UNIT_BAND && u > UNIT_U * 7.5;
 /** 'shop' or '' : what stands behind the panes of an atlas band. */
@@ -129,8 +126,7 @@ function paintOf(map, b) {
 function fillTable(map) {
   const [cw, ch] = surfaceRects.cell, D = table.image.data;
   for (let b = 0; b < TABLE_H; b++) {
-    const painted = b < ATLAS_BANDS, k = painted ? BANDS[b] ?? MASONRY : UNPAINTED[b - ATLAS_BANDS];
-    const panes = painted ? panesOf(b) : [], [glass, frame] = paintOf(painted ? map : null, b);
+    const k = BANDS[b] ?? MASONRY, panes = panesOf(b), [glass, frame] = paintOf(map, b);
     const at = (t) => (b * TABLE_W + t) * 4;
     D.set([k.room, k.deep, k.bays, k.far], at(0));
     D.set([panes.length, k.f0, k.louvres ?? 0, 0], at(1));
@@ -676,7 +672,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     vec4 win = w.rect - vec4(left, ground, left, ground);
     vec3 from = vec3(w.at - vec2(left, ground), 0.0);
     if (kind == ${SHOP}) seenC = glassStore(from, d, S, r, win, day, sun, L, lamp, a.px);
-    else if (kind == ${LOBBY}) seenC = glassHall(from, d, S, r, win, day, sun, L, lamp, a.px);
+    else if (kind != ${HOME} && kind != ${OFFICE}) seenC = glassHall(from, d, S, r, win, day, sun, L, lamp, a.px);
     else {
       seenC = glassRoom(from, d, S, kind, r, win, day, sun, L, lamp, a.px);
       if (size.x > 0.6 && size.y > 0.8) {
@@ -688,7 +684,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   }
   if (cover > 0.005) {
     float hot = glassSun(q, w.kind.y + 0.07, w.rect, L);
-    vec3 lit = day * 0.34 + sun * hot * 0.5;                  // outside light on the cloth ...
+    vec3 lit = day * 0.6 + sun * hot * 0.7;                   // outside light on the cloth ...
     if (lamp.r + lamp.g > 0.001) {                             // ... and the room's lamps through it
       float glow = 0.35 + 0.35 * (q.y - w.rect.y) / size.y;
       if (kind == ${HOME}) { // the lamp of glassRoom() as the cloth spreads it: a bright place before it, that wanders as one walks past

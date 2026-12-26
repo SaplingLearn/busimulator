@@ -28,6 +28,19 @@ export function sheetRoom(name, w, h, foot, top, use) {
   return use & 1 ? SHEET.home : SHEET.office;
 }
 
+/** A pane's own number, 0..31, from where its middle lies: along its wall, u = x nz - z nx, and up. */
+export function paneNumber(u, y, nx, nz) {
+  let r = Math.imul(Math.round(u * 4), 73856093) ^ Math.imul(Math.round(y * 4), 19349663) ^ Math.imul(Math.round(Math.atan2(nx, nz) * 8), 83492791);
+  r = Math.imul(r ^ (r >>> 15), 2246822519);
+  return (r ^ (r >>> 13)) & 31;
+}
+
+/** The lit windows (src/citylights-windows.js) know a building, not a material: these have their own rooms. */
+const NAMES = { 'relation/20512578': 'warren_glass', 'way/102385045': 'af_glass', 'way/825285416': 'morse_booth_glass' };
+/** A hall behind such glass: one room, lit as a whole. Panes the generator took for lit panels (leaning glass) are among them. */
+export const isHall = (osm) => /^(af_|morse_booth_)/.test(NAMES[osm] ?? '');
+export const litRoom = (osm, w, h, foot, home) => sheetRoom(NAMES[osm] ?? '', w, h, foot, foot + h, (home ? 1 : 0) + (isShopfront(osm) ? 2 : 0));
+
 /**
  * Write surf of all panes in one range of vertices.
  * @param surf   the attribute's array; P, N, I: positions, normals, index of the geometry
@@ -58,8 +71,7 @@ export function packSheets(surf, P, N, I, panes, useAt) {
     const edge = (q, lo, hi) => Math.min(q - lo, hi - q) < 0.02;
     const square = upright && vs.length === 4 && vs.every((v) => edge(at(v), u0, u1) && edge(P[v * 3 + 1], y0, y1));
     const size = square ? sizeCode(w) * 128 + sizeCode(h) : 0;
-    let r = Math.imul(Math.round((u0 + u1) * 2), 73856093) ^ Math.imul(Math.round((y0 + y1) * 2), 19349663) ^ Math.imul(Math.round(Math.atan2(nx, nz) * 8), 83492791);
-    r = Math.imul(r ^ (r >>> 15), 2246822519); r = (r ^ (r >>> 13)) & 31;
+    const r = paneNumber((u0 + u1) / 2, (y0 + y1) / 2, nx, nz);
     for (const v of vs) {
       const bits = size + (square && at(v) - u0 > w / 2 ? 32768 : 0) + (square && P[v * 3 + 1] - y0 > h / 2 ? 16384 : 0);
       surf[v * 4 + 1] = room * 32 + r; surf[v * 4 + 2] = bits >> 8; surf[v * 4 + 3] = bits & 255;
@@ -67,10 +79,15 @@ export function packSheets(surf, P, N, I, panes, useAt) {
   }
 }
 
+/** One number for all panes of a front, 0..1, by the way it looks; T: along it (x, z). */
+const WAY = `
+float glassWay(vec2 T) { return fract(dot(floor(T * 20.0 + 0.5), vec2(0.137, 0.391)) + 0.5); }
+`;
 export const SHEET_VERTEX_PARS = /* glsl */ `
 varying vec2 vSheetAt;          // 0..1 across the pane and up it
 flat varying vec4 vSheet;       // width, height (m; 0: not a rectangle), room, a number of its own
-`;
+${WAY}`;
+export const SHEET_WAY = WAY;
 export const SHEET_VERTEX = (glass) => /* glsl */ `
   vSheetAt = vec2(0.0); vSheet = vec4(0.0);
   if (int(surf.x + 0.5) == ${glass}) {
@@ -79,11 +96,13 @@ export const SHEET_VERTEX = (glass) => /* glsl */ `
     vSheet = vec4(code < 0.5 ? vec2(0.0) : ${LEAST.toFixed(2)} * exp2((vec2(wide, high) - 1.0) * ${STEP.toFixed(8)}), floor(surf.y / 32.0), mod(surf.y, 32.0));
     vec2 out_ = vSurfN.xz;
     vSurfT.xyz = dot(out_, out_) > 0.01 ? normalize(vec3(out_.y, 0.0, -out_.x)) : vec3(1.0, 0.0, 0.0);
-    vSurfN.w = fract(dot(floor(vSurfT.xz * 20.0 + 0.5), vec2(0.137, 0.391)) + 0.5); // the street it looks at: one for a whole front
+    vSurfN.w = glassWay(vSurfT.xz); // the street it looks at: one for a whole front
   }
 `;
 
 /** GLSL, walls and lit windows: the room behind a pane that has no paint. After GLASS_GLSL's structs. */
+/** Row of a lit quad on such a pane: this and its room. */
+export const SHEET_BAND = ATLAS_BANDS;
 export const SHEET_GLSL = /* glsl */ `
 const int SHEET_BAND = ${ATLAS_BANDS};
 /**

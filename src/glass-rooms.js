@@ -110,23 +110,24 @@ vec3 glassStore(vec3 o, vec3 d, vec3 S, vec4 r, vec4 win, vec3 day, vec3 sun, ve
       }
       if (abs(p.y - 1.9) < 0.12) c = p.y < 1.81 ? vec3(0.5, 0.36, 0.22) : glassGoods(glassRand(floor(p.x / 0.32), r.z * 5.0)) * step(0.1, fract(p.x / 0.32));
     } else if (sort == 3) { // blank pictures in flat colours
-      vec2 q = vec2((fract(p.x / 1.5) - 0.5) * 1.5, p.y - 1.75);
-      float h = glassRand(floor(p.x / 1.5), r.x * 9.0);
-      if (glassCut(q, vec2(0.42, 0.55), 0.0, per) > 0.5) c = max(abs(q.x) - 0.38, abs(q.y) - 0.51) > 0.0 ? vec3(0.06) : mix(glassGoods(h), vec3(0.75, 0.72, 0.64), step(0.12 * sin(q.x * 7.0 + h * 9.0) - 0.1, q.y));
+      float h = glassRand(floor(p.x / 2.1), r.x * 9.0);
+      vec2 q = vec2((fract(p.x / 2.1) - 0.5) * 2.1, p.y - 1.7), z = vec2(0.35 + 0.5 * h, 0.3 + 0.3 * fract(h * 7.0));
+      if (h > 0.3 && glassCut(q, z, 0.0, per) > 0.5) c = max(abs(q.x) - z.x, abs(q.y) - z.y) > -0.04 ? vec3(0.06) : mix(glassGoods(h), vec3(0.75, 0.72, 0.64), step(0.12 * sin(q.x * 7.0 + h * 9.0) - 0.1, q.y));
     } else if (p.y > 1.15 && p.y < 2.5 && u > 0.12 && u < 0.7) { // bottles before a lit wall
       float i = floor(p.x / 0.1), row = floor(p.y / 0.42), h = glassRand(i, row), v = fract(p.y / 0.42), x = abs(fract(p.x / 0.1) - 0.5);
       bool glass = v > 0.06 && v < 0.42 + 0.3 * h && x < (v < 0.45 ? 0.36 : 0.14);
       c = v < 0.06 ? vec3(0.2, 0.12, 0.07) : glass && seen > 0.3 ? mix(vec3(0.12, 0.2, 0.08), vec3(0.46, 0.2, 0.05), step(0.5, h)) : vec3(0.62, 0.46, 0.28);
       glow = 0.5 * c.r;
     }
+    if (p.y > 2.85) c = p.y < 2.95 ? vec3(0.05) : mix(c, vec3(0.4, 0.37, 0.32), 0.35) * 0.7; // a ledge, the wall over it in the shade of the lamps
     if (abs(u - 0.93) < 0.45 / S.x && p.y < 2.1) c = vec3(0.13, 0.12, 0.11); // the door to the back
   } else { // side walls
     c = pale;
     if (sort == 0 && p.y < 2.1) c = glassShelves(vec2(p.z, p.y), r.z, per) * 1.1;
     else if (sort == 2 && abs(p.y - 1.2) < 0.45 && p.z > 1.0) c = glassGoods(glassRand(floor(p.z / 0.1), r.w * 9.0)) * (0.5 + 0.6 * sin(3.1416 * fract(p.z / 0.1)));
     else {
-      vec2 q = vec2((fract(p.z / 1.8) - 0.5) * 1.8, p.y - 1.7);
-      if (glassCut(q, vec2(0.36, 0.5), 0.0, per) > 0.5) c = max(abs(q.x) - 0.32, abs(q.y) - 0.46) > 0.0 ? vec3(0.07) : glassGoods(glassRand(floor(p.z / 1.8), r.y * 9.0));
+      vec2 q = vec2((fract(p.z / 2.6) - 0.5) * 2.6, p.y - 1.7);
+      if (glassRand(floor(p.z / 2.6), r.z * 5.0 + n.x) > 0.45 && glassCut(q, vec2(0.36, 0.5), 0.0, per) > 0.5) c = max(abs(q.x) - 0.32, abs(q.y) - 0.46) > 0.0 ? vec3(0.07) : glassGoods(glassRand(floor(p.z / 2.6), r.y * 9.0));
       else if (p.y < 1.0) c = mix(pale, tone, 0.7);
     }
   }
@@ -135,7 +136,7 @@ vec3 glassStore(vec3 o, vec3 d, vec3 S, vec4 r, vec4 win, vec3 day, vec3 sun, ve
   float close = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
   c *= 1.0 - 0.4 * exp(-4.0 * max(close, 0.0));
   lamp *= mix(vec3(1.06, 0.92, 0.74), vec3(0.98, 1.0, 1.04), k.w > 0.7 ? 1.0 : 0.0);
-  float pool = n.y == 0.0 ? 0.55 + 0.75 * exp(-7.0 * pow(fract(along / 1.15 + 0.25) - 0.5, 2.0)) * smoothstep(0.2, S.y, p.y) + 0.1 : n.y > 0.0 ? 0.95 : 0.4;
+  float pool = n.y == 0.0 ? 0.66 + 0.55 * exp(-7.0 * pow(fract(along / 1.15 + 0.25) - 0.5, 2.0) - 1.6 * (S.y - p.y)) : n.y > 0.0 ? 0.95 : 0.4;
   vec3 light = day * (n.y < 0.0 ? 0.7 : 1.0) * glassIn(p.z) + lamp * pool;
   if (L.z > 0.02 && sun.r + sun.g > 0.01) light += sun * glassSun(p.xy, p.z, win, L) * max(dot(n, vec3(L.xy, -L.z)), 0.0) / L.z * 0.4;
   c = c * light + (lamp + day * 0.03) * glow;
@@ -223,6 +224,10 @@ vec3 glassHall(vec3 o, vec3 d, vec3 S, vec4 r, vec4 win, vec3 day, vec3 sun, vec
       }
     } else c = tone * 1.15;
     if (p.y < 0.12) c *= 0.4;
+    if (S.y > 5.5 && p.y > 3.1) { // a tall hall: galleries above, each a dark edge, a rail and a paler wall behind
+      float v = mod(p.y - 3.1, 3.6), g = glassRand(floor(along / 4.05), floor((p.y - 3.1) / 3.6) + r.y * 9.0);
+      c = v < 0.45 ? vec3(0.62, 0.6, 0.56) : v < 1.4 ? mix(vec3(0.3, 0.29, 0.28), vec3(0.12), seen * step(fract(along / 0.3), 0.12)) : g < 0.3 ? tone : g < 0.5 ? vec3(0.3, 0.19, 0.11) : vec3(0.4, 0.38, 0.35);
+    }
   }
   vec3 e = min(p, S - p);
   float close = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
@@ -291,7 +296,7 @@ vec3 glassAfar(GlassAt a, GlassPane w, vec3 day, vec3 sun, vec3 works) {
   float cover = clamp((a.p.y - w.rect.w + high * drop) / max(a.px, 0.01) + 0.5, 0.0, 1.0) * step(0.001, drop);
   if (kind == 6 && s.z < 0.5) cover = max(cover, step(min(a.p.x - w.rect.x, w.rect.z - a.p.x), (w.rect.z - w.rect.x) * (0.13 + 0.17 * s.w)));
   vec3 cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z));
-  return mix(dark * (0.6 + 0.8 * mix(0.5, r.x, seen)), cloth * (day * 0.34 + sun * 0.3), mix(0.3, cover, seen));
+  return mix(dark * (0.6 + 0.8 * mix(0.5, r.x, seen)), cloth * (day * 0.6 + sun * 0.45), mix(0.3, cover, seen));
 }
 
 /**
