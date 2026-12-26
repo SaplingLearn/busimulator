@@ -387,7 +387,9 @@ threshold on the drawn wall in the game's metres, the yaw of the way out, clear 
   between two buildings, the other becomes the one he is in; seen through an open way both are drawn. `?interiors=0` switches all of it off.
 - **Drawing.** The inside is a scene of its own, drawn into the same target after the outdoors. From within: the depth is
   cleared first and the outdoors only drawn where a window or an open door shows it, so the building's own shell, its glass
-  and its night panes never appear in a room. From the street: only within the rectangle of an open front door. Nothing of
+  and its night panes never appear in a room. In an open doorway the drawn front door, which stays shut, and all that stands
+  out of it are cut off by the near plane of the outdoors (`cutLeaf`). A window that lets less than 0.45 of the light by
+  (`light=` of `I.window`: coloured glass) shows nothing of the outdoors, so nothing is drawn for it. From the street: only within the rectangle of an open front door. Nothing of
   the outdoors is changed, and with every door shut nothing is added.
 - **What is drawn.** From the camera's room through openings, open doors, windows and voids, as far as each shows; near
   parts within 12 m, far ones beyond. Everything of a building goes into two draw calls (solid, see-through), plus shadows.
