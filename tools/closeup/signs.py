@@ -584,7 +584,7 @@ def _surfaces(mesh, ctx, spots):
     return out
 
 
-def _depths(w, faces, r, nu=13, ny=5):
+def _depths(w, faces, r, deep=REACH, nu=13, ny=17):
     """How far out the front stands behind the Rect r: {(i, j): (depth, normal)} on a grid of points."""
     out, spread = {}, [(r.u0 + r.w * (i + .5) / nu, r.y0 + r.h * (j + .5) / ny) for i in range(nu) for j in range(ny)]
     for _, mat, n, tris in faces:
@@ -608,12 +608,57 @@ def _depths(w, faces, r, nu=13, ny=5):
                 t = ((bx - ax) * (y - ay) - (u - ax) * (by - ay)) / det
                 if s > -1e-4 and t > -1e-4 and s + t < 1.0002:
                     o = ao + s * (bo - ao) + t * (co - ao)
-                    if -8 < o < REACH and (k not in out or out[k][0] < o):
+                    if -8 < o < deep and (k not in out or out[k][0] < o):
                         out[k] = (o, n, mat)
     return out, len(spread)
 
 
-def _clear(mesh, ctx, w, r, front, old):
+BOARDS = re.compile(r"^(?!sg_).*_(sign|board|fascia)")      # the blank boards other modules draw as plain boxes
+FITS = ("band", "box", "sheet")                             # the forms that take over a blank board's place
+
+
+def _adopt(r, u, blanks):
+    """A blank board the building already has is the better guess of where the sign hangs: take its height above
+    the pavement, and its middle and length where they are near the table's. blanks: Rects in the sign's wall."""
+    near = [q for q in blanks if abs(q.u - u) < min(2.4, .5 * (q.w + r["w"])) and abs(q.y0 + q.y1 - 2 * r["y"]) < 2.6 and .28 < q.h < 1.7 and .8 < q.w < 2.2 * r["w"]]
+    if not near:
+        return u
+    q = max(near, key=lambda q: (round(q.w * q.h - .4 * abs(q.u - u), 3), q.u0))
+    r["y"] = (q.y0 + q.y1) / 2
+    r["h"] = max(q.h + .03, min(r["h"], q.h + .14))
+    if q.w > .45 * r["w"]:
+        r["w"] = q.w + .05 if q.w > .75 * r["w"] else r["w"]
+        return q.u
+    return u
+
+
+def _tidy(mesh, ctx, w, r, front):
+    """Take away the little lamps and brackets that would stick out through the face of a new board."""
+    def sticks(mat, pts):
+        u0, u1, y0, y1, a, b = K.on(w, pts)
+        return b > front + .1 and b < front + 1.3 and a > front - .3 and r.u0 < u1 and u0 < r.u1 and r.y0 + .04 < y1 and y0 < r.y1 - .04 and u1 - u0 < .8 and not mat.startswith("sg_")
+    spots = []
+
+    def see(mat, pts):
+        if sticks(mat, pts):
+            u0, u1, *_ = K.on(w, pts)
+            spots.append((u0 + u1) / 2)
+        return False
+    for tier in ("main", "detail", "close"):
+        K.take(mesh, ctx, see, tier)
+    if not spots:
+        return
+
+    def gone(mat, pts):
+        u0, u1, y0, y1, a, b = K.on(w, pts)
+        return u1 - u0 < .8 and r.y0 < y0 and y1 < r.y1 + .95 and front - .3 < a and front + .003 < b < front + 1.3 and any(abs((u0 + u1) / 2 - x) < .3 for x in spots) and not mat.startswith("sg_") and mat not in G.TEXTURED
+    for tier in ("main", "detail", "close"):
+        K.take(mesh, ctx, gone, tier)
+    for x in set(round(x, 1) for x in spots):
+        K.clear_lit(ctx, w.out(front), K.Rect(x - .4, x + .4, r.y0, r.y1 + .5), reach=1.2)
+
+
+def _clear(mesh, ctx, w, r, old):
     """Take down the blank boards, awnings and blades the generator hung where a sign goes now."""
     taken = 0
     for m, pw, pr, o0, o1 in old:
@@ -626,7 +671,7 @@ def _clear(mesh, ctx, w, r, front, old):
 
         def gone(mat, pts):
             u0, u1, y0, y1, a, b = K.on(pw, pts)
-            return a > o0 - .02 and b < o1 + .06 and b > o0 + .01 and q.u0 < u0 and u1 < q.u1 and q.y0 < y0 and y1 < q.y1
+            return a > -.02 and o0 + .01 < b < o1 + .06 and q.u0 < u0 and u1 < q.u1 and q.y0 < y0 and y1 < q.y1
         for tier in ("main", "detail", "close"):
             taken += K.take(mesh, ctx, gone, tier)
     return taken
@@ -640,11 +685,20 @@ def number(s, faces, text):
     y = min(low - .26, 3.05) if low > 2.35 else r["y"] + r["h"] / 2 + .22
     half = width(text) * h / 2
     u = s.u - min(r["w"] / 2 - half - .1, 1.6) if r["w"] > 2 else s.u
-    hits, _ = _depths(s.w, faces, K.Rect(u - half, u + half, y - h / 2, y + h / 2))
-    if not hits:
+    best = None
+    for du, dy in ((0, 0), (0, -.24), (.5, 0), (.5, -.24), (-.4, -.24), (1.0, -.24)):       # a place where it lies on one plane
+        hits, n = _depths(s.w, faces, K.Rect(u + du - half - .03, u + du + half + .03, y + dy - h / 2, y + dy + h / 2), ny=5)
+        if len(hits) > .95 * n:
+            ds = sorted(v[0] for v in hits.values())
+            rough = ds[-1] - ds[0]
+            if best is None or rough < best[0] - .01:
+                best = (rough, u + du, y + dy, hits)
+    if best is None:
         return
+    _, u, y, hits = best
     o = max(v[0] for v in hits.values())
-    mat = max((v[2] for v in hits.values() if v[0] > o - .02), key=str)
+    mats = [v[2] for v in hits.values()]
+    mat = max(sorted(set(mats)), key=mats.count)
     c = G.PLAIN.get(mat)
     pale = c is not None and "glass" not in mat and _lum("%02x%02x%02x" % tuple(int(x) for x in c[:3])) > .42
     letters(s.det, s.w, u, y, text, h, paint("#2e2a27" if pale else "#f2f0ea"), o + .03)
@@ -657,20 +711,40 @@ def place(mesh, b, ctx):
         return
     todo = []
     for r in rows:
-        n = r["n"]
+        if r.get("wait"):                                                       # its shopfront is not built yet
+            continue
+        r, n = dict(r), r["n"]
         L = math.hypot(*n)
         n = (n[0] / L, -n[1] / L)                                               # the table has z south, plans have y north
-        eu, half = (-n[1], n[0]), r["w"] / 2 + 3
+        eu, half = (-n[1], n[0]), r["w"] / 2 + 4
         p = (r["x"] + eu[0] * r.get("du", 0.0), -r["z"] + eu[1] * r.get("du", 0.0))
-        w = K.Wall((p[0] - eu[0] * half, p[1] - eu[1] * half), (p[0] + eu[0] * half, p[1] + eu[1] * half), tops=False)
-        todo.append((r, w, half))
+        w = K.Wall((p[0] - eu[0] * half, p[1] - eu[1] * half), (p[0] + eu[0] * half, p[1] + eu[1] * half))
+        u = half
+        if r["form"] in FITS + ("wall",) and r.get("own", True):
+            blanks = []
+            for m, pw, pr, o0, o1 in old:
+                if o0 == 0 and pr.w > .5 and pw.n[0] * w.n[0] + pw.n[1] * w.n[1] > .95:
+                    x, d = K.on(w, [pw.P(pr.u, pr.y0)])[0::4]
+                    if abs(d) < 8:
+                        blanks.append(K.Rect(x - pr.w / 2, x + pr.w / 2, pr.y0, pr.y1))
+            u = _adopt(r, u, blanks)
+        todo.append([r, w, u])
         if r["form"] not in ("glass", "tube"):
-            q = K.Rect(half - r["w"] / 2 + .15, half + r["w"] / 2 - .15, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2 + (.1 if r["form"] != "awning" else 0))
-            _clear(mesh, ctx, w, q, 0, old)
+            q = K.Rect(u - r["w"] / 2 + .15, u + r["w"] / 2 - .15, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2 + (.1 if r["form"] != "awning" else 0))
+            _clear(mesh, ctx, w, q, old)
     faces = _surfaces(mesh, ctx, [(r["x"], r["z"]) for r in rows])
     for r, w, u in todo:
+        if r["form"] in FITS and r.get("own", True):                            # boards that are plain boxes: covered, not taken down
+            blanks = []
+            for _, mat, m, tris in faces:
+                if BOARDS.match(mat) and m[0] * w.n[0] + m[1] * w.n[1] > .95:
+                    u0, u1, y0, y1, o0, o1 = K.on(w, [v for t in tris for v in t])
+                    if -8 < o0 and o1 < REACH and u1 - u0 > .5:
+                        blanks.append(K.Rect(u0, u1, y0, y1))
+            u = _adopt(r, u, blanks)
+        deep = r.get("deep", REACH)
         probe = K.Rect(u - .25, u + .25, r["y"] - .25, r["y"] + .25) if r["form"] in ("blade",) else K.Rect(u - r["w"] / 2, u + r["w"] / 2, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2)
-        hits, n = _depths(w, faces, probe)
+        hits, n = _depths(w, faces, probe, deep)
         if hits:                                                                # turn to the face that is there
             around = {}
             for o, m, _ in hits.values():
@@ -682,7 +756,7 @@ def place(mesh, b, ctx):
             if m[0] * w.n[0] + m[1] * w.n[1] < .99999:
                 c, eu = w.at(u), (-m[1], m[0])
                 w = K.Wall((c[0] - eu[0] * u, c[1] - eu[1] * u), (c[0] + eu[0] * u, c[1] + eu[1] * u))
-                hits, n = _depths(w, faces, probe)
+                hits, n = _depths(w, faces, probe, deep)
         if "front" in r:
             front = r["front"]
         elif not hits or len(hits) < .15 * n:
@@ -692,7 +766,9 @@ def place(mesh, b, ctx):
             ds = sorted(o for o, *_ in hits.values())
             base = ds[len(ds) // 2]                                              # the face most of it stands on, and what stands out of that a little
             front = max(o for o in ds if o < base + .45)
-        s = Spot(mesh, ctx, w, u, front + r.get("off", 0.0), dict(r))
+        s = Spot(mesh, ctx, w, u, front + r.get("off", 0.0), r)
+        if r["form"] in ("band", "box", "sheet", "marquee"):
+            _tidy(mesh, ctx, w, K.Rect(u - r["w"] / 2, u + r["w"] / 2, r["y"] - r["h"] / 2, r["y"] + r["h"] / 2), s.front)
         FORMS[r["form"]](s)
         c = w.at(u, front)
         if r["key"] in NUMBER:

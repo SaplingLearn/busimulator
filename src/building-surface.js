@@ -95,6 +95,7 @@ const KINDS = {
   sign: kind({ dirt: 0.2, tint: 0 }),
   neon: kind({ dirt: 0, tint: 0 }),
   lampglass: kind({ dirt: 0, tint: 0 }),
+  signlit: kind({ dirt: 0.2, tint: 0 }), // words and faces of the shop signs that are lit after dark (tools/closeup/signs.py)
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -127,6 +128,8 @@ const BY_NAME = {
 const RULES = [
   [/awning|canvas|noren/, 'cloth'],
   [/neon/, 'neon'],
+  [/^sg_lit/, 'signlit'],
+  [/^sg_/, 'none'],
   [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
   [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
