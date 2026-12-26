@@ -346,6 +346,9 @@ const FRAG_OUT = /* glsl */`
   // the street lamps about it: one light standing where they pull, as strong as they are together
   vec3 toLamp = normalize(vStreet.xyz - vWorld), Nw = inverseTransformDirection(normal, viewMatrix);
   vec3 lampLight = vec3(1.0, 0.94, 0.84) * vStreet.w * uNight;
+  // how far the skin turns within one pixel (4 x the variance of its normal): a mirror picture and a highlight are spread
+  // that much wider and dimmer, or a rolled edge narrower than a pixel breaks up into a row of bright dashes
+  vec3 bendX = dFdx(Nw), bendY = dFdy(Nw); float bend = min(dot(bendX, bendX) + dot(bendY, bendY), 0.5);
   #ifndef VEH_GLASS
     outgoingLight += diffuseColor.rgb * lampLight * (0.13 + 0.8 * max(dot(Nw, toLamp), 0.0)) * vAo * (cls == 5 ? 0.35 : 1.0);
   #endif
@@ -354,7 +357,7 @@ const FRAG_OUT = /* glsl */`
     float nv = clamp(dot(N, V), 0.0, 1.0), F = (vF0 + (1.0 - vF0) * pow(1.0 - nv, 5.0)) * vGloss;
     float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(diffuseColor.rgb, vec3(1.0)) * 0.25 + 1e-4), 0.0, 1.0);
     float under = smoothstep(-0.3, 0.35, N.y + 0.35) * (0.45 + 0.55 * vAo);
-    vec3 env = vehSky(R, vBlur) * under;
+    vec3 env = vehSky(R, min(vBlur + 0.9 * sqrt(bend), 1.0)) * under;
     #ifdef VEH_GLASS
       lit = 1.0; // (a pane casts and takes no shadow)
       if (N.z != 0.0 && lamp != 12) { // dust, but where the wipers go
@@ -389,9 +392,10 @@ const FRAG_OUT = /* glsl */`
         outgoingLight += skin * (0.1 * mix(skyHorizon, skyZenith, clamp(N.y, 0.0, 1.0)) + 0.045 * lampLight * (0.25 + max(dot(N, toLamp), 0.0)));
       }
     #endif
-    outgoingLight += lampLight * vGloss * (1.0 - 0.8 * vBlur) * (F * 14.0 * pow(max(dot(R, toLamp), 0.0), 500.0) + (cls == 1 ? 0.12 : 0.03) * pow(max(dot(R, toLamp), 0.0), 40.0));
+    outgoingLight += lampLight * vGloss * (1.0 - 0.8 * vBlur) * (F * 14.0 * pow(max(dot(R, toLamp), 0.0), 500.0 / (1.0 + 500.0 * bend)) / (1.0 + 500.0 * bend) + (cls == 1 ? 0.12 : 0.03) * pow(max(dot(R, toLamp), 0.0), 40.0));
     float sun = max(dot(R, skySunDir), 0.0);
-    outgoingLight += skySun * skySunVis * lit * vGloss * (F * 22.0 * pow(sun, mix(1400.0, 60.0, vBlur)) * (1.0 - 0.85 * vBlur) + (cls == 1 ? 0.09 : 0.02) * pow(sun, 60.0));
+    float fine = mix(1400.0, 60.0, vBlur), wide = 1.0 + fine * bend;
+    outgoingLight += skySun * skySunVis * lit * vGloss * (F * 22.0 * pow(sun, fine / wide) / wide * (1.0 - 0.85 * vBlur) + (cls == 1 ? 0.09 : 0.02) * pow(sun, 60.0));
   }
   #ifdef VEH_GLASS
     diffuseColor.a = vAlpha;
