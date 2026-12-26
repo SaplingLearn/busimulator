@@ -507,11 +507,10 @@ export async function createCityLights(ctx) {
           const nx = (q.ox / (q.h || 1)) * side, nz = (q.oz / (q.h || 1)) * side;
           const y = (q.y ?? 0) + D.platformHeight;
           const lat = q.h + mid;
-          const sh = Math.abs(s - st.s) < D.shelterLength / 2;
           heads.push({
             x: q.x + nx * lat, y: y + 2.7, z: q.z + nz * lat, ang: Math.atan2(q.tz, q.tx), kind: KIND_PLATFORM,
             thr: LAMPS.rippleFrom + 0.05 * hash01(s | 0, side + 5), lamp: -1, light: 'platform',
-            lens: null, glow: sh ? GLOW.glow.platform : null,
+            lens: null, glow: null, // the shelters' own lamps shine (src/transit.js); a halo here would hang over the roof
           });
         }
       }
