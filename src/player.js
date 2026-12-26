@@ -709,8 +709,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     setRoof(fn) { roofBoom = fn; },
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
-    /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
-    displace(dx, dz) { moveBy(dx, dz); },
+    /** Move by (dx, dz) through collision, as normal movement does. Camera and facing are left alone.
+     *  With `dt`: pushed out of another body, which moves at `speed`. No faster than both go together and a little more,
+     *  so that who squeezes out between two parked cars does not jump. */
+    displace(dx, dz, dt = 0, speed = 0) {
+      const d = Math.hypot(dx, dz), most = dt > 0 ? (vel.length() + speed + PUSH_EASE) * dt : d, k = d > most ? most / d : 1;
+      moveBy(dx * k, dz * k);
+    },
   };
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);

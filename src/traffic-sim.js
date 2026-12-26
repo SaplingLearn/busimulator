@@ -383,6 +383,11 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   const throughSet = new Set(T.throughClasses);
   const layerOf = new Int8Array(NL);
   for (const l of lanes) layerOf[l.id] = l.layer;
+  const nodeA = new Int32Array(NL), nodeB = new Int32Array(NL);
+  for (const l of lanes) { nodeA[l.id] = l.from >= 0 ? l.from : -1 - 2 * l.id; nodeB[l.id] = l.to >= 0 ? l.to : -2 - 2 * l.id; }
+  /** May vehicles on these lanes be in each other's way? Not a street and the bridge over it; but the street that leads
+   *  onto a bridge and the crossing where the bridge begins meet at one height, whatever their layers are called. */
+  const sameStorey = (a, b) => layerOf[a] === layerOf[b] || nodeA[a] === nodeA[b] || nodeA[a] === nodeB[b] || nodeB[a] === nodeA[b] || nodeB[a] === nodeB[b];
   const isThrough = new Uint8Array(NL), closed = new Uint8Array(NL), isConn = new Uint8Array(NL);
   const bbox = laneBoxes(lanes);
   for (const l of lanes) {
@@ -635,7 +640,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const cc = c + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
       for (let j = cellHead[cc]; j >= 0; j = cellNext[j]) {
-        if (layerOf[lane[j]] !== layerOf[laneId]) continue;
+        if (!sameStorey(lane[j], laneId)) continue;
         if (boxOverlap(cx, cz, h, L / 2 + 2.5, W / 2, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.15)) return false;
       }
     }
@@ -953,7 +958,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
       const cc = c0 + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
       for (let j = cellHead[cc]; j >= 0 && nn < 64; j = cellNext[j]) {
-        if (j === i || layerOf[lane[j]] !== layerOf[lane[i]] || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
+        if (j === i || !sameStorey(lane[i], lane[j]) || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
         // a standoff (each in the other's way) that has lasted: the older one squeezes past
         if ((stuckT[i] > T.ghostAfter || stuckT[j] > T.ghostAfter) && blockBy[j] === i && serial[i] < serial[j]) continue;
         // sibling-lane rear and merges are handled exactly in pathLeader
