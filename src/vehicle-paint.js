@@ -237,7 +237,9 @@ const FRAG_START = /* glsl */`
     if (edge) { float r = smoothstep(-0.25, -1.0, t); vBend = vec3(-r * 1.1); }
     else {
       float d = abs(t) * half_, open = 0.0021;
-      seamGap = clamp((open + px * 0.5 - d) / px, 0.0, 1.0) * min(1.0, 2.0 * open / px);
+      // the share of the gap in this pixel, but never of more than the strip the line is drawn on: that one covers only a part
+      // of a far pixel already. The root: the shade in the two rounded edges, which is wider than the gap.
+      float w = clamp(px, 1e-5, 2.0 * half_); seamGap = pow(max(min(open, d + 0.5 * w) - max(-open, d - 0.5 * w), 0.0) / w, 0.7);
       float r = smoothstep(half_, open, d) * (1.0 - smoothstep(0.0015, 0.005, px)); vBend = vec3(-sign(t) * r * r * 1.25);
       diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.35 * smoothstep(0.7, 1.0, r)), diffuseColor.rgb * 0.02 + 0.0015, seamGap); vGloss *= 1.0 - seamGap;
     }
