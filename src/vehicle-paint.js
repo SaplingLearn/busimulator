@@ -108,7 +108,10 @@ vec3 vehSky(vec3 r, float soft) {
     wall = mix(wall, skyHorizon, 0.14);
     col = mix(wall, col, over);
   }
-  if (uNight > 0.02) { float p = fract(c * 1.7) - 0.5; col += uNight * vec3(1.0, 0.86, 0.66) * mix(2.6, 0.25, soft) * exp(-(p * p * 9.0 + (h - 0.24) * (h - 0.24) * 260.0) * mix(6.0, 0.35, soft)); } // street lamps
+  if (uNight > 0.02) { // street lamps: some near and bright, some far and faint, many hidden behind something
+    float lk = floor(c * 1.3), some = vh(vec2(lk, 21.0)), p = fract(c * 1.3) - 0.5 - 0.5 * (vh(vec2(lk, 5.0)) - 0.5), up = h - mix(0.13, 0.36, some * some);
+    col += uNight * vec3(1.0, 0.86, 0.66) * smoothstep(0.35, 1.0, some) * mix(2.2, 0.22, soft) * exp(-(p * p * 12.0 + up * up * 260.0) * mix(6.0, 0.35, soft));
+  }
   // the road beside it: the sun on it, but for the vehicle's own shadow, and dark close to its foot
   float low = smoothstep(0.02 + 0.3 * soft, -0.02 - 0.3 * soft, h);
   if (low > 0.0) {
