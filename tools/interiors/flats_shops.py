@@ -436,11 +436,12 @@ def gym(D):
 
 def court_house(I, b):
     """Two wings and a bar round a court open to the street: two entrances, two stairs, a passage in the middle of
-    every wing. Below a flower shop, a common room at the court, a gym and the laundry; about every fourth flat open."""
+    every wing. Below a common room at the court, a gym and the laundry; about every fourth flat open."""
     P = Plan(I, b, "T3", "S4", "H2")
     fr = sorted((d for d in b.doors if abs((d.facing + 180) % 360 - 180) < 8 and d.v < 3), key=lambda d: d.u)
-    low = min(fr, key=lambda d: d.y)                        # the shop's door lies a few steps down
+    low = min(fr, key=lambda d: d.y)                        # a few steps down, a chain across (closeup/comm_shops.py, pub): it stays shut
     d0, d1 = [d for d in fr if d is not low]
+    b.doors = [d for d in b.doors if d is not low]
     P.floors((d0.y, 3.95), (4.5, 3.05), (7.88, 3.05), (11.25, 3.05), (14.62, 3.05))
     doors_first(I, b)
     I.even_windows()
@@ -475,9 +476,6 @@ def court_house(I, b):
         else:
             m = P.room(0, "gym", "best", (22.73, None, x0 - G, 6.78), gym, opts=dict(floor_mat="rubber_black"))
         P.door(q, m, glazed=0.6 if n else 0)
-    P.mood("shop", "S11")
-    sh = P.room(0, "flower shop", "shop", (None, None, 6.86, sl[0] - G), S.shop, "plants", always=True, opts=dict(y=low.y, h=d0.y + 3.95 - low.y, floor_mat="row_tile_red"))
-    P.mood()
     co = P.room(0, "common room", "best", (14.0, 19.3, 23.2, v0 - G), S.common, fire="fireplace_wood", piano=True)
     P.door(H[0], co, w=1.5, leaves=2, glazed=0.6, at=20.0)
     bk = sorted((d for d in b.doors if d.v > 25), key=lambda d: d.u)

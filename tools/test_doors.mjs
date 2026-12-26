@@ -20,14 +20,15 @@ if (!fs.existsSync(path.join(DIR, 'index.json'))) { console.log('no public/inter
 const world = await loadWorld(), kit = await decodeKit(read('kit.bin')), N = Math.ceil(AWAY / STEP) + 2, W = 2 * N + 1;
 const free = (x, z) => world.collision.isFree(x, z, world.RADIUS - 0.03, 0.3, 1.75);
 let doors = 0, shut = 0;
-for (const [ref] of JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')).buildings) {
+for (const [ref, , list] of JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')).buildings) {
   if (only.length && !only.includes(ref)) continue;
   const b = await decodeBuilding(read(`${ref.replace('/', '-')}.bin`)), inside = createWorld(b, kit), c = Math.cos(b.yaw), s = Math.sin(b.yaw);
   const toWorld = (x, z) => [b.x + x * c + z * s, b.z - x * s + z * c];
   for (const e of inside.entries) {
-    const o = e.port, mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2, [ox, oz] = toWorld(mx, mz), seen = new Uint8Array(W * W), todo = [];
+    const o = e.port; inside.prepare(e, list.find((d) => d[7] === o.i)?.[6] ?? 0, (x, z) => world.collision.isFree(...toWorld(x, z), world.RADIUS)); // as src/interiors.js does
+    const mx = (o.pb[0][0] + o.pb[1][0]) / 2, mz = (o.pb[0][1] + o.pb[1][1]) / 2, [ox, oz] = toWorld(mx, mz), seen = new Uint8Array(W * W), todo = [];
     const go = (i, j) => { const k = (j + N) * W + i + N; if (Math.abs(i) > N || Math.abs(j) > N || seen[k] || !free(ox + i * STEP, oz + j * STEP)) return; seen[k] = 1; todo.push([i, j]); };
-    for (let d = 0.3; d < (e.run ?? 0) + BEFORE; d += 0.1) for (const a of [0, 0.25, -0.25]) { const [x, z] = toWorld(mx - o.n[0] * d - o.n[1] * a, mz - o.n[1] * d + o.n[0] * a); go(Math.round((x - ox) / STEP), Math.round((z - oz) / STEP)); }
+    for (let d = 0.3; d < e.run + BEFORE; d += 0.1) for (const a of [0, 0.25, -0.25]) { const [x, z] = toWorld(mx - o.n[0] * d - o.n[1] * a, mz - o.n[1] * d + o.n[0] * a); go(Math.round((x - ox) / STEP), Math.round((z - oz) / STEP)); }
     const first = todo.length; let out = false;
     while (todo.length && !out) { const [i, j] = todo.pop(); out = Math.hypot(i, j) * STEP > AWAY; go(i + 1, j); go(i - 1, j); go(i, j + 1); go(i, j - 1); }
     doors++; if (!out) shut++;
