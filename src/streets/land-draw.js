@@ -51,13 +51,17 @@ export function drawLand(K) {
       fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
       if (kind !== 'street') return;
       // what grows over the tall wall behind the street: hangs down from the fence, climbs from the foot (by eye)
-      for (let s = 0.6; s < L; s += 1.1) {
-        const q = hash(x + s, z), px = a[0] + u[0] * s - u[1] * side * 0.2, pz = a[1] + u[1] * s + u[0] * side * 0.2, foot = landY(a[0] + u[0] * s - u[1] * side * 0.5, a[1] + u[1] * s + u[0] * side * 0.5);
-        if (q < 0.35 || foot > -1.2) continue;
-        const up = q > 0.7, h = (0.35 + 0.6 * hash(s, z)) * Math.min(3.2, -foot), w = 0.7 + 0.8 * hash(z, s), y0 = up ? foot - 0.1 : 0.35 - h, y1 = y0 + h, d = 0.12 + 0.1 * q;
-        set('mid', FIN.grass, IVY[Math.floor(q * 97) % 3]);
-        const at = (e, y, o) => [px + u[0] * e - u[1] * side * o, y, pz + u[1] * e + u[0] * side * o], ring = [[-w, (y0 + y1) / 2], [-w * 0.5, y0], [w * 0.4, y0 + 0.15 * h], [w, (y0 + y1) / 2 + 0.1 * h], [w * 0.5, y1], [-w * 0.6, y1 - 0.1 * h]], c = at(0, (y0 + y1) / 2, d);
-        for (let k = 0; k < 6; k++) { const g = ring[k], e = ring[(k + 1) % 6], A = at(g[0], g[1], 0), B = at(e[0], e[1], 0); if (side < 0) K.tri(c, B, A); else K.tri(c, A, B); }
+      for (let s = 0.4; s < L; s += 0.75) {
+        const cx = a[0] + u[0] * s, cz = a[1] + u[1] * s, foot = landY(cx - u[1] * side * 0.5, cz + u[0] * side * 0.5), wave = Math.sin(cx * 0.21 + cz * 0.13) + Math.sin(cx * 0.083 - cz * 0.31);
+        if (foot > -1.2 || wave < -0.35) continue; // (it grows in stretches)
+        const up = wave > 0.9, reach = Math.min(-foot, (0.5 + wave) * (1.3 + 1.6 * hash(cx, cz))), n = Math.max(1, Math.round(reach / 0.65));
+        for (let q = 0; q < n; q++) { // a string of small tufts, thinner towards its end
+          const y = up && q % 2 ? foot + 0.2 + q * 0.55 : 0.3 - q * 0.62, r = (0.62 - 0.35 * q / n) * (0.75 + 0.5 * hash(cx + q, cz)), e = 0.5 * (hash(cz, cx + q) - 0.5), d = 0.1 + 0.12 * hash(q, cx), at = (h, v, o) => [cx + u[0] * (h + e) - u[1] * side * (0.14 + o), v, cz + u[1] * (h + e) + u[0] * side * (0.14 + o)];
+          if (y - r < foot - 0.2) continue;
+          set('mid', FIN.grass, IVY[Math.floor(hash(cx, q) * 97) % 3]);
+          const ring = [0, 1, 2, 3, 4, 5].map((k) => { const w = k * 1.047 + e * 3, m = r * (0.7 + 0.5 * hash(k + q, cx)); return at(Math.cos(w) * m, y + Math.sin(w) * m, 0); }), c = at(0, y, d);
+          for (let k = 0; k < 6; k++) if (side < 0) K.tri(c, ring[(k + 1) % 6], ring[k]); else K.tri(c, ring[k], ring[(k + 1) % 6]);
+        }
       }
     }
   });
@@ -76,6 +80,7 @@ export function drawLand(K) {
     set('main', FIN.concrete, TREAD); flat(from, s1, y1, -H, H);
   }
   flat(T.flights[0][1], T.flights[1][0], T.flights[0][3] + 0.001, -H, H);
+  { const s = T.end + 0.05, y = T.flights[1][3]; flat(T.end - 0.01, s, y, -H, H); K.quad(P(s, y - 0.5, H), P(s, y - 0.5, -H), P(s, y, -H), P(s, y, H)); } // its foot, down into the brick
   // the side walls, level on top; they stand 4.4 m over the sidewalk at the street's end
   const TOP = 0.25, END = T.end + 0.05;
   for (const e of [-1, 1]) {
