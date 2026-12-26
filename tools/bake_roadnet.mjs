@@ -3088,10 +3088,11 @@ const ramps = []; // { x, z (kerb), nx, nz (kerb's normal, to the sidewalk), ux,
     { const L = dist(x.a, x.b), u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L], s = shape.span(x.a[0], x.a[1], u[0], u[1], -3, L + 3, L / 2, (px, pz) => shape.layer(px, pz) === x.layer); if (s && s[0] > -2.9 && s[1] < L + 2.9) { const p = x.a; x.a = [p[0] + u[0] * s[0], p[1] + u[1] * s[0]]; x.b = [p[0] + u[0] * s[1], p[1] + u[1] * s[1]]; } }
     x.signal = x.crossings.find((c) => c.signal != null)?.signal ?? -1;
     // what is painted (docs/streets/markings_covers.md 1b): a ladder where a crossing is mapped or has a
-    // signal, or what the map says of it (tools/street-marks.mjs); nothing where only a path meets the street
+    // signal, or what the map says of it (tools/street-marks.mjs); two lines where only a path meets the street and
+    // ramps lead down to it (ESTIMATE); nothing where a crossing is mapped as unpainted
     const mid = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], near = (list) => list.some(([a, b]) => Math.hypot(a - mid[0], b - mid[1]) < 9);
 const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) })).filter((k) => k.d < 6.5).sort((p, q) => p.d - q.d)[0]?.k;
-    x.style = known ? { ladder: 1, lines: 2, bars: 3, surface: 0, none: 0 }[known.style] : near(BARE_CROSSINGS) || (x.rank < 3 && x.signal < 0) ? 0 : 1;
+    x.style = known ? { ladder: 1, lines: 2, bars: 3, surface: 0, none: 0 }[known.style] : near(BARE_CROSSINGS) ? 0 : x.rank < 3 && x.signal < 0 ? 2 : 1;
     x.busy = x.crossings.some((c) => c.busy); if (x.busy) x.w = Math.max(x.w, WIDE_CROSSING_W);
     const L = (x.L = dist(x.a, x.b)); x.u = [(x.b[0] - x.a[0]) / L, (x.b[1] - x.a[1]) / L]; x.n = right(x.u);
     // the kerbs along the crosswalk's two sides (a kerb at an angle, a rounded corner)
@@ -3119,8 +3120,10 @@ const known = styled.map((k) => ({ k, d: Math.hypot(k.x - mid[0], k.z - mid[1]) 
     for (let s = 0.3; s < x.L; s += 0.4) { n++; const px = x.a[0] + x.u[0] * s - y.a[0], pz = x.a[1] + x.u[1] * s - y.a[1], a = px * y.u[0] + pz * y.u[1], b = px * y.n[0] + pz * y.n[1]; if (a > -0.2 && a < y.L + 0.2 && Math.abs(b) < (x.w + y.w) / 2 - 0.2) on++; }
     return n ? on / n : 0;
   };
+  // two that run side by side with less than a metre and a half between them are one crossing the map has twice
+  const twin = (x, y) => { if (Math.abs(x.u[0] * y.u[0] + x.u[1] * y.u[1]) < 0.94) return false; const m = [(x.a[0] + x.b[0]) / 2 - y.a[0], (x.a[1] + x.b[1]) / 2 - y.a[1]], a = m[0] * y.u[0] + m[1] * y.u[1]; return a > 0 && a < y.L && Math.abs(m[0] * y.n[0] + m[1] * y.n[1]) < (x.w + y.w) / 2 + 1.5; };
   for (const x of cand) {
-    if (kept.some((y) => y.layer === x.layer && Math.hypot(x.a[0] - y.a[0], x.a[1] - y.a[1]) < 80 && Math.max(overlap(x, y), overlap(y, x)) > 0.12)) continue;
+    if (kept.some((y) => y.layer === x.layer && Math.hypot(x.a[0] - y.a[0], x.a[1] - y.a[1]) < 80 && (Math.max(overlap(x, y), overlap(y, x)) > 0.12 || twin(x, y)))) continue;
     kept.push(x);
   }
   crosswalks.length = 0; crosswalks.push(...kept);
