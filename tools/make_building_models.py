@@ -2086,10 +2086,10 @@ def paint_specific_bands(cv, rng):
     # Warren podium / garages: tan masonry, long horizontal openings onto a dark deck
     oy = B_GARAGE * BAND_H
     paint_brick(cv, oy, (184, 166, 140), (196, 184, 166), rng, var=4)
-    cv.rect(10, oy + 18, 118, oy + 44, (38, 38, 40))
+    cv.rect(10, oy + 18, 118, oy + 44, (38, 38, 40), C_GLASS)     # no glass: the glass shader shows the level behind (PARK there)
+    GLAZING.setdefault(B_GARAGE, []).append((10, 18, 118, 44))
     register_opening(oy, 10, 18, 118, 44)
-    cv.rect(10, oy + 38, 118, oy + 44, (58, 56, 54))
-    cv.rect(10, oy + 38, 118, oy + 38.5, (70, 68, 66))
+    cv.rect(10, oy + 38, 118, oy + 44, (58, 56, 54), C_GLASS)
     paint_reveal(cv, oy, 10, 18, 118, 44, 1.5)
     paint_sill(cv, oy, 0, TEX_W, 44, (176, 170, 160), rng, h=4)
 
@@ -2758,9 +2758,9 @@ PLAIN.update({
     "photonics_spandrel": (184, 178, 166),     # HoJo spandrels, #B8B2A6 (b5 8a, ESTIMATE, unsourced)
     "photonics_deck": (168, 166, 159),         # HoJo deck edges and columns, #A8A69F (b5 8a, ESTIMATE)
     "photonics_glass": (54, 66, 74),           # HoJo ribbon glass, #36424A (b5 8a, ESTIMATE)
-    "photonics_deck_floor": (92, 92, 90),      # parking deck asphalt
-    "photonics_deck_soffit": (138, 136, 130),  # underside of the deck slabs
-    "photonics_deck_core": (70, 70, 68),       # the dim enclosed core behind the open decks
+    "photonics_deck_floor": (122, 121, 117),   # parking deck, sealed concrete
+    "photonics_deck_soffit": (170, 168, 160),  # underside of the deck slabs
+    "photonics_deck_core": (178, 175, 165),    # the painted core behind the open decks (lit: src/building-surface.js 'indoor')
     "photonics_mullion": (72, 74, 78),         # HoJo window mullions
 })
 
@@ -10297,7 +10297,7 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                     hojo_end_wall(mesh, ctx, v, a, bb, nrm, floors, y_eave)
                     back = offset_ring(raw, out - 0.25)
                     mesh.wall("photonics_deck_core", back[j], back[i], -0.2, y_d)
-            # inside the decks: the core, the deck floors and their undersides
+            # inside the decks: the core, the deck floors and their undersides (lamps, stalls and cars: closeup/parking.py)
             centre, eu, ev, hu, hv = obb(raw)
             core = [(centre[0] + eu[0] * su * (hu - HOJO_CORE) + ev[0] * sv * (hv - HOJO_CORE),
                      centre[1] + eu[1] * su * (hu - HOJO_CORE) + ev[1] * sv * (hv - HOJO_CORE))
@@ -10307,11 +10307,6 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                 for i in range(len(core)):
                     p, q = core[i], core[(i + 1) % len(core)]
                     hojo_core_wall(mesh, ctx, p, q, y_d)
-                    # the decks' lights wash the core walls all night: one strip under each ceiling
-                    if dist(p, q) > 20.0:
-                        for yc in (HOJO_DECK - 0.35, y_d - 0.4):
-                            _lit_quad(ctx, p, q, right_normal(p, q), 0.04, 0.02, 0.98, yc - 0.9, yc - 0.15,
-                                      "lit_neutral", [(16.2, 30.8)])
                 inner = offset_ring(raw, out - 0.25)
                 hole = list(reversed(core))
                 mesh.flat("photonics_deck_floor", [inner, hole], 0.04, True)
@@ -10339,7 +10334,7 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                     cw = LmbWall(p, q)
                     ncol = max(1, round(Lc / HOJO_SPAN))
                     for c in range(1, ncol):
-                        cw.block(mesh.detail, "photonics_deck", Lc * c / ncol - 0.25, Lc * c / ncol + 0.25, -0.2, y_d - 0.4,
+                        cw.block(mesh.detail, "deck_concrete", Lc * c / ncol - 0.25, Lc * c / ncol + 0.25, -0.2, y_d - 0.4,
                                  0.0, 0.5, "flr")
             y_p = y_eave + 0.9
             photonics_metcalf_hojo_parapet(mesh, ring, y_eave, y_p, "photonics_spandrel", "photonics_deck", roof="roof_light")
@@ -17767,6 +17762,10 @@ def settle_lit(recs, mesh):
         if rec[4]:                                  # a score board, a sign
             continue
         done[7] = LIT_PLAIN
+        if not rec[5]:                              # a glazed door before a painted front: the room is the front's
+            front = [m for m in met if m[1][5]]
+            if 2 * len(front) > len(met):
+                d, rec, b, x, y, z = front[0]
         if rec[5]:
             # metres on the wall -> bays and storeys, from the triangle's own corners
             (a, p, _, _), (c, q, _, _), (e, r, _, _) = rec[3]

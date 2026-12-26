@@ -97,6 +97,8 @@ const KINDS = {
   lampglass: kind({ dirt: 0, tint: 0 }),
   // large bare sheets (tools/closeup/bare_walls.py)
   render: kind({ h: 3.3, l: 4.9, jh: 0.016, jl: 0.016, off: 0, tone: 0.015, relief: 0.005, joint: 0.55, tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }), // stucco or paint, with the joints that keep it from cracking
+  indoor: kind({ tile: 1.1, grain: [0.045, 0.05, 0, 0.05], dirt: 0, tint: 0 }), // open parking levels: under lamps that burn day and night
+  indoorlamp: kind({ dirt: 0, tint: 0 }),       // those lamps
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -113,7 +115,7 @@ const BY_NAME = {
   cas_lime: 'ashlar_large', chapel_stone: 'ashlar', stone: 'ashlar', sandstone: 'sandstone', east_sandstone: 'sandstone',
   east_lime_468: 'ashlar', east_lime_475: 'ashlar', morse_marble: 'ashlar', morse_cfa_buff: 'block', kenmore_lime: 'trim_stone',
   gsu_concrete: 'aggregate', gsu_reveal: 'aggregate', concrete_fin: 'trim_concrete', photonics_spandrel: 'trim_concrete',
-  photonics_deck: 'trim_concrete', photonics_deck_soffit: 'trim_concrete', photonics_deck_floor: 'paving', photonics_deck_core: 'none',
+  photonics_deck: 'trim_concrete', photonics_deck_soffit: 'indoor', photonics_deck_floor: 'indoor', photonics_deck_core: 'indoor',
   myles_gfrc: 'precast', morse_booth_uhpc: 'trim_concrete', morse_booth_uhpc_dk: 'trim_concrete', named_pbr_screen: 'terracotta',
   ord_brownstone: 'rockface', blk_granite: 'granite', chapel_step: 'trim_granite', morse_vine: 'none', morse_vine_dk: 'none',
   roof_gravel: 'gravel', roof_dark: 'membrane', roof_light: 'membrane', roof_green: 'none', roof_metal: 'seam', roof_copper: 'copper',
@@ -127,6 +129,7 @@ const BY_NAME = {
   bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
+  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/parking.py
   [/awning|canvas|noren/, 'cloth'],
   [/neon/, 'neon'],
   [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],

@@ -7,7 +7,7 @@ import { bindLookSky, lookUniforms, setLookQuality, softSun, toneBlit } from './
 import { createPicture } from './picture.js';
 import { createWeather } from './weather.js';
 import { growLook } from './look-grain.js';
-import { bindGlassSky } from './building-glass.js';
+import { bindGlassSky, loadRooms } from './building-glass.js';
 import { setMaxTextureSize } from './atlas.js';
 import { warmUp } from './warm-up.js';
 import { loadProps } from './props.js';
@@ -258,6 +258,7 @@ async function join(name, system = null) {
 
 /** The second part of the start: see above. */
 async function theRest() {
+  const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
   await readBaked('later');
   stage('later-files');
@@ -267,6 +268,7 @@ async function theRest() {
   delete scene.add; // three.js's own again
   keepAmbientAlpha(scene);
   askShaders(scene); // whatever has changed since it joined
+  await rooms;
   await Promise.race([Promise.all(shaders), patience(SETTLE.most)]); // (one that is not ready is waited for when it is drawn)
   stage('shaders');
 }
