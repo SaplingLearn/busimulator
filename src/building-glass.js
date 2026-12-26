@@ -12,6 +12,10 @@
 //   glass lies and where its panes are (BANDS below, and the rectangles the generator painted).
 // - Reflections use the sky's own uniforms (bindGlassSky), so they follow dusk and night.
 //
+// - src/glass-rooms.js: shops and halls, what a window looks like from afar, the street in the glass (GLSL).
+// - src/glass-sheets.js: panes that are quads of a plain material, not painted: their size and room are packed into the
+//   vertex attribute they have anyway, so they get rooms, blinds and lamps like the painted ones.
+//
 // The rooms are ours, not surveyed: ordinary homes, offices, shops and lobbies, picked by a hash. Only
 // the shops of Warren Towers and of 708 to 744 Commonwealth Avenue are told apart one by one (glassUnit, glassTrade).
 //

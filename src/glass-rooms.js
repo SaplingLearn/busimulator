@@ -106,7 +106,7 @@ vec3 glassStore(vec3 o, vec3 d, vec3 S, vec4 r, vec4 win, vec3 day, vec3 sun, ve
     } else if (sort == 2) { // coats on a rail, a shelf with folded things over it
       if (abs(p.y - 1.2) < 0.45 && fract(u * 2.0 + k.z) > 0.18) {
         float i = floor(p.x / 0.1), h = glassRand(i, r.y * 7.0);
-        c = mix(glassGoods(floor(p.x / 0.9) * 0.23 + r.y), glassGoods(h), 0.35) * (0.45 + 0.75 * mix(0.6, sin(3.1416 * fract(p.x / 0.1)), seen)) * step(0.0, p.y - 0.78 - 0.18 * h);
+        c = mix(glassGoods(floor(p.x / 0.9) * 0.23 + r.y), glassGoods(h), 0.35 * seen) * (0.45 + 0.75 * mix(0.6, sin(3.1416 * fract(p.x / 0.1)), seen)) * step(0.0, p.y - 0.78 - 0.18 * mix(0.5, h, seen));
       }
       if (abs(p.y - 1.9) < 0.12) c = p.y < 1.81 ? vec3(0.5, 0.36, 0.22) : glassGoods(glassRand(floor(p.x / 0.32), r.z * 5.0)) * step(0.1, fract(p.x / 0.32));
     } else if (sort == 3) { // blank pictures in flat colours
@@ -124,7 +124,7 @@ vec3 glassStore(vec3 o, vec3 d, vec3 S, vec4 r, vec4 win, vec3 day, vec3 sun, ve
   } else { // side walls
     c = pale;
     if (sort == 0 && p.y < 2.1) c = glassShelves(vec2(p.z, p.y), r.z, per) * 1.1;
-    else if (sort == 2 && abs(p.y - 1.2) < 0.45 && p.z > 1.0) c = glassGoods(glassRand(floor(p.z / 0.1), r.w * 9.0)) * (0.5 + 0.6 * sin(3.1416 * fract(p.z / 0.1)));
+    else if (sort == 2 && abs(p.y - 1.2) < 0.45 && p.z > 1.0) c = mix(glassGoods(floor(p.z / 0.9) * 0.23 + r.w), glassGoods(glassRand(floor(p.z / 0.1), r.w * 9.0)), 0.5 * seen) * (0.5 + 0.6 * mix(0.6, sin(3.1416 * fract(p.z / 0.1)), seen));
     else {
       vec2 q = vec2((fract(p.z / 2.6) - 0.5) * 2.6, p.y - 1.7);
       if (glassRand(floor(p.z / 2.6), r.z * 5.0 + n.x) > 0.45 && glassCut(q, vec2(0.36, 0.5), 0.0, per) > 0.5) c = max(abs(q.x) - 0.32, abs(q.y) - 0.46) > 0.0 ? vec3(0.07) : glassGoods(glassRand(floor(p.z / 2.6), r.y * 9.0));
