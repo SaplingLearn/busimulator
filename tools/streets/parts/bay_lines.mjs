@@ -3,6 +3,7 @@
 // park: never on a lane, a walk or a drive.
 import { level, LAY } from '../kit.mjs';
 import { inTheWay } from '../alleys.mjs';
+import { inStuviLot } from '../../../src/stuvi-lot.js'; // its bays are drawn from the air photo
 
 export const id = 'bay_lines';
 export const order = 70; // paint goes where nothing else is
@@ -17,7 +18,7 @@ export function claim(S) {
   for (const r of S.ground.roads) {
     if (r.k !== 'service' || (r.l ?? 0) !== 0) continue;
     for (const side of [1, -1]) for (let i = 0; i + 3 < r.pts.length; i += 2) {
-      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az); if (L < 2 * BAY) continue;
+      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az); if (L < 2 * BAY || inStuviLot(ax, az)) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, h = Math.atan2(nx, nz), n = Math.floor((L - 0.6) / BAY), s0 = (L - n * BAY) / 2;
       let run = [];
       const flush = () => { if (run.length >= 3) for (const [x, z, pts] of run) if (!clash(pts) && S.claim(id, x, z, 0.3, { h })) for (const q of pts) { const k = key(...q); if (!taken.has(k)) taken.set(k, []); taken.get(k).push(q); } run = []; }; // a lone line or two is no car park

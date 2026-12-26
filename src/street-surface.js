@@ -31,6 +31,7 @@ export const KIND = {
   treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
+  stuviLawn: K.grass, stuviMulch: K.soil, stuviCourt: K.paver, stuviRing: K.granite, stuviLot: K.lot, stuviBay: K.paint, stuviApron: K.flag,
 };
 const KINDS = Object.keys(K).length;
 /** Per kind: metres of ground one tile of lookGrain covers, its channel, how strongly it shows. */

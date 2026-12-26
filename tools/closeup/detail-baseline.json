@@ -1,6 +1,6 @@
 {
 "about": "triangles per building, written by tools/check_closeup.py --write-baseline",
-"total": {"main": 263724, "detail": 637393},
+"total": {"main": 264277, "detail": 638926},
 "buildings": {
 "relation/11268507": {"main": 850, "detail": 1171},
 "relation/20512578": {"main": 7682, "detail": 24444},
@@ -198,8 +198,8 @@
 "way/1007090939": {"main": 5863, "detail": 4714},
 "way/1007090940": {"main": 3666, "detail": 1458},
 "way/1007090941": {"main": 2268, "detail": 1946},
-"way/102384832": {"main": 1872, "detail": 6588},
-"way/102385045": {"main": 1958, "detail": 5136},
+"way/102384832": {"main": 1952, "detail": 6935},
+"way/102385045": {"main": 1946, "detail": 5092},
 "way/1026274040": {"main": 42, "detail": 1128},
 "way/1188211556": {"main": 1830, "detail": 3294},
 "way/1189253159": {"main": 787, "detail": 954},
@@ -306,7 +306,7 @@
 "way/29904193": {"main": 316, "detail": 871},
 "way/29904697": {"main": 414, "detail": 236},
 "way/29922737": {"main": 786, "detail": 8363},
-"way/29927783": {"main": 4616, "detail": 10704},
+"way/29927783": {"main": 5101, "detail": 11934},
 "way/29930124": {"main": 300, "detail": 766},
 "way/29930171": {"main": 116, "detail": 134},
 "way/29932285": {"main": 204, "detail": 676},

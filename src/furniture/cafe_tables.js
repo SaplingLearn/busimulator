@@ -4,6 +4,7 @@
 // lists (docs/streets/furniture.md 1.5, source MAP); which way a row runs and how many sets: ESTIMATE. Sizes ESTIMATE, common ones.
 import * as K from '../../tools/streets/kit.mjs';
 import { rand } from './shared.js';
+import { STUVI_TABLES } from '../stuvi-grounds.js';
 export const id = 'cafe_tables';
 const wood = (color) => ({ color, kind: 'wood', vary: 0.1 });
 export const materials = {
@@ -41,14 +42,14 @@ export const types = { cafe: { size: 0.4, solid: (it) => (it.v === 3 ? [0.92, 0.
   },
 } };
 /** Mapped places with seats outside, world x, z, and how many sets: the study's list, read 2026-12. */
-const CAFES = [[333, -2, 4], [82, -40, 4], [-1256, -251, 3], [575, 558, 3], [592, 563, 2], [910, 439, 3], [740, 326, 5], [1327, 176, 3], [1430, 167, 3], [1558, 201, 3]];
+const CAFES = [[333, -2, 4], [82, -40, 4], [-1256, -251, 3], [575, 558, 3], [592, 563, 2], [910, 439, 3], [740, 326, 5], [1327, 176, 3], [1430, 167, 3], [1558, 201, 3], ...STUVI_TABLES];
 export function place(P) {
   for (const t of P.R?.tables ?? []) {
     const [w, d] = boxOf(3), w0 = P.walk(t.x, t.z), h0 = w0 ? P.headingOf(w0.x - t.x, w0.z - t.z) : 0, h = h0 + 0.5 * (rand(id, t.x, t.z, 'turn') - 0.5); let at = null;
     for (let r = 0; r <= 2.2 && !at; r += 0.3) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const x = t.x + Math.cos((k * Math.PI) / 6) * r, z = t.z + Math.sin((k * Math.PI) / 6) * r; if (P.room(x, z, h, w, d)) at = { x, z, d: r }; }
     P.tally('picnic table', at); if (at) P.addBox('cafe', at.x, at.z, h, 3, w, d);
   }
-  for (const [cx, cz, n] of CAFES) {
+  for (const [cx, cz, n, round] of CAFES) {
     const row = []; let best = null;
     // the first set: the free place nearest to the mapped point, its row along the street or along the walk
     for (let r = 0; r <= 16 && !best; r += 0.5) for (let k = 0; k < Math.max(1, r * 6); k++) {
@@ -59,7 +60,7 @@ export function place(P) {
     for (let k = 0; row.length < n && k < 7; k++) for (const g of k ? [1, -1] : [0]) {
       if (row.length >= n) break;
       const [x, z] = P.local(best.x, best.z, best.h, 2.25 * k * g, 0.12 * (rand(id, cx, k, g) - 0.5)), h = best.h + 0.16 * (rand(id, x, z, 'h') - 0.5), three = rand(id, x, z, 'three') < 0.25;
-      if (P.room(x, z, h, ...boxOf(three ? 2 : 0), { apart: 0.2 })) { const v = three ? 2 : rand(id, cx, cz, 'round') < 0.4 ? 1 : 0; P.addBox('cafe', x, z, h, v, ...boxOf(v)); row.push(1); }
+      if (P.room(x, z, h, ...boxOf(three ? 2 : 0), { apart: 0.2 })) { const v = three && !round ? 2 : round || rand(id, cx, cz, 'round') < 0.4 ? 1 : 0; P.addBox('cafe', x, z, h, v, ...boxOf(v)); row.push(1); }
     }
   }
 }

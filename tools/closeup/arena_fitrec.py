@@ -57,6 +57,7 @@ BARREL = dict(c=(-840.0, -252.5), hu=50.5, hv=33.0, r=27.0, edge=14.8, crown=19.
 UNITS = [(-870.3, -207.4, 35), (-854.6, -200.4, 30), (-838.0, -197.4, -7), (-820.6, -200.4, -22),
          (-855.0, -305.0, -21), (-837.4, -306.4, -14), (-820.8, -303.8, 35), (-804.6, -296.0, 38)]
 ARENA_FLAGS = ("green", "red", "white", "dark", "dark", "dark", "orange", "blue")
+ALLEY_POLES = (-232.7, -238.7, -244.7, -250.7, -256.7, -262.2)     # z on the low east side; the seventh is on the wing
 TILT = (0.1456, 0.9894)        # the bowl's long axis, in the plan (x, y north)
 
 # ---- FitRec --------------------------------------------------------------------------------------
@@ -196,11 +197,12 @@ def doors(mesh, w, u, pairs=1, head=2.6, leaf=.98, m=None):
     return (u - half - .1, u + half + .1)
 
 
-def pole(mesh, w, u, flag, y0=7.5, top=13.0, turn=0.0):
+def pole(mesh, w, u, flag, y0=7.5, top=13.0, turn=0.0, strip=True):
     """A pale strip on the pier, a bracket of three fins and a pole leaning out, with a limp plain cloth."""
     d = mesh.detail
     lean = math.tan(math.radians(17))
-    w.box(d, COURSE, u - .25, u + .25, 7.1, 12.1, 0, .05, "flr")
+    if strip:
+        w.box(d, COURSE, u - .25, u + .25, 7.1, 12.1, 0, .05, "flr")
     P = lambda s: (u, y0 + s, .3 + s * lean)
     for k in range(3):
         y = y0 + .02 + .3 * k
@@ -291,20 +293,24 @@ def metal_top(mesh, w, y0, y1, courses, us):
     w.box(mesh, COURSE, 0, w.L, y1 - .12, y1 + .02, 0, .1, "fb")
 
 
-def plain_side(mesh, w, kind, windows=(), ctx=None, louvres=True):
+def plain_side(mesh, w, kind, windows=(), ctx=None, louvres=True, blind=()):
     """One stretch of the arena's long sides: precast base, brick, and what closes it at the top.
     kind: "low" (parapet 11.0), "wing" (metal and louvres to 14.9), "north" (13.7). The upright joints
-    in the brick are an ESTIMATE; no window is drawn where none is known."""
+    in the brick are an ESTIMATE; no window is drawn where none is known. blind: middles of tall recesses
+    filled with brick (seen at the alley; size by eye)."""
     holes = [low_window(mesh, ctx, w, u, .9, 3.6, 1.7, on=DIM) for u in windows]
     panel(mesh, w, BASE, -.1, w.L + .1, FOOT, 5.1, holes, .1)   # past the ends: the base stands proud at a corner
     K.Wall(w.a, w.b, tops=True).box(mesh, COURSE, 0, w.L, 4.95, 5.12, 0, .16, "ft")
     base_joints(mesh.detail, w, 0, w.L, 0, 4.95, .1, holes)
     top = {"low": Y_LOW - .45, "wing": 11.0, "north": Y_NORTH - .5}[kind]
-    w.rect(mesh, BRICK, 0, w.L, 5.1, top, 0)
+    sunk = [K.Rect(u - 1.7, u + 1.7, 6.2, 9.7) for u in blind]
+    panel(mesh, w, BRICK, 0, w.L, 5.1, top, sunk)
+    for r in sunk:
+        niche(mesh, w, r, .22, BRICK, SOLDIER)
     w.rect(mesh.detail, SOLDIER, 0, w.L, 5.14, 5.44, .008)
     w.rect(mesh.detail, SOLDIER, 0, w.L, top - .34, top - .06, .008)
     n = max(1, round(w.L / BAY))
-    for k in range(1, n):
+    for k in range(1, 0 if blind else n):
         u = w.L * k / n
         w.rect(mesh.detail, SOLDIER, u - .03, u + .03, 5.5, top - .4, .01)
     if kind != "wing":
@@ -356,7 +362,13 @@ def arena(mesh, b, ctx):
     a = E(-229.0)
     b0, b1 = E(-263.0), ne
     plain_side(mesh, W(e0, a), "wing")
-    plain_side(mesh, W(a, b0), "low")
+    # the alley: seven bare poles lean out over it (air photos 2023, 2025), brick recesses between them (photo set D)
+    w = W(a, b0)
+    at = [(-229.0 - z) / 34.0 * w.L for z in ALLEY_POLES]
+    plain_side(mesh, w, "low", blind=[(p + q) / 2 for p, q in zip(at, at[1:])])
+    for u in at:
+        pole(mesh, w, u, None, 6.3, 12.8, strip=False)
+    pole(mesh, W(e0, a), W(e0, a).L - 2.4, None, 6.3, 12.8, strip=False)
     plain_side(mesh, W(b0, b1), "wing")
     ne_in = ring[nearest(ring, (-798.2, -296.0))]
     plain_side(mesh, W(ne, ne_in), "wing")
@@ -578,8 +590,8 @@ def fitrec(mesh, b, ctx):
     join = polar(DRUM_ARC[1], DRUM_R)
     front = W(join, se)
     avenue(mesh, ctx, front)
-    # Buick Street, the notch, the low strip, the north side, the pool wing: seen in no photo, so plain brick
-    # over a banded base (ESTIMATE); heights from the public lidar
+    # Buick Street, the notch, the low strip, the north side: seen in no photo, so plain brick over a banded base
+    # (ESTIMATE). The pool wing's corner to the lawn is brick down to the ground (photo set D). Heights: public lidar
     be, n0, n1, n2 = P(-680.3, -187.5), P(-686.3, -188.4), P(-685.4, -193.4), P(-679.5, -192.4)
     ne, nm = P(-676.4, -211.5), P(-746.7, -223.1)
     p1, p2, p3, p4 = P(-742.3, -249.5), P(-775.8, -255.1), P(-774.9, -261.5), P(-785.2, -263.1)
@@ -587,7 +599,7 @@ def fitrec(mesh, b, ctx):
     lob_n = on_line(p4, lob, -196.0)
     for p, q, top in ((se, be, 14.9), (be, n0, 14.9), (n0, n1, 10.6), (n1, n2, 10.6), (n2, ne, 10.6), (ne, nm, 10.6),
                       (nm, p1, 10.6), (p1, p2, 10.6), (p2, p3, 10.6), (p3, p4, 11.3), (p4, lob_n, 11.3)):
-        blank(mesh, W(p, q), top)
+        blank(mesh, W(p, q), top, brick=p in (nm, p1))
     lobby(mesh, ctx, lob_n, lob)
     drum(mesh, ctx)
 
@@ -663,8 +675,14 @@ def avenue(mesh, ctx, w):
     coping(mesh, w, 14.9, .6, .16)
 
 
-def blank(mesh, w, top):
+def blank(mesh, w, top, brick=False):
     d = mesh.detail
+    if brick:                                        # no base and no upright joints
+        w.rect(mesh, BRICK, 0, w.L, FOOT, top - .5, 0)
+        for y in (5.36, top - .9):
+            w.rect(d, SOLDIER, 0, w.L, y, y + .34, .008)
+        coping(mesh, w, top, .5, .16)
+        return
     w.rect(mesh, BASE, -.1, w.L + .1, FOOT, 5.3, .1)
     if w.L > 3:
         K.Wall(w.a, w.b, tops=True).box(mesh, COURSE, 0, w.L, 5.14, 5.32, 0, .16, "ft")
