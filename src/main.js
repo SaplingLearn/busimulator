@@ -19,6 +19,7 @@ import { setBreath } from './baked.js';
 import { createLoading } from './loading.js';
 import { createMenu } from './menu.js';
 import { createPace } from './pace.js';
+import { createSteady } from './steady.js';
 import { standInForMultiDraw } from './multi-draw.js';
 import { readBaked } from './world-pack.js';
 import { createClock } from './clock.js';
@@ -71,7 +72,8 @@ const QUALITY_STORAGE_KEY = 'busimulator.quality', QUALITY_LOWERED_KEY = 'busimu
 // Automatic step down (only while the player has not chosen a preset, and never in a fixed ?view):
 // one preset lower when the average frame time stays above AUTO_MS for AUTO_WINDOWS half-second
 // windows in a row. Nothing counts before the player is in, nor the first AUTO_SETTLE windows after that or a change.
-const AUTO_MS = 25, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
+const LEAST_PIXELS = 230_000; // src/steady.js takes away no more than leaves so many
+const AUTO_MS = 25, VERY_SLOW = 45, AUTO_WINDOWS = 6, AUTO_SETTLE = 4;
 
 // --------------------------------------------------------------------------------------------
 
@@ -122,6 +124,9 @@ const quality = {
   get preset() { return QUALITY[this.name]; },
   get pixels() { return this.pixelOverride || this.preset.pixels; },
 };
+// Less is drawn while pictures come unevenly (src/steady.js), whatever the preset: ?steady=0 leaves that out.
+const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
+  ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
 const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
 // the graphics driver gave up (index.html says so to the player): the next start is easier on it, unless the player chose a preset
@@ -146,7 +151,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR));
   renderer.setSize(w, h, false);
   const bw = renderer.domElement.width, bh = renderer.domElement.height;
-  const scale = Math.min(1, Math.sqrt(quality.pixels / (bw * bh)));
+  const all = Math.min(quality.pixels, bw * bh), scale = Math.sqrt(Math.min(all, Math.max(all * (steady?.share ?? 1), LEAST_PIXELS)) / (bw * bh));
   const tw = Math.max(1, Math.floor(bw * scale)), th = Math.max(1, Math.floor(bh * scale));
   const shaded = ao.wanted(quality.preset), deep = shaded || picture.wantsDepth(quality.preset);
   target?.dispose();
@@ -311,7 +316,7 @@ const REACH = { least: 0.6, step: 0.05, frames: 20, each: 6_000, most: 3, again:
 let reach = 1, reachIn = 0;
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
-  reach = r; reachIn = REACH.frames;
+  reach = r; reachIn = REACH.frames; r *= steady?.ease ?? 1;
   if (!detailBandFromUrl) bands['building-detail'].far = q.detailFar * r;
   if (!closeBandFromUrl) bands['building-close'].far = q.closeFar * r;
   if (systems.streets && !streetBandFromUrl) bands['street-close'].far = q.streetFar * r;
@@ -346,9 +351,12 @@ function setQuality(name, explicit) {
   quality.name = name;
   if (explicit) { quality.source = 'chosen'; store.set(name); }
   quality.slow = 0; quality.settle = AUTO_SETTLE;
+  steady?.reset(); if (steady) steady.changed = false;
   resize();
   applyQuality();
 }
+/** Fewer or more pixels, details nearer or further: what src/steady.js decided. Before a picture, never after: resize() empties the canvas. */
+function keepSteady() { steady.changed = false; resize(); setReach(reach); }
 applyQuality();
 const detailBatches = buildings.detail; // filled by startRest()
 /** Detail-tier triangles drawn in the camera pass this frame (for F3). */
@@ -414,11 +422,13 @@ async function startBench() {
 
 // ---- Frame loop ------------------------------------------------------------------------------
 // At most 60 pictures a second: a fast screen would only make the computer hot. ?fps=<n> for another limit, 0 for none; ?bench has none.
-const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = createPace(most);
+const most = params.has('bench') ? 0 : Number(params.get('fps') ?? 60), due = steady ? steady.turn : createPace(most);
 let last = performance.now(), acc = 0, n = 0, firstFrame = true;
 function tick(now) {
   if (!due(now)) { requestAnimationFrame(tick); return; }
-  bench?.begin(performance.now());
+  const began = performance.now();
+  bench?.begin(began);
+  if (steady?.changed) keepSteady();
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += now - last; n++; last = now;
   if (acc >= 500) {
@@ -483,10 +493,12 @@ function tick(now) {
       `quality ${quality.name} (${quality.source}${quality.pixelOverride ? ', ?pixels' : ''})  target ${target.width}x${target.height} (${(target.width * target.height).toLocaleString()} px) msaa ${target.samples}\n` +
       `detail tier ${(quality.preset.detailFar * reach).toFixed(0)} m: ${countDetail().toLocaleString()} tris  shadow map ${quality.preset.shadowMap}\n${ao.stats()}\n${picture.stats()}` +
       (buildings.close ? `\n${buildings.close.stats()}` : '') +
+      (steady ? `\nsteady: ${(steady.share * 100).toFixed(0)}% of the pixels, details to ${(steady.ease * 100).toFixed(0)}%, late ${(steady.late * 100).toFixed(0)}%${steady.every > 1 ? `, every ${steady.every}. turn` : ''}` : '') +
       (quality.note ? `\n${quality.note}` : '') + '\n' +
       `x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}  ${String(Math.floor(ctx.clock.hours)).padStart(2, '0')}:${String(Math.floor(ctx.clock.hours % 1 * 60)).padStart(2, '0')}` +
       Object.values(systems).map((s) => (s.stats ? `\n${s.stats()}` : '')).join('');
   }
+  if (steady && playing && !view && !quality.pixelOverride && !document.hidden) steady.drawn(performance.now() - began);
   if (firstFrame) { firstFrame = false; mark('first-frame'); cooledDown(); }
   if (drawn) { const ok = drawn; drawn = null; if (turn || !ctx.life?.empty) screen.sign(); ok(); } // (pictures of empty streets are no sign of life)
   requestAnimationFrame(tick);
@@ -495,7 +507,8 @@ function tick(now) {
 function autoStep() {
   if (document.hidden) { quality.slow = 0; return; }
   if (quality.settle > 0) { quality.settle--; return; }
-  quality.slow = frame.ms > Math.max(AUTO_MS, most > 0 ? 1500 / most : 0) ? quality.slow + 1 : 0;
+  // (first src/steady.js draws fewer pixels: the preset goes down when that is not enough, or pictures take very long)
+  quality.slow = frame.ms > Math.max(steady && !steady.spent ? VERY_SLOW : AUTO_MS, most > 0 ? 1500 / most : 0) ? quality.slow + 1 : 0;
   if (quality.slow < AUTO_WINDOWS) return;
   const i = QUALITY_ORDER.indexOf(quality.name);
   if (i <= 0) { quality.slow = 0; return; }
@@ -505,7 +518,7 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 await theRest();
 const more = whole ? null : holdBack();

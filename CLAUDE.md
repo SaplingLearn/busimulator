@@ -133,7 +133,7 @@ Then `refs/survey/landmark-corrections.md` and
 Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 north, positive
 turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
 of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
-`&seed=`, `&shadows=0`, `&fps=` (the game draws at most 60 pictures a second, `src/pace.js`; 0: no limit), `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
+`&seed=`, `&shadows=0`, `&fps=` (the game draws at most 60 pictures a second, `src/pace.js`; 0: no limit; when pictures come late `src/steady.js` draws fewer pixels until they come evenly, `&steady=0` leaves it out), `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
 `&pixels=2000000` (render size for one page load; headless runs default to low). The game waits behind the loading
 screen (the start menu) for "Start walking", Enter or a fresh W A S D; with `view`, `t`, `bench` or `debug` in the address it does not.
 `__sim.loading` is false once everything is there, `__sim.playing` true once the player is in. In the game: `Q`
