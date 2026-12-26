@@ -28,6 +28,7 @@ PLAIN = {
     "phot_crown_alu": (198, 195, 181),           # the crowns' panels
     "phot_box_alu": (189, 185, 172),             # the box windows
     "phot_frame": (200, 202, 195),               # window aluminium, slats, rails
+    "phot_door_alu": (194, 197, 192),          # the leaves of its doors (their own name: the streets' bake looks for doors)
     "phot_joint": (128, 122, 112),               # open joints of base and crowns
     "phot_canopy_steel": (169, 167, 158),
     "phot_louvre": (156, 147, 134),
@@ -213,7 +214,7 @@ def glaze(mesh, ctx, r, p):
     # one room a storey: a window through two storeys has two, and is dark behind its slats
     ys = [p.y0] + [y for z in p.slats for y in z] + [p.y1]
     for lo, hi in zip(ys[::2], ys[1::2]):
-        if r.random() < .56:
+        if p.kind == "wide" or r.random() < .8:                # (the look in src/citylights.js thins them out again)
             on, off = 15.4 + 1.6 * r.random(), 19.5 + 4.2 * r.random()
             if r.random() < .12:                              # a laboratory that runs through the night
                 on, off = 15.0, 35.9
@@ -507,8 +508,8 @@ def terrace(mesh, ctx, S):
         x1 = 1.6
         q = [S.X(S.g["nw"][0] + .06, a + .06), S.X(x1, a + .06), S.X(x1, b - .06), S.X(S.g["nw"][0] + .06, b - .06)]
         mesh.prism("phot_lantern_panel", q, BASE, top - .1, top_mat=st)
-        f.light(ctx, a + .1, b - .1, BASE + .1, top - .15, -.05, "lit_cool")
-        long_.light(ctx, S.g["nw"][0] + .1, x1 - .04, BASE + .1, top - .15, -.05, "lit_cool")
+        f.light(ctx, a + .1, b - .1, BASE + .1, top - .15, -.05, "lit_neutral")
+        long_.light(ctx, S.g["nw"][0] + .1, x1 - .04, BASE + .1, top - .15, -.05, "lit_neutral")
         for k in range(6):
             y = BASE + .08 + (top - BASE - .14) * k / 5
             p = [f.at(a - (.1 if north else 0), .1), f.at(b + (0 if north else .1), .1), f.at(b + (0 if north else .1), -2.0), f.at(a - (.1 if north else 0), -2.0)]
@@ -702,10 +703,10 @@ def mast(mesh, ctx, S):
     for k in range(3):
         a, b = y0 + .15 + 8.1 * k, y0 + 7.95 + 8.1 * k
         mesh.prism(mt, [f.at(c + .1 * math.cos(math.pi * (j + .5) / 3), o + .1 * math.sin(math.pi * (j + .5) / 3)) for j in range(6)], a, b, top_mat=mt)
-        f.light(ctx, c - .1, c + .1, a + .1, b - .1, o + .115, "lit_cool")
-        s = K.Wall(f.at(c + .115, o + .1), f.at(c + .115, o - .1), n=(f.at(1, 0)[0] - f.at(0, 0)[0], f.at(1, 0)[1] - f.at(0, 0)[1]))
+        f.light(ctx, c - .095, c + .095, a + .1, b - .1, o + .115, "lit_neutral")
+        s = K.Wall(f.at(c + .115, o + .095), f.at(c + .115, o - .095), n=(f.at(1, 0)[0] - f.at(0, 0)[0], f.at(1, 0)[1] - f.at(0, 0)[1]))
         if ctx.lit is not None:
-            ctx.lit.wall("lit_cool", s.a, s.b, a + .1, b - .1, (15.0, 15.0, 35.9, 35.9))
+            ctx.lit.wall("lit_neutral", s.a, s.b, a + .1, b - .1, (15.0, 15.0, 35.9, 35.9))
     for v in (v0, v1):
         f.box(mesh, mt, v - .06, v + .06, y0, y1 - (2.6 if v == v1 else 0), .82, .94, "flrk")
     d = mesh.detail
@@ -805,7 +806,7 @@ def sash(m, p):
 
 def leaves(m, d, w, us, y, o, h, wd, head):
     """Single glazed leaves side by side, frames only: the pane and its light show through."""
-    fr = "phot_frame"
+    fr = "phot_door_alu"
     for u in us:
         a, b = u - wd / 2, u + wd / 2
         for t, k in ((d, 0), (m, 1)):
@@ -837,10 +838,10 @@ def front_doors(m, d, ctx, S):
         for k in range(4):
             y = 1.88 + .13 * k
             f.box(m, "phot_frame", c - .38, c + .38, y - .015, y + .015, out - .48, out + .28, "flrktb")
-        f.light(ctx, c - .3, c + .3, 1.84, 2.32, out + .226, "lit_cool")
+        f.light(ctx, c - .3, c + .3, 1.84, 2.32, out + .226, "lit_neutral")
         u0, u1 = f.us(c - .3, c + .3)
         a, b = w.at(u1, out - .426), w.at(u0, out - .426)
-        ctx.lit.wall("lit_cool", a, b, 1.84, 2.32, (15.0, 15.0, 35.9, 35.9))
+        ctx.lit.wall("lit_neutral", a, b, 1.84, 2.32, (15.0, 15.0, 35.9, 35.9))
         for q in (out - .1,):                                 # upright joint of the pier
             f.box(m, "phot_joint", c - .4, c + .4, .78, .8, out + .3, out + .304, "f")
     # joints of granite and of the ramp's wall
