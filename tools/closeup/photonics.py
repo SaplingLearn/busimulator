@@ -30,8 +30,8 @@ PLAIN = {
     "phot_frame": (200, 202, 195),               # window aluminium, slats, rails
     "phot_joint": (128, 122, 112),               # open joints of base and crowns
     "phot_canopy_steel": (169, 167, 158),
-    "phot_louvre": (126, 116, 105),
-    "phot_louvre_void": (52, 48, 46),
+    "phot_louvre": (156, 147, 134),
+    "phot_louvre_void": (70, 65, 61),
     "phot_lantern_panel": (226, 233, 229),       # white glass by day
     "phot_mast_metal": (217, 217, 210),
     "phot_dock_door": (154, 156, 154),
@@ -635,9 +635,9 @@ def crowns(mesh, ctx, S):
     for f in (S.N, S.S):
         for t0, t1 in TOWERS:
             o, m = -.35, (t0 + t1) / 2
-            lo, hi, l0, l1 = 42.3, 46.8, m - 3.5, m + 3.5
+            lo, hi, l0, l1 = 42.2, 47.4, m - 4.4, m + 4.4      # (three fifths of the panel's width and height, by the photographs)
             f.wall(mesh, al, t0, t1, y0, CROWN, [(l0, l1, lo, hi)], o)
-            louvred(mesh, f, l0, l1, lo, hi, o, posts=(l0 + 1.75, m - .1, m + .1, l1 - 1.75))
+            louvred(mesh, f, l0, l1, lo, hi, o, posts=(l0 + 2.2, m - .1, m + .1, l1 - 2.2))
             for x, way in ((t0, -1), (t1, 1)):
                 f.side(mesh, al, x, y0, CROWN, o - back, o, way)
             f.box(mesh, al, t0, t1, LINK_TOP, CROWN, o - back, o, "k")
@@ -787,6 +787,7 @@ def sash(m, p):
     """Beads round each light, a drip under the sill and the joints of a window near the ground."""
     f = p.f
     low = p.y1 < 14
+    f.box(m, "phot_frame", p.a, p.b, p.y0, p.y1, p.face, p.face + .02, "lrtb")
     xs = [p.a + .075] + sorted(p.posts) + [p.b - .075]
     ys = sorted([p.y0 + .075, p.y1 - .075] + p.rows + [y for z in p.slats for y in z])
     if low:
