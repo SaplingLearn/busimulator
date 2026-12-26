@@ -142,7 +142,7 @@ class Recorder:
     def __init__(self, G, kit=None):
         """G: the generator's globals(), whose door functions are wrapped in place. kit: closeup.kit."""
         import inspect
-        self.G, self.rows, self.doors, self.panes, self.on = G, [], [], [], False
+        self.G, self.rows, self.doors, self.panes, self.leads, self.on = G, [], [], [], [], False      # panes: openings before a sheet of glass; leads: the chapel's windows
         here, there = _wrappers(G, self._note)
 
         def wrap(fn, tell):
@@ -161,7 +161,7 @@ class Recorder:
             if name in G:
                 G[name] = wrap(G[name], tell)
         chapel = sys.modules.get("closeup.chapel_theology")
-        for name, tell in (_chapel(chapel, self._note, lambda *w: self.panes.append(w)) if chapel else {}).items():
+        for name, tell in (_chapel(chapel, self._note, lambda *w: self.leads.append(w)) if chapel else {}).items():
             setattr(chapel, name, wrap(getattr(chapel, name), tell))
         for name, tell in there.items():
             old = getattr(kit, name, None)
@@ -217,7 +217,7 @@ class Recorder:
         self.doors.append(d)
 
     def begin(self):
-        self.doors, self.panes, self.on = [], [], True
+        self.doors, self.panes, self.leads, self.on = [], [], [], True
 
     # -- after the building is drawn ------------------------------------------------------------
 
@@ -282,7 +282,7 @@ class Recorder:
         glass = [g for g in glass if not any(self._behind(g, h) for h in self.panes)]        # a sheet behind openings: the openings
         glass += [(p, q, y0, y1, *(lambda t: (t[1], -t[0]))(_eu(p, q))) for p, q, y0, y1 in self.panes]
         win += [(a, bb, y0, y1, nx, ny, 1) for a, bb, y0, y1, nx, ny in glass]
-        win = self._seen(win, front) + [(a, bb, y0, y1, *n, 1) for a, bb, y0, y1, n in self.panes]
+        win = self._seen(win, front) + [(a, bb, y0, y1, *n, 1) for a, bb, y0, y1, n in self.leads]
         doors = [self._door(d, ups, front) for d in self.doors]
         vs = []
         for v in vols:
