@@ -17,7 +17,7 @@
 //   Never inside a building footprint, on water (except on a bridge), on the rail reservation, in
 //   the roadway of another street, on a road crossing, or too close to another lamp.
 import { toWorld } from './frame.js';
-import { STUVI_LAMPS, stuviZone } from './stuvi-grounds.js';
+import { stuviZone } from './stuvi-grounds.js';
 
 /** Small deterministic hash -> [0, 1). */
 export function hash01(a, b = 0, c = 0) {
@@ -253,9 +253,6 @@ export function placeLamps(data, footprints, T, net = null) {
       }
     });
   }
-
-  // the grounds of Student Village I have their own (src/stuvi-grounds.js)
-  for (const [x, z] of STUVI_LAMPS) if (!buildings.hit(x, z)) { placed.add(x, z); lamps.push({ x, z, kind: 1, cls: 'path', dx: 1, dz: 0, ax: 0, az: 1, layer: 0 }); }
 
   // footpaths, cycle paths and footbridges that are not a street's sidewalk
   const P = T.path;

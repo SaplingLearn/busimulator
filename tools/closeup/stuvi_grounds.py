@@ -17,7 +17,7 @@ FOOT = -0.2
 
 PARAPET = [(-794.6, -276.9), (-782, -274.8), (-766, -272), (-750, -269.6), (-733.6, -267), (-728.2, -262.2)]
 RAILING = [(-731, -264.4), (-731, -258), (-730.5, -250), (-727.5, -246.4), (-722, -245), (-717.5, -245.2), (-713, -248.5)]
-NORTH_WALL = [(-706, -300.5), (-698, -299), (-690, -294), (-682, -288.5), (-673, -284), (-673, -281.7)]
+NORTH_WALL = [(-706, -300.5), (-698, -299), (-690, -294), (-682, -288.5), (-673, -284), (-673, -282.2)]
 STEPS_BED = [(-694, -218.5), (-681.5, -218.5), (-681.5, -214.5), (-694, -216)]
 COURT, SEAT_R = (-695, -282.5), 9.5
 STONE_AT = (-703.9, -243.9)
@@ -31,8 +31,8 @@ def finish(mesh, b, ctx, vols, top):
     low_wall(mesh, PARAPET, 1.02, .175)
     low_wall(mesh, NORTH_WALL, .92, .15)
     # the bank behind the court's raised edge (seat or kerb: NOT RESOLVED), half a metre up as measured
-    arc = [(COURT[0] + SEAT_R * math.cos(math.radians(a)), COURT[1] - SEAT_R * math.sin(math.radians(a))) for a in range(6, 121, 6)]
-    raised(mesh, NORTH_WALL[:-1] + [(-673, -281.7)] + arc + [(-706, -294.6)], .45, .4)
+    arc = [(COURT[0] + SEAT_R * math.cos(math.radians(a)), COURT[1] - SEAT_R * math.sin(math.radians(a))) for a in range(14, 121, 7)]
+    raised(mesh, NORTH_WALL[:-1] + [(-673, -282.3)] + arc + [(-706, -294.6)], .45, .4)
     raised(mesh, STEPS_BED, .5, .3)
     railing(mesh, RAILING)
     stone(mesh, STONE_AT)
@@ -62,9 +62,7 @@ def raised(mesh, line, h, rim):
     for i in range(n):
         mesh.wall(STONE, ring[i], ring[(i + 1) % n], FOOT, h)
         mesh.wall(STONE, inner[(i + 1) % n], inner[i], h - .08, h)
-        # rim in quads: the ring is too bent for one polygon with a hole of the same count to stay tidy
-        a, c, d, e = ring[i], ring[(i + 1) % n], inner[(i + 1) % n], inner[i]
-        mesh.face(STONE, [(p[0], h, -p[1]) for p in (a, c, d, e)])
+        mesh.face(STONE, [(p[0], h, -p[1]) for p in (ring[i], ring[(i + 1) % n], inner[(i + 1) % n], inner[i])])
     mesh.flat(SOIL, [inner], h - .08, True)
 
 
