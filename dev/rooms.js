@@ -38,7 +38,6 @@ kits.forEach((name, i) => {
   m.position.set((i % cols + 0.5) / cols, 1 - (Math.floor(i / cols) + 0.5) / rows, 0);
   scene.add(m);
 });
-const t0 = performance.now();
-renderer.render(scene, camera);
-renderer.getContext().finish();
-document.title = `rooms ready ${Math.round(performance.now() - t0)} ms`;
+const gl = renderer.getContext(), pixel = new Uint8Array(4), draw = () => { const t = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return performance.now() - t; };
+const first = draw(), more = Array.from({ length: 9 }, draw).sort((a, b) => a - b); // (reading a pixel waits for the picture)
+document.title = `rooms ready: ${Math.round(first)} ms with the shaders, then ${Math.round(more[4])} ms`;

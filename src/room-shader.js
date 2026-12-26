@@ -2,8 +2,8 @@
 // walls draw it by day and the lit windows add the light of its lamps to the very same room at night.
 //
 // The things of a room are flat pictures standing one behind the other, listed from the back wall to the glass. The ray of
-// the pixel is held against each and what it meets is laid over what was there: no sorting, soft edges, and no more than a
-// look into two small textures for the things the ray misses. People and plants turn to the viewer, so nobody is ever a line.
+// the pixel is held against each, the nearest first, until nothing shows through any more: no sorting, soft edges, and no
+// more than one look into a small table for the things the ray passes by. People and plants turn to the viewer, so nobody is ever a line.
 import { BOX, FLAT, HEAD, KIT_NAMES, LOT_NAMES, MOST, PER, TURNS } from './room-kits.js';
 import { SHEET } from './room-sheet.js';
 
@@ -45,6 +45,83 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win,
   float t = min(to.x, min(to.y, to.z)), grow = px / max(eye, 0.3), per = px + grow * t, glow = 0.0;
   vec3 n = -sign(d) * (t == to.z ? vec3(0.0, 0.0, 1.0) : t == to.y ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)), p = o + d * t, c;
   lamp *= h3.y < 0.5 ? vec3(1.0, 0.9, 0.76) : h3.y < 1.5 ? vec3(1.0, 0.99, 0.94) : vec3(0.95, 1.02, 1.08);
+  #define ROOM_LIGHT(P, UP) (day * (UP) * (0.2 / (1.0 + 0.45 * (P).z * (P).z) + 0.022) + lamp * (0.74 + 0.36 * min((P).y / 3.0, 1.0)))
+  bool shines = L.z > 0.02 && sun.r + sun.g > 0.01;
+
+  // the things, from the glass to the back; done as soon as nothing shows through any more
+  int many = int(h0.y + 0.5);
+  float bare = 1.0, foot = 1.0;                           // how much is still to be seen of what is behind; light left on the floor
+  vec3 seenC = vec3(0.0), seat = o - d * eye;              // the viewer
+  for (int i = many - 1; i >= 0; i--) {
+    int at = ${HEAD} + i * ${PER};
+    vec4 A = KIT_AT(kit, at);
+    int code = int(A.w + 0.5), type = code & 7;
+    // is it anywhere near? (its place and height only: most things are passed by with this one look)
+    float ti = type == ${FLAT} ? (A.y - o.y) * inv.y : (A.x - o.z) * inv.z;
+    vec3 q = o + d * ti, m;
+    float top = A.y + A.z;
+    bool meets = type == ${FLAT} ? ti > 0.02 && q.z > A.x && q.z < A.x + 2.0
+      : type == ${BOX} ? max(q.y, q.y + d.y * inv.z) > A.y && min(q.y, q.y + d.y * inv.z) < top
+      : ti > 0.02 && q.y > A.y - (type == ${TURNS} ? 0.4 : 0.0) && q.y < (A.y > 1.6 ? high : top + (type == ${TURNS} ? 0.4 : 0.0));
+    bool shade = n.y > 0.0 && A.y < 0.05 && type != ${FLAT} && p.z > A.x - 0.6 && p.z < A.x + (type == ${BOX} ? 1.5 : 0.6);
+    if (!meets && !shade) continue;
+    vec4 B = KIT_AT(kit, at + 1), E = KIT_AT(kit, at + 3);
+    float x0 = B.x * wide + B.y, x1 = min(B.z * wide + B.w, wide);
+    if (x1 - x0 < min(E.y, 0.9)) continue;
+    float jit = float((code >> 10) & 15) * 0.1, skip = float((code >> 6) & 15) / 15.0, own = float(code >> 14);
+    bool edge = E.x < E.y + 0.001;                         // one copy joins the next
+    #define ROOM_COPY(X) floor((X - x0 - 0.5 * E.y + 0.5 * E.x) / E.x)
+    if (shade) {                                           // it darkens the floor round its foot
+      float j = edge ? 0.0 : ROOM_COPY(p.x), s = fract(sin(j * 12.9898 + own * 78.233 + r.y * 50.0) * 43758.55);
+      float l = edge ? p.x - x0 : p.x - x0 - j * E.x - (fract(s * 7.7) - 0.5) * 2.0 * jit, w1 = edge ? x1 - x0 : E.y;
+      vec2 off = max(vec2(max(-l, l - w1), type == ${BOX} ? max(A.x - p.z, p.z - A.x - E.z) : abs(p.z - A.x) - 0.12), 0.0);
+      if (s >= skip && j >= 0.0 && x0 + j * E.x + E.y <= x1 + 0.02) foot *= 1.0 - 0.42 * exp(-dot(off, off) * 26.0);
+    }
+    if (!meets) continue;
+    vec4 s, part;
+    if (type == ${BOX}) {
+      float tb = glassBox(o, inv, vec3(x0, A.y, A.x), vec3(x1, top, A.x + E.z), m);
+      if (tb > 1e8) continue;
+      q = o + d * tb;
+      part = KIT_AT(kit, at + 2);
+      part.x += floor(float(((code >> 3) & 7) + 1) * fract(own * 0.37 + r.z * 7.3)) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
+      float per1 = px + grow * tb;
+      if (m.y != 0.0) s = vec4(roomPicture(part, vec2(0.5, 0.99), per1, false).rgb * 1.08, 1.0);
+      else s = vec4(roomPicture(part, vec2(fract((m.z != 0.0 ? q.x - x0 : q.z - A.x) / E.y), (q.y - A.y) / A.z), per1, true).rgb * (m.z != 0.0 ? 1.0 : 0.78), 1.0);
+    } else {
+      float up = type == ${FLAT} ? (q.z - A.x) / E.z : (q.y - A.y) / A.z;
+      bool cord = E.w > 2.0;                               // a lamp hangs from the ceiling, however high that is
+      if (type != ${TURNS} && (up < 0.0 || (up > 1.0 && !cord))) continue;
+      float j = edge ? floor((q.x - x0) / E.x) : ROOM_COPY(q.x);
+      float h = fract(sin(j * 12.9898 + own * 78.233 + r.y * 50.0) * 43758.55);
+      if (j < 0.0 || h < skip || (!edge && x0 + j * E.x + E.y > x1 + 0.02) || (edge && q.x > x1)) continue;
+      float left = x0 + j * E.x + (edge ? 0.0 : (fract(h * 7.7) - 0.5) * 2.0 * jit), l = q.x - left;
+      if (type == ${TURNS}) {
+        vec2 mid = vec2(left + 0.5 * E.y, A.x), way = normalize(mid - seat.xz);
+        ti = dot(mid - o.xz, way) / max(dot(d.xz, way), 1e-3);
+        if (ti <= 0.02) continue;
+        q = o + d * ti;
+        up = (q.y - A.y) / A.z;
+        l = dot(q.xz - mid, vec2(way.y, -way.x)) + 0.5 * E.y;
+        if (up < 0.0 || up > 1.0 || q.z < 0.03) continue;
+      }
+      if (l < 0.0 || l > E.y) continue;
+      part = KIT_AT(kit, at + 2);
+      part.x += floor(float(((code >> 3) & 7) + 1) * fract(h * 5.3 + r.z * 3.1)) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
+      s = roomPicture(part, vec2(l / E.y, min(up, 1.0)), px + grow * ti, edge);
+      if (s.a < 0.01) continue;
+      m = vec3(0.0, type == ${FLAT} ? 1.0 : 0.0, 0.0);
+    }
+    vec3 on = ROOM_LIGHT(q, m.y > 0.5 ? 1.1 : 0.85) * (m.y > 0.5 ? 1.0 : 0.8 + 0.2 * smoothstep(0.0, 0.5, q.y));
+    if (shines) on += sun * glassSun(q.xy, q.z, win, L) * (m.y > 0.5 ? max(L.y, 0.0) / L.z : 1.0) * 0.3;
+    vec3 seen = s.rgb * on;
+    if (E.w > 0.0) seen += (E.w > 1.0 ? s.rgb * s.rgb * smoothstep(0.35, 0.8, s.r) : s.rgb * s.rgb) * E.w * (lamp + day * 0.03); // what shines of its own
+    seenC += seen * (s.a * bare);
+    bare *= 1.0 - s.a;
+    if (bare < 0.004) return seenC;
+  }
+
+  // the room itself
   float fine = 1.0 - smoothstep(0.03, 0.12, per);
   if (n.y > 0.0) {                                         // the floor
     int f = int(h0.z + 0.5);
@@ -73,81 +150,10 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win,
   }
   vec3 e3 = min(p, S - p);
   c *= 1.0 - 0.34 * exp(-4.5 * max(max(min(e3.x, e3.y), min(max(e3.x, e3.y), e3.z)), 0.0)); // corners get less
-  #define ROOM_LIGHT(P, UP) (day * (UP) * (0.2 / (1.0 + 0.45 * (P).z * (P).z) + 0.022) + lamp * (0.74 + 0.36 * min((P).y / 3.0, 1.0)))
   vec3 light = n.y > 0.0 ? day * 1.1 * (0.2 / (1.0 + 0.45 * p.z * p.z) + 0.022) + lamp * 0.92 : ROOM_LIGHT(p, n.y < 0.0 ? 0.75 : 0.85);
-  bool shines = L.z > 0.02 && sun.r + sun.g > 0.01;
   if (shines) light += sun * glassSun(p.xy, p.z, win, L) * max(dot(n, vec3(L.xy, -L.z)), 0.0) / L.z * 0.3; // a patch of sun
-  c = c * light + (lamp + day * 0.03) * glow;
-
-  // the things, from the back to the front
-  int many = int(h0.y + 0.5);
-  float bare = 1.0;                                        // how much of the floor still shows
-  vec3 seat = o - d * eye;                                 // the viewer
-  for (int i = 0; i < ${MOST}; i++) {
-    if (i >= many) break;
-    int at = ${HEAD} + i * ${PER};
-    vec4 A = KIT_AT(kit, at), B = KIT_AT(kit, at + 1);
-    float x0 = B.x * wide + B.y, x1 = min(B.z * wide + B.w, wide);
-    vec4 E = KIT_AT(kit, at + 3);
-    if (x1 - x0 < min(E.y, 0.9)) continue;
-    int code = int(A.w + 0.5), type = code & 7;
-    float jit = float((code >> 10) & 15) * 0.1, skip = float((code >> 6) & 15) / 15.0, own = float(code >> 14);
-    bool edge = E.x < E.y + 0.001;                         // one copy joins the next
-    // where the ray crosses its place, and which copy stands there
-    float ti = type == ${FLAT} ? (A.y - o.y) * inv.y : type == ${BOX} ? 0.0 : (A.x - o.z) * inv.z;
-    #define ROOM_COPY(X) floor((X - x0 - 0.5 * E.y + 0.5 * E.x) / E.x)
-    if (n.y > 0.0 && A.y < 0.05 && type != ${FLAT} && bare > 0.1) { // it darkens the floor round its foot
-      float j = edge ? 0.0 : ROOM_COPY(p.x), s = fract(sin(j * 12.9898 + own * 78.233 + r.y * 50.0) * 43758.55);
-      float l = edge ? p.x - x0 : p.x - x0 - j * E.x - (fract(s * 7.7) - 0.5) * 2.0 * jit, w1 = edge ? x1 - x0 : E.y;
-      vec2 off = max(vec2(max(-l, l - w1), type == ${BOX} ? max(A.x - p.z, p.z - A.x - E.z) : abs(p.z - A.x) - 0.12), 0.0);
-      if (s >= skip && j >= 0.0 && x0 + j * E.x + E.y <= x1 + 0.02) c *= 1.0 - 0.42 * bare * exp(-dot(off, off) * 26.0);
-    }
-    vec4 s;
-    vec3 q, m;
-    vec4 part;
-    if (type == ${BOX}) {
-      float tb = glassBox(o, inv, vec3(x0, A.y, A.x), vec3(x1, A.y + A.z, A.x + E.z), m);
-      if (tb > 1e8) continue;
-      q = o + d * tb;
-      part = KIT_AT(kit, at + 2);
-      part.x += floor(float(((code >> 3) & 7) + 1) * fract(own * 0.37 + r.z * 7.3)) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
-      float per1 = px + grow * tb;
-      if (m.y != 0.0) s = vec4(roomPicture(part, vec2(0.5, 0.99), per1, false).rgb * 1.08, 1.0);
-      else s = vec4(roomPicture(part, vec2(fract((m.z != 0.0 ? q.x - x0 : q.z - A.x) / E.y), (q.y - A.y) / A.z), per1, true).rgb * (m.z != 0.0 ? 1.0 : 0.78), 1.0);
-    } else {
-      if (ti <= 0.02 || ti > 60.0) continue;
-      q = o + d * ti;
-      float up = type == ${FLAT} ? (q.z - A.x) / E.z : (q.y - A.y) / A.z;
-      bool cord = E.w > 2.0;                               // a lamp hangs from the ceiling, however high that is
-      if (up < 0.0 || (up > 1.0 && (!cord || q.y > high)) || q.x < x0 - E.x || q.x > x1 + E.x) { if (type != ${TURNS}) continue; }
-      float j = edge ? floor((q.x - x0) / E.x) : ROOM_COPY(q.x);
-      float h = fract(sin(j * 12.9898 + own * 78.233 + r.y * 50.0) * 43758.55);
-      if (j < 0.0 || h < skip || (!edge && x0 + j * E.x + E.y > x1 + 0.02) || (edge && q.x > x1)) continue;
-      float left = x0 + j * E.x + (edge ? 0.0 : (fract(h * 7.7) - 0.5) * 2.0 * jit), l = q.x - left;
-      if (type == ${TURNS}) {
-        vec2 mid = vec2(left + 0.5 * E.y, A.x), way = normalize(mid - seat.xz);
-        ti = dot(mid - o.xz, way) / max(dot(d.xz, way), 1e-3);
-        if (ti <= 0.02) continue;
-        q = o + d * ti;
-        up = (q.y - A.y) / A.z;
-        l = dot(q.xz - mid, vec2(way.y, -way.x)) + 0.5 * E.y;
-        if (up < 0.0 || up > 1.0 || q.z < 0.03) continue;
-      }
-      if (l < 0.0 || l > E.y) continue;
-      part = KIT_AT(kit, at + 2);
-      part.x += floor(float(((code >> 3) & 7) + 1) * fract(h * 5.3 + r.z * 3.1)) * (part.z + ${((2 * SHEET.pad) / SHEET.w).toFixed(8)});
-      s = roomPicture(part, vec2(l / E.y, min(up, 1.0)), px + grow * ti, edge);
-      if (s.a < 0.01) continue;
-      m = vec3(0.0, type == ${FLAT} ? 1.0 : 0.0, 0.0);
-    }
-    vec3 on = ROOM_LIGHT(q, m.y > 0.5 ? 1.1 : 0.85) * (m.y > 0.5 ? 1.0 : 0.8 + 0.2 * smoothstep(0.0, 0.5, q.y));
-    if (shines) on += sun * glassSun(q.xy, q.z, win, L) * (m.y > 0.5 ? max(L.y, 0.0) / L.z : 1.0) * 0.3;
-    vec3 seen = s.rgb * on;
-    if (E.w > 0.0) seen += (E.w > 1.0 ? s.rgb * s.rgb * smoothstep(0.35, 0.8, s.r) : s.rgb * s.rgb) * E.w * (lamp + day * 0.03); // what shines of its own
-    c = mix(c, seen, s.a);
-    bare *= 1.0 - s.a;
-  }
-  return c;
+  c = c * light * foot + (lamp + day * 0.03) * glow;
+  return seenC + c * bare;
 }
 
 /**
