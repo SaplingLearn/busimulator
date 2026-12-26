@@ -84,7 +84,9 @@ def lamp(s, w, u, y, wide=.2, h=.4, o=0.0, d=.14):
     w.box(s.d, "kit_lamp", u - wide / 2, u + wide / 2, y, y + h, o, o + d, "flrtb")
     w.box(s.c, "kit_bronze", u - wide / 2 - .02, u + wide / 2 + .02, y - .04, y, o, o + d + .02, "flrtb")
     w.box(s.c, "kit_bronze", u - wide / 2 - .02, u + wide / 2 + .02, y + h, y + h + .04, o, o + d + .02, "flrtb")
-    K.glow(s.ctx, w, K.Rect(u - wide / 2, u + wide / 2, y, y + h), o + d + .01, "lit_warm" if h < .5 else "lit_neutral")     # (a tall warm one would count as a window)
+    n = math.ceil(h / .5)                                           # (what is over half a metre tall counts as a window: lit in pieces)
+    for k in range(n):
+        K.glow(s.ctx, w, K.Rect(u - wide / 2, u + wide / 2, y + h * k / n, y + h * (k + 1) / n), o + d + .01, "lit_warm")
 
 
 # ---- 874-880 ------------------------------------------------------------------------------------
@@ -150,11 +152,14 @@ def b874(s):
 
     def slab(u0, u1, o0, o1, y, faces="flr"):
         t.box(s.m, ST, u0, u1, -.1, y, o0, o1, faces + "t")
-    slab(d0, d1, -.02, e0, FL)
+    LO = FL - .025                                                  # a landing behind each flight, a hair over the deck: so the bake
+    for a, b in stairs:                                             # (collision_steps.mjs) takes them for two ways up and not for one
+        slab(a, b, -.02, e0, FL)
     for a, b in t.spans(stairs, d0, d1):
-        slab(a, b, e0, e1, FL)
-        K.pipe_rail(s.d, w, [(a + .06, FL, e1 - .08), (b - .06, FL, e1 - .08)], .95, 4, IR, .022, 1.5, effort=1)
-        t.box(s.d, T, a, b, FL - .09, FL + .005, e1, e1 + .03, "ftb")
+        slab(a, b, -.02, e0, LO)
+        slab(a, b, e0, e1, LO)
+        K.pipe_rail(s.d, w, [(a + .06, LO, e1 - .08), (b - .06, LO, e1 - .08)], .95, 4, IR, .022, 1.5, effort=1)
+        t.box(s.d, T, a, b, LO - .09, LO + .005, e1, e1 + .03, "ftb")
         if b - a > 1.5:
             WS.shrubs(s.m, t, a + .15, b - .15, e1 + .08, e1 + .5, -.05, .8, max(2, round((b - a) / 1.3)), 1, True)
     for a, b in stairs:
@@ -604,7 +609,8 @@ def forecourt(s, q):
                 x = u + .22 + (z - u - .44) * k / m
                 t.box(s.d, I, x - .01, x + .01, .35, .74, o - .01, o + .01, "flrk")
     for k, u in enumerate((14.0, 17.4, 20.8)):
-        K.lathe(s.m, t, (u, 0, 2.3), [(.16, 0), (.16, .12), (.06, .14), (.035, 9.2)], "kit_alum", sides=6, back=True)
+        t.box(s.m, S, u - .25, u + .25, -.1, .5, 2.05, 2.55, "flrkt")     # (the foot is what stops the player)
+        K.lathe(s.d, t, (u, .5, 2.3), [(.1, 0), (.1, .1), (.055, .12), (.035, 8.7)], "kit_alum", sides=6, back=True)
         K.lathe(s.d, t, (u, 9.2, 2.3), [(.08, 0), (.09, .08), (0, .18)], "kit_brass", sides=6, back=True)
         mat = "aw_flag_banner_blue" if k == 1 else "aw_flag_banner"
         p = [(u + .05, 9.0, 2.3), (u + .75, 8.86, 2.45), (u + 1.5, 8.9, 2.25)]
