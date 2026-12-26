@@ -99,7 +99,9 @@ class Front:
         return (self.u(c), y, o)
 
     def wall(self, m, mat, a, b, y0, y1, holes=(), o=0.0):
-        """The wall from a to b between y0 and y1, open where holes (a, b, y0, y1) are."""
+        """The wall from a to b between y0 and y1, open where holes (a, b, y0, y1) are. Its pieces lap by a few
+        millimetres: where a long edge meets the corner of a shorter one the sky would show through as specks."""
+        e = .003 if y1 - y0 > .1 else 0
         a, b = min(a, b), max(a, b)
         cut = [h for h in holes if h[0] < b - 1e-6 and h[1] > a + 1e-6 and h[2] < y1 - 1e-6 and h[3] > y0 + 1e-6]
         ys = sorted({y0, y1} | {y for h in cut for y in h[2:4] if y0 < y < y1})
@@ -118,7 +120,7 @@ class Front:
                 rows.append([lo, hi, s])
         for lo, hi, s in rows:
             for p, q in s:
-                self.rect(m, mat, p, q, lo, hi, o)
+                self.rect(m, mat, p - e, q + e, lo - e, hi + e, o)
 
     def light(self, ctx, a, b, y0, y1, o, mat, spans=NIGHT):
         if ctx.lit is not None:
