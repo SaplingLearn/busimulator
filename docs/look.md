@@ -6,16 +6,18 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Effect | What it does here | Where | From |
 |---|---|---|---|
 | Procedural grain | asphalt, concrete, brick, stone and grass have their own grain | `src/look-grain.js`, `src/street-surface.js` | low |
-| Grooves (normal relief) | joints between bricks and slabs are cut in and catch the sun on one side | `src/street-surface.js` | high |
+| Grooves (normal relief) | joints between bricks, slabs and boards, roof tiles and shingles are cut in and catch the sun on one side | `src/street-surface.js`, `src/building-surface.js` | streets: high, walls and roofs: medium |
 | Roughness | wet film and standing pools beside dry paving; the pools stand where the ground dips | `WET_GLSL` in `src/street-surface.js`, `src/weather.js` | low |
-| Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | high |
-| Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | high |
+| Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | medium (a cheap form), high in full |
+| Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | medium (a cheap form), high in full |
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
 | Clear shallows | the river near its bank is seen into, bent by the ripples: stones, weed, fish | `src/streets/river.js` | medium |
 | Caustics | a net of light on those stones, and thrown up onto bridge undersides and river walls | `src/streets/water-light.js`, `src/streets/mesh-kit.js` | medium (undersides and walls: low) |
-| Air | haze that pushes far roofs back, sunbeams between trees and houses, mist round lamps | `src/picture.js` | high |
+| Air | haze that pushes far roofs back; mist that lies low over ground and river in the morning; sunbeams between trees and houses, mist round lamps | `src/picture.js`; how much by the hour: `FOG` in `src/weather.js` | medium (haze and mist, inside the last pass), high (beams as well, a pass of its own) |
+| Lens | what lies far behind the point looked at goes a little out of focus | `src/picture.js` | ultra |
 | Bloom | light spreads round lamps, windows and the low sun | `src/picture.js` | medium |
 | Light through things | leaves against the sun, falling petals, blinds, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
+| Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
 | Edge light | a thin line of sky light round people | `src/character.js` | low |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
@@ -25,7 +27,10 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | In the address | |
 |---|---|
 | `wet=0` .. `wet=1` | how wet the ground is; without it the hour decides (dry by day, wet from about 19:00 to the morning). The `P` key steps through by the hour, dry, damp, after rain |
+| `fog=0` .. `fog=1` | how much mist; without it the hour decides (most about 6 in the morning, none by day) |
 | `season=spring`, `autumn`, `winter` | trees, and what falls from them |
+| `dof=1`, `dof=0` | the lens blur on or off (from medium) |
+| `surface=0` .. `surface=3` | how much of the walls' relief is drawn: 0 flat, 3 everything |
 | `bloom=0`, `air=0`, `mirror=0`, `ao=0`, `shadows=0` | switches one effect off |
 | `bench=1` | measures every preset on this computer (`src/bench.js`) |
 
@@ -39,3 +44,9 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   changing one.
 - No draw call is added for haze, bloom or mirrors in the scene itself; the leaves are one.
 - `src/weather.js` only changes the look. Nobody walks or drives differently on wet ground.
+- `clock.seconds` counts from 1970. In a shader's 32-bit number that moves in steps of 128 seconds: whatever sways or
+  drifts by it stands still. Hand a shader `seconds % 3600`, or count from the first frame.
+- Trees: a kind's `colony` says how its wood grows (`stiff`, `light`, `droop`, `push`, `wild`), `wood` the most triangles of
+  its four steps from near to far, `flower` its blossom; which trees blossom stands in `BLOOM` in `src/trees/place.js`.
+- Walls: at medium the relief costs no further look into a table; high adds one on roofs (water marks) and one on brick
+  close by.
