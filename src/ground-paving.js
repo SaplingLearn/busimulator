@@ -16,7 +16,7 @@ const BAND = 6.5;                    // m: GROUND_OPTIONS.pavedReach, paved alon
 const COURSE = 0.61;                 // m: the pavers along the walls
 /** The avenue's brick strip: [side, from, to (chainage), brick, granite band behind it] (central.md 2.1, 2.2). */
 const STRIPS = [['N', 205, 1040, 1.1, 0.3], ['S', 205, 1040, 0.5, 0]];
-const EDGING = 0.17, GAP = 0.05;     // m: the flush stone along a driveway, the open joint in front of it
+const EDGING = 0.17;                 // m: the flush stone along a driveway
 const WALK = { main: 5.6, other: 3.4 }; // m of sidewalk that goes on over a driveway
 
 /** A way without what runs in the cutting: runs of points. */
@@ -169,7 +169,7 @@ export function paintDrives(b, col, y, plan) {
       const j = (i + 1) % n, L = hyp(X(j) - X(i), Z(j) - Z(i)), e = nor(i), mx = (X(i) + X(j)) / 2, mz = (Z(i) + Z(j)) / 2, s0 = run; run += L;
       if (plan.inLot(mx + e[0] * 0.6, mz + e[1] * 0.6)) continue;
       const S = (w0, w1, c) => flat(b, [X(i) + out[i][0] * w0, Z(i) + out[i][1] * w0, X(j) + out[j][0] * w0, Z(j) + out[j][1] * w0, X(j) + out[j][0] * w1, Z(j) + out[j][1] * w1, X(i) + out[i][0] * w1, Z(i) + out[i][1] * w1], [s0, w0, s0 + L, w0, s0 + L, w1, s0, w1], c, y);
-      S(0, EDGING, col.laneEdge); S(-GAP, 0, col.edgeJoint);
+      S(0, EDGING, col.laneEdge);
     }
   }
   for (const w of plan.walks) flat(b, w.q, w.at, col.driveWalk, y);
