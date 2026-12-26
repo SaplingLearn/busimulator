@@ -43,7 +43,7 @@ vec2 ringOf(vec2 o, float age, float high) { float r = max(length(o), 0.02), w =
 vec2 ringsAt(vec2 p, float t) {
   vec2 c = floor(p / 8.0); float every = 9.0 + 14.0 * ringHash(c + 1.3), n = t / every + 7.0 * ringHash(c + 8.7), age = fract(n) * every; n = floor(n);
   if (age > 5.0 || ringHash(c + n * 1.7) > 0.5) return vec2(0.0);
-  return ringOf(p - (c + 0.5 + 0.42 * (vec2(ringHash(c + n + 2.1), ringHash(c + n + 5.9)) - 0.5)) * 8.0, age, 0.55);
+  return ringOf(p - (c + 0.5 + 0.42 * (vec2(ringHash(c + n + 2.1), ringHash(c + n + 5.9)) - 0.5)) * 8.0, age, 1.2);
 }
 /** The rowing boat's mark on the water at p: slope, and z how much it has smoothed out the ripples. */
 vec3 wakeAt(vec2 p) {
@@ -75,7 +75,7 @@ export function createWaterLife(water) {
   function settle(k, s) {
     place[k] = s;
     if (s < 0) { uShoal.value[k].set(0, 0, 0, 0); return; }
-    const big = 0.11 + 0.10 * hash(s * 0.37);
+    const big = 0.14 + 0.11 * hash(s * 0.37);
     for (let j = 0, i = k * FISH; j < FISH; j++, i++) {
       const a = hash(s * 1.7 + j * 3.1) * 6.28, r = 0.25 + 0.8 * hash(s + j * 7.7); own[i] = hash(s * 2.3 + j * 1.9);
       x[i] = S[s] + S[s + 4] * 2.2 + Math.cos(a) * r; z[i] = S[s + 1] + S[s + 5] * 2.2 + Math.sin(a) * r; dir[i] = Math.atan2(S[s + 3], S[s + 2]) + (a - 3) * 0.3; v[i] = 0.2; beat[i] = a; bend[i] = scare[i] = 0; size[i] = big * (0.85 + 0.35 * own[i]);

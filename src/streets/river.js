@@ -478,7 +478,7 @@ void main() {
     light *= 0.10 + 0.95 * day;
     if (px < 0.035) for (int k = 0; k < ${SHOALS}; k++) { // fish: their shadows on the bed, then they themselves half way down; dark back, silver flank
       bed *= 1.0 - 0.5 * sunny * fishAt(k, q - sunDir.xz / max(sunDir.y, 0.3) * 0.2, px + 0.02).x;
-      vec2 f = fishAt(k, p + bent * D * 0.55, px); bed = mix(bed, mix(vec3(0.016, 0.019, 0.011), vec3(0.20, 0.19, 0.13), smoothstep(0.62, 1.0, f.y) * 0.8), f.x * 0.96);
+      vec2 f = fishAt(k, p + bent * D * 0.55, px); bed = mix(bed, mix(vec3(0.014, 0.017, 0.010), vec3(0.33, 0.31, 0.22), smoothstep(0.55, 1.0, f.y) * 0.8), f.x * 0.96);
     }
     float way_ = D * sqrt(1.0 + dot(bent, bent));
     vec3 through = exp(-way_ * vec3(0.66, 0.60, 1.25));                       // what is left of the light in this tea-brown river

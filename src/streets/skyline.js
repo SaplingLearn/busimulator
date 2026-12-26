@@ -17,6 +17,7 @@ import * as THREE from 'three';
 export const COLS = 2048, ROWS = 128, BLOCK = 32;
 export const STEEP = 0.62, BEND = 1.5;         // the steepest row (rise over run); rows lie closer near the horizon
 export const LIGHT = 4;                        // the light that white stands for
+const LEAP = 6;                                // blocks a frame when everything has changed
 const NEAR = 12, FAR = 950;                    // m: what is nearer than NEAR is in the last frame or nowhere
 const CELL = 2, BOX = { x0: -1500, x1: 1560, z0: -730, z1: 250 };
 const LAND = 1, HALF = 0.5;                    // heights: 0 water, 1 land at y = 0, then half metres
@@ -245,10 +246,11 @@ export function createSkyline() {
   return {
     update(ctx, seen) {
       if (!seen) return;
+      const still = ctx.params?.has('t') ?? false; // (a frozen picture has all of it at once)
       if (!ready) {
         if (!ctx.cityLights?.group || !ctx.ground?.treePlan || !ctx.waterBank) return; // the world is still being put together
         work ??= survey(ctx);
-        const t0 = performance.now(), still = ctx.params?.has('t') ?? false; // (a frozen picture has it at once)
+        const t0 = performance.now();
         do if (work.next().done) break; while (still || performance.now() - t0 < 3);
         took += performance.now() - t0;
         if (!ready) return;
@@ -261,15 +263,15 @@ export function createSkyline() {
       const wide = flat < 0.75 ? Math.PI : Math.min(Math.PI, Math.atan(1 / (P[0] * (flat - Math.min(0.5, 1 / P[5]) * Math.sqrt(1 - flat * flat)) || 1e-3)) + 0.12), mid = Math.atan2(-e[10], -e[8]);
       n = wide >= Math.PI ? blocks : Math.min(blocks, Math.ceil((wide / Math.PI) * blocks) + 1); first = wide >= Math.PI ? 0 : Math.floor(((mid - wide) / (2 * Math.PI)) * blocks);
       let far = 0; for (let i = 0; i < n; i++) if (stale(name(i), eye, hour) === 2) far++;
-      if (far > 5) { // a leap, or the first time: all of them at once
-        for (let i = 0; i < n; i++) if (stale(name(i), eye, hour) === 2) block(name(i), eye, light, hour);
+      if (far > 5) { // a leap, or the first time: LEAP of them a frame
+        for (let i = 0; i < n && (still || drawn < LEAP); i++) if (stale(name(i), eye, hour) === 2) block(name(i), eye, light, hour);
         whole.needsUpdate = true;
       } else for (let i = 0; i < n; i++) { // one a frame, the worst first
         const b = name((turn + i) % n); if (stale(b, eye, hour) < (far ? 2 : 1)) continue;
         block(b, eye, light, hour); ctx.renderer.copyTextureToTexture(part[b], whole, null, _to.set(0, b * BLOCK, 0));
         turn = (turn + i + 1) % n; break;
       }
-      farUniforms.uFarOn.value = 1; ms = performance.now() - t0;
+      if (far <= drawn) farUniforms.uFarOn.value = 1; ms = performance.now() - t0;
     },
     stats: () => (ready ? `far side ${drawn} of ${blocks} blocks, ${ms.toFixed(1)} ms; the survey took ${took.toFixed(0)}` : 'far side: not surveyed yet'),
     get map() { return M; }, picture,
