@@ -84,7 +84,7 @@ def lamp(s, w, u, y, wide=.2, h=.4, o=0.0, d=.14):
     w.box(s.d, "kit_lamp", u - wide / 2, u + wide / 2, y, y + h, o, o + d, "flrtb")
     w.box(s.c, "kit_bronze", u - wide / 2 - .02, u + wide / 2 + .02, y - .04, y, o, o + d + .02, "flrtb")
     w.box(s.c, "kit_bronze", u - wide / 2 - .02, u + wide / 2 + .02, y + h, y + h + .04, o, o + d + .02, "flrtb")
-    K.glow(s.ctx, w, K.Rect(u - wide / 2, u + wide / 2, y, y + h), o + d + .01, "lit_warm")
+    K.glow(s.ctx, w, K.Rect(u - wide / 2, u + wide / 2, y, y + h), o + d + .01, "lit_warm" if h < .5 else "lit_neutral")     # (a tall warm one would count as a window)
 
 
 # ---- 874-880 ------------------------------------------------------------------------------------
