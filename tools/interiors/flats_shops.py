@@ -291,8 +291,435 @@ def bicycle_shop(I, b):
     D.finish()
 
 
-FRONT = {"relation/9686033": ("door", 0), "relation/9686032": ("door", 0)}
-DRAW = {"way/1189253162": h714, "way/1189253163": h712, "way/1189253164": h710, "way/1189253165": h708, "relation/9686033": noodle_bar, "relation/9686032": bicycle_shop}
+# ---- the apartment house round a deep court ---------------------------------------------------------------------------------
+
+def lobby(D):
+    """The entrance of an apartment house: letter boxes, a bench, a mirror over a table, a runner."""
+    walls = D.walls(blank=True)
+    D.wall("mailboxes", "mid", walls, front=0.6)
+    D.wall("parcel_lockers", "any", walls, front=0.6)
+    D.wall("fireplace_marble", "any", walls, front=0.7, tint="mantel") if D.r.area > 22 else None
+    t = D.wall("table_console", "any", walls, front=0.6, tint="wood")
+    D.on(t, "flowers", 0, 0)
+    _sets.above(D, t, "mirror_wall", y=0.95, tint="frame")
+    for p in ("bench_pad", "armchair_club", "umbrella_stand", "noticeboard"):
+        D.wall(p, "any", front=0.4 if p in ("bench_pad", "armchair_club") else 0, tint="cloth")
+    m = D.middle(1.4, 2.2, (0, 90), 0.2)
+    D.spot("rug_border", *m, tint="rug") if m else None
+    _sets.plant(D, 3)
+    D.lamp("chandelier_small" if D.r.h > 3.4 else "pendant_globe", spacing=3.4)
+    _sets.fittings(D, curtains="tied", pictures=3)
+    D.finish()
+
+
+def cycles(D):
+    """Where the bicycles of a house stand."""
+    for k in range(3):
+        D.wall(("flats_bike_rack", "flats_bike_rack_b")[k % 2], "any", front=0.7)
+    for p in ("flats_bicycle", "flats_bicycle_step"):
+        m = D.middle(0.7, 1.8, (0, 90), 0.4)
+        D.spot(p, *m, tint=("cloth", "accent")[p.endswith("step")]) if m else None
+    for p in ("shelf_stock", "broom_set", "box_carton", "stepladder"):
+        D.wall(p, "any", front=0.2)
+    D.lamp("strip_light", spacing=2.8)
+    D.switches()
+    D.finish()
+
+
+def gym(D):
+    """A few machines for the people of the house."""
+    for p in ("mirror_full", "mirror_full", "rack_dumbbells", "mats_rolled", "water_cooler", "rack_kettlebells"):
+        D.wall(p, "any", front=0.6 if p.startswith("rack") else 0.1)
+    for p in ("treadmill", "bike_spin", "elliptical", "rower", "bench_flat", "mat_exercise"):
+        q = D.box(p)
+        m = D.middle(q[1] - q[0], q[5] - q[4], (0, 90), 0.3, near=(D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
+        D.spot(p, *m, tint="accent") if m else None
+    D.lamp("troffer" if D.r.h < 3 else "strip_hung", spacing=2.8)
+    _sets.fittings(D, curtains="none", pictures=1)
+    D.finish()
+
+
+def court_house(I, b):
+    """Two wings and a bar round a court open to the street: two entrances, two stairs, a passage in the middle of
+    every wing. Below a flower shop, a common room at the court, a gym and the laundry; about every fourth flat open."""
+    P = Plan(I, b, "T3", "S4", "H2")
+    fr = sorted((d for d in b.doors if abs((d.facing + 180) % 360 - 180) < 8 and d.v < 3), key=lambda d: d.u)
+    low = min(fr, key=lambda d: d.y)                        # the shop's door lies a few steps down
+    d0, d1 = [d for d in fr if d is not low]
+    P.floors((d0.y, 3.95), (4.5, 3.05), (7.88, 3.05), (11.25, 3.05), (14.62, 3.05))
+    doors_first(I, b)
+    I.even_windows()
+    S = _sets
+    l0, l1, r0, r1, v0, v1 = 7.4, 9.0, 28.0, 29.6, 24.6, 26.1
+    sl, sr = (8.72, 11.1), (9.9, 12.28)                     # the bays of the two stairs
+    H = []
+    for k in range(5):
+        H.append(P.room(k, "corridor", "hall", (None, 6.9, None, v1), corridor, always=True, plants=3, board=k == 0, like="corridor",
+                        cut=[(None, None, l0, sl[0]), (None, sl[1], l0, None), (l1, None, r0, v0), (r1, None, None, sr[0]), (r1, sr[1], None, None)]))
+    il, ir = min(p[0] for p in H[1].ring), max(p[0] for p in H[1].ring)
+    P.stairs(H, (il + 0.03, sl[0] + 0.03, l0 - 0.72, sl[1] - 0.03), up="left", turn="right")
+    P.stairs(H, (r1 + 0.72, sr[0] + 0.03, ir - 0.03, sr[1] - 0.03), up="right", turn="left")
+    I.lift((l0 - G - 1.7, sl[1] + G, l0 - G, sl[1] + G + 1.7), [(k, h, "left") for k, h in enumerate(H)], name="A")
+    I.lift((r1 + G, sr[1] + G, r1 + G + 1.7, sr[1] + G + 1.7), [(k, h, "right") for k, h in enumerate(H)], name="B")
+    el, er = sl[1] + 2 * G + 1.7, sr[1] + 2 * G + 1.7
+    plan = {"A": ((None, None, l0 - G, sl[0] - G), "S1", ("right", 6.9, 8.6)), "B": ((l0, None, 14.18, 6.78), "U2", (l0, l1)),
+            "C": ((l1 + G, 6.9, 13.37, 15.6), "S9"), "D": ((l1 + G, 15.72, 13.37, v0 - G), "U3"), "E": ((None, el, l0 - G, v1), "S5", ("right", 15.0, 22.0)),
+            "F": ((None, v1 + G, 13.2, None), "S7", (l0, 12.8)), "K": ((13.32, v1 + G, 23.6, None), "S3", (14.0, 23.0)), "M": ((14.0, 19.3, 23.2, v0 - G), "S2", (14.5, 22.8)),
+            "N": ((23.72, v1 + G, None, None), "S10", (24.0, r1)), "O": ((23.83, 15.72, r0 - G, v0 - G), "U1"), "P": ((23.83, 6.9, r0 - G, 15.6), "S12"),
+            "Q": ((22.73, None, r1, 6.78), "S6", (r0, r1)), "R": ((r1 + G, None, None, sr[0] - G), "S8", ("left", 7.0, 9.6)), "T": ((r1 + G, er, None, v1), "U4", ("left", 16.0, 24.0))}
+    open_ = {1: {"A", "M", "O", "R"}, 2: {"B", "E", "N"}, 3: {"C", "K", "T"}, 4: {"F", "P", "Q"}}
+    for k in range(1, 5):
+        P.flats(k, H[k], plan, open_=open_[k])
+    # the ground floor
+    P.flats(0, H[0], {t: plan[t] for t in "CDEOPRT"}, open_={"D", "P"})
+    for d, n, x0, x1, at in ((d0, 0, 6.98, 10.1, (l0 + l1) / 2), (d1, 1, 27.1, 30.2 - G, (r0 + r1) / 2)):
+        q = P.room(0, "lobby", "hall", (x0, None, x1, 6.78), lobby, always=True)
+        P.gap(q, H[0], at=at, w=1.3)
+        if n == 0:
+            m = P.room(0, "parcel room", "room", (x1 + G, None, 14.18, 6.78), S.store)
+        else:
+            m = P.room(0, "gym", "best", (22.73, None, x0 - G, 6.78), gym, opts=dict(floor_mat="rubber_black"))
+        P.door(q, m, glazed=0.6 if n else 0)
+    P.mood("shop", "S11")
+    sh = P.room(0, "flower shop", "shop", (None, None, 6.86, sl[0] - G), S.shop, "plants", always=True, opts=dict(y=low.y, h=d0.y + 3.95 - low.y, floor_mat="row_tile_red"))
+    P.mood()
+    co = P.room(0, "common room", "best", (14.0, 19.3, 23.2, v0 - G), S.common, fire="fireplace_wood", piano=True)
+    P.door(H[0], co, w=1.5, leaves=2, glazed=0.6, at=20.0)
+    bk = sorted((d for d in b.doors if d.v > 25), key=lambda d: d.u)
+    la = P.room(0, "laundry", "bath", (None, v1 + G, bk[0].u - 1.1 - G, None), S.laundry, 4)
+    p1 = P.room(0, "back passage", "cellar", (bk[0].u - 1.1, v1 + G, bk[0].u + 1.1, None), bins, always=True)
+    bi = P.room(0, "bicycle room", "cellar", (bk[0].u + 1.1 + G, v1 + G, 18.4, None), cycles)
+    wo = P.room(0, "boiler room", "cellar", (18.4 + G, v1 + G, bk[1].u - 1.1 - G, None), works)
+    p2 = P.room(0, "back passage", "cellar", (bk[1].u - 1.1, v1 + G, bk[1].u + 1.1, None), bins, always=True)
+    st = P.room(0, "store", "cellar", (bk[1].u + 1.1 + G, v1 + G, None, None), S.cellar)
+    P.door(H[0], la, at=8.2), P.door(H[0], p1), P.door(H[0], bi, at=16.0), P.door(H[0], wo, at=21.5), P.door(H[0], p2), P.door(p2, st)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- 642: a restaurant and a shop, lofts over them ------------------------------------------------------------------------------
+
+def restaurant(D):
+    """Booths along the wall, tables in the middle, a bar at the back."""
+    S, r = _sets, D.r
+    back = D.side("back")
+    c = S._counter(D, ("bar_counter", "bar_counter", "bar_counter"), "mid", 1.2, back, tint="wood", tint2="top")
+    for q in c or ():
+        for x in (-0.5, 0.5):
+            D.at(q, "stool_bar", x, 0.66, 180, tint="leather", tint2="metal")
+    if c:
+        D.on(c[0], "beer_taps", 0, 0, 180, top=1.08), D.on(c[-1], "till", 0.2, 0, 180, top=1.08), D.on(c[1 % len(c)], "glasses_row", 0.2, 0.05, top=1.08)
+    D.wall("back_bar", "mid", back, front=0, tint="wood")
+    blank = [e for e in D.walls(blank=True) if e not in back]
+    for k in range(5):
+        q = D.wall("booth", "end" if k == 0 else "any", blank, front=0.1, tint="leather", tint2="wood")
+        D.on(q, ("tray_meal", "condiments", "flowers")[k % 3], 0, 0.5, top=0.75)
+    S._tables(D, 6, "table_cafe_square", "chair_bentwood", 4)
+    S._tables(D, 6, "table_cafe", "chair_bentwood", 2)
+    D.wall("desk_concierge", "corner", D.side("front"), front=0.5, tint="wood")
+    for p in ("coat_hooks", "exit_wall", "extinguisher", "menu_board_small", "umbrella_stand"):
+        D.wall(p, "any", front=0, y=0.1 if p == "exit_wall" else 0)
+    S.plant(D, 4)
+    D.pictures(5)
+    D.lamp("pendant_cone", spacing=2.5)
+    S.fittings(D, curtains="none", pictures=0)
+    D.finish()
+
+
+def big_kitchen(D):
+    """The kitchen of a restaurant: ranges under a hood, steel tables, the wash-up."""
+    q = D.wall("range_restaurant", "mid", D.walls(blank=True), front=0.9)
+    _sets.above(D, q, "hood_kitchen")
+    D.on(q, "flats_pots", 0, 0.38, top=0.94)
+    for p in ("fryer", "oven_pizza", "sink_commercial", "dishwasher_pass", "rack_dishes", "fridge_reach", "fridge_reach", "shelf_stock", "shelf_stock"):
+        D.wall(p, "any", front=0.7)
+    for _ in range(2):
+        m = D.middle(1.8, 0.8, (0, 90), 0.75)
+        t = D.spot("table_prep", *m) if m else None
+        D.on(t, "trays", 0.4, 0, top=0.9), D.on(t, "flats_pots", -0.4, 0, top=0.9)
+    for p in ("mop_bucket", "extinguisher", "broom_set", "trash_station"):
+        D.wall(p, "any", front=0)
+    D.lamp("strip_light_long", spacing=2.6)
+    D.switches()
+    D.finish()
+
+
+def lofts(I, b):
+    """A lobby between a restaurant and a shop; above them six lofts to a floor, their kitchens and baths inside, their
+    living rooms at the big windows. A third of them stands open."""
+    P = Plan(I, b, "T8b", "S9", "H3", inset=0.36, odd=True, wood="#A97C50")
+    d = b.doors[0]
+    P.floors((d.y, 4.1), (4.6, 4.05), (9.2, 3.7), (13.4, 3.7), (17.6, 3.7), (21.8, 3.6))
+    tame(I, b)
+    doors_first(I, b)
+    I.even_windows()
+    S = _sets
+    x0, x1, f, z = 9.6, 11.2, 9.72, 25.73                   # the passage, between its two cross bars
+    y0, y1 = 12.4, 14.8                                     # the bay of the stair
+    H = [P.room(0, "lobby", "hall", (4.9, None, 13.4, 17.0), lobby, always=True, cut=[(None, None, x0, y0), (None, y1, x0, None), (x1 + 0.6, 9.5, None, None)])]
+    for k in range(1, 6):
+        H.append(P.room(k, "corridor", "hall", (4.9, f, 13.0, z), corridor, always=True, plants=2, like="corridor",
+                        cut=[(None, None, 8.0, y0), (None, f + 1.5, x0, y0), (None, y1, x0, z - 1.5), (None, z - 1.5, 8.0, None), (x1, f + 1.5, None, z - 1.5)]))
+    P.stairs(H, (4.95, y0 + 0.05, 9.2, y1 - 0.05), up="left", turn="right")
+    I.lift((x0 - G - 1.7, y1 + G, x0 - G, y1 + G + 1.7), [(k, h, "left") for k, h in enumerate(H)])
+    plan = {"A": ((None, None, 10.3, f - G), "S9", (8.3, 10.2)), "B": ((10.42, None, None, f - G), "S3", (10.6, 12.8)), "C": ((13.0 + G, f, None, 14.8), "S11"),
+            "D": ((x1 + G, 14.92, None, 20.9), "U5", (15.4, 20.4)), "E": ((13.0 + G, 21.02, None, z), "S6"), "F": ((None, z + G, 10.3, None), "U1", (8.3, 10.1)), "J": ((10.42, z + G, None, None), "S12", (10.6, 12.8))}
+    open_ = {1: {"B", "F"}, 2: {"A", "D"}, 3: {"C", "J"}, 4: {"D"}, 5: {"B", "E"}}
+    for k in range(1, 6):
+        P.flats(k, H[k], plan, open_=open_[k])
+        P.shut(H[k], "left", 19.0), P.shut(H[k], "left", 22.0)
+    P.mood("food", "S7", 1)
+    re = P.room(0, "restaurant", "shop", (None, None, x0 - G, y0 - G), restaurant, always=True, opts=dict(floor_mat="row_boards_dark", walls={"left": "flats_brick"}))
+    ki = P.room(0, "restaurant kitchen", "bath", (None, y0, x0 - G, 24.0), big_kitchen, cut=[(4.78, None, None, y1 + 2 * G + 1.7)], opts=dict(floor_mat="tile_grey"))
+    P.mood("shop", "U4", 2)
+    sh = P.room(0, "record shop", "shop", (x1 + 0.6 + G, None, None, 16.0), S.shop, "records", always=True, cut=[(None, None, 13.4 + G, 9.5 + G)])
+    st = P.room(0, "store", "cellar", (x1 + 0.6 + G, 16.0 + G, None, 21.0), S.store)
+    P.mood()
+    P.door(H[0], re, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(re, ki, w=0.9, at=2.6), P.door(H[0], sh, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(sh, st)
+    pa = P.room(0, "back passage", "hall", (x0, 17.0 + G, x1 + 0.6, None), corridor, board=True, always=True)
+    P.door(H[0], pa, glazed=0.6)
+    g = P.room(0, "gym", "best", (x1 + 0.6 + G, 21.0 + G, None, None), gym, opts=dict(floor_mat="rubber_black"))
+    q = P.room(0, "bicycle room", "cellar", (None, 24.0 + G, 5.4, None), cycles)
+    m = P.room(0, "parcel room", "room", (5.4 + G, 24.0 + G, x0 - G, None), S.store)
+    P.door(pa, g, glazed=0.6), P.door(pa, m), P.door(m, q)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- 660: offices in an old showroom ------------------------------------------------------------------------------------------------
+
+def desks(D, n=4, long=False, soft=False):
+    """An open office: islands of four desks, shelves with models and samples, a corner to sit in."""
+    S = _sets
+    part = "flats_desks_4_long" if long else "flats_desks_4"
+    q = D.box(part)
+    for _ in range(n):
+        m = D.middle(q[1] - q[0] + 0.3, q[5] - q[4] + 0.3, (0, 90), 0.45, near=(D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
+        D.spot(part, *m, tint="cloth", tint2="wood") if m else None
+    if soft:
+        m = D.middle(3.2, 2.6, (0, 90), 0.5)
+        if m:
+            g = D.spot("rug_large", *m, tint="rug")
+            D.at(g, "sofa_modern", 0, -0.95, 180, tint="cloth"), D.at(g, "table_coffee", 0, 0, 0, tint="wood")
+            for x in (-0.6, 0.6):
+                D.at(g, "chair_lounge", x, 1.0, 0, tint="cloth2")
+    m = D.middle(1.9, 0.9, (0, 90), 0.8)
+    t = D.spot("table_high", *m, tint="wood") if m else None
+    S.seats(D, t, "stool_bar", 4, tint="leather", tint2="metal")
+    D.on(t, "flats_model", 0, 0), D.on(t, "mug", 0.5, 0.2)
+    for p in ("flats_pinboard", "whiteboard", "flats_shelf_show", "bookcase_low", "copier", "cabinet_lateral", "flats_pinboard", "whiteboard_mobile", "coat_hooks", "water_cooler", "bin_recycling"):
+        D.wall(p, "any", front=0.5 if p in ("copier", "cabinet_lateral", "bookcase_low") else 0.1, tint="wood")
+    S.plant(D, 6)
+    D.pictures(2)
+    D.lamp("strip_hung", spacing=2.9)
+    S.fittings(D, curtains="roller", pictures=1)
+    D.finish()
+
+
+def break_room(D):
+    """The kitchen of an office: a long table, a counter, a sofa."""
+    S = _sets
+    w = D.wall("kitchen_run", "mid", D.walls(blank=True), front=0.9, tint="unit", tint2="top") or D.wall("kitchen_run_small", "any", front=0.9, tint="unit", tint2="top")
+    D.beside(w, "fridge", 1), D.on(w, "coffee_maker", 0.5, 0), D.on(w, "kettle", 0.8, 0)
+    for _ in range(2):
+        m = D.middle(2.0, 0.9, (0, 90), 0.7)
+        t = D.spot("table_dining", *m, tint="wood") if m else None
+        S.seats(D, t, "chair_stack", 6, tint="cloth")
+        D.on(t, "fruit_bowl", 0, 0), D.on(t, "mug", 0.5, 0.2)
+    for p in ("sofa_2", "vending_snacks", "noticeboard", "bin_recycling", "clock_wall", "poster"):
+        D.wall(p, "any", front=0.5 if p in ("sofa_2", "vending_snacks") else 0, tint="cloth")
+    S.plant(D, 3)
+    D.lamp("pendant_dome", spacing=2.6)
+    S.fittings(D, curtains="roller", pictures=2)
+    D.finish()
+
+
+def yoga(D):
+    """A studio with mats in rows before a mirror."""
+    r = D.r
+    e = D.walls(blank=True)[0]
+    D.wall("flats_bars", "mid", e, front=0.5, tint="wood")
+    for _ in range(2):
+        D.wall("mirror_full", "any", e, front=0)
+    u = r.rect[0] + 1.6
+    while u < r.rect[2] - 1.0:
+        v = r.rect[1] + 1.8
+        while v < r.rect[3] - 1.2:
+            D.spot("mat_exercise", u, v, 0, tint=("cloth", "cloth2", "accent")[int(u + v) % 3])
+            v += 2.4
+        u += 1.35
+    for p in ("flats_mats", "mats_rolled", "flats_towels", "balls_cart", "bench_pad", "speaker_floor", "plant_palm", "cubbies"):
+        D.wall(p, "any", front=0.2, tint="wood" if p == "cubbies" else "cloth")
+    D.lamp("pendant_globe_large", spacing=3.2)
+    _sets.fittings(D, curtains="sheer", pictures=2)
+    D.finish()
+
+
+def showroom(I, b):
+    """Tall floors behind wide glass: a furniture shop and a cafe at the pavement with a yoga studio behind them, four
+    floors of open offices, each a different firm's; one floor stays shut."""
+    P = Plan(I, b, "T8a", "S9", "O", inset=0.4, wood="#B58A5A", cloth="#46616B")
+    d = b.doors[0]
+    P.floors((d.y, 4.1), (4.7, 3.7), (8.55, 3.3), (12.0, 3.3), (15.5, 3.3), (19.0, 3.8))
+    tame(I, b)
+    doors_first(I, b)
+    I.even_windows()
+    S = _sets
+    x0, x1, f, z = 16.5, 19.3, 11.0, 21.4                   # the hall before the lifts
+    y1 = f + 2.4
+    H = [P.room(0, "lobby", "hall", (13.0, None, 23.7, z), lobby, always=True, cut=[(None, 8.0, x0, None), (17.0, None, None, 8.0), (x1, None, None, f), (x1, y1, None, None)])]
+    for k in range(1, 6):
+        H.append(P.room(k, "lift hall", "hall", (x0, f, 23.7, z), corridor, always=True, plants=2, board=True, like="lifts", cut=[(x1, y1, None, None)]))
+    P.stairs(H, (x1 + 0.35, f + 0.05, 23.65, y1 - 0.05), up="right", turn="left")
+    for n, v in (("A", y1 + G), ("B", y1 + 2 * G + 1.7)):
+        I.lift((x1 + G, v, x1 + G + 1.7, v + 1.7), [(k, h, "right") for k, h in enumerate(H)], name=n)
+    v2 = y1 + 3 * G + 3.4
+    looks = {1: "S9", 2: "U5", 3: "O3", 5: "S3"}
+    for k in range(1, 6):
+        if k == 4:
+            for wall, at in (("left", 15.0), ("front", 18.0), ("back", 18.0)):
+                P.shut(H[k], wall, at, w=1.0)
+            continue
+        P.mood(f"firm {k}", looks[k], k)
+        wc = P.room(k, "washroom", "bath", (x1 + G, v2, 25.0, z), S.washroom, 3)
+        P.door(H[k], wc)
+        long = k % 2 == 0
+        cut = P.clear(k, (0.4, 0.4, x0 - G, 31.0), 1, 13.0 if k in (2, 5) else z)
+        a = P.room(k, "open office", "best", (None, None, x0 - G, cut), desks, 9 if cut > 16 else 5, long, True)
+        r = P.room(k, "meeting room", "room", (x0, None, 21.2, f - G), S.seminar)
+        t = P.room(k, "break room", "kitchen", (21.2 + G, None, None, f - G), break_room)
+        P.door(H[k], a, w=1.5, leaves=2, glazed=0.9, at=12.0), P.door(H[k], r, glazed=0.9, at=17.9), P.door(r, t, glazed=0.6)
+        c = P.clear(k, (0.4, z, 27.0, 31.4), 0, 8.4)
+        e = P.clear(k, (0.4, z, 27.0, 31.4), 0, x1 + 0.6)
+        if cut < 16:
+            m = P.room(k, "workshop" if k == 5 else "open office", "best", (None, cut + G, x0 - G, None), desks, 5, not long, False, cut=[(c, z, None, None)])
+            P.door(a, m, w=1.5, leaves=2, glazed=0.9, at=8.0), P.door(H[k], m, glazed=0.6, at=17.5)
+        else:
+            m = P.room(k, "library", "best", (None, cut + G, c, None), S.library)
+            P.door(a, m, glazed=0.6)
+        n = P.room(k, "office", "room", (c + G, z + G, e, None), S.office, 5)
+        q = P.room(k, "small meeting room" if k != 3 else "director's room", "room", (e + G, z + G, None, None), S.seminar if k != 3 else S.study)
+        P.door(H[k], n, at=17.4, glazed=0.6), P.door(n, q, glazed=0.6)
+        P.mood()
+    P.mood("rooms", "S5", 1)
+    sh = P.room(0, "furniture shop", "shop", (None, None, 13.0 - G, 13.0), S.shop, "furniture", always=True)
+    P.mood("cafe", "S2", 2)
+    ca = P.room(0, "cafe", "shop", (17.0 + G, None, None, f - G), S.shop, "cafe", always=True, cut=[(None, 8.0 - G, x1 + G, None)])
+    P.mood("yoga", "S12", 3)
+    yo = P.room(0, "yoga studio", "best", (None, 13.0 + G, x0 - G, 24.4), yoga, opts=dict(floor_mat="maple_strip"))
+    ch = P.room(0, "changing room", "bath", (None, 24.4 + G, 7.0, None), S.washroom, 3)
+    of = P.room(0, "office", "room", (7.0 + G, 24.4 + G, x0 - G, None), S.office, 3)
+    P.mood()
+    wc = P.room(0, "washroom", "bath", (x1 + G, v2, 25.0, z), S.washroom, 3)
+    st = P.room(0, "store", "cellar", (x0, z + G, None, None), S.store)
+    P.door(H[0], sh, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(H[0], ca, w=1.5, leaves=2, glazed=0.9, at=4.5), P.door(H[0], yo, w=1.5, leaves=2, glazed=0.6, at=16.0), P.door(yo, ch), P.door(yo, of), P.door(H[0], wc), P.door(H[0], st)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- 644 to 652: one office building over three plots -----------------------------------------------------------------------------------
+
+MID = "way/485216311"                                       # the outside lists the windows and doors of all three here
+SIDES = {"way/485216309": -1, "way/485216313": 1}
+
+
+def plots(I, b):
+    """The same floors run through three plots; each plot is a building of its own to the game, joined by wide openings
+    at the lines between them. Stairs, lifts and washrooms stand in the middle one."""
+    from ._facade import Door, Window, of
+    S, n = _sets, SIDES.get(b.ref, 0)
+    P = Plan(I, b, "T8c", "O3", "O", inset=0.36, wood="#C2A27A", cloth="#3F5E6E", accent="#C98A3A")
+    ys = ((0.0, 4.25), (4.75, 3.75), (8.75, 3.75), (12.75, 3.75), (16.75, 3.75), (20.75, 3.6), (24.55, 4.7))
+    P.floors(*ys)
+    mid = b if not n else of(MID)
+    if n:
+        turn = lambda q: Window(q.i, *b.local(*mid.world(q.u, q.v)), q.w, q.y0, q.y1, q.facing, q.kind, q.storey)
+        b.windows[:] = [turn(q) for q in mid.windows]
+    tame(I, b, bays=3.4)
+    b.windows[:] = [w for w in b.windows if -0.2 < w.u < b.W + 0.2]
+    if n > 0:                                               # the second front door stands before this plot
+        d = max(mid.doors, key=lambda d: d.u)
+        b.doors.append(Door(d.i, *b.local(*mid.world(d.u, d.v)), d.w, d.h, d.y, d.facing, d.leaf, d.glazed, d.kind, d.run, d.recess, d.look, d.leaves, d.hand))
+    elif not n:
+        b.doors[:] = [d for d in b.doors if d.u < b.W]
+    doors_first(I, b)
+    I.even_windows()
+    glass = min(w.v for w in b.windows if w.y0 < 1) + 0.2   # the glass of the ground floor stands back, that of the top floor too
+    top = min(w.v for w in b.windows if w.y0 > 25 and abs((w.facing + 180) % 360 - 180) < 8) + 0.2
+    shut = {4, 5}
+    # the ways between the plots: (floor, v on the middle plan, width, a leaf?)
+    ways = [(0, 6.0, 1.6, True)] + [(k, v, 2.6, False) for k in (1, 2, 3, 6) for v in (7.2, 27.0)]
+    side_u = lambda s_, v: b.local(*mid.world(line(s_, v), v))
+    ends = sorted(mid.outline)
+    west, east = sorted(ends[:2], key=lambda p: p[1]), sorted(ends[2:], key=lambda p: p[1])
+    line = lambda s_, v: (lambda p, q: p[0] + (q[0] - p[0]) * (v - p[1]) / (q[1] - p[1]))(*(west if s_ < 0 else east))      # where the middle plot ends
+    def join(rooms):
+        for side in ((-1, 1) if not n else (-n,)):
+            other = {-1: "way/485216309", 1: "way/485216313"}[side] if not n else MID
+            for k, v, w, leaf in ways:
+                r = rooms.get((k, v, side if not n else 0))
+                if r:
+                    I.link(r, other, side_u(n or side, v), w=w, h=2.4 if not leaf else 2.15, **(dict(leaf="#2E3438", leaves=2, glazed=0.9, frame="#2E3438") if leaf else dict(leaf=None, frame=P.fin.f["trim"])))
+    J = {}
+    if n:
+        P.mood("shop", "S8" if n < 0 else "S10", 1)
+        a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, 17.0), S.shop, "copies" if n < 0 else "optician", always=True)
+        P.mood()
+        t = P.room(0, "store", "cellar", (None, 17.0 + G, None, 23.0), S.store)
+        w = P.room(0, "washroom", "bath", (None, 23.0 + G, None, 26.0), S.washroom, 2)
+        P.door(a, t), P.door(t, w)
+        J[0, 6.0, 0] = a
+        for k in (1, 2, 3, 6):
+            P.mood(f"team {n * k % 3}", ("O1", "S9", "O4")[(k + n) % 3], k)
+            c = P.clear(k, (0.36, 10, b.W, 20), 1, 15.6)
+            f = P.room(k, "open office", "best", (None, top if k == 6 else None, None, c), desks, 5, k % 2 == 0, k in (2, 6))
+            if n < 0:
+                m = P.room(k, "meeting room", "room", (None, c + G, None, 21.6), S.seminar)
+                g = P.room(k, "open office", "best", (None, 21.6 + G, None, None), desks, 3, k % 2 == 1)
+            else:
+                m = P.room(k, "break room", "kitchen", (None, c + G, None, 21.6), break_room)
+                g = P.room(k, "library" if k == 2 else "open office", "best", (None, 21.6 + G, None, None), *((S.library,) if k == 2 else (desks, 3)))
+            P.door(f, m, w=1.4, leaves=2, glazed=0.9), P.door(m, g, w=1.4, leaves=2, glazed=0.9)
+            P.mood()
+            J[k, 7.2, 0], J[k, 27.0, 0] = f, g
+    else:
+        x0, x1, f, z = 3.9, 6.3, 12.2, 22.5
+        y1 = f + 2.4
+        H = [P.room(0, "lobby", "hall", (None, glass, None, z), lobby, always=True, cut=[(None, y1, x0, None), (x1, f - G, None, None)])]
+        J[0, 6.0, -1] = J[0, 6.0, 1] = H[0]
+        for k in range(1, 7):
+            H.append(P.room(k, "lift hall", "hall", (None, f, x1, z), corridor, always=True, plants=2, board=True, like="lifts", cut=[(None, y1, x0, None)]))
+        x = box(P.shape((None, 14.0, None, 20.0)))
+        P.stairs(H, (x[0] + 0.02, f + 0.05, x0 + 0.75, y1 - 0.05), up="left", turn="right")
+        for m, v in (("A", y1 + G), ("B", y1 + 2 * G + 1.7)):
+            I.lift((x0 - G - 1.7, v, x0 - G, v + 1.7), [(k, h, "left") for k, h in enumerate(H)], name=m)
+        for k in range(7):
+            w1 = P.room(k, "washroom", "bath", (x1 + G, f, None, f + 3.4), S.washroom, 3, like="wash 1", always=True)
+            P.door(H[k], w1)
+            if k in shut:
+                P.shut(H[k], "front", 5.1, w=1.0), P.shut(H[k], "back", 5.1, w=1.0), P.shut(H[k], "right", 17.6), P.shut(H[k], "right", 20.6)
+                continue
+            w2 = P.room(k, "tea kitchen", "kitchen", (x1 + G, f + 3.4 + G, None, z), S.kitchen, always=True)
+            P.door(H[k], w2)
+            if k == 0:
+                q = P.room(0, "bicycle room", "cellar", (None, z + G, None, None), cycles)
+                P.door(H[0], q)
+                continue
+            P.mood(f"team {k % 3}", ("O1", "S9", "O4")[k % 3], k)
+            a = P.room(k, "reception" if k == 1 else "open office", "best", (None, top if k == 6 else None, None, f - G), *((S.reception,) if k == 1 else (desks, 3, k % 2 == 1)))
+            c = P.room(k, "meeting room" if k % 2 else "open office", "best", (None, z + G, None, None), *((S.seminar,) if k % 2 else (desks, 2)))
+            P.mood()
+            P.door(H[k], a, w=1.4, leaves=2, glazed=0.9, at=5.1), P.door(H[k], c, w=1.4, leaves=2, glazed=0.9, at=5.1)
+            for s_ in (-1, 1):
+                J[k, 7.2, s_], J[k, 27.0, s_] = a, c
+    join(J)
+    ways_in(I, b)
+    P.dress()
+
+
+FRONT = {"relation/9686033": ("door", 0), "relation/9686032": ("door", 0), "way/485216309": 160.32, "way/485216313": 160.32}
+DRAW = {"way/1189253162": h714, "way/1189253163": h712, "way/1189253164": h710, "way/1189253165": h708, "relation/9686033": noodle_bar, "relation/9686032": bicycle_shop,
+        "way/1189253160": court_house, "way/485216314": lofts, "way/29559484": showroom, "way/485216309": plots, "way/485216311": plots, "way/485216313": plots}
 BUILDINGS = set(DRAW)
 
 

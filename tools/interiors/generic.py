@@ -12,6 +12,7 @@ from . import _generic_kit, _sets
 from ._plans import G, Plan, bare, behind, bins, box, corridor, doors_first, tame, ways_in, works
 from ._builder import rect_ring, rot_of
 from ._dress import Dress
+from ._facade import Window
 from ._materials import M
 from .kit import _draw as kit
 
@@ -357,7 +358,7 @@ def model_room(D):
     t = D.spot("workbench", *m, tint="wood") if m else None
     D.on(t, "flats_model", 0, 0)
     for x in (-0.5, 0.5):
-        D.at(t, "stool_lab" if "stool_lab" in D.I.kit.parts else "stool_wood", x, 0.7, 180, tint="wood")
+        D.at(t, "stool_lab", x, 0.7, 180, tint="wood")
     w = D.wall("workbench", "mid", D.walls(blank=True), front=0.8, tint="wood")
     D.on(w, "printer_3d", -0.5, 0)
     D.on(w, "papers", 0.3, 0.1, 15)
@@ -595,7 +596,7 @@ def twin(I, b, finish, looks, shut):
             ki = P.room(k, "kitchen", "kitchen", out(5.4 + G, m + 1.35), S.kitchen)
             ba = P.room(k, "bathroom", "bath", out(m + 1.35 + G, big - 1.1 - 2 * G), S.bath)
             pa = P.room(k, "passage", "hall", (None, m + G, ha[1], big - G) if side == 0 else (ha[0], m + G, None, big - G), S.hall, seat=False, coats=True, always=True,
-                        cut=[out(None, big - 1.1 - G)])
+                        cut=[(None, None, far, big - 1.1 - G) if side == 0 else (far, None, None, big - 1.1 - G)])
             bed = P.room(k, "bedroom", "bed", (None, big, wall - half, None) if side == 0 else (wall + half, big, None, None), S.bedroom)
             bend_ = c + bend
             oth = P.room(k, "small bedroom" if k else "garden room", "bed", (wall + half, big, bend_ - half, None) if side == 0 else (bend_ + half, big, wall - half, None), S.bedroom if k else S.study, **(dict(guest=True) if k else {}))
@@ -613,11 +614,693 @@ def aberdeen_21(I, b):
     twin(I, b, "T2", ("S4", "U2", "S1", "S12", "S6", "U3"), {(0, 1), (2, 0)})
 
 
+# ---- 141 Carlton Street: a big old family house ---------------------------------------------------------------------------------------
+
+def cottage(I, b):
+    """A hall with the stair on its left, a long living room in the low wing, dining room and library along the right
+    side, the kitchen at the back; five bedrooms; a studio and a playroom under the roof."""
+    P = Plan(I, b, "T6", "S6", "H1", curtains="tied")
+    P.floors((b.doors[0].y, 3.15), (3.85, 2.85), (7.3, 2.5))
+    doors_first(I, b)
+    S, d = _sets, b.doors[0]
+    w = min(p[0] for p in b.outline if p[1] < 0.5) + 0.33   # the main part begins here, the wing lies to its left
+    r = d.u + 1.65                                          # the hall's right wall
+    st = (w + 0.02, 3.5, w + 2.12, 7.15)
+    H = [P.room(0, "hall", "hall", (w, None, r, 8.6), S.hall, always=True), P.room(1, "landing", "hall", (w, None, r, 10.1), S.hall, coats=False), P.room(2, "attic landing", "hall", (w, None, r, 8.6), S.landing, kind="home")]
+    P.stairs(H, st)
+    li = P.room(0, "living room", "best", (None, None, w - G, None), S.living, fire="fireplace_wood", piano="piano_grand", cut=[(w - 0.4, 13.0, None, None)])
+    di = P.room(0, "dining room", "best", (r + G, None, None, 5.9), S.dining, size="table_dining_large", fire="fireplace_wood")
+    lb = P.room(0, "library", "best", (12.0 + G, 5.9 + G, None, 9.6), S.study)
+    wc = P.room(0, "washroom", "bath", (r + G, 5.9 + G, 12.0, 7.7), S.washroom, 1, always=True)
+    pa = P.room(0, "pantry", "kitchen", (r + G, 7.7 + G, 12.0, 9.6), S.closet, always=True)
+    ki = P.room(0, "kitchen", "kitchen", (r + G, 9.6 + G, None, None), S.kitchen)
+    ga = P.room(0, "garden room", "room", (w, 8.6 + G, r, None), S.living, tv=False)
+    P.door(H[0], li, at=7.9), P.gap(H[0], di, at=2.3, w=1.4), P.door(H[0], wc), P.door(H[0], ga, at=r - 0.9, glazed=0.6), P.door(ga, ki), P.gap(di, lb, w=1.3), P.door(pa, ki), P.door(li, ga, at=11.0, w=1.3, leaves=2, glazed=0.6)
+    a1 = P.room(1, "bedroom", "bed", (None, None, w - G, 8.4), S.bedroom, fire="fireplace_cold")
+    a2 = P.room(1, "child's room", "bed", (None, 8.4 + G, w - G, None), S.child, cut=[(w - 0.4, 13.0, None, None)])
+    a3 = P.room(1, "large bedroom", "best", (r + G, None, None, 5.2), S.bedroom, fire="fireplace_wood")
+    a4 = P.room(1, "sewing room", "room", (r + G, 5.2 + G, None, 8.8), S.study)
+    a5 = P.room(1, "guest room", "bed", (r + G, 8.8 + G, None, None), S.bedroom, guest=True)
+    ba = P.room(1, "bathroom", "bath", (w, 10.1 + G, r, None), S.bath, "claw")
+    for q, at in ((a1, 7.75), (a2, 9.3), (a3, 1.8), (a4, 7.6), (a5, 9.5), (ba, r - 1.0)):
+        P.door(H[1], q, at=at)
+    st_ = P.room(2, "studio", "best", (r + G, None, None, 7.0), attic_studio)
+    pl = P.room(2, "playroom", "best", (r + G, 7.0 + G, None, None), S.games)
+    bo = P.room(2, "box room", "bed", (w, 8.6 + G, r, None), S.store)
+    P.door(H[2], st_, at=1.9), P.door(H[2], pl, at=7.9), P.door(H[2], bo, at=r - 1.0)
+    ways_in(I, b)
+    P.dress()
+
+
+def attic_studio(D):
+    """Easels, a long table with paints, an old sofa."""
+    for _ in range(3):
+        m = D.middle(0.9, 0.9, (0, 90, 45), 0.5, near=(D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
+        D.spot("easel", *m[:2], D.rng.uniform(0, 360)) if m else None
+    t = D.wall("workbench", "mid", front=0.8, tint="wood")
+    for x, p in ((-0.6, "flowers"), (-0.2, "mug"), (0.2, "books_open"), (0.6, "fruit_bowl")):
+        D.on(t, p, x, 0.0)
+    D.at(t, "stool_wood", 0.1, 0.7, 180, tint="wood")
+    D.wall("sofa_2", "any", front=0.7, tint="cloth2")
+    D.wall("shelf_stock", "any", front=0.5)
+    D.wall("trunk", "any", front=0.3)
+    D.wall("chest_drawers", "any", front=0.4, tint="wood")
+    _sets.plant(D, 2)
+    D.pictures(4)
+    D.lamp("pendant_cone", n=3)
+    _sets.fittings(D, curtains="roller", pictures=0)
+    D.finish()
+
+
+# ---- 150 Mountfort Street: a practice for physiotherapy ------------------------------------------------------------------------------------
+
+def exercise_room(D):
+    r = D.r
+    for part, n in (("flats_bars", 3), ("rack_dumbbells", 1), ("mats_rolled", 1), ("rack_kettlebells", 1), ("mirror_full", 2)):
+        for _ in range(n):
+            D.wall(part, "any" if n > 1 else "mid", D.walls(blank=True), front=0.6 if part != "mirror_full" else 0.3, tint="wood")
+    m = D.middle(2.3, 1.9, (0, 90), 0.4)
+    D.spot("flats_mats", *m, tint="accent") if m else None
+    for part in ("treadmill", "bike_spin", "bike_recumbent", "rower", "elliptical"):
+        if part in kit.names():
+            b = D.box(part)
+            m = D.middle(b[1] - b[0], b[5] - b[4], (0, 90), 0.4, near=(r.rect[0] + 1.6, D.rng.uniform(*r.rect[1::2])))
+            D.spot(part, *m) if m else None
+    m = D.middle(0.8, 2.0, (0, 90), 0.5)
+    D.spot("bench_flat", *m) if m else None
+    D.wall("balls_cart", "corner", front=0.2)
+    D.wall("water_cooler", "any", front=0.3)
+    D.wall("bench_pad", "any", front=0.4, tint="cloth")
+    D.wall("clock_wall", "any", front=0)
+    _sets.plant(D, 2)
+    D.lamp("strip_hung", spacing=2.6)
+    _sets.fittings(D, curtains="none", pictures=1)
+    D.finish()
+
+
+def treatment(D):
+    m = D.middle(0.75, 2.0, (90, 0), 0.6)
+    t = D.spot("table_exam", *m) if m else None
+    D.on(t, "pillow", 0, -0.7, 0, 0.8, "cover") if t else None
+    D.wall("unit_base", "corner", front=0.6, tint="unit", tint2="top")
+    D.wall("basin_wall", "any", front=0.5)
+    D.wall("chair_sled", "any", front=0.4, tint="cloth")
+    D.wall("stool_lab", "any", front=0.2, tint="cloth")
+    D.wall("skeleton_model", "corner", front=0.1) if D.r.area > 12 else None
+    D.wall("coat_hooks", "any", front=0.2, tint="wood")
+    D.wall("poster", "any", front=0, tint="accent")
+    D.wall("mats_rolled", "any", front=0.3)
+    D.wall("bin_waste", "corner", front=0)
+    D.lamp("troffer", spacing=2.4)
+    _sets.fittings(D, curtains="roller", pictures=1)
+    D.finish()
+
+
+def practice(I, b):
+    """One floor in an L behind long glass: people wait in the middle, three rooms to be treated in, a room full of
+    apparatus that looks over the garden."""
+    P = Plan(I, b, "T7", "O2", "O", wood="#C9A878", cloth="#3E7476", accent="#D08B4A")
+    P.floors((b.doors[0].y, 3.25))
+    tame(I, b, bays=1.5)
+    doors_first(I, b)
+    S, d = _sets, b.doors[0]
+    a, z, m = d.u - 4.3, d.u + 2.0, 4.6
+    deep = max(p[1] for p in b.outline if p[0] > d.u)       # the right part of the L ends here
+    side = min(p[0] for p in b.outline if p[1] > deep + 1 and p[0] > 4)
+    w = P.room(0, "waiting room", "best", (a, None, z, m), S.reception, always=True)
+    e = P.room(0, "exercise room", "best", (None, m + G, side - 0.33, None), exercise_room, opts=dict(floor_mat="maple_strip"))
+    o = P.room(0, "office", "room", (None, None, a - G, m), S.office, 2, cut=[(None, 2.6 - G, 2.2 + G, None)])
+    c = P.room(0, "washroom", "bath", (None, 2.6, 2.2, m), S.washroom, 1)
+    t1 = P.room(0, "treatment room", "room", (z + G, None, None, 3.1), treatment)
+    t2 = P.room(0, "treatment room", "room", (z + G, 3.1 + G, None, None), treatment)
+    t3 = P.room(0, "treatment room", "room", (side - 0.33 + G, m + G, z, None), treatment)
+    P.door(w, o, at=1.6), P.door(o, c), P.door(w, t1, at=2.0), P.door(w, t2, w=0.8), P.door(w, t3), P.door(w, e, w=1.5, leaves=2, glazed=0.9, at=(a + side) / 2)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- the shops round the corner of Beacon Street ----------------------------------------------------------------------------------------------
+
+def bakery_cafe(D):
+    """A long counter with cakes at the inner side, an oven behind it, tables along the curved glass."""
+    S, r = _sets, D.r
+    inner = max((e for e in range(len(r.ring)) if not any(q[0] == e for q in D.windows)), key=lambda e: r.edge(e)[2])
+    c = S._counter(D, ("counter_pastry", "counter_pastry", "counter_plain", "counter_plain", "counter_pastry"), "mid", 1.5, [inner], tint="wood")
+    if len(c) > 3:
+        D.on(c[2], "till", 0, 0, 180, top=1.0), D.on(c[3], "espresso_machine", 0, 0, 180, top=1.0)
+    for part in ("oven_pizza", "back_bar", "shelf_shop", "fridge_drinks", "sink_commercial"):
+        D.wall(part, "any", [inner], front=0.5, tint="wood")
+    D.wall("menu_board", "mid", [inner], front=0)
+    n = 0
+    for w in sorted(D.windows, key=lambda w: w[0]):         # a table at every pane
+        a, b, L, d, nn = r.edge(w[0])
+        t = (w[1] + w[2]) / 2
+        q = D.spot("table_cafe", a[0] + d[0] * t + nn[0] * 1.0, a[1] + d[1] * t + nn[1] * 1.0, 0, tint="top")
+        if q:
+            S.seats(D, q, "chair_bentwood", 3, tint="cloth", tint2="wood")
+            D.on(q, ("mug", "flowers", "tray_meal", "laptop")[n % 4], 0.05, 0.03, 40 * n)
+            n += 1
+    S._tables(D, 9, "table_cafe_square", "chair_windsor", 2)
+    D.wall("sofa_2", "any", front=0.6, tint="cloth")
+    S.plant(D, 5)
+    D.pictures(4)
+    for p in ("exit_wall", "extinguisher", "coat_hooks", "bin_swing"):
+        D.wall(p, "any", front=0, y=0.1 if p == "exit_wall" else 0)
+    D.lamp("pendant_cone", spacing=2.6)
+    D.switches()
+    D.finish()
+
+
+def corner_shops(I, b):
+    """Five shops behind the curved glass, each with its own back door: a laundry, a barber, second-hand clothes,
+    a bakery with a cafe, second-hand books."""
+    S, R = _sets, b.outline
+    P = Plan(I, b, "T4", "U2", "S", inset=0.35)
+    P.floors((0.05, 3.35))
+    doors_first(I, b)
+    half = G / 2
+    p1, p2 = R[1], R[2]                                      # where the glass of one shop ends and that of the next begins
+    p3, p4 = R[8], R[21]
+    inn = next(p for p in R if abs(p[0] - 15.25) < 0.6 and p[1] > 20)      # the inner corner that the third wall runs to
+    f = math.hypot(p3[0] - inn[0], p3[1] - inn[1])
+    q = ((p3[0] - inn[0]) / f, (p3[1] - inn[1]) / f)
+    A, B = (inn[0] - q[0] * 6, inn[1] - q[1] * 6), (p3[0] + q[0] * 9, p3[1] + q[1] * 9)
+    n = (-q[1] * half, q[0] * half)                         # to the side of the big shop
+    big = [(A[0] + n[0], A[1] + n[1]), (B[0] + n[0], B[1] + n[1]), (60, 0), (60, p4[1] - half), (19.6 - half, p4[1] - half), (19.6 - half, 60), (-20, 60)]
+    third = [(p2[0] + half, -20), (60, -20), (B[0] - n[0], B[1] - n[1]), (A[0] - n[0], A[1] - n[1]), (p2[0] + half, 40)]
+    def shop(label, shape, look, what, *a, front=None, over=(), cut=(), **o):
+        P.mood(label, look)
+        r = P.room(0, label, "shop", shape, what, *a, always=True, cut=cut, opts=o)
+        P.mood()
+        return r
+    def back(label, rect, what, *a, poly=None, **k):
+        return P.room(0, label, "bath" if label == "washroom" else "cellar", rect, what, *a, poly=poly, always=True, **k)
+    one = shop("laundry", (None, None, p1[0] - half, 11.5), "U4", S.shop, "wash", floor_mat="checker_bw", wall_mat="#D7E3E4/plaster")
+    e = back("back passage", (None, 11.5 + G, 3.0, None), bins)
+    w = back("washroom", (3.0 + G, 11.5 + G, p1[0] - half, 13.6), S.washroom, 1)
+    s = back("boiler room", (3.0 + G, 13.6 + G, p1[0] - half, None), works)
+    P.door(one, e), P.door(e, w), P.door(e, s)
+    two = shop("barber", (p1[0] + half, None, p2[0] - half, 11.8), "S10", S.shop, "barber", floor_mat="tile_white", dado=("tile_subway", 1.3))
+    x = min((d for d in b.doors if 160 < d.facing < 215 and p1[0] < d.u < p2[0]), key=lambda d: d.u).u
+    e = back("back passage", (x - 0.95, 11.8 + G, x + 0.95, None), bins)
+    w = back("washroom", (p1[0] + half, 11.8 + G, x - 0.95 - G, None), S.washroom, 1)
+    s = back("store", (x + 0.95 + G, 11.8 + G, p2[0] - half, None), S.store)
+    P.door(two, e), P.door(e, w), P.door(e, s)
+    three = shop("second-hand clothes", third, "U3", S.shop, "clothes", cut=[(None, 14.4, None, None)], floor_mat="row_boards_warm")
+    s = back("store", None, S.store, poly=third, cut=[(None, None, None, 14.4 + G)])
+    P.door(three, s)
+    four = shop("bakery and cafe", big, "S2", bakery_cafe, cut=[(None, None, 19.6, None), (None, 24.0, 19.6 + 0.01, None)], floor_mat="row_boards_arts", walls={"left": "flats_brick"})
+    k = back("bakehouse", None, bakehouse, poly=big, cut=[(19.6 - half + 0.0, None, None, None), (None, 26.8, None, None)])
+    e = back("back passage", None, bins, poly=big, cut=[(19.6 - half, None, None, None), (None, None, None, 26.8 + G), (None, 31.2, None, None)])
+    s = back("cold store", None, S.store, poly=big, cut=[(19.6 - half, None, None, None), (None, None, None, 31.2 + G)])
+    P.gap(four, k, at=21.5, w=1.2), P.door(k, e), P.door(e, s)
+    five = shop("second-hand books", (22.4 + G, p4[1] + half, None, None), "S11", S.shop, "books", floor_mat="row_parquet")
+    e = back("back passage", (19.6 + half, 30.4, 22.4, None), bins)
+    w = back("washroom", (19.6 + half, 28.0, 22.4, 30.4 - G), S.washroom, 1)
+    s = back("store", (19.6 + half, p4[1] + half, 22.4, 28.0 - G), S.store)
+    P.door(five, e), P.door(e, w), P.door(five, s)
+    ways_in(I, b)
+    P.dress()
+
+
+def bakehouse(D):
+    for part in ("oven_pizza", "range_restaurant", "sink_commercial", "fridge_reach", "rack_dishes", "shelf_stock"):
+        D.wall(part, "any", front=0.6)
+    for _ in range(2):
+        m = D.middle(1.8, 0.8, (0, 90), 0.6)
+        t = D.spot("table_prep", *m) if m else None
+        D.on(t, "trays", 0.3, 0.0, top=0.9)
+    D.wall("broom_set", "any", front=0)
+    D.wall("extinguisher", "any", front=0)
+    D.lamp("strip_light_long", spacing=2.4)
+    D.switches()
+    D.finish()
+
+
+# ---- an old house with a chapel room ------------------------------------------------------------------------------------------------
+
+def chapel_room(D):
+    """Chairs in rows before a plain altar at the back wall between two windows, round figures over it, a small organ."""
+    r = D.r
+    a = max((e for e in range(len(r.ring)) if r.edge(e)[4][1] < -0.7), key=lambda e: r.edge(e)[2])      # the back wall
+    p, _, L, d, n = r.edge(a)
+    free = sorted((w[1], w[2]) for w in D.windows if w[0] == a)
+    gaps = [(q[0] + o[1]) / 2 for o, q in zip(free, free[1:])]
+    t = min(gaps or [L / 2], key=lambda t: abs(t - L / 2))
+    D.wall("generic_altar", t, a, front=1.0, over=True)
+    for k, x in enumerate((-0.62, 0.0, 0.62)):
+        D.wall(f"generic_roundel_{k + 1}", t + x, a, front=0, y=2.35 + (0.3 if k == 1 else 0), over=False)
+    c = (p[0] + d[0] * t, p[1] + d[1] * t)
+    for s in (-1, 1):
+        D.spot("candlestick_floor", c[0] + s * 1.35, c[1] - 0.6, 0)
+        D.spot("flowers_large", c[0] + s * 1.9, c[1] - 0.5, 0)
+    D.spot("lectern", c[0] + 2.3, c[1] - 1.7, 0, tint="wood")
+    D.spot("rug_runner", c[0], c[1] - 4.3, 90)
+    top, first = r.rect[3] - 2.6, r.rect[1] + 1.5
+    v = top
+    while v > first:
+        for s in (-1, 1):
+            for i in range(5):
+                u = c[0] + s * (0.95 + i * 0.58)
+                if r.rect[0] + 0.7 < u < r.rect[2] - 0.7:
+                    D.spot("chair_ladder", u, v, 180, tint="wood", tint2="cloth")
+        v -= 0.98
+    D.wall("piano_upright", "corner", front=0.8, tint="wood")
+    D.wall("board_hymns", "any", front=0, tint="wood")
+    D.wall("candles_votive", "corner", front=0.6)
+    D.wall("bookcase_low", "any", front=0.5, tint="wood")
+    D.lamp("generic_paper_lamp", spacing=2.9)
+    _sets.fittings(D, curtains="none", pictures=0)
+    D.finish()
+
+
+def chapel_house(I, b):
+    """Three floors round a small light well: a hall and the stair before it, the chapel room behind it, rooms for
+    reading, eating and talking along the sides."""
+    P = Plan(I, b, "T1", "S7", "H1", ceiling="pendant_school")
+    P.floors((b.doors[0].y, 3.95), (4.5, 2.8), (7.65, 2.8))
+    doors_first(I, b)
+    S, W = _sets, 0.66                                      # the walls of the well are thick, its panes stand well inside them
+    well = [w for w in b.windows if 2 < w.u < b.W - 2 and 2 < w.v < b.D - 2]
+    l, r = min(w.u for w in well) - W, max(w.u for w in well) + W
+    f, z = min(w.v for w in well) - W, max(w.v for w in well) + W
+    c0, c1 = 4.9, 11.4
+    H = []
+    e = P.room(0, "entrance hall", "hall", (5.9, None, c1, 6.1), S.reception, always=True)
+    for k in range(3):
+        H.append(P.room(k, "stair hall" if k == 0 else "landing", "hall", (c0, 6.1 + G, c1, None), corridor if k else S.hall, always=True, board=True,
+                        cut=[(l, f, None, None), (6.38, z - G, None, None)] + ([(None, 24.6, None, None)] if k else []), **(dict(seat=True) if k == 0 else dict(plants=2))))
+    P.stairs(H, (c1 - 2.2, 7.4, c1 - 0.02, 11.5))
+    P.gap(e, H[0], w=2.0)
+    a = P.room(0, "reading room", "best", (None, None, 5.9 - G, 6.1), S.library)
+    o = P.room(0, "office", "room", (None, 6.1 + G, c0 - G, 11.8), S.office, 2)
+    q = P.room(0, "quiet room", "best", (None, 11.8 + G, c0 - G, z), quiet_room)
+    w = P.room(0, "washroom", "bath", (None, z + G, c0 - G, 20.75), S.washroom, 3)
+    v = P.room(0, "side room", "room", (None, 20.75 + G, c0 - G, None), S.store)
+    d = P.room(0, "dining room", "best", (c1 + G, None, None, 11.75), S.dining, "table_dining_large", "fireplace_marble")
+    ki = P.room(0, "kitchen", "kitchen", (r, 11.75 + G, None, z), S.kitchen)
+    ch = P.room(0, "chapel room", "best", (6.38 + G, z + G, None, None), chapel_room)
+    P.door(e, a, w=1.3, leaves=2, glazed=0.6), P.door(e, d, w=1.3, leaves=2, glazed=0.6, at=3.0), P.door(d, ki)
+    P.door(H[0], ch, w=1.4, leaves=2, at=20.8)
+    for x in (o, q, w, v):
+        P.door(H[0], x)
+    for k in (1, 2):
+        big = P.room(k, "meeting room" if k == 1 else "music room", "best", (6.38 + G, z + G, None, None), S.seminar if k == 1 else S.music, **(dict(fire="fireplace_cold") if k == 1 else {}))
+        mi = P.room(k, "sitting room" if k == 1 else "study", "best", (5.9, None, c1, 6.1), S.living if k == 1 else S.study, **(dict(tv=False, fire="fireplace_wood") if k == 1 else {}))
+        P.door(H[k], big, w=1.3, leaves=2, at=21.0), P.door(H[k], mi, at=7.0)
+        fr = P.room(k, "guest room", "bed", (None, None, 5.9 - G, 6.1), S.bedroom, guest=True, fire="fireplace_cold")
+        P.door(mi, fr)
+        ri = P.room(k, "library" if k == 1 else "sewing room", "best", (c1 + G, None, None, 8.75), S.library if k == 1 else S.study)
+        P.door(mi, ri, at=4.5)
+        s1 = P.room(k, "study", "room", (c1 + G, 8.75 + G, None, 12.4), S.study)
+        P.door(ri, s1)
+        w = P.room(k, "bathroom", "bath", (None, z + G, c0 - G, 20.75), S.bath, "claw" if k == 2 else None)
+        P.door(H[k], w)
+        g = P.room(k, "guest room", "bed", (None, 6.1 + G, c0 - G, 11.8), S.bedroom, guest=k == 1)
+        P.door(H[k], g)
+        for x in (14.8, 23.0):
+            P.shut(H[k], "left", x)
+    ways_in(I, b)
+    P.dress()
+
+
+def quiet_room(D):
+    """Cushions on the floor, a low table, a plant."""
+    for x in range(5):
+        m = D.middle(0.8, 0.8, margin=0.25, near=(D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
+        D.spot("ottoman", *m, tint="cloth2" if x % 2 else "cloth") if m else None
+    D.wall("bench_pad", "any", front=0.4, tint="cloth")
+    t = D.wall("table_console", "mid", D.walls(blank=True), front=0.6, tint="wood")
+    for x, p in ((-0.35, "candle_jar"), (0.0, "flowers"), (0.35, "candle_jar")):
+        D.on(t, p, x, 0)
+    D.wall("mats_rolled", "corner", front=0.2)
+    D.wall("coat_hooks", "any", front=0.2, tint="wood")
+    _sets.plant(D, 2)
+    D.pictures(2)
+    D.lamp("pendant_globe", n=2)
+    _sets.fittings(D, curtains="sheer", pictures=0)
+    D.finish()
+
+
+# ---- the children's house ----------------------------------------------------------------------------------------------------------------
+
+def play(D, what="blocks", small=2):
+    """A group's room: low shelves and hooks round the walls, small tables, a rug with things to play with."""
+    S, rng = _sets, D.rng
+    D.wall("generic_shoe_rack", "any", front=0.4, tint="wood")
+    D.wall("coat_hooks", "any", y=-0.5, front=0.3, tint="wood")
+    for n in ("generic_shelf_low", "generic_books_low", "generic_shelf_low", "cubbies", "generic_shelf_low"):
+        D.wall(n, "any", front=0.5, tint="wood")
+    first = {"kitchen": ("generic_play_kitchen", "generic_play_kitchen"), "sand": ("generic_sand_table", "easel"), "blocks": ("generic_books_low", "generic_beanbag"), "music": ("piano_upright", "guitar")}[what]
+    for n in first:
+        D.wall(n, "any", front=0.6, tint="cloth2")
+    big = D.r.area > 30
+    m = D.middle(2.3, 1.7, (0, 90), 0.2, near=(D.r.rect[0] + 2.0, D.r.rect[3] - 2.0))
+    if m:
+        g = D.spot("rug_plain" if what != "music" else "rug_round", *m, tint="cloth2")
+        for i in range(5 if big else 3):
+            D.at(g, rng.choice(("generic_blocks", "generic_blocks_wood")), rng.uniform(-0.8, 0.8), rng.uniform(-0.55, 0.55), rng.uniform(0, 360))
+        D.at(g, "generic_beanbag", 1.35, 0.3, 90, tint="accent")
+    for i in range(small):
+        m = D.middle(1.5, 1.5, (0, 90), 0.45)
+        t = D.spot("generic_table_child", *m, tint="wood") if m else None
+        S.seats(D, t, "generic_chair_child", 4, tint=rng.choice(("cloth", "cloth2", "accent")))
+        D.on(t, rng.choice(("papers", "generic_blocks_wood", "fruit_bowl", "books_open")), 0.05, 0.02, 20)
+        D.on(t, "mug", -0.25, 0.12)
+    D.wall("generic_chair_rocking", "any", front=0.4, tint="wood")
+    D.wall("chest_drawers", "any", front=0.4, tint="wood")
+    D.wall("noticeboard", "any", front=0)
+    for i in range(3 if big else 1):
+        D.wall("poster", "any", front=0, tint=("accent", "cloth", "cloth2")[i % 3])
+    S.plant(D, 2)
+    D.lamp("generic_paper_lamp", spacing=2.8)
+    S.fittings(D, curtains="roller", pictures=1)
+    D.finish()
+
+
+def move_room(D):
+    """Mats, a climbing frame of blocks, balls, a bench: where they run about when it rains."""
+    m = D.middle(2.0, 4.0, (0, 90), 0.8)
+    for x in (-1.0, 0.0, 1.0):
+        D.spot("mat_exercise", m[0] + (x * 1.1 if m[2] == 0 else 0), m[1] + (0 if m[2] == 0 else x * 1.1), m[2], tint=("accent", "cloth", "cloth2")[int(x) + 1]) if m else None
+    for p in ("mats_stack", "mats_rolled", "balls_cart", "bench_pad", "generic_beanbag", "generic_beanbag", "generic_blocks", "cubbies", "piano_upright", "mirror_full"):
+        D.wall(p, "any", front=0.5 if p != "generic_blocks" else 0.1, tint="wood" if p in ("cubbies", "piano_upright") else "accent")
+    _sets.plant(D, 2)
+    D.lamp("pendant_school", spacing=3.0)
+    _sets.fittings(D, curtains="roller", pictures=3)
+    D.finish()
+
+
+def nap_room(D):
+    """Small beds in rows under a dim lamp."""
+    r = D.r
+    n = 0
+    u = r.rect[0] + 0.75
+    while u < r.rect[2] - 0.5:
+        v = r.rect[1] + 1.05
+        while v < r.rect[3] - 0.9:
+            if n < 14 and D.spot("mat_exercise", u, v, 0, tint=("cloth", "cloth2", "accent")[n % 3]):
+                D.spot("pillow", u, v - 0.6, 0, tint="cover")
+            n += 1
+            v += 2.25
+        u += 1.25
+    for p in ("generic_books_low", "generic_chair_rocking", "shelf_stock", "generic_shelf_low"):
+        D.wall(p, "any", front=0.3, tint="wood")
+    D.lamp("generic_paper_lamp", n=2)
+    _sets.fittings(D, curtains="wide", pictures=2)
+    D.finish()
+
+
+def small_wash(D):
+    """Low basins and low bowls in a row."""
+    walls = D.walls(blank=True)
+    for _ in range(2):
+        D.wall("generic_sink_low", "any", walls, front=0.6)
+    for _ in range(3):
+        D.wall("wc", "any", walls, front=0.5)
+    for p in ("changing_table", "bin_swing", "mirror_cabinet", "dispenser_soap", "dispenser_towel", "stool_low", "laundry_basket"):
+        D.wall(p, "any", front=0.3 if p == "changing_table" else 0)
+    D.lamp("troffer", spacing=2.4)
+    _sets.fittings(D, curtains="roller", pictures=1)
+    D.finish()
+
+
+def small_dining(D):
+    S = _sets
+    for i in range(5):
+        m = D.middle(1.6, 1.6, (0, 90), 0.4)
+        t = D.spot("generic_table_child", *m, tint="wood") if m else None
+        S.seats(D, t, "generic_chair_child", 4, tint=("cloth", "accent", "cloth2")[i % 3])
+        D.on(t, "tray_meal" if i % 2 else "fruit_bowl", 0, 0)
+        D.on(t, "mug", 0.25, 0.1)
+    for p in ("high_chair", "high_chair", "credenza", "generic_shelf_low", "noticeboard"):
+        D.wall(p, "any", front=0.5 if p != "noticeboard" else 0, tint="wood")
+    S.plant(D, 2)
+    D.pictures(4)
+    D.lamp("pendant_dome", spacing=2.6)
+    S.fittings(D, curtains="roller", pictures=0)
+    D.finish()
+
+
+def nursery(I, b):
+    """An old mansion with a long wing: a hall with a cross passage and the stair in the main house, two group rooms, a
+    room to sleep in, kitchen and dining room behind; in the wing one room after the other."""
+    P = Plan(I, b, "T7", "S5", "C", cloth="#5E8F88", cloth2="#D8A24A", accent="#C8644A", wood="#D2AE7A")
+    P.floors((0.12, 4.0), (4.5, 2.6))
+    doors_first(I, b)
+    S, h = _sets, G / 2
+    c0, c1 = 37.4, 41.2                                     # the passage to the back, with the stair on its left
+    H = [P.room(0, "hall", "hall", (32.9, None, None, 21.9), S.hall, always=True, letters=False, board=True, cut=[(None, None, c0, 7.2), (44.1, None, None, 7.2), (None, 9.7, c0, None), (c1, 9.7, None, None)]),
+         P.room(1, "landing", "hall", (c0, 7.3, c1, 24.0), corridor, always=True, plants=2, board=True)]
+    P.stairs(H, (c0 + 0.02, 10.9, c0 + 2.15, 14.9))
+    of = P.room(0, "office", "room", (32.9, None, c0 - G, 7.2 - G), S.office, 2)
+    ar = P.room(0, "paint room", "best", (44.1 + G, None, None, 7.2 - G), play, "sand", 1)
+    na = P.room(0, "nap room", "bed", (32.9, 9.7 + G, c0 - G, 17.0), nap_room)
+    wa = P.room(0, "children's washroom", "bath", (32.9, 17.0 + G, c0 - G, 21.9), small_wash)
+    g1 = P.room(0, "group room", "best", (c1 + G, 9.7 + G, None, 16.6), play, "blocks", 2)
+    g2 = P.room(0, "group room", "best", (c1 + G, 16.6 + G, None, None), play, "kitchen", 3, cut=[(None, 25.2, 42.0, None)])
+    ki = P.room(0, "kitchen", "kitchen", (c0, 21.9 + G, c1, None), S.kitchen)
+    di = P.room(0, "dining room", "best", (28.6, 21.9, c0 - G, None), small_dining, cut=[(32.4, None, None, 21.9 + G)])
+    mo = P.room(0, "movement room", "best", (20.0 + h, None, 28.6 - G, None), move_room, opts=dict(floor_mat="maple_strip"))
+    g3 = P.room(0, "group room", "best", (9.85, None, 20.0 - h, None), play, "music", 4)
+    ne = P.room(0, "cloak room", "hall", (None, 20.9 + h, 9.85 - G, None), play, "blocks", 1)
+    g4 = P.room(0, "toddlers' room", "best", (None, None, 9.0, 20.9 - h), play, "kitchen", 1)
+    P.door(H[0], of, at=5.0), P.door(H[0], ar, at=5.0), P.door(H[0], na, at=15.9, glazed=0.6), P.door(H[0], wa), P.door(H[0], g1, at=12.0, glazed=0.6), P.door(H[0], g2, at=18.4, glazed=0.6)
+    P.door(H[0], ki, at=40.3), P.gap(ki, di, w=1.4), P.door(di, mo, w=1.5, leaves=2, glazed=0.6), P.door(mo, g3, w=1.5, leaves=2, glazed=0.6), P.door(g3, ne, glazed=0.6), P.door(ne, g4, glazed=0.6, at=4.0)
+    u1 = P.room(1, "office", "room", (32.9, None, c0 - G, 7.3 - G), S.office, 2)
+    u2 = P.room(1, "teachers' room", "best", (c0, None, 44.1, 7.3 - G), S.living, tv=False)
+    u3 = P.room(1, "office", "room", (44.1 + G, None, None, 7.3 - G), S.office, 2)
+    u4 = P.room(1, "picture book room", "best", (32.9, 7.3, c0 - G, 12.7), S.library)
+    u5 = P.room(1, "group room", "best", (c1 + G, 7.3, None, 16.6), play, "sand", 3)
+    u6 = P.room(1, "music room", "best", (c1 + G, 16.6 + G, None, None), S.music, "piano_upright", cut=[(None, 25.2, 42.0, None)])
+    u7 = P.room(1, "tea kitchen", "kitchen", (c0, 24.0 + G, c1, None), S.kitchen, small=True)
+    u8 = P.room(1, "group room", "best", (28.6, 21.9, c0 - G, None), play, "kitchen", 3, cut=[(32.4, None, None, 21.9 + G)])
+    u9 = P.room(1, "washroom", "bath", (32.9, 12.7 + G, c0 - G, 16.4), S.washroom, 2)
+    ux = P.room(1, "workshop", "best", (20.0 + h, None, 28.6 - G, None), attic_studio)
+    P.door(H[1], u2, at=40.5), P.door(u2, u1), P.door(u2, u3), P.door(H[1], u4), P.door(H[1], u5, glazed=0.6), P.door(H[1], u6), P.door(H[1], u7), P.door(H[1], u8, at=23.2, w=0.8), P.door(H[1], u9, at=15.6), P.door(u8, ux, glazed=0.6)
+    P.shut(H[1], "left", 19.2), P.shut(ux, "left", 24.0)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- the rowing boathouse --------------------------------------------------------------------------------------------------------------------
+
+def boats(D, lines, v0, v1):
+    """Shells on padded arms, one above another, keel up; the ways between them lead to the boat doors.
+    lines: (u of a row of posts, the sides that have arms)."""
+    rng = D.rng
+    v = (v0 + v1) / 2
+    for u, sides in lines:
+        for s in sides:
+            for t in (-3.3, 0.0, 3.3):
+                D.spot("generic_rack_boats", u + s * 0.09, v + t, 90 if s > 0 else 270, force=True)
+            for i, y in enumerate((0.56, 1.26, 1.96, 2.66)):
+                kind = ("generic_hull_4", "generic_hull_2", "generic_hull_4", "generic_hull_1")[(i + int(u)) % 4]
+                if rng.random() < 0.86:
+                    D.spot(kind, u + s * 0.54, v + rng.uniform(-0.5, 0.5), 90, y=y, force=True)
+
+
+def boat_hall(D):
+    r = D.r
+    boats(D, D.lines, r.rect[1] + 1.0, r.rect[3] - 1.4)
+    for k in range(3):
+        D.wall("generic_oars", "any", D.side("front"), front=0.4)
+    for p in ("generic_vests", "generic_rope", "generic_dial", "extinguisher", "blackboard_small"):
+        D.wall(p, "any", D.side("front"), front=0.2)
+    for u, sides in D.lines[1:2]:
+        for t in (-2.6, 2.6):
+            D.spot("generic_sling", u + 2.6, r.rect[1] + 7.2 + t, 90)
+        D.spot("generic_hull_1", u + 2.6, r.rect[1] + 7.2, 90, y=0.87, force=True)
+    D.lamp("strip_light_long", spacing=3.4)
+    D.switches()
+    D.finish()
+
+
+def rigging(D):
+    """The workshop for boats: a bench, tools, oars to mend, engines of the launches."""
+    w = D.wall("workbench", "mid", D.walls(blank=True), front=0.8, tint="wood")
+    D.on(w, "radio", -0.6, -0.1), D.on(w, "papers", 0.3, 0.1, 20)
+    _sets.above(D, w, "tool_board", y=1.12)
+    m = D.middle(1.0, 8.4, (0, 90), 0.6)
+    if m and D.r.area > 45:
+        for t in (-2.2, 2.2):
+            D.spot("generic_sling", m[0] + (0 if m[2] == 0 else t), m[1] + (t if m[2] == 0 else 0), 90 if m[2] == 0 else 0)
+        D.spot("generic_hull_1", m[0], m[1], 90 if m[2] == 0 else 0, y=0.87, force=True)
+    for p in ("generic_oars", "bench_joiner", "shelf_stock", "generic_outboard", "generic_outboard", "generic_rope", "generic_paddles", "bin_waste", "stepladder", "broom_set", "drill_press", "stool_lab"):
+        D.wall(p, "any", front=0.5 if p in ("bench_joiner", "drill_press") else 0.2, tint="wood")
+    D.lamp("strip_light_long", spacing=3.0)
+    D.switches()
+    D.finish()
+
+
+def changing(D):
+    """Lockers round the walls, benches in the middle, showers at one end."""
+    r = D.r
+    for _ in range(2):
+        D.wall("shower", "corner", D.walls(blank=True), front=0.7)
+    for _ in range(2):
+        D.wall("wc_stall", "any", D.walls(blank=True), front=0.6)
+    D.wall("basins_pair", "any", front=0.6)
+    for _ in range(5):
+        D.wall("lockers", "any", front=0.7, tint="cloth")
+    for _ in range(2):
+        m = D.middle(0.45, 1.8, (0, 90), 0.75)
+        D.spot("bench_wood", m[0], m[1], m[2] + 90, tint="wood") if m else None
+    for p in ("towel_rail", "hand_dryer", "bin_swing", "laundry_basket", "coat_hooks", "mirror_full"):
+        D.wall(p, "any", front=0.2)
+    D.lamp("troffer", spacing=2.8)
+    _sets.fittings(D, curtains="none", pictures=0)
+    D.finish()
+
+
+def ergs(D):
+    """Rowing machines in a row, weights along the wall, a clock."""
+    r = D.r
+    long = r.rect[2] - r.rect[0] > r.rect[3] - r.rect[1]
+    n = 0
+    a, z = (r.rect[0], r.rect[2]) if long else (r.rect[1], r.rect[3])
+    x = a + 1.2
+    while x < z - 0.8 and n < 8:
+        c = (r.rect[1] + r.rect[3]) / 2 if long else (r.rect[0] + r.rect[2]) / 2
+        if D.spot("rower", *((x, c) if long else (c, x)), 0 if long else 90):
+            n += 1
+        x += 1.15
+    for p in ("rack_dumbbells", "mats_rolled", "rack_kettlebells", "water_cooler", "generic_dial", "clock_wall", "bench_flat", "mirror_full", "mirror_full", "balls_cart", "fan_floor", "generic_board_plain"):
+        D.wall(p, "any", front=0.6 if p.startswith("rack") else 0.1)
+    D.lamp("strip_hung", spacing=3.0)
+    _sets.fittings(D, curtains="none", pictures=2)
+    D.finish()
+
+
+def great_hall(D):
+    """The long room over the boats: tables for a dinner, cups in cases, an old shell under the ceiling."""
+    r, S = D.r, _sets
+    c = (r.rect[0] + r.rect[2]) / 2
+    D.spot("generic_hull_8", c, r.rect[1] + 2.2, 0, y=r.h - 0.62, force=True)
+    for t in (-5.0, 0.0, 5.0):
+        D.I.ceil_put(r, "pendant_school", c + t + 2.5, r.rect[1] + 6.6, tint="#3A3A38")
+    m = D.I.mesh(r)
+    for t in (-5.0, 5.0):                                   # what the shell hangs in
+        for q in (-0.31, 0.31):
+            beam(m, "steel_dark", (c + t, r.y + r.h - 0.62, r.rect[1] + 2.2 + q), (c + t, r.y + r.h, r.rect[1] + 2.2 + q), 0.02, 0.02, (0, 0, 1))
+        beam(m, "steel_dark", (c + t, r.y + r.h - 0.62, r.rect[1] + 1.87), (c + t, r.y + r.h - 0.62, r.rect[1] + 2.53), 0.03, 0.03)
+    for i in range(3):
+        for j in range(2):
+            u, v = r.rect[0] + 4.0 + i * 6.3, r.rect[1] + 5.4 + j * 4.2
+            t = D.spot("table_dining_large", u, v, 0, tint="wood")
+            S.seats(D, t, "chair_windsor", 8, tint="wood")
+            D.on(t, "flowers", 0, 0), D.on(t, "place_setting", 0.7, 0.3), D.on(t, "place_setting", -0.7, -0.3, 180)
+    for _ in range(3):
+        D.wall("generic_trophy_case", "any", D.walls(blank=True), front=0.6, tint="wood")
+    D.wall("credenza", "any", D.walls(blank=True), front=0.5, tint="wood")
+    S.fireplace(D, "fireplace_wood", walls=D.walls(blank=True))
+    D.wall("piano_upright", "any", D.walls(blank=True), front=0.8, tint="wood")
+    for _ in range(4):
+        D.wall("armchair_club", "corner", front=0.5, tint="cloth")
+    D.pictures(8)
+    S.plant(D, 4)
+    D.wall("exit_wall", "any", front=0)
+    S.fittings(D, curtains="none", pictures=2)
+    D.finish()
+
+
+def boathouse(I, b):
+    """Shells below behind the wide doors at the water, changing rooms and workshops in the wings; above them a long hall
+    with two balconies, rooms to train in on both sides."""
+    P = Plan(I, b, "T8a", "S1", "C", cloth="#7C2F2F", wood="#B07A48")
+    P.floors((b.doors[0].y, 3.15), (3.6, 3.05))
+    for n, d in enumerate([d for d in b.doors if d.y > 1]):     # the glass doors to the balconies: shut, one looks out through them
+        b.windows.append(Window(90000 + n, d.u, d.v, d.w, d.y + 0.05, d.y + d.h, d.facing, "made", 1))
+        b.doors.remove(d)
+    doors_first(I, b)
+    S, h = _sets, G / 2
+    bank = sorted(w.u for w in b.windows if abs(w.facing - 180) < 8 and w.w > 3.5 and w.y1 < 3)      # the boat doors
+    mids = [(p + q) / 2 for p, q in zip(bank, bank[1:])]
+    lo, hi = bank[0] - (bank[1] - bank[0]) / 2 + 0.12, bank[-1] + (bank[-1] - bank[-2]) / 2 - 0.05
+    f = 6.2                                                 # the wall between the front rooms and the boats
+    x0, x1 = 16.2, 26.4
+    d1 = min((d for d in b.doors if abs((d.facing + 180) % 360 - 180) < 8), key=lambda d: d.u)
+    H = [P.room(0, "entrance hall", "hall", (x0, None, x1, f), S.reception, always=True), P.room(1, "landing", "best", (x0, None, x1, f), S.landing, kind="dorm", always=True)]
+    P.stairs(H, (x1 - 4.3, f - 2.2, x1 - 0.02, f - 0.02), up="right", turn="left")
+    hall = P.room(0, "boat hall", "cellar", (lo, f + G, hi, None), None, always=True, opts=dict(floor_mat="concrete_polished", ceil_mat="generic_roof_boards", wall_mat="generic_tongue", skirting="concrete"))
+    def with_lines(D):
+        D.lines = [(lo, (1,)), *((u, (-1, 1)) for u in mids), (hi, (-1,))]
+        boat_hall(D)
+    P.jobs.append((hall, with_lines, (), {}, None, None))
+    P.door(H[0], hall, at=20.0, w=1.7, leaves=2, glazed=0.6)
+    cr = P.room(0, "crew entrance", "hall", (d1.u - 1.9, None, d1.u + 1.5, f), S.hall, letters=False, board=True, seat=True, always=True)
+    of = P.room(0, "coaches' office", "room", (6.0 + G, None, d1.u - 1.9 - G, f), S.office, 2)
+    st = P.room(0, "store", "cellar", (d1.u + 1.5 + G, None, x0 - G, f), S.store)
+    ca = P.room(0, "crew room", "best", (x1 + G, None, 36.4, f), S.common)
+    P.door(cr, of), P.door(cr, st), P.door(H[0], ca, w=1.3, leaves=2, glazed=0.6, at=1.6)
+    lw = P.room(0, "changing room", "bath", (None, None, 6.0, 13.6), changing)
+    le = P.room(0, "side entrance", "hall", (None, 13.6 + G, 6.0, None), S.hall, letters=False, seat=True, always=True)
+    wa = P.room(0, "rigging shop", "cellar", (6.0 + G, 9.2, lo - G, None), rigging)
+    co = P.room(0, "passage", "hall", (6.0 + G, f + G, lo - G, 9.2 - G), corridor, board=True, always=True)
+    P.door(cr, co), P.door(co, lw), P.door(co, wa, at=9.6), P.door(cr, hall, w=1.0, at=d1.u + 0.75), P.door(le, wa, w=1.0), P.door(le, lw)
+    rw = P.room(0, "changing room", "bath", (36.4 + G, None, None, None), changing)
+    er = P.room(0, "rowing room", "best", (hi + G, 9.2, 36.4, None), ergs, opts=dict(floor_mat="rubber_black"))
+    co = P.room(0, "passage", "hall", (hi + G, f + G, 36.4, 9.2 - G), corridor, board=True, always=True)
+    P.door(ca, co, at=34.0, glazed=0.6), P.door(co, rw), P.door(co, er, w=1.3, leaves=2, glazed=0.6), P.door(ca, hall, w=1.0, at=bank[-1])
+    # upstairs
+    g = P.room(1, "great hall", "best", (lo, f + G, hi, None), great_hall, opts=dict(floor_mat="maple_strip"))
+    P.gap(H[1], g, w=2.6)
+    a1 = P.room(1, "library", "best", (6.0 + G, None, x0 - G, f), S.library)
+    a2 = P.room(1, "kitchen", "kitchen", (x1 + G, None, 36.4, f), S.kitchen)
+    a3 = P.room(1, "training room", "best", (None, None, lo - G, None), ergs, cut=[(6.0, None, None, f + G)], opts=dict(floor_mat="rubber_black"))
+    a4 = P.room(1, "lounge", "best", (hi + G, None, None, 13.6), S.common, cut=[(None, None, 36.4 + G, f + G)])
+    a5 = P.room(1, "meeting room", "room", (hi + G, 13.6 + G, None, None), S.seminar)
+    P.door(H[1], a1, w=1.3, leaves=2, glazed=0.6, at=2.0), P.door(H[1], a2, at=2.0), P.door(g, a3, w=1.5, leaves=2, glazed=0.6, at=9.0), P.door(g, a4, w=1.5, leaves=2, glazed=0.6, at=9.0), P.door(a4, a5), P.door(a2, g, at=28.5)
+    ways_in(I, b)
+    P.dress()
+
+
+# ---- apartments round a court, five doors ------------------------------------------------------------------------------------------------------
+
+def court(I, b):
+    """Five entrances, each with a stair of its own and two flats to a floor; every third or so stands open."""
+    P = Plan(I, b, "T2", "S1", "H2")
+    five = sorted((d for d in b.doors if abs(d.y - 0.14) < 0.12 and d.y < 1 and d.w < 1.0), key=lambda d: d.u)[:5]
+    P.floors((five[0].y, 3.95), (4.5, 2.8), (7.65, 2.8))
+    doors_first(I, b)
+    I.even_windows()
+    S, w = _sets, 1.2
+    one, left, back, right, last = five
+    lv, rv = left.v, right.v
+    H = {}
+    for n, d in enumerate(five):
+        up = {0: "back", 90: "left", 270: "right"}[round(d.facing / 90) % 4 * 90]
+        q = {"back": (d.u - w, None, d.u + w, d.v + 9.0), "left": (d.u - 9.6, d.v - w, d.u, d.v + w), "right": (d.u, d.v - w, d.u + 9.6, d.v + w)}[up]
+        for k in range(3):
+            H[n, k] = P.room(k, "stair hall", "hall", q, S.hall if k == 0 else S.landing, always=True, **(dict(seat=False, letters=True, board=n % 2 == 0, coats=False) if k == 0 else dict(kind="home")))
+        x = box(H[n, 0].ring)
+        st = {"back": (x[0], x[3] - 4.15, x[2], x[3]), "left": (x[0], x[1], x[0] + 4.15, x[3]), "right": (x[2] - 4.15, x[1], x[2], x[3])}[up]
+        st = {"back": (d.u - 1.1, st[1], d.u + 1.1, st[3])}.get(up, (st[0], d.v - 1.1, st[2], d.v + 1.1))
+        P.stairs([H[n, k] for k in range(3)], st, up=up, turn=("left", "right")[n % 2])
+    t = w + G
+    plans = {0: {"A": ((None, None, one.u - t, None), "S3"), "B": ((one.u + t, None, 15.32, 11.3), "S9")},
+             1: {"C": ((10.5, 11.3 + G, 20.05, lv - t), "S2"), "D": ((10.5, lv + t, 20.05, 27.5), "U1")},
+             2: {"E": ((18.0, 27.5 + G, back.u - t, None), "S5"), "F": ((back.u + t, 26.4, 32.25, None), "S7")},
+             3: {"G": ((31.05, 12.4, 40.77, rv - t), "S10"), "H": ((31.05, rv + t, 40.77, 27.96), "S4")},
+             4: {"I": ((37.05, None, last.u - t, 12.38), "U3"), "J": ((last.u + t, None, None, 12.38), "S6")}}
+    open_ = {0: ({"A"}, {"B"}, set()), 1: ({"D"}, {"C"}, {"D"}), 2: (set(), {"E", "F"}, {"E"}), 3: ({"H"}, set(), {"G"}), 4: ({"J"}, {"I"}, {"J"})}
+    for n, plan in plans.items():
+        d = five[n]
+        for k in range(3):
+            span = (d.v + 0.4, d.v + 4.7) if n in (0, 2, 4) else (d.u - 5.0, d.u - 0.7) if n == 1 else (d.u + 0.7, d.u + 5.0)
+            P.flats(k, H[n, k], {t_: (q, look, span) for t_, (q, look) in plan.items()}, open_=open_[n][k])
+    ways_in(I, b)
+    P.dress()
+
+
 # ---- which function draws which building ----------------------------------------------------------------------------------
 
 DRAW = {
     "relation/9685889": beacon, "way/29786804": pavilion, "way/29584368": arundel, "way/212272574": yard_house, "way/29793580": singles,
     "way/29949141": tall_house, "way/29588011": aberdeen_25, "way/29792470": aberdeen_21,
+    "way/29635363": cottage, "way/29820161": practice, "relation/9685954": corner_shops,
+    "relation/65059": chapel_house, "way/29793571": nursery,
+    "way/263551761": boathouse, "way/29680834": court,
 }
 BUILDINGS = set(DRAW)
 

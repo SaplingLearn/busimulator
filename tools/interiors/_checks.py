@@ -80,7 +80,7 @@ def check(I):
     bare = [r.name for r in rooms if r.o["use"] != "lift" and not any(p["room"] is r for p in I.placed)]
     if bare:
         warn.append("nothing stands in " + ", ".join(bare[:8]))
-    if not any(o.kind == "entry" for o in I.ports):
+    if not any(o.kind == "entry" or o.link for o in I.ports):      # a front door, or a way in from the house next door
         err.append("no entry")
     return err, warn
 

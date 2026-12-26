@@ -221,26 +221,140 @@ class Plan(Block):
             self.I.stair(a, b, rect, up=up, kind=kind, turn=turn, **{**self.fin.stair, **o})
 
     def flats(self, k, r, plan, open_=None):
-        """Flats round the corridor or stair hall r. plan: {tag: (rectangle, look, (from, to) or None)}: each is cut out of
+        """Flats round the corridor or stair hall r. plan: {tag: (rectangle, look, its door's place or nothing)}: each is cut out of
         its rectangle, its door in the wall that they share (in that piece of it). open_: the tags of those one can
         walk into; the others are shut doors."""
-        us, vs = [p[0] for p in self.inner], [p[1] for p in self.inner]
         for tag, (q, look, *span) in plan.items():
-            q = wide(q)
-            q = (max(q[0], min(us)), max(q[1], min(vs)), min(q[2], max(us)), min(q[3], max(vs)))
-            w = max((s for s in (shared(q, x) for x in self.sides(r)) if s), key=lambda s: s[2] - s[1], default=None)
+            ring = self.shape(q)                            # what the building leaves of it
+            us, vs = [p[0] for p in ring], [p[1] for p in ring]
+            q = (min(us), min(vs), max(us), max(vs))
+            on = [s for s in (shared(q, x) for x in self.sides(r)) if s]
+            if span:                                        # (from, to), or (the flat's side, from, to)
+                lo, hi = span[0][-2:]
+                on = [(s[0], max(s[1], lo), min(s[2], hi)) for s in on if len(span[0]) == 2 or s[0] == span[0][0]]
+            w = max((s for s in on if s[2] - s[1] > 0.95), key=lambda s: s[2] - s[1], default=None)
             if not w:
                 raise PlanError(f"the flat {tag} does not touch {r.name}")
-            if span:
-                w = (w[0], max(w[1], span[0][0]), min(w[2], span[0][1]))
             if open_ is not None and tag not in open_:
                 self.shut(r, {"left": "right", "right": "left", "front": "back", "back": "front"}[w[0]], (w[1] + w[2]) / 2)
                 continue
-            self.mood(tag, look, sum(map(ord, tag)) % 7)
+            n = sum(map(ord, tag)) % 7
+            self.mood(tag, look, n)
+            X, Z = (q[2] - q[0], q[3] - q[1])[::1 if w[0] in ("front", "back") else -1]
+            if Z >= 7.6 and X >= 4.4 or X >= 9.0 and Z >= 4.2:
+                self.home(k, r, q, w, n)
+                self.mood()
+                continue
             self.part = type("Part", (), dict(rect=q, u0=q[0], v0=q[1], u1=q[2], v1=q[3], area=(q[2] - q[0]) * (q[3] - q[1])))
             self.flat(k, self.part, r, w)
             self.part = None
             self.mood()
+
+    def clear(self, k, q, axis, x, most=1.3):
+        """The place nearest to x where a wall across the rectangle q (at u = x, or v = x for axis 1) ends beside the windows, not in one."""
+        y, h = self.I.floors[k][:2]
+        hit = []
+        for w in self.b.windows:
+            f = round(w.facing / 90) % 2                    # 0: in a wall along u, which a wall at u = x meets
+            if f == axis and w.y0 < y + h and w.y1 > y and q[0] - 1 < w.u < q[2] + 1 and q[1] - 1 < w.v < q[3] + 1:
+                hit.append(((w.u, w.v)[axis], w.w / 2 + 0.13))
+        for i in range(int(most / 0.05)):
+            for t in (x + 0.05 * i, x - 0.05 * i):
+                if all(abs(t - c) >= z for c, z in hit):
+                    return t
+        return x
+
+    def home(self, k, r, q, wall, look=0):
+        """A flat with a passage, for rectangles that Block.flat finds too big. wall: (its side with the door, from, to).
+        A deep one has the passage from the door to a living room at the end, bath, kitchen and bedrooms along it; a
+        shallow one has the passage along the wall with the door and all rooms in a row at the windows."""
+        S, (side, a, b) = _sets, wall
+        u0, v0, u1, v1 = q
+        ax = 0 if side in ("front", "back") else 1
+        X0, X, Z = (u0, u1 - u0, v1 - v0) if ax == 0 else (v0, v1 - v0, u1 - u0)
+        turn = {"front": lambda x0, x1, z0, z1: (u0 + x0, v0 + z0, u0 + x1, v0 + z1), "back": lambda x0, x1, z0, z1: (u0 + x0, v1 - z1, u0 + x1, v1 - z0),
+                "left": lambda x0, x1, z0, z1: (u0 + z0, v0 + x0, u0 + z1, v0 + x1), "right": lambda x0, x1, z0, z1: (u1 - z1, v0 + x0, u1 - z0, v0 + x1)}[side]
+        low = side in ("front", "left")
+        Z0 = {"front": v0, "back": v1, "left": u0, "right": u1}[side]
+        zat = lambda z: Z0 + z if low else Z0 - z
+        cx = lambda x: self.clear(k, q, ax, X0 + x) - X0
+        cz = lambda z: abs(self.clear(k, q, 1 - ax, zat(z)) - Z0)
+        room = lambda label, fin, x0, x1, z0, z1, what, *n, **o: self.room(k, label, fin, turn(x0, x1, z0, z1), what, *n, **o)
+        e = (a + b) / 2 - X0
+        fire = (None, "fireplace_wood", "fireplace_cold", "fireplace_marble")[look % 4]
+        if Z >= 7.6:
+            c0, c1 = e - 0.6, e + 0.6
+            if c0 < 1.8:
+                c0, c1 = 0.0, max(1.2, e + 0.5)
+            elif X - c1 < 1.8:
+                c0, c1 = min(X - 1.2, e - 0.5), X
+            end = cz(Z - min(4.6, max(3.7, Z * 0.42)))      # the living room begins here
+            deep = end - G
+            pas = room("passage", "hall", c0, c1, 0, deep, S.hall, seat=False, coats=True, always=True)
+            self.door(r, pas, at=X0 + (c0 + c1) / 2 if a <= X0 + (c0 + c1) / 2 <= b else None)
+            cols = sorted((c for c in ((0.0, c0 - G), (c1 + G, X)) if c[1] - c[0] >= 1.6), key=lambda c: c[1] - c[0])
+            split = None
+            if X > 7.2:                                     # a bedroom beside the living room
+                on = (c0 + c1) / 2
+                split = cx(X * 0.6 if on < X / 2 else X * 0.4)
+                if on < X / 2:
+                    split = max(split, c1 + 0.3) if split < c1 else split
+                    li = room("living room", "best", 0, split - G / 2, end, Z, S.living, fire=fire, tv=look % 3 != 0)
+                    bd = room("large bedroom", "bed", split + G / 2, X, end, Z, S.bedroom)
+                else:
+                    split = min(split, c0 - 0.3) if split > c0 else split
+                    li = room("living room", "best", split + G / 2, X, end, Z, S.living, fire=fire, tv=look % 3 != 0)
+                    bd = room("large bedroom", "bed", 0, split - G / 2, end, Z, S.bedroom)
+                self.door(li, bd)
+            else:
+                li = room("living room", "best", 0, X, end, Z, S.living, fire=fire, tv=look % 3 != 0, desk=look % 2 == 0)
+            self.door(pas, li, glazed=0.6 if look % 2 else 0.0)
+            wet, dry = cols[0], cols[1:]
+            if not dry and deep > 7.4:
+                m = [2.15, cz(deep - 2.9)]
+            elif not dry and deep < 4.6:
+                m = [min(2.1, deep / 2)] * 2
+            else:
+                m = [cz(min(2.3, deep * 0.45))] * 2
+            ba = room("bathroom", "bath", *wet, 0, m[0], S.bath, "claw" if look % 5 == 0 else None)
+            ki = room("kitchen", "kitchen", *wet, m[1] + G, deep, S.kitchen, **(dict(table=False, small=True) if wet[1] - wet[0] < 2.2 else {}))
+            self.door(pas, ba, w=0.76), self.door(pas, ki)
+            if m[1] - m[0] > 2.4:
+                self.door(pas, room("bedroom", "bed", *wet, m[0] + G, m[1], S.bedroom if split is None else S.study))
+            for c in dry:
+                n = max(1, round(deep / 3.7))
+                zs = [0.0, *(cz(deep * i / n) for i in range(1, n)), deep]
+                for i, (p, z) in enumerate(zip(zs, zs[1:])):
+                    kind = [("bedroom", "bed", S.bedroom), ("child's room", "bed", S.child), ("study", "room", S.study)][(i + (1 if split else 0) + look) % 3 if i or split else 0]
+                    self.door(pas, room(*kind[:2], *c, p + (G / 2 if i else 0), z - (G / 2 if i < n - 1 else 0), kind[2]))
+            return li
+        w = 1.2 + G                                         # the passage and its wall
+        names = [("living room", "best", 4.5)] + ([("kitchen", "kitchen", 2.7)] if X > 10.4 else []) + [("bathroom", "bath", 2.0), ("bedroom", "bed", 3.5)] + ([("small bedroom", "bed", 3.2)] if X > 14.6 else [])
+        f = X / (sum(n[2] for n in names) + G * (len(names) - 1))
+        def cut(names):
+            xs, t = [0.0], 0.0
+            for n in names[:-1]:
+                t += (n[2] + G) * f
+                xs.append(cx(t))
+            return xs + [X]
+        best = max((names, names[::-1]), key=lambda n: min(e - 0.6 - cut(n)[1], cut(n)[-2] - e - 0.6))
+        xs = cut(best)
+        lo, hi = min(xs[1] + G / 2, e - 0.65), max(xs[-2] - G / 2, e + 0.65)
+        pas = room("passage", "hall", max(0.0, lo), min(X, hi), 0, 1.2, S.hall, seat=False, coats=True, always=True)
+        self.door(r, pas, at=X0 + e)
+        made = {}
+        for i, (label, fin, _) in enumerate(best):
+            x0, x1 = xs[i] + (G / 2 if i else 0), xs[i + 1] - (G / 2 if i < len(best) - 1 else 0)
+            full = i in (0, len(best) - 1) and (x1 < lo - 0.01 if i == 0 else x0 > hi + 0.01)
+            what = {"living room": S.living if len(names) > 3 else S.kitchen_living, "kitchen": S.kitchen, "bathroom": S.bath, "bedroom": S.bedroom, "small bedroom": S.study if look % 2 else S.child}[label]
+            m = made[label] = room(label, fin, x0, x1, 0 if full else w, Z, what, **(dict(fire=fire) if what is S.living else {}))
+            if full and Z > 1.4:
+                self.door(pas, m)
+            else:
+                self.door(pas, m, w=0.76 if label == "bathroom" else 0.86)
+        if "kitchen" in made:
+            self.gap(made["living room"], made["kitchen"], w=1.2)
+        return made["living room"]
 
     def sides(self, r):
         """A room as thin rectangles along its walls: what a neighbour may touch."""
