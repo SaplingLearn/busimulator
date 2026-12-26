@@ -4,7 +4,6 @@
 // One drawing, ironBench(), in four grades: 'close' and 'cheap' (tools/streets/parts/bench_iron.mjs), 'mid', 'far'.
 import * as K from '../../tools/streets/kit.mjs';
 import { benchKind } from './bench_others.js';
-import { riverBench } from '../streets/river-benches.js';
 export const id = 'bench_iron';
 const wood = (color, vary = 0.09) => ({ color, kind: 'wood', vary });
 export const materials = {
@@ -154,7 +153,7 @@ export function lookOf(P, p, ring, x, z) {
 /** Recorded benches of one kind (bench_others.js benchKind); give(p, ring) lists what may stand there, first choice first: { t, v, w, d }. */
 export function placeBenches(P, kind, give) {
   for (const p of P.R?.benches ?? []) {
-    if (benchKind(P, p) !== kind || riverBench(p.x, p.z) || (P.places?.benches ?? []).some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 1.5)) continue;
+    if (benchKind(P, p) !== kind || (P.places?.benches ?? []).some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 1.5)) continue;
     P.tally('bench', settleBench(P, p, give(p, ringOf(P, p)), ringOf(P, p)));
   }
 }

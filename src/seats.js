@@ -16,7 +16,7 @@ import { SPOT_FIELDS } from './poses.js';
 import { chairs, SIZE } from './furniture/cafe_tables.js';
 import { LENGTH as IRON } from './furniture/bench_iron.js';
 import { LENGTH as OTHERS } from './furniture/bench_others.js';
-import { RIVER_BENCHES } from './streets/river-benches.js';
+import { RIVER_BENCHES, RIVER_TABLES } from './streets/river-things.js';
 
 export { SPOT_FIELDS };
 const BODY = 0.24, WAY = 0.2, REACH = 28; // m: room to stand; half the width of a way there; how far off the way may begin
@@ -84,7 +84,7 @@ export function checkedPlaces({ places, collision, items, trees = [], ground = n
     put(x, z, y, raw.h[s], kind, hot, node);
   }
   // ---- the seats of the benches, chairs and picnic tables ----
-  const river = RIVER_BENCHES.map(([x, z]) => ({ t: 'river', x, z, h: Math.PI, y: standY(x, z) + 0.02 }));
+  const river = [...RIVER_BENCHES.map(([x, z]) => ({ t: 'river', x, z, h: Math.PI, y: standY(x, z) + 0.02 })), ...RIVER_TABLES.map(([x, z]) => ({ t: 'cafe', v: 3, x, z, h: 0, y: standY(x, z) }))];
   for (const it of [...items, ...river]) for (const [sx, sz, turn, kind] of seatsOf(it)) {
     // the piece is turned by h: its +z, where a sitter looks, is (sin h, cos h); people look along (-sin h, -cos h)
     const c = Math.cos(it.h), s = Math.sin(it.h), x = it.x + s * sz + c * sx, z = it.z + c * sz - s * sx, h = it.h + turn + Math.PI, y = it.y ?? 0;

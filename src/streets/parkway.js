@@ -8,7 +8,7 @@
 // photographs and dates in docs/streets/river.md (branch realism/streets) sections 3, 6 and 8; ESTIMATE
 // the turnpike's barriers and fences. No lettering but the plain words SLOW and LOOK.
 
-import { RIVER_BENCHES as BENCHES } from './river-benches.js';
+import { RIVER_BENCHES as BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES } from './river-things.js';
 import { FIN } from './mesh-kit.js';
 import { C } from './bridges.js';
 import { way } from './ways.js';
@@ -295,13 +295,13 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
   }
   // MAP: the benches, green timber, facing the river; the bin, the fountain, the map boards (blank)
   for (const [x, z] of BENCHES) bench({ x, z, nx: 0, nz: -1, tx: 1, tz: 0 });
-  bin({ x: -136.6, z: -216.4 }); for (const [x, z] of [[258.6, -157.1], [540.4, -175.6], [604, -168.6]]) bin({ x, z });
-  fountain({ x: 598, z: -132.7 });
+  for (const [x, z] of RIVER_BINS) bin({ x, z });
+  for (const [x, z] of RIVER_FOUNTAINS) fountain({ x, z });
   for (const [x, z] of [[-149.1, -214.9], [543.5, -131.5]]) { set('mid', FIN.steel, 0x3b4a43); for (const e of [-0.8, 0.8]) K.box([x + e, 0.95, z], [0.05, 0.95, 0.05], [1, 0], 'b'); K.box([x, 1.35, z], [0.75, 0.5, 0.05], [1, 0]); K.fin = FIN.plain; K.col = 0xd9d6c8; K.box([x, 1.35, z], [0.68, 0.43, 0.056], [1, 0]); post({ x, z }, 0.8, 1.8); }
   // the foot of the chapel stair: two short timber rails (LOOK); the exercise place: bars
   for (const [x0, z0, x1, z1] of [[74.2, -176.9, 76.2, -177.05], [74.2, -179.5, 77.1, -179.35]]) { set('mid', FIN.wood, 0x9b9486); K.beam([x0, 0.44, z0], [x1, 0.44, z1], 0.14, 0.14, true); for (const [x, z] of [[x0 + 0.2, z0], [x1 - 0.2, z1]]) K.box([x, 0.2, z], [0.09, 0.22, 0.09], [1, 0], 'b'); walls.push({ ax: x0, az: z0, bx: x1, bz: z1, base: -1, top: 0.5, name: 'timber rail' }); }
   for (const [x, z, h] of [[613.5, -134.5, 2.2], [634.3, -139, 1.1], [640, -137.2, 1.4], [646.9, -141.9, 2.4]]) { set('mid', FIN.steel, 0x4d6a60); for (const e of [-0.7, 0.7]) K.tube([x + e, 0, z], [x + e, h, z], 0.05, 6); K.beam([x - 0.7, h, z], [x + 0.7, h, z], 0.05, 0.05); post({ x, z }, 0.7, h); }
-  picnic(708.9, -125.1); picnic(121.1, -125.7);
+  for (const [x, z] of RIVER_TABLES) picnic(x, z);
   // painted warnings of October 2025: SLOW in a triangle, LOOK in a box (READ, LOOK): plain words
   warn(-211, -217, 1, 'SLOW'); warn(-245.8, -220.2, 1, 'SLOW'); warn(73.5, -176.4, 1, 'LOOK'); warn(556, -130.6, -1, 'LOOK');
 

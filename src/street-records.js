@@ -28,6 +28,8 @@
 //
 // `src`: 0 City of Boston, 1 City of Cambridge, 2 OpenStreetMap.
 
+import { RIVER_BENCHES, RIVER_BINS, RIVER_FOUNTAINS, RIVER_TABLES, farFrom } from './streets/river-things.js';
+
 export const RECORDS_PATH = 'data/street-records.json';
 
 /** Which places a list is complete for ('boston', 'cambridge'). */
@@ -72,11 +74,11 @@ export function decodeStreetRecords(J) {
       return { x: p[0] * u, z: p[1] * u, dir: p[2] < 0 ? null : p[2] * 22.5 * DEG, plates };
     }),
     pay: rows(J.pay, xz), meters: rows(J.meters, xz),
-    bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })),
-    benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })),
+    bins: rows(J.bins, (d, i, x, z) => ({ x, z, type: d[i + 2], src: d[i + 3] })).filter(farFrom(RIVER_BINS)),
+    benches: rows(J.benches, (d, i, x, z) => ({ x, z, dir: d[i + 2] < 0 ? null : d[i + 2] * DEG, back: d[i + 3] === 1 })).filter(farFrom(RIVER_BENCHES)),
     racks: rows(J.racks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
     docks: rows(J.docks, (d, i, x, z) => ({ x, z, n: d[i + 2] })),
-    postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz), tables: rows(J.tables, xz),
+    postboxes: rows(J.postboxes, xz), fountains: rows(J.fountains, xz).filter(farFrom(RIVER_FOUNTAINS)), tables: rows(J.tables, xz).filter(farFrom(RIVER_TABLES)),
     busStops: rows(J.busStops, (d, i, x, z) => ({ x, z, shelter: d[i + 2] === 1, bench: d[i + 3] === 1 })),
     catchBasins: rows(J.catchBasins, (d, i, x, z) => ({ x, z, rot: d[i + 2] * DEG })),
     ramps: rows(J.ramps, (d, i, x, z) => ({ x, z, material: J.materials[d[i + 2]] })),

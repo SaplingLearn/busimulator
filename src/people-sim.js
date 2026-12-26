@@ -363,7 +363,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // followers of a leader that leaves: go with it when unseen, else walk on alone
     for (let j = 0; j < used; j++) {
       if (state[j] && leader[j] === i) {
-        if (!isVisible(x[j], z[j]) || warming) kill(j);
+        if (hidden(j) || warming) kill(j);
         else { leader[j] = -1; gsize[j] = 1; state[j] = ST.walk; walkOn(j); }
       }
     }
@@ -376,13 +376,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   function walkOn(i) {
     const n = places.nearestClearNode(x[i], z[i], 40, true);
     if (n >= 0 && newDestination(i, n)) return true;
-    if (!isVisible(x[i], z[i])) return false;
+    if (hidden(i)) return false;
     state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 8 + rng() * 12; idlePose[i] = rng() < 0.5 ? POSE.phone : POSE.stand; tYaw[i] = hd[i]; ty[i] = y[i];
     return true;
   }
   let viewFn = () => false;
   /** Can the camera see (x, z)? Never during the warm start, so it comes out the same however the camera looks. */
   const isVisible = (px, pz, r) => !warming && viewFn(px, pz, r);
+  /** Room for walker i at (px, pz) at the height he is at: on a footbridge the walls down below are no concern of his, nor is the next tread of a stair. */
+  const feet = (i) => (y[i] > 0.4 ? y[i] + 0.3 : y[i]);
+  const clear = (i, px, pz, r) => collision.isFree(px, pz, girth(i, r), feet(i), y[i] + 1.7);
+  const girth = (i, r) => (state[i] === ST.goto && (act[i] === ACT.spot || act[i] === ACT.route) ? Math.min(r, 0.13) : r); // to and from a seat: past its arm, knees by the wall (src/seats.js has checked the way at 0.14)
+  /** Well out of sight: the place he has to be at, and the body that is drawn after it (8 m: a head turns fast, the simulation is a moment ahead). */
+  const hidden = (i) => !isVisible(x[i], z[i], 8) && (warming || !isVisible(shown.x[i], shown.z[i], 8));
 
   /** Choose where i goes from node `from` and plan it. */
   function newDestination(i, from) {
@@ -496,7 +502,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         x[i] = nX[a] + ex * L * t - ez * off; z[i] = nZ[a] + ez * L * t + ex * off;
         hd[i] = Math.atan2(-ex, -ez);
         rK[i] = t >= 1 && k < n - 2 ? k + 1 : k;
-        if (!collision.isFree(x[i], z[i], BODY)) { x[i] = nX[a] + ex * L * t; z[i] = nZ[a] + ez * L * t; }
+        if (!clear(i, x[i], z[i], BODY)) { x[i] = nX[a] + ex * L * t; z[i] = nZ[a] + ez * L * t; }
         vx[i] = ex * pref[i]; vz[i] = ez * pref[i]; speed[i] = pref[i];
         return;
       }
@@ -591,7 +597,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     for (let n = 0; people && n < 8; n++) { // (a few looks a step: visible() is not free)
       const i = thinAt++ % used, k = spotOf[i] >= 0 ? spots.kind[spotOf[i]] : -1;
       if ((state[i] !== ST.walk && state[i] !== ST.waitX) || leader[i] >= 0 || k === SPOT.platform || k === SPOT.bus) continue;
-      if (unseen(x[i], z[i])) { kill(i); break; }
+      if (unseen(x[i], z[i]) && unseen(shown.x[i], shown.z[i]) && unseen(x[i] - vx[i] * 0.05, z[i] - vz[i] * 0.05)) { kill(i); break; } // (nor the body, nor a moment ago)
     }
     for (let i = 0; riders && i < usedB; i++) if (bAlive[i] && unseen(bx[i], bz[i]) && unseen(bx[i] - bvx[i] * 0.05, bz[i] - bvz[i] * 0.05)) { bAlive[i] = 0; /* (nor a moment ago) */ nBikes--; break; }
   }
@@ -752,15 +758,15 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
             const si = state[i] === ST.idle, sj = state[j] === ST.idle, wi = fi ? 0 : fj ? 1 : si === sj ? 0.5 : si ? 0.15 : 0.85, wj = fi && fj ? 0 : 1 - wi; // who stands and talks gives way least
             // never pushed through a fence, a screen or a wall: who stands against one stays, and the
             // other takes the whole step; both against one: they slip past each other sideways
-            const canI = wi > 0 && collision.isFree(x[i] - ux * push * wi, z[i] - uz * push * wi, 0.15);
-            const canJ = wj > 0 && collision.isFree(x[j] + ux * push * wj, z[j] + uz * push * wj, 0.15);
+            const canI = wi > 0 && clear(i, x[i] - ux * push * wi, z[i] - uz * push * wi, 0.15);
+            const canJ = wj > 0 && clear(j, x[j] + ux * push * wj, z[j] + uz * push * wj, 0.15);
             if (canI && (canJ || !wj)) { x[i] -= ux * push * wi; z[i] -= uz * push * wi; }
-            else if (canI) { if (collision.isFree(x[i] - ux * push, z[i] - uz * push, 0.15)) { x[i] -= ux * push; z[i] -= uz * push; } else { x[i] -= ux * push * wi; z[i] -= uz * push * wi; } }
+            else if (canI) { if (clear(i, x[i] - ux * push, z[i] - uz * push, 0.15)) { x[i] -= ux * push; z[i] -= uz * push; } else { x[i] -= ux * push * wi; z[i] -= uz * push * wi; } }
             if (canJ && (canI || !wi)) { x[j] += ux * push * wj; z[j] += uz * push * wj; }
-            else if (canJ) { if (collision.isFree(x[j] + ux * push, z[j] + uz * push, 0.15)) { x[j] += ux * push; z[j] += uz * push; } else { x[j] += ux * push * wj; z[j] += uz * push * wj; } }
+            else if (canJ) { if (clear(j, x[j] + ux * push, z[j] + uz * push, 0.15)) { x[j] += ux * push; z[j] += uz * push; } else { x[j] += ux * push * wj; z[j] += uz * push * wj; } }
             if (!canI && !canJ) for (const s of SIDES) {
               const nx = x[j] - uz * push * s, nz = z[j] + ux * push * s;
-              if (wj && collision.isFree(nx, nz, 0.15)) { x[j] = nx; z[j] = nz; break; }
+              if (wj && clear(j, nx, nz, 0.15)) { x[j] = nx; z[j] = nz; break; }
             }
           }
         }
@@ -827,14 +833,19 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const MANY = 40, oX = new Float32Array(MANY), oZ = new Float32Array(MANY), oVX = new Float32Array(MANY), oVZ = new Float32Array(MANY), oR = new Float32Array(MANY);
   const boxes = new Int32Array(16); let nO = 0, nBox = 0;
   const other = (dx, dz, ux, uz, r) => { if (nO < MANY) { oX[nO] = dx; oZ[nO] = dz; oVX[nO] = ux; oVZ[nO] = uz; oR[nO++] = r; } };
-  const free = (qx, qz, i) => collision.isFree(qx, qz, BODY - 0.08, y[i], y[i] + 1.7);
+  const free = (qx, qz, i) => clear(i, qx, qz, BODY - 0.08);
+  // going to a place: where, how near he has got; on a route (stepRoute): from where; and for how long he has got no further
+  const wayTo = new Float32Array(N), nearest = new Float32Array(N), since = new Float32Array(N), fromX = new Float32Array(N), fromZ = new Float32Array(N);
+  /** How much slimmer walker i makes himself, m: held up, he turns a shoulder forward. */
+  const heldUp = (i) => Math.max(stuck[i], still[i], state[i] === ST.walk ? since[i] - 1.2 : 0);
+  const slim = (i) => { const held = heldUp(i); return clamp((held - 0.6) * 0.12, 0, held > 2.5 && held < 6 ? 0.3 : 0.17); };
   const WAY = { x: 0, z: 0, v: 0, sepX: 0, sepZ: 0, blocked: 0 };
   /**
    * The way for walker i who wants to go (ux, uz), a unit vector, at v m/s: WAY.x, z its direction, WAY.v how fast, WAY.sepX,
    * sepZ to be pushed besides (m/s). far: m to where he is going; what is behind that is no concern. road: he may step on it.
    */
   function findWay(i, ux, uz, v, far, road) {
-    const px = x[i], pz = z[i], held = Math.max(stuck[i], still[i]), thin = clamp((held - 0.6) * 0.12, 0, held > 2.5 && held < 6 ? 0.3 : 0.17); // held up: a shoulder forward
+    const px = x[i], pz = z[i], held = heldUp(i), thin = slim(i); // held up: a shoulder forward
     WAY.x = ux; WAY.z = uz; WAY.v = v; WAY.sepX = WAY.sepZ = WAY.blocked = 0;
     nO = nBox = 0;
     if (round[i]) round[i] = Math.sign(round[i]) * Math.max(0, Math.abs(round[i]) - v * STEPS); // (he goes about v: seconds are metres)
@@ -845,8 +856,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         const dx = x[j] - px, dz = z[j] - pz, d2 = dx * dx + dz * dz;
         if (d2 > SEES * SEES || Math.abs(y[j] - y[i]) > 1.5) continue;
         const same = (leader[j] >= 0 ? leader[j] : j) === mine, r = same ? 0.42 : 2 * BODY + 0.06 - thin;
-        if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-3, k = (r - d) / r * 1.6; WAY.sepX -= dx / d * k; WAY.sepZ -= dz / d * k; }
-        if (dx * ux + dz * uz > -0.3 || d2 < 1) other(dx, dz, vx[j], vz[j], r);
+        if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-3, k = (r - d) / r * (same && leader[i] < 0 ? 0.5 : 1.6); // (his own people make way for the one who leads)
+          WAY.sepX -= dx / d * k; WAY.sepZ -= dz / d * k; }
+        if (!(same && leader[i] < 0) && (dx * ux + dz * uz > -0.3 || d2 < 1)) other(dx, dz, vx[j], vz[j], r);
       }
     }
     // the player: with more room, never through
@@ -857,7 +869,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     // posts and trunks
     const posted = postList && far > 0.8 ? postsAt(px, pz) : undefined;
-    if (posted) for (let q = 0; q < posted.length; q++) { const o = posted[q]; if (Math.abs(postList[o + 3] - y[i]) < 1.5) other(postList[o] - px, postList[o + 1] - pz, 0, 0, postList[o + 2] + PASS + 0.05); }
+    if (posted) for (let q = 0; q < posted.length; q++) { const o = posted[q]; if (Math.abs(postList[o + 3] - y[i]) < 1.5) other(postList[o] - px, postList[o + 1] - pz, 0, 0, postList[o + 2] + PASS + 0.05 - thin); }
     // vehicles: never into one that moves, round one that stands
     if (OB) {
       const vcx = Math.floor((px - vgx0) / VC), vcz = Math.floor((pz - vgz0) / VC);
@@ -950,11 +962,12 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   /** Out of a post, a little every step, unless that leads onto the road or into a wall. */
   function besidePosts(i, dt) {
     const l = postsAt(x[i], z[i]); if (!l) return;
+    const thin = slim(i); // (between a post and a wall he turns a shoulder)
     for (let q = 0; q < l.length; q++) {
-      const o = l[q], ex = x[i] - postList[o], ez = z[i] - postList[o + 1], lim = postList[o + 2] + PASS, dd = hyp(ex, ez);
+      const o = l[q], ex = x[i] - postList[o], ez = z[i] - postList[o + 1], lim = postList[o + 2] + PASS - thin, dd = hyp(ex, ez);
       if (dd >= lim || dd < 1e-3 || Math.abs(postList[o + 3] - y[i]) > 1.5) continue;
       const k = Math.min(lim - dd, 1.5 * dt) / dd, nx = x[i] + ex * k, nz = z[i] + ez * k;
-      if ((places.roadClear(nx, nz) < 0 && places.roadClear(x[i], z[i]) >= 0) || !collision.isFree(nx, nz, BODY - 0.04)) continue;
+      if ((places.roadClear(nx, nz) < 0 && places.roadClear(x[i], z[i]) >= 0) || !clear(i, nx, nz, BODY - 0.04)) continue;
       x[i] = nx; z[i] = nz;
     }
   }
@@ -992,18 +1005,20 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       hd[i] = wrap(hd[i] + clamp(d, -mx, mx));
     }
     // walls: every step close to one (known every fifth step)
-    if ((i + frame) % 5 === 0) nearWall[i] = collision.isFree(x[i], z[i], BODY + 1, y[i], y[i] + 1.7) ? 0 : 1;
-    if (nearWall[i] && !collision.isFree(x[i], z[i], BODY - 0.04)) {
-      const r = collision.resolve(x[i], z[i], BODY);
+    if ((i + frame) % 5 === 0) nearWall[i] = clear(i, x[i], z[i], BODY + 1) ? 0 : 1;
+    if (nearWall[i] && !clear(i, x[i], z[i], BODY - 0.04)) {
+      const r = collision.resolve(x[i], z[i], girth(i, BODY), feet(i), y[i] + 1.7);
       // a big jump means the wall was thin (a fence) and the way out is the far side: stay put
       if (hyp(r.x - x0, r.z - z0) > 0.6) {
         // a big jump goes over a fence or a screen: stay, or step to the nearest free spot close by
         vx[i] = vz[i] = 0;
-        if (collision.isFree(x0, z0, BODY - 0.08)) { x[i] = x0; z[i] = z0; }
-        else if (nearFree(x0, z0)) { x[i] = nf.x; z[i] = nf.z; }
+        if (clear(i, x0, z0, BODY - 0.08)) { x[i] = x0; z[i] = z0; }
+        else if (nearFree(i, x0, z0)) { x[i] = nf.x; z[i] = nf.z; }
         else { x[i] = r.x; z[i] = r.z; }
       }
       else { x[i] = r.x; z[i] = r.z; }
+      // against a wall he goes no faster than he gets on: who only pushes is held up, and looks for a way round
+      if (dt > 0) { const mx = (x[i] - x0) / dt, mz = (z[i] - z0) / dt, m = hyp(mx, mz); if (m < sp) { vx[i] = mx; vz[i] = mz; speed[i] = m; } }
       lat[i] *= 0.7;
     }
     // platforms: never over the edge onto the tracks
@@ -1011,16 +1026,16 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     // standing at a kerb for the walk signal is not standing still (a 100 s cycle can hold
     // someone 90 s)
     const atKerb = state[i] === ST.waitX || (state[i] === ST.follow && leader[i] >= 0 && state[leader[i]] === ST.waitX);
-    still[i] = sp < 0.08 && !atKerb ? still[i] + dt : 0;
+    still[i] = speed[i] < 0.08 && !atKerb ? still[i] + dt : 0;
   }
   const kot = { x: 0, z: 0 };
 
   const nf = { x: 0, z: 0 };
   /** The nearest free spot within a metre of (px, pz), searched in rings; false if none. */
-  function nearFree(px, pz) {
+  function nearFree(i, px, pz) {
     for (let r = 0.15; r <= 1.0; r += 0.15) for (let a = 0; a < 12; a++) {
       const qx = px + Math.cos(a * 0.5236) * r, qz = pz + Math.sin(a * 0.5236) * r;
-      if (collision.isFree(qx, qz, BODY - 0.04)) { nf.x = qx; nf.z = qz; return true; }
+      if (clear(i, qx, qz, BODY - 0.04)) { nf.x = qx; nf.z = qz; return true; }
     }
     return false;
   }
@@ -1037,7 +1052,9 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       along = ((x[i] - nX[a]) * ex + (z[i] - nZ[a]) * ez) / L;
       const db = hyp(x[i] - nX[b], z[i] - nZ[b]);
       const nextCross = k + 1 < n - 1 && roadEdge[rE[base + k + 1]] !== 0;
-      if (k < n - 2 && (along >= L - 0.15 || (db < 1.4 && !nextCross))) {
+      // (a way that turns straight back: not to its very tip, the pull forward and the pull back would hold him there)
+      const c = rN[base + k + 2], back = nextCross && db < 1.4 && ((nX[c] - nX[b]) * ex + (nZ[c] - nZ[b]) * ez) < -0.3 * L * hyp(nX[c] - nX[b], nZ[c] - nZ[b]);
+      if (k < n - 2 && (along >= L - 0.15 || (db < 1.4 && !nextCross) || back)) {
         if (nextCross && cleared[i] !== k + 1) break; // decided at the kerb below
         // cleared on 'walk' but held up since, and now it shows stop: wait for the next one
         if (nextCross && !goJayOf[i] && walkState(edges[rE[base + k + 1]].crossing) === 'stop') { rK[i] = k; cleared[i] = -1; startWaiting(i, k); return; }
@@ -1086,9 +1103,11 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     integrate(i, dt, w.x * w.v + w.sepX, w.z * w.v + w.sepZ, 3.5);
     if (postList) besidePosts(i, dt);
     // stuck: reroute, or (unseen) vanish
+    if (hyp(x[i] - fromX[i], z[i] - fromZ[i]) > 0.5) { fromX[i] = x[i]; fromZ[i] = z[i]; since[i] = 0; } else since[i] += dt;
+    if (since[i] > 7) { since[i] = 0; if (hidden(i)) kill(i); else walkOn(i); return; }
     if (speed[i] < 0.15) {
       stuck[i] += dt;
-      if (stuck[i] > 12) { stuck[i] = 0; if (!isVisible(x[i], z[i])) kill(i); else walkOn(i); }
+      if (stuck[i] > 12) { stuck[i] = 0; if (hidden(i)) kill(i); else walkOn(i); }
     } else stuck[i] = Math.max(0, stuck[i] - dt * 2);
     pose[i] = POSE.walk;
   }
@@ -1112,19 +1131,20 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       idlePose[i] = rng() < 0.5 ? POSE.phone : POSE.stand; timer[i] = 4 + rng() * 25;
       return;
     }
-    if ((g === GOAL.front || g === GOAL.edge) && !isVisible(x[i], z[i])) { kill(i); return; }
+    if ((g === GOAL.front || g === GOAL.edge) && hidden(i)) { kill(i); return; }
     // in view, or passing through: carry on somewhere else
-    if (!newDestination(i, rN[i * MR + rLen[i] - 1])) { if (!isVisible(x[i], z[i])) kill(i); else { state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 10; idlePose[i] = POSE.phone; tYaw[i] = hd[i]; } }
+    if (!newDestination(i, rN[i * MR + rLen[i] - 1])) { if (hidden(i)) kill(i); else { state[i] = ST.idle; act[i] = ACT.wander; timer[i] = 10; idlePose[i] = POSE.phone; tYaw[i] = hd[i]; } }
   }
 
   function stepGoto(i, dt) {
     let dx = tx[i] - x[i], dz = tz[i] - z[i], d = hyp(dx, dz);
-    if (still[i] > 5) {
+    const goal_ = tx[i] + tz[i] * 1.7; if (wayTo[i] !== Math.fround(goal_) || d < nearest[i] - 0.1) { wayTo[i] = goal_; nearest[i] = d; since[i] = 0; } else since[i] += dt;
+    if (still[i] > 5 || since[i] > 6) {
       // cannot get there (someone or something in the way)
       if (d < 1.0 && act[i] !== ACT.vanish) { tx[i] = x[i]; tz[i] = z[i]; dx = dz = d = 0; }
       else {
-        still[i] = 0;
-        if (act[i] === ACT.vanish && !isVisible(x[i], z[i])) { kill(i); return; }
+        still[i] = since[i] = 0;
+        if (act[i] === ACT.vanish && hidden(i)) { kill(i); return; }
         if (spotOf[i] >= 0 && spotOcc[spotOf[i]] === i) spotOcc[spotOf[i]] = -1;
         spotOf[i] = -1; act[i] = ACT.none;
         if (!walkOn(i)) kill(i);
@@ -1135,7 +1155,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       vx[i] = vz[i] = speed[i] = 0; still[i] = 0;
       if (act[i] === ACT.vanish) {
         // the bus or train left without them: nobody dissolves in sight, they walk on
-        if (isVisible(x[i], z[i]) && !nearVehicle(x[i], z[i], 1.2)) { act[i] = ACT.none; if (walkOn(i)) return; }
+        if (!hidden(i) && !nearVehicle(x[i], z[i], 1.2)) { act[i] = ACT.none; if (walkOn(i)) return; }
         kill(i); return;
       }
       if (act[i] === ACT.route) { act[i] = ACT.none; if (!walkOn(i)) kill(i); return; }
@@ -1169,6 +1189,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     if (s >= 0 && spotOcc[s] === i) spotOcc[s] = -1;
     spotOf[i] = -1;
     const n = s >= 0 ? spots.node[s] : nearestNode(i);
+    if (seated(idlePose[i]) && !warming) { x[i] -= Math.sin(tYaw[i]) * FEET[idlePose[i]]; z[i] -= Math.cos(tYaw[i]) * FEET[idlePose[i]]; idlePose[i] = POSE.stand; } // he sets out where his feet are, not in the seat
     if (n < 0) { if (!walkOn(i)) kill(i); return; }
     // walk to the node first (off a platform, off a bench), then a route
     state[i] = ST.goto; act[i] = ACT.route; tx[i] = nX[n]; tz[i] = nZ[n];
@@ -1181,7 +1202,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const dx = x[i] - OB.x[player], dz = z[i] - OB.z[player], d = hyp(dx, dz) || 1e-3, r = BODY + OB.r[player] + 0.1;
       if (d < r) {
         const nx = x[i] + dx / d * 0.6 * dt, nz = z[i] + dz / d * 0.6 * dt;
-        if ((places.kerbClear(nx, nz) >= 0 || places.kerbClear(x[i], z[i]) < 0) && places.roadClear(nx, nz) >= 0 && collision.isFree(nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
+        if ((places.kerbClear(nx, nz) >= 0 || places.kerbClear(x[i], z[i]) < 0) && places.roadClear(nx, nz) >= 0 && clear(i, nx, nz, BODY - 0.05)) { x[i] = nx; z[i] = nz; }
       }
     }
     if ((i + frame) % 4 === 0 && places.keepOffTracks(x[i], z[i], kot, 0.3)) { x[i] = kot.x; z[i] = kot.z; }
@@ -1245,7 +1266,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const off = row > 0.5 ? 0.15 : (gslot[i] - gslot[L]) * (onEdgeCrossing[L] !== -1 ? 0.45 : tight ? 0.8 : 1);
     let gx = x[L] + c * off + s * row, gz = z[L] - s * off + c * row;
     // no room beside the leader (the kerb, a wall): fall in behind
-    if (onEdgeCrossing[L] === -1 && (places.kerbClear(gx, gz) < 0.15 || !collision.isFree(gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
+    if (onEdgeCrossing[L] === -1 && (places.kerbClear(gx, gz) < 0.15 || !clear(i, gx, gz, BODY) || places.railSlack(gx, gz) < 0)) { gx = x[L] + Math.sin(hd[L]) * 0.8; gz = z[L] + Math.cos(hd[L]) * 0.8; }
     const dx = gx - x[i], dz = gz - z[i], d = hyp(dx, dz);
     const lv = speed[L];
     const fwdX = -s, fwdZ = -c;
@@ -1692,7 +1713,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
   const FRESH = 0, UP = 1, DOWN = 2, SITS = 3, RISES = 4; // mode
   const mode = new Uint8Array(N), sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N), sh = new Float32Array(N), sv = new Float32Array(N), sPose = new Uint8Array(N);
   const swx = new Float32Array(N), swz = new Float32Array(N), swh = new Float32Array(N), sT = new Float32Array(N), stay = new Uint8Array(N), seat = new Uint8Array(N), rested = new Float32Array(N);
-  const shown = { x: sx, y: sy, z: sz, hd: sh, speed: sv, pose: sPose };
+  const shown = { x: sx, y: sy, z: sz, hd: sh, speed: sv, pose: sPose, mode }; // mode: SITS and above, or on the way down or up (the feet are planted then, the origin moves)
   const SPEED_UP = 3.2, TURN = 3.4, TURN_UP = 16, NEAR_ENOUGH = 0.2; // m/s2; rad/s; rad/s2; m
   function show(dt) {
     for (let i = 0; i < used; i++) {
@@ -1740,10 +1761,10 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
       const rate = Math.abs(face) < 0.02 && !goes ? 0 : clamp(face * 5, -TURN, TURN), ups = TURN_UP * dt;
       swh[i] += clamp(rate - swh[i], -ups, ups); sh[i] = wrap(sh[i] + swh[i] * dt);
       // the legs: as fast as the ground goes by; a step or two for turning on the spot
-      const turns = Math.abs(swh[i]) > 0.7 && now < 0.2, moves = now > 0.1 || turns;
+      const turns = Math.abs(swh[i]) > 0.7 && now < 0.2, moves = now > (sPose[i] === POSE.walk ? 0.08 : 0.16) || turns; // (from rest it takes a real step: no fidgeting)
       rested[i] = moves ? 0 : rested[i] + dt;
       sv[i] = turns ? Math.max(now, 0.22) : now;
-      sPose[i] = moves || rested[i] < 0.15 ? POSE.walk : stands ? (sits ? POSE.stand : pose[i] === POSE.walk ? POSE.stand : pose[i]) : POSE.walk;
+      sPose[i] = moves || rested[i] < 0.25 ? POSE.walk : stands ? (sits ? POSE.stand : pose[i] === POSE.walk ? POSE.stand : pose[i]) : POSE.walk;
       if (sits && stay[i] && Math.abs(wrap(tYaw[i] - sh[i])) < 0.06 && Math.abs(swh[i]) < 0.3) { mode[i] = DOWN; sT[i] = 0; seat[i] = idlePose[i]; swx[i] = x[i]; swz[i] = z[i]; sh[i] = tYaw[i]; }
     }
   }
