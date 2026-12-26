@@ -289,6 +289,11 @@ function makeTemplates() {
 /** seats: benches ({ x, z }) that no shrub grows through. */
 export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   const atSeat = (x, z) => seats.some((s) => Math.abs(s.x - x) < 1.8 && Math.abs(s.z - z) < 1.8);
+  const underSeat = (x, z) => seats.some((s) => { // on the ground a bench and the feet of who sits there take up
+    const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz > 4) return false;
+    const c = Math.cos(s.h ?? 0), n = Math.sin(s.h ?? 0), across = Math.abs(dx * c - dz * n), front = dx * n + dz * c;
+    return across < 1.25 && front > -0.55 && front < 0.95;
+  });
   const t0 = performance.now();
   const L = TREES_LANDSCAPE;
   const data = ctx.ground.data;
@@ -511,7 +516,12 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
       const nx = nx0 * flip, nz = nz0 * flip;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       beginGroup(KIND_LAND);
-      run(TPL.kerb, ax + nx * 0.1, az + nz * 0.1, bx + nx * 0.1, bz + nz * 0.1, 0.2, 0.16, 0, brickRGB);
+      // (the edging stops at a bench that stands on the edge of the bed: it would go through the sitter's legs)
+      for (let q = 0, from = -1; q <= 22; q++) {
+        const u = q / 22, on = q < 22 && !underSeat(ax + (bx - ax) * (u + 0.5 / 22) + nx * 0.1, az + (bz - az) * (u + 0.5 / 22) + nz * 0.1);
+        if (on && from < 0) from = u;
+        if (!on && from >= 0) { run(TPL.kerb, ax + (bx - ax) * from + nx * 0.1, az + (bz - az) * from + nz * 0.1, ax + (bx - ax) * u + nx * 0.1, az + (bz - az) * u + nz * 0.1, 0.2, 0.16, 0, brickRGB); from = -1; }
+      }
       // a shrub just inside the edging, not under a trunk
       const sx = mx + nx * 0.75, sz = mz + nz * 0.75;
       if (inRing(ring, sx, sz) && !atSeat(sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {

@@ -26,6 +26,7 @@ import { createTrainBoxes, createVehicleBodies, readFrame, timeOf } from '../src
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildRoadnet } from '../src/roadnet.js';
 import { applyStreetRecords } from '../src/street-records.js';
+import { DEEP } from '../src/streets/cutting.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
 import { ARTIC, ARTIC_FRONT, BUS, trainBoxes } from '../src/traffic-sim.js';
 import { buildTransitLayout } from '../src/transit-data.js';
@@ -93,7 +94,7 @@ life.parked(parked);
 ctx.focus.copy(KENMORE); ctx.player.position.copy(KENMORE); aim(); life.update();
 for (let k = 0; k < 3000 && !post.some((p) => p.to === 'main'); k++) { now += lag; await deliver(); await new Promise((ok) => setTimeout(ok, 10)); }
 
-const bodies = createVehicleBodies({ net, decks: createDecks(data) }), trains = createTrainBoxes(), out = { x: 0, z: 0, hit: -1 };
+const decks = createDecks(data), bodies = createVehicleBodies({ net, decks }), trains = createTrainBoxes(), out = { x: 0, z: 0, hit: -1 };
 /** One picture, `dt` seconds after the last. */
 async function picture(dt) {
   now += dt; ctx.clock.seconds += dt;
@@ -126,13 +127,13 @@ function atDoors(x, z) {
 const SIDEWAYS = 1.6; // m/s: pulling out, stepping aside, taking a place in a queue: not in anybody's `speed`
 function watch() {
   const c = life.cars, p = life.people, was = { car: new Map(), walker: new Map(), bike: new Map() }, seen = { jumps: [], pops: [], hits: 0, n: 0, own: [], boarded: 0 };
-  const pop = (kind, a, text) => { if (kind === 'walker' && atDoors(a[0], a[1])) seen.boarded++; else seen.pops.push(text); };
+  const pop = (kind, a, text) => { if (kind === 'car' && a[5] <= DEEP && !decks.cut.open(a[0], a[1])) return; /* (down in the cutting, a deck over it) */ if (kind === 'walker' && atDoors(a[0], a[1])) seen.boarded++; else seen.pops.push(text); };
   let behind = 0; // s: how late the picture before was
   return {
     seen,
     look(dt) {
       const is = { car: new Map(), walker: new Map(), bike: new Map() };
-      for (let q = 0; q < c.count; q++) { const i = c.act[q]; is.car.set(c.serial[i], [c.x[i], c.z[i], c.speed[i], c.heading[i], c.len[i]]); }
+      for (let q = 0; q < c.count; q++) { const i = c.act[q]; is.car.set(c.serial[i], [c.x[i], c.z[i], c.speed[i], c.heading[i], c.len[i], net.lanes[c.lane[i]].layer, c.lane[i]]); }
       for (let i = 0; i < p.N; i++) if (p.state[i]) is.walker.set(i * 65536 + p.look[i], [p.x[i], p.z[i], p.speed[i], p.hd[i], 0]);
       for (let i = 0; i < p.NB; i++) if (p.bAlive[i]) is.bike.set(i, [p.bx[i], p.bz[i], p.bv[i], p.bh[i], 0]);
       for (const kind of ['car', 'walker', 'bike']) {
@@ -140,10 +141,10 @@ function watch() {
           const b = was[kind].get(id); seen.n++;
           const far = b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0, may = (Math.max(a[2], b?.[2] ?? 0) + SIDEWAYS) * (dt + behind + 0.04) * 1.3 + 0.05;
           const set = own.get(`${kind} ${id}`)?.find(([T, m]) => T > ctx.clock.seconds - dt - behind - 0.134 && T < ctx.clock.seconds + 0.034 && far < may + m), excused = !!set; // in the time that went by between the two pictures (up to 0.1 s of it was guessed)
-          if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s`);
+          if (b && far > may && excused) seen.own.push(`${kind} ${id} ${set[1].toFixed(1)} m`); else if (b && far > may) seen.jumps.push(`${kind} ${id}: ${far.toFixed(2)} m in ${(dt * 1000).toFixed(0)} ms at ${a[2].toFixed(1)} m/s (${b[0].toFixed(1)}, ${b[1].toFixed(1)} to ${a[0].toFixed(1)}, ${a[1].toFixed(1)}${kind === 'car' ? `, lane ${b[6]} to ${a[6]}, heading ${b[3].toFixed(2)} to ${a[3].toFixed(2)}` : ''})`);
           if (!b && was[kind].size && kind !== 'bike' && inSight(a[0], 1, a[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, a, `${kind} ${id} appears at ${Math.hypot(a[0] - camera.position.x, a[1] - camera.position.z).toFixed(0)} m`);
         }
-        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, b, `${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m`);
+        for (const [id, b] of was[kind]) if (kind !== 'bike' && !is[kind].has(id) && inSight(b[0], 1, b[1], 0.3, kind === 'car' ? 180 : 140)) pop(kind, b, `${kind} ${id} vanishes at ${Math.hypot(b[0] - camera.position.x, b[1] - camera.position.z).toFixed(0)} m (${b[0].toFixed(0)}, ${b[1].toFixed(0)}${kind === 'car' ? `, lane ${b[6]}` : ''})`);
         was[kind] = is[kind];
       }
       behind = life.behind;
@@ -178,7 +179,7 @@ await fill('after a jump to the plaza');
   const c = life.cars, P = ctx.player.position, tried = new Set(); let nearest = Infinity, came = 0;
   for (let round = 0; round < 8 && came < 3; round++) {
     let best = -1, d = Infinity;
-    for (let q = 0; q < c.count; q++) { const i = c.act[q], e = Math.hypot(c.x[i] - PLAZA.x, c.z[i] - PLAZA.z); if (c.speed[i] > 6 && c.type[i] !== ARTIC && !tried.has(c.serial[i]) && !bodies.underDeck(c, i) && e < d) { d = e; best = i; } }
+    for (let q = 0; q < c.count; q++) { const i = c.act[q], e = Math.hypot(c.x[i] - PLAZA.x, c.z[i] - PLAZA.z); if (c.speed[i] > 6 && c.type[i] !== ARTIC && net.lanes[c.lane[i]].layer > DEEP && !tried.has(c.serial[i]) && !bodies.underDeck(c, i) && e < d) { d = e; best = i; } }
     if (best < 0) { await picture(1 / 60); continue; }
     const id = c.serial[best], h = c.heading[best]; tried.add(id);
     P.set(c.x[best] - Math.sin(h) * 30, 0, c.z[best] - Math.cos(h) * 30); ctx.focus.copy(P);
@@ -193,7 +194,7 @@ await fill('after a jump to the plaza');
   }
   check(came > 0 && nearest > 0, 'cars stop for the player', `${came} came up to him, nearest ${nearest.toFixed(1)} m`);
   ctx.obstacles.swap();
-  const i = c.act[0], x = c.x[i], z = c.z[i];
+  const i = Array.from(c.act.slice(0, c.count)).find((k) => net.lanes[c.lane[k]].layer > DEEP && !bodies.underDeck(c, k)), x = c.x[i], z = c.z[i]; // (not one down in the cutting)
   ctx.obstacles.swap(); bodies.add(ctx.obstacles, c, trains, parked, x, z); ctx.obstacles.swap();
   ctx.obstacles.pushOut(x + 0.2, z, 0.35, out, KIND.player);
   const s = Math.sin(c.heading[i]), q = Math.cos(c.heading[i]), dx = out.x - x, dz = out.z - z, half = (c.type[i] === ARTIC ? ARTIC_FRONT : c.len[i]) / 2;

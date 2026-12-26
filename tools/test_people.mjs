@@ -282,7 +282,8 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
         const eNow = sim.rE[L * MR + sim.rK[L]];
         const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2 || (eNow >= 0 && places.roadEdge[eNow] === 2 && sim.state[L] === ST.walk) || (eNext >= 0 && places.roadEdge[eNext] === 2 && sim.state[L] !== ST.idle);
         const boarding = sim.act[i] === sim.ACT.vanish && sim.state[i] === ST.goto; // stepping up into a bus at the kerb
-        if (places.roadClear(x, z) < -0.4 && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
+        const crossingAlley = sim.state[i] === ST.goto && places.level(x, z); // (level with the lawn, once nothing is coming)
+        if (places.roadClear(x, z) < -0.4 && !crossingAlley && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
         const c = ti(x, z);
         if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
       }

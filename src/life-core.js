@@ -14,6 +14,7 @@
 // steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
 import { createObstacles, KIND, STOREY } from './obstacles.js';
+import { DEEP } from './streets/cutting.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
 import { ARTIC, ARTIC_FRONT, BUS, TRAFFIC, createTrafficSim, trainBoxes } from './traffic-sim.js';
 import { B_BRANCH_LINE, trainsAt } from './transit-schedule.js';
@@ -89,7 +90,7 @@ export function createVehicleBodies({ net, decks = null }) {
   function add(ob, sim, trains, park, fx, fz) {
     for (let q = 0; q < sim.count; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
-      if (dx * dx + dz * dz > MOVING * MOVING || underDeck(sim, i)) continue;
+      if (dx * dx + dz * dz > MOVING * MOVING || net.lanes[sim.lane[i]].layer <= DEEP || underDeck(sim, i)) continue; // (down in the cutting: in nobody's way)
       const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0;
       if (sim.type[i] === ARTIC) {
         ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y);

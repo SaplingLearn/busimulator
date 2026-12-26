@@ -8,6 +8,7 @@
 //   B.tube(p, q, r, sides)      a round bar
 //   B.lathe(x, y, z, prof, n)   a turned shape: prof [[r, y], ...]
 //   B.batch()                   -> ChunkedBatch
+//   B.shade = (p) => 0..1       darkens what is built while it is set (under a deck)
 //
 // Finishes are flat colour plus a pattern worked out in the fragment shader from the world position
 // (no textures): grain, joints, courses, planks, rust. They fade out with distance.
@@ -27,7 +28,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export class Kit {
-  constructor() { this.cells = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; }
+  constructor() { this.cells = new Map(); this.tier = 'main'; this.fin = FIN.plain; this.col = 0xffffff; this._c = new THREE.Color(); this._hex = -1; this._rgb = [1, 1, 1]; this.shade = null; }
   rgb() { if (this._hex !== this.col) { this._hex = this.col; this._c.setHex(this.col); this._rgb = [this._c.r, this._c.g, this._c.b]; } return this._rgb; }
   bucket(x, z) {
     const c = TIERS[this.tier].cell, k = `${this.tier}|${Math.floor(x / c)}|${Math.floor(z / c)}`;
@@ -37,7 +38,7 @@ export class Kit {
   }
   tri(a, b, c, n = null) {
     const N = n ?? unit(cross(sub(b, a), sub(c, a))), o = this.bucket((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3), k = this.rgb();
-    for (const p of [a, b, c]) { o.pos.push(p[0], p[1], p[2]); o.nor.push(N[0], N[1], N[2]); o.col.push(k[0], k[1], k[2]); o.fin.push(this.fin); }
+    for (const p of [a, b, c]) { const d = this.shade ? this.shade(p) : 1; o.pos.push(p[0], p[1], p[2]); o.nor.push(N[0], N[1], N[2]); o.col.push(k[0] * d, k[1] * d, k[2] * d); o.fin.push(this.fin); }
   }
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
   /** A quad seen from both sides. */

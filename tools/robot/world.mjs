@@ -113,7 +113,7 @@ async function build(wantDrawn) {
   // the player's own view of the collision world, trees and lamps included
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
-    THREE, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
+    THREE, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
     parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, ...told,
     streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)

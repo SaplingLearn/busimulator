@@ -117,6 +117,7 @@ export const STOP_DESIGN = {
  * worked out from the layout (`where` in buildTransitLayout). fence: what stands FENCE_OFFSET beyond the track, on
  * both sides or { 1: outbound, [-1]: inbound }; guard: a weathered guard rail in front of it; verge: what covers the ground
  * from the fence to the road's kerb (null: bare paving); middle: the fence between the two tracks.
+ * short: so many metres sooner it ends on that side (the left lane swings over the tracks before the crossing proper).
  * An island between two crossings shorter than ISLAND has no fence, only its kerb; nor has a piece shorter than STUB
  * (between a platform's end and the crossing beside it).
  */
@@ -126,7 +127,7 @@ export const EDGE_STRETCHES = [
   { from: 'bu-central', to: 'campusEnd', fence: 'greypicket', verge: 'grass', middle: null },
   { from: 'campusEnd', to: 'bridge', fence: { 1: null, [-1]: 'black' }, verge: null, middle: null },
   { from: 'bridge', to: 'fenceEnd', fence: null, verge: 'ballast', middle: 'tall' },
-  { from: 'fenceEnd', to: 'lastCrossing', fence: 'jersey', verge: null, middle: null },
+  { from: 'fenceEnd', to: 'lastCrossing', fence: 'jersey', verge: null, middle: null, short: { 1: 11 } },
   { from: 'lastCrossing', to: 'end', fence: { 1: null, [-1]: 'jersey' }, verge: null, middle: null },
 ];
 const ISLAND = 12, STUB = 6;
@@ -623,7 +624,7 @@ export function buildTransitLayout(ground, D = DIMS) {
       for (const side of [1, -1]) {
         const style = island ? null : both(e.fence, side);
         edges.push({ s0, s1, side, style, guard: !!e.guard && !island, verge: island && s1 - s0 >= STUB ? null : e.verge });
-        if (style) barriers.push({ s0, s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
+        if (style) barriers.push({ s0, s1: Math.abs(s1 - where[e.to]) < 0.01 ? s1 - (e.short?.[side] ?? 0) : s1, side, kind: style === 'jersey' ? 'jersey' : 'fence', style, guard: !!e.guard });
       }
     }
     if (e.middle) for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) if (s1 - s0 > ISLAND) middle.push({ s0, s1, style: e.middle });

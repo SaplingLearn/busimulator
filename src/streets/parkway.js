@@ -67,7 +67,8 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     end(); return out;
   }
   /** Every point of a run where it bends more than `tol` m from the chord: long straight pieces stay one. */
-  function bends(run, tol = 0.08, most = 12) {
+  const bends = (run, tol, most) => bendsIn(run, low, tol, most);
+  function bendsIn(run, low, tol = 0.08, most = 12) {
     const out = [0];
     for (let i = 0; i < run.length - 1;) {
       let j = i + 1;
@@ -145,12 +146,13 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
 
   // ---- the two fast roads ------------------------------------------------------------------------------
   const isPike = (r) => motor(r) && r.w > 14;
+  const dug = (x, z, pad = 0) => decks.cut.within(x, z, pad); // in the turnpike's cutting: cutting-draw.js builds what is there
   for (const r of data.roads) {
     if (!motor(r) || r.deck || (r.l ?? 0) < 0) continue;
     const pike = isPike(r), h = r.w / 2;
     for (const side of [-1, 1]) {
       const clear = (x, z, nx, nz, d) => { // nothing else within the strip that a rail needs
-        if (onDeck(x, z) || wet(x, z) || inBuilding(x, z)) return false;
+        if (onDeck(x, z) || wet(x, z) || inBuilding(x, z) || dug(x, z, 3)) return false;
         return roads.gap(x, z, (o) => o !== r) > d && paths.gap(x, z, null) > 0.35;
       };
       const facing = (x, z, nx, nz) => { for (let d = 0.5; d < 8; d += 0.75) if (roads.gap(x + nx * d, z + nz * d, (o) => o !== r && motor(o)) < 0) return true; return false; };
@@ -166,7 +168,7 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
         if (medianFree(run)) jersey(run);
       }
       // the edge lines, solid: yellow beside the median, white at the outer kerb (LOOK 2018, 2022)
-      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
+      for (const run of runs(r.pts, side, h - 0.32, 6, (x, z) => roads.gap(x, z, (o) => o !== r) > 0.1 && !onDeck(x, z) && !dug(x, z))) paint(run, 0.13, facing(run[0].x + run[0].nx, run[0].z + run[0].nz, run[0].nx, run[0].nz) ? C.yellow : C.white);
       // the lane line: 4.4 m dashes every 12.2 m (LOOK 2018; the network's paint leaves the parkway out)
       if (main && side > 0) for (const run of runs(r.pts, 1, 0, 1.1, (x, z) => roads.gap(x, z, (o) => o !== r) > 1.5)) for (let i = 1; i + 4 < run.length; i += 11) paint(run.slice(i, i + 5), 0.13, C.white);
       // a fence behind: chain-link on a low wall along the turnpike, on the town side of the parkway
@@ -181,13 +183,6 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
     const m = run[run.length >> 1], near = (p) => medians.some((q) => hyp(q.x - p.x, q.z - p.z) < 5.5);
     if (near(m) && near(run[0])) return false;
     medians.push(...run); return true;
-  }
-
-  // ---- parapets where the avenue and its walks pass over the turnpike -------------------------------------
-  const pikeAt = (x, z) => roads.gap(x, z, isPike) < 0 || rails.gap(x, z) < 0.6;
-  const cover = (x, z) => roads.gap(x, z, (o) => !motor(o)) < 0.15 || paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0.05;
-  for (const p of data.paths) if (!p.deck && (p.l ?? 0) === 1 && p.k === 'b' && p.pts[1] > -140 && p.pts[0] > -480) for (const side of [-1, 1]) {
-    for (const run of runs(p.pts, side, p.w / 2 + 0.12, 2.4, (x, z, nx, nz) => pikeAt(x + nx * 0.5, z + nz * 0.5) && !cover(x + nx * 0.3, z + nz * 0.3) && !wet(x, z))) if (run.length > 3) { fence(run, 1.5, 1.0); }
   }
 
   // ---- gantries and height bars over the parkway: blank boards -----------------------------------------------
@@ -220,19 +215,21 @@ export function buildParkway({ data, decks, K, surface = null, wet, buildings = 
 
   // ---- track: rails, ties and their fastenings on the painted bed ---------------------------------------------------
   function track(r, wide = 0.75) {
-    const y = (x, z) => { const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
-    for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = bends(all, 0.02, 8); i + 1 < run.length; i++) {
+    // (down in the cutting the bed is the cutting's floor, whatever passes over it)
+    const bed = (x, z) => { const c = decks.cut.floorY(x, z); return c === c ? c : 0; }, y = (x, z) => { if (dug(x, z)) return bed(x, z) + 0.15; const l = low(x, z); return l < -0.05 ? l + 0.012 : 0.15; };
+    const sunk = (x, z) => dug(x, z) && hidden(x, z) < 14, hidden = (x, z) => { if (decks.cut.open(x, z)) return 0; for (const d of [3, 6, 10, 14]) if (decks.cut.open(x, z, d)) return d; return 99; };
+    for (const side of [-1, 1]) for (const all of runs(r.pts, side, wide, 5, (x, z) => sunk(x, z) || !dug(x, z) && !(r.l < 0) && !onDeck(x, z) && !(roads.gap(x, z, (o) => (o.l ?? 0) > 0) < 0) && !(paths.gap(x, z, (o) => (o.l ?? 0) > 0) < 0))) for (let i = 0, run = dug(all[0].x, all[0].z) || dug(all[all.length - 1].x, all[all.length - 1].z) ? bendsIn(all, y, 0.02, 8) : bends(all, 0.02, 8); i + 1 < run.length; i++) {
       const p = run[i], q = run[i + 1], ya = y(p.x, p.z), yb = y(q.x, q.z), P = (o, u, h) => [o.x + o.nx * u * side, h, o.z + o.nz * u * side];
       if (hyp(q.x - p.x, q.z - p.z) > 60) continue;
       set('mid', FIN.steel, 0x7a5b48); K.quad(P(p, -0.036, ya - 0.14), P(p, -0.036, ya), P(q, -0.036, yb), P(q, -0.036, yb - 0.14)); K.quad(P(p, 0.036, ya), P(p, 0.036, ya - 0.14), P(q, 0.036, yb - 0.14), P(q, 0.036, yb));
       K.col = C.railHead; K.quad(P(p, -0.036, ya), P(p, 0.036, ya), P(q, 0.036, yb), P(q, -0.036, yb));
     }
-    for (const all of runs(r.pts, 1, 0, 3, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bends(all, 0.05, 12); i + 1 < run.length; i++) {
-      const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, h, o.z + o.nz * u];
+    for (const all of runs(r.pts, 1, 0, 3, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.3)) for (let i = 0, run = bendsIn(all, bed, 0.05, 12); i + 1 < run.length; i++) {
+      const p = run[i], q = run[i + 1], P = (o, u, h) => [o.x + o.nx * u, bed(o.x, o.z) + h, o.z + o.nz * u];
       set('mid', FIN.ballast, C.ballast); K.quad(P(p, -1.75, 0.006), P(p, -1.35, 0.03), P(q, -1.35, 0.03), P(q, -1.75, 0.006)); K.quad(P(p, -1.35, 0.03), P(p, 1.35, 0.03), P(q, 1.35, 0.03), P(q, -1.35, 0.03)); K.quad(P(p, 1.35, 0.03), P(p, 1.75, 0.006), P(q, 1.75, 0.006), P(q, 1.35, 0.03));
     }
-    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
-      const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
+    for (const run of runs(r.pts, 1, 0, 0.62, (x, z) => sunk(x, z) || !dug(x, z) && low(x, z) > -0.05 && !onDeck(x, z) && roads.gap(x, z) > 2.4 && paths.gap(x, z) > 0.1)) if (run.length > 7) for (const p of run) { // (not on a street's sidewalk, nor three by themselves)
+      const j = hash(p.x * 3.7 + p.z); set('close', FIN.wood, j > 0.5 ? C.tie : 0x65584a); K.box([p.x, bed(p.x, p.z) + 0.03, p.z], [0.115, 0.045, 1.24 + j * 0.06], [p.tx, p.tz], 'b');
     }
   }
   const nearCampus = (r) => { const p = r.pts; for (let i = 0; i < p.length; i += 2) if (p[i] > -760 && p[i] < 1400) return true; return false; };

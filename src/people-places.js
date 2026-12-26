@@ -181,6 +181,8 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   /** Metres behind the kerb and off the car lanes (driveways have lanes but no kerb), at most ROAD_CAP. */
   const kerbClear = surface ? (x, z) => Math.min(roadClear(x, z), surface.kerbDist(x, z)) : roadClear;
   const nl = { lane: -1, s: 0, dist: 0 }, nb = { bikeway: -1, s: 0, dist: 0 };
+  /** No kerb near: a lane there (an alley behind the houses) runs level with the path and the lawn beside it. */
+  const level = surface ? (x, z) => surface.kerbDist(x, z) > 1 : () => false;
   const laneClear = kerbClear;
   const bikeClear = (x, z) => { const r = net.nearestBikeway(x, z, nb); return r && net.bikeways[r.bikeway].kind !== 'connector' ? r.dist : 60; };
   // near the rail reservation (within 9 m of the line's centre), on a 2 m grid
@@ -822,5 +824,5 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     return null;
   }
 
-  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, clearNodes, nX, nZ, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
+  return { onMotorway, platformAt, platformPoint, riverNode, planters, stations, avoid: AVOID, lawnPoint, railSlack, banned, clearNodes, nX, nZ, nearestClearNode, straightClear, roadEdge, roadClear, kerbClear, level, keepOffTracks, hotspots, nodeDay, nodeNight, frontage, onCrossing, spots, platforms, groundY, benches, racks, plazaPoint, isNearMain };
 }

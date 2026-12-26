@@ -52,7 +52,6 @@ const LEVEL = [
   { id: 'cw-s', at: [[1272, 117.8], [1303, 117.4]], half: 1.4, right: 21.6, style: 'stone' },
   { id: 'beacon', at: [[1220, 9.2], [1262, -5.6]], half: 13.9, right: 1.6, style: 'stone' },
   { id: 'ipswich', at: [[1266, 275.5], [1296, 275.6]], half: 5.2, right: 9, style: 'steel' },
-  { id: 'pike', at: [[1262, 239.5], [1300, 239.5]], half: 15.2, right: 28.5, style: 'barrier' },
 ];
 /** Footways the map leads over the water at street level: a plain footbridge with a railing. */
 const FOOTWAYS = ['p171', 'p172', 'p173', 'p733'];

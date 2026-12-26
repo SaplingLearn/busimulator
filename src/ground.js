@@ -509,6 +509,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   // 4. hard ground: parking, plazas
   for (const rings of areas.parking ?? []) b.polygon(rings, Y, col.parking);
   for (const rings of areas.plaza ?? []) b.polygon(rings, Y, col.plaza);
+  // the lawns and planted beds inside a plaza lie in it, not under it
+  for (const rings of areas.grass ?? []) if (inPlaza(rings[0], areas.plaza ?? [])) b.polygon(rings, Y, col.grass);
 
   // 5. paths at ground level. Crossings are drawn here too as plain footway so the walking
   //    network stays connected under the streets; their bars come later, on top of the road.
@@ -646,6 +648,15 @@ export function buildFlat(data, river, surface, omitRails = null, net = null) {
   for (const p of pieces) poly(mask, p.q, 0, p.open && p.kind !== 'bed' ? OPEN : SHUT); // the bed: src/transit.js opens it
   for (const f of surface.facets) if (!f.over) poly(mask, f.poly, 0, OPEN);
   return { pave: b, road: extra, mask, ties };
+}
+const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
+/** Is most of the outline of a lawn inside one larger plaza? */
+function inPlaza(ring, plazas) {
+  return plazas.some((p) => {
+    if (areaOf(p[0]) < areaOf(ring)) return false;
+    let n = 0; for (let i = 0; i < ring.length; i += 2) if (p.every((q, k) => inRing(q, ring[i], ring[i + 1]) === (k === 0))) n++;
+    return n > ring.length / 4;
+  });
 }
 function inRing(r, x, z) {
   let inside = false;

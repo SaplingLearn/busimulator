@@ -23,7 +23,8 @@
 //     from, to,                    // intersection ids (a connector: from === to, its node)
 //     isSource, isSink,            // starts / ends at the map edge (or a tunnel portal):
 //                                  //   spawn on sources, despawn at the end of sinks
-//     layer, bus, bikeOk, main,    // main: part of Commonwealth Ave
+//     layer, bus, bikeOk, main,    // main: part of Commonwealth Ave; layer -2: down in a cutting (src/streets/cutting.js)
+//     closed,                      // no car fits through (tools/clear_lanes.mjs)
 //     under: Float32Array | null,  // [s0, s1, ...] stretches under a bridge deck: the ground is
 //                                  //   drawn flat, so vehicles there are left out of the picture
 //     road, dir, index, offset,    // 'lane' only: road id (lanes of one road share it),
@@ -162,7 +163,7 @@ export function buildRoadnet(raw) {
     const l = {
       id, kind: LANE_KIND[r.k], cls: r.c, width: r.w, speed: r.v, length: cum[cum.length - 1], pts, cum,
       next: r.n, prev: [], from: r.f, to: r.t, isSource: false, isSink: false,
-      layer: r.y ?? 0, bus: !!r.b, bikeOk: !!r.bk, main: !!r.m, under: r.u ? Float32Array.from(r.u) : null,
+      layer: r.y ?? 0, bus: !!r.b, bikeOk: !!r.bk, main: !!r.m, closed: !!r.z, under: r.u ? Float32Array.from(r.u) : null,
       road: r.k === 0 ? r.e : -1, dir: r.d ?? 0, index: r.i ?? 0, offset: r.o ?? 0,
       turns: r.a ?? null, centre: !!r.cy, shared: !!r.sh, box: !!r.bx, contra: !!r.cx, strips: r.hx ?? null, stalls: !!r.tk,
       turn: r.k === 1 ? TURN[r.tn] : null, source: r.k === 1 ? r.sl : -1,
