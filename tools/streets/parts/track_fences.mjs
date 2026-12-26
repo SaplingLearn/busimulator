@@ -14,7 +14,7 @@ export const materials = {
 };
 const MAT = { rust: 'track_fences_rust', black: 'track_fences_black', tall: 'track_fences_black', picket: 'track_fences_picket', greypicket: 'track_fences_grey', greybar: 'track_fences_grey', chain: 'galvanised' };
 
-function post(o, p) {
+function post(o, p, buried) {
   const F = FENCES[p.style], m = MAT[p.style], top = F.height + 0.05, w = 0.05;
   if (p.style === 'chain') {
     lathe(o, m, [[0.036, top - 0.03], [0.036, top], ...dome(0.036, top, 0.022, 2)], { n: 8 });
@@ -24,14 +24,15 @@ function post(o, p) {
   // a cap with four slopes, a foot plate with its bolts, an angle under each rail
   box(o, m, w + 0.012, 0.012, w + 0.012, { bevel: 0, at: [0, top, 0] });
   const a = (w + 0.012) / 2, y = top + 0.012, t = y + 0.02; for (const [x0, z0, x1, z1] of [[-a, a, a, a], [a, a, a, -a], [a, -a, -a, -a], [-a, -a, -a, a]]) o.tri(m, [x0, y, z0], [x1, y, z1], [0, t, 0]);
-  if (p.side !== 0) { box(o, m, 0.13, 0.012, 0.13, { bevel: 0, at: [0, 0.022, 0] }); for (const x of [-0.048, 0.048]) box(o, 'galvanised', 0.018, 0.01, 0.018, { bevel: 0, at: [x, 0.034, x > 0 ? 0.045 : -0.045] }); }
+  if (p.side !== 0 && !buried) { box(o, m, 0.13, 0.012, 0.13, { bevel: 0, at: [0, 0.022, 0] }); for (const x of [-0.048, 0.048]) box(o, 'galvanised', 0.018, 0.01, 0.018, { bevel: 0, at: [x, 0.034, x > 0 ? 0.045 : -0.045] }); }
   for (const r of F.rails) box(o, m, 0.12, 0.046, 0.036, { bevel: 0, at: [0, r - 0.006, 0] });
 }
 
 export function claim() {}
 export function build(S, out) {
   const T = tramLine(S);
-  for (const p of T.posts) T.put(out, p.s, p.side, p.d, p.y, (o) => post(o, p), { tone: 0 });
+  const buried = (p) => { const q = T.at(p.s, p.side, p.d); return S.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 0.5); }; // a foot plate under the bed of a street lamp
+  for (const p of T.posts) T.put(out, p.s, p.side, p.d, p.y, (o) => post(o, p, buried(p)), { tone: 0 });
   // the top rail of the chain link is a pipe
   for (const m of T.L.middle) if (m.style === 'chain') for (let s = m.s0 + 1.25; s < m.s1; s += 2.5) T.put(out, s, 0, 0, Y.bed - 0.03 + FENCES.chain.rails[1] + 0.02, (o) => tube(o, 'galvanised', [[-1.26, 0, 0], [1.26, 0, 0]], 0.021, { n: 6, caps: '' }), { tone: 0 });
   // the guard rail: a splice with eight bolts every second bay, one bolt at the others, a block between beam and post
