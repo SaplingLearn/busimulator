@@ -22,6 +22,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
 | Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicles.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
+| Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
