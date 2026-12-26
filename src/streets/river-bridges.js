@@ -39,7 +39,7 @@ function* planSteps({ data, river, surface = null, collision = null, net = null 
   const road = buildParkway({ data, decks, K, surface, wet: water.wet, buildings: collision });
   yield;
   onBank(decks); // the noise bank is ground too
-  drawCutting(decks.cut, K, data);
+  drawCutting(decks.cut, K, data, decks);
   yield;
   const walls = [...decks.walls(), ...decks.cut.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
