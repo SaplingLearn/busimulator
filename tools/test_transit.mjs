@@ -18,6 +18,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { Color } from 'three';
 import { fileURLToPath } from 'node:url';
 import { buildTransitLayout, identifyBBranch, STOPS, STOP_DESIGN, KENMORE_LNGLAT, DIMS } from '../src/transit-data.js';
 import { trainsAt, stopTimes, planTrip, B_BRANCH_LINE, SERVICE } from '../src/transit-schedule.js';
@@ -216,15 +217,17 @@ console.log('\n5. collision');
 
 console.log('\n6. ground.js');
 {
-  let buildGround;
-  try { ({ buildGround } = await import('../src/ground.js')); } catch (err) { console.log(`  (skipped: ${err.message})`); }
+  let buildGround, PALETTE;
+  try { ({ buildGround, PALETTE } = await import('../src/ground.js')); } catch (err) { console.log(`  (skipped: ${err.message})`); }
   if (buildGround) {
     const ids = identifyBBranch(ground).ids;
     const all = buildGround(ground, null), without = buildGround(ground, null, { omitRails: () => ids });
     check(without.stats.triangles < all.stats.triangles, 'omitRails removes the B branch rails from the ground mesh', `${all.stats.triangles - without.stats.triangles} triangles fewer`);
     const otherOnly = { ...ground, rails: ground.rails.filter((_, i) => !ids.has(i)) };
     const ref = buildGround(otherOnly, null);
-    check(ref.stats.triangles === without.stats.triangles, 'and draws every other rail line exactly as before');
+    // (only the beds of the rails: the decks over the turnpike reach as far as the lines on them, src/streets/cutting.js)
+    const bed = new Color(PALETTE.railBed), beds = (g) => { let n = 0; g.group.traverse((o) => { const c = o.name === 'ground-flat' && o.geometry.attributes.color; if (c) for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - bed.r) + Math.abs(c.getY(i) - bed.g) + Math.abs(c.getZ(i) - bed.b) < 0.01) n++; }); return n; };
+    check(beds(without) > 0 && beds(ref) === beds(without) && beds(all) > beds(without), 'and draws every other rail line exactly as before', `${beds(without)} corners`);
   }
 }
 
