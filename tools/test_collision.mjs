@@ -111,6 +111,10 @@ console.log('\n0. resolver on a synthetic world');
   check(c.pointInSolid(125, 5, 105) && !c.pointInSolid(125, 2, 105) && !c.pointInSolid(125, 9, 105), 'pointInSolid respects base and top');
   check(c.pointInSolid(105, 5, 110.2) && !c.pointInSolid(105, 5, 110.4) && !c.pointInSolid(105, 11, 105), 'pointInSolid includes the wall offset, not the air above the roof');
   check(c.resolve(145, 109.9, R).hit && c.solidAt(145, 105)?.kind === 'footprint' && c.solidAt(145, 105).top === 6, 'a building without volumes collides by its footprint, top = height');
+  // a post is a short segment with its thickness as pad; and a gap narrower than the body says so
+  c.addWalls([{ ax: 115, az: 120, bx: 115.01, bz: 120, top: 3, pad: 0.2 }, { ax: 115.9, az: 120, bx: 115.91, bz: 120, top: 3, pad: 0.2 }], 'post');
+  check(c.between(114, 120.15, 114.95, 120.15) && c.between(115.15, 119, 115.15, 121) && !c.between(115.25, 119, 115.25, 121), 'between() counts how thick a post is');
+  check(c.resolve(115.455, 120, R).wedged && !c.resolve(114, 120, R).wedged && !c.resolve(105, 110.4, R).wedged, 'resolve() says when there is no room for the body (wedged), and only then');
   // the map edge
   r = c.move(105, 130, 105, 400, R);
   check(near(r.z, c.bounds.maxZ - R, 1e-6) && r.hit, 'the map edge stops the circle', `z ${r.z.toFixed(3)} of ${c.bounds.maxZ.toFixed(1)}`);
