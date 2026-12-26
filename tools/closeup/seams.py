@@ -35,7 +35,7 @@ def run(mesh, done):
 
 def apart(mesh, ctx, done):
     """Bring forward what lies in the plane of another face of the same building, or all but."""
-    planes = {}
+    planes, faces = {}, []
     for t, m in (("main", mesh), ("detail", mesh.detail)):
         starts = [d.start[t] for d in done]
         for mat, p in m.prims.items():
@@ -51,10 +51,12 @@ def apart(mesh, ctx, done):
                 if (box[1] - box[0]) * (box[3] - box[2]) < .05:
                     continue
                 d = N[0] * pos[3 * i] + N[2] * pos[3 * i + 2]
-                key = bisect.bisect_right(marks, i) - 1, round(math.atan2(N[0], N[2]) * 200)
-                planes.setdefault(key, []).append([d, box, t, mat, p, i, n, us, ys, 0.0])
-    moved, count = {}, 0
-    for key, L in planes.items():
+                b, a = bisect.bisect_right(marks, i) - 1, math.atan2(N[0], N[2]) * 200
+                faces.append([d, box, t, mat, p, i, n, us, ys, 0.0, round(a)])
+                for key in ((b, round(a)), (b, math.floor(a) + .5)):            # (two rows of drawers: none falls between two of both)
+                    planes.setdefault(key, []).append(faces[-1])
+    moved, count, pairs = {}, 0, []
+    for L in planes.values():
         L.sort(key=lambda f: f[0])
         for k, f in enumerate(L):
             for g in L[k + 1:]:
@@ -72,15 +74,18 @@ def apart(mesh, ctx, done):
                 # in one plane, what is covered by the greater part is the trim; else the one before the other already
                 top, low = (g, f) if g[0] - f[0] > .0012 or f[2] != g[2] and g[2] == "detail" else \
                     (f, g) if f[2] != g[2] or _size(f) < _size(g) else (g, f)
-                top[9] = max(top[9], low[0] + low[9] + most - top[0])
-        for f in L:
-            if f[9] > 0:
-                pos, N = f[4].pos, f[4].nrm[3 * f[5]:3 * f[5] + 3]
-                for q in range(f[5], f[5] + f[6]):
-                    pos[3 * q] += N[0] * f[9]
-                    pos[3 * q + 2] += N[2] * f[9]
-                moved.setdefault((key[1], round(f[0] * 20)), []).append(f)
-                count += 1
+                pairs.append((top, low, most))
+    for _ in range(4):                                          # what lies on something that was moved moves with it
+        for top, low, most in pairs:
+            top[9] = max(top[9], low[0] + low[9] + most - top[0])
+    for f in faces:
+        if f[9] > 0:
+            pos, N = f[4].pos, f[4].nrm[3 * f[5]:3 * f[5] + 3]
+            for q in range(f[5], f[5] + f[6]):
+                pos[3 * q] += N[0] * f[9]
+                pos[3 * q + 2] += N[2] * f[9]
+            moved.setdefault((f[10], round(f[0] * 20)), []).append(f)
+            count += 1
     for p in ctx.lit.prims.values():                            # the lit panes stand a few mm before the glass
         pos, nrm, v = p.pos, p.nrm, 0
         for n in p.polys:
