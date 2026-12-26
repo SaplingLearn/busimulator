@@ -74,7 +74,7 @@ export async function* startRest(ctx) {
   ctx.decks = riverBridges.decks;
   if (dayNight.sky) riverBridges.bindSky(dayNight.sky.material.uniforms); // what the water mirrors
   // until people.js knows the platforms and steps too
-  ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.playerY(x, z, from, low) : low; });
+  ctx.player?.setGround?.((x, z, from) => { const low = surface.surfaceY(x, z); return ctx.decks ? ctx.decks.groundY(x, z, from, low) : low; });
   riverBridges.attach(ctx);
   await breathe();
   add(transit.group);

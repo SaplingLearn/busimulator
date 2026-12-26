@@ -6,7 +6,7 @@
 //     D.groundY(x, z, y)   height of the ground a walker at height y stands on: the deck's or the
 //                          ground's (0), whichever is nearer to y. y undefined: the deck, except beside
 //                          a way that runs at ground level under it. 0 away from every deck.
-//     D.playerY(x, z, y)   the same for somebody who can fly down into the cutting
+//     D.sunkY(x, z, y)     the cutting's floor for the player, who can fly down there; NaN elsewhere
 //     D.standY(x, z)       for things that are put somewhere: on the river bridge its deck, under a flyover the street
 //     D.laneY(x, z, layer) the same for a vehicle on a lane of that OSM layer
 //     D.arch(leg)          [s0, s1] of the bridge's arch
@@ -26,7 +26,7 @@
 // are both given at points of the map and interpolated along the leg. Lateral distance u is positive to
 // the RIGHT of the direction of travel.
 
-import { DEEP, clipWater, createCutting } from './cutting.js';
+import { DEEP, DIVIDE, clipWater, createCutting } from './cutting.js';
 import { PIKE_WAYS, grades, pikeSpecs } from './viaduct.js';
 import { lineOf, way, wayIds } from './ways.js';
 
@@ -282,16 +282,16 @@ export function createDecks(g) {
     return Math.abs(y - low) < bd ? low : best;
   }
   /**
-   * The same for the player, who can fly: in an opening of the cutting he comes down on the road or on the tracks, and
-   * once down there he goes on under the decks. (On foot nobody gets in: its parapets are walls.)
+   * The floor of the cutting for somebody who can fly into it: over an opening the road or the tracks below, and once
+   * down there also under the decks. NaN anywhere else, and for whoever stands on the viaduct above. (On foot nobody
+   * gets in: its parapets are walls.)
    */
-  function playerY(x, z, y, low = 0) {
-    if (y !== undefined && (y < -1 ? cut.within(x, z) : cut.open(x, z))) {
-      if (!(y >= -1 && legs.some((l) => (l.pike || l.slip) && on(l, x, z, 0, q).hit && Math.abs(q.top - y) < Math.abs(cut.bedY(x, z) - y)))) {
-        const c = cut.find(x, z); if (c.in) return !c.sec.pit && !c.sec.lanes && c.u > c.st.down.u + c.st.down.h + 1.1 ? c.bed : c.y;
-      }
-    }
-    return groundY(x, z, y, low);
+  function sunkY(x, z, y) {
+    if (y === undefined || !(y < -1 ? cut.within(x, z) : cut.open(x, z))) return NaN;
+    const c = cut.find(x, z); if (!c.in) return NaN;
+    const f = !c.sec.pit && !c.sec.lanes && c.u > c.st.down.u + c.st.down.h + DIVIDE ? c.bed : c.y;
+    for (let k = 0; k < walk.length; k++) if ((walk[k].pike || walk[k].slip) && on(walk[k], x, z, 0, q).hit && Math.abs(q.top - y) < Math.abs(f - y)) return NaN;
+    return f;
   }
   /**
    * The height for a thing that stands at (x, z) and says nothing of its level (a sign, a hydrant, a bench): the
@@ -473,5 +473,5 @@ export function createDecks(g) {
 
   /** Between which stations the arch stands. */
   const arch = (l) => [l.project(-262, BRIDGE.towers[0]), l.project(-255, BRIDGE.towers[1])];
-  return { legs, cut, on, groundY, playerY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
+  return { legs, cut, on, groundY, sunkY, standY, laneY, over, walls, edges, shoulders, joined, station, piers, isOpen, nearLow, arch };
 }

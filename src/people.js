@@ -112,7 +112,7 @@ export async function createPeople(ctx) {
   // ---- planters and the repair station (racks, benches, docks: src/furniture; parked bikes: src/parked-bikes.js)
   const furniture = buildFurniture(places);
   // the player walks on the same raised ground (platforms, the chapel steps)
-  ctx.player?.setGround?.(places.groundY);
+  ctx.player?.setGround?.((x, z, from) => { const y = ctx.decks?.sunkY(x, z, from); return y === y && y !== undefined ? y : places.groundY(x, z, from); }); // (he can fly down into the turnpike's cutting)
   furniture.castShadow = shadowsOn; furniture.receiveShadow = true;
   group.add(furniture);
 

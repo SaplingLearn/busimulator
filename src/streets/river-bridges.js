@@ -103,7 +103,9 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
     },
     update(dt, c) {
       if (!batch.chunks.managed) c.culling?.manage(batch);
-      hole.visible = false; for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
+      // (who has flown down into the cutting looks up through the openings: from there they would cover the sky)
+      const above = c.camera.position.y > 0; if (shared) cutMask.visible = above;
+      hole.visible = false; if (above) for (const s of decks.cut.sections) for (const o of s.openings) { const b = o.ball ??= ballOf(o.ring), d = Math.hypot(b.center.x - c.camera.position.x, b.center.z - c.camera.position.z) - b.radius; if (d < 640 && c.frustum.intersectsSphere(b)) hole.visible = true; }
       // no water in sight: neither mask nor sheet is drawn
       let see = !c.scene.fog || c.camera.position.y > 14; const P = water.spots, cam = c.camera.position;
       for (let i = 0; i < P.length && !see; i += 2) {

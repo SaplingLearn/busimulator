@@ -30,7 +30,7 @@ export const DEEP = -2;
 export const FLOOR = -6, DECK = 1.1;     // m: depth of the roadway; thickness of a deck
 const STEP = 8;                          // m between stations
 const SHOULDER = 1.7, TRACKBED = 2.3;    // m from a carriageway's edge, from a track's middle to the wall
-export const DIVIDE = 1.1;               // m from a carriageway's edge to where the tracks' bed begins
+export const DIVIDE = 1.32;              // m from a carriageway's edge to where the tracks' bed begins
 const PIT = 200;                         // m from where the road comes up to where the tracks do (3 %)
 const hyp = Math.hypot;
 

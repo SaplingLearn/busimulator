@@ -54,7 +54,7 @@ export function pikeSpecs(g) {
   const cum = [0]; for (let i = 1; i < L.pts.length; i++) cum.push(cum[i - 1] + hyp(L.pts[i][0] - L.pts[i - 1][0], L.pts[i][1] - L.pts[i - 1][1]));
   const lay = (s) => { let i = 0; while (i + 2 < cum.length && s > cum[i + 1]) i++; const t = Math.max(0, Math.min(1, (s - cum[i]) / (cum[i + 1] - cum[i]))); return L.gap[i] + (L.gap[i + 1] - L.gap[i]) * t; };
   // (at its start it is as narrow as the cutting's walls)
-  const wide = (s) => { const w = lay(s) / 2 + half + 0.75 + (PIKE.side - 0.75) * Math.min(1, s / 40); return [w, w - 0.45, w - 0.45, w]; };
+  const wide = (s) => { const w = lay(s) / 2 + half + 1.3 + (PIKE.side - 1.3) * Math.min(1, s / 40); return [w, w - 0.45, w - 0.45, w]; };
   const height = (s) => { for (let i = 0; i + 1 < keys.length; i++) if (s <= keys[i + 1][0]) return keys[i][1] + ((keys[i + 1][1] - keys[i][1]) * (s - keys[i][0])) / (keys[i + 1][0] - keys[i][0]); return 0; };
   const out = [{ id: 'pike', kind: 'flyover', pike: true, line: L.pts, keys, wide, gap: lay, lane: half, open, thick: PIKE.thick, step: STEP, lanes: 'pike' }];
   for (const [id, turned] of WAYS.slips) {

@@ -254,5 +254,5 @@ game makes of them and what is not resolved: `refs/survey/street-levels.md`.
 - Below the streets: `src/streets/cutting.js` (plan), `cutting-draw.js` (picture and the opening in the ground). `floorY` is the
   roadway, `bedY` the tracks: west of the avenue they part, the road climbs and the tracks stay down in a pit under it.
 - Above them: `src/streets/viaduct.js` (plan: legs for `decks.js`), `viaduct-draw.js` (picture).
-- A lane of layer `DEEP` follows the cutting's floor and then the viaduct (`laneY` in `decks.js`). `playerY` is `groundY` for
-  somebody who can fly down there. `tools/test_levels.mjs` checks slopes, clear heights and that nothing has a step.
+- A lane of layer `DEEP` follows the cutting's floor and then the viaduct (`laneY` in `decks.js`). `sunkY` is the
+  cutting's floor for the player, who can fly down there. `tools/test_levels.mjs` checks slopes, clear heights and that nothing has a step.
