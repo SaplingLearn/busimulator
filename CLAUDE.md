@@ -22,6 +22,9 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
                           (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
                           `-- --refresh` fetches the public records again)
+    npm run cover         bake public/data/cover.json: what lies where the map names nothing (yards, courts, lots, lawns, rail yard), its
+                          trees, parking bays and the railway's fence (2 min; after ground, ground:patch, buildings, roadnet, records;
+                          --look file.ppm draws it, --check measures the ground that is still bare)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
 
@@ -38,7 +41,7 @@ compression); that is fine, but always re-run `npm run collision` after regenera
   name is the one exception the owner allowed.) No roof sign at Kenmore.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
-- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits and "Independent fan project, not affiliated with
+- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
   Boston University".
 - The scene shows the campus finished: Warren Towers has no scaffolding.
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
@@ -56,6 +59,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
+| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
 | Sidewalks up to the houses, driveways, cycle tracks as paved | `src/ground-paving.js` (the walk on to the walls and its course of pavers, the avenue's brick strip, plaza borders, `trackRuns`), `src/drive-shape.js` (even sides and square ends of driveways; bollards at dead ends in `src/street-furniture-place.js`). Pure, run in the bake |

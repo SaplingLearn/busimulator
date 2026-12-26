@@ -306,5 +306,19 @@ export function placeLamps(data, footprints, T, net = null) {
     }
   });
 
+  // the lots (src/cover.js): lamps between the bays where their fronts meet, the arm over the cars
+  const bays = data.cover?.stalls ?? [], bayAt = new Map(), key = (x, z) => Math.floor(x / 6) * 100003 + Math.floor(z / 6);
+  for (const b of bays) { const k = key(b.x, b.z); if (!bayAt.has(k)) bayAt.set(k, []); bayAt.get(k).push(b); }
+  const near = (x, z, f) => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of bayAt.get(key(x + i * 6, z + j * 6)) ?? []) if (f(b)) n++; return n; };
+  for (const t of data.cover?.trees ?? []) trunks.add(t.x, t.z);
+  for (const b of bays) {
+    if (near(b.x, b.z, (o) => Math.hypot(o.x - b.x, o.z - b.z) < 9) < 5) continue; // a few cars in an alley: the houses' own lamps
+    const fx = Math.sin(b.h), fz = Math.cos(b.h), x = b.x + fx * 2.75 + fz * 1.25, z = b.z + fz * 2.75 - fx * 1.25;
+    if (near(x, z, (o) => { const ex = x - o.x, ez = z - o.z, along = ex * Math.sin(o.h) + ez * Math.cos(o.h), across = ex * Math.cos(o.h) - ez * Math.sin(o.h); return Math.abs(across) < 1.1 && Math.abs(along) < 2.6; })) continue;
+    if (!ok(x, z, T.lotGap ?? 25, -1, false)) continue;
+    placed.add(x, z);
+    lamps.push({ x, z, kind: 0, cls: 'service', dx: -fx, dz: -fz, ax: fz, az: -fx, layer: 0 });
+  }
+
   return { lamps };
 }

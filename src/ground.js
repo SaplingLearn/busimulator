@@ -57,6 +57,7 @@ import { toWorld } from './frame.js';
 import { baked } from './baked.js';
 import { CELL_SIZE, ChunkedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { applyStreetRecords, RECORDS_PATH } from './street-records.js';
+import { COVER_PATH, paintCover, withCover } from './cover.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
 import { paintBorder, aboveGround, drivePlan, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
@@ -67,11 +68,12 @@ import { isDrive } from './drive-shape.js';
 /** Flat, soft colours. Tune here. */
 export const PALETTE = {
   base: 0xcdc7b8, // everything that is not something else: pale warm pavement / earth
+  outside: 0xa09d84, // beyond the map: land, seen from afar only
   grass: 0x98bb7d,
   wood: 0x8bb07c,
   pitch: 0x8cbc90,
   water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
-  parking: 0xc6c5c8,
+  parking: 0x9d9c9b, // worn asphalt, like the aisles through it
   plaza: 0xddd2bd,
   sidewalk: 0xd6d1c6, // the ribbon under streets
   path: 0xd6d1c6, // mapped footways and paths: the same paving as the ribbon, so that they merge
@@ -88,12 +90,14 @@ export const PALETTE = {
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
+  // what the map says nothing about (src/cover.js)
+  coverLot: 0x9b9a98, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
 };
 
 export const GROUND_OPTIONS = {
   skirt: 6000, // metres of base plane beyond the map on every side
   sidewalkWidth: 2.4, // how far the sidewalk ribbon sticks out on each side of a street
-  tiesFar: 220, // m: the ties of the commuter railway are drawn this near; each is a stripe 0.35 m wide
+  tiesFar: 150, // m: the ties of the commuter railway and the edges of the cover (src/cover.js) are drawn this near; stripes 0.1 to 0.35 m wide
   pavedReach: 6.5, // bare ground this near a street's carriageway is paved like its sidewalk
   curbWidth: 0.4, // ... and on a side OSM says has no sidewalk
   zebra: true, // draw road crossings as striped bars (false: a plain light ribbon)
@@ -489,7 +493,8 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   const lanes = lanesOf(net, surface), cut = createCutting(data), fronts = collision ? walkFronts({ surface, collision }) : [];
 
   // 1. base plane with its skirt
-  b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.base);
+  b.rect(minX - O.skirt, minZ - O.skirt, maxX + O.skirt, maxZ + O.skirt, Y, col.outside);
+  b.rect(minX, minZ, maxX, maxZ, Y, col.base);
 
   // 1b. beside a street the ground is paved up to the walls: a wide band under everything the map
   //     knows better (grass, plazas, car parks), so that ribbon, footway and what lies between merge
@@ -499,6 +504,9 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   paintWalks(b, col, Y, fronts); // and on to the houses, where they stand farther back
   // the decks over the turnpike's cutting: what runs down there is not painted on them
   for (const sec of cut.sections) for (const c of sec.covers ?? []) if (c.ring?.length > 2) b.polygon([c.ring.flat()], Y, col.sidewalk);
+
+  // 1c. what the map does not know, from the land cover survey: yards, courts, lots, the rail yard. The mapped things go over it
+  if (data.cover) paintCover(b, ties, data.cover, col, Y);
 
   // 2. soft ground: grass, wood, pitches
   const areas = data.areas ?? {};
@@ -563,6 +571,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // 6. streets, one OSM layer at a time (cuttings, ground, bridges): sidewalk ribbons, then
   //    carriageways minor to major, then tracks, crossing bars and footbridges of that layer
   const layerOf = (f) => f.l ?? 0, wayOf = new Map((data.roads ?? []).map((r, i) => [r, surface.ways[i].pts])), way = (r) => wayOf.get(r);
+  // an aisle of a lot, a lane through a paved yard: one asphalt with what lies beside it, no stone edge between
   const layers = new Set([0]);
   for (const list of [data.roads, data.rails, raisedPaths]) for (const f of list ?? []) layers.add(layerOf(f));
   for (const L of [...layers].sort((p, q) => p - q)) {
@@ -831,7 +840,7 @@ export async function fetchGround() {
     }
     return res.json();
   };
-  const [data, river, records] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true)]);
+  const [data, river, records, cover] = await Promise.all([getJson('data/ground.json'), getJson('data/river.json', true), getJson(RECORDS_PATH, true), getJson(COVER_PATH, true)]);
   // recorded trees replace the map's list; lamps and furniture read data.records
-  return { data: applyStreetRecords(data, records), river };
+  return { data: withCover(applyStreetRecords(data, records), cover), river };
 }
