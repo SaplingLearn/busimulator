@@ -50,9 +50,10 @@ function writeFrame(F, T, epCars, epPeople, cars, people, ms) {
     F[o + 12] = cars.variant[i]; F[o + 13] = cars.brake[i]; F[o + 14] = cars.len[i]; F[o + 15] = cars.wid[i]; F[o + 16] = cars.lane[i]; F[o + 17] = cars.s[i];
     F[o + 18] = cars.reason[i]; F[o + 19] = cars.plen[i]; F[o + 20] = cars.plen[i] > 1 ? cars.path[k + 1] : -1;
   }
+  const B = people.shown ?? people; // the bodies, not the places they go after
   for (let i = 0; i < people.N && np < MOST.people; i++) {
     if (!people.state[i]) continue;
-    F[o] = i; F[o + 1] = people.look[i]; F[o + 2] = people.x[i]; F[o + 3] = people.y[i]; F[o + 4] = people.z[i]; F[o + 5] = people.hd[i]; F[o + 6] = people.speed[i]; F[o + 7] = people.pose[i];
+    F[o] = i; F[o + 1] = people.look[i]; F[o + 2] = B.x[i]; F[o + 3] = B.y[i]; F[o + 4] = B.z[i]; F[o + 5] = B.hd[i]; F[o + 6] = B.speed[i]; F[o + 7] = B.pose[i];
     np++; o += PERSON;
   }
   for (let i = 0; i < people.NB && nb < MOST.bikes; i++) {
@@ -148,7 +149,7 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
   const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
-  people.visible = (x, z) => seen(x, 1, z, 1.2, PEOPLE_SEEN);
+  people.visible = (x, z, r = 1.2) => seen(x, 1, z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
   let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;

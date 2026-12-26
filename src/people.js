@@ -61,9 +61,9 @@ export async function createPeople(ctx) {
   const camPos = new THREE.Vector3(), sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
   function simulation() {
     const s = createPeopleSim({ net, signals, collision, layout, places, seed });
-    s.visible = (x, z) => {
+    s.visible = (x, z, r = 1.2) => {
       const cv = ctx.culling?.sphereVisible;
-      if (cv) return cv(x, 1, z, 1.2, MAX_DISTANCE + 10);
+      if (cv) return cv(x, 1, z, r, MAX_DISTANCE + 10);
       const dx = x - camPos.x, dz = z - camPos.z;
       if (dx * dx + dz * dz > (MAX_DISTANCE + 10) ** 2) return false;
       sphere.center.set(x, 1, z);
@@ -159,20 +159,20 @@ export async function createPeople(ctx) {
     // ---- walkers to the crowd ----
     // ctx.culling (src/culling.js, when present): also hide people behind buildings
     const cv = c.culling?.sphereVisible ?? null;
-    const st = sim.state;
+    const st = sim.state, B = sim.shown ?? sim; // (the worker sends the shown bodies)
     nDrawn = 0;
     const last = Math.max(nUsed, sim.used), lastB = Math.max(nUsedB, sim.usedB);
     nUsed = sim.used; nUsedB = sim.usedB;
     crowd.setGap(nUsed, N);
     for (let i = 0; i < last; i++) {
-      const on = st[i] !== 0 && (!cv || cv(sim.x[i], sim.y[i] + 0.9, sim.z[i], 1.0, MAX_DISTANCE));
+      const on = st[i] !== 0 && (!cv || cv(B.x[i], B.y[i] + 0.9, B.z[i], 1.0, MAX_DISTANCE));
       if (!on) { if (shown[i]) { crowd.setVisible(i, false); shown[i] = 0; } continue; }
       const lk = sim.look[i] % LOOK_POOL;
       if (shownLook[i] !== sim.look[i]) { crowd.setLook(i, traveller(i) ? travellers[lk] : looks[lk]); shownLook[i] = sim.look[i]; if (shown[i]) crowd.setVisible(i, true); }
       if (!shown[i]) { crowd.setVisible(i, true); shown[i] = 1; }
-      crowd.setTransform(i, sim.x[i], sim.y[i], sim.z[i], sim.hd[i]);
-      crowd.setSpeed(i, sim.speed[i]);
-      crowd.setPose(i, sim.pose[i]);
+      crowd.setTransform(i, B.x[i], B.y[i], B.z[i], B.hd[i]);
+      crowd.setSpeed(i, B.speed[i]);
+      crowd.setPose(i, B.pose[i]);
       nDrawn++;
     }
 
