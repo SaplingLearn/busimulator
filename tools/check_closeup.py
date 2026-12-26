@@ -39,6 +39,7 @@ INSIDE = 0.45                                   # m: walls stand 0.3 m outside t
 THIN = 1e-4                                     # m: and so is one less than this across, however long (the files keep 0.5 mm)
 TINY = 2e-8                                     # m2: a triangle smaller than this is degenerate
 TWICE = {"way/822618765": "way/308329579"}      # an outline the map holds a second time: the bus station's canopy at Kenmore
+TWICE.update({"way/1563657701": "way/29887049", "way/29887049": "way/1563657701"})      # the Castle's outline is its plot, with the glass room in it (closeup/castle.py)
 # What looks like a fault and is none, with the most of it there may be: (building, kind, material) -> number.
 # The canopy at Kenmore: its glass is drawn by src/kenmore-station.js, so the clamps under it hang in the air here; the
 # lowest clamps stand behind the wall under the glass, where nobody can go.
