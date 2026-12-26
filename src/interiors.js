@@ -40,6 +40,7 @@ const KEEP = 3;                   // buildings on the graphics card at most
 const BUDGET = 3;                 // ms a frame for building one
 const NEAR = 0.04;                // m: the near plane indoors
 const BOOM = 2.7;                 // m: the longest boom indoors
+const LEAF = 0.12;                // m before the drawn front door's leaf: what stands out of it is not seen from indoors
 const GAP = 0.1;                  // m between the camera and a wall
 const WALK = 2.1, RUN = 4.2;      // m/s indoors
 const FRONT_AT = 1.5;             // m before the door's leaf: it opens for somebody who walks up to it
@@ -48,8 +49,8 @@ const HOLD = 0.9;                 // s a door stays open behind you
 const LIFT_TIME = 1.5;            // s between the doors closing and opening
 const FACE_OUT = 0.12;            // m: how far the drawn door's hardware stands out from its leaf
 const SLAB = 0.25;               // m of depth, about, into which the inside is squeezed behind an open door
-const DAY_GAIN = 1.95;            // what the eye makes of a room by day, against the light outdoors
-const LAMP_GAIN = 3.5;            // and of a room lit by lamps
+const DAY_GAIN = 1.7;             // what the eye makes of a room by day, against the light outdoors
+const LAMP_GAIN = 3.0;            // and of a room lit by lamps
 const LAMP_COLOR = 0xffe2bc;
 const LAMP_DAY = 0.9;             // lamps that burn all day look weaker by day
 // --------------------------------------------------------------------------------------------
@@ -498,15 +499,44 @@ export function createInteriors(ctx, target) {
 
   /** Just before the outdoors is drawn. */
   function before() {
-    if (mode === 'inside') target().viewport.copy(port);
+    if (mode !== 'inside') return;
+    target().viewport.copy(port);
+    if (outRect) cutLeaf();
+  }
+
+  /** The holes to the outdoors that are in view. */
+  function* outer(J) {
+    for (const o of J.data.ports) if (o.b < 0 && !o.link && o.kind !== 'shut' && J.seen[o.a].on && (!o.door || o.door.open > 0 || o.door.clear)) yield o;
+  }
+  /**
+   * The drawn front door is shut, and its knobs, strips and mouldings stand out of it: from indoors they would hang in the open
+   * doorway. So the near plane of the outdoors is laid just before that leaf, where no other hole in view lies behind it.
+   * (clearViewOffset() in render() makes the camera whole again.)
+   */
+  function cutLeaf() {
+    const I = shown, c = I.toLocal(camera.position.x, camera.position.z);
+    let door = null;
+    const at = (o, q) => (q[0] - o.pb[0][0]) * -o.n[0] + (q[1] - o.pb[0][1]) * -o.n[1]; // metres outside of the leaf
+    for (const o of outer(I)) if (o.kind === 'entry' && at(o, c) < -0.1 && (!door || at(o, c) > at(door, c))) door = o;
+    if (!door) return;
+    for (const J of [I, ...beside]) for (const o of outer(J)) for (const q of o.pb) if (at(door, J === I ? q : I.toLocal(...J.toWorld(q[0], q[1]))) < -0.02) return;
+    const [x0, z0] = I.toWorld(door.pb[0][0], door.pb[0][1]), [x1, z1] = I.toWorld(door.pb[0][0] - door.n[0], door.pb[0][1] - door.n[1]);
+    planes[0].normal.set(x1 - x0, 0, z1 - z0).normalize();
+    planes[0].constant = -(planes[0].normal.x * x0 + planes[0].normal.z * z0) - LEAF;
+    planes[0].applyMatrix4(camera.matrixWorldInverse);
+    // an oblique near plane, as three's Reflector does it: the far plane still takes in all that was in view
+    const { normal: n, constant } = planes[0], m = camera.projectionMatrix, e = m.elements;
+    const k = 2 / (n.x * (Math.sign(n.x) + e[8]) / e[0] + n.y * (Math.sign(n.y) + e[9]) / e[5] - n.z + constant * (1 + e[10]) / e[14]);
+    e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = constant * k;
+    camera.projectionMatrixInverse.copy(m).invert();
   }
 
   function backdrop(I) {
     const a = holes.geometry.attributes.position;
     let k = 0;
     const cut = (J) => {
-      for (const o of J.data.ports) {
-        if (o.b >= 0 || o.link || o.kind === 'shut' || !J.seen[o.a].on || k >= HOLES || o.door && o.door.open <= 0 && !o.door.clear) continue;
+      for (const o of outer(J)) {
+        if (k >= HOLES) break;
         for (let i = 0; i < 4; i++) {
           let q = o.pb[i === 1 || i === 2 ? 1 : 0];
           if (J !== I) q = I.toLocal(...J.toWorld(q[0], q[1]));
