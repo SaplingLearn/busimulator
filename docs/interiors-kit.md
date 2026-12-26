@@ -143,6 +143,16 @@ sofa_3,chair_task` draws a sheet of them. `kit.info(name)`: mount, tints, parame
 wide ones round a common stair (R8), `uses()` in `rows.py` decides what every room is for, `_sets.py` furnishes a use,
 `FINISH` and `LOOKS` in `rows.py` hold colours and furniture.
 
+The way in follows the drawn door by itself, so an outside may move its doors, thresholds and steps:
+- Street houses and shops: the ground floor is as high as the threshold of the front door.
+- Raised houses: where the threshold is lower than the floor, the vestibule is as low as the threshold and steps go up in it
+  (`_house.Way`; the cellar room under it gets a lower ceiling or loses that corner). Blocks do the same with their lobbies.
+- The hall lies behind the door: along the party wall, or away from it with a small room between.
+- A row: every house takes the front door in its own part, and the walls between the houses move so that each door is on its
+  own side (`rows._share`). A house whose door is gone becomes one with its neighbour, with a warning.
+- Doors at the back and at the side are for the yard. One that is level with a hall, a kitchen or a shop leads into it
+  (`rows._yard`); all others stay shut.
+
 ### Row houses: where the choices live
 
 One file for each group of streets, so that several people can work at the same time without meeting:
@@ -156,8 +166,8 @@ One file for each group of streets, so that several people can work at the same 
 | `rows_5.py` | Beacon Street and Buswell Street |
 | `rows_6.py` | Commonwealth Avenue, Buswell Street, Park Drive and around |
 
-In each: `TABLE` (a line a house: plan, use, finish, look, what is there, shop, joined house), `FRONTS`, `LINES`, `BLOCKS`,
-and two that are empty until somebody needs them:
+In each: `TABLE` (a line a house: plan, use, finish, look, what is there, shop, joined house), `FRONTS`, `FLOORS`, `LINES`,
+`BLOCKS`, and two that are empty until somebody needs them:
 
 ```python
 USES = {"relation/9686000": {("front", 1): ("study room", "best", "seminar", {})}}     # this room is that; the rest by rule

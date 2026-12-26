@@ -9,6 +9,7 @@ TABLE     one line a building: r = relation/, w = way/; plan (_house.py; xN: tha
           furniture (rows.py LOOKS); what is known to be there: c common room, k shared kitchen, l laundry, m music
           room, p piano, e lift; the kind of shop; the house it is joined to.
 FRONTS    fronts without a drawn door, or that face another way: {ref: (the bearing the front faces, u of the way in)}
+FLOORS    the heights of the floors, where the windows do not follow the storeys of the outside: {ref: [y, ...]}
 LINES     where a front is cut into houses, when not evenly: {ref: [u, ...]}
 BLOCKS    blocks round a common stair: {ref: "name u0-u1 v0-v1; ..."}; F a flat, O offices (_block.py)
 USES      {ref: {(zone, floor): (name, finish, set, options)}}: this room is that, the others go on by rule. zone is a
@@ -18,11 +19,11 @@ AFTER     {ref: function(I, b, room)}: called when the house is furnished, to ad
 import importlib
 import pathlib
 
-FRONTS, LINES, BLOCKS, USES, AFTER, _LINES = {}, {}, {}, {}, {}, []
+FRONTS, FLOORS, LINES, BLOCKS, USES, AFTER, _LINES = {}, {}, {}, {}, {}, {}, []
 for _f in sorted((pathlib.Path(__file__).parent / "_houses").glob("[a-z]*.py")):
     _m = importlib.import_module(f"{__package__}._houses.{_f.stem}")
     _LINES += [(_f.stem, x) for x in getattr(_m, "TABLE", "").split("\n") if x and not x.startswith("#")]
-    for _n, _d in (("FRONTS", FRONTS), ("LINES", LINES), ("BLOCKS", BLOCKS), ("USES", USES), ("AFTER", AFTER)):
+    for _n, _d in (("FRONTS", FRONTS), ("FLOORS", FLOORS), ("LINES", LINES), ("BLOCKS", BLOCKS), ("USES", USES), ("AFTER", AFTER)):
         _d.update(getattr(_m, _n, {}))
 
 

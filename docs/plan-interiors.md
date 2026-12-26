@@ -184,7 +184,11 @@ and light, sight and walking go from room to room only through the openings you 
     I.shut_door(r, wall, at, w=0.86, h=2.05, leaf=..., sign=None, style=None)   a closed door with nothing behind it (private rooms)
     I.entry(r, door=0, ...)      joins room r to facade door b.doors[door] (or a Door): the real front door. Size, colour,
                                  look, number of leaves and hinge side are the facade's; leaf=, leaves=, style=, glazed=
-                                 override them. Every building needs at least one. Without a drawn door:
+                                 override them. Every building needs at least one. The floor behind it has to be within
+                                 0.25 m of the threshold: where it is not, a vestibule at the height of the threshold with
+                                 I.steps up to the hall (_house.Way counts them), or a platform behind the door, whose height
+                                 is y=. Take the front doors from _house.front_doors(b): b.doors also holds the doors to the
+                                 yard, and a door that no room is joined to stays shut. Without a drawn door:
                                  I.entry(r, wall="front", at=u, w=1.8, h=2.2, leaves=2, style="glass") and say so in your report
     I.skip_window(i, why)        a window of the facade that stays blind on purpose (behind a stair, a shaft, a stage)
 

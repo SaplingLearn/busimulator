@@ -17,12 +17,56 @@ of about 1890 to 1910 (side hall, stair behind the front parlour, baths in the m
 
 style(zone, floor, area) -> (label, options of I.room); H.doors: options of the doors. Zones: vestibule,
 hall, front, back, hallroom, bath, bath2, rear, rear2, inner, passage, wing, wingpass, wingend.
+
+The way in follows the drawn front door (class Way): where its threshold lies lower than the floor behind it, the
+vestibule's floor is as low as the threshold and steps go up inside it; where the door stands away from the party wall,
+the hall stands away from it too. So an outside whose door moves up, down or sideways needs nothing changed here.
 """
 import math
 
 from . import _facade
 
 T, G, WALL, BACK = 0.30, 0.12, 0.35, 0.35        # party wall, partition, front and back wall: outline to inner face
+RISER, GOING = 0.18, 0.26                        # of the steps up inside the front door
+LEVEL = 0.03                                     # m: a threshold this near the floor is level with it
+
+
+def front_doors(b):
+    """The doors on the street side, the main one first, then the larger and those that look straight at the street. A
+    building whose only doors are elsewhere gives those. Doors at the back and at the side are for the yard."""
+    turn = lambda d: abs((d.facing + 180) % 360 - 180)
+    out = [d for d in b.doors if turn(d) < 50] or [d for d in b.doors if turn(d) < 100] or list(b.doors)
+    return sorted(out, key=lambda d: (not d.main, d.kind == "service", round(turn(d) / 15), -round(d.w * d.h, 1), d.i))
+
+
+class Way:
+    """The way in behind a front door: how deep the vestibule has to be and how many steps go up in it to floor height y0
+    (a door that stands higher than the floor gets a landing and steps down)."""
+
+    def __init__(self, door, y0):
+        self.door, self.y0 = door, y0
+        self.y = door.y if hasattr(door, "y") else y0                     # a number: no door is drawn
+        self.rise = y0 - self.y
+        if abs(self.rise) < LEVEL:
+            self.rise = 0.0
+        self.n = 0 if not self.rise else max(1, math.ceil(abs(self.rise) / RISER - 0.12))
+        leaf = getattr(door, "w", 1.0)
+        leaf /= getattr(door, "leaves", 1) or (2 if leaf > 1.3 else 1)
+        self.flat = max(1.0, leaf + 0.12)                   # the leaf turns over level floor
+        self.depth = max(1.2, self.flat + self.n * GOING)
+
+    def room(self, h0):
+        """(floor, clear height) of the vestibule under a ceiling h0 above the floor of the house."""
+        return min(self.y, self.y0), max(self.rise, 0.0) + h0
+
+    def steps(self, I, ve, u0, u1, v1):
+        """The steps between the vestibule's landing and the wall behind it at depth v1, from u0 to u1."""
+        if not self.n:
+            return
+        v = v1 - self.n * GOING
+        I.steps(ve, (u0, v, u1, v1), *((self.y, self.y0, "back") if self.rise > 0 else (self.y0, self.y, "front")))
+        if self.rise < 0:
+            I.platform(ve, [(p[0], min(p[1], v)) for p in ve.ring], self.y, ve.o["floor"])
 
 
 def cuts(ring, v):
@@ -127,12 +171,28 @@ class House:
         self.doors = doors or {}
         self.ref = door if isinstance(door, (int, float)) else door.u
         self.f = front_at(b, self.ref) + WALL
+        self.fe = self.f                                    # the front of the vestibule: behind a door that stands back in a porch
+        if self.ref is not door and door.v > self.f and abs((door.facing + 180) % 360 - 180) < 50:
+            self.fe = door.v + 0.32
         self.D = depth(b, self.ref, self.f)
         a, z = self.span(self.f, min(self.f + 5, self.D - 1)) or (self.ref - 1, self.ref + 1)
         self.left = self.ref - a < z - self.ref
         self.w = z - a
         self.rooms, self.names = [], {}
         self.flat = False                                   # flats: the ground floor is cut up like the others
+        self.off = self.ref - a if self.left else z - self.ref     # the door's middle from the party wall
+        self.way = Way(door, 0.0)
+
+    def hall_at(self, hw, wall=False):
+        """Where the hall lies: (p0, p1) from the party wall on the door's side. hw: its usual width; wider, or away from the
+        wall with a room of its own between, where the door is not beside the wall. wall: it has to lie along the wall."""
+        w = getattr(self.door, "w", 1.0) / 2 + 0.12
+        if self.off + w <= hw:
+            return 0.0, hw
+        p0 = min(self.off - w, max(0.0, self.off - hw / 2))
+        if p0 - G >= 1.35 and not wall:
+            return p0, max(p0 + hw, self.off + w)
+        return 0.0, max(hw, self.off + w)
 
     # ---- measures -------------------------------------------------------------------------------
 
@@ -153,17 +213,27 @@ class House:
         p1 = z - a if p1 is None else p1
         return (a + p0, va, a + p1, vb) if self.left else (z - p1, va, z - p0, vb)
 
-    def room(self, zone, k, r=None, front=False, poly=None):
+    def room(self, zone, k, r=None, front=False, poly=None, notch=None, **more):
+        """notch: a rectangle at the room's front corner that belongs to another room."""
         area = (r[2] - r[0]) * (r[3] - r[1]) if r else 12.0
         label, o = self.style(zone, k, area)
+        o = {**o, **more}
         n = self.names[label, k] = self.names.get((label, k), 0) + 1
         name = f"{self.tag}{label} {k}" + ("" if n == 1 else "abcdefghijklmnopqrstuvwxyz"[n - 1])
         if front and not poly:
             y = self.I.floors[k][0]
-            B = bow(self.b, y, r[0], r[2], r[1])
-            if B:
+            u0, u1 = r[0], r[2]
+            A, C = [(r[0], r[1])], [(r[2], r[1])]
+            if notch:                                       # before the rest of the front
+                n0, _, n1, v = notch
+                if n0 - r[0] < r[2] - n1:
+                    u0, A = n1, [(r[0], v), (n1, v), (n1, r[1])]
+                else:
+                    u1, C = n0, [(n0, r[1]), (n0, v), (r[2], v)]
+            B = bow(self.b, y, u0, u1, r[1])
+            if B or notch:
                 poly = []
-                for c in [(r[0], r[1]), *B, (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]:
+                for c in [*A, *B, *C, (r[2], r[3]), (r[0], r[3])]:
                     if not poly or math.dist(c, poly[-1]) > 0.05:
                         poly.append(c)
         m = self.I.room(name, k, **(dict(poly=poly) if poly else dict(rect=r)), **o)
@@ -202,14 +272,41 @@ class House:
         self.n = round(self.rise / 0.175)
         self.stair = stair or {}
         self.kitchen_side = None
+        self.way = Way(self.door, y[0])
+        if plan in ("R1", "R9") and self.hall_at(1.9, True)[1] > 2.75:   # the door is too far from the party wall for a side hall
+            plan = "R2"
         {"R1": self._side_hall, "R9": self._side_hall, "R3": self._short}.get(plan, self._middle_hall)(ks, y, plan)
         return self
 
-    def _enter(self, ve):
+    def _vestibule(self, p0, p1, z):
+        """The room behind the front door, with the steps up in it, and where the hall behind it begins."""
+        W = self.way
+        r = self.box(p0, p1, self.fe, self.fe + W.depth, z)
+        y, h = W.room(self.I.floors[0][1])
+        ve = self.room("vestibule", 0, r, **(dict(y=y, h=h) if W.n else {}))
         if isinstance(self.door, (int, float)):
             self.I.entry(ve, wall="front", at=self.door, w=min(1.0, ve.rect[2] - ve.rect[0] - 0.1))
         else:
-            self.I.entry(ve, self.door)
+            self.I.entry(ve, self.door, y=W.y)
+        W.steps(self.I, ve, r[0], r[2], r[3])
+        return ve, self.fe + W.depth + G
+
+    def _beside(self, p0, vf, z, to):
+        """The room between the party wall and a hall that stands away from it."""
+        if p0 - G >= 1.35:
+            hb = self.room("hallroom", 0, self.box(0, p0 - G, self.f, vf, z), front=True)
+            lo = max(hb.rect[1], to.rect[1])
+            self.join(to, hb, at=(lo + vf) / 2 if vf - lo < 2.4 else lo + 1.0, w=0.76)
+
+    def _under(self, k, p1, z):
+        """What the vestibule takes away from the front of the floor below it: (notch, options of I.room)."""
+        W, (y, h, _) = self.way, self.I.floors[k]
+        if not W.n or W.y > y + h + 0.06:
+            return {}
+        if W.y - 0.08 - y >= 2.12:                           # it only comes a hand lower
+            return dict(h=W.y - 0.08 - y)
+        r = self.box(0, p1 + G, self.f, self.fe + W.depth + G, z)
+        return dict(notch=r)
 
     def _side_hall(self, ks, y, plan):
         """R1: a hall along one party wall with a straight stair in it."""
@@ -217,33 +314,37 @@ class House:
         D0 = self.D - FR + 0.35
         S1 = self.n * 0.245
         shop = plan == "R9"
-        hw = min(max(0.31 * self.w, 1.90), 2.3)
-        s0 = FR - 0.35 + min(4.3, max(3.0, 0.24 * D0))
+        hw = self.hall_at(min(max(0.31 * self.w, 1.90), 2.3), True)[1]
+        ve1 = self.fe + self.way.depth + G                  # where the hall behind the vestibule begins
+        s0 = max(FR - 0.35 + min(4.3, max(3.0, 0.24 * D0)), ve1 + 1.0)
         vh = s0 + S1 + 1.0
         if back - vh < 2.6:
-            s0 = max(FR + 2.25, back - 2.6 - 1.0 - S1)
+            s0 = max(FR + 2.25, ve1 + 0.95, back - 2.6 - 1.0 - S1)
             vh = s0 + S1 + 1.0
-        vf = FR + min(max(0.30 * D0, 4.2), 5.2)
+        vf = max(FR + min(max(0.30 * D0, 4.2), 5.2), ve1 + 1.25)
         z, prev = (FR, vh), None
         for k in ks:
             if k == 0:
-                ve = H.room("vestibule", 0, H.box(0, hw, FR, FR + 1.2, z))
-                ha = H.room("hall", 0, H.box(0, hw, FR + 1.2 + G, vh, z))
-                self._enter(ve)
+                ve, _ = H._vestibule(0, hw, z)
+                ha = H.room("hall", 0, H.box(0, hw, ve1, vh, z))
                 H.join(ve, ha, w=0.95, glazed=0.6)
                 if shop:
                     fp = H.room("shop", 0, H.box(hw + G, None, FR, vh, z), front=True)
-                    H.join(ve, fp, w=0.86, glazed=0.8)
+                    if self.way.n:
+                        H.join(ha, fp, at=(ve1 + s0) / 2 + 0.1, w=0.86, glazed=0.8)
+                    else:
+                        H.join(ve, fp, w=0.86, glazed=0.8)
                 else:
                     fp = H.room("front", 0, H.box(hw + G, None, FR, vf, z), front=True)
                     bp = H.room("back", 0, H.box(hw + G, None, vf + G, vh, z))
-                    H.join(ha, fp, at=(FR + 1.2 + G + vf) / 2 + 0.2 if vf < s0 + 1 else FR + 2.25, w=0.9)
+                    H.join(ha, fp, at=min((ve1 + vf) / 2 + 0.2, vf - 0.55) if vf < s0 + 1 else max(FR + 2.25, ve1 + 0.65), w=0.9)
                     H.join(fp, bp, w=min(2.0, self.w - hw - 1.0), open_=True)
             elif k < 0:
                 foot = s0 + S1 - round((y[0] - y[k]) / 0.175) * 0.25
-                v0 = max(foot - 1.0, FR + 2.4)
+                under = H._under(k, hw, z)
+                v0 = max(foot - 1.0, FR + 2.4, min(ve1 + G + 1.0, foot - 0.85) if "notch" in under else 0)
                 ha = H.room("hall", k, H.box(0, hw, v0, vh, z))
-                fr = H.room("front", k, H.box(0, None, FR, v0 - G, z), front=True)
+                fr = H.room("front", k, H.box(0, None, FR, v0 - G, z), front=True, **under)
                 H.join(ha, fr, w=0.8, h=1.98)
                 if self.w - hw > 1.6:
                     bp = H.room("back", k, H.box(hw + G, None, v0, vh, z))
@@ -251,7 +352,7 @@ class House:
             else:
                 ha = H.room("hall", k, H.box(0, hw, s0 - 1.0, vh, z))
                 if s0 - 1.0 - G - FR >= 1.5:
-                    hb = H.room("hallroom", k, H.box(0, hw, FR, s0 - 1.0 - G, z))
+                    hb = H.room("hallroom", k, H.box(0, hw, FR, s0 - 1.0 - G, z), front=True)
                     H.join(ha, hb, w=0.76)
                 fr = H.room("front", k, H.box(hw + G, None, FR, vf, z), front=True)
                 H.join(ha, fr, at=(s0 - 1.0 + vf) / 2 if vf - s0 < 1.6 else s0 - 0.4)
@@ -274,25 +375,30 @@ class House:
         well = 0.9 if plan == "R4" and self.w > 6 else 0.1
         sw = 2.0 + well if self.w > 6 else 2.0
         strip = 1.15 if plan != "R5" else 2.3
-        vf = FR + (min(max(0.30 * D0, 4.0), 5.4) if plan != "R5" else min(max(0.26 * D0, 4.0), 4.9))
+        ve1 = self.fe + self.way.depth + G                  # where the entrance hall behind the vestibule begins
+        vf = max(FR + (min(max(0.30 * D0, 4.0), 5.4) if plan != "R5" else min(max(0.26 * D0, 4.0), 4.9)), ve1 + 1.25)
         if back - (vf + 0.15 + strip + S2) - 0.15 < 2.6:
-            vf = max(FR + 3.4, vf - (2.75 - (back - (vf + 0.15 + strip + S2))))
+            vf = max(FR + 3.4, ve1 + 1.0, vf - (2.75 - (back - (vf + 0.15 + strip + S2))))
         vm = vf + 0.15
         vh = vm + strip + S2
         hw, pw = 1.75, sw + 1.15
+        h0, h1 = self.hall_at(hw)
         z, prev = (FR, vh), None
         for k in ks:
             if k == 0:
-                ve = H.room("vestibule", 0, H.box(0, hw, FR, FR + 1.2, z))
-                eh = H.room("entrance", 0, H.box(0, hw, FR + 1.2 + G, vf, z))
-                self._enter(ve)
+                ve, _ = H._vestibule(h0, h1, z)
+                eh = H.room("entrance", 0, H.box(h0, h1, ve1, vf, z))
                 H.join(ve, eh, w=0.95, glazed=0.6)
+                H._beside(h0, vf, z, eh)
                 own = self.flat and self.w - pw - G >= 1.35            # a flat on this floor too, with its own bath
                 ha = H.room("hall", 0, H.box(0, pw if own else None, vm, vh, z))
-                H.join(eh, ha, w=1.3, open_=True)
-                fp = H.room("front", 0, H.box(hw + G, None, FR, vf, z), front=True)
-                if own:
+                H.join(eh, ha, w=min(1.3, H.wide(eh, ha, 1.3)), open_=True)
+                fp = H.room("front", 0, H.box(h1 + G, None, FR, vf, z), front=True)
+                if own and min(fp.rect[2], ha.rect[2]) - max(fp.rect[0], ha.rect[0]) < 1.1:
+                    H.join(eh, fp, at=(max(ve1, FR) + vf) / 2, w=0.9 if vf - ve1 > 1.15 else 0.8)
+                elif own:
                     H.join(fp, ha, w=0.9)
+                if own:
                     m = (vm + vh) / 2
                     H.join(ha, H.room("bath", 0, H.box(pw + G, None, vm, m - G / 2, z)), w=0.76)
                     H.join(ha, H.room("bath2", 0, H.box(pw + G, None, m + G / 2, vh, z)), w=0.76)
@@ -300,14 +406,14 @@ class House:
                     H.join(fp, ha, w=H.wide(fp, ha), h=2.4)
             elif k < 0:
                 ha = H.room("hall", k, H.box(0, pw, vm, vh, z))
-                fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True)
+                fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True, **H._under(k, h1, z))
                 H.join(ha, fr, at=mid(H.box(sw, pw, 0, 1, z)) if self.w > pw else None, w=0.8, h=1.98)
                 if self.w - pw - G >= 1.35:
                     bp = H.room("back", k, H.box(pw + G, None, vm, vh, z))
                     H.join(ha, bp, w=0.76, h=1.98)
             else:
                 ha = H.room("hall", k, H.box(0, pw, vm, vh, z))
-                hb = H.room("hallroom", k, H.box(0, hw + 0.25, FR, vf, z))
+                hb = H.room("hallroom", k, H.box(0, hw + 0.25, FR, vf, z), front=True)
                 H.join(ha, hb, w=0.76)
                 fr = H.room("front", k, H.box(hw + 0.25 + G, None, FR, vf, z), front=True)
                 H.join(ha, fr, at=mid(H.box(hw + 0.25 + G, pw, 0, 1, z)), w=0.8)
@@ -328,30 +434,32 @@ class House:
         fw, strip = 1.0, 1.05
         Tq = min(4.5, self.w - 0.95)
         Sq = max(2.2, self.n * 0.235 - (Tq - fw) + fw)
-        vf = FR + min(max(0.54 * (back - FR - 0.3 - strip - Sq), 3.4), 5.2)
+        ve1 = self.fe + self.way.depth + G                  # where the entrance hall behind the vestibule begins
+        vf = max(FR + min(max(0.54 * (back - FR - 0.3 - strip - Sq), 3.4), 5.2), ve1 + 1.0)
         vm = vf + 0.15
         vh = vm + strip + Sq
         if back - vh - 0.15 < 2.0:                          # too shallow for a room behind: the hall reaches the back wall
             vf += back - vh
             vm, vh = vf + 0.15, back
         hw = 1.75
+        h0, h1 = self.hall_at(hw)
         z, prev = (FR, vh), None
         for k in ks:
             if k == 0:
-                ve = H.room("vestibule", 0, H.box(0, hw, FR, FR + 1.2, z))
-                eh = H.room("entrance", 0, H.box(0, hw, FR + 1.2 + G, vf, z))
-                self._enter(ve)
+                ve, _ = H._vestibule(h0, h1, z)
+                eh = H.room("entrance", 0, H.box(h0, h1, ve1, vf, z))
                 H.join(ve, eh, w=0.95, glazed=0.6)
-                fp = H.room("front", 0, H.box(hw + G, None, FR, vf, z), front=True)
+                H._beside(h0, vf, z, eh)
+                fp = H.room("front", 0, H.box(h1 + G, None, FR, vf, z), front=True)
             ha = H.room("hall", k, H.box(0, None, vm, vh, z))
             if k == 0:
-                H.join(eh, ha, w=1.3, open_=True)
+                H.join(eh, ha, w=min(1.3, H.wide(eh, ha, 1.3)), open_=True)
                 H.join(fp, ha, w=H.wide(fp, ha), h=2.4)
             elif k < 0:
-                fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True)
+                fr = H.room("front", k, H.box(0, None, FR, vf, z), front=True, **H._under(k, h1, z))
                 H.join(ha, fr, w=0.8, h=1.98)
             else:
-                hb = H.room("hallroom", k, H.box(0, hw + 0.25, FR, vf, z))
+                hb = H.room("hallroom", k, H.box(0, hw + 0.25, FR, vf, z), front=True)
                 H.join(ha, hb, w=0.76)
                 fr = H.room("front", k, H.box(hw + 0.25 + G, None, FR, vf, z), front=True)
                 H.join(ha, fr, w=0.86)
@@ -496,14 +604,18 @@ class House:
             H.join(m, H.room("wingend", k, (lo, v0, hi, v1)), at=at, w=0.76, h=h)
 
 
-def floors_of(I, b, cellar=True):
-    """Raised houses: 1.4, 5.0, ...; shop houses: from the street. The last line is the roof, unless the attic has windows.
+def floors_of(I, b, cellar=True, given=None):
+    """Raised houses: 1.4, 5.0, ...; shop houses: from the height of their thresholds. The last line is the roof, unless the attic has windows.
+    given: the heights, where they do not follow from the outside.
     -> (floors from the front door's up, whether there is a cellar)"""
     ys, top = b.storeys, max(w.storey for w in b.windows)
     street = ys[1] > 3
-    y = ([0.45] if street else []) + [q for i, q in enumerate(ys) if i >= 1 and q > 0.5 and (i < len(ys) - 1 or top >= i)]
+    low = [d.y for d in front_doors(b) if d.y < min(1.25, ys[1] - 2.6)]
+    y = ([round(max(low), 3) if low else 0.45] if street else []) + [q for i, q in enumerate(ys) if i >= 1 and q > 0.5 and (i < len(ys) - 1 or top >= i)]
     if top < len(ys) - 2 and not street and top >= 2:
         y = y[:top]
+    if given:
+        y, street, cellar = given, False, False
     for k, q in enumerate(y):
         nx = y[k + 1] if k + 1 < len(y) else ys[-1] if ys[-1] > q + 2 else q + 2.9
         I.floor(k, y=q, h=max(2.3, min(nx - q - 0.30, 3.3 if not (street and k == 0) else 4.6)))
