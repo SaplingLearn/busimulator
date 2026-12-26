@@ -377,6 +377,8 @@ window.addEventListener('keydown', (e) => {
 if (params.has('stats')) statsEl.hidden = false;
 const help = document.getElementById('help');
 if (help) help.textContent += ' · Q quality';
+player.canFly = import.meta.env.DEV; // flying is for whoever runs the game from the project, not for the built one
+if (help && player.canFly) help.textContent += ' · F fly';
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
@@ -434,7 +436,8 @@ function tick(now) {
   if (view) applyFixedView();
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view || flying) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying) ctx.focus.copy(camera.position).setY(0);
+  else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
 
   ctx.obstacles.swap();
   ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);

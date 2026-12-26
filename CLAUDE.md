@@ -128,7 +128,7 @@ of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold st
 screen (the start menu) for "Start walking", Enter or a fresh W A S D; with `view`, `t`, `bench` or `debug` in the address it does not.
 `__sim.loading` is false once everything is there, `__sim.playing` true once the player is in. In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
-`\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, `E` gets on the parked bike within reach
+`\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, the arrow keys look around, `F` (or Space twice) flies in the development server only (`player.canFly`: Space up, Shift down, W twice fast), `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are

@@ -560,6 +560,38 @@ if (USE_GLB && glb) {
     check(prevented === 1, 'only the arrow keys have their default (page scroll) prevented');
     run(0.5);
 
+    // the arrow keys look around and never walk
+    player.teleport(sp.x, sp.z, 0);
+    const lookAt0 = player.position.clone(), pitchA = player.cameraPitch;
+    const look = (code, s) => { key('keydown', code); run(s); key('keyup', code); run(0.6); };
+    look('ArrowRight', 0.5); const yawR = player.cameraYaw;
+    look('ArrowLeft', 0.5); const yawL = player.cameraYaw;
+    look('ArrowUp', 0.2); const pitchU = player.cameraPitch;
+    look('ArrowDown', 0.2); const pitchD = player.cameraPitch;
+    check(yawR < -0.8 && Math.abs(yawL) < 0.05 && pitchU < pitchA - 0.15 && Math.abs(pitchD - pitchA) < 0.05 && player.position.distanceTo(lookAt0) < 1e-6,
+      'the arrow keys look right, left, up and down without moving the player', `yaw ${f2(yawR)} -> ${f2(yawL)}, pitch ${f2(pitchA)} -> ${f2(pitchU)} -> ${f2(pitchD)}`);
+
+    // flying: only where it is allowed; up, level, not through a building, and down again
+    key('keydown', 'KeyF'); run(0.5); key('keyup', 'KeyF');
+    const grounded = !player.flying && player.position.y === 0;
+    player.canFly = true;
+    player.teleport(sp.x, sp.z, sp.yaw); key('keydown', 'KeyF'); key('keyup', 'KeyF');
+    key('keydown', 'Space'); run(0.6); key('keyup', 'Space'); run(1);
+    const hover = player.position.y; run(1);
+    check(grounded && player.flying && hover > 4 && Math.abs(player.position.y - hover) < 0.01, 'F flies only where it is allowed; Space rises and the player hovers', `${f1(hover)} m`);
+    let through = 0; key('keydown', 'KeyW'); run(6, 1 / 30, () => { if (col.pointInSolid(player.position.x, player.position.y + 0.9, player.position.z)) through++; });
+    const wallZ = player.position.z; key('keyup', 'KeyW');
+    check(through === 0 && wallZ < sp.z - 12, 'a building stops the flight', `${f1(sp.z - wallZ)} m flown toward the chapel`);
+    key('keydown', 'Space'); run(6); key('keyup', 'Space'); run(1);
+    key('keydown', 'KeyW'); run(2); key('keyup', 'KeyW'); run(1);
+    check(player.position.z < wallZ - 15 && through === 0, 'higher up it flies over the roof', `${f1(player.position.y)} m up`);
+    player.teleport(sp.x, sp.z, sp.yaw); key('keydown', 'KeyF'); key('keyup', 'KeyF'); key('keydown', 'Space'); run(3); key('keyup', 'Space'); run(1);
+    key('keydown', 'KeyF'); key('keyup', 'KeyF'); run(5);
+    check(!player.flying && player.position.y === 0, 'F in the air drops the player back onto the ground');
+    key('keydown', 'KeyF'); key('keyup', 'KeyF'); key('keydown', 'Space'); run(1); key('keyup', 'Space'); key('keydown', 'ShiftLeft'); run(3); key('keyup', 'ShiftLeft');
+    check(!player.flying && player.position.y === 0, 'Shift comes down and lands');
+    player.canFly = false; run(0.5);
+
     // mouse: nothing without lock or drag; click locks; right = look right (yaw decreases); up = look up
     player.teleport(sp.x, sp.z, 0);
     on.mousemove({ movementX: 100, movementY: 0 }); run(0.3);
@@ -597,7 +629,7 @@ if (USE_GLB && glb) {
     const rand = rng(99);
     const B2 = col.bounds;
     const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-    const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ShiftLeft'];
+    const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyW', 'KeyA', 'ArrowUp', 'ArrowLeft', 'ShiftLeft'];
     let frames = 0, bodyIn = 0, camIn = 0, camLow = 0, out = 0, maxStep = 0;
     doc.pointerLockElement = canvas;
     for (let session = 0; session < 40; session++) {

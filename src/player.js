@@ -20,9 +20,13 @@
 // 0 = level behind the player, positive = higher and looking down, negative = lower, looking up.
 // Mouse right turns the view right (camYaw decreases); mouse up looks up (camPitch decreases).
 //
-// Controls: WASD / arrow keys move relative to the camera, Shift runs, C changes character, click
+// Controls: WASD moves relative to the camera, the arrow keys look around, Shift runs, C changes character, click
 // the canvas to capture the mouse (pointer lock; Esc releases it), or hold a mouse button and drag
 // when the lock is not available, wheel zooms. E next to a parked bike gets on it, E again gets off.
+//
+// FLYING (canFly, set by src/main.js in the development server only): F, or Space twice, takes off and lets go
+// again. Space rises, Shift sinks, WASD flies level, W twice flies fast. Buildings stay solid; coming down onto
+// ground one can stand on ends it.
 //
 // THE BICYCLE: the player rides one of the parked bikes that src/parked-bikes.js draws (setBikes()), so
 // it costs no draw call: the same instance is rolled out of its rack, ridden, and left on its
@@ -66,6 +70,9 @@ const CAM_MAX_PITCH = 1.4;         // almost straight down
 const CAM_MIN_Y = 0.35;            // the camera never goes lower than this above the ground
 const CAM_MOUSE_SENS = 0.0024;     // radians per pixel of mouse travel
 const CAM_WHEEL_SENS = 0.0012;     // zoom factor exponent per wheel pixel
+const CAM_KEY_YAW = 2.2;           // rad/s the view turns while the left or right arrow is held
+const CAM_KEY_PITCH = 1.2;         // rad/s up and down
+const CAM_KEY_RATE = 12;           // 1/s: how fast that turning starts and stops
 const CAM_LOOK_RATE = 45;          // 1/s smoothing of the orbit angles (high: nearly direct)
 const CAM_FOLLOW_RATE = 14;        // 1/s smoothing of the focus following the player
 const CAM_ZOOM_RATE = 10;          // 1/s smoothing of wheel zoom
@@ -97,14 +104,26 @@ const HINT_ON = 'E · get on the bike', HINT_OFF = 'E · get off';
 const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
 // --------------------------------------------------------------------------------------------
 
-const KEY_FORWARD = ['KeyW', 'ArrowUp'];
-const KEY_BACK = ['KeyS', 'ArrowDown'];
-const KEY_LEFT = ['KeyA', 'ArrowLeft'];
-const KEY_RIGHT = ['KeyD', 'ArrowRight'];
+const KEY_FORWARD = ['KeyW'];
+const KEY_BACK = ['KeyS'];
+const KEY_LEFT = ['KeyA'];
+const KEY_RIGHT = ['KeyD'];
+const KEY_LOOK_UP = ['ArrowUp'], KEY_LOOK_DOWN = ['ArrowDown'], KEY_LOOK_LEFT = ['ArrowLeft'], KEY_LOOK_RIGHT = ['ArrowRight'];
 const KEY_RUN = ['ShiftLeft', 'ShiftRight'];
 const KEY_NEXT_CHARACTER = 'KeyC';
 const KEY_BIKE = 'KeyE';
-const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN]);
+const KEY_FLY = 'KeyF', KEY_RISE = 'Space';
+const FLY_SPEED = 14, FLY_FAST = 45; // m/s level, and after W twice
+const FLY_CLIMB = 11, FLY_CLIMB_FAST = 26; // m/s up and down
+const FLY_RATE = 7;                // 1/s: how fast the flight follows the keys
+const FLY_TOP = 400;               // m: no higher than this
+const FLY_REACH = 0.4;             // m kept between the body's axis and a wall or a roof
+const FLY_STEP = 0.3;              // m: sampling step against the buildings
+const FALL = 20, FALL_MAX = 45;    // m/s^2 and m/s after letting go in the air
+const DOUBLE_TAP = 320;            // ms between two taps
+const HINT_FLY = 'Flying · Space up · Shift down · W twice: fast · F: land', HINT_NO_LANDING = 'No ground to stand on here: fly over a street or a lawn to land';
+const FLY_NONE = 0, FLY_ON = 1, FLY_FALL = 2;
+const GAME_KEYS = new Set([...KEY_FORWARD, ...KEY_BACK, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_RUN, ...KEY_LOOK_UP, ...KEY_LOOK_DOWN, ...KEY_LOOK_LEFT, ...KEY_LOOK_RIGHT]);
 
 const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -163,7 +182,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
-  let lookYaw = 0, lookPitch = CAM_PITCH;        // where the mouse has put them
+  let lookYaw = 0, lookPitch = CAM_PITCH;        // where the mouse and the arrow keys have put them
+  let keyYaw = 0, keyPitch = 0;                  // rad/s the arrow keys turn the view right now
   let camDistance = CAM_DISTANCE, zoom = CAM_DISTANCE;
   let boom = CAM_DISTANCE;
   const focus = new THREE.Vector3();
@@ -177,12 +197,20 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   const typingIn = (el) => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '') && el.type !== 'radio')); // (the start menu's choices are radio buttons)
 
   function onKeyDown(e) {
-    if (!GAME_KEYS.has(e.code) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
+    if (!GAME_KEYS.has(e.code) && !(canFly && (e.code === KEY_FLY || e.code === KEY_RISE)) && e.code !== KEY_NEXT_CHARACTER && e.code !== KEY_BIKE) return;
     // Leave the keyboard alone when it is being used for something else: typing in a field, or a
     // browser shortcut (Ctrl+W, Cmd+S, Alt+Left ...).
     if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === KEY_NEXT_CHARACTER) { if (!e.repeat) nextCharacter(); return; }
-    if (e.code === KEY_BIKE) { if (!e.repeat) toggleBike(); return; }
+    if (e.code === KEY_BIKE) { if (!e.repeat && !fly) toggleBike(); return; }
+    if (e.code === KEY_FLY) { if (!e.repeat) toggleFly(); return; }
+    if (e.code === KEY_RISE) e.preventDefault(); // would press the button that has the focus
+    if (!e.repeat && canFly && (e.code === KEY_RISE || e.code === 'KeyW')) {
+      const now = performance.now(), twice = tapCode === e.code && now - tapAt < DOUBLE_TAP;
+      tapCode = twice ? '' : e.code; tapAt = now;
+      if (twice && e.code === KEY_RISE) toggleFly();
+      if (twice && e.code === 'KeyW' && fly === FLY_ON) flyFast = true;
+    }
     if (e.code.startsWith('Arrow')) e.preventDefault(); // would scroll the page
     if (!e.repeat) keys.add(e.code);
   }
@@ -231,6 +259,58 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   domElement.addEventListener('wheel', onWheel, { passive: false });
   domElement.addEventListener('contextmenu', onContextMenu);
 
+  // ---- flying ----------------------------------------------------------------------------------
+  let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
+  const flyVel = new THREE.Vector3();
+  const under = (x, z, y) => (groundAt ? groundAt(x, z, y) : 0);
+  /** Is the body, feet at y, out of every building? */
+  const airFree = (x, y, z) => !collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z));
+  /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
+  const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, g > 1.5 ? g : 0, (g > 1.5 ? g : 0) + PLAYER_HEIGHT);
+
+  /** F: take off; in the air, let go and drop to the ground, where there is ground below. */
+  function toggleFly() {
+    if (!canFly || ride !== RIDE_NONE) return;
+    if (!fly) { fly = FLY_ON; flyFast = false; flyVel.set(vel.x, 5, vel.y); return; } // off the ground at once
+    if (fly === FLY_FALL) { fly = FLY_ON; return; }
+    const g = under(pos.x, pos.z, pos.y);
+    let clear = canStand(g);
+    for (let y = pos.y; clear && y > g; y -= 0.5) clear = airFree(pos.x, y, pos.z);
+    if (clear) { fly = FLY_FALL; flyVel.set(0, Math.min(0, flyVel.y), 0); } else noLanding = 3;
+  }
+  function land(g) { pos.y = g; fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0); vel.set(0, 0); }
+
+  function updateFly(dt) {
+    noLanding = Math.max(0, noLanding - dt);
+    if (fly === FLY_FALL) flyVel.y = Math.max(-FALL_MAX, flyVel.y - FALL * dt);
+    else {
+      const ix = (held(KEY_RIGHT) ? 1 : 0) - (held(KEY_LEFT) ? 1 : 0), iz = (held(KEY_FORWARD) ? 1 : 0) - (held(KEY_BACK) ? 1 : 0);
+      const iy = (keys.has(KEY_RISE) ? 1 : 0) - (held(KEY_RUN) ? 1 : 0);
+      if (!held(KEY_FORWARD)) flyFast = false;
+      const n = (flyFast ? FLY_FAST : FLY_SPEED) / Math.max(1, Math.hypot(ix, iz)), s = Math.sin(lookYaw), c = Math.cos(lookYaw), k = damp(FLY_RATE, dt);
+      flyVel.x += ((-s * iz + c * ix) * n - flyVel.x) * k;
+      flyVel.z += ((-c * iz - s * ix) * n - flyVel.z) * k;
+      flyVel.y += (iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
+    }
+    const B = collision.bounds, steps = Math.max(1, Math.ceil(flyVel.length() * dt / FLY_STEP)), h = dt / steps;
+    for (let i = 0; i < steps && fly; i++) {
+      const stuck = !airFree(pos.x, pos.y, pos.z); // (an arcade, a doorway: let it out)
+      const x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1), z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
+      if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
+      if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
+      const g = under(pos.x, pos.z, pos.y), y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
+      if (y <= g) {
+        if (flyVel.y < 0 && canStand(g)) land(g); else { pos.y = g; flyVel.y = Math.max(0, flyVel.y); if (fly === FLY_FALL) fly = FLY_ON; }
+      } else if (stuck || airFree(pos.x, y, pos.z)) pos.y = y;
+      else { flyVel.y = 0; if (fly === FLY_FALL) fly = FLY_ON; } // onto a roof: hovers there
+    }
+    const yaw0 = yaw;
+    if (flyVel.x * flyVel.x + flyVel.z * flyVel.z > 0.25) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-flyVel.x, -flyVel.z) - yaw) * damp(TURN_RATE * 0.5, dt));
+    object.rotation.y = yaw;
+    turnRate = wrapAngle(yaw - yaw0) / dt;
+    vel.set(0, 0); // (the body stands in the air: no steps)
+  }
+
   // ---- movement --------------------------------------------------------------------------------
   // on a bridge deck its own parapets count and what stands below does not; platforms and steps keep
   // counting as the street
@@ -263,6 +343,15 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       if (r.hit) hit = true;
     }
     return hit;
+  }
+
+  /** The arrow keys turn the view like the mouse does: right looks right, up looks up. */
+  function updateLook(dt) {
+    const k = damp(CAM_KEY_RATE, dt);
+    keyYaw += (((held(KEY_LOOK_LEFT) ? 1 : 0) - (held(KEY_LOOK_RIGHT) ? 1 : 0)) * CAM_KEY_YAW - keyYaw) * k;
+    keyPitch += (((held(KEY_LOOK_DOWN) ? 1 : 0) - (held(KEY_LOOK_UP) ? 1 : 0)) * CAM_KEY_PITCH - keyPitch) * k;
+    if (Math.abs(keyYaw) > 1e-3) lookYaw += keyYaw * dt; else keyYaw = 0;
+    if (Math.abs(keyPitch) > 1e-3) lookPitch = clamp(lookPitch + keyPitch * dt, CAM_MIN_PITCH, CAM_MAX_PITCH); else keyPitch = 0;
   }
 
   function updateMovement(dt) {
@@ -354,6 +443,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     motion.crank = on ? bCrank : null; motion.lean = on ? bLean : null;
     character?.update(dt, motion);
     shadow.setLift(character?.lift ?? 0);
+    shadow.mesh.visible = !fly;
   }
 
   // ---- bicycle ---------------------------------------------------------------------------------
@@ -540,6 +630,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
       if (settleT >= 0.5) settleK = -1;
     }
+    if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
     setHint(ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }
 
@@ -609,7 +700,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ramp never pops.
   const GROUND_RATE = 14;          // 1/s
   function followGround(dt) {
-    if (!groundAt) return;
+    if (!groundAt || fly) return;
     const g = groundAt(pos.x, pos.z, pos.y), d = g - pos.y;
     pos.y = Math.abs(d) < 0.002 ? g : pos.y + d * (1 - Math.exp(-GROUND_RATE * dt));
   }
@@ -617,7 +708,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   function update(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
-    if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
+    updateLook(dt);
+    if (fly) updateFly(dt); else if (ride === RIDE_NONE) updateMovement(dt); else updateBike(dt);
     followGround(dt);
     placeBike(dt);
     updateCharacter(dt);
@@ -626,6 +718,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
 
   /** Put the player at (x, z) (pushed out of any wall), facing `yaw`, camera straight behind. */
   function teleport(x, z, newYaw = yaw) {
+    fly = FLY_NONE; flyFast = false; flyVel.set(0, 0, 0);
     const g = groundAt ? groundAt(x, z) : 0, f = g > 1.5 ? g : 0; // put on a deck: what stands below it does not push
     const r = collision.resolve(x, z, PLAYER_RADIUS, f, f + PLAYER_HEIGHT);
     pos.set(r.x, groundAt ? groundAt(r.x, r.z) : pos.y, r.z);
@@ -637,7 +730,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       if (ride === RIDE_APPROACH) character.setPose('ride');
       ride = RIDE_ON; mountU = 1; pedalW = 0; bSpeed = 0; bSteer = 0; bLean = 0; wantOff = false;
     }
-    lookYaw = camYaw = yaw;
+    lookYaw = camYaw = yaw; keyYaw = keyPitch = 0;
     updateCamera(0, true);
   }
 
@@ -710,7 +803,11 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     /** The ground height the player follows (what setGround() was given), or null. */
     get groundAt() { return groundAt; },
     /** Move by (dx, dz) through collision, as normal movement does (e.g. pushed out of other bodies). Camera and facing are left alone. */
-    displace(dx, dz) { moveBy(dx, dz); },
+    displace(dx, dz) { if (!fly) moveBy(dx, dz); },
+    /** May F take off? (src/main.js: only in the development server) */
+    get canFly() { return canFly; },
+    set canFly(v) { canFly = !!v; },
+    get flying() { return fly !== FLY_NONE; },
   };
   updateCamera(0, true);
   api.characterReady = setCharacter(CHARACTER_NAMES.includes(stored) ? stored : DEFAULT_CHARACTER);
