@@ -90,6 +90,7 @@ const BIKE_COAST = 1.5;            // m/s^2 lost with no key held
 const BIKE_BRAKE = 6.5;            // m/s^2 braking: to get off, or when asked to go back the other way
 const BIKE_LATERAL = 6.5;           // m/s^2: the most a turn may pull sideways (the steering lock at speed)
 const BIKE_STEER_MAX = 0.6;        // rad of steering at a crawl
+const BIKE_EDGE_TURN = 5;           // 1/s: how fast a bike swings round to follow the border of the world
 const BIKE_STEER_RATE = 7;         // 1/s
 const BIKE_LEAN_RATE = 6;          // 1/s
 const BIKE_PULL_OUT = 1.25;        // m the bike is rolled out of its rack, toward the rider, before mounting
@@ -101,6 +102,7 @@ const BIKE_DISMOUNT_TIME = 0.95;   // s to swing it back
 const BIKE_STAND_LEAN = 0.12;      // rad: how a bike left on its stand leans (to its left)
 const BIKE_STAND_STEER = 0.3;      // rad: and how far its front wheel is turned
 const HINT_ON = 'E · get on the bike', HINT_OFF = 'E · get off';
+const HINT_EDGE = 'The campus ends here', EDGE_STAY = 1.2; // s that it stays after the last push
 const RIDE_NONE = 0, RIDE_APPROACH = 1, RIDE_MOUNT = 2, RIDE_ON = 3, RIDE_OFF = 4;
 // --------------------------------------------------------------------------------------------
 
@@ -179,6 +181,10 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let yaw = 0;
   let groundAt = null;             // (x, z, from) -> height of the ground (platforms, steps, decks), from setGround()
   let roofBoom = null;             // from setRoof()
+  let atEdge = 0;                  // s: pushing against the border of the world (src/world-edge.js) until just now
+  const way = { x: 0, z: 0 };
+  /** Take from a velocity what would run into the border, softly. */
+  const softly = (v, b, r) => { if (collision.border?.soften(pos.x, pos.z, v, 'x', b, r)) atEdge = EDGE_STAY; };
   let turnRate = 0;                // rad/s, how fast the body is swinging round right now
 
   let camYaw = 0, camPitch = CAM_PITCH;          // smoothed
@@ -292,10 +298,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       flyVel.z += ((-c * iz - s * ix) * n - flyVel.z) * k;
       flyVel.y += (iy * (flyFast ? FLY_CLIMB_FAST : FLY_CLIMB) - flyVel.y) * k;
     }
+    softly(flyVel, 'z', 1);
     const B = collision.bounds, steps = Math.max(1, Math.ceil(flyVel.length() * dt / FLY_STEP)), h = dt / steps;
     for (let i = 0; i < steps && fly; i++) {
       const stuck = !airFree(pos.x, pos.y, pos.z); // (an arcade, a doorway: let it out)
-      const x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1), z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
+      way.x = clamp(pos.x + flyVel.x * h, B.minX + 1, B.maxX - 1); way.z = clamp(pos.z + flyVel.z * h, B.minZ + 1, B.maxZ - 1);
+      collision.border?.keep(way, 1);
+      const { x, z } = way;
       if (stuck || airFree(x + Math.sign(flyVel.x) * FLY_REACH, pos.y, pos.z)) pos.x = x; else flyVel.x = 0;
       if (stuck || airFree(pos.x, pos.y, z + Math.sign(flyVel.z) * FLY_REACH)) pos.z = z; else flyVel.z = 0;
       const g = under(pos.x, pos.z, pos.y), y = Math.min(FLY_TOP, pos.y + flyVel.y * h);
@@ -375,6 +384,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     if (dv <= maxDv) vel.set(wantX, wantZ);
     else { vel.x += (dvx / dv) * maxDv; vel.y += (dvz / dv) * maxDv; }
 
+    softly(vel, 'y', PLAYER_RADIUS);
     const speed = vel.length();
     if (speed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
@@ -576,6 +586,13 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     let turn = omega * dt;
     if (has && turn * diff > 0 && Math.abs(turn) > Math.abs(diff)) turn = diff;
     yaw = wrapAngle(yaw + turn);
+    way.x = -Math.sin(yaw) * bSpeed; way.z = -Math.cos(yaw) * bSpeed;
+    softly(way, 'z', PLAYER_RADIUS);
+    const free = Math.hypot(way.x, way.z);
+    if (free < bSpeed - 1e-6) { // along the border: the bike turns with it
+      if (free > 0.3) yaw = wrapAngle(yaw + wrapAngle(Math.atan2(-way.x, -way.z) - yaw) * damp(BIKE_EDGE_TURN, dt));
+      bSpeed = free;
+    }
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     if (bSpeed > 1e-4) {
       const x0 = pos.x, z0 = pos.z;
@@ -630,6 +647,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
       c.setLean(settleK, BIKE_STAND_LEAN * e, 0); c.setSteer(settleK, settleSteer0 + (BIKE_STAND_STEER - settleSteer0) * e);
       if (settleT >= 0.5) settleK = -1;
     }
+    if (atEdge > 0) { atEdge -= dt; setHint(HINT_EDGE); return; }
     if (fly) { setHint(noLanding > 0 ? HINT_NO_LANDING : HINT_FLY); return; }
     setHint(ride === RIDE_ON && !wantOff ? HINT_OFF : ride === RIDE_NONE && nearestBike() >= 0 ? HINT_ON : '');
   }

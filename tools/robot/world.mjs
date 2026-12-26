@@ -76,6 +76,7 @@ async function build(wantDrawn) {
   river.markDecks(base.data);
   const transit = transitMod.buildTransit(base.data);
   collision.setBounds(base.data.bounds);
+  collision.setBorder?.((await src('world-edge.js')).edge);
   collision.addWalls(transit.walls, 'transit');
   const roadnet = await loadRoadnet({ THREE, scene: new THREE.Scene(), params: new URLSearchParams() });
   const surface = (await src('surface.js')).createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
