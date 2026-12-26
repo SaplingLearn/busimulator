@@ -39,10 +39,10 @@ World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds
   and tall dense shrubs stand before it (one photo, high). Its east side to the south-west walk is drawn alike (same corner, medium).
 - The grass round the stone is a full, arching clump; lilies also line the east walk (one photo, high).
 
-## What the flat ground costs
-The real ground falls 8 m to the river. Left out: the 4.2 m of steps to Buick Street (two pale bands mark head and foot), the
-storey between the courts, the 8.4 m drop behind the lawn's wall (the car park lies level behind it), the sunken bed at the west
-tower (its railing stands on level ground), the slope of the lawns.
+## The levels
+The court, the lawns and the alley are level with the avenue; Buick Street, the north court, the car park and the yard lie at their
+real heights, 3 to 6 m lower, with the steps between: `refs/survey/street-levels.md`. Still left out: the sunken bed at the west tower
+(its railing stands on level ground) and the slope of the lawns.
 
 ## Estimates
 All colours; the stone's height (2.3 m); the wall's look; the places of the three tables and the two benches on the terrace; the
