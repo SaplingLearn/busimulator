@@ -4,7 +4,7 @@
 // The things of a room are flat pictures standing one behind the other, listed from the back wall to the glass. The ray of
 // the pixel is held against each, the nearest first, until nothing shows through any more: no sorting, soft edges, and no
 // more than one look into a small table for the things the ray passes by. People and plants turn to the viewer, so nobody is ever a line.
-import { BOX, FLAT, HEAD, KIT_NAMES, LOT_NAMES, MOST, PER, TURNS } from './room-kits.js';
+import { BOX, FLAT, HEAD, KIT_NAMES, LOT_NAMES, PER, TURNS } from './room-kits.js';
 import { SHEET } from './room-sheet.js';
 
 /** Ceiling of a ground floor behind glass without paint, metres above the street. */

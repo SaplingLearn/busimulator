@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchSurvey, readSurvey, scan } from './cover/survey.mjs';
-import { areaOf, blur, grow, inRing, nearest, open, outlines, pieces, simplify } from './cover/grid.mjs';
+import { areaOf, blur, inRing, nearest, open, outlines, pieces, simplify } from './cover/grid.mjs';
 import { railFences, setStalls } from './cover/things.mjs';
 import { setTrees } from './cover/trees.mjs';
 import { createSite } from './streets/site.mjs';
