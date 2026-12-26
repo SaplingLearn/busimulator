@@ -135,6 +135,11 @@ export const WINDOWS = {
     // cool white, the centre one dim (photos of 2016 and August 2022, refs/survey/west-small-as-built.md)
     'way/212272917': { shops: false, share: 1, color: 0xffeccb, gain: 0.95, jitter: 0.04, zones: [{ x0: -552, x1: -547.5, z0: -80, z1: -73, share: 1, color: 0xff8c2e, gain: 0.9 },
       { x0: -569, x1: -563.5, z0: -82, z1: -75, share: 1, color: 0xeef3ff, gain: 1.15 }, { x0: -563, x1: -558, z0: -82, z1: -74, share: 1, color: 0xffeccb, gain: 0.4 }] },
+    // The western avenue (tools/closeup/avenue_west.py): shop glass lit over its full height, transoms with the panes under
+    // them; offices and homes above a scatter. None of them was seen after dark: ESTIMATE.
+    ...Object.fromEntries(['way/1189678818', 'way/29680682'].map((id) => [id, { shops: false, share: 1, color: 0xf0d3ae, gain: 0.72, jitter: 0.05 }])),
+    ...Object.fromEntries([['way/29591283', 5.7, 0.4], ['way/29588471', 4.2, 0.56], ['way/1119478977', 4.2, 0.56]].map(([id, y, share]) => [id, { shops: false, share, gain: 0.8,
+      colors: share < 0.5 ? [[0xf2efe6, 1]] : [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], low: [y, 0.9, 1, 0xf0d3ae] }])),
     // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
