@@ -12,21 +12,20 @@ import * as THREE from 'three';
 
 export const TRACK = {
   plain: 0, ballast: 1, timber: 2, railTop: 3, rust: 4, asphalt: 5, paint: 6, domes: 7, pavers: 8, concrete: 9,
-  rubber: 10, grass: 11, bark: 12, leaves: 13,
+  rubber: 10, grass: 11, bark: 12, leaves: 13, flags: 14,
   // on the see-through mesh (trackFenceMaterial): 100 + the place of the fence in FENCE_KINDS
   glass: 99, fence: 100,
 };
 
-const NOISE = /* glsl */`
-varying vec3 vTrack;
-varying vec3 vTrackW;
+/** Broken stone, for this shader and for the railway's (src/streets/mesh-kit.js). */
+export const STONE_GLSL = /* glsl */`
 float th21(vec2 p) { p = mod(p, 719.0); p = fract(p * vec2(0.1231, 0.1317) + 0.37); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 57.31); }
 vec2 th22(vec2 p) { float a = th21(p); return vec2(a, th21(p + a * 91.0 + 17.0)); }
 float tnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(th21(i), th21(i + vec2(1.0, 0.0)), f.x), mix(th21(i + vec2(0.0, 1.0)), th21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-/** 1 where a pattern of size d (m) can be seen, 0 where it is under a pixel; w: metres a pixel covers. */
+/** 1 where a pattern of size d (m) can be seen, 0 where it is under a pixel; w: metres a pixel covers. tnoise(p * n) has size 1 / n: a larger d here gives stripes. */
 float tsee(float d, float w) { return 1.0 - smoothstep(0.35, 0.9, w / d); }
 /** Broken stone or chips, d across: x tone 0..1, y joint 0..1, zw lean of the face. */
 vec4 tstones(vec2 p, float d) {
@@ -45,7 +44,43 @@ vec4 trubble(vec2 p, float d) {
   float on = step(0.42, fract(a.x * 5.71)) * smoothstep(0.10, 0.2, a.y); b.y *= 0.72; b.x *= 0.85;
   return mix(b, a, on);
 }
+/** A track bed of mean colour tc at p (m), dx and dy: what a pixel covers of it. Stone by stone near by; further off, where a
+ *  pixel is still narrower than a stone but longer, the speckle that is left of them; then the mean. tilt: how the faces lean. */
+vec3 tballast(vec3 tc, vec2 p, vec2 dx, vec2 dy, out vec2 tilt) {
+  float lx = length(dx), ly = length(dy), wide = min(lx, ly), tall = max(lx, ly), tm = mix(tall, wide, 0.72); tilt = vec2(0.0);
+  tc *= 0.86 + 0.28 * (tnoise(p * 0.55) * 0.55 + tnoise(p * 2.3) * 0.45);
+  float see = tsee(0.062, tm), some = tsee(0.075, wide) * (1.0 - see);
+  tc *= mix(0.84 + 0.24 * (tnoise(p * 5.1) - 0.5) * tsee(0.3, tm), 1.0, see); // as dark from afar as the stones and their shadows are
+  if (some > 0.0) {
+    vec2 l = lx > ly ? dx : dy; float n = 0.0;
+    for (int i = 0; i < 4; i++) n += tnoise((p + l * (float(i) * 0.25 - 0.375)) * 19.0);
+    tc *= 1.0 + 1.5 * some * (n * 0.25 - 0.5);
+  }
+  if (see > 0.0) {
+    vec4 s = trubble(p + 0.012 * vec2(tnoise(p * 31.0), tnoise(p * 31.0 + 7.0)), 0.062);
+    vec3 sc = tc * (0.66 + 0.74 * s.x); sc = mix(sc, sc * vec3(1.12, 0.96, 0.82), step(0.72, fract(s.x * 7.3)));
+    sc *= 0.24 + 0.86 * s.y; sc *= 0.9 + 0.2 * tnoise(p * 210.0);
+    tc = mix(tc, sc, see); tilt = s.zw * 0.62 * see;
+  }
+  return tc * (1.0 + tsee(0.2, tm) * 0.22 * (tnoise(p * 9.0) - 0.5));
+}
+/** Oil between the rails, rust and brake dust along them; v: metres from the middle of the track. */
+vec3 ttrodden(vec3 tc, float u, float v) {
+  v = abs(v); float oil = exp(-v * v / 0.085) * (0.45 + 0.55 * tnoise(vec2(u * 0.32, 3.0))), dust = exp(-(v - 0.74) * (v - 0.74) / 0.035);
+  tc = mix(tc, tc * vec3(0.42, 0.39, 0.36), 0.75 * oil);
+  return mix(tc, vec3(0.20, 0.115, 0.065) * (0.7 + 0.6 * tnoise(vec2(u * 0.9, v * 2.0))), 0.42 * dust);
+}
+/** The top of a rail, v from the middle of its head: a bright band in the rust. */
+vec3 trailtop(vec3 tc, float u, float v, float w) {
+  float band = 1.0 - smoothstep(0.018, 0.026, abs(v)), see = tsee(0.03, w);
+  vec3 rust = vec3(0.21, 0.13, 0.085) * (0.7 + 0.7 * tnoise(vec2(u * 40.0, v * 160.0))), bright = tc * (0.86 + 0.2 * tnoise(vec2(u * 3.0, v * 300.0)));
+  return mix(mix(rust, bright, 0.72), mix(rust, bright, band), see);
+}
 `;
+const NOISE = /* glsl */`
+varying vec3 vTrack;
+varying vec3 vTrackW;
+${STONE_GLSL}`;
 
 const SURFACE = /* glsl */`
 #include <normal_fragment_maps>
@@ -57,35 +92,18 @@ const SURFACE = /* glsl */`
     float tw = max(length(tdx), length(tdy)), tws = min(length(tdx), length(tdy)); // metres a pixel covers, long and short way
     float tm = mix(tw, tws, 0.6);
     if (tk == ${TRACK.ballast}) {
-      float far = tnoise(tp * 0.55) * 0.55 + tnoise(tp * 2.3) * 0.45;
-      tc *= 0.86 + 0.28 * far;
-      float see = tsee(0.055, tm); tc *= mix(0.84 + 0.24 * (tnoise(tp * 5.1) - 0.5) * tsee(0.3, tm), 1.0, see); // as dark from afar as the stones and their shadows are
-      if (see > 0.0) {
-        vec4 s = trubble(tp + 0.012 * vec2(tnoise(tp * 31.0), tnoise(tp * 31.0 + 7.0)), 0.062);
-        vec3 sc = tc * (0.66 + 0.74 * s.x); sc = mix(sc, sc * vec3(1.12, 0.96, 0.82), step(0.72, fract(s.x * 7.3)));
-        sc *= 0.24 + 0.86 * s.y; sc *= 0.9 + 0.2 * tnoise(tp * 210.0);
-        tc = mix(tc, sc, see); tilt = s.zw * 0.62 * see;
-      }
-      float g = tsee(0.2, tm); tc *= 1.0 + g * 0.22 * (tnoise(tp * 9.0) - 0.5);
-      float v = abs(tq.y);
-      float oil = exp(-v * v / 0.085) * (0.45 + 0.55 * tnoise(vec2(tq.x * 0.32, 3.0))), dust = exp(-(v - 0.74) * (v - 0.74) / 0.035);
-      tc = mix(tc, tc * vec3(0.42, 0.39, 0.36), 0.75 * oil);
-      tc = mix(tc, vec3(0.20, 0.115, 0.065) * (0.7 + 0.6 * far), 0.42 * dust);
+      tc = ttrodden(tballast(tc, tp, tdx.xz, tdy.xz, tilt), tq.x, tq.y);
     } else if (tk == ${TRACK.timber}) {
-      float see = tsee(0.02, tm), g = tnoise(vec2(tq.x * 2.2, tq.y * 95.0)), k = tnoise(vec2(tq.x * 1.7 + floor(tq.y / 0.75) * 5.3, tq.y * 88.0));
+      float see = tsee(0.012, tm), g = tnoise(vec2(tq.x * 2.2, tq.y * 95.0)), k = tnoise(vec2(tq.x * 1.7 + floor(tq.y / 0.75) * 5.3, tq.y * 88.0));
       tc = mix(tc, vec3(dot(tc, vec3(0.34))) * 1.15, 0.35 + 0.35 * tnoise(vec2(tq.x * 3.0, floor(tq.y / 0.75) * 7.7)));
       tc *= 1.0 + see * (0.55 * (g - 0.5));
       tc *= 1.0 - 0.6 * see * smoothstep(0.80, 0.9, k);
       tc *= 1.0 - 0.45 * exp(-pow((abs(vTrack.x) - 0.75) / 0.2, 2.0) * 1.0) * 0.6;
       tilt.y = (g - 0.5) * 0.5 * see;
     } else if (tk == ${TRACK.railTop}) {
-      float band = 1.0 - smoothstep(0.018, 0.026, abs(tq.y)), n = tnoise(vec2(tq.x * 3.0, tq.y * 300.0));
-      float see = tsee(0.03, tm);
-      vec3 rust = vec3(0.21, 0.13, 0.085) * (0.7 + 0.7 * tnoise(vec2(tq.x * 40.0, tq.y * 160.0)));
-      vec3 bright = tc * (0.86 + 0.2 * n);
-      tc = mix(mix(rust, bright, 0.72), mix(rust, bright, band), see);
+      tc = trailtop(tc, tq.x, tq.y, tm);
       float fr = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 5.0);
-      tc = mix(tc, vec3(0.80, 0.88, 0.95), 0.5 * fr * max(band, 1.0 - see));
+      tc = mix(tc, vec3(0.80, 0.88, 0.95), 0.5 * fr * max(1.0 - smoothstep(0.018, 0.026, abs(tq.y)), 1.0 - tsee(0.03, tm)));
     } else if (tk == ${TRACK.rust}) {
       vec2 p = vec2(tq.x, vTrackW.y * 2.0); float a = tnoise(p * 5.0), b = tnoise(p * vec2(38.0, 60.0));
       tc = mix(tc, vec3(0.20, 0.115, 0.065), 0.12 + 0.3 * a) * (0.72 + 0.5 * mix(0.5, b, tsee(0.02, tm)));
@@ -119,8 +137,13 @@ const SURFACE = /* glsl */`
       tc *= 1.0 + 0.2 * tsee(0.01, tm) * (tnoise(tp * 180.0) - 0.5);
     } else if (tk == ${TRACK.concrete}) {
       vec2 p = vec2(tq.x, vTrackW.y + tq.y);
-      tc *= 0.9 + 0.2 * tnoise(p * 1.4) ; tc *= 1.0 + 0.16 * tsee(0.02, tm) * (tnoise(p * 120.0) - 0.5) + 0.1 * tsee(0.15, tm) * (tnoise(p * 13.0) - 0.5);
+      tc *= 0.9 + 0.2 * tnoise(p * 1.4) ; tc *= 1.0 + 0.16 * tsee(0.008, tw) * (tnoise(p * 120.0) - 0.5) + 0.1 * tsee(0.077, tw) * (tnoise(p * 13.0) - 0.5);
       tc = mix(tc, tc * vec3(0.72, 0.68, 0.62), 0.55 * smoothstep(0.62, 0.9, tnoise(vec2(tq.x * 3.3, vTrackW.y * 0.7 + 5.0))));
+    } else if (tk == ${TRACK.flags}) { // a concrete walk: a joint every 1.5 m, trowelled edges beside it, stains
+      float d = abs(fract(tq.x / 1.5 + 0.5) - 0.5) * 1.5, id = th21(vec2(floor(tq.x / 1.5 + 0.5), 11.0));
+      tc *= 0.93 + 0.1 * id; tc *= 0.9 + 0.2 * tnoise(tp * 1.4); tc *= 1.0 + 0.2 * tsee(0.008, tw) * (tnoise(tp * 120.0) - 0.5) + 0.1 * tsee(0.077, tw) * (tnoise(tp * 13.0) - 0.5);
+      tc *= 1.0 - 0.55 * (1.0 - smoothstep(0.004, 0.009, d)) * tsee(0.02, tm); tc *= 1.0 + 0.07 * (1.0 - smoothstep(0.05, 0.06, d)) * tsee(0.06, tm);
+      tc = mix(tc, tc * vec3(0.72, 0.69, 0.64), 0.4 * smoothstep(0.62, 0.9, tnoise(tp * 0.83 + 5.0)));
     } else if (tk == ${TRACK.rubber}) {
       vec2 c = abs(fract(tq / 0.045) - 0.5); float see = tsee(0.045, tm);
       tc *= 0.86 + 0.3 * tnoise(tp * 2.1); tc *= mix(1.0, 0.72 + 0.42 * (1.0 - smoothstep(0.30, 0.38, max(c.x, c.y))), see);
@@ -153,20 +176,22 @@ const FENCE = (fences) => /* glsl */`
   if (tk > 99.5) {
     int k = int(tk - 99.5);
     vec3 F = vec3(0.12, 0.018, 0.0);
-    ${fences.map((f, i) => `${i ? 'else ' : ''}if (k == ${i}) F = vec3(${f.pitch.toFixed(4)}, ${f.bar.toFixed(4)}, 0.0);`).join('\n    ')}
+    ${fences.map((f, i) => `${i ? 'else ' : ''}if (k == ${i}) F = vec3(${f.pitch.toFixed(4)}, ${(f.pitch ? f.bar : f.bar || 0.0049).toFixed(4)}, ${(f.mesh ?? 0.075).toFixed(4)});`).join('\n    ')}
     vec3 tdx = dFdx(vTrack), tdy = dFdy(vTrack);
     float a;
     if (F.x > 0.0) {
       // square pickets: seen aslant a picket shows its side too
       float ca = clamp(abs(dot(normalize(vViewPosition), normal)), 0.08, 1.0), w = F.y * (1.0 + 0.9 * sqrt(1.0 - ca * ca) / ca) / F.x;
-      float x = vTrack.x / F.x, fw = max(length(vec2(tdx.x, tdy.x)) / F.x, 1e-4), x0 = x - fw * 0.5, x1 = x + fw * 0.5; w = min(w, 1.0);
+      float x = vTrack.x / F.x, fw = max(length(vec2(tdx.x, tdy.x)) / F.x, 1e-4); fw = mix(fw, max(1.0, floor(fw + 0.5)), smoothstep(0.55, 1.0, fw)); float x0 = x - fw * 0.5, x1 = x + fw * 0.5; w = min(w, 1.0);
       a = clamp((floor(x1) * w + min(fract(x1), w) - floor(x0) * w - min(fract(x0), w)) / fw, 0.0, 1.0);
       float s = fract(x) / max(w, 0.01); diffuseColor.rgb *= mix(1.0, 0.75 + 0.9 * step(0.62, s), 1.0 - smoothstep(0.02, 0.12, fw));
     } else {
-      // chain link: two families of wires on the slant, 50 mm apart
-      vec2 p = vec2(vTrack.x + vTrack.y, vTrack.x - vTrack.y) / 0.075; p += 0.05 * sin(6.2831 * p.yx);
-      vec2 dx = vec2(tdx.x + tdx.y, tdx.x - tdx.y) / 0.075, dy = vec2(tdy.x + tdy.y, tdy.x - tdy.y) / 0.075;
-      vec2 fw = max(sqrt(dx * dx + dy * dy), 1e-4), x0 = p - fw * 0.5, x1 = p + fw * 0.5; float w = 0.065;
+      // chain link (wires 50 mm apart) or crossed bars: two families on the slant. Each pixel gets the share the wires have
+      // of it, so from afar the fence is an even veil: no dots, no moire
+      vec2 p = vec2(vTrack.x + vTrack.y, vTrack.x - vTrack.y) / F.z; if (F.z < 0.1) p += 0.05 * sin(6.2831 * p.yx);
+      vec2 dx = vec2(tdx.x + tdx.y, tdx.x - tdx.y) / F.z, dy = vec2(tdy.x + tdy.y, tdy.x - tdy.y) / F.z;
+      vec2 fw = max(sqrt(dx * dx + dy * dy), 1e-4); fw = mix(fw, max(vec2(1.0), floor(fw + 0.5)), smoothstep(0.55, 1.0, fw)); // (a whole number of meshes once they are about a pixel, or they beat with the pixels)
+      vec2 x0 = p - fw * 0.5, x1 = p + fw * 0.5; float w = F.y / F.z;
       vec2 c = clamp((floor(x1) * w + min(fract(x1), w) - floor(x0) * w - min(fract(x0), w)) / fw, 0.0, 1.0);
       a = 1.0 - (1.0 - c.x) * (1.0 - c.y);
     }
@@ -196,9 +221,9 @@ vTrackW = (modelMatrix * trackW).xyz; vTrack = aTrack;`);
 export function trackMaterial() {
   return patched(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'transit-track', '#include <normal_fragment_maps>', SURFACE);
 }
-/** Glass, and the pickets and chain link of the fences (fences: [{ pitch, bar }], pitch 0 for chain link). */
+/** Glass, and what one sees through of the fences: [{ pitch, bar }] pickets, [{ pitch: 0, bar, mesh }] wires or bars crossed on the slant (none given: chain link). */
 export function trackFenceMaterial(fences) {
-  const m = patched(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'transit-fence', '#include <normal_fragment_maps>', FENCE(fences));
+  const m = patched(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), `transit-fence ${fences.map((f) => [f.pitch, f.bar, f.mesh]).join('|')}`, '#include <normal_fragment_maps>', FENCE(fences));
   m.forceSinglePass = true; // one draw call, not a back pass plus a front pass
   return m;
 }

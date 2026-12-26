@@ -10,9 +10,11 @@ import * as THREE from 'three';
 import { FIN } from './mesh-kit.js';
 import { DECK } from './cutting.js';
 import { C } from './bridges.js';
+import { RAIL_DROP } from '../surface-levels.js';
 
 const hyp = Math.hypot;
 const ASPHALT = 0x5d5f61, GRAVEL = 0x7b756b, WALL = 0xa19d93, OLD = 0x8f897c, CAP = 0xb9b5aa;
+const UNDER = -RAIL_DROP - 0.08; // the top of what stands under a street that crosses the cutting: below the road and the trolley's trough
 
 export function drawCutting(cut, K, data) {
   const set = (tier, fin, col) => { K.tier = tier; K.fin = fin; K.col = col; };
@@ -26,6 +28,8 @@ export function drawCutting(cut, K, data) {
     /** Metres under cover: 0 below the open sky. */
     const covered = (x, z) => { if (inside(x, z)) return 0; let d = 1e9; for (const [a, b] of edges) { const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, hyp(a[0] + ex * t - x, a[1] + ez * t - z)); } return d; };
     const seen = (x, z) => covered(x, z) < 16;
+    /** How high a wall goes at u: to the street where the cutting is open, under a street that crosses it not through its asphalt. */
+    const lid = (q, u) => { const [x, , z] = P(q, u, 0); return covered(x, z) > 0.4 ? UNDER : 0; };
     const gloom = (p) => { const d = covered(p[0], p[2]); return d <= 0 ? 1 : 1 - 0.93 * Math.min(1, d / 15) ** 0.7; };
     const st = sec.st, lit = st.map((q) => [q.l, 0, q.r].some((u) => { const [x, , z] = P(q, u, 0); return seen(x, z); }));
     K.shade = gloom;
@@ -37,7 +41,7 @@ export function drawCutting(cut, K, data) {
       // short pieces across, so that the dark under a deck has something to be painted on
       const bands = sec.lanes ? [[from, (q) => q.up.u], [(q) => q.up.u, (q) => q.r]] : [[from, (q) => q.up.u + q.up.h], [(q) => q.up.u + q.up.h, (q) => q.down.u - q.down.h], [(q) => q.down.u - q.down.h, edge]];
       set('main', FIN.asphalt, ASPHALT); for (const [f, t] of bands) K.quad(P(a, f(a), a.y), P(a, t(a), a.y), P(b, t(b), b.y), P(b, f(b), b.y));
-      if (!sec.lanes) set('main', FIN.ballast, GRAVEL); if (!sec.lanes) K.quad(P(a, edge(a), a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, edge(b), b.y));
+      if (!sec.lanes) set('main', FIN.crushed, GRAVEL); if (!sec.lanes) K.quad(P(a, edge(a), a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, edge(b), b.y));
       const ya = shelf ? a.slip.y : a.y, yb = shelf ? (b.slip ?? { y: 0 }).y : b.y, sb = b.slip ?? a.slip;
       if (shelf) {
         const y1 = b.slip ? b.slip.y : 0, lb = b.head ? sb.u - sb.h - 0.3 : b.l;
@@ -50,15 +54,15 @@ export function drawCutting(cut, K, data) {
         if (b.head) { K.quad(P(b, from(b), b.y), P(b, b.l, b.y), P(b, b.l, 0), P(b, from(b), 0)); }
       }
       // the walls: concrete towards the town, the railway's old stone on the other side
-      set('main', FIN.concrete, WALL); { const lb = shelf && b.head ? sb.u - sb.h - 0.3 : b.l, y1 = shelf && b.head ? 0 : yb; if (ya < -0.02 || y1 < -0.02) K.quad(P(a, a.l, ya), P(b, lb, y1), P(b, lb, 0), P(a, a.l, 0)); }
-      if (!sec.lanes) set('main', FIN.stone, OLD); if (a.y < -0.02 || b.y < -0.02) K.quad(P(b, b.r, b.y), P(a, a.r, a.y), P(a, a.r, 0), P(b, b.r, 0));
+      set('main', FIN.concrete, WALL); { const lb = shelf && b.head ? sb.u - sb.h - 0.3 : b.l, y1 = shelf && b.head ? 0 : yb; if (ya < -0.02 || y1 < -0.02) K.quad(P(a, a.l, ya), P(b, lb, y1), P(b, lb, Math.max(y1, lid(b, lb))), P(a, a.l, Math.max(ya, lid(a, a.l)))); }
+      if (!sec.lanes) set('main', FIN.stone, OLD); if (a.y < -0.02 || b.y < -0.02) K.quad(P(b, b.r, b.y), P(a, a.r, a.y), P(a, a.r, Math.max(a.y, lid(a, a.r))), P(b, b.r, Math.max(b.y, lid(b, b.r))));
       // ribs in the concrete, every 8 m
       if (ya < -1.2 && !a.head) { set('mid', FIN.concrete, CAP); const p = P(a, a.l + 0.1, ya / 2); K.box(p, [0.28, -ya / 2, 0.12], [a.tx, a.tz], 'tbl'); }
     }
     // the far end, in the dark; and where a deck is so wide that what lies under its middle is not built, the dark itself
     set('main', FIN.plain, 0x101010);
-    for (let i = 0; i + 1 < st.length; i++) if (lit[i] !== lit[i + 1]) { const q = lit[i] ? st[i + 1] : st[i]; if (lit[i]) K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, 0), P(q, q.l, 0)); else K.quad(P(q, q.r, q.y), P(q, q.l, q.y), P(q, q.l, 0), P(q, q.r, 0)); }
-    { const q = st[st.length - 1]; if (sec.closed && lit[st.length - 1]) { set('main', FIN.plain, 0x111111); K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, 0), P(q, q.l, 0)); } }
+    for (let i = 0; i + 1 < st.length; i++) if (lit[i] !== lit[i + 1]) { const q = lit[i] ? st[i + 1] : st[i]; if (lit[i]) K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, UNDER), P(q, q.l, UNDER)); else K.quad(P(q, q.r, q.y), P(q, q.l, q.y), P(q, q.l, UNDER), P(q, q.r, UNDER)); }
+    { const q = st[st.length - 1]; if (sec.closed && lit[st.length - 1]) { set('main', FIN.plain, 0x111111); K.quad(P(q, q.l, q.y), P(q, q.r, q.y), P(q, q.r, UNDER), P(q, q.l, UNDER)); } }
 
     // ---- the barrier between the carriageways, the lines on them
     const line = (u, w, col, dash = 0) => {

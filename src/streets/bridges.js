@@ -100,8 +100,11 @@ export function buildBridges(D, K, paint = null) {
     for (const e of [-1, 1]) {
       const s0 = e < 0 ? l.project(-273, -132) : l.project(-271, -154), s1 = l.length - 8, at = (p) => (e < 0 ? -p.rl - 0.17 : p.rr + 0.17);
       set('main', FIN.concrete, C.tan); run(l, s0, s1, (p) => [[at(p) - 0.16, p.y - (e > 0 ? KERB : 0)], [at(p) - 0.11, p.y + 0.42], [at(p) + 0.11, p.y + 0.42], [at(p) + 0.16, p.y - (e < 0 ? KERB : 0)]]);
-      set('mid', FIN.steel, 0x9aa09f); run(l, s0, s1, (p) => { const u = at(p) - e * 0.02, h = p.y + 0.76; return [[u - 0.05, h - 0.06], [u - 0.05, h + 0.06], [u + 0.05, h + 0.06], [u + 0.05, h - 0.06], [u - 0.05, h - 0.06]]; });
-      for (let s = s0 + 1; s < s1; s += 2.5) { const p = D.station(l, s); K.col = 0x3d4543; K.box(pt(p, at(p), p.y + 0.57), [0.05, 0.16, 0.05], [p.tx, p.tz], 'tb'); }
+      // the tube goes from the first post to the last and there bends down into the wall
+      const t0 = s0 + 0.9, t1 = s1 - 0.9, bays = Math.max(1, Math.round((t1 - t0) / 2.5));
+      set('mid', FIN.steel, 0x9aa09f); for (const [s, d] of [[t0, -1], [t1, 1]]) { const p = D.station(l, s), q = D.station(l, s + d * 0.55), u = (o) => at(o) - e * 0.02; K.beam(pt(p, u(p), p.y + 0.75), pt(q, u(q), q.y + 0.38), 0.1, 0.12, true); }
+      run(l, t0, t1, (p) => { const u = at(p) - e * 0.02, h = p.y + 0.76; return [[u - 0.05, h - 0.06], [u - 0.05, h + 0.06], [u + 0.05, h + 0.06], [u + 0.05, h - 0.06], [u - 0.05, h - 0.06]]; });
+      for (let k = 0; k <= bays; k++) { const p = D.station(l, t0 + ((t1 - t0) * k) / bays); K.col = 0x3d4543; K.box(pt(p, at(p), p.y + 0.57), [0.05, 0.16, 0.05], [p.tx, p.tz], 'tb'); }
       for (const s of [s0, s1]) { const p = D.station(l, s), d = s === s0 ? -1 : 1; set('main', FIN.concrete, C.tan); K.box([p.x + p.nx * at(p) + p.tx * d * 0.3, p.y + 0.12, p.z + p.nz * at(p) + p.tz * d * 0.3], [0.32, 0.16, 0.16], [p.tx, p.tz], 'b'); }
     }
     // expansion joints: a steel comb across the deck at towers and abutments, lids of the drains
@@ -269,7 +272,7 @@ export function buildBridges(D, K, paint = null) {
         set('main', FIN.steel, C.dark); strip(a, b, (p) => [[2.4, p.y - 0.55], [-2.4, p.y - 0.55]]);
         set('main', FIN.wood, 0x4a4036); strip(a, b, (p) => [[-2.4, p.y - 0.1], [2.4, p.y - 0.1]]);
       } else {
-        set('main', FIN.ballast, C.ballast); strip(a, b, (p) => [[-p.l, p.y - 0.05], [-1.6, p.y - 0.03], [1.6, p.y - 0.03], [p.r, p.y - 0.05]]);
+        set('main', FIN.crushed, C.ballast); strip(a, b, (p) => [[-p.l, p.y - 0.05], [-1.6, p.y + 0.01], [1.6, p.y + 0.01], [p.r, p.y - 0.05]]);
         if (b.y > 0.1 || a.y > 0.1) { set('main', FIN.stone, C.stone); strip(a, b, (p) => [[-p.l, -0.3], [-p.l, p.y + 0.12], [-p.l + 0.35, p.y + 0.12], [-p.l + 0.35, p.y - 0.1]]); strip(a, b, (p) => [[p.r - 0.35, p.y - 0.1], [p.r - 0.35, p.y + 0.12], [p.r, p.y + 0.12], [p.r, -0.3]]); }
       }
       for (const e of [-1, 1]) { set('mid', FIN.steel, C.railHead); const u = e * 0.75; strip(a, b, (p) => [[u - 0.035, p.y - 0.03], [u - 0.035, p.y + 0.15], [u + 0.035, p.y + 0.15], [u + 0.035, p.y - 0.03]]); }

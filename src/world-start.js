@@ -70,7 +70,7 @@ export async function* startRest(ctx) {
   const add = (o) => { scene.add(o); dayNight.adopt(o); culling.manage(o); };
   // raised ways, water, parkway (src/streets/); first, because the water's openings go into the railway cut's mask
   const riverBridges = await inSteps(riverSteps({ scene, data, river, collision: ctx.collision, surface, net: roadnet, cutMask: transit.group.getObjectByName('transit-cut-mask') }));
-  if (riverBridges.batch) dayNight.adopt(riverBridges.batch);
+  if (riverBridges.batch) dayNight.adopt(riverBridges.batch, riverBridges.nets);
   ctx.decks = riverBridges.decks;
   if (dayNight.sky) riverBridges.bindSky(dayNight.sky.material.uniforms); // what the water mirrors
   // until people.js knows the platforms and steps too
