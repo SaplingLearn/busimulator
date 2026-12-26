@@ -66,7 +66,7 @@ export function drawCutting(cut, K, data) {
       set('main', FIN.concrete, WALL); { const lb = shelf && b.head ? sb.u - sb.h - 0.3 : b.l, y1 = shelf && b.head ? 0 : yb; wall(a, b, a.l, lb, ya, y1); }
       if (!sec.lanes) set('main', FIN.stone, OLD); wall(a, b, a.r, b.r, a.y, b.y, true);
       // ribs in the concrete, every 8 m
-      if (ya < -1.2 && !a.head) { set('mid', FIN.concrete, CAP); const p = P(a, a.l + 0.1, ya / 2); K.box(p, [0.28, -ya / 2, 0.12], [a.tx, a.tz], 'tbl'); }
+      if (ya < -1.2 && !a.head) { set('mid', FIN.concrete, CAP); const y1 = head(a, a.l + 0.1); K.box(P(a, a.l + 0.1, (ya + y1) / 2), [0.28, (y1 - ya) / 2, 0.12], [a.tx, a.tz], 'tbl'); } // (under a deck no higher than the deck's lower side)
     }
     // the far end, in the dark; and where a deck is so wide that what lies under its middle is not built, the dark itself
     set('main', FIN.plain, 0x101010);
