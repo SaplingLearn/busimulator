@@ -21,6 +21,7 @@ import { baked } from './baked.js';
 import { reservationTrees, treeAt } from './trees/place.js';
 import { ARENA_TREES } from './arena-plaza.js';
 import { STUVI_TREES, stuviTree } from './stuvi-grounds.js';
+import { COURT_TREES } from './cummington-court.js';
 import { hash01 } from './trees/hash.js';
 import { leafy } from './foliage.js';
 
@@ -199,8 +200,8 @@ export function trees_landscape_plan(data) {
     list.push(t);
   }
   for (const t of reservationTrees(data, (x, z) => ix.roads.nearest(x, z, 6, null, near).d)) { t.pit = TL_PIT.none; t.yaw = t.away = 0; t.kerb = 9; t.where = 'track'; list.push(t); }
-  for (const [x, z, dbh, pit] of ARENA_TREES) {
-    const t = treeAt(x, z, 'plaza', { kind: -1, dbh, room: 1.6 }, kinds);
+  for (const [x, z, dbh, pit, shape] of [...ARENA_TREES, ...COURT_TREES]) {
+    const t = Object.assign(treeAt(x, z, 'plaza', { kind: -1, dbh, room: 1.6 }, kinds), shape);
     t.pit = pit ? TL_PIT.plain : TL_PIT.none; t.yaw = 0.16; t.away = 0; t.kerb = 9; t.where = 'plaza'; list.push(t);
   }
   for (const row of STUVI_TREES) {

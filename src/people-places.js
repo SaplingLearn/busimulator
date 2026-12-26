@@ -31,6 +31,7 @@ const hyp = (a, b) => Math.sqrt(a * a + b * b);
 import { atOnce, baked } from './baked.js';
 import { ARENA_BENCHES, ARENA_RACKS } from './arena-plaza.js';
 import { STUVI_BENCHES } from './stuvi-grounds.js';
+import { COURT_BENCHES, COURT_RACKS } from './cummington-court.js';
 import { stationShut } from './kenmore-station.js';
 
 export const SEAT_HEIGHT = 0.45;
@@ -705,8 +706,8 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
   }
 
   // the plaza at the arena (src/arena-plaza.js)
-  for (const b of [...ARENA_BENCHES, ...STUVI_BENCHES]) if (collision.isFree(b.x, b.z, 0.35)) benches.push({ ...b });
-  for (const r of ARENA_RACKS) if (collision.isFree(r.x, r.z, 0.7)) racks.push({ ...r });
+  for (const b of [...ARENA_BENCHES, ...STUVI_BENCHES, ...COURT_BENCHES]) if (collision.isFree(b.x, b.z, 0.35)) benches.push({ ...b });
+  for (const r of [...ARENA_RACKS, ...COURT_RACKS]) if (collision.isFree(r.x, r.z, 0.7)) racks.push({ ...r });
 
   // small racks by building entrances along Comm Ave and on the plazas
   {

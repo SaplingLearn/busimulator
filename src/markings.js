@@ -52,6 +52,7 @@ import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyph } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
 import { stuviGrounds } from './stuvi-grounds.js';
+import { cummingtonCourt } from './cummington-court.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -308,6 +309,7 @@ export async function createMarkings(ctx) {
   }
   arenaPlaza(P, L, rect, segmentInside, col);
   stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
+  cummingtonCourt(P, L, col);
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
