@@ -84,7 +84,7 @@ export const MARKING_COLORS = {
   arenaBrick: 0x9a675b,     // the plaza at the arena (src/arena-plaza.js)
   arenaBand: 0xb5b0a6,
   // round Student Village I (src/stuvi-grounds.js)
-  stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f,
+  stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
@@ -307,7 +307,7 @@ export async function createMarkings(ctx) {
     }
   }
   arenaPlaza(P, L, rect, segmentInside, col);
-  stuviGrounds(P, L, { rect, ring, hit: insideRing }, col, ground.data, surface);
+  stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps

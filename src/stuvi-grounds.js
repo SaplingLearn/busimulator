@@ -6,12 +6,17 @@
 // and the stone: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The ground is flat here and falls
 // 8 m in truth. Sources, and what is not known: refs/survey/stuvi-grounds.md.
 
+import { stuviLot } from './stuvi-lot.js';
+
 /** Outlines, flat x, z lists: read off the state's air photos of 2021 and 2025. */
 export const AREA = {
   // everything south of the car park's wall that is not paved is lawn or bed; runs on under the buildings
   green: [-794, -276.8, -782, -274.8, -766, -272, -750, -269.6, -733.6, -267, -728.2, -262.3, -724.5, -262, -724.5, -253, -707, -250, -686, -247, -684, -226, -677.5, -225, -675.3, -209, -749, -221, -745, -245, -778, -250, -782, -262],
   square: [-794, -277, -770.3, -273, -770.6, -265, -773, -262.2, -785.5, -261, -792, -260],
   terrace: [-716, -261, -684, -255.5, -686, -246.6, -698.4, -247, -702, -247.6, -706.5, -246.8, -716.8, -243.1, -717.5, -245.2, -713, -248.5, -711, -250.5, -712.6, -252.4, -716, -255],
+  // brick from the foot of the steps' bed to the recreation center's wall, and the paved corner the south-west walk ends in
+  landing: [-705.8, -222.6, -689, -223, -676, -220, -675, -209, -705.8, -214],
+  corner: [-745, -225.8, -737, -224.6, -736.2, -220.8, -745, -222.2],
   steps: [-689.6, -222.9, -688.6, -218.4, -673.2, -216.2, -673.8, -220.6],
 };
 /** A walk's line with its corners rounded (each cut twice at a quarter of its sides); the ends stay. */
@@ -28,8 +33,15 @@ export const WALKS = {
   main: round([2.2, -773, -264, -769.5, -261.6, -763.7, -258.8, -757.7, -258.5, -749.5, -260, -746.6, -260, -743.7, -259.3, -741, -257.7, -736.4, -253.6, -733.9, -246.4, -728.3, -237.7, -721, -230.9, -707.6, -225.1, -688.9, -221.7]),
   door: round([1.6, -723.5, -235, -718, -242, -712, -247, -705, -250.5]),
   east: [1.8, -695.5, -248, -693.2, -224],
-  south: round([1.3, -734, -244.5, -737.5, -239, -740.5, -230.5]),
+  south: round([1.3, -734, -244.5, -737.5, -239, -740, -230.5, -740.3, -224]),
 };
+/** The outline of the planted strip between two radii of the north court, from north round to east. */
+function arc(r0, r1) {
+  const p = [], at = (r, a) => p.push(-695 + r * Math.cos(a), -282.5 - r * Math.sin(a));
+  for (let k = 0; k <= 14; k++) at(r1, 0.24 + 0.128 * k);
+  for (let k = 14; k >= 0; k--) at(r0, 0.24 + 0.128 * k);
+  return p;
+}
 /** Planted beds; what grows in them: tools/streets/parts/stuvi_grounds.mjs. */
 export const BEDS = {
   clump: [-706.4, -246.2, -705, -243, -702.5, -240.3, -699.2, -241, -697.2, -244, -697.6, -247.4, -702, -248.1, -706.4, -247.2],
@@ -38,10 +50,14 @@ export const BEDS = {
   gym: [-775, -254, -742, -248.8, -741, -241, -737.3, -242.6, -735.4, -246.6, -737.6, -252.9, -741.9, -256.6, -746, -258.5, -757.6, -257, -764.2, -257.6, -770.4, -260.3],
   east: [-691.8, -247, -686, -246.6, -688.9, -224.6, -691.4, -224.6],
   wall: [-741, -223.8, -741, -221, -704, -214.8, -704.5, -218.2],   // the foot of the gym's north wall
+  landing: [-702.6, -219.2, -693.8, -217.7, -693.8, -214, -702.6, -215.4],
+  // the north court: between its paving and the raised edge, and along the wall south of the way out
+  arc: arc(7.7, 9.25),
+  court: [-687.4, -279.2, -673.4, -276.9, -673.4, -274, -691.8, -273, -691.8, -276],
   bank: [-706, -300.3, -698, -298.9, -690, -293.9, -682, -288.4, -673.2, -284, -673.2, -282.3, -685.8, -284.8, -686.6, -287.5, -690.2, -291.2, -695, -292.3, -699.6, -291.4, -706, -294.5],
 };
 /** The raised bed beside the steps' place and the upright stone (both built in tools/closeup/stuvi_grounds.py). */
-export const STEPS_BED = [-694, -218.5, -681.5, -218.5, -681.5, -214.5, -694, -216];
+export const STEPS_BED = [-689.2, -218.6, -681.5, -217.4, -681.5, -212.2, -689.2, -213.3];
 export const STUVI_STONE = [-703.9, -243.9];
 /** The round north court: middle, the pale rings' radii, the raised edge's. */
 export const COURT = { c: [-695, -282.5], r: 7.5, rings: [2.2, 4, 6, 7.35], way: [1.6, -707.5, -284.4, -660.5, -276.5] };
@@ -51,21 +67,17 @@ export const COURT = { c: [-695, -282.5], r: 7.5, rings: [2.2, 4, 6, 7.35], way:
 const PIT = { n: 13, x: -788.3, z: -272.2, dx: -1.02, dz: 6.02, half: 1.5, rim: 0.3, planted: [1, 2, 4, 7, 8] };
 const pit = (k) => [PIT.x + PIT.dx * k, PIT.z + PIT.dz * k];
 
-/** The car parks north of the wall and west of the arena's back, asphalt (air photo); bays are painted from the map. */
-const LOTS = [[-760, -300], [-815, -349]];
-const LOT_FOOT = [-791.1, -277.6, -794, -277, -782, -275, -766, -272.2, -750, -269.8, -733.6, -267.2, -729.4, -267.9];
-
-/** @param paint  { rect, ring, inside, polyline } of src/markings.js; P paving, L lines on it */
-export function stuviGrounds(P, L, { rect, ring, hit }, col, data, surface) {
-  const poly = (B, r, c) => B.polygon([r], B.y, c), way = ([h, ...pts], c) => P.ribbon(pts, h, h, P.y, c, null, 8);
-  for (const rings of data.areas?.parking ?? []) if (LOTS.some(([x, z]) => hit(rings[0], x, z))) P.polygon(rings, P.y, col.stuviLot);
-  poly(P, LOT_FOOT, col.stuviLot);
+/** @param paint  { rect, ring, inside, hit } of src/markings.js; P paving, L lines on it */
+export function stuviGrounds(P, L, paint, col, data, surface) {
+  const { rect, ring } = paint, poly = (B, r, c) => B.polygon([r], B.y, c), way = ([h, ...pts], c) => P.ribbon(pts, h, h, P.y, c, null, 8);
+  stuviLot(P, L, paint, col, data, surface);
   poly(P, AREA.green, col.stuviLawn);
-  for (const k in BEDS) if (k !== 'bank') poly(P, BEDS[k], col.stuviMulch); // (the bank's soil is built)
+  for (const k in BEDS) if (k !== 'bank' && k !== 'landing') poly(P, BEDS[k], col.stuviMulch); // (the bank's soil is built)
   const brick = col.arenaBrick;
   poly(P, AREA.square, brick);
   for (const w of Object.values(WALKS)) way(w, brick);
   poly(P, AREA.terrace, brick); poly(P, AREA.steps, brick);
+  poly(P, AREA.landing, brick); poly(P, AREA.corner, brick); poly(P, BEDS.landing, col.stuviMulch);
   for (const r of buick(surface)) poly(P, r, brick);
   // head and foot of the real steps to Buick Street, which fall 4.2 m: here two pale bands in level ground
   for (const [x, z] of [[-689.1, -220.6], [-673.9, -218.3]]) rect(L, x, z, 0.151, 0.9885, -2.05, 2.05, -0.2, 0.2, col.arenaBand);
@@ -97,8 +109,8 @@ function buick(surface) {
  *  sidewalk. Kinds are NOT RESOLVED: the small ones are drawn as small many-stemmed trees (photograph), the rest as
  *  what the game plants in squares. */
 export const STUVI_TREES = [
-  [-774.1, -259.6, 6], [-766.8, -265.9, 6.5], [-773.5, -255.8, 5.4], [-743.2, -251.6, 4.8], [-739.6, -246.5, 4.3], [-740.4, -241.8, 4.3], [-742, -228.8, 4.7],
-  [-735.3, -233.6, 5.1], [-731.9, -236.7, 5.2], [-737.4, -223.8, 7], [-731.1, -222.8, 5], [-724.4, -221.9, 5.7], [-718.4, -221.4, 5], [-713.5, -220.3, 5.8],
+  [-774.1, -259.6, 6], [-766.8, -265.9, 6.5], [-773.5, -255.8, 5.4], [-743.2, -251.6, 4.8], [-739.6, -246.5, 4.3], [-740.4, -241.8, 4.3], [-738.2, -227.8, 4.7],
+  [-735.3, -233.6, 5.1], [-731.9, -236.7, 5.2], [-734.2, -225.6, 7], [-731.1, -222.8, 5], [-724.4, -221.9, 5.7], [-718.4, -221.4, 5], [-713.5, -220.3, 5.8],
   [-732.8, -253.5, 5.5], [-728.8, -251.3, 9], [-726.3, -243.5, 6.2], [-725.4, -240.2, 5.7], [-723.4, -248.9, 8.6], [-721.5, -243.6, 7.7], [-713.4, -252.6, 5],
   [-684.4, -215.9, 8.6], [-697.6, -217, 6.4], [-689.9, -243, 6],
   [-698.5, -297.2, 8.8], [-694.2, -294.6, 7.8], [-689.6, -292.2, 8.2], [-684.4, -288.4, 7.4], [-679.6, -285, 8.2], [-675.4, -283.7, 7.5], [-669.4, -280.6, 7.7, 1],

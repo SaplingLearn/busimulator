@@ -15,13 +15,13 @@ export const materials = {
   stuvi_grounds_lily: { color: 0x5d8f4e, kind: 'leaf', vary: 0.12 }, stuvi_grounds_flower: { color: 0xe07b2e, kind: 'leaf', vary: 0.08 },
 };
 /** Per bed: metres between shrubs, least and most height, height of the soil. */
-const GROWS = { ring: [1.7, 0.5, 0.9, 0], sunken: [1.8, 0.6, 1.1, 0], gym: [1.6, 0.6, 1.2, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.5, 0.7, 1.2, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
+const GROWS = { ring: [1.7, 0.5, 0.9, 0], sunken: [1.8, 0.6, 1.1, 0], gym: [1.6, 0.6, 1.2, 0], east: [1.4, 0.5, 0.9, 0], wall: [1.5, 0.7, 1.2, 0], landing: [1.4, 0.5, 0.9, 0], arc: [1.1, 0.35, 0.6, 0], court: [1.3, 0.5, 1, 0], bank: [1.7, 0.5, 1, 0.37], steps: [1.3, 0.4, 0.8, 0.42] };
 
 const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
 const toRing = (r, x, z) => { let d = Infinity; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) d = Math.min(d, toSeg(x, z, r[j], r[j + 1], r[i], r[i + 1])); return d; };
 const toWalk = (x, z) => { let d = Infinity; for (const [h, ...p] of Object.values(WALKS)) for (let i = 0; i + 3 < p.length; i += 2) d = Math.min(d, toSeg(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) - h); return d; };
-const paved = (x, z, r) => toWalk(x, z) < r || ['terrace', 'square', 'steps'].some((k) => inside(AREA[k], x, z) || toRing(AREA[k], x, z) < r);
+const paved = (x, z, r) => toWalk(x, z) < r || ['terrace', 'square', 'steps', 'landing', 'corner'].some((k) => inside(AREA[k], x, z) || toRing(AREA[k], x, z) < r);
 const box = (r) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < r.length; i += 2) { b[0] = Math.min(b[0], r[i]); b[1] = Math.min(b[1], r[i + 1]); b[2] = Math.max(b[2], r[i]); b[3] = Math.max(b[3], r[i + 1]); } return b; };
 const built = (S, x, z, r) => { for (let k = 0; k < 8; k++) if (S.buildingAt(x + r * Math.cos(k * 0.785), z + r * Math.sin(k * 0.785))) return true; return !!S.buildingAt(x, z); };
 const near = (list, x, z, r) => list.some((p) => Math.hypot(p[0] - x, p[1] - z) < r);
@@ -35,7 +35,7 @@ export function plants(S) {
     for (let z = z0; z < z1; z += step * 0.87, row++) for (let x = x0 + (row & 1) * step / 2; x < x1; x += step) {
       const px = x + (rand(id, x, z, 'x') - 0.5) * step * 0.6, pz = z + (rand(id, x, z, 'z') - 0.5) * step * 0.6, q = rand(id, x, z, 'q'); if (q < 0.12) continue;
       const h = lo + (hi - lo) * rand(id, x, z, 'h'), r = Math.min(0.75, h * (0.55 + 0.25 * q)), rim = y ? 0.5 : 0.05;
-      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || paved(px, pz, r + 0.12) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
+      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'landing' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
       L.shrubs.push({ x: px, z: pz, r, h, y, v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4, m: rand(id, Math.round(px / 4), Math.round(pz / 4), name) < 0.6 ? '' : '2' });
     }
   }
