@@ -986,10 +986,11 @@ class Interior:
     def lift(self, rect, stops, name="A", w=0.95, h=2.1):
         """A lift: the same car at every stop. stops: [(floor, room, wall of that room), ...] or [(floor, room), ...]."""
         cars = []
-        for k, room, *_ in stops:
+        for k, room, *wall in stops:
+            at = None if not wall else (rect[1] + rect[3]) / 2 if wall[0] in ("left", "right") else (rect[0] + rect[2]) / 2
             car = self.room(f"lift {name} {k}", k, rect=rect, y=room.y, h=2.35, floor_mat="vinyl_grey", wall_mat="stainless", ceil_mat="laminate_white", skirting="steel_dark", lamps="always",
                             use="lift", windows=False)
-            o = self._cut("lift", room, car, None, w, h)
+            o = self._cut("lift", room, car, at, w, h)
             self._case(o, "stainless", ("a",), w=0.12)
             self._sill(o, "steel_dark")
             o.state = "auto"
