@@ -81,7 +81,7 @@ export async function createPeople(ctx) {
   // ---- the crowd -------------------------------------------------------------------------
   let shadowsOn = !!ctx.renderer?.shadowMap?.enabled;
   // walkers are people 0 .. N-1 of the crowd, the cyclists' riders N .. N+NB-1
-  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true });
+  const crowd = createCrowd({ capacity: N + NB, lodDistance: LOD_DISTANCE, farDistance: FAR_DISTANCE, maxDistance: Math.max(MAX_DISTANCE, BIKE_MAX) + 5, castShadow: shadowsOn, blobShadows: true, groundY: (x, z) => places.groundY(x, z) });
   crowd.setCount(N + NB);
   group.add(crowd.object);
   const looks = [], travellers = [];

@@ -20,6 +20,8 @@ import { RIVER_BENCHES, RIVER_TABLES } from './streets/river-things.js';
 
 export { SPOT_FIELDS };
 const BODY = 0.24, WAY = 0.2, REACH = 28; // m: room to stand; half the width of a way there; how far off the way may begin
+const SHORE = 2.3;                        // m from the water's edge, on a lawn: behind the reeds, not in them
+const RIM_TREE = 1;                       // m: nobody on a rim with a trunk before the knees or in the arms
 const STANDS = 0.26;                      // m, before the seat's front edge: where one stands before sitting down (FEET in src/poses.js)
 
 /** The seats of a piece of furniture in its own frame, [x, z, turn, kind]: +z is where the sitter looks, turn from there. */
@@ -49,6 +51,8 @@ export function checkedPlaces({ places, collision, items, trees = [], ground = n
   const paths = (ground?.paths ?? []).filter((p) => p.pts?.length >= 4);
   const onPath = (x, z, m) => paths.some((p) => { for (let k = 0; k + 3 < p.pts.length; k += 2) { const ax = p.pts[k], az = p.pts[k + 1], ex = p.pts[k + 2] - ax, ez = p.pts[k + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), dx = x - ax - ex * t, dz = z - az - ez * t, w = (p.w ?? 2) / 2 + m; if (dx * dx + dz * dz < w * w) return true; } return false; });
   const lawn = (x, z) => !green.length || [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].every(([a, b]) => inside(green, x + a, z + b) && !inside(paved, x + a, z + b)) && !onPath(x, z, 0.6);
+  const shores = (A.water ?? []).flat(); // reeds and long grass grow along them (tools/streets/parts/river_plants.mjs)
+  const offShore = (x, z, r) => shores.every((p) => { for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, ax = p[i], az = p[i + 1], ex = p[j] - ax, ez = p[j + 1] - az; if (Math.min(ax, ax + ex) > x + r || Math.max(ax, ax + ex) < x - r || Math.min(az, az + ez) > z + r || Math.max(az, az + ez) < z - r) continue; const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < r) return false; } return true; });
   const clearOfTrunks = (x, z, r) => trees.every((t) => Math.abs(t.x - x) > r || Math.abs(t.z - z) > r || Math.hypot(t.x - x, t.z - z) > r);
 
   // ---- the way there: from a walk node straight to where one stands, past everything ----
@@ -68,8 +72,9 @@ export function checkedPlaces({ places, collision, items, trees = [], ground = n
   for (let s = 0; s < raw.n; s++) {
     const kind = raw.kind[s], hot = raw.hot[s]; let x = raw.x[s], z = raw.z[s], y = raw.y[s], node = raw.node[s];
     if (kind === SPOT.sit && places.benches.some((b) => Math.hypot(b.x - x, b.z - z) < 1.2)) continue; // (below, with all the benches)
+    if (kind === SPOT.sit && !clearOfTrunks(x, z, RIM_TREE)) { dropped++; continue; }
     if (kind === SPOT.step || kind === SPOT.sit) { put(x, z, y, raw.h[s], kind, hot, node); continue; } // (made for the very step or rim)
-    const grass = kind === SPOT.grass, r = grass ? 0.7 : BODY + 0.06, fits = (a, b) => free(a, b, r, y) && (!grass || (lawn(a, b) && clearOfTrunks(a, b, 1.1)))
+    const grass = kind === SPOT.grass, r = grass ? 0.7 : BODY + 0.06, fits = (a, b) => free(a, b, r, y) && (!grass || (lawn(a, b) && clearOfTrunks(a, b, 1.1) && offShore(a, b, SHORE)))
       && (grass || (Math.abs(places.groundY(a, b) - y) < 0.03 && (kind === SPOT.platform || places.roadClear(a, b) > 0.4)));
     if (!fits(x, z)) {
       let to = null;
@@ -81,7 +86,7 @@ export function checkedPlaces({ places, collision, items, trees = [], ground = n
     // nobody on anybody else's place
     let clash = false; for (let o = 0; o < out.length && !clash; o += SPOT_FIELDS) clash = Math.hypot(out[o] - x, out[o + 1] - z) < (grass ? 0.8 : 0.6);
     if (clash) { dropped++; continue; }
-    put(x, z, y, raw.h[s], kind, hot, node);
+    put(x, z, grass ? places.groundY(x, z) : y, raw.h[s], kind, hot, node); // (a lawn may be a hill)
   }
   // ---- the seats of the benches, chairs and picnic tables ----
   const river = [...RIVER_BENCHES.map(([x, z]) => ({ t: 'river', x, z, h: Math.PI, y: standY(x, z) + 0.02 })), ...RIVER_TABLES.map(([x, z]) => ({ t: 'cafe', v: 3, x, z, h: 0, y: standY(x, z) }))];

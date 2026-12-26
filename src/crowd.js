@@ -28,6 +28,7 @@ import { POSE, SIT_TIME, seated, ease } from './poses.js';
 export { POSE };
 const POSE_NAMES = Object.keys(POSE);
 /** The loop of each idle pose, and how he gets into it from standing; by pose number. */
+const HANGING = PART2.hemAny | PART2.coatFar;
 const LOOP = POSE_NAMES.map((n) => CLIP[n] ?? CLIP.stand), DOWN = POSE_NAMES.map((n) => CLIP[`${n}Down`] ?? -1);
 
 const BLEND_TIME = 0.3;          // s, cross-fade between poses
@@ -93,7 +94,7 @@ const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.ph
  *   riders: a crowd of cyclists only (bigger culling sphere). Whoever is in the 'ride' pose gets
  *   a blob shadow stretched along the bicycle and leans like a bicycle, in any crowd.
  */
-export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null } = {}) {
+export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40, maxDistance = 450, castShadow = false, receiveShadow = true, blobShadows = true, riders = false, camera = null, groundY = null } = {}) {
   const anim = animationTexture();
   const { material, depth } = sharedMaterials();
   const near = createPersonInstanceGeometry(personGeometry(0), capacity, personGeometry(1)); // each throws its shadow with the next coarser body
@@ -132,6 +133,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const blend = new Float32Array(N).fill(1);
   const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
   const roll = new Float32Array(N), pitch = new Float32Array(N);
+  const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
   const visible = new Uint8Array(N).fill(1), fresh = new Uint8Array(N).fill(1);
   const runGait = new Uint8Array(N);
   const seat = new Int8Array(N).fill(-1), sat = new Float32Array(N); // the seated pose he is in, on the way to or from; how far (s of SIT_TIME, 0..1)
@@ -182,12 +184,21 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
 
   function effectivePose(i) {
     const w = want[i];
+    if ((w === POSE.cross || w === POSE.knees) && looks[i * LOOK + 22] & HANGING) return POSE.stretched; // (in a skirt or a long coat)
     if (w !== POSE.walk && w !== POSE.run) return w;
     const v = speed[i];
     if (v < STOP_SPEED) return POSE.stand;
     if (w === POSE.run) return v > 1.2 ? POSE.run : POSE.walk;
     const run = eff[i] === POSE.run ? v > RUN_FROM - 0.2 : v > RUN_FROM;
     return run ? POSE.run : POSE.walk;
+  }
+
+  /** How the ground under person i tilts, ahead and to the right (0.6 m each way). */
+  function layDown(i) {
+    const x = px[i], z = pz[i], s = Math.sin(hd[i]) * 0.6, c = Math.cos(hd[i]) * 0.6;
+    lieX[i] = x; lieZ[i] = z;
+    liePitch[i] = clamp(Math.atan((groundY(x - s, z - c) - groundY(x + s, z + c)) / 1.2), -0.4, 0.4);
+    lieRoll[i] = clamp(Math.atan((groundY(x + c, z - s) - groundY(x - c, z + s)) / 1.2), -0.4, 0.4);
   }
 
   const sphere = new THREE.Sphere();
@@ -243,8 +254,11 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
       lastHd[i] = hd[i]; lastSpeed[i] = speed[i];
       const lat = turn * speed[i];
       const rollT = e === POSE.ride ? clamp(Math.atan(lat / 9.81), -0.45, 0.45) : clamp(lat * 0.02, -0.14, 0.14);
-      roll[i] += (rollT - roll[i]) * kLean;
-      pitch[i] += (clamp(-accel * 0.006, -0.1, 0.1) * (e === POSE.ride ? 0.3 : 1) - pitch[i]) * kLean;
+      const lawn = groundY !== null && e >= POSE.cross && e <= POSE.lie; // on the grass he lies as the ground lies
+      if (lawn && (lieX[i] !== px[i] || lieZ[i] !== pz[i])) layDown(i);
+      if (was && lawn) { roll[i] = lieRoll[i]; pitch[i] = liePitch[i]; }
+      roll[i] += ((lawn ? lieRoll[i] : rollT) - roll[i]) * kLean;
+      pitch[i] += ((lawn ? liePitch[i] : clamp(-accel * 0.006, -0.1, 0.1) * (e === POSE.ride ? 0.3 : 1)) - pitch[i]) * kLean;
 
       // ---- cull ----
       let d = 0;
