@@ -8,7 +8,7 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             surface (kerbs), collision, transit, road network, people (3 seeds), traffic, street records,
+    npm test             surface (kerbs), collision, border, transit, road network, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -22,6 +22,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
                           (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
                           `-- --refresh` fetches the public records again)
+    npm run far           bake public/data/far-land.bin, the plain city beyond the map, from tools/osm-snapshot/far-land.json.gz
+                          (seconds, offline; after a change of the map's bounds; `node tools/fetch_far_land.mjs` fetches the snapshot again)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
 
@@ -60,6 +62,8 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
+| Border of the player's world | `src/world-edge.js`: one closed outline, `BORDER`, round what is built with care. It holds the player only (on foot, on the bike, in the air), through `setBorder` in `src/collision.js` and `softly()` in `src/player.js`; cars, trams and people cross it. After a change `node tools/test_edge.mjs`. Detail cells farther than 90 m past it are never drawn (`TUNABLES.outside` in `src/culling.js`) |
+| The city beyond the map | `src/far-land.js` (two draw calls: ground, houses with trees; no shadow, no collision, nothing per frame; `FAR_Y` its height), `tools/bake_far_land.mjs`, `tools/fetch_far_land.mjs`. No names in the snapshot |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
