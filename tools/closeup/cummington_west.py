@@ -219,7 +219,8 @@ def one_eleven(mesh, ctx, key, ring):
         m = (a + c) / 2                                      # a raised lozenge in the panel between the storeys
         f.w.face(f.d, "cmw_greybar_frame", [(m - .32, 4.03, BACK + .02), (m, 3.75, BACK + .02), (m + .32, 4.03, BACK + .02), (m, 4.32, BACK + .02)])
         if k == 1:
-            f.box("m", green, a + .375, a + 6.1, .22, .86, BACK, SHOW - .05, "f")
+            for u0, u1 in ((a + .375, a + 6.1), (c - .6, c - .375)):       # no green beside the recess
+                f.box("m", green, u0, u1, -.3, 1.0, BACK, SHOW - .05, "flr")
             f.box("m", green, a + .375, c - .375, 3.36, 3.5, SHOW - .03, SHOW + .2, "flrtb")
         else:
             f.gable(green, [(a, top), (c, top), (c, top + .45), (c - .8, top + .45), (m, top + .95), (a + .8, top + .45), (a, top + .45)], -.3, SHOW)
