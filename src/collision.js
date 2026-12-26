@@ -492,6 +492,16 @@ export function decodeGlbSegments(data) {
 export function buildCollision({ models, footprints, river = null, glb = null, glbSegments = null, openings = glbSegments?.openings ?? null, treads = glbSegments?.treads ?? null, flights = glbSegments?.flights ?? null, hiding = glbSegments?.hiding ?? null }, opts = {}) {
   const campus = models.campuses.find((c) => c.id === CAMPUS_ID) ?? models.campuses[0];
   const fpById = new Map(footprints.map((f) => [f.osm, f.rings]));
+  let outlines = null; // [{ rings, x0, x1, z0, z1 }], made when first asked for
+  const outlined = (x, z) => {
+    outlines ??= footprints.map((f) => { const rings = f.rings.map(ringToWorld).filter(Boolean), X = [], Z = []; for (let i = 0; i < (rings[0]?.length ?? 0); i += 2) { X.push(rings[0][i]); Z.push(rings[0][i + 1]); } return { rings, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
+    return outlines.some((b) => {
+      if (!(x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) return false;
+      let inside = false;
+      for (const r of b.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+      return inside;
+    });
+  };
 
   /**
    * rings: flat [x, z, ...] arrays, ring 0 the outline, further rings holes (even-odd).
@@ -993,6 +1003,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     stepAt, // (x, z) -> how high a building's step stands there, 0 beside them
     pointInSolid,   // (x, y, z) inside a drawn building: the camera boom test
     solidAt,        // the solid whose outline holds (x, z), or null
+    outlined,       // (x, z) inside a building's mapped outline: in its open bays too, which are no solid
     clearance,      // signed distance to the nearest blocking surface
     isFree,         // circle clear of everything and inside the bounds
     findFree,       // nearest free spot
