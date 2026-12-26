@@ -71,9 +71,9 @@ import { isDrive } from './drive-shape.js';
 export const PALETTE = {
   base: 0xcdc7b8, // everything that is not something else: pale warm pavement / earth
   outside: 0xa09d84, // beyond the map: land, seen from afar only
-  grass: 0x98bb7d,
-  wood: 0x8bb07c,
-  pitch: 0x8cbc90,
+  grass: 0x87a864,
+  wood: 0x7b9c62,
+  pitch: 0x74a86f,
   water: 0x7c98a8, // far off only: near the eye src/streets/river.js draws the river
   parking: 0x8a8988, // worn asphalt, like the aisles through it
   plaza: 0xddd2bd,
@@ -92,7 +92,7 @@ export const PALETTE = {
   railBed: 0xb9b0a3,
   railTie: 0x8f8579,
   // what the map says nothing about (src/cover.js)
-  coverLot: 0x888785, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x93b677, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
+  coverLot: 0x888785, coverCourt: 0xcbc6bb, coverBrick: 0xa67a68, coverGravel: 0xa19b91, coverWood: 0x84795a, coverLawn: 0x83a45f, coverKerb: 0xb9b5ab, coverEarth: 0x8d8068,
 };
 
 export const GROUND_OPTIONS = {

@@ -47,5 +47,6 @@ itself (`docs/interiors-kit.md`, "The way in"):
     npm run buildings
     python3 tools/make_interiors.py --jobs 3
     node tools/test_interiors.mjs
+    node tools/test_doors.mjs            every front door, reached from the street past everything that stands there
 `npm run buildings` also renews `tools/interiors/facades.json`. If a merge touches
 `public/interiors/kit.bin` or `index.json`, take either side and run the generator again.
