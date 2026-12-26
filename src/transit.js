@@ -2395,6 +2395,14 @@ function trains_taper(B, x, z, y0, y1, hx0, hz0, hx1, hz1, c) {
   for (let k = 0; k < 4; k++) { const [a, b] = ring[k], [e, d] = ring[(k + 1) % 4]; B.quad(p(a, b, 0), p(e, d, 0), p(e, d, 1), p(a, b, 1), c); }
   B.quad(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1), c);
 }
+/** A round thing turned about the upright through x, z: rings [height, radius] from below. */
+function trains_round(B, x, z, rings, c, n = 6) {
+  const p = ([y, r], k) => [x + r * Math.cos((k / n) * Math.PI * 2), y, z + r * Math.sin((k / n) * Math.PI * 2)];
+  for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) {
+    if (rings[i + 1][1] > 0) B.quad(p(rings[i], k), p(rings[i], k + 1), p(rings[i + 1], k + 1), p(rings[i + 1], k), c);
+    else if (k % 2 === 0) B.quad(p(rings[i], k), p(rings[i], k + 1), p(rings[i], k + 2), p(rings[i + 1], k), c);
+  }
+}
 const TRAINS_CLOTHES = [0x2c3442, 0x6d2a2c, 0x3d4a3a, 0x8a8478, 0x22252b, 0x41607a, 0x9a6b3a, 0xa9a7a1].map((c) => rgb(c));
 const TRAINS_SKIN = [0xe2b896, 0xc68e66, 0x8f5d3c, 0x5a3a28].map((c) => rgb(c)), TRAINS_HAIR = [0x17130f, 0x3a2617, 0x6b4a2a, 0x201c1a].map((c) => rgb(c));
 /** Somebody in the car: seated with the floor of the car at `floor`, or standing. n picks the clothes. */
@@ -2403,7 +2411,8 @@ function trains_rider(B, x, z, floor, sits, n) {
   const hip = floor + (sits ? 0.46 : 0.84), neck = hip + 0.52, legs = pick(TRAINS_CLOTHES, 4);
   if (sits) trains_taper(B, x + 0.2, z, hip - 0.03, hip + 0.12, 0.26, 0.17, 0.24, 0.16, legs); else trains_taper(B, x, z, floor, hip, 0.09, 0.13, 0.11, 0.17, legs);
   trains_taper(B, x, z, hip, neck, 0.13, 0.19, 0.1, 0.2, c); trains_taper(B, x, z, neck, neck + 0.05, 0.1, 0.2, 0.05, 0.06, c);
-  B.post(x + 0.02, neck + 0.05, z, neck + 0.27, 0.088, 6, skin); B.post(x - 0.012, neck + 0.17, z, neck + 0.3, 0.098, 6, hair);
+  trains_round(B, x + 0.012, z, [[neck + 0.04, 0.05], [neck + 0.14, 0.08], [neck + 0.24, 0.084]], skin);
+  trains_round(B, x - 0.016, z, [[neck + 0.13, 0.074], [neck + 0.21, 0.094], [neck + 0.29, 0.076], [neck + 0.325, 0]], hair);
 }
 /**
  * What one sees through the panes: floor, walls, ceiling with two strips of lamps, seats in pairs, poles and riders.
