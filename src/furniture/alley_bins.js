@@ -50,7 +50,8 @@ export const types = { alleybin: { size: 0.45, solid: (it) => { const b = boxOf(
 
 // two rear doors that only the close models draw (the collision world, which this goes by, has no leaves): kept free
 const DOORS = [[48.9, 361.9], [66.9, 355.1],
-  [144.2, 79.7], [146.3, 80.1], [149.9, 80.6], [152.1, 81.0], [156.0, 81.6]]; // (the Photonics Center's two docks and its service door)
+  [144.2, 79.7], [146.3, 80.1], [149.9, 80.6], [152.1, 81.0], [156.0, 81.6], // (the Photonics Center's two docks, its service door ...
+  ...Array.from({ length: 9 }, (_, i) => [110.9 + 2.22 * i, 74.9 + 0.35 * i])]; // ... and the open way in from Babbitt St)
 
 export function place(P) {
   const skips = [], groups = [];

@@ -31,6 +31,7 @@ PLAIN = {
     "phot_door_alu": (194, 197, 192),          # the leaves of its doors (their own name: the streets' bake looks for doors)
     "phot_joint": (128, 122, 112),               # open joints of base and crowns
     "phot_canopy_steel": (169, 167, 158),
+    "phot_canopy_panel": (186, 202, 200),        # its frosted glass from below, with the sky behind it
     "phot_louvre": (156, 147, 134),
     "phot_louvre_void": (70, 65, 61),
     "phot_lantern_panel": (226, 233, 229),       # white glass by day
@@ -473,7 +474,7 @@ def canopy(mesh, S):
     for up in (True, False):
         for q in ([(A, o0), (A, .7), (B, .7), (B, o0)], [(A, .7), (a, o1), (b, o1), (B, .7)]):
             pts = [w.P(f.u(c), lift(o) + (.16 if up else .13), o) for c, o in q]
-            G.lmb_quad(mesh, "glass_rail", pts, (0, 1 if up else -1, 0))
+            G.lmb_quad(mesh, "glass_rail" if up else "phot_canopy_panel", pts, (0, 1 if up else -1, 0))
     # edge channels: deep at the wall, thin at the tip
     deep = lambda o: .36 - .06 * max(0, o)
     for (c0, p0), (c1, p1) in zip(edge, edge[1:]):
@@ -554,6 +555,12 @@ def babbitt(mesh, ctx, S):
     for c, way in ((p0, -1), (p1, 1)):
         f.side(mesh, "phot_glass", c, .03, top, D, front, way)
     f.box(mesh, "phot_box_alu", p0 - .12, p1 + .12, top, H, D, front + .12, "flrb")
+    for c, way in ((p0, -1), (p1, 1)):                        # frames of the porch's glass cheeks
+        lo, hi = sorted((c, c + way * .06))
+        for o in (D + .09, (D + front) / 2, front):
+            f.box(d, "phot_frame", lo, hi, .03, top, o - .05, o + .05, "flrk")
+        for y in (.09, 2.43, top - .05):
+            f.box(d, "phot_frame", lo, hi, y - .05, y + .05, D, front, "lrtb")
     f.light(ctx, p0 + .1, p1 - .1, .15, top - .1, front + .006, "lit_soft")
     for c0, c1 in ((a, p0), (p1, b)):
         f.light(ctx, c0 + .1, c1 - .1, .6, 3.6, D + .006, "lit_soft")
@@ -756,6 +763,13 @@ def marks(d, S):
             for y in (13.95, 27.25):
                 for c in (t0 + .9, t1 - .9):
                     f.box(d, "phot_lantern_panel", c - .1, c + .1, y, y + .2, 0, .12, "flrb")
+    for f in (S.U, S.E):                                      # level joints of the end walls' brick, a few of the lamps
+        gaps = [BOX] + [(p.a - .06, p.b + .06, p.y0 - .24, p.y1) for p in S.panes if p.f is f]
+        a, b = (VN, S.south(XW) - .02) if f is S.U else (S.vn + IN + 1.5, S.south(S.xs) - IN - 1.5)
+        for y in (17.97, 22.5, 27.1, 31.7, 36.25):
+            f.wall(d, "phot_rib_brick", a, b, y - .025, y + .025, gaps, .008)
+        for c, y in ((8.6, 27.4), (8.6, 36.5), (4.0, 36.5)):
+            f.box(d, "phot_lantern_panel", c - .1, c + .1, y, y + .2, 0, .12, "flrb")
     f = S.W
     holes = [(1.15, 2.65, 1.5, 11.5), (23.6, 25.0, 1.5, 11.5), (4.8, 21.15, -1, 9.4)]
     lo, hi = S.vn, S.g["sw"][1]

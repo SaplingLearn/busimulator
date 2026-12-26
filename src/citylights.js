@@ -231,6 +231,11 @@ export const CHAPEL = {
 // Theology's plaza door: the lamps on the blocks at the foot of its steps, [x, height, z] of the heads (its own model draws them)
 export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
 
+// The Photonics Center's wall lamps along Babbitt St and in the soffit of its way in, [x, height, z]: their light on the
+// ground only, the building's own model draws them (tools/closeup/photonics.py, lane(); metres from its north-west corner)
+export const PHOTONICS_LAMPS = [...[1.0, 5.6, 9.9, 16.25, 22.5, 28.9, 35.3, 41.65, 48.05, 54.5, 60.8, 67.2, 73.5, 79.7].map((x) => [x, 4, -0.45]),
+  ...[37.4, 39.4, 44.8, 50.6, 52.6].map((x) => [x, 4.6, 2.1])].map(([x, y, v]) => [75.43 + 0.9883 * x - 0.1524 * v, y, 69.45 + 0.1524 * x + 0.9883 * v]);
+
 // --------------------------------------------------------------------------------------------
 
 const KIND_MAIN = 0, KIND_PATH = 1, KIND_SIDE = 2, KIND_PLATFORM = 3, KIND_FLOOD = 4, KIND_CHAPEL = 5;
@@ -496,6 +501,8 @@ export async function createCityLights(ctx) {
       heads.push({ x, y: h, z, ang: 0, kind: KIND_FLOOD, thr: 0, lamp: -1, light: null, lens: null, glow: GLOW.glow.flood });
     }
   }
+
+  for (const [x, y, z] of PHOTONICS_LAMPS) heads.push({ x, y, z, ang: 0, kind: KIND_PATH, thr: LAMPS.rippleFrom, lamp: -1, light: 'path', floor: 0, lens: null, glow: null });
 
   // Marsh Chapel front, and the lamps at its steps
   if (chapel) {
