@@ -159,6 +159,7 @@ export const TRANSIT_COLORS = {
 const GLASS_ALPHA = 0.32;
 /** Grass and ballast beside the tracks: from here (metres beyond the track) to the road's kerb, this much above the sidewalk. */
 const VERGE = { from: 2.32, lift: 0.02 };
+const WAVY_CEILING = 0.36; // m below the top of the wavy canopies
 const FENCE_KINDS = Object.keys(FENCES);
 const FENCE_COLOR = { rust: 'fenceRust', black: 'fenceBlack', tall: 'fenceBlack', picket: 'fencePicket', greypicket: 'fenceGrey', greybar: 'fenceGrey', chain: 'fenceChain' };
 
@@ -598,11 +599,7 @@ function stations_build({ L, D, P, H, strip, col }) {
           const nb = Math.max(2, Math.round((2 * half) / 5.7)), pitch = (2 * half - 0.6) / nb;
           const ak = (k) => -half + 0.3 + pitch * k;
           benchDetail(W, -2, 2, postD - 0.35);
-          for (let k = 0; k < nb; k++) {
-            const a = ak(k) + pitch / 2, d = (postD + frontD) / 2, hang = yT - 0.5;
-            for (const e of [-0.55, 0.55]) B.beam(W(a + e, d, hang), W(a + e, d, yT - 0.06), 0.025, 0.025, C.steel, false);
-            lamp(W, a, d, hang, 1.5);
-          }
+          for (let k = 0; k < nb; k++) lamp(W, ak(k) + pitch / 2, (postD + frontD) / 2, yT - WAVY_CEILING, 1.5);
           // leaning rails between two pairs of posts, toward the ends
           if (nb >= 4) {
             for (const k of [1, nb - 2]) {
@@ -1388,6 +1385,10 @@ export function* transitSteps(groundData) {
     }
     if (i < xGaps.length) a = xGaps[i].s1;
   }
+  // the two metres between a crossing and the foot of a platform's ramp lie at the street's level (src/surface.js), so there
+  // is no kerb that would close the trough's sides
+  const feet = L.gaps.flatMap((g) => L.stops.flatMap((st) => [[st.s1, g.s0], [g.s1, st.s0]])).filter(([a, b]) => b - a > 0.02 && b - a < 3.2);
+  for (const [a, b] of feet) for (const m of [-1, 1]) strip(Sb, samplesBetween(a, b), (s) => [[m * (H(s) + L.bedEdge((a + b) / 2)), 0], [m * (H(s) + L.bedEdge((a + b) / 2)), RAIL_DROP + ROAD_Y]], col.concrete);
   transit_ground_crossings(Sb, xGaps, { strip, at: P, H, D, col, samples: samplesBetween });
 
   let tieN = 0;
@@ -1773,7 +1774,8 @@ export function* transitSteps(groundData) {
             Ssh.beam(Wl(a, postD + 0.15, yT - 0.15), Wl(a, frontD + 0.1, yT - 0.15), 0.1, 0.18, col.wavyFrame);
           }
           Ssh.quad(Wl(-half, postD + 0.3, yT), Wl(half, postD + 0.3, yT), Wl(half, frontD, yT), Wl(-half, frontD, yT), col.wavyRoof);
-          Ssh.quad(Wl(-half, postD + 0.3, yT - 0.06), Wl(half, postD + 0.3, yT - 0.06), Wl(half, frontD, yT - 0.06), Wl(-half, frontD, yT - 0.06), col.wavyRoofUnder);
+          // its ceiling as high as the crests of the waves: any higher, and one sees dark slivers of it through them
+          Ssh.quad(Wl(-half, postD + 0.3, yT - WAVY_CEILING), Wl(half, postD + 0.3, yT - WAVY_CEILING), Wl(half, frontD, yT - WAVY_CEILING), Wl(-half, frontD, yT - WAVY_CEILING), col.wavyRoofUnder);
           const wave = (a) => yT - 0.55 - 0.2 * Math.sin((2 * Math.PI * (a + half)) / 3.8);
           for (const d of [postD + 0.3, frontD]) {
             for (let a = -half; a < half - 1e-6; a += 0.475) {
@@ -1781,7 +1783,7 @@ export function* transitSteps(groundData) {
               Ssh.quad(Wl(a, d, wave(a)), Wl(b2, d, wave(b2)), Wl(b2, d, yT + 0.12), Wl(a, d, yT + 0.12), col.wavyPanel);
             }
           }
-          for (const a of [-half, half]) Ssh.quad(Wl(a, postD + 0.3, yT - 0.3), Wl(a, frontD, yT - 0.3), Wl(a, frontD, yT + 0.12), Wl(a, postD + 0.3, yT + 0.12), col.wavyPanel);
+          for (const a of [-half, half]) Ssh.quad(Wl(a, postD + 0.3, yT - WAVY_CEILING - 0.02), Wl(a, frontD, yT - WAVY_CEILING - 0.02), Wl(a, frontD, yT + 0.12), Wl(a, postD + 0.3, yT + 0.12), col.wavyPanel);
           bench(Wl, -2, 2, postD - 0.35, postD - 0.1);
           const pitch = (2 * half - 0.6) / nb;
           for (const k of [Math.floor(nb / 2) - 2, Math.floor(nb / 2) + 1]) {
@@ -1922,12 +1924,12 @@ export function* transitSteps(groundData) {
     const marks = [D.cutLength, ...L.gaps.flatMap((g) => [g.s0, g.s1]), ...L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]), L.fenceEnd, L.length, L.length + 62].filter((s) => s >= D.cutLength).sort((a, b) => a - b);
     // The opening lies where the ground beside it lies: at the sidewalk's level, but at the street's on a crossing and on the two metres
     // from there to a platform's ramp (as in src/surface.js). Any higher, and seen at a slant it takes a strip of the road away behind the paving.
-    const low = (m) => L.gaps.some((g) => (m > g.s0 && m < g.s1) || L.stops.some((st) => (m > st.s1 && m < g.s0 && g.s0 - st.s1 < 3.2) || (m > g.s1 && m < st.s0 && st.s0 - g.s1 < 3.2)));
+    const low = (m) => L.gaps.some((g) => m > g.s0 && m < g.s1) || feet.some(([a, b]) => m > a && m < b);
     let last = null; // the piece before: { y, w }
     for (let i = 0; i + 1 < marks.length; i++) {
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
-      const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.15 : onMap(m) ? L.bedEdge(m) : VERGE.from, y = low(m) ? ROAD_Y : 0, ss = [a];
+      const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.1 /* (a little inside the paving's rim) */ : onMap(m) ? L.bedEdge(m) : VERGE.from, y = low(m) ? ROAD_Y : 0, ss = [a];
       if (last && last.y !== y) { // where the two meet one looks through upright, along the track into the trough
         const l = y === 0 ? w : last.w; maskB.quad(P(a, -(H(a) + l), ROAD_Y, 0), P(a, H(a) + l, ROAD_Y, 0), P(a, H(a) + l, 0, 0), P(a, -(H(a) + l), 0, 0), col.cutFloor);
       }

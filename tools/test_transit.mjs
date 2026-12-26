@@ -90,6 +90,30 @@ console.log('\n2. stops and platforms');
   check(shOk, 'every shelter stands on the level part of its platform');
 }
 
+console.log('\n2b. bends, the walks to the platforms, past the edge of the map');
+{
+  const a = {}, b = {}; let worst = 0, at = 0, step = 0;
+  for (let s = L.D.cutLength; s + 2 < L.outside - 2; s += 1) {
+    L.at(s, a); L.at(s + 2, b); const t = Math.acos(Math.min(1, a.tx * b.tx + a.tz * b.tz)) * 180 / Math.PI; if (t > worst) { worst = t; at = s; }
+    step = Math.max(step, Math.abs(b.y - a.y));
+  }
+  check(worst < 5, 'the rails bend, they have no kink', `${worst.toFixed(1)} degrees in 2 m at ${at.toFixed(0)}`);
+  check(L.outside > L.length + 800 && step < 0.12, 'the line goes on past the edge of the map, without a step', `${(L.outside - L.length).toFixed(0)} m`);
+  const net = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/roadnet.json'), 'utf8')).walk, bad = [];
+  for (let k = 0; k < net.e.length; k += 4) { // nobody is led along the open track: beside it only on a paved walk behind its fence, over it only on a crossing
+    const [i, j] = [net.e[k], net.e[k + 1]], ax = net.n[2 * i], az = net.n[2 * i + 1], bx = net.n[2 * j], bz = net.n[2 * j + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    let m = 0;
+    for (let q = 0; q <= n; q++) {
+      const x = ax + (bx - ax) * q / n, z = az + (bz - az) * q / n, p = L.project(x, z); if (p.s < L.D.cutLength || p.s > L.length - 1) continue;
+      L.at(p.s, a); const off = p.d - a.h, side = (x - a.x) * a.ox + (z - a.z) * a.oz > 0 ? 1 : -1;
+      if (off > 2.9 || L.gaps.some((g) => p.s > g.s0 - 3.5 && p.s < g.s1 + 3.5) || L.stops.some((st) => p.s > st.s0 - 3.5 && p.s < st.s1 + 3.5)) continue;
+      if (!L.edges.some((e) => e.side === side && e.verge === 'walk' && p.s > e.s0 && p.s < e.s1 && off > 2.3)) m++;
+    }
+    if (m > 2) bad.push(`${ax.toFixed(0)},${az.toFixed(0)}`);
+  }
+  check(!bad.length, 'nobody is led along the open track', bad.slice(0, 5).join(' '));
+}
+
 console.log('\n3. the schedule\'s line matches the layout');
 {
   check(Math.abs(B_BRANCH_LINE.length - L.length) < 0.5, 'length', `${B_BRANCH_LINE.length} vs ${f1(L.length)}`);
