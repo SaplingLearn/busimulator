@@ -175,6 +175,11 @@ class House:
         if self.ref is not door and door.v > self.f and abs((door.facing + 180) % 360 - 180) < 50:
             self.fe = door.v + 0.32
         self.D = depth(b, self.ref, self.f)
+        wide = lambda f: (lambda c: c[1] - c[0] if c else 0.0)(self.span(f, min(f + 5, self.D - 1)))
+        for s in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7):            # the front beside the door's part stands back a little: the rooms begin
+            if wide(self.f + s) > wide(self.f) + 2.0:       # there, and only the vestibule reaches forward to the door
+                self.f += s
+                break
         a, z = self.span(self.f, min(self.f + 5, self.D - 1)) or (self.ref - 1, self.ref + 1)
         self.left = self.ref - a < z - self.ref
         self.w = z - a
@@ -208,8 +213,12 @@ class House:
         return a, z
 
     def box(self, p0, p1, va, vb, zone=None):
-        """p counts from the hall's party wall; p1 None: to the other one."""
+        """p counts from the hall's party wall; p1 None: to the other one, or as far as the house reaches beside this room,
+        where it is wider there than in the whole zone (an L-shaped house, with windows in that part)."""
         a, z = self.span(*(zone or (va, vb)))
+        own = self.span(va, vb) if zone and p1 is None else None
+        if own and abs(own[0] - a if self.left else own[1] - z) < 0.02 and own[1] - own[0] > z - a + 0.5:
+            a, z = own
         p1 = z - a if p1 is None else p1
         return (a + p0, va, a + p1, vb) if self.left else (z - p1, va, z - p0, vb)
 
@@ -489,6 +498,10 @@ class House:
         c, c1 = self.span(va, vb), self.span(va, va + 1.5)
         if c1 is None:
             return
+        if c and (c1[1] - c1[0]) - (c[1] - c[0]) <= 0.8:     # side walls that lean in a little, and a straight back wall between them
+            vs = [q[1] for q in backline(b, c[0], c[1], va)]
+            if max(vs) - min(vs) <= 0.25:
+                c1 = c
         bl = backline(b, c1[0], c1[1], va)
         low, high = min(q[1] for q in bl), max(q[1] for q in bl)
         if c is None or (c1[1] - c1[0]) - (c[1] - c[0]) > 0.5 or high - low > 0.25:
