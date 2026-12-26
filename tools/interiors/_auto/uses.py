@@ -18,8 +18,8 @@ def stair(P, D, c):
     lights(P, D, c, most=3)
     D.wall("auto_exting", "any", front=0, step=0.3)
     D.wall("switch", "any", front=0, step=0.3)
-    if D.r.area > 20:
-        D.wall("auto_print", "mid", D.walls(blank=True), front=0, step=0.3, tint=any_of(D, "pots"), tint2=any_of(D, "paints"))
+    for _ in range(1 if D.r.area < 14 else 2):
+        D.wall("auto_print", "any", D.walls(blank=True), front=0, step=0.3, tint=any_of(D, "pots"), tint2=any_of(D, "paints"))
 
 
 @use("corridor", cat="way", way=True, h=3.0, name="corridor")
@@ -29,7 +29,7 @@ def corridor(P, D, c, lockers=False, things=("auto_pins", "auto_print", "auto_ph
     u0, v0, u1, v1 = r.rect
     wide = min(u1 - u0, v1 - v0)
     ls = [e for e in range(len(r.ring)) if r.edge(e)[2] > 2.6]
-    n = max(1, int(r.area / 14))
+    n = max(2, int(r.area / 8))
     if lockers and wide > 2.0:
         for e in ls[:2]:
             along(D, "auto_lockers", e, front=1.3, most=int(r.edge(e)[2] / 3.2), tint=any_of(D, "paints"))
@@ -37,7 +37,7 @@ def corridor(P, D, c, lockers=False, things=("auto_pins", "auto_print", "auto_ph
         for k, e in enumerate(ls[:4]):
             for i in range(max(1, int(r.edge(e)[2] / 9))):
                 D.wall("auto_bench", r.edge(e)[2] * (i + 0.35 + 0.3 * (k % 2)) / max(1, int(r.edge(e)[2] / 9)), e, front=1.35, tint=any_of(D, "woods"))
-    wall_things(P, D, c, things, min(14, n), walls=ls)
+    wall_things(P, D, c, things + ("auto_board_small",) if n > 6 else things, min(18, n), walls=ls)
     D.wall("auto_exting", "any", ls, front=0, step=0.4)
     D.wall("auto_hose", "any", ls, front=0, step=0.4)
     D.wall("auto_clock", "any", ls, front=0, step=0.5)

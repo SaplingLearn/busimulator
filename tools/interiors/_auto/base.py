@@ -25,7 +25,7 @@ from .._dress import Dress
 from . import geo
 from .looks import LOOK
 
-DAY = 0.2                      # less glass than this seen from the middle of a room (_daylight): lamps on by day
+DAY = 0.45                     # less glass than this seen from the middle of a room (_daylight): lamps on by day
 T = 0.06                       # half of a partition's thickness
 DOOR = {"door": 0.92, "double": 1.7, "glass": 1.7, "steel": 1.0, "wide": 2.4, "roller": 2.6}
 
@@ -301,7 +301,7 @@ class Plan:
                         got[r] = got.get(r, 0.0) + w.w * (y1 - y0) / (1 + math.dist((w.u, w.v), ((u0 + u1) / 2, (v0 + v1) / 2)) ** 2)
         for F in self.floors:
             for c in F.cells.values():
-                if c.room and c.room.o["lamps"] is None and (self.uses[c.use].get("cat") == "way" or got.get(c.room, 0.0) < DAY):
+                if c.room and c.room.o["lamps"] is None and (self.uses[c.use].get("cat") == "way" or got.get(c.room, 0.0) < DAY or c.room.area > 70):
                     c.room.o["lamps"] = "always"
         self.sky = got
 
@@ -396,6 +396,8 @@ class Plan:
             c.room = self.I.room(name, F.k, poly=got[0], floor_mat=pick("floor"), wall_mat=pick("wall"), ceil_mat=ceil, h=h, use=c.use, skirting=c.o.get("skirting", L["skirting"].get(cat, L["skirting"]["office"])),
                                  lamps=c.o.get("lamps", U.get("lamps")), dado=dado, walls={k: v for k, v in walls.items() if self._has(got[0], k)}, window_trim=L["window_trim"], windows=c.o.get("windows", True))
             c.accent = c.o.get("accent", L["accents"].get(cat))
+            if c.accent is None and cat in ("studio", "sale", "shop") and c.use != "gallery" and L["accents"] and abs(area(got[0])) > 60:
+                c.accent = list(L["accents"].values())[len(self.floors) % len(L["accents"])]
             if c.accent and not walls:                    # one wall in the building's colour: the longest without a window
                 self._accent(c)
 

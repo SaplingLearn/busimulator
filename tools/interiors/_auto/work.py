@@ -2,7 +2,7 @@
 import math
 
 from .._builder import seg_dist
-from .tools import along, any_of, around, basics, corner, lights, lounge, sides, stand, tables, use, wall_things
+from .tools import along, any_of, around, basics, corner, lights, lounge, nearby, sides, stand, tables, use, wall_things
 
 
 def lines(P, D, box, mat="auto_line_yellow", w=0.09):
@@ -30,13 +30,13 @@ def metal(P, D, c):
 
     def one(u, v, i, j):
         part = parts[(i * 3 + j * 2) % 8]
-        p = D.spot(part, u, v, 0 if part != "auto_mill_cabinet" else 180 * (j % 2), tint=wood if "bench" in part else grey)
+        p = nearby(D, part, u, v, 0 if part != "auto_mill_cabinet" else 180 * (j % 2), tint=wood if "bench" in part else grey)
         if p and part in ("auto_mill_cabinet", "auto_lathe"):
             b = D.box(part)
             for q in (b[0] - 0.35, b[1] + 0.35):
                 D.at(p, "auto_bin", q, 0.2, tint=P.look["metal"])
         return bool(p)
-    D.field(3.3, 3.2, one, most=40)
+    D.field(3.0, 2.7, one, most=48)
     blank = sides(D)[0]
     for e in blank[:4]:
         along(D, ("auto_tools", "auto_cabinet_tools", "auto_rack"), e, gap=0.5, front=0.8, most=5, tint=grey)
@@ -78,12 +78,19 @@ def wood(P, D, c):
         part = parts[(i * 2 + j * 3) % 7]
         if part not in D.I.kit.parts:
             part = "auto_table_bench"
-        return bool(D.spot(part, u, v, 0, tint=timber if "bench" in part else grey))
-    D.field(3.2, 3.0, one, most=40)
+        p = nearby(D, part, u, v, 0 if (i + j) % 4 else 90, tint=timber if "bench" in part else grey)
+        if p and part == "bench_joiner" and j % 2:
+            D.at(p, "auto_stool", D.rng.uniform(-0.5, 0.5), 0.8, tint=timber)
+        elif p and (i + j) % 3 == 0:
+            D.at(p, ("auto_trolley", "auto_bin", "auto_pallet")[(i + j) // 3 % 3], 1.75, 0.2, 90, tint=P.look["metal"])
+        return bool(p)
+    D.field(2.8, 2.5, one, most=48)
     for e in sides(D)[0][:4]:
         along(D, ("auto_rack_timber", "auto_tools", "auto_cupboard"), e, gap=0.5, front=0.9, most=5, tint=grey)
     corner(D, "auto_extractor", gap=0.2)
     corner(D, "auto_drill", gap=0.2)
+    corner(D, "auto_pallet", gap=0.2)
+    corner(D, "auto_boxes", gap=0.2)
     D.wall("auto_tools", "any", front=0)
     basics(P, D, c, exting=True, blinds=False)
 
@@ -171,7 +178,7 @@ def assembly(P, D, c):
         k = parts[(i * 2 + j * 5) % 9]
         if k == "table":
             t = D.spot("auto_table_bench", u, v, 0, tint=wood_)
-            around(D, t, "auto_stool", 2, wood_, gap=0.3)
+            around(D, t, "auto_stool", 2, wood_, gap=0.1)
             return bool(t)
         if k == "wide":
             return bool(D.spot("auto_table_cutting", u, v, 0, tint=wood_))

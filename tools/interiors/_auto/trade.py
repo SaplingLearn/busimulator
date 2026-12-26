@@ -146,7 +146,7 @@ def optician(P, D, c):
 
 @use("plants", name="plant shop", **S)
 def plants(P, D, c):
-    shop(P, D, c, ("auto_shelf_goods", "auto_shelf"), ("auto_bench_plants", "auto_tree", "auto_bench_plants", "auto_plant"), (2.6, 2.1), 1, stage="auto_bench_plants")
+    shop(P, D, c, ("auto_shelf_pots", "auto_shelf_pots", "auto_shelf"), ("auto_bench_plants", "auto_tree", "auto_bench_plants", "auto_plant"), (2.6, 2.1), 1, stage="auto_bench_plants")
     for _ in range(8):
         corner(D, "auto_plant" if D.rng.random() < 0.6 else "auto_tree", any_of(D, "pots"))
 
@@ -243,7 +243,7 @@ def cafe(P, D, c, counter=2, chair="auto_woodchair", kitchen_=True, booths=True)
         t = D.spot("auto_table_round" if (i + j) % 3 else "auto_table_small", u, v, 90 * (i % 2), tint=wood)
         around(D, t, chair, 2 if (i + j) % 3 == 0 else 3, wood if chair == "auto_woodchair" else seat)
         return bool(t)
-    D.field(2.15, 2.15, one, most=40)
+    D.field(2.35, 2.35, one, most=40)
     along(D, "auto_stool_high", e0, gap=0.35, front=0.3, most=5, tint=seat)
     for _ in range(3):
         corner(D, "auto_plant", any_of(D, "pots"))

@@ -7,13 +7,14 @@ stands), then `docs/plan-interiors.md` (the rules, every call, the file format).
 - The engine: walk in through the real front door, stairs, lifts, doors, light by day and night, `?inside=<osm id>`.
 - The shared kit of furniture and fittings.
 - 264 row houses and Marsh Chapel: 11,799 rooms, 7.1 MB in all.
+- The former car showrooms, garages and other automatic types (`auto`, 37 buildings, 2026-12-26): 1,529 rooms, 1.35 MB.
+  `tools/interiors/auto.py` lists them; `tools/interiors/_auto/base.py` lays a floor out from cells, `uses.py`, `learn.py`, `work.py` and
+  `trade.py` furnish the kinds of room, the `b_*.py` files hold one plan per building. All checks pass.
 
-The scores of these 265 were given by the builder, mostly from the automatic test. Nobody else has judged them, and only 27 of the 264
+The scores of the houses and the chapel (265) were given by the builder, mostly from the automatic test. Nobody else has judged them, and only 27 of the 264
 houses were looked at in pictures.
 
-## Left: 67 of the first 332 buildings
-
-**Car showrooms, garages and other automatic types (`auto`, 37)**: way/29580235 (996 Commonwealth Avenue), way/29591283 (1010 Commonwealth Avenue), way/29630322 (957 Commonwealth Avenue), way/29822911 (881 Commonwealth Avenue), way/29823830 (916;918;920;922 Commonwealth Avenue), way/29827118 (950 Commonwealth Avenue), way/29828853 (989 Commonwealth Avenue), way/29889824, way/29904687 (972 Commonwealth Avenue), way/29930124 (985 Commonwealth Avenue), way/29932285 (910 Commonwealth Avenue), way/29941560 (966 Commonwealth Avenue), way/212272917 (860;872 Commonwealth Avenue), way/212273577, way/300843497 (930 Commonwealth Avenue), way/408045310 (963;965;967;969 Commonwealth Avenue), way/408045354 (971;973;975 Commonwealth Avenue), way/408045393 (961 Commonwealth Avenue), way/408045401 (949 Commonwealth Avenue), way/468538536 (730;736;738;740;744 Commonwealth Avenue), way/985664753 (850 Commonwealth Avenue), way/1119478978 (1022;1024 Commonwealth Avenue), way/1189678818, way/1189678819 (890 Commonwealth Avenue), way/1189678820 (888 Commonwealth Avenue), way/1189678823, way/1189678824, way/1189678825, way/1189678827 (940 Commonwealth Avenue), way/1189678829 (830,832,840,846,846A Commonwealth Avenue), way/1189678830 (163,167,169,171,173 Amory Street), way/1235201680 (730 Commonwealth Avenue), way/1235201681 (15 Saint Mary's Street), way/29513001 (Boston University Engineering Product Innovation Center), relation/65269 (808 Commonwealth Avenue), way/29939094 (Boston University College of General Studies), way/1189678822 (School of Hospitality Administration (SHA)).
+## Left: 30 of the first 332 buildings
 
 **Apartment buildings and shops (`flats_shops`, 12)**: way/29559484 (660 Beacon Street), way/485216309, way/485216311, way/485216313, way/485216314, relation/9686033, relation/9686032, way/1189253160 (722;726 Commonwealth Avenue), way/1189253162 (714 Commonwealth Avenue), way/1189253163 (712 Commonwealth Avenue), way/1189253164 (710 Commonwealth Avenue), way/1189253165 (708 Commonwealth Avenue).
 
@@ -21,7 +22,7 @@ houses were looked at in pictures.
 
 **School of Theology and the two arcades (`chapel_theology`, 3)**: way/1007090934, way/1007090938, way/1007090933 (School of Theology).
 
-Unfinished code for the first three groups is in `tools/interiors/_drafts/`.
+Unfinished code for the first two groups is in `tools/interiors/_drafts/`.
 
 ## Left: the other 120 buildings
 The schools, halls, science, sport, Kenmore and landmark buildings. No inside has been started. Build an inside only after its outside is

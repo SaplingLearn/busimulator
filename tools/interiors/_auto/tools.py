@@ -102,20 +102,44 @@ def stand(D, part, e, t, z, turn=0, **k):
     return D.spot(part, u, v, a + 180 + turn, **k)
 
 
-def around(D, t, chair, n=None, tint=None, ends=False, gap=0.12, pitch=0.62):
-    """Chairs on the long sides (and ends) of a table, facing it."""
+def nearby(D, part, u, v, a=0, reach=0.7, **k):
+    """A piece at (u, v), or a little beside it where a column or a wall is in the way."""
+    for s in (0.0, reach / 2, reach):
+        for x, y in ((0, 0),) if s == 0 else ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = D.spot(part, u + x * s, v + y * s, a, **k)
+            if p:
+                return p
+    return None
+
+
+def around(D, t, chair, n=None, tint=None, ends=False, gap=0.03, pitch=0.62, laid=None):
+    """Chairs on the long sides (and ends) of a table, facing it, drawn out a little here and there; gap: from edge to edge.
+    laid: what lies before some of the seats."""
     if not t:
         return []
     x0, x1, _, _, z0, z1 = D.box(t["part"])
+    front, R = max(D.box(chair)[5], 0.1), D.rng
+    laid = laid or {"auto_woodchair": "auto_laid_cafe", "auto_shell": "auto_laid_work", "auto_chair": "auto_laid_work"}.get(chair)
+
+    def one(x, z, turn, far):
+        """From (x, z) on the table outwards (turn: 0 to its front, 90 to its right) by far and a little more, until it is free."""
+        a = math.radians(turn)
+        for s in (R.choice((0.0, 0.0, 0.05, 0.14)), 0.06, 0.14, 0.24):
+            p = D.at(t, chair, x + math.sin(a) * (far + s), z + math.cos(a) * (far + s), turn + 180 + R.choice((0, 0, 0, -9, 8, 14)), tint=tint)
+            if p:
+                if laid and R.random() < 0.55:
+                    f = 0.2 if "round" in t["part"] else -0.22
+                    D.on(t, laid, x + math.sin(a) * f, z + math.cos(a) * f, turn + R.randint(-8, 8), top=0.742, tint=any_of(D, "paints"))
+                return p
+        return None
     if "round" in t["part"]:
-        m, r = n or 3, x1 + gap + 0.1
-        k0 = D.rng.random() * 6
-        return [D.at(t, chair, r * math.sin(k0 + 6.283 * k / m), r * math.cos(k0 + 6.283 * k / m), math.degrees(k0 + 6.283 * k / m) + 180, tint=tint) for k in range(m)]
+        m, k0 = n or 3, R.choice((0, 90, 180, 270)) + R.uniform(-7, 7)
+        return [p for p in (one(0, 0, k0 + 360 * k / m, x1 + gap + front) for k in range(m)) if p]
     m = max(1, int((x1 - x0 - 0.1) / pitch))
-    out = [D.at(t, chair, x0 + (x1 - x0) * (i + 0.5) / m, (z1 + gap) * s, 180 if s > 0 else 0, tint=tint) for s in (1, -1) for i in range(m)]
+    out = [one(x0 + (x1 - x0) * (i + 0.5) / m, z1 * s, 0 if s > 0 else 180, gap + front) for s in (1, -1) for i in range(m)]
     if ends:
-        out += [D.at(t, chair, (x1 + gap) * s, 0, -90 if s > 0 else 90, tint=tint) for s in (1, -1)]
-    return out
+        out += [one(x1 * s, 0, 90 * s, gap + front) for s in (1, -1)]
+    return [p for p in out if p]
 
 
 def sides(D):
@@ -171,6 +195,8 @@ def basics(P, D, c, clock=True, heat=True, blinds=True, prints=0, plants=0, bin_
         corner(D, "auto_plant", tint=any_of(D, "pots"))
     if bin_:
         corner(D, "auto_bin", tint=L["metal"])
+    if D.r.area > 50 and P.uses[c.use].get("cat") not in ("garage", "store", "stage") and c.use != "gallery":     # long walls are not bare
+        wall_things(P, D, c, ("auto_painting", "auto_pins", "auto_print", "auto_photo_row"), min(9, 1 + int(D.r.area / 45)))
 
 
 def corner(D, part, tint=None, tint2=None, gap=0.08, walls=None):

@@ -149,7 +149,7 @@ def library(P, D, c):
             f = lambda x, s: D.spot("auto_books", *((u + s * 0.02, v + x) if a == 0 else (u + x, v + s * 0.02)), (90 if s > 0 else 270) if a == 0 else (180 if s > 0 else 0), tint=wood)
             return sum(bool(f(x, s)) for x in (-0.96, 0, 0.96) for s in (1, -1)) > 0
         t = D.spot("auto_table_long" if r.area > 60 else "auto_table_meet", u, v, a, tint=wood)
-        around(D, t, "auto_woodchair", None, wood, pitch=0.8)
+        around(D, t, "auto_woodchair", None, wood, pitch=0.8, laid="auto_laid_books")
         return bool(t)
     D.field(3.3 if a == 0 else 4.6, 4.6 if a == 0 else 3.3, stack)
     basics(P, D, c, prints=1, plants=2, exting=True)
@@ -185,12 +185,17 @@ def paint(P, D, c):
 def draw(P, D, c):
     r = D.r
     lights(P, D, c)
-    q = D.middle(2.2, 2.2)
     wood = any_of(D, "woods")
-    if q:                                             # donkeys round a stage with a still life
-        u, v = q[:2]
+    u0, v0, u1, v1 = r.rect
+    m, W, H = ((u0 + u1) / 2, (v0 + v1) / 2), u1 - u0, v1 - v0
+    long_ = max(W, H)
+    near = [m] if long_ < 11.5 or min(W, H) < 6 else [(m[0] + s * W / 4 * (W >= H), m[1] + s * H / 4 * (W < H)) for s in (-1, 1)]
+    for q in [D.middle(2.2, 2.2, near=p) for p in near]:
+        if not q:
+            continue
+        u, v = q[:2]                                  # donkeys round a stage with a still life
         D.spot("auto_window_stage", u, v, 20, tint=wood, tint2=any_of(D, "seats"))
-        n = max(8, min(26, int(r.area / 5)))
+        n = max(8, min(26, int(r.area / 5 / len(near))))
         for k in range(n):
             ring = 2.5 if k % 2 else 3.7
             x = 2 * math.pi * k / n
@@ -200,6 +205,8 @@ def draw(P, D, c):
         D.wall("auto_drawers_flat", "corner", e, front=0.8, tint=wood)
     D.wall("auto_rack_canvas", "corner", front=0.8)
     D.wall("auto_sink", "any", sides(D)[0] or None, front=0.7)
+    for _ in range(int(r.area / 40)):
+        corner(D, ("auto_chairs_stacked", "auto_easel", "auto_figure")[_ % 3], any_of(D, "pots"), any_of(D, "paints"))
     basics(P, D, c, exting=True)
 
 

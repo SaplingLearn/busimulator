@@ -189,6 +189,29 @@ def desks(K):
             p.box("plastic_black", -0.2, 0.741, -0.07, 0.2, 0.76, 0.07, "-y")
         p.solid(-w / 2, -d / 2, w / 2, d / 2, 0.75)
         p.far.box("auto_wood_tint", -w / 2, 0.69, -d / 2, w / 2, 0.74, d / 2)
+    # what lies before a seat; the edge of the table at +z, the origin on the top
+    p = K.part("auto_laid_work", tags="table-top")
+    p.box("aluminium", -0.16, 0, -0.1, 0.16, 0.016, 0.12, "-y")
+    p.quad("plastic_black", (-0.13, 0.017, 0.05), (0.13, 0.017, 0.05), (0.13, 0.017, -0.08), (-0.13, 0.017, -0.08))
+    with p.at(0, 0.016, -0.1, rx=-16):
+        p.box("aluminium", -0.16, 0, -0.008, 0.16, 0.21, 0, "-y")
+        p.quad("screen", (-0.145, 0.015, 0.002), (0.145, 0.015, 0.002), (0.145, 0.195, 0.002), (-0.145, 0.195, 0.002))
+    p.quad("paper", (0.22, 0.004, 0.12), (0.42, 0.004, 0.09), (0.38, 0.004, -0.18), (0.18, 0.004, -0.15))
+    p.cyl("auto_orange", -0.27, -0.05, 0, 0.09, 0.036, n=6)
+    p = K.part("auto_laid_cafe", tags="table-top")
+    p.cyl("plastic_white", 0, 0.02, 0, 0.012, 0.075, n=8)
+    p.cyl("plastic_white", 0, 0.02, 0.012, 0.07, 0.03, 0.042, n=7)
+    p.cyl("auto_petal_tint", 0.2, -0.04, 0, 0.014, 0.1, n=8)
+    p.cyl("auto_card", 0.2, -0.04, 0.014, 0.055, 0.05, 0.035, n=6)
+    p.quad("paper", (-0.26, 0.003, 0.1), (-0.12, 0.003, 0.1), (-0.12, 0.003, -0.06), (-0.26, 0.003, -0.06))
+    p = K.part("auto_laid_books", tags="table-top")
+    for k, (m, a) in enumerate((("exit_red", 8), ("auto_screen_lit", -6), ("exit_green", 14))):
+        with p.at(-0.28, 0.035 * k, -0.06, ry=a):
+            p.box(m, -0.1, 0, -0.14, 0.1, 0.034, 0.14, "-y")
+    for s in (-1, 1):
+        p.quad("paper", (min(0, 0.17 * s) + 0.08, 0.02, 0.12), (max(0, 0.17 * s) + 0.08, 0.02, 0.12), (max(0, 0.17 * s) + 0.08, 0.02, -0.12), (min(0, 0.17 * s) + 0.08, 0.02, -0.12))
+    p.box("auto_wood_tint", -0.1, 0, -0.13, 0.26, 0.018, 0.13, "-y")
+    p.rod("auto_yellow", (0.32, 0.006, 0.08), (0.36, 0.006, -0.08), 0.006, 4)
     p = K.part("auto_table_low", tags="lounge table")
     p.box("auto_wood_tint", -0.5, 0.34, -0.3, 0.5, 0.38, 0.3)
     four(p, "steel_dark", 0.9, 0.5, 0.34, 0.03)
@@ -731,6 +754,23 @@ def things(K):
         p.box("auto_card", -0.18, 0, -0.18, 0.2, 0.3, 0.18)
     p.box("auto_canvas", -0.1, 0.381, -0.26, -0.04, 0.383, 0.23)
     p.solid(-0.35, -0.28, 0.65, 0.28, 0.6)
+    p = K.part("auto_shelf_pots", "wall", tags="shop plants")        # 1.2 wide, 1.9 high: small plants, empty pots, cans
+    for x in (-0.6, 0.57):
+        p.box("auto_wood_tint", x, 0, 0, x + 0.03, 1.9, 0.38, "-z")
+    for k, y in enumerate((0.16, 0.62, 1.08, 1.54)):
+        p.box("auto_wood_tint", -0.57, y - 0.025, 0, 0.57, y, 0.38, "-z")
+        for i in range(4):
+            x, m = -0.42 + 0.28 * i, (i + k * 2) % 5
+            pot = ("auto_orange", "auto_soap", "plastic_white", "auto_card", "plastic_grey")[m]
+            p.cyl(pot, x, 0.2, y, y + 0.14, 0.065, 0.085, n=6)
+            if m != 3:
+                h = (0.2, 0.26, 0.16, 0, 0.23)[m]
+                for q in range(3):
+                    a = q * 2.1 + i
+                    c_, s_ = math.cos(a), math.sin(a)
+                    p.sheet(("auto_leaf", "auto_leaf_dark", "plant_green")[(i + k) % 3], (x, y + 0.13, 0.2), (x + 0.07 * c_ - 0.035 * s_, y + 0.13 + h * 0.6, 0.2 + 0.07 * s_ + 0.035 * c_), (x + 0.15 * c_, y + 0.13 + h, 0.2 + 0.13 * s_), (x + 0.07 * c_ + 0.035 * s_, y + 0.13 + h * 0.6, 0.2 + 0.07 * s_ - 0.035 * c_))
+                p.lathe("auto_leaf", x, 0.2, [(0.02, y + 0.14), (0.085, y + 0.14 + h * 0.4), (0.03, y + 0.14 + h * 0.75)], 5)
+    p.solid(-0.6, 0, 0.6, 0.38, 1.9)
     p = K.part("auto_ladder", tags="clutter")
     for s in (-1, 1):
         for x in (-0.24, 0.24):
