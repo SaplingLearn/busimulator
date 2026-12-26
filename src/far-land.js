@@ -12,14 +12,15 @@
 import * as THREE from 'three';
 import { ChunkedBatch, cellKey, keyCell } from './chunks.js';
 import { breathe } from './baked.js';
-import { lookUniforms } from './look.js';
+import { lookUniforms, skyUniforms } from './look.js';
 import { PALETTE } from './ground.js';
 
 export const FAR_FILE = 'data/far-land.bin';
 export const FAR_Y = 0;             // m: the height of the land beyond the map
-export const FINE = 1100;           // m: single houses up to here, blocks beyond
+export const FINE = 500;            // m: single houses up to here, blocks beyond
 const CELL = 300, GROUND_CELL = 1000;
-const KEEP = 0.8;                   // the haze never swallows more of a tower than this: the skyline
+const KEEP = 0.8;                   // the haze never swallows more of the top of a tower than this: the skyline (its foot is lost in it)
+export const GONE = 2750;           // m: the haze (src/daynight.js, 2,600 m by day) has swallowed everything else
 
 const lin = (hex) => new THREE.Color(hex).toArray();
 /** What the numbers in the file mean. Walls, then roofs: low colours like those of the map's own background houses. */
@@ -55,9 +56,9 @@ class Pile {
   }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   geometry() {
-    const g = new THREE.BufferGeometry(), at = (k, T, a, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(T.from(a), s, norm));
+    const g = new THREE.BufferGeometry(), at = (k, T, a, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(new T(a), s, norm));
     at('position', Float32Array, this.p, 3); at('normal', Int8Array, this.n, 4, true); at('color', Uint16Array, this.c, 4, true); at('pane', Int16Array, this.w, 4, false);
-    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(this.i), 1));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.i), 1));
     return g;
   }
 }
@@ -68,7 +69,7 @@ function house(P, x, z, w, d, ang, h, wall, roof, gable, y0) {
   const K = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]], N = [[uz, -ux], [ux, uz], [-uz, ux], [-ux, -uz]];
   for (let k = 0; k < 4; k++) {
     const [a0, b0] = K[k], [a1, b1] = K[(k + 1) % 4], [nx, nz] = N[k], L = k % 2 ? d : w;
-    const v = (a, b, up, u, f) => P.v(X(a, b), y0 + up, Z(a, b), nx, 0, nz, C, f, keep, u, up, seed + k * 31, 1);
+    const v = (a, b, up, u, f) => P.v(X(a, b), y0 + up, Z(a, b), nx, 0, nz, C, f, up > 0 ? keep : 1, u, up, seed + k * 31, 1);
     P.quad(v(a0, b0, 0, 0, 0.86), v(a0, b0, h, 0, 1), v(a1, b1, h, L, 1), v(a1, b1, 0, L, 0.86));
   }
   const flat = (a, b, up, n) => P.v(X(a, b), top + up, Z(a, b), n[0], n[1], n[2], R, 1, keep);
@@ -83,7 +84,7 @@ function house(P, x, z, w, d, ang, h, wall, roof, gable, y0) {
 }
 /** A clump of trees: a low dome of five sides with rounded light. */
 function clump(P, x, z, r, h, k, y0, few) {
-  const C = TREES[k % TREES.length], S = few ? 4 : 5, rings = few ? [[0.95, 0.06], [0.85, 0.62]] : [[0.72, 0.05], [1, 0.45], [0.62, 0.84]], id = [];
+  const C = TREES[k % TREES.length], S = few ? 4 : 5, rings = few ? [[0.9, 0.05], [0.88, 0.62]] : [[0.9, 0.05], [0.88, 0.62]], id = [];
   for (const [q, up] of rings) for (let i = 0; i < S; i++) { const a = (i + (k % 7) / 7) / S * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), ny = up * 1.5 - 0.35, l = Math.hypot(1, ny); id.push(P.v(x + c * r * q, y0 + h * up, z + s * r * q, c / l, ny / l, s / l, C, 0.62 + 0.4 * up, 1)); }
   const top = P.v(x, y0 + h, z, 0, 1, 0, C, 1.05, 1);
   for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < S; i++) { const a = id[j * S + i], b = id[j * S + (i + 1) % S], c = id[(j + 1) * S + (i + 1) % S], d = id[(j + 1) * S + i]; P.quad(a, d, c, b); }
@@ -92,12 +93,12 @@ function clump(P, x, z, r, h, k, y0, few) {
 
 /** Every cell of houses and trees. */
 function* buildHouses(F, groundY) {
-  const parts = [], near = [new Map(), new Map()], wide = new Map();
+  const parts = [], near = [new Map(), new Map()], wide = new Map(), towers = new Map();
   const into = (map, x, z, size) => { const k = cellKey(Math.floor(x / size), Math.floor(z / size)); let P = map.get(k); if (!P) map.set(k, (P = new Pile())); return P; };
-  const boxes = (name, map, size) => { const B = F[name], S = F[`${name}Size`]; for (let i = 0, o = 0, q = 0; o < B.length; i++, o += 2, q += 6) { const x = B[o] / 2, z = B[o + 1] / 2; house(into(map, x, z, size), x, z, S[q], S[q + 1], S[q + 2] / 256 * Math.PI, S[q + 3], S[q + 4], S[q + 5] & 3, S[q + 5] & 4, groundY(x, z)); } };
+  const boxes = (name, map, size, high = map) => { const B = F[name], S = F[`${name}Size`]; for (let i = 0, o = 0, q = 0; o < B.length; i++, o += 2, q += 6) { const x = B[o] / 2, z = B[o + 1] / 2; house(into(S[q + 3] > 45 ? high : map, x, z, size), x, z, S[q], S[q + 1], S[q + 2] / 256 * Math.PI, S[q + 3], S[q + 4], S[q + 5] & 3, S[q + 5] & 4, groundY(x, z)); } };
   boxes('fine', near[0], CELL); yield;
   boxes('block', near[1], CELL); yield;
-  boxes('wide', wide, CELL * 3); yield;
+  boxes('wide', wide, CELL * 3, towers); yield;
   const T = F.tree, Q = F.treeSize;
   for (let i = 0, o = 0; o < T.length; i++, o += 2) {
     const x = T[o], z = T[o + 1], r = Q[i] / 8, h = Math.min(15, 5 + r * 1.1), k = Math.abs(x * 3 + z), y = groundY(x, z), in_ = near[0].has(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || near[1].has(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
@@ -108,7 +109,7 @@ function* buildHouses(F, groundY) {
   yield;
   const put = (map, how) => { for (const [k, P] of map) parts.push({ geometry: P.geometry(), cell: keyCell(k), occluder: false, noShadow: true, ...how }); };
   put(near[0], { kind: 'far-fine', far: FINE }); yield;
-  put(near[1], { kind: 'far-block', near: FINE }); put(wide, { kind: 'far-wide' });
+  put(near[1], { kind: 'far-block', near: FINE, far: GONE }); put(wide, { kind: 'far-wide', far: GONE }); put(towers, { kind: 'far-tower' });
   return parts;
 }
 
@@ -119,11 +120,11 @@ function* buildGround(F, groundY) {
     const cells = new Map();
     const tri = (q, c) => { // q: x, z of three corners
       const k = cellKey(Math.floor((q[0] + q[2] + q[4]) / 3 / GROUND_CELL), Math.floor((q[1] + q[3] + q[5]) / 3 / GROUND_CELL)); let P = cells.get(k); if (!P) cells.set(k, (P = new Pile()));
-      const flip = (q[3] - q[1]) * (q[4] - q[0]) - (q[2] - q[0]) * (q[5] - q[1]) < 0, id = [0, 1, 2].map((i) => P.v(q[i * 2], groundY(q[i * 2], q[i * 2 + 1]), q[i * 2 + 1], ...up, c, 1, 1));
+      const wet = c === G.water ? 2 : 0, flip = (q[3] - q[1]) * (q[4] - q[0]) - (q[2] - q[0]) * (q[5] - q[1]) < 0, id = [0, 1, 2].map((i) => P.v(q[i * 2], groundY(q[i * 2], q[i * 2 + 1]), q[i * 2 + 1], ...up, c, 1, 1, 0, 0, 0, wet));
       if (flip) P.i.push(id[0], id[2], id[1]); else P.i.push(id[0], id[1], id[2]);
     };
     paint(tri);
-    for (const [k, P] of cells) layers.push({ geometry: P.geometry(), cell: keyCell(k), kind: 'far-ground', occluder: false, noShadow: true });
+    for (const [k, P] of cells) layers.push({ geometry: P.geometry(), cell: keyCell(k), kind: 'far-ground', far: GONE, occluder: false, noShadow: true });
   };
   const rect = (tri, x, z, w, d, ang, c) => { const ux = Math.cos(ang) / 2, uz = Math.sin(ang) / 2, X = (a, b) => x + ux * w * a - uz * d * b, Z = (a, b) => z + uz * w * a + ux * d * b; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [X(a, b), Z(a, b)]); tri([...q[0], ...q[1], ...q[2]], c); tri([...q[0], ...q[2], ...q[3]], c); };
   const rings = (name, colour) => (tri) => {
@@ -166,14 +167,26 @@ export function farMaterials() {
   ground.name = 'far-ground';
   // later layers go over earlier ones, and the skirt of the map's own ground stays out from under all of them
   ground.stencilWrite = true; ground.stencilRef = 1; ground.stencilFunc = THREE.AlwaysStencilFunc; ground.stencilZPass = THREE.ReplaceStencilOp;
+  ground.onBeforeCompile = (sh) => { // the river: dark from above, the sky's colour along it, like the near one (src/streets/river.js)
+    Object.assign(sh.uniforms, { farSky: skyUniforms.skyHorizon, farTop: skyUniforms.skyZenith });
+    sh.vertexShader = put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 pane;\nvarying float vWet;');
+    sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vWet = pane.w;');
+    sh.fragmentShader = put(sh.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 farSky, farTop;\nvarying float vWet;');
+    sh.fragmentShader = put(sh.fragmentShader, '#include <opaque_fragment>', `  if (vWet > 1.0) {
+    float up = abs(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+    outgoingLight = mix(outgoingLight * vec3(0.10, 0.13, 0.13), mix(farSky, farTop, sqrt(up)) * 0.8, 0.04 + 0.96 * pow(1.0 - up, 5.0));
+  }
+  #include <opaque_fragment>`);
+  };
+  ground.customProgramCacheKey = () => 'far-ground';
   const houses = new THREE.MeshLambertMaterial({ vertexColors: true });
   houses.name = 'far-houses';
   houses.onBeforeCompile = (sh) => {
-    sh.uniforms.lookState = lookUniforms.lookState; // x: night. The one that everything has: nothing to do per frame
+    sh.uniforms.farNight = lookUniforms.lookState; // x: night. The one that everything has: nothing to do per frame
     sh.vertexShader = put(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 pane;\nvarying vec4 vPane;');
     sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vPane = vec4(pane.xy * 0.1, pane.zw);');
     sh.fragmentShader = put(sh.fragmentShader, '#include <common>', `#include <common>
-uniform vec4 lookState;
+uniform vec4 farNight;
 varying vec4 vPane;
 float farHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`);
     sh.fragmentShader = put(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
@@ -184,11 +197,11 @@ float farHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx 
     vec2 on = clamp((vec2(0.23, 0.27) - a) / w + 0.5, 0.0, 1.0);
     float size = max(w.x, w.y), blur = smoothstep(0.25, 0.75, size), pane = mix(on.x * on.y, 0.25, blur);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42 + vec3(0.012, 0.017, 0.024), pane * 0.75);
-    if (lookState.x > 0.01) { // of far ones a lamp stands for several rooms
+    if (farNight.x > 0.01) { // of far ones a lamp stands for several rooms
       float k = exp2(max(0.0, ceil(log2(size * 1.6))));
       vec2 room = floor(q / k) + vPane.z;
       float r = farHash(room);
-      farLit = mix(vec3(1.0, 0.62, 0.28), vec3(0.95, 0.85, 0.66), farHash(room + 7.0)) * step(0.84, r) * mix(on.x * on.y, 0.3, blur) * lookState.x * 0.8;
+      farLit = mix(vec3(1.0, 0.62, 0.28), vec3(0.95, 0.85, 0.66), farHash(room + 7.0)) * step(0.84, r) * mix(on.x * on.y, 0.3, blur) * farNight.x * 0.8;
     }
   }`);
     sh.fragmentShader = put(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += farLit;');

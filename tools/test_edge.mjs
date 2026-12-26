@@ -1,4 +1,4 @@
-// The border of the player's world (src/world-edge.js): node tools/test_edge.mjs [--map]
+// The border of the player's world (src/world-edge.js): node tools/test_edge.mjs, about a minute
 //   the line    closed, does not cross itself, no needle corners; everything with a model of its own on the campus, every start
 //               place, tram stop and station lies inside, and nobody loses a way to any of them
 //   the player  walks, rides and flies against every stretch of it: never outside, never thrown, no blow in the air, on along it;
@@ -62,13 +62,12 @@ const w = await loadWorld(), { collision: col, player: p } = w, pos = p.position
 // ---- against every stretch, on foot, on the bike, in the air ------------------------------------------
 const DT = 1 / 60, wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const crowd = { setTransform() {}, setScale() {}, setWheel() {}, setCrank() {}, setSteer() {}, setLean() {}, getWheel: () => 0, getCrank: () => 0, getSteer: () => 0, getLean: () => 0 };
-p.setBikes({ crowd, list: [{ x: 0, z: 0, h: 0 }] });
-const bike = w.bikes, own = [{ x: 0, z: 0, h: 0 }]; void bike; p.setBikes({ crowd, list: own });
+const own = [{ x: 0, z: 0, h: 0 }]; p.setBikes({ crowd, list: own });
 const tap = (c) => { w.press(c); w.release(c); };
 p.canFly = true;
 function run(kind) {
   const R = kind === 'fly' ? 1 : w.RADIUS, most = kind === 'fly' ? 45 : kind === 'ride' ? 9.5 : 6;
-  let outside = 0, thrown = 0, blow = 0, worst = '', along = 0, blocked = 0, tried = 0;
+  let outside = 0, thrown = 0, blow = 0, worst = '', along = 0, blocked = 0, tried = 0; const spots = [];
   for (let i = 0; i < n; i++) for (const lean of [-0.8, 0, 0.8]) {
     const [ax, az] = P(i), [bx, bz] = P(i + 1), L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
     let nx = -uz, nz = ux; if (edge.inside((ax + bx) / 2 + nx * 0.1, (az + bz) / 2 + nz * 0.1)) { nx = -nx; nz = -nz; } // outward
@@ -92,16 +91,16 @@ function run(kind) {
       if (d < R - 1e-3) { outside++; worst = `${x.toFixed(1)},${z.toFixed(1)}`; }
       if (v > most * 1.3 + 0.5 && kind === 'fly') { thrown++; worst = `${x.toFixed(1)},${z.toFixed(1)} ${v.toFixed(0)} m/s`; }
       if (v > most * 1.6 + 7 && kind !== 'fly') { thrown++; worst = `${x.toFixed(1)},${z.toFixed(1)} ${v.toFixed(0)} m/s`; }
-      if (kind === 'fly') blow = Math.max(blow, Math.hypot((x - px) / DT - vx, (z - pz) / DT - vz));
+      if (kind === 'fly' && k) blow = Math.max(blow, Math.hypot((x - px) / DT - vx, (z - pz) / DT - vz));
       vx = (x - px) / DT; vz = (z - pz) / DT; px = x; pz = z;
     }
-    if (lean) { const s = ((pos.x - sx) * ux + (pos.z - sz) * uz) * Math.sign(lean); if (s > 3) along++; else blocked++; }
+    if (lean) { const s = ((pos.x - sx) * ux + (pos.z - sz) * uz) * Math.sign(lean); if (s > 3) along++; else { blocked++; spots.push(`${i}:${(ax + bx) / 2 | 0},${(az + bz) / 2 | 0} ${s.toFixed(1)} m`); } }
     if (kind === 'fly') { w.releaseAll(); }
   }
   w.releaseAll();
   ok(outside === 0 && thrown === 0, `${kind}: ${tried} runs at the border, outside ${outside} times, thrown ${thrown} times ${worst}`);
-  if (kind === 'fly') ok(blocked === 0 && blow < 3, `fly: on along it every time but ${blocked}; the hardest change of speed in one frame ${blow.toFixed(1)} m/s`);
-  else ok(along > blocked, `${kind}: on along it ${along} times, met a wall or a fence there ${blocked} times`);
+  if (kind === 'fly') ok(blocked === 0 && blow < 3, `fly: on along it every time but ${blocked}; the hardest change of speed in one frame ${blow.toFixed(1)} m/s ${spots.join('; ')}`);
+  else ok(along > blocked, `${kind}: on along it ${along} times, met a wall or a fence there ${blocked} times ${spots.join('; ')}`);
 }
 run('walk'); run('fly'); run('ride');
 { // from outside
@@ -110,8 +109,7 @@ run('walk'); run('fly'); run('ride');
   for (const [x, z] of far) { p.teleport(x, z, 0); p.update(DT); if (edge.distance(pos.x, pos.z) < w.RADIUS - 1e-3 || !col.isFree(pos.x, pos.z, w.RADIUS - 0.02)) { still++; console.log(`  put at ${x},${z}: stands at ${pos.x.toFixed(1)},${pos.z.toFixed(1)}`); } }
   ok(still === 0, `put outside at ${far.length} places: inside and free again ${far.length - still} times`);
 }
-{ // others are not held: the walkers' and cars' world has no border
-  const { loadCollision } = await import('../src/collision.js'); void loadCollision;
+{
   const c = createEdge([[0, 0], [10, 0], [10, 10], [0, 10]]), q = { x: 12, z: 5 };
   ok(c.keep(q, 1) && Math.abs(q.x - 9) < 0.01 && q.z === 5 && !c.inside(11, 5) && c.inside(9, 5) && Math.abs(c.distance(5, 4) - 4) < 1e-9, 'arithmetic of a square');
 }

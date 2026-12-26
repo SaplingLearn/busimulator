@@ -73,7 +73,7 @@ const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2 };
 const outsideNear = (x, z) => x < D.near[0] + 100 || x > D.near[2] - 100 || z < D.near[1] + 100 || z > D.near[3] - 100;
 function lines(list) {
   const pts = [], n = [], w = [];
-  const send = (p, r) => { if (p.length < 2) return; const L = p.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0); if (L < 12) return; const mid = p[p.length >> 1], out = outsideNear(...mid), t = thin(p, out ? 9 : 2.5).slice(0, 120); for (const q of t) pts.push(Math.round(q[0]), Math.round(q[1])); n.push(t.length); w.push(Math.min(127, r.w) + (out || r.bare ? 128 : 0)); };
+  const send = (p, r) => { if (p.length < 2) return; const L = p.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0); if (L < 12) return; const mid = p[p.length >> 1], out = outsideNear(...mid), t = thin(p, out ? 10 : 3.5).slice(0, 120); for (const q of t) pts.push(Math.round(q[0]), Math.round(q[1])); n.push(t.length); w.push(Math.min(127, r.w) + (out || r.bare || !inMap(...mid, 450) ? 128 : 0)); };
   for (const r of list) {
     let run = []; const p = pairs(r.pts);
     for (let i = 0; i < p.length; i++) {
@@ -147,7 +147,7 @@ function join(boxes, gap, waste, longest) {
   }
   return L;
 }
-const fine = join(list, 2, 1.12, 90), block = join(fine.filter((b) => b.A > 90), 14, 1.75, 130).filter((b) => b.A > 160);
+const fine = join(list, 3, 1.2, 100), block = join(fine.filter((b) => b.A > 90), 20, 2.1, 160).filter((b) => b.A > 220);
 for (const b of list) stamp(b.x, b.z, b.d / 2, 8);
 
 // ---- beyond the near part: blocks beside the streets, as many as are counted there -----------------------------
@@ -160,10 +160,10 @@ for (let j = 0; j < C.nz; j++) for (let i = 0; i < C.nx; i++) {
   if (!inMap(x, z) && !inMap(x + 150, z) && !inMap(x, z + 150) && !inMap(x + 150, z + 150) && !(taken[at(mx, mz)] & 1)) town.push(x, z, n > 22 ? 0 : Math.floor(rnd() * 2) + 1);
   if (near) continue;
   let a = 0, d = Infinity; for (const m of mains) { const e = (m[0] - mx) ** 2 + (m[1] - mz) ** 2; if (e < d) { d = e; a = m[2]; } }
-  const many = n > 34 ? 4 : n > 16 ? 3 : 2, h = C.h[j * C.nx + i] ? C.h[j * C.nx + i] * 3.3 : 8;
+  const many = n > 24 ? 2 : 1, h = C.h[j * C.nx + i] ? C.h[j * C.nx + i] * 3.3 : 8;
   for (let k = 0, tries = 0; k < many && tries < 24; tries++) {
     const px = x + 15 + rnd() * (C.cell - 30), pz = z + 15 + rnd() * (C.cell - 30), o = at(px, pz); if (o < 0 || taken[o]) continue;
-    const w = 40 + rnd() * 40, q = 14 + rnd() * 14; wide.push({ x: px, z: pz, w, d: q, a: (((a + (rnd() < 0.3 ? Math.PI / 2 : 0)) % Math.PI) + Math.PI) % Math.PI, h: Math.min(24, h * (0.85 + rnd() * 0.4)), c: Math.floor(rnd() * 12), g: false }); stamp(px, pz, 22, 8); k++;
+    const w = 50 + rnd() * 50, q = 18 + rnd() * 16; wide.push({ x: px, z: pz, w, d: q, a: (((a + (rnd() < 0.3 ? Math.PI / 2 : 0)) % Math.PI) + Math.PI) % Math.PI, h: Math.min(24, h * (0.85 + rnd() * 0.4)), c: Math.floor(rnd() * 12), g: false }); stamp(px, pz, 22, 8); k++;
   }
 }
 // ---- towers: the skyline, also far beyond where anything else is drawn --------------------------------------------
@@ -185,7 +185,7 @@ for (let z = REACH[1] + 20; z < REACH[3]; z += 34) for (let x = REACH[0] + 20; x
   const px = x + (rnd() - 0.5) * 26, pz = z + (rnd() - 0.5) * 26, t = taken[at(px, pz)] ?? 0, near = px > D.near[0] && px < D.near[2] && pz > D.near[1] && pz < D.near[3], r = rnd();
   if (t & 13) continue;
   const cx = Math.floor((px - C.x0) / C.cell), cz = Math.floor((pz - C.z0) / C.cell), n = C.n[cz * C.nx + cx] ?? 0;
-  if (t & 2 ? r < (near ? 0.5 : 0.2) : n > 5 && r < (near ? 0.42 : 0.05)) plant(px, pz, t & 2 ? 5 + rnd() * 5 : 3.5 + rnd() * 3);
+  if (t & 2 ? r < (near ? 0.4 : 0.1) : n > 5 && r < (near ? 0.36 : 0.02)) plant(px, pz, t & 2 ? 5 + rnd() * 5 : 3.5 + rnd() * 3);
 }
 
 // ---- out ----------------------------------------------------------------------------------------------------

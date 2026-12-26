@@ -26,7 +26,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'tools/osm-snapshot/far-land.json.gz');
 const ENDPOINTS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'];
 const USER_AGENT = 'low-poly-map-bake/0.1'; // (a plain name: says nothing about anybody)
-const NEAR = [-2500, -1750, 2650, 1700], WIDE = [-6000, -4500, 6200, 4500], CELL = 150;
+const NEAR = [-2500, -1750, 2650, 1700], WIDE = [-6000, -4500, 6200, 4500], COUNTED = [-4200, -3450, 4350, 3450], CELL = 150;
 const WIDTH = { motorway: 22, trunk: 16, primary: 13, secondary: 12, tertiary: 10, unclassified: 8, residential: 8, living_street: 6, motorway_link: 6, trunk_link: 6, primary_link: 6, secondary_link: 6, tertiary_link: 6 };
 const refresh = process.argv.includes('--refresh');
 
@@ -58,10 +58,15 @@ const roadsNear = JSON.parse(await ask('roads-near', `${J(n)}(way["highway"~"^(m
 const roadsWide = JSON.parse(await ask('roads-wide', `${J(w)}(way["highway"~"^(motorway|trunk|primary|secondary)$"]["tunnel"!="yes"];);out tags geom;`)).elements;
 const areasRaw = [];
 for (const [name, what] of [
-  ['water', 'way["natural"="water"];relation["type"="multipolygon"]["natural"="water"];'],
-  ['park', 'way["leisure"~"^(park|golf_course|pitch)$"];relation["type"="multipolygon"]["leisure"~"^(park|golf_course)$"];'],
-  ['wood', 'way["landuse"~"^(cemetery|forest|recreation_ground|grass)$"];relation["type"="multipolygon"]["landuse"~"^(cemetery|forest)$"];way["natural"="wood"];relation["type"="multipolygon"]["natural"="wood"];'],
-]) areasRaw.push(...JSON.parse(await ask(`areas-${name}`, `${J(w)}(${what});out tags geom;`)).elements);
+  ['water', 'way["natural"="water"];'],
+  ['park', 'way["leisure"~"^(park|golf_course|pitch)$"];'],
+  ['wood', 'way["landuse"~"^(cemetery|forest|recreation_ground|grass)$"];way["natural"="wood"];'],
+]) areasRaw.push(...JSON.parse(await ask(`areas-${name}`, `${J(w)}(${what});out tags geom;`)).elements.filter((e) => e.type === 'way'));
+// (what is made of several ways: with its members, or there is no outline)
+for (const [name, area, what] of [
+  ['rel-water', WIDE, 'relation["type"="multipolygon"]["natural"="water"];'],
+  ['rel-green', WIDE, 'relation["type"="multipolygon"]["leisure"~"^(park|golf_course)$"];relation["type"="multipolygon"]["landuse"~"^(cemetery|forest)$"];relation["type"="multipolygon"]["natural"="wood"];'],
+]) areasRaw.push(...JSON.parse(await ask(name, `${J(bbox(area))}(${what});out geom;`)).elements);
 /** A question about a wide area, asked in parts: what lies across a seam comes twice and is taken once. */
 async function tiles(name, area, nx, nz, what) {
   const all = new Map();
@@ -71,9 +76,15 @@ async function tiles(name, area, nx, nz, what) {
   }
   return [...all.values()];
 }
-const housesRaw = await tiles('houses', NEAR, 4, 3, 'way["building"];relation["type"="multipolygon"]["building"];');
-const towersRaw = await tiles('towers', WIDE, 2, 2, 'way["building"]["building:levels"~"^([1-9][0-9])$"];way["building"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])"];relation["building"]["building:levels"~"^([1-9][0-9])$"];relation["building"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])"];way["building:part"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"];');
-const counts = await ask('count', `[out:csv(::lat,::lon,"building:levels";false)][timeout:240][bbox:${w}];way["building"];out center;`);
+const housesRaw = await tiles('houses', NEAR, 4, 3, 'way["building"];');
+housesRaw.push(...JSON.parse(await ask('rel-houses', `${J(n)}(relation["type"="multipolygon"]["building"];);out geom;`)).elements);
+const towersRaw = await tiles('towers', WIDE, 2, 2, 'way["building"]["building:levels"~"^([1-9][0-9])$"];way["building"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])"];way["building:part"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"];');
+towersRaw.push(...JSON.parse(await ask('rel-towers', `${J(w)}(relation["type"="multipolygon"]["building"]["building:levels"~"^([1-9][0-9])$"];relation["type"="multipolygon"]["building"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])"];);out geom;`)).elements);
+let counts = '';
+for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { // (as far as the haze lets one see; every building has its middle in one part only)
+  const part = [COUNTED[0] + (COUNTED[2] - COUNTED[0]) * i / 3, COUNTED[1] + (COUNTED[3] - COUNTED[1]) * j / 3, COUNTED[0] + (COUNTED[2] - COUNTED[0]) * (i + 1) / 3, COUNTED[1] + (COUNTED[3] - COUNTED[1]) * (j + 1) / 3];
+  counts += `${await ask(`count-${i}-${j}`, `[out:csv(::id,::lat,::lon,"building:levels";false)][timeout:240][bbox:${bbox(part)}];way["building"];out center;`)}\n`;
+}
 
 // ---- to world metres -----------------------------------------------------------------------------
 const pts = (geom) => { const o = []; for (const g of geom ?? []) { if (!g) continue; const [x, z] = toWorld(g.lon, g.lat).map(Math.round), k = o.length; if (!k || o[k - 2] !== x || o[k - 1] !== z) o.push(x, z); } return o; };
@@ -99,6 +110,7 @@ function rings(members, role) {
 }
 const outlines = (e) => {
   if (e.type === 'way') { const p = pts(e.geometry); return closed(p) ? [[p.slice(0, -2)]] : []; }
+  if (!e.members) return []; // (its own question brings it with them)
   const holes = rings(e.members, 'inner');
   return rings(e.members, 'outer').map((o, i) => (i ? [o] : [o, ...holes]));
 };
@@ -123,8 +135,8 @@ for (const e of housesRaw) { const t = e.tags, k = /^(house|detached|semidetache
 for (const e of towersRaw) { const h = metres(e.tags ?? {}); if (h >= 30) for (const [o] of outlines(e)) towers.push({ p: o, h }); }
 
 const nx = Math.ceil((WIDE[2] - WIDE[0]) / CELL), nz = Math.ceil((WIDE[3] - WIDE[1]) / CELL), num = new Array(nx * nz).fill(0), lev = num.map(() => []);
-for (const line of counts.split('\n')) {
-  const [lat, lon, l] = line.split('\t'); if (!lon) continue;
+for (const line of new Set(counts.split('\n'))) {
+  const [, lat, lon, l] = line.split('\t'); if (!lon) continue;
   const [x, z] = toWorld(Number(lon), Number(lat)), i = Math.floor((x - WIDE[0]) / CELL), j = Math.floor((z - WIDE[1]) / CELL);
   if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
   num[j * nx + i]++; if (parseFloat(l) > 0) lev[j * nx + i].push(parseFloat(l));

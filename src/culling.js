@@ -47,7 +47,7 @@ import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
 import { CLOSE, CLOSE_FAR } from './buildings-close.js';
 import { createOccluders, OCC } from './occlusion.js';
-import { FINE } from './far-land.js';
+import { FINE, GONE } from './far-land.js';
 import { beyond } from './world-edge.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -77,7 +77,7 @@ export const TUNABLES = {
     'river-mid': { far: TIERS.mid.far, always: true },        // rails, fences, steps of the bridges and the parkway
     'river-close': { far: TIERS.close.far, always: true },
     planting: { far: PLANTING.far, always: true },            // hedges, front gardens
-    'far-fine': { far: FINE, always: true }, 'far-block': { near: FINE, always: true }, // the city beyond the map (src/far-land.js)
+    'far-fine': { far: FINE, always: true }, 'far-block': { near: FINE, far: GONE, always: true }, // the city beyond the map (src/far-land.js)
   },
   hysteresis: 10,          // metres either side of a band edge before an instance switches
   bandsNeedFog: true,      // distance bands only apply while the scene has fog: the fog-free

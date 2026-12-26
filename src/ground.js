@@ -781,7 +781,7 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
   {
     // in pieces of at most 200 m: SwiftShader (every headless picture) puts a plane kilometres long up
     // to 0.2 m too high near the camera, more than the kerb
-    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 100, d = maxZ - minZ + 100;
+    const { minX, maxX, minZ, maxZ } = bounds, w = maxX - minX + 400, d = maxZ - minZ + 400; // (as far as streets run on past the edge: beyond the plate the sky would show in them)
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
