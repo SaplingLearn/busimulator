@@ -27,6 +27,7 @@ import { defaultQuality, oneLower } from './default-quality.js';
 import { askShadows, createDayNight } from './daynight.js';
 import { createCulling } from './culling.js';
 import { createObstacles, KIND } from './obstacles.js';
+import { createInteriors } from './interiors.js';
 import { createAmbientOcclusion, keepAmbientAlpha } from './ambient-occlusion.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -128,7 +129,7 @@ const quality = {
 const steady = Number(params.get('fps') ?? 60) > 0 && !params.has('bench') && params.get('steady') !== '0'
   ? createSteady({ most: Number(params.get('fps') ?? 60), halve: () => quality.source !== 'auto' || quality.name === 'low' }) : null;
 // the automatic step down only runs when nobody chose: not with ?quality, a saved choice, ?pixels or ?view
-const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view');
+const autoQuality = quality.source === 'auto' && !quality.pixelOverride && !params.get('view') && !params.get('inside');
 // the graphics driver gave up (index.html says so to the player): the next start is easier on it, unless the player chose a preset
 canvas.addEventListener('webglcontextlost', () => { if (quality.source === 'auto') store.set(oneLower(quality.name), QUALITY_LOWERED_KEY); });
 
@@ -441,17 +442,19 @@ function tick(now) {
   ctx.clock.update(dt);
   player.update(dt);
   // keep the player out of cars, buses, trains, people and bikes (last frame's bodies)
-  ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
+  const inside = systems.interiors?.inside;
+  if (inside) pushTmp.hit = -1; else ctx.obstacles.pushOut(player.position.x, player.position.z, player.radius ?? 0.35, pushTmp, KIND.player, player.position.y);
   if (playing && pushTmp.hit >= 0) player.displace(pushTmp.x - player.position.x, pushTmp.z - player.position.z, dt, Math.hypot(ctx.obstacles.vx[pushTmp.hit], ctx.obstacles.vz[pushTmp.hit]));
   flying = bench?.camera(now) ?? false;
   if (turn) camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, turn); // settle()
   if (view) applyFixedView();
+  systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view || flying) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
 
   ctx.obstacles.swap();
-  ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
+  if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
   systems.signals?.update(ctx.clock.seconds);
   ctx.transit?.update(ctx.clock.seconds, ctx);
   systems.traffic?.update(dt, ctx);
@@ -474,14 +477,16 @@ function tick(now) {
 
   bench?.beforeDraw();
   renderer.info.reset();
+  systems.interiors?.before();
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
+  systems.interiors?.render();
   // the 3D scene only, before the upscale pass, and always a whole frame: with the shadow map also when this one kept it
   const kept = dayNight.shadowKept;
   frame.calls = renderer.info.render.calls + (kept.now ? kept.calls : 0);
   frame.triangles = renderer.info.render.triangles + (kept.now ? kept.triangles : 0);
-  picture.render(camera, scene.fog, ctx);
-  if (!ao.render(camera, scene.fog)) {
+  picture.render(systems.interiors?.depthCamera() ?? camera, scene.fog, ctx);
+  if (!ao.render(systems.interiors?.depthCamera() ?? camera, scene.fog)) {
     renderer.setRenderTarget(null);
     renderer.render(blitScene, blitCamera);
   }
@@ -520,9 +525,11 @@ function autoStep() {
 
 // For debugging and automated screenshots. `loading` is true until everything is
 // there and the streets are full, `playing` once the player is in (src/loading.js).
-window.__sim = { steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
+window.__sim = { get interiors() { return systems.interiors; }, steady, THREE, renderer, scene, camera, player, collision, buildings, get close() { return buildings.close; }, get streets() { return systems.streets; }, ground, get surface() { return ctx.surface; }, get props() { return ctx.props; }, get transit() { return ctx.transit; }, frame, ctx, systems, quality, setQuality, ao, picture, weather, get loading() { return loading || !!ctx.life?.empty; }, get playing() { return playing; }, get clock() { return ctx.clock; }, get target() { return target; }, get bench() { return bench; } };
 
 await theRest();
+systems.interiors = createInteriors(ctx, () => target); // the insides of the buildings: docs/plan-interiors.md
+await systems.interiors.ready; // ?inside=
 const more = whole ? null : holdBack();
 if (!whole) { more(); last = performance.now(); requestAnimationFrame(tick); await settle(); }
 loading = false;
