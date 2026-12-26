@@ -77,4 +77,5 @@ heights win; the lead may decide otherwise in `HEIGHTS`.
 4. The alley as it is today, Warren's back wall after the renovation, the opening on Warren's west side (a steel door stands there).
 5. 110-112: how deep the later block is (7.5 m stands), the windows of storeys 3 and 4, the roof.
 6. Towers B and C when finished (2027, 2028): drawn as A. A's roof screen is stepped in W26; the game keeps its even band.
-7. Three more stump pits seen in W22, any replanting since; the kind of the court's tree; whether the shade sails seen in the court in 2026 stay.
+7. Two large trees beside the steel stair of 111 in T23 (2023): not in the city's list of December 2026 and gone in S26, so not drawn; whether
+   they are replanted after the works. Three more stump pits seen in W22, any replanting since; the kind of the court's tree; whether the shade sails seen in the court in 2026 stay.

@@ -13,7 +13,7 @@ G = None
 
 PLAIN = {
     "warren_aggregate_concrete": (176, 166, 148), "warren_alley_concrete": (168, 163, 152), "warren_void": (98, 95, 90),
-    "warren_copper_frame": (160, 112, 86), "warren_strip_metal": (62, 68, 75), "warren_line_stone": (206, 184, 152),
+    "warren_copper_frame": (166, 130, 110), "warren_strip_metal": (62, 68, 75), "warren_line_stone": (206, 184, 152),
     "warren_door_steel": (132, 137, 140), "warren_dock_metal": (150, 153, 154),
 }
 COURSE = 3.2                        # m: height of one tile of the painted brick

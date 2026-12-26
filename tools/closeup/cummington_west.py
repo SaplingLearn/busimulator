@@ -29,7 +29,7 @@ PLAIN = {
     "cmw_creambar_frame": (228, 220, 190), "cmw_peach_paint": (216, 200, 174), "cmw_mauve_paint": (180, 164, 158),
     "cmw_alley_brick": (208, 200, 180), "cmw_alleybar_frame": (120, 132, 122), "cmw_lining_paint": (220, 220, 214),
     "cmw_brown_paint": (90, 58, 52), "cmw_creamblock_paint": (204, 190, 154), "cmw_rowlock_paint": (201, 203, 198),
-    "cmw_coping_metal": (44, 44, 46), "cmw_stair_steel": (141, 151, 156), "cmw_stair_metal": (122, 130, 136),
+    "cmw_coping_metal": (44, 44, 46), "cmw_stair_mesh": (158, 168, 175), "cmw_stair_steel": (141, 151, 156), "cmw_stair_metal": (122, 130, 136),
     "block_a0867d": (160, 134, 125), "block_8a7876": (138, 120, 118), "block_b5ac98": (181, 172, 152),
     "cmw_stable_brick": (158, 106, 90), "cmw_later_brick": (148, 98, 84), "cmw_archring_brick": (136, 88, 75),
     "cmw_buffpaint_brick": (184, 168, 148), "cmw_wornbuff_brick": (164, 146, 128), "cmw_worn_brick": (116, 78, 72), "cmw_rough_granite": (185, 177, 163),
@@ -270,11 +270,17 @@ def stair(f, u, look):
     a, b, c = u, u + 4.5, u + 6.8                            # foot of the flight, edge of the landing, its far end
     post = K.flat_section(.12, .12)
 
+    def infill(p, q):                                        # the mesh between the rails, seen from both sides
+        lo, hi = [(*r[:1], r[1] + .16, r[2]) for r in (p, q)], [(*r[:1], r[1] + .94, r[2]) for r in (q, p)]
+        w.face(d, "cmw_stair_mesh", lo + hi)
+        w.face(d, "cmw_stair_mesh", (lo + hi)[::-1])
+
     def flight(ua, ya, ub, yb, o0, o1):
         n = round(abs(yb - ya) / .18)
         for o in (o0 + .03, o1 - .03):
             K.tube(m, w, [(ua, ya - .05, o), (ub, yb - .05, o)], K.flat_section(.06, .28), st)
             K.pipe_rail(d, w, [(ua, ya + .05, o), (ub, yb + .05, o)], h=.98, rails=3, mat=st, r=.022, every=1.3, square=True, effort=0)
+            infill((ua, ya, o), (ub, yb, o))
         for k in range(1, n):
             t = k / n
             x, y = ua + (ub - ua) * t, ya + (yb - ya) * t
@@ -289,6 +295,9 @@ def stair(f, u, look):
     landing(a - 1.6, a + .6, high, in0, out0 + .3)
     K.pipe_rail(d, w, [(b, mid, out1 - .05), (c - .05, mid, out1 - .05), (c - .05, mid, in0 + .1)], h=1.05, rails=4, mat=st, r=.022, every=1.0, square=True, effort=0)
     K.pipe_rail(d, w, [(a - 1.55, high, in0 + .1), (a - 1.55, high, out0 + .25), (a + .6, high, out0 + .25)], h=1.05, rails=4, mat=st, r=.022, every=1.0, square=True, effort=0)
+    for y, pts in ((mid, ((b, out1 - .05), (c - .05, out1 - .05), (c - .05, in0 + .1))), (high, ((a - 1.55, in0 + .1), (a - 1.55, out0 + .25), (a + .6, out0 + .25)))):
+        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+            infill((x0, y, z0), (x1, y, z1))
     w.box(m, mt, a - .03, a + .03, -.1, 2.1, in0, in1, "flrk")       # a sheet closes the space under the upper flight
     # posts, and the crossed ties under the landing
     for x, o, y in ((a - .1, out1 + .02, 2.55), (b, out1 + .02, 5.0), (c, out1 + .02, 5.55), (c, in0 + .1, 5.55), (a - 1.6, out0 + .3, 6.95), (a + .6, out0 + .3, 6.95), (a - 1.6, in0 + .1, 6.95)):
