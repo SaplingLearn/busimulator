@@ -247,8 +247,8 @@ def build(I, b):
     lobby_low = I.room("lower lobby", -1, rect=(14.25, 26.6, 17.2, 28.9), floor_mat="chapel_tile", **low)
 
     # ---- ways
-    I.entry(narthex, 0)
-    I.entry(narthex, 2)
+    for k in (k for k in (0, 2) if k < len(b.doors)):    # the outside draws one door or three
+        I.entry(narthex, k)
     for u in (5.3, AXIS, 12.1):
         pointed_doors(I, narthex, nave, u, 1.6, 2.35, state="open", into=nave)
     oak = dict(leaf="chapel_carve", frame="chapel_screen")

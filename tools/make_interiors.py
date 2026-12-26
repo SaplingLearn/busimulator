@@ -21,6 +21,7 @@ import multiprocessing
 import pathlib
 import sys
 import time
+import traceback
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -99,6 +100,9 @@ def work(ref):
         I = draw(mod, row, kit, mats)
     except _builder.PlanError as e:
         return ref, name, None, None, None, None, [str(e)], []
+    except Exception as e:                               # one building that fails must not stop the others
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        return ref, name, None, None, None, None, [f"{type(e).__name__}: {e} ({pathlib.Path(at.filename).name}:{at.lineno})"], []
     data, doors, parts, st = _format.building_file(I, mats)
     if len(data) > _format.most(ref):
         I.error(f"the file has {len(data):,} bytes, at most {_format.most(ref):,}")
