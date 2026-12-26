@@ -25,6 +25,9 @@ export async function loadProps() {
     const [x, z] = toWorld(prop.lnglat[0], prop.lnglat[1]);
     gltf.scene.position.set(x, 0, z);
     gltf.scene.rotation.y = bearingToRotationY(prop.bearing);
+    gltf.scene.traverse(({ material: m }) => { // the blocks of stone are jointed like the buildings' (building-surface.js)
+      if (m?.name.startsWith('granite')) m.name = `blk_${m.name}`;
+    });
     const merged = mergeBuildings(gltf.scene); // bakes the placement into the vertices
     merged.group.name = prop.id;
     group.add(merged.group);

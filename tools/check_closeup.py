@@ -21,7 +21,8 @@ close triangles per building and per 25 m cell. It FAILS, with exit code 1, on
     has more degenerate faces than it had there
 
 With --area or --building only those buildings are built, so a cell counts only their triangles:
-run it once without before calling an area finished.
+run it once without before calling an area finished. Without them the pass over the bare walls at the end
+(tools/closeup/bare_walls.py) is looked at the same way, wall by wall.
 """
 import argparse
 import json
@@ -73,7 +74,7 @@ class _Nowhere:
 def run(gen, wanted):
     """The generator's own loop with a look at every building as it is finished. Returns the
     records, and the seconds the closeup modules took."""
-    records, took = [], [0.0]
+    records, took, last = [], [0.0], []
     finish, select = gen.closeup.finish, gen.select_buildings
 
     def watch(closeup, mesh, b, ctx, vols, top):
@@ -93,6 +94,12 @@ def run(gen, wanted):
     def stop(*a, **k):
         raise Built
     gen.closeup.finish = watch
+    last.append(gen.CLOSEUP.bare_walls.run)
+
+    def end(*a):                                    # the pass over all the buildings: main() here looks at it by itself
+        last.append(a)
+        raise Built
+    gen.CLOSEUP.bare_walls.run = end
     if wanted is not None:
         gen.select_buildings = lambda *a: [b for b in select(*a) if b.ref in wanted]
     for name in ("MODELS_DIR", "MANIFEST", "FOOTPRINTS", "LIT_BIN"):
@@ -106,12 +113,52 @@ def run(gen, wanted):
     sys.stdout = sys.stderr
     try:
         gen.main()
-        sys.exit("check_closeup.py: main() did not reach write_glb; bring run() here in line with it")
+        sys.exit("check_closeup.py: main() did not reach the pass over the bare walls; bring run() here in line with it")
     except Built:
         pass
     finally:
         sys.argv, sys.stdout = argv, out
-    return records, took[0]
+    return records, took[0], last
+
+
+def check_walls(gen, records, tops, cells, last):
+    """The faults of the pass over the bare walls: {building: [(kind, text)]}. Its pieces must keep the rules of the close tier."""
+    if len(last) < 2:
+        return {}, [0, 0, 0]
+    (go, (mesh, ctx, done)), faults, grown = last, {}, [0, 0, 0]
+    by, near = {r["ref"]: r for r in records}, {}
+    tiers = {"main": mesh, "detail": mesh.detail, "close": mesh.close}
+    now = lambda: {t: {m: (p.n, len(p.polys), len(p.idx)) for m, p in x.prims.items()} for t, x in tiers.items()}
+    at = [now()]
+    before = {t: sum(len(p.idx) for p in x.prims.values()) for t, x in tiers.items()}
+
+    def note(ref):
+        was, at[0] = at[0], now()
+        new = {t: [(m, x.prims[m], was[t].get(m, (0, 0, 0)), e) for m, e in at[0][t].items() if e[0] > was[t].get(m, (0,))[0]] for t, x in tiers.items()}
+        r = by.get(ref)
+        if not r:                                   # a background house: it has no record, and nothing on it to bump into
+            return
+        if ref not in near:
+            main = [t for part in r["parts"]["main"] for t in triangles(part)]
+            near[ref] = Near(main, FAR), low_of(main)
+        f = check_close(gen, {**r, "parts": new, "near": near[ref]}, tops, cells)
+        if f:
+            faults.setdefault(ref, []).extend((k, "on a bare wall: " + t) for k, t in f)
+    go(mesh, ctx, done, note)
+    return faults, [(sum(len(p.idx) for p in x.prims.values()) - before[t]) // 3 for t, x in tiers.items()]
+
+
+def low_of(main):
+    """The main geometry a player meets below head height, laid flat."""
+    return Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD], STAND)
+
+
+class Either:
+    def __init__(self, *near):
+        self.near = near
+
+    def within(self, p, d):
+        return any(n.within(p, d) for n in self.near)
 
 
 def triangles(part):
@@ -202,9 +249,9 @@ def check_close(gen, rec, tops, cells):
     faults, seen, stands = [], set(), set()
     ctx = rec["ctx"]
     main = [t for part in rec["parts"]["main"] for t in triangles(part)]
-    walls = Near(main, FAR)
-    # the main geometry a player meets below head height, laid flat
-    low = Near([tuple((q[0], 0.0, q[2]) for q in t) for t in main if min(q[1] for q in t) < HEAD], STAND)
+    walls, low = Near(main, FAR), low_of(main)
+    if "near" in rec:
+        walls, low = Either(rec["near"][0], walls), Either(rec["near"][1], low)
     foot = {}
     for part in rec["parts"]["close"]:
         mat = part[0]
@@ -285,7 +332,7 @@ def main():
             if mod is None:
                 ap.error(f"tools/closeup/ has no module {name}")
             wanted |= set(getattr(mod, "BUILDINGS", ()))
-    records, took = run(gen, wanted)
+    records, took, last = run(gen, wanted)
     if wanted is not None and wanted - {r["ref"] for r in records}:
         ap.error("not a modelled building: " + ", ".join(sorted(wanted - {r["ref"] for r in records})))
 
@@ -316,6 +363,11 @@ def main():
                     f.append(("degenerate face", f"{r['worn']} in the detail tier, there were {was.get('degenerate', 0)}"))
         if f:
             faults[r["ref"]] = f
+    if wanted is None and not a.write_baseline:
+        bare, grown = check_walls(gen, records, tops, cells, last)
+        for ref, f in bare.items():
+            faults.setdefault(ref, []).extend(f)
+        print("the pass over the bare walls and the seams adds {:,} main, {:,} detail and {:,} close triangles".format(*grown), file=sys.stderr if a.json == "-" else sys.stdout)
     crowded = sorted(((sum(share.values()), c) for c, share in cells.items() if sum(share.values()) > CELL_LIMIT), reverse=True)
     fullest = sorted(((sum(share.values()), c) for c, share in cells.items()), reverse=True)
     total = {t: sum(r[t] for r in records) for t in ("main", "detail", "close")}

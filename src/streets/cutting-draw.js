@@ -125,9 +125,11 @@ export function drawCutting(cut, K, data) {
       const q = (a, b, c, d) => (side > 0 ? K.quad(a, b, c, d) : K.quad(d, c, b, a));
       const foot = wet(mx + n[i][0] * 1.2, mz + n[i][1] * 1.2) ? -1.9 : -0.2;
       set('main', FIN.concrete, kind === 'deck' ? CAP : C.concrete);
-      const low = kind === 'deck' ? -DECK : 0;
-      q(at(i, 0, low), at(i + 1, 0, low), at(i + 1, 0, wallTop), at(i, 0, wallTop));                       // towards the opening
-      q(at(i, 0, wallTop), at(i + 1, 0, wallTop), at(i + 1, 0.28, wallTop), at(i, 0.28, wallTop));
+      // over a wall of the cutting it laps 14 cm down in front of it: edge to edge, the sky shone through the joint in dashes
+      const deck = kind === 'deck', low = deck ? -DECK : -0.14, lip = deck ? 0 : -0.03;
+      q(at(i, lip, low), at(i + 1, lip, low), at(i + 1, lip, wallTop), at(i, lip, wallTop));               // towards the opening
+      if (!deck) q(at(i, 0.05, low), at(i + 1, 0.05, low), at(i + 1, lip, low), at(i, lip, low));
+      q(at(i, lip, wallTop), at(i + 1, lip, wallTop), at(i + 1, 0.28, wallTop), at(i, 0.28, wallTop));
       q(at(i, 0.28, wallTop), at(i + 1, 0.28, wallTop), at(i + 1, 0.28, foot), at(i, 0.28, foot));
       set('mid', FIN.mesh, 0x9da3a1); K.sheet(at(i, 0.14, wallTop), at(i + 1, 0.14, wallTop), at(i + 1, 0.14, wallTop + high), at(i, 0.14, wallTop + high));
       set('mid', FIN.steel, 0x8f9695); K.beam(at(i, 0.14, wallTop + high), at(i + 1, 0.14, wallTop + high), 0.05, 0.05);
