@@ -4,6 +4,7 @@
 //   in   { start: { base, baked, seed, busSpacing, warmSeconds, trees, walls } }   first
 //        { walls, kind }        walls that systems add later (src/collision.js addWalls)
 //        { parked }             the parked cars; the ways and walls of the ground are complete: build the rest
+//        { posts }              trunks, lamp posts and the like that people walk round
 //        { share }              { people, vehicles }: how many of them, 0..1
 //        { input, back }        one per picture: where to, seen from where; `back`: frames that are done with
 //   out  { input, frames }      the answer to each input: `input` to be used again, a frame for every step
@@ -25,7 +26,7 @@ import { buildTransitLayout } from './transit-data.js';
 import { decodeValues } from './values.js';
 
 const OURS = /^(surface-|traffic-lanes$|people-)/; // the baked values that are read here
-let world = null, core = null, wanted = null;
+let world = null, core = null, wanted = null, posts = null;
 
 /** The same steps as startFirst() and startRest() in src/world-start.js, without what is only drawn. */
 async function build({ base, baked: files, seed, busSpacing, warmSeconds, trees, walls }) {
@@ -55,6 +56,7 @@ function begin(parked) {
   core = createLifeCore(world);
   core.parked = parked;
   if (wanted) core.share(wanted);
+  if (posts) core.posts(posts);
 }
 
 const free = [], frames = [], transfer = [], answer = { input: null, frames };
@@ -74,6 +76,7 @@ async function take(data) {
   else if (data.start) await build(data.start);
   else if (data.walls) world.collision.addWalls(data.walls, data.kind);
   else if (data.parked) begin(data.parked);
+  else if (data.posts) { posts = data.posts; core?.posts(posts); }
   else if (data.share) { wanted = { ...wanted, ...data.share }; core?.share(data.share); }
 }
 // one after the other, also while the world is still being built

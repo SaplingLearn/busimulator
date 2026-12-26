@@ -4,7 +4,8 @@
 //
 // Nothing is drawn here. Each piece takes its place from the system that draws it, so what a player
 // sees and what stops them stay together when a system moves something. Everything is added as an
-// `extra` of src/collision.js: only the player meets it, walkers and cyclists keep their own rules.
+// `extra` of src/collision.js: only the player meets it, walkers and cyclists keep their own rules. Of the round things
+// walkers are told, too: they step round them (setPosts() in src/people-sim.js).
 // tools/robot.mjs checks the result: it reports drawn things one can walk through, and the reverse.
 //
 //   await addStreetSolids(ctx, { cityLights, traffic, people, treesLandscape, streetFurniture })
@@ -71,6 +72,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   await breathe();
   let n = col.addWalls(walls, 'street-solid', { extra: true });
+  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, w.base ?? 0])));
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)

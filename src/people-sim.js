@@ -7,6 +7,7 @@
 //                                        WARM_SECONDS simulated so queues at reds have formed
 //   sim.step(dt, T, hours, fx, fz)       advance; T = clock seconds after the step
 //   sim.writeObstacles(obstacles)        add every walker and cyclist (ctx.obstacles)
+//   sim.setPosts(list)                  thin things on the pavement that people walk round: x, z, radius, foot of each
 //   sim.setShare(k)                      k (0..1) of the usual number, for a slower computer. The stops keep their
 //                                        people. While it runs the number falls out of sight and grows from
 //                                        outside the area; reset() starts with it
@@ -883,6 +884,43 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     return AVD;
   }
+  // ---- trunks, lamp posts and the like: known by the cells of a grid they are near to ----
+  const GRID = 4, NEAR = 1.6, PASS = 0.2, posts = new Map(); // m; NEAR: how far off a post is in a cell's list; PASS: half a body, an arm may brush by
+  let postList = null;
+  function setPosts(list) {
+    posts.clear(); postList = list?.length ? list : null;
+    for (let o = 0; postList && o < list.length; o += 4) {
+      const cx = list[o], cz = list[o + 1], m = NEAR + list[o + 2];
+      for (let a = Math.floor((cx - m) / GRID); a <= Math.floor((cx + m) / GRID); a++) for (let b = Math.floor((cz - m) / GRID); b <= Math.floor((cz + m) / GRID); b++) {
+        const key = a * 65536 + b, l = posts.get(key); if (l) l.push(o); else posts.set(key, [o]);
+      }
+    }
+  }
+  const postsAt = (px, pz) => posts.get(Math.floor(px / GRID) * 65536 + Math.floor(pz / GRID));
+  /** Bend the walking direction round a post close ahead; result in AVD. */
+  function aroundPosts(i, dx, dz) {
+    AVD.x = dx; AVD.z = dz;
+    const l = postsAt(x[i], z[i]); if (!l) return;
+    for (let q = 0; q < l.length; q++) {
+      const o = l[q], ox = postList[o] - x[i], oz = postList[o + 1] - z[i], ahead = ox * dx + oz * dz;
+      if (ahead < 0 || ahead > NEAR || Math.abs(postList[o + 3] - y[i]) > 1.5) continue;
+      const side = ox * -dz + oz * dx, clear = postList[o + 2] + PASS + 0.1; // > 0: it is to my right
+      if (Math.abs(side) >= clear) continue;
+      const k = (clear - Math.abs(side)) / clear * (1.2 - ahead / NEAR) * (side > 0 ? -1 : 1), nx = dx - dz * k, nz = dz + dx * k, n = hyp(nx, nz) || 1;
+      AVD.x = nx / n; AVD.z = nz / n;
+    }
+  }
+  /** Out of a post, a little every step, unless that leads onto the road or into a wall. */
+  function besidePosts(i, dt) {
+    const l = postsAt(x[i], z[i]); if (!l) return;
+    for (let q = 0; q < l.length; q++) {
+      const o = l[q], ex = x[i] - postList[o], ez = z[i] - postList[o + 1], lim = postList[o + 2] + PASS, dd = hyp(ex, ez);
+      if (dd >= lim || dd < 1e-3 || Math.abs(postList[o + 3] - y[i]) > 1.5) continue;
+      const k = Math.min(lim - dd, 1.5 * dt) / dd, nx = x[i] + ex * k, nz = z[i] + ez * k;
+      if ((places.roadClear(nx, nz) < 0 && places.roadClear(x[i], z[i]) >= 0) || !collision.isFree(nx, nz, BODY - 0.04)) continue;
+      x[i] = nx; z[i] = nz;
+    }
+  }
   // the push direction out of the last box hit (a typed array: a captured number would be boxed)
   const BP = new Float64Array(2);
   function insideBox(k, px, pz, pad) {
@@ -999,6 +1037,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     }
     dx /= dl; dz /= dl;
     if (AV.length) { aroundDiscs(i, dx, dz); dx = AVD.x; dz = AVD.z; }
+    if (postList) { aroundPosts(i, dx, dz); dx = AVD.x; dz = AVD.z; }
     const onX = onEdgeCrossing[i] >= 0;
     let v = pref[i] * (onX ? 1.15 : 1);
     if (c.end) v = Math.min(v, 0.4 + dl * 0.8);
@@ -1016,6 +1055,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const crossingHere = roadEdge[rE[base + k]] !== 0 || (k + 1 < n - 1 && cleared[i] === k + 1 && roadEdge[rE[base + k + 1]] !== 0);
     if (!crossingHere && places.roadClear(x[i] + dx * 0.6, z[i] + dz * 0.6) < 0 && places.roadClear(x[i], z[i]) >= 0) sp = 0;
     integrate(i, dt, dx * sp + s.sepX, dz * sp + s.sepZ, 3.5);
+    if (postList) besidePosts(i, dt);
     // stuck: yield by index, then reroute, then (unseen) vanish
     if (speed[i] < 0.15) {
       stuck[i] += dt;
@@ -1079,6 +1119,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     let v = Math.min(pref[i] * 0.9, 0.25 + d * 0.9);
     let ux = dx / d, uz = dz / d;
     if (AV.length && d > 1.2) { aroundDiscs(i, ux, uz); ux = AVD.x; uz = AVD.z; }
+    if (postList && d > 1.2) { aroundPosts(i, ux, uz); ux = AVD.x; uz = AVD.z; }
     // never step off the kerb on the way (the road is crossed only on a route, at a crossing)
     if ((act[i] !== ACT.vanish || d > 3) && places.roadClear(x[i] + ux * 0.6, z[i] + uz * 0.6) < 0 && places.roadClear(x[i], z[i]) >= 0) v = 0;
     const s = steer(i, dt, ux * v, uz * v, v, 1);
@@ -1087,6 +1128,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const rx = -uz, rz = ux;
     const x0 = x[i], z0 = z[i], onWalk = act[i] !== ACT.vanish && places.roadClear(x0, z0) >= 0;
     integrate(i, dt, ux * sp + rx * s.dodge * 0.5 + s.sepX * (d < 0.8 ? 0.3 : 1), uz * sp + rz * s.dodge * 0.5 + s.sepZ * (d < 0.8 ? 0.3 : 1), 4);
+    if (postList && d > 1.2) besidePosts(i, dt);
     // nor does making room for others push anybody off it
     if (onWalk && places.roadClear(x[i], z[i]) < 0) { x[i] = x0; z[i] = z0; vx[i] *= 0.3; vz[i] *= 0.3; }
     stand(i, dt);
@@ -1191,6 +1233,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const st = steer(i, dt, wx, wz, vmax, 1);
     const k = st.capV < vmax ? st.capV / vmax : 1;
     integrate(i, dt, wx * k + st.sepX * 0.6, wz * k + st.sepZ * 0.6, 5);
+    if (postList) besidePosts(i, dt);
     stand(i, dt);
     // so the test does not count a follower standing beside a waiting leader as stuck
     if (leaderStill) still[i] = 0;
@@ -1711,7 +1754,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     N, NB, P,
     ACT, state, act, x, y, z, hd, speed, pose, look, leader, vx, vz, still, enteredX, enteredAt, enteredJay, onEdgeCrossing, rE, rK, spotOf,
     bAlive, bx, by, bz, bh, bv, bLook, bw, bl,
-    step, reset, writeObstacles, setShare, get share() { return share; },
+    step, reset, writeObstacles, setPosts, setShare, get share() { return share; },
     /** Slots in use lie below these. */
     get used() { return used; }, get usedB() { return usedB; },
     set visible(fn) { viewFn = fn; },

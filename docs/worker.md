@@ -45,7 +45,8 @@ console says why.
 - **Buffers go back and forth** as transferables and are used again. No SharedArrayBuffer: it needs headers that the host may not send.
 - **The same world.** With the same clock and seed the streets are the same as without a worker, to the millimetre. What
   the worker cannot read from files is sent: the parked cars, and every wall that a system
-  gives to `ctx.collision.addWalls()` (not those for the player only, `extra`).
+  gives to `ctx.collision.addWalls()` (not those for the player only, `extra`). Trunks, lamp posts and other thin round things
+  go there as `{ posts }` (`setPosts()` in `src/people-sim.js`, told by `src/street-solids.js`): walkers step round them.
 
 `setShare(k)` of the two simulations (how many people and vehicles a preset has), where they have it, works the same with
 the worker: `systems.traffic.setShare(0.5)` is passed on, and kept for the case that the main thread takes over. Said for the

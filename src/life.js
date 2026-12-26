@@ -10,6 +10,7 @@
 //   life.update()                    first thing in a frame, before anything reads cars or people
 //   life.parked(park)                what the worker cannot know by itself
 //   life.cars.setShare(k), life.people.setShare(k)   as of the simulations: how many of them there are, 0..1
+//   life.people.setPosts(list)       and what they walk round
 //   life.empty                       true until the streets have been filled for the first time
 //   life.failed                      the worker is gone: go on without it
 import { AT, carsJumped, IN, MOST, peopleJumped, readFrame, STEP, timeOf } from './life-core.js';
@@ -54,6 +55,7 @@ export function createLife(port, ctx, files = {}) {
     if (m.share === undefined && k !== 1 && started && m === people) { epPeople++; people.clear(); }
     m.share = k;
   };
+  people.setPosts = (posts) => { if (!life.failed) port.postMessage({ posts }); };
 
   function fail(why) {
     if (life.failed) return;
