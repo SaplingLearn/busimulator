@@ -131,12 +131,14 @@ Model, in each bay between the cream piers (clear width about 3.7 to 4.0 m; pain
 Sizes ESTIMATE; small shops at the street with condominiums above: READ (WBUR 2019).
 
 ### W2. 1065 Comm Ave: a real Art Deco entrance: 1,500
+**Superseded:** built whole in `tools/closeup/avenue_west.py`, see `refs/survey/avenue-west-as-built.md`.
 Where: `landmark_west_end_1065`, the centre of wall e04 (31.8 m; uc = 15.9; opening u 13.7 to 18.1, y 0 to 5.4; glass plane at o 0.15, wall front at o 0.5).
 Today: one 4.4 x 5.4 m glass sheet with seven bars and no door in it. Model: two pairs of glazed doors (each pair 1.83 x 2.13, `kit_bronze`, push bars, pulls, closers, kick rail) in the lower tier under the bar at y 2.6; a deeper transom beam 0.20 high over them; slim bars in the two tiers above; a threshold plate 4.2 x 0.25; a glow under the beam at night.
 Relief: the 30 flat strips called flutes become rounded flutes (5 a pilaster, 0.07 wide, 4 facets, y 0.5 to 8.8) on the four pilasters at uc -4.35, -2.75, +2.75, +4.35; a 0.03 bevel round each step of the stepped panel (y 6.0 to 8.5) and along the stepped top (9.0, 9.9, 10.8); a moulded cap on each pilaster.
 READ: "1929 Art Deco design by Harold Field Kellogg on the center of the facade" (BU Today 2011). NOT RESOLVED: every ornament. Keep the present abstract steps, add no figure, sunburst, eagle or car.
 
 ### W3. 1065 Comm Ave: the eight showroom bays: 1,500
+**Superseded:** built whole in `tools/closeup/avenue_west.py`, see `refs/survey/avenue-west-as-built.md`.
 Where: walls e02 (35.8 m) and e04 (31.8 m), 4 bays each. The painted display window in an 8.0 m bay is 6.1 wide, y 0.75 to 3.4, with a small-paned transom above.
 Model: bars on the painted mullions (3) and the transom line, 0.05 wide, 0.14 to 0.16 proud; sloped sill 0.10 x 0.12; base mould on the cream plinth; a cap and base profile on each pier; one blank sign band per wall, 0.6 high, y 4.9 to 5.5, 60 percent of the wall long; two automatic-door-size leaves are NOT needed here (the entrance is W2). Sizes ESTIMATE.
 
@@ -150,6 +152,7 @@ Today: a brick house front, and **the building's only door is on the back lane**
 READ: "Built in 1919, the building was designed as one of the glamorous new automotive showrooms", three storeys, "great glass windows", "on the corner of Comm Ave and Babcock Street" (ehiestand.com/essays-ellis); owner a school foundation (BU IMP 2013, Site G). The roof sign is gone: do not build it.
 
 ### W5. 1027-1033 Comm Ave: shops on the ground floor: 3,000 (plus about 40 on `mesh`)
+**Superseded:** built whole in `tools/closeup/avenue_west.py`, see `refs/survey/avenue-west-as-built.md`.
 Where: S wall 31.4 m, 11 bays of 2.88. Today 11 domestic windows and a dark door that lands on the middle one, its canopy hanging over both neighbours.
 - 1,400: four shopfronts (bays 0-1, 2-3, 7-8, 9-10) with frames, base panel, blank fascia, two short plain awnings; the residential door in bay 5 as a narrow recessed-looking case: door 0.91 x 2.13, side light, transom, intercom, number plate. Same band question as W4 (L3);
 - 700: 33 windows above on S: hung sash effort 1 on storey 1, effort 0 on 2 and 3;
@@ -210,6 +213,7 @@ Colour: cream stucco, one shade darker for the infill, not the grey-green it is 
 Clay tile ESTIMATE (no text confirms it). Roof form: see section 5.
 
 ### W16. 1065 Comm Ave: the blank north and east walls: 2,500 (plus about 40 on `mesh`)
+**Superseded:** built whole in `tools/closeup/avenue_west.py`, see `refs/survey/avenue-west-as-built.md`.
 Where: N 67.6 m (sidewalk 0.9 to 2.9 m off) and E 91.7 m (Alcorn Street; the mapped sidewalk overlaps this wall by 0.2 to 1.1 m, so **nothing more than 0.10 proud below 2.2 m on E**).
 Today: flat `wall_buff`, 0 to 7.8 m, no joint, door or pipe. The coming surface shader gives `wall_buff` real brick; the rest is geometry:
 - shallow brick piers 0.6 wide, 0.08 proud every 7.5 m, y 0.35 to 6.6 (9 on N, 12 on E), a base course 0.35, a brick ledge at 6.6;
@@ -219,6 +223,7 @@ Today: flat `wall_buff`, 0 to 7.8 m, no joint, door or pipe. The coming surface 
 A grocery needs such doors, their places are ESTIMATE. No windows: whether some are bricked up is NOT RESOLVED.
 
 ### W17. 1065 Comm Ave: alley side and top: 1,200
+**Superseded:** built whole in `tools/closeup/avenue_west.py`, see `refs/survey/avenue-west-as-built.md`.
 W wall 87.2 m, on the 3.9 m alley with the Packard Building (mapped path 0.2 to 0.7 m off): two steel doors, four louvres or vent hoods above 2.4 m, four downspouts, four wall packs (the alley is black at night), pipes: 850. Coping joints every 1.5 m, flashing, scuppers: 350. All ESTIMATE.
 
 ### W18. Packard Building: piers: 2,900

@@ -23,10 +23,10 @@ G = None
 PLAIN = {
     "aw_874_paint": (217, 216, 210), "aw_874_trim": (226, 225, 219), "aw_874_side_paint": (201, 197, 187), "aw_874_urn_stone": (236, 235, 230),
     "aw_874_frame": (43, 45, 47), "aw_874_rail_iron": (30, 31, 32), "aw_874_step_concrete": (176, 173, 165),
-    "aw_1010_stucco": (221, 210, 184), "aw_1010_pier_brick": (138, 81, 64), "aw_1010_base_concrete": (169, 166, 157), "aw_1010_coping_metal": (58, 54, 51),
+    "aw_1010_stucco": (221, 210, 184), "aw_1010_pier_brick": (132, 84, 69), "aw_1010_base_concrete": (169, 166, 157), "aw_1010_coping_metal": (58, 54, 51),
     "aw_1010_frame": (38, 40, 43), "aw_1010_block_paint": (168, 164, 154), "aw_1010_spandrel_brick": (111, 75, 66),
-    "aw_1027_brick": (110, 74, 63), "aw_1027_side_brick": (154, 108, 88), "aw_1027_field_paint": (142, 59, 52), "aw_1027_worn_paint": (150, 78, 66),
-    "aw_1027_band_paint": (181, 167, 170), "aw_1027_fascia": (58, 53, 53), "aw_1027_frame": (211, 211, 207), "aw_1027_sill_stone": (150, 138, 130),
+    "aw_1027_brick": (106, 75, 65), "aw_1027_side_brick": (142, 108, 92), "aw_1027_field_paint": (138, 74, 67), "aw_1027_worn_paint": (146, 96, 84),
+    "aw_1027_band_paint": (174, 167, 169), "aw_1027_fascia": (58, 53, 53), "aw_1027_frame": (211, 211, 207), "aw_1027_sill_stone": (150, 138, 130),
     "aw_1027_sign_green": (62, 84, 74), "aw_1027_sign_grey": (120, 122, 126), "aw_1027_sign_cream": (214, 206, 186),
     "aw_1028_wall_paint": (201, 200, 204), "aw_1028_coping_metal": (69, 70, 75), "aw_1028_frame": (31, 32, 35), "aw_1028_shop_brick": (87, 67, 59), "aw_1028_rail_paint": (216, 194, 74),
     "aw_1065_stone": (207, 200, 186), "aw_1065_shade_stone": (179, 171, 157), "aw_1065_frame": (74, 59, 48), "aw_1065_sign_dark": (38, 38, 42), "aw_1065_sign_white": (232, 230, 222),
@@ -64,10 +64,13 @@ def shopglass(f, u0, u1, y0, y1, lites, bars=(), frame="ws_dark_frame", depth=.2
         c, leaves, lw, h = door
         a, z = c - leaves * lw / 2, c + leaves * lw / 2
         parts = [(u0, a - .04), (z + .04, u1)]
+        for x in (a, z):                                            # the posts the leaves hang on
+            b.box(m, frame, x - .05, x + .05, foot, floor + h, 0, .07, "flr")
         WS.glass_doors(m, s.ctx, w, c, -depth, leaves, lw, h, y=floor, frame=frame, light=light, hours=hours)
         WS.glaze(m, s.ctx, w, (a - .04, z + .04, floor + h, y1), -depth, max(1, round((z - a) / 1.6)), [y for y in bars if y > floor + h + .3], frame, light, hours)
     for a, z in parts:
-        if z - a < .3:
+        if z - a < .3:                                              # (too narrow for glass: a frame member)
+            b.rect(m, frame, a, z, foot, y1, .02)
             continue
         n = max(1, round(lites * (z - a) / (u1 - u0)))
         WS.glaze(m, s.ctx, w, (a, z, y0, y1), -depth, n, bars, frame, light, hours)
@@ -440,7 +443,7 @@ def b1065(s):
         t.box(s.d, S, u - e * .36, u + e * .36, .55, neck, o, o + .035, "flrt")
         for x in (-.18, 0, .18):                                    # three flutes in the middle strip
             t.box(s.c, SH, u + e * x - .018, u + e * x + .018, 5.7, neck - .1, o + .035, o + .045, "flr")
-        t.box(s.d, S, a - .03, b + .03, -.1, .42, 0, o + .04, "flrt")
+        t.box(s.d, S, a - .03, b + .03, -.1, .42, 0, o + (.04 if o > .1 else .015), "flrt")     # (the pavement of the side street runs into the wall)
 
     def bands(q, gaps=()):
         """The carved band over the glass (its ornament is not known: a plain raised band), the fluted band under the coping."""
