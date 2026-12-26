@@ -17,7 +17,9 @@ import { way } from './ways.js';
 import { ROAD_Y } from '../surface-levels.js';
 import { lookUniforms, skyUniforms } from '../look.js';
 import { MIRROR_GLSL, mirrorUniforms } from '../look-mirror.js';
-import { BANK_CELL, BANK_FAR, CAUSTIC_GLSL, bankUniforms } from './water-light.js';
+import { BANK_CELL, BANK_FAR, BANK_LOW, CAUSTIC_GLSL, bankUniforms } from './water-light.js';
+import { FAR_GLSL, farUniforms } from './skyline.js';
+import { FISH, LIFE_GLSL, SHOALS, lifeUniforms } from './water-life.js';
 
 export const WATER_Y = -1.05;
 export const SKY = {}; // filled by bindWaterSky()
@@ -114,24 +116,6 @@ export function createRiver({ data, river, decks, K }) {
     edges.push({ ax, az, bx, bz, nx, nz, L, p, i: i / 2 });
   }
   const bankDist = (x, z) => { let d = 60; for (const e of edges) { const t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L))); d = Math.min(d, hyp(e.ax + (e.bx - e.ax) * t - x, e.az + (e.bz - e.az) * t - z)); } return d; };
-  { // the map of the banks: distances along each edge, no more than BANK_FAR away
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
-    x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR);
-    for (const e of edges) {
-      const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - BANK_FAR - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + BANK_FAR - x0) / BANK_CELL));
-      const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - BANK_FAR - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + BANK_FAR - z0) / BANK_CELL));
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const x = x0 + (c + 0.5) * BANK_CELL, z = z0 + (r + 0.5) * BANK_CELL, t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L)));
-        const dx = x - e.ax - (e.bx - e.ax) * t, dz = z - e.az - (e.bz - e.az) * t, d = hyp(dx, dz), i = r * w + c;
-        if (d < Math.abs(D[i]) - 1e-6) D[i] = dx * e.nx + dz * e.nz >= 0 ? d : -d; // below 0 on land
-      }
-    }
-    const px = new Uint8Array(w * h);
-    for (let i = 0; i < px.length; i++) px[i] = D[i] === BANK_FAR && !wet(x0 + (i % w + 0.5) * BANK_CELL, z0 + (Math.floor(i / w) + 0.5) * BANK_CELL) ? 0 : Math.round(255 * Math.max(0, D[i]) / BANK_FAR);
-    const t = new THREE.DataTexture(px, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
-    bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
-  }
   const wp = [], wd = [];
   const CELL = 40; // small cells: the sheet's distance to the bank is interpolated over them
   const seen = new Set();
@@ -160,6 +144,33 @@ export function createRiver({ data, river, decks, K }) {
     if (e.p.big) return 'riprap';
     return level.some((l) => hyp(l.quad[0] - x, l.quad[1] - z) < 60) && z > 60 && z < 290 ? 'wall' : 'earth';
   };
+  // The map of the banks: metres from the water's edge, that is from where each kind of bank goes under (PROF below); and from the top of the bank
+  const EDGE = { wall: 0.53, riprap: 1.98, earth: 1.86 };
+  let nearBank;
+  {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const e of edges) { x0 = Math.min(x0, e.ax, e.bx); x1 = Math.max(x1, e.ax, e.bx); z0 = Math.min(z0, e.az, e.bz); z1 = Math.max(z1, e.az, e.bz); }
+    x0 -= BANK_FAR; z0 -= BANK_FAR; const w = Math.ceil((x1 + BANK_FAR - x0) / BANK_CELL), h = Math.ceil((z1 + BANK_FAR - z0) / BANK_CELL), D = new Float32Array(w * h).fill(BANK_FAR), S = new Float32Array(w * h).fill(BANK_FAR);
+    for (const e of edges) {
+      const reach = BANK_FAR + 2, off = EDGE[kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2)];
+      const c0 = Math.max(0, Math.floor((Math.min(e.ax, e.bx) - reach - x0) / BANK_CELL)), c1 = Math.min(w - 1, Math.ceil((Math.max(e.ax, e.bx) + reach - x0) / BANK_CELL));
+      const r0 = Math.max(0, Math.floor((Math.min(e.az, e.bz) - reach - z0) / BANK_CELL)), r1 = Math.min(h - 1, Math.ceil((Math.max(e.az, e.bz) + reach - z0) / BANK_CELL));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const x = x0 + (c + 0.5) * BANK_CELL, z = z0 + (r + 0.5) * BANK_CELL, t = Math.max(0, Math.min(1, ((x - e.ax) * (e.bx - e.ax) + (z - e.az) * (e.bz - e.az)) / (e.L * e.L)));
+        const dx = x - e.ax - (e.bx - e.ax) * t, dz = z - e.az - (e.bz - e.az) * t, d = hyp(dx, dz), i = r * w + c;
+        if (d < Math.abs(D[i]) - 1e-6 || (D[i] === BANK_FAR && d < reach)) { D[i] = dx * e.nx + dz * e.nz >= 0 ? d : -d; S[i] = D[i] - off; } // below 0 on land
+      }
+    }
+    const px = new Uint8Array(w * h * 2), cut = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
+    for (let i = 0; i < w * h; i++) {
+      const dry = D[i] === BANK_FAR && !wet(x0 + (i % w + 0.5) * BANK_CELL, z0 + (Math.floor(i / w) + 0.5) * BANK_CELL);
+      px[i * 2] = dry ? 0 : cut((S[i] - BANK_LOW) / (BANK_FAR - BANK_LOW)); px[i * 2 + 1] = dry ? 0 : cut(D[i] / BANK_FAR);
+    }
+    const t = new THREE.DataTexture(px, w, h, THREE.RGFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+    bankUniforms.uBankMap.value = t; bankUniforms.uBankBox.value.set(x0, z0, 1 / (w * BANK_CELL), 1 / (h * BANK_CELL));
+    /** Metres to the water's edge at (x, z), 0 on land. */
+    nearBank = (x, z) => { const c = Math.floor((x - x0) / BANK_CELL), r = Math.floor((z - z0) / BANK_CELL); return c >= 0 && r >= 0 && c < w && r < h ? Math.max(0, (px[(r * w + c) * 2] / 255) * (BANK_FAR - BANK_LOW) + BANK_LOW) : z < -200 && wet(x, z) ? BANK_FAR : 0; };
+  }
   const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
   const walls = [];
   const inner = (e, d, end) => { // the bank's foot at a corner: mitred with the next edge
@@ -305,7 +316,7 @@ export function createRiver({ data, river, decks, K }) {
 
   // where there is water to be seen: middles of the sheet's cells, for switching mask and sheet off
   const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); }
-  return { maskMesh, water, walls, edges, level, wet, covered, spots, reach: CELL * 0.6 };
+  return { maskMesh, water, walls, edges, level, wet, covered, spots, nearBank, kindAt, reach: CELL * 0.6 };
 }
 
 /** The rowing boat that passes now and then: one mesh, bow to +x, its waterline at y = 0. */
@@ -345,6 +356,9 @@ export function bindWaterSky(U) { Object.assign(SKY, U); }
 
 export const LIGHTS = 16; // lamps nearest to the eye whose light runs down the water at night
 
+// lookState.y: 0 low has the plain river: three sets of ripples under a clear sky, the dark line of the far bank, lamps. From medium up
+// (`rich`): smooth and ruffled patches that the wind moves, clouds and the far side in the mirror (skyline.js), the bed near the bank with its fish
+// (water-life.js), the wet line of the shore. High and ultra: the last frame in the mirror too (src/look-mirror.js).
 export function waterMaterial() {
   const v3 = () => ({ value: new THREE.Vector3() }), col = (h) => ({ value: new THREE.Color(h) });
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
@@ -352,8 +366,9 @@ export function waterMaterial() {
     uT: { value: 0 }, uNight: { value: 0 }, uLamps: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) },
     zenith: SKY.zenith ?? col(0x6fa8dc), horizon: SKY.horizon ?? col(0xdcebf5), glowColor: SKY.glowColor ?? col(0xff8a3c), sunColor: SKY.sunColor ?? col(0xfff3dc),
     sunDir: SKY.sunDir ?? v3(), twilight: SKY.twilight ?? { value: 0 }, sunVis: SKY.sunVis ?? { value: 1 }, moonDir: SKY.moonDir ?? v3(), moonVis: SKY.moonVis ?? { value: 0 },
+    drift: SKY.drift ?? { value: new THREE.Vector2() },
   });
-  Object.assign(uniforms, lookUniforms, skyUniforms, mirrorUniforms, bankUniforms);
+  Object.assign(uniforms, lookUniforms, skyUniforms, mirrorUniforms, bankUniforms, farUniforms, lifeUniforms);
   return new THREE.ShaderMaterial({
     uniforms, fog: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
@@ -364,88 +379,133 @@ void main() { vBank = aBank; vW = position; vec4 mvPosition = modelViewMatrix * 
 }`,
     fragmentShader: /* glsl */ `
 uniform float uT, uNight, twilight, sunVis, moonVis; uniform vec4 uLamps[${LIGHTS}];
-uniform vec3 zenith, horizon, glowColor, sunColor, sunDir, moonDir;
+uniform vec3 zenith, horizon, glowColor, sunColor, sunDir, moonDir; uniform vec2 drift;
 varying float vBank; varying vec3 vW;
 uniform sampler2D lookMarks, lookGrain; uniform vec4 lookState;
 #include <fog_pars_fragment>
 ${MIRROR_GLSL}
 ${CAUSTIC_GLSL}
+${FAR_GLSL}
+${LIFE_GLSL}
 float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 // value noise with its slope: x value, yz gradient
 vec3 nd(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
   float a = h2(i), b = h2(i + vec2(1, 0)), c = h2(i + vec2(0, 1)), d = h2(i + vec2(1, 1));
   return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx)); }
+/** 0 a smooth patch, 1 a gust: patches of a few tens of metres that the wind (from the west) moves down the river, drawn out along it. */
+float windAt(vec2 p) {
+  vec2 w = mat2(0.96, -0.28, 0.28, 0.96) * p;
+  float a = nd(w * vec2(0.0062, 0.0145) + vec2(-uT * 0.010, 3.1)).x, b = nd(w * vec2(0.021, 0.058) + vec2(-uT * 0.042, uT * 0.005)).x;
+  return smoothstep(0.30, 0.72, a * 0.6 + b * 0.4);
+}
+/** The clouds of src/sky.js in the mirror, without their finest lobes. Four reads. */
+vec3 cloudsOver(vec3 sky, vec3 r, float lod) {
+  if (r.y < 0.02) return sky;
+  vec2 q = r.xz / (r.y + 0.09) + drift; float low = smoothstep(0.02, 0.14, r.y), day = sunVis * (1.0 - 0.75 * twilight), dim = dot(horizon, vec3(0.3333));
+  float ice = textureLod(lookMarks, q * vec2(0.07, 0.045), lod).a * textureLod(lookMarks, q.yx * 0.021 + 0.6, lod).b * 2.0;
+  sky = mix(sky, mix(horizon * 1.05, vec3(1.0), 0.45 * day), smoothstep(0.42, 0.85, ice) * 0.34 * low);
+  float n = 0.6 * textureLod(lookMarks, q * 0.031 + 0.11, lod).b + 0.4 * textureLod(lookMarks, q.yx * 0.083 + 0.37, lod).b;
+  vec3 shade = mix(horizon, zenith, 0.35) * (0.92 - 0.2 * smoothstep(0.58, 0.74, n)), sunny = mix(shade * 1.15, mix(vec3(dim), sunColor, 0.5) * 1.12, day);
+  return mix(sky, mix(shade, sunny, 0.62), smoothstep(0.54, 0.66, n) * 0.93 * low);
+}
+/** Rounded stones on the bed, p in cells: xy the way their top leans, z how high (0: the gap), w a number of each stone's own. */
+vec4 pebbles(vec2 p) {
+  vec2 c = floor(p), f = p - c; vec4 best = vec4(0.0);
+  for (int i = 0; i < 9; i++) {
+    vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0; float h = h2(c + o + 0.7), k = fract(h * 57.3), a = h * 19.0, C = cos(a), S = sin(a);
+    vec2 r = f - o - 0.5 - 0.5 * (vec2(h, k) - 0.5), e = vec2(C * r.x + S * r.y, (C * r.y - S * r.x) * (1.0 + 0.6 * fract(h * 91.7))) / (0.36 + 0.28 * fract(h * 23.1));
+    float d = 1.0 - dot(e, e); if (d > best.z) best = vec4(vec2(C * e.x - S * e.y, S * e.x + C * e.y), d, k);
+  }
+  best.z = sqrt(best.z); return best;
+}
 void main() {
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
-  float px = max(length(fwidth(vW.xz)), 1e-4);
+  bool rich = lookState.y > 0.5; float px = max(length(fwidth(vW.xz)), 1e-4), shore = rich ? shoreAt(vW.xz) : 0.0;
   // three sets of ripples, each let go where it gets finer than the pixels (else it sparkles)
   vec2 p = vW.xz, g = vec2(0.0); float rough = 0.0;
   mat2 r1 = mat2(0.80, 0.60, -0.60, 0.80), r2 = mat2(0.28, 0.96, -0.96, 0.28);
-  float gust = nd(p * 0.021 + uT * 0.03).x, amp = mix(0.35, 1.15, smoothstep(0.25, 0.75, gust)) * smoothstep(0.0, 7.0, vBank + 1.5);
+  float gust = rich ? windAt(p) : smoothstep(0.25, 0.75, nd(p * 0.021 + uT * 0.03).x), amp = mix(rich ? 0.16 : 0.35, 1.15, gust) * smoothstep(0.0, 7.0, (rich ? shore + 2.0 : vBank) + 1.5);
   float f1 = clamp(1.4 - px * 0.55, 0.0, 1.0), f2 = clamp(1.4 - px * 2.0, 0.0, 1.0), f3 = clamp(1.4 - px * 7.0, 0.0, 1.0);
-  g += nd(r1 * p * vec2(0.42, 0.19) + vec2(uT * 0.22, uT * 0.07)).yz * vec2(0.42, 0.19) * r1 * 0.24 * f1;
+  g += nd(r1 * p * vec2(0.42, 0.19) + vec2(uT * 0.22, uT * 0.07)).yz * vec2(0.42, 0.19) * r1 * 0.24 * f1 * (rich ? 0.45 + 0.55 / max(amp, 0.5) : 1.0);
   g += nd(r2 * p * vec2(1.7, 0.85) - vec2(uT * 0.5, uT * 0.16)).yz * vec2(1.7, 0.85) * r2 * 0.060 * f2;
   g += nd(p * 5.6 + vec2(-uT * 0.9, uT * 0.7)).yz * 0.052 * f3;
   g *= amp; rough = amp * (0.055 * (1.0 - f1) + 0.06 * (1.0 - f2) + 0.09 * (1.0 - f3));
+  if (rich) {
+    if (px < 0.15) g += ringsAt(p, uT) * smoothstep(0.15, 0.08, px);
+    vec3 wake = wakeAt(p); g = g * (1.0 - wake.z) + wake.xy * smoothstep(0.6, 0.2, px); rough *= 1.0 - 0.8 * wake.z;
+  }
   vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), R = reflect(-V, N); R.y = abs(R.y);
+  if (rich) R = normalize(R + vec3(0.0, rough * 0.45, 0.0)); // seen flat, a wave shows more of the side that leans to the eye: it mirrors higher sky
   float fres = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0); fres = mix(fres, min(fres, 0.72), clamp(rough * 5.0, 0.0, 1.0));
   // the sky it mirrors, and under it the dark line of the far bank
   vec3 sky = mix(horizon, zenith, pow(R.y, 0.55));
   float az = dot(normalize(sunDir.xz + 1e-5), normalize(R.xz + 1e-5)) * 0.5 + 0.5;
   sky = mix(sky, glowColor, clamp(twilight * pow(az, 4.0) * exp(-R.y * 8.0) * 0.9, 0.0, 0.9));
-  float e = 0.035 + 0.05 * nd(R.xz / max(0.05, abs(R.x) + abs(R.z)) * 21.0).x;
-  vec3 bank = mix(vec3(0.050, 0.075, 0.045) * (0.35 + 0.9 * dot(horizon, vec3(0.33))), horizon, 0.12);
-  sky = mix(bank, sky, smoothstep(e - 0.03 - rough, e + 0.05 + rough, R.y));
+  float hidden = 0.0; // how much of the sky something stands before
+  if (rich) {
+    sky = cloudsOver(sky, R, 0.5 + rough * 14.0);
+    if (uFarOn > 0.5) {
+      vec4 wall; vec3 glow; float gone; farSide(vW, R, rough, wall, glow, gone);
+      vec3 lit = horizon * 0.52 + sunColor * (0.42 * sunVis * smoothstep(-0.02, 0.35, sunDir.y));
+      float air = exp(-max(gone - 200.0, 0.0) * 0.0006); hidden = wall.a;
+      sky = sky * (1.0 - wall.a) + mix(horizon * wall.a, wall.rgb * lit, air) + glow * (uNight * air);
+    }
+  }
+  if (uFarOn < 0.5 || !rich) {
+    float e = 0.035 + 0.05 * nd(R.xz / max(0.05, abs(R.x) + abs(R.z)) * 21.0).x;
+    vec3 bank = mix(vec3(0.050, 0.075, 0.045) * (0.35 + 0.9 * dot(horizon, vec3(0.33))), horizon, 0.12);
+    sky = mix(bank, sky, smoothstep(e - 0.03 - rough, e + 0.05 + rough, R.y));
+  }
   float day = clamp(dot(horizon, vec3(0.4)), 0.0, 1.0);
-  vec3 deep = mix(vec3(0.022, 0.034, 0.032), vec3(0.050, 0.055, 0.032), exp(-max(vBank, 0.0) * 0.35)) * (0.06 + 1.7 * day);
+  vec3 deep = (rich ? mix(vec3(0.020, 0.032, 0.024), vec3(0.052, 0.054, 0.026), exp(-max(shore, 0.0) * 0.30)) : mix(vec3(0.022, 0.034, 0.032), vec3(0.050, 0.055, 0.032), exp(-max(vBank, 0.0) * 0.35))) * (0.06 + 1.7 * day);
   // the shallows: a ray bent at the surface goes on to the bed of stones; the net of light the ripples throw lies on them
-  float shore = bankAt(p), clear = (1.0 - smoothstep(4.0, 8.5, shore)) * (1.0 - smoothstep(0.03, 0.12, px)) * step(0.5, lookState.y);
-  if (clear > 0.01 && shore > 0.0) {
+  float clear = rich ? (1.0 - smoothstep(2.6, 7.0, shore)) * (1.0 - smoothstep(0.03, 0.12, px)) * step(-0.4, shore) : 0.0, froth = 0.0;
+  if (clear > 0.01) {
     vec3 T = refract(-V, N, 0.75); vec2 bent = T.xz / max(-T.y, 0.25);
-    float D = clamp(0.18 + 0.27 * shore, 0.18, 2.2); vec2 q = p + bent * D;
-    D = clamp(0.18 + 0.27 * bankAt(q), 0.18, 2.2); q = p + bent * D;
-    vec2 qs = q + 0.05 * (texture2D(lookMarks, q * 0.21).ba - 0.5);
-    vec4 M = texture2D(lookMarks, qs * 0.085), M2 = texture2D(lookMarks, qs.yx * 0.23 + 0.4), G = texture2D(lookGrain, q * 0.6);
-    float tone = texture2D(lookMarks, q * 0.36 + 0.3).b, big = texture2D(lookMarks, q * 0.031).b;
-    float stone = max(smoothstep(0.05, 0.75, M.g) * step(0.47, tone), 0.75 * smoothstep(0.05, 0.6, M2.g)); // cobbles, gravel between them
-    vec3 bed = mix(vec3(0.050, 0.043, 0.027), mix(vec3(0.115, 0.098, 0.066), vec3(0.19, 0.175, 0.14), smoothstep(0.42, 0.6, tone)), stone * (1.0 - 0.8 * smoothstep(0.47, 0.6, big))) * (0.75 + 0.5 * G.g);
+    float D = clamp(0.05 + 0.42 * shore, 0.05, 2.4); vec2 q = p + bent * D;
+    D = clamp(0.05 + 0.42 * shoreAt(q), 0.05, 2.4); q = p + bent * D;
+    vec2 qs = q + 0.05 * (texture2D(lookMarks, q * 0.21).ba - 0.5); vec4 G = texture2D(lookGrain, q * 0.6);
+    float tone = texture2D(lookMarks, q * 0.36 + 0.3).b, big = texture2D(lookMarks, q * 0.031).b, sunny = sunVis * smoothstep(0.02, 0.3, sunDir.y);
+    // stones a foot long here and there, gravel between them, silt in the gaps; rounded: lighter on the side of the sun
+    vec4 P = pebbles(qs * 2.3), P2 = pebbles(qs * 6.1 + 7.0); P *= step(P.w, 0.62); P2 *= smoothstep(0.06, 0.03, px);
+    float over = smoothstep(0.0, 0.35, P.z), under = smoothstep(0.0, 0.5, P2.z) * (1.0 - 0.75 * smoothstep(0.47, 0.6, big)); vec2 toSun = sunDir.xz / max(length(sunDir.xz), 0.01) * 0.45 * sunny;
+    vec3 bed = vec3(0.088, 0.073, 0.043) * (0.8 + 0.6 * (tone - 0.5)), gravel = mix(vec3(0.090, 0.074, 0.048), vec3(0.180, 0.160, 0.122), P2.w), rock = mix(vec3(0.098, 0.092, 0.074), vec3(0.200, 0.182, 0.140), fract(P.w * 7.3));
+    bed = mix(bed, gravel * (0.62 + 0.38 * P2.z) * (1.0 + dot(P2.xy, toSun)), under); bed = mix(bed * (1.0 - 0.35 * smoothstep(0.0, 0.2, P.z)), rock * (0.55 + 0.45 * P.z) * (1.0 + dot(P.xy, toSun)), over);
+    bed *= 0.75 + 0.5 * G.g;
     bed = mix(bed, vec3(0.040, 0.056, 0.018) * (0.6 + 0.8 * G.a), smoothstep(0.50, 0.62, big) * 0.75); // weed
-    float light = (0.10 + 0.95 * day) * (0.75 + sunVis * smoothstep(0.02, 0.3, sunDir.y) * 0.85 * caustic(lookMarks, q * 0.62, uT, 0.0) * exp(-0.4 * D));
-    // fish: threes going slowly round in a pond of 4.5 m here and there; dark back, silver flank, their shadows on the stones
-    if (shore > 1.2 && px < 0.03) for (int k = 0; k < 2; k++) { // the shadows first
-      vec2 w = k == 0 ? q - sunDir.xz / max(sunDir.y, 0.3) * 0.22 : p + bent * D * 0.55, c0 = floor(w / 4.5);
-      float hf = h2(c0 + 3.7); if (hf > 0.6) continue;
-      float r0 = 0.75 + 0.65 * h2(c0 + 9.1), turn = hf < 0.3 ? 1.0 : -1.0, go = uT * (0.16 + 0.2 * h2(c0 + 5.3)) / r0 + hf * 90.0;
-      for (int j = 0; j < 3; j++) {
-        float n = float(j), size = 0.25 - 0.035 * n, r = r0 + (n - 1.0) * 0.27, an = turn * (go - n * 0.42 / r0 + 0.12 * sin(uT * 0.4 + n * 2.1));
-        vec2 dir = turn * vec2(-sin(an), cos(an)), side = vec2(-dir.y, dir.x), o = w - (c0 + 0.5) * 4.5 - r * vec2(cos(an), sin(an));
-        float u = dot(o, dir) / size, v = (dot(o, side) - 0.024 * sin(uT * 7.0 + hf * 40.0 + n * 1.7 + u * 2.4) * (0.6 - u) * 0.6) / size;
-        float body = 0.27 * sqrt(max(0.0, 1.0 - u * u)) * (0.75 + 0.25 * u), tail = u < -0.72 && u > -1.35 ? 0.05 + (-0.72 - u) * 0.5 : 0.0;
-        float in_ = smoothstep(px / size, -px / size, abs(v) - max(u > -1.0 ? body : 0.0, tail));
-        bed = k == 0 ? bed * (1.0 - 0.5 * in_ * sunVis) : mix(bed, mix(vec3(0.030, 0.034, 0.026), vec3(0.40, 0.37, 0.27), smoothstep(0.05, 0.2, abs(v))), in_ * 0.95);
-      }
+    float light = 0.62;
+    if (sunny > 0.0) light += sunny * exp(-0.4 * D) * (0.85 * causticBed(lookMarks, q * 0.62, uT) + 0.45 * causticBed(lookMarks, q.yx * vec2(-0.31, 0.31) + 4.0, uT * 0.8)); // a fine net, and a wide one that crosses it
+    light *= 0.10 + 0.95 * day;
+    if (px < 0.035) for (int k = 0; k < ${SHOALS}; k++) { // fish: their shadows on the bed, then they themselves half way down; dark back, silver flank
+      bed *= 1.0 - 0.5 * sunny * fishAt(k, q - sunDir.xz / max(sunDir.y, 0.3) * 0.2, px + 0.02).x;
+      vec2 f = fishAt(k, p + bent * D * 0.55, px); bed = mix(bed, mix(vec3(0.016, 0.019, 0.011), vec3(0.20, 0.19, 0.13), smoothstep(0.62, 1.0, f.y) * 0.8), f.x * 0.96);
     }
     float way_ = D * sqrt(1.0 + dot(bent, bent));
-    vec3 through = exp(-way_ * vec3(0.62, 0.66, 1.25));                       // what is left of the light in this tea-brown river
+    vec3 through = exp(-way_ * vec3(0.66, 0.60, 1.25));                       // what is left of the light in this tea-brown river
     deep = mix(deep, bed * light * through + deep * (1.0 - through), clear);
+    // where it laps at the stones: a thin broken line of froth that comes and goes
+    float lap = shore - 0.10 - 0.07 * sin(uT * 0.9 + 6.0 * nd(p * 0.7).x) - 0.10 * (tone - 0.5), bubbles = smoothstep(0.30, 0.75, texture2D(lookMarks, p * 1.9 + 0.03 * uT * vec2(0.6, 0.3)).a);
+    froth = smoothstep(0.14, 0.02, abs(lap)) * bubbles * (0.25 + 0.5 * gust) * (1.0 - smoothstep(0.03, 0.10, px));
   }
   float open; vec4 seen = lookMirror(vW, R, 700.0, clamp(0.15 + rough * 3.0, 0.0, 1.0), 0.5, open);
-  sky = mix(sky, seen.rgb, seen.a);
+  if (lookGuess > 0.0) seen.a *= smoothstep(45.0, 25.0, lookGuess);                    // what is farther the far side knows better
+  sky = mix(sky, seen.rgb, seen.a); hidden = max(hidden, seen.a);
   vec3 col = mix(deep, sky, fres);
   col *= mix(mix(0.62, 1.0, smoothstep(-0.5, 5.0, vBank)), 1.0, max(clear, seen.a));   // shade under the bank
   // the sun's road, and the moon's
-  float w = mix(900.0, 60.0, clamp(rough * 6.0, 0.0, 1.0));
-  col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, clamp(rough * 6.0, 0.0, 1.0)) * sunVis * (1.0 - seen.a);
-  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis * (1.0 - seen.a);
+  float torn = clamp(rough * 6.0, rich ? 0.62 : 0.0, 1.0), w = mix(900.0, 60.0, torn);
+  col += sunColor * pow(max(dot(R, sunDir), 0.0), w) * mix(5.0, 0.5, torn) * sunVis * (1.0 - hidden);
+  col += vec3(0.7, 0.8, 1.0) * pow(max(dot(R, moonDir), 0.0), w * 0.6) * 0.5 * moonVis * (1.0 - hidden);
   // lamps: each a broken column of light standing on the water below its far lamp
   if (uNight > 0.02) for (int i = 0; i < ${LIGHTS}; i++) {
     if (uLamps[i].w <= 0.0) continue;
     vec3 L = uLamps[i].xyz - vW; float d = length(L); L /= d;
     vec3 H = normalize(L + V); vec2 s = H.xz / max(H.y, 0.05) + g;
     vec2 a = normalize(V.xz + 1e-5); float along = dot(s, a), across = dot(s, vec2(-a.y, a.x));
-    float k = exp(-along * along / 0.012 - across * across / 0.0013);
+    float k = exp(-along * along / (rich ? 0.020 : 0.012) - across * across / 0.0013);
     col += vec3(1.0, 0.72, 0.40) * k * uLamps[i].w * uNight * 0.85 / (1.0 + d * d * 0.0004);
   }
+  col = mix(col, vec3(0.50, 0.51, 0.44) * (0.03 + day), froth);
   gl_FragColor = vec4(col, 1.0);
   #include <fog_fragment>
 }`,

@@ -17,6 +17,9 @@ import { buildBridges } from './bridges.js';
 import { onBank } from './bank.js';
 import { buildParkway } from './parkway.js';
 import { bankUniforms } from './water-light.js';
+import { createSkyline } from './skyline.js';
+import { createWaterLife } from './water-life.js';
+import { lookUniforms } from '../look.js';
 import { LIGHTS, WATER_Y, createRiver, bindWaterSky, rowingBoat, waterMaterial } from './river.js';
 
 export { markDecks };
@@ -59,7 +62,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   for (let i = 1; i < ROW.length; i++) rowAt.push(rowAt[i - 1] + Math.hypot(ROW[i][0] - ROW[i - 1][0], ROW[i][1] - ROW[i - 1][1]));
   function row(t) {
     const L = rowAt[ROW.length - 1], v = 3.4, go = L / v, pause = 150, u = t % (2 * (go + pause)), back = u > go + pause, w = u - (back ? go + pause : 0);
-    rower.visible = w < go; if (!rower.visible) return;
+    rower.visible = rower.userData.rowing = w < go; if (!rower.visible) return;
     let s = v * w + 0.35 * Math.sin(w * 3); s = Math.max(0, Math.min(L, back ? L - s : s));
     let i = 0; while (i + 2 < ROW.length && s > rowAt[i + 1]) i++;
     const k = (s - rowAt[i]) / (rowAt[i + 1] - rowAt[i]), a = ROW[i], b = ROW[i + 1], x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
@@ -70,6 +73,7 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
 
   decks.lamps = (placed) => deckLamps(decks, placed, { data, extra: plan.lamps });
 
+  const skyline = createSkyline(), life = createWaterLife(water); // what the river mirrors from beyond the picture; fish, rings, the boat's wake
   const ball = new Sphere(new Vector3(), water.reach + 6);
   let ctx = null, lampT = 0, heads = null;
   const U = () => water.water.material.uniforms;
@@ -108,10 +112,11 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
       const u = U(), night = c.clock.night;
       u.uT.value = bankUniforms.uWaterT.value = c.clock.seconds % 3600; u.uNight.value = night;
       batch.material.userData.uniforms.uNight.value = night;
+      if (see && lookUniforms.lookState.value.y > 0.5) { c.waterBank ??= water.nearBank; skyline.update(c, true); life.update(dt, c, rower); } // not at low
       heads ??= c.cityLights?.headPoints ?? null;
       if (heads && night > 0.02 && (lampT -= dt) <= 0) { lampT = 0.4; nearestLamps(c.camera, u.uLamps.value); }
     },
-    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls`; },
+    stats() { return `river: ${counts.main} main, ${counts.mid} mid, ${counts.close} close tris, ${plan.walls.length} walls; ${skyline.stats()}, ${life.places} places for fish`; }, skyline, life,
   };
 
   // the lamps that would be mirrored: near the water, nearest to the eye first
