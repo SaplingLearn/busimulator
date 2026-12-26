@@ -221,7 +221,7 @@ export function treeMaterial(U) {
             vec3 inBall = vR * vLeaf.x + vUp * vLeaf.y; inBall += up * (0.98 - ${F(CROWN[0])}); inBall += pv * sqrt(max(0.0, 0.62 - dot(inBall, inBall))); inBall /= ${F(CROWN[1])};
             // (in the world's axes, as in the vertex shader: the same boughs are light)
             float s = sunlit(inBall * mat3(viewMatrix), directionalLights[0].direction * mat3(viewMatrix));
-            sunny = mix(1.0, 0.21 + s, leafy);
+            sunny = mix(1.0, 0.24 + s * 0.98, leafy);
           #endif
         } else if (vLeaf.z >= 15.0) {
           vec4 t = texture2D(uLeaves, vLeaf.xy);
@@ -244,7 +244,7 @@ export function treeMaterial(U) {
           petal = smoothstep(0.9, 1.1, tone.b * 1.4 / max(tone.g, 0.001)); pale = petal * smoothstep(0.25, 0.35, tone.b);
           diffuseColor = vec4(tone * t.r * 1.85 * vLeaf.w, a);
           // the upper leaves of a spray catch the sun, the more of them the less stands before it
-          glow = 1.0; sunny = loose ? 0.5 + 0.7 * vLamp.w : 0.16 + 1.26 * smoothstep(-0.16, 0.16, rank - (1.0 - vLamp.w) * 1.05 + 0.02);
+          glow = 1.0; sunny = loose ? 0.5 + 0.7 * vLamp.w : 0.22 + 1.2 * smoothstep(-0.16, 0.16, rank - (1.0 - vLamp.w) * 1.05 + 0.02);
           tilt = vec3(t.gb * 2.0 - 1.0, 1.0);
         } else {
           float w, h = barkHeight(vLeaf.xy, int(vLeaf.z + 0.5), w);
@@ -277,10 +277,10 @@ export function treeMaterial(U) {
           float front = saturate((dotNL + 0.35 + 0.25 * pale) / (1.35 + 0.25 * pale));
           float against = pow(saturate(0.5 - 0.5 * dot(geometryViewDir, directLight.direction)), 3.0);
           vec3 through = mix(vec3(1.25, 1.2, 0.35), vec3(1.05, 1.0, 1.0), petal) * (0.18 * saturate(0.35 - dotNL) + 0.75 * against + 0.3 * saturate(-dotNL - 0.1) * glow);
-          irradiance = mix(vec3(saturate(dotNL)), front * sunny + through * mix(1.0, sunny, 0.7), leafy) * directLight.color;
+          irradiance = mix(vec3(saturate(dotNL)), front * sunny + through * mix(1.15, sunny, 0.5), leafy) * directLight.color;
         } else irradiance = saturate(dotNL) * directLight.color;`))
       .replace('#include <aomap_fragment>', /* glsl */`
-        reflectedLight.indirectDiffuse *= mix(1.0, mix(0.92, 1.3, pale), leafy);
+        reflectedLight.indirectDiffuse *= mix(1.0, mix(1.12, 1.35, pale), leafy);
         totalEmissiveRadiance += diffuseColor.rgb * vLamp.rgb * uLampOn;`);
     if (!sh.fragmentShader.includes('float against')) console.warn('[trees] the Lambert light chunk has changed: no light through the leaves');
   };
