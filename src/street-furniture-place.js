@@ -653,10 +653,10 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   if (surface) {
     const lots = ground.areas?.parking ?? [], dead = driveEnds(surface.roads, surface.ways ?? surface.roads, (x, z) => surface.isRoad(x, z));
     const clear = (x, z) => surface.surfaceY(x, z) > -0.005 && surface.kerbDist(x, z) > 0.2 && !railSegs.hit(x, z, 1.8) && !crossSegs.hit(x, z, 0.1) && !bikeSegs.hit(x, z, 0.2) && !posts.near(x, z, 0.3) && !own.near(x, z, 0.3) && !mine.near(x, z, 0.4) && walkSegs.dist(x, z) > 0.35 && collision.isFree(x, z, 0.15);
-    const built = collision.solids ?? [], under = (x, z) => built.some((b) => (b.kind === 'footprint' || b.kind === 'volume') && b.rings.some((r) => inRings([r], x, z)));
+    const under = (x, z) => collision.outlined?.(x, z) ?? false, inLot = (x, z) => lots.some((rings) => inRings(rings, x, z));
     const cars = (x, z) => (net.lanes ?? []).some((l) => { for (let i = 0, p = l.pts; i + 3 < p.length; i += 2) if (Math.abs(p[i] - x) + Math.abs(p[i + 1] - z) < 90 && segD2(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]) < 1.7) return true; return false; });
     for (const e of dead) {
-      if (e.x < B.minX + 6 || e.x > B.maxX - 6 || e.z < B.minZ + 6 || e.z > B.maxZ - 6 || inRings(lots, e.x + e.ux, e.z + e.uz) || inRings(lots, e.x - e.ux, e.z - e.uz)) continue;
+      if (e.x < B.minX + 6 || e.x > B.maxX - 6 || e.z < B.minZ + 6 || e.z > B.maxZ - 6 || inLot(e.x + e.ux, e.z + e.uz) || inLot(e.x - e.ux, e.z - e.uz)) continue;
       let on = true; for (let d = 0.4; d < 5 && on; d += 0.4) on = !surface.isRoad(e.x + e.ux * d, e.z + e.uz * d) && (d > 1.7 || collision.isFree(e.x + e.ux * d, e.z + e.uz * d, 0.3));
       if (!on || [0.5, 2, 4].some((d) => under(e.x + e.ux * d, e.z + e.uz * d))) continue; // (it goes on into a building: a garage)
       if (cars(e.x + e.ux * 1.2, e.z + e.uz * 1.2)) continue; // (cars go on there)
