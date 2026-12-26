@@ -131,6 +131,11 @@ console.log('\n4. schedule');
   const st = stopTimes();
   check(st.outbound.stops.length === 6 && st.inbound.stops.length === 6, 'every trip stops six times', `trip ${f1(st.outbound.duration)} s each way`);
   check(st.outbound.stops.every((x) => Math.abs(x.depart - x.arrive - SERVICE.dwell) < 1e-9), 'dwell 20 s');
+  { // the signals, the people who wait and the traffic go by the trains: how far beyond the map these appear must not move them (the profile is worked out on a grid of half a metre)
+    const near = stopTimes({ ...B_BRANCH_LINE, exit: B_BRANCH_LINE.length + 60 }, { ...SERVICE, inboundPhase: 240 }).inbound.stops;
+    const off = Math.max(...st.inbound.stops.map((x, k) => Math.abs(x.phase + x.arrive - near[k].phase - near[k].arrive)));
+    check(off < 0.2, 'inbound trains keep their times however far out they appear', `${off.toFixed(3)} s`);
+  }
   // sample a long stretch of time at a fine step and follow each train
   const dt = 0.25, T0 = 1765000000;
   const seen = new Map();
