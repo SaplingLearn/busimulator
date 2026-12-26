@@ -118,11 +118,11 @@ function laid(roads, ways, streetAt) {
   }
   // ends that lie on no other drive and on no street (nor on a motorway's slip road, which lies as high as the sidewalk)
   const others = roads.map((r, i) => (r.k === 'service' || (r.l ?? 0) ? null : ways[i].pts));
-  const onRoad = (x, z) => others.some((p, i) => { if (p) for (let k = 0, h = roads[i].w / 2 + 0.5; k + 3 < p.length; k += 2) { const ex = p[k + 2] - p[k], ez = p[k + 3] - p[k + 1], t = Math.max(0, Math.min(1, ((x - p[k]) * ex + (z - p[k + 1]) * ez) / (ex * ex + ez * ez || 1))); if (hyp(p[k] + ex * t - x, p[k + 1] + ez * t - z) < h) return true; } return false; });
+  const onRoad = (x, z) => others.some((p, i) => { if (p) for (let k = 0, h = roads[i].w / 2 + 0.3; k + 3 < p.length; k += 2) { const ex = p[k + 2] - p[k], ez = p[k + 3] - p[k + 1], t = Math.max(0, Math.min(1, ((x - p[k]) * ex + (z - p[k + 1]) * ez) / (ex * ex + ez * ez || 1))); if (hyp(p[k] + ex * t - x, p[k + 1] + ez * t - z) < h) return true; } return false; });
   for (const { line, a, b } of runs) for (const [e, p, q] of [[a, line[0], line[1]], [b, line[line.length - 1], line[line.length - 2]]]) {
     if (e.mate || !q) continue;
     const L = hyp(p.x - q.x, p.z - q.z) || 1, ux = (p.x - q.x) / L, uz = (p.z - q.z) / L;
-    if (covered(p.x + ux * 0.4, p.z + uz * 0.4) || streetAt(p.x + ux * 0.5, p.z + uz * 0.5) || onRoad(p.x, p.z)) continue;
+    if (covered(p.x + ux * 0.4, p.z + uz * 0.4) || streetAt(p.x + ux * 0.5, p.z + uz * 0.5) || [-1, 0, 1].some((t) => onRoad(p.x + ux * 0.35 * Math.abs(t) - uz * p.h * t, p.z + uz * 0.35 * Math.abs(t) + ux * p.h * t))) continue;
     ends.push({ x: p.x, z: p.z, ux, uz, half: p.h, road: e.road });
   }
   return { pieces, grid, ends, cells, add, covered };

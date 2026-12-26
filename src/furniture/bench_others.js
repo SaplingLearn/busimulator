@@ -144,7 +144,7 @@ export function place(P) {
         const x = r[i] + ux * run + nx * 1.3, z = r[i + 1] + uz * run + nz * 1.3, h = P.headingOf(nx, nz);
         if (!P.level(x, z) || ['bench', 'benchOther'].some((t) => P.near(t, x, z, 9)) || !P.room(x, z, h, LENGTH[4], DEPTH[4] + 0.5, { apart: 0.5 })) continue;
         P.addBox('benchOther', x, z, h, 4, LENGTH[4], DEPTH[4]); n++;
-        const bx = x + ux * 1.75, bz = z + uz * 1.75; if (n % 2 && !P.near('bin', bx, bz, 16) && P.level(bx, bz) && P.stands(bx, bz, 0.38, false, 0.3)) P.add('bin', bx, bz, h, P.town(bx, bz) === 'boston' ? 0 : 2);
+        const bx = x + ux * 1.75, bz = z + uz * 1.75; if (n % 2 && !P.near('bin', bx, bz, 30) && P.level(bx, bz) && P.stands(bx, bz, 0.38, false, 0.3)) P.add('bin', bx, bz, h, P.town(bx, bz) === 'boston' ? 0 : 2);
       }
       run -= L; if (run < 2.5) run = 2.5;
     }
