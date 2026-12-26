@@ -341,7 +341,9 @@ const FRAG_LIGHT = /* glsl */`
   if (cls == 5 && (lights & 16) != 0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.86, 0.62) * (0.3 + 1.6 * uNight);
 #include <emissivemap_fragment>`;
 const FRAG_OUT = /* glsl */`
-  outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vAo + totalEmissiveRadiance;
+  outgoingLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vAo;
+  if (cls == 5) outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 0.4); // light inside has come through tinted panes and off the trim
+  outgoingLight += totalEmissiveRadiance;
   #ifdef VEH_GLASS
     float vAlpha = vCol.a; vAo = 1.0;
     outgoingLight = vec3(0.0);
@@ -360,7 +362,8 @@ const FRAG_OUT = /* glsl */`
     float nv = clamp(dot(N, V), 0.0, 1.0), F = (vF0 + (1.0 - vF0) * pow(1.0 - nv, 5.0)) * vGloss;
     float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(diffuseColor.rgb, vec3(1.0)) * 0.25 + 1e-4), 0.0, 1.0);
     float under = smoothstep(-0.3, 0.35, N.y + 0.35) * (0.45 + 0.55 * vAo);
-    vec3 env = vehSky(R, min(vBlur + 0.9 * sqrt(bend), 1.0)) * under;
+    vec3 env = vehSky(R, min(vBlur + 4.0 * sqrt(bend), 1.0)) * under;
+    env = mix(vec3(dot(env, vec3(0.2126, 0.7152, 0.0722))), env, 0.62); // lacquer and glass have a film of dust and grey of their own: never the pure blue overhead
     #ifdef VEH_GLASS
       lit = 1.0; // (a pane casts and takes no shadow)
       if (N.z != 0.0 && lamp != 12) { // dust, but where the wipers go
@@ -414,6 +417,10 @@ export function vehicleMaterial(kind, uniforms, data) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cloudUniforms, { uNight: uniforms.uNight, uBlink: uniforms.uBlink, [kind === 'far' ? 'uShapes' : 'uVData']: { value: data } });
     for (const k of ['skyZenith', 'skyHorizon', 'skyGlow', 'skySun', 'skySunDir', 'skySunVis', 'skyTwilight']) sh.uniforms[k] = glassUniforms[k];
+    // the normal too is taken inside the covered part of a pixel: beyond the edge of a thin rolled face it runs wild, and
+    // the edge shows as a row of bright dashes
+    sh.vertexShader = sh.vertexShader.replace('#include <normal_pars_vertex>', 'centroid varying vec3 vNormal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_pars_fragment>', 'centroid varying vec3 vNormal;');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <uv_vertex>', VERT_DATA)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vehNor;').replace('#include <begin_vertex>', 'vec3 transformed = vehPos;')
       .replace('#include <color_vertex>', VERT_COLOR).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_WORLD}`);
