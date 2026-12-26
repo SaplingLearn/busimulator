@@ -74,8 +74,9 @@ export function cut(faces, view, poly, m, { pick = null, into = null } = {}) {
       rest = l;
     }
     if (!rest) { out.push(f); continue; }
-    for (const v of off) out.push({ v, m: f.m });
-    if (into) into.push({ v: rest, m: m ?? f.m }); else if (m) out.push({ v: rest, m });
+    const id = f.id ?? { }; // (which whole face it was: see mend)
+    for (const v of off) out.push({ v, m: f.m, id });
+    if (into) into.push({ v: rest, m: m ?? f.m }); else if (m) out.push({ v: rest, m, id });
   }
   return out;
 }
@@ -88,6 +89,79 @@ export function cutLine(faces, view, pts, width, m, opt) {
   }
   return faces;
 }
+/**
+ * A shut line: a strip of `width` along pts whose corners know how far they lie from its middle (v[8]: -1 .. 1), so
+ * that src/vehicle-paint.js can draw two rounded edges and the gap between them in the one strip. Corners are mitred.
+ * of(material) gives the material of the strip where it crosses that one, or null: leave it.
+ */
+export function cutSeam(faces, view, pts, width, of, { pick = null } = {}) {
+  const n = pts.length, w = width / 2, dir = [], off = [];
+  for (let i = 0; i + 1 < n; i++) { const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1], L = Math.hypot(dx, dy) || 1; dir.push([dx / L, dy / L]); }
+  for (let i = 0; i < n; i++) {
+    const p = dir[Math.max(0, i - 1)], q = dir[Math.min(n - 2, i)], k = Math.max(0.5, 1 + p[0] * q[0] + p[1] * q[1]);
+    off.push([(-(p[1] + q[1]) / k) * w, ((p[0] + q[0]) / k) * w]);
+  }
+  for (let i = 0; i + 1 < n; i++) {
+    const [a, b] = [pts[i], pts[i + 1]], [o, r] = [off[i], off[i + 1]], d = dir[i], into = [];
+    faces = cut(faces, view, [[a[0] - o[0], a[1] - o[1]], [b[0] - r[0], b[1] - r[1]], [b[0] + r[0], b[1] + r[1]], [a[0] + o[0], a[1] + o[1]]], null, { pick: (f) => of(f.m) && (!pick || pick(f)), into });
+    for (const f of into) faces.push({ v: f.v.map((v) => { const q = view(v), c = v.slice(0, 8); c.push(clamp((d[0] * (q[1] - a[1]) - d[1] * (q[0] - a[0])) / w, -1, 1), 0); return c; }), m: of(f.m) });
+  }
+  return faces;
+}
+/** The convex quad p ([inner low, outer low, outer high, inner high]) or the polygon `poly` inside it cut out as m; its corners know their place in p (v[8], v[9]: 0 .. 1). */
+export function cutPatch(faces, view, p, m, { pick = null, poly = p } = {}) {
+  const into = [], at = (x, y) => {
+    let s = 0.5, t = 0.5;
+    for (let k = 0; k < 6; k++) {
+      const x0 = lerp(p[0][0], p[3][0], t), x1 = lerp(p[1][0], p[2][0], t); s = clamp((x - x0) / (x1 - x0 || 1), 0, 1);
+      const y0 = lerp(p[0][1], p[1][1], s), y1 = lerp(p[3][1], p[2][1], s); t = clamp((y - y0) / (y1 - y0 || 1), 0, 1);
+    }
+    return [s, t];
+  };
+  faces = cut(faces, view, poly, null, { pick, into });
+  for (const f of into) faces.push({ v: f.v.map((v) => { const q = view(v); return [...v.slice(0, 8), ...at(q[0], q[1])]; }), m });
+  return faces;
+}
+/** The strip round a wheel's opening (arch), cut into the faces once the opening is out: v[8] runs from -1 at the opening to 0 (an edge that rolls inward). */
+export function cutRing(faces, view, c, r0, r1, n, of, { pick = null } = {}) {
+  const into = [];
+  faces = cut(faces, view, arch(c[0], c[1], r1, n), null, { pick: (f) => of(f.m) && (!pick || pick(f)), into });
+  const seg = Math.PI / n, far = (x, y) => { if (y <= 0) return Math.abs(x); const a = Math.atan2(y, x), k = Math.min(n - 1, Math.floor(a / seg)); return Math.hypot(x, y) * Math.cos(a - (k + 0.5) * seg) / Math.cos(seg / 2); };
+  for (const f of into) faces.push({ v: f.v.map((v) => { const q = view(v); return [...v.slice(0, 8), clamp((far(q[0] - c[0], q[1] - c[1]) - r1) / (r1 - r0), -1, 0), 1]; }), m: of(f.m) });
+  return faces;
+}
+/** Every cut divides whole faces along its lines; the pieces of one face that are still of one material, and convex together, become one again. */
+export function mend(faces) {
+  const groups = new Map(), out = [];
+  for (const f of faces) {
+    if (!f.id || f.v[0].length > 8) { out.push(f); continue; }
+    let g = groups.get(f.id); if (!g) groups.set(f.id, g = new Map());
+    if (g.has(f.m)) g.get(f.m).push(f.v); else g.set(f.m, [f.v]);
+  }
+  const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6;
+  const join = (P, Q) => {
+    for (let i = 0; i < P.length; i++) for (let j = 0; j < Q.length; j++) {
+      const a = P[i], b = P[(i + 1) % P.length], c = Q[j], d = Q[(j + 1) % Q.length]; if (!same(a, d) || !same(b, c)) continue;
+      const o = []; for (let k = 1; k <= P.length; k++) o.push(P[(i + k) % P.length]); for (let k = 2; k < Q.length; k++) o.push(Q[(j + k) % Q.length]);
+      // corners that are none any more go; a hollow one forbids it
+      const n = faceNormal(o), L = Math.hypot(...n) || 1, keep = [];
+      for (let k = 0; k < o.length; k++) {
+        const p = keep.length ? keep[keep.length - 1] : o[o.length - 1], q = o[k], r = o[(k + 1) % o.length], e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], f = [r[0] - q[0], r[1] - q[1], r[2] - q[2]], l = Math.hypot(...e) * Math.hypot(...f) || 1;
+        const s = ((e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2]) / L / l;
+        if (s < -2e-3) return null;
+        const bend = Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / l;
+        if (bend > 2e-3) keep.push(q);
+      }
+      return keep.length > 2 ? keep : null;
+    }
+    return null;
+  };
+  for (const g of groups.values()) for (const [m, l] of g) {
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const o = join(l[i], l[j]); if (o) { l[i] = o; l.splice(j, 1); i = -1; break; } }
+    for (const v of l) out.push({ v, m });
+  }
+  return out;
+}
 /** Clip a convex 2D polygon to a <= x <= b. */
 export function clipX(poly, a, b) {
   const V = (p) => p;
@@ -96,6 +170,8 @@ export function clipX(poly, a, b) {
   return p;
 }
 export const circle = (cx, cy, r, n = 12, a0 = 0, ry = r) => Array.from({ length: n }, (_, k) => [cx + r * Math.cos(a0 + (k / n) * 2 * Math.PI), cy + ry * Math.sin(a0 + (k / n) * 2 * Math.PI)]);
+/** A wheel's opening: half a circle, and straight down from the hub's height. */
+export const arch = (cx, cy, r, n = 14) => [[cx - r, cy - 1], [cx + r, cy - 1], ...Array.from({ length: n + 1 }, (_, k) => [cx + r * Math.cos((k / n) * Math.PI), cy + r * Math.sin((k / n) * Math.PI)])];
 export const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 /** Grow (d > 0) or shrink a convex polygon about its edges. */
 export function inset(poly, d) {
@@ -187,12 +263,16 @@ export function shell(o, m, lidM = m) {
   // the lid: from the edge to the centre line; the ends' columns fan out along it
   const edge = rows[rows.length - 1], uF = -edge[0][2], uR = -edge[edge.length - 1][2];
   const cu = edge.map((p, i) => { const [k, e, q] = cols[i], u = -p[2]; return k === 's' ? u : e ? uR + (u - uR) * (k === 'c' ? 1 : 0.6 * q) : uF - (uF - u) * (k === 'c' ? 1 : 0.6 * q); });
-  for (const t of n.lid) rows.push(edge.map((p, i) => {
-    const x = p[0] * (1 - t), u = lerp(-p[2], cu[i], t), k = p[0] > 1e-4 ? 1 - (1 - t) ** 2 : 1;
-    return [x, lerp(p[1], o.y1(u), t) + o.crown(u) * k * smooth(-0.05, 0.6, Math.min(uF - u, u - uR)), -u, 99, 99];
-  }));
+  // (one height for each place, whichever column it belongs to: no fold where the columns crowd together)
+  const wide = (u) => { let i = 1; while (i < edge.length - 1 && -edge[i][2] > u) i++; const a = edge[i - 1], b = edge[i], d = a[2] - b[2]; return Math.max(0.06, Math.abs(d) < 1e-6 ? b[0] : lerp(b[0], a[0], clamp((-b[2] - u) / d, 0, 1))); };
+  const top = (x, u) => o.y1(u) + o.crown(u) * (1 - Math.min(1, x / wide(u)) ** 2) * smooth(-0.05, 0.6, Math.min(uF - u, u - uR));
+  for (const t of n.lid) rows.push(edge.map((p, i) => { const x = p[0] * (1 - t), u = lerp(-p[2], cu[i], t); return [x, top(x, u), -u, 99, 99]; }));
   const nSide = n.v.length + n.r;
   const f = grid(rows, m, (a, b) => { const y = (a[1] + b[1]) / 2; void y; const u = -(a[2] + b[2]) / 2, uc = clamp(u, uR + 0.4, uF - 0.4); return [(a[0] + b[0]) / 2 * (Math.abs(u - uc) < 1e-6 ? 1 : 0.6), Math.abs(a[3]) > 90 || Math.abs(b[3]) > 90 ? 5 : 0.05, -(u - uc) * 3]; }, { mirror: true });
+  for (const q of f) for (const v of q.v) if (v[6] > 90) { // the lid's normals from its height, not from the slivers it is made of
+    const x = v[0], u = -v[2], e = 0.03, dx = x < 1e-4 ? 0 : (top(x + e, u) - top(Math.max(0, x - e), u)) / (x + e - Math.max(0, x - e)), du = (top(x, u + e) - top(x, u - e)) / (2 * e), L = Math.hypot(dx, 1, du);
+    v[3] = -dx / L; v[4] = 1 / L; v[5] = du / L;
+  }
   if (lidM !== m) for (const q of f) if (q.v.some((v) => v[6] > 90)) q.m = lidM;
   void nSide;
   return f;
