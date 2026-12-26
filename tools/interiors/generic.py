@@ -19,6 +19,7 @@ from .kit import _draw as kit
 parts = _generic_kit.parts
 
 MATERIALS = {
+    "generic_rubber": M("#74797C", "carpet"),
     "generic_deck_grey": M("#8C9294", "boards_u", 0.14, 0.09, 0.08), "generic_tongue": M("#E9E4D6", "boards", 0.12, 0.05, 0.05), "generic_rafter": M("#C9A36C", "wood", gloss=0.05),
     "generic_roof_boards": M("#D9BC8C", "boards_u", 0.15, 0.08, 0.04), "generic_slat": M("#E3E1DA", "tile_brick", 0.1, 0.03, 0.15), "generic_track": M("#9C9C95", "tile", 0.305, 0.03, 0.1),
 }
@@ -795,18 +796,18 @@ def corner_shops(I, b):
         return r
     def back(label, rect, what, *a, poly=None, **k):
         return P.room(0, label, "bath" if label == "washroom" else "cellar", rect, what, *a, poly=poly, always=True, **k)
-    one = shop("laundry", (None, None, p1[0] - half, 11.5), "U4", S.shop, "wash", floor_mat="checker_bw", wall_mat="#D7E3E4/plaster")
+    one = shop("laundry", (None, None, p1[0] - half, 11.5), "U4", stocked, "wash", floor_mat="checker_bw", wall_mat="#D7E3E4/plaster")
     e = back("back passage", (None, 11.5 + G, 3.0, None), bins)
     w = back("washroom", (3.0 + G, 11.5 + G, p1[0] - half, 13.6), S.washroom, 1)
     s = back("boiler room", (3.0 + G, 13.6 + G, p1[0] - half, None), works)
     P.door(one, e), P.door(e, w), P.door(e, s)
-    two = shop("barber", (p1[0] + half, None, p2[0] - half, 11.8), "S10", S.shop, "barber", floor_mat="tile_white", dado=("tile_subway", 1.3))
+    two = shop("barber", (p1[0] + half, None, p2[0] - half, 11.8), "S10", stocked, "barber", floor_mat="tile_white", dado=("tile_subway", 1.3))
     x = min((d for d in b.doors if 160 < d.facing < 215 and p1[0] < d.u < p2[0]), key=lambda d: d.u).u
     e = back("back passage", (x - 0.95, 11.8 + G, x + 0.95, None), bins)
     w = back("washroom", (p1[0] + half, 11.8 + G, x - 0.95 - G, None), S.washroom, 1)
     s = back("store", (x + 0.95 + G, 11.8 + G, p2[0] - half, None), S.store)
     P.door(two, e), P.door(e, w), P.door(e, s)
-    three = shop("second-hand clothes", third, "U3", S.shop, "clothes", cut=[(None, 14.4, None, None)], floor_mat="row_boards_warm")
+    three = shop("second-hand clothes", third, "U3", stocked, "clothes", cut=[(None, 14.4, None, None)], floor_mat="row_boards_warm")
     s = back("store", None, S.store, poly=third, cut=[(None, None, None, 14.4 + G)])
     P.door(three, s)
     four = shop("bakery and cafe", big, "S2", bakery_cafe, cut=[(None, None, 19.6, None), (None, 24.0, 19.6 + 0.01, None)], floor_mat="row_boards_arts", walls={"left": "flats_brick"})
@@ -814,13 +815,83 @@ def corner_shops(I, b):
     e = back("back passage", None, bins, poly=big, cut=[(19.6 - half, None, None, None), (None, None, None, 26.8 + G), (None, 31.2, None, None)])
     s = back("cold store", None, S.store, poly=big, cut=[(19.6 - half, None, None, None), (None, None, None, 31.2 + G)])
     P.gap(four, k, at=21.5, w=1.2), P.door(k, e), P.door(e, s)
-    five = shop("second-hand books", (22.4 + G, p4[1] + half, None, None), "S11", S.shop, "books", floor_mat="row_parquet")
+    five = shop("second-hand books", (22.4 + G, p4[1] + half, None, None), "S11", stocked, "books", floor_mat="row_parquet")
     e = back("back passage", (19.6 + half, 30.4, 22.4, None), bins)
     w = back("washroom", (19.6 + half, 28.0, 22.4, 30.4 - G), S.washroom, 1)
     s = back("store", (19.6 + half, p4[1] + half, 22.4, 28.0 - G), S.store)
     P.door(five, e), P.door(e, w), P.door(five, s)
     ways_in(I, b)
     P.dress()
+
+
+def stocked(D, kind):
+    """A shop as in _sets, and what fills it: a second row of things to choose from, a place to wait, plants, pictures."""
+    S = _sets
+    S.SHOPS[kind](D)
+    walls = lambda: D.walls(blank=True)
+    if kind == "wash":
+        for _ in range(4):
+            D.wall("washer", "any", walls(), front=0.7, blank=True)
+        m = D.middle(1.8, 0.9, margin=0.7)
+        t = D.spot("table_laundry", *m, tint="unit") if m else None
+        D.on(t, "laundry_basket", 0.35, 0)
+        for part in ("bench_wood", "noticeboard_large", "vending_snacks", "sink_commercial", "shelf_stock", "magazine_rack", "ironing_board", "bench_wood"):
+            D.wall(part, "any", front=0.4, tint="wood")
+    elif kind == "barber":
+        for _ in range(3):
+            p = D.wall("vanity", "any", walls(), front=1.5, tint="wood")
+            D.at(p, "chair_executive", 0, 1.05, 180, tint="accent") if p else None
+        m = D.middle(2.6, 1.8, margin=0.6, near=(D.r.rect[0] + 1.8, D.r.rect[1] + 3.0))
+        if m:
+            D.spot("rug_plain", *m, tint="rug")
+            t = D.spot("table_coffee", *m, tint="wood")
+            D.on(t, "books_pile", 0.2, 0), D.on(t, "flowers", -0.25, 0)
+        for part in ("sofa_2", "shelf_shop", "shelf_wall", "towel_rail", "coat_stand", "armchair_club", "armchair_club", "shelf_shop", "radio"):
+            D.wall(part, "any", front=0.5, tint="cloth" if part.startswith(("sofa", "arm")) else "wood")
+    elif kind == "clothes":
+        for _ in range(5):
+            D.wall("rack_clothes", "any", walls(), front=0.6)
+        for _ in range(3):
+            m = D.middle(1.5, 0.95, margin=0.65)
+            t = D.spot("table_display", *m, tint="wood") if m else None
+            D.on(t, "shoes", 0.3, 0), D.on(t, "books_pile", -0.35, 0.1)
+        for part in ("mirror_full", "wardrobe", "trunk", "shelf_shop", "dresser_mirror", "armchair_wing", "suitcase", "shelf_wall"):
+            D.wall(part, "any", front=0.5, tint="wood")
+    elif kind == "books":
+        for _ in range(4):
+            m = D.middle(1.9, 0.6, margin=0.7)
+            D.spot("stack_double", *m, tint="wood", tint2="metal") if m else None
+        for _ in range(2):
+            m = D.middle(1.5, 0.95, margin=0.6)
+            t = D.spot("table_display", *m, tint="wood") if m else None
+            D.on(t, "books_pile", 0.3, 0), D.on(t, "books_open", -0.3, 0)
+        for part in ("bookcase_wide", "bookcase_wide", "armchair_wing", "lamp_floor", "globe", "bookcase_low", "bookcase_low"):
+            D.wall(part, "any", front=0.6, tint="wood")
+    S.plant(D, 3)
+    D.pictures(5)
+    D.wall("clock_wall", "any", front=0, tint="wood")
+    D.wall("exit_wall", "any", front=0, y=0.1)
+    D.wall("extinguisher", "any", front=0)
+    D.lamp(D.look.get("shop_lamp", "track_spots"), spacing=2.6)
+    D.switches()
+    D.finish()
+
+
+def club_library(D):
+    """The reading room of the boathouse: more shelves than one long table needs, club chairs round a low table."""
+    for _ in range(5):
+        D.wall("bookcase_wide", "any", D.walls(blank=True), front=0.7, tint="wood", step=0.2)
+    m = D.middle(3.0, 2.2, margin=0.5, near=(D.r.rect[2] - 2.4, D.r.rect[1] + 2.4))
+    if m:
+        D.spot("rug_border", *m, tint="rug")
+        t = D.spot("table_coffee", *m, tint="wood")
+        D.on(t, "books_open", 0.2, 0)
+        for x, z, a in ((-1.25, 0, 90), (1.25, 0, 270)):
+            D.at(t, "armchair_club", x, z, a, tint="cloth") if t else None
+    for part in ("credenza", "generic_trophy_case", "lamp_floor"):
+        D.wall(part, "any", front=0.5, tint="wood")
+    D.pictures(6)
+    _sets.library(D)
 
 
 def bakehouse(D):
@@ -1190,6 +1261,13 @@ def great_hall(D):
             t = D.spot("table_dining_large", u, v, 0, tint="wood")
             S.seats(D, t, "chair_windsor", 8, tint="wood")
             D.on(t, "flowers", 0, 0), D.on(t, "place_setting", 0.7, 0.3), D.on(t, "place_setting", -0.7, -0.3, 180)
+    for u in (r.rect[0] + 2.6, r.rect[2] - 2.6):             # at both ends a place to sit
+        t = D.spot("table_coffee", u, r.rect[3] - 3.0, 90, tint="wood")
+        if t:
+            D.spot("rug_large", u, r.rect[3] - 3.0, 90, tint="rug", tint2="cloth2")
+            D.on(t, "books_pile", 0.2, 0), D.on(t, "mug", -0.2, 0.05)
+            for x, z, a in ((0, 1.25, 180), (0, -1.25, 0)):
+                D.at(t, "sofa_2", x, z, a, tint="cloth")
     for _ in range(3):
         D.wall("generic_trophy_case", "any", D.walls(blank=True), front=0.6, tint="wood")
     D.wall("credenza", "any", D.walls(blank=True), front=0.5, tint="wood")
@@ -1239,15 +1317,15 @@ def boathouse(I, b):
     co = P.room(0, "passage", "hall", (6.0 + G, f + G, lo - G, 9.2 - G), corridor, board=True, always=True)
     P.door(cr, co), P.door(co, lw), P.door(co, wa, at=9.6), P.door(cr, hall, w=1.0, at=d1.u + 0.75), P.door(le, wa, w=1.0), P.door(le, lw)
     rw = P.room(0, "changing room", "bath", (36.4 + G, None, None, None), changing)
-    er = P.room(0, "rowing room", "best", (hi + G, 9.2, 36.4, None), ergs, opts=dict(floor_mat="rubber_black"))
+    er = P.room(0, "rowing room", "best", (hi + G, 9.2, 36.4, None), ergs, opts=dict(floor_mat="generic_rubber"))
     co = P.room(0, "passage", "hall", (hi + G, f + G, 36.4, 9.2 - G), corridor, board=True, always=True)
     P.door(ca, co, at=34.0, glazed=0.6), P.door(co, rw), P.door(co, er, w=1.3, leaves=2, glazed=0.6), P.door(ca, hall, w=1.0, at=bank[-1])
     # upstairs
     g = P.room(1, "great hall", "best", (lo, f + G, hi, None), great_hall, opts=dict(floor_mat="maple_strip"))
     P.gap(H[1], g, w=2.6)
-    a1 = P.room(1, "library", "best", (6.0 + G, None, x0 - G, f), S.library)
+    a1 = P.room(1, "library", "best", (6.0 + G, None, x0 - G, f), club_library)
     a2 = P.room(1, "kitchen", "kitchen", (x1 + G, None, 36.4, f), S.kitchen)
-    a3 = P.room(1, "training room", "best", (None, None, lo - G, None), ergs, cut=[(6.0, None, None, f + G)], opts=dict(floor_mat="rubber_black"))
+    a3 = P.room(1, "training room", "best", (None, None, lo - G, None), ergs, cut=[(6.0, None, None, f + G)], opts=dict(floor_mat="generic_rubber"))
     a4 = P.room(1, "lounge", "best", (hi + G, None, None, 13.6), S.common, cut=[(None, None, 36.4 + G, f + G)])
     a5 = P.room(1, "meeting room", "room", (hi + G, 13.6 + G, None, None), S.seminar)
     P.door(H[1], a1, w=1.3, leaves=2, glazed=0.6, at=2.0), P.door(H[1], a2, at=2.0), P.door(g, a3, w=1.5, leaves=2, glazed=0.6, at=9.0), P.door(g, a4, w=1.5, leaves=2, glazed=0.6, at=9.0), P.door(a4, a5), P.door(a2, g, at=28.5)

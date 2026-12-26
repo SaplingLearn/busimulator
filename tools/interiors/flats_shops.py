@@ -6,7 +6,7 @@ Closed doors are closed doors.
 """
 from . import _flats_kit, _plans, _sets
 from ._materials import M
-from ._plans import G, Plan, bare, box, bins, corridor, doors_first, tame, ways_in, works
+from ._plans import G, Plan, bare, box, bins, corridor, doors_first, ducts, tame, ways_in, works
 
 parts = _flats_kit.parts
 MATERIALS = {
@@ -298,7 +298,7 @@ def lobby(D):
     walls = D.walls(blank=True)
     D.wall("mailboxes", "mid", walls, front=0.6)
     D.wall("parcel_lockers", "any", walls, front=0.6)
-    D.wall("fireplace_marble", "any", walls, front=0.7, tint="mantel") if D.r.area > 22 else None
+    D.wall("fireplace_marble", "any", walls, front=0.7) if D.r.area > 22 else None
     t = D.wall("table_console", "any", walls, front=0.6, tint="wood")
     D.on(t, "flowers", 0, 0)
     _sets.above(D, t, "mirror_wall", y=0.95, tint="frame")
@@ -334,6 +334,7 @@ def gym(D):
         q = D.box(p)
         m = D.middle(q[1] - q[0], q[5] - q[4], (0, 90), 0.3, near=(D.rng.uniform(*D.r.rect[0::2]), D.rng.uniform(*D.r.rect[1::2])))
         D.spot(p, *m, tint="accent") if m else None
+    ducts(D)
     D.lamp("troffer" if D.r.h < 3 else "strip_hung", spacing=2.8)
     _sets.fittings(D, curtains="none", pictures=1)
     D.finish()
@@ -421,6 +422,7 @@ def restaurant(D):
         D.wall(p, "any", front=0, y=0.1 if p == "exit_wall" else 0)
     S.plant(D, 4)
     D.pictures(5)
+    ducts(D, 0.8)
     D.lamp("pendant_cone", spacing=2.5)
     S.fittings(D, curtains="none", pictures=0)
     D.finish()
@@ -439,6 +441,7 @@ def big_kitchen(D):
         D.on(t, "trays", 0.4, 0, top=0.9), D.on(t, "flats_pots", -0.4, 0, top=0.9)
     for p in ("mop_bucket", "extinguisher", "broom_set", "trash_station"):
         D.wall(p, "any", front=0)
+    ducts(D, 0.3)
     D.lamp("strip_light_long", spacing=2.6)
     D.switches()
     D.finish()
@@ -511,6 +514,7 @@ def desks(D, n=4, long=False, soft=False):
         D.wall(p, "any", front=0.5 if p in ("copier", "cabinet_lateral", "bookcase_low") else 0.1, tint="wood")
     S.plant(D, 6)
     D.pictures(2)
+    ducts(D)
     D.lamp("strip_hung", spacing=2.9)
     S.fittings(D, curtains="roller", pictures=1)
     D.finish()
@@ -567,7 +571,7 @@ def showroom(I, b):
     S = _sets
     x0, x1, f, z = 16.5, 19.3, 11.0, 21.4                   # the hall before the lifts
     y1 = f + 2.4
-    H = [P.room(0, "lobby", "hall", (13.0, None, 23.7, z), lobby, always=True, cut=[(None, 8.0, x0, None), (17.0, None, None, 8.0), (x1, None, None, f), (x1, y1, None, None)])]
+    H = [P.room(0, "lobby", "hall", (13.0, None, 23.7, z), lobby, always=True, cut=[(None, 9.6, x0, None), (17.0, None, None, 8.0), (x1, None, None, f), (x1, y1, None, None)])]
     for k in range(1, 6):
         H.append(P.room(k, "lift hall", "hall", (x0, f, 23.7, z), corridor, always=True, plants=2, board=True, like="lifts", cut=[(x1, y1, None, None)]))
     P.stairs(H, (x1 + 0.35, f + 0.05, 23.65, y1 - 0.05), up="right", turn="left")
@@ -602,7 +606,7 @@ def showroom(I, b):
         P.door(H[k], n, at=17.4, glazed=0.6), P.door(n, q, glazed=0.6)
         P.mood()
     P.mood("rooms", "S5", 1)
-    sh = P.room(0, "furniture shop", "shop", (None, None, 13.0 - G, 13.0), S.shop, "furniture", always=True)
+    sh = P.room(0, "furniture shop", "shop", (None, None, x0 - G, 13.0), S.shop, "furniture", always=True, cut=[(13.0 - G, None, None, 9.6 + G)])
     P.mood("cafe", "S2", 2)
     ca = P.room(0, "cafe", "shop", (17.0 + G, None, None, f - G), S.shop, "cafe", always=True, cut=[(None, 8.0 - G, x1 + G, None)])
     P.mood("yoga", "S12", 3)
@@ -662,24 +666,29 @@ def plots(I, b):
                     I.link(r, other, side_u(n or side, v), w=w, h=2.4 if not leaf else 2.15, **(dict(leaf="#2E3438", leaves=2, glazed=0.9, frame="#2E3438") if leaf else dict(leaf=None, frame=P.fin.f["trim"])))
     J = {}
     if n:
+        c, e = 15.6, 21.6
         P.mood("shop", "S8" if n < 0 else "S10", 1)
-        a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, 17.0), S.shop, "copies" if n < 0 else "optician", always=True)
+        a = P.room(0, "copy shop" if n < 0 else "eyewear shop", "shop", (None, glass, None, c), S.shop, "copies" if n < 0 else "optician", always=True)
         P.mood()
-        t = P.room(0, "store", "cellar", (None, 17.0 + G, None, 23.0), S.store)
-        w = P.room(0, "washroom", "bath", (None, 23.0 + G, None, 26.0), S.washroom, 2)
+        t = P.room(0, "store", "cellar", (None, c + G, 5.0 if n > 0 else None, e), S.store)
+        w = P.room(0, "washroom", "bath", (None, e + G, None, e + 3.2), S.washroom, 2)
         P.door(a, t), P.door(t, w)
         J[0, 6.0, 0] = a
+        back = [P.room(k, "back stairs", "hall", (5.0 + G, c + G, None, e), S.landing, kind="office", always=True) for k in range(7)] if n > 0 else []
+        if back:                                            # the plot with a front door of its own has stairs of its own
+            x = box(back[0].ring)
+            P.stairs(back, (x[2] - 2.25, c + 1.45, x[2] - 0.02, e - 0.05))
+            P.door(a, back[0], at=6.2)
+        for k in (4, 5) if back else ():
+            P.shut(back[k], "left", 18.0)
         for k in (1, 2, 3, 6):
-            P.mood(f"team {n * k % 3}", ("O1", "S9", "O4")[(k + n) % 3], k)
-            c = P.clear(k, (0.36, 10, b.W, 20), 1, 15.6)
+            P.mood(f"team {(n * k) % 3}", ("O1", "S9", "O4")[(k + n) % 3], k)
             f = P.room(k, "open office", "best", (None, top if k == 6 else None, None, c), desks, 5, k % 2 == 0, k in (2, 6))
-            if n < 0:
-                m = P.room(k, "meeting room", "room", (None, c + G, None, 21.6), S.seminar)
-                g = P.room(k, "open office", "best", (None, 21.6 + G, None, None), desks, 3, k % 2 == 1)
-            else:
-                m = P.room(k, "break room", "kitchen", (None, c + G, None, 21.6), break_room)
-                g = P.room(k, "library" if k == 2 else "open office", "best", (None, 21.6 + G, None, None), *((S.library,) if k == 2 else (desks, 3)))
+            m = P.room(k, "meeting room" if n < 0 else "break room", "room" if n < 0 else "kitchen", (None, c + G, None if n < 0 else 5.0, e), S.seminar if n < 0 else break_room)
+            g = P.room(k, "library" if (k, n) == (2, 1) else "open office", "best", (None, e + G, None, None), *((S.library,) if (k, n) == (2, 1) else (desks, 3, k % 2 == 1)))
             P.door(f, m, w=1.4, leaves=2, glazed=0.9), P.door(m, g, w=1.4, leaves=2, glazed=0.9)
+            if back:
+                P.door(f, back[k], at=6.2, glazed=0.6)
             P.mood()
             J[k, 7.2, 0], J[k, 27.0, 0] = f, g
     else:

@@ -206,6 +206,13 @@ class Plan(Block):
         h = min(h, a.y + a.h - max(a.y, b.y) - 0.08, b.y + b.h - max(a.y, b.y) - 0.08)
         return self.I.door(a, b, at=at, w=w, h=h, **{**self.fin.doors, **o})
 
+    def join(self, a, b, wall, w=0.86, **o):
+        """As in Block; in a room that a bay or a corner of the outline cuts, the door goes where there is wall left."""
+        try:
+            return super().join(a, b, wall, w=w, **o)
+        except PlanError:
+            return self.door(a, b, w=min(w, 0.8), **o)
+
     def gap(self, a, b, at=None, w=1.4, h=2.3, **o):
         """A wide opening without a door."""
         h = min(h, a.h - 0.08, b.h - 0.08)
@@ -228,15 +235,16 @@ class Plan(Block):
             ring = self.shape(q)                            # what the building leaves of it
             us, vs = [p[0] for p in ring], [p[1] for p in ring]
             q = (min(us), min(vs), max(us), max(vs))
-            on = [s for s in (shared(q, x) for x in self.sides(r)) if s]
+            on = [(*s, e) for e, s in enumerate(shared(q, x) for x in self.sides(r)) if s]
             if span:                                        # (from, to), or (the flat's side, from, to)
                 lo, hi = span[0][-2:]
-                on = [(s[0], max(s[1], lo), min(s[2], hi)) for s in on if len(span[0]) == 2 or s[0] == span[0][0]]
+                on = [(s[0], max(s[1], lo), min(s[2], hi), s[3]) for s in on if len(span[0]) == 2 or s[0] == span[0][0]]
             w = max((s for s in on if s[2] - s[1] > 0.95), key=lambda s: s[2] - s[1], default=None)
             if not w:
                 raise PlanError(f"the flat {tag} does not touch {r.name}")
+            *w, e = w
             if open_ is not None and tag not in open_:
-                self.shut(r, {"left": "right", "right": "left", "front": "back", "back": "front"}[w[0]], (w[1] + w[2]) / 2)
+                self.shut(r, e, (w[1] + w[2]) / 2)
                 continue
             n = sum(map(ord, tag)) % 7
             self.mood(tag, look, n)
@@ -285,9 +293,9 @@ class Plan(Block):
         if Z >= 7.6:
             c0, c1 = e - 0.6, e + 0.6
             if c0 < 1.8:
-                c0, c1 = 0.0, max(1.2, e + 0.5)
+                c0, c1 = 0.0, min(max(1.2, e + 0.5), X - 1.8)
             elif X - c1 < 1.8:
-                c0, c1 = min(X - 1.2, e - 0.5), X
+                c0, c1 = max(min(X - 1.2, e - 0.5), 1.8), X
             end = cz(Z - min(4.6, max(3.7, Z * 0.42)))      # the living room begins here
             deep = end - G
             pas = room("passage", "hall", c0, c1, 0, deep, S.hall, seat=False, coats=True, always=True)
@@ -316,9 +324,16 @@ class Plan(Block):
                 m = [min(2.1, deep / 2)] * 2
             else:
                 m = [cz(min(2.3, deep * 0.45))] * 2
+            full = wet
+            if wet[1] - wet[0] > 4.4:                       # a wide strip: a store behind the bath, from the kitchen
+                wet = (wet[0], wet[0] + 2.5) if wet[0] > c0 else (wet[1] - 2.5, wet[1])
             ba = room("bathroom", "bath", *wet, 0, m[0], S.bath, "claw" if look % 5 == 0 else None)
+            rest = (wet[1] + G, full[1]) if wet[0] > c0 else (full[0], wet[0] - G)
+            wet = full
             ki = room("kitchen", "kitchen", *wet, m[1] + G, deep, S.kitchen, **(dict(table=False, small=True) if wet[1] - wet[0] < 2.2 else {}))
             self.door(pas, ba, w=0.76), self.door(pas, ki)
+            if rest[1] - rest[0] > 1.0 and m[0] == m[1]:
+                self.door(ki, room("store", "bed", *rest, 0, m[0], S.closet), w=0.76)
             if m[1] - m[0] > 2.4:
                 self.door(pas, room("bedroom", "bed", *wet, m[0] + G, m[1], S.bedroom if split is None else S.study))
             for c in dry:
@@ -340,6 +355,10 @@ class Plan(Block):
         best = max((names, names[::-1]), key=lambda n: min(e - 0.6 - cut(n)[1], cut(n)[-2] - e - 0.6))
         xs = cut(best)
         lo, hi = min(xs[1] + G / 2, e - 0.65), max(xs[-2] - G / 2, e + 0.65)
+        if lo < xs[1] + G / 2 - 0.01:                       # the flat's door lies before an end room: that one begins behind the passage
+            lo = min(lo, xs[1] - G / 2 - 1.1)
+        if hi > xs[-2] - G / 2 + 0.01:
+            hi = max(hi, xs[-2] + G / 2 + 1.1)
         pas = room("passage", "hall", max(0.0, lo), min(X, hi), 0, 1.2, S.hall, seat=False, coats=True, always=True)
         self.door(r, pas, at=X0 + e)
         made = {}
@@ -417,6 +436,25 @@ def corridor(D, plants=1, board=False, runner=False):
     D.lamp(D.look["ceiling"], spacing=3.4)
     _sets.fittings(D, pictures=2)
     D.finish()
+
+
+def ducts(D, side=0.24):
+    """A round duct on straps along the room, where the ceiling is high and bare, with sprinklers beside it."""
+    r = D.r
+    if r.h < 3.2:
+        return
+    u0, v0, u1, v1 = r.rect
+    long = u1 - u0 > v1 - v0
+    a, z = (u0, u1) if long else (v0, v1)
+    c = (v0 + (v1 - v0) * side) if long else (u0 + (u1 - u0) * side)
+    n = int((z - a - 0.5) / 3.0)
+    x = (a + z) / 2 - 1.5 * (n - 1)
+    at = lambda t, w: (t, c + w) if long else (c + w, t)
+    for i in range(n):
+        if all(r.holds(at(x + t, w)) for t in (-1.6, 0, 1.6) for w in (-0.45, 0.45)):
+            D.I.ceil_put(r, "duct_round", *at(x, 0), 0 if long else 90)
+            D.I.ceil_put(r, "sprinkler", *at(x, 0.75)) if r.holds(at(x, 0.9)) else None
+        x += 3.0
 
 
 def works(D):

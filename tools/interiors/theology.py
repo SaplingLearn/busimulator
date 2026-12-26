@@ -17,7 +17,7 @@ def hall_of_school(D):
     """The entrance: a desk, a long bench, cases with old books, a tall clock."""
     S = _sets
     walls = D.walls(blank=True)
-    D.wall("fireplace_marble", "mid", walls, front=0.9, tint="mantel")
+    D.wall("fireplace_marble", "mid", walls, front=0.9)
     for p in ("display_case", "display_case", "clock_tall", "bench_wood", "bench_wood", "noticeboard_large", "stand_brochures", "umbrella_stand"):
         D.wall(p, "any", walls, front=0.6 if p in ("display_case", "bench_wood") else 0.1, tint="wood")
     m = D.middle(1.9, 1.0, (90, 0), 0.7)
@@ -78,7 +78,7 @@ def book_hall(D):
     a = r.rect[0] + 1.6
     q = D.box("stack_double")
     L = q[1] - q[0]
-    while a < r.rect[2] - 9.5:                              # rows across, two stacks long, an aisle at both ends
+    while a < r.rect[2] - 12.6:                              # rows across, two stacks long, an aisle at both ends
         for i in range(3):
             D.spot("stack_double", a, r.rect[1] + 2.0 + L * (i + 0.5), 90, tint="metal")
         a += 1.55
@@ -90,7 +90,7 @@ def book_hall(D):
     m = D.middle(2.0, 1.2, (0, 90), 0.8, near=(r.rect[2] - 3, r.rect[1] + 2.2))
     c = D.spot("desk_reception", *m, tint="wood", tint2="top") if m else None
     D.on(c, "computer_set", 0.2, 0.05, 180), D.on(c, "books_pile", -0.5, 0)
-    for _ in range(7):
+    for _ in range(4):
         D.wall("bookcase_tall", "any", D.walls(blank=True), front=0.8, tint="wood")
     for _ in range(3):
         D.wall("armchair_club", "corner", front=0.5, tint="leather")
@@ -173,8 +173,8 @@ def school(I, b):
     H = [P.room(k, "corridor", "hall", (None if k else 5.12, f, 82.5 if k else 77.3, 13.6), cases if k in (0, 1, 2) else corridor, always=True, like=None if k in (0, 1) else "corridor",
                 cut=[(None, z, w0, None), (w1, z, e0, None), (e1, z, None, None)], **({} if k in (0, 1, 2) else dict(plants=4, board=True))) for k in range(n)]
     P.stairs(H, (w0 + 0.1, z + 0.25, w1 - 0.1, 13.58)), P.stairs(H, (e0 + 0.1, z + 0.25, e1 - 0.1, 13.58), turn="right")
-    for name, u in (("A", 69.6), ("B", 71.5)):
-        I.lift((u, B, u + 1.75, B + 1.7), [(k, h) for k, h in enumerate(H)], name=name)
+    for name, u in (("A", 70.15), ("B", 71.92)):
+        I.lift((u, B, u + 1.65, B + 1.7), [(k, h, "back") for k, h in enumerate(H)], name=name)
 
     def side(k, front, *rooms):
         """Rooms in a row: (to, label, finish, what, *args) with `to` the far end; what None: only a shut door."""
@@ -204,7 +204,7 @@ def school(I, b):
     side(0, True, (5.12, 77.3), (16.0, "office", "room", S.office, 4), (26.0, "seminar room", "best", S.seminar), (31.0, None), (37.0, None), (48.5, "exhibition room", "best", S.library), (61.0, "students' lounge", "best", lounge, dict(wide=True)), (66.0, "cloak room", "hall", S.hall, dict(letters=True, seat=True)), (77.3, "coffee room", "kitchen", S.shared_kitchen, 12))
     P.mood()
     side(0, False, (5.12, 26.0), (w0 - G, "lecture hall", "best", lecture, dict(wide=True)))
-    side(0, False, (w1 + G, 69.4), (34.0, "store", "cellar", S.store, dict(deep=15.0)), (40.0, None), (50.0, "archive", "cellar", S.store), (55.0, "boiler room", "cellar", works), (62.0, "washroom", "bath", S.washroom, 4), (69.5, "washroom", "bath", S.washroom, 4))
+    side(0, False, (w1 + G, 69.4), (34.0, "store", "cellar", S.store, dict(deep=15.0)), (40.0, None), (50.0, "archive", "cellar", S.store), (55.0, "boiler room", "cellar", works), (62.0, "washroom", "bath", S.washroom, 4), (70.0, "washroom", "bath", S.washroom, 4))
     com = P.room(0, "gathering room", "best", (e1 + G, B, None, None), S.dining)
     P.door(mh, com, w=1.5, leaves=2, glazed=0.6)
     st = P.room(0, "store", "cellar", (None, 14.4 + G, 5.0, None), S.store)
@@ -215,12 +215,12 @@ def school(I, b):
     side(1, False, (None, 26), (w0 - G, "library", "best", book_hall, dict(wide=True)))
     P.mood("teach", "O1", 1)
     side(1, True, (P.clear(1, (0.4, 0.4, 86, F), 0, 23.0) + G, 77), (29.4, None), (38.3, "class room", "best", S.classroom, dict(wide=True)), (47.1, "seminar room", "room", S.seminar), (53.5, None), (59.5, "office", "room", S.office, 2), (65.4, "office", "room", S.office, 2), (71.2, None), (77.1, "copy room", "room", S.copy_corner), (82.5, "meeting room", "best", S.seminar))
-    side(1, False, (w1 + G, 69), (40.0, "class room", "best", S.classroom, dict(wide=True)), (49.2, "class room", "best", S.classroom), (58.4, "music room", "best", S.music), (64.7, "washroom", "bath", S.washroom, 4), (69.5, "washroom", "bath", S.washroom, 3))
+    side(1, False, (w1 + G, 69), (40.0, "class room", "best", S.classroom, dict(wide=True)), (49.2, "class room", "best", S.classroom), (58.4, "music room", "best", S.music), (64.7, "washroom", "bath", S.washroom, 4), (70.0, "washroom", "bath", S.washroom, 3))
     # the chapel room
     P.mood("quiet", "S7", 4)
     side(2, False, (None, 26), (17.8, "chapel room", "best", chapel_room, dict(wide=True)), (w0 - G, "side room", "room", S.store))
     side(2, True, (None, 77), (6.3, "quiet room", "best", S.study), (12.8, "office", "room", S.office, 2), (19.8, None), (26.4, None), (35.3, "class room", "best", S.classroom), (44.1, "class room", "best", S.classroom), (53.5, "common room", "best", S.common), (59.5, None), (65.4, None), (71.2, "office", "room", S.office, 2), (77.1, None), (82.5, "study room", "room", S.study))
-    side(2, False, (w1 + G, 69), (36.7, "seminar room", "room", S.seminar), (46.0, "class room", "best", S.classroom), (52.3, None), (58.4, None), (64.7, "washroom", "bath", S.washroom, 4), (69.5, "washroom", "bath", S.washroom, 3))
+    side(2, False, (w1 + G, 69), (36.7, "seminar room", "room", S.seminar), (46.0, "class room", "best", S.classroom), (52.3, None), (58.4, None), (64.7, "washroom", "bath", S.washroom, 4), (70.0, "washroom", "bath", S.washroom, 3))
     # above: a few rooms on every floor
     for k in range(3, n):
         P.mood(f"up{k}", ("O4", "S3", "O5", "S11")[k % 4], k)
@@ -228,7 +228,7 @@ def school(I, b):
         side(k, True, (None, 77), (9.6, "common room" if a else "seminar room", "best", S.common if a else S.seminar), (16.0, None), (23.0, None), (29.4, "office", "room", S.office, 2), (35.3, None), (44.1, "class room" if a else "reading room", "best", S.classroom if a else S.library),
              (50.3, None), (56.5, None), (62.5, "office", "room", S.office, 3), (68.4, None), (77.1, "study" if a else "seminar room", "room", S.study if a else S.seminar), (82.5, None))
         side(k, False, (None, 26), (11.8, "class room", "best", S.classroom) if a else (11.8, None), (w0 - G, None) if a else (w0 - G, "class room", "best", S.classroom))
-        side(k, False, (w1 + G, 69), (36.7, None), (46.0, "seminar room" if a else "class room", "best", S.seminar if a else S.classroom), (52.3, None), (58.4, None), (64.7, "washroom", "bath", S.washroom, 4, dict()), (69.5, "washroom", "bath", S.washroom, 3))
+        side(k, False, (w1 + G, 69), (36.7, None), (46.0, "seminar room" if a else "class room", "best", S.seminar if a else S.classroom), (52.3, None), (58.4, None), (64.7, "washroom", "bath", S.washroom, 4, dict()), (70.0, "washroom", "bath", S.washroom, 3))
     P.mood()
     for k in range(1, n):
         P.mood(f"east{k}", ("S5", "O3", "S9")[k % 3], k)
