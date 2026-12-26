@@ -56,3 +56,7 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   its four steps from near to far, `flower` its blossom; which trees blossom stands in `BLOOM` in `src/trees/place.js`.
 - Walls: at medium the relief costs no further look into a table; high adds one on roofs (water marks) and one on brick
   close by.
+- Lamps: a lens is a card of two triangles; the shader finds the globe on it and writes its own depth. Neon is drawn in the
+  shop window's own rectangle (`neonOf`, `NEON_SHARE` in `src/citylights-windows.js`): tubes and blank rings, never letters.
+  Every room lights up at its own darkness (`wait` there).
+- A material whose name ends in awning, neon, sign or lamp lets light through by that name (rules in `src/building-surface.js`).
