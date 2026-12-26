@@ -181,7 +181,8 @@ export function createCutting(g) {
         const c = cross([p[0] - nx * 40, p[1] - nz * 40], [p[0] + nx * 40, p[1] + nz * 40], [w.pts[i], w.pts[i + 1]], [w.pts[i + 2], w.pts[i + 3]]); if (!c) continue;
         const u = c[0] * 80 - 40; if (u > -6.4 && u < 26) T.push(u); // (the freight line to the river bridge, north of them, stays at the street's level)
       }
-      if (T.length) { l = Math.min(...T) - TRACKBED; r = Math.max(...T) + TRACKBED; } if (l === null) return null;
+      if (T.length) { l = Math.min(w0.down.u + w0.down.h + DIVIDE, Math.min(...T) - TRACKBED); // (the wall never comes out from under the road)
+        r = Math.max(...T) + TRACKBED; } if (l === null) return null;
       const y = (FLOOR * k) / n; st.push({ s: s - total + PIT, x: p[0], z: p[1], tx, tz, nx, nz, y, bed: y, up: none, down: none, t1: null, t2: null, slip: null, l, r });
     }
     st.push({ ...w0, s: PIT, y: FLOOR, bed: FLOOR, up: none, down: none, l: w0.down.u + w0.down.h + DIVIDE, r: w0.r });
