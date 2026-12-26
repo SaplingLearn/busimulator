@@ -35,7 +35,7 @@ export function plants(S) {
     for (let z = z0; z < z1; z += step * 0.87, row++) for (let x = x0 + (row & 1) * step / 2; x < x1; x += step) {
       const px = x + (rand(id, x, z, 'x') - 0.5) * step * 0.6, pz = z + (rand(id, x, z, 'z') - 0.5) * step * 0.6, q = rand(id, x, z, 'q'); if (q < 0.12) continue;
       const h = lo + (hi - lo) * rand(id, x, z, 'h'), r = Math.min(0.75, h * (0.55 + 0.25 * q)), rim = y ? 0.5 : 0.05;
-      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'landing' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
+      if (!inside(ring, px, pz) || toRing(ring, px, pz) < r * 0.9 + rim || (name !== 'landing' && name !== 'steps' && paved(px, pz, r + 0.12)) || built(S, px, pz, r + 0.35) || near(STUVI_TREES, px, pz, 0.5) || S.near(S.lamps, px, pz, r + 0.2).length) continue;
       L.shrubs.push({ x: px, z: pz, r, h, y, v: Math.floor(q * 37) % 4, turn: Math.floor(q * 97) % 8 * Math.PI / 4, m: rand(id, Math.round(px / 4), Math.round(pz / 4), name) < 0.6 ? '' : '2' });
     }
   }
