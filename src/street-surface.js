@@ -15,7 +15,9 @@
 // Each pixel is shaded ONCE: the top layer is drawn first and marks the stencil, what lies below is then left out.
 //
 // Levels (lookState.y): 0 low: slabs, joints, courses, wheel tracks, patches, paint, and one texture of blotches;
-// 1 medium: the grain of the material, cracks, wear; 2 high and ultra: the sunlit side of the grain as well.
+// 1 medium: the grain of the material, cracks, and relief: joints are cut in with rounded edges, the grain is rough.
+// The relief tilts the normal (sRim, sTilt: worked out from the pattern and from the grain that is read anyway), so it
+// follows the sun and goes flat in the shade; 2 high and ultra: gum, cracked slabs, moss in the joints.
 import * as THREE from 'three';
 import { LOOK_GLSL, NEAR_LAMPS, SKY_GLSL, lookUniforms, skyUniforms } from './look.js';
 import { MIRROR_GLSL, mirrorUniforms } from './look-mirror.js';
@@ -38,36 +40,63 @@ const GRAIN = { plain: [1.5, 'g', 0.1], base: [2.2, 'g', 0.24], slab: [2.2, 'g',
   brick: [1.3, 'g', 0.2], herring: [1.3, 'g', 0.2], brickRoad: [1.3, 'g', 0.2], paver: [0.7, 'b', 0.2], granite: [0.6, 'b', 0.3], soil: [0.9, 'r', 0.6], gravel: [1.1, 'r', 0.4], grass: [1.7, 'a', 0.55], turf: [1.7, 'a', 0.3], water: [2.2, 'g', 0] };
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
+const ROUGH = 0.4; // how far the grain leans, for a grain that shows with strength 1
 
 /** Shared by the three shaders. */
 const BASE = /* glsl */ `
 /** Share of a pixel w wide at r that lies within d / 2 of 0. */
 float sLine(float r, float d, float w) { return clamp((min(r + 0.5 * w, 0.5 * d) - max(r - 0.5 * w, -0.5 * d)) / w, 0.0, 1.0); }
 float sNear(float x, float s) { return x - s * floor(x / s + 0.5); }
-/** Units laid flat, courses along g.x: x length, y height, z joint. Colour over its average. */
-vec3 sBricks(vec2 g, vec2 w, vec3 size, float dark, out float id) {
+/** Rounded edge of a unit, r wide and k deep, o metres in from its joint: how steeply it rises inward, over the pixel.
+ *  The two edges at one joint take each other away once a pixel covers both, so it fades by itself. */
+float sRim(float o, float r, float k, float w) {
+  return k / r * (clamp((min(o + 0.5 * w, r) - max(o - 0.5 * w, 0.0)) / w, 0.0, 1.0) - clamp((min(o + 0.5 * w, 0.0) - max(o - 0.5 * w, -r)) / w, 0.0, 1.0));
+}
+/** The normal N (view) of a surface with relief. p: from the eye; m: where on the surface, rim: its slope along m. */
+vec3 sTilt(vec3 N, vec3 p, vec2 m, vec2 rim) {
+  vec3 x = dFdx(p), y = dFdy(p), a = cross(y, N), b = cross(N, x);
+  float det = dot(x, a);
+  vec2 d = vec2(dot(rim, dFdx(m)), dot(rim, dFdy(m)));
+  d *= min(1.0, 0.8 * sqrt(abs(det)) / max(length(d), 1e-9)); // never steeper than some 40 degrees
+  return normalize(abs(det) * N - sign(det) * (d.x * a + d.y * b));
+}
+/** Units laid flat, courses along g.x: x length, y height, z joint. Colour over its average.
+ *  rim: slope along g, and the share of joint; worn: 0..1 how much grit feet have rubbed into the joints. */
+vec3 sBricks(vec2 g, vec2 w, vec3 size, float dark, float worn, out float id, out vec3 rim) {
   float row = floor(g.y / size.y), x = g.x + 0.5 * size.x * mod(row, 2.0), col = floor(x / size.x);
-  vec2 o = 0.5 * size.xy - abs(vec2(x - size.x * (col + 0.5), g.y - size.y * (row + 0.5)));
+  vec2 q = vec2(x - size.x * (col + 0.5), g.y - size.y * (row + 0.5)), o = 0.5 * size.xy - abs(q);
   id = lookHash(vec2(col, row));
   // gone well before a course is a pixel high: at a flat angle that is what shimmers
   vec2 gone = smoothstep(vec2(0.25), vec2(0.6), w / size.xy);
   float ax = mix(sLine(o.x, size.z, w.x), size.z / size.x, gone.x), ay = mix(sLine(o.y, size.z, w.y), size.z / size.y, gone.y);
   float joint = 1.0 - (1.0 - ax) * (1.0 - ay), seen = 1.0 - max(gone.x, gone.y), id2 = fract(id * 57.3);
   float share = size.z / size.x + size.z / size.y;
+  rim = vec3(0.0, 0.0, joint);
+  if (lookState.y > 0.5 && w.y < 0.02) {
+    rim.xy = -sign(q) * vec2(sRim(o.x, 0.007, 0.0035, w.x), sRim(o.y, 0.007, 0.0035, w.y)) * (1.0 - gone) * (1.0 - 0.4 * worn);
+    rim.xy += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.045 * seen; // none lies quite level
+  }
   vec3 c = 1.0 + seen * (0.3 * (id - 0.5) * vec3(1.0, 0.86, 0.8) + 0.1 * (id2 - 0.5) * vec3(0.4, -0.1, -0.4));
   c *= mix(vec3(1.0), vec3(0.66, 0.74, 0.8), seen * step(id2, dark));
   return mix(c * (1.0 + 0.35 * share), vec3(0.62, 0.68, 0.7), joint);
 }
 /** Bricks in pairs at right angles (herringbone), square cells of h; every unit takes two of them. */
-vec3 sHerring(vec2 g, float w, float h, float jointW, float dark) {
-  vec2 c = floor(g / h), q = g - h * c, hi = h - q, unit;
-  float r = mod(c.x - c.y, 4.0), d;
-  if (r < 0.5) { d = min(q.x, min(q.y, hi.y)); unit = c; }
-  else if (r < 1.5) { d = min(hi.x, min(q.y, hi.y)); unit = c - vec2(1.0, 0.0); }
-  else if (r < 2.5) { d = min(hi.y, min(q.x, hi.x)); unit = c - vec2(0.0, 1.0) + 0.5; }
-  else { d = min(q.y, min(q.x, hi.x)); unit = c + 0.5; }
+vec3 sHerring(vec2 g, float w, float h, float jointW, float dark, float worn, out vec3 rim) {
+  vec2 c = floor(g / h), q = g - h * c, unit;
+  vec4 e = vec4(q, h - q); // metres to the cell's sides; the one inside the brick does not count
+  float r = mod(c.x - c.y, 4.0);
+  if (r < 0.5) { e.z = 9.0; unit = c; }
+  else if (r < 1.5) { e.x = 9.0; unit = c - vec2(1.0, 0.0); }
+  else if (r < 2.5) { e.y = 9.0; unit = c - vec2(0.0, 1.0) + 0.5; }
+  else { e.w = 9.0; unit = c + 0.5; }
+  vec2 s = min(e.xy, e.zw); float d = min(s.x, s.y);
   float id = lookHash(unit * 1.7 + 3.0), id2 = fract(id * 57.3), gone = smoothstep(0.22, 0.55, w / h);
   float joint = mix(sLine(d, jointW, w), 1.5 * jointW / h, gone);
+  rim = vec3(0.0, 0.0, joint);
+  if (lookState.y > 0.5 && w < 0.02) {
+    rim.xy = (step(e.xy, e.zw) * 2.0 - 1.0) * vec2(sRim(s.x, 0.007, 0.0035, w), sRim(s.y, 0.007, 0.0035, w)) * (1.0 - gone) * (1.0 - 0.4 * worn);
+    rim.xy += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.045 * (1.0 - gone);
+  }
   vec3 t = 1.0 + (1.0 - gone) * 0.28 * (id - 0.5) * vec3(1.0, 0.86, 0.8);
   t *= mix(1.0 - 0.45 * step(id2, dark), 1.0 - 0.45 * dark, gone) / (1.0 - 0.45 * dark);
   return mix(t * (1.0 + 0.4 * jointW / h), vec3(0.62, 0.68, 0.7), joint);
@@ -115,6 +144,7 @@ flat varying vec2 vMade;
 varying vec2 vOn;
 float gShade = 1.0;      // light lost in joints and gutters
 float gOpen = 1.0;       // share of the sky seen beside a wall
+vec2 gSlope = vec2(0.0); // relief: how the ground rises along the world's x and z
 `;
 
 const body = /* glsl */ `
@@ -131,27 +161,21 @@ const body = /* glsl */ `
   float edge = F.r;                                     // metres to the kerb line, below 0 on the road
   vec4 M = textureGrad(lookMarks, P / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)});
   float mid = M.b - 0.5, slow = 0.0, grain = 0.0;
+  vec2 gx = vec2(dFdx(g.x), dFdy(g.x)), gy = vec2(dFdx(g.y), dFdy(g.y)), ey = vec2(dFdx(edge), dFdy(edge)); // for the relief below
+  float turn_ = Dx.x * Dy.y - Dx.y * Dy.x; turn_ = abs(turn_) < 1e-12 ? 1e-12 : turn_;
+  vec2 rough = vec2(0.0); vec3 rim = vec3(0.0); // lean of the grain (world), -1..1; slope of the pattern along g, and share of joint
   slow = textureLod(lookMarks, P.yx / 71.0 + 0.3, 1.0).b - 0.5;
   if (mid_) {
     vec3 gk = gGrain[kind];
     vec4 G = textureGrad(lookGrain, P / gk.x, Dx / gk.x, Dy / gk.x) * 2.0 - 1.0;
     vec4 ch = vec4(equal(ivec4(0, 1, 2, 3), ivec4(int(gk.y))));
     grain = dot(G, ch);
-    if (full && px < 0.007) { // the side of a grain that faces the sun is brighter
-      vec4 G2 = textureGrad(lookGrain, (P + lookSun.xz * 0.004) / gk.x, Dx / gk.x, Dy / gk.x) * 2.0 - 1.0;
-      grain += (grain - dot(G2, ch)) * 0.45 * lookSun.w * (1.0 - smoothstep(0.003, 0.007, px));
-    }
+    rough = G.rb; // two grains that know nothing of each other: which way the stone here leans
     grain *= gk.z;
   }
   vec3 tint = diffuseColor.rgb, c = tint;
-  // toward the sun, in the pattern's own directions: a joint is a real groove, one wall lit, one in shade
-  vec2 toSun = vec2(0.0); float cut = 0.0;
-  if (full && px < 0.012 && lookSun.w > 0.0) {
-    float det = Dx.x * Dy.y - Dx.y * Dy.x; vec2 s = lookSun.xz * 0.0045;
-    vec2 k = vec2(s.x * Dy.y - s.y * Dy.x, s.y * Dx.x - s.x * Dx.y) / (abs(det) < 1e-12 ? 1e-12 : det);
-    toSun = vec2(dFdx(g.x), dFdx(g.y)) * k.x + vec2(dFdy(g.x), dFdy(g.y)) * k.y;
-    cut = lookSun.w * (1.0 - smoothstep(0.005, 0.012, px));
-  }
+  // where people walk: clear of the kerb and of the walls. Grit fills the joints there, soles rub the stones smooth
+  float tread = mid_ ? smoothstep(0.35, 1.2, edge) * smoothstep(0.25, 1.1, F.g) * clamp(0.75 + 0.9 * mid + 0.8 * slow, 0.0, 1.0) : 0.6;
   if (kind >= ${K.road} && kind <= ${K.paint}) {
     bool main_ = kind == ${K.road}, paint_ = kind == ${K.paint};
     if (paint_) c = gAsphalt;
@@ -196,7 +220,7 @@ const body = /* glsl */ `
       c = mix(c, tint * (1.0 + 0.1 * mid + 0.12 * grain), 1.0 - 0.8 * smoothstep(0.5, 0.85, wear));
     }
   } else if (kind <= ${K.flag}) {
-    c *= 1.0 + grain + 0.12 * slow + 0.1 * mid;
+    c *= 1.0 + grain * (1.0 - 0.3 * tread) + 0.12 * slow + 0.1 * mid + 0.05 * (tread - 0.6);
     if (kind >= ${K.slab}) {
       float s = kind == ${K.flag} ? 1.2 : 1.5;
       float corner = 0.0;
@@ -204,10 +228,10 @@ const body = /* glsl */ `
         vec2 d = vec2(dFdx(g.x), dFdy(g.x)), T = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x);
         T *= 1.5 / max(length(T), 1e-12);
         float e0 = textureLod(lookField, lookAt(P - T), 0.0).r, e1 = textureLod(lookField, lookAt(P + T), 0.0).r;
-        if (abs(e0 + e1 - 2.0 * edge) < 0.05 && abs(e1 - e0) < 0.25) g.y = edge - 0.15;
+        if (abs(e0 + e1 - 2.0 * edge) < 0.05 && abs(e1 - e0) < 0.25) { g.y = edge - 0.15; gy = ey; }
         else corner = 1.0 - smoothstep(5.0, 7.0, edge); // round a corner the walk is poured in one piece with the ramps
       }
-      vec2 id = floor(g / s), o = 0.5 * s - abs(g - s * (id + 0.5));
+      vec2 id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
       float h = lookHash(id * 1.7 + 11.0), h2 = fract(h * 57.3), wide = max(W.x, W.y) / s;
       float seen = (1.0 - corner) * (1.0 - smoothstep(0.35, 0.9, wide));
       c *= 1.0 + seen * (0.1 * (h - 0.5) + (h2 < 0.05 ? 0.09 : 0.0));            // each cast by itself; one in twenty anew
@@ -217,7 +241,7 @@ const body = /* glsl */ `
       vec2 jw = (1.0 - corner) * (1.0 - smoothstep(vec2(0.06), vec2(0.3), W / s));
       float groove = max(sLine(o.x, 0.01, W.x) * jw.x, sLine(o.y, 0.01, W.y) * jw.y);
       c *= 1.0 - 0.5 * groove;
-      if (cut > 0.0) { vec2 g2 = g + toSun, o2 = 0.5 * s - abs(g2 - s * (floor(g2 / s) + 0.5)); c *= 1.0 + cut * 0.4 * (max(sLine(o2.x, 0.01, W.x) * jw.x, sLine(o2.y, 0.01, W.y) * jw.y) - groove); }
+      if (mid_ && px < 0.03) rim = vec3(-sign(q) * vec2(sRim(o.x, 0.012, 0.005, W.x), sRim(o.y, 0.012, 0.005, W.y)) * jw + (vec2(h2, fract(h * 91.7)) - 0.5) * 0.012 * seen, groove);
       if (full && px < 0.03) { // gum trodden flat: two sizes of loose cells, so that no row of it shows
         vec2 gc = floor(P / 1.9 + 0.35 * slow), gq = P / 1.9 + 0.35 * slow - gc; float gh_ = lookHash(gc + 0.5);
         if (gh_ < 0.3) {
@@ -231,22 +255,26 @@ const body = /* glsl */ `
     c *= 1.0 - 0.12 * exp(-F.g * 2.4);                                            // dirt along the foot of the houses
   } else if (kind == ${K.brick} || kind == ${K.brickRoad}) {
     float id; bool turn = kind == ${K.brickRoad};
-    vec3 b = sBricks(turn ? g.yx : g, turn ? W.yx : W, vec3(0.206, 0.104, 0.004), 0.05, id);
-    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid);
-    if (cut > 0.0) { float i2; vec2 o = g + toSun; c *= 1.0 + cut * 0.55 * clamp(b.g - sBricks(turn ? o.yx : o, turn ? W.yx : W, vec3(0.206, 0.104, 0.004), 0.05, i2).g, -0.5, 0.5); }
+    vec3 b = sBricks(turn ? g.yx : g, turn ? W.yx : W, vec3(0.206, 0.104, 0.004), 0.05, tread, id, rim);
+    if (turn) rim.xy = rim.yx;
+    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
   } else if (kind == ${K.herring}) {
     mat2 turn = mat2(0.70711, -0.70711, 0.70711, 0.70711);
-    vec3 b = sHerring(turn * g, max(W.x, W.y), 0.104, 0.004, 0.16);
-    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid);
-    if (cut > 0.0) c *= 1.0 + cut * 0.55 * clamp(b.g - sHerring(turn * (g + toSun), max(W.x, W.y), 0.104, 0.004, 0.16).g, -0.5, 0.5);
+    vec3 b = sHerring(turn * g, max(W.x, W.y), 0.104, 0.004, 0.16, tread, rim);
+    rim.xy = rim.xy * turn;
+    c *= b * (1.0 + grain + 0.2 * slow + 0.16 * mid + 0.07 * (tread - 0.6));
   } else if (kind == ${K.paver}) {
-    vec2 s = vec2(0.92, 0.61), id = floor(g / s), o = 0.5 * s - abs(g - s * (id + 0.5));
+    vec2 s = vec2(0.92, 0.61), id = floor(g / s), q = g - s * (id + 0.5), o = 0.5 * s - abs(q);
     float h = lookHash(id * 1.7 + 11.0), gone = smoothstep(0.25, 0.7, max(W.x / s.x, W.y / s.y));
     c *= (1.0 + grain + 0.12 * slow + 0.1 * mid) * (1.0 + 0.15 * (h - 0.5) * (1.0 - gone));
-    c *= 1.0 - 0.4 * max(sLine(o.x, 0.007, W.x), sLine(o.y, 0.007, W.y)) * (1.0 - gone);
+    float groove = max(sLine(o.x, 0.007, W.x), sLine(o.y, 0.007, W.y)) * (1.0 - gone);
+    c *= 1.0 - 0.4 * groove;
+    if (mid_ && px < 0.03) rim = vec3(-sign(q) * vec2(sRim(o.x, 0.006, 0.0025, W.x), sRim(o.y, 0.006, 0.0025, W.y)) + (vec2(h, fract(h * 91.7)) - 0.5) * 0.016 * (1.0 - gone), groove);
   } else if (kind == ${K.granite}) {
     c *= 1.0 + grain + 0.1 * slow;
-    c *= 1.0 - 0.35 * sLine(sNear(g.x, 2.1), 0.01, W.x) * (1.0 - smoothstep(0.02, 0.1, W.x));
+    float q = sNear(g.x, 2.1), groove = sLine(q, 0.01, W.x) * (1.0 - smoothstep(0.02, 0.1, W.x));
+    c *= 1.0 - 0.35 * groove;
+    if (mid_ && px < 0.03) rim = vec3(sign(q) * sRim(abs(q), 0.01, 0.005, W.x), 0.0, groove);
   } else if (kind == ${K.water}) {
     float a = textureLod(lookMarks, P / 31.0, 2.0).b + textureLod(lookMarks, P.yx / 7.0 + 0.4, 2.0).b - 1.0;
     c *= 1.0 + 0.3 * a * exp(-px * 0.7);
@@ -256,23 +284,26 @@ const body = /* glsl */ `
     c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
     if (kind != ${K.turf}) c = mix(c, c * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid));
   }
+  if (full && rim.z > 0.0 && px < 0.02) c = mix(c, c * vec3(0.62, 0.8, 0.42), rim.z * (1.0 - tread) * smoothstep(-0.12, 0.2, mid + slow)); // moss where nobody walks
   gE = E; gPx = px;
+  if (mid_) { // sharp near by, level before a joint is as narrow as a pixel
+    vec2 d = rim.x * gx + rim.y * gy;
+    gSlope = vec2(d.x * Dy.y - d.y * Dx.y, d.y * Dx.x - d.x * Dy.x) / turn_ * (1.0 - smoothstep(0.012, 0.03, px));
+    if (kind != ${K.water}) gSlope += rough * gGrain[kind].z * ${ROUGH} * (1.0 - smoothstep(0.003, 0.009, px)) * (1.0 - 0.4 * tread);
+    gSlope = clamp(gSlope, -0.8, 0.8);
+  }
   if (lookWet > 0.003 && kind != ${K.water} && kind != ${K.grass} && kind != ${K.turf} && kind != ${K.base}) {
     // low places: slow waves of the ground, the gutter, the ruts of the wheels; the film dries last where they are
     bool hard = kind != ${K.soil} && kind != ${K.gravel};
     float road_ = float(kind >= ${K.road} && kind <= ${K.paint});
-    float low = 0.5 + 1.25 * slow + 0.75 * mid + 0.30 * smoothstep(-0.8, -0.03, edge) * step(edge, 0.02) + 0.10 * road_;
+    float low = 0.5 + 1.25 * slow + 0.75 * mid + 0.30 * smoothstep(-0.8, -0.03, edge) * step(edge, 0.02) + 0.10 * road_ + 0.3 * rim.z; // and it stands in the joints when the stones are dry already
     if (!mid_) grain = 0.0;
     gPool = hard ? smoothstep(0.0, 0.07, low + 0.25 * grain - (1.12 - 0.46 * lookWet)) * smoothstep(0.1, 0.5, lookWet) : 0.0;
     gPool *= 1.0 - smoothstep(0.5, 1.6, px);
     gFilm = lookWet * clamp(0.55 + 1.1 * (low - 0.5), 0.15, 1.0) * (hard ? 1.0 : 0.25);
     c *= mix(vec3(1.0), vec3(0.60, 0.61, 0.64), clamp(gFilm * 1.1, 0.0, 1.0));   // water fills the pores: darker, and a little deeper in colour
     c = mix(c, c * 0.72, gPool);
-    if (mid_ && px < 0.05) { // the stones' own slopes break the mirror of the film
-      vec3 gk = gGrain[kind]; vec4 ch = vec4(equal(ivec4(0, 1, 2, 3), ivec4(int(gk.y))));
-      float h0 = dot(textureGrad(lookGrain, P / gk.x, Dx / gk.x, Dy / gk.x), ch), hx = dot(textureGrad(lookGrain, (P + vec2(0.006, 0.0)) / gk.x, Dx / gk.x, Dy / gk.x), ch), hz = dot(textureGrad(lookGrain, (P + vec2(0.0, 0.006)) / gk.x, Dx / gk.x, Dy / gk.x), ch);
-      gTilt = (vec2(h0 - hx, h0 - hz)) * 0.9 * (1.0 - smoothstep(0.02, 0.05, px));
-    }
+    if (mid_) gTilt = -(0.13 * rough * (1.0 - smoothstep(0.02, 0.05, px)) + 0.4 * gSlope * (1.0 - smoothstep(0.006, 0.02, px))); // the stones' own slopes break the mirror of the film
   }
   diffuseColor.rgb = max(c, 0.0);
   gOpen = 1.0 - 0.3 * exp(-F.g * 0.3) * step(F.g, 6.9);
@@ -297,6 +328,7 @@ const vec3 gGrain[${KINDS}] = vec3[](${Object.keys(K).map((k) => `vec3(${f(GRAIN
     sh.vertexShader = put(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n  vMade = ground.xy; vOn = ground.zw;');
     sh.fragmentShader = put(sh.fragmentShader, '#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${pars}${tables}`);
     sh.fragmentShader = put(sh.fragmentShader, '#include <color_fragment>', body);
+    sh.fragmentShader = put(sh.fragmentShader, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  if (lookState.y > 0.5) normal = normalize(normal - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz);');
     sh.fragmentShader = put(sh.fragmentShader, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= gShade * gOpen; reflectedLight.directDiffuse *= gShade;\n  if (gFilm > 0.0) { vec4 w = wetLight(cameraPosition + gE, gE, gPx); reflectedLight.indirectDiffuse *= 1.0 - w.a; reflectedLight.directDiffuse *= 1.0 - w.a; totalEmissiveRadiance += w.rgb * mix(1.0, gShade * gOpen, 0.5); }');
   };
   m.customProgramCacheKey = () => 'ground-surface';
@@ -304,7 +336,11 @@ const vec3 gGrain[${KINDS}] = vec3[](${Object.keys(K).map((k) => `vec3(${f(GRAIN
 }
 
 // ---- the kerbs (src/street-kerbs.js) ---------------------------------------------------------------------
-export const KERB_PARS = LOOK_GLSL + BASE;
+export const KERB_PARS = `${LOOK_GLSL}${BASE}
+vec2 sAt = vec2(0.0); vec3 sCut = vec3(0.0); // for the relief: metres on the piece; slope along them, share of joint
+`;
+/** After normal_fragment_maps, for the kerbs and the close parts: grooves and grain, from medium on. */
+export const RELIEF_GLSL = '  if (lookState.y > 0.5) normal = sTilt(normal, -vViewPosition, sAt, sCut.xy);';
 /** vStreet: metres along, metres across (a top: 0 at the road; a face: height, 0 at the top), kind (KIND there). */
 export const KERB_GLSL = /* glsl */ `
 {
@@ -312,11 +348,14 @@ export const KERB_GLSL = /* glsl */ `
   vec2 m = vStreet.xy, w = max(fwidth(m), vec2(1e-4));
   float px = max(w.x, w.y);
   vec4 G = lookState.y > 0.5 ? texture2D(lookGrain, m / (kind == 1 ? 0.6 : 2.2)) * 2.0 - 1.0 : vec4(0.0);
-  float mid = texture2D(lookMarks, m / 5.0).b - 0.5;
+  float mid = texture2D(lookMarks, m / 5.0).b - 0.5, close_ = 1.0 - smoothstep(0.004, 0.012, px);
+  sAt = m;
   if (kind == 1) {
     // granite: sawn on top, split on the face; stones about 2.1 m long, each its own tone, mortar between
     float cell = floor(m.x / 2.1), a = cell * 2.1 + (lookHash(vec2(cell, 1.0)) - 0.5) * 0.3, b = (cell + 1.0) * 2.1 + (lookHash(vec2(cell + 1.0, 1.0)) - 0.5) * 0.3;
-    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell, d = min(abs(m.x - a), abs(m.x - b)), h = lookHash(vec2(id, 7.0));
+    float id = m.x < a ? cell - 1.0 : m.x > b ? cell + 1.0 : cell, n = abs(m.x - a) < abs(m.x - b) ? m.x - a : m.x - b, d = abs(n), h = lookHash(vec2(id, 7.0));
+    sCut.xy = vec2(sign(n) * sRim(d, 0.012, 0.007, w.x), m.y < 0.002 ? 0.0 : sRim(m.y, 0.014, 0.008, w.y)) * (1.0 - smoothstep(0.012, 0.03, px));
+    sCut.xy += (m.y < 0.002 ? 0.35 : 0.09) * G.br * close_; // split on the face, sawn on top
     diffuseColor.rgb *= (0.93 + 0.14 * h) * (1.0 + 0.3 * G.b);
     if (m.y < 0.002) diffuseColor.rgb *= (1.0 + 0.5 * mid + 0.12 * G.r) * mix(vec3(0.62, 0.58, 0.52), vec3(1.0), smoothstep(-0.155, -0.06, m.y + 0.06 * mid)); // dirt at the foot
     else diffuseColor.rgb *= 1.0 + 0.1 * sLine(m.y - 0.012, 0.02, w.y) - 0.35 * sLine(m.y - 0.147, 0.012, w.y) * (1.0 - smoothstep(0.02, 0.06, px)); // the worn front edge; the gap behind
@@ -331,7 +370,7 @@ export const KERB_GLSL = /* glsl */ `
     diffuseColor.rgb *= 1.0 + 0.2 * G.g + 0.2 * mid;
   } else if (kind == 4) {
     float id;
-    diffuseColor.rgb *= sBricks(m, w, vec3(0.206, 0.104, 0.004), 0.07, id);
+    diffuseColor.rgb *= sBricks(m, w, vec3(0.206, 0.104, 0.004), 0.07, 0.5, id, sCut);
   } else if (lookState.y > 0.5) { // asphalt slopes
     diffuseColor.rgb *= 1.0 + 0.44 * (texture2D(lookGrain, (cameraPosition + lookFromEye(vViewPosition)).xz / 0.75).r * 2.0 - 1.0);
   }
@@ -348,11 +387,12 @@ export function closeSurface(names) {
   vec2 m = vUvS, w = max(fwidth(m), vec2(1e-4));
   float px = max(w.x, w.y), own = vKind.y;
   vec4 G = lookState.y > 0.5 ? texture2D(lookGrain, m / (${is('stone')} ? 0.6 : ${is('soil', 'leaf')} ? 0.9 : 1.4) + own * 7.0) * 2.0 - 1.0 : vec4(0.0);
-  float slow = texture2D(lookMarks, m / 2.3 + own * 5.0).b - 0.5;
+  float slow = texture2D(lookMarks, m / 2.3 + own * 5.0).b - 0.5, close_ = 1.0 - smoothstep(0.004, 0.012, px);
+  sAt = m;
   vec3 c = vec3(1.0);
-  if (${is('stone')}) c *= 1.0 + 0.3 * G.b + 0.24 * slow;
-  else if (${is('concrete')}) c *= 1.0 + 0.2 * G.g + 0.24 * slow;
-  else if (${is('brick')}) { float id; c *= sBricks(m, w, vec3(0.206, 0.069, 0.009), 0.07, id) * (1.0 + 0.2 * G.g); }
+  if (${is('stone')}) { c *= 1.0 + 0.3 * G.b + 0.24 * slow; sCut.xy = 0.12 * G.br * close_; }
+  else if (${is('concrete')}) { c *= 1.0 + 0.2 * G.g + 0.24 * slow; sCut.xy = 0.08 * G.rb * close_; }
+  else if (${is('brick')}) { float id; c *= sBricks(m, w, vec3(0.206, 0.069, 0.009), 0.07, 0.0, id, sCut) * (1.0 + 0.2 * G.g); }
   else if (${is('iron', 'lid')}) {
     c *= 1.0 + 0.24 * G.g + 0.3 * slow;
     c = mix(c, c * vec3(1.3, 0.96, 0.72), smoothstep(0.08, 0.32, slow));    // a breath of rust
@@ -363,7 +403,12 @@ export function closeSurface(names) {
   }
   else if (${is('metal')}) c *= 1.0 + 0.08 * G.g + 0.12 * slow;
   else if (${is('paint', 'plastic')}) c *= 1.0 + 0.05 * G.g + 0.1 * slow;
-  else if (${is('wood')}) c *= 1.0 + 0.45 * (texture2D(lookMarks, vec2(m.x / 3.0, m.y / 0.5) + own * 3.0).b - 0.5) + 0.1 * G.g;
+  else if (${is('wood')}) { // the grain runs along the plank, soft years worn down between the hard ones
+    vec4 y = texture2D(lookMarks, vec2(m.x / 3.0, m.y / 0.5) + own * 3.0);
+    float line = y.a - 0.5;
+    c *= 1.0 + 0.45 * (y.b - 0.5) + 0.3 * line + 0.1 * G.g;
+    sCut.y = 0.5 * line * close_;
+  }
   else if (${is('soil', 'leaf')}) c *= 1.0 + 0.45 * G.r + 0.3 * slow;
   else if (${is('tactile')}) { float r = length(vec2(sNear(m.x, 0.06), sNear(m.y, 0.06))), f_ = 1.0 - smoothstep(0.012, 0.035, px); c *= 1.0 + f_ * (0.22 * (1.0 - smoothstep(0.009, 0.014, r)) - 0.34 * smoothstep(0.012, 0.015, r) * (1.0 - smoothstep(0.016, 0.021, r))) + 0.2 * slow; }
   else if (${is('rubber')}) c *= 1.0 + 0.16 * slow;

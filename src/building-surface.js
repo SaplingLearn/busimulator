@@ -16,7 +16,9 @@
 //   the normal and two occlusion factors, so lights, shadows, fog and night stay three.js's own.
 //
 // ?surface=0 turns it off (flat painted walls), 1 is the cheap path the low preset uses (no grain,
-// no relief), 2 the full one.
+// no relief), 2 the medium one (grain, relief worked out from the pattern itself), 3 the full one: the
+// grain has a relief of its own near by, water has left its marks on roofs, bricks stand upright over
+// openings. 2 reads no texture more than the grain; 3 one more on roofs, and one on brick close by.
 //
 // For the glass shader (src/building-glass.js): see surfaceHooks and SURFACE GLSL below.
 
@@ -36,8 +38,11 @@ const FOOTPRINTS_URL = '/data/building-footprints.json';
 // seam); joint: colour of the joints over the wall's average, where the atlas doesn't say; tile:
 // size of the grain's repeat; grain: strength of [fine grain, mottling, tooling along the course,
 // pits and stones]; dirt: how much weathering it takes; tint: how much of the per-building tint.
+// lap: every course hangs over the one below, its lower edge this thick (slates, shingles, clapboards);
+// relief then says how unevenly those edges hang. Below 0: no lap, but faces that swell toward their
+// middle by so much, as split stone does.
 // `glass` and `none` are left alone. The numbers are the shader's ids; add new kinds at the end.
-const kind = (k) => ({ h: 0, l: 0, jh: 0, jl: 0, off: 0, tone: 0, relief: 0, joint: 0.7, tile: 1, grain: [0, 0, 0, 0], dirt: 1, tint: 1, ...k });
+const kind = (k) => ({ h: 0, l: 0, jh: 0, jl: 0, off: 0, tone: 0, relief: 0, joint: 0.7, tile: 1, grain: [0, 0, 0, 0], dirt: 1, tint: 1, lap: 0, ...k });
 const BRICK = { h: 0.0677, l: 0.213, jh: 0.0105, jl: 0.01, off: 0.5, tone: 0.15, relief: 0.0045, tile: 0.8, grain: [0.07, 0.06, 0, 0.05] };
 const KINDS = {
   none: kind({ dirt: 0, tint: 0 }),
@@ -50,10 +55,10 @@ const KINDS = {
   ashlar_large: kind({ h: 0.61, l: 1.42, jh: 0.006, jl: 0.006, off: -1, tone: 0.028, relief: 0.002, joint: 0.74, grain: [0.045, 0.045, 0.025, 0.02] }),
   block: kind({ h: 0.38, l: 0.56, jh: 0.005, jl: 0.005, off: 0.5, tone: 0.035, relief: 0.002, joint: 0.72, grain: [0.035, 0.05, 0, 0.02] }),
   sandstone: kind({ h: 0.3, l: 0.62, jh: 0.007, jl: 0.007, off: -1, tone: 0.08, relief: 0.003, joint: 0.72, grain: [0.06, 0.06, 0.05, 0.02] }),
-  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.012, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
+  rustic: kind({ h: 0.45, l: 1.05, jh: 0.024, jl: 0.02, off: 0.5, tone: 0.03, relief: 0.014, joint: 0.55, grain: [0.045, 0.045, 0.03, 0.02] }),
   granite: kind({ h: 0.46, l: 1.1, jh: 0.007, jl: 0.007, off: -1, tone: 0.05, relief: 0.003, joint: 0.66, tile: 0.7, grain: [0.13, 0.04, 0, 0.16] }),
   brownstone: kind({ h: 0.4, l: 0.8, jh: 0.004, jl: 0.004, off: -1, tone: 0.05, relief: 0.0018, joint: 0.7, grain: [0.05, 0.07, 0.07, 0.03] }),
-  rockface: kind({ h: 0.28, l: 0.52, jh: 0.014, jl: 0.013, off: -1, tone: 0.08, relief: 0.014, joint: 0.58, tile: 0.9, grain: [0.09, 0.2, 0, 0.08] }),
+  rockface: kind({ h: 0.28, l: 0.52, jh: 0.014, jl: 0.013, off: -1, tone: 0.08, relief: 0.014, lap: -0.022, joint: 0.58, tile: 0.9, grain: [0.09, 0.2, 0, 0.08] }),
   // concrete
   boards: kind({ h: 0.145, l: 2.4, jh: 0.0045, jl: 0.004, off: -1, tone: 0.045, relief: 0.0016, joint: 0.74, tile: 1.3, grain: [0.035, 0.05, 0.09, 0.03] }),
   precast: kind({ h: 1.65, l: 2.9, jh: 0.014, jl: 0.014, off: 0, tone: 0.025, relief: 0.006, joint: 0.5, tile: 1.3, grain: [0.05, 0.06, 0, 0.05] }),
@@ -61,13 +66,13 @@ const KINDS = {
   stucco: kind({ tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }),
   // cladding
   terracotta: kind({ h: 0.3, l: 1.2, jh: 0.01, jl: 0.01, off: 0, tone: 0.06, relief: 0.006, joint: 0.45, grain: [0.03, 0.04, 0.04, 0], dirt: 0.6 }),
-  clapboard: kind({ h: 0.115, l: 3.6, jh: 0.009, jl: 0.003, off: -1, tone: 0.02, relief: 0.007, joint: 0.42, grain: [0.01, 0.02, 0.05, 0], dirt: 0.7 }),
+  clapboard: kind({ h: 0.115, l: 3.6, jh: 0.006, jl: 0.003, off: -1, tone: 0.025, relief: 0.001, lap: 0.013, joint: 0.42, grain: [0.01, 0.02, 0.05, 0], dirt: 0.7 }),
   ribbed: kind({ l: 0.24, jl: 0.05, relief: 0.012, joint: 0.8, grain: [0.01, 0.03, 0, 0], dirt: 0.5 }),
   seam: kind({ l: 0.42, jl: 0.022, relief: -0.012, joint: 1.12, tile: 1.6, grain: [0.02, 0.05, 0, 0], dirt: 0.4 }),
   copper: kind({ l: 0.42, jl: 0.022, relief: -0.012, joint: 1.1, tile: 1.6, grain: [0.05, 0.14, 0, 0.04], dirt: 0.3 }),
   panel: kind({ h: 1.2, l: 1.5, jh: 0.008, jl: 0.008, off: 0, tone: 0.02, relief: 0.004, joint: 0.5, tile: 2, grain: [0.012, 0.03, 0, 0], dirt: 0.5 }),
   // roofs
-  slate: kind({ h: 0.19, l: 0.25, jh: 0.007, jl: 0.004, off: 0.5, tone: 0.16, relief: 0.006, joint: 0.5, tile: 0.8, grain: [0.06, 0.08, 0.05, 0], dirt: 0.2 }),
+  slate: kind({ h: 0.19, l: 0.25, jh: 0.006, jl: 0.004, off: 0.5, tone: 0.17, relief: 0.008, lap: 0.009, joint: 0.5, tile: 0.8, grain: [0.06, 0.08, 0.05, 0], dirt: 0.2 }),
   gravel: kind({ tile: 1.1, grain: [0.22, 0.1, 0, 0.3], dirt: 0 }),
   membrane: kind({ h: 2.1, l: 11, jh: 0.03, jl: 0.03, off: -1, tone: 0.04, relief: 0.002, joint: 0.82, tile: 2.3, grain: [0.03, 0.09, 0, 0.03], dirt: 0 }),
   // pieces: no joints, so a sill or a cornice doesn't get cut at random
@@ -81,6 +86,10 @@ const KINDS = {
   paving: kind({ tile: 0.9, grain: [0.07, 0.07, 0, 0.08], dirt: 0, tint: 0 }),
   trim_brick: kind({ tile: BRICK.tile, grain: BRICK.grain }), // bricks modelled one by one
   mirror: kind({ dirt: 0, tint: 0 }),           // polished metal panels: drawn as glass that hardly lets anything through
+  // coverings the generator may ask for as <kind>_<colour>; no building of its has them yet
+  shingle: kind({ h: 0.143, l: 0.305, jh: 0.004, jl: 0.007, off: 0.5, tone: 0.2, relief: 0.001, lap: 0.006, joint: 0.55, tile: 0.7, grain: [0.16, 0.08, 0, 0.12], dirt: 0.2 }), // asphalt, three tabs a strip
+  claytile: kind({ h: 0.36, l: 0.24, jh: 0.008, jl: 0, off: 0, tone: 0.2, relief: 0.006, lap: 0.02, joint: 0.45, tile: 0.9, grain: [0.06, 0.1, 0, 0.05], dirt: 0.2 }),          // barrel tiles, up and down
+  shake: kind({ h: 0.17, l: 0.15, jh: 0.006, jl: 0.005, off: -1, tone: 0.17, relief: 0.012, lap: 0.012, joint: 0.45, tile: 1.1, grain: [0.05, 0.08, 0.1, 0.02], dirt: 0.6 }),  // wood shingles, no two as wide
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -157,13 +166,13 @@ for (const n of KIND_NAMES) {
     new THREE.Vector4(k.h || 1e4, k.l || 1e4, k.jh, k.jl),
     new THREE.Vector4(k.off, k.tone, k.relief, k.tile),
     new THREE.Vector4(...k.grain),
-    new THREE.Vector4(k.joint, k.dirt, k.tint, 0),
+    new THREE.Vector4(k.joint, k.dirt, k.tint, k.lap),
   );
 }
 const zeros = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 /** Shared by every patched material; the glass shader may read them too. */
 export const surfaceUniforms = {
-  surfLevel: { value: 2 },          // 0 off, 1 cheap, 2 full
+  surfLevel: { value: 3 },          // 0 off, 1 cheap, 2 with relief, 3 full
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
   surfMask: { value: null },        // the class image: r glass, g frame, b trim, rest wall; a: 1 under a sill, falling to 0 LEDGE_ROWS lower
@@ -202,13 +211,13 @@ let ready = false;     // tables loaded
 let forced = null;     // ?surface=
 try {
   const q = new URLSearchParams(globalThis.location?.search ?? '').get('surface');
-  if (q !== null && q !== '') forced = Math.max(0, Math.min(2, Number(q) || 0));
+  if (q !== null && q !== '') forced = Math.max(0, Math.min(3, Number(q) || 0));
 } catch { /* no location under node */ }
 if (forced !== null) surfaceUniforms.surfLevel.value = forced;
 
-/** Match the quality preset: the low one gets the cheap path. ?surface= wins. */
+/** Match the quality preset: the low one gets the cheap path, medium the relief without the extras. ?surface= wins. */
 export function setSurfaceQuality(preset) {
-  surfaceUniforms.surfLevel.value = forced ?? (preset === 'low' ? 1 : 2);
+  surfaceUniforms.surfLevel.value = forced ?? ({ low: 1, medium: 2 }[preset] ?? 3);
 }
 
 // ---- loading ------------------------------------------------------------------------------------
@@ -561,26 +570,41 @@ float surfInside(float r, float d, float e) {
 }
 /** Slope of the wall's face where a joint of width d and depth k is cut into it, averaged over the pixel. */
 float surfEdge(float r, float d, float k, float w) {
-  float e = max(0.5 * w, 0.0018), b = max(w, 0.003);
+  float e = max(0.5 * w, max(0.0018, 0.4 * abs(k))), b = max(w, 0.003);
   return -k * (surfInside(r + e, d, b) - surfInside(r - e, d, b)) / (2.0 * e);
+}
+/** Share of the pixel that lies in the shadow of an edge. A joint (k deep, d wide) is shaded on the side the light comes
+ *  from, a raised seam (k below 0) throws its shadow beside it. l: the light along r; z: its share out of the wall. */
+float surfCast(float r, float w, float d, float k, float l, float z) {
+  float s = abs(k * l) / max(z, 0.12), at = k > 0.0 ? 0.5 * d - min(s, d) : -0.5 * d - min(s, 8.0 * d);
+  return surfOverlap(l < 0.0 ? -r : r, w, at, k > 0.0 ? 0.5 * d : -0.5 * d);
 }
 
 /**
  * Courses of units with joints. p: metres on the wall, f: size of the pixel. mul: colour over the
  * wall's average; slope: tilt of the surface; sun: how much direct light the recessed joints get;
- * id: a number per unit.
+ * id: a number per unit. soldier: one course of units side by side, p.y along it (bricks on end).
+ * Lapped courses (lap > 0) lean: the face rises toward its lower edge, which stands out over the course
+ * below and throws its shadow there. What the lean gains in light and what the shadow takes is the same
+ * amount, so both may go with the distance and the wall keeps its colour.
  */
-void surfMasonry(int k, vec3 joint, vec2 p, vec2 f, vec3 L, float seed, bool full,
+void surfMasonry(int k, vec3 joint, vec2 p, vec2 f, vec3 L, float seed, bool full, bool soldier,
                  out vec3 mul, out vec2 slope, out float sun, out float id) {
   vec4 a = surfKind[k * 4], b = surfKind[k * 4 + 1];
-  float H = a.x, len = a.y, relief = b.z;
-  float row = floor(p.y / H);
-  float ry = p.y - H * floor(p.y / H + 0.5);
+  float H = a.x, len = a.y, lap = surfKind[k * 4 + 3].w, relief = lap > 0.0 ? lap : b.z;
+  float line = floor(p.y / H + 0.5), ry = p.y - H * line; // the nearest bed joint
   float x = p.x, col, rx, shareX;
+  if (full && lap > 0.0 && b.z > 0.002 && f.y < 0.12 * H) { // no two slates hang quite level
+    float u = p.x / len + (b.x < 0.0 ? surfHash(vec2(line, seed * 91.0)) : b.x * mod(line, 2.0));
+    ry -= b.z * (surfHash(vec2(floor(u), line) + seed * 57.0) - 0.5);
+  }
+  float row = line - step(ry, 0.0);
   float bond = fract(seed * 7.31);
-  bool flemish = k == ${SURFACE_KIND.brick_old} && bond < 0.34;
+  bool flemish = !soldier && k == ${SURFACE_KIND.brick_old} && bond < 0.34;
   if (k == ${SURFACE_KIND.brick_old} && bond > 0.67 && mod(row, 6.0) == 0.0) { len *= 0.5; x += 0.25 * a.y; } // common bond: a course of headers
-  if (flemish) { // stretcher, header, stretcher ..., each header over the middle of a stretcher
+  if (soldier) {
+    col = 0.0; rx = 0.5 * len; shareX = a.w / len;
+  } else if (flemish) { // stretcher, header, stretcher ..., each header over the middle of a stretcher
     len = 0.3195;
     x += mod(row, 2.0) * 0.5 * len;
     col = floor(x / len);
@@ -590,6 +614,7 @@ void surfMasonry(int k, vec3 joint, vec2 p, vec2 f, vec3 L, float seed, bool ful
     shareX = 2.0 * a.w / len;
   } else {
     x += len * (b.x < 0.0 ? surfHash(vec2(row, seed * 91.0)) : b.x * mod(row, 2.0));
+    if (k == ${SURFACE_KIND.shake} || k == ${SURFACE_KIND.rockface}) x += 0.32 * len * sin(x / len * 2.4 + row * 4.1); // some wide, some narrow
     col = floor(x / len);
     rx = x - len * floor(x / len + 0.5);
     shareX = a.w / len;
@@ -597,7 +622,8 @@ void surfMasonry(int k, vec3 joint, vec2 p, vec2 f, vec3 L, float seed, bool ful
   float shareY = a.z / H;
   // the pattern gives way to its average as the pixel grows to the size of a unit
   float fy = smoothstep(0.45, 1.0, f.y / H), fx = max(smoothstep(0.45, 1.0, f.x / len), fy);
-  float cy = mix(surfOverlap(ry, f.y, -0.5 * a.z, 0.5 * a.z), shareY, fy);
+  float mid = lap > 0.0 ? 0.5 * a.z : 0.0; // under a lap the dark line lies below the edge
+  float cy = mix(surfOverlap(ry + mid, f.y, -0.5 * a.z, 0.5 * a.z), shareY, fy);
   float cx = mix(surfOverlap(rx, f.x, -0.5 * a.w, 0.5 * a.w), shareX, fx);
   float share = 1.0 - (1.0 - shareX) * (1.0 - shareY);
   float cov = 1.0 - (1.0 - cx) * (1.0 - cy);
@@ -609,21 +635,32 @@ void surfMasonry(int k, vec3 joint, vec2 p, vec2 f, vec3 L, float seed, bool ful
   float id2 = fract(id * 57.31);
   t += 0.065 - 1.3 * step(0.95, id2); // a few overfired or stained ones
   if (flemish) t += mod(col, 2.0) > 0.5 ? -0.6 : 0.3; // the headers burnt darker
-  unit *= 1.0 + b.y * vis * (t * vec3(1.0, 0.86, 0.78) + (id2 - 0.5) * vec3(0.25, -0.05, -0.2));
+  unit *= 1.0 + b.y * vis * (t * vec3(1.0, 0.86, 0.78) + (id2 - 0.5) * vec3(0.25, -0.05, -0.2) * (lap > 0.0 ? 2.0 : 1.0));
   mul = mix(unit, joint, cov);
   slope = vec2(0.0);
   sun = 1.0;
   if (full) {
-    slope.y = surfEdge(ry, a.z, relief, f.y) * (1.0 - fy);
-    slope.x = surfEdge(rx, a.w, relief, f.x) * (1.0 - fx) * (1.0 - cy);
-    slope += (vec2(id2, fract(id * 91.7)) - 0.5) * 0.035 * vis * step(0.03, b.y);
+    float z = max(L.z, 0.12), shade = 0.0;
+    float side = surfCast(rx, f.x, a.w, relief, L.x, L.z) * step(1e-4, a.w) * (1.0 - fx);
+    slope.x = surfEdge(rx, a.w, relief, f.x) * step(1e-4, a.w) * (1.0 - fx) * (1.0 - cy);
+    if (lap > 0.0) {
+      float e = max(f.y, 0.7 * lap);
+      slope.y = lap * (surfInside(ry, e, max(f.y, 0.002)) / e - 1.0 / H) * (1.0 - fy);
+      shade = surfOverlap(ry, f.y, -min(lap * max(L.y, 0.0) / z, 0.5 * H), 0.0) * (1.0 - fy);
+    } else {
+      slope.y = surfEdge(ry, a.z, relief, f.y) * step(1e-4, a.z) * (1.0 - fy);
+      // the upper edge throws its shadow into the joint, the side edges into the head joints
+      shade = surfCast(ry, f.y, a.z, relief, L.y, L.z) * (1.0 - fy);
+      if (lap < 0.0) slope += 8.0 * lap * vis * vec2((x / len - col - 0.5) / len, (p.y / H - row - 0.5) / H); // split faces
+    }
+    if (k == ${SURFACE_KIND.claytile}) { // barrel tiles: troughs between rounds
+      float w = 6.2832 * p.x / len, wave = 1.0 - smoothstep(0.2, 0.6, f.x / len);
+      slope.x -= 0.62 * sin(w) * wave;
+      mul *= 1.0 + 0.2 * cos(w) * wave;
+    }
+    slope += (vec2(id2, fract(id * 91.7)) - 0.5) * (lap != 0.0 ? 0.07 : 0.035) * vis * step(0.018, b.y);
     slope = clamp(slope, -1.3, 1.3);
-    // the upper edge throws its shadow into the joint, the side edges into the head joints
-    float reach = max(relief, 0.0) / max(L.z, 0.12);
-    float sy = min(reach * max(L.y, 0.0), a.z);
-    float shade = surfOverlap(ry, f.y, 0.5 * a.z - sy, 0.5 * a.z) * (1.0 - fy);
-    float side = cx * min(reach * abs(L.x), a.w) / max(a.w, 1e-4) * (1.0 - fx);
-    sun = 1.0 - 0.8 * max(shade, side);
+    sun = 1.0 - 0.9 * max(shade, side);
   }
 }
 `;
@@ -677,7 +714,7 @@ const body = /* glsl */ `
   float surfSeed = vSurfN.w;
 
   if (surfLevel > 0 && surfW.x < 0.99) {
-    bool full = surfLevel > 1;
+    bool full = surfLevel > 1, best = surfLevel > 2;
     vec4 kc = surfKind[surfK * 4 + 2], kd = surfKind[surfK * 4 + 3];
     vec4 unit = surfKind[surfK * 4];
     float stone = surfW.w + surfW.z;             // what weathers
@@ -686,28 +723,54 @@ const body = /* glsl */ `
     #ifdef USE_MAP
     if (surfK == ${SURFACE_KIND.precast}) { // panel joints on the bay and storey lines
       vec2 cell = vec2(vMapUv.x, 1.0 - surfCell.y) * surfDim.xy;
-      vec2 r = vec2(cell.x - surfDim.x * floor(vMapUv.x + 0.5), min(cell.y, surfDim.y - cell.y));
-      vec2 d = unit.zw;
-      float c = max(surfOverlap(r.x, surfF.x, -0.5 * d.y, 0.5 * d.y) * (1.0 - smoothstep(0.2, 0.6, surfF.x / surfDim.x)),
-                    surfOverlap(r.y, surfF.y, -0.5 * d.x, 0.5 * d.x) * (1.0 - smoothstep(0.2, 0.6, surfF.y / surfDim.y)));
+      vec2 r = vec2(cell.x - surfDim.x * floor(vMapUv.x + 0.5), cell.y - surfDim.y * step(0.5, 1.0 - surfCell.y));
+      vec2 d = unit.wz, gone = 1.0 - smoothstep(vec2(0.2), vec2(0.6), surfF / surfDim.xy);
+      float c = max(surfOverlap(r.x, surfF.x, -0.5 * d.x, 0.5 * d.x) * gone.x, surfOverlap(r.y, surfF.y, -0.5 * d.y, 0.5 * d.y) * gone.y);
       wall = mix(vec3(1.0), surfJoint, c);
+      if (full) {
+        float k = surfKind[surfK * 4 + 1].z;
+        surfSlope.xy = vec2(surfEdge(r.x, d.x, k, surfF.x), surfEdge(r.y, d.y, k, surfF.y)) * gone * surfW.w;
+        surfSun = 1.0 - 0.9 * surfW.w * max(surfCast(r.x, surfF.x, d.x, k, surfL.x, surfL.z) * gone.x, surfCast(r.y, surfF.y, d.y, k, surfL.y, surfL.z) * gone.y);
+      }
       id = surfHash(vec2(floor(vMapUv.x), floor(surfP.y / surfDim.y)) + surfSeed * 31.0);
       wall *= 1.0 + surfKind[surfK * 4 + 1].y * (2.0 * id - 1.0) * (1.0 - smoothstep(0.3, 0.9, surfF.x / surfDim.x));
     } else
     #endif
     if (surfW.w > 0.01 && unit.z + unit.w > 0.0 && surfF.y < unit.x && (surfF.x < unit.y || unit.x < 100.0)) { // near enough to tell the units apart
-      vec2 slope;
-      surfMasonry(surfK, surfJoint, surfP, surfF, surfL, surfSeed, full, wall, slope, surfSun, id);
+      vec2 slope, at = surfP, px = surfF;
+      vec3 light = surfL;
+      float upright = 0.0; // of the point a brick's length further down: how much of it is a window
+      #ifdef USE_MAP
+      if (best && (surfK == ${SURFACE_KIND.brick} || surfK == ${SURFACE_KIND.brick_old}) && surfF.y < 0.05) { // a flat arch: bricks on end over a window
+        float below = surfCell.y + unit.y / surfDim.y;
+        vec4 m = textureGrad(surfMask, vec2(atlasUv.x, atlasUv.y + unit.y / surfDim.y / ${ATLAS_BANDS.toFixed(1)}), atlasDx, atlasDy);
+        upright = below < 0.98 ? m.r + m.g : 0.0;
+      }
+      if (upright > 0.5) { at = surfP.yx; px = surfF.yx; light = surfL.yxz; }
+      #endif
+      surfMasonry(surfK, surfJoint, at, px, light, surfSeed, full, upright > 0.5, wall, slope, surfSun, id);
+      if (upright > 0.5) slope = slope.yx;
+      #ifdef USE_MAP
+      wall = mix(wall, surfJoint * 0.86, clamp(1.6 - 4.0 * abs(upright - 0.5), 0.0, 1.0) * step(0.1, upright) * (1.0 - smoothstep(0.02, 0.05, surfF.y))); // the bed joint round it
+      #endif
       surfSlope.xy = slope * surfW.w;
       surfSun = mix(1.0, surfSun, surfW.w);
     }
-    if (surfK == ${SURFACE_KIND.boards} && surfF.x < 0.05) { // the holes the form ties left
-      vec2 q = surfP + vec2(0.3, 0.42);
-      q -= vec2(1.2, 0.87) * floor(q / vec2(1.2, 0.87) + 0.5);
-      float d = length(q), w = max(surfF.x, surfF.y);
-      float hole = clamp((0.0135 - d) / w + 0.5, 0.0, 1.0) * min(1.0, 0.03 / w);
-      wall *= 1.0 - 0.6 * hole;
-      surfSlope.y += hole * clamp(q.y / 0.0135, -1.0, 1.0) * 0.5 * surfW.w;
+    if (surfK == ${SURFACE_KIND.boards}) {
+      if (full) { // poured in lifts of eighteen boards: no two of one mix, and a ragged line where one was set on the other
+        float lift = surfP.y / 2.61 + 0.11, y = (lift - floor(lift + 0.5)) * 2.61 + 0.004 * sin(surfP.x * 5.0 + 2.0 * sin(surfP.x * 1.7)), near = 1.0 - smoothstep(0.02, 0.1, surfF.y);
+        wall *= 1.0 + 0.07 * (surfHash(vec2(floor(lift), surfSeed * 77.0)) - 0.5) * (1.0 - smoothstep(0.5, 1.3, surfF.y));
+        wall *= 1.0 - (0.3 * surfOverlap(y, surfF.y, -0.006, 0.006) + 0.07 * exp(-12.0 * max(-y, 0.0)) * step(y, 0.0)) * near;
+        surfSlope.y += surfEdge(y, 0.012, 0.004, surfF.y) * near * surfW.w;
+      }
+      if (surfF.x < 0.05) { // the holes the form ties left
+        vec2 q = surfP + vec2(0.3, 0.42);
+        q -= vec2(1.2, 0.87) * floor(q / vec2(1.2, 0.87) + 0.5);
+        float d = length(q), w = max(surfF.x, surfF.y);
+        float hole = clamp((0.0135 - d) / w + 0.5, 0.0, 1.0) * min(1.0, 0.03 / w);
+        wall *= 1.0 - 0.6 * hole;
+        surfSlope.xy += hole * clamp(q / 0.0135, -1.0, 1.0) * 0.7 * surfW.w;
+      }
     }
 
     float grime = 0.5;
@@ -717,6 +780,10 @@ const body = /* glsl */ `
       float tile = surfKind[surfK * 4 + 1].w;
       vec4 n = textureGrad(surfNoise, surfP / tile + vec2(id * 7.0, id * 3.0), surfPx / tile, surfPy / tile) * 2.0 - 1.0;
       wall *= max(0.0, 1.0 + dot(n, kc));
+      if (best) { // near by the grain is rough to the light as well: grains that know nothing of each other say which way it leans
+        vec2 lean = vec2(n.r * kc.x + n.a * kc.w, 0.7 * n.b * (kc.x + kc.z) - 0.5 * n.a * kc.w) * 2.6;
+        surfSlope.xy += clamp(lean, -0.35, 0.35) * (1.0 - smoothstep(0.004, 0.01, max(surfF.x, surfF.y))) * (surfW.w + surfW.z);
+      }
       trim *= 1.0 + dot(n, vec4(0.05, 0.05, 0.02, 0.03));
       grime += 0.5 * n.g;
     }
@@ -755,6 +822,23 @@ const body = /* glsl */ `
     } else if (surfN.y > 0.5) {
       dirt += 0.07 * grime; // dust and lichen on sills and copings
     }
+    #ifndef USE_MAP
+    if (full && surfN.y > 0.12 && (kd.w > 0.0 || surfK == ${SURFACE_KIND.seam} || surfK == ${SURFACE_KIND.copper} || surfK == ${SURFACE_KIND.membrane} || surfK == ${SURFACE_KIND.gravel})) { // a roof
+      bool level = surfN.y > 0.97;
+      vec2 size = level ? vec2(1.0 / 17.0) : vec2(1.0 / 2.6, 1.0 / 15.0); // down a slope everything is drawn out
+      float wash = best ? textureGrad(surfNoise, surfP * size + surfSeed * 5.0, surfPx * size, surfPy * size).g * 2.0 - 1.0 : 0.35 * drift;
+      if (level) { // puddles that dried: a dark floor, a pale rim of dust
+        float pool = smoothstep(0.1, 0.2, wash);
+        wall *= 1.03 - 0.13 * pool + 0.09 * pool * (1.0 - smoothstep(0.2, 0.27, wash));
+      } else {
+        wall *= 1.0 + (surfK == ${SURFACE_KIND.copper} ? 0.3 : 0.13) * wash;
+        if (kd.w > 0.0) { // moss and lichen, thickest where the sun does not come (north is -z)
+          float moss = smoothstep(0.05, 0.85, wash - 0.25 * surfN.z - 0.1 + 0.3 * (fract(id * 31.7) - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 1.0, 0.6) * (0.02 + 0.32 * (diffuseColor.r + diffuseColor.g + diffuseColor.b)), 0.55 * moss);
+        }
+      }
+    }
+    #endif
     vec3 soil = 1.0 - kd.y * dirt * vec3(0.86, 0.94, 1.0);
     vec3 paint = 1.0 - 0.25 * dirt * vec3(0.9, 0.95, 1.0); // painted metal and wood stay cleaner
 
