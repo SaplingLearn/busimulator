@@ -27,6 +27,7 @@ import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
+import { isShopfront, packSheets } from './glass-sheets.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
 const FOOTPRINTS_URL = '/data/building-footprints.json';
@@ -301,16 +302,16 @@ let buildingIndex = null, homes = new Set();
 
 /** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
 export function freezeWalls() {
-  const { grid, w, h, x0, z0, seed, axis } = buildingIndex;
-  return { grid, w, h, x0, z0, seed, axis, angles: [...wallAngles] };
+  const { grid, w, h, x0, z0, seed, axis, shops } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, shops, angles: [...wallAngles] };
 }
-export function thawWalls({ grid, w, h, x0, z0, seed, axis, angles }) {
-  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis);
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, shops, angles }) {
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, shops);
   addWallAngles(angles);
 }
 export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
-const buildingLookup = (grid, w, h, x0, z0, seed, axis) => ({
-  grid, w, h, x0, z0, seed, axis,
+const buildingLookup = (grid, w, h, x0, z0, seed, axis, shops) => ({
+  grid, w, h, x0, z0, seed, axis, shops,
   at(x, z) {
     const c = Math.floor(x - x0), r = Math.floor(z - z0);
     return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
@@ -365,7 +366,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return buildingLookup(grid, w, h, x0, z0, seed, axis);
+  return buildingLookup(grid, w, h, x0, z0, seed, axis, feet.map((f) => (isShopfront(f.osm) ? 1 : 0)));
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -397,6 +398,12 @@ export function wallNumbers(x, z, nx, nz) {
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
 
+/** What stands behind plain glass at (x, z): 1 homes, 2 shops on the ground floor (src/glass-sheets.js). */
+const useAt = (x, z) => {
+  const b = buildingIndex ? buildingIndex.at(x, z) : -1;
+  return b < 0 ? 0 : (buildingIndex.seed[b] % 2 ? 0 : 1) + (buildingIndex.shops?.[b] ? 2 : 0);
+};
+
 const DIM = 65535 / 128; // wallDim: metres, 0..128
 /**
  * Add the surface attributes to a merged geometry (flat faces with vertices of their own):
@@ -406,7 +413,8 @@ const DIM = 65535 / 128; // wallDim: metres, 0..128
  *   wallDim  Uint16 x 4   textured only, normalised, times 128 m: width of a bay (one u), height of
  *                         a storey (one band), and the height where this wall starts and ends
  * @param {THREE.BufferGeometry} geometry  position, normal, index and, when textured, uv
- * @param {Array<[number, number, number]>} ranges  [first vertex, count, surfaceClass(name)]
+ *            for glass without paint surf holds something else: src/glass-sheets.js
+ * @param {Array<[number, number, number, string?]>} ranges  [first vertex, count, surfaceClass(name), name]
  */
 export function addSurfaceAttributes(geometry, ranges) {
   const P = geometry.attributes.position.array, N = geometry.attributes.normal.array;
@@ -492,6 +500,10 @@ export function addSurfaceAttributes(geometry, ranges) {
       }
     }
     geometry.setAttribute('wallDim', new THREE.BufferAttribute(dim, 4, true));
+  }
+  if (!uv) { // panes: their size and room take the place of the wall's direction
+    const panes = ranges.filter(([, , c]) => c === SURFACE_KIND.glass).map(([first, count, , name = '']) => [first, count, name]);
+    if (panes.length) packSheets(surf, P, N, I, panes, useAt);
   }
   geometry.setAttribute('surf', new THREE.BufferAttribute(surf, 4, false));
   return geometry;

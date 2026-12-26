@@ -530,7 +530,7 @@ export function addVertexAttributes(geometry, ranges) {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   // what the surface shader needs to know per vertex
-  addSurfaceAttributes(geometry, ranges.map(([first, count, material]) => [first, count, surfaceClass(material.name)]));
+  addSurfaceAttributes(geometry, ranges.map(([first, count, material]) => [first, count, surfaceClass(material.name), material.name]));
 }
 
 function to16(x) {
