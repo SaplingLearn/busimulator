@@ -149,11 +149,12 @@ seem to hang in mid-air (that was the "floating frames" once reported at Theolog
 - Kenmore Square, the BU Bridge junction and Packard's Corner still jam at rush hour (stuck cars
   are removed out of sight: per ten minutes about 60 at Kenmore at 18:00, 50 at the bridge at
   8:30 and 130 at the west end at 17:30). Packard's Corner has not been worked on.
-- Triangles at the high preset, the most in any frame while the game runs (headless, software drawing):
-  Kenmore at 18:00 447,000 (settled after some 160 frames, once `keepBudget` has drawn the finest detail less far),
-  the student union 436,000, Packard's Corner 414,000, the other standard street views under 380,000, 35 to 63 draw calls.
-  Over the budget: the crossing east of Kenmore station, looking west into its crowd at 18:00 (456,000, 65 calls), and
-  `?view=top` (nobody gets there in the game). Not measured on a real graphics card since (`?bench=1`).
+- Triangles at the high preset, the most in any frame while the game runs, once `keepBudget` has settled (headless, software
+  drawing at 2 pictures a second): Kenmore at 18:00 422,000, the student union 429,000, Packard's Corner 421,000, Blandford
+  404,000, Marsh Plaza 341,000, the BU Bridge 332,000; 57 to 65 draw calls. The crossing east of Kenmore station, looking west
+  into its crowd at 18:00, is the tightest: 434,000 on average, and a rush of cars took it to 459,000 for one frame of 116. The
+  first pictures after arriving may be over (Blandford 464,000). Over the budget: `?view=top` (nobody gets there in the game).
+  Not measured on a real graphics card (`?bench=1`).
 - On the Carlton St bridge the painted bike lane lies inside the traffic lane, so cyclists and
   cars overlap there.
 - The Packard's Corner stop position, the fence type west of the bridge and the extent of the

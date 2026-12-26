@@ -328,11 +328,6 @@ class Site:
         mat = mat or self.p.tint
         w.quad(m or self.mesh, mat, s0, w.L if s1 is None else s1, y0, y1, o, G.blank_u(self.p.band) + G.band_v(self.p.band) if mat in G.TEXTURED else None)
 
-    def sheet(self, w, y0, y1, s0=0.0, s1=None):
-        """Plain wall in one piece beside one that is cut into storeys: a hair past its ends, or daylight shows
-        in specks along the corner."""
-        self.blank(w, y0, y1, s0 - 0.006, (w.L if s1 is None else s1) + 0.006)
-
     def sides(self, but=()):
         """Every wall but the front."""
         yard = max((e for e in self.lot.walls if e not in but and e.seen and not e.open and not any(e.cut)), key=lambda e: e.w.L, default=None)
@@ -345,7 +340,7 @@ class Site:
             w = e.w if not any(e.cut) else e.w.cut(e.cut[0], e.w.L - e.cut[1])
             nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
             if not nb or not e.seen:
-                self.sheet(w, e.shut or -0.25, self.top)
+                self.blank(w, e.shut or -0.25, self.top)
                 continue
             if not e.open:
                 self.back(e, w, nb, e is yard)
@@ -366,7 +361,7 @@ class Site:
             if any(free):
                 left = left if all(free) else free[0]
                 a, b = (step, b) if left else (a, b - step)
-                self.sheet(w, -0.25, self.top, *((0.0, a) if left else (b, w.L)))
+                self.blank(w, -0.25, self.top, *((0.0, a) if left else (b, w.L)))
                 at = step / 2 if left else w.L - step / 2
         own = self.bands.get(0)
         if self.band(0) == G.B_SHOP:
@@ -406,7 +401,7 @@ class Site:
     def party(self, e):
         """What the neighbour leaves bare of the wall between them, up to where that one ends."""
         for a, b in e.bare:
-            self.sheet(e.w, -0.25, min(e.shut, self.top), a, b)
+            self.blank(e.w, -0.25, min(e.shut, self.top), a, b)
 
     def foundation(self):
         """The strip of masonry under the front of a timber house."""
