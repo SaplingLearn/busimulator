@@ -11,14 +11,17 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Ambient occlusion | corners and creases go darker | `src/ambient-occlusion.js` | medium (a cheap form), high in full |
 | Soft sun shadows | sharp at the foot of a thing, soft far from it | `src/look.js` (the sun's shadows) | medium (a cheap form), high in full |
 | Mirror images | wet ground and the river show the last frame: windows, cars, people, signals | `src/look-mirror.js` | high |
+| The far bank in the river | houses, trees, bridges and lit windows beyond the picture, from a narrow picture painted on the processor | `src/streets/skyline.js` | medium |
+| Fish, rings, a wake | shoals by the bank that dart off, rings on the surface, the wake of the rowing boat | `src/streets/water-life.js` | medium |
 | Clear shallows | the river near its bank is seen into, bent by the ripples: stones, weed, fish | `src/streets/river.js` | medium |
 | Caustics | a net of light on those stones, and thrown up onto bridge undersides and river walls | `src/streets/water-light.js`, `src/streets/mesh-kit.js` | medium (undersides and walls: low) |
 | Air | haze that pushes far roofs back; mist that lies low over ground and river in the morning; sunbeams between trees and houses, mist round lamps | `src/picture.js`; how much by the hour: `FOG` in `src/weather.js` | medium (haze and mist, inside the last pass), high (beams as well, a pass of its own) |
 | Lens | what lies far behind the point looked at goes a little out of focus | `src/picture.js` | ultra |
 | Bloom | light spreads round lamps, windows and the low sun | `src/picture.js` | medium |
-| Light through things | leaves against the sun, falling petals, blinds, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
+| Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
+| Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
-| Edge light | a thin line of sky light round people | `src/character.js` | low |
+| Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicles.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
 
@@ -36,8 +39,11 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 
 ## Things to know
 
-- The mirrors read the frame before. What was outside that picture is not in them; `lookSky()` stands in, and an image
-  fades toward the picture's edge.
+- The mirrors read the frame before. What was outside that picture is not in them; `lookSky()` stands in, for the river the
+  far bank of `src/streets/skyline.js`, and an image fades toward the picture's edge. Only a wall or crown cut off by the upper
+  edge is taken to go on above it.
+- `src/streets/skyline.js` surveys houses and trees in small pieces while the game runs, so after a jump the far bank comes
+  into the water over some frames. `node tools/test_water.mjs` tests it without a browser.
 - `src/look.js` changes two pieces of three.js's own shaders: the light of `MeshLambertMaterial` (lamp map) and the
   shadow lookup. If a new three.js words them otherwise, the console says so and the plain version stays.
 - A production build does not report a shader that fails to compile. Look at the console of `npm run dev` after
