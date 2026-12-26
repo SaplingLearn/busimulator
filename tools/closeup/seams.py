@@ -293,7 +293,7 @@ def floors(mesh, done):
     n = 0
     for d in done:
         for ring, base, top in d.massing:
-            if base > .5 or top < 2.6 or len(ring) < 3 or not _near(ring[0][0], -ring[0][1]):
+            if base > .5 or top < 2.6 or len(ring) < 3 or not any(_near(x, -y, 30.0) for x, y in ring):     # (farther off the line is thinner than a pixel)
                 continue
             if G.signed_area(ring) < 0:
                 ring = ring[::-1]

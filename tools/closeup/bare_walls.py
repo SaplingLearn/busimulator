@@ -498,15 +498,22 @@ class _Dress:
             self.drop.setdefault(old, set()).add(k)
             mine = [q for q in rows if q[0] > y0 - .03 and q[1] < y1 + .03]
             cs = [c for c in cols if c > u0 - .001 and c + bay < u1 + .001 and any((*q, c) in open_ for q in mine)]
-            ys = [y0] + [q for q in sorted({round(v, 4) for row in mine for v in row}) if y0 + .04 < q < y1 - .04 and cs] + [y1]
             us = [u0] + [q for c in cs for q in (c, c + bay)] + [u1]
-            for q0, q1 in zip(ys, ys[1:]):
-                row = next((q for q in mine if abs(q[0] - q0) < .05 and abs(q[1] - q1) < .05), None)
-                for i, (a, b) in enumerate(zip(us, us[1:])):
-                    if b - a < .001:
-                        continue
-                    glass = i % 2 and row and (*row, us[i]) in open_
-                    self.mesh.wall(mat, self.w.at(a), self.w.at(b), q0, q1, (0.0, 1.0, vb, vt) if glass else (a0, a1, vb, vt))
+            for i, (a, b) in enumerate(zip(us, us[1:])):
+                if b - a < .001:
+                    continue
+                # a strip without windows stays in one piece from the bottom to the top; seams.py puts a strip behind its edges
+                cut = [q for q in mine if (*q, us[i]) in open_] if i % 2 else []
+                y = y0
+                for q in cut:
+                    if q[0] > y + .04:
+                        self.mesh.wall(mat, self.w.at(a), self.w.at(b), y, q[0], (a0, a1, vb, vt))
+                        y = q[0]
+                    top = q[1] if q[1] < y1 - .04 else y1
+                    self.mesh.wall(mat, self.w.at(a), self.w.at(b), y, top, (0.0, 1.0, vb, vt))
+                    y = top
+                if y < y1 - .001:
+                    self.mesh.wall(mat, self.w.at(a), self.w.at(b), y, y1, (a0, a1, vb, vt))
         for y0, y1, c in open_:
             G.light_windows(self.ctx, self.d.vol, band, self.w.at(c), self.w.at(c + bay), y0, y1, 1, self.w.n, floor=rows.index((y0, y1)) + 1)
         self.kind, self.rgb = stuff(mat, band)
@@ -627,12 +634,14 @@ class _Dress:
             return
         r = K.rng(self.d.ref, "bare base")
         h, d = r.choice((.3, .45, .6, .75)), .045
-        if self.kind in WOODEN:
+        low = min(b.faces, key=lambda f: (f[2], f[0] - f[1]))           # (a wall may be stone below and brick above)
+        kind, rgb = (self.kind, self.rgb) if low[4] == self.big[4] else stuff(low[4], low[6])
+        if kind in WOODEN:
             mat, h = "trim_concrete", .45
-        elif self.kind in BRICKS and r.random() < .5:
+        elif kind in BRICKS and r.random() < .5:
             mat = "blk_granite"
         else:
-            mat = tone("trim_concrete", self.rgb if self.kind not in BRICKS else (170, 164, 154), .82)
+            mat = tone("trim_concrete", rgb if kind not in BRICKS else (170, 164, 154), .82)
         if b.feet:                                              # as the one it has already, or its neighbour in the same wall
             h, d, mat = b.feet[0]
         there = [(a, c) for a, c, y0, y1, o in b.bands if y0 < .3]

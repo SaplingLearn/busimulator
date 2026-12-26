@@ -3622,8 +3622,9 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
 
 def wall_curves(info, bay):
     """A rounded corner is mapped as many short edges, each too narrow for a window. A row of them that turns little by
-    little takes the bays of the walls beside it all the same, bent round it: e["curve"] = (from, to, first corner), in bays."""
-    i, n = 0, len(info)
+    little takes the bays of the walls beside it all the same, bent round it: e["curve"] = (from, to, first corner), in bays.
+    Returns the rows."""
+    i, n, rows = 0, len(info), []
     short = lambda e: e["L"] < bay * 0.55 and not e["party"] and e["outer"]
     while i < n:
         j = i
@@ -3637,7 +3638,9 @@ def wall_curves(info, bay):
             for e in run:
                 e["curve"] = (nb * s / total, nb * (s + e["L"]) / total, run[0]["a"])
                 s += e["L"]
+            rows.append(run)
         i = max(j, i + 1)
+    return rows
 
 
 def light_curve(ctx, v, band, e, y0, y1, floor):
@@ -4520,7 +4523,7 @@ def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=N
                 p = blk_at(a, b, (i + (x0 - fw - 3) / TEX_W) / nb, nrm)
                 q = blk_at(a, b, (i + (x1 + fw + 3) / TEX_W) / nb, nrm)
                 blk_slab(mesh, trim, p, q, nrm, ys1, ys1 + h * 5 / BAND_H, 0.05, top=False, bottom=True, ends=False)
-                if near and ys1 < 10.0:
+                if near and ys1 < 10.0 and ys1 - ys0 < 2.4:         # (not over a shop window, whose lintel has the wall's own colour)
                     blk_slab(near, trim, p, q, nrm, ys1, ys1 + h * 5 / BAND_H, 0.05, top=False, front=False)
             if frame:
                 # jambs and head on the painted frame, 6 cm proud: they never cover the lit glass
@@ -5036,7 +5039,7 @@ def build_volume(mesh, v, ctx, exclude, rng):
         v.lip = note["lip"]
     y0 = v.base - 0.3 if v.base > 0.5 else -0.2
     y_eave = v.top + roof_up(v.top)
-    fronts, kind = [], None
+    fronts, kind, backs = [], None, []
 
     def doors(info, ys):
         """Choose the street fronts and the place of the doors before the walls are painted."""
@@ -5056,6 +5059,13 @@ def build_volume(mesh, v, ctx, exclude, rng):
                 for e in fronts[1:]:
                     if e["L"] >= 16.0 and all(dist(e["mid"], f["mid"]) > 14.0 for f in fronts if f.get("door")):
                         e["door"] = door_plan(v, e, kind, 0.0, ys)
+                for e in info:                                 # and a long back on an alley its service door
+                    if e["L"] >= 16.0 and e["outer"] and not e["party"] and e not in fronts and not e.get("door") and e["st"] \
+                            and all(dist(e["mid"], f["mid"]) > 14.0 for f in fronts + backs if f.get("door")):
+                        d, q = ctx.nearest_street(e["mid"], None, alleys=True)
+                        if q and d < 9.0 and (q[0] - e["mid"][0]) * e["n"][0] + (q[1] - e["mid"][1]) * e["n"][1] > 0.35 * d:
+                            e["door"] = door_plan(v, e, "service", 0.28, ys)
+                            backs.append(e)
     info, ys = build_walls(mesh, v, ctx, rings_o, y0, y_eave, exclude, doors)
     v.closeup = (info, fronts, ys)
     _, _, _, family, cornice, _ = facade_mats(v)
@@ -5154,12 +5164,12 @@ def build_volume(mesh, v, ctx, exclude, rng):
         if v.bays:
             avoid = 0.78 if h32(v.key + "d") % 2 else 0.22
             add_bay(mesh, v, fronts[0], 1.1, ys[-2] if len(ys) > 2 else ys[-1], avoid)
-        for e in fronts:
+        for e in fronts + backs:
             d = e.get("door")
-            if d and kind == "service":
+            if d and (kind == "service" or e in backs):
                 blk_service_door(mesh, e["a"], e["b"], e["n"], d["t"], y0=0.28)
                 blk_steps(mesh, e["a"], e["b"], e["n"], d["t"], 0.75, 2, rise=0.15, tread=0.3)
-                door_note(v, e, blk_at(e["a"], e["b"], d["t"], e["n"]), 0.42, 0.28, 2.46, kind)
+                door_note(v, e, blk_at(e["a"], e["b"], d["t"], e["n"]), 0.42, 0.28, 2.46, "service")
             elif d:
                 add_door(mesh, v, e, d["floor"], kind, rng, canopy=True if note.get("canopies") else None)
     ctx.record(v.rings[0], v.base, rim)
@@ -10233,13 +10243,15 @@ def hojo_core_wall(mesh, ctx, p, q, y_d):
     n = max(1, round(w.L / HOJO_SPAN))
     for y0, y1 in ((0.0, HOJO_DECK - 0.35), (HOJO_DECK, y_d - 0.4)):
         w.rect(dm, "photonics_deck_core", 0, w.L, y0 - (0.2 if y0 < 1 else 0), y0 + 1.1, 0.008)
-        w.box(dm, "photonics_mullion", 0, w.L, y1 - 0.42, y1 - 0.33, 0.1, 0.19, "flrtb")          # the main
+        w.box(dm, "photonics_mullion", 0, w.L, y1 - 0.13, y1 - 0.05, 0.1, 0.18, "flrtb")          # the main, over the doors
         for i in range(n):
             u = w.L * (i + 0.5) / n
             w.box(dm, "kit_lamp", u - 0.6, u + 0.6, y1 - 0.1, y1, 1.2, 1.38, "flrb")               # a long lamp over each bay
-            w.box(mesh.close, "photonics_mullion", u - 0.03, u + 0.03, y1 - 0.33, y1, 0.12, 0.17, "flr")   # its hanger
+            w.box(mesh.close, "photonics_mullion", u - 0.03, u + 0.03, y1 - 0.05, y1, 0.12, 0.17, "flr")   # its hanger
         for u in (w.L * 0.18, w.L * 0.62):
-            CLOSEUP.apartments_shops.service_door(mesh, ctx, types.SimpleNamespace(w=w), u, y=y0 + 0.05, height=2.03, mat="photonics_mullion")
+            q = K.door(mesh.close, w.out(0.012), u, y0 + 0.02, width=0.95, height=1.98, style="flush", mat="photonics_mullion",
+                       frame_mat="photonics_mullion", handle="lever", metal="kit_steel", kick=True, closed_by=True, far=dm)
+            K.bell_push(mesh.close, w, q.u1 + 0.22, y0 + 1.25, "kit_steel")
 
 
 def landmark_hojo(mesh, b, ctx, rng, vols):
@@ -16486,6 +16498,50 @@ def shops_auto_shopfront(mesh, v, e, y0, y1, nb, ent, sign, trim, gaps=None, cap
         blk_post(mesh, trim, a, b, tt, nrm, 0.3, y0, y1 - 0.06, BLK_PROUD, top=False)
 
 
+def shops_curve_light(ctx, v, e, y0, y1):
+    """The night light of the shop behind one facet of a rounded corner: the pieces of the lites that fall on it."""
+    lit = shops_auto_schedule(ctx, v)
+    if lit is None:
+        return
+    (f0, f1, at), h = e["curve"], y1 - y0
+    for i in range(int(f0), int(math.ceil(f1))):
+        r = random.Random(h32(f"{v.key}|shopslit|{at[0]:.1f},{at[1]:.1f}|{i}"))
+        spans = [(lit[1] + r.random() * 0.3, lit[2] + r.random() * 0.25)]
+        for x0, r0, x1, r1 in SHOPS_SHOP_LITES:
+            t0, t1 = max(f0, i + x0 / TEX_W), min(f1, i + x1 / TEX_W)
+            if t1 - t0 > 0.01:
+                _lit_quad(ctx, e["a"], e["b"], e["n"], SHOPS_LIT_OUT, (t0 - f0) / (f1 - f0), (t1 - f0) / (f1 - f0),
+                          y1 - h * r1 / BAND_H, y1 - h * r0 / BAND_H, lit[0], spans)
+
+
+def shops_curve_front(mesh, e, ys, fbands, sign, trim):
+    """shops_auto_shopfront() and the cap of the fascia storey for one facet of a rounded corner: the same courses bent
+    round it, and a mullion where one of the bays has it."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm, (f0, f1, _) = mesh.detail, e["curve"]
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+    def slab(m, mat, y0, y1, d, **k):               # its ends reach the next facet's, which stands out as far
+        blk_slab(m, mat, row_off(a, eu, -d * 0.1), row_off(b, eu, d * 0.1), nrm, y0, y1, d, ends=False, **k)
+    for k, band in enumerate(fbands[:len(ys) - 1]):
+        y0, y1 = ys[k], ys[k + 1]
+        if isinstance(band, str):
+            if k:
+                slab(mesh, trim, y1 - 0.12, y1 + 0.06, 0.18, bottom=True)
+                slab(dm, trim, y0, y0 + 0.1, 0.07)
+        elif band == B_SHOP and not k:
+            h = y1 - y0
+            y_sign, y_kick = y1 - h * 12 / BAND_H, y1 - h * 58 / BAND_H
+            y_tr = y_sign - min(0.7, h * 0.16)
+            slab(mesh, sign, y_sign + 0.04, y1 - 0.06, 0.1, bottom=True)
+            slab(mesh, trim, y1 - 0.06, y1 + 0.14, 0.24, bottom=True)
+            slab(dm, "blk_frame", y_sign - 0.04, y_sign + 0.04, BLK_FRAME_D, bottom=True)
+            slab(dm, "blk_frame", y_tr - 0.035, y_tr + 0.035, BLK_FRAME_D, bottom=True)
+            slab(mesh, "blk_bulkhead", y0, y_kick + 0.04, 0.1)
+            for q in range(math.ceil(2 * f0 - 0.001), math.ceil(2 * f1 - 0.001)):
+                blk_post(dm, "blk_frame", a, b, min(max((q / 2 - f0) / (f1 - f0), 0.05 / L), 1 - 0.05 / L), nrm, 0.045, y_kick, y_sign, BLK_FRAME_D)
+
+
 def shops_auto_showroom(mesh, e, y0, y1, nb, trim, door=None, gaps=None, ent=None):
     """blk_showroom with the entry recessed between the piers (shops_auto_recess) when `ent`; the
     rest as there: cream piers proud of the glass, the fascia moulding, the transom of small lites,
@@ -16552,6 +16608,9 @@ def shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays,
     sign = v.ord.get("fascia") or BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
     doors = doors or {}
     for e in info:
+        if e.get("curve"):
+            shops_curve_front(mesh, e, ys, fbands, sign, trim)
+            continue
         if e["party"] or not e["outer"] or e["L"] < 1.0:
             continue
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
@@ -16926,11 +16985,16 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     else:
         front_ids = {id(e) for e in (fronts[:1] if getattr(v, "one_front", False) else fronts) if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t == "shop" else None   # shops-auto
+    for run in wall_curves(info, bays[B_SHOP]) if t == "shop" and B_SHOP in bays else ():
+        at = info.index(run[0])                              # a rounded corner beside a street front has the shop's windows too
+        if not {id(info[at - 1]), id(info[(at + len(run)) % len(info)])} & front_ids:
+            for e in run:
+                del e["curve"]
     stone = family if t == "row" and family != "brick" and main and o.get("rl") is not None else None
     crown = CLOSEUP.auto_row.walls(mesh, v, ctx, info, ys, y_eave, rim) if t == "auto" else rim
     for e in info if t != "auto" else ():
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
-        bands = fbands if id(e) in front_ids else obands
+        bands = fbands if id(e) in front_ids or e.get("curve") else obands
         first = 0
         if stone:
             family = stone
@@ -16947,6 +17011,10 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             band = bands[k]
             if isinstance(band, str):
                 mesh.wall(band, a, b, ys[k], ys[k + 1])
+                continue
+            if e.get("curve") and band == B_SHOP:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], e["curve"][:2] + band_v(band))
+                shops_curve_light(ctx, v, e, ys[k], ys[k + 1])
                 continue
             if e in line and (band != B_SHOP or L < ROW_FACET):
                 nb, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
