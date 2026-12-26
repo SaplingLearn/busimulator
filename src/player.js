@@ -48,6 +48,7 @@ export const RUN_SPEED = 6;        // m/s, with Shift
 const WALK_QUICK = 1.25, RUN_QUICK = 1.1; // times the natural step rate, at WALK_SPEED and RUN_SPEED
 export const PLAYER_HEIGHT = 1.75; // m
 export const PLAYER_RADIUS = 0.35; // m: the capsule, and the collision circle
+const PUSH_EASE = 3;               // m/s: how much faster than its own pace a body in the way may push the player out
 export const STEP_UP = 0.25;       // m: the highest step taken in one go (a kerb, a low platform); higher edges stop the
                                    // player from below and are hopped down from above
 const ACCEL = 30;                  // m/s^2 toward the wanted velocity while a key is held
