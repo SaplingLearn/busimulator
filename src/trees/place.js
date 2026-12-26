@@ -22,6 +22,13 @@ const LATIN = {
   'Pinus': ['pine'], 'Pinopsida': ['conifer'], 'Picea': ['conifer'], 'Tsuga': ['conifer'], 'Abies': ['conifer'], 'Thuja': ['conifer', 0, 0.8, 0.7], 'Juniperus': ['conifer', 0, 0.8, 0.7], 'Chamaecyparis': ['conifer'], 'Metasequoia': ['conifer', 0x5f8444], 'Taxodium': ['conifer', 0x65884a],
 };
 
+/** In flower in late April (season.js): the colour of the petals; -1: not then, though its shape is. Others: the kind's own (kinds/). */
+const BLOOM = {
+  'Prunus serrulata': 0xeaa8bb, 'Prunus sargentii': 0xe8a6b8, 'Prunus subhirtella': 0xf4d6dc, 'Prunus yedoensis': 0xf6e6e9, 'Malus': 0xeeb9c8, 'Cercis': 0xb8749a, 'Magnolia': 0xecc3d2,
+  'Amelanchier': 0xf4f2ee, 'Halesia': 0xf3f1ee, 'Cornus florida': 0xf1ece0, 'Acer platanoides': 0xb9c24e, 'Acer saccharum': 0xc3c46c, 'Acer saccharinum': 0xb08a58,
+  'Cornus': -1, 'Acer palmatum': -1, 'Acer tataricum': -1, 'Acer ginnala': -1, 'Acer campestre': -1, 'Crataegus': -1, 'Syringa': -1, 'Euonymus': -1, 'Hamamelis': -1, 'Parrotia': -1,
+};
+
 // planting.md 1.2: trunk (m) -> height low, middle, high; crown low, middle, high (m)
 const SIZE = [
   [0.05, 3.9, 5.0, 7.0, 2.6, 3.4, 5.0], [0.11, 5.1, 7.0, 10.2, 3.8, 5.6, 7.8], [0.22, 6.7, 8.8, 13.0, 5.2, 7.7, 10.4],
@@ -53,7 +60,7 @@ export const knownKind = (latin) => { const w = latin.split(' '); return !!(LATI
 /**
  * @param where  a key of BY_PLACE
  * @param info   the tree's record or null; kinds: data.records.treeKinds
- * @returns { x, z, kind, dbh, h, w, tint, room }
+ * @returns { x, z, kind, dbh, h, w, tint, bloom }   tint, bloom: its own colour of leaves in summer, of petals in spring (0: the kind's)
  */
 export function treeAt(x, z, where, info, kinds) {
   const r = (s) => hash01(x, z, s), latin = info && info.kind >= 0 ? kinds[info.kind].latin : '', word = latin.split(' ');
@@ -73,7 +80,7 @@ export function treeAt(x, z, where, info, kinds) {
   if (kind === 'elm' && dbh > 0.7) h = Math.max(h, 17);
   // the crown stops at the wall it grows beside
   if (info && info.room < 9.9) w = Math.min(w, Math.max(2.4, 2 * (info.room + 0.35)));
-  return { x, z, kind, dbh, h, w, tint };
+  return { x, z, kind, dbh, h, w, tint, bloom: BLOOM[`${word[0]} ${word[1]}`] ?? BLOOM[word[0]] ?? 0 };
 }
 /** Habit against the table's average: height, crown. */
 const FORM = { honeylocust: [0.95, 1.12], pinoak: [1.08, 0.86], sweetgum: [1.08, 0.88], ginkgo: [1.05, 0.78], pear: [1, 0.84], elm: [1.05, 1.08], willow: [0.82, 1.15], linden: [1, 0.92], cherry: [0.72, 1.02], conifer: [1.05, 0.62], pine: [1.1, 0.8], zelkova: [1, 1.05], oak: [1, 1.1], pagoda: [0.95, 1.05] };
@@ -104,7 +111,7 @@ export function reservationTrees(data, roadGap) {
     const d = Math.min(fence + 2.2, (fence + end) / 2 + 0.05), px = at[1] + nx * d, pz = at[2] + nz * d;
     if (taken(px, pz)) continue;
     const j = hash01(px, pz, 70), dbh = 0.09 + h * 0.012;
-    out.push({ x: px, z: pz, kind: x > 300 && x < 600 && side > 0 ? 'pinoak' : hash01(x, side, 71) < 0.7 ? 'maple' : 'pear', dbh, h: h * (0.86 + j * 0.28), w: w * (0.9 + hash01(px, pz, 72) * 0.2), tint: 0, row: true });
+    out.push({ x: px, z: pz, kind: x > 300 && x < 600 && side > 0 ? 'pinoak' : hash01(x, side, 71) < 0.7 ? 'maple' : 'pear', dbh, h: h * (0.86 + j * 0.28), w: w * (0.9 + hash01(px, pz, 72) * 0.2), tint: 0, bloom: 0, row: true });
     // the shrubs between this tree and the next, in a loose line under the crowns
     if (i + 1 < n) for (let k = 1; k <= 4; k++) {
       const u = k / 5 + (hash01(px, pz, 80 + k) - 0.5) * 0.1, v = (hash01(px, pz, 90 + k) - 0.5) * 0.3, step = (x1 - x0) / (n - 1);

@@ -19,7 +19,7 @@ import { drawsAreDear } from '../multi-draw.js';
 import { hash01 } from './hash.js';
 import { growTree, STYLE } from './grow.js';
 import { formOf, pruning, standing } from './stand.js';
-import { leafTexture } from './leaves.js';
+import { leafTexture, sheetOf } from './leaves.js';
 import { PARS, Q, VIEWS, VIEW_COUNT, barkShare, cardShare, treeDepthMaterial, treeMaterial, treeUniforms } from './shade.js';
 
 const MOVE = 1.5, TURN = Math.cos(4 * Math.PI / 180);
@@ -40,17 +40,19 @@ const MARGIN = 15_000;
 const NEAREST = 0.4;            // however little is left: pictures no nearer than this share of the usual distance
 const LAMP_ROOM = 0.7;         // m of air left round a lantern that hangs in a crown
 
-/** Leaf colour, amount and sprays of a kind in a season. */
-export function dressed(kind, season) {
+const linear = (hex) => new THREE.Color(hex).toArray();
+/** Leaf colour, amount and sprays of a kind in a season. leafy: a tree of this shape that is not in flower then. */
+export function dressed(kind, season, leafy = false) {
   const autumn = kind.leaf.autumn;
   if (season === 'winter') {
     if (kind.winter >= 1) return { colors: [kind.leaf.summer] };
     if (kind.winter > 0) return { colors: [autumn[autumn.length - 1]], leaf: kind.winter, dull: 0.8 };
-    return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.55, cardScale: 1.1, bare: true };
+    return { colors: [kind.bark.hex], tile: [12, 13], leaf: 0.47, spend: 0.55, cardScale: 1.1, bare: true, along: true };
   }
   if (season === 'autumn') return { colors: autumn, leaf: 0.86, uneven: 0.4, dull: 0.9 };
-  if (season === 'spring') return kind.blossom ? { colors: [kind.leaf.spring], tile: [15], leaf: 0.45 } : { colors: [kind.leaf.spring], leaf: 0.6, cardScale: 0.85, dull: 0.85 };
-  return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1 };
+  const f = kind.flower, flower = f?.season === season ? { tile: f.tile, second: linear(f.second), share: f.share } : undefined;
+  if (season === 'spring') return flower && !leafy ? { colors: [f.hex], flower, leaf: f.leaf, spend: f.leaf, cardScale: f.scale, along: true } : { colors: [kind.leaf.spring], leaf: kind.blossom ? 0.45 : 0.6, cardScale: kind.blossom ? 1 : 0.85, dull: 0.85 };
+  return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1, flower };
 }
 
 class ForestMesh extends THREE.Mesh {
@@ -94,7 +96,6 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   const material = treeMaterial(U), depth = treeDepthMaterial(U);
   const trees = plan.trees, NT = trees.length;
   let geometry = null, variants = [], target = null, grownMs = 0, bakeMs = 0;
-  U.uLeaves.value = leafTexture(D.leaf);
   U.uLod.value = D.lod;
   let lod0 = D.lod;
   let software = false; // a renderer without a GPU (every headless picture) gets coarser pictures: four times less to fill
@@ -111,12 +112,13 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   /** Grow the forms and paint their pictures; a frame may pass at every yield (src/baked.js). */
   function* seasonSteps(name) {
     const t0 = performance.now();
+    if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) { U.uLeaves.value?.dispose(); U.uLeaves.value = leafTexture(D.leaf, sheetOf(name)); }
     season = name;
     const wanted = new Map(); // key -> { kind, size, seed, list }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
     trees.forEach((t, i) => {
-      const o = formOf(t);
-      let v = wanted.get(o.key); if (!v) wanted.set(o.key, (v = { ...o, list: [] }));
+      const o = formOf(t), leafy = season === 'spring' && t.bloom === -1 && !!o.K.flower, key = leafy ? `${o.key}/leafy` : o.key; // (Japanese maples and others that borrow the cherry's shape)
+      let v = wanted.get(key); if (!v) wanted.set(key, (v = { ...o, key, leafy, list: [] }));
       v.list.push(i);
     });
     variants = [...wanted.values()];
@@ -124,7 +126,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     let nv = 0, ni = 0;
     for (const v of variants) {
       v.K.bark.rgb ??= new THREE.Color(v.K.bark.hex).toArray();
-      v.look = dressed(v.K, season);
+      v.look = dressed(v.K, season, v.leafy);
       v.g = growTree(v.K, v.size, v.rngSeed, v.look);
       v.v0 = nv; v.i0 = ni; nv += v.g.count; ni += v.g.index.length;
       yield;
@@ -164,7 +166,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
         m.toArray(matrices.image.data, i * 16);
         X[i] = t.x; Y[i] = t.y ?? 0; Z[i] = t.z; S[i] = v.S * Math.max(o.wide, o.high); VI[i] = vi;
         data.set([S[i], o.girth, vi, h(36) + pruning(t)], i * 16); // over 2: its limbs kept off people's heads
-        const L = t.tint && season === 'summer' ? [t.tint] : v.look.colors;
+        const L = t.tint && season === 'summer' ? [t.tint] : t.bloom > 0 && season === 'spring' && v.look.flower ? [t.bloom] : v.look.colors;
         c.setHex(L[Math.floor(h(37) * L.length) % L.length]).getHSL(hsl);
         // city leaves in summer: duller and nearer to olive than the colour of a fresh leaf
         if (v.look.olive && hsl.h > 0.2) { hsl.h = Math.max(Math.min(hsl.h, 0.232), hsl.h - 0.022); hsl.s *= 0.84; }
@@ -190,17 +192,17 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     const cols = 7, rows = Math.ceil(VIEW_COUNT / cols);
     const big = new THREE.WebGLRenderTarget(cols * px * SS, rows * px * SS, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
     const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { uLeaves: U.uLeaves, uLod: { value: 1 }, uTree: U.uTree, uTime: { value: 0 }, uQ: { value: Q.picture + Q.blend * 0.5 }, uCenter: { value: 0 } },
+      side: THREE.DoubleSide, uniforms: { uLeaves: U.uLeaves, uLod: { value: 1 }, uTree: U.uTree, uTime: { value: 0 }, uQ: { value: Q.picture + Q.blend * 0.5 }, uCenter: { value: 0 }, uSecond: { value: 0 } },
       vertexColors: true,
       vertexShader: /* glsl */`${PARS}
         uniform float uQ; uniform float uCenter; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
         void main() {
           vec3 p = position + aOff * (pieceScale(uQ, 1.0) - 1.0);
-          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.594;
+          vLeaf = vec4(uv, aK.y, aK.w); vN = mat3(viewMatrix) * normal; vLum = aK.y > LEAF ? 1.0 : dot(color.rgb, vec3(0.3, 0.5, 0.2)) * 1.594;
           gl_Position = projectionMatrix * viewMatrix * vec4(p.x, p.y - uCenter, p.z, 1.0);
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D uLeaves; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
+        uniform sampler2D uLeaves; uniform float uSecond; varying vec4 vLeaf; varying vec3 vN; varying float vLum;
         void main() {
           vec3 n = normalize(vN); float r;
           if (vLeaf.z >= 15.0) {
@@ -210,8 +212,11 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
             float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
             float a = t.a * (1.0 + 0.3 * mip), door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (a < mix(0.42, 0.12 + 0.6 * door, min(1.0, mip))) discard;
+            float two = vLeaf.z > 16.5 ? clamp((t.b - 0.62) * 2.8, 0.0, 1.0) : 0.0; t.b = mix(t.b, 0.5, two);
             n = normalize(n + vec3((t.gb * 2.0 - 1.0) * vec2(1.0, 0.8), 0.0) * 0.55);
-            r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum / 3.8);
+            // the second colour: so much lighter than the leaves, or (0) twigs, which go with the bark
+            if (two > 0.5 && uSecond == 0.0) r = min(0.44, t.r * vLeaf.w);
+            else r = 0.5 + min(0.5, t.r * 1.85 * vLeaf.w * vLum * mix(1.0, uSecond, two) / 3.8);
           } else r = min(0.44, 1.04 * vLeaf.w / 2.5);
           gl_FragColor = vec4(r, n.xy * 0.5 + 0.5, 1.0);
         }`,
@@ -252,7 +257,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     for (const [vi, v] of variants.entries()) {
       enter();
       const S_ = v.S / 0.98; // the quad's picture coordinates stop at 0.49 of a cell
-      mat.uniforms.uCenter.value = v.cy;
+      mat.uniforms.uCenter.value = v.cy; mat.uniforms.uSecond.value = v.look.flower?.share ? 2.4 : 0;
       // cards at the share drawn at the take-over, with the coarse bark
       geometry.setDrawRange(v.at.coarse, v.coarse + Math.ceil(v.cards * cardShare(Q.picture)) * 6);
       cam.left = cam.bottom = -S_; cam.right = cam.top = S_; cam.updateProjectionMatrix();

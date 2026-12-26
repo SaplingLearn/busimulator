@@ -3,9 +3,10 @@
 // src/trees/leaves.js). Pure arithmetic: runs under node too.
 //
 // How a crown gets its shape: the kind gives an outline (`env`: half width against height in the
-// crown) and a clump pattern. Points are scattered inside it, limbs are drawn to the outline, and
-// every point hangs on the nearest branch, by a twig where that is far. So the outline is the
-// kind's, and there are holes where the clumps leave them.
+// crown) and a clump pattern. Points are scattered inside it, and the wood grows toward them by space
+// colonization (src/trees/colony.js; `colony` in the kind's form says how), as thick as what it carries.
+// Conifers, pines and shrubs keep a rule of their own: limbs drawn to the outline. Every spray of leaves sits on
+// the nearest wood. So the outline is the kind's, and there are holes where the clumps leave them.
 //
 // One buffer for all levels of detail. Index order: [bark, fine] [bark, coarse] [cards] [picture quad].
 // Cards and bark pieces are sorted by `rank`: how many are drawn is only a count (src/trees/shade.js).
@@ -13,7 +14,9 @@
 // Vertex layout: position; aOff = position minus the piece's centre or axis (the shader scales it);
 // normal; uv; aK = (rank, style, sway, shade); color = bark colour, or a card's tint.
 
-export const STYLE = { smooth: 0, ridged: 1, plates: 2, flaky: 3, banded: 4, plain: 5, patchy: 6, leaf: 16, picture: 32 };
+import { branchesOf, colonize, keep } from './colony.js';
+
+export const STYLE = { smooth: 0, ridged: 1, plates: 2, flaky: 3, banded: 4, plain: 5, patchy: 6, leaf: 16, bloom: 17, picture: 32 }; // bloom: a spray with a second colour (leaves.js)
 
 export function rng(seed) {
   let a = (seed * 2654435761) >>> 0;
@@ -24,6 +27,7 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+const FIELDS = [['pos', 3], ['off', 3], ['nor', 3], ['uv', 2], ['k', 4], ['col', 3]]; // of a vertex
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -31,7 +35,7 @@ const V = (x, y, z) => [x, y, z];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const len = (a) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); // (Math.hypot is ten times slower)
 const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -44,10 +48,12 @@ export function curve(pts, x) {
 }
 
 class Mesh {
-  constructor() { this.pos = []; this.off = []; this.nor = []; this.uv = []; this.k = []; this.col = []; this.n = 0; }
+  constructor(room = 6000) { this.n = 0; this.room = room; for (const [f, k] of FIELDS) this[f] = new Float32Array(room * k); }
   vert(p, o, n, u, v, rank, style, sway, shade, c) {
-    this.pos.push(p[0], p[1], p[2]); this.off.push(o[0], o[1], o[2]); this.nor.push(n[0], n[1], n[2]);
-    this.uv.push(u, v); this.k.push(rank, style, sway, shade); this.col.push(c[0], c[1], c[2]);
+    if (this.n === this.room) { this.room *= 2; for (const [f, k] of FIELDS) { const a = new Float32Array(this.room * k); a.set(this[f]); this[f] = a; } }
+    const i = this.n * 3, j = this.n * 2, k = this.n * 4, { pos, off, nor, uv, k: K, col } = this;
+    pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; off[i] = o[0]; off[i + 1] = o[1]; off[i + 2] = o[2]; nor[i] = n[0]; nor[i + 1] = n[1]; nor[i + 2] = n[2];
+    uv[j] = u; uv[j + 1] = v; K[k] = rank; K[k + 1] = style; K[k + 2] = sway; K[k + 3] = shade; col[i] = c[0]; col[i + 1] = c[1]; col[i + 2] = c[2];
     return this.n++;
   }
 }
@@ -56,7 +62,8 @@ class Mesh {
  * @param kind  a rule from src/trees/kinds/ (see docs/streets/reports/trees.md for the fields)
  * @param size  one of kind.sizes: { h, w, dbh, clear, cards } (metres; trunk width at 1.37 m)
  * @param seed  any integer
- * @param opt   { leaf: share of the cards, cardScale, tile, bare, uneven: colour spread between sprays }  from the season
+ * @param opt   { leaf: share of the cards, spend: share the season may cost (what the cards leave of it goes into wood), cardScale,
+ *                along: sprays sit on the wood itself, tile, flower: { tile, second: [r, g, b], share }, uneven: colour spread between sprays }  from the season
  */
 export function growTree(kind, size, seed, opt = {}) {
   const R = rng(seed), rnd = (a, b) => a + (b - a) * R(), M = new Mesh();
@@ -102,6 +109,7 @@ export function growTree(kind, size, seed, opt = {}) {
   const onTrunk = (y) => { const p = trunk.pts; let i = 1; while (i < p.length - 1 && p[i][1] < y) i++; return mix(p[i - 1], p[i], clamp((y - p[i - 1][1]) / (p[i][1] - p[i - 1][1]), 0, 1)); };
   const bez = (a, c, b, t) => mix(mix(a, c, t), mix(c, b, t), t);
   const samples = []; // where twigs can start: [point, direction, radius]
+  let strings = Infinity; // strings: how many twigs hang from the wood to the foot of a spray
   function limb(S, C, E, ra, rb, order, segs, rank, wob = 0.03) {
     const pts = [], rad = [], L = len(sub(E, S));
     for (let i = 0; i <= segs; i++) {
@@ -117,7 +125,7 @@ export function growTree(kind, size, seed, opt = {}) {
     }
     return b;
   }
-  const nl = Math.round((f.limbs ?? 8) * (size.limbs ?? 1));
+  const nl = Math.round((f.limbs ?? 8) * (size.limbs ?? 1)), colony = f.colony ?? null, begun = [];
   const az0 = rnd(0, TAU), limbs = [];
   for (let i = 0; i < nl; i++) {
     const q = nl > 1 ? i / (nl - 1) : 0.5;                       // 0 the lowest, 1 the highest
@@ -129,13 +137,14 @@ export function growTree(kind, size, seed, opt = {}) {
     const c0 = axisAt(ye), E = [c0[0] + Math.sin(az) * r, ye, c0[2] + Math.cos(az) * r];
     const a = lerp(f.angle[0], f.angle[1], q) * (1 + rnd(-0.12, 0.12)) * Math.PI / 180;
     const L = len(sub(E, S)), D = [Math.sin(az) * Math.sin(a), Math.cos(a), Math.cos(az) * Math.sin(a)];
+    if (colony) { begun.push([S, add(S, D, L * (f.arch ?? 0.5)), E, L]); continue; }
     const ra = Math.min(trunkR(hs) * (f.split ? 0.74 : 0.55), r0 * (f.limbR ?? 0.42)) * rnd(0.85, 1.05);
     limbs.push([limb(S, add(S, D, L * (f.arch ?? 0.5)), E, Math.max(0.011, ra), Math.max(0.006, ra * 0.22), 1, 5, 0.02 + 0.1 * (i / nl)), az, L, ra]);
   }
   const inside = (p) => {
     const t = (p[1] - y0) / crownH; if (t < 0 || t > 1) return false;
     const c = axisAt(p[1]), dx = p[0] - c[0], dz = p[2] - c[2];
-    return Math.hypot(dx, dz) < envAt(t, Math.atan2(dx, dz));
+    return Math.sqrt(dx * dx + dz * dz) < envAt(t, Math.atan2(dx, dz));
   };
   const second = f.second ?? 6;
   for (const [b, , L, ra] of limbs) {
@@ -152,9 +161,8 @@ export function growTree(kind, size, seed, opt = {}) {
     }
   }
   // the leader itself carries twigs
-  for (let y = Math.max(clear, h * 0.3); y < leaderTop; y += 0.5) samples.push([onTrunk(y), V(0, 1, 0), trunkR(y)]);
+  for (let y = Math.max(clear, h * 0.3); y < leaderTop && !colony; y += 0.5) samples.push([onTrunk(y), V(0, 1, 0), trunkR(y)]);
 
-  // ---- leaf points: scattered in the outline, more of them near its skin -----------------------
   const cw = (size.card ?? kind.card)[0] * (opt.cardScale ?? 1), ch = (size.card ?? kind.card)[1] * (opt.cardScale ?? 1);
   const nCards = Math.max(24, Math.round(size.cards * 1.25 * (opt.leaf ?? 1)));
   const clumps = Array.from({ length: f.clumps ?? 26 }, () => { // directions where foliage gathers
@@ -162,32 +170,108 @@ export function growTree(kind, size, seed, opt = {}) {
     return [t, az, k];
   }).map(([t, az, k]) => { const r = envAt(t, az) * k * 0.92, c = axisAt(y0 + t * crownH); return [c[0] + Math.sin(az) * r, c[1], c[2] + Math.cos(az) * r]; });
   const layers = f.layers ?? 0, gather = f.gather ?? 0.35, shell = f.shell ?? 0.55;
-  const cards = [], twigs = [];
-  const NS = samples.length, SP = new Float32Array(NS * 3), NC = clumps.length, CP = new Float32Array(NC * 3);
-  samples.forEach((q, i) => SP.set(q[0], i * 3)); clumps.forEach((q, i) => CP.set(q, i * 3));
+  const NC = clumps.length, CP = new Float32Array(NC * 3); clumps.forEach((q, i) => CP.set(q, i * 3));
   const nearest = (A, n, p, ky) => { let b = 0, bd = 1e9; for (let i = 0, o = 0; i < n; i++, o += 3) { const x = A[o] - p[0], y = (A[o + 1] - p[1]) * ky, z = A[o + 2] - p[2], d = x * x + y * y + z * z; if (d < bd) { bd = d; b = i; } } nearD = Math.sqrt(bd); return b; };
   let nearD = 0;
-  const mid = axisAt(y0 + crownH * 0.45);
-  for (let i = 0, tries = 0; i < nCards && tries < nCards * 8; tries++) {
-    let t = R(); const az = rnd(0, TAU);
-    const rt = envAt(t, az);
-    if (R() > (rt / (half * 1.15)) ** 1.6 + 0.05) continue;     // even in volume
+  /** A place for leaves: scattered in the outline, more of them near its skin and toward the clumps. out: beyond the outline. */
+  function scatter(out) {
+    for (;;) {
+      const t = R(), az = rnd(0, TAU), rt = envAt(t, az);
+      if (R() > (rt / (half * 1.15)) ** 1.6 + 0.05) continue;     // even in volume
+      const k = out ? rnd(1.02, 1.2) : R() < shell ? rnd(0.75, 1) : Math.sqrt(R());
+      const c = axisAt(y0 + t * crownH), p = [c[0] + Math.sin(az) * rt * k, c[1], c[2] + Math.cos(az) * rt * k];
+      const q = mix(p, clumps[nearest(CP, NC, p, 1.14)], gather * R() * 1.4);
+      if (layers) { const g = crownH / layers, yy = q[1] + 0.3 * Math.sin(az * 2 + seed) * g; q[1] = lerp(q[1], (Math.round(yy / g - 0.5) + 0.5) * g, 0.62); }
+      return q;
+    }
+  }
+
+  // ---- the wood of the crown: by space colonization (colony.js), or by the kind's own rule (above) -
+  if (colony) branches.push(...crownWood());
+  function crownWood() {
+    const U = Math.cbrt(crownH * w * w), step = U * (colony.step ?? 0.034), kill = step * (colony.kill ?? 1.9), nAir = colony.air ?? 1050, air = new Float32Array(nAir * 3 + begun.length * 3);
+    const reachOf = 0.9; // the sprays reach on from the last wood to the outline
+    let n = 0;
+    for (let i = 0; i < nAir; i++) {
+      const p = scatter(i % 9 === 4), c = axisAt(p[1]);
+      p[0] = c[0] + (p[0] - c[0]) * reachOf; p[2] = c[2] + (p[2] - c[2]) * reachOf; if (p[1] > y0 + crownH * 0.5) p[1] = y0 + crownH * 0.5 + (p[1] - y0 - crownH * 0.5) * (reachOf + 0.03);
+      if (p[1] < leaderTop && (p[0] - c[0]) ** 2 + (p[2] - c[2]) ** 2 < kill * kill * 0.5) continue; // the trunk is there
+      air.set(p, n); n += 3;
+    }
+    const starts = begun.map(([A, C, E, L]) => { // the kind's own angle where a limb leaves the trunk
+      air.set(E, n); n += 3;
+      const m = Math.max(2, Math.round(L * (colony.start ?? 0.4) / step)), l = [A];
+      for (let i = 1; i <= m; i++) l.push(bez(A, C, E, (i / m) * (colony.start ?? 0.4)));
+      return l;
+    });
+    if (leaderTop < h * 0.95) starts.push([onTrunk(leaderTop), add(onTrunk(leaderTop), norm(sub(onTrunk(leaderTop), onTrunk(leaderTop - 0.5))), step)]); // the trunk itself goes on and forks
+    const T = colonize({ air: air.subarray(0, n), limbs: starts, step, reach: step * (colony.reach ?? 7), kill, stiff: colony.stiff, light: colony.light, droop: colony.droop, push: colony.push, wild: colony.wild, heart: axisAt(clear + crownH * 0.12), most: 1600, R });
+    // ---- pipes: as thick as all that hangs above
+    const power = 1 / (colony.pipe ?? 2.2), sum = starts.map(() => 0); let all = 0;
+    for (let j = 0; j < T.n; j++) if (T.parent[j] < 0) { sum[-1 - T.parent[j]] += T.pipes[j]; all += T.pipes[j]; }
+    const pipe = trunkR(clear) * 0.96 / all ** power, thick = (k) => pipe * k ** power, node = (j) => [T.X[j], T.Y[j], T.Z[j]];
+    trunk.pts.forEach((p, i) => { if (p[1] <= clear) return; let k = 0; starts.forEach((l, q) => { if (l[0][1] >= p[1] - 0.05) k += sum[q]; }); trunk.rad[i] = Math.max(0.012, Math.min(trunk.rad[i], thick(k) * 1.04)); });
+    for (let j = 0; j < T.n; j++) {
+      const p = T.parent[j], q = p < 0 ? starts[-1 - p][0] : node(p), here = node(j);
+      if (T.pipes[j] < all * 0.045 || T.main[j] < 0) samples.push([here, norm(sub(here, q)), thick(T.pipes[j]), T.main[j] < 0]);
+    }
+    // ---- branches as tubes, within the triangles this size may spend
+    const list = branchesOf(T), [a, b, c, afar] = size.wood, spend = opt.spend ?? opt.leaf ?? 1, more = Math.max(0, spend - (opt.leaf ?? 1)) * size.cards * 2.5;
+    const budget = [a * 0.94 + more * 0.7, b * 0.95 + more, b * 0.95 + (c - b) * spend * (f.hang ? 0.3 : 0.92) + more], coarse = Math.max(6, Math.floor((afar + more * 0.27) / 6));
+    const made = list.map(({ nodes, from, pipes }, i) => {
+      const foot = from < 0 ? starts[-1 - from][0] : node(from), pts = [foot, ...nodes.map(node)], r = thick(pipes), rad = [Math.min(r * 1.06, from < 0 ? trunkR(foot[1]) * 0.8 : thick(T.pipes[from]) * 0.95), ...nodes.map((j) => thick(T.pipes[j]))];
+      rad[rad.length - 1] *= 0.5;
+      return { pts, rad, order: from < 0 ? 1 : 2, len: nodes.length, sides: r > 0.07 ? 6 : r > 0.035 ? 5 : r > 0.018 ? 4 : 3, i };
+    });
+    const share = (part, tris) => { // how many pieces each branch gets: so many steps to a piece, as few as fit
+      let lo = colony.smooth ?? 1.2, hi = 40; const cost = (k) => part.reduce((s, t) => s + 2 * t.sides * Math.max(1, Math.min(t.len, Math.round(t.len / k))), 0);
+      if (cost(lo) > tris) { for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (cost(m) > tris) lo = m; else hi = m; } } else hi = lo;
+      for (const t of part) t.segs = Math.max(1, Math.min(t.len, Math.round(t.len / hi)));
+    };
+    const lead = Math.min(made.length, Math.max(3, Math.round(budget[0] / 36)));
+    for (const t of made.slice(0, lead)) t.sides = Math.min(t.sides, 5);
+    share(made.slice(0, lead), budget[0]); share(made.slice(lead), budget[2] - budget[0]);
+    // the rank at which a branch goes is where its triangles stand on that curve
+    let used = 0; const out = [];
+    for (const t of made) {
+      used += 2 * t.sides * t.segs; if (used > budget[2]) break;
+      const at = used <= budget[0] ? 0.02 + 0.1 * used / budget[0] : used <= budget[1] ? 0.15 + 0.4 * (used - budget[0]) / (budget[1] - budget[0]) : 0.6 + 0.4 * (used - budget[1]) / (budget[2] - budget[1]);
+      const ix = keep(t.pts, t.segs + 1); out.push({ pts: ix.map((i) => t.pts[i]), rad: ix.map((i) => t.rad[i]), order: t.order, rank: at, sides: t.sides });
+    }
+    // the few of them that are drawn from afar
+    let k = coarse, m = 0; while (m < out.length && k > 0 && m < coarse * 0.62) { out[m].far = 1; k--; m++; }
+    for (let i = 0; i < m && k > 0; i++) if (out[i].pts.length > 2) { out[i].far = 2; k--; }
+    strings = f.hang ? Math.floor((c - b) * spend * 0.6 / 6) : 0;
+    return out;
+  }
+
+  // ---- sprays: each hangs on the nearest wood ------------------------------------------------------
+  const cards = [], twigs = [], NS = samples.length, SP = new Float32Array(NS * 3); samples.forEach((q, i) => SP.set(q[0], i * 3));
+  const mid = axisAt(y0 + crownH * 0.45), along = colony && opt.along && !f.hang; // along: bare twigs and blossom go on where the wood ends, and sit along it
+  if (along) {
+    const ends = samples.filter((s) => s[3]), rest = samples.filter((s) => !s[3]);
+    for (const l of [ends, rest]) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; }
+    for (let i = 0; i < nCards; i++) {
+      const tip = i < ends.length, s = tip ? ends[i] : rest[(i - ends.length) % rest.length], rad = norm(sub(s[0], mid)), T = s[1], turn = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1));
+      let D = tip ? norm(add(add(T, turn, 0.25), rad, 0.25)) : norm(add(add(add(V(0, 0, 0), T, 0.55), norm(add(turn, T, -dot(turn, T))), 0.75), rad, 0.45));
+      if (layers) D = norm([D[0], D[1] * 0.4, D[2]]);
+      let s_ = rnd(0.78, 1.2) * (tip ? 1 : 0.88);
+      const e = add(s[0], D, ch * s_), t = clamp((e[1] - y0) / crownH, 0, 1), c = axisAt(e[1]), over = Math.max(Math.hypot(e[0] - c[0], e[2] - c[2]) / (envAt(t, Math.atan2(e[0] - c[0], e[2] - c[2])) * 1.08 + 0.1), e[1] / h);
+      if (over > 1) s_ *= Math.max(0.55, 1 - (over - 1) * 4);        // shorter where it would stand out of the outline
+      const H = ch * s_, W = cw * s_, p = add(s[0], D, H * 0.47), face = norm(add(add(turn, rad, 0.5), V(0, 1, 0), layers ? 1.4 : 0.3)), X = norm(cross(D, face));
+      cards.push({ p, D, X, N: cross(X, D), W, H, rad, s, base: s[0], bd: 0 });
+    }
+  } else for (let i = 0, tries = 0; i < nCards && tries < nCards * 8; tries++) {
     // one spray in nine stands out of the outline: no crown is a smooth ball
-    const k = i % 9 === 4 ? rnd(1.02, 1.2) : R() < shell ? rnd(0.75, 1) : Math.sqrt(R());
-    const c = axisAt(y0 + t * crownH);
-    let p = [c[0] + Math.sin(az) * rt * k, c[1], c[2] + Math.cos(az) * rt * k];
-    // toward the nearest clump
-    const best = clumps[nearest(CP, NC, p, 1.14)];
-    p = mix(p, best, gather * R() * 1.4);
-    if (layers) { const g = crownH / layers, yy = p[1] + 0.3 * Math.sin(az * 2 + seed) * g; p[1] = lerp(p[1], (Math.round(yy / g - 0.5) + 0.5) * g, 0.62); }
-    // the branch it hangs on
-    const s = samples[nearest(SP, NS, p, 1)], bd = nearD;
+    let p = scatter(i % 9 === 4);
+    const s = samples[nearest(SP, NS, p, colony && layers ? 1.8 : 1)], bd = nearD;
     if (bd > ch * 3.4 && R() < 0.8) continue;                      // nothing to hang on
     const out = norm(sub(p, s[0])), rad = norm(sub(p, mid));
     let D = norm(add(add(add(add(V(0, 0, 0), out, 0.7), s[1], 0.35), rad, 0.5), V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), f.wild ?? 0.4));
     if (f.hang) D = norm(add(V(rnd(-0.2, 0.2), -1, rnd(-0.2, 0.2)), rad, 0.25 * (1 - f.hang)));
     if (layers) D = norm([D[0], D[1] * 0.35 + rnd(-0.12, 0.12), D[2]]);
     const s_ = rnd(0.78, 1.2), H = ch * s_, W = cw * s_;
+    if (colony && !f.hang) { const y = p[1]; p = add(s[0], D, H * 0.47); if (layers) p[1] = lerp(p[1], y, 0.8); } // its foot on the wood
     const base = add(p, D, -H * 0.5);
     let face = norm(add(add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), rad, 0.8), V(0, 1, 0), layers ? 2.2 : f.tilt ?? 0.7));
     let X = norm(cross(D, face)); const N = cross(X, D);
@@ -195,22 +279,22 @@ export function growTree(kind, size, seed, opt = {}) {
     i++;
   }
   // cards in an order whose every beginning is spread over the crown
-  const order = [], left = cards.slice(), few = Math.min(cards.length, Math.ceil(cards.length * 0.4));
+  const order = [], left = cards.slice(), few = Math.min(cards.length, Math.ceil(cards.length * 0.4)), CH = new Float32Array(few * 3);
   while (order.length < few) {
     let b = -1, bs = -1;
     for (let k = 0; k < 7; k++) {
-      const j = Math.floor(R() * left.length), p = left[j].p; let d = 1e9;
-      for (let o = 0; o < order.length; o++) { const q = order[o].p, e = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2; if (e < d) d = e; }
+      const j = Math.floor(R() * left.length), p = left[j].p, x = p[0], y = p[1], z = p[2]; let d = 1e9;
+      for (let o = 0, e = order.length * 3; o < e; o += 3) { const u = CH[o] - x, v = CH[o + 1] - y, w = CH[o + 2] - z, q = u * u + v * v + w * w; if (q < d) { d = q; if (d <= bs) break; } }
       if (d > bs) { bs = d; b = j; }
     }
-    order.push(left[b]); left[b] = left[left.length - 1]; left.pop();
+    CH.set(left[b].p, order.length * 3); order.push(left[b]); left[b] = left[left.length - 1]; left.pop();
   }
   order.push(...left);
 
   // twigs from the branch to the foot of its card
-  order.forEach((c, i) => {
+  if (strings) order.forEach((c, i) => {
     const d = sub(c.base, c.s[0]), l = len(d);
-    if (l > 0.3 && l < ch * 3.5) twigs.push({ pts: [c.s[0], c.base], rad: [Math.min(0.012, Math.max(0.004, c.s[2] * 0.6)), 0.003], order: 3, rank: 0.6 + 0.4 * (i / order.length) });
+    if (l > 0.3 && l < ch * 3.5 && twigs.length < strings) twigs.push({ pts: [c.s[0], c.base], rad: [Math.min(0.012, Math.max(0.004, c.s[2] * 0.6)), 0.003], order: 3, rank: 0.6 + 0.4 * (strings < Infinity ? twigs.length / strings : i / order.length) });
   });
 
   // ---- tubes -----------------------------------------------------------------------------------
@@ -219,11 +303,11 @@ export function growTree(kind, size, seed, opt = {}) {
   function tube(b, sides, fine) {
     const { pts, rad } = b, n = pts.length, idx = [], cap = sides >= 9;
     let X = null, v = 0;
-    const keep = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((n + 4) / 2), n - 1] : n > 3 ? [0, Math.floor(n / 2), n - 1] : [0, n - 1];
+    const at = fine ? pts.map((_, i) => i) : b.trunk ? [1, 3, 5, Math.floor((n + 4) / 2), n - 1] : (b.far ? b.far > 1 : n > 3) ? [0, Math.floor(n / 2), n - 1] : [0, n - 1], rank = b.far && !fine ? Math.min(b.rank, 0.08) : b.rank;
     const rings = [];
-    keep.forEach((i, ri) => {
+    at.forEach((i, ri) => {
       const p = pts[i], T = norm(sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
-      if (ri) v += len(sub(p, pts[keep[ri - 1]]));
+      if (ri) v += len(sub(p, pts[at[ri - 1]]));
       X = X ? norm(sub(X, T.map((c) => c * dot(X, T)))) : norm(cross(T, Math.abs(T[1]) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)));
       const Z = cross(X, T), first = M.n;
       for (let s = 0; s <= sides; s++) {
@@ -237,7 +321,7 @@ export function growTree(kind, size, seed, opt = {}) {
         }
         const o = d.map((c) => c * r);
         const shade = b.trunk ? 0.8 + 0.2 * clamp(p[1] / 0.35, 0, 1) - 0.12 * clamp((p[1] - clear) / (crownH * 0.4), 0, 1) : 0.82;
-        M.vert(add(p, o), o, d, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, b.rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
+        M.vert(add(p, o), o, d, (s / sides) * (b.trunk ? ribs : Math.max(3, Math.round(ribs * rad[0] / r0))), v, rank, style, sway(p), shade, barkCol.map((c) => c * barkVar));
       }
       rings.push(first);
     });
@@ -248,7 +332,7 @@ export function growTree(kind, size, seed, opt = {}) {
     if (cap) { const t = rings[rings.length - 1]; for (let s = 1; s + 1 < sides; s++) idx.push(t, t + s, t + s + 1); }
     return idx;
   }
-  const sway = (p) => clamp(p[1] / h, 0, 1) ** 1.6 * (0.3 + 0.7 * clamp(Math.hypot(p[0], p[2]) / half, 0, 1)) * h * 0.05;
+  const sway = (p) => clamp(p[1] / h, 0, 1) ** 1.6 * (0.3 + 0.7 * clamp(Math.sqrt(p[0] * p[0] + p[2] * p[2]) / half, 0, 1)) * h * 0.05;
 
   // three timber stakes and a tie (new trees); rank 0 like the trunk, or the pruning over a walk (shade.js) lifts their feet
   const extras = [];
@@ -275,44 +359,47 @@ export function growTree(kind, size, seed, opt = {}) {
   const bark0 = [...branches, ...twigs].sort((a, b) => a.rank - b.rank);
   const ranks = []; // [rank, index count so far] of the fine bark
   for (const b of bark0) {
-    const s = b.trunk ? (r0 > 0.12 ? 14 : 9) : b.order === 1 ? (b.rad[0] > 0.07 ? 6 : 5) : 3;
+    const s = b.trunk ? (r0 > 0.12 ? 14 : 9) : b.sides ?? (b.order === 1 ? (b.rad[0] > 0.07 ? 6 : 5) : 3);
     index.push(...tube(b, s, true)); ranks.push([b.rank, index.length]);
     if (b.trunk) for (const e of extras) index.push(...e.idx);
   }
   const fine = index.length;
-  for (const b of branches) if (b.order < 2) index.push(...tube(b, b.trunk ? 6 : 3, false));
+  for (const b of branches) if (colony ? b.trunk || b.far : b.order < 2) index.push(...tube(b, b.trunk ? 6 : 3, false));
   for (const e of extras) index.push(...e.idx);
   const coarse = index.length;
 
   // ---- cards ----------------------------------------------------------------------------------
-  const tiles = opt.tile ?? kind.tiles, N = order.length;
+  const tiles = opt.tile ?? kind.tiles, N = order.length, F = opt.flower; // flower: { tile, second colour, share: of the sprays, those on the sunny side }
+  const inFlower = F?.share ? F.share * (0.5 + R()) : 1;
   order.forEach((c, i) => {
     const t = clamp((c.p[1] - y0) / crownH, 0, 1), ax = axisAt(c.p[1]);
     const e = envAt(t, Math.atan2(c.p[0] - ax[0], c.p[2] - ax[2])) || 1, deep = clamp(1 - Math.hypot(c.p[0] - ax[0], c.p[2] - ax[2]) / e, 0, 1) * (1 - t ** 3);
     const shade = lerp(1, f.dark ?? 0.5, clamp(deep * 1.2, 0, 1)) * lerp(0.78, 1.04, t);
     const nn = norm(add(c.N.map((v) => v * Math.sign(dot(c.N, c.rad) || 1)), c.rad, 1.5));
-    const tint = 1 + (R() - 0.5) * (opt.uneven ? 0.4 : 0.22), warm = (R() - 0.5) * (opt.uneven ?? f.warm ?? 0.16), tl = tiles[Math.floor(R() * tiles.length)], flip = R() < 0.5 ? 1 : 0;
-    const col = [tint * (1 + warm), tint, tint * (1 - warm)];
+    const tint = 1 + (R() - 0.5) * (opt.uneven ? 0.4 : 0.22), warm = (R() - 0.5) * (opt.uneven ?? f.warm ?? 0.16), flip = R() < 0.5 ? 1 : 0;
+    const bloom = F && (inFlower >= 1 || (R() < inFlower * 2 && t > 0.35 && deep < 0.45 && c.D[1] > -0.3)), tl = bloom ? F.tile : tiles[Math.floor(R() * tiles.length)];
+    const col = bloom ? F.second : [tint * (1 + warm), tint, tint * (1 - warm)], bright = bloom ? (F.share ? shade : Math.sqrt(shade)) * tint : shade; // (white throws the light about inside the crown)
     const tx = tl % 4, ty = Math.floor(tl / 4), q = [];
     for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { // v = 1: the foot of the spray
       const o = add(c.X.map((k) => k * u * c.W / 2), c.D, -v * c.H / 2);
-      q.push(M.vert(add(c.p, o), o, nn, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, STYLE.leaf, sway(c.p) + 0.02, shade, col));
+      q.push(M.vert(add(c.p, o), o, nn, (tx + 0.5 + 0.49 * (flip ? -u : u)) / 4, (ty + 0.5 + 0.49 * v) / 4, i / N, bloom ? STYLE.bloom : STYLE.leaf, sway(c.p) + 0.02, bright, col));
     }
     index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });
 
   // ---- the picture quad: a square round the whole tree -----------------------------------------
-  let top = 0, wide = 0;
-  for (let i = 0; i < M.pos.length; i += 3) { top = Math.max(top, M.pos[i + 1]); wide = Math.max(wide, Math.hypot(M.pos[i], M.pos[i + 2])); }
-  const cy = top / 2;
-  let S = 0; for (let i = 0; i < M.pos.length; i += 3) S = Math.max(S, Math.hypot(M.pos[i], Math.max(0, M.pos[i + 1]) - cy, M.pos[i + 2]));
+  let top = 0, wide = 0, S = 0; const P = M.pos, PE = M.n * 3;
+  for (let i = 0; i < PE; i += 3) { top = Math.max(top, P[i + 1]); wide = Math.max(wide, P[i] * P[i] + P[i + 2] * P[i + 2]); }
+  const cy = top / 2; wide = Math.sqrt(wide);
+  for (let i = 0; i < PE; i += 3) { const y = Math.max(0, P[i + 1]) - cy; S = Math.max(S, P[i] * P[i] + y * y + P[i + 2] * P[i + 2]); }
+  S = Math.sqrt(S);
   S *= 1.02;
   const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => M.vert([0, cy, 0], [u, v, S], [0, 1, 0], u, v, 0, STYLE.picture, 0, 1, barkCol));
   index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
 
   return {
-    pos: Float32Array.from(M.pos), off: Float32Array.from(M.off), nor: Float32Array.from(M.nor), uv: Float32Array.from(M.uv),
-    k: Float32Array.from(M.k), col: Float32Array.from(M.col), index: Uint32Array.from(index), count: M.n,
+    pos: M.pos.subarray(0, M.n * 3), off: M.off.subarray(0, M.n * 3), nor: M.nor.subarray(0, M.n * 3), uv: M.uv.subarray(0, M.n * 2),
+    k: M.k.subarray(0, M.n * 4), col: M.col.subarray(0, M.n * 3), index: Uint32Array.from(index), count: M.n,
     fine, coarse, cards: N, ranks, S, cy, top, wide,
   };
 }
