@@ -234,7 +234,8 @@ class Recorder:
                 lo, hi = min(u0, u1), max(u0, u1)
                 for i in range(int(math.floor(lo)), int(math.ceil(hi))):
                     c0, c1 = max(lo, i + px0 / tw), min(hi, i + px1 / tw)
-                    if c1 - c0 < 0.5 * (px1 - px0) / tw:
+                    part = band == G["B_SHOP"] and lo > i + px0 / tw - 0.002 and hi < i + px1 / tw + 0.002      # a shop's glass that goes on round a corner, in pieces
+                    if c1 - c0 < 0.5 * (px1 - px0) / tw and not part:
                         continue
                     t0, t1 = sorted(((c0 - u0) / (u1 - u0), (c1 - u0) / (u1 - u0)))
                     p, q = _at(a, bb, t0), _at(a, bb, t1)
