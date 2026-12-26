@@ -49,7 +49,7 @@ import * as THREE from 'three';
 import { atOnce } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
 import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK } from './transit-data.js';
-import { TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
+import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION } from './surface-levels.js';
 import { busStopPlaces, drawBusStops } from './bus-stops.js';
 import { OPENINGS, stationGlass } from './kenmore-station.js';
@@ -209,11 +209,7 @@ class Builder {
     this.pos = []; this.nor = []; this.col = []; this.uv = null;
     this.trk = [];      // aTrack: along, across, what it is made of
     this.uvq = null;    // the along and across of the next quad's four corners; else worked out from its place
-    this.away = null;   // while set: upright faces look away from this point, undersides down (see within())
   }
-
-  /** What fn() builds is the outside of something that has `p` in its middle: a roof seen from below keeps its shadow, its edges do not shade themselves. */
-  within(p, fn) { this.away = p; fn(); this.away = null; }
 
   tri(a, b, c, ca, cb = ca, cc = ca, ta = null, tb = null, tc = null) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -226,9 +222,8 @@ class Builder {
     // the shadow lookup is pushed along THIS normal (normalBias). A top face wound the other way
     // was pushed down into itself: moire on the track bed and wall caps on a real GPU. Faces that
     // are not near vertical always get the upward normal.
-    // A roof's underside would then be looked up above the roof (the push is 9 cm): within() says which way is out.
-    const o = this.away, turn = o ? nx * ((a[0] + b[0] + c[0]) / 3 - o[0]) + ny * ((a[1] + b[1] + c[1]) / 3 - o[1]) + nz * ((a[2] + b[2] + c[2]) / 3 - o[2]) < 0 : ny < -0.3;
-    if (turn) { nx = -nx; ny = -ny; nz = -nz; [b, c] = [c, b]; [cb, cc] = [cc, cb]; [tb, tc] = [tc, tb]; }
+    // (Walls and undersides seen from their back: FACING in src/transit-surface.js.)
+    if (ny < -0.3) { nx = -nx; ny = -ny; nz = -nz; [b, c] = [c, b]; [cb, cc] = [cc, cb]; [tb, tc] = [tc, tb]; }
     const kind = MADE_OF.get(ca) ?? 0, flat = ny > 0.6;
     for (const [p, col, t] of [[a, ca, ta], [b, cb, tb], [c, cc, tc]]) {
       this.pos.push(p[0], p[1], p[2]);
@@ -1706,7 +1701,7 @@ export function* transitSteps(groundData) {
           for (let k = 0; k < 6; k++) {
             const d0 = rd[k], d1 = rd[k + 1];
             Ssh.quad(Wl(-half - 0.3, d0, roofY(d0)), Wl(half + 0.3, d0, roofY(d0)), Wl(half + 0.3, d1, roofY(d1)), Wl(-half - 0.3, d1, roofY(d1)), col.shelterRoof);
-            Ssh.within(Wl(0, (d0 + d1) / 2, (roofY(d0) + roofY(d1)) / 2), () => Ssh.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder));
+            Ssh.quad(Wl(-half - 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d0, roofY(d0) - 0.05), Wl(half + 0.3, d1, roofY(d1) - 0.05), Wl(-half - 0.3, d1, roofY(d1) - 0.05), col.shelterRoofUnder);
           }
           for (let a = -half - 0.15; a <= half + 0.15 + 1e-6; a += 0.45) {
             for (let k = 0; k < 6; k++) { const d0 = rd[k], d1 = rd[k + 1]; Sd.quad(Wl(a, d0, roofY(d0)), Wl(a, d1, roofY(d1)), Wl(a, d1, roofY(d1) + 0.04), Wl(a, d0, roofY(d0) + 0.04), col.shelterRib); }
@@ -1738,7 +1733,7 @@ export function* transitSteps(groundData) {
             const d0 = bk + 0.12, d1 = fr0 - 0.22, arc = (k) => { const u = k / 6; return [d0 + (d1 - d0) * u, top + 0.02 + 0.34 * Math.sin(Math.PI * (0.08 + 0.84 * u)) - 0.08]; };
             for (let k = 0; k < 6; k++) {
               const [a0, y0] = arc(k), [a1, y1] = arc(k + 1);
-              Ssh.within(Wl(0, (a0 + a1) / 2, (y0 + y1) / 2 + 0.015), () => { for (const [e, c] of [[0.03, col.busShelterRoof], [0, col.busShelter]]) Ssh.quad(Wl(-half - 0.15, a0, y0 + e), Wl(half + 0.15, a0, y0 + e), Wl(half + 0.15, a1, y1 + e), Wl(-half - 0.15, a1, y1 + e), c); });
+              for (const [e, c] of [[0.03, col.busShelterRoof], [0, col.busShelter]]) Ssh.quad(Wl(-half - 0.15, a0, y0 + e), Wl(half + 0.15, a0, y0 + e), Wl(half + 0.15, a1, y1 + e), Wl(-half - 0.15, a1, y1 + e), c);
               for (const a of [-half - 0.15, half + 0.15]) Ssh.quad(Wl(a, a0, y0 - 0.03), Wl(a, a1, y1 - 0.03), Wl(a, a1, y1 + 0.03), Wl(a, a0, y0 + 0.03), col.busShelter);
               for (const a of [-half, 0, half]) Ssh.beam(Wl(a, a0, y0 - 0.03), Wl(a, a1, y1 - 0.03), 0.05, 0.05, col.busShelter, false);
             }
@@ -1759,11 +1754,9 @@ export function* transitSteps(groundData) {
             Ssh.beam(Wl(a, postD, y0 - 0.08), Wl(a, frontD, y0 - 0.08), 0.1, 0.14, col.canopyFrame);
           }
           const roofA = [-half, half];
-          Ssh.within(Wl(0, (postD + frontD + 0.1) / 2, (y0 + y1) / 2 - 0.04), () => {
-            Ssh.quad(Wl(roofA[0], postD + 0.25, y1), Wl(roofA[1], postD + 0.25, y1), Wl(roofA[1], frontD - 0.15, y0), Wl(roofA[0], frontD - 0.15, y0), col.canopyRoof);
-            Ssh.quad(Wl(roofA[0], postD + 0.25, y1 - 0.08), Wl(roofA[1], postD + 0.25, y1 - 0.08), Wl(roofA[1], frontD - 0.15, y0 - 0.08), Wl(roofA[0], frontD - 0.15, y0 - 0.08), col.shelterRoofUnder);
-            for (const [d, y] of [[postD + 0.25, y1], [frontD - 0.15, y0]]) Ssh.quad(Wl(roofA[0], d, y - 0.08), Wl(roofA[1], d, y - 0.08), Wl(roofA[1], d, y), Wl(roofA[0], d, y), col.canopyRoof);
-          });
+          Ssh.quad(Wl(roofA[0], postD + 0.25, y1), Wl(roofA[1], postD + 0.25, y1), Wl(roofA[1], frontD - 0.15, y0), Wl(roofA[0], frontD - 0.15, y0), col.canopyRoof);
+          Ssh.quad(Wl(roofA[0], postD + 0.25, y1 - 0.08), Wl(roofA[1], postD + 0.25, y1 - 0.08), Wl(roofA[1], frontD - 0.15, y0 - 0.08), Wl(roofA[0], frontD - 0.15, y0 - 0.08), col.shelterRoofUnder);
+          for (const [d, y] of [[postD + 0.25, y1], [frontD - 0.15, y0]]) Ssh.quad(Wl(roofA[0], d, y - 0.08), Wl(roofA[1], d, y - 0.08), Wl(roofA[1], d, y), Wl(roofA[0], d, y), col.canopyRoof);
           bench(Wl, -1.6, 1.6, postD - 0.35, postD - 0.1);
           addSign(f, -1.2, 1.2, postD - 0.1, 1.45, 1.89, col.signBoard);
           Sd.beam(Wl(-1.25, postD - 0.06, 1.66), Wl(-half + 0.4, postD, 1.66), 0.04, 0.04, col.canopyFrame);
@@ -1779,18 +1772,16 @@ export function* transitSteps(groundData) {
             Ssh.beam(Wl(a, postD, 0), Wl(a, postD, yT), 0.16, 0.16, col.wavyFrame);
             Ssh.beam(Wl(a, postD + 0.15, yT - 0.15), Wl(a, frontD + 0.1, yT - 0.15), 0.1, 0.18, col.wavyFrame);
           }
-          Ssh.within(Wl(0, (postD + 0.3 + frontD) / 2, yT - 0.03), () => {
-            Ssh.quad(Wl(-half, postD + 0.3, yT), Wl(half, postD + 0.3, yT), Wl(half, frontD, yT), Wl(-half, frontD, yT), col.wavyRoof);
-            Ssh.quad(Wl(-half, postD + 0.3, yT - 0.06), Wl(half, postD + 0.3, yT - 0.06), Wl(half, frontD, yT - 0.06), Wl(-half, frontD, yT - 0.06), col.wavyRoofUnder);
-            const wave = (a) => yT - 0.55 - 0.2 * Math.sin((2 * Math.PI * (a + half)) / 3.8);
-            for (const d of [postD + 0.3, frontD]) {
-              for (let a = -half; a < half - 1e-6; a += 0.475) {
-                const b2 = Math.min(half, a + 0.475);
-                Ssh.quad(Wl(a, d, wave(a)), Wl(b2, d, wave(b2)), Wl(b2, d, yT + 0.12), Wl(a, d, yT + 0.12), col.wavyPanel);
-              }
+          Ssh.quad(Wl(-half, postD + 0.3, yT), Wl(half, postD + 0.3, yT), Wl(half, frontD, yT), Wl(-half, frontD, yT), col.wavyRoof);
+          Ssh.quad(Wl(-half, postD + 0.3, yT - 0.06), Wl(half, postD + 0.3, yT - 0.06), Wl(half, frontD, yT - 0.06), Wl(-half, frontD, yT - 0.06), col.wavyRoofUnder);
+          const wave = (a) => yT - 0.55 - 0.2 * Math.sin((2 * Math.PI * (a + half)) / 3.8);
+          for (const d of [postD + 0.3, frontD]) {
+            for (let a = -half; a < half - 1e-6; a += 0.475) {
+              const b2 = Math.min(half, a + 0.475);
+              Ssh.quad(Wl(a, d, wave(a)), Wl(b2, d, wave(b2)), Wl(b2, d, yT + 0.12), Wl(a, d, yT + 0.12), col.wavyPanel);
             }
-            for (const a of [-half, half]) Ssh.quad(Wl(a, postD + 0.3, yT - 0.3), Wl(a, frontD, yT - 0.3), Wl(a, frontD, yT + 0.12), Wl(a, postD + 0.3, yT + 0.12), col.wavyPanel);
-          });
+          }
+          for (const a of [-half, half]) Ssh.quad(Wl(a, postD + 0.3, yT - 0.3), Wl(a, frontD, yT - 0.3), Wl(a, frontD, yT + 0.12), Wl(a, postD + 0.3, yT + 0.12), col.wavyPanel);
           bench(Wl, -2, 2, postD - 0.35, postD - 0.1);
           const pitch = (2 * half - 0.6) / nb;
           for (const k of [Math.floor(nb / 2) - 2, Math.floor(nb / 2) + 1]) {
@@ -1929,12 +1920,20 @@ export function* transitSteps(groundData) {
   strip(maskB, cutS, (s) => [[-(wallLat(s) + 0.01), 0], [wallLat(s) + 0.01, 0]], col.cutFloor, col.cutFloor, 0);
   { // and of the trough along the street, crossings and low platforms included
     const marks = [D.cutLength, ...L.gaps.flatMap((g) => [g.s0, g.s1]), ...L.stops.flatMap((st) => [st.s0, ...st.up, st.s1]), L.fenceEnd, L.length, L.length + 62].filter((s) => s >= D.cutLength).sort((a, b) => a - b);
+    // The opening lies where the ground beside it lies: at the sidewalk's level, but at the street's on a crossing and on the two metres
+    // from there to a platform's ramp (as in src/surface.js). Any higher, and seen at a slant it takes a strip of the road away behind the paving.
+    const low = (m) => L.gaps.some((g) => (m > g.s0 && m < g.s1) || L.stops.some((st) => (m > st.s1 && m < g.s0 && g.s0 - st.s1 < 3.2) || (m > g.s1 && m < st.s0 && st.s0 - g.s1 < 3.2)));
+    let last = null; // the piece before: { y, w }
     for (let i = 0; i + 1 < marks.length; i++) {
       const a = marks[i], b = marks[i + 1], m = (a + b) / 2;
       if (b - a < 0.01) continue;
-      const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.15 : onMap(m) ? L.bedEdge(m) : VERGE.from, ss = [a];
+      const w = L.gaps.some((g) => m > g.s0 && m < g.s1) ? RESERVATION.outer + 0.15 : onMap(m) ? L.bedEdge(m) : VERGE.from, y = low(m) ? ROAD_Y : 0, ss = [a];
+      if (last && last.y !== y) { // where the two meet one looks through upright, along the track into the trough
+        const l = y === 0 ? w : last.w; maskB.quad(P(a, -(H(a) + l), ROAD_Y, 0), P(a, H(a) + l, ROAD_Y, 0), P(a, H(a) + l, 0, 0), P(a, -(H(a) + l), 0, 0), col.cutFloor);
+      }
+      last = { y, w };
       for (let k = 1, n = Math.max(1, Math.ceil((b - a) / 4)); k <= n; k++) ss.push(a + ((b - a) * k) / n); // the samples of src/surface.js
-      strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, 0);
+      strip(maskB, ss, (s) => [[-(H(s) + w), 0], [H(s) + w, 0]], col.cutFloor, col.cutFloor, y);
     }
   }
   for (const [a, b, c, d] of OPENINGS) maskB.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [c[0], 0, c[1]], [d[0], 0, d[1]], col.cutFloor); // and over the stairs at Kenmore
@@ -2748,7 +2747,8 @@ else if (aLamp > 2.5 && aLamp < 3.5) vTrainE = color.rgb * (0.12 + 0.8 * tLit); 
 else if (aLamp > 5.5) vTrainE = color.rgb * (0.75 + 0.45 * tLit);                 // the strips under the ceiling
 else if (aLamp > 4.5) vTrainE = color.rgb * vec3(1.0, 0.93, 0.81) * (0.16 + 0.62 * tLit); // what they light
 else if (aLamp > 3.5) vTrainE = vec3(1.0, 0.82, 0.56) * (0.3 + 0.32 * clamp((position.y - 1.2) / 1.3, 0.0, 1.0)) * tLit; // interior glow, brighter toward the ceiling lights
-#endif`);
+#endif`)
+      .replace('#include <shadowmap_vertex>', FACING);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vTrainE; varying float vTrainIn; uniform float uNight;

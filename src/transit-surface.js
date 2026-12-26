@@ -201,10 +201,15 @@ const FENCE = (fences) => /* glsl */`
 }
 `;
 
+/** For what is drawn from both sides. The shadow is looked up a little way along the normal (normalBias, src/daynight.js); seen
+ *  from its back a face would look inside or behind itself, and a sunlit wall gets stripes, a roof's underside the sun from above. */
+export const FACING = /* glsl */`if (dot(transformedNormal, mvPosition.xyz) > 0.0) transformedNormal = -transformedNormal;
+#include <shadowmap_vertex>`;
+
 function patched(material, key, chunk, code) {
   material.onBeforeCompile = (sh) => {
     const swap = (src, what, text) => { if (!src.includes(what)) throw new Error(`transit: three.js no longer has ${what}`); return src.replace(what, text); };
-    sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aTrack;\nvarying vec3 vTrack;\nvarying vec3 vTrackW;'),
+    sh.vertexShader = swap(swap(swap(sh.vertexShader, '#include <shadowmap_vertex>', FACING), '#include <common>', '#include <common>\nattribute vec3 aTrack;\nvarying vec3 vTrack;\nvarying vec3 vTrackW;'),
       '#include <project_vertex>', `#include <project_vertex>
 vec4 trackW = vec4(transformed, 1.0);
 #ifdef USE_BATCHING
