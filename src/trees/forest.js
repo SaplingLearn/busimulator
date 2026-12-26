@@ -384,7 +384,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     },
     /** drawn: triangles of the whole last frame, all systems, both passes. */
     update(seconds, night = 0, drawn = 0) {
-      U.uTime.value = seconds; U.uLampOn.value = night;
+      U.uTime.value = seconds % 3600; U.uLampOn.value = night; // (seconds since 1970 reach a shader in steps of two minutes: the trees stood still)
       const e = camera.matrixWorld.elements;
       eye.set(e[12], e[13], e[14]); dir.set(-e[8], -e[9], -e[10]);
       if (drawn) { const o = drawn - tris - mesh.shade.n * 2; others = others ? others + (o - others) * 0.1 : o; }
