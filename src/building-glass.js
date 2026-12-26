@@ -75,6 +75,7 @@ export const glassUniforms = {
   glassTable: { value: table },
   glassForce: { value: forced ?? -1 },        // -1: as surfLevel
   surfLevel: surfaceUniforms.surfLevel,
+  glassShops: { value: 0 },                   // 0 .. 1: how much of the light of shopfronts is on (src/citylights.js)
   // the sky's own (src/sky.js), once bindGlassSky() has been called
   skyZenith: colour(0x6fa8dc), skyHorizon: colour(0xdcebf5), skyGlow: colour(0xff8a3c), skySun: colour(0xfff3dc),
   skySunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, skyTwilight: { value: 0 }, skySunVis: { value: 1 },
@@ -688,7 +689,7 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   vec2 q = w.at + d.xy * (0.07 / max(d.z, 0.05));
   vec2 size = w.rect.zw - w.rect.xy;
   vec3 cloth = vec3(0.0);
-  float cover = 0.0;
+  float cover = 0.0, thin = 1.0, leak = 0.0;  // thin: how readily light comes through it here; leak: bare light between the slats
   if (kind == ${HOME} || kind == ${OFFICE}) {
     float drop = s.x < 0.34 ? 0.0 : s.x < 0.9 ? 0.12 + 0.62 * s.x * s.y : 0.985;
     float foot = w.rect.w - size.y * drop, slats = step(0.5, r.w);
@@ -697,13 +698,15 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     float rib = fract(q.y / 0.05);
     cloth = mix(vec3(0.68, 0.64, 0.55), vec3(0.62, 0.64, 0.64), step(0.5, r.z)) * (1.0 - slats * seen * (0.34 * smoothstep(0.55, 1.0, rib) + 0.1 * rib));
     cloth *= 1.0 - 0.45 * seen * step(abs(q.y - foot - 0.012), 0.012);
+    leak = slats * seen * (1.0 - smoothstep(0.03, 0.12, rib));
     cover = edge;
     if (kind == ${HOME} && s.z < 0.5) { // curtains drawn back to the sides
       float wide = size.x * (0.13 + 0.17 * s.w), in0 = min(q.x - w.rect.x, w.rect.z - q.x) + 0.02 * sin(q.y * 2.1 + s.w * 9.0);
       float c1 = clamp((wide - in0) / max(a.px, 0.002) + 0.5, 0.0, 1.0);
       float fold = 0.8 + 0.2 * sin(q.x * 74.0 + 1.4 * sin(q.y * 1.7) + s.w * 20.0) * (1.0 - smoothstep(0.02, 0.05, a.px));
       cloth = mix(cloth, (0.5 + 0.2 * cos(6.283 * (r.y + vec3(0.0, 0.09, 0.22)))) * fold, c1);
-      cover = max(cover, c1);
+      cover = max(cover, c1); leak *= 1.0 - c1;
+      thin = mix(1.0, 0.7 + 1.9 * (fold - 0.6), c1); // stretched on the back of a fold, doubled in its valley
     }
   }
   vec3 seenC = vec3(0.0);
@@ -716,8 +719,19 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
   }
   if (cover > 0.005) {
     float hot = glassSun(q, w.kind.y + 0.07, w.rect, L);
-    // outside light on the cloth, and the room's lamps through it
-    vec3 lit = (day * 0.34 + sun * hot * 0.5) + lamp * (0.62 + 0.3 * (q.y - w.rect.y) / size.y);
+    vec3 lit = day * 0.34 + sun * hot * 0.5;                  // outside light on the cloth ...
+    if (lamp.r + lamp.g > 0.001) {                             // ... and the room's lamps through it
+      float glow = 0.35 + 0.35 * (q.y - w.rect.y) / size.y;
+      if (kind == ${HOME}) { // the lamp of glassRoom() as the cloth spreads it: a bright place before it, that wanders as one walks past
+        vec4 k = fract(r * vec4(17.3, 23.7, 31.1, 41.9));
+        float wide = bays * a.bay, away = r.z < 0.55 ? 1.3 : 0.8;
+        vec2 at = vec2(room * wide + (r.z < 0.55 ? 0.5 : 0.2 + 0.6 * k.x) * wide, r.z < 0.55 ? min(storey - 0.7, w.rect.w) : 1.5);
+        vec2 e = q - at, f = q + d.xy * (away / max(d.z, 0.3)) - at;
+        glow = 0.24 + 0.62 / (1.0 + 0.9 * dot(e, e)) + 0.55 * exp(-1.7 * dot(f, f));
+      }
+      vec3 through = mix(vec3(1.0, 0.70, 0.42), vec3(1.04, 1.0, 0.94), smoothstep(0.25, 1.15, glow * thin)); // little light, much cloth: warmer
+      lit += lamp * through * (glow * thin * 1.15 + 1.3 * leak);
+    }
     seenC = mix(seenC, cloth * lit, cover);
   }
   return seenC;
@@ -742,6 +756,7 @@ uniform vec3 skySun;
 uniform vec3 skySunDir;
 uniform float skyTwilight;
 uniform float skySunVis;
+uniform float glassShops;
 #ifdef USE_MAP
 flat varying vec2 vGlass;
 #endif
@@ -801,6 +816,52 @@ vec3 glassMirror(vec3 R, vec2 p, mat3 axes, vec3 L, float seed, bool upright, bo
   }
   return c;
 }
+`;
+
+// Light through things on plain materials: the cloth of awnings, sign boards that are lit, coloured tubes, lamp glass.
+// All by the material's name (building-surface.js RULES), without a texture read but one of the shadow map, on the
+// underside of awnings in the sun.
+const through = /* glsl */ `
+  #ifndef USE_MAP
+  if (surfK >= ${SURFACE_KIND.cloth} && surfK <= ${SURFACE_KIND.lampglass}) {
+    vec3 own = max(diffuseColor.rgb, vec3(1e-3));
+    float run = surfHash(vec2(floor(surfSeed * 255.0 + 0.5), floor(dot(own, vec3(37.0, 91.0, 57.0))))); // one board or awning from the next
+    if (surfK == ${SURFACE_KIND.cloth}) {
+      vec3 deep = own * sqrt(own / max(own.r, max(own.g, own.b)));                 // the colour is fuller for having come through
+      #if NUM_DIR_LIGHTS > 0
+      if (surfN.y < -0.05 && surfL.z < 0.0 && surfLevel > 0) { // from under it: the sun on its back
+        float open = 1.0;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          vec3 at = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;   // half a metre nearer to the sun: beyond the cloth itself
+          open = max(at.x, at.y) < 1.0 && min(at.x, at.y) > 0.0 ? texture(directionalShadowMap[0], vec3(at.xy, at.z - 0.5 * lookSunSoft.x)) : 1.0;
+        #endif
+        totalEmissiveRadiance += deep * directionalLights[0].color * (RECIPROCAL_PI * 0.62 * open * -surfL.z);
+      }
+      #endif
+      if (glassShops > 0.0) { // after dark: the lamps under it, a warm place every metre and a half
+        float u = (fract(surfP.x / 1.5) - 0.5) * 1.5, hot = exp(-3.0 * u * u);
+        float side = surfN.y < -0.05 ? 0.75 : surfN.y > 0.05 ? 0.3 : 0.42;
+        totalEmissiveRadiance += deep * mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.85, 0.64), hot) * (glassShops * side * (0.2 + 0.8 * hot));
+      }
+    } else if (surfK == ${SURFACE_KIND.sign}) {
+      if (glassShops > 0.0) {
+        if (surfN.y < -0.5) { // a strip of light in the foot of some boards
+          if (run < 0.6) totalEmissiveRadiance += glassShops * (run < 0.12 ? vec3(0.5, 3.4, 4.6) : run < 0.22 ? vec3(4.6, 0.7, 1.7) : vec3(4.2, 3.1, 1.9));
+        } else if (abs(surfN.y) < 0.3 && run > 0.45) { // and some are boxes with tubes behind a coloured face
+          float u = (fract(surfP.x / 0.62) - 0.5) * 0.62, hot = mix(0.62, exp(-22.0 * u * u), 1.0 - smoothstep(0.1, 0.3, surfF.x));
+          totalEmissiveRadiance += sqrt(own) * own * mix(vec3(1.0, 0.78, 0.56), vec3(1.15, 1.08, 0.98), hot) * (glassShops * (0.9 + 0.7 * hot) * (1.0 - 0.75 * dot(own, vec3(0.333)))); // (a pale face is as bright as a dark one, not a white hole)
+        }
+      }
+    } else if (surfK == ${SURFACE_KIND.neon}) { // a glass tube: on by day too, though hardly seen then
+      vec3 tone = own / max(own.r, max(own.g, own.b)); tone *= tone;
+      float to = abs(dot(surfV, vec3(0.0, 0.0, 1.0)));
+      totalEmissiveRadiance += mix(tone, vec3(1.0), 0.28 * to) * mix(1.1, 7.5, lookState.x);
+    } else if (lookState.x > 0.0) { // frosted lamp glass: brightest where one looks straight in
+      float to = clamp(-surfV.z, 0.0, 1.0);
+      totalEmissiveRadiance += own * mix(vec3(0.8, 0.42, 0.16), vec3(1.5, 1.32, 1.05), to * to) * (0.95 * lookState.x);
+    }
+  }
+  #endif
 `;
 
 const after = /* glsl */ `
@@ -911,6 +972,7 @@ const after = /* glsl */ `
     reflectedLight.indirectDiffuse *= rest;
     totalEmissiveRadiance += pane * surfW.x;
   }
+${through}
 `;
 
 const vertex = /* glsl */ `
@@ -930,7 +992,7 @@ ${GLASS_KEY}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-3`,
+  key: `glass-4`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },

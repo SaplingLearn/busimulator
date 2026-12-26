@@ -1925,13 +1925,15 @@ void personTransform(out vec3 P, out vec3 N) {
 }
 `;
 
-/** Cloth and hair catch the light at their edges: the sky's all round, the sun's when it stands behind. */
+/** Cloth and hair catch the light at their edges: the sky's all round, the sun's when it stands behind, and after
+ *  dark that of the lamps and of coloured signs near by (the lamp map, asked again only at the edges, from medium up). */
 const RIM_GLSL = /* glsl */ `
 {
   vec3 E = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz), n = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   float edge = pow(1.0 - clamp(dot(n, -E), 0.0, 1.0), 3.0), behind = pow(max(dot(E, skySun), 0.0), 2.0);
   vec3 cloth = mix(diffuseColor.rgb, vec3(0.5), 0.35);
   totalEmissiveRadiance += cloth * edge * (0.16 * lookSky(vec3(n.x, max(n.y, 0.25), n.z)) + skySunC * (0.55 * behind * skySunVis * max(dot(n, skySun) + 0.55, 0.0)));
+  if (lookState.x > 0.05 && lookState.y > 0.5 && edge > 0.03) totalEmissiveRadiance += cloth * edge * 0.6 * (0.55 + 0.45 * n.y) * lookLampLight(cameraPosition + E * length(vViewPosition), vec3(n.x, 0.5, n.z));
 }`;
 
 /**

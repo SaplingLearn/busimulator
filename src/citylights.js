@@ -32,6 +32,8 @@ import { createLampPosts } from './lamp-models.js';
 import { breathe } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
+import { glassUniforms } from './building-glass.js';
+import { skyUniforms } from './look.js';
 import { addFrontLight, addPointLight, addStreetLight, addTowerLight, addUnderLight, frontOf, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -115,6 +117,8 @@ export const WINDOWS = {
   colourShare: 0.03,     // ... a few have a coloured lamp or an LED strip, seen as a tint of the whole room ...
   ledColors: LED_TINTS,
   dimShare: 0.18,        // ... some are only a soft glow, the rest warm yellow
+  tvShare: 0.07,         // ... and in a few of the lit ones a television is all the light
+  neonLight: { top: 0.9, far: 9, thr: 0.12 }, // what a front with neon throws on the pavement, the wall and the mist (src/look-fields.js)
   officeGain: 0.8,       // offices and classrooms (cool), a little dimmer
   shopMinWidth: 2.2,     // a ground-floor lit pane at least this wide is a shopfront ...
   shopColor: 0xf0d3ae,   // ... a warm interior (about 3000 K) ...
@@ -271,30 +275,62 @@ float fogK() {
   return 1.0 - f;
 }`;
 
+// A lantern's glass is a card toward the eye on which the fragment shader finds the egg (or the flat lens) by its ray:
+// two triangles, a round edge from any distance, and its own depth, so that the lamp's housing covers it as before.
 const LENS_VERT = LIGHT_COMMON + /* glsl */ `
 uniform float uGain[6];
-uniform vec3 uOff;
-varying vec3 vColor; varying vec3 vOut, vEye; varying float vOn;
+varying vec3 vColor, vAt, vRay; flat varying vec3 vSize; varying float vOn;
 #include <fog_pars_vertex>
 void main() {
-  float on = lampOn();
   int k = int(iB.x + 0.5);
-  vColor = mix(uOff, uColors[k] * uGain[k], on);
-  vec3 w = iA.xyz + position * vec3(iB.z, iB.w, iB.z);
-  vOut = position / vec3(iB.z, iB.w, iB.z); vEye = cameraPosition - w; vOn = on;
+  vOn = lampOn(); vColor = uColors[k] * uGain[k];
+  vSize = iB.zwz;
+  vec3 back = cameraPosition - iA.xyz; float d = max(length(back), 0.05), R = max(iB.z, iB.w); back /= d;
+  vec3 right = normalize(vec3(back.z, 0.0, -back.x) + vec3(1e-5, 0.0, 0.0)), up = cross(back, right);
+  // its outline, wider close by, and a pixel round it
+  vec2 reach = vec2(length(right * vSize), length(up * vSize)) * (d / sqrt(max(d * d - R * R, 0.04 * d * d))) + d * 0.0016;
+  vAt = right * (position.x * reach.x) + up * (position.y * reach.y);
+  vec3 w = iA.xyz + vAt; vRay = w - cameraPosition;
   vec4 mvPosition = modelViewMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-// Frosted glass with the light inside it: hot where the eye looks through to the middle, dimmer and warmer toward
-// the rim, where the light has come a longer way through the glass.
+// Frosted glass with the light inside it. What the eye gets is the bulb, spread by the glass, and the light that wanders
+// in the glass itself: much of it where the eye looks straight through, less and warmer toward the rim, where the way
+// through the glass is long. An acorn globe is pressed in upright ribs, thin and thick. By day it is a pale shell under
+// the sky, lighter above than below, with the sun in it.
 const LENS_FRAG = /* glsl */ `
-varying vec3 vColor; varying vec3 vOut, vEye; varying float vOn;
+uniform vec3 uOff;
+uniform float uNight;
+uniform mat4 projectionMatrix;
+uniform vec3 skyZenith, skyHorizon, skySunC, skySun;
+uniform float skySunVis;
+varying vec3 vColor, vAt, vRay; flat varying vec3 vSize; varying float vOn;
 #include <fog_pars_fragment>
 void main() {
-  float mid = abs(dot(normalize(vOut + vec3(0.0, 1e-4, 0.0)), normalize(vEye)));
-  vec3 glass = mix(vec3(0.62, 0.45, 0.27), vec3(1.22), smoothstep(0.05, 0.85, mid));
-  gl_FragColor = vec4(vColor * mix(vec3(1.0), glass, vOn), 1.0);
+  vec3 ray = normalize(vRay), p = vAt / vSize, q = ray / vSize;     // in a space where the lens is a ball of radius 1
+  float a = dot(q, q), b = dot(p, q) / a, s = 1.0 - dot(p - q * b, p - q * b); // s: 1 through the middle, 0 at the rim
+  float cover = clamp(s / max(fwidth(s), 1e-4) + 0.5, 0.0, 1.0);
+  if (cover < 0.1) discard;
+  float mid = sqrt(max(s, 0.0)), way = -b - mid / sqrt(a);
+  vec3 near = p - q * b, hit = p + q * way, n = normalize(hit / vSize);
+  vec3 col = uOff * (1.0 - 0.8 * uNight) * (0.62 + 0.42 * n.y) + 0.22 * (1.0 - mid) * (1.0 - mid) * mix(skyHorizon, skyZenith, 0.3);
+  col += skySunC * skySunVis * (0.8 * pow(max(dot(reflect(ray, n), skySun), 0.01), 60.0) + 0.16 * max(-dot(n, skySun), 0.0));
+  if (vOn > 0.0) {
+    bool globe = vSize.y > 0.7 * vSize.x;
+    float bulb = globe ? exp(-9.0 * dot(near.xz, near.xz) - 3.2 * (near.y - 0.1) * (near.y - 0.1)) : 0.8 * exp(-7.0 * dot(near, near));
+    float thin = 1.0;
+    if (globe) {
+      float turn = atan(hit.x, hit.z) * 14.0;
+      thin += 0.16 * cos(turn) * (1.0 - smoothstep(0.6, 2.0, fwidth(turn))) * smoothstep(0.0, 0.4, mid); // (the seam of atan is one pixel, and quiet)
+      thin *= 0.72 + 0.28 * smoothstep(-0.95, -0.35, hit.y);         // the fitter at its foot
+    }
+    vec3 skin = mix(vec3(0.78, 0.36, 0.12), vec3(1.0, 0.86, 0.68), smoothstep(0.0, 0.7, mid)) * (0.34 + 0.6 * mid * mid);
+    col = mix(col, vColor * (skin * thin + bulb * vec3(1.5, 1.42, 1.3)), vOn);
+  }
+  gl_FragColor = vec4(col, cover);
+  vec4 c = viewMatrix * vec4(cameraPosition + vRay + ray * way, 1.0);
+  gl_FragDepth = clamp(0.5 - 0.5 * (projectionMatrix[2][2] * c.z + projectionMatrix[3][2]) / c.z, 0.0, 1.0);
   #include <fog_fragment>
 }`;
 
@@ -304,6 +340,7 @@ uniform float uMinAngle;
 uniform float uFarGain;
 varying vec2 vUv;
 varying vec3 vColor;
+varying float vNear;
 #include <fog_pars_vertex>
 void main() {
   float on = lampOn();
@@ -311,6 +348,7 @@ void main() {
   vec4 c = modelViewMatrix * vec4(iA.xyz, 1.0);
   float d = max(0.5, -c.z);
   float size = iB.z;
+  vNear = 1.0 - smoothstep(12.0, 55.0, d);
   float minSize = d * uMinAngle;
   float g = uGain[k] * on;
   if (minSize > size) { g *= mix(1.0, uFarGain, clamp((minSize / size - 1.0) * 0.5, 0.0, 1.0)); size = minSize; }
@@ -324,13 +362,16 @@ void main() {
 const GLOW_FRAG = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vColor;
+varying float vNear;
 #include <fog_pars_fragment>
 ${FOG_FRAG}
 void main() {
   float r = length(vUv);
   if (r >= 1.0) discard;
-  float a = exp(-r * r * 5.0) + 0.35 * exp(-r * r * 40.0);
-  gl_FragColor = vec4(vColor * a * fogK(), 1.0);
+  // the lamp itself, small and white; round it the light that hangs in the air, wider and warmer. Close by the glass
+  // is there to be seen (LENS_FRAG), and the light before it steps back.
+  float a = (1.0 - r * r) * exp(-r * r * 4.2) * (1.0 - 0.45 * vNear);
+  gl_FragColor = vec4(vColor * (a * mix(vec3(0.95, 0.97, 1.0), vec3(1.06, 0.74, 0.46), smoothstep(0.05, 0.75, r)) + 0.9 * (1.0 - vNear) * exp(-r * r * 60.0)) * fogK(), 1.0);
 }`;
 
 function lightMaterial(vert, frag, uniforms) {
@@ -466,11 +507,10 @@ export async function createCityLights(ctx) {
           const nx = (q.ox / (q.h || 1)) * side, nz = (q.oz / (q.h || 1)) * side;
           const y = (q.y ?? 0) + D.platformHeight;
           const lat = q.h + mid;
-          const sh = Math.abs(s - st.s) < D.shelterLength / 2;
           heads.push({
             x: q.x + nx * lat, y: y + 2.7, z: q.z + nz * lat, ang: Math.atan2(q.tz, q.tx), kind: KIND_PLATFORM,
             thr: LAMPS.rippleFrom + 0.05 * hash01(s | 0, side + 5), lamp: -1, light: 'platform',
-            lens: null, glow: sh ? GLOW.glow.platform : null,
+            lens: null, glow: null, // the shelters' own lamps shine (src/transit.js); a halo here would hang over the roof
           });
         }
       }
@@ -524,9 +564,10 @@ export async function createCityLights(ctx) {
   const C = GLOW.colors;
   const lanternColors = [C.lantern, C.globe, C.lantern, C.platform, C.flood, C.chapel].map(lin); // by kind
 
-  const lensBase = new THREE.SphereGeometry(1, 8, 5);
+  const lensBase = new THREE.PlaneGeometry(2, 2);
   const lenses = lightMesh(lensBase, lightMaterial(LENS_VERT, LENS_FRAG, { uOff: { value: new THREE.Color(0xc3c8c8) } }), nH, 'citylights-lenses');
-  lenses.mesh.material.transparent = false; lenses.mesh.material.blending = THREE.NormalBlending; lenses.mesh.material.depthWrite = true;
+  Object.assign(lenses.mesh.material, { transparent: false, blending: THREE.NormalBlending, depthWrite: true, alphaToCoverage: true });
+  Object.assign(lenses.mesh.material.uniforms, skyUniforms); // the sky's own, not copies
   lenses.mesh.material.uniforms.uColors.value = lanternColors;
   lenses.mesh.material.uniforms.uGain.value = [GLOW.lens.street, GLOW.lens.path, GLOW.lens.street, GLOW.lens.platform, 0, 0];
 
@@ -622,7 +663,8 @@ export async function createCityLights(ctx) {
   const api = {
     lamps, lampY0, lampDirs, lampHeads, banners, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
-    lights: heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
+    lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
+      ...(windows?.neons ?? []).map(({ x, y, z, color }) => ({ x, y, z, thr: WINDOWS.neonLight.thr, own: { color, ...WINDOWS.neonLight } }))],
     update(dt, c = ctx) {
       const t0 = performance.now();
       const night = clock.night, hours = clock.hours;
@@ -650,10 +692,11 @@ export async function createCityLights(ctx) {
 
       if (windows) {
         const u = windows.mesh.material.uniforms;
-        u.uT.value = tAxis;
+        u.uT.value = tAxis; u.uSec.value = clock.seconds % 3600;
         u.uFade.value = smooth(0.08, 0.75, night);
         windows.mesh.visible = u.uFade.value > 0.002;
       }
+      glassUniforms.glassShops.value = smooth(0.08, 0.6, night) * (1 - 0.8 * smooth(23, 24.6, tAxis)); // awnings and boards; most go out with the shops
       if (night !== lastLit) {
         lastLit = night;
         litCount = 0;

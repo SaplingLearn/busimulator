@@ -90,6 +90,11 @@ const KINDS = {
   shingle: kind({ h: 0.143, l: 0.305, jh: 0.004, jl: 0.007, off: 0.5, tone: 0.2, relief: 0.001, lap: 0.006, joint: 0.55, tile: 0.7, grain: [0.16, 0.08, 0, 0.12], dirt: 0.2 }), // asphalt, three tabs a strip
   claytile: kind({ h: 0.36, l: 0.24, jh: 0.008, jl: 0, off: 0, tone: 0.2, relief: 0.006, lap: 0.02, joint: 0.45, tile: 0.9, grain: [0.06, 0.1, 0, 0.05], dirt: 0.2 }),          // barrel tiles, up and down
   shake: kind({ h: 0.17, l: 0.15, jh: 0.006, jl: 0.005, off: -1, tone: 0.17, relief: 0.012, lap: 0.012, joint: 0.45, tile: 1.1, grain: [0.05, 0.08, 0.1, 0.02], dirt: 0.6 }),  // wood shingles, no two as wide
+  // light through and in things (src/building-glass.js): awnings, sign boards, coloured tubes, lamp glass
+  cloth: kind({ dirt: 0.3, tint: 0 }),
+  sign: kind({ dirt: 0.2, tint: 0 }),
+  neon: kind({ dirt: 0, tint: 0 }),
+  lampglass: kind({ dirt: 0, tint: 0 }),
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -120,6 +125,10 @@ const BY_NAME = {
   bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
+  [/awning|canvas|noren/, 'cloth'],
+  [/neon/, 'neon'],
+  [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
+  [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
   [/shrub|vine|grass|plant|soil|leaf_green|ivy|awning|fabric|sign|banner|fascia|void|lamp|light|panel_blank/, 'none'],
   [/glass_(rail|sheet|canopy|under)|canopy_glass/, 'glass_sheet'],
   [/mirror/, 'mirror'],
