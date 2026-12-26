@@ -4,7 +4,8 @@
     lot        what the map gives and what stands round it: party walls, slots, neighbours near by, the street
                front, the room before it, the quarter (_lot)
     mass       the mapped outline less the steps nobody misses; its rectangles as main block and wings, each with
-               a roof of its own; a porch cut into the front, a bay before it (grammar_mass.py)
+               a roof of its own; a porch cut into the front, a bay before it (grammar_mass.py). Towers, houses on
+               a deck and the steps of stepped ones: plain bodies that rise over their neighbours (mass)
     storeys    painted storeys of the atlas, one quad each; a raised basement, another cladding upstairs
     bays       the front cut into the door's bay and what is left: flat, a bay window from the ground, an oriel,
                a stack of porches
@@ -17,7 +18,8 @@ _sort), picked by a seed and not as the neighbours have it (_vary). No house sta
 
 Two tiers. The main one is drawn at any distance and pays for its silhouette by what it leaves out: no trim lines,
 no undersides, windows only on walls that can be seen from afar (a wall with a neighbour close by is one plain
-quad), the door painted over by the detail tier. mesh.detail has the rest, and the windows of those plain walls.
+quad), the door painted over by the detail tier. mesh.detail has the rest, and the windows of those plain walls
+that somebody in the street before the house can see (Site.shown).
 
 What a player can bump into stands inside the mapped outline, or is on the main tier, which collision is baked
 from: stoops, bays from the ground, porches of houses. A house with porches cut into its outline gets volumes
@@ -97,12 +99,13 @@ def _walls(p, ring, ctx, beside, eave_of):
     for i, a in enumerate(ring):
         e, b = Wall(), ring[(i + 1) % len(ring)]
         e.a, e.b, e.n, e.L = a, b, G.right_normal(a, b), G.dist(a, b)
-        touch, slot = beside(p, a, b, e.n, 0.3), beside(p, a, b, e.n, 2.6)
+        tall = beside if not p.big else lambda *at: [r if r and not 0 < eave_of(r) < p.eave - 3.0 else None for r in beside(*at)]
+        touch, slot = beside(p, a, b, e.n, 0.3), tall(p, a, b, e.n, 2.6)
         # against a neighbour: only what rises over it is drawn (the whole wall where that one is not ours)
         e.shut = min(eave_of(r) for r in touch) if all(touch) else 0.0
-        e.touch, e.blind = any(touch), bool(all(slot) or all(touch))
-        e.slit = e.blind or all(beside(p, a, b, e.n, 4.5))
-        e.near = e.slit or all(beside(p, a, b, e.n, NEAR))
+        e.touch, e.blind = any(touch), all(slot) or all(tall(p, a, b, e.n, 0.3))
+        e.slit = e.blind or all(tall(p, a, b, e.n, 4.5))
+        e.near = e.slit or all(tall(p, a, b, e.n, NEAR))
         e.out = 0.0 if e.touch or any(beside(p, a, b, e.n, 0.75)) else 0.25
         e.street, e.faces, e.w, e.cut = 1e9, False, None, [0.0, 0.0]
         if not e.blind:
@@ -111,7 +114,7 @@ def _walls(p, ring, ctx, beside, eave_of):
             if q is not None and d < 1e8:
                 e.street, e.faces = d, ((q[0] - mid[0]) * e.n[0] + (q[1] - mid[1]) * e.n[1]) > 0.35 * d
         # seen from afar: from a street, or over open ground
-        e.open = e.faces and e.street < LIGHT and e.L > 2.4 or not e.near and e.L > 5.5 and p.levels > 2 and not any(any(beside(p, a, b, e.n, d)) for d in OVER)
+        e.open = e.faces and e.street < (LIGHT if e.L > 6.0 else 34.0) and e.L > 3.6 or not e.near and e.L > 7.0 and p.levels > 3 and not any(any(tall(p, a, b, e.n, d)) for d in OVER)
         out.append(e)
     return out
 
@@ -146,8 +149,8 @@ def _lot(p, ctx, beside, eave_of, snap):
     lot = Lot()
     old = _walls(p, p.ring, ctx, beside, eave_of)
     entry = _entry(p, old, snap)
-    fixed = [e.touch or e.faces and e.street < 28 and e.L < 3.6 for e in old]
-    ring, src = simpler(p.ring, fixed)
+    fixed = [p.layer <= 0 and (e.touch or e.faces and e.street < 28 and e.L < 3.6) for e in old]
+    ring, src = simpler(p.ring, fixed, *(() if not p.big else (2.6, 0.2) if p.layer > 0 else (2.6, 1.6) if p.levels >= 12 or p.steps and p.eave < 8.0 else (1.6, 1.0)))      # a big one's volumes are what is drawn
     walls = []
     for i, k in enumerate(src):
         e, o = Wall(), old[k]
@@ -208,7 +211,7 @@ def _sort(p, lot):
     if p.levels >= 8:
         return "tower"
     if p.roof != "flat" and p.use != "flats":
-        return "row" if p.stuff == "brick" and lot.row >= 1 and p.roof == "mansard" else "house"
+        return "row" if p.stuff == "brick" and lot.row >= 1 and p.roof == "mixed" else "house"
     if p.stuff == "wood":
         return "decker" if p.levels >= 2 else "house"
     L = lot.front.w.L if lot.front else 9.0
@@ -223,10 +226,12 @@ class Drawn:
 def build(mesh, ctx, p, v, beside, eave_of, snap):
     """Draws one outline p of a building; v: its Volume, for the lit windows."""
     r = random.Random(G.h32(p.key + "|grammar"))
+    p.big = p.steps or p.foot > 0 or p.levels >= 8
     lot = _lot(p, ctx, beside, eave_of, snap)
-    p.sort, out = _sort(p, lot), Drawn()
+    p.sort, out = "mass" if p.big else _sort(p, lot), Drawn()
     s = Site(mesh, ctx, p, v, lot, r, out)
-    {"house": house, "decker": decker, "row": row, "block": block, "shop": shop}.get(p.sort, plain)(s)
+    {"house": house, "decker": decker, "row": row, "block": block, "shop": shop, "mass": mass}.get(p.sort, plain)(s)
+    s.foundation()
     return out
 
 
@@ -241,8 +246,9 @@ class Site:
         self.bands = {}         # storey -> band, likewise
         self.dormers = None     # their form, one for the house
         self.top = p.eave       # of the side walls
+        self.gap = (lot.sd or 0.0) - 0.72, (lot.sd or 0.0) + 0.72      # (from, to) along the front: the steps, or the porch that hides it
         # out of reach: beyond the walkable map, or far behind the street
-        self.far = not lot.front or lot.front.street > 40 or not (REACH[0] < p.x < REACH[1] and REACH[2] < p.y < REACH[3])
+        self.far = not lot.front or lot.front.street > 24 or not (REACH[0] < p.x < REACH[1] and REACH[2] < p.y < REACH[3])
         self.levels()
 
     def levels(self):
@@ -293,7 +299,7 @@ class Site:
             nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
             if not nb or not e.open:
                 self.blank(w, e.shut or -0.25, self.top)
-                if nb and w.L > 5.0 and not self.far and not (self.p.stuff == "brick" and e.slit):       # its windows: from near by only
+                if nb and w.L > 8.0 and not e.near and self.shown(*e.n):       # its windows: from near by only
                     self.storeys(w, nb, False, m=self.m, o=0.04, base=False)
                 continue
             self.storeys(w, nb, e.faces and e.street < LIGHT)
@@ -309,7 +315,7 @@ class Site:
         if self.far or p.stuff != "brick" or p.use != "flats" or p.levels < 2 or self.band(1) in (G.B_MODERN, G.B_GLASS):
             return
         for q in P.openings(w, self.ys[1], self.ys[2], nb, self.band(1)):
-            if self.r.random() < 0.035:
+            if self.r.random() < 0.025:
                 P.cooler(self.m, w, q)
 
     def boards(self):
@@ -317,19 +323,22 @@ class Site:
         p, m, f, walls = self.p, self.m, self.lot.front, self.lot.walls
         if self.far:
             return
-        for i, e in enumerate(walls):
-            beside = f in (walls[i - 1], walls[(i + 1) % len(walls)])
-            if e.w.L < 1.5 or e.blind or not (e is f or e.faces and e.street < 30 or beside):
+        for e in walls:
+            if e.w.L < 1.5 or e.blind or not (e is f or e.faces and e.street < 30):
                 continue
-            if p.stuff == "wood" and not any(e.cut):
-                for x, by in ((0.0, walls[i - 1]), (e.w.L - 0.14, walls[(i + 1) % len(walls)])):
-                    if e is f or by is f:
-                        e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.05)
-                for s0, s1 in () if not (e.faces and e.street < 30) else ((0.0, self.lot.sd - 0.72), (self.lot.sd + 0.72, e.w.L)) if e is f else ((0.0, e.w.L),):
-                    if s1 - s0 > 0.1:
-                        e.w.quad(m, FLOOR, s0, s1, -0.25, 0.42, 0.045)
-            if p.roof == "flat" and e.open and e is not f and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
+            if p.stuff == "wood" and e is f and not any(e.cut):
+                for x in (0.0, e.w.L - 0.14):
+                    e.w.quad(m, self.trim, x, x + 0.14, 0.3, self.top, 0.05)
+            if p.roof == "flat" and e.open and e is not f and self.shown(*e.n) and not (e.faces and e.street < 30 and e.w.L > 5 and p.sort in ("block", "shop", "tower", "work", "hall", "decks")):
                 e.w.quad(m, self.trim if p.stuff == "wood" else self.stone_trim, 0.0, e.w.L, self.top - 0.16, self.top + 0.04, 0.05)
+
+    def foundation(self):
+        """The strip of masonry under the front of a timber house."""
+        f = self.lot.front
+        if f and self.p.stuff == "wood" and not self.far and f.w.L > 1.5 and not any(f.cut):
+            for a, b in ((0.0, self.gap[0]), (self.gap[1], f.w.L)):
+                if b - a > 0.8:
+                    f.w.quad(self.m, FLOOR, a, b, -0.25, 0.42, 0.045)
 
     def shown(self, nx, ny):
         """Does what looks that way matter to somebody in the street?"""
@@ -348,14 +357,15 @@ class Site:
         p = self.p
         self.mesh.flat(p.cover, [p.drawn], self.top - 0.02 if y is None else y, True)
         if p.area > 700 and p.levels >= 4:          # a lift house: the only thing on a flat roof seen from the street
-            c, eu, _, hu, hv = G.obb(p.drawn)
-            if G.point_in_ring(c, p.drawn):
-                self.mesh.box("mech" if p.use == "work" else "wall_brick", c, eu, min(4.0, hu * 0.3), min(3.0, hv * 0.3), p.eave, p.eave + 3.2, "roof_dark")
+            c, eu, ev, hu, hv = G.obb(p.drawn)
+            a, b = min(4.0, hu * 0.3), min(3.0, hv * 0.3)
+            if all(G.point_in_ring((c[0] + i * a * eu[0] + j * b * ev[0], c[1] + i * a * eu[1] + j * b * ev[1]), p.drawn) for i in (-1, 1) for j in (-1, 1)):
+                self.mesh.box("mech" if p.use == "work" else "wall_brick", c, eu, a, b, p.eave, p.eave + 3.2, "roof_dark")
 
     def stack(self, c, eu, y0, y1, big=False):
         """A chimney."""
         if all(G.point_in_ring((c[0] + a, c[1] + b), self.p.drawn) for a in (-0.6, 0.6) for b in (-0.6, 0.6)):
-            P.chimney(self.m, c, eu, 0.62 if big else 0.42, 0.3, y0, y1, "chimney_brick" if self.p.stuff == "wood" else "chimney", "trim_concrete" if big else None)
+            P.chimney(self.m, c, eu, 0.62 if big else 0.42, 0.3, y0, y1, "chimney_brick" if self.p.stuff == "wood" else "chimney")
 
 
 def _look(s):
@@ -440,16 +450,17 @@ def _porch(s, w):
         if k == 1:
             g = min(max(sd - a, 0.75), q.L - 0.75)
             gap = way = (g - 0.65, g + 0.65)
-            n = max(1, round((q.L - 0.3) / 2.7))
+            n = max(1, round((q.L - 0.3) / 3.6))
             spots = [0.15 + (q.L - 0.3) * j / n for j in range(n + 1)]
             if any(gap[0] < t < gap[1] for t in spots):
-                spots = [t for t in spots if not gap[0] - 0.1 < t < gap[1] + 0.1] + [gap[0] - 0.05, gap[1] + 0.05]
+                spots = [t for t in spots if not gap[0] - 0.1 < t < gap[1] + 0.1]
+                spots += [t for t in (gap[0] - 0.05, gap[1] + 0.05) if min(abs(t - q) for q in spots) > 0.8]
             for t in spots:
                 if 0.1 <= t <= q.L - 0.1:
                     P.post(m, q, t, y, head - 0.3, thick, s.trim, fancy)
-        P.rail(m, q, y, style if k == 1 or style != "slats" else "bars", s.trim, gap)
-    q = runs[1]
+        P.rail(m, q, y, style if k == 1 or style == "solid" else "bars", s.trim, gap)
     P.steps(m, w, a + sum(way) / 2, 1.3, y, deep, FLOOR)
+    s.gap = a, b
     return a, b, deep, y
 
 
@@ -486,7 +497,7 @@ def s_bay(s, w, a, b, deep, k0, k1, roof=False):
         s.blank(q, base or y0, y1, mat=s.tint(k0))
         if base:
             s.blank(q, -0.25, base, mat=s.stone)
-        for k in range(k0, min(k1, 5)):
+        for k in range(k0, min(k1, 3)):
             f, t = (s.ys[k] if k or s.base else -0.25), s.ys[k + 1]
             x0, h1, x1, h0 = (G.OPENINGS.get(s.band(k)) or [(38, 13, 90, 52)])[0]
             half = min(0.3, q.L * 0.32)
@@ -512,10 +523,10 @@ def s_bay(s, w, a, b, deep, k0, k1, roof=False):
 
 def _house_roof(s):
     p, r, lot, mesh, m = s.p, s.r, s.lot, s.mesh, s.m
-    found = rects(p.drawn)
-    if not found:
+    found, loose = rects(p.drawn), rects(p.drawn, loose=True)
+    if not found and not loose:
         return _odd_roof(s)
-    c, eu, ev, boxes = found
+    c, eu, ev, boxes = found or loose
     u0, u1, v0, v1 = boxes[0]
     n = lot.front.n if lot.front else (0.0, 0.0)
     fu, fv = n[0] * eu[0] + n[1] * eu[1], n[0] * ev[0] + n[1] * ev[1]
@@ -530,7 +541,7 @@ def _house_roof(s):
         o = (c[0] + eu[0] * q, c[1] + eu[1] * q)
     T = Slopes(o, er, p.eave)
     face = -(n[0] * T.ew[0] + n[1] * T.ew[1])       # > 0.8: the slope at w < 0 looks at the street, < -0.8 the other
-    form = p.roof if p.roof != "mansard" else "gabled" if r.random() < (0.65 if s.style == "victorian" else 0.35) else "hipped"
+    form = p.form or ("gabled" if r.random() < (0.65 if s.style == "victorian" else 0.35) else "hipped")
     pitch = 0.7 if p.high else r.choice((0.85, 0.95, 1.05)) if s.style == "victorian" and form == "gabled" else r.choice((0.6, 0.68, 0.76))
     if p.attic:
         pitch = max(pitch, min(2.6 * p.attic, 1.1 * half) / half)
@@ -539,13 +550,17 @@ def _house_roof(s):
     if form == "gabled" and s.style == "colonial" and not p.high and p.levels <= 2 and half > 3.2 and r.random() < 0.18:
         rise = _gambrel(s, T, R, half, over)
         pitch, main = rise / half, "gambrel"
-    elif half > 6.4 or form == "hipped":
+    elif half > (7.8 if form == "gabled" else 6.4) or form == "hipped":
         cut = None if half <= 6.4 else r.choice((2.4, 3.0))
         rise, main = hip(mesh, p.cover, T, *R, half, pitch, over, flat=cut), "hipped"
         _eaves(s, T, *R, half, pitch, over, None)
     else:
         rise, main = gable(mesh, p.cover, T, *R, half, pitch, over, (RAKE, RAKE), lambda *a: _gable_end(s, *a, pitch, over)), "gabled"
         _eaves(s, T, *R, half, pitch, over, (RAKE, RAKE))
+    if not found:                                   # corners the roof leaves out, and others it hangs over
+        mesh.flat("roof_dark", [p.drawn], p.eave - 0.02, True)
+        W, y = half + over, -over * pitch + 0.02
+        m.face(s.trim, [T.at(R[0], W, y), T.at(R[1], W, y), T.at(R[1], -W, y), T.at(R[0], -W, y)])
     _wings(s, c, eu, ev, boxes, along, half, pitch if main != "gambrel" else 1.0, rise, main)
     if abs(face) > 0.8 and main != "gambrel":       # something on the slope over the street
         side = -1 if face > 0 else 1
@@ -557,7 +572,7 @@ def _house_roof(s):
             for x in where:
                 _dormer(s, T, x, side, half, pitch)
     c1 = T.at(R[0] + (R[1] - R[0]) * r.choice((0.24, 0.76)), half * 0.25 * r.choice((-1, 1)), 0)
-    if r.random() < 0.7:
+    if r.random() < 0.6:
         s.stack((c1[0], -c1[2]), er, p.eave + rise * 0.5, p.eave + rise + 0.8)
 
 
@@ -586,8 +601,8 @@ def _gable_end(s, T, x, to, half, rise, pitch, over):
     else:
         (u0, u1), (vb, vt) = G.blank_u(p.band), G.band_v(p.band)
         s.mesh.face(s.tint(p.levels - 1), tri, [(u0, vb), (u1, vb), ((u0 + u1) / 2, vb + (vt - vb) * 0.95)])
-    if rise > 2.5 and not s.far:
-        _attic(s, T, x, to, 0.55, min(1.35, rise * 0.4), (-0.62, 0.62) if half > 3.6 and rise > 3.3 else (0.0,))
+    if rise > 2.7 and s.shown(T.er[0] * to, T.er[1] * to):
+        _attic(s, T, x, to, 0.55, min(1.35, rise * 0.4), (-0.62, 0.62) if half > 4.4 and rise > 3.3 else (0.0,))
     W, low, far = half + over, -over * pitch, x + to * RAKE
     if not s.shown(T.er[0] * to, T.er[1] * to):
         return
@@ -597,8 +612,9 @@ def _gable_end(s, T, x, to, half, rise, pitch, over):
         m.face(s.trim, q if sign * to > 0 else q[::-1])
     a, b = T.at(x, -to * half, 0), T.at(x, to * half, 0)
     w = Side((a[0], -a[2]), (b[0], -b[2]))
-    w.quad(m, s.trim, 0.0, w.L, p.eave - 0.14, p.eave + 0.1, 0.05)
-    if s.style == "victorian" and rise > 2.6 and s.r.random() < 0.6:            # the peak filled in
+    if s.shingle:
+        w.quad(m, s.trim, 0.0, w.L, p.eave - 0.14, p.eave + 0.1, 0.05)
+    if s.style == "victorian" and rise > 2.6 and s.r.random() < 0.45:            # the peak filled in
         h = rise * 0.3
         q = [T.at(far - to * 0.02, -to * h / pitch, rise - h), T.at(far - to * 0.02, to * h / pitch, rise - h), T.at(far - to * 0.02, 0, rise)]
         m.face(s.trim, q)
@@ -767,7 +783,7 @@ def decker(s):
     else:
         nxt.cut[0] = deep
         line += [(L, 0.0), (L, -deep)]
-    runs = P.run(w, line)
+    runs, s.gap = P.run(w, line), (a, b)
     style, thick, at = _vary(p, r, "rail", ("slats", "solid", "bars")), r.choice((0.16, 0.2, 0.24)), w.at
     for q in runs:                                  # the floors, a beam under the roof
         q.quad(mesh, FLOOR, 0.0, q.L, -0.1, floor)
@@ -783,7 +799,7 @@ def decker(s):
             main = q.L > deep + 0.2 or len(runs) == 1
             gap = None
             if main:
-                n = max(1, round((q.L - 0.2) / 2.5))
+                n = max(1, round((q.L - 0.2) / 3.0))
                 g = min(max(sd - a, 0.75), q.L - 0.75)
                 gap = (g - 0.62, g + 0.62) if k == 0 else None
                 spots = [0.1 + (q.L - 0.2) * j / n for j in range(n + 1)]
@@ -806,7 +822,16 @@ def decker(s):
     s.out.volumes = [(body, 0.0, p.eave), ([g.p(ga, -d), g.p(ga), g.p(gb), g.p(gb, -d)], 0.0, floor + 0.9)]
 
 
-def _top(s, path, close=(True, True)):
+def _ends(s):
+    """Of a cornice along the front: is its left, its right end seen, or does a neighbour as high stand there?"""
+    f, walls = s.lot.front, s.lot.walls
+    if not f:
+        return True, True
+    i = walls.index(f)
+    return tuple(not e.touch or e.shut < s.p.eave - 0.3 for e in (walls[i - 1], walls[(i + 1) % len(walls)]))
+
+
+def _top(s, path):
     """The roof of a decker or a row house and what stands along its front."""
     p, r = s.p, s.r
     if p.roof != "flat":
@@ -817,7 +842,7 @@ def _top(s, path, close=(True, True)):
     style = _vary(p, r, "cornice", ("bracket", "plain", "dentil"))
     mat = s.trim if p.stuff == "wood" else r.choice((s.stone_trim, s.stone_trim, "trim_white", "house_trim_green", "copper_green", "trim_brown"))
     under = r.choice(ACCENTS) if p.stuff == "wood" and r.random() < 0.5 else None
-    P.cornice(s.mesh, s.m, path, p.eave - 0.1, p.eave + 0.5, 0.46 if style == "bracket" else 0.34, style, mat, close, under)
+    P.cornice(s.mesh, s.m, path, p.eave - 0.1, p.eave + 0.5, 0.46 if style == "bracket" else 0.34, style, mat, _ends(s), under)
 
 
 # ---- brick rows ------------------------------------------------------------------------------------
@@ -893,8 +918,8 @@ def row(s):
     _top(s, line)
     if p.roof == "flat" and p.levels < 6 and not p.high and s.share("mansard"):
         _mansard(s, w)
-    elif p.roof == "flat" and r.random() < 0.6:
-        c = w.p(0.55 if sd > L / 2 else L - 0.55, -min(4.0, p.area / L * 0.4))
+    elif p.roof == "flat" and r.random() < 0.4:
+        c = w.p(0.55 if sd > L / 2 else L - 0.55, -min(1.5, p.area / L * 0.4))      # near enough to the edge to be seen
         s.stack(c, w.n, s.top - 0.05, s.top + 1.9, big=True)
 
 
@@ -992,8 +1017,6 @@ def block(s):
             if r.random() < 0.35:
                 top = s.ys[1] - 0.1
                 P.awning(m, w, sd - 1.3, sd + 1.3, top, 1.5, r.choice(("kit_canvas", "kit_canvas_red", "kit_canvas_blue")), 0.45)
-        if p.levels >= 5 and not shop:
-            P.course(m, w, s.ys[-2] - 0.08, 0.18, 0.09, s.stone_trim)
         _crown(s, [w.p(*q) for q in path], w, form, mat)
     for e in _fronts(s)[1 if f else 0:]:
         _crown(s, [e.w.p(0.0), e.w.p(e.w.L)], e.w, form, mat, main=False)
@@ -1009,9 +1032,9 @@ def _crown(s, path, w, form, mat, main=True):
     if p.roof != "flat":
         return
     if not main:                                    # on a side street: a flat band
-        return P.ledge(s.m, w, mat, 0.0, w.L, s.top - 0.42, s.top + 0.03, 0.12, 0.03)
+        return w.L > 8.0 and P.ledge(s.m, w, mat, 0.0, w.L, s.top - 0.42, s.top + 0.03, 0.12, 0.03)
     if form != "parapet":
-        return P.cornice(s.mesh, s.m, path, p.eave - 0.1, p.eave + 0.5, 0.5 if form == "bracket" else 0.34, form, mat)
+        return P.cornice(s.mesh, s.m, path, p.eave - 0.1, p.eave + 0.5, 0.5 if form == "bracket" else 0.34, form, mat, _ends(s) if w is s.lot.front.w else (True, True))
     top = p.eave + 0.75
     s.blank(w, s.top, top)
     w.quad(s.m, s.stone_trim, 0.0, w.L, top - 0.05, top + 0.12, 0.06)
@@ -1062,6 +1085,45 @@ def shop(s):
         s.flat_roof()
     else:
         _house_roof(s)
+
+
+def mass(s):
+    """A tall house, a step of a stepped one, a tower on another's roof: painted storeys over whatever stands before
+    each wall, and a flat top. What nobody on this side of the river or in its street sees has no windows from afar."""
+    p, lot, m, mesh = s.p, s.lot, s.m, s.mesh
+    _look(s)
+    s.style, s.shingle = "colonial", None
+    if p.foot:
+        s.base = p.foot + 0.1
+        s.levels()
+    s.top, f, under = p.eave, lot.front if not p.foot else None, False
+    here = (min(max(p.x, -700.0), 1000.0), 0.0)     # the avenue, where it is nearest
+    away = G.dist(here, (p.x, p.y)) or 1.0
+    for e in lot.walls:
+        w = e.w
+        if w.L < 0.05 or e.shut >= s.top - 0.05:
+            continue
+        foot = max(e.shut, s.base)
+        under = under or p.foot and not e.shut
+        nb = 0 if e.blind or w.L < 3.4 else max(1, round(w.L / p.bay))
+        street = e.faces and e.street < LIGHT
+        seen = street or ((here[0] - p.x) * e.n[0] - p.y * e.n[1]) / away > -0.12
+        first = next(k for k in range(p.levels) if s.ys[k + 1] > foot + 0.5 or k == p.levels - 1)
+        door = min(nb - 1, int(lot.sd / w.L * nb)) if e is f else None
+        if nb and seen:
+            s.storeys(w, nb, e.faces, ks=range(first, p.levels), door=door, base=False)
+        else:
+            s.blank(w, foot or -0.25, s.top)
+            if nb and not s.far and e.faces:
+                s.storeys(w, nb, False, ks=range(first, p.levels), m=m, o=0.04, base=False)
+        if e is f and not s.far:
+            s.way_in(w, lot.sd, 0.02, "hood", p.door)
+        if nb and street and not s.far:
+            P.ledge(m, w, s.stone_trim, 0.0, w.L, s.top - 0.42, s.top + 0.03, 0.12, 0.03)
+    s.flat_roof(s.top)
+    if under:                                       # it hangs over what it stands on
+        mesh.flat("roof_dark", [p.drawn], s.base, False)
+    s.out.volumes = [(p.mass, p.foot, p.eave)]
 
 
 def plain(s):

@@ -59,21 +59,19 @@ def cornice(mesh, m, path, y0, y1, proud, style, mat, close=(True, True), under=
         a, b, c, d = path[i], path[i + 1], lip[i + 1], lip[i]
         mesh.face(mat, [(a[0], y0, -a[1]), (b[0], y0, -b[1]), (c[0], y1, -c[1]), (d[0], y1, -d[1])])
         w, e = Side(a, b), Side(d, c)
-        e.quad(m, mat, 0.0, e.L, y1 - 0.12, y1 + 0.09, 0.03)
+        if style == "plain":
+            e.quad(m, mat, 0.0, e.L, y1 - 0.12, y1 + 0.09, 0.03)
         if style == "bracket":
-            n = min(9, max(1, round((w.L - 0.3) / 2.2))) if w.L > 1.0 else 0
+            n = min(5, max(1, round((w.L - 0.3) / 3.6))) if w.L > 1.2 else 0
             for k in range(n + 1 if n else 0):
                 s = 0.15 + (w.L - 0.3) * k / n
                 P, x, low = w.at, 0.065, y0 - 0.2
-                a, b, c, d = P(s - x, low, 0.02), P(s + x, low, 0.02), P(s + x, y1 - 0.12, proud), P(s - x, y1 - 0.12, proud)
-                m.face(under or mat, [a, b, c, d])
-                m.face(under or mat, [a, d, P(s - x, y1 - 0.12, 0.0)])
-                m.face(under or mat, [b, P(s + x, y1 - 0.12, 0.0), c])
+                m.face(under or mat, [P(s - x, low, 0.04), P(s + x, low, 0.04), P(s + x, y1 - 0.12, proud), P(s - x, y1 - 0.12, proud)])
         elif style == "dentil":
-            n = min(14, round(w.L / 1.1))
+            n = min(8, round(w.L / 1.8))
             for k in range(n):
                 s = w.L * (k + 0.5) / n
-                w.quad(m, mat, s - 0.2, s + 0.2, y0 - 0.17, y0 + 0.02, 0.07)
+                w.quad(m, mat, s - 0.24, s + 0.24, y0 - 0.17, y0 + 0.02, 0.07)
     for i, end in ((0, 1), (-1, -1)):
         if close[0 if end == 1 else 1]:
             a, b = path[i], lip[i]
@@ -85,12 +83,12 @@ def cornice(mesh, m, path, y0, y1, proud, style, mat, close=(True, True), under=
 
 def doorway(m, ctx, w, s, y, look, leaf, trim, wide=0.98, tall=2.1, patch=None, lamp=True, room=9.0, floor=0):
     """A door in its frame, y its threshold. look: `plain` a flat frame, `posts` pilasters under a beam, `arch` a
-    low arch over a light, `hood` a stone head on two brackets. The frame is one plain board behind the leaf.
+    low arch over a light, `hood` a stone head. The frame is one plain board behind the leaf.
     patch: (material, band, foot, head, the painted windows there): plain wall over those it would half cover."""
     d = min(wide, room - 0.3) / 2
     f, top = {"plain": 0.13, "posts": 0.24, "arch": 0.17, "hood": 0.18}[look], y + tall
     head = top + (0.13 if look == "plain" else 0.46)
-    if patch:
+    if patch and not floor:
         mat, band, y0, y1, holes = patch
         out = [q for q in holes if q[1] > s - d - f and q[0] < s + d + f]
         a, b = min((q[0] for q in out), default=s), max((q[1] for q in out), default=s)
@@ -98,8 +96,8 @@ def doorway(m, ctx, w, s, y, look, leaf, trim, wide=0.98, tall=2.1, patch=None, 
             w.quad(m, mat, max(a - 0.14, 0.0), min(b + 0.14, w.L), y0, y1, 0.012, G.blank_u(band) + G.band_v(band))
     w.quad(m, trim, s - d - f, s + d + f, y - 0.05, head, 0.03)
     w.quad(m, leaf, s - d, s + d, y, top, 0.045)
-    if leaf != "kit_black":                                             # its glass
-        w.quad(m, "kit_black", s - d + 0.13, s + d - 0.13, y + (1.05 if look in ("plain", "arch") else 0.45), top - 0.17, 0.055)
+    if leaf != "kit_black" and look == "plain" and not floor:           # its glass
+        w.quad(m, "kit_black", s - d + 0.13, s + d - 0.13, y + 1.05, top - 0.17, 0.055)
     if floor:                                                           # on a porch upstairs
         return head
     if look != "plain":                                                 # a light over the door
@@ -107,20 +105,14 @@ def doorway(m, ctx, w, s, y, look, leaf, trim, wide=0.98, tall=2.1, patch=None, 
         if lamp and ctx.lit is not None:
             ctx.lit.wall("lit_warm", w.p(s - d + 0.05, 0.05), w.p(s + d - 0.05, 0.05), top + 0.12, top + 0.3, (16.4, 16.4, 30.2, 30.2))
     if look == "posts":
-        w.quad(m, trim, s - d - f - 0.05, s + d + f + 0.05, head, head + 0.3, 0.05)
-        w.box(m, trim, s - d - f - 0.14, s + d + f + 0.14, head + 0.3, head + 0.44, 0.0, 0.3, "fb")
+        ledge(m, w, trim, s - d - f - 0.1, s + d + f + 0.1, head, head + 0.4, 0.26, 0.05)
     elif look == "hood":
-        w.box(m, trim, s - d - f - 0.12, s + d + f + 0.12, head + 0.1, head + 0.3, 0.0, 0.42, "fb")
-        for a in (s - d - f * 0.75, s + d + f * 0.75):
-            ledge(m, w, trim, a - 0.07, a + 0.07, head - 0.35, head + 0.1, 0.34, 0.03)
+        ledge(m, w, trim, s - d - f - 0.12, s + d + f + 0.12, head, head + 0.3, 0.42, 0.03)
     elif look == "arch":
         P, r = w.at, d + f
         m.face(trim, [P(s + a * r, head + b, 0.05) for a, b in ((1.0, 0.0), (0.7, 0.26), (0.0, 0.4), (-0.7, 0.26), (-1.0, 0.0))])
-    else:
-        ledge(m, w, trim, s - d - f - 0.05, s + d + f + 0.05, head - 0.05, head + 0.12, 0.12, 0.03)
     if lamp and look == "plain":
         a = s + d + f + 0.18
-        w.quad(m, "kit_black", a - 0.08, a + 0.08, y + 1.72, y + 2.02, 0.06)
         if ctx.lit is not None:
             ctx.lit.wall("lit_warm", w.p(a - 0.05, 0.07), w.p(a + 0.05, 0.07), y + 1.78, y + 1.97, (16.4, 16.4, 30.2, 30.2))
     return head
@@ -138,8 +130,6 @@ def small_roof(m, w, s, y, wide, deep, cover, trim, gabled=False):
         w.box(m, trim, a, b, y, y + 0.14, 0.0, deep, "flr")
         m.face(cover, [P(a, y + 0.14, deep), P(b, y + 0.14, deep), P(b, y + 0.42, 0.0), P(a, y + 0.42, 0.0)])
     w.box(m, trim, a, b, y, y, 0.0, deep, "b")
-    for q in (a + 0.12, b - 0.12):                                      # a bracket under each end
-        ledge(m, w, trim, q - 0.05, q + 0.05, y - 0.55, y, deep * 0.8, 0.02)
 
 
 def awning(m, w, s0, s1, y, deep, mat, drop=0.75):
@@ -210,16 +200,15 @@ def rail(m, e, y, style, mat, gap=None, h=0.88):
     for a, b in spans:
         if b - a < 0.25:
             continue
-        e.box(m, mat, a, b, y + h - 0.07, y + h, -0.1, 0.0, "ft" if y < 1.0 else "f")
+        e.box(m, mat, a, b, y + h - 0.07, y + h, -0.1, 0.0, "ft" if gap else "f")
         if style == "solid":
             e.quad(m, mat, a, b, y + 0.05, y + h - 0.07, -0.02)
             continue
         if style == "bars":
-            for t in (0.18, 0.5):
-                e.quad(m, mat, a, b, y + t, y + t + 0.07, -0.05)
+            e.quad(m, mat, a, b, y + 0.34, y + 0.41, -0.05)
             continue
         e.quad(m, mat, a, b, y + 0.1, y + 0.17, -0.03)
-        n = max(1, round((b - a) / 0.45))
+        n = max(1, round((b - a) / 0.8))
         for k in range(n):
             s = a + (b - a) * (k + 0.5) / n
             e.quad(m, mat, s - 0.045, s + 0.045, y + 0.17, y + h - 0.07, -0.05)
@@ -243,15 +232,8 @@ def steps(m, w, s, wide, top, o, mat):
     rise = top / (n + 1)
     for k in range(n):
         y, far = rise * (k + 1), o + GO * (n - k)
-        w.box(m, mat, s - wide / 2, s + wide / 2, -0.05, y, o, far, "ftlr")
+        w.box(m, mat, s - wide / 2, s + wide / 2, -0.05, y, o, far, "ftlr" if k else "ft")
 
 
-def chimney(m, c, eu, hu, hv, y0, y1, mat, cap="trim_concrete"):
-    m.box(mat, c, eu, hu, hv, y0, y1 - (0.18 if cap else 0.0), None)
-    if not cap:
-        return
-    ev = (-eu[1], eu[0])
-    a, b = hu + 0.07, hv + 0.07
-    ring = [(c[0] + sx * a * eu[0] + sy * b * ev[0], c[1] + sx * a * eu[1] + sy * b * ev[1]) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    for i in range(4):
-        m.wall(cap, ring[i], ring[(i + 1) % 4], y1 - 0.2, y1)
+def chimney(m, c, eu, hu, hv, y0, y1, mat):
+    m.box(mat, c, eu, hu, hv, y0, y1, None)

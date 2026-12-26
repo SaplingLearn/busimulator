@@ -84,25 +84,37 @@ def _meet(p, q, a, b):
     return p[0] + dx * t, p[1] + dy * t
 
 
+NOTCH = 2.6
 IN, OUTWARD = 0.74, 0.2     # m: how far a wall may step back from the mapped outline, and forward (what collision and occlusion allow)
 
 
-def simpler(ring, fixed):
+def simpler(ring, fixed, back=IN, forth=OUTWARD):
     """The outline with its small steps taken out, and for each of its walls the number of the one it was.
     fixed: which of them must stay as they are (a neighbour's wall, a bay on the street). A wall moves back by
-    at most IN, forward by at most OUTWARD."""
+    at most `back`, forward by at most `forth`."""
     r, f, area = list(ring), list(enumerate(fixed)), abs(G.signed_area(ring))
+    i = 0
+    while i < len(r) and len(r) > 6:                # a light well no wider than NOTCH is closed in front
+        n = len(r)
+        a, p, q, t, s, b = (r[(i + k) % n] for k in range(-1, 5))
+        if G.dist(p, s) <= NOTCH and not any(f[(i + k) % n][1] for k in range(3)) and _cross(a, p, q) > 0 > _cross(p, q, t) and _cross(q, t, s) < 0 < _cross(t, s, b):
+            m, o = G.right_normal(a, p), G.right_normal(s, b)
+            if m[0] * o[0] + m[1] * o[1] > 0.96 and G.point_seg_dist(p, s, (2 * s[0] - b[0], 2 * s[1] - b[1]))[0] < IN:
+                gone = {(i + 1) % n, (i + 2) % n}
+                f[i] = f[i - 1][0], False
+                r, f, i = [v for k, v in enumerate(r) if k not in gone], [v for k, v in enumerate(f) if k not in gone], -1
+        i += 1
     while len(r) > 4:
         n, best = len(r), None
         for i in range(n):
             h, j, k = (i - 1) % n, (i + 1) % n, (i + 2) % n
             if not f[h][1] and not f[i][1]:                           # a corner that hardly stands out
                 off = G.point_seg_dist(r[i], r[h], r[j])[0]
-                if off <= (IN if _cross(r[h], r[i], r[j]) > 0 else OUTWARD) * 0.8 and (best is None or off < best[0]):
+                if off <= (back if _cross(r[h], r[i], r[j]) > 0 else forth) * 0.8 and (best is None or off < best[0]):
                     long = f[h] if G.dist(r[h], r[i]) >= G.dist(r[i], r[j]) else f[i]
                     best = off, [q for t, q in enumerate(r) if t != i], [long if t == h else q for t, q in enumerate(f) if t != i]
             step = G.dist(r[i], r[j])                           # a step between two walls that run the same way
-            if step > IN or f[i][1] or best and step >= best[0]:
+            if step > back or f[i][1] or best and step >= best[0]:
                 continue
             a, b = G.right_normal(r[h], r[i]), G.right_normal(r[j], r[k])
             if a[0] * b[0] + a[1] * b[1] < 0.96:
@@ -110,11 +122,11 @@ def simpler(ring, fixed):
             R, F = r[h:] + r[:h], f[h:] + f[:h]                 # the first wall is R[0] to R[1], the second R[2] to R[3]
             if _cross(R[0], R[1], R[2]) > 0 and not F[0][1] and not F[-1][1]:     # the second lies farther in: the first steps back to it
                 q = _meet(R[2], R[3], R[-1], R[0])
-                if q and G.dist(q, R[0]) < 2 * IN:
+                if q and G.dist(q, R[0]) < 2 * back:
                     best = step, [q] + R[3:], F[2:]
             elif _cross(R[0], R[1], R[2]) < 0 and not F[2][1] and not F[3][1]:
                 q = _meet(R[0], R[1], R[3], R[4 % n])
-                if q and G.dist(q, R[3]) < 2 * IN:
+                if q and G.dist(q, R[3]) < 2 * back:
                     best = step, [R[0], q] + R[4:], F[:1] + F[3:]
         if best is None or abs(abs(G.signed_area(best[1])) - area) > 0.09 * area:
             break
@@ -122,21 +134,21 @@ def simpler(ring, fixed):
     return r, [i for i, _ in f]
 
 
-def rects(ring, least=2.2):
+def rects(ring, loose=False):
     """(centre, eu, ev, [(u0, u1, v0, v1), ...]): the outline as rectangles, the main block first; None when
-    it is not made of right angles or needs more than four."""
+    it is not made of right angles or needs more than four. loose: bays and slanting corners are cut off."""
     c, eu, ev, hu, hv = G.obb(ring)
     P = [((q[0] - c[0]) * eu[0] + (q[1] - c[1]) * eu[1], (q[0] - c[0]) * ev[0] + (q[1] - c[1]) * ev[1]) for q in ring]
     for i in range(len(P)):
         a, b = P[i], P[(i + 1) % len(P)]
         du, dv = abs(b[0] - a[0]), abs(b[1] - a[1])
-        if min(du, dv) > 0.7 and min(du, dv) > 0.16 * max(du, dv):
+        if min(du, dv) > 0.7 and min(du, dv) > 0.16 * max(du, dv) and not (loose and max(du, dv) < 3.4):
             return None
 
     def lines(vals):
         out = []
         for x in sorted(vals):
-            if out and x - out[-1][-1] < 0.6:
+            if out and x - out[-1][-1] < (1.3 if loose else 0.6):
                 out[-1].append(x)
             else:
                 out.append([x])
@@ -165,7 +177,7 @@ def rects(ring, least=2.2):
         if not out and min(q[1] - q[0], q[3] - q[2]) < 3.4:
             return None
         out.append(q)
-    if free or abs(sum((q[1] - q[0]) * (q[3] - q[2]) for q in out) - total) > 0.07 * total:
+    if free and not loose or abs(sum((q[1] - q[0]) * (q[3] - q[2]) for q in out) - total) > (0.2 if loose else 0.07) * total:
         return None
     return c, eu, ev, out
 
