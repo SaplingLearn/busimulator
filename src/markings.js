@@ -43,7 +43,8 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
-import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { FlatBuilder, chunkFlat, lowOpenings, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { sinkFlat } from './land.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
@@ -367,19 +368,21 @@ export async function createMarkings(ctx) {
   }
 
   // ---- build: clip to the ground's cells, one batch -------------------------------------------
-  const parts = [], roadParts = []; // the top first: symbols, then lines, then paving
+  const parts = [], roadParts = [], lowParts = [], open = lowOpenings(surface); // the top first: symbols, then lines, then paving
   for (const [B, kind, far] of [[S, 'mk-symbol', MARKINGS_LOD.symbol], [L, 'mk-line', MARKINGS_LOD.line], [P, 'mk-paving', MARKINGS_LOD.paving],
     [Sr, 'mk-symbol', MARKINGS_LOD.symbol], [Lr, 'mk-line', MARKINGS_LOD.line], [Pr, 'mk-paving', MARKINGS_LOD.paving]]) {
     if (!B.idx.length) continue;
+    const low = sinkFlat(B, new FlatBuilder(), B.y < 0 ? [] : open); // what lies lower than the avenue (src/land.js)
+    if (low.idx.length) for (const piece of chunkFlat(low, ground.bounds)) lowParts.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
     const list = B.y < 0 ? roadParts : parts;
     for (const piece of chunkFlat(B, ground.bounds)) list.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
-  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze()] };
+  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze(), new ChunkedBatch(lowParts, null, 'markings-low').freeze()] };
   });
   const group = new THREE.Group();
   group.name = 'markings';
-  const batches = [[frozen[0], -10.6], [frozen[1], -10.8]].map(([f, order]) => {
-    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f === frozen[1]));
+  const batches = [[frozen[0], -10.6], [frozen[1], -10.8], [frozen[2], -10.4]].map(([f, order]) => {
+    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0]));
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);

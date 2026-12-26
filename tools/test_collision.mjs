@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, GLB_STEP_RISE, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
+import { aboveLand } from '../src/land.js';
 import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads, bakeHiding } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -407,7 +408,7 @@ if (USE_GLB && glb) {
   let bodySamples = 0, through = 0, tris = 0, risers = 0;
   const throughBy = new Map();
   t0 = performance.now();
-  for (const { pos, idx } of readGlbTriangles(glb)) {
+  for (const { pos, idx } of aboveLand(readGlbTriangles(glb))) {
     for (let t = 0; t < idx.length; t += 3) {
       tris++;
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;

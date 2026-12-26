@@ -263,8 +263,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   let canFly = false, fly = FLY_NONE, flyFast = false, tapCode = '', tapAt = 0, noLanding = 0;
   const flyVel = new THREE.Vector3();
   const under = (x, z, y) => (groundAt ? groundAt(x, z, y) : 0);
-  /** Is the body, feet at y, out of every building? */
-  const airFree = (x, y, z) => !collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z));
+  /** Is the body, feet at y, out of every building and of the ground (from the low car park towards the lawn)? */
+  const airFree = (x, y, z) => under(x, z, y) <= y + 1 && (!collision.pointInSolid || !(collision.pointInSolid(x, y + 0.05, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT / 2, z) || collision.pointInSolid(x, y + PLAYER_HEIGHT, z)));
   /** Can one stand on the ground at height g there? (not in the river, not in a wall) */
   const canStand = (g) => !collision.isFree || collision.isFree(pos.x, pos.z, PLAYER_RADIUS, g > 1.5 ? g : 0, (g > 1.5 ? g : 0) + PLAYER_HEIGHT);
 
@@ -643,7 +643,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
    */
   function freeBoom(wanted) {
     let limit = wanted;
-    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : 0)) / -dir.y));
+    if (dir.y < -1e-4) limit = Math.min(limit, Math.max(0, (focus.y - CAM_MIN_Y - (pos.y > 1.5 ? pos.y : Math.min(0, pos.y + 0.15))) / -dir.y));
     limit = roofBoom?.(focus, dir, limit, pos.y) ?? limit;
     if (!collision.pointInSolid) return limit;
     const blocked = (s) => collision.pointInSolid(focus.x + dir.x * s, focus.y + dir.y * s, focus.z + dir.z * s);

@@ -11,6 +11,8 @@
 //     D.arch(leg)          [s0, s1] of the bridge's arch
 //     D.over(x, z)         metres of clear height under the lowest deck there; Infinity when open sky
 //     D.walls()            collision walls (src/collision.js addWalls)
+//                          (all three add how low the ground itself lies there, src/land.js: `low` is the street's
+//                          own profile, 0 on a sidewalk)
 //     D.cut                the turnpike's cutting below the streets (cutting.js)
 //   markDecks(groundData)  sets `deck: true` on every road, path and rail that is drawn here instead of
 //                          painted by src/ground.js, and takes out the trees that stand in the way
@@ -26,6 +28,7 @@
 // the RIGHT of the direction of travel.
 
 import { DEEP, clipWater, createCutting } from './cutting.js';
+import { landWalls, landY } from '../land.js';
 import { lineOf, way, wayIds } from './ways.js';
 
 export const KERB = 0.15;            // READ: city standard, 6 in
@@ -264,7 +267,8 @@ export function createDecks(g) {
 
   const q = { hit: false }, walk = legs.filter((l) => !l.closed);
   const isOpen = (l, s) => l.open !== null && s > l.open[0] && s < l.open[1];
-  function groundY(x, z, y, low = 0) {
+  const groundY = (x, z, y, low = 0) => overGround(x, z, y, low + landY(x, z));
+  function overGround(x, z, y, low) {
     let best = NaN, solid = NaN, bd = Infinity;
     for (let k = 0; k < walk.length; k++) {
       const l = walk[k];
@@ -284,8 +288,9 @@ export function createDecks(g) {
    * bridges people walk on; under a flyover the street, because nothing but its own lamps stands up there.
    */
   function standY(x, z, low = 0) {
-    for (let k = 0; k < walk.length; k++) { if (walk[k].kind === 'flyover') continue; on(walk[k], x, z, 0, q); if (q.hit) return groundY(x, z, undefined, low); }
-    return groundY(x, z, 0, low);
+    low += landY(x, z);
+    for (let k = 0; k < walk.length; k++) { if (walk[k].kind === 'flyover') continue; on(walk[k], x, z, 0, q); if (q.hit) return overGround(x, z, undefined, low); }
+    return overGround(x, z, 0, low);
   }
   function laneY(x, z, layer, low = 0) {
     if (layer <= DEEP) { const y = cut.floorY(x, z); if (y === y) return y; layer = 0; } // (before and after it, a road like any other)
@@ -296,7 +301,7 @@ export function createDecks(g) {
       on(l, x, z, 0, q);
       if (q.hit && !(q.y <= top) && (layer >= (l.layer ?? 1) || !isOpen(l, q.s))) top = q.y;
     }
-    return top === top ? top : low;
+    return top === top ? top : low + landY(x, z);
   }
   function over(x, z) {
     let h = Infinity;
@@ -380,6 +385,7 @@ export function createDecks(g) {
       const c = p.box, n = (k + 1) % 4;
       add(c[k * 2], c[k * 2 + 1], c[n * 2], c[n * 2 + 1], -2, p.top - 0.8, 'pier');
     }
+    W.push(...landWalls());
     return W;
   }
   const station = (l, s) => {

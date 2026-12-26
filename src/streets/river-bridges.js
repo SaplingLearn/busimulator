@@ -18,6 +18,7 @@ import { onBank } from './bank.js';
 import { buildParkway } from './parkway.js';
 import { bankUniforms } from './water-light.js';
 import { cuttingMask, drawCutting } from './cutting-draw.js';
+import { drawLand } from './land-draw.js';
 import { createSkyline } from './skyline.js';
 import { createWaterLife } from './water-life.js';
 import { lookUniforms } from '../look.js';
@@ -40,6 +41,7 @@ function* planSteps({ data, river, surface = null, collision = null, net = null 
   yield;
   onBank(decks); // the noise bank is ground too
   drawCutting(decks.cut, K, data);
+  drawLand(K); // the steps and walls where the ground lies lower than the avenue (src/land.js)
   yield;
   const walls = [...decks.walls(), ...decks.cut.walls(), ...water.walls, ...road.walls];
   decks.paintLow = paint?.low ?? null; // and the rest by src/markings.js
