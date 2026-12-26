@@ -130,9 +130,9 @@ NEXT_DOOR = {
     "way/1258740891", "way/1258740883", "relation/9685913", "way/29513109", "relation/9685917",   # 855, 875, 874-880 (a church), 900 and 912 Beacon Street
     "way/1235203387", "way/722271645",                              # 455-457 and 461 Park Drive
     "relation/9685931", "relation/9685928", "relation/9685926",     # 5, 15 and 21 Euston Street
-    "way/1119478977",                                               # 1028 Commonwealth Avenue
 }
 NEXT_DOOR |= CLOSEUP.west_front.IDS                                # the street front west of 1030 Commonwealth Avenue
+NEXT_DOOR |= CLOSEUP.avenue_west.IDS - {CLOSEUP.avenue_west.R1010}   # five buildings of the western avenue (1010 is BU's)
 FILL_IN_IDS |= NEXT_DOOR
 # CONTEXT_AREAS: every OSM building whose centroid falls inside one of these rings ([lng, lat]) is
 # modelled, whoever owns it, except the SKIP_TYPES / SKIP_AMENITY ones, building=roof canopies and
@@ -11496,7 +11496,7 @@ def landmark_cilse(mesh, b, ctx, rng, vols):
 #     carry: the 1915 outer wall round the field, its 2008 wrought-iron section along Harry Agganis
 #     Way (READ), the right-field pavilion (the grandstand, way/29680684, skipped as a building type)
 #     with its 1960 press box, and the blank billboard and press-box roof panels facing I-90 (READ).
-#   - 1065 Comm Ave (way/29680682; 1929 showroom, Art Deco centre, a grocery today, READ).
+#   - 1065 Comm Ave (way/29680682), the showroom of 1929: tools/closeup/avenue_west.py.
 #   - The Packard Building, 1079-1089 Comm Ave (relation/65401), and the street front round it: tools/closeup/west_front.py.
 # ------------------------------------------------------------------------------------------------
 
@@ -11916,99 +11916,6 @@ def west_end_nickerson(mesh, ctx):
     mesh.box("trim_metal", c, pe, 7.6, 0.7, 8.6, 9.0, top_mat="trim_metal", bottom=True)
     mesh.box("west_panel", c, pe, 7.3, 0.2, 9.0, 13.3, top_mat="trim_metal", bottom=True)
     return max(top, 13.3)
-
-
-def landmark_west_end_1065(mesh, b, ctx, rng, vols):
-    """1065 Comm Ave: a 1929 auto showroom (Commonwealth Chevrolet; Harold Field Kellogg), a grocery
-    today (READ). One tall showroom storey of display glass between cream piers on the Comm Ave
-    front (8b Type A), buff brick elsewhere, a parapet with a cream coping, and the Art Deco centre
-    (READ) as a raised cream pavilion over the entrance: stepped top, fluted pilasters, a stepped
-    relief over the glazed entrance (the ornament is the generic Art Deco grammar, ESTIMATE; which
-    part of the front is the centre is ESTIMATE: the middle of the forward, eastern block). No name
-    or brand anywhere."""
-    det = mesh.detail
-    v = vols[0]
-    v.use, v.blk_off = "retail", True
-    YE, YP = 6.6, 7.8          # ESTIMATE: one double-height showroom storey (8b: storeys 3.4-6.2 m) and its parapet
-    raw = v.rings[0]
-    n_ = len(raw)
-    norms = [right_normal(raw[i], raw[(i + 1) % n_]) for i in range(n_)]
-    # the east side is drawn on the OSM line: the Alcorn St sidewalk runs half a metre from it
-    east = [nn[0] > 0.8 for nn in norms]
-    ring_o = offset_ring_var(raw, [0.0 if e else WALL_OUT for e in east])
-    ctx.record(offset_ring_var(raw, [-WALL_OUT if e else 0.0 for e in east]), 0.0, YP)
-    mat = "facade_" + str(h32(v.key) % len(FACADE_TINTS))
-    vb, vt = band_v(B_ORD_SHOW)
-    fronts = []
-    for i in range(n_):
-        a, b2 = ring_o[i], ring_o[(i + 1) % n_]
-        L = dist(a, b2)
-        if L < 0.05:
-            continue
-        nn = norms[i]
-        if nn[1] < -0.8 and L > 6.0:
-            nb = max(1, round(L / 8.0))
-            mesh.wall(mat, a, b2, -0.2, YE, (0.0, float(nb), vb, vt))
-            light_windows(ctx, v, B_ORD_SHOW, a, b2, -0.2, YE, nb, nn, floor=0)
-            fronts.append((a, b2, nn, L, nb))
-        else:
-            mesh.wall("wall_buff", a, b2, -0.2, YE)
-        w = LmbWall(a, b2, nn)
-        mesh.wall("wall_buff", a, b2, YE, YP)
-        lmb_quad(mesh, "wall_buff", [w.P(0, YE, -0.3), w.P(L, YE, -0.3), w.P(L, YP, -0.3), w.P(0, YP, -0.3)], (-nn[0], 0.0, nn[1]))
-        w.block(mesh, "ord_cream", 0.0, L, YP, YP + 0.14, -0.36, 0.08, "fud")
-        if nn[1] < -0.8:
-            # close up: the cream base course and sill band of the display windows
-            w.block(det, "ord_cream", 0.0, L, -0.2, 0.35, 0.0, 0.08, "fu")
-            w.block(det, "ord_cream", 0.0, L, YE - 0.12, YE + 0.05, 0.0, 0.1, "fud")
-    mesh.flat("roof_gravel", [ring_o], YE, True)
-    # rooftop plant (a grocery's condensers), at interior points
-    centre, eu, ev, hu, hv = obb(raw)
-    for (su, sv, sx, sy, h) in ((0.3, 0.2, 2.2, 1.4, 1.6), (-0.25, 0.35, 1.6, 1.2, 1.3), (0.05, -0.3, 3.0, 1.0, 1.1)):
-        c = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-        mesh.box("mech", c, eu, sx, sy, YE, YE + h, top_mat="mech")
-    top = YP + 0.14
-    if not fronts:
-        return top
-    # the Art Deco centre, on the forward (southernmost) front block
-    a, b2, nn, L, nb = min(fronts, key=lambda f: (f[0][1] + f[1][1]))
-    w = LmbWall(a, b2, nn)
-    uc, HW = L / 2, 5.0
-    Y1, Y2, Y3 = 9.0, 9.9, 10.8
-    O = 0.5
-    N, E = w.N, w.E
-    dw, dh = 2.2, 5.4          # the entrance opening, half width and height
-    for (u0, u1, y0, y1) in ((uc - HW, uc - dw, -0.2, Y1), (uc + dw, uc + HW, -0.2, Y1), (uc - dw, uc + dw, dh, Y1)):
-        lmb_quad(mesh, "ord_cream", [w.P(u0, y0, O), w.P(u1, y0, O), w.P(u1, y1, O), w.P(u0, y1, O)], N)
-    w.block(mesh, "ord_cream", uc - HW, uc + HW, -0.2, Y1, -1.0, O, "ulr")
-    w.block(mesh, "ord_cream", uc - 3.2, uc + 3.2, Y1, Y2, -0.8, O - 0.15, "fulr")
-    w.block(mesh, "ord_cream", uc - 1.4, uc + 1.4, Y2, Y3, -0.5, O - 0.3, "fulr")
-    # the entrance: reveals, recessed glass with steel bars, lit after dark while the store is open
-    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, dh, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc - dw, dh, O)], (0.0, -1.0, 0.0))
-    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, -0.2, 0.15), w.P(uc - dw, dh, 0.15), w.P(uc - dw, dh, O), w.P(uc - dw, -0.2, O)], E)
-    lmb_quad(mesh, "ord_cream", [w.P(uc + dw, -0.2, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc + dw, -0.2, O)], (-E[0], 0.0, -E[2]))
-    lmb_quad(mesh, "glass_dark", [w.P(uc - dw, 0.0, 0.15), w.P(uc + dw, 0.0, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc - dw, dh, 0.15)], N)
-    _lit_quad(ctx, a, b2, nn, 0.18, (uc - dw + 0.1) / L, (uc + dw - 0.1) / L, 0.1, dh - 0.1, "lit_soft", [(16.8, 23.1)])
-    for f in (-1.0, -0.33, 0.33, 1.0):
-        u = uc + f * (dw - 0.05)
-        w.bar(det, "cas_metal", u - 0.05, u + 0.05, 0.0, dh, 0.06, o0=0.15)
-    for y in (0.15, 2.6, 3.4):
-        w.bar(det, "cas_metal", uc - dw, uc + dw, y - 0.05, y + 0.05, 0.06, o0=0.15)
-    # fluted pilasters rising through the stepped top
-    for f in (-4.35, -2.75, 2.75, 4.35):
-        u = uc + f
-        w.block(mesh, "ord_cream", u - 0.35, u + 0.35, -0.2, Y1 + 0.5, O, O + 0.25, "fulr")
-        for df in (-0.2, 0.0, 0.2):
-            w.block(det, "row_trim_s", u + df - 0.045, u + df + 0.045, 0.5, Y1 - 0.2, O + 0.25, O + 0.27, "flr")
-        w.block(det, "ord_cream", u - 0.42, u + 0.42, -0.2, 0.5, O, O + 0.32, "fulr")
-    # a stepped relief over the entrance, and three incised lines on the outer bays
-    for j, (hw2, y0, y1) in enumerate(((1.9, 6.0, 6.5), (1.4, 6.5, 7.1), (0.9, 7.1, 7.8), (0.4, 7.8, 8.5))):
-        w.block(det, "trim_stone", uc - hw2, uc + hw2, y0, y1, O, O + 0.06 + 0.03 * j, "fudlr")
-    for su in (-1, 1):
-        for y in (6.3, 6.7, 7.1):
-            u0, u1 = sorted((uc + su * 3.15, uc + su * 3.95))
-            w.block(det, "row_trim_s", u0, u1, y, y + 0.08, O, O + 0.02, "fud")
-    return max(top, Y3)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -12778,12 +12685,12 @@ LANDMARK_FN.update({
 })
 
 # ---- west-end ----
-FILL_IN_IDS.update({"way/29680682", "relation/65401"})   # 1065 Comm Ave and the Packard Building (outside CONTEXT_AREAS)
+FILL_IN_IDS.update({"relation/65401"})   # the Packard Building (outside CONTEXT_AREAS)
 LANDMARKS.update({
     "way/212129920": "west_end_braves",    # Braves Field ticket office (BU Police); also builds Nickerson's wall and stand
-    "way/29680682": "west_end_1065",
     "relation/65401": "west_front",
     **{ref: "west_front" for ref in CLOSEUP.west_front.IDS},
+    **{ref: "avenue_west" for ref in CLOSEUP.avenue_west.IDS},
     CLOSEUP.west_small.SHOP_ROW: "west_small_860",
     CLOSEUP.west_small.COTTAGE: "west_small_996",
 })
@@ -12791,8 +12698,8 @@ HEIGHT_OVERRIDES.update({
 })
 LANDMARK_FN.update({
     "west_end_braves": landmark_west_end_braves,
-    "west_end_1065": landmark_west_end_1065,
     "west_front": lambda *a: CLOSEUP.west_front.build(*a),   # tools/closeup/west_front.py
+    "avenue_west": lambda *a: CLOSEUP.avenue_west.build(*a),   # tools/closeup/avenue_west.py
     "west_small_860": CLOSEUP.west_small.shops_860,
     "west_small_996": CLOSEUP.west_small.cottage_996,
 })
@@ -14462,8 +14369,7 @@ ORD_TYPE_BY_ID = {
 # Second-rank rows that must face the street they really stand on, not their address.
 ORD_FRONT_STREET = {"relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road",
                     # (nearest to a service alley with a name; the footways end on their avenue walls)
-                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue",
-                    "way/1189678818": "Commonwealth Avenue"}   # 874-880: no address in OSM; its shops face the avenue
+                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue"}
 # A row front on a corner: its second street wall has the shop storey too.
 ROWS_CORNER = {"way/485214630"}
 # Storeys above the raised basement where a published count beats OSM's: 213 Bay State Road, opened 2005,
