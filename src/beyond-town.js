@@ -4,8 +4,8 @@ import earcut from 'three/src/extras/lib/earcut.js';
 import { ROOF, STYLE } from './beyond-kinds.js';
 import { groupsOf, orderTriangles, packFacing } from './facing.js';
 
-/** m: nearer than `near` houses have their true outline and roof, small ones farther away than `low` are left out; the grid's cell and sub-boxes are those of src/chunks.js. */
-export const BEYOND = { near: 300, low: 750, cell: 200, sub: 4, road: -0.15 };
+/** m: nearer than `near` houses have their true outline and roof, small ones farther away than `low` and ordinary ones farther than `mid` are left out (there they are a few pixels in the haze); the grid's cell and sub-boxes are those of src/chunks.js. */
+export const BEYOND = { near: 300, low: 750, mid: 1700, cell: 200, sub: 4, road: -0.15 };
 const S = STYLE, R = ROOF, hyp = Math.hypot;
 export const linear = (hex) => [hex >> 16, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return Math.round(255 * (c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); });
 
@@ -139,15 +139,15 @@ const FLAT = FLAT_ROOFS.map(linear), PITCH = PITCHED.map(linear), GREY = linear(
 
 /** Everything that stands: the parts of the batch. A step for every cell of the grid. */
 export function* townSteps(A, meta, palette) {
-  const low = (b, q) => b.high < 10.5 && Math.abs(q.reduce((a, v, i) => a + (i & 1 ? 0 : v * q[(i + 3) % q.length] - q[(i + 2) % q.length] * q[i + 1]), 0)) < 400; // under 200 square metres
-  const W = each(WALLS), cells = new Map(), B = meta.bounds, cell = (x, z) => { const i = Math.floor(x / BEYOND.cell), j = Math.floor(z / BEYOND.cell), k = i * 4096 + j; if (!cells.has(k)) cells.set(k, { cell: [i, j], near: null, far: new Mass(), low: new Mass() }); return cells.get(k); };
+  const mid = (b) => b.high < 17, low = (b, q) => b.high < 10.5 && Math.abs(q.reduce((a, v, i) => a + (i & 1 ? 0 : v * q[(i + 3) % q.length] - q[(i + 2) % q.length] * q[i + 1]), 0)) < 400; // under 200 square metres
+  const W = each(WALLS), cells = new Map(), B = meta.bounds, cell = (x, z) => { const i = Math.floor(x / BEYOND.cell), j = Math.floor(z / BEYOND.cell), k = i * 4096 + j; if (!cells.has(k)) cells.set(k, { cell: [i, j], near: null, far: new Mass(), mid: new Mass(), low: new Mass() }); return cells.get(k); };
   let o = 0, last = null;
   for (let i = 0; i < A.counts.length; i++) {
     const n = A.counts[i], p = new Array(n * 2), feet = A.feet.subarray(o, o + n); for (let k = 0; k < n * 2; k++) p[k] = A.corners[o * 2 + k] / 10; o += n;
     let x = 0, z = 0; for (let k = 0; k < n * 2; k += 2) { x += p[k] / n; z += p[k + 1] / n; }
     const b = { style: A.style[i], roof: A.roof[i], seed: A.seed[i], high: A.high[i] / 10, eave: A.eaves[i] / 10 }, c = cell(x, z), out = Math.max(B.minX - x, x - B.maxX, B.minZ - z, z - B.maxZ);
     if (out < BEYOND.near + BEYOND.cell) house(c.near ??= new Mass(), W, p, feet, b, true); // nobody gets nearer than the edge
-    const q = plain(p, out > 450 ? 2.6 : 1.6); house(low(b, q) ? c.low : c.far, W, q, q.length === p.length ? feet : shared(p, feet, q), b, false);
+    const q = plain(p, out > 450 ? 2.6 : 1.6); house(low(b, q) ? c.low : mid(b) ? c.mid : c.far, W, q, q.length === p.length ? feet : shared(p, feet, q), b, false);
     if (last !== c) { if (last) yield; last = c; }
   }
   // the banks of the river: a wall of stone or a slope of stones into the water (y -1.05), and what carries the streets over it
@@ -170,6 +170,7 @@ export function* townSteps(A, meta, palette) {
     if (c.near) parts.push({ mass: c.near, kind: 'beyond-near', near: 0, far: BEYOND.near, cell: c.cell });
     // (a kind has one band for all its parts: src/culling.js)
     parts.push({ mass: c.far, kind: c.near ? 'beyond-far' : 'beyond-out', near: c.near ? BEYOND.near : 0, far: Infinity, cell: c.cell });
+    parts.push({ mass: c.mid, kind: c.near ? 'beyond-far-mid' : 'beyond-out-mid', near: c.near ? BEYOND.near : 0, far: BEYOND.mid, cell: c.cell });
     parts.push({ mass: c.low, kind: c.near ? 'beyond-far-low' : 'beyond-out-low', near: c.near ? BEYOND.near : 0, far: BEYOND.low, cell: c.cell });
   }
   return yield* frozen(parts.filter((p) => p.mass.idx.length));
