@@ -1,22 +1,26 @@
 // What the trees let go: leaves in autumn, petals under the trees in bloom, now and then a leaf in summer.
 //
-// COUNT pieces in one draw call. A piece leaves the crown of a tree near the eye, swings and turns down the wind,
-// lies on the ground for a while and is gone; then it starts again from another tree. The whole way is worked out in
-// the vertex shader from where and when it left, so nothing is moved here: update() only looks at a few pieces a
-// frame and sends those off again whose time is over or that the player has left behind.
+// COUNT pieces in one draw call. A piece leaves the crown of a tree near the eye, swings and turns down the wind, which
+// comes in gusts, lies on the ground for a while and is gone; then it starts again from another tree. What comes down in
+// a gutter or beside a wall is swept against it and lies there longest. The whole way is worked out in the vertex shader
+// from where and when it left, so nothing is moved here: update() only looks at some pieces every few frames and sends
+// those off again whose time is over or that the player has left behind.
 import * as THREE from 'three';
 import { KINDS } from './trees/kinds/index.js';
 import { hash01 } from './trees/hash.js';
-import { skyUniforms } from './look.js';
+import { lookUniforms, skyUniforms } from './look.js';
 
-const COUNT = { summer: 60, autumn: 520, winter: 0, spring: 520 };
+const COUNT = { summer: 60, autumn: 520, winter: 0, spring: 960 }; // (a petal has half the triangles of a leaf)
 const SHARE = { low: 0, medium: 0.5, high: 1, ultra: 1 };
 const NEAR = 32, GONE = 48;             // m from the eye: trees that let go; a piece this far away starts again elsewhere
-const LIE = { summer: [5, 14], autumn: [8, 24], spring: [6, 16] }; // s on the ground
+const LIE = { summer: [5, 14], autumn: [8, 24], spring: [12, 40] }; // s on the ground
 const LEAF = { size: [0.07, 0.12], fall: [0.75, 1.25] }, PETAL = { size: [0.045, 0.07], fall: [0.45, 0.75] }; // m long, m/s
 const WIND = [0.52, 0.17];              // m/s, east and south
 const AHEAD = 10;                       // m before the eye
-const LOOK_AT = 24, TREES_EVERY = 0.7;  // pieces a frame; s between two looks for the trees near by
+const LOOK_AT = 72, EVERY = 3, TREES_EVERY = 0.7; // so many pieces every so many frames; s between two looks for the trees near by
+// Gusts: the wind blows with 1 + the sum of a sin(w t + p); its way is known at once, here and in the shader. [a, w, p]
+const GUSTS = [[0.5, 0.41, 0], [0.4, 1.07, 1.3]], GUST_WAY = 0.045; // the third number: a gust comes over the street from the west, 1/m
+const SWEEP = { kerb: 2.6, wall: 1.6, share: 0.8, longer: 2.2 }; // m: what lands so near a kerb (on the road) or a wall is swept there; how many are; how much longer they lie
 const BARE = new Set(['conifer', 'pine', 'shrub']);
 
 /** A leaf 1 long, folded a little along its middle: 8 triangles. */
@@ -29,10 +33,23 @@ function leafGeometry() {
   return g;
 }
 
+/** A petal 1 long, hollow along its length: 4 triangles. */
+function petalGeometry() {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-0.14, 0.12, -0.5, 0.14, 0.12, -0.5, -0.42, 0, 0.08, 0.42, 0, 0.08, -0.22, 0.13, 0.5, 0.22, 0.13, 0.5], 3));
+  g.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]); g.computeVertexNormals();
+  return g;
+}
+
+/** How far the wind has blown in s seconds from time t on (s of its mean strength), where a gust arrives by `at`. */
+function blown(t, s, at) { let k = s; for (let i = 0; i < GUSTS.length; i++) { const a = GUSTS[i][0], w = GUSTS[i][1], p = GUSTS[i][2] - at; k -= (a / w) * (Math.cos(w * (t + s) + p) - Math.cos(w * t + p)); } return k; }
 const PARS = /* glsl */ `
 attribute vec4 iFrom; // where it left, and when (s)
 attribute vec4 iWay;  // height of the ground, s in the air, s on the ground, a number of its own
 attribute vec4 iLook; // colour, length
+attribute vec2 iSwept; // how far from where the wind alone would lay it, m east and south
+/** How far the wind has blown in s seconds from time t on (s of its mean strength). */
+float driftWay(float t, float s, float at) { return s${GUSTS.map(([a, w, p]) => ` - ${(a / w).toFixed(4)} * (cos(${w} * (t + s) + ${p.toFixed(2)} - at) - cos(${w} * t + ${p.toFixed(2)} - at))`).join('')}; }
 uniform float uDriftT;
 varying vec3 vPiece; varying float vThin;
 vec3 driftTurn(vec3 v, vec3 a) {
@@ -45,9 +62,9 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
   const petals = season === 'spring';
   const trees = plan.trees.filter((t) => !BARE.has(t.kind) && t.h > 3 && KINDS[t.kind] && (!petals || KINDS[t.kind].blossom));
   if (!trees.length) return null;
-  const geometry = leafGeometry(), A = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-  const from = A(4), way = A(4), look = A(4);
-  geometry.setAttribute('iFrom', from); geometry.setAttribute('iWay', way); geometry.setAttribute('iLook', look); geometry.instanceCount = 0;
+  const geometry = petals ? petalGeometry() : leafGeometry(), A = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
+  const from = A(4), way = A(4), look = A(4), swept = A(2);
+  geometry.setAttribute('iFrom', from); geometry.setAttribute('iWay', way); geometry.setAttribute('iLook', look); geometry.setAttribute('iSwept', swept); geometry.instanceCount = 0;
   const uT = { value: 0 }, material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uDriftT: uT, skySun: skyUniforms.skySun, skySunC: skyUniforms.skySunC, skySunVis: skyUniforms.skySunVis });
@@ -60,7 +77,7 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
       .replace('#include <begin_vertex>', /* glsl */ `
         float aloft = min(age, iWay.y), size = iLook.w * smoothstep(0.0, 0.4, age) * (1.0 - smoothstep(iWay.z - 0.8, iWay.z, age - iWay.y));
         vec3 at = vec3(iFrom.x, mix(iFrom.y, iWay.x + 0.012, down), iFrom.z);
-        at.xz += vec2(${WIND[0]}, ${WIND[1]}) * aloft * (0.6 + 0.8 * iWay.w);
+        at.xz += vec2(${WIND[0]}, ${WIND[1]}) * (driftWay(iFrom.w, aloft, iFrom.x * ${GUST_WAY}) * (0.6 + 0.8 * iWay.w)) + iSwept * smoothstep(0.45, 1.0, down);
         at.xz += vec2(sin(aloft * 1.9 + n0), cos(aloft * 1.5 + n0 * 3.0)) * 0.34 * smoothstep(0.0, 1.5, aloft);
         at.y += 0.10 * sin(aloft * 3.8 + n0) * free * smoothstep(0.0, 1.0, aloft);
         vec3 transformed = at + driftTurn(position * size, turn);
@@ -84,7 +101,7 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
     colours[k] = list.map((h) => c0.setHex(h).toArray());
   }
   const shape = petals ? PETAL : LEAF;
-  const near = new Int32Array(160); let nNear = 0, waitTrees = 0, aimX = 0, aimZ = 0, share = 1, next = 0, dice = 1, first = true;
+  const near = new Int32Array(160); let nNear = 0, waitTrees = 0, aimX = 0, aimZ = 0, share = 1, next = 0, dice = 1, first = true, turn = 0, since = null;
   const R = () => hash01(dice = (dice + 1) % 1e6, 71), between = ([a, b]) => a + (b - a) * R();
 
   function findTrees(x, z) {
@@ -93,6 +110,21 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
       const dx = trees[i].x - x, dz = trees[i].z - z; if (dx * dx + dz * dz < NEAR * NEAR) near[nNear++] = i; else skip++;
     }
   }
+  /** Channel k of the map of the kerbs and walls (src/look-fields.js) at a place: 0 metres to the kerb, below 0 on the road; 1 to a wall. */
+  const half = THREE.DataUtils.fromHalfFloat;
+  function field(x, z, k) {
+    const im = lookUniforms.lookField.value.image, b = lookUniforms.lookBox.value, w = im.width, h = im.height; if (w < 2) return 9;
+    const u = Math.min(w - 1.001, Math.max(0, (x - b.x) * b.z * w - 0.5)), v = Math.min(h - 1.001, Math.max(0, (z - b.y) * b.w * h - 0.5)), c = Math.floor(u), r = Math.floor(v), i = (r * w + c) * 2 + k, d = im.data;
+    const n = half(d[i]) + (half(d[i + 2]) - half(d[i])) * (u - c), s = half(d[i + w * 2]) + (half(d[i + w * 2 + 2]) - half(d[i + w * 2])) * (u - c);
+    return n + (s - n) * (v - r);
+  }
+  const off = { x: 0, z: 0 };
+  /** From (x, z): how far to go for `to` metres on channel k. */
+  function toward(x, z, k, at, to) {
+    const gx = field(x + 0.7, z, k) - field(x - 0.7, z, k), gz = field(x, z + 0.7, k) - field(x, z - 0.7, k), g = Math.hypot(gx, gz);
+    if (g < 0.7) return false;   // no straight edge here
+    off.x = gx / g * (to - at); off.z = gz / g * (to - at); return true;
+  }
   /** Send piece i off. midway: somewhere on its way already, so that the air is never empty at first. */
   function start(i, now, midway) {
     if (!nNear) { from.setXYZW(i, 0, 0, 0, now); way.setXYZW(i, 0, 1, 0, 0); look.setXYZW(i, 0, 0, 0, 0); return; }
@@ -100,9 +132,17 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
     let t = null, best = Infinity;
     for (let k = 0; k < 3; k++) { const o = trees[near[Math.floor(R() * nNear) % nNear]], d = (o.x - aimX) ** 2 + (o.z - aimZ) ** 2; if (d < best) { best = d; t = o; } }
     const a = R() * 6.2832, r = Math.sqrt(R()) * (t.w ?? 4) * 0.45, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r, y0 = t.y ?? 0;
-    const y = y0 + t.h * (0.42 + 0.45 * R()), own = R(), air = (y - y0) / between(shape.fall), k = air * (0.6 + 0.8 * own), lie = between(LIE[season]);
-    const ground = heightAt?.(x + WIND[0] * k, z + WIND[1] * k) ?? y0, list = colours[t.kind], c = list[Math.floor(R() * list.length) % list.length], tone = 0.8 + 0.4 * R();
-    from.setXYZW(i, x, y, z, midway ? now - R() * (air + lie * 0.9) : now + R() * 1.5);
+    const y = y0 + t.h * (0.42 + 0.45 * R()), own = R(), air = (y - y0) / between(shape.fall), n0 = own * 6.2831853; let lie = between(LIE[season]);
+    const left = now + R() * 1.5, before = midway ? R() * (air + lie * 0.9) : 0, t0 = midway ? now - before : left;
+    // where the wind lays it (as in the shader), and what sweeps it on from there
+    const k = blown(t0, air, x * GUST_WAY) * (0.6 + 0.8 * own), lx = x + WIND[0] * k + Math.sin(air * 1.9 + n0) * 0.34, lz = z + WIND[1] * k + Math.cos(air * 1.5 + n0 * 3) * 0.34;
+    off.x = off.z = 0;
+    if (R() < SWEEP.share) {
+      const kerb = field(lx, lz, 0), wall = field(lx, lz, 1), rest = R() * R();
+      if ((kerb < -0.05 && kerb > -SWEEP.kerb && toward(lx, lz, 0, kerb, -0.05 - 0.4 * rest)) || (wall < SWEEP.wall && toward(lx, lz, 1, wall, 0.08 + 0.4 * rest))) lie *= SWEEP.longer;
+    }
+    const ground = heightAt?.(lx + off.x, lz + off.z) ?? y0, list = colours[t.kind], c = list[Math.floor(R() * list.length) % list.length], tone = 0.8 + 0.4 * R();
+    from.setXYZW(i, x, y, z, t0); swept.setXY(i, off.x, off.z);
     way.setXYZW(i, ground, air, lie, own);
     look.setXYZW(i, c[0] * tone, c[1] * tone, c[2] * tone, between(shape.size));
   }
@@ -111,9 +151,11 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
     setQuality(q) { share = SHARE[q] ?? 1; mesh.visible = share > 0; },
     update(dt, c = ctx) {
       if (!share) return;
-      const now = uT.value = c.clock.seconds, x = c.camera.position.x, z = c.camera.position.z, n = Math.round(max * share);
+      since ??= c.clock.seconds; // (the clock counts from 1970: a shader's numbers could not tell two minutes apart)
+      const now = uT.value = c.clock.seconds - since, x = c.camera.position.x, z = c.camera.position.z, n = Math.round(max * share);
       if ((waitTrees -= dt) <= 0 || first) { waitTrees = TREES_EVERY; findTrees(x, z); }
       const m = c.camera.matrixWorld.elements; aimX = x - m[8] * AHEAD; aimZ = z - m[10] * AHEAD;
+      if (!first && ++turn % EVERY) return;
       let moved = false;
       for (let j = 0, all = first ? max : LOOK_AT; j < all; j++) {
         const i = next; next = (next + 1) % max;
@@ -122,7 +164,7 @@ export function createDrift(ctx, { plan, season = 'summer', heightAt }) {
         if (far || age > way.array[i * 4 + 1] + way.array[i * 4 + 2] || age < -5) { start(i, now, far); moved = true; }
       }
       first = false;
-      if (moved) { from.needsUpdate = way.needsUpdate = look.needsUpdate = true; }
+      if (moved) { from.needsUpdate = way.needsUpdate = look.needsUpdate = swept.needsUpdate = true; }
       geometry.instanceCount = nNear || moved ? n : geometry.instanceCount;
     },
   };
