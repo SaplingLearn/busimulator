@@ -1,0 +1,42 @@
+# The ground round Student Village 1, and the ways to the gym and the arena
+
+World metres, x east, z south. Code: `src/stuvi-grounds.js` (paving, lawns, beds, trees, benches, tables),
+`tools/closeup/stuvi_grounds.py` (walls, railing, court bank, stone), `tools/streets/parts/stuvi_grounds.mjs` (what grows).
+
+## Sources
+- State air photos, spring 2021, 2023 and 2025, federal ones of 2019 (tiles.arcgis.com, services `orthos2021`, `orthos2023`,
+  `Massachusetts_Aerial_Imagery_2025`, `USGS_Orthos_2019`): looked at only.
+- Federal lidar of 2021 (`MA_CentralEastern_1_2021`): levels, tree places and heights.
+- The landscape architect's page (wileen-kao-nd12.squarespace.com/boston-university-student-village-arena, 8 undated photos)
+  and one photo of the housing page of 10 Buick Street (uploaded August 2025): looked at only.
+- OpenStreetMap: footways, steps, doors, two benches. The lamps are the ones already in `street-records.json`.
+- Nothing from Google.
+
+## What is there (confidence)
+- Red brick walks through clipped lawns, beds and small trees, not concrete (high). The lawn before the main door is a rounded
+  triangle between three walks, not an oval (high).
+- North court: paving rings round (-695, -282.5), a raised edge at r 9.5 with a planted bank half a metre up, a wall to the street (high).
+- A brick square joins the alley, x -794 to -770, then a long lawn, with a wall and no way through towards the car park (high).
+- Alley: thirteen squares framed in pale stone, five surely planted (which, medium). The row of eight trees drawn before is gone.
+- One upright rough pale stone on a low block in tall grass and orange lilies. Here a plain tapered shaft; its hollows are left out.
+- Buick Street's west sidewalk is brick from wall to kerb (high).
+- FitRec's wall to the lawn is plain, without windows (one photo, high).
+
+## What the flat ground costs
+The real ground falls 8 m to the river. Left out: the 4.2 m of steps to Buick Street (two pale bands mark head and foot), the
+storey between the courts, the 8.4 m drop behind the lawn's wall (the car park lies level behind it), the sunken bed at the west
+tower (its railing stands on level ground), the slope of the lawns.
+
+## Estimates
+All colours; the stone's height (2.3 m); the wall's look; the places of the three tables and the two benches on the terrace; the
+size of the shrubs. Outlines are within about 1 m of the air photo; the terrace, the east bed, the north bank and the walls were
+not laid over it again. A few trees were moved off a walk or behind the bank's wall.
+One recorded lamp, (-694.6, -245.4), stands in the brick of the east walk; the walk or the record is about 1 m out.
+
+## NOT RESOLVED
+1. The stone's artist, title and true height. 2. Kinds of trees and shrubs. 3. Number and places of tables and benches on the terrace.
+4. Bike racks: none seen, none drawn. 5. What the south-west walk and the raised landing at FitRec's north-east corner (x -704 to
+-695, z -219 to -216; not built) lead to. 6. Whether the edge at r 9.5 is a seat; what furniture the north court has (in shadow).
+7. The step-free way from Buick Street to the south court. 8. The parapet's material, any fence on it. 9. Which alley squares are
+planted today. 10. FitRec's north wall and the arena's alley wall at eye level: no windows invented. 11. The car park's true rows:
+only its asphalt is new, the bays are the ones worked out before.

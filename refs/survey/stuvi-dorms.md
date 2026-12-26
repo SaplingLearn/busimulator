@@ -58,5 +58,5 @@ them. No names or numbers are on any of the buildings, and the market sign by St
 9. Why Claflin is filed 11 ft lower than its twins.
 10. The halls after dark. 11. Exact shades of every colour.
 
-Left out, not unknown: the court's oval lawn, sculpture and planters, the terrace of three risers before StuVi II's door,
+Left out, not unknown: (the court's lawn, stone and beds are built since: stuvi-grounds.md) the terrace of three risers before StuVi II's door,
 the glow of the red roof lights.

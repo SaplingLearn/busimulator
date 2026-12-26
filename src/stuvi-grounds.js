@@ -11,7 +11,7 @@ export const AREA = {
   // everything south of the car park's wall that is not paved is lawn or bed; runs on under the buildings
   green: [-794, -276.8, -782, -274.8, -766, -272, -750, -269.6, -733.6, -267, -728.2, -262.3, -724.5, -262, -724.5, -253, -707, -250, -686, -247, -684, -226, -677.5, -225, -675.3, -209, -749, -221, -745, -245, -778, -250, -782, -262],
   square: [-794, -277, -770.3, -273, -770.6, -265, -773, -262.2, -785.5, -261, -792, -260],
-  terrace: [-716, -261, -684, -255.5, -686, -246.6, -698.4, -247, -702, -247.6, -706.5, -246.8, -711, -250, -712.6, -252.6, -716, -253],
+  terrace: [-716, -261, -684, -255.5, -686, -246.6, -698.4, -247, -702, -247.6, -706.5, -246.8, -711, -250, -712.6, -252.4, -716, -255],
   steps: [-689.6, -222.9, -688.6, -218.4, -673.2, -216.2, -673.8, -220.6],
 };
 /** The walks: [half width, x, z, ...] along the mapped footways. */
@@ -76,7 +76,7 @@ export function stuviGrounds(P, L, { rect, ring, hit }, col, data, surface) {
 
 /** Buick Street's west sidewalk in brick, wall to kerb, as strips that end where the kerb stone, a ramp or an apron begins. */
 function buick(surface) {
-  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-676, -219], [-678.8, -224], [-677.8, -227.4], [-673.6, -228], [-667.4, -269], [-670.5, -276], [-672.8, -277.2], [-672.8, -284.4]], out = [];
+  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-676, -219], [-678.8, -224], [-677.8, -227.4], [-673.6, -228], [-668.6, -270], [-671.2, -274.5], [-673, -275.8], [-672.8, -284.4]], out = [];
   const at = (z) => { let i = 1; while (i < back.length - 1 && back[i][1] > z) i++; const [a, b] = [back[i - 1], back[i]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
   const kerb = (z) => { let x = at(z); while (x < -640 && !(surface.kerbDist(x, z) < 0.17 || surface.surfaceY(x, z) < -0.002)) x += 0.05; return x; };
   let last = null;
