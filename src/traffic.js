@@ -52,7 +52,7 @@ export const DRAW = {
     kerb: [0.12, 0.38],       // m from the kerb to the tyres; less where the car would stand in its lane
     laneKeep: 0.1,            // m of the lane beside it a parked car may take at most
     passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
-    lotFill: [0.3, 0.88], backedIn: 0.22, // in lots: share of the bays used, by lot; share of cars that were backed in
+    lotFill: [0.3, 0.88], backedIn: 0.22, lotWide: 0.9, // in lots: share of the bays used, by lot; share of cars that were backed in; m of half a car that stops a walker, so that one gets through between two
     barrierClear: 2.0,        // m from the Green Line's barriers
     drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
@@ -213,10 +213,10 @@ export async function createTraffic(ctx) {
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
     for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
       if (park.n >= PARK_CAP) break;
-      const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.06, steer = (rnd() - 0.5) * 0.3, tone = rnd();
+      const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
       if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
-      const x = q.x + Math.cos(q.h) * off * 0.24, z = q.z - Math.sin(q.h) * off * 0.24, h = q.h + (back ? 0 : Math.PI);
-      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) keep(x, z, h + skew, t, pickBody(t, id), steer, tone);
+      const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
+      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
   }
 

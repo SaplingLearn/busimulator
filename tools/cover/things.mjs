@@ -5,7 +5,7 @@
 //   railFences({ ... })           -> [[x, z, x, z, ...], ...]
 import { inTheWay } from '../streets/alleys.mjs';
 
-export const BAY = 2.5, LONG = 5;
+export const BAY = 2.7, LONG = 5; // m: nine feet; narrower, and nobody fits between two parked cars
 
 /** Bays on both sides of every mapped aisle, where isLot(x, z) holds under all of a line; at least three lines side by
  *  side: [{ h, lines: [{ x, z, pts }] }], x z the middle of the line, h the way from the aisle into the bay. */
@@ -34,7 +34,7 @@ export function bayRuns(S, isLot) {
   return out;
 }
 
-const ROW = 2.6, DEEP = 5.2, AISLE = 7; // m: bays of a lot whose aisles are on no map
+const ROW = 2.7, DEEP = 5.2, AISLE = 7; // m: bays of a lot whose aisles are on no map
 /**
  * isLot(x, z): paved, a yard or lot; isWay(x, z): a driveway; lots: [{ x, z, dir, r }] the wide lots without an aisle on
  * the map (middle, radians of their long side, m to their farthest corner); hash(x, z, k).

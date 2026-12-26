@@ -358,7 +358,7 @@ const body = /* glsl */ `
     c *= 1.0 + grain + 0.24 * mid + 0.16 * slow;
   } else if (kind == ${K.litter}) { // under trees: old leaves on bare earth, and low green in between, never cut
     float b1 = textureGrad(lookMarks, P / 3.7 + 0.37, Dx / 3.7, Dy / 3.7).b - 0.5, low = smoothstep(-0.12, 0.16, 0.8 * mid + 0.9 * slow + 0.6 * b1);
-    c = mix(tint * vec3(1.16, 0.96, 0.78) * (1.0 + 0.8 * grain), tint * vec3(0.7, 1.04, 0.56) * (1.0 + 1.25 * grain), low) * (1.0 + 0.3 * b1 + 0.2 * slow);
+    c = mix(tint * vec3(1.06, 0.95, 0.83) * (1.0 + 0.8 * grain), tint * vec3(0.7, 1.04, 0.56) * (1.0 + 1.25 * grain), low) * (1.0 + 0.3 * b1 + 0.2 * slow);
     if (mid_ && px < 0.06) { // leaves that lie by themselves
       vec2 id = floor(P / 0.14); float h = lookHash(id + 23.0), a = 6.2832 * fract(h * 71.0);
       vec2 q = P - 0.14 * (id + 0.35 + 0.3 * vec2(fract(h * 37.0), fract(h * 113.0))); q = vec2(q.x * cos(a) + q.y * sin(a), (q.y * cos(a) - q.x * sin(a)) * 1.7);

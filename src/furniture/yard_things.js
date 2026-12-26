@@ -56,6 +56,7 @@ export function place(P) {
       const what = R('what'), tx = nz, tz = -nx, h = P.headingOf(-nx, -nz); let a = 0, got = 0;
       const put = (t, v, b, gap, turn = 0) => {
         const back = b.d / 2 + gap, px = wx + nx * back + tx * a, pz = wz + nz * back + tz * a;
+        const way = b.d / 2 + 0.55; if (blocked(px + nx * way, pz + nz * way) || !P.collision.isFree(px + nx * way, pz + nz * way, 0.45)) return; // room to walk past
         if (P.collision.solidAt(px, pz) || inBay(px, pz, b.w / 2) || !blocked(px - nx * (back + 0.25), pz - nz * (back + 0.25)) || !P.room(px, pz, h + turn, b.w + 0.05, b.d, { apart: 0.05 })) return;
         P.addBox(t, px, pz, h + turn, v, b.w, b.d); got++;
       };
