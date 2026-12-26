@@ -2,7 +2,7 @@
 // railings, fences and low walls. One batch, one draw call, no shadows. Everything comes from the head of
 // streets-close.bin (`far`, handed over by the parts in tools/streets/parts), so it stands where the close
 // tier puts the full thing. Poles, wires and walls are drawn here at every distance (the close tier only
-// adds to them); fences are drawn here beyond the close tier, as posts and rails without their pickets.
+// adds to them); of a fence there are posts, rails and some of its bars here, and the close tier puts the rest between them.
 //
 //   { kind: 'pole', x, z, y, lx, lz, top, r0, r1, color }          lx, lz: how far its top leans
 //   { kind: 'wire', a: [x, y, z], b: [x, y, z], sag, r, color }
@@ -77,6 +77,6 @@ const DRAW = {
     }
     strip(0, L, e.h - 0.05, e.h); strip(0, L, 0.1, 0.14);
     const n = Math.max(1, Math.round(L / e.bay)), more = Math.round((e.body ?? 0) * 8); // a few bars stand for all of them
-    for (let i = 0; i <= n; i++) { const s = (L * i) / n; strip(Math.max(0, s - 0.03), Math.min(L, s + 0.03), 0, e.h); if (i < n) for (let k = 1; k <= more; k++) { const c = s + (L / n) * k / (more + 1); strip(c - 0.012, c + 0.012, 0.12, e.h - 0.03); } }
+    for (let i = 0; i <= n; i++) { const s = (L * i) / n; strip(Math.max(0, s - 0.03), Math.min(L, s + 0.03), 0, e.h); if (i < n) for (let k = 1; k <= more; k++) { const c = s + (L / n) * k / (more + 1); strip(c - 0.009, c + 0.009, 0.12, e.h - 0.03); } }
   },
 };

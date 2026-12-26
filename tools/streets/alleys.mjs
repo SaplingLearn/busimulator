@@ -36,12 +36,12 @@ export function inTheWay(S, x, z, r = 0.1, ignore = []) {
   return ['carriageway', 'crossing', 'cycletrack', 'track', 'water', 'building'].includes(on) || (on === 'driveway' && !ignore.includes('service')) ? on : null;
 }
 /** The straight pieces of a mapped line that may stand: [[ax, az, bx, bz], ...], each at least `least` long. */
-export function freeRuns(S, pts, { r = 0.08, step = 0.3, least = 1.2, wall = 0.6, ignore = [], gates = 1.1 } = {}) {
+export function freeRuns(S, pts, { r = 0.08, step = 0.3, least = 1.2, wall = 0.6, ignore = [], gates = 1.1, not = null } = {}) {
   const out = [];
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const [ax, az, bx, bz] = pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step)); let from = -1;
     if (L < 0.3) continue;
-    const ok = (k) => { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; return !inTheWay(S, x, z, r, ignore) && S.collision.isFree(x, z, wall) && S.free(x, z, 0.1, {}) && !DATA.gates.some(([a, b]) => Math.hypot(a - x, b - z) < gates); };
+    const ok = (k) => { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; return !not?.(x, z) && !inTheWay(S, x, z, r, ignore) && S.collision.isFree(x, z, wall) && S.free(x, z, 0.1, {}) && !DATA.gates.some(([a, b]) => Math.hypot(a - x, b - z) < gates); };
     for (let k = 0; k <= n + 1; k++) {
       const good = k <= n && ok(k);
       if (good && from < 0) from = k;
