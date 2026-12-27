@@ -883,6 +883,8 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     get riding() { return ride === RIDE_ON; },
     /** Resolves true when the first character is on screen, false if the capsule stays. */
     characterReady: null,
+    /** Let go of every key that is held, as when the window loses the focus (a page over the game: src/passport-book.js); take the mouse again. */
+    release: releaseAll, lock: requestLock,
     /** Put the character in an idle pose ('auto' = stand / walk / run from speed; 'wait', 'phone', 'sit', 'ride'). */
     setPose(name) { character?.setPose(name); },
     /** Walk on raised ground: fn(x, z) -> height (src/people-places.js groundY). null: flat. */

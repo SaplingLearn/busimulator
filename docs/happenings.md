@@ -52,7 +52,7 @@ m/s drives the legs in pose `walk`), `out.prop(k, x, y, z, h, pitch, roll)` (k f
 `now = { day, hours, player, asked }`: the player's position or null, and when E was last pressed at each talk spot.
 
 **Talk.** Within `r` of the spot the hint reads `E · <hint>`. Each press says the next line on a small card. A `gift` is taken
-once and kept in the browser (`src/happenings/pocket.js`; no menu yet). Short, dry, kind lines. Invented names only, no real club, band, firm or cause.
+once and kept in the browser (`src/happenings/pocket.js`) and shown in the campus passport (B). Short, dry, kind lines. Invented names only, no real club, band, firm or cause.
 
 ## What the engine does
 

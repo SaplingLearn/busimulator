@@ -163,7 +163,7 @@ export function createHappenings(ctx, { people, events = EVENTS } = {}) {
   const now = { day: 0, hours: 0, player: null, asked: null };
 
   // ---- the player ------------------------------------------------------------------------------------------------------
-  const pocket = createPocket(), card = createCard();
+  const pocket = createPocket(ctx.passport), card = createCard();
   let talkTo = null, talkK = -1, talkD = 0, speaker = -1;
   const talkOf = () => (talkTo ? talkTo.talk[talkK] : null);
   ctx.player?.setInteract?.({
