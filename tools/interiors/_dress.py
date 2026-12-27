@@ -24,6 +24,7 @@ TOPS = {"fireplace_wood": 1.2, "fireplace_marble": 1.2, "fireplace_cold": 1.2, "
         "table_conference_small": 0.75, "table_folding": 0.74, "table_high": 1.06, "kitchen_run": 0.94, "kitchen_run_small": 0.94, "unit_base": 0.94, "unit_drawers": 0.94, "unit_sink": 0.94, "kitchen_island": 0.94,
         "cabinet_file": 1.32, "cabinet_lateral": 1.0, "counter_plain": 1.0, "counter_shop": 0.95, "bar_counter": 1.08, "counter_pastry": 1.25, "table_laundry": 0.9, "trunk": 0.48, "ottoman": 0.43,
         "piano_upright": 1.22, "table_library_plain": 0.76, "table_library": 0.76, "table_prep": 0.9, "workbench": 0.88, "kitchenette": 0.94, "table_display": 0.8, "tv_bench_low": 0.48}
+THIN = 0.09                # m: what hangs on a wall and is no deeper is flat; two such things never hang over one another
 FLAT = ("rug_runner", "rug_large", "rug_border", "rug_plain", "rug_round", "doormat")
 
 
@@ -49,6 +50,18 @@ class Dress:
         for p in I.placed:
             if p["room"] is r and p["how"] != "ceiling":
                 self._block(self.foot(p["part"], p["u"], p["v"], p["rot"]), p["y"] + self.box(p["part"])[2], p["y"] + self.box(p["part"])[3])
+        self.hung = []                                      # what is flat on the walls: (wall, from, to, y0, y1)
+        for p in I.placed:
+            if p["room"] is r and p["how"] == "wall":
+                self._flat(p["part"], *p["wall"], p["y"])
+        for a, b, y0, y1 in I.hand_rails:                   # a hand rail, bit by bit
+            for e in range(len(r.ring)):
+                q, _, L, d, n = r.edge(e)
+                if all(-0.3 < (c[0] - q[0]) * n[0] + (c[1] - q[1]) * n[1] < 0.3 for c in (a, b)):
+                    s, t = ((c[0] - q[0]) * d[0] + (c[1] - q[1]) * d[1] for c in (a, b))
+                    for k in range(12):
+                        f = [(s + (t - s) * i / 12, y0 + (y1 - y0) * i / 12) for i in (k, k + 1)]
+                        self.hung.append((e, *sorted((f[0][0], f[1][0])), min(f[0][1], f[1][1]) - 0.05, max(f[0][1], f[1][1]) + 0.05))
         for ring, y0, y1, _ in I.zones:
             if y1 > r.y + 0.05 and y0 < r.y + r.h and here(ring):
                 self.keep.append((ring, _bb(ring), y0, y1))
@@ -95,6 +108,11 @@ class Dress:
                 return False
         return True
 
+    def _flat(self, part, e, t, y):
+        x0, x1, h0, h1, z0, z1 = self.box(part)
+        if z1 - z0 < THIN:
+            self.hung.append((e, t - x1, t - x0, y + h0, y + h1))       # a part's x runs against the wall's own direction
+
     def _put(self, part, u, v, a, y, how, wall, tint, tint2, block=True):
         p = self.I._place(self.r, part, u, v, y, a, self._c(tint), self._c(tint2), False, how, wall)
         self.placed.append(p)
@@ -136,6 +154,7 @@ class Dress:
         r, I = self.r, self.I
         x0, x1, h0, h1, z0, z1 = self.box(part)
         hung = I.kit.get(part).mount == "wall"
+        flat = hung and not turn and z1 - z0 < THIN
         walls = self.walls(part, blank=blank) if walls is None else [walls] if isinstance(walls, int) else walls
         dado = r.o["dado"][1] if r.o["dado"] else 0
         if hung and z1 - z0 < 0.08 and h0 > 0.4 and h0 + y - 0.03 < dado < h1 + y:
@@ -172,8 +191,12 @@ class Dress:
                     continue
                 if any(k == e and s0 < q1 + 0.04 and s1 > q0 - 0.04 and lo < r.y + w1 + 0.1 and hi > r.y + w0 - 0.12 for k, q0, q1, w0, w1, _ in self.windows):
                     continue
+                if flat and any(k == e and s0 < q1 + 0.06 and s1 > q0 - 0.06 and lo < w1 + 0.03 and hi > w0 - 0.03 for k, q0, q1, w0, w1 in self.hung):
+                    continue
                 u, v = a[0] + d[0] * t + n[0] * back, a[1] + d[1] * t + n[1] * back
                 ring = self.foot(part, u, v, ang)
+                if flat and h1 - h0 > 0.3 and not self.free([(p[0] + n[0] * k, p[1] + n[1] * k) for p, k in ((ring[2], 0), (ring[3], 0), (ring[3], 0.07), (ring[2], 0.07))], lo, hi, keep=False):
+                    continue                                # half behind a bookcase
                 if not self.free(ring, r.y + 0.02 if not over else lo, hi, keep=lo < r.y + 1.9):
                     continue
                 if front and h0 < 0.5:
@@ -183,6 +206,8 @@ class Dress:
                         continue
                 p = self._put(part, u, v, ang, r.y + y, "wall" if hung and not turn else "floor", (e, t) if hung and not turn else None, tint, tint2, block)
                 p["behind"] = e, t
+                if flat:
+                    self._flat(part, e, t, r.y + y)
                 return p
         return None
 

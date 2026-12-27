@@ -138,6 +138,7 @@ for (const [ref, bytes, doors] of index.buildings) {
     if (o.y0 - b.down < 0.3) for (const way of [1, -1]) {
       const p = (s) => [mx - o.n[0] * (e.reach + 0.02) - o.n[1] * s, mz - o.n[1] * (e.reach + 0.02) + o.n[0] * s], from = p(-1.1 * way), to = p(1.1 * way);
       if (![-1.1, -0.7, 0.7, 1.1].every((s) => collision.isFree(...toWorld(...p(s)), BODY))) continue;
+      if ([-1.1, 1.1].some((s) => W.roomAt(p(s)[0], b.down + 0.9, p(s)[1]) >= 0)) continue; // a door in a niche: beside it are rooms, no front to walk along
       const by = walk(from, to, b.down);
       check(by.there && by.jump < 0.2, `${at}: walk past it`, by.there ? `jump ${by.jump.toFixed(2)} m` : 'stuck');
     }

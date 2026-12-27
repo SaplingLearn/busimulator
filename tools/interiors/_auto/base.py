@@ -211,7 +211,7 @@ class Plan:
         far = lambda w: min(seg_dist((w.u, w.v), self.outer[i - 1], self.outer[i]) for i in range(len(self.outer)))
         at = {}
         for w in self.b.windows:
-            if w.y0 > 4.0 and far(w) > 3.0 and _inside(self.outer, (w.u, w.v)):
+            if w.y0 > 4.0 and w.y1 < self.b.storeys[-1] + 0.3 and far(w) > 3.0 and _inside(self.outer, (w.u, w.v)):      # (not what stands on the roof)
                 at.setdefault(round(w.facing / 90) % 4, []).append(w)
         if len(at) < 4:
             return None
