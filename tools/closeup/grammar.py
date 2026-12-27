@@ -374,7 +374,7 @@ class Site:
             if k == p.levels - 1:
                 y1 = max(y1, self.top)
             step, bare = w.L / nb, [self.behind(w, nb, band, s, h + 0.2) for s, h in at] if k == 0 else []
-            if door is not None and k in doors and band not in G.CURTAIN_BANDS:
+            if door is not None and k in doors and (band == G.B_MODERN or band not in G.CURTAIN_BANDS):     # (a ribbon of windows stands in a wall)
                 bare.append(self.behind(w, nb, band, door))
             open_, f = [], 0
             for a, b in sorted(bare) if G.WINDOWS.get(band) else ():
