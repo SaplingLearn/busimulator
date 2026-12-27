@@ -437,6 +437,7 @@ function signKind(code) {
   return 'plain';
 }
 const SIGN_SIZE = { stop: [61, 61], parking: [30, 46], 'pay-here': [30, 46], 'warning-plate': [61, 30], button: [15, 15], 'street-name': [91, 15] };
+const ONCE = new Set(['stop', 'all-way', 'yield', 'no-entry', 'one-way-left', 'one-way-right', 'no-turn', 'no-turn-on-red', 'turn-yield', 'button', 'speed', 'bus', 'no-stopping']);
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const posts = [];
 for (const { x, z, a: [code, w, h, dir] } of pts('boston-signs')) {
@@ -455,6 +456,9 @@ for (const s of signs) {
   const top = Object.entries(c).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
   s.dir = top ? (24 - Number(top[0])) % 16 : -1;
   s.plates.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  // the list holds a plate twice where it was put up anew, and both sides of a post one by one: of a sign that says the
+  // same whichever way one reads it, one is left, the largest (parking plates differ by their arrows and hours, which are not kept)
+  s.plates = s.plates.filter(([k], i) => !ONCE.has(SIGN_KINDS[k]) || s.plates.findIndex((p) => p[0] === k) === i);
 }
 // a pay machine stands under every pay plate; two plates within 4 m share one
 const pay = clean('pay', signs.filter((s) => s.plates.some((p) => SIGN_KINDS[p[0]] === 'pay-here')).map((s) => ({ x: s.x, z: s.z })), { ...small, gap: 4 });
