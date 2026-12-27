@@ -41,10 +41,12 @@ export function drawCutting(cut, K, data, decks = null) {
     /** A wall from station a to b, `ua` and `ub` metres to the right, its foot at ya and yb; `back`: it faces the other way. */
     const wall = (a, b, ua, ub, ya, yb, back = false) => {
       const ha = head(a, ua), hb = head(b, ub), n = ha === hb ? 1 : 16;
-      for (let k = 0, p = a, up = ua, yp = ya; k < n; k++) {
-        const t = (k + 1) / n, q = n === 1 ? b : mix(a, b, t), uq = ua + (ub - ua) * t, yq = ya + (yb - ya) * t, h = n === 1 ? ha : Math.min(head(p, up), head(q, uq));
+      const at = (k) => { const t = k / n, q = k === n ? b : k ? mix(a, b, t) : a, u = ua + (ub - ua) * t; return [q, u, ya + (yb - ya) * t, head(q, u)]; };
+      for (let k = 1, [p, up, yp, hp] = at(0), next = at(1); k <= n; k++) {
+        const [q, uq, yq, hq] = next, h = Math.min(hp, hq); if (k < n) next = at(k + 1);
+        if (k < n && k % 4 && hp === hq && next[3] === hq) continue; // (short only where the height changes)
         if (yp < h - 0.02 || yq < h - 0.02) { const A = P(p, up, Math.min(yp, h)), B = P(q, uq, Math.min(yq, h)), C = P(q, uq, h), D = P(p, up, h); if (back) K.quad(B, A, D, C); else K.quad(A, B, C, D); }
-        p = q; up = uq; yp = yq;
+        p = q; up = uq; yp = yq; hp = hq;
       }
     };
 
@@ -121,7 +123,7 @@ export function drawCutting(cut, K, data, decks = null) {
     const slab = (q) => { const [x, , z] = P(q, q.l, 0); if (!pike) return 0; decks.on(pike, x, z, 0.3, o); return o.hit ? o.top - 0.32 : 0; }; // the road's slab above
     for (let i = 0; i + 1 < st.length; i++) {
       const a = st[i], b = st[i + 1];
-      set('main', FIN.ballast, GRAVEL); K.quad(P(a, a.l, a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, b.l, b.y));
+      set('main', FIN.crushed, GRAVEL); K.quad(P(a, a.l, a.y), P(a, a.r, a.y), P(b, b.r, b.y), P(b, b.l, b.y));
       set('main', FIN.stone, OLD); K.quad(P(b, b.r, b.y), P(a, a.r, a.y), P(a, a.r, 0), P(b, b.r, 0));
       set('main', FIN.concrete, WALL); const bank = end - b.s < PIKE.shut - 4; K.quad(P(a, a.l, a.y), P(b, b.l, b.y), P(b, b.l, bank ? slab(b) : 0), P(a, a.l, bank ? slab(a) : 0));
     }
