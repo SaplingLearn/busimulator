@@ -12,8 +12,8 @@
 
 /** The four openings of the book, west to east: from, to are metres of the world (x). */
 export const STRETCHES = [
-  { id: 'west', name: 'The west end', from: -1470, to: -700 },
-  { id: 'bridge', name: 'Around the bridge', from: -700, to: 40 },
+  { id: 'west', name: 'The west end', from: -1470, to: -680 },
+  { id: 'bridge', name: 'Around the bridge', from: -680, to: 40 },
   { id: 'chapel', name: 'Around the chapel', from: 40, to: 335 },
   { id: 'east', name: 'East to Kenmore', from: 335, to: 1210 },
 ];
@@ -39,9 +39,9 @@ export const PLACES = [
   P('bridge', 'workshop', -48, 3, 12, 'The robot workshop', 'South of the avenue, through a door, among the robots.', 'It waved. Or it was being calibrated.', { inside: 'way/29513001', rooms: ['robot workshop'] }),
   P('bridge', 'lawtower', 27, -98, 24, 'The law tower', 'The tallest thing around. Go and stand under it.', 'Two of the lifts work. It is a long case.'),
 
-  P('chapel', 'doves', 77, -39, 8, 'The steel doves', 'They fly in one place, on the plaza.', 'Fifty of them. Go on, count.'),
+  P('chapel', 'doves', 77, -39, 5.5, 'The steel doves', 'They fly in one place, on the plaza.', 'Fifty of them. Go on, count.'),
   P('chapel', 'chapel', 83, -58, 12, 'The chapel, from inside', 'The door is open. Go in as far as the benches.', 'Quieter than the avenue by about everything.', { inside: 'way/1007090937', rooms: ['nave', 'chancel', 'sanctuary', 'gallery'] }),
-  P('chapel', 'reading', 46, -40, 12, 'The reading room', 'Theology keeps its books one floor up.', 'You read half a page. It was a good half.', { inside: 'way/1007090933', rooms: ['library', 'reading room 1'] }),
+  P('chapel', 'reading', 46, -40, 12, 'The reading room', 'Theology keeps its books one floor up.', 'You read half a page. It was a good half.', { inside: 'way/1007090933', rooms: ['library 1', 'reading room 1'] }),
   P('chapel', 'lawn', 70, -128, 22, 'The lawn that is not a beach', 'Behind the chapel. Bring a towel anyway.', 'You can hear the waves. They are cars.'),
   P('chapel', 'stairs', 80.5, -163, 11, 'The stairs over the parkway', 'Straight on behind the chapel, and up.', 'You waved at a truck. It waved back, loudly.', { y: [3.4, 5.5] }),
   P('chapel', 'tree', 186.7, 113, 11, 'The brick court', 'Where Cummington Mall bends there is one round bed.', 'One tree, two benches. It is enough.'),

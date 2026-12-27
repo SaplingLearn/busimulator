@@ -91,12 +91,15 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
     clear() { for (const l of got.values()) l.clear(); met.clear(); save(); tell(null); },
     places, events,
     update(dt, ctx, interiors = null) {
-      if ((wait -= dt) > 0) return;
-      wait = LOOK_EVERY;
+      if ((wait[0] -= dt) > 0) return;
+      wait[0] = LOOK_EVERY;
       const p = ctx.player; if (!p || p.flying) return; // (from the air is not having been there)
       const x = p.position.x, y = p.position.y, z = p.position.z, hours = ctx.clock.hours, inside = interiors?.inside ?? null;
       const ref = inside ? inside.ref : '', room = inside ? interiors.room.name : '';
-      for (let i = 0; i < places.length; i++) if (!api.has('place', places[i].id) && isAt(places[i], x, y, z, p.cameraYaw, hours, ref, room)) api.add('place', places[i].id);
+      for (let i = 0; i < places.length; i++) {
+        const q = places[i], dx = q.x - x, dz = q.z - z;
+        if ((q.inside ? inside : dx * dx + dz * dz <= q.r * q.r) && !api.has('place', q.id) && isAt(q, x, y, z, p.cameraYaw, hours, ref, room)) api.add('place', q.id);
+      }
       if (inside) return;
       for (let i = 0; i < events.length; i++) {
         const e = events[i], dx = e.at.x - x, dz = e.at.z - z, r = e.at.r + AT_EVENT;
@@ -104,7 +107,7 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
       }
     },
   };
-  let wait = 0;
+  const wait = new Float64Array(1); // (a number kept in a closure is a new object at every change)
   return api;
 }
 
