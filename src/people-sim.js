@@ -839,7 +839,13 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
         continue;
       }
       const L = leader[i] >= 0 ? leader[i] : i;
-      if ((state[i] !== ST.walk && state[i] !== ST.follow) || state[L] !== ST.walk || onEdgeCrossing[L] !== -1 || onEdgeCrossing[i] !== -1) continue;
+      if ((state[i] !== ST.walk && state[i] !== ST.follow) || state[L] !== ST.walk) continue;
+      if (onEdgeCrossing[L] >= 0) { // well beside the crosswalk (he waited there): back to it on the way over
+        const e = rE[L * MR + rK[L]], { a, b } = edges[e], ux = nX[b] - nX[a], uz = nZ[b] - nZ[a], l = hyp(ux, uz) || 1, side = ((x[i] - nX[a]) * uz - (z[i] - nZ[a]) * ux) / l, over = Math.abs(side) - halfWidth(e) - 0.7;
+        if (over > 0) { const m = Math.sign(side) * Math.min(over, BACK * dt) / l, nx = x[i] - uz * m, nz = z[i] + ux * m; if (clear(i, nx, nz, 0.15)) { x[i] = nx; z[i] = nz; } }
+        continue;
+      }
+      if (onEdgeCrossing[L] !== -1 || onEdgeCrossing[i] !== -1) continue;
       const s0 = places.railSlack(x[i], z[i]); if (s0 >= 0) continue;
       const { a, b } = edges[rE[L * MR + rK[L]]], ax = nX[a], az = nZ[a], ex = nX[b] - ax, ez = nZ[b] - az, t = ((x[i] - ax) * ex + (z[i] - az) * ez) / (ex * ex + ez * ez || 1);
       if (t < 0 || t > 1) continue; // (straight across to it, never back along it)
@@ -1371,7 +1377,7 @@ export function createPeopleSim({ net, signals, collision, layout, places, seed 
     const dx = gx - x[i], dz = gz - z[i], d = hyp(dx, dz);
     const lv = speed[L];
     const fwdX = -s, fwdZ = -c;
-    const leaderStill = state[L] === ST.waitX || state[L] === ST.idle || lv < 0.15;
+    const leaderStill = state[L] === ST.idle || lv < 0.15; // (on his last steps to where he waits he is still followed)
     if (d > 7 || (still[i] > 6 && !leaderStill)) {
       // lost the group: carry on alone to the same place
       leader[i] = -1; gsize[i] = 1; still[i] = 0; state[i] = ST.walk;
