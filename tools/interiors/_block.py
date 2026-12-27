@@ -19,13 +19,15 @@ def _clear(b, r, d=0.33):
     """Does a rectangle keep d away from the building's outline, inside it?"""
     ring = b.outline
     u0, v0, u1, v1 = r
-    if min(_checks.seg_dist(p, ring[i - 1], ring[i]) for p in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)) for i in range(len(ring))) < d - 0.02:
+    d = math.nextafter(d - 0.02, 9.0)                       # farther than that, and not just as far
+    edges, band = b.__dict__.get("_edges") or b.__dict__.setdefault("_edges", _checks._edges(ring)), _checks._band(d)
+    if any(_checks._near(edges, *p, d, *band) for p in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
         return False
     if any(u0 < p[0] < u1 and v0 < p[1] < v1 for p in ring):
         return False
     nu, nv = max(1, round((u1 - u0) / 0.7)), max(1, round((v1 - v0) / 0.7))
     line = [(u0 + (u1 - u0) * i / nu, v) for i in range(nu + 1) for v in (v0, v1)] + [(u, v0 + (v1 - v0) * i / nv) for i in range(nv + 1) for u in (u0, u1)]
-    return all(_facade._inside(ring, p) for p in line) and all(min(_checks.seg_dist(p, *line_) for line_ in zip(ring, ring[1:] + ring[:1])) > d - 0.02 for p in line)
+    return all(_facade._inside(ring, p) for p in line) and not any(_checks._near(edges, *p, d, *band) for p in line)
 
 
 class Plot:

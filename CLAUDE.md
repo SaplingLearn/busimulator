@@ -19,7 +19,8 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
     npm run ground:patch  widen Commonwealth Ave in ground.json       (after `ground`, and after `buildings`: the lawns; idempotent)
     npm run buildings     tools/make_building_models.py --lights --facades -> buildings glb, the detail file, building json,
                           lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
-    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/)
+    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/;
+                          draws only what changed, `-- --anew` everything; a faulty building is named at the end and stays as it was or closed)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand

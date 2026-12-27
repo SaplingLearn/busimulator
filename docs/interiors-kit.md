@@ -222,6 +222,6 @@ returns the placement or None. Make all openings of a room before its Dress: it 
 | windows with no room behind them | more than a few: the room's wall is over 0.6 m from the drawn wall. Fill the strip with the room, not with nothing. What stays without a room shows the facade's own pane outside and nothing inside |
 | a room is dark by day or at night | `lamps="evening"` in a room without a window, or no lamp in it at all |
 | the same picture on every run is slow | build and photograph only your own references |
-| nothing is written | one building had an error: name your own, or add `--fine` |
+| a building keeps its old file or "STAYS CLOSED" | it had an error: the last lines of the run name it; the others are written |
 | two people's `kit.bin` or `index.json` conflict in a merge | take either side and run `npm run interiors` again: both are made from the modules |
 | `rng` gives other results after an edit | every call takes the next number: use `b.rng("a name")` for each room, not one stream for the house |

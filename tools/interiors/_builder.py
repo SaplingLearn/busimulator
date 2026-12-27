@@ -708,7 +708,7 @@ class Interior:
                 y0, y1 = max(wy0, r.y + 0.02), min(wy1, r.y + r.h - 0.04)
                 if t1 - t0 < max(0.25, 0.4 * ww) or y1 - y0 < max(0.3, 0.35 * (wy1 - wy0)):
                     continue
-                if any(t0 < q1 + 0.04 and t1 > q0 - 0.04 and y0 < z1 + 0.04 and y1 > z0 - 0.04 for q0, q1, z0, z1, _ in r.openings[e]):
+                if any(t0 < q1 + 0.03 and t1 > q0 - 0.03 and y0 < z1 + 0.04 and y1 > z0 - 0.04 for q0, q1, z0, z1, _ in r.openings[e]):   # (the panes of one shop window stand just 4 cm apart)
                     continue
                 if any(o_.kind == "window" and o_.facade is w for o_ in self.ports):
                     continue

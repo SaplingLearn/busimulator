@@ -355,7 +355,7 @@ class Dress:
         for p in I.placed:
             if p["room"] is r and p["how"] != "ceiling":
                 solids += _checks.footprints(I.kit, p)
-        g, u0, v0, comp, cells = _checks._standing(r, solids, I.walks)
+        g, u0, v0, comp, cells = _checks._standing(r, _checks.boxed(solids), I.walks)
 
         def spot(p, y, reach=0.7):
             best = None
