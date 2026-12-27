@@ -315,7 +315,7 @@ const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = ban
  * (Kenmore at rush hour) the finest detail of walls, streets and people is drawn a little less far, in steps of a twentieth,
  * several at once when much is over: a crowd at the crossing gathers faster than one step a third of a second.
  */
-const REACH = { least: 0.6, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
+const REACH = { least: 0.45, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
 let reach = 1, reachIn = 0;
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
