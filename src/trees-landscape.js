@@ -356,6 +356,23 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
     piece(TPL.kerb, m4, rgb);
   }
 
+  /** Kerbs from the runs of edgeRuns: joined at the corners, and down into the ground where they stop in the open. each(run, length): after every piece. */
+  function layKerbs(runs, w, h, rgb, each) {
+    const key = (x, z) => `${Math.round(x * 20)},${Math.round(z * 20)}`, from = new Map(), to = new Map(), dir = (q) => { const l = Math.hypot(q[2] - q[0], q[3] - q[1]); return [(q[2] - q[0]) / l, (q[3] - q[1]) / l, l]; };
+    for (const q of runs) { from.set(key(q[0], q[1]), q); to.set(key(q[2], q[3]), q); }
+    // round a corner both go on by half their width, so that no wedge stays open outside
+    const over = (q, o) => { if (!o) return 0; const [a, b] = dir(q), [c, d] = dir(o); return Math.min(0.2, (w / 2) * Math.sqrt(Math.max(0, 1 - (a * c + b * d)) / Math.max(0.05, 1 + (a * c + b * d)))); };
+    for (const q of runs) {
+      const [ax, az, bx, bz, , , last, first] = q, [ux, uz, len] = dir(q), fall = Math.min(0.7, len / 3), p0 = first ? fall : -over(q, to.get(key(ax, az))), p1 = last ? fall : -over(q, from.get(key(bx, bz)));
+      beginGroup(KIND_LAND);
+      run(TPL.kerb, ax + ux * p0, az + uz * p0, bx - ux * p1, bz - uz * p1, w, h, 0, rgb);
+      if (first) sink(ax + ux * p0, az + uz * p0, -ux, -uz, fall, w, h, rgb);
+      if (last) sink(bx - ux * p1, bz - uz * p1, ux, uz, fall, w, h, rgb);
+      each?.(q, len);
+      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
+    }
+  }
+
   const brickRGB = lin(COL.brick), shrubRGB = COL.shrub.map(lin);
 
   // ---- 2. Commonwealth Ave Mall lawns: granite kerb and low black iron fence -----------------
@@ -484,17 +501,8 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
   }
   return { kerbs, fences };
   });
-    for (const [ax, az, bx, bz, , , last, first] of mall.kerbs) {
-      beginGroup(KIND_LAND);
-      // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE). Its last stone goes
-      // down into the ground where it stops in the open
-      const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, fall = Math.min(0.7, len / 3), p = first ? fall : 0, q = last ? fall : 0;
-      run(TPL.kerb, ax + ux * p, az + uz * p, bx - ux * q, bz - uz * q, 0.15, 0.12, 0, granRGB); edging.push(0.12, ax, az, bx, bz);
-      if (first) sink(ax + ux * p, az + uz * p, -ux, -uz, fall, 0.15, 0.12, granRGB);
-      if (last) sink(bx - ux * q, bz - uz * q, ux, uz, fall, 0.15, 0.12, granRGB);
-      counts.kerbM += len;
-      endGroup((ax + bx) / 2, 0.1, (az + bz) / 2, len / 2 + 0.3);
-    }
+    // granite kerb on the lawn's edge (READ granite; 0.12 m high, 0.15 wide ESTIMATE)
+    layKerbs(mall.kerbs, 0.15, 0.12, granRGB, ([ax, az, bx, bz], len) => { edging.push(0.12, ax, az, bx, bz); counts.kerbM += len; });
     // low black iron fence 0.45 m in (READ "low black iron fence at the edge"; 0.6 m high, posts
     // every ~1.5 m ESTIMATE), a post at every end and corner
     for (const [ax, az, bx, bz, nx, nz, last] of mall.fences) {
@@ -530,16 +538,13 @@ export async function createTreesLandscape(ctx, { seats = [] } = {}) {
       const sg = ringArea(ring) > 0 ? 1 : -1;
       if (!inwardOk(ring, (-(bz - az) / len) * sg, ((bx - ax) / len) * sg, (ax + bx) / 2, (az + bz) / 2)) flip = -1;
     }
+    // (the edging stops at a bench that stands on the edge of the bed: it would go through the sitter's legs)
+    const rim = []; edgeRuns(ring, flip, (x, z, nx, nz) => pathClear(x, z, 0.3) && roadClear(x, z, 0.5) && !underSeat(x + nx * 0.1, z + nz * 0.1), 1, 0.1, (...q) => { rim.push(q); }, 2);
+    layKerbs(rim, 0.2, 0.16, brickRGB);
     walkRing(ring, 2.2, (x, z) => pathClear(x, z, 0.3) && roadClear(x, z, 0.5), (ax, az, bx, bz, nx0, nz0) => {
       const nx = nx0 * flip, nz = nz0 * flip;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       beginGroup(KIND_LAND);
-      // (the edging stops at a bench that stands on the edge of the bed: it would go through the sitter's legs)
-      for (let q = 0, from = -1; q <= 22; q++) {
-        const u = q / 22, on = q < 22 && !underSeat(ax + (bx - ax) * (u + 0.5 / 22) + nx * 0.1, az + (bz - az) * (u + 0.5 / 22) + nz * 0.1);
-        if (on && from < 0) from = u;
-        if (!on && from >= 0) { run(TPL.kerb, ax + (bx - ax) * from + nx * 0.1, az + (bz - az) * from + nz * 0.1, ax + (bx - ax) * u + nx * 0.1, az + (bz - az) * u + nz * 0.1, 0.2, 0.16, 0, brickRGB); from = -1; }
-      }
       // a shrub just inside the edging, not under a trunk
       const sx = mx + nx * 0.75, sz = mz + nz * 0.75;
       if (inRing(ring, sx, sz) && !atSeat(sx, sz) && !treeNear(sx, sz, 1.3) && pathClear(sx, sz, 0.8)) {
