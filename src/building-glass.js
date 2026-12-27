@@ -54,6 +54,7 @@ const BANDS = { // by number in tools/make_building_models.py (B_...); the rest 
 /** Warren Towers' storefront band, and the atlas u its shops start at (tools/closeup/warren.py unit_u): UNIT_U * (8 * kind + bays - 1). */
 const UNIT_BAND = 46, UNIT_U = 16;
 const MAX_PANES = 4, ENTRY = 3.6; // m: a hall's band with one bay up to so wide is a door
+const SHOP_WALL = { band: 9, bay: 2.6, foot: -0.25 }; // a whole ground floor of shops without a modelled front: its cells are at least so wide and start so far below the street. Each shop gets a door (glassDoor)
 const STRIP = 2.1, STRIP_HEAD = 3.5;   // m: a pane painted for a whole storey but squeezed lower than STRIP is the light over a door; its head is so high above the floor
 const TABLE_W = Math.max(4 + MAX_PANES, KIT_W); // the furnished rooms' rows are longer (src/room-kits.js)
 /** Rows of glassTable for a lit pane on glass without paint: the quad is the pane. */
@@ -173,7 +174,7 @@ uniform highp sampler2D glassTable;
 uniform int glassForce;
 
 /** One place: which storey of which wall, and where on it. */
-struct GlassAt { int band; float bay, storey, key, home; vec2 p; vec3 V; float px, eye; };
+struct GlassAt { int band; float bay, storey, foot, key, home; vec2 p; vec3 V; float px, eye; }; // foot: height of the storey's floor above the street
 /** The pane there, and what the eye meets first: the glass, or a side of the reveal. */
 struct GlassPane { vec4 rect; vec4 kind; vec2 at; float side, deep; vec2 face; float number; };
 
@@ -704,6 +705,23 @@ vec3 glassTrade(vec3 o, vec3 d, float wide, int shop, vec3 day, vec3 lamp, float
   return c * light + (lamp + day * 0.03) * glow;
 }
 
+/** Share of a pixel soft wide at x that lies between lo and hi. */
+float glassBar(float x, float lo, float hi, float soft) {
+  return clamp(min(x - lo, hi - x) / soft + 0.5, 0.0, 1.0) * min(1.0, (hi - lo) / soft);
+}
+/** A glazed door in a shop's pane: posts and a transom, a leaf with its rails, a pull handle, a sill. at: from the pane's middle and foot; wide: half the pane. */
+vec3 glassDoor(vec2 at, float wide, vec3 c, vec4 r, vec3 light, float soft) {
+  float h = min(0.5, wide - 0.07), x = abs(at.x), k = fract(r.x * 23.3), leaf = h - 0.01;
+  float posts = max(glassBar(x, leaf, h + 0.06, soft) * glassBar(at.y, -1.0, 2.17, soft), glassBar(at.y, 2.1, 2.17, soft));
+  float rails = max(glassBar(x, h - 0.095, leaf, soft) * glassBar(at.y, 0.03, 2.09, soft), glassBar(x, -1.0, leaf, soft) * max(glassBar(at.y, 0.03, 0.25, soft), glassBar(at.y, 2.0, 2.09, soft)));
+  float pull = glassBar(at.x * (r.z < 0.5 ? -1.0 : 1.0), h - 0.17, h - 0.14, soft) * glassBar(at.y, 0.8, 1.35, soft);
+  vec3 paint = k < 0.45 ? vec3(0.03) : k < 0.6 ? vec3(0.018, 0.055, 0.04) : k < 0.74 ? vec3(0.13, 0.02, 0.017) : k < 0.88 ? vec3(0.017, 0.033, 0.075) : vec3(0.19, 0.095, 0.042);
+  c = mix(c, vec3(0.025) * light, posts);
+  c = mix(c, paint * light, rails);
+  c = mix(c, vec3(0.5, 0.49, 0.46) * light, max(pull, glassBar(x, -1.0, h, soft) * glassBar(at.y, -0.1, 0.028, soft)));
+  return c;
+}
+
 /**
  * What is behind a pane: the room, and the blind or the curtains that hang in front of it.
  * day, sun: the sky's and the sun's light outside, as an upright white surface sends it back; lamp: the
@@ -804,6 +822,8 @@ vec3 glassBehind(GlassAt a, GlassPane w, vec3 L, vec3 day, vec3 sun, vec3 lamp, 
     }
     seenC = mix(seenC, cloth * lit, cover);
   }
+  if (a.band == ${SHOP_WALL.band} && w.number > 0.5 && a.bay > ${SHOP_WALL.bay.toFixed(1)} && abs(a.foot - ${SHOP_WALL.foot.toFixed(2)}) < 0.12 && mod(floor(a.p.x / a.bay), bays) < 0.5)
+    seenC = glassDoor(vec2(w.at.x - 0.5 * (w.rect.x + w.rect.z), w.at.y - w.rect.y), 0.5 * size.x, seenC, r, day + sun + lamp * 0.1, max(a.px, 0.002));
   return seenC;
 }
 `;
@@ -963,7 +983,7 @@ const after = /* glsl */ `
       a.band = int(atlasBand + 0.5);
       a.bay = surfDim.x; a.storey = surfDim.y;
       a.key = vGlass.x; a.home = vGlass.y;
-      a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y);
+      a.p = vec2(vMapUv.x * surfDim.x, (1.0 - surfCell.y) * surfDim.y); a.foot = surfP.y - a.p.y;
       a.V = V; a.px = px; a.eye = dist;
       vec3 old = texelFetch(glassTable, ivec2(2, a.band), 0).rgb * vColor.rgb;
       vec3 frame = texelFetch(glassTable, ivec2(3, a.band), 0).rgb * vColor.rgb;
