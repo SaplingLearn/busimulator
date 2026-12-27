@@ -3,7 +3,7 @@
     874-880    (way/1189678818)  a white colonnade of five bays under urns, on a low terrace; a higher plain wing behind
     1010       (way/29591283)    a one-storey shop hall with a corner tower, and a five-storey block behind it
     1027-1033  (way/29588471)    four storeys of dark brick over the east half of the front, a shop row on the west half
-    1028       (way/1119478977)  flats added over three shops. ITS FRONT HAS NOT BEEN SEEN: right massing, plain front
+    1028       (way/1119478977)  three storeys of red brick flats added over the shops: three bays between pale strips
     1065       (way/29680682)    the pale limestone car showroom of 1929, a grocery today
 
 Sources, dates and what is NOT RESOLVED: refs/survey/avenue-west-as-built.md. No names, numerals or logos: every
@@ -23,12 +23,12 @@ G = None
 PLAIN = {
     "aw_874_paint": (217, 216, 210), "aw_874_trim": (226, 225, 219), "aw_874_side_paint": (201, 197, 187), "aw_874_urn_stone": (236, 235, 230),
     "aw_874_frame": (43, 45, 47), "aw_874_rail_iron": (30, 31, 32), "aw_874_step_concrete": (176, 173, 165),
-    "aw_1010_stucco": (221, 210, 184), "aw_1010_pier_brick": (132, 84, 69), "aw_1010_base_concrete": (169, 166, 157), "aw_1010_coping_metal": (58, 54, 51),
+    "aw_1010_stucco": (221, 210, 184), "aw_1010_pier_brick": (146, 100, 86), "aw_1010_base_concrete": (169, 166, 157), "aw_1010_coping_metal": (58, 54, 51),
     "aw_1010_frame": (38, 40, 43), "aw_1010_block_paint": (168, 164, 154), "aw_1010_spandrel_brick": (111, 75, 66),
     "aw_1027_brick": (106, 75, 65), "aw_1027_side_brick": (142, 108, 92), "aw_1027_field_paint": (138, 74, 67), "aw_1027_worn_paint": (146, 96, 84),
     "aw_1027_band_paint": (174, 167, 169), "aw_1027_fascia": (58, 53, 53), "aw_1027_frame": (211, 211, 207), "aw_1027_sill_stone": (150, 138, 130),
     "aw_1027_sign_green": (62, 84, 74), "aw_1027_sign_grey": (120, 122, 126), "aw_1027_sign_cream": (214, 206, 186),
-    "aw_1028_wall_paint": (201, 200, 204), "aw_1028_coping_metal": (69, 70, 75), "aw_1028_frame": (31, 32, 35), "aw_1028_shop_brick": (87, 67, 59), "aw_1028_rail_paint": (216, 194, 74),
+    "aw_1028_wall_paint": (201, 200, 204), "aw_1028_coping_metal": (69, 70, 75), "aw_1028_frame": (31, 32, 35), "aw_1028_front_brick": (168, 100, 80), "aw_1028_strip_stone": (170, 164, 154), "aw_1028_pier_granite": (66, 68, 74), "aw_1028_rail_paint": (216, 194, 74),
     "aw_1065_stone": (207, 200, 186), "aw_1065_shade_stone": (179, 171, 157), "aw_1065_frame": (74, 59, 48), "aw_1065_sign_dark": (38, 38, 42), "aw_1065_sign_white": (232, 230, 222),
     "aw_1065_niche_pane_panel_blank": (157, 181, 165), "aw_1065_niche_rust_panel_blank": (168, 103, 76), "aw_1065_red_sign": (142, 52, 46), "aw_1065_yard_brick": (140, 88, 72),
     "aw_flag_banner": (226, 228, 230), "aw_flag_banner_blue": (72, 88, 122),
@@ -183,7 +183,7 @@ def b874(s):
 # ---- 1010 ---------------------------------------------------------------------------------------
 
 def arched(f, u0, u1, y0, y, rise, frame, depth=.22, side=None):
-    """A window under a segmental arch, set back in a Front, with four lights."""
+    """A window under a segmental arch, set back in a Front, with five lights."""
     s, w = f.s, f.w
     arch = K.arch_points("segmental", u0, u1, y, rise / (u1 - u0), 8)
     arch = arch if arch[0][0] < arch[-1][0] else arch[::-1]
@@ -195,8 +195,9 @@ def arched(f, u0, u1, y0, y, rise, frame, depth=.22, side=None):
     b = w.out(-depth)
     b.shape(s.m, GLASS, ring)
     K.trim(s.d, b, [(u1, y0)] + arch[::-1] + [(u0, y0)], [(0, .06), (.07, .06)], frame, closed=True)
-    WF.sash(s, b, u0, u1, y0, y + .02, (.25, .5, .75), (), frame, .07, near=False)
-    b.rect(s.d, frame, (u0 + u1) / 2 - .03, (u0 + u1) / 2 + .03, y, y + rise * .97, .05)
+    WF.sash(s, b, u0, u1, y0, y + .02, (.2, .4, .6, .8), (), frame, .07, near=False)
+    for t in (.2, .4, .6, .8):                                      # the bars go on up to the curve
+        b.rect(s.d, frame, u0 + (u1 - u0) * t - .028, u0 + (u1 - u0) * t + .028, y, y + rise * (.93 if .3 < t < .7 else .6), .05)
     s.light(b, u0 + .1, u1 - .1, y0 + .1, y, 0, "shop")
     K.sweep(s.d, [w.at(u0 - .1), w.at(u1 + .1)], [(0, 0), (.1, 0), (.1, .09), (0, .11)], "aw_1010_base_concrete", y0 - .1, tops=True)
 
@@ -232,17 +233,19 @@ def b1010(s):
         t.box(s.m, B, u - wide / 2, u + wide / 2, -.2, y1, -.3 if y1 > HALL + .3 else 0, o, "flrk" if y1 > HALL + .3 else "flr")
         t.box(s.d, CO, u - wide / 2 - .04, u + wide / 2 + .04, y1, y1 + .08, -.34, o + .04, "flrkt")
         t.box(s.m, B, u - wide / 2, u + wide / 2, y1 - .01, y1, -.3, o, "t")
-        w.box(s.d, BS, u - wide / 2 - .03, u + wide / 2 + .03, -.1, .4, 0, o + .03, "flrt")
+        w.box(s.d, BS, u - wide / 2 - .03, u + wide / 2 + .03, -.1, 1.35, 0, o + .03, "flrt")
+        for y in (4.42, 5.3):                                       # two thin pale courses
+            w.box(s.d, BS, u - wide / 2 - .01, u + wide / 2 + .01, y, y + .07, 0, o + .01, "flr")
         for k in (1, 2):                                            # raked joints of the brick near the head
             w.box(s.c, "aw_1010_spandrel_brick", u - wide / 2 - .012, u + wide / 2 + .012, y1 - .16 * k - .06, y1 - .16 * k, 0, o + .012, "flrtb")
-        lamp(s, w, u, 4.75, .16, .34, o)
+        lamp(s, w, u, 4.8, .16, .38, o)
     # the avenue: seven bays between eight piers
     w = hall[0]
     f = Front(s, w, C, -.2, HALL)
     x0, pitch = 1.0, (TW - .4 - 1.0) / 7
     for k in range(7):
         a, b = x0 + pitch * k + .35, x0 + pitch * (k + 1) - .35
-        door = ((a + b) / 2, 2, .92, 2.25) if k == 3 else None     # (one of them must be a way in: which, is not known)
+        door = ((a + b) / 2, 2, .92, 2.25) if k == 5 else None     # (the second bay from the tower has tall upright bars only: taken for the way in)
         shopglass(f, a, b, .42, 4.5, 4, (1.45, 2.5, 3.5) if not door else (3.5,), F, .25, door=door, bulk=BS)
     f.done()
     for k in range(8):
@@ -253,13 +256,12 @@ def b1010(s):
         a, b = 1.0, w.L - 1.0
         f = Front(s, w, C, -.2, TOW)
         shopglass(f, a, b, .3, 4.3, 5 if i == 0 else 3, (3.3,), F, .3, door=((a + b) / 2, 2, .92, 2.25) if i == 0 else None, bulk=BS)
-        arched(f, a + .35, b - .35, 5.4, 6.55, .45, F)
+        arched(f, a + .15, b - .15, 5.4, 6.3, .75, F)
         f.done()
         for u in (.42, w.L - .42):
             pier(w, u, TOW - .28, .84, .16)
         w.box(s.d, CO, -.05, w.L + .05, TOW - .1, TOW + .05, 0, .09, "flrbt")
         w.box(s.d, C, 0, w.L, 4.55, 4.7, 0, .06, "fbt")
-        K.arch(s.d, w, a + .35, b - .35, 6.55, "segmental", B, .45 / (b - a - .7), .24, .04, effort=0)
     # the side street: the hall goes on, one very wide window
     w = hall[3]
     f = Front(s, w, C, -.2, HALL)
@@ -376,32 +378,52 @@ def b1027(s):
 # ---- 1028 ---------------------------------------------------------------------------------------
 
 def b1028(s):
-    """The front has not been seen since the building was raised (tree, date of the pictures): three shops under three
-    storeys of wide three-part windows is what the texts and the pictures of its rooms allow. Wall: as on the side."""
-    P, CO, F, B = "aw_1028_wall_paint", "aw_1028_coping_metal", "aw_1028_frame", "aw_1028_shop_brick"
+    """The front as a letting page's picture shows it: brick between pairs of thin pale strips, wide three-part windows,
+    a pale course over the shop storey, black glazing between piers of dark granite, the way to the flats at the west end."""
+    P, CO, F, B = "aw_1028_wall_paint", "aw_1028_coping_metal", "aw_1028_frame", "aw_1028_front_brick"
+    ST, GR = "aw_1028_strip_stone", "aw_1028_pier_granite"
     fr = front_of(s, 1)
     L, D, top = fr.L, 21.4, 13.4
     w4 = s.block(s.raw, top, P, out=[.3 if abs(K.Wall(s.raw[i], s.raw[(i + 1) % 4]).n[1]) > .9 else 0 for i in range(4)],
                  skip=[i for i in range(4) if K.Wall(s.raw[i], s.raw[(i + 1) % 4]).n[1] > .9], par=.25, cap=CO, roof="roof_light")
     w = max(w4, key=lambda q: q.n[1])
     back = min(w4, key=lambda q: q.n[1])
-    up = Front(s, w, P, 4.2, top)
-    cs = [3.0, 8.55, 14.1]
-    for y in (5.1, 8.1, 11.1):
-        for c in cs:
-            up.win(c - 2, c + 2, y, y + 1.4, (.25, .75), (), F, .16, bar=.07, sill=CO)
+    HEAD, FOOT = 3.7, 4.05                                          # the black lintel over the shops
+    x = [w.L * k / 3 for k in range(4)]
+    up = Front(s, w, B, FOOT, top)
+    strips = [(.08, .22), (.72, .86)] + [(c + e, c + e + .14) for c in x[1:3] for e in (-.42, .28)] + [(w.L - .86, w.L - .72), (w.L - .22, w.L - .08)]
+    bays = [(strips[2 * k + 1][1], strips[2 * k + 2][0]) for k in range(3)]
+    for y in (4.95, 7.85, 10.75):
+        for a, z in bays:
+            c = (a + z) / 2
+            up.win(c - 1.95, c + 1.95, y, y + 1.5, (.29, .71), (), F, .16, bar=.07, sill=CO)
             b = w.out(-.16)
-            for a, z in ((c - 1.93, c - 1.0), (c + 1.0, c + 1.93)):    # the narrow lights are split at half height
-                b.rect(s.d, F, a, z, y + .67, y + .73, .05)
+            for u0, u1 in ((c - 1.88, c - .85), (c + .85, c + 1.88)):    # the narrow lights are split at half height
+                b.rect(s.d, F, u0, u1, y + .72, y + .78, .05)
                 if y < 9:
-                    b.box(s.c, F, a, z, y + .67, y + .73, 0, .05, "tb")
+                    b.box(s.c, F, u0, u1, y + .72, y + .78, 0, .05, "tb")
     up.done()
-    g = Front(s, w, B, -.2, 4.2)
-    for k, c in enumerate(cs):
-        shopglass(g, c - 2.3, c + 2.3, .5, 3.0, 4, (2.45,), F, .3, door=(c + (1.15 if k != 1 else -1.15), 1, .95, 2.35), bulk=F)
-        w.box(s.m, "wf_sign_dark", c - 2.3, c + 2.3, 3.15, 3.8, 0, .1, "flrb")
+    for a, z in strips:
+        w.box(s.m, ST, a, z, FOOT, top - .16, 0, .035, "flr")
+        for y in (7.3, 10.2):                                       # a small dark outlet on each strip at two floors
+            w.box(s.c, CO, a - .02, z + .02, y, y + .12, .035, .11, "flrtb")
+    for a, z in bays:
+        w.box(s.d, ST, a, z, 4.4, 4.54, 0, .05, "ftb")
+    g = Front(s, w, GR, -.2, FOOT)
+    for k in range(3):
+        a, z = max(.8, x[k] + .4), min(w.L - .8, x[k + 1] - .4)
+        if k == 2:                                                  # half a shop, and the hall of the flats
+            m = (a + z) / 2
+            shopglass(g, a, m - .12, .4, HEAD, 2, (2.4,), F, .25, bulk=GR)
+            shopglass(g, m + .12, z, .4, HEAD, 2, (2.4,), F, .25, door=(z - .62, 1, 1.0, 2.36), bulk=GR, hours=(16.2, 30.0))
+        else:                                                       # (where these two have their doors is not known)
+            shopglass(g, a, z, .4, HEAD, 4, (2.4,), F, .25, door=(z - .62, 1, 1.0, 2.36), bulk=GR)
     g.done()
-    w.box(s.m, CO, 0, w.L, 4.1, 4.28, 0, .08, "flrtb")
+    w.box(s.m, F, 0, w.L, HEAD, FOOT, 0, .07, "flrtb")
+    for u in (.47, x[1], x[2], w.L - .47):                           # black tube lamps that shine down
+        w.box(s.d, F, u - .08, u + .08, 4.62, 5.2, .05, .21, "flrt")
+        w.box(s.d, "kit_lamp", u - .07, u + .07, 4.58, 4.62, .06, .2, "flrb")
+        K.glow(s.ctx, w, K.Rect(u - .07, u + .07, 4.56, 4.64), .215, "lit_warm")
     for q in w4:
         q.box(s.d, CO, 0, q.L, top - .16, top + .05, 0, .05, "fbt")
     WF.flat_grid(s, back, 3, (5.1, 8.1, 11.1), 4.0, 1.4, us=(.25, .75), frame=F)
