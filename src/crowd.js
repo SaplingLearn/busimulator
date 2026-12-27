@@ -82,8 +82,8 @@ function sharedMaterials() {
 
 // What a person in these poses cannot be carrying (the hands are busy or the body is seated).
 const PACKS = PART.backpack, PACKS2 = PART2.daypack | PART2.rolltop | PART2.straps | PART2.packAny; // (off for who leans back: it is under the seat, or a cushion)
-const OFF = POSE_NAMES.map((n) => (/^(sit(?!Step|Forward).*|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step|Drink)|work|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms|work)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
-const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : n === 'sitDrink' ? PART.cup : 0)); // a phone in the left hand, a cup in the right one
+const OFF = POSE_NAMES.map((n) => (/^(sit(?!Step|Forward).*|lie)$/.test(n) ? PACKS : 0) | (/^(sit(?!Step)|work|cross|stretched|knees|lie|arms)/.test(n) ? PART.cup : 0)), OFF2 = POSE_NAMES.map((n, p) => (seated(p) ? PART2.suitcase | PART2.book : 0) | (/^(phone|call|talk|arms|work)$/.test(n) ? PART2.book : 0) | (OFF[p] ? PACKS2 : 0));
+const HOLDS = POSE_NAMES.map((n) => (/^(phone|sitPhone|call)$/.test(n) ? PART.phone : 0)), HOLDS2 = POSE_NAMES.map((n) => (n === 'sitDrink' ? PART2.mug : 0)); // a phone in the left hand, a cup in the right one
 
 /**
  * @param {{ capacity?: number, lodDistance?: number, farDistance?: number, maxDistance?: number,
@@ -220,7 +220,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   function writeRecord(g, slot, i) {
     const dst = g.data; if (lit) for (let k = 0; k < 6; k++) g.lit.array[slot * 6 + k] = lit[i * 6 + k];
     const o = slot * INSTANCE_FLOATS, l = i * LOOK;
-    const e = eff[i], m2 = looks[l + 22] & ~OFF2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
+    const e = eff[i], m2 = (looks[l + 22] & ~OFF2[e]) | HOLDS2[e], sits = seat[i] >= 0 && LOW[seat[i]] ? SEAT * (1 - looks[l + 2]) * 0.6 * ease(sat[i]) : 0; // a seat is as high for a small one
     dst[o] = px[i]; dst[o + 1] = py[i] + sits; dst[o + 2] = pz[i]; dst[o + 3] = hd[i];
     dst[o + 4] = animOut[2]; dst[o + 5] = animOut[3]; dst[o + 6] = animOut[4];
     dst[o + 7] = m2;

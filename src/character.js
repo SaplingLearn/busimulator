@@ -931,6 +931,7 @@ export const PART2 = {
   coat: 1 << 0, scarf: 1 << 1, shoulderBag: 1 << 2, sling: 1 << 3, daypack: 1 << 4, rolltop: 1 << 5,
   helmet: 1 << 6, bucket: 1 << 7, pompom: 1 << 8, shades: 1 << 9, bob: 1 << 10, afro: 1 << 11,
   bottle: 1 << 12, book: 1 << 13, suitcase: 1 << 14, straps: 1 << 15, hem: 1 << 16,
+  mug: 1 << 17, // a paper cup in a raised hand, held round its side (the one of PART hangs from an arm that hangs)
   coatFar: 1 << 19, hatAny: 1 << 20, packAny: 1 << 21, hemAny: 1 << 22,
 };
 /** Colour slots (per person) used by the body triangles. 16 and up are fixed colours. */
@@ -2071,6 +2072,11 @@ function people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead }
       { y: 0.862, rx: 0.019, rz: 0.019, slot: SLOT.dark },
       { y: 0.895, rx: 0.019, rz: 0.019, slot: SLOT.dark },
     ].map((st) => ({ ...st, cx: bx, cz: bz, bind: [P_.handR] })), { segs: 8, caps: [true, true] });
+    B.end();
+    part(PART2.mug, { region: REGION.armShift, side: 1 });
+    for (const [from, to, w0, w1, slot] of [[0.05, -0.05, 0.8, 0.97, SLOT.white], [-0.05, -0.064, 1.03, 1, SLOT.dark]]) {
+      pathTube(B, [[ARM_X - 0.043, 0.762, from], [ARM_X - 0.043, 0.762, to]], { w: 0.038, widths: [w0, w1], bindFn: () => [P_.handR], slot, segs: 8 });
+    }
     B.end();
     part(PART2.book, { region: REGION.armShift, side: -1 });
     box(B, [-ARM_X - 0.03, 0.77, -0.012], [0.024, 0.235, 0.175], [P_.handL], T.bag);
