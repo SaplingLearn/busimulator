@@ -161,7 +161,7 @@ vec3 signLight = vec3(0.0);
   } else if (kind < 4.5) {
     float bars = signBars(vSign.y, 0.34);
     diffuseColor.rgb = vec3(0.010, 0.052, 0.27) * (1.0 - 0.2 * signBars(vSign.y, 0.16));
-    signLight = (vec3(0.004, 0.05, 0.72) * BLUE_BASE + vec3(0.04, 0.26, 1.0) * (BLUE_BAR * bars)) * on;
+    signLight = (vec3(0.003, 0.035, 0.72) * BLUE_BASE + vec3(0.02, 0.17, 1.0) * (BLUE_BAR * bars)) * on;
   } else if (kind > 5.5) {
     float ink = texture2D(uName, vSign.yz).r;
     vec2 m = min(vSign.yz, 1.0 - vSign.yz) * vec2(6.15, 1.3);
