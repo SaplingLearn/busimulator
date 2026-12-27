@@ -307,6 +307,8 @@ class Recorder:
 
     def _ys(self, v):
         G = self.G
+        if getattr(v, "floors_at", None):                  # a building drawn whole says where its floors and its roof are
+            return [round(y, 2) for y in v.floors_at]
         try:
             if getattr(v, "ord", None) is not None and hasattr(v, "otype"):
                 return [round(y, 2) for y in G["ord_storeys"](v, v.top + G["ROOF_UP"] + 0.9 - v.parapet)[0]]

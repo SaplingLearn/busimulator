@@ -247,20 +247,20 @@ def pair_of_shops(I, b):
     P.finish()
 
 
-def flower_corner(I, b):
-    """way/29941560: once a place where cars were served, now plants below and two rooms to work in above."""
+def second_garage(I, b):
+    """way/29941560: a counter in the glass at the end, service bays beside it. One storey (LiDAR)."""
     P = Plan(I, b, look(floor={"sale": "auto_floor_grey", "office": "auto_floor_ply", "way": "auto_floor_grey"}, wall={"sale": "auto_brick_painted"}, columns="steel", column=0.26, column_mat="auto_sash_green", beams="steel", beam_mat="auto_sash_green", seats=("#5E7A5C", "#C27C4A"), woods=("#C9A06C", "#8E6B4A"), pots=("#C46A3C", "#E8DCC2", "#5E7A5C")))
     W, D = P.W, P.D
-    x0, c0 = 16.6, 9.6
-    a = P.core(19.0, c0, "front", "A", lift=False, wash=1)
-    P.floor(0).z("plant shop", "plants", 0, 0, x0, D)
-    P.floor(1).z("design studio", "design", 0, 0, x0, D)
-    for F in P.floors:
-        F.z("corridor", "corridor", x0, c0, W, D, **CALM)
-        F.z("store", "store", x0, 0, 19.0, c0)
-        F.ring("office", "office", [(19.0, 0), (W, 0), (W, c0), (a, c0), (a, c0 - P.depth), (19.0, c0 - P.depth)])
+    x0, x1, c0 = 6.1, 22.6, 6.4
+    F = P.floor(0)
+    F.z("lobby", "lobby", 0, 0, x0, c0, **{"with": {"seats": 1}})
+    F.z("office", "office", 0, c0, x0, D)
+    F.z("service bays", "service", x0, 0, x1, D)
+    F.z("store", "store", x1, 0, W, c0 + 1.4, to="service bays")
+    F.z("wash room", "wash", x1, c0 + 1.4, W, D, to="service bays")
+    F.link("service bays", "lobby", "steel")
     P.finish()
 
 
 ALL = {"way/212272917": low_block, "way/1189678818": two_shops_deep, "way/29823830": four_shops, "way/1189678829": shop_row, "way/408045354": slender_shop, "way/1189678827": print_house, "way/408045393": corner_grocer, "way/29630322": book_house,
-       "way/1119478978": pair_of_shops, "way/29941560": flower_corner}
+       "way/1119478978": pair_of_shops, "way/29941560": second_garage}

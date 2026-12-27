@@ -86,7 +86,9 @@ def up_and_over(s, f, u0, u1, h, mat="fw_roller_white", rows=5, glazed=(2, 3, 4)
 def glass_wall(s, w, u0, u1, y0, y1, n, bars=(2.35,), kerb=("fw_sconce_metal", .28, .1), mat="kit_bronze", gaps=(), o=.0, lit=SHOP_HOURS):
     """A sheet of shop glass with its metal, for a front that is glass from corner to corner."""
     g = w.out(o)
-    g.rect(s.m, GLASS, u0, u1, y0, y1)
+    cuts = [u0, *(u for q in gaps for u in (q.u0, q.u1)), u1]                  # in one piece with the door the inside takes it for no window
+    for a, z in zip(cuts, cuts[1:]):
+        g.rect(s.m, GLASS, a, z, y0, y1)
     K.glow(s.ctx, g, K.Rect(u0 + .05, u1 - .05, max(y0, .3), y1 - .05), .02, "lit_soft", *lit)
     F.lobby_front(s.m, s.ctx, g, [(u0, u1, n)], y0, y1, bars, gaps, mat, kerb=kerb)
 
@@ -378,6 +380,8 @@ BUILD = {
     "way/408045401": (g949, "retail"), "way/29904697": (case, "office"),
 }
 IDS = frozenset(BUILD)
+# m: the floors and the underside of the roof, for the insides (tools/interiors/_facade.py); the map's storeys are the old mistake
+FLOORS = {"way/29827118": (0.0, 4.95), "way/29941560": (0.0, 4.85), "way/29904687": (0.0, 4.75), "way/408045401": (0.0, 4.1, 8.0)}
 
 
 def build(mesh, b, ctx, rng, vols):
@@ -385,6 +389,8 @@ def build(mesh, b, ctx, rng, vols):
     fn, use = BUILD[b.ref]
     s = Site(mesh, b, ctx, vols, use)
     fn(s)
+    if b.ref in FLOORS:
+        vols[0].floors_at = FLOORS[b.ref]
     return s.top
 
 
