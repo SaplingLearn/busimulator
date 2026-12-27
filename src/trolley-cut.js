@@ -19,7 +19,7 @@ const WALL = { thick: 0.35, coping: 0.12, out: 0.1, proud: 0.06, bay: 2.5, pilas
 /** The arch: height of its springing above the bed (its crown is DIMS.tunnelHeight), number of pieces. Both ESTIMATE, +-0.3 m. */
 const ARCH = { springing: 4.2, n: 10 };
 /** The lawn behind the front. arc: the half-round stone edge about (s, u); its radius is given as 3.8 and as 4.7 in the notes: 4.2, NOT RESOLVED; height ESTIMATE. */
-const ISLAND = { from: -0.45, to: -26, grass: [-1.5, 3.5, -4.5], arc: { s: -15, u: -0.7, r: 4.2, w: 0.45, h: 0.45, n: 14 } };
+const ISLAND = { from: -0.45, to: -30, grass: [-1.5, 3.5, -4.5], arc: { s: -15, u: -0.7, r: 4.2, w: 0.45, h: 0.45, n: 14 } };
 /** The asphalt between the tracks and the equipment box on it (s, u, side, height; its walls and height ESTIMATE). */
 const PAD = { from: 201, to: 214, half: 1.5, box: { s: 210, u: -0.45, half: 0.8, h: 2.0 } };
 /** The three-lamp signal and the two boxes on the south wall at the top of the grade (places by eye). */
@@ -158,7 +158,7 @@ export function drawIsland({ S, Sb }, { L, P, rgb, madeOf }, surface) {
   const c = palette(rgb, madeOf), at = (s, u, y) => P(s, u, y, 0), q = {};
   const edge = (s, m) => { for (let d = 0; d < 9; d += 0.05) { const [x, z] = cutPoint(L, s, -0.05 + m * d, q); if (surface.surfaceY(x, z) < -0.01) return -0.05 + m * Math.max(0, d - 0.025 - KERB_WIDTH); } return -0.05 + m * 6.3; };
   // mulch from kerb to kerb, a little higher in the middle
-  const rows = []; for (let s = ISLAND.from; s > ISLAND.to; s -= 0.75) { const a = edge(s, 1), b = edge(s, -1); if (a - b < 0.5) break; rows.push([s, b, a]); }
+  const rows = []; for (let s = ISLAND.from; s > ISLAND.to; s -= s > -23 ? 0.75 : 0.25) { const a = edge(s, 1), b = edge(s, -1); if (a - b < 0.3) break; rows.push([s, b, a]); }
   const put = (B, s0, s1, a, b, col, y) => { B.uvq = [[s0, a[0]], [s1, b[0]], [s1, b[1]], [s0, a[1]]]; B.quad(at(s0, a[0], y[0]), at(s1, b[0], y[0]), at(s1, b[1], y[1]), at(s0, a[1], y[1]), col); };
   for (let i = 0; i + 1 < rows.length; i++) { const [s0, b0, a0] = rows[i], [s1, b1, a1] = rows[i + 1], m0 = Math.min(1, (a0 - b0) / 2), m1 = Math.min(1, (a1 - b1) / 2); put(Sb, s0, s1, [b0, b0 + m0], [b1, b1 + m1], c.mulch, [0.008, 0.035]); put(Sb, s0, s1, [b0 + m0, a0 - m0], [b1 + m1, a1 - m1], c.mulch, [0.035, 0.035]); put(Sb, s0, s1, [a0 - m0, a0], [a1 - m1, a1], c.mulch, [0.035, 0.008]); }
   // the grass, round at its east end

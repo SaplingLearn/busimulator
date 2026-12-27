@@ -110,7 +110,7 @@ export function buildStreetKerbs(surface, net = null) {
   const footOf = (s) => (S.pieces[s.piece].kind === 'bed' ? RAIL_BED_Y - BED_FOOT : ROAD_Y - FOOT);
   const isRail = (s) => { const k = S.pieces[s.piece].kind; return k === 'bed' || k === 'railkerb' || k === 'platform'; };
   // where the bed runs on into the cut to the tunnel the surface stops (nobody goes there), but no kerb lies across the rails
-  const cut = S.pieces.filter((p) => p.kind === 'rail'), intoCut = (r) => r.rail && cut.some((p) => inConvex(p.q, (r.ax + r.bx) / 2 + r.nx * 0.1, (r.az + r.bz) / 2 + r.nz * 0.1));
+  const cut = S.pieces.filter((p) => p.kind === 'rail'), intoCut = (r) => cut.some((p) => inConvex(p.q, (r.ax + r.bx) / 2 + r.nx * 0.1, (r.az + r.bz) / 2 + r.nz * 0.1));
   const runs = []; // { ax, az, bx, bz, nx, nz, foot, rail, u0, cuts: [[m0, m1]], prev, next } in metres
   const runOf = new Int32Array(segs.length).fill(-1);
   for (let i = 0; i < segs.length; i++) {
