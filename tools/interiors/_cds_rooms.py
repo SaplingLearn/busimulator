@@ -62,7 +62,7 @@ def shell(H):
     H.join(lobby, slot, 0, top0), H.join(lobby, front, 0, top0), H.join(lobby, hall, 0, top0), H.join(slot, front, 0, top1)
     H.join(slot, up, UP, top1), H.join(front, up, UP, top1), H.join(hall, up, UP, top1, lambda u, v: u < 37 or u > 48.96)
     for u0, u1 in ((36.1, 38.15), (38.15, 40.9), (40.9, 48.95)):          # the black stair comes up in the middle one
-        H.hole(hall, up, 0, next(f for e, f, *_ in H.shared(hall, up) if e == 0), u0 - 36.1 + 0.002, u1 - 36.1 - 0.002, UP, top1)
+        H.hole(hall, up, 0, next(f for e, f, *_ in H.shared(hall, up) if e == 0), u0 - 36.1, u1 - 36.1, UP, top1, more=(u0 > 37, u1 < 48))
     H.join(seats[0], lobby, 0, top0, lambda u, v: u > 60)
     tops = [top0, SKY - 0.02, SKY - 0.02, top1, top1]
     for i, (a, c) in enumerate(zip(seats, seats[1:])):                    # from one piece of the steps to the next, at the higher of the two levels
@@ -73,7 +73,7 @@ def shell(H):
             e, f, lo, hi = H.shared(a, c)[0]
             x = a.edge(e)[0][1]
             s0, s1 = sorted((abs(v0 - x), abs(v1 - x)))
-            H.hole(a, c, e, f, s0 + 0.002, s1 - 0.002, y, min(tops[i], tops[i + 1]), "cds_oak")
+            H.hole(a, c, e, f, s0, s1, y, min(tops[i], tops[i + 1]), "cds_oak", more=(abs(s0 - abs(LOW - x)) < 1e-6, abs(s1 - abs(LOW - x)) < 1e-6))
     H.join(seats[4], up, UP, top1, lambda u, v: v < 5.3)
     beside = {0: [lobby], 1: [front], 2: [front], 3: [slot], 4: [slot]}
     for i, r in enumerate(seats):                                         # over their black flank one looks into the slot
@@ -86,7 +86,7 @@ def shell(H):
                     e, f, lo, hi = hits[0]
                     x = r.edge(e)[0][0]
                     s0, s1 = sorted((x - a, x - z))
-                    H.hole(r, o, e, f, max(lo, s0) + 0.002, min(hi, s1) - 0.002, seat_y(n), tops[i])
+                    H.hole(r, o, e, f, max(lo, s0), min(hi, s1), seat_y(n), tops[i], more=(s0 > lo + 0.01, s1 < hi - 0.01))
 
     # ---- doors: the street, the vestibules, the rooms
     for d in H.b.doors:
@@ -154,12 +154,10 @@ def glazing(H, seats):
     y0, y1 = 0.19, 4.94
     for lo, hi in ((6.45, 8.3), (13.25, 15.3)):                           # the lobby on the avenue
         w("s", 5.22, lo, hi, y0, y1)
-    for k in range(15):                                                # under the seat steps the glass ends at their black underside
-        lo, hi = 15.65 + 1.7 * k, min(15.65 + 1.7 * k + 1.62, 41.2)
-        if lo < 36.4 < hi:
-            hi = 36.35
-        top = min(y1, slope(hi) - 0.55)
-        if hi - lo > 0.6 and top > 1.2:
+    for k in range(8):                                                 # under the seat steps, as far as the glass of the outside goes (u 28.35)
+        lo, hi = 15.65 + 1.7 * k, min(15.65 + 1.7 * k + 1.62, 28.3)
+        top = min(y1, slope(hi) - 0.55, step_y(24) - 0.12 if hi > 17.2 else y1)   # it ends at their black underside
+        if hi - lo > 0.6:
             w("s", 5.08 - 0.004 * k, lo, hi, y0, top, 2)
     w("s", 0.0, 60.6, 66.3, y0, y1), w("s", 0.0, 66.7, 79.7, y0, 4.5)
     for lo, hi in ((6.4, 11.0), (11.1, 15.7), (15.8, 20.4), (20.5, 25.0), (25.1, 29.2)):
@@ -227,6 +225,12 @@ def stairs(H):
                         m.rod("steel", Z((q, LOW + 0.06), y - 0.1), Z((q, LOW + 0.06), y + 0.86), 0.016, 5)
                     m.rod("steel", Z((u[0] + 0.12, LOW + 0.06), y + 0.86), Z((u[1] - 0.12, LOW + 0.06), y + 0.86), 0.019, 5, True)
         I.stair_runs.append((m, (r, slot if i > 2 else front if i else lobby)))
+        if i == 4:                                                        # their underside over the sidewalk, as one sees it from the lobby
+            m, y, w, e = Mesh(), r.y - 0.03, a - 0.05, z + 0.05
+            face(m, ST, [Z((w, 0.05), y), Z((e, 0.05), y), Z((e, 5.05), y), Z((w, 5.05), y)], (0, -1, 0))
+            face(m, ST, [Z((w, 5.05), y), Z((e, 5.05), y), Z((e, 5.05), slope(e) - 0.35), Z((w, 5.05), slope(w) - 0.35)], (0, 0, -1))
+            face(m, ST, [Z((w, 0.05), y), Z((w, 5.05), y), Z((w, 5.05), UP - 0.1), Z((w, 0.05), UP - 0.1)], (-1, 0, 0))
+            I.stair_runs.append((m, (slot, lobby)))
 
     # ---- the black stair of the atrium: two wings from the first floor meet on a round landing, one flight goes on up
     half, q = UP / 2, math.sqrt(0.5)
@@ -351,9 +355,22 @@ def round_group(H, r, rng, u, v, n, part, tint, q=0.95, table="cds_drum", start=
         H.I.put(r, rng.choice(("cup_paper", "books_pile", "cup_paper", "laptop")), u + 0.12, v - 0.08, rng.uniform(0, 360), y=top + rug, loose=True)
 
 
-def boards(H, r, wall, ats, part="cds_plan"):
-    for at in ats:
-        H.I.wall_put(r, part, wall, at)
+def screen(H, r, wall, at, y=0.0, lines=(), kind="text"):
+    """A flat screen that is on: a few invented words, or a chart. The panel is 1.45 x 0.82 m, its foot 1.15 m up."""
+    H.I.wall_put(r, "tv_wall", wall, at, y=y)
+    with H.I.on_wall(r, wall, at, y + 1.15) as f:
+        z = 0.078
+        t = 0.62 if kind == "text" else 0.80
+        f.quad("cds_screen", (-0.70, 0.025, z), (0.70, 0.025, z), (0.70, t, z), (-0.70, t, z))
+        if kind == "text":
+            f.quad("cds_red", (-0.70, 0.62, z), (0.70, 0.62, z), (0.70, 0.80, z), (-0.70, 0.80, z))
+            for k, t in enumerate(lines):
+                h = 0.09 if k == 0 else 0.07
+                H.I._letters(f, t, 0, 0.71 if k == 0 else 0.60 - 0.135 * k, z, 1.25, h, 0.005, mat=WH if k == 0 else "cds_ink")
+        else:
+            H.I._letters(f, lines[0], 0, 0.70, z, 1.2, 0.07, 0.002, mat="cds_ink")
+            for k, h in enumerate((0.18, 0.30, 0.24, 0.42, 0.36, 0.50)):
+                f.box(("cds_ink", "cds_ink_red", "cds_ink_green")[k % 3], -0.55 + 0.19 * k, 0.09, z, -0.42 + 0.19 * k, 0.09 + h, z + 0.002)
 
 
 # ---- the first floor ----------------------------------------------------------------------------------
@@ -442,7 +459,7 @@ def first(H):
     I.wall_put(lobby, "trash_station", "front", 75.4, tint="#c79a62"), I.wall_put(lobby, "extinguisher_cabinet", "front", 72.0)
     H.words(lobby, "back", 57.4, 3.1, "SEMINAR ROOM 102", 0.15, 3.4), H.words(lobby, "front", 70.0, 3.1, "CLASSROOM 101", 0.15, 3.0)
     H.words(lobby, "back", 74.1, 3.0, "LIFTS", 0.15, 1.2), H.words(lobby, "back", 66.05, 2.55, "WC", 0.2, 0.6)
-    I.wall_put(lobby, "tv_wall", "back", 21.2, y=0.3), I.wall_put(lobby, "tv_wall", "back", 22.9, y=0.3)
+    screen(H, lobby, "back", 21.2, 0.3, ("TODAY", "DEMO NIGHT 6 PM", "STUDY GROUP 4 PM", "ROBOT CLUB 7 PM")), screen(H, lobby, "back", 22.9, 0.3, ("UPSTAIRS", "PROJECT FLOOR 2", "BRING AN IDEA", "ALL WELCOME"))
 
     # lamps: pairs in the timber ceiling; a line of warm light along the top of the timber walls
     H.lamps(lobby, [7.4, 10.4, 13.0], [6.6, 9.6, 12.4, 15.6, 18.8, 22.0, 25.2, 28.4], 0.8)
@@ -529,7 +546,7 @@ def cafe(H, rng):
         I.put(lobby, ("mug", "cup_paper", "mug")[k % 3], 14.46, 23.7 + 0.3 * k, 0, y=1.65, loose=True, tint=(WHITE, "#c4552d", "#e8e2d4")[k % 3])
     menu = (("COFFEE", ("DRIP 3", "LATTE 5", "MOCHA 5", "COLD BREW 4")), ("TEA & MORE", ("CHAI 4", "GREEN TEA 3", "COCOA 4", "LEMONADE 4")), ("SMOOTHIES", ("BERRY 7", "MANGO 7", "GREEN 7", "PEANUT 8")), ("TOAST & BAKES", ("AVOCADO 8", "GRILLED CHEESE 7", "SCONE 4", "COOKIE 3")))
     for k, (head, rows) in enumerate(menu):
-        with I.frame(lobby, 14.52, 23.95 + 1.24 * k, 270, 2.05) as f:
+        with I.frame(lobby, 14.52, 23.95 + 1.24 * k, 270, 2.32) as f:
             f.box("cds_menu", -0.59, 0, 0, 0.59, 0.80, 0.05)
             I._letters(f, head, 0, 0.68, 0.05, 1.0, 0.09, 0.003, mat="cds_menu_warm")
             for j, t in enumerate(rows):
@@ -540,7 +557,7 @@ def cafe(H, rng):
     I.light(lobby, 13.9, 25.0, 2.9, 0.6), I.light(lobby, 13.2, 27.6, 2.9, 0.6)
     # a word on the timber wall by the counter
     with I.on_wall(lobby, "right", 21.6) as f:
-        I._letters(f, "CORNER CUP", 0, 3.35, 0.0, 2.7, 0.34, 0.006, mat="cds_menu_warm")
+        I._letters(f, "CORNER CUP", 0, 3.35, 0.0, 2.7, 0.34, 0.02, mat="cds_black")
     # before it: the line, a rack of snacks, cold drinks, bins, a table to add milk and sugar
     posts = [(10.7, 21.9), (10.7, 23.3), (10.7, 24.7)]
     for p in posts:
@@ -586,9 +603,9 @@ def vestibules(H):
             for p in q:
                 m.rod("cds_black", Z(p, y), Z(p, r.y + r.h), 0.006, 3)
             I.stair_runs.append((m, (r,)))
-            I.light(r, (u0 + u1) / 2, 18.2, 2.9, 1.3)
+            I.light(r, (u0 + u1) / 2, 18.2, 2.7, 2.4)
         I.ceil_put(r, "exit_ceiling", 29.6, 18.2, 90)
-        I.light(r, 29.5, 18.2, 2.9, 0.5)
+        I.light(r, 29.5, 18.2, 2.9, 1.0)
 
 
 def atrium_lights(H):
@@ -693,7 +710,7 @@ def teaching_first(H, rng):
                 I.put(r, "cds_task", u + s * 0.66, v + t, (90 if s < 0 else 270) + rng.uniform(-12, 12), tint=CHAIR)
                 H.stuff(r, rng, u + s * 0.375, v + t, 90 if s < 0 else 270, 0.735)
     I.put(r, "lectern_media", 60.4, 14.6, 270, tint="#e4e2dc")
-    I.wall_put(r, "cds_plan", "right", 17.7), I.wall_put(r, "tv_wall", "front", 57.4, y=0.2)
+    I.wall_put(r, "cds_plan", "right", 17.7), screen(H, r, "front", 57.4, 0.2, ("SAMPLE SIZE",), "chart")
     for u in (55.3, 58.8):
         for v in (15.6, 18.2, 20.8):
             I.ceil_put(r, "strip_hung", u, v, 90, drop=0.3)
@@ -756,9 +773,9 @@ def second(H):
     I.put(up, "plant_floor", 86.1, 12.8, tint="#4a4c50")
     for wall, at, y, t in (("front", 52.9, 3.0, "204"), ("front", 64.6, 3.0, "205"), ("front", 77.0, 3.0, "206"), ("back", 58.6, 3.0, "STUDY ROOM 203"), ("back", 83.0, 3.0, "COMPUTER ROOM 207"), ("back", 74.1, 3.0, "LIFTS"), ("back", 66.05, 2.55, "WC")):
         H.words(up, wall, at, y, t, 0.17, 3.2)
-    with I.on_wall(up, "front", 22.0) as f:
-        I._letters(f, "2", -6.6, 2.4, 0, 1.0, 1.5, 0.006, mat=WH)
-        I._letters(f, "< PROJECT FLOOR", -3.4, 2.75, 0, 3.6, 0.17, 0.006, mat=WH), I._letters(f, "CLASSROOMS 203 - 207 >", 2.6, 2.75, 0, 5.0, 0.17, 0.006, mat=WH)
+    with I.on_wall(up, "back", 22.0) as f:                                 # on the timber of the core, where one comes up
+        I._letters(f, "2", 0, 2.1, 0, 1.0, 1.5, 0.012, mat="cds_black")
+        I._letters(f, "< PROJECT FLOOR", -3.2, 2.75, 0, 3.6, 0.17, 0.012, mat="cds_black"), I._letters(f, "CLASSROOMS 203 - 207 >", 3.7, 2.75, 0, 5.0, 0.17, 0.012, mat="cds_black")
     H.lamps(up, [2.4, 5.6, 8.8, 12.0, 15.2], [1.6, 4.4, 7.4], 0.9), H.lamps(up, [14.4, 17.6, 20.8, 24.0, 27.2, 30.4, 33.6], [12.2], 0.9), H.lamps(up, [31.6, 34.4], [15.2, 19.0], 0.8)
     H.lamps(up, [37.5, 41.0, 44.5, 48.0, 51.5, 55.0, 58.5, 62.0, 65.5, 69.0, 72.5, 76.0, 79.5, 83.0], [12.0], 0.8), H.lamps(up, [66.0], [15.7], 0.5)
     cove(H, up, CEIL1, [(30.25, 13.5, 13.4, 13.5), (30.25, 22.9, 30.25, 13.5), (64.8, 14.3, 49.03, 14.3), (49.03, 10.35, 86.67, 10.35)])
@@ -816,7 +833,7 @@ def project_floor(H):
         for t, y in (("STUDENT PROJECTS", 0.42), ("DROP IN MON - FRI", 0.32)):
             I._letters(f, t, 0, y, 0.01, 0.70, 0.05, 0.002, mat=WH)
     I.solid(r, (2.3, 10.62, 3.2, 10.88), 0, 2.0)
-    I.wall_put(r, "cds_wall_notes", 5, 9.2)
+    I.wall_put(r, "cds_wall_notes", 5, 8.55), screen(H, r, 5, 10.6, 0.1, ("DEMO NIGHT", "TEAMS: 12", "PIZZA AT 6", "DOORS 5:30"))
     I.put(r, "whiteboard_mobile", 6.2, 19.2, 270), I.put(r, "cds_crates", 9.35, 28.75, 0), I.put(r, "cds_crates", 8.7, 28.75, 0), I.put(r, "shelf_stock", 7.6, 28.75, 180)
     I.put(r, "box_carton", 7.3, 28.75, 180, y=1.905, loose=True), I.put(r, "cds_drone", 7.85, 28.75, 150, y=1.905, loose=True)
     for u in (2.4, 5.4, 8.6):
@@ -849,14 +866,14 @@ def meeting(H):
                     for t in (-0.38, 0.38):
                         I.put(r, "cds_task", 9.3 + s * 1.08, 16.4 + 1.5 * k + t, (90 if s < 0 else 270) + rng.uniform(-10, 10), tint=CHAIR)
                         H.stuff(r, rng, 9.3 + s * 0.75, 16.4 + 1.5 * k + t, 90 if s < 0 else 270, 0.735)
-            I.wall_put(r, "tv_wall", "front", 9.3, y=0.1), I.wall_put(r, "cds_plan", "back", 9.2)
+            screen(H, r, "front", 9.3, 0.1, ("SPRINT 3",), "chart"), I.wall_put(r, "cds_plan", "back", 9.2)
         else:
             I.put(r, "table_conference_small", 9.2, vm, 0, tint="#e4e2dc")
             for k in range(3):
                 for s in (-1, 1):
                     I.put(r, "cds_task", 8.45 + 0.75 * k, vm + s * 0.90, (180 if s < 0 else 0) + rng.uniform(-10, 10), tint=CHAIR)
                     H.stuff(r, rng, 8.45 + 0.75 * k, vm + s * 0.60, 180 if s < 0 else 0, 0.75)
-            I.wall_put(r, "cds_wall_notes" if n == 2 else "cds_plan", "back", 9.2), I.wall_put(r, "tv_wall", "front", 9.2, y=0.1)
+            I.wall_put(r, "cds_wall_notes" if n == 2 else "cds_plan", "back", 9.2), screen(H, r, "front", 9.2, 0.1, ("USER TESTS",) if n == 2 else ("WEEK 9",), "chart")
         for v in ((v0 + 1.6, vm, v1 - 1.6) if n == 1 else (vm,)):
             for u in (8.1, 10.3):
                 I.ceil_put(r, "strip_hung", u, v, 90, drop=0.0)

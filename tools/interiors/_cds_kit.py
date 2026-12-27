@@ -8,7 +8,7 @@ from ._materials import M
 from ._mesh import cross, dot, sub
 
 MATERIALS = {
-    "cds_steel": M((40, 43, 51), "metal", gloss=0.35), "cds_bronze": M((58, 54, 52), "metal", gloss=0.5), "cds_frame": M((46, 50, 56), gloss=0.2),
+    "cds_steel": M((40, 43, 51), "metal", gloss=0.35), "cds_bronze": M((92, 85, 80), "metal", gloss=0.5), "cds_frame": M((46, 50, 56), gloss=0.2),
     "cds_oak": M((206, 170, 122), "wood", gloss=0.12), "cds_oak_floor": M((208, 174, 128), "boards_u", 0.14, 0.05, 0.12),
     "cds_slats": M((188, 144, 96), "boards", 0.055, 0.16, 0.05), "cds_ceiling": M((190, 138, 86), "boards_u", 0.10, 0.16, 0.05),
     "cds_stone": M((190, 180, 163), "tile", 0.6, 0.05, 0.22), "cds_concrete": M((160, 150, 137), "concrete", gloss=0.4), "cds_tread": M((198, 192, 180), "terrazzo", 1.0, 0.1, 0.1),

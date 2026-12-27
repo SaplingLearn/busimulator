@@ -102,9 +102,16 @@ class House:
         b.openings[f].append((*tb, y0, y1, o))
         return o
 
-    def hole(self, a, b, e, f, lo, hi, y0, y1, mat=ST):
-        o = self.cut("open", a, b, e, f, lo + 2e-3, hi - 2e-3, y0, y1)
-        self.I._case(o, None, lining=mat)
+    def hole(self, a, b, e, f, lo, hi, y0, y1, mat=ST, more=(False, False)):
+        """more: another hole begins right at its lower, its upper end: no post between the two."""
+        o = self.cut("open", a, b, e, f, lo + (0 if more[0] else 2e-3), hi - (0 if more[1] else 2e-3), y0, y1)
+        W, g = o.w, o.gap
+        if g > 1e-3:
+            if not more[1]:
+                o.trim.quad(mat, (0, y0, 0), (0, y0, -g), (0, y1, -g), (0, y1, 0))
+            if not more[0]:
+                o.trim.quad(mat, (W, y0, -g), (W, y0, 0), (W, y1, 0), (W, y1, -g))
+            o.trim.quad(mat, (0, y1, -g), (W, y1, -g), (W, y1, 0), (0, y1, 0))
         self.I._sill(o, mat if y0 > max(a.y, b.y) + 0.01 else a.o["floor"])
         return o
 
