@@ -163,7 +163,7 @@ export async function createStreetFurniture(ctx, extra = {}) {
   ];
   const items = await baked('furniture-places', () => placeStreetFurniture({
     ground: ctx.ground.data, net: ctx.roadnet, collision: ctx.collision, surface: ctx.surface ?? null, lamps, poles,
-    avoid: streetFurnitureAvoidList(extra.places), places: extra.places,
+    avoid: streetFurnitureAvoidList(extra.places), places: extra.places, decks: ctx.decks ?? null,
   }));
   // what stands on a bridge or a bank stands at its height (src/streets/decks.js)
   if (ctx.decks) for (const it of items) it.y = ctx.decks.standY(it.x, it.z, 0);

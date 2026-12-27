@@ -28,6 +28,8 @@
 // can never have been visible. tools/measure_culling.cjs --occlusion checks that by rendering
 // with occlusion on and off and comparing the pictures pixel by pixel.
 
+import { landY } from './land.js';
+
 export const OCC = {
   // 80 pixels and 200 m drew some 80,000 triangles at Kenmore of pieces without a pixel in the picture;
   // 128 and 700 m leave out 36,000 of them
@@ -368,7 +370,8 @@ export async function createOccluders(ctx) {
 
     // a camera at or under the ground could see the walls' underground part: no occluders then;
     // nor from high above, where walls hide little and the buffer would cost for nothing
-    for (let si = F[1] < 0.3 || F[1] > OCC.maxEye ? occ.length : 0; si < occ.length; si++) {
+    const foot = landY(F[0], F[2]) + 0.3;
+    for (let si = F[1] < foot || F[1] > OCC.maxEye ? occ.length : 0; si < occ.length; si++) {
       const o = occ[si];
       // range (to the outline's box) and not a building the camera is in or right next to
       const dx = Math.max(o.minX - F[0], 0, F[0] - o.maxX), dz = Math.max(o.minZ - F[2], 0, F[2] - o.maxZ);
@@ -396,7 +399,7 @@ export async function createOccluders(ctx) {
     }
 
     // the sheets inside the rows: from below their top one can only look at them through a wall
-    for (let si = F[1] < 0.3 ? sheets.length : 0; si < sheets.length; si++) {
+    for (let si = F[1] < foot ? sheets.length : 0; si < sheets.length; si++) {
       const o = sheets[si], b = o.box;
       if (F[1] > o.y1) continue;
       const dx = Math.max(b[0] - F[0], 0, F[0] - b[3]), dz = Math.max(b[2] - F[2], 0, F[2] - b[5]);

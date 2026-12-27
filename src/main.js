@@ -210,6 +210,7 @@ bindLookSky(dayNight.sky.material.uniforms); // what wet ground mirrors
 const weather = ctx.weather = createWeather(ctx);
 const props = loadProps();
 props.catch(() => {}); // reported where it is awaited
+const later = readBaked('later'); // asked for at once: nobody walks before all of it is there, and it takes a worker a second to unpack
 const first = startFirst(ctx, { buildings: loadBuildings, collision: loadCollision, props: () => props, baked: () => readBaked('first') }, mark);
 { // the surfaces of the street, made by the graphics card: no files
   const grown = growLook(renderer);
@@ -226,6 +227,7 @@ stage('world-files');
 
 if (params.get('view')) document.getElementById('hint')?.remove(); // fixed cameras: no key prompts in the picture
 const player = ctx.player = createPlayer({ scene, camera, domElement: canvas, collision });
+player.setBodies((x, z, r) => ctx.obstacles.blocked(x, z, r, KIND.player, player.position.y) >= 0); // (no parked bike is rolled out into a car)
 player.teleport(collision.spawn.x, collision.spawn.z, collision.spawn.yaw);
 mark('player');
 dayNight.adopt(ground.group, buildings.group, player.object);
@@ -261,7 +263,7 @@ async function join(name, system = null) {
 async function theRest() {
   const rooms = loadRooms(); // the furniture behind the windows
   scene.add = (...objects) => { waiting.push(...objects); return scene; };
-  await readBaked('later');
+  await later;
   stage('later-files');
   for await (const [name, system] of startRest(ctx)) await join(name, system);
   await join('street-solids');
@@ -317,6 +319,9 @@ const detailBandFromUrl = bandFromUrl('building-detail'), closeBandFromUrl = ban
  */
 const REACH = { least: 0.45, step: 0.05, frames: 20, each: 6_000, most: 3, again: 25_000 }; // each: over by so much, one step; again: so much must be spare before it reaches out again
 let reach = 1, reachIn = 0;
+/** What lies on the flat roofs (tools/closeup/fronts_roofs.py) hides behind the parapets: drawn only for an eye `eye` metres up, `far` times as far as the walls' details. */
+const ALOFT = { eye: 7, far: 1.5 };
+function seeRoofs() { const { bands } = culling.api.tunables; bands['building-aloft'].far = camera.position.y > ALOFT.eye ? bands['building-detail'].far * ALOFT.far : 0; }
 function setReach(r) {
   const q = quality.preset, bands = culling.api.tunables.bands;
   reach = r; reachIn = REACH.frames; r *= steady?.ease ?? 1;
@@ -391,6 +396,8 @@ window.addEventListener('keydown', (e) => {
 if (params.has('stats')) statsEl.hidden = false;
 const help = document.getElementById('help');
 if (help) help.textContent += ' · Q quality';
+player.canFly = import.meta.env.DEV; // flying is for whoever runs the game from the project, not for the built one
+if (help && player.canFly) help.textContent += ' · F fly';
 
 // Fixed cameras for screenshots: ?view=top (whole campus from above) or
 // ?view=street&lng=..&lat=..&yaw=.. (eye height at a point; yaw 0 = north, positive = left;
@@ -452,7 +459,8 @@ function tick(now) {
   systems.interiors?.update(dt); // doors, and the camera's part of the picture when it is indoors
   camera.updateMatrixWorld();
   ctx.frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0); else ctx.focus.copy(player.position);
+  if (view || flying || systems.interiors?.fixed) ctx.focus.copy(camera.position).setY(0);
+  else { ctx.focus.copy(player.position); if (player.flying) ctx.focus.y = 0; }
 
   ctx.obstacles.swap();
   if (!inside) ctx.obstacles.addCircle(player.position.x, player.position.z, 0.35, 0, 0, KIND.player, player.position.y);
@@ -464,9 +472,10 @@ function tick(now) {
   weather.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);
+  systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
-  culling.update(dt, ctx);
+  seeRoofs(); culling.update(dt, ctx);
   buildings.close?.update(dt, camera, culling.api.tunables.bands['building-close'].far); // needs this frame's culling
   systems.streets?.update(dt, camera); // and so does the street's
   systems.forest?.update(ctx.clock.seconds, ctx.clock.night, frame.triangles); keepBudget();

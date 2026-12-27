@@ -1558,9 +1558,6 @@ SPECS = {
     "way/985664753": dict(look=look(METAL, wall="buff", up="run", fascia="ar_metal_white", bulkmat="ar_tile_buff", roll="ar_roll_white", rollkind="sectional"),
                           style="buff", main=2, kit=("camera",), walls={2: "show Hf Hf Dln", 3: "show S P"}),
     # 874-880: shops on the avenue; workshops to Dummer Street
-    "way/1189678818": dict(look=look(GREY, m=2, parapet="blocks", awning="ar_awning_black", sign=("ar_sign_grey", "ar_sign_red"), door="ar_door_green", sash="ar_sash_green", roll="ar_roll_tan", rollkind="slats"),
-                           style="buff", main=0, kit=("sprinkler",),
-                           walls={0: "show Sg Dln S Er Sb", 2: "rear G W P W V G", 1: "side W4 P W3 X W4 V W3 P W2", 3: "court W3 V W2 P W3 X W2", 4: "rear W P W", 6: "court W2 V W"}),
     # 163-173 Amory Street: two storeys of small offices in the filed 24 feet
     "way/1189678830": dict(look=look(BRICK, lobby=True, wall="buff", sash="ar_sash_green", usash="ar_sash_green", door="ar_door_green", service="ar_door_green", parapet="plain", head="soldier"),
                            style="buff", n_up=1, g=3.15, main=0, walls={3: "side=9.0 W P W | blank", 0: "side W Q W2 Q W2 Q W2", 1: "rear Z", 2: "rear P W"}),
@@ -1606,31 +1603,12 @@ SPECS = {
     "way/1189678827": dict(look=look(CREAM, wall="buff", m=2, parapet="panels", orn="rosette", sash="ar_sash_bronze", bulkmat="ar_tile_buff", awning="ar_awning_red", sign="ar_sign_brown", door="ar_door_oak", roll="ar_roll_tan", frieze="lozenge"),
                            style="buff", main=0, kit=("camera", "sprinkler"), steps=0,
                            walls={0: "show Sa Ern S", 1: "show S", 2: "show=7.2 S | side W2 P W2 G W3 X W2 V W"}),
-    # 950: a tire store and service shop of 1967 (READ)
-    "way/29827118": dict(look=look(METAL, fascia="ar_metal_red", roll="ar_roll_white", bulkmat="ar_tile_brick", kb=.5, rollw=4.2), style="brick", main=2, kit=("camera",),
-                         walls={2: "show H H H H Drn", 0: "show S S", 5: "side W2 P W", 4: "rear W2 P W3 V W2 P W2", 3: "side W3", 1: "blank"}),
-    # 966: a repair shop of 1979 (READ)
-    "way/29941560": dict(look=look(METAL, fascia="ar_metal_blue", roll="ar_roll_grey", bulkmat="ar_trim_concrete", kb=.7, rollw=4.0), style="brick", main=0, kit=("camera",),
-                         walls={0: "show Dln H H H", 2: "rear W P W2 V W2", 1: "side W3", 3: "side W V W"}),
-    # 972: a tire store of 1950 (READ) with a rounded corner
-    "way/29904687": dict(look=look(METAL, fascia="ar_metal_white", roll="ar_roll_blue", bulkmat="ar_tile_dark", trim="ar_metal_blue", kb=.35, d=.10, pw=.5), style="brick", main=0, kit=("camera",),
-                         walls={0: "show S Dln", 1: "show S", 2: "show S", 3: "show S", 4: "show S S", 5: "show W H H W W W", 6: "side W P W V", 7: "rear W2 V", 9: "rear W2 P W3", 11: "rear W3",
-                                12: "side W3 X W2 V W"}),
     # the shed behind 966 and 972: one storey
     "way/212273577": dict(look=look(METAL, up="run", sill="ar_trim_concrete", service="ar_door_grey"), style="brick", main=3, one=True, walls={3: "rear P Z", 0: "rear B", 1: "rear Z", 2: "rear B"}),
-    # 1010: 1950
-    "way/29591283": dict(look=look(BRICK, lobby=True, wall="buff", dress="stone", pier=STONE_L, fascia=STONE_L, frieze="panels", trim="ar_trim_stone", sill="ar_trim_stone", m=3, sash="ar_sash_black", trans="2", parapet="tablets",
-                                   door="ar_door_black", metal="kit_steel", bulk="tile", bulkmat="ar_tile_dark", roll="ar_roll_dark", sign="ar_sign_black", orn="block"),
-                         style="buff", main=2, kit=("intercom", "camera", "sprinkler"),
-                         walls={2: "show S S S S Ekl", 3: "show=8.2 S | side W P W2 G W2 V", 1: "side W3 X W2 V W3", 0: "rear W L W P W", 4: "rear W G W", 5: "rear P", 6: "rear W V", 7: "blank"}),
     # 1022-1024: two shops
     "way/1119478978": dict(look=look(WHITE, wall="buff", pier="brick", fascia="ar_sash_black", frieze="steel", fh=.62, cornice=(.12, .08), dress="brick", orn="roundel", trans="8", m=2, parapet="lozenge",
                                      awning="ar_awning_green", sign=("ar_sign_cream", "ar_sign_green"), door="ar_door_blue", bulkmat="ar_bulkhead_blue"),
                            style="buff", main=2, kit=("lamps",), walls={3: "flush=22.3 W2 X W2 V W2 | side X W2 V", 1: "blank=2.9 | court=6.2 W2 | blank=19.3 | side X W", 2: "show Dra E Dl", 0: "rear G W P W"}),
-    # 1028, next door: a shop building nothing is known of but its outline and its number
-    "way/1119478977": dict(look=look(GREY, m=2, parapet="panels", sash="ar_sash_bronze", trans="2", lites="3", bulk="panel", bulkmat="ar_bulkhead_black", door="ar_door_oak",
-                                     awning="ar_awning_navy", sign="ar_sign_brown", roll="ar_roll_tan"),
-                           style="brick", main=2, kit=("camera",), walls={2: "show Sn E Dra", 0: "rear G W P W", 1: "blank", 3: "blank"}),
     # 871: BU's College of General Studies, 1924; three pairs of doors (the look is generic)
     "way/29939094": dict(look=look(CAST, lobby=True, dress="brick", pier="brick", fascia=STONE_G, trim="ar_trim_grey", sill="ar_trim_grey", trans="8", sash="ar_sash_green", bulk="panel", bulkmat="ar_bulkhead_green", orn="roundel",
                                    parapet="blocks", m=2, entry=5.5, splay=.06, leaf=.80, plan="222", door="ar_door_oak", metal="kit_brass", frieze="panels", deep=1.2, pw=.8, roll="ar_roll_green"),
@@ -1641,10 +1619,6 @@ SPECS = {
                                    door="ar_door_oak", belt=True, sign="ar_sign_grey", roll="ar_roll_dark", frieze="ornament"),
                          style="brick", n_up=6, main=6, kit=("camera", "sprinkler"),
                          walls={6: "show S Sn S O S Drn S S", 5: "side G W P W2 V W | show=6.3 S", 7: "show=6.3 S | side W2 V W2 P W", 0: "rear W L W", 1: "blank", 2: "rear W P W3", 3: "blank", 4: "rear G W2 P"}),
-    # 949: two small stages and a shop (READ)
-    "way/408045401": dict(look=look(WHITE, dress="panel", orn="shield", parapet="tablets", sash="ar_sash_black", trans="prism", bulk="tile", bulkmat="ar_tile_brick", door="ar_door_red", sign="ar_sign_red", awning="ar_awning_black", entry=2.6, roll="ar_roll_dark"),
-                          style="brick", main=2, kit=("lamps", "camera"),
-                          walls={2: "show Sa En", 0: "side Q", 1: "side W2 V W", 3: "show=7.6 S | side W2 P W3 X W2 G W2 V", 4: "rear L W P W"}),
     "way/29630322": dict(look=look(STEEL, sash="ar_sash_green", lites="3", trans="8", bulk="panel", bulkmat="ar_bulkhead_green", parapet="diamonds", door="ar_door_green", sign="ar_sign_green", awning="ar_awning_sand", m=2, roll="ar_roll_green", orn="lozenge", head="soldier"),
                          style="brick", main=4, walls={4: "show Sg Er", 0: "rear G P W", 1: "court W2 X W2 V W2"}),
     "way/408045393": dict(look=look(CAST, m=2, sash="ar_sash_black", trans="2", dress="panel", orn="lozenge", parapet="panels", bulkmat="ar_bulkhead_red", door="ar_door_black", sign="ar_sign_black", awning="ar_awning_red", roll="ar_roll_grey"),
@@ -1668,7 +1642,6 @@ BUILDINGS |= set(SPECS)
 # The map's outlines of neighbours overlap by up to 0.6 m once each is drawn at its full size. What each
 # end of a wall gives up of that (half, and a joint), so that the two end piers stand side by side.
 LAPS = {
-    "way/1189678818": {0: (0.14, 0), 6: (0, 0.14)},
     "way/1189678819": {3: (0, 0.31), 5: (0.31, 0)},
     "way/1189678820": {0: (0.31, 0), 2: (0, 0.31)},
     "way/1189678822": {2: (0, 0.14)},
@@ -1684,7 +1657,6 @@ LAPS = {
     "way/408045310": {0: (0.31, 0.14), 2: (0.14, 0.31)},
     "way/408045354": {0: (0.14, 0), 2: (0, 0.14)},
     "way/408045393": {0: (0.31, 0), 2: (0, 0.31), 4: (0.31, 0.31)},
-    "way/408045401": {4: (0, 0.14)},
     "way/468538536": {5: (0, 0.14)},
 }
 

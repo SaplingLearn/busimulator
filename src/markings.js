@@ -43,7 +43,8 @@
 
 import * as THREE from 'three';
 import { baked } from './baked.js';
-import { FlatBuilder, chunkFlat, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { FlatBuilder, chunkFlat, lowOpenings, PALETTE, GROUND_OPTIONS } from './ground.js';
+import { sinkFlat } from './land.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { ChunkedBatch } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, isLowered } from './surface.js';
@@ -51,8 +52,14 @@ import { PAINT_LINES, STOP_DEPTH } from './road-paint.js';
 import { GLYPHS, MARK_COLORS } from './road-marks.js';
 import { glyph } from './road-glyphs.js';
 import { arenaPlaza } from './arena-plaza.js';
+import { stuviGrounds } from './stuvi-grounds.js';
+import { comPlaza } from './com-plaza.js';
+import { sinkBanks } from './com-banks.js';
+import { kcbGrounds } from './kcb-grounds.js';
+import { cummingtonCourt } from './cummington-court.js';
 import { paintBorder, trackRuns, without } from './ground-paving.js';
 import { clipBox, sportsPlan } from './sports-fields.js';
+import { metcalfPlaza } from './metcalf-plaza.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 /** Distance bands, metres from the camera to the nearest point of a grid cell's box. */
@@ -69,10 +76,10 @@ export const MARKING_COLORS = {
   kenmoreAsphalt: PALETTE.road,
   granite: 0xbcbdbb,        // pale grey granite kerb
   trackAsphalt: 0x4a4c51,   // ESTIMATE: black asphalt between granite kerbs
-  trackBrick: 0xa04c37,     // the red brick track at the student union block
+  trackBrick: 0x9b5b49,     // the red brick track at the student union block
   buffer: 0x9a4a3c,         // the raised buffer strip west of the bridge: red herringbone pavers (surfaces.md 1c)
   charcoal: 0x3a3a3d,       // bike symbols on brick
-  brickBand: 0x9d4f3b,      // sidewalk brick band
+  brickBand: 0x9c6454,      // sidewalk brick band
   treePit: 0x594a3d,
   crossBrickA: 0xa2573f,    // terracotta brick pattern at St Mary's St
   crossBrickB: 0x955039,
@@ -84,6 +91,10 @@ export const MARKING_COLORS = {
   unionCourse: 0x8b4a38,
   arenaBrick: 0x9a675b,     // the plaza at the arena (src/arena-plaza.js)
   arenaBand: 0xb5b0a6,
+  // round Student Village I (src/stuvi-grounds.js)
+  stuviLawn: PALETTE.grass, stuviMulch: 0x6f5443, stuviCourt: 0xa89c92, stuviRing: 0xc9c2b6, stuviLot: 0x8d8e8f, stuviBay: 0xd2ab3a, stuviApron: 0xc3beb4,
+  comGranite: 0x9c8a80, comWater: 0x86989a, comEdge: 0xcfc6ba, // before the College of Communication (src/com-plaza.js)
+  kcbBrick: 0x986052, kcbCourse: 0x7e4a3f, kcbMulch: 0x6a4c3d, kcbLawn: PALETTE.grass, kcbGravel: 0x9a9ea2, kcbLot: 0x85878a, kcbBay: 0xc8a94a, kcbBlue: 0x5b86b8, kcbWalk: 0xc6c1b6, // src/kcb-grounds.js
   // Kenmore Square (ESTIMATE colours; the materials are READ): Hanover-style concrete pavers in
   // the junction, wire-cut red brick sidewalks with a darker soldier course at the kerb, and
   // crossings as paver paths in a contrasting pale buff
@@ -94,6 +105,7 @@ export const MARKING_COLORS = {
   turfA: 0x6fa25a,
   turfB: 0x4f8446,
 
+  metcalfBrick: 0xa3614f, metcalfSlab: 0xc4b9a9, metcalfSoil: 0x64503f, metcalfStep: 0xa79f93, // src/metcalf-plaza.js; the brick is that of src/questrom-walks.js
   // playing fields and courts (src/sports-fields.js); all ESTIMATE but the kinds of ground, which the map has
   fieldLine: 0xe9ebe2, fieldFaint: 0xc9bf62, courtLine: 0xe8e8e2, // on grass and turf; the second sport's; on courts and the track
   fieldTurf: 0x5c9a55, fieldGrass: PALETTE.pitch, fieldDirt: 0xa28260,
@@ -115,14 +127,12 @@ const RAIL_W = 0.3;              // ladder side rails
 const MARSH = {
   O: [86.79, -25.18], E: [0.98795, 0.15689],   // N = left of E (north-ish)
   t: [-37.5, 26.2],          // the bollard span
-  band: [0.3, 3.3],          // red brick band just inside the bollards (3 m: modest of 3-4.3 m)
-  field: [3.3, 29.9],        // granite field to the chapel front
+  field: [-0.1, 29.9],       // granite field from the bollards to the chapel front (the brick is outside them: air photos)
   axisT: -7.45,              // the chapel axis
-  sealV: 16.0,               // the field's middle on the axis
+  sealV: 16.0,               // on the axis
   sealR: 0.9,                // 1.8 m across (modest of 1.8-2.4 m)
   bandEvery: 6, bandW: 0.4,  // banding course (spacing not in the survey: ESTIMATE)
 };
-const UNION_PLACE = [-68.2, -81.2];   // roadnet place 'plaza' at the student union (-71.10833, 42.35073)
 const UNION_BAND_S = [780, 872];     // the student union block, north side (repo Street View)
 // Kenmore Square paving (refs/survey/b5/11-second-pass-transit-and-street.md, READ: "intersection
 // paving Hanover Prest Brick pavers; sidewalks wire-cut brick"; OPEN-ITEMS (b)1). World x, z.
@@ -284,7 +294,6 @@ export async function createMarkings(ctx) {
       const p = [at(t0, v0), at(t1, v0), at(t1, v1), at(t0, v1)];
       B.quad(B.vert(p[0][0], B.y, p[0][1], c), B.vert(p[1][0], B.y, p[1][1], c), B.vert(p[2][0], B.y, p[2][1], c), B.vert(p[3][0], B.y, p[3][1], c));
     };
-    box(P, M.t[0], M.t[1], M.band[0], M.band[1], col.brickBand);
     box(P, M.t[0], M.t[1], M.field[0], M.field[1], col.plazaGranite);
     const half = M.bandW / 2;
     for (let t = M.axisT + M.bandEvery / 2 - Math.ceil((M.axisT - M.t[0]) / M.bandEvery) * M.bandEvery; t < M.t[1]; t += M.bandEvery) {
@@ -297,33 +306,12 @@ export async function createMarkings(ctx) {
     P.disc(sx, sz, M.sealR, P.y, col.seal, 24);
     ring(L, sx, sz, M.sealR - 0.16, M.sealR - 0.08, 24, col.sealRing);
   }
-  {
-    // the student union plaza: the base map's plaza polygon at the union's place, in brick
-    const poly = (ground.data.areas?.plaza ?? []).find((rings) => insideRing(rings[0], UNION_PLACE[0], UNION_PLACE[1] + 4)) ??
-      (ground.data.areas?.plaza ?? []).find((rings) => insideRing(rings[0], UNION_PLACE[0], UNION_PLACE[1] + 12));
-    if (poly) {
-      P.polygon([poly[0]], P.y, col.unionBrick);
-      // running-bond courses along the avenue
-      let ex = 1, ez = 0;
-      if (layout) { const q = layout.at(chain(UNION_PLACE[0], UNION_PLACE[1]), {}); ex = q.tx; ez = q.tz; }
-      const nx = ez, nz = -ex;
-      const r = poly[0];
-      let v0 = Infinity, v1 = -Infinity, t0 = Infinity, t1 = -Infinity;
-      for (let i = 0; i < r.length; i += 2) {
-        const t = r[i] * ex + r[i + 1] * ez, v = r[i] * nx + r[i + 1] * nz;
-        t0 = Math.min(t0, t); t1 = Math.max(t1, t); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-      }
-      for (let v = Math.ceil(v0) + 0.5; v < v1; v += 1.0) {
-        const ax = ex * t0 + nx * v, az = ez * t0 + nz * v, bx = ex * t1 + nx * v, bz = ez * t1 + nz * v;
-        for (const [s0, s1] of segmentInside(r, ax, az, bx, bz)) {
-          const len = Math.hypot(bx - ax, bz - az);
-          rect(L, ax, az, ex, ez, s0 * len, s1 * len, -0.03, 0.03, col.unionCourse);
-        }
-      }
-      paintBorder(L, r, 0.45, col.granite, L.y); // ends in a flush granite course
-    }
-  }
+  // (the student union's plaza and the brick before Marsh Plaza's bollards: src/questrom-walks.js, painted with the ground)
   arenaPlaza(P, L, rect, segmentInside, col);
+  stuviGrounds(P, L, { rect, ring, inside: segmentInside, hit: insideRing }, col, ground.data, surface);
+  metcalfPlaza(P, L, { rect }, col);
+  cummingtonCourt(P, L, col);
+  comPlaza(P, L, { ring }, col);
   { // playing fields: the ground of the courts and diamonds, and the lines
     const plan = sportsPlan();
     for (const q of plan.paint) P.polygon(q.hole ? [q.ring, q.hole] : [q.ring], P.y, col[q.c]);
@@ -331,6 +319,7 @@ export async function createMarkings(ctx) {
     counts.fields = plan.lines.length;
   }
   counts.kenmore = kenmorePaving(P, Pr, Lr, col, ground.data, kenmoreCrossings, surface);
+  kcbGrounds(P, L, { rect, inside: segmentInside }, col, surface);
   {
     // the turf weave at the Booth Theatre plaza: over-under strips, the paving showing in the gaps
     const T = BOOTH_TURF, ca = Math.cos(T.angle), sa = Math.sin(T.angle);
@@ -387,19 +376,22 @@ export async function createMarkings(ctx) {
   }
 
   // ---- build: clip to the ground's cells, one batch -------------------------------------------
-  const parts = [], roadParts = []; // the top first: symbols, then lines, then paving
+  const parts = [], roadParts = [], lowParts = [], open = lowOpenings(surface); // the top first: symbols, then lines, then paving
   for (const [B, kind, far] of [[S, 'mk-symbol', MARKINGS_LOD.symbol], [L, 'mk-line', MARKINGS_LOD.line], [P, 'mk-paving', MARKINGS_LOD.paving],
     [Sr, 'mk-symbol', MARKINGS_LOD.symbol], [Lr, 'mk-line', MARKINGS_LOD.line], [Pr, 'mk-paving', MARKINGS_LOD.paving]]) {
     if (!B.idx.length) continue;
+    const low = sinkFlat(B, new FlatBuilder(), B.y < 0 ? [] : open); // what lies lower than the avenue (src/land.js)
+    sinkBanks(B, low);
+    if (low.idx.length) for (const piece of chunkFlat(low, ground.bounds)) lowParts.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
     const list = B.y < 0 ? roadParts : parts;
     for (const piece of chunkFlat(B, ground.bounds)) list.push({ geometry: piece.geometry, cell: piece.cell, kind, far });
   }
-  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze()] };
+  return { counts, frozen: [new ChunkedBatch(parts, null, 'markings').freeze(), new ChunkedBatch(roadParts, null, 'markings-road').freeze(), new ChunkedBatch(lowParts, null, 'markings-low').freeze()] };
   });
   const group = new THREE.Group();
   group.name = 'markings';
-  const batches = [[frozen[0], -10.6], [frozen[1], -10.8]].map(([f, order]) => {
-    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f === frozen[1]));
+  const batches = [[frozen[0], -10.6], [frozen[1], -10.8], [frozen[2], -10.4]].map(([f, order]) => {
+    const batch = ChunkedBatch.thaw(f, groundMaterial(f.name, PALETTE.road, f !== frozen[0]));
     batch.renderOrder = order;
     batch.receiveShadow = true;
     group.add(batch);

@@ -181,10 +181,29 @@ K.sprigs(mesh.close, c, r, y0, h, prof, "bed 3")                         # leave
 | `intercom`, `bell_push(kind=)` bell, reader, plate | 54/8/2; 14/14/0 | `gooseneck`, `wall_pack`, `flood` | 144/56/44; 22/22/6; 32/32/10 |
 | `lantern(square=)`, `glow(ctx, w, r)` | 136/56/16 | `ac_unit(r)`, `sleeve_grille(r)` | 60/24/14; 26/16/2 |
 | `dish`, `letter_boxes(cols, rows)` | 66/46/12; 68/32/8 | `numerals(text)`, `number_plate` | about 15 a digit at 0; 32/32/32 |
-| `sign_panel`, `blade_sign`: always blank | 22/22/14; 52/36/10 | `display_case(sheets=)` blank papers | 38/32/24 |
+| `sign_panel`, `blade_sign`: blank; words come from `signs.py` | 22/22/14; 52/36/10 | `display_case(sheets=)` blank papers | 38/32/24 |
 | `boot_scraper`, `grating(kind=)` bars, doors, lens | 20/20/20; 66/36/36 | `cellar_bulkhead(width=, out=)` | 100/32/16 |
 | `flagpole(rake=, banner=)` plain cloth | 106/48/23 | `vine(share=, clear=)`, `planting` | 378/154/42; 124/71/40 |
 | `spider` (point-fixed glass) | 50/34/24 | `cresting(kind=)` leaf, spike, loop | 166/142/126 |
+
+## Whole fronts: `fronts_kit.py`
+
+For a bare ground floor or a blank wall, `from . import kit as K, fronts_kit as F` in a module `fronts_<area>.py`. The head of the file
+says how; `fronts_first.py` does it on two buildings (a lobby with doors in a recess, a portal in a leaning glass wall, walls without windows).
+
+```python
+q = F.entrance(mesh, ctx, w, 9.0, "s22s", kind="canopy", lamps=4)                 # doors, canopy, lamps, mat; lit at night
+F.lobby_front(mesh, ctx, w, [(1, q.u0, 4), (q.u1, 18, 4)], .15, 3.6, bars=(2.5,))  # frames and bars before glass that is there
+F.bare_wall(mesh, ctx, side, [("door", 6), ("louvre", 8), ("lamp", 14), ("pipe", .3, {"top": 11.5})], base=.4)
+```
+
+| call | what it does | main/detail/close |
+|---|---|---|
+| `entrance(kind="canopy", "portal" or "doors")` | a bank of doors with what shelters it, threshold, mat, kick plates, lamps; returns its Rect | 12/16/276 |
+| `lobby_front(bays, y0, y1, bars=, gaps=, kerb=, fittings=, piers=, lamps=)` | frames, uprights and bars before a sheet of glass, clamps, columns with foot and cap | 0/14/42 a bay |
+| `bare_wall(items, gaps=, base=, bands=, coping=)` | things on a wall by name (the keys of `ITEMS`); two in one place stop the bake; `bare_walls.py` then hangs nothing more on that wall | by item |
+| `typical(b, w, top)` | a list of ordinary items for a wall nobody has a picture of: an ESTIMATE, say so | |
+| `can_lamps`, `step_rail` | round lamps under a lid; a rail down steps that also stops the player | close |
 
 ## Roofs
 

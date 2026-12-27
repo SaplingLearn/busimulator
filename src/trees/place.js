@@ -6,6 +6,7 @@
 // from the trunk by the table measured from the air (section 1.2). The two rows beside the track
 // (1.5) are in no list: they are set out here from the counts and spacings given there.
 import { buildTransitLayout } from '../transit-data.js';
+import { islandShrubs } from '../trolley-cut.js';
 import { hash01 } from './hash.js';
 
 /** Botanical name -> [kind, summer tint or 0, height factor, crown factor]. Species before genus. */
@@ -125,5 +126,6 @@ export function reservationTrees(data, roadGap) {
       out.push({ x: sx, z: sz, kind: 'shrub', dbh: 0.03, h: 1.1 + 0.5 * hash01(sx, sz, 73), w: 1.35 + 0.4 * hash01(sx, sz, 74), tint: 0, row: true });
     }
   }
+  for (const [x, z, h, w] of islandShrubs(L)) out.push({ x, z, kind: 'shrub', dbh: 0.03, h, w, tint: 0, row: true }); // the lawn behind the tunnel's front
   return out;
 }

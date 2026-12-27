@@ -35,6 +35,8 @@ export const types = { streetbox: { size: 0.4, solid: (it) => [SIZE[it.v][0] / 2
   far(o, v) { const [w, d, h] = SIZE[v]; K.box(o, ['street_cabinets_black', 'street_cabinets_green', 'street_cabinets_pillar'][v], w, h, d, { bevel: 0 }); },
 } };
 
+/** A railed front garden, a house's porch, the pier of a stoop: they are in the houses' detail file, of which nothing here knows. */
+const TAKEN = [[435.8, -65.4], [-1321.3, -52.3], [941.4, 437.1]];
 export function place(P) {
   // 1. round every so many lamps of the avenue, never two in one view
   const looks = (P.R?.lamps ?? []).filter((l) => l.look === 'avenue' && !l.layer), done = [];
@@ -48,7 +50,7 @@ export function place(P) {
   // 2. at the back of the walks of the side streets, near a corner of the building, its back to the wall
   const boxes = [];
   for (const p of P.fronts(6, 0.18)) {
-    if (p.main || p.corner > 3.5 || p.corner < 0.9 || p.deep < 2.7 || boxes.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 95)) continue;
+    if (TAKEN.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 8) || p.main || p.corner > 3.5 || p.corner < 0.9 || p.deep < 2.7 || boxes.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 95)) continue;
     const v = rand(id, p.x, p.z, 'kind') < 0.55 ? 1 : 2, [w, d] = SIZE[v], back = p.deep - d / 2 - 0.09, x = p.x + p.nx * back, z = p.z + p.nz * back, h = P.headingOf(-p.nx, -p.nz); // it looks at the street
     if (!P.room(x, z, h, w + 0.02, d, { apart: 0.2 }) || P.opening(p.x + p.nx * p.deep, p.z + p.nz * p.deep, w / 2) || P.collision.solidAt(p.x + p.nx * (p.deep + 0.4), p.z + p.nz * (p.deep + 0.4))?.plain) continue; // (of the plain houses nobody knows the doors)
     P.addBox('streetbox', x, z, h, v, w, d); boxes.push({ x, z });

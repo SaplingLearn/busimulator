@@ -1,6 +1,7 @@
 // The robot's map work: where the player can get to at all, and the checks that need no walking.
 // Everything asks the game's own collision world and ground height.
 
+import { hojoFeet, onHojo } from '../../src/hojo-grounds.js';
 import { LO } from './drawn.mjs';
 
 export const RES = 0.25;          // m, the reach grid
@@ -52,6 +53,7 @@ export function buildReach(w, edges) {
   const buf = new SharedArrayBuffer(W * H), free = new Uint8Array(buf).fill(1);
   const X = (i) => B.minX + (i + 0.5) * RES, Z = (j) => B.minZ + (j + 0.5) * RES;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (j > 1 && j < H - 2 && i === 2) i = W - 2; free[j * W + i] = 0; } // the map's rim
+  if (w.edge) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (free[j * W + i] && w.edge.distance(X(i), Z(j)) < R) free[j * W + i] = 0; // and the border of the player's world
   const ii = (x) => Math.floor((x - B.minX) / RES), jj = (z) => Math.floor((z - B.minZ) / RES);
   // the insides (even-odd by scanline) ...
   for (const s of col.solids) {
@@ -143,7 +145,7 @@ export function invisibleWalls(w, D, reach, edges, add) {
 }
 
 /** What the feet's height counts as for the walls, as footing() of src/player.js: on a deck its own, else the street's. */
-const footing = (y) => (y > 1.5 ? y : 0);
+export const footing = (x, y, z) => { const d = hojoFeet(x, y, z); return d >= 0 ? d : y > 1.5 ? y : 0; };
 
 /** (b) Drawn at body height, and the player walks through it. */
 export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
@@ -154,7 +156,7 @@ export function walkThrough(w, D, reach, add, from = 0, to = D.n) {
     for (let k = 0; k <= n; k++) {
       const x = D.ax[i] + ex * k / n, z = D.az[i] + ez * k / n;
       if (reach.at(x, z) !== 2) continue;
-      const f = footing(w.groundY(x, z)); if (!col.isFree(x, z, R - 0.05, f, f + H)) continue;
+      const f = footing(x, w.groundY(x, z), z); if (!col.isFree(x, z, R - 0.05, f, f + H)) continue;
       add({ kind: 'walk-through', x, z, size: 0.3, much: D.hi[i], touch: D.names[D.src[i]], how: 'static: drawn piece in open ground' });
     }
   }
@@ -166,7 +168,7 @@ export function corridor(w, e, solidCars, add) {
   if (L < 0.8) return;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, G = 0.15, r = 0.3, n = Math.ceil(L / G);
   // the path's own height along it: up a stair, over a bridge, or under it
-  const foot = new Float64Array(n + 1); for (let i = 0, y; i <= n; i++) { const s = Math.min(L, i * G); y = w.groundY(a.x + ux * s, a.z + uz * s, y); foot[i] = footing(y); }
+  const foot = new Float64Array(n + 1); for (let i = 0, y; i <= n; i++) { const s = Math.min(L, i * G); y = w.groundY(a.x + ux * s, a.z + uz * s, y); foot[i] = footing(a.x + ux * s, y, a.z + uz * s); }
   const tryWidth = (half) => {
     const m = Math.floor(half / G), W = 2 * m + 1, seen = new Uint8Array((n + 1) * W), st = [];
     const free = (i, k) => { const s = Math.min(L, i * G), d = (k - m) * G, x = a.x + ux * s - uz * d, z = a.z + uz * s + ux * d; return w.collision.isFree(x, z, r, foot[i], foot[i] + w.HEIGHT) && !(foot[i] === 0 && solidCars(x, z, r)); };
@@ -227,7 +229,7 @@ export function highSteps(w, reach, j0, j1, add) {
       const k = j * W + i; if (free[k] !== 2) { row[i] = NaN; continue; }
       const y = row[i] = w.groundY(X(i), Z(j), 0); // the level of the street; the decks are walked by tools/test_river.mjs
       for (const [o, dx, dz] of [[i ? row[i - 1] : NaN, -RES, 0], [prev ? prev[i] : NaN, 0, -RES]]) {
-        if (!(Math.abs(y - o) > MAX_STEP + 0.005)) continue;
+        if (!(Math.abs(y - o) > MAX_STEP + 0.005) || onHojo(X(i), Z(j), 0.4)) continue; // (two levels over each other there: tools/test_hojo.mjs walks them)
         const q = profile(w, X(i), Z(j), X(i) + dx, Z(j) + dz, 0.02);
         if (Math.abs(q.step) > MAX_STEP + 0.005) add({ kind: Math.abs(q.step) > w.STEP_UP ? 'edge' : 'high step', x: q.x, z: q.z, dir: headingDeg(dx, dz), size: RES, much: Math.abs(q.step), touch: `step of ${Math.abs(q.step).toFixed(2)} m`, how: 'static: ground height' });
       }

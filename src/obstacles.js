@@ -14,7 +14,7 @@
 //       for a circle hl = hw = r; r of a box is its bounding radius)
 //   obstacles.added       the same fields, of what this frame has added so far: for who is set down anew, after a leap
 //   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
-//   obstacles.blocked(x, z, r, ignoreKind?) -> index of a body overlapping the circle, or -1
+//   obstacles.blocked(x, z, r, ignoreKind?, y?) -> index of a body overlapping the circle, or -1
 //   obstacles.pushOut(x, z, r, out, ignoreKind?, y?) -> out {x, z, hit}: the circle moved out of every body
 //                                                   (y given: not out of those a storey above or below)
 //
@@ -70,9 +70,9 @@ export function createObstacles() {
 
     /** Signed penetration of circle (x,z,r) into body i; > 0 means overlapping. Writes the push
      *  direction (unit, away from the body) into nx/nz on `tmp`. */
-    blocked(x, z, r, ignoreKind = -1) {
+    blocked(x, z, r, ignoreKind = -1, y = NaN) {
       for (let i = 0; i < read.count; i++) {
-        if (read.kind[i] === ignoreKind) continue;
+        if (read.kind[i] === ignoreKind || Math.abs(read.y[i] - y) > STOREY) continue;
         if (depth(i, x, z, r) > 0) return i;
       }
       return -1;

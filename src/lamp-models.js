@@ -1,12 +1,15 @@
 // Lamp posts seen from the middle distance and from far away, as flat-coloured triangles in vertex
 // colours: one near and one far template per look (src/lamp-looks.js has the measures). They go into
-// ONE batch (createLampPosts), so every post, arm, lantern and banner of the city is one draw call;
+// ONE batch (createLampPosts), so every post, arm, lantern and banner of the city is one draw call (the banners' print is
+// a field of the texture src/street-prints.js; everything else lies on its white spot);
 // the close-up detail (flutes, scrolls, bolts, doors) is the job of tools/streets/parts/lamp_*.mjs,
 // which fits on the near shape.
 import * as THREE from 'three';
 import { breathe } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
 import { LAMP_LOOKS } from './lamp-looks.js';
+import { BANNERS, CLOTH, HANG } from './banner-art.js';
+import { PLAIN, streetPrints, uvOf } from './street-prints.js';
 
 export const LAMP_POSTS = { cell: 24, nearFar: 50, far: 380 }; // m: culling squares; near shapes to here (10 m of hysteresis: they are there before the close tier, 40 m, that fits on them); far ones to here
 
@@ -34,6 +37,11 @@ class Shape {
       return Array.from({ length: n }, (_, k) => { const t = Math.PI / n + (k / n) * Math.PI * 2, u = Math.cos(t) * r, v = Math.sin(t) * r; return [p[0] + u, p[1] + v * (dz / L), p[2] - v * (dy / L)]; });
     });
     for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const m = (k + 1) % n; this.quad(rings[i][k], rings[i][m], rings[i + 1][m], rings[i + 1][k], hex); }
+  }
+  /** a three-sided rod between any two points */
+  beam(a, b, r, hex) {
+    const d = Math.atan2(b[0] - a[0], b[2] - a[2]), c = Math.cos(d) * r, e = -Math.sin(d) * r, ring = (p) => [[p[0] + c, p[1], p[2] + e], [p[0] - c, p[1], p[2] - e], [p[0], p[1] - 1.6 * r, p[2]]], A = ring(a), B = ring(b);
+    for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; this.quad(A[k], B[k], B[m], A[m], hex); }
   }
   box(w, h, d, x, y, z, hex) {
     const a = [x - w / 2, y, z - d / 2], q = (i, j, k) => [a[0] + i * w, a[1] + j * h, a[2] + k * d];
@@ -76,47 +84,61 @@ function build(look, near) {
     // the leafy cup and the pointed cap; the globe itself is the lens of citylights.js
     s.lathe(near ? [[0.085, T.y0 - 0.12], [0.16, T.y0 - 0.02], [0.17, T.y0 + 0.08], [0.13, T.y0 + 0.1]] : [[0.08, T.y0 - 0.1], [0.16, T.y0 + 0.08]], near ? 8 : 4, L.color);
     s.lathe(near ? [[0.13, T.y1 - 0.275], [0.19, T.y1 - 0.27], [0.12, T.y1 - 0.15], [0.03, T.y1 - 0.08], [0, T.y1]] : [[0.12, T.y1 - 0.275], [0.18, T.y1 - 0.27], [0, T.y1]], near ? 8 : 4, L.color);
+  } else if (L.globes) { // arms and cups; the globes are lenses of citylights.js
+    const cup = (x, y, z) => s.lathe([[0.05, y - 0.26], [0.1, y - 0.15]], near ? 6 : 4, L.color, x, z);
+    cup(0, L.lens.y, 0); for (const [x, y, z] of L.globes) { cup(x, y, z); s.beam([0, y - 0.45, 0], [x, y - 0.24, z], 0.02, L.color); }
   } else {
     s.lathe(near ? [[T.r, T.y0 + 0.02], [0.05, T.y1], [0, T.y1 + 0.18]] : [[T.r, T.y0 + 0.02], [0, T.y1 + 0.1]], near ? 8 : 5, L.color);
   }
   return s.done();
 }
-/** a pair of blank banners on rods either side of the post, one before and one behind (in the plane of the arm) */
-function banner(near) {
-  const s = new Shape();
-  for (const k of [-1, 1]) for (const x of [0.004, -0.004]) { // each side's cloth, its two faces wound outward
-    const a = k * 0.13, b = k * 1.04, [z0, z1] = (x > 0) === (k > 0) ? [b, a] : [a, b], y0 = 4.3, y1 = 5.82;
-    s.quad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], 0xffffff);
+/**
+ * A pair of printed banners on rods either side of the post, one before and one behind (in the plane of the arm). From
+ * either side the pair is one picture: design.left on the reader's left. Near by the cloth bellies a little between its rods.
+ */
+function banner(near, design) {
+  const s = new Shape(), uv = [], rows = near ? HANG.rows : 1;
+  for (const face of [1, -1]) for (const [side, field] of [[-1, design.left], [1, design.right]]) {
+    const [u0, v0, u1, v1] = uvOf(field), z0 = -face * (side < 0 ? -HANG.gap - CLOTH.w : HANG.gap), z1 = z0 - face * CLOTH.w; // reader's left and right
+    const at = (t) => { // height, sideways, the normal there
+      const a = near ? HANG.belly * Math.PI / CLOTH.h * Math.cos(t * Math.PI) : 0, L = Math.hypot(1, a);
+      return { x: face * 0.004 + (near ? HANG.belly * Math.sin(t * Math.PI) : 0), y: HANG.y + t * CLOTH.h, v: v0 + (v1 - v0) * t, n: [face / L, -face * a / L, 0] };
+    };
+    for (let k = 0; k < rows; k++) {
+      const a = at(k / rows), b = at((k + 1) / rows), p = [[a.x, a.y, z0], [a.x, a.y, z1], [b.x, b.y, z1], [b.x, b.y, z0]];
+      s.tri(p[0], p[1], p[2], 0xffffff, [a.n, a.n, b.n]); s.tri(p[0], p[2], p[3], 0xffffff, [a.n, b.n, b.n]);
+      uv.push(u0, a.v, u1, a.v, u1, b.v, u0, a.v, u1, b.v, u0, b.v);
+    }
   }
-  const tint = s.p.length / 3;
-  if (near) for (const y of [4.27, 5.85]) s.pipe([[0, y, -1.06], [0, y, 1.06]], 0.016, 4, 0x1b1e1e);
-  const d = s.done(); d.tint = tint; // the first `tint` vertices take the banner's colour
-  return d;
+  const end = HANG.gap + CLOTH.w + 0.03;
+  if (near) for (const y of [HANG.y - 0.01, HANG.y + CLOTH.h + 0.01]) s.pipe([[0, y, -end], [0, y, end]], 0.016, 4, 0x1b1e1e);
+  return { ...s.done(), uv }; // the first corners are the cloth's, the rest is plain
 }
 
 /**
  * All lamp posts in one batch.
- * @param list [{ x, y, z, h, look, banner: hex | null }]   h: +z of the lamp away from the road
+ * @param list [{ x, y, z, h, look, banner: index into BANNERS (src/banner-art.js) | null }]   h: +z of the lamp away from the road
  */
 export async function createLampPosts(list, culling) {
-  const T = {}, B = [banner(true), banner(false)], cells = new Map();
+  const T = {}, B = [true, false].map((near) => BANNERS.map((d) => banner(near, d))), cells = new Map();
   const tpl = (look) => (T[look] ??= [build(look, true), build(look, false)]);
   for (const l of list) {
     const key = Math.floor(l.x / LAMP_POSTS.cell) * 100003 + Math.floor(l.z / LAMP_POSTS.cell);
     let c = cells.get(key); if (!c) cells.set(key, (c = [])); c.push(l);
   }
   const merge = (cell, lod) => {
-    let n = 0; for (const l of cell) n += tpl(l.look)[lod].pos.length + (l.banner != null ? B[lod].pos.length : 0);
-    const pos = new Float32Array(n), nor = new Float32Array(n), cl = new Float32Array(n);
+    let n = 0; for (const l of cell) n += tpl(l.look)[lod].pos.length + (l.banner != null ? B[lod][l.banner].pos.length : 0);
+    const pos = new Float32Array(n), nor = new Float32Array(n), cl = new Float32Array(n), uv = new Uint16Array(n / 3 * 2);
+    for (let i = 0; i < uv.length; i += 2) { uv[i] = PLAIN[0] * 65535; uv[i + 1] = PLAIN[1] * 65535; }
     let o = 0;
-    const put = (t, l, hex) => {
+    const put = (t, l) => {
       const c = Math.cos(l.h), s = Math.sin(l.h);
-      cl.set(t.col, o); if (hex != null) { col.setHex(hex); for (let i = 0; i < t.tint; i++) { cl[o + i * 3] = col.r; cl[o + i * 3 + 1] = col.g; cl[o + i * 3 + 2] = col.b; } }
+      cl.set(t.col, o); if (t.uv) for (let i = 0, q = o / 3 * 2; i < t.uv.length; i++) uv[q + i] = Math.round(t.uv[i] * 65535);
       for (let i = 0; i < t.nor.length; i += 3) { const x = t.nor[i], z = t.nor[i + 2]; nor[o + i] = x * c + z * s; nor[o + i + 1] = t.nor[i + 1]; nor[o + i + 2] = -x * s + z * c; }
       for (let i = 0; i < t.pos.length; i += 3) { const x = t.pos[i], z = t.pos[i + 2]; pos[o + i] = l.x + x * c + z * s; pos[o + i + 1] = l.y + t.pos[i + 1]; pos[o + i + 2] = l.z - x * s + z * c; }
       o += t.pos.length;
     };
-    for (const l of cell) { put(tpl(l.look)[lod], l, null); if (l.banner != null) put(B[lod], l, l.banner); }
+    for (const l of cell) { put(tpl(l.look)[lod], l); if (l.banner != null) put(B[lod][l.banner], l); }
     for (let i = 0; i < n; i += 9) {
       if (nor[i] || nor[i + 1] || nor[i + 2]) continue;
       const ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
@@ -124,7 +146,7 @@ export async function createLampPosts(list, culling) {
       for (let k = 0; k < 9; k += 3) { nor[i + k] = x / L; nor[i + k + 1] = y / L; nor[i + k + 2] = z / L; }
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true));
     return g;
   };
   const parts = [];
@@ -133,7 +155,7 @@ export async function createLampPosts(list, culling) {
     parts.push({ geometry: merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
   await breathe();
-  const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true }), 'lamp-posts', { facing: true, small: true });
+  const batch = new ChunkedBatch(parts, new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() }), 'lamp-posts', { facing: true, small: true });
   batch.castShadow = false;
   batch.name = 'citylights-posts';
   const bands = culling?.tunables?.bands;

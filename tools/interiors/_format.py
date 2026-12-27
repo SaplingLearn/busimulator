@@ -59,8 +59,9 @@ class Quads:
         return len(self.mat)
 
     def add(self, pts, mat, shade=None, surf=NONE):
-        q = [tuple(int(round(c / self.unit)) for c in p) for p in pts]
-        if any(abs(c) > 32767 for p in q for c in p):
+        k = self.unit
+        q = [(round(x / k), round(y / k), round(z / k)) for x, y, z in pts]
+        if any(x > 32767 or x < -32767 or y > 32767 or y < -32767 or z > 32767 or z < -32767 for x, y, z in q):
             raise ValueError(f"a corner is out of range: {pts}")
         s = [255] * len(q) if shade is None else [max(0, min(255, round(255 * x))) for x in shade]
         if len(q) == 4 and q[3] == q[0]:

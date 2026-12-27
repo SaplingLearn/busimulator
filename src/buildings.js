@@ -53,6 +53,8 @@ export const BUILDING_CELL = 50;
  *  `far` metres on. What stands on a roof is about five pixels then; flat things on a wall (windows, bands) make the
  *  wall's look from afar and stay until they are one. Parts of their own in the same batch: no draw call more. By `far`. */
 export const SMALL = [{ size: 2, far: 400 }, { size: 4, far: 750 }, { size: 2, far: 1000, flat: true }, { size: 8, far: 1300 }, { size: 4, far: 1700, flat: true }];
+/** Undersides and tops of ledges, the sides of openings, narrower than 35 cm: under a pixel from here on. Their shadow ends sooner (CAST in src/chunks.js). */
+export const STRIP = { kind: 'building-strip', far: 400 };
 /** Cell size (m) of the detail tier: small, so its distance band is close to the real distance. */
 export const DETAIL_CELL = 50;
 /** Far distance (m) of the detail tier until the quality setting sets its own (src/main.js). */
@@ -73,7 +75,7 @@ export async function loadBuildings(url = MODEL_URL) {
     // worked out at build time (tools/bake_world.mjs)
     await surface;
     const { meta } = near;
-    thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], angles: packedAngles(near) });
+    thawWalls({ ...meta.walls, grid: near.arrays['walls.grid'], halls: near.arrays['walls.halls'], angles: packedAngles(near) });
     atlas = new THREE.Texture(); // as GLTFLoader would make it
     atlas.flipY = false;
     atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;
@@ -339,12 +341,15 @@ export function mergeBuildings(root, options = {}) {
 
     if (bucket.detailParts.length) {
       // the detail tier: same material (same program, same atlas), its own batch and band
-      const dg = mergeBucket({ ...bucket, parts: bucket.detailParts });
-      detailTriangles += dg.index.count / 3;
+      // what lies on the flat roofs (tools/closeup/fronts_roofs.py) in parts of its own: only an eye up high sees it
+      const aloft = options.chunked ? bucket.detailParts.filter((p) => p.material.name.startsWith('aloft_')) : [];
+      const dg = mergeBucket({ ...bucket, parts: bucket.detailParts.filter((p) => !aloft.includes(p)) }), up = aloft.length ? mergeBucket({ ...bucket, parts: aloft }) : null;
+      detailTriangles += (dg.index.count + (up?.index.count ?? 0)) / 3;
       let dm;
       if (options.chunked) {
-        const parts = [...splitGeometry(dg, detailCellKey).values()]
-          .map((g) => ({ geometry: g, kind: 'building-detail', far: DETAIL_FAR, occluder: false }));
+        const cut = (geometry, kind) => [...splitGeometry(geometry, detailCellKey).values()].map((g) => ({ geometry: g, kind, far: DETAIL_FAR, occluder: false }));
+        const parts = [...cut(dg, 'building-detail'), ...(up ? cut(up, 'building-aloft') : [])];
+        up?.dispose();
         dm = new ChunkedBatch(parts, material, `${material.name}-detail`, { facing: opaqueFront(material) });
       } else {
         dm = new THREE.Mesh(dg.clone(), material);
@@ -364,7 +369,8 @@ export function mergeBuildings(root, options = {}) {
       // one instance per cell; the triangles go to the cell of their centroid, so a building on a
       // cell edge is split between two cells, each with its own (correct) box
       const parts = [...splitGeometry(geometry, (x, z, t) => buildingCellKey(x, z) + (sizes?.[t] ?? 0) * SMALL_KEY)].map(([key, g]) => {
-        const s = SMALL[Math.floor(key / SMALL_KEY) - 1];
+        const c = Math.floor(key / SMALL_KEY), s = SMALL[c - 1];
+        if (c > SMALL.length) return { geometry: g, kind: STRIP.kind, far: STRIP.far, occluder: false };
         return s ? { geometry: g, kind: `building-${s.flat ? 'flat' : 'small'}-${s.size}`, far: s.far, occluder: false } : { geometry: g, kind: 'building', occluder: true };
       });
       geometry.dispose();
@@ -530,7 +536,7 @@ export function addVertexAttributes(geometry, ranges) {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   // what the surface shader needs to know per vertex
-  addSurfaceAttributes(geometry, ranges.map(([first, count, material]) => [first, count, surfaceClass(material.name)]));
+  addSurfaceAttributes(geometry, ranges.map(([first, count, material]) => [first, count, surfaceClass(material.name), material.name]));
 }
 
 function to16(x) {

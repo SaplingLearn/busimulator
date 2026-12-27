@@ -24,8 +24,8 @@ BUILDINGS = {"way/1189253159"}                              # 728; the others ar
 
 PLAIN = {
     "comm_area_floor": (58, 56, 54), "comm_area_step_1": (128, 124, 118), "comm_area_step_2": (100, 97, 92), "comm_area_step_3": (76, 74, 70),
-    "comm_board_ochre": (188, 138, 62), "comm_board_slate": (66, 70, 76), "comm_board_orange": (196, 104, 48),
-    "comm_board_white": (226, 224, 216), "comm_board_black": (36, 36, 38), "comm_board_red": (142, 44, 38), "comm_board_teal": (62, 104, 106),
+    "comm_board_ochre": (74, 46, 106), "comm_board_slate": (66, 70, 76), "comm_board_orange": (196, 104, 48),
+    "comm_board_white": (226, 224, 216), "comm_board_black": (36, 36, 38), "comm_board_red": (142, 44, 38), "comm_board_teal": (150, 42, 40),
     "comm_board_blue": (48, 78, 112), "comm_board_brown": (112, 78, 54), "comm_stripe_gold_paint": (190, 154, 82),
     "comm_frame_brown": (78, 58, 46), "comm_frame_green": (62, 78, 72), "comm_frame_grey": (142, 146, 146), "comm_door_plum": (84, 44, 60),
     "comm_awning_plum": (112, 92, 118), "comm_awning_sand": (196, 166, 116), "comm_awning_blue": (54, 84, 124),

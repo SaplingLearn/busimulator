@@ -298,7 +298,8 @@ export function createInteriors(ctx, target) {
   function movement(dt) {
     const p = player.position;
     hint = '';
-    if (player.rideState) { if (here) leave(); return; }
+    const past = player.rideState || player.flying; // on a bike or in the air: past all doors, which shut
+    if (past && here) leave();
     // ---- the front doors near by
     let at = null;
     for (const h of houses.values()) {
@@ -323,7 +324,7 @@ export function createInteriors(ctx, target) {
           near = q && !(lift && o.kind === 'lift') && (!o.link || !!o.link.twin);
           if (near && o.link) { const t = o.link.twin.port.door; if (t) { t.want = 1; t.hold = HOLD; } }
         }
-        if (near) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
+        if (near && !past) { d.want = 1; d.hold = HOLD; } else if (d.want && (d.hold -= dt) <= 0) { d.want = 0; if (opened === d) opened = null; }
         if (front && inside && W.inHole(o, x, z, 0.1)) { d.want = 1; d.hold = HOLD; }
       }
       I.moveDoors(dt);
@@ -333,9 +334,9 @@ export function createInteriors(ctx, target) {
       if (here === I) {
         room = r >= 0 ? r : W.portAt(x, feet + 0.9, z)?.a ?? -1;
         if (room < 0 && !on) leave();
-      } else if (!here && on) { feet = p.y; enter(I); }
+      } else if (!here && on && !past) { feet = p.y; enter(I); }
     }
-    if (!here && at && at.d.want === 0) hint = 'E · open the door';
+    if (!here && !past && at && at.d.want === 0) hint = 'E · open the door';
     ride(dt);
   }
 

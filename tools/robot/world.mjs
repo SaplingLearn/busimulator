@@ -76,6 +76,7 @@ async function build(wantDrawn) {
   river.markDecks(base.data);
   const transit = transitMod.buildTransit(base.data);
   collision.setBounds(base.data.bounds);
+  const { edge } = await src('world-edge.js'); collision.setBorder(edge);
   collision.addWalls(transit.walls, 'transit');
   const roadnet = await loadRoadnet({ THREE, scene: new THREE.Scene(), params: new URLSearchParams() });
   const surface = (await src('surface.js')).createSurface({ ground: base.data, layout: transit.layout, net: roadnet, collision });
@@ -99,6 +100,7 @@ async function build(wantDrawn) {
   const people = await peopleMod.createPeople(ctx);      // gives the player its ground height
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
   const trees = await treesMod.createTreesLandscape(ctx, { seats: furniture.items.filter((it) => /^bench/.test(it.t)) });
+  (await src('stand-height.js')).standTrees(ground.treePlan.trees, raised.decks);
   const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`
   const told = {}; // what the simulation of the people is told last (src/street-solids.js)
   for (const k of ['Posts', 'Spots']) { const set = people[`set${k}`]; people[`set${k}`] = (l) => { told[k.toLowerCase()] = l; set?.(l); }; }
@@ -108,13 +110,14 @@ async function build(wantDrawn) {
   const parkedBikes = (await src('parked-bikes.js')).createParkedBikes(ctx, { items: furniture.items, places: people.places }); // gives the player its bikes
 
   const pk = traffic.parkedCars, parked = [];
-  for (let k = 0; k < pk.n; k++) { parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: pk.hl[k], hw: pk.hw[k] }); }
+  const { onHojo } = await src('hojo-grounds.js'); // (its cars are walls of the collision)
+  for (let k = 0; k < pk.n; k++) if (!onHojo(pk.x[k], pk.z[k])) { parked.push({ x: pk.x[k], z: pk.z[k], h: pk.h[k], hl: pk.hl[k], hw: pk.hw[k] }); }
 
   // the player's own view of the collision world, trees and lamps included
   const seen = { ...collision, ...(collision.forPlayer ?? {}) };
   const world = {
-    THREE, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
-    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, ...told,
+    THREE, edge, surface, decks: raised.decks, collision: seen, STEP_UP: playerMod.STEP_UP ?? Infinity, player, net: ctx.roadnet, ground: ground.data, bounds: ground.bounds, layout: transit.layout, places: people.places, bikes: parkedBikes.list,
+    parked, items: furniture.items, lamps: cityLights.lamps, trees: ground.treePlan, signals: ctx.signals, still: { ground: ground.group, transit: transit.group, scene }, lampFoot: cityLights.lampY0, landscape: trees, camera, hardware: traffic.hardware, thin: raised.plan?.walls ?? [], base: collision, ...told,
     streetWalls: streets ? (await src('streets.js')).solidWalls(streets.solids) : [],
     groundY: (x, z, from) => groundOf(x, z, from), // from: the height one has now (src/streets/decks.js)
     WALK: playerMod.WALK_SPEED, RUN: playerMod.RUN_SPEED, RADIUS: playerMod.PLAYER_RADIUS, HEIGHT: playerMod.PLAYER_HEIGHT,

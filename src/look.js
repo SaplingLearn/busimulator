@@ -21,7 +21,7 @@ export const lookUniforms = {
   lookField: { value: blank(255, 255, 0, 0) },               // src/look-fields.js: r metres to the kerb line, below 0 on the road; g to a wall
   lookLamps: { value: blank(0, 0, 0, 0) },                   // src/look-fields.js: light of the lamps on the ground; a: when they come on
   lookBox: { value: shared(new THREE.Vector4(0, 0, 1e-6, 1e-6)) }, // west and north edge, 1 / width, 1 / depth of the maps
-  lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: height of a bridge deck there, a share of DECK_MAX
+  lookDeck: { value: blank(0, 0, 0, 0) },                    // src/look-fields.js: r height of a bridge deck there, a share of DECK_MAX; g how low the ground lies (src/land.js), of DECK_LOW
   lookSun: { value: shared(new THREE.Vector4(0, 1, 0, 1)) }, // level direction to the sun (x, z), y its height, w strength of relief
   lookSunSoft: { value: shared(new THREE.Vector4()) },       // softSun(): share of the shadow map's depth in a metre, share of its width in a metre, level
   lookWet: { value: 0 },                                     // src/weather.js: 0 dry .. 1 just after rain
@@ -64,19 +64,6 @@ uniform vec4 lookSun;
 float lookHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 
-/** The ground's lawn (src/street-surface.js) for what else is one: beds in front of houses, banks. After lookGrain, lookMarks and the lamps' chunk.
- *  p: place (x, z), dx and dy: the pixel there; lean: how the blades tilt. */
-export const LAWN_GLSL = /* glsl */ `
-vec3 lookLawn(vec3 c, vec2 p, vec2 dx, vec2 dy, out vec2 lean) {
-  float mid = textureGrad(lookMarks, p / ${MARKS_TILE.toFixed(1)}, dx / ${MARKS_TILE.toFixed(1)}, dy / ${MARKS_TILE.toFixed(1)}).b - 0.5, slow = textureLod(lookMarks, p.yx / 71.0 + 0.3, 1.0).b - 0.5;
-  vec4 G = lookState.y > 0.5 ? textureGrad(lookGrain, p / 1.7, dx / 1.7, dy / 1.7) * 2.0 - 1.0 : vec4(0.0);
-  c *= (1.0 + 0.55 * G.a) * (1.0 + 0.3 * mid + 0.25 * slow);
-  c = mix(c, c * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid));
-  lean = G.rb * 0.22 * (1.0 - smoothstep(0.003, 0.009, max(length(dx), length(dy))));
-  return c * mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x);
-}
-`;
-
 // ---- lamps ---------------------------------------------------------------------------------------------
 // One map of all the lamps in place of discs of light laid over the paving: the light is multiplied by the colour
 // it falls on, so a white line stays white beside the asphalt, and cars, people, walls and trees stand in it too.
@@ -84,6 +71,7 @@ vec3 lookLawn(vec3 c, vec2 p, vec2 dx, vec2 dy, out vec2 lean) {
 // A material that works out its own light from the nearest lamps (cars, crowns) has defines.NO_LAMP_MAP.
 export const LAMP_MAX = 2.5;     // the light that the map's white stands for
 export const DECK_MAX = 20;      // m: the height the deck map's white stands for
+export const DECK_LOW = 8;        // m: and its green's, downwards
 export const LAMP_FADE = 0.05;   // of clock.night: how long a lamp takes to come on
 const LAMP_GLSL = /* glsl */ `
 uniform sampler2D lookLamps;
@@ -96,7 +84,7 @@ vec3 lookFromEye(vec3 view) { return (vec4(-view, 0.0) * viewMatrix).xyz; }
 /** Light of the street and path lamps at p on a surface facing n (world). */
 vec3 lookLampLight(vec3 p, vec3 n) {
   vec4 c = textureLod(lookLamps, lookAt(p.xz + n.xz * 1.5), 0.0);
-  float deck = textureLod(lookDeck, lookAt(p.xz), 0.0).r * ${DECK_MAX.toFixed(1)}, over = p.y - deck;       // on a bridge its lamps stand on it, and light nothing below
+  float deck = dot(textureLod(lookDeck, lookAt(p.xz), 0.0).rg, vec2(${DECK_MAX.toFixed(1)}, -${DECK_LOW.toFixed(1)})), over = p.y - deck;       // on a bridge its lamps stand on it, and light nothing below
   float up = n.y > 0.0 ? 0.55 + 0.45 * n.y : 0.55 + 0.35 * n.y;     // what faces up takes the light in full
   return c.rgb * c.rgb * (${LAMP_MAX.toFixed(1)} * up * smoothstep(c.a, c.a + ${LAMP_FADE}, lookState.x) * (1.0 - 0.9 * smoothstep(4.0, 11.0, over)) * (deck > 2.5 ? smoothstep(-3.0, -1.0, over) : 1.0));
 }

@@ -6,64 +6,65 @@ CALM = {"with": {"benches": False}}
 
 
 def low_block(I, b):
-    """way/212272917: one long low building. Shops and two restaurants towards the avenue, a garage that mends cars at the back.
-    The outside has no door drawn yet, so each unit has one by hand, where the wall has no window."""
-    P = Plan(I, b, look(floor={"garage": "auto_floor_grey"}, columns="steel", column=0.3, column_mat="auto_sash", beams="wood", beam_mat="oak_dark", pots=("#C75B39", "#3E7476", "#D9A53A", "#E4DCCB"), woods=("#B98B5E", "#6B4A33", "#D3B58A"), seats=("#8A3B32", "#3E5F70", "#A98B4A")))
+    """way/212272917: a row of shops of about 1920 under a high cornice, their floor four steps over the pavement, with a long low
+    wing behind each end and a yard between them. Four front doors: the portico (a store for everyday goods, which goes on in the
+    left wing), a hall with a barber's shop beside it that leads to the workshops in the right wing, and two at a taco bar."""
+    P = Plan(I, b, look(floor={"sale": "auto_floor_grey"}, columns="steel", column=0.3, column_mat="auto_sash", beams="wood", beam_mat="oak_dark", pots=("#C75B39", "#3E7476", "#D9A53A", "#E4DCCB"), woods=("#B98B5E", "#6B4A33", "#D3B58A"), seats=("#8A3B32", "#3E5F70", "#A98B4A")),
+             levels=[(0.6, 4.4)])
+    # The door of the middle bay opens on the raised walk behind its rail and hedge, with no steps before it: it stays shut
+    # (src/interiors-world.js knows only the way straight out). The other three have their steps.
+    P.shut |= {d.i for d in b.doors if 30.0 < d.u < 36.0}
     W, D = P.W, P.D
     F = P.floor(0)
-    units = [("grocer", 13.5), ("barber", 7.0), ("cafe", 10.5), ("cloth", 10.0), ("restaurant", 14.0), ("optician", 7.7)]
-    u = 0.0
-    for use, w in units:
-        F.z(P.uses[use]["name"], use, u, 0, u + w, 14.0)
-        u += w
-    F.z("restaurant", "restaurant", u, 0, W, 17.9)
-    backs = [("store", 0, 6.8, "grocer's shop"), ("wash room", 6.8, 13.5, "grocer's shop"), ("wash room", 13.5, 20.5, "barber's shop"), ("wash room", 20.5, 25.0, "cafe"), ("store", 25.0, 31.0, "cafe"), ("store", 31.0, 41.0, "cloth and yarn shop"),
-             ("kitchen", 41.0, 50.2, "restaurant"), ("wash room", 50.2, 55.0, "restaurant"), ("store", 55.0, u, "optician's shop")]
-    for name, u0, u1, to in backs:
-        F.z(name, {"store": "store", "wash room": "wash", "kitchen": "kitchen"}[name], u0, 14.0, u1, 17.9, to=to)
-    F.z("kitchen", "kitchen", u, 17.9, W, 24.9, to="restaurant 2")
-    F.z("service bays", "service", 0, 24.9, 34.0, D)
-    F.z("office", "office", 34.0, 24.9, 42.0, 32.0, to="service bays")
-    F.z("tyre store", "tyres", 34.0, 32.0, 42.0, D, to="service bays")
-    F.z("service bays", "service", 42.0, 24.9, 68.0, D)
-    F.z("store", "store", 68.0, 24.9, W, 34.0, to="service bays 2")
-    F.z("tyre store", "tyres", 68.0, 34.0, W, D, to="service bays 2")
-    P.by_hand([(n, "front") for n in ("grocer's shop", "barber's shop", "cafe", "cloth and yarn shop", "restaurant", "optician's shop", "restaurant 2")] + [("service bays", "back"), ("service bays 2", "back")])
+    high = {"more": 1.2}                                     # the front part is 7 m high, the wings 5.5
+    F.z("everyday goods", "grocer", 0, 0, 18.9, 23.4, **high)
+    F.z("clothes", "clothes", 0, 23.4, 18.2, 46.0)
+    F.link("everyday goods", "clothes", "wide", w=3.4)
+    F.z("stock room", "movers", 0, 46.0, 18.2, 70.0, to="clothes")
+    F.z("staff room", "lounge", 0, 70.0, 9.0, D, to="stock room")
+    F.z("office", "office", 9.0, 70.0, 18.2, D, to="stock room")
+    F.z("hall", "lobby", 18.9, 0, 23.0, 17.8, **{"with": {"seats": 1}}, **high)
+    F.z("barber's shop", "barber", 23.0, 0, 29.1, 17.8, to="hall")
+    F.z("taco bar", "restaurant", 29.1, 0, W, 12.4)
+    F.z("cold store", "store", 29.1, 12.4, 34.9, 17.8, to="kitchen")
+    F.z("kitchen", "kitchen", 34.9, 12.4, W, 17.8, to="taco bar")
+    F.z("corridor", "corridor", 18.9, 17.8, 41.0, 20.2, **CALM)
+    F.z("store", "store", 41.0, 17.8, W, 22.0, to="kitchen")
+    F.z("wash room", "wash", 18.9, 20.2, 25.1, 23.4)
+    F.z("corridor", "corridor", 37.3, 20.2, 41.0, D, **CALM)
+    F.z("wood workshop", "wood", 25.1, 20.2, 37.3, 40.2)
+    F.z("model workshop", "model", 24.0, 40.2, 37.3, 61.0)
+    F.z("painting studio", "paint", 24.0, 61.0, 37.3, D)
     P.finish()
 
 
 def two_shops_deep(I, b):
-    """way/1189678818: a cafe and a bicycle shop at the avenue, a fitness hall in the long rear part, studios to move in above."""
+    """way/1189678818: behind the white colonnade a hall with a burrito bar on its left and a bank on its right; it leads to a
+    fitness hall and studios in the high wing at the back, which has no windows. One floor, four steps over the pavement."""
     P = Plan(I, b, look(floor={"way": "auto_floor_pale", "hall": "auto_floor_pale"}, wall={"way": "auto_brick_painted", "sale": "auto_brick"}, columns="steel", column=0.3, column_mat="auto_sash_green", beams="wood", beam_mat="#8A6A48/wood", accents={"studio": "auto_teal"},
-                        pots=("#D06A35", "#3F7F6B", "#E1B34A", "#E9E3D4"), seats=("#3F7F6B", "#565C61", "#C9862F"), woods=("#C49A67", "#7B5A3C")))
+                        pots=("#D06A35", "#3F7F6B", "#E1B34A", "#E9E3D4"), seats=("#3F7F6B", "#565C61", "#C9862F"), woods=("#C49A67", "#7B5A3C")),
+             levels=[(0.6, 4.5)])
+    # Two doors stay shut: the back door is at the height of the yard, 0.6 m under the floor, and the right one of the front
+    # opens on the terrace behind its rail, with no steps before it: src/interiors-world.js knows only the way straight out.
+    P.shut |= {d.i for d in b.doors if d.y < 0.3 or d.v < 1.0 and d.u > 20.0}
     W, D = P.W, P.D
-    c0, c1 = 16.2, 19.0
-    a = P.core(19.2, c1, "back", "A", wash=1)
     F = P.floor(0)
-    F.z("cafe", "cafe", 0, 0, 14.0, 21.8)
-    F.z("bicycle shop", "bikes", 14.0, 0, W, c0)
-    F.z("wash room", "wash", 14.0, c0, 19.2, 21.8, to="cafe")
-    F.z("corridor", "corridor", 19.2, c0, W, c1, **CALM)
-    F.z("fitness room", "gym", 8.3, 28.8, W, 52.0, to=("corridor 3", "lobby"))
-    F.z("lobby", "lobby", 8.3, 52.0, W, 60.0, **{"with": {"seats": 1}})
-    F.run(8.3, 60.0, 25.0, 68.5, ["change", "change"])
-    F.z("corridor", "corridor", 25.0, 60.0, 28.0, 68.5, **CALM)
-    F.z("office", "office", 28.0, 60.0, W, 68.5)
-    F.z("movement studio", "dance", 8.3, 68.5, 21.0, D, to="loading hall")
-    F.z("loading hall", "loading", 21.0, 68.5, W, D, **{"with": {"van": False}})
-    F = P.floor(1)
-    F.run(0, 0, W, c0, ["open office", "design", "seminar"])
-    F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
-    F.z("copy room", "copy", 0, c1, 8.0, 21.8)
-    F.z("store", "store", 8.0, c1, 19.2, 21.8)
-    F.z("corridor", "corridor", 8.3, 28.8, W, 31.2, **CALM)
-    F.z("corridor", "corridor", 19.2, 31.2, 21.8, D)
-    F.run(8.3, 31.2, 19.2, D, [("dance", 1.5), "office", ("dance", 1.3), "class", "lounge"], along="v")
-    F.run(21.8, 31.2, W, D, ["seminar", "office", "practice", "practice", "class", "office", "pantry", "sew"], along="v")
-    for F in P.floors:
-        F.z("corridor", "corridor", a, c1, a + 2.5, 28.8, **CALM)
-        F.z("office", "office", a + 2.5, c1, W, 28.8)
-        F.z("store", "store", 19.2, c1 + P.depth, a, 28.8)
+    high = {"more": 1.9}                                     # the wing is 2 m higher than the front
+    F.z("burrito bar", "restaurant", 0, 0, 13.3, 14.0)
+    F.z("kitchen", "kitchen", 0, 14.0, 7.5, 21.8, to="burrito bar")
+    F.z("store", "store", 7.5, 14.0, 13.3, 21.8, to="burrito bar")
+    F.z("hall", "lobby", 13.3, 0, 19.6, 15.6)
+    F.link("burrito bar", "hall", "wide", w=3.0)
+    F.z("bank", "open office", 19.6, 0, W, 15.6, to="hall", door="glass", glimpse=2.0)
+    F.z("corridor", "corridor", 13.3, 15.6, 22.3, 18.0, **CALM)
+    F.z("wash room", "wash", 13.3, 18.0, 19.6, 21.8)
+    F.z("corridor", "corridor", 19.6, 18.0, 22.3, 29.0, **CALM)
+    F.run(22.3, 15.6, W, 21.8, ["change", "change"], along="u")
+    F.run(22.3, 21.8, W, 29.0, ["office", "lounge"], along="u")
+    F.z("fitness room", "gym", 8.3, 29.0, W, 53.0, to=("corridor 2", "corridor 3"), **high)
+    F.z("corridor", "corridor", 19.6, 53.0, 22.3, D, **CALM)
+    F.run(8.3, 53.0, 19.6, D, [("dance", 1.4), ("dance", 1.0)], along="v", **high)
+    F.run(22.3, 53.0, W, D, [("rehearsal", 1.3), "practice", "store"], along="v")
     P.finish()
 
 
@@ -247,20 +248,20 @@ def pair_of_shops(I, b):
     P.finish()
 
 
-def flower_corner(I, b):
-    """way/29941560: once a place where cars were served, now plants below and two rooms to work in above."""
+def second_garage(I, b):
+    """way/29941560: a counter in the glass at the end, service bays beside it. One storey (LiDAR)."""
     P = Plan(I, b, look(floor={"sale": "auto_floor_grey", "office": "auto_floor_ply", "way": "auto_floor_grey"}, wall={"sale": "auto_brick_painted"}, columns="steel", column=0.26, column_mat="auto_sash_green", beams="steel", beam_mat="auto_sash_green", seats=("#5E7A5C", "#C27C4A"), woods=("#C9A06C", "#8E6B4A"), pots=("#C46A3C", "#E8DCC2", "#5E7A5C")))
     W, D = P.W, P.D
-    x0, c0 = 16.6, 9.6
-    a = P.core(19.0, c0, "front", "A", lift=False, wash=1)
-    P.floor(0).z("plant shop", "plants", 0, 0, x0, D)
-    P.floor(1).z("design studio", "design", 0, 0, x0, D)
-    for F in P.floors:
-        F.z("corridor", "corridor", x0, c0, W, D, **CALM)
-        F.z("store", "store", x0, 0, 19.0, c0)
-        F.ring("office", "office", [(19.0, 0), (W, 0), (W, c0), (a, c0), (a, c0 - P.depth), (19.0, c0 - P.depth)])
+    x0, x1, c0 = 6.1, 22.6, 6.4
+    F = P.floor(0)
+    F.z("lobby", "lobby", 0, 0, x0, c0, **{"with": {"seats": 1}})
+    F.z("office", "office", 0, c0, x0, D)
+    F.z("service bays", "service", x0, 0, x1, D)
+    F.z("store", "store", x1, 0, W, c0 + 1.4, to="service bays")
+    F.z("wash room", "wash", x1, c0 + 1.4, W, D, to="service bays")
+    F.link("service bays", "lobby", "steel")
     P.finish()
 
 
 ALL = {"way/212272917": low_block, "way/1189678818": two_shops_deep, "way/29823830": four_shops, "way/1189678829": shop_row, "way/408045354": slender_shop, "way/1189678827": print_house, "way/408045393": corner_grocer, "way/29630322": book_house,
-       "way/1119478978": pair_of_shops, "way/29941560": flower_corner}
+       "way/1119478978": pair_of_shops, "way/29941560": second_garage}

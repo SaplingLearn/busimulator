@@ -73,8 +73,10 @@ export const STOP_DESIGN = {
     // ~62.5 / 65.8 m (ESTIMATE): the cut and the Blandford St crossing leave about 57 m
     length: 62.5, height: 0.22, width: 3.0, ramp: 2.5, back: { 1: 'shrubs', [-1]: 'shrubs' },
     floor: 'asphalt', edge: 'paint', middle: 'chain',
-    shelters: [{ kind: 'bus', side: 1, at: 4, length: 4.2 }, { kind: 'bus', side: -1, at: 4, length: 4.2 }],
-    endBarrier: true,  // concrete jersey barrier across the east (portal) end of each platform
+    // two on each platform (photo 2019, aerial 2025)
+    shelters: [[1, -4.7], [1, 17.3], [-1, -15.7], [-1, 6.3]].map(([side, at]) => ({ kind: 'bus', side, at, length: 4.2 })),
+    endBarrier: true,  // a rusty pipe rail across the east end of each platform, up to the parapet's pier
+    fenceTo: 90,       // the fence between the tracks goes on down the grade to here
     cabinet: true,     // tall stainless equipment cabinet at the east end of the outbound platform
     sign: false,       // "no signage showing the station name"
   },
@@ -126,6 +128,7 @@ export const STOP_DESIGN = {
  * (between a platform's end and the crossing beside it).
  */
 export const EDGE_STRETCHES = [
+  { from: 'mouth', to: 'cut', fence: null, verge: 'mulch', middle: null }, // outside the parapets of the cut
   { from: 'cut', to: 'bu-east', fence: 'rust', guard: true, verge: 'grass', middle: null },
   { from: 'bu-east', to: 'bu-central', fence: 'picket', verge: 'grass', middle: null },
   { from: 'bu-central', to: 'campusEnd', fence: 'greypicket', verge: 'grass', middle: null },
@@ -163,13 +166,15 @@ export const KENMORE_LNGLAT = [-71.095169, 42.348949];
 export const DIMS = {
   gauge: 1.435,
   sampleStep: 2,          // centre line resampling
-  // open cut west of the portal: the track descends from street level to CUT_DEPTH at the mouth
+  // open cut west of the portal: the track descends from street level to cutDepth at the mouth
   cutLength: 105,
-  cutDepth: 6.0,
+  cutDepth: 5.45,         // the bed at the mouth, below the sidewalk: 5.2 m under the road (lidar 2021)
+  cutCurve: 4,            // the vertical curve at each end of the even 4.9 % grade between
   cutWall: 2.3,           // inner face of the retaining wall, beyond each main track's centre
-  parapetHeight: 1.0,     // concrete parapet above street level
-  tunnelHalfWidth: 1.5,   // the mouth opening, beyond each main track's centre
-  tunnelHeight: 5.8,      // above the floor at the mouth
+  parapetHeight: 1.6,     // solid concrete parapet above the sidewalk, no rail on it (src/trolley-cut.js)
+  tunnelHalfWidth: 2.2,   // the one arch over both tracks, beyond each main track's centre: nearly wall to wall
+  tunnelHeight: 4.8,      // its crown above the bed (ESTIMATE, +-0.3)
+  poleOutside: 2.85,      // the poles beside the cut stand behind the parapet
   // track bed
   ballastTop: 0.10,
   ballastHalf: 1.6,       // flat top of the bed, beyond each main track's centre
@@ -187,6 +192,7 @@ export const DIMS = {
   poleHeight: 6.6,
   wireHeight: 5.4,        // contact wire above the rail
   messengerHeight: 6.2,
+  wireDrop: { from: 35, to: 4, contact: 4.2, messenger: 4.33 }, // both come down on the way to the tunnel to pass under the arch (ESTIMATE)
   // stops
   // (defaults: the standard raised platform; each stop's own numbers are in STOP_DESIGN and on
   // the layout's stops as st.length, st.height, st.width, st.ramp)
@@ -423,8 +429,15 @@ export function slowZones(gaps, stops) {
 export function profileY(s, D = DIMS) {
   if (s >= D.cutLength) return -RAIL_DROP;
   if (s <= 0) return -D.cutDepth;
-  const u = s / D.cutLength; // 0 at the mouth, 1 at the top
-  return -D.cutDepth + (D.cutDepth - RAIL_DROP) * (u * u * (3 - 2 * u));
+  // an even grade with a short vertical curve at either end
+  const c = D.cutCurve, L = D.cutLength, d = D.cutDepth, g = (d - RAIL_DROP) / (L - c);
+  if (s < c) return -d + (g * s * s) / (2 * c);
+  return s < L - c ? -d + g * (s - c / 2) : -RAIL_DROP - (g * (L - s) ** 2) / (2 * c);
+}
+/** The contact wire (or the messenger above it) above the rail heads at chainage s. */
+export function wireHeight(s, messenger = false, D = DIMS) {
+  const W = D.wireDrop, t = Math.max(0, Math.min(1, (W.from - s) / (W.from - W.to))), h = messenger ? D.messengerHeight : D.wireHeight;
+  return h + ((messenger ? W.messenger : W.contact) - h) * t;
 }
 
 /**
@@ -640,7 +653,7 @@ export function buildTransitLayout(ground, D = DIMS) {
   const gapBlocks = gapList.map((g) => [g.s0, g.s1]);
   const stopAt = Object.fromEntries(stops.map((st) => [st.id, (st.s0 + st.s1) / 2])), firstGap = (s, or) => gapList.find((g) => g.s0 > s)?.s0 ?? or;
   const where = {
-    cut: D.cutLength, ...stopAt, campusEnd: firstGap(stopAt['bu-central'], length),
+    mouth: 0, cut: D.cutLength, ...stopAt, campusEnd: firstGap(stopAt['bu-central'], length),
     bridge: gapList.filter((g) => g.s1 < stops.find((st) => st.id === 'amory').s0 - 100).pop()?.s1 ?? 0, // the crossings at the bridge are the last ones well before Amory
     fenceEnd, lastCrossing: firstGap(fenceEnd, length), end: length,
   };
@@ -665,7 +678,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     }
     if (e.middle) for (const [s0, s1] of runsBetween(where[e.from], where[e.to], blocks)) if (s1 - s0 > ISLAND) middle.push({ s0, s1, style: e.middle });
   }
-  for (const st of stops) if (STOP_DESIGN[st.id]?.middle) middle.push({ s0: st.s0, s1: st.s1, style: STOP_DESIGN[st.id].middle });
+  for (const st of stops) if (STOP_DESIGN[st.id]?.middle) middle.push({ s0: STOP_DESIGN[st.id].fenceTo ?? st.s0, s1: st.s1, style: STOP_DESIGN[st.id].middle });
   middle.sort((a, b) => a.s0 - b.s0);
   for (let i = middle.length - 1; i > 0; i--) if (middle[i].style === middle[i - 1].style && middle[i].s0 - middle[i - 1].s1 < 0.01) { middle[i - 1].s1 = middle[i].s1; middle.splice(i, 1); }
   // the runs that are fenced on both sides
@@ -696,14 +709,15 @@ export function buildTransitLayout(ground, D = DIMS) {
     for (const side of [1, -1]) {
       const pl = onPlatform(s);
       // on a platform the pole stands at its back edge
-      const off = pl ? D.platformEdge + pl.width - 0.25 : D.poleOffset;
-      poles.push({ s, side, off, base: pl ? pl.height : 0 });
+      // (beside the cut behind its parapet, on the ground: no foundation of its own shows)
+      const cut = s < D.cutLength, off = pl ? D.platformEdge + pl.width - 0.25 : cut ? D.poleOutside : D.poleOffset;
+      poles.push({ s, side, off, base: pl ? pl.height : cut ? -profileY(s, D) : 0 });
     }
   }
 
   // ---- collision ------------------------------------------------------------------------------
   // Thin walls (world x/z segments): the reservation fence and barrier (open at every crossing),
-  // platform back fences / railings / barriers, the jersey barrier across Blandford's platform
+  // platform back fences / railings / barriers, the rail across Blandford's platform
   // ends, and shelter windscreens. Not the poles, not the trains.
   const walls = [];
   const q = {};
@@ -747,7 +761,7 @@ export function buildTransitLayout(ground, D = DIMS) {
       }
       // the end of a ramp: shut where no walk comes up to it, else only the piece beside the trough
       if (st.reach) for (const [end, s] of [['east', st.s0], ['west', st.s1]]) wallAcross(s, side, D.platformEdge, st.reach[side].includes(end) ? D.fenceOffset : backOff, FENCES[WALK.fence].height, `${st.id} ramp end`);
-      if (st.endBarrier) wallAcross(st.s0 - 0.4, side, D.platformEdge, D.platformEdge + st.width, D.jerseyHeight, `${st.id} end barrier`);
+      if (st.endBarrier) wallAcross(st.s0 - 0.4, side, D.platformEdge, D.platformEdge + st.width, D.pipeRailHeight, `${st.id} end rail`);
     }
     for (const sh of st.shelters) {
       if (sh.kind !== 'redgreen' && sh.kind !== 'bus') continue; // the others have no windscreens

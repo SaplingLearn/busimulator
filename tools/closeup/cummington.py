@@ -727,14 +727,7 @@ def west_wing(f, top):
     for u in (9.0, 29.5, 43.0):                              # air conditioners in the ground windows
         f.w.box(f.d, "kit_white", u - .32, u + .32, 1.06, 1.5, -.1, .22, "flrtb")
         cooler_grille(f.d, f.w, u, 1.06, .22)
-    # the sunken strip along the west end, behind its dark rail (the ground itself is not cut)
-    a, c, o = 40.5, 55.6, 1.5
-    f.box("d", "cum_dark", a, c, 0, .03, 0, o, "t")
-    for u in (43.0, 47.0, 51.0):
-        f.w.rect(f.d, "cum_glass", u - .8, u + .8, .05, .33, .02)
-    f.box("m", "cum_com_granite", c - .25, c, -.2, .55, 0, o + .15, "flrt")
-    f.box("d", "cum_com_granite", a, c - .25, -.1, .12, o, o + .15, "fkt")
-    K.pipe_rail(f.d, f.w, [(a, .1, .1), (a, .1, o + .07), (c - .3, .1, o + .07)], h=.95, mat="cum_fire_escape_iron", every=1.9, square=True, effort=0)
+    # (the banks before the basement, their rails and windows: com_plaza.py)
 
 
 def east_wing(f, top):

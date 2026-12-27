@@ -7,18 +7,15 @@
 import { BOX, FLAT, HEAD, KIT_NAMES, LOT_NAMES, PER, TURNS } from './room-kits.js';
 import { SHEET } from './room-sheet.js';
 
-/** Ceiling of a ground floor behind glass without paint, metres above the street. */
-export const FRONT_TOP = 3.95, SLAB = 0.3; // SLAB: the edge of the ceiling, seen where a pane goes on above it
-
 const lot = Object.fromEntries(LOT_NAMES.map((n, i) => [n, i]));
 /** @param first  the row of glassTable where the kits begin */
 export const roomGlsl = (first) => /* glsl */ `
 uniform sampler2D roomSheet;
 #define KIT_AT(ROW, I) texelFetch(glassTable, ivec2(I, ${first} + (ROW)), 0)
 
-/** Which kit: kind 0 a shop, 1 a hall, 2 an office, 3 whatever is behind a front of plain glass. roll: 0..1, the room's. */
+/** Which kit: kind 0 a shop, 1 a hall, 2 an office. roll: 0..1, the room's. */
 int roomPick(int kind, bool home, float wide, float roll) {
-  int lots = kind == 0 ? (wide < 7.2 ? ${lot.shopNarrow} : ${lot.shopWide}) : kind == 2 ? ${lot.office} : kind == 3 && !home ? ${lot.front} : home ? (wide < 5.6 ? ${lot.homeNarrow} : ${lot.home}) : wide < 8.0 ? ${lot.hallNarrow} : ${lot.hall};
+  int lots = kind == 0 ? (wide < 7.2 ? ${lot.shopNarrow} : ${lot.shopWide}) : kind == 2 ? ${lot.office} : home ? (wide < 5.6 ? ${lot.homeNarrow} : ${lot.home}) : wide < 8.0 ? ${lot.hallNarrow} : ${lot.hall};
   return int(KIT_AT(${KIT_NAMES.length} + lots, int(roll * 15.999)).x + 0.5);
 }
 bool roomsReady() { return textureSize(roomSheet, 0).x > 8; }
@@ -161,24 +158,5 @@ vec3 glassKit(vec3 o, vec3 d, float wide, float high, int kit, vec4 r, vec4 win,
   if (shines) light += sun * glassSun(p.xy, p.z, win, L) * max(dot(n, vec3(L.xy, -L.z)), 0.0) / L.z * 0.3; // a patch of sun
   c = c * light * foot + (lamp + day * 0.03) * glow;
   return seenC + c * bare;
-}
-
-/**
- * The ground floor behind glass that no atlas band says anything about: rooms side by side along the wall, from one end of
- * the world to the other, so that the wall and its lit quads find the same one. at: along the wall and above the street, world
- * metres; number: the building's (even: people live there). a: how much of it is seen (none above the ceiling).
- */
-vec4 roomGround(vec2 at, vec3 V, float number, vec3 L, vec3 day, vec3 sun, vec3 lamp, float px, float eye) {
-  float seen = clamp((${FRONT_TOP.toFixed(2)} - at.y) / max(px, 0.004) + 0.5, 0.0, 1.0) * step(-0.6, at.y);
-  if (!roomsReady()) return vec4(0.0);
-  if (seen < 0.004) { // over the room the edge of its ceiling, then the dark
-    float e = at.y - ${FRONT_TOP.toFixed(2)}, slab = clamp((${SLAB.toFixed(2)} - e) / max(px, 0.004) + 0.5, 0.0, 1.0) * step(-0.6, at.y);
-    return vec4(vec3(0.62, 0.6, 0.56) * (0.3 * day + 0.75 * lamp) * (1.0 - 0.35 * smoothstep(0.0, 0.03, 0.05 - e)), slab);
-  }
-  bool home = mod(number, 2.0) < 0.5;
-  float wide = !home ? 14.4 : fract(number * 0.137) < 0.5 ? 6.4 : 12.8, along = at.x + number * 3.7, room = floor(along / wide);
-  vec4 r = glassHash(vec3(room, 5.1, number));
-  vec3 o = vec3(along - room * wide, max(at.y, 0.02), 0.0);
-  return vec4(glassKit(o, vec3(V.xy, -V.z), wide, ${FRONT_TOP.toFixed(2)}, roomPick(3, home, wide, r.w), r, vec4(0.0, 0.3, wide, ${FRONT_TOP.toFixed(2)}), day, sun, L, lamp, px, eye), seen);
 }
 `;

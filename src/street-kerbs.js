@@ -17,18 +17,20 @@ import * as THREE from 'three';
 import { bakedBatch, cellIndex, cellKey, keyCell } from './chunks.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_BED_Y } from './surface.js';
 import { lookUniforms } from './look.js';
+import { sinkPoly } from './land.js';
 import { KERB_GLSL, KERB_PARS, RELIEF_GLSL } from './street-surface.js';
 import { trackRuns } from './ground-paving.js';
+import { onBrick } from './questrom-walks.js';
 
 export const STREET_COLORS = {
   granite: 0xbcbdbb,
   graniteFace: 0xb2b3b1,
   concrete: 0xcbc6bb,     // ramps: a shade greyer than the sidewalk's 0xd6d1c6, poured later
-  apron: 0xc2bdb3,
+  apron: 0xc2bdb3, walkBrick: 0x8f6357,
   tactile: 0xe0a62a,      // the city's yellow (Roadway Design Standards 2026, sheet R.5; docs/streets/markings_covers.md), a little weathered
  
   track: 0x4a4c51,        // MARKING_COLORS.trackAsphalt
-  trackBrick: 0xa04c37,   // ... .trackBrick
+  trackBrick: 0x9b5b49,   // ... .trackBrick
   asphalt: 0x838489,      // PALETTE.road: the slopes of the raised crossing
   table: 0xa2573f,        // its top: brick, as the other brick crossings
 };
@@ -45,6 +47,10 @@ class Mesh3 {
   rgb(hex) { let c = this.colors.get(hex); if (!c) { this.c.setHex(hex); this.colors.set(hex, (c = [this.c.r, this.c.g, this.c.b])); } return c; }
   /** A flat convex polygon p: [[x, y, z], ...], uv: [[along, across], ...], seen from the side n points to. */
   poly(p, n, hex, kind, uv) {
+    const whole = p.map((v, i) => [v[0], v[1], v[2], uv ? uv[i][0] : 0, uv ? uv[i][1] : 0]);
+    for (const q of sinkPoly(whole)) this.piece(q, n, hex, kind, q.map((v) => [v[3], v[4]])); // on the low ground in its place (src/land.js)
+  }
+  piece(p, n, hex, kind, uv) {
     let cx = 0, cz = 0; for (const v of p) { cx += v[0] / p.length; cz += v[2] / p.length; }
     const key = cellKey(cellIndex(cx), cellIndex(cz));
     let g = this.cells.get(key); if (!g) this.cells.set(key, (g = { pos: [], nor: [], col: [], st: [], idx: [] }));
@@ -92,6 +98,9 @@ function cutBy(poly, q) {
   return p ? [p, rest] : [null, [poly]];
 }
 
+/** Is (x, z) in the convex piece q, whichever way round it goes? */
+function inConvex(q, x, z) { let l = 0, r = 0; for (let i = 0; i < q.length; i += 2) { const j = (i + 2) % q.length, c = (q[j] - q[i]) * (z - q[i + 1]) - (q[j + 1] - q[i + 1]) * (x - q[i]); if (c > 0) l++; else if (c < 0) r++; } return !l || !r; }
+
 /** The geometry alone (no scene: also runs under node). Returns { parts, triangles }. net: src/roadnet.js, for the cycle tracks. */
 export function buildStreetKerbs(surface, net = null) {
   const M = new Mesh3(), F = new Mesh3(), C = STREET_COLORS, S = surface, W = KERB_WIDTH;
@@ -101,6 +110,8 @@ export function buildStreetKerbs(surface, net = null) {
   const dir = (s) => [(s.bx - s.ax) / s.L, (s.bz - s.az) / s.L];
   const footOf = (s) => (S.pieces[s.piece].kind === 'bed' ? RAIL_BED_Y - BED_FOOT : ROAD_Y - FOOT);
   const isRail = (s) => { const k = S.pieces[s.piece].kind; return k === 'bed' || k === 'railkerb' || k === 'platform'; };
+  // where the bed runs on into the cut to the tunnel the surface stops (nobody goes there), but no kerb lies across the rails
+  const cut = S.pieces.filter((p) => p.kind === 'rail'), intoCut = (r) => cut.some((p) => inConvex(p.q, (r.ax + r.bx) / 2 + r.nx * 0.1, (r.az + r.bz) / 2 + r.nz * 0.1));
   const runs = []; // { ax, az, bx, bz, nx, nz, foot, rail, u0, cuts: [[m0, m1]], prev, next } in metres
   const runOf = new Int32Array(segs.length).fill(-1);
   for (let i = 0; i < segs.length; i++) {
@@ -132,6 +143,7 @@ export function buildStreetKerbs(surface, net = null) {
     return [mx * W * k, mz * W * k];
   };
   for (const r of runs) {
+    if (intoCut(r)) continue;
     const pv = segs[r.first].prev, nx = segs[r.last].next, L = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / L, uz = (r.bz - r.az) / L;
     const m0 = mitre(r, pv >= 0 ? runs[runOf[pv]] : null), m1 = mitre(r, nx >= 0 ? runs[runOf[nx]] : null);
     r.cuts.sort((a, b) => a[0] - b[0]);
@@ -162,7 +174,7 @@ export function buildStreetKerbs(surface, net = null) {
   const up = (f) => { const l = Math.hypot(f.a, 1, f.b); return [-f.a / l, 1 / l, -f.b / l]; };
   const tracks = trackStrips(S, net);
   for (const m of [...S.ramps, ...S.aprons]) {
-    const ramp = m.kind === 'ramp', slip = !ramp && S.roads[m.road]?.k !== 'service', color = slip ? C.asphalt : ramp ? C.concrete : C.apron, k = slip ? KIND.plain : KIND.concrete; // (a slip road climbs in asphalt, no stone across it)
+    const ramp = m.kind === 'ramp', brick = !ramp && onBrick(m.x + m.nx * 2, m.z + m.nz * 2), slip = !ramp && S.roads[m.road]?.k !== 'service', color = slip ? C.asphalt : ramp ? C.concrete : brick ? C.walkBrick : C.apron, k = slip ? KIND.plain : brick ? KIND.brick : KIND.concrete; // (a slip road climbs in asphalt, no stone across it)
     const y0 = ROAD_Y + m.lip, slope = -y0 / m.depth, l = Math.hypot(slope, 1), n = [-m.nx * slope / l, 1 / l, -m.nz * slope / l];
     const P = (u, v) => [m.x - m.nz * u + m.nx * v, y0 + slope * v + (v >= m.depth ? TOP_Y : 0), m.z + m.nx * u + m.nz * v];
     const strip = (v0, v1, hex, kind) => M.poly([P(-m.half, v0), P(m.half, v0), P(m.half, v1), P(-m.half, v1)], n, hex, kind, [[-m.half, v0], [m.half, v0], [m.half, v1], [-m.half, v1]]);

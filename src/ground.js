@@ -45,8 +45,13 @@
 //   -10.7  ground-road   the carriageways at ROAD_Y: the same
 //   -10.6                markings at the sidewalk's level, without a depth test: wherever nothing is yet
 //   -10.5  ground-flat   the sidewalk level: everything but the lowered carriageways, the same
+//   -10.45 low-depth     the ground that lies lower than the avenue (src/land.js): cut out of everything above and
+//                        laid on its slopes, sidewalk and carriageway as real surfaces. First its depth alone, a
+//                        hair too far away, because a slope can hide what lies behind it
+//   -10.4                markings down there
 //   -10.4  ground-skirt  bare ground outside the map; src/beyond.js puts the town's ground in its place
-//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer
+//   -10.35 ground-low    ... and all the ground, both levels, painted top first like the rest, with a depth test
+//   -8.8   road-depth    the plane y = ROAD_Y into the depth buffer, but not over the low ground
 //   -8.5                 the railway's own opening (src/transit.js), into its bed and its open cut
 //   -8.4                 kerbs, ramps, aprons (src/street-kerbs.js): ordinary geometry from here on
 //
@@ -62,9 +67,12 @@ import { COVER_PATH, EDGE, isStub, paintCover, withCover } from './cover.js';
 import { joinWays, WAYS_PATH } from './beyond-ways.js';
 import { KIND, groundMaterial } from './street-surface.js';
 import { createSurface, isLowered, ribbonPieces, ROAD_Y } from './surface.js';
-import { paintBorder, aboveGround, areaIndex, drivePlan, lawnEdges, lawnFringe, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { paintBorder, aboveGround, areaIndex, drivePlan, kerbStrips, lawnEdges, lawnFringe, paintCourses, paintDrives, paintWalks, walkFronts, without } from './ground-paving.js';
+import { paintBrick } from './questrom-walks.js';
 import { createCutting } from './streets/cutting.js';
 import { trees_landscape_plan } from './trees-landscape.js';
+import { CELLS, KIND as LAND_KIND, LAND_BOXES, landPieces, sinkFlat } from './land.js';
+import { bankFloor, sinkBanks } from './com-banks.js';
 import { isDrive } from './drive-shape.js';
 
 /** Flat, soft colours. Tune here. */
@@ -86,7 +94,8 @@ export const PALETTE = {
   laneEdge: 0xb3b1ab, // the flush granite along a driveway
   driveWalk: 0xcbc6bb, // the sidewalk where a driveway goes over it: concrete, a shade greyer (src/ground-paving.js)
   wallCourse: 0xa9a49a, // the pavers along the walls
-  kerbBrick: 0x9a5746, // the avenue's brick strip (docs/streets/central.md 2)
+  kerbBrick: 0x95604f, // the avenue's brick strip (docs/streets/central.md 2)
+  walkBrick: 0x8f6357, plazaBrick: 0x9c6454, walkGranite: 0xb4aba2, walkBand: 0xbdb4a8, bedSoil: 0x64503f, // src/questrom-walks.js
   roadService: 0x8e8e8d, // driveways, alleys, parking aisles
   crossing: 0xf8f6ee, // zebra bars
   railBed: 0xb9b0a3,
@@ -162,6 +171,12 @@ export class FlatBuilder {
     return this.pos.length / 3 - 1;
   }
 
+  /** For whoever puts the triangles into a new list: at(t, n) before triangle t of the old one, n the new one's length so far, then done(list).
+   *  So the thin runs stay the runs they were. */
+  relist() {
+    const old = this.fine, now = [];
+    return { at(t, n) { while (now.length < old.length && t >= old[now.length]) now.push(n); }, done: (idx) => { while (now.length < old.length) now.push(idx.length); this.idx = idx; this.fine = now; } };
+  }
   /** What `paint` adds is drawn near the eye only (GROUND_OPTIONS.far), between what lies below it and what comes over it. */
   thin(paint, kind = 'ground-thin') {
     const from = this.idx.length; paint();
@@ -687,6 +702,7 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   }
 
   paintCourses(b, col, Y, { fronts, surface, layout, green: areaIndex([areas.yard ?? [], areas.grass ?? [], areas.wood ?? [], data.cover?.areas.lawn ?? [], data.cover?.areas.wood ?? []]) });
+  paintBrick(b, col, Y, { surface, areas, kerbStrip: kerbStrips(b, surface.segs, Y) }); // where the whole sidewalk is brick
 
   // 7. what the streets have besides their ribbons (rounded corners, cut islands, the way over the
   //    railway), first: the ribbons paint over it
@@ -698,13 +714,14 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
 
   // what lies wholly under an opening is never seen: ribbons' round ends, footways across a street
   {
-    const p = b.pos, I = b.idx, keep = [];
+    const p = b.pos, I = b.idx, keep = [], runs = b.relist();
     for (let t = 0; t < I.length; t += 3) {
+      runs.at(t, keep.length);
       const [i, j, k] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3];
       const hidden = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.34, 0.33, 0.33]].every(([u, v, w]) => { const x = p[i] * u + p[j] * v + p[k] * w, z = p[i + 2] * u + p[j + 2] * v + p[k + 2] * w; return surface.isRoad(x, z) && surface.pieceAt(x, z).kind !== 'bed'; });
       if (!hidden || Math.hypot(p[i] - p[j], p[i + 2] - p[j + 2]) > 12) keep.push(I[t], I[t + 1], I[t + 2]);
     }
-    b.idx = keep;
+    runs.done(keep);
   }
 
   // The ties of the other railways are drawn near the camera only (GROUND_OPTIONS.tiesFar), after everything
@@ -722,7 +739,21 @@ export function buildFlat(data, river, surface, omitRails = null, net = null, { 
   // (each opening a little wider than its piece: where the corner of one lies on the side of another, the paving would show through in dots)
   for (const p of pieces) { const open = p.open && p.kind !== 'bed'; poly(mask, open ? wider(p.q, 0.006) : p.q, 0, open ? OPEN : SHUT); } // the bed: src/transit.js opens it
   for (const f of surface.facets) if (!f.over) poly(mask, wider(f.poly, 0.006), 0, OPEN);
-  return { pave: b, road: extra, mask, ties };
+
+  // 9. the ground that lies lower: out of all of these, down on to its slopes
+  const low = new FlatBuilder(), lowDepth = new FlatBuilder(), open = lowOpenings(surface), gone = new FlatBuilder();
+  sinkFlat(b, low, open); sinkFlat(extra, low); sinkFlat(mask, gone);
+  const floor = new FlatBuilder();
+  for (const c of CELLS) if (c.kind === LAND_KIND.ground) floor.tri(floor.vert(c.t[0], 0, c.t[1], SHUT), floor.vert(c.t[2], 0, c.t[3], SHUT), floor.vert(c.t[4], 0, c.t[5], SHUT));
+  sinkFlat(floor, lowDepth, open);
+  for (const q of open) for (const p of landPieces(q, ROAD_Y)) { const v = p.map(([x, y, z]) => lowDepth.vert(x, y, z, SHUT)); for (let k = 1; k + 1 < v.length; k++) lowDepth.tri(v[0], v[k], v[k + 1]); }
+  { const bank = new FlatBuilder(); bankFloor(bank, SHUT); sinkBanks(bank, lowDepth); sinkBanks(b, low); sinkBanks(mask, gone); } // before the College of Communication (src/com-banks.js)
+  return { pave: b, road: extra, mask, ties, low, lowDepth };
+}
+/** Where the sidewalk's level is open over the low ground: the carriageways and the mouths of ramps and drives, convex outlines. */
+export function lowOpenings(surface) {
+  const near = (q) => { let hit = false; for (const LAND_BOX of LAND_BOXES) for (let i = 0; i < q.length && !hit; i += 2) hit = q[i] > LAND_BOX[0] - 60 && q[i] < LAND_BOX[2] + 60 && q[i + 1] > LAND_BOX[1] - 60 && q[i + 1] < LAND_BOX[3] + 60; return hit; };
+  return [...maskPieces(surface).filter((p) => p.open && p.kind !== 'bed' && near(p.q)).map((p) => p.q), ...surface.facets.filter((f) => !f.over && near(f.poly)).map((f) => f.poly)];
 }
 const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(a) / 2; };
 /** Is most of the outline of a lawn inside one larger plaza? */
@@ -827,17 +858,17 @@ function groundValue(data, river, { surface, omitRails, net, layout, collision }
   for (let i = 0, p = {}; i + 1 < (data.trees?.length ?? 0); i += 2) {
     if (surface.isRoad(data.trees[i], data.trees[i + 1])) { surface.offRoad(data.trees[i], data.trees[i + 1], 0.75, p); data.trees[i] = p.x; data.trees[i + 1] = p.z; }
   }
-  const { pave, road, mask, ties } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null, { layout, collision });
+  const { pave, road, mask, ties, low, lowDepth } = buildFlat(data, river, surface, omitRails?.(data) ?? null, net ?? null, { layout, collision });
   let triangles = 0; // before clipping: what is drawn when nothing is culled
   const wide = grown(data.bounds, OUTER); // the streets outside are culled like the rest
   // one geometry per grid cell, clipped to it (see chunkFlat), plus one for outside the map
   const paint = (builder, name, first = []) => {
     triangles += builder.idx.length / 3;
-    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask).map((p) => ({ geometry: p.geometry, kind: p.kind, cell: p.cell, far: GROUND_OPTIONS.far[p.kind] }))], null, name, { cell: GROUND_CELL }).freeze();
+    return new ChunkedBatch([...first, ...chunkFlat(builder, wide, builder === mask || builder === lowDepth).map((p) => ({ geometry: p.geometry, kind: p.kind, cell: p.cell, far: GROUND_OPTIONS.far[p.kind] }))], null, name, { cell: GROUND_CELL }).freeze();
   };
   const tieParts = ties.idx.length ? chunkFlat(ties, wide).map((p) => ({ geometry: p.geometry, kind: 'ground-ties', cell: p.cell, far: GROUND_OPTIONS.tiesFar })) : [];
   triangles += ties.idx.length / 3;
-  const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road')];
+  const batches = [paint(pave, 'ground-flat', tieParts), paint(mask, 'ground-depth'), paint(road, 'ground-road'), paint(low, 'ground-low'), paint(lowDepth, 'low-depth')];
   const { index, ...treePlan } = trees_landscape_plan(data); // drawn by src/trees/forest.js; the index: only for who asks for a plan itself
   return { bounds: { ...data.bounds }, attribution: data.attribution, trees: data.trees, treePlan, batches, triangles };
 }
@@ -852,14 +883,14 @@ export function groundMaterials() {
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.012, 0.012, 0.013, 1.0); }',
     vertexColors: true, depthWrite: true, depthTest: true, depthFunc: THREE.AlwaysDepth, fog: false,
   });
-  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }) };
+  return { pave: groundMaterial('ground', PALETTE.road, false), road: groundMaterial('ground-road', PALETTE.road, true), opening, plate: new THREE.MeshBasicMaterial({ colorWrite: false }), low: groundMaterial('ground-low', PALETTE.road, true), lowDepth: new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 }) };
 }
 
 function assembleGround({ bounds, attribution, trees, treePlan, batches, triangles }) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const { pave, road, opening, plate: plateMaterial } = groundMaterials();
-  const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true] }; // material, renderOrder, shadows on it
+  const { pave, road, opening, plate: plateMaterial, low, lowDepth } = groundMaterials();
+  const HOW = { 'ground-flat': [pave, -10.5, true], 'ground-depth': [opening, -11, false], 'ground-road': [road, -10.7, true], 'low-depth': [lowDepth, -10.45, false], 'ground-low': [low, -10.35, true] }; // material, renderOrder, shadows on it
   for (const frozen of batches) {
     const [material, order, receives] = HOW[frozen.name], batch = ChunkedBatch.thaw(frozen, material);
     batch.renderOrder = order; batch.receiveShadow = receives;
@@ -870,10 +901,12 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
     // to 0.2 m too high near the camera, more than the kerb
     const { minX, maxX, minZ, maxZ } = grown(bounds, OUTER), w = maxX - minX, d = maxZ - minZ;
     const nx = Math.ceil(w / 200), nz = Math.ceil(d / 200);
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, ROAD_Y, (minZ + maxZ) / 2),
-      plateMaterial,
-    );
+    const b = new FlatBuilder(), c = [0, 0, 0], sx = w / nx, sz = d / nz;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b.rect(minX + i * sx, minZ + j * sz, minX + (i + 1) * sx, minZ + (j + 1) * sz, ROAD_Y, c);
+    sinkFlat(b, new FlatBuilder());
+    sinkBanks(b, new FlatBuilder());
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setIndex(b.idx);
+    const plate = new THREE.Mesh(g, plateMaterial);
     plate.name = 'road-depth';
     plate.renderOrder = -8.8;
     plate.matrixAutoUpdate = false;
@@ -883,6 +916,8 @@ function assembleGround({ bounds, attribution, trees, treePlan, batches, triangl
   { // bare ground all round, wherever nothing is yet
     const S = GROUND_OPTIONS.skirt, b = new FlatBuilder();
     b.rect(bounds.minX - S, bounds.minZ - S, bounds.maxX + S, bounds.maxZ + S, 0, Object.assign(b.color(PALETTE.base), { kind: KIND.base }));
+    sinkFlat(b, new FlatBuilder()); // (not over the low ground, which is painted after it)
+    sinkBanks(b, new FlatBuilder());
     const skirt = new THREE.Mesh(b.geometry(), pave);
     skirt.name = 'ground-skirt'; skirt.renderOrder = -10.4; skirt.receiveShadow = true; skirt.matrixAutoUpdate = false;
     group.add(skirt);

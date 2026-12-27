@@ -240,7 +240,7 @@ What the game does differently on purpose:
   have their true depth and the pavement hides their feet; the area before them is walled and gated (chained at 722), with a dark floor. Real pits need the
   ground, the surface heights and the player to know them.
 - Upper shops stand 1.44 m up, eight risers: 1.5 m is the most `tools/collision_steps.mjs` lets the player climb. The houses grew 0.95 m for it.
-- 704 and 718 have the row houses' stone front and plain doorway, not their arched portals; 722 and 726 are still red (really cream).
+- 704 has the row houses' stone front and plain doorway, not its arched portal; 718, 722 and 726 are cream, 718 with its arched doorway, since 26 December 2026 (`cas-castle-722.md`).
 
 - At night every pane of a shop told apart by `glassUnit()` or `glassTrade()` is lit together, with that shop's own (estimated) hours:
   `isGlassUnit()` in `src/citylights-windows.js`.

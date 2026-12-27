@@ -10,7 +10,8 @@
 //   cityLights.lampHeads  Float32Array [x, y, z, r, ...]  where the lantern itself hangs, and its half width
 //   cityLights.lampDirs   Float32Array [dx, dz, ...] unit vector the lamp's arm points (toward
 //                         the roadway); the street runs perpendicular to it.
-//   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + colour index into LAMPS.bannerColors
+//   cityLights.bannerY    Float32Array, per lamp: height of the middle of its banners, 0 without (the trees are pruned round them)
+//   cityLights.banners    Uint8Array, per lamp: 0 none, else 1 + index into BANNERS (src/banner-art.js)
 //                         (Comm Ave on the BU stretch only: see LAMPS.street.banner*)
 //
 // Night looks follow refs/survey/b5/07-night.md (and street-life-and-night.md): interiors lit,
@@ -29,6 +30,7 @@ import { toWorld } from './frame.js';
 import { placeLamps, hash01, lampSunk } from './citylights-place.js';
 import { LAMP_LOOKS, lampLookFor } from './lamp-looks.js';
 import { createLampPosts } from './lamp-models.js';
+import { CLOTH, HANG, chooseBanners } from './banner-art.js';
 import { breathe } from './baked.js';
 import { LAMPS as STATION_LAMPS } from './kenmore-station.js';
 import { buildWindows } from './citylights-windows.js';
@@ -53,7 +55,7 @@ export const LAMPS = {
     recordGap: 20,         // no lamp by rule this close to a recorded one
     asideReach: 4,         // so far a recorded lantern may step off the asphalt of a drive or a car park
     // heights, arms and lanterns: src/lamp-looks.js
-    bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners, on the BU stretch only:
+    bannerShare: 0.8,      // Comm Ave lamps carrying a pair of banners (src/banner-art.js), on the BU stretch only:
     bannerReach: 40,       // ... within this many metres of the Green Line's centre line,
     bannerEastLng: -71.0952,   // ... not east of Kenmore Square,
     bannerBrooklineS: 682,     // ... and not on the south side from St Mary's St (chainage) west,
@@ -77,7 +79,6 @@ export const LAMPS = {
   streetClasses: ['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link',
     'unclassified', 'residential', 'living_street', 'busway', 'trunk', 'trunk_link', 'motorway', 'motorway_link'],
   poleColor: 0x1b1e1e,     // black satin
-  bannerColors: [0x9e1b2a, 0x9e1b2a, 0x9e1b2a, 0x1f4f9a, 0x1f4f9a, 0x2f8a6a, 0xd99a2b], // crimson most often
   // dusk ripple: each lamp switches on when clock.night passes its own threshold in this range
   // (all on by about 0.6) and off the same way at dawn
   rippleFrom: 0.12, rippleTo: 0.55, rippleFade: 0.05,
@@ -141,19 +142,32 @@ export const WINDOWS = {
     // cool white, the centre one dim (photos of 2016 and August 2022, refs/survey/west-small-as-built.md)
     'way/212272917': { shops: false, share: 1, color: 0xffeccb, gain: 0.95, jitter: 0.04, zones: [{ x0: -552, x1: -547.5, z0: -80, z1: -73, share: 1, color: 0xff8c2e, gain: 0.9 },
       { x0: -569, x1: -563.5, z0: -82, z1: -75, share: 1, color: 0xeef3ff, gain: 1.15 }, { x0: -563, x1: -558, z0: -82, z1: -74, share: 1, color: 0xffeccb, gain: 0.4 }] },
+    // The western avenue (tools/closeup/avenue_west.py): shop glass lit over its full height, transoms with the panes under
+    // them; offices and homes above a scatter. None of them was seen after dark: ESTIMATE.
+    ...Object.fromEntries(['way/1189678818', 'way/29680682'].map((id) => [id, { shops: false, share: 1, color: 0xf0d3ae, gain: 0.72, jitter: 0.05 }])),
+    ...Object.fromEntries([['way/29591283', 5.7, 0.4], ['way/29588471', 4.2, 0.56], ['way/1119478977', 4.2, 0.56]].map(([id, y, share]) => [id, { shops: false, share, gain: 0.8,
+      colors: share < 0.5 ? [[0xf2efe6, 1]] : [[0xf2efe6, 3], [0xcfd6db, 2], [0xf0cfa4, 3]], low: [y, 0.9, 1, 0xf0d3ae] }])),
+    // Physics and Biology, the Kilachand Center (tools/closeup/fronts_mall.py): laboratories over lit lobbies, no shops and no neon. ESTIMATE.
+    ...Object.fromEntries(['way/29630569', 'way/337489367'].map((id) => [id, { shops: false, share: 0.5, colors: [[0xf2efe6, 2], [0xe2e9f2, 3]], gain: 0.8, zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y1: 4.4, share: 1, color: 0xf2dfc0, gain: 0.72, jitter: 0.05 }] }])),
     // Leventhal Center and the glass room beside the Castle: the glass of the ground floor, the stair tower and the
     // upper windows all lit and warm, the limestone dark (the architect's dusk photograph, refs/survey/realism/bay_state.md)
     'way/822625894': { share: 1, color: 0xffe0b0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [22.5, 24.5], shops: false },
     'way/1563657701': { share: 1, color: 0xffd9a0, gain: 0.6, jitter: 0.2, on: [16, 17.2], off: [23.5, 25], shops: false },
-    // Warren Towers, finished: three towers occupied and lit alike (dorm scatter, the common
-    // homes look), the podium dining band even and bright (3000-4000 K, the wide ribbon quads): the third storey of
-    // the B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
+    // Warren Towers as it stands (STATE in tools/closeup/warren_works.py): the new and the old tower lit like homes (dorm
+    // scatter), the one in its wrap dark but for what shines dimly through and the lamps on the hoist's landings; the
+    // podium's dining band even and bright (3000-4000 K) where the works leave it to be seen: the third storey of the
+    // B+3 podium, 8.75 to 12.6 m (WARREN_POD_YS in tools/make_building_models.py).
     'relation/20512578': {
       share: 0.56, colors: [[0xf2efe6, 3], [0xcfd6db, 3], [0xdab07e, 2], [0xeacda7, 1]],
       leds: 0.03, ledColors: LED_TINTS, dim: 0.18,
       zones: [{ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 8.75, y1: 12.6, share: 1, color: 0xffe0b4, gain: 0.85, jitter: 0, off: 21.5 },
-        // the glazed main entrance (warren_entrance): lit late, even, never an LED colour
-        { x0: 293, x1: 306, z0: 56, z1: 63, y1: 8.5, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 }],
+        // the glazed main entrance (west of the middle tower): lit late, even, never an LED colour
+        { x0: 271, x1: 284, z0: 50, z1: 61, y1: 3, share: 1, color: 0xf4ead6, gain: 0.9, jitter: 0 },
+        // lamps on the hoist's landings south of the middle tower, then its wrap
+        { x0: 278, x1: 315, z0: 101, z1: 1e4, y0: 12.7, share: 1, color: 0xfff1d8, gain: 1, jitter: 0 },
+        { x0: 278, x1: 315, z0: -1e4, z1: 1e4, y0: 12.7, share: 1, color: 0xffe9c8, gain: 0.09, jitter: 0.5 },
+        // the caged lamps under the covered ways
+        { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 2.55, y1: 3.35, share: 1, color: 0xfff0d2, gain: 1, jitter: 0 }],
     },
     // CAS and Theology (the limestone range): spill banded by bay (pointed-arch bays), lower two
     // floors brighter, thinning after about 10 pm. 3500-4000 K, older bays about 3000 K.
@@ -178,6 +192,13 @@ export const WINDOWS = {
         { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4, y0: 80.4, share: 1, color: 0xffce7a, gain: 1.15, jitter: 0, off: 24.5 },
         // the hall behind the main entrance
         { x0: -858, x1: -850, z0: -347, z1: -331, y1: 5.2, share: 1, color: 0xffe6c4, gain: 0.7, jitter: 0 }] },
+    // The Photonics Center: both doors, the box windows, the window under the west one and the crown's all lit, the
+    // laboratories a scatter (a photograph of 2005 from the turnpike, refs/survey/photonics-as-built.md; hours ESTIMATE)
+    'way/29581513': { share: 0.55, shops: false, colors: [[0xf2efe6, 3], [0xdfe6ee, 2], [0xf4e2c0, 2]], gain: 0.7, lateShare: 0.12, lateOff: 30,
+      zones: [{ x0: 71, x1: 76.5, z0: 78, z1: 92, y1: 8.7, share: 1, color: 0xffe4b8, gain: 0.75, jitter: 0, off: 30.5 },
+        { x0: 110, x1: 130, z0: 77, z1: 84, y1: 3.9, share: 1, color: 0xffe4b8, gain: 0.8, jitter: 0, off: 30.5 },
+        { x0: 74, x1: 80.5, z0: 79, z1: 92, y0: 13.6, share: 1, color: 0xfff0d2, gain: 0.85, jitter: 0.04, off: 29 },
+        { x0: 153, x1: 159, z0: 91, z1: 104, y0: 18, share: 1, color: 0xfff0d2, gain: 0.8, jitter: 0.04, off: 29 }] },
     // The West Campus slabs (tools/closeup/west_slabs.py): dorm scatter over a softly lit podium; the dining link.
     // No photograph after dark was found: every value an ESTIMATE.
     ...Object.fromEntries(['way/29889456', 'way/813732836', 'way/29680668'].map((id) => [id, { share: 0.52,
@@ -229,6 +250,11 @@ export const CHAPEL = {
 
 // Theology's plaza door: the lamps on the blocks at the foot of its steps, [x, height, z] of the heads (its own model draws them)
 export const THEOLOGY_LAMPS = [[57.54, 3.03, -54.19], [58.02, 3.03, -57.46]];
+
+// The Photonics Center's wall lamps along Babbitt St and in the soffits of both ways in, [x, height, z]: their light on the
+// ground only, the building's own model draws them (tools/closeup/photonics.py, lane(); metres from its north-west corner)
+export const PHOTONICS_LAMPS = [...[1.0, 5.6, 9.9, 16.25, 22.5, 28.9, 35.3, 41.65, 48.05, 54.5, 60.8, 67.2, 73.5, 79.7].map((x) => [x, 4, -0.45]),
+  ...[37.4, 39.4, 44.8, 50.6, 52.6].map((x) => [x, 4.6, 2.1]), [0.4, 4.4, 12.2], [0.4, 4.4, 15.6], [0.4, 4.4, 19]].map(([x, y, v]) => [75.43 + 0.9883 * x - 0.1524 * v, y, 69.45 + 0.1524 * x + 0.9883 * v]);
 
 // --------------------------------------------------------------------------------------------
 
@@ -447,7 +473,7 @@ export async function createCityLights(ctx) {
   ctx.decks?.lamps?.(placed); // lamps on bridges stand on their decks (src/streets/river-bridges.js)
   const S = LAMPS.street, P = LAMPS.path;
   const nL = placed.length;
-  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL);
+  const lamps = new Float32Array(nL * 4), lampDirs = new Float32Array(nL * 2), lampHeads = new Float32Array(nL * 4), banners = new Uint8Array(nL), bannerY = new Float32Array(nL);
   const lampThr = new Float32Array(nL), lampY0 = new Float32Array(nL);
 
   // banners: Comm Ave on the BU stretch only (survey: none east of Kenmore Square; the south side
@@ -458,9 +484,10 @@ export async function createCityLights(ctx) {
   const bq = {};
   let brooklineX = toWorld(S.bannerBrooklineLng, 42.35)[0];
   if (lay?.at) brooklineX = lay.at(S.bannerBrooklineS, {}).x;
-  function bannerAllowed(x, z) {
-    if (x > eastX) return false;
-    if (!lay?.project) return true;
+  const hung = []; // the posts with banners: { i, x, z, s: along the avenue, side: north -1, south 1 }
+  function bannerPlace(x, z) { // null: none here
+    if (x > eastX) return null;
+    if (!lay?.project) return { s: -x, side: 1 };
     let s, cx, cz;
     if (p0 && (x - p0.x) * p0.tx + (z - p0.z) * p0.tz < 0) { // east of the portal: the line runs on straight
       const t = (x - p0.x) * p0.tx + (z - p0.z) * p0.tz;
@@ -468,9 +495,9 @@ export async function createCityLights(ctx) {
     } else {
       s = lay.project(x, z).s; lay.at(s, bq); cx = bq.x; cz = bq.z;
     }
-    if (Math.hypot(x - cx, z - cz) > S.bannerReach) return false;
-    if (x < brooklineX && z > cz) return false;   // south side, west of St Mary's St
-    return true;
+    if (Math.hypot(x - cx, z - cz) > S.bannerReach) return null;
+    if (x < brooklineX && z > cz) return null;   // south side, west of St Mary's St
+    return { s, side: z < cz ? -1 : 1 };
   }
 
   await breathe();
@@ -488,7 +515,7 @@ export async function createCityLights(ctx) {
     // ripple: mostly random, a little wave along x so neighbourhoods tend to go together
     const wave = 0.5 + 0.5 * Math.sin(L.x / 180 + L.z / 260);
     lampThr[i] = LAMPS.rippleFrom + (LAMPS.rippleTo - LAMPS.rippleFrom) * (0.7 * hash01(i, 31) + 0.3 * wave);
-    if (kind === KIND_MAIN && !highway && hash01(i, 41) < S.bannerShare && bannerAllowed(L.x, L.z)) banners[i] = 1 + Math.floor(hash01(i, 42) * LAMPS.bannerColors.length);
+    if (kind === KIND_MAIN && !highway) { const at = bannerPlace(L.x, L.z); if (at) hung.push({ i, x: L.x, z: L.z, ...at }); }
     const reach = look.arm ? look.arm.reach : 0, hy = look.lens.y;
     lampHeads.set([L.x + L.dx * reach, y0 + hy, L.z + L.dz * reach, look.lantern.r], i * 4);
     const ang = Math.atan2(L.az, L.ax);
@@ -498,7 +525,15 @@ export async function createCityLights(ctx) {
       lens: [look.lens.r, look.lens.h],
       glow: Math.max(look.lens.r, look.lens.h) * GLOW.haloPerLens[look.arm && look.lantern.long ? 'flat' : look.arm ? 'bell' : 'globe'],
     });
+    for (const [x, y, z] of look.globes ?? []) heads.push({ x: L.x + x, y: y0 + y, z: L.z + z, ang, kind, thr: lampThr[i], lamp: i, light: null, lens: [look.lens.r, look.lens.h], glow: look.lens.r * GLOW.haloPerLens.globe });
   });
+
+  { // some stay bare: those that would hang deepest in a tree
+    const trees = ctx.ground.treePlan?.trees ?? [];
+    for (const h of hung) h.deep = trees.reduce((most, t) => Math.max(most, t.w / 2 - Math.hypot(t.x - h.x, t.z - h.z)), -1);
+    hung.sort((a, b) => a.deep - b.deep || a.i - b.i).length = Math.round(hung.length * S.bannerShare);
+    chooseBanners(hung).forEach((d, k) => { banners[hung[k].i] = 1 + d; bannerY[hung[k].i] = lampY0[hung[k].i] + HANG.y + CLOTH.h / 2; });
+  }
 
   // Green Line platforms: light along both platforms and a light under each shelter roof
   const layout = ctx.transit?.layout;
@@ -535,6 +570,7 @@ export async function createCityLights(ctx) {
     }
   }
 
+  for (const [x, y, z] of PHOTONICS_LAMPS) heads.push({ x, y, z, ang: 0, kind: KIND_PATH, thr: LAMPS.rippleFrom, lamp: -1, light: 'path', floor: 0, lens: null, glow: null });
   // the playing fields the map calls lit (src/sports-fields.js): on after dark like the street lamps, for what they throw on the grass is baked once
   const fields = sportsPlan();
   for (const m of fields.things) if (m.t === 'mast') heads.push({ x: m.x, y: (m.y ?? 0) + m.top, z: m.z, ang: 0, kind: KIND_PLATFORM, thr: FIELD_LIGHT.thr, lamp: -1, light: null, lens: null, glow: FIELD_LIGHT.glow });
@@ -561,7 +597,7 @@ export async function createCityLights(ctx) {
 
   await breathe();
   // ---- meshes ----
-  const posts = await createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? LAMPS.bannerColors[banners[i] - 1] : null })), ctx.culling);
+  const posts = await createLampPosts(placed.map((L, i) => ({ x: L.x, y: lampY0[i], z: L.z, h: Math.atan2(-L.dx, -L.dz), look: L.look, banner: banners[i] ? banners[i] - 1 : null })), ctx.culling);
   const nPath = placed.reduce((n, L, i) => n + (lamps[i * 4 + 3] === KIND_PATH ? 1 : 0), 0), nStreet = nL - nPath, nBanner = banners.reduce((n, b) => n + (b ? 1 : 0), 0);
   const postGroup = new THREE.Group();
   postGroup.name = 'citylights-posts';
@@ -681,7 +717,7 @@ export async function createCityLights(ctx) {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   const api = {
-    lamps, lampY0, lampDirs, lampHeads, lampLooks: placed.map((L) => L.look), banners, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
+    lamps, lampY0, lampDirs, lampHeads, lampLooks: placed.map((L) => L.look), banners, bannerY, group, footprints, headPoints: { n: nH, x: heads.map((h) => h.x), y: heads.map((h) => h.y), z: heads.map((h) => h.z) },
     /** every light that falls on the street, for bakeLamps() of src/look-fields.js; y: above the ground or deck it lights */
     lights: [...heads.filter((h) => h.light).map(({ x, y, z, light, thr, floor }) => ({ x, y: y - (floor ?? 0), z, light, thr })),
       ...fields.light.map(({ x, z, far }) => ({ x, y: FIELD_LIGHT.y, z, thr: FIELD_LIGHT.thr, own: { ...FIELD_LIGHT, far } })),

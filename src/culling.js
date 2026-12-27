@@ -50,6 +50,7 @@ import { STATIONS_LOD } from './transit.js';
 import { DETAIL_FAR } from './buildings.js';
 import { CLOSE, CLOSE_FAR } from './buildings-close.js';
 import { createOccluders, OCC } from './occlusion.js';
+import { beyond } from './world-edge.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 // Distance bands per kind, metres from the camera to the nearest point of a cell's box. The day
@@ -69,6 +70,7 @@ export const TUNABLES = {
     // by the quality preset (src/main.js QUALITY); `always`: applies without fog too, so the
     // fog-free ?view=top overview does not draw every sill on campus
     'building-detail': { far: DETAIL_FAR, always: true },
+    'building-aloft': { far: 0, always: true },          // what lies on the flat roofs: from up high only (ALOFT in src/main.js)
     // the close tier (src/buildings-close.js), `far` from the preset too. It is streamed and fades,
     // so it keeps its own distance state: here its cells only leave the camera pass `pad` metres
     // beyond the far edge, and frustum and occlusion work as for everything else
@@ -87,6 +89,7 @@ export const TUNABLES = {
   fogCull: false,          // also drop instances wholly beyond the fog's far end. Off: a fully
                            // fogged building still differs a little from the sky above the horizon
   occlusion: true,         // ?occlusion=0 turns it off
+  outside: { 'building-detail': 90, 'building-aloft': 90 }, // m past the border of the player's world (src/world-edge.js): what lies farther out never gets it
 };
 // --------------------------------------------------------------------------------------------
 
@@ -109,11 +112,12 @@ export async function createCulling(ctx) {
 
   // per-instance state, flattened over every batch; rebuilt when a system created later hands
   // its own batches over (api.manage)
-  let total = 0, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0;
+  let total = 0, never, band, hiddenRun, occludedNow, kindOf, kNear, kFar, kPad, wake, trisAll = 0;
   const kinds = [], defNear = [], defFar = [];
   function rebuild() {
     total = 0;
     for (const b of batches) { total += b.chunks.count; b.chunks.managed = true; b.chunks.camera = camera; }
+    never = new Uint8Array(total);       // too far beyond the border: left out for good
     band = new Uint8Array(total);        // inside its distance band (with hysteresis)
     hiddenRun = new Uint8Array(total);   // frames in a row the occlusion test said hidden
     occludedNow = new Uint8Array(total);
@@ -127,9 +131,11 @@ export async function createCulling(ctx) {
     for (const b of batches) {
       const ch = b.chunks;
       for (let i = 0; i < ch.count; i++, s++) {
-        let k = kinds.indexOf(ch.kind[i]);
+        let k = kinds.findIndex((q, j) => q === ch.kind[i] && defNear[j] === ch.near[i] && defFar[j] === ch.far[i]); // parts of one kind may have bands of their own
         if (k < 0) { k = kinds.length; kinds.push(ch.kind[i]); defNear.push(ch.near[i]); defFar.push(ch.far[i]); }
         kindOf[s] = k;
+        const lim = T.outside[ch.kind[i]], o = i * 6;
+        if (lim !== undefined && beyond(ch.box[o], ch.box[o + 2], ch.box[o + 3], ch.box[o + 5]) > lim) { never[s] = 1; ch.main[i] = ch.shadow[i] = 0; }
         if (!(ch.near[i] > 0)) trisAll += ch.tris[i];
       }
     }
@@ -232,6 +238,7 @@ export async function createCulling(ctx) {
       const ch = batch.chunks;
       const bx = ch.box, tris = ch.tris, main = ch.main, shadow = ch.shadow, sub = ch.sub;
       for (let i = 0; i < ch.count; i++, s++) {
+        if (never[s] === 1) continue;
         let inBand = band[s] === 1;
         if (changed || !(path[0] < wake[s])) {
           const near = kNear[kindOf[s]], far = kFar[kindOf[s]], slack = kPad[kindOf[s]] > 0 ? 0 : h;

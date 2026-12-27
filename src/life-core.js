@@ -13,6 +13,8 @@
 // The simulations run a little AHEAD of the clock on the screen, so that the picture always lies between two
 // steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
+import { landY } from './land.js';
+import { onHojo } from './hojo-grounds.js';
 import { createObstacles, KIND, STOREY } from './obstacles.js';
 import { DEEP } from './streets/cutting.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
@@ -104,7 +106,7 @@ export function createVehicleBodies({ net, decks = null }) {
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - fx, dz = park.z[k] - fz;
-      if (dx * dx + dz * dz > PARKED * PARKED) continue;
+      if (dx * dx + dz * dz > PARKED * PARKED || onHojo(park.x[k], park.z[k])) continue; // (two levels of cars: walls to the player, src/hojo-grounds.js)
       ob.addBox(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], 0, 0, KIND.car);
     }
   }
@@ -149,8 +151,8 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
-  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
-  people.visible = (x, z, r = 1.2) => seen(x, 1, z, r, PEOPLE_SEEN);
+  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2 + landY(x, z), z, r, Infinity) };
+  people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
   let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;

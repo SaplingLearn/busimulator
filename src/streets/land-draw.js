@@ -1,0 +1,129 @@
+// What stands where the low ground of src/land.js meets the ground at the avenue's level: the steps from Buick Street
+// up to the court with the main door (treads, landing, side walls, rails), the wall under the lawn, the car park's
+// walls and fences. Goes into the batch of structures of src/streets/river-bridges.js, so it costs no draw call.
+// The walls of buildings go down by themselves (tools/closeup/land.py).
+
+import { FIN } from './mesh-kit.js';
+import { LEDGE, OUTLINE, STAIR, landY } from '../land.js';
+
+const STONE = 0xc9bda8, CAP = 0xd6ccb8, TREAD = 0xc9c4b6, NOSE = 0xe2ddd0, BRICK = 0xa86a54, CONCRETE = 0xaaa79d, CONCRETE_CAP = 0xbab7ad, IRON = 0x2f3235, WIRE = 0x9aa09f, POST = 0x7d8483, SOIL = 0x6f5443, SHRUB = [0x5c7a42, 0x44602f, 0x6b8b4b], IVY = [0x4f6b38, 0x5f7d43, 0x46603a];
+const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+
+export function drawLand(K) {
+  const set = (tier, fin, col) => { K.tier = tier; K.fin = fin; K.col = col; };
+  /** How much longer a wall's low face is at its end e (-1 the first), so that it meets the face of the wall beside it. */
+  const mitre = (i, e, side, out) => {
+    const n = OUTLINE.length, k = (i + e + n) % n, wall = (q) => (q === 'street' ? 'bank' : q);
+    if (i < 0 || wall(OUTLINE[k][2]) !== wall(OUTLINE[i][2])) return 0;
+    const way = (j) => { const [p, q] = [OUTLINE[j], OUTLINE[(j + 1) % n]]; return Math.atan2(q[1] - p[1], q[0] - p[0]); }, first = e < 0 ? k : i, next = e < 0 ? i : k;
+    const turn = Math.atan2(Math.sin(way(next) - way(first)), Math.cos(way(next) - way(first)));
+    return -side * out * Math.tan(turn / 2); // (away from the low ground the wall's face grows longer)
+  };
+  /** A wall's low face along a-b, `out` metres off the line towards the low ground, from top down to the ground. i: the
+   *  number of the outline's stretch: its ends are mitred against the walls beside it, or a slit stays open there. */
+  const down = (a, b, side, out, top, i = -1, step = 6) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ex = (b[0] - a[0]) / L, ez = (b[1] - a[1]) / L, nx = -ez * side, nz = ex * side, n = Math.max(1, Math.ceil(L / step));
+    const at = (s, y) => [a[0] + ex * s + nx * out, y, a[1] + ez * s + nz * out], foot = (s) => Math.min(top, landY(a[0] + ex * s + nx * 0.3, a[1] + ez * s + nz * 0.3)) - 0.25;
+    const m0 = mitre(i, -1, side, out), m1 = mitre(i, 1, side, out);
+    for (let k = 0; k < n; k++) {
+      const s = L * k / n, t = L * (k + 1) / n, s1 = k ? s : -m0, t1 = k < n - 1 ? t : L + m1, p = at(s1, foot(Math.max(0.05, s))), q = at(t1, foot(Math.min(L - 0.05, t))), r = at(t1, top), o = at(s1, top);
+      if (side < 0) K.quad(q, p, o, r); else K.quad(p, q, r, o); // (faces the low ground)
+    }
+  };
+  const along = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { L, u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  /** Chain link on posts, foot at y0. */
+  const fence = (a, b, y0, h, rail = true) => {
+    const { L, u } = along(a, b), n = Math.max(1, Math.round(L / 3)), p = (k, y) => [a[0] + u[0] * L * k / n, y, a[1] + u[1] * L * k / n];
+    set('mid', FIN.mesh, WIRE); K.sheet(p(0, y0), p(n, y0), p(n, y0 + h), p(0, y0 + h));
+    set('mid', FIN.steel, POST); for (let k = 0; k <= n; k++) K.beam(p(k, y0), p(k, y0 + h + 0.05), 0.06, 0.06);
+    if (rail) K.beam(p(0, y0 + h), p(n, y0 + h), 0.045, 0.045);
+  };
+  const pickets = (a, ya, b, yb, h) => {
+    const p = ([x, z], y) => [x, y, z], { L, u } = along(a, b), n = Math.max(1, Math.round(L / 2)), at = (k) => [a[0] + u[0] * L * k / n, a[1] + u[1] * L * k / n], y = (k) => ya + (yb - ya) * k / n;
+    set('mid', FIN.bars, IRON); K.sheet(p(a, ya + 0.08), p(b, yb + 0.08), p(b, yb + h), p(a, ya + h));
+    set('mid', FIN.plain, IRON); K.beam(p(a, ya + h), p(b, yb + h), 0.05, 0.04, true); K.beam(p(a, ya + 0.1), p(b, yb + 0.1), 0.03, 0.03);
+    for (let k = 0; k <= n; k++) K.beam(p(at(k), y(k)), p(at(k), y(k) + h), 0.045, 0.045);
+  };
+  const shrub = (x, y, z, r, h, col) => { set('mid', FIN.grass, col); K.lathe(x, y - 0.05, z, [[r * 0.6, 0], [r, h * 0.45], [r * 0.7, h * 0.85], [0, h]], 7); };
+
+  // ---- along the outline ------------------------------------------------------------------------------------------
+  OUTLINE.forEach(([x, z, kind], i) => {
+    const b = OUTLINE[(i + 1) % OUTLINE.length], a = [x, z], { L, u, m } = along(a, b); if (L < 0.05) return;
+    // which side is the low one: the outline runs one way round
+    const side = LOW_SIDE, lo = landY(m[0] - u[1] * side * 0.4, m[1] + u[0] * side * 0.4);
+    if (kind === 'parapet') { set('main', FIN.stone, STONE); down(a, b, side, 0.175, 0, i); } // the parapet on it: tools/closeup/stuvi_grounds.py
+    else if (kind === 'bed') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, 0.05); }
+    else if (kind === 'ledge') { set('main', FIN.stone, STONE); down(a, b, side, 0.0, LEDGE.y + 0.3); set('mid', FIN.plain, CAP); K.box([m[0], LEDGE.y + 0.33, m[1]], [L / 2, 0.05, 0.2], u); }
+    else if (kind === 'bank' || kind === 'street') {
+      if (lo > -0.25 && landY(a[0] - u[1] * side * 0.4, a[1] + u[0] * side * 0.4) > -0.25 && landY(b[0] - u[1] * side * 0.4, b[1] + u[0] * side * 0.4) > -0.25) { fence(a, b, Math.max(0, lo), 1.8); return; }
+      set('main', FIN.concrete, CONCRETE); down(a, b, side, 0.12, 0.12, i);
+      set('main', FIN.concrete, CONCRETE_CAP); K.box([m[0], 0.16, m[1]], [L / 2 + 0.1, 0.09, 0.22], u, 'b'); // coping
+      fence(a, b, 0.25, kind === 'bank' ? 1.2 : 1.8);
+      if (kind !== 'street') return;
+      // what grows over the tall wall behind the street: hangs down from the fence, climbs from the foot (by eye)
+      // a dark curtain with a ragged edge, column by column, and small leafy tufts all over it, none in line with the next
+      const D = 0.6, high = (q) => { const x = a[0] + u[0] * q, z = a[1] + u[1] * q; return Math.sin(x * 0.21 + z * 0.13) + Math.sin(x * 0.083 - z * 0.31); };
+      const on = (h, v, o) => [a[0] + u[0] * h - u[1] * side * (0.13 + o), v, a[1] + u[1] * h + u[0] * side * (0.13 + o)], tri = (p, q, r) => (side < 0 ? K.tri(p, r, q) : K.tri(p, q, r));
+      for (let s = 0.1; s + D < L; s += D) {
+        const h0 = hash(s + a[0], a[1]), h1 = hash(a[1], s + a[0]), m = s + D / 2, wave = high(m), foot = landY(on(m, 0, 0.4)[0], on(m, 0, 0.4)[2]);
+        if (foot > -1.2 || wave < -0.35) continue; // (it grows in stretches)
+        const reach = Math.min(0.2 - foot, (0.5 + wave) * (1.5 + 0.5 * h0) + 0.5 * h1), climbs = wave > 0.9 ? Math.min(0.2 - foot - reach, (wave - 0.8) * (2.2 + h1)) : 0;
+        for (const [y0, y1] of [[0.2, 0.2 - reach], ...(climbs > 0.3 ? [[foot - 0.05, foot + climbs]] : [])]) {
+          const way = Math.sign(y1 - y0), len = Math.abs(y1 - y0), neck = y0 + way * len * 0.7;
+          set('mid', FIN.grass, IVY[2]);
+          const A = on(s - 0.04, y0, 0), B = on(s + D + 0.04, y0, 0), C = on(s + D + 0.04, neck, 0.01), E = on(s - 0.04, neck, 0.01), T = on(m + 0.3 * (h0 - 0.5), y1, 0.01);
+          if (way < 0) { tri(E, C, B); tri(E, B, A); tri(T, C, E); } else { tri(A, B, C); tri(A, C, E); tri(E, C, T); }
+          for (let q = 0, y = 0.15 * h1; y < len; q++, y += 0.44 + 0.2 * hash(q + s, a[0])) {
+            const e = hash(q * 7 + s, a[1]), f = hash(s, q * 3 + a[0]), r = (0.2 + 0.15 * f) * (1 - 0.35 * y / len), cx = s + D * (0.1 + 0.8 * e), cy = y0 + way * y, d = 0.05 + 0.07 * f;
+            if (cy - r < foot) continue;
+            set('mid', FIN.grass, IVY[Math.floor(e * 97) % 3]);
+            const ring = [0, 1, 2, 3, 4].map((k) => { const w = k * 1.257 + f * 6, g = r * (0.65 + 0.6 * hash(k + q, s)); return on(cx + Math.cos(w) * g, cy + Math.sin(w) * g, 0.015); }), c = on(cx, cy + 0.04, d);
+            for (let k = 0; k < 5; k++) tri(c, ring[k], ring[(k + 1) % 5]);
+          }
+        }
+      }
+    }
+  });
+
+  // ---- the steps ----------------------------------------------------------------------------------------------------
+  const T = STAIR, [ux, uz] = T.u, H = T.half, P = (s, y, t) => [T.head[0] + ux * s - uz * t, y, T.head[1] + uz * s + ux * t];
+  const N = 13, flat = (s0, s1, y, t0, t1) => K.quad(P(s0, y, t1), P(s1, y, t1), P(s1, y, t0), P(s0, y, t0));
+  for (const [s0, s1, y0, y1] of T.flights) {
+    const d = (s1 - s0) / N, r = (y0 - y1) / N; let from = s0;
+    for (let k = 0; k < N; k++) { // the middle of every tread at the height the feet are told there
+      const s = s0 + (k + 0.5) * d, y = y0 - k * r;
+      set('main', FIN.concrete, TREAD); flat(from, s, y, -H, H); K.quad(P(s, y - r, H), P(s, y - r, -H), P(s, y, -H), P(s, y, H));
+      set('close', FIN.plain, NOSE); flat(s - 0.05, s, y + 0.004, -H, H);
+      from = s;
+    }
+    set('main', FIN.concrete, TREAD); flat(from, s1, y1, -H, H);
+  }
+  flat(T.flights[0][1], T.flights[1][0], T.flights[0][3] + 0.001, -H, H);
+  { const s = T.end + 0.05, y = T.flights[1][3]; flat(T.end - 0.01, s, y, -H, H); K.quad(P(s, y - 0.5, H), P(s, y - 0.5, -H), P(s, y, -H), P(s, y, H)); } // its foot, down into the brick
+  // the side walls, level on top; they stand 4.4 m over the sidewalk at the street's end
+  const TOP = 0.25, END = T.end + 0.05;
+  for (const e of [-1, 1]) {
+    const inner = e * H, outer = e * (H + T.wall), foot = (s, t) => landY(...(([x, , z]) => [x, z])(P(s, 0, t))) - 0.3;
+    const face = (t, way) => { const cut = [-0.3, 0, ...T.flights.flat().filter((_, i) => i % 4 < 2), END]; const S = [...new Set(cut)].sort((a, b) => a - b);
+      for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], y = way * e < 0 ? [foot(a, inner - e * 0.1), foot(Math.min(b, T.end - 0.02), inner - e * 0.1)] : [foot(END + 0.3, t + e * 0.1), foot(END + 0.3, t + e * 0.1)]; if (way > 0) K.quad(P(a, y[0], t), P(b, y[1], t), P(b, TOP, t), P(a, TOP, t)); else K.quad(P(b, y[1], t), P(a, y[0], t), P(a, TOP, t), P(b, TOP, t)); } };
+    set('main', FIN.stone, STONE); face(inner, -e); face(outer, e);
+    const [t0, t1] = [Math.min(inner, outer), Math.max(inner, outer)], fy = foot(END + 0.3, inner);
+    K.quad(P(END, fy, t1), P(END, fy, t0), P(END, TOP, t0), P(END, TOP, t1)); K.quad(P(-0.3, -0.2, t0), P(-0.3, -0.2, t1), P(-0.3, TOP, t1), P(-0.3, TOP, t0));
+    set('main', FIN.plain, CAP); const c = P((END - 0.3) / 2, TOP + 0.04, (t0 + t1) / 2); K.box(c, [(END + 0.3) / 2 + 0.05, 0.05, T.wall / 2 + 0.05], T.u, 'b');
+    // pickets on the walls, a handrail along the steps
+    const top = TOP + 0.09, mt = (t0 + t1) / 2, A = P(-0.1, 0, mt), B = P(END - 0.12, 0, mt); pickets([A[0], A[2]], top, [B[0], B[2]], top, 0.85);
+    const t = e * (H - 0.09), line = [[-0.35, 0], [0, 0], [T.flights[0][1], T.flights[0][3]], [T.flights[1][0], T.flights[1][2]], [T.flights[1][1], T.flights[1][3]], [T.flights[1][1] + 0.35, T.flights[1][3]]];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [a, ya] = line[i], [b, yb] = line[i + 1]; set('mid', FIN.plain, IRON); K.tube(P(a, ya + 0.95, t), P(b, yb + 0.95, t), 0.022, 6);
+      const n = Math.max(1, Math.round((b - a) / 1.3)); if (b - a > 1) for (let k = 0; k <= n; k++) { const s = a + (b - a) * k / n, y = ya + (yb - ya) * k / n; K.tube(P(s, y - 0.1, t), P(s, y + 0.95, t), 0.018, 5); }
+    }
+  }
+  // the planted ledge between the steps and the tower: soil, shrubs, the court's wall behind it with a rail
+  const g = LEDGE.ring, y = LEDGE.y; set('main', FIN.grass, SOIL); for (let k = 1; k + 1 < g.length; k++) K.tri([g[0][0], y + 0.25, g[0][1]], [g[k + 1][0], y + 0.25, g[k + 1][1]], [g[k][0], y + 0.25, g[k][1]], [0, 1, 0]);
+  set('main', FIN.stone, STONE); const [w0, w1] = LEDGE.back; K.sheet([w0[0], y, w0[1]], [w1[0], y, w1[1]], [w1[0], 0.05, w1[1]], [w0[0], 0.05, w0[1]]);
+  pickets(w0, 0.02, w1, 0.02, 1.05);
+  for (let k = 0; k < 6; k++) { const t = (k + 0.6) / 6.4; shrub(-687 + 7.2 * t, y + 0.2, -223.35 + 1.1 * t, 0.55 + 0.15 * hash(k, 1), 0.7 + 0.4 * hash(k, 2), SHRUB[k % 3]); }
+}
+
+/** +1 or -1: on which side of its edges, walked in order, the outline's ground lies. */
+const LOW_SIDE = (() => { let a = 0; OUTLINE.forEach(([x, z], i) => { const [p, q] = OUTLINE[(i + 1) % OUTLINE.length]; a += x * q - p * z; }); return a > 0 ? 1 : -1; })();

@@ -2,11 +2,15 @@
 // are plain boxes and domes; this breaks their colour into lit leaves and dark gaps, by the place in the world,
 // so that a hedge, its neighbour and the single leaves that stand out of it are one plant.
 //
-//   leafy(material, { mulch, bright, cards })    a vertexColors Lambert material: green vertices get leaves; mulch: brown ones chips; bright: greens above it
-//                                               are lawn; cards: where the normal is half as long there is a single leaf (src/shrubs.js), and nothing is painted on it
+//   leafy(material, { mulch, bright, lawn, cards })    a vertexColors Lambert material: green vertices get leaves; mulch: brown ones chips; bright: greens above it are
+//                                            no leaves; lawn: they are mown grass, like the ground's; cards: where the normal is half as long there is a single leaf
+//                                            (src/shrubs.js), and nothing is painted on it
 //
 // Nothing is drawn for a leaf that is under a pixel: from there on only the average is left, so it does not shimmer.
-/** Also in the walls' shader (src/building-surface.js), for the hedges and shrubs the building models have. */
+import { lookUniforms } from './look.js';
+import { LAWN_GLSL } from './street-surface.js';
+
+/** flLeaves(): also in the walls' shader (src/building-surface.js), for the hedges and shrubs the building models have. */
 export const LEAVES_GLSL = /* glsl */ `
 float flHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /** Pointed leaves one and a half d long, each its own way, the upper ones over the lower: x tone 0..1, y light 0..1 (nothing there: 0 to -1, how
@@ -42,18 +46,21 @@ vec3 flPlant(vec2 p, float d, out vec2 lean) {
   return (0.62 + 0.8 * tone.x) * (0.16 + 1.25 * light) * mix(vec3(1.0), vec3(1.25, 1.08, 0.8), step(0.7, fract(tone.y * 7.3)));
 }`;
 
-export function leafy(material, { mulch = false, bright = 0.3, cards = false } = {}) {
+export function leafy(material, { mulch = false, bright = 0.3, lawn = false, cards = false } = {}) {
   const before = material.onBeforeCompile, had = material.customProgramCacheKey?.();
   material.onBeforeCompile = (sh, r) => {
     before?.call(material, sh, r);
+    if (lawn) Object.assign(sh.uniforms, { lookGrain: lookUniforms.lookGrain, lookMarks: lookUniforms.lookMarks });
     const swap = (at, text) => { if (!sh.fragmentShader.includes(at)) throw new Error(`foliage: three.js no longer has ${at}`); sh.fragmentShader = sh.fragmentShader.replace(at, () => text); };
-    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${cards ? 'varying float vCard;' : ''}\n${LEAVES_GLSL}`);
+    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${cards ? 'varying float vCard;' : ''}\n${LEAVES_GLSL}${lawn ? `\nuniform sampler2D lookGrain, lookMarks;\n${LAWN_GLSL}` : ''}`);
     if (cards) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vCard;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  vCard = 1.0 - step(0.5, dot(normal, normal));');
     swap('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
   vec3 C = diffuseColor.rgb;
   bool green = C.g > C.r * 1.12 && C.g > C.b * 1.25 && C.g < ${bright.toFixed(2)}, chips = ${mulch ? 'C.r > C.g * 1.15 && C.g > C.b && C.r < 0.13' : 'false'};
-  if ((green || chips)${cards ? ' && vCard < 0.5' : ''}) {
+${lawn ? `  vec2 G = lookFromEye(vViewPosition).xz, Gx = dFdx(G), Gy = dFdy(G);
+  vec2 bow; if (C.g >= ${bright.toFixed(2)} && C.g > C.r * 1.12 && C.g > C.b * 1.25) { diffuseColor.rgb = lawnAt(C, cameraPosition.xz + G, Gx, Gy, bow); normal = normalize(normal - (viewMatrix * vec4(bow.x, 0.0, bow.y, 0.0)).xyz); }
+` : ''}  if ((green || chips)${cards ? ' && vCard < 0.5' : ''}) {
     vec3 E = lookFromEye(vViewPosition), P = cameraPosition + E, N = abs((vec4(normal, 0.0) * viewMatrix).xyz);
     vec2 p = N.y > max(N.x, N.z) ? P.xz : N.x > N.z ? P.zy : P.xy;
     float w = min(length(dFdx(P)), length(dFdy(P))), d = green ? 0.055 : 0.04, see = 1.0 - smoothstep(0.35, 0.9, w / d);
@@ -69,6 +76,6 @@ export function leafy(material, { mulch = false, bright = 0.3, cards = false } =
   }
 }`);
   };
-  material.customProgramCacheKey = () => `leafy${bright}${mulch ? '-mulch' : ''}${cards ? '-cards' : ''}/${had ?? ''}`;
+  material.customProgramCacheKey = () => `leafy${bright}${mulch ? '-mulch' : ''}${lawn ? '-lawn' : ''}${cards ? '-cards' : ''}/${had ?? ''}`;
   return material;
 }

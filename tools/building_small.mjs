@@ -6,9 +6,31 @@ const CELL = 3, REACH = 90, NEAR = 3, PITCH = [-0.03, 0.12]; // m; slopes of the
 const THIN = 0.4; // m: flat things on a wall are no thicker
 const HEADINGS = Array.from({ length: 8 }, (_, i) => [Math.cos((i + 0.5) * Math.PI / 4), Math.sin((i + 0.5) * Math.PI / 4)]);
 
+const NARROW = 0.35, LEVEL = 0.95, SIDE = 3; // m; upright part of the normal; the wall's faces have so many times the area of what stands across them
+const AZIMUTHS = 12, azimuth = (nx, nz) => ((Math.round(Math.atan2(nz, nx) * AZIMUTHS / Math.PI) % AZIMUTHS) + AZIMUTHS) % AZIMUTHS; // of a plane, whichever way it looks
+/**
+ * The narrow strips of the walls that show their edge or less than a pixel from afar: undersides and tops of sills, ledges and
+ * window heads, the sides of the openings. Not the narrow pieces of the front itself (piers, bars, bands): these are the wall.
+ * P: 9 numbers a triangle; kind: 0 for those still to be judged; gives them `as`.
+ */
+function markStrips(P, kind, as) {
+  const count = kind.length, faces = new Map(), key = (t) => Math.floor(P[t * 9] / CELL) * 65536 + Math.floor(P[t * 9 + 2] / CELL), narrow = [];
+  for (let t = 0; t < count; t++) {
+    const i = t * 9, a = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], b = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+    const nx = a[1] * b[2] - a[2] * b[1], ny = a[2] * b[0] - a[0] * b[2], nz = a[0] * b[1] - a[1] * b[0], l = Math.hypot(nx, ny, nz); if (l < 1e-9) continue;
+    const width = l / Math.max(Math.hypot(...a), Math.hypot(...b), Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])), level = Math.abs(ny) > LEVEL * l;
+    if (width < NARROW && kind[t] === 0) { if (level) { kind[t] = as; continue; } if (Math.abs(ny) < 0.3 * l) narrow.push(t, azimuth(nx, nz)); }
+    if (Math.abs(ny) < 0.3 * l) { const k = key(t); let f = faces.get(k); if (!f) faces.set(k, f = new Float64Array(AZIMUTHS)); f[azimuth(nx, nz)] += l / 2; }
+  }
+  for (let q = 0; q < narrow.length; q += 2) {
+    const t = narrow[q], f = faces.get(key(t)), near = (k) => f[k % AZIMUTHS] + f[(k + 1) % AZIMUTHS] + f[(k + AZIMUTHS - 1) % AZIMUTHS], k = narrow[q + 1];
+    if (near(k + AZIMUTHS / 2) > SIDE * near(k)) kind[t] = as;
+  }
+}
+
 /**
  * geometries: indexed, in metres; classes: { size, flat } by the distance they go at, rising (SMALL in src/buildings.js).
- * Returns for each geometry the class of every triangle: 0 always drawn, k: a thing of classes[k - 1].
+ * Returns for each geometry the class of every triangle: 0 always drawn, k: a thing of classes[k - 1]; classes.length + 1: a narrow strip.
  */
 export function smallParts(geometries, classes) {
   const ids = new Map(), up = [], root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -83,5 +105,6 @@ export function smallParts(geometries, classes) {
     const near = new Set(); for (const r of stay) { const b = box.get(r); for (let x = Math.floor((b[0] - NEAR) / CELL); x <= (b[3] + NEAR) / CELL; x++) for (let z = Math.floor((b[2] - NEAR) / CELL); z <= (b[5] + NEAR) / CELL; z++) for (const f of cells.get(at(x, z)) ?? []) if (kind[f]) near.add(body[f]); }
     look = [...near];
   }
+  markStrips(P, kind, classes.length + 1);
   t = 0; return geometries.map((g) => kind.slice(t, t += g.index.count / 3));
 }

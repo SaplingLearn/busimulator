@@ -51,6 +51,7 @@ import inspect
 import itertools
 import json
 import math
+import multiprocessing
 import operator
 import os
 import pathlib
@@ -1041,16 +1042,35 @@ class _Tape:
     tri = quad
 
 
-def _drawn(module):
-    """All parts of a family, drawn: a row for each, and the materials they use. Drawing the whole kit takes
-    a good while, so the rows are kept beside the compiled files until a file of the kit changes."""
+_FAMILIES = []
+
+
+def ready(jobs):
+    """Draw the families that are not kept yet, several at a time: half a minute for all of them in one process."""
+    left = [m for m in _FAMILIES if not _file_of(m).exists()]
+    if jobs > 1 and len(left) > 1:
+        with multiprocessing.get_context("fork").Pool(min(jobs, len(left))) as pool:
+            pool.map(_draw_family, left, chunksize=1)
+
+
+def _draw_family(module):
+    _drawn(module)
+
+
+def _file_of(module):
     here = pathlib.Path(__file__).parent
     files = [p for p in sorted(here.glob("*.py")) if p.stem != "_gallery"]
     own = pathlib.Path(sys.modules[module].__file__)
     if own.parent != here:                                # an area's own parts: they change with its file
         files.append(own)
     key = hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()[:16]
-    file = here / "__pycache__" / f"{module.rpartition('.')[2]}.{key}.json"
+    return here / "__pycache__" / f"{module.rpartition('.')[2]}.{key}.json"
+
+
+def _drawn(module):
+    """All parts of a family, drawn: a row for each, and the materials they use. Drawing the whole kit takes
+    a good while, so the rows are kept beside the compiled files until a file of the kit changes."""
+    file = _file_of(module)
     try:
         return json.loads(file.read_text())
     except (OSError, ValueError):
@@ -1079,6 +1099,8 @@ def _drawn(module):
 
 def family(module):
     """The hook of a family module: parts(K) draws all its parts on the engine's kit."""
+    _FAMILIES.append(module)
+
     def parts(K):
         rows, used = _drawn(module)
         for m, (rgb_, *rest) in used.items():

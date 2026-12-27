@@ -39,8 +39,11 @@
 // RECORD.reach m clear of the game's own trees, lamps, tracks and walking lines), and a rule adds one
 // only where the records are not complete. items.records says how many were placed, nudged, dropped.
 
+import { soilY } from './raised-beds.js';
 import { toWorld } from './frame.js';
 import { inRing } from './street-records.js';
+import { landY } from './land.js';
+import { onHojo } from './hojo-grounds.js';
 import { FURNITURE } from './furniture/index.js';
 import { driveEnds } from './drive-shape.js';
 
@@ -200,7 +203,9 @@ function inRings(rings, x, z) {
 }
 
 // ---- placement -------------------------------------------------------------------------------------
-export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null }, T = SF_PLACE) {
+export function placeStreetFurniture({ ground, net, collision, surface = null, lamps = null, poles = [], avoid = [], places = null, decks = null }, T = SF_PLACE) {
+  /** In the turnpike's cutting, where a flyover or its viaduct stands on a bank, on a building's steps or in a raised bed: no place for anything of the street's. */
+  const onPike = (x, z, pad = 0.6) => (!!decks && (decks.cut.open(x, z, pad) || decks.banked(x, z, pad))) || collision.stepAt?.(x, z) > 0.05 || soilY(x, z) > 0;
   const roads = ground.roads ?? [], paths = ground.paths ?? [], B = ground.bounds;
   const C = T.clear, SZ = T.size;
   const MAIN = new Set(T.mainClasses), SIDE = new Set(T.sideClasses);
@@ -273,6 +278,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   function free(x, z, r, opts = {}) {
     if (!(x > B.minX + 3 && x < B.maxX - 3 && z > B.minZ + 3 && z < B.maxZ - 3)) return false;
     if (roadSegs.hit(x, z, r + C.road, roadPad)) return false;
+    if (onPike(x, z, r)) return false;
     if (railSegs.hit(x, z, r + C.rail)) return false;
     if (crossSegs.hit(x, z, r + C.crossing)) return false;
     if (bikeSegs.hit(x, z, r + C.bike)) return false;
@@ -328,6 +334,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   for (const a of avoid) own.add(a.x, a.z, a.r ?? 0);
   // (nor at the foot of the steps to a door)
   for (const f of collision.flights ?? []) for (const d of [0.1, 0.8]) for (const s of f.w > 1.6 ? [-0.3, 0.3] : [0]) own.add(f.x + f.nx * (f.foot + d) - f.nz * s * f.w, f.z + f.nz * (f.foot + d) + f.nx * s * f.w, Math.min(f.w / 2, 0.8));
+  for (const u of [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]) own.add(650.6 + 0.987 * u, 67.3 + 0.159 * u, 1.7); // (nor in the porch of 595 Commonwealth Ave: tools/closeup/questrom.py)
   const posts = new StreetFurniturePoints(8);   // trunks, lamps and signal poles by their own size
   for (let i = 0; i + 1 < tr.length; i += 2) posts.add(tr[i], tr[i + 1], 0.35);
   for (const t of planted) posts.add(t.x, t.z, t.place === 'plaza' ? 0.8 : 0.35);
@@ -338,7 +345,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     if (!(x > B.minX + 1 && x < B.maxX - 1 && z > B.minZ + 1 && z < B.maxZ - 1)) return false;
     if (surface && (surface.surfaceY(x, z) < -0.005 || surface.kerbDist(x, z) < r + 0.05)) return false; // on the road, a ramp, an apron
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !wire.hit(x, z, r + 0.15) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
-      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15));
+      !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15)) && !onPike(x, z, r);
   }
   function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach, where = null } = {}) { // where(x, z): only there
     if (stands(x, z, r, walkOk, apart, soft) && (!where || where(x, z))) return { x, z, d: 0 };
@@ -384,7 +391,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
       for (let s = step / 2, i = 0; s < L; s += step, i++) for (const side of [1, -1]) {
         const key = hash01(ri + 1, i, side + 3); if (key > share) continue;
         const p = sampleAt(r.pts, s, q) ?? q, nx = -p.dz * side, nz = p.dx * side, x = p.x + (nx * r.w) / 2, z = p.z + (nz * r.w) / 2;
-        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0)) continue;
+        const deep = wallAt(x, z, nx, nz, most); if (!deep || roadSegs.hit(x + nx * (deep - 0.05), z + nz * (deep - 0.05), 0) || onPike(x + nx * (deep + 0.5), z + nz * (deep + 0.5))) continue; // (a parapet of the turnpike's is no house)
         if (alley && passage(p.x, p.z, p.dx, p.dz)) continue;
         let corner = 4.5;
         for (let a = 0.5; a < 4.5 && corner === 4.5; a += 0.5) for (const g of [1, -1]) { const d = wallAt(x + p.dx * a * g, z + p.dz * a * g, nx, nz, deep + 0.6); if (!d || Math.abs(d - deep) > 0.5) corner = a; }
@@ -707,6 +714,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     }
   }
 
+  for (let i = items.length - 1; i >= 0; i--) if (onHojo(items[i].x, items[i].z, 0.6)) items.splice(i, 1); // (not on the hotel's deck and ramps; in place: the list carries more than its items)
   return items;
 }
 
@@ -737,11 +745,11 @@ export function streetFurnitureWalls(items) {
   for (const it of items) {
     const own = FURNITURE_TYPES[it.t]?.solid, s = typeof own === 'function' ? own(it) : SF_SOLID[it.t];
     if (!s) continue;
-    const c = Math.cos(it.h), sn = Math.sin(it.h), z0 = s[3] ?? 0;
+    const c = Math.cos(it.h), sn = Math.sin(it.h), z0 = s[3] ?? 0, y = (it.y ?? 0) - landY(it.x, it.z); // (above the ground there)
     const pts = [[-s[0], z0 - s[1]], [s[0], z0 - s[1]], [s[0], z0 + s[1]], [-s[0], z0 + s[1]]].map(([lx, lz]) => [it.x + lx * c + lz * sn, it.z - lx * sn + lz * c]);
     for (let k = 0; k < 4; k++) {
       const a = pts[k], b = pts[(k + 1) % 4];
-      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: it.y ?? 0, top: (it.y ?? 0) + s[2], name: it.t });
+      walls.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], base: y, top: y + s[2], name: it.t });
     }
   }
   return walls;

@@ -110,8 +110,8 @@ function bakeBuildings(out) {
   const near = mergeBuildings(root, { chunked: true, small: smallParts });
   const arrays = [], meta = { stats: near.stats, buildings: near.group.children.map((b, i) => putBatch(b, `b${i}`, arrays)) };
   const walls = freezeWalls();
-  meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis, bows: walls.bows };
-  arrays.push({ name: 'walls.grid', array: walls.grid });
+  meta.walls = { w: walls.w, h: walls.h, x0: walls.x0, z0: walls.z0, seed: walls.seed, axis: walls.axis, shops: walls.shops };
+  arrays.push({ name: 'walls.grid', array: walls.grid }, { name: 'walls.halls', array: walls.halls, k: 6 });
   const putAngles = (list, to) => to.push({ name: 'angle.keys', array: Int32Array.from(list, (a) => a[0]) }, { name: 'angle.values', array: new Uint32Array(Float64Array.from(list, (a) => a[1]).buffer), k: 2 });
   putAngles(walls.angles, arrays);
 
@@ -167,14 +167,14 @@ export async function playStart(onValue, { vary = false, use = null } = {}) {
   };
   const inside = new AsyncLocalStorage(), names = new Set(); // inside: a value asked for while another is made
   let first = true;
-  recordBaked((name, make) => {
+  recordBaked(Object.assign((name, make) => {
     if (names.has(name)) throw new Error(`baked '${name}': the name is used twice`);
     names.add(name);
     if (use) return use(name, make);
     const now = first && !inside.getStore(), value = inside.run(true, make);
     const keep = (v) => { onValue(name, v, now); return v; }; // at once: whoever asked may change it
     return typeof value?.then === 'function' ? value.then(keep) : keep(value);
-  });
+  }, { has: (name) => Boolean(use?.has(name)) }));
   const info = console.info; console.info = () => {};
   try {
     await startFirst(ctx, { buildings: async () => ({ group: group(), detail: [], loadTiers: async () => {} }), collision: loadCollision, props: async () => ({ group: group() }) });

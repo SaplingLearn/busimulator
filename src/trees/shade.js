@@ -127,12 +127,18 @@ export function treeMaterial(U) {
           else vColor.rgb = color.rgb;
           float size = pieceScale(q, tree.y), cutUp = 0.0;
           if (head.w > 0.0 && aK.x > 0.0) { // pruned round the lantern and its arm, more below it than above, and open to the side away from the trunk
-            vec2 post = texelFetch(uTree, at + ivec2(3, 0), 0).xy, arm = post - head.xz;
+            vec3 post3 = texelFetch(uTree, at + ivec2(3, 0), 0).xyz; vec2 post = post3.xy, arm = post - head.xz; // z: the middle of the post's banners, 0 without
             vec3 c = (batchingMatrix * vec4(position - aOff, 1.0)).xyz, d = c - head.xyz;
             vec2 open = normalize(head.xz - foot.xz + vec2(0.0001, 0.0)); d.xz -= open * max(dot(d.xz, open), 0.0);
             d.xz -= arm * clamp(dot(d.xz, arm) / max(dot(arm, arm), 0.0001), 0.0, 1.0);
             if (d.y < 0.0) d.y *= 0.5;
-            float room = length(d) - head.w, reach = length(aOff) * length(bm3[0]);
+            float room = length(d) - head.w;
+            if (post3.z > 0.0) { // ... and round its banners, so that they can be read along the street
+              vec3 b = c - vec3(post.x, post3.z, post.y); vec2 across = normalize(arm + vec2(0.0001, 0.0));
+              b.xz -= open * max(dot(b.xz, open), 0.0); b.xz = vec2(dot(b.xz, across), 0.4 * dot(b.xz, vec2(-across.y, across.x)));
+              room = min(room, length(b) - 1.35);
+            }
+            float reach = length(aOff) * length(bm3[0]);
             if (aK.y >= LEAF) { float most = room / (reach * 0.8); size = most < 0.3 ? 0.0 : min(size, most); }
             else size *= smoothstep(0.0, 0.3, room);
           }
@@ -257,13 +263,13 @@ export function treeMaterial(U) {
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.0;
-        vec3 normal = normalize(vNormal);
+        vec3 normal = normalize(vNormal), dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); // (here, for all pixels: inside the branch of only some of a block of four they are undefined, and came out as no number at all)
         if (vLeaf.z >= 31.0) normal = normalize(vR * tilt.x + vUp * tilt.y + cross(vR, vUp) * sqrt(max(0.02, 1.0 - dot(tilt.xy, tilt.xy))));
         else if (leafy > 0.5) {
           // each leaf lies a little differently
           normal = normalize(normal + vec3(tilt.x, tilt.y * 0.8, 0.0) * 0.7);
         } else if (dot(tilt, tilt) > 0.0) {
-          vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
+          vec3 a = cross(dy, normal), b = cross(normal, dx);
           float det = dot(dx, a);
           normal = normalize(abs(det) * normal - 0.018 * sign(det) * (tilt.x * a + tilt.y * b));
         }

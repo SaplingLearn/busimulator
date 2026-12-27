@@ -785,9 +785,9 @@ def spaced(line, pitch, margin=0.0, out=0.0, centred=True):
 # one entry per registered rectangle. Bands not listed have no painted frame to speak of.
 _PAINTED = {
     "B_BRICK": (3, 1, 1), "B_BRICK_GROUND": (3, 2, 0), "B_BROWNSTONE": (3, 0, 1), "B_WOOD": (3, 1, 1), "B_BUFF": (2, 1, 0),
-    "B_WARREN": (3, 0, 1), "B_SERT_TOWER": (4, 1, 0), "B_SERT_TOWER_G": (4, 1, 0), "B_HARIRI": (3, 2, 1), "B_HOTEL": (3, 0, 1),
+    "B_WARREN": (2, 0, 0), "B_SERT_TOWER": (4, 1, 0), "B_SERT_TOWER_G": (4, 1, 0), "B_HARIRI": (3, 2, 1), "B_HOTEL": (3, 0, 1),
     "B_TERRA": [(2, 0, 0)] * 4, "B_TERRACOTTA": (4, 2, 1), "B_PHOTONICS": (2, 0, 1), "B_QUESTROM": [(2, 1, 0), (2, 0, 0)],
-    "B_WARREN_1": (3, 1, 0), "B_WARREN_3": (3, 0, 0), "B_CAS_1": (2, 1, 1), "B_WEST_1": [(3, 0, 0)] + [(2, 0, 0)] * 3, "B_WEST_3": (3, 3, 0),
+    "B_WARREN_1": (3, 0, 0), "B_WARREN_3": (3, 0, 0), "B_CAS_1": (2, 1, 1), "B_WEST_1": [(3, 0, 0)] + [(2, 0, 0)] * 3, "B_WEST_3": (3, 3, 0),
     "B_ORD_BASE": (3, 0, 0), "B_ORD_UPPER": (3, 5, 2), "B_ORD_UPPER_BUFF": (3, 5, 2),
 }
 _FRAMES = {}
@@ -1552,26 +1552,43 @@ def join(faces, gap=0.5, off=0.03):
     return out
 
 
-def skin(m, face, mat, o=0.012):
+def skin(m, face, mat, o=0.012, ends=None):
     """A painted wall in another plain material (stucco, shiplap, stone) with only its painted windows
     kept: a sheet over the Face, `o` proud, open at every window's painted frame. The plain sills and
     lintels on the detail tier show through: clear_windows() and clear_bands() first. The windows stay
     where they were: face.windows(). Put it on the main mesh, or the paint shows again from afar, and
-    frame every window or its edge is seen. 4 triangles a storey and 2 a pier."""
+    frame every window or its edge is seen. 4 triangles a storey and 2 a pier. ends: from where to where
+    along the wall, when not all of it (arrises())."""
     w = face.w
+    a0, b0 = ends or (0, w.L)
     for s in face.storeys:
         rs = [r.painted for r in s.windows]
         if not rs:
-            w.rect(m, mat, 0, w.L, s.y0, s.y1, o)
+            w.rect(m, mat, a0, b0, s.y0, s.y1, o)
             continue
         lo, hi = min(r.y0 for r in rs), max(r.y1 for r in rs)
-        w.rect(m, mat, 0, w.L, s.y0, lo, o)
-        w.rect(m, mat, 0, w.L, hi, s.y1, o)
-        for a, b in w.spans([(r.u0, r.u1) for r in rs], least=.002):
+        w.rect(m, mat, a0, b0, s.y0, lo, o)
+        w.rect(m, mat, a0, b0, hi, s.y1, o)
+        for a, b in w.spans([(r.u0, r.u1) for r in rs], a0, b0, least=.002):
             w.rect(m, mat, a, b, lo, hi, o)
         for r in rs:                                         # a window lower than its neighbours
             w.rect(m, mat, r.u0, r.u1, lo, r.y0, o)
             w.rect(m, mat, r.u0, r.u1, r.y1, hi, o)
+
+
+def arrises(face, faces, o=0.012):
+    """From where to where along `face` a sheet `o` proud has to run to meet the sheets of the walls beside it
+    (`faces`): a little further at an outer corner, or the paint shows as a line there, and less at an inner one."""
+    w, ends = face.w, [0.0, face.w.L]
+    for i, p in ((0, w.a), (1, w.b)):
+        for f in faces:
+            t = f.w
+            if t is not w and math.dist(p, t.b if i == 0 else t.a) < .02 and f.y0 < face.y1 and face.y0 < f.y1:
+                e = (-t.eu[0], -t.eu[1]) if i == 0 else t.eu
+                away = e[0] * w.n[0] + e[1] * w.n[1]                                       # below 0 at an outer corner
+                ends[i] += (o * abs(away) / (1 + t.n[0] * w.n[0] + t.n[1] * w.n[1]) + .001) * (1 if away < 0 else -1) * (1 if i else -1)
+                break
+    return ends
 
 
 def fit_door(storey, u, width=0.91, leaves=1, jamb=0.055, case=0.16, least=0.76):
@@ -5236,6 +5253,10 @@ def dish(m, w, u, y, mat="kit_grey", r=0.24, turn=25.0, effort=None):
             tube(m, w, [f, _v(f, ax, -.07)], round_section(.025, 5), "kit_white")
 
 
+HUNG = []      # (mesh, wall, Rect, least, to) of every blank board, blade and awning of the building at work, its faces reaching at least
+               # `least` and at most `to` out: signs.py takes down those a sign replaces
+
+
 def letter_boxes(m, w, u, y, cols=3, rows=2, mat="kit_brass", cell=(0.13, 0.15), effort=None):
     """A bank of apartment letter boxes: frame and a little door each with its slot and lock (10 a
     box, 4 at effort 1). u, y: its middle."""
@@ -5306,6 +5327,7 @@ def number_plate(m, w, u, y, text="", h=0.1, mat="kit_black", ink="kit_plate", e
 def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
     """A blank sign panel in a slim raised frame, r its outside (22 / 22 / 14 triangles). Never
     lettered."""
+    HUNG.append((m, w, r, 0.0, d))
     e = _eff(effort, r.y0 - 2)
     q = r.grow(-.035)
     w.rect(m, mat, q.u0, q.u1, q.y0, q.y1, d - .015)
@@ -5316,6 +5338,7 @@ def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
 def blade_sign(m, w, u, y, width=0.7, h=0.6, mat="kit_sign", iron="kit_iron", gap=0.12, d=0.05, effort=None):
     """A blank projecting sign hung from an iron arm, square to the wall at u, its top at y - 0.08.
     Keep y - h above 2.4 m (52 / 36 / 10 triangles)."""
+    HUNG.append((m, w, Rect(u - d / 2 - .02, u + d / 2 + .02, y - .08 - h, y + .34), 0.0, gap + width + .06))
     e, t = _eff(effort, y - 3), d / 2
     y1, y0 = y - .08, y - .08 - h
     w.box(m, mat, u - t, u + t, y0, y1, gap, gap + width, "flrbk")
@@ -5332,6 +5355,7 @@ def awning(m, w, u0, u1, y, proj=0.95, drop=0.6, valance=0.22, mat="kit_canvas",
     lower, a valance (straight, or `scallops` cut points), closed or open ends, its bars seen from
     below. Keep y - drop - valance above 2.2 m. Its outline reads from afar: put it on the main
     mesh. 2 m wide 80 / 48 / 20 triangles."""
+    HUNG.append((m, w, Rect(u0, u1, y - drop - valance, y), .3, proj + .06))
     e = _eff(effort, y - 3)
     yf, tw = y - drop, Wall(w.a, w.b, tops=True)
     top = [(u0, y, .02), (u0, yf, proj), (u1, yf, proj), (u1, y, .02)]

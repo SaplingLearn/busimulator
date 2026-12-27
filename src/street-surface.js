@@ -28,14 +28,17 @@ const K = { plain: 0, base: 1, slab: 2, flag: 3, road: 4, lot: 5, fresh: 6, pain
 /** What a colour of PALETTE (src/ground.js) or MARKING_COLORS (src/markings.js) is made of. One that is not here stays plain. */
 export const KIND = {
   base: K.base, outside: K.litter, grass: K.grass, wood: K.grass, pitch: K.turf, water: K.water, parking: K.lot, plaza: K.flag, sidewalk: K.slab, path: K.slab, pathAsphalt: K.lot,
-  cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, driveWalk: K.slab, wallCourse: K.paver, kerbBrick: K.brick, roadService: K.lot, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
+  cycleway: K.gravel, steps: K.granite, road: K.road, laneEdge: K.granite, driveWalk: K.slab, wallCourse: K.paver, kerbBrick: K.brick, roadService: K.lot, walkBrick: K.brick, plazaBrick: K.brick, walkGranite: K.granite, walkBand: K.granite, bedSoil: K.soil, crossing: K.paint, railBed: K.gravel, railTie: K.soil,
   white: K.paint, yellow: K.paint, green: K.paint, seaGreen: K.paint, blue: K.paint, ghost: K.paint, blackout: K.paint, kenmoreAsphalt: K.road,
   granite: K.granite, trackAsphalt: K.fresh, trackBrick: K.brick, buffer: K.herring, charcoal: K.plain, brickBand: K.brick,
   treePit: K.soil, crossBrickA: K.brickRoad, crossBrickB: K.brickRoad, plazaGranite: K.paver, plazaBand: K.paver, seal: K.granite, sealRing: K.granite,
   unionBrick: K.brick, arenaBrick: K.brick, unionCourse: K.plain, kenmorePaver: K.herring, kenmoreBrick: K.brick, kenmoreSoldier: K.brickRoad,
   turfA: K.turf, turfB: K.turf, patioPaver: K.paver, patioJoint: K.granite,
+  stuviLawn: K.grass, stuviMulch: K.soil, stuviCourt: K.paver, stuviRing: K.granite, stuviLot: K.lot, stuviBay: K.paint, stuviApron: K.flag,
+  kcbBrick: K.brick, kcbCourse: K.brickRoad, kcbMulch: K.soil, kcbLawn: K.grass, kcbGravel: K.gravel, kcbLot: K.lot, kcbBay: K.paint, kcbBlue: K.paint, kcbWalk: K.slab, // src/kcb-grounds.js
   fieldLine: K.turf, fieldFaint: K.turf, fieldTurf: K.turf, fieldGrass: K.turf, fieldDirt: K.soil, courtLine: K.plain, trackRubber: K.plain, courtClay: K.soil, courtOut: K.plain, courtIn: K.plain, courtAsphalt: K.fresh, // src/sports-fields.js
   coverLot: K.lot, coverCourt: K.slab, coverBrick: K.brick, coverGravel: K.ballast, coverWood: K.litter, coverLawn: K.grass, coverFringe: K.fringe, coverKerb: K.granite, // src/cover.js
+  metcalfBrick: K.brick, metcalfSlab: K.slab, metcalfSoil: K.soil, metcalfStep: K.granite, // src/metcalf-plaza.js
 };
 const KINDS = Object.keys(K).length;
 /** Per kind: metres of ground one tile of lookGrain covers, its channel, how strongly it shows. */
@@ -158,9 +161,28 @@ vec4 wetLight(vec3 p, vec3 E, float px) {
 }
 `;
 
+/** Mown grass. The flat ground has it, and what is laid on it: the lawns of the front gardens (src/foliage.js) and the noise
+ *  bank (src/streets/mesh-kit.js), or each would be a lawn of another make. After lights_lambert_pars_fragment; it wants lookGrain and lookMarks. */
+export const LAWN_GLSL = /* glsl */ `
+/** Patches of dry and lush, blades near by. dry: 0 on a playing field. */
+vec3 lawnTone(vec3 c, float grain, float mid, float slow, float dry) {
+  c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
+  c = mix(c, c * vec3(1.18, 1.01, 0.8), dry * smoothstep(-0.02, 0.3, slow + 0.7 * mid));
+  return c * mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x); // after dark the light comes from the side: it catches the tips, and between the blades it is dark
+}
+/** The same at P (metres in the world), Dx and Dy from one pixel to the next. lean: how the blades tilt, 0 from afar. */
+vec3 lawnAt(vec3 c, vec2 P, vec2 Dx, vec2 Dy, out vec2 lean) {
+  float mid = textureGrad(lookMarks, P / ${f(MARKS_TILE)}, Dx / ${f(MARKS_TILE)}, Dy / ${f(MARKS_TILE)}).b - 0.5, slow = textureLod(lookMarks, P.yx / 71.0 + 0.3, 1.0).b - 0.5;
+  vec4 G = lookState.y > 0.5 ? textureGrad(lookGrain, P / ${f(GRAIN.grass[0])}, Dx / ${f(GRAIN.grass[0])}, Dy / ${f(GRAIN.grass[0])}) * 2.0 - 1.0 : vec4(0.0);
+  lean = G.rb * 0.22 * (1.0 - smoothstep(0.003, 0.009, max(length(Dx), length(Dy))));
+  return lawnTone(c, G.${GRAIN.grass[1]} * ${f(GRAIN.grass[2])}, mid, slow, 1.0);
+}
+`;
+
 const pars = /* glsl */ `
 ${LOOK_GLSL}
 ${BASE}
+${LAWN_GLSL}
 ${WET_GLSL}
 vec3 gE; float gPx;
 flat varying vec2 vMade;
@@ -405,10 +427,8 @@ const body = /* glsl */ `
         c = mix(c, ground_ * (0.78 + 0.5 * fract(h * 211.0)) * mix(vec3(1.0), vec3(1.07, 1.0, 0.9), fract(h * 307.0)), on * show);
       }
     }
-  } else { // lawn, playing field: patches of dry and lush, blades near by
-    c *= (1.0 + grain) * (1.0 + 0.3 * mid + 0.25 * slow);
-    if (kind != ${K.turf}) c = mix(c, c * vec3(1.18, 1.01, 0.8), smoothstep(-0.02, 0.3, slow + 0.7 * mid));
-    c *= mix(vec3(1.0), vec3(0.46, 0.44, 0.50), lookState.x); // after dark the light comes from the side: it catches the tips, and between the blades it is dark
+  } else { // lawn, playing field
+    c = lawnTone(c, grain, mid, slow, kind == ${K.turf} ? 0.0 : 1.0);
   }
   if (full && rim.z > 0.0 && px < 0.02) c = mix(c, c * vec3(0.62, 0.8, 0.42), rim.z * (1.0 - tread) * smoothstep(-0.12, 0.2, mid + slow)); // moss where nobody walks
   gE = E; gPx = px;

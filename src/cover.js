@@ -13,7 +13,9 @@
 //
 // lot    asphalt: yards, alleys, lots        court  slabs: passages, forecourts, courts     brick  small yards behind rows
 // gravel ballast and earth: the rail yard    wood   under groups of trees                   lawn   lawn
+import { onHojo } from './hojo-grounds.js';
 import { onField } from './sports-fields.js';
+import { questromGround } from './questrom-walks.js';
 
 export const COVER_PATH = 'data/cover.json';
 /** In the order they are painted. */
@@ -42,11 +44,11 @@ export function encodeCover({ areas, edges, trees, stalls = [], fences = [], ope
 export function decodeCover(J) {
   const trees = []; let x = 0, z = 0;
   for (let i = 0, T = read(J.trees ?? ''); i + 2 < T.length; i += 3) { x += T[i]; z += T[i + 1]; trees.push({ x: Math.round(x * UNIT * 10) / 10, z: Math.round(z * UNIT * 10) / 10, room: (T[i + 2] % 32) / 2, place: TREE_PLACES[Math.floor(T[i + 2] / 32)] }); }
-  const stalls = []; x = z = 0;
+  const stalls = []; x = z = 0; // (where the hotel's raised deck stands its own cars are built: src/hojo-grounds.js)
   for (let i = 0, T = read(J.stalls ?? ''); i + 2 < T.length; i += 3) { x += T[i]; z += T[i + 1]; stalls.push({ x: Math.round(x * UNIT * 10) / 10, z: Math.round(z * UNIT * 10) / 10, h: (Math.floor(T[i + 2] / 2) * Math.PI) / 360, kind: T[i + 2] % 2 }); }
   const openings = []; x = z = 0;
   for (let i = 0, T = read(J.openings ?? ''); i + 2 < T.length; i += 3) { x += T[i]; z += T[i + 1]; openings.push({ x: x * UNIT, z: z * UNIT, r: T[i + 2] * UNIT }); }
-  return { source: J.source, edges: read(J.edges ?? ''), trees, stalls, openings, fences: (J.fences ?? []).map(unpack), seams: (J.seams ?? []).map((p) => p.map(unpack)), stubs: J.stubs ?? [], areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (J.areas[k] ?? []).map((p) => p.map(unpack))])) };
+  return { source: J.source, edges: read(J.edges ?? ''), trees: trees.filter((t) => !onHojo(t.x, t.z, 0.5)), stalls: stalls.filter((q) => !onHojo(q.x, q.z, 3)), openings, fences: (J.fences ?? []).map(unpack), seams: (J.seams ?? []).map((p) => p.map(unpack)), stubs: J.stubs ?? [], areas: Object.fromEntries(COVER_KINDS.map((k) => [k, (J.areas[k] ?? []).map((p) => p.map(unpack))])) };
 }
 
 // ---- drawing (src/ground.js, buildFlat) ------------------------------------------------------------------------
@@ -81,5 +83,5 @@ export function isStub(cover) {
 export function withCover(ground, json) {
   if (!json) return ground;
   const cover = decodeCover(json); cover.trees = cover.trees.filter((t) => !onField(t.x, t.z)); // (seen from the air a crown hangs over a court; its trunk does not stand in it)
-  return { ...ground, cover };
+  return questromGround({ ...ground, cover });
 }

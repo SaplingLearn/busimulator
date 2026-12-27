@@ -525,7 +525,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   function typedWeight(id) {
     const w = laneWeight(id) * (W_TYPE >= PICKUP && deadEnd[id] ? 1e-4 : 1), narrow = lanes[id].width < T.wideOnly ? 0 : 1;
     if (W_TYPE >= BUS) return (lanes[id].bus ? 1 : 0.02) * Math.max(0.001, w) * (narrow || 1e-6);
-    return W_TYPE >= 4 ? w * narrow : w;
+    return W_TYPE >= 4 ? w * (narrow || 1e-6) : w; // (never 0: if all ways on are narrow, one of them and not a closed one)
   }
   function chooseNext(i, from) {
     const nx = lanes[from].next;
@@ -790,14 +790,17 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       if (n >= Math.ceil(routeTarget[k] - 0.3)) continue;
       const r = routes[k];
       const bt = r.line === 'shuttle' && rand() < T.articShare ? ARTIC : BUS;
-      const ri = Math.floor(rand() * r.lanes.length), id = r.lanes[ri], l = lanes[id];
-      if (l.kind !== 'lane') continue;
-      const ss = TYPES[bt].len + 1 + rand() * Math.max(0, l.length - TYPES[bt].len - 3);
-      net.sampleLane(l, ss, tmp);
-      const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
-      if (d > T.radius) continue;
-      if (!warm && (d < T.radius * T.spawnInner || (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, Math.max(12, TURN * d))))) continue;
-      spawn(id, ss, bt, k, ri, l.speed * 0.7);
+      for (let t = 0; t < 4; t++) { // as many tries as a car has: most of a route lies outside the circle
+        const ri = Math.floor(rand() * r.lanes.length), id = r.lanes[ri], l = lanes[id];
+        if (l.kind !== 'lane') continue;
+        const ss = TYPES[bt].len + 1 + rand() * Math.max(0, l.length - TYPES[bt].len - 3);
+        net.sampleLane(l, ss, tmp);
+        const d = Math.hypot(tmp.x - FX, tmp.z - FZ);
+        if (d > T.radius) continue;
+        if (!warm && (d < T.radius * T.spawnInner || (d < T.spawnHidden && env?.visible && env.visible(tmp.x, tmp.z, Math.max(12, TURN * d))))) continue;
+        spawn(id, ss, bt, k, ri, l.speed * 0.7);
+        break;
+      }
     }
   }
 
@@ -962,19 +965,21 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       for (let j = cellHead[cc]; j >= 0 && nn < 64; j = cellNext[j]) {
         if (j === i || !sameStorey(lane[i], lane[j]) || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
         // a standoff (each in the other's way) that has lasted: one squeezes past, the one who is in the junction before the one at its line (who may not be allowed to go), else the older
-        if ((stuckT[i] > T.ghostAfter || stuckT[j] > T.ghostAfter) && blockBy[j] === i && (inBox(i) === inBox(j) ? serial[i] < serial[j] : inBox(i))) continue;
+        // (still, too: stuckT starts over whenever a light is red for one of them)
+        if ((stuckT[i] > T.ghostAfter || stuckT[j] > T.ghostAfter || (blockBy[i] === j && Math.min(still[i], still[j]) > T.ghostAfter)) && blockBy[j] === i && (inBox(i) === inBox(j) ? serial[i] < serial[j] : inBox(i))) continue;
         // sibling-lane rear and merges are handled exactly in pathLeader
         if (plen[j] >= 2 && onPath(i, path[j * P + 1]) && isConn[lane[j]]) continue;
         nb[nn++] = j;
       }
     }
     const creep = stuckT[i] > T.creepAfter && v[i] < 2; // who has stood for a while creeps past someone who stands too: the real outlines count then, not the usual margin
+    const room = stuckT[i] > 25 ? 0.12 : 0.25; // m
     for (let q = 0; q < nn; q++) {
       const j = nb[q];
       if (creep && v[j] < 0.05 && still[j] > 2) {
         for (let d = 0.6; d <= Math.min(14, look) && d < cg + 0.6; d += 0.6) {
           pathPoint(i, d, tmp); pathPoint(i, d - len[i], tmp2);
-          if (boxOverlap((tmp.x + tmp2.x) / 2, (tmp.z + tmp2.z) / 2, Math.atan2(tmp2.x - tmp.x, tmp2.z - tmp.z), len[i] / 2, wid[i] / 2, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.25)) { cg = Math.max(0, d - 0.6); cv = 0; kind = 1; cj = j; break; }
+          if (boxOverlap((tmp.x + tmp2.x) / 2, (tmp.z + tmp2.z) / 2, Math.atan2(tmp2.x - tmp.x, tmp2.z - tmp.z), len[i] / 2, wid[i] / 2, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, room)) { cg = Math.max(0, d - 0.6); cv = 0; kind = 1; cj = j; break; }
         }
         continue;
       }

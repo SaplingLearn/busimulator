@@ -79,6 +79,7 @@ earlier "three arches" nor "one doorway" was right.
 - Paving: large square pale stone pavers, warm grey-pink, with a darker banding course.
 
 ## Banners
+- (The lamp posts' banners were looked up again in December 2026: `lamp-banners.md`; sizes and height below are superseded.)
 - Lamp posts: two per pole on a bracket at about 3.5 to 4 m, tall narrow rectangles about 1:3,
   crimson mostly, also blue and multicolour. On the BU stretch only, not east of Kenmore.
 - GSU entrance: a row of four or more large crimson rectangular banners flat on the concrete

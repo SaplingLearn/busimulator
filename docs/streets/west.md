@@ -45,7 +45,7 @@ What stands where across the section (LOOK, all blocks):
 - Leaves collect against the walk kerb and in the drains, not in the middle. [C5] [C12]
 - In snow the strip becomes a grey bank 0.3-0.5 m high; the track is ploughed bare. [C2] [C3]
 
-**Lamps.** Black fluted post, bell lantern on one straight arm to the road, both sides, opposite each other, about every 27-32 m. Many carry two banners (blank). After the rebuild the posts stand at v +19.3 to +19.5 (N, Buick to Babcock), +21.8 to +22.2 (N, bridge to Amory), -17.5 to -19.6 (S). READ (sign positions) with LOOK (the sign is on a lamp post); table 7.3.
+**Lamps.** Black fluted post, bell lantern on one straight arm to the road, both sides, opposite each other, about every 27-32 m. Many carry two banners (`refs/survey/lamp-banners.md`). After the rebuild the posts stand at v +19.3 to +19.5 (N, Buick to Babcock), +21.8 to +22.2 (N, bridge to Amory), -17.5 to -19.6 (S). READ (sign positions) with LOOK (the sign is on a lamp post); table 7.3.
 
 **Signal poles.** Round **galvanised** mast poles with a long grey arm over the road, two or three black heads with a **yellow rim** to the backplate, green street-name blade; beside them short **black** posts with a bell-shaped base for walk and bike heads. LOOK Oct 2026 [C7] [C10], Jun 2026 [C6].
 

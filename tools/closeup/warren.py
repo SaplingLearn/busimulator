@@ -7,20 +7,23 @@ a room of its own kind behind the glass. The rooms are the glass shader's (glass
 src/building-glass.js): the wall of a shop carries an atlas u that starts at unit_u(), which says kind
 and width; everywhere else u starts at 0 and the shader draws the lobby it always drew.
 
-Which shops, in what order: refs/survey/realism/warren.md, section 6. Order and rough places are from
-public sources; every width, colour and fitting is an ESTIMATE, the renovated shopfronts are not built
-yet. No names, logos or lettering, and none of the chains' own colours.
+Which shops, in what order: refs/survey/realism/warren.md, section 6; where along the front: the works' plan of
+December 2026 (refs/survey/warren-today.md), good to 1 or 2 m. Every width, colour and fitting is an ESTIMATE, the
+renovated shopfronts are not built yet. No names, logos or lettering, and none of the chains' own colours.
+
+While the works last (FRONT in warren_works.py) the covered walkway stands before them: their boards hang on its panels
+(signs_table.py), and between the shops the front is brick with steel doors, as built; there are switch rooms and stairs behind it.
 """
 from . import kit as K
 
 G = None
 BUILDINGS = {"relation/20512578"}
 PLAIN = {
-    "warren_sign_coffee": (150, 100, 62), "warren_base_coffee": (70, 50, 38),
+    "warren_sign_coffee": (34, 84, 62), "warren_base_coffee": (70, 50, 38),
     "warren_sign_sushi": (47, 50, 56), "warren_base_sushi": (188, 152, 108),
     "warren_sign_cash": (112, 122, 134), "warren_base_cash": (96, 104, 114),
     "warren_sign_store": (40, 88, 148), "warren_base_store": (206, 210, 212),
-    "warren_sign_deli": (172, 62, 42), "warren_base_deli": (222, 206, 176),
+    "warren_sign_deli": (34, 118, 62), "warren_base_deli": (222, 206, 176),
     "warren_sign_plate": (238, 234, 222), "warren_sign_amber": (222, 158, 62),
     "warren_noren_cloth_fabric": (46, 62, 104),
 }
@@ -30,11 +33,12 @@ PLAIN = {
 # till: when its lights go out (hours on the 12..36 axis).
 SHOPS = [
     dict(name="coffee", kind=4, run=0, bays=(0, 7), frame="kit_bronze", stripe="kit_cream", light="lit_warm", till=22.0),
-    dict(name="sushi", kind=3, run=0, bays=(7, 5), frame="kit_black", stripe="warren_base_sushi", light="lit_soft", till=21.0),
-    dict(name="cash", kind=5, run=0, bays=(18, 3), frame="kit_alum", stripe="warren_sign_amber", light="lit_soft", till=24.4),
-    dict(name="store", kind=1, run=1, bays=(16, 7), frame="kit_alum", stripe="kit_plate", light="lit_soft", till=24.4),
-    dict(name="deli", kind=2, run=1, bays=(23, 5), frame="kit_alum", stripe="kit_cream", light="lit_soft", till=24.0),
+    dict(name="sushi", kind=3, run=0, bays=(13, 5), frame="kit_black", stripe="warren_base_sushi", light="lit_soft", till=21.0),
+    dict(name="cash", kind=5, run=0, bays=(10, 3), frame="kit_alum", stripe="warren_sign_amber", light="lit_soft", till=24.4),
+    dict(name="store", kind=1, run=1, bays=(10, 7), frame="kit_alum", stripe="kit_plate", light="lit_soft", till=24.4),
+    dict(name="deli", kind=2, run=1, bays=(17, 5), frame="kit_alum", stripe="kit_cream", light="lit_soft", till=24.0),
 ]
+DOORS = {0: (31.0, 57.0, 66.5), 1: (10.5, 24.5)}      # as built: steel doors in the brick, metres from the east end of a run (ESTIMATE)
 FASCIA = (3.05, 4.0, 0.16)     # foot, top, how far it stands out: over the painted transom, under the canopy
 HEAD = 2.45                    # head of the doors
 BASE = 0.38                    # top of the bulkhead (the painted one ends at 0.36)
@@ -46,6 +50,10 @@ def unit_u(kind, count):
     return 16.0 * (8 * kind + count - 1)
 
 
+def under_works():
+    return G.CLOSEUP.warren_works.FRONT == "works"
+
+
 def finish(mesh, b, ctx, vols, top):
     runs = divide(mesh, ctx)
     if len(runs) != 2:
@@ -54,7 +62,12 @@ def finish(mesh, b, ctx, vols, top):
         bay = w.L / n
         shops = [s for s in SHOPS if s["run"] == run]
         taken = [(s["bays"][0] * bay, sum(s["bays"]) * bay) for s in shops]
-        refit(mesh, ctx, w, n, taken)
+        refit(mesh, ctx, w, n, [(0, w.L)] if under_works() else taken)
+        if under_works():
+            for p, q in w.spans(taken):
+                K.clear_lit(ctx, w, K.Rect(p, q, -.2, 4.9))
+            for u in DOORS[run]:
+                K.door(mesh.close, w, u, 0, 1.0, 2.15, 1, "flush", "warren_door_steel", "kit_grey", handle="lever", metal="kit_steel", far=mesh.detail)
         for s in shops:
             shop(mesh, ctx, w, bay, s)
         ends = {}
@@ -94,6 +107,9 @@ def divide(mesh, ctx):
         if at < n:
             spans.append((at, n, at))
         for i, j, u in spans:
+            if u < 64 and under_works():                    # (no shop: unit_u() starts above 200)
+                G.CLOSEUP.warren_back.brick(mesh, w, w.L * i / n, w.L * j / n, y0, y1)
+                continue
             q0, q1 = w.L * i / n, w.L * j / n
             source.face(mat, [w.P(q0, y0), w.P(q1, y0), w.P(q1, y1), w.P(q0, y1)], [(u, v0), (u + j - i, v0), (u + j - i, v1), (u, v1)])
 
@@ -170,6 +186,14 @@ def shop(mesh, ctx, w, bay, s):
                 y = 2.1 + .1 * rng.randrange(3)
                 w.rect(m, mat, x - .24, x + .24, y, y + .62, .012)
 
+    # its lamps: one pane a bay, all of them, till it closes
+    for i in range(first, first + count):
+        for px0, py0, px1, py1 in G.lit_rects(G.B_WARREN_4):
+            q = K.Rect((i + px0 / G.TEX_W) * bay, (i + px1 / G.TEX_W) * bay, 4.9 - 5.1 * py1 / G.BAND_H, FASCIA[0])
+            K.glow(ctx, w, q, o=G.LIT_OUT, mat=s["light"], on=15.9, off=s["till"])
+    if under_works():                                       # its board hangs on the walkway
+        return
+
     # the fascia: a board, a stripe along its foot, and one blank light box
     y0, y1, o = FASCIA
     w.box(mesh, sign, a, c, y0, y1, 0, o, "fbt")
@@ -187,11 +211,6 @@ def shop(mesh, ctx, w, bay, s):
     x = a + .55 if first else a + .9
     blade(mesh, ctx, w, x, sign, s)
 
-    # its lamps: one pane a bay, all of them, till it closes
-    for i in range(first, first + count):
-        for px0, py0, px1, py1 in G.lit_rects(G.B_WARREN_4):
-            q = K.Rect((i + px0 / G.TEX_W) * bay, (i + px1 / G.TEX_W) * bay, 4.9 - 5.1 * py1 / G.BAND_H, FASCIA[0])
-            K.glow(ctx, w, q, o=G.LIT_OUT, mat=s["light"], on=15.9, off=s["till"])
 
 
 def blade(mesh, ctx, w, u, sign, s):

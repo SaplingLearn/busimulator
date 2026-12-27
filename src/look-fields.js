@@ -7,7 +7,9 @@
 //   lookLamps   LAMP_CELL m a pixel: the light of every lamp on the ground, square root of a share of LAMP_MAX; a: the
 //               clock.night at which the lamps that light this spot come on.
 import * as THREE from 'three';
-import { DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
+import { baked } from './baked.js';
+import { LAND_BOXES, landY } from './land.js';
+import { DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
 import { toWorld } from './frame.js';
 
 const CELL = 1.5, LAMP_CELL = 2;
@@ -74,18 +76,28 @@ export function bakeFields({ bounds, surface, footprints }) {
   lookUniforms.lookBox.value.set(minX, minZ, 1 / (w * CELL), 1 / (h * CELL));
 }
 
-/** How high the bridge decks stand (src/streets/decks.js), on the grid of the lamps. */
-export function bakeDecks({ minX, maxX, minZ, maxZ }, decks) {
+/** How high the bridge decks stand (src/streets/decks.js) and how low the ground lies (src/land.js), on the grid of the lamps. */
+export function bakeDecks(bounds, decks) {
+  const { data, w, h } = baked('look-deck', () => deckHeights(bounds, decks));
+  texture('lookDeck', data, w, h, THREE.RGFormat, THREE.UnsignedByteType);
+  lookUniforms.lookDeck.value.unpackAlignment = 1;
+}
+function deckHeights({ minX, maxX, minZ, maxZ }, decks) {
   const S = LAMP_CELL, w = Math.ceil((maxX - minX) / S), h = Math.ceil((maxZ - minZ) / S), px = new Uint8Array(w * h), seen = new Uint8Array(w * h);
   for (const l of decks?.legs ?? []) for (const p of l.st) {
     const R = Math.max(p.l, p.r) + 6, c0 = Math.max(0, Math.floor((p.x - R - minX) / S)), c1 = Math.min(w - 1, Math.floor((p.x + R - minX) / S)), r0 = Math.max(0, Math.floor((p.z - R - minZ) / S)), r1 = Math.min(h - 1, Math.floor((p.z + R - minZ) / S));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const i = r * w + c; if (seen[i]) continue; seen[i] = 1;
-      px[i] = Math.min(255, Math.max(0, Math.round(decks.standY((c + 0.5) * S + minX, (r + 0.5) * S + minZ, 0) / DECK_MAX * 255)));
+      const x = (c + 0.5) * S + minX, z = (r + 0.5) * S + minZ, up = l.pike || l.slip ? decks.laneY(x, z, 1) : decks.standY(x, z, 0); // (the turnpike's own lamps stand up there, none below)
+      px[i] = Math.min(255, Math.max(0, Math.round(up / DECK_MAX * 255)));
     }
   }
-  texture('lookDeck', px, w, h, THREE.RedFormat, THREE.UnsignedByteType);
-  lookUniforms.lookDeck.value.unpackAlignment = 1;
+  const both = new Uint8Array(w * h * 2);
+  for (let i = 0; i < w * h; i++) both[i * 2] = px[i];
+  for (const LAND_BOX of LAND_BOXES) for (let r = Math.max(0, Math.floor((LAND_BOX[1] - minZ) / S)); r < h && r * S + minZ < LAND_BOX[3]; r++) for (let c = Math.max(0, Math.floor((LAND_BOX[0] - minX) / S)); c < w && c * S + minX < LAND_BOX[2]; c++) {
+    both[(r * w + c) * 2 + 1] = Math.min(255, Math.max(0, Math.round(-landY((c + 0.5) * S + minX, (r + 0.5) * S + minZ) / DECK_LOW * 255)));
+  }
+  return { data: both, w, h };
 }
 
 const LAMP_MOST = 2;  // where many lamps stand close together the light nears this and no more
@@ -107,6 +119,7 @@ export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const px = new Uint8Array(w * h * 4);
   for (let i = 0, a = 0, b = 0; i < w * h; i++, a += 4, b += 5) {
     const e = sum[b + 3], soft = e > 0 ? LAMP_MOST * (1 - Math.exp(-e / LAMP_MOST)) / e : 0;
+    const q = i % w; if (!q || q === w - 1 || i < w || i >= w * (h - 1)) { px[a + 3] = 128; continue; } // no light on the rim: everything beyond the map reads it (src/beyond.js)
     for (let k = 0; k < 3; k++) px[a + k] = Math.min(255, Math.round(255 * Math.sqrt(sum[b + k] * soft / LAMP_MAX)));
     px[a + 3] = e > 0 ? Math.round(255 * sum[b + 4] / e) : 128;
   }

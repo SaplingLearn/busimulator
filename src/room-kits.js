@@ -122,7 +122,6 @@ export const LOTS = {
   hall: ['reception', 'reception', 'reception', 'reception', 'reception', 'lounge', 'lounge', 'lounge', 'lounge', 'reading', 'reading', 'reading', 'tellers', 'tellers', 'reception', 'lounge'],
   hallNarrow: ['meeting', 'parlour', 'parlour', 'bistro', 'lounge', 'desks', 'meeting', 'cafe', 'reading', 'parlour', 'desks', 'lounge', 'bistro', 'reading', 'meeting', 'parlour'],
   home: ['entry'], homeNarrow: ['mailroom', 'mailroom', 'parlour', 'mailroom'],
-  front: ['reception', 'reception', 'lounge', 'dining', 'reception', 'reading', 'cafe', 'lounge', 'reception', 'clothes', 'dining', 'reading', 'furnishing', 'lounge', 'bistro', 'tellers'], // glass without paint, any width
   office: ['desks', 'desks', 'meeting', 'desks'],
 };
 export const LOT_NAMES = Object.keys(LOTS);

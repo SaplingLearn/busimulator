@@ -29,6 +29,10 @@ import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { carsJumped, createTrainBoxes, createVehicleBodies, trafficTunables } from './life-core.js';
 import { enableShadows } from './daynight.js';
 import { send } from './send.js';
+import { landY } from './land.js';
+import { HOJO_CARS, hojoTop } from './hojo-grounds.js';
+import { stuviBays } from './stuvi-lot.js';
+import { kcbBays } from './kcb-grounds.js';
 
 export { TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, HARDWARE };
 
@@ -54,12 +58,14 @@ export const DRAW = {
     passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
     lotFill: [0.3, 0.88], backedIn: 0.22, lotWide: 0.9, // in lots: share of the bays used, by lot; share of cars that were backed in; m of half a car that stops a walker, so that one gets through between two
     barrierClear: 2.0,        // m from the Green Line's barriers
+    stuviFill: 0.62,          // the car park under Student Village I (src/stuvi-lot.js): share of its bays, ESTIMATE
     drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
 const MAXV = 640, PARK_CAP = 6000;
+const DECK2 = 120 ** 2, GARAGE2 = 62 ** 2; // m squared: how far the cars on the hotel's deck and in its garage are drawn (walls hide them from further off)
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -89,6 +95,7 @@ export async function createTraffic(ctx) {
 
   // ---- parked cars (static) -------------------------------------------------------------------
   const P = DRAW.parked;
+  let hotelFrom = Infinity; // the first parked car of src/hojo-grounds.js
   const park = { n: 0, x: new Float32Array(PARK_CAP), z: new Float32Array(PARK_CAP), h: new Float32Array(PARK_CAP), hl: new Float32Array(PARK_CAP), hw: new Float32Array(PARK_CAP), steer: new Float32Array(PARK_CAP), body: new Uint8Array(PARK_CAP), y: new Float32Array(PARK_CAP), py: new Float32Array(PARK_CAP), type: new Uint8Array(PARK_CAP), color: new Uint8Array(PARK_CAP) };
   // the road's height under a vehicle: asked at both axles, `half` metres before and behind its middle
   const surface = ctx.surface ?? null, rest = { y: 0, py: 0 };
@@ -112,6 +119,7 @@ export async function createTraffic(ctx) {
   await breathe();
   if (P.enabled) buildParked();
   for (let k = 0; k < park.n; k++) { const r = standOn(park.x[k], park.z[k], park.h[k], 1.35); park.y[k] = r.y; park.py[k] = r.py; }
+  HOJO_CARS.forEach(([x, z, , level], i) => { const k = hotelFrom + i; if (k < park.n) { park.y[k] = level ? hojoTop(x, z) : landY(x, z); park.py[k] = 0; } });
   function buildParked() {
     let st = seed * 9301 + 49297;
     const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
@@ -140,7 +148,7 @@ export async function createTraffic(ctx) {
       for (let k = 0; k < l.length; k += 2) {
         // the edge in the car's frame: v across, u along
         const v0 = (l[k].x - x) * c - (l[k].z - z) * s, u0 = -(l[k].x - x) * s - (l[k].z - z) * c, v1 = (l[k + 1].x - x) * c - (l[k + 1].z - z) * s, u1 = -(l[k + 1].x - x) * s - (l[k + 1].z - z) * c;
-        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.6 : 1.35; // a path along the street only counts when it lies under the car
+        const dv = v1 - v0, du = u1 - u0; const wide = Math.abs(dv) < 0.36 * Math.abs(du) ? 0.95 : 1.35; // a path along the street only counts when it lies under the car
         // does it come within the car's box and a person's half width? (clipped to the box)
         let t0 = 0, t1 = 1;
         for (const [p0, d, m] of [[v0, dv, wide], [u0, du, 2.85]]) {
@@ -219,6 +227,15 @@ export async function createTraffic(ctx) {
         addCar(st, l, s, o.x + rx * st.offset, o.z + rz * st.offset, o.heading, rx, rz);
       }
     }
+    // the car parks under Student Village I and beside the classroom building at Kenmore: clear of its aisles, its walks and its lamps
+    const lamps = ctx.ground?.data?.records?.lamps ?? [];
+    for (const [x, z, h] of [...stuviBays(), ...kcbBays()]) {
+      const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
+      if (rnd() > P.stuviFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
+      const t = pickW(P.types), n = park.n++, body = pickBody(t, n + 4096), B = BODIES[body];
+      park.x[n] = x; park.z[n] = z; park.h[n] = nose + (rnd() - 0.5) * 0.05; park.type[n] = t; park.body[n] = body; park.steer[n] = (rnd() - 0.5) * 0.3; park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
+      park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
+    }
     // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
     for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
       if (park.n >= PARK_CAP) break;
@@ -227,6 +244,8 @@ export async function createTraffic(ctx) {
       const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
       if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
+    // the deck and the garage of the former hotel: the bays that are taken are settled there
+    hotelFrom = park.n; for (const [x, z, h] of HOJO_CARS) { const t = Math.min(pickW(P.types), 3); keep(x, z, h + (rnd() - 0.5) * 0.03, t, pickBody(t, park.n + 4096), (rnd() - 0.5) * 0.3, rnd()); }
   }
 
   const parkBits = new Uint8Array(PARK_CAP);
@@ -240,8 +259,8 @@ export async function createTraffic(ctx) {
   // ctx.culling.sphereVisible (frustum + distance + occlusion by buildings) when present
   const visible = (x, z, r) => {
     const sv = ctx.culling?.sphereVisible;
-    if (sv) return sv(x, 1.2, z, r);
-    sphere.center.set(x, 1.2, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
+    const y = 1.2 + landY(x, z); if (sv) return sv(x, y, z, r);
+    sphere.center.set(x, y, z); sphere.radius = r; return ctx.frustum.intersectsSphere(sphere);
   };
   const env = { people: ctx.obstacles ?? null, trains: boxes, decks, visible };
   const netLanes = net.lanes, bodies = createVehicleBodies({ net, decks });
@@ -337,12 +356,12 @@ export async function createTraffic(ctx) {
   }
   const visT = new Uint8Array(CAP), visP = new Uint8Array(PARK_CAP);
   let np = 0;
-  function pool(x, y, z, h, brake, hl, hw, head, tail, L, ahead = 10.2) {
+  function pool(x, y, z, h, slope, brake, hl, hw, head, tail, L, ahead = 10.2) {
     if (np >= 640) return;
     const o = np * 4, pa = pools.iA.array, pb = pools.iB.array;
     pa[o] = x; pa[o + 1] = z; pa[o + 2] = h; pa[o + 3] = brake;
     pb[o] = hl; pb[o + 1] = hw; pb[o + 2] = ahead; pb[o + 3] = head;
-    pools.iY.array[np] = y; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
+    pools.iY.array[np * 2] = y; pools.iY.array[np * 2 + 1] = slope; pools.iC.array[np * 2] = 0.75; pools.iC.array[np * 2 + 1] = tail;
     if (head + tail > 0) { const a = pools.iHead.array, b = pools.iTail.array, k = np * 3; for (let j = 0; j < 3; j++) { a[k + j] = L[0][j]; b[k + j] = L[1][j]; } }
     np++;
   }
@@ -364,7 +383,7 @@ export async function createTraffic(ctx) {
     }
     for (let k = 0; k < park.n; k++) {
       const dx = park.x[k] - cam.x, dz = park.z[k] - cam.z, d2 = dx * dx + dz * dz;
-      visP[k] = d2 <= PK2 && visible(park.x[k], park.z[k], 3) ? 1 : 0;
+      visP[k] = d2 <= (k < hotelFrom ? PK2 : HOJO_CARS[k - hotelFrom]?.[3] ? DECK2 : GARAGE2) && visible(park.x[k], park.z[k], 3) ? 1 : 0;
       if (visP[k]) rank(d2); else lvP[k * 2] = -1;
     }
     cd = Math.min(cd, Math.sqrt(nearest[DRAW.closeMost]));
@@ -387,16 +406,16 @@ export async function createTraffic(ctx) {
       V.dip = mDip[i]; V.lean = mLean[i];
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
-        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y;
+        let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y, p0 = r.py;
         V.x = x; V.y = r.y; V.z = z; V.h = h; V.slope = r.py; V.body = BODY.articF; put(lvT, i * 4);
         r = ride(i * 2 + 1, id, standOn(sim.x2[i], sim.z2[i], sim.h2[i], 2.5), v, dt);
         const ex = sim.x2[i] - cam.x, ez = sim.z2[i] - cam.z, e = Math.max(0, Math.sqrt(ex * ex + ez * ez) - 1.5);
         V.x = sim.x2[i]; V.y = r.y; V.z = sim.z2[i]; V.h = sim.h2[i]; V.slope = r.py; V.body = BODY.articR; V.lean = 0; V.dip = 0; levels(lvT, i * 4 + 2, e, cd, nd, step); put(lvT, i * 4 + 2);
-        if (d * d < PD2) { pool(x, y0, z, h, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
+        if (d * d < PD2) { pool(x, y0, z, h, p0, br > 0 ? 1 : 0, ARTIC_FRONT / 2, B.wid / 2, night > 0.02 ? 1.15 : 0, 0, BODIES[BODY.articF].lamps, lights ? freeAhead(i, x, z, h, ARTIC_FRONT / 2) : 0); pool(V.x, r.y, V.z, V.h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, 0, night > 0.02 ? 1.15 : 0, B.lamps); }
       } else {
         const r = ride(i * 2, id, standOn(x, z, h, sim.len[i] * 0.3), v, dt), y = r.y;
         V.x = x; V.y = y; V.z = z; V.h = h; V.slope = r.py; V.body = mBody[i]; put(lvT, i * 4);
-        if (d * d < PD2) pool(x, y, z, h, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
+        if (d * d < PD2) pool(x, y, z, h, r.py, br > 0 ? 1 : 0, B.len / 2, B.wid / 2, night > 0.02 ? (big ? 1.15 : 1) : 0, night > 0.02 ? 1 : 0, B.lamps, lights ? freeAhead(i, x, z, h, B.len / 2) : 0);
       }
     }
     V.dip = V.lean = V.roll = 0; V.band = WHITE; V.lights = 0;
@@ -408,7 +427,7 @@ export async function createTraffic(ctx) {
       V.seed = chance(id, 10); V.rim = B.rims[Math.floor(chance(id, 9) * B.rims.length)]; V.roll = chance(id, 11) * 6; V.steer = park.steer[k]; V.bits = parkBits[k]; lampTo(parkLamp, k * 4);
       V.x = x; V.y = park.y[k]; V.z = z; V.h = park.h[k]; V.slope = park.py[k]; V.body = park.body[k];
       levels(lvP, k * 2, d, cd, nd, step); V.cast = d * d < SD2 ? 1 : 0; put(lvP, k * 2);
-      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
+      if (d * d < PD2) pool(x, park.y[k], z, park.h[k], park.py[k], 0, B.len / 2, B.wid / 2, 0, 0, null);
     }
     fleet.end();
     drawCalls = fleet.stats.calls; tris = fleet.stats.triangles;

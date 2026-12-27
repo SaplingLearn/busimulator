@@ -1,6 +1,7 @@
 // The other benches, each at its place (docs/streets/furniture.md 1.2, benches B to F). benchOther v: 0 grey metal,
-// 1 bleached teak garden bench, 2 backless slats on iron, 3 slats on stone blocks, 4 granite slab. +z: where the sitter looks.
+// 1 bleached teak garden bench, 2 backless slats on iron, 3 slats on stone blocks, 4 granite slab, 5 a long thick one. +z: where the sitter looks.
 // Each has one drawing in the grades 'close', 'mid' and 'far', used here and by tools/streets/parts/bench_others.mjs.
+import { metcalfZone } from '../metcalf-plaza.js';
 import * as K from '../../tools/streets/kit.mjs';
 import { placeBenches, settleBench, ironBench, rib, boss, slat } from './bench_iron.js';
 export const id = 'bench_others';
@@ -13,16 +14,16 @@ export const materials = {
   bench_others_iron: { color: 0x1f2123, kind: 'paint', vary: 0.05 },
   bench_others_block: { color: 0xa9a8a4, kind: 'stone', vary: 0.06 }, bench_others_granite: { color: 0xb9b6b0, kind: 'stone', vary: 0.05 },
 };
-export const KINDS = ['grey', 'teak', 'backless', 'blocks', 'granite'];
-export const LENGTH = [1.8, 1.6, 1.5, 2.4, 1.8];
-export const DEPTH = [0.61, 0.6, 0.5, 0.5, 0.48], HIGH = [0.83, 0.89, 0.5, 0.45, 0.46];
+export const KINDS = ['grey', 'teak', 'backless', 'blocks', 'granite', 'slab'];
+export const LENGTH = [1.8, 1.6, 1.5, 2.4, 1.8, 4.4];
+export const DEPTH = [0.61, 0.6, 0.5, 0.5, 0.48, 0.86], HIGH = [0.83, 0.89, 0.5, 0.45, 0.46, 0.46];
 /** Which bench stands at a recorded place: 'iron' (bench_iron.js) or one of KINDS. */
 export function benchKind(P, p) {
   const box = (x0, x1, z0, z1) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
   if (box(690, 730, 110, 135)) return 'grey';                      // B: south side towards Kenmore, seen at (705, 119)
   if (box(178, 215, 25, 60)) return 'teak';                        // C: the corner opposite Granby, (194, 36) and x 180-200
   if (box(-830, -765, -130, -108)) return 'blocks';                // E: in front of 890
-  if (box(636, 668, 60, 82)) return 'granite';                     // F: at the ends of the beds, x 640-665
+  if (box(610, 668, 60, 82)) return 'slab';                        // F: long blocks in the beds' rims (src/questrom-walks.js)
   if (box(590, 628, 98, 122)) return 'backless';                   // D: the lawn at Blandford, about x 610
   return p.back ? 'iron' : 'backless';
 }
@@ -95,10 +96,10 @@ function blocks(o, L, grade) {
   if (!far) for (const s of [-1, 1]) rib(o, I, [[-0.235, 0.39], [-0.262, 0.52], [-0.3, 0.755]], 0.012, 0.05, bx + s * 0.33, fine ? '' : '+-');
 }
 /** F: a slab of speckled granite with round nosed ends on a lower footing. */
-function granite(o, L, grade) {
-  const fine = grade === 'close', G = 'bench_others_granite', r = 0.24, a = L / 2 - r, out = [], n = fine ? 6 : grade === 'mid' ? 3 : 1;
+function granite(o, L, grade, deep = 0.48) {
+  const fine = grade === 'close', G = 'bench_others_granite', r = deep / 2, a = L / 2 - r, out = [], n = fine ? 6 : grade === 'mid' ? 3 : 1;
   for (const s of [1, -1]) for (let i = 0; i <= n; i++) { const t = -Math.PI / 2 + (i / n) * Math.PI; out.push([s * (a + (grade === 'far' ? r : r * Math.cos(t))), s * r * Math.sin(t)]); }
-  if (grade !== 'far') K.box(o, 'granite_dark', L - 0.5, 0.17, 0.3, { bevel: 0, open: '-y +y' });
+  if (grade !== 'far') K.box(o, 'granite_dark', L - 0.5, 0.17, deep - 0.18, { bevel: 0, open: '-y +y' });
   o.put([0, grade === 'far' ? 0 : 0.16, 0], [-Math.PI / 2, 0, 0], () => {
     const T = grade === 'far' ? 0.46 : 0.3;
     if (!fine) { K.sheet(o, G, out, T); return; }
@@ -112,7 +113,7 @@ const GREY = { seat: ['bench_others_grey', 'bench_others_grey_a'], back: ['bench
 export function drawOther(o, v, grade) {
   const L = LENGTH[v];
   if (v === 0) ironBench(o, L, { iron: 'bench_others_grey', slats: grade === 'close' ? GREY : PLAIN, grade, strap: false, screws: '' });
-  else [null, teak, backless, blocks, granite][v](o, L, grade);
+  else [null, teak, backless, blocks, granite, granite][v](o, L, grade, DEPTH[v]);
 }
 export const types = { benchOther: { size: 0.5, solid: (it) => [LENGTH[it.v] / 2, DEPTH[it.v] / 2, HIGH[it.v]],
   mid: (o, v) => drawOther(o, v, 'mid'), far: (o, v) => drawOther(o, v, 'far'),
@@ -136,7 +137,7 @@ export function place(P) {
   // second one (ESTIMATE; at most six benches a place).
   for (const [r] of P.ground.areas?.plaza ?? []) {
     let a = 0, cx = 0, cz = 0; const m = r.length / 2; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; a += r[i] * r[j + 1] - r[j] * r[i + 1]; cx += r[i] / m; cz += r[i + 1] / m; }
-    if (Math.abs(a) / 2 < 150 || (Math.abs(a) / 2 < 900 && ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14)))) continue;
+    if (metcalfZone(cx, cz) || Math.abs(a) / 2 < 150 || (Math.abs(a) / 2 < 900 && ['bench', 'benchOther', 'cafe'].some((t) => P.near(t, cx, cz, 14)))) continue;
     let n = 0, run = 5; const inn = Math.sign(a);
     for (let i = 0; i < r.length && n < 6; i += 2) {
       const j = (i + 2) % r.length, ex = r[j] - r[i], ez = r[j + 1] - r[i + 1], L = Math.hypot(ex, ez), ux = ex / L, uz = ez / L, nx = -uz * inn, nz = ux * inn; // inwards

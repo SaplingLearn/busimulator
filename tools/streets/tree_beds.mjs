@@ -6,6 +6,7 @@
 // the north side at x 137 .. 507 and at x -910 .. -881 (furniture.md 2). Which other trees stand in a raised bed
 // is NOT RESOLVED: BED_SHARE of the avenue's trees between the bridge and Kenmore is an ESTIMATE, 0 turns it off.
 import { frontage } from './frontage.mjs';
+import { inBed as inBrickBed } from '../../src/questrom-walks.js';
 
 export const BED_SHARE = 0.25;
 const RAILED = [[120, 525], [-930, -860]], PLANTED = [-230, 760];
@@ -24,7 +25,7 @@ export function treeBeds(S) {
   const inBed = (x, z, m = 0) => frontage(S).beds.some((b) => Math.hypot(b.x - x, b.z - z) < b.len + 6 && b.cols.some((c) => { const d = (x - c.x) * c.nx + (z - c.z) * c.nz; return d > b.d0 - m && d < c.d1 + m && Math.abs((x - c.x) * c.nz - (z - c.z) * c.nx) < 0.4 + m; }));
   const soft = (x, z) => (FLAT.has(S.surface(x, z)) || GREEN.has(S.surface(x, z))) && !inBed(x, z); // at the edge of a lawn
   const paved = (x, z) => { const k = S.surface(x, z); return k === 'base' ? HARD.has(S.cover(x, z)) : FLAT.has(k); };
-  for (const t of [...S.trees.filter((t) => t.pit !== 'none' || (t.where !== 'track' && paved(t.x, t.z) && !inBed(t.x, t.z, 0.12))), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
+  for (const t of [...S.trees.filter((t) => !inBrickBed(t.x, t.z) && (t.pit !== 'none' || (t.where !== 'track' && paved(t.x, t.z) && !inBed(t.x, t.z, 0.12)))), ...S.emptyPits.map((p) => ({ ...p, pit: 'kerb', empty: true, dbh: 0, where: 'side', kind: '' }))]) {
     const flat = t.pit === 'none' ? (x, z) => paved(x, z) && !inBed(x, z) : (x, z) => FLAT.has(S.surface(x, z));
     let w = 1.22, l = 1.83, z0 = -0.76; // READ: the trunk at least 0.76 m from the kerb, so not in the middle
     const atKerb = t.pit === 'kerb' && t.kerb < 1.75;

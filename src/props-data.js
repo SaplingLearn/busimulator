@@ -36,21 +36,21 @@ export const PROPS = [
     solid: { half: 0.75, top: 2.6 },
   },
   {
-    // "Explosions" (Sergio Castillo), on the plaza in front of 590 Comm Ave (Metcalf): at the
-    // centre of the ring walk OSM maps on that plaza (ESTIMATE that the ring is round the piece).
+    // "Explosions" (Sergio Castillo), in the middle of the plaza in front of 590 Comm Ave (Metcalf):
+    // place, block and height from the state's air photos and the lidar of 2021 (refs/survey/metcalf-plaza.md).
     id: 'explosions',
     shape: 'explosions',
-    lnglat: [-71.1003143, 42.3488489],
-    bearing: 10,
-    solid: { half: 0.8, top: 3.2 },
+    lnglat: [-71.1002956, 42.3488436],
+    bearing: 9,
+    solid: { half: 1.8, along: 1.1, top: 7.6 },
   },
   {
     // "Armillary Sphere" (Carl Berkowitz), outside COM: on the College of Communication lawn, the
-    // open space west of CILSE (08a row 116 READ), in the east part of the lawn clear of its two
-    // diagonal walks (ESTIMATE spot). The polar axis points north, tilted to Boston's latitude.
+    // open space west of CILSE (08a row 116 READ), in the round bed south-west of the fountain, the one
+    // thing in the air photos that fits (refs/survey/com-plaza.md). The polar axis points north, tilted to Boston's latitude.
     id: 'armillary-sphere',
     shape: 'armillary',
-    lnglat: [-71.1022674, 42.3491366],
+    lnglat: [-71.1022723, 42.3490818],
     bearing: 0,
     solid: { half: 0.6, top: 2.7 },
   },

@@ -78,7 +78,8 @@ anything: where the real piece carries some, build it "blank". New pay meters, s
 | At a stop | bench at the back of the pavement facing the road; bin near the front of the stop, 0.9 from the bench; landing space 1.5 along the kerb by 2.4 deep kept empty; 3.0 from a hydrant | | 23 of 45 mapped stops have a bench, 15 a bin | | READ [B4]; MAP |
 | **Bike-share station** | plates 3.05 long by 0.91 wide, four docks to a plate, so **0.76 from dock to dock**; docks 0.8 tall; with bikes 1.8 deep; pay post 2.0 tall, 3.4 with its solar panel; map and poster panel about 1.8-2.0 tall, 0.8-1.0 wide; 19 docks in one row = 15.9 long, two-sided = 7.9 long | docks brushed silver-grey `#9BA0A4` with a dark slot; plate dark grey `#3A3D41`; **bikes blue** `#1F6FB5` with black guards and baskets | 22 stations, 11 to 53 docks; list in section 4 | 0.61 from the kerb beside parked cars, else at the kerb; bikes point to the walkers | READ [B7] [B9] [B10] [D4]; LOOK 2026-10-06 Boylston (858, 592) [P38]; bike colour MAP says blue, shade ESTIMATE |
 | City panel, free standing | about 1.35 wide, 2.7 tall, 0.25 thick, on a narrower foot | black frame, pale lit face (blank) | seen at 890 Comm Ave and (-1351, -217); green kind (dark green `#123B33`) at the second | brick strip, face across the walk | LOOK 2022-03-01 [P29], 2026-11-20 [P39]; sizes ESTIMATE |
-| Tall campus map post | about 0.5 wide, 2.6 tall | brick red `#B5262B`, **blank** | at campus gates | (610, 105), 881 Comm Ave | LOOK [P28] [P33] |
+| Campus pillar (no map on it) | about 0.6 square, 3.3 tall, granite foot | red `#B5202A` panels, five rows, silver strips; one side a picture; **no real name** | 8 places, `src/furniture/campus_maps.js` | beside the map table | LOOK [P28] [P33]; sizes ESTIMATE; refs/survey/campus-maps.md |
+| Campus map table | slab 1.35 x 0.86 tilted 25 deg, 0.74 to 1.10 high, on a box 0.75 x 0.45 | red `#B5202A`, our own map | 9 places, same file | reader looks away from the road | LOOK [P28] [P33]; sizes ESTIMATE |
 
 ### 1.4 Vehicles and small wheels at the kerb
 
@@ -108,10 +109,11 @@ anything: where the real piece carries some, build it "blank". New pay meters, s
 | **Works drum** | at least 0.91 tall and 0.46 wide, stripes 0.10-0.15, top stripe orange, at least two orange and two white; black rubber ring foot 0.70 wide | orange `#E4501E`, white `#E6E6E2` | every 3-6 at a works edge | works only | READ [B18]; LOOK 2018-12-29 [P37] |
 | Slim channel post | 0.10 thick, 1.07 tall, eight-sided rubber foot 0.40, loop on top, two white bands near the top | orange-red `#D9502E` | in twos and threes | Jersey (737, 432); Beacon crossing (335, 322); (1319, 211) | LOOK 2025-11, 2025-08, 2026-10 [P22] |
 | Works fence panel | 1.83 or 2.44 tall, 3.05 or 3.66 long, mesh on a tube frame 0.04, flat feet 0.40 x 0.90 with sandbags, green or black cloth on many | tube `#A6ABAE`, cloth `#1F3A2E` | only at real works | Charlesgate / Bowker overpass works (photos of Dec 2025 to Dec 2026 exist in Commons, not viewed) | panel READ from hirers' sheets [B19]; place READ from photo titles only |
-| Concrete barrier | 0.81 high, 0.60 wide at the foot, 0.15 at the top, 3.0 long | `#B7B3AA`, stained foot | at works and dining places | not at Warren Towers | height READ [B16]; rest ESTIMATE |
+| Concrete barrier | 0.81 high, 0.60 wide at the foot, 0.15 at the top, 3.0 long | `#B7B3AA`, stained foot | at works and dining places | Warren Towers: one on the avenue (`tools/closeup/warren_works.py`) | height READ [B16]; rest ESTIMATE |
 
-Rule of the project: the campus is shown finished, so no scaffold, fence or cones at Warren Towers. Use works pieces at two or
-three places only: Charlesgate overpass, one short trench on a side street, a few cones by the west lane islands.
+Rule of the project (owner, 27 December 2026): Warren Towers is shown as the building site it is today, with scaffold, net, fence,
+covered walkway and works pieces (`tools/closeup/warren_works.py`, `refs/survey/warren-today.md`). Everything else is shown finished:
+works pieces at two or three places only: Charlesgate overpass, one short trench on a side street, a few cones by the west lane islands.
 
 ### 1.6 Where a piece stands (use these numbers for placing)
 

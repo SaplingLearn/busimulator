@@ -273,7 +273,7 @@ concrete plinth at s 676 N23 [C676N].
 - **One row of square pink granite bollards,** 0.35-0.4 m wide, 0.8-0.9 m high, slightly tapered with a low pyramid top, gaps 1.5-2 m, on a granite
   edge course where the brick ends [W4]. About 30 in all (earlier survey); real count NOT RESOLVED.
 - **Behind them: speckled pink-buff granite slabs about 0.6 x 1.2 m,** with dark grey granite bands and diamonds [W4] [W5].
-- Terracotta pots; a red post on a black base at s 693 N22 (blank). No trees s 640-726 (READ), then Chinese elm 728-799.
+- Terracotta pots; a red street fire-alarm box on a black base at s 693 N22 (city photo 2023-10-31; not a campus sign). No trees s 640-726 (READ), then Chinese elm 728-799.
 - St Mary's north-east corner: raised granite planter kerb 0.4 m, low granite wall, lamp posts **worn to brown-red primer** [W1].
 - Bus stop s 699 N [-71.10663, 42.350162], no shelter; the bike lane line is dashed past it [W7] 2024-06.
 - Benches 730-781 (seven), racks 741, 748, 752. Hydrant s 757. Second row of lamps 728, 776, 781.

@@ -16,6 +16,7 @@ export const BUS_SHELTER = {
 };
 export const BUS_POST = { r: 0.03, height: 2.9, plate: { w: 0.32, h: 0.46, y: 2.45 }, disc: 0.17 };
 const MATCH = 70;        // m: a recorded stop this near to a served one, on the same side, is that stop
+const SHARE = 14;        // m: two lines that stop one behind the other wait at one post, under one shelter
 const KERB_TO_POST = 0.62;
 
 function segD(px, pz, ax, az, bx, bz) {
@@ -52,7 +53,10 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
     });
     // the post at the front door: the network's place is the middle of the bus
     const q = [p.x + fwd[0] * 4.5, p.z + fwd[1] * 4.5], k = kerbAt(q[0], q[1], right) ?? kerbAt(p.x, p.z, right);
-    if (k) add(k, { px: p.x, pz: p.z, far: !!p.far, served: true, wantShelter: !!flags?.shelter || !!p.far, bench: !!flags?.bench });
+    if (!k) continue;
+    const same = out.find((o) => o.served && Math.hypot(o.kx - k.x, o.kz - k.z) < SHARE && o.nx * k.nx + o.nz * k.nz > 0.8); // another line's stop just before or behind: one post for both
+    if (same) { same.far ||= !!p.far; same.wantShelter ||= !!flags?.shelter || !!p.far; same.bench ||= !!flags?.bench; continue; }
+    add(k, { px: p.x, pz: p.z, far: !!p.far, served: true, wantShelter: !!flags?.shelter || !!p.far, bench: !!flags?.bench });
   }
   recorded.forEach((r, i) => {
     if (used.has(i) || !inside(r.x, r.z) || out.some((o) => Math.hypot(o.x - r.x, o.z - r.z) < 12)) return;
@@ -64,7 +68,7 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
   for (const [list, d] of [[R?.trees, 0.75], [R?.lamps, 0.45], [R?.signs, 0.3], [R?.hydrants, 1.2], [R?.pay, 0.6], [R?.benches, 1.2], [R?.postboxes, 0.7], [R?.docks, 1.5], [R?.racks, 0.8]]) for (const t of list ?? []) things.push([t.x, t.z, d]);
   const B = BUS_SHELTER, W = net.walk;
   for (const o of out) {
-    if (!o.wantShelter) continue;
+    if (!o.wantShelter || out.some((p) => p.shelter && Math.hypot(p.x - o.x, p.z - o.z) < SHARE && p.nx * o.nx + p.nz * o.nz > 0.8)) continue;
     const tx = Math.cos(o.h), tz = -Math.sin(o.h); // +x of the place: the bus runs towards -x (traffic keeps right)
     const near = (x, z, r) => Math.hypot(x - o.x, z - o.z) < r;
     const obstacles = things.filter((t) => near(t[0], t[1], 26));
@@ -80,9 +84,9 @@ export function busStopPlaces({ net, ground, surface, collision = null }) {
         const x = cx + tx * u * (B.L / 2 + 0.15) + o.nx * v * (B.D / 2 + 0.1), z = cz + tz * u * (B.L / 2 + 0.15) + o.nz * v * (B.D / 2 + 0.1);
         if (Math.abs(surface.surfaceY(x, z)) > 0.004 || (collision && !collision.isFree(x, z, 0.25))) { ok = false; break; }
         for (const b of bikes) if (segD(x, z, b[0], b[1], b[2], b[3]) < 1.0) { ok = false; break; }
-        for (const t of obstacles) if (Math.hypot(x - t[0], z - t[1]) < t[2]) { ok = false; break; }
         for (const w of walks) walk = Math.min(walk, segD(x, z, w[0], w[1], w[2], w[3]));
       }
+      for (const t of obstacles) if (Math.abs((t[0] - cx) * tx + (t[1] - cz) * tz) < B.L / 2 + t[2] && Math.abs((t[0] - cx) * o.nx + (t[1] - cz) * o.nz) < B.D / 2 + t[2]) { ok = false; break; } // (no lamp up through its roof)
       if (!ok || walk < 0.45) continue;
       const cost = Math.abs(a - 2) * 0.12 + Math.abs(z0 - (o.far ? 1.1 : 1.5)) * 0.5 + Math.max(0, 0.9 - walk) * 3;
       if (!best || cost < best.cost) best = { cost, x: cx, z: cz, h: o.h, L: B.L, D: B.D };

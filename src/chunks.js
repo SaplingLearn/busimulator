@@ -296,9 +296,11 @@ export class ChunkedBatch extends FacedBatch {
     camera = camera.userData.shadowView ?? camera;
     planesOf(camera, viewPlanes, SHADOW_VIEW + 3 * Math.max(0, camera.matrixWorld.elements[13]));
     const e = shadowCamera.matrixWorld.elements; // the light shines along its -z axis
+    const reach = this._castTo ??= Float64Array.from(c.kind, (k) => (CAST[k] ?? Infinity) ** 2), eye = camera.matrixWorld.elements;
     const L = Math.hypot(e[8], e[9], e[10]) || 1, dx = -e[8] / L, dy = -e[9] / L, dz = -e[10] / L;
     for (let i = 0, o = 0; i < c.count; i++, o += 6) {
       out[i] = 0;
+      if (reach[i] < Infinity) { const x = Math.max(bx[o] - eye[12], 0, eye[12] - bx[o + 3]), z = Math.max(bx[o + 2] - eye[14], 0, eye[14] - bx[o + 5]); if (x * x + z * z > reach[i]) continue; }
       if (!c.shadow[i] || c.noShadow[i] || !boxReaches(lightPlanes, bx, o, 0, 0, 0)) continue;
       const t = (bx[o + 4] + SHADOW_FLOOR) / Math.max(0.01, -dy); // metres along the light to the floor
       if (boxReaches(viewPlanes, bx, o, dx * t, dy * t, dz * t)) out[i] = 1;
@@ -361,6 +363,8 @@ const PCF_MARGIN = 2;    // metres round the view, for the shadow filter's neigh
 // street of buildings up to a kilometre away throws shadows into the map (70,000 triangles at the
 // bridge at 18:00) that nobody can make out: 20 of 230,000 pixels changed, by a shade.
 const SHADOW_VIEW = 400;
+/** What throws no shadow farther than so many metres from the eye, by kind: a ledge's shadow is a line there. */
+const CAST = { 'building-strip': 150 };
 const lightPlanes = new Float64Array(28), viewPlanes = new Float64Array(28);
 const planeMatrix = new THREE.Matrix4(), planeFrustum = new THREE.Frustum();
 

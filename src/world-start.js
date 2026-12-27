@@ -20,6 +20,8 @@ import { createPeople } from './people.js';
 import { createMarkings } from './markings.js';
 import { createTreesLandscape } from './trees-landscape.js';
 import { createForest } from './trees/forest.js';
+import { standTrees } from './stand-height.js';
+import { startNursery } from './trees/nursery.js';
 import { createDrift } from './drift.js';
 import { seasonNow } from './trees/season.js';
 import { createStreetFurniture } from './street-furniture.js';
@@ -30,6 +32,8 @@ import { createPlanting } from './planting.js';
 import { bakeDecks, bakeFields, bakeLamps } from './look-fields.js';
 import { createStreets } from './streets.js';
 import { addStreetSolids } from './street-solids.js';
+import { edge } from './world-edge.js';
+import { createRoofSign } from './roof-sign.js';
 import { createBeyond, loadBeyond } from './beyond.js';
 
 /** ctx: with scene and params. load: { buildings(), collision(), props(), baked? }, promises of what they are named for. */
@@ -58,6 +62,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
   Object.assign(ctx, { buildings: await buildings, ground: await ground, collision: await collision });
   ctx.ground.group.add(await kerbs);
   ctx.collision.setBounds(ctx.ground.bounds);
+  ctx.collision.setBorder(edge); // the player's own, narrower world
   ctx.scene.add(ctx.ground.group, ctx.buildings.group);
 }
 
@@ -65,6 +70,7 @@ export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
   const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
   const { data, river, roadnet, transit, surface } = await start.street();
+  const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params)) : null; // the trees grow meanwhile
   data.trees = ground.trees;
   Object.assign(ground, { data, surface });
   Object.assign(ctx, { roadnet, surface, transit });
@@ -92,6 +98,9 @@ export async function* startRest(ctx) {
   yield ['markings', await createMarkings(ctx)];
   const cityLights = ctx.cityLights = await createCityLights(ctx);
   yield ['cityLights', cityLights];
+  const roofSign = createRoofSign(ctx); // the lit faces over Kenmore Square
+  scene.add(roofSign.mesh);
+  yield ['roofSign', roofSign];
   // the maps that the street's surfaces and the lamps' light go by (src/look.js)
   bakeFields({ bounds: data.bounds, surface, footprints: cityLights.footprints });
   await breathe();
@@ -103,14 +112,15 @@ export async function* startRest(ctx) {
   yield ['traffic', traffic];
   const people = await createPeople(ctx);
   yield ['people', people];
-  if (ctx.decks) for (const t of ground.treePlan.trees) t.y = ctx.decks.standY(t.x, t.z, 0); // on the bank: on its slope
+  standTrees(ground.treePlan.trees, ctx.decks); // on the bank: on its slope
   if (ctx.renderer.render) { // (not where the world is baked: the trees' pictures need a graphics card)
     const beyond = ctx.beyond = await createBeyond(ctx, outside); // the town round the map; its trees stand in the same forest
-    if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); yield ['beyond', beyond]; }
+    if (beyond) { scene.add(beyond.group); culling.manage(beyond.group); cityLights.addFar(beyond.lamps); }
+    yield ['beyond', beyond];
     const everyTree = beyond ? { ...ground.treePlan, trees: [...ground.treePlan.trees, ...beyond.trees] } : ground.treePlan;
-    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling });
+    const forest = await createForest({ renderer: ctx.renderer, camera: ctx.camera, plan: everyTree, season: seasonNow(params), quality: ctx.preset, culling, nursery });
     scene.add(forest.mesh); // every tree
-    forest.setLamps(cityLights.lamps, cityLights.lampHeads); // light on the crowns, and room in them for the lanterns
+    forest.setLamps(cityLights.lamps, cityLights.lampHeads, cityLights.bannerY); // light on the crowns, and room in them for the lanterns and banners
     yield ['forest', forest];
     const drift = createDrift(ctx, { plan: ground.treePlan, season: seasonNow(params), heightAt: (x, z) => (ctx.decks ? ctx.decks.standY(x, z, ctx.surface.surfaceY(x, z)) : ctx.surface.surfaceY(x, z)) });
     if (drift) { scene.add(drift.mesh); yield ['drift', drift]; } // leaves and petals on the wind

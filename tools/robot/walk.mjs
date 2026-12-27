@@ -10,7 +10,8 @@
 //   bike:9:3            get on parked bike 9 from the third side, and off again
 // The id and the seed fix everything, so --replay <id> does the same walk again.
 
-import { cross, edgeGrid, blockerAt, MAX_STEP, RES } from './static.mjs';
+import { cross, edgeGrid, blockerAt, footing, MAX_STEP, RES } from './static.mjs';
+import { onHojo } from '../../src/hojo-grounds.js';
 import { createObstacles } from '../../src/obstacles.js';
 
 const hyp = Math.hypot, TAU = Math.PI * 2;
@@ -32,6 +33,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
   const inst = { wheel: 0, crank: 0, steer: 0, lean: 0 }, own = [{ x: 0, z: 0, h: 0 }];
   const crowd = { setTransform() {}, setScale() {}, setWheel(i, v) { inst.wheel = v; }, setCrank(i, v) { inst.crank = v; }, setSteer(i, v) { inst.steer = v; }, setLean(i, v) { inst.lean = v; }, getWheel: () => inst.wheel, getCrank: () => inst.crank, getSteer: () => inst.steer, getLean: () => inst.lean };
   p.setBikes({ crowd, list: own });
+  p.setBodies?.((x, z, r) => obst.blocked(x, z, r, obst.KIND.player) >= 0); // as src/main.js does
   const tap = (c) => { w.press(c); w.release(c); };
 
   function cars() { // the parked cars, as src/traffic.js adds them to the frame's obstacles
@@ -61,7 +63,7 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     ring.fill(NaN); ringK = 0;
     if (obst.blocked(pos.x, pos.z, R, obst.KIND.player) >= 0) return false; // inside a parked car: nobody starts there
     // (a mapped node can lie inside a closed pier or a wall: nobody gets there)
-    const f = pos.y > 1.5 ? pos.y : 0; // (up on a deck: the reach grid is the street's)
+    const f = footing(pos.x, pos.y, pos.z); // (up on a deck: the reach grid is the street's)
     return hyp(pos.x - x, pos.z - z) < 1.2 && (f > 0 || reach.near(pos.x, pos.z, 0.25)) && col.isFree(pos.x, pos.z, R - 0.01, f, f + HEIGHT);
   }
   const find = (kind, x, z, more) => add({ kind, x, z, dir: look * 180 / Math.PI, size: 0.5, much: 1, gait, how: `--replay ${task}`, step, ...more });
@@ -83,11 +85,12 @@ export function createRobot(w, D, reach, edges, { seed = 1, add, trace = null })
     if (state === p.rideState && d > vmax * dt * 1.6 + 0.12) find('thrown', x0, z0, { much: d, touch: blockerAt(w, x0, z0), to: [x, z] });
     // through a wall of the collision world?
     const L = near((x + x0) / 2, (z + z0) / 2);
-    const foot = y0 > 1.5 ? y0 : 0; // (a bridge's parapet is no wall to who walks below, nor its pier to who walks above: footing() of src/player.js)
+    const foot = footing(x0, y0, z0), raised = foot > 0 && y0 < 1.5, above = raised ? 0 : foot, below = !raised && onHojo(x, z) && y0 < -0.3; // raised: on the hotel's deck, where what is drawn is measured from the deck; below: under it
+    // (a bridge's parapet is no wall to who walks below, nor its pier to who walks above: footing() of src/player.js)
     if (L) for (let i = 0; i < L.length; i++) { const e = edges[L[i]]; if (e.s.top <= foot || e.s.base >= foot + w.HEIGHT) continue; if (cross(x0, z0, x, z, e.ax, e.az, e.bx, e.bz) && !(mounting && /^(bike hoop|rack|ring|dock)$/.test(e.s.name))) { find('slipped through', x0, z0, { touch: e.s.name ?? e.s.kind, osm: e.s.osm }); break; } }
     // through something drawn?
     hits.drawn = -1;
-    D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && D.hi[i] >= foot + 0.45 && D.lo[i] < foot + 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
+    D.near(x, z, 0.01, (i) => { if (hits.drawn < 0 && !D.soft[D.src[i]] && !below && D.hi[i] >= above + 0.45 && D.lo[i] < above + 1.45 && cross(x0, z0, x, z, D.ax[i], D.az[i], D.bx[i], D.bz[i])) hits.drawn = i; });
     // (getting on or off a bike that stands in a hoop or a dock goes through it)
     if (hits.drawn >= 0 && !(mounting && /^bike (hoop|ring|dock)$/.test(D.names[D.src[hits.drawn]]))) find('walk-through', x, z, { much: D.hi[hits.drawn], touch: D.names[D.src[hits.drawn]] });
     // the ground under the feet

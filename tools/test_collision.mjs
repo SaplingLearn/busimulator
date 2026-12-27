@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildCollision, readGlbTriangles, decodeGlbSegments, BLOCK_RIVER, WALL_OUT, GLB_COVER, GLB_STEP_RISE, SPAWN_LNGLAT } from '../src/collision.js';
 import { toWorld, fromWorld } from '../src/frame.js';
+import { aboveLand } from '../src/land.js';
 import { BAKED_PATH, INPUTS, fingerprint, staleInputs, bakeOpenings, bakeTreads, bakeHiding } from './bake_collision.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,6 +112,10 @@ console.log('\n0. resolver on a synthetic world');
   check(c.pointInSolid(125, 5, 105) && !c.pointInSolid(125, 2, 105) && !c.pointInSolid(125, 9, 105), 'pointInSolid respects base and top');
   check(c.pointInSolid(105, 5, 110.2) && !c.pointInSolid(105, 5, 110.4) && !c.pointInSolid(105, 11, 105), 'pointInSolid includes the wall offset, not the air above the roof');
   check(c.resolve(145, 109.9, R).hit && c.solidAt(145, 105)?.kind === 'footprint' && c.solidAt(145, 105).top === 6, 'a building without volumes collides by its footprint, top = height');
+  // a post is a short segment with its thickness as pad; and a gap narrower than the body says so
+  c.addWalls([{ ax: 115, az: 120, bx: 115.01, bz: 120, top: 3, pad: 0.2 }, { ax: 115.9, az: 120, bx: 115.91, bz: 120, top: 3, pad: 0.2 }], 'post');
+  check(c.between(114, 120.15, 114.95, 120.15) && c.between(115.15, 119, 115.15, 121) && !c.between(115.25, 119, 115.25, 121), 'between() counts how thick a post is');
+  check(c.resolve(115.455, 120, R).wedged && !c.resolve(114, 120, R).wedged && !c.resolve(105, 110.4, R).wedged, 'resolve() says when there is no room for the body (wedged), and only then');
   // the map edge
   r = c.move(105, 130, 105, 400, R);
   check(near(r.z, c.bounds.maxZ - R, 1e-6) && r.hit, 'the map edge stops the circle', `z ${r.z.toFixed(3)} of ${c.bounds.maxZ.toFixed(1)}`);
@@ -407,7 +412,7 @@ if (USE_GLB && glb) {
   let bodySamples = 0, through = 0, tris = 0, risers = 0;
   const throughBy = new Map();
   t0 = performance.now();
-  for (const { pos, idx } of readGlbTriangles(glb)) {
+  for (const { pos, idx } of aboveLand(readGlbTriangles(glb))) {
     for (let t = 0; t < idx.length; t += 3) {
       tris++;
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
@@ -560,6 +565,38 @@ if (USE_GLB && glb) {
     check(prevented === 1, 'only the arrow keys have their default (page scroll) prevented');
     run(0.5);
 
+    // the arrow keys look around and never walk
+    player.teleport(sp.x, sp.z, 0);
+    const lookAt0 = player.position.clone(), pitchA = player.cameraPitch;
+    const look = (code, s) => { key('keydown', code); run(s); key('keyup', code); run(0.6); };
+    look('ArrowRight', 0.5); const yawR = player.cameraYaw;
+    look('ArrowLeft', 0.5); const yawL = player.cameraYaw;
+    look('ArrowUp', 0.2); const pitchU = player.cameraPitch;
+    look('ArrowDown', 0.2); const pitchD = player.cameraPitch;
+    check(yawR < -0.8 && Math.abs(yawL) < 0.05 && pitchU < pitchA - 0.15 && Math.abs(pitchD - pitchA) < 0.05 && player.position.distanceTo(lookAt0) < 1e-6,
+      'the arrow keys look right, left, up and down without moving the player', `yaw ${f2(yawR)} -> ${f2(yawL)}, pitch ${f2(pitchA)} -> ${f2(pitchU)} -> ${f2(pitchD)}`);
+
+    // flying: only where it is allowed; up, level, not through a building, and down again
+    key('keydown', 'KeyF'); run(0.5); key('keyup', 'KeyF');
+    const grounded = !player.flying && player.position.y === 0;
+    player.canFly = true;
+    player.teleport(sp.x, sp.z, sp.yaw); key('keydown', 'KeyF'); key('keyup', 'KeyF');
+    key('keydown', 'Space'); run(0.6); key('keyup', 'Space'); run(1);
+    const hover = player.position.y; run(1);
+    check(grounded && player.flying && hover > 4 && Math.abs(player.position.y - hover) < 0.01, 'F flies only where it is allowed; Space rises and the player hovers', `${f1(hover)} m`);
+    let through = 0; key('keydown', 'KeyW'); run(6, 1 / 30, () => { if (col.pointInSolid(player.position.x, player.position.y + 0.9, player.position.z)) through++; });
+    const wallZ = player.position.z; key('keyup', 'KeyW');
+    check(through === 0 && wallZ < sp.z - 12, 'a building stops the flight', `${f1(sp.z - wallZ)} m flown toward the chapel`);
+    key('keydown', 'Space'); run(6); key('keyup', 'Space'); run(1);
+    key('keydown', 'KeyW'); run(2); key('keyup', 'KeyW'); run(1);
+    check(player.position.z < wallZ - 15 && through === 0, 'higher up it flies over the roof', `${f1(player.position.y)} m up`);
+    player.teleport(sp.x, sp.z, sp.yaw); key('keydown', 'KeyF'); key('keyup', 'KeyF'); key('keydown', 'Space'); run(3); key('keyup', 'Space'); run(1);
+    key('keydown', 'KeyF'); key('keyup', 'KeyF'); run(5);
+    check(!player.flying && player.position.y === 0, 'F in the air drops the player back onto the ground');
+    key('keydown', 'KeyF'); key('keyup', 'KeyF'); key('keydown', 'Space'); run(1); key('keyup', 'Space'); key('keydown', 'ShiftLeft'); run(3); key('keyup', 'ShiftLeft');
+    check(!player.flying && player.position.y === 0, 'Shift comes down and lands');
+    player.canFly = false; run(0.5);
+
     // mouse: nothing without lock or drag; click locks; right = look right (yaw decreases); up = look up
     player.teleport(sp.x, sp.z, 0);
     on.mousemove({ movementX: 100, movementY: 0 }); run(0.3);
@@ -597,7 +634,7 @@ if (USE_GLB && glb) {
     const rand = rng(99);
     const B2 = col.bounds;
     const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-    const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ShiftLeft'];
+    const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyW', 'KeyA', 'ArrowUp', 'ArrowLeft', 'ShiftLeft'];
     let frames = 0, bodyIn = 0, camIn = 0, camLow = 0, out = 0, maxStep = 0;
     doc.pointerLockElement = canvas;
     for (let session = 0; session < 40; session++) {
@@ -624,6 +661,15 @@ if (USE_GLB && glb) {
     check(bodyIn === 0 && out === 0, 'the player never ends a frame inside a building, the river or outside the map', `${bodyIn} / ${out}`);
     check(camIn === 0 && camLow === 0, 'the camera never ends a frame inside a building or under the ground', `${camIn} / ${camLow}`);
     check(maxStep <= RUN_SPEED + 1e-6, 'never faster than RUN_SPEED, even when pushed along walls');
+
+    // a corner of way/1189253166 whose walls answered each other: the player trembled there as long as the key was held
+    let sway = 0;
+    for (const hz of [30, 60]) {
+      player.teleport(191.21, 51.12, 56 * Math.PI / 180 + 0.14); key('keydown', 'KeyW');
+      for (let i = 0; i < hz * 8; i++) { const x = player.position.x, z = player.position.z; player.update(1 / hz); if (i > hz * 5) sway += Math.hypot(player.position.x - x, player.position.z - z); }
+      key('keyup', 'KeyW'); player.update(1 / 30);
+    }
+    check(sway < 0.02, 'pressed into a corner the player stands still', `${sway.toFixed(3)} m to and fro in 6 s`);
 
     // the steps before the doors: walk up each flight, stand at its top, walk down again (once: on what the browser loads)
     if (BAKED) {
@@ -755,6 +801,16 @@ if (USE_GLB && glb && !BAKED) {
       stale.length ? `STALE (${stale.map((k) => header.inputs?.[k]?.path ?? k).join(', ')} changed since the bake): run npm run collision` : `${fs.statSync(path.join(ROOT, BAKED_PATH)).size} bytes, ${header.count} segments`);
     check(JSON.stringify(header.openings) === JSON.stringify(bakeOpenings({ models, footprints, glb })), 'baked openings (recesses, passages) = those the raw glb gives', `${header.openings?.length} openings`);
     check(JSON.stringify(header.hiding) === JSON.stringify(bakeHiding({ models, footprints, glb, openings: header.openings })), 'baked sheets to hide behind (src/occlusion.js) = those the raw glb gives', `${header.hiding?.sheets.length} sheets`);
+    // between two pieces of one floor there is no slit to sink into (the corners are rounded to centimetres)
+    const slits = [];
+    for (const t of header.treads ?? []) for (let k = 1; k < t.length; k += 2) {
+      const m = k + 2 < t.length ? k + 2 : 1, dx = t[m] - t[k], dz = t[m + 1] - t[k + 1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L;
+      for (let q = 0.01; q < L; q += 0.02) {
+        const x = t[k] + dx * q / L, z = t[k + 1] + dz * q / L, low = Math.min(col.stepAt(x + nx * 0.04, z + nz * 0.04), col.stepAt(x - nx * 0.04, z - nz * 0.04)) - GLB_STEP_RISE - 0.01;
+        for (let e = -0.03; low > 0 && e <= 0.03; e += 0.002) if (col.stepAt(x + nx * e, z + nz * e) < low && col.isFree(x + nx * e, z + nz * e, 0.34)) { slits.push(`${f2(x)},${f2(z)}`); break; }
+      }
+    }
+    check(!slits.length, 'no slit in the floor of a porch or a stoop', `${slits.length}: ${slits.slice(0, 8).join('; ')}`);
     check(JSON.stringify([header.treads, header.flights]) === JSON.stringify([extras.treads, extras.flights]), 'baked treads and flights (steps to climb) = those the raw glb gives', `${header.treads?.length} treads, ${header.flights?.length} flights`);
     // the same segments, in the same order, as the raw glb gives today
     const raw = col.solids.filter((s) => s.kind === 'glb');

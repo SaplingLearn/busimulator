@@ -28,7 +28,7 @@ export function tramLine(S) {
   T.posts = [];
   const run = (s0, s1, side, d, style, y) => { const n = Math.max(1, Math.round((s1 - s0) / FENCES[style].post)); for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; T.posts.push({ s, side, d, style, y: y(s), end: k === 0 || k === n, pitch: (s1 - s0) / n }); } };
   for (const b of L.barriers) if (b.kind === 'fence') run(b.s0, b.s1, b.side, D.fenceOffset, b.style, () => 0);
-  for (const m of L.middle) run(m.s0, m.s1, 0, 0, m.style, () => Y.bed - 0.03);
+  for (const m of L.middle) run(m.s0, m.s1, 0, 0, m.style, (s) => L.profileY(s) + D.ballastTop - 0.03);
   for (const st of L.stops) for (const side of [1, -1]) if (st.back[side]?.startsWith('bar')) run(st.s0 + st.ramp, st.s1 - st.ramp, side, D.platformEdge + st.width - 0.08, 'black', (s) => L.platformY(st, s) + (st.back[side] === 'barwall' ? 0.36 : 0));
   made.set(S, T);
   return T;

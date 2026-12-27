@@ -55,6 +55,17 @@ export function dressed(kind, season, leafy = false) {
   return { colors: [kind.leaf.summer], olive: kind.winter >= 1 ? 0 : 1, flower };
 }
 
+/** Which forms these trees want in a season: key -> { kind, K, si, size, rngSeed, key, leafy, look, list: their numbers }. */
+export function formsOf(trees, season) {
+  const wanted = new Map();
+  trees.forEach((t, i) => {
+    const o = formOf(t), leafy = season === 'spring' && t.bloom === -1 && !!o.K.flower, key = leafy ? `${o.key}/leafy` : o.key; // (Japanese maples and others that borrow the cherry's shape)
+    let v = wanted.get(key); if (!v) { o.K.bark.rgb ??= linear(o.K.bark.hex); wanted.set(key, (v = { ...o, key, leafy, look: dressed(o.K, season, leafy), list: [] })); }
+    v.list.push(i);
+  });
+  return wanted;
+}
+
 class ForestMesh extends THREE.Mesh {
   constructor(geometry, material) {
     super(geometry, material);
@@ -91,7 +102,7 @@ class DrawList {
 /**
  * @param plan  { n, trees: [{ x, y?, z, kind, dbh, h, w }] } metres (src/trees/place.js)
  */
-export async function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null }) {
+export async function createForest({ renderer, camera, plan, season = 'summer', quality = 'high', culling = null, nursery = null }) {
   const U = treeUniforms(), D = DETAIL[quality] ?? DETAIL.high;
   const material = treeMaterial(U), depth = treeDepthMaterial(U);
   const trees = plan.trees, NT = trees.length;
@@ -114,20 +125,12 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     const t0 = performance.now();
     if (!U.uLeaves.value || sheetOf(name) !== sheetOf(season)) { U.uLeaves.value?.dispose(); U.uLeaves.value = leafTexture(D.leaf, sheetOf(name)); }
     season = name;
-    const wanted = new Map(); // key -> { kind, size, seed, list }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), e = new THREE.Euler();
-    trees.forEach((t, i) => {
-      const o = formOf(t), leafy = season === 'spring' && t.bloom === -1 && !!o.K.flower, key = leafy ? `${o.key}/leafy` : o.key; // (Japanese maples and others that borrow the cherry's shape)
-      let v = wanted.get(key); if (!v) wanted.set(key, (v = { ...o, key, leafy, list: [] }));
-      v.list.push(i);
-    });
-    variants = [...wanted.values()];
+    variants = [...formsOf(trees, season).values()];
     // ---- grow them ----
     let nv = 0, ni = 0;
     for (const v of variants) {
-      v.K.bark.rgb ??= new THREE.Color(v.K.bark.hex).toArray();
-      v.look = dressed(v.K, season, v.leafy);
-      v.g = growTree(v.K, v.size, v.rngSeed, v.look);
+      v.g = grown?.get(v.key) ?? growTree(v.K, v.size, v.rngSeed, v.look);
       v.v0 = nv; v.i0 = ni; nv += v.g.count; ni += v.g.index.length;
       yield;
     }
@@ -288,7 +291,9 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   // ---- mesh and lists --------------------------------------------------------------------------
   let mesh = null;
   const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
+  let grown = nursery?.season === season ? await nursery.ready(trees) : null; // (src/trees/nursery.js)
   await inSteps(seasonSteps(season));
+  grown = null;
   mesh = new ForestMesh(geometry, material);
   mesh._matricesTexture = matrices; mesh._colorsTexture = colors;
   mesh.main = new DrawList(NT * 2 + 8); mesh.shade = new DrawList(NT + 4);
@@ -370,9 +375,9 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     /**
      * lamps: x, z, height of the lantern, kind (1: a warm path lantern), four numbers each; heads: x, y, z, half
      * width of each lamp's lantern (src/citylights.js). Each tree is lit by the nearest one, and is pruned round
-     * the one that hangs deepest in its crown.
+     * the one that hangs deepest in its crown, and round that one's banners. bannerY: height of their middle, 0 without.
      */
-    setLamps(lamps, heads = null) {
+    setLamps(lamps, heads = null, bannerY = null) {
       let pruned = 0;
       const hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
       // the lamps by squares of 16 m: a tree asks its own and the eight round it
@@ -388,7 +393,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
         }
         const o = i * 16 + 4;
         if (b >= 0) data.set([hx(b), lamps[b + 2], hz(b), lamps[b + 3] === 1 ? 2 : 1], o); else data.fill(0, o, o + 4);
-        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
+        if (c >= 0) { data.set([heads[c], heads[c + 1], heads[c + 2], heads[c + 3] + LAMP_ROOM, lamps[c], lamps[c + 1], bannerY?.[c / 4] ?? 0, 0], o + 4); pruned++; } else data.fill(0, o + 4, o + 12);
       }
       U.uTree.value.needsUpdate = true;
       return pruned;

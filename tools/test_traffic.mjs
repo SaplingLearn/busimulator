@@ -302,7 +302,7 @@ function shareTest(name, lng, lat, hours, t0) {
   check(half < full * 0.62 && half > full * 0.4, `${name}: half the share starts with about half the vehicles`, `${half} of ${full}`);
   check(soon < counts[0] * 0.62 && counts[1] < counts[0] * 0.62 && counts[2] > counts[1] * 1.15 && counts[3] > counts[0] * 0.85, `${name}: the number follows the share while running, down within 10 s`, `${soon}; ${counts.join(', ')}`);
   check(!vanished && !appeared, `${name}: nobody vanishes or appears in view`, `${vanished}, ${appeared}`);
-  check(!noBus, `${name}: buses run at any share`, `${noBus}`);
+  check(noBus < 3 * HZ, `${name}: buses run at any share`, `${(noBus / HZ).toFixed(1)} s without one`); // (a moment may pass between one that drives out of the circle and the next)
   check(!stuck && !overlaps, `${name}: nobody left standing, no overlaps`, `${stuck}, ${overlaps}`);
 }
 if (!process.argv.includes('walkers')) { shareTest('Share, St Mary\'s St', -71.1040, 42.34955, 13, 4000); shareTest('Share, Kenmore', -71.0953, 42.3488, 18, 7000); }

@@ -4,6 +4,7 @@
 // pallets 1.2 x 1.0 x 0.14 m); how many and where is a rule, nothing was surveyed: ESTIMATE. +z: away from the wall. All blank.
 import * as K from '../../tools/streets/kit.mjs';
 import { rand } from './shared.js';
+import { metcalfZone } from '../metcalf-plaza.js';
 export const id = 'yard_things';
 export const materials = {
   yard_things_case: { color: 0xb9b6a8, kind: 'paint', vary: 0.1 }, yard_things_coil: { color: 0x6d6f6c, kind: 'metal', vary: 0.08 }, yard_things_fan: { color: 0x33363a, kind: 'plastic', vary: 0.05 },
@@ -27,6 +28,10 @@ export const types = { yardthing: { size: 0.5, solid: (it) => { const b = boxOf(
   far(o, v) { const b = boxOf(v); K.box(o, v < 2 ? 'yard_things_case' : v === 2 ? 'yard_things_wood' : 'yard_things_crate', b.w, b.h, b.d, { bevel: 0, at: [0, b.foot ?? 0, 0] }); },
 } };
 
+const BALLPARK = 'relation/18354422'; // the hole in its outline is the field, no courtyard
+// doors that only the close models draw (tools/closeup/fronts_centre.py), x z: the wall beside them is kept free
+const DOORS = [[-65.5, -120.6], [-62.7, -120], [-45.6, -86.6], [-42.3, -86.1], [-0.5, -145.4], [-1.9, -79.4], [20.6, -84.7], [37.8, -124.8], [51.5, -114.4], [-178.6, -132.9]];
+
 export function place(P) {
   const cover = P.ground.cover; if (!cover) return;
   const groups = [], near = (p, r) => groups.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), blocked = (x, z) => !P.collision.isFree(x, z, 0.04);
@@ -43,17 +48,18 @@ export function place(P) {
     for (let a = Math.floor(x0 / 40); a <= x1 / 40; a++) for (let b = Math.floor(z0 / 40); b <= z1 / 40; b++) { const k = a * 100003 + b; if (!squares.has(k)) squares.set(k, []); squares.get(k).push({ kind, rings }); }
   }
   const pavedAt = (x, z) => squares.get(sq(x, z))?.find((q) => P.inRings(q.rings, x, z))?.kind ?? null;
-  for (const house of P.collision.solids) if (!(house.base > 0.5) && house.top > 2.4) /* no planter, no garden wall */ for (const ring of house.rings ?? []) for (let i = 0; i < ring.length; i += 2) {
+  for (const house of P.collision.solids) if (!(house.base > 0.5) && house.top > 2.4) /* no planter, no garden wall */ for (const ring of (house.osm === BALLPARK ? house.rings.slice(0, 1) : house.rings) ?? []) for (let i = 0; i < ring.length; i += 2) {
     const k = (i + 2) % ring.length, ax = ring[i], az = ring[i + 1], L = Math.hypot(ring[k] - ax, ring[k + 1] - az); if (L < 2.5) continue;
     const ux = (ring[k] - ax) / L, uz = (ring[k + 1] - az) / L, n = Math.max(1, Math.floor(L / 6));
     for (let j = 0; j < n; j++) {
       const t = ((j + 0.5) / n) * L, mx = ax + ux * t, mz = az + uz * t, R = (w) => rand(id, mx, mz, w); if (R('here') > 0.5) continue;
       const g = blocked(mx - uz * 0.6, mz + ux * 0.6) ? -1 : 1, nx = -uz * g, nz = ux * g, kind = pavedAt(mx + nx * 0.9, mz + nz * 0.9); // the side to stand on
       if (!kind) continue;
+      if (DOORS.some((d) => Math.hypot(d[0] - mx, d[1] - mz) < 3.4)) continue;
       let out = 0; while (out < 0.55 && blocked(mx + nx * out, mz + nz * out)) out += 0.04; // what stops a walker begins a little before the wall
       if (out >= 0.55) continue;
       const wx = mx + nx * out, wz = mz + nz * out;
-      if (near([wx, wz], 26) || (P.collision.solidAt(mx - nx * 0.4, mz - nz * 0.4)?.plain && R('plain') > 0.35) || P.street(wx, wz) || front(wx, wz, nx, nz)) continue;
+      if (near([wx, wz], 26) || (P.collision.solidAt(mx - nx * 0.4, mz - nz * 0.4)?.plain && R('plain') > 0.35) || P.street(wx, wz) || front(wx, wz, nx, nz) || metcalfZone(wx, wz)) continue;
       const what = R('what'), tx = nz, tz = -nx, h = P.headingOf(nx, nz); let a = 0, got = 0;
       const put = (t, v, b, gap, turn = 0) => {
         const back = b.d / 2 + gap, px = wx + nx * back + tx * a, pz = wz + nz * back + tz * a;

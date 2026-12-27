@@ -40,6 +40,24 @@ Kerbs flush with the ground, thin grass at the edges of lawns and the footpaths 
 (`src/culling.js`): 160 m for kerbs and grass, 700 m for footpaths, farther the higher the eye. Pieces are sorted by layer first and
 by cell second, so that neighbours stay in one run of the draw list.
 
+## Together with the work on main of the same day
+
+These fixes and the new fronts, records, banners, border and Warren Towers on `main` were made side by side. Where both had mended
+the same thing, one of the two stays:
+
+- Lawns have one function, `lawnAt` in `src/street-surface.js`. Morse Auditorium has one ivy (`ivy` in `tools/closeup/kit.py`); a
+  second one laid over it had taken most of the first away. The street in the glass is `glassStreet` in `src/glass-rooms.js`.
+- `src/pack.js` writes the number of a row in three bytes when a mesh has more than 65,535 different rows.
+- The insides read windows from the finished outsides (`tools/interiors/_facade.py`): a triangle is the end of a skylight, no window, and
+  a strip lower than 0.8 m does not make a court (`_auto/base.py`). Two bathrooms had been walled up behind a skylight.
+- Traffic: two cars that wait for each other let go when both have stood long enough, whatever the light says; a truck never picks
+  a lane that is closed to it.
+- Awnings and plinths outside the border of `src/world-edge.js` are left out beyond 90 m on purpose.
+- The two lots of new detail together were over the triangle budget at the crossing east of Kenmore. The narrow strips of the walls
+  now have a drawing distance of their own (`STRIP` in `src/buildings.js`): 443,000 triangles on average there, 456,000 at most for
+  moments (before the merge 438,000 and 460,000); the other busy views lie between 406,000 and 424,000.
+- Buses are tried on several routes a step, not on one: a stop could stay without a bus for seconds.
+
 ## Still open
 
 - 82b: outside the north edge (312.9, -656.5) a wide field of slabs is still empty. 2105b (-1283, 604): a triangle of paving in the lawn.

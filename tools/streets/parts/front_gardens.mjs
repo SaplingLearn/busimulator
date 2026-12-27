@@ -2,6 +2,7 @@
 // of low granite edge stones is what tells the street (docs/streets/baystate.md section 2). Ivy, mulch with shrubs,
 // or lawn; the edging stops at every stoop. The floors of the railed areas in front of row houses are planted too.
 // tools/streets/frontage.mjs finds the places. The ground of a bed and its shrubs' bodies are far shapes.
+import { inRing } from '../../cover/grid.mjs';
 import { box } from '../kit.mjs';
 import { frontage, FRONT } from '../frontage.mjs';
 import { ivyPatch, leaf, shrubBody, shrubLeaves, tuft } from '../plants.mjs';
@@ -14,7 +15,7 @@ export const materials = {
   front_gardens_ivy2: { color: 0x55753c, kind: 'leaf', vary: 0.12 },
   front_gardens_ivy3: { color: 0x2f4a2b, kind: 'leaf', vary: 0.1 },
   front_gardens_ivyground: { color: 0x3a4d2e, kind: 'soil', vary: 0.16 },
-  front_gardens_lawn: { color: 0x83a45f, kind: 'leaf', vary: 0 }, // the ground's own lawn (src/cover.js), shaded like it in src/planting.js
+  front_gardens_lawn: { color: 0x87a864, kind: 'leaf', vary: 0.02 }, // PALETTE.grass (src/ground.js): it lies on the ground's own lawns,
   front_gardens_blade: { color: 0x6f9147, kind: 'leaf', vary: 0.14 },
   front_gardens_blade2: { color: 0x93a860, kind: 'leaf', vary: 0.14 },
   front_gardens_shrub: { color: 0x48653a, kind: 'leaf', vary: 0.16 },
@@ -32,12 +33,14 @@ const plans = new WeakMap();
 export function gardens(S) {
   let P = plans.get(S); if (P) return P;
   const F = frontage(S), R = (b, w) => S.rand('garden', b.x, b.z, w);
+  const lawns = S.ground.areas.yard ?? [], soft = (x, z) => ['grass', 'wood'].includes(S.surface(x, z)) || ['lawn', 'wood'].includes(S.cover(x, z)) || lawns.some((p) => inRing(p[0], x, z));
+  const green = (b) => b.cols.every((c) => soft(c.x + c.nx * (b.d0 + 0.58), c.z + c.nz * (b.d0 + 0.58)));
   P = F.beds.map((b) => {
     const r = b.seed, deep = b.depth, kind = b.row ? (r < 0.42 ? 'ivy' : r < 0.74 || deep < 1.4 ? 'mulch' : 'lawn') : deep < 1.2 ? 'mulch' : r < 0.6 ? 'lawn' : 'mulch';
     // a clipped hedge behind the edge stone of some, never of the thin ones
     const hedge = deep > 1.5 && b.len > 2 && kind !== 'ivy' && R(b, 'hedge') < (b.row ? 0.45 : 0.55);
-    // a background house has its lawn from the ground bake, and here a hedge or nothing
-    if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24, shrubs: [], edged: false };
+    // a background house has its lawn from the ground bake, and here a hedge or nothing (nothing where it stands on paving)
+    if (S.backdrop.has(b.osm)) return { ...b, kind: 'plain', hedge: deep > 1.2 && b.len > 2 && R(b, 'hedge') < 0.24 && green(b), shrubs: [], edged: false };
     const shrubs = [], n = b.cols.length, at = (i, d) => { const c = b.cols[i]; return [c.x + c.nx * d, c.z + c.nz * d]; };
     let bare = 0; // of a mulched bed: never long without a plant
     if (kind !== 'lawn') for (let i = 0; i < n; i += kind === 'ivy' ? 5 : 2) {

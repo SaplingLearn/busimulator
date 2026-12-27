@@ -238,6 +238,9 @@ def _choose(q):
     q.frame = "kit_white" if q.trim == "rows_paint_white" else R.choice(("row_door_black", colour, colour, "kit_white" if q.trim == "trim_stone" else colour))
     q.metal = "kit_brass" if R.random() < .75 else R.choice(("kit_iron", "kit_steel"))
     q.stone = STOOPS.get(q.trim) or ("blk_granite" if R.random() < .22 else "ord_brownstone")
+    if (G.ROWS_KNOWN.get(q.ref) or {}).get("cream"):         # 718 Commonwealth (looked at): dark wood in a round stone arch, granite steps
+        q.colour = q.frame = "rows_entrances_walnut"
+        q.stone = "blk_granite"
     q.steps = "open" if q.n >= 3 and R.random() < .2 else "block" if q.n <= 4 and R.random() < .6 or R.random() < .07 else "cheek"
     q.fence = R.choice(("spear", "plain", "ball", "spear"))
     q.sunk, q.teeth = R.random() < .6, R.random() < (.85 if q.idiom in ("federal", "classical") else .4)
@@ -1529,6 +1532,8 @@ def _basement(mesh, b, ctx):
     look = R.choice(("bars", "bars", "cross", "frame"))
     stone = K.laid("ord_brownstone") if R.random() < .75 else "row_trim_brown"
     barred, iron = R.random() < .16, "ord_iron"
+    if (G.ROWS_KNOWN.get(b.ref) or {}).get("cream"):
+        stone = "trim_stone"
     faces = K.painted(mesh, ctx)
     _corner_course(mesh, ctx, faces)
     for f in faces:

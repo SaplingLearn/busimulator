@@ -27,6 +27,8 @@ import { WALL_LIGHT_GLSL, wallLightUniforms } from './wall-lights.js';
 import { LEDGE_ROWS, NOISE_SIZE, maskLevels, noisePixels, readSurface } from './images.js';
 import { ANISOTROPY, ATLAS_BANDS, atlasLookupGlsl, halve, maxTextureSize, patchAtlasMaterial } from './atlas.js';
 import { toWorld } from './frame.js';
+import { LAND_BOX, landY } from './land.js';
+import { frontUse, hallFinder, packSheets } from './glass-sheets.js';
 import { LEAVES_GLSL } from './foliage.js';
 
 export const TABLES_URL = '/models/facade-surface.bin';
@@ -96,11 +98,13 @@ const KINDS = {
   sign: kind({ dirt: 0.2, tint: 0 }),
   neon: kind({ dirt: 0, tint: 0 }),
   lampglass: kind({ dirt: 0, tint: 0 }),
+  signlit: kind({ dirt: 0.2, tint: 0 }), // words and faces of the shop signs that are lit after dark (tools/closeup/signs.py)
   // large bare sheets (tools/closeup/bare_walls.py)
   render: kind({ h: 3.3, l: 4.9, jh: 0.016, jl: 0.016, off: 0, tone: 0.015, relief: 0.005, joint: 0.55, tile: 0.9, grain: [0.05, 0.05, 0, 0.02] }), // stucco or paint, with the joints that keep it from cracking
   indoor: kind({ tile: 1.1, grain: [0.045, 0.05, 0, 0.05], dirt: 0, tint: 0 }), // open parking levels: under lamps that burn day and night
   indoorlamp: kind({ dirt: 0, tint: 0 }),       // those lamps
   greens: kind({ dirt: 0, tint: 0 }),           // clipped hedges and shrubs, modelled as plain bodies: leaves (src/foliage.js)
+  shade: kind({ dirt: 0, tint: 0 }),            // the sheets that shade the ground inside the houses (tools/closeup/seams.py): in the shadow map only
 };
 const KIND_NAMES = Object.keys(KINDS);
 /** id of every kind of surface, as in the vertex attribute and the shader */
@@ -128,12 +132,14 @@ const BY_NAME = {
   gsu_paving: 'paving', row_area: 'paving', shops_floor: 'paving', kenmore_stucco: 'stucco', glass_rail: 'glass_sheet',
   photonics_glass: 'glass', trim_white: 'painted', trim_brown: 'trim_brown', trim_metal: 'metal',
   grass: 'none', seat_green: 'none', pole_yellow: 'none', board_black: 'none', cas_void: 'none', cds_terrace: 'none',
-  bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
+  shade_floor: 'shade', bay_lime_panels: 'ashlar_large', bay_rubble: 'rockface', bay_ssw_courses: 'rustic', bay_acad_concrete: 'trim_concrete',
 };
 const RULES = [
-  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/parking.py
+  [/^deck_lamp$/, 'indoorlamp'], [/^deck_/, 'indoor'], // tools/closeup/hojo.py
   [/awning|canvas|noren/, 'cloth'],
   [/neon/, 'neon'],
+  [/^sg_lit/, 'signlit'],
+  [/^sg_/, 'none'],
   [/^kit_lamp$|^chapel_lamp_glass$|^warren_sign_amber$/, 'lampglass'],
   [/^(blk|wf|warren|ar)_sign|^comm_board/, 'sign'],
   [/shrub|heather_plant|pink_plant|flower_plant/, 'greens'],
@@ -193,6 +199,7 @@ export const surfaceUniforms = {
   surfKind: { value: kindTable },   // 4 vec4 per kind
   surfBand: { value: zeros(ATLAS_BANDS * 3) }, // per band: slot A, slot B (kind, joint rgb), then (B's first and last row / 64, softness, windows)
   surfMask: { value: null },        // the class image: r glass, g frame, b trim, rest wall; a: 1 under a sill, falling to 0 LEDGE_ROWS lower
+  surfLand: { value: null },        // how low the ground lies round Student Village I (landTexture())
   surfNoise: { value: null },       // tiling grain, average 0.5: r fine, g mottling, b along u, a pits
 };
 /** Rectangles per band as painted, units of the 128 x 64 cell with y down: [x0, y0, x1, y1]. */
@@ -238,6 +245,16 @@ export function setSurfaceQuality(preset) {
 }
 
 // ---- loading ------------------------------------------------------------------------------------
+const LAND_STEP = 1.5; // m
+/** The heights of src/land.js as a picture: the walls that stand on the low ground have their dirty foot down there. */
+function landTexture() {
+  const [x0, z0, x1, z1] = LAND_BOX, w = Math.ceil((x1 - x0) / LAND_STEP), h = Math.ceil((z1 - z0) / LAND_STEP), px = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px[j * w + i] = landY(x0 + (i + 0.5) * LAND_STEP, z0 + (j + 0.5) * LAND_STEP);
+  const t = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Fetch the tables and the footprints. Never rejects: without them the walls are drawn plain. */
 export async function loadSurface({ footprints = true, made = null } = {}) { // false: thawWalls() brings them
   const get = (url, as) => fetch(url).then((r) => (r.ok ? r[as]() : null)).catch(() => null);
@@ -289,6 +306,7 @@ export function setSurfaceTables(bytes, made = null) {
     table[b * 3 + 2].set(slots[1] ? slots[1][1] / cell[1] : 2, slots[1] ? slots[1][2] / cell[1] : 2, soft[b], (head.windows[b] ?? []).length);
   }
   surfaceUniforms.surfNoise.value ??= noiseTexture(made?.noise);
+  surfaceUniforms.surfLand.value ??= landTexture();
   ready = true;
 }
 
@@ -306,19 +324,23 @@ function noiseTexture(data = noisePixels(), n = NOISE_SIZE) {
 
 // ---- which building, and which way its walls run ------------------------------------------------
 let buildingIndex = null, homes = new Set();
+let halls = [], halls_ = null; // panes with a hall behind them (packSheets), of the silhouette; the finder made of them
 
 /** What the walls' numbers were worked out with, as plain data for tools/bake_world.mjs, and back. */
 export function freezeWalls() {
-  const { grid, w, h, x0, z0, seed, axis, bows } = buildingIndex;
-  return { grid, w, h, x0, z0, seed, axis, bows, angles: [...wallAngles] };
+  const { grid, w, h, x0, z0, seed, axis, shops } = buildingIndex;
+  return { grid, w, h, x0, z0, seed, axis, shops, halls: Int16Array.from(halls), angles: [...wallAngles] };
 }
-export function thawWalls({ grid, w, h, x0, z0, seed, axis, bows, angles }) {
-  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, bows);
+export function thawWalls({ grid, w, h, x0, z0, seed, axis, shops, halls: panes, angles }) {
+  halls = null; halls_ = hallFinder(panes);
+  buildingIndex = buildingLookup(grid, w, h, x0, z0, seed, axis, shops);
   addWallAngles(angles);
 }
+/** Is there plain glass with a hall behind it at (x, y, z)? The walls' shader lights that itself, by night too. */
+export const isHallPane = (x, y, z) => (halls_ ??= hallFinder(halls ?? []))(x, y, z);
 export function addWallAngles(angles) { for (const [k, v] of angles) wallAngles.set(k, v); }
-const buildingLookup = (grid, w, h, x0, z0, seed, axis, bows = []) => ({
-  grid, w, h, x0, z0, seed, axis, bows,
+const buildingLookup = (grid, w, h, x0, z0, seed, axis, shops) => ({
+  grid, w, h, x0, z0, seed, axis, shops,
   at(x, z) {
     const c = Math.floor(x - x0), r = Math.floor(z - z0);
     return c >= 0 && r >= 0 && c < w && r < h ? grid[r * w + c] - 1 : -1;
@@ -326,45 +348,17 @@ const buildingLookup = (grid, w, h, x0, z0, seed, axis, bows = []) => ({
 });
 
 // ---- curved fronts: many narrow panes, each turned a little further ----
-// The room behind glass is found by the place along the wall, so every pane would have a room of its own. A bow of them has
-// one direction instead, and with it one room; a long one is cut into parts of at most BOW.
-const BOW = 0.9, turned = (d) => Math.atan2(Math.sin(d), Math.cos(d));
-/** The bows of a ring of points: { b, box: [x0, x1, z0, z1], from, turn, parts }: which way the first pane faces, how far it turns up to the last. */
-function bowsOf(b, pts, out) {
-  const n = pts.length, area = pts.reduce((a, [x, z], i) => a + x * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * z, 0), side = area < 0 ? 1 : -1;
-  const E = pts.map(([x, z], i) => { const [p, q] = pts[(i + 1) % n]; return { a: Math.atan2(-(q - z) * side, (p - x) * side), l: Math.hypot(p - x, q - z) }; }).map((e, i) => ({ ...e, i })).filter((e) => e.l > 0.02), m = E.length;
-  const step = (i) => turned(E[(i + 1) % m].a - E[i % m].a), bend = (i) => Math.abs(step(i)) > 0.02 && Math.abs(step(i)) < 0.45 && E[i % m].l < 9 && E[(i + 1) % m].l < 9;
-  for (let i = 0; i < m; i++) {
-    if (!bend(i) || (bend(i + m - 1) && step(i + m - 1) * step(i) > 0)) continue; // (not where one begins)
-    let k = 1, sum = step(i);
-    while (k < m && bend(i + k) && step(i + k) * step(i) > 0) sum += step(i + k++);
-    if (k < 3) continue;
-    const xs = [], zs = []; for (let j = 0; j <= k + 1; j++) { const p = pts[(E[(i + Math.min(j, k)) % m].i + (j > k ? 1 : 0)) % n]; xs.push(p[0]); zs.push(p[1]); }
-    out.push({ b, box: [Math.min(...xs) - 1.5, Math.max(...xs) + 1.5, Math.min(...zs) - 1.5, Math.max(...zs) + 1.5], from: E[i].a, turn: sum, parts: Math.ceil(Math.abs(sum) / BOW) });
-  }
-}
-/** The direction the glass of a bow has in common, or null: b a building, x, z a place on the pane, a the way it faces. */
-function bowAngle(b, x, z, a) {
-  for (const o of buildingIndex?.bows ?? []) {
-    if (o.b !== b || x < o.box[0] || x > o.box[1] || z < o.box[2] || z > o.box[3]) continue;
-    const t = turned(a - o.from - o.turn / 2) / o.turn + 0.5, slack = 0.05 / Math.abs(o.turn);
-    if (t > -slack && t < 1 + slack) return turned(o.from + ((Math.min(o.parts - 1, Math.max(0, Math.floor(t * o.parts))) + 0.5) / o.parts) * o.turn);
-  }
-  return null;
-}
-
 /** Footprints as a 1 m grid of building numbers, grown by 2 m so sills and cornices find theirs. */
 function indexFootprints(feet) {
   const rings = [];
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  const axis = [], seed = [], bows = [];
+  const axis = [], seed = [];
   feet.forEach((f, b) => {
     let best = 0, ang = 0, hash = 2166136261;
     for (const c of String(f.osm)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
     for (const r of f.rings) {
       const pts = r.map(([lng, lat]) => toWorld(lng, lat));
       rings.push([b, pts]);
-      bowsOf(b, pts, bows);
       pts.forEach(([x, z], i) => {
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
         const [px, pz] = pts[(i + pts.length - 1) % pts.length], L = Math.hypot(x - px, z - pz);
@@ -402,7 +396,7 @@ function indexFootprints(feet) {
     }
     for (let k = 0; k < add.length; k += 2) grid[add[k]] = add[k + 1];
   }
-  return buildingLookup(grid, w, h, x0, z0, seed, axis, bows);
+  return buildingLookup(grid, w, h, x0, z0, seed, axis, feet.map((f) => frontUse(f.osm)));
 }
 
 // One wall direction per building and 0.17 degrees: quads of one wall have normals that differ in
@@ -431,9 +425,15 @@ function wallAngle(b, a) {
  */
 export function wallNumbers(x, z, nx, nz, plain = false) {
   const b = buildingIndex ? buildingIndex.at(x - nx * 0.3, z - nz * 0.3) : -1, a = Math.atan2(nx, nz);
-  return [b >= 0 ? buildingIndex.seed[b] : 1, turns((plain ? bowAngle(b, x, z, a) : null) ?? wallAngle(b, a))];
+  return [b >= 0 ? buildingIndex.seed[b] : 1, turns(wallAngle(b, a))];
 }
 const turns = (angle) => Math.round((angle / (2 * Math.PI) + 0.5) * 65536) & 65535;
+
+/** What stands behind plain glass at (x, z): sheetRoom()'s use (src/glass-sheets.js). */
+const useAt = (x, z) => {
+  const b = buildingIndex ? buildingIndex.at(x, z) : -1;
+  return b < 0 ? 0 : (buildingIndex.seed[b] % 2 ? 0 : 1) + buildingIndex.shops[b];
+};
 
 const DIM = 65535 / 128; // wallDim: metres, 0..128
 /**
@@ -444,7 +444,8 @@ const DIM = 65535 / 128; // wallDim: metres, 0..128
  *   wallDim  Uint16 x 4   textured only, normalised, times 128 m: width of a bay (one u), height of
  *                         a storey (one band), and the height where this wall starts and ends
  * @param {THREE.BufferGeometry} geometry  position, normal, index and, when textured, uv
- * @param {Array<[number, number, number]>} ranges  [first vertex, count, surfaceClass(name)]
+ *            for glass without paint surf holds something else: src/glass-sheets.js
+ * @param {Array<[number, number, number, string?]>} ranges  [first vertex, count, surfaceClass(name), name]
  */
 export function addSurfaceAttributes(geometry, ranges) {
   const P = geometry.attributes.position.array, N = geometry.attributes.normal.array;
@@ -475,8 +476,8 @@ export function addSurfaceAttributes(geometry, ranges) {
     const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
     const bi = buildingIndex ? buildingIndex.at(cx - nx * 0.3, cz - nz * 0.3) : -1;
     const flat = nx * nx + nz * nz < 0.02;
-    const facing = Math.atan2(nx, nz), pane = !uv && !flat && Math.abs(ny) < 0.05 && surf[a * 4] === SURFACE_KIND.glass;
-    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : (pane ? bowAngle(bi, cx, cz, facing) : null) ?? wallAngle(bi, facing);
+    const facing = Math.atan2(nx, nz);
+    const ang = flat ? (bi >= 0 ? buildingIndex.axis[bi] : 0) : wallAngle(bi, facing);
     const q = turns(ang);
     const seed = bi >= 0 ? buildingIndex.seed[bi] : 1;
     const band = uv ? Math.max(0, Math.min(ATLAS_BANDS - 1, Math.floor(uv[a * 2 + 1] * ATLAS_BANDS))) : 0;
@@ -531,6 +532,10 @@ export function addSurfaceAttributes(geometry, ranges) {
       }
     }
     geometry.setAttribute('wallDim', new THREE.BufferAttribute(dim, 4, true));
+  }
+  if (!uv) { // panes: their size and room take the place of the wall's direction
+    const panes = ranges.filter(([, , c]) => c === SURFACE_KIND.glass).map(([first, count, , name = '']) => [first, count, name]);
+    if (panes.length) packSheets(surf, P, N, I, panes, useAt, halls);
   }
   geometry.setAttribute('surf', new THREE.BufferAttribute(surf, 4, false));
   return geometry;
@@ -595,6 +600,7 @@ uniform vec4 surfKind[${KIND_NAMES.length * 4}];
 uniform sampler2D surfNoise;
 flat varying vec4 vSurfT;
 flat varying vec4 vSurfN;
+varying float vSurfLow; // the ground before the wall, where it is lower than the avenue
 #ifdef USE_MAP
 uniform sampler2D surfMask;
 flat varying vec4 vSurfDim;
@@ -726,7 +732,7 @@ const body = /* glsl */ `
   vec4 surfSlot = surfSlotB ? vSurfB : vSurfA;
   int surfK = int(surfSlot.x + 0.5);
   vec3 surfJoint = surfSlot.yzw;
-  float surfFoot = surfDim.z, surfTop = surfDim.w;
+  float surfFoot = surfDim.z < 1.5 && vSurfLow < -0.05 ? vSurfLow : surfDim.z, surfTop = surfDim.w;
 #else
   int surfK = int(vSurfT.w + 0.5);
   vec4 surfW = surfK == ${SURFACE_KIND.glass} || surfK == ${SURFACE_KIND.glass_sheet} || surfK == ${SURFACE_KIND.mirror} ? vec4(1.0, 0.0, 0.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
@@ -738,7 +744,7 @@ const body = /* glsl */ `
     float m = max(c.r, max(c.g, c.b));
     surfJoint = (0.1 + 0.95 * m) * pow(c / m, vec3(0.3333)) / c;
   }
-  float surfFoot = 0.0, surfTop = 128.0;
+  float surfFoot = vSurfLow, surfTop = 128.0;
 #endif
   vec3 surfSlope = vec3(0.0);
   float surfAO = 1.0, surfSun = 1.0;
@@ -940,8 +946,10 @@ export function patchSurfaceMaterial(material, early = false) { // early: the ta
     let v = shader.vertexShader, f = shader.fragmentShader;
     v = put(v, '#include <common>', /* glsl */ `
 attribute vec4 surf;
+uniform highp sampler2D surfLand;
 flat varying vec4 vSurfT;
 flat varying vec4 vSurfN;
+varying float vSurfLow;
 #ifdef USE_MAP
 attribute vec4 wallDim;
 uniform vec4 surfBand[${ATLAS_BANDS * 3}];
@@ -956,6 +964,8 @@ ${surfaceHooks.vertexPars}`);
     float a = ((surf.z * 256.0 + surf.w) / 65536.0 - 0.5) * 6.283185307179586;
     vSurfT = vec4(cos(a), 0.0, -sin(a), surf.x);
     vSurfN = vec4(normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz), surf.y / 255.0);
+    ivec2 q = ivec2(floor((position.xz + 1.2 * normal.xz - vec2(${LAND_BOX[0].toFixed(2)}, ${LAND_BOX[1].toFixed(2)})) / ${LAND_STEP.toFixed(2)})), m = textureSize(surfLand, 0);
+    vSurfLow = q.x < 0 || q.y < 0 || q.x >= m.x || q.y >= m.y ? 0.0 : texelFetch(surfLand, q, 0).r;
     #ifdef USE_MAP
     int b = int(surf.x + 0.5) * 3;
     vSurfDim = wallDim * 128.0;
@@ -965,6 +975,9 @@ ${surfaceHooks.vertexPars}`);
     #endif
   }
 ${surfaceHooks.vertex}`);
+    // A shade sheet hangs 1.3 m over the floor, also over recesses and passages one can walk into: from a camera below it, it was a
+    // black ceiling. The picture leaves it out; the shadow map has a material of its own and keeps it.
+    v = put(v, '#include <begin_vertex>', `#ifndef USE_MAP\n  if (normal.y < -0.99 && abs(surf.x - ${SURFACE_KIND.shade.toFixed(1)}) < 0.5) transformed = vec3(0.0);\n#endif`);
     f = put(f, '#include <lights_lambert_pars_fragment>', `${pars}\n${LEAVES_GLSL}\n${WALL_LIGHT_GLSL}\n${surfaceHooks.pars}`);
     f = f.replace('#include <map_fragment>', () => body);
     f = put(f, '#include <normal_fragment_maps>', `  normal = normalize(normal - surfSlope.x * surfTv - surfSlope.y * surfBv);\n${surfaceHooks.glass}`);

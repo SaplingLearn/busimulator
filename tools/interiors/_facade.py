@@ -210,7 +210,19 @@ class Recorder:
             q0, q1 = (p["f"].at(p["s"] + d, p["o"]) for d in (-0.1, 0.1))
             t = _eu(q0, q1)
             self._note(p["f"].at(p["s"], p["o"]), (t[1], -t[0]), p["width"] / 2, p["y"], p["y"] + p["height"], p["mat"], True, "block", "glass", 2)
+        def street_door(a, k, _):                    # west_front.py: a leaf in the wall or in a sheet of glass
+            p = {"width": 1.0, "h": 2.3, "mat": "wf_frame_dark", "glazed": True, **dict(zip(("s", "w", "u", "width", "h", "mat", "glazed"), a)), **k}
+            self._note(p["w"].at(p["u"]), p["w"].n, p["width"] / 2, 0.0, p["h"], p["mat"], p["glazed"], "kit", "glass" if p["glazed"] else "flush", 1)
+
+        def shop_doors(a, k, _):                     # west_small.py: glazed leaves in a hole of the shop front
+            p = {"y": small.FLOOR, "frame": "ws_grey_door", **dict(zip(("mesh", "ctx", "w", "u", "o", "leaves", "width", "height", "y", "frame"), a)), **k}
+            self._note(p["w"].at(p["u"], p["o"]), p["w"].n, p["leaves"] * p["width"] / 2, p["y"], p["y"] + p["height"], p["frame"], True, "kit", "glass", p["leaves"])
         front, ken = sys.modules.get("closeup.kenmore_front"), sys.modules.get("closeup.kenmore")
+        west, small = sys.modules.get("closeup.west_front"), sys.modules.get("closeup.west_small")
+        if west:
+            put(west.door, street_door)
+        if small:
+            put(small.glass_doors, shop_doors)
         if front:
             put(front.holes, holes)
         if ken:
@@ -240,17 +252,19 @@ class Recorder:
     def end(self, mesh, b, ctx, vols, kind, top):
         self.on = False
         G = self.G
-        walls, glass, front, ups = [], [], [], []
+        walls, glass, front, ups, holed = [], [], [], [], {}     # holed: the triangles of faces with openings in them, {place in front: [...]}
         nb, tw, bh = G["NBANDS"], G["TEX_W"], G["BAND_H"]
         for tier, x in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close)):
             for m, q in x.prims.items():
-                v0, k0, _ = ctx.start[tier].get(m, (0, 0, 0))
+                v0, k0, at = ctx.start[tier].get(m, (0, 0, 0))
                 pane = "glass" in m and not any(x in m for x in ("rail", "under", "blind"))
                 if tier != "main" and not pane:
                     continue
                 v = v0
                 for n in q.polys[k0:]:
-                    P, N = q.pos[v * 3:(v + n) * 3], q.nrm[v * 3:v * 3 + 3]
+                    P, N, i0 = q.pos[v * 3:(v + n) * 3], q.nrm[v * 3:v * 3 + 3], at
+                    while at < len(q.idx) and q.idx[at] < v + n:
+                        at += 1
                     if N[1] > 0.9 and tier == "main" and n >= 3:
                         ups.append((max(P[1::3]), [(P[i], -P[i + 2]) for i in range(0, 3 * n, 3)] if n <= 12 else None))
                     elif abs(N[1]) < 0.1 and n >= 3:
@@ -264,8 +278,11 @@ class Recorder:
                         if s[j] - s[i] > 0.05 and max(ys) - min(ys) > 0.05:
                             f = (xs[i], xs[j], min(ys), max(ys), nx, ny)
                             if tier == "main":
+                                if n > 4:
+                                    pts = [(math.dist(xs[k], xs[i]) if k != i else 0.0, ys[k]) for k in range(n)]
+                                    holed[len(front)] = [[pts[x - v] for x in q.idx[k:k + 3]] for k in range(i0, at, 3)]
                                 front.append(f)
-                            if pane and s[j] - s[i] > 0.25 and f[3] - f[2] > 0.3:
+                            if pane and n > 3 and s[j] - s[i] > 0.25 and f[3] - f[2] > 0.3:      # (a triangle: the end of a skylight on the roof)
                                 glass.append(f)
                             if q.uv is not None and n == 4 and tier == "main":
                                 uv = q.uv[v * 2:(v + 4) * 2]
@@ -298,7 +315,7 @@ class Recorder:
         glass = [g for g in glass if not any(self._behind(g, h) for h in self.panes)]        # a sheet behind openings: the openings
         glass += [(p, q, y0, y1, *(lambda t: (t[1], -t[0]))(_eu(p, q))) for p, q, y0, y1 in self.panes]
         win += [(a, bb, y0, y1, nx, ny, 1) for a, bb, y0, y1, nx, ny in glass]
-        win = self._seen(win, front) + [(a, bb, y0, y1, *n, 1) for a, bb, y0, y1, n in self.leads]
+        win = self._seen(win, front, holed) + [(a, bb, y0, y1, *n, 1) for a, bb, y0, y1, n in self.leads]
         doors = [self._door(d, ups, front) for d in self.doors]
         vs = []
         for v in vols:
@@ -357,6 +374,8 @@ class Recorder:
 
     def _ys(self, v):
         G = self.G
+        if getattr(v, "floors_at", None):                  # a building drawn whole says where its floors and its roof are
+            return [round(y, 2) for y in v.floors_at]
         try:
             if getattr(v, "ord", None) is not None and hasattr(v, "otype"):
                 return [round(y, 2) for y in G["ord_storeys"](v, v.top + G["ROOF_UP"] + 0.9 - v.parapet)[0]]
@@ -366,7 +385,7 @@ class Recorder:
             return [round(v.base + (v.top - v.base) * k / n, 2) for k in range(n + 1)]
 
     @staticmethod
-    def _seen(win, front):
+    def _seen(win, front, holed={}):
         """Without the windows that something of the building stands in front of (a bow, an oriel, a door case)
         and without repeats."""
         cell, grid = 3.0, {}
@@ -400,7 +419,7 @@ class Recorder:
                 h = (c[0] + nx * d, c[1] + ny * d)
                 L = math.dist(a, b)
                 s = ((h[0] - a[0]) * (b[0] - a[0]) + (h[1] - a[1]) * (b[1] - a[1])) / L
-                if 0 < s < L:
+                if 0 < s < L and (k not in holed or any(_inside(t, (s, yc)) for t in holed[k])):
                     hidden = True
                     break
             if not hidden:
@@ -455,12 +474,16 @@ class Recorder:
 
 
 def _inside(ring, p):
-    c, j = False, len(ring) - 1
-    for i in range(len(ring)):
-        (ax, ay), (bx, by) = ring[i], ring[j]
-        if (ay > p[1]) != (by > p[1]) and p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax:
-            c = not c
-        j = i
+    if not ring:
+        return False
+    c, (x, y), (bx, by) = False, p, ring[-1]
+    above = by > y
+    for ax, ay in ring:
+        if (ay > y) != above:
+            above = not above
+            if x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                c = not c
+        bx, by = ax, ay
     return c
 
 
@@ -643,9 +666,17 @@ def _all():
 
 
 @functools.lru_cache(maxsize=64)
+def _of(ref, front):
+    return Facade(_all()[ref], front)
+
+
+ASKED = set()                                              # refs given to of(): what else a building is made from (_cache.py)
+
+
 def of(ref, front=None):
     """The facade of another building, for a way into it: front as in the FRONT of the module that draws it."""
-    return Facade(_all()[ref], front)
+    ASKED.add(ref)
+    return _of(ref, front)
 
 
 def load(path=FILE):

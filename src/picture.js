@@ -18,7 +18,7 @@
 // Texture reads per pixel of the half-size picture: 1 + STEPS (sun) by a clear day; in mist 3 STEPS + FAR + 1; at night
 // 4 STEPS + FAR + 1 (lamps in place of the moon's shadows). 14 in each of the two blurs.
 import * as THREE from 'three';
-import { AIR_GLSL, AIR_HEIGHT, DECK_MAX, LAMP_FADE, LAMP_MAX, LOW_HEIGHT, finishUniforms, lookUniforms, skyUniforms } from './look.js';
+import { AIR_GLSL, AIR_HEIGHT, DECK_LOW, DECK_MAX, LAMP_FADE, LAMP_MAX, LOW_HEIGHT, finishUniforms, lookUniforms, skyUniforms } from './look.js';
 import { mirrorUniforms } from './look-mirror.js';
 
 // ---- Tunables --------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ void main() {
     if (lamps && w.y < 16.0) {
       vec2 q = (w.xz - lookBox.xy) * lookBox.zw;
       vec4 c = textureLod(lookLamps, q, 0.0);
-      float over = w.y - textureLod(lookDeck, q, 0.0).r * ${DECK_MAX.toFixed(1)};
+      float over = w.y - dot(textureLod(lookDeck, q, 0.0).rg, vec2(${DECK_MAX.toFixed(1)}, -${DECK_LOW.toFixed(1)}));
       // narrow and bright under the lamp's head, wide and faint on the ground
       float up = clamp(over / 8.0, 0.0, 1.0);
       vec3 g = c.rgb * c.rgb; float v = max(g.r, max(g.g, g.b));

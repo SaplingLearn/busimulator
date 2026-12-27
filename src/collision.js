@@ -40,6 +40,7 @@
 
 import { PROPS, bearingToRotationY } from './props-data.js';
 import { toWorld } from './frame.js';
+import { aboveLand } from './land.js';
 
 /** Treat the Charles River polygons (public/data/river.json) as not walkable. */
 export const BLOCK_RIVER = true;
@@ -304,7 +305,7 @@ export function readGlbTriangles(data, opts = {}) {
  * building outline; a segment is dropped when every sample along it is covered.
  * Returns [{ ax, az, bx, bz, base, top }].
  */
-function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
+function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false, least = GLB_MIN_LENGTH) { // data: a glb, or a list of { pos, idx } already read (idx null: not indexed)
   const segs = new Map();
   const P = new Float64Array(9), poly = [], tmp = [];
   const clip = (src, dst, y, keepAbove) => {
@@ -343,7 +344,7 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { 
         if (s < lo) { lo = s; ax = poly[i]; az = poly[i + 2]; }
         if (s > hi) { hi = s; bx = poly[i]; bz = poly[i + 2]; }
       }
-      if (hi - lo < GLB_MIN_LENGTH) continue;
+      if (hi - lo < least) continue;
       const q = (v) => Math.round(v * 50); // 2 cm
       let ka = `${q(ax)},${q(az)}`, kb = `${q(bx)},${q(bz)}`;
       if (ka > kb) [ka, kb] = [kb, ka];
@@ -367,24 +368,40 @@ function glbWallSegments(data, covered, minTop = GLB_STEP_UP, slopes = false) { 
 /**
  * How high a step stands at a place (tools/collision_steps.mjs finds the treads): (x, z) -> metres, 0 beside
  * the steps. treads: [[y, x0, z0, x1, z1, x2, z2 (, x3, z3)], ...]
+ * Their corners are rounded to centimetres, so between two pieces of one floor there may be a slit of a few
+ * millimetres; whoever stood in it sank through the porch. A tread carries up to SEAM beyond its sides.
  */
-export function stepHeights(treads) {
+const SEAM = 0.02; // m
+export function stepHeights(treads, seam = SEAM) {
   if (!treads?.length) return () => 0;
   const C = 4, cells = new Map(), rings = treads.map((t) => Float64Array.from(t.slice(1)));
   rings.forEach((r, n) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
-    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
+    for (let i = Math.floor((x0 - seam) / C); i <= Math.floor((x1 + seam) / C); i++) for (let j = Math.floor((z0 - seam) / C); j <= Math.floor((z1 + seam) / C); j++) { const k = i * 100003 + j, l = cells.get(k); if (l) l.push(n); else cells.set(k, [n]); }
   });
   return (x, z) => {
     const l = cells.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let y = 0;
     if (l) for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > y && ringContains(rings[l[i]], x, z)) y = treads[l[i]][0];
+    if (l && seam > 0) { // (over the ground, or over something lower than the step before it)
+      const over = y > 0 ? y + GLB_STEP_RISE + 0.01 : 0;
+      for (let i = 0; i < l.length; i++) if (treads[l[i]][0] > over && treads[l[i]][0] > y && ringNear(rings[l[i]], x, z, seam)) y = treads[l[i]][0];
+    }
     return y;
   };
 }
+/** Does a side of the ring pass within d of (x, z)? */
+function ringNear(r, x, z, d) {
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const ex = r[i] - r[j], ez = r[i + 1] - r[j + 1], L = ex * ex + ez * ez, t = L > 0 ? Math.min(1, Math.max(0, ((x - r[j]) * ex + (z - r[j + 1]) * ez) / L)) : 0;
+    const u = r[j] + ex * t - x, v = r[j + 1] + ez * t - z;
+    if (u * u + v * v <= d * d) return true;
+  }
+  return false;
+}
 /** Of the glb's wall segments those that are no riser: a riser has a tread at its top and one a step lower (or the ground) before it. */
 function withoutRisers(segs, treads, solidAt) {
-  const at = stepHeights(treads), OUT = 0.07;
+  const at = stepHeights(treads, 0), OUT = 0.07;
   return segs.filter((g) => {
     if (g.top > 1.6) return true;
     const dx = g.bx - g.ax, dz = g.bz - g.az, L = Math.hypot(dx, dz) || 1, nx = -dz / L * OUT, nz = dx / L * OUT;
@@ -688,7 +705,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   // are added as they are.)
   if (USE_GLB_DETAIL && (glb || glbSegments)) {
     const covered = coveredBy();
-    const drawn = glb ? glbWallSegments(glb, covered, GLB_STEP_UP, true) : glbSegments;
+    const drawn = glb ? glbWallSegments(aboveLand(readGlbTriangles(glb)), covered, GLB_STEP_UP, true) : glbSegments;
     for (const g of glb && treads ? withoutRisers(drawn, treads, (x, z) => solidAt(x, z)) : drawn) {
       addSolid(Float64Array.of(g.ax, g.az, g.bx, g.bz), Math.max(0, g.base), g.top, null, null, 'glb', { open: true });
       stats.glbSegments++;
@@ -725,7 +742,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     const ids = query(x - WALL_OUT, z - WALL_OUT, x + WALL_OUT, z + WALL_OUT);
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
-      if (s.walkOnly || s.open || y < s.base || y > s.top) continue;
+      if (s.walkOnly || s.open || (y < s.base && s.base > 0.5) || y > s.top) continue; // (one that stands on the ground goes down to it where that lies lower, src/land.js)
       if (x + s.pad <= s.minX || x - s.pad >= s.maxX || z + s.pad <= s.minZ || z - s.pad >= s.maxZ) continue;
       const rings = s.whole && y > OPENING_TOP ? s.whole : s.rings;
       if (solidContains(s, x, z, rings)) return true;
@@ -742,6 +759,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     const loZ = bounds.minZ + radius, hiZ = bounds.maxZ - radius;
     if (p.x < loX) { p.x = loX; pushed = true; } else if (p.x > hiX) { p.x = hiX; pushed = true; }
     if (p.z < loZ) { p.z = loZ; pushed = true; } else if (p.z > hiZ) { p.z = hiZ; pushed = true; }
+    if (extras && border?.keep(p, radius)) pushed = true;
 
     const q = radius + WALL_OUT;
     const ids = query(p.x - q, p.z - q, p.x + q, p.z + q);
@@ -776,10 +794,16 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   /** Does a wall, a railing or anything else solid stand between two places? skip: a Set of names that do not count. */
   function between(x0, z0, x1, z1, feetY = 0, headY = DEFAULT_HEAD, skip = null) {
-    const ids = query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)), dx = x1 - x0, dz = z1 - z0;
+    const ids = query(Math.min(x0, x1) - WALL_OUT, Math.min(z0, z1) - WALL_OUT, Math.max(x0, x1) + WALL_OUT, Math.max(z0, z1) + WALL_OUT), dx = x1 - x0, dz = z1 - z0;
     for (let k = 0; k < candN; k++) {
       const s = solids[ids[k]];
       if (!blocks(s, feetY, headY) || skip?.has(s.name)) continue;
+      if (s.open && s.pad > 0) { // a post or a trunk: as thick as it is
+        const ring = s.rings[0], mx = (ring[0] + ring[2]) / 2, mz = (ring[1] + ring[3]) / 2, L2 = dx * dx + dz * dz;
+        const t = L2 > 0 ? Math.min(1, Math.max(0, ((mx - x0) * dx + (mz - z0) * dz) / L2)) : 0;
+        closestOnSolid(s, x0 + dx * t, z0 + dz * t);
+        if (hitC.d2 < s.pad * s.pad) return true;
+      }
       for (let r = 0; r < s.rings.length; r++) {
         const ring = s.rings[r], n = ring.length;
         for (let i = 0; i + (s.open ? 3 : 0) < n; i += 2) {
@@ -796,6 +820,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   /** Is a circle at (x, z) inside the bounds and clear of every blocking solid? */
   function isFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
     if (x < bounds.minX + radius || x > bounds.maxX - radius || z < bounds.minZ + radius || z > bounds.maxZ - radius) return false;
+    if (extras && border && border.distance(x, z) < radius) return false;
     return isClear(x, z, radius, feetY, headY);
   }
 
@@ -817,8 +842,9 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
 
   /** Nearest free spot to (x, z), searching outward in rings. Last resort (teleports, bad spawns). */
   function findFree(x, z, radius, feetY = 0, headY = DEFAULT_HEAD) {
-    const cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
-    const cz = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, z));
+    let cx = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, x));
+    let cz = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, z));
+    if (extras && border) { const p = { x: cx, z: cz }; border.keep(p, radius); cx = p.x; cz = p.z; }
     if (isFree(cx, cz, radius, feetY, headY)) return { x: cx, z: cz };
     for (let d = 0.5; d < 400; d += 0.5) {
       const n = Math.max(8, Math.ceil((2 * Math.PI * d) / 0.75));
@@ -832,6 +858,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   }
 
   const P = { x: 0, z: 0 };
+  let border = null; // where the player's world ends (src/world-edge.js); only `forPlayer` heeds it
 
   /**
    * Push a circle out of all solids whose vertical span overlaps [feetY, headY], and keep it
@@ -854,12 +881,13 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
       // between them. The map edge wins, and the result is never inside a solid or a drawn wall.
       P.x = Math.min(bounds.maxX - radius, Math.max(bounds.minX + radius, P.x));
       P.z = Math.min(bounds.maxZ - radius, Math.max(bounds.minZ + radius, P.z));
+      if (extras) border?.keep(P, radius);
       if (!isFree(P.x, P.z, Math.min(radius, 0.05), feetY, headY)) {
         const f = findFree(P.x, P.z, radius, feetY, headY);
         P.x = f.x; P.z = f.z;
       }
     }
-    return { x: P.x, z: P.z, hit };
+    return { x: P.x, z: P.z, hit, wedged: !settled };
   }
 
   /**
@@ -960,10 +988,10 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
    */
   const addDrawn = (list, kind, name = kind, minTop = GLB_STEP_UP) => addWalls(drawnWalls(list, name, minTop), kind, { extra: true });
   /** The walls alone, as plain data for addWalls(..., { extra: true }): slow, so src/street-solids.js has them baked. */
-  function drawnWalls(list, name, minTop = GLB_STEP_UP) {
+  function drawnWalls(list, name, minTop = GLB_STEP_UP, least = GLB_MIN_LENGTH) { // least: m, narrower faces are left out
     extras = true;
     let segs;
-    try { segs = glbWallSegments(list, coveredBy(0.12), minTop); } finally { extras = false; }
+    try { segs = glbWallSegments(aboveLand(list), coveredBy(0.12), minTop, false, least); } finally { extras = false; }
     return segs.map((g) => ({ ...g, base: Math.max(0, g.base), name }));
   }
 
@@ -973,6 +1001,7 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
   const forPlayer = {
     stepAt,
     bounds, spawn, pointInSolid,
+    get border() { return border; },
     resolve(x, z, radius, feetY, headY) { extras = true; return on(resolve(x, z, radius, feetY, headY)); },
     move(x0, z0, x1, z1, radius, feetY, headY) { extras = true; return on(move(x0, z0, x1, z1, radius, feetY, headY)); },
     isFree(x, z, radius, feetY, headY) { extras = true; return on(isFree(x, z, radius, feetY, headY)); },
@@ -993,6 +1022,8 @@ export function buildCollision({ models, footprints, river = null, glb = null, g
     setBounds(b) {
       bounds.minX = b.minX; bounds.maxX = b.maxX; bounds.minZ = b.minZ; bounds.maxZ = b.maxZ;
     },
+    /** src/world-edge.js: the outline that keeps the player, and nobody else, in. */
+    setBorder(edge) { border = edge; },
     spawn,
     stats,
     debugGroup,

@@ -16,9 +16,13 @@
 
 import { baked, breathe } from './baked.js';
 import { GARDEN, hang } from './furniture/bollards.js';
+import { landY } from './land.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
+import { cutWalls } from './trolley-cut.js';
 import { ARENA_MASTS } from './arena-plaza.js';
+import { COURT_SHRUBS, STAIR_111 } from './cummington-court.js';
+import { comWalls } from './com-plaza.js';
 import { checkedPlaces } from './seats.js';
 
 const POST = 0.01;
@@ -30,24 +34,29 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   if (!col?.addDrawn) return { walls: 0, ms: 0 };
   const walls = [];
 
+  // (heights count from the ground there: src/land.js)
   // ---- trees: the trunk at knee height as src/trees/ draws it; shrubs stop nobody ---------------------------
   for (const t of ctx.ground?.treePlan?.trees ?? []) { const r = trunkRadius(t); if (r) walls.push(post(t.x, t.z, r, 3, 'tree')); }
   for (const s of treesLandscape?.solid ?? []) walls.push(s);
 
   // ---- lamps; signal poles; walk-signal and cyclist-signal posts ---------
   const L = cityLights?.lamps ?? [], foot = cityLights?.lampY0; // (foot: a lamp on a bridge stands on its deck)
-  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp', foot?.[i / 4] ?? 0));
+  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp', (foot?.[i / 4] ?? landY(L[i], L[i + 1])) - landY(L[i], L[i + 1])));
   const hw = traffic?.hardware;
   for (const p of hw?.poles ?? []) walls.push(post(p.x, p.z, 0.15, 3, 'signal pole'));
   for (const p of hw?.posts ?? []) walls.push(post(p.x, p.z, 0.08, 3, 'signal post'));
 
   for (const [x, z] of ARENA_MASTS) walls.push(post(x, z, 0.12, 3, 'mast'));
+  STAIR_111.forEach(([ax, az], i) => { const [bx, bz] = STAIR_111[(i + 1) % 4]; walls.push({ ax, az, bx, bz, top: 4.3, name: 'steel stair' }); });
+  for (const [ax, az, bx, bz, pad] of COURT_SHRUBS) walls.push({ ax, az, bx, bz, top: 0.85, pad, name: 'shrubs' });
+
+  walls.push(...comWalls());
 
   // ---- posts of src/street-furniture.js (everything of src/furniture has walls already, by its `solid`) --------
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
   for (const it of streetFurniture?.items ?? []) {
     if (it.t === 'bollard' && it.v === 3) { const c = Math.cos(it.h), s = Math.sin(it.h), a = hang(0), b = hang(1); walls.push({ ax: it.x + a[0] * c, az: it.z - a[0] * s, bx: it.x + b[0] * c, bz: it.z - b[0] * s, base: (it.y ?? 0) + GARDEN.y - GARDEN.sag, top: (it.y ?? 0) + GARDEN.y, name: 'chain between bollards' }); }
-    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', it.y ?? 0));
+    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', (it.y ?? 0) - landY(it.x, it.z)));
   }
 
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------
@@ -55,13 +64,14 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   for (const p of layout?.poles ?? []) { layout.at(p.s, q); walls.push(post(q.x + (q.ox / q.h) * p.side * (q.h + p.off), q.z + (q.oz / q.h) * p.side * (q.h + p.off), 0.12, 6, 'trolley pole')); }
   // ---- the bus stops: posts, shelters (src/bus-stops.js)
   walls.push(...busStopWalls(ctx.transit?.busStops));
-  // where the ramp down to the tunnel begins (the cut is 6 m deep at its mouth and the player's
+  // where the ramp down to the tunnel begins (the cut is 5.3 m deep at its mouth and the player's
   // ground stays at street level): across the tracks from parapet to parapet
   if (layout) {
     const D = layout.D, s = D.cutLength - 1;
     layout.at(s, q);
     const w = q.h + D.cutWall + 0.35, nx = q.ox / q.h, nz = q.oz / q.h;
     walls.push({ ax: q.x - nx * w, az: q.z - nz * w, bx: q.x + nx * w, bz: q.z + nz * w, top: 3, name: 'top of the tunnel ramp' });
+    walls.push(...cutWalls(layout)); // the stone edge of the lawn behind the tunnel's front, the box between the tracks
   }
 
   // ---- the iron rail up the middle of Marsh Chapel's steps (step_rail in tools/closeup/chapel_theology.py) ----
@@ -73,11 +83,11 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   await breathe();
   let n = col.addWalls(walls, 'street-solid', { extra: true });
-  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, w.base ?? 0])));
+  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, (w.base ?? 0) + landY((w.ax + w.bx) / 2, w.az)])));
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)
-  const drawn = async (name, list, what, minTop) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop) : []; }), 'street-solid', { extra: true }); await breathe(); };
+  const drawn = async (name, list, what, minTop, least) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop, least) : []; }), 'street-solid', { extra: true }); await breathe(); };
   await drawn('furniture', () => {
   const list = [];
   people?.object?.traverse((o) => { if (o.name === 'people-furniture') list.push({ pos: o.geometry.attributes.position.array, idx: null }); });
@@ -103,7 +113,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   // ---- iron railings and free-standing columns of the buildings ---------------------------------------------------------------------------
   // They are in the detail file, which the collision bake leaves out on purpose (its sills and frames
   // must not become walls), so they are read from it here.
-  await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6);
+  await drawn('railings', () => ironwork().catch((err) => { console.warn('[street-solids] railings unavailable:', err); return null; }), 'railing', 0.6, 0.04);
 
   // ---- and where, with all that standing there, people sit, stand and lie -------------------------------------------------
   await breathe();
@@ -114,7 +124,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   return { walls: n, ms };
 }
 
-const IRON = /_iron$|^lmb_frame_dark$/;
+const IRON = /_iron$|^lmb_frame_dark$|^comm_board_/; // (and the small boards on posts)
 async function ironwork() {
   const { decodeDetail } = await import('./buildings.js');
   const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}models/buildings-charles-river-detail.bin`);
