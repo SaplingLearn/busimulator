@@ -2,7 +2,7 @@
 // Everything asks the game's own collision world and ground height.
 
 import { LO } from './drawn.mjs';
-import { footing } from '../../src/land.js';
+import { footing, landY } from '../../src/land.js';
 
 export const RES = 0.25;          // m, the reach grid
 const hyp = Math.hypot;
@@ -201,7 +201,7 @@ export function blockerAt(w, x, z, osm = false) {
 
 /** Heights every 5 cm from (ax, az) to (bx, bz): the largest jump between two neighbours, and where. */
 export function profile(w, ax, az, bx, bz, G = 0.05) {
-  const L = hyp(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / G)); let py = w.groundY(ax, az, 0), step = 0, x = ax, z = az;
+  const L = hyp(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / G)); let py = w.groundY(ax, az, landY(ax, az)), step = 0, x = ax, z = az;
   for (let i = 1; i <= n; i++) { const qx = ax + (bx - ax) * i / n, qz = az + (bz - az) * i / n, y = w.groundY(qx, qz, py); if (Math.abs(y - py) > Math.abs(step)) { step = y - py; x = qx; z = qz; } py = y; }
   return { step, x, z };
 }
@@ -223,7 +223,7 @@ export function highSteps(w, reach, j0, j1, add) {
     const row = new Float32Array(W);
     for (let i = 0; i < W; i++) {
       const k = j * W + i; if (free[k] !== 2) { row[i] = NaN; continue; }
-      const y = row[i] = w.groundY(X(i), Z(j), 0); // the level of the street; the decks are walked by tools/test_river.mjs
+      const y = row[i] = w.groundY(X(i), Z(j), landY(X(i), Z(j))); // the level of the street, or of the low ground (src/land.js); the decks are walked by tools/test_river.mjs
       for (const [o, dx, dz] of [[i ? row[i - 1] : NaN, -RES, 0], [prev ? prev[i] : NaN, 0, -RES]]) {
         if (!(Math.abs(y - o) > MAX_STEP + 0.005)) continue;
         const q = profile(w, X(i), Z(j), X(i) + dx, Z(j) + dz, 0.02);

@@ -24,7 +24,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
   const idOf = (n) => { let i = nameId.get(n); if (i === undefined) { i = names.length; names.push(n); nameId.set(n, i); } return i; };
   const out = [], seen = new Set(), doorFaces = [];
   const groundY = world.groundY;
-  const { landY, LAND_BOXES } = await src('land.js');
+  const { footing, landY, LAND_BOXES } = await src('land.js');
   /** The ground a drawn face stands before: where it is lower than the avenue, the ground outside the wall and not that under the house. */
   const groundBefore = (x, z, ax, ay, az, bx, by, bz) => {
     const g = groundY(x, z), nx = ay * bz - az * by, nz = ax * by - ay * bx, L = Math.hypot(nx, az * bx - ax * bz, nz);
@@ -43,7 +43,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     const top = Math.max(y0, y1, y2), bot = Math.min(y0, y1, y2);
     const x = (x0 + x1 + x2) / 3, z = (z0 + z1 + z2) / 3, low = LAND_BOXES.some((b) => x > b[0] && z > b[1] && x < b[2] && z < b[3]);
     if ((top < LO - 0.3 && !low) || bot > over + 1.2) return;
-    const g = low ? groundBefore(x, z, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0) : groundY(x, z), lo = g + LO, hi = g + over;
+    const g = low ? groundBefore(x, z, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0) : groundY(x, z), lo = g + LO, hi = g + over, foot = g - footing((x0 + x1 + x2) / 3, g, (z0 + z1 + z2) / 3); // (on a deck: counted like the player's feet)
     if (top <= lo || bot >= hi) return;
     A.length = 0; A.push(x0, y0, z0, x1, y1, z1, x2, y2, z2);
     clip(A, T, lo, true); clip(T, A, hi, false);
@@ -58,7 +58,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
       const q = (v) => Math.round(v * 50);
       const k1 = `${q(ax)},${q(az)}`, k2 = `${q(bx)},${q(bz)}`, k = `${id}:${k1 < k2 ? k1 + ';' + k2 : k2 + ';' + k1}`;
       if (seen.has(k)) return; seen.add(k);
-      out.push(ax, az, bx, bz, bot - g, top - g, id);
+      out.push(ax, az, bx, bz, bot - foot, top - foot, id);
     };
     if (thick < 0.03) push(A[a], A[a + 2], A[b], A[b + 2]);
     else for (let i = 0; i < A.length; i += 3) { const j = (i + 3) % A.length; push(A[i], A[i + 2], A[j], A[j + 2]); }

@@ -97,6 +97,7 @@ async function build(wantDrawn) {
   const cityLights = await lightsMod.createCityLights(ctx);
   const traffic = await trafficMod.createTraffic(ctx);
   const people = await peopleMod.createPeople(ctx);      // gives the player its ground height
+  for (const t of ground.treePlan.trees) t.y = raised.decks.standY(t.x, t.z, 0); // as src/world-start.js does
   const furniture = await furnMod.createStreetFurniture(ctx, { cityLights, places: people.places });
   const trees = await treesMod.createTreesLandscape(ctx, { seats: furniture.items.filter((it) => /^bench/.test(it.t)) });
   const streets = await (await src('streets.js')).createStreets(ctx); // what the parts call solid; null until `npm run streets`

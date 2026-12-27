@@ -385,7 +385,7 @@ export function createDecks(g) {
       const across = (p, base, top, name) => add(p.x - p.nx * p.l, p.z - p.nz * p.l, p.x + p.nx * p.r, p.z + p.nz * p.r, base, top, name);
       if (l.open) for (const s of l.open) if (s > 1 && s < l.length - 1) { const p = station(l, s); across(p, GROUND, p.y - 0.7, `${l.id} abutment`); }
       if (l.endRail) { const p = l.st[l.st.length - 1]; across(p, p.y - 0.4, p.y + RAIL_H, `${l.id} end`); if (!l.open) across(p, GROUND, p.y - 0.6, `${l.id} end foot`); }
-      else if (l.kind === 'stair' || l.kind === 'footramp') { const hiEnd = l.st[0].y > l.st[l.st.length - 1].y ? l.st[0] : l.st[l.st.length - 1]; across(hiEnd, GROUND, hiEnd.y - 0.6, `${l.id} foot`); }
+      else if (l.kind === 'stair' || l.kind === 'footramp') { const hiEnd = l.st[0].y > l.st[l.st.length - 1].y ? l.st[0] : l.st[l.st.length - 1]; if (hiEnd.y - landY(hiEnd.x, hiEnd.z) > 1.9) across(hiEnd, GROUND, hiEnd.y - 0.6, `${l.id} foot`); } // (lower: who stands on it would run into it, his feet count from the ground)
       if (l.closed) for (const p of [station(l, 2), station(l, l.length - 2)]) across(p, GROUND, p.y + 2, `${l.id} gate`);
     }
     for (const p of piers(legs)) for (let k = 0; k < 4; k++) {
