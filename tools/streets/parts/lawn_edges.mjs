@@ -17,15 +17,17 @@ const PAVED = new Set(['sidewalk', 'path', 'plaza', 'base']), BLADES = ['lawn_ed
 
 export function build(S, out) {
   const worn = new Map(), alone = (x, z) => { const i = Math.floor(x / 2), j = Math.floor(z / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [p, q] of worn.get((i + a) * 100003 + j + b) ?? []) if (Math.hypot(p - x, q - z) < 1.22) return false; const k = i * 100003 + j; if (worn.has(k)) worn.get(k).push([x, z]); else worn.set(k, [[x, z]]); return true; }; // no two tongues over each other
-  for (const poly of S.ground.areas.grass) for (const ring of poly) {
+  /** What lies there; the lawns that no map names (src/cover.js) are lawns too. */
+  const on = (x, z) => { const k = S.surface(x, z); return k === 'base' && S.cover(x, z) === 'lawn' ? 'grass' : k; };
+  for (const poly of [...S.ground.areas.grass, ...(S.ground.cover?.areas.lawn ?? [])]) for (const ring of poly) {
     const n = ring.length / 2;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = ring[i * 2], az = ring[i * 2 + 1], L = Math.hypot(ring[j * 2] - ax, ring[j * 2 + 1] - az); if (L < 1) continue;
       const ux = (ring[j * 2] - ax) / L, uz = (ring[j * 2 + 1] - az) / L; let nx = -uz, nz = ux; // into the grass
-      if (S.surface(ax + ux * L / 2 + nx * 0.3, az + uz * L / 2 + nz * 0.3) !== 'grass') { nx = -nx; nz = -nz; }
+      if (on(ax + ux * L / 2 + nx * 0.3, az + uz * L / 2 + nz * 0.3) !== 'grass') { nx = -nx; nz = -nz; }
       const h = S.facing(nx, nz), sign = ux * Math.cos(h) - uz * Math.sin(h) > 0 ? 1 : -1;
       // the mapped outline can lie under a walk: find the edge that is seen
-      const edge = (t) => { const x = ax + ux * t, z = az + uz * t; for (let d = -0.4; d <= 2.6; d += 0.2) if (S.surface(x + nx * (d + 0.12), z + nz * (d + 0.12)) === 'grass') { if (!PAVED.has(S.surface(x + nx * (d - 0.2), z + nz * (d - 0.2)))) return null; return d; } return null; };
+      const edge = (t) => { const x = ax + ux * t, z = az + uz * t; for (let d = -0.4; d <= 2.6; d += 0.2) if (on(x + nx * (d + 0.12), z + nz * (d + 0.12)) === 'grass') { if (!PAVED.has(on(x + nx * (d - 0.2), z + nz * (d - 0.2)))) return null; return d; } return null; };
       for (let t = 0.6; t < L - 0.4; t += 1.2) {
         const px = ax + ux * t, pz = az + uz * t, zone = S.zone(px, pz); if (zone === 'far') continue;
         const q = S.rand(id, px, pz), busy = zone === 'path' ? 0.4 : 1; if (q > 0.85 * busy) continue;
@@ -38,6 +40,7 @@ export function build(S, out) {
         });
         for (let k = 0; k < 2; k++) {
           const a = S.rand(id, x, z, k), b = S.rand(id, z, x, k), tx = x + ux * (a - 0.5) * 1.1 + nx * (0.03 + 0.16 * b), tz = z + uz * (a - 0.5) * 1.1 + nz * (0.03 + 0.16 * b);
+          if (S.surface(tx + nx * 0.1, tz + nz * 0.1) === 'building') continue;
           out.stand(tx, tz, Math.floor(b * 12) * Math.PI / 6 * sign, (o) => tuft(o, BLADES, Math.floor(a * 5), k ? 0.07 : 0.1, 0.07));
         }
       }

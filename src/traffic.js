@@ -54,14 +54,15 @@ export const DRAW = {
     kerb: [0.12, 0.38],       // m from the kerb to the tyres; less where the car would stand in its lane
     laneKeep: 0.1,            // m of the lane beside it a parked car may take at most
     passing: 1.05,            // m from the lane's middle to a parked car, at least (half a car and its mirror)
+    lotFill: [0.3, 0.88], backedIn: 0.22, lotWide: 0.9, // in lots: share of the bays used, by lot; share of cars that were backed in; m of half a car that stops a walker, so that one gets through between two
     barrierClear: 2.0,        // m from the Green Line's barriers
-    lotFill: 0.62,            // the car park under Student Village I (src/stuvi-lot.js): share of its bays, ESTIMATE
+    stuviFill: 0.62,          // the car park under Student Village I (src/stuvi-lot.js): share of its bays, ESTIMATE
     drawDistance: 260,
     types: [[0, 27], [1, 11], [2, 45], [3, 10], [4, 7]],   // vans and pickups: photographs 2023-2026, ESTIMATE
   },
 };
 
-const MAXV = 640, PARK_CAP = 2400;
+const MAXV = 640, PARK_CAP = 6000;
 
 export async function createTraffic(ctx) {
   const net = ctx.roadnet, signals = ctx.signals;
@@ -179,14 +180,18 @@ export async function createTraffic(ctx) {
         const dx = park.x[q] - x, dz = park.z[q] - z; if (dx * dx + dz * dz > 40) continue;
         const fx = Math.sin(h), fz = Math.cos(h); if (Math.abs(dx * fx + dz * fz) < B.len / 2 + park.hl[q] + 0.3 && Math.abs(dx * fz - dz * fx) < B.wid / 2 + park.hw[q] + 0.1) return false;
       }
-      const n = park.n++;
-      park.x[n] = x; park.z[n] = z; park.h[n] = h + crooked; park.type[n] = t; park.body[n] = body; park.steer[n] = turned;
+      keep(x, z, h + crooked, t, body, turned, ci0);
+      return true;
+    };
+    /** One more parked car; paint: 0..1, which colour it has. */
+    const keep = (x, z, h, t, body, steer, paint) => {
+      const n = park.n++, B = BODIES[body];
+      park.x[n] = x; park.z[n] = z; park.h[n] = h; park.type[n] = t; park.body[n] = body; park.steer[n] = steer;
       park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
       const tbl = t === 4 ? PAINT_WORK : PAINT, off = t === 4 ? PAINT.length : 0;
       let tot = 0; for (const [, w] of tbl) tot += w;
-      let r = ci0 * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
+      let r = paint * tot, ci = 0; for (let q = 0; q < tbl.length; q++) { r -= tbl[q][1]; if (r <= 0) { ci = q; break; } }
       park.color[n] = off + ci;
-      return true;
     };
     // the baked kerbside parking strips (roadnet.parking: already cut at junction approaches,
     // crossings, bus stops and driveways, and always inside the drawn carriageway, along
@@ -212,10 +217,18 @@ export async function createTraffic(ctx) {
     const lamps = ctx.ground?.data?.records?.lamps ?? [];
     for (const [x, z, h] of stuviBays()) {
       const nose = h + (rnd() < 0.75 ? 0 : Math.PI);
-      if (rnd() > P.lotFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
+      if (rnd() > P.stuviFill || park.n >= PARK_CAP || onPath(x, z, h) || (net.nearestLane(x, z, pass)?.dist ?? 9) < 2.9 || lamps.some((m) => Math.hypot(m.x - x, m.z - z) < 1.9)) continue;
       const t = pickW(P.types), n = park.n++, body = pickBody(t, n + 4096), B = BODIES[body];
       park.x[n] = x; park.z[n] = z; park.h[n] = nose + (rnd() - 0.5) * 0.05; park.type[n] = t; park.body[n] = body; park.steer[n] = (rnd() - 0.5) * 0.3; park.hl[n] = B.len / 2; park.hw[n] = B.wid / 2;
       park.color[n] = t === 4 ? PAINT.length + pickW(PAINT_WORK.map(([, w], i) => [i, w])) : pickW(PAINT.map(([, w], i) => [i, w]));
+    }
+    // the lots and yards (src/cover.js): a bay each, nose in or backed in; some lots are fuller than others
+    for (const q of ctx.ground?.data?.cover?.stalls ?? []) {
+      if (park.n >= PARK_CAP) break;
+      const full = chance(Math.floor(q.x / 55) * 131 + Math.floor(q.z / 55), 21), take = rnd(), t = pickW(P.types), id = park.n + 4096, back = rnd() < P.backedIn, off = rnd() - 0.5, skew = (rnd() - 0.5) * 0.04, steer = (rnd() - 0.5) * 0.3, tone = rnd();
+      if (take > P.lotFill[0] + (P.lotFill[1] - P.lotFill[0]) * full) continue;
+      const x = q.x + Math.cos(q.h) * off * 0.08, z = q.z - Math.sin(q.h) * off * 0.08, h = q.h + (back ? 0 : Math.PI);
+      if (!onPath(x, z, h) && !decks?.cut.open(x, z, 2.6)) { keep(x, z, h + skew, t, pickBody(t, id), steer, tone); park.hw[park.n - 1] = Math.min(park.hw[park.n - 1], P.lotWide); }
     }
   }
 
@@ -270,6 +283,8 @@ export async function createTraffic(ctx) {
   const lampTo = (A, o) => { V.lampX = A[o]; V.lampY = A[o + 1]; V.lampZ = A[o + 2]; V.lamp = A[o + 3]; };
   // ---- how a moving vehicle holds itself: from its speed and heading, smoothed, per simulation slot
   const CAP = sim.x.length, mSerial = new Int32Array(CAP).fill(-1), mBody = new Uint8Array(CAP), mBits = new Uint8Array(CAP), mH = new Float32Array(CAP), mV = new Float32Array(CAP), mAcc = new Float32Array(CAP), mYaw = new Float32Array(CAP), mRoll = new Float32Array(CAP), mRim = new Uint8Array(CAP), mSeed = new Float32Array(CAP);
+  // the body on its springs: nose down (rad), leaning (rad), and how fast each changes. It goes a little past where it belongs and settles
+  const mDip = new Float32Array(CAP), mDipV = new Float32Array(CAP), mLean = new Float32Array(CAP), mLeanV = new Float32Array(CAP), SPRING = 8.5, DAMP = 0.32;
   const TAXI = new THREE.Color(0xeeeeec), WHITE = new THREE.Color(0xeeeeec);
   function carriage(i, dt) {
     const id = sim.serial[i], h = sim.heading[i], v = sim.speed[i];
@@ -279,7 +294,7 @@ export async function createTraffic(ctx) {
       mSerial[i] = id; mBody[i] = t === ARTIC ? BODY.articR : pickBody(t, id); mBits[i] = t >= BUS ? VAR.driver | (1 << sim.variant[i]) : vehicleBits(mBody[i], id, false);
       if (t === 0 && chance(id, 21) < 0.05) { mBody[i] = BODY.sedanB; mBits[i] = VAR.driver | VAR.rack; } // a cab: a blank light on the roof
       const R = BODIES[mBody[i]].rims; mRim[i] = R[Math.floor(chance(id, 9) * R.length)]; mSeed[i] = chance(id, 10);
-      mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = 0; mRoll[i] = chance(id, 11) * 6;
+      mH[i] = h; mV[i] = v; mAcc[i] = mYaw[i] = mDip[i] = mDipV[i] = mLean[i] = mLeanV[i] = 0; mRoll[i] = chance(id, 11) * 6;
     }
     if (!(dt > 0)) return;
     let dh = h - mH[i]; dh -= Math.round(dh / (2 * Math.PI)) * 2 * Math.PI;
@@ -288,6 +303,9 @@ export async function createTraffic(ctx) {
     if (v > 0.3) mYaw[i] += (Math.max(-1.2, Math.min(1.2, dh / dt)) - mYaw[i]) * k; // standing: the wheels stay as they were
     mRoll[i] = (mRoll[i] + (v * dt) / BODIES[mBody[i]].wheels[0].r) % (2 * Math.PI);
     mH[i] = h; mV[i] = v;
+    const heavy = sim.type[i] >= BUS, w = heavy ? SPRING * 0.65 : SPRING, dip = -mAcc[i] * (heavy ? 0.003 : 0.0062), lean = -mYaw[i] * v * (heavy ? 0.004 : 0.0065) * (BODIES[mBody[i]].hei > 2 ? 1.3 : 1), T = Math.min(dt, 0.1);
+    mDipV[i] += ((dip - mDip[i]) * w * w - 2 * DAMP * w * mDipV[i]) * T; mDip[i] += mDipV[i] * T;
+    mLeanV[i] += ((lean - mLean[i]) * w * w - 2 * DAMP * w * mLeanV[i]) * T; mLean[i] += mLeanV[i] * T;
   }
   /** Indicators: before and through a turn, pulling into and out of a stop, and the hazards. */
   function signalsOf(i) {
@@ -369,7 +387,7 @@ export async function createTraffic(ctx) {
       V.lights = LIGHT.on | LIGHT.drl | (br === 1 || (br === 2 && chance(id, 13) < 0.5) ? LIGHT.brake : 0) | signalsOf(i) | (br === 2 && night > 0.3 && t < BUS ? LIGHT.cabin : 0);
       if (night > 0.02) { lampsAt(x, z); lampTo(lampOut, 0); } else V.lamp = 0;
       const v = sim.speed[i];
-      V.dip = -mAcc[i] * (big ? 0.003 : 0.006); V.lean = -mYaw[i] * v * (big ? 0.004 : 0.0065) * (B.hei > 2 ? 1.3 : 1);
+      V.dip = mDip[i]; V.lean = mLean[i];
       V.steer = v > 0.3 || mYaw[i] !== 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(mYaw[i] * B.len * 0.58, Math.max(1.5, v)))) : 0;
       if (t === ARTIC) {
         let r = ride(i * 2, id, standOn(x, z, h, ARTIC_FRONT * 0.32), v, dt); const y0 = r.y;

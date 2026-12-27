@@ -7,9 +7,10 @@
 //
 //   obstacles.addCircle(x, z, r, vx, vz, kind, y)      y: how high it stands (on a raised bridge), else 0;
 //                                                   NaN: not known, it is in everyone's way
-//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y)   heading as in collision.js:
+//   obstacles.addBox(x, z, heading, halfLength, halfWidth, vx, vz, kind, y, open)   open: a bus at its stop, doors open;
+//                                                                           heading as in collision.js:
 //                                                                           forward = (-sin h, -cos h)
-//   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind (typed arrays of LAST frame's bodies;
+//   obstacles.count, .x .z .r .hl .hw .heading .vx .vz .kind .open (typed arrays of LAST frame's bodies;
 //       for a circle hl = hw = r; r of a box is its bounding radius)
 //   obstacles.forNear(x, z, radius, fn)    fn(i) for last frame's bodies whose bounds reach the disc
 //   obstacles.blocked(x, z, r, ignoreKind?) -> index of a body overlapping the circle, or -1
@@ -29,7 +30,7 @@ function makeBuffer() {
     x: new Float32Array(CAPACITY), z: new Float32Array(CAPACITY), r: new Float32Array(CAPACITY),
     hl: new Float32Array(CAPACITY), hw: new Float32Array(CAPACITY), heading: new Float32Array(CAPACITY),
     vx: new Float32Array(CAPACITY), vz: new Float32Array(CAPACITY), kind: new Uint8Array(CAPACITY),
-    box: new Uint8Array(CAPACITY), y: new Float32Array(CAPACITY),
+    box: new Uint8Array(CAPACITY), y: new Float32Array(CAPACITY), open: new Uint8Array(CAPACITY),
   };
 }
 
@@ -41,7 +42,7 @@ export function createObstacles() {
     get x() { return read.x; }, get z() { return read.z; }, get r() { return read.r; },
     get hl() { return read.hl; }, get hw() { return read.hw; }, get heading() { return read.heading; },
     get vx() { return read.vx; }, get vz() { return read.vz; }, get kind() { return read.kind; },
-    get box() { return read.box; }, get y() { return read.y; },
+    get box() { return read.box; }, get y() { return read.y; }, get open() { return read.open; },
 
     /** main.js only: last frame's writes become this frame's reads. */
     swap() { const t = read; read = write; write = t; write.count = 0; },
@@ -49,12 +50,12 @@ export function createObstacles() {
     addCircle(x, z, r, vx = 0, vz = 0, kind = KIND.other, y = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = r; write.hl[i] = r; write.hw[i] = r; write.heading[i] = 0;
-      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.y[i] = y; write.count = i + 1; return i;
+      write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 0; write.y[i] = y; write.open[i] = 0; write.count = i + 1; return i;
     },
-    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other, y = 0) {
+    addBox(x, z, heading, halfLength, halfWidth, vx = 0, vz = 0, kind = KIND.other, y = 0, open = 0) {
       const i = write.count; if (i >= CAPACITY) return -1;
       write.x[i] = x; write.z[i] = z; write.r[i] = Math.hypot(halfLength, halfWidth); write.hl[i] = halfLength; write.hw[i] = halfWidth;
-      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.y[i] = y; write.count = i + 1; return i;
+      write.heading[i] = heading; write.vx[i] = vx; write.vz[i] = vz; write.kind[i] = kind; write.box[i] = 1; write.y[i] = y; write.open[i] = open; write.count = i + 1; return i;
     },
 
     forNear(x, z, radius, fn) {

@@ -131,6 +131,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const speed = new Float32Array(N), lastHd = new Float32Array(N), lastSpeed = new Float32Array(N);
   const want = new Uint8Array(N), eff = new Uint8Array(N), prev = new Uint8Array(N);
   const blend = new Float32Array(N).fill(1);
+  let closeUp = lodDistance;
   const gait = new Float32Array(N), idleT = new Float32Array(N), ride = new Float32Array(N);
   const roll = new Float32Array(N), pitch = new Float32Array(N);
   const lieX = new Float32Array(N).fill(NaN), lieZ = new Float32Array(N), lieRoll = new Float32Array(N), liePitch = new Float32Array(N); // on a sloping lawn: where worked out, and how the ground tilts
@@ -296,7 +297,7 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
         const b = blend[i]; animOut[4] = b * b * (3 - 2 * b);
       }
 
-      if (!cam || d < lodDistance) writeRecord(nd, nNear++, i);
+      if (!cam || d < closeUp) writeRecord(nd, nNear++, i);
       else if (d < farDistance) writeRecord(fd, nFar++, i);
       else if (d >= CAST_DISTANCE) writeRecord(dd, nDist++, i);
       else { // the first one that throws no shadow makes room at the end
@@ -330,6 +331,8 @@ export function createCrowd({ capacity = 256, lodDistance = 15, farDistance = 40
   const api = {
     object, capacity,
     get count() { return count; },
+    /** The detailed body only up to this share of lodDistance (the triangle budget in src/main.js). */
+    setCloseUp(share) { closeUp = lodDistance * share; },
     /** Number of people in use (0..capacity); those beyond are not drawn. */
     setCount(n) { const old = count; count = clamp(n | 0, 0, capacity); for (let i = old; i < count; i++) fresh[i] = 1; },
     /** Nobody from slot `from` to below `to` is shown (the caller hid them): update() steps over them. */

@@ -154,6 +154,7 @@ const SITES = [
 ];
 const T0 = 1_780_000_000; // any clock value
 const summary = [];
+let toBuses = 0;
 for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER.toLowerCase()))) {
   console.log(`\n${site.name} (${site.x}, ${site.z}), ${MINUTES} min at ${HZ} Hz from 13:00, seed ${SEED}`);
   const obstacles = createObstacles();
@@ -166,7 +167,7 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
   const addTraffic = (ob) => {
     for (let q = 0; q < traffic.count; q++) {
       const i = traffic.act[q], h = traffic.heading[i], v = traffic.speed[i];
-      ob.addBox(traffic.x[i], traffic.z[i], h, traffic.len[i] / 2, traffic.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, traffic.type[i] === BUS ? KIND.bus : KIND.car);
+      ob.addBox(traffic.x[i], traffic.z[i], h, traffic.len[i] / 2, traffic.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, traffic.type[i] === BUS ? KIND.bus : KIND.car, 0, traffic.type[i] === BUS && traffic.dwell[i] > 0 ? 1 : 0);
     }
     for (let k = 0; k < boxes.count; k++) { const b = boxes[k]; ob.addBox(b.x, b.z, b.heading, b.hl, b.hw, -Math.sin(b.heading) * b.v, -Math.cos(b.heading) * b.v, KIND.train); }
   };
@@ -204,6 +205,7 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
     for (let a = 1; a < nOrd; a++) { const v = ord[a], xv = sim.x[v]; let b = a - 1; while (b >= 0 && sim.x[ord[b]] > xv) { ord[b + 1] = ord[b]; b--; } ord[b + 1] = v; }
   };
   const firstAtX = (x) => { let lo = 0, hi = nOrd; while (lo < hi) { const m = (lo + hi) >> 1; if (sim.x[ord[m]] < x) lo = m + 1; else hi = m; } return lo; };
+  const treadT = new Float32Array(N), treadX = new Float32Array(N), treadZ = new Float32Array(N); let treads = 0;
   const STEPS = Math.round(MINUTES * 60 * HZ);
   for (let k = 0; k < STEPS; k++) {
     const T = T0 + (k + 1) * DT, hours = 13 + ((k + 1) * DT) / 3600;
@@ -249,10 +251,16 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
         }
       }
     }
-    boarded = `${sim.boarded} (${sim.boardedBus} to buses)`;
+    boarded = `${sim.boarded} (${sim.boardedBus} to buses)`; if (k === STEPS - 1) toBuses += sim.boardedBus;
     const ms = sim.ms; msSum += ms; msMax = Math.max(msMax, k > 30 ? ms : 0); steps++;
     aliveSum += sim.alive; bikeSum += sim.cyclists; waitSum += sim.waiting;
 
+    // the drawn figure: legs that go while the body stays (a second at walking pace, a hand's breadth covered)
+    for (let i = 0; i < N; i++) {
+      const X = sim.shown.x[i], Z = sim.shown.z[i];
+      if (sim.state[i] && sim.shown.speed[i] >= 0.4) { treadT[i] += DT; if (treadT[i] < 1) continue; if (Math.hypot(X - treadX[i], Z - treadZ[i]) < 0.25) { treads++; if (detail.length < 6) detail.push(`walker ${i} treads on the spot at ${X.toFixed(1)}, ${Z.toFixed(1)}`); } }
+      treadT[i] = 0; treadX[i] = X; treadZ[i] = Z;
+    }
     for (let i = 0; i < N; i++) {
       if (!sim.state[i]) { insideRun[i] = trackRun[i] = roadRun[i] = 0; lastEntered[i] = -1; continue; }
       // 2, 3: starting across a crossing
@@ -282,7 +290,7 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
         const eNow = sim.rE[L * MR + sim.rK[L]];
         const onUnmarked = sim.onEdgeCrossing[L] === -2 || sim.onEdgeCrossing[i] === -2 || (eNow >= 0 && places.roadEdge[eNow] === 2 && sim.state[L] === ST.walk) || (eNext >= 0 && places.roadEdge[eNext] === 2 && sim.state[L] !== ST.idle);
         const boarding = sim.act[i] === sim.ACT.vanish && sim.state[i] === ST.goto; // stepping up into a bus at the kerb
-        const crossingAlley = sim.state[i] === ST.goto && places.level(x, z); // (level with the lawn, once nothing is coming)
+        const crossingAlley = sim.state[L] === ST.goto && places.level(x, z); // (level with the lawn, once nothing is coming; who goes with him, too)
         if (places.roadClear(x, z) < -0.4 && !crossingAlley && !onUnmarked && !boarding && !nearCrossing(x, z, walkX, 1.2)) { roadRun[i] += 10 * DT; if (roadRun[i] > 1.0) { onRoad++; roadRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the road at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]} edge ${sim.rE[i * sim.P.maxRoute + sim.rK[i]]} leader ${sim.leader[i]}`); } } else if (roadRun[i] > 0) roadRun[i] = 0;
         const c = ti(x, z);
         if (c >= 0 && c < track.length && track[c] && !nearRailCrossing(x, z)) { trackRun[i] += 10 * DT; if (trackRun[i] > 0.5) { onTrack++; trackRun[i] = -1e9; if (detail.length < 6) detail.push(`walker ${i} on the tracks at ${x.toFixed(1)}, ${z.toFixed(1)} state ${sim.state[i]}`); } } else if (trackRun[i] > 0) trackRun[i] = 0;
@@ -327,9 +335,12 @@ for (const site of SITES.filter((x) => x.name.toLowerCase().includes(SITE_FILTER
   check(!redStart, 'nobody starts across a signalized crossing on stop (jaywalks aside)', `${redStart}`);
   check(!holdStart, 'nobody starts across the rail reservation during a train hold', `${holdStart}`);
   check(!overlapFail, 'no two walkers overlap for more than 3 s', `${overlapFail}, longest ${worstOverlap.toFixed(1)} s`);
+  check(!treads, 'nobody treads on the spot', `${treads} s`);
   check(!stuckLong, 'nobody stands still for 90 s unless waiting, standing or sitting', `${stuckLong}`);
   check(!hotEmpty.length, 'every hotspot in the area has people at 13:00', hotEmpty.join(', '));
 }
+
+if (!SITE_FILTER) check(toBuses > 0, 'people get on the buses at their stops', `${toBuses}`);
 
 // ---- 8. fewer people, and more again, while running ------------------------------------------------
 // The camera stands at the focus and looks round once in 90 s. Whoever is in view may neither vanish nor appear
@@ -376,7 +387,8 @@ if ('share'.includes(SITE_FILTER.toLowerCase())) {
   // (a train that empties puts some over the target for a moment)
   check(counts[1] < counts[0] * 0.75 && over <= 25 && bikes[1] <= sim.NB / 2 && counts[3] > counts[0] * 0.85 && bikes[3] > bikes[1] * 1.5, 'the number follows the share while running', `${counts.join(', ')}, at most ${over} over the target; cyclists ${bikes.join(', ')}`);
   check(!vanished && !appeared, 'nobody vanishes or appears in view', `${vanished}, ${appeared}`);
-  check(waitLow / waitN >= Math.min(6, fullStops / 3) && halfStops >= fullStops * 0.6, 'people wait at the stops at half the share', `${(waitLow / waitN).toFixed(1)}, ${halfStops} of ${fullStops} at the start`);
+  // (5 to 17 on average over 18 crowds, before and after companions got on together: a train takes everybody along)
+  check(waitLow / waitN >= Math.min(4, fullStops / 3) && halfStops >= fullStops * 0.6, 'people wait at the stops at half the share', `${(waitLow / waitN).toFixed(1)}, ${halfStops} of ${fullStops} at the start`);
   check(!stray, 'everybody is in the slots the loops walk over', `${stray}`);
 }
 

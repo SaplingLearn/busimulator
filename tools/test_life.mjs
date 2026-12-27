@@ -25,6 +25,7 @@ import { createLife, startLife } from '../src/life.js';
 import { createTrainBoxes, createVehicleBodies, readFrame, timeOf } from '../src/life-core.js';
 import { createObstacles, KIND } from '../src/obstacles.js';
 import { buildRoadnet } from '../src/roadnet.js';
+import { joinLanes } from '../src/beyond-ways.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { DEEP } from '../src/streets/cutting.js';
 import { createDecks, markDecks } from '../src/streets/decks.js';
@@ -40,7 +41,8 @@ const check = (ok, label, detail = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL
 // ---- the main side's world, as much of it as src/life.js asks for -------------------------------------------
 const data = applyStreetRecords(json('data/ground.json'), json('data/street-records.json'));
 markDecks(data);
-const net = buildRoadnet(json('data/roadnet.json')), layout = buildTransitLayout(data);
+const raw = json('data/roadnet.json'); joinLanes(raw, json('data/beyond.json')); // as the game does
+const net = buildRoadnet(raw), layout = buildTransitLayout(data);
 const collision = buildCollision({ models: json('data/building-models.json'), footprints: json('data/building-footprints.json'), river: json('data/river.json'), glbSegments: decodeGlbSegments(read(BAKED_SEGMENTS_PATH)).segments });
 collision.setBounds(data.bounds); collision.addWalls(layout.walls, 'transit');
 const place = (lng, lat) => { const [x, z] = toWorld(lng, lat); return new THREE.Vector3(x, 0, z); };

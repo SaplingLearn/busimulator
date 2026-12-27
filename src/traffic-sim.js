@@ -121,6 +121,7 @@ const P = 8;              // lanes kept in each vehicle's path
 const LOOK = 90;          // m: path planned at least this far ahead
 const PCAP = 1024;        // people read per step
 const R_ = { none: 0, red: 1, lead: 2, yield: 3, box: 4, ped: 5, dwell: 6, stopsign: 7, rail: 8, corridor: 9 };
+const THIN = 0.5;
 export const REASON = R_;
 export const PALETTE = PAINT.concat(PAINT_WORK).map(([c]) => c)
   .concat([BUS_COLORS.body, BUS_COLORS.band, SHUTTLE_COLORS.body, SHUTTLE_COLORS.band], SHUTTLE_COLORS.wraps);
@@ -382,6 +383,11 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   const throughSet = new Set(T.throughClasses);
   const layerOf = new Int8Array(NL);
   for (const l of lanes) layerOf[l.id] = l.layer;
+  const nodeA = new Int32Array(NL), nodeB = new Int32Array(NL);
+  for (const l of lanes) { nodeA[l.id] = l.from >= 0 ? l.from : -1 - 2 * l.id; nodeB[l.id] = l.to >= 0 ? l.to : -2 - 2 * l.id; }
+  /** May vehicles on these lanes be in each other's way? Not a street and the bridge over it; but the street that leads
+   *  onto a bridge and the crossing where the bridge begins meet at one height, whatever their layers are called. */
+  const sameStorey = (a, b) => layerOf[a] === layerOf[b] || nodeA[a] === nodeA[b] || nodeA[a] === nodeB[b] || nodeB[a] === nodeA[b] || nodeB[a] === nodeB[b];
   const isThrough = new Uint8Array(NL), closed = new Uint8Array(NL), isConn = new Uint8Array(NL);
   const bbox = laneBoxes(lanes);
   for (const l of lanes) {
@@ -634,7 +640,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const cc = c + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
       for (let j = cellHead[cc]; j >= 0; j = cellNext[j]) {
-        if (layerOf[lane[j]] !== layerOf[laneId]) continue;
+        if (!sameStorey(lane[j], laneId)) continue;
         if (boxOverlap(cx, cz, h, L / 2 + 2.5, W / 2, x[j], z[j], heading[j], len[j] / 2, wid[j] / 2, 0.15)) return false;
       }
     }
@@ -742,7 +748,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
       const dens = densityOf(l);
       if (dens <= 0 || s1 - s0 < 6) continue;
       candLane[nCand] = id; candS0[nCand] = s0; candS1[nCand] = s1;
-      candTarget[nCand] = dens * (s1 - s0);
+      candTarget[nCand] = dens * (s1 - s0) * (1 - THIN * l.past / l.length); // fewer on their way in from outside the map: as many drive in as without it
       candCum[nCand] = (nCand ? candCum[nCand - 1] : 0) + candTarget[nCand];
       nCand++;
     }
@@ -952,7 +958,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
     for (let dj = -cr; dj <= cr; dj++) for (let di = -cr; di <= cr; di++) {
       const cc = c0 + dj * gw + di; if (cc < 0 || cc >= cellHead.length) continue;
       for (let j = cellHead[cc]; j >= 0 && nn < 64; j = cellNext[j]) {
-        if (j === i || layerOf[lane[j]] !== layerOf[lane[i]] || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
+        if (j === i || !sameStorey(lane[i], lane[j]) || onPath(i, lane[j]) || separated(lane[i], lane[j])) continue;
         // a standoff (each in the other's way) that has lasted: the older one squeezes past
         if ((stuckT[i] > T.ghostAfter || stuckT[j] > T.ghostAfter) && blockBy[j] === i && serial[i] < serial[j]) continue;
         // sibling-lane rear and merges are handled exactly in pathLeader
@@ -1648,7 +1654,7 @@ export function createTrafficSim({ net, signals, seed = 1, tunables = TRAFFIC, p
   return {
     TYPES, PALETTE, routes,
     get count() { return count; }, act,
-    x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, reason, still, lane, s, near, alive, accel: acc, serial,
+    x, z, heading, speed: v, x2, z2, h2, band, variant, dpark, latOff, gLane, get laneChanges() { return lcCount; }, layerOf, blockBy, stuckT, gap: gapOut, path, plen, P, type, color, brake, len, wid, dwell, reason, still, lane, s, near, alive, accel: acc, serial,
     reset, step, trainBoxes, setShare, get share() { return share; },
     get spawned() { return spawned; }, get removedStuck() { return removedStuck; },
     closed, badTurn, risky, separated, stopPos, stuckLog, waitingLegally,

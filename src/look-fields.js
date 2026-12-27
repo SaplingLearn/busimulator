@@ -114,7 +114,7 @@ export function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
   const px = new Uint8Array(w * h * 4);
   for (let i = 0, a = 0, b = 0; i < w * h; i++, a += 4, b += 5) {
     const e = sum[b + 3], soft = e > 0 ? LAMP_MOST * (1 - Math.exp(-e / LAMP_MOST)) / e : 0;
-    const q = i % w; if (!q || q === w - 1 || i < w || i >= w * (h - 1)) { px[a + 3] = 128; continue; } // no light on the rim: everything beyond the map reads it (src/far-land.js)
+    const q = i % w; if (!q || q === w - 1 || i < w || i >= w * (h - 1)) { px[a + 3] = 128; continue; } // no light on the rim: everything beyond the map reads it (src/beyond.js)
     for (let k = 0; k < 3; k++) px[a + k] = Math.min(255, Math.round(255 * Math.sqrt(sum[b + k] * soft / LAMP_MAX)));
     px[a + 3] = e > 0 ? Math.round(255 * sum[b + 4] / e) : 128;
   }
