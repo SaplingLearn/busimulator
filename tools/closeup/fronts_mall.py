@@ -69,6 +69,9 @@ def laboratories(mesh, b, ctx, vols):
         brick, L = f.storeys[1].brick(), w.L
         # out: the sheet of glass, its bars, the two dark doors, its lights
         K.clear_box(mesh, ctx, w, K.Rect(-.5, L + .5, -.6, y1 - .02))
+        bar = lambda mat, pts: mat.startswith("lmb_frame") and (lambda q: q[2] < 3.6 and q[3] < y1 + .3 and -.05 < q[4] and q[5] < 1 and -.5 < q[0] and q[1] < L + .5)(K.on(w, pts))
+        for tier in ("main", "detail"):
+            K.take(mesh, ctx, bar, tier)
         flat = lambda mat, pts: mat == f.storeys[0].mat and (lambda q: q[4] > -.02 and q[5] < .02 and q[3] < y1 + .02)(K.on(w, pts))
         K.take(mesh, ctx, flat, "main")
         K.clear_lit(ctx, w, K.Rect(-.1, L + .1, -1, y1))
@@ -288,7 +291,7 @@ def kilachand(mesh, b, ctx, vols):
         lobby = [(0, solid[0] - .05)] if w is south else [(solid[-1] + pw + .05, w.L)]
         for a in solid:
             w.box(mesh, "myles_gfrc", a, a + pw, -.2, y1 + .4, 0, .16, "flr")
-            w.box(mesh.close, "mall_gfrc_shade", a, a + pw, y1 / 2 - .008, y1 / 2 + .008, .16, .163, "f")
+            w.box(mesh.close, "mall_gfrc_shade", a, a + pw, y1 / 2 - .008, y1 / 2 + .008, .16, .17, "f")
         for a, z in zip(solid, solid[1:]):                     # a slim window between two of them
             r = K.Rect(a + pw + .1, z - .1, .9, y1 - .45)
             for y0, h in ((-.1, .9), (r.y1, y1 + .3)):
