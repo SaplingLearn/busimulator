@@ -495,6 +495,13 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
       const t = k / n;
       if (roadClear(nX[e.a] + (nX[e.b] - nX[e.a]) * t, nZ[e.a] + (nZ[e.b] - nZ[e.a]) * t) < -0.3) { roadEdge[e.id] = 2; break; }
     }
+    // (a metre of lane between two of those points)
+    const m = Math.ceil(e.length / 0.25);
+    for (let k = 0, run = 0; k <= m && !roadEdge[e.id]; k++) {
+      const t = k / m;
+      run = roadClear(nX[e.a] + (nX[e.b] - nX[e.a]) * t, nZ[e.a] + (nZ[e.b] - nZ[e.a]) * t) < -0.3 ? run + 1 : 0;
+      if (run >= 4) roadEdge[e.id] = 2;
+    }
   }
 
   // walk edges that run inside the fenced rail reservation away from a platform (a chord of the
@@ -542,6 +549,14 @@ export function* placesSteps({ net, collision, layout, ground = null, surface = 
     const x = (nX[e.a] + nX[e.b]) / 2, z = (nZ[e.a] + nZ[e.b]) / 2;
     if (railSlack(x, z) > -0.9) continue; // (rq: the rails there)
     if (Math.abs((nX[e.b] - nX[e.a]) * rq.ox + (nZ[e.b] - nZ[e.a]) * rq.oz) < 0.6 * rq.h * e.length) banned[e.id] = 1;
+  }
+
+  // a path that ends in the middle of a road leads nowhere: never used
+  const open = new Uint8Array(nX.length);
+  for (const e of W.edges) if (!banned[e.id]) { open[e.a]++; open[e.b]++; }
+  for (let more = true; more;) {
+    more = false;
+    for (const e of W.edges) for (const n of [e.a, e.b]) if (!banned[e.id] && open[n] === 1 && roadClear(nX[n], nZ[n]) < 0.1) { banned[e.id] = 1; open[e.a]--; open[e.b]--; more = true; }
   }
 
   // A point of the paths where a post, a tree or a hydrant stands (the paths are older than the street
