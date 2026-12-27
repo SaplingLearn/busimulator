@@ -70,7 +70,7 @@ streets baked again; its committed files are older than its sources.
 | Bay State Road at Deerfield, west, 13:00 | 226,861 / 51 | 230,660 / 51 | 233,896 / 51 |
 | Bay State Road at The Towers, east, 13:00 | 190,466 / 43 | 192,749 / 43 | 194,008 / 43 |
 
-This branch adds at most 3,200 triangles to a view and no draw call. **The view at the bank is over 450,000 on a fresh bake with or without it.**
+This branch adds at most 3,300 triangles to a view and no draw call. **The view at the bank is over 450,000 on a fresh bake with or without it.**
 Whether `keepBudget` brings it under while playing was not measured. All buildings: 399,867 main triangles (397,138 before), 839,950 detail (843,684).
 
 ## Bakes the merge needs
