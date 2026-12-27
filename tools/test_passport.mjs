@@ -28,10 +28,10 @@ const mid = (h) => (!h ? 13 : h[0] < h[1] ? (h[0] + h[1]) / 2 : ((h[0] + h[1] + 
 
 console.log('memory'); // (first, before the world fills it)
 {
-  const player = { position: { x: 480.5, y: 0, z: -20 }, cameraYaw: 0, cameraPitch: 0.3, flying: false }, clock = { hours: 3.9, day: 2 }, at = { player, clock }, pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 200000;
-  let per = Infinity; // the least of a few goes: the first ones still hold what the engine needs to make the code fast
-  for (let go = 0; go < 5; go++) { globalThis.gc?.(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < STEPS; i++) { player.position.x = 480.5 + (i % 40); pass.update(0.3, at, out); } per = Math.min(per, (process.memoryUsage().heapUsed - before) / STEPS); }
-  check(!globalThis.gc || per < 16, 'next to nothing is allocated from look to look', globalThis.gc ? `${per.toFixed(2)} bytes` : 'not measured: node --expose-gc');
+  const player = { position: { x: 480.5, y: 0, z: -20 }, cameraYaw: 0, cameraPitch: 0.3, flying: false }, clock = { hours: 3.9, day: 2 }, at = { player, clock }, pass = createPassport({ storage: null, clock, events: EVENTS }), out = { inside: null, room: null }, STEPS = 100000;
+  let per = Infinity; // the least of a few goes: the first ones still hold what the engine needs to make the code fast, and on a busy machine that takes longer
+  for (let go = 0; go < 60 && per >= 8; go++) { globalThis.gc?.(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < STEPS; i++) { player.position.x = 480.5 + (i % 40); pass.update(0.3, at, out); } per = Math.min(per, (process.memoryUsage().heapUsed - before) / STEPS); }
+  check(!globalThis.gc || per < 8, 'next to nothing is allocated from look to look', globalThis.gc ? `${per.toFixed(2)} bytes` : 'not measured: node --expose-gc');
 }
 
 console.log('\nplaces');

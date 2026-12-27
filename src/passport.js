@@ -97,16 +97,18 @@ export function createPassport({ storage, clock = null, places = PLACES, events 
       const x = p.position.x, y = p.position.y, z = p.position.z, hours = ctx.clock.hours, inside = interiors?.inside ?? null;
       const ref = inside ? inside.ref : '', room = inside ? interiors.room.name : '';
       for (let i = 0; i < places.length; i++) {
-        const q = places[i], dx = q.x - x, dz = q.z - z;
-        if ((q.inside ? inside : dx * dx + dz * dz <= q.r * q.r) && !api.has('place', q.id) && isAt(q, x, y, z, p.cameraYaw, p.cameraPitch, hours, ref, room)) api.add('place', q.id);
+        const q = places[i], dx = spots[i * 3] - x, dz = spots[i * 3 + 1] - z;
+        if ((q.inside ? inside : dx * dx + dz * dz <= spots[i * 3 + 2]) && !api.has('place', q.id) && isAt(q, x, y, z, p.cameraYaw, p.cameraPitch, hours, ref, room)) api.add('place', q.id);
       }
       if (inside) return;
       for (let i = 0; i < events.length; i++) {
-        const e = events[i], dx = e.at.x - x, dz = e.at.z - z, r = e.at.r + AT_EVENT;
-        if (dx * dx + dz * dz < r * r && !api.has('event', e.id) && e.open(hours, ctx.clock.day ?? 0)) api.add('event', e.id);
+        const e = events[i], dx = stands[i * 3] - x, dz = stands[i * 3 + 1] - z;
+        if (dx * dx + dz * dz < stands[i * 3 + 2] && !api.has('event', e.id) && e.open(hours, ctx.clock.day ?? 0)) api.add('event', e.id);
       }
     },
   };
+  // x, z and the square of the radius of each: read out of objects of many shapes, every number would be a new object
+  const spots = Float64Array.from(places.flatMap((p) => [p.x, p.z, p.r * p.r])), stands = Float64Array.from(events.flatMap(({ at }) => [at.x, at.z, (at.r + AT_EVENT) ** 2]));
   const wait = new Float64Array(1); // (a number kept in a closure is a new object at every change)
   return api;
 }
