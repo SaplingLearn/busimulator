@@ -362,6 +362,11 @@ class Site:
         at = min(nb - 1, max(0, int(sd / step)))
         return min(hit + [at]), max(hit + [at]) + 1
 
+    def bends(self, e):
+        """Is it a piece of a round corner or a bay? Then it has narrow windows, however short: a curve of bare pieces is a bare wall."""
+        i, W = self.lot.walls.index(e), self.lot.walls
+        return e.w.L > max(1.5, self.p.bay * 0.45) and any(0.55 < q.n[0] * e.n[0] + q.n[1] * e.n[1] < 0.99 for q in (W[i - 1], W[(i + 1) % len(W)]))
+
     def rollers(self, w):
         """The roller doors of docks and garages in a wall: [(metres along it, half as wide)]."""
         at = [(w.s(q), half) for q, u, half in _mouths(self.ctx) if abs(u[0] * w.u[0] + u[1] * w.u[1]) > 0.99 and math.dist(q, w.p(w.s(q))) < 0.8]
@@ -424,7 +429,7 @@ class Site:
             if e.shut >= self.top - 0.05:
                 continue
             w = e.w if not any(e.cut) else e.w.cut(e.cut[0], e.w.L - e.cut[1])
-            nb = 0 if e.blind or w.L < self.p.bay * 0.6 else max(1, round(w.L / self.p.bay))
+            nb = 0 if e.blind or w.L < self.p.bay * 0.6 and not self.bends(e) else max(1, round(w.L / self.p.bay))
             if not nb or not e.seen:
                 self.blank(w, e.shut or -0.25, self.top)
                 continue
@@ -1293,7 +1298,7 @@ def mass(s):
             continue
         foot = max(e.shut, s.base)
         under = under or p.foot and not e.shut
-        nb = 0 if e.blind or w.L < 3.4 else max(1, round(w.L / p.bay))
+        nb = 0 if e.blind or w.L < 3.4 and not s.bends(e) else max(1, round(w.L / p.bay))
         street = e.faces and e.street < LIGHT
         seen = street or ((here[0] - p.x) * e.n[0] - p.y * e.n[1]) / away > -0.12
         first = next(k for k in range(p.levels) if s.ys[k + 1] > foot + 0.5 or k == p.levels - 1)
