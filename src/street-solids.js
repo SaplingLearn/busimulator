@@ -16,6 +16,7 @@
 
 import { baked, breathe } from './baked.js';
 import { GARDEN, hang } from './furniture/bollards.js';
+import { landY } from './land.js';
 import { busStopWalls } from './bus-stops.js';
 import { trunkRadius } from './trees/stand.js';
 import { ARENA_MASTS } from './arena-plaza.js';
@@ -31,13 +32,14 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   if (!col?.addDrawn) return { walls: 0, ms: 0 };
   const walls = [];
 
+  // (heights count from the ground there: src/land.js)
   // ---- trees: the trunk at knee height as src/trees/ draws it; shrubs stop nobody ---------------------------
   for (const t of ctx.ground?.treePlan?.trees ?? []) { const r = trunkRadius(t); if (r) walls.push(post(t.x, t.z, r, 3, 'tree')); }
   for (const s of treesLandscape?.solid ?? []) walls.push(s);
 
   // ---- lamps; signal poles; walk-signal and cyclist-signal posts ---------
   const L = cityLights?.lamps ?? [], foot = cityLights?.lampY0; // (foot: a lamp on a bridge stands on its deck)
-  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp', foot?.[i / 4] ?? 0));
+  for (let i = 0; i + 3 < L.length; i += 4) walls.push(post(L[i], L[i + 1], L[i + 3] === 1 ? 0.07 : 0.13, 3, 'lamp', (foot?.[i / 4] ?? landY(L[i], L[i + 1])) - landY(L[i], L[i + 1])));
   const hw = traffic?.hardware;
   for (const p of hw?.poles ?? []) walls.push(post(p.x, p.z, 0.15, 3, 'signal pole'));
   for (const p of hw?.posts ?? []) walls.push(post(p.x, p.z, 0.08, 3, 'signal post'));
@@ -50,7 +52,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   const along = (x, z, h, half, r, top, name) => ({ ax: x - Math.cos(h) * half, az: z + Math.sin(h) * half, bx: x + Math.cos(h) * half, bz: z - Math.sin(h) * half, top, pad: r, name });
   for (const it of streetFurniture?.items ?? []) {
     if (it.t === 'bollard' && it.v === 3) { const c = Math.cos(it.h), s = Math.sin(it.h), a = hang(0), b = hang(1); walls.push({ ax: it.x + a[0] * c, az: it.z - a[0] * s, bx: it.x + b[0] * c, bz: it.z - b[0] * s, base: (it.y ?? 0) + GARDEN.y - GARDEN.sag, top: (it.y ?? 0) + GARDEN.y, name: 'chain between bollards' }); }
-    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', it.y ?? 0));
+    if (it.t === 'sign' || it.t === 'blade' || (it.t === 'signpost' && it.v !== 1)) walls.push(post(it.x, it.z, 0.04, 3, it.t === 'blade' ? 'street-name post' : 'sign post', (it.y ?? 0) - landY(it.x, it.z)));
   }
 
   // ---- the trolley poles beside the tracks ------------------------------------------------------------------
@@ -76,7 +78,7 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   await breathe();
   let n = col.addWalls(walls, 'street-solid', { extra: true });
-  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, w.base ?? 0])));
+  people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, (w.base ?? 0) + landY((w.ax + w.bx) / 2, w.az)])));
 
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)

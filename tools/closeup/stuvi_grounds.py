@@ -7,6 +7,7 @@ Sources, and what is not known: refs/survey/stuvi-grounds.md. World metres, x ea
 import math
 
 from . import kit as K
+from .land import lowered
 
 G = None  # the generator's namespace, set by closeup.load()
 
@@ -30,11 +31,12 @@ def loc(p):
 
 def finish(mesh, b, ctx, vols, top):
     low_wall(mesh, PARAPET, 1.02, .175)
-    low_wall(mesh, NORTH_WALL, .92, .15)
     low_wall(mesh, ALLEY_WALL, .85, .2)
     # the bank behind the court's raised edge (seat or kerb: NOT RESOLVED), half a metre up as measured
     arc = [(COURT[0] + SEAT_R * math.cos(math.radians(a)), COURT[1] - SEAT_R * math.sin(math.radians(a))) for a in range(14, 121, 7)]
-    raised(mesh, NORTH_WALL[:-1] + [(-673, -282.3)] + arc + [(-706, -294.6)], .45, .4)
+    with lowered(mesh):                             # the north court lies on Buick Street's level
+        low_wall(mesh, NORTH_WALL, .92, .15)
+        raised(mesh, NORTH_WALL[:-1] + [(-673, -282.3)] + arc + [(-706, -294.6)], .45, .4)
     raised(mesh, STEPS_BED, .5, .3)
     railing(mesh, RAILING)
     stone(mesh, STONE_AT)

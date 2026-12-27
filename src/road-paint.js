@@ -62,14 +62,14 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
     return false;
   };
   const kindOf = (name) => PAINT_LINES.findIndex((k) => k.name === name);
-  /** `off` m left of a lane or bikeway, cut to where it may be painted */
+  /** `off` m left of a lane or bikeway (a number, or f(0..1 along it)), cut to where it may be painted */
   function paint(name, l, off, least, layer = l.layer ?? 0, road = l.road ?? -1, also = null) {
     const n = Math.max(1, Math.round(l.length / STEP)); let cur = null, dir = 0;
     const flush = () => { if (cur && cur.len >= least) { cur.pts.push(cur.x, cur.z); lines.push([kindOf(name), cur.pts, layer]); } cur = null; };
     for (let k = 0; k <= n; k++) {
       net.sampleLane(l, (l.length * k) / n, o);
-      const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), x = o.x + uz * off, z = o.z - ux * off;
-      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bike' || name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz));
+      const ux = -Math.sin(o.heading), uz = -Math.cos(o.heading), w = typeof off === 'number' ? off : off(k / n), x = o.x + uz * w, z = o.z - ux * w;
+      const ok = shape.layer(x, z) === layer && shape.clear(x, z) < -0.15 && !crossed(x, z, ux, uz, road, layer) && (name === 'bike' || name === 'bikeDots' || !onWalk(x, z)) && (!also || also(x, z, ux, uz, (l.length * k) / n));
       if (!ok) { flush(); continue; }
       if (!cur) { cur = { pts: [x, z], x, z, len: 0 }; dir = o.heading; continue; }
       cur.len += Math.hypot(x - cur.x, z - cur.z);
@@ -134,6 +134,22 @@ export function roadPaint(net, shape, chainageOf, data = {}) {
       paint('bike', b, (sg * BIKE_W) / 2, 5, ly, -1, (x, z, ux, uz) => !dotted(x, z, ux, uz, ly));
       paint('bikeDots', b, (sg * BIKE_W) / 2, 1.8, ly, -1, (x, z, ux, uz) => dotted(x, z, ux, uz, ly));
     }
+  }
+  // between the pieces of a street: the lane lines run on where lanes only part or meet, and as far as the crosswalk before a
+  // signal that stands back from it; a bicycle lane is dotted from one side of a junction to the other
+  const open = new Set(net.lanes.filter((l) => l.kind === 'connector' && l.turn !== 's' && l.turn !== 'u' && !minor.has(l)).map((l) => l.from)), ahead = net.lanes.filter((l) => l.kind === 'connector' && l.turn === 's' && l.length > 2 && !minor.has(l));
+  const beforeWalk = (l) => { for (let s = 0; s < Math.min(l.length, 28); s += 0.5) { net.sampleLane(l, s, o); if (onWalk(o.x, o.z)) return s; } return 0; };
+  for (const a of ahead) {
+    const l = net.lanes[a.source], n = net.lanes[a.next[0]]; if (!l || !n || (l.layer ?? 0) !== (a.layer ?? 0) || (n.layer ?? 0) !== (a.layer ?? 0)) continue;
+    if (!ahead.some((b) => { const p = net.lanes[b.source], q = net.lanes[b.next[0]]; return b.from === a.from && p?.road === l.road && p.dir === l.dir && p.index === l.index + 1 && q?.road === n.road && q.dir === n.dir && q.index === n.index + 1; })) continue;
+    const signal = net.intersections[a.from]?.signal >= 0; if (!signal && open.has(a.from)) continue;
+    const end = signal ? beforeWalk(a) : a.length; if (end < 3) continue;
+    paint('lane', a, (t) => (l.width + (n.width - l.width) * t) / 2, 2, a.layer ?? 0, l.road, (x, z, ux, uz, s) => s <= end);
+  }
+  const painted = (b) => b?.kind === 'lane', into = new Map(); for (const b of net.bikeways) for (const i of b.next) (into.get(i) ?? into.set(i, []).get(i)).push(b);
+  for (const b of net.bikeways) if (b.kind === 'connector' && b.length > 4 && b.next.some((i) => painted(net.bikeways[i])) && into.get(b.id)?.some(painted)) {
+    net.sampleLane(b, 0.1, o); const h = o.heading; net.sampleLane(b, b.length - 0.1, o); if (Math.cos(o.heading - h) < 0.8) continue;
+    for (const sg of [1, -1]) paint('bikeDots', b, (sg * BIKE_W) / 2, 1.8, 0, -1, (x, z) => !onWalk(x, z)); // (on the ground: a road on a deck has its own)
   }
   // hatched strips: their edges, and bars that slant away from the traffic
   const marksAt = [];

@@ -85,7 +85,7 @@ def design(b, v):
     known = G.ROWS_KNOWN.get(b.ref) or {}
     r = K.rng(b, "rows_windows")
     idiom = rs.get("idiom") or ("terrace" if o.get("shop") else "italianate")
-    d = {"idiom": idiom, "trim": G.row_trim_mat(v, o.get("pat")), "known": known, "base": bool(rs.get("base")), "course": rs.get("course")}
+    d = {"idiom": idiom, "trim": G.row_trim_mat(v, o.get("pat")), "known": known, "base": bool(rs.get("base")), "cream": known.get("cream"), "course": rs.get("course")}
     group = known if known.get("left") else None                    # rows built as one design: one choice for all
     pick = (lambda opts: opts[0]) if group else (lambda opts: opts[r.randrange(len(opts))])
     d["lights"], d["head"] = pick(SASHES[idiom]), pick(HEADS[idiom])
@@ -101,6 +101,8 @@ def design(b, v):
     r.random()
     d["panel"] = "stone" if stone or d["trim"] == "row_trim_brown" or known.get("left") or r.random() < {"classical": .6, "federal": .5}.get(idiom, .25) else "brick"
     d["rear_head"] = "flat" if stone or r.random() < 0.45 else "segmental" if r.random() < 0.6 else "brick_splayed"
+    if d["cream"]:
+        d["head"], d["panel"] = "lintel", "brick"
     d["rng"] = r
     return d
 
@@ -260,9 +262,10 @@ def _upper(c, w, s, r, d, kind, trim, front):
     h = min(.36, max(.23, found[5].y1 + found[0] * found[2] - op.y1 + .006)) if found and found[0] >= 1 else .23
     brick = kind in ("brick_key", "brick_splayed", "soldier", "segmental")
     taper = front and kind in ("splayed", "key", "brick_key", "brick_splayed", "segmental")
-    if "head" not in d["masked"]:
+    if "head" not in d["masked"] and not d["bare"]:
         s.hide(c, r, "over", over=0 if taper else h)
-    _hide_sill(c, s, r, .12, d)
+    if not d["bare"]:
+        _hide_sill(c, s, r, .12, d)
     ear, over = _painted_ear(s, r)
     w.box(c, trim, max(0, op.u0 - ear), min(w.L, op.u1 + ear), op.y0 - .11, op.y0 - .005, 0, .075, sides)
     if taper:
@@ -285,7 +288,7 @@ def dress(c, w, s, r, d, role, k, far=None, course=False, french=None, up=0.0, n
     e = (2 if y < 4.6 else 1 if y < UPPER else 0) if front else 0 if role in ("slot", "high") else (2 if y < 3.2 and near else 1 if y < 4.6 else 0)
     d["sash"] = {G.B_BROWNSTONE: "rows_sash_brown", G.B_CAS_1: "kit_black", G.B_LIME_STRIP: "kit_black"}.get(s.band, "rows_sash_white")
     d["masked"] = ""
-    d["bare"] = d["base"] and k == 1 and front                     # nothing painted shows through the stone sheet (_base)
+    d["bare"] = (d["cream"] or d["base"] and k == 1) and front                     # nothing painted shows through the stone sheet (_base)
     # on a narrow facet the head and the sill keep clear of the arris
     room = min(r.u, w.L - r.u) - r.opening.w / 2 - .03 if role == "bay" else 1.0
     ears = max(.03, min(.1, room))
@@ -459,10 +462,10 @@ def _balcony(c, b, d, spec):
 
 # ---- the building -----------------------------------------------------------------------------------
 
-def _base(mesh, front, o=.012):
+def _base(mesh, front, o=.012, mat="wall_limestone", k=1):
     """A pale stone parlour storey under a brick front: the storey's brick covered in stone, its windows left
     open. The sheets of neighbouring facets run on at the arris until they meet, or the brick shows between them."""
-    walls = [(f.w, next((s for s in f.storeys if s.k == 1), None)) for f, _ in front]
+    walls = [(f.w, next((s for s in f.storeys if s.k == k), None)) for f, _ in front]
     flat = {f.w for f, role in front if role == "front"}
     for w, s in walls:
         if not s:
@@ -478,13 +481,15 @@ def _base(mesh, front, o=.012):
             if w in flat and not any(t is not w and (_near(p, t.a, .02) or _near(p, t.b, .02)) for t, _ in walls):
                 t = K.Wall(p, G.row_off(p, w.n, -.7), w.eu if i else (-w.eu[0], -w.eu[1]))
                 u0, u1 = (-o, .7) if _near(t.a, p) else (0, .7 + o)
-                t.rect(mesh, "wall_limestone", u0, u1, s.y0, s.y1, o)
+                t.rect(mesh, mat, u0, u1, s.y0, s.y1, o)
                 ends[i] += o if i else -o
         a, b = ends
         rs = [r.painted for r in s.windows]
+        if mat != "wall_limestone" and k:                          # up to the sill: under a bay's sill course the painted one would show
+            rs = [K.Rect(r.u0, r.u1, max(r.y0, q.opening.y0 - .09), r.y1) for r, q in zip(rs, s.windows)]
         lo, hi = min([r.y0 for r in rs] or [s.y1]), max([r.y1 for r in rs] or [s.y1])
         for u0, u1, y0, y1 in [(a, b, s.y0, lo), (a, b, hi, s.y1)] + [(p, q, lo, hi) for p, q in w.spans([(r.u0, r.u1) for r in rs], a, b, least=.002)]:
-            w.rect(mesh, "wall_limestone", u0, u1, y0, y1, o)
+            w.rect(mesh, mat, u0, u1, y0, y1, o)
 
 
 def _covered(c, ctx, w, r):
@@ -555,6 +560,10 @@ def finish(mesh, b, ctx, vols, top):
             f.storeys = keep[id(f)]
     if d["base"]:
         _base(mesh, front)
+    if d["cream"]:                                                 # cream brick over the painted red, a pale stone basement
+        d["brick"] = d["cream"]
+        for k in range(len(d["ys"]) - 1):
+            _base(mesh, front, mat=d["cream"] if k else "trim_stone", k=k)
 
     # the street front
     sills = [{} for _ in bays]

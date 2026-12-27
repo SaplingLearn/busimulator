@@ -68,7 +68,6 @@ NOT RESOLVED:
 4. The leaf of the street door (hidden by a car in 2011), and whether the tall sign, posts and chain of 2011 remain: left out.
 5. Items 1 and 2: the town's drawings, ZBA case 2021-000088, or one photo from the pavement.
 
-## Neighbour, not touched
+## Neighbour
 
-874-880 (`way/1189678818`) stands 9.7 m high in the game; lidar gives a parapet of about 7.5 m (urns higher). It should
-be lower than 860-872.
+874-880 (`way/1189678818`) is built since, with the heights of the lidar: `avenue-west-as-built.md`.

@@ -14,6 +14,7 @@ import { createSignals } from '../src/signals.js';
 import { buildTransitLayout } from '../src/transit-data.js';
 import { buildPlaces } from '../src/people-places.js';
 import { placeLamps } from '../src/citylights-place.js';
+import { driveEnds } from '../src/drive-shape.js';
 import { placeStreetFurniture, streetFurnitureAvoidList, streetFurnitureWalls } from '../src/street-furniture-place.js';
 import { applyStreetRecords } from '../src/street-records.js';
 import { knownKind } from '../src/trees/place.js';
@@ -65,6 +66,12 @@ for (const [name, list, clear] of [['trees', R.trees, 0.35], ['lamps', R.lamps, 
 
 console.log('3. what the game places');
 const lamps = lampsFor(ground), items = furnitureFor(ground, lamps), again = furnitureFor(ground, lampsFor(ground));
+{ // rows of bollards close drives that end at nothing: not an aisle of a car park, not a garage (its open bay is no solid, so the mapped outline counts)
+  const inside = (rings, x, z) => { let k = false; for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) k = !k; return k; };
+  const posts = items.filter((i) => i.t === 'bollard'), ends = driveEnds(surface.roads, surface.ways ?? surface.roads, (x, z) => surface.isRoad(x, z)), rows = ends.filter((e) => posts.filter((b) => Math.hypot(b.x - e.x, b.z - e.z) < e.half + 0.6).length > 1);
+  const lot = rows.filter((e) => [-1, 1].some((d) => (ground.areas.parking ?? []).some((q) => inside(q, e.x + e.ux * d, e.z + e.uz * d)))), bay = rows.filter((e) => [0.5, 2, 4].some((d) => collision.outlined(e.x + e.ux * d, e.z + e.uz * d)));
+  check(rows.length > 20 && !lot.length && !bay.length, 'no bollards across an aisle of a car park or before a garage', `${rows.length} rows: ${lot.length}, ${bay.length} ${[...lot, ...bay].slice(0, 3).map((e) => `${e.x.toFixed(0)},${e.z.toFixed(0)}`).join(' ')}`);
+}
 check(JSON.stringify(items) === JSON.stringify(again), 'the same every time', `${items.length} items, ${lamps.length} lamps`);
 check(R.lamps.every((l, i) => lamps[i].x === l.x && lamps[i].z === l.z), 'every recorded lamp stands where the record has it', R.lamps.length);
 check(!lamps.slice(R.lamps.length).some((l) => l.kind === 0 && R.covered('lamps', l.x, l.z)), 'no street lamp by rule inside Boston');

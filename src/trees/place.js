@@ -51,6 +51,10 @@ const BY_PLACE = { // [kind, share], trunk m low..high, where neither list nor m
   avenue: { mix: [['honeylocust', 3], ['pagoda', 2], ['laceelm', 2], ['maple', 2], ['elm', 1]], dbh: [0.1, 0.24] },
   side: { mix: [['maple', 3], ['linden', 2], ['pear', 2], ['honeylocust', 2], ['zelkova', 1]], dbh: [0.12, 0.34] },
   plaza: { mix: [['honeylocust', 3], ['cherry', 2], ['pear', 1]], dbh: [0.1, 0.2] },
+  yard: { mix: [['maple', 5], ['oak', 3], ['linden', 2], ['pagoda', 2], ['cherry', 2], ['elm', 1], ['sweetgum', 1], ['conifer', 1]], dbh: [0.16, 0.62] },   // back gardens
+  grove: { mix: [['oak', 4], ['maple', 4], ['pagoda', 2], ['linden', 2], ['elm', 1]], dbh: [0.2, 0.66] },
+  back: { mix: [['pagoda', 4], ['maple', 3], ['laceelm', 1], ['elm', 1]], dbh: [0.1, 0.36] },  // what comes up by itself behind buildings
+  needles: { mix: [['conifer', 3], ['pine', 1]], dbh: [0.16, 0.42] },
   lot: { mix: [['pear', 2], ['maple', 2], ['ginkgo', 1]], dbh: [0.1, 0.24] },
 };
 

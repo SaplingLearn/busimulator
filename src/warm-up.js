@@ -29,7 +29,7 @@ export function warmUp(renderer, camera, scene, target) {
   group.add(
     standIn(makeMaterial(plain, atlas, true), { uv: 2 }),
     standIn(makeMaterial(plain, null, true)),
-    standIn(ground.pave, { ground: 4 }), standIn(ground.road, { ground: 4 }), standIn(ground.opening),
+    standIn(ground.pave, { ground: 4 }), standIn(ground.road, { ground: 4 }), standIn(ground.opening), standIn(ground.lowDepth),
     standIn(streetMaterial(), { aStreet: 3 }), // the kerbs
     new THREE.Mesh(new THREE.PlaneGeometry(), ground.plate),
   );

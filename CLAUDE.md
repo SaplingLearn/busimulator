@@ -8,7 +8,8 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             surface (kerbs), collision, transit, road network, people (3 seeds), traffic, street records,
+    npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, rooms, river, levels, water, collision, border,
+                         insides, doors, occlusion, transit, road network, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -16,14 +17,24 @@ Bakes, in dependency order. Run the ones downstream of whatever you changed:
 
     npm run ground        fetch map data -> public/data/ground.json   (needs the internet: Overpass)
     npm run ground:patch  widen Commonwealth Ave in ground.json       (after `ground`, and after `buildings`: the lawns; idempotent)
-    npm run buildings     tools/make_building_models.py --lights -> buildings glb, the detail file, building json, lit-windows.bin
+    npm run buildings     tools/make_building_models.py --lights --facades -> buildings glb, the detail file, building json,
+                          lit-windows.bin, and tools/interiors/facades.json (where the doors and windows really are)
+    npm run interiors     tools/make_interiors.py -> public/interiors/ (after `buildings`, or a change in tools/interiors/)
     npm run collision     re-bake public/data/collision-glb-segments.bin (after `buildings` or props changes)
     npm run roadnet       bake public/data/roadnet.json (after ground, ground:patch, src/transit-data.js or building outline changes)
     npm run records       bake public/data/street-records.json: where trees, lamps, hydrants, signs ... really stand
                           (after ground, ground:patch, roadnet or building changes; offline from tools/city-snapshot/;
                           `-- --refresh` fetches the public records again)
+    npm run cover         bake public/data/cover.json: what lies where the map names nothing (yards, courts, lots, lawns, rail yard), its
+                          trees, parking bays and the railway's fence (2 min; after ground, ground:patch, buildings, roadnet, records;
+                          --look file.ppm draws it, --check measures the ground that is still bare)
+    npm run beyond        bake public/data/beyond.json, beyond.bin: the town round the map (after `ground` or `ground:patch`;
+                          offline from tools/beyond-snapshot/; tools/fetch_beyond.mjs fetches that again)
     npm run streets       bake public/models/streets-close.bin from tools/streets/parts (1 s; NOT committed; after any
                           change of ground, roadnet, records or what places lamps, trees, furniture). npm run streets:check checks it
+
+    npm run rooms         paint public/models/rooms.png, the furniture behind the ground-floor windows
+                          (a few seconds; after a change of tools/bake_rooms.mjs or of the list in src/room-sheet.js)
 
 The road network reads the recorded signals from street-records.json, and the records are cleaned against
 its cycle tracks and crossings: after `npm run roadnet` run `npm run records`.
@@ -36,9 +47,11 @@ compression); that is fine, but always re-run `npm run collision` after regenera
 - No BU logos, seal, mascot or wordmarks. No real business, brand, agency or vehicle-maker names
   or logos, and no lettering of real organisations, on anything. (The arena's existing painted
   name is the one exception the owner allowed.) No roof sign at Kenmore.
+- Shop signs carry words: each keeps the real sign's kind, shape, place, main colours and light, and says a word of
+  the trade or an invented name that hints at it, never the real name, logo, mascot, slogan or letter style.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
   texture, and no measurements or geometry are taken from Google's 3D view.
-- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits and "Independent fan project, not affiliated with
+- The page keeps "© OpenStreetMap contributors", the City of Boston and City of Cambridge record credits, the MassGIS and NOAA land cover credit and "Independent fan project, not affiliated with
   Boston University".
 - The scene shows the campus finished: Warren Towers has no scaffolding.
 - Stylized low-poly, flat colours, MeshLambert or a shader that matches it. No photo textures.
@@ -52,18 +65,27 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Area | Files |
 |---|---|
 | Buildings (generated) | `tools/make_building_models.py`: generic types plus one `landmark_*` function per landmark. `docs/plan-facade-pass.md` explains the two tiers (`mesh` for the silhouette, `mesh.detail` for close-up pieces), the painted atlas and who owns which functions |
+| The town outside the map | `tools/bake_beyond.mjs` (what is where), `src/beyond-ways.js` (the first 130 m of its streets are ordinary ground, and traffic drives out there and comes from there), `src/beyond.js` (houses, painted ground, river banks, bridges; trees and lamps go into the forest and the city lights), `src/beyond-walls.js` (windows by shader). Nobody can go there. `?beyond=0` leaves out all but the streets |
+| Rooms behind windows | `src/building-glass.js` (panes, mirror, which room), `src/room-kits.js` (what stands where in each of the furnished rooms, and which look of front gets which), `src/room-shader.js` (draws them), `src/room-sheet.js` + `tools/bake_rooms.mjs` (the painted sheet). No geometry: a room costs no triangle and no draw call. The lit windows at night draw the same room. Look at all of them at `/dev/rooms.html` |
 | Background houses | `tools/closeup/backdrop.py`: every mapped building of the walkable map (and 50 m beyond) that nothing else models, picked by rule, so one that gets a model of its own drops out. How they are built up: the rules in `tools/closeup/grammar*.py`; a wall stays bare only against a neighbour or where nobody can see it. Manifest entries carry `backdrop`; `yard` and `walk` become lawns in `npm run ground:patch`. Heights: map tags, else an estimate by kind and size. The street's close tier leaves their walls and doors alone (`S.backdrop` in `tools/streets/site.mjs`) |
 | Bare fronts and blank walls | `tools/closeup/fronts_kit.py` (`entrance`, `lobby_front`, `bare_wall`; `docs/closeup-kit.md`), one `fronts_<area>.py` each; `refs/survey/bare-fronts.md` |
+| Shop signs, street numbers | `tools/closeup/signs.py` (letters as flat faces, the sign bodies, placing in front of what is modelled) and `tools/closeup/signs_table.py` (one row per sign: place, form, colours, text). `sg_lit_` colours shine while the shops are open (`signlit` in `src/building-surface.js`). Sources: `refs/survey/signs.md` |
 | Loading screen, entry | `index.html` (`#loading`, and the lines of script that speak when the game's own never comes), `src/loading.js` (bar, downloads tried again, no key before the player is in), `theRest()` and `settle()` in `src/main.js`. A new system in `src/world-start.js` may get a line in `STAGES`; a big new file one in `FILES`. `node tools/test_loading.mjs` (not in `npm test`) |
 | Start menu | `src/menu.js`: the map with the train that shows the progress, then the stops to start from (`PLACES`), time of day, character, graphics. Its HTML and CSS are in `index.html`; the font is `public/fonts/overpass.woff2` (OFL) |
 | Static world, culling | `src/buildings.js`, `src/atlas.js`, `src/ground.js`, `src/chunks.js`, `src/culling.js`, `src/occlusion.js` |
+| Ground the map does not name (yards, courts, lots, rail yard), its trees and parking bays | `tools/bake_cover.mjs` (from `tools/city-snapshot/massgis-land-cover.bin.gz`), `tools/cover/`, `src/cover.js`; painted in `src/ground.js`, trees through `src/trees-landscape.js`, cars in lots `src/traffic.js` |
 | Road and sidewalk heights, kerbs | `src/surface.js` (`surfaceY(x, z)`: 0 sidewalk, -0.15 road; kerb lines, ramps, aprons; pure), `src/surface-levels.js` (the heights), `src/street-kerbs.js` (draws kerbs, ramps, aprons). The drawing order that makes the step work is at the top of `src/ground.js` |
+| Ground lower than the avenue (Student Village I: steps, north court, car park) | `src/land.js` (`landY`; `decks.groundY / standY / laneY` add it to `surfaceY`, so ask those where somebody stands), `src/land-data.js` (written by `tools/fit_land.py`), `src/streets/land-draw.js`, `tools/closeup/land.py`, `tools/test_land.mjs`. The collision world counts heights from the ground there. Sources: `refs/survey/stuvi-levels.md` |
 | Ground markings | `src/markings.js` (one batch per level); lane paint is worked out in the bake by `src/road-paint.js` |
+| Playing fields and courts: lines, goals, nets, hoops, bases, dugouts, stands, fences, light masts | one plan in `src/sports-fields.js` from `src/sports-data.js` (`tools/fetch_sports.mjs`); painted in `src/markings.js`, stands through `tools/streets/parts/sports.mjs` and `railings.mjs` (after a change `npm run streets`), light in `src/citylights.js`. The ballpark and the hockey field on the garage roof are in `tools/make_building_models.py`. Test: `node tools/test_sports.mjs` |
+| Sidewalks up to the houses, driveways, cycle tracks as paved | `src/ground-paving.js` (the walk on to the walls and its course of pavers, the avenue's brick strip, plaza borders, `trackRuns`), `src/drive-shape.js` (even sides and square ends of driveways; bollards at dead ends in `src/street-furniture-place.js`). Pure, run in the bake |
 | What the ground is (street, driveway, railway, sidewalk) | `src/street-shape.js`, from the true kerbs of `src/surface.js` |
 | Draw calls without multi-draw, uploads | `src/multi-draw.js` (stands in for the extension: joins ranges, instanced draws), `src/send.js` (sends only the used part of a buffer) |
+| Border of the player's world | `src/world-edge.js`: one closed outline, `BORDER`, round what is built with care. It holds the player only (on foot, on the bike, in the air), through `setBorder` in `src/collision.js` and `softly()` in `src/player.js`; cars, trams and people cross it. After a change `node tools/test_edge.mjs`. Detail cells farther than 90 m past it are never drawn (`TUNABLES.outside` in `src/culling.js`) |
 | Clock, sky, shadows | `src/clock.js`, `src/daynight.js`, `src/sky.js` |
 | The look: haze, bloom, mirrors, wet ground, soft shadows, film | `docs/look.md`; `src/look.js`, `src/picture.js`, `src/look-mirror.js`, `src/weather.js`, `src/drift.js`; the river: `src/streets/river.js`, `water-light.js`, `skyline.js`, `water-life.js` |
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
+| Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
@@ -72,10 +94,11 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
 | Bridges, underpasses | Which level a lane is on: `src/streets/decks.js` (`laneY`, `groundY`); lanes under the avenue lie in a cutting, layer `DEEP` (`src/streets/cutting.js`, drawn by `cutting-draw.js`) |
-| Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js`, `src/signal-hardware.js` |
-| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/seats.js` (every place held against what is drawn), `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`. Does everything flow? `tools/test_flow.mjs [seconds] [--at kenmore,packards,bridge,blandford,marsh,charlesgate,fenway,circle]`: leaps, stutters, dead stops, cars in walls, cars taken away. On a lawn people sit at `places.groundY`, tilted with the slope |
+| Traffic | `src/traffic-sim.js`, `src/traffic.js`, `src/vehicles.js` (shapes: `src/vehicle-bodies.js`, `src/vehicle-big.js`; shading: `src/vehicle-paint.js`; pictures: `dev/vehicles.html`), `src/signal-hardware.js` |
+| People, cyclists | `src/people-sim.js`, `src/people-places.js`, `src/seats.js` (every place held against what is drawn), `src/people.js`, `src/crowd.js`, `src/character.js`, `src/bicycle.js`. Does everything flow? `tools/test_flow.mjs [seconds] [--at kenmore,packards,bridge,blandford,marsh,charlesgate,fenway,circle]`: leaps, stutters, dead stops, cars in walls, cars taken away. On a lawn people sit at `places.groundY`, tilted with the slope. A path that ends in a road or runs along the rails is never used (`places.banned`); one with a metre of lane on it is crossed like a crossing (`places.roadEdge` 2) |
 | Who gives way to whom | Bodies in `src/obstacles.js` carry their height, so nobody stops for what is on the bridge above. Cyclists leave a bikeway that ends for the car lane beside it and join the next one (`x` and `e` of a bikeway in `roadnet.json`). `tools/test_meet.mjs`: nobody inside a moving car, no cyclist vanishes in sight |
 | Traffic and people in a worker | `docs/worker.md`; `src/life.js` (main thread), `src/life-worker.js`, `src/life-core.js` (both simulations as one step, pure), `tools/test_life.mjs`. `?worker=0` switches it off |
+| Insides of buildings | `tools/make_interiors.py`, `tools/interiors/*.py` (one module per area, `kit/` the furniture), `src/interiors*.js`. `docs/plan-interiors.md` is the contract |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
@@ -93,8 +116,9 @@ allocation in update loops. What keeps a view under it:
   rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
   buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it
   on and off (`tools/measure_culling.cjs --occlusion`).
-- Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
-  add half a megabyte to the first download).
+- Fixed parts are cut into small pieces (buildings and tram line 50 m, ground areas 100 m, other ground 200 m: at 50 m the
+  ground's own cuts cost as many triangles as they save).
+- Too much in view (`REACH` in `src/main.js`): walls, streets and the finest body of people start a little nearer, step by step.
 - People and bicycles throw a shadow up to 120 m (`CAST_DISTANCE` in `src/crowd.js`, `src/bicycle.js`), cars and traffic lights
   up to 130 m: the shadow pass draws each caster once more. Those that cast stand first in their lists.
 - The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,
@@ -135,13 +159,17 @@ Then `refs/survey/landmark-corrections.md` and
 Query parameters: `?view=street&lng=..&lat=..&yaw=..&eye=..&pitch=..` (yaw 0 north, positive
 turns left; eye in metres; pitch positive up), `?view=top`, `&hour=13` (sets and freezes the time
 of day), `&t=40` (freezes simulation seconds, so trains, cars and people hold still),
-`&seed=`, `&shadows=0`, `&fps=` (the game draws at most 60 pictures a second, `src/pace.js`; 0: no limit), `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
+`&seed=`, `&shadows=0`, `&fps=` (the game draws at most 60 pictures a second, `src/pace.js`; 0: no limit; when pictures come late `src/steady.js` draws fewer pixels until they come evenly, `&steady=0` leaves it out), `?debug=roadnet`, `?occlusion=0`, `&quality=low|medium|high|ultra`,
 `&pixels=2000000` (render size for one page load; headless runs default to low). The game waits behind the loading
 screen (the start menu) for "Start walking", Enter or a fresh W A S D; with `view`, `t`, `bench` or `debug` in the address it does not.
 `__sim.loading` is false once everything is there, `__sim.playing` true once the player is in. In the game: `Q`
 cycles the quality preset, `[` `]` step the hour,
 `\` day speed, `O` shadows, `P` puddles, `C` character, F3 stats, the arrow keys look around, `F` (or Space twice) flies in the development server only (`player.canFly`: Space up, Shift down, W twice fast), `E` gets on the parked bike within reach
 and off again (the bike is left where the player gets off).
+
+Inside a building: `?inside=way/29936567`, with `&floor=1&room=<name>`, `&at=u,v&yaw=..`, `&out=3` (from the street at its
+open front door) or `&walk=1`; `?interiors=0` switches the insides off. `tools/shoot_inside.cjs` takes pictures of rooms.
+In the game doors open for whoever walks up to them; `E` opens or closes one and moves a lift.
 
 Keep a query camera outside every footprint (`public/data/building-footprints.json`): walls are
 one-sided, so from inside a building they vanish and the backs of its detail-tier window frames

@@ -25,6 +25,7 @@
 
 import * as THREE from 'three';
 import { KIND } from './obstacles.js';
+import { onField } from './sports-fields.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
 const PIGEON = 0, GOOSE = 1, GULL = 2, SPARROW = 3, SQUIRREL = 4;
@@ -869,7 +870,7 @@ function groundAround(data, cx, cz, R) {
     if (inside('parking', x, z)) return GROUND.none;
     for (const s of paths) { const d = segDist(s, x, z) - s[4]; if (s[5] === 'f') { if (d < -0.1) walk = true; } else if (d < 0.2) return GROUND.none; }
     if (walk || inside('plaza', x, z)) return GROUND.pave;
-    return inside('grass', x, z) ? GROUND.grass : GROUND.none;
+    return inside('grass', x, z) && !onField(x, z) ? GROUND.grass : GROUND.none; // (people play there)
   };
 }
 
@@ -936,7 +937,7 @@ const CH = 10; // eased pose channels: head f, y, pitch, neck angle, yaw, body p
 export function createBirds(ctx, extra = {}) {
   const t0 = performance.now();
   const data = ctx.ground.data, collision = ctx.collision, places = extra.places ?? null;
-  const groundY = (x, z) => ctx.surface?.surfaceY?.(x, z) ?? 0; // the one place a ground height comes from
+  const groundY = (x, z) => { const low = ctx.surface?.surfaceY?.(x, z) ?? 0; return ctx.decks ? ctx.decks.standY(x, z, low) : low; }; // the one place a ground height comes from
   const st32 = new Uint32Array(1); st32[0] = (Number(ctx.params?.get('seed')) || 1) * 2654435761;
   const rnd = () => { let t = (st32[0] = (st32[0] + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 

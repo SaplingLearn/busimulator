@@ -5,7 +5,8 @@
 //   leafy(material, { mulch, bright })    a vertexColors Lambert material: green vertices get leaves; mulch: brown ones chips; bright: greens above it are lawn
 //
 // Nothing is drawn for a leaf that is under a pixel: from there on only the average is left, so it does not shimmer.
-const PARS = /* glsl */ `
+/** flLeaves(): also in the walls' shader (src/building-surface.js), for the hedges and shrubs the building models have. */
+export const LEAVES_GLSL = /* glsl */ `
 float flHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 /** Leaves d across, laid over each other: x tone 0..1, y how far from the gap 0..1, zw the lean of the leaf. */
 vec4 flLeaves(vec2 p, float d) {
@@ -24,7 +25,7 @@ export function leafy(material, { mulch = false, bright = 0.3 } = {}) {
   material.onBeforeCompile = (sh, r) => {
     before?.call(material, sh, r);
     const swap = (at, text) => { if (!sh.fragmentShader.includes(at)) throw new Error(`foliage: three.js no longer has ${at}`); sh.fragmentShader = sh.fragmentShader.replace(at, () => text); };
-    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${PARS}`);
+    swap('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${LEAVES_GLSL}`);
     swap('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
   vec3 C = diffuseColor.rgb;

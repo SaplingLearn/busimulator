@@ -13,6 +13,7 @@
 // The simulations run a little AHEAD of the clock on the screen, so that the picture always lies between two
 // steps that are there already. Trains and signals are known ahead (they follow the clock); the camera is
 // not, so it is taken to see more than it does, by as much as it was turning and moving (seen()).
+import { landY } from './land.js';
 import { createObstacles, KIND, STOREY } from './obstacles.js';
 import { DEEP } from './streets/cutting.js';
 import { createPeopleSim, PEOPLE } from './people-sim.js';
@@ -91,12 +92,12 @@ export function createVehicleBodies({ net, decks = null }) {
     for (let q = 0; q < sim.count; q++) {
       const i = sim.act[q], x = sim.x[i], z = sim.z[i], h = sim.heading[i], v = sim.speed[i], dx = x - fx, dz = z - fz;
       if (dx * dx + dz * dz > MOVING * MOVING || net.lanes[sim.lane[i]].layer <= DEEP || underDeck(sim, i)) continue; // (down in the cutting: in nobody's way)
-      const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0;
+      const y = decks ? decks.laneY(x, z, net.lanes[sim.lane[i]].layer) : 0, open = sim.type[i] >= BUS && sim.dwell?.[i] > 0 ? 1 : 0; // (the picture's own list has no stops, nor does anybody need them there)
       if (sim.type[i] === ARTIC) {
-        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y);
+        ob.addBox(x, z, h, ARTIC_FRONT / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, KIND.bus, y, open);
         const g = sim.h2[i];
         ob.addBox(sim.x2[i], sim.z2[i], g, (sim.len[i] - ARTIC_FRONT) / 2, sim.wid[i] / 2, -Math.sin(g) * v, -Math.cos(g) * v, KIND.bus, y);
-      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y);
+      } else ob.addBox(x, z, h, sim.len[i] / 2, sim.wid[i] / 2, -Math.sin(h) * v, -Math.cos(h) * v, sim.type[i] >= BUS ? KIND.bus : KIND.car, y, open);
     }
     for (let k = 0; k < trains.count; k++) {
       const b = trains[k];
@@ -149,8 +150,8 @@ export function createLifeCore({ net, signals, layout, decks = null, places, col
     for (let k = 0; k < 6; k++) { const p = frustum.planes[k], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < out) return false; }
     return !(hides && occluders.sphereHidden(x, y, z, R));
   }
-  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2, z, r, Infinity) };
-  people.visible = (x, z, r = 1.2) => seen(x, 1, z, r, PEOPLE_SEEN);
+  const env = { people: bodies, trains, decks, visible: (x, z, r) => seen(x, 1.2 + landY(x, z), z, r, Infinity) };
+  people.visible = (x, z, r = 1.2) => seen(x, 1 + landY(x, z), z, r, PEOPLE_SEEN);
 
   // ---- steps ------------------------------------------------------------------------------------------------
   let px = 0, py = 0, pz = 0, fx = 0, fz = 0, hours = 12;

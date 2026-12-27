@@ -1552,26 +1552,43 @@ def join(faces, gap=0.5, off=0.03):
     return out
 
 
-def skin(m, face, mat, o=0.012):
+def skin(m, face, mat, o=0.012, ends=None):
     """A painted wall in another plain material (stucco, shiplap, stone) with only its painted windows
     kept: a sheet over the Face, `o` proud, open at every window's painted frame. The plain sills and
     lintels on the detail tier show through: clear_windows() and clear_bands() first. The windows stay
     where they were: face.windows(). Put it on the main mesh, or the paint shows again from afar, and
-    frame every window or its edge is seen. 4 triangles a storey and 2 a pier."""
+    frame every window or its edge is seen. 4 triangles a storey and 2 a pier. ends: from where to where
+    along the wall, when not all of it (arrises())."""
     w = face.w
+    a0, b0 = ends or (0, w.L)
     for s in face.storeys:
         rs = [r.painted for r in s.windows]
         if not rs:
-            w.rect(m, mat, 0, w.L, s.y0, s.y1, o)
+            w.rect(m, mat, a0, b0, s.y0, s.y1, o)
             continue
         lo, hi = min(r.y0 for r in rs), max(r.y1 for r in rs)
-        w.rect(m, mat, 0, w.L, s.y0, lo, o)
-        w.rect(m, mat, 0, w.L, hi, s.y1, o)
-        for a, b in w.spans([(r.u0, r.u1) for r in rs], least=.002):
+        w.rect(m, mat, a0, b0, s.y0, lo, o)
+        w.rect(m, mat, a0, b0, hi, s.y1, o)
+        for a, b in w.spans([(r.u0, r.u1) for r in rs], a0, b0, least=.002):
             w.rect(m, mat, a, b, lo, hi, o)
         for r in rs:                                         # a window lower than its neighbours
             w.rect(m, mat, r.u0, r.u1, lo, r.y0, o)
             w.rect(m, mat, r.u0, r.u1, r.y1, hi, o)
+
+
+def arrises(face, faces, o=0.012):
+    """From where to where along `face` a sheet `o` proud has to run to meet the sheets of the walls beside it
+    (`faces`): a little further at an outer corner, or the paint shows as a line there, and less at an inner one."""
+    w, ends = face.w, [0.0, face.w.L]
+    for i, p in ((0, w.a), (1, w.b)):
+        for f in faces:
+            t = f.w
+            if t is not w and math.dist(p, t.b if i == 0 else t.a) < .02 and f.y0 < face.y1 and face.y0 < f.y1:
+                e = (-t.eu[0], -t.eu[1]) if i == 0 else t.eu
+                away = e[0] * w.n[0] + e[1] * w.n[1]                                       # below 0 at an outer corner
+                ends[i] += (o * abs(away) / (1 + t.n[0] * w.n[0] + t.n[1] * w.n[1]) + .001) * (1 if away < 0 else -1) * (1 if i else -1)
+                break
+    return ends
 
 
 def fit_door(storey, u, width=0.91, leaves=1, jamb=0.055, case=0.16, least=0.76):
@@ -4882,9 +4899,9 @@ def iron_gate(m, c, eu, width=2.8, h=2.7, y=0.0, leaves=2, ajar=0.0, mat="kit_ir
 def downspout(m, w, u, top, foot=0.0, mat="kit_steel", size=(0.1, 0.075), shifts=(), over=(), hopper=False, every=2.4, shoe=True, effort=None):
     """A rectangular downspout from height top to foot, 2 cm off the wall. shifts: [(height, du)], a
     pair of elbows moving it du along the wall at that height (round a window). over: [(y0, y1, o)],
-    mouldings o proud between those heights that the pipe bends out over. To end above a base course
-    give foot = the top of the base: the shoe throws the water over it. hopper: a conductor head at the top. every: distance between its straps. shoe: the kicked-out
-    foot; without it the pipe runs into the ground. 10 m plain 72 / 48 / 6 triangles."""
+    mouldings o proud between those heights that the pipe bends out over. Where there is a base course
+    give foot = the top of the base: the pipe steps out over it and runs on before it into the ground. hopper: a
+    conductor head at the top. every: distance between its straps. shoe: the kicked-out foot; without it the pipe runs into the ground. 10 m plain 72 / 48 / 6 triangles."""
     e = _eff(effort, foot)
     a, d = size
     o = .02 + d / 2
@@ -4896,8 +4913,11 @@ def downspout(m, w, u, top, foot=0.0, mat="kit_steel", size=(0.1, 0.075), shifts
         else:
             t = (bend[1] - o) * 1.2 + .03
             path += [(x, y + t, o), (x, y + .02, bend[1]), (x, bend[0] - .02, bend[1]), (x, bend[0] - t, o)]
-    path += [(x, foot + .16, o), (x, foot + .05, o + .09)] if shoe and e else [(x, foot - (0 if shoe else .05), o)]
-    tube(m, w, path, flat_section(a, d), mat, skip_back=True, caps=bool(shoe and e))
+    down = shoe and .3 < foot < 1.6                           # over a base: it would end in the air
+    path += [(x, foot + .3, o), (x, foot + .08, o + .1), (x, -.05, o + .1)] if down else [(x, foot + .16, o), (x, foot + .05, o + .09)] if shoe and e else [(x, foot - (0 if shoe else .05), o)]
+    tube(m, w, path, flat_section(a, d), mat, skip_back=True, caps=bool(shoe and e) and not down)
+    if down and e:                                            # the iron it is let into, a hand's breadth up
+        w.box(m, "kit_iron", x - a / 2 - .015, x + a / 2 + .015, -.05, .14, o, o + .1 + d / 2 + .015, "flrt")
     if hopper:
         for (h0, k0), (h1, k1) in (((0, .55), (.16, 1.0)), ((.16, 1.08), (.24, 1.08))):
             p0, p1 = a * 1.15 * k0, a * 1.15 * k1
@@ -5232,6 +5252,10 @@ def dish(m, w, u, y, mat="kit_grey", r=0.24, turn=25.0, effort=None):
             tube(m, w, [f, _v(f, ax, -.07)], round_section(.025, 5), "kit_white")
 
 
+HUNG = []      # (mesh, wall, Rect, least, to) of every blank board, blade and awning of the building at work, its faces reaching at least
+               # `least` and at most `to` out: signs.py takes down those a sign replaces
+
+
 def letter_boxes(m, w, u, y, cols=3, rows=2, mat="kit_brass", cell=(0.13, 0.15), effort=None):
     """A bank of apartment letter boxes: frame and a little door each with its slot and lock (10 a
     box, 4 at effort 1). u, y: its middle."""
@@ -5261,14 +5285,34 @@ _DIGITS = {
 
 def numerals(m, w, u, y, text, h=0.1, mat="kit_brass", o=0.008, bold=0.17, effort=None):
     """A street number in plain upright strokes, centred on (u, y): digits, "-" and spaces only (no
-    lettering). About 14 triangles a digit, three times that at effort 2, where they have edges."""
+    lettering). About 18 triangles a digit, three times that at effort 2, where they have edges."""
     e, b, t = _eff(effort, y - 1), h * .55, h * bold / 2
     x = u - (len(text) * b + (len(text) - 1) * h * .22) / 2
     for ch in text:
         for path in _DIGITS.get(ch, [[(.9, .45), (.1, .45)]] if ch == "-" else []):
-            p = [(x + px * b, y - h / 2 + py * h) for px, py in path]
-            trim(m, w, p, [(-t, 0), (-t, o), (t, o), (t, 0)] if e == 2 else [(-t, o), (t, o)], mat, ends=False)
+            _stroke(m, w, [(x + px * b, y - h / 2 + py * h) for px, py in path], t, o, mat, e == 2)
         x += b + h * .22
+
+
+def _stroke(m, w, p, t, o, mat, edges):
+    """A bent bar of half width t along the points p, its face o out: a square-cut piece for every stretch and a
+    wedge over the outer side of every bend, so that even a sharp one closes without a spike. edges: its sides too."""
+    ring = math.dist(p[0], p[-1]) < 1e-6
+    dirs = [_unit((b[0] - a[0], b[1] - a[1], 0.0)) for a, b in zip(p, p[1:])]
+    at = lambda q, d, s: (q[0] - d[1] * s, q[1] + d[0] * s)           # s to the left of a stretch
+    for i, (a, b, d) in enumerate(zip(p, p[1:], dirs)):
+        w.face(m, mat, [(*q, o) for q in (at(a, d, -t), at(b, d, -t), at(b, d, t), at(a, d, t))])
+        for q0, q1 in ((at(a, d, -t), at(b, d, -t)), (at(b, d, t), at(a, d, t))) if edges else ():
+            w.face(m, mat, [(*q0, 0), (*q1, 0), (*q1, o), (*q0, o)])
+        if i + 1 == len(dirs) and not ring:
+            break
+        f = dirs[(i + 1) % len(dirs)]
+        turn = d[0] * f[1] - d[1] * f[0]
+        if abs(turn) > .02 or d[0] * f[0] + d[1] * f[1] < 0:
+            q = [at(b, d, -t), at(b, f, -t)] if turn > 0 else [at(b, f, t), at(b, d, t)]
+            w.face(m, mat, [(*b, o), (*q[0], o), (*q[1], o)])
+            if edges:
+                w.face(m, mat, [(*q[0], 0), (*q[1], 0), (*q[1], o), (*q[0], o)])
 
 
 def number_plate(m, w, u, y, text="", h=0.1, mat="kit_black", ink="kit_plate", effort=None):
@@ -5282,6 +5326,7 @@ def number_plate(m, w, u, y, text="", h=0.1, mat="kit_black", ink="kit_plate", e
 def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
     """A blank sign panel in a slim raised frame, r its outside (22 / 22 / 14 triangles). Never
     lettered."""
+    HUNG.append((m, w, r, 0.0, d))
     e = _eff(effort, r.y0 - 2)
     q = r.grow(-.035)
     w.rect(m, mat, q.u0, q.u1, q.y0, q.y1, d - .015)
@@ -5292,6 +5337,7 @@ def sign_panel(m, w, r, mat="kit_sign", rim="kit_bronze", d=0.08, effort=None):
 def blade_sign(m, w, u, y, width=0.7, h=0.6, mat="kit_sign", iron="kit_iron", gap=0.12, d=0.05, effort=None):
     """A blank projecting sign hung from an iron arm, square to the wall at u, its top at y - 0.08.
     Keep y - h above 2.4 m (52 / 36 / 10 triangles)."""
+    HUNG.append((m, w, Rect(u - d / 2 - .02, u + d / 2 + .02, y - .08 - h, y + .34), 0.0, gap + width + .06))
     e, t = _eff(effort, y - 3), d / 2
     y1, y0 = y - .08, y - .08 - h
     w.box(m, mat, u - t, u + t, y0, y1, gap, gap + width, "flrbk")
@@ -5308,6 +5354,7 @@ def awning(m, w, u0, u1, y, proj=0.95, drop=0.6, valance=0.22, mat="kit_canvas",
     lower, a valance (straight, or `scallops` cut points), closed or open ends, its bars seen from
     below. Keep y - drop - valance above 2.2 m. Its outline reads from afar: put it on the main
     mesh. 2 m wide 80 / 48 / 20 triangles."""
+    HUNG.append((m, w, Rect(u0, u1, y - drop - valance, y), .3, proj + .06))
     e = _eff(effort, y - 3)
     yf, tw = y - drop, Wall(w.a, w.b, tops=True)
     top = [(u0, y, .02), (u0, yf, proj), (u1, yf, proj), (u1, y, .02)]

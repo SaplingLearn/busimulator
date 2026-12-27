@@ -69,6 +69,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 import closeup  # noqa: E402  (tools/closeup: one module of close-up geometry per area)
+from interiors import _facade as interiors_facade  # noqa: E402  (tools/interiors: the insides)
 
 CLOSEUP = closeup.load(globals())
 CACHE = Path(os.environ["BUSIM_OSM_CACHE"]) if os.environ.get("BUSIM_OSM_CACHE") else ROOT / "tools" / "osm-snapshot"
@@ -109,7 +110,7 @@ BUILD_CAMPUSES = ("charles-river",)
 
 BU_NAME = re.compile(r"boston univ|\bB\.?U\.?\b|wheelock", re.I)
 SKIP_TYPES = {"garage", "garages", "shed", "hut", "gatehouse", "carport", "construction", "kiosk", "service",
-              "grandstand"}  # Nickerson Field's stands are drawn by the sports-fields layer
+              "grandstand"}  # the one there is, beside the stadium's field, is drawn by west_end_grandstand below
 SKIP_AMENITY = {"bicycle_parking", "shelter"}
 # Single-family houses inside the coarse BU outline are Brookline homes, not BU's.
 HOUSE_TYPES = {"detached", "house"}
@@ -130,9 +131,9 @@ NEXT_DOOR = {
     "way/1258740891", "way/1258740883", "relation/9685913", "way/29513109", "relation/9685917",   # 855, 875, 874-880 (a church), 900 and 912 Beacon Street
     "way/1235203387", "way/722271645",                              # 455-457 and 461 Park Drive
     "relation/9685931", "relation/9685928", "relation/9685926",     # 5, 15 and 21 Euston Street
-    "way/1119478977",                                               # 1028 Commonwealth Avenue
 }
 NEXT_DOOR |= CLOSEUP.west_front.IDS                                # the street front west of 1030 Commonwealth Avenue
+NEXT_DOOR |= CLOSEUP.avenue_west.IDS - {CLOSEUP.avenue_west.R1010}   # five buildings of the western avenue (1010 is BU's)
 FILL_IN_IDS |= NEXT_DOOR
 # CONTEXT_AREAS: every OSM building whose centroid falls inside one of these rings ([lng, lat]) is
 # modelled, whoever owns it, except the SKIP_TYPES / SKIP_AMENITY ones, building=roof canopies and
@@ -2086,10 +2087,10 @@ def paint_specific_bands(cv, rng):
     # Warren podium / garages: tan masonry, long horizontal openings onto a dark deck
     oy = B_GARAGE * BAND_H
     paint_brick(cv, oy, (184, 166, 140), (196, 184, 166), rng, var=4)
-    cv.rect(10, oy + 18, 118, oy + 44, (38, 38, 40))
+    cv.rect(10, oy + 18, 118, oy + 44, (38, 38, 40), C_GLASS)     # no glass: the glass shader shows the level behind (PARK there)
+    GLAZING.setdefault(B_GARAGE, []).append((10, 18, 118, 44))
     register_opening(oy, 10, 18, 118, 44)
-    cv.rect(10, oy + 38, 118, oy + 44, (58, 56, 54))
-    cv.rect(10, oy + 38, 118, oy + 38.5, (70, 68, 66))
+    cv.rect(10, oy + 38, 118, oy + 44, (58, 56, 54), C_GLASS)
     paint_reveal(cv, oy, 10, 18, 118, 44, 1.5)
     paint_sill(cv, oy, 0, TEX_W, 44, (176, 170, 160), rng, h=4)
 
@@ -2757,9 +2758,9 @@ PLAIN.update({
     "photonics_spandrel": (184, 178, 166),     # HoJo spandrels, #B8B2A6 (b5 8a, ESTIMATE, unsourced)
     "photonics_deck": (168, 166, 159),         # HoJo deck edges and columns, #A8A69F (b5 8a, ESTIMATE)
     "photonics_glass": (54, 66, 74),           # HoJo ribbon glass, #36424A (b5 8a, ESTIMATE)
-    "photonics_deck_floor": (92, 92, 90),      # parking deck asphalt
-    "photonics_deck_soffit": (138, 136, 130),  # underside of the deck slabs
-    "photonics_deck_core": (70, 70, 68),       # the dim enclosed core behind the open decks
+    "photonics_deck_floor": (122, 121, 117),   # parking deck, sealed concrete
+    "photonics_deck_soffit": (170, 168, 160),  # underside of the deck slabs
+    "photonics_deck_core": (178, 175, 165),    # the painted core behind the open decks (lit: src/building-surface.js 'indoor')
     "photonics_mullion": (72, 74, 78),         # HoJo window mullions
 })
 
@@ -3490,6 +3491,7 @@ class Volume:
         self.facing_bands = None  # (north/south band, east/west band)
         self.top_band = None   # a different top storey (glazed crowns, attic floors)
         self.canopy = False    # a street canopy over the shopfronts
+        self.curves = False    # wholly drawn by build_volume(): rounded corners get their bays, long side fronts a door
 
 
 def storey_lines(v, y0, y1):
@@ -3578,6 +3580,8 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
             plan.append((e, first, rows))
     if doors:
         doors(info, ys)
+    if v.curves:
+        wall_curves(info, bay)
     for e, first, rows in plan:
         a, b = e["a"], e["b"]
         if first is None:
@@ -3589,6 +3593,10 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
         hide = e["door"]["hide"] if e.get("door") else {}
         for k, band in rows:
             vb, vt = band_v(band)
+            if not nb and e.get("curve"):
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], e["curve"][:2] + (vb, vt))
+                light_curve(ctx, v, band, e, ys[k], ys[k + 1], k)
+                continue
             if not nb:
                 mesh.wall(mat, a, b, ys[k], ys[k + 1], blank_u(band) + (vb, vt))
                 continue
@@ -3610,6 +3618,49 @@ def build_walls(mesh, v, ctx, rings_o, y0, y1, exclude, doors=None):
             else:
                 light_windows(ctx, v, band, a, b, ys[k], ys[k + 1], nb, e["n"], floor=k)
     return info, ys
+
+
+def wall_curves(info, bay):
+    """A rounded corner is mapped as many short edges, each too narrow for a window. A row of them that turns little by
+    little takes the bays of the walls beside it all the same, bent round it: e["curve"] = (from, to, first corner), in bays.
+    Returns the rows."""
+    i, n, rows = 0, len(info), []
+    short = lambda e: e["L"] < bay * 0.55 and not e["party"] and e["outer"]
+    while i < n:
+        j = i
+        while j < n and short(info[j]) and (j == i or dist(info[j - 1]["b"], info[j]["a"]) < 0.05
+                                            and info[j - 1]["n"][0] * info[j]["n"][0] + info[j - 1]["n"][1] * info[j]["n"][1] > 0.88):
+            j += 1
+        run = info[i:j]
+        total = sum(e["L"] for e in run)
+        if len(run) > 3 and total > bay * 0.9:
+            nb, s = max(1, round(total / bay)), 0.0
+            for e in run:
+                e["curve"] = (nb * s / total, nb * (s + e["L"]) / total, run[0]["a"])
+                s += e["L"]
+            rows.append(run)
+        i = max(j, i + 1)
+    return rows
+
+
+def light_curve(ctx, v, band, e, y0, y1, floor):
+    """light_windows() for one facet of a rounded corner: the pieces of the panes that fall on it."""
+    rects = lit_rects(band)
+    if not rects or ctx.lit is None or v.use == "none":
+        return
+    f0, f1, at = e["curve"]
+    plan, h = _floor_plan(ctx, v, floor), y1 - y0
+    for i in range(int(f0), int(math.ceil(f1))):
+        rng = random.Random(h32(f"{v.key}|{floor}|{at[0]:.1f},{at[1]:.1f}|{i}"))
+        room = plan if plan else _room_schedule(rng, v.use)
+        if room is None or plan and not plan[0]:
+            continue
+        on, off = plan[1:3] if plan else room[:2]
+        for x0, py0, x1, py1 in rects:
+            t0, t1 = max(f0, i + x0 / TEX_W), min(f1, i + x1 / TEX_W)
+            if t1 - t0 > 0.01:
+                _lit_quad(ctx, e["a"], e["b"], e["n"], LIT_OUT, (t0 - f0) / (f1 - f0), (t1 - f0) / (f1 - f0),
+                          y1 - h * py1 / BAND_H, y1 - h * py0 / BAND_H, "lit_soft" if plan else "lit_warm", [(on, off)])
 
 
 # ---- doors of the generic buildings (build_volume) ------------------------------------------------
@@ -4443,10 +4494,11 @@ def blk_trim(v):
     return "trim_metal" if family == "glass" else CORNICE_MAT[cornice]
 
 
-def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=None, skip=()):
+def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=None, skip=(), near=None):
     """Sills and lintels (and optionally a proud frame) around every painted window of one storey of
     one wall, at the rectangles the band registered (the window rule of docs/plan-facade-pass.md):
-    the sill under the painted frame, the lintel over it, the frame on the painted frame itself."""
+    the sill under the painted frame, the lintel over it, the frame on the painted frame itself.
+    near: the close tier, for the ends of the sills and lintels that are low enough to look along."""
     rects = WINDOWS.get(band)
     if not rects or band in CURTAIN_BANDS or nb < 1:
         return
@@ -4465,10 +4517,14 @@ def blk_windows(mesh, band, e, y0, y1, nb, trim, lintel=True, sill=True, frame=N
                 p = blk_at(a, b, (i + (x0 - fw - 4) / TEX_W) / nb, nrm)
                 q = blk_at(a, b, (i + (x1 + fw + 4) / TEX_W) / nb, nrm)
                 blk_slab(mesh, trim, p, q, nrm, ys0 - h * 4 / BAND_H, ys0, 0.09, bottom=True, ends=False)
+                if near and 0.3 < ys0 < 10.0:
+                    blk_slab(near, trim, p, q, nrm, ys0 - h * 4 / BAND_H, ys0, 0.09, top=False, front=False)
             if lintel:
                 p = blk_at(a, b, (i + (x0 - fw - 3) / TEX_W) / nb, nrm)
                 q = blk_at(a, b, (i + (x1 + fw + 3) / TEX_W) / nb, nrm)
                 blk_slab(mesh, trim, p, q, nrm, ys1, ys1 + h * 5 / BAND_H, 0.05, top=False, bottom=True, ends=False)
+                if near and ys1 < 10.0 and ys1 - ys0 < 2.4:         # (not over a shop window, whose lintel has the wall's own colour)
+                    blk_slab(near, trim, p, q, nrm, ys1, ys1 + h * 5 / BAND_H, 0.05, top=False, front=False)
             if frame:
                 # jambs and head on the painted frame, 6 cm proud: they never cover the lit glass
                 fx = fw / TEX_W / nb
@@ -4792,7 +4848,7 @@ def blk_facade(mesh, v, ctx, info, fronts, ys, y_eave):
                 lo, hi, first = note["frames"]
                 frame = lo if k < first else hi
             gone = e["door"]["hide"].get(k, ()) if e.get("door") else ()
-            blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, sill=not note.get("sills") or k == 0, frame=frame, skip=gone)
+            blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, sill=not note.get("sills") or k == 0, frame=frame, skip=gone, near=mesh.close)
             if note.get("grilles") and k == 0:
                 blk_grilles(dm, band, e, y0, y1, nb, skip=gone)
         if shop and st[0][4] >= 1:
@@ -4910,7 +4966,7 @@ def blk_ord_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays, ma
             else:
                 sill, lintel = blk_storey_policy(front, k)
                 if sill:
-                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel)
+                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, near=mesh.close)
 
 
 def blk_service_door(mesh, a, b, nrm, t, y0=-0.05):
@@ -4983,7 +5039,7 @@ def build_volume(mesh, v, ctx, exclude, rng):
         v.lip = note["lip"]
     y0 = v.base - 0.3 if v.base > 0.5 else -0.2
     y_eave = v.top + roof_up(v.top)
-    fronts, kind = [], None
+    fronts, kind, backs = [], None, []
 
     def doors(info, ys):
         """Choose the street fronts and the place of the doors before the walls are painted."""
@@ -4999,6 +5055,17 @@ def build_volume(mesh, v, ctx, exclude, rng):
                     else "big" if v.top > 25 or abs(signed_area(v.rings[0])) > 1500 else "small")
             for e in fronts[:1 if kind == "service" else note.get("canopies", 1)]:
                 e["door"] = door_plan(v, e, kind, {"service": 0.28, "row": 1.1}.get(kind, 0.0), ys)
+            if v.curves and kind in ("small", "big"):          # a long front on another street has a way in of its own
+                for e in fronts[1:]:
+                    if e["L"] >= 16.0 and all(dist(e["mid"], f["mid"]) > 14.0 for f in fronts if f.get("door")):
+                        e["door"] = door_plan(v, e, kind, 0.0, ys)
+                for e in info:                                 # and a long back on an alley its service door
+                    if e["L"] >= 16.0 and e["outer"] and not e["party"] and e not in fronts and not e.get("door") and e["st"] \
+                            and all(dist(e["mid"], f["mid"]) > 14.0 for f in fronts + backs if f.get("door")):
+                        d, q = ctx.nearest_street(e["mid"], None, alleys=True)
+                        if q and d < 9.0 and (q[0] - e["mid"][0]) * e["n"][0] + (q[1] - e["mid"][1]) * e["n"][1] > 0.35 * d:
+                            e["door"] = door_plan(v, e, "service", 0.28, ys)
+                            backs.append(e)
     info, ys = build_walls(mesh, v, ctx, rings_o, y0, y_eave, exclude, doors)
     v.closeup = (info, fronts, ys)
     _, _, _, family, cornice, _ = facade_mats(v)
@@ -5097,12 +5164,12 @@ def build_volume(mesh, v, ctx, exclude, rng):
         if v.bays:
             avoid = 0.78 if h32(v.key + "d") % 2 else 0.22
             add_bay(mesh, v, fronts[0], 1.1, ys[-2] if len(ys) > 2 else ys[-1], avoid)
-        for e in fronts:
+        for e in fronts + backs:
             d = e.get("door")
-            if d and kind == "service":
+            if d and (kind == "service" or e in backs):
                 blk_service_door(mesh, e["a"], e["b"], e["n"], d["t"], y0=0.28)
                 blk_steps(mesh, e["a"], e["b"], e["n"], d["t"], 0.75, 2, rise=0.15, tread=0.3)
-                door_note(v, e, blk_at(e["a"], e["b"], d["t"], e["n"]), 0.42, 0.28, 2.46, kind)
+                door_note(v, e, blk_at(e["a"], e["b"], d["t"], e["n"]), 0.42, 0.28, 2.46, "service")
             elif d:
                 add_door(mesh, v, e, d["floor"], kind, rng, canopy=True if note.get("canopies") else None)
     ctx.record(v.rings[0], v.base, rim)
@@ -5877,7 +5944,7 @@ THEOLOGY_LEVELS = 7             # OSM building:levels; arcade storey + 6
 # shaft (m), heights of the stages above the parapet, spire tip (m). Tips 1.75-1.8 x the chapel's
 # 19.8 m ridge.
 # CAS's stands on the 5.82 m corner of the outline beside the plaza (ESTIMATE, from the map).
-CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82, stage=2.8, belfry=4.4, tip=35.0)
+CAS_TOWER = dict(ll=(-71.106089, 42.350341), width=5.82)     # its stages: tools/closeup/cas_plaza.py
 THEOLOGY_TOWER = dict(ll=(-71.106933, 42.350445), tip=40.5)     # its stages: tools/closeup/theology_plaza.py
 
 
@@ -6202,87 +6269,6 @@ def cas_shaft(mesh, ring, rows, y_top, nb):
         mesh.wall("cas_lime", a, bb, rows[-1][1], y_top)
 
 
-def cas_tower_east(mesh, ctx, spec, axis, body_top):
-    """The tower on CAS's west end, east of Marsh Plaza: a SQUARE shaft rising two stages over the
-    roofline, a corbel table at the stage change, a belfry with one tall two-light pointed opening
-    per face with green louvres behind, corner buttresses with set-offs capped by small gablets, and
-    an octagonal straight-sided stone spire."""
-    c = ctx.frame.to_local(*spec["ll"])
-    L = math.hypot(*axis)
-    eu = (axis[0] / L, axis[1] / L)
-    ev = (-eu[1], eu[0])
-
-    def sq(r):
-        return oriented([(c[0] + sx * r * eu[0] + sy * r * ev[0], c[1] + sx * r * eu[1] + sy * r * ev[1])
-                         for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], True)
-    h = spec["width"] / 2
-    shaft = sq(h)
-    y_s1 = body_top + spec["stage"]
-    # the building's own walls are the shaft below the roof; it starts under their coping
-    for i in range(4):
-        mesh.wall("cas_lime", shaft[i], shaft[(i + 1) % 4], body_top - CAS_PARAPET - 0.05, y_s1)
-    mesh.prism("cas_trim", sq(h + 0.2), body_top - 0.35, body_top, top_mat="cas_trim", bottom=True)
-    # stage 1: a narrow slit per face
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        _face_toward(mesh, "cas_metal", [P(-0.25, body_top + 0.6, 0.03), P(0.25, body_top + 0.6, 0.03),
-                                         P(0.25, y_s1 - 0.6, 0.03), P(-0.25, y_s1 - 0.6, 0.03)], (fn[0], 0.0, -fn[1]))
-    # corbel table at the stage change
-    y_b0 = y_s1 + 0.4
-    mesh.prism("cas_trim", sq(h + 0.3), y_s1, y_b0, top_mat="cas_trim", bottom=True)
-    for i in range(4):
-        fc, fe, fn, P = cas_face_frame(shaft[i], shaft[(i + 1) % 4])
-        for k in range(6):
-            s = -h + 0.5 + (2 * h - 1.0) * k / 5
-            mesh.box("cas_trim", (fc[0] + fe[0] * s + fn[0] * 0.15, fc[1] + fe[1] * s + fn[1] * 0.15), fe, 0.14, 0.15,
-                     y_s1 - 0.45, y_s1)
-    # belfry
-    y_b1 = y_b0 + spec["belfry"]
-    half, bot, spring, apex = opening = (0.95, y_b0 + 0.5, y_b1 - 2.15, y_b1 - 0.45)      # tall and pointed (ESTIMATE)
-    for i in range(4):
-        a, bb = shaft[i], shaft[(i + 1) % 4]
-        mesh.wall("cas_lime", a, bb, y_b0, y_b1)
-        fc, fe, fn, P = cas_face_frame(a, bb)
-        want = (fn[0], 0.0, -fn[1])
-        _face_toward(mesh, "cas_trim", [P(s, y, 0.02) for s, y in cas_arch_pts(half + 0.22, bot - 0.15, spring, apex + 0.3)], want)
-        _face_toward(mesh, "cas_metal", [P(s, y, 0.04) for s, y in cas_arch_pts(half, bot, spring, apex)], want)
-        for s0 in (-half / 2, half / 2):
-            hw = half / 2 - 0.1
-            y = bot + 0.15
-            while y + 0.14 < spring + 0.2:
-                _face_toward(mesh, "cas_louvre", [P(s0 - hw, y, 0.07), P(s0 + hw, y, 0.07),
-                                                  P(s0 + hw, y + 0.16, 0.09), P(s0 - hw, y + 0.16, 0.09)], want)
-                y += 0.32
-        # the mullion; its Y in the head is in tools/closeup/cas_hayden.py
-        mesh.box("cas_lime", (fc[0] + fn[0] * 0.08, fc[1] + fn[1] * 0.08), fe, 0.1, 0.08, bot, spring + 0.05)
-        mesh.box("cas_trim", (fc[0] + fn[0] * 0.12, fc[1] + fn[1] * 0.12), fe, half + 0.3, 0.12, bot - 0.3, bot)
-    # corner buttresses with set-offs, capped by gablets at the belfry
-    for p in shaft:
-        d = (p[0] - c[0], p[1] - c[1])
-        Ld = math.hypot(*d)
-        d = (d[0] / Ld, d[1] / Ld)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.25, p[1] + d[1] * 0.25), d, 0.6, 0.42, body_top - 1.5, y_b0 + 0.6, top_mat="cas_trim", bottom=True)
-        mesh.box("cas_lime", (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b0 + 0.6, y_b1 - 1.1, top_mat="cas_trim")
-        cas_gablet(mesh, (p[0] + d[0] * 0.12, p[1] + d[1] * 0.12), d, 0.45, 0.34, y_b1 - 1.1, 0.95)
-        for k, (rl, rw) in enumerate(((0.52, 0.36), (0.36, 0.26))):       # stepped corbels carry each one
-            y = body_top - 1.5 - 0.3 * k
-            mesh.box("cas_trim", (p[0] + d[0] * (rl - 0.35), p[1] + d[1] * (rl - 0.35)), d, rl, rw, y - 0.3, y, bottom=True)
-    ctx.cas_tower = dict(shaft=shaft, y_s0=body_top, y_s1=y_s1, y_b0=y_b0, y_b1=y_b1, opening=opening)      # for tools/closeup/cas_hayden.py
-    # cornice and spire
-    y_sp = y_b1 + 0.5
-    mesh.prism("cas_trim", sq(h + 0.3), y_b1, y_sp, top_mat="cas_trim", bottom=True)
-    rot = math.atan2(eu[1], eu[0])
-    R = h * 0.62 / math.cos(math.pi / 8)
-    octo = [(c[0] + R * math.cos(rot + math.pi / 8 + k * math.pi / 4), c[1] + R * math.sin(rot + math.pi / 8 + k * math.pi / 4))
-            for k in range(8)]
-    mesh.prism("cas_trim", octo, y_sp, y_sp + 0.35)
-    tip = spec["tip"]
-    mesh.pyramid("cas_lime", octo, y_sp + 0.35, tip)
-    mesh.box("cas_trim", c, eu, 0.09, 0.09, tip - 0.6, tip + 0.7)
-    ctx.record(shaft, 0.0, y_sp)
-    return tip + 0.7
-
-
 def cas_tower_west(mesh, ctx, spec, axis, rows, body_top):
     """The tower on Theology's east end, west of Marsh Plaza: an OCTAGONAL shaft rising two stages
     over the roofline, the belfry's tall pointed openings filled with pierced stone tracery (a
@@ -6378,6 +6364,7 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
             rows.append((y_fr, y_roof, None))
             for e in edges:
                 e["open"] = True
+                e["own"] = vi == 0 and e["i"] in CLOSEUP.cas_plaza.OWN
         bays = cas_walls(mesh, v, ctx, edges, rows, None if theology else CAS_FRONT_BAYS, CAS_BAY_PITCH, None)
         if not theology and not vi:
             ctx.cas_walls = dict(v=v, edges=edges, bays=bays, y_arc=y_arc, y_fr=y_fr, y_roof=y_roof, y_top=y_top)
@@ -6400,8 +6387,10 @@ def landmark_cas(mesh, b, ctx, rng, vols, plaza_side="west"):
                 top = max(top, y_roof + 9.5)
             top = max(top, cas_tower_west(mesh, ctx, THEOLOGY_TOWER, eu, rows, y_top))
         else:
-            top = max(top, cas_upper(mesh, ctx, edges, y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.9, v=v))
-            top = max(top, cas_tower_east(mesh, ctx, CAS_TOWER, eu, y_top))
+            # the set-back storey: on the east part only (none shows behind the west end in the photographs of 1956 and 2009)
+            fr = max((e for e in edges if e["front"]), key=lambda e: e["L"])
+            top = max(top, cas_upper(mesh, ctx, [dict(fr, a=cas_at(fr, 0.62), L=fr["L"] * 0.38)], y_roof, CAS_TOP_STOREY, 4.5, 10.0, B_CAS_1, CAS_BAY_PITCH, 0.96, v=v))
+            top = max(top, CLOSEUP.cas_plaza.main(mesh, b, ctx, CAS_TOWER, eu, y_top))
     return top
 
 
@@ -8422,214 +8411,9 @@ def lmb_questrom_detail(mesh, ctx, b, tier_vols, door_c, east, south):
     wl.block(det, "lmb_rubber", 0.6, wl.L - 0.6, -0.15, -0.13, 0.2, 1.6, "u")
 
 
-def _gable(mesh, a, b, nrm, y_eave, rise, depth, wall_mat, roof_mat, trim_mat, finial=True):
-    """A cross gable on wall a->b: triangular stone gable face with a coped edge and finial, and a
-    small pitched roof running back into the main roof."""
-    L = dist(a, b)
-    e2 = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-    m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    apex = (m[0], y_eave + rise, -m[1])
-    mesh.face(wall_mat, [(a[0], y_eave, -a[1]), (b[0], y_eave, -b[1]), apex])
-    back = (-nrm[0] * depth, -nrm[1] * depth)
-    a2 = (a[0] + back[0], a[1] + back[1])
-    b2 = (b[0] + back[0], b[1] + back[1])
-    m2 = (m[0] + back[0], m[1] + back[1])
-    ov = 0.35  # eaves overhang
-    ao = (a[0] - e2[0] * ov + nrm[0] * ov, a[1] - e2[1] * ov + nrm[1] * ov)
-    bo = (b[0] + e2[0] * ov + nrm[0] * ov, b[1] + e2[1] * ov + nrm[1] * ov)
-    mo = (m[0] + nrm[0] * ov, m[1] + nrm[1] * ov)
-    yl = y_eave - ov * rise / (L / 2)
-    for (p, q, pb, qb) in (((ao, mo, a2, m2)), ((mo, bo, m2, b2))):
-        yp = yl if p is ao else y_eave + rise
-        yq = y_eave + rise if q is mo else yl
-        quad = [(p[0], yp, -p[1]), (q[0], yq, -q[1]), (qb[0], yq if q is mo else y_eave, -qb[1]), (pb[0], yp if p is mo else y_eave, -pb[1])]
-        mesh.face(roof_mat, quad[::-1])
-        mesh.face(roof_mat, quad)
-    # coping along the gable edges and a stone finial on the apex
-    for p, q in ((a, m), (m, b)):
-        yp = y_eave if p is a else y_eave + rise
-        yq = y_eave + rise if q is m else y_eave
-        pp = (p[0] + nrm[0] * 0.15, p[1] + nrm[1] * 0.15)
-        qq = (q[0] + nrm[0] * 0.15, q[1] + nrm[1] * 0.15)
-        mesh.face(trim_mat, [(pp[0], yp, -pp[1]), (qq[0], yq, -qq[1]), (qq[0], yq + 0.35, -qq[1]), (pp[0], yp + 0.35, -pp[1])])
-    # close up: kneeler blocks where the coping meets the eaves
-    for p, sgn in ((a, 1), (b, -1)):
-        k0 = (p[0] + nrm[0] * 0.05, p[1] + nrm[1] * 0.05)
-        mesh.detail.box(trim_mat, (k0[0] + e2[0] * sgn * 0.2 + nrm[0] * 0.1, k0[1] + e2[1] * sgn * 0.2 + nrm[1] * 0.1), e2, 0.32, 0.2,
-                        y_eave - 0.35, y_eave + 0.45, top_mat=trim_mat, bottom=True)
-    if finial:
-        sq = [(m[0] + sx * 0.3, m[1] + sy * 0.3) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        mesh.prism(trim_mat, sq, y_eave + rise, y_eave + rise + 0.9)
-        mesh.pyramid(trim_mat, sq, y_eave + rise + 0.9, y_eave + rise + 1.7)
-    return y_eave + rise + 1.7
-
-
-def lmb_castle_windows(mesh, recs, door_c, e2, nrm):
-    """Close-up stonework for the Castle (facade pass): each painted three-light window gets a
-    stone surround, stone mullions between its lights, a projecting sill and a hood mould with
-    short returns (the photos' Tudor drip moulding); the entrance door gets planked leaves, iron
-    strap hinges and a ring pull, and a stone step."""
-    det = mesh.detail
-    for (wl, y0, y1, band, nb, k) in recs:
-        if band != B_TUDOR:
-            continue
-        rects = lmb_rects(wl, y0, y1, band, nb)
-        per = len(WINDOWS.get(B_TUDOR) or ()) or 1
-        for g in range(0, len(rects), per):
-            grp = rects[g:g + per]
-            u0, u1 = grp[0][0], grp[-1][1]
-            ya, yb = min(r[2] for r in grp), max(r[3] for r in grp)
-            wl.frame(det, "sand_trim", u0, u1, ya, yb, 0.1, 0.16)
-            for r0, r1 in zip(grp, grp[1:]):
-                wl.bar(det, "sand_trim", r0[1], r1[0], ya, yb, 0.16)
-            wl.block(det, "sand_trim", u0 - 0.2, u1 + 0.2, ya - 0.24, ya - 0.1, 0.0, 0.26, "fudlr")
-            wl.block(det, "sand_trim", u0 - 0.3, u1 + 0.3, yb + 0.1, yb + 0.28, 0.0, 0.26, "fudlr")
-            for ua, ub in ((u0 - 0.3, u0 - 0.12), (u1 + 0.12, u1 + 0.3)):
-                wl.block(det, "sand_trim", ua, ub, yb - 0.3, yb + 0.1, 0.0, 0.26, "fdlr")
-    # the door: two planked leaves, strap hinges, a ring pull, a stone step
-    a = (door_c[0] + nrm[0] * 0.16 - e2[0] * 0.8, door_c[1] + nrm[1] * 0.16 - e2[1] * 0.8)
-    b = (door_c[0] + nrm[0] * 0.16 + e2[0] * 0.8, door_c[1] + nrm[1] * 0.16 + e2[1] * 0.8)
-    wl = LmbWall(a, b, nrm)
-    for k in range(1, 6):
-        wl.bar(det, "lmb_rubber", 0.8 + (k - 3) * 0.27 - 0.015, 0.8 + (k - 3) * 0.27 + 0.015, 0.05, 2.85, 0.02)
-    for y in (0.5, 2.2):
-        for ua, ub in ((0.05, 0.6), (1.0, 1.55)):
-            wl.block(det, "lmb_iron", ua, ub, y, y + 0.07, 0.0, 0.035, "fud")
-    wl.block(det, "lmb_iron", 0.62, 0.72, 1.0, 1.12, 0.0, 0.06, "fudlr")
-    wl.block(det, "sand_trim", -0.7, 2.3, -0.2, 0.0, 0.0, 0.55, "fulr")
-
-
-def landmark_castle(mesh, b, ctx, rng, vols):
-    """The Castle, Dahod Family Alumni Center (Chapman & Frazer, c. 1915; 225 Bay State Rd), rebuilt
-    from Wikimedia Commons photos: a Tudor Revival mansion of buff Amherst sandstone, three storeys
-    under steep grey-slate roofs with copper-green flashing; several steep cross gables with coped
-    edges and stone finials; a square battlemented entrance tower with a Gothic arched doorway; three-
-    light mullioned and transomed leaded windows with hood moulds; tall stone chimney stacks (and one
-    red-brick stack at the back); and a raised terrace with a stone balustrade along the street.
-    Warm light glows through the leaded windows in the evening."""
-    v = vols[0]
-    v.style = "gothic"
-    v.top = 11.0
-    v.levels = 3
-    v.bands = (B_TUDOR, B_TUDOR, 4.8)
-    v.tint = "facade_0"
-    v.use = "venue"
-    v.party = False
-    v.door = False
-    v.ground = True
-    rings_o = [offset_ring(r, wall_out(v.top)) for r in v.rings]
-    y_eave = v.top + roof_up(v.top)
-    info, ys = build_walls(mesh, v, ctx, rings_o, -0.2, y_eave, {b.ref})
-    tudor = lmb_storeys(v, ctx, rings_o, -0.2, y_eave, {b.ref})  # for the stone window surrounds (lmb_castle_windows)
-    ctx.record(v.rings[0], 0.0, y_eave)
-    ring_o = rings_o[0]
-    centre, eu, ev, hu, hv = obb(ring_o)
-    # stone string courses between storeys and a moulded eaves course
-    n = len(ring_o)
-    for i in range(n):
-        a, bb = ring_o[i], ring_o[(i + 1) % n]
-        if dist(a, bb) < 0.5:
-            continue
-        nrm = right_normal(a, bb)
-        a2 = (a[0] + nrm[0] * 0.18, a[1] + nrm[1] * 0.18)
-        b2 = (bb[0] + nrm[0] * 0.18, bb[1] + nrm[1] * 0.18)
-        for y, hgt in ((ys[1], 0.3), (ys[2], 0.3), (y_eave, 0.5)):
-            mesh.wall("sand_trim", a2, b2, y - hgt, y)
-            mesh.face("sand_trim", [(a2[0], y, -a2[1]), (b2[0], y, -b2[1]), (bb[0], y, -bb[1]), (a[0], y, -a[1])])
-    # steep slate roof (hipped, ridge along the longer axis) with a copper ridge
-    v.roof_mat = "slate_grey"
-    ridge = pitched_top(mesh, v, ring_o, y_eave, "hipped", rise=7.0)
-    long_ax, half = (eu, hu) if hu >= hv else (ev, hv)
-    for sgn in (-1, 1):
-        pass
-    mesh.box("copper_green", centre, long_ax, max(0.5, half - (min(hu, hv))), 0.22, ridge - 0.15, ridge + 0.12, top_mat="copper_green")
-    top = ridge + 0.12
-    # cross gables on every long-enough outer wall facing a street or the river (photos: 2-3 per side)
-    fronts = street_edges(v, info, ctx, v.tags)
-    front = fronts[0] if fronts else max(info, key=lambda e: e["L"])
-    for e in sorted([e for e in info if e["outer"] and e["L"] > 5.5], key=lambda e: -e["L"])[:5]:
-        L = e["L"]
-        w = min(L * 0.6, 10.0)
-        e2 = ((e["b"][0] - e["a"][0]) / L, (e["b"][1] - e["a"][1]) / L)
-        t = 0.3 if e is front else 0.5
-        c = (e["a"][0] + e2[0] * L * t, e["a"][1] + e2[1] * L * t)
-        ga = (c[0] - e2[0] * w / 2 + e["n"][0] * 0.05, c[1] - e2[1] * w / 2 + e["n"][1] * 0.05)
-        gb = (c[0] + e2[0] * w / 2 + e["n"][0] * 0.05, c[1] + e2[1] * w / 2 + e["n"][1] * 0.05)
-        top = max(top, _gable(mesh, ga, gb, e["n"], y_eave, w * 1.0, 6.5, "sandstone", "slate_grey", "sand_trim"))
-        # attic window in the gable
-        wa = (c[0] - e2[0] * 1.0 + e["n"][0] * 0.1, c[1] - e2[1] * 1.0 + e["n"][1] * 0.1)
-        wb = (c[0] + e2[0] * 1.0 + e["n"][0] * 0.1, c[1] + e2[1] * 1.0 + e["n"][1] * 0.1)
-        tvb, tvt = band_v(B_TUDOR)
-        mesh.wall("facade_0", wa, wb, y_eave + 0.5, y_eave + 2.6, (0.0, 1.0, tvb, tvt))
-        tudor.append((LmbWall(wa, wb, e["n"]), y_eave + 0.5, y_eave + 2.6, B_TUDOR, 1, 3))
-        light_windows(ctx, v, B_TUDOR, wa, wb, y_eave + 0.5, y_eave + 2.6, 1, e["n"], floor=3)
-    # battlemented entrance tower on the street front, Gothic arched doorway
-    a, bb, nrm = front["a"], front["b"], front["n"]
-    L = front["L"]
-    e2 = ((bb[0] - a[0]) / L, (bb[1] - a[1]) / L)
-    tc = (a[0] + e2[0] * L * 0.72 + nrm[0] * 1.2, a[1] + e2[1] * L * 0.72 + nrm[1] * 1.2)
-    ts = 3.4
-    tring = oriented([(tc[0] + sx * ts * e2[0] + sy * ts * nrm[0], tc[1] + sx * ts * e2[1] + sy * ts * nrm[1])
-                      for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    ty = y_eave + 2.5
-    tvb, tvt = band_v(B_TUDOR)
-    for i in range(4):
-        p0, p1 = tring[i], tring[(i + 1) % 4]
-        for k in range(3):
-            mesh.wall("facade_0", p0, p1, ys[k] if k else -0.2, ys[k + 1] if k < 2 else ty, (0.0, 1.0, tvb, tvt))
-            rn = right_normal(p0, p1)
-            if k or rn[0] * nrm[0] + rn[1] * nrm[1] < 0.7:  # not behind the door
-                tudor.append((LmbWall(p0, p1), ys[k] if k else -0.2, ys[k + 1] if k < 2 else ty, B_TUDOR, 1, k))
-    mesh.flat("roof_dark", [tring], ty, True)
-    rc = offset_ring(tring, 0.25)
-    for i in range(4):
-        p0, p1 = rc[i], rc[(i + 1) % 4]
-        mesh.wall("sand_trim", p0, p1, ty - 0.4, ty + 0.5)
-        Lq = dist(p0, p1)
-        eq = ((p1[0] - p0[0]) / Lq, (p1[1] - p0[1]) / Lq)
-        nq = right_normal(p0, p1)
-        for m in range(4):
-            c = (p0[0] + eq[0] * Lq * (m + 0.5) / 4 - nq[0] * 0.2, p0[1] + eq[1] * Lq * (m + 0.5) / 4 - nq[1] * 0.2)
-            mesh.box("sand_trim", c, eq, 0.45, 0.2, ty + 0.5, ty + 1.3)
-    top = max(top, ty + 1.3)
-    door_c = (tc[0] + nrm[0] * (ts + 0.08), tc[1] + nrm[1] * (ts + 0.08))
-    mesh.box("sand_trim", door_c, e2, 1.3, 0.12, -0.2, 3.6, top_mat="sand_trim")
-    mesh.box("door", (door_c[0] + nrm[0] * 0.1, door_c[1] + nrm[1] * 0.1), e2, 0.8, 0.06, 0.0, 2.9, top_mat="door")
-    sq = [(door_c[0] + nrm[0] * 0.18 + e2[0] * dx, door_c[1] + nrm[1] * 0.18 + e2[1] * dx) for dx in (-0.8, 0.8)]
-    mesh.face("door", [(sq[0][0], 2.9, -sq[0][1]), (sq[1][0], 2.9, -sq[1][1]), ((sq[0][0] + sq[1][0]) / 2, 3.5, -(sq[0][1] + sq[1][1]) / 2)])
-    lmb_castle_windows(mesh, tudor, door_c, e2, nrm)
-    # chimney stacks: tall stone stacks with pots, one red-brick stack at the back
-    stacks = [(0.55, 0.6, "sandstone"), (-0.5, 0.3, "sandstone"), (0.1, -0.7, "chimney_brick")]
-    for su, sv, mat in stacks:
-        c = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-        mesh.box(mat, c, eu, 0.9, 0.55, y_eave, ridge + 2.6, top_mat="sand_trim")
-        # close up: a stone band round the stack where it clears the ridge
-        mesh.detail.box("sand_trim", c, eu, 0.98, 0.63, ridge + 0.5, ridge + 0.75, top_mat="sand_trim", bottom=True)
-        mesh.box("sand_trim", c, eu, 1.05, 0.7, ridge + 2.0, ridge + 2.3, top_mat="sand_trim")
-        for k in (-0.45, 0.0, 0.45):
-            mesh.box("chimney_brick", (c[0] + eu[0] * k, c[1] + eu[1] * k), eu, 0.13, 0.13, ridge + 2.6, ridge + 3.3)
-        top = max(top, ridge + 3.3)
-    # raised terrace with a stone balustrade along the street front
-    ta = (a[0] + nrm[0] * 0.3, a[1] + nrm[1] * 0.3)
-    tb = (bb[0] + nrm[0] * 0.3, bb[1] + nrm[1] * 0.3)
-    depth = 4.5
-    terr = oriented([ta, tb, (tb[0] + nrm[0] * depth, tb[1] + nrm[1] * depth), (ta[0] + nrm[0] * depth, ta[1] + nrm[1] * depth)])
-    mesh.prism("sandstone", terr, -0.2, 1.5, top_mat="roof_gravel")
-    ea, eb = (ta[0] + nrm[0] * depth, ta[1] + nrm[1] * depth), (tb[0] + nrm[0] * depth, tb[1] + nrm[1] * depth)
-    mesh.wall("sand_trim", ea, eb, 1.5, 1.65)
-    k = int(L / 0.35)
-    for m in range(k + 1):
-        c = (ea[0] + (eb[0] - ea[0]) * m / k - nrm[0] * 0.1, ea[1] + (eb[1] - ea[1]) * m / k - nrm[1] * 0.1)
-        mesh.box("sand_trim", c, e2, 0.07, 0.07, 1.65, 2.35)
-    mesh.box("sand_trim", ((ea[0] + eb[0]) / 2 - nrm[0] * 0.1, (ea[1] + eb[1]) / 2 - nrm[1] * 0.1), e2, L / 2, 0.16, 2.35, 2.5, top_mat="sand_trim")
-    for p_ in (ea, eb):
-        mesh.box("sandstone", (p_[0] - nrm[0] * 0.1, p_[1] - nrm[1] * 0.1), e2, 0.3, 0.3, 1.5, 2.8, top_mat="sand_trim")
-    return top
-
-
 def landmark_garage(mesh, b, ctx, rng, vols):
     """Langsam Garage (278 Babcock St): one level, partly below grade, with New Balance Field on its
-    roof deck (~3.5 m up) behind a ~0.9 m parapet. The deck is left plain for the field layer."""
+    roof deck (~3.5 m up) behind a ~0.9 m parapet."""
     top = 0
     for v in vols:
         v.top = 3.5 - ROOF_UP
@@ -8644,7 +8428,107 @@ def landmark_garage(mesh, b, ctx, rng, vols):
         v.roof_mat = "roof_gravel"
         top = max(top, build_volume(mesh, v, ctx, {b.ref}, rng))
         lmb_garage_detail(mesh, v)
-    return top
+    garage_field(mesh, ctx, max(v.top + roof_up(v.top) for v in vols))
+    return top  # (its thin masts do not make it a taller building)
+
+
+# The hockey field on the garage's roof: the corners of its turf and of the small stand, [lng, lat] (OpenStreetMap ways
+# 1026274041 and 1026274039). Bright green inside the field, darker round it (READ: the 2022 renovation), flood-lit (OSM).
+GARAGE_TURF = [(-71.1224918, 42.3539338), (-71.1226311, 42.3532952), (-71.1212211, 42.3531265), (-71.1210819, 42.3537661)]
+GARAGE_STAND = [(-71.1222152, 42.3531977), (-71.1216576, 42.3531319), (-71.1216513, 42.3531639), (-71.1222097, 42.3532279)]
+GARAGE_MASTS = [(34.0, 38.6), (-34.0, 38.6), (34.0, -38.6), (-34.0, -38.6)]  # from the middle, along and across (ESTIMATE); src/sports-fields.js lights them
+GARAGE_MAST_H = 16.0
+
+
+def garage_field(mesh, ctx, y0):
+    """Field hockey to the rules (FIH), 91.4 by 55 m: side, back, centre and 23 m lines, shooting circles 14.63 m from
+    the goal posts, penalty spots 6.475 m out, goals 3.66 by 2.14 by 1.2 m with dark boards; layers 12 cm apart, as
+    on the ballpark, so nothing z-fights. The small stand and four light masts beside it."""
+    det = mesh.detail
+    q = [ctx.frame.to_local(*p) for p in GARAGE_TURF]
+    c = (sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4)
+    e = (q[2][0] - q[1][0] + q[3][0] - q[0][0], q[2][1] - q[1][1] + q[3][1] - q[0][1])
+    el = math.hypot(*e)
+    e = (e[0] / el, e[1] / el)
+
+    def at(a, b):  # a along the field, b across it, to the left
+        return (c[0] + e[0] * a - e[1] * b, c[1] + e[1] * a + e[0] * b)
+    L, W, w = 45.7, 27.5, 0.1
+    box = [at(L, W), at(-L, W), at(-L, -W), at(L, -W)]
+    mesh.flat("roof_green", [oriented(q, True), oriented([at(L + 1, W + 1), at(-L - 1, W + 1), at(-L - 1, -W - 1), at(L + 1, -W - 1)], False)], y0 + 0.05, True)
+    mesh.flat("grass", [oriented([at(L + 1, W + 1), at(-L - 1, W + 1), at(-L - 1, -W - 1), at(L + 1, -W - 1)], True)], y0 + 0.05, True)
+
+    def stripe(pts):
+        mesh.flat("trim_white", [oriented([at(*p) for p in pts], True)], y0 + 0.17, True)
+
+    def line(a0, b0, a1, b1):
+        ln = math.hypot(a1 - a0, b1 - b0)
+        p, r = -(b1 - b0) / ln * w / 2, (a1 - a0) / ln * w / 2
+        stripe([(a0 - p, b0 - r), (a1 - p, b1 - r), (a1 + p, b1 + r), (a0 + p, b0 + r)])
+
+    def arc(a, b, r, t0, t1, n):
+        for k in range(n):
+            u, v = t0 + (t1 - t0) * k / n, t0 + (t1 - t0) * (k + 1) / n
+            stripe([(a + math.cos(u) * r, b + math.sin(u) * r), (a + math.cos(v) * r, b + math.sin(v) * r),
+                    (a + math.cos(v) * (r - w), b + math.sin(v) * (r - w)), (a + math.cos(u) * (r - w), b + math.sin(u) * (r - w))])
+    for s in (1, -1):
+        line(-L, s * (W - w / 2), L, s * (W - w / 2))
+        line(s * (L - w / 2), -W, s * (L - w / 2), W)
+        line(s * (L - 22.9), -W, s * (L - 22.9), W)
+        line(s * (L - 14.63 + w / 2), -1.83, s * (L - 14.63 + w / 2), 1.83)
+        side = math.pi if s > 0 else 0.0
+        arc(s * L, 1.83, 14.63, math.pi / 2, side, 12)
+        arc(s * L, -1.83, 14.63, -math.pi / 2, -side, 12)
+        line(s * (L - 6.475) - 0.08, 0, s * (L - 6.475) + 0.08, 0)
+        g = L + 0.03  # the goal: posts, crossbar, the boards round its foot; behind it the slanting frame
+        bar = 0.05
+        for b in (1.83 + bar / 2, -1.83 - bar / 2):
+            mesh.box("trim_white", at(s * g, b), e, bar / 2, bar / 2, y0, y0 + 2.14 + bar, top_mat="trim_white")
+            mesh.box("roof_dark", at(s * (g + 0.6), b), e, 0.6, 0.02, y0 + 0.05, y0 + 0.51, top_mat="roof_dark")
+            mesh.box("trim_white", at(s * (g + 1.18), b), e, 0.02, 0.02, y0, y0 + 1.3, top_mat="trim_white")
+        mesh.box("trim_white", at(s * g, 0), e, bar / 2, 1.83, y0 + 2.14, y0 + 2.14 + bar, top_mat="trim_white", bottom=True)
+        mesh.box("roof_dark", at(s * (g + 1.2), 0), e, 0.02, 1.83, y0 + 0.05, y0 + 0.51, top_mat="roof_dark")
+        mesh.box("trim_white", at(s * (g + 1.18), 0), e, 0.02, 1.83, y0 + 1.28, y0 + 1.32, top_mat="trim_white")
+        # close up: the net, as a coarse grid of cords
+        for k in range(1, 13):
+            b = -1.83 + 3.66 * k / 13
+            _garage_cord(det, at(s * (g + 1.18), b), at(s * g, b), y0 + 1.3, y0 + 2.14)
+            det.box("trim_white", at(s * (g + 1.18), b), e, 0.004, 0.004, y0 + 0.5, y0 + 1.3)
+    line(0, -W, 0, W)
+    # the stand: five steps, up and away from the field, with grey benches
+    f0, f1, b1, b0 = (ctx.frame.to_local(*p) for p in GARAGE_STAND)
+    if (f0[0] - c[0]) ** 2 + (f0[1] - c[1]) ** 2 > (b0[0] - c[0]) ** 2 + (b0[1] - c[1]) ** 2:
+        f0, f1, b0, b1 = b0, b1, f0, f1
+    along = (f1[0] - f0[0], f1[1] - f0[1])
+    al = math.hypot(*along)
+    along = (along[0] / al, along[1] / al)
+    back = (b0[0] - f0[0], b0[1] - f0[1])
+    bl = math.hypot(*back)
+    back = (back[0] / bl, back[1] / bl)
+    mid = ((f0[0] + f1[0]) / 2, (f0[1] + f1[1]) / 2)
+    for k in range(5):
+        t = bl * (k + 0.5) / 5
+        p = (mid[0] + back[0] * t, mid[1] + back[1] * t)
+        mesh.box("trim_concrete", p, along, al / 2, bl / 10, y0, y0 + 0.3 * (k + 1), top_mat="trim_concrete")
+        p = (p[0] + back[0] * 0.12, p[1] + back[1] * 0.12)
+        det.box("trim_metal", p, along, al / 2 - 0.2, 0.13, y0 + 0.3 * (k + 1), y0 + 0.3 * (k + 1) + 0.38, top_mat="trim_metal")
+    for a, b in GARAGE_MASTS:
+        p = at(a, b)
+        mesh.box("trim_metal", p, e, 0.12, 0.12, y0, y0 + GARAGE_MAST_H, top_mat="trim_metal")
+        for h in (GARAGE_MAST_H - 0.6, GARAGE_MAST_H + 0.1):
+            mesh.box("trim_metal", p, e, 1.5, 0.08, y0 + h, y0 + h + 0.12, top_mat="trim_metal", bottom=True)
+            for u in (-1.2, 0.0, 1.2):
+                r = (p[0] + e[0] * u, p[1] + e[1] * u)
+                mesh.box("roof_dark", r, e, 0.28, 0.16, y0 + h + 0.12, y0 + h + 0.55, top_mat="roof_dark", bottom=True)
+
+
+def _garage_cord(mesh, p, r, y0, y1):
+    """A thin cord from (p, y0) up to (r, y1), seen from both sides."""
+    d = math.hypot(r[0] - p[0], r[1] - p[1]) or 1.0
+    n = (-(r[1] - p[1]) / d * 0.005, (r[0] - p[0]) / d * 0.005)
+    a = [(p[0] - n[0], y0, -p[1] + n[1]), (p[0] + n[0], y0, -p[1] - n[1]), (r[0] + n[0], y1, -r[1] - n[1]), (r[0] - n[0], y1, -r[1] + n[1])]
+    mesh.face("trim_white", a)
+    mesh.face("trim_white", a[::-1])
 
 
 def lmb_garage_detail(mesh, v):
@@ -8728,6 +8612,13 @@ FT = 0.3048
 # to centre field.
 FENWAY_HOME = (-71.097761, 42.346236)
 FENWAY_CF_BEARING = 43.8
+# The two bullpens in front of the right-field bleachers, end to end (OpenStreetMap, ways 148755799
+# and 148755801, a straight line along each side): their edge towards the field from north to south,
+# then the edge towards the bleachers; the middle point of each is where the two meet. The wall
+# before them is 5 ft high.
+FENWAY_BULLPENS = (((-71.096565, 42.346794), (-71.096477, 42.346616), (-71.096383, 42.346431)),
+                   ((-71.096495, 42.346813), (-71.096407, 42.346635), (-71.096317, 42.346448)))
+FENWAY_BULLPEN_WALL = 5 * FT
 # The light towers: (lng, lat of the mast, top of its lamp bank in metres, lamp heads across,
 # rows, foot of the mast or None for the stand's roof). SEVEN (NRHP 12000069, READ; b5 chunk 5),
 # with four or five rows of lamps: two heavy stanchions standing in the Lansdowne Street sidewalk
@@ -8936,6 +8827,51 @@ def _ballpark_field(mesh, F, hp, ax):
     for s, t in ((B, -B + inset), (2 * B, 0.0), (B, B - inset)):
         mesh.box("trim_white", at(s, t), side_dir, 9 * 0.0254, 9 * 0.0254, Y_DIRT, Y_LINE + 0.06)
     flat("trim_white", [(0.0, 0.0), (0.216, -0.216), (0.432, -0.216), (0.432, 0.216), (0.216, 0.216)], Y_LINE + 0.06)
+
+
+def _ballpark_bullpens(mesh, ctx, F):
+    """Where the pitchers warm up: a strip of grass for each team behind a low padded wall, in each two
+    lanes 60 ft 6 in long with their plate and rubber in rounds of dirt (which end the mounds are at is
+    an estimate), and the warning track along the wall's other side. In the layers of _ballpark_field."""
+    near, far = ([ctx.frame.to_local(*q) for q in side] for side in FENWAY_BULLPENS)
+    if not poly_contains([oriented(F, True)], near[1]):
+        return
+    half = 60.5 * FT / 2
+
+    def bar(p, q, back):  # a stretch of the wall, ending `back` metres before q
+        L = dist(p, q)
+        u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+        c = (p[0] + u[0] * (L - back) / 2, p[1] + u[1] * (L - back) / 2)
+        mesh.box("roof_green", c, u, (L - back) / 2, 0.15, 0.0, FENWAY_BULLPEN_WALL)
+        ctx.record([(c[0] + u[0] * a * (L - back) / 2 - u[1] * b * 0.15, c[1] + u[1] * a * (L - back) / 2 + u[0] * b * 0.15)
+                    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 0.0, FENWAY_BULLPEN_WALL)
+    for k, plate in ((0, -1), (1, 1)):  # the home plates at the two outer ends
+        quad = [near[k], near[k + 1], far[k + 1], far[k]]
+        mesh.flat("grass", [oriented(quad, True)], 0.34, True)
+        a, b = near[k], near[k + 1]
+        L = dist(a, b)
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        v = right_normal(a, b)  # west, into the field
+        track = [a, b, (b[0] + v[0] * 15 * FT, b[1] + v[1] * 15 * FT), (a[0] + v[0] * 15 * FT, a[1] + v[1] * 15 * FT)]
+        mid = (sum(p[0] for p in quad) / 4, sum(p[1] for p in quad) / 4)
+        mesh.flat("fin_rust", [oriented(track, True)], 0.22, True)
+        if k == 0:  # and on round the open end to the track along the outfield wall
+            def on(p, d):
+                return (p[0] - u[0] * d, p[1] - u[1] * d)
+            mesh.flat("fin_rust", [oriented([far[0], a, track[3], on(track[3], 17.5), on(a, 12.2), on(far[0], 5.0)], True)], 0.22, True)
+        e = (u[0] * plate, u[1] * plate)  # from the mounds to the plates
+        for lane in (-1.45, 1.45):
+            def at(s, t):
+                return (mid[0] + e[0] * s + v[0] * (lane + t), mid[1] + e[1] * s + v[1] * (lane + t))
+
+            def flat(mat, st, y):
+                mesh.flat(mat, [oriented([at(s, t) for s, t in st], True)], y, True)
+            for c in (half - 0.2, 0.45 - half):
+                flat("fin_rust", [(c + 1.3 * math.cos(math.pi * i / 8), 1.3 * math.sin(math.pi * i / 8)) for i in range(16)], 0.46)
+            flat("trim_white", [(half, 0.0), (half - 0.216, -0.216), (half - 0.432, -0.216), (half - 0.432, 0.216), (half - 0.216, 0.216)], 0.58)
+            flat("trim_white", [(-half, -FT), (-half - 0.5 * FT, -FT), (-half - 0.5 * FT, FT), (-half, FT)], 0.58)
+        bar(a, b, 0.0 if k == 0 else 0.4)
+    bar(near[1], far[1], 0.0)  # between the two
 
 
 def _complement(gaps):
@@ -9295,6 +9231,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
         top = max(top, mast_top)
     # 7. The field: a real-size diamond (see _ballpark_field).
     _ballpark_field(mesh, F, hp, ax)
+    _ballpark_bullpens(mesh, ctx, F)
     # 8. Dugouts along both baselines, the yellow foul poles (Pesky's Pole in right), the
     #    centre-field video board (lit after dark) and the manual scoreboard on the Monster.
     pp = (-ax[1], ax[0])
@@ -9356,7 +9293,7 @@ def landmark_ballpark(mesh, b, ctx, rng, vols):
     return top
 
 
-LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "castle": landmark_castle, "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
+LANDMARK_FN = {"whoop": lambda *a: CLOSEUP.kenmore.build(*a), "theology": landmark_theology, "questrom": landmark_questrom, "garage": landmark_garage, "chapel": landmark_chapel, "cas": landmark_cas, "warren": landmark_warren,
                "arena": landmark_arena, "mugar": landmark_modern, "gsu": landmark_modern, "lawtower": landmark_lawtower, "lawlibrary": landmark_lawlibrary,
                "cds": landmark_cds, "ballpark": landmark_ballpark,
                "church": lambda mesh, b, ctx, rng, vols: CLOSEUP.corner_church.build(mesh, b, ctx, vols)}
@@ -9702,15 +9639,19 @@ def photonics_metcalf_hojo_parapet(mesh, ring, y0, y1, wall, cap, t=0.3, lip=0.0
         mesh.flat(roof, [inner], y0, True)
 
 
-def photonics_metcalf_hojo_lobby_bars(det, wl, nb, y0, y1, mat="photonics_frame"):
+def photonics_metcalf_hojo_lobby_bars(det, wl, nb, y0, y1, mat="photonics_frame", door=None):
     """The painted mullions, transom and head of a B_LOBBY storey (nb tiles) again as bars, in
-    front of its night glow (lit at 0.06 m), so the lit lobby still reads as framed glass."""
+    front of its night glow (lit at 0.06 m), so the lit lobby still reads as framed glass.
+    door: (from, to, head) of a doorway in it: the bars stop at it."""
     h = y1 - y0
+    d0, d1, head = door or (wl.L, wl.L, y0)
     for i in range(nb):
         for px in (1.5, 43.5, 86.5):
             uc = min(max(wl.L * (i + px / TEX_W) / nb, 0.05), wl.L - 0.05)
-            wl.bar(det, mat, uc - 0.05, uc + 0.05, y0, y1, 0.1)
-    wl.bar(det, mat, 0.0, wl.L, y1 - h * 32 / BAND_H, y1 - h * 30 / BAND_H, 0.1)
+            wl.bar(det, mat, uc - 0.05, uc + 0.05, head if d0 < uc < d1 else y0, y1, 0.1)
+    for u0, u1 in ((0.0, d0), (d1, wl.L)):
+        if u1 - u0 > 0.01:
+            wl.bar(det, mat, u0, u1, y1 - h * 32 / BAND_H, y1 - h * 30 / BAND_H, 0.1)
     wl.bar(det, mat, 0.0, wl.L, y1 - h * 6 / BAND_H, y1, 0.1)
 
 
@@ -9971,6 +9912,27 @@ def photonics_metcalf_hojo_ribbon(mesh, ctx, v, a, b, nrm, floors, y_top, rooms=
     mesh.wall("photonics_spandrel", a, b, floors[-1][1], y_top)
 
 
+def hojo_end_wall(mesh, ctx, v, a, b, nrm, floors, y_top):
+    w, dm = LmbWall(a, b, nrm), mesh.detail
+    if w.L < 8.0:
+        mesh.wall("photonics_spandrel", a, b, -0.2, y_top)
+        return
+    u0, u1 = w.L / 2 - 0.65, w.L / 2 + 0.65
+    for p, q in ((0.0, u0), (u1, w.L)):
+        mesh.wall("photonics_spandrel", w.xy(p), w.xy(q), -0.2, y_top)
+    y = -0.2
+    for k, (f0, _) in enumerate(floors):
+        mesh.wall("photonics_spandrel", w.xy(u0), w.xy(u1), y, f0 + 0.9)
+        mesh.wall("photonics_glass", w.xy(u0), w.xy(u1), f0 + 0.9, f0 + 2.3)
+        y = f0 + 2.3
+        w.frame(dm, "photonics_frame", u0 + 0.06, u1 - 0.06, f0 + 0.96, y - 0.06, w=0.06, d=0.05)
+        w.bar(dm, "photonics_frame", (u0 + u1) / 2 - 0.03, (u0 + u1) / 2 + 0.03, f0 + 0.96, y - 0.06, 0.04)
+        w.block(dm, "photonics_deck", u0 - 0.1, u1 + 0.1, f0 + 0.78, f0 + 0.9, 0.0, 0.08, "flrd")
+        w.block(dm, "photonics_deck", 0.0, w.L, f0 - 0.14, f0 + 0.14, 0.0, 0.03, "fud" if f0 < 8 else "fd")
+        _lit_quad(ctx, a, b, nrm, LIT_OUT, (u0 + 0.06) / w.L, (u1 - 0.06) / w.L, f0 + 0.96, y - 0.06, "lit_neutral", [(15.0, 35.9)])
+    mesh.wall("photonics_spandrel", w.xy(u0), w.xy(u1), y, y_top)
+
+
 def landmark_hojo(mesh, b, ctx, rng, vols):
     """The HoJo: the slab's long faces are two open parking decks (columns, deck edges with a
     guard wall, a dim core behind) under seven floors of ribbon windows and spandrels; the end
@@ -10009,11 +9971,12 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                     # a pale line along the upper deck's guard top (detail): its steel rail
                     wl.bar(mesh.detail, "trim_metal", 0.0, L, HOJO_DECK + 1.0, HOJO_DECK + 1.06, 0.03, -0.2)
                 else:
-                    # blank end walls (and the stair jog), full height; their backs show between the decks' columns
-                    mesh.wall("photonics_spandrel", a, bb, -0.2, y_eave)
+                    # end walls (and the stair jog), full height: the window of the corridor on every room
+                    # floor, slab edges between them; their backs show between the decks' columns
+                    hojo_end_wall(mesh, ctx, v, a, bb, nrm, floors, y_eave)
                     back = offset_ring(raw, out - 0.25)
                     mesh.wall("photonics_deck_core", back[j], back[i], -0.2, y_d)
-            # inside the decks: the core, the deck floors and their undersides
+            # inside the decks: the core, the deck floors and their undersides (lamps, stalls and cars: closeup/parking.py)
             centre, eu, ev, hu, hv = obb(raw)
             core = [(centre[0] + eu[0] * su * (hu - HOJO_CORE) + ev[0] * sv * (hv - HOJO_CORE),
                      centre[1] + eu[1] * su * (hu - HOJO_CORE) + ev[1] * sv * (hv - HOJO_CORE))
@@ -10023,11 +9986,6 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                 for i in range(len(core)):
                     p, q = core[i], core[(i + 1) % len(core)]
                     mesh.wall("photonics_deck_core", p, q, -0.2, y_d)
-                    # the decks' lights wash the core walls all night: one strip under each ceiling
-                    if dist(p, q) > 20.0:
-                        for yc in (HOJO_DECK - 0.35, y_d - 0.4):
-                            _lit_quad(ctx, p, q, right_normal(p, q), 0.04, 0.02, 0.98, yc - 0.9, yc - 0.15,
-                                      "lit_neutral", [(16.2, 30.8)])
                 inner = offset_ring(raw, out - 0.25)
                 hole = list(reversed(core))
                 mesh.flat("photonics_deck_floor", [inner, hole], 0.04, True)
@@ -10055,7 +10013,7 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                     cw = LmbWall(p, q)
                     ncol = max(1, round(Lc / HOJO_SPAN))
                     for c in range(1, ncol):
-                        cw.block(mesh.detail, "photonics_deck", Lc * c / ncol - 0.25, Lc * c / ncol + 0.25, -0.2, y_d - 0.4,
+                        cw.block(mesh.detail, "deck_concrete", Lc * c / ncol - 0.25, Lc * c / ncol + 0.25, -0.2, y_d - 0.4,
                                  0.0, 0.5, "flr")
             y_p = y_eave + 0.9
             photonics_metcalf_hojo_parapet(mesh, ring, y_eave, y_p, "photonics_spandrel", "photonics_deck", roof="roof_light")
@@ -10080,7 +10038,8 @@ def landmark_hojo(mesh, b, ctx, rng, vols):
                 if L > 3.0:
                     nl = max(1, round(L / 2.8))
                     mesh.wall("facade_0", a, bb, -0.2, y1, (0.0, float(nl), vb, vt))
-                    photonics_metcalf_hojo_lobby_bars(mesh.detail, LmbWall(a, bb, nrm), nl, -0.2, y1)
+                    way_in = (L * 0.5 - 1.2, L * 0.5 + 1.2, 2.72) if nrm[1] < -0.9 and not fronts else None
+                    photonics_metcalf_hojo_lobby_bars(mesh.detail, LmbWall(a, bb, nrm), nl, -0.2, y1, door=way_in)
                     _lit_quad(ctx, a, bb, nrm, 0.06, 0.0, 1.0, 0.0, y1 - (y1 + 0.2) * 6.5 / BAND_H, "lit_soft", [(15.2, 24.2)])   # (not 15.0-24.5: LIT_SKIP_SCHEDULE)
                     photonics_metcalf_hojo_ribbon(mesh, ctx, v, a, bb, nrm, [(y1, y_eave - 0.4)], y_eave, rooms=False)
                     blk_slab(mesh, "photonics_deck", a, bb, nrm, y1 - 0.25, y1 + 0.05, 0.12, ends=False, bottom=True)
@@ -10761,9 +10720,11 @@ def landmark_cfa(mesh, b, ctx, rng, vols):
             elif L < CFA_BAY * 0.55:
                 mesh.wall(mat, a, bb, -0.2, y_g, (BLANK_U[0], BLANK_U[1], vb, vt))
             else:
+                # beside and behind the front the studio windows go on to the ground (no arches: nothing carries them there)
                 nb = max(1, int(round(L / CFA_BAY)))
-                mesh.wall(mat, a, bb, -0.2, y_g, (0.0, float(nb), vb, vt))
-                light_windows(ctx, v, B_HOTEL_BASE, a, bb, -0.2, y_g, nb, nrm, floor=0)
+                mesh.wall(mat, a, bb, -0.2, y_g, (0.0, float(nb)) + band_v(B_TERRACOTTA))
+                light_windows(ctx, v, B_TERRACOTTA, a, bb, -0.2, y_g, nb, nrm, floor=0)
+                morse_cfa_booth_cfa_frames(dm, W, -0.2, y_g, nb, "morse_cfa_trim", "morse_cfa_steel")
                 morse_cfa_booth_block(dm, W, "morse_cfa_trim", 0.0, L, -0.2, 0.42, 0.0, 0.06, faces="fu")
             if e["party"] or not e["outer"] or L < 2.0:
                 continue
@@ -11496,7 +11457,7 @@ def landmark_cilse(mesh, b, ctx, rng, vols):
 #     carry: the 1915 outer wall round the field, its 2008 wrought-iron section along Harry Agganis
 #     Way (READ), the right-field pavilion (the grandstand, way/29680684, skipped as a building type)
 #     with its 1960 press box, and the blank billboard and press-box roof panels facing I-90 (READ).
-#   - 1065 Comm Ave (way/29680682; 1929 showroom, Art Deco centre, a grocery today, READ).
+#   - 1065 Comm Ave (way/29680682), the showroom of 1929: tools/closeup/avenue_west.py.
 #   - The Packard Building, 1079-1089 Comm Ave (relation/65401), and the street front round it: tools/closeup/west_front.py.
 # ------------------------------------------------------------------------------------------------
 
@@ -11504,14 +11465,15 @@ WEST_END_GROUND = 4.8   # ticket office: the arcaded ticket storey (ESTIMATE)
 WEST_END_EAVE = 8.6     # and its eaves: two storeys, "offices on top" (READ storeys, ESTIMATE height)
 WEST_END_BAY = 3.6      # arch spacing (ESTIMATE)
 WEST_END_PITCH = 0.40   # roof pitch, tan(22 deg) (ESTIMATE, a low Spanish Colonial tile roof)
-# The 1915 outer wall (ESTIMATE trace, [lng, lat]): from the grandstand's west corner round the
-# south-west end of the pitch and along its north-west side, 6-8 m off the pitch and clear of the
-# path south of the field, Case Center and the tennis courts; then the 2008 wrought-iron section on
-# the Harry Agganis Way side, ending short of the grandstand so the ramp path into the field stays
-# open as the gate. Where the real wall runs is not in the survey.
-WEST_END_WALL = [(-71.1194923, 42.3528373), (-71.1196165, 42.3528058), (-71.1201434, 42.3535459),
-                 (-71.1188608, 42.3540450)]
-WEST_END_FENCE = [(-71.1188608, 42.3540450), (-71.1183412, 42.3533157)]
+# The 1915 outer wall and, along Harry Agganis Way, the 2008 wrought-iron section (READ), on the outline OpenStreetMap has
+# for the stadium (way/663514809), [lng, lat]: from the grandstand's west corner round the south-west bend of the
+# running track, along its north-west side and across the end to the corner by the street; then the iron section down to the
+# gate beside the grandstand, which stays open: the ramp path into the field goes through it.
+WEST_END_WALL = [(-71.1195053, 42.3528493), (-71.1198315, 42.3528910), (-71.1198996, 42.3529037), (-71.1199831, 42.3529295),
+                 (-71.1200654, 42.3529699), (-71.1201247, 42.3530121), (-71.1201749, 42.3530595), (-71.1202347, 42.3531266),
+                 (-71.1202730, 42.3531821), (-71.1202890, 42.3532494), (-71.1202921, 42.3533202), (-71.1202472, 42.3534995),
+                 (-71.1200482, 42.3536293), (-71.1188498, 42.3540902), (-71.1181859, 42.3538529)]
+WEST_END_FENCE = [(-71.1181859, 42.3538529), (-71.1183277, 42.3532218)]
 WEST_END_FIELD = (-71.11925, 42.35346)        # the pitch centre (ground.json), inside the wall
 WEST_END_WALL_H = 3.6                         # ESTIMATE
 WEST_END_FENCE_H = 2.4                        # ESTIMATE
@@ -11897,7 +11859,7 @@ def landmark_west_end_braves(mesh, b, ctx, rng, vols):
 def west_end_nickerson(mesh, ctx):
     """Nickerson Field's enclosure (READ: the original 1915 Braves Field outer wall round the field,
     except a 2008 wrought-iron section along Harry Agganis Way), the right-field pavilion and the
-    blank billboard along I-90. All ESTIMATE in plan (see WEST_END_WALL)."""
+    blank billboard along I-90 (its place an ESTIMATE; the walls: WEST_END_WALL)."""
     fr = ctx.frame
     loc = lambda ll: fr.to_local(*ll)
     inside = loc(WEST_END_FIELD)
@@ -11916,99 +11878,6 @@ def west_end_nickerson(mesh, ctx):
     mesh.box("trim_metal", c, pe, 7.6, 0.7, 8.6, 9.0, top_mat="trim_metal", bottom=True)
     mesh.box("west_panel", c, pe, 7.3, 0.2, 9.0, 13.3, top_mat="trim_metal", bottom=True)
     return max(top, 13.3)
-
-
-def landmark_west_end_1065(mesh, b, ctx, rng, vols):
-    """1065 Comm Ave: a 1929 auto showroom (Commonwealth Chevrolet; Harold Field Kellogg), a grocery
-    today (READ). One tall showroom storey of display glass between cream piers on the Comm Ave
-    front (8b Type A), buff brick elsewhere, a parapet with a cream coping, and the Art Deco centre
-    (READ) as a raised cream pavilion over the entrance: stepped top, fluted pilasters, a stepped
-    relief over the glazed entrance (the ornament is the generic Art Deco grammar, ESTIMATE; which
-    part of the front is the centre is ESTIMATE: the middle of the forward, eastern block). No name
-    or brand anywhere."""
-    det = mesh.detail
-    v = vols[0]
-    v.use, v.blk_off = "retail", True
-    YE, YP = 6.6, 7.8          # ESTIMATE: one double-height showroom storey (8b: storeys 3.4-6.2 m) and its parapet
-    raw = v.rings[0]
-    n_ = len(raw)
-    norms = [right_normal(raw[i], raw[(i + 1) % n_]) for i in range(n_)]
-    # the east side is drawn on the OSM line: the Alcorn St sidewalk runs half a metre from it
-    east = [nn[0] > 0.8 for nn in norms]
-    ring_o = offset_ring_var(raw, [0.0 if e else WALL_OUT for e in east])
-    ctx.record(offset_ring_var(raw, [-WALL_OUT if e else 0.0 for e in east]), 0.0, YP)
-    mat = "facade_" + str(h32(v.key) % len(FACADE_TINTS))
-    vb, vt = band_v(B_ORD_SHOW)
-    fronts = []
-    for i in range(n_):
-        a, b2 = ring_o[i], ring_o[(i + 1) % n_]
-        L = dist(a, b2)
-        if L < 0.05:
-            continue
-        nn = norms[i]
-        if nn[1] < -0.8 and L > 6.0:
-            nb = max(1, round(L / 8.0))
-            mesh.wall(mat, a, b2, -0.2, YE, (0.0, float(nb), vb, vt))
-            light_windows(ctx, v, B_ORD_SHOW, a, b2, -0.2, YE, nb, nn, floor=0)
-            fronts.append((a, b2, nn, L, nb))
-        else:
-            mesh.wall("wall_buff", a, b2, -0.2, YE)
-        w = LmbWall(a, b2, nn)
-        mesh.wall("wall_buff", a, b2, YE, YP)
-        lmb_quad(mesh, "wall_buff", [w.P(0, YE, -0.3), w.P(L, YE, -0.3), w.P(L, YP, -0.3), w.P(0, YP, -0.3)], (-nn[0], 0.0, nn[1]))
-        w.block(mesh, "ord_cream", 0.0, L, YP, YP + 0.14, -0.36, 0.08, "fud")
-        if nn[1] < -0.8:
-            # close up: the cream base course and sill band of the display windows
-            w.block(det, "ord_cream", 0.0, L, -0.2, 0.35, 0.0, 0.08, "fu")
-            w.block(det, "ord_cream", 0.0, L, YE - 0.12, YE + 0.05, 0.0, 0.1, "fud")
-    mesh.flat("roof_gravel", [ring_o], YE, True)
-    # rooftop plant (a grocery's condensers), at interior points
-    centre, eu, ev, hu, hv = obb(raw)
-    for (su, sv, sx, sy, h) in ((0.3, 0.2, 2.2, 1.4, 1.6), (-0.25, 0.35, 1.6, 1.2, 1.3), (0.05, -0.3, 3.0, 1.0, 1.1)):
-        c = (centre[0] + eu[0] * su * hu + ev[0] * sv * hv, centre[1] + eu[1] * su * hu + ev[1] * sv * hv)
-        mesh.box("mech", c, eu, sx, sy, YE, YE + h, top_mat="mech")
-    top = YP + 0.14
-    if not fronts:
-        return top
-    # the Art Deco centre, on the forward (southernmost) front block
-    a, b2, nn, L, nb = min(fronts, key=lambda f: (f[0][1] + f[1][1]))
-    w = LmbWall(a, b2, nn)
-    uc, HW = L / 2, 5.0
-    Y1, Y2, Y3 = 9.0, 9.9, 10.8
-    O = 0.5
-    N, E = w.N, w.E
-    dw, dh = 2.2, 5.4          # the entrance opening, half width and height
-    for (u0, u1, y0, y1) in ((uc - HW, uc - dw, -0.2, Y1), (uc + dw, uc + HW, -0.2, Y1), (uc - dw, uc + dw, dh, Y1)):
-        lmb_quad(mesh, "ord_cream", [w.P(u0, y0, O), w.P(u1, y0, O), w.P(u1, y1, O), w.P(u0, y1, O)], N)
-    w.block(mesh, "ord_cream", uc - HW, uc + HW, -0.2, Y1, -1.0, O, "ulr")
-    w.block(mesh, "ord_cream", uc - 3.2, uc + 3.2, Y1, Y2, -0.8, O - 0.15, "fulr")
-    w.block(mesh, "ord_cream", uc - 1.4, uc + 1.4, Y2, Y3, -0.5, O - 0.3, "fulr")
-    # the entrance: reveals, recessed glass with steel bars, lit after dark while the store is open
-    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, dh, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc - dw, dh, O)], (0.0, -1.0, 0.0))
-    lmb_quad(mesh, "ord_cream", [w.P(uc - dw, -0.2, 0.15), w.P(uc - dw, dh, 0.15), w.P(uc - dw, dh, O), w.P(uc - dw, -0.2, O)], E)
-    lmb_quad(mesh, "ord_cream", [w.P(uc + dw, -0.2, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc + dw, dh, O), w.P(uc + dw, -0.2, O)], (-E[0], 0.0, -E[2]))
-    lmb_quad(mesh, "glass_dark", [w.P(uc - dw, 0.0, 0.15), w.P(uc + dw, 0.0, 0.15), w.P(uc + dw, dh, 0.15), w.P(uc - dw, dh, 0.15)], N)
-    _lit_quad(ctx, a, b2, nn, 0.18, (uc - dw + 0.1) / L, (uc + dw - 0.1) / L, 0.1, dh - 0.1, "lit_soft", [(16.8, 23.1)])
-    for f in (-1.0, -0.33, 0.33, 1.0):
-        u = uc + f * (dw - 0.05)
-        w.bar(det, "cas_metal", u - 0.05, u + 0.05, 0.0, dh, 0.06, o0=0.15)
-    for y in (0.15, 2.6, 3.4):
-        w.bar(det, "cas_metal", uc - dw, uc + dw, y - 0.05, y + 0.05, 0.06, o0=0.15)
-    # fluted pilasters rising through the stepped top
-    for f in (-4.35, -2.75, 2.75, 4.35):
-        u = uc + f
-        w.block(mesh, "ord_cream", u - 0.35, u + 0.35, -0.2, Y1 + 0.5, O, O + 0.25, "fulr")
-        for df in (-0.2, 0.0, 0.2):
-            w.block(det, "row_trim_s", u + df - 0.045, u + df + 0.045, 0.5, Y1 - 0.2, O + 0.25, O + 0.27, "flr")
-        w.block(det, "ord_cream", u - 0.42, u + 0.42, -0.2, 0.5, O, O + 0.32, "fulr")
-    # a stepped relief over the entrance, and three incised lines on the outer bays
-    for j, (hw2, y0, y1) in enumerate(((1.9, 6.0, 6.5), (1.4, 6.5, 7.1), (0.9, 7.1, 7.8), (0.4, 7.8, 8.5))):
-        w.block(det, "trim_stone", uc - hw2, uc + hw2, y0, y1, O, O + 0.06 + 0.03 * j, "fudlr")
-    for su in (-1, 1):
-        for y in (6.3, 6.7, 7.1):
-            u0, u1 = sorted((uc + su * 3.15, uc + su * 3.95))
-            w.block(det, "row_trim_s", u0, u1, y, y + 0.08, O, O + 0.02, "fud")
-    return max(top, Y3)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -12778,13 +12647,13 @@ LANDMARK_FN.update({
 })
 
 # ---- west-end ----
-FILL_IN_IDS.update({"way/29680682", "relation/65401"})   # 1065 Comm Ave and the Packard Building (outside CONTEXT_AREAS)
+FILL_IN_IDS.update({"relation/65401"})   # the Packard Building (outside CONTEXT_AREAS)
 LANDMARKS.update({
     "way/212129920": "west_end_braves",    # Braves Field ticket office (BU Police); also builds Nickerson's wall and stand
-    "way/29680682": "west_end_1065",
     "relation/65401": "west_front",
     **{ref: "west_front" for ref in CLOSEUP.west_front.IDS},
     **{ref: "fronts_west" for ref in CLOSEUP.fronts_west.IDS},   # 949, 950, 966, 972 and the Case building
+    **{ref: "avenue_west" for ref in CLOSEUP.avenue_west.IDS},
     CLOSEUP.west_small.SHOP_ROW: "west_small_860",
     CLOSEUP.west_small.COTTAGE: "west_small_996",
 })
@@ -12792,9 +12661,9 @@ HEIGHT_OVERRIDES.update({
 })
 LANDMARK_FN.update({
     "west_end_braves": landmark_west_end_braves,
-    "west_end_1065": landmark_west_end_1065,
     "west_front": lambda *a: CLOSEUP.west_front.build(*a),   # tools/closeup/west_front.py
     "fronts_west": lambda *a: CLOSEUP.fronts_west.build(*a),
+    "avenue_west": lambda *a: CLOSEUP.avenue_west.build(*a),   # tools/closeup/avenue_west.py
     "west_small_860": CLOSEUP.west_small.shops_860,
     "west_small_996": CLOSEUP.west_small.cottage_996,
 })
@@ -13997,6 +13866,7 @@ def landmark_named_east_yawkey(mesh, b, ctx, rng, vols):
         v.cornice = False
         v.parapet = 0.9
         v.library_floors = (0,)            # the ground storey's dining stays lit late
+        v.curves = True                    # it has fronts on three streets: a way in on each
         if vi or len(v.rings) != 1:
             top = max(top, named_east_build(mesh, b, v, ctx, rng))
             continue
@@ -14209,6 +14079,7 @@ LANDMARKS.update({
     "way/277435862": "bay_wheelock", "way/29631663": "bay_social_work", "way/822626746": "bay_social_work",
 })
 LANDMARK_FN.update(CLOSEUP.bay_state.KINDS)
+LANDMARK_FN.update(CLOSEUP.castle.KINDS)           # the Castle and the glass room behind it
 
 
 # ------------------------------------------------------------------------------------------------
@@ -14464,8 +14335,7 @@ ORD_TYPE_BY_ID = {
 # Second-rank rows that must face the street they really stand on, not their address.
 ORD_FRONT_STREET = {"relation/9679566": "Bay State Road", "relation/9679571": "Bay State Road",
                     # (nearest to a service alley with a name; the footways end on their avenue walls)
-                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue",
-                    "way/1189678818": "Commonwealth Avenue"}   # 874-880: no address in OSM; its shops face the avenue
+                    "way/29745294": "Commonwealth Avenue", "way/485214630": "Commonwealth Avenue"}
 # A row front on a corner: its second street wall has the shop storey too.
 ROWS_CORNER = {"way/485214630"}
 # Storeys above the raised basement where a published count beats OSM's: 213 Bay State Road, opened 2005,
@@ -14486,7 +14356,7 @@ ORD_ARCHED = {"way/825276176", "relation/9712512", "way/825276174", "relation/97
 # blocks has shop windows (photos 2014-2025, refs/survey/realism/warren.md section 6): 704 is tan brick,
 # 718 cream, 728 brown, each over a stone half-basement; what trades in them is a door below the
 # pavement (closeup/comm_shops.py). 708-714 and 722-726 are built in closeup/apartments_shops.py.
-ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowlime", "way/1189253159": "brownstone"}
+ORD_TERRACE = {"way/1189253166": "rowlime", "way/1189253161": "rowbrick", "way/1189253159": "brownstone"}
 ORD_GABLED = {"relation/9712515"}
 
 # Row houses the survey describes facade by facade (refs/survey/facades.json, terraces east of
@@ -14591,6 +14461,7 @@ ROWS_KNOWN = {
     "relation/9685915": dict(idiom="queen", plain=True), "relation/9685916": dict(idiom="queen", plain=True),     # 906, 908 Beacon: a pair, 1891 (HS)
     "relation/9685892": dict(idiom="queen", plain=True), "way/1258740896": dict(idiom="queen", plain=True),       # 832, 845 Beacon (HS)
     "relation/9685897": dict(idiom="queen", plain=True), "relation/9685898": dict(idiom="queen", plain=True),     # 822 Beacon (HS)
+    "way/1189253161": dict(square=True, quiet=True, arch=True, cream="court_cream_brick"),       # 718 Commonwealth: cream brick, a round-arched stone doorway (city photographs 2023 to 2026)
     "way/1189420784": dict(idiom="federal", plain=True),                                         # 90 St Mary's St: Georgian Revival (HS)
 }
 ROWS_CORNICE = {"italianate": "bracket", "federal": "dentil", "classical": "dentil", "queen": "corbel",
@@ -16214,6 +16085,50 @@ def shops_auto_shopfront(mesh, v, e, y0, y1, nb, ent, sign, trim, gaps=None, cap
         blk_post(mesh, trim, a, b, tt, nrm, 0.3, y0, y1 - 0.06, BLK_PROUD, top=False)
 
 
+def shops_curve_light(ctx, v, e, y0, y1):
+    """The night light of the shop behind one facet of a rounded corner: the pieces of the lites that fall on it."""
+    lit = shops_auto_schedule(ctx, v)
+    if lit is None:
+        return
+    (f0, f1, at), h = e["curve"], y1 - y0
+    for i in range(int(f0), int(math.ceil(f1))):
+        r = random.Random(h32(f"{v.key}|shopslit|{at[0]:.1f},{at[1]:.1f}|{i}"))
+        spans = [(lit[1] + r.random() * 0.3, lit[2] + r.random() * 0.25)]
+        for x0, r0, x1, r1 in SHOPS_SHOP_LITES:
+            t0, t1 = max(f0, i + x0 / TEX_W), min(f1, i + x1 / TEX_W)
+            if t1 - t0 > 0.01:
+                _lit_quad(ctx, e["a"], e["b"], e["n"], SHOPS_LIT_OUT, (t0 - f0) / (f1 - f0), (t1 - f0) / (f1 - f0),
+                          y1 - h * r1 / BAND_H, y1 - h * r0 / BAND_H, lit[0], spans)
+
+
+def shops_curve_front(mesh, e, ys, fbands, sign, trim):
+    """shops_auto_shopfront() and the cap of the fascia storey for one facet of a rounded corner: the same courses bent
+    round it, and a mullion where one of the bays has it."""
+    a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
+    dm, (f0, f1, _) = mesh.detail, e["curve"]
+    eu = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+    def slab(m, mat, y0, y1, d, **k):               # its ends reach the next facet's, which stands out as far
+        blk_slab(m, mat, row_off(a, eu, -d * 0.1), row_off(b, eu, d * 0.1), nrm, y0, y1, d, ends=False, **k)
+    for k, band in enumerate(fbands[:len(ys) - 1]):
+        y0, y1 = ys[k], ys[k + 1]
+        if isinstance(band, str):
+            if k:
+                slab(mesh, trim, y1 - 0.12, y1 + 0.06, 0.18, bottom=True)
+                slab(dm, trim, y0, y0 + 0.1, 0.07)
+        elif band == B_SHOP and not k:
+            h = y1 - y0
+            y_sign, y_kick = y1 - h * 12 / BAND_H, y1 - h * 58 / BAND_H
+            y_tr = y_sign - min(0.7, h * 0.16)
+            slab(mesh, sign, y_sign + 0.04, y1 - 0.06, 0.1, bottom=True)
+            slab(mesh, trim, y1 - 0.06, y1 + 0.14, 0.24, bottom=True)
+            slab(dm, "blk_frame", y_sign - 0.04, y_sign + 0.04, BLK_FRAME_D, bottom=True)
+            slab(dm, "blk_frame", y_tr - 0.035, y_tr + 0.035, BLK_FRAME_D, bottom=True)
+            slab(mesh, "blk_bulkhead", y0, y_kick + 0.04, 0.1)
+            for q in range(math.ceil(2 * f0 - 0.001), math.ceil(2 * f1 - 0.001)):
+                blk_post(dm, "blk_frame", a, b, min(max((q / 2 - f0) / (f1 - f0), 0.05 / L), 1 - 0.05 / L), nrm, 0.045, y_kick, y_sign, BLK_FRAME_D)
+
+
 def shops_auto_showroom(mesh, e, y0, y1, nb, trim, door=None, gaps=None, ent=None):
     """blk_showroom with the entry recessed between the piers (shops_auto_recess) when `ent`; the
     rest as there: cream piers proud of the glass, the fascia moulding, the transom of small lites,
@@ -16280,6 +16195,9 @@ def shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays,
     sign = v.ord.get("fascia") or BLK_SIGNS[h32(v.key + "|sign") % len(BLK_SIGNS)]
     doors = doors or {}
     for e in info:
+        if e.get("curve"):
+            shops_curve_front(mesh, e, ys, fbands, sign, trim)
+            continue
         if e["party"] or not e["outer"] or e["L"] < 1.0:
             continue
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
@@ -16308,7 +16226,7 @@ def shops_auto_front(mesh, v, info, fronts, front_ids, ys, fbands, obands, bays,
                 sill, lintel = blk_storey_policy(front, k)
                 frame = "ord_steel" if front and band in SHOPS_STEEL_SASH and k <= 2 else None
                 if sill:
-                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, frame=frame)
+                    blk_windows(dm, band, e, y0, y1, nb, trim, lintel=lintel, frame=frame, near=mesh.close)
 
 
 def shops_auto_roof(mesh, v, rings, y_roof, rng):
@@ -16654,11 +16572,16 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
     else:
         front_ids = {id(e) for e in (fronts[:1] if getattr(v, "one_front", False) else fronts) if e["L"] > 2.5}
     ent = shops_auto_entry(v, t, main, fbands, ys, bays) if t == "shop" else None   # shops-auto
+    for run in wall_curves(info, bays[B_SHOP]) if t == "shop" and B_SHOP in bays else ():
+        at = info.index(run[0])                              # a rounded corner beside a street front has the shop's windows too
+        if not {id(info[at - 1]), id(info[(at + len(run)) % len(info)])} & front_ids:
+            for e in run:
+                del e["curve"]
     stone = family if t == "row" and family != "brick" and main and o.get("rl") is not None else None
     crown = CLOSEUP.auto_row.walls(mesh, v, ctx, info, ys, y_eave, rim) if t == "auto" else rim
     for e in info if t != "auto" else ():
         a, b, L, nrm = e["a"], e["b"], e["L"], e["n"]
-        bands = fbands if id(e) in front_ids else obands
+        bands = fbands if id(e) in front_ids or e.get("curve") else obands
         first = 0
         if stone:
             family = stone
@@ -16675,6 +16598,10 @@ def build_ordinary(mesh, v, ctx, exclude, rng):
             band = bands[k]
             if isinstance(band, str):
                 mesh.wall(band, a, b, ys[k], ys[k + 1])
+                continue
+            if e.get("curve") and band == B_SHOP:
+                mesh.wall(mat, a, b, ys[k], ys[k + 1], e["curve"][:2] + band_v(band))
+                shops_curve_light(ctx, v, e, ys[k], ys[k + 1])
                 continue
             if e in line and (band != B_SHOP or L < ROW_FACET):
                 nb, houses = e.get("nwin", o["nwin"]), e.get("houses", o["houses"])
@@ -17427,6 +17354,10 @@ def settle_lit(recs, mesh):
         if rec[4]:                                  # a score board, a sign
             continue
         done[7] = LIT_PLAIN
+        if not rec[5]:                              # a glazed door before a painted front: the room is the front's
+            front = [m for m in met if m[1][5]]
+            if 2 * len(front) > len(met):
+                d, rec, b, x, y, z = front[0]
         if rec[5]:
             # metres on the wall -> bays and storeys, from the triangle's own corners
             (a, p, _, _), (c, q, _, _), (e, r, _, _) = rec[3]
@@ -17513,6 +17444,8 @@ def write_lit_bin(path, lit, owner, refs, mesh):
 
 def main():
     write_lights = "--lights" in sys.argv[1:]
+    # interiors: doors, windows and storeys as really drawn, for tools/make_interiors.py (docs/plan-interiors.md)
+    facades = interiors_facade.Recorder(globals(), getattr(CLOSEUP, "kit", None)) if "--facades" in sys.argv[1:] else None
     print(f"Fetching OpenStreetMap buildings (cached in {CACHE})...")
     charles = overpass(Q_CHARLES)
     medical = overpass(Q_MEDICAL) if "medical" in BUILD_CAMPUSES else []
@@ -17567,6 +17500,7 @@ def main():
         ctx.floor_plans = {}
         mesh = Mesh()
         entries = []
+        done = []       # every finished building, for the passes that look at all of them together
         bu_verts = bu_lit = None
         context_counts = {}
         for b in mine:
@@ -17583,9 +17517,12 @@ def main():
             ctx.start = {t: {m: (q.n, len(q.polys), len(q.idx)) for m, q in x.prims.items()} for t, x in (("main", mesh), ("detail", mesh.detail), ("close", mesh.close))}
             for v in () if backdrop else vols:
                 configure(b, v, abs(signed_area(v.rings[0])))
+                v.curves = closeup.kind_of(CLOSEUP, b, backdrop, LANDMARKS.get(b.ref)) == "generic"
             kind = None if backdrop else LANDMARKS.get(b.ref)
             ctx.massing = []
             ctx.storefront = None
+            if facades and not backdrop:
+                facades.begin()
             if backdrop:
                 top, vols = CLOSEUP.backdrop.build(mesh, b, ctx)
             elif kind:
@@ -17601,9 +17538,12 @@ def main():
                         top = max(top, build_volume(mesh, v, ctx, {b.ref} | {f"{p['type']}/{p['id']}" for p in b.parts}, rng))
             if not backdrop:
                 closeup.finish(CLOSEUP, mesh, b, ctx, vols, top)
+                if facades:
+                    facades.end(mesh, b, ctx, vols, kind, top)
             for m, q in ctx.lit.prims.items():
                 ctx.lit_owner.setdefault(m, array.array("H")).extend([len(ctx.lit_refs)] * ((q.n - lit_before.get(m, 0)) // 4))
             ctx.lit_refs.append(b.ref)
+            done.append(closeup.Done(b.ref, ctx.start, ctx.massing, top, closeup.kind_of(CLOSEUP, b, backdrop, kind), vols[0]))
             outer = b.rings_ll[0][0]
             c = ring_centroid(outer)
             # Outer rings of every modelled building (and its parts), for the app to hide the base
@@ -17660,6 +17600,7 @@ def main():
                 if ref != b.ref:
                     entries.append({"osm": ref, "name": None, "center": [round(c[0], 6), round(c[1], 6)],
                                     "height": round(top, 1), "partOf": b.ref, **({"context": True} if b.context else {})})
+        CLOSEUP.bare_walls.run(mesh, ctx, done)
         out = MODELS_DIR / f"buildings-{cid}.glb"
         detail_triangles = sum(len(p.idx) // 3 for p in mesh.detail.prims.values())
         # flat normals are rebuilt at load (src/buildings.js), so the glb carries none
@@ -17696,6 +17637,8 @@ def main():
     write_surface_bin(MODELS_DIR / "facade-surface.bin", homes)
     MANIFEST.write_text(manifest_json(manifest))
     FOOTPRINTS.write_text(json.dumps(model_footprints, separators=(",", ":")) + "\n")
+    if facades:
+        print(f"Facades for the interiors: {facades.write() / 1e6:.2f} MB -> tools/interiors/facades.json")
     print(f"Total {total / 1e6:.2f} MB. Manifest -> {MANIFEST.relative_to(ROOT)}, footprints -> {FOOTPRINTS.relative_to(ROOT)}")
 
 

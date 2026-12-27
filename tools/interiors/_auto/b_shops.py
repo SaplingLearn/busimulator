@@ -1,0 +1,266 @@
+"""Buildings with shops at the sidewalk and rooms to exercise, learn or work above and behind them."""
+from .base import Plan
+from .looks import look
+
+CALM = {"with": {"benches": False}}
+
+
+def low_block(I, b):
+    """way/212272917: one long low building. Shops and two restaurants towards the avenue, a garage that mends cars at the back.
+    The outside has no door drawn yet, so each unit has one by hand, where the wall has no window."""
+    P = Plan(I, b, look(floor={"garage": "auto_floor_grey"}, columns="steel", column=0.3, column_mat="auto_sash", beams="wood", beam_mat="oak_dark", pots=("#C75B39", "#3E7476", "#D9A53A", "#E4DCCB"), woods=("#B98B5E", "#6B4A33", "#D3B58A"), seats=("#8A3B32", "#3E5F70", "#A98B4A")))
+    W, D = P.W, P.D
+    F = P.floor(0)
+    units = [("grocer", 13.5), ("barber", 7.0), ("cafe", 10.5), ("cloth", 10.0), ("restaurant", 14.0), ("optician", 7.7)]
+    u = 0.0
+    for use, w in units:
+        F.z(P.uses[use]["name"], use, u, 0, u + w, 14.0)
+        u += w
+    F.z("restaurant", "restaurant", u, 0, W, 17.9)
+    backs = [("store", 0, 6.8, "grocer's shop"), ("wash room", 6.8, 13.5, "grocer's shop"), ("wash room", 13.5, 20.5, "barber's shop"), ("wash room", 20.5, 25.0, "cafe"), ("store", 25.0, 31.0, "cafe"), ("store", 31.0, 41.0, "cloth and yarn shop"),
+             ("kitchen", 41.0, 50.2, "restaurant"), ("wash room", 50.2, 55.0, "restaurant"), ("store", 55.0, u, "optician's shop")]
+    for name, u0, u1, to in backs:
+        F.z(name, {"store": "store", "wash room": "wash", "kitchen": "kitchen"}[name], u0, 14.0, u1, 17.9, to=to)
+    F.z("kitchen", "kitchen", u, 17.9, W, 24.9, to="restaurant 2")
+    F.z("service bays", "service", 0, 24.9, 34.0, D)
+    F.z("office", "office", 34.0, 24.9, 42.0, 32.0, to="service bays")
+    F.z("tyre store", "tyres", 34.0, 32.0, 42.0, D, to="service bays")
+    F.z("service bays", "service", 42.0, 24.9, 68.0, D)
+    F.z("store", "store", 68.0, 24.9, W, 34.0, to="service bays 2")
+    F.z("tyre store", "tyres", 68.0, 34.0, W, D, to="service bays 2")
+    P.by_hand([(n, "front") for n in ("grocer's shop", "barber's shop", "cafe", "cloth and yarn shop", "restaurant", "optician's shop", "restaurant 2")] + [("service bays", "back"), ("service bays 2", "back")])
+    P.finish()
+
+
+def two_shops_deep(I, b):
+    """way/1189678818: a cafe and a bicycle shop at the avenue, a fitness hall in the long rear part, studios to move in above."""
+    P = Plan(I, b, look(floor={"way": "auto_floor_pale", "hall": "auto_floor_pale"}, wall={"way": "auto_brick_painted", "sale": "auto_brick"}, columns="steel", column=0.3, column_mat="auto_sash_green", beams="wood", beam_mat="#8A6A48/wood", accents={"studio": "auto_teal"},
+                        pots=("#D06A35", "#3F7F6B", "#E1B34A", "#E9E3D4"), seats=("#3F7F6B", "#565C61", "#C9862F"), woods=("#C49A67", "#7B5A3C")))
+    W, D = P.W, P.D
+    c0, c1 = 16.2, 19.0
+    a = P.core(19.2, c1, "back", "A", wash=1)
+    F = P.floor(0)
+    F.z("cafe", "cafe", 0, 0, 14.0, 21.8)
+    F.z("bicycle shop", "bikes", 14.0, 0, W, c0)
+    F.z("wash room", "wash", 14.0, c0, 19.2, 21.8, to="cafe")
+    F.z("corridor", "corridor", 19.2, c0, W, c1, **CALM)
+    F.z("fitness room", "gym", 8.3, 28.8, W, 52.0, to=("corridor 3", "lobby"))
+    F.z("lobby", "lobby", 8.3, 52.0, W, 60.0, **{"with": {"seats": 1}})
+    F.run(8.3, 60.0, 25.0, 68.5, ["change", "change"])
+    F.z("corridor", "corridor", 25.0, 60.0, 28.0, 68.5, **CALM)
+    F.z("office", "office", 28.0, 60.0, W, 68.5)
+    F.z("movement studio", "dance", 8.3, 68.5, 21.0, D, to="loading hall")
+    F.z("loading hall", "loading", 21.0, 68.5, W, D, **{"with": {"van": False}})
+    F = P.floor(1)
+    F.run(0, 0, W, c0, ["open office", "design", "seminar"])
+    F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
+    F.z("copy room", "copy", 0, c1, 8.0, 21.8)
+    F.z("store", "store", 8.0, c1, 19.2, 21.8)
+    F.z("corridor", "corridor", 8.3, 28.8, W, 31.2, **CALM)
+    F.z("corridor", "corridor", 19.2, 31.2, 21.8, D)
+    F.run(8.3, 31.2, 19.2, D, [("dance", 1.5), "office", ("dance", 1.3), "class", "lounge"], along="v")
+    F.run(21.8, 31.2, W, D, ["seminar", "office", "practice", "practice", "class", "office", "pantry", "sew"], along="v")
+    for F in P.floors:
+        F.z("corridor", "corridor", a, c1, a + 2.5, 28.8, **CALM)
+        F.z("office", "office", a + 2.5, c1, W, 28.8)
+        F.z("store", "store", 19.2, c1 + P.depth, a, 28.8)
+    P.finish()
+
+
+def four_shops(I, b):
+    """way/29823830: four shops side by side, wide studios above them."""
+    P = Plan(I, b, look(floor={"sale": "auto_floor_ply", "way": "auto_floor_grey", "studio": "auto_floor_ply"}, wall={"way": "auto_sand"}, columns="square", column=0.44, accents={"office": "auto_mustard", "way": "auto_clay"}, pots=("#B9532F", "#DDA437", "#4B6E58", "#EFE8DA"), seats=("#4B6E58", "#A65B3A", "#6C7076"), woods=("#A97C50", "#D0AF80")))
+    W, D = P.W, P.D
+    c0, c1 = 21.0, 23.6
+    a = P.core(11.4, c1, "back", "A")
+    F = P.floor(0)
+    F.z("furniture shop", "furniture", 0, 0, 10.3, c1)
+    F.z("clothes shop", "clothes", 10.3, 0, 20.0, 15.5)
+    F.z("plant shop", "plants", 20.0, 0, 30.4, 15.5)
+    F.z("bakery", "cafe", 30.4, 0, W, 15.5)
+    F.run(10.3, 15.5, W, c0, ["store", ("wash", 0.6), "store", ("kitchen", 1.1)])
+    F.link("bakery", "kitchen")
+    F.z("corridor", "corridor", 10.3, c0, W, c1, **CALM)
+    F.z("store", "store", 0, c1, 11.4, D, to="furniture shop")
+    F.z("loading hall", "loading", a, c1, 31.0, D)
+    F.z("rehearsal hall", "rehearsal", 31.0, c1, W, D)
+    F.z("office", "office", 11.4, c1 + P.depth, a, D, to="loading hall")
+    F = P.floor(1)
+    d0, d1 = 15.0, 17.6
+    F.run(0, 0, W, d0, ["dance", "open office", ("meeting", 0.5), "design"])
+    F.z("corridor", "corridor", 0, d0, W, d1)
+    F.z("corridor", "corridor", 9.0, d1, 11.4, D, **CALM)
+    F.z("commons", "commons", 11.4, d1, W, c1)
+    F.run(0, d1, 9.0, D, ["office", "office", "meeting", "office"], along="v")
+    F.run(a, c1, W, D, ["class", "dance"])
+    F.z("store", "store", 11.4, c1 + P.depth, a, D)
+    P.finish()
+
+
+def shop_row(I, b):
+    """way/1189678829: a row of low shops, each with its own store room behind."""
+    P = Plan(I, b, look(columns=None, beams="wood", beam_mat="#6B4B34/wood", floor={"sale": "auto_floor_ply"}, pots=("#D8643C", "#2F7A78", "#E0B040", "#F0E8D8"), woods=("#8C6242", "#C9A06C", "#B7B0A2"), seats=("#2F7A78", "#B24F39", "#5E6A76")))
+    W, D = P.W, P.D
+    F = P.floor(0)
+    units = [("cafe", 0, 8.0, "kitchen", {}), ("records", 8.0, 19.5, "store", {"floor": "auto_carpet_ink", "wall": "auto_navy"}), ("optician", 19.5, 31.4, "store", {"floor": "auto_carpet_sand", "wall": "paint_white"}),
+             ("bikes", 31.4, 47.3, "store", {"floor": "auto_floor_grey", "wall": "auto_brick"}), ("artshop", 47.3, W, "store", {"wall": "auto_mustard"})]
+    for use, u0, u1, back, o in units:
+        name = P.uses[use]["name"]
+        F.z(name, use, u0, 0, u1, 15.8, **o)
+        m = u0 + 3.0                                  # a wash room at the shop's left, the store or kitchen round it
+        F.z("wash room", "wash", u0, 15.8, m, 18.9, to=name)
+        F.ring(back, back, [(m, 15.8), (u1, 15.8), (u1, D), (u0, D), (u0, 18.9), (m, 18.9)], to=name)
+    P.finish()
+
+
+def slender_shop(I, b):
+    """way/408045354: records and stage music below, design rooms on two floors above."""
+    P = Plan(I, b, look(floor={"way": "auto_floor_dark", "class": "auto_carpet_ink", "sale": "auto_floor_black"}, wall={"sale": "auto_brick", "way": "auto_brick_painted"}, columns="wood", column=0.34, column_mat="oak_dark", beams="wood", beam_mat="oak_dark", accents={"class": "auto_plum", "studio": "auto_mustard", "office": "auto_plum"},
+                        seats=("#6B4460", "#B78A3C", "#4F5F67"), woods=("#8C5E3C", "#5B3B28"), pots=("#C08A2C", "#6B4460", "#DBD2C0")))
+    W, D = P.W, P.D
+    c0, c1 = 24.6, 27.2
+    P.core(0.0, c1, "back", "A")
+    F = P.floor(0)
+    F.z("record shop", "records", 0, 0, W, c0 - 5.0)
+    F.z("office", "office", 0, c0 - 5.0, 8.0, c0, to="record shop")
+    F.z("store", "store", 8.0, c0 - 5.0, 16.0, c0, to="record shop")
+    F.z("corridor", "corridor", 16.0, c0 - 5.0, W, c1, **CALM)
+    F.z("corridor", "corridor", 0, c0, 16.0, c1, **CALM)
+    F.z("music shop", "instruments", 10.9, c1, W, 41.0)
+    F.z("store", "store", 0, c1 + P.depth, 10.9, 41.0, to="music shop")
+    F.z("print studio", "print", 0, 41.0, 13.0, D, to="loading hall")
+    F.z("loading hall", "loading", 13.0, 41.0, W, D, **{"with": {"van": False}})
+    for F in P.floors[1:]:
+        k = F.k
+        F.z("corridor", "corridor", 0, c0, W, c1)
+        F.z("corridor", "corridor", 10.9, c1, 13.3, D, **CALM)
+        F.run(0, 0, W, 13.0, [["design"], ["open office", "meeting"]][k - 1])
+        F.run(0, 13.0, W, c0, [["seminar", "crit"], ["lounge", "pc"]][k - 1])
+        F.run(0, c1 + P.depth, 10.9, D, [["model", "office"], ["office", "office", "seminar"]][k - 1], along="v")
+        F.run(13.3, c1, W, D, [["class", "photo", "design"], ["office", "class", "seminar"]][k - 1], along="v")
+    P.finish()
+
+
+def print_house(I, b):
+    """way/1189678827: a slightly wedge-shaped house: art supplies at the street, prints made behind, textile rooms above."""
+    P = Plan(I, b, look(floor={"way": "auto_floor_pale", "studio": "auto_floor_pale"}, wall={"way": "paint_white", "studio": "auto_brick_painted"}, columns="wood", column=0.32, column_mat="#9A744E/wood", beams="wood", beam_mat="#9A744E/wood", accents={"way": "auto_coral", "class": "auto_coral"},
+                        seats=("#D1573B", "#41566B", "#B9B3A4"), woods=("#C7A26F", "#8E6B4A"), pots=("#D1573B", "#E3AF35", "#41566B")))
+    W, D = P.W, P.D
+    c0, c1 = 15.0, 17.6
+    P.core(0.0, c1, "back", "A")
+    dep = c1 + P.depth
+    F = P.floor(0)
+    F.z("art supplies", "artshop", 0, 0, W, c0)
+    F.z("lobby", "lobby", 13.0, c0, W + 1, 25.0, **{"with": {"seats": 1, "desk": False}})
+    F.z("corridor", "corridor", 10.9, c1, 13.0, 46.0, **CALM)
+    F.z("print studio", "print", 13.0, 25.0, W + 1, 46.0)
+    F.z("office", "office", 0, dep, 10.9, dep + 5.0)
+    F.z("dark room", "photo", 0, dep + 5.0, 10.9, 38.0)
+    F.z("store", "store", 0, 38.0, 10.9, 46.0)
+    F.z("model workshop", "model", 0, 46.0, W, D)
+    F = P.floor(1)
+    F.run(0, 0, W, c0, [("sew", 1.6), "seminar"])
+    F.z("commons", "commons", 13.0, c0, W + 1, 25.0)
+    F.z("corridor", "corridor", 10.9, c1, 13.0, D, **CALM)
+    F.run(13.0, 25.0, W + 1, D + 1, ["sew", "open office", "class"], along="v")
+    F.run(0, dep, 10.9, D + 1, ["office", "pantry", "office", "photo", "seminar"], along="v")
+    for F in P.floors:
+        F.z("corridor", "corridor", 0, c0, 13.0, c1, **CALM)
+    P.finish()
+
+
+def corner_grocer(I, b):
+    """way/408045393: a grocer's shop with its cold store, small offices upstairs."""
+    P = Plan(I, b, look(floor={"sale": "checker_bw", "way": "auto_floor_college"}, wall={"sale": "paint_cream", "way": "paint_cream"}, columns="round", column=0.22, column_mat="auto_sash_green", beams="wood", beam_mat="#D8CFBC", accents={"office": "auto_moss", "class": "auto_moss"},
+                        seats=("#47663F", "#B1772F"), woods=("#9C7044", "#CDAA77"), pots=("#47663F", "#C9482E", "#E8D9A8"), lamp={"sale": ("auto_dome", 2.8, 2.8, "#47663F")}))
+    W, D = P.W, P.D
+    P.core(W, 24.0, "back", "A", flip=True, lift=False, wash=1)
+    F = P.floor(0)
+    F.z("grocer's shop", "grocer", 0, 0, W, 21.6)
+    F.z("corridor", "corridor", 0, 21.6, W, 24.0, **CALM)
+    F.z("office", "office", 0, 24.0, 6.9, 24.0 + P.depth)
+    F.z("corridor", "corridor", 6.9, 24.0, W - 5.85, 24.0 + P.depth, **CALM)
+    F.z("kitchen", "kitchen", 0, 24.0 + P.depth, W, 40.0, to=("corridor 2", "store"))
+    F.z("store", "store", 0, 40.0, W, D)
+    F = P.floor(1)
+    x0, x1 = 6.9, 9.0
+    F.z("corridor", "corridor", 0, 21.6, W, 24.0, **CALM)
+    F.z("corridor", "corridor", x0, 24.0 + P.depth, x1, D, **CALM)
+    F.z("corridor", "corridor", 6.9, 24.0, W - 5.85, 24.0 + P.depth, **CALM)
+    F.run(0, 0, W, 21.6, ["open office", "meeting"], along="v")
+    F.run(0, 24.0, x0, D, ["office", "pantry", "office", "office", "seminar"], along="v")
+    F.run(x1, 24.0 + P.depth, W, D, ["office", "office", "copy", "seminar"], along="v")
+    P.finish()
+
+
+def book_house(I, b):
+    """way/29630322: books in front, a reading corner, class rooms for evenings behind and above."""
+    P = Plan(I, b, look(floor={"sale": "oak_boards", "way": "oak_boards", "class": "auto_carpet_moss"}, wall={"sale": "auto_moss", "way": "paint_cream"}, columns="wood", column=0.3, column_mat="oak", beams="wood", beam_mat="oak", accents={"class": "auto_moss", "office": "auto_clay"},
+                        seats=("#5E3B2C", "#4E6B52", "#B4803A"), woods=("#7A5233", "#A97B4C"), pots=("#4E6B52", "#B4803A", "#E9DFC9"), rail="oak", stair="oak_dark", lamp={"sale": ("auto_globe", 3.0, 3.0, None)}, blinds="roller"))
+    W, D = P.W, P.D
+    c0, c1 = 28.2, 30.6
+    a = P.core(0.0, c1, "back", "A", lift=False, wash=1)
+    dep = c1 + P.depth
+    F = P.floor(0)
+    F.z("book shop", "books", 0, 0, W, 21.5)
+    F.z("reading corner", "library", 0, 21.5, W, c0, to="book shop")
+    F.z("lobby", "lobby", 0, dep, W, 41.4, **{"with": {"desk": False}})
+    F.z("corridor", "corridor", 0, 41.4, 5.0, D)
+    F.z("classroom", "class", 5.0, 41.4, W, D)
+    F.z("seminar room", "seminar", a + 2.5, c1, W, dep)
+    F = P.floor(1)
+    F.z("lounge", "lounge", 0, 0, W, 8.0)
+    F.z("corridor", "corridor", 4.9, 8.0, 7.0, c0, **CALM)
+    F.run(0, 8.0, 4.9, c0, ["office", "office", "copy", "office"], along="v")
+    F.run(7.0, 8.0, W, c0, ["office", "office", "office"], along="v")
+    F.z("tea kitchen", "pantry", a + 2.5, c1, W, dep)
+    F.z("classroom", "class", 0, dep, a + 1.25, D)
+    F.z("seminar room", "seminar", a + 1.25, dep, W, D)
+    for F in P.floors:
+        F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
+        F.z("corridor", "corridor", a, c1, a + 2.5, dep, **CALM)
+    P.finish()
+
+
+def pair_of_shops(I, b):
+    """way/1119478978: two shops wall to wall and one office floor over both."""
+    P = Plan(I, b, look(floor={"sale": "auto_floor_hex", "office": "auto_carpet_moss", "way": "auto_floor_hex"}, wall={"sale": "paint_white", "way": "auto_teal"}, columns=None, beams="wood", beam_mat="#E4DDCD", accents={"office": "auto_teal"}, seats=("#C2703D", "#3E7476"), woods=("#D1AD7C", "#77553A"), pots=("#C2703D", "#3E7476", "#EDE4D0")))
+    W, D = P.W, P.D
+    c0, c1 = 18.8, 21.0
+    a = P.core(0.0, c1, "back", "A", lift=False, wash=1)
+    dep, x1 = c1 + P.depth, a + 2.9
+    F = P.floor(0)
+    F.z("entrance", "lobby", 8.2, 0, 11.4, 8.0, **{"with": {"desk": False, "seats": 0}})
+    F.z("plant shop", "plants", 0, 0, 8.2, c0, to="entrance")
+    F.ring("electronics shop", "phones", [(11.4, 0), (W, 0), (W, c0), (8.2, c0), (8.2, 8.0), (11.4, 8.0)], to="entrance")
+    F.z("store", "store", 0, dep, a, D)
+    F.z("print studio", "print", x1, c1, W, D)
+    F.link("plant shop", "corridor")
+    F = P.floor(1)
+    F.ring("open office", "open office", [(0, 0), (W, 0), (W, c0), (11.4, c0), (11.4, 13.0), (0, 13.0)])
+    F.run(0, 13.0, 11.4, c0, ["meeting", "pantry"])
+    F.z("office", "office", 0, dep, a, D)
+    F.run(x1, c1, W, D, ["office", "office"], along="v")
+    for F in P.floors:
+        F.z("corridor", "corridor", 0, c0, W, c1, **CALM)
+        F.z("corridor", "corridor", a, c1, x1, D, **CALM)
+    P.finish()
+
+
+def flower_corner(I, b):
+    """way/29941560: once a place where cars were served, now plants below and two rooms to work in above."""
+    P = Plan(I, b, look(floor={"sale": "auto_floor_grey", "office": "auto_floor_ply", "way": "auto_floor_grey"}, wall={"sale": "auto_brick_painted"}, columns="steel", column=0.26, column_mat="auto_sash_green", beams="steel", beam_mat="auto_sash_green", seats=("#5E7A5C", "#C27C4A"), woods=("#C9A06C", "#8E6B4A"), pots=("#C46A3C", "#E8DCC2", "#5E7A5C")))
+    W, D = P.W, P.D
+    x0, c0 = 16.6, 9.6
+    a = P.core(19.0, c0, "front", "A", lift=False, wash=1)
+    P.floor(0).z("plant shop", "plants", 0, 0, x0, D)
+    P.floor(1).z("design studio", "design", 0, 0, x0, D)
+    for F in P.floors:
+        F.z("corridor", "corridor", x0, c0, W, D, **CALM)
+        F.z("store", "store", x0, 0, 19.0, c0)
+        F.ring("office", "office", [(19.0, 0), (W, 0), (W, c0), (a, c0), (a, c0 - P.depth), (19.0, c0 - P.depth)])
+    P.finish()
+
+
+ALL = {"way/212272917": low_block, "way/1189678818": two_shops_deep, "way/29823830": four_shops, "way/1189678829": shop_row, "way/408045354": slender_shop, "way/1189678827": print_house, "way/408045393": corner_grocer, "way/29630322": book_house,
+       "way/1119478978": pair_of_shops, "way/29941560": flower_corner}

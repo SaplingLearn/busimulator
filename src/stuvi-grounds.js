@@ -3,8 +3,8 @@
 // Here is what does not belong to a building: paving, lawns and the soil of the beds (drawn by src/markings.js), trees
 // (src/trees-landscape.js), benches (src/people-places.js), the terrace's tables
 // (src/furniture/cafe_tables.js). Shrubs and grasses: tools/streets/parts/stuvi_grounds.mjs. Walls, railing, seat edge
-// and the stone, the alley's free wall: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The ground is flat here and falls
-// 8 m in truth. Sources, and what is not known: refs/survey/stuvi-grounds.md.
+// and the stone, the alley's free wall: tools/closeup/stuvi_grounds.py. World metres, x east, z south. The court, the lawns
+// and the alley are level; Buick Street, the north court and the car park lie 4 to 6 m lower (src/land.js). Sources, and what is not known: refs/survey/stuvi-grounds.md.
 
 import { stuviLot } from './stuvi-lot.js';
 
@@ -80,8 +80,6 @@ export function stuviGrounds(P, L, paint, col, data, surface) {
   poly(P, AREA.terrace, brick); poly(P, AREA.steps, brick);
   poly(P, AREA.landing, brick); poly(P, AREA.corner, brick); poly(P, BEDS.landing, col.stuviMulch);
   for (const r of buick(surface)) poly(P, r, brick);
-  // head and foot of the real steps to Buick Street, which fall 4.2 m: here two pale bands in level ground
-  for (const [x, z] of [[-689.1, -220.6], [-673.9, -218.3]]) rect(L, x, z, 0.151, 0.9885, -2.05, 2.05, -0.2, 0.2, col.arenaBand);
   // the round court
   const [cx, cz] = COURT.c;
   P.disc(cx, cz, COURT.r, P.y, col.stuviCourt, 40);
@@ -98,7 +96,7 @@ export function stuviGrounds(P, L, paint, col, data, surface) {
 
 /** Buick Street's west sidewalk in brick, wall to kerb, as strips that end where the kerb stone, a ramp or an apron begins. */
 function buick(surface) {
-  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-676, -219], [-678.8, -224], [-677.8, -227.4], [-673.6, -228], [-668.6, -270], [-671.2, -274.5], [-673, -275.8], [-672.8, -284.4]], out = [];
+  const back = [[-686, -154], [-681, -188], [-677, -211.5], [-679.3, -218], [-679.7, -224], [-680.7, -227.4], [-673.6, -228], [-668.6, -270], [-671.2, -274.5], [-673, -275.8], [-672.8, -284.4]], out = [];
   const at = (z) => { let i = 1; while (i < back.length - 1 && back[i][1] > z) i++; const [a, b] = [back[i - 1], back[i]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
   const kerb = (z) => { let x = at(z); while (x < -640 && !(surface.kerbDist(x, z) < 0.17 || surface.surfaceY(x, z) < -0.002)) x += 0.05; return x; };
   let last = null;

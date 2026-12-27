@@ -21,6 +21,7 @@ Standard library only, deterministic (seed any random.Random from G.h32(b.ref + 
 import importlib
 import pathlib
 import types
+import typing
 
 
 class _Namespace:
@@ -49,11 +50,32 @@ def load(generator_globals):
     return out
 
 
+class Done(typing.NamedTuple):
+    """A finished building, for a pass over all of them (bare_walls.run()). start: where its geometry begins, as
+    ctx.start; massing: [(ring, base, top)], its volumes as plan points (east, north); vol: its first Volume;
+    kind: "backdrop", "own" for one drawn after pictures of it (a landmark, a module's building), or "generic"."""
+    ref: str
+    start: dict
+    massing: list
+    top: float
+    kind: str
+    vol: object
+
+
+def kind_of(closeup, b, backdrop, landmark):
+    return "backdrop" if backdrop else "own" if landmark or any(b.ref in getattr(mod, "BUILDINGS", ()) for mod in closeup._modules) else "generic"
+
+
 def finish(closeup, mesh, b, ctx, vols, top):
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "finish"):
             mod.finish(mesh, b, ctx, vols, top)
+    early = b.ref in closeup.party_lines.BUILDINGS     # (its last() counts on nothing being taken down after it)
+    if early:
+        closeup.signs.place(mesh, b, ctx)
     for mod in closeup._modules:
         if b.ref in getattr(mod, "BUILDINGS", ()) and hasattr(mod, "last"):
             mod.last(mesh, b, ctx, vols, top)
+    if not early:
+        closeup.signs.place(mesh, b, ctx)               # shop signs and street numbers, in front of whatever is there
     closeup.generic_roofs.tops(mesh, b, ctx, vols)      # roof edges, drains and bulkheads no area has dressed

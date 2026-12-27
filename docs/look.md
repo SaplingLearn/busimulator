@@ -21,10 +21,12 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
 | Lens | what lies far behind the point looked at goes a little out of focus | `src/picture.js` | ultra |
 | Bloom | light spreads round lamps, windows and the low sun | `src/picture.js` | medium |
 | Light through things | leaves against the sun, falling petals, blinds, awnings, sign boards, frosted lamp glass (hot middle, warm rim) | `src/trees/shade.js`, `src/drift.js`, `src/building-glass.js`, `src/citylights.js` | low |
+| Glass | every pane has a room behind it: homes and offices with blinds, curtains and things on the sill, shops of five trades, halls with lifts, desk and seats; the glass shows the sky, houses, trees and pavement of a made-up street, each pane a little out of line with its neighbour. Invented, not surveyed | `src/building-glass.js`, `src/glass-rooms.js`, `src/glass-sheets.js` | low (a flat back wall and a plain sky), medium in full |
+| Furnished ground floors | shops, halls, ways in, offices and open parking levels behind the glass: flat pictures of things, 3 to 15 m deep, people among them; also behind plain glass up to 4 m above the street; within 85 m | `src/room-kits.js`, `src/room-shader.js`, `src/building-glass.js` | medium |
 | Neon | a coloured tube round some shop panes, or a blank ring in one; it colours the pavement too | `neonLight` in `src/citylights-windows.js`, `WINDOWS.neonLight` in `src/citylights.js` | low |
 | Grown trees | limbs that fork toward the light (space colonization), as thick as the twigs they carry; blossom in spring | `src/trees/colony.js`, `src/trees/kinds/`, `src/trees/leaves.js` | low |
 | Leaves up close | leaves of their true size on forked twigs, each folded along its midrib, rolled and with its shadow on those below; sprays bent, not flat cards; of each spray the upper leaves catch the sun, the fewer the deeper in the crown and away from the sun; no spray in the camera's face | `src/trees/leaves.js`, `src/trees/grow.js`, `sunlit` in `src/trees/shade.js` | low |
-| Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicles.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
+| Edge light | a thin line of light round people, bicycles, cars and trams: the sky by day, lamps and signs near by after dark | `src/character.js`, `src/bicycle.js`, `src/vehicle-paint.js`, `src/transit.js` (lamp light: `lookLampLight` in `src/look.js`) | low (lamps: medium) |
 | Shape grammar | the background houses grow by rule: lot, mass, storeys, bays, openings, ornament; typical for their street, not surveyed | `tools/closeup/grammar*.py` | low, their fine parts near the camera |
 | Falling leaves and petals | leaves in autumn, petals under blossom in spring, now and then a leaf in summer | `src/drift.js` | medium |
 | Film | ACES-like curve; then fuller colour, cool shadows and warm lights, darker corners, grain | `src/look.js` (`lookTone`, `lookFilm`) | tone: low, finish: medium |
@@ -69,3 +71,13 @@ photo is loaded. Which preset has what: `QUALITY` in `src/main.js`.
   shop window's own rectangle (`neonOf`, `NEON_SHARE` in `src/citylights-windows.js`): tubes and blank rings, never letters.
   Every room lights up at its own darkness (`wait` there).
 - A material whose name ends in awning, neon, sign or lamp lets light through by that name (rules in `src/building-surface.js`).
+- Glass: a plain material whose name has `glass`, `glazing` or `pane` in it is a pane, one per quad with four corners of its own; the
+  quad's size and room go into `surf` (`packSheets` in `src/glass-sheets.js`). Which room: `sheetRoom` there, by the material's name,
+  the size and height of the pane, and whether the building is lived in; a front of shops goes into `SHOPS`, or its ground floor is a hall.
+  A name with `blind` is a blind that stays down, one with `spandrel` has nothing behind it.
+- A hall behind plain glass has no lit quads: the wall's shader keeps its lamps on (`glassShops`). `packSheets` notes where such panes are (`isHallPane`);
+  a lit quad that does not lie on one is kept, so a front the generator took for plain glass does not go dark. All other windows are lit by
+  `src/citylights-windows.js`, which finds the same room by the same numbers. Shops and halls are lit by day too and are
+  handed over at dusk without a gap (`SHOP_ON`).
+- Beyond 60 to 85 m, and on low from the start, `glassAfar` draws a pane without its room: the same blind, the same colours. Where a
+  pixel covers more than a pane it fades to the average; keep that when you add something, or far walls will flicker.

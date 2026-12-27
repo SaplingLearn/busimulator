@@ -296,7 +296,8 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   mesh.customDepthMaterial = depth;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.shadowSeen = true;       // src/daynight.js leaves the shadow flags alone
-  const near = new Uint32Array(NT), nearQ = new Float32Array(NT);
+  const near = new Uint32Array(NT), nearQ = new Float32Array(NT), seen = new Uint32Array(NT), seenD = new Float32Array(NT);
+  let nSeen = 0;
   let nNear = 0, nFar = 0, nPictures = 0, tris = 0, lists = 0, listMs = 0;
 
   const countAt = (v, q) => {            // [bark triangles, cards] of a variant at q
@@ -315,7 +316,7 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
   /** The list for this view; when the near trees cost too much, again with a shorter reach. */
   function relist() {
     const t0 = performance.now(), cap = capWanted();
-    capUsed = cap;
+    capUsed = cap; look();
     U.uLod.value = lod0 * squeeze; list();
     // room again: step back up only with a margin, so that it does not swing
     while (squeeze < 1 && tris < cap * 0.75) { squeeze = Math.min(1, squeeze * 1.1); U.uLod.value = lod0 * squeeze; list(); if (tris > cap) break; }
@@ -324,12 +325,11 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
     mesh.main.done(); mesh.shade.done();
     lists++; listMs = performance.now() - t0;
   }
-  function list() {
-    const A = mesh.main, B = mesh.shade;
-    A.n = B.n = 0; nNear = nFar = 0;
+  /** The trees in the picture and how far they are: the same for every reach that relist() tries. */
+  function look() {
+    const B = mesh.shade; B.n = nSeen = 0;
     const cx = eye.x, cy = eye.y, cz = eye.z, dx = dir.x, dy = dir.y, dz = dir.z;
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + FOV_MARGIN, cosH = Math.cos(Math.min(3, half)), sinH = Math.sin(Math.min(3, half));
-    const lod = U.uLod.value;
     for (let i = 0; i < NT; i++) {
       const s = S[i], x = X[i] - cx, y = Y[i] + s * 0.8 - cy, z = Z[i] - cz, d = Math.sqrt(x * x + y * y + z * z);
       if (x * x + z * z < SHADOW_REACH * SHADOW_REACH) { const v = variants[VI[i]]; B.add(v.at.picture, 6, i); }
@@ -337,10 +337,16 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
       const along = x * dx + y * dy + z * dz, side = Math.sqrt(Math.max(0, d * d - along * along)), r = s * 1.15 + MOVE;
       if (d > r && along * sinH + r < side * cosH) continue;
       if (d > r && along < -r) continue;
-      const q = (d - MOVE) / (s * lod), qFar = (d + MOVE) / (s * lod);
       if (culling && culling.occluded(X[i], Y[i] + s * 0.8, Z[i], s * 1.05 + MOVE)) continue;
-      const v = variants[VI[i]];
-      if (qFar > Q.picture) { A.add(v.at.picture, 6, i); nFar++; }
+      seen[nSeen] = i; seenD[nSeen++] = d;
+    }
+  }
+  function list() {
+    const A = mesh.main, lod = U.uLod.value;
+    A.n = 0; nNear = nFar = 0;
+    for (let k = 0; k < nSeen; k++) {
+      const i = seen[k], d = seenD[k], s = S[i], q = (d - MOVE) / (s * lod), qFar = (d + MOVE) / (s * lod);
+      if (qFar > Q.picture) { A.add(variants[VI[i]].at.picture, 6, i); nFar++; }
       if (q < Q.picture + Q.blend) { near[nNear] = i; nearQ[nNear] = q; nNear++; }
     }
     nPictures = A.n;
@@ -368,9 +374,14 @@ export async function createForest({ renderer, camera, plan, season = 'summer', 
      */
     setLamps(lamps, heads = null) {
       let pruned = 0;
+      const hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
+      // the lamps by squares of 16 m: a tree asks its own and the eight round it
+      const CELL = 16, squares = new Map(), key = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
+      for (let k = 0; k < lamps.length; k += 4) { const at = key(hx(k), hz(k)); if (!squares.has(at)) squares.set(at, []); squares.get(at).push(k); }
       for (let i = 0; i < NT; i++) {
-        let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i], hx = (k) => (heads ? heads[k] : lamps[k]), hz = (k) => (heads ? heads[k + 2] : lamps[k + 1]);
-        for (let k = 0; k < lamps.length; k += 4) {
+        if (trees[i].out) { data.fill(0, i * 16 + 4, i * 16 + 16); continue; } // far outside the map: no lamp of ours
+        let bd = 14 * 14, b = -1, inn = 0, c = -1; const t = trees[i];
+        for (let sx = -1; sx <= 1; sx++) for (let sz = -1; sz <= 1; sz++) for (const k of squares.get(key(X[i] + sx * CELL, Z[i] + sz * CELL)) ?? []) {
           const d = (hx(k) - X[i]) ** 2 + (hz(k) - Z[i]) ** 2; if (d < bd) { bd = d; b = k; }
           // in the crown's reach, or its arm is; the sprays themselves decide in the shader
           if (heads && t.kind !== 'shrub' && heads[k + 1] < t.h + 1) { const deep = t.w * 0.7 + 1.5 - Math.min(Math.sqrt(d), Math.hypot(lamps[k] - X[i], lamps[k + 1] - Z[i])); if (deep > inn) { inn = deep; c = k; } }

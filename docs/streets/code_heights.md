@@ -245,3 +245,14 @@ Look at after step 4, eye 1.65 m: on the kerb looking at the feet; across a stre
 - Final positions of signal posts after `snapPoles` (src/signal-hardware.js:251-264); the counts are for the baked positions.
 - Real frame cost of the extra passes; nothing was run.
 - Brookline's own kerb and ramp standard for the south side west of St Mary's Street: not looked up.
+
+## 9. Added 26 December 2026: the big levels
+
+The turnpike, its railway and the streets over them have levels of their own, beside the kerbs' 0.15 m. Measured heights, what the
+game makes of them and what is not resolved: `refs/survey/street-levels.md`.
+
+- Below the streets: `src/streets/cutting.js` (plan), `cutting-draw.js` (picture and the opening in the ground). `floorY` is the
+  roadway, `bedY` the tracks: west of the avenue they part, the road climbs and the tracks stay down in a pit under it.
+- Above them: `src/streets/viaduct.js` (plan: legs for `decks.js`), `viaduct-draw.js` (picture).
+- A lane of layer `DEEP` follows the cutting's floor and then the viaduct (`laneY` in `decks.js`). `sunkY` is the
+  cutting's floor for the player, who can fly down there. `tools/test_levels.mjs` checks slopes, clear heights and that nothing has a step.

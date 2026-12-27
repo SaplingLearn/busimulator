@@ -33,6 +33,9 @@ export function roadMarks(net, shape, at, data) {
   /** a strip r0..r1 right of a lane from s0 to s1 */
   const strip = (c, l, s0, s1, r0, r1) => { const n = Math.max(1, Math.ceil((s1 - s0) / 3)); let a = pose(l, s0); for (let k = 1; k <= n; k++) { const b = pose(l, s0 + ((s1 - s0) * k) / n); field(c, off(a, r0), off(b, r0), off(b, r1), off(a, r1)); a = b; } };
 
+  /** is that strip wholly on a carriageway, a hand from its kerbs, and on no crosswalk? */
+  const onRoad = (l, s0, s1, r0, r1) => [s0, s1].every((s) => { const p = pose(l, s), out = Math.sign(r1 - r0) * 0.15; return [r0, r1 + out].every((r) => { const [x, z] = off(p, r); return shape.layer(x, z) !== null && !onWalk(x, z, 0.1); }); });
+
   // ---- arrows and ONLY: the lanes the map gives turns for ------------------------------------------
   for (const l of net.lanes) {
     if (!l.turns || !l.stop || (l.stop.control !== 'signal' && l.stop.control !== 'stop')) continue;
@@ -85,7 +88,7 @@ export function roadMarks(net, shape, at, data) {
     if (b.kind === 'path' || b.length < 0.8) continue;
     const m = pose(b, b.length / 2); if (at.chainage(m.x, m.z).d > 35) continue;
     const n = Math.max(1, Math.round(b.length / 0.5)), q = [];
-    for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && (b.kind === 'track' || shape.layer(p.x, p.z) !== null) && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 }); }
+    for (let k = 0; k <= n; k++) { const p = pose(b, (b.length * k) / n), c = at.chainage(p.x, p.z); q.push({ s: c.s, side: c.side, along: c.d < 30 && (b.kind === 'track' || shape.layer(p.x, p.z) !== null) && Math.abs(p.ux * c.tx + p.uz * c.tz) > 0.8 && ![-0.7, 0, 0.7].some((r) => onWalk(...off(p, r), 0.25)) }); }
     avenue.push({ b, n, q });
   }
   // green all along (the river bridge), and the mouth of its joints
@@ -101,7 +104,7 @@ export function roadMarks(net, shape, at, data) {
           const to = Math.min(b.length, (b.length * (k - 1)) / n);
           if (to - from > 0.8) {
             strip(c, b, from, to, -BIKE_W / 2, BIKE_W / 2);
-            if (!dark) for (let a = from + 0.2; a + 0.4 < to; a += 0.9) for (const sg of [-1, 1]) strip(WHITE, b, a, a + 0.4, sg * (BIKE_W / 2 + 0.2) - 0.2, sg * (BIKE_W / 2 + 0.2) + 0.2);
+            if (!dark) for (let a = from + 0.2; a + 0.4 < to; a += 0.9) for (const sg of [-1, 1]) if (onRoad(b, a, a + 0.4, sg * (BIKE_W / 2), sg * (BIKE_W / 2 + 0.4))) strip(WHITE, b, a, a + 0.4, sg * (BIKE_W / 2 + 0.2) - 0.2, sg * (BIKE_W / 2 + 0.2) + 0.2);
           }
           from = null;
         }
