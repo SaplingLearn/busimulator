@@ -36,6 +36,8 @@
 // occlusion on, 150 m drew the same triangles at street level for 1.5x the chunks and 4 % more
 // clipped ground; 100 m drew ~10 % fewer for 2.7x the chunks, 13 % more ground triangles and a
 // slower update; 300 m and 400 m drew 10-40 % more.
+// The ground's areas (lawns, yards, courts: src/ground.js) went to 100 m once there were many more of them: a fifth fewer
+// triangles in busy views; at 50 m their own cuts cost what they save.
 
 import * as THREE from 'three';
 import { SUB, findChunkedBatches } from './chunks.js';

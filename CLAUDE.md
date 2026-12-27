@@ -106,8 +106,9 @@ allocation in update loops. What keeps a view under it:
   rows of buildings that `npm run collision` finds (`tools/collision_sheets.mjs`). After a change there or of the
   buildings run `node tools/test_occlusion.mjs` (in `npm test`: follows sight lines, 15 s) and compare the picture with it
   on and off (`tools/measure_culling.cjs --occlusion`).
-- Fixed parts are cut into small pieces (buildings and tram line 50 m, ground 200 m: smaller ground squares
-  add half a megabyte to the first download).
+- Fixed parts are cut into small pieces (buildings and tram line 50 m, ground areas 100 m, other ground 200 m: at 50 m the
+  ground's own cuts cost as many triangles as they save).
+- Too much in view (`REACH` in `src/main.js`): walls, streets and the finest body of people start a little nearer, step by step.
 - People and bicycles throw a shadow up to 120 m (`CAST_DISTANCE` in `src/crowd.js`, `src/bicycle.js`), cars and traffic lights
   up to 130 m: the shadow pass draws each caster once more. Those that cast stand first in their lists.
 - The trees take what the rest leaves over (`src/trees/forest.js`); where even their least is too much,
