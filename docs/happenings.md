@@ -107,6 +107,12 @@ the state is one entry in localStorage (`busimulator.errand`) and starting over 
 level ground and never over a road, walks beside him where there is room, waits for cars, and asks the walking map when the player came out of
 another door. Nobody is ever put anywhere while the camera sees it.
 
+## The same card inside the buildings
+
+Some of the people in the rooms answer to E through this card (`happenings.say`): who they are and what they say is in `src/inside-lines.js`, one
+entry of `TALK` a sort of place (barista, shop, library ...), the name drawn from `NAMES`; all invented. The card measures the way to the player
+himself, so it stays while he is in a room.
+
 ## What the engine does
 
 - Within 190 m of the circle an open event is set up, beyond 220 m taken away. Out of sight that happens at once. In sight

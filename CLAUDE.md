@@ -9,7 +9,7 @@ engine, no other dependencies.
     npm run dev          start the game (vite)
     npm run build        production build
     npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
-                         insides, doors, occlusion, transit, road network, people (3 seeds), traffic, street records,
+                         insides, people inside, doors, occlusion, transit, road network, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
 
@@ -122,6 +122,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Errands (small jobs for people on the campus: a coffee, a lost dog, a book ...) | `docs/happenings.md`, "Errands"; `src/errands/index.js` (the one under way, the line on the screen, signs), one file for each, `src/errands/follower.js` (the dog and the student who come along), `tools/test_errands.mjs` (plays each with the game's keys; `<id>` for one) |
 | Campus passport (B): stamps for places, what clubs give away, events seen, errands done | `src/passport.js` (what is collected, in the browser; pure), `src/passport-places.js` (32 places: add one here and a stamp of the same id in `src/passport-stamps.js`), `src/passport-book.js` and `.css` (the book, the mark when something is new), `src/passport-gifts.js`, `src/passport-portrait.js`. Test: `node --expose-gc tools/test_passport.mjs` walks to every place |
 | Player, collision | `src/player.js`, `src/collision.js`, `src/obstacles.js`, `src/street-solids.js` (trees, lamps, posts, railings, shelters, water: for the player only), `tools/collision_openings.mjs` (recesses and passages cut into the outlines by the bake), `tools/collision_steps.mjs` (steps before doors the player can climb; furniture and gardens stay off their feet) |
+| People inside the buildings | `src/inside-places.js` (where: read off the chairs and counters at load, nothing baked; who is there at which day and hour; `BY_HAND` for what the furniture cannot say), `src/interiors-people.js` (draws them with the streets' crowd, E), `src/inside-lines.js` (what they say). Solid like a chair, and never where they would close a way. `?insiders=0` leaves them out. Test: `node --expose-gc tools/test_inside_people.mjs [way/...]`. `docs/plan-interiors.md`, "People" |
 | Robot player | `tools/robot.mjs`, `tools/robot/` |
 
 Budgets for a busy street view: about 62 draw calls and 450,000 triangles at the high quality
