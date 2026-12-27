@@ -11,8 +11,11 @@ import { createWorld } from './interiors-world.js';
 import { bakeMap, createLight, encode, soft } from './interiors-light.js';
 import { createInteriorMaterial, materialTexture } from './interiors-material.js';
 
-const FAR = 12;                 // m: beyond this a part is drawn in its simple form
-const TINY = 0.004;             // of the distance: smaller furniture is left out
+/** How finely it is drawn. far (m): beyond this a part is drawn in its simple form; tiny (of the distance): smaller furniture is left out;
+ *  rooms: how many openings deep one sees; glass: with what is see-through; fronts: with the leaves of the front doors. */
+export const FINE = { far: 12, tiny: 0.004, rooms: 14, glass: true, fronts: true };
+/** The same through a pane, from the street (src/glass-inside.js). */
+export const PANES = { far: 4, tiny: 0.012, rooms: 2, glass: true, fronts: false }; // (the outdoors has a leaf of its own there)
 const DOOR_TURN = 88 * Math.PI / 180;
 const FULL = [-1, -1, 1, 1];
 export const DIM = 0.45;          // a window that lets less light by (coloured, painted over) shows nothing of the outdoors
@@ -39,6 +42,8 @@ export class Inside {
     this.group.matrixAutoUpdate = false;
     this.group.matrix.copy(this.matrix);
     this.passed = [];               // of the last look(): ways into the next building that show, each with its part of the picture
+    this.out = this.through = null; // and the parts of the picture that the outdoors shows in, and that one looks in through
+    this.parts = []; this.used = 0; this.cam = [0, 0, 0]; this.clip = new Float64Array(12); this.late = []; this.nLate = 0; this.end = -1; // room to work in
     this.numbers = { rooms: 0, tris: 0, draws: 0 };
   }
 
@@ -364,39 +369,52 @@ export class Inside {
    * Find the rooms in view and write the draw lists. from: a room, or the opening the camera is in.
    * through: seen from outside instead: [opening, part of the picture, ...], the front door the camera looks
    * in at, or ways from the building next door. Returns the part of the picture (left, bottom,
-   * right, top, -1..1) through which the outdoors show, or null.
+   * right, top, -1..1) through which the outdoors show, or null; it and `passed` hold until the next look(). fine: FINE or PANES.
    */
-  look(camera, from, through = null) {
-    const b = this.data, V = this.view ??= { m: new THREE.Matrix4(), c: new THREE.Vector3(), inv: new THREE.Matrix4() };
+  look(camera, from, through = null, fine = FINE) {
+    const V = this.view ??= { m: new THREE.Matrix4(), c: new THREE.Vector3() };
     V.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrix);
     V.c.setFromMatrixPosition(camera.matrixWorld);
-    const [cx, cz] = this.toLocal(V.c.x, V.c.z), cy = V.c.y;
-    this.cam = [cx, cy, cz];
+    const dx = V.c.x - this.data.x, dz = V.c.z - this.data.z;
+    this.cam[0] = dx * this.cos - dz * this.sin; this.cam[1] = V.c.y; this.cam[2] = dx * this.sin + dz * this.cos;
     for (const s of this.seen) s.on = false;
-    this.out = null;
+    this.used = 0;
+    this.out = null; this.through = null;
     this.passed.length = 0;
     if (through) {
       for (let i = 0; i < through.length; i += 2) {
         const rect = this._rect(through[i], 'b', through[i + 1]);
-        if (rect) this._visit(through[i].a, rect, 0, through[i]);
+        if (!rect) continue;
+        this.through = this._more(this.through, rect);
+        this._visit(through[i].a, rect, 0, through[i], fine.rooms);
       }
-    } else if (typeof from === 'number') this._visit(from, FULL, 0, null);
+    } else if (typeof from === 'number') this._visit(from, FULL, 0, null, fine.rooms);
     else {
-      this._visit(from.a, FULL, 0, from);
-      if (from.b >= 0) this._visit(from.b, FULL, 0, from);
-      else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else this.out = [...FULL];
+      this._visit(from.a, FULL, 0, from, fine.rooms);
+      if (from.b >= 0) this._visit(from.b, FULL, 0, from, fine.rooms);
+      else if (from.link) { if (from.link.twin) this.passed.push(from, FULL); } else this.out = this._more(null, FULL);
     }
-    this._list(camera);
+    this._list(camera, fine);
     return this.out;
   }
 
-  _visit(i, rect, depth, came) {
+  /** A part of the picture (left, bottom, right, top) that nobody else holds until the next look(): nothing is made new in a picture. */
+  _part(x0, y0, x1, y1) {
+    const r = this.parts[this.used] ??= [0, 0, 0, 0];
+    this.used++;
+    r[0] = x0; r[1] = y0; r[2] = x1; r[3] = y1;
+    return r;
+  }
+  /** Both parts together; r may be null. */
+  _more(r, q) { return r ? this._part(Math.min(r[0], q[0]), Math.min(r[1], q[1]), Math.max(r[2], q[2]), Math.max(r[3], q[3])) : this._part(q[0], q[1], q[2], q[3]); }
+
+  _visit(i, rect, depth, came, most) {
     const s = this.seen[i];
     if (s.on && rect[0] >= s.rect[0] && rect[1] >= s.rect[1] && rect[2] <= s.rect[2] && rect[3] <= s.rect[3]) return;
-    if (s.on) rect = [Math.min(rect[0], s.rect[0]), Math.min(rect[1], s.rect[1]), Math.max(rect[2], s.rect[2]), Math.max(rect[3], s.rect[3])];
+    if (s.on) rect = this._more(s.rect, rect);
     s.on = true; s.rect = rect;
-    if (depth > 14) return;
-    const r = this.data.rooms[i], [cx, cy, cz] = this.cam;
+    if (depth > most) return;
+    const r = this.data.rooms[i], cx = this.cam[0], cy = this.cam[1], cz = this.cam[2];
     for (const o of r.ports) {
       if (o === came || o.kind === 'shut') continue;
       if (o.door && o.door.open < 0.015 && !o.door.clear) continue;
@@ -404,86 +422,90 @@ export class Inside {
       if (((cx - face[0][0]) * o.n[0] + (cz - face[0][1]) * o.n[1]) * k < -0.01 && this.world.portAt(cx, cy, cz) !== o) continue; // seen from behind
       const q = this._rect(o, side, rect);
       if (!q) continue;
-      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) { if (o.kind !== 'window' || o.light >= DIM) this.out = this.out ? [Math.min(this.out[0], q[0]), Math.min(this.out[1], q[1]), Math.max(this.out[2], q[2]), Math.max(this.out[3], q[3])] : q; }
-      else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o);
+      if (o.link) { if (o.link.twin) this.passed.push(o, q); } else if (o.b < 0) { if (o.kind !== 'window' || o.light >= DIM) this.out = this._more(this.out, q); }
+      else this._visit(side === 'a' ? o.b : o.a, q, depth + 1, o, most);
     }
     for (const v of r.voids) {
       const up = v.lo === i, y = up ? v.y0 : v.y1;
       if (v === came || (up ? cy > y : cy < y)) continue;
-      const q = this._clip([[v.x0, y, v.z0], [v.x1, y, v.z0], [v.x1, y, v.z1], [v.x0, y, v.z1]], rect);
-      if (q) this._visit(up ? v.hi : v.lo, q, depth + 1, v);
+      const q = this._clip(rect, v.x0, y, v.z0, v.x1, y, v.z0, v.x1, y, v.z1, v.x0, y, v.z1);
+      if (q) this._visit(up ? v.hi : v.lo, q, depth + 1, v, most);
     }
   }
 
   /** The part of `rect` seen through an opening: through its near and its far edge. */
   _rect(o, side, rect) {
-    const [p, q] = side === 'a' ? [o.pa, o.pb] : [o.pb, o.pa];
-    let r = rect;
-    for (const f of [p, q]) {
-      if (f === q && o.gap < 0.01) break;
-      r = this._clip([[f[0][0], o.y0, f[0][1]], [f[1][0], o.y0, f[1][1]], [f[1][0], o.y1, f[1][1]], [f[0][0], o.y1, f[0][1]]], r);
-      if (!r) return null;
-    }
-    return r;
+    const p = side === 'a' ? o.pa : o.pb, q = side === 'a' ? o.pb : o.pa;
+    const r = this._clip(rect, p[0][0], o.y0, p[0][1], p[1][0], o.y0, p[1][1], p[1][0], o.y1, p[1][1], p[0][0], o.y1, p[0][1]);
+    return !r || o.gap < 0.01 ? r : this._clip(r, q[0][0], o.y0, q[0][1], q[1][0], o.y0, q[1][1], q[1][0], o.y1, q[1][1], q[0][0], o.y1, q[0][1]);
   }
 
-  _clip(pts, rect) {
-    const e = this.view.m.elements, near = 0.02;
-    const c = pts.map(([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[3] * x + e[7] * y + e[11] * z + e[15]]);
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, some = false;
-    const add = (x, y, w) => { const u = x / w, v = y / w; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); some = true; };
-    for (let i = 0; i < 4; i++) {
-      const a = c[i], d = c[(i + 1) % 4];
-      if (a[2] > near) add(...a);
-      if (a[2] > near !== d[2] > near) { const t = (near - a[2]) / (d[2] - a[2]); add(a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t, near); }
-    }
-    if (!some) return null;
-    const r = [Math.max(rect[0], x0 - 0.002), Math.max(rect[1], y0 - 0.002), Math.min(rect[2], x1 + 0.002), Math.min(rect[3], y1 + 0.002)];
-    return r[0] < r[2] && r[1] < r[3] ? r : null;
-  }
-
-  _list(camera) {
-    const S = this.solid, G = this.sheet, e = this.view.m.elements, [cx, cy, cz] = this.cam;
-    const N = this.numbers;
-    N.tris = 0;
-    let end = -1;
-    const push = (m, first, count, id) => {
-      let k = m._multiDrawCount;
-      N.tris += count * 2;
-      if (id === 0 && m === S && first === end) m._multiDrawCounts[k - 1] += count * 6;
-      else {
-        m._multiDrawStarts[k] = first * 24; m._multiDrawCounts[k] = count * 6;
-        const ids = m._indirectTexture;
-        if (ids.image.data[k] !== id) { ids.image.data[k] = id; ids.needsUpdate = true; }
-        m._multiDrawCount = k + 1;
+  /** The part of `rect` that a face of four corners covers, or null. */
+  _clip(rect, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) {
+    this._corner(0, ax, ay, az); this._corner(3, bx, by, bz); this._corner(6, cx, cy, cz); this._corner(9, dx, dy, dz);
+    const c = this.clip, near = 0.02;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 12; i += 3) {
+      const j = (i + 3) % 12, w = c[i + 2], v = c[j + 2];
+      if (w > near) { const x = c[i] / w, y = c[i + 1] / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (w > near !== v > near) {
+        const t = (near - w) / (v - w), x = (c[i] + (c[j] - c[i]) * t) / near, y = (c[i + 1] + (c[j + 1] - c[i + 1]) * t) / near;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
-      end = id === 0 && m === S ? first + count : -1;
-    };
+    }
+    x0 = Math.max(rect[0], x0 - 0.002); y0 = Math.max(rect[1], y0 - 0.002); x1 = Math.min(rect[2], x1 + 0.002); y1 = Math.min(rect[3], y1 + 0.002);
+    return x0 < x1 && y0 < y1 ? this._part(x0, y0, x1, y1) : null; // (all of it behind the eye: x0 is Infinity still)
+  }
+  _corner(o, x, y, z) {
+    const e = this.view.m.elements, c = this.clip;
+    c[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; c[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; c[o + 2] = e[3] * x + e[7] * y + e[11] * z + e[15];
+  }
+
+  _list(camera, fine) {
+    const S = this.solid, G = this.sheet, N = this.numbers, P = camera.projectionMatrix.elements;
+    const wx = P[0] + 1, wy = P[5] + 1; // a ball against a part of the picture: conservative, by the four planes through the eye
+    N.tris = 0; N.rooms = 0;
+    this.end = -1; this.nLate = 0;
     S._multiDrawCount = G._multiDrawCount = 0;
-    for (const r of this.runs) if (this.seen[r.a].on || this.seen[r.b].on) push(S, r.first, r.count, r.id);
-    const scale = camera.projectionMatrix.elements[5];
-    // a ball against a rectangle of the picture: conservative, by the four planes through the eye
-    const inView = (x, y, z, r, q) => {
-      const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], W = e[3] * x + e[7] * y + e[11] * z + e[15];
-      if (W < -r) return false;
-      const sx = r * camera.projectionMatrix.elements[0] + r, sy = r * scale + r;
-      return X + sx > q[0] * W && X - sx < q[2] * W && Y + sy > q[1] * W && Y - sy < q[3] * W;
-    };
-    const items = [];
-    const item = (it, q) => {
-      const d = Math.hypot(it.x - cx, it.y - cy, it.z - cz), u = it.u;
-      if (!inView(it.x, it.y, it.z, u.r, q) || u.r < TINY * d) return;
-      const l = d - u.r > FAR ? u.far : u.near;
-      if (l.opaque) push(S, l.first, l.opaque, it.id);
-      if (l.glass) items.push([l.first + l.opaque, l.glass, it.id]);
-    };
-    N.rooms = 0;
-    this.seen.forEach((s, i) => { if (!s.on) return; N.rooms++; for (const it of this.byRoom[i]) item(it, s.rect); });
-    for (const l of this.leaves) { const o = l.door.port, s = this.seen[o.a].on ? this.seen[o.a] : o.b >= 0 ? this.seen[o.b] : null; if (s?.on) item(l, FULL); }
-    for (const r of this.sheets) if (this.seen[r.a].on || this.seen[r.b].on) push(G, r.first, r.count, r.id);
-    for (const [f, c, id] of items) push(G, f, c, id);
+    for (const r of this.runs) if (this.seen[r.a].on || this.seen[r.b].on) this._draw(S, r.first, r.count, r.id);
+    for (let i = 0; i < this.seen.length; i++) {
+      const s = this.seen[i];
+      if (!s.on) continue;
+      N.rooms++;
+      for (const it of this.byRoom[i]) this._item(it, s.rect, wx, wy, fine);
+    }
+    for (const l of this.leaves) { const o = l.door.port; if (o.b < 0 && !fine.fronts) continue; if (this.seen[o.a].on || o.b >= 0 && this.seen[o.b].on) this._item(l, FULL, wx, wy, fine); }
+    if (fine.glass) {
+      for (const r of this.sheets) if (this.seen[r.a].on || this.seen[r.b].on) this._draw(G, r.first, r.count, r.id);
+      for (let i = 0; i < this.nLate; i += 3) this._draw(G, this.late[i], this.late[i + 1], this.late[i + 2]);
+    }
     G.visible = G._multiDrawCount > 0;
     N.draws = S._multiDrawCount + G._multiDrawCount;
+  }
+  /** Quads first .. first + count with the matrix id, in the list of mesh m. */
+  _draw(m, first, count, id) {
+    const k = m._multiDrawCount;
+    this.numbers.tris += count * 2;
+    if (id === 0 && m === this.solid && first === this.end) m._multiDrawCounts[k - 1] += count * 6;
+    else {
+      m._multiDrawStarts[k] = first * 24; m._multiDrawCounts[k] = count * 6;
+      const ids = m._indirectTexture;
+      if (ids.image.data[k] !== id) { ids.image.data[k] = id; ids.needsUpdate = true; }
+      m._multiDrawCount = k + 1;
+    }
+    this.end = id === 0 && m === this.solid ? first + count : -1;
+  }
+  /** A piece of furniture, if any of it lies in the part q of the picture. */
+  _item(it, q, wx, wy, fine) {
+    const e = this.view.m.elements, x = it.x, y = it.y, z = it.z, u = it.u, r = u.r, d = Math.hypot(x - this.cam[0], y - this.cam[1], z - this.cam[2]);
+    if (r < fine.tiny * d) return;
+    const W = e[3] * x + e[7] * y + e[11] * z + e[15];
+    if (W < -r) return;
+    const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], sx = r * wx, sy = r * wy;
+    if (!(X + sx > q[0] * W && X - sx < q[2] * W && Y + sy > q[1] * W && Y - sy < q[3] * W)) return;
+    const l = d - r > fine.far ? u.far : u.near;
+    if (l.opaque) this._draw(this.solid, l.first, l.opaque, it.id);
+    if (l.glass && fine.glass) { const t = this.late, n = this.nLate; t[n] = l.first + l.opaque; t[n + 1] = l.glass; t[n + 2] = it.id; this.nLate = n + 3; }
   }
 
   dispose() {
