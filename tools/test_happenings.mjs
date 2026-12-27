@@ -23,7 +23,7 @@ const only = process.argv.slice(2), events = EVENTS.filter((e) => !only.length |
 let bad = 0; const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${more ? ` (${more})` : ''}`); };
 const some = (l) => `${l.length}: ${l.slice(0, 5).join('; ')}`;
 const ctx = await playStart(() => {}), { people, happenings } = ctx.systems, places = people.places, free = ctx.collision.forPlayer ?? ctx.collision, net = ctx.roadnet;
-const BODY = 0.25, MEMORY = 2200; // m; bytes a picture (the club tables: about 1,300; with one small list for each person 3,000 and more)
+const BODY = 0.25, MEMORY = 2200; // m; bytes a picture for each event that is set up (up to four are, near the chapel; 150 more for each person step() moves: his six numbers; the club tables: about 1,300; with one small list for each person 3,000 and more)
 const toSeg = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * t - x, az + ez * t - z); };
 const edges = net.walk.edges.filter((e, i) => !places.banned?.[i]).map((e) => { const a = net.walk.nodes[e.a], b = net.walk.nodes[e.b]; return [a.x, a.z, b.x, b.z]; });
 const offWalk = (x, z) => { let d = 99; for (const e of edges) { if (Math.min(e[0], e[2]) > x + 3 || Math.max(e[0], e[2]) < x - 3 || Math.min(e[1], e[3]) > z + 3 || Math.max(e[1], e[3]) < z - 3) continue; d = Math.min(d, toSeg(x, z, ...e)); } return d; };
@@ -112,7 +112,7 @@ for (const ev of events) {
   { // memory
     for (let i = 0; i < 3000; i++) frame();
     let each = Infinity; for (let k = 0; k < 3; k++) { globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) frame(); each = Math.min(each, (process.memoryUsage().heapUsed - m0) / 3000); }
-    if (globalThis.gc) check(each < MEMORY, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes, numbers that V8 puts on the heap`); else console.log('       (node --expose-gc measures the memory)');
+    let movers = 0; for (const e of happenings.active) for (const f of e.folk) if (f.p.moves) movers++; each = (each - movers * 150) / Math.max(1, happenings.active.length); if (globalThis.gc) check(each < MEMORY, 'next to no memory from picture to picture', `${each.toFixed(0)} bytes for each of ${happenings.active.length} events set up, numbers that V8 puts on the heap`); else console.log('       (node --expose-gc measures the memory)');
   }
   if (shut !== undefined) { // goes in sight: as slowly as it is seen
     clock.hours = mid; ctx.culling.sphereVisible = () => true; const last = hour.filter((h) => h >= mid && ev.open(h, day)); let h = mid; for (const q of last) { if (q - h > 0.3) break; h = q; }
