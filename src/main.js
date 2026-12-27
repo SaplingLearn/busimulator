@@ -451,6 +451,7 @@ function tick(now) {
   weather.update(dt, ctx);
   systems.markings?.update(dt, ctx);
   systems.cityLights?.update(dt, ctx);
+  systems.roofSign?.update(dt, ctx);
   ctx.transit?.stationsNight?.(ctx.clock.night); // the station shelter lamps (src/transit.js)
   systems.riverBridges?.update(dt, ctx);
   culling.update(dt, ctx);

@@ -37,7 +37,8 @@ compression); that is fine, but always re-run `npm run collision` after regenera
 
 - No BU logos, seal, mascot or wordmarks. No real business, brand, agency or vehicle-maker names
   or logos, and no lettering of real organisations, on anything. (The arena's existing painted
-  name is the one exception the owner allowed.) No roof sign at Kenmore.
+  name and the CITGO sign over Kenmore Square are the two exceptions the owner allowed, the second on 27 December 2026:
+  it is built as it really is, `src/roof-sign.js`. No other roof sign there.)
 - Shop signs carry words: each keeps the real sign's kind, shape, place, main colours and light, and says a word of
   the trade or an invented name that hints at it, never the real name, logo, mascot, slogan or letter style.
 - Reference photos, Street View and maps are for looking only. Nothing from them ships as a
@@ -73,6 +74,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Blender and blosm (looking at the campus outside the game) | `docs/blender.md`; `tools/blender/` |
 | Glass: rooms behind the panes, reflections | `src/building-glass.js`, `src/glass-rooms.js` (shops, halls, far windows, the street in the glass), `src/glass-sheets.js` (panes without paint); notes in `docs/look.md` |
 | Lamps, lit windows | `src/citylights*.js` |
+| The CITGO sign over Kenmore Square | `src/roof-sign.js` (faces, light, sequence), `tools/closeup/roof_sign.py` (steel, black trays); `refs/survey/roof-sign.md` |
 | The street's close tier: covers, bolts, feet, plates | `tools/streets/` (one file per part; read `docs/streets/KIT.md`), `src/streets.js`, `src/street-materials.js` |
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |

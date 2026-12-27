@@ -18,7 +18,7 @@ of the tunnel portal.
 
 Standing decisions:
 - **D1** The scene shows Warren finished (CLAUDE.md).
-- **D2** No Kenmore roof sign.
+- **D2** No Kenmore roof sign. (Changed by the owner on 27 December 2026: the CITGO sign is built, `refs/survey/roof-sign.md`.)
 - **D3** No Type 10 cars.
 - **D4** No BU mascot or wordmarks (CLAUDE.md).
 
@@ -177,7 +177,7 @@ Checked and applied: 9 items.
 2. **DROPPED, 25 December 2026. The CDS crown at night:** there is no open-air pavilion on top, the finished building ends in a closed box (`refs/survey/cds-as-built.md`).
 3. **PARTLY (low). CAS / Theology limestone at night:** a cool grey wash on the lower 2-3 storeys and an amber bleed from the chapel floodlight at CAS's west end (ESTIMATE). Missing from the `looks` entries.
 4. **SKIPPED (D1). Warren:** Tower B dark, construction floods, the lit covered walkway.
-5. **SKIPPED (D2). The Kenmore roof sign and its two night states.**
+5. **DONE, 27 December 2026. The Kenmore roof sign and its two night states**: `refs/survey/roof-sign.md`.
 
 Checked and applied: 10 items.
 - no facade washes
