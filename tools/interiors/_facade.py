@@ -208,7 +208,16 @@ class Recorder:
         def shop_doors(a, k, _):                     # west_small.py: glazed leaves in a hole of the shop front
             p = {"y": small.FLOOR, "frame": "ws_grey_door", **dict(zip(("mesh", "ctx", "w", "u", "o", "leaves", "width", "height", "y", "frame"), a)), **k}
             self._note(p["w"].at(p["u"], p["o"]), p["w"].n, p["leaves"] * p["width"] / 2, p["y"], p["y"] + p["height"], p["frame"], True, "kit", "glass", p["leaves"])
+
+        def lobby_doors(a, k, _):                    # cds.py: pairs of glazed leaves in the lobby's glass
+            w, u, pairs, leaf = a[2], a[3], a[4], cds.LEAF
+            for i in range(pairs):
+                at = u + (i - (pairs - 1) / 2) * (2 * leaf + 0.12)
+                self._note(w.at(at), w.n, leaf, 0.0, cds.HEAD, "cds_doorframe", True, "kit", "glass", 2)
         front, ken = sys.modules.get("closeup.kenmore_front"), sys.modules.get("closeup.kenmore")
+        cds = sys.modules.get("closeup.cds")
+        if cds:
+            put(cds.doors, lobby_doors)
         west, small = sys.modules.get("closeup.west_front"), sys.modules.get("closeup.west_small")
         if west:
             put(west.door, street_door)
