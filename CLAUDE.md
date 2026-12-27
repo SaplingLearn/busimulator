@@ -8,7 +8,7 @@ engine, no other dependencies.
 
     npm run dev          start the game (vite)
     npm run build        production build
-    npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, rooms, river, levels, water, collision, border,
+    npm test             world, cover, sports, loading, pace, surface (kerbs), low ground, tree heights, rooms, river, levels, water, collision, border,
                          insides, doors, occlusion, transit, road network, people (3 seeds), traffic, street records,
                          lanes and flow, robot (quick); about 7 minutes
     npm run robot        the robot player: walks, runs and rides everywhere, writes docs/streets/robot-report.md
@@ -90,6 +90,7 @@ interface of each system. `src/main.js` builds `ctx` and runs the systems; a sys
 | Ground round Student Village 1 | `src/stuvi-grounds.js` (outlines, trees, seats), `src/stuvi-lot.js` (car parks north of it), `tools/closeup/stuvi_grounds.py` (walls, stone), `tools/streets/parts/stuvi_grounds.mjs` (planting); `refs/survey/stuvi-grounds.md` |
 | Recorded places (public records) | `tools/fetch_street_records.mjs`, `src/street-records.js`, `src/tree-kinds.js`; sources and licences in `docs/streets/reports/records.md` |
 | Street furniture, trees close up | `src/street-furniture*.js`, `src/trees-landscape.js` |
+| At which height things stand | `src/stand-height.js` (trees; a crown ends at a deck's side), `src/raised-beds.js` (soil of the beds built with a building: a new one goes in here), `src/streets/parkway-sides.js` (trunks out of rails and the stone wall). `node tools/test_tree_heights.mjs --all` holds everything planted or put up against what is drawn over and under it (`tools/heights.mjs`) |
 | Green Line | `src/transit-data.js`, `src/transit-schedule.js`, `src/transit.js` |
 | Road network, signals | `tools/patch_ground.mjs`, `tools/bake_roadnet.mjs`, `src/roadnet.js`, `src/signals.js`. `tools/clear_lanes.mjs` (part of `npm run roadnet`) moves lanes and turns off sidewalks, islands, piers and walls; `--check` only looks |
 | Bridges, underpasses | Which level a lane is on: `src/streets/decks.js` (`laneY`, `groundY`); lanes under the avenue lie in a cutting, layer `DEEP` (`src/streets/cutting.js`, drawn by `cutting-draw.js`) |
