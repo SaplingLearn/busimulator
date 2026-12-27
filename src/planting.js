@@ -19,7 +19,9 @@ function lawns(material) {
     before.call(material, sh, r);
     Object.assign(sh.uniforms, { lookGrain: lookUniforms.lookGrain, lookMarks: lookUniforms.lookMarks });
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', () => `#include <lights_lambert_pars_fragment>\nuniform sampler2D lookGrain, lookMarks;\n${LAWN_GLSL}`).replace('#include <normal_fragment_maps>', () => /* glsl */ `#include <normal_fragment_maps>
-bool lawn = diffuseColor.g > ${BRIGHT.toFixed(2)} && diffuseColor.g > diffuseColor.r * 1.12 && diffuseColor.g > diffuseColor.b * 1.25;
+bool lawn = diffuseColor.g > ${BRIGHT.toFixed(2)} && diffuseColor.g > diffuseColor.r * 1.12 && diffuseColor.g > diffuseColor.b * 1.25;`)
+      // (after the leaves: a dark blade is no leaf)
+      .replace('#include <emissivemap_fragment>', () => /* glsl */ `#include <emissivemap_fragment>
 if (lawn) {
   vec2 E = lookFromEye(vViewPosition).xz, lean;
   diffuseColor.rgb = lookLawn(diffuseColor.rgb, cameraPosition.xz + E, dFdx(E), dFdy(E), lean);
