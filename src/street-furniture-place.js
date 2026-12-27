@@ -254,6 +254,12 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     const xs = g[0].filter((_, i) => !(i & 1)), zs = g[0].filter((_, i) => i & 1);
     return { g, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   });
+  const lots = [...(ground.areas?.parking ?? []), ...(ground.cover?.areas?.lot ?? [])].map((g) => {
+    const xs = g[0].filter((_, i) => !(i & 1)), zs = g[0].filter((_, i) => i & 1);
+    return { g, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  });
+  /** on the asphalt of a car park or a drive? */
+  const inLot = (x, z) => lots.some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && inRings(b.g, x, z));
   const inBed = (x, z, r) => beds.some((b) => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r &&
     (inRings(b.g, x, z) || b.g.some((o) => { for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (segD2(x, z, o[j], o[j + 1], o[i], o[i + 1]) < r * r) return true; return false; })));
 
@@ -333,11 +339,11 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
     return !roadSegs.hit(x, z, r + 0.08) && !railSegs.hit(x, z, r + 1.7) && !wire.hit(x, z, r + 0.15) && !crossSegs.hit(x, z, r) && !bikeSegs.hit(x, z, r + 0.1) && !posts.near(x, z, r + apart - 0.15) &&
       !own.near(x, z, r + 0.15) && !mine.near(x, z, r + apart) && (walkOk || walkSegs.dist(x, z) >= r + 0.25) && collision.isFree(x, z, r + 0.05) && (soft || !inBed(x, z, r + 0.15));
   }
-  function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach } = {}) {
-    if (stands(x, z, r, walkOk, apart, soft)) return { x, z, d: 0 };
+  function settle(x, z, r, walkOk = false, apart = 0.35, { soft = false, reach = RECORD.reach, where = null } = {}) { // where(x, z): only there
+    if (stands(x, z, r, walkOk, apart, soft) && (!where || where(x, z))) return { x, z, d: 0 };
     for (let d = 0.2; d <= reach; d += 0.2) {
       const n = Math.max(8, Math.ceil(d * 10));
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart, soft)) return { x: px, z: pz, d }; }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (stands(px, pz, r, walkOk, apart, soft) && (!where || where(px, pz))) return { x: px, z: pz, d }; }
     }
     return null;
   }
@@ -391,7 +397,7 @@ export function placeStreetFurniture({ ground, net, collision, surface = null, l
   /** a door or a low window in the wall at (x, z), behind a thing `half` wide to either side? */
   const opening = (x, z, half) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of panes.get(pane(x + 4 * i, z + 4 * j)) ?? []) if (Math.hypot(o.x - x, o.z - z) < o.r + half + 0.35) return true; return false; };
   const P = {
-    opening,
+    opening, inLot,
     R, ground, net, collision, places, items, town, add, addBox, room, stands, settle, tally, facing, inRings,
     free, kerbSpot, frontage, onPlaza, headingOf, hash01, nearestSeg, polyLen, sampleAt, toWorld,
     /** nearest street (not service) / any road / walking line within 9 m of (x, z): { x, z (nearest point), d (m beyond its edge), ux, uz } or null */
