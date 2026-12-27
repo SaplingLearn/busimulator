@@ -287,9 +287,10 @@ def _quay(s):
     for a, b in zip(ring, ring[1:] + ring[:1]):
         s.mesh.wall(stone, a, b, -1.9, 0.08)
     s.mesh.flat(stone, [ring, s.p.drawn[::-1]], 0.08, True)
-    for e in s.lot.walls:                           # and the foot of its walls
-        if e.w.L > 0.5:
-            e.w.box(s.m, s.stone_trim, 0.0, e.w.L, 0.08, 0.5, 0.0, 0.06, "ft")
+    foot = G.offset_ring(s.p.drawn, 0.06)           # and the foot of its walls, round the corners
+    for a, b in zip(foot, foot[1:] + foot[:1]):
+        s.m.wall(s.stone_trim, a, b, 0.08, 0.5)
+    s.m.flat(s.stone_trim, [foot, s.p.drawn[::-1]], 0.5, True)
 
 
 def _mouths(ctx):
